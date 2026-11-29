@@ -245,12 +245,26 @@ test("공고 추천 스킬은 description 앞에 요청 문구를 두고, 앞쪽
   expect(order.split("\n").some((line) => line.includes("web_search") && line.includes("않"))).toBe(true);
 });
 
-// 스킬이 적은 실행기 명령을 번들한 실행기에 묻는 검사는 로컬 실행기 번들(`career-local.js`)을 옮길 때 함께 옮긴다.
-test("면접 연습 스킬이 실행기 명령을 모두 적고, 문서 관리 스킬이 프로필 원고 자리와 기억 저장 도구를 안내한다", () => {
+// 번들한 실행기에 직접 묻는다. `scripts/` 를 import 하면 plugin 의 타입 검사가 실행기 전체를 읽는다.
+function runLocal(args: string[]): string {
+  const result = Bun.spawnSync(["bun", "--no-env-file", join(pluginRoot, "dist", "career-local.js"), ...args], {
+    env: { PATH: process.env.PATH ?? "" },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr);
+}
+
+test("면접 연습과 문서 관리 스킬이 적은 실행기 명령은 실제 명령이다", () => {
   const interview = readFileSync(join(agentRoot, "interview-practice", "SKILL.md"), "utf8");
   const commands = [...interview.matchAll(/<CAREER_LOCAL> interview ((?:personal )?[a-z]+)/g)].map((match) => match[1]!);
   expect([...new Set(commands)].sort()).toEqual(["personal add", "personal disable", "personal list", "progress", "record", "select"]);
+  const usage = runLocal(["interview"]);
+  for (const command of commands) expect(usage, command).toContain(`interview ${command}`);
+  const positionHelp = runLocal(["position", "--help"]);
   const connectorSkill = readFileSync(join(agentRoot, "career-connector", "SKILL.md"), "utf8");
+  for (const match of connectorSkill.matchAll(/<CAREER_LOCAL> position ([a-z-]+)/g))
+    expect(positionHelp, match[1]).toContain(match[1]!);
   expect(connectorSkill).toContain("library/profiles/");
   expect(connectorSkill).toContain("memory_remember");
   // 사용량 차트와 Tokens 배지는 README 에서 뺀다.
@@ -315,12 +329,24 @@ test("비서용 스킬은 지운 작업본 동기화와 공통 프로필 명령,
         expect({ file, banned, hit: text.includes(banned) }).toEqual({ file, banned, hit: false });
 });
 
-// 실행기 이름과 package, resume 하위 명령이 번들 사용법에 있는지는 로컬 실행기 번들과 함께 옮긴다.
-test("지원 준비 스킬이 package, resume 의 주요 하위 명령을 적고 workspace 는 paths 만 쓴다", () => {
+test("문서에 적은 실행기 이름이 모두 번들의 실제 실행기다", () => {
+  const help = runLocal(["help"]);
+  const known = [...help.matchAll(/^ {2}([a-z][a-z-]*) +/gm)].map((match) => match[1]!);
+  expect(known).toContain("package");
+  for (const name of agentSkillNames)
+    for (const { file, text } of markdownOf(name))
+      for (const match of text.matchAll(/<CAREER_LOCAL> ([a-z][a-z-]*)/g)) expect(known, `${file} 의 ${match[1]}`).toContain(match[1]!);
+});
+
+test("지원 준비 스킬이 적은 package, resume, workspace 하위 명령은 번들 사용법에 있다", () => {
+  const usage = { package: runLocal(["package"]), resume: runLocal(["resume"]) };
   const seen = new Set<string>();
   for (const name of applicationSkills)
     for (const { file, text } of markdownOf(name)) {
-      for (const match of text.matchAll(/<CAREER_LOCAL> (package|resume) ([a-z][a-z-]*)/g)) seen.add(`${match[1]} ${match[2]}`);
+      for (const match of text.matchAll(/<CAREER_LOCAL> (package|resume) ([a-z][a-z-]*)/g)) {
+        seen.add(`${match[1]} ${match[2]}`);
+        expect(usage[match[1] as "package" | "resume"], `${file} 의 ${match[0]}`).toContain(match[2]!);
+      }
       for (const match of text.matchAll(/<CAREER_LOCAL> workspace ([a-z]+)/g)) expect({ file, command: match[1] }).toEqual({ file, command: "paths" });
     }
   for (const command of ["package check-sources", "package validate", "package render", "package report", "package question-schema", "resume export", "resume check-html", "resume validate-ledger", "resume build-bundle"])
