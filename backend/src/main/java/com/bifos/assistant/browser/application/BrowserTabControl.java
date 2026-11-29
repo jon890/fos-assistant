@@ -2,11 +2,16 @@ package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.TabCloseResult;
 import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
+import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.CdpConnection;
+import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -24,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletionException;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -35,7 +41,7 @@ import org.springframework.stereotype.Service;
  * 에이전트가 그 사용자의 「내 브라우저」 에서 탭을 보고 열고 닫는다(docs/features/agent-browser/design.md 의 「PR1 도구」).
  *
  * <p>사용자 번호로만 브라우저를 고른다. 다른 사용자의 탭 번호를 받아도 그 사용자의 브라우저에서 찾지 못해 건너뛴다. 에이전트가 쥔 탭과 넘기기
- * 카드가 지키는 탭은 목록에서 빼고 닫지 않는다. 켜고 끄는 스위치의 판정은 부르는 쪽({@link BrowserAgentControl})이 한다. 예외 글과 결과에
+ * 카드가 지키는 탭, 막는 사이트({@link BlockedSites})의 탭은 목록에서 빼고 닫지도 읽지도 않는다. 켜고 끄는 스위치의 판정은 부르는 쪽({@link BrowserAgentControl})이 한다. 예외 글과 결과에
  * 탭 제목과 주소를 넣지 않는다.
  */
 @Slf4j
@@ -52,6 +58,7 @@ public class BrowserTabControl {
     private final UserBrowserService browsers;
     private final BrowserRuntime runtime;
     private final CdpTargets targets;
+    private final CdpConnector connector;
     private final BrowserAgentTabs agentTabs;
     private final BrowserKeptTabs keptTabs;
     private final BrowserHumanHold holds;
@@ -77,7 +84,9 @@ public class BrowserTabControl {
         }
         List<CdpTarget> pages = targets.list(running.get().cdp());
         Set<String> blocked = blocked(userId, running.get(), pages);
-        return new BrowserTabs(true, pages.stream().filter(page -> !blocked.contains(page.id())).toList());
+        return new BrowserTabs(true, pages.stream()
+            .filter(page -> !blocked.contains(page.id()) && !BlockedSites.blocked(page.url()))
+            .toList());
     }
 
 
@@ -85,17 +94,61 @@ public class BrowserTabControl {
      * 그 주소로 새 탭을 연다. 꺼져 있으면 켠다.
      *
      * @return 연 탭 번호
-     * @throws IllegalArgumentException 주소가 {@code http}, {@code https} 가 아니다
+     * @throws IllegalArgumentException 주소가 공개 웹 주소가 아니거나 막는 사이트다
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 켜지 못하면 {@link UserBrowserService#ensureRunning} 의 오류
      */
     public String open(Long userId, String url) {
         requireWebAddress(url);
+        if (BlockedSites.blocked(url)) {
+            throw new IllegalArgumentException("browser tab url is a blocked site");
+        }
         requireNotHeld(userId);
         BrowserEndpoint endpoint = browsers.ensureRunning(userId);
         try (BrowserUsageHandle ignored = usage.open(endpoint.browserId())) {
             String id = targets.create(endpoint.cdp(), url).id();
             browsers.touch(userId);
             return id;
+        }
+    }
+
+
+    /**
+     * 그 탭의 보이는 글과 누를 수 있는 요소를 읽는다. 화면을 바꾸지 않는다. 꺼진 브라우저는 켜지 않는다. 붙기 전에 탭이 목록에 있고 공개 웹
+     * 주소이면서 막는 사이트가 아닌지 보고, 읽은 뒤 탭 주소가 그대로인지 다시 본다. 그 사이 다른 페이지로 갔으면 읽은 것을 버린다.
+     *
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * @throws IllegalStateException CDP 에 닿지 못했거나 읽기 식이 실패했다
+     */
+    public PageRead read(Long userId, String tabId) {
+        requireNotHeld(userId);
+        Optional<Running> running = running(userId);
+        if (running.isEmpty()) {
+            return PageRead.failed(PageReadStatus.BROWSER_STOPPED);
+        }
+        URI cdp = running.get().cdp();
+        try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
+            List<CdpTarget> pages = targets.list(cdp);
+            Set<String> blocked = blocked(userId, running.get(), pages);
+            Optional<CdpTarget> page = pages.stream().filter(each -> each.id().equals(tabId) && !blocked.contains(each.id())).findFirst();
+            if (page.isEmpty()) {
+                return PageRead.failed(PageReadStatus.UNKNOWN_TAB);
+            }
+            if (!readableAddress(page.get().url())) {
+                return PageRead.failed(PageReadStatus.BLOCKED_SITE);
+            }
+            PageRead read;
+            try (CdpConnection connection = connector.connect(cdp, tabId, event -> {
+            }, () -> {
+            })) {
+                read = PageReadScript.parse(connection.send("Runtime.evaluate",
+                    Map.of("expression", PageReadScript.EXPRESSION, "returnByValue", true)).join(), BlockedSites.host(page.get().url()));
+            } catch (CompletionException ex) {
+                throw new IllegalStateException("page read failed", ex);
+            }
+            String before = urlHash(page.get().url());
+            boolean same = targets.list(cdp).stream().anyMatch(each -> each.id().equals(tabId) && urlHash(each.url()).equals(before));
+            browsers.touch(userId);
+            return same ? read : PageRead.failed(PageReadStatus.PAGE_CHANGED);
         }
     }
 
@@ -120,7 +173,7 @@ public class BrowserTabControl {
             int closed = 0;
             for (TabRef ref : refs) {
                 CdpTarget page = byId.get(ref.id());
-                if (page == null || blocked.contains(page.id()) || !urlHash(page.url()).equals(ref.urlHash())) {
+                if (page == null || blocked.contains(page.id()) || BlockedSites.blocked(page.url()) || !urlHash(page.url()).equals(ref.urlHash())) {
                     continue;
                 }
                 try {
@@ -170,10 +223,20 @@ public class BrowserTabControl {
     }
 
 
+    /** 읽어도 되는 주소인가. 공개 웹 주소이고 막는 사이트가 아니다. */
+    private static boolean readableAddress(String url) {
+        try {
+            requireWebAddress(url);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+        return !BlockedSites.blocked(url);
+    }
+
+
     /**
      * 사람이 보는 웹 주소인지 본다. {@code http}, {@code https} 이고, 브라우저 망 안이나 그 기계를 가리키는 주소(localhost, 점 없는 호스트,
-     * loopback·사설·link-local IP)가 아니어야 한다. 이름 풀이는 하지 않는다. 막는 사이트 목록은 다음 단계에서 더한다(design 의 「뒤 PR 의
-     * 경계」).
+     * loopback·사설·link-local IP)가 아니어야 한다. 이름 풀이는 하지 않는다. 막는 사이트는 {@link BlockedSites} 가 따로 본다.
      */
     public static void requireWebAddress(String url) {
         URI uri;
