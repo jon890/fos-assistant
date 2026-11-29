@@ -19,6 +19,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegatedRunActivity;
+import com.bifos.assistant.chat.nextturn.application.dto.DelegatedRunProgress;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
@@ -27,6 +28,7 @@ import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
+import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -62,13 +64,14 @@ class ChildRunEventsTest {
     private final RuntimeTarget target = mock(RuntimeTarget.class);
     private final ExecutionRecorder executions = mock(ExecutionRecorder.class);
     private final ExecutionEventRecorder recorder = mock(ExecutionEventRecorder.class);
+    private final ExecutionProgress progress = mock(ExecutionProgress.class);
     private final ExecutionEventRepository repository = mock(ExecutionEventRepository.class);
     private final BackgroundTasks tasks = mock(BackgroundTasks.class);
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private final ConversationRepository conversations = mock(ConversationRepository.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final ChildRunEvents events = new ChildRunEvents(
-        bindings, connectorCalls, runtimes, executions, recorder, repository, tasks, publisher, conversations, transactions);
+        bindings, connectorCalls, runtimes, executions, recorder, progress, repository, tasks, publisher, conversations, transactions);
     private final AgentExecution execution = mock(AgentExecution.class);
     private final Agent agent = mock(Agent.class);
     private final Conversation conversation = mock(Conversation.class);
@@ -356,6 +359,46 @@ class ChildRunEventsTest {
         verify(executions).finishEventObservation(execution, false);
         verify(stream, never()).openEvents(any(), anyString(), any(), any(), any(ToolDetailScope.class));
         assertThat(recorded).containsExactly("RUN_COMPLETED#1");
+    }
+
+
+    @Test
+    @DisplayName("도는 동안 받은 중간 안내는 실행 줄에 한 줄로 적고 화면에 알리며 실행 사건으로 남기지 않는다")
+    void recordsInterimAsProgressLine() throws Exception {
+        when(progress.record(execution, "3개 찾았어요")).thenReturn(true);
+        ChildRunRecording recording = events.start(execution);
+        events.relay(recording, agent, "run-1", conversation);
+        awaitStreamOpened();
+
+        onEvent.accept(interim("3개 찾았어요"));
+
+        verify(progress).record(execution, "3개 찾았어요");
+        verify(publisher).publishEvent(new DelegatedRunProgress(7L, 11L));
+        verify(publisher, never()).publishEvent(any(DelegatedRunActivity.class));
+        assertThat(recorded).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("실행이 끝난 뒤 받은 중간 안내는 적지 않고, 적지 못한 안내는 화면에 알리지 않는다")
+    void skipsInterimAfterEndOrWhenNotRecorded() throws Exception {
+        ChildRunRecording recording = events.start(execution);
+        events.relay(recording, agent, "run-1", conversation);
+        awaitStreamOpened();
+        onEvent.accept(interim("아직 찾는 중이에요"));
+        events.end(recording, () -> execution, ExecutionEventType.RUN_COMPLETED, null);
+
+        onEvent.accept(interim("다 찾았어요"));
+
+        verify(progress).record(execution, "아직 찾는 중이에요");
+        verify(progress, never()).record(execution, "다 찾았어요");
+        verify(publisher, never()).publishEvent(any(DelegatedRunProgress.class));
+    }
+
+
+    private static RunEvent interim(String text) {
+        return new RunEvent(RunEventKind.MESSAGE_INTERIM, text, null, null, null, null, null, null, null, null, null, null,
+            null, null, null, null, null, null);
     }
 
 

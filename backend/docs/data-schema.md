@@ -84,6 +84,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `conversation` | `pending_messages` | 아직 |
 | `server_secret` | `sealed_value` | 함. 데이터 key 없이 KEK 로 바로 감싼다. 값이 비면 NULL 이다([ADR-20261120 / server-secret](../../docs/adr/ADR-20261120-server-secret.md)) |
 | `agent_execution` | `output_text` | 함. 옆 칸 `output_key_id`. 이 결정 앞의 줄과 KEK 가 없는 설치의 줄은 평문이다. 앞의 것은 옛 줄 배치가 암호화한다. 주인(`user_id`)이 없는 실행의 답은 배치 대상이 아니라 평문으로 남는다 |
+| `agent_execution` | `progress_line` | 함. 옆 칸 `progress_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `execution_event` | `detail` | 아직 |
 | `hermes_session_binding` | `goal_preview` | 함. 옆 칸 `result_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `hermes_session_binding` | `result_text` | 함. 옆 칸 `result_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
@@ -641,6 +642,10 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 **`result_delivered_at` 은 위임 실행의 끝난 결과를 부모에게 전한 시각이다.** 비어 있고 `SUCCEEDED` 나 `FAILED` 인 위임 실행이 부모 대화를 깨울 대상이다([ADR-040](adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)).
 부모가 번호를 모르는 결과를 다시 전하지 않으려고, 제출 전에 끝나 `SUBMIT_FAILED` 를 돌려줄 때도 적는다. 먼저 살펴보기가 끝나면 그 트리의 위임 줄에 도는 중이어도 적는다([`docs/features/proactive.md`](../../docs/features/proactive.md) 의 「끝날 때」).
 저장소의 조건부 update 로만 채우고 엔티티 저장에서는 빠진다(`updatable = false`).
+
+**`progress_line` 은 맡긴 실행의 마지막 중간 안내(`message.interim`) 한 줄이다.** 줄바꿈과 겹친 공백을 하나로 줄이고 평문 200자에서 자른다. 맡긴 일 카드가 진행 중이거나 확인 필요일 때 그 한 줄로 보인다([`docs/features/mobile-default-chat/design.md`](../../docs/features/mobile-default-chat/design.md) 의 「갱신 문구(PR3)」).
+실행이 도는 동안(`status = 'RUNNING'`)에만 조건부 update 로 덮어 적고, 끝난 뒤에는 바꾸지 않는다. 엔티티는 `insertable = false, updatable = false` 로만 매핑해 다른 흐름의 엔티티 저장이 이 값을 덮지 않는다. 읽고 쓰는 곳은 `ExecutionProgress` 다.
+`progress_key_id` 가 있으면 암호문이고 AAD 는 `agent_execution:<id>:progress:user:<user_id>` 다. 대화 purge 는 두 칸을 함께 NULL 로 비운다. 대화 turn 의 루트 실행에는 적지 않는다. 그 안내는 화면에 바로 흘러가기 때문이다.
 
 **`unattended` 는 사람이 없는 실행인지다.** 예약 작업 turn, 먼저 살펴보기 turn, 사람이 없는 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. turn 을 열어 줄을 만든 직후 Hermes 에 보내기 전에 적고 바꾸지 않는다. 엔티티에 칸이 없고 `AgentExecutionRepository` 의 쿼리로만 읽고 쓴다. 다른 흐름의 엔티티 저장이 이 값을 덮지 않게 한다. 도구 판정이 `attended_only` 도구를 거절할 때 트리 루트 줄의 이 값을 본다([ADR-20261110 / naver-shopping-connector](../../docs/adr/ADR-20261110-naver-shopping-connector.md)).
 `CheckTrigger.unattended()` 와 이름이 같지만 뜻이 다르다. 그 값은 단추로 연 살펴보기(`MANUAL`)를 거짓으로 두고, 이 칸은 살펴보기 turn 을 모두 참으로 둔다. 이 칸이 생기기 전의 줄은 거짓이다.

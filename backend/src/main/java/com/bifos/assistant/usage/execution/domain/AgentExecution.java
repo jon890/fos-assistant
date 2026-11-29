@@ -134,6 +134,14 @@ public class AgentExecution {
     @Column(name = "unattended", nullable = false, insertable = false, updatable = false)
     private boolean unattended;
 
+    /** 맡긴 실행의 마지막 중간 안내 한 줄. 암호문일 수 있어 {@code ExecutionProgress} 의 쿼리로만 쓰고 읽는다. 엔티티 저장이 덮지 않는다. */
+    @Column(name = "progress_line", length = 1024, insertable = false, updatable = false)
+    private String progressLine;
+
+    /** {@link #progressLine} 을 암호화한 사용자 데이터 key 번호. 비면 평문이거나 안내가 없다. */
+    @Column(name = "progress_key_id", insertable = false, updatable = false)
+    private Long progressKeyId;
+
     @Column(name = "input_tokens")
     private Long inputTokens;
 
