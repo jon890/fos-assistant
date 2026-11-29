@@ -1,6 +1,7 @@
 /**
  * 사람이 해야 하는 단계다. Control Plane 의 `HandoffNeed` 와 같은 목록이다. `PAYMENT` 와 `TAB_CHECK` 는 플러그인이 아니라 주문서 채우기의
- * 결과 판정이 적는다(`docs/adr/ADR-20261113-purchase-checkout.md`).
+ * 결과 판정이 적는다(`docs/adr/ADR-20261113-purchase-checkout.md`). `HUMAN_STEP` 은 에이전트의 화면 조작이 사람만 할 단추 앞에서 멈춘
+ * 것이다(`docs/features/agent-browser/design.md`).
  */
 export type HandoffNeed =
   | "LOGIN"
@@ -10,7 +11,8 @@ export type HandoffNeed =
   | "UNEXPECTED_PAGE"
   | "HUMAN_BROWSER"
   | "PAYMENT"
-  | "TAB_CHECK";
+  | "TAB_CHECK"
+  | "HUMAN_STEP";
 
 export const HANDOFF_NEEDS: readonly HandoffNeed[] = [
   "LOGIN",
@@ -21,6 +23,7 @@ export const HANDOFF_NEEDS: readonly HandoffNeed[] = [
   "HUMAN_BROWSER",
   "PAYMENT",
   "TAB_CHECK",
+  "HUMAN_STEP",
 ];
 
 /** 대화의 화면 넘기기 카드 하나다. 카드는 이 응답으로만 그린다. 모델이 쓴 글은 들어 있지 않다. */
@@ -84,6 +87,10 @@ export const HANDOFF_TEXT: Record<
   TAB_CHECK: {
     title: "「내 브라우저」에 열린 탭을 확인해 주세요",
     done: "「내 브라우저」에서 탭을 확인했어요.",
+  },
+  HUMAN_STEP: {
+    title: "「내 브라우저」에서 마지막 단계를 직접 해 주세요",
+    done: "「내 브라우저」에서 마지막 단계를 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
   },
 };
 
