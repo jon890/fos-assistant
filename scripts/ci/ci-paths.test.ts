@@ -24,12 +24,12 @@ test("운영 평가의 단위 테스트는 폴더 깊이와 상관없이 무거�
   assert.deepEqual(
     running([
       "test/model-eval/blog/blog-photo-eval-score.test.ts",
-      "test/model-eval/answer/answer-eval-score.test.ts",
-      "test/model-eval/answer/answer-eval-data.test.ts",
+      "test/model-eval/blog/blog-photo-eval-data.test.ts",
+      "test/model-eval/blog/nested/deep.test.ts",
     ]),
     [],
   );
-  assert.deepEqual(running(["test/model-eval/answer/run.ts"]), JOBS);
+  assert.deepEqual(running(["test/model-eval/blog/run.ts"]), JOBS);
   assert.deepEqual(running(["test/model-eval/control-plane.ts"]), JOBS);
 });
 

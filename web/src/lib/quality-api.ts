@@ -129,3 +129,104 @@ export function fetchQualityExecutionTree(
     cache: "no-store",
   });
 }
+
+/** 평가 묶음 하나다. 「지금 돌리기」 가 고를 목록이다. */
+export type EvalBundle = {
+  id: string;
+  title: string;
+  questionCount: number;
+  timeoutMinutes: number;
+};
+
+/**
+ * 평가 한 번의 묶음 결과다. 끝나기 전이면 `status` 가 null 이다.
+ * `PENDING_COMPARE` 는 규칙 기준을 넘고 사람 비교만 남은 답변 품질 묶음, `EXTERNAL` 은 옛 채점기를 지우기 전에 끝난 줄의 밖에서 채점한 묶음이다.
+ */
+export type EvalBundleResult = {
+  id: string;
+  status: "PASSED" | "FAILED" | "PENDING_COMPARE" | "EXTERNAL" | null;
+  passed: number;
+  ran: number;
+  skipped: number;
+  errors: number;
+  answer: { reasons: string[] } | null;
+};
+
+/** 평가 문항 하나의 결과다. 대화와 실행 번호는 실패한 문항과 사람 비교 문항(`keep`)에만 30일 동안 있다. */
+export type EvalItem = {
+  bundle: string;
+  question: string;
+  status: "RUNNING" | "PASSED" | "FAILED" | "TIMED_OUT" | "SKIPPED";
+  reasonCode: string | null;
+  failures: string[];
+  elapsedMs: number;
+  conversationPublicId: string | null;
+  executionIds: number[];
+  keep: boolean;
+};
+
+/** 평가 한 번이다. 도는 동안 `finishedAt` 과 `elapsedMs` 는 null 이다. `bundles` 는 고른 묶음이고 끝나야 결과가 찬다. */
+export type QualityEval = {
+  publicId: string;
+  trigger: "ADMIN" | "SCHEDULED";
+  status: "RUNNING" | "PASSED" | "FAILED";
+  tier: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  elapsedMs: number | null;
+  itemCount: number;
+  cleaned: boolean;
+  bundles: EvalBundleResult[];
+  items: EvalItem[];
+  environmentError: boolean;
+};
+
+export type QualityEvalPage = {
+  items: QualityEval[];
+  nextCursor: string | null;
+};
+
+/** 남겨 둔 평가 대화의 메시지 하나다. */
+export type EvalMessage = {
+  role: string;
+  content: string | null;
+  executionId: number | null;
+  createdAt: string;
+};
+
+/** 평가 문항의 까닭이다. 배포 뒤 확인과 같은 코드는 {@link REASON_LABELS} 를 쓴다. */
+export const EVAL_REASON_LABELS: Record<string, string> = {
+  TIMED_OUT: "문항 상한 시간을 넘겼어요",
+  RULES: "규칙에 미달했어요",
+  CARD_FAILED: "승인 카드를 처리하지 못했어요",
+  NO_ANSWER: "답이 없었어요",
+  NOT_RUN: "평가가 멈춰 돌지 못했어요",
+};
+
+export function fetchEvalBundles(): Promise<Response> {
+  return fetch("/api/admin/quality/eval-bundles", { cache: "no-store" });
+}
+
+export function fetchQualityEvals(cursor?: string): Promise<Response> {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+  return fetch(`/api/admin/quality/evals${query}`, { cache: "no-store" });
+}
+
+/** 평가를 시작한다. `bundles` 가 비면 전체, `tier` 가 null 이면 평가 사용자에게 걸리는 기본 단계다. */
+export function startQualityEval(
+  bundles: string[],
+  tier: string | null,
+): Promise<Response> {
+  return fetch("/api/admin/quality/evals", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(tier ? { bundles, tier } : { bundles }),
+  });
+}
+
+/** 평가 전용 사용자의 대화 메시지다. 다른 사용자의 대화면 404 다. */
+export function fetchEvalConversation(publicId: string): Promise<Response> {
+  return fetch(`/api/admin/quality/conversations/${publicId}/messages`, {
+    cache: "no-store",
+  });
+}

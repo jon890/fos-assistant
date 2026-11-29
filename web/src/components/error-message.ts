@@ -153,6 +153,10 @@ const ADMIN_MESSAGES: Record<string, string> = {
     "평가 사용자가 없어 확인을 시작하지 못했어요. 먼저 평가 사용자를 준비해 주세요.",
   QUALITY_CHECK_NOT_FOUND:
     "그 확인 기록을 찾지 못했어요. 화면을 새로 읽어 주세요.",
+  EVALUATION_USER_NOT_READY:
+    "평가 사용자 준비가 덜 끝났어요. 위의 준비 칸에서 빠진 것을 채워 주세요.",
+  QUALITY_EVAL_BUNDLE_UNKNOWN:
+    "없는 평가 묶음을 골랐어요. 화면을 새로 읽어 다시 골라 주세요.",
   VAPID_STATE_CHANGED:
     "그사이 VAPID 키가 바뀌었어요. 화면을 새로 읽었으니 다시 확인해 주세요.",
 };

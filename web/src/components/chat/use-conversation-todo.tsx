@@ -76,7 +76,10 @@ export function useConversationTodo({
   activity: ActivityState | null;
   /** 이어 쓸 수 없는 대화다. 고른 답이 메시지로 나가지 못하므로 질문 카드를 그리지 않는다(스펙 assistant-hub REQ5) */
   readOnly?: boolean;
-  /** 맡긴 일 카드를 다시 읽게 하는 값이다. 승인과 넘기기 사건, 맡긴 줄의 상태, 답이 끝난 것이 바꾼다 */
+  /**
+   * 맡긴 일 카드를 다시 읽게 하는 값이다. 맡긴 줄의 상태, 답이 끝난 것, 맡긴 실행의 도구 사건과 중간 안내(`taskPulse`)가 바꾼다.
+   * 30초가 되는 순간은 카드 목록의 `recheckAt` 이 맡는다
+   */
   taskRefresh: string;
   /** 「다시 맡기기」 가 원래 요청을 입력창에 채운다 */
   setDraft: (text: string) => void;

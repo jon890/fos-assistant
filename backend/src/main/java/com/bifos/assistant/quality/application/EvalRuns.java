@@ -84,11 +84,9 @@ class EvalRuns {
             ? item.closedAs(EvalRunner.RUN_FAILED)
             : item);
         run.recordEval(closed.withBundles(bundles), 0);
-        // 밖의 채점기가 판정하는 묶음은 평가 전체의 통과·실패에 넣지 않는다. 그 묶음은 답을 모두 받았으면 통과로 본다.
         // 사람 비교만 남은 답변 품질 묶음은 옛 평가의 종료 코드처럼 통과로 센다.
         boolean passed = !stopped && !bundles.isEmpty() && bundles.stream().allMatch(bundle -> "PASSED".equals(bundle.status())
-            || AnswerQualityJudge.PENDING_COMPARE.equals(bundle.status())
-            || (EvalJudge.EXTERNAL.equals(bundle.status()) && bundle.errors() == 0 && bundle.passed() == bundle.ran()));
+            || AnswerQualityJudge.PENDING_COMPARE.equals(bundle.status()));
         run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, clock.instant());
         return run;
     }
