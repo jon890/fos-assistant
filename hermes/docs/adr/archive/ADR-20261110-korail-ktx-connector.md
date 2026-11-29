@@ -1,11 +1,11 @@
 ## ADR-20261110 / korail-ktx-connector: 코레일 KTX 는 내 브라우저의 코레일 화면을 고정 단계로 눌러 한 번 조회하고, 약관 위험은 사용자가 감수한다
 
-- **status**: `accepted`
+- **status**: `retired`
 - Date: 2026-11-10
 - **decision-type**: `architecture`
 - **areas**: `security, operations`
-- **현재 규칙의 원본**: [코레일 KTX 플러그인](../../../docs/features/korail-ktx.md), 스펙 [`docs/features/korail-ktx/spec.md`](../../../docs/features/korail-ktx/spec.md)(사용자 확인 2026-11-10), 설계 [`design.md`](../../../docs/features/korail-ktx/design.md)
-- [ADR-20261110 / naver-shopping-connector](../../../docs/adr/ADR-20261110-naver-shopping-connector.md) 의 `attended_only` 경계와 도구 이름 검사, [ADR-20261007 / user-browser](../../../docs/adr/ADR-20261007-user-browser.md) 의 사용자 브라우저와 중계를 그대로 쓴다.
+- 2026-11-29 사용자 결정으로 퇴역했다. 코레일의 매크로 탐지 때문에 다른 사용자에게 열어도 조회를 쓰기 어려워 플러그인을 제거했다. 좌석 확보는 구현하지 않았다.
+- [ADR-20261110 / naver-shopping-connector](../../../../docs/adr/ADR-20261110-naver-shopping-connector.md) 의 `attended_only` 경계와 도구 이름 검사, [ADR-20261007 / user-browser](../../../../docs/adr/ADR-20261007-user-browser.md) 의 사용자 브라우저와 중계를 그대로 쓴다.
 
 ### 결정
 
