@@ -51,6 +51,8 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @RequiredArgsConstructor
 class ChatTurnLifecycle {
+    static final String SESSION_LOST_NOTICE = "에이전트가 앞 대화를 불러오지 못해 앞 내용을 이어받지 못했어요.";
+
     private final ConversationWriter conversationWriter;
     private final ConversationSessions sessions;
     private final ChatMessageRepository messages;
@@ -182,6 +184,13 @@ class ChatTurnLifecycle {
 
         AgentExecution execution = executions.complete(pending.execution(), pending.agent(), result, requested);
         chatRunEvents.append(pending, ExecutionEventType.RUN_COMPLETED, null);
+        if (result.sessionLost()) {
+            // 런타임이 앞 세션을 불러오지 못해 새 세션으로 돌았다. 답 앞에 알린다(docs/features/runtime-abstraction/spec.md DECISION21)
+            ChatMessage notice = messages.save(
+                ChatMessage.fromSystem(pending.conversation().id(), SESSION_LOST_NOTICE, clock.instant()));
+            pending.onEvent()
+                .accept(ChatEvent.system(pending.conversation().publicId(), notice.id(), notice.content()));
+        }
         String answer = result.output() == null ? "" : result.output();
         if (pending.intent() instanceof TurnIntent.ProactiveCheck proactive) {
             return finishCheck(pending, proactive.check(), execution.id(), answer);

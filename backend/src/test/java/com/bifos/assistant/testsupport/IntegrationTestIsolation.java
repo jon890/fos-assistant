@@ -165,6 +165,7 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         List<Throwable> failures = new ArrayList<>();
         attempt(failures, () -> overridables(context).forEach(OverridableLiveProperties::reset));
         attempt(failures, () -> context.getBean(StubHermesRunsClient.class).reset());
+        attempt(failures, () -> context.getBean(FakeAcpAgent.class).reset());
         attempt(failures, () -> context.getBean(RecordingContentDraftJobStarter.class).reset());
         attempt(failures, () -> context.getBean(RecordingWebPushClient.class).reset());
         attempt(failures, () -> context.getBean(TestClock.class).reset());
