@@ -165,3 +165,35 @@ test("상한에 이모지가 걸리면 그 앞에서 자르고, 짝 없는 서�
   for (const each of [value.text, value.title, button.label]) expect(lone.test(each)).toBe(false);
   expect(await page.evaluate(command(button.ref, "click", "button", button.label))).toMatchObject({ ok: true });
 });
+
+test("움직이는 영역의 글이 바뀌어도 문서와 검색창은 같고, 새로 고치면 문서가 바뀐다", async ({ page }) => {
+  // 네이버 첫 화면처럼 뉴스·광고 링크가 일정 간격으로 바뀌는 화면이다(「PR3 화면 묶음 조작」 의 화면 지문)
+  await page.goto("about:blank");
+  await page.setContent(`
+    <input type="search" placeholder="검색어를 입력해 주세요.">
+    <button type="button">검색</button>
+    <ul id="news"><li><a href="#n1">첫 소식</a></li></ul>
+    <script>
+      let n = 0;
+      setInterval(() => {
+        n += 1;
+        document.getElementById("news").innerHTML = "<li><a href='#n" + n + "'>소식 " + n + "</a></li>";
+      }, 20);
+    </script>`);
+  type Read = { url: string; document: string; elements: Row[] };
+  const first = (await page.evaluate(read())) as Read;
+  await page.waitForFunction(() => !document.getElementById("news")!.textContent!.includes("첫 소식"));
+  const later = (await page.evaluate(read())) as Read;
+  const search = (value: Read) => value.elements.find((row) => row.kind === "input");
+
+  // 예전 지문이 담던 요소 목록은 달라졌지만, 지금 지문이 보는 문서와 검색창은 그대로다
+  expect(later.elements).not.toEqual(first.elements);
+  expect(later.document).toBe(first.document);
+  expect(later.url).toBe(first.url);
+  expect(search(later)).toEqual(search(first));
+  expect(search(first)).toMatchObject({ ref: "e1", label: "검색어를 입력해 주세요." });
+
+  await page.reload();
+  const reloaded = (await page.evaluate(read())) as Read;
+  expect(reloaded.document).not.toBe(first.document);
+});

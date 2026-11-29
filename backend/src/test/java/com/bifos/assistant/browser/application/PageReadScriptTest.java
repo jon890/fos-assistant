@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -67,17 +68,20 @@ class PageReadScriptTest {
 
 
     @Test
-    @DisplayName("화면 지문은 본문이 바뀌어도 같고 요소 이름이 바뀌면 달라진다. 편집기 요소를 옮긴다")
-    void screenFollowsElementsOnly() {
-        String base = "{\"result\":{\"value\":{\"url\":\"https://a.example.com/\",\"text\":\"%s\",\"elements\":["
-            + "{\"ref\":\"e1\",\"kind\":\"editor\",\"label\":\"%s\"}]}}}";
-        PageRead first = PageReadScript.parse(JSON.readTree(base.formatted("초안 하나", "본문")), "a.example.com");
-        PageRead typed = PageReadScript.parse(JSON.readTree(base.formatted("초안 하나 둘", "본문")), "a.example.com");
-        PageRead renamed = PageReadScript.parse(JSON.readTree(base.formatted("초안 하나", "제목")), "a.example.com");
+    @DisplayName("승인 지문은 본문과 대상이 아닌 요소가 바뀌어도 같고, 대상 요소의 이름이나 주소나 문서가 바뀌면 달라진다. 편집기 요소를 옮긴다")
+    void screenFollowsDocumentAndTargets() {
+        String base = "{\"result\":{\"value\":{\"url\":\"%s\",\"document\":\"%s\",\"text\":\"%s\",\"elements\":["
+            + "{\"ref\":\"e1\",\"kind\":\"editor\",\"label\":\"%s\"},{\"ref\":\"e2\",\"kind\":\"link\",\"label\":\"%s\"}]}}}";
+        String url = "https://a.example.com/";
+        List<String> target = List.of("e1");
+        PageRead first = read(base.formatted(url, "100.5", "초안 하나", "본문", "소식 1"));
 
-        assertThat(first.elements()).singleElement().extracting(element -> element.get("kind")).isEqualTo("editor");
-        assertThat(typed.screen()).isEqualTo(first.screen());
-        assertThat(renamed.screen()).isNotEqualTo(first.screen());
+        assertThat(first.elements()).first().extracting(element -> element.get("kind")).isEqualTo("editor");
+        assertThat(read(base.formatted(url, "100.5", "초안 하나 둘", "본문", "소식 2")).screen(target)).isEqualTo(first.screen(target));
+        assertThat(read(base.formatted(url, "100.5", "초안 하나", "제목", "소식 1")).screen(target)).isNotEqualTo(first.screen(target));
+        assertThat(read(base.formatted(url + "2", "100.5", "초안 하나", "본문", "소식 1")).screen(target)).isNotEqualTo(first.screen(target));
+        assertThat(read(base.formatted(url, "200.5", "초안 하나", "본문", "소식 1")).screen(target)).isNotEqualTo(first.screen(target));
+        assertThat(first.screen(List.of("e2"))).isNotEqualTo(first.screen(target));
     }
 
 
@@ -103,5 +107,10 @@ class PageReadScriptTest {
         assertThat(read.elements()).extracting(element -> element.get("human_only")).containsExactly(true, true, null);
         assertThat(read.elements().get(0)).containsEntry("reason", "blocked").doesNotContainKey("href");
         assertThat(read.elements().get(2)).doesNotContainKey("href");
+    }
+
+
+    private static PageRead read(String answer) {
+        return PageReadScript.parse(JSON.readTree(answer), "a.example.com");
     }
 }

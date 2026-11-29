@@ -126,7 +126,7 @@ final class PageReadScript {
         String text = value.path("text").asString("");
         return new PageRead(PageReadStatus.OK, site, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
-            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), elements), shotUnsafe(value, allowed),
+            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value, allowed),
             "");
     }
 
@@ -151,14 +151,12 @@ final class PageReadScript {
 
 
     /**
-     * 화면 지문이다. 식이 돈 주소와 옮긴 요소마다 번호, 종류, 이름, 사람만 할 판정의 SHA-256 이다. 본문, 입력값, 꺼짐은 넣지 않아, 글자를 넣거나
-     * 그 때문에 단추가 켜져도 바뀌지 않고 칸이나 단추가 생기거나 이름이 바뀌면 바뀐다(「PR3 화면 묶음 조작」).
+     * 문서 지문이다. 식이 돈 주소와 그 문서가 열린 시각({@code performance.timeOrigin})의 SHA-256 이다. 다른 주소로 가거나 새로 고치면
+     * 바뀌고, 광고나 뉴스처럼 같은 문서 안의 글과 요소가 바뀌는 것으로는 바뀌지 않는다. 승인 지문은 여기에 대상 요소를 더한다
+     * ({@link PageRead#screen(List)}, 「PR3 화면 묶음 조작」).
      */
-    static String screen(String url, List<Map<String, Object>> elements) {
-        List<List<Object>> rows = elements.stream()
-            .map(element -> List.of(element.get("ref"), element.get("kind"), element.get("label"), element.containsKey("human_only")))
-            .toList();
-        return Sha256.hex(url + "\n" + JSON.writeValueAsString(rows));
+    static String screen(String url, String document) {
+        return Sha256.hex(url + "\n" + document);
     }
 
 

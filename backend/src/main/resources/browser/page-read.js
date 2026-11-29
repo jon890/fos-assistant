@@ -165,6 +165,8 @@
     frames,
     frames_truncated: framesTruncated,
     url: location.href,
+    // 이 문서가 열린 시각이다. 새로 고치거나 다른 페이지로 가면 바뀌고, 같은 문서 안에서 글이 바뀌는 것으로는 바뀌지 않는다(「PR3 화면 묶음 조작」)
+    document: String(performance.timeOrigin),
     title: cut(document.title || "", 300),
     text: cut(raw, MAX_TEXT),
     text_truncated: raw.length > MAX_TEXT,
