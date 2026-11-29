@@ -122,6 +122,8 @@ class EvalRunner {
             CurrentUser evaluation = EvaluationUserService.asCurrentUser(users.findById(evaluationUserId).orElseThrow());
             Agent primary = evaluationUsers.primaryAgent(evaluation)
                 .orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
+            // 준비 뒤에 가상 사실이 더해졌거나 지워졌어도 문항이 같은 요약 구역으로 돌게 한다
+            evaluationUsers.ensureFacts(evaluation);
             Map<String, String> slots = slots(evaluation);
             for (EvalBundle bundle : bundles) {
                 Duration timeout = Optional.ofNullable(properties.current().evalTimeoutOverride())
