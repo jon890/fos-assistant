@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.execution.domain;
 
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.usage.pricing.domain.ExecutionCost;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.runtime.domain.TokenUsage;
@@ -61,6 +62,11 @@ public class AgentExecution {
 
     @Column(name = "profile_name", nullable = false, length = 64)
     private String profileName;
+
+    /** 이 실행이 돈 런타임이다. {@code profileName} 은 그 런타임의 격리 단위다. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20, updatable = false)
+    private RuntimeKind runtime = RuntimeKind.HERMES;
 
     @Column(name = "hermes_run_id", length = 128)
     private String hermesRunId;
@@ -219,6 +225,7 @@ public class AgentExecution {
         this.rootExecutionId = builder.rootExecutionId;
         this.retryOfExecutionId = builder.retryOfExecutionId;
         this.profileName = builder.profileName;
+        this.runtime = builder.runtime == null ? RuntimeKind.HERMES : builder.runtime;
         this.hermesRunId = builder.hermesRunId;
         this.hermesSessionId = builder.hermesSessionId;
         this.delegationKey = builder.delegationKey;
@@ -434,6 +441,7 @@ public class AgentExecution {
         private Long rootExecutionId;
         private Long retryOfExecutionId;
         private String profileName;
+        private RuntimeKind runtime;
         private String hermesRunId;
         private String hermesSessionId;
         private String delegationKey;
@@ -497,6 +505,12 @@ public class AgentExecution {
 
         public Builder retryOfExecutionId(Long retryOfExecutionId) {
             this.retryOfExecutionId = retryOfExecutionId;
+            return this;
+        }
+
+
+        public Builder runtime(RuntimeKind runtime) {
+            this.runtime = runtime;
             return this;
         }
 

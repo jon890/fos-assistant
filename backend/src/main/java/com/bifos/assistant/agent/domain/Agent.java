@@ -56,6 +56,16 @@ public class Agent extends AuditedEntity {
     @Getter
     private String apiBaseUrl;
 
+    /**
+     * 이 에이전트의 새 실행이 도는 런타임이다. 관리자만 바꾸고 기본은 Hermes 다(ADR-20261121 / acp-runtime).
+     *
+     * <p>Hermes 가 아니어도 {@code hermesProfile} 과 {@code apiBaseUrl} 은 그대로 둔다. 되돌리면 그 값으로 다시 돈다.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Getter
+    private RuntimeKind runtime = RuntimeKind.HERMES;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "cost_mode", nullable = false, length = 20)
     @Getter
@@ -304,19 +314,39 @@ public class Agent extends AuditedEntity {
     }
 
 
-    /** 이 에이전트의 새 실행이 도는 곳이다. */
+    /**
+     * 이 에이전트의 새 실행이 도는 곳이다.
+     *
+     * <p>Hermes 의 격리 단위는 profile 이다. 그 밖의 런타임은 주인마다 프로세스와 디렉터리를 따로 두므로 주인 번호가 단위다. 주인이
+     * 없는 에이전트는 런타임을 바꾸지 못하지만, 그런 줄이 있어도 다른 사용자와 섞이지 않게 에이전트 번호로 나눈다.
+     */
     public RuntimeTarget runtimeTarget() {
-        return new RuntimeTarget(RuntimeKind.HERMES, apiBaseUrl, hermesProfile);
+        if (runtime == RuntimeKind.HERMES) {
+            return new RuntimeTarget(RuntimeKind.HERMES, apiBaseUrl, hermesProfile);
+        }
+        return new RuntimeTarget(runtime, null, ownerUserId == null ? "agent-" + id : "user-" + ownerUserId);
     }
 
 
     /**
-     * 이미 보낸 실행이 돈 곳이다. 실행 기록에 저장된 격리 단위로 만든다.
+     * 이미 보낸 실행이 돈 곳이다. 실행 기록에 저장된 런타임과 격리 단위로 만든다.
      *
-     * <p>에이전트의 격리 단위가 바뀐 뒤에도 그 실행의 조회, 중지, 삭제는 실행이 돈 곳으로 가야 한다.
+     * <p>에이전트의 런타임이나 격리 단위가 바뀐 뒤에도 그 실행의 조회, 중지, 삭제는 실행이 돈 곳으로 가야 한다.
      */
-    public RuntimeTarget runtimeTargetOf(String storedUnit) {
-        return new RuntimeTarget(RuntimeKind.HERMES, apiBaseUrl, storedUnit);
+    public RuntimeTarget runtimeTargetOf(RuntimeKind storedKind, String storedUnit) {
+        return new RuntimeTarget(storedKind, storedKind == RuntimeKind.HERMES ? apiBaseUrl : null, storedUnit);
+    }
+
+
+    /** 관리 화면에 보일 런타임의 이름이다. */
+    public String runtimeName() {
+        return runtime.name();
+    }
+
+
+    /** 런타임을 바꾼다. 관리자 경로만 부르고, 바꿔도 되는 에이전트인지는 부르는 쪽이 먼저 본다. */
+    public void changeRuntime(RuntimeKind runtime) {
+        this.runtime = runtime;
     }
 
 

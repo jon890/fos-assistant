@@ -212,7 +212,10 @@ public class ConversationPurger {
             for (String sessionId : new String[] {conversation.hermesSessionId(), conversation.hermesRootSessionId()}) {
                 if (sessionId != null && !sessionId.isBlank()) {
                     refs.add(new ExecutionSessionRef(
-                        conversationAgent.id(), conversationAgent.runtimeTarget().unit(), sessionId));
+                        conversationAgent.id(),
+                        conversationAgent.runtime(),
+                        conversationAgent.runtimeTarget().unit(),
+                        sessionId));
                 }
             }
         }
@@ -239,7 +242,7 @@ public class ConversationPurger {
 
     private void deleteSession(Agent agent, ExecutionSessionRef ref) {
         try {
-            RuntimeTarget target = agent.runtimeTargetOf(ref.profileName());
+            RuntimeTarget target = agent.runtimeTargetOf(ref.runtime(), ref.profileName());
             runtimes.of(target).deleteSession(target, ref.sessionId());
         } catch (ApiException ex) {
             // 지운 에이전트가 관리하던 profile 은 key 와 함께 통째로 지워졌다. 그 session 도 함께 사라졌다.

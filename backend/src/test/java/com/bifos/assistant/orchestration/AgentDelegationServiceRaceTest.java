@@ -97,7 +97,7 @@ class AgentDelegationServiceRaceTest {
         when(agent.hermesProfile()).thenReturn(WORKER);
         RuntimeTarget target = new RuntimeTarget(RuntimeKind.HERMES, "http://agent-runtime.test/p/" + WORKER, WORKER);
         when(agent.runtimeTarget()).thenReturn(target);
-        when(agent.runtimeTargetOf(WORKER)).thenReturn(target);
+        when(agent.runtimeTargetOf(RuntimeKind.HERMES, WORKER)).thenReturn(target);
         when(children.startableAgent(user, WORKER)).thenReturn(agent);
         // 보통 turn 의 위임을 본다. 살펴보기 트리를 보는 검사만 참으로 바꾼다.
         when(checkGuard.isCheckTree(any())).thenReturn(false);

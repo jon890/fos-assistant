@@ -136,7 +136,7 @@ class ChatTurnStopper {
                 log.warn("에이전트 행이 없어 자식 run 을 함께 멈추지 못했다 executionId={} agentId={}", child.id(), child.agentId());
                 continue;
             }
-            turns.trackRun(executionId, childAgent.get().runtimeTargetOf(child.profileName()), child.hermesRunId());
+            turns.trackRun(executionId, childAgent.get().runtimeTargetOf(child.runtime(), child.profileName()), child.hermesRunId());
         }
         boolean firstStopSent = hadRuns || turns.awaitFirstStop(handle);
         if (!firstStopSent && turns.isFinished(handle)) {

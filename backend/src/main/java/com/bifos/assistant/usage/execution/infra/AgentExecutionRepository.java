@@ -468,7 +468,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
 
     /** 그 대화의 실행이 보낸 Hermes session 을 겹치지 않게 읽는다. 지운 대화의 session 을 Hermes 에서 지울 때 쓴다. */
     @Query("""
-            select distinct new com.bifos.assistant.usage.execution.domain.ExecutionSessionRef(e.agentId, e.profileName, e.hermesSessionId)
+            select distinct new com.bifos.assistant.usage.execution.domain.ExecutionSessionRef(e.agentId, e.runtime, e.profileName, e.hermesSessionId)
               from AgentExecution e
              where e.conversationId = :conversationId and e.hermesSessionId is not null
             """)

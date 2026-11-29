@@ -399,7 +399,7 @@ public class AgentDelegationService {
             return false;
         }
         try {
-            RuntimeTarget target = found.get().runtimeTargetOf(execution.profileName());
+            RuntimeTarget target = found.get().runtimeTargetOf(execution.runtime(), execution.profileName());
             runtimes.of(target).stop(target, execution.hermesRunId());
             return true;
         } catch (RuntimeException ex) {
