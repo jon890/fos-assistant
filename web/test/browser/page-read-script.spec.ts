@@ -167,22 +167,18 @@ test("상한에 이모지가 걸리면 그 앞에서 자르고, 짝 없는 서�
 });
 
 test("움직이는 영역의 글이 바뀌어도 문서와 검색창은 같고, 새로 고치면 문서가 바뀐다", async ({ page }) => {
-  // 네이버 첫 화면처럼 뉴스·광고 링크가 일정 간격으로 바뀌는 화면이다(「PR3 화면 묶음 조작」 의 화면 지문)
+  // 네이버 첫 화면처럼 뉴스·광고 링크가 수시로 바뀌는 화면이다(「PR3 화면 묶음 조작」 의 화면 지문)
   await page.goto("about:blank");
   await page.setContent(`
     <input type="search" placeholder="검색어를 입력해 주세요.">
     <button type="button">검색</button>
-    <ul id="news"><li><a href="#n1">첫 소식</a></li></ul>
-    <script>
-      let n = 0;
-      setInterval(() => {
-        n += 1;
-        document.getElementById("news").innerHTML = "<li><a href='#n" + n + "'>소식 " + n + "</a></li>";
-      }, 20);
-    </script>`);
+    <ul id="news"><li><a href="#n1">첫 소식</a></li></ul>`);
   type Read = { url: string; document: string; elements: Row[] };
   const first = (await page.evaluate(read())) as Read;
-  await page.waitForFunction(() => !document.getElementById("news")!.textContent!.includes("첫 소식"));
+  // 첫 읽기 뒤에 사이트 스크립트가 소식 영역을 갈아 끼운 것처럼 바꾼다. 시간 간격에 기대지 않는다
+  await page.evaluate(() => {
+    document.getElementById("news")!.innerHTML = "<li><a href='#n2'>둘째 소식</a></li><li><a href='#n3'>셋째 소식</a></li>";
+  });
   const later = (await page.evaluate(read())) as Read;
   const search = (value: Read) => value.elements.find((row) => row.kind === "input");
 
