@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.presentation;
 
+import com.bifos.assistant.chat.turn.application.dto.RoomNoticeLink;
 import com.bifos.assistant.chat.turn.application.dto.NativeResultView;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.domain.Agent;
@@ -130,7 +131,8 @@ public final class ChatDtos {
         DelegationLine delegatedTo,
         SteerView steer,
         NativeResultView nativeResult,
-        ReplyView reply) {
+        ReplyView reply,
+        RoomNoticeLink notice) {
     }
 
     /**

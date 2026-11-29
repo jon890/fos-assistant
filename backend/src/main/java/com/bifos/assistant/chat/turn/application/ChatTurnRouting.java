@@ -16,6 +16,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -356,6 +357,15 @@ class ChatTurnRouting {
         return history.stream()
             .filter(message -> !replaced.contains(message.id()))
             .toList();
+    }
+
+
+    /**
+     * 다시 생성이 마지막 답과 그 질문을 찾을 메시지다. 기본 대화에 turn 잠금 없이 끼어든 옮긴 줄과 알림 줄을 뺀다. 그 줄이 답 뒤나
+     * 질문과 답 사이에 끼어도 다시 생성이 막히지 않게 한다(single-chat-ui 설계 DECISION29).
+     */
+    List<ChatMessage> answerableMessages(Long conversationId) {
+        return activeMessages(conversationId).stream().filter(message -> !RoomLines.interjected(message)).toList();
     }
 
 

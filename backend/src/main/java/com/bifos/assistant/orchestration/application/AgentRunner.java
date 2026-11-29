@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.orchestration.application.dto.AgentRun;
 import com.bifos.assistant.agent.domain.Agent;
@@ -101,6 +102,29 @@ public class AgentRunner {
         BooleanSupplier cancelled,
         String instructionAddition,
         DelegationKey delegationKey) {
+        return run(user, conversation, agent, task, parentExecutionId, rootExecutionId, session, onStarted, onSubmitted, cancelled,
+            instructionAddition, delegationKey, null);
+    }
+
+
+    /**
+     * {@code tier} 가 있으면 대화의 모델 선택 대신 그 단계로 돈다. 대화의 선택은 바꾸지 않는다. 예약 작업이 「/에이전트 · 스킬」 로 맡긴
+     * 실행이 작업의 모델 단계를 쓰게 한다(single-chat-ui 설계 DECISION27).
+     */
+    public AgentRun run(
+        CurrentUser user,
+        Conversation conversation,
+        Agent agent,
+        String task,
+        Long parentExecutionId,
+        Long rootExecutionId,
+        RunSession session,
+        Consumer<AgentExecution> onStarted,
+        BiConsumer<AgentExecution, String> onSubmitted,
+        BooleanSupplier cancelled,
+        String instructionAddition,
+        DelegationKey delegationKey,
+        ModelTier tier) {
         Instant requestReceivedAt = clock.instant();
         boolean proactiveTree = rootExecutionId != null && proactiveChecks.existsByRootExecutionId(rootExecutionId);
         // 살펴보기 트리 아래의 실행은 질문 없이 조립한다. 살펴보기에 질문 기반 선별을 잇는 것은 단계 4 다(ADR-20261015 / memory-hybrid-selection)
@@ -115,7 +139,9 @@ public class AgentRunner {
             ContextSourceRefs.of(context));
         ResolvedModelTier resolved;
         try {
-            resolved = modelTiers.resolve(user, conversation, agent);
+            resolved = tier == null
+                ? modelTiers.resolve(user, conversation, agent)
+                : modelTiers.resolveForTurn(user, conversation, agent, tier);
         } catch (RuntimeException ex) {
             AgentExecution execution = executions.start(
                 user,

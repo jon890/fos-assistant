@@ -160,7 +160,7 @@ class SkillDelegationLimitTest {
             // TaskRunStarter 가 「/에이전트 · 스킬」 지시에서 잡는 잠금이다.
             TurnHandle lock = turns.openLockOnly(dad.id(), taskConversationId);
             try {
-                SkillDelegationRun run = delegations.runScheduled(dad, taskConversationId, "예약 작업을 시작했어요", TEXT);
+                SkillDelegationRun run = delegations.runScheduled(dad, taskConversationId, "예약 작업을 시작했어요", TEXT, null);
 
                 assertThat(run.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
             } finally {

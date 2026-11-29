@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -365,7 +366,7 @@ class ChatReplyTurnTest {
             List.of(),
             mock(SourceReadSummaries.class),
             new AutoTurnNoticeStatuses(List.of()),
-            images, mock(ArtifactPutFiles.class), conversationEntry);
+            images, mock(ArtifactPutFiles.class), conversationEntry, mock(NotificationService.class));
     }
 
 

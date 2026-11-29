@@ -2,6 +2,7 @@ package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.people.domain.AllowedPerson;
@@ -10,10 +11,12 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -54,6 +57,8 @@ public class PrimaryAgentTestSupportController {
     private final Map<String, Optional<String>> originalProfiles = new ConcurrentHashMap<>();
     /** 잠시 넘긴 에이전트의 처음 주인이다. 주인이 없었으면 빈 값이다 */
     private final Map<Long, Optional<Long>> originalOwners = new ConcurrentHashMap<>();
+    /** 잠시 기본 비서로 둔 에이전트다. 되돌릴 때 그 에이전트의 기본 대화를 접는다 */
+    private final Set<Long> temporaryAgents = ConcurrentHashMap.newKeySet();
 
 
     /**
@@ -114,6 +119,23 @@ public class PrimaryAgentTestSupportController {
             .getResultList();
         originalProfiles.putIfAbsent(email, current.stream().findFirst());
         writeProfile(email, user.displayName(), agent.hermesProfile());
+        temporaryAgents.add(agent.id());
+        // 예약 작업과 알림 줄은 기본 대화의 에이전트로 돈다. 앞서 다른 기본 비서로 만든 기본 대화를 접어 다음 쓰기가 이 에이전트로 새로 만들게 한다
+        retireRooms(user.id(), agent.id());
+    }
+
+
+    /** 그 사용자의 기본 대화 가운데 에이전트가 {@code keepAgentId} 가 아닌 것을 지운 것으로 적는다. 다음에 찾으면 지금 기본 비서로 새로 만든다. */
+    private void retireRooms(Long userId, Long keepAgentId) {
+        entityManager.createQuery("""
+                update Conversation c set c.deletedAt = :now
+                 where c.userId = :userId and c.purpose = :room and c.deletedAt is null and c.agentId <> :keep
+                """)
+            .setParameter("now", Instant.now())
+            .setParameter("userId", userId)
+            .setParameter("room", ConversationPurpose.ROOM)
+            .setParameter("keep", keepAgentId)
+            .executeUpdate();
     }
 
 
@@ -137,6 +159,16 @@ public class PrimaryAgentTestSupportController {
             }
         });
         originalProfiles.clear();
+        if (!temporaryAgents.isEmpty()) {
+            // 잠시 둔 기본 비서로 만든 기본 대화를 접는다. 그 에이전트는 시나리오가 끝나면 지워진다
+            entityManager.createQuery(
+                "update Conversation c set c.deletedAt = :now where c.purpose = :room and c.deletedAt is null and c.agentId in :agents")
+                .setParameter("now", Instant.now())
+                .setParameter("room", ConversationPurpose.ROOM)
+                .setParameter("agents", Set.copyOf(temporaryAgents))
+                .executeUpdate();
+            temporaryAgents.clear();
+        }
     }
 
 

@@ -8,6 +8,7 @@ import type {
 } from "@/lib/chat-event";
 import type { AnswerReveal } from "./answer-reveal";
 import type { ReplyView } from "@/lib/reply";
+import type { NotificationView } from "@/lib/notification";
 
 /** 대화에 붙은 사진 한 장이다. `ChatDtos.AttachmentView` 를 그대로 받는다 */
 export type MessageAttachment = {
@@ -99,4 +100,6 @@ export type Turn = {
   steer?: SteerInfo | null;
   /** 답장으로 보낸 내 메시지면 집은 것의 상자다(스펙 chat-reference REQ6). 옛 서버 응답에는 없다 */
   reply?: ReplyView | null;
+  /** 기본 대화의 알림 줄이면 그 알림의 종류와 갈 곳이다. `ChatDtos.NoticeLink` 를 그대로 받는다. 옛 서버 응답과 흐르는 사건에는 없다 */
+  notice?: Pick<NotificationView, "kind" | "targetType" | "targetId"> | null;
 };

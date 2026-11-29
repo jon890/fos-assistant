@@ -1,5 +1,6 @@
 package com.bifos.assistant.task;
 
+import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
@@ -54,7 +55,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 작업이 만든 대화가 대화 응답에 작업의 공개 식별자와 이름을 싣는지 본다(ADR-078).
+ * 배포 전 옛 작업 대화가 대화 응답에 작업의 공개 식별자와 이름을 넣는지 본다(ADR-20261130 / room-results).
  *
  * <p>목록, 단건, 이름 바꾸기, 모델 고르기 응답은 같은 줄 모양을 쓴다. 웹이 이름 바꾸기 응답으로 목록의 줄을 통째로 바꾸므로 모두
  * 작업 칸을 실어야 한다.
@@ -125,7 +126,7 @@ class ConversationTaskLabelTest {
             taskLabels,
             mock(SourceReadSummaries.class),
             new AutoTurnNoticeStatuses(List.of()),
-            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry);
+            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry, mock(NotificationService.class));
     }
 
 

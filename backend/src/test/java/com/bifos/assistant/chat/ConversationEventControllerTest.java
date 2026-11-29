@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
@@ -190,7 +191,7 @@ class ConversationEventControllerTest {
             List.of(),
             mock(SourceReadSummaries.class),
             new AutoTurnNoticeStatuses(List.of()),
-            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry))
+            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry, mock(NotificationService.class)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build()
             .perform(get("/api/v1/chat/conversations/{id}/running", dadsConversation))

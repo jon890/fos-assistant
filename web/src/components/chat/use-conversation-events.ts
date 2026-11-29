@@ -268,6 +268,8 @@ export function useConversationEvents({
         // 위임 결과 알림 줄은 전한 결과를 함께 받아, 이력을 다시 읽기 전에도 이름표 줄로 그린다.
         deliveredResults: event.deliveredResults ?? undefined,
         nativeResult: event.nativeResult ?? undefined,
+        // 기본 대화의 알림 줄은 갈 곳을 함께 받아 이력을 다시 읽기 전에도 링크를 그리고 끼어든 줄로 알아본다.
+        notice: event.notice ?? undefined,
       };
       setTurns((previous) =>
         previous.some((turn) => turn.id === line.id)

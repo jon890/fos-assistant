@@ -10,6 +10,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -49,6 +52,7 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -81,6 +85,18 @@ class ProactiveCheckStartTest {
 
     @Autowired
     ProactiveCheckService service;
+
+    @Autowired
+    TestPrimaryAgents primaries;
+
+    @Autowired
+    RoomConversations rooms;
+
+    @Autowired
+    ChatService chat;
+
+    @Autowired
+    Clock clock;
 
     @Autowired
     TurnCancellation turns;
@@ -332,6 +348,31 @@ class ProactiveCheckStartTest {
         assertThat(skipped.skippedReason()).isEqualTo(CheckSkippedReason.UNREAD_REPORT);
         assertThat(skipped.rootExecutionId()).isNull();
         assertThat(stub().received()).hasSize(receivedBefore);
+    }
+
+
+    @Test
+    @DisplayName("기본 대화를 읽으면 그 전에 끝난 열지 않은 보고가 열려 예약 살펴보기가 UNREAD_REPORT 로 건너뛰지 않는다")
+    void readingRoomOpensUnreadReports() {
+        primaries.make(owner, agent);
+        Conversation conversation = conversations.save(
+            Conversation.startedForCheck(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
+        ProactiveCheck report = checks.save(ProactiveCheck.started(
+            owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, false, clock.instant().minusSeconds(120)));
+        report.succeed(
+            CheckOutcome.FINDINGS,
+            new CheckReport(List.of("바뀜"), List.of(), List.of(), List.of(), List.of()),
+            0,
+            0,
+            clock.instant().minusSeconds(60));
+        checks.save(report);
+
+        chat.history(owner, rooms.findOrCreate(owner).id());
+
+        assertThat(checks.findById(report.id()).orElseThrow().reportOpenedAt()).as("기본 대화를 읽어 연 보고").isNotNull();
+        UUID returned = service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
+        awaitIdle(conversations.findByPublicIdAndUserIdAndDeletedAtIsNull(returned, owner.id()).orElseThrow().id());
+        assertThat(latestCheck().skippedReason()).isNull();
     }
 
 

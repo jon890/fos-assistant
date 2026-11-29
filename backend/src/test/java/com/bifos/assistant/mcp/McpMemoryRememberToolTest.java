@@ -2,6 +2,16 @@ package com.bifos.assistant.mcp;
 
 import java.util.Objects;
 import java.util.Set;
+import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.domain.type.TriggerType;
+import com.bifos.assistant.task.domain.type.NotifyPolicy;
+import com.bifos.assistant.task.domain.type.MissedPolicy;
+import com.bifos.assistant.task.domain.type.ConversationMode;
+import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.chat.conversation.domain.ReplyRef;
+import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
@@ -50,6 +60,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
@@ -124,6 +135,12 @@ class McpMemoryRememberToolTest {
     JdbcTemplate jdbc;
 
     @Autowired
+    TaskRepository tasks;
+
+    @Autowired
+    TaskRunRepository taskRuns;
+
+    @Autowired
     ContextAssembler assembler;
 
     private final HttpClient client = HttpClient.newHttpClient();
@@ -156,6 +173,8 @@ class McpMemoryRememberToolTest {
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
         jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
+        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", dad.id());
+        jdbc.update("DELETE FROM task WHERE owner_user_id = ?", dad.id());
         clear();
     }
 
@@ -579,6 +598,43 @@ class McpMemoryRememberToolTest {
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
             .isEqualTo(PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("바깥 도구를 쓰지 않은 예약 작업 turn 은 질문 없는 루트 실행으로 세지 않아 그 뒤 사람의 기억을 바로 저장한다")
+    void remembersAfterScheduledTurnWithoutOutsideTool() throws Exception {
+        scheduledRootRun(otherRootRun("run-scheduled"));
+        String root = askedInNewRootRun();
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업 turn 이 바깥 도구를 썼으면 바깥 글 판정으로 그 뒤 사람의 기억은 제안이다")
+    void proposesAfterScheduledTurnThatReadOutside() throws Exception {
+        AgentExecution scheduled = otherRootRun("run-scheduled-mail");
+        scheduledRootRun(scheduled);
+        toolStarted(scheduled.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__search");
+        String root = askedInNewRootRun();
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).isEqualTo(PROPOSED);
+        assertThat(onlyCapture().externalRead()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("기본 대화의 옮긴 줄을 답장으로 집은 대화는 바깥 글을 읽은 대화라 기억이 제안이다")
+    void proposesAfterReplyingToTransferredLine() throws Exception {
+        ChatMessage transfer = messages.save(ChatMessage.fromSystem(
+            conversation.id(), RoomLines.transferred("「Gmail 담당」 이 새 메일을 살펴봤어요", "새 메일이 왔어요"), Instant.now()));
+        ChatMessage question = messages.save(
+            ChatMessage.fromUser(conversation.id(), dad.id(), QUESTION, Instant.now()).replyTo(new ReplyRef(transfer.id(), null, null)));
+        questions.link(dadRun.id(), question.id());
+
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null)))).isEqualTo(PROPOSED);
+        assertThat(onlyCapture().externalRead()).isTrue();
     }
 
 
@@ -1064,6 +1120,19 @@ class McpMemoryRememberToolTest {
             .status(ExecutionStatus.SUCCEEDED)
             .startedAt(Instant.now())
             .build());
+    }
+
+
+    /** 그 실행을 예약 발화의 루트 실행으로 적는다. */
+    private void scheduledRootRun(AgentExecution execution) {
+        Task task = Task.create(dad.id(), execution.agentId(), "예약 작업", "정리해 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        task.reschedule(TriggerType.CRON, "0 9 * * *", null, ZoneId.of("Asia/Seoul"), Instant.now().plusSeconds(3600));
+        task.changeMissedPolicy(MissedPolicy.SKIP);
+        Task saved = tasks.save(task);
+        TaskRun run = TaskRun.queued(saved.id(), dad.id(), Instant.now(), Instant.now());
+        run.start(Instant.now());
+        run.succeed(execution.id(), Instant.now());
+        taskRuns.save(run);
     }
 
 

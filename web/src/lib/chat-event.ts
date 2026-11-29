@@ -1,3 +1,4 @@
+import type { NotificationView } from "@/lib/notification";
 import type { DelegationLine } from "@/lib/delegation";
 import type { ConnectorToolName } from "@/lib/tool-label";
 import type { ActivityUse } from "@/lib/tool-kind";
@@ -73,6 +74,8 @@ export type ChatEvent = {
   nativeResult?: NativeResult | null;
   /** `steer` 사건의 말풍선 상태와 받은 순간 돈 자식의 종류다 */
   steer?: SteerInfo | null;
+  /** 기본 대화의 알림 줄인 `system` 사건이 싣는 그 알림의 종류와 갈 곳이다. `RoomNoticeLink` 를 그대로 받는다 */
+  notice?: Pick<NotificationView, "kind" | "targetType" | "targetId"> | null;
 };
 
 /** Hermes 내장 위임 결과 알림 줄의 상태다(ADR-20261117 / native-delegation-wake) */

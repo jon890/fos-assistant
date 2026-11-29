@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -159,7 +160,7 @@ class ReadOnlyConversationTest {
             new AutoTurnNoticeStatuses(List.of()),
             mock(GeneratedImageService.class),
             mock(ArtifactPutFiles.class),
-            entry);
+            entry, mock(NotificationService.class));
         pendingController = new PendingMessageController(pending, currentUser, access, entry);
     }
 
@@ -226,7 +227,7 @@ class ReadOnlyConversationTest {
         Conversation past = conversations.save(Conversation.startedBy(dad.id(), "지난 대화", shopper.id(), Instant.now()));
 
         TurnHandle handle = turns.open(dad.id(), past.id());
-        chat.runScheduledTurn(dad, past.id(), handle, "예약 작업", "오늘 특가 알려 줘", event -> {
+        chat.runScheduledTurn(dad, past.id(), handle, "예약 작업", "오늘 특가 알려 줘", null, event -> {
         });
 
         assertThat(stub().received()).extracting(command -> command.profileName())

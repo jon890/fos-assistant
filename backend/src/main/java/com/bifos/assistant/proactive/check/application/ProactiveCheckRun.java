@@ -21,6 +21,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 
 /**
  * 먼저 살펴보기 한 번의 {@link CheckTurn} 이다(ADR-080, ADR-081). 살펴보기마다 새로 만들고 빈으로 두지 않는다.
@@ -88,6 +89,8 @@ public class ProactiveCheckRun implements CheckTurn {
     private volatile String input;
     /** 멈춤 알림 줄의 글을 내줬다. 그 줄은 부르는 쪽이 저장했다. */
     private volatile boolean stopped;
+    /** 점검 대화에 {@code ASSISTANT} 답으로 남긴 글이다. 기본 대화에 옮긴 줄로 다시 적는다. 알림 줄이나 무소식이면 null 이다. */
+    private volatile String answered;
 
 
     /**
@@ -194,7 +197,15 @@ public class ProactiveCheckRun implements CheckTurn {
     /** 결과 블록을 읽고 검사해 대화에 남길 글과 보고를 정한다. 규칙은 {@link ProactiveCheckResults#answer} 가 갖는다. */
     @Override
     public CheckAnswer answer(Long executionId, String output) {
-        return results.answer(executionId, output);
+        CheckAnswer answer = results.answer(executionId, output);
+        answered = answer.notice() || answer.omit() ? null : answer.text();
+        return answer;
+    }
+
+
+    /** 점검 대화에 답으로 남긴 글. 알림 줄로 끝났거나 남긴 답이 없으면 비어 있다. */
+    Optional<String> answered() {
+        return Optional.ofNullable(answered);
     }
 
 
