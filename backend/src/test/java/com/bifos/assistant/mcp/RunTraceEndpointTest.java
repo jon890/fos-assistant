@@ -10,6 +10,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
+import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
@@ -162,6 +163,38 @@ class RunTraceEndpointTest {
         ExecutionEvent stored = events.findById(built.id()).orElseThrow();
         assertThat(stored.errorSummary()).isEqualTo("파일이 없다");
         assertThat(stored.errorType()).isEqualTo("tool_error");
+    }
+
+
+    @Test
+    @DisplayName("JSON 모양의 한국어 오류 글과 결과에서 고른 오류 코드가 깨지지 않고 저장된다")
+    void keepsKoreanJsonErrorIntact() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        AgentExecution run = running(root, now.minusSeconds(30));
+        ExecutionEvent completed = completed(run, "call_6", "mcp_fos_assistant_agent_delegate", true);
+        String message = "{\"code\":\"BUSY\",\"message\":\"지금은 맡길 수 없습니다.\",\"next\":\"다음 방법: 직접 처리한다\"}";
+
+        send(token, batch(record(token, root, root, "call_6", "mcp_fos_assistant_agent_delegate", "error", "BUSY", message)));
+
+        ExecutionEvent stored = events.findById(completed.id()).orElseThrow();
+        assertThat(stored.errorType()).isEqualTo("BUSY");
+        assertThat(stored.errorSummary()).contains("지금은 맡길 수 없습니다.", "다음 방법").doesNotContain("?");
+    }
+
+
+    @Test
+    @DisplayName("오류 글 없이 실패한 기록은 빈 요약 대신 글이 없었다고 남긴다")
+    void marksFailureWithoutErrorText() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        AgentExecution run = running(root, now.minusSeconds(30));
+        ExecutionEvent completed = completed(run, "call_7", "terminal", true);
+        ObjectNode record = record(token, root, root, "call_7", "terminal", "error", "tool_error", null);
+
+        send(token, batch(record));
+
+        ExecutionEvent stored = events.findById(completed.id()).orElseThrow();
+        assertThat(stored.errorType()).isEqualTo("tool_error");
+        assertThat(stored.errorSummary()).isEqualTo(ToolDetailRedactor.ERROR_EMPTY);
     }
 
 

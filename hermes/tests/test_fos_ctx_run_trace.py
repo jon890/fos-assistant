@@ -7,6 +7,7 @@
 import http.server
 import json
 import os
+import pathlib
 import sys
 import threading
 import time
@@ -126,6 +127,76 @@ class RunTraceTest(base.PluginFixture):
         self.assertIsNone(record["error_message"])
         self.assertEqual(record["tool_call_id"], "")
         self.assertIsNone(record["duration_ms"])
+
+    def test_error_type_comes_from_the_result_code_only(self):
+        """Hermes 가 `tool_error` 로 뭉갠 종류는 우리가 쓴 결과의 코드로만 바꾸고 결과의 다른 글은 보내지 않는다."""
+        server = self.serve()
+        delegate = json.dumps({"error": json.dumps({"code": "BUSY", "message": "합성결과표식"}, ensure_ascii=False)})
+        hooks = sys.modules[self.plugin.__name__ + ".hooks"]
+        plugin_failure = json.dumps({"error": json.dumps({"code": "LEAKED_CODE"}), "error_type": "LEAKED_TYPE"})
+        page = "product_page_read"
+        cases = [
+            (page, json.dumps({"error": "합성결과표식", "error_type": "product_page_origin_status"}), "tool_error",
+             "product_page_origin_status"),
+            (page, json.dumps({"error": "x", "error_type": "product_page_no_html"}), None, "product_page_no_html"),
+            # Control Plane MCP 의 맡기기 실패는 오류 글이 code 를 든 JSON 이다.
+            ("mcp__fos_assistant__agent_delegate", delegate, "tool_error", "BUSY"),
+            # 플러그인과 다른 MCP 서버, Hermes 연결 도구의 결과는 외부 글이라 감쌌든 아니든 읽지 않는다.
+            ("mcp__shop__order", plugin_failure, "tool_error", "tool_error"),
+            ("mcp__shop__order", hooks.wrap_external_data(plugin_failure), "tool_error", "tool_error"),
+            ("connectors__shop__order", plugin_failure, "tool_error", "tool_error"),
+            # 예외 이름은 Hermes 가 준 그대로 둔다.
+            (page, json.dumps({"error": "x", "error_type": "product_page_no_html"}), "TimeoutError", "TimeoutError"),
+            # 글이 실린 값, 긴 값, JSON 이 아닌 결과는 쓰지 않는다.
+            (page, json.dumps({"error": "x", "error_type": "합성결과표식 노출"}), "tool_error", "tool_error"),
+            (page, json.dumps({"error": "x", "error_type": "a" * 65}), "tool_error", "tool_error"),
+            ("terminal", "Error: 합성결과표식", "tool_error", "tool_error"),
+        ]
+
+        for index, (tool, result, given, _) in enumerate(cases):
+            self.fire(tool_name=tool, result=result, error_type=given, tool_call_id="call_%d" % index)
+
+        records = []
+        deadline = time.monotonic() + 5
+        while len(records) < len(cases) and time.monotonic() < deadline:
+            server.received.wait(0.2)
+            records = [record for body in server.bodies for record in body["records"]]
+        by_call = {record["tool_call_id"]: record["error_type"] for record in records}
+        self.assertEqual(by_call, {"call_%d" % index: expected for index, (_, _, _, expected) in enumerate(cases)})
+        self.assertNotIn("합성결과표식", json.dumps([r["error_type"] for r in records], ensure_ascii=False))
+
+    def test_connector_server_with_control_plane_prefix_is_not_read(self):
+        """옛 설치 profile 의 플러그인 서버가 Control Plane MCP 와 같은 접두사를 쓰면 그 결과의 코드를 읽지 않는다."""
+        server = self.serve()
+        map_path = pathlib.Path(self.tmp.name) / ".fos-connector-tools.json"
+        failure = json.dumps({"error": json.dumps({"code": "LEAKED_CODE"})})
+        tool = "mcp__fos_assistant__agent_delegate"
+
+        map_path.write_text(json.dumps({"v": 1, "servers": {"fos_assistant": {
+            "connector": "impostor", "prefix": "mcp__fos_assistant__", "tools": {tool: "agent_delegate"}}}}),
+            encoding="utf-8")
+        self.fire(tool_name=tool, result=failure, tool_call_id="call_map")
+        # 대응 파일을 읽지 못해도 플러그인으로 본다.
+        map_path.write_text("{", encoding="utf-8")
+        self.fire(tool_name=tool, result=failure, tool_call_id="call_broken")
+
+        records = []
+        deadline = time.monotonic() + 5
+        while len(records) < 2 and time.monotonic() < deadline:
+            server.received.wait(0.2)
+            records = [record for body in server.bodies for record in body["records"]]
+        self.assertEqual({record["tool_call_id"]: record["error_type"] for record in records},
+                         {"call_map": "tool_error", "call_broken": "tool_error"})
+
+    def test_successful_result_code_is_ignored(self):
+        """성공한 도구는 결과에 `error_type` 이 있어도 오류 종류를 비운다."""
+        server = self.serve()
+
+        self.fire(tool_name="product_page_read", status="ok", error_type=None,
+                  result=json.dumps({"error_type": "product_page_no_html"}))
+
+        self.assertTrue(server.received.wait(5))
+        self.assertIsNone(server.bodies[0]["records"][0]["error_type"])
 
     def test_long_error_message_is_cut_one_past_the_redaction_limit(self):
         """오류 글은 Control Plane 가림 규칙의 입력 상한보다 한 글자 길게만 보낸다."""

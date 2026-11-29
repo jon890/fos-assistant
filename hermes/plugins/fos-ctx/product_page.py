@@ -11,6 +11,10 @@ from .context import logger
 from .next_step import alternative
 
 TOOL = "product_page_read"
+# 실패 결과의 `error_type` 앞붙임이다. 이 꼴의 실패 글은 fos-ctx 가 쓴 것이라 `<external-data>` 로 감싸지 않는다(hooks.py).
+FAILURE_PREFIX = "product_page_"
+# 읽기 서비스 한 번에 쓰는 시간(초)이다. httpx 의 기본 읽기 시간(5초)이 먼저 끊지 않게 클라이언트에도 같은 값을 준다.
+SCRAPE_TIMEOUT = 15
 # 이 도구만 담는 자기 toolset 이다. Hermes 기본 이름(`web`)으로 등록하면 그 이름이 plugin toolset 이 되어,
 # `known_plugin_toolsets` 에 없는 profile 에서 웹 검색까지 기본으로 켜진다. Control Plane 은 `web` 을 켠 profile 에만 이것을 켠다.
 TOOLSET = "fos-product-page"
@@ -196,8 +200,20 @@ def _valid_https_url(url):
         return False
 
 
+class ReadFailure(Exception):
+    """읽기가 멈춘 단계다. `code` 는 실행 기록의 오류 종류가 되고, `detail` 은 모델과 실행 기록에 보이는 짧은 까닭이다.
+
+    `detail` 에는 정해 둔 글과 상태 숫자만 넣는다. 페이지 본문이나 주소는 넣지 않는다.
+    """
+
+    def __init__(self, code, detail):
+        super().__init__(code)
+        self.code = code
+        self.detail = detail
+
+
 async def _read_html(url):
-    """Hermes와 같은 무료 읽기 주소와 웹 주소 검사를 쓴다."""
+    """Hermes와 같은 무료 읽기 주소와 웹 주소 검사를 쓴다. 읽지 못하면 멈춘 단계를 `ReadFailure` 로 알린다."""
     from plugins.web.firecrawl.provider import _FIRECRAWL_CLOUD_API_URL, _extract_scrape_payload, _final_url
     from plugins.web.keyless_mcp import keyless_enabled, provider_tier
     from tools.url_safety import async_is_safe_url
@@ -205,23 +221,31 @@ async def _read_html(url):
     from tools.website_policy import check_website_access
 
     urls, _, _, blocked = _validate_extract_urls([url])
-    if blocked or not urls or not keyless_enabled() or provider_tier("firecrawl") == "paid":
-        return None
+    if blocked or not urls:
+        raise ReadFailure("product_page_url_rejected", "읽기 전 주소 검사에서 막혔다")
+    if not keyless_enabled():
+        raise ReadFailure("product_page_keyless_off", "무료 읽기가 꺼져 있다")
+    if provider_tier("firecrawl") == "paid":
+        raise ReadFailure("product_page_paid_tier", "읽기 서비스가 유료 단계로 정해져 있다")
     requested = urls[0]
     if not _valid_https_url(requested) or not await async_is_safe_url(requested) or check_website_access(requested):
-        return None
+        raise ReadFailure("product_page_url_blocked", "읽을 수 없는 주소다")
     response = await _scrape(_FIRECRAWL_CLOUD_API_URL, requested)
     if response.get("success") is not True:
-        return None
+        raise ReadFailure("product_page_scrape_failed", "읽기 서비스가 실패로 답했다")
     payload = _extract_scrape_payload(response)
     metadata = payload.get("metadata") or {}
     final = _final_url(metadata, requested)
     status = metadata.get("statusCode")
-    if (type(status) is not int or status != 200 or not _valid_https_url(final)
-            or not await async_is_safe_url(final) or check_website_access(final)):
-        return None
+    if type(status) is not int or status != 200:
+        detail = "상태 %d" % status if type(status) is int else "상태 없음"
+        raise ReadFailure("product_page_origin_status", "상품 페이지가 정상으로 답하지 않았다(%s)" % detail)
+    if not _valid_https_url(final) or not await async_is_safe_url(final) or check_website_access(final):
+        raise ReadFailure("product_page_redirect_blocked", "이동한 주소를 읽을 수 없다")
     html = payload.get("rawHtml")
-    return (final, html) if isinstance(html, str) else None
+    if not isinstance(html, str):
+        raise ReadFailure("product_page_no_html", "읽기 응답에 페이지 원본이 없다")
+    return final, html
 
 
 async def _scrape(api_url, page):
@@ -230,32 +254,45 @@ async def _scrape(api_url, page):
     import httpx
 
     body = bytearray()
-    async with asyncio.timeout(15), httpx.AsyncClient(follow_redirects=False) as client:
+    async with asyncio.timeout(SCRAPE_TIMEOUT), httpx.AsyncClient(follow_redirects=False, timeout=SCRAPE_TIMEOUT) as client:
         async with client.stream("POST", f"{api_url}/v2/scrape", headers={"Accept-Encoding": "identity"},
                                  json={"url": page, "formats": ["rawHtml"], "timeout": 12_000}) as response:
-            if response.status_code != 200 or response.headers.get("Content-Encoding", "identity").lower() != "identity":
-                return {}
+            if response.status_code != 200:
+                raise ReadFailure("product_page_scrape_http", "읽기 서비스가 상태 %d 로 답했다" % response.status_code)
+            if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+                raise ReadFailure("product_page_scrape_encoding", "읽기 서비스가 압축된 응답을 보냈다")
             async for chunk in response.aiter_raw():
                 if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
-                    return {}
+                    raise ReadFailure("product_page_scrape_too_large", "읽기 응답이 너무 크다")
                 body.extend(chunk)
-    parsed = json.loads(body)
-    return parsed if isinstance(parsed, dict) else {}
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        raise ReadFailure("product_page_scrape_malformed", "읽기 응답이 JSON 이 아니다") from None
+    if not isinstance(parsed, dict):
+        raise ReadFailure("product_page_scrape_malformed", "읽기 응답이 JSON 객체가 아니다")
+    return parsed
 
 
 async def handle(args, **_):
     url = args.get("url") if isinstance(args, dict) else None
     if not _valid_https_url(url):
-        return _failure("상품 페이지 주소가 올바르지 않다", "검색 결과에 나온 상품 페이지의 전체 주소를 넣는다")
+        return _failure("상품 페이지 주소가 올바르지 않다", "검색 결과에 나온 상품 페이지의 전체 주소를 넣는다",
+                        "product_page_invalid_url")
     try:
-        read = await _read_html(url)
-        if read:
-            base, html = read
-            return json.dumps({"base": base, "images": photos(html)}, ensure_ascii=False)
+        base, html = await _read_html(url)
+        return json.dumps({"base": base, "images": photos(html)}, ensure_ascii=False)
+    except ReadFailure as failure:
+        code, detail = failure.code, failure.detail
     except Exception as exc:
-        logger.warning("fos-ctx: 상품 페이지를 읽지 못했다: %s", type(exc).__name__)
-    return _failure("상품 페이지에서 사진을 읽지 못했다", "검색 결과의 다른 판매처나 사진 주소를 쓴다")
+        # 예외 글에는 원격 응답이 섞일 수 있어 종류만 남긴다.
+        # 오류 종류 칸(64자)에 맞게 자른다. 넘으면 fos-ctx 가 코드를 버리고 `tool_error` 로 보낸다.
+        code = ("product_page_exception:" + type(exc).__name__)[:64]
+        detail = "읽는 중 %s 예외가 났다" % type(exc).__name__
+    logger.warning("fos-ctx: 상품 페이지를 읽지 못했다: %s (%s)", code, detail)
+    return _failure("상품 페이지에서 사진을 읽지 못했다(%s)" % detail, "검색 결과의 다른 판매처나 사진 주소를 쓴다", code)
 
 
-def _failure(reason, next_step):
-    return json.dumps({"error": alternative(reason, next_step)}, ensure_ascii=False)
+def _failure(reason, next_step, code):
+    """`error_type` 은 Hermes 가 버리고 fos-ctx 의 실행 기록이 오류 종류로 읽는다(README 「도구 기록을 보낸다」)."""
+    return json.dumps({"error": alternative(reason, next_step), "error_type": code}, ensure_ascii=False)
