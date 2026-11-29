@@ -618,7 +618,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | REQ24, REQ25, REQ26 의 가짜 Hermes | `hermes/tests/test_image_source.py` 가 지침대로 쓴 호출(인물 줄이 든 지시문, `aspect_ratio`, 앞 그림과 링크 참고)을 fos-ctx 에 넣어 두 참고를 받고 지시문과 비율이 그대로 이미지 도구로 가는지 본다 |
 | REQ26 의 Hermes 쪽 | `hermes/tests/test_generated_image_contract.py` 가 비율 값 셋과 기본값 `landscape` 를 Hermes 소스에서 본다 |
 
-실제 이미지 서비스로 한 장을 만드는 왕복은 배포 뒤 운영에서 확인한다(AGENTS.md 「Hermes 연동을 바꿨으면 배포 뒤 왕복시켜 본다」).
+실제 이미지 서비스로 한 장을 만드는 왕복은 배포 뒤 운영에서 확인한다(AGENTS.md 「배포 뒤 기능 묶음을 돌려 보고, 묶음으로 못 보는 것만 왕복시켜 본다」).
 
 운영에서 gpt-image-2 로 만든 그림 한 장은 2,517,146바이트의 PNG 이고 1254x1254 픽셀이었다(2026-11-19, 정사각형 요청, medium 품질, 표본 1장).
 이 설계를 쓸 때의 보관함 상한 5MiB 안이다(지금은 25MiB 다). 가로나 세로가 긴 그림과 high 품질은 더 클 수 있어, 배포 뒤 그런 그림에서 「보관 실패」 가 나오는지 본다. 자주 나오면 상한을 사용자에게 다시 묻는다(스펙 DECISION20).

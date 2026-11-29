@@ -9,6 +9,7 @@ import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
 import { describeAdminError } from "@/components/error-message";
 import { EvaluationUserPanel } from "@/components/admin/evaluation-user-panel";
 import { QualityCheckRow } from "@/components/admin/quality-check-row";
+import { QualityEvals } from "@/components/admin/quality-evals";
 import {
   fetchEvaluationUser,
   fetchQualityChecks,
@@ -175,7 +176,7 @@ function useQualityChecks() {
 }
 
 /**
- * 관리자 「품질」 화면의 첫 칸, 배포 뒤 확인 기록이다(docs/features/agent-quality/spec.md 의 REQ4).
+ * 관리자 「품질」 화면이다. 첫 칸은 배포 뒤 확인 기록(docs/features/agent-quality/spec.md 의 REQ4), 둘째 칸은 평가 기록(REQ9)이다.
  *
  * <p>평가 사용자가 없으면 기록 대신 준비 칸만 보인다.
  */
@@ -203,7 +204,7 @@ export function QualityChecks() {
   return (
     <PageFrame
       title="품질"
-      description="배포가 끝날 때마다 비서의 기능이 실제로 동작하는지 확인한 기록이에요."
+      description="배포가 끝날 때마다 비서의 기능이 실제로 동작하는지 확인한 기록과, 평가 묶음을 돌린 기록이에요."
       action={
         hasUser ? (
           <Button
@@ -274,6 +275,7 @@ export function QualityChecks() {
               ) : null}
             </section>
           ) : null}
+          {hasUser ? <QualityEvals /> : null}
         </div>
       )}
     </PageFrame>

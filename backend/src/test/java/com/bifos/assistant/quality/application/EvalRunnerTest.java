@@ -155,7 +155,7 @@ class EvalRunnerTest {
         when(rows.findById(RUN)).thenReturn(Optional.of(row));
         EvalQuestion question = new EvalQuestion("shop-vacuum", "쇼핑", List.of(new EvalTurn("청소기 추천해 줘", null, null)), EvalExpect.NONE, true);
 
-        runner.run(RUN, 7L, List.of(new EvalBundle("answer-quality", "답변 품질", 15, new PassRule(PassRule.EXTERNAL, null), List.of(question))),
+        runner.run(RUN, 7L, List.of(new EvalBundle("answer-quality", "답변 품질", 15, new PassRule(PassRule.ANSWER_QUALITY, null), List.of(question))),
             null);
 
         ItemResult result = lastItem();
@@ -270,21 +270,6 @@ class EvalRunnerTest {
         verify(chat).chooseTierForTask(CONVERSATION, ModelTier.HIGH);
         // 사람 화면의 단계 고르기는 사용자 기본 단계까지 바꾼다. 평가는 그 길을 쓰지 않는다.
         verify(chat, never()).chooseModelTier(any(), any(), any(), any());
-    }
-
-
-    @Test
-    @DisplayName("밖에서 채점하는 묶음은 규칙 판정 없이 답을 받으면 통과로 적고 대화를 남긴다")
-    void externalBundleKeepsAnsweredConversation() {
-        EvalQuestion question = new EvalQuestion("shop-vacuum", "쇼핑", List.of(new EvalTurn("청소기 추천해 줘", null, null)), EvalExpect.NONE, true);
-
-        runner.run(RUN, 7L, List.of(new EvalBundle("answer-quality", "답변 품질", 15, new PassRule(PassRule.EXTERNAL, null), List.of(question))),
-            null);
-
-        ItemResult result = lastItem();
-        assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
-        assertThat(result.conversationPublicId()).isNotNull();
-        verify(conversations, never()).dropConversation(any(CurrentUser.class), eq(CONVERSATION));
     }
 
 

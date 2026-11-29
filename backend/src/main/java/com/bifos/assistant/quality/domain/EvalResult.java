@@ -88,7 +88,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * @param skipped 자리 값이 없어 건너뛴 문항 수
      * @param errors 보내기나 읽기, 시간 초과로 끝난 문항 수. 분모에 들고 통과로 세지 않는다
      * @param status 끝나기 전이면 null, 끝나면 {@code PASSED} 나 {@code FAILED}. 답변 품질 기준이 규칙 기준을 넘으면 사람 비교가 남아
-     * {@code PENDING_COMPARE}, 밖의 채점기 묶음은 {@code EXTERNAL} 이다
+     * {@code PENDING_COMPARE} 다. 옛 TypeScript 채점기를 지우기 전에 끝난 줄에는 밖에서 채점한 묶음의 {@code EXTERNAL} 이 남아 있다
      * @param answer 답변 품질 기준의 묶음 숫자. 다른 묶음은 null
      */
     public record BundleResult(String id, String status, int passed, int ran, int skipped, int errors, AnswerSummary answer) {

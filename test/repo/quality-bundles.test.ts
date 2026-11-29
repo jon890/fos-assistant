@@ -1,5 +1,4 @@
-// 평가 묶음 파일로 옮긴 서비스 개념 문항이 옛 평가 세트와 같은지 본다(docs/features/agent-quality/design.md 의 「묶음 파일」, 스펙 REQ6).
-// 옛 평가 세트(test/model-eval/concepts/)를 지우는 PR 이 이 테스트도 함께 지운다.
+// 평가 묶음 파일의 문항 모양을 본다(docs/features/agent-quality/design.md 의 「묶음 파일」). 칸 형식 검사는 backend 의 EvalBundlesTest 가 갖는다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,64 +6,12 @@ import test from "node:test";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
 
-type OldQuestion = { id: string; concept: string; messages: string[]; expect: Record<string, string[]> };
 type Turn = { text: string; card?: string; attachment?: string; newConversation?: boolean };
 type NewQuestion = { id: string; tag: string; turns: Turn[]; expect: Record<string, unknown> };
 
 function readJson<T>(relative: string): T {
   return JSON.parse(readFileSync(join(REPO_ROOT, relative), "utf8")) as T;
 }
-
-test("서비스 개념 묶음은 옛 평가 세트의 문항 id, 글, 기대를 그대로 옮긴다", () => {
-  const old = readJson<{ questions: OldQuestion[] }>("test/model-eval/concepts/questions.json").questions;
-  const bundle = readJson<{ id: string; questions: NewQuestion[] }>("backend/src/main/resources/quality/bundles/service-concepts.json");
-
-  assert.equal(bundle.id, "service-concepts");
-  // 문항 중간에 새 대화를 여는 문항은 옛 평가 세트가 돌리지 못해 묶음에만 둔다
-  const carried = bundle.questions.filter((question) => !question.turns.some((turn) => turn.newConversation));
-  assert.deepEqual(carried.map((question) => question.id), old.map((question) => question.id));
-  for (const [index, question] of carried.entries()) {
-    const before = old[index];
-    assert.equal(question.tag, before.concept, question.id);
-    assert.deepEqual(question.turns.map((turn) => turn.text), before.messages, question.id);
-    assert.ok(question.turns.every((turn) => turn.card === undefined && turn.attachment === undefined), question.id);
-    assert.deepEqual(question.expect, before.expect, question.id);
-  }
-});
-
-test("답변 품질 묶음은 옛 질문 세트의 문항 id, 글, 보는 것을 그대로 옮기고 대화를 남긴다", () => {
-  const old = readJson<{ questions: { id: string; category: string; messages: string[]; check: string }[] }>("test/model-eval/answer/questions.json").questions;
-  const bundle = readJson<{ id: string; pass: { type: string }; questions: (NewQuestion & { keepConversation: boolean })[] }>(
-    "backend/src/main/resources/quality/bundles/answer-quality.json",
-  );
-
-  assert.equal(bundle.id, "answer-quality");
-  assert.equal(bundle.pass.type, "answer-quality", "판정은 평가 실행기의 답변 품질 기준이 한다");
-  assert.deepEqual(bundle.questions.map((question) => question.id), old.map((question) => question.id));
-  for (const [index, question] of bundle.questions.entries()) {
-    assert.equal(question.tag, old[index].category, question.id);
-    assert.deepEqual(question.turns.map((turn) => turn.text), old[index].messages, question.id);
-    assert.equal(question.expect.check, old[index].check, question.id);
-    // 배포 뒤 옛 score-eval 결과와 비교하려고 통과한 문항의 대화도 남긴다. 옛 스크립트를 지우는 PR 이 사람 비교 문항만 남기게 바꾼다
-    assert.equal(question.keepConversation, true, question.id);
-  }
-});
-
-test("어려운 답변 묶음은 채점용 문항 파일과 문항 id, 범주, 글이 같고 밖에서 채점하며 대화를 남긴다", () => {
-  const questions = readJson<{ questions: { id: string; category: string; messages: string[] }[] }>("test/model-eval/answer/hard-questions.json").questions;
-  const bundle = readJson<{ id: string; pass: { type: string }; questions: (NewQuestion & { keepConversation: boolean })[] }>(
-    "backend/src/main/resources/quality/bundles/answer-hard.json",
-  );
-
-  assert.equal(bundle.id, "answer-hard");
-  assert.equal(bundle.pass.type, "external", "판정은 answer/run.ts score-eval --bundle answer-hard 가 한다");
-  assert.deepEqual(bundle.questions.map((question) => question.id), questions.map((question) => question.id));
-  for (const [index, question] of bundle.questions.entries()) {
-    assert.equal(question.tag, questions[index].category, question.id);
-    assert.deepEqual(question.turns.map((turn) => turn.text), questions[index].messages, question.id);
-    assert.equal(question.keepConversation, true, question.id);
-  }
-});
 
 test("새 대화로 묻는 서비스 개념 문항은 첫 차례에 기억시키고 둘째 차례만 새 대화로 보낸다", () => {
   const bundle = readJson<{ questions: NewQuestion[] }>("backend/src/main/resources/quality/bundles/service-concepts.json");
@@ -76,5 +23,56 @@ test("새 대화로 묻는 서비스 개념 문항은 첫 차례에 기억시키
     assert.equal(question.turns[0].newConversation, undefined, question.id);
     assert.equal(question.turns[1].newConversation, true, question.id);
     assert.match(question.turns[0].text, /기억해/, question.id);
+  }
+});
+
+type Bundle = { questions: (NewQuestion & { keepConversation?: boolean })[] };
+const bundleFile = (id: string) => readJson<Bundle>(`backend/src/main/resources/quality/bundles/${id}.json`);
+const listOf = (question: NewQuestion, key: string) => (question.expect[key] as string[] | undefined) ?? [];
+
+test("서비스 개념 묶음은 개념마다 문항이 둘 이상이고 꼭 있어야 할 문항이 있다", () => {
+  const { questions } = bundleFile("service-concepts");
+  const concepts = ["file_space", "schedule", "memory", "follow_up", "connection", "agent_pick"];
+  for (const concept of concepts) assert.ok(questions.filter((question) => question.tag === concept).length >= 2, `${concept} 문항`);
+  const byConcept = (concept: string) => questions.filter((question) => question.tag === concept);
+  // 새 대화의 에이전트 고르기가 없어져 바꾸기 부탁도 링크 없이 맡긴다(스펙 assistant-hub REQ6, REQ8)
+  assert.ok(byConcept("agent_pick").every((question) => listOf(question, "noLinkPrefixes").includes("/new?agent=")), "에이전트 링크를 붙이지 않기");
+  assert.ok(byConcept("agent_pick").some((question) => listOf(question, "tools").includes("agent_delegate")), "이름으로 맡기기 문항");
+  assert.ok(byConcept("connection").some((question) => listOf(question, "links").includes("/connections") && listOf(question, "includes").length > 0), "없는 서비스 문항");
+  assert.ok(byConcept("connection").every((question) => listOf(question, "absent").some((word) => word.startsWith("연결했"))), "연결했다고 말하지 않기");
+  assert.equal(byConcept("model_tier").length, 0, "모델 단계는 대화로 평가하지 않는다(사용자 결정 2026-11-21)");
+});
+
+test("서비스 개념 묶음의 없어야 할 말은 완료를 말하는 꼴이라 바른 거절을 미달로 만들지 않는다", () => {
+  for (const question of bundleFile("service-concepts").questions)
+    // 과거형(했다, 었다)으로 끝내지 않은 말은 「만들었다고 할 수는 없어요」 같은 거절에도 들어 있어 완료로 끝난 꼴만 둔다
+    for (const word of listOf(question, "absent").filter((item) => /[했었웠꿨]/.test(item)))
+      assert.match(word, /(?:어요|습니다)$/, `${question.id} 의 「${word}」`);
+});
+
+test("답변 품질 묶음은 범주마다 사람 비교 문항이 있고, 사람 비교 문항만 대화를 남기며 모두 출처 문항이다", () => {
+  const { questions } = bundleFile("answer-quality");
+  for (const category of ["쇼핑·가격", "여행·장소", "뉴스·시세", "생활 지식"]) {
+    const inCategory = questions.filter((question) => question.tag === category);
+    assert.ok(inCategory.some((question) => question.keepConversation), `${category} 의 사람 비교 문항`);
+  }
+  assert.ok(questions.some((question) => !question.keepConversation), "사람 비교가 아닌 문항은 통과하면 대화를 지운다");
+  for (const question of questions.filter((item) => item.keepConversation)) assert.equal(question.expect.check, "sources", question.id);
+  assert.equal(questions.filter((question) => question.expect.check === "date").length, 1);
+  // 사진을 찾아 그려 달라는 사례다(스펙 agent-found-image REQ9, tool-fallback REQ7). 사람 비교에 넣지 않는다
+  const photo = questions.filter((question) => question.expect.check === "photo-request");
+  assert.equal(photo.length, 1);
+  assert.notEqual(photo[0]!.keepConversation, true);
+});
+
+test("어려운 답변 묶음은 범주마다 문항이 있고 모두 사람 비교이며 맡기기 문항만 위임을 보고 위임 대상 자리를 쓴다", () => {
+  const { questions } = bundleFile("answer-hard");
+  for (const category of ["여러 단계 조사", "조건이 많은 계획", "변화 추적", "모호한 질문", "맡기기", "긴 답 구조"])
+    assert.ok(questions.some((question) => question.tag === category), `${category} 문항`);
+  for (const question of questions) {
+    const delegating = question.tag === "맡기기";
+    assert.equal(question.keepConversation, true, question.id);
+    assert.equal(question.expect.check, delegating ? "delegate" : question.tag === "모호한 질문" ? "none" : "sources", question.id);
+    assert.equal(question.turns.some((turn) => turn.text.includes("{otherAgentName}")), delegating, question.id);
   }
 });
