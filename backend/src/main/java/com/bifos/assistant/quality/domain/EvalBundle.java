@@ -28,13 +28,14 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 묶음 통과 규칙이다.
      *
      * @param type {@code ratio} 는 통과 문항 비율. {@code external} 은 실행기가 판정하지 않고 답을 받은 대화를 남겨 두며, 밖의 채점기가 그 대화를
-     * 읽어 판정한다(답변 품질 묶음의 판정을 Java 로 옮기기 전까지). 답변 품질 기준({@code answer-quality})은 그 판정을 옮기는 PR 이 더한다
+     * 읽어 판정한다(어려운 답변 묶음). {@code answer-quality} 는 답변 품질 기준(출처 문항 비율, 열린 링크 비율, 날짜, 사진 요청, 맡기기)이다
      * @param ratio 돈 문항 가운데 통과해야 하는 비율. 올림한 수 이상이면 통과다
      */
     public record PassRule(String type, Double ratio) {
 
         public static final String RATIO = "ratio";
         public static final String EXTERNAL = "external";
+        public static final String ANSWER_QUALITY = "answer-quality";
 
 
         public PassRule {
@@ -44,6 +45,11 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
 
         public boolean external() {
             return EXTERNAL.equals(type);
+        }
+
+
+        public boolean answerQuality() {
+            return ANSWER_QUALITY.equals(type);
         }
     }
 
@@ -75,6 +81,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 규칙 판정의 기대다. 칸의 뜻은 docs/features/service-concepts/design.md 의 「평가 세트」 가 갖는다.
      *
      * @param cardStatus 마지막으로 누른 승인 줄이 이 상태여야 한다(예: {@code SUCCEEDED})
+     * @param check 답변 품질 묶음의 문항이 보는 것({@code sources}, {@code date}, {@code none}, {@code photo-request}, {@code delegate}). 없으면
+     * {@code sources} 다. 다른 묶음은 쓰지 않는다
      */
     public record EvalExpect(
         List<String> links,
@@ -85,10 +93,11 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         List<String> absent,
         List<String> instructionIncludes,
         String cardStatus,
-        List<String> noTools) {
+        List<String> noTools,
+        String check) {
 
 
-        public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null);
+        public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null);
 
         public EvalExpect {
             links = copy(links);

@@ -24,6 +24,8 @@ import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
+import com.bifos.assistant.quality.domain.EvalResult.AnswerScore;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
@@ -87,6 +89,7 @@ class EvalRunner {
     private final EvalCleaner cleaner;
     private final DeployCheckCleaner conversations;
     private final DeployCheckObserver observer;
+    private final EvalLinkOpener linkOpener;
     private final TurnDriver driver;
     private final EvaluationUserService evaluationUsers;
     private final AppUserRepository users;
@@ -170,7 +173,7 @@ class EvalRunner {
             }
             List<ItemResult> items = rows.findById(runId).orElseThrow().evalResult().items();
             List<BundleResult> results = bundles.stream()
-                .map(bundle -> EvalJudge.bundleResult(bundle.id(), bundle.pass(),
+                .map(bundle -> EvalJudge.bundleResult(bundle,
                     items.stream().filter(item -> item.bundle().equals(bundle.id())).toList()))
                 .toList();
             runs.finish(runId, results, stopped);
@@ -213,6 +216,8 @@ class EvalRunner {
         EvalItemStatus status;
         String reason = null;
         List<String> failures = List.of();
+        AnswerScore answerScore = null;
+        long answeredNanos = 0;
         try {
             if (tier != null) {
                 // 대화의 단계만 바꾼다. 사람 화면의 단계 고르기는 사용자 기본 단계까지 바꿔, 다음 평가와 배포 뒤 확인의 단계가 움직인다.
@@ -220,6 +225,8 @@ class EvalRunner {
             }
             Attempt attempt = converse(evaluation, conversationId, question, deadline);
             driver.settle(evaluation, conversationId);
+            // 걸린 시간은 답을 받을 때까지다. 출처 링크를 열어 보는 시간은 넣지 않는다.
+            answeredNanos = System.nanoTime();
             if (attempt.outcome == TurnOutcome.TIMED_OUT) {
                 status = EvalItemStatus.TIMED_OUT;
                 reason = TIMED_OUT;
@@ -239,6 +246,11 @@ class EvalRunner {
                     boolean answered = !observation.answer().isBlank();
                     status = answered ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
                     reason = answered ? null : EvalJudge.NO_ANSWER;
+                } else if (bundle.pass().answerQuality()) {
+                    answerScore = scoreAnswer(question, observation, startedAt);
+                    status = answerScore == null ? EvalItemStatus.FAILED : answerScore.passed() ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
+                    reason = answerScore == null ? EvalJudge.NO_ANSWER : answerScore.passed() ? null : RULES;
+                    failures = answerScore == null ? List.of() : AnswerQualityJudge.failures(answerScore);
                 } else {
                     EvalVerdict verdict = EvalJudge.judge(question.expect(), observation);
                     status = verdict.passed() ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
@@ -258,8 +270,9 @@ class EvalRunner {
             status = EvalItemStatus.FAILED;
             reason = ENVIRONMENT;
             failures = List.of();
+            answerScore = null;
         }
-        long elapsedMs = Duration.ofNanos(System.nanoTime() - startedNanos).toMillis();
+        long elapsedMs = Duration.ofNanos((answeredNanos == 0 ? System.nanoTime() : answeredNanos) - startedNanos).toMillis();
         boolean cleaned = false;
         boolean dropped = false;
         List<Long> executionIds = List.of();
@@ -276,7 +289,7 @@ class EvalRunner {
             reason = RUN_FAILED;
         }
         runs.record(runId, new ItemResult(bundleId, question.id(), status, reason, failures, elapsedMs, startedAt, conversationId,
-            dropped ? null : conversation.publicId(), dropped ? List.of() : executionIds, question.keepConversation()), modelCalls);
+            dropped ? null : conversation.publicId(), dropped ? List.of() : executionIds, question.keepConversation(), answerScore), modelCalls);
         return new QuestionEnd(cleaned, environment);
     }
 
@@ -372,17 +385,35 @@ class EvalRunner {
     }
 
 
-    /** 판정에 쓸 값을 모은다. 답은 마지막으로 글이 있는 답이고, 도구는 문항의 모든 루트 트리에서 끝난 Control Plane 도구다. */
-    private EvalObservation observe(CurrentUser evaluation, Long conversationId, UUID lastCard) {
+    /**
+     * 답변 품질 기준으로 문항을 판정한다. 출처 절의 링크를 열어 본다. 답이 없으면 null 이다. 옛 평가처럼 판정까지 가지 못한 문항이다.
+     */
+    private AnswerScore scoreAnswer(EvalQuestion question, EvalObservation observation, Instant startedAt) {
+        if (observation.answers().isEmpty()) {
+            return null;
+        }
+        Map<String, LinkState> links = linkOpener.open(AnswerQualityJudge.sourceLinks(observation.answers()));
+        return AnswerQualityJudge.score(AnswerQualityJudge.checkOf(question), observation.answers(), startedAt, links, observation.tools());
+    }
+
+
+    /**
+     * 판정에 쓸 값을 모은다. 답은 마지막으로 글이 있는 답이고, Control Plane 도구는 문항의 모든 루트 트리에서 끝난 것이다. 끝나지 않은 도구 사건은 빼고 위임 자식
+     * 실행의 사건까지 본다. 답변 품질 판정에는 글이 있는 답 모두와 끝난 도구 사건을 함께 넘긴다.
+     */
+    EvalObservation observe(CurrentUser evaluation, Long conversationId, UUID lastCard) {
         CheckObservation observation = observer.observe(evaluation, conversationId, false);
         String answer = "";
-        List<String> toolNames = new ArrayList<>();
+        List<String> answers = new ArrayList<>();
+        List<ToolObservation> tools = new ArrayList<>();
         for (TurnObservation turn : observation.turns()) {
             if (turn.answer() != null && !turn.answer().isBlank()) {
                 answer = turn.answer();
+                answers.add(turn.answer());
             }
-            turn.tools().stream().map(ToolObservation::toolName).forEach(toolNames::add);
+            tools.addAll(turn.tools());
         }
+        List<String> toolNames = tools.stream().map(ToolObservation::toolName).toList();
         List<String> instructions = new ArrayList<>();
         for (String taskId : EvalJudge.linkedTaskIds(answer)) {
             try {
@@ -393,7 +424,7 @@ class EvalRunner {
         }
         String cardStatus = lastCard == null ? null
             : connectorActions.findByPublicId(lastCard).map(card -> card.status() == null ? null : card.status().name()).orElse(null);
-        return new EvalObservation(answer, EvalJudge.controlPlaneTools(toolNames), instructions, cardStatus);
+        return new EvalObservation(answer, EvalJudge.controlPlaneTools(toolNames), instructions, cardStatus, answers, tools);
     }
 
 

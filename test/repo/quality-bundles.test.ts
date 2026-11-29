@@ -30,18 +30,20 @@ test("서비스 개념 묶음은 옛 평가 세트의 문항 id, 글, 기대를 
   }
 });
 
-test("답변 품질 묶음은 옛 질문 세트의 문항 id 와 글을 그대로 옮기고 대화를 남긴다", () => {
-  const old = readJson<{ questions: { id: string; category: string; messages: string[] }[] }>("test/model-eval/answer/questions.json").questions;
+test("답변 품질 묶음은 옛 질문 세트의 문항 id, 글, 보는 것을 그대로 옮기고 대화를 남긴다", () => {
+  const old = readJson<{ questions: { id: string; category: string; messages: string[]; check: string }[] }>("test/model-eval/answer/questions.json").questions;
   const bundle = readJson<{ id: string; pass: { type: string }; questions: (NewQuestion & { keepConversation: boolean })[] }>(
     "backend/src/main/resources/quality/bundles/answer-quality.json",
   );
 
   assert.equal(bundle.id, "answer-quality");
-  assert.equal(bundle.pass.type, "external", "판정은 answer/run.ts score-eval 이 한다");
+  assert.equal(bundle.pass.type, "answer-quality", "판정은 평가 실행기의 답변 품질 기준이 한다");
   assert.deepEqual(bundle.questions.map((question) => question.id), old.map((question) => question.id));
   for (const [index, question] of bundle.questions.entries()) {
     assert.equal(question.tag, old[index].category, question.id);
     assert.deepEqual(question.turns.map((turn) => turn.text), old[index].messages, question.id);
+    assert.equal(question.expect.check, old[index].check, question.id);
+    // 배포 뒤 옛 score-eval 결과와 비교하려고 통과한 문항의 대화도 남긴다. 옛 스크립트를 지우는 PR 이 사람 비교 문항만 남기게 바꾼다
     assert.equal(question.keepConversation, true, question.id);
   }
 });

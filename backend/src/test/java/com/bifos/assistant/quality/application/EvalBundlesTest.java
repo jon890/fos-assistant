@@ -54,7 +54,7 @@ class EvalBundlesTest {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "answer-quality", "empty-expect", "blank-value",
+    @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "unknown-check", "check-outside-answer-quality", "empty-expect", "blank-value",
         "no-tag", "bad-card-status", "missing-attachment", "external-drops-conversation"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
@@ -65,11 +65,12 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("답변 품질 묶음은 밖에서 채점하므로 기대 없이 읽히고 모든 문항이 대화를 남긴다")
-    void answerQualityBundleIsExternal() {
+    @DisplayName("답변 품질 묶음은 답변 품질 기준으로 판정하고 문항마다 보는 것을 적으며 모든 문항이 대화를 남긴다")
+    void answerQualityBundleUsesAnswerQualityRule() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("answer-quality").orElseThrow();
 
-        assertThat(bundle.pass().external()).isTrue();
+        assertThat(bundle.pass().answerQuality()).isTrue();
+        assertThat(bundle.questions()).allMatch(question -> AnswerQualityJudge.CHECKS.contains(question.expect().check()));
         assertThat(bundle.timeoutMinutes()).isEqualTo(15);
         assertThat(bundle.questions()).isNotEmpty().allMatch(EvalQuestion::keepConversation);
     }
@@ -86,7 +87,7 @@ class EvalBundlesTest {
     @DisplayName("자리를 채우고, 쓴 자리의 값이 비면 문항을 건너뛴다")
     void fillsSlots() {
         EvalQuestion question = new EvalQuestion("q", "connection", List.of(new EvalTurn("{connectorTitle} 연결해 줘", null, CardAction.APPROVE)),
-            new EvalExpect(null, List.of("/connections/{connectorId}"), null, null, null, List.of("바꿨"), null, null, null), false);
+            new EvalExpect(null, List.of("/connections/{connectorId}"), null, null, null, List.of("바꿨"), null, null, null, null), false);
 
         Optional<EvalQuestion> filled = EvalBundles.fill(question, Map.of("connectorId", "calendar", "connectorTitle", "구글 캘린더"));
 
