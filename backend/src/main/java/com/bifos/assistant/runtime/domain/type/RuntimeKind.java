@@ -1,4 +1,4 @@
-package com.bifos.assistant.runtime.domain;
+package com.bifos.assistant.runtime.domain.type;
 
 /**
  * 실행을 맡는 Agent Runtime 의 종류다.

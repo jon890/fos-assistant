@@ -1,7 +1,7 @@
 // 코드 규칙: rule-68. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 package com.bifos.assistant.orchestration;
 
-import com.bifos.assistant.runtime.domain.RuntimeKind;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;

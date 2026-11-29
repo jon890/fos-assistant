@@ -1,7 +1,7 @@
 package com.bifos.assistant.runtime.application;
 
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
-import com.bifos.assistant.runtime.domain.RuntimeKind;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;

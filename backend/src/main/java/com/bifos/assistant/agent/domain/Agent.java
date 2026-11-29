@@ -1,6 +1,6 @@
 package com.bifos.assistant.agent.domain;
 
-import com.bifos.assistant.runtime.domain.RuntimeKind;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.shared.domain.AuditedEntity;
 import com.bifos.assistant.agent.domain.type.AgentColor;
