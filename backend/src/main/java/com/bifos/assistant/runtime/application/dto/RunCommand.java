@@ -28,6 +28,10 @@ public record RunCommand(
     String reasoningEffort,
     List<RunImage> images) {
 
+
+    /** 런타임이 스스로 정한 세션 번호를 결과로 돌려줄 때 구현이 붙이는 머리다. Control Plane 이 정한 번호에는 없다. */
+    public static final String RUNTIME_SESSION_PREFIX = "acp:";
+
     public RunCommand {
         images = images == null ? List.of() : List.copyOf(images);
     }

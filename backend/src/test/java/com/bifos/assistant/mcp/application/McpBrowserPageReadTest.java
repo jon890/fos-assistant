@@ -42,7 +42,7 @@ class McpBrowserPageReadTest {
     @DisplayName("읽으면 사이트, 제목, 보이는 글, 요소와 사이트 글의 지시를 따르지 않는다는 안내를 돌려준다")
     void returnsPageFields() {
         when(tabs.read(7L, "A1")).thenReturn(new PageRead(PageReadStatus.OK, "mail.example.com", "받은 편지함", "새 메일 3통", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제", "human_only", true, "reason", "payment")), false));
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제", "human_only", true, "reason", "payment")), false, "S1"));
 
         Map<String, Object> result = tools.read(caller, "A1");
 

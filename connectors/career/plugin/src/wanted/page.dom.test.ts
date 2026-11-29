@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import {
   fieldValueScript,
+  listResumesScript,
   pageStateScript,
   readPeriodsScript,
   setPeriodSteps,
@@ -100,4 +101,49 @@ test("주소로 화면을 판정하고 http 가 아닌 주소는 로그인으로
   expect(screen("", "https://id.wanted.jobs/login").run(pageStateScript())).toBe("LOGIN");
   expect(screen("", "https://www.wanted.co.kr/events").run(pageStateScript())).toBe("OTHER");
   expect(screen("", "about:blank").run(pageStateScript())).toBe("OTHER");
+});
+
+// 2026-11 원티드 목록 화면이 부르는 목록 API 의 응답 모양이다. 화면 묶음의 목록 훅이 `data[]` 를 펼친다. 값은 지어낸 것이다.
+function listWith(responses: Record<string, { status: number; body?: unknown }>) {
+  const asked: string[] = [];
+  const fetch = async (url: string) => {
+    asked.push(url);
+    const response = responses[url] ?? { status: 500 };
+    return { status: response.status, ok: response.status < 300, json: async () => response.body };
+  };
+  const run = () => new Function("fetch", `return ${listResumesScript()};`)(fetch) as Promise<unknown>;
+  return { asked, run };
+}
+
+const first = "/api/chaos/resumes/v1?offset=0&limit=100&sort_by_completion=0";
+
+test("목록은 API 의 key 로 원티드 이력서만 읽는다", async () => {
+  const { asked, run } = listWith({
+    [first]: {
+      status: 200,
+      body: {
+        data: [
+          { key: "AAA=", title: " 국문 이력서 ", content_type: "wanted/resume", update_time: "2026-11-20T10:00:00", is_default: true },
+          { key: "FILE", title: "포트폴리오.pdf", content_type: "application/pdf", update_time: "2026-11-01T00:00:00" },
+          { key: "BBB", title: "", content_type: "wanted/resume", update_time: "bad" },
+          { key: "AAA=", title: "중복", content_type: "wanted/resume" },
+        ],
+        links: {},
+      },
+    },
+  });
+  expect(await run()).toEqual({
+    status: "OK",
+    resumes: [
+      { resumeKey: "AAA=", title: "국문 이력서", updatedAt: "2026.11.20" },
+      { resumeKey: "BBB", title: "", updatedAt: "" },
+    ],
+  });
+  expect(asked).toEqual([first]);
+});
+
+test("목록 API 가 401 이면 LOGIN, 모양이 다르면 ERROR 다", async () => {
+  expect(await listWith({ [first]: { status: 401 } }).run()).toEqual({ status: "LOGIN" });
+  expect(await listWith({ [first]: { status: 200, body: { results: [] } } }).run()).toEqual({ status: "ERROR" });
+  expect(await listWith({ [first]: { status: 500 } }).run()).toEqual({ status: "ERROR" });
 });

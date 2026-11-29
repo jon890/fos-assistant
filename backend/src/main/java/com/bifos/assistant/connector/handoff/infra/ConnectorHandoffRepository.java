@@ -2,6 +2,8 @@ package com.bifos.assistant.connector.handoff.infra;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -54,11 +56,37 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
         @Param("userId") Long userId, @Param("conversationId") Long conversationId, @Param("connectorId") String connectorId);
 
 
-    /** 열린 줄에만 닫은 시각을 적는다. */
+    /** 열린 줄에만 닫은 시각과 까닭을 적는다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update ConnectorAction a set a.handoff.closedAt = :now
+            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome
             where a.id in :ids and a.handoff.closedAt is null
             """)
-    int close(@Param("ids") Collection<Long> ids, @Param("now") Instant now);
+    int close(@Param("ids") Collection<Long> ids, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
+
+
+    /** 그 사용자의 그 대화에서 넘기기나 승인이 있었던 줄이다. 맡긴 일 카드가 읽는다. 본문 칸은 읽지 않는다. */
+    @Query("select new com.bifos.assistant.connector.handoff.domain.TaskActionRow("
+        + " a.publicId, a.originExecutionId, a.connectorId, a.status, a.handoff.need, a.handoff.at, a.handoff.closedAt,"
+        + " a.handoff.outcome)"
+        + " from ConnectorAction a"
+        + " where a.userId = :userId and a.conversationId = :conversationId"
+        + " and (a.handoff.need is not null or a.status is not null)"
+        + " order by a.id")
+    List<TaskActionRow> findTaskRows(@Param("userId") Long userId, @Param("conversationId") Long conversationId);
+
+
+    /**
+     * 그 대화에서 그 플러그인의 통과한 호출 가운데 판정 시각이 그 사이인 것의 실행 번호다. 판정 순이다. 같은 플러그인의 다른 호출이 닫은 넘기기의 카드에 그
+     * 호출의 turn 을 묶으려고 읽는다.
+     */
+    @Query("""
+            select a.originExecutionId from ConnectorAction a
+            where a.userId = :userId and a.conversationId = :conversationId and a.connectorId = :connectorId
+              and a.passed = true and a.createdAt > :after and a.createdAt <= :until
+            order by a.createdAt, a.id
+            """)
+    List<Long> findCallOrigins(
+        @Param("userId") Long userId, @Param("conversationId") Long conversationId, @Param("connectorId") String connectorId,
+        @Param("after") Instant after, @Param("until") Instant until);
 }

@@ -492,7 +492,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
 
     private void setAgentEnabled(boolean enabled) {
         agentAdmin.update(binding.agent().code(), new AgentUpdateCommand(
-            enabled, AgentVisibility.PRIVATE, null, null, null));
+            enabled, AgentVisibility.PRIVATE, null, null, null, null, null));
     }
 
 

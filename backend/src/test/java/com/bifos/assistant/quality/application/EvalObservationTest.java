@@ -1,0 +1,158 @@
+package com.bifos.assistant.quality.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.quality.application.dto.EvalObservation;
+import com.bifos.assistant.quality.application.dto.ToolObservation;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * 평가 관찰({@code EvalRunner.observe})이 실행 트리와 사건 줄에서 판정 값을 모으는지 본다. 옛 서비스 개념 판정 테스트
+ * ({@code test/model-eval/concepts/concepts-eval-score.test.ts})의 「도구는 트리 전체의 끝난 Control Plane 도구만 이름으로 센다」 사례를 DB 의 실행
+ * 줄과 사건 줄로 옮겼다.
+ */
+@BackendIntegrationTest
+class EvalObservationTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-28T01:00:00Z");
+
+    @Autowired
+    EvalRunner runner;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    ChatMessageRepository messages;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ExecutionEventRepository events;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private CurrentUser owner;
+    private Agent assistant;
+    private Conversation conversation;
+    private AgentExecution root;
+
+
+    @BeforeEach
+    void setUp() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        AppUser user = users.save(AppUser.of("eval-observe-" + suffix + "@example.com", "평가", 1L, UserRole.MEMBER));
+        owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
+        assistant = agents.save(Agent.of(
+            "eval-observe-" + suffix,
+            "비서",
+            "eval-observe-" + suffix,
+            "http://agent-runtime.test/p/eval-observe-" + suffix,
+            CostMode.API,
+            CredentialScope.DEDICATED,
+            AgentVisibility.PRIVATE,
+            user.id()));
+        conversation = conversations.save(Conversation.startedBy(user.id(), "평가 관찰", assistant.id(), NOW));
+        root = executions.save(AgentExecution.builder()
+            .userId(user.id())
+            .conversationId(conversation.id())
+            .agentId(assistant.id())
+            .profileName(assistant.hermesProfile())
+            .costMode(CostMode.API)
+            .status(ExecutionStatus.SUCCEEDED)
+            .timing(NOW, NOW.plusSeconds(11))
+            .build());
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE root_execution_id = ? OR id = ?)",
+            root.id(), root.id());
+        jdbc.update("DELETE FROM agent_execution WHERE root_execution_id = ? AND id <> ?", root.id(), root.id());
+        jdbc.update("DELETE FROM agent_execution WHERE id = ?", root.id());
+        jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
+        jdbc.update("DELETE FROM conversation WHERE id = ?", conversation.id());
+        jdbc.update("DELETE FROM agent WHERE id = ?", assistant.id());
+        jdbc.update("DELETE FROM app_user WHERE id = ?", owner.id());
+    }
+
+
+    @Test
+    @DisplayName("끝나지 않은 도구 사건은 빼고 위임 자식 실행의 사건까지 세며, Control Plane 도구만 이름으로 모은다")
+    void countsCompletedToolsAcrossTree() {
+        AgentExecution child = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(conversation.id())
+            .agentId(assistant.id())
+            .parentExecutionId(root.id())
+            .rootExecutionId(root.id())
+            .delegationKey("eval-observe-" + UUID.randomUUID())
+            .profileName("eval-observe-child")
+            .costMode(CostMode.API)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(NOW.plusSeconds(2))
+            .build());
+        event(root, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__connector_list", false);
+        event(root, 2, ExecutionEventType.TOOL_STARTED, "mcp__fos_assistant__agent_list", null);
+        event(child, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_list", false);
+        event(child, 2, ExecutionEventType.TOOL_COMPLETED, "web_search", false);
+        messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "연결된 플러그인 알려 줘", NOW));
+        messages.save(ChatMessage.fromAssistant(conversation.id(), "연결된 플러그인은 없어요", root.id(), NOW.plusSeconds(11)));
+
+        EvalObservation observation = runner.observe(owner, conversation.id(), null);
+
+        assertThat(observation.completedTools()).containsExactlyInAnyOrder("connector_list", "agent_list");
+        assertThat(observation.tools()).containsExactlyInAnyOrder(new ToolObservation("mcp__fos_assistant__connector_list", false),
+            new ToolObservation("mcp__fos_assistant__agent_list", false), new ToolObservation("web_search", false));
+        assertThat(observation.answer()).isEqualTo("연결된 플러그인은 없어요");
+        assertThat(observation.answers()).containsExactly("연결된 플러그인은 없어요");
+    }
+
+
+    private void event(AgentExecution execution, int sequence, ExecutionEventType type, String toolName, Boolean failed) {
+        events.save(ExecutionEvent.builder()
+            .executionId(execution.id())
+            .sequence(sequence)
+            .eventType(type)
+            .toolName(toolName)
+            .failed(failed)
+            .occurredAt(NOW.plusSeconds(sequence))
+            .build());
+    }
+}

@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.config;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
@@ -16,6 +17,8 @@ import org.springframework.validation.annotation.Validated;
  * @param statusWaitMax {@code agent_status} 의 {@code wait_seconds} 로 기다리는 시간의 상한. 더 긴 값은 이 값으로 줄인다
  * @param delegateWaitMax 대화 turn 의 {@code agent_delegate} 가 결과를 기다리는 한 답 안의 상한. 0 이면 기다리지 않는다
  * (ADR-20261121 / delegate-wait)
+ * @param cardAfter 맡긴 일이 이 시간을 넘기면 대화의 답 아래에 맡긴 일 카드가 생긴다. 답 안 기다림 상한과 따로 정한다
+ * (docs/features/mobile-default-chat/spec.md 의 DECISION24)
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.delegation")
@@ -26,9 +29,11 @@ public record DelegationProperties(
     Duration submitTimeout,
     int outputMaxChars,
     @DefaultValue("20s") Duration statusWaitMax,
-    @DefaultValue("2m") Duration delegateWaitMax) {
+    @DefaultValue("2m") Duration delegateWaitMax,
+    @DefaultValue("30s") Duration cardAfter) {
 
     /** 값이 비었거나 0 이하이면 기동을 멈춘다. 0 이면 모든 위임이 거절되거나 답이 통째로 잘리는데 기동은 성공해 알아채지 못한다. */
+    @ConstructorBinding
     public DelegationProperties {
         requirePositive("max-depth", maxDepth);
         requirePositive("max-concurrent-children", maxConcurrentChildren);
@@ -37,6 +42,16 @@ public record DelegationProperties(
         requirePositive("submit-timeout", submitTimeout);
         requirePositive("status-wait-max", statusWaitMax);
         requireNonNegative("delegate-wait-max", delegateWaitMax);
+        requirePositive("card-after", cardAfter);
+    }
+
+
+    /** 맡긴 일 카드의 기준을 기본값(30초)으로 둔다. 카드를 보지 않는 테스트가 쓴다. */
+    public DelegationProperties(
+        int maxDepth, int maxConcurrentChildren, int maxActive, Duration submitTimeout, int outputMaxChars,
+        Duration statusWaitMax, Duration delegateWaitMax) {
+        this(maxDepth, maxConcurrentChildren, maxActive, submitTimeout, outputMaxChars, statusWaitMax, delegateWaitMax,
+            Duration.ofSeconds(30));
     }
 
 
