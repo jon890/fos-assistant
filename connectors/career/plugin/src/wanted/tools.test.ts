@@ -12,7 +12,8 @@ type Project = { title: string; description: string; start: string; end: string 
 type Scenario = {
   state?: (url: string) => string;
   resumes?: { resumeKey: string; title: string; updatedAt: string }[];
-  readResume?: (call: number) => "LOGIN" | "NOT_FOUND" | undefined;
+  listStatus?: "LOGIN" | "ERROR";
+  readResume?: (call: number) => "LOGIN" | "NOT_FOUND" | "ERROR" | undefined;
   pageValue?: (target: { kind: string; projectTitle?: string }) => unknown;
   setText?: (call: number) => string | undefined;
   saves?: boolean;
@@ -89,8 +90,10 @@ class World {
       if (this.scenario.state) return this.scenario.state(url);
       return url.endsWith("/cv/list") ? "LIST" : "EDIT";
     }
-    if (expression.includes("ResumeItem_ResumeItem__title__"))
-      return this.scenario.resumes ?? [{ resumeKey: "KEY=1", title: "기본 이력서", updatedAt: "2026.10.01" }];
+    if (expression.includes("/api/chaos/resumes/v1?")) {
+      if (this.scenario.listStatus) return { status: this.scenario.listStatus };
+      return { status: "OK", resumes: this.scenario.resumes ?? [{ resumeKey: "KEY=1", title: "기본 이력서", updatedAt: "2026.10.01" }] };
+    }
     if (expression.includes("/api/chaos/resumes/v2/")) {
       this.reads++;
       this.clock += this.scenario.tick ?? 0;
@@ -178,6 +181,17 @@ const run = (world: World, changes: ReturnType<typeof change>[]) =>
 const states = (result: { results: { state: string; reason?: string }[] }) =>
   result.results.map((r) => (r.reason ? `${r.state}:${r.reason}` : r.state));
 
+/** 읽기가 낸 PAGE_CHANGED 의 멈춘 단계다. */
+async function stageOf(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof CareerError) return error.details?.stage;
+    throw error;
+  }
+  return "no error";
+}
+
 async function codeOf(promise: Promise<unknown>): Promise<string> {
   try {
     await promise;
@@ -215,8 +229,9 @@ test("이력서가 여럿이면 고르게 하고, 없으면 오류다", async ()
       { resumeKey: "B", title: "영문", updatedAt: "2026.09.01" },
     ],
   });
-  // 기다린 뒤에도 목록이 비었으면 이력서가 없는 것이 아니라 목록 화면이 바뀐 것이다.
+  // 목록 API 가 원티드 이력서를 하나도 주지 않으면 도구 선언대로 PAGE_CHANGED 다.
   expect(await codeOf(tools(new World({ resumes: [] })).getResume({}))).toBe("CAREER_WANTED_PAGE_CHANGED");
+  expect(await stageOf(tools(new World({ resumes: [] })).getResume({}))).toBe("list_items");
   expect(await codeOf(tools(new World({ readResume: () => "NOT_FOUND" })).getResume({ resumeKey: "X" }))).toBe(
     "CAREER_WANTED_RESUME_NOT_FOUND",
   );
@@ -239,8 +254,20 @@ test("사람이 브라우저를 쥐면 읽기는 human_browser 넘기기다", as
   expect(await tools(taken).getResume({})).toMatchObject({ handoff: { need: "human_browser", tab: "T1" } });
 });
 
-test("화면이 예상과 다르면 읽기는 CAREER_WANTED_PAGE_CHANGED 다", async () => {
+test("화면이 예상과 다르면 읽기는 CAREER_WANTED_PAGE_CHANGED 이고 멈춘 단계를 남긴다", async () => {
   expect(await codeOf(tools(new World({ state: () => "OTHER" })).getResume({}))).toBe("CAREER_WANTED_PAGE_CHANGED");
+  expect(await stageOf(tools(new World({ state: () => "OTHER" })).getResume({}))).toBe("list_page");
+  expect(await stageOf(tools(new World({ listStatus: "ERROR" })).getResume({}))).toBe("list_api");
+  expect(await stageOf(tools(new World({ ready: false })).getResume({ resumeKey: "KEY=1" }))).toBe("edit_ready");
+  expect(await stageOf(tools(new World({ readResume: () => "ERROR" })).getResume({ resumeKey: "KEY=1" }))).toBe(
+    "resume_api",
+  );
+});
+
+test("목록 API 가 로그인을 요구하면 읽기는 로그인 넘기기다", async () => {
+  const world = new World({ listStatus: "LOGIN" });
+  expect(await tools(world).getResume({})).toMatchObject({ handoff: { code: "CAREER_WANTED_LOGIN_REQUIRED", tab: "T1" } });
+  expect(world.closed).toEqual([]);
 });
 
 test("중계 주소가 없으면 탭을 열지 않고 닿지 않음으로 끝난다", async () => {
