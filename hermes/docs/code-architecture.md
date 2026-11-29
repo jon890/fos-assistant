@@ -86,7 +86,7 @@ hermes/
   tests/                     Python unittest. Hermes 모듈은 가짜로 끼운다
 ```
 
-`connectors/` 루트의 `Dockerfile`, `.dockerignore`, `package.ts`, `package.test.ts`는 [플러그인 만들기의 배포 묶음 계약](../connectors/README.md#배포-묶음)을 따른다.
+`connectors/` 루트의 `Dockerfile`, `Dockerfile.dockerignore`, `package.ts`, `package.test.ts`는 [플러그인 만들기의 배포 묶음 계약](../connectors/README.md#배포-묶음)을 따른다.
 
 범용 플러그인의 서비스별 코드는 `hermes/connectors/`에 둔다. 커리어처럼 별도 실행기와 운영 설정을 쓰는 서비스 전용 모듈은 저장소 루트에서 관리한다. [커리어 플러그인 이전 설계](../../docs/features/connector.md#커리어-플러그인-이전-설계)를 따른다. `backend/src/main`, `web/src`, `hermes/plugins` 는 어느 서비스도 모른다. `test/repo/connector-neutral.test.ts` 가 본다.
 
