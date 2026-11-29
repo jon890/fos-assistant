@@ -2,7 +2,7 @@
 
 사용자가 플러그인에 계정을 연결하고 그 연결을 에이전트에 붙이는 기능이다.
 
-covers: `connectors/career/plugin/`, `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/components/connector/`, `web/src/app/connections/`, `web/src/app/admin/connections/`, `hermes/connectors/`, `hermes/plugins/dashboard-profile-api/`
+covers: `connectors/career/`, `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/components/connector/`, `web/src/app/connections/`, `web/src/app/admin/connections/`, `hermes/connectors/`, `hermes/plugins/dashboard-profile-api/`
 
 ## 도구 이름과 요약
 
