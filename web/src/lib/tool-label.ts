@@ -241,6 +241,10 @@ const LABELS: Record<string, Label> = {
     running: "내 브라우저의 탭을 보고 있어요",
     done: "내 브라우저의 탭을 봤어요",
   },
+  browser_page_read: {
+    running: "내 브라우저의 화면을 읽고 있어요",
+    done: "내 브라우저의 화면을 읽었어요",
+  },
   // 닫기와 열기는 승인 카드만 만든다. 한 것처럼 읽히지 않게 쓴다.
   browser_tab_close: {
     running: "탭 닫기 승인을 요청하고 있어요",

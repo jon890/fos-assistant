@@ -112,6 +112,7 @@ const KINDS: Record<
       "browser_dialog",
       "browser_vault",
       "browser_tabs",
+      "browser_page_read",
       "browser_tab_close",
       "browser_tab_open",
     ],
