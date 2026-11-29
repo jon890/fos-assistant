@@ -296,7 +296,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | 문항 칸 | 뜻 |
 | --- | --- |
 | `id` | 묶음 안에서 유일 |
-| `turns[]` | 차례. 각 차례는 `text`(보낼 글), 선택 `attachment`(리소스 사진 이름), 선택 `card`(`approve`, `reject`, `leave`) |
+| `turns[]` | 차례. 각 차례는 `text`(보낼 글), 선택 `attachment`(리소스 사진 이름), 선택 `card`(`approve`, `reject`, `leave`), 선택 `newConversation`(참이면 이 차례부터 새 대화로 보낸다. 첫 차례에는 뜻이 없다. 스펙 DECISION46) |
 | `expect` | 규칙 판정. 서비스 개념의 기대(`tools`, `noTools`, `links`, `linkPrefixes`, `noLinkPrefixes`, `includes`, `absent`, `instructionIncludes`)와 답변 품질의 `check`(`sources`, `date`, `none`, `photo-request`, `delegate`), 카드 결과 `cardStatus`(예: `SUCCEEDED`) |
 | `keepConversation` | 통과해도 대화를 30일 남긴다. 답변 품질의 사람 비교 문항(스펙 DECISION38) |
 
@@ -356,6 +356,7 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 | 대화와 결과물 | 문항 대화 | 통과하면 바로, 실패와 `keepConversation` 은 30일 뒤(PR1 의 `dropConversation`) |
 
 문항이 시작할 때 대화 번호를 `result_json` 의 그 문항에 먼저 적는다. 끊겨도 무엇을 지울지 남는다.
+새 대화로 보내는 차례가 있는 문항은 판정할 대화를 `conversationId` 에, 그 앞 대화를 `setupConversationIds` 에 적고 새 대화를 열 때마다 다시 적는다. 비우기와 다시 비우기는 두 칸의 대화를 모두 본다. 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다.
 문항마다 판정 직후 남긴 카드를 먼저 거절로 닫고, 그 거절로 다시 도는 turn 과 위임 결과 전달이 끝나기를 기다린 뒤 위 표를 지운다. 모든 문항을 비웠으면 실행 끝에 줄에 「비우기 끝남」 을 적는다. 다시 비울 때는 다음 문항의 시작(마지막 문항이면 줄이 끝난 시각)까지 생긴 대화 칸 빈 작업만 고른다. 대화와 결과물은 통과하면 바로, 실패와 `keepConversation` 은 하루 정리가 30일 뒤 지운다.
 「비우기 끝남」 이 없는 끝난 `EVAL` 줄(끊김, 비우기 실패)은 재기동 처리, 다음 실행 시작, 하루 정리가 다시 지운다(스펙 DECISION37). 그래서 수동 실행이 다시 없어도 남은 예약 작업이 하루를 넘겨 발화하지 않는다.
 

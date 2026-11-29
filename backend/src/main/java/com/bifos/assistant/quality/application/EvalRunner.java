@@ -208,20 +208,14 @@ class EvalRunner {
         long startedNanos = System.nanoTime();
         Instant deadline = startedAt.plus(timeout);
         boolean connectedAtStart = connection.atStart(primary.hermesProfile());
-        Conversation conversation = chat.startEmpty(evaluation, primary.code());
-        Long conversationId = conversation.id();
-        runs.record(runId, new ItemResult(bundleId, question.id(), EvalItemStatus.RUNNING, null, List.of(), 0, startedAt, conversationId,
-            conversation.publicId(), List.of(), question.keepConversation()), 0);
+        QuestionConversations opened = new QuestionConversations(runId, bundleId, question, evaluation, primary, tier, startedAt);
+        opened.open();
         EvalItemStatus status;
         String reason = null;
         List<String> failures = List.of();
         try {
-            if (tier != null) {
-                // 대화의 단계만 바꾼다. 사람 화면의 단계 고르기는 사용자 기본 단계까지 바꿔, 다음 평가와 배포 뒤 확인의 단계가 움직인다.
-                chat.chooseTierForTask(conversationId, tier);
-            }
-            Attempt attempt = converse(evaluation, conversationId, question, deadline);
-            driver.settle(evaluation, conversationId);
+            Attempt attempt = converse(evaluation, opened, question, deadline);
+            driver.settle(evaluation, opened.current());
             if (attempt.outcome == TurnOutcome.TIMED_OUT) {
                 status = EvalItemStatus.TIMED_OUT;
                 reason = TIMED_OUT;
@@ -235,7 +229,7 @@ class EvalRunner {
                 status = EvalItemStatus.FAILED;
                 reason = CARD_FAILED;
             } else {
-                EvalObservation observation = observe(evaluation, conversationId, attempt.lastCard);
+                EvalObservation observation = observe(evaluation, opened.current(), attempt.lastCard);
                 if (bundle.pass().external()) {
                     // 판정은 밖의 채점기가 남긴 대화를 읽어 한다. 여기서는 답을 받았는지만 본다.
                     boolean answered = !observation.answer().isBlank();
@@ -250,7 +244,7 @@ class EvalRunner {
             }
         } catch (RuntimeException ex) {
             log.warn("평가 문항이 예외로 끝났다 bundle={} question={}", bundleId, question.id(), ex);
-            driver.stopConversation(evaluation, conversationId);
+            driver.stopConversation(evaluation, opened.current());
             status = EvalItemStatus.FAILED;
             reason = RUN_FAILED;
         }
@@ -266,10 +260,18 @@ class EvalRunner {
         boolean dropped = false;
         List<Long> executionIds = List.of();
         int modelCalls = 0;
+        Long conversationId = opened.current();
         try {
             executionIds = observer.roots(conversationId).stream().map(AgentExecution::id).toList();
-            modelCalls = observer.modelCalls(conversationId);
-            cleaned = settleAndClean(evaluation, conversationId, startedAt);
+            cleaned = true;
+            for (Long setupId : opened.setupIds) {
+                modelCalls += observer.modelCalls(setupId);
+                // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
+                boolean setupCleaned = settleAndClean(evaluation, setupId, startedAt);
+                cleaned &= setupCleaned && conversations.dropConversation(evaluation, setupId);
+            }
+            modelCalls += observer.modelCalls(conversationId);
+            cleaned &= settleAndClean(evaluation, conversationId, startedAt);
             dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
             // 결과를 적지 못하고 RUNNING 으로 남지 않게 실패로 적는다. 남은 것은 다음 시작과 하루 정리가 다시 비운다.
@@ -278,10 +280,60 @@ class EvalRunner {
             reason = RUN_FAILED;
         }
         runs.record(runId, new ItemResult(bundleId, question.id(), status, reason, failures, elapsedMs, startedAt, conversationId,
-            dropped ? null : conversation.publicId(), dropped ? List.of() : executionIds, question.keepConversation()), modelCalls);
+            dropped ? null : opened.conversation.publicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds),
+            modelCalls);
         return new QuestionEnd(cleaned, environment);
     }
 
+
+    /**
+     * 문항 하나가 쓰는 대화다. 처음 대화를 열고, 새 대화로 보내는 차례({@link EvalTurn#newConversation()})가 오면 지금 대화를 앞 대화로 돌리고 새로 연다.
+     * 열 때마다 도는 문항 줄에 대화 번호를 적어, 끊겨도 비울 대화를 찾게 한다.
+     */
+    private final class QuestionConversations {
+
+        private final Long runId;
+        private final String bundleId;
+        private final EvalQuestion question;
+        private final CurrentUser evaluation;
+        private final Agent primary;
+        private final ModelTier tier;
+        private final Instant startedAt;
+        private final List<Long> setupIds = new ArrayList<>();
+        private Conversation conversation;
+
+
+        private QuestionConversations(Long runId, String bundleId, EvalQuestion question, CurrentUser evaluation, Agent primary, ModelTier tier,
+            Instant startedAt) {
+            this.runId = runId;
+            this.bundleId = bundleId;
+            this.question = question;
+            this.evaluation = evaluation;
+            this.primary = primary;
+            this.tier = tier;
+            this.startedAt = startedAt;
+        }
+
+
+        private Long open() {
+            if (conversation != null) {
+                setupIds.add(conversation.id());
+            }
+            conversation = chat.startEmpty(evaluation, primary.code());
+            runs.record(runId, new ItemResult(bundleId, question.id(), EvalItemStatus.RUNNING, null, List.of(), 0, startedAt, conversation.id(),
+                conversation.publicId(), List.of(), question.keepConversation(), setupIds), 0);
+            if (tier != null) {
+                // 대화의 단계만 바꾼다. 사람 화면의 단계 고르기는 사용자 기본 단계까지 바꿔, 다음 평가와 배포 뒤 확인의 단계가 움직인다.
+                chat.chooseTierForTask(conversation.id(), tier);
+            }
+            return conversation.id();
+        }
+
+
+        private Long current() {
+            return conversation.id();
+        }
+    }
 
     /** 문항 하나가 끝난 모양이다. */
     private record QuestionEnd(boolean cleaned, boolean environment) {
@@ -312,10 +364,15 @@ class EvalRunner {
 
 
     /** 문항의 차례를 보내고 차례마다 뜬 승인 카드를 처리한다. 시간 초과나 거절이면 남은 차례를 보내지 않는다. */
-    private Attempt converse(CurrentUser evaluation, Long conversationId, EvalQuestion question, Instant deadline) {
+    private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline) {
         Attempt attempt = new Attempt();
         Set<UUID> seen = new HashSet<>();
-        for (EvalTurn turn : question.turns()) {
+        for (int index = 0; index < question.turns().size(); index++) {
+            EvalTurn turn = question.turns().get(index);
+            if (index > 0 && turn.newConversation()) {
+                opened.open();
+            }
+            Long conversationId = opened.current();
             List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(upload(evaluation, conversationId, turn.attachment()));
             attempt.outcome = driver.send(evaluation, conversationId, turn.text(), attachmentIds, deadline);
             if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt)) {

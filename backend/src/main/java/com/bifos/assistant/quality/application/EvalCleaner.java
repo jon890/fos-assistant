@@ -165,13 +165,12 @@ class EvalCleaner {
                 List<ItemResult> items = run.evalResult().items();
                 for (int index = 0; index < items.size(); index++) {
                     ItemResult item = items.get(index);
-                    if (item.conversationId() == null) {
-                        continue;
-                    }
                     Instant ended = index + 1 < items.size() && items.get(index + 1).startedAt() != null
                         ? items.get(index + 1).startedAt()
                         : run.finishedAt();
-                    all &= cleanQuestion(user, item.conversationId(), item.startedAt(), ended);
+                    for (Long conversationId : item.conversationIds()) {
+                        all &= cleanQuestion(user, conversationId, item.startedAt(), ended);
+                    }
                 }
                 if (all) {
                     evalRuns.markCleaned(runId);
