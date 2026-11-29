@@ -107,8 +107,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
 
     private AcpRun send(RunCommand command, AcpProperties.Launch launch, String runId, SessionRuntime runtime) {
         String unitName = command.target().unit();
-        AcpUnit unit = units.compute(unitName, (name, running) ->
-            running != null && running.alive() ? running : start(launch, name));
+        AcpUnit unit = units.compute(unitName, (name, running) -> running != null && running.alive() ? running : start(launch, name));
         if (!command.images().isEmpty() && !unit.acceptsImages()) {
             AcpRun refused = new AcpRun(runId, null, false, runtime);
             refused.fail(RunResult.IMAGE_UNSUPPORTED, "the runtime does not accept image input");

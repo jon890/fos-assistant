@@ -49,7 +49,6 @@ public class FakeAcpAgent implements AcpLauncher {
         JsonNode run(Turn turn) throws Exception;
     }
 
-
     /** JSON-RPC 오류로 답하게 한다. */
     public static final class Failure extends Exception {
 
@@ -214,7 +213,6 @@ public class FakeAcpAgent implements AcpLauncher {
             return mapper.createObjectNode().put("stopReason", stopReason);
         }
     }
-
 
     private final class Running {
 

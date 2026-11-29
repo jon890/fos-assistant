@@ -29,6 +29,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** ACP 구현이 스펙 REQ4 부터 REQ12 까지의 동작을 가짜 런타임에 어떻게 보내고 받는지 본다. */
 class AcpAgentRuntimeTest {
@@ -52,8 +53,9 @@ class AcpAgentRuntimeTest {
     void completesWithOutputModelAndUsage() {
         agent.scenario(turn -> {
             turn.chunk("안녕").chunk("하세요");
-            return ((tools.jackson.databind.node.ObjectNode)turn.end("end_turn"))
-                .set("usage", JsonMapper.builder().build().createObjectNode().put("inputTokens", 12).put("outputTokens", 3));
+            ObjectNode response = (ObjectNode)turn.end("end_turn");
+            response.putObject("usage").put("inputTokens", 12).put("outputTokens", 3);
+            return response;
         });
 
         RunResult result = run(command(DAD, "인사해 줘", null, null));

@@ -66,8 +66,7 @@ final class AcpConnection {
 
     /** 읽기를 끝낼 때까지 돈다. 부르는 쪽이 스레드를 정한다. */
     void readLoop() {
-        try (BufferedReader reader =
-            new BufferedReader(new InputStreamReader(transport.fromAgent(), StandardCharsets.UTF_8))) {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(transport.fromAgent(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 dispatch(line);

@@ -32,12 +32,12 @@ public record RunResult(
     boolean providerBlocked,
     boolean sessionLost) {
 
+
     /** 런타임이 로그인을 요구해 실패한 실행의 {@code statusLabel} 이다. */
     public static final String AUTH_REQUIRED = "auth_required";
 
     /** 사진을 받지 못하는 런타임에 사진이 든 실행을 보내 실패한 실행의 {@code statusLabel} 이다. */
     public static final String IMAGE_UNSUPPORTED = "image_unsupported";
-
 
     /** 세션을 잃지 않는 런타임의 결과다. */
     public RunResult(String runId, String sessionId, RunOutcome outcome, String statusLabel, String output, String model,
