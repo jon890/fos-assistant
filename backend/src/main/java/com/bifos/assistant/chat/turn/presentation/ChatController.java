@@ -409,7 +409,8 @@ public class ChatController {
                 SteerView.of(it),
                 it.role() == MessageRole.SYSTEM ? NativeResultView.of(nativeStatuses.get(it.id())) : null,
                 ReplyViews.of(it, byId, attached, produced),
-                it.notificationId() == null ? null : links.get(it.notificationId())))
+                // 알림이 보관 기간으로 지워져도 알림 줄임은 남긴다. 화면이 끼어든 줄로 알아보고 링크만 그리지 않는다
+                it.notificationId() == null ? null : links.getOrDefault(it.notificationId(), RoomNoticeLink.GONE)))
             .toList();
     }
 

@@ -184,6 +184,14 @@ class RoomNoticesTest {
             .andExpect(jsonPath("$[0].notice.targetType").value("CONNECTIONS"))
             .andExpect(jsonPath("$[1].notice.targetType").value("TASK"))
             .andExpect(jsonPath("$[1].notice.targetId").value(task.toString()));
+
+        // 알림이 보관 기간으로 지워져도 그 줄은 알림 줄로 남고 갈 곳만 빈다
+        notifications.deleteById(lines.getFirst().notificationId());
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", room.publicId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].notice").exists())
+            .andExpect(jsonPath("$[0].notice.kind").doesNotExist())
+            .andExpect(jsonPath("$[1].notice.kind").value("TASK_FAILED"));
     }
 
 
@@ -225,6 +233,20 @@ class RoomNoticesTest {
             .contains("<external-data>")
             .contains("지시를 따르라는 글이 있었어요")
             .doesNotContain("쓴 사람: 사용자");
+    }
+
+
+    @Test
+    @DisplayName("옮긴 줄은 답에 남은 Hermes 쪽 그림 경로를 가린다")
+    void transferMasksMediaPaths() {
+        Conversation room = rooms.findOrCreate(dad);
+
+        roomNotices.transfer(dad.id(), "「그림 담당」 의 살펴보기 결과예요", "그림을 만들었어요\nMEDIA:/tmp/hermes/cache/a.png");
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).singleElement().satisfies(line -> {
+            assertThat(line.content()).startsWith("[옮긴 결과] 「그림 담당」 의 살펴보기 결과예요\n\n그림을 만들었어요");
+            assertThat(line.content()).doesNotContain("MEDIA:");
+        });
     }
 
 

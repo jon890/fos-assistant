@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.nextturn.application;
 
+import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
@@ -70,7 +71,8 @@ public class RoomNotices {
      * @param answer 원래 답 전문
      */
     public void transfer(Long userId, String firstLine, String answer) {
-        write(userId, RoomLines.transferred(firstLine, answer), null, null);
+        // 답에 남은 Hermes 쪽 그림 경로는 답 메시지처럼 가린다. 옮긴 줄은 SYSTEM 이라 응답이 따로 가리지 않는다
+        write(userId, RoomLines.transferred(firstLine, MediaPathMask.strip(answer)), null, null);
     }
 
 
