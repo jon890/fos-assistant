@@ -58,7 +58,7 @@ public class BrowserLeftTabs {
             Optional<UserBrowser> found = browsers.findByUserId(userId).filter(browser -> runningSince(browser, since));
             Optional<URI> cdp = found.map(UserBrowser::containerId).flatMap(runtime::cdpAddress);
             if (cdp.isPresent()) {
-                targets.closeTab(cdp.get(), tab);
+                targets.close(cdp.get(), tab);
             }
         } catch (RuntimeException ex) {
             log.warn("남긴 탭을 닫지 못했다 userId={} kind={}", userId, ex.getClass().getSimpleName());

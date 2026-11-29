@@ -74,7 +74,7 @@ public class HttpCdpTargets implements CdpTargets, AutoCloseable {
 
 
     @Override
-    public void closeTab(URI cdp, String id) {
+    public void close(URI cdp, String id) {
         requireTargetId(id);
         send(HttpRequest.newBuilder(endpoint(cdp, "/json/close/" + id)).GET(), "close");
     }

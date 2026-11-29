@@ -29,7 +29,8 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
     public final List<String> attached = new CopyOnWriteArrayList<>();
     /** 앞으로 가져온 탭 번호다. */
     public final List<String> activated = new CopyOnWriteArrayList<>();
-    public final List<String> closedTabs = new CopyOnWriteArrayList<>();
+    /** 닫은 탭 번호다. 닫으면 {@link #pages} 에서도 뺀다. */
+    public final List<String> closed = new CopyOnWriteArrayList<>();
 
     /** 연 탭 표다. {@link #openers(URI)} 가 돌려준다. */
     public final Map<String, String> openers = new ConcurrentHashMap<>();
@@ -78,8 +79,11 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
 
 
     @Override
-    public void closeTab(URI cdp, String id) {
-        closedTabs.add(id);
+    public void close(URI cdp, String id) {
+        if (!pages.removeIf(page -> page.id().equals(id))) {
+            throw new IllegalStateException("cdp close returned status 404");
+        }
+        closed.add(id);
     }
 
 

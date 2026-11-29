@@ -23,6 +23,6 @@ public interface CdpTargets {
     void activate(URI cdp, String id);
 
 
-    /** 그 탭을 닫는다. 이미 없는 탭이면 Chrome 이 200 이 아닌 답을 줘 런타임 예외다. */
-    void closeTab(URI cdp, String id);
+    /** 그 탭을 닫는다. 탭이 이미 없으면 Chrome 이 200 이 아닌 답을 줘 런타임 예외다. */
+    void close(URI cdp, String id);
 }

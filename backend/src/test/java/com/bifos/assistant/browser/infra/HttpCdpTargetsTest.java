@@ -89,10 +89,12 @@ class HttpCdpTargetsTest {
 
     @Test
     @DisplayName("탭을 닫고 이상한 번호는 부르지 않고 거절한다")
-    void closesTabAndRejectsMalformedIds() {
-        targets.closeTab(cdp, "PAGE2");
+    void closesAndRejectsMalformedIds() {
+        targets.close(cdp, "PAGE2");
 
-        assertThatThrownBy(() -> targets.closeTab(cdp, "../browser")).isInstanceOf(IllegalArgumentException.class);
+        for (String id : new String[] {"../browser", "a b", "", null}) {
+            assertThatThrownBy(() -> targets.close(cdp, id)).isInstanceOf(IllegalArgumentException.class);
+        }
         assertThat(requests).containsExactly("GET /json/close/PAGE2");
     }
 
