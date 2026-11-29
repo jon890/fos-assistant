@@ -277,6 +277,8 @@ class EvalRunner {
             log.warn("평가 문항을 마무리하지 못했다 bundle={} question={}", bundleId, question.id(), ex);
             status = EvalItemStatus.FAILED;
             reason = RUN_FAILED;
+            // 비우다 멈췄으므로 남은 것이 있다. 참으로 두면 줄에 「비우기 끝남」 이 적혀 다시 비우기가 이 줄을 고르지 않는다
+            cleaned = false;
         }
         runs.record(runId, new ItemResult(bundleId, question.id(), status, reason, failures, elapsedMs, startedAt, conversationId,
             dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds()),

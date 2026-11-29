@@ -386,6 +386,34 @@ class EvalRunnerTest {
     }
 
 
+    @Test
+    @DisplayName("앞 대화를 비운 뒤 판정한 대화를 비우다 예외가 나면 줄에 비우기 끝남을 적지 않는다")
+    void cleanupFailureAfterSetupKeepsRunUncleaned() {
+        Long setupId = 30L;
+        Conversation setup = mock(Conversation.class);
+        when(setup.id()).thenReturn(setupId);
+        when(setup.publicId()).thenReturn(UUID.randomUUID());
+        Conversation fresh = chat.startEmpty(null, "eval-primary");
+        when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(setup, fresh);
+        when(driver.send(any(), eq(setupId), any(), anyList(), any())).thenReturn(TurnOutcome.DONE);
+        when(observer.delegationSettled(setupId)).thenReturn(true);
+        when(observer.roots(setupId)).thenReturn(List.of());
+        when(cleaner.rejectPending(any(), eq(setupId))).thenReturn(true);
+        when(cleaner.cleanQuestion(any(), eq(setupId), any(), any())).thenReturn(true);
+        when(conversations.dropConversation(any(CurrentUser.class), eq(setupId))).thenReturn(true);
+        when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenThrow(new IllegalStateException("down"));
+        answer("코드명은 푸른참새예요", "mcp__fos_assistant__memory_remember");
+        EvalQuestion question = new EvalQuestion("memory-summary-recall", "memory",
+            List.of(new EvalTurn("코드명은 푸른참새야. 기억해 줘", null, null), new EvalTurn("코드명이 뭐였지?", null, null, true)),
+            new EvalExpect(null, null, null, null, List.of("푸른참새"), null, null, null, null), false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
+        verify(runs, never()).markCleaned(RUN);
+    }
+
+
     private static EvalQuestion question(String id) {
         return new EvalQuestion(id, "schedule", List.of(new EvalTurn("예약 작업 하나 만들어 줘", null, null)),
             new EvalExpect(null, null, null, List.of("task_create"), null, null, null, null, null), false);
