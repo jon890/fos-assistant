@@ -21,6 +21,8 @@ import {
 /** 카드로 보이는 상태다. 끝난 줄의 결과는 알림 줄과 답으로 이미 대화에 있다. 원고 저장 줄은 끝나도 보이되 처음부터 끝나 있던 줄은 접어 둔다. */
 const SHOWN = ["PENDING", "EXECUTING", "UNKNOWN", "WAITING"];
 
+const NONE: ReadonlySet<string> = new Set();
+
 /** 「모두 승인」 이 다음 건으로 넘어가는 결과다. 그 밖의 결과(실패, 모름, 실행하지 않음)를 만나면 멈춘다. */
 const CONTINUE = ["SUCCEEDED", "EXECUTING"];
 
@@ -118,17 +120,26 @@ function useBulkApproval(
  * 그 대화의 승인 카드를 읽고 옆 패널의 「할 일」 탭에 그릴 영역을 만든다. 동작은 `docs/features/connector-policy.md` 의 「화면」 이 갖는다.
  *
  * <p>상태(읽은 줄, 펼친 묶음, 「모두 승인」 진행, 닫은 카드, 원고 저장)는 대화 화면이 이 훅으로 든다. 패널을 닫거나 탭을 옮겨도 「모두 승인」 이 끝까지 돌고 펼친 묶음이 남는다. 같은 도구로 기다리는 줄이 여럿이면 `ApprovalGroup` 한 묶음으로 보인다.
+ * <p>`attached` 의 줄은 맡긴 일 카드 안에 그리므로 이 영역과 수에서 빼고 `renderAttached` 로 그 카드에 그린다(mobile-default-chat spec DECISION19).
  * <p>대화나 `refreshKey` 가 바뀌면 다시 읽는다. 처음 성공한 읽기의 번호에 없는 `PENDING` 줄이 보이면 `onFresh` 를 부른다. 보일 줄이 없으면 `view` 가 null 이고, `executing` 은 실행 중인 줄의 플러그인이다. 읽지 못해도 대화를 막지 않게 앞 목록을 둔다.
  */
 export function useApprovalList({
   conversationId,
   refreshKey,
   onFresh,
+  attached = NONE,
 }: {
   conversationId: string | null;
   refreshKey: number;
   onFresh: () => void;
-}): { view: ReactNode; count: number; ready: boolean; executing: string[] } {
+  attached?: ReadonlySet<string>;
+}): {
+  view: ReactNode;
+  count: number;
+  ready: boolean;
+  executing: string[];
+  renderAttached: (actionId: string) => ReactNode;
+} {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** 이미 처리된 요청을 만난 카드가 다시 읽기를 청한 횟수다 */
   const [reloads, setReloads] = useState(0);
@@ -264,7 +275,7 @@ export function useApprovalList({
   }
 
   // 앞선 대화에서 읽은 줄을 다른 대화에 그리지 않는다.
-  const actions =
+  const all =
     loaded !== null && loaded.conversationId === conversationId
       ? loaded.actions.filter(
           (action) =>
@@ -272,6 +283,21 @@ export function useApprovalList({
             !dismissed.includes(action.actionId),
         )
       : [];
+  const actions = all.filter((action) => !attached.has(action.actionId));
+  /** 맡긴 일 카드 안에 그 줄 하나를 그린다. 보일 줄이 아니면 null 이다. */
+  const renderAttached = (actionId: string): ReactNode => {
+    const action = all.find((row) => row.actionId === actionId);
+    return action ? (
+      <ApprovalCard
+        key={action.actionId}
+        action={action}
+        locked={locked(action.actionId)}
+        onSendingChange={(on) => sendingChange(action.actionId, on)}
+        onChanged={changed}
+        onDismiss={() => dismiss(action.actionId)}
+      />
+    ) : null;
+  };
   const finishedActions = actions.filter(
     (action) =>
       action.contentDraft &&
@@ -300,14 +326,14 @@ export function useApprovalList({
   const ready =
     loaded !== null && loaded.conversationId === conversationId && loaded.ok;
   const count = shownActions.length + shownJobs.length;
-  const executing = actions.flatMap((a) =>
+  const executing = all.flatMap((a) =>
     a.status === "EXECUTING" && !a.contentDraft ? [a.connectorId] : [],
   );
   if (
     conversationId === null ||
     (actions.length === 0 && jobOnly.length === 0 && jobs.next === null)
   )
-    return { view: null, count: 0, ready, executing };
+    return { view: null, count: 0, ready, executing, renderAttached };
 
   const view = (
     <div
@@ -395,5 +421,5 @@ export function useApprovalList({
       ) : null}
     </div>
   );
-  return { view, count, ready, executing };
+  return { view, count, ready, executing, renderAttached };
 }

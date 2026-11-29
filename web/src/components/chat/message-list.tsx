@@ -1,6 +1,12 @@
 "use client";
 
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -66,6 +72,10 @@ type Props = {
   liveExecutionId?: number | null;
   /** 메시지나 그림을 집어 입력창 위에 둔다(스펙 chat-reference REQ1) */
   onReply?(target: ReplyTarget): void;
+  /** 그 실행의 답 아래에 맡긴 일 카드를 그린다 */
+  renderTasks?(executionId: number | null | undefined): ReactNode;
+  /** 맡긴 일 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
+  tasksVersion?: string;
 };
 export function MessageList({
   turns,
@@ -96,6 +106,8 @@ export function MessageList({
   liveImages = [],
   liveExecutionId = null,
   onReply,
+  renderTasks,
+  tasksVersion = "",
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -131,7 +143,7 @@ export function MessageList({
   const usesVersion = memoryUses
     .map((use) => `${use.executionId}:${use.memoryId}`)
     .join(",");
-  const contentVersion = `${turns.map((turn) => `${turn.id}:${turn.content.length}`).join("|")}:${sending}:${activity?.items.length}:${turnError}:${capturesVersion}:${usesVersion}:${outgoing?.items.map((item) => `${item.key}:${item.status}`).join("|")}:${liveDelegations.map((line) => `${line.executionId}:${line.status}`).join("|")}:${liveImages.length}`;
+  const contentVersion = `${turns.map((turn) => `${turn.id}:${turn.content.length}`).join("|")}:${sending}:${activity?.items.length}:${turnError}:${capturesVersion}:${usesVersion}:${outgoing?.items.map((item) => `${item.key}:${item.status}`).join("|")}:${liveDelegations.map((line) => `${line.executionId}:${line.status}`).join("|")}:${liveImages.length}:${tasksVersion}`;
   const pendingImages = unboundLiveImages(liveImages, turns);
   const hasLiveActivity = activity !== null && activity.items.length > 0;
   // 답이 아직 없으면 기다림 점이나 진행 중 블록이 비서 줄 하나에 들어온다. 답이 흘러나오면 그 답의 줄이 블록을 받는다.
@@ -302,6 +314,13 @@ export function MessageList({
                             : undefined
                         }
                       />
+                      {turn.role === "ASSISTANT" && renderTasks
+                        ? renderTasks(
+                            pendingAssistant
+                              ? liveExecutionId
+                              : turn.executionId,
+                          )
+                        : null}
                       {turn.role === "ASSISTANT" &&
                       typeof turn.executionId === "number" &&
                       onMemoryCapturesChanged ? (
@@ -355,6 +374,7 @@ export function MessageList({
                       liveExecutionId,
                     )}
                   />
+                  {renderTasks?.(liveExecutionId)}
                 </AssistantRow>
               ) : null}
               {turnError ? (

@@ -3,15 +3,24 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   type Dispatch,
+  type ReactNode,
   type SetStateAction,
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { HANDOFF_ENTRY_OPEN, TODO_ENTRY_PARAM } from "@/lib/notification";
 import { activeAsk, todoLabel } from "@/lib/todo";
+import {
+  attentionNoticeText,
+  originalRequest,
+  taskActive,
+  type TaskCard,
+} from "@/lib/task-card";
 import { useApprovalList } from "./approval-list";
+import { jumpToMessage } from "./use-reply-target";
 import { AskCard } from "./ask-card";
 import type { SidePanelTarget } from "./conversation-session-types";
 import type { Turn } from "./message-types";
@@ -19,10 +28,22 @@ import { TodoPanel, type TodoTab } from "./todo-panel";
 import { useConversationHandoffs } from "./use-conversation-handoffs";
 import { AgentBrowser, useAgentBrowserButton } from "./agent-browser";
 import type { ActivityState } from "./activity/activity-state";
+import { TaskCardView, type TaskCardActions } from "./task-card";
+import { useConversationTasks } from "./use-conversation-tasks";
+
+/** 대화 안의 그 맡긴 일 카드로 간다. 옆 패널과 위쪽 안내가 부른다. */
+function scrollToTask(taskId: number) {
+  const element = document.querySelector<HTMLElement>(
+    `[data-testid="task-card"][data-task-id="${taskId}"]:not([data-in-panel])`,
+  );
+  element?.scrollIntoView({ block: "center" });
+}
 
 /**
- * 사람이 할 일(묻는 카드, 화면 넘기기, 승인)을 옆 패널의 「할 일」 탭에 모으고 입력창 위에 「할 일 N건」 한 줄을 둔다.
- * 동작은 `docs/features/user-browser/design.md` 의 「PR3 할 일 탭」 이 갖는다.
+ * 맡긴 일 카드와, 어느 맡긴 일에도 딸리지 않은 묻는 카드, 화면 넘기기, 승인을 옆 패널의 「맡긴 일」 탭에 모으고 입력창 위에
+ * 「맡긴 일 N건」 한 줄을 둔다. 맡긴 일 카드는 그 일을 맡긴 답 아래에도 그린다(`tasksFor`). 동작은
+ * `docs/features/mobile-default-chat/design.md` 의 「맡긴 일 카드의 상태 모델」 과 `docs/features/user-browser/design.md` 의
+ * 「PR3 할 일 탭」 이 갖는다.
  *
  * <p>새 승인 줄이 보이거나 주소의 `todo=open`(승인 알림 진입)이 오면 「할 일」 탭을 연다. 「할 일」 탭을 보는 중에
  * 카드가 모두 사라지면 패널을 닫는다. 넘기기와 「내 브라우저」 탭은 `useConversationHandoffs` 가 갖는다.
@@ -38,6 +59,9 @@ export function useConversationTodo({
   sending,
   activity,
   readOnly = false,
+  taskRefresh,
+  setDraft,
+  onVersionChange,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -50,6 +74,12 @@ export function useConversationTodo({
   activity: ActivityState | null;
   /** 이어 쓸 수 없는 대화다. 고른 답이 메시지로 나가지 못하므로 질문 카드를 그리지 않는다(스펙 assistant-hub REQ5) */
   readOnly?: boolean;
+  /** 맡긴 일 카드를 다시 읽게 하는 값이다. 승인과 넘기기 사건, 맡긴 줄의 상태, 답이 끝난 것이 바꾼다 */
+  taskRefresh: string;
+  /** 「다시 맡기기」 가 원래 요청을 입력창에 채운다 */
+  setDraft: (text: string) => void;
+  /** 「결과 보기」 가 지난 버전의 답으로 갈 때 그 버전을 고른다 */
+  onVersionChange: (slotId: number, index: number) => void;
 }) {
   const searchParams = useSearchParams();
   const entry = searchParams.get(TODO_ENTRY_PARAM) === HANDOFF_ENTRY_OPEN;
@@ -76,10 +106,23 @@ export function useConversationTodo({
     );
   }, [setPanelTarget]);
 
+  const tasks = useConversationTasks(
+    conversationId,
+    `${refreshKey}:${taskRefresh}`,
+  );
+  const attachedHandoffs = useMemo(
+    () => new Set(tasks.cards.flatMap((card) => card.handoffIds)),
+    [tasks.cards],
+  );
+  const attachedApprovals = useMemo(
+    () => new Set(tasks.cards.flatMap((card) => card.approvalIds)),
+    [tasks.cards],
+  );
   const approvals = useApprovalList({
     conversationId,
     refreshKey,
     onFresh: openTodo,
+    attached: attachedApprovals,
   });
   const handoffs = useConversationHandoffs({
     conversationId,
@@ -88,6 +131,7 @@ export function useConversationTodo({
     setPanelTarget,
     closePanel,
     submit,
+    attached: attachedHandoffs,
   });
   const agentButton = useAgentBrowserButton({
     activity,
@@ -95,9 +139,52 @@ export function useConversationTodo({
     setPanelTarget,
   });
   const ask = readOnly ? null : activeAsk(turns, selectedVersions, sending);
-  const count = approvals.count + handoffs.count + (ask ? 1 : 0);
+  const activeTasks = tasks.cards.filter(taskActive);
+  const count =
+    activeTasks.length + approvals.count + handoffs.count + (ask ? 1 : 0);
   const hasContent =
-    approvals.view !== null || handoffs.count > 0 || ask !== null;
+    activeTasks.length > 0 ||
+    approvals.view !== null ||
+    handoffs.count > 0 ||
+    ask !== null;
+  const taskActions: TaskCardActions = {
+    handoffsOf: (card) =>
+      handoffs.shown.filter((handoff) =>
+        card.handoffIds.includes(handoff.handoffId),
+      ),
+    onOpenHandoff: handoffs.open,
+    onDoneHandoff: handoffs.done,
+    onResult: (card) => {
+      const target =
+        card.resultMessageId ??
+        turns.find(
+          (turn) =>
+            turn.role === "ASSISTANT" &&
+            turn.executionId === card.resultExecutionId &&
+            typeof turn.id === "number",
+        )?.id;
+      if (typeof target === "number")
+        jumpToMessage(
+          target,
+          turns,
+          onVersionChange,
+          document.querySelector<HTMLElement>('[data-testid="message-scroll"]'),
+          () => undefined,
+        );
+    },
+    onRetry: (card) => {
+      const request = originalRequest(turns, card.answerExecutionId);
+      if (request === null) return;
+      setDraft(request);
+      document
+        .querySelector<HTMLElement>('textarea[aria-label="메시지"]')
+        ?.focus();
+    },
+  };
+  const goTo = (card: TaskCard) => {
+    setPanelTarget(null);
+    window.requestAnimationFrame(() => scrollToTask(card.taskId));
+  };
 
   // 승인 알림에서 들어왔다. 승인 줄을 처음 성공해 읽은 뒤 보일 것이 있으면 「할 일」 탭을 연다.
   useEffect(() => {
@@ -156,6 +243,15 @@ export function useConversationTodo({
           onSubmit={submit}
         />
       ) : null}
+      {activeTasks.map((card) => (
+        <TaskCardView
+          key={card.taskId}
+          card={card}
+          actions={taskActions}
+          inPanel
+          onGoTo={() => goTo(card)}
+        />
+      ))}
       {handoffs.cards}
       {approvals.view}
       {hasContent ? null : (
@@ -166,7 +262,46 @@ export function useConversationTodo({
     </div>
   );
 
+  /** 그 답 아래에 그릴 맡긴 일 카드다. */
+  const tasksFor = (executionId: number | null | undefined): ReactNode => {
+    const mine = tasks.cards.filter(
+      (card) => card.answerExecutionId === executionId,
+    );
+    if (mine.length === 0) return null;
+    return mine.map((card) => (
+      <TaskCardView
+        key={card.taskId}
+        card={card}
+        actions={taskActions}
+        renderApproval={approvals.renderAttached}
+      />
+    ));
+  };
+
+  const first = tasks.firstNeeding;
   return {
+    tasksFor,
+    tasksVersion: tasks.cards
+      .map((card) => `${card.taskId}:${card.state}`)
+      .join(","),
+    notice:
+      tasks.notice > 0 && first ? (
+        <div className="px-1">
+          <div className="mx-auto mt-2 flex w-full max-w-3xl">
+            <Button
+              size="sm"
+              variant="outline"
+              data-testid="attention-notice"
+              onClick={() => {
+                tasks.closeNotice();
+                goTo(first);
+              }}
+            >
+              {attentionNoticeText(tasks.notice)}
+            </Button>
+          </div>
+        </div>
+      ) : null,
     summary:
       hasContent || agentButton ? (
         <div className="px-1">
