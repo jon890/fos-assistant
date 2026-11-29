@@ -10,12 +10,27 @@ import java.util.Set;
  * @param completedTools 실행 트리 전체에서 끝난 Control Plane 도구의 이름. 앞의 {@code mcp__fos_assistant__} 는 뗀다
  * @param instructions 답이 링크한 예약 작업들의 지시문
  * @param cardStatus 마지막으로 누른 승인 줄의 상태. 누른 줄이 없으면 null
+ * @param answers 글이 있는 답 모두. 루트 실행 차례이고 위임 결과를 전하는 자동 turn 의 답도 든다. 답변 품질 판정이 본다
+ * @param tools 실행 트리 전체의 끝난 도구 사건. 이름은 Hermes 쪽 이름 그대로다
  */
-public record EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus) {
+public record EvalObservation(
+    String answer,
+    Set<String> completedTools,
+    List<String> instructions,
+    String cardStatus,
+    List<String> answers,
+    List<ToolObservation> tools) {
 
     public EvalObservation {
         answer = answer == null ? "" : answer;
         completedTools = completedTools == null ? Set.of() : Set.copyOf(completedTools);
         instructions = instructions == null ? List.of() : List.copyOf(instructions);
+        answers = answers == null ? List.of() : List.copyOf(answers);
+        tools = tools == null ? List.of() : List.copyOf(tools);
+    }
+
+
+    public EvalObservation(String answer, Set<String> completedTools, List<String> instructions, String cardStatus) {
+        this(answer, completedTools, instructions, cardStatus, null, null);
     }
 }

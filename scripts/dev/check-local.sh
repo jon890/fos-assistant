@@ -6,14 +6,14 @@
 # `pnpm build` 에는 web/Dockerfile 과 같은 자리표시자 환경 변수를 준다.
 #
 # 실행마다 $TMPDIR 아래 새 폴더에 단계별 원본 로그를 남긴다(없으면 /tmp).
-# 처음 실패한 단계에서 멈춰 마지막 40줄과 원본 로그의 절대 경로를 보인다.
+# 실패하면 마지막 40줄과 원본 로그의 절대 경로를 보인다. PR 크기 단계의 실패는 기록하고 나머지 검사를 계속한다.
 # 성공한 실행의 로그만 지우고, 실패한 실행의 로그는 조사할 수 있도록 보존한다.
 # public-safe 출력에는 비공개 값이 있을 수 있어 성공·실패 모두 화면에 보인 뒤 로그를 지운다.
 # 조사 뒤 로그 정리: rm -r -- "<출력한 원본 로그의 상위 폴더>". 자동으로 만료하지 않는다.
 #
 # 사용법: scripts/dev/check-local.sh [--fast | --skip-browser] [브라우저 spec ...]
 # --fast 는 Draft PR 을 열기 전에 쓴다. 몇 분 안에 끝나는 단계만 돈다.
-#   공개 정보, PR 크기, 파일 길이, 마이그레이션 버전, 웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/ 의 단위 테스트, 품질(컴파일과 구조 규칙, 포맷) 검사다.
+#   공개 정보, PR 크기, 파일 길이, 마이그레이션 버전과 새 SQL 의 COMMENT, 웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/ 의 단위 테스트, 품질(컴파일과 구조 규칙, 포맷) 검사다.
 #   추적하지 않는 Markdown 파일이 있으면 경고하고 계속한다. 일부 문서 검사는 추적 파일만 보므로 stage 한 뒤 다시 확인한다.
 #   공개 정보 검사는 push 하면 되돌릴 수 없으므로 빼지 않고 맨 앞에 둔다.
 #   이 검사는 추적 파일의 지금 내용만 본다. 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
@@ -80,7 +80,7 @@ step() {
     else
       echo "원본 로그: ${log}" >&2
     fi
-    exit 1
+    return 1
   fi
 }
 
@@ -120,6 +120,14 @@ check_purge_classification() {
   step purge-classification bash -c "cd '${ROOT}/backend' && ./gradlew test --tests '*PurgeClassificationTest'"
 }
 
+check_web_types() {
+  local web="${ROOT}/web"
+  # 브라우저 빌드와 개발 서버가 남긴 검증 파일에는 지워진 라우트가 있을 수 있다.
+  rm -rf -- "${web}/.next/types" "${web}/.next/dev/types" &&
+    pnpm --dir "${web}" exec next typegen &&
+    pnpm --dir "${web}" typecheck
+}
+
 build_web() {
   AUTH_SECRET=build-time-placeholder \
   ASSISTANT_JWT_SECRET=build-time-placeholder \
@@ -157,15 +165,20 @@ echo "임시 로그(성공 시 삭제, 실패 시 보존): ${LOG_DIR}"
 if [ "${fast}" = true ]; then
   warn_untracked_docs
   step public-safe     "${ROOT}/scripts/checks/check-public-safe.sh"
-  step pr-size         check_pr_size
+  pr_size_status=0
+  step pr-size         check_pr_size || pr_size_status=$?
   step file-length     node "${ROOT}/scripts/checks/check-file-length.mjs"
   step web-install     pnpm --dir "${ROOT}/web" install --frozen-lockfile
-  step migration-versions bash -c "cd '${ROOT}' && node scripts/checks/check-migration-versions.mjs"
+  step migration-versions bash -c "cd '${ROOT}' && node scripts/checks/check-migration-versions.mjs --check-comments"
   check_purge_classification
-  step web-typecheck   pnpm --dir "${ROOT}/web" typecheck
+  step web-typecheck   check_web_types
   step web-test        pnpm --dir "${ROOT}/web" test:node
   step unit            bash -c "cd '${ROOT}' && node --test 'test/**/*.test.ts' 'scripts/**/*.test.ts'"
   step quality         bash -c "cd '${ROOT}' && scripts/checks/quality.sh check"
+  if [ "${pr_size_status}" -ne 0 ]; then
+    echo "나머지 빠른 검사를 통과했다. PR 크기 단계가 실패했다." >&2
+    exit "${pr_size_status}"
+  fi
   echo "빠른 검사를 모두 통과했다. 나머지는 Draft CI 가 확인한다."
   exit 0
 fi
@@ -183,7 +196,7 @@ step tossinvest-install bun install --frozen-lockfile --cwd "${ROOT}/hermes/conn
 step backend         bash -c "cd '${ROOT}/backend' && ./gradlew test"
 step migration-versions bash -c "cd '${ROOT}' && node scripts/checks/check-migration-versions.mjs"
 step mysql-migration "${ROOT}/scripts/checks/check-mysql-migration.sh"
-step web-typecheck   pnpm --dir "${ROOT}/web" typecheck
+step web-typecheck   check_web_types
 step web-test        pnpm --dir "${ROOT}/web" test:node
 step web-build       build_web
 if [ "${skip_browser}" = false ]; then

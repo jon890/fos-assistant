@@ -25,6 +25,7 @@ final class TopLevelPackageOrder extends ArchCondition<JavaClass> {
     static final List<String> ORDER = List.of(
         "crypto",
         "runtime",
+        "acp",
         "hermes",
         "user",
         "browser",

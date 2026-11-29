@@ -75,7 +75,20 @@ const defaultTiming: Timing = {
   stepMs: 10_000,
 };
 
-const pageChanged = () => new CareerError("CAREER_WANTED_PAGE_CHANGED");
+/**
+ * 읽기가 멈춘 단계다. 원티드 화면이 또 바뀌면 오류 결과의 `stage` 로 어느 단계에서 막혔는지 실행 기록에 남는다.
+ * 화면 글자나 이력서 내용은 넣지 않는다.
+ */
+export type PageStage =
+  | "list_page"
+  | "list_api"
+  | "list_items"
+  | "edit_page"
+  | "edit_ready"
+  | "resume_api"
+  | "periods"
+  | "script";
+const pageChanged = (stage: PageStage) => new CareerError("CAREER_WANTED_PAGE_CHANGED", { stage });
 
 /** 쓰기 반복 안의 멈춤이다. 지금 칸의 까닭과 그 칸을 쓰던 중이었는지를 담는다. */
 class Stop {
@@ -85,6 +98,9 @@ class Stop {
   ) {}
 }
 
+type ListResult =
+  | { status: "OK"; resumes: { resumeKey: string; title: string; updatedAt: string }[] }
+  | { status: "LOGIN" | "ERROR" };
 type ReadOk = { status: "OK"; resume: ResumeApi; ai: unknown };
 type ReadResult = ReadOk | { status: "LOGIN" | "NOT_FOUND" | "ERROR" };
 
@@ -119,14 +135,13 @@ export class WantedTools {
         await session.navigate(listUrl(), this.stepTime());
         const state = await this.value<string>(session, pageStateScript());
         if (state === "LOGIN") return ((leave = true), login(tabId));
-        if (state !== "LIST") throw pageChanged();
-        // 목록은 load 이벤트 뒤에 그려진다. 기다린 뒤에도 비었으면 "이력서 없음" 이 아니라 화면이 바뀐 것이다.
-        let resumes: { resumeKey: string; title: string; updatedAt: string }[] = [];
-        await this.poll(async () => {
-          resumes = await this.value(session, listResumesScript());
-          return Array.isArray(resumes) && resumes.length > 0;
-        });
-        if (!Array.isArray(resumes) || resumes.length === 0) throw pageChanged();
+        if (state !== "LIST") throw pageChanged("list_page");
+        const listed = await this.value<ListResult>(session, listResumesScript());
+        if (listed?.status === "LOGIN") return ((leave = true), login(tabId));
+        if (listed?.status !== "OK" || !Array.isArray(listed.resumes)) throw pageChanged("list_api");
+        // 목록 API 가 원티드 이력서를 하나도 주지 않으면 도구 선언대로 PAGE_CHANGED 로 알린다.
+        const resumes = listed.resumes;
+        if (resumes.length === 0) throw pageChanged("list_items");
         if (resumes.length > 1) return { status: "choose", resumes };
         resumeKey = resumes[0]!.resumeKey;
         listedTitle = resumes[0]!.title;
@@ -134,17 +149,17 @@ export class WantedTools {
       await session.navigate(editUrl(resumeKey), this.stepTime());
       const state = await this.value<string>(session, pageStateScript());
       if (state === "LOGIN") return ((leave = true), login(tabId));
-      if (state !== "EDIT") throw pageChanged();
+      if (state !== "EDIT") throw pageChanged("edit_page");
       if (!(await this.poll(async () => (await this.value<boolean>(session, editReadyScript())) === true)))
-        throw pageChanged();
+        throw pageChanged("edit_ready");
       const read = await this.readServer(session, resumeKey);
       if (read.status === "LOGIN") return ((leave = true), login(tabId));
       if (read.status === "NOT_FOUND") throw new CareerError("CAREER_WANTED_RESUME_NOT_FOUND");
-      if (read.status !== "OK") throw pageChanged();
+      if (read.status !== "OK") throw pageChanged("resume_api");
       const careers = careersOf(read.resume);
       const titles = careers.flatMap((career) => career.projects.map((project) => project.title));
       const shown = await this.value<({ start: string; end: string } | null)[]>(session, readPeriodsScript(titles));
-      if (!Array.isArray(shown) || shown.length !== titles.length) throw pageChanged();
+      if (!Array.isArray(shown) || shown.length !== titles.length) throw pageChanged("periods");
       let index = 0;
       const periods: ProjectPeriod[] = careers.flatMap((career, c) =>
         career.projects.map((_, p) => {
@@ -282,8 +297,8 @@ export class WantedTools {
 
   private async readServer(session: CdpSession, resumeKey: string): Promise<ReadResult> {
     const read = await this.value<ReadResult>(session, readResumeScript(resumeKey));
-    if (!read || typeof read !== "object" || typeof read.status !== "string") throw pageChanged();
-    if (read.status === "OK" && (!read.resume || typeof read.resume !== "object")) throw pageChanged();
+    if (!read || typeof read !== "object" || typeof read.status !== "string") throw pageChanged("resume_api");
+    if (read.status === "OK" && (!read.resume || typeof read.resume !== "object")) throw pageChanged("resume_api");
     return read;
   }
 
@@ -362,7 +377,7 @@ export class WantedTools {
   /** 단계마다 시간 한도를 두고 화면 표현식을 실행한다. 멈춘 단계 하나가 실행 시간을 다 쓰지 못하게 한다. */
   private async value<T>(session: CdpSession, expression: string): Promise<T> {
     const result = await session.evaluate<T>(expression, this.stepTime());
-    if (!result.ok) throw pageChanged();
+    if (!result.ok) throw pageChanged("script");
     return result.value;
   }
 

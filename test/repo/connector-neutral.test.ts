@@ -5,10 +5,10 @@
  * 플러그인은 manifest 가 정하므로 코드는 어느 서비스도 알면 안 된다. 금지 낱말은 이 파일 안에만 둔다.
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { trackedWorktreeFiles } from "./worktree-files.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 
@@ -40,8 +40,7 @@ export function findForbidden(files: readonly string[], read: (file: string) => 
 }
 
 test("운영 코드에 특정 서비스의 이름이 없다", () => {
-  const listed = execFileSync("git", ["ls-files", "backend/src/main", "web/src", "hermes/plugins"], { cwd: ROOT, encoding: "utf8" });
-  const files = listed.split("\n").filter((line) => line.length > 0);
+  const files = trackedWorktreeFiles(ROOT, ["backend/src/main", "web/src", "hermes/plugins"]);
   assert.ok(files.length > 0, "검사할 파일 목록이 비었다");
 
   const offenders = findForbidden(files, (file) => readFileSync(join(ROOT, file), "utf8"));

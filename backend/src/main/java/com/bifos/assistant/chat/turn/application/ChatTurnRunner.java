@@ -48,6 +48,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class ChatTurnRunner {
+    static final String IMAGE_UNSUPPORTED_NOTICE = "이 에이전트는 사진을 받지 못해요.";
+
     private final ExecutionRecorder executions;
     private final ContextAssembler contextAssembler;
     private final AttachmentService attachments;
@@ -234,6 +236,9 @@ class ChatTurnRunner {
             }
             executions.fail(pending.execution(), pending.agent(), result, choice, hermesStatus(result));
             chatRunEvents.append(pending, ExecutionEventType.RUN_FAILED, hermesStatus(result));
+            if (RunResult.IMAGE_UNSUPPORTED.equals(result.statusLabel())) {
+                notices.post(conversation.id(), IMAGE_UNSUPPORTED_NOTICE);
+            }
             throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the agent run did not complete");
         } finally {
             settleSteer(handle, routed.conversation().id(), steerEnd);

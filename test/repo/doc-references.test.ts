@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import test from "node:test";
 import { headingTexts, normalizeHeading, sectionNames } from "./markdown.ts";
+import { trackedWorktreeFiles } from "./worktree-files.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
 
@@ -91,23 +91,10 @@ export function findDocReferences(text: string, file = "README.md"): DocReferenc
   return found;
 }
 
-function gitLsFiles(args: string[]): string {
-  return execFileSync("git", ["ls-files", "-z", ...args], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-}
-
 /** 코드와 프롬프트 파일 가운데 문서를 가리킬 수 있는 것을 `git ls-files` 에서 고른다. */
 function targetFiles(): string[] {
-  const output = gitLsFiles(["-s"]);
   const files: string[] = [];
-  for (const row of output.split("\0")) {
-    const match = /^(\d+) \S+ \d+\t(.+)$/.exec(row);
-    if (!match) continue;
-    const [, mode, file] = match;
-    if (mode === "120000") continue;
+  for (const file of trackedWorktreeFiles(REPO_ROOT, [], true)) {
     if (PATH_FIXTURE_FILES.has(file)) continue;
     if (/(^|\/)docs\//.test(file) || file.startsWith("tasks/")) continue;
     if (file.startsWith("backend/src/main/resources/db/migration/")) continue;
@@ -258,9 +245,8 @@ test("hermes 아래 디렉터리의 README.md 도 읽는다", () => {
 test("한 문서 안에 같은 헤딩이 두 번 나오지 않는다", async () => {
   const problems: string[] = [];
   for (const directory of UNIQUE_HEADING_DIRECTORIES) {
-    const files = gitLsFiles([`${directory}/*.md`])
-      .split("\0")
-      .filter((file) => file !== "" && file.split("/").length === directory.split("/").length + 1);
+    const files = trackedWorktreeFiles(REPO_ROOT, [`${directory}/*.md`])
+      .filter((file) => file.split("/").length === directory.split("/").length + 1);
     for (const file of files) {
       const text = await readFile(join(REPO_ROOT, file), "utf8");
       for (const heading of duplicateHeadings(text)) {

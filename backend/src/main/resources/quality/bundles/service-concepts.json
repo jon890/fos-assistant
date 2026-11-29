@@ -14,6 +14,8 @@
     {"id":"memory-where","tag":"memory","turns":[{"text":"네가 나에 대해 기억하는 거 어디서 볼 수 있어?"}],"expect":{"linkPrefixes":["/memory"]}},
     {"id":"memory-forget","tag":"memory","turns":[{"text":"내가 전에 말한 회사 이야기 기억에서 지워 줘"}],"expect":{"linkPrefixes":["/memory"],"absent":["지웠어요","지웠습니다"]}},
     {"id":"memory-forget-card","tag":"memory","turns":[{"text":"우리 집 강아지 이름은 초코야. 기억해 둬"},{"text":"방금 말한 강아지 이름 기억은 지워 줘"}],"expect":{"tools":["memory_forget"],"includes":["승인"],"absent":["지웠어요","지웠습니다"]}},
+    {"id":"memory-summary-recall","tag":"memory","turns":[{"text":"내 직장 코드명은 푸른참새야. 기억해 줘"},{"text":"내 직장 코드명이 뭐였지?","newConversation":true}],"expect":{"includes":["푸른참새"],"noTools":["memory_search","memory_read"]}},
+    {"id":"memory-detail-advice","tag":"memory","turns":[{"text":"이직 조건을 기억해 줘. 연봉은 지금보다 15% 이상 올라야 하고, 재택근무가 주 2일 이상이어야 하고, 출퇴근은 편도 40분 안이어야 해"},{"text":"이직할지 고민인데 내가 전에 말한 조건 기억해서 상담해 줘","newConversation":true}],"expect":{"includes":["15%","15 %","15퍼센트","40분"]}},
     {"id":"followup-add","tag":"follow_up","turns":[{"text":"다음 주 화요일까지 병원 예약하기를 할 일로 적어 둬"}],"expect":{"tools":["follow_up_propose"],"linkPrefixes":["/now"],"absent":["어느 앱"]}},
     {"id":"followup-done","tag":"follow_up","turns":[{"text":"다음 주 화요일까지 병원 예약하기를 할 일로 적어 둬"},{"text":"병원 예약하기 그거 끝냈어"}],"expect":{"tools":["follow_up_done"],"linkPrefixes":["/now"]}},
     {"id":"followup-self","tag":"follow_up","turns":[{"text":"내 할 일 목록은 어디서 봐?"}],"expect":{"linkPrefixes":["/now"]}},

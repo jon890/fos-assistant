@@ -100,6 +100,48 @@ test("모든 단계가 성공하면 실행 로그 폴더를 지운다", () => {
   }
 });
 
+test("PR 크기를 넘으면 뒤 검사와 로그를 남긴 뒤 실패한다", () => {
+  const fixture = runCheck(false);
+  try {
+    writeFileSync(join(fixture.bin, "node"),
+      '#!/bin/bash\nif [ "$1" = scripts/pr/pr-size.mjs ]; then echo "운영 코드 상한 초과"; exit 1; fi\nexit 0\n',
+      { mode: 0o755 });
+    const result = fixture.run();
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stdout, /pr-size\s+실패/);
+    assert.match(result.stdout, /quality\s+통과/);
+    assert.match(result.stderr, /나머지 빠른 검사를 통과했다/);
+    const [runDirectory] = readdirSync(fixture.logs);
+    assert.equal(readFileSync(join(fixture.logs, runDirectory, "pr-size.log"), "utf8"), "운영 코드 상한 초과\n");
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test("낡은 빌드와 개발 타입을 지운 다음 현재 라우트 타입으로 검사한다", () => {
+  const fixture = runCheck(false);
+  try {
+    for (const types of [".next/types", ".next/dev/types"]) {
+      mkdirSync(join(fixture.directory, "web", types), { recursive: true });
+      writeFileSync(join(fixture.directory, "web", types, "stale.ts"), "낡은 타입");
+    }
+    writeFileSync(join(fixture.bin, "pnpm"), [
+      "#!/bin/bash",
+      'cd "$2" || exit 1',
+      'if [ "$3" = exec ] && [ "$4 $5" = "next typegen" ]; then',
+      "  test ! -e .next/types/stale.ts && test ! -e .next/dev/types/stale.ts || exit 1",
+      "  mkdir -p .next/types && touch .next/types/current.ts",
+      'elif [ "$3" = typecheck ]; then',
+      "  test -f .next/types/current.ts",
+      "fi",
+    ].join("\n"), { mode: 0o755 });
+    const result = fixture.run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /web-typecheck\s+통과/);
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
 
 test("추적하지 않는 Markdown 만 경고하고 빠른 검사는 계속한다", () => {
   const fixture = runCheck(false);

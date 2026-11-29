@@ -122,7 +122,7 @@ test("카드의 「내 브라우저 열기」 는 새 창 없이 대화 위 패�
 
   // 처음 연 대화에 이미 있던 카드는 패널을 저절로 열지 않고 입력창 위 한 줄만 보인다.
   const summary = page.getByTestId("todo-summary");
-  await expect(summary).toHaveText("할 일 1건");
+  await expect(summary).toHaveText("맡긴 일 1건");
   const panel = page.getByTestId("handoff-panel");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await openTodo(page);
@@ -198,7 +198,7 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 「그만할
   const closes = await routeClose(page, () => answer);
   await page.goto(`/chat/${conversationId}`);
   const summary = page.getByTestId("todo-summary");
-  await expect(summary).toHaveText("할 일 1건");
+  await expect(summary).toHaveText("맡긴 일 1건");
 
   const composer = page.getByRole("textbox", { name: "메시지" });
   await composer.fill("내일 일정 알려 줘");
@@ -207,7 +207,7 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 「그만할
     "내일 일정 알려 줘",
   );
   await page.reload();
-  await expect(summary).toHaveText("할 일 1건");
+  await expect(summary).toHaveText("맡긴 일 1건");
   await openTodo(page);
   const card = page.getByTestId("handoff-card");
   await expect(card.getByRole("button", { name: "내 브라우저 열기" })).toBeVisible();
@@ -286,7 +286,7 @@ test("보고 있는 대화에 새 넘기기가 생기면 패널이 저절로 열
   await routeHandoffs(page, conversationId, () => open);
   const events = await routeEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
-  await expect(page.getByTestId("todo-summary")).toHaveText("할 일 1건");
+  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
   const panel = page.getByTestId("handoff-panel");
   await expect(panel).toHaveCount(0);
 
@@ -298,7 +298,7 @@ test("보고 있는 대화에 새 넘기기가 생기면 패널이 저절로 열
   await expect(page.getByTestId("handoff-changed")).toBeVisible();
 
   // 「할 일」 탭의 다른 카드의 「내 브라우저 열기」 는 「내 브라우저」 탭을 그 카드로 바꾸고, 앞 넘기기의 판정은 남지 않는다.
-  await page.getByRole("tab", { name: "할 일" }).click();
+  await page.getByRole("tab", { name: "맡긴 일" }).click();
   await expect(page.getByTestId("handoff-card")).toHaveCount(2);
   await page
     .getByTestId("handoff-card")
@@ -447,5 +447,5 @@ test("사람이 브라우저를 쓰는 중 카드는 탭 없이 패널을 열고
     "「내 브라우저」를 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.",
   );
   // 돌려주기는 카드를 닫지 않는다. 플러그인의 다음 호출이 서버에서 닫는다.
-  await expect(page.getByTestId("todo-summary")).toHaveText("할 일 1건");
+  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
 });
