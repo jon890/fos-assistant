@@ -277,7 +277,7 @@ public class ProactiveCheckService {
     }
 
 
-    /** 옮긴 줄의 첫 줄이다. 계기마다 「「Gmail 담당」 이 새 메일을 살펴봤어요」 처럼 누가 무엇을 했는지 쓴다. */
+    /** 옮긴 줄의 첫 줄이다. 계기마다 「「메일 담당」 이 새 메일을 살펴봤어요」 처럼 누가 무엇을 했는지 쓴다. */
     private String transferLine(ProactiveCheckRun run) {
         String name = "「" + agents.findById(run.check().agentId()).map(agent -> agent.name()).orElse("비서") + "」";
         return switch (run.check().trigger()) {

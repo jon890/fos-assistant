@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RoomLines {
 
-    /** 옮긴 줄의 첫 줄 머리다. 그 뒤에 「「Gmail 담당」 이 새 메일을 살펴봤어요」 같은 글이 온다. */
+    /** 옮긴 줄의 첫 줄 머리다. 그 뒤에 「「메일 담당」 이 새 메일을 살펴봤어요」 같은 글이 온다. */
     public static final String TRANSFER_HEAD = "[옮긴 결과] ";
 
 

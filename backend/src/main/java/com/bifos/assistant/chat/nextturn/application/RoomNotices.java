@@ -63,7 +63,7 @@ public class RoomNotices {
     /**
      * 보관함 대화에 남은 사람 없는 turn 의 답을 기본 대화에 옮긴 줄로 다시 적는다.
      *
-     * @param firstLine 「「Gmail 담당」 이 새 메일을 살펴봤어요」 같은 첫 줄
+     * @param firstLine 「「메일 담당」 이 새 메일을 살펴봤어요」 같은 첫 줄
      * @param answer 원래 답 전문
      */
     public void transfer(Long userId, String firstLine, String answer) {

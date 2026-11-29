@@ -83,7 +83,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 
 ## 대화방
 
-사람이 없을 때 생긴 결과는 대화방에 모인다([ADR-20261130 / room-results](../adr/ADR-20261130-room-results.md)). 예약 작업은 대화방에서 돌고, 점검 대화와 지난 대화에 남은 사람 없는 turn 의 답은 옮긴 줄(`[옮긴 결과]`)로, 새 알림은 알림 줄(`chat_message.notification_id`)로 대화방에 남는다. 두 줄은 turn 잠금 없이 적는 `SYSTEM` 줄이라 Hermes session 에 들어가지 않고, 다시 만들기와 질문 찾기가 건너뛴다. 어느 알림을 줄로 남기는지는 [기본 대화 하나 설계](single-chat-ui/design.md) 의 「할 일과 알림의 새 자리」 가 갖는다.
+사람이 없을 때 생긴 결과는 대화방에 모인다([ADR-20261130 / room-results](../adr/ADR-20261130-room-results.md)). 예약 작업은 대화방에서 돌고, 점검 대화와 지난 대화에 남은 사람 없는 turn 의 답은 옮긴 줄(`[옮긴 결과]`)로, 새 알림은 알림 줄(`chat_message.notification_id`)로 대화방에 남는다. 두 줄은 turn 잠금 없이 적는 `SYSTEM` 줄이라 Hermes session 에 들어가지 않고, 다시 만들기와 질문 찾기가 건너뛴다. 어느 알림을 줄로 남기는지는 [기본 대화 하나 설계](single-chat-ui/design.md) 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다.
 
 바뀔 예정: 사람이 이어 쓰는 대화는 대화방 하나가 되고, 아침 브리핑 turn 도 대화방에서 날이 바뀐 첫 메시지 판정을 받는다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION1, 사용자 2026-11-30). 아직 구현하지 않았다.
 
