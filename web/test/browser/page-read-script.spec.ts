@@ -186,7 +186,7 @@ test("움직이는 영역의 글이 바뀌어도 문서와 검색창은 같고, 
   const later = (await page.evaluate(read())) as Read;
   const search = (value: Read) => value.elements.find((row) => row.kind === "input");
 
-  // 예전 지문이 담던 요소 목록은 달라졌지만, 지금 지문이 보는 문서와 검색창은 그대로다
+  // 움직이는 영역의 요소 목록은 달라졌지만, 승인 지문이 보는 문서와 검색창은 그대로다
   expect(later.elements).not.toEqual(first.elements);
   expect(later.document).toBe(first.document);
   expect(later.url).toBe(first.url);

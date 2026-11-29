@@ -166,6 +166,31 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("이름이 같은 요소가 여럿인 대상은 앞에 요소가 끼어 이웃 요소가 그 번호로 밀려 오거나 다른 영역이 바뀌면 아무것도 하지 않는다")
+    void refusesShiftedTwinTarget() {
+        String twins = """
+            [{"ref":"e1","kind":"link","label":"소식 1"},
+            {"ref":"e2","kind":"button","label":"담기"},
+            {"ref":"e3","kind":"button","label":"담기"}]""";
+        List<PageStep> steps = List.of(PageStep.click("e3"));
+        String approved = screen(twins, steps);
+
+        // 앞에 「담기」 가 하나 끼어 승인한 두 번째 「담기」 자리(e3)에 다른 「담기」 가 왔다
+        readValue = read("""
+            [{"ref":"e1","kind":"link","label":"소식 1"},
+            {"ref":"e2","kind":"button","label":"담기"},
+            {"ref":"e3","kind":"button","label":"담기"},
+            {"ref":"e4","kind":"button","label":"담기"}]""");
+        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        // 이름이 같은 요소가 여럿이면 다른 영역의 글이 바뀌어도 그 번호의 요소를 믿지 않는다
+        readValue = read(twins.replace("소식 1", "소식 2"));
+        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        readValue = read(twins);
+        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.DONE, 1));
+    }
+
+
+    @Test
     @DisplayName("요소가 같아도 다른 페이지로 갔거나 새로 고친 문서면 아무것도 하지 않는다")
     void refusesOtherDocument() {
         List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"));

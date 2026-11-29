@@ -99,6 +99,9 @@ public class BrowserPageActs {
                 taken.set(true);
                 connection.close();
             })) {
+            if (taken.get() || holds.held(userId)) {
+                return new PageActResult(PageActStatus.TAKEN_OVER, 0);
+            }
             long context = BrowserTabControl.isolatedContext(connection);
             PageRead approvedRead = BrowserTabControl.readOn(connection, context, page.url(), readable);
             // 넘기기만 하는 카드도 같은 판정으로 승인 때 화면인지 본다
@@ -146,7 +149,7 @@ public class BrowserPageActs {
      * 않는다.
      */
     private static boolean unchanged(PageRead approved, PageRead now, String ref) {
-        return now.status() == PageReadStatus.OK && now.screen().equals(approved.screen()) && now.identity(ref).equals(approved.identity(ref));
+        return now.status() == PageReadStatus.OK && now.document().equals(approved.document()) && now.identity(ref).equals(approved.identity(ref));
     }
 
 
