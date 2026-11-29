@@ -72,7 +72,7 @@ export const RULES = [
 
   [/^scripts\/checks\/check-mysql-migration\.sh$/, ["backend"]],
   [/^scripts\/checks\/(check-connectors\.sh|check-hermes-contract\.sh|run-hermes-python-tests\.ts)$/, ["hermes"]],
-  [/^scripts\/ci\/check-connector-package\.sh$/, ["hermes"]],
+  [/^scripts\/ci\/check-connector-(?:package\.sh|bundle-servers\.ts)$/, ["hermes"]],
   [/^scripts\/checks\/(quality\.sh|quality-report\.mjs|format-connectors\.mjs|check-file-length\.mjs|file-length-baseline\.json)$/, ["quality"]],
   [/^scripts\/(?:ci\/)?browser-[^/]+\.mjs$/, ["browser"]],
   // 정기 E2E 실패 이슈 스크립트는 e2e-failures job 이 부른다. 그 job 은 정기·수동 실행에서만 돈다.

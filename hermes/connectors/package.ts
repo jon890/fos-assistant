@@ -14,6 +14,9 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const BUN_VERSION = "1.3.14";
+// hermes/connectors 밖에 둔 서비스 전용 플러그인의 설치 단위다. 이 파일의 디렉터리 기준 상대 경로이고,
+// Docker 빌드도 저장소와 같은 배치로 복사해 같은 경로로 읽는다.
+export const EXTERNAL_SOURCES = ["../../connectors/career/plugin"];
 type Mode = "0644" | "0755";
 type Connector = {
   entry: string;
@@ -27,6 +30,9 @@ type Manifest = {
   connectors: Record<string, Connector>;
 };
 type File = { name: string; mode: Mode };
+// 묶음에 넣을 플러그인 하나다. id 는 assistant.json 의 id 이고 묶음 안 자리 hermes/connectors/<id>/ 를 정한다.
+type Source = { dir: string; entry: string };
+type Builder = (outdir: string) => Promise<void>;
 
 function requireValue(value: unknown, code: string): asserts value {
   if (!value) throw new Error(code);
@@ -118,37 +124,89 @@ async function walk(
   return { files, directories };
 }
 
-async function connectors(root: string) {
+// 플러그인 디렉터리 하나의 설치 선언을 읽어 id 와 MCP entry 를 정한다.
+// hermes/connectors 아래 플러그인은 디렉터리 이름, id, MCP 서버 이름이 모두 같아야 한다.
+async function source(dir: string, name?: string) {
+  const metadata = JSON.parse(
+    await readFile(join(dir, "assistant.json"), "utf8"),
+  );
+  const id = metadata.id;
+  requireValue(
+    typeof id === "string" && /^[a-z][a-z0-9-]*$/.test(id),
+    "INVALID_CONNECTOR_ID",
+  );
+  if (name !== undefined) requireValue(id === name, "CONNECTOR_ID_MISMATCH");
+  const plugin = JSON.parse(
+    await readFile(join(dir, ".claude-plugin/plugin.json"), "utf8"),
+  );
+  requireValue(plugin.name === id, "CONNECTOR_ID_MISMATCH");
+  const mcp = JSON.parse(await readFile(join(dir, ".mcp.json"), "utf8"));
+  const servers = Object.keys(mcp.mcpServers ?? {});
+  requireValue(servers.length === 1, "BUNDLE_INVENTORY_MISMATCH");
+  const serverName = servers[0];
+  if (name !== undefined) sameKeys(mcp.mcpServers, [name]);
+  requireValue(/^[a-z][a-z0-9-]*$/.test(serverName), "INVALID_CONNECTOR_ENTRY");
+  const server = mcp.mcpServers[serverName];
+  const entry = `dist/${serverName}-mcp.js`;
+  const args = JSON.stringify(server.args);
+  const bundle = `\${CLAUDE_PLUGIN_ROOT}/${entry}`;
+  requireValue(
+    server.command === "bun" &&
+      (args === JSON.stringify([bundle]) ||
+        args === JSON.stringify(["--no-env-file", bundle])),
+    "INVALID_CONNECTOR_ENTRY",
+  );
+  return { id, entry };
+}
+
+async function connectors(root: string, external: string[]) {
   await directory(root);
-  const result: Record<string, string> = {};
+  const result: Record<string, Source> = {};
+  function add(id: string, item: Source) {
+    requireValue(!(id in result), "DUPLICATE_CONNECTOR_ID");
+    result[id] = item;
+  }
   for (const name of (await readdir(root)).sort()) {
     if (name === ".git") continue;
     const stat = await lstat(join(root, name));
     requireValue(!stat.isSymbolicLink(), "BUNDLE_SYMLINK");
     if (!stat.isDirectory()) continue;
     requireValue(/^[a-z][a-z0-9-]*$/.test(name), "INVALID_CONNECTOR_ID");
-    const metadata = JSON.parse(
-      await readFile(join(root, name, "assistant.json"), "utf8"),
-    );
-    requireValue(metadata.id === name, "CONNECTOR_ID_MISMATCH");
-    const mcp = JSON.parse(
-      await readFile(join(root, name, ".mcp.json"), "utf8"),
-    );
-    sameKeys(mcp.mcpServers, [name]);
-    const server = mcp.mcpServers[name];
-    const entry = `dist/${name}-mcp.js`;
-    const args = JSON.stringify(server.args);
-    const bundle = `\${CLAUDE_PLUGIN_ROOT}/${entry}`;
-    requireValue(
-      server.command === "bun" &&
-        (args === JSON.stringify([bundle]) ||
-          args === JSON.stringify(["--no-env-file", bundle])),
-      "INVALID_CONNECTOR_ENTRY",
-    );
-    result[name] = entry;
+    const dir = join(root, name);
+    const { id, entry } = await source(dir, name);
+    add(id, { dir, entry });
+  }
+  for (const relative of external) {
+    const dir = resolve(root, relative);
+    await directory(dir);
+    const { id, entry } = await source(dir);
+    add(id, { dir, entry });
   }
   requireValue(Object.keys(result).length > 0, "NO_CONNECTORS");
   return result;
+}
+
+// dist 에 만들 파일과 빌드 함수다. scripts/build.ts 가 distBuilds 를 내보내면 그 목록을 쓰고,
+// 없으면 buildBundle 하나가 MCP entry 만 만든다. entry 는 목록에 반드시 있어야 한다.
+async function distBuilds(dir: string, entry: string) {
+  const module = await import(
+    pathToFileURL(join(dir, "scripts/build.ts")).href
+  );
+  const filename = entry.slice("dist/".length);
+  const builds: Record<string, Builder> = module.distBuilds ?? {
+    [filename]: module.buildBundle,
+  };
+  requireValue(
+    builds !== null &&
+      typeof builds === "object" &&
+      filename in builds &&
+      Object.entries(builds).every(
+        ([name, build]) =>
+          /^[a-z0-9][a-z0-9.-]*\.js$/.test(name) && typeof build === "function",
+      ),
+    "INVALID_BUILD_DEFINITION",
+  );
+  return builds;
 }
 
 function git(root: string, args: string[]) {
@@ -159,9 +217,10 @@ function git(root: string, args: string[]) {
 }
 
 // .git 없는 Docker context는 목록을 증명할 수 없다. verify는 checkout의 git 목록을 요구한다.
-function inventory(root: string, id: string): Map<string, Mode> {
+function inventory(dir: string): Map<string, Mode> {
   const result = new Map<string, Mode>();
-  for (const record of git(root, ["ls-files", "--stage", "-z", "--", `${id}/`])
+  // git -C의 ls-files 경로는 해당 디렉터리를 기준으로 나온다.
+  for (const record of git(dir, ["ls-files", "--stage", "-z", "--", "."])
     .toString()
     .split("\0")
     .filter(Boolean)) {
@@ -171,12 +230,9 @@ function inventory(root: string, id: string): Map<string, Mode> {
       stage === "0" && (mode === "100644" || mode === "100755"),
       "UNSUPPORTED_GIT_MODE",
     );
-    // git -C의 ls-files 경로는 해당 디렉터리를 기준으로 나온다.
-    requireValue(name.startsWith(`${id}/`), "GIT_INVENTORY_MISMATCH");
-    const local = name.slice(id.length + 1);
-    safePath(local);
-    requireValue(!local.startsWith("node_modules/"), "TRACKED_NODE_MODULES");
-    result.set(local, mode === "100755" ? "0755" : "0644");
+    safePath(name);
+    requireValue(!name.startsWith("node_modules/"), "TRACKED_NODE_MODULES");
+    result.set(name, mode === "100755" ? "0755" : "0644");
   }
   requireValue(result.size > 0, "GIT_INVENTORY_MISMATCH");
   return result;
@@ -186,6 +242,7 @@ export async function buildPackage(
   root: string,
   output: string,
   commit: string,
+  external: string[] = [],
 ) {
   checkCommit(commit);
   requireValue(Bun.version === BUN_VERSION, "BUN_VERSION_MISMATCH");
@@ -195,7 +252,7 @@ export async function buildPackage(
     output !== root && !output.startsWith(`${root}/`),
     "OUTPUT_INSIDE_SOURCE",
   );
-  const entries = await connectors(root);
+  const entries = await connectors(root, external);
   // 기존 출력을 덮어쓰지 않는다. 실패하면 이번에 만든 출력만 지운다.
   await mkdir(output, { mode: 0o755 });
   await chmod(output, 0o755);
@@ -207,44 +264,42 @@ export async function buildPackage(
     connectors: {},
   };
   try {
-    for (const [id, entry] of Object.entries(entries)) {
-      const source = join(root, id);
-      await directory(join(source, "node_modules"));
-      let sourceFiles = (await walk(source, new Set(["node_modules", entry])))
-        .files;
-      const { buildBundle } = await import(
-        pathToFileURL(join(source, "scripts/build.ts")).href
-      );
-      requireValue(
-        typeof buildBundle === "function",
-        "INVALID_BUILD_DEFINITION",
-      );
-      const first = join(temporary, id, "a");
-      const second = join(temporary, id, "b");
-      await buildBundle(first);
-      await buildBundle(second);
-      const filename = entry.slice("dist/".length);
-      sameKeys(
-        Object.fromEntries(
-          (await walk(first)).files.map((file) => [file.name, true]),
-        ),
-        [filename],
-      );
-      sameKeys(
-        Object.fromEntries(
-          (await walk(second)).files.map((file) => [file.name, true]),
-        ),
-        [filename],
-      );
-      const built = await readFile(join(first, filename));
-      requireValue(
-        built.equals(await readFile(join(second, filename))),
-        `CONNECTOR_BUILD_NOT_REPRODUCIBLE: ${id}`,
-      );
+    for (const [id, { dir, entry }] of Object.entries(entries)) {
+      await directory(join(dir, "node_modules"));
+      const builds = await distBuilds(dir, entry);
+      const generated = Object.keys(builds).map((name) => `dist/${name}`);
+      let sourceFiles = (
+        await walk(dir, new Set(["node_modules", ...generated]))
+      ).files;
+      const built = new Map<string, Buffer>();
+      for (const [filename, build] of Object.entries(builds)) {
+        const first = join(temporary, id, filename, "a");
+        const second = join(temporary, id, filename, "b");
+        await build(first);
+        await build(second);
+        sameKeys(
+          Object.fromEntries(
+            (await walk(first)).files.map((file) => [file.name, true]),
+          ),
+          [filename],
+        );
+        sameKeys(
+          Object.fromEntries(
+            (await walk(second)).files.map((file) => [file.name, true]),
+          ),
+          [filename],
+        );
+        const bytes = await readFile(join(first, filename));
+        requireValue(
+          bytes.equals(await readFile(join(second, filename))),
+          `CONNECTOR_BUILD_NOT_REPRODUCIBLE: ${id}`,
+        );
+        built.set(`dist/${filename}`, bytes);
+      }
       let tracked: Map<string, Mode> | undefined;
       try {
-        git(root, ["rev-parse", "--show-toplevel"]);
-        tracked = inventory(root, id);
+        git(dir, ["rev-parse", "--show-toplevel"]);
+        tracked = inventory(dir);
       } catch (error) {
         const failure = error as { status?: number; code?: string };
         if (failure.status !== 128 && failure.code !== "ENOENT") throw error;
@@ -253,16 +308,16 @@ export async function buildPackage(
         sourceFiles = sourceFiles.filter((file) => tracked.has(file.name));
         sameKeys(
           Object.fromEntries(sourceFiles.map((file) => [file.name, true])),
-          [...tracked.keys()].filter((name) => name !== entry),
+          [...tracked.keys()].filter((name) => !built.has(name)),
         );
       }
       const connector: Connector = { entry, files: {}, modes: {} };
       for (const file of [
         ...sourceFiles,
-        { name: entry, mode: "0644" as Mode },
+        ...generated.map((name) => ({ name, mode: "0644" as Mode })),
       ].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
         const bytes =
-          file.name === entry ? built : await readFile(join(source, file.name));
+          built.get(file.name) ?? (await readFile(join(dir, file.name)));
         const mode = tracked?.get(file.name) ?? file.mode;
         const destination = join(output, "hermes/connectors", id, file.name);
         await mkdir(dirname(destination), { recursive: true, mode: 0o755 });
@@ -294,6 +349,7 @@ export async function verifyPackage(
   root: string,
   output: string,
   commit: string,
+  external: string[] = [],
 ) {
   checkCommit(commit);
   const actual = await walk(output, new Set(), true);
@@ -311,20 +367,23 @@ export async function verifyPackage(
     git(root, ["rev-parse", "HEAD"]).toString().trim() === commit,
     "SOURCE_CHECKOUT_MISMATCH",
   );
-  const entries = await connectors(root);
+  const entries = await connectors(root, external);
   sameKeys(manifest.connectors, Object.keys(entries));
   const expected = ["manifest.json"];
-  for (const [id, entry] of Object.entries(entries)) {
-    git(root, ["diff", "--cached", "--quiet", commit, "--", `${id}/`]);
+  for (const [id, { dir, entry }] of Object.entries(entries)) {
+    git(dir, ["diff", "--cached", "--quiet", commit, "--", "."]);
     const connector = manifest.connectors[id];
     sameKeys(connector, ["entry", "files", "modes"]);
     requireValue(connector.entry === entry, "INVALID_CONNECTOR_ENTRY");
-    const tracked = inventory(root, id);
-    const names = [...new Set([...tracked.keys(), entry])];
+    const tracked = inventory(dir);
+    const generated = Object.keys(await distBuilds(dir, entry)).map(
+      (name) => `dist/${name}`,
+    );
+    const names = [...new Set([...tracked.keys(), ...generated])];
     sameKeys(connector.files, names);
     sameKeys(connector.modes, names);
-    const prefix =
-      git(root, ["rev-parse", "--show-prefix"]).toString().trim() + id;
+    // 저장소 root 기준 경로다. 플러그인 디렉터리가 root 가 아니면 `/` 로 끝난다.
+    const prefix = git(dir, ["rev-parse", "--show-prefix"]).toString().trim();
     for (const name of names) {
       safePath(name);
       const full = `hermes/connectors/${id}/${name}`;
@@ -343,7 +402,7 @@ export async function verifyPackage(
       );
       if (tracked.has(name))
         requireValue(
-          bytes.equals(git(root, ["show", `${commit}:${prefix}/${name}`])),
+          bytes.equals(git(dir, ["show", `${commit}:${prefix}${name}`])),
           "BUNDLE_SOURCE_MISMATCH",
         );
       expected.push(full);
@@ -379,5 +438,6 @@ if (import.meta.main) {
     import.meta.dir,
     output,
     commit,
+    EXTERNAL_SOURCES,
   );
 }
