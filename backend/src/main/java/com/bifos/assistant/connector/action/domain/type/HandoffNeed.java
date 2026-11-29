@@ -26,7 +26,12 @@ public enum HandoffNeed {
     /** 주문서까지 채웠고 최종 금액이 승인한 예상 합계 안이다. 결제는 사람이 한다(ADR-20261113 / purchase-checkout). */
     PAYMENT("payment", "「내 브라우저」에서 결제해 주세요", false),
     /** 주문서를 채운 결과를 모른다. 다시 보내지 않고 사람이 열린 탭을 본다(spec DECISION33). 탭이 없을 수 있다. */
-    TAB_CHECK("tab_check", "「내 브라우저」에 열린 탭을 확인해 주세요", false);
+    TAB_CHECK("tab_check", "「내 브라우저」에 열린 탭을 확인해 주세요", false),
+    /**
+     * 에이전트의 화면 조작이 결제·게시·전송·삭제처럼 사람만 할 단추 앞에서 멈췄다. Control Plane 의 화면 조작 승인 줄에 직접 적는다
+     * (docs/features/agent-browser/design.md 의 「PR3 사람 몫 자동 멈춤」).
+     */
+    HUMAN_STEP("human_step", "「내 브라우저」에서 마지막 단계를 직접 해 주세요", false);
 
 
     private final String wire;

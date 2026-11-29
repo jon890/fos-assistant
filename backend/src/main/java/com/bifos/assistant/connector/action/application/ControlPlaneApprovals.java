@@ -2,9 +2,11 @@ package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOutcome;
@@ -12,6 +14,9 @@ import com.bifos.assistant.connector.action.application.dto.ControlPlaneApproval
 import com.bifos.assistant.connector.action.application.port.ControlPlaneActionRunner;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.NotificationTarget;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -185,8 +190,26 @@ public class ControlPlaneApprovals {
         } else {
             bodies.fail(action, FAILED, outcome.message(), now);
         }
+        if (outcome.handoffTab() != null) {
+            handOff(action, outcome.handoffTab(), now);
+        }
         new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
         return ConnectorActionDetails.view(action, Optional.empty());
+    }
+
+
+    /**
+     * 화면 조작이 사람만 할 단추 앞에서 멈췄다. 그 승인 줄에 넘기기를 적고 대화의 넘기기 카드와 알림을 낸다(docs/features/agent-browser/design.md
+     * 의 「PR3 사람 몫 자동 멈춤」). 카드는 그 카드의 단추가 닫는다.
+     */
+    private void handOff(ConnectorAction action, String tab, Instant now) {
+        action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, tab, now));
+        if (action.conversationId() == null) {
+            return;
+        }
+        conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(action.userId(),
+            NotificationKind.HANDOFF_REQUESTED, HandoffNeed.HUMAN_STEP.title(), "「" + ControlPlaneActions.TITLE + "」",
+            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
     }
 
 

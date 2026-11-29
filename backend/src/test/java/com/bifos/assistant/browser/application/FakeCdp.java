@@ -37,6 +37,12 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
     /** 연 탭을 읽은 횟수다. */
     public final AtomicInteger openerLookups = new AtomicInteger();
 
+    /** 명령 이름마다 돌려줄 {@code result} JSON 글이다. 없으면 빈 객체다. */
+    public final Map<String, String> responses = new ConcurrentHashMap<>();
+    /** 명령을 보낼 때마다 부른다. 그 사이 탭이 바뀌는 경우를 흉내 낸다. */
+    public volatile Runnable onSend = () -> {
+    };
+
     public volatile boolean failConnect;
     public volatile boolean failOpeners;
     public volatile boolean failList;
@@ -184,6 +190,7 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
                 return CompletableFuture.failedFuture(new IllegalStateException("cdp connection is closed"));
             }
             sent.add(new Sent(targetId, method, params));
+            onSend.run();
             if (method.equals(failMethod)) {
                 return CompletableFuture.failedFuture(new IllegalStateException("cdp rejected " + params));
             }
@@ -196,7 +203,8 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
                 return CompletableFuture.completedFuture(
                     JSON.readTree("{\"currentIndex\":1,\"entries\":[{\"id\":11},{\"id\":12}]}"));
             }
-            return CompletableFuture.completedFuture(JSON.createObjectNode());
+            String response = responses.get(method);
+            return CompletableFuture.completedFuture(response == null ? JSON.createObjectNode() : JSON.readTree(response));
         }
 
 
