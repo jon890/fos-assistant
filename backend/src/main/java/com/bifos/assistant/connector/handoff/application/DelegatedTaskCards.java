@@ -11,12 +11,12 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.handoff.infra.TaskExecutionRepository;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
-import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -46,7 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class DelegatedTaskCards {
     private final ConnectorHandoffRepository actions;
-    private final AgentExecutionRepository executions;
+    private final TaskExecutionRepository executions;
     private final ResultDeliveryRecorder deliveries;
     private final AgentService agents;
     private final LiveProperties<DelegationProperties> delegation;
@@ -82,7 +82,7 @@ public class DelegatedTaskCards {
         if (missing.isEmpty()) {
             return;
         }
-        executions.findAllById(missing).stream()
+        executions.findAllByIdIn(missing).stream()
             .filter(execution -> user.id().equals(execution.userId()) && conversationId.equals(execution.conversationId()))
             .forEach(execution -> known.put(execution.id(), execution));
     }
