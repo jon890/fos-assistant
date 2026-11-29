@@ -8,6 +8,7 @@ import { labelIdentity } from "@/lib/delegation";
 import type { Handoff, HandoffAction } from "@/lib/handoff";
 import { taskStateText, type TaskCard } from "@/lib/task-card";
 import { HandoffCard } from "./handoff-list";
+import { touchTarget } from "./touch-target";
 
 /** 카드 안의 넘기기와 승인, 단추가 부르는 일이다. 대화 안과 옆 패널이 같은 값을 쓴다. */
 export type TaskCardActions = {
@@ -76,6 +77,7 @@ export function TaskCardView({
             type="button"
             variant="link"
             size="xs"
+            className={touchTarget}
             onClick={() => actions.onResult(card)}
           >
             결과 보기
@@ -86,6 +88,7 @@ export function TaskCardView({
             type="button"
             variant="link"
             size="xs"
+            className={touchTarget}
             onClick={() => actions.onRetry(card)}
           >
             다시 맡기기
@@ -96,7 +99,7 @@ export function TaskCardView({
             type="button"
             variant="link"
             size="xs"
-            className="ml-auto"
+            className={cn("ml-auto", touchTarget)}
             onClick={onGoTo}
           >
             이 카드로 가기
