@@ -115,14 +115,16 @@ export function TaskCardView({
           ))}
         </div>
       ) : null}
-      {card.state === "NEEDS_ACTION" && card.approvalIds.length > 0 ? (
-        inPanel || !renderApproval ? (
-          <p className="mt-2 text-muted-foreground">승인을 기다려요</p>
-        ) : (
-          <div className="mt-2 flex flex-col gap-2">
-            {card.approvalIds.map((id) => renderApproval(id))}
-          </div>
-        )
+      {/* 카드에 딸린 승인 카드는 상태와 상관없이 대화 안 카드에만 그린다. 실행 중이거나 결과를 모르는 승인도 따로 세지 않기 때문이다. */}
+      {card.approvalIds.length > 0 && !inPanel && renderApproval ? (
+        <div className="mt-2 flex flex-col gap-2">
+          {card.approvalIds.map((id) => renderApproval(id))}
+        </div>
+      ) : null}
+      {card.approvalIds.length > 0 &&
+      inPanel &&
+      card.state === "NEEDS_ACTION" ? (
+        <p className="mt-2 text-muted-foreground">승인을 기다려요</p>
       ) : null}
     </section>
   );
