@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.artifact.infra;
+package com.bifos.assistant.shared.net;
 
 import java.io.ByteArrayOutputStream;
 import java.io.FilterInputStream;
@@ -20,7 +20,10 @@ import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
-public final class ArtifactSourceSocketTransport implements ArtifactSourceTransport, LinkImageTransport {
+/**
+ * 이름을 푼 IP 하나에 고정해 HTTPS 요청을 보낸다. SNI 와 {@code Host} 는 원래 이름을 쓴다. 공개 IP 인지는 부르는 쪽이 먼저 본다.
+ */
+public final class PinnedSocketTransport implements PinnedTransport {
     private static final int MAX_HEADERS = 16 * 1024;
     private static final int HTTPS_PORT = 443;
     /** 링크 받기에서 두 번 오면 안 되는 응답 머리다. 나머지(`set-cookie` 등)는 처음 값만 남긴다. */
@@ -31,13 +34,13 @@ public final class ArtifactSourceSocketTransport implements ArtifactSourceTransp
     private final int port;
 
 
-    public ArtifactSourceSocketTransport() {
+    public PinnedSocketTransport() {
         this((SSLSocketFactory)SSLSocketFactory.getDefault(), HTTPS_PORT);
     }
 
 
     /** TLS 검증에 쓸 factory와 포트를 바꿀 수 있는 좁은 생성자다. */
-    ArtifactSourceSocketTransport(SSLSocketFactory sslSocketFactory, int port) {
+    PinnedSocketTransport(SSLSocketFactory sslSocketFactory, int port) {
         if (sslSocketFactory == null || port < 1 || port > 65_535) {
             throw new IllegalArgumentException("TLS transport settings are invalid");
         }
@@ -46,14 +49,14 @@ public final class ArtifactSourceSocketTransport implements ArtifactSourceTransp
     }
 
 
-    @Override
-    public ArtifactSourceResponse get(
+    /** 스티커 받기의 요청이다. 200 이 아니면 상태 0 으로 돌려준다({@link #parse}). */
+    public PinnedResponse get(
         InetAddress address,
         String host,
         URI source,
         Duration connectTimeout,
         Duration readTimeout,
-        ArtifactSourceCancellation cancellation)
+        SocketCancellation cancellation)
         throws IOException {
         SSLSocket ssl = open(address, host, connectTimeout, readTimeout, cancellation);
         try {
@@ -68,8 +71,8 @@ public final class ArtifactSourceSocketTransport implements ArtifactSourceTransp
 
 
     @Override
-    public ArtifactSourceResponse get(
-        InetAddress address, String host, LinkImageRequest request, ArtifactSourceCancellation cancellation)
+    public PinnedResponse get(
+        InetAddress address, String host, PinnedRequest request, SocketCancellation cancellation)
         throws IOException {
         SSLSocket ssl = open(address, host, request.connectTimeout(), request.readTimeout(), cancellation);
         try {
@@ -84,7 +87,7 @@ public final class ArtifactSourceSocketTransport implements ArtifactSourceTransp
 
 
     private SSLSocket open(
-        InetAddress address, String host, Duration connectTimeout, Duration readTimeout, ArtifactSourceCancellation cancellation)
+        InetAddress address, String host, Duration connectTimeout, Duration readTimeout, SocketCancellation cancellation)
         throws IOException {
         Socket socket = new Socket();
         try {
@@ -123,10 +126,10 @@ public final class ArtifactSourceSocketTransport implements ArtifactSourceTransp
 
 
     /** 스티커 받기의 해석이다. 200 이 아니면 상태 0 과 빈 머리를 돌려주고, 같은 머리가 두 번 오면 거절한다. */
-    public static ArtifactSourceResponse parse(Socket socket, InputStream input) throws IOException {
+    public static PinnedResponse parse(Socket socket, InputStream input) throws IOException {
         String[] lines = readHeaderLines(input, MAX_HEADERS);
         if (lines.length == 0 || !lines[0].matches("HTTP/1\\.[01] 200 .*")) {
-            return new ArtifactSourceResponse(0, Map.of(), closeOnClose(input, socket));
+            return new PinnedResponse(0, Map.of(), closeOnClose(input, socket));
         }
         return framed(socket, input, 200, headers(lines, null));
     }
@@ -137,7 +140,7 @@ public final class ArtifactSourceSocketTransport implements ArtifactSourceTransp
      *
      * @param maxHeaderBytes 응답 머리의 상한
      */
-    public static ArtifactSourceResponse parseAnyStatus(Socket socket, InputStream input, int maxHeaderBytes)
+    public static PinnedResponse parseAnyStatus(Socket socket, InputStream input, int maxHeaderBytes)
         throws IOException {
         String[] lines = readHeaderLines(input, maxHeaderBytes);
         if (lines.length == 0 || !lines[0].matches("HTTP/1\\.[01] [1-5][0-9][0-9]( .*)?")) {
@@ -190,7 +193,7 @@ public final class ArtifactSourceSocketTransport implements ArtifactSourceTransp
     }
 
 
-    private static ArtifactSourceResponse framed(Socket socket, InputStream input, int status, Map<String, String> headers)
+    private static PinnedResponse framed(Socket socket, InputStream input, int status, Map<String, String> headers)
         throws IOException {
         if (headers.containsKey("transfer-encoding") && headers.containsKey("content-length")) {
             throw new IOException("ambiguous response framing");
@@ -201,7 +204,7 @@ public final class ArtifactSourceSocketTransport implements ArtifactSourceTransp
         } else if (headers.containsKey("transfer-encoding")) {
             throw new IOException("unsupported response framing");
         }
-        return new ArtifactSourceResponse(status, Map.copyOf(headers), closeOnClose(body, socket));
+        return new PinnedResponse(status, Map.copyOf(headers), closeOnClose(body, socket));
     }
 
 

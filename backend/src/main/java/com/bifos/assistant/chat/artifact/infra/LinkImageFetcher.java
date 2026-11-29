@@ -1,5 +1,11 @@
 package com.bifos.assistant.chat.artifact.infra;
 
+import com.bifos.assistant.shared.net.DnsResolver;
+import com.bifos.assistant.shared.net.PinnedRequest;
+import com.bifos.assistant.shared.net.PinnedResponse;
+import com.bifos.assistant.shared.net.PinnedSocketTransport;
+import com.bifos.assistant.shared.net.PinnedTransport;
+import com.bifos.assistant.shared.net.SocketCancellation;
 import com.bifos.assistant.chat.artifact.config.LinkImageProperties;
 import com.bifos.assistant.chat.artifact.domain.ArtifactSourceRejectedException;
 import com.bifos.assistant.chat.artifact.domain.LinkImageRejectedException;
@@ -49,8 +55,8 @@ public class LinkImageFetcher {
         "User-Agent", USER_AGENT);
 
     private final LinkImageProperties properties;
-    private final ArtifactSourceDnsResolver dnsResolver;
-    private final LinkImageTransport transport;
+    private final DnsResolver dnsResolver;
+    private final PinnedTransport transport;
     private final List<Cidr> blockedCidrs;
     /** 스티커 받기와 나눠 쓰지 않는 이 받기 전용 실행기다. 동시 4개를 넘으면 받지 못한 것으로 답한다. */
     private final ThreadPoolExecutor executor = new ThreadPoolExecutor(
@@ -69,11 +75,11 @@ public class LinkImageFetcher {
 
     @Autowired
     public LinkImageFetcher(LinkImageProperties properties) {
-        this(properties, InetAddress::getAllByName, new ArtifactSourceSocketTransport());
+        this(properties, InetAddress::getAllByName, new PinnedSocketTransport());
     }
 
 
-    public LinkImageFetcher(LinkImageProperties properties, ArtifactSourceDnsResolver dnsResolver, LinkImageTransport transport) {
+    public LinkImageFetcher(LinkImageProperties properties, DnsResolver dnsResolver, PinnedTransport transport) {
         this.properties = properties;
         this.dnsResolver = dnsResolver;
         this.transport = transport;
@@ -102,7 +108,7 @@ public class LinkImageFetcher {
 
 
     private LinkImage fetch(URI link, boolean readPage) {
-        ArtifactSourceCancellation cancellation = new ArtifactSourceCancellation();
+        SocketCancellation cancellation = new SocketCancellation();
         Future<LinkImage> future;
         try {
             future = executor.submit(() -> fetchLink(link, readPage, cancellation));
@@ -129,11 +135,11 @@ public class LinkImageFetcher {
     }
 
 
-    private LinkImage fetchLink(URI link, boolean readPage, ArtifactSourceCancellation cancellation) throws IOException {
+    private LinkImage fetchLink(URI link, boolean readPage, SocketCancellation cancellation) throws IOException {
         int[] redirects = {0};
         Fetched first = follow(link, redirects, cancellation);
         String html;
-        try (ArtifactSourceResponse response = first.response()) {
+        try (PinnedResponse response = first.response()) {
             String type = LinkPageParts.mediaType(response.headers().get("content-type"));
             if (LinkPageParts.IMAGE_TYPES.contains(type)) {
                 return image(type, response, first.uri());
@@ -153,7 +159,7 @@ public class LinkImageFetcher {
         }
         // 페이지에서 페이지로는 한 번만 간다. 대표 사진 주소가 다시 페이지면 사진이 없는 것이다.
         Fetched second = follow(preview.get(), redirects, cancellation);
-        try (ArtifactSourceResponse response = second.response()) {
+        try (PinnedResponse response = second.response()) {
             String type = LinkPageParts.mediaType(response.headers().get("content-type"));
             if ("text/html".equals(type)) {
                 throw reject(Reason.NO_IMAGE, "preview_not_image", second.uri().getHost(), null);
@@ -164,10 +170,10 @@ public class LinkImageFetcher {
 
 
     /** 주소 하나를 넘기기를 따라 받는다. 200 응답과 최종 주소를 돌려준다. 넘기기 횟수는 링크 하나의 모든 요청이 함께 센다. */
-    private Fetched follow(URI start, int[] redirects, ArtifactSourceCancellation cancellation) throws IOException {
+    private Fetched follow(URI start, int[] redirects, SocketCancellation cancellation) throws IOException {
         URI current = start;
         while (true) {
-            ArtifactSourceResponse response = request(current, cancellation);
+            PinnedResponse response = request(current, cancellation);
             if (REDIRECTS.contains(response.status())) {
                 String location = response.headers().get("location");
                 response.close();
@@ -195,7 +201,7 @@ public class LinkImageFetcher {
     }
 
 
-    private ArtifactSourceResponse request(URI uri, ArtifactSourceCancellation cancellation) {
+    private PinnedResponse request(URI uri, SocketCancellation cancellation) {
         if (properties.blocksEverything()) {
             // 금지 목록이 비면 홈서버 자신에게 되돌아오는 요청을 막지 못한다. 열지 않고 막는다(닫힌 쪽이 기본).
             throw reject(Reason.BLOCKED, "no_blocklist", uri == null ? null : uri.getHost(), null);
@@ -210,7 +216,7 @@ public class LinkImageFetcher {
             throw reject(Reason.BLOCKED, "blocked_host", host, null);
         }
         List<InetAddress> addresses = publicAddresses(host);
-        LinkImageRequest request = new LinkImageRequest(
+        PinnedRequest request = new PinnedRequest(
             uri, HEADERS, properties.connectTimeout(), properties.readTimeout(), properties.maxHeaderBytes());
         IOException last = null;
         for (InetAddress address : addresses) {
@@ -257,7 +263,7 @@ public class LinkImageFetcher {
      *
      * @param type 응답 머리가 받는 사진 형식으로 적은 종류. 다른 종류로 적었으면 null 이고, 머리 바이트로 형식을 정한다
      */
-    private LinkImage image(String type, ArtifactSourceResponse response, URI uri) throws IOException {
+    private LinkImage image(String type, PinnedResponse response, URI uri) throws IOException {
         String length = response.headers().get("content-length");
         if (length != null) {
             long value;
@@ -316,7 +322,7 @@ public class LinkImageFetcher {
     }
 
 
-    private record Fetched(URI uri, ArtifactSourceResponse response) {
+    private record Fetched(URI uri, PinnedResponse response) {
     }
 
     /** 금지 IP 대역 하나다. */

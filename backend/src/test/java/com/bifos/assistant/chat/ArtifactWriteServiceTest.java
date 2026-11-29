@@ -17,7 +17,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.artifact.config.ArtifactProperties;
 import com.bifos.assistant.chat.artifact.infra.ArtifactSourceFetcher;
 import com.bifos.assistant.chat.artifact.config.ArtifactSourceProperties;
-import com.bifos.assistant.chat.artifact.infra.ArtifactSourceResponse;
+import com.bifos.assistant.shared.net.PinnedResponse;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -152,7 +152,7 @@ class ArtifactWriteServiceTest {
                 assertThat(host).isEqualTo("storep-phinf.pstatic.net");
                 assertThat(uri.toString()).isEqualTo(
                     "https://storep-phinf.pstatic.net/ogq_abc123/original_4.png?type=p100_100");
-                return new ArtifactSourceResponse(
+                return new PinnedResponse(
                     200,
                     Map.of("content-type", "image/png", "content-length", "3"),
                     new ByteArrayInputStream(image));

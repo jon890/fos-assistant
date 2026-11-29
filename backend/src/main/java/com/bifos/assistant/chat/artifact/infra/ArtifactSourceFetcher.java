@@ -1,5 +1,9 @@
 package com.bifos.assistant.chat.artifact.infra;
 
+import com.bifos.assistant.shared.net.DnsResolver;
+import com.bifos.assistant.shared.net.PinnedResponse;
+import com.bifos.assistant.shared.net.PinnedSocketTransport;
+import com.bifos.assistant.shared.net.SocketCancellation;
 import com.bifos.assistant.chat.artifact.config.ArtifactSourceProperties;
 import com.bifos.assistant.chat.artifact.domain.ArtifactSourceRejectedException;
 import com.bifos.assistant.shared.error.ApiException;
@@ -32,7 +36,7 @@ public class ArtifactSourceFetcher {
 
     public static final int MAX_BYTES = 5 * 1024 * 1024;
     private final ArtifactSourceProperties properties;
-    private final ArtifactSourceDnsResolver dnsResolver;
+    private final DnsResolver dnsResolver;
     private final ArtifactSourceTransport transport;
     private final ThreadPoolExecutor executor = new ThreadPoolExecutor(
         0,
@@ -46,13 +50,13 @@ public class ArtifactSourceFetcher {
 
     @Autowired
     public ArtifactSourceFetcher(ArtifactSourceProperties properties) {
-        this(properties, InetAddress::getAllByName, new ArtifactSourceSocketTransport());
+        this(properties, InetAddress::getAllByName, new PinnedSocketTransport()::get);
     }
 
 
     public ArtifactSourceFetcher(
         ArtifactSourceProperties properties,
-        ArtifactSourceDnsResolver dnsResolver,
+        DnsResolver dnsResolver,
         ArtifactSourceTransport transport) {
         this.properties = properties;
         this.dnsResolver = dnsResolver;
@@ -62,7 +66,7 @@ public class ArtifactSourceFetcher {
 
     public byte[] fetch(URI source, String expectedContentType) {
         ValidSource valid = validate(source);
-        ArtifactSourceCancellation cancellation = new ArtifactSourceCancellation();
+        SocketCancellation cancellation = new SocketCancellation();
         Future<byte[]> future;
         try {
             future = executor.submit(() -> fetchResolved(valid, expectedContentType, cancellation));
@@ -87,7 +91,7 @@ public class ArtifactSourceFetcher {
 
 
     private byte[] fetchResolved(
-        ValidSource source, String expectedContentType, ArtifactSourceCancellation cancellation) throws Exception {
+        ValidSource source, String expectedContentType, SocketCancellation cancellation) throws Exception {
         InetAddress[] addresses = dnsResolver.resolve(source.host());
         if (addresses == null || addresses.length == 0) {
             throw failed("artifact source host has no addresses", null);
@@ -101,7 +105,7 @@ public class ArtifactSourceFetcher {
         }
         Throwable last = null;
         for (InetAddress address : publicAddresses) {
-            try (ArtifactSourceResponse response = transport.get(
+            try (PinnedResponse response = transport.get(
                 address,
                 source.host(),
                 source.uri(),
@@ -117,7 +121,7 @@ public class ArtifactSourceFetcher {
     }
 
 
-    private static byte[] validateResponse(ArtifactSourceResponse response, String expectedContentType)
+    private static byte[] validateResponse(PinnedResponse response, String expectedContentType)
         throws IOException {
         if (response.status() != 200) {
             throw failed("artifact source did not return success", null);

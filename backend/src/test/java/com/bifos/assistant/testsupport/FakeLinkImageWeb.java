@@ -1,10 +1,10 @@
 package com.bifos.assistant.testsupport;
 
-import com.bifos.assistant.chat.artifact.infra.ArtifactSourceCancellation;
-import com.bifos.assistant.chat.artifact.infra.ArtifactSourceResponse;
-import com.bifos.assistant.chat.artifact.infra.ArtifactSourceSocketTransport;
-import com.bifos.assistant.chat.artifact.infra.LinkImageRequest;
-import com.bifos.assistant.chat.artifact.infra.LinkImageTransport;
+import com.bifos.assistant.shared.net.SocketCancellation;
+import com.bifos.assistant.shared.net.PinnedResponse;
+import com.bifos.assistant.shared.net.PinnedSocketTransport;
+import com.bifos.assistant.shared.net.PinnedRequest;
+import com.bifos.assistant.shared.net.PinnedTransport;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -22,7 +22,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>통합 테스트가 Spring 컨텍스트 하나를 같이 쓰므로 {@link IntegrationTestIsolation} 이 테스트마다 비운다.
  */
-public class FakeLinkImageWeb implements LinkImageTransport {
+public class FakeLinkImageWeb implements PinnedTransport {
     private final Map<String, byte[]> pages = new ConcurrentHashMap<>();
     private final List<String> requested = new CopyOnWriteArrayList<>();
 
@@ -57,7 +57,7 @@ public class FakeLinkImageWeb implements LinkImageTransport {
 
 
     @Override
-    public ArtifactSourceResponse get(InetAddress address, String host, LinkImageRequest request, ArtifactSourceCancellation cancellation)
+    public PinnedResponse get(InetAddress address, String host, PinnedRequest request, SocketCancellation cancellation)
         throws IOException {
         String key = key(request.source());
         requested.add(key);
@@ -65,7 +65,7 @@ public class FakeLinkImageWeb implements LinkImageTransport {
         if (raw == null) {
             throw new IOException("connection refused");
         }
-        return ArtifactSourceSocketTransport.parseAnyStatus(new Socket(), new ByteArrayInputStream(raw), request.maxHeaderBytes());
+        return PinnedSocketTransport.parseAnyStatus(new Socket(), new ByteArrayInputStream(raw), request.maxHeaderBytes());
     }
 
 

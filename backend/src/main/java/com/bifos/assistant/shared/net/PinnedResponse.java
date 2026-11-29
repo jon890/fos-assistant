@@ -1,10 +1,10 @@
-package com.bifos.assistant.chat.artifact.infra;
+package com.bifos.assistant.shared.net;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
 
-public record ArtifactSourceResponse(int status, Map<String, String> headers, InputStream body)
+public record PinnedResponse(int status, Map<String, String> headers, InputStream body)
     implements
         AutoCloseable {
     @Override

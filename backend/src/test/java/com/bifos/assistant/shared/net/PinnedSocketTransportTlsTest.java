@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.artifact.infra;
+package com.bifos.assistant.shared.net;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** 실제 DNS와 인터넷 없이 TLS 연결의 대상 IP, SNI, Host, SAN 검증을 확인한다. */
-class ArtifactSourceTlsTest {
+class PinnedSocketTransportTlsTest {
 
     private static final char[] PASSWORD = "test-password".toCharArray();
     private static final String ORIGINAL_HOST = "images.artifact-test.invalid";
@@ -39,15 +39,15 @@ class ArtifactSourceTlsTest {
     void connectsToGivenIpWithOriginalHostSniHostAndSan(@TempDir Path directory) throws Exception {
         TlsMaterial material = tlsMaterial(directory, ORIGINAL_HOST);
         try (TlsServer server = new TlsServer(material.serverContext())) {
-            ArtifactSourceSocketTransport transport = new ArtifactSourceSocketTransport(material.clientFactory(), server.port());
+            PinnedSocketTransport transport = new PinnedSocketTransport(material.clientFactory(), server.port());
 
-            try (ArtifactSourceResponse response = transport.get(
+            try (PinnedResponse response = transport.get(
                 InetAddress.getByName("127.0.0.1"),
                 ORIGINAL_HOST,
                 URI.create("https://" + ORIGINAL_HOST + "/image.png"),
                 Duration.ofSeconds(1),
                 Duration.ofSeconds(1),
-                new ArtifactSourceCancellation())) {
+                new SocketCancellation())) {
                 assertThat(response.status()).isEqualTo(200);
                 assertThat(response.body().readAllBytes()).containsExactly('o', 'k');
             }
@@ -65,7 +65,7 @@ class ArtifactSourceTlsTest {
     void rejectsSanDifferentFromOriginalHostInHttpsIdentification(@TempDir Path directory) throws Exception {
         TlsMaterial material = tlsMaterial(directory, "other.artifact-test.invalid");
         try (TlsServer server = new TlsServer(material.serverContext())) {
-            ArtifactSourceSocketTransport transport = new ArtifactSourceSocketTransport(material.clientFactory(), server.port());
+            PinnedSocketTransport transport = new PinnedSocketTransport(material.clientFactory(), server.port());
 
             assertThatThrownBy(() -> transport.get(
                 InetAddress.getByName("127.0.0.1"),
@@ -73,7 +73,7 @@ class ArtifactSourceTlsTest {
                 URI.create("https://" + ORIGINAL_HOST + "/image.png"),
                 Duration.ofSeconds(1),
                 Duration.ofSeconds(1),
-                new ArtifactSourceCancellation()))
+                new SocketCancellation()))
                     .isInstanceOf(IOException.class);
 
             server.await();
@@ -86,14 +86,14 @@ class ArtifactSourceTlsTest {
     void failsWithReadLimitWhenTlsResponseHeadersAreLate(@TempDir Path directory) throws Exception {
         TlsMaterial material = tlsMaterial(directory, ORIGINAL_HOST);
         try (TlsServer server = new TlsServer(material.serverContext(), Duration.ofMillis(1200), false)) {
-            ArtifactSourceSocketTransport transport = new ArtifactSourceSocketTransport(material.clientFactory(), server.port());
+            PinnedSocketTransport transport = new PinnedSocketTransport(material.clientFactory(), server.port());
             assertThatThrownBy(() -> transport.get(
                 InetAddress.getByName("127.0.0.1"),
                 ORIGINAL_HOST,
                 URI.create("https://" + ORIGINAL_HOST + "/image.png"),
                 Duration.ofSeconds(1),
                 Duration.ofMillis(300),
-                new ArtifactSourceCancellation()))
+                new SocketCancellation()))
                     .isInstanceOf(IOException.class);
             server.await();
             assertThat(server.hostHeader()).isEqualTo(ORIGINAL_HOST);
@@ -106,14 +106,14 @@ class ArtifactSourceTlsTest {
     void appliesLimitToEachReadWhenTlsBodyArrivesInDribbles(@TempDir Path directory) throws Exception {
         TlsMaterial material = tlsMaterial(directory, ORIGINAL_HOST);
         try (TlsServer server = new TlsServer(material.serverContext(), Duration.ofMillis(1200), true)) {
-            ArtifactSourceSocketTransport transport = new ArtifactSourceSocketTransport(material.clientFactory(), server.port());
-            try (ArtifactSourceResponse response = transport.get(
+            PinnedSocketTransport transport = new PinnedSocketTransport(material.clientFactory(), server.port());
+            try (PinnedResponse response = transport.get(
                 InetAddress.getByName("127.0.0.1"),
                 ORIGINAL_HOST,
                 URI.create("https://" + ORIGINAL_HOST + "/image.png"),
                 Duration.ofSeconds(1),
                 Duration.ofMillis(300),
-                new ArtifactSourceCancellation())) {
+                new SocketCancellation())) {
                 assertThatThrownBy(() -> response.body().readAllBytes()).isInstanceOf(IOException.class);
             }
         }
