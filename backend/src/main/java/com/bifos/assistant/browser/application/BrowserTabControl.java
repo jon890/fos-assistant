@@ -131,8 +131,8 @@ public class BrowserTabControl {
 
 
     /**
-     * 그 탭의 보이는 영역을 JPEG 로 찍는다. 읽기({@link #read})와 같은 판정을 거친다. 비밀번호 칸이 아닌 비밀 칸에 값이 있으면 찍지 않는다
-     * (「PR4 화면 사진」). 찍은 뒤 탭 주소가 바뀌었으면 사진을 버린다. 사진은 {@link PageRead#image()} 에 담고 글과 요소는 비운다.
+     * 그 탭의 보이는 영역을 JPEG 로 찍는다. 읽기({@link #read})와 같은 판정을 거친다. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 막는 사이트의 화면이
+     * 끼워져 있으면 찍지 않는다(「PR4 화면 사진」). 찍은 뒤 탭 주소가 바뀌었으면 사진을 버린다. 사진은 {@link PageRead#image()} 에 담고 글과 요소는 비운다.
      *
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      * @throws IllegalStateException CDP 에 닿지 못했거나 식이 실패했다
@@ -143,7 +143,7 @@ public class BrowserTabControl {
             if (read.status() != PageReadStatus.OK) {
                 return read;
             }
-            if (read.secretFilled()) {
+            if (read.shotUnsafe()) {
                 return PageRead.failed(PageReadStatus.SECRET_VISIBLE);
             }
             String data = connection.send("Page.captureScreenshot", Map.of("format", "jpeg", "quality", SCREENSHOT_QUALITY))

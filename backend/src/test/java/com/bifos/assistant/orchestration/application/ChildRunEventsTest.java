@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.runtime.application.BrowserToolSites;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -68,8 +69,9 @@ class ChildRunEventsTest {
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private final ConversationRepository conversations = mock(ConversationRepository.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
+    private final BrowserToolSites browserSites = new BrowserToolSites();
     private final ChildRunEvents events = new ChildRunEvents(
-        bindings, connectorCalls, runtimes, new BrowserToolSites(), executions, recorder, repository, tasks, publisher, conversations, transactions);
+        bindings, connectorCalls, runtimes, browserSites, executions, recorder, repository, tasks, publisher, conversations, transactions);
     private final AgentExecution execution = mock(AgentExecution.class);
     private final Agent agent = mock(Agent.class);
     private final Conversation conversation = mock(Conversation.class);
@@ -159,6 +161,22 @@ class ChildRunEventsTest {
         verify(publisher).publishEvent(new DelegatedRunActivity(7L, 10L, 11L, completed));
         verify(executions).finishEventObservation(execution, false);
         verify(executions, never()).completeLateEventObservation(11L);
+    }
+
+
+    @Test
+    @DisplayName("브라우저 도구의 끝 사건은 MCP 도구가 그 실행과 호출 번호로 적은 사이트를 detail 로 기록한다")
+    void recordsBrowserSiteOnCompletedTool() throws Exception {
+        browserSites.record(11L, "call-b", "mail.example.com");
+        ChildRunRecording recording = events.start(execution);
+        events.relay(recording, agent, "run-1", conversation);
+        awaitStreamOpened();
+        onEvent.accept(new RunEvent(RunEventKind.TOOL_COMPLETED, null, "mcp__fos_assistant__browser_page_read", null, null, null, null,
+            null, null, null, null, null, null, null, null, null, null, "call-b"));
+        events.end(recording, () -> execution, ExecutionEventType.RUN_COMPLETED, null);
+        releaseStream();
+
+        verify(recorder).record(eq(execution), argThat((RunEvent event) -> "mail.example.com".equals(event.detail())), anyInt());
     }
 
 

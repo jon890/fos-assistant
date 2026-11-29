@@ -57,6 +57,9 @@ class BrowserTabControlTest {
         "elements_truncated":false}}}
         """;
 
+    /** 사진을 찍어도 되는 화면의 판정 칸이다. 비밀 칸에 값이 없고 안을 볼 수 없는 끼워진 화면도 없다. */
+    private static final String SAFE_SHOT = "\"elements_truncated\":false,\"secret_filled\":false,\"frames\":[],\"frames_truncated\":false";
+
     private final FakeCdp ownerCdp = new FakeCdp();
     private final FakeCdp otherCdp = new FakeCdp();
     private final List<URI> called = new ArrayList<>();
@@ -74,6 +77,7 @@ class BrowserTabControlTest {
 
     @BeforeEach
     void setUp() {
+        groupBlocks(null);
         running(OWNER, 11L, "c-owner", OWNER_CDP);
         running(OTHER, 12L, "c-other", OTHER_CDP);
         ownerCdp.pages.add(new CdpTarget("A1", "내 메일", "https://mail.example.com/inbox"));
@@ -342,19 +346,21 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("관리자가 더한 목록을 읽지 못하면 모든 사이트를 막는다")
+    @DisplayName("관리자가 더한 목록을 읽지 못하거나 사용자를 찾지 못하면 모든 사이트를 막는다")
     void unreadableGroupBlocksBlockEverything() {
         groupBlocks("{\"version\":2,\"sites\":[]}");
 
         assertThat(control.list(OWNER).tabs()).isEmpty();
         assertThat(control.read(OWNER, "A1").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
+        when(users.findById(OTHER)).thenReturn(Optional.empty());
+        assertThat(control.list(OTHER).tabs()).isEmpty();
     }
 
 
     @Test
     @DisplayName("사진은 읽기와 같은 판정을 거쳐 보이는 영역을 JPEG 로 찍고 연결을 닫으며 사이트 이름만 담는다")
     void screenshotsOwnTab() {
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", "\"elements_truncated\":false,\"secret_filled\":false"));
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
         ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
 
         PageRead shot = control.screenshot(OWNER, "A1");
@@ -378,13 +384,13 @@ class BrowserTabControlTest {
     @DisplayName("비밀 칸에 값이 있거나 판정이 없으면 찍지 않고, 찍는 사이 다른 페이지로 가면 사진을 버린다")
     void screenshotRefusesSecretsAndDiscardsMovedPage() {
         ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", "\"elements_truncated\":false,\"secret_filled\":true"));
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", "\"elements_truncated\":false,\"secret_filled\":true,\"frames\":[],\"frames_truncated\":false"));
         assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
         assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
         assertThat(ownerCdp.sent("Page.captureScreenshot")).isEmpty();
 
-        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", "\"elements_truncated\":false,\"secret_filled\":false"));
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
         ownerCdp.onSend = () -> {
             ownerCdp.pages.removeIf(page -> page.id().equals("A1"));
             ownerCdp.pages.add(new CdpTarget("A1", "다른 곳", "https://mail.example.com/other"));
@@ -395,7 +401,44 @@ class BrowserTabControlTest {
     }
 
 
-    /** 사용자 OWNER 는 그룹 1, OTHER 는 그룹 2 이고 그룹 1 에 그 막는 사이트 설정이 있다. */
+    @Test
+    @DisplayName("막는 사이트나 공개 웹 주소가 아닌 화면이 끼워져 있으면 찍지 않고, 공개 사이트가 끼워진 화면은 찍는다")
+    void screenshotRefusesBlockedFrames() {
+        ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
+            SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://maps.example.com/embed\",\"https://accounts.google.com/o/oauth2\"]")));
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
+            SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"data:text/html,x\"]")));
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
+            SAFE_SHOT.replace("\"frames_truncated\":false", "\"frames_truncated\":true")));
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
+        assertThat(ownerCdp.sent("Page.captureScreenshot")).isEmpty();
+
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
+            SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://maps.example.com/embed\"]")));
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.OK);
+    }
+
+
+    @Test
+    @DisplayName("관리자가 더한 사이트가 끼워진 화면도 찍지 않고, 상한보다 큰 사진은 버린다")
+    void screenshotRefusesGroupBlockedFrameAndLargeImage() {
+        groupBlocks("{\"version\":1,\"sites\":[\"widget.example\"]}");
+        ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"" + "A".repeat(BrowserTabControl.MAX_SCREENSHOT_BASE64 + 1) + "\"}");
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
+            SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://pay.widget.example/card\"]")));
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
+
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", SAFE_SHOT));
+        PageRead large = control.screenshot(OWNER, "A1");
+        assertThat(large.status()).isEqualTo(PageReadStatus.TOO_LARGE);
+        assertThat(large.image()).isEmpty();
+    }
+
+
+    /** 사용자 OWNER 는 그룹 1, OTHER 는 그룹 2 이고 그룹 1 에 그 막는 사이트 설정이 있다. {@code null} 이면 설정 줄이 없다. */
     private void groupBlocks(String json) {
         AppUser owner = mock(AppUser.class);
         when(owner.groupId()).thenReturn(1L);
@@ -403,7 +446,7 @@ class BrowserTabControlTest {
         when(other.groupId()).thenReturn(2L);
         when(users.findById(OWNER)).thenReturn(Optional.of(owner));
         when(users.findById(OTHER)).thenReturn(Optional.of(other));
-        when(groupSettings.read(1L, GroupSetting.BROWSER_BLOCKED_SITES)).thenReturn(Optional.of(json));
+        when(groupSettings.read(1L, GroupSetting.BROWSER_BLOCKED_SITES)).thenReturn(Optional.ofNullable(json));
         when(groupSettings.read(2L, GroupSetting.BROWSER_BLOCKED_SITES)).thenReturn(Optional.empty());
     }
 

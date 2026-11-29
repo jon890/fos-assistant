@@ -226,7 +226,8 @@ class UserBrowserControllerTest {
         mvc.perform(get("/api/v1/admin/browsers/blocked-sites"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.defaults[0]").value("kbstar.com"))
-            .andExpect(jsonPath("$.sites.length()").value(0));
+            .andExpect(jsonPath("$.sites.length()").value(0))
+            .andExpect(jsonPath("$.readable").value(true));
         mvc.perform(put("/api/v1/admin/browsers/blocked-sites").contentType(MediaType.APPLICATION_JSON)
             .content("{\"sites\":[\"https://Shop.Example.com/cart?x=1\",\"*.games.example\",\"shop.example.com\"]}"))
             .andExpect(status().isOk())
@@ -238,6 +239,10 @@ class UserBrowserControllerTest {
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_BLOCKED_SITE_INVALID.name()));
         mvc.perform(get("/api/v1/admin/browsers/blocked-sites")).andExpect(jsonPath("$.sites.length()").value(2));
+        groupSettings.write(ADMIN.groupId(), "BROWSER_BLOCKED_SITES", "{\"version\":9}");
+        mvc.perform(get("/api/v1/admin/browsers/blocked-sites"))
+            .andExpect(jsonPath("$.readable").value(false))
+            .andExpect(jsonPath("$.sites.length()").value(0));
 
         signIn(MEMBER);
         mvc.perform(get("/api/v1/admin/browsers/blocked-sites")).andExpect(status().isForbidden());

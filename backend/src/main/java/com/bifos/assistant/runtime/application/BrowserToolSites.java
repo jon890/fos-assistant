@@ -30,38 +30,46 @@ public class BrowserToolSites {
     };
 
 
-    /** 그 호출의 사이트를 적는다. 번호나 사이트가 비어 있으면 적지 않는다. */
-    public void record(String toolCallId, String site) {
-        if (toolCallId == null || toolCallId.isBlank() || site == null || site.isBlank()) {
+    /**
+     * 그 실행의 그 호출의 사이트를 적는다. 번호나 사이트가 비어 있으면 적지 않는다. 호출 번호는 모델 쪽이 만들 수 있어 실행이 달라도 겹칠 수
+     * 있으므로 실행 번호와 함께 찾는다.
+     */
+    public void record(Long executionId, String toolCallId, String site) {
+        if (executionId == null || toolCallId == null || toolCallId.isBlank() || site == null || site.isBlank()) {
             return;
         }
         synchronized (sites) {
-            sites.put(toolCallId, site.length() > MAX_SITE ? site.substring(0, MAX_SITE) : site);
+            sites.put(key(executionId, toolCallId), site.length() > MAX_SITE ? site.substring(0, MAX_SITE) : site);
         }
     }
 
 
     /**
-     * 브라우저 도구의 끝 사건이면 {@code detail} 을 그 호출에 적힌 사이트로 바꾼다. 적힌 것이 없으면 비운다. 다른 사건은 그대로 돌려준다.
+     * 브라우저 도구의 끝 사건이면 {@code detail} 을 그 실행의 그 호출에 적힌 사이트로 바꾼다. 적힌 것이 없으면 비운다. 다른 사건은 그대로 돌려준다.
      */
-    public RunEvent withSite(RunEvent event) {
+    public RunEvent withSite(Long executionId, RunEvent event) {
         if (event.kind() != RunEventKind.TOOL_COMPLETED || !WithheldToolContent.browser(event.toolName())) {
             return event;
         }
-        return new RunEvent(event.kind(), event.text(), event.toolName(), site(event.toolCallId()).orElse(null), event.durationMs(),
+        return new RunEvent(event.kind(), event.text(), event.toolName(), site(executionId, event.toolCallId()).orElse(null), event.durationMs(),
             event.failed(), event.subagentId(), event.goal(), event.model(), event.childSessionId(), event.inputTokens(),
             event.outputTokens(), event.status(), event.skillName(), event.alreadyStreamed(), event.streamedPrefixLength(),
             event.interimId(), event.toolCallId());
     }
 
 
-    /** 그 호출에 적힌 사이트다. */
-    public Optional<String> site(String toolCallId) {
-        if (toolCallId == null) {
+    /** 그 실행의 그 호출에 적힌 사이트다. */
+    public Optional<String> site(Long executionId, String toolCallId) {
+        if (executionId == null || toolCallId == null) {
             return Optional.empty();
         }
         synchronized (sites) {
-            return Optional.ofNullable(sites.get(toolCallId));
+            return Optional.ofNullable(sites.get(key(executionId, toolCallId)));
         }
+    }
+
+
+    private static String key(Long executionId, String toolCallId) {
+        return executionId + "\n" + toolCallId;
     }
 }

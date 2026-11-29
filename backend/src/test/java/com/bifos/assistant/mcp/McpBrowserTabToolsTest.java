@@ -349,7 +349,7 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = """
             {"result":{"value":{"url":"https://mail.example.com/inbox","title":"받은 편지함","text":"새 메일","elements":[],
-            "secret_filled":false}}}
+            "secret_filled":false,"frames":[],"frames_truncated":false}}}
             """;
         siteBlocks.replace(dad.groupId(), List.of("news.example.com"));
         try {

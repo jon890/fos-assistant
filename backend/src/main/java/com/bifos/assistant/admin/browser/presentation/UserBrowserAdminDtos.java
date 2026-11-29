@@ -39,8 +39,11 @@ public final class UserBrowserAdminDtos {
     public record AdminAgentControlView(boolean enabled) {
     }
 
-    /** 막는 사이트의 기본 목록과 그룹이 더한 목록이다(docs/features/agent-browser/design.md 의 「PR4 관리자가 더하는 막는 사이트」). */
-    public record AdminBlockedSitesView(List<String> defaults, List<String> sites) {
+    /**
+     * 막는 사이트의 기본 목록과 그룹이 더한 목록이다(docs/features/agent-browser/design.md 의 「PR4 관리자가 더하는 막는 사이트」). 저장한 목록을
+     * 읽지 못해 모든 사이트를 막는 중이면 {@code readable} 이 거짓이고 {@code sites} 는 비어 있다. 다시 저장하면 풀린다.
+     */
+    public record AdminBlockedSitesView(List<String> defaults, List<String> sites, boolean readable) {
     }
 
     /** 그룹이 더한 막는 사이트를 통째로 바꾸는 본문이다. */

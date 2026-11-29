@@ -10,12 +10,12 @@ import java.util.Optional;
  * @param site 탭 주소의 호스트. 전체 주소는 담지 않는다
  * @param elements 요소마다 {@code ref}, {@code kind}, {@code label} 과, 사람만 할 요소면 {@code human_only}, {@code reason}
  * @param screen 화면 지문. 주소와 요소 목록의 SHA-256 이다. 모델에 주지 않는다
- * @param secretFilled 비밀번호 칸이 아닌 비밀 칸에 값이 들어 있는가. 값은 담지 않는다. 사진을 찍지 않는 데만 쓴다
+ * @param shotUnsafe 사진을 찍으면 안 되는 화면인가. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 막는 사이트의 화면이 끼워져 있다. 값은 담지 않는다
  * @param image 화면 사진(JPEG)의 base64. 사진을 찍은 결과에만 있고 그때 글과 요소는 비어 있다
  */
 public record PageRead(
     PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-    boolean elementsTruncated, String screen, boolean secretFilled, String image) {
+    boolean elementsTruncated, String screen, boolean shotUnsafe, String image) {
 
     public PageRead {
         elements = List.copyOf(elements);
@@ -24,7 +24,7 @@ public record PageRead(
 
     public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
         boolean elementsTruncated, String screen) {
-        this(status, site, title, text, textTruncated, elements, elementsTruncated, screen, false, "");
+        this(status, site, title, text, textTruncated, elements, elementsTruncated, screen, true, "");
     }
 
 

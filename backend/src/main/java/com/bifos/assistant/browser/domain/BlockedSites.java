@@ -26,6 +26,8 @@ public final class BlockedSites {
         // 증권과 간편결제
         "kiwoom.com", "miraeasset.com", "samsungpop.com", "tossinvest.com", "toss.im", "pay.naver.com", "kakaopay.com",
         "paypal.com",
+        // 결제대행의 카드 입력 화면. 쇼핑몰 화면에 끼워져 뜨므로 사진에서도 막는다(「PR4 화면 사진」)
+        "tosspayments.com", "inicis.com", "kcp.co.kr", "nicepay.co.kr", "payco.com", "danal.co.kr", "stripe.com",
         // 정부 누리집의 본인 인증과 민원. 정부24(www.gov.kr)만 막는다. 다른 *.gov.kr 은 공개 정보를 읽는 곳이다
         "www.gov.kr", "hometax.go.kr", "wetax.go.kr",
         // 계정과 비밀번호

@@ -12,6 +12,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.user.application.UserDisplayNameService;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -85,7 +86,8 @@ public class UserBrowserAdminController {
     @GetMapping("/blocked-sites")
     public AdminBlockedSitesView blockedSites() {
         CurrentUser admin = currentUser.requireAdmin();
-        return new AdminBlockedSitesView(siteBlocks.defaults(), siteBlocks.sites(admin.groupId()));
+        Optional<List<String>> sites = siteBlocks.sites(admin.groupId());
+        return new AdminBlockedSitesView(siteBlocks.defaults(), sites.orElse(List.of()), sites.isPresent());
     }
 
 
@@ -93,6 +95,7 @@ public class UserBrowserAdminController {
     @PutMapping("/blocked-sites")
     public AdminBlockedSitesView setBlockedSites(@RequestBody(required = false) AdminBlockedSitesRequest body) {
         CurrentUser admin = currentUser.requireAdmin();
-        return new AdminBlockedSitesView(siteBlocks.defaults(), siteBlocks.replace(admin.groupId(), AdminBlockedSitesRequest.required(body)));
+        return new AdminBlockedSitesView(siteBlocks.defaults(), siteBlocks.replace(admin.groupId(), AdminBlockedSitesRequest.required(body)),
+            true);
     }
 }

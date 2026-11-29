@@ -96,7 +96,7 @@ class ChatRunEvents {
                     runId,
                     raw -> {
                         // 브라우저 도구의 끝 사건에 서버가 본 사이트 이름만 둔다(agent-browser 「PR4 도구 줄의 사이트 이름」)
-                        RunEvent event = browserSites.withSite(raw);
+                        RunEvent event = browserSites.withSite(pending.execution().id(), raw);
                         synchronized (pending) {
                             if (!handle.cancelled().get() || !turns.isStopConfirmed(handle)) {
                                 if (event.kind().terminal()) {

@@ -14,23 +14,25 @@ class BrowserToolSitesTest {
 
 
     @Test
-    @DisplayName("브라우저 도구의 끝 사건은 같은 호출 번호에 적힌 사이트를 detail 로 갖고, 적힌 것이 없으면 비어 있다")
+    @DisplayName("브라우저 도구의 끝 사건은 같은 실행, 같은 호출 번호에 적힌 사이트를 detail 로 갖고, 적힌 것이 없으면 비어 있다")
     void attachesRecordedSiteToCompletedBrowserTool() {
-        sites.record("call_1", "mail.example.com");
+        sites.record(31L, "call_1", "mail.example.com");
 
-        assertThat(sites.withSite(event(RunEventKind.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_read", "call_1")).detail())
+        assertThat(sites.withSite(31L, event(RunEventKind.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_read", "call_1")).detail())
             .isEqualTo("mail.example.com");
-        assertThat(sites.withSite(event(RunEventKind.TOOL_COMPLETED, "browser_page_screenshot", "call_2")).detail()).isNull();
+        assertThat(sites.withSite(31L, event(RunEventKind.TOOL_COMPLETED, "browser_page_screenshot", "call_2")).detail()).isNull();
+        // 호출 번호가 같아도 다른 실행의 사이트는 붙지 않는다
+        assertThat(sites.withSite(32L, event(RunEventKind.TOOL_COMPLETED, "browser_page_read", "call_1")).detail()).isNull();
     }
 
 
     @Test
     @DisplayName("시작 사건과 다른 도구의 사건은 그대로 둔다")
     void leavesOtherEventsAlone() {
-        sites.record("call_1", "mail.example.com");
+        sites.record(31L, "call_1", "mail.example.com");
 
-        assertThat(sites.withSite(event(RunEventKind.TOOL_STARTED, "browser_page_read", "call_1")).detail()).isEqualTo("원래");
-        assertThat(sites.withSite(event(RunEventKind.TOOL_COMPLETED, "web_search", "call_1")).detail()).isEqualTo("원래");
+        assertThat(sites.withSite(31L, event(RunEventKind.TOOL_STARTED, "browser_page_read", "call_1")).detail()).isEqualTo("원래");
+        assertThat(sites.withSite(31L, event(RunEventKind.TOOL_COMPLETED, "web_search", "call_1")).detail()).isEqualTo("원래");
     }
 
 
@@ -38,11 +40,11 @@ class BrowserToolSitesTest {
     @DisplayName("최근 기록만 두고 오래된 호출부터 지운다")
     void keepsOnlyRecentCalls() {
         for (int i = 0; i <= BrowserToolSites.MAX_ENTRIES; i++) {
-            sites.record("call_" + i, "site" + i + ".example");
+            sites.record(31L, "call_" + i, "site" + i + ".example");
         }
 
-        assertThat(sites.site("call_0")).isEmpty();
-        assertThat(sites.site("call_" + BrowserToolSites.MAX_ENTRIES)).contains("site" + BrowserToolSites.MAX_ENTRIES + ".example");
+        assertThat(sites.site(31L, "call_0")).isEmpty();
+        assertThat(sites.site(31L, "call_" + BrowserToolSites.MAX_ENTRIES)).contains("site" + BrowserToolSites.MAX_ENTRIES + ".example");
     }
 
 

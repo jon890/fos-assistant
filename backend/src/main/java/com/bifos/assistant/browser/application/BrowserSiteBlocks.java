@@ -45,9 +45,9 @@ public class BrowserSiteBlocks {
     }
 
 
-    /** 그 사용자에게 막는 사이트인지 판정한다. 한 동작에 한 번 만들어 쓴다. 사용자를 찾지 못하면 기본 목록만 본다. */
+    /** 그 사용자에게 막는 사이트인지 판정한다. 한 동작에 한 번 만들어 쓴다. 사용자를 찾지 못하면 모든 사이트를 막는다. */
     public Predicate<String> forUser(Long userId) {
-        Optional<List<String>> extra = users.findById(userId).map(AppUser::groupId).map(this::stored).orElse(Optional.of(List.of()));
+        Optional<List<String>> extra = users.findById(userId).map(AppUser::groupId).flatMap(this::stored);
         if (extra.isEmpty()) {
             return url -> true;
         }
@@ -62,9 +62,9 @@ public class BrowserSiteBlocks {
     }
 
 
-    /** 그룹이 더한 사이트다. 읽지 못하면 빈 목록이다. 관리자 화면이 그릴 때 쓴다. */
-    public List<String> sites(Long groupId) {
-        return stored(groupId).orElse(List.of());
+    /** 그룹이 더한 사이트다. 읽지 못해 모든 사이트를 막는 중이면 빈 값이다. 관리자 화면이 그릴 때 쓴다. */
+    public Optional<List<String>> sites(Long groupId) {
+        return stored(groupId);
     }
 
 
@@ -74,13 +74,13 @@ public class BrowserSiteBlocks {
      * @throws ApiException 모양이 맞지 않는 항목이 있거나 {@value #MAX_SITES} 개를 넘으면 {@code BROWSER_BLOCKED_SITE_INVALID}
      */
     public List<String> replace(Long groupId, List<String> inputs) {
+        if (inputs.size() > MAX_SITES) {
+            throw new ApiException(ErrorCode.BROWSER_BLOCKED_SITE_INVALID, "too many blocked sites");
+        }
         TreeSet<String> sites = new TreeSet<>();
         for (String input : inputs) {
             sites.add(BlockedSites.site(input)
                 .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_BLOCKED_SITE_INVALID, "blocked site is not a host name")));
-        }
-        if (sites.size() > MAX_SITES) {
-            throw new ApiException(ErrorCode.BROWSER_BLOCKED_SITE_INVALID, "too many blocked sites");
         }
         List<String> saved = new ArrayList<>(sites);
         settings.write(groupId, KEY, JSON.writeValueAsString(new Stored(VERSION, saved)));

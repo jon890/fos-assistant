@@ -200,7 +200,7 @@ public class ChildRunEvents {
         boolean returned = false;
         try {
             runtimes.of(agent.runtimeTarget()).openEvents(
-                agent.runtimeTarget(), runId, event -> receive(recording, browserSites.withSite(event), conversationId),
+                agent.runtimeTarget(), runId, event -> receive(recording, browserSites.withSite(recording.execution.id(), event), conversationId),
                 stream -> attach(recording, stream), scope);
             returned = true;
         } catch (RuntimeException ex) {

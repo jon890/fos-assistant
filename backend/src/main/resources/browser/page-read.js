@@ -40,7 +40,9 @@
     const aria = el.getAttribute("aria-label");
     if (aria) return clip(aria);
     if (kind === "input" || kind === "select" || kind === "textarea") {
-      const byId = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+      // 끼워진 화면과 shadow DOM 의 칸은 그 문서 안에서 이름표를 찾는다
+      const scope = typeof el.getRootNode === "function" && el.getRootNode().querySelector ? el.getRootNode() : document;
+      const byId = el.id ? scope.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
       const wrap = el.closest("label");
       return clip((byId && byId.innerText) || (wrap && wrap.innerText) || el.getAttribute("placeholder") || el.getAttribute("name"));
     }
@@ -117,12 +119,37 @@
     return { ok: document.activeElement === el, url: location.href };
   }
   const raw = ((document.body && document.body.innerText) || "").replace(/\n{3,}/g, "\n\n").trim();
-  // 비밀번호 칸이 아닌 비밀 칸(인증번호·카드 칸)에 값이 있는가. 값은 돌려주지 않는다. 사진은 그 값을 그대로 담으므로 찍지 않는다(「PR4 화면 사진」)
-  const secretFilled = Array.from(document.querySelectorAll("input:not([type=hidden])")).some((el) =>
-    kindOf(el) === "input" && (el.getAttribute("type") || "").toLowerCase() !== "password" && el.value !== "" && visible(el)
-      && reasonOf(el, "input", labelOf(el, "input")) === "secret");
+  // 사진을 찍어도 되는지 본다(「PR4 화면 사진」). 사진은 끼워진 화면(iframe)과 shadow DOM 까지 담으므로 그 안도 본다.
+  // 비밀번호 칸이 아닌 비밀 칸(인증번호·카드 칸)에 값이 있는지만 보고 값은 돌려주지 않는다. 안을 볼 수 없는 다른 출처의 끼워진 화면은
+  // 주소(frames)를 돌려주어 서버가 탭 주소와 같은 판정을 한다
+  const TEXT_TYPES = ["text", "tel", "number", "email", "search", "url", ""];
+  const frames = [];
+  let secretFilled = false;
+  let framesTruncated = false;
+  const inspect = (root, depth) => {
+    for (const el of root.querySelectorAll("*")) {
+      if (el.shadowRoot && depth < 5) inspect(el.shadowRoot, depth + 1);
+      const tag = el.tagName.toLowerCase();
+      if (tag === "input" && TEXT_TYPES.includes((el.getAttribute("type") || "").toLowerCase()) && el.value !== "" && visible(el)
+        && reasonOf(el, "input", labelOf(el, "input")) === "secret") secretFilled = true;
+      if ((tag === "iframe" || tag === "frame") && visible(el)) {
+        let inner = null;
+        try {
+          inner = el.contentDocument;
+        } catch (ignored) {
+          inner = null;
+        }
+        if (inner && depth < 5) inspect(inner, depth + 1);
+        else if (frames.length < 50) frames.push(String(el.src || ""));
+        else framesTruncated = true;
+      }
+    }
+  };
+  inspect(document, 0);
   return {
     secret_filled: secretFilled,
+    frames,
+    frames_truncated: framesTruncated,
     url: location.href,
     title: (document.title || "").slice(0, 300),
     text: raw.slice(0, MAX_TEXT),
