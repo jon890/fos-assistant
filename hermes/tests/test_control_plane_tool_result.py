@@ -29,7 +29,8 @@ class ControlPlaneToolResultTest(unittest.TestCase):
             with self.subTest(case["name"]):
                 parsed = self.types.CallToolResult.model_validate(case["result"])
                 self.assertEqual(parsed.is_error, case["result"].get("isError", False))
-                self.assertTrue(all(item.type == "text" for item in parsed.content))
+                # 화면 사진(browser_page_screenshot)은 글 조각 뒤에 그림 조각을 붙인다
+                self.assertTrue(all(item.type in ("text", "image") for item in parsed.content))
 
     def test_rejected_results_fail_like_hermes_log(self):
         for case in self.fixture["rejected"]:

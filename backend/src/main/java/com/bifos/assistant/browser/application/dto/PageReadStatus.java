@@ -11,5 +11,9 @@ public enum PageReadStatus {
     /** 막는 사이트이거나 공개 웹 주소가 아니다. 붙지 않는다. */
     BLOCKED_SITE,
     /** 읽는 사이 다른 페이지로 갔다. 읽은 것을 버린다. */
-    PAGE_CHANGED
+    PAGE_CHANGED,
+    /** 비밀번호 칸이 아닌 비밀 칸(인증번호·카드 칸)에 값이 있거나 막는 사이트의 화면이 끼워져 있어 사진을 찍지 않았다(「PR4 화면 사진」). */
+    SECRET_VISIBLE,
+    /** 사진이 상한보다 커서 버렸다. */
+    TOO_LARGE
 }

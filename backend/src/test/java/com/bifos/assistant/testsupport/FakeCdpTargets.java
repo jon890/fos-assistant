@@ -81,6 +81,7 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
                     case "Page.createIsolatedWorld" -> "{\"executionContextId\":7}";
                     case "Runtime.evaluate" -> String.valueOf(params.get("expression")).contains("\"op\":")
                         ? "{\"result\":{\"value\":{\"ok\":true}}}" : pageRead == null ? "{}" : pageRead;
+                    case "Page.captureScreenshot" -> "{\"data\":\"/9j/AAA=\"}";
                     case "Input.insertText" -> {
                         inserted.add(String.valueOf(params.get("text")));
                         yield "{}";

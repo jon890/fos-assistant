@@ -126,7 +126,27 @@ final class PageReadScript {
         String text = value.path("text").asString("");
         return new PageRead(PageReadStatus.OK, site, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
-            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), elements));
+            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), elements), shotUnsafe(value, allowed),
+            "");
+    }
+
+
+    /**
+     * 사진을 찍으면 안 되는 화면인가(「PR4 화면 사진」). 비밀 칸에 값이 있거나, 안을 볼 수 없는 끼워진 화면의 주소가 {@code allowed} 를
+     * 지나지 않거나, 판정 칸이 없거나 잘렸으면 참이다. 사진은 끼워진 화면까지 담는다.
+     */
+    static boolean shotUnsafe(JsonNode value, Predicate<String> allowed) {
+        JsonNode frames = value.path("frames");
+        if (!value.path("secret_filled").isBoolean() || value.path("secret_filled").asBoolean() || !frames.isArray()
+            || value.path("frames_truncated").asBoolean(true)) {
+            return true;
+        }
+        for (JsonNode frame : frames) {
+            if (!allowed.test(frame.asString(""))) {
+                return true;
+            }
+        }
+        return false;
     }
 
 
