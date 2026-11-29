@@ -15,10 +15,17 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -37,8 +44,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -104,6 +113,15 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ControlPlaneApprovals approvals;
+
+    @Autowired
+    ConnectorHandoffs handoffs;
+
+    @Autowired
+    HandoffButtons buttons;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -319,6 +337,54 @@ class McpBrowserTabToolsTest {
         assertThat(actions.findAll()).isEmpty();
         assertThat(call("browser_page_read", json.createObjectNode()).has("error")).isTrue();
         assertThat(call("browser_page_read", tabId("TAB1").put("x", 1)).has("error")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("화면 조작은 스위치가 꺼졌으면 까닭을 돌려주고, 모양이 틀린 단계는 인자 오류이며, 카드를 만들지 않는다")
+    void actRefusesBeforeReading() throws Exception {
+        assertThat(text(call("browser_page_act", act("TAB1", "e1", "type", "홍길동")))).contains("no_browser").doesNotContain("홍길동");
+        turnOn(dad);
+
+        assertThat(call("browser_page_act", act("TAB1", "e1", "click", "글")).has("error")).isTrue();
+        assertThat(call("browser_page_act", act("TAB1", "x1", "click", null)).has("error")).isTrue();
+        assertThat(call("browser_page_act", tabId("TAB1")).has("error")).isTrue();
+        assertThat(text(call("browser_page_act", act("NOPE", "e1", "click", null)))).contains("unknown_tab");
+        assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("화면 조작이 사람 몫 단추 앞에서 멈춘 넘기기는 그 대화의 카드로 보이고, 그 탭을 목록에서 지키며, 「다 했어요」 로 이어 간다")
+    void handedOffActShowsCardAndKeepsTab() throws Exception {
+        turnOn(dad);
+        var request = approvals.request(current(dad), run.id(), ControlPlaneActions.BROWSER_PAGE_ACT, "t",
+            Map.of("page", "신청서 · booking.example.com", "tab_id", "TAB1", "screen", "S1", "plan", "[]", "stop_at", "true"));
+        ConnectorAction card = actions.findByPublicId(request.actionId()).orElseThrow();
+        jdbc.update("UPDATE connector_action SET handoff_need = ?, handoff_tab = ?, handoff_at = ? WHERE id = ?",
+            HandoffNeed.HUMAN_STEP.name(), "TAB1", Timestamp.from(Instant.now()), card.id());
+
+        var open = handoffs.open(current(dad), conversation.id());
+        assertThat(open).singleElement().satisfies(view -> {
+            assertThat(view.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
+            assertThat(view.connectorTitle()).isEqualTo(ControlPlaneActions.TITLE);
+            assertThat(view.tab()).isEqualTo("TAB1");
+        });
+        assertThat(text(call("browser_tabs", json.createObjectNode()))).doesNotContain("TAB1").contains("TAB2");
+
+        cdp.pages.removeIf(page -> page.id().equals("TAB1"));
+        assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
+            .isEqualTo(HandoffCloseResult.CONTINUE);
+    }
+
+
+    private ObjectNode act(String tab, String ref, String action, String value) {
+        ObjectNode arguments = json.createObjectNode().put("tab_id", tab);
+        ObjectNode step = arguments.putArray("steps").addObject().put("ref", ref).put("action", action);
+        if (value != null) {
+            step.put("text", value);
+        }
+        return arguments;
     }
 
 

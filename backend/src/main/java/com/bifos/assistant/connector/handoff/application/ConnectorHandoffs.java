@@ -7,6 +7,7 @@ import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.approval.application.dto.PaymentHandoffResult;
@@ -251,6 +252,9 @@ public class ConnectorHandoffs {
 
     /** 카탈로그의 플러그인 이름이다. 읽지 못하면 플러그인 번호다. */
     private String titleOf(String connectorId) {
+        if (ControlPlaneActions.CONNECTOR_ID.equals(connectorId)) {
+            return ControlPlaneActions.TITLE;
+        }
         try {
             return catalog.find(connectorId).map(ConnectorManifest::title).orElse(connectorId);
         } catch (RuntimeException ex) {
