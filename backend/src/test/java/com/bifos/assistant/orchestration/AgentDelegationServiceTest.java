@@ -645,6 +645,30 @@ class AgentDelegationServiceTest {
 
 
     @Test
+    @DisplayName("이 서버가 돌리지 않는 도는 위임 자식은 run 번호로 Hermes 에 중지만 보내고 줄은 그대로 둔다")
+    void stopRunningChildrenOfSendsStopToDetachedChild() {
+        AgentExecution detached = executions.save(AgentExecution.builder()
+            .userId(user.id())
+            .conversationId(conversation.id())
+            .agentId(agents.findByCode(WORKER).orElseThrow().id())
+            .parentExecutionId(origin.id())
+            .rootExecutionId(origin.id())
+            .profileName(WORKER)
+            .hermesRunId("run-detached-" + UUID.randomUUID())
+            .delegationKey("detached-" + UUID.randomUUID())
+            .costMode(CostMode.API)
+            .status(ExecutionStatus.RUNNING)
+            .startedAt(Instant.parse("2026-09-30T00:00:00Z"))
+            .build());
+
+        delegations.stopRunningChildrenOf(origin.id());
+
+        assertThat(stub().stopped()).contains(detached.hermesRunId());
+        assertThat(executions.findById(detached.id()).orElseThrow().status()).isEqualTo(ExecutionStatus.RUNNING);
+    }
+
+
+    @Test
     @DisplayName("이 서버가 돌리는 위임 자식에 전달 표시를 적은 뒤 그 자식이 SUCCEEDED 로 끝나도 전달 표시가 남는다")
     void keepsDeliveryMarkWhenRunningChildSucceedsAfterwards() throws Exception {
         stub().willAnswer(command -> completed(command, "늦게 끝난 답"));
