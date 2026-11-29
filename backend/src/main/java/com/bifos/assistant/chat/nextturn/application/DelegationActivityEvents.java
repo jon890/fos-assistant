@@ -32,7 +32,7 @@ final class DelegationActivityEvents {
         ConnectorToolName connector) {
         return new ChatEvent(TYPE, null, toolName, detail, conversationId, null, delegation.executionId(), null, null,
             phase, durationMs, failed, null, null, null, null, null, null, null, null, delegation, null, null, null,
-            connector);
+            connector, null);
     }
 
 
@@ -40,6 +40,6 @@ final class DelegationActivityEvents {
     static ChatEvent progress(UUID conversationId) {
         return new ChatEvent(PROGRESS_TYPE, null, null, null, conversationId, null, null, null, null,
             null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-            null);
+            null, null);
     }
 }

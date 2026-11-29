@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.chat.turn.application.dto.RoomNoticeLink;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.application.dto.NotificationCreated;
 import com.bifos.assistant.notification.domain.Notification;
@@ -67,7 +68,7 @@ public class RoomNotices {
      * @param answer 원래 답 전문
      */
     public void transfer(Long userId, String firstLine, String answer) {
-        write(userId, RoomLines.transferred(firstLine, answer), null);
+        write(userId, RoomLines.transferred(firstLine, answer), null, null);
     }
 
 
@@ -82,7 +83,7 @@ public class RoomNotices {
             String body = notification.body() == null || notification.body().isBlank()
                 ? notification.title()
                 : notification.title() + "\n" + notification.body();
-            write(notification.userId(), body, notification.id());
+            write(notification.userId(), body, notification.id(), RoomNoticeLink.of(notification));
         } catch (RuntimeException ex) {
             log.warn("알림을 기본 대화에 줄로 남기지 못했다 notificationId={}", event.notificationId(), ex);
         }
@@ -109,7 +110,17 @@ public class RoomNotices {
     }
 
 
-    private void write(Long userId, String content, Long notificationId) {
+    /** 줄의 {@code system} 사건이다. 알림 줄이면 그 알림의 갈 곳을 함께 실어 화면이 이력을 다시 읽지 않고도 링크를 그린다. */
+    private static ChatEvent lineEvent(Conversation room, ChatMessage message, RoomNoticeLink notice) {
+        if (notice == null) {
+            return ChatEvent.system(room.publicId(), message.id(), message.content());
+        }
+        return new ChatEvent("system", message.content(), null, null, room.publicId(), message.id(), null, null, null, null,
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, notice);
+    }
+
+
+    private void write(Long userId, String content, Long notificationId, RoomNoticeLink notice) {
         try {
             TransactionTemplate fresh = new TransactionTemplate(transactionManager);
             fresh.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -117,8 +128,7 @@ public class RoomNotices {
                 notificationId == null
                     ? ChatMessage.fromSystem(room.id(), content, clock.instant())
                     : ChatMessage.fromNotification(room.id(), content, notificationId, clock.instant()))));
-            saved.ifPresent(message -> rooms.find(userId).ifPresent(room -> hub.publish(
-                room.id(), ChatEvent.system(room.publicId(), message.id(), message.content()))));
+            saved.ifPresent(message -> rooms.find(userId).ifPresent(room -> hub.publish(room.id(), lineEvent(room, message, notice))));
         } catch (RuntimeException ex) {
             log.warn("기본 대화에 줄을 남기지 못했다 userId={} notificationId={}", userId, notificationId, ex);
         }

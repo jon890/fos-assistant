@@ -15,6 +15,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 기본 비서와 늘 이어지는 대화방을 찾고 만든다(docs/features/agent-team/spec.md 의 REQ8). 규칙은 {@code docs/features/agent-team.md}
@@ -32,6 +35,7 @@ public class RoomConversations {
 
     private final ConversationRepository conversations;
     private final PrimaryAgents primaryAgents;
+    private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
     /**
@@ -51,19 +55,26 @@ public class RoomConversations {
     /**
      * 요청자의 대화방을 찾고, 없으면 기본 비서로 만든다. 지난 대화를 옮겨 오지 않아 처음 열면 빈 방이다(spec DECISION24).
      *
+     * <p>찾기와 만들기는 잠금 안의 새 트랜잭션이라 잠금을 풀기 전에 커밋된다. 예약 발화 준비나 알림 줄 쓰기처럼 부르는 쪽 트랜잭션이 길어도
+     * 다음 요청이 커밋되지 않은 방을 못 보고 하나 더 만들지 않는다.
+     *
      * @throws ApiException {@code AGENT_NOT_FOUND}. 대화방이 없고 기본 비서도 없다
      */
     public Conversation findOrCreate(CurrentUser user) {
         ReentrantLock lock = locks.computeIfAbsent(user.id(), key -> new ReentrantLock());
         lock.lock();
         try {
-            Optional<Conversation> existing = find(user.id());
-            if (existing.isPresent()) {
-                return existing.get();
-            }
-            Agent primary = primaryAgents.of(user)
-                .orElseThrow(() -> new ApiException(ErrorCode.AGENT_NOT_FOUND, "this user has no primary assistant"));
-            return conversations.save(Conversation.startedForRoom(user.id(), TITLE, primary.id(), clock.instant()));
+            TransactionTemplate fresh = new TransactionTemplate(transactionManager);
+            fresh.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            return fresh.execute(status -> {
+                Optional<Conversation> existing = find(user.id());
+                if (existing.isPresent()) {
+                    return existing.get();
+                }
+                Agent primary = primaryAgents.of(user)
+                    .orElseThrow(() -> new ApiException(ErrorCode.AGENT_NOT_FOUND, "this user has no primary assistant"));
+                return conversations.save(Conversation.startedForRoom(user.id(), TITLE, primary.id(), clock.instant()));
+            });
         } finally {
             lock.unlock();
         }

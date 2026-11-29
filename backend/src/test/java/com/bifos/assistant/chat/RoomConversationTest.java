@@ -43,14 +43,18 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 기본 비서와 늘 이어지는 대화방과 날짜별 요약을 본다(docs/features/agent-team/spec.md 의 REQ8, REQ9).
@@ -109,6 +113,9 @@ class RoomConversationTest {
     @Autowired
     TurnCancellation turns;
 
+    @Autowired
+    TransactionTemplate transactions;
+
     private final List<AllowedPerson> savedPeople = new ArrayList<>();
     private final AtomicInteger answers = new AtomicInteger();
     private final AtomicBoolean summaryFails = new AtomicBoolean();
@@ -164,6 +171,36 @@ class RoomConversationTest {
             .extracting(Conversation::id)
             .as("지난 대화는 목록에 그대로 있고 대화방은 없다")
             .containsExactly(older);
+    }
+
+
+    @Test
+    @DisplayName("부르는 쪽 트랜잭션이 아직 커밋되지 않아도 대화방은 잠금 안에서 커밋되어, 함께 찾은 다른 요청이 하나 더 만들지 않는다")
+    void roomIsCommittedBeforeLockRelease() throws Exception {
+        CountDownLatch created = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicLong firstId = new AtomicLong();
+        Thread holder = new Thread(() -> transactions.executeWithoutResult(status -> {
+            firstId.set(rooms.findOrCreate(dad).id());
+            created.countDown();
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        }));
+        holder.start();
+        try {
+            assertThat(created.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(rooms.findOrCreate(dad).id()).as("바깥 트랜잭션이 열린 채 찾은 대화방").isEqualTo(firstId.get());
+        } finally {
+            release.countDown();
+            holder.join();
+        }
+        assertThat(conversations.findAll().stream()
+            .filter(conversation -> conversation.userId().equals(dad.id()))
+            .filter(conversation -> conversation.purpose() == ConversationPurpose.ROOM))
+                .hasSize(1);
     }
 
 

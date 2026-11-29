@@ -97,3 +97,52 @@ test("옮긴 줄은 첫 줄과 「펼쳐 보기」 로, 알림 줄은 갈 곳 �
   // 옮긴 줄과 알림 줄이 답 뒤에 와도 그 답은 다시 만들 수 있다
   await expect(page.getByTestId("assistant-message").last().getByRole("button", { name: "답 다시 만들기" })).toBeVisible();
 });
+
+test("대화 단위 SSE 로 온 알림 줄은 이력을 다시 읽기 전에도 갈 곳 링크가 있고 직전 답의 다시 만들기가 남는다", async ({
+  page,
+}, testInfo) => {
+  await signInAsNewPerson(page, testInfo);
+  await page.goto("/");
+  await expect(page).toHaveURL(CONVERSATION_URL);
+  const roomId = new URL(page.url()).pathname.split("/").at(-1)!;
+  const composer = page.getByRole("textbox", { name: "메시지" });
+  await composer.fill("오늘 할 일 알려 줘");
+  await composer.press("Enter");
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+
+  let firstMessagesServed!: () => void;
+  const messagesServed = new Promise<void>((resolve) => {
+    firstMessagesServed = resolve;
+  });
+  await page.route(`**/api/chat/conversations/${roomId}/messages`, async (route: Route) => {
+    await route.continue();
+    firstMessagesServed();
+  });
+  let requests = 0;
+  await page.route(`**/api/chat/conversations/${roomId}/events`, async (route: Route) => {
+    requests += 1;
+    if (requests === 1) {
+      await messagesServed;
+      const event = {
+        type: "system",
+        conversationId: roomId,
+        messageId: 9_000_000_020,
+        text: "Gmail 다시 연결이 필요해요",
+        notice: { kind: "CONNECTOR_RECONNECT_REQUIRED", targetType: "CONNECTIONS", targetId: null },
+      };
+      await route.fulfill({
+        status: 200,
+        headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
+        body: `data: ${JSON.stringify(event)}\n\n`,
+      });
+      return;
+    }
+    await new Promise(() => {});
+  });
+  await page.reload();
+
+  await expect(page.getByTestId("room-notice-link")).toHaveAttribute("href", "/connections");
+  await expect(
+    page.getByTestId("assistant-message").last().getByRole("button", { name: "답 다시 만들기" }),
+  ).toBeVisible();
+});

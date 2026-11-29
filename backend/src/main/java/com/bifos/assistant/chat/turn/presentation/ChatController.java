@@ -31,7 +31,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ArtifactView;
-import com.bifos.assistant.chat.turn.presentation.ChatDtos.NoticeLink;
+import com.bifos.assistant.chat.turn.application.dto.RoomNoticeLink;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.AttachmentView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ChooseModelTierRequest;
@@ -370,7 +370,7 @@ public class ChatController {
         MentionMarks mentions = chat.mentionMarks(user, number);
         Map<Long, String> nativeStatuses = noticeStatuses.byNotice(number);
         Map<Long, ChatMessage> byId = history.stream().collect(Collectors.toMap(ChatMessage::id, it -> it));
-        Map<Long, NoticeLink> links = noticeLinks(user, history);
+        Map<Long, RoomNoticeLink> links = noticeLinks(user, history);
         return history.stream()
             .map(it -> new MessageView(
                 it.id(),
@@ -415,12 +415,12 @@ public class ChatController {
 
 
     /** 알림 줄마다 그 알림의 종류와 갈 곳이다. 알림이 보관 기간으로 지워졌거나 남의 것이면 빠져 글만 보인다. */
-    private Map<Long, NoticeLink> noticeLinks(CurrentUser user, List<ChatMessage> history) {
+    private Map<Long, RoomNoticeLink> noticeLinks(CurrentUser user, List<ChatMessage> history) {
         Set<Long> ids = history.stream().map(ChatMessage::notificationId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, NoticeLink> links = new HashMap<>();
+        Map<Long, RoomNoticeLink> links = new HashMap<>();
         notifications.byIds(ids).values().stream()
             .filter(notification -> notification.userId().equals(user.id()))
-            .forEach(notification -> links.put(notification.id(), NoticeLink.of(notification)));
+            .forEach(notification -> links.put(notification.id(), RoomNoticeLink.of(notification)));
         return links;
     }
 
