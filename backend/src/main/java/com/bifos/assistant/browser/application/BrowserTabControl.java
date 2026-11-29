@@ -143,7 +143,7 @@ public class BrowserTabControl {
             if (read.status() != PageReadStatus.OK) {
                 return read;
             }
-            if (read.shotUnsafe()) {
+            if (read.shotUnsafe() || !framesReadable(connection.send("Page.getFrameTree", Map.of()).join().path("frameTree"), readable)) {
                 return PageRead.failed(PageReadStatus.SECRET_VISIBLE);
             }
             String data = connection.send("Page.captureScreenshot", Map.of("format", "jpeg", "quality", SCREENSHOT_QUALITY))
@@ -153,6 +153,21 @@ public class BrowserTabControl {
             }
             return data.length() > MAX_SCREENSHOT_BASE64 ? PageRead.failed(PageReadStatus.TOO_LARGE) : PageRead.image(read.site(), data);
         });
+    }
+
+
+    /**
+     * 끼워진 화면들이 지금 있는 주소가 모두 읽어도 되는 주소인가. 페이지가 꾸미지 못하는 CDP 의 frame 주소라, 끼운 뒤 다른 곳으로 옮겨 간 화면도
+     * 잡는다. 빈 화면({@code about:blank}, {@code about:srcdoc})은 끼운 문서와 같은 출처라 읽기 식이 안을 본다.
+     */
+    static boolean framesReadable(JsonNode tree, Predicate<String> readable) {
+        for (JsonNode child : tree.path("childFrames")) {
+            String url = child.path("frame").path("url").asString("");
+            if (!(url.equals("about:blank") || url.equals("about:srcdoc") || readable.test(url)) || !framesReadable(child, readable)) {
+                return false;
+            }
+        }
+        return true;
     }
 
 

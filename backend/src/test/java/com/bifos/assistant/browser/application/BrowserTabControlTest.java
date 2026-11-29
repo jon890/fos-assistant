@@ -423,6 +423,23 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("끼운 뒤 막는 사이트로 옮겨 간 화면은 CDP 의 frame 주소로 잡아 찍지 않는다")
+    void screenshotRefusesFrameThatMovedToBlockedSite() {
+        ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
+            SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://mail.example.com/pay\"]")));
+        ownerCdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"},\"childFrames\":[{\"frame\":"
+            + "{\"id\":\"F2\",\"url\":\"about:blank\"},\"childFrames\":[{\"frame\":{\"id\":\"F3\",\"url\":\"https://pay.tosspayments.com/card\"}}]}]}}");
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
+        assertThat(ownerCdp.sent("Page.captureScreenshot")).isEmpty();
+
+        ownerCdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"},\"childFrames\":[{\"frame\":"
+            + "{\"id\":\"F2\",\"url\":\"https://maps.example.com/embed\"}}]}}");
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.OK);
+    }
+
+
+    @Test
     @DisplayName("관리자가 더한 사이트가 끼워진 화면도 찍지 않고, 상한보다 큰 사진은 버린다")
     void screenshotRefusesGroupBlockedFrameAndLargeImage() {
         groupBlocks("{\"version\":1,\"sites\":[\"widget.example\"]}");

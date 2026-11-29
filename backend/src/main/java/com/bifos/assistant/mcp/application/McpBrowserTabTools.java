@@ -60,7 +60,7 @@ public class McpBrowserTabTools {
         PageReadStatus.UNKNOWN_TAB, "지금 목록에 없는 탭이다. 다른 작업이 쓰는 탭일 수 있다.",
         PageReadStatus.BLOCKED_SITE, "읽지 않는 사이트다(금융, 본인 인증, 계정·비밀번호 화면, 관리자가 막은 사이트나 공개 웹 주소가 아닌 탭). 사용자가 직접 본다.",
         PageReadStatus.PAGE_CHANGED, "읽는 사이 탭이 다른 페이지로 갔다. 읽은 것을 버렸다.",
-        PageReadStatus.SECRET_VISIBLE, "인증번호·카드 칸에 값이 보이거나 결제·로그인처럼 막는 사이트의 화면이 끼워져 있어 사진을 찍지 않았다.",
+        PageReadStatus.SECRET_VISIBLE, "인증번호·카드 칸에 값이 보이거나, 결제·로그인처럼 막는 사이트나 안을 볼 수 없는 화면이 끼워져 있어 사진을 찍지 않았다.",
         PageReadStatus.TOO_LARGE, "화면 사진이 너무 커서 버렸다. browser_page_read 로 글을 읽는다.");
     /** 한 카드로 닫을 탭 수의 상한이다(design DECISION9). */
     public static final int MAX_CLOSE = 20;

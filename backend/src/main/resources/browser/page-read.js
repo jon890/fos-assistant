@@ -122,15 +122,17 @@
   // 사진을 찍어도 되는지 본다(「PR4 화면 사진」). 사진은 끼워진 화면(iframe)과 shadow DOM 까지 담으므로 그 안도 본다.
   // 비밀번호 칸이 아닌 비밀 칸(인증번호·카드 칸)에 값이 있는지만 보고 값은 돌려주지 않는다. 안을 볼 수 없는 다른 출처의 끼워진 화면은
   // 주소(frames)를 돌려주어 서버가 탭 주소와 같은 판정을 한다
-  const TEXT_TYPES = ["text", "tel", "number", "email", "search", "url", ""];
+  // 브라우저가 정리한 종류(el.type)로 본다. 모르는 type 값은 text 로 바뀐다
+  const TEXT_TYPES = ["text", "tel", "number", "email", "search", "url"];
   const frames = [];
   let secretFilled = false;
   let framesTruncated = false;
   const inspect = (root, depth) => {
     for (const el of root.querySelectorAll("*")) {
       if (el.shadowRoot && depth < 5) inspect(el.shadowRoot, depth + 1);
+      else if (el.shadowRoot) framesTruncated = true;
       const tag = el.tagName.toLowerCase();
-      if (tag === "input" && TEXT_TYPES.includes((el.getAttribute("type") || "").toLowerCase()) && el.value !== "" && visible(el)
+      if (tag === "input" && TEXT_TYPES.includes(el.type) && el.value !== "" && visible(el)
         && reasonOf(el, "input", labelOf(el, "input")) === "secret") secretFilled = true;
       if ((tag === "iframe" || tag === "frame") && visible(el)) {
         let inner = null;
@@ -139,8 +141,9 @@
         } catch (ignored) {
           inner = null;
         }
+        // 다섯 겹보다 깊거나 50개를 넘으면 다 보지 못했으므로 잘렸다고 알려 찍지 않게 한다
         if (inner && depth < 5) inspect(inner, depth + 1);
-        else if (frames.length < 50) frames.push(String(el.src || ""));
+        else if (!inner && frames.length < 50) frames.push(String(el.src || ""));
         else framesTruncated = true;
       }
     }
