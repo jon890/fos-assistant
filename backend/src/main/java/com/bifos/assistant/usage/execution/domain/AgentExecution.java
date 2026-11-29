@@ -134,6 +134,13 @@ public class AgentExecution {
     @Column(name = "unattended", nullable = false, insertable = false, updatable = false)
     private boolean unattended;
 
+    /** 맡긴 실행의 마지막 중간 안내와 그 key. 암호문일 수 있어 {@code ExecutionProgress} 의 쿼리로만 쓰고 읽는다. */
+    @Column(name = "progress_line", length = 1024, insertable = false, updatable = false)
+    private String progressLine;
+
+    @Column(name = "progress_key_id", insertable = false, updatable = false)
+    private Long progressKeyId;
+
     @Column(name = "input_tokens")
     private Long inputTokens;
 
@@ -264,12 +271,7 @@ public class AgentExecution {
     }
 
 
-    /**
-     * 이 실행이 속한 실행 트리의 루트 번호다.
-     *
-     * <p>루트 자신은 {@code rootExecutionId} 가 비어 있으므로 자기 번호를 쓴다. 자식을 열 때와 위임 실행을 물을 때
-     * 같은 규칙으로 트리를 정한다.
-     */
+    /** 실행 트리의 루트 번호다. 루트 자신은 {@code rootExecutionId} 가 비어 자기 번호다. 자식을 열 때와 위임을 물을 때 같은 규칙이다. */
     public Long treeRootId() {
         return rootExecutionId == null ? id : rootExecutionId;
     }
@@ -386,8 +388,7 @@ public class AgentExecution {
 
     /** 이미 토큰을 적은 실행의 상태만 CANCELLED 로 옮긴다. */
     public void markCancelled(Instant finishedAt) {
-        // Chief 가 끝난 뒤 자식 단계에서 취소될 수 있다. 그 경우 Chief 자신의 소요 시간과
-        // 토큰·비용은 이미 확정됐으므로 상태만 바꾼다.
+        // Chief 가 끝난 뒤 자식 단계에서 취소되면 Chief 의 소요 시간과 토큰·비용은 확정됐으므로 상태만 바꾼다.
         if (this.finishedAt == null) {
             this.finishedAt = finishedAt;
             this.latencyMs = finishedAt.toEpochMilli() - startedAt.toEpochMilli();

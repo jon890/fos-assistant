@@ -33,6 +33,7 @@ export type Props = Pick<
   | "error"
   | "observing"
   | "approvalRefresh"
+  | "taskPulse"
   | "pending"
   | "pendingBusy"
   | "draft"

@@ -110,6 +110,8 @@ export function useConversationSessionState({
   const [pendingBusy, setPendingBusy] = useState(false);
   /** 승인 줄을 다시 읽게 하는 값이다. `approval` 사건과 알림 줄을 받을 때 올린다 */
   const [approvalRefresh, setApprovalRefresh] = useState(0);
+  /** 맡긴 일 카드를 다시 읽게 하는 값이다. 맡긴 실행의 도구 사건과 중간 안내 알림(`task_progress`)이 올린다(spec mobile-default-chat REQ8) */
+  const [taskPulse, setTaskPulse] = useState(0);
   // 답이 새로 저장되거나 turn 이 끝나면(`sending` 이 거짓이 되면) 그 답의 기억 기록과 참고한 기억을 다시 읽는다.
   const memoryCaptureKey = `${sending}:${turns
     .filter((turn) => turn.role === "ASSISTANT")
@@ -207,6 +209,8 @@ export function useConversationSessionState({
     setPendingBusy,
     approvalRefresh,
     setApprovalRefresh,
+    taskPulse,
+    setTaskPulse,
     memoryCaptureKey,
     memoryCaptures,
     memoryUses,

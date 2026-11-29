@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { readTasks } from "@/lib/handoff-api";
 import type { TaskCard } from "@/lib/task-card";
 
@@ -90,4 +97,30 @@ export function useConversationTasks(
     closeNotice,
     firstNeeding: needing[0] ?? null,
   };
+}
+
+/** 맡긴 일 카드를 다시 읽기 전에 사건을 모으는 시간이다 */
+const TASK_PULSE_MS = 1000;
+
+/**
+ * 맡긴 일 카드의 한 줄이 바뀌었을 수 있다는 알림을 모아 `setTaskPulse` 를 한 번 올리는 함수를 낸다(spec mobile-default-chat REQ8).
+ * 맡긴 실행의 도구 사건이 몰려 와도 1초에 한 번만 카드를 다시 읽는다.
+ */
+export function useTaskPulse(
+  setTaskPulse: Dispatch<SetStateAction<number>>,
+): () => void {
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(
+    () => () => {
+      if (timer.current !== undefined) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+  return useCallback(() => {
+    if (timer.current !== undefined) return;
+    timer.current = window.setTimeout(() => {
+      timer.current = undefined;
+      setTaskPulse((count) => count + 1);
+    }, TASK_PULSE_MS);
+  }, [setTaskPulse]);
 }

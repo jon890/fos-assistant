@@ -16,6 +16,7 @@ import java.util.UUID;
  * @param approvalIds 카드 안에 보일 기다리는 승인 줄의 공개 번호
  * @param resultMessageId 끝난 카드의 「결과 보기」 가 갈 메시지. 결과 도착 알림 줄로 왔을 때만 찬다
  * @param resultExecutionId 끝난 카드의 「결과 보기」 가 갈 답의 실행 번호. {@code resultMessageId} 가 없을 때 찬다
+ * @param progress 진행 중이거나 확인 필요인 카드의 한 줄. 끝난 카드이거나 안내도 도구도 없으면 null
  */
 public record TaskCardView(
     Long taskId,
@@ -26,5 +27,6 @@ public record TaskCardView(
     List<UUID> handoffIds,
     List<UUID> approvalIds,
     Long resultMessageId,
-    Long resultExecutionId) {
+    Long resultExecutionId,
+    TaskCardProgress progress) {
 }

@@ -6,12 +6,14 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegatedRunActivity;
+import com.bifos.assistant.chat.nextturn.application.dto.DelegatedRunProgress;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
+import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -40,6 +42,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>연결 도구의 내용은 스트림을 열 때 넘기는 {@link ToolDetailScope} 가 가린다(ADR-047, ADR-083). 도구 사건은 대화 화면의 도는 답에
  * 그리도록 {@link DelegatedRunActivity} 로도 알린다. 받는 쪽이 직접 위임인지 가른다.
  *
+ * <p>중간 안내({@code message.interim})는 실행 사건으로 남기지 않고, 마지막 한 줄만 실행 줄에 적어 맡긴 일 카드가 읽는다
+ * ({@link ExecutionProgress}). 적은 뒤 {@link DelegatedRunProgress} 로 알려 열린 화면이 카드를 다시 읽는다.
+ *
  * <p>사건은 관측용이다. 저장이나 스트림이 실패해도 실행은 그대로 이어지고 관측 상태만 불완전으로 남는다.
  */
 @Component
@@ -55,6 +60,7 @@ public class ChildRunEvents {
     private final BrowserToolSites browserSites;
     private final ExecutionRecorder executions;
     private final ExecutionEventRecorder eventRecorder;
+    private final ExecutionProgress progress;
     private final ExecutionEventRepository executionEvents;
     private final BackgroundTasks backgroundTasks;
     private final ApplicationEventPublisher events;
@@ -265,7 +271,9 @@ public class ChildRunEvents {
             if (recording.closed && !acceptsLateTool(recording, kind, pending)) {
                 return;
             }
-            boolean stored = store(recording, sequence -> eventRecorder.record(recording.execution, event, sequence));
+            boolean interim = kind == RunEventKind.MESSAGE_INTERIM;
+            // 중간 안내는 실행 사건으로 남기지 않는다. 잠금 밖에서 마지막 한 줄만 실행 줄에 적는다.
+            boolean stored = !interim && store(recording, sequence -> eventRecorder.record(recording.execution, event, sequence));
             if (stored && callId != null && !callId.isBlank() && callId.length() <= ExecutionEvent.TOOL_CALL_ID_LIMIT) {
                 if (kind == RunEventKind.TOOL_STARTED) {
                     recording.pendingTools.merge(callId, 1, Integer::sum);
@@ -273,9 +281,13 @@ public class ChildRunEvents {
                     recording.pendingTools.put(callId, pending == null ? 0 : pending - 1);
                 }
             }
-            if (recording.closed && !stored) {
+            if (recording.closed && !stored && !interim) {
                 return;
             }
+        }
+        if (kind == RunEventKind.MESSAGE_INTERIM) {
+            recordProgress(recording.execution, event, conversationId);
+            return;
         }
         if (conversationId != null && (kind == RunEventKind.TOOL_STARTED || kind == RunEventKind.TOOL_COMPLETED)) {
             AgentExecution execution = recording.execution;
@@ -284,6 +296,18 @@ public class ChildRunEvents {
             } catch (RuntimeException ex) {
                 log.warn("맡긴 실행의 도구 사건을 화면에 알리지 못했다 executionId={}", execution.id(), ex);
             }
+        }
+    }
+
+
+    /** 중간 안내의 마지막 한 줄을 적고 화면에 알린다. 실패해도 실행과 다른 사건 기록은 이어진다. */
+    private void recordProgress(AgentExecution execution, RunEvent event, Long conversationId) {
+        try {
+            if (progress.record(execution, event.text()) && conversationId != null) {
+                events.publishEvent(new DelegatedRunProgress(conversationId, execution.id()));
+            }
+        } catch (RuntimeException ex) {
+            log.warn("맡긴 실행의 중간 안내를 남기지 못했다 executionId={}", execution.id(), ex);
         }
     }
 

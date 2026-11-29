@@ -42,6 +42,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
+import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.orchestration.application.ChildRunEvents;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import org.springframework.context.ApplicationEventPublisher;
@@ -120,6 +121,7 @@ class AgentRunnerSubmitFailureTest {
                 new BrowserToolSites(),
                 executions,
                 mock(ExecutionEventRecorder.class),
+                mock(ExecutionProgress.class),
                 mock(ExecutionEventRepository.class),
                 mock(BackgroundTasks.class),
                 mock(ApplicationEventPublisher.class),

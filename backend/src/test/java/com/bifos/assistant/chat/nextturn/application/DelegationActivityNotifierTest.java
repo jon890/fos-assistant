@@ -12,6 +12,7 @@ import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegatedRunActivity;
+import com.bifos.assistant.chat.nextturn.application.dto.DelegatedRunProgress;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.DelegationLines;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
@@ -74,6 +75,28 @@ class DelegationActivityNotifierTest {
         notifier.onActivity(new DelegatedRunActivity(CONVERSATION_ID, 30L, CHILD_ID, tool(RunEventKind.TOOL_STARTED, "web_search", "운동화")));
 
         verify(hub, never()).publish(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("직접 맡긴 실행의 중간 안내가 적히면 글 없이 task_progress 만 보내고, 손자 위임은 보내지 않는다")
+    void publishesProgressPingForDirectDelegation() {
+        Conversation conversation = mock(Conversation.class);
+        when(conversation.publicId()).thenReturn(PUBLIC_ID);
+        when(conversations.findById(CONVERSATION_ID)).thenReturn(Optional.of(conversation));
+        when(lines.directDelegation(CHILD_ID)).thenReturn(Optional.of(LINE));
+        when(lines.directDelegation(99L)).thenReturn(Optional.empty());
+
+        notifier.onProgress(new DelegatedRunProgress(CONVERSATION_ID, CHILD_ID));
+        notifier.onProgress(new DelegatedRunProgress(CONVERSATION_ID, 99L));
+
+        ArgumentCaptor<ChatEvent> sent = ArgumentCaptor.forClass(ChatEvent.class);
+        verify(hub).publish(eq(CONVERSATION_ID), sent.capture());
+        ChatEvent event = sent.getValue();
+        assertThat(event.type()).isEqualTo("task_progress");
+        assertThat(event.conversationId()).isEqualTo(PUBLIC_ID);
+        assertThat(event.text()).isNull();
+        assertThat(event.executionId()).isNull();
     }
 
 
