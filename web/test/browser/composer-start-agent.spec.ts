@@ -93,14 +93,17 @@ test("새 대화에서 보내면 기본 비서의 대화가 시작되고 머리 
   }
 });
 
-test("「＋」 를 누르면 메뉴 없이 사진을 고르는 창이 바로 열리고 고른 사진이 붙는다", async ({ page }, testInfo) => {
+test("「＋」 메뉴의 「사진」 을 누르면 사진을 고르는 창이 열리고 고른 사진이 붙는다", async ({ page }, testInfo) => {
   await narrowOnMobile(page, testInfo);
   await page.goto("/new");
   await waitForStartComposer(page);
 
+  await page.getByTestId("composer-shell").getByRole("button", { name: "사진 첨부" }).click();
+  // 손가락으로 쓰지 않는 기기에는 「카메라」 가 없다(spec DECISION26).
+  await expect(page.getByRole("menuitem")).toHaveText(["사진"]);
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
-    page.getByTestId("composer-shell").getByRole("button", { name: "사진 첨부" }).click(),
+    page.getByRole("menuitem", { name: "사진" }).click(),
   ]);
   expect(chooser.isMultiple()).toBe(true);
   await chooser.setFiles([
@@ -116,6 +119,43 @@ test("「＋」 를 누르면 메뉴 없이 사진을 고르는 창이 바로 �
   await expect(page.getByTestId("attachment-previews").locator("> div")).toHaveCount(1);
   await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
   await expect(page.getByRole("menu")).toHaveCount(0);
+});
+
+test.describe("터치 기기", () => {
+  test.use({ hasTouch: true });
+
+  test("「＋」 메뉴에 「사진」 과 「카메라」 가 있고 「카메라」 는 사진을 찍는 입력을 열어 찍은 사진이 붙는다", async ({ page }, testInfo) => {
+    await narrowOnMobile(page, testInfo);
+    await page.goto("/new");
+    await waitForStartComposer(page);
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+
+    await page.getByTestId("composer-shell").getByRole("button", { name: "사진 첨부" }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["사진", "카메라"]);
+    const camera = page.getByTestId("camera-input");
+    await expect(camera).toHaveAttribute("capture", "environment");
+    await expect(camera).toHaveAttribute("accept", "image/*");
+
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("menuitem", { name: "카메라" }).click(),
+    ]);
+    expect(chooser.isMultiple()).toBe(false);
+    expect(await chooser.element().getAttribute("data-testid")).toBe("camera-input");
+    await chooser.setFiles([
+      {
+        name: "camera.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      },
+    ]);
+    await expect(page.getByTestId("attachment-previews").locator("> div")).toHaveCount(1);
+    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  });
 });
 
 test("에이전트 목록을 읽지 못하면 휴대폰 위 막대 가운데에 홈 링크가 그대로 있다", async ({ page }, testInfo) => {
