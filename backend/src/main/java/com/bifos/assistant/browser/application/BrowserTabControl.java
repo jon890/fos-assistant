@@ -31,6 +31,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -42,7 +43,7 @@ import tools.jackson.databind.JsonNode;
  * 에이전트가 그 사용자의 「내 브라우저」 에서 탭을 보고 열고 닫는다(docs/features/agent-browser/design.md 의 「PR1 도구」).
  *
  * <p>사용자 번호로만 브라우저를 고른다. 다른 사용자의 탭 번호를 받아도 그 사용자의 브라우저에서 찾지 못해 건너뛴다. 에이전트가 쥔 탭과 넘기기
- * 카드가 지키는 탭, 막는 사이트({@link BlockedSites})의 탭은 목록에서 빼고 닫지도 읽지도 않는다. 켜고 끄는 스위치의 판정은 부르는 쪽({@link BrowserAgentControl})이 한다. 예외 글과 결과에
+ * 카드가 지키는 탭, 막는 사이트({@link BlockedSites} 와 그룹이 더한 {@link BrowserSiteBlocks})의 탭은 목록에서 빼고 닫지도 읽지도 않는다. 켜고 끄는 스위치의 판정은 부르는 쪽({@link BrowserAgentControl})이 한다. 예외 글과 결과에
  * 탭 제목과 주소를 넣지 않는다.
  */
 @Slf4j
@@ -55,6 +56,10 @@ public class BrowserTabControl {
     /** 마디가 모두 숫자나 0x 16진수인 호스트다. 브라우저가 IP 로 읽는다. */
     /** 받는 호스트 모양이다. 괄호 든 IPv6 이거나 소문자 ASCII 이름이다. */
     private static final Pattern HOST = Pattern.compile("^(\\[[0-9a-f:.]+]|[a-z0-9._-]+)$");
+    /** 사진의 JPEG 품질이다. 글자를 읽을 수 있고 크기가 작은 값이다. */
+    private static final int SCREENSHOT_QUALITY = 70;
+    /** 사진의 base64 글자 수 상한이다. 약 2MB 다. */
+    static final int MAX_SCREENSHOT_BASE64 = 2 * 1024 * 1024 * 4 / 3;
     private static final Pattern NUMERIC = Pattern.compile("^(0x[0-9a-f]*|[0-9]+)(\\.(0x[0-9a-f]*|[0-9]+))*$");
 
     private final UserBrowserRepository repository;
@@ -66,6 +71,7 @@ public class BrowserTabControl {
     private final BrowserKeptTabs keptTabs;
     private final BrowserHumanHold holds;
     private final BrowserUsage usage;
+    private final BrowserSiteBlocks sites;
 
 
     /** 그 주소의 지문이다. 승인 카드와 실행이 같은 값을 쓴다. */
@@ -82,8 +88,9 @@ public class BrowserTabControl {
         }
         List<CdpTarget> pages = targets.list(running.get().cdp());
         Set<String> blocked = blocked(userId, running.get(), pages);
+        Predicate<String> blockedSite = sites.forUser(userId);
         return new BrowserTabs(true, pages.stream()
-            .filter(page -> !blocked.contains(page.id()) && !BlockedSites.blocked(page.url()))
+            .filter(page -> !blocked.contains(page.id()) && !blockedSite.test(page.url()))
             .toList());
     }
 
@@ -97,7 +104,7 @@ public class BrowserTabControl {
      */
     public String open(Long userId, String url) {
         requireWebAddress(url);
-        if (BlockedSites.blocked(url)) {
+        if (sites.forUser(userId).test(url)) {
             throw new IllegalArgumentException("browser tab url is a blocked site");
         }
         requireNotHeld(userId);
@@ -119,12 +126,52 @@ public class BrowserTabControl {
      * @throws IllegalStateException CDP 에 닿지 못했거나 읽기 식이 실패했다
      */
     public PageRead read(Long userId, String tabId) {
+        return onPage(userId, tabId, (connection, context, url, readable) -> readOn(connection, context, url, readable));
+    }
+
+
+    /**
+     * 그 탭의 보이는 영역을 JPEG 로 찍는다. 읽기({@link #read})와 같은 판정을 거친다. 비밀번호 칸이 아닌 비밀 칸에 값이 있으면 찍지 않는다
+     * (「PR4 화면 사진」). 찍은 뒤 탭 주소가 바뀌었으면 사진을 버린다. 사진은 {@link PageRead#image()} 에 담고 글과 요소는 비운다.
+     *
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * @throws IllegalStateException CDP 에 닿지 못했거나 식이 실패했다
+     */
+    public PageRead screenshot(Long userId, String tabId) {
+        return onPage(userId, tabId, (connection, context, url, readable) -> {
+            PageRead read = readOn(connection, context, url, readable);
+            if (read.status() != PageReadStatus.OK) {
+                return read;
+            }
+            if (read.secretFilled()) {
+                return PageRead.failed(PageReadStatus.SECRET_VISIBLE);
+            }
+            String data = connection.send("Page.captureScreenshot", Map.of("format", "jpeg", "quality", SCREENSHOT_QUALITY))
+                .join().path("data").asString("");
+            if (data.isEmpty()) {
+                throw new IllegalStateException("screenshot missing");
+            }
+            return data.length() > MAX_SCREENSHOT_BASE64 ? PageRead.failed(PageReadStatus.TOO_LARGE) : PageRead.image(read.site(), data);
+        });
+    }
+
+
+    /** 붙은 탭에서 하는 읽기 한 번이다. */
+    @FunctionalInterface
+    private interface PageWork {
+        PageRead run(CdpConnection connection, long context, String url, Predicate<String> readable);
+    }
+
+
+    /** 읽기와 사진이 함께 쓰는 판정과 연결이다. 붙기 전과 뒤에 탭이 읽어도 되는 탭인지 보고, 뒤에 주소가 바뀌었으면 결과를 버린다. */
+    private PageRead onPage(Long userId, String tabId, PageWork work) {
         requireNotHeld(userId);
         Optional<RunningBrowser> running = running(userId);
         if (running.isEmpty()) {
             return PageRead.failed(PageReadStatus.BROWSER_STOPPED);
         }
         URI cdp = running.get().cdp();
+        Predicate<String> readable = readable(userId);
         try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
             List<CdpTarget> pages = targets.list(cdp);
             Set<String> blocked = blocked(userId, running.get(), pages);
@@ -132,21 +179,21 @@ public class BrowserTabControl {
             if (page.isEmpty()) {
                 return PageRead.failed(PageReadStatus.UNKNOWN_TAB);
             }
-            if (!readableAddress(page.get().url())) {
+            if (!readable.test(page.get().url())) {
                 return PageRead.failed(PageReadStatus.BLOCKED_SITE);
             }
             PageRead read;
             try (CdpConnection connection = connector.connect(cdp, tabId, event -> {
             }, () -> {
             })) {
-                read = readOn(connection, isolatedContext(connection), page.get().url());
+                read = work.run(connection, isolatedContext(connection), page.get().url(), readable);
             } catch (CompletionException ex) {
                 throw new IllegalStateException("page read failed", ex);
             }
             String before = urlHash(page.get().url());
             boolean same = targets.list(cdp).stream().anyMatch(each -> each.id().equals(tabId) && urlHash(each.url()).equals(before));
             browsers.touch(userId);
-            return same && read.status() == PageReadStatus.OK ? read : PageRead.failed(PageReadStatus.PAGE_CHANGED);
+            return same || read.status() != PageReadStatus.OK ? read : PageRead.failed(PageReadStatus.PAGE_CHANGED);
         }
     }
 
@@ -168,10 +215,11 @@ public class BrowserTabControl {
             List<CdpTarget> pages = targets.list(cdp);
             Map<String, CdpTarget> byId = pages.stream().collect(Collectors.toMap(CdpTarget::id, Function.identity(), (a, b) -> a));
             Set<String> blocked = blocked(userId, running.get(), pages);
+            Predicate<String> blockedSite = sites.forUser(userId);
             int closed = 0;
             for (TabRef ref : refs) {
                 CdpTarget page = byId.get(ref.id());
-                if (page == null || blocked.contains(page.id()) || BlockedSites.blocked(page.url()) || !urlHash(page.url()).equals(ref.urlHash())) {
+                if (page == null || blocked.contains(page.id()) || blockedSite.test(page.url()) || !urlHash(page.url()).equals(ref.urlHash())) {
                     continue;
                 }
                 try {
@@ -203,10 +251,13 @@ public class BrowserTabControl {
     }
 
 
-    /** 그 공간에서 읽기 식을 한 번 돌린다. 식이 돈 주소가 읽어도 되는 주소가 아니면 {@link PageReadStatus#PAGE_CHANGED} 다. */
-    static PageRead readOn(CdpConnection connection, long context, String url) {
-        return PageReadScript.parse(evaluate(connection, context, PageReadScript.EXPRESSION), BlockedSites.host(url),
-            BrowserTabControl::readableAddress);
+    /**
+     * 그 공간에서 읽기 식을 한 번 돌린다. 식이 돈 주소가 {@code readable} 을 지나지 않으면 {@link PageReadStatus#PAGE_CHANGED} 다.
+     *
+     * @param readable {@link #readable(Long)} 이 만든 그 사용자의 판정
+     */
+    static PageRead readOn(CdpConnection connection, long context, String url, Predicate<String> readable) {
+        return PageReadScript.parse(evaluate(connection, context, PageReadScript.EXPRESSION), BlockedSites.host(url), readable);
     }
 
 
@@ -250,14 +301,17 @@ public class BrowserTabControl {
     }
 
 
-    /** 읽어도 되는 주소인가. 공개 웹 주소이고 막는 사이트가 아니다. */
-    static boolean readableAddress(String url) {
-        try {
-            requireWebAddress(url);
-        } catch (IllegalArgumentException ex) {
-            return false;
-        }
-        return !BlockedSites.blocked(url);
+    /** 그 사용자가 읽어도 되는 주소인지의 판정이다. 공개 웹 주소이고 기본 목록과 그 그룹이 더한 막는 사이트가 아니다. 한 동작에 한 번 만든다. */
+    Predicate<String> readable(Long userId) {
+        Predicate<String> blockedSite = sites.forUser(userId);
+        return url -> {
+            try {
+                requireWebAddress(url);
+            } catch (IllegalArgumentException ex) {
+                return false;
+            }
+            return !blockedSite.test(url);
+        };
     }
 
 

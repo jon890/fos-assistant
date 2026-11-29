@@ -1,5 +1,6 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
@@ -25,7 +26,7 @@ import org.mockito.Mockito;
 public final class TestAgentRuntimes {
 
     public static AgentRuntimes hermes(HermesRunsClient client, HermesRunEventStream stream) {
-        return new AgentRuntimes(List.of(new HermesAgentRuntime(client, stream)));
+        return new AgentRuntimes(List.of(new HermesAgentRuntime(client, stream, new BrowserToolSites())));
     }
 
 

@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.user.application.GroupSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -82,7 +84,7 @@ class BrowserPageActsTest {
         };
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         BrowserTabControl tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, cdp, agentTabs,
-            (userId, tab, since) -> false, holds, new BrowserUsage());
+            (userId, tab, since) -> false, holds, new BrowserUsage(), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)));
         acts = new BrowserPageActs(tabs, cdp, cdp, agentTabs, holds, new BrowserUsage(), mock(UserBrowserService.class));
     }
 

@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.BrowserUsage;
@@ -79,13 +80,16 @@ class UserBrowserControllerTest {
     @Autowired
     GroupSettingStore groupSettings;
 
+    @Autowired
+    BrowserSiteBlocks siteBlocks;
+
     private final List<String> containers = new ArrayList<>();
 
 
     @BeforeEach
     void setUp() {
         jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
+        jdbc.update("DELETE FROM group_setting WHERE setting_key IN ('BROWSER_AGENT_CONTROL', 'BROWSER_BLOCKED_SITES')");
         containers.clear();
         signIn(MEMBER);
     }
@@ -94,7 +98,7 @@ class UserBrowserControllerTest {
     @AfterEach
     void tearDown() {
         jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
+        jdbc.update("DELETE FROM group_setting WHERE setting_key IN ('BROWSER_AGENT_CONTROL', 'BROWSER_BLOCKED_SITES')");
         SecurityContextHolder.clearContext();
     }
 
@@ -214,6 +218,33 @@ class UserBrowserControllerTest {
 
 
     @Test
+    @DisplayName("관리자가 더한 막는 사이트는 호스트로 바꿔 저장하고, 맞지 않는 항목이 있으면 아무것도 바꾸지 않는다")
+    void letsAdminReplaceBlockedSites() throws Exception {
+        MockMvc mvc = mvc(true);
+        signIn(ADMIN);
+
+        mvc.perform(get("/api/v1/admin/browsers/blocked-sites"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.defaults[0]").value("kbstar.com"))
+            .andExpect(jsonPath("$.sites.length()").value(0));
+        mvc.perform(put("/api/v1/admin/browsers/blocked-sites").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"sites\":[\"https://Shop.Example.com/cart?x=1\",\"*.games.example\",\"shop.example.com\"]}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.sites.length()").value(2))
+            .andExpect(jsonPath("$.sites[0]").value("games.example"))
+            .andExpect(jsonPath("$.sites[1]").value("shop.example.com"));
+        mvc.perform(put("/api/v1/admin/browsers/blocked-sites").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"sites\":[\"ok.example\",\"localhost\"]}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_BLOCKED_SITE_INVALID.name()));
+        mvc.perform(get("/api/v1/admin/browsers/blocked-sites")).andExpect(jsonPath("$.sites.length()").value(2));
+
+        signIn(MEMBER);
+        mvc.perform(get("/api/v1/admin/browsers/blocked-sites")).andExpect(status().isForbidden());
+    }
+
+
+    @Test
     @DisplayName("일반 사용자는 관리자 경로에서 403 이다")
     void forbidsAdminPathsToMember() throws Exception {
         MockMvc mvc = mvc(true);
@@ -279,7 +310,7 @@ class UserBrowserControllerTest {
         BrowserAgentControl control = new BrowserAgentControl(service, repository, groupSettings, Clock.systemUTC(), transactions);
         return MockMvcBuilders.standaloneSetup(
             new UserBrowserController(service, currentUser, holds, control),
-            new UserBrowserAdminController(service, names, currentUser, control))
+            new UserBrowserAdminController(service, names, currentUser, control, siteBlocks))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }

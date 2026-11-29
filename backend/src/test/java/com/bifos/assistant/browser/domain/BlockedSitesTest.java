@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -32,5 +33,29 @@ class BlockedSitesTest {
         assertThat(BlockedSites.blocked("https://shopping.naver.com/")).isFalse();
         assertThat(BlockedSites.blocked("not a url")).isFalse();
         assertThat(BlockedSites.blocked(null)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("관리자가 더한 사이트도 그 호스트와 아래 호스트를 막는다")
+    void blocksExtraSites() {
+        assertThat(BlockedSites.blocked("https://m.games.example/play", List.of("games.example"))).isTrue();
+        assertThat(BlockedSites.blocked("https://notgames.example/", List.of("games.example"))).isFalse();
+        assertThat(BlockedSites.blocked("https://kbstar.com/", List.of())).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("관리자가 넣은 글은 소문자 호스트로 바꾸고, 호스트 이름이 아니면 받지 않는다")
+    void normalizesAdminInput() {
+        assertThat(BlockedSites.site(" https://Shop.Example.com:443/cart?x=1 ")).contains("shop.example.com");
+        assertThat(BlockedSites.site("*.games.example")).contains("games.example");
+        assertThat(BlockedSites.site("news.example.com/today")).contains("news.example.com");
+        assertThat(BlockedSites.site(".example.org.")).contains("example.org");
+        assertThat(BlockedSites.site("localhost")).isEmpty();
+        assertThat(BlockedSites.site("exa mple.com")).isEmpty();
+        assertThat(BlockedSites.site("example.com:8080")).isEmpty();
+        assertThat(BlockedSites.site("한국.example")).isEmpty();
+        assertThat(BlockedSites.site(null)).isEmpty();
     }
 }

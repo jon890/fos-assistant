@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -67,17 +68,26 @@ public class BrowserPageActs {
             if (page.isEmpty()) {
                 return new PageActResult(PageActStatus.UNKNOWN_TAB, 0);
             }
-            if (!BrowserTabControl.readableAddress(page.get().url())) {
+            Predicate<String> readable = tabs.readable(userId);
+            if (!readable.test(page.get().url())) {
                 return new PageActResult(PageActStatus.BLOCKED_SITE, 0);
             }
-            PageActResult result = run(userId, browser, page.get(), screen, steps, stop);
+            PageActResult result = run(userId, browser, page.get(), new Approved(screen, steps, stop), readable);
             browsers.touch(userId);
             return result;
         }
     }
 
 
-    private PageActResult run(Long userId, RunningBrowser browser, CdpTarget page, String screen, List<PageStep> steps, boolean stop) {
+    /** 승인 때의 화면 지문과 단계, 끝에 넘길지다. */
+    private record Approved(String screen, List<PageStep> steps, boolean stop) {
+    }
+
+
+    private PageActResult run(Long userId, RunningBrowser browser, CdpTarget page, Approved approved, Predicate<String> readable) {
+        String screen = approved.screen();
+        List<PageStep> steps = approved.steps();
+        boolean stop = approved.stop();
         AtomicBoolean taken = new AtomicBoolean();
         int done = 0;
         try (BrowserUsageHandle held = agentTabs.hold(browser.browser().id(), page.id());
@@ -94,7 +104,7 @@ public class BrowserPageActs {
                 }
                 // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 단계마다 새로 만든다
                 long context = BrowserTabControl.isolatedContext(connection);
-                PageRead now = BrowserTabControl.readOn(connection, context, page.url());
+                PageRead now = BrowserTabControl.readOn(connection, context, page.url(), readable);
                 Optional<Map<String, Object>> element = now.element(step.ref());
                 if (now.status() != PageReadStatus.OK || !now.screen().equals(screen) || element.isEmpty()
                     || Boolean.TRUE.equals(element.get().get("human_only"))) {
@@ -109,7 +119,7 @@ public class BrowserPageActs {
                 return new PageActResult(PageActStatus.TAKEN_OVER, done);
             }
             if (stop && steps.isEmpty() && !screen.equals(
-                BrowserTabControl.readOn(connection, BrowserTabControl.isolatedContext(connection), page.url()).screen())) {
+                BrowserTabControl.readOn(connection, BrowserTabControl.isolatedContext(connection), page.url(), readable).screen())) {
                 // 넘기기만 하는 카드도 승인 때 화면인지 본다
                 return new PageActResult(PageActStatus.SCREEN_CHANGED, 0);
             }

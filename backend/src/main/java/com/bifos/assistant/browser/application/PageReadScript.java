@@ -126,7 +126,8 @@ final class PageReadScript {
         String text = value.path("text").asString("");
         return new PageRead(PageReadStatus.OK, site, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
-            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), elements));
+            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), elements),
+            !value.path("secret_filled").isBoolean() || value.path("secret_filled").asBoolean(), "");
     }
 
 

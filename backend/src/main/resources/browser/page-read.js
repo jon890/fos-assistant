@@ -1,6 +1,7 @@
 // 「내 브라우저」 탭의 보이는 글과 누를 수 있는 요소를 읽는다(docs/features/agent-browser/design.md 의 「PR2 페이지 읽기」).
 // CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 한 번 돌고 값을 돌려준다. 페이지 스크립트가 바꿔 끼운
 // 내장 함수를 쓰지 않는다. 화면을 바꾸지 않는다. 입력 칸의 값은 읽지 않는다. 편집기(contenteditable)의 글은 보이는 글이라 읽는다.
+// 사진을 찍기 전에도 이 식을 돌려 비밀 칸에 값이 있는지(secret_filled) 본다.
 // 사람만 할 요소(human_only)는 비밀번호 칸과 결제·게시·전송·삭제처럼 보이는 단추다. 판정은 이 글자 규칙뿐이라 넘치게 잡는다.
 // command 가 있으면 읽지 않고 그 요소 하나를 다룬다(「PR3 화면 묶음 조작」). 요소를 같은 차례로 다시 세어 ref 로 찾고, 종류와 이름이
 // 승인 때와 같고 사람만 할 요소가 아닐 때만 누르거나(click) 글자를 넣을 수 있게 초점을 옮긴다(focus). 글자는 서버가 CDP 로 넣는다.
@@ -116,7 +117,12 @@
     return { ok: document.activeElement === el, url: location.href };
   }
   const raw = ((document.body && document.body.innerText) || "").replace(/\n{3,}/g, "\n\n").trim();
+  // 비밀번호 칸이 아닌 비밀 칸(인증번호·카드 칸)에 값이 있는가. 값은 돌려주지 않는다. 사진은 그 값을 그대로 담으므로 찍지 않는다(「PR4 화면 사진」)
+  const secretFilled = Array.from(document.querySelectorAll("input:not([type=hidden])")).some((el) =>
+    kindOf(el) === "input" && (el.getAttribute("type") || "").toLowerCase() !== "password" && el.value !== "" && visible(el)
+      && reasonOf(el, "input", labelOf(el, "input")) === "secret");
   return {
+    secret_filled: secretFilled,
     url: location.href,
     title: (document.title || "").slice(0, 300),
     text: raw.slice(0, MAX_TEXT),

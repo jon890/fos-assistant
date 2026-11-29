@@ -1,5 +1,9 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.user.application.GroupSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -61,6 +65,9 @@ class BrowserTabControlTest {
     private final UserBrowserService browsers = mock(UserBrowserService.class);
     private final BrowserRuntime runtime = mock(BrowserRuntime.class);
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
+    private final AppUserRepository users = mock(AppUserRepository.class);
+    private final BrowserSiteBlocks siteBlocks = new BrowserSiteBlocks(groupSettings, users);
     private BrowserAgentTabs agentTabs;
     private BrowserTabControl control;
 
@@ -77,7 +84,7 @@ class BrowserTabControlTest {
         when(browsers.ensureRunning(OWNER)).thenReturn(new BrowserEndpoint(11L, OWNER_CDP));
         agentTabs = new BrowserAgentTabs(ownerCdp, Clock.systemUTC());
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
-            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage());
+            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), siteBlocks);
     }
 
 
@@ -191,7 +198,7 @@ class BrowserTabControlTest {
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
             (userId, tab, since) -> {
                 throw new IllegalStateException("down");
-            }, holds, new BrowserUsage());
+            }, holds, new BrowserUsage(), siteBlocks);
 
         assertThat(control.list(OWNER).tabs()).isEmpty();
     }
@@ -314,6 +321,90 @@ class BrowserTabControlTest {
         assertThat(control.read(OWNER, "A1").status()).isEqualTo(PageReadStatus.BROWSER_STOPPED);
         verify(browsers, never()).ensureRunning(anyLong());
         assertThat(ownerCdp.attached).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("관리자가 그룹에 더한 사이트는 기본 목록처럼 목록, 읽기, 닫기, 열기, 사진에서 모두 빠진다")
+    void groupBlockedSitesAreHiddenEverywhere() {
+        groupBlocks("{\"version\":1,\"sites\":[\"news.example.com\"]}");
+
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1");
+        assertThat(control.read(OWNER, "A2").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
+        assertThat(control.screenshot(OWNER, "A2").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
+        assertThat(control.close(OWNER, List.of(new TabRef("A2", BrowserTabControl.urlHash("https://news.example.com/")))))
+            .isEqualTo(new TabCloseResult(0, 1));
+        assertThatThrownBy(() -> control.open(OWNER, "https://m.news.example.com/today")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(ownerCdp.attached).isEmpty();
+        // 다른 그룹의 사용자에게는 막지 않는다
+        assertThat(control.list(OTHER).tabs()).extracting(CdpTarget::id).containsExactly("B1");
+    }
+
+
+    @Test
+    @DisplayName("관리자가 더한 목록을 읽지 못하면 모든 사이트를 막는다")
+    void unreadableGroupBlocksBlockEverything() {
+        groupBlocks("{\"version\":2,\"sites\":[]}");
+
+        assertThat(control.list(OWNER).tabs()).isEmpty();
+        assertThat(control.read(OWNER, "A1").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
+    }
+
+
+    @Test
+    @DisplayName("사진은 읽기와 같은 판정을 거쳐 보이는 영역을 JPEG 로 찍고 연결을 닫으며 사이트 이름만 담는다")
+    void screenshotsOwnTab() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", "\"elements_truncated\":false,\"secret_filled\":false"));
+        ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
+
+        PageRead shot = control.screenshot(OWNER, "A1");
+
+        assertThat(shot.status()).isEqualTo(PageReadStatus.OK);
+        assertThat(shot.image()).isEqualTo("/9j/AAA=");
+        assertThat(shot.site()).isEqualTo("mail.example.com");
+        assertThat(shot.text()).isEmpty();
+        assertThat(shot.elements()).isEmpty();
+        assertThat(ownerCdp.sent("Page.captureScreenshot").get(0).params()).containsEntry("format", "jpeg");
+        assertThat(ownerCdp.closedByUs("A1")).isTrue();
+        agentTabs.created(11L, "A1");
+        kept.add("A2");
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.screenshot(OWNER, "A2").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.screenshot(OWNER, "B1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+    }
+
+
+    @Test
+    @DisplayName("비밀 칸에 값이 있거나 판정이 없으면 찍지 않고, 찍는 사이 다른 페이지로 가면 사진을 버린다")
+    void screenshotRefusesSecretsAndDiscardsMovedPage() {
+        ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", "\"elements_truncated\":false,\"secret_filled\":true"));
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
+        assertThat(control.screenshot(OWNER, "A1").status()).isEqualTo(PageReadStatus.SECRET_VISIBLE);
+        assertThat(ownerCdp.sent("Page.captureScreenshot")).isEmpty();
+
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false", "\"elements_truncated\":false,\"secret_filled\":false"));
+        ownerCdp.onSend = () -> {
+            ownerCdp.pages.removeIf(page -> page.id().equals("A1"));
+            ownerCdp.pages.add(new CdpTarget("A1", "다른 곳", "https://mail.example.com/other"));
+        };
+        PageRead shot = control.screenshot(OWNER, "A1");
+        assertThat(shot.status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
+        assertThat(shot.image()).isEmpty();
+    }
+
+
+    /** 사용자 OWNER 는 그룹 1, OTHER 는 그룹 2 이고 그룹 1 에 그 막는 사이트 설정이 있다. */
+    private void groupBlocks(String json) {
+        AppUser owner = mock(AppUser.class);
+        when(owner.groupId()).thenReturn(1L);
+        AppUser other = mock(AppUser.class);
+        when(other.groupId()).thenReturn(2L);
+        when(users.findById(OWNER)).thenReturn(Optional.of(owner));
+        when(users.findById(OTHER)).thenReturn(Optional.of(other));
+        when(groupSettings.read(1L, GroupSetting.BROWSER_BLOCKED_SITES)).thenReturn(Optional.of(json));
+        when(groupSettings.read(2L, GroupSetting.BROWSER_BLOCKED_SITES)).thenReturn(Optional.empty());
     }
 
 
