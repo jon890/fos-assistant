@@ -28,23 +28,30 @@
 | --- | --- |
 | `chat.conversation` | 이어 쓸 수 있는 대화의 판정(`ConversationEntry`). 기본 대화와 평가 전용 사용자의 보통 대화만 참이다 |
 | `chat.turn` | 대화 없이 온 사람의 보내기를 기본 대화로 돌린다(`ChatTurnRouting`). 이름 바꾸기 거절. 예약 turn 과 브리핑 turn 앞의 날 바뀜 판정(`RoomContext` 를 부른다) |
-| `chat.room` | 기본 대화를 찾고 만드는 일(`RoomConversations`, 지금 것). 옮긴 줄과 알림 줄을 기본 대화에 적는 `RoomNotices`(새). 알림 생성 사건과 자동 답 저장 사건을 듣는다 |
-| `chat.nextturn` | 보관함 대화의 자동 turn 답이 저장되면 사건을 낸다(`DelegationWakeService`) |
+| `chat.room` | 기본 대화를 찾고 만드는 일(`RoomConversations`, 지금 것). 옮긴 줄과 알림 줄을 기본 대화에 적는 `RoomNotices`(새). 기본 대화가 없으면 만든다. 알림 생성 사건(`notification` 의 사건 값)을 듣는다 |
+| `chat.nextturn` | 보관함 대화의 자동 turn 답을 저장하면 `RoomNotices` 를 부른다(`DelegationWakeService`). 보관함 대화의 대기 줄을 보내지 않고 멈춘다 |
 | `connector.handoff` | 맡긴 일 카드(`DelegatedTaskCards`)에 보관함 대화의 기다리는 것을 더하고, (PR4) 카드 그만두기(`DelegatedTaskStop`, 새) |
+| `orchestration` | (PR4) 맡긴 실행 하나와 그 자손만 멈추는 `AgentDelegationService.stopSubtree`(새). (PR5) 브리핑 트리에서만 맡기기를 받는다. `EventToolGuard` 가 기본 대화에서 도는 브리핑 트리도 사건 실행 트리처럼 판정한다 |
 | `connector.approval` | (PR4) 그만두기가 부르는 「이 카드의 기다리는 승인을 거절로 닫기」. 거절은 지금 거절 길을 탄다 |
 | `connector.connection` | (PR2) 연결이 처음 준비되면 전문 에이전트를 만들어 붙이는 `ConnectorAutoSpecialist`(새). 만들기는 지금의 `SpecialistAgentCreator` 를 쓴다 |
-| `usecase`(새 최상위 패키지) | (PR1) 플러그인이 필요 없는 사례 목록, (PR2) 카탈로그의 사례와 사용자의 연결·바인딩으로 위·아래 묶음을 정한다. 읽기만 하고 쓰지 않는다 |
+| `usecase`(새 최상위 패키지) | (PR1) 플러그인이 필요 없는 사례 목록, (PR2) 카탈로그의 사례와 사용자의 연결·바인딩으로 위·아래 묶음을 정한다. 읽기만 하고 쓰지 않는다. 층 순서(`TopLevelPackageOrder.ORDER`)에서 `connector` 바로 뒤에 둔다 |
 | `hermes`(backend) | (PR2) 카탈로그의 `use_cases` 해석(`ConnectorCatalogDecoder`) |
 | 대시보드 plugin | (PR2) `assistant.json` 의 `use_cases` 검증과 카탈로그 노출(`connector_manifest.py`) |
-| `task` | (PR1) `TURN` 발화의 대화를 기본 대화로 정한다(`TaskRunStarter`). (PR5) `BRIEFING` 발화와 설정 API, 줄을 만드는 `BriefingSchedules`(새) |
-| `proactive.check` | (PR1) 살펴보기 답을 저장하면 사건을 낸다. 기본 대화를 읽으면 그 사용자의 열지 않은 보고를 연 것으로 적는다. (PR5) 계기 `BRIEFING`, 브리핑 지시와 결과 판정 |
-| `orchestration` | (PR5) `EventToolGuard` 가 기본 대화에서 도는 브리핑 트리도 사건 실행 트리처럼 판정한다 |
-| `mcp` | (PR5) 기억 바로 저장 판정이 브리핑 트리를 「사람이 묻지 않은 turn」 에서 뺀다(`McpMemoryRemember`, `TurnQuestions`) |
+| `task` | (PR1) `TURN` 발화의 대화를 기본 대화로 정한다(`TaskRunStarter`). turn 이 메시지를 남기기 전에 실패하면 실패 알림의 갈 곳을 작업으로 적는다(`TaskNotices`). (PR5) `BRIEFING` 발화와 설정 API, 줄을 만드는 `BriefingSchedules`(새, 첫 로그인 port `FirstSignInListener` 의 구현). 조용한 시간 판정(`ProactiveQuietHours`)을 브리핑에 넓힌다 |
+| `proactive.check` | (PR1) 살펴보기 답을 저장하면 `RoomNotices` 를 부른다. 기본 대화를 읽으면 그 사용자의 열지 않은 보고를 연 것으로 적는다. (PR5) 계기 `BRIEFING`, 브리핑 지시와 결과 판정, 브리핑 푸시. 조용한 시간은 지금 port(`CheckNotificationPolicy`)로 묻는다 |
+| `mcp` | (PR1) 옮긴 줄을 답장으로 집은 turn 이 있는 대화를 바깥 글을 읽은 대화로 본다. (PR5) 질문 없는 루트 실행 가운데 브리핑 루트를 `ProactiveCheckGuard` 로 걸러 「사람이 묻지 않은 turn」 에서 뺀다(`McpMemoryRemember`) |
 | `notification` | (PR5) 종류 `MORNING_BRIEFING`. 그 밖의 종류와 갈 곳은 바꾸지 않는다 |
 | web | 화면 틀, 설정 묶음, 보관함, 위 막대 한 줄, 맡긴 일 패널, 할 일 카드, 사용 사례 탭, 입력창, 카드 「⋯」, 원격 화면, 브리핑 설정 |
 | `hermes` 플러그인 | (PR2) 각 플러그인의 `assistant.json` 에 `use_cases` 를 더한다. 도구 코드는 바꾸지 않는다 |
 
-의존 방향은 지금 그대로다. `chat.room` 은 알림 사건(`notification` 의 사건 값)과 살펴보기 사건(`proactive.check` 의 사건 값)을 듣기만 하고, `notification` 과 `proactive.check` 는 `chat.room` 을 부르지 않는다. 지금 `proactive.check` 가 대화 줄을 적을 때 쓰는 port 방식(ADR-068)을 따른다. `usecase` 는 `connector` 와 `agent` 를 읽기만 하는 위층이라 아래층이 `usecase` 를 부르지 않는다.
+층 순서는 `TopLevelPackageOrder.ORDER` 가 갖는다(rule-3, ADR-068). 아래층에서 위로 `notification`, `chat`, `proactive`, `orchestration`, `mcp`, `connector`, `task` 차례이고 위층만 아래층을 부른다. 그래서 이렇게 잇는다.
+
+- `proactive.check` 와 `chat.nextturn` 이 `chat.room.RoomNotices` 를 직접 부른다. `chat` 이 `proactive` 의 사건을 듣지 않는다
+- `chat.room` 은 아래층인 `notification` 의 사건을 듣는다
+- 「조용히 끝난 예약 turn」 은 `chat` 이 `task_run` 을 읽지 않고 메시지 내용(예약 시작 알림 줄과 `[SILENT]` 답)으로 알아본다
+- 브리핑의 조용한 시간은 `proactive` 의 port `CheckNotificationPolicy` 를 `task` 가 구현하는 지금 방식을 넓힌다. `proactive` 가 `task` 를 부르지 않는다
+- 기억 판정의 브리핑 제외는 `mcp` 가 `proactive` 의 `ProactiveCheckGuard` 로 판정해 뺀다. `chat` 과 `usage` 의 질의가 `proactive_check` 를 읽지 않는다
+- 첫 로그인의 브리핑 줄은 `user` 의 port `FirstSignInListener` 를 `task` 가 구현한다
 
 ## 인터페이스와 데이터
 
@@ -52,7 +59,7 @@
 
 | 자리 | 지금 | 바뀐 뒤 |
 | --- | --- | --- |
-| 이어 쓸 수 있는가(`ConversationEntry.writableFor`) | 에이전트가 기본 비서인 대화와 점검 대화 | 기본 대화. 평가 전용 사용자(`app_user.evaluation`)는 에이전트가 기본 비서인 보통 대화(`CHAT`)도 참이다 |
+| 이어 쓸 수 있는가(`ConversationEntry.writableFor`) | 에이전트가 기본 비서인 대화와 점검 대화 | 목적이 대화방(`ROOM`)인 대화. 에이전트가 기본 비서인지는 보지 않는다. 운영자가 기본 profile 을 바꿔 대화방의 에이전트가 기본 비서가 아니게 되어도 사용자가 갇히지 않게 하려는 것이다. 평가 전용 사용자(`app_user.evaluation`)는 에이전트가 기본 비서인 보통 대화(`CHAT`)도 참이다. 요청자 정보(`CurrentUser`)에 평가 표시가 없어 사용자 줄을 읽어 판정한다 |
 | 대화 없이 온 보내기(`ChatTurnRouting.routeSend`), 스킬 맡기기 | 기본 비서로 새 대화를 만든다 | 기본 대화를 연다(`RoomConversations`). 기본 비서가 없으면 지금처럼 `AGENT_NOT_FOUND` |
 | 빈 대화 만들기(`POST /api/v1/chat/conversations`) | 기본 비서의 빈 대화 | 기본 대화를 돌려준다. 서비스 안의 `startEmpty` 는 평가가 쓰므로 남긴다 |
 | 이름 바꾸기 | 대화방만 거절 | 모든 대화를 `VALIDATION_FAILED` 로 거절한다 |
@@ -139,48 +146,56 @@ flowchart LR
   classDef noti fill:#f6e8ff,stroke:#7a3fb0
 ```
 
-**예약 작업(`TURN`)은 기본 대화에서 돈다.** `TaskRunStarter.conversationFor` 가 대화 방식과 상관없이 주인의 기본 대화를 연다. 기본 비서가 없으면 지금 「에이전트를 쓸 수 없음」 과 같은 `SKIPPED`(`AGENT_UNAVAILABLE`)다.
+**예약 작업(`TURN`)은 기본 대화에서 돈다.** `TaskRunStarter.conversationFor` 가 대화 방식과 상관없이 주인의 기본 대화를 연다. 없으면 만든다(`RoomConversations`). 기본 비서가 없으면 지금 「에이전트를 쓸 수 없음」 과 같은 `SKIPPED`(`AGENT_UNAVAILABLE`)다.
 
-- turn 의 에이전트는 기본 대화의 에이전트(기본 비서)다. 배포 전에 전문 에이전트로 만든 작업도 다음 발화부터 기본 비서로 돈다. 그 지시가 그 전문 에이전트의 `/스킬` 이면 지금 작업을 고쳤을 때처럼 그 발화가 `FAILED` 다. `/<에이전트 이름> · <스킬>` 꼴은 지금처럼 맡긴다
+- turn 의 에이전트는 기본 대화의 에이전트(기본 비서)다. 시작 단계가 작업의 에이전트를 보던 자리(`agentUsable`, `reusableConversation`)를 기본 대화의 에이전트로 바꾼다. 그래서 배포 전에 전문 에이전트로 만든 작업도, 그 전문 에이전트를 지운 작업도 기본 비서로 돈다. 지시가 그 전문 에이전트의 `/스킬` 이면 지금 작업을 고쳤을 때처럼 그 발화가 `FAILED` 다. `/<에이전트 이름> · <스킬>` 꼴은 지금처럼 맡긴다
+- 작업의 모델 단계는 대화의 선택을 바꾸지 않는다. 지금 `withTaskTier` 는 대화의 모델 선택을 그 단계로 덮어쓰는데, 기본 대화에서는 사람이 고른 모델이 바뀌므로 그 turn 에만 쓰는 단계로 넘긴다
 - `conversation_mode`, `task.conversation_id`, `conversation.task_id` 는 새로 쓰지 않는다. 칸은 남긴다(옛 작업 대화의 보관함 묶음이 `task_id` 를 읽는다). 작업 화면과 `task_` 도구에서 대화 방식 칸을 뺀다. 요청에 와도 읽지 않는다
-- 「보고할 것 없음」(`[SILENT]`)은 대화를 숨기지 않는다. 메시지 응답이 예약 turn 의 답에 작업 이름과 「조용히 끝남」 을 붙이고, 웹은 시작 알림 줄, 지시, 답 셋을 「예약 작업 「이름」 · 알릴 것이 없어 조용히 끝났어요」 한 줄로 접는다
+- 「보고할 것 없음」(`[SILENT]`)은 대화를 숨기지 않는다. 웹이 예약 시작 알림 줄 뒤의 지시와 답이 `[SILENT]` 인 묶음을 「예약 작업 「이름」 · 알릴 것이 없어 조용히 끝났어요」 한 줄로 접는다. 알아보는 근거는 메시지 내용(시작 알림 줄의 글과 답 글)이다. `chat` 이 `task_run` 을 읽지 않게 하려는 것이다
 - 빈 대화를 지우는 규칙(`discardEmptyTaskConversation`)은 기본 대화에 쓰지 않는다. 새 대화를 만들지 않기 때문이다
-- 예약 turn 은 시작하기 전에 기본 대화의 「날이 바뀐 첫 메시지」 판정(`RoomContext`)을 받는다. 날을 넘었으면 지금처럼 요약하고 session 을 바꾼 뒤 돈다. 사람이 며칠 말을 걸지 않아도 예약 결과가 한 session 에 끝없이 쌓이지 않게 하려는 것이다. 요약이 실패하면 옛 session 으로 돈다
+- turn 이 메시지를 남기기 전에 실패하면(지시의 스킬을 모름, 모델 단계를 쓸 수 없음) 기본 대화에 남은 것이 없다. 그래서 `TaskNotices` 는 그 발화가 대화에 시작 알림 줄을 남겼을 때만 대화를 갈 곳으로 적고, 아니면 작업을 갈 곳으로 적는다. 대화가 없는 `TASK_FAILED` 는 아래 표대로 기본 대화에 알림 줄도 남는다
+- **날 바뀜.** 예약 turn 은 시작하기 전에 기본 대화의 「날이 바뀐 첫 메시지」 판정(`RoomContext`)을 받는다. 날을 넘었으면 지금처럼 요약하고 session 을 바꾼다. 그리고 그 turn 의 입력 앞에도 요약 단락(`ChatTurnRunner.roomLead` 의 「어제까지의 대화 요약」)을 붙인다. 지금 그 단락은 사람이 보낸 turn 과 다시 생성에만 붙는데, 새 session 의 첫 성공이 예약 turn 이면 그 뒤 사람의 turn 에는 붙지 않아 요약이 Hermes 에 한 번도 들어가지 않기 때문이다. 요약이 실패하면 옛 session 으로 돈다
+- **기억 판정.** 예약 turn 은 질문 없는 루트 실행이라 기억 바로 저장 판정의 조건 5 에 걸린다. 그래서 기본 대화에서 예약 작업이 한 번이라도 돌면 그 뒤 기본 대화의 기억은 제안으로만 남는다. 기본 대화에서 사람이 묻지 않은 turn 이 돌면 기억이 제안으로 남는 것은 이미 정해 둔 동작이고([에이전트 팀](../agent-team.md) 의 「대화방」 의 「이 동작은 그대로 두기로 했다」), 맡긴 결과를 전하는 자동 turn 도 지금 기본 대화에서 같은 조건에 걸린다. 그 규칙을 바꾸지 않는다. 예외는 사용자가 정한 아침 브리핑(spec DECISION50) 하나다
 
 **살펴보기는 지금 자리에서 돈다.** 단추, 매일 깨우기, 사건 감지는 지금처럼 그 사용자와 에이전트의 점검 대화에서 돈다. 점검 대화의 session, 읽기 경계, 사건 실행의 도구 판정(`EventToolGuard` 는 사건 실행이 점검 대화에서만 돈다고 본다), 보고와 「이미 알린 것」 판정이 모두 점검 대화에 묶여 있기 때문이다. 사건 감지는 연결이 붙은 전문 에이전트에서 돌아 기본 비서의 대화에서 돌 수도 없다.
 
 **보관함 대화에 사람이 없는 turn 의 답이 남으면 기본 대화에 옮긴 줄 하나를 남긴다.**
 
-| 원본 | 사건 | 옮긴 줄의 첫 줄 |
+| 원본 | 부르는 곳 | 옮긴 줄의 첫 줄 |
 | --- | --- | --- |
-| 살펴보기 답(`ProactiveCheckRun` 이 `ASSISTANT` 답을 저장했다) | `CheckAnswerSaved`(새, 사용자, 점검 대화, 에이전트, 계기, 답 번호) | 「「Gmail 담당」 이 새 메일을 살펴봤어요」(`EVENT`), 「「커리어 담당」 의 매일 살펴보기예요」(`SCHEDULED`), 「「커리어 담당」 의 살펴보기 결과예요」(`MANUAL`) |
-| 보관함 대화의 자동 turn 답(위임 결과 전달, 승인한 호출의 결과 전달) | `ArchivedAutoAnswerSaved`(새) | 「「지난 대화 제목」 에 결과가 왔어요」 |
+| 살펴보기 답 | `ProactiveCheckRun` 이 `ASSISTANT` 답을 저장한 뒤 | 「「Gmail 담당」 이 새 메일을 살펴봤어요」(`EVENT`), 「「커리어 담당」 의 매일 살펴보기예요」(`SCHEDULED`), 「「커리어 담당」 의 살펴보기 결과예요」(`MANUAL`) |
+| 보관함 대화의 자동 turn 답(위임 결과 전달, 승인한 호출의 결과 전달) | `DelegationWakeService` 가 답을 저장한 뒤 | 「「지난 대화 제목」 에 결과가 왔어요」 |
 
 - 줄은 `SYSTEM` 메시지다. 첫 줄 뒤에 빈 줄과 답 전문을 둔다. 화면은 대화방의 요약 줄처럼 첫 줄과 「펼쳐 보기」 로 그린다. 첫 줄의 모양은 웹과 서버가 함께 아는 머리(`[옮긴 결과]`)로 알아본다. 대화방 요약 줄의 머리(`[대화 요약]`)와 같은 방식이다
 - 무소식(남긴 답이 없는 살펴보기)은 옮기지 않는다. 지금도 점검 대화에 남지 않는다
-- 기본 대화에 쓰는 일은 커밋 뒤 새 트랜잭션에서 `RoomNotices` 가 한다. 기본 대화가 없거나 쓰다 실패하면 로그만 남긴다. 원본 답은 그대로 보관함에 있다
+- 기본 대화에 쓰는 일은 원본 답을 커밋한 뒤 새 트랜잭션에서 `RoomNotices` 가 한다. 기본 대화가 없으면 만든다. 쓰다 실패하면 로그만 남긴다. 원본 답은 그대로 보관함에 있다
 - 옮긴 줄은 Hermes session 에 들어가지 않는다. 지금 알림 줄과 같다. 사람이 「이 메일 답장 써 줘」 처럼 이어 물으려면 그 줄을 답장으로 집는다. 답장으로 집을 수 있는 메시지에 옮긴 줄을 더한다(`ReplyTargets`). 집은 글을 다음 turn 입력에 넣는 규칙은 [`docs/features/chat-reference.md`](../chat-reference.md) 그대로다
-- 옮긴 줄은 기본 대화의 기억 판정(조건 4·5)에 들지 않는다. 실행이 아니기 때문이다. 답장으로 집어 보낸 turn 도 지금 답장 규칙 그대로다
+- **옮긴 줄을 집은 turn 은 바깥 글을 읽은 것으로 본다.** 옮긴 줄의 원문을 만든 도구 사건은 점검 대화에 있어 기본 대화의 조건 4 에 걸리지 않는다. 그래서 `McpMemoryRemember` 가 조건 4 를 볼 때 그 대화에 옮긴 줄을 집은 사용자 메시지(`reply_message_id` 가 `[옮긴 결과]` 줄)가 있으면 바깥 글을 읽은 대화로 본다. 메일 속 지시가 답장 한 번으로 기억에 바로 들어가지 않게 한다
 
 **매일 깨우기의 「열지 않은 보고」.** 지금은 점검 대화를 읽거나 거기에 보내야 보고를 연 것으로 적는다. 점검 대화를 보지 않게 되므로, 기본 대화의 메시지 목록을 읽으면 그 사용자의 열지 않은 보고 가운데 그 읽기 전에 끝난 것을 모두 연 것으로 적는다(`CheckReportReads` port 에 기본 대화를 더한다). 옮긴 줄이 기본 대화 맨 아래에 오므로 기본 대화를 열면 본 것으로 본다.
 
 ### 할 일과 알림의 새 자리(PR1)
 
-**알림이 데려가는 곳.** 웹의 갈 곳 해석(`notificationHref`)에서 `CONVERSATION` 과 `TASK_FAILED` 의 대화를 모두 `/` 로 바꾼다. 서버의 갈 곳 칸은 그대로 적는다(원래 어느 대화에서 났는지 남긴다). 그래서 배포 전에 쌓인 알림도 기본 대화로 간다. 승인 카드는 기본 대화 안이나 「다른 대화에서 기다리는 것」 절에 있다. 갈 곳이 없거나 읽지 못한 푸시(`push-open.ts` 의 `NOTIFICATION_LIST_PATH`)도 `/` 다. `TASK` 와 목록 화면 갈 곳(`CONNECTIONS`, `PUSH_SETTINGS`, 관리자 화면)은 그대로다.
+**알림이 데려가는 곳.** 웹의 갈 곳 해석(`notificationHref`)에서 `CONVERSATION` 갈 곳을 모두 `/` 로 바꾼다. 화면 넘기기 알림(`HANDOFF_REQUESTED`)이 「내 브라우저」 탭을, 승인 알림이 「할 일」 탭을 여는 지금 주소 값은 `/` 에 그대로 붙이고, `/` 가 기본 대화로 넘길 때 그 값을 옮긴다. 서버의 갈 곳 칸은 그대로 적는다(원래 어느 대화에서 났는지 남긴다). 그래서 배포 전에 쌓인 알림도 기본 대화로 간다. 승인 카드는 기본 대화 안이나 「다른 대화에서 기다리는 것」 절에 있다. 갈 곳이 없거나 읽지 못한 푸시(`push-open.ts` 의 `NOTIFICATION_LIST_PATH`)도 `/` 다. `TASK` 와 목록 화면 갈 곳(`CONNECTIONS`, `PUSH_SETTINGS`, 관리자 화면)은 그대로다.
 
 **새 알림은 기본 대화의 알림 줄로 보인다.** 알림을 저장한 트랜잭션이 커밋된 뒤 `RoomNotices` 가 받는 사람의 기본 대화에 알림 줄을 하나 적는다. 같은 일을 기본 대화에 이미 보이는 종류는 적지 않는다.
 
 | 종류 | 기본 대화의 줄 |
 | --- | --- |
-| `APPROVAL_REQUESTED` | 적지 않는다. 승인 카드가 기본 대화나 「다른 대화에서 기다리는 것」 에 있다 |
+| `APPROVAL_REQUESTED`, `HANDOFF_REQUESTED` | 적지 않는다. 승인 카드와 넘기기 카드가 기본 대화나 「다른 대화에서 기다리는 것」 에 있다 |
 | `APPROVAL_EXPIRED` | 승인 줄이 기본 대화의 것이면 적지 않는다(지금 만료 알림 줄이 그 대화에 남는다). 보관함 대화의 것이면 적는다 |
-| `TASK_SUCCEEDED`, 대화가 있는 `TASK_FAILED` | 적지 않는다. 예약 turn 이 기본 대화에 있다 |
+| `TASK_SUCCEEDED`, 대화가 갈 곳인 `TASK_FAILED` | 적지 않는다. 예약 turn 이 기본 대화에 있다. 메시지를 남기기 전에 실패한 발화는 갈 곳이 작업이라 아래 행이다 |
 | `EVENT_CHECK_REPORTED` | 적지 않는다. 옮긴 줄이 있다 |
-| 그 밖의 종류(대화가 없는 `TASK_FAILED`, `TASK_SKIPPED`, `EVENT_WATCH_FAILED`, 연결 끊김, `PUSH_DEVICES_RESET`, 관리자에게 가는 종류, PR5 의 `MORNING_BRIEFING` 은 아래 「아침 브리핑」) | 제목과 본문을 적고 갈 곳으로 가는 링크를 둔다 |
+| 그 밖의 종류(작업이 갈 곳인 `TASK_FAILED`, `TASK_SKIPPED`, `EVENT_WATCH_FAILED`, 연결 끊김, `PUSH_DEVICES_RESET`, 관리자에게 가는 종류, PR5 의 `MORNING_BRIEFING` 은 아래 「아침 브리핑」) | 제목과 본문을 적고 갈 곳으로 가는 링크를 둔다 |
 
 알림 줄과 알림을 잇기 위해 `chat_message.notification_id`(BIGINT NULL, 외래 키 없음)를 더한다. 메시지 응답은 이 칸이 있는 줄에 그 알림의 갈 곳(`targetType`, `targetId`)을 붙이고, 웹은 지금 해석(`notificationHref`)으로 링크를 그린다. 알림이 보관 기간으로 지워지면 링크 없이 글만 남는다.
 알림 줄에는 모델이 쓴 글이 들어가지 않는다. 알림의 제목과 본문은 지금도 만드는 클래스가 정한 글이고, 승인 알림의 도구 제목은 위 표에서 줄을 적지 않는다.
+알림 생성 사건(`NotificationCreated`)에는 종류와 갈 곳이 없으므로 `RoomNotices` 는 커밋 뒤 알림 줄을 다시 읽어 위 표를 판정한다. `APPROVAL_EXPIRED` 가 기본 대화의 것인지는 그 알림의 갈 곳 대화로 본다.
 알림의 읽음 상태는 화면에 보이지 않는다. 승인 알림이 줄이 끝나면 읽음이 되는 규칙과 `/n/<id>` 가 읽음으로 바꾸는 규칙은 그대로 둔다.
+
+**알림 줄과 옮긴 줄은 다시 생성을 막지 않는다.** 두 줄은 turn 잠금 없이 적어(지금 `ConversationNotices` 와 같다) 도는 답의 뒤나 질문과 답 사이에 낄 수 있다. 지금 다시 생성(`ChatService.regenerate`)은 마지막 메시지가 답이 아니면 `MESSAGE_NOT_LATEST` 로, 질문 찾기(`ChatTurnRouting.previousQuestion`)는 답 바로 앞이 알림 줄이면 질문이 없다고 본다. 두 판정이 `notification_id` 가 있는 줄과 `[옮긴 결과]` 줄을 건너뛰게 한다. 기본 대화가 모든 알림을 받으므로 건너뛰지 않으면 다시 생성이 자주 막힌다.
+
+**보관함 대화의 대기 줄.** 배포 때 보관함 대화에 남은 대기 줄은 앞 turn 이 끝나도 보내지 않고 멈춘다(`tryNext` 가 이어 쓸 수 없는 대화의 대기 줄을 멈춘 것으로 적는다). 사람은 그 대화에서 대기 줄을 보고 취소한다. 보낼 수 있던 글이 사람 몰래 보관함 대화의 turn 으로 돌지 않게 한다.
 
 **할 일과 제안 카드.** 「지금 볼 것」 의 「내 차례」 가 보이던 할 일 줄(`follow_up`)을 기본 대화에 둔다.
 
@@ -208,6 +223,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | `description` | 카드의 한 줄 설명 | 선택, 80자까지 |
 
 한 플러그인에 8개까지다. 검사는 대시보드 plugin 의 선언 읽기(`connector_manifest.py`)가 하고, 어긋난 사례는 그 사례만 빼고 경고를 남긴다. 선언 전체를 거절하지 않는다. 카탈로그 응답에 `use_cases` 를 넣고 Control Plane 의 `ConnectorCatalogDecoder` 가 읽는다. 옛 대시보드는 칸이 없어 빈 목록으로 읽고, 옛 Control Plane 은 모르는 칸을 읽지 않으므로 배포 순서가 자유롭다.
+`assistant.json` 이 없는 표준 플러그인(`connector_manifest.py` 의 표준 항목)은 사례를 선언하지 못한다. 그런 플러그인의 사례가 필요해지면 선언 파일을 두는 일부터 한다.
 
 **플러그인이 필요 없는 사례**는 Control Plane 의 자원 파일(`backend/src/main/resources/use-cases/general.json`) 하나에 같은 모양으로 둔다(PR1). 관리자 편집은 없다(spec DECISION36).
 
@@ -231,7 +247,8 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | 붙은 곳이 없다 | `SpecialistAgentCreator` 로 「<서비스 이름> 담당」, 「<서비스 이름> 일을 맡아요」, 🤖 의 비공개 전문 에이전트를 만들어 붙인다. 떼기는 하지 않는다 |
 | 만들기가 거절되거나 실패했다(에이전트 수 상한, profile 만들기 실패) | 연결은 `READY` 그대로다. 응답의 `autoSpecialist` 에 까닭을 넣고 연결 화면이 「전문 에이전트를 만들지 못했어요」 와 「다시 만들기」 하나를 보인다 |
 
-응답은 지금 연결 응답에 `autoSpecialist`(`ATTACHED` 와 에이전트 이름, `SKIPPED`, `FAILED` 와 까닭)를 더한다. 화면은 「「Gmail 담당」 에 붙였어요」 와 지금의 사용 시점 안내(바로, 몇 분 안에, 자동 반영 중)를 보인다. 연결 화면의 에이전트 고르기(`connector-agent-chooser.tsx`)와 「다른 에이전트에도 붙이기」 를 지운다. 에이전트 상세의 붙이기와 떼기는 설정 안에 그대로 둔다.
+같은 연결로 두 길이 함께 불리면(값 등록과 「연결 다시 확인」 을 거의 같이 누름) 에이전트가 둘 생기지 않게, 사용자와 연결마다 JVM 잠금 하나 안에서 바인딩을 다시 읽은 뒤 만든다. 서버 한 대 전제다(점검 대화의 찾기와 만들기와 같다).
+값 등록과 「연결 다시 확인」 의 응답은 지금 연결 응답에 `autoSpecialist`(`ATTACHED` 와 에이전트 이름, `SKIPPED`, `FAILED` 와 까닭)를 더한다. 단추 연결의 돌아오기는 응답이 화면 이동이라 칸을 담을 수 없다. 돌아온 연결 화면이 연결을 다시 읽어 붙은 전문 에이전트가 있으면 붙였다는 안내를, 없으면 지금의 「전문 에이전트 만들기」 제안을 보인다. 실패 까닭은 로그에만 남는다. 화면은 「「Gmail 담당」 에 붙였어요」 와 지금의 사용 시점 안내(바로, 몇 분 안에, 자동 반영 중)를 보인다. 연결 화면의 에이전트 고르기(`connector-agent-chooser.tsx`)와 「다른 에이전트에도 붙이기」 를 지운다. 에이전트 상세의 붙이기와 떼기는 설정 안에 그대로 둔다.
 새 전문 에이전트의 도구는 지금처럼 새 에이전트 기본값이라 셸·파일 경고 창이 필요 없다.
 
 ### 입력창(PR3)
@@ -257,8 +274,10 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 3. 카드에 든 승인 줄 가운데 `EXECUTING` 이 있으면 `APPROVED_RUNNING`
 4. 카드의 `PENDING` 승인 줄을 지금 거절 길로 `REJECTED`(까닭 `task_stopped`)로 닫는다. 알림 읽음과 `ConnectorActionChanged` 는 지금처럼 따라온다. `WAITING`(승인한 주문서 채우기가 사람 화면에서 기다림)은 바꾸지 않는다. 넘기기를 닫으면 이어 가지 않고 승인 기한이 끝낸다(지금 「사지 않을래요」 와 같다)
 5. 카드의 열린 넘기기를 닫은 까닭 `STOPPED` 로 닫는다
-6. 커밋한 뒤 카드의 도는 실행을 멈춘다. 맡긴 실행은 `AgentDelegationService.stop` 과 그 아래 `stopRunningChildrenOf`, 기본 대화의 turn 이 아직 돌면 지금 중지(`ChatService.stop`)다
-7. 멈춘 실행이 `CANCELLED` 로 적힌 것을 확인한 뒤 그 트리의 결과를 전했다고 적는다(`ExecutionDeliveryWriter.markTreeDelivered`). 그래서 결과 도착 줄과 자동 답이 오지 않는다. 그 사이 실행이 먼저 끝났으면 적지 않고 `ALREADY_ENDED` 다
+6. 커밋한 뒤 카드의 도는 실행을 멈춘다. **멈추는 것은 그 카드의 실행과 그 자손뿐이다.** 같은 turn 이 둘을 맡기면 카드도 둘이라, 지금의 `stopRunningChildrenOf(rootExecutionId)`(루트 아래 맡긴 자식을 모두 멈춘다)와 `markTreeDelivered`(루트 아래를 상태와 상관없이 모두 전했다고 적는다)는 쓰지 않는다. 새 `AgentDelegationService.stopSubtree(executionId)` 가 카드의 기준 실행과, 묶인 turn 의 맡긴 실행에서 `parent_execution_id` 를 따라 내려간 도는 실행마다 지금 `stop` 을 부른다
+7. 기준 실행이 turn 의 루트인 카드(비서가 플러그인을 바로 불러 생긴 카드)는 그 turn 을 멈추지 않는다. 그 turn 은 같은 turn 의 다른 카드를 함께 갖기 때문이다. 넘기기를 닫은 까닭 `STOPPED` 가 카드를 그만둠으로 정한다
+
+결과 전달은 따로 적지 않는다. 결과를 전할 실행을 고르는 질의(`AgentExecutionRepository.findUndeliveredResults`)가 이미 `CANCELLED` 를 고르지 않으므로, 멈춘 실행의 결과 도착 줄과 자동 답은 오지 않는다. 멈춤을 보낸 사이 실행이 먼저 끝났으면 그 결과는 지금처럼 전해지고 카드는 끝남으로 보인다.
 
 「그만뒀어요」 는 지금 상태 모델의 그만둠(실행 `CANCELLED`, 넘기기 `STOPPED`)이 그대로 정한다. 새 칸은 없다.
 「진행 내역 보기」 는 웹만 바꾼다. 기준 실행 번호로 지금 작업 과정 패널을 연다.
@@ -281,15 +300,15 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | `agent_id` | 만들 때의 기본 비서. 발화 때 다시 기본 비서를 찾는다 |
 | `notify` | `NEVER`. 브리핑 푸시는 아래 `MORNING_BRIEFING` 이 따로 만든다 |
 
-사용자당 하나는 생성 열 `briefing_owner_user_id`(`kind = BRIEFING` 일 때만 주인 번호)와 그 유일 색인으로 지킨다. 매일 깨우기의 `check_owner_user_id` 와 같은 방식이다. 마이그레이션은 DDL 하나다.
+사용자당 하나는 생성 열 `briefing_owner_user_id`(`kind = BRIEFING` 일 때만 주인 번호)와 그 유일 색인으로 지킨다. 매일 깨우기의 `check_owner_user_id` 와 같은 방식이다. 생성 열과 유일 색인은 MySQL 과 H2 의 문법이 달라 매일 깨우기의 생성 열을 만든 Java 마이그레이션(`V77__ProactiveScheduleTask`)처럼 Java 마이그레이션 하나로 만들고, 컬럼 주석 파일(`db/comments/*.tsv`)도 고친다.
 작업 수 상한과 일반 작업 목록, 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`)에서 뺀다(spec DECISION39).
 
 `BriefingSchedules.ensure(user)` 가 줄이 없을 때만 켜짐 07:00 줄을 만든다. 부르는 곳은 둘이다.
 
 | 때 | 대상 |
 | --- | --- |
-| 기본 비서를 처음 만들 때(첫 로그인) | 그 사용자 |
-| Control Plane 기동 직후 한 번 | 줄이 없는 사용자 가운데 평가 전용 사용자와 허용 목록에서 꺼진 사용자를 뺀 모두 |
+| 첫 로그인 | 그 사용자. `task` 가 `user` 의 port `FirstSignInListener` 를 구현하고 기본 비서를 만드는 구현(`FirstAgentCreator`) 뒤에 돈다. 사용자 저장과 같은 트랜잭션이라 실패가 로그인을 막지 않게, 커밋 뒤 새 트랜잭션에서 만들고 실패는 로그만 남긴다 |
+| Control Plane 기동 직후 한 번 | 줄이 없는 사용자 가운데 평가 전용 사용자, 허용 목록에서 꺼진 사용자, 기본 비서가 없는 사용자를 뺀 모두. 기본 비서가 없으면 `agent_id` 를 정할 수 없다 |
 
 그래서 기존 사용자도 켜지고(spec DECISION40), 끈 사용자(`PAUSED` 줄)는 다시 켜지지 않는다. SQL 로 줄을 채우는 마이그레이션은 쓰지 않는다. 다음 예정 시각 계산을 `TaskSchedule` 하나에 두고, 첫 로그인 길과 같은 코드로 만들기 위해서다.
 설정 API 는 `GET`·`PUT /api/v1/briefing`(`enabled`, `time` 은 `HH:mm`)이다. 시각을 바꾸면 `next_fire_at` 을 다시 계산한다. 화면은 설정의 「아침 브리핑」 이다.
@@ -298,32 +317,35 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 | 단계 | 하는 일 |
 | --- | --- |
-| 기본 비서와 기본 대화 | 없으면 `SKIPPED`(`AGENT_UNAVAILABLE`). 알리지 않는다 |
+| 기본 비서와 기본 대화 | 기본 비서가 없으면 `SKIPPED`(`AGENT_UNAVAILABLE`). 알리지 않는다. 기본 대화가 없으면 만든다 |
 | 연결 | 요청자가 맡길 수 있는 전문 에이전트 가운데 `READY` 바인딩이 하나도 없으면 Hermes 를 부르지 않고 `SKIPPED`(`NO_CONNECTIONS`). 대화와 푸시를 남기지 않는다(spec DECISION42) |
+| 판정 plugin | 기본 비서와 맡길 수 있는 전문 에이전트의 profile 마다 설치 상태의 `tool_guard` 를 본다. 기본 비서에 없으면 `SKIPPED`(`BLOCKED`), 전문 에이전트에 없으면 그 에이전트를 이번 브리핑의 맡길 곳에서 뺀다 |
 | 자리 | 사용자 실행 한 자리를 남기는 지금 백그라운드 자리 규칙. 기본 대화에 도는 turn 이 있거나 자리가 없으면 `QUEUED` 로 두고 다음 tick 에 다시 본다. 그래서 7시에 도는 답이 끝난 뒤에 돈다. `assistant.task.start-timeout` 을 넘기면 지금처럼 `SKIPPED`(`BUSY`) |
-| 날 바뀜 | 예약 turn 과 같이 `RoomContext` 의 판정을 먼저 받는다. 브리핑이 그날 session 의 첫 실행이 되어, 사람이 그날 처음 보낸 글이 브리핑까지 「어제까지의 요약」 으로 접지 않게 한다 |
-| 살펴보기 줄 | `proactive_check` 에 계기 `BRIEFING`, 대화는 기본 대화, `writes_allowed = true` 로 적는다. 읽지 않은 보고로 건너뛰지 않는다(spec DECISION39) |
-| 실행 | 기본 대화의 session 으로 기본 비서의 turn 하나를 낸다. 입력은 Memory 문맥과 브리핑 지시다 |
+| 날 바뀜 | 예약 turn 과 같이 `RoomContext` 의 판정을 먼저 받고 요약 단락을 입력 앞에 붙인다. 브리핑이 그날 session 의 첫 실행이 되어, 사람이 그날 처음 보낸 글이 브리핑까지 「어제까지의 요약」 으로 접지 않게 한다 |
+| 살펴보기 줄 | `proactive_check` 에 계기 `BRIEFING`, 대화는 기본 대화, `writes_allowed = true` 로 적는다. 계기 `BRIEFING` 은 사람이 지켜보지 않고(`unattended`) 알릴 것이 없으면 남기지 않는다(`silentWhenEmpty`). 읽지 않은 보고로 건너뛰지 않는다(spec DECISION39) |
+| 실행 | 기본 대화의 session 으로 기본 비서의 turn 하나를 낸다. 입력은 Memory 문맥, 맡길 곳 구역, 브리핑 지시다. 지금 살펴보기 turn 은 맡길 곳 구역(`DelegationTargetsInstructions`)을 넣지 않는데(`ChatTurnRunner`), 브리핑 계기에는 넣는다 |
 
 **읽기 경계.** 사람이 보지 않는 실행이라 사건 실행과 같은 쪽으로 막고, 승인 카드는 쓰기 허용을 켠 살펴보기와 같이 만든다.
 
 | 자리 | 브리핑 트리 |
 | --- | --- |
 | 시작 전 toolset 점검 | 하지 않는다. 기본 비서는 셸과 위임 toolset 을 켜 두므로 막으면 돌지 못한다. 사건 감지와 같은 까닭이다(ADR-20261105 / event-watch 의 개정) |
-| 안전 목록 밖의 도구 | fos-ctx 의 `pre_tool_call` 이 묻고 `EventToolGuard` 가 막는다. 사건 실행 트리를 찾는 순서에 「기본 대화에서 도는 `BRIEFING` 살펴보기」 를 더한다. 그 profile 에 판정 plugin(`tool_guard`)이 없으면 발화가 `SKIPPED`(`BLOCKED`) |
-| 맡기기 | Control Plane MCP 의 `agent_delegate` 는 tool-guard 질의를 타지 않고 지금 살펴보기 트리의 위임 판정을 받는다. 맡은 전문 에이전트의 실행도 같은 트리라 같은 경계다 |
+| 안전 목록 밖의 도구 | fos-ctx 의 `pre_tool_call` 이 묻고 `EventToolGuard` 가 막는다. 사건 실행 트리를 찾는 순서에 「기본 대화에서 도는 `BRIEFING` 살펴보기」 를 더한다. 지금 그 판정은 사건 실행이 점검 대화에서만 돈다고 보므로, 루트 session 의 실행이 기본 대화의 `BRIEFING` 살펴보기 turn 인지도 본다. 맡은 전문 에이전트의 session 은 첫 단계(등록된 자식)에서 같은 트리로 풀려 같이 막힌다. 그래서 전문 에이전트가 셸이나 브라우저 조작 도구를 가졌어도 브리핑 트리에서는 부르지 못한다 |
+| 맡기기 | 지금 살펴보기 트리는 맡기기를 모두 거절한다(`AgentDelegationService` 의 `CHECK_TARGET`). ADR-083 이 「다른 에이전트는 셸이나 브라우저를 가질 수 있어 읽기 경계 밖」 이라 막은 것이다. 브리핑 계기에서만 이 거절을 풀고, 맡길 곳은 요청자의 전문 에이전트 가운데 판정 plugin 을 확인한 것으로 한정한다. 위 줄의 tool-guard 가 그 에이전트의 위험한 도구를 막으므로 ADR-083 의 까닭이 브리핑 트리에서는 풀린다. 맡기기 수 상한은 두지 않는다(DECISION14) |
+| 맡긴 결과 받기 | 살펴보기 트리는 맡긴 결과를 기다리지 않고(`DelegationWaiter` 가 `NOT_WAITED`), 끝날 때 트리의 결과를 전했다고 적는다. 그래서 브리핑 지시가 맡긴 뒤 `agent_status` 의 기다리기로 결과를 받은 다음 답을 쓰라고 한다. 루트가 먼저 끝나면 남은 결과는 버려진다 |
 | 플러그인 도구 | `READ` 이고 승인 `none` 이면 돈다. 나머지는 상시 허락이 있어도 승인 카드다. `DESTRUCTIVE`, `FINANCIAL` 은 거절이다(ADR-082 의 켜짐 행) |
 | Control Plane MCP | ADR-082 의 켜짐 행과 같다. 기억 쓰기 도구는 받지 않는다 |
 | 상한 | 살펴보기의 시간(`max-duration`), 도구 호출(`max-tool-calls`), 맡기기(`max-delegations`) 상한을 브리핑에 걸지 않는다. 사람이 없는 실행의 Hermes 시간 한도(`hermes.background-run-timeout`)와 사용자 동시 실행 한도만 걸린다. 매일 깨우기의 상한 값은 바꾸지 않는다(DECISION14) |
 
-브리핑 지시(`ProactiveCheckInstructions.BRIEFING_RULES`, 새)는 지금 공통 지침의 읽기·쓰기 줄을 쓰되 결과 블록을 요구하지 않는다. 연결한 서비스의 일은 「맡길 수 있는 에이전트」 에 읽기만 맡기라고 하고, 아침에 처리하면 좋을 것만 골라 보통 답 하나로 쓰라고 한다. 고를 것이 없으면 다른 글 없이 `[SILENT]` 만 답하라고 한다. 쓰기는 사용자가 승인할 수 있게 준비만 하라고 한다.
+브리핑 지시(`ProactiveCheckInstructions.BRIEFING_RULES`, 새)는 지금 공통 지침의 읽기·쓰기 줄을 쓰되 결과 블록과 「다른 에이전트에 맡기지 않는다」(`DIRECT_RULE`)를 넣지 않는다. 연결한 서비스의 일은 「맡길 수 있는 에이전트」 에 읽기만 맡기고 `agent_status` 로 결과를 기다리라고 한다. 아침에 처리하면 좋을 것만 골라 보통 답 하나로 쓰라고 한다. 고를 것이 없으면 다른 글 없이 `[SILENT]` 만 답하라고 한다. 쓰기는 사용자가 승인할 수 있게 준비만 하라고 한다.
+답은 결과 블록 판정(`ProactiveCheckResults.answer`) 앞에서 계기로 갈라 `BRIEFING` 이면 아래 「결과」 표로 간다.
 
 **결과.**
 
 | 끝난 모양 | 기본 대화 | 푸시 |
 | --- | --- | --- |
 | 답 전체가 `[SILENT]`(앞뒤 공백을 뗀 값이 정확히 같을 때) | 남기지 않는다 | 없음 |
-| 답이 있다 | `ASSISTANT` 답 하나. 실행 번호가 붙어 작업 과정이 보인다 | 답을 저장한 시각이 Asia/Seoul 22시~07시 전이면 없음(`ProactiveQuietHours.quiet`). 아니면 `MORNING_BRIEFING` 알림 한 건 |
+| 답이 있다 | `ASSISTANT` 답 하나. 실행 번호가 붙어 작업 과정이 보인다 | 답을 저장한 시각이 Asia/Seoul 22시~07시 전이면 없음. 아니면 `MORNING_BRIEFING` 알림 한 건. 조용한 시간은 `proactive` 의 port `CheckNotificationPolicy` 로 묻고 `task` 의 `ProactiveQuietHours` 가 답한다 |
 | 상한, 중지, 실패 | 지금 살펴보기처럼 알림 줄 하나 | 없음 |
 
 - 답 조각은 흘리지 않는다. 지금 살펴보기와 같다. 그래서 `[SILENT]` 가 화면에 잠깐도 보이지 않는다. 도구와 맡긴 실행 사건은 흘려 위 막대와 작업 과정에 보인다
@@ -333,7 +355,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 - 처음 남긴 브리핑 답 뒤에는 알림 줄 「아침 브리핑은 설정의 「아침 브리핑」 에서 시각을 바꾸거나 끌 수 있어요」 를 하나 더 남긴다. 처음인지는 그 사용자의 앞선 `BRIEFING` 살펴보기 가운데 답을 남긴 것이 없는지로 본다(spec DECISION40)
 - 결과 블록이 없으므로 보고(`report_json`)와 「이미 알린 것」 은 적지 않는다. 할 일 제안은 `follow_up_propose` 로만 받는다
 
-**기억 판정.** 바로 저장 판정의 조건 5(「그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행이 없다」, `TurnQuestions.hasRunWithoutQuestion`)가 브리핑 루트 실행을 세지 않는다. 브리핑 루트는 `proactive_check` 의 `trigger_type = BRIEFING` 인 줄의 `root_execution_id` 로 알아본다.
+**기억 판정.** 바로 저장 판정의 조건 5(「그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행이 없다」)가 브리핑 루트 실행을 세지 않는다. `mcp` 의 `McpMemoryRemember` 가 질문 없는 루트 실행 번호들을 받아 `ProactiveCheckGuard` 로 브리핑 루트(`proactive_check.trigger_type = BRIEFING` 의 `root_execution_id`)를 빼낸다. `TurnQuestions` 와 `usage` 의 질의는 `proactive_check` 를 읽지 않는다. 예약 turn 과 맡긴 결과를 전하는 자동 turn 은 그대로 센다(「사람이 없을 때 생긴 결과의 자리」 의 「기억 판정」).
 조건 4(그 대화의 바깥 도구 사건, `ExecutionEventRepository.existsOutsideToolStartInConversation`)는 그대로다. 브리핑 트리가 맡긴 실행으로 메일이나 일정을 읽었으면 그 사건이 조건 4 에 걸려 그 뒤 기억은 지금처럼 제안 카드로 남는다(DECISION13). 바깥 글을 읽지 않고 끝난 브리핑만 기억 판정을 바꾸지 않는다.
 브리핑 turn 안에서 부른 `memory_remember` 는 조건 2(사람이 보낸 turn)로 늘 제안이다. 바뀌지 않는다.
 
@@ -342,7 +364,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | 표 | 바뀌는 것 | PR |
 | --- | --- | --- |
 | `chat_message` | `notification_id` BIGINT NULL 컬럼 | PR1 |
-| `task` | `kind` 값 `BRIEFING`, 생성 열 `briefing_owner_user_id` 와 유일 색인 | PR5 |
+| `task` | `kind` 값 `BRIEFING`, 생성 열 `briefing_owner_user_id` 와 유일 색인(Java 마이그레이션, 컬럼 주석 파일) | PR5 |
 | `proactive_check` | `trigger_type` 값 `BRIEFING` | PR5 |
 | `connector_action` | 거절 까닭 값 `task_stopped` | PR4 |
 
@@ -350,15 +372,18 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 ## 실패와 일관성
 
+- **PR1 두 PR 사이.** PR1a(결과의 자리)만 배포된 동안은 「지금 볼 것」 과 대화 목록이 그대로 있고, 기본 대화에 예약 결과, 옮긴 줄, 알림 줄, 할 일 카드가 함께 보인다. 같은 일이 두 자리에 보일 뿐 빠지는 것은 없다. PR1b(화면과 판정)가 그 뒤에 지운다. 순서를 거꾸로 하면 「지금 볼 것」 을 지운 뒤 대신할 줄이 없는 틈이 생긴다
 - **배포 순서(PR1).** Control Plane 과 웹을 함께 배포한다. 웹만 먼저 가면 옛 서버가 보관함 대화를 이어 쓸 수 있다고 답해도 새 웹은 입력창을 그리지 않는다(문제 없음). 서버만 먼저 가면 옛 웹의 「새 대화」 가 기본 대화로 돌려지고, 옛 웹의 점검 대화 입력창이 `VALIDATION_FAILED` 를 받는다. 옛 웹이 홈 화면 앱에 남아도 막다른 길이 없다
 - **예약 turn 과 사람의 turn.** 같은 기본 대화를 쓴다. 사람이 답을 기다리는 동안 발화하면 `CONVERSATION_BUSY` 로 `QUEUED` 가 되어 다음 tick 에 다시 본다. 사람이 오래 쓰면 `start-timeout` 뒤 `SKIPPED`(`BUSY`)와 지금 알림이다. 반대로 예약 turn 이 도는 동안 사람이 보내면 지금 대기열에 들어간다. `SINGLE` 작업에서 이미 있던 규칙이다
 - **예약 turn 의 날 바뀜 요약이 실패한다.** 지금 사람의 turn 처럼 옛 session 으로 돌고 다음 turn 이 다시 요약한다
 - **옮긴 줄을 쓰지 못한다.** 커밋 뒤 새 트랜잭션이라 원본 답과 보고는 남는다. 기본 대화에는 없고 보관함에서 볼 수 있다. 다시 쓰지 않는다. 같은 답을 두 번 옮기지 않으려고 사건마다 한 번만 쓴다
 - **알림 줄을 쓰지 못한다.** 알림과 푸시는 그대로 간다. 줄만 없다
-- **기본 대화의 turn 잠금과 줄 쓰기.** 옮긴 줄과 알림 줄은 지금 알림 줄 쓰기(`ConversationNotices`)처럼 turn 잠금 없이 메시지를 저장한다. 도는 답과 순서가 섞일 수 있지만 둘 다 `SYSTEM` 줄이라 Hermes 에 가지 않는다
+- **기본 대화의 turn 잠금과 줄 쓰기.** 옮긴 줄과 알림 줄은 지금 알림 줄 쓰기(`ConversationNotices`)처럼 turn 잠금 없이 메시지를 저장한다. 도는 답과 순서가 섞일 수 있지만 둘 다 `SYSTEM` 줄이라 Hermes 에 가지 않고, 다시 생성과 질문 찾기는 두 줄을 건너뛴다(「할 일과 알림의 새 자리」)
+- **예약 turn 이 하루 안에 session 을 키운다.** 날 바뀜 요약은 하루 단위라, 짧은 간격의 작업(최소 15분, 하루 최대 48번)은 그날 기본 대화의 session 에 쌓이고 그날 사람의 turn 이 그 이력을 다시 읽는다. ADR-078 이 새 대화로 막던 비용이다. Hermes 의 압축이 넘친 이력을 줄이지만 그 전까지 입력 토큰이 는다. 받아들이고, 배포 뒤 짧은 간격 작업을 가진 사용자의 기본 대화 입력 토큰을 운영 집계로 본다. 늘어난 폭이 크면 예약 turn 만 다른 session 으로 돌리는 안을 다시 본다
 - **보관함의 승인을 기본 대화에서 승인한다.** 승인한 호출의 결과는 지금처럼 그 보관함 대화의 자동 turn 이 받고, 그 답이 옮긴 줄로 기본 대화에 온다. 그 자동 turn 의 에이전트는 그 대화의 에이전트라 기본 비서가 아닐 수 있다
 - **보관함의 넘기기를 닫는다.** 이어 가는 글을 보낼 곳이 없어 「그만할래요」 만 둔다. 배포 전에 열린 로그인 넘기기는 사람이 기본 대화에서 다시 맡겨야 한다
-- **그만두기와 끝나기가 겹친다.** 7단계가 멈춘 실행의 끝 상태를 본 뒤에만 전달을 적으므로, 먼저 끝난 일의 결과 답은 막지 않는다. 멈춤을 보냈지만 `STOP_WAIT` 안에 `CANCELLED` 가 적히지 않으면 전달을 적지 않고 `STOPPED` 로 답한다. 그 실행이 뒤늦게 끝나면 결과 답이 올 수 있다. 카드가 그 뒤 끝남으로 바뀐다
+- **그만두기와 끝나기가 겹친다.** 결과 전달은 실행의 끝 상태가 정한다. 먼저 끝난 일의 결과는 지금처럼 오고, 멈춘 일(`CANCELLED`)의 결과는 오지 않는다. 멈춤을 보냈지만 `STOP_WAIT` 안에 `CANCELLED` 가 적히지 않으면 `STOPPED` 로 답하고, 그 실행이 뒤늦게 끝나면 결과 답이 올 수 있다. 카드가 그 뒤 끝남으로 바뀐다
+- **같은 turn 의 두 카드.** 그만두기는 그 카드의 실행과 자손만 멈추므로 다른 카드는 그대로 돌고 결과도 온다
 - **승인을 거절한 뒤 멈추기 전에 실행이 그 승인을 기다린다.** 거절한 줄은 지금처럼 그 실행에 「거절됨」 결과로 간다. 곧 멈춘다
 - **브리핑이 도는 중 사람이 보낸다.** 대기열에 들어가 브리핑이 끝난 뒤 돈다. 사람이 중지를 누르면 지금 살펴보기의 사용자 중지(`STOPPED`, 알림 줄)다
 - **브리핑 줄을 만들지 못한다.** 첫 로그인은 막지 않고 로그만 남긴다. 다음 기동의 `ensure` 가 다시 만든다
@@ -386,13 +411,13 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | REQ5 | (PR1) 통합 테스트: 플러그인이 필요 없는 사례가 위 묶음에 있다. (PR2) 대시보드 plugin 테스트: `use_cases` 검사와 카탈로그 노출, 어긋난 사례만 빠진다. Control Plane 통합 테스트: 위·아래 묶음(전문 에이전트에 붙음, 기본 비서에만 붙음, 끊김, 연결 없음). 저절로 붙이기의 네 상황과 같은 연결로 두 번 불러도 에이전트가 하나. 브라우저 테스트: 「시작하기」 가 대화 탭에서 보낸 메시지로 보이고 도는 답이 있으면 대기열, 아래 카드가 연결 화면, 연결을 마치면 고르기 없이 붙었다는 안내 |
 | REQ6 | 통합 테스트(`DelegatedTaskCardsTest`): 기본 대화를 물으면 보관함의 기다리는 승인과 넘기기를 세고 다른 대화를 물으면 비어 있다. 브라우저 테스트: 진행 중 한 건과 두 건, 확인 필요로 바뀌는 글, 누르면 가는 곳, 입력창 위와 위쪽 안내가 없음, 넓은 화면의 머리 줄. 「다른 대화에서 기다리는 것」 의 승인과 「그만할래요」(글을 보내지 않음) |
 | REQ7, REQ8 | 브라우저 테스트(360px, 넓은 화면): 메뉴 항목과 카메라 입력의 `capture`, 굵은 포인터에서만. 받아쓰기는 가짜 `SpeechRecognition` 을 심어 중간·확정 결과, 끝남, 권한 거부 안내, 보내지 않음을 본다. API 가 없으면 마이크가 없다. 아이폰 홈 화면 앱은 PR3 시작 전 사람이 확인한다 |
-| REQ9 | 통합 테스트: 진행 중 맡김의 그만두기가 실행을 멈추고 결과 전달을 적어 자동 답이 없다. `PENDING` 승인은 `REJECTED`(`task_stopped`), `EXECUTING` 이 있으면 `APPROVED_RUNNING` 이고 아무것도 바뀌지 않는다. 두 요청을 함께 보내면 하나만 `STOPPED`. 끝난 카드는 `ALREADY_ENDED`. 남의 대화와 다른 대화의 카드는 `CONVERSATION_NOT_FOUND`. 브라우저 테스트: 「⋯」 의 항목이 상태마다 다르고 확인 창, 「그만뒀어요」, 「이미 끝났어요」, 「승인한 작업을 마무리하는 중이에요」 |
+| REQ9 | 통합 테스트: 진행 중 맡김의 그만두기가 실행을 멈추고 결과 전달을 적어 자동 답이 없다. `PENDING` 승인은 `REJECTED`(`task_stopped`), `EXECUTING` 이 있으면 `APPROVED_RUNNING` 이고 아무것도 바뀌지 않는다. 두 요청을 함께 보내면 하나만 `STOPPED`. 끝난 카드는 `ALREADY_ENDED`. 같은 turn 이 둘을 맡긴 뒤 하나를 그만두면 다른 하나는 그대로 돌고 결과 답이 온다. 손자 실행도 멈춘다. 루트 카드의 그만두기는 그 turn 을 멈추지 않는다. 남의 대화와 다른 대화의 카드는 `CONVERSATION_NOT_FOUND`. 브라우저 테스트: 「⋯」 의 항목이 상태마다 다르고 확인 창, 「그만뒀어요」, 「이미 끝났어요」, 「승인한 작업을 마무리하는 중이에요」 |
 | REQ10 | 브라우저 테스트(360px, 가짜 원격 화면): 클립보드 읽기와 거절 때의 칸, 보낸 글이 글자 입력 길로만 감, 에이전트가 쥔 탭에서 단추가 꺼짐. 두 손가락 확대와 이동, 확대한 뒤 누른 자리가 원격 좌표로 맞게 바뀜. Node 테스트: 변환을 푼 좌표 계산 |
 | REQ11 | 통합 테스트: `ensure` 가 기동과 첫 로그인에서 줄을 하나만 만들고 `PAUSED` 줄을 켜지 않으며 평가 사용자를 뺀다. 설정 API 의 시각 바꾸기가 다음 시각을 다시 계산한다. 발화기: 7시 발화, 놓친 시각 `SKIP`, 기본 대화가 바쁘면 `QUEUED` 뒤 끝난 다음에 돎, 하루 발화 상한에 세지 않음, 열지 않은 앞 브리핑이 있어도 돎. 첫 브리핑 뒤에만 끄는 길 알림 줄 |
-| REQ12 | 통합 테스트(가짜 Hermes): 답이 기본 대화에 남고 `MORNING_BRIEFING` 이 생기고 푸시를 보냄, 22시~07시에 끝나면 알림 없음, `[SILENT]` 와 연결 없음은 대화와 알림 모두 없음(연결 없음은 Hermes 를 부르지 않음). 브리핑 트리의 플러그인 쓰기가 승인 카드, `DESTRUCTIVE` 거절, 안전 목록 밖의 도구를 tool-guard 가 막음. 계약 테스트(`WakeWriteBoundaryContractTest` 옆): 브리핑 트리의 경계. `McpMemoryRememberTest`: 바깥 도구를 쓰지 않은 브리핑 뒤 사람의 turn 이 조건 5 로 내려가지 않고, 맡긴 실행이 메일을 읽은 브리핑 뒤에는 조건 4 로 제안이 됨. 브리핑 트리가 살펴보기의 도구 호출·맡기기 상한에 닿아도 멈추지 않음 |
-| REQ13 | 통합 테스트: `NEW_PER_RUN`·`SINGLE` 작업이 모두 기본 대화에서 돌고 새 대화를 만들지 않음, `[SILENT]` 가 대화를 숨기지 않고 응답에 조용히 끝남이 붙음, 날을 넘긴 예약 turn 이 요약 뒤에 돎. 살펴보기 답과 보관함 자동 답이 옮긴 줄을 한 번 남김, 무소식은 옮기지 않음. 기본 대화를 읽으면 열지 않은 보고가 열림. 평가 실행(`DeployCheckRunner`)이 기본 대화를 지우지 않음. 브라우저 테스트: 옮긴 줄의 첫 줄과 펼치기, 답장으로 집기, 접힌 조용한 예약 turn |
+| REQ12 | 통합 테스트(가짜 Hermes): 답이 기본 대화에 남고 `MORNING_BRIEFING` 이 생기고 푸시를 보냄, 22시~07시에 끝나면 알림 없음, `[SILENT]` 와 연결 없음은 대화와 알림 모두 없음(연결 없음은 Hermes 를 부르지 않음). 브리핑 트리에서 판정 plugin 을 확인한 전문 에이전트에게 맡길 수 있고 다른 살펴보기 트리는 지금처럼 `CHECK_TARGET` 으로 거절. 맡은 전문 에이전트의 셸과 브라우저 조작을 tool-guard 가 막음. 브리핑 트리의 플러그인 쓰기가 승인 카드, `DESTRUCTIVE` 거절. 날을 넘긴 브리핑의 입력에 요약 단락이 붙음. 계약 테스트(`WakeWriteBoundaryContractTest` 옆): 브리핑 트리의 경계. `McpMemoryRememberTest`: 바깥 도구를 쓰지 않은 브리핑 뒤 사람의 turn 이 조건 5 로 내려가지 않고, 맡긴 실행이 메일을 읽은 브리핑 뒤에는 조건 4 로 제안이 됨. 브리핑 트리가 살펴보기의 도구 호출·맡기기 상한에 닿아도 멈추지 않음 |
+| REQ13 | 통합 테스트: `NEW_PER_RUN`·`SINGLE` 작업이 모두 기본 대화에서 돌고 새 대화를 만들지 않음, `[SILENT]` 가 대화를 숨기지 않고 응답에 조용히 끝남이 붙음, 날을 넘긴 예약 turn 이 요약 뒤에 돎. 살펴보기 답과 보관함 자동 답이 옮긴 줄을 한 번 남김, 무소식은 옮기지 않음. 기본 대화를 읽으면 열지 않은 보고가 열림. 평가 실행(`DeployCheckRunner`)이 기본 대화를 지우지 않음. 예약 turn 이 기본 대화의 모델 선택을 바꾸지 않음. 메시지를 남기기 전에 실패한 발화의 알림 갈 곳이 작업. 옮긴 줄과 알림 줄이 답 뒤에 있어도 다시 생성이 됨. 옮긴 줄을 답장으로 집은 대화의 기억이 조건 4 로 제안이 됨. 보관함 대화의 대기 줄이 멈춤. 브라우저 테스트: 옮긴 줄의 첫 줄과 펼치기, 답장으로 집기, 접힌 조용한 예약 turn |
 
-품질 묶음은 기능 폴더 id 인 `single-chat-ui` 묶음 파일(`backend/src/main/resources/quality/bundles/single-chat-ui.json`)을 PR2 가 만든다. 플러그인이 필요 없는 사례의 글마다 한 문항이고, 답이 그 사례를 다루는지 본다. 사례 글이 바뀌면 문항도 바뀐다.
+품질 묶음은 기능 폴더 id 인 `single-chat-ui` 묶음 파일(`backend/src/main/resources/quality/bundles/single-chat-ui.json`)을 PR2 가 만든다. 플러그인이 필요 없는 사례의 글마다 한 문항이고, 답이 그 사례를 다루는지 본다. 사례 글이 바뀌면 문항도 바뀐다. 평가 문항은 평가 사용자의 보통 대화에서 돌아(DECISION10) 기본 대화에만 있는 동작(날 바뀜 요약, 옮긴 줄, 예약 turn)을 지나지 않는다. 그 동작은 위 표의 통합 테스트가 맡는다.
 브리핑은 정한 시각에 도는 일이라 묶음 문항으로 돌릴 수 없다. PR5 를 배포한 뒤 사람 계정의 브리핑 시각을 가까운 시각으로 바꿔 한 번 왕복하고, 기본 대화의 답과 휴대폰 푸시, 푸시를 눌러 열리는 곳을 확인한다. 까닭은 PR5 본문에 적는다(AGENTS.md 「배포 뒤 기능 묶음을 돌려 보고, 묶음으로 못 보는 것만 왕복시켜 본다」). 받아쓰기와 카메라, 두 손가락 확대도 실제 휴대폰에서만 보이는 동작이라 PR3, PR4 를 배포한 뒤 한 번씩 본다.
 
 ## PR 나눔
@@ -401,14 +426,14 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 | PR | 담는 것 | 함께 고치는 문서 |
 | --- | --- | --- |
-| PR1a | 대화를 하나로(서버 판정, 주소 넘기기, 이름 바꾸기 거절, 평가 예외), 화면 틀(탭 바와 옆 막대, 설정 묶음, 보관함), 위 막대 한 줄과 「다른 대화에서 기다리는 것」, 「지금 볼 것」 과 알림 목록 지우기와 알림 갈 곳, 사용 사례 탭의 자리와 플러그인이 필요 없는 사례 | `app-shell.md`, `web/docs/code-architecture.md`, `chat.md`, `attention.md`, `assistant-hub.md`, `agent-team.md`(대화방), `mobile-default-chat/spec.md`(DECISION7) |
-| PR1b | 예약 작업을 기본 대화로, 옮긴 줄, 알림 줄과 `chat_message.notification_id`, 할 일과 제안 카드, 열지 않은 보고, ADR-078 을 대체됨으로 옮기기 | `schedule.md`, `proactive.md`(대화에 남는 것, 점검 대화), `attention.md`(할 일), `memory.md`(기억 화면의 자리), `backend/docs/data-schema.md`, ADR 목록 |
+| PR1a | 사람이 없을 때 생긴 결과의 자리. 예약 작업을 기본 대화로(모델 단계, 실패 알림의 갈 곳, 자동 turn 의 날 바뀜과 요약 단락), 옮긴 줄과 답장으로 집은 옮긴 줄의 기억 판정, 알림 줄과 `chat_message.notification_id`, 다시 생성과 질문 찾기의 건너뛰기, 할 일과 제안 카드와 옆 패널의 「할 일」·「다른 대화에서 기다리는 것」 절, 기본 대화를 읽으면 보고를 연 것으로 적기, ADR-078 을 대체됨으로 옮기기 | `schedule.md`, `proactive.md`(대화에 남는 것, 점검 대화), `attention.md`(할 일), `memory.md`(바로 저장 판정의 조건 4), `agent-team.md`(대화방), `backend/docs/data-schema.md`, ADR 목록 |
+| PR1b | 대화를 하나로(이어 쓰기 판정, 주소 넘기기, 이름 바꾸기 거절, 평가 예외, 보관함 대화의 대기 줄 멈춤), 화면 틀(탭 바와 옆 막대, 설정 묶음, 보관함), 위 막대 한 줄, 「지금 볼 것」 과 알림 목록 지우기와 알림 갈 곳, 사용 사례 탭의 자리와 플러그인이 필요 없는 사례 | `app-shell.md`, `web/docs/code-architecture.md`, `chat.md`, `attention.md`, `assistant-hub.md`, `memory.md`(기억 화면의 자리), `mobile-default-chat/spec.md`(DECISION7) |
 | PR2 | 사용 사례 선언과 묶음, 저절로 붙이기, 품질 묶음 | `connector.md`(연결 뒤 에이전트 고르기), `agent-team.md`(전문 에이전트 만들기), `hermes` 의 플러그인 README |
 | PR3 | 「＋」 메뉴와 받아쓰기 | `app-shell.md`(입력창) |
 | PR4 | 카드 「⋯」 와 그만두기, 붙여넣기와 확대 | `mobile-default-chat.md`(카드), `user-browser.md`, `backend/docs/data-schema.md` |
-| PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정), `attention.md`(알림 종류), `backend/docs/data-schema.md` |
+| PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, ADR-20261105 / event-watch 의 대체된 부분 |
 
-PR1a 를 먼저 머지한다. PR1b 는 PR1a 의 보관함과 옆 패널 절을 쓴다. PR3, PR4, PR5 는 PR1 과 따로 갈 수 있다. PR2 는 PR1a 의 사용 사례 탭 위에 쌓는다.
+PR1a 를 먼저 머지한다. PR1b 는 PR1a 의 옆 패널 절과 알림 줄을 쓰고, 그것이 「지금 볼 것」 을 대신하므로 뒤에 간다. PR2 는 PR1b 의 사용 사례 탭 위에 쌓는다. PR3, PR4, PR5 는 PR1 과 따로 갈 수 있다. 자동 turn 의 날 바뀜과 요약 단락은 PR1a 와 PR5 가운데 먼저 가는 쪽이 만들고 뒤의 PR 이 쓴다.
 계획서는 PR 마다 `docs/features/single-chat-ui/tasks/<계획>/` 에 두고 그 PR 에서 지운다.
 
 ## 결정
@@ -423,10 +448,10 @@ PR1a 를 먼저 머지한다. PR1b 는 PR1a 의 보관함과 옆 패널 절을 �
 | --- | --- | --- | --- | --- |
 | DECISION1 | 살펴보기가 도는 자리 | 지금 점검 대화에서 돌고 답을 기본 대화에 옮긴 줄로 남긴다. 기본 대화에서 돌리지 않는다 | 작성자 | 점검 대화의 session, 사건 실행의 도구 판정, 보고와 「이미 알린 것」 이 점검 대화에 묶여 있다. 사건 감지는 전문 에이전트에서 돌아 기본 비서의 대화에서 돌 수 없다. 기본 대화에서 돌리면 메일 원문이 기본 대화의 session 에 쌓인다 |
 | DECISION2 | 매일 깨우기 결과의 자리(spec DECISION47 이 맡긴 것) | 실행은 점검 대화 그대로, 답은 기본 대화에 옮긴 줄로 보인다. 「열지 않은 보고」 는 기본 대화를 읽으면 연 것으로 본다 | 작성자 | 사건 감지와 같은 한 규칙이다. 기본 대화만 보는 사람의 매일 깨우기가 `UNREAD_REPORT` 로 멈추지 않는다 |
-| DECISION3 | 옮긴 줄을 Hermes session 에 넣는가 | 넣지 않는다. 사람이 답장으로 집으면 그 turn 입력에 들어간다 | 작성자 | 바깥 글이 기본 대화의 session 과 기억 판정에 저절로 섞이지 않는다. 이어 묻는 길은 답장으로 남긴다 |
+| DECISION3 | 옮긴 줄을 Hermes session 에 넣는가 | 넣지 않는다. 사람이 답장으로 집으면 그 turn 입력에 들어가고, 그 대화는 바깥 글을 읽은 대화로 본다 | 작성자 | 바깥 글이 기본 대화의 session 에 저절로 섞이지 않는다. 이어 묻는 길은 답장으로 남기되 기억 판정의 조건 4 를 비켜 가지 않게 한다 |
 | DECISION4 | 예약 작업의 대화 | 대화 방식과 상관없이 기본 대화다. 배포 전 전문 에이전트 작업도 기본 비서로 돈다 | 작성자 | spec DECISION2(전문 에이전트는 맡길 때만)와 DECISION44 를 함께 지킨다. 전문 에이전트로 기본 대화에서 돌 수는 없다(대화의 에이전트는 바뀌지 않는다) |
-| DECISION5 | 조용히 끝난 예약 turn | 기본 대화에 두고 한 줄로 접는다. 메시지를 숨기는 칸을 두지 않는다 | 작성자 | 기록이 남고, 숨김 칸을 두면 메시지 목록의 모든 질의가 그 칸을 걸러야 한다 |
-| DECISION6 | 예약 turn 과 브리핑의 날 바뀜 | 시작 전에 기본 대화의 날 바뀜 판정을 받는다 | 작성자 | ADR-078 이 새 대화로 막던 session 길이를 하루 단위 요약으로 막는다. 브리핑이 그날 session 의 첫 실행이 된다 |
+| DECISION5 | 조용히 끝난 예약 turn | 기본 대화에 두고 한 줄로 접는다. 메시지 내용으로 알아본다. 메시지를 숨기는 칸을 두지 않는다 | 작성자 | 기록이 남고, 숨김 칸을 두면 메시지 목록의 모든 질의가 그 칸을 보고 제외해야 한다. `chat` 이 위층 `task` 를 읽지 않는다 |
+| DECISION6 | 예약 turn 과 브리핑의 날 바뀜 | 시작 전에 기본 대화의 날 바뀜 판정을 받고, 그 turn 입력에도 요약 단락을 붙인다 | 작성자 | ADR-078 이 새 대화로 막던 session 길이를 하루 단위 요약으로 막는다. 브리핑이 그날 session 의 첫 실행이 된다. 단락을 붙이지 않으면 새 session 의 첫 성공이 사람 없는 turn 일 때 요약이 Hermes 에 들어가지 않는다 |
 | DECISION7 | 알림이 데려가는 곳 | 웹 해석에서 대화 쪽 갈 곳을 모두 기본 대화로 바꾸고 서버의 갈 곳 칸은 그대로 적는다 | 작성자 | 배포 전 알림도 같은 곳으로 가고, 원래 어느 대화에서 났는지는 남는다 |
 | DECISION8 | 새 알림의 알림 줄 | 기본 대화에 같은 일이 보이지 않는 종류만 적고, `chat_message.notification_id` 로 알림과 잇는다 | 작성자 | 승인 카드나 예약 turn 이 이미 보이는 알림을 두 번 보이지 않는다. 링크를 글에 섞어 적지 않는다 |
 | DECISION9 | 보관함 대화의 기다리는 승인과 넘기기 | 기본 대화의 옆 패널 「다른 대화에서 기다리는 것」 에서 처리한다. 넘기기는 「그만할래요」 만 둔다 | 작성자 | spec DECISION47 의 「기본 대화에 모은다」 를 승인 줄의 대화를 바꾸지 않고 지킨다. 승인 결과와 대화 허락, 이어 가기가 모두 승인 줄의 대화를 본다. 보관함 대화에는 이어 가는 글을 보낼 수 없다 |
@@ -442,7 +467,14 @@ PR1a 를 먼저 머지한다. PR1b 는 PR1a 의 보관함과 옆 패널 절을 �
 | DECISION19 | 연결이 없는 날의 브리핑 | Hermes 를 부르지 않고 건너뛴다 | 작성자 | spec DECISION42 가 대화와 푸시를 남기지 않으라고 했고, 볼 것이 없는 실행에 비용을 쓰지 않는다 |
 | DECISION20 | 「시작하기」 의 글 전달 | 탭 사이 저장소에 두고 기본 대화가 보낸다. 주소에 넣지 않는다 | 작성자 | 지금 보내기와 대기열 길을 그대로 쓴다. 글이 방문 기록에 남지 않는다 |
 | DECISION21 | 사용 사례 선언이 어긋날 때 | 그 사례만 빼고 경고를 남긴다 | 작성자 | 사례 하나의 오타로 플러그인 전체가 카탈로그에서 빠지지 않게 한다 |
-| DECISION22 | 그만두기의 동시성 | 카드 기준 실행 줄의 쓰기 잠금으로 줄을 세우고, 멈춘 뒤 끝 상태를 확인해야 전달을 적는다 | 작성자 | 두 창이 함께 눌러도 한 번이고, 먼저 끝난 일의 결과를 지우지 않는다 |
+| DECISION22 | 그만두기의 범위와 동시성 | 카드 기준 실행 줄의 쓰기 잠금으로 줄을 세우고, 그 카드의 실행과 자손만 멈춘다. 결과 전달은 따로 적지 않는다 | 작성자 | 두 창이 함께 눌러도 한 번이다. 루트 단위로 멈추거나 전달을 적으면 같은 turn 의 다른 카드가 멈추거나 결과를 잃는다. 결과 전달 질의가 이미 `CANCELLED` 를 고르지 않는다 |
 | DECISION23 | 승인한 주문서 채우기가 기다리는 줄(`WAITING`)과 그만두기 | 승인 줄은 바꾸지 않고 넘기기만 닫는다 | 작성자 | 지금 「사지 않을래요」 와 같다. 그 줄은 승인 기한이 끝낸다. 도는 실행(`EXECUTING`)만 spec DECISION38 의 「마무리하는 중」 이다 |
-| DECISION24 | PR1 나누기 | 화면과 판정(PR1a), 결과의 자리와 할 일(PR1b) | 작성자 | 한 PR 의 변경 줄 상한 안에 들게 한다. PR1b 는 PR1a 의 옆 패널과 보관함을 쓴다 |
+| DECISION24 | PR1 나누기 | 결과의 자리와 할 일(PR1a)을 먼저, 화면과 판정(PR1b)을 뒤에 | 작성자 | 한 PR 의 변경 줄 상한 안에 들게 한다. 「지금 볼 것」 을 지우기 전에 대신할 줄이 있어야 두 PR 사이에 빠지는 기능이 없다 |
 | DECISION25 | `attention` 판정 층 | PR1 에서 지우지 않는다 | 작성자 | 관리자 지표가 노출 사건을 읽는다. 지표를 함께 바꾸는 정리는 이 기능 밖이다 |
+| DECISION26 | 예약 turn 의 기억 판정 | 지금 규칙 그대로 조건 5 에 센다. 기본 대화에서 예약 작업이 돌면 그 뒤 기억은 제안으로 남는다 | 작성자 | 기본 대화에서 사람이 묻지 않은 turn 뒤 기억이 제안으로 남는 것은 이미 정해 둔 동작이다(docs/features/agent-team.md 「대화방」). 맡긴 결과를 전하는 자동 turn 도 지금 같다. 사용자가 뺀 것은 브리핑 하나다(spec DECISION50) |
+| DECISION27 | 예약 작업의 모델 단계 | 그 turn 에만 쓰고 기본 대화의 모델 선택을 바꾸지 않는다 | 작성자 | 사람이 기본 대화에서 고른 모델이 예약 turn 마다 바뀌지 않게 한다 |
+| DECISION28 | 메시지를 남기기 전에 실패한 예약 발화의 알림 | 작업을 갈 곳으로 적고 기본 대화에 알림 줄을 남긴다 | 작성자 | 대화 쪽 갈 곳은 모두 기본 대화를 여는데, 그 발화는 기본 대화에 남긴 것이 없다 |
+| DECISION29 | 다시 생성과 끼어든 줄 | 다시 생성과 질문 찾기가 알림 줄과 옮긴 줄을 건너뛴다 | 작성자 | 두 줄은 turn 잠금 없이 들어와 답의 뒤나 질문과 답 사이에 낀다. 잠금을 잡고 쓰면 도는 답이 끝날 때까지 알림이 늦는다 |
+| DECISION30 | 브리핑의 맡기기 | 브리핑 계기에서만 살펴보기 트리의 맡기기 거절을 풀고, 판정 plugin 을 확인한 전문 에이전트로 한정한다. 결과는 `agent_status` 로 기다린다 | 작성자 | 기본 비서에는 연결이 없어 맡기지 않으면 아무것도 읽지 못한다. ADR-083 이 막은 까닭(맡은 에이전트의 셸과 브라우저)은 브리핑 트리 전체에 걸리는 tool-guard 가 막는다 |
+| DECISION31 | 보관함 대화의 대기 줄 | 보내지 않고 멈춘다 | 작성자 | 이어 쓸 수 없게 된 대화에 사람이 쌓아 둔 글이 사람 몰래 돌지 않게 한다. 취소는 지금처럼 된다 |
+| DECISION32 | 이어 쓰기 판정의 기준 | 목적이 대화방인지만 본다 | 작성자 | 기본 profile 이 바뀌어 대화방의 에이전트가 기본 비서가 아니게 되면, 에이전트까지 보는 판정은 새 대화 길이 없는 사용자를 가둔다 |

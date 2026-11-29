@@ -333,7 +333,7 @@ sequenceDiagram
 
 #### 바로 저장 판정
 
-바뀔 예정: 조건 5 가 아침 브리핑의 루트 실행을 세지 않는다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION50, [ADR-20261130 / morning-briefing](../adr/ADR-20261130-morning-briefing.md), 사용자 2026-11-30). 아직 구현하지 않았다.
+바뀔 예정: 조건 4 는 기본 대화에 옮긴 살펴보기 결과 줄을 답장으로 집은 사용자 메시지가 있어도 바깥 글을 읽은 대화로 본다. 조건 5 는 아침 브리핑의 루트 실행을 세지 않는다([기본 대화 하나 설계](single-chat-ui/design.md) DECISION3, [기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION50, [ADR-20261130 / morning-briefing](../adr/ADR-20261130-morning-briefing.md), 사용자 2026-11-30). 아직 구현하지 않았다.
 
 일곱 조건을 모두 만족하면 바로 저장하고, 하나라도 어긋나면 제안으로 내린다. 거절하지 않는다.
 모델이 준 `evidence` 와 `sensitive=false` 는 바로 저장의 근거가 되지 못한다. 본문이 질문 원문과 글자 그대로 같을 필요는 없다.
