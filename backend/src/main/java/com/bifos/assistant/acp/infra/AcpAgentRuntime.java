@@ -133,7 +133,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
         Duration limit = wait == RunWait.BACKGROUND ? properties.backgroundRunTimeout() : properties.runTimeout();
         try {
             long left = limit.toNanos() - (System.nanoTime() - run.startedAt);
-            return run.result().get(Math.max(1, left), TimeUnit.NANOSECONDS);
+            return run.result.get(Math.max(1, left), TimeUnit.NANOSECONDS);
         } catch (TimeoutException ex) {
             run.abandon("the run did not finish within the limit");
             throw new ApiException(ErrorCode.HERMES_RUN_TIMEOUT, "the runtime run did not finish in time");
@@ -185,7 +185,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
         if (run == null) {
             return RunLookup.notFound();
         }
-        return run.finished() ? RunLookup.finished(run.result().join()) : RunLookup.running();
+        return run.finished() ? RunLookup.finished(run.result.join()) : RunLookup.running();
     }
 
 
@@ -236,7 +236,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
     /** 새 실행을 기억하고, 수를 넘으면 오래된 끝난 실행부터 잊는다. 도는 실행은 잊지 않는다. */
     private void remember(AcpRun run) {
         synchronized (runs) {
-            runs.put(run.runId(), run);
+            runs.put(run.runId, run);
             Iterator<AcpRun> oldest = runs.values().iterator();
             while (runs.size() > REMEMBERED_RUNS && oldest.hasNext()) {
                 if (oldest.next().finished()) {

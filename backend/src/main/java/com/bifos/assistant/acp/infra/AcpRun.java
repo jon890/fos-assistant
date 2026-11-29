@@ -38,7 +38,7 @@ final class AcpRun {
     private static final int TOOL_NAME_LIMIT = 128;
     private static final int ERROR_LIMIT = 200;
 
-    private final String runId;
+    final String runId;
     private final String sessionId;
     private final boolean sessionLost;
     private final SessionRuntime runtime;
@@ -47,7 +47,7 @@ final class AcpRun {
     private final Map<String, String> toolNames = new HashMap<>();
     private final Map<String, Long> toolStartedAt = new HashMap<>();
     private final Set<String> completedTools = new HashSet<>();
-    private final CompletableFuture<RunResult> result = new CompletableFuture<>();
+    final CompletableFuture<RunResult> result = new CompletableFuture<>();
     /** 제출한 시각이다. 사건 읽기와 결과 기다리기가 이 시각부터 한도를 센다. */
     final long startedAt = System.nanoTime();
     private CompletableFuture<Void> added = new CompletableFuture<>();
@@ -65,16 +65,6 @@ final class AcpRun {
         this.sessionId = sessionId;
         this.sessionLost = sessionLost;
         this.runtime = runtime;
-    }
-
-
-    String runId() {
-        return runId;
-    }
-
-
-    CompletableFuture<RunResult> result() {
-        return result;
     }
 
 
