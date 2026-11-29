@@ -2,7 +2,7 @@
 
 기준 파일은 기존 위반을 줄이는 목록으로만 쓴다.
 
-검사: [기준 파일 관리](../../scripts/checks/quality.sh), [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [기준 파일 관리](../../scripts/checks/quality.sh), [리뷰](../../AGENTS.md)
 
 ## 까닭
 

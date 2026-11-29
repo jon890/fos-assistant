@@ -2,7 +2,7 @@
 
 운영값은 설치 묶음과 환경에서 받고 코드에 고정하지 않는다.
 
-검사: [공개 정보](../../scripts/checks/check-public-safe.sh), [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [공개 정보](../../scripts/checks/check-public-safe.sh), [리뷰](../../AGENTS.md)
 
 ## 까닭
 

@@ -2,7 +2,7 @@
 
 서버 HTTP 클라이언트는 timeout을 정하고 테스트 설정 파일 이름을 분리한다.
 
-검사: [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [리뷰](../../AGENTS.md)
 
 ## 까닭
 

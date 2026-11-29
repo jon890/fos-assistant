@@ -2,7 +2,7 @@
 
 화면 갱신은 입력 상태와 레이아웃을 불필요하게 다시 만들지 않는다.
 
-검사: [입력 상태 회귀](../../web/test/browser/composer-send-flow.spec.ts), [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [입력 상태 회귀](../../web/test/browser/composer-send-flow.spec.ts), [리뷰](../../AGENTS.md)
 
 ## 까닭
 
