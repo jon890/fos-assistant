@@ -93,6 +93,9 @@ node scripts/checks/check-file-length.mjs
 | `web/src/components/chat/task-card.tsx` | 수정 (메뉴와 알림 줄) |
 | `web/src/components/chat/use-conversation-tasks.ts` | 수정 (`applyStop`) |
 | `web/src/components/chat/use-conversation-todo.tsx` | 수정 (`onHistory`, `onStop`, `scrollToTask` 이동) |
+| `web/src/components/chat/approval-rejected.tsx` | 신규 (거절된 승인 카드의 한 줄. `approval-card.tsx` 가 400줄 상한에 닿아 따로 둔다) |
+| `web/src/components/chat/approval-card.tsx` | 수정 (거절된 줄의 한 줄) |
+| `web/src/components/chat/approval-list.tsx` | 수정 (카드에 딸린 거절된 줄을 그 카드 안에 그린다) |
 | `web/test/unit/task-card.test.ts` | 수정 |
 | `web/test/node/task-stop-route.test.ts` | 신규 |
 | `web/test/browser/task-card.spec.ts` | 수정 |

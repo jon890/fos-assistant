@@ -2,7 +2,7 @@
 
 휴대폰에서 비서와의 대화방 하나로 일을 맡기고, 오래 걸리거나 확인이 필요한 일은 맡긴 일 카드로 다시 찾는 기능이다. 합의한 변경과 단계는 [스펙](mobile-default-chat/spec.md)이 갖고, 이 파일은 지금 동작하는 것을 적고, 남은 일은 맨 아래 「뒤에 할 것」 에 모은다.
 
-covers: `backend/src/main/java/com/bifos/assistant/connector/handoff/application/ConnectorHandoffs.java`, `backend/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffButtons.java`, `web/src/components/chat/use-conversation-handoffs.tsx`, `web/src/components/chat/todo-panel.tsx`, `web/src/components/chat/use-conversation-todo.tsx`, `backend/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskCards.java`, `backend/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskStop.java`, `backend/src/main/java/com/bifos/assistant/usage/execution/application/ExecutionProgress.java`, `web/src/components/chat/task-card.tsx`
+covers: `backend/src/main/java/com/bifos/assistant/connector/handoff/application/ConnectorHandoffs.java`, `backend/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffButtons.java`, `web/src/components/chat/use-conversation-handoffs.tsx`, `web/src/components/chat/todo-panel.tsx`, `web/src/components/chat/use-conversation-todo.tsx`, `backend/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskCards.java`, `backend/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskStop.java`, `backend/src/main/java/com/bifos/assistant/usage/execution/application/ExecutionProgress.java`, `web/src/components/chat/task-card.tsx`, `web/src/components/chat/task-card-menu.tsx`
 
 ## 요구
 
@@ -26,6 +26,8 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/handoff/application
 맡긴 지 30초를 넘기거나 넘기기, 승인이 생긴 일은 그 일을 맡긴 답 아래에 카드 하나로 보인다. 진행 중과 확인 필요 카드는 맡은 에이전트의 마지막 중간 안내나 도구 문구 한 줄을 둔다. 보이는 모습은 [채팅](chat.md) 의 「맡긴 일 카드」, 입력창 위 「맡긴 일 N건」 과 옆 패널은 [사용자 브라우저](user-browser.md) 의 「대화 위 화면」, 상태 모델은 [설계](mobile-default-chat/design.md) 의 「맡긴 일 카드의 상태 모델」 과 「갱신 문구(PR3)」 가 갖는다.
 
 진행 중과 확인 필요 카드는 그만둘 수 있다(`POST /api/v1/chat/conversations/{conversationId}/tasks/{taskId}/stop`). 그만두면 그 카드의 실행과 그 아래 실행, 「다 했어요」 로 이어 간 turn 만 멈추고, 기다리는 승인은 거절(`task_stopped`)로, 열린 넘기기는 그만둠으로 닫는다. 멈춘 실행의 결과 답은 오지 않는다. 승인한 실행이 도는 동안은 아무것도 바꾸지 않는다. 답과 순서, 동시에 눌렀을 때는 [기본 대화 하나 설계](single-chat-ui/design.md) 의 「그만두기(PR4)」 가 갖는다.
+
+카드의 「⋯」 에는 「진행 내역 보기」(그 일의 작업 과정 패널)가 늘 있고, 「그만두기」 는 진행 중과 확인 필요 카드에만 있다. 「그만두기」 는 「이 일을 그만둘까요?」 확인 창을 거친다. 확인하면 카드가 「그만뒀어요」 로 접히고, 그 카드에 승인 카드가 있었으면 「일을 그만둬서 거절됐어요」 로 남는다. 이미 끝났으면 「이미 끝났어요」, 승인한 실행이 돌면 「승인한 작업을 마무리하는 중이에요」 가 누른 카드 안에 한 줄로 보인다.
 
 ## 뒤에 할 것
 
