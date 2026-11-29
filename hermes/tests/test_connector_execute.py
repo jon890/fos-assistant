@@ -682,6 +682,25 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
                 status, body = self.fixed_execute(payload)
                 self.assertEqual((status, set(body)), (504, {"detail", "code"}))
 
+    def test_career_github_publish_unknown_answers_504_with_the_real_declaration(self):
+        """커리어 플러그인의 실제 `errors` 표로, GitHub 프로필 게시의 결과 불명 코드는 504 이고 앞 단계 장애는 200 실패다.
+
+        branch 를 옮기는 마지막 요청의 응답을 잃은 경우다. Control Plane 은 504 를 `UNKNOWN` 으로 기록한다.
+        """
+        declared = json.loads((REPO / "connectors/career/plugin/assistant.json").read_text())
+        self.rewrite("connector.json", lambda value: value.update(errors=declared["errors"]))
+        lost = {"error": {"code": "CAREER_GITHUB_PUBLISH_UNKNOWN", "message": "GitHub 프로필이 갱신됐는지 확인하지 못했습니다."}}
+        status, body = self.fixed_execute(lost)
+        self.assertEqual(status, 504, body)
+        self.assertEqual({key: body[key] for key in body if key != "detail"}, {"code": "CAREER_GITHUB_PUBLISH_UNKNOWN"})
+        # branch 를 옮기기 전의 장애는 지금처럼 확정 실패다.
+        self.assertEqual(self.fixed_execute({"error": {"code": "CAREER_GITHUB_UNAVAILABLE", "message": "raw"}}),
+                         (200, {"ok": False, "error": "unavailable", "code": "CAREER_GITHUB_UNAVAILABLE"}))
+        self.assertEqual(self.fixed_execute({"error": {"code": "CAREER_GITHUB_CONFLICT"}}),
+                         (200, {"ok": False, "error": "unavailable", "code": "CAREER_GITHUB_CONFLICT"}))
+        # 카탈로그도 이 코드를 재시도 식별자 없는 결과 불명으로 낸다.
+        self.assertEqual(self.catalog()[0]["unknown_errors"], {"CAREER_GITHUB_PUBLISH_UNKNOWN": None})
+
     def test_error_contract_stays_out_of_the_call_path(self):
         """선택지와 확인 도구의 `call` 경로는 공통 어휘만 준다. 복구 계약은 승인한 실행의 결과에만 싣는다."""
         self.rewrite("connector.json", lambda value: value["errors"].update(

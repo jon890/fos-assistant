@@ -45,7 +45,7 @@ covers: `backend/src/main/java/com/bifos/assistant/orchestration/application/Del
 | 지난 대화 | 에이전트가 기본 비서가 아닌 대화는 읽기 전용이다. 사람이 보내는 요청은 `VALIDATION_FAILED` 이고 자동 turn 은 막지 않는다. 화면은 입력창 대신 안내와 대화방 링크를 보인다([대화와 대기열](chat.md) 의 「이어 쓸 수 없는 대화」) |
 | 예약 작업 | 화면과 `task_` 도구로 만들거나 고치면 에이전트가 기본 비서가 된다. 화면에 에이전트 칸이 없고 요청의 `agentCode` 는 읽지 않는다. 멈추기와 다시 켜기는 에이전트를 바꾸지 않는다([예약 작업](schedule.md) 의 「작업」) |
 | 지시문 | 「맡길 수 있는 에이전트」 구역이 이름을 말하며 맡기라는 부탁은 그 에이전트에게 맡기라고 한다(`DelegationTargetsInstructions`). 서비스 개념 목록은 에이전트를 바꿔 달라는 부탁에 바꿨다고 하지 않고 맡겨 처리한다고 답하고 링크를 붙이지 않게 한다(`ServiceConceptsInstructions`) |
-| 평가 세트 | 서비스 개념 묶음(`backend/src/main/resources/quality/bundles/service-concepts.json`, `test/model-eval/concepts/questions.json`)의 바꾸기 문항은 `/new?agent=` 링크를 실패로 세고, 이름으로 맡기는 문항은 `agent_delegate` 를 기대한다 |
+| 평가 세트 | 서비스 개념 묶음(`backend/src/main/resources/quality/bundles/service-concepts.json`)의 바꾸기 문항은 `/new?agent=` 링크를 실패로 세고, 이름으로 맡기는 문항은 `agent_delegate` 를 기대한다 |
 
 블로그 사진 평가(`test/model-eval/blog`)처럼 전문 에이전트와 새 대화를 여는 평가 스크립트는 이 변경 뒤 새 대화를 열지 못한다. 비서를 거치게 고치는 일은 남은 일이다.
 

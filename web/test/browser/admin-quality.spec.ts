@@ -211,3 +211,151 @@ test("요약의 이번 달 사용량 카드는 평가 사용자의 실행을 「
   await expect(monthly.getByTestId("overview-monthly-evaluation")).toContainText("평가");
   await expect(monthly.getByTestId("overview-monthly-evaluation")).toContainText("7건");
 });
+
+const BUNDLES = [
+  { id: "answer-quality", title: "답변 품질", questionCount: 21, timeoutMinutes: 15 },
+  { id: "service-concepts", title: "서비스 개념", questionCount: 22, timeoutMinutes: 10 },
+];
+
+const FINISHED_EVAL = {
+  publicId: "0195f1aa-0000-7000-8000-0000000000e1",
+  trigger: "ADMIN",
+  status: "FAILED",
+  tier: "HIGH",
+  startedAt: "2026-11-28T01:00:00Z",
+  finishedAt: "2026-11-28T01:30:00Z",
+  elapsedMs: 1_800_000,
+  itemCount: 2,
+  modelCallCount: 4,
+  cleaned: true,
+  bundles: [
+    { id: "answer-quality", status: "PENDING_COMPARE", passed: 1, ran: 1, skipped: 0, errors: 0, answer: { reasons: [] } },
+    { id: "service-concepts", status: "FAILED", passed: 0, ran: 1, skipped: 0, errors: 0, answer: null },
+  ],
+  items: [
+    { bundle: "answer-quality", question: "shop-vacuum", status: "PASSED", reasonCode: null, failures: [], elapsedMs: 90_000,
+      startedAt: "2026-11-28T01:00:00Z", conversationPublicId: "0195f1aa-0000-7000-8000-0000000000c2", executionIds: [51], keep: true, answer: null },
+    { bundle: "service-concepts", question: "files-put", status: "FAILED", reasonCode: "RULES", failures: ["MISSING_WORD:파일 공간"], elapsedMs: 30_000,
+      startedAt: "2026-11-28T01:10:00Z", conversationPublicId: "0195f1aa-0000-7000-8000-0000000000c3", executionIds: [52], keep: false, answer: null },
+  ],
+  environmentError: false,
+};
+
+/** 평가 묶음과 평가 목록을 대역으로 답한다. 함수를 주면 요청마다 그때의 목록을 고른다. */
+async function fakeEvals(page: Page, evals: () => unknown[]): Promise<void> {
+  await page.route("**/api/admin/quality/eval-bundles", (route) => route.fulfill({ status: 200, json: BUNDLES }));
+  await page.route("**/api/admin/quality/evals", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ status: 200, json: { items: evals(), nextCursor: null } })
+      : route.fallback(),
+  );
+}
+
+test("평가 기록은 묶음 결과와 문항 결과를 보이고 남긴 대화와 실행 트리로 잇는다", async ({ page }) => {
+  await fakeQuality(page, () => READY, []);
+  await fakeEvals(page, () => [FINISHED_EVAL]);
+  await page.goto("/admin/quality");
+
+  const row = page.getByTestId("quality-eval");
+  await expect(row).toHaveCount(1);
+  await expect(row.getByText("실패", { exact: true })).toBeVisible();
+  await expect(row).toContainText("답변 품질, 서비스 개념");
+  await expect(row).toContainText("High");
+  const bundles = row.getByTestId("quality-eval-bundle");
+  await expect(bundles.nth(0)).toContainText("사람 비교 대기");
+  await expect(bundles.nth(1)).toContainText("미달");
+  const items = row.getByTestId("quality-eval-item");
+  await expect(items.nth(0)).toContainText("사람 비교");
+  await expect(items.nth(0).getByRole("link", { name: "대화 보기" })).toHaveAttribute(
+    "href",
+    "/admin/quality/conversations/0195f1aa-0000-7000-8000-0000000000c2",
+  );
+  await expect(items.nth(1)).toContainText("규칙에 미달했어요, MISSING_WORD:파일 공간");
+  await expect(items.nth(1).getByRole("link", { name: "실행 #52" })).toHaveAttribute("href", "/admin/quality/executions/52");
+});
+
+test("도는 평가가 있으면 「지금 돌리기」 를 막고 그 줄로 가는 길을 보인다", async ({ page }) => {
+  const running = { ...FINISHED_EVAL, status: "RUNNING", finishedAt: null, elapsedMs: null,
+    bundles: FINISHED_EVAL.bundles.map((bundle) => ({ ...bundle, status: null })) };
+  await fakeQuality(page, () => READY, []);
+  await fakeEvals(page, () => [running]);
+  await page.goto("/admin/quality");
+
+  await expect(page.getByRole("button", { name: "지금 돌리기" })).toBeDisabled();
+  const notice = page.getByRole("status").filter({ hasText: "평가가 돌고 있어요" });
+  await expect(notice.getByRole("link", { name: "도는 평가 보기" })).toHaveAttribute("href", `#eval-${running.publicId}`);
+  await expect(page.getByTestId("quality-eval").getByText("평가 중", { exact: true })).toBeVisible();
+});
+
+test("「지금 돌리기」 는 고른 묶음과 모델 단계로 평가를 시작하고 새 줄을 보인다", async ({ page }) => {
+  let started = false;
+  let body: unknown = null;
+  await fakeQuality(page, () => READY, []);
+  await fakeEvals(page, () => (started ? [{ ...FINISHED_EVAL, status: "PASSED" }] : []));
+  await page.route("**/api/admin/quality/evals", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    body = route.request().postDataJSON();
+    started = true;
+    return route.fulfill({ status: 202, json: { ...FINISHED_EVAL, status: "RUNNING" } });
+  });
+  await page.goto("/admin/quality");
+  await expect(page.getByText("아직 평가 기록이 없어요")).toBeVisible();
+
+  await page.getByRole("button", { name: "지금 돌리기" }).click();
+  const dialog = page.getByRole("dialog", { name: "지금 돌리기" });
+  await expect(dialog.getByRole("checkbox")).toHaveCount(2);
+  await dialog.getByRole("checkbox", { name: /서비스 개념/ }).uncheck();
+  await dialog.getByLabel("모델 단계").selectOption("PRO");
+  await clickAndWaitForResponse(page, dialog.getByRole("button", { name: "평가 시작" }), "POST", /\/api\/admin\/quality\/evals$/);
+
+  expect(body).toEqual({ bundles: ["answer-quality"], tier: "PRO" });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "평가를 시작했어요" })).toBeVisible();
+  await expect(page.getByTestId("quality-eval")).toHaveCount(1);
+});
+
+test("「지금 돌리기」 에서 묶음을 모두 고르고 단계를 고르지 않으면 전체를 기본 단계로 보낸다", async ({ page }) => {
+  let body: unknown = null;
+  await fakeQuality(page, () => READY, []);
+  await fakeEvals(page, () => []);
+  await page.route("**/api/admin/quality/evals", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    body = route.request().postDataJSON();
+    return route.fulfill({ status: 200, json: { ...FINISHED_EVAL, status: "RUNNING" } });
+  });
+  await page.goto("/admin/quality");
+
+  await page.getByRole("button", { name: "지금 돌리기" }).click();
+  await clickAndWaitForResponse(page, page.getByRole("dialog").getByRole("button", { name: "평가 시작" }), "POST", /\/api\/admin\/quality\/evals$/);
+
+  expect(body).toEqual({ bundles: [] });
+  await expect(page.getByRole("status").filter({ hasText: "이미 평가가 돌고 있어요" })).toBeVisible();
+});
+
+test("평가 대화는 보낸 글과 답을 읽기 전용으로 보이고, 지운 대화는 없다고 알린다", async ({ page }) => {
+  const kept = "0195f1aa-0000-7000-8000-0000000000c2";
+  const gone = "0195f1aa-0000-7000-8000-0000000000c9";
+  await page.route(`**/api/admin/quality/conversations/${kept}/messages`, (route) =>
+    route.fulfill({
+      status: 200,
+      json: [
+        { role: "USER", content: "10만원대 무선 청소기 세 개를 비교해 줘", executionId: null, createdAt: "2026-11-28T01:00:00Z" },
+        { role: "ASSISTANT", content: "**추천**은 A 예요.\n\n### 출처\n\n- [A](https://example.org/a)", executionId: 51, createdAt: "2026-11-28T01:01:00Z" },
+      ],
+    }),
+  );
+  await page.route(`**/api/admin/quality/conversations/${gone}/messages`, (route) =>
+    route.fulfill({ status: 404, json: { code: "CONVERSATION_NOT_FOUND", message: "x" } }),
+  );
+  await page.goto(`/admin/quality/conversations/${kept}`);
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("평가 대화");
+  const messages = page.getByTestId("quality-eval-message");
+  await expect(messages).toHaveCount(2);
+  await expect(messages.nth(0)).toContainText("10만원대 무선 청소기");
+  await expect(messages.nth(1).locator("strong")).toHaveText("추천");
+  await expect(messages.nth(1).getByRole("link", { name: "실행 #51" })).toHaveAttribute("href", "/admin/quality/executions/51");
+
+  await page.goto(`/admin/quality/conversations/${gone}`);
+  await expect(page.getByText("대화가 없어요")).toBeVisible();
+});

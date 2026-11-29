@@ -198,6 +198,7 @@ class McpMemoryToolTest {
                 "connector_attach",
                 "browser_tabs",
                 "browser_page_read",
+                "browser_page_screenshot",
                 "browser_tab_close",
                 "browser_tab_open",
                 "browser_page_act");

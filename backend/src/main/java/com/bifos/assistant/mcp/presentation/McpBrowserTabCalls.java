@@ -30,11 +30,12 @@ public class McpBrowserTabCalls {
     static final String OPEN = McpBrowserTabTools.OPEN;
     static final String READ = McpBrowserTabTools.READ;
     static final String ACT = McpBrowserTabTools.ACT;
+    static final String SCREENSHOT = McpBrowserTabTools.SCREENSHOT;
     /**
-     * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록과 읽기는 화면을 바꾸지 않고 닫기, 열기, 화면 조작은 카드만 띄운다
+     * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록, 읽기, 사진은 화면을 바꾸지 않고 닫기, 열기, 화면 조작은 카드만 띄운다
      * (ADR-20261128 / agent-browser).
      */
-    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT);
+    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT, SCREENSHOT);
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final int MAX_TAB_ID = 64;
     private final McpBrowserTabTools tools;
@@ -60,6 +61,11 @@ public class McpBrowserTabCalls {
 
     Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
         return tabId(arguments).map(tab -> response(id, tools.read(caller, tab))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    Map<String, Object> screenshot(McpCaller caller, JsonNode id, JsonNode arguments) {
+        return tabId(arguments).map(tab -> response(id, tools.screenshot(caller, tab))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 
 

@@ -1,5 +1,9 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.user.application.GroupSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -54,9 +58,15 @@ class BrowserPageActsTest {
     private BrowserAgentTabs agentTabs;
     private BrowserPageActs acts;
 
+    private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
+    private final AppUserRepository users = mock(AppUserRepository.class);
+
 
     @BeforeEach
     void setUp() {
+        AppUser owner = mock(AppUser.class);
+        when(owner.groupId()).thenReturn(1L);
+        when(users.findById(OWNER)).thenReturn(Optional.of(owner));
         UserBrowser browser = UserBrowser.create(OWNER, "p7", NOW);
         browser.beginStart(NOW);
         browser.markRunning("c-owner", NOW);
@@ -82,7 +92,7 @@ class BrowserPageActsTest {
         };
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         BrowserTabControl tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, cdp, agentTabs,
-            (userId, tab, since) -> false, holds, new BrowserUsage());
+            (userId, tab, since) -> false, holds, new BrowserUsage(), new BrowserSiteBlocks(groupSettings, users));
         acts = new BrowserPageActs(tabs, cdp, cdp, agentTabs, holds, new BrowserUsage(), mock(UserBrowserService.class));
     }
 
@@ -102,6 +112,30 @@ class BrowserPageActsTest {
         assertThat(heldDuring).isTrue();
         assertThat(agentTabs.held(11L, "T1")).isFalse();
         assertThat(cdp.closedByUs("T1")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("관리자가 더한 사이트면 실행 전에 막고, 단계 사이에 그 사이트로 가면 남은 단계를 멈춘다")
+    void refusesGroupBlockedSiteBeforeAndBetweenSteps() {
+        when(groupSettings.read(1L, GroupSetting.BROWSER_BLOCKED_SITES)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"booking.example.com\"]}"));
+        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS), List.of(PageStep.type("e1", "홍길동")), false).status())
+            .isEqualTo(PageActStatus.BLOCKED_SITE);
+        assertThat(cdp.attached).isEmpty();
+
+        when(groupSettings.read(1L, GroupSetting.BROWSER_BLOCKED_SITES)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"pay.example\"]}"));
+        cdp.onSend = () -> {
+            FakeCdp.Sent last = cdp.sent.getLast();
+            if ("Runtime.evaluate".equals(last.method())) {
+                boolean command = String.valueOf(last.params().get("expression")).contains("\"op\":");
+                // 첫 단계를 한 뒤 페이지가 관리자가 막은 사이트로 간다
+                cdp.responses.put("Runtime.evaluate", command ? OK
+                    : cdp.sent("Runtime.evaluate").size() > 1 ? read(ELEMENTS).replace(URL, "https://www.pay.example/") : readValue);
+            }
+        };
+        PageActResult result = acts.act(OWNER, "T1", screen(ELEMENTS), List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
+        assertThat(result.status()).isEqualTo(PageActStatus.STOPPED);
+        assertThat(result.done()).isEqualTo(1);
     }
 
 

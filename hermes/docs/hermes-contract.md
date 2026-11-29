@@ -30,7 +30,7 @@ handler에는 session과 task는 전달하지만 실제 tool call id는 전달�
 registry가 dict를 보존하고 executor가 긴 text만 spill하며 image 파트는 그대로 둔다.
 활성 모델의 vision과 tool 이미지 지원이 참이면 tool content list가 유지되고,
 Responses adapter가 `image_url`을 native `input_image`로 옮기며 detail을 보존한다.
-MCP ImageContent는 MEDIA 글로 바뀌므로 이 native 경로를 대신하지 못한다.
+v2026.9.24 에서는 MCP ImageContent 가 MEDIA 글로 바뀌어 이 native 경로를 대신하지 못했다. v0.23.2 의 처리는 아래 「MCP 서버의 tools/call 결과 모양」 이 갖는다.
 이 계약은 `hermes/tests/hermes_contract.py`의 `NATIVE_ATTACHMENT_FUNCTIONS`와 소스 실행 검사가 고정한다.
 
 지원 판정에서 이미지가 빠지면 `text_summary`가 모델에 전달된다. 원본 도구의 요약은
@@ -1768,7 +1768,8 @@ Hermes 는 MCP 서버의 `tools/call` 결과를 `mcp` 패키지의 `CallToolResu
 `content` 가 없는 결과는 `1 validation error for CallToolResult content Field required` 로 호출 실패가 되고 모델은 도구 실패만 받는다.
 2026-10-17 운영 로그에서 `order_limit_read` 가 값 객체를 그대로 냈을 때 확인했다. 소스로는 읽지 않았다.
 
-Control Plane MCP 도구는 모두 `{content: [{type: "text", text}], isError}` 로 답한다.
+Control Plane MCP 도구는 `{content: [{type: "text", text}], isError}` 로 답한다. 화면 사진 도구(`browser_page_screenshot`)만 글 조각 뒤에 그림 조각 `{type: "image", mimeType: "image/jpeg", data}` 을 하나 더 붙인다.
+v0.23.2 는 그림 조각을 그 profile 의 미디어 캐시(`cache/images`)에 파일로 쓰고 글에 `MEDIA:` 경로를 남긴다. 지금 모델이 도구 결과의 그림을 받으면 같은 그림을 `_multimodal` 결과의 native 이미지로 붙인다. 받지 못하면 `MEDIA:` 경로 글만 간다. 근거는 [`tools/mcp_tool_content.py`](https://github.com/NousResearch/hermes-agent/blob/v0.23.2/tools/mcp_tool_content.py) 의 `_cache_mcp_image_block`, `_mcp_result_with_native_images` 와 [`tools/mcp_tool_handlers.py`](https://github.com/NousResearch/hermes-agent/blob/v0.23.2/tools/mcp_tool_handlers.py) 의 `_make_tool_handler` 다(2026-11-29 소스로 확인). 위 「plugin 도구의 native 이미지 결과」 의 「MCP ImageContent 는 MEDIA 글로 바뀐다」 는 v2026.9.24 기준이다.
 판정의 기준은 [`test/fixtures/mcp-call-tool-result-v1.json`](../../test/fixtures/mcp-call-tool-result-v1.json) 이다.
 [`test_control_plane_tool_result.py`](../tests/test_control_plane_tool_result.py) 가 실제 `mcp` 패키지로, `McpToolResultShapeTest` 가 backend 의 모양 검사로 그 fixture 를 같은 쪽으로 가르는지 본다.
 

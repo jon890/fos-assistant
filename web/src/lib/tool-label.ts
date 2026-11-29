@@ -245,6 +245,10 @@ const LABELS: Record<string, Label> = {
     running: "내 브라우저의 화면을 읽고 있어요",
     done: "내 브라우저의 화면을 읽었어요",
   },
+  browser_page_screenshot: {
+    running: "내 브라우저의 화면을 사진으로 보고 있어요",
+    done: "내 브라우저의 화면을 사진으로 봤어요",
+  },
   // 닫기, 열기, 화면 조작은 승인 카드만 만든다. 한 것처럼 읽히지 않게 쓴다.
   browser_tab_close: {
     running: "탭 닫기 승인을 요청하고 있어요",
@@ -321,8 +325,22 @@ export function toolLabel(
   return running ? label.running : label.done;
 }
 
-/** 줄에 바로 보여도 되는 `detail` 인가. 검색어와 사진 질문만 사람 말이다. */
+/** 「내 브라우저」 도구다. Control Plane 이 이 도구의 `detail` 에 사이트 이름만 둔다(agent-browser 「PR4 도구 줄의 사이트 이름」). */
+const BROWSER_TOOLS: readonly string[] = [
+  "browser_tabs",
+  "browser_page_read",
+  "browser_page_screenshot",
+  "browser_tab_close",
+  "browser_tab_open",
+  "browser_page_act",
+];
+
+/** 줄에 바로 보여도 되는 `detail` 인가. 검색어와 사진 질문, 브라우저 도구의 사이트 이름만 사람 말이다. */
 export function isReadableDetail(toolName: string | null): boolean {
   const name = bareName(toolName);
-  return name === "web_search" || name === "vision_analyze";
+  return (
+    name === "web_search" ||
+    name === "vision_analyze" ||
+    (name !== null && BROWSER_TOOLS.includes(name))
+  );
 }

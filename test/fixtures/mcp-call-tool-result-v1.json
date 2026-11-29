@@ -21,6 +21,16 @@
       "result": {
         "content": [{"type": "text", "text": "{}"}]
       }
+    },
+    {
+      "name": "text-and-image",
+      "result": {
+        "content": [
+          {"type": "text", "text": "{\"status\":\"ok\",\"site\":\"mail.example.com\"}"},
+          {"type": "image", "mimeType": "image/jpeg", "data": "/9j/AAA="}
+        ],
+        "isError": false
+      }
     }
   ],
   "rejected": [
@@ -44,6 +54,13 @@
       "name": "content-not-list",
       "result": {
         "content": "{}",
+        "isError": false
+      }
+    },
+    {
+      "name": "image-without-mime-type",
+      "result": {
+        "content": [{"type": "image", "data": "/9j/AAA="}],
         "isError": false
       }
     },

@@ -99,3 +99,50 @@ test("읽기 전용 칸에는 초점을 옮기지 않아 글자 넣기가 성공
   expect(row.readonly).toBe(true);
   expect(await page.evaluate(command(row.ref, "focus", "input", "주소"))).toMatchObject({ ok: false });
 });
+
+test("인증번호·카드 칸에 값이 있으면 secret_filled 가 참이고 값은 돌려주지 않으며, 비밀번호 칸의 값은 보지 않는다", async ({ page }) => {
+  await page.setContent(
+    `<label for="pw">비밀번호</label><input id="pw" type="password"><label for="code">인증번호</label><input id="code" type="text">`,
+  );
+  await page.fill("#pw", "secret-pw");
+  expect(await page.evaluate(read())).toMatchObject({ secret_filled: false });
+  await page.fill("#code", "123456");
+  const value = await page.evaluate(read());
+  expect(value).toMatchObject({ secret_filled: true });
+  expect(JSON.stringify(value)).not.toContain("123456");
+});
+
+test("같은 출처의 끼워진 화면과 shadow DOM 안의 비밀 칸도 보고, 안을 볼 수 없는 끼워진 화면은 주소를 돌려준다", async ({ page }) => {
+  await page.setContent(
+    `<div id="host"></div><iframe id="same" srcdoc="<label for='c'>카드 번호</label><input id='c'>" style="width:200px;height:80px"></iframe>`,
+  );
+  await page.evaluate(() => {
+    const root = document.getElementById("host")!.attachShadow({ mode: "open" });
+    root.innerHTML = `<label for="otp">인증번호</label><input id="otp" type="text">`;
+  });
+  const frame = page.frameLocator("#same");
+  await frame.locator("#c").waitFor();
+  expect(await page.evaluate(read())).toMatchObject({ secret_filled: false, frames: [], frames_truncated: false });
+  await frame.locator("#c").fill("4111111111111111");
+  expect(await page.evaluate(read())).toMatchObject({ secret_filled: true });
+  await page.setContent(`<div id="host"></div>`);
+  await page.evaluate(() => {
+    const root = document.getElementById("host")!.attachShadow({ mode: "open" });
+    root.innerHTML = `<input aria-label="인증번호" value="123456">`;
+  });
+  const shadow = await page.evaluate(read());
+  expect(shadow).toMatchObject({ secret_filled: true });
+  expect(JSON.stringify(shadow)).not.toContain("123456");
+
+  await page.setContent(
+    `<iframe src="https://widget.invalid/card" style="width:200px;height:80px"></iframe><input type="checkbox" aria-label="비밀번호 표시" checked>`,
+  );
+  expect(await page.evaluate(read())).toMatchObject({ secret_filled: false, frames: ["https://widget.invalid/card"] });
+});
+
+test("달·날짜 종류의 카드 유효기간 칸도 값이 있으면 secret_filled 가 참이다", async ({ page }) => {
+  await page.setContent(`<input id="exp" type="month" autocomplete="cc-exp" aria-label="유효기간">`);
+  expect(await page.evaluate(read())).toMatchObject({ secret_filled: false });
+  await page.fill("#exp", "2030-12");
+  expect(await page.evaluate(read())).toMatchObject({ secret_filled: true });
+});

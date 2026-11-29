@@ -105,8 +105,11 @@ test("errors 표의 값은 공통 어휘만 쓴다", () => {
   for (const value of Object.values(errorCategories)) expect(vocabulary).toContain(value);
 });
 
-test("결과를 알 수 없는 저장 도구가 없어 재시도 식별자를 선언하지 않는다", () => {
-  expect(Object.values(errorCategories)).not.toContain("outcome_unknown");
+// GitHub 프로필 갱신은 커밋 SHA 로 다시 읽어 확인하고 새 커밋으로 다시 게시하지 않으므로 재시도 식별자가 없다.
+test("결과 불명은 GitHub 프로필 게시 하나뿐이고 재시도 식별자를 선언하지 않는다", () => {
+  const unknown = Object.entries(errorCategories).filter(([, category]) => category === "outcome_unknown");
+  expect(unknown.map(([code]) => code)).toEqual(["CAREER_GITHUB_PUBLISH_UNKNOWN"]);
+  expect(manifest.errors.CAREER_GITHUB_PUBLISH_UNKNOWN).toBe("outcome_unknown");
 });
 
 test("운영자 비밀값과 사진 도구 묶음을 선언하지 않는다", () => {

@@ -199,7 +199,7 @@ Control Plane 과 웹 → fos-ctx 1.8.0 → 플러그인. 순서를 어겨도 �
 | REQ7 | Control Plane: `bot_check`, `unexpected_page` 서명 알림이 판정 줄에 적히고 카드 목록에 보이며 알림 제목이 정해 둔 글인지, 모르는 낱말은 거절하는지(`ConnectorHandoffEndpointTest`, `ConnectorHandoffRequestTest`). 웹 단위: 새 낱말 줄을 받고 모르는 낱말을 버리는지, 제목과 「다 했어요」 글. fos-ctx: 새 낱말을 보내고 모르는 낱말은 보내지 않는지. 쇼핑: 가짜 CDP 로 네이버 밖 주소와 필수 칸 없음이 탭을 남긴 `unexpected_page` 결과(`isError` 없음)인지, 없음은 탭을 닫는 오류인지, 다음 호출이 남긴 탭을 닫는지 |
 | REQ8 | 가짜 CDP 로 로그인 화면이 탭을 남긴 `login` 결과인지, 다음 읽기가 남긴 탭을 닫는지, 쿠키로 가린 로그인 없음은 넘기지 않는지. 카드·알림·패널은 어휘만 다르므로 PR1 의 브라우저 테스트가 그대로 덮는다 |
 
-실제 Chrome 과 네이버 화면, Hermes 왕복은 배포 뒤 운영 확인으로 남긴다(AGENTS.md 「Hermes 연동을 바꿨으면 배포 뒤 왕복시켜 본다」). 이 PR 은 운영 계정과 사용자 브라우저를 쓰지 않는다.
+실제 Chrome 과 네이버 화면, Hermes 왕복은 배포 뒤 운영 확인으로 남긴다(AGENTS.md 「배포 뒤 기능 묶음을 돌려 보고, 묶음으로 못 보는 것만 왕복시켜 본다」). 이 PR 은 운영 계정과 사용자 브라우저를 쓰지 않는다.
 
 ### 결정
 

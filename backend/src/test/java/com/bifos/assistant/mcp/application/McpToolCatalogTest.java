@@ -50,7 +50,7 @@ class McpToolCatalogTest {
             new McpFollowUpTools(null, null, null, null, null, null, null),
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class)));
+            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null));
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -61,7 +61,7 @@ class McpToolCatalogTest {
                 McpFinancialLimitTools.READ, McpFinancialLimitTools.CHANGE, McpApprovalResumeTool.NAME, McpFileSpaceTools.PUT, McpConnectorListTool.NAME, "memory_remember",
                 "memory_search", McpTaskTools.LIST, McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE,
                 McpTaskTools.DELETE, McpFollowUpTools.LIST, McpFollowUpTools.DONE, McpMemoryForgetTool.NAME, McpConnectorAttachTool.NAME,
-                McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
+                McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
                 McpBrowserTabTools.ACT);
         assertThat(first).contains(list, record, memory);
         assertThat(description(first, "agent_delegate"))
@@ -122,7 +122,7 @@ class McpToolCatalogTest {
             new McpFollowUpTools(null, null, null, null, null, null, null),
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
-            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class)));
+            new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null));
     }
 
 

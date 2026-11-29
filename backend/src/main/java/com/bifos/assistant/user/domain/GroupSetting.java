@@ -37,6 +37,9 @@ public class GroupSetting {
     /** 관리자가 그룹 전체의 「내 브라우저」 에이전트 조작을 껐는지 담는 설정 종류다. 줄이 없으면 허용이다. */
     public static final String BROWSER_AGENT_CONTROL = "BROWSER_AGENT_CONTROL";
 
+    /** 관리자가 그룹에 더한 「내 브라우저」 의 막는 사이트 목록을 담는 설정 종류다. 줄이 없으면 더한 사이트가 없다. */
+    public static final String BROWSER_BLOCKED_SITES = "BROWSER_BLOCKED_SITES";
+
     @EmbeddedId
     private GroupSettingId id;
 

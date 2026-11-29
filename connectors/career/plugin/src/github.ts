@@ -14,7 +14,8 @@ type Step = {
   method: "GET" | "POST" | "PATCH";
   path: string;
   body?: unknown;
-  // 브랜치를 옮길 때만 409와 422를 다른 커밋이 먼저 올라온 것으로 본다.
+  // 브랜치를 옮길 때만 409와 422를 다른 커밋이 먼저 올라온 것으로 보고,
+  // 통신 실패와 5xx를 게시 여부를 모르는 것으로 본다.
   movesBranch?: boolean;
   // 파일 조회에서만 404를 파일 없음으로 본다.
   missingIsAbsent?: boolean;
@@ -23,7 +24,9 @@ type Step = {
 function statusCode(status: number, movesBranch: boolean): CareerErrorCode {
   if (status === 401) return "CAREER_GITHUB_UNAUTHORIZED";
   if (status === 409 || status === 422) return movesBranch ? "CAREER_GITHUB_CONFLICT" : "CAREER_GITHUB_UNAVAILABLE";
-  if (status === 429 || status >= 500) return "CAREER_GITHUB_UNAVAILABLE";
+  // 5xx는 GitHub이 branch를 옮긴 뒤 응답만 잃었을 수 있다. 429는 처리하지 않고 거절한 것이다.
+  if (status >= 500) return movesBranch ? "CAREER_GITHUB_PUBLISH_UNKNOWN" : "CAREER_GITHUB_UNAVAILABLE";
+  if (status === 429) return "CAREER_GITHUB_UNAVAILABLE";
   return "CAREER_GITHUB_FORBIDDEN";
 }
 
@@ -103,8 +106,24 @@ export class GithubProfileRepo {
     // 이미 같은 내용이면 빈 커밋을 만들지 않는다.
     if (tree === baseTree) return { changed: false, commitSha: head, branch };
     const commit = await this.createSha(token, "/git/commits", { message, tree, parents: [head] });
-    await this.send(token, { method: "PATCH", path: `/git/refs/${ref}`, body: { sha: commit, force: false }, movesBranch: true });
+    await this.moveBranch(token, branch, ref, commit);
     return { changed: true, commitSha: commit, branch };
+  }
+
+  /**
+   * branch를 시도한 커밋으로 한 번만 옮긴다. 응답을 잃으면 branch를 다시 읽어 그 커밋이면 게시된 것으로 본다.
+   * 다시 읽지 못하거나 다른 커밋이면 그 사이 다른 커밋이 올라왔을 수도 있어 미게시로 단정하지 않고 결과 불명으로 끝낸다.
+   */
+  private async moveBranch(token: string, branch: string, ref: string, commit: string): Promise<void> {
+    try {
+      await this.send(token, { method: "PATCH", path: `/git/refs/${ref}`, body: { sha: commit, force: false }, movesBranch: true });
+      return;
+    } catch (error) {
+      if (!(error instanceof CareerError) || error.code !== "CAREER_GITHUB_PUBLISH_UNKNOWN") throw error;
+    }
+    const current = await this.headOf(token, branch).catch(() => null);
+    if (current === commit) return;
+    throw new CareerError("CAREER_GITHUB_PUBLISH_UNKNOWN");
   }
 
   private async defaultBranch(token: string): Promise<string> {
@@ -149,7 +168,7 @@ export class GithubProfileRepo {
         ...(step.body === undefined ? {} : { body: JSON.stringify(step.body) }),
       });
     } catch {
-      throw new CareerError("CAREER_GITHUB_UNAVAILABLE");
+      throw new CareerError(step.movesBranch ? "CAREER_GITHUB_PUBLISH_UNKNOWN" : "CAREER_GITHUB_UNAVAILABLE");
     }
     if (step.missingIsAbsent && response.status === 404) return null;
     if (!response.ok) throw new CareerError(statusCode(response.status, step.movesBranch === true));
