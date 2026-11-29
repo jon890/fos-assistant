@@ -57,6 +57,14 @@ public class IntegrationTestDoubles {
     }
 
 
+    /** Hermes 가 아닌 런타임을 프로세스 없이 흉내 낸다. 그 런타임의 에이전트를 만든 검사만 닿는다. */
+    @Bean
+    @Primary
+    FakeAcpAgent fakeAcpAgent() {
+        return new FakeAcpAgent();
+    }
+
+
     /** 웹 푸시 요청을 네트워크 없이 모은다. 검사가 정하지 않으면 201 을 돌려준다. */
     @Bean
     @Primary

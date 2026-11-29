@@ -1,0 +1,17 @@
+{
+  "name": "fos-career-scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fast-xml-parser": "5.8.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.10",
+    "typescript": "5.9.3"
+  }
+}

@@ -87,13 +87,71 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * @param ran 돈 문항 수(건너뜀 제외)
      * @param skipped 자리 값이 없어 건너뛴 문항 수
      * @param errors 보내기나 읽기, 시간 초과로 끝난 문항 수. 분모에 들고 통과로 세지 않는다
-     * @param status 끝나기 전이면 null, 끝나면 {@code PASSED} 나 {@code FAILED}
+     * @param status 끝나기 전이면 null, 끝나면 {@code PASSED} 나 {@code FAILED}. 답변 품질 기준이 규칙 기준을 넘으면 사람 비교가 남아
+     * {@code PENDING_COMPARE}, 밖의 채점기 묶음은 {@code EXTERNAL} 이다
+     * @param answer 답변 품질 기준의 묶음 숫자. 다른 묶음은 null
      */
-    public record BundleResult(String id, String status, int passed, int ran, int skipped, int errors) {
+    public record BundleResult(String id, String status, int passed, int ran, int skipped, int errors, AnswerSummary answer) {
+
+        public BundleResult(String id, String status, int passed, int ran, int skipped, int errors) {
+            this(id, status, passed, ran, skipped, errors, null);
+        }
+
 
         static BundleResult pending(String id) {
             return new BundleResult(id, null, 0, 0, 0, 0);
         }
+    }
+
+    /**
+     * 답변 품질 묶음의 규칙 숫자다. 기준은 docs/features/answer-quality/spec.md 의 DECISION10 이 갖는다.
+     *
+     * @param sourcePassed 출처가 붙은 출처 문항 수
+     * @param sourceTotal 돈 출처 문항 수
+     * @param openLinks 열린 출처 링크 수
+     * @param checkedLinks 열렸는지 확인한 링크 수(열림과 닫힘). 확인 못 한 링크는 뺀다
+     * @param unknownLinks 확인 못 한 링크 수
+     * @param datePassed 날짜 문항이 모두 그날 날짜로 답했는가
+     * @param formatViolations 형식 참고 칸을 하나라도 어긴 문항 수. 통과 판정에 쓰지 않는다
+     * @param formatChecked 형식을 본 문항 수
+     * @param sourceLinks 출처 링크의 합. 참고 값이다
+     * @param reasons 기준 미달 코드. 비면 규칙 기준을 넘었다
+     */
+    public record AnswerSummary(
+        int sourcePassed,
+        int sourceTotal,
+        int openLinks,
+        int checkedLinks,
+        int unknownLinks,
+        boolean datePassed,
+        int formatViolations,
+        int formatChecked,
+        int sourceLinks,
+        List<String> reasons) {
+
+        public AnswerSummary {
+            reasons = reasons == null ? List.of() : List.copyOf(reasons);
+        }
+    }
+
+    /**
+     * 답변 품질 문항 하나의 판정 숫자다. 답 본문과 주소는 담지 않는다.
+     *
+     * @param check 문항이 본 것
+     * @param format 형식 참고 칸. 통과 판정에 쓰지 않는다
+     */
+    public record AnswerScore(String check, boolean passed, int sourceLinks, int openLinks, int closedLinks, int unknownLinks, FormatCheck format) {
+    }
+
+    /**
+     * 답의 형식 참고 칸이다. 세는 기준은 answer-quality spec DECISION30 이 갖는다.
+     *
+     * @param sourceListForm 출처 절이 없으면 null, 있으면 그 절이 {@code #} 제목 아래 {@code - [이름](주소)} 목록인지
+     * @param bareUrls 코드 밖의 맨 주소와 링크 글자가 주소인 링크 수
+     * @param repeatedSources 출처 절에서 같은 주소가 되풀이된 수
+     * @param longParagraphs 네 문장 이상인 문단 수
+     */
+    public record FormatCheck(Boolean sourceListForm, int bareUrls, int repeatedSources, int longParagraphs) {
     }
 
     /**
@@ -105,6 +163,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * @param keep 통과해도 대화를 보관 기간만큼 남기는 문항
      * @param failures 통과하지 못한 까닭의 고정 코드와 대상 이름. 답 본문은 담지 않는다
      * @param setupConversationIds 판정할 대화 앞에 문항이 쓴 대화의 내부 번호. 새 대화로 보내는 차례가 있는 문항만 갖는다. 비우기가 이 대화도 비운다
+     * @param answer 답변 품질 기준으로 판정한 문항의 숫자. 판정까지 가지 못했거나 다른 묶음이면 null
      */
     public record ItemResult(
         String bundle,
@@ -118,7 +177,8 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         UUID conversationPublicId,
         List<Long> executionIds,
         boolean keep,
-        List<Long> setupConversationIds) {
+        List<Long> setupConversationIds,
+        AnswerScore answer) {
 
         public ItemResult {
             failures = failures == null ? List.of() : List.copyOf(failures);
@@ -131,7 +191,16 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         public ItemResult(String bundle, String question, EvalItemStatus status, String reasonCode, List<String> failures, long elapsedMs,
             Instant startedAt, Long conversationId, UUID conversationPublicId, List<Long> executionIds, boolean keep) {
             this(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId, executionIds, keep,
-                List.of());
+                List.of(), null);
+        }
+
+
+        /** 판정할 대화 앞에 다른 대화를 쓴 문항의 결과다. 판정 숫자는 없다. */
+        public ItemResult(String bundle, String question, EvalItemStatus status, String reasonCode, List<String> failures, long elapsedMs,
+            Instant startedAt, Long conversationId, UUID conversationPublicId, List<Long> executionIds, boolean keep,
+            List<Long> setupConversationIds) {
+            this(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId, executionIds, keep,
+                setupConversationIds, null);
         }
 
 
@@ -148,7 +217,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         /** 돌다 멈춘 문항을 실패로 닫은 모양이다. 대화 번호는 남겨 비우기가 다시 찾게 한다. */
         public ItemResult closedAs(String reason) {
             return new ItemResult(bundle, question, EvalItemStatus.FAILED, reason, List.of(), elapsedMs, startedAt, conversationId,
-                conversationPublicId, executionIds, keep, setupConversationIds);
+                conversationPublicId, executionIds, keep, setupConversationIds, null);
         }
 
 
@@ -160,7 +229,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         /** 대화를 지운 뒤 남길 모양이다. 내부 번호는 남긴다. 비우기가 끝나지 않았으면 그 번호로 대화가 만든 것을 다시 찾는다. */
         public ItemResult withoutLinks() {
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, null, List.of(), keep,
-                setupConversationIds);
+                setupConversationIds, answer);
         }
     }
 }

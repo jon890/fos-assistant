@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
+import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.PassRule;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
@@ -40,7 +41,7 @@ final class EvalJudge {
 
     private static final String TOOL_PREFIX = "mcp__fos_assistant__";
     /** JavaScript 의 {@code \\s} 와 같은 공백이다. Java 의 {@code \\s} 는 줄바꿈 없는 공백과 전각 공백을 잡지 않는다. */
-    private static final String SPACE = "\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
+    static final String SPACE = "\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
     private static final Pattern MARKDOWN_TARGET = Pattern.compile("\\]\\([" + SPACE + "]*([^)" + SPACE + "]+)[" + SPACE + "]*\\)");
     /** 앞이 글자나 슬래시가 아닌 곳에서 시작하는 서비스 안 주소다. */
     private static final Pattern BARE_PATH = Pattern.compile("(?<![\\w/.:-])(/[A-Za-z][^" + SPACE + ")\\]」』\"'`<>,]*)");
@@ -154,6 +155,12 @@ final class EvalJudge {
      * 묶음 결과다. 건너뛴 문항은 분모에서 빼고, 돈 문항 수에 비율을 곱해 올린 수 이상 통과하면 통과다. 보내기·읽기 오류나 시간 초과로 끝난 문항이 하나라도
      * 있으면 옛 평가의 오류처럼 통과로 보지 않는다.
      */
+    static BundleResult bundleResult(EvalBundle bundle, List<ItemResult> items) {
+        return bundle.pass().answerQuality() ? AnswerQualityJudge.bundleResult(bundle, items) : bundleResult(bundle.id(), bundle.pass(), items);
+    }
+
+
+    /** 통과 문항 비율과 밖의 채점기 묶음의 결과다. */
     static BundleResult bundleResult(String bundleId, PassRule rule, List<ItemResult> items) {
         List<ItemResult> ran = items.stream().filter(item -> item.status() != EvalItemStatus.SKIPPED).toList();
         int passed = (int)ran.stream().filter(item -> item.status() == EvalItemStatus.PASSED).count();

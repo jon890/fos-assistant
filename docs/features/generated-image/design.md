@@ -444,7 +444,7 @@ origin 실행의 대화에서 역할이 사용자이고 보낸 사람이 요청�
 | 사진 | `image/png`, `image/jpeg`, `image/webp`, `image/gif` 이고 머리 바이트가 그 형식이어야 한다. 20MiB 를 넘으면 읽기를 멈춘다 |
 
 - 요청 머리에 `Accept`(사진 네 형식과 `text/html`), 일반 브라우저 꼴의 `User-Agent`, `Accept-Encoding: identity` 를 둔다. 쿠키와 인증 머리는 보내지 않는다. 전송 인터페이스에 머리를 넘기는 칸을 더한다
-- **응답 해석을 고친다.** 지금 `ArtifactSourceSocketTransport.parse` 는 200 이 아니면 머리를 읽지 않고 같은 머리가 두 번 오면 버린다. 상태 코드와 머리를 늘 읽어 돌려주고, 겹치면 안 되는 머리(`content-type`, `content-length`, `transfer-encoding`, `content-encoding`, `location`)만 겹칠 때 거절하고 나머지(`set-cookie` 등)는 버린다. 머리 상한은 링크 받기에서 64KiB 다. 스티커 받기는 지금처럼 200 이 아니면 거절하고 넘기기를 따라가지 않는다. 그 동작을 지키는 회귀 테스트를 둔다
+- **응답 해석을 고친다.** 지금 `PinnedSocketTransport.parse`(옛 `ArtifactSourceSocketTransport`, 지금은 `shared.net`) 는 200 이 아니면 머리를 읽지 않고 같은 머리가 두 번 오면 버린다. 상태 코드와 머리를 늘 읽어 돌려주고, 겹치면 안 되는 머리(`content-type`, `content-length`, `transfer-encoding`, `content-encoding`, `location`)만 겹칠 때 거절하고 나머지(`set-cookie` 등)는 버린다. 머리 상한은 링크 받기에서 64KiB 다. 스티커 받기는 지금처럼 200 이 아니면 거절하고 넘기기를 따라가지 않는다. 그 동작을 지키는 회귀 테스트를 둔다
 - 링크 하나의 전체 제한 시간은 10초다. fos-ctx 의 한 호출 예산(15초) 안에서 끝나게 한다. 링크 받기는 스티커 받기와 따로 자기 실행기(동시 4개)와 상한을 갖는다. 넘으면 받지 못한 것으로 답한다
 - **금지 목록.** 공개 IP 라도 홈서버 자신에게 되돌아오는 요청(공유기를 돌아 들어오는 요청)은 막아야 한다. 받지 않을 호스트 이름과 IP 대역을 설정 값으로 받아 넘어가는 주소마다 이름 풀기 단계에서 검사한다. 실제 값은 운영 저장소가 갖는다. 둘 다 비면 모든 링크를 막는다(닫힌 쪽이 기본). 개발과 테스트만 `allow-without-blocklist` 로 연다
 - 값(제한 시간, 넘기기 횟수, 페이지 상한, 머리 상한, 금지 목록)은 설정 값이고 기본값은 위와 같다. 허용 주소 목록 설정(`assistant.artifact.source.allowed-hosts`)은 이 받기에 쓰지 않는다
@@ -606,7 +606,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | REQ18 | `ContentDraftImagesTest` 가 사본이 그림과 바이트가 같고 그 번호로 원고를 저장하는지, 같은 그림을 두 번 넣어도 사본이 하나인지, 사본이 사진 순번과 사진 참조 목록, 보내지 않은 사진 수, 메시지 묶기에 나오지 않는지 본다. `ContentDraftSnapshotsTest` 가 snapshot 입력에서 사본이 사진과 같은 폴더의 파일이고 그 파일이 그림과 같은지, `ContentDraftImageToolTest` 가 MCP 결과를 본다. `ContentDraftJobLoopbackTest` 가 사본을 넣은 원고를 승인해 합성 worker 가 가짜 네이버에 올린 바이트의 지문이 그림과 같은지 본다 |
 | REQ19 | `ContentDraftImagesTest` 가 보관 기간 정리로 파일을 지운 그림은 사본이 있어도 `IMAGE_SOURCE_GONE` 이고 사본을 만들지 않는지, 이미 넣은 원고는 그림 파일을 지운 뒤에도 남아 사본 번호로 고쳐 저장되고 사진의 보관 기간이 지나면 쓸 수 없는지 본다. `ContentDraftImageToolTest` 가 모델이 받는 고정 안내를 본다 |
 | REQ20, REQ21 의 받기 | `ImageSourceEndpointTest` 에 링크 사례를 더한다. 가짜 DNS 와 가짜 전송으로 사진 주소, 대표 사진이 있는 페이지, 상대 주소와 `//` 주소, 넘기기를 받는다. 대화에 없는 주소, 다른 사용자의 메시지에만 있는 주소, 경계가 맞지 않는 주소가 `IMAGE_SOURCE_UNKNOWN` 인지 본다 |
-| 응답 해석 | `ArtifactSourceSocketTransport` 단위 테스트. 3xx 의 `Location`, 겹친 `set-cookie` 를 받고 겹친 `content-length` 와 `location` 을 거절하는지, 스티커 받기가 3xx 와 404 를 지금처럼 거절하는지 본다 |
+| 응답 해석 | `PinnedSocketTransport` 단위 테스트. 3xx 의 `Location`, 겹친 `set-cookie` 를 받고 겹친 `content-length` 와 `location` 을 거절하는지, 스티커 받기가 3xx 와 404 를 지금처럼 거절하는지 본다 |
 | 대화 확인의 경계 | 받기 통합 테스트. `https://` 없이 쓴 주소, 한글 조사가 붙은 주소, 끝에 마침표가 붙은 주소, 퍼센트 인코딩이 다른 주소가 맞고, 더 긴 주소의 앞부분은 맞지 않는지 본다. 받는 주소와 `X-Image-Source-Link` 가 정해진 꼴인지 본다 |
 | REQ21 의 보안 | 받기 객체의 단위 테스트로 고정한다. 금지 목록의 이름과 대역, 넘기기 끝에서 금지 목록으로 가는 주소, 엔티티가 든 대표 사진 주소와 `name="og:image"` 도 본다. http, IP 글자, 사용자 정보, 443 밖 포트, 내부망과 예약 주소로 풀리는 이름, 넘기기 끝의 내부망 주소, 6번째 넘기기, 사진이 아닌 형식과 머리 바이트가 틀린 사진, SVG, 20MiB 초과, 2MiB 를 넘는 페이지, 제한 시간이 모두 거절되는지 본다. 허용 주소 목록이 비어도 공개 주소는 받는지 본다 |
 | REQ20, REQ21 의 hook | `hermes/tests/test_image_source.py` 에 `link:` 가 받아들여지고, 새 오류 코드마다 까닭 글이 나오고, 첨부와 섞어 쓰는 사례를 더한다 |

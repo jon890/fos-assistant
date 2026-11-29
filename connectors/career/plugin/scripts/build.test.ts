@@ -30,8 +30,9 @@ afterAll(() => {
   for (const out of [first, second]) if (out) rmSync(out, { recursive: true, force: true });
 });
 
-test("독립 빌드 두 번이 실행 파일 하나를 같은 바이트로 만든다", () => {
-  expect(readdirSync(first)).toEqual(["career-mcp.js"]);
-  expect(readdirSync(second)).toEqual(["career-mcp.js"]);
-  expect(readFileSync(join(first, "career-mcp.js"))).toEqual(readFileSync(join(second, "career-mcp.js")));
+test("독립 빌드 두 번이 MCP 실행 파일과 로컬 실행기 번들을 같은 바이트로 만든다", () => {
+  const files = ["career-local.js", "career-mcp.js"];
+  expect(readdirSync(first).sort()).toEqual(files);
+  expect(readdirSync(second).sort()).toEqual(files);
+  for (const file of files) expect(readFileSync(join(first, file)), file).toEqual(readFileSync(join(second, file)));
 });

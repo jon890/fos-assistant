@@ -39,3 +39,4 @@ worktrees/
 
 /connectors/career/plugin/node_modules/
 /connectors/career/plugin/dist/
+/connectors/career/scripts/node_modules/

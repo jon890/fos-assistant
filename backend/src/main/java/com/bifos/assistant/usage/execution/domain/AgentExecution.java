@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.execution.domain;
 
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.usage.pricing.domain.ExecutionCost;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.runtime.domain.TokenUsage;
@@ -61,6 +62,12 @@ public class AgentExecution {
 
     @Column(name = "profile_name", nullable = false, length = 64)
     private String profileName;
+
+    /** 이 실행이 돈 런타임이다. {@code profileName} 은 그 런타임의 격리 단위다. */
+    @Enumerated(EnumType.STRING)
+    @ColumnDefault("'HERMES'")
+    @Column(nullable = false, length = 20, updatable = false)
+    private RuntimeKind runtime = RuntimeKind.HERMES;
 
     @Column(name = "hermes_run_id", length = 128)
     private String hermesRunId;
@@ -219,6 +226,7 @@ public class AgentExecution {
         this.rootExecutionId = builder.rootExecutionId;
         this.retryOfExecutionId = builder.retryOfExecutionId;
         this.profileName = builder.profileName;
+        this.runtime = builder.runtime == null ? RuntimeKind.HERMES : builder.runtime;
         this.hermesRunId = builder.hermesRunId;
         this.hermesSessionId = builder.hermesSessionId;
         this.delegationKey = builder.delegationKey;
@@ -268,9 +276,7 @@ public class AgentExecution {
 
 
     private void closeInterruptedObservation() {
-        if (eventObservation == EventObservation.OBSERVING) {
-            eventObservation = EventObservation.INCOMPLETE;
-        }
+        eventObservation = eventObservation.interrupted();
     }
 
 
@@ -281,15 +287,9 @@ public class AgentExecution {
 
     /** 실패 표시는 뒤늦은 정상 스트림 종료로 지우지 않는다. */
     public boolean finishEventObservation(boolean complete) {
-        if (complete && eventObservation != EventObservation.OBSERVING) {
-            return false;
-        }
-        EventObservation next = complete ? EventObservation.OBSERVED : EventObservation.INCOMPLETE;
-        if (eventObservation == next) {
-            return false;
-        }
-        eventObservation = next;
-        return true;
+        EventObservation before = eventObservation;
+        eventObservation = before.finished(complete);
+        return eventObservation != before;
     }
 
 
@@ -357,8 +357,7 @@ public class AgentExecution {
 
     /** 끝난 시각과 토큰과 환산액과 실제 청구액을 채우고 SUCCEEDED 로 옮긴다. */
     public void markSucceeded(String provider, String model, TokenUsage usage, ExecutionCost cost, Instant finishedAt) {
-        recordUsage(provider, model, usage);
-        recordCost(cost);
+        recordUsage(provider, model, usage, cost);
         finish(finishedAt, ExecutionStatus.SUCCEEDED);
     }
 
@@ -366,8 +365,7 @@ public class AgentExecution {
     /** 실패 응답에 포함된 모델과 토큰과 금액을 보존하고 FAILED 로 옮긴다. */
     public void markFailed(
         String provider, String model, TokenUsage usage, ExecutionCost cost, String errorCode, Instant finishedAt) {
-        recordUsage(provider, model, usage);
-        recordCost(cost);
+        recordUsage(provider, model, usage, cost);
         markFailed(errorCode, finishedAt);
     }
 
@@ -381,8 +379,7 @@ public class AgentExecution {
 
     /** 끝난 시각과 토큰과 금액을 채우고 CANCELLED 로 옮긴다. */
     public void markCancelled(String provider, String model, TokenUsage usage, ExecutionCost cost, Instant finishedAt) {
-        recordUsage(provider, model, usage);
-        recordCost(cost);
+        recordUsage(provider, model, usage, cost);
         markCancelled(finishedAt);
     }
 
@@ -400,14 +397,6 @@ public class AgentExecution {
     }
 
 
-    private void recordCost(ExecutionCost cost) {
-        this.estimatedCostMicros = cost.estimatedMicros();
-        this.actualCostMicros = cost.actualMicros();
-        this.costCurrency = cost.currency();
-        this.pricingVersion = cost.pricingVersion();
-    }
-
-
     private void finish(Instant at, ExecutionStatus terminal) {
         this.finishedAt = at;
         this.latencyMs = at.toEpochMilli() - startedAt.toEpochMilli();
@@ -416,13 +405,17 @@ public class AgentExecution {
     }
 
 
-    private void recordUsage(String provider, String model, TokenUsage usage) {
+    private void recordUsage(String provider, String model, TokenUsage usage, ExecutionCost cost) {
         this.provider = provider;
         this.model = model;
         this.inputTokens = usage.inputTokens();
         this.cachedInputTokens = usage.cachedInputTokens();
         this.outputTokens = usage.outputTokens();
         this.totalTokens = usage.totalTokens();
+        this.estimatedCostMicros = cost.estimatedMicros();
+        this.actualCostMicros = cost.actualMicros();
+        this.costCurrency = cost.currency();
+        this.pricingVersion = cost.pricingVersion();
     }
 
 
@@ -434,6 +427,7 @@ public class AgentExecution {
         private Long rootExecutionId;
         private Long retryOfExecutionId;
         private String profileName;
+        private RuntimeKind runtime;
         private String hermesRunId;
         private String hermesSessionId;
         private String delegationKey;
@@ -497,6 +491,12 @@ public class AgentExecution {
 
         public Builder retryOfExecutionId(Long retryOfExecutionId) {
             this.retryOfExecutionId = retryOfExecutionId;
+            return this;
+        }
+
+
+        public Builder runtime(RuntimeKind runtime) {
+            this.runtime = runtime;
             return this;
         }
 
