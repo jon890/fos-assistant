@@ -147,8 +147,8 @@ ZeroClaw 0.9.0 을 2026-11-28 에 일회용 환경에서 쟀다. 「조건부」
 | port | ACP |
 | --- | --- |
 | `submit` | unit 의 프로세스가 없거나 죽었으면 띄우고 initialize 한다. 세션을 정한 뒤 `session/prompt` 를 보내고 실행 번호를 돌려준다. 띄우지 못했거나 세션을 열지 못하면 `HERMES_RUN_FAILED` 다. 지난 turn 뒤에 죽은 프로세스였으면 다시 띄워 한 번 더 보낸다 |
-| `openEvents` | 그 실행에 쌓인 사건을 처음부터 끝 사건까지 낸다. ACP 는 사건이 연결 하나로 오므로 스트림을 열기 전에 온 사건도 쌓아 둔다. 사건이 사람이 기다리는 한도만큼 없으면 읽기를 끝낸다(Hermes 사건 스트림의 읽기 한도와 같다). 도구 내용은 낼 때 `ToolDetailRedactor` 로 가린다 |
-| `awaitCompletion` | prompt 의 답을 한도까지 기다린다. 넘기면 취소를 보내고 그 실행을 실패로 끝낸 뒤 `HERMES_RUN_TIMEOUT` 을 던진다 |
+| `openEvents` | 그 실행에 쌓인 사건을 처음부터 끝 사건까지 낸다. ACP 는 사건이 연결 하나로 오므로 스트림을 열기 전에 온 사건도 쌓아 둔다. 사건이 사람이 기다리는 한도만큼 없으면 읽기를 끝낸다(Hermes 사건 스트림의 읽기 한도와 같다). 런타임이 사건을 계속 보내며 끝나지 않아도 제출한 때부터 긴 한도가 지나면 읽기를 끝낸다. 스트림으로 받는 turn 은 읽기가 끝나야 결과를 기다리기 때문이다. 도구 내용은 낼 때 `ToolDetailRedactor` 로 가린다 |
+| `awaitCompletion` | prompt 의 답을 제출한 때부터 센 한도까지 기다린다. 사건을 읽느라 쓴 시간도 한도에 든다. 넘기면 취소를 보내고 그 실행을 실패로 끝낸 뒤 `HERMES_RUN_TIMEOUT` 을 던진다 |
 | `stop` | `session/cancel` |
 | `steer` | `REJECTED`. ACP 에 표준이 없다 |
 | `lookupRun` | 메모리에 있는 실행이면 도는 중이나 끝남, 없으면 `NOT_FOUND`. Control Plane 이 다시 뜨면 모두 `NOT_FOUND` 라 재기동 복구가 실패로 기록한다(스펙 DECISION21) |

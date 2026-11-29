@@ -48,6 +48,8 @@ final class AcpRun {
     private final Map<String, Long> toolStartedAt = new HashMap<>();
     private final Set<String> completedTools = new HashSet<>();
     private final CompletableFuture<RunResult> result = new CompletableFuture<>();
+    /** 제출한 시각이다. 사건 읽기와 결과 기다리기가 이 시각부터 한도를 센다. */
+    final long startedAt = System.nanoTime();
     private CompletableFuture<Void> added = new CompletableFuture<>();
     private Runnable cancel = () -> {
     };
@@ -173,14 +175,17 @@ final class AcpRun {
 
 
     /**
-     * 쌓인 사건을 처음부터 끝 사건까지 낸다. 끝 사건이 오거나, 닫혔거나, 사건이 {@code silence} 동안 없으면 돌아온다.
+     * 쌓인 사건을 처음부터 끝 사건까지 낸다. 끝 사건이 오거나, 닫혔거나, 사건이 {@code silence} 동안 없거나, 실행을 시작한 지
+     * {@code limit} 이 지나면 돌아온다. 런타임이 사건을 계속 보내며 끝나지 않아도 읽기가 끝나야 부르는 쪽이 한도 초과로 넘어간다.
      *
      * <p>도구 내용은 여기서 가린다. 번호표는 읽는 쪽마다 따로 둔다.
      */
-    void read(Consumer<RunEvent> onEvent, ToolDetailScope scope, BooleanSupplier closed, Duration silence) {
+    void read(
+        Consumer<RunEvent> onEvent, ToolDetailScope scope, BooleanSupplier closed, Duration silence, Duration limit) {
         Map<String, String> identifiers = new LinkedHashMap<>();
         int next = 0;
-        long deadline = System.nanoTime() + silence.toNanos();
+        long end = startedAt + limit.toNanos();
+        long deadline = Math.min(System.nanoTime() + silence.toNanos(), end);
         while (true) {
             RunEvent event;
             CompletableFuture<Void> more;
@@ -195,9 +200,9 @@ final class AcpRun {
                 }
                 continue;
             }
-            deadline = System.nanoTime() + silence.toNanos();
+            deadline = Math.min(System.nanoTime() + silence.toNanos(), end);
             onEvent.accept(redacted(event, scope, identifiers));
-            if (event.kind().terminal()) {
+            if (event.kind().terminal() || System.nanoTime() > end) {
                 return;
             }
         }

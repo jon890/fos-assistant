@@ -123,7 +123,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
     }
 
 
-    /** 한도를 넘기면 런타임에 멈추라고 보내고 그 실행을 실패로 끝낸 뒤 {@code HERMES_RUN_TIMEOUT} 을 던진다. */
+    /** 제출한 때부터 센 한도를 넘기면 런타임에 멈추라고 보내고 그 실행을 실패로 끝낸 뒤 {@code HERMES_RUN_TIMEOUT} 을 던진다. */
     @Override
     public RunResult awaitCompletion(RunCommand command, String runId, RunWait wait) {
         AcpRun run = find(runId);
@@ -132,15 +132,16 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
         }
         Duration limit = wait == RunWait.BACKGROUND ? properties.backgroundRunTimeout() : properties.runTimeout();
         try {
-            return run.result().get(limit.toMillis(), TimeUnit.MILLISECONDS);
+            long left = limit.toNanos() - (System.nanoTime() - run.startedAt);
+            return run.result().get(Math.max(1, left), TimeUnit.NANOSECONDS);
         } catch (TimeoutException ex) {
             run.abandon("the run did not finish within the limit");
             throw new ApiException(ErrorCode.HERMES_RUN_TIMEOUT, "the runtime run did not finish in time");
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "interrupted while waiting for the runtime run");
-        } catch (ExecutionException ex) {
-            throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the runtime run ended unexpectedly");
+        } catch (InterruptedException | ExecutionException ex) {
+            if (ex instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "stopped waiting for the runtime run");
         }
     }
 
@@ -159,7 +160,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
             run.wake();
         });
         // Hermes 사건 스트림의 읽기 한도와 같게, 사건이 사람이 기다리는 한도만큼 없으면 읽기를 끝낸다
-        run.read(onEvent, scope, closed::get, properties.runTimeout());
+        run.read(onEvent, scope, closed::get, properties.runTimeout(), properties.backgroundRunTimeout());
     }
 
 

@@ -330,6 +330,32 @@ class AcpAgentRuntimeTest {
 
 
     @Test
+    @DisplayName("런타임이 사건을 계속 보내며 끝나지 않아도 제출한 때부터 센 한도에 사건 읽기가 끝나고 실패로 끝난다")
+    void endsEventReadingAtLimitEvenWhileEventsKeepComing() {
+        runtime.shutdown();
+        runtime = runtime(Duration.ofMillis(300), false);
+        agent.scenario(turn -> {
+            for (int i = 0; i < 200; i++) {
+                turn.chunk("조각");
+                Thread.sleep(20);
+            }
+            return turn.end("end_turn");
+        });
+        RunCommand command = command(DAD, "질문", null, null);
+        String runId = runtime.submit(command);
+
+        List<RunEvent> events = events(runId);
+
+        assertThat(events.getLast().kind().terminal()).isFalse();
+        assertThatThrownBy(() -> runtime.awaitCompletion(command, runId))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.HERMES_RUN_TIMEOUT);
+        assertThat(runtime.lookupRun(DAD, runId).result().outcome()).isEqualTo(RunOutcome.FAILED);
+    }
+
+
+    @Test
     @DisplayName("설정에 모델을 적지 않은 런타임의 결과는 모델을 모른다고 적어 대화가 고른 모델로 채워지지 않게 한다")
     void reportsUnknownModelWhenNotConfigured() {
         runtime.shutdown();
