@@ -45,6 +45,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ConnectorActionLifecycle {
     private static final String EXECUTING_MESSAGE = "an approved action of this connection is still executing";
 
+    /** 맡긴 일을 그만둬 시스템이 거절한 줄의 까닭이다. 다른 까닭 값은 {@link ConnectorAction} 의 상수가 갖는다. */
+    public static final String TASK_STOPPED = "task_stopped";
+
     private final ConnectorActionRepository actions;
     private final ConnectorActionExecutionRepository contents;
     private final AppUserRepository users;
@@ -432,6 +435,30 @@ class ConnectorActionLifecycle {
         pending.forEach(action -> action.refuse(ConnectorAction.CONNECTION_CHANGED, now));
         conversationGrants.revokeAllOfAgent(connection.userId(), connection.connectorId(), agentId, now);
         signals.publishAfterCommit(actions.saveAll(pending));
+    }
+
+
+    /**
+     * 맡긴 일 카드 하나의 기다리는 승인 줄을 거절로 닫는다. 그 카드를 그만둘 때 트랜잭션 안에서 부른다(single-chat-ui 설계 「그만두기」).
+     *
+     * <p>줄은 번호 순으로 잠근다. 승인은 사용자 행 다음 승인 줄을 잠그므로, 여기서 본 뒤에 새로 {@code EXECUTING} 이 되는 줄은 없다.
+     * {@code WAITING} 과 {@code UNKNOWN} 줄은 바꾸지 않는다. 사건은 커밋한 뒤에 낸다.
+     *
+     * @param refuseIfExecuting 참이면 {@code EXECUTING} 줄이 하나라도 있을 때 아무것도 바꾸지 않는다. 승인한 실행이 도는 동안은 그만두지 않는다
+     * @return 닫은 줄 수. {@code refuseIfExecuting} 때문에 바꾸지 않았으면 -1
+     */
+    int refusePendingOfTask(Long userId, Collection<UUID> actionIds, boolean refuseIfExecuting, Instant now) {
+        if (actionIds.isEmpty()) {
+            return 0;
+        }
+        List<ConnectorAction> locked = actions.findByUserIdAndPublicIdInForUpdate(userId, actionIds);
+        if (refuseIfExecuting && locked.stream().anyMatch(action -> action.status() == ActionStatus.EXECUTING)) {
+            return -1;
+        }
+        List<ConnectorAction> pending = locked.stream().filter(action -> action.status() == ActionStatus.PENDING).toList();
+        pending.forEach(action -> action.refuse(TASK_STOPPED, now));
+        signals.publishAfterCommit(actions.saveAll(pending));
+        return pending.size();
     }
 
 

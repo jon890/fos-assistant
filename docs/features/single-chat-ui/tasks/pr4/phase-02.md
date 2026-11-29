@@ -50,7 +50,7 @@
 ### 2. `ConnectorActionLifecycle.java`, `ConnectorActionService.java` 의 카드 승인 거절
 
 - `ConnectorActionLifecycle` 에 `public static final String TASK_STOPPED = "task_stopped";` 를 두고 Javadoc 에 「맡긴 일을 그만둬 닫은 줄의 까닭」 이라고 적는다.
-- 같은 클래스에 `boolean refusePendingOfTask(Long userId, Collection<UUID> actionIds, boolean stopIfExecuting, Instant now)` 를 더한다. 트랜잭션 안에서만 부른다. 줄을 번호 순으로 `actions.findByPublicIdForUpdate` 로 잠그고 사용자 번호가 같은 줄만 본다. `stopIfExecuting` 이 참이고 하나라도 `EXECUTING` 이면 아무것도 바꾸지 않고 거짓이다. 아니면 `PENDING` 줄만 `refuse(TASK_STOPPED, now)` 로 닫고 `signals.publishAfterCommit(actions.saveAll(...))` 한 뒤 참이다.
+- 같은 클래스에 `int refusePendingOfTask(Long userId, Collection<UUID> actionIds, boolean refuseIfExecuting, Instant now)` 를 더한다. 트랜잭션 안에서만 부른다. 줄을 번호 순으로 `actions.findByPublicIdForUpdate` 로 잠그고 사용자 번호가 같은 줄만 본다. `refuseIfExecuting` 이 참이고 하나라도 `EXECUTING` 이면 아무것도 바꾸지 않고 -1 이다. 아니면 `PENDING` 줄만 `refuse(TASK_STOPPED, now)` 로 닫고 `signals.publishAfterCommit(actions.saveAll(...))` 한 뒤 닫은 줄 수다.
 - `ConnectorActionService` 에 같은 이름의 public 위임 메서드를 둔다(Javadoc 에 부르는 쪽이 트랜잭션을 연다고 적는다).
 
 ### 3. `DelegatedTaskCards.java` 와 `TaskExecutionRepository.java`
@@ -122,6 +122,8 @@ Gradle 은 공통 규칙의 무거운 검사 대기열(`orch slot heavy`)로 감
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskStop.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/dto/TaskStopResult.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/application/dto/TaskStopView.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/connector/handoff/application/dto/TaskStopTarget.java` | 신규 (구조 규칙이 서비스 안 공개 중첩 타입을 막아 `task` 의 답을 dto 로 둔다) |
+| `backend/src/main/java/com/bifos/assistant/connector/action/infra/ConnectorActionRepository.java` | 수정 (`findByUserIdAndPublicIdInForUpdate`, 승인 줄을 번호 순으로 잠근다) |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/infra/TaskExecutionRepository.java` | 수정 (`lockById`) |
 | `backend/src/main/java/com/bifos/assistant/connector/handoff/presentation/ConnectorHandoffController.java` | 수정 (그만두기 경로) |
 | `backend/src/test/java/com/bifos/assistant/connector/handoff/DelegatedTaskStopTest.java` | 신규 |

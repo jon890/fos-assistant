@@ -23,11 +23,14 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -225,6 +228,42 @@ public class AgentDelegationService {
             if (child.status() == ExecutionStatus.RUNNING && child.delegationKey() != null) {
                 runs.stopWithoutWaiting(child);
             }
+        }
+    }
+
+
+    /**
+     * 실행 하나와 그 아래에서 도는 실행을 모두 멈춘다. 맡긴 일 카드의 그만두기가 그 카드의 실행만 멈출 때 쓴다(single-chat-ui 설계
+     * 「그만두기」). 같은 루트의 다른 실행과 전달 표시는 건드리지 않는다.
+     *
+     * <p>부르는 쪽이 Control Plane 이라 {@link #canQuery} 를 거치지 않는다. 그 실행이 이 서버에서 돌면 끝나기를 {@link #STOP_WAIT} 까지
+     * 기다린다. 넘으면 기다리지 않고 돌아간다. 중지 표시는 켜졌으므로 끝날 때 CANCELLED 로 적힌다.
+     */
+    public void stopSubtree(Long executionId) {
+        AgentExecution top = executions.findById(executionId).orElse(null);
+        if (top == null) {
+            return;
+        }
+        List<AgentExecution> tree = Stream.concat(Stream.of(top), executions.findByRootExecutionId(top.treeRootId()).stream())
+            .toList();
+        Set<Long> inside = new HashSet<>(Set.of(top.id()));
+        // 부모 사슬을 따라 내려간다. 한 바퀴에 더한 것이 없으면 멈추므로 사슬이 순환해도 끝난다.
+        for (boolean grew = true; grew;) {
+            grew = false;
+            for (AgentExecution execution : tree) {
+                if (execution.parentExecutionId() != null && inside.contains(execution.parentExecutionId())) {
+                    grew |= inside.add(execution.id());
+                }
+            }
+        }
+        Set<Long> stopped = new HashSet<>();
+        tree.stream()
+            .filter(execution -> inside.contains(execution.id()) && execution.status() == ExecutionStatus.RUNNING)
+            .filter(execution -> stopped.add(execution.id()))
+            .forEach(runs::stopWithoutWaiting);
+        RunningDelegation delegation = runs.find(top.id());
+        if (delegation != null) {
+            delegation.awaitEnded(STOP_WAIT);
         }
     }
 

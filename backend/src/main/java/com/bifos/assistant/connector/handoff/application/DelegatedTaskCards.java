@@ -10,6 +10,7 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
+import com.bifos.assistant.connector.handoff.application.dto.TaskStopTarget;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.handoff.infra.TaskExecutionRepository;
@@ -32,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -63,6 +65,23 @@ public class DelegatedTaskCards {
     /** 주인의 대화에 있는 맡긴 일 카드다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     @Transactional(readOnly = true)
     public TaskCardsView cards(CurrentUser user, Long conversationId) {
+        Built built = read(user, conversationId);
+        return new TaskCardsView(built.cards().stream().map(Card::view).toList(), built.recheckAt());
+    }
+
+
+    /**
+     * 카드 하나와 그만두기가 쓸 것이다. 부르는 쪽({@link DelegatedTaskStop})이 트랜잭션을 연다. 그 대화에 그 번호의 카드가 없으면 비어 있다.
+     */
+    public Optional<TaskStopTarget> task(CurrentUser user, Long conversationId, Long taskId) {
+        return read(user, conversationId).cards().stream()
+            .filter(card -> card.view().taskId().equals(taskId))
+            .findFirst()
+            .map(Card::task);
+    }
+
+
+    private Built read(CurrentUser user, Long conversationId) {
         List<TaskActionRow> rows = actions.findTaskRows(user.id(), conversationId);
         Map<Long, AgentExecution> known = new HashMap<>();
         executions.findByUserIdAndConversationIdAndDelegationKeyIsNotNullOrderByIdAsc(user.id(), conversationId)
@@ -85,6 +104,13 @@ public class DelegatedTaskCards {
         Tasks tasks = new Tasks(known);
         tasks.bind(rows, later, causes);
         return build(conversationId, tasks, rows);
+    }
+
+
+    private record Card(TaskCardView view, TaskStopTarget task) {
+    }
+
+    private record Built(List<Card> cards, Instant recheckAt) {
     }
 
 
@@ -116,7 +142,7 @@ public class DelegatedTaskCards {
     }
 
 
-    private TaskCardsView build(Long conversationId, Tasks tasks, List<TaskActionRow> rows) {
+    private Built build(Long conversationId, Tasks tasks, List<TaskActionRow> rows) {
         Instant now = clock.instant();
         Duration cardAfter = delegation.current().cardAfter();
         Map<Long, List<TaskActionRow>> rowsByTask = new HashMap<>();
@@ -129,6 +155,7 @@ public class DelegatedTaskCards {
         Map<Long, Agent> labels = agents.byIds(tasks.known.values().stream().map(AgentExecution::agentId).toList());
         Map<Long, Long> notices = null;
         List<TaskCardView> cards = new ArrayList<>();
+        List<TaskStopTarget> found = new ArrayList<>();
         Map<Integer, AgentExecution> lineSources = new HashMap<>();
         Instant recheckAt = null;
         for (var entry : members.entrySet()) {
@@ -173,15 +200,35 @@ public class DelegatedTaskCards {
                 AgentLabel.of(labels.get(anchor.agentId())),
                 anchor.startedAt(),
                 its.stream().filter(TaskActionRow::openHandoff).map(TaskActionRow::publicId).toList(),
-                its.stream().filter(TaskActionRow::shownApproval).map(TaskActionRow::publicId).toList(),
+                its.stream()
+                    .filter(row -> row.shownApproval() || state == TaskCardState.STOPPED && row.status() == ActionStatus.REJECTED)
+                    .map(TaskActionRow::publicId)
+                    .toList(),
                 resultMessageId,
                 resultExecutionId,
                 null));
+            List<Long> stopDelegations = new ArrayList<>(delegated ? List.of(anchor.id()) : List.of());
+            List<Long> stopTurns = new ArrayList<>();
+            for (AgentExecution root : bound) {
+                entry.getValue().stream()
+                    .filter(execution -> root.id().equals(execution.parentExecutionId()) && execution.delegationKey() != null)
+                    .forEach(execution -> stopDelegations.add(execution.id()));
+                if (root.status() == ExecutionStatus.RUNNING) {
+                    stopTurns.add(root.id());
+                }
+            }
+            found.add(new TaskStopTarget(null, its, stopDelegations, stopTurns));
             if (state == TaskCardState.RUNNING || state == TaskCardState.NEEDS_ACTION) {
                 lineSources.put(cards.size() - 1, bound.isEmpty() ? anchor : bound.getLast());
             }
         }
-        return new TaskCardsView(withProgress(cards, lineSources), recheckAt);
+        List<TaskCardView> views = withProgress(cards, lineSources);
+        List<Card> built = new ArrayList<>();
+        for (int i = 0; i < views.size(); i++) {
+            TaskStopTarget task = found.get(i);
+            built.add(new Card(views.get(i), new TaskStopTarget(views.get(i), task.rows(), task.delegations(), task.turns())));
+        }
+        return new Built(built, recheckAt);
     }
 
 

@@ -669,6 +669,26 @@ class AgentDelegationServiceTest {
 
 
     @Test
+    @DisplayName("실행 하나의 아래만 멈추면 그 실행만 CANCELLED 이고 같은 루트의 다른 자식은 끝까지 돌며 전달 표시를 적지 않는다")
+    void stopSubtreeStopsOnlyThatExecution() throws Exception {
+        stub().willAnswer(command -> completed(command, "답"));
+        holdUntilStopped();
+        DelegationResult stopped = delegate("멈출 일");
+        DelegationResult kept = delegate("둘 일");
+        assertThat(stopped.accepted()).as("결과: %s", stopped).isTrue();
+        assertThat(kept.accepted()).as("결과: %s", kept).isTrue();
+
+        delegations.stopSubtree(stopped.executionId());
+
+        assertThat(awaitFinished(stopped.executionId()).status()).isEqualTo(ExecutionStatus.CANCELLED);
+        AgentExecution other = awaitFinished(kept.executionId());
+        assertThat(other.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
+        assertThat(other.resultDeliveredAt()).isNull();
+        assertThat(stub().stopped()).doesNotContain(other.hermesRunId());
+    }
+
+
+    @Test
     @DisplayName("이 서버가 돌리는 위임 자식에 전달 표시를 적은 뒤 그 자식이 SUCCEEDED 로 끝나도 전달 표시가 남는다")
     void keepsDeliveryMarkWhenRunningChildSucceedsAfterwards() throws Exception {
         stub().willAnswer(command -> completed(command, "늦게 끝난 답"));

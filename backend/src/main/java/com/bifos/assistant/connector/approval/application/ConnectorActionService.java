@@ -434,6 +434,15 @@ public class ConnectorActionService {
 
 
     /**
+     * 맡긴 일 카드 하나의 기다리는 승인 줄을 거절로 닫는다. 부르는 쪽이 트랜잭션을 연다. 조건과 답은
+     * {@link ConnectorActionLifecycle#refusePendingOfTask} 가 갖는다.
+     */
+    public int refusePendingOfTask(Long userId, Collection<UUID> actionIds, boolean refuseIfExecuting, Instant now) {
+        return lifecycle.refusePendingOfTask(userId, actionIds, refuseIfExecuting, now);
+    }
+
+
+    /**
      * 표준 플러그인 연결 확인이 받은 도구 목록에서 읽기 표시가 없는 도구의 상시 허락을 거둔다. 연결 확인의 트랜잭션 안에서 부른다.
      * 거두는 조건은 {@link ConnectorActionLifecycle#revokeUnmarkedGrants} 가 갖는다.
      */

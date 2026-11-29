@@ -259,27 +259,32 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 ### 그만두기(PR4)
 
-`POST /api/v1/chat/conversations/{conversationId}/tasks/{cardId}/stop`. `cardId` 는 지금 카드 응답의 카드 열쇠(기준 실행)다. 웹은 같은 주소의 서버 라우트를 거친다(rule-55).
+`POST /api/v1/chat/conversations/{conversationId}/tasks/{taskId}/stop`. `taskId` 는 지금 카드 응답의 카드 열쇠(기준 실행)다. 웹은 같은 주소의 서버 라우트를 거친다(rule-55). 답은 `{result, card}` 이고 `card` 는 답을 낼 때 다시 읽은 그 카드다.
 
 | 답 `result` | 언제 | 화면 |
 | --- | --- | --- |
-| `STOPPED` | 이 요청이 멈췄다 | 카드를 「그만뒀어요」 로 접는다 |
-| `ALREADY_ENDED` | 카드가 이미 끝남, 실패, 그만둠이다. 다른 창이 먼저 멈춘 경우도 여기 든다 | 「이미 끝났어요」 와 응답이 돌려준 카드 |
+| `STOPPED` | 이 요청이 멈췄다 | 카드를 「그만뒀어요」 로 접는다. 다시 읽은 카드가 아직 진행 중이어도 그만둔 카드로 보인다 |
+| `ALREADY_ENDED` | 카드가 이미 끝남, 실패, 그만둠이거나, 다른 창이 멈추는 중이거나, 바꿀 것이 하나도 없다 | 「이미 끝났어요」 와 응답이 돌려준 카드. 그 카드가 아직 진행 중이면 그만둔 카드로 보인다 |
 | `APPROVED_RUNNING` | 카드에 승인한 실행(`EXECUTING`)이 돈다 | 「승인한 작업을 마무리하는 중이에요」. 아무것도 바꾸지 않았다 |
 
 순서는 한 트랜잭션 안의 판정과 그 뒤의 멈춤이다(`DelegatedTaskStop`).
 
 1. 카드의 기준 실행 줄을 쓰기 잠금으로 읽는다. 두 창의 그만두기가 여기서 줄을 선다
-2. 카드를 지금 상태 모델(`DelegatedTaskCards`)로 다시 만든다. 끝난 상태면 `ALREADY_ENDED`
-3. 카드에 든 승인 줄 가운데 `EXECUTING` 이 있으면 `APPROVED_RUNNING`
-4. 카드의 `PENDING` 승인 줄을 지금 거절 길로 `REJECTED`(까닭 `task_stopped`)로 닫는다. 알림 읽음과 `ConnectorActionChanged` 는 지금처럼 따라온다. `WAITING`(승인한 주문서 채우기가 사람 화면에서 기다림)은 바꾸지 않는다. 넘기기를 닫으면 이어 가지 않고 승인 기한이 끝낸다(지금 「사지 않을래요」 와 같다)
-5. 카드의 열린 넘기기를 닫은 까닭 `STOPPED` 로 닫는다
-6. 커밋한 뒤 카드의 도는 실행을 멈춘다. **멈추는 것은 그 카드의 실행과 그 자손뿐이다.** 같은 turn 이 둘을 맡기면 카드도 둘이라, 지금의 `stopRunningChildrenOf(rootExecutionId)`(루트 아래 맡긴 자식을 모두 멈춘다)와 `markTreeDelivered`(루트 아래를 상태와 상관없이 모두 전했다고 적는다)는 쓰지 않는다. 새 `AgentDelegationService.stopSubtree(executionId)` 가 카드의 기준 실행과, 묶인 turn 의 맡긴 실행에서 `parent_execution_id` 를 따라 내려간 도는 실행마다 지금 `stop` 을 부른다
-7. 기준 실행이 turn 의 루트인 카드(비서가 플러그인을 바로 불러 생긴 카드)는 그 turn 을 멈추지 않는다. 그 turn 은 같은 turn 의 다른 카드를 함께 갖기 때문이다. 넘기기를 닫은 까닭 `STOPPED` 가 카드를 그만둠으로 정한다
+2. 카드를 지금 상태 모델(`DelegatedTaskCards.task`)로 다시 만든다. 끝난 상태거나 멈추는 중 표시(아래)가 있으면 `ALREADY_ENDED`
+3. 카드의 승인 줄을 번호 순으로 잠근다(`ConnectorActionService.refusePendingOfTask`). `EXECUTING` 이 있으면 `APPROVED_RUNNING`
+4. 카드의 `PENDING` 승인 줄을 `REJECTED`(까닭 `task_stopped`, `ConnectorActionLifecycle.TASK_STOPPED`)로 닫는다. 알림 읽음과 `ConnectorActionChanged` 는 지금처럼 따라온다. `WAITING`(승인한 주문서 채우기가 사람 화면에서 기다림)은 바꾸지 않는다. 넘기기를 닫으면 이어 가지 않고 승인 기한이 끝낸다(지금 「사지 않을래요」 와 같다). `UNKNOWN`(실행했지만 결과를 모름)도 거절할 수 없어 그대로 두고, 그만두기를 막지 않는다
+5. 카드의 열린 넘기기를 닫은 까닭 `STOPPED` 로 닫고 남긴 탭도 놓는다(`releaseTab`). 그만두기는 이어 가는 글을 보내지 않아 탭을 놓을 쪽이 없다
+6. 거절한 승인, 닫은 넘기기, 도는 맡긴 실행, 도는 묶인 turn 이 모두 없으면 `ALREADY_ENDED` 다. 멈출 실행이 있으면 멈추는 중 표시를 넣는다
+7. 커밋한 뒤 카드의 도는 실행을 멈춘다. **멈추는 것은 그 카드의 실행과 그 자손, 「다 했어요」 로 이어 간 turn 뿐이다.** 같은 turn 이 둘을 맡기면 카드도 둘이라, 지금의 `stopRunningChildrenOf(rootExecutionId)`(루트 아래 맡긴 자식을 모두 멈춘다)와 `markTreeDelivered`(루트 아래를 상태와 상관없이 모두 전했다고 적는다)는 쓰지 않는다. 새 `AgentDelegationService.stopSubtree(executionId)` 가 카드의 기준 실행과 묶인 turn 이 바로 맡긴 실행에서 `parent_execution_id` 를 따라 내려간 도는 실행마다 중지를 보내고(`DelegationRuns.stopWithoutWaiting`, 서버가 다시 뜬 뒤 남은 실행은 Hermes 에 중지만 보낸다) 기준 실행이 끝나기를 `STOP_WAIT` 까지 기다린다
+8. 「다 했어요」 로 이어 간 turn(묶인 turn)이 돌면 사용자의 「중지」 와 같은 길(`ChatService.stop`)로 멈춘다. 그 turn 의 트리는 통째로 이 카드에 들기 때문이다. 「중지」 처럼 그 대화의 대기 줄도 멈춘다
+9. 기준 실행이 turn 의 루트인 카드(비서가 플러그인을 바로 불러 생긴 카드)는 그 turn 을 멈추지 않는다. 그 turn 은 같은 turn 의 다른 카드를 함께 갖기 때문이다. 넘기기를 닫은 까닭 `STOPPED` 가 카드를 그만둠으로 정한다
+10. 멈춘 뒤 짧은 트랜잭션에서 그 카드의 `PENDING` 승인과 열린 넘기기를 한 번 더 닫는다. 커밋한 뒤 멈추기까지 실행이 새로 낸 것이다. 이때는 `EXECUTING` 이 있어도 되돌리지 않는다
+
+**멈추는 중 표시.** 두 창의 순서를 실제로 정하는 것은 1의 실행 줄 잠금이다. 다만 멈춤을 커밋 뒤에 보내므로, 앞 요청이 커밋한 직후에는 실행이 아직 `RUNNING` 일 수 있다. 그 사이 들어온 뒤 요청을 알아보려고 `DelegatedTaskStop` 이 멈추는 중인 카드 번호를 프로세스 메모리에 잠금 안에서 넣고 멈춤이 끝나면 뺀다. 이 표시는 보조 장치라 Control Plane 이 한 대일 때만 맞는다(`AgentDelegationService` 의 루트 잠금과 같은 전제). 여러 대로 늘리면 이 자리를 다시 본다.
 
 결과 전달은 따로 적지 않는다. 결과를 전할 실행을 고르는 질의(`AgentExecutionRepository.findUndeliveredResults`)가 이미 `CANCELLED` 를 고르지 않으므로, 멈춘 실행의 결과 도착 줄과 자동 답은 오지 않는다. 멈춤을 보낸 사이 실행이 먼저 끝났으면 그 결과는 지금처럼 전해지고 카드는 끝남으로 보인다.
 
-「그만뒀어요」 는 지금 상태 모델의 그만둠(실행 `CANCELLED`, 넘기기 `STOPPED`)이 그대로 정한다. 새 칸은 없다.
+「그만뒀어요」 는 지금 상태 모델의 그만둠(실행 `CANCELLED`, 넘기기 `STOPPED`)이 그대로 정한다. 새 칸은 없다. 그만둔 카드의 `approvalIds` 에는 거절된 승인 줄도 들어, 접힌 카드 안에 그 승인 카드가 「거절됨」 으로 남는다(spec REQ9).
 「진행 내역 보기」 는 웹만 바꾼다. 기준 실행 번호로 지금 작업 과정 패널을 연다.
 
 ### 붙여넣기와 확대(PR4)
@@ -411,7 +416,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | REQ5 | (PR1) 통합 테스트: 플러그인이 필요 없는 사례가 위 묶음에 있다. (PR2) 대시보드 plugin 테스트: `use_cases` 검사와 카탈로그 노출, 어긋난 사례만 빠진다. Control Plane 통합 테스트: 위·아래 묶음(전문 에이전트에 붙음, 기본 비서에만 붙음, 끊김, 연결 없음). 저절로 붙이기의 네 상황과 같은 연결로 두 번 불러도 에이전트가 하나. 브라우저 테스트: 「시작하기」 가 대화 탭에서 보낸 메시지로 보이고 도는 답이 있으면 대기열, 아래 카드가 연결 화면, 연결을 마치면 고르기 없이 붙었다는 안내 |
 | REQ6 | 통합 테스트(`DelegatedTaskCardsTest`): 기본 대화를 물으면 보관함의 기다리는 승인과 넘기기를 세고 다른 대화를 물으면 비어 있다. 브라우저 테스트: 진행 중 한 건과 두 건, 확인 필요로 바뀌는 글, 누르면 가는 곳, 입력창 위와 위쪽 안내가 없음, 넓은 화면의 머리 줄. 「다른 대화에서 기다리는 것」 의 승인과 「그만할래요」(글을 보내지 않음) |
 | REQ7, REQ8 | 브라우저 테스트(360px, 넓은 화면): 메뉴 항목과 카메라 입력의 `capture`, 굵은 포인터에서만. 받아쓰기는 가짜 `SpeechRecognition` 을 심어 중간·확정 결과, 끝남, 권한 거부 안내, 보내지 않음을 본다. API 가 없으면 마이크가 없다. 아이폰 홈 화면 앱은 PR3 시작 전 사람이 확인한다 |
-| REQ9 | 통합 테스트: 진행 중 맡김의 그만두기가 실행을 멈추고 결과 전달을 적어 자동 답이 없다. `PENDING` 승인은 `REJECTED`(`task_stopped`), `EXECUTING` 이 있으면 `APPROVED_RUNNING` 이고 아무것도 바뀌지 않는다. 두 요청을 함께 보내면 하나만 `STOPPED`. 끝난 카드는 `ALREADY_ENDED`. 같은 turn 이 둘을 맡긴 뒤 하나를 그만두면 다른 하나는 그대로 돌고 결과 답이 온다. 손자 실행도 멈춘다. 루트 카드의 그만두기는 그 turn 을 멈추지 않는다. 남의 대화와 다른 대화의 카드는 `CONVERSATION_NOT_FOUND`. 브라우저 테스트: 「⋯」 의 항목이 상태마다 다르고 확인 창, 「그만뒀어요」, 「이미 끝났어요」, 「승인한 작업을 마무리하는 중이에요」 |
+| REQ9 | 통합 테스트: 진행 중 맡김의 그만두기가 실행을 멈추고 결과 전달 대상에서 빠져 자동 답이 없다. `PENDING` 승인은 `REJECTED`(`task_stopped`), `EXECUTING` 이 있으면 `APPROVED_RUNNING` 이고 아무것도 바뀌지 않는다. 두 요청을 함께 보내면 하나만 `STOPPED`. 끝난 카드는 `ALREADY_ENDED`. 같은 turn 이 둘을 맡긴 뒤 하나를 그만두면 다른 하나는 그대로 돌고 결과 답이 온다. 손자 실행도 멈춘다. 루트 카드의 그만두기는 그 turn 을 멈추지 않는다. 남의 대화와 다른 대화의 카드는 `CONVERSATION_NOT_FOUND`. 브라우저 테스트: 「⋯」 의 항목이 상태마다 다르고 확인 창, 「그만뒀어요」, 「이미 끝났어요」, 「승인한 작업을 마무리하는 중이에요」 |
 | REQ10 | 브라우저 테스트(360px, 가짜 원격 화면): 클립보드 읽기와 거절 때의 칸, 보낸 글이 글자 입력 길로만 감, 에이전트가 쥔 탭에서 단추가 꺼짐. 두 손가락 확대와 이동, 확대한 뒤 누른 자리가 원격 좌표로 맞게 바뀜. Node 테스트: 변환을 푼 좌표 계산 |
 | REQ11 | 통합 테스트: `ensure` 가 기동과 첫 로그인에서 줄을 하나만 만들고 `PAUSED` 줄을 켜지 않으며 평가 사용자를 뺀다. 설정 API 의 시각 바꾸기가 다음 시각을 다시 계산한다. 발화기: 7시 발화, 놓친 시각 `SKIP`, 기본 대화가 바쁘면 `QUEUED` 뒤 끝난 다음에 돎, 하루 발화 상한에 세지 않음, 열지 않은 앞 브리핑이 있어도 돎. 첫 브리핑 뒤에만 끄는 길 알림 줄 |
 | REQ12 | 통합 테스트(가짜 Hermes): 답이 기본 대화에 남고 `MORNING_BRIEFING` 이 생기고 푸시를 보냄, 22시~07시에 끝나면 알림 없음, `[SILENT]` 와 연결 없음은 대화와 알림 모두 없음(연결 없음은 Hermes 를 부르지 않음). 브리핑 트리에서 판정 plugin 을 확인한 전문 에이전트에게 맡길 수 있고 다른 살펴보기 트리는 지금처럼 `CHECK_TARGET` 으로 거절. 맡은 전문 에이전트의 셸과 브라우저 조작을 tool-guard 가 막음. 브리핑 트리의 플러그인 쓰기가 승인 카드, `DESTRUCTIVE` 거절. 날을 넘긴 브리핑의 입력에 요약 단락이 붙음. 계약 테스트(`WakeWriteBoundaryContractTest` 옆): 브리핑 트리의 경계. `McpMemoryRememberTest`: 바깥 도구를 쓰지 않은 브리핑 뒤 사람의 turn 이 조건 5 로 내려가지 않고, 맡긴 실행이 메일을 읽은 브리핑 뒤에는 조건 4 로 제안이 됨. 브리핑 트리가 살펴보기의 도구 호출·맡기기 상한에 닿아도 멈추지 않음 |
