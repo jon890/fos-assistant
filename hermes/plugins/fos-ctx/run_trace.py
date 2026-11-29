@@ -8,8 +8,8 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다. 보내는 스레�
 
 도구 인자, 결과, 미들웨어 이력은 보내지 않는다. 실패한 도구의 오류 글만 보내고 Control Plane 이 가린다(스펙 run-trace REQ6).
 결과는 오류 종류를 고를 때만 본다. Hermes 는 결과에서 판정한 실패의 종류를 모두 `tool_error` 로 넘기므로,
-결과의 맨 위 `error_type` 칸이나 MCP 오류 글(JSON)의 `code` 칸이 정해 둔 모양의 코드면 그 값을 오류 종류로 보낸다.
-다른 칸은 읽지 않는다.
+등록 도구 결과의 맨 위 `error_type` 칸이나 Control Plane MCP 오류 글(JSON)의 `code` 칸이 정해 둔 모양의 코드면
+그 값을 오류 종류로 보낸다. 플러그인 도구의 결과와 다른 칸은 읽지 않는다.
 """
 from __future__ import annotations
 
@@ -26,9 +26,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .connector_policy import POLICY_URL_ENV
+from .connector_policy import MCP_PREFIX, POLICY_URL_ENV
 from .context import _read_token, _state_db_path, logger, root_session, signing_key
-from .hooks import EXTERNAL_DATA_NOTICE
+from .hooks import TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX
 
 # 기록 경로의 마지막 조각이다. `FOS_CTX_POLICY_URL` 의 마지막 조각을 이것으로 바꿔 같은 Control Plane 에 보낸다.
 TRACE_PATH = "run-trace"
@@ -52,6 +52,8 @@ GENERIC_ERROR_TYPE = "tool_error"
 _RESULT_ERROR_TYPE = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]{0,63}")
 # 결과 앞부분만 보고 오류 종류를 찾는다. 큰 성공 결과를 매번 JSON 으로 풀지 않는다.
 RESULT_SCAN_LIMIT = 65_536
+# 결과가 외부 서비스의 글인 도구 이름의 앞붙임이다. MCP 서버의 도구와 Hermes 연결 도구다. Control Plane MCP 만 예외다.
+EXTERNAL_TOOL_PREFIXES = (MCP_PREFIX, "connectors__")
 # 같은 실패를 로그에 남기는 간격(초)이다. Control Plane 이 멈춰도 로그가 기록 수만큼 쌓이지 않게 한다.
 LOG_INTERVAL = 60.0
 
@@ -121,48 +123,39 @@ def build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, 
     }
 
 
-def result_error_type(status, error_type, result):
-    """실패한 결과의 맨 위 `error_type` 코드다. Hermes 가 준 종류가 없거나 `tool_error` 일 때만 바꾼다.
+def result_error_type(tool_name, status, error_type, result):
+    """실패한 결과에서 고른 오류 코드다. Hermes 가 준 종류가 없거나 `tool_error` 일 때만 바꾼다.
 
-    예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 그대로 둔다. 모양이 맞지 않는 값은 버린다.
+    오류 종류는 Control Plane 이 가리지 않고 저장하므로 우리가 쓴 결과에서만 읽는다. 등록 도구(Hermes 내장, fos-ctx)는
+    결과의 맨 위 `error_type` 을, Control Plane MCP 도구는 `error` 글(JSON)의 `code` 를 읽는다. 플러그인과 그 밖의 MCP
+    서버는 외부 서비스의 글이라 읽지 않는다. 예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 그대로 둔다.
+    모양이 맞지 않는 값은 버린다.
     """
     if status in (None, "ok") or (error_type not in (None, "", GENERIC_ERROR_TYPE)):
         return error_type
-    if not isinstance(result, str) or len(result) > RESULT_SCAN_LIMIT:
+    if not isinstance(tool_name, str) or not isinstance(result, str) or len(result) > RESULT_SCAN_LIMIT:
         return error_type
-    result = _unwrap_external_data(result)
-    if not result.lstrip().startswith("{"):
+    if tool_name.startswith(EXTERNAL_TOOL_PREFIXES) and not tool_name.startswith(CONTROL_PLANE_TOOL_PREFIX):
         return error_type
-    try:
-        parsed = json.loads(result)
-    except (ValueError, RecursionError):
+    parsed = _json_object(result)
+    if parsed is None:
         return error_type
-    if not isinstance(parsed, dict):
-        return error_type
-    code = parsed.get("error_type")
-    if not isinstance(code, str):
-        # MCP 도구의 실패는 Hermes 가 서버의 글을 `error` 에 넣는다. Control Plane 처럼 그 글이 `code` 를 든 JSON 이면 그 값을 쓴다.
-        code = _nested_code(parsed.get("error"))
+    if tool_name.startswith(CONTROL_PLANE_TOOL_PREFIX):
+        nested = _json_object(parsed.get("error"))
+        code = nested.get("code") if nested is not None else None
+    else:
+        code = parsed.get("error_type")
     return code if isinstance(code, str) and _RESULT_ERROR_TYPE.fullmatch(code) else error_type
 
 
-def _unwrap_external_data(result: str) -> str:
-    """`<external-data>` 로 감싼 플러그인 도구 결과의 본문이다. Hermes 의 에이전트 루프는 감싼 뒤의 결과를 이 hook 에 준다."""
-    head = EXTERNAL_DATA_NOTICE + "\n<external-data>\n"
-    tail = "\n</external-data>"
-    if result.startswith(head) and result.endswith(tail):
-        return result[len(head):-len(tail)]
-    return result
-
-
-def _nested_code(text):
+def _json_object(text):
     if not isinstance(text, str) or not text.lstrip().startswith("{"):
         return None
     try:
-        nested = json.loads(text)
+        parsed = json.loads(text)
     except (ValueError, RecursionError):
         return None
-    return nested.get("code") if isinstance(nested, dict) else None
+    return parsed if isinstance(parsed, dict) else None
 
 
 def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0, status=None, error_type=None,
@@ -178,7 +171,7 @@ def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0
         if not token:
             return
         record = build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status,
-                                   result_error_type(status, error_type, result), error_message, time.time())
+                                   result_error_type(tool_name, status, error_type, result), error_message, time.time())
         _ensure_worker()
         _queue.put_nowait((url, token, str(_state_db_path()), record))
     except queue.Full:

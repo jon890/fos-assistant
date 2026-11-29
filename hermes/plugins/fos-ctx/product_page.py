@@ -286,7 +286,9 @@ async def handle(args, **_):
         code, detail = failure.code, failure.detail
     except Exception as exc:
         # 예외 글에는 원격 응답이 섞일 수 있어 종류만 남긴다.
-        code, detail = "product_page_exception:" + type(exc).__name__, "읽는 중 %s 예외가 났다" % type(exc).__name__
+        # 오류 종류 칸(64자)에 맞게 자른다. 넘으면 fos-ctx 가 코드를 버리고 `tool_error` 로 보낸다.
+        code = ("product_page_exception:" + type(exc).__name__)[:64]
+        detail = "읽는 중 %s 예외가 났다" % type(exc).__name__
     logger.warning("fos-ctx: 상품 페이지를 읽지 못했다: %s (%s)", code, detail)
     return _failure("상품 페이지에서 사진을 읽지 못했다(%s)" % detail, "검색 결과의 다른 판매처나 사진 주소를 쓴다", code)
 

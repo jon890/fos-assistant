@@ -294,6 +294,10 @@ class ReportTest(FoundLinksFixture):
         self.assertEqual(crashed["error_type"], "product_page_exception:ModuleNotFoundError")
         self.assertNotIn("plugins.web", crashed["error"], "예외 글은 싣지 않고 종류만 쓴다")
         self.assertTrue(crashed["error"].endswith("다음 방법: 검색 결과의 다른 판매처나 사진 주소를 쓴다"))
+        long_name = type("A" * 60, (Exception,), {})
+        with patch.object(product_page, "_read_html", new_callable=AsyncMock, side_effect=long_name()):
+            cut = json.loads(asyncio.run(product_page.handle(args)))
+        self.assertEqual(len(cut["error_type"]), 64, "오류 종류 칸에 맞게 자른다")
         # 같은 꼴이라도 다른 칸이 섞이면 fos-ctx 가 쓴 글로 보지 않고 감싼다.
         mixed = json.dumps({"error": "x", "error_type": "product_page_no_html", "content": "외부 글"}, ensure_ascii=False)
         self.assertIn("<external-data>", self.result("product_page_read", mixed, args=args))
