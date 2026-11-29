@@ -92,7 +92,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
                 run = send(command, launch, runId, runtime);
             } catch (AcpException ex) {
                 AcpUnit dead = units.get(unitName);
-                if (ex.getCode() != null || dead != null && dead.alive()) {
+                if (ex.getCode() != null || dead != null && dead.connection.alive()) {
                     throw ex;
                 }
                 // 지난 turn 뒤에 죽은 프로세스였다. 다시 띄워 한 번 더 보낸다
@@ -191,7 +191,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
 
     @PreDestroy
     void shutdown() {
-        List.copyOf(units.values()).forEach(unit -> unit.connection().close());
+        List.copyOf(units.values()).forEach(unit -> unit.connection.close());
     }
 
 
@@ -203,7 +203,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
         starting.lock();
         try {
             AcpUnit running = units.get(unitName);
-            if (running == null || !running.alive()) {
+            if (running == null || !running.connection.alive()) {
                 running = start(launch, unitName);
                 units.put(unitName, running);
             }
@@ -220,7 +220,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
         AcpUnit unit = new AcpUnit(
             launch, transport, properties.handshakeTimeout(), mapper, () -> units.remove(unitName, holder[0]));
         holder[0] = unit;
-        tasks.start("acp-" + kind.name().toLowerCase() + "-" + unitName, unit.connection()::readLoop);
+        tasks.start("acp-" + kind.name().toLowerCase() + "-" + unitName, unit.connection::readLoop);
         unit.initialize();
         return unit;
     }

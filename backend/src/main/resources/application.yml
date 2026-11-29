@@ -419,16 +419,13 @@ assistant:
       # Hermes 가 아닌 런타임 전체를 켠다. 뜻은 docs/features/runtime-abstraction/design.md 의 「띄우기와 설정」 이 갖는다
       enabled: ${ASSISTANT_RUNTIME_ACP_ENABLED:false}
       handshake-timeout: 60s
-      # 실행 한도는 Hermes 실행과 같은 값을 쓴다
       run-timeout: ${hermes.run-timeout}
       background-run-timeout: ${hermes.background-run-timeout}
       runtimes:
         zeroclaw:
           # 띄우는 명령(절대 경로)과 인자를 쉼표로 나눈다. 셸과 환경 변수를 거치지 않는다. {unit} 은 격리 단위로 바뀐다
           command: ${ASSISTANT_RUNTIME_ZEROCLAW_COMMAND:}
-          # 세션을 열 때 런타임에 알리는 작업 디렉터리. 런타임이 보는 절대 경로다. {unit} 은 격리 단위로 바뀐다
           cwd: ${ASSISTANT_RUNTIME_ZEROCLAW_CWD:}
-          # 런타임 설정에 적은 모델과 provider. ACP 응답에 모델이 없어 실행 기록에 이 값을 적는다. 비우면 적지 않는다
           model: ${ASSISTANT_RUNTIME_ZEROCLAW_MODEL:}
           provider: ${ASSISTANT_RUNTIME_ZEROCLAW_PROVIDER:}
           # 사진을 resource 블록의 blob 으로 보낸다. ZeroClaw 0.9.0 은 이미지 입력을 알리지 않지만 이 모양은 받는다

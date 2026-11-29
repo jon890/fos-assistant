@@ -34,7 +34,8 @@ final class AcpUnit implements AcpListener {
     private final AcpProperties.Launch launch;
     private final Duration handshakeTimeout;
     private final JsonMapper mapper;
-    private final AcpConnection connection;
+    /** 이 단위의 프로세스와 잇는 연결이다. 살아 있는지와 닫기는 부르는 쪽이 이 연결에 묻는다. */
+    final AcpConnection connection;
     private final Runnable onClosed;
     /** 이 프로세스가 열었거나 불러온 세션이다. */
     private final Set<String> open = ConcurrentHashMap.newKeySet();
@@ -53,16 +54,6 @@ final class AcpUnit implements AcpListener {
         this.mapper = mapper;
         this.onClosed = onClosed;
         this.connection = new AcpConnection(transport, mapper, this);
-    }
-
-
-    AcpConnection connection() {
-        return connection;
-    }
-
-
-    boolean alive() {
-        return connection.alive();
     }
 
 
@@ -133,7 +124,7 @@ final class AcpUnit implements AcpListener {
         active.put(sessionId, run);
         run.onCancel(() -> connection.notify("session/cancel", mapper.createObjectNode().put("sessionId", sessionId)));
         CompletableFuture<JsonNode> sent = connection.request("session/prompt", params);
-        if (sent.isCompletedExceptionally() && !alive()) {
+        if (sent.isCompletedExceptionally() && !connection.alive()) {
             active.remove(sessionId, run);
             throw new AcpException(null, "the runtime process ended before the prompt was sent");
         }
