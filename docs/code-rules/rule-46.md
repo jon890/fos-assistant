@@ -2,7 +2,7 @@
 
 공개 저장소에는 환경 운영값과 비밀을 꺼내는 방법을 적지 않는다.
 
-검사: [공개 정보](../../scripts/checks/check-public-safe.sh), [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [공개 정보](../../scripts/checks/check-public-safe.sh), [리뷰](../../AGENTS.md)
 
 ## 까닭
 

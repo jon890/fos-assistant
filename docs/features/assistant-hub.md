@@ -34,6 +34,8 @@ covers: `backend/src/main/java/com/bifos/assistant/orchestration/application/Del
 
 ## 입구를 비서로 모으기
 
+바뀔 예정: 사람이 이어 쓰는 대화는 기본 대화 하나다. 기본 비서와의 지난 대화와 점검 대화도 읽기만 하고, 대화 없이 온 보내기와 빈 대화 만들기는 기본 대화로 돌린다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION1, DECISION35, DECISION47, 사용자 2026-11-30). 아직 구현하지 않았다.
+
 **새 대화는 늘 요청자의 기본 비서와 시작한다.** 기본 비서는 [에이전트 팀](agent-team.md) 의 「대화방」 이 정한 대로 허용 목록이 준 profile 을 가리키는 에이전트다(`PrimaryAgents`).
 
 | 자리 | 동작 |

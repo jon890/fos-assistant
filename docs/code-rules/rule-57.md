@@ -2,7 +2,7 @@
 
 외부 글은 신뢰하지 않는 Markdown으로 그린다.
 
-검사: [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [리뷰](../../AGENTS.md)
 
 ## 까닭
 

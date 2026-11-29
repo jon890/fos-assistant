@@ -2,7 +2,7 @@
 
 브라우저 테스트는 빌드·실행 환경을 분리하고 타이밍 가정을 두지 않는다.
 
-검사: [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [리뷰](../../AGENTS.md)
 
 ## 까닭
 

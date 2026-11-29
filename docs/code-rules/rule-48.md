@@ -2,7 +2,7 @@
 
 Memory 권한은 Control Plane이 정하고 비밀 원문은 DB에 두지 않는다.
 
-검사: [기억 비밀값 회귀](../../web/test/unit/memory-secrecy.test.ts), [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [기억 비밀값 회귀](../../web/test/unit/memory-secrecy.test.ts), [리뷰](../../AGENTS.md)
 
 ## 까닭
 

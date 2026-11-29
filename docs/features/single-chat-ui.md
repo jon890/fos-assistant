@@ -1,6 +1,6 @@
 # 기본 대화 하나와 아래 탭 바
 
-PC 와 휴대폰 모두 기본 대화 하나로 일을 맡기고, 휴대폰은 아래 탭 바(대화, 사용 사례, 연결, 설정)로 오가는 기능이다. 합의한 변경과 단계는 [스펙](single-chat-ui/spec.md)이 갖고, 이 파일은 지금 동작하는 것만 적는다.
+PC 와 휴대폰 모두 기본 대화 하나로 일을 맡기고, 휴대폰은 아래 탭 바(대화, 사용 사례, 연결, 설정)로 오가는 기능이다. 합의한 변경과 단계는 [스펙](single-chat-ui/spec.md)과 [설계](single-chat-ui/design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
 covers: `web/src/components/shell/mobile-top-bar.tsx`, `web/src/components/shell/main-nav.tsx`
 
