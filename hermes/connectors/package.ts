@@ -145,10 +145,7 @@ async function source(dir: string, name?: string) {
   requireValue(servers.length === 1, "BUNDLE_INVENTORY_MISMATCH");
   const serverName = servers[0];
   if (name !== undefined) sameKeys(mcp.mcpServers, [name]);
-  requireValue(
-    /^[a-z][a-z0-9-]*$/.test(serverName),
-    "INVALID_CONNECTOR_ENTRY",
-  );
+  requireValue(/^[a-z][a-z0-9-]*$/.test(serverName), "INVALID_CONNECTOR_ENTRY");
   const server = mcp.mcpServers[serverName];
   const entry = `dist/${serverName}-mcp.js`;
   const args = JSON.stringify(server.args);
@@ -192,10 +189,13 @@ async function connectors(root: string, external: string[]) {
 // dist 에 만들 파일과 빌드 함수다. scripts/build.ts 가 distBuilds 를 내보내면 그 목록을 쓰고,
 // 없으면 buildBundle 하나가 MCP entry 만 만든다. entry 는 목록에 반드시 있어야 한다.
 async function distBuilds(dir: string, entry: string) {
-  const module = await import(pathToFileURL(join(dir, "scripts/build.ts")).href);
+  const module = await import(
+    pathToFileURL(join(dir, "scripts/build.ts")).href
+  );
   const filename = entry.slice("dist/".length);
-  const builds: Record<string, Builder> =
-    module.distBuilds ?? { [filename]: module.buildBundle };
+  const builds: Record<string, Builder> = module.distBuilds ?? {
+    [filename]: module.buildBundle,
+  };
   requireValue(
     builds !== null &&
       typeof builds === "object" &&

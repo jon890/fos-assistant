@@ -418,7 +418,10 @@ async function externalFixture() {
     ".mcp.json":
       JSON.stringify({
         mcpServers: {
-          svc: { command: "bun", args: ["${CLAUDE_PLUGIN_ROOT}/dist/svc-mcp.js"] },
+          svc: {
+            command: "bun",
+            args: ["${CLAUDE_PLUGIN_ROOT}/dist/svc-mcp.js"],
+          },
         },
       }) + "\n",
     ".claude-plugin/plugin.json": '{"name":"fos-svc"}\n',
@@ -433,7 +436,10 @@ async function externalFixture() {
   }
   await mkdir(join(plugin, "node_modules"));
   await mkdir(root, { recursive: true });
-  await writeFile(join(root, "README.md"), "묶음 root 의 파일은 플러그인이 아니다\n");
+  await writeFile(
+    join(root, "README.md"),
+    "묶음 root 의 파일은 플러그인이 아니다\n",
+  );
   function git(...args: string[]) {
     return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
   }
@@ -461,28 +467,33 @@ test("밖에 둔 플러그인을 assistant.json 의 id 자리에 dist 파일 둘
   await writeFile(join(f.plugin, "dist/svc-local.js"), "stale\n");
   await buildPackage(f.root, f.output, f.commit, f.external);
   await verifyPackage(f.root, f.output, f.commit, f.external);
-  const manifest = JSON.parse(await readFile(join(f.output, "manifest.json"), "utf8"));
+  const manifest = JSON.parse(
+    await readFile(join(f.output, "manifest.json"), "utf8"),
+  );
   expect(Object.keys(manifest.connectors)).toEqual(["fos-svc"]);
   expect(manifest.connectors["fos-svc"].entry).toBe("dist/svc-mcp.js");
   const installed = join(f.output, "hermes/connectors/fos-svc");
   for (const [name, content] of Object.entries(f.files))
     expect(await readFile(join(installed, name), "utf8")).toBe(content);
   expect(
-    execFileSync(process.execPath, [join(installed, "dist/svc-mcp.js")], { encoding: "utf8" }),
+    execFileSync(process.execPath, [join(installed, "dist/svc-mcp.js")], {
+      encoding: "utf8",
+    }),
   ).toBe("svc ready\n");
   expect(
-    execFileSync(process.execPath, [join(installed, "dist/svc-local.js")], { encoding: "utf8" }),
+    execFileSync(process.execPath, [join(installed, "dist/svc-local.js")], {
+      encoding: "utf8",
+    }),
   ).toBe("svc local\n");
   // 묶음 안 바이트를 바꾸고 해시를 다시 써도 checkout 의 바이트와 대조해 거절한다.
   const bytes = "tampered";
   await writeFile(join(installed, "agent-skills/svc/SKILL.md"), bytes);
-  manifest.connectors["fos-svc"].files["agent-skills/svc/SKILL.md"] = new Bun.CryptoHasher("sha256")
-    .update(bytes)
-    .digest("hex");
+  manifest.connectors["fos-svc"].files["agent-skills/svc/SKILL.md"] =
+    new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
   await writeFile(join(f.output, "manifest.json"), JSON.stringify(manifest));
-  await expect(verifyPackage(f.root, f.output, f.commit, f.external)).rejects.toThrow(
-    "BUNDLE_SOURCE_MISMATCH",
-  );
+  await expect(
+    verifyPackage(f.root, f.output, f.commit, f.external),
+  ).rejects.toThrow("BUNDLE_SOURCE_MISMATCH");
 });
 
 test("밖에 둔 플러그인이 묶음에서 빠지거나 생성 파일을 잃으면 verify 가 거절한다", async () => {
@@ -490,7 +501,9 @@ test("밖에 둔 플러그인이 묶음에서 빠지거나 생성 파일을 잃�
   await buildPackage(f.root, f.output, f.commit, f.external);
   await expect(verifyPackage(f.root, f.output, f.commit)).rejects.toThrow();
   await rm(join(f.output, "hermes/connectors/fos-svc/dist/svc-local.js"));
-  await expect(verifyPackage(f.root, f.output, f.commit, f.external)).rejects.toThrow();
+  await expect(
+    verifyPackage(f.root, f.output, f.commit, f.external),
+  ).rejects.toThrow();
 });
 
 test("dist 목록에 MCP entry 가 없으면 INVALID_BUILD_DEFINITION 으로 거절한다", async () => {
@@ -500,17 +513,20 @@ test("dist 목록에 MCP entry 가 없으면 INVALID_BUILD_DEFINITION 으로 거
     "export const distBuilds = { ",
   );
   await writeFile(join(f.plugin, "scripts/build.ts"), source);
-  await expect(buildPackage(f.root, f.output, f.commit, f.external)).rejects.toThrow(
-    "INVALID_BUILD_DEFINITION",
-  );
+  await expect(
+    buildPackage(f.root, f.output, f.commit, f.external),
+  ).rejects.toThrow("INVALID_BUILD_DEFINITION");
 });
 
 test("plugin.json 의 name 이 id 와 다르면 CONNECTOR_ID_MISMATCH 로 거절한다", async () => {
   const f = await externalFixture();
-  await writeFile(join(f.plugin, ".claude-plugin/plugin.json"), '{"name":"svc"}\n');
-  await expect(buildPackage(f.root, f.output, f.commit, f.external)).rejects.toThrow(
-    "CONNECTOR_ID_MISMATCH",
+  await writeFile(
+    join(f.plugin, ".claude-plugin/plugin.json"),
+    '{"name":"svc"}\n',
   );
+  await expect(
+    buildPackage(f.root, f.output, f.commit, f.external),
+  ).rejects.toThrow("CONNECTOR_ID_MISMATCH");
 });
 
 test("같은 id 를 두 번 묶으면 DUPLICATE_CONNECTOR_ID 로 거절한다", async () => {
