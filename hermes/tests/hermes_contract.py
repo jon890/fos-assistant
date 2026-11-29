@@ -134,7 +134,7 @@ NATIVE_ATTACHMENT_FUNCTIONS = {
 # Control Plane MCP 의 화면 사진(browser_page_screenshot)이 기대는 처리다. MCP 그림 조각을 미디어 캐시에 쓰고, 지금 모델이 받으면
 # 같은 그림을 native 이미지로 붙인다. 앞 파일의 함수를 뒤 파일의 등록 handler 가 부른다(hermes-contract 「MCP 서버의 tools/call 결과 모양」).
 MCP_NATIVE_IMAGE_FUNCTIONS = {
-    "tools/mcp_tool_content.py": ("_cache_mcp_image_block", "_mcp_result_with_native_images"),
+    "tools/mcp_tool_content.py": ("_cache_mcp_image_block", "_mcp_result_with_native_images", "_mcp_native_image_part"),
     "tools/mcp_tool_handlers.py": ("_make_tool_handler",),
 }
 # 셋째 칸이 있으면 그 상수의 lambda 가 부르는 같은 파일의 함수 이름이다.

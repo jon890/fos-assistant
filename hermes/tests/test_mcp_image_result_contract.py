@@ -13,10 +13,17 @@ import unittest
 import hermes_contract as contract
 
 
-@unittest.skipUnless(os.environ.get("HERMES_SOURCE"), "HERMES_SOURCE가 없어 실제 소스 계약 검사를 건너뛴다")
+SOURCE_ENV = "HERMES_SOURCE"
+REQUIRED_ENV = "HERMES_CONTRACT_REQUIRED"
+
+
 class McpImageResultContractTest(unittest.TestCase):
     def setUp(self):
-        self.source = pathlib.Path(os.environ["HERMES_SOURCE"])
+        if not os.environ.get(SOURCE_ENV):
+            if os.environ.get(REQUIRED_ENV):
+                raise AssertionError("%s 가 없다" % SOURCE_ENV)
+            raise unittest.SkipTest("%s 가 없어 실제 소스 계약 검사를 건너뛴다" % SOURCE_ENV)
+        self.source = pathlib.Path(os.environ[SOURCE_ENV])
 
     def functions(self, relative):
         tree = ast.parse((self.source / relative).read_text())
