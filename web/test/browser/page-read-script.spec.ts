@@ -1,0 +1,101 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+
+/**
+ * Control Plane 이 「내 브라우저」 탭에서 돌리는 읽기 식(`backend/src/main/resources/browser/page-read.js`)을 실제 Chrome 에서 돌린다.
+ * 사람만 할 요소의 판정과, 요소 하나를 다루는 명령이 승인 때와 다른 요소를 건드리지 않는지 본다
+ * (docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 서버를 부르지 않는다.
+ */
+const SOURCE = readFileSync(
+  join(import.meta.dirname, "../../../backend/src/main/resources/browser/page-read.js"),
+  "utf8",
+)
+  .replace("__MAX_TEXT__", "20000")
+  .replace("__MAX_ELEMENTS__", "150");
+
+const FORM = `
+  <label for="name">이름</label><input id="name" type="text">
+  <input type="text" placeholder="인증번호 6자리">
+  <a href="#pay">결제하기</a>
+  <button id="next">다음</button>
+  <button disabled>제출</button>
+  <div contenteditable="true" aria-label="본문">초안</div>`;
+
+type Row = { ref: string; kind: string; label: string; human_only?: boolean; reason?: string };
+
+function read() {
+  return SOURCE.replace("__COMMAND__", "null");
+}
+
+function command(ref: string, op: string, kind: string, label: string) {
+  return SOURCE.replace("__COMMAND__", JSON.stringify({ ref, op, kind, label }));
+}
+
+test("인증번호 칸과 결제 링크는 사람만 할 요소이고 편집기는 편집기 요소다", async ({ page }) => {
+  await page.setContent(FORM);
+  const value = (await page.evaluate(read())) as { elements: Row[] };
+  const byLabel = new Map(value.elements.map((row) => [row.label, row]));
+
+  expect(byLabel.get("인증번호 6자리")).toMatchObject({ human_only: true, reason: "secret" });
+  expect(byLabel.get("결제하기")).toMatchObject({ kind: "link", human_only: true, reason: "payment" });
+  expect(byLabel.get("본문")).toMatchObject({ kind: "editor" });
+  expect(byLabel.get("이름")?.human_only).toBeUndefined();
+  expect((byLabel.get("결제하기") as Row & { href?: string }).href).toMatch(/#pay$/);
+});
+
+test("양식을 제출하는 단추는 이름과 관계없이 사람만 할 요소다", async ({ page }) => {
+  await page.setContent(`<form><input name="q"><button>확인</button><button type="button">다른 날짜</button></form>`);
+  const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
+
+  expect(rows.find((row) => row.label === "확인")).toMatchObject({ human_only: true, reason: "publish" });
+  expect(rows.find((row) => row.label === "다른 날짜")?.human_only).toBeUndefined();
+});
+
+test("계정·보안 설정을 바꾸는 단추는 사람만 할 요소다", async ({ page }) => {
+  await page.setContent(`<button type="button">계정 변경</button><button type="button">보안 설정 저장</button>`);
+  const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
+
+  expect(rows.map((row) => row.reason)).toEqual(["account", "account"]);
+});
+
+test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않는다", async ({ page }) => {
+  await page.setContent(FORM);
+  await page.evaluate(() => {
+    (window as unknown as { clicked: string[] }).clicked = [];
+    for (const el of document.querySelectorAll("a, button"))
+      el.addEventListener("click", (event) => {
+        event.preventDefault();
+        (window as unknown as { clicked: string[] }).clicked.push(el.textContent ?? "");
+      });
+  });
+  const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
+  const ref = (label: string) => rows.find((row) => row.label === label)!.ref;
+
+  expect(await page.evaluate(command(ref("다음"), "click", "button", "다른 이름"))).toMatchObject({ ok: false });
+  expect(await page.evaluate(command(ref("결제하기"), "click", "link", "결제하기"))).toMatchObject({ ok: false });
+  expect(await page.evaluate(command(ref("제출"), "click", "button", "제출"))).toMatchObject({ ok: false });
+  expect(await page.evaluate(command(ref("다음"), "click", "button", "다음"))).toMatchObject({ ok: true });
+  expect(await page.evaluate(() => (window as unknown as { clicked: string[] }).clicked)).toEqual(["다음"]);
+});
+
+test("글자 넣기 명령은 그 칸에 초점을 옮기고, 넣은 글은 화면의 요소 목록을 바꾸지 않는다", async ({ page }) => {
+  await page.setContent(FORM);
+  const before = (await page.evaluate(read())) as { elements: Row[] };
+  const name = before.elements.find((row) => row.label === "이름")!;
+
+  expect(await page.evaluate(command(name.ref, "focus", "input", "이름"))).toMatchObject({ ok: true });
+  await page.keyboard.insertText("홍길동");
+
+  expect(await page.inputValue("#name")).toBe("홍길동");
+  const after = (await page.evaluate(read())) as { elements: Row[] };
+  expect(after.elements).toEqual(before.elements);
+});
+
+test("읽기 전용 칸에는 초점을 옮기지 않아 글자 넣기가 성공으로 세지 않는다", async ({ page }) => {
+  await page.setContent(`<label for="addr">주소</label><input id="addr" type="text" readonly value="서울">`);
+  const row = ((await page.evaluate(read())) as { elements: (Row & { readonly?: boolean })[] }).elements[0];
+
+  expect(row.readonly).toBe(true);
+  expect(await page.evaluate(command(row.ref, "focus", "input", "주소"))).toMatchObject({ ok: false });
+});

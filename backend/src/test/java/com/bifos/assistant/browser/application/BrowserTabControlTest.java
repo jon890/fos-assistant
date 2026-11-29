@@ -9,6 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.TabCloseResult;
 import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
@@ -32,7 +34,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** 에이전트의 탭 목록·열기·닫기가 요청자의 브라우저에만 닿는지 본다(docs/features/agent-browser/design.md 의 「PR1 도구」). */
+/**
+ * 에이전트의 탭 목록·읽기·열기·닫기가 요청자의 브라우저에만 닿는지 본다(docs/features/agent-browser/design.md 의 「PR1 도구」, 「PR2 페이지
+ * 읽기」).
+ */
 class BrowserTabControlTest {
 
     private static final Instant NOW = Instant.parse("2026-11-28T00:00:00Z");
@@ -40,6 +45,13 @@ class BrowserTabControlTest {
     private static final Long OTHER = 8L;
     private static final URI OWNER_CDP = URI.create("http://192.0.2.10:9222");
     private static final URI OTHER_CDP = URI.create("http://192.0.2.20:9222");
+
+    private static final String EVALUATED = """
+        {"result":{"type":"object","value":{"url":"https://mail.example.com/inbox","title":"받은 편지함","text":"새 메일 3통","text_truncated":false,
+        "elements":[{"ref":"e1","kind":"link","label":"메일 쓰기"},
+        {"ref":"e2","kind":"input","label":"비밀번호","input_type":"password","human_only":true,"reason":"secret"}],
+        "elements_truncated":false}}}
+        """;
 
     private final FakeCdp ownerCdp = new FakeCdp();
     private final FakeCdp otherCdp = new FakeCdp();
@@ -58,11 +70,13 @@ class BrowserTabControlTest {
         running(OWNER, 11L, "c-owner", OWNER_CDP);
         running(OTHER, 12L, "c-other", OTHER_CDP);
         ownerCdp.pages.add(new CdpTarget("A1", "내 메일", "https://mail.example.com/inbox"));
+        ownerCdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
+        ownerCdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
         ownerCdp.pages.add(new CdpTarget("A2", "뉴스", "https://news.example.com/"));
         otherCdp.pages.add(new CdpTarget("B1", "남의 은행", "https://bank.example.com/"));
         when(browsers.ensureRunning(OWNER)).thenReturn(new BrowserEndpoint(11L, OWNER_CDP));
         agentTabs = new BrowserAgentTabs(ownerCdp, Clock.systemUTC());
-        control = new BrowserTabControl(repository, browsers, runtime, routed(), agentTabs,
+        control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
             (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage());
     }
 
@@ -145,12 +159,16 @@ class BrowserTabControlTest {
         for (String url : List.of("file:///etc/passwd", "javascript:alert(1)", "http://localhost:8080/", "http://intranet/",
             "http://127.0.0.1/", "http://10.0.0.5/", "http://192.168.1.1/", "http://169.254.169.254/latest", "http://[::1]/",
             "http://[fd00::1]/", "http://printer.local/", "http://localhost./", "http://metadata.google.internal./",
-            "http://0x7f.0.0.1/", "http://0177.0.0.1/", "http://2130706433/", "http://127.1/", "")) {
+            "http://0x7f.0.0.1/", "http://0177.0.0.1/", "http://2130706433/", "http://127.1/", "http://169.254.169%2e254/",
+            "http://%6c%6f%63%61%6c%68%6f%73%74/", "http://example.com@127.0.0.1/", "http://[::1]:8080/", "http:///path",
+            "https://exa mple.com/", "")) {
             assertThatThrownBy(() -> control.open(OWNER, url)).as(url).isInstanceOf(IllegalArgumentException.class);
         }
         verify(browsers, never()).ensureRunning(anyLong());
         BrowserTabControl.requireWebAddress("http://8.8.8.8/");
         BrowserTabControl.requireWebAddress("https://www.example.com./path");
+        BrowserTabControl.requireWebAddress("https://example.com/?filter=a|b&q={x}");
+        BrowserTabControl.requireWebAddress("https://user@www.example.com:8443/a");
     }
 
 
@@ -170,12 +188,132 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("지킬 탭을 판정하지 못하면 그 탭을 목록에서 빼고 닫지 않는다")
     void keepsTabWhenKeptCheckFails() {
-        control = new BrowserTabControl(repository, browsers, runtime, routed(), agentTabs,
+        control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
             (userId, tab, since) -> {
                 throw new IllegalStateException("down");
             }, holds, new BrowserUsage());
 
         assertThat(control.list(OWNER).tabs()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("읽기는 요청자의 탭에 붙어 보이는 글과 요소를 돌려주고 연결을 닫으며 사이트 이름만 담는다")
+    void readsOwnTabTextAndElements() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
+
+        PageRead read = control.read(OWNER, "A1");
+
+        assertThat(read.status()).isEqualTo(PageReadStatus.OK);
+        assertThat(read.site()).isEqualTo("mail.example.com");
+        assertThat(read.title()).isEqualTo("받은 편지함");
+        assertThat(read.text()).isEqualTo("새 메일 3통");
+        assertThat(read.elements()).extracting(row -> row.get("ref")).containsExactly("e1", "e2");
+        assertThat(read.elements().get(1)).containsEntry("human_only", true).containsEntry("reason", "secret");
+        assertThat(ownerCdp.attached).containsExactly("A1");
+        assertThat(ownerCdp.methods()).containsExactly("Page.getFrameTree", "Page.createIsolatedWorld", "Runtime.evaluate");
+        assertThat(ownerCdp.sent("Page.createIsolatedWorld").get(0).params()).containsEntry("frameId", "F1");
+        assertThat(ownerCdp.sent("Runtime.evaluate").get(0).params()).containsEntry("returnByValue", true).containsEntry("contextId", 7L);
+        assertThat(ownerCdp.closedByUs("A1")).isTrue();
+        assertThat(called).containsOnly(OWNER_CDP);
+    }
+
+
+    @Test
+    @DisplayName("남의 탭 번호, 쥔 탭, 지킬 탭은 붙지 않고 목록에 없는 탭으로 답한다")
+    void readRefusesTabsOutsideTheList() {
+        agentTabs.created(11L, "A1");
+        kept.add("A2");
+
+        assertThat(control.read(OWNER, "B1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.read(OWNER, "A1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.read(OWNER, "A2").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(ownerCdp.attached).isEmpty();
+        assertThat(otherCdp.attached).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("막는 사이트의 탭은 목록에서 빠지고 닫지도 읽지도 않으며, 공개 웹 주소가 아닌 탭도 읽지 않는다")
+    void blockedSitesAreHiddenAndNotRead() {
+        ownerCdp.pages.add(new CdpTarget("A3", "은행", "https://obank.kbstar.com/transfer"));
+        ownerCdp.pages.add(new CdpTarget("A4", "설정", "chrome://settings/passwords"));
+
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2", "A4");
+        assertThat(control.read(OWNER, "A3").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
+        assertThat(control.read(OWNER, "A4").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
+        assertThat(control.close(OWNER, List.of(new TabRef("A3", BrowserTabControl.urlHash("https://obank.kbstar.com/transfer")))))
+            .isEqualTo(new TabCloseResult(0, 1));
+        assertThatThrownBy(() -> control.open(OWNER, "https://accounts.google.com/signin"))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(ownerCdp.attached).isEmpty();
+        verify(browsers, never()).ensureRunning(anyLong());
+    }
+
+
+    @Test
+    @DisplayName("읽는 사이 탭이 다른 페이지로 가면 읽은 것을 버린다")
+    void readDiscardsWhenPageMoved() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
+        ownerCdp.onSend = () -> {
+            ownerCdp.pages.removeIf(page -> page.id().equals("A1"));
+            ownerCdp.pages.add(new CdpTarget("A1", "은행", "https://obank.kbstar.com/"));
+        };
+
+        PageRead read = control.read(OWNER, "A1");
+
+        assertThat(read.status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
+        assertThat(read.text()).isEmpty();
+        assertThat(read.elements()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("식이 돈 페이지의 주소가 막는 사이트면 탭 목록의 주소가 그대로여도 읽은 것을 버린다")
+    void readDiscardsWhenScriptRanOnBlockedSite() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "https://obank.kbstar.com/"));
+
+        PageRead read = control.read(OWNER, "A1");
+
+        assertThat(read.status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
+        assertThat(read.text()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("쿼리에 URI 가 읽지 못하는 글자가 든 공개 페이지도 읽는다")
+    void readsPublicPageWithUnusualQuery() {
+        ownerCdp.pages.add(new CdpTarget("A6", "검색", "https://shop.example.com/?filter=a|b"));
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "https://shop.example.com/?filter=a|b"));
+
+        assertThat(control.read(OWNER, "A6").status()).isEqualTo(PageReadStatus.OK);
+    }
+
+
+    @Test
+    @DisplayName("URI 로 읽지 못하는 막는 사이트 주소의 탭도 목록에서 빠진다")
+    void hidesBlockedTabWithUnparsableAddress() {
+        ownerCdp.pages.add(new CdpTarget("A3", "은행", "https://www.kbstar.com/a?q=x|y"));
+        ownerCdp.pages.add(new CdpTarget("A5", "카드", "https://my_card.kbcard.com/{x}"));
+
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2");
+    }
+
+
+    @Test
+    @DisplayName("꺼진 브라우저는 켜지 않고 읽지 않으며, 사람이 쥐고 있으면 읽지 않는다")
+    void readDoesNotStartOrReadWhileHeld() {
+        when(holds.held(OWNER)).thenReturn(true);
+        assertThatThrownBy(() -> control.read(OWNER, "A1"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
+
+        when(holds.held(OWNER)).thenReturn(false);
+        UserBrowser stopped = UserBrowser.create(OWNER, "p", NOW);
+        ReflectionTestUtils.setField(stopped, "id", 11L);
+        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(stopped));
+        assertThat(control.read(OWNER, "A1").status()).isEqualTo(PageReadStatus.BROWSER_STOPPED);
+        verify(browsers, never()).ensureRunning(anyLong());
+        assertThat(ownerCdp.attached).isEmpty();
     }
 
 

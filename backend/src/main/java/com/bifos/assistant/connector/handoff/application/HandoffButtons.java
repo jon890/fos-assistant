@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -81,7 +82,8 @@ public class HandoffButtons {
 
     /** 이어 갈 수 없는 까닭의 알림 줄이다. 이어 갈 수 있으면 비어 있다. */
     private Optional<String> blocked(ConnectorAction action) {
-        boolean connected = connections.findByUserIdAndConnectorId(action.userId(), action.connectorId())
+        // 에이전트의 화면 조작은 연결 없이 Control Plane 이 한다
+        boolean connected = ControlPlaneActions.owns(action) || connections.findByUserIdAndConnectorId(action.userId(), action.connectorId())
             .filter(connection -> connection.status() != ConnectionStatus.DISCONNECTED)
             .isPresent();
         if (!connected) {
@@ -92,10 +94,13 @@ public class HandoffButtons {
     }
 
 
-    /** 이어 가려면 남긴 탭이 있어야 하는 넘기기인가. 결제는 사람이 결제한 뒤 탭을 닫아도 주문 확인을 이어 간다. */
+    /**
+     * 이어 가려면 남긴 탭이 있어야 하는 넘기기인가. 결제는 사람이 결제한 뒤 탭을 닫아도 주문 확인을 이어 간다. 사람이 마지막 단계를 마친 화면
+     * 조작도 탭을 닫아도 이어 간다.
+     */
     private static boolean keepsTab(ConnectorAction action) {
         HandoffNeed need = action.handoff().need();
-        return action.handoff().tab() != null && need != HandoffNeed.PAYMENT && need != HandoffNeed.TAB_CHECK;
+        return action.handoff().tab() != null && need != HandoffNeed.PAYMENT && need != HandoffNeed.TAB_CHECK && need != HandoffNeed.HUMAN_STEP;
     }
 
 
