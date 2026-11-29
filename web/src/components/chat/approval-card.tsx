@@ -30,6 +30,7 @@ import {
   type ConnectorAction,
   type GrantPeriod,
 } from "@/lib/connector-action";
+import { ApprovalRejected } from "./approval-rejected";
 
 const GRANT_CHOICES: { period: GrantPeriod; label: string }[] = [
   { period: "HOUR", label: "1시간 동안" },
@@ -384,6 +385,7 @@ export function ApprovalCard({
           </div>
         </>
       ) : null}
+      <ApprovalRejected action={action} />
       {error ? (
         <Notice variant="error" role="alert">
           {error}

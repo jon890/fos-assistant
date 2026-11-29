@@ -4,9 +4,14 @@ import {
   attentionNoticeText,
   originalRequest,
   safeTaskCards,
+  safeTaskStop,
   taskActive,
+  taskMenu,
   taskProgressLine,
   taskStateText,
+  taskStopNotice,
+  withStopped,
+  type TaskCard,
 } from "../../src/lib/task-card.ts";
 
 const CARD = {
@@ -93,4 +98,38 @@ test("카드의 한 줄은 중간 안내가 있으면 그 글, 없으면 마지�
     taskProgressLine({ text: null, toolName: "web_search", connector: null }, false),
     { interim: false, text: "검색했어요" },
   );
+});
+
+test("「⋯」 의 그만두기는 진행 중과 확인 필요 카드에만 있고 끝난 카드에는 진행 내역 보기만 있다", () => {
+  assert.deepEqual(taskMenu("RUNNING"), ["history", "stop"]);
+  assert.deepEqual(taskMenu("NEEDS_ACTION"), ["history", "stop"]);
+  for (const state of ["SUCCEEDED", "FAILED", "STOPPED"] as const)
+    assert.deepEqual(taskMenu(state), ["history"], state);
+});
+
+test("그만두기 답은 계약대로 읽고 틀린 답은 버리며, 틀린 카드는 카드만 비운다", () => {
+  const read = safeTaskStop({ result: "ALREADY_ENDED", card: CARD });
+  assert.equal(read?.result, "ALREADY_ENDED");
+  assert.equal(read?.card?.taskId, 7);
+  assert.equal(safeTaskStop({ result: "STOPPED", card: { taskId: "x" } })?.card, null);
+  assert.equal(safeTaskStop({ result: "GONE", card: CARD }), null);
+  assert.equal(safeTaskStop(["STOPPED"]), null);
+});
+
+test("그만두기 답의 한 줄은 이미 끝남과 마무리 중에만 있다", () => {
+  assert.equal(taskStopNotice("ALREADY_ENDED"), "이미 끝났어요");
+  assert.equal(taskStopNotice("APPROVED_RUNNING"), "승인한 작업을 마무리하는 중이에요");
+  assert.equal(taskStopNotice("STOPPED"), null);
+});
+
+test("그만둔 번호의 카드는 진행 중이나 확인 필요로 읽혀도 그만둔 카드로 접히고, 끝남과 실패는 서버 값을 따른다", () => {
+  const running = safeTaskCards({ cards: [CARD] }).cards[0] as TaskCard;
+  const [stopped] = withStopped([running], new Set([7]));
+  assert.equal(stopped.state, "STOPPED");
+  assert.deepEqual(stopped.handoffIds, []);
+  assert.equal(stopped.progress, null);
+  const [succeeded] = withStopped([{ ...running, state: "SUCCEEDED" }], new Set([7]));
+  assert.equal(succeeded.state, "SUCCEEDED");
+  const [other] = withStopped([running], new Set([8]));
+  assert.equal(other.state, "RUNNING");
 });

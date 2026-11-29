@@ -30,15 +30,8 @@ import { useConversationHandoffs } from "./use-conversation-handoffs";
 import { AgentBrowser, useAgentBrowserButton } from "./agent-browser";
 import type { ActivityState } from "./activity/activity-state";
 import { TaskCardView, type TaskCardActions } from "./task-card";
+import { scrollToTask, taskStopActions } from "./task-stop-actions";
 import { useConversationTasks } from "./use-conversation-tasks";
-
-/** 대화 안의 그 맡긴 일 카드로 간다. 옆 패널과 위쪽 안내가 부른다. */
-function scrollToTask(taskId: number) {
-  const element = document.querySelector<HTMLElement>(
-    `[data-testid="task-card"][data-task-id="${taskId}"]:not([data-in-panel])`,
-  );
-  element?.scrollIntoView({ block: "center" });
-}
 
 /**
  * 맡긴 일 카드와, 어느 맡긴 일에도 딸리지 않은 묻는 카드, 화면 넘기기, 승인을 옆 패널의 「맡긴 일」 탭에 모으고 입력창 위에
@@ -176,6 +169,11 @@ export function useConversationTodo({
     handoffs.count > 0 ||
     ask !== null;
   const taskActions: TaskCardActions = {
+    ...taskStopActions({
+      conversationId,
+      setPanelTarget,
+      applyStop: tasks.applyStop,
+    }),
     handoffsOf: (card) =>
       handoffs.shown.filter((handoff) =>
         card.handoffIds.includes(handoff.handoffId),
