@@ -83,7 +83,9 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 
 ## 대화방
 
-바뀔 예정: 사람이 이어 쓰는 대화는 대화방 하나가 되고, 예약 작업 turn 과 아침 브리핑 turn 도 대화방에서 날이 바뀐 첫 메시지 판정을 받는다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION1, DECISION44, 사용자 2026-11-30). 아직 구현하지 않았다.
+사람이 없을 때 생긴 결과는 대화방에 모인다([ADR-20261130 / room-results](../adr/ADR-20261130-room-results.md)). 예약 작업은 대화방에서 돌고, 점검 대화와 지난 대화에 남은 사람 없는 turn 의 답은 옮긴 줄(`[옮긴 결과]`)로, 새 알림은 알림 줄(`chat_message.notification_id`)로 대화방에 남는다. 두 줄은 turn 잠금 없이 적는 `SYSTEM` 줄이라 Hermes session 에 들어가지 않고, 다시 만들기와 질문 찾기가 건너뛴다. 어느 알림을 줄로 남기는지는 [기본 대화 하나 설계](single-chat-ui/design.md) 의 「할 일과 알림의 새 자리」 가 갖는다.
+
+바뀔 예정: 사람이 이어 쓰는 대화는 대화방 하나가 되고, 아침 브리핑 turn 도 대화방에서 날이 바뀐 첫 메시지 판정을 받는다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION1, 사용자 2026-11-30). 아직 구현하지 않았다.
 
 **대화방은 `conversation.purpose = ROOM` 인 대화이고 사용자마다 지우지 않은 것 가운데 `id` 가 가장 큰 것 하나를 쓴다.** `RoomConversations` 가 사용자별 잠금 안에서 찾고 만든다.
 
@@ -99,11 +101,11 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 에이전트 지우기는 profile 이 허용 목록의 누군가의 기본 profile 인 에이전트를 주인도 `ADMIN` 도 지우지 못하게 `PRIMARY_AGENT_PROTECTED` 로 거절한다. 그런 에이전트는 첫 로그인이 만든 것뿐이다. 끄기는 관리자 경로에만 있다. 사람을 허용 목록에서 지울 때의 정리는 이 판정을 타지 않는다.
 에이전트 목록 응답(`GET /api/v1/agents`)의 `primary` 가 그 에이전트가 요청자의 기본 비서인지 알려 주고, 상세 화면은 이 값이 참이면 「에이전트 지우기」 단추를 그리지 않고 「기본 비서는 지울 수 없어요.」 를 보인다.
 
-대화방은 지우지 않고 이어 쓰는 대화다. 그 대화에서 바깥 글을 읽는 도구나 맡기기, 사람이 묻지 않은 turn 이 한 번이라도 돌면 그 뒤의 기억은 바로 저장되지 않고 제안으로 남는다. [Memory](memory.md) 의 「바로 저장 판정」 조건 4·5 가 대화 전체를 보기 때문이다. 이 동작은 그대로 두기로 했다.
+대화방은 지우지 않고 이어 쓰는 대화다. 그 대화에서 바깥 글을 읽는 도구나 맡기기, 맡긴 결과를 전하는 turn 이 한 번이라도 돌면 그 뒤의 기억은 바로 저장되지 않고 제안으로 남는다. [Memory](memory.md) 의 「바로 저장 판정」 조건 4·5 가 대화 전체를 보기 때문이다. 이 동작은 그대로 두기로 했다. 예약 작업 turn 은 조건 5 에서 빠지고, 옮긴 줄을 답장으로 집은 대화는 조건 4 에 걸린다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION52).
 
 ### 날이 바뀐 첫 메시지
 
-대화방에서 사용자가 보낸 turn 이 질문을 저장하기 전에 `RoomContext` 가 판정한다. 다시 만들기, 자동 결과 전달, 예약 turn 은 판정하지 않는다.
+대화방에서 사용자가 보낸 turn 과 예약 turn 이 질문을 저장하기 전에 `RoomContext` 가 판정한다. 예약 turn 은 날을 넘겼으면 그 turn 입력에도 요약 단락을 붙인다. 다시 만들기와 자동 결과 전달은 판정하지 않는다.
 
 1. 대화의 지금 루트 session 으로 돈 루트 실행 가운데 가장 이른 `started_at` 의 Asia/Seoul 날짜가 오늘보다 앞이면 날을 넘었다. 실행이 없으면 넘지 않았다
 2. 넘었으면 대화의 에이전트와 대화가 고른 모델로 옛 보낼 session 에 요약 요청(첫 줄 `[대화 요약 요청]`)을 보낸다. 대화 밖 실행으로 남겨 그 대화의 `memory_remember` 바로 저장 판정([기억](memory.md) 의 「바로 저장 판정」 5)에 걸리지 않는다. 옛 루트에 성공한 실행이 없으면 앞 요약도 요청에 함께 넣는다

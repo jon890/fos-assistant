@@ -1,0 +1,142 @@
+package com.bifos.assistant.chat.nextturn.application;
+
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.RoomLines;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.chat.turn.application.ConversationEventHub;
+import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.application.dto.NotificationCreated;
+import com.bifos.assistant.notification.domain.Notification;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.domain.type.NotificationTargetType;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 사람이 없을 때 생긴 결과와 새 알림을 기본 대화에 줄 하나로 남긴다(ADR-20261130 / room-results). 규칙은 single-chat-ui 설계의
+ * 「사람이 없을 때 생긴 결과의 자리」 와 「할 일과 알림의 새 자리」 가 갖는다.
+ *
+ * <p>두 줄 모두 {@code SYSTEM} 메시지라 Hermes session 에 들어가지 않는다. 원본(보관함 대화의 답, 알림)이 커밋된 뒤 새 트랜잭션에서
+ * turn 잠금 없이 적는다. 쓰다 실패하면 로그만 남긴다. 원본은 그대로 남는다. 기본 대화가 없으면 만들고, 기본 비서가 없어 만들 수 없으면
+ * 적지 않는다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class RoomNotices {
+
+    /**
+     * 기본 대화에 같은 일이 이미 보이는 알림 종류다. 승인과 넘기기는 카드가, 예약 결과는 예약 turn 이, 사건 감지 보고는 옮긴 줄이 보인다.
+     * {@code APPROVAL_EXPIRED} 와 {@code TASK_FAILED} 는 갈 곳을 보고 따로 정한다.
+     */
+    private static final Set<NotificationKind> SHOWN_IN_ROOM = Set.of(
+        NotificationKind.APPROVAL_REQUESTED,
+        NotificationKind.HANDOFF_REQUESTED,
+        NotificationKind.TASK_SUCCEEDED,
+        NotificationKind.EVENT_CHECK_REPORTED);
+
+    private final RoomConversations rooms;
+    private final ChatMessageRepository messages;
+    private final ConversationEventHub hub;
+    private final NotificationService notifications;
+    private final AppUserRepository users;
+    private final PlatformTransactionManager transactionManager;
+    private final Clock clock;
+
+
+    /**
+     * 보관함 대화에 남은 사람 없는 turn 의 답을 기본 대화에 옮긴 줄로 다시 적는다.
+     *
+     * @param firstLine 「「Gmail 담당」 이 새 메일을 살펴봤어요」 같은 첫 줄
+     * @param answer 원래 답 전문
+     */
+    public void transfer(Long userId, String firstLine, String answer) {
+        write(userId, RoomLines.transferred(firstLine, answer), null);
+    }
+
+
+    /** 알림을 저장한 트랜잭션이 커밋된 뒤 기본 대화에 알림 줄을 적을지 정한다. 표는 이 클래스 머리의 설계 절이 갖는다. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onNotification(NotificationCreated event) {
+        try {
+            Notification notification = notifications.byIds(Set.of(event.notificationId())).get(event.notificationId());
+            if (notification == null || !needsLine(notification)) {
+                return;
+            }
+            String body = notification.body() == null || notification.body().isBlank()
+                ? notification.title()
+                : notification.title() + "\n" + notification.body();
+            write(notification.userId(), body, notification.id());
+        } catch (RuntimeException ex) {
+            log.warn("알림을 기본 대화에 줄로 남기지 못했다 notificationId={}", event.notificationId(), ex);
+        }
+    }
+
+
+    private boolean needsLine(Notification notification) {
+        NotificationKind kind = notification.kind();
+        if (SHOWN_IN_ROOM.contains(kind)) {
+            return false;
+        }
+        boolean toConversation = notification.targetType() == NotificationTargetType.CONVERSATION;
+        if (kind == NotificationKind.TASK_FAILED) {
+            // 대화가 갈 곳이면 예약 turn 이 기본 대화에 있다. 메시지를 남기기 전에 실패한 발화만 작업이 갈 곳이다(설계 DECISION28)
+            return !toConversation;
+        }
+        if (kind == NotificationKind.APPROVAL_EXPIRED && toConversation) {
+            // 기본 대화의 승인이면 만료 알림 줄이 이미 그 대화에 남는다
+            return rooms.find(notification.userId())
+                .map(room -> !room.publicId().equals(notification.targetPublicId()))
+                .orElse(true);
+        }
+        return true;
+    }
+
+
+    private void write(Long userId, String content, Long notificationId) {
+        try {
+            TransactionTemplate fresh = new TransactionTemplate(transactionManager);
+            fresh.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            Optional<ChatMessage> saved = fresh.execute(status -> roomOf(userId).map(room -> messages.save(
+                notificationId == null
+                    ? ChatMessage.fromSystem(room.id(), content, clock.instant())
+                    : ChatMessage.fromNotification(room.id(), content, notificationId, clock.instant()))));
+            saved.ifPresent(message -> rooms.find(userId).ifPresent(room -> hub.publish(
+                room.id(), ChatEvent.system(room.publicId(), message.id(), message.content()))));
+        } catch (RuntimeException ex) {
+            log.warn("기본 대화에 줄을 남기지 못했다 userId={} notificationId={}", userId, notificationId, ex);
+        }
+    }
+
+
+    private Optional<Conversation> roomOf(Long userId) {
+        Optional<AppUser> user = users.findById(userId);
+        if (user.isEmpty()) {
+            return Optional.empty();
+        }
+        AppUser found = user.get();
+        CurrentUser current = new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role());
+        try {
+            return Optional.of(rooms.findOrCreate(current));
+        } catch (ApiException ex) {
+            // 기본 비서가 없어 기본 대화를 만들 수 없다. 관리자에게만 가는 알림이 여기 온다
+            return Optional.empty();
+        }
+    }
+}

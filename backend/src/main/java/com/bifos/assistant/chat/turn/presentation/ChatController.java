@@ -31,6 +31,8 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ArtifactView;
+import com.bifos.assistant.chat.turn.presentation.ChatDtos.NoticeLink;
+import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.AttachmentView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ChooseModelTierRequest;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationPageView;
@@ -97,6 +99,7 @@ public class ChatController {
     private final GeneratedImageService generatedImages;
     private final ArtifactPutFiles putFiles;
     private final ConversationEntry entry;
+    private final NotificationService notifications;
 
 
     @Autowired
@@ -113,7 +116,8 @@ public class ChatController {
         AutoTurnNoticeStatuses noticeStatuses,
         GeneratedImageService generatedImages,
         ArtifactPutFiles putFiles,
-        ConversationEntry entry) {
+        ConversationEntry entry,
+        NotificationService notifications) {
         this.chat = chat;
         this.currentUser = currentUser;
         this.userNames = userNames;
@@ -127,6 +131,7 @@ public class ChatController {
         this.generatedImages = generatedImages;
         this.putFiles = putFiles;
         this.entry = entry;
+        this.notifications = notifications;
     }
 
 
@@ -365,6 +370,7 @@ public class ChatController {
         MentionMarks mentions = chat.mentionMarks(user, number);
         Map<Long, String> nativeStatuses = noticeStatuses.byNotice(number);
         Map<Long, ChatMessage> byId = history.stream().collect(Collectors.toMap(ChatMessage::id, it -> it));
+        Map<Long, NoticeLink> links = noticeLinks(user, history);
         return history.stream()
             .map(it -> new MessageView(
                 it.id(),
@@ -402,8 +408,20 @@ public class ChatController {
                 it.role() == MessageRole.USER ? mentions.questions().get(it.id()) : null,
                 SteerView.of(it),
                 it.role() == MessageRole.SYSTEM ? NativeResultView.of(nativeStatuses.get(it.id())) : null,
-                ReplyViews.of(it, byId, attached, produced)))
+                ReplyViews.of(it, byId, attached, produced),
+                it.notificationId() == null ? null : links.get(it.notificationId())))
             .toList();
+    }
+
+
+    /** 알림 줄마다 그 알림의 종류와 갈 곳이다. 알림이 보관 기간으로 지워졌거나 남의 것이면 빠져 글만 보인다. */
+    private Map<Long, NoticeLink> noticeLinks(CurrentUser user, List<ChatMessage> history) {
+        Set<Long> ids = history.stream().map(ChatMessage::notificationId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, NoticeLink> links = new HashMap<>();
+        notifications.byIds(ids).values().stream()
+            .filter(notification -> notification.userId().equals(user.id()))
+            .forEach(notification -> links.put(notification.id(), NoticeLink.of(notification)));
+        return links;
     }
 
 

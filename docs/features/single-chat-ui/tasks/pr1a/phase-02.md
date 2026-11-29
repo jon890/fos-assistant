@@ -19,7 +19,7 @@
 - 보관함 대화의 자동 turn 은 `chat/nextturn/application/DelegationWakeService.runAutoTurn` → `ChatService.runDelegationResults` → `ChatDeliveryTurns.runDelegationResults` 다. 지금은 결과를 돌려주지 않는다.
 - 알림 저장은 `NotificationService` 가 하고 커밋 뒤 `NotificationCreated(notificationId, userId, kind, ...)` 사건을 낸다. 갈 곳은 사건에 없어 알림 줄을 다시 읽는다.
 - 메시지 본문은 암호화될 수 있어(`chat_message.content_key_id`) SQL 로 본문 머리를 찾지 않는다. 메시지를 읽은 뒤 Java 에서 본다.
-- 하위 기능 순서(`SubFeatureOrder`)에서 `chat.room` 은 `chat.turn` 아래다. 화면에 알리는 `ConversationEventHub` 가 `chat.turn` 에 있어 새 `RoomNotices` 는 `chat.turn.application` 에 둔다. 설계의 「책임과 경계」 를 같이 고친다.
+- 하위 기능 순서(`SubFeatureOrder`)에서 `chat.room` 은 `chat.turn` 아래다. 화면에 알리는 `ConversationEventHub` 가 `chat.turn` 에 있고 `chat.turn.application` 은 클래스 수 상한(25)에 닿아 새 `RoomNotices` 는 `chat.nextturn.application` 에 둔다. 설계의 「책임과 경계」 를 같이 고친다.
 
 ## 의도 메모
 
@@ -39,7 +39,7 @@
 - `chat/conversation/domain/RoomLines.java`(새): 옮긴 줄의 머리 `[옮긴 결과]` 와 `interjected(ChatMessage)`(알림 줄이거나 옮긴 줄). `ChatService.regenerate` 와 `ChatTurnRouting.previousQuestion` 이 이 줄을 건너뛴다.
 - `ReplyTargets.resolve` 가 옮긴 줄을 답장으로 집게 한다. `ReplyInput` 이 그 글을 입력에 넣는지 확인한다.
 
-### 3. `RoomNotices`(새, `chat.turn.application`)
+### 3. `RoomNotices`(새, `chat.nextturn.application`)
 
 - `transfer(userId, firstLine, body)`: 기본 대화를 찾고 없으면 만든 뒤 `[옮긴 결과] <첫 줄>\n\n<답>` 을 `SYSTEM` 으로 저장하고 알린다. 새 트랜잭션이다.
 - 알림 사건 `NotificationCreated` 를 커밋 뒤에 듣는다. 설계 「할 일과 알림의 새 자리」 의 종류 표대로 줄을 적거나 적지 않고, 적으면 제목과 본문을 `notification_id` 와 함께 남긴다.
@@ -66,29 +66,47 @@
 
 ```bash
 java -version
-cd backend && ./gradlew test --tests 'com.bifos.assistant.chat.RoomNoticesTest' --tests 'com.bifos.assistant.proactive.*' --tests 'com.bifos.assistant.chat.*Regenerat*'
+cd backend && ./gradlew test --tests 'com.bifos.assistant.chat.RoomNoticesTest' --tests 'com.bifos.assistant.chat.DelegationWakeServiceTest' --tests 'com.bifos.assistant.proactive.ProactiveCheckTurnTest' --tests 'com.bifos.assistant.chat.ChatReplyTurnTest'
 ```
 
 ## 변경 파일
 
 | 파일 | 변경 |
 |---|---|
-| `backend/src/main/resources/db/migration/V20261105074449__chat_message_notification_id.sql` | 신규 |
+| `backend/docs/data-schema.md` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/conversation/domain/ChatMessage.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/conversation/domain/RoomLines.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/chat/turn/application/RoomNotices.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationWakeService.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/chat/reply/application/ReplyInput.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/chat/reply/application/ReplyTargets.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/chat/turn/application/ChatDeliveryTurns.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/application/ChatService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/application/ChatTurnRouting.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/chat/turn/application/ChatDeliveryTurns.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/chat/reply/application/ReplyTargets.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationWakeService.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatDtos.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/RoomNotices.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatController.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatDtos.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/notification/application/NotificationService.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/proactive/check/application/CheckTransferLines.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckRun.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckService.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/notification/application/NotificationService.java` | 수정 |
+| `backend/src/main/resources/db/migration/V20261105074449__chat_message_notification_id.sql` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/chat/ChatAttachmentTurnTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/ChatReplyTurnTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/ConversationEventControllerTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/ConversationMissingAgentTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/ConversationPagingTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/ConversationPublicIdTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/DelegationWakeServiceTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/ModelTierRequestValidationTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/NativeResultHistoryTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/ReadOnlyConversationTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/chat/RoomNoticesTest.java` | 신규 |
-| `docs/features/proactive.md` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/SourceReadMessagesTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/ToolDetailStreamTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/UserExecutionLimitChatTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/proactive/ProactiveCheckTurnTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/task/ConversationTaskLabelTest.java` | 수정 |
 | `docs/features/agent-team.md` | 수정 |
-| `backend/docs/data-schema.md` | 수정 |
+| `docs/features/chat-reference.md` | 수정 |
+| `docs/features/proactive.md` | 수정 |
 | `docs/features/single-chat-ui/design.md` | 수정 |

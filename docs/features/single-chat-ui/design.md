@@ -27,8 +27,8 @@
 | 모듈 | 이번에 갖는 것 |
 | --- | --- |
 | `chat.conversation` | 이어 쓸 수 있는 대화의 판정(`ConversationEntry`). 기본 대화와 평가 전용 사용자의 보통 대화만 참이다 |
-| `chat.turn` | 대화 없이 온 사람의 보내기를 기본 대화로 돌린다(`ChatTurnRouting`). 이름 바꾸기 거절. 예약 turn 과 브리핑 turn 앞의 날 바뀜 판정(`RoomContext` 를 부른다) |
-| `chat.room` | 기본 대화를 찾고 만드는 일(`RoomConversations`, 지금 것). 옮긴 줄과 알림 줄을 기본 대화에 적는 `RoomNotices`(새). 기본 대화가 없으면 만든다. 알림 생성 사건(`notification` 의 사건 값)을 듣는다 |
+| `chat.turn` | 대화 없이 온 사람의 보내기를 기본 대화로 돌린다(`ChatTurnRouting`). 이름 바꾸기 거절. 예약 turn 과 브리핑 turn 앞의 날 바뀜 판정(`RoomContext` 를 부른다). 옮긴 줄과 알림 줄을 기본 대화에 적는 `RoomNotices`(새, `chat.nextturn`). 기본 대화가 없으면 만든다. 알림 생성 사건(`notification` 의 사건 값)을 듣는다. 화면에 알리는 `ConversationEventHub` 가 `chat.turn` 에 있고 하위 기능 순서(`SubFeatureOrder`)에서 `chat.room` 이 `chat.turn` 아래이며, `chat.turn.application` 은 클래스 수 상한에 닿아 그 위의 `chat.nextturn` 에 둔다. 옮긴 줄의 머리와 끼어든 줄 판정은 `chat.conversation.domain.RoomLines` 가 갖는다 |
+| `chat.room` | 기본 대화를 찾고 만드는 일(`RoomConversations`, 지금 것) |
 | `chat.nextturn` | 보관함 대화의 자동 turn 답을 저장하면 `RoomNotices` 를 부른다(`DelegationWakeService`). 보관함 대화의 대기 줄을 보내지 않고 멈춘다 |
 | `connector.handoff` | 맡긴 일 카드(`DelegatedTaskCards`)에 보관함 대화의 기다리는 것을 더하고, (PR4) 카드 그만두기(`DelegatedTaskStop`, 새) |
 | `orchestration` | (PR4) 맡긴 실행 하나와 그 자손만 멈추는 `AgentDelegationService.stopSubtree`(새). (PR5) 브리핑 트리에서만 맡기기를 받는다. `EventToolGuard` 가 기본 대화에서 도는 브리핑 트리도 사건 실행 트리처럼 판정한다 |
@@ -154,7 +154,7 @@ flowchart LR
 - `conversation_mode`, `task.conversation_id`, `conversation.task_id` 는 새로 쓰지 않는다. 칸은 남긴다(옛 작업 대화의 보관함 묶음이 `task_id` 를 읽는다). 작업 화면과 `task_` 도구에서 대화 방식 칸을 뺀다. 요청에 와도 읽지 않는다
 - 「보고할 것 없음」(`[SILENT]`)은 대화를 숨기지 않는다. 웹이 예약 시작 알림 줄 뒤의 지시와 답이 `[SILENT]` 인 묶음을 「예약 작업 「이름」 · 알릴 것이 없어 조용히 끝났어요」 한 줄로 접는다. 알아보는 근거는 메시지 내용(시작 알림 줄의 글과 답 글)이다. `chat` 이 `task_run` 을 읽지 않게 하려는 것이다
 - 빈 대화를 지우는 규칙(`discardEmptyTaskConversation`)은 기본 대화에 쓰지 않는다. 새 대화를 만들지 않기 때문이다
-- turn 이 메시지를 남기기 전에 실패하면(지시의 스킬을 모름, 모델 단계를 쓸 수 없음) 기본 대화에 남은 것이 없다. 그래서 `TaskNotices` 는 그 발화가 대화에 시작 알림 줄을 남겼을 때만 대화를 갈 곳으로 적고, 아니면 작업을 갈 곳으로 적는다. 대화가 없는 `TASK_FAILED` 는 아래 표대로 기본 대화에 알림 줄도 남는다
+- turn 이 메시지를 남기기 전에 실패하면(지시의 스킬을 모름) 기본 대화에 남은 것이 없다. 모델 단계를 쓸 수 없는 실패는 시작 알림 줄과 지시를 저장한 뒤라 대화가 갈 곳이다. 그래서 `TaskNotices` 는 그 발화가 대화에 시작 알림 줄을 남겼을 때만 대화를 갈 곳으로 적고, 아니면 작업을 갈 곳으로 적는다. 대화가 없는 `TASK_FAILED` 는 아래 표대로 기본 대화에 알림 줄도 남는다
 - **날 바뀜.** 예약 turn 은 시작하기 전에 기본 대화의 「날이 바뀐 첫 메시지」 판정(`RoomContext`)을 받는다. 날을 넘었으면 지금처럼 요약하고 session 을 바꾼다. 그리고 그 turn 의 입력 앞에도 요약 단락(`ChatTurnRunner.roomLead` 의 「어제까지의 대화 요약」)을 붙인다. 지금 그 단락은 사람이 보낸 turn 과 다시 생성에만 붙는데, 새 session 의 첫 성공이 예약 turn 이면 그 뒤 사람의 turn 에는 붙지 않아 요약이 Hermes 에 한 번도 들어가지 않기 때문이다. 요약이 실패하면 옛 session 으로 돈다
 - **기억 판정.** 예약 turn 은 질문 없는 루트 실행이지만 기억 바로 저장 판정의 조건 5 에서 뺀다(spec DECISION52, 이 설계 DECISION26). 대화가 하나라 빼지 않으면 예약 작업을 쓰는 사람은 거의 매일 기억을 제안으로만 받는다. 예약 turn 의 루트 실행은 `task_run.execution_id` 로 알아본다. `mcp` 는 위층 `task` 를 부르지 못하므로 `mcp` 의 port(`UnaskedRootRuns`)를 `task` 가 구현해, 그 대화의 질문 없는 루트 실행 가운데 예약 발화의 실행이 아닌 것이 있는지 답한다. 조건 4(바깥 도구 사건)는 그대로라 예약 turn 이 메일이나 웹을 읽었으면 그 뒤 기억은 제안으로 남는다. 맡긴 결과를 전하는 자동 turn 은 지금처럼 조건 5 에 센다. 「/에이전트 · 스킬」 예약 발화가 남긴 실행도 예약 발화의 실행이라 세지 않는다
 
@@ -373,7 +373,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 ## 실패와 일관성
 
-- **PR1 두 PR 사이.** PR1a(결과의 자리)만 배포된 동안은 「지금 볼 것」 과 대화 목록이 그대로 있고, 기본 대화에 예약 결과, 옮긴 줄, 알림 줄, 할 일 카드가 함께 보인다. 같은 일이 두 자리에 보일 뿐 빠지는 것은 없다. PR1b(화면과 판정)가 그 뒤에 지운다. 순서를 거꾸로 하면 「지금 볼 것」 을 지운 뒤 대신할 줄이 없는 틈이 생긴다
+- **PR1 사이.** PR1a(결과의 자리)와 PR1a2(할 일 카드와 옆 패널)만 배포된 동안은 「지금 볼 것」 과 대화 목록이 그대로 있고, 기본 대화에 예약 결과, 옮긴 줄, 알림 줄, 할 일 카드가 함께 보인다. 같은 일이 두 자리에 보일 뿐 빠지는 것은 없다. PR1b(화면과 판정)가 그 뒤에 지운다. 순서를 거꾸로 하면 「지금 볼 것」 을 지운 뒤 대신할 줄이 없는 틈이 생긴다
 - **배포 순서(PR1).** Control Plane 과 웹을 함께 배포한다. 웹만 먼저 가면 옛 서버가 보관함 대화를 이어 쓸 수 있다고 답해도 새 웹은 입력창을 그리지 않는다(문제 없음). 서버만 먼저 가면 옛 웹의 「새 대화」 가 기본 대화로 돌려지고, 옛 웹의 점검 대화 입력창이 `VALIDATION_FAILED` 를 받는다. 옛 웹이 홈 화면 앱에 남아도 막다른 길이 없다
 - **예약 turn 과 사람의 turn.** 같은 기본 대화를 쓴다. 사람이 답을 기다리는 동안 발화하면 `CONVERSATION_BUSY` 로 `QUEUED` 가 되어 다음 tick 에 다시 본다. 사람이 오래 쓰면 `start-timeout` 뒤 `SKIPPED`(`BUSY`)와 지금 알림이다. 반대로 예약 turn 이 도는 동안 사람이 보내면 지금 대기열에 들어간다. `SINGLE` 작업에서 이미 있던 규칙이다
 - **예약 turn 의 날 바뀜 요약이 실패한다.** 지금 사람의 turn 처럼 옛 session 으로 돌고 다음 turn 이 다시 요약한다
@@ -427,14 +427,15 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 | PR | 담는 것 | 함께 고치는 문서 |
 | --- | --- | --- |
-| PR1a | 사람이 없을 때 생긴 결과의 자리. 예약 작업을 기본 대화로(모델 단계, 실패 알림의 갈 곳, 자동 turn 의 날 바뀜과 요약 단락), 옮긴 줄과 답장으로 집은 옮긴 줄의 기억 판정, 알림 줄과 `chat_message.notification_id`, 다시 생성과 질문 찾기의 건너뛰기, 할 일과 제안 카드와 옆 패널의 「할 일」·「다른 대화에서 기다리는 것」 절, 기본 대화를 읽으면 보고를 연 것으로 적기, ADR-078 을 대체됨으로 옮기기 | `schedule.md`, `proactive.md`(대화에 남는 것, 점검 대화), `attention.md`(할 일), `memory.md`(바로 저장 판정의 조건 4, 조건 5 의 예약 turn), `agent-team.md`(대화방), `backend/docs/data-schema.md`, ADR 목록 |
+| PR1a | 사람이 없을 때 생긴 결과의 자리. 예약 작업을 기본 대화로(모델 단계, 실패 알림의 갈 곳, 자동 turn 의 날 바뀜과 요약 단락), 옮긴 줄과 답장으로 집은 옮긴 줄의 기억 판정, 알림 줄과 `chat_message.notification_id`, 다시 생성과 질문 찾기의 건너뛰기, 기본 대화를 읽으면 보고를 연 것으로 적기, 예약 turn 의 기억 판정, ADR-078 을 대체됨으로 옮기기 | `schedule.md`, `proactive.md`(대화에 남는 것, 점검 대화), `chat-reference.md`(옮긴 줄 답장), `memory.md`(바로 저장 판정의 조건 4, 조건 5 의 예약 turn), `agent-team.md`(대화방), `backend/docs/data-schema.md`, ADR 목록 |
+| PR1a2 | 할 일과 제안 카드(`follow-ups` API), 맡긴 일 카드 응답의 `elsewhere`, 옆 패널의 「할 일」·「다른 대화에서 기다리는 것」 절. PR1a 가 변경 줄 상한을 넘어 나눴다 | `attention.md`(할 일) |
 | PR1b | 대화를 하나로(이어 쓰기 판정, 주소 넘기기, 이름 바꾸기 거절, 평가 예외, 보관함 대화의 대기 줄 멈춤), 화면 틀(탭 바와 옆 막대, 설정 묶음, 보관함), 위 막대 한 줄, 「지금 볼 것」 과 알림 목록 지우기와 알림 갈 곳, 사용 사례 탭의 자리와 플러그인이 필요 없는 사례 | `app-shell.md`, `web/docs/code-architecture.md`, `chat.md`, `attention.md`, `assistant-hub.md`, `memory.md`(기억 화면의 자리), `mobile-default-chat/spec.md`(DECISION7) |
 | PR2 | 사용 사례 선언과 묶음, 저절로 붙이기, 품질 묶음 | `connector.md`(연결 뒤 에이전트 고르기), `agent-team.md`(전문 에이전트 만들기), `hermes` 의 플러그인 README |
 | PR3 | 「＋」 메뉴와 받아쓰기 | `app-shell.md`(입력창) |
 | PR4 | 카드 「⋯」 와 그만두기, 붙여넣기와 확대 | `mobile-default-chat.md`(카드), `user-browser.md`, `backend/docs/data-schema.md` |
 | PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, ADR-20261105 / event-watch 의 대체된 부분 |
 
-PR1a 를 먼저 머지한다. PR1b 는 PR1a 의 옆 패널 절과 알림 줄을 쓰고, 그것이 「지금 볼 것」 을 대신하므로 뒤에 간다. PR2 는 PR1b 의 사용 사례 탭 위에 쌓는다. PR3, PR4, PR5 는 PR1 과 따로 갈 수 있다. 자동 turn 의 날 바뀜과 요약 단락은 PR1a 와 PR5 가운데 먼저 가는 쪽이 만들고 뒤의 PR 이 쓴다.
+PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b 는 PR1a2 의 옆 패널 절과 PR1a 의 알림 줄을 쓰고, 그것이 「지금 볼 것」 을 대신하므로 뒤에 간다. PR2 는 PR1b 의 사용 사례 탭 위에 쌓는다. PR3, PR4, PR5 는 PR1 과 따로 갈 수 있다. 자동 turn 의 날 바뀜과 요약 단락은 PR1a 와 PR5 가운데 먼저 가는 쪽이 만들고 뒤의 PR 이 쓴다.
 계획서는 PR 마다 `docs/features/single-chat-ui/tasks/<계획>/` 에 두고 그 PR 에서 지운다.
 
 ## 결정

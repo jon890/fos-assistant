@@ -8,10 +8,12 @@ import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.dto.ExtraImage;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.reply.application.dto.ReplySection;
+import com.bifos.assistant.shared.util.ExternalData;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -50,13 +52,15 @@ public class ReplyInput {
             return new ReplySection(text.append("원래 메시지를 찾을 수 없다. 집은 메시지를 보았다고 하지 않는다.\n\n").toString(), List.of(), List.of());
         }
         ChatMessage message = found.get();
-        boolean answer = message.role() == MessageRole.ASSISTANT;
+        // 옮긴 줄은 다른 대화에서 사람 없이 돈 실행의 답이다. 메일 같은 바깥 글이 섞일 수 있어 사용자의 말로 넣지 않는다(설계 DECISION3)
+        boolean transfer = RoomLines.isTransfer(message);
+        boolean answer = message.role() == MessageRole.ASSISTANT || transfer;
         String quoted = answer ? MediaPathMask.strip(message.content()) : message.content();
         if (quoted.length() > QUOTE_LIMIT) {
             quoted = quoted.substring(0, QUOTE_LIMIT) + "\n(뒤를 잘랐다)";
         }
-        text.append("쓴 사람: ").append(answer ? "비서" : "사용자").append('\n')
-            .append("<quoted-message>\n").append(quoted).append("\n</quoted-message>\n");
+        text.append("쓴 사람: ").append(transfer ? "다른 대화에서 사람 없이 돈 실행. 기본 대화로 옮겨 온 결과다" : answer ? "비서" : "사용자").append('\n')
+            .append("<quoted-message>\n").append(transfer ? ExternalData.wrap(quoted) : quoted).append("\n</quoted-message>\n");
         List<ExtraImage> extras = new ArrayList<>();
         List<String> labels = new ArrayList<>();
         List<String> lines = new ArrayList<>();

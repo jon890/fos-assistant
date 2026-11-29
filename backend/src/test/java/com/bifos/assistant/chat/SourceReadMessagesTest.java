@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
@@ -55,7 +56,7 @@ class SourceReadMessagesTest {
         List.of(),
         sourceReads,
         new AutoTurnNoticeStatuses(List.of()),
-        mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(ConversationEntry.class));
+        mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(ConversationEntry.class), mock(NotificationService.class));
 
 
     @Test

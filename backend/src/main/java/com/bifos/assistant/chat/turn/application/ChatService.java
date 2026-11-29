@@ -33,6 +33,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -149,9 +150,9 @@ public class ChatService {
      * @param owner 대화 주인. 요청이 없으므로 부르는 쪽이 사용자 행으로 만든다
      * @param onEvent 알림 줄, {@code started}, 답 조각, {@code done} 이나 {@code stopped} 를 받는다
      */
-    public void runDelegationResults(
+    public Optional<ChatTurn> runDelegationResults(
         CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
-        chatDeliveryTurns.runDelegationResults(owner, conversationId, handle, onEvent);
+        return chatDeliveryTurns.runDelegationResults(owner, conversationId, handle, onEvent);
     }
 
 
@@ -284,7 +285,7 @@ public class ChatService {
         Conversation conversation = access.requireOwn(user, conversationId);
         TurnHandle handle = turns.open(user.id(), conversation.id());
         try {
-            List<ChatMessage> active = chatTurnRouting.activeMessages(conversation.id());
+            List<ChatMessage> active = chatTurnRouting.answerableMessages(conversation.id());
             if (active.isEmpty()) {
                 throw new ApiException(ErrorCode.MESSAGE_NOT_LATEST, "there is no message to regenerate");
             }

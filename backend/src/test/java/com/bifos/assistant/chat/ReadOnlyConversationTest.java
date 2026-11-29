@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -159,7 +160,7 @@ class ReadOnlyConversationTest {
             new AutoTurnNoticeStatuses(List.of()),
             mock(GeneratedImageService.class),
             mock(ArtifactPutFiles.class),
-            entry);
+            entry, mock(NotificationService.class));
         pendingController = new PendingMessageController(pending, currentUser, access, entry);
     }
 

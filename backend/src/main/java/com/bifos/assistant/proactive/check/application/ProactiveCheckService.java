@@ -9,6 +9,7 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.conversation.application.CheckConversations;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.chat.nextturn.application.RoomNotices;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.conversation.application.dto.OpenedCheck;
@@ -66,6 +67,7 @@ public class ProactiveCheckService {
     private final ChatService chat;
     private final ConversationEventHub hub;
     private final ConversationNotices notices;
+    private final RoomNotices roomNotices;
     private final ChatMessageRepository messages;
     private final AgentExecutionRepository executions;
     private final ContextAssembler contextAssembler;
@@ -275,6 +277,17 @@ public class ProactiveCheckService {
     }
 
 
+    /** 옮긴 줄의 첫 줄이다. 계기마다 「「Gmail 담당」 이 새 메일을 살펴봤어요」 처럼 누가 무엇을 했는지 쓴다. */
+    private String transferLine(ProactiveCheckRun run) {
+        String name = "「" + agents.findById(run.check().agentId()).map(agent -> agent.name()).orElse("비서") + "」";
+        return switch (run.check().trigger()) {
+            case EVENT -> name + " 이 새 " + CheckTransferLines.withObject(run.event() == null ? null : run.event().noun()) + " 살펴봤어요";
+            case SCHEDULED -> name + " 의 매일 살펴보기예요";
+            case MANUAL -> name + " 의 살펴보기 결과예요";
+        };
+    }
+
+
     /**
      * 끝난 살펴보기를 문서의 「끝날 때」 순서로 정리한다. 잠금을 풀기 전에 부른다. 잠금을 풀면 닫기 리스너가 곧바로 다음 turn 을 정하므로,
      * 그 전에 위임 결과를 전했다고 적어 두어야 점검 대화에 자동 turn 이 열리지 않는다.
@@ -297,6 +310,9 @@ public class ProactiveCheckService {
             // 돌아왔으면 답 메시지는 저장됐다. 답을 저장하지 못한 turn 은 예외로 끝나 제안과 보고를 남기지 않는다.
             recordQuietly(run::saveSuggestions, conversationId);
             recordQuietly(() -> run.record(delegations), conversationId);
+            // 남긴 답을 기본 대화에도 옮긴 줄로 적는다. 점검 대화의 답과 보고는 그대로다(ADR-20261130 / room-results)
+            run.answered().ifPresent(answer -> recordQuietly(
+                () -> roomNotices.transfer(run.check().userId(), transferLine(run), answer), conversationId));
             if (run.event() != null) {
                 recordQuietly(() -> events.publishEvent(new EventCheckEnded(
                     run.check().userId(), conversationId, run.event(), run.notifyCount(), clock.instant())), conversationId);
