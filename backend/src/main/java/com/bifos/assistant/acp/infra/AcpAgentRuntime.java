@@ -221,7 +221,13 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
             launch, transport, properties.handshakeTimeout(), mapper, () -> units.remove(unitName, holder[0]));
         holder[0] = unit;
         tasks.start("acp-" + kind.name().toLowerCase() + "-" + unitName, unit.connection::readLoop);
-        unit.initialize();
+        try {
+            unit.initialize();
+        } catch (RuntimeException ex) {
+            // 오류로 답한 런타임은 프로세스가 살아 있다. 표에 넣지 않을 연결이라 여기서 닫는다
+            unit.connection.close();
+            throw ex;
+        }
         return unit;
     }
 

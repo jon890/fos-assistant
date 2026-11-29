@@ -42,6 +42,7 @@ public class FakeAcpAgent implements AcpLauncher {
     private volatile boolean imageCapable;
     private volatile boolean loadCapable = true;
     private volatile boolean silentOnStart;
+    private volatile boolean failOnStart;
     private volatile Scenario scenario = turn -> turn.chunk("답").end("end_turn");
 
 
@@ -74,6 +75,7 @@ public class FakeAcpAgent implements AcpLauncher {
         imageCapable = false;
         loadCapable = true;
         silentOnStart = false;
+        failOnStart = false;
         scenario = turn -> turn.chunk("답").end("end_turn");
     }
 
@@ -91,6 +93,18 @@ public class FakeAcpAgent implements AcpLauncher {
     /** 켜면 initialize 에 답하지 않는다. 로그인 입력을 기다리며 멈춘 런타임을 흉내 낸다. */
     public void silentOnStart(boolean silentOnStart) {
         this.silentOnStart = silentOnStart;
+    }
+
+
+    /** 켜면 initialize 에 오류로 답하고 프로세스는 살아 있다. */
+    public void failOnStart(boolean failOnStart) {
+        this.failOnStart = failOnStart;
+    }
+
+
+    /** 아직 끝나지 않은 프로세스 수다. */
+    public long aliveProcesses() {
+        return processes.stream().filter(process -> !process.toClient.closed).count();
     }
 
 
@@ -322,6 +336,10 @@ public class FakeAcpAgent implements AcpLauncher {
             switch (frame.get("method").asString()) {
                 case "initialize" -> {
                     if (silentOnStart) {
+                        return;
+                    }
+                    if (failOnStart) {
+                        respond(frame, null, new Failure(-32603, "not ready"));
                         return;
                     }
                     ObjectNode result = mapper.createObjectNode().put("protocolVersion", 1);

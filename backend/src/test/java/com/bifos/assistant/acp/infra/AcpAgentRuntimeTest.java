@@ -370,6 +370,20 @@ class AcpAgentRuntimeTest {
 
 
     @Test
+    @DisplayName("런타임이 initialize 에 오류로 답하면 그 프로세스를 끝내고 HERMES RUN FAILED 를 던진다")
+    void closesProcessWhenInitializeFails() {
+        agent.failOnStart(true);
+
+        assertThatThrownBy(() -> runtime.submit(command(DAD, "질문", null, null)))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.HERMES_RUN_FAILED);
+
+        assertThat(agent.aliveProcesses()).isZero();
+    }
+
+
+    @Test
     @DisplayName("띄우는 명령이 없는 런타임에 보내면 HERMES RUN FAILED 를 던진다")
     void failsSubmitWhenProcessCannotStart() {
         AcpAgentRuntime unconfigured = new ZeroclawAgentRuntime(
