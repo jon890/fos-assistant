@@ -9,18 +9,19 @@ import test from "node:test";
 const script = resolve(import.meta.dirname, "./check-migration-versions.mjs");
 const directory = "backend/src/main/resources/db/migration";
 
-function check(added: string[], existing = ["V80__old.sql"]) {
+function check(added: string[], existing = ["V80__old.sql"], sql?: string) {
   const root = mkdtempSync(join(tmpdir(), "migration-versions-"));
   try {
     const migrations = join(root, directory);
     mkdirSync(migrations, { recursive: true });
-    for (const file of existing) writeFileSync(join(migrations, file), "SELECT 1;\n");
+    for (const file of existing) writeFileSync(join(migrations, file), "CREATE TABLE legacy (id INT);\n");
     const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
     git("init", "--quiet");
     git("add", ".");
     git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "base");
-    for (const file of added) writeFileSync(join(migrations, file), "SELECT 1;\n");
-    return spawnSync(process.execPath, [script, "HEAD"], { cwd: root, encoding: "utf8" });
+    for (const file of added) writeFileSync(join(migrations, file), sql ?? "SELECT 1;\n");
+    const args = sql === undefined ? ["HEAD"] : ["--check-comments", "HEAD"];
+    return spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: "utf8" });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -48,6 +49,45 @@ test("같은 시각 버전과 기존 버전의 Flyway 표기 중복을 거절한
     assert.equal(result.status, 1);
     assert.match(result.stderr, /버전 중복/);
   }
+});
+
+test("새 SQL 에서 컬럼별 COMMENT 를 확인하며 주석과 제약 조건을 구별한다", () => {
+  const file = "V20261001000000__comments.sql";
+  const result = check([file], undefined, `
+    CREATE TABLE sample (
+      id INT COMMENT '식별자',
+      amount DECIMAL(8, 2) /* COMMENT '설명처럼 보이는 주석' */,
+      state ENUM('COMMENT', 'a,b') COMMENT '   ',
+      CONSTRAINT pk PRIMARY KEY (id)
+    ) ENGINE = InnoDB;
+
+    ALTER TABLE sample
+      ADD COLUMN description VARCHAR(80) DEFAULT 'COMMENT ''가짜''; , )',
+      ADD COLUMN enabled BOOLEAN COMMENT '켜졌는가',
+      ADD INDEX ix_amount (amount) COMMENT '금액 색인';
+  `);
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.stderr.trim().split("\n"), [
+    `COMMENT 누락: ${directory}/${file} (컬럼 sample.amount)`,
+    `COMMENT 누락: ${directory}/${file} (컬럼 sample.state)`,
+    `COMMENT 누락: ${directory}/${file} (테이블 sample)`,
+    `COMMENT 누락: ${directory}/${file} (컬럼 sample.description)`,
+  ]);
+});
+
+test("새 SQL 에 설명이 있으면 main 에 이미 있는 SQL 의 옛 정의와 함께 통과한다", () => {
+  const result = check(["V20261001000000__comments.sql"], undefined, `
+    CREATE TABLE IF NOT EXISTS sample (
+      id INT COMMENT '식별자',
+      PRIMARY KEY (id)
+    ) COMMENT = '표 설명';
+    ALTER TABLE sample ADD (
+      first_value JSON COMMENT '첫 값',
+      second_value VARCHAR(80) COMMENT '쉼표, 괄호), 인용부호 '' 포함'
+    );
+    ALTER TABLE sample ADD score DECIMAL(8, 2) COMMENT '점수';
+  `);
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test("존재하지 않는 날짜와 범위 밖 시각을 거절한다", () => {
