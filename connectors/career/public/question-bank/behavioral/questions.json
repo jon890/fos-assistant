@@ -1,0 +1,647 @@
+[
+  {
+    "id": "behavioral-001",
+    "category": "behavioral",
+    "difficulty": "basic",
+    "question": "팀 내 기술적 의견 충돌을 해결한 경험을 말씀해 주세요.",
+    "intent": "갈등 처리 능력과 협업 방식을 확인한다.",
+    "answerSignals": [
+      "상황(Situation)과 과제(Task) 명확히 제시",
+      "경청과 근거 제시를 통한 합의 도출(Action)",
+      "측정 가능한 결과(Result) 제시"
+    ],
+    "source": "public-general-behavioral-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "협업과 기술 의사결정 경험을 함께 확인할 때 선별한다.",
+    "normalizedFrom": "팀 의견 충돌 경험 질문을 STAR 형식 구조화 질문으로 정규화",
+    "topic": "conflict-resolution",
+    "followUps": [
+      "의견 조율이 실패했을 때는 어떻게 처리했나요?",
+      "기술 결정에서 데이터를 어떻게 활용했나요?"
+    ]
+  },
+  {
+    "id": "behavioral-002",
+    "category": "behavioral",
+    "difficulty": "basic",
+    "question": "중요한 기술적 실수나 장애를 경험한 사례와 그로부터 배운 점을 말씀해 주세요.",
+    "intent": "실패 대응 방식과 성장 지향 마인드셋을 확인한다.",
+    "answerSignals": [
+      "구체적 상황과 원인 분석 제시",
+      "즉각 조치와 재발 방지 행동(Action) 설명",
+      "사후 학습과 팀 공유 여부"
+    ],
+    "source": "public-general-behavioral-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "장애 대응 경험이나 성장 의지를 확인할 때 선별한다.",
+    "normalizedFrom": "기술적 실패 경험 질문을 원인 분석과 학습 구조로 정규화",
+    "topic": "failure-learning",
+    "followUps": [
+      "이 경험 이후 팀 프로세스가 어떻게 바뀌었나요?",
+      "같은 실수를 다시 하지 않으려면 어떤 시스템을 갖춰야 하나요?"
+    ]
+  },
+  {
+    "id": "behavioral-003",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "자신이 주도적으로 문제를 발견하고 해결한 경험을 설명해 주세요.",
+    "intent": "자기 주도성과 오너십을 확인한다.",
+    "answerSignals": [
+      "자발적 문제 발견과 제안(Situation/Task)",
+      "실행 과정과 우선순위 결정(Action)",
+      "측정 가능한 결과와 팀 기여(Result)"
+    ],
+    "source": "public-general-behavioral-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "자기 주도 개선 경험이나 오너십 강도를 확인할 때 선별한다.",
+    "normalizedFrom": "주도적 문제 해결 경험 질문을 오너십 구조로 정규화",
+    "topic": "ownership",
+    "followUps": [
+      "리소스 제약이 있었을 때 어떻게 우선순위를 정했나요?",
+      "해결 과정에서 도움을 요청한 적이 있나요?"
+    ]
+  },
+  {
+    "id": "behavioral-004",
+    "category": "behavioral",
+    "difficulty": "basic",
+    "question": "기술적인 내용을 비기술직 이해관계자에게 설명해야 했던 경험과 어떻게 접근했는지 말씀해 주세요.",
+    "intent": "커뮤니케이션 유연성과 청중 파악 능력을 확인한다.",
+    "answerSignals": [
+      "청중 파악과 비유, 사례 활용",
+      "핵심 메시지 압축과 피드백 수용",
+      "전달 후 반응 확인과 수정"
+    ],
+    "source": "public-general-behavioral-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "비기술 이해관계자와 협업 경험이나 커뮤니케이션 적응력을 확인할 때 선별한다.",
+    "normalizedFrom": "기술-비기술 커뮤니케이션 경험 질문을 청중 파악과 메시지 전달 구조로 정규화",
+    "topic": "communication",
+    "followUps": [
+      "설명 후 오해가 생겼을 때 어떻게 수정했나요?",
+      "기술 결정을 비즈니스 언어로 번역하는 나만의 방법이 있나요?"
+    ]
+  },
+  {
+    "id": "behavioral-005",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "최근 기술적으로 빠르게 성장한 영역과 그 학습 방법을 설명해 주세요.",
+    "intent": "자기 계발 의지와 학습 방법론을 확인한다.",
+    "answerSignals": [
+      "구체적 기술 영역과 학습 방법 제시",
+      "실제 적용 사례와 측정 방법",
+      "동료 공유와 지속적 학습 흐름"
+    ],
+    "source": "public-general-behavioral-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "성장 의지와 학습 방법론의 구체성을 확인할 때 선별한다.",
+    "normalizedFrom": "기술 성장 경험 질문을 학습 방법과 적용 구조로 정규화",
+    "topic": "continuous-improvement",
+    "followUps": [
+      "배운 내용을 팀에 어떻게 공유했나요?",
+      "학습 우선순위는 어떻게 결정하나요?"
+    ]
+  },
+  {
+    "id": "behavioral-006",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "여러 업무가 동시에 몰렸을 때 우선순위를 정하고 납기나 품질을 지킨 경험을 설명해 주세요.",
+    "intent": "압박 상황에서 우선순위를 정하고 실행 계획을 조정하는 방식을 확인한다.",
+    "answerSignals": [
+      "업무 간 긴급도와 영향도 판단 기준 제시",
+      "이해관계자와 일정·범위·품질 기준을 조율한 행동",
+      "납기, 품질, 리스크 감소 등 측정 가능한 결과"
+    ],
+    "source": "public-online-behavioral-question-patterns",
+    "publicSafe": true,
+    "positionFitHint": "운영형 백엔드에서 장애 대응, 배포, 기능 개발이 겹치는 상황의 우선순위 판단을 확인할 때 선별한다.",
+    "normalizedFrom": "공개 행동면접의 시간관리·우선순위 질문을 backend 실무 상황 중심으로 정규화",
+    "topic": "prioritization-under-pressure",
+    "tags": [
+      "time-management",
+      "prioritization",
+      "delivery",
+      "operations"
+    ],
+    "followUps": [
+      "우선순위 판단에서 양보하지 않은 기준은 무엇이었나요?",
+      "일정이 더 줄었다면 무엇을 먼저 줄였을까요?"
+    ]
+  },
+  {
+    "id": "behavioral-007",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "팀이나 조직의 방향이 바뀌었을 때 자신의 일하는 방식을 조정해 성과를 낸 경험을 말씀해 주세요.",
+    "intent": "변화 적응력과 변화 속에서도 성과를 유지하는 방식을 확인한다.",
+    "answerSignals": [
+      "변화의 배경과 본인 역할 변화 설명",
+      "학습·조율·실행 방식을 바꾼 구체적 행동",
+      "적응 후 산출물, 속도, 협업 품질 변화"
+    ],
+    "source": "public-online-behavioral-question-patterns",
+    "publicSafe": true,
+    "positionFitHint": "레거시와 신규 시스템이 공존하거나 프로세스가 바뀌는 환경에서 적응력을 확인할 때 선별한다.",
+    "normalizedFrom": "공개 행동면접의 변화 적응 질문을 기술 조직 변화 대응 경험으로 정규화",
+    "topic": "change-adaptation",
+    "tags": [
+      "adaptability",
+      "change",
+      "learning",
+      "legacy-modernization"
+    ],
+    "followUps": [
+      "변화에 동의하지 않는 구성원이 있었다면 어떻게 설득했나요?",
+      "변화 초기에 놓쳤던 신호가 있었나요?"
+    ]
+  },
+  {
+    "id": "behavioral-008",
+    "category": "behavioral",
+    "difficulty": "advanced",
+    "question": "요구사항이 모호한 상태에서 문제를 정의하고 실행 가능한 작업으로 바꾼 경험을 설명해 주세요.",
+    "intent": "모호함을 구조화하고 실행 가능한 범위로 전환하는 문제 정의 능력을 확인한다.",
+    "answerSignals": [
+      "모호했던 요구사항과 불확실성의 종류 제시",
+      "질문, 가설, 검증 기준, 범위 확정 과정을 설명",
+      "재작업 감소, 의사결정 속도, 품질 개선 결과"
+    ],
+    "source": "public-online-behavioral-question-patterns",
+    "publicSafe": true,
+    "positionFitHint": "도메인 정책, 주문 상태, 외부 연동처럼 요구사항 해석이 중요한 backend 업무에 선별한다.",
+    "normalizedFrom": "공개 행동면접의 문제해결·모호함 대응 질문을 요구사항 구체화 경험으로 정규화",
+    "topic": "ambiguity-clarification",
+    "tags": [
+      "ambiguity",
+      "problem-definition",
+      "requirements",
+      "stakeholder"
+    ],
+    "followUps": [
+      "처음 세운 가설이 틀렸을 때 어떻게 수정했나요?",
+      "모호함을 줄이기 위해 어떤 문서나 지표를 만들었나요?"
+    ]
+  },
+  {
+    "id": "behavioral-009",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "비즈니스 이해관계자와 기술팀 사이의 기대치가 달랐던 상황을 어떻게 조율했는지 말씀해 주세요.",
+    "intent": "이해관계자 조율과 기술적 제약을 비즈니스 언어로 설명하는 능력을 확인한다.",
+    "answerSignals": [
+      "서로 다른 기대치와 제약 조건을 구체적으로 제시",
+      "대안, 비용, 리스크를 비교해 합의한 과정",
+      "합의 후 일정, 품질, 운영 리스크 측면 결과"
+    ],
+    "source": "public-online-behavioral-question-patterns",
+    "publicSafe": true,
+    "positionFitHint": "서비스 기획, 운영, 개발 간 조율이 잦은 자사 서비스 backend 역할에 선별한다.",
+    "normalizedFrom": "공개 행동면접의 설득·커뮤니케이션 질문을 기술-비즈니스 조율 경험으로 정규화",
+    "topic": "stakeholder-alignment",
+    "tags": [
+      "communication",
+      "stakeholder",
+      "tradeoff",
+      "business-impact"
+    ],
+    "followUps": [
+      "기술적으로 더 좋은 선택과 비즈니스 요구가 충돌했을 때 어떤 기준을 썼나요?",
+      "합의 내용을 어떻게 추적 가능하게 만들었나요?"
+    ]
+  },
+  {
+    "id": "behavioral-010",
+    "category": "behavioral",
+    "difficulty": "advanced",
+    "question": "사용자나 고객 영향이 큰 문제를 발견했을 때 빠르게 대응하고 신뢰를 회복한 경험을 설명해 주세요.",
+    "intent": "고객 영향 인식, 긴급 대응, 신뢰 회복 행동을 확인한다.",
+    "answerSignals": [
+      "사용자 영향 범위와 심각도 판단 근거",
+      "우선 조치, 커뮤니케이션, 재발 방지 행동",
+      "영향 축소, 복구 시간, 후속 개선 결과"
+    ],
+    "source": "public-online-behavioral-question-patterns",
+    "publicSafe": true,
+    "positionFitHint": "주문, 결제, 예약, 배송 등 고객 영향이 큰 도메인의 운영 감각을 확인할 때 선별한다.",
+    "normalizedFrom": "공개 행동면접의 고객 대응·위기 대응 질문을 backend 운영 안정성 경험으로 정규화",
+    "topic": "customer-impact-recovery",
+    "tags": [
+      "customer-impact",
+      "incident",
+      "operations",
+      "trust"
+    ],
+    "followUps": [
+      "당시 가장 먼저 확인한 지표나 로그는 무엇이었나요?",
+      "사용자 영향과 내부 처리 속도 사이에서 어떤 기준으로 판단했나요?"
+    ]
+  },
+  {
+    "id": "behavioral-011",
+    "category": "behavioral",
+    "difficulty": "advanced",
+    "question": "장애나 긴급 이슈 상황에서 팀과 이해관계자에게 상황을 공유하고 혼선을 줄인 경험을 말씀해 주세요.",
+    "intent": "긴급 상황 커뮤니케이션과 역할 분리, 정보 갱신 방식을 확인한다.",
+    "answerSignals": [
+      "긴급 상황에서 정보가 부족했던 맥락 설명",
+      "상태 공유, 역할 분담, 의사결정 채널 정리 행동",
+      "혼선 감소, 복구 속도, 사후 회고 개선 결과"
+    ],
+    "source": "public-online-behavioral-question-patterns",
+    "publicSafe": true,
+    "positionFitHint": "운영 안정성과 장애 대응 커뮤니케이션 역량을 확인할 때 선별한다.",
+    "normalizedFrom": "공개 행동면접의 압박 상황·커뮤니케이션 질문을 장애 상황 공유 경험으로 정규화",
+    "topic": "incident-communication",
+    "tags": [
+      "incident",
+      "communication",
+      "ownership",
+      "operations"
+    ],
+    "followUps": [
+      "공유 주기와 공유 범위는 어떻게 정했나요?",
+      "사후 회고에서 커뮤니케이션 방식은 어떻게 바뀌었나요?"
+    ]
+  },
+  {
+    "id": "behavioral-012",
+    "category": "behavioral",
+    "difficulty": "advanced",
+    "question": "장애나 실패 이후 개인 책임으로 끝내지 않고 팀의 재발 방지 체계로 연결한 경험을 설명해 주세요.",
+    "intent": "비난보다 학습과 시스템 개선으로 연결하는 오너십을 확인한다.",
+    "answerSignals": [
+      "문제 원인과 재발 가능성을 구조적으로 분석",
+      "체크리스트, 모니터링, 테스트, 배포 절차 등 체계 개선 행동",
+      "재발 감소나 탐지 시간 단축 같은 결과"
+    ],
+    "source": "public-online-behavioral-question-patterns",
+    "publicSafe": true,
+    "positionFitHint": "운영 품질과 지속 개선 문화를 확인할 때 선별한다.",
+    "normalizedFrom": "공개 행동면접의 실패 학습 질문을 사후 분석과 재발 방지 체계 경험으로 정규화",
+    "topic": "postmortem-ownership",
+    "tags": [
+      "failure-learning",
+      "postmortem",
+      "quality",
+      "process-improvement"
+    ],
+    "followUps": [
+      "재발 방지책이 과한 비용이 되지 않도록 어떻게 조절했나요?",
+      "사후 개선이 실제로 유지되는지 어떻게 확인했나요?"
+    ]
+  },
+  {
+    "id": "behavioral-013",
+    "category": "behavioral",
+    "difficulty": "advanced",
+    "question": "속도, 품질, 운영 안정성 사이에서 어려운 선택을 했던 경험과 판단 기준을 설명해 주세요.",
+    "intent": "트레이드오프 판단과 책임 있는 의사결정 기준을 확인한다.",
+    "answerSignals": [
+      "선택지가 가진 비용과 리스크를 균형 있게 설명",
+      "판단 기준과 이해관계자 합의 과정을 제시",
+      "선택 이후 결과와 후속 보완 행동"
+    ],
+    "source": "public-online-behavioral-question-patterns",
+    "publicSafe": true,
+    "positionFitHint": "기능 출시와 안정성 사이의 의사결정 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "공개 행동면접의 어려운 의사결정 질문을 backend 품질·속도 트레이드오프로 정규화",
+    "topic": "tradeoff-decision",
+    "tags": [
+      "decision-making",
+      "tradeoff",
+      "quality",
+      "delivery"
+    ],
+    "followUps": [
+      "지금 다시 결정한다면 바꿀 기준이 있나요?",
+      "반대 의견을 어떻게 검토했나요?"
+    ]
+  },
+  {
+    "id": "behavioral-014",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "기술부채나 구조 개선 필요성을 팀에 설득하고 실제 개선으로 연결한 경험을 말씀해 주세요.",
+    "intent": "장기 품질 개선을 설득하고 실행하는 방식을 확인한다.",
+    "answerSignals": [
+      "기술부채가 만든 비용이나 위험을 구체화",
+      "작게 나누어 실행하거나 비즈니스 가치로 번역한 행동",
+      "장애 감소, 개발 속도 개선, 유지보수 비용 절감 결과"
+    ],
+    "source": "public-online-behavioral-question-patterns",
+    "publicSafe": true,
+    "positionFitHint": "레거시 개선, 점진적 리팩터링, 안정성 개선 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "공개 행동면접의 설득·주도성 질문을 기술부채 개선 경험으로 정규화",
+    "topic": "technical-debt-negotiation",
+    "tags": [
+      "technical-debt",
+      "persuasion",
+      "refactoring",
+      "incremental-architecture"
+    ],
+    "followUps": [
+      "개선 작업이 기능 개발보다 뒤로 밀릴 때 어떻게 대응했나요?",
+      "기술부채의 비용을 어떤 지표나 사례로 보여줬나요?"
+    ]
+  },
+  {
+    "id": "behavioral-015",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "다른 팀의 협조가 늦어져 본인 업무가 지연될 수 있었던 상황을 어떻게 풀었는지 설명해 주세요.",
+    "intent": "부서 간 의존성 관리와 수동 대기 대신 문제를 진전시키는 방식을 확인한다.",
+    "answerSignals": [
+      "의존성, 지연 위험, 영향 범위를 명확히 제시",
+      "대안 마련, 일정 재조정, 커뮤니케이션 채널 정리 행동",
+      "지연 최소화나 후속 협업 방식 개선 결과"
+    ],
+    "source": "public-online-behavioral-question-patterns",
+    "publicSafe": true,
+    "positionFitHint": "외부 시스템 연동, 플랫폼 의존성, 운영팀 협업이 필요한 backend 역할에 선별한다.",
+    "normalizedFrom": "공개 행동면접의 비협조적 상대·정보 확보 질문을 cross-team dependency 관리 경험으로 정규화",
+    "topic": "cross-team-dependency",
+    "tags": [
+      "collaboration",
+      "dependency-management",
+      "communication",
+      "delivery"
+    ],
+    "followUps": [
+      "상대 팀을 압박하지 않으면서 속도를 낸 방법은 무엇이었나요?",
+      "다음 프로젝트에서 같은 의존성을 줄이기 위해 무엇을 바꿨나요?"
+    ]
+  },
+  {
+    "id": "behavioral-016",
+    "category": "behavioral",
+    "difficulty": "basic",
+    "question": "동료나 리더에게 받은 피드백을 받아들여 일하는 방식을 개선한 경험을 말씀해 주세요.",
+    "intent": "피드백 수용성과 성장 방식의 구체성을 확인한다.",
+    "answerSignals": [
+      "받은 피드백과 당시 맥락을 방어적으로 설명하지 않음",
+      "행동을 어떻게 바꿨는지 구체적으로 제시",
+      "개선 후 협업, 품질, 속도 측면 변화"
+    ],
+    "source": "public-online-behavioral-question-patterns",
+    "publicSafe": true,
+    "positionFitHint": "성장 가능성과 협업 성숙도를 확인할 때 선별한다.",
+    "normalizedFrom": "공개 행동면접의 피드백·성장 질문을 개발자 협업 개선 경험으로 정규화",
+    "topic": "feedback-growth",
+    "tags": [
+      "feedback",
+      "growth",
+      "collaboration",
+      "self-awareness"
+    ],
+    "followUps": [
+      "처음에는 동의하기 어려웠던 피드백이 있었나요?",
+      "개선이 실제로 되었는지 어떻게 확인했나요?"
+    ]
+  },
+  {
+    "id": "behavioral-017",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "동료의 성장을 돕거나 팀의 지식 공유 수준을 높인 경험을 설명해 주세요.",
+    "intent": "개인 성과를 넘어 팀 역량을 높이는 행동을 확인한다.",
+    "answerSignals": [
+      "팀 또는 동료가 겪던 구체적 어려움 제시",
+      "문서화, 페어링, 리뷰, 세션 등 지원 행동",
+      "온보딩 시간 단축, 리뷰 품질 개선, 재질문 감소 등 결과"
+    ],
+    "source": "public-online-behavioral-question-patterns",
+    "publicSafe": true,
+    "positionFitHint": "주니어 이상 backend 개발자의 협업 기여와 지식 전파 역량을 확인할 때 선별한다.",
+    "normalizedFrom": "공개 행동면접의 리더십·팀 기여 질문을 지식 공유와 멘토링 경험으로 정규화",
+    "topic": "mentoring-knowledge-sharing",
+    "tags": [
+      "mentoring",
+      "knowledge-sharing",
+      "leadership",
+      "team-growth"
+    ],
+    "followUps": [
+      "지식 공유가 일회성으로 끝나지 않게 한 방법은 무엇인가요?",
+      "상대의 수준이 다를 때 설명 방식을 어떻게 바꿨나요?"
+    ]
+  },
+  {
+    "id": "behavioral-018",
+    "category": "behavioral",
+    "difficulty": "basic",
+    "question": "지원한 회사와 직무를 선택한 이유를 본인의 경험과 연결해 설명해 주세요.",
+    "intent": "지원 동기가 단순 선호가 아니라 경험, 강점, 직무 이해와 연결되는지 확인한다.",
+    "answerSignals": [
+      "회사나 직무를 선택한 기준을 구체적으로 제시",
+      "본인의 과거 경험과 강점이 직무 요구와 어떻게 맞는지 설명",
+      "입사 후 기여 방향을 현실적인 업무 맥락으로 연결"
+    ],
+    "source": "public-web-behavioral-source-scan",
+    "publicSafe": true,
+    "positionFitHint": "회사 이해도와 직무 적합성을 첫 질문으로 확인할 때 선별한다.",
+    "normalizedFrom": "공개 채용 플랫폼과 개발자 회고에서 반복 확인된 지원동기 질문을 범용 직무 적합성 질문으로 정규화",
+    "topic": "motivation-role-fit",
+    "tags": [
+      "motivation",
+      "role-fit",
+      "company-understanding",
+      "opening"
+    ],
+    "followUps": [
+      "그 경험이 이 직무에서 어떤 방식으로 재현될 수 있나요?",
+      "다른 회사가 아니라 이 회사를 고른 기준은 무엇인가요?"
+    ]
+  },
+  {
+    "id": "behavioral-019",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "지원한 산업이나 서비스에서 최근 중요해졌다고 보는 변화와 그 이유를 말씀해 주세요.",
+    "intent": "산업 이해도, 시장 감도, 직무 관점의 해석 능력을 확인한다.",
+    "answerSignals": [
+      "관찰한 변화가 무엇인지 구체적으로 설명",
+      "고객, 운영, 기술, 비즈니스 영향 중 하나 이상과 연결",
+      "지원 직무에서 그 변화에 어떻게 대응할지 제시"
+    ],
+    "source": "public-web-behavioral-source-scan",
+    "publicSafe": true,
+    "positionFitHint": "F&B, 커머스, 콘텐츠, 플랫폼 등 산업 이해가 중요한 역할에 선별한다.",
+    "normalizedFrom": "외식 트렌드, 커머스 트렌드, 서비스 관심도 질문을 산업 감도 확인 질문으로 정규화",
+    "topic": "industry-trend-awareness",
+    "tags": [
+      "industry",
+      "trend",
+      "business-impact",
+      "service-understanding"
+    ],
+    "followUps": [
+      "그 변화를 확인할 때 어떤 자료나 지표를 주로 보나요?",
+      "그 변화가 본인 직무의 우선순위에 어떤 영향을 준다고 보나요?"
+    ]
+  },
+  {
+    "id": "behavioral-020",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "고객이나 사용자 접점에서 얻은 관찰을 업무 개선으로 연결한 경험을 설명해 주세요.",
+    "intent": "고객 관찰을 실행 가능한 개선으로 바꾸는 역량을 확인한다.",
+    "answerSignals": [
+      "고객 또는 사용자 관찰의 출처와 문제 정의가 명확함",
+      "관찰을 개선 과제로 바꾸기 위해 한 행동 제시",
+      "개선 후 고객 경험, 운영 효율, 품질 측면 결과 설명"
+    ],
+    "source": "public-web-behavioral-source-scan",
+    "publicSafe": true,
+    "positionFitHint": "고객 접점, 서비스 운영, 제품 개선 감각을 확인할 때 선별한다.",
+    "normalizedFrom": "외식업 현장 경험, 사용자 경험, 서비스 개선 질문을 고객 관찰 기반 개선 경험으로 정규화",
+    "topic": "customer-observation-improvement",
+    "tags": [
+      "customer",
+      "service",
+      "improvement",
+      "operations"
+    ],
+    "followUps": [
+      "그 관찰이 개인적 인상에 그치지 않도록 어떻게 검증했나요?",
+      "개선안이 받아들여지지 않았다면 어떻게 설득했을까요?"
+    ]
+  },
+  {
+    "id": "behavioral-021",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "회사나 서비스의 아쉬운 점을 발견했을 때 어떻게 건설적으로 제안했는지 말씀해 주세요.",
+    "intent": "비판적 사고와 존중 있는 개선 제안 방식을 확인한다.",
+    "answerSignals": [
+      "아쉬운 점을 감정이 아니라 근거와 영향으로 설명",
+      "대안과 비용, 기대 효과를 함께 제시",
+      "상대가 받아들이기 쉬운 방식으로 제안하거나 검증한 행동"
+    ],
+    "source": "public-web-behavioral-source-scan",
+    "publicSafe": true,
+    "positionFitHint": "회사 이해도와 개선 제안 태도를 동시에 확인할 때 선별한다.",
+    "normalizedFrom": "회사에 대한 아쉬운 점, 브랜드 차별점, 개선 제안 질문을 건설적 피드백 질문으로 정규화",
+    "topic": "constructive-service-critique",
+    "tags": [
+      "constructive-feedback",
+      "company-understanding",
+      "improvement",
+      "communication"
+    ],
+    "followUps": [
+      "제안이 비판처럼 들리지 않게 하기 위해 무엇을 신경 썼나요?",
+      "대안의 우선순위는 어떤 기준으로 정했나요?"
+    ]
+  },
+  {
+    "id": "behavioral-022",
+    "category": "behavioral",
+    "difficulty": "advanced",
+    "question": "중요한 선택의 순간에 어떤 기준으로 판단했고, 그 기준이 결과에 어떤 영향을 줬는지 설명해 주세요.",
+    "intent": "의사결정 기준, 책임감, 결과 회고 능력을 확인한다.",
+    "answerSignals": [
+      "선택지가 가진 장단점과 제약을 균형 있게 설명",
+      "판단 기준이 개인 취향이 아니라 목표와 리스크에 연결됨",
+      "선택 이후 결과와 다음 판단에 반영한 학습 제시"
+    ],
+    "source": "public-web-behavioral-source-scan",
+    "publicSafe": true,
+    "positionFitHint": "최종 면접에서 업무 태도와 판단 기준을 깊게 확인할 때 선별한다.",
+    "normalizedFrom": "문화 적합성 면접의 판단 기준, 왜 그렇게 결정했는지 묻는 질문을 의사결정 회고 질문으로 정규화",
+    "topic": "decision-criteria-reflection",
+    "tags": [
+      "decision-making",
+      "judgment",
+      "culture-fit",
+      "reflection"
+    ],
+    "followUps": [
+      "당시 반대 의견이 있었다면 어떻게 검토했나요?",
+      "지금 같은 상황을 다시 만나면 어떤 기준을 바꾸겠나요?"
+    ]
+  },
+  {
+    "id": "behavioral-023",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "모르는 내용이나 답하기 어려운 질문을 마주했을 때 어떻게 대응하고 이후 보완했는지 말씀해 주세요.",
+    "intent": "모르는 것을 다루는 태도, 학습 회복력, 사후 보완 습관을 확인한다.",
+    "answerSignals": [
+      "모르는 부분을 인정하면서 현재 아는 범위를 명확히 설명",
+      "추론 과정이나 확인 계획을 말로 공유한 행동",
+      "이후 학습, 검증, 재발 방지로 이어진 사례"
+    ],
+    "source": "public-web-behavioral-source-scan",
+    "publicSafe": true,
+    "positionFitHint": "압박 질문, 기술-인성 혼합 면접, 성장 가능성을 확인할 때 선별한다.",
+    "normalizedFrom": "개발자 면접 회고에서 반복된 질문 의도 파악, 모르는 내용 복습, 답변을 찾아가는 태도를 범용 질문으로 정규화",
+    "topic": "unknown-question-recovery",
+    "tags": [
+      "learning",
+      "self-awareness",
+      "pressure",
+      "growth"
+    ],
+    "followUps": [
+      "모르는 내용을 인정하는 것과 무책임해 보이는 것의 차이는 무엇이라고 생각하나요?",
+      "그 이후 같은 약점을 어떻게 추적했나요?"
+    ]
+  },
+  {
+    "id": "behavioral-024",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "업무 강도나 역할 범위가 예상과 달랐던 상황에서 어떻게 적응했는지 설명해 주세요.",
+    "intent": "업무 압박, 역할 변화, 스트레스 상황에서의 적응 방식을 확인한다.",
+    "answerSignals": [
+      "예상과 달랐던 조건과 영향 범위를 구체적으로 설명",
+      "우선순위 조정, 커뮤니케이션, 회복 루틴 등 대응 행동 제시",
+      "성과 유지나 번아웃 방지, 협업 안정화 결과"
+    ],
+    "source": "public-web-behavioral-source-scan",
+    "publicSafe": true,
+    "positionFitHint": "업무 속도와 책임 범위가 큰 조직에서 적응 가능성을 확인할 때 선별한다.",
+    "normalizedFrom": "업무량, 스트레스 관리, 역할 범위 수용 질문을 업무 압박 적응 경험으로 정규화",
+    "topic": "workload-role-adaptation",
+    "tags": [
+      "workload",
+      "stress-management",
+      "adaptability",
+      "role-change"
+    ],
+    "followUps": [
+      "적응 과정에서 주변에 어떤 도움을 요청했나요?",
+      "업무 강도를 버티는 것과 지속 가능하게 일하는 것의 차이는 무엇인가요?"
+    ]
+  },
+  {
+    "id": "behavioral-025",
+    "category": "behavioral",
+    "difficulty": "intermediate",
+    "question": "프로젝트에서 가장 중요하게 여긴 기준과 그 기준을 지키기 위해 한 행동을 말씀해 주세요.",
+    "intent": "본인이 일에서 중요하게 보는 가치와 실제 행동의 일관성을 확인한다.",
+    "answerSignals": [
+      "프로젝트 목표와 본인이 중요하게 본 기준을 연결",
+      "그 기준을 지키기 위해 포기하거나 조율한 선택 설명",
+      "결과와 함께 기준이 적절했는지 회고"
+    ],
+    "source": "public-web-behavioral-source-scan",
+    "publicSafe": true,
+    "positionFitHint": "프로젝트 경험을 통해 가치관, 품질 기준, 협업 태도를 확인할 때 선별한다.",
+    "normalizedFrom": "프로젝트에서 중요하게 여긴 부분, 기술적 도전, 역할 수행 질문을 가치 기준 검증 질문으로 정규화",
+    "topic": "project-value-standard",
+    "tags": [
+      "project",
+      "values",
+      "quality",
+      "ownership"
+    ],
+    "followUps": [
+      "그 기준 때문에 속도나 범위를 포기한 적이 있나요?",
+      "팀 기준과 본인 기준이 달랐을 때 어떻게 맞췄나요?"
+    ]
+  }
+]
