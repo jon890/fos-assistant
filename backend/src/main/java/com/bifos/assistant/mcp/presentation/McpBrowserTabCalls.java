@@ -25,11 +25,12 @@ public class McpBrowserTabCalls {
     static final String TABS = McpBrowserTabTools.TABS;
     static final String CLOSE = McpBrowserTabTools.CLOSE;
     static final String OPEN = McpBrowserTabTools.OPEN;
+    static final String READ = McpBrowserTabTools.READ;
     /**
-     * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록은 읽기이고 닫기와 열기는 카드만 띄운다
+     * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록과 읽기는 화면을 바꾸지 않고 닫기와 열기는 카드만 띄운다
      * (ADR-20261128 / agent-browser).
      */
-    static final Set<String> NAMES = Set.of(TABS, CLOSE, OPEN);
+    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN);
     private static final int MAX_TAB_ID = 64;
     private final McpBrowserTabTools tools;
 
@@ -49,6 +50,22 @@ public class McpBrowserTabCalls {
 
     Map<String, Object> open(McpCaller caller, JsonNode id, JsonNode arguments) {
         return url(arguments).map(url -> response(id, tools.open(caller, url))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
+        return tabId(arguments).map(tab -> response(id, tools.read(caller, tab))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    /** {@code tab_id} 는 {@value #MAX_TAB_ID} 자까지의 비지 않은 글 하나다. */
+    static Optional<String> tabId(JsonNode arguments) {
+        JsonNode value = arguments.get("tab_id");
+        if (arguments.size() != 1 || value == null || !value.isString() || value.asString().isBlank()
+            || value.asString().length() > MAX_TAB_ID) {
+            return Optional.empty();
+        }
+        return Optional.of(value.asString().strip());
     }
 
 
