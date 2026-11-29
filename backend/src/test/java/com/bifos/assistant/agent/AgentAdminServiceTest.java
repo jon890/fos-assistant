@@ -1,5 +1,13 @@
 package com.bifos.assistant.agent;
 
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
+import com.bifos.assistant.runtime.application.port.AgentRuntime;
+import com.bifos.assistant.agent.application.AgentRuntimeSetting;
+import com.bifos.assistant.quality.application.EvaluationUserService;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,7 +32,6 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +42,10 @@ import org.junit.jupiter.api.Test;
 /** 관리자가 에이전트를 등록하고 고치는 유스케이스의 결과와 검사 순서를 본다. */
 class AgentAdminServiceTest {
 
+    private static final Long ADMIN_ID = 1L;
+
+    private static final CurrentUser ADMIN = new CurrentUser(ADMIN_ID, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
+
     private static final String API_BASE_URL = "http://127.0.0.1:2/p/group";
 
     private final AgentRepository agents = mock(AgentRepository.class);
@@ -43,12 +54,17 @@ class AgentAdminServiceTest {
     private final AgentEndpointProbe endpointProbe = mock(AgentEndpointProbe.class);
     private final AgentConnectorBindings connectorBindings = mock(AgentConnectorBindings.class);
 
-    private final AgentAdminService service = new AgentAdminService(agents, users, lifecycle, endpointProbe, connectorBindings);
+    private final AgentRuntime zeroclaw = mock(AgentRuntime.class);
+    private final EvaluationUserService evaluationUsers = mock(EvaluationUserService.class);
+
+    private AgentAdminService service;
 
 
     @BeforeEach
     void setUp() {
         when(agents.save(any(Agent.class))).thenAnswer(call -> call.getArgument(0));
+        when(zeroclaw.kind()).thenReturn(RuntimeKind.ZEROCLAW);
+        service = serviceWith(List.of(zeroclaw));
     }
 
 
@@ -185,6 +201,108 @@ class AgentAdminServiceTest {
         assertThat(saved.enabled()).isFalse();
         assertThat(saved.ownerUserId()).isEqualTo(1L);
         verify(agents).save(agent);
+    }
+
+
+    @Test
+    @DisplayName("관리자 자신의 비공개 에이전트는 런타임을 바꾼다")
+    void changesRuntimeOfAdminOwnedPrivateAgent() {
+        Agent agent = privateAgent(ADMIN_ID);
+
+        Agent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "ZEROCLAW"));
+
+        assertThat(saved.runtime()).isEqualTo(RuntimeKind.ZEROCLAW);
+        verify(agents).save(agent);
+    }
+
+
+    @Test
+    @DisplayName("평가 전용 사용자의 비공개 에이전트는 런타임을 바꾼다")
+    void changesRuntimeOfEvaluationOwnedAgent() {
+        privateAgent(7L);
+        when(evaluationUsers.idIn(ADMIN.groupId())).thenReturn(Optional.of(7L));
+
+        Agent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "ZEROCLAW"));
+
+        assertThat(saved.runtime()).isEqualTo(RuntimeKind.ZEROCLAW);
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 에이전트는 런타임을 바꾸지 못하고 값이 그대로다")
+    void rejectsRuntimeChangeOfAnotherUsersAgent() {
+        Agent agent = privateAgent(7L);
+        when(evaluationUsers.idIn(ADMIN.groupId())).thenReturn(Optional.of(8L));
+
+        assertRuntimeRejected(runtimeUpdate(AgentVisibility.PRIVATE, "ZEROCLAW"));
+        assertThat(agent.runtime()).isEqualTo(RuntimeKind.HERMES);
+    }
+
+
+    @Test
+    @DisplayName("그룹 공개 에이전트는 런타임을 바꾸지 못한다")
+    void rejectsRuntimeChangeOfGroupAgent() {
+        Agent agent = privateAgent(ADMIN_ID);
+
+        assertRuntimeRejected(runtimeUpdate(AgentVisibility.GROUP, "ZEROCLAW"));
+        assertThat(agent.runtime()).isEqualTo(RuntimeKind.HERMES);
+    }
+
+
+    @Test
+    @DisplayName("새 런타임의 에이전트는 런타임을 건드리지 않는 수정으로도 그룹에 공개하지 못한다")
+    void rejectsPublishingAgentOnAnotherRuntime() {
+        Agent agent = privateAgent(ADMIN_ID);
+        agent.changeRuntime(RuntimeKind.ZEROCLAW);
+
+        assertRuntimeRejected(runtimeUpdate(AgentVisibility.GROUP, null));
+    }
+
+
+    @Test
+    @DisplayName("모르는 런타임 이름은 VALIDATION FAILED 로 거절한다")
+    void rejectsUnknownRuntimeName() {
+        privateAgent(ADMIN_ID);
+
+        assertThatThrownBy(() -> service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "nanobot")))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.VALIDATION_FAILED);
+    }
+
+
+    @Test
+    @DisplayName("서버 설정에서 꺼 둔 런타임은 고르지 못하고 Hermes 로 되돌리기는 된다")
+    void rejectsTurnedOffRuntimeButAllowsHermes() {
+        service = serviceWith(List.of());
+        Agent agent = privateAgent(ADMIN_ID);
+
+        assertRuntimeRejected(runtimeUpdate(AgentVisibility.PRIVATE, "ZEROCLAW"));
+
+        agent.changeRuntime(RuntimeKind.ZEROCLAW);
+        Agent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "HERMES"));
+        assertThat(saved.runtime()).isEqualTo(RuntimeKind.HERMES);
+    }
+
+
+    private void assertRuntimeRejected(AgentUpdateCommand command) {
+        assertThatThrownBy(() -> service.update("dad", command))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.AGENT_RUNTIME_NOT_ALLOWED);
+        verify(agents, never()).save(any(Agent.class));
+    }
+
+
+    private static AgentUpdateCommand runtimeUpdate(AgentVisibility visibility, String runtime) {
+        return new AgentUpdateCommand(true, visibility, null, null, null, runtime, ADMIN);
+    }
+
+
+    private AgentAdminService serviceWith(List<AgentRuntime> runtimes) {
+        return new AgentAdminService(
+            agents, users, lifecycle, endpointProbe, connectorBindings,
+            new AgentRuntimeSetting(new AgentRuntimes(runtimes)), evaluationUsers);
     }
 
 

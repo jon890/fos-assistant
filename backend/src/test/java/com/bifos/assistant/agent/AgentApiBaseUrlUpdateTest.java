@@ -1,5 +1,8 @@
 package com.bifos.assistant.agent;
 
+import com.bifos.assistant.agent.application.AgentRuntimeSetting;
+import com.bifos.assistant.quality.application.EvaluationUserService;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -80,7 +83,9 @@ class AgentApiBaseUrlUpdateTest {
             users,
             lifecycle,
             endpointProbe,
-            mock(AgentConnectorBindings.class)),
+            mock(AgentConnectorBindings.class),
+            new AgentRuntimeSetting(new AgentRuntimes(List.of())),
+            mock(EvaluationUserService.class)),
         currentUser);
 
     private Agent agent;

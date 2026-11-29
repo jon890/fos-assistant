@@ -34,13 +34,22 @@ public final class AgentAdminDtos {
      * 주소를 지우면 안 되기 때문이다
      * @param proactiveCheckWritesAllowed 「먼저 살펴보기에 쓰기 도구 허용」. 비어 있으면 지금 값을 그대로 둔다. 같은
      * 까닭이다(ADR-082)
+     * @param runtime 새 런타임의 이름. 비어 있으면 지금 값을 그대로 둔다
      */
     public record UpdateAgentRequest(
         @NotNull Boolean enabled,
         @NotNull AgentVisibility visibility,
         String ownerEmail,
         String apiBaseUrl,
-        Boolean proactiveCheckWritesAllowed) {
+        Boolean proactiveCheckWritesAllowed,
+        String runtime) {
+
+        /** 런타임을 건드리지 않는 수정이다. */
+        public UpdateAgentRequest(
+            Boolean enabled, AgentVisibility visibility, String ownerEmail, String apiBaseUrl,
+            Boolean proactiveCheckWritesAllowed) {
+            this(enabled, visibility, ownerEmail, apiBaseUrl, proactiveCheckWritesAllowed, null);
+        }
     }
 
     /**
@@ -53,6 +62,7 @@ public final class AgentAdminDtos {
      * @param description 한 줄 소개. 관리자 영역 상세가 남의 비공개 에이전트의 소개를 이 값으로 그린다. 없으면 null
      * @param icon 아이콘. 없으면 null
      * @param color 색 이름. 없으면 null
+     * @param runtime 이 에이전트의 새 실행이 도는 런타임. 관리자 전용 값이라 사용자 응답에는 넣지 않는다
      */
     public record AdminAgentView(
         Long id,
@@ -68,7 +78,8 @@ public final class AgentAdminDtos {
         boolean proactiveCheckWritesAllowed,
         String description,
         String icon,
-        String color) {
+        String color,
+        String runtime) {
         static AdminAgentView from(Agent agent) {
             return new AdminAgentView(
                 agent.id(),
@@ -84,7 +95,8 @@ public final class AgentAdminDtos {
                 agent.proactiveCheckWritesAllowed(),
                 agent.description(),
                 agent.icon(),
-                agent.color() == null ? null : agent.color().name());
+                agent.color() == null ? null : agent.color().name(),
+                agent.runtimeName());
         }
     }
 }
