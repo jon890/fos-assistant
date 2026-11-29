@@ -3,13 +3,10 @@ import { resolve } from "node:path";
 
 /**
  * 커리어 Backend 를 NestJS 로 옮길 때 남긴 HTTP 계약 기록을 저장 모듈에 다시 돌린다.
- * 기록은 고치지 않는다. 기록 뒤에 달라진 계약만 아래 보정으로 반영한다
- * (`services/career-backend/test/support/legacy-contract.ts` 와 같은 규칙).
+ * 기록은 고치지 않는다. 기록 뒤에 달라진 계약만 아래 보정으로 반영한다.
+ * 기록은 fos-agents 의 커리어 Backend 테스트 자료에서 이 파일 옆으로 옮겼다.
  */
-const capturePath = resolve(
-  import.meta.dir,
-  "../../../../services/career-backend/test/fixtures/legacy-contract/cases.json",
-);
+const capturePath = resolve(import.meta.dir, "legacy-contract-cases.json");
 
 export type LegacyRequest = {
   method: string;
