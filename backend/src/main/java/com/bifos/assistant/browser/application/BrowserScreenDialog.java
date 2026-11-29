@@ -47,6 +47,6 @@ final class BrowserScreenDialog {
             "type",
             params.path("type").asString("alert"),
             "message",
-            message.length() > MAX_MESSAGE ? message.substring(0, MAX_MESSAGE) : message);
+            PageReadScript.clip(message, MAX_MESSAGE));
     }
 }
