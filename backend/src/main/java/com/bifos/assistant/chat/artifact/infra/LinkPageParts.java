@@ -1,8 +1,5 @@
 package com.bifos.assistant.chat.artifact.infra;
 
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
