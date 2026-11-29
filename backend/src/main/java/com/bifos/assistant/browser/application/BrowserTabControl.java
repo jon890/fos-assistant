@@ -52,6 +52,8 @@ public class BrowserTabControl {
     /** 0 으로 시작하지 않는 네 마디 십진 IPv4 표기다. */
     private static final Pattern IPV4 = Pattern.compile("^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$");
     /** 마디가 모두 숫자나 0x 16진수인 호스트다. 브라우저가 IP 로 읽는다. */
+    /** 받는 호스트 모양이다. 괄호 든 IPv6 이거나 소문자 ASCII 이름이다. */
+    private static final Pattern HOST = Pattern.compile("^(\\[[0-9a-f:.]+]|[a-z0-9._-]+)$");
     private static final Pattern NUMERIC = Pattern.compile("^(0x[0-9a-f]*|[0-9]+)(\\.(0x[0-9a-f]*|[0-9]+))*$");
 
     private final UserBrowserRepository repository;
@@ -246,17 +248,18 @@ public class BrowserTabControl {
     /**
      * 사람이 보는 웹 주소인지 본다. {@code http}, {@code https} 이고, 브라우저 망 안이나 그 기계를 가리키는 주소(localhost, 점 없는 호스트,
      * loopback·사설·link-local IP)가 아니어야 한다. 이름 풀이는 하지 않는다. 막는 사이트는 {@link BlockedSites} 가 따로 본다.
+     *
+     * <p>{@code URI} 로 읽지 않는다. Chrome 은 쿼리의 {@code |} 같은 글자를 그대로 두고 열어, {@code URI} 로 읽으면 공개 페이지를 읽지
+     * 못한다. 호스트는 {@link BlockedSites#host} 로 꺼내고 ASCII 글자, 숫자, 점, 하이픈, 밑줄과 괄호 든 IPv6 만 받는다. {@code %} 로 숨긴
+     * 숫자 꼴 호스트를 Chrome 이 풀어 내부 주소로 가는 길을 막는다.
      */
     public static void requireWebAddress(String url) {
-        URI uri;
-        try {
-            uri = url == null ? null : URI.create(url.strip());
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("browser tab url is not valid", ex);
-        }
-        String scheme = uri == null || uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        String host = uri == null || uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
-        if (!("http".equals(scheme) || "https".equals(scheme)) || host.isEmpty() || internalHost(host)) {
+        String address = url == null ? "" : url.strip();
+        int separator = address.indexOf("://");
+        String scheme = separator < 0 ? "" : address.substring(0, separator).toLowerCase(Locale.ROOT);
+        String host = BlockedSites.host(address);
+        if (!("http".equals(scheme) || "https".equals(scheme)) || address.chars().anyMatch(c -> c < 0x21 || c == 0x7f)
+            || !HOST.matcher(host).matches() || internalHost(host)) {
             throw new IllegalArgumentException("browser tab url is not a public web address");
         }
     }

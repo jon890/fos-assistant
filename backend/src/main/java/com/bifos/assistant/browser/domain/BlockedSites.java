@@ -68,7 +68,9 @@ public final class BlockedSites {
         }
         String authority = rest.substring(0, end);
         String host = authority.substring(authority.lastIndexOf('@') + 1);
-        if (!host.startsWith("[") && host.indexOf(':') >= 0) {
+        if (host.startsWith("[")) {
+            host = host.indexOf(']') > 0 ? host.substring(0, host.indexOf(']') + 1) : host;
+        } else if (host.indexOf(':') >= 0) {
             host = host.substring(0, host.indexOf(':'));
         }
         return host.toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");

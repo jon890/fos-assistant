@@ -159,12 +159,16 @@ class BrowserTabControlTest {
         for (String url : List.of("file:///etc/passwd", "javascript:alert(1)", "http://localhost:8080/", "http://intranet/",
             "http://127.0.0.1/", "http://10.0.0.5/", "http://192.168.1.1/", "http://169.254.169.254/latest", "http://[::1]/",
             "http://[fd00::1]/", "http://printer.local/", "http://localhost./", "http://metadata.google.internal./",
-            "http://0x7f.0.0.1/", "http://0177.0.0.1/", "http://2130706433/", "http://127.1/", "")) {
+            "http://0x7f.0.0.1/", "http://0177.0.0.1/", "http://2130706433/", "http://127.1/", "http://169.254.169%2e254/",
+            "http://%6c%6f%63%61%6c%68%6f%73%74/", "http://example.com@127.0.0.1/", "http://[::1]:8080/", "http:///path",
+            "https://exa mple.com/", "")) {
             assertThatThrownBy(() -> control.open(OWNER, url)).as(url).isInstanceOf(IllegalArgumentException.class);
         }
         verify(browsers, never()).ensureRunning(anyLong());
         BrowserTabControl.requireWebAddress("http://8.8.8.8/");
         BrowserTabControl.requireWebAddress("https://www.example.com./path");
+        BrowserTabControl.requireWebAddress("https://example.com/?filter=a|b&q={x}");
+        BrowserTabControl.requireWebAddress("https://user@www.example.com:8443/a");
     }
 
 
@@ -273,6 +277,16 @@ class BrowserTabControlTest {
 
         assertThat(read.status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
         assertThat(read.text()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("쿼리에 URI 가 읽지 못하는 글자가 든 공개 페이지도 읽는다")
+    void readsPublicPageWithUnusualQuery() {
+        ownerCdp.pages.add(new CdpTarget("A6", "검색", "https://shop.example.com/?filter=a|b"));
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "https://shop.example.com/?filter=a|b"));
+
+        assertThat(control.read(OWNER, "A6").status()).isEqualTo(PageReadStatus.OK);
     }
 
 
