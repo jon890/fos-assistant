@@ -19,6 +19,7 @@ import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.domain.type.TaskKind;
+import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.infra.TaskRepository;
@@ -26,8 +27,10 @@ import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -72,6 +75,9 @@ class BriefingSchedulesTest {
 
     @Autowired
     TransactionTemplate transactions;
+
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
 
     private CurrentUser owner;
 
@@ -170,6 +176,39 @@ class BriefingSchedulesTest {
             .isEqualTo(TaskRunStatus.QUEUED);
         assertThat(runs.countRecentExcludingKind(owner.id(), NOW.minusSeconds(86_400), TaskRunStatus.SKIPPED, TaskKind.BRIEFING))
             .isEqualTo(48);
+    }
+
+
+    @Test
+    @DisplayName("첫 로그인처럼 사용자 저장 트랜잭션 안에서 부르면 커밋 뒤 새 트랜잭션에서 줄을 만든다")
+    void ensuresAfterCommit() throws InterruptedException {
+        transactions.executeWithoutResult(status -> {
+            briefings.ensureAfterCommit(owner.id());
+            assertThat(briefingsOf(owner.id())).as("커밋 전에는 만들지 않는다").isEmpty();
+        });
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(briefingsOf(owner.id())).singleElement().extracting(Task::state).isEqualTo(TaskState.ACTIVE);
+    }
+
+
+    @Test
+    @DisplayName("끈 브리핑은 7시 tick 에 발화 줄을 만들지 않고, 놓친 7시는 MISSED 로 건너뛴다")
+    void pausedDoesNotFireAndMissedIsSkipped() {
+        briefings.update(owner, false, "07:00");
+        clock.set(Instant.parse("2026-11-30T22:00:30Z"));
+        firing.fireDue(clock.instant());
+        assertThat(runs.findAll()).isEmpty();
+
+        briefings.update(owner, true, "07:00");
+        // 다음 07:00(2026-12-01T22:00Z)보다 30분 늦게 서버가 돈다.
+        clock.set(Instant.parse("2026-12-01T22:30:00Z"));
+        firing.fireDue(clock.instant());
+
+        assertThat(runs.findAll()).singleElement().satisfies(run -> {
+            assertThat(run.status()).isEqualTo(TaskRunStatus.SKIPPED);
+            assertThat(run.reason()).isEqualTo(TaskRunReason.MISSED);
+        });
     }
 
 

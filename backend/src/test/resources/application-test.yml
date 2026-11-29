@@ -140,8 +140,8 @@ assistant:
   task:
     # 검사가 뜰 때마다 발화기가 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
     dispatch-cron: "-"
-    # 검사가 뜰 때마다 모든 사용자에게 아침 브리핑 줄을 만들지 않게 끈다
-    briefing-ensure-on-start: false
+    # 검사가 뜰 때와 첫 로그인마다 아침 브리핑 줄을 만들지 않게 끈다. 사용자를 지우는 검사가 브리핑 줄에 막히지 않게 한다. 검사는 그 메서드를 직접 부른다
+    briefing-auto-create: false
   event-watch:
     # 검사가 뜰 때마다 사건 감지 확인이 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
     check-cron: "-"

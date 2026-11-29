@@ -68,8 +68,24 @@ public class BriefingSchedules implements FirstSignInListener {
     /** 첫 로그인의 사용자 저장이 커밋된 뒤 브리핑 줄을 만든다. 실패해도 로그인을 막지 않는다. 다음 기동이 다시 만든다. */
     @Override
     public void onUserCreated(AppUser created, String email) {
-        Long userId = created.id();
-        Runnable work = () -> ensureQuietly(userId);
+        if (properties.briefingAutoCreate()) {
+            ensureAfterCommit(created.id());
+        }
+    }
+
+
+    /**
+     * 지금 트랜잭션이 커밋된 뒤 백그라운드 작업의 새 트랜잭션에서 그 사용자의 브리핑 줄을 만든다. 트랜잭션이 없으면 곧바로 띄운다. 커밋 뒤 콜백
+     * 안에서는 끝난 트랜잭션에 참여하게 되므로 그 자리에서 쓰지 않는다.
+     */
+    public void ensureAfterCommit(Long userId) {
+        Runnable work = () -> {
+            try {
+                backgroundTasks.start("briefing-first-" + userId, () -> ensureQuietly(userId));
+            } catch (RuntimeException ex) {
+                log.warn("아침 브리핑 줄을 만드는 작업을 띄우지 못했다 userId={}", userId, ex);
+            }
+        };
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             work.run();
             return;
@@ -86,7 +102,7 @@ public class BriefingSchedules implements FirstSignInListener {
     /** 기동 직후 한 번, 브리핑 줄이 없는 사용자에게 만든다. 기동을 막지 않게 백그라운드에서 돈다. */
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {
-        if (!properties.briefingEnsureOnStart()) {
+        if (!properties.briefingAutoCreate()) {
             return;
         }
         try {

@@ -29,9 +29,4 @@ public enum CheckTrigger {
         return this != BRIEFING;
     }
 
-
-    /** 안전 목록 밖의 도구를 fos-ctx 의 도구 판정으로 막는 트리인가. 사건 실행과 아침 브리핑이다. */
-    public boolean toolGuarded() {
-        return this == EVENT || this == BRIEFING;
-    }
 }

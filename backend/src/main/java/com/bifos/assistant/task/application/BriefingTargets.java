@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
  *
  * <ul>
  * <li>기본 비서가 없다: {@code AGENT_UNAVAILABLE}
- * <li>기본 비서의 profile 에 판정 plugin 이 없거나 읽지 못했다: {@code BLOCKED}. 위험한 도구를 막을 수 없다
+ * <li>기본 비서의 profile 에 판정 plugin 이 없거나 읽지 못했다, 또는 살펴보기를 설정으로 껐다: {@code BLOCKED}. 위험한 도구를 막을 수 없다
  * <li>판정 plugin 을 확인했고 준비된 연결이 붙은 자기 전문 에이전트가 없다: {@code NO_CONNECTIONS}. 대화와 푸시를 남기지 않는다
  * </ul>
  */
@@ -76,7 +76,8 @@ class BriefingTargets {
             if (ex.code() == ErrorCode.USER_BUSY || ex.code() == ErrorCode.CONVERSATION_BUSY) {
                 return false;
             }
-            skip.accept(TaskRunReason.AGENT_UNAVAILABLE);
+            // 살펴보기를 꺼 둔 설정은 에이전트 탓이 아니다. 나머지 거절(에이전트 꺼짐, 지움)은 에이전트를 쓸 수 없는 것이다.
+            skip.accept(ex.code() == ErrorCode.PROACTIVE_CHECK_UNAVAILABLE ? TaskRunReason.BLOCKED : TaskRunReason.AGENT_UNAVAILABLE);
             return false;
         }
         return true;

@@ -13,6 +13,8 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
@@ -29,8 +31,10 @@ import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +78,9 @@ class BriefingRunTest extends EventWatchTestSupport {
     @Autowired
     HermesRunEventStream eventStream;
 
+    @Autowired
+    TurnCancellation turns;
+
     private Agent primary;
     private Task task;
 
@@ -112,6 +119,7 @@ class BriefingRunTest extends EventWatchTestSupport {
                 .satisfies(row -> {
                     assertThat(row.get("KIND")).isEqualTo("MORNING_BRIEFING");
                     assertThat(row.get("BODY")).as("정한 글이고 모델 답을 넣지 않는다").isEqualTo("오늘 아침 브리핑이 도착했어요");
+                    assertThat(UuidBytes.uuid((byte[])row.get("TARGET_PUBLIC_ID"))).as("누르면 기본 대화").isEqualTo(room.publicId());
                 });
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.input()).contains(agent.code()).doesNotContain(primary.code() + ",");
@@ -226,6 +234,30 @@ class BriefingRunTest extends EventWatchTestSupport {
 
 
     @Test
+    @DisplayName("7시에 기본 대화의 답이 돌고 있으면 발화가 QUEUED 로 남고, 그 답이 끝난 뒤 tick 에서 돈다")
+    void waitsForRunningTurn() throws InterruptedException {
+        answerWith(BRIEFING);
+        Conversation room = rooms.findOrCreate(user);
+        clock.set(SEVEN);
+        TaskRun run = runs.save(TaskRun.queued(task.id(), user.id(), SEVEN, SEVEN));
+        TurnHandle busy = turns.open(user.id(), room.id());
+        try {
+            starter.startQueued(SEVEN);
+            assertThat(runs.findById(run.id()).orElseThrow().status()).isEqualTo(TaskRunStatus.QUEUED);
+        } finally {
+            turns.close(busy);
+        }
+
+        starter.startQueued(SEVEN.plusSeconds(30));
+        awaitIdle();
+        starter.startQueued(SEVEN.plusSeconds(31));
+
+        assertThat(runs.findById(run.id()).orElseThrow().status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).extracting(ChatMessage::content).contains(BRIEFING);
+    }
+
+
+    @Test
     @DisplayName("열지 않은 앞 브리핑이 있어도 다음 날 브리핑이 돈다")
     void unreadBriefingDoesNotSkip() throws InterruptedException {
         answerWith(BRIEFING);
@@ -251,5 +283,14 @@ class BriefingRunTest extends EventWatchTestSupport {
 
     private void answerWith(String output) {
         stub().willAnswer(command -> answer(output));
+    }
+
+
+    /** 저장소의 {@code BINARY(16)} 공개 식별자를 읽는다. */
+    private static final class UuidBytes {
+        static UUID uuid(byte[] bytes) {
+            ByteBuffer buffer = ByteBuffer.wrap(bytes);
+            return new UUID(buffer.getLong(), buffer.getLong());
+        }
     }
 }

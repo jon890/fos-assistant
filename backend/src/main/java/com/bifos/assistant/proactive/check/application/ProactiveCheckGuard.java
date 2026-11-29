@@ -12,6 +12,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import java.util.Collection;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -53,15 +54,6 @@ public class ProactiveCheckGuard {
     }
 
 
-    /**
-     * 도구 판정이 안전 목록 밖의 도구를 막는 트리인가. 사건 살펴보기와 아침 브리핑이다. 브리핑은 기본 대화에서 돌고 맡은 전문 에이전트의 session 도 같은
-     * 트리로 풀린다.
-     */
-    public boolean isGuardedTree(AgentExecution execution) {
-        return isEventTree(execution) || isBriefingTree(execution);
-    }
-
-
     /** 그 profile 의 에이전트로 도는 사건 살펴보기나 아침 브리핑이 있는가. 도구 판정이 풀지 못한 session 을 그동안만 막는다. */
     public boolean eventRunningOn(String profileName) {
         return checks.existsOnProfile(profileName, CheckTrigger.EVENT, CheckStatus.RUNNING)
@@ -70,12 +62,13 @@ public class ProactiveCheckGuard {
 
 
     /**
-     * 아침 브리핑 트리에서 그 에이전트에게 맡겨도 되는가. 기본 비서가 아닌(트리 루트의 에이전트와 다른) 에이전트이고 그 profile 에 판정 plugin 이 있어야
+     * 아침 브리핑 트리에서 그 에이전트에게 맡겨도 되는가. 요청자가 주인이고 기본 비서가 아닌(트리 루트의 에이전트와 다른) 에이전트이고 그 profile 에 판정 plugin 이 있어야
      * 한다. 맡은 실행의 위험한 도구는 그 판정이 막는다. 설치 상태를 읽지 못하면 맡기지 않는다.
      */
     public boolean briefingDelegateAllowed(AgentExecution origin, Agent target) {
         Optional<ProactiveCheck> check = checkOf(origin);
-        if (check.isEmpty() || check.get().trigger() != CheckTrigger.BRIEFING || check.get().agentId().equals(target.id())) {
+        if (check.isEmpty() || check.get().trigger() != CheckTrigger.BRIEFING || check.get().agentId().equals(target.id())
+            || !Objects.equals(target.ownerUserId(), check.get().userId())) {
             return false;
         }
         try {

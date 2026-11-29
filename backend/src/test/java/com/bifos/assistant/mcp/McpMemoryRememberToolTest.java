@@ -603,7 +603,20 @@ class McpMemoryRememberToolTest {
     void proposesAfterBriefingThatReadMail() throws Exception {
         askedInThisTurn();
         AgentExecution briefing = briefing(otherRootRun("run-briefing-mail"));
-        toolStarted(briefing.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__read_message");
+        AgentExecution delegated = executions.save(AgentExecution.builder()
+            .userId(dad.id())
+            .agentId(dadRun.agentId())
+            .conversationId(conversation.id())
+            .parentExecutionId(briefing.id())
+            .rootExecutionId(briefing.id())
+            .profileName(PROFILE)
+            .hermesSessionId(McpCallSigner.newRoot())
+            .hermesRunId("run-briefing-child")
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(Instant.now())
+            .build());
+        toolStarted(delegated.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__read_message");
 
         assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).isEqualTo(PROPOSED);
     }

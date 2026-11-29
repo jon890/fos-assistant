@@ -105,9 +105,7 @@ class ChatTurnRunner {
         try {
             // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문
             // 앞까지다.
-            String room = roomLead(user, routed, intent);
-            // 살펴보기 turn 의 입력은 Control Plane 이 정한 글이라 사용자 메시지 머리를 붙이지 않는다.
-            String lead = intent instanceof TurnIntent.ProactiveCheck ? room : leadOf(room, mentionInputs.lead(conversation, intent));
+            String lead = leadOf(roomLead(user, routed, intent), mentionInputs.lead(conversation, intent));
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
             lead = carried.prependTo(lead);

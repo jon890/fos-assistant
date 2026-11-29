@@ -93,6 +93,10 @@ class AgentDelegationServiceTest {
     private static final int MAX_CHECK_DELEGATIONS = 2;
     /** 요청자의 커넥터 에이전트다. 살펴보기 트리에서 맡길 수 있는 유일한 곳이다. */
     private static final String CONNECTOR = "delegation-connector";
+    /** 판정 plugin 이 없는 요청자의 에이전트다. */
+    private static final String UNGUARDED = "delegation-unguarded";
+    /** 다른 사용자가 그룹에 연 에이전트다. */
+    private static final String SHARED = "delegation-shared";
     /** 다른 사용자의 비공개 에이전트다. */
     private static final String OTHER_CONNECTOR = "delegation-other-connector";
 
@@ -700,7 +704,13 @@ class AgentDelegationServiceTest {
         AgentExecution briefing = attachCheck(turn("fos-" + UUID.randomUUID()), CheckTrigger.BRIEFING, check -> {
         });
 
-        DelegationResult unguarded = delegateFrom(briefing, WORKER, "셸이 있을 수 있는 에이전트에 맡긴다");
+        connectorAgent(UNGUARDED, user.id());
+        AppUser other = users.save(AppUser.of(OTHER_EMAIL, "나", 1L, UserRole.MEMBER));
+        Agent shared = agents.save(Agent.of(SHARED, "그룹 에이전트", SHARED, "http://agent-runtime.test/p/" + SHARED, CostMode.API,
+            CredentialScope.DEDICATED, AgentVisibility.GROUP, other.id()));
+        when(installs.readToolGuard(shared.hermesProfile())).thenReturn(true);
+        DelegationResult unguarded = delegateFrom(briefing, UNGUARDED, "판정 plugin 이 없는 에이전트에 맡긴다");
+        DelegationResult othersAgent = delegateFrom(briefing, SHARED, "다른 사용자의 그룹 에이전트에 맡긴다");
         for (int i = 0; i <= MAX_CHECK_DELEGATIONS; i++) {
             String task = "메일 읽기 " + i;
             DelegationResult accepted = acceptedWithin(Duration.ofSeconds(5), () -> delegateFrom(briefing, CONNECTOR, task));
@@ -708,6 +718,7 @@ class AgentDelegationServiceTest {
         }
 
         assertThat(unguarded.failure()).isEqualTo(DelegationResult.Failure.CHECK_TARGET);
+        assertThat(othersAgent.failure()).as("요청자의 전문 에이전트만 맡는다").isEqualTo(DelegationResult.Failure.CHECK_TARGET);
         assertThat(executions.findByRootExecutionId(briefing.id())).hasSize(MAX_CHECK_DELEGATIONS + 1);
         assertThat(delegateFrom(checkTurn(), CONNECTOR, "다른 살펴보기 트리").failure())
             .as("브리핑이 아닌 살펴보기 트리는 그대로다")

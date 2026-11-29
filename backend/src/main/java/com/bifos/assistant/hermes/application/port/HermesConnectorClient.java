@@ -313,10 +313,11 @@ public interface HermesConnectorClient {
 
     /**
      * 그 profile 의 {@code fos-ctx} 가 사람이 없는 실행의 도구 판정을 하는 묶음인가(ADR-20261105 / event-watch). 대시보드의 판정은 profile 단위라
-     * 어느 플러그인과도 맞지 않는 이름으로 읽는다. 아침 브리핑이 기본 비서와 맡을 전문 에이전트의 profile 에서 본다.
+     * 어느 플러그인과도 맞지 않는 이름으로 읽는다. 정책 hook 도 함께 있어야 참이다. 아침 브리핑이 기본 비서와 맡을 전문 에이전트의 profile 에서 본다.
      */
     default boolean readToolGuard(String profile) {
-        return readConnector(profile, NO_CONNECTOR).toolGuard();
+        ConnectorState state = readConnector(profile, NO_CONNECTOR);
+        return state.toolGuard() && state.policyHook();
     }
 
 
