@@ -223,6 +223,37 @@ class DelegatedTaskStopTest {
 
 
     @Test
+    @DisplayName("맡긴 실행이 먼저 끝나고 그 손자만 돌면 그만두기가 손자를 멈추고 카드가 그만둠이 된다")
+    void stopsRunningGrandchildOfFinishedDelegation() throws Exception {
+        AgentExecution shopping = finished(row(origin, ExecutionStatus.RUNNING, clock.instant().minusSeconds(100)));
+        CountDownLatch awaiting = holdUntilStopped();
+        AgentExecution grandchild = delegateFrom(shopping, "가격 비교");
+        await(awaiting);
+        assertThat(onlyCard().state()).isEqualTo(TaskCardState.RUNNING);
+
+        assertThat(stops.stop(user(), conversation.id(), shopping.id()).result()).isEqualTo(TaskStopResult.STOPPED);
+
+        assertThat(awaitFinished(grandchild.id()).status()).isEqualTo(ExecutionStatus.CANCELLED);
+        assertThat(onlyCard().state()).isEqualTo(TaskCardState.STOPPED);
+    }
+
+
+    @Test
+    @DisplayName("실행은 끝났고 기다리는 승인만 남은 카드를 그만두면 승인이 거절되고 카드가 끝남이 아니라 그만둠으로 남는다")
+    void approvalOnlyCardStaysStopped() {
+        AgentExecution shopping = finished(row(origin, ExecutionStatus.RUNNING, clock.instant().minusSeconds(100)));
+        UUID approval = action(shopping, "PENDING", null);
+
+        TaskStopView view = stops.stop(user(), conversation.id(), shopping.id());
+
+        assertThat(view.result()).isEqualTo(TaskStopResult.STOPPED);
+        assertThat(status(approval)).isEqualTo("REJECTED");
+        assertThat(view.card().state()).isEqualTo(TaskCardState.STOPPED);
+        assertThat(onlyCard().state()).isEqualTo(TaskCardState.STOPPED);
+    }
+
+
+    @Test
     @DisplayName("승인한 실행이 도는 카드는 마무리하는 중이라는 답이고 승인, 넘기기, 실행이 그대로다")
     void approvedRunningChangesNothing() {
         AgentExecution shopping = row(origin, ExecutionStatus.RUNNING, clock.instant().minusSeconds(100));
@@ -406,9 +437,14 @@ class DelegatedTaskStopTest {
 
 
     private AgentExecution delegate(String task) {
+        return delegateFrom(origin, task);
+    }
+
+
+    private AgentExecution delegateFrom(AgentExecution from, String task) {
         String root = origin.hermesSessionId();
         DelegationResult result = delegations.delegate(
-            user(), origin, DelegationKey.of(CHIEF, root, root, "call_" + UUID.randomUUID()), WORKER, task);
+            user(), from, DelegationKey.of(CHIEF, root, root, "call_" + UUID.randomUUID()), WORKER, task);
         assertThat(result.accepted()).as("결과: %s", result).isTrue();
         return executions.findById(result.executionId()).orElseThrow();
     }

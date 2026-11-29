@@ -59,6 +59,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class ConnectorActionService {
+    /** 맡긴 일을 그만둬 시스템이 거절한 승인 줄의 까닭이다. 다른 까닭 값은 {@code ConnectorAction} 의 상수가 갖는다. */
+    public static final String TASK_STOPPED = "task_stopped";
+
     /** 만료한 승인 줄을 알리는 알림의 제목이다. 본문은 도구 제목이다. */
     static final String APPROVAL_EXPIRED_TITLE = ConnectorActionSignals.APPROVAL_EXPIRED_TITLE;
 

@@ -45,9 +45,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ConnectorActionLifecycle {
     private static final String EXECUTING_MESSAGE = "an approved action of this connection is still executing";
 
-    /** 맡긴 일을 그만둬 시스템이 거절한 줄의 까닭이다. 다른 까닭 값은 {@link ConnectorAction} 의 상수가 갖는다. */
-    public static final String TASK_STOPPED = "task_stopped";
-
     private final ConnectorActionRepository actions;
     private final ConnectorActionExecutionRepository contents;
     private final AppUserRepository users;
@@ -456,7 +453,7 @@ class ConnectorActionLifecycle {
             return -1;
         }
         List<ConnectorAction> pending = locked.stream().filter(action -> action.status() == ActionStatus.PENDING).toList();
-        pending.forEach(action -> action.refuse(TASK_STOPPED, now));
+        pending.forEach(action -> action.refuse(ConnectorActionService.TASK_STOPPED, now));
         signals.publishAfterCommit(actions.saveAll(pending));
         return pending.size();
     }

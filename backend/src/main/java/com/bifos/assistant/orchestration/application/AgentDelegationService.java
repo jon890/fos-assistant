@@ -23,14 +23,11 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -244,23 +241,17 @@ public class AgentDelegationService {
         if (top == null) {
             return;
         }
-        List<AgentExecution> tree = Stream.concat(Stream.of(top), executions.findByRootExecutionId(top.treeRootId()).stream())
-            .toList();
-        Set<Long> inside = new HashSet<>(Set.of(top.id()));
-        // 부모 사슬을 따라 내려간다. 한 바퀴에 더한 것이 없으면 멈추므로 사슬이 순환해도 끝난다.
-        for (boolean grew = true; grew;) {
-            grew = false;
-            for (AgentExecution execution : tree) {
-                if (execution.parentExecutionId() != null && inside.contains(execution.parentExecutionId())) {
-                    grew |= inside.add(execution.id());
-                }
-            }
+        // 중지 표시는 루트 잠금 안에서 켠다. 맡기기가 같은 잠금 안에서 줄을 만들고 부모의 표시를 보므로, 그 사이 생긴 자식도 빠지지 않는다.
+        List<AgentExecution> targets;
+        ReentrantLock lock = lockOf(top.treeRootId());
+        lock.lock();
+        try {
+            targets = DelegationRuns.runningUnder(top, executions.findByRootExecutionId(top.treeRootId()));
+            targets.forEach(runs::markStopping);
+        } finally {
+            lock.unlock();
         }
-        Set<Long> stopped = new HashSet<>();
-        tree.stream()
-            .filter(execution -> inside.contains(execution.id()) && execution.status() == ExecutionStatus.RUNNING)
-            .filter(execution -> stopped.add(execution.id()))
-            .forEach(runs::stopWithoutWaiting);
+        targets.forEach(runs::stopWithoutWaiting);
         RunningDelegation delegation = runs.find(top.id());
         if (delegation != null) {
             delegation.awaitEnded(STOP_WAIT);
@@ -334,6 +325,9 @@ public class AgentDelegationService {
             Optional<AgentExecution> existing = executions.findByDelegationKey(delegationKey.value());
             if (existing.isPresent()) {
                 return sameCall(user, origin, existing.get());
+            }
+            if (runs.stopping(origin)) {
+                return rejected(Failure.SUBMIT_FAILED, origin, "그만두는 중인 실행이 다시 맡기려 했다");
             }
             if (checkTree && !withinCheckLimit(origin, rootId)) {
                 return rejected(Failure.CHECK_LIMIT, origin, "살펴보기가 끝났거나 위임 상한에 닿았다");

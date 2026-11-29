@@ -271,10 +271,10 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 1. 카드의 기준 실행 줄을 쓰기 잠금으로 읽는다. 두 창의 그만두기가 여기서 줄을 선다
 2. 카드를 지금 상태 모델(`DelegatedTaskCards.task`)로 다시 만든다. 끝난 상태거나 멈추는 중 표시(아래)가 있으면 `ALREADY_ENDED`
 3. 카드의 승인 줄을 번호 순으로 잠근다(`ConnectorActionService.refusePendingOfTask`). `EXECUTING` 이 있으면 `APPROVED_RUNNING`
-4. 카드의 `PENDING` 승인 줄을 `REJECTED`(까닭 `task_stopped`, `ConnectorActionLifecycle.TASK_STOPPED`)로 닫는다. 알림 읽음과 `ConnectorActionChanged` 는 지금처럼 따라온다. `WAITING`(승인한 주문서 채우기가 사람 화면에서 기다림)은 바꾸지 않는다. 넘기기를 닫으면 이어 가지 않고 승인 기한이 끝낸다(지금 「사지 않을래요」 와 같다). `UNKNOWN`(실행했지만 결과를 모름)도 거절할 수 없어 그대로 두고, 그만두기를 막지 않는다
+4. 카드의 `PENDING` 승인 줄을 `REJECTED`(까닭 `task_stopped`, `ConnectorActionService.TASK_STOPPED`)로 닫는다. 알림 읽음과 `ConnectorActionChanged` 는 지금처럼 따라온다. `WAITING`(승인한 주문서 채우기가 사람 화면에서 기다림)은 바꾸지 않는다. 넘기기를 닫으면 이어 가지 않고 승인 기한이 끝낸다(지금 「사지 않을래요」 와 같다). `UNKNOWN`(실행했지만 결과를 모름)도 거절할 수 없어 그대로 두고, 그만두기를 막지 않는다
 5. 카드의 열린 넘기기를 닫은 까닭 `STOPPED` 로 닫고 남긴 탭도 놓는다(`releaseTab`). 그만두기는 이어 가는 글을 보내지 않아 탭을 놓을 쪽이 없다
-6. 거절한 승인, 닫은 넘기기, 도는 맡긴 실행, 도는 묶인 turn 이 모두 없으면 `ALREADY_ENDED` 다. 멈출 실행이 있으면 멈추는 중 표시를 넣는다
-7. 커밋한 뒤 카드의 도는 실행을 멈춘다. **멈추는 것은 그 카드의 실행과 그 자손, 「다 했어요」 로 이어 간 turn 뿐이다.** 같은 turn 이 둘을 맡기면 카드도 둘이라, 지금의 `stopRunningChildrenOf(rootExecutionId)`(루트 아래 맡긴 자식을 모두 멈춘다)와 `markTreeDelivered`(루트 아래를 상태와 상관없이 모두 전했다고 적는다)는 쓰지 않는다. 새 `AgentDelegationService.stopSubtree(executionId)` 가 카드의 기준 실행과 묶인 turn 이 바로 맡긴 실행에서 `parent_execution_id` 를 따라 내려간 도는 실행마다 중지를 보내고(`DelegationRuns.stopWithoutWaiting`, 서버가 다시 뜬 뒤 남은 실행은 Hermes 에 중지만 보낸다) 기준 실행이 끝나기를 `STOP_WAIT` 까지 기다린다
+6. 거절한 승인, 닫은 넘기기, 멈출 맡긴 실행과 그 아래(손자 포함)의 도는 실행, 도는 묶인 turn 이 모두 없으면 `ALREADY_ENDED` 다. 멈출 실행이 있으면 멈추는 중 표시를 넣는다
+7. 커밋한 뒤 카드의 도는 실행을 멈춘다. **멈추는 것은 그 카드의 실행과 그 자손, 「다 했어요」 로 이어 간 turn 뿐이다.** 같은 turn 이 둘을 맡기면 카드도 둘이라, 지금의 `stopRunningChildrenOf(rootExecutionId)`(루트 아래 맡긴 자식을 모두 멈춘다)와 `markTreeDelivered`(루트 아래를 상태와 상관없이 모두 전했다고 적는다)는 쓰지 않는다. 새 `AgentDelegationService.stopSubtree(executionId)` 가 카드의 기준 실행과 묶인 turn 이 바로 맡긴 실행에서 `parent_execution_id` 를 따라 내려간 도는 실행마다 중지를 보내고(`DelegationRuns.stopWithoutWaiting`, 서버가 다시 뜬 뒤 남은 실행은 Hermes 에 중지만 보낸다) 기준 실행이 끝나기를 `STOP_WAIT` 까지 기다린다. 중지 표시는 루트 잠금 안에서 켜고, 맡기기(`delegate`)는 같은 잠금 안에서 부모가 그만두는 중이면 거절한다. 그래서 그만두는 사이 새로 맡긴 자식도 빠지지 않는다
 8. 「다 했어요」 로 이어 간 turn(묶인 turn)이 돌면 사용자의 「중지」 와 같은 길(`ChatService.stop`)로 멈춘다. 그 turn 의 트리는 통째로 이 카드에 들기 때문이다. 「중지」 처럼 그 대화의 대기 줄도 멈춘다
 9. 기준 실행이 turn 의 루트인 카드(비서가 플러그인을 바로 불러 생긴 카드)는 그 turn 을 멈추지 않는다. 그 turn 은 같은 turn 의 다른 카드를 함께 갖기 때문이다. 넘기기를 닫은 까닭 `STOPPED` 가 카드를 그만둠으로 정한다
 10. 멈춘 뒤 짧은 트랜잭션에서 그 카드의 `PENDING` 승인과 열린 넘기기를 한 번 더 닫는다. 커밋한 뒤 멈추기까지 실행이 새로 낸 것이다. 이때는 `EXECUTING` 이 있어도 되돌리지 않는다
@@ -283,7 +283,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 결과 전달은 따로 적지 않는다. 결과를 전할 실행을 고르는 질의(`AgentExecutionRepository.findUndeliveredResults`)가 이미 `CANCELLED` 를 고르지 않으므로, 멈춘 실행의 결과 도착 줄과 자동 답은 오지 않는다. 멈춤을 보낸 사이 실행이 먼저 끝났으면 그 결과는 지금처럼 전해지고 카드는 끝남으로 보인다.
 
-「그만뒀어요」 는 지금 상태 모델의 그만둠(실행 `CANCELLED`, 넘기기 `STOPPED`)이 그대로 정한다. 새 칸은 없다. 그만둔 카드의 `approvalIds` 에는 거절된 승인 줄도 들어, 접힌 카드 안에 그 승인 카드가 「거절됨」 으로 남는다(spec REQ9).
+「그만뒀어요」 는 지금 상태 모델의 그만둠(실행 `CANCELLED`, 넘기기 `STOPPED`)과, 그만두기가 거절한 승인 줄(`task_stopped`)이 정한다. 멈출 실행 없이 승인만 남았던 카드도 그만둠이 된다. 기준 실행이 먼저 끝나고 손자만 돌던 카드는 기준 실행이 끝난 뒤 그 아래가 `CANCELLED` 로 끝난 것으로 그만둠이 된다(끝난 실행은 자식을 멈추지 못하므로 그 멈춤은 사람이 했다). 새 칸은 없다. 그만둔 카드의 `approvalIds` 에는 거절된 승인 줄도 들어, 접힌 카드 안에 그 승인 카드가 「거절됨」 으로 남는다(spec REQ9).
 「진행 내역 보기」 는 웹만 바꾼다. 기준 실행 번호로 지금 작업 과정 패널을 연다.
 
 ### 붙여넣기와 확대(PR4)

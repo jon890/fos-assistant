@@ -6,6 +6,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
@@ -217,7 +218,10 @@ public class DelegatedTaskCards {
                     stopTurns.add(root.id());
                 }
             }
-            found.add(new TaskStopTarget(null, its, stopDelegations, stopTurns));
+            Set<Long> tops = Set.copyOf(stopDelegations);
+            boolean running = !stopTurns.isEmpty() || entry.getValue().stream()
+                .anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING && tasks.under(execution, tops));
+            found.add(new TaskStopTarget(null, its, stopDelegations, stopTurns, running));
             if (state == TaskCardState.RUNNING || state == TaskCardState.NEEDS_ACTION) {
                 lineSources.put(cards.size() - 1, bound.isEmpty() ? anchor : bound.getLast());
             }
@@ -226,7 +230,7 @@ public class DelegatedTaskCards {
         List<Card> built = new ArrayList<>();
         for (int i = 0; i < views.size(); i++) {
             TaskStopTarget task = found.get(i);
-            built.add(new Card(views.get(i), new TaskStopTarget(views.get(i), task.rows(), task.delegations(), task.turns())));
+            built.add(new Card(views.get(i), new TaskStopTarget(views.get(i), task.rows(), task.delegations(), task.turns(), task.running())));
         }
         return new Built(built, recheckAt);
     }
@@ -265,7 +269,7 @@ public class DelegatedTaskCards {
 
 
     /**
-     * 확인 필요, 진행 중, 끝 상태 순으로 앞선다. 끝 상태는 기준 실행과 묶인 turn 가운데 가장 늦게 시작한 것이 정한다. 그 뒤에 닫은 넘기기가 그만둠이나
+     * 확인 필요, 진행 중, 그만둠, 끝 상태 순으로 앞선다. 그만두기가 거절한 승인이 있거나 기준 실행이 끝난 뒤 그 아래가 멈췄으면 그만둠이다. 끝 상태는 기준 실행과 묶인 turn 가운데 가장 늦게 시작한 것이 정한다. 그 뒤에 닫은 넘기기가 그만둠이나
      * 이어 갈 수 없음이면 그것이 정한다.
      */
     private static TaskCardState state(
@@ -276,6 +280,16 @@ public class DelegatedTaskCards {
         if (members.stream().anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING)
             || its.stream().anyMatch(row -> row.status() == ActionStatus.EXECUTING)) {
             return TaskCardState.RUNNING;
+        }
+        // 그만두기가 승인만 거절하고 멈출 실행이 없던 카드도 그만둠이다. 그만둔 일은 다시 시작하지 않는다.
+        if (its.stream().anyMatch(row -> row.status() == ActionStatus.REJECTED
+            && ConnectorActionService.TASK_STOPPED.equals(row.errorCode()))) {
+            return TaskCardState.STOPPED;
+        }
+        // 기준 실행이 끝난 뒤 그 아래가 멈췄으면 그만둠이다. 끝난 실행은 자식을 멈추지 못하므로 그 멈춤은 사람이 했다.
+        if (bound.isEmpty() && anchor.finishedAt() != null && members.stream().anyMatch(execution -> execution.status() == ExecutionStatus.CANCELLED && execution.finishedAt() != null
+            && execution.finishedAt().isAfter(anchor.finishedAt()))) {
+            return TaskCardState.STOPPED;
         }
         AgentExecution last = bound.isEmpty() ? anchor : bound.getLast();
         TaskActionRow closed = its.stream()
@@ -349,6 +363,19 @@ public class DelegatedTaskCards {
                             bound.put(root.id(), task);
                         });
                 });
+        }
+
+
+        /** 그 실행이 {@code tops} 가운데 하나이거나 그 아래인가. 부모 사슬을 따라 올라간다. */
+        private boolean under(AgentExecution execution, Set<Long> tops) {
+            AgentExecution current = execution;
+            for (int guard = 0; current != null && guard < 16; guard++) {
+                if (tops.contains(current.id())) {
+                    return true;
+                }
+                current = current.parentExecutionId() == null ? null : known.get(current.parentExecutionId());
+            }
+            return false;
         }
 
 

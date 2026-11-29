@@ -689,6 +689,34 @@ class AgentDelegationServiceTest {
 
 
     @Test
+    @DisplayName("그만두는 중인 실행이 다시 맡기면 자식 줄을 만들지 않고 거절한다")
+    void stoppingExecutionCannotDelegate() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        List<DelegationResult> late = new ArrayList<>();
+        stub().willAnswer(command -> completed(command, "답"));
+        CountDownLatch awaiting = holdUntil(release);
+        DelegationResult parent = delegate("멈출 일");
+        assertThat(parent.accepted()).as("결과: %s", parent).isTrue();
+        await(awaiting);
+        AgentExecution parentRow = executions.findById(parent.executionId()).orElseThrow();
+        // 중지 표시를 켠 뒤 Hermes 에 보내는 자리에서, 그만두는 실행이 새로 맡기려 한다.
+        stub().onStop(runId -> {
+            late.add(delegations.delegate(
+                user, parentRow, DelegationKey.of(CHIEF_PROFILE, root, root, "call_" + UUID.randomUUID()), WORKER, "늦은 일"));
+            release.countDown();
+        });
+
+        delegations.stopSubtree(parent.executionId());
+
+        assertThat(late).singleElement().satisfies(result -> assertThat(result.accepted()).isFalse());
+        assertThat(executions.findByRootExecutionId(origin.id()))
+            .extracting(AgentExecution::parentExecutionId)
+            .doesNotContain(parent.executionId());
+        assertThat(awaitFinished(parent.executionId()).status()).isEqualTo(ExecutionStatus.CANCELLED);
+    }
+
+
+    @Test
     @DisplayName("이 서버가 돌리는 위임 자식에 전달 표시를 적은 뒤 그 자식이 SUCCEEDED 로 끝나도 전달 표시가 남는다")
     void keepsDeliveryMarkWhenRunningChildSucceedsAfterwards() throws Exception {
         stub().willAnswer(command -> completed(command, "늦게 끝난 답"));

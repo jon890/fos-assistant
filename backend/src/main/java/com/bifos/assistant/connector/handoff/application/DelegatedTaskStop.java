@@ -15,8 +15,6 @@ import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.List;
@@ -114,9 +112,7 @@ public class DelegatedTaskStop {
         if (closed < 0) {
             return Decision.of(TaskStopResult.APPROVED_RUNNING, task);
         }
-        boolean running = !task.turns().isEmpty() || executions.findAllByIdIn(task.delegations()).stream()
-            .map(AgentExecution::status)
-            .anyMatch(ExecutionStatus.RUNNING::equals);
+        boolean running = task.running();
         if (closed == 0 && !running) {
             return Decision.of(TaskStopResult.ALREADY_ENDED, task);
         }
