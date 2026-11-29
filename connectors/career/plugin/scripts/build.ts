@@ -52,6 +52,15 @@ export async function buildLocalBundle(outdir: string) {
   }
 }
 
+/**
+ * 커넥터 묶음(`hermes/connectors/package.ts`)이 `dist/` 에 만들 파일과 그 빌드 함수다.
+ * 묶음은 파일마다 두 번 빌드해 바이트를 비교하고 설치본에 함께 넣는다.
+ */
+export const distBuilds = {
+  "career-mcp.js": buildBundle,
+  "career-local.js": buildLocalBundle,
+};
+
 if (import.meta.main) {
   // 출력 위치를 인자로 받는다. 테스트는 임시 디렉터리를 넘겨 별도 프로세스에서 빌드한다.
   const outdir = resolve(process.argv[2] ?? resolve(import.meta.dir, "../dist"));

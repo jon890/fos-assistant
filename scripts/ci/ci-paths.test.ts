@@ -82,6 +82,7 @@ test("모듈 안의 설정과 의존 목록도 모듈 코드로 본다", () => {
 test("job 이 부르는 스크립트는 그 job 을 돌린다", () => {
   assert.deepEqual(jobsFor("scripts/checks/check-mysql-migration.sh"), ["backend"]);
   assert.deepEqual(jobsFor("scripts/ci/check-connector-package.sh"), ["hermes"]);
+  assert.deepEqual(jobsFor("scripts/ci/check-connector-bundle-servers.ts"), ["hermes"]);
   assert.deepEqual(jobsFor("scripts/checks/quality.sh"), ["quality"]);
   assert.deepEqual(jobsFor("scripts/ci/browser-ci.mjs"), ["browser"]);
   assert.deepEqual(jobsFor("scripts/ci/e2e-ci.mjs"), ["e2e"]);

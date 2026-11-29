@@ -214,6 +214,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 ## 배포 묶음
 
 `Dockerfile`과 `package.ts`는 소스 checkout과 같은 SHA의 플러그인 설치 묶음을 만든다.
+묶음에는 이 디렉터리의 플러그인과, `package.ts`의 `EXTERNAL_SOURCES`가 가리키는 서비스 전용 플러그인(커리어의 `connectors/career/plugin`)이 함께 들어간다.
 운영 저장소는 이 빌드 정의를 재사용하고, Hermes runtime에는 검증한 파일만 설치한다.
 플러그인마다 하나인 생성 entry는 Git 추적에서 제외하고 루트 `.gitignore`에 정확한 경로를 적는다. 설치 경로와 manifest 계약은 유지한다. 토스증권의 생성 API 계약 소스와 공식 fixture는 빌드 산출물이 아니므로 계속 추적한다.
 
@@ -221,13 +222,13 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 
 | 항목 | 계약 |
 | --- | --- |
-| Docker context | `hermes/connectors/` |
+| Docker context | 저장소 root. `docker build -f hermes/connectors/Dockerfile .` 으로 빌드하고, 복사 범위는 `hermes/connectors/Dockerfile.dockerignore`가 정한다 |
 | 빌드 인자 | `SOURCE_COMMIT`: 40자 소문자 hex. 없거나 형식이 틀리면 실패 |
 | 빌드 도구 | Bun `1.3.14`, 플러그인마다 `bun install --frozen-lockfile`. 새 의존성 없음 |
 | 기본 이미지 | `oven/bun:1.3.14-alpine`, amd64와 arm64를 포함한 공식 이미지 index digest를 Dockerfile에 고정 |
-| 출력 | `/bundle/manifest.json`, `/bundle/hermes/connectors/<id>/` |
+| 출력 | `/bundle/manifest.json`, `/bundle/hermes/connectors/<id>/`. `<id>`는 `assistant.json`의 `id`이고 커리어는 `fos-career`다 |
 | 실행 방식 | 최종 이미지는 `scratch`. `docker create`와 `docker cp`로 꺼내고 실행하지 않음. `/none`은 create를 위한 자리표시 명령 |
-| 재현성 | 같은 프로세스와 의존성에서 각 플러그인의 기존 `buildBundle(outdir)`로 출력 디렉터리만 나눠 두 번 빌드하고 entry 바이트가 같을 때만 출력 |
+| 재현성 | 같은 프로세스와 의존성에서 생성 파일마다 출력 디렉터리만 나눠 두 번 빌드하고 바이트가 같을 때만 출력. 생성 파일과 빌드 함수는 플러그인의 `<플러그인>/scripts/build.ts`가 내보내는 `distBuilds`가 정하고, 없으면 `buildBundle(outdir)`이 entry 하나를 만든다 |
 | 파일 권한 | 소스 git mode `100644`는 `0644`, `100755`는 `0755`. git 없는 context는 실행 비트 유무로 같은 두 권한으로 정규화. 생성 entry는 추적 mode가 있으면 보존하고 없으면 `0644` |
 | 디렉터리 권한 | `0755`. symlink와 특수 파일, 추가 빈 디렉터리, setuid 등 다른 권한은 거절 |
 
@@ -237,14 +238,14 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 
 ### 포함하는 파일
 
-`assistant.json`이 있는 각 플러그인 디렉터리의 git 추적 파일 전체와 `.mcp.json`이 선언한 정확한 생성 entry를 포함한다.
+`assistant.json`이 있는 각 플러그인 디렉터리의 git 추적 파일 전체와 생성 파일을 포함한다. 생성 파일은 `.mcp.json`이 선언한 정확한 entry와 `distBuilds`가 정한 `dist/` 파일이다. 커리어는 entry `dist/career-mcp.js`와 로컬 실행기 번들 `dist/career-local.js`를 만든다.
 plugin manifest, `.mcp.json`, 아이콘, 스킬, 전체 source와 테스트도 설치 파일이다.
-플러그인 밖의 root `Dockerfile`, `.dockerignore`, `package.ts`, `package.test.ts`, `README.md`는 포함하지 않는다.
+플러그인 밖의 root `Dockerfile`, `Dockerfile.dockerignore`, `package.ts`, `package.test.ts`, `README.md`는 포함하지 않는다.
 `node_modules`는 설치 파일이 아니며 추적하면 실패한다.
 
-`.dockerignore`는 `node_modules`와 각 플러그인의 생성 entry만 제외한다.
+`Dockerfile.dockerignore`는 묶을 두 자리(`hermes/connectors`, `connectors/career`)만 context에 넣고, 그 안의 `node_modules`와 생성 파일을 제외한다.
 `dist` 전체를 제외하지 않으므로 그 아래 다른 추적 파일도 보존한다.
-플러그인을 추가할 때 Dockerfile의 의존성 COPY와 `.dockerignore`의 정확한 entry를 함께 추가한다.
+플러그인을 추가할 때 Dockerfile의 의존성 COPY를 함께 추가한다. 이 디렉터리 밖에 두는 플러그인은 `EXTERNAL_SOURCES`, Dockerfile의 소스 COPY, `Dockerfile.dockerignore`의 자리와 생성 파일도 추가한다.
 context에 플러그인이 있는데 의존성 설치 층이 빠졌으면 묶음 생산이 실패한다.
 
 ### manifest와 검증
@@ -255,7 +256,7 @@ manifest의 모든 객체 키는 사전순으로 정렬하고 UTF-8 JSON과 마�
 
 | 칸 | 값 |
 | --- | --- |
-| `entry` | `dist/<id>-mcp.js`. `.mcp.json`의 command는 `bun`, args는 `${CLAUDE_PLUGIN_ROOT}/`를 붙인 이 경로 하나 |
+| `entry` | `dist/<MCP 서버 이름>-mcp.js`. `.mcp.json`은 서버 하나만 선언하고, command는 `bun`, args는 `${CLAUDE_PLUGIN_ROOT}/`를 붙인 이 경로 하나다. 이 디렉터리의 플러그인은 서버 이름이 `id`와 같고, 커리어는 서버 이름이 `career`다 |
 | `files` | 플러그인 기준 상대 경로를 키로, 파일 바이트의 sha256 소문자 hex를 값으로 갖는 객체 |
 | `modes` | `files`와 같은 키를 갖고, 권한 문자열 `0644` 또는 `0755`를 값으로 갖는 객체 |
 
@@ -269,8 +270,9 @@ entry를 추적하는 동안에는 entry 바이트도 해당 SHA의 git blob과 
 **받는 쪽은 manifest의 SHA와 해시만 믿으면 안 된다.** Docker context에는 `.git`이 없어 producer는 context의 플러그인 파일을 복사한다.
 git checkout에서 생산할 때는 추적 파일만 선택해 테스트가 남긴 캐시를 포함하지 않는다.
 `SOURCE_COMMIT`은 소스의 정체를 증명하지 않는다. 받는 쪽이 신뢰하는 해당 SHA의 checkout과 정확히 대조해야 한다.
-각 선언 플러그인 prefix에 한정한 `git ls-files --stage` 목록에 정확한 생성 entry를 합친 것만 허용한다.
-생성 entry 이외 파일은 해당 SHA의 바이트와 같아야 하고, mode도 git mode와 같아야 한다.
+각 선언 플러그인 prefix에 한정한 `git ls-files --stage` 목록에 정확한 생성 파일을 합친 것만 허용한다.
+`plugin.json`의 `name`은 `id`와 같아야 하고, 두 플러그인이 같은 `id`를 쓰면 실패한다.
+생성 파일 이외 파일은 해당 SHA의 바이트와 같아야 하고, mode도 git mode와 같아야 한다.
 root 빌드 정의를 플러그인 inventory에 넣거나 `*/dist/*`를 통째로 제외하면 안 된다.
 추적하지 않는 entry의 재현성은 같은 SHA의 고정 빌드 정의와 CI로 검증한다.
 비공개 소비 검사기도 `modes`와 실제 파일 권한을 검사해야 한다.

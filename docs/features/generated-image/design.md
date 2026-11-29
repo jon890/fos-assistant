@@ -444,7 +444,7 @@ origin 실행의 대화에서 역할이 사용자이고 보낸 사람이 요청�
 | 사진 | `image/png`, `image/jpeg`, `image/webp`, `image/gif` 이고 머리 바이트가 그 형식이어야 한다. 20MiB 를 넘으면 읽기를 멈춘다 |
 
 - 요청 머리에 `Accept`(사진 네 형식과 `text/html`), 일반 브라우저 꼴의 `User-Agent`, `Accept-Encoding: identity` 를 둔다. 쿠키와 인증 머리는 보내지 않는다. 전송 인터페이스에 머리를 넘기는 칸을 더한다
-- **응답 해석을 고친다.** 지금 `PinnedSocketTransport.parse`(옛 `ArtifactSourceSocketTransport`, 지금은 `shared.net`) 는 200 이 아니면 머리를 읽지 않고 같은 머리가 두 번 오면 버린다. 상태 코드와 머리를 늘 읽어 돌려주고, 겹치면 안 되는 머리(`content-type`, `content-length`, `transfer-encoding`, `content-encoding`, `location`)만 겹칠 때 거절하고 나머지(`set-cookie` 등)는 버린다. 머리 상한은 링크 받기에서 64KiB 다. 스티커 받기는 지금처럼 200 이 아니면 거절하고 넘기기를 따라가지 않는다. 그 동작을 지키는 회귀 테스트를 둔다
+- **응답 해석을 고친다.** 당시 `parse`(옛 `ArtifactSourceSocketTransport`, 지금은 `shared.net` 의 `PinnedSocketTransport`) 는 200 이 아니면 머리를 읽지 않고 같은 머리가 두 번 오면 버렸다. 고친 해석은 `PinnedSocketTransport.parseAnyStatus` 다. 상태 코드와 머리를 늘 읽어 돌려주고, 겹치면 안 되는 머리(`content-type`, `content-length`, `transfer-encoding`, `content-encoding`, `location`)만 겹칠 때 거절하고 나머지(`set-cookie` 등)는 버린다. 머리 상한은 링크 받기에서 64KiB 다. 스티커 받기는 지금처럼 200 이 아니면 거절하고 넘기기를 따라가지 않는다. 그 동작을 지키는 회귀 테스트를 둔다
 - 링크 하나의 전체 제한 시간은 10초다. fos-ctx 의 한 호출 예산(15초) 안에서 끝나게 한다. 링크 받기는 스티커 받기와 따로 자기 실행기(동시 4개)와 상한을 갖는다. 넘으면 받지 못한 것으로 답한다
 - **금지 목록.** 공개 IP 라도 홈서버 자신에게 되돌아오는 요청(공유기를 돌아 들어오는 요청)은 막아야 한다. 받지 않을 호스트 이름과 IP 대역을 설정 값으로 받아 넘어가는 주소마다 이름 풀기 단계에서 검사한다. 실제 값은 운영 저장소가 갖는다. 둘 다 비면 모든 링크를 막는다(닫힌 쪽이 기본). 개발과 테스트만 `allow-without-blocklist` 로 연다
 - 값(제한 시간, 넘기기 횟수, 페이지 상한, 머리 상한, 금지 목록)은 설정 값이고 기본값은 위와 같다. 허용 주소 목록 설정(`assistant.artifact.source.allowed-hosts`)은 이 받기에 쓰지 않는다
