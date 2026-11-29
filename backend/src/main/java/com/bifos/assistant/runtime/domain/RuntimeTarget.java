@@ -1,5 +1,7 @@
 package com.bifos.assistant.runtime.domain;
 
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
+
 /**
  * 실행 하나가 도는 곳이다. 어느 런타임의 어느 격리 단위인지를 값 하나로 가리킨다.
  *

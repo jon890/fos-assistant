@@ -6,6 +6,7 @@ import com.bifos.assistant.admin.agent.application.dto.AgentUpdateCommand;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.AdminAgentView;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.CreateAgentRequest;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.UpdateAgentRequest;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -50,7 +51,7 @@ public class AgentAdminController {
 
     @PatchMapping("/{code}")
     public AdminAgentView update(@PathVariable String code, @Valid @RequestBody UpdateAgentRequest request) {
-        currentUser.requireAdmin();
+        CurrentUser admin = currentUser.requireAdmin();
         return AdminAgentView.from(adminAgents.update(
             code,
             new AgentUpdateCommand(
@@ -58,6 +59,8 @@ public class AgentAdminController {
                 request.visibility(),
                 request.ownerEmail(),
                 request.apiBaseUrl(),
-                request.proactiveCheckWritesAllowed())));
+                request.proactiveCheckWritesAllowed(),
+                request.runtime(),
+                admin)));
     }
 }

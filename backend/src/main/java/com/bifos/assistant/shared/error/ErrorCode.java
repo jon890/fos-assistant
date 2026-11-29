@@ -76,6 +76,11 @@ public enum ErrorCode {
      * 않았다.
      */
     AGENT_SKILL_REQUESTS_SECRETS(HttpStatus.CONFLICT),
+    /**
+     * 에이전트의 런타임을 Hermes 가 아닌 것으로 두지 못한다. 관리자 자신이나 평가 전용 사용자가 주인인 비공개 에이전트가 아니거나, 그
+     * 런타임이 서버 설정에서 꺼져 있다(docs/features/runtime-abstraction/spec.md DECISION14, DECISION18). 값은 바뀌지 않았다.
+     */
+    AGENT_RUNTIME_NOT_ALLOWED(HttpStatus.CONFLICT),
     /** 요청자가 만들 수 있는 에이전트 수를 이미 채웠다. 지운 에이전트는 세지 않는다. */
     AGENT_LIMIT_REACHED(HttpStatus.CONFLICT),
     /** Hermes가 저장 뒤 읽은 toolset 목록을 요청한 목록과 다르게 돌려줬다. */
