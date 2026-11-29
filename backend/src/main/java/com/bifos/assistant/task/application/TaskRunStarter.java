@@ -366,7 +366,7 @@ public class TaskRunStarter {
         try {
             if (skill) {
                 // 「/에이전트 이름 · 스킬」 은 대화 turn 없이 그 에이전트에게 맡긴다. 결과는 turn 잠금이 풀린 뒤 깨우기가 전한다(스펙 DECISION27).
-                SkillDelegationRun delegated = skillDelegations.runScheduled(prepared.owner(), conversationId, notice, prepared.instruction());
+                SkillDelegationRun delegated = skillDelegations.runScheduled(prepared.owner(), conversationId, notice, prepared.instruction(), prepared.tier());
                 finishSafely(runId, delegated.executionId(), delegated.output(), delegated.status() == ExecutionStatus.CANCELLED,
                     delegated.status() == ExecutionStatus.FAILED);
                 return;

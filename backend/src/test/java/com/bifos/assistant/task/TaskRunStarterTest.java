@@ -305,6 +305,7 @@ class TaskRunStarterTest {
             .when(skillService)
             .commandList(argThat(agent -> agent != null && career.code().equals(agent.code())));
         withInstruction(fixture, "/커리어 · position-recommender 이번 주 공고");
+        chooseTier(fixture, ModelTier.INSTANT);
         List<Boolean> unattended = new ArrayList<>();
         stub().willAnswer(command -> {
             executions.findAll().stream()
@@ -324,6 +325,7 @@ class TaskRunStarterTest {
         assertThat(delegated.agentId()).isEqualTo(career.id());
         assertThat(delegated.parentExecutionId()).isNull();
         assertThat(delegated.delegationKey()).isNotNull();
+        assertThat(delegated.modelTier()).as("맡긴 실행이 쓴 작업의 모델 단계").isEqualTo(ModelTier.INSTANT.name());
         assertThat(unattended).as("도는 동안 사람이 없는 실행").containsExactly(true);
         assertThat(stub().received()).first().satisfies(command -> {
             assertThat(command.profileName()).isEqualTo(career.hermesProfile());

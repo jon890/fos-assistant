@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
@@ -186,6 +187,7 @@ final class DelegationRuns {
         Agent agent,
         String task,
         DelegationKey delegationKey,
+        ModelTier tier,
         Consumer<AgentExecution> onRowCreated,
         Handoff handoff) {
         RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget());
@@ -197,6 +199,7 @@ final class DelegationRuns {
                 agent,
                 task,
                 delegationKey,
+                tier,
                 execution -> {
                     delegation.bindExecution(execution.id());
                     running.put(execution.id(), delegation);

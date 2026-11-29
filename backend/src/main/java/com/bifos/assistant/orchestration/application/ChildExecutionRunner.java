@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -111,11 +112,13 @@ public class ChildExecutionRunner {
         Agent agent,
         String task,
         DelegationKey delegationKey,
+        ModelTier tier,
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
+        // tier 는 예약 작업이 고른 모델 단계다. 없으면 대화의 선택으로 돈다
         return runner.run(
-            user, conversation, agent, task, null, null, RunSession.fresh(), onStarted, onSubmitted, cancelled, null, delegationKey)
+            user, conversation, agent, task, null, null, RunSession.fresh(), onStarted, onSubmitted, cancelled, null, delegationKey, tier)
             .result();
     }
 }

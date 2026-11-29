@@ -140,6 +140,9 @@ function quietScheduled(lines: VisibleTurn[]): VisibleTurn[] {
       instruction?.turn.role === "USER" &&
       answer?.turn.role === "ASSISTANT" &&
       answer.turn.content.trim() === SCHEDULED_SILENT &&
+      // 서버도 중지하거나 실패한 발화는 알릴 것 없음으로 보지 않는다. 그 답은 그대로 보인다
+      answer.turn.status !== "CANCELLED" &&
+      answer.turn.status !== "FAILED" &&
       lines[index + 3]?.turn.role !== "ASSISTANT"
     ) {
       out.push({ turn: { ...start.turn, content: quietScheduledLine(title) } });
