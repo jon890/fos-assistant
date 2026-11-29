@@ -526,7 +526,7 @@ export const recommendationResponseSchema = z
 /**
  * 개인 공고 제외 규칙의 계약이다.
  *
- * `scope` 마다 요구하는 칸이 다르다. `docs/data-schema.md` 의 「개인 공고 제외 설정」 이 정한다.
+ * `scope` 마다 요구하는 칸이 다르다. 아래 스키마가 정한다.
  * 수집기 쪽 `scripts/position-recommender/feedback/exclusion-match.ts` 와 같은 판정이어야 한다.
  */
 const exclusionEvidenceShape = {
@@ -602,7 +602,7 @@ export const exclusionsRequestSchema = z
 /**
  * 회사 근거 한 건의 계약이다.
  *
- * `docs/data-schema.md` 의 「회사 근거」 가 칸과 `sourceType` 의 값을 정한다.
+ * 아래 스키마가 칸과 `sourceType` 의 값을 정한다.
  * 수집기가 모아 보내고 모델은 이 근거만 읽고 세 축을 판정한다. ADR-123 을 따른다.
  */
 export const companyEvidenceSourceTypeSchema = z.enum([
