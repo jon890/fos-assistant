@@ -30,7 +30,10 @@ public class ProcessAcpLauncher implements AcpLauncher {
         }
         List<String> command = launch.command().stream().map(part -> part.replace(UNIT_PLACEHOLDER, unit)).toList();
         try {
-            Process process = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            ProcessBuilder builder = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD);
+            // Control Plane 의 환경 변수에는 비밀값이 있다. 물려주지 않는다. 런타임에 필요한 환경은 명령이 정한다
+            builder.environment().clear();
+            Process process = builder.start();
             return new AcpTransport(process.getInputStream(), process.getOutputStream(), process::destroyForcibly);
         } catch (IOException ex) {
             throw new AcpException("could not start the runtime process", ex);

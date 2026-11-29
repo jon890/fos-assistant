@@ -41,6 +41,7 @@ public class FakeAcpAgent implements AcpLauncher {
     private final AtomicInteger sessionNumbers = new AtomicInteger();
     private volatile boolean imageCapable;
     private volatile boolean loadCapable = true;
+    private volatile boolean silentOnStart;
     private volatile Scenario scenario = turn -> turn.chunk("답").end("end_turn");
 
 
@@ -72,6 +73,7 @@ public class FakeAcpAgent implements AcpLauncher {
         sessionNumbers.set(0);
         imageCapable = false;
         loadCapable = true;
+        silentOnStart = false;
         scenario = turn -> turn.chunk("답").end("end_turn");
     }
 
@@ -83,6 +85,12 @@ public class FakeAcpAgent implements AcpLauncher {
 
     public void imageCapable(boolean imageCapable) {
         this.imageCapable = imageCapable;
+    }
+
+
+    /** 켜면 initialize 에 답하지 않는다. 로그인 입력을 기다리며 멈춘 런타임을 흉내 낸다. */
+    public void silentOnStart(boolean silentOnStart) {
+        this.silentOnStart = silentOnStart;
     }
 
 
@@ -313,6 +321,9 @@ public class FakeAcpAgent implements AcpLauncher {
             JsonNode params = frame.path("params");
             switch (frame.get("method").asString()) {
                 case "initialize" -> {
+                    if (silentOnStart) {
+                        return;
+                    }
                     ObjectNode result = mapper.createObjectNode().put("protocolVersion", 1);
                     result.putObject("agentCapabilities").put("loadSession", loadCapable)
                         .putObject("promptCapabilities").put("image", imageCapable);

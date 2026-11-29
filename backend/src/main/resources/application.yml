@@ -416,18 +416,15 @@ assistant:
     catalog-path: ${ASSISTANT_PRICING_CATALOG:}
   runtime:
     acp:
-      # Hermes 가 아닌 런타임(ACP 로 붙인다) 전체를 켠다. 꺼져 있으면 관리자가 그 런타임을 고르지 못하고, 이미 그 런타임인
-      # 에이전트의 실행은 실패로 기록된다(docs/features/runtime-abstraction/design.md 의 「ACP 구현」)
+      # Hermes 가 아닌 런타임 전체를 켠다. 뜻은 docs/features/runtime-abstraction/design.md 의 「띄우기와 설정」 이 갖는다
       enabled: ${ASSISTANT_RUNTIME_ACP_ENABLED:false}
-      # 프로세스를 띄운 뒤 initialize 와 세션 열기 한 번을 기다리는 한도
       handshake-timeout: 60s
       # 실행 한도는 Hermes 실행과 같은 값을 쓴다
       run-timeout: ${hermes.run-timeout}
       background-run-timeout: ${hermes.background-run-timeout}
       runtimes:
         zeroclaw:
-          # 런타임을 띄우는 명령과 인자를 쉼표로 나눠 적는다. 셸을 거치지 않는다. {unit} 은 격리 단위로 바뀐다.
-          # 어디에 어떤 권한으로 띄우는지는 운영 저장소가 정한다
+          # 띄우는 명령(절대 경로)과 인자를 쉼표로 나눈다. 셸과 환경 변수를 거치지 않는다. {unit} 은 격리 단위로 바뀐다
           command: ${ASSISTANT_RUNTIME_ZEROCLAW_COMMAND:}
           # 세션을 열 때 런타임에 알리는 작업 디렉터리. 런타임이 보는 절대 경로다. {unit} 은 격리 단위로 바뀐다
           cwd: ${ASSISTANT_RUNTIME_ZEROCLAW_CWD:}

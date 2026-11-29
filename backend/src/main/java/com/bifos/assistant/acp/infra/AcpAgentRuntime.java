@@ -27,6 +27,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.json.JsonMapper;
@@ -54,6 +55,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
     private final JsonMapper mapper;
     private final Map<String, AcpUnit> units = new ConcurrentHashMap<>();
     private final Map<String, AcpRun> runs = new LinkedHashMap<>();
+    private final ReentrantLock starting = new ReentrantLock();
 
 
     protected AcpAgentRuntime(
@@ -98,7 +100,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
             }
             remember(run);
             return runId;
-        } catch (AcpException ex) {
+        } catch (RuntimeException ex) {
             log.warn("ACP 런타임에 실행을 보내지 못했다 kind={} unit={} cause={}", kind, unitName, ex.getMessage());
             throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "could not submit the run to the runtime");
         }
@@ -107,7 +109,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
 
     private AcpRun send(RunCommand command, AcpProperties.Launch launch, String runId, SessionRuntime runtime) {
         String unitName = command.target().unit();
-        AcpUnit unit = units.compute(unitName, (name, running) -> running != null && running.alive() ? running : start(launch, name));
+        AcpUnit unit = unitOf(launch, unitName);
         if (!command.images().isEmpty() && !unit.acceptsImages()) {
             AcpRun refused = new AcpRun(runId, null, false, runtime);
             refused.fail(RunResult.IMAGE_UNSUPPORTED, "the runtime does not accept image input");
@@ -166,7 +168,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
     public void stop(RuntimeTarget target, String runId) {
         AcpRun run = find(runId);
         if (run != null) {
-            run.cancel();
+            run.abandon(null);
         }
     }
 
@@ -187,18 +189,28 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
     }
 
 
-    /** ACP 응답에 모델이 없는 런타임은 설정에 적은 모델 이름으로 답한다. 설정이 비었으면 null 이다. */
-    @Override
-    public SessionRuntime readSessionRuntime(RuntimeTarget target, String sessionId) {
-        AcpProperties.Launch launch = properties.runtimes().get(kind);
-        return launch == null || launch.model() == null || launch.model().isBlank()
-            ? null : new SessionRuntime(launch.model(), launch.provider());
-    }
-
-
     @PreDestroy
     void shutdown() {
         List.copyOf(units.values()).forEach(unit -> unit.connection().close());
+    }
+
+
+    /**
+     * 그 단위의 살아 있는 프로세스다. 없으면 띄운다. 띄우기는 한 번에 하나만 한다. 띄우다 실패하면 연결이 닫히며 이 표를 건드리므로
+     * 표의 갱신 함수 안에서 띄우지 않는다.
+     */
+    private AcpUnit unitOf(AcpProperties.Launch launch, String unitName) {
+        starting.lock();
+        try {
+            AcpUnit running = units.get(unitName);
+            if (running == null || !running.alive()) {
+                running = start(launch, unitName);
+                units.put(unitName, running);
+            }
+            return running;
+        } finally {
+            starting.unlock();
+        }
     }
 
 

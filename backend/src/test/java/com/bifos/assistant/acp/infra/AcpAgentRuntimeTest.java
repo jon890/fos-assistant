@@ -66,7 +66,6 @@ class AcpAgentRuntimeTest {
         assertThat(result.usage().inputTokens()).isEqualTo(12L);
         assertThat(result.usage().outputTokens()).isEqualTo(3L);
         assertThat(result.sessionLost()).isFalse();
-        assertThat(runtime.readSessionRuntime(DAD, result.sessionId()).model()).isEqualTo("test-model");
     }
 
 
@@ -305,6 +304,28 @@ class AcpAgentRuntimeTest {
         RunLookup lookup = runtime.lookupRun(DAD, runId);
         assertThat(lookup.state()).isEqualTo(RunLookup.State.FINISHED);
         assertThat(lookup.result().outcome()).isEqualTo(RunOutcome.FAILED);
+    }
+
+
+    @Test
+    @DisplayName("런타임이 initialize 에 답하지 않으면 한도 뒤 HERMES RUN FAILED 를 던지고 다음 제출이 다시 띄운다")
+    void failsSubmitWhenRuntimeHangsOnStart() {
+        runtime.shutdown();
+        runtime = new ZeroclawAgentRuntime(
+            new AcpProperties(
+                true, Duration.ofMillis(200), null, null,
+                Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(List.of("fake"), "/work", null, null, false))),
+            agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
+        agent.silentOnStart(true);
+
+        assertThatThrownBy(() -> runtime.submit(command(DAD, "질문", null, null)))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.HERMES_RUN_FAILED);
+
+        agent.silentOnStart(false);
+        assertThat(run(command(DAD, "다시 질문", null, null)).output()).isEqualTo("답");
+        assertThat(agent.launchedUnits()).containsExactly("user-1", "user-1", "user-1");
     }
 
 
