@@ -11,7 +11,7 @@ test("설정 묶음은 다섯이고 예약 작업과 기억은 들지 않는다"
     SETTINGS_GROUPS.map((group) => [group.label, group.links.map((link) => link.href)]),
     [
       ["비서", ["/agents"]],
-      ["알림", ["/settings/notifications"]],
+      ["알림", ["/settings/notifications", "/settings/briefing"]],
       ["연결", ["/connections", "/browser"]],
       ["내 데이터", ["/files"]],
       ["도움말", ["/dev-docs", "/privacy"]],
