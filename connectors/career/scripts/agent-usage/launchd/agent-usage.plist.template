@@ -8,7 +8,7 @@
   <array>
     <string>{{BUN_PATH}}</string>
     <string>--no-env-file</string>
-    <string>{{REPO_ROOT}}/career-os/scripts/agent-usage/collect_usage.ts</string>
+    <string>{{REPO_ROOT}}/connectors/career/scripts/agent-usage/collect_usage.ts</string>
   </array>
   <key>WorkingDirectory</key>
   <string>{{REPO_ROOT}}</string>

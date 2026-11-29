@@ -98,7 +98,7 @@ if (import.meta.main) {
   const code = manageLaunchd(process.argv.slice(2), {
     home: homedir(),
     uid: process.getuid?.() ?? 0,
-    repoRoot: resolve(import.meta.dir, "../../.."),
+    repoRoot: resolve(import.meta.dir, "../../../.."),
     bunPath: process.execPath,
     run: (command, args) => {
       const result = Bun.spawnSync([command, ...args]);

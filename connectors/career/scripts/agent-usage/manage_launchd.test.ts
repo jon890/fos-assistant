@@ -55,7 +55,7 @@ describe("plist 틀", () => {
     expect(array.map((item) => textOf(item, "string"))).toEqual([
       "/opt/example/bin/bun",
       "--no-env-file",
-      "/opt/example/repo/career-os/scripts/agent-usage/collect_usage.ts",
+      "/opt/example/repo/connectors/career/scripts/agent-usage/collect_usage.ts",
     ]);
   });
 
@@ -70,7 +70,7 @@ describe("plist 틀", () => {
   test("& 가 든 경로도 파싱된다", () => {
     const xml = renderPlist(template, { ...values, repoRoot: "/opt/a&b/repo" });
     const array = (parsePlist(xml).get("ProgramArguments") as Node).array as Node[];
-    expect(textOf(array[2], "string")).toBe("/opt/a&b/repo/career-os/scripts/agent-usage/collect_usage.ts");
+    expect(textOf(array[2], "string")).toBe("/opt/a&b/repo/connectors/career/scripts/agent-usage/collect_usage.ts");
   });
 
   test("상대 경로는 던진다", () => {
