@@ -79,6 +79,7 @@
     const row = { ref: "e" + (elements.length + 1), kind, label };
     if (kind === "input") row.input_type = (el.getAttribute("type") || "text").toLowerCase().slice(0, 20);
     if (el.disabled) row.disabled = true;
+    if (el.readOnly) row.readonly = true;
     // 링크의 목적지다. 서버가 막는 사이트인지 보고 모델에는 주지 않는다
     if (kind === "link" && el.href) row.href = String(el.href);
     const reason = reasonOf(el, kind, label);
@@ -93,7 +94,8 @@
     const index = elements.findIndex((row) => row.ref === command.ref);
     const row = elements[index];
     const el = nodes[index];
-    if (!row || row.kind !== command.kind || row.label !== command.label || row.human_only || row.disabled) {
+    if (!row || row.kind !== command.kind || row.label !== command.label || row.human_only || row.disabled
+      || (command.op === "focus" && (row.readonly || (row.kind === "editor" && !el.isContentEditable)))) {
       return { ok: false, url: location.href };
     }
     el.scrollIntoView({ block: "center", inline: "nearest" });

@@ -91,3 +91,11 @@ test("글자 넣기 명령은 그 칸에 초점을 옮기고, 넣은 글은 화�
   const after = (await page.evaluate(read())) as { elements: Row[] };
   expect(after.elements).toEqual(before.elements);
 });
+
+test("읽기 전용 칸에는 초점을 옮기지 않아 글자 넣기가 성공으로 세지 않는다", async ({ page }) => {
+  await page.setContent(`<label for="addr">주소</label><input id="addr" type="text" readonly value="서울">`);
+  const row = ((await page.evaluate(read())) as { elements: (Row & { readonly?: boolean })[] }).elements[0];
+
+  expect(row.readonly).toBe(true);
+  expect(await page.evaluate(command(row.ref, "focus", "input", "주소"))).toMatchObject({ ok: false });
+});

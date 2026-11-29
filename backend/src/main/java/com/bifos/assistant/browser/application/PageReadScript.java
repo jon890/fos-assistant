@@ -108,6 +108,9 @@ final class PageReadScript {
             if (row.path("disabled").asBoolean(false)) {
                 element.put("disabled", true);
             }
+            if (row.path("readonly").asBoolean(false)) {
+                element.put("readonly", true);
+            }
             String reason = row.path("reason").asString("");
             String href = "link".equals(kind) ? row.path("href").asString("") : "";
             if (!href.isEmpty() && !allowed.test(href)) {

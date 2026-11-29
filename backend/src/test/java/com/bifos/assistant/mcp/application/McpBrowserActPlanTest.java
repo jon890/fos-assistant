@@ -19,16 +19,18 @@ class McpBrowserActPlanTest {
         Map.of("ref", "e2", "kind", "input", "label", "비밀번호", "input_type", "password", "human_only", true, "reason", "secret"),
         Map.of("ref", "e3", "kind", "button", "label", "다음"),
         Map.of("ref", "e4", "kind", "button", "label", "신청하기", "human_only", true, "reason", "publish"),
-        Map.of("ref", "e5", "kind", "input", "label", "동의", "input_type", "checkbox")), false, "S1");
+        Map.of("ref", "e5", "kind", "input", "label", "동의", "input_type", "checkbox"),
+        Map.of("ref", "e6", "kind", "input", "label", "주소", "input_type", "text", "readonly", true)), false, "S1");
 
 
     @Test
-    @DisplayName("비밀번호 칸 넣기, 마지막이 아닌 사람 몫 단추, 없는 요소, 글을 못 넣는 칸은 거절한다")
+    @DisplayName("비밀번호 칸 넣기, 마지막이 아닌 사람 몫 단추, 없는 요소, 글을 못 넣는 칸과 읽기 전용 칸은 거절한다")
     void refusesHumanOnlyAndInvalid() {
         assertThat(status(List.of(PageStep.type("e2", "1234")))).isEqualTo("human_only");
         assertThat(status(List.of(PageStep.click("e4"), PageStep.click("e3")))).isEqualTo("human_only_not_last");
         assertThat(status(List.of(PageStep.click("e9")))).isEqualTo("unknown_element");
         assertThat(status(List.of(PageStep.type("e5", "예")))).isEqualTo("invalid_step");
+        assertThat(status(List.of(PageStep.type("e6", "서울")))).isEqualTo("invalid_step");
         assertThat(McpBrowserActPlan.refusal(READ, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e5"), PageStep.click("e4"))))
             .isEmpty();
     }
