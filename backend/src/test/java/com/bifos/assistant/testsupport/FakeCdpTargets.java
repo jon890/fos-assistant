@@ -1,17 +1,30 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.browser.domain.CdpConnection;
+import com.bifos.assistant.browser.domain.CdpConnector;
+import com.bifos.assistant.browser.domain.CdpEvent;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 메모리에서 Chrome 의 탭 HTTP 창구를 흉내 내는 대역이다. {@link IntegrationTestDoubles} 가 운영 {@link CdpTargets} 자리에 넣고
  * {@link IntegrationTestIsolation} 이 검사 뒤에 {@link #reset()} 으로 비운다. 주소는 보지 않는다.
+ *
+ * <p>탭 연결({@link CdpConnector})도 흉내 낸다. 읽기 식에는 {@link #pageRead} 를 돌려주고, 요소 하나를 다루는 식에는 했다고 답한다.
+ * {@link #pageRead} 가 없으면 빈 답이라 읽기가 실패한다.
  */
-public final class FakeCdpTargets implements CdpTargets {
+public final class FakeCdpTargets implements CdpTargets, CdpConnector {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     /** 열린 탭이다. 검사가 직접 넣고 뺀다. */
     public final List<CdpTarget> pages = new CopyOnWriteArrayList<>();
@@ -19,6 +32,12 @@ public final class FakeCdpTargets implements CdpTargets {
     public final List<String> closed = new CopyOnWriteArrayList<>();
     /** 연 주소다. */
     public final List<String> created = new CopyOnWriteArrayList<>();
+    /** 탭 연결로 보낸 명령 이름이다. */
+    public final List<String> sent = new CopyOnWriteArrayList<>();
+    /** 넣은 글이다. */
+    public final List<String> inserted = new CopyOnWriteArrayList<>();
+    /** 읽기 식의 {@code Runtime.evaluate} 답(JSON 글)이다. */
+    public volatile String pageRead;
 
 
     @Override
@@ -51,9 +70,47 @@ public final class FakeCdpTargets implements CdpTargets {
     }
 
 
+    @Override
+    public CdpConnection connect(URI cdp, String targetId, Consumer<CdpEvent> events, Runnable closed) {
+        return new CdpConnection() {
+            @Override
+            public CompletableFuture<JsonNode> send(String method, Map<String, Object> params) {
+                sent.add(method);
+                String answer = switch (method) {
+                    case "Page.getFrameTree" -> "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}";
+                    case "Page.createIsolatedWorld" -> "{\"executionContextId\":7}";
+                    case "Runtime.evaluate" -> String.valueOf(params.get("expression")).contains("\"op\":")
+                        ? "{\"result\":{\"value\":{\"ok\":true}}}" : pageRead == null ? "{}" : pageRead;
+                    case "Input.insertText" -> {
+                        inserted.add(String.valueOf(params.get("text")));
+                        yield "{}";
+                    }
+                    default -> "{}";
+                };
+                return CompletableFuture.completedFuture(JSON.readTree(answer));
+            }
+
+
+            @Override
+            public void close() {
+                // 메모리 연결이라 닫을 것이 없다
+            }
+        };
+    }
+
+
+    @Override
+    public Map<String, String> openers(URI cdp) {
+        return Map.of();
+    }
+
+
     public void reset() {
         pages.clear();
         closed.clear();
         created.clear();
+        sent.clear();
+        inserted.clear();
+        pageRead = null;
     }
 }

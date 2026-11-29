@@ -1,7 +1,7 @@
 package com.bifos.assistant.runtime.application;
 
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
-import com.bifos.assistant.runtime.domain.RuntimeKind;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -27,6 +27,12 @@ public class AgentRuntimes {
                 throw new IllegalStateException("duplicate agent runtime for kind " + runtime.kind());
             }
         }
+    }
+
+
+    /** 그 종류의 구현이 떠 있는가. 꺼 둔 런타임은 고르지 못하게 할 때 쓴다. */
+    public boolean supports(RuntimeKind kind) {
+        return byKind.containsKey(kind);
     }
 
 

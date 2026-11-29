@@ -1,5 +1,6 @@
 package com.bifos.assistant.agent;
 
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -317,6 +318,23 @@ class AgentLifecycleServiceTest {
         Agent stored = agents.findByCode(created.code()).orElseThrow();
         assertThat(stored.visibility()).isEqualTo(AgentVisibility.GROUP);
         assertThat(stored.ownerUserId()).isEqualTo(kid.id());
+    }
+
+
+    @Test
+    @DisplayName("Hermes 가 아닌 런타임의 에이전트는 주인도 그룹으로 바꾸지 못한다")
+    void cannotChangeToGroupOnAnotherRuntime() {
+        CurrentUser kid = member();
+        Agent created = create(kid, "숙제 도우미", null);
+        Agent stored = agents.findByCode(created.code()).orElseThrow();
+        stored.changeRuntime(RuntimeKind.ZEROCLAW);
+        agents.save(stored);
+
+        assertCode(
+            () -> lifecycle.changeVisibility(kid, created.code(), AgentVisibility.GROUP),
+            ErrorCode.AGENT_RUNTIME_NOT_ALLOWED);
+
+        assertThat(agents.findByCode(created.code()).orElseThrow().visibility()).isEqualTo(AgentVisibility.PRIVATE);
     }
 
 

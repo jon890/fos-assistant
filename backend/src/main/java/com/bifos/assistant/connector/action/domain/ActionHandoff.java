@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.action.domain;
 
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
@@ -39,6 +40,11 @@ public class ActionHandoff {
     /** 카드를 닫은 시각이다. 카드의 단추나 같은 플러그인의 다음 호출이 닫는다. 열려 있으면 null 이다. */
     @Column(name = "handoff_closed_at")
     private Instant closedAt;
+
+    /** 닫은 까닭이다. 열려 있거나 이 칸이 생기기 전에 닫았으면 null 이다. 닫을 때 {@code closedAt} 과 같은 갱신으로 적는다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "handoff_outcome", length = 20)
+    private HandoffOutcome outcome;
 
 
     private ActionHandoff(HandoffNeed need, String tab, Instant at) {

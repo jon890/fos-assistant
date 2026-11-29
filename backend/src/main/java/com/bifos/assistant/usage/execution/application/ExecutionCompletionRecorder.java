@@ -165,7 +165,7 @@ public class ExecutionCompletionRecorder {
 
     /** 실행 기록에 저장된 격리 단위로 읽는다. 에이전트의 값이 바뀐 뒤 복구한 실행도 그 실행이 돈 곳의 세션을 읽는다. */
     private SessionRuntime readActualRuntime(AgentExecution execution, Agent agent, RunResult result) {
-        RuntimeTarget target = agent.runtimeTargetOf(execution.profileName());
+        RuntimeTarget target = agent.runtimeTargetOf(execution.runtime(), execution.profileName());
         SessionRuntime actual = runtimes.of(target).readSessionRuntime(target, result.sessionId());
         if (actual == null) {
             log.info("실제로 돈 모델을 읽지 못해 대화가 고른 값을 적는다 profile={} sessionId={}", target.unit(), result.sessionId());

@@ -1,11 +1,11 @@
-package com.bifos.assistant.chat.artifact.infra;
+package com.bifos.assistant.shared.net;
 
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
 
 /**
- * 링크 사진 받기의 요청 하나다({@link LinkImageTransport}).
+ * 고정한 IP 로 보내는 요청 하나다({@link PinnedTransport}).
  *
  * @param source 요청할 주소
  * @param headers 더할 요청 머리. {@code Host}, {@code Connection} 은 전송이 정한다
@@ -13,9 +13,9 @@ import java.util.Map;
  * @param readTimeout 읽기 제한 시간
  * @param maxHeaderBytes 응답 머리의 상한
  */
-public record LinkImageRequest(URI source, Map<String, String> headers, Duration connectTimeout, Duration readTimeout, int maxHeaderBytes) {
+public record PinnedRequest(URI source, Map<String, String> headers, Duration connectTimeout, Duration readTimeout, int maxHeaderBytes) {
 
-    public LinkImageRequest {
+    public PinnedRequest {
         headers = Map.copyOf(headers);
     }
 }

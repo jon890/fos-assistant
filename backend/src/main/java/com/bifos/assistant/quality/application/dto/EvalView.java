@@ -73,13 +73,15 @@ public record EvalView(
     /**
      * 묶음 하나의 결과다.
      *
-     * @param status 끝나기 전이면 null
+     * @param status 끝나기 전이면 null. {@code PASSED}, {@code FAILED}, 사람 비교만 남은 답변 품질 묶음은 {@code PENDING_COMPARE}, 밖에서 채점하는 묶음은
+     * {@code EXTERNAL}
      * @param errors 보내기·읽기 오류나 시간 초과로 끝난 문항 수
+     * @param answer 답변 품질 기준의 묶음 숫자. 다른 묶음은 null
      */
-    public record BundleView(String id, String status, int passed, int ran, int skipped, int errors) {
+    public record BundleView(String id, String status, int passed, int ran, int skipped, int errors, EvalResult.AnswerSummary answer) {
 
         static BundleView of(EvalResult.BundleResult bundle) {
-            return new BundleView(bundle.id(), bundle.status(), bundle.passed(), bundle.ran(), bundle.skipped(), bundle.errors());
+            return new BundleView(bundle.id(), bundle.status(), bundle.passed(), bundle.ran(), bundle.skipped(), bundle.errors(), bundle.answer());
         }
     }
 
@@ -90,6 +92,7 @@ public record EvalView(
      * @param failures 규칙 미달의 고정 코드와 대상 이름
      * @param startedAt 문항을 시작한 시각. 날짜 문항의 판정이 쓴다
      * @param conversationPublicId 남겨 둔 평가 대화. 통과해 지웠거나 보관 기간이 지나면 null
+     * @param answer 답변 품질 기준으로 판정한 문항의 숫자. 다른 묶음이나 판정까지 가지 못한 문항은 null
      */
     public record ItemView(
         String bundle,
@@ -101,11 +104,12 @@ public record EvalView(
         Instant startedAt,
         UUID conversationPublicId,
         List<Long> executionIds,
-        boolean keep) {
+        boolean keep,
+        EvalResult.AnswerScore answer) {
 
         static ItemView of(EvalResult.ItemResult item) {
             return new ItemView(item.bundle(), item.question(), item.status().name(), item.reasonCode(), item.failures(), item.elapsedMs(),
-                item.startedAt(), item.conversationPublicId(), item.executionIds(), item.keep());
+                item.startedAt(), item.conversationPublicId(), item.executionIds(), item.keep(), item.answer());
         }
     }
 }

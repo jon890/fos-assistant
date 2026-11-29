@@ -1,0 +1,172 @@
+package com.bifos.assistant.acp.infra;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
+import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 런타임 프로세스 하나와 JSON-RPC 2.0 을 줄 단위로 주고받는다.
+ *
+ * <p>ACP 는 양쪽이 모두 요청을 보낸다. 우리가 보낸 요청의 답은 번호로 짝짓고, 런타임이 보낸 알림과 요청은 {@link AcpListener} 에게
+ * 넘긴다. 읽는 스레드는 하나이고 듣는 쪽은 그 스레드에서 돈다.
+ */
+@Slf4j
+final class AcpConnection {
+
+    private static final int METHOD_NOT_FOUND = -32601;
+
+    private final AcpTransport transport;
+    private final JsonMapper mapper;
+    private final AcpListener listener;
+    private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
+    private final AtomicLong ids = new AtomicLong();
+    private final AtomicBoolean closed = new AtomicBoolean();
+    /** 가상 스레드가 프로세스 입력에 쓰다 막혀도 운반 스레드를 붙잡지 않게 monitor 대신 잠금을 쓴다. */
+    private final ReentrantLock writing = new ReentrantLock();
+
+
+    AcpConnection(AcpTransport transport, JsonMapper mapper, AcpListener listener) {
+        this.transport = transport;
+        this.mapper = mapper;
+        this.listener = listener;
+    }
+
+
+    boolean alive() {
+        return !closed.get();
+    }
+
+
+    /** 요청을 보낸다. 답이 오면 끝나고, 런타임이 오류로 답했거나 연결이 닫히면 {@link AcpException} 으로 끝난다. */
+    CompletableFuture<JsonNode> request(String method, JsonNode params) {
+        long id = ids.incrementAndGet();
+        CompletableFuture<JsonNode> future = new CompletableFuture<>();
+        pending.put(id, future);
+        ObjectNode frame = frame(method, params);
+        frame.put("id", id);
+        if (!write(frame) && pending.remove(id) != null) {
+            future.completeExceptionally(new AcpException(null, "the runtime connection is closed"));
+        }
+        return future;
+    }
+
+
+    void notify(String method, JsonNode params) {
+        write(frame(method, params));
+    }
+
+
+    /** 읽기를 끝낼 때까지 돈다. 부르는 쪽이 스레드를 정한다. */
+    void readLoop() {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(transport.fromAgent(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                dispatch(line);
+            }
+        } catch (IOException | RuntimeException ex) {
+            log.warn("ACP 연결을 읽다가 끊겼다 cause={}", ex.toString());
+        } finally {
+            close();
+        }
+    }
+
+
+    void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        transport.destroy().run();
+        AcpException gone = new AcpException(null, "the runtime connection is closed");
+        pending.values().forEach(future -> future.completeExceptionally(gone));
+        pending.clear();
+        listener.onClosed();
+    }
+
+
+    private void dispatch(String line) {
+        JsonNode message;
+        try {
+            message = mapper.readTree(line);
+        } catch (RuntimeException ex) {
+            // 런타임이 표준 출력에 섞어 쓴 로그 줄이다. 내용은 남기지 않는다
+            log.debug("JSON 이 아닌 줄을 버린다 length={}", line.length());
+            return;
+        }
+        if (message == null || !message.isObject()) {
+            return;
+        }
+        if (message.hasNonNull("method")) {
+            String method = message.get("method").asString();
+            if (message.has("id")) {
+                reply(message.get("id"), method, message.path("params"));
+            } else {
+                listener.onNotification(method, message.path("params"));
+            }
+            return;
+        }
+        CompletableFuture<JsonNode> future = message.path("id").isNumber() ? pending.remove(message.get("id").asLong()) : null;
+        if (future == null) {
+            return;
+        }
+        JsonNode error = message.get("error");
+        if (error != null && !error.isNull()) {
+            future.completeExceptionally(new AcpException(
+                error.path("code").isNumber() ? error.get("code").asInt() : null, error.path("message").asString("")));
+        } else {
+            future.complete(message.path("result"));
+        }
+    }
+
+
+    private void reply(JsonNode id, String method, JsonNode params) {
+        ObjectNode frame = mapper.createObjectNode().put("jsonrpc", "2.0");
+        frame.set("id", id);
+        JsonNode result = listener.onRequest(method, params);
+        if (result == null) {
+            frame.putObject("error").put("code", METHOD_NOT_FOUND).put("message", "method not supported");
+        } else {
+            frame.set("result", result);
+        }
+        write(frame);
+    }
+
+
+    private ObjectNode frame(String method, JsonNode params) {
+        ObjectNode frame = mapper.createObjectNode().put("jsonrpc", "2.0").put("method", method);
+        frame.set("params", params);
+        return frame;
+    }
+
+
+    private boolean write(ObjectNode frame) {
+        if (closed.get()) {
+            return false;
+        }
+        try {
+            byte[] bytes = (mapper.writeValueAsString(frame) + "\n").getBytes(StandardCharsets.UTF_8);
+            writing.lock();
+            try {
+                transport.toAgent().write(bytes);
+                transport.toAgent().flush();
+            } finally {
+                writing.unlock();
+            }
+            return true;
+        } catch (IOException | RuntimeException ex) {
+            log.warn("ACP 연결에 쓰지 못했다 cause={}", ex.toString());
+            close();
+            return false;
+        }
+    }
+}

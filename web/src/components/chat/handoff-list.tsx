@@ -40,7 +40,7 @@ export function HandoffList({
   );
 }
 
-function HandoffCard({
+export function HandoffCard({
   handoff,
   onOpen,
   onDone,
@@ -104,6 +104,8 @@ function handoffLead(handoff: Handoff): string {
       return `「${handoff.connectorTitle}」 주문서까지 채웠고 결제 단추는 누르지 않았어요. 결제는 「내 브라우저」에서 직접 해 주세요.`;
     case "TAB_CHECK":
       return `「${handoff.connectorTitle}」 주문서를 채운 결과를 확인하지 못해 다시 보내지 않았어요. 「내 브라우저」에 열린 탭을 확인해 주세요.`;
+    case "HUMAN_STEP":
+      return "승인하신 조작을 마치고 마지막 단추는 누르지 않았어요. 「내 브라우저」에서 확인한 뒤 직접 눌러 주세요.";
     default:
       return `「${handoff.connectorTitle}」에서 사람이 해야 하는 화면을 만나 멈췄어요. 그 탭을 「내 브라우저」에 열어 두었어요.`;
   }

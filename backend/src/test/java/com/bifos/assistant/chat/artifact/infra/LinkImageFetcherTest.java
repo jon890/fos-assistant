@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat.artifact.infra;
 
+import com.bifos.assistant.shared.net.PinnedRequest;
+import com.bifos.assistant.shared.net.PinnedResponse;
+import com.bifos.assistant.shared.net.PinnedSocketTransport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -414,7 +417,7 @@ class LinkImageFetcherTest {
     }
 
 
-    private ArtifactSourceResponse respond(String host, LinkImageRequest request) throws IOException {
+    private PinnedResponse respond(String host, PinnedRequest request) throws IOException {
         URI source = request.source();
         String key = host + source.getRawPath() + (source.getRawQuery() == null ? "" : "?" + source.getRawQuery());
         requested.add(key);
@@ -422,7 +425,7 @@ class LinkImageFetcherTest {
         if (raw == null) {
             throw new IOException("connection refused");
         }
-        return ArtifactSourceSocketTransport.parseAnyStatus(new Socket(), new ByteArrayInputStream(raw), request.maxHeaderBytes());
+        return PinnedSocketTransport.parseAnyStatus(new Socket(), new ByteArrayInputStream(raw), request.maxHeaderBytes());
     }
 
 

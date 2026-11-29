@@ -4,13 +4,16 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
+import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -26,11 +29,13 @@ public class McpBrowserTabCalls {
     static final String CLOSE = McpBrowserTabTools.CLOSE;
     static final String OPEN = McpBrowserTabTools.OPEN;
     static final String READ = McpBrowserTabTools.READ;
+    static final String ACT = McpBrowserTabTools.ACT;
     /**
-     * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록과 읽기는 화면을 바꾸지 않고 닫기와 열기는 카드만 띄운다
+     * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록과 읽기는 화면을 바꾸지 않고 닫기, 열기, 화면 조작은 카드만 띄운다
      * (ADR-20261128 / agent-browser).
      */
-    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN);
+    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT);
+    private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final int MAX_TAB_ID = 64;
     private final McpBrowserTabTools tools;
 
@@ -55,6 +60,47 @@ public class McpBrowserTabCalls {
 
     Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
         return tabId(arguments).map(tab -> response(id, tools.read(caller, tab))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    Map<String, Object> act(McpCaller caller, JsonNode id, JsonNode arguments) {
+        JsonNode tabValue = arguments.get("tab_id");
+        Optional<String> tab = arguments.size() == 2 && tabValue != null && tabValue.isString() && !tabValue.asString().isBlank()
+            && tabValue.asString().length() <= MAX_TAB_ID ? Optional.of(tabValue.asString().strip()) : Optional.empty();
+        Optional<List<PageStep>> steps = steps(arguments.get("steps"));
+        if (tab.isEmpty() || steps.isEmpty()) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        return response(id, tools.act(caller, tab.get(), steps.get()));
+    }
+
+
+    /**
+     * {@code steps} 는 1개에서 {@link McpBrowserTabTools#MAX_STEPS} 개의 {@code {ref, action, text?}} 다. 글자 넣기만 {@code text} 를 받고 누르기는
+     * 받지 않는다.
+     */
+    static Optional<List<PageStep>> steps(JsonNode value) {
+        if (value == null || !value.isArray() || value.isEmpty() || value.size() > McpBrowserTabTools.MAX_STEPS) {
+            return Optional.empty();
+        }
+        List<PageStep> steps = new ArrayList<>();
+        for (JsonNode item : value) {
+            String ref = item.path("ref").asString("");
+            String action = item.path("action").asString("");
+            JsonNode text = item.get("text");
+            if (!item.isObject() || !REF.matcher(ref).matches()) {
+                return Optional.empty();
+            }
+            if ("click".equals(action) && item.size() == 2) {
+                steps.add(PageStep.click(ref));
+            } else if ("type".equals(action) && item.size() == 3 && text != null && text.isString() && !text.asString().isEmpty()
+                && text.asString().length() <= McpBrowserTabTools.MAX_TEXT) {
+                steps.add(PageStep.type(ref, text.asString()));
+            } else {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(List.copyOf(steps));
     }
 
 

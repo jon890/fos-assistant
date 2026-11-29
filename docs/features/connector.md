@@ -633,7 +633,7 @@ GitHub 연동부터 테스트와 함께 옮긴다. 이어서 공고 조회와 MC
 | `CAREER_BROWSER_UNREACHABLE` | 「내 브라우저」 중계 주소가 비었거나 브라우저에 닿지 못함. 원티드 도구는 아무 칸도 건드리지 않았다 | `unavailable` |
 | `CAREER_BROWSER_IN_USE` | 사람이 「직접 할게요」 로 「내 브라우저」 를 쥐고 있음. 읽기 도구는 오류 대신 이 코드를 `code` 로 한 화면 넘기기(`human_browser`)를 돌려준다 | `unavailable` |
 | `CAREER_WANTED_LOGIN_REQUIRED` | 원티드 로그인이나 보안 확인 화면. 읽기 도구는 이 코드를 `code` 로 한 화면 넘기기(`login`)를 돌려준다. `assistant.json` 은 recovery `reconnect` 를 함께 선언한다 | `credential_rejected` |
-| `CAREER_WANTED_PAGE_CHANGED` | 원티드 화면이나 칸 구조가 예상과 다름. 기다린 뒤에도 이력서 목록이 비어 있는 경우도 든다. 쓰기 도구는 오류 대신 칸의 `reason: page_changed` 로 멈춘다 | `unavailable` |
+| `CAREER_WANTED_PAGE_CHANGED` | 원티드 화면이나 칸 구조, API 응답이 예상과 다름. 이력서 목록은 목록 화면이 부르는 목록 API 로 읽으며, 원티드 이력서가 하나도 없는 경우도 든다. 읽기 도구는 오류 결과에 멈춘 단계 `stage` 를 함께 낸다(`list_page` 목록 주소, `list_api` 목록 API, `list_items` 빈 목록, `edit_page` 편집 주소, `edit_ready` 편집 칸이 그려지지 않음, `resume_api` 이력서 API, `periods` 기간 칸, `script` 화면 표현식 실패). 화면 글자와 이력서 내용은 넣지 않는다. 쓰기 도구는 오류 대신 칸의 `reason: page_changed` 로 멈춘다 | `unavailable` |
 | `CAREER_WANTED_RESUME_NOT_FOUND` | 받은 `resumeKey` 의 이력서가 없음. 쓰기 도구는 첫 칸을 건드리기 전에만 이 오류를 낸다 | `invalid_input` |
 | `CAREER_UNKNOWN_TOOL`, `CAREER_INTERNAL` | 지원하지 않는 도구 또는 내부 처리 실패 | |
 

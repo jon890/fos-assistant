@@ -1,5 +1,8 @@
 package com.bifos.assistant.agent;
 
+import com.bifos.assistant.agent.application.AgentRuntimeSetting;
+import com.bifos.assistant.quality.application.EvaluationUserService;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -70,7 +73,9 @@ class AgentProactiveCheckWritesAdminTest {
             mock(AppUserRepository.class),
             mock(AgentLifecycleService.class),
             mock(AgentEndpointProbe.class),
-            mock(AgentConnectorBindings.class)),
+            mock(AgentConnectorBindings.class),
+            new AgentRuntimeSetting(new AgentRuntimes(List.of())),
+            mock(EvaluationUserService.class)),
         new CurrentUserProvider()))
         .setControllerAdvice(new GlobalExceptionHandler())
         .build();

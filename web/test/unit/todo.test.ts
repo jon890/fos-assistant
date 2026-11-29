@@ -59,7 +59,7 @@ test("이전 버전의 답을 보고 있으면 없고, 최신 버전이면 그 �
   assert.equal(activeAsk(regenerated, {}, false)?.questions[0].header, "식당");
 });
 
-test("한 줄 요약은 카드가 있으면 건수를, 없으면 「할 일」 만 쓴다", () => {
-  assert.equal(todoLabel(3), "할 일 3건");
-  assert.equal(todoLabel(0), "할 일");
+test("한 줄 요약은 카드가 있으면 건수를, 없으면 「맡긴 일」 만 쓴다", () => {
+  assert.equal(todoLabel(3), "맡긴 일 3건");
+  assert.equal(todoLabel(0), "맡긴 일");
 });
