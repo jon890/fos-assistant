@@ -14,6 +14,7 @@ import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -58,6 +59,7 @@ public class RoomNotices {
     private final NotificationService notifications;
     private final AppUserRepository users;
     private final PlatformTransactionManager transactionManager;
+    private final BackgroundTasks background;
     private final Clock clock;
 
 
@@ -72,9 +74,22 @@ public class RoomNotices {
     }
 
 
-    /** 알림을 저장한 트랜잭션이 커밋된 뒤 기본 대화에 알림 줄을 적을지 정한다. 표는 이 클래스 머리의 설계 절이 갖는다. */
+    /**
+     * 알림을 저장한 트랜잭션이 커밋된 뒤 기본 대화에 알림 줄을 적을지 정한다. 표는 이 클래스 머리의 설계 절이 갖는다.
+     *
+     * <p>알림을 만든 흐름(예약 발화, 평가, 승인)을 늦추지 않게 가상 스레드에서 적는다. 웹 푸시와 같은 방식이다.
+     */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onNotification(NotificationCreated event) {
+        try {
+            background.start("room-notice-" + event.notificationId(), () -> writeNotice(event));
+        } catch (RuntimeException ex) {
+            log.warn("알림 줄 쓰기를 띄우지 못했다 notificationId={}", event.notificationId(), ex);
+        }
+    }
+
+
+    private void writeNotice(NotificationCreated event) {
         try {
             Notification notification = notifications.byIds(Set.of(event.notificationId())).get(event.notificationId());
             if (notification == null || !needsLine(notification)) {

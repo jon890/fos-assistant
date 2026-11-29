@@ -48,6 +48,7 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.application.UserDisplayNameService;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -116,6 +117,9 @@ class RoomNoticesTest {
 
     @Autowired
     HermesRunsClient hermes;
+
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
 
     private final List<AllowedPerson> savedPeople = new ArrayList<>();
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
@@ -224,7 +228,14 @@ class RoomNoticesTest {
     }
 
 
+    /** 알림을 만들고 알림 줄을 적는 가상 스레드가 끝나기를 기다린다. */
     private void notify(NotificationKind kind, String title, String body, NotificationTarget target) {
         transactions.executeWithoutResult(status -> notificationService.notify(dad.id(), kind, title, body, target));
+        try {
+            backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
     }
 }
