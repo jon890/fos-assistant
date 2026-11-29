@@ -7,7 +7,7 @@ import java.util.List;
  * 화면 묶음 조작 카드에 넣을 것이다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 요소 이름과 제목은 카드를 띄우기 직전에
  * 읽은 화면의 것이다.
  *
- * @param screen 그 화면의 지문. 카드에 보이지 않는다
+ * @param screen 그 화면에서 남은 단계의 승인 지문({@code PageRead.screen(List)}). 카드에 보이지 않는다
  * @param title 탭 제목. 페이지가 정한 글이다
  * @param site 탭 주소의 호스트
  * @param stopLabel 모든 단계 뒤에 사람에게 넘길 사람만 할 단추의 이름. 없으면 {@code null}

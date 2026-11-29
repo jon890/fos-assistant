@@ -46,7 +46,10 @@ final class McpBrowserActPlan {
     }
 
 
-    /** 카드에 넣을 것이다. {@link #refusal} 이 비어 있을 때만 부른다. 마지막 단계가 사람만 할 단추면 멈출 곳으로 뺀다. */
+    /**
+     * 카드에 넣을 것이다. {@link #refusal} 이 비어 있을 때만 부른다. 마지막 단계가 사람만 할 단추면 멈출 곳으로 뺀다. 지문은 남은 단계의 대상
+     * 요소로 만든다. 멈출 단추는 누르지 않으므로 넣지 않는다.
+     */
     static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps) {
         List<BrowserActRequest.Step> rows = new ArrayList<>();
         String stop = null;
@@ -59,7 +62,8 @@ final class McpBrowserActPlan {
                 rows.add(new BrowserActRequest.Step(step, label));
             }
         }
-        return new BrowserActRequest(tabId, read.screen(), read.title(), read.site(), rows, stop);
+        String screen = read.screen(rows.stream().map(row -> row.step().ref()).toList());
+        return new BrowserActRequest(tabId, screen, read.title(), read.site(), rows, stop);
     }
 
 

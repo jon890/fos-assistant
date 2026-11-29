@@ -195,6 +195,10 @@ class PluginDeclarationTest(unittest.TestCase):
         tree = _parse(PLUGIN_DIR / "sandbox_approvals.py")
         self.assertEqual(contract.UNATTENDED_APPROVAL["mode_key"][2], _module_constant(tree, "UNATTENDED_APPROVAL_KEY"))
 
+    def test_generic_tool_error_type_matches_contract(self):
+        tree = _parse(PLUGIN_DIR.parent / "fos-ctx" / "run_trace.py")
+        self.assertEqual(contract.TOOL_RESULT_ERROR_TYPE[2], _module_constant(tree, "GENERIC_ERROR_TYPE"))
+
     def test_session_db_file_matches(self):
         values = {_module_constant(tree, "SESSION_DB_FILE") for tree in self.trees.values()
                   if any(isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
@@ -819,6 +823,13 @@ class HermesSourceTest(unittest.TestCase):
                      if isinstance(cls, ast.ClassDef) and cls.name == "_CallIds"
                      for field in cls.body if isinstance(field, ast.AnnAssign) and isinstance(field.target, ast.Name)}
         self.assertEqual(set(), set(ids) - id_fields, "post_tool_call 의 식별 칸이 _CallIds 에 없다")
+        relative, function, generic = contract.TOOL_RESULT_ERROR_TYPE
+        observer = [node for node in ast.walk(self.tree(self.root / relative))
+                    if isinstance(node, ast.FunctionDef) and node.name == function]
+        self.assertTrue(observer, "%s 에 %s 가 없다" % (relative, function))
+        self.assertIn(generic, {node.value for node in ast.walk(observer[0])
+                                if isinstance(node, ast.Constant) and isinstance(node.value, str)},
+                      "결과에서 판정한 실패의 오류 종류가 바뀌었다. fos-ctx 의 GENERIC_ERROR_TYPE 을 다시 본다")
         relative, name, expected = contract.CALLER_THREAD_HOOKS
         self.assertTrue(expected <= self._string_set(relative, name),
                         "subagent_stop 이 부르는 스레드에서 돌지 않는다. 설계의 「깨우는 때」 를 다시 본다")
