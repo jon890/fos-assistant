@@ -73,8 +73,8 @@ public record EvalView(
     /**
      * 묶음 하나의 결과다.
      *
-     * @param status 끝나기 전이면 null. {@code PASSED}, {@code FAILED}, 사람 비교만 남은 답변 품질 묶음은 {@code PENDING_COMPARE}, 밖에서 채점하는 묶음은
-     * {@code EXTERNAL}
+     * @param status 끝나기 전이면 null. {@code PASSED}, {@code FAILED}, 사람 비교만 남은 답변 품질 묶음은 {@code PENDING_COMPARE}. 옛 채점기를 지우기
+     * 전에 끝난 줄에는 {@code EXTERNAL} 이 남아 있다
      * @param errors 보내기·읽기 오류나 시간 초과로 끝난 문항 수
      * @param answer 답변 품질 기준의 묶음 숫자. 다른 묶음은 null
      */
