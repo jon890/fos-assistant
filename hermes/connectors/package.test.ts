@@ -402,3 +402,120 @@ test("git mode가 symlink거나 index가 다른 SHA의 목록이면 거절한다
   f.git("add", "sample/link");
   await expect(verifyPackage(f.root, f.output, f.commit)).rejects.toThrow();
 });
+
+// hermes/connectors 밖에 둔 플러그인이다. 커리어처럼 id, 디렉터리 이름, MCP 서버 이름이 다르고 dist 파일이 둘이다.
+async function externalFixture() {
+  const work = await mkdtemp(join(tmpdir(), "connector-package-external-"));
+  temporary.push(work);
+  const repo = join(work, "repo");
+  const root = join(repo, "hermes/connectors");
+  const plugin = join(repo, "connectors/svc/plugin");
+  const external = ["../../connectors/svc/plugin"];
+  const build = (name: string, source: string) =>
+    `await (async () => { const result = await Bun.build({ entrypoints: [new URL("../src/${source}", import.meta.url).pathname], target: "bun", format: "esm", minify: true, outdir, naming: "${name}" }); if (!result.success) throw new Error("BUILD_FAILED"); })();`;
+  const files: Record<string, string> = {
+    "assistant.json": '{"id":"fos-svc"}\n',
+    ".mcp.json":
+      JSON.stringify({
+        mcpServers: {
+          svc: { command: "bun", args: ["${CLAUDE_PLUGIN_ROOT}/dist/svc-mcp.js"] },
+        },
+      }) + "\n",
+    ".claude-plugin/plugin.json": '{"name":"fos-svc"}\n',
+    "src/server.ts": 'console.log("svc ready");\n',
+    "src/local.ts": 'console.log("svc local");\n',
+    "agent-skills/svc/SKILL.md": "# Svc\n",
+    "scripts/build.ts": `export async function buildBundle(outdir: string) { ${build("svc-mcp.js", "server.ts")} }\nexport async function buildLocal(outdir: string) { ${build("svc-local.js", "local.ts")} }\nexport const distBuilds = { "svc-mcp.js": buildBundle, "svc-local.js": buildLocal };\n`,
+  };
+  for (const [name, body] of Object.entries(files)) {
+    await mkdir(join(plugin, name, ".."), { recursive: true });
+    await writeFile(join(plugin, name), body);
+  }
+  await mkdir(join(plugin, "node_modules"));
+  await mkdir(root, { recursive: true });
+  await writeFile(join(root, "README.md"), "묶음 root 의 파일은 플러그인이 아니다\n");
+  function git(...args: string[]) {
+    return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+  }
+  git("init", "--quiet");
+  git("add", ".");
+  git(
+    "-c",
+    "user.name=Bundle test",
+    "-c",
+    "user.email=bundle-test@example.invalid",
+    "commit",
+    "--quiet",
+    "-m",
+    "fixture",
+  );
+  const commit = git("rev-parse", "HEAD").trim();
+  const output = join(work, "bundle");
+  return { work, repo, root, plugin, external, commit, output, git, files };
+}
+
+test("밖에 둔 플러그인을 assistant.json 의 id 자리에 dist 파일 둘과 함께 묶는다", async () => {
+  const f = await externalFixture();
+  // 오래된 생성 파일은 묶음에 들어가지 않는다.
+  await mkdir(join(f.plugin, "dist"));
+  await writeFile(join(f.plugin, "dist/svc-local.js"), "stale\n");
+  await buildPackage(f.root, f.output, f.commit, f.external);
+  await verifyPackage(f.root, f.output, f.commit, f.external);
+  const manifest = JSON.parse(await readFile(join(f.output, "manifest.json"), "utf8"));
+  expect(Object.keys(manifest.connectors)).toEqual(["fos-svc"]);
+  expect(manifest.connectors["fos-svc"].entry).toBe("dist/svc-mcp.js");
+  const installed = join(f.output, "hermes/connectors/fos-svc");
+  for (const [name, content] of Object.entries(f.files))
+    expect(await readFile(join(installed, name), "utf8")).toBe(content);
+  expect(
+    execFileSync(process.execPath, [join(installed, "dist/svc-mcp.js")], { encoding: "utf8" }),
+  ).toBe("svc ready\n");
+  expect(
+    execFileSync(process.execPath, [join(installed, "dist/svc-local.js")], { encoding: "utf8" }),
+  ).toBe("svc local\n");
+  // 묶음 안 바이트를 바꾸고 해시를 다시 써도 checkout 의 바이트와 대조해 거절한다.
+  const bytes = "tampered";
+  await writeFile(join(installed, "agent-skills/svc/SKILL.md"), bytes);
+  manifest.connectors["fos-svc"].files["agent-skills/svc/SKILL.md"] = new Bun.CryptoHasher("sha256")
+    .update(bytes)
+    .digest("hex");
+  await writeFile(join(f.output, "manifest.json"), JSON.stringify(manifest));
+  await expect(verifyPackage(f.root, f.output, f.commit, f.external)).rejects.toThrow(
+    "BUNDLE_SOURCE_MISMATCH",
+  );
+});
+
+test("밖에 둔 플러그인이 묶음에서 빠지거나 생성 파일을 잃으면 verify 가 거절한다", async () => {
+  const f = await externalFixture();
+  await buildPackage(f.root, f.output, f.commit, f.external);
+  await expect(verifyPackage(f.root, f.output, f.commit)).rejects.toThrow();
+  await rm(join(f.output, "hermes/connectors/fos-svc/dist/svc-local.js"));
+  await expect(verifyPackage(f.root, f.output, f.commit, f.external)).rejects.toThrow();
+});
+
+test("dist 목록에 MCP entry 가 없으면 INVALID_BUILD_DEFINITION 으로 거절한다", async () => {
+  const f = await externalFixture();
+  const source = f.files["scripts/build.ts"].replace(
+    'export const distBuilds = { "svc-mcp.js": buildBundle, ',
+    "export const distBuilds = { ",
+  );
+  await writeFile(join(f.plugin, "scripts/build.ts"), source);
+  await expect(buildPackage(f.root, f.output, f.commit, f.external)).rejects.toThrow(
+    "INVALID_BUILD_DEFINITION",
+  );
+});
+
+test("plugin.json 의 name 이 id 와 다르면 CONNECTOR_ID_MISMATCH 로 거절한다", async () => {
+  const f = await externalFixture();
+  await writeFile(join(f.plugin, ".claude-plugin/plugin.json"), '{"name":"svc"}\n');
+  await expect(buildPackage(f.root, f.output, f.commit, f.external)).rejects.toThrow(
+    "CONNECTOR_ID_MISMATCH",
+  );
+});
+
+test("같은 id 를 두 번 묶으면 DUPLICATE_CONNECTOR_ID 로 거절한다", async () => {
+  const f = await externalFixture();
+  await expect(
+    buildPackage(f.root, f.output, f.commit, [...f.external, ...f.external]),
+  ).rejects.toThrow("DUPLICATE_CONNECTOR_ID");
+});
