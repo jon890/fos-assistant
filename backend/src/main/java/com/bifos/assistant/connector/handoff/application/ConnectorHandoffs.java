@@ -22,12 +22,14 @@ import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +50,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @RequiredArgsConstructor
 public class ConnectorHandoffs {
 
+    /**
+     * 카드를 닫은 뒤 남긴 탭을 놓기까지 기다리는 틈이다. Hermes 는 도구 기록 hook 뒤에 넘기기 알림을 바로 보내고 도구 기록은 0.5초 묶어 보내므로 이
+     * 안에 같은 호출의 넘기기가 적힌다.
+     */
+    static final Duration TAB_RELEASE_DELAY = Duration.ofSeconds(3);
+
     private final ConnectorHandoffRepository handoffs;
     private final NotificationService notifications;
     private final ConversationNotices conversations;
@@ -55,6 +63,7 @@ public class ConnectorHandoffs {
     private final BrowserHumanHold holds;
     private final BrowserLeftTabs leftTabs;
     private final ConnectorBrowserKeptTabs keptTabs;
+    private final TaskScheduler scheduler;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -187,13 +196,24 @@ public class ConnectorHandoffs {
         afterCommit(action);
         if (releaseTab && action.handoff().tab() != null) {
             String tab = action.handoff().tab();
-            runAfterCommit(() -> {
-                if (!keptTabs.kept(action.userId(), tab, action.handoff().at())) {
-                    leftTabs.close(action.userId(), tab, action.handoff().at());
-                }
-            });
+            // 도구 기록은 같은 호출의 넘기기 알림보다 먼저 올 수 있다. 그 호출이 같은 탭으로 새 넘기기를 내면 그 카드가 탭을 지키도록, 알림이 닿을 틈을
+            // 두고 다시 본 뒤 닫는다.
+            runAfterCommit(() -> scheduler.schedule(() -> releaseTab(action, tab),
+                scheduler.getClock().instant().plus(TAB_RELEASE_DELAY)));
         }
         return true;
+    }
+
+
+    /** 그 탭을 다른 열린 넘기기나 기다리는 승인이 가리키지 않으면 닫는다. 예외는 로그만 남긴다. */
+    private void releaseTab(ConnectorAction action, String tab) {
+        try {
+            if (!keptTabs.kept(action.userId(), tab, action.handoff().at())) {
+                leftTabs.close(action.userId(), tab, action.handoff().at());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("남긴 탭을 놓지 못했다 actionId={} kind={}", action.publicId(), ex.getClass().getSimpleName());
+        }
     }
 
 

@@ -7,7 +7,9 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -330,7 +332,7 @@ class ConnectorHandoffEndpointTest {
         ended("root-5", "call-9", false);
 
         assertThat(handoffs.open(user(), conversation.id())).isEmpty();
-        verify(tabs).close(eq(owner.id()), eq("TAB1"), any());
+        verify(tabs, timeout(10_000)).close(eq(owner.id()), eq("TAB1"), any());
         assertThat(handoffs.open(user(), other.id())).singleElement()
             .satisfies(card -> assertThat(card.need()).isEqualTo(HandoffNeed.DEVICE_CHECK));
         assertThat(jdbc.queryForList("SELECT read_at FROM notification ORDER BY id"))
@@ -370,6 +372,8 @@ class ConnectorHandoffEndpointTest {
 
         assertThat(handoffs.open(user(), conversation.id())).singleElement()
             .satisfies(card -> assertThat(card.need()).isEqualTo(HandoffNeed.DEVICE_CHECK));
+        // 기록이 먼저 와 앞선 카드를 닫았어도, 뒤이어 같은 탭으로 생긴 새 카드가 그 탭을 지킨다.
+        verify(tabs, after(5_000).never()).close(anyLong(), eq("TAB1"), any());
     }
 
 
