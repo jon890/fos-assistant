@@ -1,0 +1,144 @@
+package com.bifos.assistant.mcp.presentation;
+
+import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
+import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
+import static com.bifos.assistant.mcp.presentation.McpRpc.response;
+
+import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * 「내 브라우저」 탭 도구의 인자 모양을 확인하고 {@link McpBrowserTabTools} 로 넘긴다. 스키마를 벗어난 인자는 다른 도구처럼 JSON-RPC 인자
+ * 오류다. 값의 뜻(목록에 있는 탭인지, 공개 웹 주소인지)은 도구 결과의 실패로 답한다.
+ */
+@Component
+@RequiredArgsConstructor
+public class McpBrowserTabCalls {
+    static final String TABS = McpBrowserTabTools.TABS;
+    static final String CLOSE = McpBrowserTabTools.CLOSE;
+    static final String OPEN = McpBrowserTabTools.OPEN;
+    static final String READ = McpBrowserTabTools.READ;
+    static final String ACT = McpBrowserTabTools.ACT;
+    /**
+     * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록과 읽기는 화면을 바꾸지 않고 닫기, 열기, 화면 조작은 카드만 띄운다
+     * (ADR-20261128 / agent-browser).
+     */
+    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT);
+    private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
+    private static final int MAX_TAB_ID = 64;
+    private final McpBrowserTabTools tools;
+
+
+    Map<String, Object> tabs(McpCaller caller, JsonNode id, JsonNode arguments) {
+        if (arguments != null && !arguments.isEmpty()) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        return response(id, tools.list(caller));
+    }
+
+
+    Map<String, Object> close(McpCaller caller, JsonNode id, JsonNode arguments) {
+        return tabIds(arguments).map(ids -> response(id, tools.close(caller, ids))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    Map<String, Object> open(McpCaller caller, JsonNode id, JsonNode arguments) {
+        return url(arguments).map(url -> response(id, tools.open(caller, url))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
+        return tabId(arguments).map(tab -> response(id, tools.read(caller, tab))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    Map<String, Object> act(McpCaller caller, JsonNode id, JsonNode arguments) {
+        JsonNode tabValue = arguments.get("tab_id");
+        Optional<String> tab = arguments.size() == 2 && tabValue != null && tabValue.isString() && !tabValue.asString().isBlank()
+            && tabValue.asString().length() <= MAX_TAB_ID ? Optional.of(tabValue.asString().strip()) : Optional.empty();
+        Optional<List<PageStep>> steps = steps(arguments.get("steps"));
+        if (tab.isEmpty() || steps.isEmpty()) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        return response(id, tools.act(caller, tab.get(), steps.get()));
+    }
+
+
+    /**
+     * {@code steps} 는 1개에서 {@link McpBrowserTabTools#MAX_STEPS} 개의 {@code {ref, action, text?}} 다. 글자 넣기만 {@code text} 를 받고 누르기는
+     * 받지 않는다.
+     */
+    static Optional<List<PageStep>> steps(JsonNode value) {
+        if (value == null || !value.isArray() || value.isEmpty() || value.size() > McpBrowserTabTools.MAX_STEPS) {
+            return Optional.empty();
+        }
+        List<PageStep> steps = new ArrayList<>();
+        for (JsonNode item : value) {
+            String ref = item.path("ref").asString("");
+            String action = item.path("action").asString("");
+            JsonNode text = item.get("text");
+            if (!item.isObject() || !REF.matcher(ref).matches()) {
+                return Optional.empty();
+            }
+            if ("click".equals(action) && item.size() == 2) {
+                steps.add(PageStep.click(ref));
+            } else if ("type".equals(action) && item.size() == 3 && text != null && text.isString() && !text.asString().isEmpty()
+                && text.asString().length() <= McpBrowserTabTools.MAX_TEXT) {
+                steps.add(PageStep.type(ref, text.asString()));
+            } else {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(List.copyOf(steps));
+    }
+
+
+    /** {@code tab_id} 는 {@value #MAX_TAB_ID} 자까지의 비지 않은 글 하나다. */
+    static Optional<String> tabId(JsonNode arguments) {
+        JsonNode value = arguments.get("tab_id");
+        if (arguments.size() != 1 || value == null || !value.isString() || value.asString().isBlank()
+            || value.asString().length() > MAX_TAB_ID) {
+            return Optional.empty();
+        }
+        return Optional.of(value.asString().strip());
+    }
+
+
+    /** {@code tab_ids} 는 1개에서 {@link McpBrowserTabTools#MAX_CLOSE} 개의 비지 않은 글이다. 다른 키가 있으면 빈 값이다. */
+    static Optional<List<String>> tabIds(JsonNode arguments) {
+        JsonNode value = arguments.get("tab_ids");
+        if (arguments.size() != 1 || value == null || !value.isArray() || value.isEmpty() || value.size() > McpBrowserTabTools.MAX_CLOSE) {
+            return Optional.empty();
+        }
+        Set<String> ids = new LinkedHashSet<>();
+        for (JsonNode item : value) {
+            if (!item.isString() || item.asString().isBlank() || item.asString().length() > MAX_TAB_ID) {
+                return Optional.empty();
+            }
+            ids.add(item.asString().strip());
+        }
+        return Optional.of(List.copyOf(ids));
+    }
+
+
+    /** {@code url} 은 {@link McpBrowserTabTools#MAX_URL} 자까지의 비지 않은 글 하나다. */
+    static Optional<String> url(JsonNode arguments) {
+        JsonNode value = arguments.get("url");
+        if (arguments.size() != 1 || value == null || !value.isString()) {
+            return Optional.empty();
+        }
+        String url = value.asString().strip();
+        return url.isEmpty() || url.length() > McpBrowserTabTools.MAX_URL ? Optional.empty() : Optional.of(url);
+    }
+}

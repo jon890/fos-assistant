@@ -18,6 +18,7 @@ import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.domain.AppUser;
 import java.time.Clock;
 import java.time.Instant;
@@ -60,7 +61,7 @@ class DeployCheckCleaner {
     /**
      * 그 평가 대화와, 그 대화에서 파일 공간에 넣은 보관본을 지운다. 첨부와 결과물은 대화 정리가 함께 지운다.
      *
-     * @return 지웠으면 참. 실패하면 경고 로그만 남기고 거짓이다
+     * @return 지웠거나 이미 없으면 참. 실패하면 경고 로그만 남기고 거짓이다
      */
     boolean dropConversation(CurrentUser evaluation, Long conversationId) {
         try {
@@ -69,6 +70,13 @@ class DeployCheckCleaner {
             }
             chat.delete(evaluation, conversationId);
             return true;
+        } catch (ApiException ex) {
+            // 앞서 지운 대화를 다시 비울 때 온다. 거짓으로 두면 그 평가는 비우기 끝남에 닿지 못한다
+            if (ex.code() == ErrorCode.CONVERSATION_NOT_FOUND) {
+                return true;
+            }
+            log.warn("배포 뒤 확인의 평가 대화를 지우지 못했다 conversationId={}", conversationId, ex);
+            return false;
         } catch (RuntimeException ex) {
             log.warn("배포 뒤 확인의 평가 대화를 지우지 못했다 conversationId={}", conversationId, ex);
             return false;
