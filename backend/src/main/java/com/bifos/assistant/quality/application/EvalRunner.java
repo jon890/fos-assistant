@@ -236,12 +236,7 @@ class EvalRunner {
                 reason = CARD_FAILED;
             } else {
                 EvalObservation observation = observe(evaluation, opened.current(), attempt.lastCard);
-                if (bundle.pass().external()) {
-                    // 판정은 밖의 채점기가 남긴 대화를 읽어 한다. 여기서는 답을 받았는지만 본다.
-                    boolean answered = !observation.answer().isBlank();
-                    status = answered ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
-                    reason = answered ? null : EvalJudge.NO_ANSWER;
-                } else if (bundle.pass().answerQuality()) {
+                if (bundle.pass().answerQuality()) {
                     answerScore = scoreAnswer(question, observation, startedAt);
                     status = answerScore == null ? EvalItemStatus.FAILED : answerScore.passed() ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
                     reason = answerScore == null ? EvalJudge.NO_ANSWER : answerScore.passed() ? null : RULES;

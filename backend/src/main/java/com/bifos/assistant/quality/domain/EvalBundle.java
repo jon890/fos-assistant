@@ -27,24 +27,17 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
     /**
      * 묶음 통과 규칙이다.
      *
-     * @param type {@code ratio} 는 통과 문항 비율. {@code external} 은 실행기가 판정하지 않고 답을 받은 대화를 남겨 두며, 밖의 채점기가 그 대화를
-     * 읽어 판정한다(어려운 답변 묶음). {@code answer-quality} 는 답변 품질 기준(출처 문항 비율, 열린 링크 비율, 날짜, 사진 요청, 맡기기)이다
+     * @param type {@code ratio} 는 통과 문항 비율. {@code answer-quality} 는 답변 품질 기준(출처 문항 비율, 열린 링크 비율, 날짜, 사진 요청, 맡기기)이다
      * @param ratio 돈 문항 가운데 통과해야 하는 비율. 올림한 수 이상이면 통과다
      */
     public record PassRule(String type, Double ratio) {
 
         public static final String RATIO = "ratio";
-        public static final String EXTERNAL = "external";
         public static final String ANSWER_QUALITY = "answer-quality";
 
 
         public PassRule {
             ratio = ratio == null ? DEFAULT_RATIO : ratio;
-        }
-
-
-        public boolean external() {
-            return EXTERNAL.equals(type);
         }
 
 

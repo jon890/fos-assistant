@@ -1,6 +1,7 @@
 // 「내 브라우저」 탭의 보이는 글과 누를 수 있는 요소를 읽는다(docs/features/agent-browser/design.md 의 「PR2 페이지 읽기」).
 // CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 한 번 돌고 값을 돌려준다. 페이지 스크립트가 바꿔 끼운
 // 내장 함수를 쓰지 않는다. 화면을 바꾸지 않는다. 입력 칸의 값은 읽지 않는다. 편집기(contenteditable)의 글은 보이는 글이라 읽는다.
+// 사진을 찍기 전에도 이 식을 돌려 비밀 칸에 값이 있는지(secret_filled) 본다.
 // 사람만 할 요소(human_only)는 비밀번호 칸과 결제·게시·전송·삭제처럼 보이는 단추다. 판정은 이 글자 규칙뿐이라 넘치게 잡는다.
 // command 가 있으면 읽지 않고 그 요소 하나를 다룬다(「PR3 화면 묶음 조작」). 요소를 같은 차례로 다시 세어 ref 로 찾고, 종류와 이름이
 // 승인 때와 같고 사람만 할 요소가 아닐 때만 누르거나(click) 글자를 넣을 수 있게 초점을 옮긴다(focus). 글자는 서버가 CDP 로 넣는다.
@@ -39,7 +40,9 @@
     const aria = el.getAttribute("aria-label");
     if (aria) return clip(aria);
     if (kind === "input" || kind === "select" || kind === "textarea") {
-      const byId = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+      // 끼워진 화면과 shadow DOM 의 칸은 그 문서 안에서 이름표를 찾는다
+      const scope = typeof el.getRootNode === "function" && el.getRootNode().querySelector ? el.getRootNode() : document;
+      const byId = el.id ? scope.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
       const wrap = el.closest("label");
       return clip((byId && byId.innerText) || (wrap && wrap.innerText) || el.getAttribute("placeholder") || el.getAttribute("name"));
     }
@@ -116,7 +119,41 @@
     return { ok: document.activeElement === el, url: location.href };
   }
   const raw = ((document.body && document.body.innerText) || "").replace(/\n{3,}/g, "\n\n").trim();
+  // 사진을 찍어도 되는지 본다(「PR4 화면 사진」). 사진은 끼워진 화면(iframe)과 shadow DOM 까지 담으므로 그 안도 본다.
+  // 비밀번호 칸이 아닌 비밀 칸(인증번호·카드 칸)에 값이 있는지만 보고 값은 돌려주지 않는다. 안을 볼 수 없는 다른 출처의 끼워진 화면은
+  // 주소(frames)를 돌려주어 서버가 탭 주소와 같은 판정을 한다
+  // 브라우저가 정리한 종류(el.type)로 본다. 모르는 type 값은 text 로 바뀐다. 값이 가려지거나 글로 보이지 않는 종류만 빼고
+  // 나머지(글자, 숫자, 날짜·달 같은)는 값이 화면에 보이므로 모두 본다
+  const HIDDEN_VALUE_TYPES = ["password", "hidden", "checkbox", "radio", "button", "submit", "reset", "image", "file", "range", "color"];
+  const frames = [];
+  let secretFilled = false;
+  let framesTruncated = false;
+  const inspect = (root, depth) => {
+    for (const el of root.querySelectorAll("*")) {
+      if (el.shadowRoot && depth < 5) inspect(el.shadowRoot, depth + 1);
+      else if (el.shadowRoot) framesTruncated = true;
+      const tag = el.tagName.toLowerCase();
+      if (tag === "input" && !HIDDEN_VALUE_TYPES.includes(el.type) && el.value !== "" && visible(el)
+        && reasonOf(el, "input", labelOf(el, "input")) === "secret") secretFilled = true;
+      if ((tag === "iframe" || tag === "frame") && visible(el)) {
+        let inner = null;
+        try {
+          inner = el.contentDocument;
+        } catch (ignored) {
+          inner = null;
+        }
+        // 다섯 겹보다 깊거나 50개를 넘으면 다 보지 못했으므로 잘렸다고 알려 찍지 않게 한다
+        if (inner && depth < 5) inspect(inner, depth + 1);
+        else if (!inner && frames.length < 50) frames.push(String(el.src || ""));
+        else framesTruncated = true;
+      }
+    }
+  };
+  inspect(document, 0);
   return {
+    secret_filled: secretFilled,
+    frames,
+    frames_truncated: framesTruncated,
     url: location.href,
     title: (document.title || "").slice(0, 300),
     text: raw.slice(0, MAX_TEXT),

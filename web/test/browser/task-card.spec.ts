@@ -216,6 +216,39 @@ test("카드가 달린 답이 대화 안에 보이지 않으면 그 카드의 �
   await expect(page.getByTestId("approval-list").getByTestId("approval-card")).toHaveCount(1);
 });
 
+test("휴대폰 폭에서 카드의 작은 단추는 보이는 크기는 그대로 두고 누르는 높이가 44px 이상이다", async ({ page }, testInfo) => {
+  const question = `누르기 쉬운 단추 ${Date.now()}`;
+  const { conversationId, executionId } = await createConversation(page, question);
+  await routeTasks(page, conversationId, () => [card(executionId, "FAILED")]);
+  await page.goto(`/chat/${conversationId}`);
+
+  const retry = page
+    .locator('[data-testid="task-card"]:not([data-in-panel])')
+    .getByRole("button", { name: "다시 맡기기" });
+  await expect(retry).toBeVisible();
+  const box = (await retry.boundingBox())!;
+  // 보이는 단추는 24px 그대로다.
+  expect(Math.round(box.height)).toBe(24);
+  const hitHeight = await retry.evaluate((el) => getComputedStyle(el, "::after").height);
+  if (testInfo.project.name === "mobile") {
+    expect(parseFloat(hitHeight)).toBeGreaterThanOrEqual(44);
+    // 단추 밖 위아래 9px 을 눌러도 그 단추가 받는다.
+    const x = box.x + box.width / 2;
+    for (const y of [box.y - 9, box.y + box.height + 9]) {
+      const hit = await page.evaluate(
+        ([px, py]) => document.elementFromPoint(px!, py!)?.closest("button")?.textContent ?? null,
+        [x, y],
+      );
+      expect(hit).toBe("다시 맡기기");
+    }
+    await page.mouse.click(x, box.y - 9);
+    await expect(page.getByRole("textbox", { name: "메시지" })).toHaveValue(question);
+  } else {
+    // 넓은 화면에서는 누르는 영역을 넓히지 않는다.
+    expect(hitHeight).toBe("auto");
+  }
+});
+
 test("진행 중 카드의 한 줄은 도구 문구에서 중간 안내로 바뀌고 대화에는 새 줄이 생기지 않으며, 새로 고쳐도 남고 끝나면 사라진다", async ({ page }) => {
   const { conversationId, executionId } = await createConversation(page, `운동화 검색 ${Date.now()}`);
   let cards: unknown[] = [

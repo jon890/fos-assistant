@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
  * <p>개념마다 이름, 사용자가 부르는 말, 화면 주소, 할 일을 한 줄로 적는다. 언제 어떻게 처리하는지의 자세한 규칙은 그 도구의 설명에 둔다
  * (스펙 DECISION11). 글은 실행마다 같아야 한다. 사용자나 시각에 따라 바뀌는 값을 넣으면 프롬프트 캐시와 {@code instructions_hash} 가 깨진다.
  *
- * <p>줄을 바꾸면 {@code test/model-eval/concepts/} 의 평가를 돌린다. 주소와 도구 이름은 {@code test/repo/service-concepts.test.ts} 가
+ * <p>줄을 바꾸면 배포 뒤 서비스 개념 묶음({@code quality/bundles/service-concepts.json})을 평가로 돌린다. 주소와 도구 이름은 {@code test/repo/service-concepts.test.ts} 가
  * 화면 경로와 도구 목록에 있는지 본다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)

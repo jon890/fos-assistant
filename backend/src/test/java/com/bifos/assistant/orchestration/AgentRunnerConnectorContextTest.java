@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -115,6 +116,7 @@ class AgentRunnerConnectorContextTest {
                 mock(AgentConnectorBindings.class),
                 mock(ExecutionConnectorCalls.class),
                 mock(AgentRuntimes.class),
+                new BrowserToolSites(),
                 executions,
                 mock(ExecutionEventRecorder.class),
                 mock(ExecutionProgress.class),

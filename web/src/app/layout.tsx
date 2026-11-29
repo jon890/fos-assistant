@@ -28,8 +28,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // 가상 키보드가 올라오면 레이아웃 뷰포트(h-dvh)가 줄어 입력창이 키보드 위에 남는다. 지원하지 않는 브라우저는 기본 동작 그대로다.
+// 화면을 기기 끝까지 쓰고(viewport-fit=cover), body 가 안전 영역만큼 안쪽으로 비운다. 아이폰 홈 표시줄과 노치에 입력창과 위 막대가 겹치지 않는다.
+// 안전 영역이 없는 PC 에서는 env() 가 0 이라 그대로다.
 export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
+  viewportFit: "cover",
 };
 
 export default async function RootLayout({
@@ -43,7 +46,7 @@ export default async function RootLayout({
 
   return (
     <html lang="ko" className={pretendard.variable} suppressHydrationWarning>
-      <body className="flex h-dvh overflow-hidden bg-background text-foreground">
+      <body className="flex h-dvh overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-foreground">
         <ThemeProvider>
           <AppShell
             role={me?.role ?? null}

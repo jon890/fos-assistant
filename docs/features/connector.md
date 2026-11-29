@@ -629,7 +629,8 @@ GitHub 연동부터 테스트와 함께 옮긴다. 이어서 공고 조회와 MC
 | `CAREER_GITHUB_FORBIDDEN` | GitHub 가 401, 409, 422, 429 를 뺀 4xx 로 답함. 주로 403 과 404 이며 token 에 그 저장소의 권한이 없거나 저장소 이름이 틀리다 | `forbidden` |
 | `CAREER_GITHUB_CONFLICT` | branch 를 옮기는 마지막 요청에서만 GitHub 가 409 나 422 로 답함. 그 사이 다른 커밋이 올라왔다 | `unavailable` |
 | `CAREER_GITHUB_STALE_REVIEW` | 실행할 때의 기본 branch 나 그 끝 커밋이 `expectedBranch`, `expectedHead` 와 다름. 검토한 뒤 저장소가 바뀌었고 GitHub 에 아무것도 쓰지 않았다 | `invalid_input` |
-| `CAREER_GITHUB_UNAVAILABLE` | GitHub 의 5xx 와 429, branch 를 옮기기 전 단계의 409 와 422, 연결과 시간 초과 실패. 토큰 통로의 503(갱신을 지금 못 함)과 그 밖의 실패 응답, 통로 연결과 시간 초과 실패도 든다 | `unavailable` |
+| `CAREER_GITHUB_PUBLISH_UNKNOWN` | branch 를 옮기는 마지막 요청에서 연결이나 시간 초과로 실패했거나 GitHub 가 5xx 로 답했고, branch 를 다시 읽어도 시도한 커밋인지 확인하지 못함. 다시 읽은 branch 가 그 커밋이면 성공으로 돌려준다. 다른 커밋이어도 그 위에 다른 커밋이 올라왔을 수 있어 미게시로 단정하지 않는다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 | `outcome_unknown` |
+| `CAREER_GITHUB_UNAVAILABLE` | GitHub 의 429, branch 를 옮기기 전 단계의 5xx 와 409, 422, 연결과 시간 초과 실패. 토큰 통로의 503(갱신을 지금 못 함)과 그 밖의 실패 응답, 통로 연결과 시간 초과 실패도 든다 | `unavailable` |
 | `CAREER_BROWSER_UNREACHABLE` | 「내 브라우저」 중계 주소가 비었거나 브라우저에 닿지 못함. 원티드 도구는 아무 칸도 건드리지 않았다 | `unavailable` |
 | `CAREER_BROWSER_IN_USE` | 사람이 「직접 할게요」 로 「내 브라우저」 를 쥐고 있음. 읽기 도구는 오류 대신 이 코드를 `code` 로 한 화면 넘기기(`human_browser`)를 돌려준다 | `unavailable` |
 | `CAREER_WANTED_LOGIN_REQUIRED` | 원티드 로그인이나 보안 확인 화면. 읽기 도구는 이 코드를 `code` 로 한 화면 넘기기(`login`)를 돌려준다. `assistant.json` 은 recovery `reconnect` 를 함께 선언한다 | `credential_rejected` |

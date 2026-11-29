@@ -23,7 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 옮긴 답변 품질 판정이 옛 판정({@code test/model-eval/answer/answer-eval-score.test.ts})과 같은 입력에 같은 결과를 내는지 본다. 사례는 옛 테스트를
+ * 옮긴 답변 품질 판정이 지운 옛 판정({@code test/model-eval/answer/answer-eval-score.test.ts}, git 이력)과 같은 입력에 같은 결과를 내는지 본다. 사례는 옛 테스트를
  * 그대로 옮겼다. 사람 비교와 보고서 사례는 옮기지 않은 기능이라 뺐다.
  */
 class AnswerQualityJudgeTest {

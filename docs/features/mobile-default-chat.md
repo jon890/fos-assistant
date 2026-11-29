@@ -35,4 +35,4 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/handoff/application
 - 같은 플러그인의 넘기기 알림 둘이 순서가 뒤바뀌어 오면 더 새 카드를 닫을 수 있다. 드물고 다음 넘기기가 다시 열어 PR1 이 받아들였다
 - 결과를 모르는(`UNKNOWN`) 승인에 맞는 옆 패널 문구를 쓴다. 지금은 다른 승인과 같은 「승인을 기다려요」 다
 - 긴 대화에서 카드 조회가 읽는 실행 범위에 하한을 둔다
-- 대화 목록과 새 대화 화면(스펙 DECISION7)은 2026-11-29 사용자가 따로 정하기로 한 휴대폰 화면 개선 스펙이 바꿀 예정이다. 그 스펙은 화면 맨 아래에 늘 보이는 메뉴 탭도 다룬다
+- 대화 목록과 새 대화 화면(스펙 DECISION7)은 [기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION1 이 없앨 예정이다

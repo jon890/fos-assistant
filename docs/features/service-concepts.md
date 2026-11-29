@@ -2,7 +2,7 @@
 
 사용자가 대화에서 서비스의 기능(예약 작업, 기억, 할 일, 외부 서비스 연결, 모델 단계, 에이전트 고르기, 파일 공간)을 평소 말로 부르면 에이전트가 알아듣고 직접 처리하거나 그 화면으로 안내하는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpConnectorListTool.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpTaskTools.java`, `backend/src/main/java/com/bifos/assistant/task/application/TaskAgentRequests.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/ControlPlaneApprovals.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpFollowUpTools.java`, `backend/src/main/java/com/bifos/assistant/followup/application/FollowUpAgentRequests.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpMemoryForgetTool.java`, `backend/src/main/java/com/bifos/assistant/memory/application/MemoryForgetting.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpConnectorAttachTool.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/ConnectorAttachRequester.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/ConnectorAttachRunner.java`, `test/model-eval/concepts/`, `backend/src/main/java/com/bifos/assistant/chat/artifact/application/ArtifactService.java`
+covers: `backend/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpConnectorListTool.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpTaskTools.java`, `backend/src/main/java/com/bifos/assistant/task/application/TaskAgentRequests.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/ControlPlaneApprovals.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpFollowUpTools.java`, `backend/src/main/java/com/bifos/assistant/followup/application/FollowUpAgentRequests.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpMemoryForgetTool.java`, `backend/src/main/java/com/bifos/assistant/memory/application/MemoryForgetting.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpConnectorAttachTool.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/ConnectorAttachRequester.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/ConnectorAttachRunner.java`, `backend/src/main/resources/quality/bundles/service-concepts.json`, `backend/src/main/java/com/bifos/assistant/chat/artifact/application/ArtifactService.java`
 
 요구와 결정은 스펙 [`service-concepts/spec.md`](service-concepts/spec.md), 구조는 설계 [`service-concepts/design.md`](service-concepts/design.md) 가 갖는다.
 모든 실행의 공통 지시문에 개념 목록이 들고, 에이전트는 직접 못 하는 기능을 그 화면 링크로 안내한다. 에이전트는 예약 작업을 바로 만들고 고치고 멈추고 다시 켜며, 사용자가 시킨 할 일을 바로 적고 끝낸다. 예약 작업 지우기, 기억 지우기, 이미 연결한 서비스를 지금 에이전트에 붙이는 일은 승인 카드로 한다.
@@ -29,16 +29,11 @@ covers: `backend/src/main/java/com/bifos/assistant/context/application/ServiceCo
 
 ## 평가 세트
 
-에이전트가 개념을 알아듣는지 운영 Control Plane, Hermes, 실제 모델을 거쳐 돌려 본다. 틀은 [답변 품질 평가](answer-quality.md) 와 같고 CI 와 배포에서는 판정의 단위 테스트만 돈다.
-지침이나 도구 설명을 고치는 PR 은 머지 전에 바뀌기 전 운영으로 기준선을, 배포 뒤 다시 돌린 결과를 남긴다(스펙 DECISION33).
+에이전트가 개념을 알아듣는지 운영 Control Plane, Hermes, 실제 모델을 거쳐 돌려 본다. 문항은 평가 묶음 「서비스 개념」(`backend/src/main/resources/quality/bundles/service-concepts.json`)이고, Control Plane 의 평가 실행기가 평가 전용 사용자로 돌려 규칙으로 판정한다(`EvalJudge`). 실행기와 묶음 형식은 [`agent-quality/design.md`](agent-quality/design.md) 의 「PR2a: 평가 사용자로 묶음 문항 돌리기」 가 갖는다.
+지침이나 도구 설명을 고치는 PR 은 머지 전에 바뀌기 전 운영으로 기준선을, 배포 뒤 다시 돌린 결과를 남긴다(스펙 DECISION33). 돌리는 길은 관리자 「품질」 화면의 「지금 돌리기」 나 `scripts/dev/run-eval.ts --bundle service-concepts` 다.
 
-| 파일 | 갖는 것 |
-| --- | --- |
-| `test/model-eval/concepts/questions.json` | 문항마다 개념, 보낼 글, 기대(링크, 도구, 있어야 할 낱말, 없어야 할 낱말) |
-| `test/model-eval/concepts/run.ts` | `send` 는 문항마다 새 대화를 만들어 보내고, `score` 는 답과 실행 트리로 판정해 보고서를 쓴다. 사용법은 `--help` |
-| `test/model-eval/concepts/score.ts` | 판정 규칙. 네트워크를 쓰지 않는 순수 함수이고 같은 폴더의 단위 테스트가 검사한다 |
-
-운영에 따라 달라지는 값(다른 에이전트의 code와 이름, 플러그인 id와 이름)은 문항에 심지 않고 실행할 때 환경 변수로 준다. 값이 없으면 그 문항은 건너뛴다.
-평가 에이전트는 평가 계정이 주인인 비공개 에이전트여야 연결 링크의 `?agent=` 문항이 맞는다. 세트는 돌린 문항의 85% 이상(올림)이 통과하면 통과다.
+문항마다 개념(`tag`), 보낼 차례(`turns`), 기대(`links`, `linkPrefixes`, `noLinkPrefixes`, `tools`, `noTools`, `includes`, `absent`, `instructionIncludes`)를 적는다. 판정은 네트워크를 쓰지 않는 순수 함수이고 `EvalJudgeTest` 가 검사한다.
+운영에 따라 달라지는 값(위임 대상 에이전트의 code와 이름, 연결하지 않은 플러그인 id와 이름)은 문항에 자리(`{otherAgentCode}` 등)로 두고 실행기가 평가 사용자 기준으로 채운다. 값이 없으면 그 문항은 건너뛴다.
+묶음은 돌린 문항의 85% 이상(올림)이 통과하고 판정까지 가지 못한 문항이 없으면 통과다. 개념마다 문항 수와 꼭 있어야 할 문항은 `test/repo/quality-bundles.test.ts` 가 본다.
 
 개념 목록의 화면 주소와 도구 이름은 `test/repo/service-concepts.test.ts` 가 실제 화면 경로와 도구 목록에 있는지 본다.

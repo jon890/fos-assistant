@@ -250,6 +250,81 @@ describe("commitProfile", () => {
     expect(await codeOf(github.commitProfile(files, message, reviewed))).toBe("CAREER_GITHUB_UNAVAILABLE");
   });
 
+  // 대역 GitHub 이 PATCH 를 받아 branch 를 옮긴 뒤 응답을 잃는다. 다시 읽는 ref 조회는 `recheck` 가 답한다.
+  function lostAfterMove(lose: () => Response, recheck: (moved: string) => Response) {
+    let current = headA;
+    let moved = false;
+    const routes = commitRoutes();
+    routes[step.ref] = () => (moved ? recheck(current) : json({ object: { sha: current } }));
+    routes[step.move] = (call) => {
+      current = call.body.sha;
+      moved = true;
+      return lose();
+    };
+    return harness(routes);
+  }
+  const thrown = () => {
+    throw new Error(`socket hang up ${token}`);
+  };
+  const moves = (calls: Call[]) => calls.filter((call) => call.method === "PATCH");
+
+  const losses = [
+    ["branch 를 옮긴 뒤 연결이 끊기고", thrown],
+    ["branch 를 옮긴 뒤 502 로 답하고", () => json({ message: `bad gateway ${token}` }, 502)],
+  ] as const;
+  for (const [label, lose] of losses) {
+    test(`${label} 다시 읽지 못하면 CAREER_GITHUB_PUBLISH_UNKNOWN 이고 PATCH 는 한 번이다`, async () => {
+      const { calls, github } = lostAfterMove(lose, () => json({ message: "unavailable" }, 503));
+      const error = await github.commitProfile(files, message, reviewed).catch((e: unknown) => e);
+      expect((error as CareerError).code).toBe("CAREER_GITHUB_PUBLISH_UNKNOWN");
+      expect((error as CareerError).message).not.toContain(token);
+      expect(moves(calls).map((call) => call.body)).toEqual([{ sha: "new-commit-sha", force: false }]);
+      // 새 커밋을 다시 만들지 않는다. 마지막 요청은 확인용 ref 조회다.
+      expect(calls.filter((call) => call.method === "POST" && call.url === `${base}/git/commits`)).toHaveLength(1);
+      expect(`${calls.at(-1)!.method} ${calls.at(-1)!.url}`).toBe(step.ref);
+    });
+
+    test(`${label} 다시 읽은 branch 가 시도한 커밋이면 게시한 결과를 돌려준다`, async () => {
+      const { calls, github } = lostAfterMove(lose, (sha) => json({ object: { sha } }));
+      expect(await github.commitProfile(files, message, reviewed)).toEqual({
+        changed: true,
+        commitSha: "new-commit-sha",
+        branch: "main",
+      });
+      expect(moves(calls)).toHaveLength(1);
+    });
+  }
+
+  test("다시 읽은 branch 가 다른 커밋이어도 미게시로 단정하지 않고 CAREER_GITHUB_PUBLISH_UNKNOWN 이다", async () => {
+    // 시도한 커밋이 올라간 뒤 다른 커밋이 그 위에 올라왔을 수 있다.
+    for (const other of [headA, headB]) {
+      const { calls, github } = lostAfterMove(thrown, () => json({ object: { sha: other } }));
+      expect(await codeOf(github.commitProfile(files, message, reviewed))).toBe("CAREER_GITHUB_PUBLISH_UNKNOWN");
+      expect(moves(calls)).toHaveLength(1);
+    }
+  });
+
+  test("다시 읽는 조회도 연결이 끊기면 CAREER_GITHUB_PUBLISH_UNKNOWN 이다", async () => {
+    const { calls, github } = lostAfterMove(thrown, thrown);
+    expect(await codeOf(github.commitProfile(files, message, reviewed))).toBe("CAREER_GITHUB_PUBLISH_UNKNOWN");
+    expect(moves(calls)).toHaveLength(1);
+  });
+
+  test("branch 를 옮기기 전 단계의 통신 실패와 5xx 는 지금처럼 CAREER_GITHUB_UNAVAILABLE 이고 branch 를 옮기지 않는다", async () => {
+    for (const key of [step.repo, step.ref, step.commit, step.blob, step.tree, step.newCommit]) {
+      for (const fail of [thrown, () => json({ message: "bad gateway" }, 502)]) {
+        const routes = commitRoutes();
+        routes[key] = fail;
+        const { calls, github } = harness(routes);
+        expect({ key, code: await codeOf(github.commitProfile(files, message, reviewed)) }).toEqual({
+          key,
+          code: "CAREER_GITHUB_UNAVAILABLE",
+        });
+        expect(moves(calls)).toHaveLength(0);
+      }
+    }
+  });
+
   test("성공 상태인데 필요한 칸이 없으면 CAREER_INVALID_RESPONSE 다", async () => {
     const routes = commitRoutes();
     routes[step.ref] = () => json({ object: {} });

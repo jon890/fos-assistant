@@ -66,7 +66,7 @@ class EvalBundlesTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "unknown-check", "check-outside-answer-quality", "empty-expect", "blank-value",
-        "no-tag", "bad-card-status", "missing-attachment", "external-drops-conversation"})
+        "no-tag", "bad-card-status", "missing-attachment", "external-pass"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))
@@ -76,14 +76,29 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("답변 품질 묶음은 답변 품질 기준으로 판정하고 문항마다 보는 것을 적으며 모든 문항이 대화를 남긴다")
+    @DisplayName("답변 품질 묶음은 답변 품질 기준으로 판정하고 문항마다 보는 것을 적으며 사람 비교 문항만 대화를 남긴다")
     void answerQualityBundleUsesAnswerQualityRule() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("answer-quality").orElseThrow();
 
         assertThat(bundle.pass().answerQuality()).isTrue();
         assertThat(bundle.questions()).allMatch(question -> AnswerQualityJudge.CHECKS.contains(question.expect().check()));
         assertThat(bundle.timeoutMinutes()).isEqualTo(15);
+        // 사람 비교 문항은 출처 문항 가운데 고른다(옛 질문 세트와 같다). 나머지는 통과하면 바로 지운다.
+        assertThat(bundle.questions()).anyMatch(EvalQuestion::keepConversation).anyMatch(question -> !question.keepConversation());
+        assertThat(bundle.questions()).filteredOn(EvalQuestion::keepConversation)
+            .allMatch(question -> AnswerQualityJudge.SOURCES.equals(question.expect().check()));
+    }
+
+
+    @Test
+    @DisplayName("어려운 답변 묶음은 답변 품질 기준으로 판정하고 모든 문항이 사람 비교라 대화를 남긴다")
+    void hardAnswerBundleUsesAnswerQualityRule() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("answer-hard").orElseThrow();
+
+        assertThat(bundle.pass().answerQuality()).isTrue();
+        assertThat(bundle.questions()).allMatch(question -> AnswerQualityJudge.CHECKS.contains(question.expect().check()));
         assertThat(bundle.questions()).isNotEmpty().allMatch(EvalQuestion::keepConversation);
+        assertThat(bundle.questions()).anyMatch(question -> AnswerQualityJudge.DELEGATE.equals(question.expect().check()));
     }
 
 

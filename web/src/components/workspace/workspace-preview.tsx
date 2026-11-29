@@ -176,7 +176,7 @@ export function WorkspacePreview({ path, name, size, wide, onClose }: Props) {
         data-testid="workspace-preview"
         showCloseButton={false}
         aria-describedby={undefined}
-        className="min-w-0 gap-0 border-border bg-card data-[side=right]:w-full data-[side=right]:sm:max-w-none"
+        className="min-w-0 gap-0 border-border bg-card data-[side=right]:left-[env(safe-area-inset-left)] data-[side=right]:w-auto data-[side=right]:sm:max-w-none"
       >
         {header(
           <SheetTitle className={titleClass} title={path}>
