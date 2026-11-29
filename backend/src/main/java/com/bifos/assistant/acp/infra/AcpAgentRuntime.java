@@ -42,9 +42,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 public abstract class AcpAgentRuntime implements AgentRuntime {
 
-    /** 이 구현이 내준 세션 번호의 머리다. 다른 런타임이나 Control Plane 이 정한 번호와 구분해, 잃은 세션만 「이어받지 못했다」 로 알린다. */
-    static final String SESSION_PREFIX = RunCommand.RUNTIME_SESSION_PREFIX;
-
     /** 끝난 실행을 조회와 사건 읽기에 답하려고 기억해 두는 수다. */
     private static final int REMEMBERED_RUNS = 256;
 
@@ -116,8 +113,8 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
         }
         String sent = command.sessionId();
         AcpSession session = unit.session(
-            sent != null && sent.startsWith(SESSION_PREFIX) ? sent.substring(SESSION_PREFIX.length()) : null, unitName);
-        AcpRun run = new AcpRun(runId, SESSION_PREFIX + session.id(), session.lost(), runtime);
+            sent != null && sent.startsWith(RunCommand.RUNTIME_SESSION_PREFIX) ? sent.substring(RunCommand.RUNTIME_SESSION_PREFIX.length()) : null, unitName);
+        AcpRun run = new AcpRun(runId, RunCommand.RUNTIME_SESSION_PREFIX + session.id(), session.lost(), runtime);
         unit.prompt(run, session.id(), command);
         return run;
     }

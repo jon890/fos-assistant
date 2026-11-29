@@ -99,7 +99,7 @@ class AcpAgentRuntimeTest {
         RunResult first = run(command(DAD, "첫 질문", null, "fos-control-plane-session"));
         RunResult second = run(command(DAD, "둘째 질문", null, first.sessionId()));
 
-        assertThat(first.sessionId()).startsWith(AcpAgentRuntime.SESSION_PREFIX);
+        assertThat(first.sessionId()).startsWith(RunCommand.RUNTIME_SESSION_PREFIX);
         assertThat(second.sessionId()).isEqualTo(first.sessionId());
         assertThat(agent.received("session/new")).hasSize(1);
         assertThat(agent.received("session/new").getFirst().path("cwd").asString()).isEqualTo("/work/user-1");
