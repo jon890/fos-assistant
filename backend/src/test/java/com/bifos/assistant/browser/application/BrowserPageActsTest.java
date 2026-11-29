@@ -191,6 +191,27 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("승인 때 이름이 하나뿐이던 대상과 같은 이름의 요소가 실행 때 생기면 아무것도 하지 않는다")
+    void refusesWhenTargetGetsTwin() {
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+        String approved = screen(ELEMENTS, steps);
+        readValue = read(ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"button\",\"label\":\"다음\"}]"));
+
+        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+    }
+
+
+    @Test
+    @DisplayName("붙은 뒤 화면을 읽기 전에 사람이 넘겨받았으면 읽지도 다루지도 않고 넘겨받음으로 끝낸다")
+    void stopsBeforeReadWhenTakenOver() {
+        when(holds.held(OWNER)).thenReturn(false, true);
+
+        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), false)).isEqualTo(new PageActResult(PageActStatus.TAKEN_OVER, 0));
+        assertThat(cdp.sent("Runtime.evaluate")).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("요소가 같아도 다른 페이지로 갔거나 새로 고친 문서면 아무것도 하지 않는다")
     void refusesOtherDocument() {
         List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"));
