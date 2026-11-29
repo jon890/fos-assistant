@@ -66,13 +66,11 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
 
 
     /** 그 사용자의 그 대화에서 넘기기나 승인이 있었던 줄이다. 맡긴 일 카드가 읽는다. 본문 칸은 읽지 않는다. */
-    @Query("""
-            select new com.bifos.assistant.connector.handoff.domain.TaskActionRow(
-                a.publicId, a.originExecutionId, a.status, a.handoff.need, a.handoff.closedAt, a.handoff.outcome)
-            from ConnectorAction a
-            where a.userId = :userId and a.conversationId = :conversationId
-              and (a.handoff.need is not null or a.status is not null)
-            order by a.id
-            """)
+    @Query("select new com.bifos.assistant.connector.handoff.domain.TaskActionRow("
+        + " a.publicId, a.originExecutionId, a.status, a.handoff.need, a.handoff.closedAt, a.handoff.outcome)"
+        + " from ConnectorAction a"
+        + " where a.userId = :userId and a.conversationId = :conversationId"
+        + " and (a.handoff.need is not null or a.status is not null)"
+        + " order by a.id")
     List<TaskActionRow> findTaskRows(@Param("userId") Long userId, @Param("conversationId") Long conversationId);
 }
