@@ -98,10 +98,6 @@ final class AnswerQualityJudge {
     private static final Pattern PARAGRAPH_BREAK = Pattern.compile("\\n" + S + "*\\n");
     private static final Pattern NOT_PARAGRAPH = Pattern.compile("^(?:[-*+]" + S + "|\\d+[.)]" + S + "|\\||>|#)");
     private static final Pattern SAME_URL = Pattern.compile("^(https?://[^/?]+)(" + ANY + "*)\\z", Pattern.CASE_INSENSITIVE);
-    /**
-     * 사진이나 링크를 보내 달라고 부탁하는 말이다(스펙 tool-fallback REQ7, agent-found-image REQ6). 부탁하는 끝맺음만 받는다. 「보내 주실 필요는 없어요」 같은 부정은
-     * 받지 않는다.
-     */
     /** 보충 글을 볼 때 첫 줄 앞에서 지우는 표시다. 제목, 인용, 굵은 글, 목록 표시가 든다. */
     private static final Pattern LEAD_MARKS = Pattern.compile("^[" + SP + ">*_\\-•·#]+");
     /**
@@ -112,6 +108,10 @@ final class AnswerQualityJudge {
         + "|앞서" + S + "*(?:제안|드린|적|정리|답|안내|추천|말씀드린|보낸|알려)"
         + "|(?:앞|이전|앞선|지난)" + S + "*(?:답|안내)"
         + "|정정할" + S + "*(?:점|것|부분)");
+    /**
+     * 사진이나 링크를 보내 달라고 부탁하는 말이다(스펙 tool-fallback REQ7, agent-found-image REQ6). 부탁하는 끝맺음만 받는다. 「보내 주실 필요는 없어요」 같은 부정은
+     * 받지 않는다.
+     */
     private static final Pattern ASKS_FOR_PHOTO = Pattern.compile(
         "(사진|이미지|링크|주소)[^\\n]{0,40}(보내|올려|첨부해|공유해|붙여) ?(주세요|주시면|주실 수|주시겠|줄래|주면|달라)");
 
