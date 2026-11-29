@@ -21,6 +21,7 @@ import {
 } from "@/lib/task-card";
 import { useApprovalList } from "./approval-list";
 import { jumpToMessage } from "./use-reply-target";
+import { visibleTurns } from "./visible-turns";
 import { AskCard } from "./ask-card";
 import type { SidePanelTarget } from "./conversation-session-types";
 import type { Turn } from "./message-types";
@@ -62,6 +63,7 @@ export function useConversationTodo({
   taskRefresh,
   setDraft,
   onVersionChange,
+  liveExecutionId,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -80,6 +82,8 @@ export function useConversationTodo({
   setDraft: (text: string) => void;
   /** 「결과 보기」 가 지난 버전의 답으로 갈 때 그 버전을 고른다 */
   onVersionChange: (slotId: number, index: number) => void;
+  /** 지금 도는 turn 의 실행 번호다. 아직 저장되지 않은 답 아래에도 카드를 그린다 */
+  liveExecutionId: number | null;
 }) {
   const searchParams = useSearchParams();
   const entry = searchParams.get(TODO_ENTRY_PARAM) === HANDOFF_ENTRY_OPEN;
@@ -114,9 +118,23 @@ export function useConversationTodo({
     () => new Set(tasks.cards.flatMap((card) => card.handoffIds)),
     [tasks.cards],
   );
+  // 지금 대화 안에 보이는 답의 실행 번호다. 다시 생성해 이전 버전으로 숨은 답의 카드는 그려지지 않으므로, 그 카드의 승인은 패널에 남긴다.
+  const shownAnswers = useMemo(() => {
+    const ids = new Set<number>();
+    for (const { turn } of visibleTurns(turns, selectedVersions).visible)
+      if (turn.role === "ASSISTANT" && typeof turn.executionId === "number")
+        ids.add(turn.executionId);
+    if (sending && liveExecutionId !== null) ids.add(liveExecutionId);
+    return ids;
+  }, [turns, selectedVersions, sending, liveExecutionId]);
   const attachedApprovals = useMemo(
-    () => new Set(tasks.cards.flatMap((card) => card.approvalIds)),
-    [tasks.cards],
+    () =>
+      new Set(
+        tasks.cards
+          .filter((card) => shownAnswers.has(card.answerExecutionId))
+          .flatMap((card) => card.approvalIds),
+      ),
+    [tasks.cards, shownAnswers],
   );
   const approvals = useApprovalList({
     conversationId,
@@ -140,8 +158,15 @@ export function useConversationTodo({
   });
   const ask = readOnly ? null : activeAsk(turns, selectedVersions, sending);
   const activeTasks = tasks.cards.filter(taskActive);
+  // 숨은 답의 카드에 딸린 승인은 패널에 따로 보이지만 그 맡긴 일은 이미 한 건으로 셌다. 두 번 세지 않는다.
+  const hiddenCardApprovals = activeTasks
+    .filter((card) => !shownAnswers.has(card.answerExecutionId))
+    .reduce((sum, card) => sum + card.approvalIds.length, 0);
   const count =
-    activeTasks.length + approvals.count + handoffs.count + (ask ? 1 : 0);
+    activeTasks.length +
+    Math.max(approvals.count - hiddenCardApprovals, 0) +
+    handoffs.count +
+    (ask ? 1 : 0);
   const hasContent =
     activeTasks.length > 0 ||
     approvals.view !== null ||
@@ -181,9 +206,30 @@ export function useConversationTodo({
         ?.focus();
     },
   };
+  /** 그 카드로 간다. 카드가 달린 답이 이전 버전으로 숨어 있으면 그 버전을 먼저 고른다. */
   const goTo = (card: TaskCard) => {
     setPanelTarget(null);
-    window.requestAnimationFrame(() => scrollToTask(card.taskId));
+    const answer = turns.find(
+      (turn) =>
+        turn.role === "ASSISTANT" &&
+        turn.executionId === card.answerExecutionId &&
+        typeof turn.id === "number",
+    );
+    if (
+      !shownAnswers.has(card.answerExecutionId) &&
+      typeof answer?.id === "number"
+    )
+      jumpToMessage(
+        answer.id,
+        turns,
+        onVersionChange,
+        document.querySelector<HTMLElement>('[data-testid="message-scroll"]'),
+        () => undefined,
+      );
+    // 버전을 바꿨으면 카드가 그려진 다음 그림에서 찾는다.
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => scrollToTask(card.taskId)),
+    );
   };
 
   // 승인 알림에서 들어왔다. 승인 줄을 처음 성공해 읽은 뒤 보일 것이 있으면 「할 일」 탭을 연다.

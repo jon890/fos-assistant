@@ -178,3 +178,39 @@ test("맡긴 일에 딸린 승인은 대화 안 카드에 그리고 「맡긴 �
   // 패널에는 같은 승인 카드를 다시 그리지 않는다.
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
 });
+
+test("카드가 달린 답이 대화 안에 보이지 않으면 그 카드의 승인은 패널에 남고 수는 한 건이다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `숨은 답 ${Date.now()}`);
+  const actionId = "0f0e0d0c-0b0a-4908-8706-0504030201bb";
+  await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
+    route.fulfill({
+      json: [
+        {
+          actionId,
+          connectorId: "demo-notes",
+          toolName: "write_note",
+          title: "메모 쓰기",
+          risk: "WRITE",
+          status: "PENDING",
+          argsJson: JSON.stringify({ title: "장보기" }),
+          resultText: null,
+          errorCode: null,
+          createdAt: "2026-11-29T00:00:00Z",
+          expiresAt: "2026-11-30T00:00:00Z",
+          grantAllowed: true,
+          hiddenArgs: false,
+        },
+      ],
+    }),
+  );
+  // 답 없이 끝난 실행처럼 대화에 그 답이 없는 카드다.
+  await routeTasks(page, conversationId, () => [
+    card(executionId + 999_999, "NEEDS_ACTION", { approvalIds: [actionId] }),
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+
+  await expect(page.locator('[data-testid="task-card"]:not([data-in-panel])')).toHaveCount(0);
+  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
+  await page.getByTestId("todo-summary").click();
+  await expect(page.getByTestId("approval-list").getByTestId("approval-card")).toHaveCount(1);
+});
