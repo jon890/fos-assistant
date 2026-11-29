@@ -3,6 +3,8 @@
 스펙: [`spec.md`](spec.md)(확인 2026-11-18).
 이 문서는 PR1(REQ1~REQ7)의 설계다. PR2 부터는 그 PR 이 자기 절을 더한다.
 
+> 이 문서가 적은 평가 스크립트(`run.ts`, `score.ts`, `questions.json`)는 뒤에 묶음 평가로 옮기고 지웠다(#916, #929). 그 자리의 본문은 당시 기록으로 둔다.
+
 ## upstream 소스로 확인한 사실
 
 2026-11-18 에 Hermes v0.23.2 tag 소스를 읽었다. 운영 왕복으로는 확인하지 않았다. 같은 내용을 [`hermes/docs/hermes-contract.md`](../../../hermes/docs/hermes-contract.md#웹-검색-서비스) 의 「웹 검색 서비스」 로 옮겼고 원본은 그쪽이다.
@@ -210,6 +212,8 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 | DECISION35 | `ContextAssembler.SEARCH_INSTRUCTIONS`에 국내 출처와 진료기관 안내를 더한다. `ContextAssemblerTest`에서 대화 실행에만 지침이 들어가는지 확인한다 |
 | DECISION36 | `AnswerFormatInstructions.RESPONSE_INSTRUCTIONS`에 본문을 끝맺는 행동을 더한다. 출처가 있으면 그 목록 앞에 행동을 적는다. `ContextAssemblerTest`에서 모든 실행 범위에 들어가는지 확인한다 |
 | DECISION37 | 같은 답변 형식 절에 전후 값과 변화량, 종가와 등락률의 우선순위를 더한다. `ContextAssemblerTest`에서 모든 실행 범위에 들어가는지 확인한다 |
+| DECISION38, DECISION39 | 같은 답변 형식 절에 계획 답의 서로 다른 안과 「항목 \| 금액 \| 근거」 표, 조건 확인 줄, 마감 주제의 날짜 순 할 일과 뉴스 답의 「다음에 볼 일정」 을 더한다. `ContextAssemblerTest`에서 모든 실행 범위에 들어가는지 확인한다 |
+| DECISION40 | `ContextAssembler.FACTS_HEADER`에 계획과 세금 답이 요약의 사실을 먼저 반영하고 반영한 사실을 밝힌다는 글을 더한다. 요약 구역이 있을 때만 든다 |
 | DECISION41, DECISION42, DECISION43 | 같은 답변 형식 절에 바뀐 점 답의 주요 항목 표와 「변화 없음」, 계획 금액의 근거와 확인한 금액만 더한 합계, 조건이 빠진 질문의 가정과 후보를 더한다. `ContextAssemblerTest`에서 모든 실행 범위에 들어가는지 확인한다. 평가 묶음은 출처 유무만 규칙으로 채점해 이 셋을 규칙으로 판정하지 않고, 어려운 12문항을 사람이 ChatGPT 와 나란히 보아 확인한다 |
 
 배포 뒤 답변 품질 평가 묶음을 돌리고 ChatGPT와 비교한 8문항을 다시 확인한다.

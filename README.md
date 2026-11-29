@@ -65,9 +65,13 @@ To get there, the goal is to let you connect general-purpose plugins into an age
 - **It is the source of truth for long-term knowledge about you.** Agents read only the collections they are allowed to, and the title and body of every entry are encrypted at rest.
 
 General-purpose plugins live in this repository under `hermes/connectors/` and are maintained here ([ADR-064](hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)).
-The first one is Gmail: it searches and reads your mail and filters without asking, and creates drafts, sends, replies, manages labels and changes filters only after you approve. It never moves mail to the trash or deletes it.
-The second is Naver Blog: it uses the Naver account you signed in to in "My browser" and, after you approve, saves a post with your chat photos as a Naver Blog draft. It never publishes.
-The third is Toss Securities: it reads your own holdings, quotes, buying power and order history. It places or cancels only regular orders you approve, one at a time, and never modifies orders or creates conditional orders. One connection attaches to a single agent that has an execution space.
+They are:
+
+- **Gmail**: it searches and reads your mail and filters without asking, and creates drafts, sends, replies, manages labels and changes filters only after you approve. It never moves mail to the trash or deletes it.
+- **Naver Blog**: it uses the Naver account you signed in to in "My browser" and, after you approve, saves a post with your chat photos as a Naver Blog draft. It never publishes.
+- **Naver Shopping**: it uses the Naver account you signed in to in "My browser" to search products and read product details, and fills the Naver order sheet for one product you approve. It never presses the payment button; you pay yourself.
+- **Toss Securities**: it reads your own holdings, quotes, buying power and order history. It places or cancels only regular orders you approve, one at a time, and never modifies orders or creates conditional orders. One connection attaches to a single agent that has an execution space.
+
 A plugin for a service that only one household or organization uses, such as the household account book attached today, stays in its own repository.
 When a service opens its own MCP server, its repository's plugin is attached as a remote MCP plugin. Financial Workbench works this way: it reads investment decisions and evidence chains, and writes only the trade records and proposals you approve. Attach it to the same agent as Toss Securities to see your holdings next to the reasons you bought them ([ADR-20261026 / remote-mcp-plugin](hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)).
 Growing the set of general-purpose plugins is where the work is headed. It is not done yet.
@@ -160,7 +164,7 @@ The full scope, with how each item is verified, is in [`docs/prd.md`](docs/prd.m
 - **It does not modify Hermes core.** Only the official extension points are used: profiles, the API server, and plugin hooks.
 - **It does not remember right away what you did not say.** The only thing stored at once is a fact you stated yourself in a conversation a person sent. Everything else is used only after a person accepts it. Hermes' built-in memory tool is not given to agents. The Control Plane is the only path to memory.
 - **It does not widen what it does on a model's judgment alone.** The only thing it starts on its own is a read-only wake-up that proposes cards. A plugin write call goes through an approval card or a standing grant you gave ([ADR-20261101 / proactive-suggestion](docs/adr/ADR-20261101-proactive-suggestion.md)).
-- **It does not store secrets in the database.** AI credentials and plugin tokens stay on the Hermes side. Browser login sessions are not stored in the database either. Separate profiles do not by themselves mean separate AI accounts: an OAuth login can be shared across profiles. How credentials are separated or shared is in [`hermes/docs/hermes-contract.md`](hermes/docs/hermes-contract.md).
+- **It does not store secrets in the database as plain text.** Server secrets are wrapped with a KEK and kept in `server_secret` ([ADR-20261120 / server-secret](docs/adr/ADR-20261120-server-secret.md)). Subscription login files and plugin vault files stay on the Hermes side. Browser login sessions are not stored in the database either. Separate profiles do not by themselves mean separate AI accounts: an OAuth login can be shared across profiles. How credentials are separated or shared is in [`hermes/docs/hermes-contract.md`](hermes/docs/hermes-contract.md).
 - **It is not an open sign-up service.** An administrator adds people to a group.
 - **It does not run scripts in agent-made pages.**
 - **It does not carry operating procedures.** Deployment and host-specific values belong to whoever runs it.
