@@ -96,7 +96,6 @@ export function ConversationSessionView({
     sending,
     activity,
     readOnly,
-    // 맡긴 줄의 상태가 바뀌거나 답이 끝나면 카드를 다시 읽는다. 30초가 되는 순간은 카드 목록의 recheckAt 이 맡는다.
     taskRefresh: `${taskPulse}:${sending}:${turns.length}:${liveDelegations.map((line) => `${line.executionId}:${line.status}`).join(",")}`,
     setDraft,
     liveExecutionId: executionId,
