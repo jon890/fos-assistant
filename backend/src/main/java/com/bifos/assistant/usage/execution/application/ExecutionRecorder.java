@@ -436,6 +436,7 @@ public class ExecutionRecorder {
             .conversationId(conversation == null ? null : conversation.id())
             .agentId(agent.id())
             .profileName(agent.runtimeTarget().unit())
+            .runtime(agent.runtimeTarget().kind())
             .costMode(agent.costMode())
             .startedAt(clock.instant());
     }

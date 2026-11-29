@@ -37,7 +37,10 @@ export function activeAsk(
   return last?.kind === "ask" ? last.ask : null;
 }
 
-/** 입력창 위 한 줄의 글이다. 카드가 없고 끝난 저장 단추만 있으면 건수를 쓰지 않는다. */
+/**
+ * 입력창 위 한 줄의 글이다. 진행 중·확인 필요인 맡긴 일과, 어느 맡긴 일에도 딸리지 않은 묻는 카드와 승인을 센다
+ * (mobile-default-chat spec REQ6). 카드가 없고 끝난 저장 단추만 있으면 건수를 쓰지 않는다.
+ */
 export function todoLabel(count: number): string {
-  return count > 0 ? `할 일 ${count}건` : "할 일";
+  return count > 0 ? `맡긴 일 ${count}건` : "맡긴 일";
 }

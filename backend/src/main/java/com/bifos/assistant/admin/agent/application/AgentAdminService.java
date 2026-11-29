@@ -5,9 +5,11 @@ import com.bifos.assistant.admin.agent.application.dto.AgentUpdateCommand;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
+import com.bifos.assistant.agent.application.AgentRuntimeSetting;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.quality.application.EvaluationUserService;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -30,6 +32,8 @@ public class AgentAdminService {
     private final AgentLifecycleService lifecycle;
     private final AgentEndpointProbe endpointProbe;
     private final AgentConnectorBindings connectorBindings;
+    private final AgentRuntimeSetting runtimeSetting;
+    private final EvaluationUserService evaluationUsers;
 
 
     @Transactional
@@ -106,6 +110,11 @@ public class AgentAdminService {
         if (command.proactiveCheckWritesAllowed() != null) {
             agent.changeProactiveCheckWritesAllowed(command.proactiveCheckWritesAllowed());
         }
+        // 접근 범위와 주인을 바꾼 뒤의 값으로 본다. 런타임을 건드리지 않는 수정도 새 런타임의 에이전트를 공개하거나 넘기지 못한다
+        Long evaluationUserId = command.admin() == null
+            ? null : evaluationUsers.idIn(command.admin().groupId()).orElse(null);
+        runtimeSetting.apply(
+            agent, command.runtime(), command.admin() == null ? null : command.admin().id(), evaluationUserId);
         return agents.save(agent);
     }
 
