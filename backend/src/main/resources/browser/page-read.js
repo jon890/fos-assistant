@@ -54,6 +54,8 @@
     }
     // 결제·삭제처럼 보이는 링크도 단추처럼 본다. 국내 사이트는 링크로 만든 단추가 흔하다
     if (kind !== "button" && kind !== "link") return null;
+    // 양식을 제출하는 단추는 이름과 관계없이 사람에게 넘긴다. 「확인」, 「다음」 이 신청을 보낼 수 있다
+    if (kind === "button" && el.form && (el.type === "submit" || el.type === "image")) return "publish";
     for (const [reason, pattern] of REASONS) {
       if (pattern.test(label)) return reason;
     }

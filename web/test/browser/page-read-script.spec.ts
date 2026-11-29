@@ -43,6 +43,14 @@ test("인증번호 칸과 결제 링크는 사람만 할 요소이고 편집기�
   expect(byLabel.get("이름")?.human_only).toBeUndefined();
 });
 
+test("양식을 제출하는 단추는 이름과 관계없이 사람만 할 요소다", async ({ page }) => {
+  await page.setContent(`<form><input name="q"><button>확인</button><button type="button">다른 날짜</button></form>`);
+  const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
+
+  expect(rows.find((row) => row.label === "확인")).toMatchObject({ human_only: true, reason: "publish" });
+  expect(rows.find((row) => row.label === "다른 날짜")?.human_only).toBeUndefined();
+});
+
 test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않는다", async ({ page }) => {
   await page.setContent(FORM);
   await page.evaluate(() => {
