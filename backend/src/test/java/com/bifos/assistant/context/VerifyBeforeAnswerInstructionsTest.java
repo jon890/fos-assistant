@@ -47,11 +47,13 @@ class VerifyBeforeAnswerInstructionsTest {
 
 
     @Test
-    @DisplayName("미확인은 한 번만 적고 사용자에게는 꼭 필요한 하나만 묻고 맡긴 결과는 합친 결론 하나로 답한다")
+    @DisplayName("미확인은 한 번만 적고 사용자에게는 꼭 필요한 하나만 묻고 맡긴 결과는 보충 글 대신 합친 전체 답으로 다시 쓴다")
     void asksOnceAndMergesDelegatedResults() {
         assertThat(instructions(InstructionScope.CONVERSATION))
             .contains("답 하나에 한 번만 모아 적고, 다음 답에서 같은 말을 되풀이하지 않는다")
             .contains("꼭 필요한 하나만 콕 집어 묻는다")
-            .contains("앞 답을 되풀이하지 않고 새로 안 것을 합친 결론 하나로 답한다");
+            .contains("앞 답에 덧붙이는 보충 글을 쓰지 않고, 앞 답과 새로 안 것을 합친 전체 답 하나를 다시 쓴다")
+            .contains("앞 답의 표와 금액 근거도 그 답에 다시 넣는다")
+            .doesNotContain("앞 답을 되풀이하지 않고");
     }
 }

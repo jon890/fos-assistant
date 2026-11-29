@@ -187,7 +187,8 @@ public class NativeDelegationResultSource implements AutoTurnResultSource {
                 row.stoppedAt(),
                 ResultHeader.freshnessOf(row.stoppedAt(), now, staleAfter),
                 staleAfter))
-            .append("\n이 결과는 Hermes 대화 이력에 없을 수 있다. 이미 이 결과로 답했으면 다시 길게 정리하지 않는다.");
+            .append("\n이 결과는 Hermes 대화 이력에 없을 수 있다. 이 결과가 오기 전에 쓴 앞 답은 이 결과를 반영한 답이 아니다. "
+                + "앞 답이 이 결과를 이미 반영했을 때만 다시 길게 정리하지 않는다.");
         body.ifPresent(text -> input.append('\n').append(ExternalData.wrap(text)));
         return input.toString();
     }
