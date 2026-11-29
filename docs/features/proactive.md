@@ -12,10 +12,10 @@ covers: `backend/src/main/java/com/bifos/assistant/proactive/`, `backend/src/mai
 사용자가 모든 기록을 직접 훑은 뒤 묻는 대신, 비서가 지금 봐야 할 것만 골라 보인다.
 목적은 정보를 줄이는 것이 아니라 주의를 지키는 것이다. 그래서 먼저 알리기의 기본값은 알리지 않음이다.
 
-바뀔 예정: 아침 브리핑에 한해 새 사용자와 기존 사용자 모두 기본으로 켜고 매일 오전 7시에 기본 대화에 남긴다. 브리핑은 기본 대화에서 도는 살펴보기 계기 `BRIEFING` 이다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION13, DECISION40, [ADR-20261130 / morning-briefing](../adr/ADR-20261130-morning-briefing.md), 사용자 2026-11-29, 2026-11-30). 아직 구현하지 않았다.
+아침 브리핑만 예외다. 새 사용자와 기존 사용자 모두 기본으로 켜고 매일 오전 7시에 기본 대화에 남긴다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION13, DECISION40, [ADR-20261130 / morning-briefing](../adr/ADR-20261130-morning-briefing.md), 사용자 2026-11-29, 2026-11-30). 아래 「아침 브리핑」 이 규칙을 갖는다.
 
 - 사용자는 에이전트 상세나 점검 대화의 단추로 살펴보기를 시작하거나, 매일 깨우기를 켜서 정한 시각에 돌린다. 매일 깨우기는 기본 꺼짐이다.
-- 결과는 그 사용자와 에이전트의 점검 대화 하나에만 남는다. 같은 에이전트를 쓰는 다른 사용자의 점검 대화와 살펴보기는 따로다.
+- 결과는 그 사용자와 에이전트의 점검 대화 하나에만 남는다. 아침 브리핑은 기본 대화에 남는다. 같은 에이전트를 쓰는 다른 사용자의 점검 대화와 살펴보기는 따로다.
 - 관리자가 쓰기 도구를 허용하지 않은 에이전트의 살펴보기는 읽기만 하고, 그 경계는 Control Plane 이 강제한다.
 - 살펴보기가 끝나도 문제 후보를 가치 평가에 잇지 않는다. 지금 화면에는 결과 블록의 제안이 제안 카드로 보인다.
 - 사용자에게 스킬을 부르라고 안내하지 않는다. 살펴보기는 분야 지침 스킬 없이 Control Plane 지시만으로 돈다(2026-11-05 사용자 결정).
@@ -141,7 +141,7 @@ sequenceDiagram
 
 경로는 `ProactiveCheckController`, `ProactiveScheduleController`, `ProactiveCheckReportController` 가 갖는다.
 상태 조회와 수동 시작, 일정 켜기는 요청자가 그 에이전트로 대화를 시작할 수 있어야 한다(`AgentService.requireStartable`). 일정 조회와 끄기는 읽기 권한만 본다. 다른 사용자의 보고를 열면 404 다.
-시작 계기는 단추의 `MANUAL`, 매일 깨우기의 `SCHEDULED`(`ProactiveCheckService.startScheduled`), 사건 감지의 `EVENT`(`ProactiveCheckService.startEvent`)다. 옛 자동 실행의 `AUTONOMY` 계기와 그 줄은 지웠다. 상태 조회와 일정 응답의 「마지막 살펴보기」 는 계기를 가리지 않는 마지막 줄이다.
+시작 계기는 단추의 `MANUAL`, 매일 깨우기의 `SCHEDULED`(`ProactiveCheckService.startScheduled`), 사건 감지의 `EVENT`(`ProactiveCheckService.startEvent`), 아침 브리핑의 `BRIEFING`(`ProactiveCheckService.startBriefing`)이다. 옛 자동 실행의 `AUTONOMY` 계기와 그 줄은 지웠다. 상태 조회와 일정 응답의 「마지막 살펴보기」 는 계기를 가리지 않는 마지막 줄이다.
 점검 저장과 `task_run.proactive_check_id` 연결은 Hermes 호출 전 같은 짧은 트랜잭션에서 끝낸다.
 
 | 경우 | 응답 |
@@ -189,6 +189,20 @@ sequenceDiagram
 - **조용한 시간(켤 때 저장한 시간대의 22시~07시)에는 살펴보되 알림을 미룬다.** 바인딩 상태의 `deferred` 에 실행 수, 새 항목 수, 알릴 수를 더하고, 07시 뒤 첫 확인에서 알릴 수가 있으면 「밤사이 새 메일 N건 중 M건 확인이 필요해요」 한 건을 낸다. 실행 중에 사건 감지를 껐으면 미룰 자리가 없어 바로 알린다. 미룬 알림이 있는 채로 끄면 상태를 지우기 전에 같은 트랜잭션에서 그 묶음을 낸다
 - **연결 문제의 연속 실패가 `failure-threshold`(4, 한 시간)에 닿으면 「Gmail 다시 연결이 필요해요」 알림 `EVENT_WATCH_FAILED` 를 한 번 낸다.** 누르면 외부 서비스 연결로 간다. 조용한 시간에는 내지 않고 07시 뒤에도 실패가 이어지면 그때 낸다. 목록을 받으면 실패 수와 알림 표시를 비워, 다시 닿으면 한 번 더 낸다
 - **켜기는 그 에이전트에 붙은 내 연결에서만 한다.** `GET`·`PUT /api/v1/agents/{code}/event-watches[/{connectorId}]`(`EventWatchController`)다. 켜려면 대화를 시작할 수 있고, 사건 실행의 준비 판정을 통과하고, 그 profile 에 판정 plugin 이 있고(없으면 `TOOL_GUARD_MISSING`), 연결과 바인딩이 `READY` 이고, 조회 도구가 `READ`·승인 `none` 이고, 같은 연결의 다른 에이전트가 켜지 않았어야 한다. 막히면 `PROACTIVE_CHECK_UNAVAILABLE` 이고 조회가 까닭(`EventWatchBlocker`)을 싣는다. 끄기는 읽기 권한만 보고 Hermes 를 부르지 않는다. 계약은 [설계](proactive/design.md) 의 「Control Plane API(PR2)」 가 갖는다
+
+#### 아침 브리핑
+
+사용자의 연결한 서비스를 보고 아침에 처리하면 좋을 것을 모델이 골라 기본 대화에 남긴다. 결정은 [ADR-20261130 / morning-briefing](../adr/ADR-20261130-morning-briefing.md), 요구와 설계는 [기본 대화 하나 스펙](single-chat-ui/spec.md) 의 REQ11, REQ12 와 [설계](single-chat-ui/design.md) 의 「아침 브리핑」 이 갖는다.
+
+- **일정은 사용자마다 `task` 줄 하나다(`kind = BRIEFING`).** 기본은 켜짐 07:00(Asia/Seoul), 놓친 시각은 `SKIP` 이다. 생성 열 `briefing_owner_user_id` 의 유일 색인이 사용자마다 하나를 지킨다. `BriefingSchedules.ensure` 가 첫 로그인(커밋 뒤)과 Control Plane 기동 직후(`assistant.task.briefing-ensure-on-start`)에 줄이 없는 사용자에게만 만든다. 평가 전용 사용자, 허용 목록에서 꺼진 사용자, 기본 비서가 없는 사용자는 만들지 않는다. 끈 줄(`PAUSED`)은 다시 켜지 않는다. 설정은 `GET`·`PUT /api/v1/briefing`(`enabled`, `time` 은 `HH:mm`)과 설정의 「아침 브리핑」 화면이다. 예약 작업 목록과 작업 수 상한에 들지 않는다
+- **하루 발화 상한에 들지 않는다.** 브리핑 발화는 상한 판정을 받지 않고, 예약 작업과 사건 실행의 하루 셈에서도 빠진다
+- **발화하면 Hermes 를 부르기 전에 셋을 본다(`BriefingTargets`).** 기본 비서가 없으면 `AGENT_UNAVAILABLE`, 기본 비서 profile 에 fos-ctx 판정 plugin(`tool_guard`)이 없거나 읽지 못하면 `BLOCKED`, 요청자가 주인인 켜진 전문 에이전트 가운데 준비된 연결이 붙고 판정 plugin 이 있는 것이 없으면 `NO_CONNECTIONS` 로 발화를 건너뛴다. 건너뛰면 대화와 알림을 남기지 않는다. 시작 전 toolset 점검은 하지 않고 설정 꺼짐(`DISABLED`)만 본다
+- **기본 대화에서 기본 비서의 turn 하나로 돈다.** 사용자 실행 한 자리를 남기는 백그라운드 자리를 쓴다. 기본 대화에 도는 turn 이 있으면 발화가 `QUEUED` 로 남아 그 답이 끝난 뒤 돈다. 읽지 않은 보고로 건너뛰지 않는다. 기본 대화의 session 을 살펴보기 수로 바꾸지 않고, 날을 넘겼으면 대화방의 날 바뀜 요약을 먼저 받고 그 요약 단락을 입력 앞에 붙인다
+- **지시와 입력.** 지시는 `ProactiveCheckInstructions.BRIEFING_RULES` 하나이고 결과 블록이 없다. 지시문에 맡길 수 있는 에이전트 구역을 넣고, 입력에는 Asia/Seoul 의 지금 시각과 맡길 수 있는 에이전트 code 를 넣는다. 고를 것이 없으면 `[SILENT]` 만 답하라고 한다
+- **경계.** `writes_allowed` 를 참으로 적어 플러그인 쓰기는 승인 카드가 되고 `DESTRUCTIVE`·`FINANCIAL` 은 거절이다. 안전 목록 밖의 도구는 사건 실행처럼 `EventToolGuard` 가 막는다. 브리핑 루트와 맡은 전문 에이전트의 session 이 같은 트리로 풀린다. 브리핑 트리에서만 살펴보기 트리의 맡기기 거절을 푼다. 맡을 에이전트가 기본 비서가 아니고 그 profile 에 판정 plugin 이 있어야 한다(`ProactiveCheckGuard.briefingDelegateAllowed`). 맡긴 결과는 `agent_status` 의 `wait_seconds` 로 기다린다
+- **상한이 없다.** 살펴보기의 시간, 도구 호출, 맡기기 상한을 받지 않는다. 사람이 없는 실행의 Hermes 시간 한도와 사용자 동시 실행 한도, 루트당 동시 위임 한도만 걸린다(spec DECISION39)
+- **결과.** 앞뒤 공백을 뗀 답이 `[SILENT]` 이거나 비면 대화와 알림을 남기지 않는다. 아니면 `ASSISTANT` 답 하나다. 답 조각은 흘리지 않는다. 처음 답을 남긴 브리핑 뒤에는 「아침 브리핑은 설정의 「아침 브리핑」 에서 시각을 바꾸거나 끌 수 있어요」 알림 줄을 하나 더 남긴다. 답을 남긴 시각이 Asia/Seoul 22시~07시 전이 아니면 알림 `MORNING_BRIEFING`(「아침 브리핑」, 「오늘 아침 브리핑이 도착했어요」, 갈 곳은 기본 대화)을 만들고 웹 푸시가 따라간다. 미뤘다가 보내지 않는다. 브리핑 트리가 조용한 시간에 만든 승인 알림도 만들지 않는다(`CheckNotificationPolicy`). 실패와 중지는 알림 줄 하나다
+- **기억 판정.** 바로 저장 판정의 조건 5 가 브리핑 루트 실행을 세지 않는다. 바깥 글 판정(조건 4)은 그대로다([기억](memory.md) 의 「바로 저장 판정」)
 
 ### 시작 전 점검
 

@@ -120,7 +120,7 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 | 도구 | 지금 길 |
 | --- | --- |
 | 붙은 플러그인 서버의 도구 | `connector-policy`. 살펴보기 트리는 읽기 도구만 받는다 |
-| Control Plane MCP 도구 | `_fos_ctx` 서명. 살펴보기 트리의 경계는 `McpController` 와 `AgentDelegationService` 가 건다. `agent_delegate` 는 살펴보기 트리에서 이미 `CHECK_TARGET` 으로 거절된다 |
+| Control Plane MCP 도구 | `_fos_ctx` 서명. 살펴보기 트리의 경계는 `McpController` 와 `AgentDelegationService` 가 건다. `agent_delegate` 는 살펴보기 트리에서 `CHECK_TARGET` 으로 거절된다. 아침 브리핑 트리만 판정 plugin 이 있는 전문 에이전트에 맡긴다([먼저 살펴보기](../proactive.md) 의 「아침 브리핑」) |
 | 첨부 원본 도구 | `attachment-inspect` |
 | `skill_manage` | 늘 막는다 |
 
