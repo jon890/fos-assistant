@@ -2,9 +2,11 @@
 
 Control Plane 이 Hermes 를 부르는 실행 경계를 port 로 모으고, 다른 Agent Runtime 을 붙여 비교하는 기능이다.
 
-covers: `backend/src/main/java/com/bifos/assistant/runtime/`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesAgentRuntime.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunEventKinds.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunOutcomes.java`
+covers: `backend/src/main/java/com/bifos/assistant/runtime/`, `backend/src/main/java/com/bifos/assistant/acp/`, `backend/src/main/java/com/bifos/assistant/agent/application/AgentRuntimeSetting.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesAgentRuntime.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunEventKinds.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunOutcomes.java`
 
-실행 port 가 `runtime` 패키지의 중립 계약(`AgentRuntime`)으로 옮겨졌고 구현은 Hermes 하나(`HermesAgentRuntime`)다. 실행을 부르는 곳은 `AgentRuntimes` 로 대상의 런타임 구현을 골라 부른다. 다른 런타임은 아직 붙지 않았다. 요구와 결정은 스펙 [`runtime-abstraction/spec.md`](runtime-abstraction/spec.md) 가 갖는다.
+실행 port 는 `runtime` 패키지의 중립 계약(`AgentRuntime`)이고 구현은 둘이다. Hermes 구현(`HermesAgentRuntime`)과 ACP 구현(`acp` 패키지, ZeroClaw 를 붙였다)이다. 실행을 부르는 곳은 `AgentRuntimes` 로 대상의 런타임 구현을 골라 부른다.
+에이전트마다 런타임을 갖고 기본은 Hermes 다. 관리자만 관리자 API 로 바꾸며, 관리자 자신이나 평가 전용 사용자가 주인인 비공개 에이전트만 바꿀 수 있다. ACP 런타임 전체는 서버 설정으로 켜고 기본은 꺼짐이다. 관리자 화면의 고르는 자리와 OpenClaw 는 아직 없다.
+ACP 구현의 계약, 2026-11-28 실측, 배포 조건은 [설계](runtime-abstraction/design.md)의 「ACP 구현」 이 갖는다. 요구와 결정은 스펙 [`runtime-abstraction/spec.md`](runtime-abstraction/spec.md) 가 갖는다.
 지금 실행이 Hermes 로 가는 흐름은 [실행 기록과 한도](execution.md)와 [Hermes 계약](../../hermes/docs/hermes-contract.md)이 갖는다.
 
 이 파일의 「조사」 와 「하네스 설계 원칙 비교」 는 스펙을 정하려고 읽은 것을 남긴 기록이다. 비교 결과(평가 숫자와 왕복 확인)는 구현 PR 이 이 파일에 추가한다.
