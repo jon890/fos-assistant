@@ -191,7 +191,7 @@ Control Plane 의 환경 변수는 물려주지 않는다. 비밀값이 들어 �
 | `run-timeout`, `background-run-timeout` | 실행 한도. Hermes 의 두 값을 가리킨다 |
 | `runtimes.<종류>.command` | 띄우는 명령과 인자 |
 | `runtimes.<종류>.cwd` | 세션을 열 때 런타임에 알리는 작업 디렉터리 |
-| `runtimes.<종류>.model`, `provider` | 런타임 설정에 적은 모델. 실행 기록에 적는다 |
+| `runtimes.<종류>.model`, `provider` | 런타임 설정에 적은 모델. 실행 기록에 적는다. 비우면 `unknown` 으로 적는다. 새 런타임은 대화가 고른 모델을 받지 않으므로 그 값으로 채우지 않는다 |
 | `runtimes.<종류>.image-as-resource` | 사진을 `resource` 블록으로 보낸다. 기본은 꺼짐이다(DECISION15) |
 
 프로세스는 처음 실행이 올 때 띄우고 Control Plane 이 내려갈 때 끝낸다. 쉬는 프로세스를 거두지 않는다. 쓰는 사람이 관리자와 평가 계정이라 unit 이 몇 개다.

@@ -330,6 +330,20 @@ class AcpAgentRuntimeTest {
 
 
     @Test
+    @DisplayName("설정에 모델을 적지 않은 런타임의 결과는 모델을 모른다고 적어 대화가 고른 모델로 채워지지 않게 한다")
+    void reportsUnknownModelWhenNotConfigured() {
+        runtime.shutdown();
+        runtime = new ZeroclawAgentRuntime(
+            new AcpProperties(
+                true, null, null, null,
+                Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(List.of("fake"), "/work", " ", null, false))),
+            agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
+
+        assertThat(run(command(DAD, "질문", null, null)).runtime()).isEqualTo(new SessionRuntime("unknown", "unknown"));
+    }
+
+
+    @Test
     @DisplayName("띄우는 명령이 없는 런타임에 보내면 HERMES RUN FAILED 를 던진다")
     void failsSubmitWhenProcessCannotStart() {
         AcpAgentRuntime unconfigured = new ZeroclawAgentRuntime(

@@ -84,8 +84,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
         AcpProperties.Launch launch = properties.runtimes().get(kind);
         String unitName = command.target().unit();
         String runId = "acp-" + UUID.randomUUID();
-        SessionRuntime runtime = launch == null || launch.model() == null || launch.model().isBlank()
-            ? null : new SessionRuntime(launch.model(), launch.provider());
+        SessionRuntime runtime = launch == null ? null : new SessionRuntime(launch.model(), launch.provider());
         try {
             AcpRun run;
             try {
