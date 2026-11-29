@@ -1,5 +1,6 @@
 // 「내 브라우저」 탭의 보이는 글과 누를 수 있는 요소를 읽는다(docs/features/agent-browser/design.md 의 「PR2 페이지 읽기」).
-// CDP Runtime.evaluate 의 식으로 한 번 돌고 값을 돌려준다. 화면을 바꾸지 않는다. 입력 칸의 값은 읽지 않는다.
+// CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 한 번 돌고 값을 돌려준다. 페이지 스크립트가 바꿔 끼운
+// 내장 함수를 쓰지 않는다. 화면을 바꾸지 않는다. 입력 칸의 값은 읽지 않는다. 편집기(contenteditable)의 글은 보이는 글이라 읽는다.
 // 사람만 할 요소(human_only)는 비밀번호 칸과 결제·게시·전송·삭제처럼 보이는 단추다. 판정은 이 글자 규칙뿐이라 넘치게 잡는다.
 (() => {
   const MAX_TEXT = __MAX_TEXT__;
@@ -74,6 +75,7 @@
   }
   const raw = ((document.body && document.body.innerText) || "").replace(/\n{3,}/g, "\n\n").trim();
   return {
+    url: location.href,
     title: (document.title || "").slice(0, 300),
     text: raw.slice(0, MAX_TEXT),
     text_truncated: raw.length > MAX_TEXT,

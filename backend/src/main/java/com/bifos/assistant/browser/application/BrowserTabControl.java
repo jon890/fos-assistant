@@ -114,7 +114,8 @@ public class BrowserTabControl {
 
     /**
      * 그 탭의 보이는 글과 누를 수 있는 요소를 읽는다. 화면을 바꾸지 않는다. 꺼진 브라우저는 켜지 않는다. 붙기 전에 탭이 목록에 있고 공개 웹
-     * 주소이면서 막는 사이트가 아닌지 보고, 읽은 뒤 탭 주소가 그대로인지 다시 본다. 그 사이 다른 페이지로 갔으면 읽은 것을 버린다.
+     * 주소이면서 막는 사이트가 아닌지 보고, 식이 돈 페이지의 주소도 같은 판정으로 본다. 읽은 뒤 탭 주소가 그대로인지 다시 본다. 그 사이 다른
+     * 페이지로 갔으면 읽은 것을 버린다.
      *
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      * @throws IllegalStateException CDP 에 닿지 못했거나 읽기 식이 실패했다
@@ -140,15 +141,23 @@ public class BrowserTabControl {
             try (CdpConnection connection = connector.connect(cdp, tabId, event -> {
             }, () -> {
             })) {
+                // 격리된 실행 공간에서 돌려 페이지 스크립트가 바꿔 끼운 내장 함수가 사람만 할 요소의 판정을 지우지 못하게 한다
+                String frame = connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame").path("id").asString("");
+                long context = connection.send("Page.createIsolatedWorld", Map.of("frameId", frame, "worldName", "fos-page-read"))
+                    .join().path("executionContextId").asLong(0);
+                if (frame.isEmpty() || context == 0) {
+                    throw new IllegalStateException("page read context missing");
+                }
                 read = PageReadScript.parse(connection.send("Runtime.evaluate",
-                    Map.of("expression", PageReadScript.EXPRESSION, "returnByValue", true)).join(), BlockedSites.host(page.get().url()));
+                    Map.of("expression", PageReadScript.EXPRESSION, "returnByValue", true, "contextId", context)).join(),
+                    BlockedSites.host(page.get().url()), BrowserTabControl::readableAddress);
             } catch (CompletionException ex) {
                 throw new IllegalStateException("page read failed", ex);
             }
             String before = urlHash(page.get().url());
             boolean same = targets.list(cdp).stream().anyMatch(each -> each.id().equals(tabId) && urlHash(each.url()).equals(before));
             browsers.touch(userId);
-            return same ? read : PageRead.failed(PageReadStatus.PAGE_CHANGED);
+            return same && read.status() == PageReadStatus.OK ? read : PageRead.failed(PageReadStatus.PAGE_CHANGED);
         }
     }
 

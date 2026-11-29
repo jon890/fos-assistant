@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -56,10 +57,22 @@ final class PageReadScript {
      * @throws IllegalStateException 식이 예외로 끝났거나 답의 모양이 다르다. 메시지에 페이지 글을 넣지 않는다
      */
     static PageRead parse(JsonNode result, String site) {
+        return parse(result, site, url -> true);
+    }
+
+
+    /**
+     * {@link #parse(JsonNode, String)} 에 더해, 식이 돌 때의 {@code location.href} 가 {@code allowed} 를 지나지 않으면
+     * {@link PageReadStatus#PAGE_CHANGED} 로 버린다. 탭 목록의 주소와 달리 페이지가 꾸미지 못한다.
+     */
+    static PageRead parse(JsonNode result, String site, Predicate<String> allowed) {
         if (result == null || result.has("exceptionDetails") || !result.path("result").path("value").isObject()) {
             throw new IllegalStateException("page read script failed");
         }
         JsonNode value = result.path("result").path("value");
+        if (!allowed.test(value.path("url").asString(""))) {
+            return PageRead.failed(PageReadStatus.PAGE_CHANGED);
+        }
         List<Map<String, Object>> elements = new ArrayList<>();
         for (JsonNode row : value.path("elements")) {
             String kind = row.path("kind").asString("");

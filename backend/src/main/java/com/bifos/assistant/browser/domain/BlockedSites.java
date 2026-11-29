@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.domain;
 
-import java.net.URI;
 import java.util.List;
 import java.util.Locale;
 import lombok.AccessLevel;
@@ -24,7 +23,7 @@ public final class BlockedSites {
         // 증권과 간편결제
         "kiwoom.com", "miraeasset.com", "samsungpop.com", "tossinvest.com", "toss.im", "pay.naver.com", "kakaopay.com",
         "paypal.com",
-        // 정부 누리집의 본인 인증과 민원
+        // 정부 누리집의 본인 인증과 민원. 정부24(www.gov.kr)만 막는다. 다른 *.gov.kr 은 공개 정보를 읽는 곳이다
         "www.gov.kr", "hometax.go.kr", "wetax.go.kr",
         // 계정과 비밀번호
         "accounts.google.com", "myaccount.google.com", "passwords.google.com", "nid.naver.com", "accounts.kakao.com",
@@ -46,13 +45,32 @@ public final class BlockedSites {
     }
 
 
-    /** 소문자 호스트다. 끝의 점을 뗀다. 읽지 못하면 빈 글이다. */
+    /**
+     * 소문자 호스트다. 끝의 점을 뗀다. {@code URI} 가 읽지 못하는 주소(쿼리의 {@code |}, 밑줄 든 호스트)도 Chrome 은 열므로 직접
+     * 자른다. {@code ://} 뒤부터 {@code / ? #} 앞까지에서 사용자 정보와 port 를 뗀다. 호스트가 없으면 빈 글이다.
+     */
     public static String host(String url) {
-        try {
-            String host = url == null ? null : URI.create(url.strip()).getHost();
-            return host == null ? "" : host.toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
-        } catch (IllegalArgumentException ex) {
+        if (url == null) {
             return "";
         }
+        String rest = url.strip();
+        int scheme = rest.indexOf("://");
+        if (scheme < 0) {
+            return "";
+        }
+        rest = rest.substring(scheme + 3);
+        int end = rest.length();
+        for (char stop : new char[] {'/', '?', '#', '\\'}) {
+            int at = rest.indexOf(stop);
+            if (at >= 0 && at < end) {
+                end = at;
+            }
+        }
+        String authority = rest.substring(0, end);
+        String host = authority.substring(authority.lastIndexOf('@') + 1);
+        if (!host.startsWith("[") && host.indexOf(':') >= 0) {
+            host = host.substring(0, host.indexOf(':'));
+        }
+        return host.toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
     }
 }

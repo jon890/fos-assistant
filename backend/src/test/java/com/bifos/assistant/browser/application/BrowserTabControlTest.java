@@ -47,7 +47,7 @@ class BrowserTabControlTest {
     private static final URI OTHER_CDP = URI.create("http://192.0.2.20:9222");
 
     private static final String EVALUATED = """
-        {"result":{"type":"object","value":{"title":"받은 편지함","text":"새 메일 3통","text_truncated":false,
+        {"result":{"type":"object","value":{"url":"https://mail.example.com/inbox","title":"받은 편지함","text":"새 메일 3통","text_truncated":false,
         "elements":[{"ref":"e1","kind":"link","label":"메일 쓰기"},
         {"ref":"e2","kind":"input","label":"비밀번호","input_type":"password","human_only":true,"reason":"secret"}],
         "elements_truncated":false}}}
@@ -70,6 +70,8 @@ class BrowserTabControlTest {
         running(OWNER, 11L, "c-owner", OWNER_CDP);
         running(OTHER, 12L, "c-other", OTHER_CDP);
         ownerCdp.pages.add(new CdpTarget("A1", "내 메일", "https://mail.example.com/inbox"));
+        ownerCdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
+        ownerCdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
         ownerCdp.pages.add(new CdpTarget("A2", "뉴스", "https://news.example.com/"));
         otherCdp.pages.add(new CdpTarget("B1", "남의 은행", "https://bank.example.com/"));
         when(browsers.ensureRunning(OWNER)).thenReturn(new BrowserEndpoint(11L, OWNER_CDP));
@@ -205,8 +207,9 @@ class BrowserTabControlTest {
         assertThat(read.elements()).extracting(row -> row.get("ref")).containsExactly("e1", "e2");
         assertThat(read.elements().get(1)).containsEntry("human_only", true).containsEntry("reason", "secret");
         assertThat(ownerCdp.attached).containsExactly("A1");
-        assertThat(ownerCdp.methods()).containsExactly("Runtime.evaluate");
-        assertThat(ownerCdp.sent("Runtime.evaluate").get(0).params()).containsEntry("returnByValue", true);
+        assertThat(ownerCdp.methods()).containsExactly("Page.getFrameTree", "Page.createIsolatedWorld", "Runtime.evaluate");
+        assertThat(ownerCdp.sent("Page.createIsolatedWorld").get(0).params()).containsEntry("frameId", "F1");
+        assertThat(ownerCdp.sent("Runtime.evaluate").get(0).params()).containsEntry("returnByValue", true).containsEntry("contextId", 7L);
         assertThat(ownerCdp.closedByUs("A1")).isTrue();
         assertThat(called).containsOnly(OWNER_CDP);
     }
@@ -258,6 +261,28 @@ class BrowserTabControlTest {
         assertThat(read.status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
         assertThat(read.text()).isEmpty();
         assertThat(read.elements()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("식이 돈 페이지의 주소가 막는 사이트면 탭 목록의 주소가 그대로여도 읽은 것을 버린다")
+    void readDiscardsWhenScriptRanOnBlockedSite() {
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "https://obank.kbstar.com/"));
+
+        PageRead read = control.read(OWNER, "A1");
+
+        assertThat(read.status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
+        assertThat(read.text()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("URI 로 읽지 못하는 막는 사이트 주소의 탭도 목록에서 빠진다")
+    void hidesBlockedTabWithUnparsableAddress() {
+        ownerCdp.pages.add(new CdpTarget("A3", "은행", "https://www.kbstar.com/a?q=x|y"));
+        ownerCdp.pages.add(new CdpTarget("A5", "카드", "https://my_card.kbcard.com/{x}"));
+
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2");
     }
 
 
