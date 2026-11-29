@@ -1,0 +1,58 @@
+package com.bifos.assistant.browser.domain;
+
+import java.net.URI;
+import java.util.List;
+import java.util.Locale;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+/**
+ * 에이전트가 보지도 열지도 않는 사이트의 기본 목록이다(docs/features/agent-browser/design.md 의 「PR2 막는 사이트」).
+ *
+ * <p>항목과 같은 호스트와 그 아래 호스트를 막는다. 돈이 오가거나(은행, 카드, 증권, 간편결제), 본인 인증으로 민원을 내거나(정부 누리집),
+ * 계정과 비밀번호를 바꾸는 화면이다. 그 사이트에서 에이전트가 할 일이 없고, 화면 글이 모델에 들어가는 것만으로 위험하다. 관리자가 더하는 목록은
+ * 아직 없다.
+ */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class BlockedSites {
+
+    /** 기본 목록이다. 소문자 호스트이고 앞의 점이 없다. */
+    public static final List<String> DEFAULTS = List.of(
+        // 은행과 카드
+        "kbstar.com", "shinhan.com", "wooribank.com", "hanabank.com", "ibk.co.kr", "nonghyup.com", "kakaobank.com",
+        "kbcard.com", "shinhancard.com", "samsungcard.com", "hyundaicard.com", "lottecard.co.kr", "bccard.com", "wooricard.com",
+        // 증권과 간편결제
+        "kiwoom.com", "miraeasset.com", "samsungpop.com", "tossinvest.com", "toss.im", "pay.naver.com", "kakaopay.com",
+        "paypal.com",
+        // 정부 누리집의 본인 인증과 민원
+        "www.gov.kr", "hometax.go.kr", "wetax.go.kr",
+        // 계정과 비밀번호
+        "accounts.google.com", "myaccount.google.com", "passwords.google.com", "nid.naver.com", "accounts.kakao.com",
+        "appleid.apple.com", "account.apple.com", "account.microsoft.com", "1password.com", "bitwarden.com", "lastpass.com");
+
+
+    /** 그 주소의 호스트가 목록에 든 사이트인가. 주소를 읽지 못하면 거짓이다. 웹 주소인지는 따로 본다. */
+    public static boolean blocked(String url) {
+        String host = host(url);
+        if (host.isEmpty()) {
+            return false;
+        }
+        for (String site : DEFAULTS) {
+            if (host.equals(site) || host.endsWith("." + site)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /** 소문자 호스트다. 끝의 점을 뗀다. 읽지 못하면 빈 글이다. */
+    public static String host(String url) {
+        try {
+            String host = url == null ? null : URI.create(url.strip()).getHost();
+            return host == null ? "" : host.toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
+        } catch (IllegalArgumentException ex) {
+            return "";
+        }
+    }
+}
