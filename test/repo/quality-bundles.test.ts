@@ -8,7 +8,7 @@ import test from "node:test";
 const REPO_ROOT = join(import.meta.dirname, "../../");
 
 type OldQuestion = { id: string; concept: string; messages: string[]; expect: Record<string, string[]> };
-type Turn = { text: string; card?: string; attachment?: string };
+type Turn = { text: string; card?: string; attachment?: string; newConversation?: boolean };
 type NewQuestion = { id: string; tag: string; turns: Turn[]; expect: Record<string, unknown> };
 
 function readJson<T>(relative: string): T {
@@ -20,8 +20,10 @@ test("서비스 개념 묶음은 옛 평가 세트의 문항 id, 글, 기대를 
   const bundle = readJson<{ id: string; questions: NewQuestion[] }>("backend/src/main/resources/quality/bundles/service-concepts.json");
 
   assert.equal(bundle.id, "service-concepts");
-  assert.deepEqual(bundle.questions.map((question) => question.id), old.map((question) => question.id));
-  for (const [index, question] of bundle.questions.entries()) {
+  // 문항 중간에 새 대화를 여는 문항은 옛 평가 세트가 돌리지 못해 묶음에만 둔다
+  const carried = bundle.questions.filter((question) => !question.turns.some((turn) => turn.newConversation));
+  assert.deepEqual(carried.map((question) => question.id), old.map((question) => question.id));
+  for (const [index, question] of carried.entries()) {
     const before = old[index];
     assert.equal(question.tag, before.concept, question.id);
     assert.deepEqual(question.turns.map((turn) => turn.text), before.messages, question.id);
@@ -30,18 +32,20 @@ test("서비스 개념 묶음은 옛 평가 세트의 문항 id, 글, 기대를 
   }
 });
 
-test("답변 품질 묶음은 옛 질문 세트의 문항 id 와 글을 그대로 옮기고 대화를 남긴다", () => {
-  const old = readJson<{ questions: { id: string; category: string; messages: string[] }[] }>("test/model-eval/answer/questions.json").questions;
+test("답변 품질 묶음은 옛 질문 세트의 문항 id, 글, 보는 것을 그대로 옮기고 대화를 남긴다", () => {
+  const old = readJson<{ questions: { id: string; category: string; messages: string[]; check: string }[] }>("test/model-eval/answer/questions.json").questions;
   const bundle = readJson<{ id: string; pass: { type: string }; questions: (NewQuestion & { keepConversation: boolean })[] }>(
     "backend/src/main/resources/quality/bundles/answer-quality.json",
   );
 
   assert.equal(bundle.id, "answer-quality");
-  assert.equal(bundle.pass.type, "external", "판정은 answer/run.ts score-eval 이 한다");
+  assert.equal(bundle.pass.type, "answer-quality", "판정은 평가 실행기의 답변 품질 기준이 한다");
   assert.deepEqual(bundle.questions.map((question) => question.id), old.map((question) => question.id));
   for (const [index, question] of bundle.questions.entries()) {
     assert.equal(question.tag, old[index].category, question.id);
     assert.deepEqual(question.turns.map((turn) => turn.text), old[index].messages, question.id);
+    assert.equal(question.expect.check, old[index].check, question.id);
+    // 배포 뒤 옛 score-eval 결과와 비교하려고 통과한 문항의 대화도 남긴다. 옛 스크립트를 지우는 PR 이 사람 비교 문항만 남기게 바꾼다
     assert.equal(question.keepConversation, true, question.id);
   }
 });
@@ -59,5 +63,18 @@ test("어려운 답변 묶음은 채점용 문항 파일과 문항 id, 범주, �
     assert.equal(question.tag, questions[index].category, question.id);
     assert.deepEqual(question.turns.map((turn) => turn.text), questions[index].messages, question.id);
     assert.equal(question.keepConversation, true, question.id);
+  }
+});
+
+test("새 대화로 묻는 서비스 개념 문항은 첫 차례에 기억시키고 둘째 차례만 새 대화로 보낸다", () => {
+  const bundle = readJson<{ questions: NewQuestion[] }>("backend/src/main/resources/quality/bundles/service-concepts.json");
+  const fresh = bundle.questions.filter((question) => question.turns.some((turn) => turn.newConversation));
+
+  assert.ok(fresh.length > 0);
+  for (const question of fresh) {
+    assert.equal(question.turns.length, 2, question.id);
+    assert.equal(question.turns[0].newConversation, undefined, question.id);
+    assert.equal(question.turns[1].newConversation, true, question.id);
+    assert.match(question.turns[0].text, /기억해/, question.id);
   }
 });

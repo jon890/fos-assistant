@@ -1,6 +1,7 @@
 package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -19,6 +20,8 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient.ToolsetCatalogEntry;
+import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.people.application.HermesProfileProvisioner;
 import com.bifos.assistant.people.application.PersonAccessService;
@@ -75,6 +78,9 @@ class EvaluationUserServiceTest {
 
     @Autowired
     MemoryRepository memories;
+
+    @Autowired
+    MemoryService memoryService;
 
     @Autowired
     HermesProfileProvisioner profiles;
@@ -161,7 +167,7 @@ class EvaluationUserServiceTest {
 
 
     @Test
-    @DisplayName("준비하면 평가 사용자와 비공개 에이전트 둘, 미리 넣는 기억이 생기고 기본 도구와 그림·사진 도구가 켜져 준비됨이다")
+    @DisplayName("준비하면 평가 사용자와 비공개 에이전트 둘, 미리 넣는 기억과 요약 구역에 들 가상 사실이 생기고 기본 도구와 그림·사진 도구가 켜져 준비됨이다")
     void prepareCreatesEverything() throws InterruptedException {
         service.prepare(admin, PROFILE);
         awaitBackground();
@@ -171,7 +177,13 @@ class EvaluationUserServiceTest {
         assertThat(evaluation.role()).isEqualTo(UserRole.MEMBER);
         assertThat(agentsOf(evaluation)).hasSize(2).allMatch(agent -> agent.visibility() == AgentVisibility.PRIVATE);
         assertThat(agentsOf(evaluation)).extracting(Agent::name).contains(EvaluationUserService.DELEGATE_AGENT_NAME);
-        assertThat(memories.findAll()).filteredOn(memory -> evaluation.id().equals(memory.ownerUserId())).hasSize(1);
+        assertThat(memories.findAll()).filteredOn(memory -> evaluation.id().equals(memory.ownerUserId()))
+            .hasSize(1 + EvaluationFacts.FACTS.size());
+        // 저장소로 읽은 줄은 복호화 도구가 없어 서비스로 읽는다
+        assertThat(memoryService.readableBy(EvaluationUserService.asCurrentUser(evaluation)))
+            .filteredOn(memory -> !DeployCheckItems.MEMORY_TITLE.equals(memory.title()))
+            .extracting(Memory::title, Memory::summary)
+            .containsExactlyInAnyOrderElementsOf(EvaluationFacts.FACTS.stream().map(fact -> tuple(fact.title(), fact.content())).toList());
         EvaluationUserStatus status = service.status(admin);
         assertThat(status.ready()).isTrue();
         assertThat(status.hermesProfile()).isEqualTo(PROFILE);
@@ -230,7 +242,8 @@ class EvaluationUserServiceTest {
         AppUser evaluation = evaluationUser();
         assertThat(users.findAll()).filteredOn(AppUser::evaluation).hasSize(1);
         assertThat(agentsOf(evaluation)).hasSize(2);
-        assertThat(memories.findAll()).filteredOn(memory -> evaluation.id().equals(memory.ownerUserId())).hasSize(1);
+        assertThat(memories.findAll()).filteredOn(memory -> evaluation.id().equals(memory.ownerUserId()))
+            .hasSize(1 + EvaluationFacts.FACTS.size());
         assertThat(service.status(admin).hermesProfile()).isEqualTo(PROFILE);
     }
 

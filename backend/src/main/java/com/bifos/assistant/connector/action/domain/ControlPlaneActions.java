@@ -34,8 +34,14 @@ public final class ControlPlaneActions {
     public static final String BROWSER_TAB_CLOSE = "browser_tab_close";
     /** 「내 브라우저」 탭 열기다. MCP 도구 이름과 같다. */
     public static final String BROWSER_TAB_OPEN = "browser_tab_open";
+    /** 「내 브라우저」 한 화면의 누르기와 글자 넣기 묶음이다. MCP 도구 이름과 같다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). */
+    public static final String BROWSER_PAGE_ACT = "browser_page_act";
+    /** 화면 조작 카드의 실행 칸이다. 탭 번호, 승인 때의 화면 지문, 단계 목록(JSON), 사람에게 넘길 단추가 있는지다. 카드에는 보이지 않는다. */
+    public static final Set<String> BROWSER_ACT_FIELDS = Set.of("tab_id", "screen", "plan", "stop_at");
     /** 닫기 카드의 실행 칸이다. {@code <탭 번호>:<주소 지문>} 을 쉼표로 이은 글이고 카드에는 보이지 않는다. */
     public static final String BROWSER_TARGETS = "targets";
+    /** 넘기기 카드와 알림이 플러그인 이름 대신 보일 이름이다. */
+    public static final String TITLE = "에이전트의 브라우저 조작";
     /** 등록 이름의 앞붙임이다. Hermes 는 이 이름을 쓰지 않는다. */
     private static final String HERMES_PREFIX = "fos_";
 
@@ -45,23 +51,26 @@ public final class ControlPlaneActions {
     private static final Map<String, ToolPolicy> POLICIES = Map.of(
         BROWSER_TAB_CLOSE, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "브라우저 탭 닫기", false, Set.of()),
         BROWSER_TAB_OPEN, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "브라우저 탭 열기", false, Set.of()),
+        BROWSER_PAGE_ACT, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "브라우저 화면 조작", false, Set.of()),
         TASK_DELETE, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "예약 작업 지우기", false, Set.of("task_id", "task", "next_run")),
         MEMORY_FORGET, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "기억 지우기", false, Set.of("memory_id", "revision")),
         CONNECTOR_ATTACH,
         new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "새 전문 에이전트를 만들어 붙이기", false, Set.of("connector_id", "agent_name")));
 
     private static final Map<String, String> SCREENS = Map.of(
-        BROWSER_TAB_CLOSE, "내 브라우저 화면", BROWSER_TAB_OPEN, "내 브라우저 화면",
+        BROWSER_TAB_CLOSE, "내 브라우저 화면", BROWSER_TAB_OPEN, "내 브라우저 화면", BROWSER_PAGE_ACT, "내 브라우저 화면",
         TASK_DELETE, "예약 작업 화면", MEMORY_FORGET, "기억 화면", CONNECTOR_ATTACH, "외부 서비스 연결 화면");
 
     /** 카드에 보이지 않는 실행 칸이다. 서버가 만든 값이라 사람에게 뜻이 없다(docs/features/agent-browser/design.md 의 「PR1 도구」). */
-    private static final Map<String, Set<String>> CARD_HIDDEN = Map.of(BROWSER_TAB_CLOSE, Set.of(BROWSER_TARGETS));
+    private static final Map<String, Set<String>> CARD_HIDDEN = Map.of(BROWSER_TAB_CLOSE, Set.of(BROWSER_TARGETS),
+        BROWSER_PAGE_ACT, BROWSER_ACT_FIELDS);
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private static final Map<String, Map<String, String>> LABELS = Map.of(
         BROWSER_TAB_CLOSE, Map.of("tabs", "닫을 탭"),
         BROWSER_TAB_OPEN, Map.of("url", "열 주소"),
+        BROWSER_PAGE_ACT, Map.of("page", "화면", "steps", "할 조작", "stop", "멈출 곳"),
         TASK_DELETE, Map.of("task", "작업", "next_run", "다음 실행", "task_id", "작업 번호"),
         MEMORY_FORGET, Map.of("memory", "기억", "content", "내용", "scope", "범위", "memory_id", "기억 번호", "revision", "버전"),
         CONNECTOR_ATTACH,

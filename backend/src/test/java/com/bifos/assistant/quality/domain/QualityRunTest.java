@@ -118,6 +118,26 @@ class QualityRunTest {
 
 
     @Test
+    @DisplayName("앞 대화 번호는 저장했다 읽어도 남고, 그 칸이 없던 옛 결과는 빈 목록으로 읽힌다")
+    void setupConversationIdsSurviveJsonAndDefaultToEmpty() {
+        EvalResult.ItemResult item = new EvalResult.ItemResult("service-concepts", "memory-summary-recall", EvalItemStatus.RUNNING, null, List.of(),
+            0, START, 32L, null, List.of(), false, List.of(31L));
+        EvalResult written = EvalResult.started(null, List.of("service-concepts")).withItem(item);
+
+        EvalResult.ItemResult read = EvalResult.read(EvalResult.write(written)).items().getFirst();
+        String old = EvalResult.write(written).replace(",\"setupConversationIds\":[31]", "");
+        EvalResult.ItemResult legacy = EvalResult.read(old).items().getFirst();
+
+        assertThat(EvalResult.write(written)).doesNotContain("\"conversationIds\"");
+        assertThat(read.setupConversationIds()).containsExactly(31L);
+        assertThat(read.conversationIds()).containsExactly(31L, 32L);
+        assertThat(old).doesNotContain("setupConversationIds");
+        assertThat(legacy.setupConversationIds()).isEmpty();
+        assertThat(legacy.conversationIds()).containsExactly(32L);
+    }
+
+
+    @Test
     @DisplayName("평가 줄은 고른 문항 수를 그대로 두고 결과를 바꿔 적으며, 배포 뒤 확인 메서드는 거절한다")
     void evalRunKeepsItemCountAndRejectsDeployCheckMethods() {
         QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 7L, 5, EvalResult.started("MEDIUM", List.of("service-concepts")), START);

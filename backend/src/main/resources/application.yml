@@ -154,6 +154,8 @@ assistant:
     # 대화 turn 의 agent_delegate 가 결과를 기다리는 한 답 안의 상한. 0 이면 기다리지 않는다(ADR-20261121 / delegate-wait).
     # Hermes 의 MCP 도구 호출 제한(기본 300초)보다 짧게 둔다
     delegate-wait-max: ${ASSISTANT_DELEGATION_DELEGATE_WAIT_MAX:2m}
+    # 맡긴 일이 이 시간을 넘기면 답 아래에 맡긴 일 카드가 생긴다. 답 안 기다림 상한과 따로 정한다(mobile-default-chat spec DECISION24)
+    card-after: 30s
   user-execution:
     # 한 사용자가 Hermes 에 동시에 맡길 수 있는 실행 수. turn 자리와 RUNNING 실행 줄의 합이다(ADR-069)
     max-running: 4
@@ -414,6 +416,22 @@ assistant:
   pricing:
     # models.dev 카탈로그를 복사해 둔 경로. 없으면 실행 비용을 비워 두고 기동은 계속한다
     catalog-path: ${ASSISTANT_PRICING_CATALOG:}
+  runtime:
+    acp:
+      # Hermes 가 아닌 런타임 전체를 켠다. 뜻은 docs/features/runtime-abstraction/design.md 의 「띄우기와 설정」 이 갖는다
+      enabled: ${ASSISTANT_RUNTIME_ACP_ENABLED:false}
+      handshake-timeout: 60s
+      run-timeout: ${hermes.run-timeout}
+      background-run-timeout: ${hermes.background-run-timeout}
+      runtimes:
+        zeroclaw:
+          # 띄우는 명령(절대 경로)과 인자를 쉼표로 나눈다. 셸과 환경 변수를 거치지 않는다. {unit} 은 격리 단위로 바뀐다
+          command: ${ASSISTANT_RUNTIME_ZEROCLAW_COMMAND:}
+          cwd: ${ASSISTANT_RUNTIME_ZEROCLAW_CWD:}
+          model: ${ASSISTANT_RUNTIME_ZEROCLAW_MODEL:}
+          provider: ${ASSISTANT_RUNTIME_ZEROCLAW_PROVIDER:}
+          # 사진을 resource 블록의 blob 으로 보낸다. ZeroClaw 0.9.0 은 이미지 입력을 알리지 않지만 이 모양은 받는다
+          image-as-resource: ${ASSISTANT_RUNTIME_ZEROCLAW_IMAGE_AS_RESOURCE:false}
 hermes:
   profile-key-dir: ${HERMES_PROFILE_KEY_DIR}
   # profile 을 만드는 대시보드 주소와 그 대시보드에 보낼 토큰. 기본값을 두지 않아 없으면 기동에 실패한다

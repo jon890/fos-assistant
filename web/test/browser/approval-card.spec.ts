@@ -667,7 +667,7 @@ test("열린 대화에 승인 사건이 오면 목록을 다시 읽어 카드가
   // 대화를 연 뒤에 생긴 승인이라 「할 일」 탭이 저절로 열린다.
   await expect(page.getByTestId("todo-tab-todo")).toBeVisible();
   await expect(page.getByTestId("approval-card")).toContainText("메모 쓰기");
-  await expect(page.getByTestId("todo-summary")).toHaveText("할 일 1건");
+  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
 });
 
 test("390px 폭에서 긴 인자도 가로로 넘치지 않는다", async ({ page }) => {
@@ -816,7 +816,7 @@ for (const [project, size] of [
 
     // 입력창 위에는 한 줄만 남아 메시지 목록이 자리를 갖는다.
     const summary = page.getByTestId("todo-summary");
-    await expect(summary).toHaveText("할 일 8건");
+    await expect(summary).toHaveText("맡긴 일 8건");
     expect((await summary.boundingBox())!.height).toBeLessThanOrEqual(48);
     await expect(page.getByTestId("assistant-message")).toHaveCount(5);
     const list = page.getByTestId("message-scroll");
@@ -1403,7 +1403,7 @@ test("금융 주문 줄을 「할 일」 탭에서 승인하고 거절해도 같
     (item) => item.actionId as string,
   );
   const cards = page.getByTestId("approval-card");
-  await expect(page.getByTestId("todo-summary")).toHaveText("할 일 2건");
+  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 2건");
 
   await cards.first().getByTestId("approval-approve").click();
   await expect(cards).toHaveCount(1);
