@@ -138,9 +138,12 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * 답변 품질 문항 하나의 판정 숫자다. 답 본문과 주소는 담지 않는다.
      *
      * @param check 문항이 본 것
+     * @param passed 문항이 본 것({@code check})을 채웠는가. 문항의 통과는 보충 글 판정까지 더한 {@code AnswerQualityJudge.failures} 가 정한다
      * @param format 형식 참고 칸. 통과 판정에 쓰지 않는다
+     * @param supplement 마지막 답이 앞 답을 가리키며 시작하는 보충 글이다(answer-quality 스펙 DECISION44). 이 칸을 더하기 전의 기록은 null 이다
      */
-    public record AnswerScore(String check, boolean passed, int sourceLinks, int openLinks, int closedLinks, int unknownLinks, FormatCheck format) {
+    public record AnswerScore(
+        String check, boolean passed, int sourceLinks, int openLinks, int closedLinks, int unknownLinks, FormatCheck format, Boolean supplement) {
     }
 
     /**

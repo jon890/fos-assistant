@@ -146,3 +146,22 @@ test("달·날짜 종류의 카드 유효기간 칸도 값이 있으면 secret_f
   await page.fill("#exp", "2030-12");
   expect(await page.evaluate(read())).toMatchObject({ secret_filled: true });
 });
+
+test("상한에 이모지가 걸리면 그 앞에서 자르고, 짝 없는 서로게이트는 U+FFFD 로 바꾸며, 자른 이름으로도 그 요소를 누른다", async ({ page }) => {
+  await page.setContent(`<p id="body"></p><button id="go"></button>`);
+  await page.evaluate(() => {
+    document.getElementById("body")!.textContent = "가".repeat(19999) + "😀끝";
+    document.getElementById("go")!.textContent = "다".repeat(79) + "😀";
+    document.title = "제목 \uDE00 " + "나".repeat(300);
+  });
+  const value = (await page.evaluate(read())) as { text: string; text_truncated: boolean; title: string; elements: Row[] };
+  const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+  expect(value.text).toHaveLength(19999);
+  expect(value.text_truncated).toBe(true);
+  expect(value.title.startsWith("제목 � ")).toBe(true);
+  const button = value.elements.find((row) => row.kind === "button")!;
+  expect(button.label).toBe("다".repeat(79));
+  for (const each of [value.text, value.title, button.label]) expect(lone.test(each)).toBe(false);
+  expect(await page.evaluate(command(button.ref, "click", "button", button.label))).toMatchObject({ ok: true });
+});

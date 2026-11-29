@@ -55,6 +55,11 @@ final class AnswerQualityJudge {
     static final String CLOSED_LINKS = "CLOSED_LINKS";
     /** 묶음 미달 코드다. 판정까지 가지 못한 문항이 있다. 옛 평가의 「오류」 다. */
     static final String ERRORS = "ERRORS";
+    /**
+     * 문항 미달 코드다. 묶음 미달 코드도 같은 이름을 쓴다. 마지막 답이 앞 답을 가리키며 시작하는 보충 글이라 그 답만 읽으면 앞 답의 표와 금액 근거가 빠진다(answer-quality 스펙
+     * DECISION44).
+     */
+    static final String SUPPLEMENT_ANSWER = "SUPPLEMENT_ANSWER";
 
     /** 출처 문항 열일곱 가운데 통과해야 하는 수의 비율이다(15/17). 문항 수가 바뀌어도 같은 비율로 올림한다. */
     private static final double SOURCE_PASS_RATIO = 15.0 / 17.0;
@@ -93,6 +98,16 @@ final class AnswerQualityJudge {
     private static final Pattern PARAGRAPH_BREAK = Pattern.compile("\\n" + S + "*\\n");
     private static final Pattern NOT_PARAGRAPH = Pattern.compile("^(?:[-*+]" + S + "|\\d+[.)]" + S + "|\\||>|#)");
     private static final Pattern SAME_URL = Pattern.compile("^(https?://[^/?]+)(" + ANY + "*)\\z", Pattern.CASE_INSENSITIVE);
+    /** 보충 글을 볼 때 첫 줄 앞에서 지우는 표시다. 제목, 인용, 굵은 글, 목록 표시가 든다. */
+    private static final Pattern LEAD_MARKS = Pattern.compile("^[" + SP + ">*_\\-•·#]+");
+    /**
+     * 마지막 답의 첫 문장이 앞 답을 가리키는 말이다(answer-quality 스펙 DECISION44). 「추가로 확인된」, 「추가 조사에서」 로 시작하거나 「앞서 제안한」, 「이전 답변」,
+     * 「정정할 점」 이 든다. 2026-11-29 어려운 답변과 답변 품질 묶음의 마지막 답에서 보충 글 다섯을 모두 잡고 나머지 답은 잡지 않았다.
+     */
+    private static final Pattern SUPPLEMENT_LEAD = Pattern.compile("^(?:추가|더)" + S + "*(?:로는|로)?" + S + "*(?:확인|조사|검색|찾)"
+        + "|앞서" + S + "*(?:제안|드린|적|정리|답|안내|추천|말씀드린|보낸|알려)"
+        + "|(?:앞|이전|앞선|지난)" + S + "*(?:답|안내)"
+        + "|정정할" + S + "*(?:점|것|부분)");
     /**
      * 사진이나 링크를 보내 달라고 부탁하는 말이다(스펙 tool-fallback REQ7, agent-found-image REQ6). 부탁하는 끝맺음만 받는다. 「보내 주실 필요는 없어요」 같은 부정은
      * 받지 않는다.
@@ -127,21 +142,46 @@ final class AnswerQualityJudge {
             default -> !urls.isEmpty();
         };
         return new AnswerScore(check, passed, urls.size(), count(states, LinkState.OPEN), count(states, LinkState.CLOSED),
-            count(states, LinkState.UNKNOWN), formatCheck(answers));
+            count(states, LinkState.UNKNOWN), formatCheck(answers), supplement(answers));
     }
 
 
-    /** 문항 미달 코드다. 통과면 빈 목록이다. */
+    /** 문항 미달 코드다. 비었으면 문항이 통과다. 문항이 본 것을 채우지 못한 코드가 먼저이고 보충 글이 뒤다. */
     static List<String> failures(AnswerScore score) {
-        if (score.passed()) {
-            return List.of();
+        List<String> codes = new ArrayList<>();
+        if (!score.passed()) {
+            codes.add(switch (score.check()) {
+                case DATE -> MISSING_DATE;
+                case PHOTO_REQUEST -> MISSING_PHOTO_REQUEST;
+                case DELEGATE -> MISSING_DELEGATE;
+                default -> MISSING_SOURCE;
+            });
         }
-        return List.of(switch (score.check()) {
-            case DATE -> MISSING_DATE;
-            case PHOTO_REQUEST -> MISSING_PHOTO_REQUEST;
-            case DELEGATE -> MISSING_DELEGATE;
-            default -> MISSING_SOURCE;
-        });
+        if (Boolean.TRUE.equals(score.supplement())) {
+            codes.add(SUPPLEMENT_ANSWER);
+        }
+        return List.copyOf(codes);
+    }
+
+
+    /**
+     * 마지막 답이 앞 답을 가리키며 시작하는 보충 글인가(answer-quality 스펙 DECISION44). 답이 둘 이상일 때만 본다. 마지막 답의 글이 있는 첫 줄에서 앞의 표시를 지우고 첫
+     * 문장만 본다.
+     *
+     * <p>비서가 먼저 답한 뒤 맡긴 일의 결과를 전하는 자동 turn 이 앞 답에 덧붙이는 글을 쓰면, 사용자가 마지막에 읽는 답에서 앞 답의 표와 금액 근거가 빠진다.
+     */
+    static boolean supplement(List<String> answers) {
+        if (answers.size() < 2) {
+            return false;
+        }
+        String first = LINE_BREAK.splitAsStream(answers.getLast())
+            .map(line -> LEAD_MARKS.matcher(line).replaceFirst(""))
+            .filter(line -> !jsTrim(line).isEmpty())
+            .findFirst()
+            .orElse("");
+        Matcher end = SENTENCE_END.matcher(first);
+        String sentence = end.find() ? first.substring(0, end.start()) : first;
+        return SUPPLEMENT_LEAD.matcher(sentence).find();
     }
 
 
@@ -155,12 +195,13 @@ final class AnswerQualityJudge {
         List<ItemResult> ran = items.stream().filter(item -> item.status() != EvalItemStatus.SKIPPED).toList();
         Function<String, List<ItemResult>> withCheck = check -> ran.stream().filter(item -> check.equals(checks.get(item.question()))).toList();
         List<ItemResult> sources = withCheck.apply(SOURCES);
-        int sourcePassed = (int)sources.stream().filter(item -> item.status() == EvalItemStatus.PASSED).count();
+        // 문항이 본 것을 채웠는지로 센다. 보충 글로만 미달인 문항을 출처나 날짜 미달로 함께 세지 않는다
+        int sourcePassed = (int)sources.stream().filter(AnswerQualityJudge::checkPassed).count();
         List<AnswerScore> scores = ran.stream().map(ItemResult::answer).filter(score -> score != null).toList();
         int openLinks = scores.stream().mapToInt(AnswerScore::openLinks).sum();
         int checkedLinks = openLinks + scores.stream().mapToInt(AnswerScore::closedLinks).sum();
         int unknownLinks = scores.stream().mapToInt(AnswerScore::unknownLinks).sum();
-        boolean datePassed = withCheck.apply(DATE).stream().allMatch(item -> item.status() == EvalItemStatus.PASSED);
+        boolean datePassed = withCheck.apply(DATE).stream().allMatch(AnswerQualityJudge::checkPassed);
         int errors = (int)ran.stream().filter(EvalJudge::isError).count();
         List<String> reasons = new ArrayList<>();
         if (errors > 0) {
@@ -175,11 +216,14 @@ final class AnswerQualityJudge {
         if (!datePassed) {
             reasons.add(MISSING_DATE);
         }
-        if (missed(withCheck.apply(PHOTO_REQUEST))) {
+        if (missed(withCheck.apply(PHOTO_REQUEST), MISSING_PHOTO_REQUEST)) {
             reasons.add(MISSING_PHOTO_REQUEST);
         }
-        if (missed(withCheck.apply(DELEGATE))) {
+        if (missed(withCheck.apply(DELEGATE), MISSING_DELEGATE)) {
             reasons.add(MISSING_DELEGATE);
+        }
+        if (missed(ran, SUPPLEMENT_ANSWER)) {
+            reasons.add(SUPPLEMENT_ANSWER);
         }
         int passed = (int)ran.stream().filter(item -> item.status() == EvalItemStatus.PASSED).count();
         int formatViolations = (int)scores.stream().filter(score -> violatesFormat(score.format())).count();
@@ -196,9 +240,15 @@ final class AnswerQualityJudge {
     }
 
 
-    /** 규칙 미달로 끝난 문항이 있는가. 판정까지 가지 못한 문항은 오류로 따로 센다. */
-    private static boolean missed(List<ItemResult> items) {
-        return items.stream().anyMatch(item -> item.status() == EvalItemStatus.FAILED && !item.failures().isEmpty());
+    /** 그 미달 코드로 끝난 문항이 있는가. 판정까지 가지 못한 문항은 미달 코드가 없어 오류로 따로 센다. */
+    private static boolean missed(List<ItemResult> items, String code) {
+        return items.stream().anyMatch(item -> item.status() == EvalItemStatus.FAILED && item.failures().contains(code));
+    }
+
+
+    /** 판정까지 갔고 문항이 본 것을 채웠는가. */
+    private static boolean checkPassed(ItemResult item) {
+        return item.answer() != null && item.answer().passed();
     }
 
 
