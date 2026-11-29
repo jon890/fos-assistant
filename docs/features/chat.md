@@ -528,7 +528,7 @@ turn 잠금을 열 때 `USER_BUSY` 가 오면 대기 글을 빼지 않고 대기
 정리하다 실패한 실행은 그 대화의 다음 `tryNext` 가 처음 끝난 방식대로 다시 정리한다. 서버가 뜰 때 `SteerLedger.onStartup` 은 남은 「끼우는 중」 만 「전달됐는지 확인 못 함」 으로 정리하고, 「전달됨」 말풍선은 되돌리지 않는다. 완료로 정리해 남긴 것과 구분할 수 없어 되돌리면 이미 따른 지시가 다시 실행될 수 있다. 도는 중에 서버가 멈춘 turn 은 재시작 정리가 줄을 적으며 받은 결과대로 정리한다.
 steer 말풍선이 낀 답은 다시 생성하지 않는다(`MESSAGE_NOT_LATEST`).
 
-**화면은 입력창에 직접 쓴 글만 `steer: true` 를 싣는다.** 답이 도는 중의 보내기와 `CONVERSATION_BUSY` 로 대기 줄에 다시 넣는 보내기가 모두 그렇다. 질문 카드 답, 넘기기의 「다 했어요」, 할 일 패널이 보낸 글은 싣지 않는다(`use-conversation-queue.ts`, `pending-messages.ts` 의 `queueSourceOf`).
+**화면은 입력창에 직접 쓴 글만 `steer: true` 를 넣는다.** 답이 도는 중의 보내기와 `CONVERSATION_BUSY` 로 대기 줄에 다시 넣는 보내기가 모두 그렇다. 질문 카드 답, 넘기기의 「다 했어요」, 옆 패널의 「맡긴 일」 탭이 보낸 글은 넣지 않는다(`use-conversation-queue.ts`, `pending-messages.ts` 의 `queueSourceOf`).
 
 | 화면 | 동작 |
 | --- | --- |
