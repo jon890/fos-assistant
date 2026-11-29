@@ -3,6 +3,12 @@ import {
   isLatestView,
   type VersionSlot,
 } from "../../lib/message-versions.ts";
+import {
+  isRoomInterjection,
+  quietScheduledLine,
+  SCHEDULED_SILENT,
+  scheduledStartOf,
+} from "../../lib/room.ts";
 import type { Turn } from "./message-types";
 import { isSteerTurn } from "./steer.ts";
 
@@ -15,6 +21,8 @@ export type VisibleTurn = {
   afterSystem?: boolean;
   /** 이 답 앞에 steer 말풍선이 있다. 서버가 다시 생성을 거절하므로 단추를 두지 않는다(ADR-20261116 / run-steer) */
   afterSteer?: boolean;
+  /** 기본 대화에 turn 잠금 없이 끼어든 옮긴 줄이나 알림 줄이다. 마지막 답 판정에서 뺀다 */
+  interjected?: boolean;
 };
 
 /**
@@ -35,7 +43,12 @@ export function visibleTurns(
       ...turn,
       replacesMessageId: turn.replacesMessageId ?? null,
     }));
-  const folded = foldVersions(persisted, selectedVersions);
+  // 끼어든 줄은 질문과 답 사이에 들어와도 묶음을 나누지 않게 따로 두고, 그 뒤에 열리는 묶음 앞에 놓는다(single-chat-ui 설계 DECISION29)
+  const interjections = persisted.filter(isRoomInterjection);
+  const folded = foldVersions(
+    persisted.filter((turn) => !isRoomInterjection(turn)),
+    selectedVersions,
+  );
   const unsaved = turns.filter(
     (turn): turn is Turn & { id: string } => typeof turn.id === "string",
   );
@@ -66,7 +79,18 @@ export function visibleTurns(
       order: steer.id,
       line: { turn: steer } satisfies VisibleTurn,
     }));
+    const nextHead = folded[turnIndex + 1]?.user.id ?? Infinity;
+    const placed = interjections
+      .filter((line) => line.id > fold.user.id && line.id < nextHead)
+      .map((line): VisibleTurn => ({ turn: line, interjected: true }));
+    const before =
+      turnIndex === 0
+        ? interjections
+            .filter((line) => line.id < fold.user.id)
+            .map((line): VisibleTurn => ({ turn: line, interjected: true }))
+        : [];
     return [
+      ...before,
       {
         turn: fold.user,
         userVersion: fold.user.role === "SYSTEM" ? undefined : fold.userVersion,
@@ -74,8 +98,16 @@ export function visibleTurns(
       ...[...steers, ...answers]
         .sort((left, right) => left.order - right.order)
         .map(({ line }) => line),
+      ...placed,
     ];
   });
+  const shown =
+    folded.length === 0
+      ? interjections.map((line): VisibleTurn => ({
+          turn: line,
+          interjected: true,
+        }))
+      : quietScheduled(foldedVisible);
   let steeredUnsaved = false;
   const pendingVisible = unsaved.map((turn): VisibleTurn => {
     if (turn.role === "USER") steeredUnsaved = isSteerTurn(turn);
@@ -84,7 +116,37 @@ export function visibleTurns(
       : { turn };
   });
   return {
-    visible: [...foldedVisible, ...pendingVisible],
+    visible: [...shown, ...pendingVisible],
     latestView: isLatestView(folded),
   };
+}
+
+/**
+ * 예약 작업이 알릴 것 없이 끝난 묶음(시작 알림 줄, 지시, `[SILENT]` 답)을 시작 알림 줄 한 줄로 접는다. 알아보는 근거는 메시지 글이다
+ * (single-chat-ui 설계 DECISION5). 서버는 그 대화를 숨기지 않는다.
+ */
+function quietScheduled(lines: VisibleTurn[]): VisibleTurn[] {
+  const out: VisibleTurn[] = [];
+  for (let index = 0; index < lines.length; index++) {
+    const start = lines[index];
+    const instruction = lines[index + 1];
+    const answer = lines[index + 2];
+    const title =
+      start.turn.role === "SYSTEM"
+        ? scheduledStartOf(start.turn.content)
+        : null;
+    if (
+      title !== null &&
+      instruction?.turn.role === "USER" &&
+      answer?.turn.role === "ASSISTANT" &&
+      answer.turn.content.trim() === SCHEDULED_SILENT &&
+      lines[index + 3]?.turn.role !== "ASSISTANT"
+    ) {
+      out.push({ turn: { ...start.turn, content: quietScheduledLine(title) } });
+      index += 2;
+      continue;
+    }
+    out.push(start);
+  }
+  return out;
 }

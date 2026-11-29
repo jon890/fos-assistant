@@ -2,11 +2,28 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { ROOM_SUMMARY_TITLE, roomSummaryOf } from "../../web/src/lib/room.ts";
+import {
+  ROOM_SUMMARY_TITLE,
+  ROOM_TRANSFER_HEAD,
+  SCHEDULED_SILENT,
+  isRoomInterjection,
+  quietScheduledLine,
+  roomSummaryOf,
+  roomTransferOf,
+  scheduledStartOf,
+} from "../../web/src/lib/room.ts";
 
 const ROOM_CONTEXT = join(
   import.meta.dirname,
   "../../backend/src/main/java/com/bifos/assistant/chat/room/application/RoomContext.java",
+);
+const ROOM_LINES = join(
+  import.meta.dirname,
+  "../../backend/src/main/java/com/bifos/assistant/chat/conversation/domain/RoomLines.java",
+);
+const TASK_RUN_STARTER = join(
+  import.meta.dirname,
+  "../../backend/src/main/java/com/bifos/assistant/task/application/TaskRunStarter.java",
 );
 
 test("대화방 요약 줄의 첫 줄은 backend 의 RoomContext.NOTICE_TITLE 과 같다", async () => {
@@ -20,4 +37,32 @@ test("요약 줄이면 첫 줄과 빈 줄 뒤의 요약을 돌려주고 다른 �
   assert.equal(roomSummaryOf(`${ROOM_SUMMARY_TITLE}\n\n등산 준비를 이야기했다`), "등산 준비를 이야기했다");
   assert.equal(roomSummaryOf("맡긴 일의 결과를 다시 전해요"), null);
   assert.equal(roomSummaryOf(ROOM_SUMMARY_TITLE), null);
+});
+
+
+test("옮긴 줄의 머리와 예약 작업의 시작 알림 줄, [SILENT] 표시는 backend 와 같다", async () => {
+  const lines = await readFile(ROOM_LINES, "utf8");
+  assert.equal(/TRANSFER_HEAD = "([^"]+)";/.exec(lines)?.[1], ROOM_TRANSFER_HEAD);
+  const starter = await readFile(TASK_RUN_STARTER, "utf8");
+  assert.equal(/NOTHING_TO_REPORT = "([^"]+)";/.exec(starter)?.[1], SCHEDULED_SILENT);
+  const notice = /"예약 작업 「" \+ prepared\.title\(\) \+ "([^"]+)"/.exec(starter)?.[1];
+  assert.equal(notice, "」 을 시작했어요");
+  assert.equal(scheduledStartOf(`예약 작업 「뉴스 요약${notice}`), "뉴스 요약");
+});
+
+test("옮긴 줄이면 첫 줄과 답 전문을 나누고, 알림 줄이나 옮긴 줄만 끼어든 줄이다", () => {
+  const content = `${ROOM_TRANSFER_HEAD}「Gmail 담당」 이 새 메일을 살펴봤어요\n\n새 메일 둘\n\n둘째 문단`;
+  assert.deepEqual(roomTransferOf(content), {
+    title: "「Gmail 담당」 이 새 메일을 살펴봤어요",
+    body: "새 메일 둘\n\n둘째 문단",
+  });
+  assert.equal(roomTransferOf("살펴봤지만 새로 알릴 것이 없어요"), null);
+  assert.equal(isRoomInterjection({ role: "SYSTEM", content }), true);
+  assert.equal(
+    isRoomInterjection({ role: "SYSTEM", content: "Gmail 다시 연결이 필요해요", notice: { kind: "CONNECTOR_RECONNECT_REQUIRED" } }),
+    true,
+  );
+  assert.equal(isRoomInterjection({ role: "SYSTEM", content: "예약 작업 「뉴스」 을 시작했어요" }), false);
+  assert.equal(isRoomInterjection({ role: "ASSISTANT", content }), false);
+  assert.equal(quietScheduledLine("뉴스"), "예약 작업 「뉴스」 · 알릴 것이 없어 조용히 끝났어요");
 });
