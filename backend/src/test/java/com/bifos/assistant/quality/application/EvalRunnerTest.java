@@ -362,7 +362,7 @@ class EvalRunnerTest {
 
         ItemResult result = lastItem();
         assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
-        assertThat(result.answer()).isEqualTo(new AnswerScore("sources", true, 1, 1, 0, 0, new FormatCheck(true, 0, 0, 0)));
+        assertThat(result.answer()).isEqualTo(new AnswerScore("sources", true, 1, 1, 0, 0, new FormatCheck(true, 0, 0, 0), false));
         assertThat(result.conversationPublicId()).isNotNull();
         ArgumentCaptor<List<BundleResult>> bundles = ArgumentCaptor.captor();
         verify(runs).finish(eq(RUN), bundles.capture(), eq(false));
