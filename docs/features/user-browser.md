@@ -207,7 +207,7 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 
 묻는 카드는 답 안에도 그대로 있고([채팅](chat.md) 의 「질문 카드가 갈리는 지점」), 「맡긴 일」 탭에는 지금 누를 수 있는 카드 하나만 더 보인다. 묻는 카드로는 패널을 저절로 열지 않는다.
 
-`web/test/browser/handoff-card.spec.ts`, `web/test/browser/todo-panel.spec.ts`, `web/test/unit/handoff.test.ts`, `web/test/unit/todo.test.ts` 가 확인한다.
+`web/test/browser/handoff-card.spec.ts`, `web/test/browser/todo-panel.spec.ts`, `web/test/browser/task-card.spec.ts`, `web/test/unit/handoff.test.ts`, `web/test/unit/todo.test.ts`, `web/test/unit/task-card.test.ts` 가 확인한다.
 
 ### CDP 연결
 
