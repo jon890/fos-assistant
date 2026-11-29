@@ -146,14 +146,34 @@ function requireEnv(names: string[]): Record<string, string> {
   return Object.fromEntries(names.map((name) => [name, process.env[name]!]));
 }
 
-/** 관리자 API 를 부른다. 실패하면 상태 코드와 응답의 `code` 만 담은 오류를 던진다. 토큰과 응답 본문은 넣지 않는다. */
+/** 기본 주소가 http(s) 주소인지 본다. 틀려도 주소는 오류 문구에 넣지 않는다. */
+export function baseUrlOf(value: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new UsageError("FOS_EVAL_BASE_URL 이 주소 형식이 아니다");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new UsageError("FOS_EVAL_BASE_URL 은 http 나 https 주소여야 한다");
+  return value.replace(/\/+$/, "");
+}
+
+/**
+ * 관리자 API 를 부른다. 실패하면 상태 코드와 응답의 `code` 만 담은 오류를 던진다.
+ * 토큰, 주소, 응답 본문은 넣지 않는다. 연결 실패는 `fetch` 의 문구에 주소가 들어 있어 오류 종류 이름만 쓴다.
+ */
 async function call(baseUrl: string, token: string, method: string, path: string, body?: unknown): Promise<Response> {
-  const response = await fetch(`${baseUrl.replace(/\/+$/, "")}${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw new Error(`${method} ${path} 요청을 보내지 못했다(${error instanceof Error ? error.name : "알 수 없는 오류"})`);
+  }
   if (!response.ok) {
     const parsed = (await response.json().catch(() => ({}))) as { code?: unknown };
     throw new Error(`${method} ${path} 실패: HTTP ${response.status}${typeof parsed.code === "string" ? ` ${parsed.code}` : ""}`);
@@ -168,7 +188,8 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   const env = requireEnv(["FOS_EVAL_BASE_URL", "FOS_EVAL_TOKEN"]);
-  const request = (method: string, path: string, body?: unknown) => call(env.FOS_EVAL_BASE_URL, env.FOS_EVAL_TOKEN, method, path, body);
+  const baseUrl = baseUrlOf(env.FOS_EVAL_BASE_URL);
+  const request = (method: string, path: string, body?: unknown) => call(baseUrl, env.FOS_EVAL_TOKEN, method, path, body);
   const started = await request("POST", "/api/v1/admin/quality/evals", { bundles: options.bundles, ...(options.tier ? { tier: options.tier } : {}) });
   let view = (await started.json()) as EvalView;
   if (started.status !== 202) {

@@ -79,3 +79,16 @@ test("환경 변수가 없으면 요청하지 않고 2 로 끝난다", () => {
   assert.equal(result.status, 2);
   assert.match(result.stderr, /FOS_EVAL_BASE_URL, FOS_EVAL_TOKEN/);
 });
+
+test("주소가 틀리거나 연결하지 못해도 주소를 출력하지 않고 2 로 끝난다", () => {
+  const secret = "secret-host.invalid";
+  for (const base of [`${secret}:1234`, `ftp://${secret}`, `http://${secret}:1`]) {
+    const result = spawnSync(process.execPath, [SCRIPT, "--bundle", "answer-quality"], {
+      env: { PATH: process.env.PATH ?? "", FOS_EVAL_BASE_URL: base, FOS_EVAL_TOKEN: "token-value" },
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    assert.equal(result.status, 2, base);
+    assert.doesNotMatch(result.stdout + result.stderr, /secret-host|token-value/, base);
+  }
+});
