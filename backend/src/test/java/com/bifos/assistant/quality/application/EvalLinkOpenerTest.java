@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -72,6 +73,34 @@ class EvalLinkOpenerTest {
 
         assertThat(opener.open("https://news.example.com/ok")).isEqualTo(LinkState.UNKNOWN);
         assertThat(requested).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("이름 풀이에 묶인 링크가 실행기를 모두 채우면 다음 링크는 열지 않고 바로 확인 못 함이다")
+    void saturatedExecutorDoesNotBlockCaller() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        PublicUrlReader.Policy policy = new PublicUrlReader.Policy(List.of(), List.of(), false, true, 5, Duration.ofSeconds(1), Duration.ofSeconds(1), 4096);
+        EvalLinkOpener opener = new EvalLinkOpener(new PublicUrlReader(host -> {
+            // 실제 이름 풀이처럼 interrupt 에 멈추지 않는다
+            while (release.getCount() > 0) {
+                try {
+                    release.await();
+                } catch (InterruptedException ignored) {
+                }
+            }
+            return new InetAddress[] {InetAddress.getByName("93.184.216.34")};
+        }, (address, host, request, cancellation) -> response(200), policy), Duration.ofMillis(50));
+        try {
+            for (int index = 0; index < 8; index++) {
+                assertThat(opener.open("https://slow" + index + ".example.com/a")).isEqualTo(LinkState.CLOSED);
+            }
+            long started = System.nanoTime();
+            assertThat(opener.open("https://next.example.com/a")).isEqualTo(LinkState.UNKNOWN);
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(1));
+        } finally {
+            release.countDown();
+        }
     }
 
 

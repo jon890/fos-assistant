@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -47,15 +48,16 @@ class EvalLinkOpener {
         "Accept-Encoding", "identity");
 
     private final PublicUrlReader reader;
+    private final Duration linkTimeout;
     /**
-     * 링크를 하나씩 연다. 앞 링크를 끝낸 스레드가 다음 일을 받기 전에 새 링크가 오면 스레드를 하나 더 만든다. 이름 풀이에 묶여 끝나지 않는 스레드가 상한까지 쌓이면
-     * 부르는 스레드가 직접 연다. 연결과 읽기는 제한 시간이 있다. 거절해 「확인 못 함」 으로 세면 같은 평가의 링크 수가 실행마다 달라진다.
+     * 링크를 하나씩 연다. 앞 링크를 끝낸 스레드가 다음 일을 받기 전에 새 링크가 오면 스레드를 하나 더 만든다. 그래서 상한을 넉넉히 둔다. 이름 풀이에 묶여
+     * 끝나지 않는 스레드가 상한까지 쌓이면 열지 않고 「확인 못 함」 이다. 부르는 스레드가 직접 열면 링크 하나의 상한이 사라져 평가가 끝나지 않을 수 있다.
      */
     private final ThreadPoolExecutor executor = new ThreadPoolExecutor(0, 8, 30, TimeUnit.SECONDS, new SynchronousQueue<>(), runnable -> {
         Thread thread = new Thread(runnable, "eval-link-opener");
         thread.setDaemon(true);
         return thread;
-    }, new ThreadPoolExecutor.CallerRunsPolicy());
+    }, new ThreadPoolExecutor.AbortPolicy());
 
 
     @Autowired
@@ -65,7 +67,14 @@ class EvalLinkOpener {
 
 
     EvalLinkOpener(PublicUrlReader reader) {
+        this(reader, LINK_TIMEOUT);
+    }
+
+
+    /** 링크 하나의 상한을 줄이는 테스트용 생성자다. */
+    EvalLinkOpener(PublicUrlReader reader, Duration linkTimeout) {
         this.reader = reader;
+        this.linkTimeout = linkTimeout;
     }
 
 
@@ -85,9 +94,15 @@ class EvalLinkOpener {
             return LinkState.UNKNOWN;
         }
         SocketCancellation cancellation = new SocketCancellation();
-        Future<LinkState> future = executor.submit(() -> request(uri, cancellation));
+        Future<LinkState> future;
         try {
-            return future.get(LINK_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            future = executor.submit(() -> request(uri, cancellation));
+        } catch (RejectedExecutionException ex) {
+            log.warn("평가의 출처 링크를 열지 못했다 reason=busy host={}", uri.getHost());
+            return LinkState.UNKNOWN;
+        }
+        try {
+            return future.get(linkTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             future.cancel(true);
