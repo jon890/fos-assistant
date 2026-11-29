@@ -114,6 +114,10 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `shared/util` | 외부 서비스의 글을 감싸는 함수와 문자열 지문, 에이전트가 만든 파일에 붙이는 `Content-Security-Policy` 값(`SandboxedContentPolicy`), 도구 실패 글의 끝 줄(`ToolFailureText`) |
 | `shared/concurrent` | 요청 밖 작업을 띄우는 `BackgroundTasks`. 직접 가상 스레드를 띄우지 않는 까닭은 [ADR-20261007 / background-tasks](adr/ADR-20261007-background-tasks.md) |
 | `shared/domain/type` | 모든 패키지가 권한 판정에 읽는 역할 값 |
+| `shared/net` | 공개 주소만 받는 HTTP 받기. 이름을 푼 IP 를 고정해 연결하는 전송(`PinnedSocketTransport`)과 공개 IP 판정(`PublicAddresses`) |
+| `crypto` | 데이터 key 와 KEK, 본문 암호화. 아래 순서 설명을 본다 |
+| `runtime` | 런타임에 묶이지 않는 실행 타입과 실행 port. 아래 순서 설명을 본다 |
+| `acp` | Agent Client Protocol 로 말하는 런타임의 실행 port 구현. 아래 순서 설명을 본다 |
 | `user` | 사용자와 첫 로그인 처리, 그룹 설정(`group_setting`) 줄을 읽고 쓰는 공통 저장소 |
 | `browser` | 사용자마다 하나씩 두는 브라우저의 상태와 전이, 브라우저 proxy 로 컨테이너 켜기와 끄기, 자동 중지와 상태 맞추기, 브라우저 중계의 접근 표식과 HTTP 창구, WebSocket([`docs/features/user-browser.md`](../../docs/features/user-browser.md)) |
 | `model` | 모델 선택을 담는 값과 모델 단계 값. 서비스는 아직 `chat` 에 있다 |
@@ -135,7 +139,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `proactive` | 먼저 살펴보기의 시작 전 점검, 점검 대화의 살펴보기 turn, 상한, 결과 계약의 검사와 그리기, 문제 후보의 검사와 저장, 살펴보기 트리 판정([`docs/features/proactive.md`](../../docs/features/proactive.md)) |
 | `attention` | 먼저 알리기의 판정과 지금 화면이 읽는 카드. 다른 패키지의 기록을 읽기만 한다([`docs/features/attention.md`](../../docs/features/attention.md)) |
 | `workspace` | 사용자 실행 공간의 파일 목록과 본문, 권한 도우미로 지우기, 관리자의 공간별 용량. 아래 「실행 공간 파일」 |
-| `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 확인 한 번의 기록(`quality_run`), 기능별 규칙 판정([`docs/features/agent-quality.md`](../../docs/features/agent-quality.md)) |
+| `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 확인 한 번의 기록(`quality_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/agent-quality.md`](../../docs/features/agent-quality.md)) |
 
 검사: `ArchitectureRules.SHARED_DOES_NOT_DEPEND_ON_DOMAINS`
 
@@ -298,7 +302,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 `people` 은 사용자 정리 때 위 패키지 표의 줄을 직접 지우지 않는다. `people.application.port`에 port(`UserPurgeParticipant`)를 두고 `connector`, `task` 가 구현한다. 아래 패키지의 표는 그 패키지의 정리 빈을 부른다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
 `attention` 은 `workspace` 바로 아래다. 먼저 알리기의 후보를 읽으려고 `usage`, `chat`, `agent`, `memory`, `connector`, `followup` 의 `application` 을 부르고, 어느 패키지도 `attention` 을 import 하지 않는다.
 `workspace` 는 `quality` 아래다. 함께 쓰는 에이전트와 관리자 용량의 에이전트 이름을 읽으려고 `agent` 를, 도는 실행 수를 읽으려고 `usage` 를, 관리자 용량의 사용자 이름을 읽으려고 `user` 를 부른다. `admin` 을 뺀 어느 패키지도 `workspace` 를 import 하지 않는다.
-`quality` 는 `workspace` 위다. 평가 전용 사용자를 준비하고 확인을 돌리려고 `people`, `user`, `agent`, `memory`, `chat`, `usage`, `task`, `notification`, `orchestration` 을 부르고, 쓰기 도구의 승인 카드가 떴는지 보려고 `connector` 를 읽는다. `admin` 을 뺀 어느 패키지도 `quality` 를 import 하지 않는다.
+`quality` 는 `workspace` 위다. 사람과 같은 길을 부르므로 그 아래 기능을 쓴다. `admin` 을 뺀 어느 패키지도 `quality` 를 import 하지 않는다.
 `admin` 은 `quality` 위, 맨 위다. 관리자 전용 화면과 API 가 기능의 `application` 을 부르고, 어느 패키지도 `admin` 을 import 하지 않는다(`ArchitectureRules.FEATURES_DO_NOT_DEPEND_ON_ADMIN`).
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`, 근거: ADR-068
 
@@ -379,7 +383,7 @@ provider와 모델을 고르는 순서는 [Hermes 계약의 「Runs 응답과 �
 
 | 순서 | 담는 것 |
 | --- | --- |
-| 1 | 공통 답변 지침. 답변 형식과 도구 호출 지침이다(`ContextAssembler.withResponseInstructions`). 대화 실행에는 그 뒤에 「# 최신 정보와 출처」 절이 붙는다. 실행 범위(`InstructionScope`)마다 넣는 것은 [`docs/features/answer-quality.md`](../../docs/features/answer-quality.md) 의 「지침」 이 갖는다 |
+| 1 | 공통 답변 지침(`ContextAssembler.withResponseInstructions`). 실행 범위마다 넣는 것은 [`docs/features/answer-quality.md`](../../docs/features/answer-quality.md#지침) 의 「지침」 이 갖는다 |
 | 2 | 「# 기억」 지침. `memory_remember` 를 받는 실행에만 붙는다 |
 | 3 | Memory 문맥. 층과 그 순서는 [`docs/features/memory.md`](../../docs/features/memory.md) 의 「범위와 조립」 이 갖는다 |
 | 4 | 묻는 형식 안내(`chat/turn/application/AskFormat`). 사용자가 직접 답하는 대화 실행에만 붙는다 |

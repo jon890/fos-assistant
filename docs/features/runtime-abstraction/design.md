@@ -44,7 +44,7 @@ ACP 로 무엇이 되는지는 2026-11-28 에 두 런타임을 실제로 띄워 
 | 패키지 | 타입 | 까닭 |
 | --- | --- | --- |
 | `runtime.domain.type` | `RuntimeKind` | 엔티티가 컬럼으로 저장하는 enum 이다 |
-| `runtime.domain` | `RuntimeTarget`, `ToolDetailScope`, `ToolDetailRedactor`, `TokenUsage`, `SubagentSessionUsage` | `agent.domain`, `usage.execution.domain`, `usage.subagent.domain` 의 엔티티가 쓴다 |
+| `runtime.domain` | `RuntimeTarget`, `RunWait`, `ToolDetailScope`, `ToolDetailRedactor`, `TokenUsage`, `SubagentSessionUsage`, `WithheldToolContent` | `agent.domain`, `usage.execution.domain`, `usage.subagent.domain` 의 엔티티가 쓴다 |
 | `runtime.application.port` | `AgentRuntime` | |
 | `runtime.application.dto` | `RunCommand`, `RunImage`, `RunEvent`, `RunEventKind`, `RunResult`, `RunOutcome`, `RunLookup`, `SessionRuntime`, `SteerOutcome` | |
 | `runtime.application` | `AgentRuntimes` | |
@@ -189,6 +189,7 @@ Control Plane 의 환경 변수는 물려주지 않는다. 비밀값이 들어 �
 | --- | --- |
 | `enabled` | ACP 런타임 전체. 기본은 꺼짐이다. 꺼져 있으면 구현 빈이 없어 관리자가 고르지 못하고, 이미 그 런타임인 에이전트의 실행은 실패로 기록된다(스펙 DECISION14) |
 | `run-timeout`, `background-run-timeout` | 실행 한도. Hermes 의 두 값을 가리킨다 |
+| `handshake-timeout` | 프로세스를 띄운 뒤 initialize 와 세션 열기 한 번을 기다리는 한도. 기본 60초 |
 | `runtimes.<종류>.command` | 띄우는 명령과 인자 |
 | `runtimes.<종류>.cwd` | 세션을 열 때 런타임에 알리는 작업 디렉터리 |
 | `runtimes.<종류>.model`, `provider` | 런타임 설정에 적은 모델. 실행 기록에 적는다. 비우면 `unknown` 으로 적는다. 새 런타임은 대화가 고른 모델을 받지 않으므로 그 값으로 채우지 않는다 |
@@ -256,7 +257,7 @@ Control Plane 의 환경 변수는 물려주지 않는다. 비밀값이 들어 �
 | DECISION6 | 옛 port | application 이 보는 port 로는 남기지 않는다. `HermesRunsClient` 와 `HermesRunEventStream` 은 자기 명령·결과·사건 타입과 함께 `hermes` 안의 내부 경계로 남고 Hermes 어댑터만 부른다 | 작성자 | 통합 테스트가 이 둘을 가짜로 대신한다. 남겨야 어댑터의 이름 옮기기가 지금 테스트 경로에 들어가고 테스트 준비 코드를 다시 쓰지 않는다. `hermes` 밖에서 부르는 것은 구조 테스트가 막는다 |
 | DECISION7 | 하위 에이전트 사용량 보정 | Hermes 전용으로 둔다 | 작성자 | 새 런타임은 하위 에이전트를 끈다(스펙 DECISION17). 중립으로 옮기면 쓰지 않을 추상화다 |
 | DECISION8 | ACP 구현의 상세 설계 시점 | PR2 가 실제로 띄워 확인한 뒤 이 파일을 고친다 | 작성자 | 스펙 DECISION3 이 설계 단계의 확인을 요구한다. 구독 로그인이 필요한 확인이라 운영 절차와 함께 해야 한다 |
-| DECISION9 | ACP 구현의 자리 | 새 최상위 패키지 `acp`, 층 순서는 `runtime` 바로 위. 런타임 종류마다 `AcpAgentRuntime` 을 상속한 빈 하나 | 작성자 | `runtime` 만 기대야 다른 구현과 얽히지 않는다. `AgentRuntimes` 가 종류마다 빈 하나를 고르므로, 런타임을 더하는 일이 enum 값과 작은 클래스 하나와 설정으로 끝난다. ADR 이 적은 「띄우는 명령과 설정만」 보다 코드 두 곳이 더 든다 |
+| DECISION9 | ACP 구현의 자리 | 새 최상위 패키지 `acp`, 층 순서는 `runtime` 바로 위. 런타임 종류마다 `AcpAgentRuntime` 을 상속한 빈 하나 | 작성자 | `runtime` 만 기대야 다른 구현과 얽히지 않는다. `AgentRuntimes` 가 종류마다 빈 하나를 고르므로, 런타임을 더하는 일이 enum 값과 작은 클래스 하나와 설정으로 끝난다. ADR 의 「두 번째 구현」 행과 같다 |
 | DECISION10 | 런타임을 띄우는 방법 | 서버 설정의 명령을 unit 마다 자식 프로세스로 띄운다. 어디에 어떤 권한으로 띄우는지는 그 명령을 정하는 운영 저장소가 갖는다 | 작성자 | ACP 의 표준 연결이 표준 입출력이다. 명령을 설정으로 두면 런타임을 다른 격리 환경에서 띄우도록 바꿔도 코드가 그대로다 |
 | DECISION11 | 지침을 넣는 방법 | 메시지 글 앞에 `[지침]` 단락으로 붙인다. 세션의 첫 메시지와 지침이 바뀐 메시지에만 붙인다 | 작성자 | ZeroClaw 는 `systemPrompt` 를 무시하고 ACP 표준에도 그 칸이 없다. 작업 공간 파일은 Control Plane 이 런타임 디렉터리에 써야 하고 실행마다 달라지는 요약 구역을 담지 못한다. 매번 붙이면 같은 지침이 세션 기록에 쌓여 토큰을 쓴다. Control Plane 이 다시 뜨면 한 번 더 붙는다 |
 | DECISION12 | 세션 번호를 잇는 방법 | 결과의 세션 번호로 `acp:<번호>` 를 돌려주고 대화가 저장한다 | 작성자 | 새 테이블을 만들지 않는다(스펙 DECISION15). 지금도 대화는 끝난 실행이 돌려준 세션 번호를 저장한다. 머리를 붙여야 처음 여는 세션과 잃은 세션을 구분한다 |
