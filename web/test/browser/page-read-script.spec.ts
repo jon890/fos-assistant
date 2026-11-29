@@ -99,3 +99,15 @@ test("읽기 전용 칸에는 초점을 옮기지 않아 글자 넣기가 성공
   expect(row.readonly).toBe(true);
   expect(await page.evaluate(command(row.ref, "focus", "input", "주소"))).toMatchObject({ ok: false });
 });
+
+test("인증번호·카드 칸에 값이 있으면 secret_filled 가 참이고 값은 돌려주지 않으며, 비밀번호 칸의 값은 보지 않는다", async ({ page }) => {
+  await page.setContent(
+    `<label for="pw">비밀번호</label><input id="pw" type="password"><label for="code">인증번호</label><input id="code" type="text">`,
+  );
+  await page.fill("#pw", "secret-pw");
+  expect(await page.evaluate(read())).toMatchObject({ secret_filled: false });
+  await page.fill("#code", "123456");
+  const value = await page.evaluate(read());
+  expect(value).toMatchObject({ secret_filled: true });
+  expect(JSON.stringify(value)).not.toContain("123456");
+});

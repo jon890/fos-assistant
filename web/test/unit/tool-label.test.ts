@@ -181,3 +181,13 @@ test("agent_delegate 는 맡은 에이전트 이름을 알면 그 이름에게 �
   // 다른 도구에는 이름을 쓰지 않는다.
   assert.equal(toolLabel("web_search", true, null, "커리어"), "검색하고 있어요");
 });
+
+test("브라우저 도구는 사진 보기를 사람 말로 보이고 서버가 둔 사이트 이름을 줄에 보인다", () => {
+  assert.equal(
+    toolLabel("mcp__fos_assistant__browser_page_screenshot", false),
+    "내 브라우저의 화면을 사진으로 봤어요",
+  );
+  assert.equal(isReadableDetail("mcp__fos_assistant__browser_page_read"), true);
+  assert.equal(isReadableDetail("browser_tab_open"), true);
+  assert.equal(isReadableDetail("mcp__fos_assistant__browser_exec"), false);
+});

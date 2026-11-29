@@ -169,3 +169,20 @@ export function setAdminAgentControl(enabled: boolean): Promise<Response> {
     body: JSON.stringify({ enabled }),
   });
 }
+
+/** 에이전트가 보지 않는 사이트다. `defaults` 는 저장소 기본 목록, `sites` 는 그룹이 더한 목록이다. */
+export type BlockedSites = { defaults: string[]; sites: string[] };
+
+/** 관리자. 막는 사이트의 두 목록이다. 응답은 `BlockedSites` 다. */
+export function fetchAdminBlockedSites(): Promise<Response> {
+  return fetch("/api/admin/browsers/blocked-sites", { cache: "no-store" });
+}
+
+/** 관리자. 그룹이 더한 목록을 통째로 바꾼다. 호스트 이름이 아닌 항목이 있으면 아무것도 바꾸지 않고 400 이다. */
+export function setAdminBlockedSites(sites: string[]): Promise<Response> {
+  return fetch("/api/admin/browsers/blocked-sites", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sites }),
+  });
+}
