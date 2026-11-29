@@ -6,7 +6,7 @@ import com.bifos.assistant.runtime.application.dto.RunLookup;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.runtime.application.dto.SteerOutcome;
-import com.bifos.assistant.runtime.domain.RuntimeKind;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.SubagentSessionUsage;

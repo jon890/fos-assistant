@@ -1,6 +1,6 @@
 package com.bifos.assistant.usage;
 
-import com.bifos.assistant.runtime.domain.RuntimeKind;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import static org.assertj.core.api.Assertions.assertThat;
 

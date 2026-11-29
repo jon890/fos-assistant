@@ -1,6 +1,6 @@
 package com.bifos.assistant.usage.subagent.application;
 
-import com.bifos.assistant.runtime.domain.RuntimeKind;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.usage.pricing.application.CostEstimator;
 import com.bifos.assistant.agent.application.AgentService;
