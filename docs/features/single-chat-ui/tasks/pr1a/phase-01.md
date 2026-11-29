@@ -41,9 +41,12 @@
 - `TurnIntent.Scheduled` 에 `ModelTier tier` 를 더한다. `ChatTurnRunner` 는 단계가 있으면 `ModelTierService.resolveForTurn(user, conversation, agent, tier)`(새, 공개)로 그 turn 에만 쓴다.
 - `ChatTurnRunner.roomLead` 가 `Scheduled` 에도 `rollIfNewDay` 와 `carriedLead` 를 건다.
 
-### 3. `task_` 도구와 작업 API 가 대화 방식을 받지 않는다
+### 3. 작업이 대화를 새로 적지 않는다
 
-- `mcp/application/McpTaskTools.java` 의 도구 정의와 처리에서 대화 방식 인자를 뺀다. 요청에 와도 읽지 않는다.
+- `task/application/TaskAgentRequests.create` 가 대화를 적지 않고 `NEW_PER_RUN` 으로 만든다. `mcp/application/McpTaskTools.java` 의 도구 설명에서 「이 대화에 쌓인다」, 「대화 방식」 을 뺀다.
+- 실행 줄을 만든 뒤 실패한 발화도 그 루트 실행을 `task_run.execution_id` 에 적는다(`TaskRun.fail(reason, rootExecutionId, now)`). phase 03 의 기억 판정이 그 실행을 알아본다.
+- `quality/application/DeployCheckRunner` 의 예약 기능 확인이 기본 대화를 지우지 않고 이번 발화의 실행만 센다.
+- 쓰지 않게 된 `ChatService.startForTask`, `hideTaskConversation` 을 지운다. `ChatService` 는 파일 길이 상한(500줄)에 닿아 있어 줄을 늘리지 않는다.
 
 ### 4. 문서
 
@@ -58,7 +61,7 @@
 
 ```bash
 java -version
-cd backend && ./gradlew test --tests 'com.bifos.assistant.task.TaskRunStarterTest' --tests 'com.bifos.assistant.task.TaskPrimaryAgentTest' --tests 'com.bifos.assistant.task.ConversationTaskLabelTest'
+cd backend && ./gradlew test --tests 'com.bifos.assistant.task.*' --tests 'com.bifos.assistant.quality.*' --tests 'com.bifos.assistant.chat.RoomConversationTest' --tests 'com.bifos.assistant.chat.ChatServiceTest' --tests 'com.bifos.assistant.chat.ReadOnlyConversationTest' --tests 'com.bifos.assistant.orchestration.SkillDelegationLimitTest' --tests 'com.bifos.assistant.proactive.WakeRunContractTest'
 ```
 
 ## 변경 파일
@@ -72,6 +75,20 @@ cd backend && ./gradlew test --tests 'com.bifos.assistant.task.TaskRunStarterTes
 | `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelTierService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/mcp/application/McpTaskTools.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/task/TaskRunStarterTest.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/chat/turn/application/ChatConversationManagement.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/task/application/TaskAgentRequests.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/task/domain/TaskRun.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/quality/application/DeployCheckRunner.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/chat/conversation/application/port/ConversationTaskLabels.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/chat/conversation/domain/Conversation.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/task/application/TaskLabelSource.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/task/domain/type/ConversationMode.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/task/TaskAgentRequestsTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/task/ConversationTaskLabelTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/quality/application/DeployCheckRunnerTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/RoomConversationTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/ChatServiceTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/ReadOnlyConversationTest.java` | 수정 |
 | `docs/features/schedule.md` | 수정 |
 | `docs/adr/INDEX.md` | 수정 |
 | `docs/adr/ADR-20261130-room-results.md` | 수정 |

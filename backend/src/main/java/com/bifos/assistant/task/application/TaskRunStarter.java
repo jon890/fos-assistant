@@ -11,7 +11,8 @@ import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.orchestration.application.SkillDelegations;
 import com.bifos.assistant.orchestration.application.dto.SkillDelegationRun;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
@@ -23,7 +24,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
-import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
@@ -36,16 +36,18 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * {@code QUEUED} 발화를 작업 주인의 대화 turn 으로 연다(ADR-076).
+ * {@code QUEUED} 발화를 작업 주인의 기본 대화 turn 으로 연다(ADR-076, ADR-20261130 / room-results).
  *
  * <p>규칙은 {@code docs/features/schedule.md} 의 「시작」 이 갖는다. 상태 판정과 건너뛰기와 대화 준비는 줄을 잠그고 다시 읽는 짧은
  * 트랜잭션이다. turn 은 그 밖에서 가상 스레드로 돌고, 위임 결과를 전하는 자동 turn 과 같은 모양이다
@@ -67,7 +69,7 @@ public class TaskRunStarter {
     private final AppUserRepository users;
     private final SignInRevocation revocation;
     private final AgentService agents;
-    private final ConversationRepository conversations;
+    private final RoomConversations rooms;
     private final ChatService chat;
     private final SkillDelegations skillDelegations;
     private final TurnCancellation turns;
@@ -175,7 +177,11 @@ public class TaskRunStarter {
         }
         AppUser user = found.get();
         CurrentUser owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
-        if (!agentUsable(owner, task)) {
+        // 깨우기 작업은 그 작업의 에이전트로, 예약 작업은 기본 대화의 에이전트(기본 비서)로 돈다. 전문 에이전트로 만든 작업도 같다.
+        Optional<Conversation> room = task.kind() == TaskKind.CHECK ? Optional.empty() : roomOf(owner);
+        Long agentId = task.kind() == TaskKind.CHECK ? task.agentId() : room.map(Conversation::agentId).orElse(null);
+        Optional<Agent> agent = usableAgent(owner, agentId);
+        if (agent.isEmpty()) {
             skip(task, run, TaskRunReason.AGENT_UNAVAILABLE, now);
             return null;
         }
@@ -183,24 +189,37 @@ public class TaskRunStarter {
             skip(task, run, TaskRunReason.BUSY, now);
             return null;
         }
-        String agentCode = agents.findById(task.agentId()).orElseThrow().code();
-        Long conversationId = task.kind() == TaskKind.CHECK ? null : conversationFor(task, run, now);
-        return new Prepared(owner, agentCode, task.kind(), conversationId, task.title(), task.instruction());
+        Long conversationId = room.map(conversation -> conversationFor(run, conversation)).orElse(null);
+        return new Prepared(
+            owner, agent.get().code(), task.kind(), conversationId, task.title(), task.instruction(), task.modelTier());
     }
 
 
-    /** 주인이 그 작업의 에이전트로 대화를 시작할 수 있는가. 지웠거나 껐으면 false 다. */
-    private boolean agentUsable(CurrentUser owner, Task task) {
-        Optional<Agent> agent = agents.findById(task.agentId());
+    /** 주인의 기본 대화. 없으면 만든다. 기본 비서가 없어 만들 수 없으면 비어 있다. */
+    private Optional<Conversation> roomOf(CurrentUser owner) {
+        try {
+            return Optional.of(rooms.findOrCreate(owner));
+        } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.AGENT_NOT_FOUND) {
+                return Optional.empty();
+            }
+            throw ex;
+        }
+    }
+
+
+    /** 주인이 그 에이전트로 대화를 시작할 수 있으면 그 에이전트. 없거나 지웠거나 껐으면 비어 있다. */
+    private Optional<Agent> usableAgent(CurrentUser owner, Long agentId) {
+        Optional<Agent> agent = agentId == null ? Optional.empty() : agents.findById(agentId);
         if (agent.isEmpty() || agent.get().isDeleted()) {
-            return false;
+            return Optional.empty();
         }
         try {
             agents.requireStartable(owner, agent.get().code());
         } catch (ApiException ex) {
-            return false;
+            return Optional.empty();
         }
-        return true;
+        return agent;
     }
 
 
@@ -291,66 +310,16 @@ public class TaskRunStarter {
 
 
     /**
-     * 이 줄이 결과를 남길 대화를 정하고 줄에 적는다.
+     * 이 줄이 결과를 남길 대화로 기본 대화를 적는다. 작업의 대화 방식({@code NEW_PER_RUN}, {@code SINGLE})은 더 보지 않는다.
      *
-     * <p>줄이 이미 대화를 가졌고 그 대화가 지워지지 않았고 에이전트가 같으면 그것을 다시 쓴다. 앞 tick 에서 잠금을 얻지 못한 줄이다.
-     * 기다리는 동안 대화를 지우거나 에이전트를 바꿨으면 다시 정한다. 버린 {@code NEW_PER_RUN} 대화는 메시지가 없으면 지운다.
-     * {@code SINGLE} 은 작업의 대화가 지워지지 않았고 에이전트가 같으면 그것을, 아니면 새로 만들어 작업에도 적는다.
-     * 대화의 에이전트는 바뀌지 않기 때문이다.
+     * <p>배포 전에 이 줄이 미리 만든 빈 작업 대화는 지운다. 메시지가 있으면 남는다. 작업의 모델 단계는 대화에 적지 않고 turn 에 넘긴다.
      */
-    private Long conversationFor(Task task, TaskRun run, Instant now) {
-        if (run.conversationId() != null
-            && conversations
-                .findByIdAndUserIdAndDeletedAtIsNull(run.conversationId(), task.ownerUserId())
-                .filter(conversation -> conversation.agentId().equals(task.agentId()))
-                .isPresent()) {
-            return withTaskTier(task, run.conversationId());
-        }
-        if (run.conversationId() != null && task.conversationMode() == ConversationMode.NEW_PER_RUN) {
+    private Long conversationFor(TaskRun run, Conversation room) {
+        if (run.conversationId() != null && !run.conversationId().equals(room.id())) {
             chat.discardEmptyTaskConversation(run.conversationId());
         }
-        Long conversationId;
-        if (task.conversationMode() == ConversationMode.SINGLE) {
-            conversationId = reusableConversation(task).orElseGet(() -> {
-                Long created = chat.startForTask(task.ownerUserId(), task.agentId(), task.title(), task.id())
-                    .id();
-                // 잠그지 않고 읽은 task 를 고치면 그 줄 전체를 읽은 때의 값으로 덮는다. 대화 칸만 적는다.
-                tasks.useConversation(task.id(), created, now.truncatedTo(ChronoUnit.MICROS));
-                return created;
-            });
-        } else {
-            conversationId = chat.startForTask(task.ownerUserId(), task.agentId(), task.title(), task.id())
-                .id();
-        }
-        run.useConversation(conversationId);
-        return withTaskTier(task, conversationId);
-    }
-
-
-    /**
-     * 작업이 단계를 골랐으면 그 대화가 그 단계를 고르게 한다. 비었으면 대화의 선택을 건드리지 않는다.
-     *
-     * <p>단계가 빈 작업은 {@code SINGLE} 대화에서 사용자가 고른 모델을 지우지 않는다. 대화 엔티티를 읽어 고치지 않고 조건부
-     * update 질의로 그 칸만 적는다. 엔티티를 고치면 commit 때 다른 트랜잭션이 쓴 칸까지 읽은 때의 값으로 되돌린다.
-     *
-     * <p>영속성 컨텍스트의 대화 엔티티는 옛 선택을 그대로 들고 있다. 이 호출 뒤 같은 트랜잭션에서 그 엔티티를 고치지 않는다.
-     */
-    private Long withTaskTier(Task task, Long conversationId) {
-        if (task.modelTier() != null) {
-            chat.chooseTierForTask(conversationId, task.modelTier());
-        }
-        return conversationId;
-    }
-
-
-    private Optional<Long> reusableConversation(Task task) {
-        if (task.conversationId() == null) {
-            return Optional.empty();
-        }
-        return conversations
-            .findByIdAndUserIdAndDeletedAtIsNull(task.conversationId(), task.ownerUserId())
-            .filter(conversation -> conversation.agentId().equals(task.agentId()))
-            .map(Conversation::id);
+        run.useConversation(room.id());
+        return room.id();
     }
 
 
@@ -373,6 +342,18 @@ public class TaskRunStarter {
     /** turn 을 돌리고 결과를 적은 뒤 잠금을 푼다. 결과를 잠금을 풀기 전에 적는다. */
     private void runTurn(Long runId, Prepared prepared, TurnHandle handle) {
         Long conversationId = prepared.conversationId();
+        // 시작 알림 줄을 남겼는가. 남기기 전에 실패한 발화는 기본 대화에 남긴 것이 없어 실패 알림이 작업으로 데려간다.
+        AtomicBoolean noticed = new AtomicBoolean(DelegatedSkillCommand.parse(prepared.instruction()).isPresent());
+        // 실행 줄을 만든 뒤 실패해도 그 실행을 줄에 적는다. 기억 판정이 그 실행을 예약 발화의 것으로 알아본다(single-chat-ui 설계 DECISION26).
+        AtomicReference<Long> started = new AtomicReference<>();
+        Consumer<ChatEvent> onEvent = event -> {
+            if ("system".equals(event.type())) {
+                noticed.set(true);
+            } else if (ChatEvent.STARTED.equals(event.type()) && event.executionId() != null) {
+                started.compareAndSet(null, event.executionId());
+            }
+            hub.publish(conversationId, event);
+        };
         try {
             if (DelegatedSkillCommand.parse(prepared.instruction()).isPresent()) {
                 // 「/에이전트 이름 · 스킬」 은 대화 turn 없이 그 에이전트에게 맡긴다. 결과는 turn 잠금이 풀린 뒤 깨우기가 전한다(스펙 DECISION27).
@@ -388,16 +369,17 @@ public class TaskRunStarter {
                 handle,
                 "예약 작업 「" + prepared.title() + "」 을 시작했어요",
                 prepared.instruction(),
-                event -> hub.publish(conversationId, event));
+                prepared.tier(),
+                onEvent);
             finishSafely(runId, turn.executionId(), turn.assistantText(), turn.cancelled(), false);
         } catch (ApiException ex) {
             log.warn("예약 작업의 turn 이 실패했다 taskRunId={} code={}", runId, ex.code(), ex);
             hub.publish(conversationId, ChatEvent.error(ex.code().name(), ex.getMessage()));
-            finishSafely(runId, null, null, false, true);
+            finishFailed(runId, noticed.get(), started.get());
         } catch (RuntimeException ex) {
             log.error("예약 작업의 turn 이 예외로 끝났다 taskRunId={}", runId, ex);
             hub.publish(conversationId, ChatEvent.error("INTERNAL_ERROR", "internal error"));
-            finishSafely(runId, null, null, false, true);
+            finishFailed(runId, noticed.get(), started.get());
         } finally {
             turns.close(handle);
         }
@@ -408,8 +390,8 @@ public class TaskRunStarter {
      * 도는 줄의 결과를 적고 알린다. 적지 못해도 예외를 올리지 않는다. 그 줄은 {@code RUNNING} 으로 남아 다음 기동의 정리가
      * 닫는다.
      *
-     * <p>답 전체가 {@link #NOTHING_TO_REPORT} 면 「보고할 것 없음」 으로 닫고, {@code NEW_PER_RUN} 대화는 같은 트랜잭션에서
-     * 목록에서만 뺀다. 대화를 지우지 않으므로 실행 기록에서 그 대화를 열 수 있다.
+     * <p>답 전체가 {@link #NOTHING_TO_REPORT} 면 「보고할 것 없음」 으로 닫는다. 기본 대화는 숨기지 않는다. 화면이 그 묶음을 한 줄로
+     * 접는다.
      *
      * @param answer turn 의 마지막 답 글. 실패했거나 답이 없으면 null
      */
@@ -423,17 +405,11 @@ public class TaskRunStarter {
                 Instant now = clock.instant();
                 Task task = tasks.findById(run.taskId()).orElseThrow();
                 if (failed) {
-                    run.fail(TaskRunReason.FAILED, now);
+                    run.fail(TaskRunReason.FAILED, executionId, now);
                 } else if (cancelled) {
                     run.cancel(executionId, now);
                 } else if (answer != null && NOTHING_TO_REPORT.equals(answer.strip())) {
                     run.succeedQuietly(executionId, now);
-                    // 발화 중에 SINGLE 을 NEW_PER_RUN 으로 바꿔도 작업에 남은 SINGLE 대화는 숨기지 않는다.
-                    if (task.conversationMode() == ConversationMode.NEW_PER_RUN
-                        && run.conversationId() != null
-                        && !run.conversationId().equals(task.conversationId())) {
-                        chat.hideTaskConversation(run.conversationId(), now);
-                    }
                 } else {
                     run.succeed(executionId, now);
                 }
@@ -445,12 +421,31 @@ public class TaskRunStarter {
     }
 
 
-    /** 쓰지 않은 빈 {@code NEW_PER_RUN} 대화를 정리하고 발화를 건너뛰어 알린다. */
-    private void skip(Task task, TaskRun run, TaskRunReason reason, Instant now) {
-        if (task.conversationMode() == ConversationMode.NEW_PER_RUN && run.conversationId() != null) {
-            if (chat.discardEmptyTaskConversation(run.conversationId())) {
-                run.forgetConversation();
+    /**
+     * turn 이 실패한 줄을 닫는다. 기본 대화에 시작 알림 줄을 남기기 전에 실패했으면 대화를 지워 실패 알림이 작업을 가리키게 한다
+     * (single-chat-ui 설계 DECISION28).
+     */
+    private void finishFailed(Long runId, boolean noticed, Long executionId) {
+        if (!noticed) {
+            try {
+                transactions.executeWithoutResult(status -> runs.findByIdForUpdate(runId)
+                    .filter(run -> run.status() == TaskRunStatus.RUNNING)
+                    .ifPresent(TaskRun::forgetConversation));
+            } catch (RuntimeException ex) {
+                log.warn("실패한 예약 발화의 대화를 지우지 못했다 taskRunId={}", runId, ex);
             }
+        }
+        finishSafely(runId, executionId, null, false, true);
+    }
+
+
+    /**
+     * 발화를 건너뛰어 알린다. 건너뛴 발화는 기본 대화에 남긴 것이 없어 대화를 지운다. 배포 전에 미리 만든 빈 작업 대화는 지운다.
+     */
+    private void skip(Task task, TaskRun run, TaskRunReason reason, Instant now) {
+        if (run.conversationId() != null) {
+            chat.discardEmptyTaskConversation(run.conversationId());
+            run.forgetConversation();
         }
         run.skip(reason, now);
         notices.announce(task, run);
@@ -464,6 +459,7 @@ public class TaskRunStarter {
         TaskKind kind,
         Long conversationId,
         String title,
-        String instruction) {
+        String instruction,
+        ModelTier tier) {
     }
 }

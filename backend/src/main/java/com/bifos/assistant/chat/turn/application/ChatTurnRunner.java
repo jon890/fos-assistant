@@ -26,6 +26,7 @@ import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -140,7 +141,7 @@ class ChatTurnRunner {
 
             ResolvedModelTier resolved;
             try {
-                resolved = modelTiers.resolve(user, conversation, routed.agent());
+                resolved = modelTiers.resolveForTurn(user, conversation, routed.agent(), tierOf(intent));
             } catch (RuntimeException ex) {
                 PendingTurn failed = chatTurnLifecycle.begin(
                     user,
@@ -284,16 +285,24 @@ class ChatTurnRunner {
     }
 
 
+    /** 예약 turn 이 이 turn 에만 쓸 모델 단계다. 다른 turn 과 단계를 고르지 않은 작업은 null 이다. */
+    private static ModelTier tierOf(TurnIntent intent) {
+        return intent instanceof TurnIntent.Scheduled scheduled ? scheduled.tier() : null;
+    }
+
+
     /**
-     * 대화방의 요약 단락이다. 사용자가 보낸 turn 은 날짜를 넘었으면 먼저 요약하고 새 session 으로 바꾼다. 다시 만들기는 판정하지 않고
-     * 요약만 붙인다. 그 밖의 turn 과 대화방이 아닌 대화는 빈 글이다.
+     * 대화방의 요약 단락이다. 사용자가 보낸 turn 과 예약 turn 은 날짜를 넘었으면 먼저 요약하고 새 session 으로 바꾼다. 예약 turn 이
+     * 그날 session 의 첫 성공이어도 요약이 Hermes 에 들어가게 단락도 붙인다(single-chat-ui 설계 DECISION6). 다시 만들기는 판정하지
+     * 않고 요약만 붙인다. 그 밖의 turn 과 대화방이 아닌 대화는 빈 글이다.
      */
     private String roomLead(CurrentUser user, Routed routed, TurnIntent intent) {
         Conversation conversation = routed.conversation();
-        if (!(intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Regenerate)) {
+        boolean rolls = intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Scheduled;
+        if (!rolls && !(intent instanceof TurnIntent.Regenerate)) {
             return "";
         }
-        if (intent instanceof TurnIntent.Fresh) {
+        if (rolls) {
             roomContext.rollIfNewDay(
                 user, routed.agent(), conversation, text -> notices.post(conversation.id(), text));
         }

@@ -17,6 +17,8 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
@@ -103,6 +105,9 @@ class RoomConversationTest {
 
     @Autowired
     TestClock clock;
+
+    @Autowired
+    TurnCancellation turns;
 
     private final List<AllowedPerson> savedPeople = new ArrayList<>();
     private final AtomicInteger answers = new AtomicInteger();
@@ -238,6 +243,29 @@ class RoomConversationTest {
 
         assertThat(summaryRequests()).hasSize(1);
         assertThat(stub().received().getLast().input()).doesNotContain("[어제까지의 대화 요약]").endsWith("고마워");
+    }
+
+
+    @Test
+    @DisplayName("날이 바뀐 뒤 처음 도는 예약 turn 이 옛 session 을 요약해 새 session 으로 돌고 그 입력에 요약 단락을 붙인다")
+    void scheduledTurnRollsRoomOnNewDay() {
+        Long roomId = rooms.findOrCreate(dad).id();
+        chat.send(dad, roomId, "다음 주에 등산 가", null);
+        String oldSession = conversations.findById(roomId).orElseThrow().hermesSessionId();
+
+        clock.set(DAY_TWO);
+        TurnHandle handle = turns.open(dad.id(), roomId);
+        try {
+            chat.runScheduledTurn(dad, roomId, handle, "예약 작업 「뉴스」 을 시작했어요", "오늘 뉴스 요약해 줘", null, event -> {
+            });
+        } finally {
+            turns.close(handle);
+        }
+
+        assertThat(summaryRequests()).singleElement().satisfies(summary -> assertThat(summary.sessionId()).isEqualTo(oldSession));
+        HermesRunCommand turn = stub().received().getLast();
+        assertThat(turn.sessionId()).isEqualTo(conversations.findById(roomId).orElseThrow().hermesSessionId()).isNotEqualTo(oldSession);
+        assertThat(turn.input()).contains("[어제까지의 대화 요약]").endsWith("오늘 뉴스 요약해 줘");
     }
 
 

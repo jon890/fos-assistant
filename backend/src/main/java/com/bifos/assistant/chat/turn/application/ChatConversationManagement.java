@@ -18,7 +18,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
-import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -82,12 +81,6 @@ class ChatConversationManagement {
     }
 
 
-    /** 예약 작업이 「보고할 것 없음」 으로 끝낸 대화를 목록에서만 뺀다. 부르는 쪽의 트랜잭션이 있으면 그 안에서 바꾼다. */
-    void hideTaskConversation(Long conversationId, Instant now) {
-        conversationWriter.hideFromList(conversationId, now);
-    }
-
-
     void delete(CurrentUser user, Long conversationId) {
         requireNotRoom(access.requireOwn(user, conversationId));
         if (conversationWriter.deleteIfActive(conversationId, user.id(), clock.instant()) == 0) {
@@ -112,16 +105,6 @@ class ChatConversationManagement {
     Conversation startEmpty(CurrentUser user, String agentCode) {
         Agent agent = entry.startAgent(user, agentCode);
         return conversations.save(Conversation.startedBy(user.id(), "", agent.id(), clock.instant()));
-    }
-
-
-    /**
-     * 예약 작업이 결과를 남길 빈 대화를 만든다(ADR-078). 제목은 작업 이름이고 메시지는 첫 turn 이 남긴다.
-     *
-     * <p>주인과 에이전트를 쓸 수 있는지는 부르는 쪽이 이미 확인했다. 부르는 쪽의 트랜잭션이 있으면 그 안에서 저장한다.
-     */
-    Conversation startForTask(Long ownerUserId, Long agentId, String title, Long taskId) {
-        return conversations.save(Conversation.startedForTask(ownerUserId, title, agentId, taskId, clock.instant()));
     }
 
 

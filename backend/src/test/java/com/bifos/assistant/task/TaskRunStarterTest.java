@@ -22,6 +22,7 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -101,7 +102,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 시작 단계가 {@code QUEUED} 발화를 작업 주인의 대화 turn 으로 여는지 실제 DB 와 가짜 Hermes 로 본다. 규칙은
+ * 시작 단계가 {@code QUEUED} 발화를 작업 주인의 기본 대화 turn 으로 여는지 실제 DB 와 가짜 Hermes 로 본다. 규칙은
  * {@code docs/features/schedule.md} 의 「시작」 과 「알림(예약 작업)」 이다.
  *
  * <p>사용자 실행 한도를 2 로 두고, 자리를 채울 때는 그 사용자의 turn 자리 둘을 먼저 얻어 둔다. 시각은 검사가
@@ -230,8 +231,8 @@ class TaskRunStarterTest {
 
 
     @Test
-    @DisplayName("QUEUED 를 열면 작업의 새 대화에 알림 줄, 지시, 답이 남고 SUCCEEDED 와 실행 번호가 적히며 ALWAYS 면 TASK_SUCCEEDED 하나다")
-    void opensQueuedRunInNewConversationAndNotifiesSuccess() {
+    @DisplayName("QUEUED 를 열면 주인의 기본 대화에 알림 줄, 지시, 답이 남고 SUCCEEDED 와 실행 번호가 적히며 ALWAYS 면 TASK_SUCCEEDED 하나다")
+    void opensQueuedRunInRoomAndNotifiesSuccess() {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
         TaskRun run = queued(fixture, SCHEDULED, NOW);
 
@@ -244,8 +245,9 @@ class TaskRunStarterTest {
         assertThat(finished.startedAt()).isEqualTo(NOW);
         assertThat(finished.finishedAt()).isNotNull();
         Conversation conversation = conversations.findById(finished.conversationId()).orElseThrow();
-        assertThat(conversation.taskId()).as("대화의 작업").isEqualTo(fixture.task().id());
-        assertThat(conversation.title()).as("대화 제목").isEqualTo(TITLE);
+        assertThat(conversation.purpose()).as("기본 대화").isEqualTo(ConversationPurpose.ROOM);
+        assertThat(conversation.taskId()).as("대화의 작업").isNull();
+        assertThat(conversationsOf(fixture.task())).as("작업의 대화").isEmpty();
         assertThat(conversation.autoTurnCount()).as("자동 turn 수").isZero();
         List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversation.id());
         assertThat(history)
@@ -356,7 +358,7 @@ class TaskRunStarterTest {
 
 
     @Test
-    @DisplayName("자리를 얻지 못하고 시작 시간을 넘긴 NEW_PER_RUN 발화의 빈 대화를 지우고 BUSY 로 알린다")
+    @DisplayName("자리를 얻지 못하고 시작 시간을 넘긴 발화는 BUSY 로 알리고, 줄의 대화는 지우지만 기본 대화는 남는다")
     void staysQueuedWhileUserBusyThenSkipsAfterTimeout() {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
         TaskRun run = queued(fixture, SCHEDULED, NOW);
@@ -368,8 +370,8 @@ class TaskRunStarterTest {
         assertThat(first + second).as("연 줄 수").isZero();
         TaskRun waiting = runs.findById(run.id()).orElseThrow();
         assertThat(waiting.status()).isEqualTo(TaskRunStatus.QUEUED);
-        assertThat(waiting.conversationId()).as("줄에 남은 대화").isNotNull();
-        assertThat(conversationsOf(fixture.task())).as("작업의 대화").hasSize(1);
+        assertThat(waiting.conversationId()).as("줄에 남은 기본 대화").isNotNull();
+        assertThat(conversationsOf(fixture.task())).as("작업의 대화").isEmpty();
         assertThat(stub().received()).as("Hermes 제출").isEmpty();
 
         starter.startQueued(NOW.plus(Duration.ofMinutes(10)));
@@ -378,7 +380,7 @@ class TaskRunStarterTest {
         assertThat(skipped.status()).isEqualTo(TaskRunStatus.SKIPPED);
         assertThat(skipped.reason()).isEqualTo(TaskRunReason.BUSY);
         assertThat(skipped.conversationId()).isNull();
-        assertThat(conversations.findById(waiting.conversationId())).isEmpty();
+        assertThat(conversations.findById(waiting.conversationId())).as("기본 대화").isPresent();
         assertThat(stub().received()).isEmpty();
         assertThat(notificationsOf(fixture.owner().id())).singleElement().satisfies(notification -> {
             assertThat(notification.kind()).isEqualTo(NotificationKind.TASK_SKIPPED);
@@ -390,8 +392,8 @@ class TaskRunStarterTest {
 
 
     @Test
-    @DisplayName("기다리는 동안 작업을 멈추면 빈 대화를 지운다")
-    void discardsEmptyConversationWhenWaitingTaskPaused() {
+    @DisplayName("기다리는 동안 작업을 멈추면 PAUSED 로 건너뛰고 기본 대화는 그대로다")
+    void skipsWaitingRunWhenTaskPausedAndKeepsRoom() {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
         TaskRun run = queued(fixture, SCHEDULED, NOW);
         fillSlots(fixture.owner());
@@ -409,61 +411,51 @@ class TaskRunStarterTest {
         assertThat(skipped.status()).isEqualTo(TaskRunStatus.SKIPPED);
         assertThat(skipped.reason()).isEqualTo(TaskRunReason.PAUSED);
         assertThat(skipped.conversationId()).isNull();
-        assertThat(conversations.findById(conversationId)).isEmpty();
+        assertThat(conversations.findById(conversationId)).as("기본 대화").isPresent();
     }
 
 
     @Test
-    @DisplayName("SINGLE 발화가 건너뛰어지면 대화를 지우지 않는다")
-    void keepsSingleConversationWhenRunSkipped() {
+    @DisplayName("배포 전에 줄이 미리 만든 빈 작업 대화는 지우고 기본 대화에서 돈다")
+    void discardsEmptyTaskConversationMadeBeforeDeploy() {
+        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        TaskRun run = queued(fixture, SCHEDULED, NOW);
+        Long old = oldTaskConversation(fixture, run);
+
+        starter.startQueued(NOW);
+
+        TaskRun finished = awaitFinished(run);
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        assertThat(finished.conversationId()).isNotEqualTo(old);
+        assertThat(conversations.findById(finished.conversationId()).orElseThrow().purpose())
+            .isEqualTo(ConversationPurpose.ROOM);
+        assertThat(conversations.findById(old)).as("빈 옛 작업 대화").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("메시지가 있는 옛 작업 대화는 발화가 기본 대화로 옮겨 가도 지우지 않는다")
+    void keepsOldTaskConversationWithMessages() {
+        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        TaskRun run = queued(fixture, SCHEDULED, NOW);
+        Long old = oldTaskConversation(fixture, run);
+        messages.save(ChatMessage.fromUser(old, fixture.owner().id(), "남겨 둔 메시지", NOW));
+
+        starter.startQueued(NOW);
+
+        TaskRun finished = awaitFinished(run);
+        assertThat(finished.conversationId()).isNotEqualTo(old);
+        assertThat(conversations.findById(old)).isPresent();
+        assertThat(messages.findByConversationIdOrderByIdAsc(old)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("작업의 에이전트가 전문 에이전트여도, 그 에이전트를 지워도 기본 비서의 기본 대화에서 돈다")
+    void runsSpecialistTaskWithPrimaryInRoom() {
         Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.NEVER);
-        TaskRun run = queued(fixture, SCHEDULED, NOW);
-        fillSlots(fixture.owner());
-        starter.startQueued(NOW);
-        Long conversationId = runs.findById(run.id()).orElseThrow().conversationId();
-
-        starter.startQueued(NOW.plus(Duration.ofMinutes(10)));
-
-        TaskRun skipped = runs.findById(run.id()).orElseThrow();
-        assertThat(skipped.status()).isEqualTo(TaskRunStatus.SKIPPED);
-        assertThat(skipped.reason()).isEqualTo(TaskRunReason.BUSY);
-        assertThat(skipped.conversationId()).isEqualTo(conversationId);
-        assertThat(tasks.findById(fixture.task().id()).orElseThrow().conversationId())
-            .isEqualTo(conversationId);
-        assertThat(conversations.findById(conversationId)).isPresent();
-    }
-
-
-    @Test
-    @DisplayName("메시지가 있는 NEW_PER_RUN 대화는 발화를 건너뛰어도 지우지 않는다")
-    void keepsConversationWithMessagesWhenRunSkipped() {
-        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
-        TaskRun run = queued(fixture, SCHEDULED, NOW);
-        fillSlots(fixture.owner());
-        starter.startQueued(NOW);
-        Long conversationId = runs.findById(run.id()).orElseThrow().conversationId();
-        messages.save(ChatMessage.fromUser(conversationId, fixture.owner().id(), "남겨 둔 메시지", NOW));
-
-        starter.startQueued(NOW.plus(Duration.ofMinutes(10)));
-
-        TaskRun skipped = runs.findById(run.id()).orElseThrow();
-        assertThat(skipped.status()).isEqualTo(TaskRunStatus.SKIPPED);
-        assertThat(skipped.conversationId()).isEqualTo(conversationId);
-        assertThat(conversations.findById(conversationId)).isPresent();
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId)).hasSize(1);
-    }
-
-
-    @Test
-    @DisplayName("기다리는 동안 에이전트를 바꾸면 새 에이전트의 새 대화로 돈다")
-    void replacesWaitingConversationWhenAgentChanged() {
-        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
-        TaskRun run = queued(fixture, SCHEDULED, NOW);
-        fillSlots(fixture.owner());
-        starter.startQueued(NOW);
-        Long previousId = runs.findById(run.id()).orElseThrow().conversationId();
-        String code = "replacement-" + UUID.randomUUID().toString().substring(0, 8);
-        Agent replacement = agents.save(Agent.of(
+        String code = "specialist-" + UUID.randomUUID().toString().substring(0, 8);
+        Agent specialist = agents.save(Agent.of(
             code,
             code,
             code,
@@ -473,29 +465,35 @@ class TaskRunStarterTest {
             AgentVisibility.PRIVATE,
             fixture.owner().id()));
         Task task = tasks.findById(fixture.task().id()).orElseThrow();
-        task.edit(
-            replacement.id(), task.title(), task.instruction(), task.conversationMode(), task.notifyPolicy());
+        task.edit(specialist.id(), task.title(), task.instruction(), task.conversationMode(), task.notifyPolicy());
         tasks.save(task);
-        heldSlots.forEach(TurnSlot::release);
-        heldSlots.clear();
+        TaskRun first = queued(fixture, SCHEDULED, NOW);
 
-        starter.startQueued(NOW.plusSeconds(30));
+        starter.startQueued(NOW);
 
-        TaskRun finished = awaitFinished(run);
+        TaskRun finished = awaitFinished(first);
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        assertThat(finished.conversationId()).isNotEqualTo(previousId);
-        assertThat(conversations
-            .findById(finished.conversationId())
-            .orElseThrow()
-            .agentId())
-                .isEqualTo(replacement.id());
-        assertThat(conversations.findById(previousId)).isEmpty();
+        Conversation room = conversations.findById(finished.conversationId()).orElseThrow();
+        assertThat(room.purpose()).isEqualTo(ConversationPurpose.ROOM);
+        assertThat(room.agentId()).as("기본 대화의 에이전트").isEqualTo(fixture.task().agentId());
+        assertThat(executions.findById(finished.executionId()).orElseThrow().agentId())
+            .as("루트 실행의 에이전트")
+            .isEqualTo(fixture.task().agentId());
+
+        specialist.markDeleted(NOW);
+        agents.save(specialist);
+        Instant nextMonth = Instant.parse("2026-12-01T00:00:00Z");
+        TaskRun second = queued(fixture, nextMonth, nextMonth);
+        starter.startQueued(nextMonth);
+        TaskRun again = awaitFinished(second);
+        assertThat(again.status()).as("지운 전문 에이전트의 작업").isEqualTo(TaskRunStatus.SUCCEEDED);
+        assertThat(again.conversationId()).isEqualTo(room.id());
     }
 
 
     @Test
-    @DisplayName("QUEUED 로 기다리는 동안 줄의 대화를 지우면 다음에 열 때 새 대화로 SUCCEEDED 가 되고 알림이 새 대화를 가리킨다")
-    void opensInNewConversationWhenWaitingConversationDeleted() {
+    @DisplayName("QUEUED 로 기다리는 동안 줄의 기본 대화가 지워지면 새 기본 대화로 SUCCEEDED 가 되고 알림이 그 대화를 가리킨다")
+    void opensInNewRoomWhenWaitingRoomDeleted() {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
         TaskRun run = queued(fixture, SCHEDULED, NOW);
         fillSlots(fixture.owner());
@@ -515,9 +513,7 @@ class TaskRunStarterTest {
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
         assertThat(finished.conversationId()).as("새로 적은 대화").isNotNull().isNotEqualTo(deleted);
         Conversation conversation = conversations.findById(finished.conversationId()).orElseThrow();
-        assertThat(conversation.taskId())
-            .as("새 대화의 작업")
-            .isEqualTo(fixture.task().id());
+        assertThat(conversation.purpose()).isEqualTo(ConversationPurpose.ROOM);
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::role)
             .containsExactly(MessageRole.SYSTEM, MessageRole.USER, MessageRole.ASSISTANT);
@@ -570,8 +566,9 @@ class TaskRunStarterTest {
     void skipsWithoutNoticeWhenOwnerRevoked() {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
         TaskRun run = queued(fixture, SCHEDULED, NOW);
-        AllowedPerson person = AllowedPerson.of(
-            fixture.owner().email(), "owner", fixture.owner().email());
+        AllowedPerson person = people
+            .findByEmailAndEnabledTrue(AllowedPerson.normalizeEmail(fixture.owner().email()))
+            .orElseThrow();
         person.disable();
         people.save(person);
 
@@ -583,7 +580,8 @@ class TaskRunStarterTest {
             assertThat(skipped.reason()).isEqualTo(TaskRunReason.OWNER_REVOKED);
             assertThat(notificationsOf(fixture.owner().id())).isEmpty();
         } finally {
-            people.delete(person);
+            person.enable();
+            people.save(person);
         }
     }
 
@@ -708,15 +706,8 @@ class TaskRunStarterTest {
         ArgumentCaptor<Long> preparedConversation = ArgumentCaptor.forClass(Long.class);
         verify(turns).open(eq(fixture.owner().id()), preparedConversation.capture());
         Long conversationId = preparedConversation.getValue();
-        if (fixture.task().conversationMode() == ConversationMode.NEW_PER_RUN) {
-            assertThat(skipped.conversationId()).isNull();
-            assertThat(conversations.findById(conversationId)).isEmpty();
-            assertThat(messages.findByConversationIdOrderByIdAsc(conversationId))
-                .isEmpty();
-        } else {
-            assertThat(skipped.conversationId()).isEqualTo(conversationId);
-            assertThat(conversations.findById(conversationId)).isPresent();
-        }
+        assertThat(skipped.conversationId()).as("건너뛴 발화의 대화").isNull();
+        assertThat(conversations.findById(conversationId)).as("기본 대화").isPresent();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversationId))
             .extracting(ChatMessage::role)
             .doesNotContain(MessageRole.USER);
@@ -738,6 +729,7 @@ class TaskRunStarterTest {
         TaskRun failed = awaitFinished(run);
         assertThat(failed.status()).isEqualTo(TaskRunStatus.FAILED);
         assertThat(failed.reason()).isEqualTo(TaskRunReason.FAILED);
+        assertThat(failed.executionId()).as("실패한 turn 의 루트 실행").isNotNull();
         Conversation conversation = conversations.findById(failed.conversationId()).orElseThrow();
         assertThat(notificationsOf(fixture.owner().id())).singleElement().satisfies(notification -> {
             assertThat(notification.kind()).isEqualTo(NotificationKind.TASK_FAILED);
@@ -750,82 +742,58 @@ class TaskRunStarterTest {
 
 
     @Test
-    @DisplayName("SINGLE 작업은 두 번째 발화가 첫 발화의 대화에 이어진다")
-    void continuesSingleConversationOnSecondRun() {
+    @DisplayName("지시의 스킬을 몰라 시작 알림 줄을 남기기 전에 실패하면 TASK_FAILED 가 작업을 가리키고 기본 대화에 남은 것이 없다")
+    void failureBeforeNoticePointsToTask() {
+        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ON_FAILURE);
+        withInstruction(fixture, "/unknown-skill 오늘 정리");
+        TaskRun run = queued(fixture, SCHEDULED, NOW);
+
+        starter.startQueued(NOW);
+
+        TaskRun failed = awaitFinished(run);
+        assertThat(failed.status()).isEqualTo(TaskRunStatus.FAILED);
+        assertThat(failed.conversationId()).as("발화의 대화").isNull();
+        assertThat(stub().received()).as("Hermes 제출").isEmpty();
+        assertThat(notificationsOf(fixture.owner().id())).singleElement().satisfies(notification -> {
+            assertThat(notification.kind()).isEqualTo(NotificationKind.TASK_FAILED);
+            assertThat(notification.targetType()).isEqualTo(NotificationTargetType.TASK);
+            assertThat(notification.targetPublicId()).isEqualTo(fixture.task().publicId());
+        });
+    }
+
+
+    @Test
+    @DisplayName("SINGLE 과 NEW_PER_RUN 작업이 모두 같은 기본 대화에 이어지고 작업에 대화를 적지 않는다")
+    void everyRunContinuesInRoom() {
         Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.NEVER);
         TaskRun first = queued(fixture, SCHEDULED, NOW);
         starter.startQueued(NOW);
-        Long firstConversation = awaitFinished(first).conversationId();
+        Long room = awaitFinished(first).conversationId();
+        Task other = Task.create(
+            fixture.owner().id(), fixture.task().agentId(), "다른 작업", INSTRUCTION, ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        other.reschedule(TriggerType.CRON, "0 9 1 * *", null, SEOUL, Instant.parse("2026-12-01T00:00:00Z"));
+        other.changeMissedPolicy(MissedPolicy.RUN_ONCE);
+        tasks.save(other);
 
         Instant nextMonth = Instant.parse("2026-12-01T00:00:00Z");
         TaskRun second = queued(fixture, nextMonth, nextMonth);
         starter.startQueued(nextMonth);
         TaskRun finished = awaitFinished(second);
+        TaskRun third = runs.save(TaskRun.queued(other.id(), fixture.owner().id(), nextMonth, nextMonth));
+        starter.startQueued(nextMonth);
+        TaskRun otherFinished = awaitFinished(third);
 
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        assertThat(finished.conversationId()).as("두 번째 발화의 대화").isEqualTo(firstConversation);
-        assertThat(tasks.findById(fixture.task().id()).orElseThrow().conversationId())
-            .as("작업에 적은 대화")
-            .isEqualTo(firstConversation);
-        assertThat(messages.findByConversationIdOrderByIdAsc(firstConversation))
+        assertThat(finished.conversationId()).as("두 번째 발화의 대화").isEqualTo(room);
+        assertThat(otherFinished.conversationId()).as("NEW_PER_RUN 작업의 대화").isEqualTo(room);
+        assertThat(tasks.findById(fixture.task().id()).orElseThrow().conversationId()).as("작업에 적은 대화").isNull();
+        assertThat(conversationsOf(fixture.task())).isEmpty();
+        assertThat(messages.findByConversationIdOrderByIdAsc(room))
             .extracting(ChatMessage::role)
             .containsExactly(
-                MessageRole.SYSTEM,
-                MessageRole.USER,
-                MessageRole.ASSISTANT,
-                MessageRole.SYSTEM,
-                MessageRole.USER,
-                MessageRole.ASSISTANT);
-    }
-
-
-    @Test
-    @DisplayName("전문 에이전트의 SINGLE 작업은 그 대화에 이어 돌고, 화면 API 로 고친 뒤에는 기본 비서의 새 대화로 돌며 옛 대화는 그대로다")
-    void specialistSingleTaskMovesToPrimaryConversationAfterEdit() {
-        Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.NEVER);
-        TaskRun first = queued(fixture, SCHEDULED, NOW);
-        starter.startQueued(NOW);
-        Long specialistConversation = awaitFinished(first).conversationId();
-        Instant secondMonth = Instant.parse("2026-12-01T00:00:00Z");
-        TaskRun second = queued(fixture, secondMonth, secondMonth);
-        starter.startQueued(secondMonth);
-        assertThat(awaitFinished(second).conversationId()).as("고치기 전 두 번째 발화의 대화").isEqualTo(specialistConversation);
-        int specialistMessages = messages.findByConversationIdOrderByIdAsc(specialistConversation).size();
-
-        String code = "primary-" + UUID.randomUUID().toString().substring(0, 8);
-        Agent primary = primaries.make(fixture.owner(), agents.save(Agent.of(
-            code,
-            code,
-            code,
-            "http://agent-runtime.test/p/" + code,
-            CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
-            fixture.owner().id())));
-        service.update(currentUser(fixture.owner()), fixture.task().publicId(), new TaskInput(
-            TITLE,
-            INSTRUCTION,
-            new ScheduleInput(TriggerType.CRON, "0 8 1 * *", null, SEOUL.getId()),
-            ConversationMode.SINGLE,
-            MissedPolicy.RUN_ONCE,
-            NotifyPolicy.NEVER,
-            null));
-        Instant thirdMonth = Instant.parse("2027-01-01T00:00:00Z");
-        TaskRun third = queued(fixture, thirdMonth, thirdMonth);
-        starter.startQueued(thirdMonth);
-        TaskRun finished = awaitFinished(third);
-
-        assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        assertThat(finished.conversationId()).as("고친 뒤 발화의 대화").isNotEqualTo(specialistConversation);
-        assertThat(conversations.findById(finished.conversationId()).orElseThrow().agentId())
-            .as("새 대화의 에이전트")
-            .isEqualTo(primary.id());
-        assertThat(tasks.findById(fixture.task().id()).orElseThrow().conversationId())
-            .as("작업에 적은 대화")
-            .isEqualTo(finished.conversationId());
-        assertThat(messages.findByConversationIdOrderByIdAsc(specialistConversation))
-            .as("옛 대화의 메시지")
-            .hasSize(specialistMessages);
+                MessageRole.SYSTEM, MessageRole.USER, MessageRole.ASSISTANT,
+                MessageRole.SYSTEM, MessageRole.USER, MessageRole.ASSISTANT,
+                MessageRole.SYSTEM, MessageRole.USER, MessageRole.ASSISTANT);
     }
 
 
@@ -876,46 +844,8 @@ class TaskRunStarterTest {
 
 
     @Test
-    @DisplayName("SINGLE 작업이 첫 발화로 대화를 적는 사이 사용자가 작업을 멈추고 이름을 바꿔도 그 변경이 남는다")
-    void keepsUserEditCommittedWhileSingleRunRecordsConversation() {
-        Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.NEVER);
-        TaskRun run = queued(fixture, SCHEDULED, NOW);
-        String renamed = "이름을 바꾼 정리";
-        Instant edited = NOW.plusNanos(1_234_567);
-        TransactionTemplate userTransaction = new TransactionTemplate(transactionManager);
-        userTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        doAnswer(invocation -> {
-            // 시작 단계의 준비 트랜잭션이 작업을 읽은 뒤, 커밋하기 전에 사용자의 수정이 먼저 커밋된다.
-            userTransaction.executeWithoutResult(status -> {
-                Task task = tasks.findById(fixture.task().id()).orElseThrow();
-                task.edit(
-                    task.agentId(),
-                    renamed,
-                    task.instruction(),
-                    task.conversationMode(),
-                    task.notifyPolicy());
-                task.pause();
-            });
-            return invocation.callRealMethod();
-        })
-            .when(chat)
-            .startForTask(
-                anyLong(), anyLong(), anyString(), eq(fixture.task().id()));
-
-        starter.startQueued(NOW);
-        TaskRun finished = awaitFinished(run);
-
-        Task task = tasks.findById(fixture.task().id()).orElseThrow();
-        assertThat(task.state()).as("사용자가 멈춘 상태").isEqualTo(TaskState.PAUSED);
-        assertThat(task.title()).as("사용자가 바꾼 이름").isEqualTo(renamed);
-        assertThat(task.conversationId()).as("작업에 적은 대화").isNotNull().isEqualTo(finished.conversationId());
-        assertPausedWithoutSubmission(fixture, run);
-    }
-
-
-    @Test
-    @DisplayName("FAST 를 고른 NEW_PER_RUN 작업의 발화 대화와 루트 실행은 FAST 단계다")
-    void usesTaskTierForNewPerRunConversation() {
+    @DisplayName("INSTANT 를 고른 작업의 루트 실행은 그 단계로 돌고 기본 대화의 선택은 바뀌지 않는다")
+    void usesTaskTierOnlyForThatTurn() {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
         chooseTier(fixture, ModelTier.INSTANT);
         TaskRun run = queued(fixture, SCHEDULED, NOW);
@@ -925,8 +855,8 @@ class TaskRunStarterTest {
         TaskRun finished = awaitFinished(run);
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
         Conversation conversation = conversations.findById(finished.conversationId()).orElseThrow();
-        assertThat(conversation.modelSelectionMode()).as("대화의 선택 방식").isEqualTo(ModelSelectionMode.TIER);
-        assertThat(conversation.modelTier()).as("대화의 단계").isEqualTo(ModelTier.INSTANT);
+        assertThat(conversation.modelSelectionMode()).as("대화의 선택 방식").isNull();
+        assertThat(conversation.modelTier()).as("대화의 단계").isNull();
         assertThat(executions.findById(finished.executionId()).orElseThrow().modelTier())
             .as("루트 실행의 단계")
             .isEqualTo(ModelTier.INSTANT.name());
@@ -934,8 +864,8 @@ class TaskRunStarterTest {
 
 
     @Test
-    @DisplayName("HIGH 를 고른 SINGLE 작업은 사용자가 그 대화에서 다른 칸을 골라도 다음 발화가 HIGH 칸으로 되돌린다")
-    void returnsSingleConversationToTaskTier() {
+    @DisplayName("사용자가 기본 대화에서 고른 칸은 HIGH 를 고른 작업이 돌아도 그대로다")
+    void keepsUserTierInRoom() {
         Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.NEVER);
         chooseTier(fixture, ModelTier.HIGH);
         TaskRun first = queued(fixture, SCHEDULED, NOW);
@@ -949,9 +879,6 @@ class TaskRunStarterTest {
                 ModelTier.INSTANT))
                     .as("사용자가 고른 칸")
                     .isEqualTo(1));
-        assertThat(conversations.findById(conversationId).orElseThrow().modelTier())
-            .as("사용자가 고른 뒤의 칸")
-            .isEqualTo(ModelTier.INSTANT);
 
         Instant nextMonth = Instant.parse("2026-12-01T00:00:00Z");
         TaskRun second = queued(fixture, nextMonth, nextMonth);
@@ -962,7 +889,10 @@ class TaskRunStarterTest {
         assertThat(finished.conversationId()).as("두 번째 발화의 대화").isEqualTo(conversationId);
         Conversation conversation = conversations.findById(conversationId).orElseThrow();
         assertThat(conversation.modelSelectionMode()).as("대화의 선택 방식").isEqualTo(ModelSelectionMode.TIER);
-        assertThat(conversation.modelTier()).as("대화의 단계").isEqualTo(ModelTier.HIGH);
+        assertThat(conversation.modelTier()).as("대화의 단계").isEqualTo(ModelTier.INSTANT);
+        assertThat(executions.findById(finished.executionId()).orElseThrow().modelTier())
+            .as("루트 실행의 단계")
+            .isEqualTo(ModelTier.HIGH.name());
     }
 
 
@@ -983,8 +913,8 @@ class TaskRunStarterTest {
 
 
     @Test
-    @DisplayName("답 전체가 [SILENT] 인 NEW_PER_RUN 발화는 NOTHING_TO_REPORT 로 끝나고 ALWAYS 여도 알리지 않으며 대화를 지우지 않고 목록에서만 뺀다")
-    void finishesQuietlyAndHidesNewPerRunConversation() {
+    @DisplayName("답 전체가 [SILENT] 인 발화는 NOTHING_TO_REPORT 로 끝나고 ALWAYS 여도 알리지 않으며 기본 대화를 숨기지 않는다")
+    void finishesQuietlyWithoutHidingRoom() {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
         answerWith("  [SILENT]\n");
         TaskRun run = queued(fixture, SCHEDULED, NOW);
@@ -997,30 +927,8 @@ class TaskRunStarterTest {
         assertThat(finished.executionId()).as("루트 실행 번호").isNotNull();
         assertThat(notificationsOf(fixture.owner().id())).as("그 사용자의 알림").isEmpty();
         Conversation conversation = conversations.findById(finished.conversationId()).orElseThrow();
-        assertThat(conversation.hiddenAt()).as("목록에서 뺀 시각").isNotNull();
+        assertThat(conversation.hiddenAt()).as("목록에서 뺀 시각").isNull();
         assertThat(conversation.deletedAt()).as("지운 시각").isNull();
-    }
-
-
-    @Test
-    @DisplayName("답 전체가 [SILENT] 인 SINGLE 발화는 NOTHING_TO_REPORT 로 끝나고 알리지 않지만 대화를 목록에서 빼지 않는다")
-    void finishesQuietlyWithoutHidingSingleConversation() {
-        Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.ALWAYS);
-        answerWith("  [SILENT]\n");
-        TaskRun run = queued(fixture, SCHEDULED, NOW);
-
-        starter.startQueued(NOW);
-
-        TaskRun finished = awaitFinished(run);
-        assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        assertThat(finished.reason()).as("발화의 까닭").isEqualTo(TaskRunReason.NOTHING_TO_REPORT);
-        assertThat(notificationsOf(fixture.owner().id())).as("그 사용자의 알림").isEmpty();
-        assertThat(conversations
-            .findById(finished.conversationId())
-            .orElseThrow()
-            .hiddenAt())
-                .as("목록에서 뺀 시각")
-                .isNull();
     }
 
 
@@ -1170,6 +1078,8 @@ class TaskRunStarterTest {
             CredentialScope.SHARED_HOUSEHOLD,
             AgentVisibility.PRIVATE,
             owner.id()));
+        // 예약 작업은 주인의 기본 대화에서 기본 비서로 돈다. 작업의 에이전트를 기본 비서로 둔다.
+        primaries.make(owner, agent);
         Task task = Task.create(owner.id(), agent.id(), TITLE, INSTRUCTION, mode, notify);
         task.reschedule(TriggerType.CRON, "0 9 1 * *", null, SEOUL, Instant.parse("2026-12-01T00:00:00Z"));
         task.changeMissedPolicy(MissedPolicy.RUN_ONCE);
@@ -1183,6 +1093,17 @@ class TaskRunStarterTest {
         Task task = tasks.findById(fixture.task().id()).orElseThrow();
         task.edit(task.agentId(), task.title(), instruction, task.conversationMode(), task.notifyPolicy());
         tasks.save(task);
+    }
+
+
+    /** 배포 전 시작 단계처럼 그 줄에 빈 작업 대화를 미리 만들어 적는다. */
+    private Long oldTaskConversation(Fixture fixture, TaskRun run) {
+        Conversation old = conversations.save(Conversation.startedForTask(
+            fixture.owner().id(), TITLE, fixture.task().agentId(), fixture.task().id(), NOW));
+        TaskRun saved = runs.findById(run.id()).orElseThrow();
+        saved.useConversation(old.id());
+        runs.save(saved);
+        return old.id();
     }
 
 
