@@ -39,6 +39,17 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("기억을 새 대화로 묻는 문항은 둘째 차례만 새 대화로 읽힌다")
+    void readsNewConversationTurns() {
+        EvalQuestion question = load("classpath:quality/bundles/").find("service-concepts").orElseThrow().questions().stream()
+            .filter(item -> item.id().equals("memory-summary-recall")).findFirst().orElseThrow();
+
+        assertThat(question.turns()).extracting(EvalTurn::newConversation).containsExactly(false, true);
+        assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().turns()).extracting(EvalTurn::newConversation).containsExactly(false, true);
+    }
+
+
+    @Test
     @DisplayName("지역 없는 날씨 예약은 지역을 되묻고 예약 생성 도구를 실행하지 않아야 통과한다")
     void judgesWeatherClarification() {
         EvalQuestion question = load("classpath:quality/bundles/").find("service-concepts").orElseThrow().questions().stream()

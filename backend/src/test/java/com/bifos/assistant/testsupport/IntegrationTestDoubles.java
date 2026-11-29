@@ -173,7 +173,7 @@ public class IntegrationTestDoubles {
     }
 
 
-    /** 메모리의 탭 창구다. 운영 코드는 브라우저 기능이 켜져 있을 때만 부른다. */
+    /** 메모리의 탭 창구와 탭 연결이다. 운영 코드는 브라우저 기능이 켜져 있을 때만 부른다. */
     @Bean
     @Primary
     FakeCdpTargets fakeCdpTargets() {

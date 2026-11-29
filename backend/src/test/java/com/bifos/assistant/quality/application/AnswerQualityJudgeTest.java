@@ -363,7 +363,7 @@ class AnswerQualityJudgeTest {
 
     private static ItemResult item(String id, AnswerScore score) {
         return new ItemResult("answer-quality", id, score.passed() ? EvalItemStatus.PASSED : EvalItemStatus.FAILED, score.passed() ? null : "RULES",
-            AnswerQualityJudge.failures(score), 0, NOON, 1L, null, List.of(), true, score);
+            AnswerQualityJudge.failures(score), 0, NOON, 1L, null, List.of(), true, List.of(), score);
     }
 
 

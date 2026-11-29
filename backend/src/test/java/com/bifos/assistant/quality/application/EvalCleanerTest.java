@@ -57,6 +57,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 class EvalCleanerTest {
 
     private static final Instant NOW = Instant.parse("2026-11-21T01:00:00Z");
+    /** 다른 테스트의 평가 사용자와 겹치지 않는 그룹이다. 실행기는 그룹의 첫 평가 사용자를 고른다. */
+    private static final Long SETUP_GROUP = 77L;
 
     @Autowired
     TestPrimaryAgents primaries;
@@ -208,6 +210,33 @@ class EvalCleanerTest {
         });
         assertThat(ended.evalResult().cleaned()).isTrue();
         assertThat(tasks.findById(own.id()).orElseThrow().archived()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("다시 비우기는 앞 대화도 비우고 지우며, 이미 지운 앞 대화가 있어도 비우기 끝남을 적는다")
+    void recleanDropsSetupConversations() {
+        AppUser saved = users.save(AppUser.of("evaluation-" + UUID.randomUUID() + "@quality.invalid", "평가 사용자", SETUP_GROUP, UserRole.MEMBER));
+        transactions.executeWithoutResult(status -> users.markEvaluation(saved.id(), NOW));
+        CurrentUser evaluation = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
+        Agent agent = agentOf(evaluation);
+        Long setup = conversationOf(evaluation, agent);
+        Long gone = conversationOf(evaluation, agent);
+        Long judged = conversationOf(evaluation, agent);
+        Task setupTask = taskService.create(evaluation, input("앞 대화 작업", agent, "매일 알려 줘", ConversationMode.SINGLE), setup).task();
+        transactions.executeWithoutResult(status -> conversations.deleteIfActive(gone, evaluation.id(), NOW));
+        QualityRun run = QualityRun.startEval(SETUP_GROUP, QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        run.recordEval(run.evalResult().withItem(new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5),
+            judged, null, List.of(), false, List.of(gone, setup))), 0);
+        Long runId = runs.save(run).id();
+
+        evalRuns.interruptRunning();
+        cleaner.recleanFinished();
+
+        assertThat(runs.findById(runId).orElseThrow().evalResult().cleaned()).isTrue();
+        assertThat(tasks.findById(setupTask.id()).orElseThrow().archived()).isTrue();
+        assertThat(conversations.findById(setup).orElseThrow().deletedAt()).isNotNull();
+        assertThat(conversations.findById(judged).orElseThrow().deletedAt()).isNull();
     }
 
 

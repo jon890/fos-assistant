@@ -162,6 +162,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * @param executionIds 문항의 루트 실행 번호들. 대화를 지우면 빈 목록
      * @param keep 통과해도 대화를 보관 기간만큼 남기는 문항
      * @param failures 통과하지 못한 까닭의 고정 코드와 대상 이름. 답 본문은 담지 않는다
+     * @param setupConversationIds 판정할 대화 앞에 문항이 쓴 대화의 내부 번호. 새 대화로 보내는 차례가 있는 문항만 갖는다. 비우기가 이 대화도 비운다
      * @param answer 답변 품질 기준으로 판정한 문항의 숫자. 판정까지 가지 못했거나 다른 묶음이면 null
      */
     public record ItemResult(
@@ -176,17 +177,47 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         UUID conversationPublicId,
         List<Long> executionIds,
         boolean keep,
+        List<Long> setupConversationIds,
         AnswerScore answer) {
 
         public ItemResult {
             failures = failures == null ? List.of() : List.copyOf(failures);
             executionIds = executionIds == null ? List.of() : List.copyOf(executionIds);
+            setupConversationIds = setupConversationIds == null ? List.of() : List.copyOf(setupConversationIds);
         }
 
 
+        /** 대화 하나로 도는 문항의 결과다. */
         public ItemResult(String bundle, String question, EvalItemStatus status, String reasonCode, List<String> failures, long elapsedMs,
             Instant startedAt, Long conversationId, UUID conversationPublicId, List<Long> executionIds, boolean keep) {
-            this(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId, executionIds, keep, null);
+            this(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId, executionIds, keep,
+                List.of(), null);
+        }
+
+
+        /** 판정할 대화 앞에 다른 대화를 쓴 문항의 결과다. 판정 숫자는 없다. */
+        public ItemResult(String bundle, String question, EvalItemStatus status, String reasonCode, List<String> failures, long elapsedMs,
+            Instant startedAt, Long conversationId, UUID conversationPublicId, List<Long> executionIds, boolean keep,
+            List<Long> setupConversationIds) {
+            this(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId, executionIds, keep,
+                setupConversationIds, null);
+        }
+
+
+        /** 비울 대화의 내부 번호다. 앞 대화를 먼저, 판정한 대화를 끝에 둔다. */
+        public List<Long> conversationIds() {
+            List<Long> ids = new ArrayList<>(setupConversationIds);
+            if (conversationId != null) {
+                ids.add(conversationId);
+            }
+            return ids;
+        }
+
+
+        /** 돌다 멈춘 문항을 실패로 닫은 모양이다. 대화 번호는 남겨 비우기가 다시 찾게 한다. */
+        public ItemResult closedAs(String reason) {
+            return new ItemResult(bundle, question, EvalItemStatus.FAILED, reason, List.of(), elapsedMs, startedAt, conversationId,
+                conversationPublicId, executionIds, keep, setupConversationIds, null);
         }
 
 
@@ -197,7 +228,8 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
 
         /** 대화를 지운 뒤 남길 모양이다. 내부 번호는 남긴다. 비우기가 끝나지 않았으면 그 번호로 대화가 만든 것을 다시 찾는다. */
         public ItemResult withoutLinks() {
-            return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, null, List.of(), keep, answer);
+            return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, null, List.of(), keep,
+                setupConversationIds, answer);
         }
     }
 }

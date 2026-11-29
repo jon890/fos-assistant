@@ -11,6 +11,7 @@ import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.people.application.PersonRegistrar;
 import com.bifos.assistant.people.application.SignInPolicy;
@@ -92,7 +93,22 @@ public class EvaluationUserService {
         if (!hasMemory(evaluation)) {
             memories.create(evaluation, MemoryScope.USER, DeployCheckItems.MEMORY_TITLE, DeployCheckItems.MEMORY_CONTENT, true);
         }
+        ensureFacts(evaluation);
         return status(admin);
+    }
+
+
+    /**
+     * 요약 구역에 들 가상 사실({@link EvaluationFacts})을 빠진 것만 넣는다. 준비와 평가 시작이 부른다. 꺼내는 방식을 「검색」 으로 두어 본문이 요약이 된다.
+     * 문항이 만든 기억과 달리 대화 기록이 없어 문항 비우기가 지우지 않는다. 문항이 이 사실을 고치면 비우기가 고치기 전으로 되돌린다.
+     */
+    void ensureFacts(CurrentUser evaluation) {
+        Set<String> titles = memories.readableBy(evaluation).stream().map(Memory::title).collect(Collectors.toSet());
+        for (EvaluationFacts.Fact fact : EvaluationFacts.FACTS) {
+            if (!titles.contains(fact.title())) {
+                memories.create(evaluation, MemoryScope.USER, fact.title(), fact.content(), false);
+            }
+        }
     }
 
 
