@@ -2,7 +2,7 @@
 
 실행 profile은 요청자의 바인딩에서만 고른다.
 
-검사: [요청자 바인딩](../../test/e2e/scenarios/binding.ts), [대화의 profile 유지](../../test/e2e/scenarios/chat.ts), [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [요청자 바인딩](../../test/e2e/scenarios/binding.ts), [대화의 profile 유지](../../test/e2e/scenarios/chat.ts), [리뷰](../../AGENTS.md)
 
 ## 까닭
 

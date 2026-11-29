@@ -2,7 +2,7 @@
 
 하위 기능과 admin의 경계, dto와 도우미의 소속은 리뷰가 판단한다.
 
-검사: [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [리뷰](../../AGENTS.md)
 
 ## 까닭
 

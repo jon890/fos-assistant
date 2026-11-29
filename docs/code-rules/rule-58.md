@@ -2,7 +2,7 @@
 
 사용자 문구는 해요체와 제품 용어를 쓰고 내부 값은 관리자 영역에서만 보인다.
 
-검사: [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [리뷰](../../AGENTS.md)
 
 ## 까닭
 

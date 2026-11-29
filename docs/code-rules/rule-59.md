@@ -2,7 +2,7 @@
 
 web import는 별칭을 쓰되 Node 테스트가 읽는 런타임 모듈은 상대 import를 쓴다.
 
-검사: [no-restricted-imports](../../web/eslint.config.mjs), [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [no-restricted-imports](../../web/eslint.config.mjs), [리뷰](../../AGENTS.md)
 
 ## 까닭
 

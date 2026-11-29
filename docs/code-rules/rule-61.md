@@ -2,7 +2,7 @@
 
 수가 정해지지 않은 목록과 비용 큰 탭은 자동 prefetch를 끈다.
 
-검사: [대화 요청 수](../../web/test/browser/conversation-requests.spec.ts), [사용량 탭](../../web/test/browser/usage.spec.ts), [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [대화 요청 수](../../web/test/browser/conversation-requests.spec.ts), [사용량 탭](../../web/test/browser/usage.spec.ts), [리뷰](../../AGENTS.md)
 
 ## 까닭
 
