@@ -213,11 +213,12 @@ One family actually uses it, and that is the only deployment so far.
 
 ### Requirements
 
+Java, Node.js, pnpm, and Bun versions are pinned in [`.tool-versions`](.tool-versions) at the repository root, and CI reads the same file.
+Run `mise install` (or `asdf install`) in the repository root to match them.
+
 | Tool | Version |
 | --- | --- |
-| Java | 21 |
-| Node.js | 24 or later |
-| pnpm | 10 |
+| Java, Node.js, pnpm, Bun | [`.tool-versions`](.tool-versions) |
 | Python | 3.13 (for the Hermes plugin tests) |
 | Hermes Agent | checked against v2026.9.24 |
 
