@@ -120,6 +120,8 @@ export function useComposerInput({
     if (
       event.key !== "Enter" ||
       event.shiftKey ||
+      // 휴대폰 키보드에는 Shift+Enter 가 없다. 터치 기기에서는 Enter 가 줄을 바꾸고 보내기 단추로만 보낸다.
+      prefersNewlineOnEnter() ||
       composing.current ||
       event.nativeEvent.isComposing ||
       (running && !canQueue)
@@ -138,5 +140,10 @@ export function useComposerInput({
     activeSkillIndex,
     handleKeyDown,
   };
+}
+
+/** 주 입력이 거친 포인터(손가락)인 기기인지다. 누를 때마다 읽어 키보드를 붙인 태블릿처럼 입력이 바뀐 경우도 따른다. */
+function prefersNewlineOnEnter(): boolean {
+  return window.matchMedia("(pointer: coarse)").matches;
 }
 export type ComposerInput = ReturnType<typeof useComposerInput>;
