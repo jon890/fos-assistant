@@ -151,7 +151,7 @@ hook 목록은 `hermes_cli/plugins.py`의 `VALID_HOOKS`가 갖고, 그중 아래
 | hook | 얻는 것 |
 | --- | --- |
 | `post_llm_call` | LLM 호출 하나 단위의 모델, provider, 토큰 |
-| `pre_tool_call`, `post_tool_call` | 도구 호출과 소요 시간. `post_tool_call` 은 `tool_name`, `session_id`, `tool_call_id`, `duration_ms`, `status`(`ok`, `error`, `blocked` 등), `error_type`, `error_message` 를 넘긴다. 사건이 없는 코드 실행 안의 호출에도 불리고, 그때 `tool_call_id` 는 빈 글이다. fos-ctx 가 이 값으로 실행 기록을 보낸다([fos-ctx 「도구 기록을 보낸다」](../plugins/fos-ctx/README.md#도구-기록을-보낸다)) |
+| `pre_tool_call`, `post_tool_call` | 도구 호출과 소요 시간. `post_tool_call` 은 `tool_name`, `session_id`, `tool_call_id`, `duration_ms`, `status`(`ok`, `error`, `blocked` 등), `error_type`, `error_message`, `result` 를 넘긴다. 결과로 판정한 실패는 `error_type` 이 늘 `tool_error` 이고 결과의 `error_type` 칸은 버린다. `error_message` 는 결과 JSON 의 `error` 칸이고, 결과가 JSON 으로 읽히지 않으면 일반 실패 표시(`error`)다(v0.23.2 `model_tools._tool_result_observer_fields`, `agent/display.py` 의 `_detect_tool_failure`). 사건이 없는 코드 실행 안의 호출에도 불리고, 그때 `tool_call_id` 는 빈 글이다. fos-ctx 가 이 값으로 실행 기록을 보낸다([fos-ctx 「도구 기록을 보낸다」](../plugins/fos-ctx/README.md#도구-기록을-보낸다)) |
 | `subagent_start`, `subagent_stop` | subagent 실행 경계 |
 
 Runs API 의 `usage` 는 실행 하나의 합계만 준다.
@@ -1734,7 +1734,7 @@ profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 �
 
 | 확인한 것 | 내용 |
 | --- | --- |
-| 도는 때 | `post_tool_call` 뒤, 결과가 문맥에 들어가기 전이다 |
+| 도는 때 | 결과가 문맥에 들어가기 전이다. 에이전트 루프의 등록 도구는 `handle_function_call` 안에서 이 hook 이 먼저 돌고, 바뀐 결과로 `post_tool_call` 이 불린다(v0.23.2 `agent/tool_executor.py` 가 안쪽 `post_tool_call` 을 막고 바깥에서 부른다). 에이전트 루프 밖의 호출은 `post_tool_call` 뒤에 돈다 |
 | 받는 것 | `tool_name`, `args`, `result`, `task_id`, `session_id`, `tool_call_id`, `turn_id`, `api_request_id`, `duration_ms`, `status`, `error_type`, `error_message` |
 | 결과를 바꾸는 값 | callback 이 돌려준 글 가운데 처음 것이 결과가 된다. 글이 아닌 값과 `None` 은 무시한다 |
 | 실패 | 닫히지 않는다. callback 이 예외를 던지거나 제한 시간을 넘기면 그 callback 을 건너뛰고 원래 결과가 간다 |

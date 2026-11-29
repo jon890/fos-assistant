@@ -367,6 +367,13 @@ key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 
 
 **도구 인자와 결과는 보내지 않는다.** 실패한 도구(`status` 가 `ok` 가 아닌 기록)의 오류 글만 보내고 Control Plane 이 가린다.
 
+**결과는 오류 종류를 고를 때만 본다.** 1.20.0 부터다. Hermes 는 결과로 판정한 실패의 종류를 모두 `tool_error` 로 넘긴다. 그래서 종류가 비었거나 `tool_error` 이면 아래 순서로 코드를 찾아 오류 종류로 보낸다. 코드는 영문자로 시작하는 64자까지의 `[A-Za-z0-9_.:-]` 만 받는다. 모양이 틀리면 Hermes 의 값을 그대로 둔다. 예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 바꾸지 않는다.
+
+1. 결과의 맨 위 `error_type` 칸. Hermes 내장 도구 몇과 상품 페이지 읽기(`product_page_read`)가 쓴다
+2. 결과의 `error` 가 JSON 객체 글이면 그 `code` 칸. Hermes 는 MCP 서버의 실패 글을 `error` 에 넣고, Control Plane MCP 의 맡기기 실패(`BUSY` 등)가 이 꼴이다
+
+Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `post_tool_call` 을 부른다. 그래서 `<external-data>` 로 감싼 결과는 감싼 안쪽에서 코드를 찾는다. 상품 페이지 읽기의 실패 글은 fos-ctx 가 쓴 글이라 감싸지 않는다. 감싸면 Hermes 가 결과를 JSON 으로 읽지 못해 오류 글이 일반 실패 표시(`error`)로 바뀐다.
+
 | 칸 | 값 |
 | --- | --- |
 | 주소 | `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `run-trace` 로 바꾼 것(`/internal/hermes/run-trace`). http(s) 가 아니거나 없으면 보내지 않는다 |

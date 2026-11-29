@@ -127,6 +127,48 @@ class RunTraceTest(base.PluginFixture):
         self.assertEqual(record["tool_call_id"], "")
         self.assertIsNone(record["duration_ms"])
 
+    def test_error_type_comes_from_the_result_code_only(self):
+        """Hermes 가 `tool_error` 로 뭉갠 종류는 결과의 `error_type` 이나 MCP 오류 글의 `code` 로 바꾸고 결과의 다른 글은 보내지 않는다."""
+        server = self.serve()
+        delegate = json.dumps({"error": json.dumps({"code": "BUSY", "message": "합성결과표식"}, ensure_ascii=False)})
+        hooks = sys.modules[self.plugin.__name__ + ".hooks"]
+        wrapped = hooks.wrap_external_data(json.dumps({"error": json.dumps({"code": "RATE_LIMITED"})}))
+        cases = [
+            # 에이전트 루프는 플러그인 도구 결과를 감싼 뒤 이 hook 을 부른다.
+            (wrapped, "tool_error", "RATE_LIMITED"),
+            (json.dumps({"error": "합성결과표식", "error_type": "product_page_origin_status"}), "tool_error",
+             "product_page_origin_status"),
+            (delegate, "tool_error", "BUSY"),
+            # 예외 이름은 Hermes 가 준 그대로 둔다.
+            (json.dumps({"error": "x", "error_type": "product_page_no_html"}), "TimeoutError", "TimeoutError"),
+            # 글이 실린 값과 JSON 이 아닌 결과는 쓰지 않는다.
+            (json.dumps({"error": "x", "error_type": "합성결과표식 노출"}), "tool_error", "tool_error"),
+            (json.dumps({"error": "x", "error_type": "a" * 65}), "tool_error", "tool_error"),
+            ("Error: 합성결과표식", "tool_error", "tool_error"),
+            (json.dumps({"error": "x", "error_type": "product_page_no_html"}), None, "product_page_no_html"),
+        ]
+
+        for index, (result, given, _) in enumerate(cases):
+            self.fire(result=result, error_type=given, tool_call_id="call_%d" % index)
+
+        records = []
+        deadline = time.monotonic() + 5
+        while len(records) < len(cases) and time.monotonic() < deadline:
+            server.received.wait(0.2)
+            records = [record for body in server.bodies for record in body["records"]]
+        by_call = {record["tool_call_id"]: record["error_type"] for record in records}
+        self.assertEqual(by_call, {"call_%d" % index: expected for index, (_, _, expected) in enumerate(cases)})
+        self.assertNotIn("합성결과표식", json.dumps([r["error_type"] for r in records], ensure_ascii=False))
+
+    def test_successful_result_code_is_ignored(self):
+        """성공한 도구는 결과에 `error_type` 이 있어도 오류 종류를 비운다."""
+        server = self.serve()
+
+        self.fire(status="ok", error_type=None, result=json.dumps({"error_type": "product_page_no_html"}))
+
+        self.assertTrue(server.received.wait(5))
+        self.assertIsNone(server.bodies[0]["records"][0]["error_type"])
+
     def test_long_error_message_is_cut_one_past_the_redaction_limit(self):
         """오류 글은 Control Plane 가림 규칙의 입력 상한보다 한 글자 길게만 보낸다."""
         server = self.serve()

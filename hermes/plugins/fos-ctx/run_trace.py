@@ -7,6 +7,9 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다. 보내는 스레�
 그래서 hook 안에서 토큰과 state.db 경로를 기록에 담고, 보내는 스레드는 토큰마다 묶어 보낸다.
 
 도구 인자, 결과, 미들웨어 이력은 보내지 않는다. 실패한 도구의 오류 글만 보내고 Control Plane 이 가린다(스펙 run-trace REQ6).
+결과는 오류 종류를 고를 때만 본다. Hermes 는 결과에서 판정한 실패의 종류를 모두 `tool_error` 로 넘기므로,
+결과의 맨 위 `error_type` 칸이나 MCP 오류 글(JSON)의 `code` 칸이 정해 둔 모양의 코드면 그 값을 오류 종류로 보낸다.
+다른 칸은 읽지 않는다.
 """
 from __future__ import annotations
 
@@ -15,6 +18,7 @@ import hmac
 import json
 import os
 import queue
+import re
 import sqlite3
 import threading
 import time
@@ -24,6 +28,7 @@ import urllib.request
 
 from .connector_policy import POLICY_URL_ENV
 from .context import _read_token, _state_db_path, logger, root_session, signing_key
+from .hooks import EXTERNAL_DATA_NOTICE
 
 # 기록 경로의 마지막 조각이다. `FOS_CTX_POLICY_URL` 의 마지막 조각을 이것으로 바꿔 같은 Control Plane 에 보낸다.
 TRACE_PATH = "run-trace"
@@ -41,6 +46,12 @@ SEND_TIMEOUT = 3.0
 # 오류 글로 보내는 길이다. Control Plane 가림 규칙의 입력 상한보다 한 글자 길다. 넘은 글은 Control Plane 이 통째로 가린다.
 ERROR_MESSAGE_LIMIT = 65_537
 ERROR_TYPE_LIMIT = 200
+# Hermes 가 결과에서 판정한 실패에 붙이는 오류 종류다(`model_tools._tool_result_observer_fields`).
+GENERIC_ERROR_TYPE = "tool_error"
+# 결과의 `error_type` 칸에서 받아 주는 코드 모양이다. 글이나 주소가 실리지 않도록 영문 코드만 받는다.
+_RESULT_ERROR_TYPE = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]{0,63}")
+# 결과 앞부분만 보고 오류 종류를 찾는다. 큰 성공 결과를 매번 JSON 으로 풀지 않는다.
+RESULT_SCAN_LIMIT = 65_536
 # 같은 실패를 로그에 남기는 간격(초)이다. Control Plane 이 멈춰도 로그가 기록 수만큼 쌓이지 않게 한다.
 LOG_INTERVAL = 60.0
 
@@ -110,9 +121,53 @@ def build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, 
     }
 
 
+def result_error_type(status, error_type, result):
+    """실패한 결과의 맨 위 `error_type` 코드다. Hermes 가 준 종류가 없거나 `tool_error` 일 때만 바꾼다.
+
+    예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 그대로 둔다. 모양이 맞지 않는 값은 버린다.
+    """
+    if status in (None, "ok") or (error_type not in (None, "", GENERIC_ERROR_TYPE)):
+        return error_type
+    if not isinstance(result, str) or len(result) > RESULT_SCAN_LIMIT:
+        return error_type
+    result = _unwrap_external_data(result)
+    if not result.lstrip().startswith("{"):
+        return error_type
+    try:
+        parsed = json.loads(result)
+    except (ValueError, RecursionError):
+        return error_type
+    if not isinstance(parsed, dict):
+        return error_type
+    code = parsed.get("error_type")
+    if not isinstance(code, str):
+        # MCP 도구의 실패는 Hermes 가 서버의 글을 `error` 에 넣는다. Control Plane 처럼 그 글이 `code` 를 든 JSON 이면 그 값을 쓴다.
+        code = _nested_code(parsed.get("error"))
+    return code if isinstance(code, str) and _RESULT_ERROR_TYPE.fullmatch(code) else error_type
+
+
+def _unwrap_external_data(result: str) -> str:
+    """`<external-data>` 로 감싼 플러그인 도구 결과의 본문이다. Hermes 의 에이전트 루프는 감싼 뒤의 결과를 이 hook 에 준다."""
+    head = EXTERNAL_DATA_NOTICE + "\n<external-data>\n"
+    tail = "\n</external-data>"
+    if result.startswith(head) and result.endswith(tail):
+        return result[len(head):-len(tail)]
+    return result
+
+
+def _nested_code(text):
+    if not isinstance(text, str) or not text.lstrip().startswith("{"):
+        return None
+    try:
+        nested = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    return nested.get("code") if isinstance(nested, dict) else None
+
+
 def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0, status=None, error_type=None,
-                   error_message=None, **_):
-    """기록을 대기열에 넣고 바로 돌아간다. 무엇이 잘못돼도 로그만 남긴다. 인자와 결과는 읽지 않는다."""
+                   error_message=None, result=None, **_):
+    """기록을 대기열에 넣고 바로 돌아간다. 무엇이 잘못돼도 로그만 남긴다. 인자는 읽지 않고, 결과는 오류 종류만 본다."""
     try:
         if not isinstance(session_id, str) or not session_id:
             return
@@ -122,8 +177,8 @@ def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0
         token = _read_token()
         if not token:
             return
-        record = build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, error_type,
-                                   error_message, time.time())
+        record = build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status,
+                                   result_error_type(status, error_type, result), error_message, time.time())
         _ensure_worker()
         _queue.put_nowait((url, token, str(_state_db_path()), record))
     except queue.Full:
