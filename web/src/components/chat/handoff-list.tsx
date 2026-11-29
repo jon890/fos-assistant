@@ -40,7 +40,7 @@ export function HandoffList({
   );
 }
 
-function HandoffCard({
+export function HandoffCard({
   handoff,
   onOpen,
   onDone,

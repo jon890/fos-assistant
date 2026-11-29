@@ -5,68 +5,21 @@ import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import { AssistantRow, MessageBubble, type Turn } from "./message-bubble";
+import { AssistantRow, MessageBubble } from "./message-bubble";
+import type { Props } from "./message-list-types";
 import { DelegationLines } from "./delegation-lines";
-import { mergeDelegations, type DelegationLine } from "@/lib/delegation";
+import { mergeDelegations } from "@/lib/delegation";
 import { answerAgentOf, pendingAnswerLabel } from "@/lib/mention";
 import { ActivityBlock } from "./activity/activity-block";
-import type { ActivityState } from "./activity/activity-state";
 import { WaitingIndicator } from "./waiting-indicator";
 import { OutgoingMessageView } from "./outgoing-message";
-import type { OutgoingMessage } from "./composer-attachment-utils";
 import { MemoryCaptureList } from "./memory-capture-list";
-import type { MemoryCapture } from "@/lib/memory-capture-api";
-import type { MemoryUse } from "@/lib/memory-use-api";
 import { visibleTurns } from "./visible-turns";
 import { isSteerTurn } from "./steer";
-import type { ReplyTarget } from "@/lib/reply";
 import { jumpToMessage } from "./use-reply-target";
 import { GeneratedImages } from "./artifact/generated-images";
 import { unboundLiveImages, withLiveImages } from "./artifact/live-images";
 
-type Props = {
-  turns: Turn[];
-  outgoing?: OutgoingMessage | null;
-  loading: boolean;
-  sending: boolean;
-  activity: ActivityState | null;
-  conversationId: string | null;
-  /** 흐름이 오래 걸린다고 한 번 알렸는지 */
-  liveExpanded: boolean;
-  onLiveExpandedChange(value: boolean): void;
-  expandedOnDone: { executionId: number; expanded: boolean } | null;
-  turnError: string | null;
-  onOpenSaved(executionId: number): void;
-  onOpenLive(): void;
-  onRetry?(): void;
-  selectedVersions: Record<number, number>;
-  onVersionChange(slotId: number, index: number): void;
-  onRegenerate?(): void;
-  /** 마지막 답 끝의 질문에 답한다. 고른 답을 글로 만들어 다음 메시지로 보낸다 */
-  onAnswer?(text: string): void;
-  /** 답 아래 결과물 줄을 누르면 옆 패널에 그 파일을 연다 */
-  onOpenArtifact(messageId: Turn["id"], path: string, name: string): void;
-  /** 사용자 메시지 맨 앞의 스킬 커맨드를 칩으로 그린다. */
-  skillCommandChips: boolean;
-  /** 실패하거나 중지한 결과 전달을 다시 전달한다 */
-  onRetryDelivery?(deliveryId: number): void;
-  /** 다시 전달을 보내는 중이다. 알림 줄의 단추를 막는다 */
-  deliveryRetrying?: boolean;
-  /** 이 대화에서 에이전트가 남긴 기억 기록이다. 각 답 아래에 그 답의 실행 것만 보인다 */
-  memoryCaptures?: MemoryCapture[];
-  /** 기억 기록을 처리했다. 되돌리거나 거절한 줄의 번호를 주면 그 줄을 먼저 뺀다 */
-  onMemoryCapturesChanged?(removedId?: number): void;
-  /** 이 대화의 답마다 그 실행이 본문을 받은 기억이다. 각 답 아래에 그 답의 실행 것만 접어 보인다 */
-  memoryUses?: MemoryUse[];
-  /** `delegation` 사건으로 받은 맡긴 줄이다. 이력의 줄과 합쳐 그 실행의 답 아래에 그린다 */
-  liveDelegations?: DelegationLine[];
-  /** 답이 끝나기 전에 받은 그림 경로다. 흐르는 답이나 기다림 줄에 그린다 */
-  liveImages?: string[];
-  /** 지금 도는 turn 의 실행 번호다. 아직 저장되지 않은 답과 기다림 줄이 이 번호의 맡긴 줄을 그린다 */
-  liveExecutionId?: number | null;
-  /** 메시지나 그림을 집어 입력창 위에 둔다(스펙 chat-reference REQ1) */
-  onReply?(target: ReplyTarget): void;
-};
 export function MessageList({
   turns,
   outgoing,
@@ -96,6 +49,8 @@ export function MessageList({
   liveImages = [],
   liveExecutionId = null,
   onReply,
+  renderTasks,
+  tasksVersion = "",
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -131,7 +86,7 @@ export function MessageList({
   const usesVersion = memoryUses
     .map((use) => `${use.executionId}:${use.memoryId}`)
     .join(",");
-  const contentVersion = `${turns.map((turn) => `${turn.id}:${turn.content.length}`).join("|")}:${sending}:${activity?.items.length}:${turnError}:${capturesVersion}:${usesVersion}:${outgoing?.items.map((item) => `${item.key}:${item.status}`).join("|")}:${liveDelegations.map((line) => `${line.executionId}:${line.status}`).join("|")}:${liveImages.length}`;
+  const contentVersion = `${turns.map((turn) => `${turn.id}:${turn.content.length}`).join("|")}:${sending}:${activity?.items.length}:${turnError}:${capturesVersion}:${usesVersion}:${outgoing?.items.map((item) => `${item.key}:${item.status}`).join("|")}:${liveDelegations.map((line) => `${line.executionId}:${line.status}`).join("|")}:${liveImages.length}:${tasksVersion}`;
   const pendingImages = unboundLiveImages(liveImages, turns);
   const hasLiveActivity = activity !== null && activity.items.length > 0;
   // 답이 아직 없으면 기다림 점이나 진행 중 블록이 비서 줄 하나에 들어온다. 답이 흘러나오면 그 답의 줄이 블록을 받는다.
@@ -302,6 +257,13 @@ export function MessageList({
                             : undefined
                         }
                       />
+                      {turn.role === "ASSISTANT" && renderTasks
+                        ? renderTasks(
+                            pendingAssistant
+                              ? liveExecutionId
+                              : turn.executionId,
+                          )
+                        : null}
                       {turn.role === "ASSISTANT" &&
                       typeof turn.executionId === "number" &&
                       onMemoryCapturesChanged ? (
@@ -355,6 +317,7 @@ export function MessageList({
                       liveExecutionId,
                     )}
                   />
+                  {renderTasks?.(liveExecutionId)}
                 </AssistantRow>
               ) : null}
               {turnError ? (

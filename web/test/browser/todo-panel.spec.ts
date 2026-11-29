@@ -110,7 +110,7 @@ test("승인과 넘기기가 「할 일」 탭에 함께 보이고, 「내 브�
 
   // 처음 열 때 이미 있던 승인과 넘기기는 한 줄 요약만 보인다.
   const summary = page.getByTestId("todo-summary");
-  await expect(summary).toHaveText("할 일 2건");
+  await expect(summary).toHaveText("맡긴 일 2건");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
 
@@ -140,7 +140,7 @@ test("승인과 넘기기가 「할 일」 탭에 함께 보이고, 「내 브�
   await expect(todo).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("handoff-panel")).toHaveCount(0);
   await expect(todo.getByTestId("approval-card")).toHaveCount(2);
-  await expect(summary).toHaveText("할 일 3건");
+  await expect(summary).toHaveText("맡긴 일 3건");
 
   // 보던 넘기기는 기억해 「내 브라우저」 탭으로 돌아간다.
   await page.getByRole("tab", { name: "내 브라우저" }).click();
@@ -223,7 +223,7 @@ test("승인을 보내는 중에 패널을 닫았다 다시 열어도 같은 줄
 
   await approvals.release();
   await expect(first).toHaveCount(0);
-  await expect(page.getByTestId("todo-summary")).toHaveText("할 일 1건");
+  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
   expect(approvals.posts).toEqual([action(0).actionId]);
 });
 
@@ -321,7 +321,7 @@ test("「할 일」 탭을 보는 중에 기억한 넘기기가 닫히면 패널
     .getByTestId("handoff-card")
     .getByRole("button", { name: "내 브라우저 열기" })
     .click();
-  await page.getByRole("tab", { name: "할 일" }).click();
+  await page.getByRole("tab", { name: "맡긴 일" }).click();
   await expect(page.getByRole("tab", { name: "내 브라우저" })).toBeEnabled();
 
   state.handoffs = [];

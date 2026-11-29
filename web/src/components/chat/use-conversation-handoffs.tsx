@@ -49,6 +49,7 @@ export function useConversationHandoffs({
   setPanelTarget,
   closePanel,
   submit,
+  attached,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -56,6 +57,8 @@ export function useConversationHandoffs({
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
   closePanel: () => void;
   submit: (text: string) => void;
+  /** 맡긴 일 카드 안에 그리는 넘기기다. 「할 일」 탭의 따로 선 카드와 수에서 뺀다 */
+  attached: ReadonlySet<string>;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** 단추를 누른 넘기기다. 서버가 닫기 전에 다시 누르지 않게 감춘다. 닫기 요청이 실패하면 다시 보인다. */
@@ -180,9 +183,13 @@ export function useConversationHandoffs({
 
   const panelHandoff =
     panelTarget?.kind === "todo" ? panelTarget.handoff : null;
+  const loose = shown.filter((handoff) => !attached.has(handoff.handoffId));
   return {
-    count: shown.length,
-    cards: <HandoffList handoffs={shown} onOpen={open} onDone={done} />,
+    count: loose.length,
+    shown,
+    open,
+    done,
+    cards: <HandoffList handoffs={loose} onOpen={open} onDone={done} />,
     browser: panelHandoff ? (
       <HandoffBrowser
         key={panelHandoff.handoffId}
