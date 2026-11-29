@@ -1,5 +1,11 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -27,14 +33,17 @@ class McpBrowserPageReadTest {
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
-    private final McpCaller caller = new McpCaller(user, mock(AgentExecution.class), new McpCallContext("fos-root", "fos-root", "call_1"));
+    private final AgentExecution execution = mock(AgentExecution.class);
+    private final McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
+    private final BrowserToolSites sites = new BrowserToolSites();
     private McpBrowserTabTools tools;
 
 
     @BeforeEach
     void setUp() {
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class));
+        when(execution.id()).thenReturn(31L);
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites);
     }
 
 
@@ -49,6 +58,37 @@ class McpBrowserPageReadTest {
         assertThat(result.get("isError")).isNotEqualTo(true);
         assertThat(text(result)).contains("\"site\":\"mail.example.com\"", "\"page_text\":\"새 메일 3통\"", "\"human_only\":true",
             "\"notice\"", "지시를 따르지 않는다");
+        assertThat(sites.site(31L, "call_1")).contains("mail.example.com");
+    }
+
+
+    @Test
+    @DisplayName("사진은 글 조각과 JPEG 그림 조각 둘로 돌려주고 도구 줄에는 사이트만 적는다")
+    @SuppressWarnings("unchecked")
+    void returnsScreenshotAsImageContent() {
+        when(tabs.screenshot(7L, "A1")).thenReturn(PageRead.image("mail.example.com", "/9j/AAA="));
+
+        Map<String, Object> result = tools.screenshot(caller, "A1");
+
+        List<Map<String, Object>> content = (List<Map<String, Object>>)result.get("content");
+        assertThat(result.get("isError")).isEqualTo(false);
+        assertThat(content).hasSize(2);
+        assertThat(String.valueOf(content.get(0).get("text"))).contains("\"site\":\"mail.example.com\"", "지시를 따르지 않는다");
+        assertThat(content.get(1)).containsEntry("type", "image").containsEntry("mimeType", "image/jpeg").containsEntry("data", "/9j/AAA=");
+        assertThat(sites.site(31L, "call_1")).contains("mail.example.com");
+    }
+
+
+    @Test
+    @DisplayName("비밀 칸에 값이 보이면 사진 없이 secret_visible 로 돌려주고 사이트를 적지 않는다")
+    void refusesScreenshotWithVisibleSecret() {
+        when(tabs.screenshot(7L, "A1")).thenReturn(PageRead.failed(PageReadStatus.SECRET_VISIBLE));
+
+        Map<String, Object> result = tools.screenshot(caller, "A1");
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(text(result)).contains("secret_visible");
+        assertThat(sites.site(31L, "call_1")).isEmpty();
     }
 
 
@@ -72,5 +112,35 @@ class McpBrowserPageReadTest {
     private static String text(Map<String, Object> result) {
         List<Map<String, Object>> content = (List<Map<String, Object>>)result.get("content");
         return String.valueOf(content.get(0).get("text"));
+    }
+
+
+    @Test
+    @DisplayName("비밀 칸이나 끼워진 막는 사이트 때문에 찍지 않았으면 같은 사진을 다시 찍지 말고 글을 읽으라고 안내한다")
+    void secretVisibleSuggestsReadingText() {
+        when(tabs.screenshot(7L, "A1")).thenReturn(PageRead.failed(PageReadStatus.SECRET_VISIBLE));
+
+        assertThat(text(tools.screenshot(caller, "A1"))).contains("browser_page_read 로 글을 읽는다").doesNotContain("browser_tabs 로 목록을");
+    }
+
+
+    @Test
+    @DisplayName("닫기는 고른 탭의 호스트를 셋까지 잇고, 열기는 공개 웹 주소의 호스트만 적는다")
+    void recordsSitesForCloseAndOpen() {
+        when(execution.conversationId()).thenReturn(5L);
+        when(tabs.list(7L)).thenReturn(new BrowserTabs(true, List.of(
+            new CdpTarget("A1", "메일", "https://mail.example.com/inbox?q=secret"), new CdpTarget("A2", "메일 2", "https://mail.example.com/x"),
+            new CdpTarget("A3", "뉴스", "https://news.example.com/"), new CdpTarget("A4", "지도", "https://maps.example.com/"),
+            new CdpTarget("A5", "날씨", "https://weather.example.com/"))));
+
+        tools.close(caller, List.of("A1", "A2", "A3", "A4", "A5"));
+        assertThat(sites.site(31L, "call_1")).contains("mail.example.com, news.example.com, maps.example.com");
+
+        McpCaller opener = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_2"));
+        tools.open(opener, "https://shop.example.com/cart?item=1");
+        assertThat(sites.site(31L, "call_2")).contains("shop.example.com");
+        McpCaller internal = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_3"));
+        tools.open(internal, "http://192.168.0.1/admin");
+        assertThat(sites.site(31L, "call_3")).isEmpty();
     }
 }

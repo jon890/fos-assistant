@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
@@ -42,6 +43,7 @@ class ChatRunEvents {
     private final ExecutionConnectorCalls connectorCalls;
     private final ConnectorToolNames connectorToolNames;
     private final AgentRuntimes runtimes;
+    private final BrowserToolSites browserSites;
     private final LostRunRelease lostRunRelease;
     private final LiveProperties<HermesProperties> hermesProperties;
     private final ExecutionRecorder executions;
@@ -92,7 +94,9 @@ class ChatRunEvents {
                 runtimes.of(pending.command().target()).openEvents(
                     pending.command().target(),
                     runId,
-                    event -> {
+                    raw -> {
+                        // 브라우저 도구의 끝 사건에 서버가 본 사이트 이름만 둔다(agent-browser 「PR4 도구 줄의 사이트 이름」)
+                        RunEvent event = browserSites.withSite(pending.execution().id(), raw);
                         synchronized (pending) {
                             if (!handle.cancelled().get() || !turns.isStopConfirmed(handle)) {
                                 if (event.kind().terminal()) {

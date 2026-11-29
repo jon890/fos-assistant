@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -79,6 +80,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     AppUserRepository users;
+
+    @Autowired
+    BrowserSiteBlocks siteBlocks;
 
     @Autowired
     AgentExecutionRepository executions;
@@ -336,6 +340,33 @@ class McpBrowserTabToolsTest {
         assertThat(actions.findAll()).isEmpty();
         assertThat(call("browser_page_read", json.createObjectNode()).has("error")).isTrue();
         assertThat(call("browser_page_read", tabId("TAB1").put("x", 1)).has("error")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("관리자가 더한 사이트는 목록, 읽기, 사진, 열기에서 빠지고, 사진은 글과 JPEG 그림 두 조각으로 돌아온다")
+    void groupBlockedSitesAndScreenshot() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = """
+            {"result":{"value":{"url":"https://mail.example.com/inbox","title":"받은 편지함","text":"새 메일","elements":[],
+            "secret_filled":false,"frames":[],"frames_truncated":false}}}
+            """;
+        siteBlocks.replace(dad.groupId(), List.of("news.example.com"));
+        try {
+            assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1").doesNotContain("TAB2", "오늘의 뉴스");
+            assertThat(text(call("browser_page_read", tabId("TAB2")))).contains("blocked_site");
+            assertThat(text(call("browser_page_screenshot", tabId("TAB2")))).contains("blocked_site");
+            assertThat(text(call("browser_tab_open", url("https://m.news.example.com/")))).contains("blocked_site");
+            assertThat(actions.findAll()).isEmpty();
+
+            JsonNode shot = call("browser_page_screenshot", tabId("TAB1"));
+            assertThat(isError(shot)).isFalse();
+            assertThat(text(shot)).contains("\"site\":\"mail.example.com\"").doesNotContain("새 메일", "inbox");
+            assertThat(shot.path("result").path("content").get(1).path("type").asString()).isEqualTo("image");
+            assertThat(shot.path("result").path("content").get(1).path("mimeType").asString()).isEqualTo("image/jpeg");
+        } finally {
+            jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_BLOCKED_SITES'");
+        }
     }
 
 

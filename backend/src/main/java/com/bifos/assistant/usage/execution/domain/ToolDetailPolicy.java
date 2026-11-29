@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.execution.domain;
 
+import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Set;
 import lombok.AccessLevel;
@@ -28,6 +29,7 @@ public final class ToolDetailPolicy {
         if (viewer.isAdmin()) {
             return true;
         }
-        return toolName != null && PUBLIC_TOOLS.contains(toolName);
+        // 브라우저 도구의 detail 은 사건 스트림이 버리고 서버가 적은 사이트 이름만 둔다(docs/features/agent-browser/design.md 의 「PR4 도구 줄의 사이트 이름」)
+        return toolName != null && (PUBLIC_TOOLS.contains(toolName) || WithheldToolContent.browser(toolName));
     }
 }

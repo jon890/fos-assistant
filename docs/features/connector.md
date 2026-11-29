@@ -609,9 +609,11 @@ Control Plane DB 에는 비밀이 아닌 칸 값과 비밀 칸의 앞부분만 �
 
 ## 커리어 플러그인 이전 설계
 
-커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 서비스 전용 모듈 `connectors/career/`에 둔다. `plugin/`은 설치 단위이고 `scripts/`는 로컬 실행기와 사용량 수집기의 소스를 갖는다. 현재 이 모듈에는 MCP 서버와 도구(GitHub 프로필, 원티드 이력서, 「내 브라우저」 중계), 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(`connectors/career/plugin/scripts/agent-skills.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `scripts/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `config/`, 공개 질문 은행은 `public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/scripts/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다. `scripts/` 는 의존성과 잠금 파일을 따로 가진 패키지다. 빌드한 두 실행 파일과 설치본 선언은 옮기기 전 설치본과 바이트 단위로 같고, 스킬은 금지어에 걸린 한 낱말만 고쳤다. 설치에는 아직 기존 패키지를 쓴다.
+커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 서비스 전용 모듈 `connectors/career/`에 둔다. `plugin/`은 설치 단위이고 `scripts/`는 로컬 실행기와 사용량 수집기의 소스를 갖는다. 현재 이 모듈에는 MCP 서버와 도구(GitHub 프로필, 원티드 이력서, 「내 브라우저」 중계), 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(`connectors/career/plugin/scripts/agent-skills.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `scripts/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `config/`, 공개 질문 은행은 `public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/scripts/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다. `scripts/` 는 의존성과 잠금 파일을 따로 가진 패키지다. 빌드한 두 실행 파일과 설치본 선언은 옮기기 전 설치본과 바이트 단위로 같고, 스킬은 금지어에 걸린 한 낱말만 고쳤다.
 
 설치본은 `plugin/` 의 추적 파일과 빌드한 `dist/` 다. 기존 ID `fos-career`, 버전 `0.14.1`, MCP 서버, 에이전트 스킬, 로컬 실행기 번들 `dist/career-local.js` 가 들어 있다. 기존 `connector.json`은 같은 내용의 `assistant.json`으로 옮겼고, MCP 서버가 도구 설명을 이 파일에서 읽는다. `plugin/scripts/build.ts` 가 Bun과 패키지 전용 잠금 파일로 두 실행 파일을 빌드한다. 로컬 실행기 번들은 `scripts/` 패키지의 의존성으로 만들므로 그 패키지를 먼저 설치한다. CI는 변경 경로에 맞춰 두 패키지의 테스트와 타입 검사를 실행한다. MCP 실행 파일만으로 서버가 뜨는지, 로컬 실행기 번들이 저장소 밖에서 도는지, 스킬이 적은 실행기 명령이 번들 사용법에 있는지는 플러그인 테스트가 확인한다.
+
+`dist/` 는 Git 에서 추적하지 않으므로 저장소 checkout 에는 실행 파일이 없다. 설치본은 다른 플러그인과 같은 커넥터 배포 묶음에 들어간다. 묶음 빌더 `hermes/connectors/package.ts` 가 `plugin/` 을 바깥 플러그인으로 받아 `connectors/career/plugin/scripts/build.ts` 의 `distBuilds` 로 두 실행 파일을 빌드하고, 묶음 안 자리는 다른 플러그인과 같은 `hermes/connectors/<id>/` 이고, `<id>` 는 `assistant.json` 의 id 인 `fos-career` 다. 묶음 이미지는 `plugin/` 과 `scripts/` 의 의존성을 이 순서로 먼저 설치한다. 묶음과 그 Docker 빌드의 계약은 [플러그인 만들기의 배포 묶음](../../hermes/connectors/README.md#배포-묶음)이 갖는다. CI 의 묶음 검사(`scripts/ci/check-connector-package.sh`)는 묶음에 설치 선언, 스킬, 실행 파일이 들어갔는지와 묶음 안 MCP 실행 파일만으로 서버가 뜨고 선언한 도구를 내는지 본다.
 
 GitHub 연동부터 테스트와 함께 옮긴다. 이어서 공고 조회와 MCP 서버, 로컬 실행기가 사용하는 명령 모듈을 각각 검증한 뒤 설치본을 조립한다. 운영 목록의 설치 경로는 두 실행 파일과 스킬 검증이 끝난 뒤 전환한다. 노트북 사용량 수집기와 월별 집계는 별도로 옮긴다. 서비스의 동작 계약과 유효한 설계 결정은 해당 코드와 함께 문서에 남긴다. 운영 주소와 계정은 운영 저장소에서 관리한다. 테스트에는 가상 지원 자료를 쓴다.
 
@@ -629,7 +631,8 @@ GitHub 연동부터 테스트와 함께 옮긴다. 이어서 공고 조회와 MC
 | `CAREER_GITHUB_FORBIDDEN` | GitHub 가 401, 409, 422, 429 를 뺀 4xx 로 답함. 주로 403 과 404 이며 token 에 그 저장소의 권한이 없거나 저장소 이름이 틀리다 | `forbidden` |
 | `CAREER_GITHUB_CONFLICT` | branch 를 옮기는 마지막 요청에서만 GitHub 가 409 나 422 로 답함. 그 사이 다른 커밋이 올라왔다 | `unavailable` |
 | `CAREER_GITHUB_STALE_REVIEW` | 실행할 때의 기본 branch 나 그 끝 커밋이 `expectedBranch`, `expectedHead` 와 다름. 검토한 뒤 저장소가 바뀌었고 GitHub 에 아무것도 쓰지 않았다 | `invalid_input` |
-| `CAREER_GITHUB_UNAVAILABLE` | GitHub 의 5xx 와 429, branch 를 옮기기 전 단계의 409 와 422, 연결과 시간 초과 실패. 토큰 통로의 503(갱신을 지금 못 함)과 그 밖의 실패 응답, 통로 연결과 시간 초과 실패도 든다 | `unavailable` |
+| `CAREER_GITHUB_PUBLISH_UNKNOWN` | branch 를 옮기는 마지막 요청에서 연결이나 시간 초과로 실패했거나 GitHub 가 5xx 로 답했고, branch 를 다시 읽어도 시도한 커밋인지 확인하지 못함. 다시 읽은 branch 가 그 커밋이면 성공으로 돌려준다. 다른 커밋이어도 그 위에 다른 커밋이 올라왔을 수 있어 미게시로 단정하지 않는다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 | `outcome_unknown` |
+| `CAREER_GITHUB_UNAVAILABLE` | GitHub 의 429, branch 를 옮기기 전 단계의 5xx 와 409, 422, 연결과 시간 초과 실패. 토큰 통로의 503(갱신을 지금 못 함)과 그 밖의 실패 응답, 통로 연결과 시간 초과 실패도 든다 | `unavailable` |
 | `CAREER_BROWSER_UNREACHABLE` | 「내 브라우저」 중계 주소가 비었거나 브라우저에 닿지 못함. 원티드 도구는 아무 칸도 건드리지 않았다 | `unavailable` |
 | `CAREER_BROWSER_IN_USE` | 사람이 「직접 할게요」 로 「내 브라우저」 를 쥐고 있음. 읽기 도구는 오류 대신 이 코드를 `code` 로 한 화면 넘기기(`human_browser`)를 돌려준다 | `unavailable` |
 | `CAREER_WANTED_LOGIN_REQUIRED` | 원티드 로그인이나 보안 확인 화면. 읽기 도구는 이 코드를 `code` 로 한 화면 넘기기(`login`)를 돌려준다. `assistant.json` 은 recovery `reconnect` 를 함께 선언한다 | `credential_rejected` |

@@ -163,7 +163,7 @@ public class McpController {
                 .map(connector -> response(id, connectorAttach.attach(caller, connector)))
                 .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS))),
             Map.entry(McpBrowserTabCalls.TABS, (caller, id, args) -> browserTabs.tabs(caller, id, args)), Map.entry(McpBrowserTabCalls.READ, (caller, id, args) -> browserTabs.read(caller, id, args)),
-            Map.entry(McpBrowserTabCalls.CLOSE, (caller, id, args) -> browserTabs.close(caller, id, args)), Map.entry(McpBrowserTabCalls.OPEN, (caller, id, args) -> browserTabs.open(caller, id, args)), Map.entry(McpBrowserTabCalls.ACT, (caller, id, args) -> browserTabs.act(caller, id, args)));
+            Map.entry(McpBrowserTabCalls.CLOSE, (caller, id, args) -> browserTabs.close(caller, id, args)), Map.entry(McpBrowserTabCalls.OPEN, (caller, id, args) -> browserTabs.open(caller, id, args)), Map.entry(McpBrowserTabCalls.ACT, (caller, id, args) -> browserTabs.act(caller, id, args)), Map.entry(McpBrowserTabCalls.SCREENSHOT, (caller, id, args) -> browserTabs.screenshot(caller, id, args)));
     }
 
 

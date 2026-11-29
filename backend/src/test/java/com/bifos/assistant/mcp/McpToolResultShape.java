@@ -21,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 final class McpToolResultShape {
     static final Path FIXTURE = Path.of("../test/fixtures/mcp-call-tool-result-v1.json");
     /** 이 Control Plane 이 내는 내용 블록이다. 다른 종류를 내기 시작하면 그 필수 칸을 여기에 더한다. */
-    private static final Set<String> CONTENT_TYPES = Set.of("text");
+    private static final Set<String> CONTENT_TYPES = Set.of("text", "image");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
 
@@ -34,8 +34,11 @@ final class McpToolResultShape {
             return false;
         }
         for (JsonNode item : content) {
-            if (!item.isObject() || !item.path("type").isString() || !CONTENT_TYPES.contains(item.path("type").stringValue())
-                || !item.path("text").isString()) {
+            if (!item.isObject() || !item.path("type").isString() || !CONTENT_TYPES.contains(item.path("type").stringValue())) {
+                return false;
+            }
+            boolean image = "image".equals(item.path("type").stringValue());
+            if (image ? !item.path("data").isString() || !item.path("mimeType").isString() : !item.path("text").isString()) {
                 return false;
             }
         }

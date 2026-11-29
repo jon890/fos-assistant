@@ -33,9 +33,12 @@ public final class WithheldToolContent {
     /** 사진과 OCR 본문을 다루는 도구다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<String> MEDIA_OBSERVATION_TOOLS = List.of("list_media_observations", "record_media_observation");
 
-    /** 「내 브라우저」 의 탭 도구다. 결과와 인자에 탭 제목과 주소, 화면 글, 넣을 글이 들어 있다(docs/features/agent-browser/spec.md 의 REQ8). */
+    /**
+     * 「내 브라우저」 의 탭 도구다. 결과와 인자에 탭 제목과 주소, 화면 글, 넣을 글, 화면 사진의 캐시 경로가 들어 있다(docs/features/agent-browser/spec.md 의
+     * REQ8). 도구 줄에는 서버가 적은 사이트 이름만 남는다({@code BrowserToolSites}).
+     */
     public static final List<String> BROWSER_TOOLS = List.of("browser_tabs", "browser_page_read", "browser_tab_close", "browser_tab_open",
-        "browser_page_act");
+        "browser_page_act", "browser_page_screenshot");
 
 
     /** 「내 브라우저」 탭 도구인가. */

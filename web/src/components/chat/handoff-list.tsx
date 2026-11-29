@@ -8,6 +8,7 @@ import {
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
+import { touchTarget } from "./touch-target";
 
 /**
  * 옆 패널의 「할 일」 탭에 그 대화의 화면 넘기기 카드를 보인다. 플러그인이 사람이 해야 하는 화면에서 멈추면 생긴다.
@@ -77,6 +78,7 @@ export function HandoffCard({
         <Button
           size="sm"
           variant="outline"
+          className={touchTarget}
           data-handoff-open={handoff.handoffId}
           onClick={onOpen}
         >
@@ -87,6 +89,7 @@ export function HandoffCard({
             key={action.label}
             size="sm"
             variant={action.outcome === "DONE" ? "default" : "outline"}
+            className={touchTarget}
             onClick={() => onDone(action)}
           >
             {action.label}

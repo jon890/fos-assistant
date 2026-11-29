@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -56,6 +57,7 @@ public class ChildRunEvents {
     private final AgentConnectorBindings connectorBindings;
     private final ExecutionConnectorCalls connectorCalls;
     private final AgentRuntimes runtimes;
+    private final BrowserToolSites browserSites;
     private final ExecutionRecorder executions;
     private final ExecutionEventRecorder eventRecorder;
     private final ExecutionProgress progress;
@@ -204,7 +206,7 @@ public class ChildRunEvents {
         boolean returned = false;
         try {
             runtimes.of(agent.runtimeTarget()).openEvents(
-                agent.runtimeTarget(), runId, event -> receive(recording, event, conversationId),
+                agent.runtimeTarget(), runId, event -> receive(recording, browserSites.withSite(recording.execution.id(), event), conversationId),
                 stream -> attach(recording, stream), scope);
             returned = true;
         } catch (RuntimeException ex) {
