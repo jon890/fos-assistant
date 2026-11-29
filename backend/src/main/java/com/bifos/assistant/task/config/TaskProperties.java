@@ -17,6 +17,7 @@ import org.springframework.validation.annotation.Validated;
  * @param minInterval 반복 시각의 최소 간격
  * @param maxRunsPerDay 사용자당 24시간 안의 발화 수. 1 이상
  * @param defaultTimeZone 시간대를 비운 작업의 시간대
+ * @param briefingEnsureOnStart 기동 직후 아침 브리핑 줄이 없는 사용자에게 만들어 주는가. 검사는 끄고 그 메서드를 직접 부른다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.task")
@@ -27,7 +28,8 @@ public record TaskProperties(
     @DefaultValue("10") int maxPerUser,
     @DefaultValue("15m") Duration minInterval,
     @DefaultValue("48") int maxRunsPerDay,
-    @DefaultValue("Asia/Seoul") String defaultTimeZone) {
+    @DefaultValue("Asia/Seoul") String defaultTimeZone,
+    @DefaultValue("true") boolean briefingEnsureOnStart) {
 
     /** 잘못된 값이면 기동을 멈춘다. 작업을 하나도 만들지 못하거나 모든 시각이 거절되는데 기동은 성공해 알아채지 못한다. */
     public TaskProperties {

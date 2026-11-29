@@ -1,6 +1,7 @@
 package com.bifos.assistant.task.infra;
 
 import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -37,6 +38,19 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
      * 넘긴다.
      */
     long countByOwnerUserIdAndCreatedAtAfterAndStatusNot(Long ownerUserId, Instant after, TaskRunStatus status);
+
+
+    /**
+     * {@link #countByOwnerUserIdAndCreatedAtAfterAndStatusNot} 와 같되 그 종류 작업의 발화는 세지 않는다. 아침 브리핑은 하루 발화 수에 들지
+     * 않는다(ADR-20261130 / morning-briefing).
+     */
+    @Query("select count(r) from TaskRun r where r.ownerUserId = :ownerUserId and r.createdAt > :after and r.status <> :status"
+        + " and not exists (select t.id from Task t where t.id = r.taskId and t.kind = :excluded)")
+    long countRecentExcludingKind(
+        @Param("ownerUserId") Long ownerUserId,
+        @Param("after") Instant after,
+        @Param("status") TaskRunStatus status,
+        @Param("excluded") TaskKind excluded);
 
 
     /** 상태를 바꾸기 전에 줄을 잠그고 다시 읽는다. 두 tick 이나 끝난 turn 과 기동 정리가 같은 줄을 함께 바꾸지 않는다. */
