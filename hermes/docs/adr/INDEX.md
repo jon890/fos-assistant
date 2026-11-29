@@ -23,7 +23,6 @@ Hermes 에 설치하는 plugin 과 profile 틀, 커넥터(`hermes/`) 한 층의 
 | [ADR-20261026 / remote-mcp-plugin](ADR-20261026-remote-mcp-plugin.md) | 원격 MCP 플러그인은 운영자가 믿은 주소에만 붙고, 사용자의 토큰은 헤더로만 간다 | Accepted. 옮기는 순서의 1, 2, 4단계를 구현했다. 2단계(금융 워크벤치 전환)로 [ADR-20261025 / connector-operator-base-url](archive/ADR-20261025-connector-operator-base-url.md) 을 대체했다 |
 | [ADR-20261101 / plugin-without-assistant-json](ADR-20261101-plugin-without-assistant-json.md) | `assistant.json` 이 없는 표준 플러그인도 받고, 그 도구는 모두 호출마다 사람이 승인한다 | Accepted. [ADR-20261026 / plugin-standard-format](ADR-20261026-plugin-standard-format.md) 의 기본값과 원격 MCP ADR 「옮기는 순서」 의 4단계를 정한다. 1단계(카탈로그와 판정)를 구현했다 |
 | [ADR-20261103 / connector-vault-key](ADR-20261103-connector-vault-key.md) | 커넥터 보관 파일은 Control Plane KEK 와 다른 key 로 대시보드 plugin 이 암호화한다 | Accepted. ADR-083 의 보관 파일을 평문으로 두던 것을 바꾼다. profile `.env` 사본은 스펙 REQ6, REQ7 의 다음 PR 이 없앤다 |
-| [ADR-20261110 / korail-ktx-connector](ADR-20261110-korail-ktx-connector.md) | 코레일 KTX 는 내 브라우저의 코레일 화면을 고정 단계로 눌러 한 번 조회하고, 약관 위험은 사용자가 감수한다 | Accepted. [ADR-20261110 / naver-shopping-connector](../../../docs/adr/ADR-20261110-naver-shopping-connector.md) 의 `attended_only` 경계를 쓴다 |
 | [ADR-20261118 / web-search-backend](ADR-20261118-web-search-backend.md) | 웹 검색 서비스는 값을 정하지 않고 Hermes 자동 선택을 유지하며 OpenAI 내장 검색은 쓰지 않는다 | Accepted |
 | [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) | 플러그인의 에이전트용 스킬은 붙이기로 설치하고, 실행기가 필요한 스킬은 운영이 셸 env 를 준 profile 에만 둔다 | Accepted. ADR-086 의 비밀 경계를 바꾸지 않고, 그 「감당할 것」 의 커리어 실행 공간을 쓴다 |
 | [ADR-20261121 / sandbox-default-policy](ADR-20261121-sandbox-default-policy.md) | 실행 공간 정책에 목록 밖 named profile 을 위한 기본 설정을 둔다 | Accepted. 운영이 켜면 목록 밖 named profile 도 공통 Docker 설정으로 격리한다 |
@@ -35,3 +34,4 @@ Hermes 에 설치하는 plugin 과 profile 틀, 커넥터(`hermes/`) 한 층의 
 | 식별자 | 제목 | 상태 |
 | --- | --- | --- |
 | [ADR-20261025 / connector-operator-base-url](archive/ADR-20261025-connector-operator-base-url.md) | 공개 오픈소스 서비스의 커넥터는 운영자가 띄운 그 서비스의 기준 주소 하나만 운영 값으로 받는다 | Superseded ([ADR-20261026 / remote-mcp-plugin](ADR-20261026-remote-mcp-plugin.md)) |
+| [ADR-20261110 / korail-ktx-connector](archive/ADR-20261110-korail-ktx-connector.md) | 코레일 KTX 는 내 브라우저의 코레일 화면을 고정 단계로 눌러 한 번 조회하고, 약관 위험은 사용자가 감수한다 | Retired. 코레일의 매크로 탐지로 플러그인을 제거했다(사용자 결정 2026-11-29) |
