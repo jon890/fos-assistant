@@ -200,6 +200,56 @@ class DelegatedTaskCardsTest {
     }
 
 
+    @Test
+    @DisplayName("승인한 주문서 채우기가 사람 화면에서 기다리면 그 승인 줄도 카드 안에 들어 따로 세지 않는다")
+    void waitingApprovalInsideCard() {
+        AgentExecution root = root(NOW.minusSeconds(20), NOW.minusSeconds(15), ExecutionStatus.SUCCEEDED);
+        AgentExecution shopping = delegation(root, NOW.minusSeconds(20), NOW.minusSeconds(12), ExecutionStatus.SUCCEEDED);
+        UUID waiting = action(shopping, "WAITING", "PAYMENT", null, null);
+
+        assertThat(tasks.cards(user(), conversation.id()).cards()).singleElement().satisfies(card -> {
+            assertThat(card.state()).isEqualTo(TaskCardState.NEEDS_ACTION);
+            assertThat(card.handoffIds()).containsExactly(waiting);
+            assertThat(card.approvalIds()).containsExactly(waiting);
+        });
+    }
+
+
+    @Test
+    @DisplayName("입력창으로 답해 같은 플러그인이 새 넘기기를 내면 그 turn 은 원래 카드에 묶여 카드는 하나이고 확인 필요다")
+    void typedReplyWithNewHandoffJoinsCard() {
+        AgentExecution first = root(NOW.minusSeconds(120), NOW.minusSeconds(110), ExecutionStatus.SUCCEEDED);
+        AgentExecution shopping = delegation(first, NOW.minusSeconds(120), NOW.minusSeconds(100), ExecutionStatus.SUCCEEDED);
+        action(shopping, null, "LOGIN", NOW.minusSeconds(50), "SUPERSEDED");
+        AgentExecution typed = root(NOW.minusSeconds(60), NOW.minusSeconds(40), ExecutionStatus.SUCCEEDED);
+        UUID captcha = action(typed, null, "CAPTCHA", null, null);
+
+        assertThat(tasks.cards(user(), conversation.id()).cards()).singleElement().satisfies(card -> {
+            assertThat(card.taskId()).isEqualTo(shopping.id());
+            assertThat(card.state()).isEqualTo(TaskCardState.NEEDS_ACTION);
+            assertThat(card.handoffIds()).containsExactly(captcha);
+        });
+    }
+
+
+    @Test
+    @DisplayName("입력창으로 답해 같은 플러그인의 다음 호출이 성공하면 그 turn 이 원래 카드에 묶이고 결과는 그 turn 의 답이다")
+    void typedReplySucceededJoinsCard() {
+        AgentExecution first = root(NOW.minusSeconds(120), NOW.minusSeconds(110), ExecutionStatus.SUCCEEDED);
+        AgentExecution shopping = delegation(first, NOW.minusSeconds(120), NOW.minusSeconds(100), ExecutionStatus.SUCCEEDED);
+        action(shopping, null, "LOGIN", NOW.minusSeconds(50), "PLUGIN_SUCCEEDED");
+        AgentExecution typed = root(NOW.minusSeconds(60), NOW.minusSeconds(40), ExecutionStatus.SUCCEEDED);
+        action(typed, null, null, null, null);
+        AgentExecution unrelated = root(NOW.minusSeconds(30), NOW.minusSeconds(25), ExecutionStatus.SUCCEEDED);
+
+        assertThat(tasks.cards(user(), conversation.id()).cards()).singleElement().satisfies(card -> {
+            assertThat(card.taskId()).isEqualTo(shopping.id());
+            assertThat(card.state()).isEqualTo(TaskCardState.SUCCEEDED);
+            assertThat(card.resultExecutionId()).isEqualTo(typed.id()).isNotEqualTo(unrelated.id());
+        });
+    }
+
+
     private AgentExecution root(Instant startedAt, Instant finishedAt, ExecutionStatus status) {
         return save(null, startedAt, finishedAt, status);
     }

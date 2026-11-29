@@ -31,6 +31,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,9 +72,30 @@ public class DelegatedTaskCards {
                     user.id(), conversationId, since))
             .orElse(List.of());
         later.forEach(execution -> known.put(execution.id(), execution));
+        Map<TaskActionRow, Long> causes = causes(user, conversationId, rows);
+        load(user, conversationId, known, List.copyOf(causes.values()));
+        load(user, conversationId, known,
+            causes.values().stream().map(known::get).filter(Objects::nonNull).map(AgentExecution::treeRootId).toList());
         Tasks tasks = new Tasks(known);
-        tasks.bind(rows, later);
+        tasks.bind(rows, later, causes);
         return build(conversationId, tasks, rows);
+    }
+
+
+    /**
+     * 같은 플러그인의 다른 호출이 닫은 넘기기마다, 넘기기 뒤 닫기 전까지 처음 판정된 같은 플러그인 호출의 실행 번호다. 사람이 단추 대신 입력창으로 답해
+     * 이어 간 turn 을 찾는다(spec DECISION13, DECISION23).
+     */
+    private Map<TaskActionRow, Long> causes(CurrentUser user, Long conversationId, List<TaskActionRow> rows) {
+        Map<TaskActionRow, Long> causes = new HashMap<>();
+        rows.stream()
+            .filter(row -> row.closedByCall() && row.handoffAt() != null)
+            .forEach(row -> actions.findCallOrigins(user.id(), conversationId, row.connectorId(), row.handoffAt(), row.closedAt())
+                .stream()
+                .filter(origin -> !origin.equals(row.originExecutionId()))
+                .findFirst()
+                .ifPresent(origin -> causes.put(row, origin)));
+        return causes;
     }
 
 
@@ -112,7 +134,7 @@ public class DelegatedTaskCards {
             boolean delegated = anchor.parentExecutionId() != null;
             boolean slow = delegated && !Duration.between(anchor.startedAt(), Objects.requireNonNullElse(anchor.finishedAt(), now))
                 .minus(cardAfter).isNegative();
-            boolean card = its.stream().anyMatch(TaskActionRow::handoff)
+            boolean card = its.stream().anyMatch(TaskActionRow::handoff) || !bound.isEmpty()
                 || delegated && (slow || its.stream().anyMatch(TaskActionRow::approval));
             if (!card) {
                 if (delegated && anchor.status() == ExecutionStatus.RUNNING) {
@@ -144,7 +166,7 @@ public class DelegatedTaskCards {
                 AgentLabel.of(labels.get(anchor.agentId())),
                 anchor.startedAt(),
                 its.stream().filter(TaskActionRow::openHandoff).map(TaskActionRow::publicId).toList(),
-                its.stream().filter(row -> row.status() == ActionStatus.PENDING).map(TaskActionRow::publicId).toList(),
+                its.stream().filter(TaskActionRow::shownApproval).map(TaskActionRow::publicId).toList(),
                 resultMessageId,
                 resultExecutionId));
         }
@@ -158,10 +180,11 @@ public class DelegatedTaskCards {
      */
     private static TaskCardState state(
         AgentExecution anchor, List<AgentExecution> bound, List<AgentExecution> members, List<TaskActionRow> its) {
-        if (its.stream().anyMatch(row -> row.openHandoff() || row.status() == ActionStatus.PENDING)) {
+        if (its.stream().anyMatch(TaskActionRow::needsAction)) {
             return TaskCardState.NEEDS_ACTION;
         }
-        if (members.stream().anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING)) {
+        if (members.stream().anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING)
+            || its.stream().anyMatch(row -> row.status() == ActionStatus.EXECUTING)) {
             return TaskCardState.RUNNING;
         }
         AgentExecution last = bound.isEmpty() ? anchor : bound.getLast();
@@ -208,20 +231,28 @@ public class DelegatedTaskCards {
 
 
         /**
-         * 「다 했어요」 로 닫은 넘기기마다, 닫은 뒤 처음 시작한 turn 을 그 넘기기의 카드에 묶는다. 웹은 닫기 답을 받은 뒤 이어 가는 글을 보내므로 그
-         * turn 이 이어 간 turn 이다. 닫은 순서대로 묶어, 이어 간 turn 이 다시 넘기기를 내면 같은 카드로 이어진다.
+         * 닫은 넘기기마다 그 뒤를 이어 간 turn 을 그 넘기기의 카드에 묶는다. 닫은 순서대로 묶어, 이어 간 turn 이 다시 넘기기를 내면 같은 카드로
+         * 이어진다.
+         *
+         * <p>「다 했어요」 로 닫았으면 닫은 뒤 처음 시작한 turn 이다. 웹은 닫기 답을 받은 뒤 이어 가는 글을 보내므로 그 turn 이 이어 간 turn 이다.
+         * 같은 플러그인의 다른 호출이 닫았으면(입력창으로 답한 경우) 그 호출의 turn 이다. 같은 turn 안의 호출이면 묶을 것이 없다.
          */
-        private void bind(List<TaskActionRow> rows, List<AgentExecution> later) {
+        private void bind(List<TaskActionRow> rows, List<AgentExecution> later, Map<TaskActionRow, Long> causes) {
             Set<Long> taken = new HashSet<>();
             rows.stream()
-                .filter(row -> row.outcome() == HandoffOutcome.DONE && known.containsKey(row.originExecutionId()))
+                .filter(row -> (row.outcome() == HandoffOutcome.DONE || causes.containsKey(row))
+                    && known.containsKey(row.originExecutionId()))
                 .sorted(Comparator.comparing(TaskActionRow::closedAt))
                 .forEach(row -> {
                     AgentExecution origin = known.get(row.originExecutionId());
                     Long task = keyOf(origin);
-                    later.stream()
-                        .filter(root -> !root.startedAt().isBefore(row.closedAt()) && root.id() > origin.treeRootId())
-                        .filter(root -> root.retryOfExecutionId() == null && !taken.contains(root.id()))
+                    AgentExecution cause = causes.containsKey(row) ? known.get(causes.get(row)) : null;
+                    List<AgentExecution> candidates = row.outcome() == HandoffOutcome.DONE ? later.stream()
+                        .filter(root -> !root.startedAt().isBefore(row.closedAt()) && root.retryOfExecutionId() == null)
+                        .toList()
+                        : cause == null ? List.of() : Stream.ofNullable(known.get(cause.treeRootId())).toList();
+                    candidates.stream()
+                        .filter(root -> root.id() > origin.treeRootId() && !taken.contains(root.id()) && boundKey(root) == null)
                         .findFirst()
                         .ifPresent(root -> {
                             taken.add(root.id());

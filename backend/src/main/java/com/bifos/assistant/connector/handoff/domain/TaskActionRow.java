@@ -10,12 +10,15 @@ import java.util.UUID;
  * 맡긴 일 카드가 읽는 판정 줄 한 줄이다. 넘기기나 승인이 있었던 줄만 읽고, 본문 칸은 읽지 않는다.
  *
  * @param status 승인 줄의 상태. 승인 줄이 아니면 null
+ * @param connectorId 그 호출의 플러그인
  * @param need 넘기기 단계. 넘기지 않은 줄이면 null
+ * @param handoffAt 넘기기를 적은 시각. 넘기지 않은 줄이면 null
  * @param closedAt 넘기기를 닫은 시각. 열려 있으면 null
  * @param outcome 넘기기를 닫은 까닭. 열려 있거나 까닭을 적기 전에 닫았으면 null
  */
 public record TaskActionRow(
-    UUID publicId, Long originExecutionId, ActionStatus status, HandoffNeed need, Instant closedAt, HandoffOutcome outcome) {
+    UUID publicId, Long originExecutionId, String connectorId, ActionStatus status, HandoffNeed need, Instant handoffAt,
+    Instant closedAt, HandoffOutcome outcome) {
 
     public boolean handoff() {
         return need != null;
@@ -29,5 +32,24 @@ public record TaskActionRow(
 
     public boolean approval() {
         return status != null;
+    }
+
+
+    /** 화면이 승인 카드로 보이는 승인 줄인가. 카드 안에 그리고 「맡긴 일 N건」 에서 따로 세지 않는다. */
+    public boolean shownApproval() {
+        return status == ActionStatus.PENDING || status == ActionStatus.EXECUTING || status == ActionStatus.WAITING
+            || status == ActionStatus.UNKNOWN;
+    }
+
+
+    /** 사람이 해야 할 일이 남았는가. 열린 넘기기, 기다리는 승인, 결과를 모르는 승인이다. */
+    public boolean needsAction() {
+        return openHandoff() || status == ActionStatus.PENDING || status == ActionStatus.UNKNOWN;
+    }
+
+
+    /** 같은 플러그인의 다른 호출이 닫은 넘기기인가. 그 호출의 turn 이 이 넘기기의 카드에 묶일 수 있다. */
+    public boolean closedByCall() {
+        return outcome == HandoffOutcome.PLUGIN_SUCCEEDED || outcome == HandoffOutcome.SUPERSEDED;
     }
 }
