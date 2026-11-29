@@ -151,7 +151,7 @@ export function MyFilePreview({
           opener?.focus();
           onClose();
         }}
-        className="min-w-0 gap-0 border-border bg-card data-[side=right]:w-full data-[side=right]:sm:max-w-none data-[side=right]:lg:w-[min(72rem,calc(100%-4rem))]"
+        className="min-w-0 gap-0 border-border bg-card data-[side=right]:left-[env(safe-area-inset-left)] data-[side=right]:w-auto data-[side=right]:lg:left-auto data-[side=right]:sm:max-w-none data-[side=right]:lg:w-[min(72rem,calc(100%-4rem))]"
       >
         <header className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border px-4 py-3">
           <SheetTitle

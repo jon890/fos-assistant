@@ -5,7 +5,8 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 맡긴 일 카드와 입력창 위 「맡긴 일 N건」, 다시 열 때의 위쪽 안내를 본다(docs/features/mobile-default-chat/spec.md 의 REQ1, REQ5-REQ7).
+ * 맡긴 일 카드와 입력창 위 「맡긴 일 N건」, 다시 열 때의 위쪽 안내, 카드의 한 줄을 본다(docs/features/mobile-default-chat/spec.md 의 REQ1,
+ * REQ5-REQ8).
  * 카드 목록과 넘기기 읽기는 대역하고 대화와 답은 실제로 저장한다. 휴대폰 폭은 스펙대로 360px 로 줄여 본다.
  */
 
@@ -213,4 +214,90 @@ test("카드가 달린 답이 대화 안에 보이지 않으면 그 카드의 �
   await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
   await page.getByTestId("todo-summary").click();
   await expect(page.getByTestId("approval-list").getByTestId("approval-card")).toHaveCount(1);
+});
+
+test("휴대폰 폭에서 카드의 작은 단추는 보이는 크기는 그대로 두고 누르는 높이가 44px 이상이다", async ({ page }, testInfo) => {
+  const question = `누르기 쉬운 단추 ${Date.now()}`;
+  const { conversationId, executionId } = await createConversation(page, question);
+  await routeTasks(page, conversationId, () => [card(executionId, "FAILED")]);
+  await page.goto(`/chat/${conversationId}`);
+
+  const retry = page
+    .locator('[data-testid="task-card"]:not([data-in-panel])')
+    .getByRole("button", { name: "다시 맡기기" });
+  await expect(retry).toBeVisible();
+  const box = (await retry.boundingBox())!;
+  // 보이는 단추는 24px 그대로다.
+  expect(Math.round(box.height)).toBe(24);
+  const hitHeight = await retry.evaluate((el) => getComputedStyle(el, "::after").height);
+  if (testInfo.project.name === "mobile") {
+    expect(parseFloat(hitHeight)).toBeGreaterThanOrEqual(44);
+    // 단추 밖 위아래 9px 을 눌러도 그 단추가 받는다.
+    const x = box.x + box.width / 2;
+    for (const y of [box.y - 9, box.y + box.height + 9]) {
+      const hit = await page.evaluate(
+        ([px, py]) => document.elementFromPoint(px!, py!)?.closest("button")?.textContent ?? null,
+        [x, y],
+      );
+      expect(hit).toBe("다시 맡기기");
+    }
+    await page.mouse.click(x, box.y - 9);
+    await expect(page.getByRole("textbox", { name: "메시지" })).toHaveValue(question);
+  } else {
+    // 넓은 화면에서는 누르는 영역을 넓히지 않는다.
+    expect(hitHeight).toBe("auto");
+  }
+});
+
+test("진행 중 카드의 한 줄은 도구 문구에서 중간 안내로 바뀌고 대화에는 새 줄이 생기지 않으며, 새로 고쳐도 남고 끝나면 사라진다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `운동화 검색 ${Date.now()}`);
+  let cards: unknown[] = [
+    card(executionId, "RUNNING", { progress: { text: null, toolName: "web_search", connector: null } }),
+  ];
+  await routeTasks(page, conversationId, () => cards);
+  // 대화 단위 SSE 는 테스트가 풀어 줄 때 task_progress 하나만 보내고, 다시 연결하면 사건 없이 붙잡아 둔다.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let sent = false;
+  await page.route(`**/api/chat/conversations/${conversationId}/events`, async (route: Route) => {
+    if (sent) {
+      await new Promise(() => {});
+      return;
+    }
+    await released;
+    sent = true;
+    await route.fulfill({
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+      body: `data: ${JSON.stringify({ type: "task_progress", conversationId })}\n\n`,
+    });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.locator('[data-testid="task-card"]:not([data-in-panel])');
+  const line = inline.getByTestId("task-card-progress");
+  await expect(line).toHaveText("검색하고 있어요");
+  await expect(line).not.toHaveAttribute("data-interim", "true");
+  const messages = await page.getByTestId("assistant-message").count();
+
+  cards = [
+    card(executionId, "RUNNING", {
+      progress: { text: "운동화 3개를 찾았어요. 가격을 비교할게요", toolName: null, connector: null },
+    }),
+  ];
+  release();
+  await expect(line).toContainText("운동화 3개를 찾았어요. 가격을 비교할게요");
+  await expect(line).toContainText("비서 안내");
+  await expect(line).toHaveAttribute("data-interim", "true");
+  await expect(page.getByTestId("assistant-message")).toHaveCount(messages);
+
+  await page.reload();
+  await expect(line).toContainText("운동화 3개를 찾았어요");
+
+  cards = [card(executionId, "SUCCEEDED", { resultExecutionId: executionId })];
+  await page.reload();
+  await expect(inline.getByTestId("task-card-state")).toHaveText("끝났어요");
+  await expect(line).toHaveCount(0);
 });

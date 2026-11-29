@@ -1,13 +1,19 @@
 "use client";
 
+import { MessageCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { AgentBadge } from "@/components/agent/agent-badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import { labelIdentity } from "@/lib/delegation";
 import type { Handoff, HandoffAction } from "@/lib/handoff";
-import { taskStateText, type TaskCard } from "@/lib/task-card";
+import {
+  taskProgressLine,
+  taskStateText,
+  type TaskCard,
+} from "@/lib/task-card";
 import { HandoffCard } from "./handoff-list";
+import { touchTarget } from "./touch-target";
 
 /** 카드 안의 넘기기와 승인, 단추가 부르는 일이다. 대화 안과 옆 패널이 같은 값을 쓴다. */
 export type TaskCardActions = {
@@ -25,6 +31,9 @@ export type TaskCardActions = {
  *
  * <p>확인 필요면 넘기기 카드와 승인 카드를 이 안에 그린다. 옆 패널(`inPanel`)에서는 승인 카드를 대화 안 카드에만 그리므로 한 줄 안내와
  * 「이 카드로 가기」 만 둔다. 같은 승인 카드가 두 자리에서 따로 보내지 않게 하려는 것이다.
+ *
+ * <p>진행 중이거나 확인 필요인 카드는 머리 아래에 한 줄을 둔다. 맡은 에이전트의 마지막 중간 안내면 「비서 안내」 라벨을 붙이고, 없으면 마지막
+ * 도구의 정해 둔 문구다(spec REQ8, DECISION4). 이 줄이 바뀌어도 대화에는 새 줄이 생기지 않는다.
  */
 export function TaskCardView({
   card,
@@ -46,6 +55,9 @@ export function TaskCardView({
     card.state === "STOPPED";
   const handoffs =
     card.state === "NEEDS_ACTION" ? actions.handoffsOf(card) : [];
+  const line = folded
+    ? null
+    : taskProgressLine(card.progress, card.state === "RUNNING");
   return (
     <section
       aria-label={`${agent.name}에게 맡긴 일`}
@@ -76,6 +88,7 @@ export function TaskCardView({
             type="button"
             variant="link"
             size="xs"
+            className={touchTarget}
             onClick={() => actions.onResult(card)}
           >
             결과 보기
@@ -86,6 +99,7 @@ export function TaskCardView({
             type="button"
             variant="link"
             size="xs"
+            className={touchTarget}
             onClick={() => actions.onRetry(card)}
           >
             다시 맡기기
@@ -96,13 +110,33 @@ export function TaskCardView({
             type="button"
             variant="link"
             size="xs"
-            className="ml-auto"
+            className={cn("ml-auto", touchTarget)}
             onClick={onGoTo}
           >
             이 카드로 가기
           </Button>
         ) : null}
       </div>
+      {line ? (
+        <p
+          data-testid="task-card-progress"
+          data-interim={line.interim ? "true" : undefined}
+          className="mt-1 flex min-w-0 items-start gap-1.5 text-muted-foreground"
+        >
+          {line.interim ? (
+            <>
+              <MessageCircle
+                aria-hidden="true"
+                className="mt-0.5 size-3.5 shrink-0"
+              />
+              <span className="shrink-0">비서 안내</span>
+            </>
+          ) : null}
+          <span className="line-clamp-2 min-w-0 break-words text-foreground">
+            {line.text}
+          </span>
+        </p>
+      ) : null}
       {handoffs.length > 0 ? (
         <div className="mt-2 flex flex-col gap-2">
           {handoffs.map((handoff) => (

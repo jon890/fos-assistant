@@ -29,7 +29,7 @@ import lombok.NoArgsConstructor;
 /**
  * 답변 품질 묶음의 규칙 판정이다. 네트워크를 쓰지 않는 순수 함수만 둔다(docs/features/agent-quality/design.md 의 「판정」).
  *
- * <p>옛 답변 품질 평가({@code test/model-eval/answer/score.ts})와 같은 입력에 같은 결과를 낸다. 기준은 docs/features/answer-quality/spec.md 의
+ * <p>지운 옛 답변 품질 평가({@code test/model-eval/answer/score.ts}, git 이력)와 같은 입력에 같은 결과를 낸다. 기준은 docs/features/answer-quality/spec.md 의
  * DECISION10 이, 세는 규칙은 docs/features/answer-quality.md 의 「답변 품질 평가」 가 갖는다. 사람 비교({@code --compare})는 옮기지 않는다. 규칙
  * 기준을 넘으면 묶음은 「사람 비교 대기」({@link #PENDING_COMPARE})다.
  */
