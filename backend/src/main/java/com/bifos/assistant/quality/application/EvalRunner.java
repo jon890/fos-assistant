@@ -238,9 +238,10 @@ class EvalRunner {
                 EvalObservation observation = observe(evaluation, opened.current(), attempt.lastCard);
                 if (bundle.pass().answerQuality()) {
                     answerScore = scoreAnswer(question, observation, startedAt);
-                    status = answerScore == null ? EvalItemStatus.FAILED : answerScore.passed() ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
-                    reason = answerScore == null ? EvalJudge.NO_ANSWER : answerScore.passed() ? null : RULES;
                     failures = answerScore == null ? List.of() : AnswerQualityJudge.failures(answerScore);
+                    boolean passed = answerScore != null && failures.isEmpty();
+                    status = passed ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
+                    reason = answerScore == null ? EvalJudge.NO_ANSWER : passed ? null : RULES;
                 } else {
                     EvalVerdict verdict = EvalJudge.judge(question.expect(), observation);
                     status = verdict.passed() ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;

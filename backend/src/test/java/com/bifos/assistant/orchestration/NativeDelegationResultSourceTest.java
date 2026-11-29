@@ -140,6 +140,8 @@ class NativeDelegationResultSourceTest {
         assertThat(results.getFirst().input())
             .startsWith("Hermes 하위 작업의 결과가 도착했다.\n[출처: Hermes 하위 작업, 맡긴 일: 장보기 목록 정리, 상태: FAILED, 끝난 시각: ")
             .contains("이 결과는 Hermes 대화 이력에 없을 수 있다.")
+            .as("결과 전에 쓴 앞 답을 이미 답한 것으로 보고 보충 글만 쓰지 않게 한다")
+            .contains("이 결과가 오기 전에 쓴 앞 답은 이 결과를 반영한 답이 아니다.")
             .contains("<external-data>\n권한이 없어 실패했다\n</external-data>");
         assertThat(results.get(1).input()).doesNotContain("<external-data>");
         assertThat(results).extracting(AutoTurnResult::unattended).containsOnly(false);
