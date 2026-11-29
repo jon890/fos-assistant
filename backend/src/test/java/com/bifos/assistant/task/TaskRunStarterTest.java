@@ -337,7 +337,9 @@ class TaskRunStarterTest {
         Instant next = Instant.parse("2026-12-01T00:00:00Z");
         TaskRun missing = queued(fixture, next, next);
         starter.startQueued(next);
-        assertThat(awaitFinished(missing).status()).isEqualTo(TaskRunStatus.FAILED);
+        TaskRun failed = awaitFinished(missing);
+        assertThat(failed.status()).isEqualTo(TaskRunStatus.FAILED);
+        assertThat(failed.conversationId()).as("시작 알림 줄을 남기기 전에 실패한 스킬 예약의 대화").isNull();
     }
 
 

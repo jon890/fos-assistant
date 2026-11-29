@@ -10,7 +10,10 @@ import com.bifos.assistant.chat.turn.application.dto.DelegatedSkillCommand;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.orchestration.application.SkillDelegations;
@@ -43,6 +46,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -70,6 +74,7 @@ public class TaskRunStarter {
     private final SignInRevocation revocation;
     private final AgentService agents;
     private final RoomConversations rooms;
+    private final ChatMessageRepository messages;
     private final ChatService chat;
     private final SkillDelegations skillDelegations;
     private final TurnCancellation turns;
@@ -343,7 +348,11 @@ public class TaskRunStarter {
     private void runTurn(Long runId, Prepared prepared, TurnHandle handle) {
         Long conversationId = prepared.conversationId();
         // 시작 알림 줄을 남겼는가. 남기기 전에 실패한 발화는 기본 대화에 남긴 것이 없어 실패 알림이 작업으로 데려간다.
-        AtomicBoolean noticed = new AtomicBoolean(DelegatedSkillCommand.parse(prepared.instruction()).isPresent());
+        AtomicBoolean noticed = new AtomicBoolean();
+        String notice = "예약 작업 「" + prepared.title() + "」 을 시작했어요";
+        boolean skill = DelegatedSkillCommand.parse(prepared.instruction()).isPresent();
+        // 스킬 맡기기는 사건을 받지 않으므로 실패하면 그 사이 저장된 시작 알림 줄을 찾아 본다
+        Long systemBefore = skill ? latestSystemId(conversationId) : null;
         // 실행 줄을 만든 뒤 실패해도 그 실행을 줄에 적는다. 기억 판정이 그 실행을 예약 발화의 것으로 알아본다(single-chat-ui 설계 DECISION26).
         AtomicReference<Long> started = new AtomicReference<>();
         Consumer<ChatEvent> onEvent = event -> {
@@ -355,10 +364,9 @@ public class TaskRunStarter {
             hub.publish(conversationId, event);
         };
         try {
-            if (DelegatedSkillCommand.parse(prepared.instruction()).isPresent()) {
+            if (skill) {
                 // 「/에이전트 이름 · 스킬」 은 대화 turn 없이 그 에이전트에게 맡긴다. 결과는 turn 잠금이 풀린 뒤 깨우기가 전한다(스펙 DECISION27).
-                SkillDelegationRun delegated = skillDelegations.runScheduled(
-                    prepared.owner(), conversationId, "예약 작업 「" + prepared.title() + "」 을 시작했어요", prepared.instruction());
+                SkillDelegationRun delegated = skillDelegations.runScheduled(prepared.owner(), conversationId, notice, prepared.instruction());
                 finishSafely(runId, delegated.executionId(), delegated.output(), delegated.status() == ExecutionStatus.CANCELLED,
                     delegated.status() == ExecutionStatus.FAILED);
                 return;
@@ -367,7 +375,7 @@ public class TaskRunStarter {
                 prepared.owner(),
                 conversationId,
                 handle,
-                "예약 작업 「" + prepared.title() + "」 을 시작했어요",
+                notice,
                 prepared.instruction(),
                 prepared.tier(),
                 onEvent);
@@ -375,11 +383,11 @@ public class TaskRunStarter {
         } catch (ApiException ex) {
             log.warn("예약 작업의 turn 이 실패했다 taskRunId={} code={}", runId, ex.code(), ex);
             hub.publish(conversationId, ChatEvent.error(ex.code().name(), ex.getMessage()));
-            finishFailed(runId, noticed.get(), started.get());
+            finishFailed(runId, noticed.get() || skill && noticeSaved(conversationId, systemBefore, notice), started.get());
         } catch (RuntimeException ex) {
             log.error("예약 작업의 turn 이 예외로 끝났다 taskRunId={}", runId, ex);
             hub.publish(conversationId, ChatEvent.error("INTERNAL_ERROR", "internal error"));
-            finishFailed(runId, noticed.get(), started.get());
+            finishFailed(runId, noticed.get() || skill && noticeSaved(conversationId, systemBefore, notice), started.get());
         } finally {
             turns.close(handle);
         }
@@ -418,6 +426,20 @@ public class TaskRunStarter {
         } catch (RuntimeException ex) {
             log.warn("예약 작업의 발화 결과를 적지 못했다 taskRunId={}", runId, ex);
         }
+    }
+
+
+    /** 그 대화의 가장 최근 알림 줄 번호다. 없으면 0 이다. */
+    private Long latestSystemId(Long conversationId) {
+        return messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, MessageRole.SYSTEM, PageRequest.of(0, 1)).stream()
+            .map(ChatMessage::id).findFirst().orElse(0L);
+    }
+
+
+    /** {@code afterId} 뒤에 그 시작 알림 줄이 저장됐는가. 알림 줄 몇 개가 끼어들 수 있어 최근 몇 줄을 본다. */
+    private boolean noticeSaved(Long conversationId, Long afterId, String notice) {
+        return messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, MessageRole.SYSTEM, PageRequest.of(0, 10)).stream()
+            .anyMatch(message -> message.id() > afterId && notice.equals(message.content()));
     }
 
 
