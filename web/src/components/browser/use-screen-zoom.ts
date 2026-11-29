@@ -62,6 +62,12 @@ export function useScreenZoom(areaRef: RefObject<HTMLDivElement | null>) {
     zoomed: () => zoomRef.current.scale > 1,
     /** 터치가 닿았다. 확대를 시작했거나 확대 중이라 이 누름을 따르지 않으면 참이다 */
     down(event: PointerEvent<HTMLElement>): boolean {
+      // 새 손짓의 첫 손가락이다. 앞 손짓의 뗌이 오지 않았어도(그림이 바뀌어 사건을 놓침) 남은 손가락을 비운다.
+      if (event.isPrimary) {
+        touches.current.clear();
+        pinch.current = null;
+        pinched.current = false;
+      }
       touches.current.set(event.pointerId, point(event));
       if (touches.current.size === 2) {
         event.preventDefault();
