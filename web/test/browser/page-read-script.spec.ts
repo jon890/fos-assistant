@@ -52,6 +52,13 @@ test("양식을 제출하는 단추는 이름과 관계없이 사람만 할 요�
   expect(rows.find((row) => row.label === "다른 날짜")?.human_only).toBeUndefined();
 });
 
+test("계정·보안 설정을 바꾸는 단추는 사람만 할 요소다", async ({ page }) => {
+  await page.setContent(`<button type="button">계정 변경</button><button type="button">보안 설정 저장</button>`);
+  const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
+
+  expect(rows.map((row) => row.reason)).toEqual(["account", "account"]);
+});
+
 test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않는다", async ({ page }) => {
   await page.setContent(FORM);
   await page.evaluate(() => {

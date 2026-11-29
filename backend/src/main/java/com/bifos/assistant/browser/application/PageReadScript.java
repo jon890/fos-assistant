@@ -33,7 +33,7 @@ final class PageReadScript {
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
     /** 식이 문서 차례대로 매긴 요소 번호다. */
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
-    private static final List<String> REASONS = List.of("secret", "payment", "publish", "delete", "blocked");
+    private static final List<String> REASONS = List.of("secret", "payment", "publish", "delete", "account", "blocked");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String TEMPLATE = load();

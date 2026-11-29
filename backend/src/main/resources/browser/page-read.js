@@ -15,6 +15,7 @@
     ["payment", /결제|구매|주문|송금|이체|충전|checkout|\bpay\b|buy|purchase|place order/i],
     ["publish", /게시|발행|등록|전송|보내기|제출|신청하기|올리기|submit|send|post|publish/i],
     ["delete", /삭제|탈퇴|해지|delete|remove|unsubscribe|close account/i],
+    ["account", /계정|회원\s*정보|개인\s*정보|비밀번호\s*변경|보안\s*설정|인증\s*수단|연락처\s*변경|이메일\s*변경|account|security setting|change password/i],
   ];
   const visible = (el) => {
     const box = el.getBoundingClientRect();
