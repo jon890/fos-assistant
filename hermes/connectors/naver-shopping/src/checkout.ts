@@ -4,7 +4,7 @@ import { chooseOption, MissingFields } from "./parse-product.ts";
 import { readStore, type StoreRead } from "./product-read.ts";
 import { browserUrl, type Env } from "./session.ts";
 import { workInTab, type Page, type TabOptions } from "./tab.ts";
-import { classifyUrl } from "./urls.ts";
+import { classifyUrl, resolveShortUrl, type ShortResolver } from "./urls.ts";
 
 /** 준비가 만드는 실행 도구의 이름. `assistant.json` 의 `execution_guard.operations` 와 같다. */
 export const CHECKOUT_TOOL = "fill_checkout";
@@ -22,6 +22,8 @@ export type CheckoutInput = {
 export type CheckoutDeps = {
   work: typeof workInTab;
   tab?: TabOptions;
+  /** 짧은 주소 풀기. 테스트가 바꿔 끼운다. */
+  resolve?: ShortResolver;
 };
 
 /** 준비와 채우기가 같이 쓰는 값. 계산 방법은 design.md 「도구(PR3c)」 가 갖는다. */
@@ -132,7 +134,11 @@ export async function prepareCheckout(
 ) {
   if (request.v !== 1 || request.tool !== CHECKOUT_TOOL)
     throw new ToolError("NAVER_SHOPPING_INVALID_INPUT");
-  const input = checkInput(request.args);
+  // `naver.me` 짧은 주소는 풀어서 스토어 상품 주소로 받는다. 실행 원문에는 푼 주소가 들어가 채우기가 같은 상품을 연다.
+  const input = checkInput({
+    ...request.args,
+    url: (await (deps.resolve ?? resolveShortUrl)(request.args.url)) as string,
+  });
   const cdpUrl = browserUrl(env);
   let priced: PricedCheckout;
   try {

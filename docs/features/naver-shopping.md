@@ -91,6 +91,8 @@ MCP 서버 이름은 `naver-shopping` 이다. 모든 도구가 `attended_only` �
 
 표는 `src/urls.ts` 가 갖는다.
 
+`naver.me` 짧은 주소는 분류하기 전에 브라우저 없이 `Location` 만 읽어 풀고, 푼 주소를 위 표로 분류한다. 풀지 못하면 `external` 이다. 근거는 [설계](naver-shopping/design.md)의 「주소 분류(PR1)」 가 갖는다.
+
 ## 화면 읽기
 
 1. 앞서 사람에게 넘기며 남긴 탭이 있으면 먼저 닫는다. 그다음 중계의 `/json/new?about:blank` 로 빈 탭을 연다. 그 밖의 기존 탭은 읽지도 바꾸지도 않는다
