@@ -88,4 +88,20 @@ class PageReadScriptTest {
         assertThat(PageReadScript.command("e3", "click", "button", "다음 \"단계\""))
             .contains("({\"ref\":\"e3\",\"op\":\"click\",\"kind\":\"button\",\"label\":\"다음 \\\"단계\\\"\"})");
     }
+
+
+    @Test
+    @DisplayName("목적지가 막는 사이트이거나 공개 웹 주소가 아닌 링크는 사람만 할 요소로 바꾸고 목적지는 옮기지 않는다")
+    void blocksLinksToBlockedSites() {
+        PageRead read = PageReadScript.parse(JSON.readTree("""
+            {"result":{"value":{"url":"https://a.example.com/","elements":[
+            {"ref":"e1","kind":"link","label":"로그인","href":"https://accounts.google.com/"},
+            {"ref":"e2","kind":"link","label":"스크립트","href":"javascript:void(0)"},
+            {"ref":"e3","kind":"link","label":"다음 글","href":"https://a.example.com/2"}]}}}
+            """), "a.example.com", url -> url.startsWith("https://a.example.com/"));
+
+        assertThat(read.elements()).extracting(element -> element.get("human_only")).containsExactly(true, true, null);
+        assertThat(read.elements().get(0)).containsEntry("reason", "blocked").doesNotContainKey("href");
+        assertThat(read.elements().get(2)).doesNotContainKey("href");
+    }
 }

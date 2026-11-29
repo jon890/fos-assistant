@@ -33,7 +33,7 @@ final class PageReadScript {
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
     /** 식이 문서 차례대로 매긴 요소 번호다. */
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
-    private static final List<String> REASONS = List.of("secret", "payment", "publish", "delete");
+    private static final List<String> REASONS = List.of("secret", "payment", "publish", "delete", "blocked");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String TEMPLATE = load();
@@ -109,7 +109,12 @@ final class PageReadScript {
                 element.put("disabled", true);
             }
             String reason = row.path("reason").asString("");
-            if (row.path("human_only").asBoolean(false)) {
+            String href = "link".equals(kind) ? row.path("href").asString("") : "";
+            if (!href.isEmpty() && !allowed.test(href)) {
+                // 목적지가 공개 웹 주소가 아니거나 막는 사이트인 링크는 누르지 않고 사람에게 넘긴다. 목적지는 모델에 주지 않는다
+                element.put("human_only", true);
+                element.put("reason", "blocked");
+            } else if (row.path("human_only").asBoolean(false)) {
                 element.put("human_only", true);
                 element.put("reason", REASONS.contains(reason) ? reason : "unclear");
             }

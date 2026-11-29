@@ -41,6 +41,7 @@ test("인증번호 칸과 결제 링크는 사람만 할 요소이고 편집기�
   expect(byLabel.get("결제하기")).toMatchObject({ kind: "link", human_only: true, reason: "payment" });
   expect(byLabel.get("본문")).toMatchObject({ kind: "editor" });
   expect(byLabel.get("이름")?.human_only).toBeUndefined();
+  expect((byLabel.get("결제하기") as Row & { href?: string }).href).toMatch(/#pay$/);
 });
 
 test("양식을 제출하는 단추는 이름과 관계없이 사람만 할 요소다", async ({ page }) => {

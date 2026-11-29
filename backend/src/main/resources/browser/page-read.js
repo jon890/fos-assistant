@@ -78,6 +78,8 @@
     const row = { ref: "e" + (elements.length + 1), kind, label };
     if (kind === "input") row.input_type = (el.getAttribute("type") || "text").toLowerCase().slice(0, 20);
     if (el.disabled) row.disabled = true;
+    // 링크의 목적지다. 서버가 막는 사이트인지 보고 모델에는 주지 않는다
+    if (kind === "link" && el.href) row.href = String(el.href);
     const reason = reasonOf(el, kind, label);
     if (reason) {
       row.human_only = true;
