@@ -74,17 +74,19 @@ export function taskStateText(state: TaskCardState): string {
 }
 
 /**
- * 카드의 한 줄이다. 중간 안내가 있으면 그 글이고, 없으면 작업 과정 블록과 같은 도는 도구의 문구다(「검색하고 있어요」). 둘 다 없으면 null 이다.
+ * 카드의 한 줄이다. 중간 안내가 있으면 그 글이고, 없으면 작업 과정 블록과 같은 도구의 문구다. 진행 중이면 도는 꼴(「검색하고 있어요」), 확인
+ * 필요처럼 멈춰 기다리면 끝난 꼴(「검색했어요」)이다. 둘 다 없으면 null 이다.
  */
 export function taskProgressLine(
   progress: TaskProgress | null,
+  running = true,
 ): TaskProgressLine | null {
   const text = progress?.text?.trim();
   if (text) return { interim: true, text };
   if (progress?.toolName)
     return {
       interim: false,
-      text: toolLabel(progress.toolName, true, progress.connector),
+      text: toolLabel(progress.toolName, running, progress.connector),
     };
   return null;
 }

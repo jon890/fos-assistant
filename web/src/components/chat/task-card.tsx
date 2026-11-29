@@ -54,7 +54,9 @@ export function TaskCardView({
     card.state === "STOPPED";
   const handoffs =
     card.state === "NEEDS_ACTION" ? actions.handoffsOf(card) : [];
-  const line = folded ? null : taskProgressLine(card.progress);
+  const line = folded
+    ? null
+    : taskProgressLine(card.progress, card.state === "RUNNING");
   return (
     <section
       aria-label={`${agent.name}에게 맡긴 일`}

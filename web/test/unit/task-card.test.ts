@@ -88,4 +88,9 @@ test("카드의 한 줄은 중간 안내가 있으면 그 글, 없으면 마지�
     ],
   );
   assert.equal(safeTaskCards({ cards: [CARD] }).cards[0].progress, null);
+  // 확인 필요처럼 멈춰 기다리는 카드는 끝난 꼴의 문구다.
+  assert.deepEqual(
+    taskProgressLine({ text: null, toolName: "web_search", connector: null }, false),
+    { interim: false, text: "검색했어요" },
+  );
 });

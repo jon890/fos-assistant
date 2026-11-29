@@ -119,10 +119,10 @@ stateDiagram-v2
 | 단계 | 하는 일 |
 | --- | --- |
 | `ChildRunEvents` | 맡긴 실행의 Hermes 사건 스트림에서 `message.interim` 을 받으면 실행 사건으로 남기지 않고 `ExecutionProgress` 로 넘긴다. 실행이 끝난 뒤 받은 안내는 버린다 |
-| `ExecutionProgress#record` | 줄바꿈과 겹친 공백을 하나로 줄이고 200자에서 잘라 말줄임표를 붙인다. 답 본문처럼 암호화해 `agent_execution.progress_line` 에 `status = 'RUNNING'` 조건부 update 로 덮어 적는다. 엔티티는 이 칸을 쓰지 않는다(rule-68) |
+| `ExecutionProgress#record` | 줄바꿈과 겹친 공백을 하나로 줄이고 200자나 UTF-8 700바이트에서 잘라 말줄임표를 붙인다. 바이트 상한은 암호문이 칸 길이 1024 에 들게 한다. 답 본문처럼 암호화해 `agent_execution.progress_line` 에 `status = 'RUNNING'` 조건부 update 로 덮어 적는다. 엔티티는 이 칸을 쓰지 않는다(rule-68) |
 | `DelegationActivityNotifier#onProgress` | 적은 실행이 turn 이 바로 맡긴 실행이면 글 없는 `task_progress` 를 대화 SSE 로 보낸다 |
 | `DelegatedTaskCards` | 진행 중과 확인 필요 카드에만 `progress` 를 붙인다. 출처는 상태를 정하는 실행(묶인 turn 이 있으면 가장 늦게 시작한 것, 없으면 기준 실행)이다. 그 실행의 안내가 있으면 `text`, 없으면 마지막 `TOOL_STARTED` 의 `toolName` 과 플러그인 이름(`connector`)이다 |
-| 웹 | `text` 면 「비서 안내」 라벨과 글, 아니면 작업 과정 블록의 도는 문구(`toolLabel`)다. `task_progress` 와 `delegation_activity` 를 받으면 1초 모아 카드를 다시 읽는다 |
+| 웹 | `text` 면 「비서 안내」 라벨과 글, 아니면 작업 과정 블록의 도구 문구(`toolLabel`)다. 진행 중 카드는 도는 꼴(「검색하고 있어요」), 확인 필요 카드는 멈춰 기다리므로 끝난 꼴(「검색했어요」)이다. `task_progress` 와 `delegation_activity` 를 받으면 1초 모아 카드를 다시 읽는다 |
 
 손자 실행의 안내는 카드에 보이지 않는다. 카드의 이름표가 맡은 에이전트이고, 손자에게 다시 맡기는 동안은 기준 실행의 마지막 도구인 맡기기 문구가 보인다.
 비서가 플러그인을 바로 불러 생긴 루트 카드와 이어 간 turn 은 대화 turn 이라 안내를 저장하지 않고 도구 문구만 쓴다. 그 turn 의 안내는 도는 동안 대화 화면에 바로 보인다.

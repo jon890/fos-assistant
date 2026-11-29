@@ -135,13 +135,13 @@ export function useConversationEffects({
               setApprovalRefresh((count) => count + 1);
               return;
             }
-            // 맡긴 실행의 도구 사건은 도는 답의 작업 과정에 바로 넣는다. 도는 답이 없으면 버리고 끝난 뒤에는 트리가 그린다.
-            // 앞 답이 맡겨 둔 실행의 사건은 지금 도는 다른 답에 넣지 않는다. 실행 번호가 정해지기 전이면 붙잡아 둔다.
             // 맡긴 실행의 중간 안내가 적혔다. 글은 없고 카드를 다시 읽어 그 한 줄을 바꾼다. 대화에는 새 줄을 만들지 않는다.
             if (event.type === "task_progress") {
               pulseTasks();
               return;
             }
+            // 맡긴 실행의 도구 사건은 도는 답의 작업 과정에 바로 넣는다. 도는 답이 없으면 버리고 끝난 뒤에는 트리가 그린다.
+            // 앞 답이 맡겨 둔 실행의 사건은 지금 도는 다른 답에 넣지 않는다. 실행 번호가 정해지기 전이면 붙잡아 둔다.
             if (event.type === "delegation_activity") {
               // 안내가 없는 카드의 한 줄은 마지막 도구의 문구라 도구 사건에도 카드를 다시 읽는다.
               pulseTasks();

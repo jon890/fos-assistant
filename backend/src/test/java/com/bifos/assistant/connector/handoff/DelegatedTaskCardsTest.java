@@ -25,6 +25,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -215,7 +216,7 @@ class DelegatedTaskCardsTest {
 
 
     @Test
-    @DisplayName("한 줄은 200자를 넘으면 잘라 말줄임표를 붙이고, 빈 안내는 적지 않는다")
+    @DisplayName("한 줄은 200자나 700바이트를 넘으면 잘라 말줄임표를 붙이고, 빈 안내는 적지 않는다")
     void progressLineLimit() {
         AgentExecution root = root(NOW.minusSeconds(60), NOW.minusSeconds(55), ExecutionStatus.SUCCEEDED);
         AgentExecution shopping = delegation(root, NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
@@ -225,6 +226,12 @@ class DelegatedTaskCardsTest {
 
         String text = onlyCard().progress().text();
         assertThat(text).hasSize(ExecutionProgress.LINE_LIMIT).endsWith("…").startsWith("가".repeat(199));
+
+        // 4바이트 글자가 많으면 암호문이 칸에 들도록 바이트 기준으로 먼저 자른다.
+        assertThat(progress.record(shopping, "😀".repeat(200))).isTrue();
+        String emoji = onlyCard().progress().text();
+        assertThat(emoji).endsWith("…");
+        assertThat(emoji.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(700);
     }
 
 

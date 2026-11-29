@@ -6,6 +6,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.ExecutionLastToolRow;
 import com.bifos.assistant.usage.execution.infra.ExecutionProgressRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionProgressRow;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -34,6 +35,12 @@ public class ExecutionProgress {
 
     /** 저장하는 안내 한 줄의 최대 글자 수(코드 포인트)다. 넘으면 잘라 끝에 말줄임표를 붙인다. */
     public static final int LINE_LIMIT = 200;
+
+    /**
+     * 저장하는 안내 한 줄의 최대 UTF-8 바이트 수다. 암호문({@code v1.} + IV + base64url)이 칸 길이 1024 안에 들도록 4바이트 글자가 많은
+     * 안내는 200자보다 먼저 자른다.
+     */
+    static final int BYTE_LIMIT = 700;
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final String ELLIPSIS = "…";
@@ -102,10 +109,20 @@ public class ExecutionProgress {
         if (line.isEmpty()) {
             return null;
         }
-        if (line.codePointCount(0, line.length()) <= LINE_LIMIT) {
+        if (line.codePointCount(0, line.length()) <= LINE_LIMIT && bytes(line) <= BYTE_LIMIT) {
             return line;
         }
-        return line.substring(0, line.offsetByCodePoints(0, LINE_LIMIT - 1)).stripTrailing() + ELLIPSIS;
+        int end = line.offsetByCodePoints(0, Math.min(LINE_LIMIT - 1, line.codePointCount(0, line.length())));
+        String cut = line.substring(0, end);
+        while (bytes(cut) + bytes(ELLIPSIS) > BYTE_LIMIT) {
+            cut = cut.substring(0, cut.offsetByCodePoints(cut.length(), -1));
+        }
+        return cut.stripTrailing() + ELLIPSIS;
+    }
+
+
+    private static int bytes(String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length;
     }
 
 
