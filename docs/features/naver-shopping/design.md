@@ -601,7 +601,7 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 2026-11-29 운영에서 브랜드스토어 상품의 옵션을 읽지 못해 승인 카드가 뜨지 않았다(필수 옵션 값 하나, 추가 옵션 넷). 사용자 브라우저에서 PC 화면의 구조만 쟀다.
 
 - 상태(`simpleProductForDetailPage`)에는 `optionUsable: true`, 빈 `optionStandards`, `supplementProductUsable: true` 만 있고 `options`, `optionCombinations`, `supplementProducts` 는 없다. 드롭다운을 열어도 상태에 조합이 생기지 않는다
-- 옵션은 화면 요소에만 있다. 드롭다운은 `a[role=button][aria-haspopup=listbox]` 이고(그래서 `OPEN_OPTION_LISTS` 의 `button` 선택자에 걸리지 않는다), 같은 묶음 안에 값 목록 `a[role=option]` 이 처음부터 들어 있다. 필수 옵션은 `data-shp-area-id="optselect"`(제목 「옵션 선택 (필수)」), 추가 옵션은 `addedoptselect`(제목 「추가 옵션」) 다. 추가 옵션 값 글 끝에 「(+12,900원)」 꼴의 추가 금액이 붙는다. 같은 묶음이 화면에 두 벌 있다
+- 옵션은 화면 요소에만 있다. 드롭다운은 `a[role=button][aria-haspopup=listbox]` 이고(그래서 `OPEN_OPTION_LISTS` 의 `button` 선택자에 걸리지 않는다), 같은 묶음 안에 값 목록 `a[role=option]` 이 처음부터 들어 있다. 필수 옵션은 `data-shp-area-id="optselect"` 이고 제목 글은 「옵션 선택 (필수)」 였다. 추가 옵션은 `addedoptselect` 이고 제목 글은 「추가 옵션」 이었다. 추가 옵션 값 글 끝에 「(+12,900원)」 꼴의 추가 금액이 붙는다. 같은 묶음이 화면에 두 벌 있다
 - **읽기**: `optionUsable` 이 참인데 상태에 옵션이 없으면 드롭다운을 누르기 전에 고정 식 `PRODUCT_SCREEN_OPTIONS` 로 화면의 두 갈래를 누르지 않고 읽는다. 단추에서 위로 올라가 처음 값이 든 조상을 그 묶음으로 보고, 그 조상에 같은 갈래 단추가 둘 이상이면 그 갈래는 읽지 못한 것이다. 이름과 값이 같은 묶음은 한 번만 센다. 값의 추가 금액은 글 끝의 표시이고 표시가 없으면 0 원, 품절은 화면에서 읽지 않아 `null` 이다. 필수 옵션 묶음이 없거나 값이 빈 묶음이 있으면(여러 단계 옵션의 다음 단계) 지금처럼 드롭다운 열기로 넘어가고, 그래도 없으면 `options_unknown` 이다
 - **추가 옵션**: 상품 정보 결과에 `supplements: [{name, values: [{label, extra_krw, sold_out}]}]` 로 따로 넣는다. 주문서 준비는 추가 옵션을 고르지 않는다. 담당은 사용자가 말하지 않으면 고르지 않고, 말하면 고를 수 없다고 알린다
 - **값 하나뿐인 필수 옵션**: 필수 옵션 묶음마다 값이 하나뿐이면 옵션 글이 비었거나 그 묶음의 이름(드롭다운 단추 글)을 주어도 그 값으로 맞춘다. 운영 상품은 단추 글과 하나뿐인 값 글이 서로 달랐고, 사용자가 단추 글을 옵션 이름으로 알려 주었다. 상태로 읽은 조합형·표준옵션 상품에도 같은 규칙을 쓴다
