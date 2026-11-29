@@ -1,0 +1,85 @@
+// 「내 브라우저」 탭의 보이는 글과 누를 수 있는 요소를 읽는다(docs/features/agent-browser/design.md 의 「PR2 페이지 읽기」).
+// CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 한 번 돌고 값을 돌려준다. 페이지 스크립트가 바꿔 끼운
+// 내장 함수를 쓰지 않는다. 화면을 바꾸지 않는다. 입력 칸의 값은 읽지 않는다. 편집기(contenteditable)의 글은 보이는 글이라 읽는다.
+// 사람만 할 요소(human_only)는 비밀번호 칸과 결제·게시·전송·삭제처럼 보이는 단추다. 판정은 이 글자 규칙뿐이라 넘치게 잡는다.
+(() => {
+  const MAX_TEXT = __MAX_TEXT__;
+  const MAX_ELEMENTS = __MAX_ELEMENTS__;
+  const MAX_LABEL = 80;
+  const SECRET_AUTOCOMPLETE = /current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp/i;
+  const REASONS = [
+    ["payment", /결제|구매|주문|송금|이체|충전|checkout|\bpay\b|buy|purchase|place order/i],
+    ["publish", /게시|발행|등록|전송|보내기|제출|신청하기|올리기|submit|send|post|publish/i],
+    ["delete", /삭제|탈퇴|해지|delete|remove|unsubscribe|close account/i],
+  ];
+  const visible = (el) => {
+    const box = el.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return false;
+    const style = getComputedStyle(el);
+    return style.visibility !== "hidden" && style.display !== "none";
+  };
+  const clip = (value) => (value || "").replace(/\s+/g, " ").trim().slice(0, MAX_LABEL);
+  const kindOf = (el) => {
+    const tag = el.tagName.toLowerCase();
+    if (tag === "a") return "link";
+    if (tag === "input") {
+      const type = (el.getAttribute("type") || "text").toLowerCase();
+      return ["button", "submit", "reset", "image"].includes(type) ? "button" : "input";
+    }
+    if (tag === "select" || tag === "textarea") return tag;
+    return "button";
+  };
+  const labelOf = (el, kind) => {
+    const aria = el.getAttribute("aria-label");
+    if (aria) return clip(aria);
+    if (kind === "input" || kind === "select" || kind === "textarea") {
+      const byId = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+      const wrap = el.closest("label");
+      return clip((byId && byId.innerText) || (wrap && wrap.innerText) || el.getAttribute("placeholder") || el.getAttribute("name"));
+    }
+    if (el.tagName.toLowerCase() === "input") return clip(el.value || el.getAttribute("alt"));
+    return clip(el.innerText || el.getAttribute("title") || el.getAttribute("alt"));
+  };
+  const reasonOf = (el, kind, label) => {
+    if (kind === "input") {
+      const type = (el.getAttribute("type") || "").toLowerCase();
+      if (type === "password" || SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "")) return "secret";
+      return null;
+    }
+    if (kind !== "button") return null;
+    for (const [reason, pattern] of REASONS) {
+      if (pattern.test(label)) return reason;
+    }
+    return null;
+  };
+  const selector = "a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option]";
+  const elements = [];
+  let more = false;
+  for (const el of document.querySelectorAll(selector)) {
+    if (!visible(el)) continue;
+    if (elements.length >= MAX_ELEMENTS) {
+      more = true;
+      break;
+    }
+    const kind = kindOf(el);
+    const label = labelOf(el, kind);
+    const row = { ref: "e" + (elements.length + 1), kind, label };
+    if (kind === "input") row.input_type = (el.getAttribute("type") || "text").toLowerCase().slice(0, 20);
+    if (el.disabled) row.disabled = true;
+    const reason = reasonOf(el, kind, label);
+    if (reason) {
+      row.human_only = true;
+      row.reason = reason;
+    }
+    elements.push(row);
+  }
+  const raw = ((document.body && document.body.innerText) || "").replace(/\n{3,}/g, "\n\n").trim();
+  return {
+    url: location.href,
+    title: (document.title || "").slice(0, 300),
+    text: raw.slice(0, MAX_TEXT),
+    text_truncated: raw.length > MAX_TEXT,
+    elements,
+    elements_truncated: more,
+  };
+})()

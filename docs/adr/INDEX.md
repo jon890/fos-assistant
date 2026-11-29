@@ -144,6 +144,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261121 / found-link-image-source](ADR-20261121-found-link-image-source.md) | 비서가 찾은 주소의 사진은 fos-ctx 가 결과에서 뽑아 알린 주소일 때만 받는다 | backend, hermes | Accepted. [ADR-20261120 / link-image-source](ADR-20261120-link-image-source.md) 의 「비서가 찾은 주소는 받지 않는다」 를 대체한다 |
 | [ADR-20261121 / purchase-approval](ADR-20261121-purchase-approval.md) | 구매는 매번 승인받고 결제 직전에 승인 금액을 확인한다 | backend, frontend, hermes | Accepted. [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) 의 상한 관련 결정을 대체한다 |
 | [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md) | 에이전트는 Control Plane 내장 도구로 요청자의 「내 브라우저」 를 쓰고, 바꾸는 동작은 먼저 살펴보기에서도 승인 카드로만 한다 | backend, frontend | Accepted. ADR-080 의 읽기 경계와 ADR-082 의 쓰기 설정에 브라우저 예외를 둔다. [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 가 미룬 범용 브라우저 길을 정한다 |
+| [ADR-20261129 / plugin-safety-boundary](ADR-20261129-plugin-safety-boundary.md) | 사이트 화면 탐색은 범용 「내 브라우저」 조작이 맡고, 플러그인 코드는 틀리면 안 되는 안전 경계만 맡는다 | backend, hermes | Accepted |
 
 ## 보관
 
