@@ -3,6 +3,7 @@
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
 import type { AgentLabel } from "./delegation.ts";
+import { toolLabel, type ConnectorToolName } from "./tool-label.ts";
 
 export type TaskCardState =
   "NEEDS_ACTION" | "RUNNING" | "SUCCEEDED" | "FAILED" | "STOPPED";
@@ -28,7 +29,22 @@ export type TaskCard = {
   approvalIds: string[];
   resultMessageId: number | null;
   resultExecutionId: number | null;
+  /** 진행 중이거나 확인 필요인 카드의 한 줄이다. 끝난 카드이거나 안내도 도구도 없으면 null 이다 */
+  progress: TaskProgress | null;
 };
+
+/**
+ * 카드 한 줄의 원본이다. 맡은 에이전트의 마지막 중간 안내(`text`)가 있으면 그것이고, 없으면 마지막으로 시작한 도구다(spec
+ * mobile-default-chat DECISION4).
+ */
+export type TaskProgress = {
+  text: string | null;
+  toolName: string | null;
+  connector: ConnectorToolName | null;
+};
+
+/** 카드에 보일 한 줄이다. 중간 안내면 화면이 「비서 안내」 라벨을 붙인다 */
+export type TaskProgressLine = { interim: boolean; text: string };
 
 export type TaskCards = {
   cards: TaskCard[];
@@ -55,6 +71,22 @@ export function taskStateText(state: TaskCardState): string {
     case "STOPPED":
       return "그만뒀어요";
   }
+}
+
+/**
+ * 카드의 한 줄이다. 중간 안내가 있으면 그 글이고, 없으면 작업 과정 블록과 같은 도는 도구의 문구다(「검색하고 있어요」). 둘 다 없으면 null 이다.
+ */
+export function taskProgressLine(
+  progress: TaskProgress | null,
+): TaskProgressLine | null {
+  const text = progress?.text?.trim();
+  if (text) return { interim: true, text };
+  if (progress?.toolName)
+    return {
+      interim: false,
+      text: toolLabel(progress.toolName, true, progress.connector),
+    };
+  return null;
 }
 
 /** 다시 열었을 때 대화 위쪽에 보이는 안내다(spec REQ7) */
@@ -133,5 +165,27 @@ function safeTaskCard(value: unknown): TaskCard | null {
     approvalIds: ids("approvalIds"),
     resultMessageId: number("resultMessageId"),
     resultExecutionId: number("resultExecutionId"),
+    progress: safeProgress(row.progress),
   };
+}
+
+function safeProgress(value: unknown): TaskProgress | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const text = typeof row.text === "string" ? row.text : null;
+  const toolName = typeof row.toolName === "string" ? row.toolName : null;
+  const connector =
+    row.connector &&
+    typeof row.connector === "object" &&
+    typeof (row.connector as Record<string, unknown>).service === "string"
+      ? {
+          service: (row.connector as Record<string, unknown>).service as string,
+          title:
+            typeof (row.connector as Record<string, unknown>).title === "string"
+              ? ((row.connector as Record<string, unknown>).title as string)
+              : null,
+        }
+      : null;
+  if (text === null && toolName === null) return null;
+  return { text, toolName, connector };
 }

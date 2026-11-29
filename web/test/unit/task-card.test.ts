@@ -5,6 +5,7 @@ import {
   originalRequest,
   safeTaskCards,
   taskActive,
+  taskProgressLine,
   taskStateText,
 } from "../../src/lib/task-card.ts";
 
@@ -55,4 +56,36 @@ test("「다시 맡기기」 는 카드가 달린 답 바로 앞의 사람 메�
   ];
   assert.equal(originalRequest(turns, 3), "운동화 찾아 줘");
   assert.equal(originalRequest(turns, 9), null);
+});
+
+test("카드의 한 줄은 중간 안내가 있으면 그 글, 없으면 마지막 도구의 도는 문구다", () => {
+  const read = safeTaskCards({
+    cards: [
+      { ...CARD, progress: { text: "3개 찾았어요", toolName: null, connector: null } },
+      { ...CARD, taskId: 8, progress: { text: null, toolName: "web_search", connector: null } },
+      {
+        ...CARD,
+        taskId: 9,
+        progress: {
+          text: null,
+          toolName: "mcp__naver_shopping__search_products",
+          connector: { service: "네이버 쇼핑", title: "상품 검색" },
+        },
+      },
+      { ...CARD, taskId: 10, progress: { text: null, toolName: null } },
+      { ...CARD, taskId: 11, progress: "이상한 값" },
+    ],
+    recheckAt: null,
+  });
+  assert.deepEqual(
+    read.cards.map((card) => taskProgressLine(card.progress)),
+    [
+      { interim: true, text: "3개 찾았어요" },
+      { interim: false, text: "검색하고 있어요" },
+      { interim: false, text: "네이버 쇼핑 · 상품 검색" },
+      null,
+      null,
+    ],
+  );
+  assert.equal(safeTaskCards({ cards: [CARD] }).cards[0].progress, null);
 });

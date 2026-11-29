@@ -5,7 +5,8 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 맡긴 일 카드와 입력창 위 「맡긴 일 N건」, 다시 열 때의 위쪽 안내를 본다(docs/features/mobile-default-chat/spec.md 의 REQ1, REQ5-REQ7).
+ * 맡긴 일 카드와 입력창 위 「맡긴 일 N건」, 다시 열 때의 위쪽 안내, 카드의 한 줄을 본다(docs/features/mobile-default-chat/spec.md 의 REQ1,
+ * REQ5-REQ8).
  * 카드 목록과 넘기기 읽기는 대역하고 대화와 답은 실제로 저장한다. 휴대폰 폭은 스펙대로 360px 로 줄여 본다.
  */
 
@@ -213,4 +214,57 @@ test("카드가 달린 답이 대화 안에 보이지 않으면 그 카드의 �
   await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
   await page.getByTestId("todo-summary").click();
   await expect(page.getByTestId("approval-list").getByTestId("approval-card")).toHaveCount(1);
+});
+
+test("진행 중 카드의 한 줄은 도구 문구에서 중간 안내로 바뀌고 대화에는 새 줄이 생기지 않으며, 새로 고쳐도 남고 끝나면 사라진다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `운동화 검색 ${Date.now()}`);
+  let cards: unknown[] = [
+    card(executionId, "RUNNING", { progress: { text: null, toolName: "web_search", connector: null } }),
+  ];
+  await routeTasks(page, conversationId, () => cards);
+  // 대화 단위 SSE 는 테스트가 풀어 줄 때 task_progress 하나만 보내고, 다시 연결하면 사건 없이 붙잡아 둔다.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let sent = false;
+  await page.route(`**/api/chat/conversations/${conversationId}/events`, async (route: Route) => {
+    if (sent) {
+      await new Promise(() => {});
+      return;
+    }
+    await released;
+    sent = true;
+    await route.fulfill({
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+      body: `data: ${JSON.stringify({ type: "task_progress", conversationId })}\n\n`,
+    });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.locator('[data-testid="task-card"]:not([data-in-panel])');
+  const line = inline.getByTestId("task-card-progress");
+  await expect(line).toHaveText("검색하고 있어요");
+  await expect(line).not.toHaveAttribute("data-interim", "true");
+  const messages = await page.getByTestId("assistant-message").count();
+
+  cards = [
+    card(executionId, "RUNNING", {
+      progress: { text: "운동화 3개를 찾았어요. 가격을 비교할게요", toolName: null, connector: null },
+    }),
+  ];
+  release();
+  await expect(line).toContainText("운동화 3개를 찾았어요. 가격을 비교할게요");
+  await expect(line).toContainText("비서 안내");
+  await expect(line).toHaveAttribute("data-interim", "true");
+  await expect(page.getByTestId("assistant-message")).toHaveCount(messages);
+
+  await page.reload();
+  await expect(line).toContainText("운동화 3개를 찾았어요");
+
+  cards = [card(executionId, "SUCCEEDED", { resultExecutionId: executionId })];
+  await page.reload();
+  await expect(inline.getByTestId("task-card-state")).toHaveText("끝났어요");
+  await expect(line).toHaveCount(0);
 });

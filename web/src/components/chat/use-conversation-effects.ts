@@ -7,6 +7,7 @@ import { fetchLiveImages, openConversationEvents } from "@/lib/chat-api";
 import type { ChatEvent } from "@/lib/chat-event";
 import { receiveDelegation } from "@/lib/delegation";
 import { applySteerEvent } from "./steer";
+import { useTaskPulse } from "./use-conversation-tasks";
 import {
   applyDelegationActivity,
   applyDelegationName,
@@ -23,6 +24,7 @@ type Context = Pick<
   ConversationSessionState,
   | "pending"
   | "setApprovalRefresh"
+  | "setTaskPulse"
   | "setLiveDelegations"
   | "setLiveImages"
   | "panelTarget"
@@ -44,6 +46,7 @@ type Context = Pick<
 export function useConversationEffects({
   pending,
   setApprovalRefresh,
+  setTaskPulse,
   setLiveDelegations,
   setLiveImages,
   panelTarget,
@@ -63,6 +66,7 @@ export function useConversationEffects({
   const liveImageRequest = useRef(0);
   /** 맡기기 도구 줄에 이름을 붙인 맡긴 실행이다. 같은 맡김의 상태 줄이 다시 와도 다른 도구 줄에 붙이지 않는다 */
   const namedDelegations = useRef(new Set<number>());
+  const pulseTasks = useTaskPulse(setTaskPulse);
 
   /**
    * 아직 답에 묶이지 않은 그림 목록을 저장한 순서대로 다시 읽는다. 늦게 온 앞 요청의 응답은 버린다.
@@ -133,7 +137,14 @@ export function useConversationEffects({
             }
             // 맡긴 실행의 도구 사건은 도는 답의 작업 과정에 바로 넣는다. 도는 답이 없으면 버리고 끝난 뒤에는 트리가 그린다.
             // 앞 답이 맡겨 둔 실행의 사건은 지금 도는 다른 답에 넣지 않는다. 실행 번호가 정해지기 전이면 붙잡아 둔다.
+            // 맡긴 실행의 중간 안내가 적혔다. 글은 없고 카드를 다시 읽어 그 한 줄을 바꾼다. 대화에는 새 줄을 만들지 않는다.
+            if (event.type === "task_progress") {
+              pulseTasks();
+              return;
+            }
             if (event.type === "delegation_activity") {
+              // 안내가 없는 카드의 한 줄은 마지막 도구의 문구라 도구 사건에도 카드를 다시 읽는다.
+              pulseTasks();
               const routed = routeDelegationActivity(
                 heldDelegationActivity.current,
                 currentExecutionId.current,
