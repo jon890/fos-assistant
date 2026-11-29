@@ -83,6 +83,8 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 
 ## 대화방
 
+바뀔 예정: 사람이 이어 쓰는 대화는 대화방 하나가 되고, 예약 작업 turn 과 아침 브리핑 turn 도 대화방에서 날이 바뀐 첫 메시지 판정을 받는다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION1, DECISION44, 사용자 2026-11-30). 아직 구현하지 않았다.
+
 **대화방은 `conversation.purpose = ROOM` 인 대화이고 사용자마다 지우지 않은 것 가운데 `id` 가 가장 큰 것 하나를 쓴다.** `RoomConversations` 가 사용자별 잠금 안에서 찾고 만든다.
 
 | 자리 | 무엇을 하나 |
