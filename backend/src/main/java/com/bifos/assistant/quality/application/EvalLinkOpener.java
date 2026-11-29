@@ -47,12 +47,15 @@ class EvalLinkOpener {
         "Accept-Encoding", "identity");
 
     private final PublicUrlReader reader;
-    /** 링크를 하나씩 연다. 평가는 문항을 차례로 돌므로 둘이 겹치지 않는다. */
-    private final ThreadPoolExecutor executor = new ThreadPoolExecutor(0, 2, 30, TimeUnit.SECONDS, new SynchronousQueue<>(), runnable -> {
+    /**
+     * 링크를 하나씩 연다. 앞 링크를 끝낸 스레드가 다음 일을 받기 전에 새 링크가 오면 스레드를 하나 더 만든다. 이름 풀이에 묶여 끝나지 않는 스레드가 상한까지 쌓이면
+     * 부르는 스레드가 직접 연다. 연결과 읽기는 제한 시간이 있다. 거절해 「확인 못 함」 으로 세면 같은 평가의 링크 수가 실행마다 달라진다.
+     */
+    private final ThreadPoolExecutor executor = new ThreadPoolExecutor(0, 8, 30, TimeUnit.SECONDS, new SynchronousQueue<>(), runnable -> {
         Thread thread = new Thread(runnable, "eval-link-opener");
         thread.setDaemon(true);
         return thread;
-    }, new ThreadPoolExecutor.AbortPolicy());
+    }, new ThreadPoolExecutor.CallerRunsPolicy());
 
 
     @Autowired
@@ -82,13 +85,7 @@ class EvalLinkOpener {
             return LinkState.UNKNOWN;
         }
         SocketCancellation cancellation = new SocketCancellation();
-        Future<LinkState> future;
-        try {
-            future = executor.submit(() -> request(uri, cancellation));
-        } catch (RuntimeException ex) {
-            log.warn("평가의 출처 링크를 열지 못했다 reason=busy host={}", uri.getHost());
-            return LinkState.UNKNOWN;
-        }
+        Future<LinkState> future = executor.submit(() -> request(uri, cancellation));
         try {
             return future.get(LINK_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException ex) {
