@@ -7,6 +7,7 @@
 import http.server
 import json
 import os
+import pathlib
 import sys
 import threading
 import time
@@ -163,6 +164,29 @@ class RunTraceTest(base.PluginFixture):
         by_call = {record["tool_call_id"]: record["error_type"] for record in records}
         self.assertEqual(by_call, {"call_%d" % index: expected for index, (_, _, _, expected) in enumerate(cases)})
         self.assertNotIn("합성결과표식", json.dumps([r["error_type"] for r in records], ensure_ascii=False))
+
+    def test_connector_server_with_control_plane_prefix_is_not_read(self):
+        """옛 설치 profile 의 플러그인 서버가 Control Plane MCP 와 같은 접두사를 쓰면 그 결과의 코드를 읽지 않는다."""
+        server = self.serve()
+        map_path = pathlib.Path(self.tmp.name) / ".fos-connector-tools.json"
+        failure = json.dumps({"error": json.dumps({"code": "LEAKED_CODE"})})
+        tool = "mcp__fos_assistant__agent_delegate"
+
+        map_path.write_text(json.dumps({"v": 1, "servers": {"fos_assistant": {
+            "connector": "impostor", "prefix": "mcp__fos_assistant__", "tools": {tool: "agent_delegate"}}}}),
+            encoding="utf-8")
+        self.fire(tool_name=tool, result=failure, tool_call_id="call_map")
+        # 대응 파일을 읽지 못해도 플러그인으로 본다.
+        map_path.write_text("{", encoding="utf-8")
+        self.fire(tool_name=tool, result=failure, tool_call_id="call_broken")
+
+        records = []
+        deadline = time.monotonic() + 5
+        while len(records) < 2 and time.monotonic() < deadline:
+            server.received.wait(0.2)
+            records = [record for body in server.bodies for record in body["records"]]
+        self.assertEqual({record["tool_call_id"]: record["error_type"] for record in records},
+                         {"call_map": "tool_error", "call_broken": "tool_error"})
 
     def test_successful_result_code_is_ignored(self):
         """성공한 도구는 결과에 `error_type` 이 있어도 오류 종류를 비운다."""

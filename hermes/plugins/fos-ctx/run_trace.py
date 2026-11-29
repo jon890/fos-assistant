@@ -26,7 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .connector_policy import MCP_PREFIX, POLICY_URL_ENV
+from .connector_policy import MCP_PREFIX, POLICY_URL_ENV, _connector_server, read_tool_map
 from .context import _read_token, _state_db_path, logger, root_session, signing_key
 from .hooks import TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX
 
@@ -135,17 +135,30 @@ def result_error_type(tool_name, status, error_type, result):
         return error_type
     if not isinstance(tool_name, str) or not isinstance(result, str) or len(result) > RESULT_SCAN_LIMIT:
         return error_type
-    if tool_name.startswith(EXTERNAL_TOOL_PREFIXES) and not tool_name.startswith(CONTROL_PLANE_TOOL_PREFIX):
+    control_plane = tool_name.startswith(CONTROL_PLANE_TOOL_PREFIX) and not _connector_tool(tool_name)
+    if tool_name.startswith(EXTERNAL_TOOL_PREFIXES) and not control_plane:
         return error_type
     parsed = _json_object(result)
     if parsed is None:
         return error_type
-    if tool_name.startswith(CONTROL_PLANE_TOOL_PREFIX):
+    if control_plane:
         nested = _json_object(parsed.get("error"))
         code = nested.get("code") if nested is not None else None
     else:
         code = parsed.get("error_type")
     return code if isinstance(code, str) and _RESULT_ERROR_TYPE.fullmatch(code) else error_type
+
+
+def _connector_tool(tool_name):
+    """이름 대응 파일의 플러그인 서버가 낸 도구인가. 읽지 못하면 참으로 본다.
+
+    옛 설치 profile 은 플러그인 서버의 접두사가 Control Plane MCP 와 같을 수 있다. 도구 판정처럼 대응 파일이 먼저다.
+    """
+    try:
+        servers, _ = read_tool_map()
+    except (OSError, ValueError):
+        return True
+    return servers is not None and _connector_server(tool_name, servers) is not None
 
 
 def _json_object(text):
