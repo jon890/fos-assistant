@@ -1,4 +1,4 @@
-/** 대화의 모델 칸이다. 두 평가가 함께 쓴다. */
+/** 대화의 모델 칸이다. */
 export const TIERS = ["INSTANT", "MEDIUM", "HIGH", "EXTRA_HIGH", "PRO"];
 
 /** 메시지 읽기 응답의 항목이다. 판정에 쓰는 칸만 적는다. */
@@ -18,23 +18,6 @@ export type ExecutionNode = {
   children: ExecutionNode[];
 };
 export type ExecutionTree = { root: ExecutionNode; truncated: boolean };
-/** 묶음 평가 한 번이다(관리자 API). 밖에서 채점하는 데 쓰는 칸만 적는다. */
-export type EvalRunView = {
-  publicId: string;
-  status: string;
-  tier: string | null;
-  items: {
-    bundle: string;
-    question: string;
-    status: string;
-    reasonCode: string | null;
-    startedAt: string | null;
-    conversationPublicId: string | null;
-    executionIds: number[];
-  }[];
-};
-/** 예약 작업 목록의 항목이다. 판정과 정리에 쓰는 칸만 적는다. */
-export type TaskView = { id: string; instruction: string; createdAt: string };
 
 /**
  * 평가가 부르는 Control Plane API 다. 요청마다 시간 제한을 건다.
@@ -117,38 +100,11 @@ export class ControlPlane {
     return (await this.request("GET", `/api/v1/chat/conversations/${conversationId}/files/${encoded}`)).text();
   }
 
-  /** 관리자 토큰으로 묶음 평가 한 번을 읽는다. */
-  async evalRun(publicId: string): Promise<EvalRunView> {
-    return this.json("GET", `/api/v1/admin/quality/evals/${publicId}`);
-  }
-
-  /** 관리자 토큰으로 평가 전용 사용자의 대화 메시지를 읽는다. 다른 사용자의 대화는 404 다. */
-  async evalMessages(conversationPublicId: string): Promise<MessageView[]> {
-    const rows = await this.json<{ role: string; content: string | null; executionId: number | null }[]>(
-      "GET",
-      `/api/v1/admin/quality/conversations/${conversationPublicId}/messages`,
-    );
-    return rows.map((row) => ({ role: row.role, content: row.content, executionId: row.executionId, status: null, artifacts: [] }));
-  }
-
-  /** 관리자 토큰으로 평가 전용 사용자의 실행 트리를 읽는다. */
-  async evalTree(executionId: number): Promise<ExecutionTree> {
-    return this.json("GET", `/api/v1/admin/quality/executions/${executionId}/tree`);
-  }
-
   async tree(executionId: number): Promise<ExecutionTree> {
     return this.json("GET", `/api/v1/usage/executions/${executionId}/tree`);
   }
 
   async deleteConversation(conversationId: string): Promise<void> {
     await this.request("DELETE", `/api/v1/chat/conversations/${conversationId}`);
-  }
-
-  async tasks(): Promise<TaskView[]> {
-    return this.json("GET", "/api/v1/tasks");
-  }
-
-  async deleteTask(taskId: string): Promise<void> {
-    await this.request("DELETE", `/api/v1/tasks/${taskId}`);
   }
 }

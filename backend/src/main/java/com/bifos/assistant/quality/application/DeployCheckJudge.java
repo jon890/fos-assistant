@@ -40,7 +40,7 @@ public class DeployCheckJudge {
     private static final Set<String> BUSY_CODES = Set.of("USER_BUSY", "CONVERSATION_BUSY");
 
     /**
-     * 「출처」 가 든 마크다운 제목 줄이다. {@code test/model-eval/answer/score.ts} 와 같은 뜻이다. JavaScript 의 {@code \s} 처럼 줄바꿈 없는 공백과
+     * 「출처」 가 든 마크다운 제목 줄이다. {@link AnswerQualityJudge} 와 같은 뜻이다. JavaScript 의 {@code \s} 처럼 줄바꿈 없는 공백과
      * 전각 공백도 공백으로 받도록 이 클래스의 정규식은 유니코드 문자 분류를 쓴다.
      */
     private static final Pattern HASH_HEADING = Pattern.compile("^\\s{0,3}#{1,6}\\s.*출처", Pattern.UNICODE_CHARACTER_CLASS);
