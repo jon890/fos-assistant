@@ -113,7 +113,8 @@ token 을 사용자에게 묻거나 대화에 붙여 넣도록 요청하지 않�
 
 오류의 `code` 와 `message` 를 전한다.
 `CAREER_GITHUB_UNAUTHORIZED`, `CAREER_GITHUB_NOT_CONFIGURED` 는 연결 화면에서 GitHub token 을 다시 넣거나 GitHub 단추로 다시 연결하라고 안내한다.
-`CAREER_GITHUB_UNAVAILABLE` 은 반영 여부가 불명확하므로 다시 보내기 전에 `get_github_profile` 로 상태를 확인한다.
+`CAREER_GITHUB_UNAVAILABLE` 은 branch 를 옮기기 전에 끝나 게시하지 않은 것이다. 잠시 뒤 `get_github_profile` 로 다시 읽고 새로 승인받는다.
+`CAREER_GITHUB_PUBLISH_UNKNOWN` 은 branch 를 옮기는 요청의 응답을 잃어 게시됐는지 모르는 것이다. 다시 보내지 않고 `get_github_profile` 로 README 가 변경안과 같은지 확인해 사용자에게 알린다.
 `CAREER_GITHUB_CONFLICT`, `CAREER_GITHUB_STALE_REVIEW` 는 그 사이 저장소가 바뀌어 쓰지 않은 것이다.
 둘 다 `get_github_profile` 로 새 README 를 다시 읽고 변경안을 다시 맞춘 뒤 새 `head` 로 새로 승인받는다.
 실행기가 `CAREER_STORE_BUSY` 나 `CAREER_STORE_CORRUPT` 로 끝나면 이어 가지 않고 표준 오류 첫 줄을 그대로 알린다.
