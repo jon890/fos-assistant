@@ -254,6 +254,7 @@ class McpBrowserTabToolsTest {
         try {
             JsonNode listed = call("browser_tabs", json.createObjectNode());
             assertThat(isError(listed)).as(text(listed)).isFalse();
+            assertThat(text(call("browser_page_read", tabId("NOPE")))).contains("unknown_tab");
             JsonNode closing = call("browser_tab_close", tabIds("TAB2"));
             assertThat(isError(closing)).as(text(closing)).isFalse();
             assertThat(actions.findAll()).singleElement()
@@ -299,6 +300,30 @@ class McpBrowserTabToolsTest {
         } finally {
             jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
         }
+    }
+
+
+    @Test
+    @DisplayName("읽기는 스위치가 꺼졌으면 까닭을, 막는 사이트와 목록에 없는 탭은 붙지 않고 거절을 돌려준다. 막는 사이트는 목록에도 없고 열기 카드도 없다")
+    void readAndBlockedSites() throws Exception {
+        cdp.pages.add(new CdpTarget("BANK1", "인터넷 뱅킹", "https://obank.kbstar.com/quics"));
+        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("no_browser").doesNotContain("받은 편지함");
+        turnOn(dad);
+
+        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1").doesNotContain("BANK1", "인터넷 뱅킹");
+        JsonNode bank = call("browser_page_read", tabId("BANK1"));
+        assertThat(isError(bank)).isTrue();
+        assertThat(text(bank)).contains("blocked_site").doesNotContain("인터넷 뱅킹", "kbstar");
+        assertThat(text(call("browser_page_read", tabId("NOPE")))).contains("unknown_tab");
+        assertThat(text(call("browser_tab_open", url("https://accounts.google.com/")))).contains("blocked_site");
+        assertThat(actions.findAll()).isEmpty();
+        assertThat(call("browser_page_read", json.createObjectNode()).has("error")).isTrue();
+        assertThat(call("browser_page_read", tabId("TAB1").put("x", 1)).has("error")).isTrue();
+    }
+
+
+    private ObjectNode tabId(String value) {
+        return json.createObjectNode().put("tab_id", value);
     }
 
 
