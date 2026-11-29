@@ -9,6 +9,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
@@ -17,12 +18,14 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -58,6 +61,9 @@ class DelegatedTaskCardsTest {
 
     @Autowired
     ConversationRepository conversations;
+
+    @Autowired
+    ExecutionProgress progress;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -185,6 +191,51 @@ class DelegatedTaskCardsTest {
 
 
     @Test
+    @DisplayName("진행 중 카드의 한 줄은 안내가 없으면 마지막 도구 이름, 중간 안내가 적히면 그 글이고, 다시 읽어도 남으며 끝나면 비어 있다")
+    void runningCardProgressLine() {
+        AgentExecution root = root(NOW.minusSeconds(60), NOW.minusSeconds(55), ExecutionStatus.SUCCEEDED);
+        AgentExecution shopping = delegation(root, NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
+        assertThat(onlyCard().progress()).isNull();
+
+        toolStarted(shopping, 1, "web_search");
+        toolStarted(shopping, 2, "mcp__naver_shopping__search_products");
+        toolStarted(shopping, 3, "web_search");
+        assertThat(onlyCard().progress()).isEqualTo(new TaskCardProgress(null, "web_search", null));
+
+        assertThat(progress.record(shopping, "운동화 3개를\n  찾았어요. 가격을 비교할게요")).isTrue();
+        assertThat(onlyCard().progress()).isEqualTo(new TaskCardProgress("운동화 3개를 찾았어요. 가격을 비교할게요", null, null));
+        assertThat(progress.record(shopping, "가장 싼 곳을 골랐어요")).isTrue();
+        assertThat(onlyCard().progress().text()).isEqualTo("가장 싼 곳을 골랐어요");
+
+        finish(shopping.id(), NOW.minusSeconds(1));
+        assertThat(progress.record(shopping, "끝난 뒤의 안내")).isFalse();
+        TaskCardView done = onlyCard();
+        assertThat(done.state()).isEqualTo(TaskCardState.SUCCEEDED);
+        assertThat(done.progress()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("한 줄은 200자나 700바이트를 넘으면 잘라 말줄임표를 붙이고, 빈 안내는 적지 않는다")
+    void progressLineLimit() {
+        AgentExecution root = root(NOW.minusSeconds(60), NOW.minusSeconds(55), ExecutionStatus.SUCCEEDED);
+        AgentExecution shopping = delegation(root, NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
+
+        assertThat(progress.record(shopping, "  \n ")).isFalse();
+        assertThat(progress.record(shopping, "가".repeat(250))).isTrue();
+
+        String text = onlyCard().progress().text();
+        assertThat(text).hasSize(ExecutionProgress.LINE_LIMIT).endsWith("…").startsWith("가".repeat(199));
+
+        // 4바이트 글자가 많으면 암호문이 칸에 들도록 바이트 기준으로 먼저 자른다.
+        assertThat(progress.record(shopping, "😀".repeat(200))).isTrue();
+        String emoji = onlyCard().progress().text();
+        assertThat(emoji).endsWith("…");
+        assertThat(emoji.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(700);
+    }
+
+
+    @Test
     @DisplayName("「그만할래요」 로 닫은 카드는 그만둠, 이어 갈 수 없어 닫은 카드는 실패로 접힌다")
     void stoppedAndUnavailable() {
         AgentExecution stoppedRoot = root(NOW.minusSeconds(60), NOW.minusSeconds(55), ExecutionStatus.SUCCEEDED);
@@ -282,6 +333,20 @@ class DelegatedTaskCardsTest {
     }
 
 
+    private TaskCardView onlyCard() {
+        List<TaskCardView> cards = tasks.cards(user(), conversation.id()).cards();
+        assertThat(cards).hasSize(1);
+        return cards.getFirst();
+    }
+
+
+    private void toolStarted(AgentExecution execution, int sequence, String toolName) {
+        jdbc.update(
+            "INSERT INTO execution_event (execution_id, sequence, event_type, tool_name, occurred_at) VALUES (?, ?, 'TOOL_STARTED', ?, ?)",
+            execution.id(), sequence, toolName, Timestamp.from(NOW));
+    }
+
+
     private void finish(Long executionId, Instant at) {
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = ? WHERE id = ?", Timestamp.from(at), executionId);
     }
@@ -314,6 +379,7 @@ class DelegatedTaskCardsTest {
 
     private void cleanup() {
         jdbc.update("DELETE FROM connector_action WHERE connector_id = 'naver-shopping'");
+        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("DELETE FROM conversation WHERE title = '맡긴 일 대화'");
         jdbc.update("DELETE FROM app_user WHERE email = 'task-cards@example.com'");

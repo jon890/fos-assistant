@@ -39,6 +39,7 @@ export type ChatEvent = {
     | "approval"
     | "delegation"
     | "delegation_activity"
+    | "task_progress"
     | "steer"
     | "image";
   text?: string | null;

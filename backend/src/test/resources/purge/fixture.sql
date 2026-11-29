@@ -125,6 +125,7 @@ UPDATE connector_action SET agent_id = 900000001, status = 'SUCCEEDED', risk = '
 UPDATE connector_action SET args_key_id = 900000001, result_key_id = 900000001 WHERE id = 900000001;
 UPDATE connector_action_execution SET content_key_id = 900000001 WHERE action_id = 900000001;
 UPDATE agent_execution SET output_key_id = 900000001 WHERE id = 900000001;
+UPDATE agent_execution SET progress_line = 'coverage-900000001', progress_key_id = 900000001 WHERE id = 900000001;
 UPDATE conversation SET title_key_id = 900000001 WHERE id = 900000001;
 UPDATE decision_feedback_event SET conversation_id = 900000001 WHERE id = 900000001;
 UPDATE decision_feedback_event SET origin_execution_id = 900000001 WHERE id = 900000001;

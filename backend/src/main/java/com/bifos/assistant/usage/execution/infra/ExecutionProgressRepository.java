@@ -1,0 +1,67 @@
+package com.bifos.assistant.usage.execution.infra;
+
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.Collection;
+import java.util.List;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+/**
+ * 실행 줄의 {@code progress_line} 과 {@code progress_key_id} 만 다루는 저장소다(docs/features/mobile-default-chat/design.md 의
+ * 「갱신 문구(PR3)」).
+ *
+ * <p>엔티티는 두 칸을 {@code insertable = false, updatable = false} 로만 매핑한다. 스트림 스레드와 실행을 끝내는 쪽이 같은 줄을
+ * 엔티티로 저장하므로, 쓸 수 있게 두면 옛 값이 새 안내를 덮는다(rule-68). 그래서 아래 쿼리로만 읽고 쓴다.
+ */
+public interface ExecutionProgressRepository extends Repository<AgentExecution, Long> {
+
+    /**
+     * 도는 실행의 마지막 중간 안내를 적는다. 끝난 실행에는 적지 않고 0 을 돌려준다. 대화를 지우는 정리는 도는 실행이 끝나기를 기다리므로
+     * 지운 뒤에 다시 적히지 않는다.
+     *
+     * <p>트랜잭션은 {@code ExecutionProgress} 가 연다.
+     */
+    @Modifying
+    @Query(
+        value = """
+                update agent_execution set progress_line = :line, progress_key_id = :keyId
+                 where id = :id and status = 'RUNNING'
+                """,
+        nativeQuery = true)
+    int record(@Param("id") Long id, @Param("line") String line, @Param("keyId") Long keyId);
+
+
+    /** 그 번호들 가운데 중간 안내가 적힌 실행의 안내다. 암호문이면 그대로 낸다. */
+    @Query(
+        value = """
+                select id as executionId, progress_line as line, progress_key_id as keyId from agent_execution
+                 where id in (:ids) and progress_line is not null
+                """,
+        nativeQuery = true)
+    List<ExecutionProgressRow> findLines(@Param("ids") Collection<Long> ids);
+
+
+    /** 그 번호들의 실행마다 마지막으로 시작한 도구의 이름이다. 도구를 부르지 않은 실행은 빠진다. */
+    @Query(
+        value = """
+                select e.execution_id as executionId, e.tool_name as toolName from execution_event e
+                 where e.execution_id in (:ids) and e.event_type = 'TOOL_STARTED'
+                   and e.sequence = (select max(x.sequence) from execution_event x
+                                      where x.execution_id = e.execution_id and x.event_type = 'TOOL_STARTED')
+                """,
+        nativeQuery = true)
+    List<ExecutionLastToolRow> findLastTools(@Param("ids") Collection<Long> ids);
+
+
+    /** 그 대화 실행의 중간 안내를 비운다. 트랜잭션은 {@code ConversationExecutionPurge} 가 연다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+        value = """
+                update agent_execution set progress_line = null, progress_key_id = null
+                 where conversation_id = :conversationId and progress_line is not null
+                """,
+        nativeQuery = true)
+    int clearOf(@Param("conversationId") Long conversationId);
+}
