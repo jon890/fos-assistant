@@ -39,7 +39,7 @@ class PinnedSocketTransportTlsTest {
     void connectsToGivenIpWithOriginalHostSniHostAndSan(@TempDir Path directory) throws Exception {
         TlsMaterial material = tlsMaterial(directory, ORIGINAL_HOST);
         try (TlsServer server = new TlsServer(material.serverContext())) {
-            PinnedSocketTransport transport = new PinnedSocketTransport(material.clientFactory(), server.port());
+            PinnedSocketTransport transport = new PinnedSocketTransport(material.clientFactory(), server.port(), server.port());
 
             try (PinnedResponse response = transport.get(
                 InetAddress.getByName("127.0.0.1"),
@@ -65,7 +65,7 @@ class PinnedSocketTransportTlsTest {
     void rejectsSanDifferentFromOriginalHostInHttpsIdentification(@TempDir Path directory) throws Exception {
         TlsMaterial material = tlsMaterial(directory, "other.artifact-test.invalid");
         try (TlsServer server = new TlsServer(material.serverContext())) {
-            PinnedSocketTransport transport = new PinnedSocketTransport(material.clientFactory(), server.port());
+            PinnedSocketTransport transport = new PinnedSocketTransport(material.clientFactory(), server.port(), server.port());
 
             assertThatThrownBy(() -> transport.get(
                 InetAddress.getByName("127.0.0.1"),
@@ -86,7 +86,7 @@ class PinnedSocketTransportTlsTest {
     void failsWithReadLimitWhenTlsResponseHeadersAreLate(@TempDir Path directory) throws Exception {
         TlsMaterial material = tlsMaterial(directory, ORIGINAL_HOST);
         try (TlsServer server = new TlsServer(material.serverContext(), Duration.ofMillis(1200), false)) {
-            PinnedSocketTransport transport = new PinnedSocketTransport(material.clientFactory(), server.port());
+            PinnedSocketTransport transport = new PinnedSocketTransport(material.clientFactory(), server.port(), server.port());
             assertThatThrownBy(() -> transport.get(
                 InetAddress.getByName("127.0.0.1"),
                 ORIGINAL_HOST,
@@ -106,7 +106,7 @@ class PinnedSocketTransportTlsTest {
     void appliesLimitToEachReadWhenTlsBodyArrivesInDribbles(@TempDir Path directory) throws Exception {
         TlsMaterial material = tlsMaterial(directory, ORIGINAL_HOST);
         try (TlsServer server = new TlsServer(material.serverContext(), Duration.ofMillis(1200), true)) {
-            PinnedSocketTransport transport = new PinnedSocketTransport(material.clientFactory(), server.port());
+            PinnedSocketTransport transport = new PinnedSocketTransport(material.clientFactory(), server.port(), server.port());
             try (PinnedResponse response = transport.get(
                 InetAddress.getByName("127.0.0.1"),
                 ORIGINAL_HOST,

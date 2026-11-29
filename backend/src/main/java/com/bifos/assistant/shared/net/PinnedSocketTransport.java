@@ -22,30 +22,35 @@ import javax.net.ssl.SSLSocketFactory;
 
 /**
  * 이름을 푼 IP 하나에 고정해 HTTPS 요청을 보낸다. SNI 와 {@code Host} 는 원래 이름을 쓴다. 공개 IP 인지는 부르는 쪽이 먼저 본다.
+ *
+ * <p>주소가 http 면 TLS 없이 포트 80 으로 보낸다. 평가의 출처 링크 열기만 http 를 허락한다({@link PublicUrlReader.Policy#allowHttp}).
  */
 public final class PinnedSocketTransport implements PinnedTransport {
     private static final int MAX_HEADERS = 16 * 1024;
     private static final int HTTPS_PORT = 443;
+    private static final int HTTP_PORT = 80;
     /** 링크 받기에서 두 번 오면 안 되는 응답 머리다. 나머지(`set-cookie` 등)는 처음 값만 남긴다. */
     private static final Set<String> SINGLE_HEADERS = Set.of(
         "content-type", "content-length", "transfer-encoding", "content-encoding", "location");
 
     private final SSLSocketFactory sslSocketFactory;
     private final int port;
+    private final int httpPort;
 
 
     public PinnedSocketTransport() {
-        this((SSLSocketFactory)SSLSocketFactory.getDefault(), HTTPS_PORT);
+        this((SSLSocketFactory)SSLSocketFactory.getDefault(), HTTPS_PORT, HTTP_PORT);
     }
 
 
     /** TLS 검증에 쓸 factory와 포트를 바꿀 수 있는 좁은 생성자다. */
-    PinnedSocketTransport(SSLSocketFactory sslSocketFactory, int port) {
-        if (sslSocketFactory == null || port < 1 || port > 65_535) {
+    PinnedSocketTransport(SSLSocketFactory sslSocketFactory, int port, int httpPort) {
+        if (sslSocketFactory == null || port < 1 || port > 65_535 || httpPort < 1 || httpPort > 65_535) {
             throw new IllegalArgumentException("TLS transport settings are invalid");
         }
         this.sslSocketFactory = sslSocketFactory;
         this.port = port;
+        this.httpPort = httpPort;
     }
 
 
@@ -74,13 +79,15 @@ public final class PinnedSocketTransport implements PinnedTransport {
     public PinnedResponse get(
         InetAddress address, String host, PinnedRequest request, SocketCancellation cancellation)
         throws IOException {
-        SSLSocket ssl = open(address, host, request.connectTimeout(), request.readTimeout(), cancellation);
+        Socket socket = "http".equals(request.source().getScheme())
+            ? connect(address, httpPort, request.connectTimeout(), request.readTimeout(), cancellation)
+            : open(address, host, request.connectTimeout(), request.readTimeout(), cancellation);
         try {
-            ssl.getOutputStream().write(requestBytes(target(request.source()), host, request.headers()));
-            ssl.getOutputStream().flush();
-            return parseAnyStatus(ssl, ssl.getInputStream(), request.maxHeaderBytes());
+            socket.getOutputStream().write(requestBytes(target(request.source()), host, request.headers()));
+            socket.getOutputStream().flush();
+            return parseAnyStatus(socket, socket.getInputStream(), request.maxHeaderBytes());
         } catch (IOException | RuntimeException ex) {
-            closeQuietly(ssl);
+            closeQuietly(socket);
             throw ex;
         }
     }
@@ -89,11 +96,8 @@ public final class PinnedSocketTransport implements PinnedTransport {
     private SSLSocket open(
         InetAddress address, String host, Duration connectTimeout, Duration readTimeout, SocketCancellation cancellation)
         throws IOException {
-        Socket socket = new Socket();
+        Socket socket = connect(address, port, connectTimeout, readTimeout, cancellation);
         try {
-            cancellation.register(socket);
-            socket.connect(new InetSocketAddress(address, port), (int)connectTimeout.toMillis());
-            socket.setSoTimeout((int)readTimeout.toMillis());
             SSLSocket ssl = (SSLSocket)sslSocketFactory.createSocket(socket, host, port, true);
             SSLParameters parameters = ssl.getSSLParameters();
             parameters.setEndpointIdentificationAlgorithm("HTTPS");
@@ -101,6 +105,22 @@ public final class PinnedSocketTransport implements PinnedTransport {
             ssl.setSSLParameters(parameters);
             ssl.startHandshake();
             return ssl;
+        } catch (IOException | RuntimeException ex) {
+            closeQuietly(socket);
+            throw ex;
+        }
+    }
+
+
+    private static Socket connect(
+        InetAddress address, int port, Duration connectTimeout, Duration readTimeout, SocketCancellation cancellation)
+        throws IOException {
+        Socket socket = new Socket();
+        try {
+            cancellation.register(socket);
+            socket.connect(new InetSocketAddress(address, port), (int)connectTimeout.toMillis());
+            socket.setSoTimeout((int)readTimeout.toMillis());
+            return socket;
         } catch (IOException | RuntimeException ex) {
             closeQuietly(socket);
             throw ex;

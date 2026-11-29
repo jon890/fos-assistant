@@ -150,48 +150,6 @@ final class LinkPageParts {
     }
 
 
-    /**
-     * 페이지나 넘기기가 준 주소 글을 현재 주소 기준으로 푼다. {@code //} 는 https 로 풀고, ASCII 밖 문자와 공백은 UTF-8 퍼센트 인코딩한다.
-     * 조각({@code #...})은 버린다.
-     *
-     * @return 풀지 못하면 빈 값이다
-     */
-    static Optional<URI> resolve(URI base, String reference) {
-        if (reference == null || reference.isBlank()) {
-            return Optional.empty();
-        }
-        String text = reference.trim();
-        int hash = text.indexOf('#');
-        if (hash >= 0) {
-            text = text.substring(0, hash);
-        }
-        if (text.startsWith("//")) {
-            text = "https:" + text;
-        }
-        try {
-            URI resolved = base.resolve(new URI(asciiEncoded(text)));
-            return Optional.of(resolved);
-        } catch (URISyntaxException | IllegalArgumentException ex) {
-            return Optional.empty();
-        }
-    }
-
-
-    /** ASCII 밖 문자, 공백, 제어 문자를 UTF-8 퍼센트 인코딩한다. 이미 있는 {@code %XX} 는 그대로 둔다. */
-    static String asciiEncoded(String text) {
-        StringBuilder result = new StringBuilder();
-        for (byte value : text.getBytes(StandardCharsets.UTF_8)) {
-            int unsigned = value & 0xff;
-            if (unsigned <= 0x20 || unsigned >= 0x7f || "\"<>\\^`{|}".indexOf(unsigned) >= 0) {
-                result.append('%').append(String.format(Locale.ROOT, "%02X", unsigned));
-            } else {
-                result.append((char)unsigned);
-            }
-        }
-        return result.toString();
-    }
-
-
     /** 응답 머리의 형식이 받는 사진 형식이고 머리 바이트도 그 형식인가. */
     static boolean matchesImage(String contentType, byte[] bytes) {
         return switch (contentType) {
