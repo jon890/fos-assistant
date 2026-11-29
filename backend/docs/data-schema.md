@@ -632,10 +632,10 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 
 - `conversation_id` 가 비면 대화 밖에서 돈 실행이다. 추천 질문을 만드는 실행과 옛 시스템 판단 실행이 그렇다. 옛 시스템 판단 실행은 시스템 profile 로 돌아 `agent_id` 도 비어 있다. 시작하는 코드는 지웠고 옛 줄만 남았다
 - `retry_of_execution_id` 는 지금 채우는 경로가 없어 늘 비어 있다
-- `hermes_session_id` 는 대화 turn 이면 그 대화의 루트 session 이고(`@` 맡김 turn 은 새 `fos-<uuid>`), 흐름의 하위 실행과 위임한 자식이면 Control Plane 이 정한 `fos-<uuid>` 다. 하위 에이전트 session 은 이 칸이 아니라 `hermes_session_binding` 으로 찾는다
+- `hermes_session_id` 는 대화 turn 이면 그 대화의 루트 session 이고(지난 `@` 맡김 turn 의 줄은 새 `fos-<uuid>`), 흐름의 하위 실행과 위임한 자식이면 Control Plane 이 정한 `fos-<uuid>` 다. 하위 에이전트 session 은 이 칸이 아니라 `hermes_session_binding` 으로 찾는다
 - `delegation_key` 는 `agent_delegate` 로 만든 실행만 채우고 유일하다. 같은 호출이 다시 와도 실행을 하나만 만든다. `output_text` 도 이 실행만 채우고, 대화 답은 `chat_message` 가 갖는다
 - `output_key_id` 가 비어 있으면 `output_text` 는 평문이다. 있으면 그 데이터 key 의 암호문이고 AAD 는 `agent_execution:<id>:output:user:<user_id>` 다. 외래 키를 두지 않는다. 읽는 곳은 엔티티의 `outputText()` 가 아니라 `ExecutionOutputs.open` 을 쓰고, 풀지 못하면 null 이 아니라 읽을 수 없다는 글을 받는다. 대화 purge 는 두 칸을 함께 NULL 로 비운다
-- `provider` 와 `model` 은 Hermes 의 session 이 답한 값이고, 읽지 못하면 요청한 값이다. 기본값으로 보냈고 둘 다 읽지 못하면 비어 있다
+- `provider` 와 `model` 은 Hermes 의 session 이 답한 값이고, 읽지 못하면 요청한 값이다. 기본값으로 보냈고 둘 다 읽지 못하면 비어 있다. Hermes 가 아닌 런타임은 서버 설정(`assistant.runtime.acp.runtimes.<종류>.model`, `provider`)의 값이고 비면 `unknown` 이다
 - `reasoning_effort` 가 비면 기본값으로 보낸 것이다. `reasoning_defaults_checked_at` 은 그때 profile 기본값을 정상 응답으로 읽은 시각이고, 조회가 실패하면 비워 다시 시도한다. `reasoning_effort_source` 는 이 칸이 생기기 전의 실행에서 비어 있고 추정해 채우지 않는다
 - `instructions_hash` 는 공통 답변 지침과 Memory 문맥의 지문이다. 본문은 개인 Memory 를 담을 수 있어 저장하지 않는다. `runtime_fingerprint` 는 그 값을 주는 Hermes 경로가 아직 없어 늘 비어 있다
 - 입력·출력 토큰 중 하나라도 누락되면 환산액·실제 청구액·통화·가격표 버전은 비운다. 보고된 토큰과 실행 상태는 보존하며, 월 합계는 이 실행을 `unpricedExecutions`로 센다. 명시적인 0은 누락과 구분하고 캐시 수 누락은 입력 전체에 일반 단가를 적용한다
@@ -645,7 +645,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 부모가 번호를 모르는 결과를 다시 전하지 않으려고, 제출 전에 끝나 `SUBMIT_FAILED` 를 돌려줄 때도 적는다. 먼저 살펴보기가 끝나면 그 트리의 위임 줄에 도는 중이어도 적는다([`docs/features/proactive.md`](../../docs/features/proactive.md) 의 「끝날 때」).
 저장소의 조건부 update 로만 채우고 엔티티 저장에서는 빠진다(`updatable = false`).
 
-**`progress_line` 은 맡긴 실행의 마지막 중간 안내(`message.interim`) 한 줄이다.** 줄바꿈과 겹친 공백을 하나로 줄이고 평문 200자나 UTF-8 700바이트에서 자른다. 바이트 상한은 암호문이 칸에 들게 한다. 맡긴 일 카드가 진행 중이거나 확인 필요일 때 그 한 줄로 보인다([`docs/features/mobile-default-chat/design.md`](../../docs/features/mobile-default-chat/design.md) 의 「갱신 문구(PR3)」).
+**`progress_line` 은 맡긴 실행의 마지막 중간 안내(`message.interim`) 한 줄이다.** 줄바꿈과 겹친 공백을 하나로 줄이고 평문 200자나 UTF-8 700바이트에서 자른다. 바이트 상한은 암호문이 칸에 들게 한다. 맡긴 일 카드가 진행 중이거나 확인 필요일 때 그 한 줄로 보인다. Hermes v0.23.2 의 `/v1/runs` 에서 안내가 오지 않으면 칸이 비고, 카드는 마지막 도구 사건으로 정한 문구로 보인다([`docs/features/mobile-default-chat/design.md`](../../docs/features/mobile-default-chat/design.md) 의 「갱신 문구(PR3)」).
 실행이 도는 동안(`status = 'RUNNING'`)에만 조건부 update 로 덮어 적고, 끝난 뒤에는 바꾸지 않는다. 엔티티는 `insertable = false, updatable = false` 로만 매핑해 다른 흐름의 엔티티 저장이 이 값을 덮지 않는다. 읽고 쓰는 곳은 `ExecutionProgress` 다.
 `progress_key_id` 가 있으면 암호문이고 AAD 는 `agent_execution:<id>:progress:user:<user_id>` 다. 대화 purge 는 두 칸을 함께 NULL 로 비운다. 대화 turn 의 루트 실행에는 적지 않는다. 그 안내는 화면에 바로 흘러가기 때문이다.
 

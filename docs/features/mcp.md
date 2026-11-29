@@ -170,7 +170,7 @@ fos-ctx 는 Hermes 의 `image_generate` 가 만든 그림을 `POST /internal/her
 
 ### Control Plane MCP
 
-Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 결과물 쓰기, 할 일 남기기와 끝내기, 다른 에이전트에게 맡기기, 플러그인 목록 읽기와 붙이기 청하기, 예약 작업 다루기를 Control Plane 의 MCP 서버 하나가 맡는다.
+Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 결과물 쓰기, 할 일 남기기와 끝내기, 다른 에이전트에게 맡기기, 플러그인 목록 읽기와 붙이기 청하기, 예약 작업 다루기, 「내 브라우저」 다루기(`McpBrowserTabCalls.NAMES`), 멈춘 승인 이어 가기(`approval_resume`)를 Control Plane 의 MCP 서버 하나가 맡는다.
 서버 이름, 경로, 프로토콜 버전, 도구 목록은 `McpController` 와 `McpToolService` 가 갖는다. Hermes 는 이 서버의 도구를 `mcp__fos_assistant__<도구>` 로 보인다.
 
 **먼저 살펴보기 트리에서는 받는 도구를 줄인다.** 받는 도구는 `McpController` 의 `CHECK_TREE_TOOLS`, `CHECK_TREE_WRITE_TOOLS`, `CHECK_TREE_DIRECT_TOOLS` 가 갖고, 그 밖의 도구는 `McpToolService.notAllowedInCheck()` 의 오류 결과다.

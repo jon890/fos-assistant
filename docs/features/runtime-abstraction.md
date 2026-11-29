@@ -34,10 +34,12 @@ Codex app-server 의 동작은 2026-11-21 에 공식 문서([app-server](https:/
 
 ### 실행 port 의 모양
 
+PR1 전(2026-11-21)의 모양이다. 지금 port 는 설계의 「인터페이스와 데이터」 가 갖는다.
+
 실행은 `HermesRunsClient` 하나에 모여 있고 부르는 곳은 대화 turn, 중지, 글 끼워 넣기, 재기동 복구, 위임, 사용량 정리, 대화 삭제다.
 실행 조회는 이미 Hermes 의 상태 문자열을 application 에 넘기지 않는다([Hermes 버전 올리기](hermes-upgrade.md) 의 「현재 실행 조회」). 끝난 결과의 상태 문자열은 application 이 읽어 취소인지 보고 실행 기록의 오류 코드로 저장한다. port 에는 그 밖에도 Hermes 에만 있는 것이 남아 있다.
 
-| port 에 남은 Hermes 전용 | 어디 | 다른 런타임에서 |
+| PR1 전 port 에 남아 있던 Hermes 전용 | 어디 | 다른 런타임에서 |
 | --- | --- | --- |
 | 호출마다 넘기는 `apiBaseUrl` 과 `profileName` | 모든 메서드 | 런타임마다 격리 단위와 주소가 다르다. 「어느 런타임의 어느 격리 단위」 를 가리키는 값 하나로 바꿔야 한다 |
 | 사건의 `type` 이 Hermes 사건 이름 | `RunEvent` | 런타임 구현이 공통 사건으로 옮겨야 한다 |

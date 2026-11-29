@@ -4,10 +4,10 @@
 - Date: 2026-11-29
 - **decision-type**: `architecture`
 - **areas**: `connector`, `browser`
-- **현재 규칙의 원본**: [에이전트의 내 브라우저 조작 설계](../features/agent-browser/design.md), [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md), [ADR-20261121 / purchase-approval](ADR-20261121-purchase-approval.md)
+- **현재 규칙의 원본**: [플러그인 연결](../features/connector.md) 의 「플러그인 코드의 범위」, [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md), [ADR-20261121 / purchase-approval](ADR-20261121-purchase-approval.md)
 - **결정**:
   - 사이트의 화면 구조(선택자, 버튼 위치, 옵션 목록의 모양)를 플러그인 코드로 계속 맞추지 않는다(사용자 결정 2026-11-29).
-  - 화면을 찾아 다니는 일은 에이전트가 범용 「내 브라우저」 도구(`browser_page_read` 와 다음 PR 의 화면 묶음 승인 조작)로 한다. 옵션 고르기, 상품 옵션 읽기, 이력서 읽기 같은 일이 여기 든다.
+  - 화면을 찾아 다니는 일은 에이전트가 범용 「내 브라우저」 도구(`browser_page_read` 와 화면 묶음 승인 조작 `browser_page_act`)로 한다. 옵션 고르기, 상품 옵션 읽기, 이력서 읽기 같은 일이 여기 든다.
   - 플러그인 코드는 틀리면 돈이나 계정에 해가 가는 **안전 경계**만 맡는다.
     - 금액과 재고 확인
     - 구매 승인 카드

@@ -119,6 +119,7 @@ MCP 서버 이름은 `naver-blog` 다.
 ### 화면 넘기기
 
 읽기 도구(`list_drafts`, `list_categories`, `read_draft`)의 글쓰기 탭이 로그인 화면(캡차, 기기 인증 포함)으로 넘어가면 그 탭을 남기고 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code": "NAVER_BLOG_LOGIN_REQUIRED", "need": "login", "tab"}}` 로 끝난다([ADR-20261111 / connector-handoff](../adr/ADR-20261111-connector-handoff.md)). fos-ctx 가 알려 대화에 카드와 알림이 뜬다. 남긴 탭의 id 는 MCP 서버 프로세스 메모리에만 있고 다음 읽기가 새 탭을 열기 전에 닫는다.
+사람이 「직접 할게요」 로 브라우저를 쥔 동안에는 `NAVER_BLOG_BROWSER_IN_USE` 와 탭을 비울 수 있는 넘기기 `need: "human_browser"` 로 끝난다([ADR-20261116 / browser-lock](../adr/ADR-20261116-browser-lock.md)).
 넘기지 않는 것은 탭을 연 적 없는 `session_status`, 탭을 닫은 뒤 쿠키로 가린 로그인 없음, 글이 들어 있는 편집기를 남기게 되는 편집기 실패(`NAVER_BLOG_EDITOR_CHANGED`), 작업 프로세스가 탭을 갖는 저장 작업이다. 흐름과 까닭은 [사람이 도와야 하는 지점 설계](user-browser/design.md)의 「PR2 넘기기 어휘 확장과 블로그 넘기기」 가 갖는다.
 
 `autosave_check` 는 읽기 앞뒤 목록을 견준 관측값이다. 뒤 목록을 읽지 못하면 `null` 이다.
