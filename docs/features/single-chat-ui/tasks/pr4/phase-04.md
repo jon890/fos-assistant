@@ -93,6 +93,8 @@ node scripts/checks/check-file-length.mjs
 |---|---|
 | `web/src/components/browser/screen-zoom.ts` | 신규 |
 | `web/src/components/browser/screen-paste.tsx` | 신규 |
+| `web/src/components/browser/use-screen-zoom.ts` | 신규 (손가락 상태. `useScreenPointer` 의 함수 길이 경고를 늘리지 않으려 나눈다) |
+| `web/src/components/browser/screen-hold-band.tsx` | 수정 (`viewOnlyPointer` 대신 `viewOnlyPress`) |
 | `web/src/components/browser/use-screen-pointer.ts` | 수정 (두 손가락 확대와 이동) |
 | `web/src/components/browser/screen-frame.tsx` | 수정 (`transform`) |
 | `web/src/components/browser/browser-screen.tsx` | 수정 (붙여넣기와 확대 연결) |
