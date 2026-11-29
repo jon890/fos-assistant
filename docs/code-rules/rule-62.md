@@ -2,7 +2,7 @@
 
 운영 코드에 테스트 전용 인증·상태 우회를 만들지 않는다.
 
-검사: [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [리뷰](../../AGENTS.md)
 
 ## 까닭
 

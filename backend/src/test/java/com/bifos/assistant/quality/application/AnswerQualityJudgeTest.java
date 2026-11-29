@@ -265,6 +265,69 @@ class AnswerQualityJudgeTest {
 
 
     @Test
+    @DisplayName("마지막 답이 앞 답을 가리키며 시작하는 보충 글이면 보충 글로 본다")
+    void detectsSupplementLastAnswer() {
+        String full = "## 결론\n\n세 공고를 표로 비교했어요.\n\n| 회사 | 연봉 |\n| --- | --- |\n| 가 | 6천 |";
+        for (String last : List.of(
+            "추가 조사에서 연봉을 명시한 공고도 확인됐습니다. 다만 헤드헌팅 공고다.",
+            "추가로 확인된 2박 숙소 중에는 공항 가까운 호텔이 가장 유용한 후보입니다.",
+            "**추가 확인 결과**, 4인 숙소 후보가 나왔습니다.",
+            "## 추가로 확인한 선택지는 펜션과 공원이에요",
+            "한 가지 정정할 점이 있습니다. 앞서 트렁크를 527L로 적었다.",
+            "앞서 제안한 일정에 숙소를 더하면 이렇다.",
+            "이전 답변에서 확인하지 못한 은행별 금리입니다.")) {
+            assertThat(AnswerQualityJudge.supplement(List.of(full, last))).as(last).isTrue();
+        }
+    }
+
+
+    @Test
+    @DisplayName("전체를 다시 쓴 마지막 답과 답이 하나뿐인 문항은 보충 글로 보지 않는다")
+    void fullAnswersAreNotSupplements() {
+        String earlier = "맡겼어요.";
+        for (String last : List.of(
+            "결론부터 말하면, 학교 돌봄교실을 먼저 알아보세요. 앞서 말씀하신 퇴근 시간을 기준으로 골랐어요.",
+            "추천은 우리카드입니다.\n\n추가로 확인한 연회비는 아래 표에 넣었어요.",
+            "더 나은 선택은 EV5입니다.",
+            "12월 18일(금) 저녁 출발 일정으로 제주시 안에서만 움직이는 코스를 추천해요.")) {
+            assertThat(AnswerQualityJudge.supplement(List.of(earlier, last))).as(last).isFalse();
+        }
+        assertThat(AnswerQualityJudge.supplement(List.of("추가로 확인된 금리입니다."))).as("앞 답이 없다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("보충 글로 끝난 문항은 문항이 본 것을 채워도 미달이고, 출처 수는 줄이지 않고 묶음 미달 까닭을 따로 낸다")
+    void supplementFailsItemAndBundle() {
+        String full = "세 공고를 표로 비교했어요.\n\n## 출처\n- [공고](https://example.org/a)";
+        String last = "추가 조사에서 연봉을 명시한 공고도 확인됐습니다.\n\n## 출처\n- [공고](https://example.org/b)";
+        AnswerScore score = AnswerQualityJudge.score("sources", List.of(full, last), NOON,
+            Map.of("https://example.org/a", LinkState.OPEN, "https://example.org/b", LinkState.OPEN), List.of());
+        assertThat(score.passed()).as("출처는 채웠다").isTrue();
+        assertThat(score.supplement()).isTrue();
+        assertThat(AnswerQualityJudge.failures(score)).containsExactly(AnswerQualityJudge.SUPPLEMENT_ANSWER);
+        AnswerScore both = AnswerQualityJudge.score("sources", List.of("맡겼어요.", "추가로 확인된 금리입니다."), NOON, Map.of(), List.of());
+        assertThat(AnswerQualityJudge.failures(both)).containsExactly(AnswerQualityJudge.MISSING_SOURCE, AnswerQualityJudge.SUPPLEMENT_ANSWER);
+
+        List<ItemResult> items = sourceItems(17, 17);
+        items.set(0, item("q0", score));
+        BundleResult result = AnswerQualityJudge.bundleResult(bundle(sourceChecks(17)), items);
+        assertThat(result.status()).isEqualTo("FAILED");
+        assertThat(result.answer().sourcePassed()).as("보충 글로만 미달인 문항은 출처 통과로 센다").isEqualTo(17);
+        assertThat(result.answer().reasons()).containsExactly(AnswerQualityJudge.SUPPLEMENT_ANSWER);
+        assertThat(result.passed()).isEqualTo(16);
+    }
+
+
+    @Test
+    @DisplayName("보충 글 칸이 없던 옛 기록은 보충 글로 보지 않는다")
+    void oldScoresWithoutSupplementPass() {
+        AnswerScore old = new AnswerScore("sources", true, 1, 1, 0, 0, new FormatCheck(null, 0, 0, 0), null);
+        assertThat(AnswerQualityJudge.failures(old)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("출처 문항 열일곱 중 열다섯이면 규칙 기준을 넘어 사람 비교 대기이고 열넷이면 미달이다")
     void sourceRatio() {
         assertThat(fullSet(15, 9, 1).status()).isEqualTo(AnswerQualityJudge.PENDING_COMPARE);
@@ -281,8 +344,8 @@ class AnswerQualityJudgeTest {
         assertThat(fullSet(17, 9, 1).status()).isEqualTo(AnswerQualityJudge.PENDING_COMPARE);
         assertThat(fullSet(17, 8, 2).answer().reasons()).containsExactly(AnswerQualityJudge.CLOSED_LINKS);
         List<ItemResult> items = sourceItems(17, 17);
-        items.set(0, item("q0", new AnswerScore("sources", true, 10, 9, 1, 0, new FormatCheck(null, 0, 0, 0))));
-        items.set(1, item("q1", new AnswerScore("sources", true, 5, 0, 0, 5, new FormatCheck(null, 0, 0, 0))));
+        items.set(0, item("q0", new AnswerScore("sources", true, 10, 9, 1, 0, new FormatCheck(null, 0, 0, 0), false)));
+        items.set(1, item("q1", new AnswerScore("sources", true, 5, 0, 0, 5, new FormatCheck(null, 0, 0, 0), false)));
         BundleResult result = AnswerQualityJudge.bundleResult(bundle(sourceChecks(17)), items);
         assertThat(result.status()).isEqualTo(AnswerQualityJudge.PENDING_COMPARE);
         assertThat(List.of(result.answer().openLinks(), result.answer().checkedLinks(), result.answer().unknownLinks())).containsExactly(9, 10, 5);
@@ -341,7 +404,7 @@ class AnswerQualityJudgeTest {
     /** 출처 문항 열일곱, 첫 문항에 열린 링크와 닫힌 링크를 둔 묶음 결과다. */
     private static BundleResult fullSet(int sourcePassed, int open, int closed) {
         List<ItemResult> items = sourceItems(sourcePassed, 17);
-        items.set(0, item("q0", new AnswerScore("sources", true, open + closed, open, closed, 0, new FormatCheck(null, 0, 0, 0))));
+        items.set(0, item("q0", new AnswerScore("sources", true, open + closed, open, closed, 0, new FormatCheck(null, 0, 0, 0), false)));
         return AnswerQualityJudge.bundleResult(bundle(sourceChecks(17)), items);
     }
 
@@ -355,15 +418,16 @@ class AnswerQualityJudgeTest {
         List<ItemResult> items = new ArrayList<>();
         for (int index = 0; index < total; index++) {
             boolean ok = index < passed;
-            items.add(item("q" + index, new AnswerScore("sources", ok, ok ? 1 : 0, 0, 0, 0, new FormatCheck(null, 0, 0, 0))));
+            items.add(item("q" + index, new AnswerScore("sources", ok, ok ? 1 : 0, 0, 0, 0, new FormatCheck(null, 0, 0, 0), false)));
         }
         return items;
     }
 
 
     private static ItemResult item(String id, AnswerScore score) {
-        return new ItemResult("answer-quality", id, score.passed() ? EvalItemStatus.PASSED : EvalItemStatus.FAILED, score.passed() ? null : "RULES",
-            AnswerQualityJudge.failures(score), 0, NOON, 1L, null, List.of(), true, List.of(), score);
+        List<String> failures = AnswerQualityJudge.failures(score);
+        return new ItemResult("answer-quality", id, failures.isEmpty() ? EvalItemStatus.PASSED : EvalItemStatus.FAILED, failures.isEmpty() ? null : "RULES",
+            failures, 0, NOON, 1L, null, List.of(), true, List.of(), score);
     }
 
 

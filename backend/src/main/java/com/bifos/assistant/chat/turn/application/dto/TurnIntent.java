@@ -26,8 +26,19 @@ public sealed interface TurnIntent {
         + "사용자가 받아들인 기억과 외부 결과가 어긋나면 기억을 고치지 말고, 바꿀 것이 있으면 사용자에게 묻는다. "
         + "신선도가 오래됨인 결과는 지금 상태와 다를 수 있다고 알린다.";
 
+    /**
+     * 결과를 전하는 두 지시가 함께 넣는 글이다. 사용자가 마지막에 읽는 답이 앞 답에 덧붙인 보충 글이 되지 않게 한다(answer-quality 스펙 DECISION44).
+     *
+     * <p>비서가 먼저 답한 뒤 맡긴 일이 끝나면 이 turn 의 답이 대화의 마지막 답이 된다. 앞 답의 표와 금액 근거를 다시 넣게 해 이 답만 읽어도 되게 한다.
+     */
+    String FULL_ANSWER_RULE = "맡긴 일의 결과가 앞 답이 답한 질문에 대한 것이면 앞 답에 덧붙이는 보충 글을 쓰지 않는다. "
+        + "이 답이 사용자가 마지막에 읽는 답이므로, 앞 답과 이 결과를 합쳐 질문 전체에 대한 답을 처음부터 다시 쓴다. "
+        + "앞 답의 표, 금액과 그 근거, 일정, 추천, 출처 목록을 이 결과로 고쳐 다시 넣는다. "
+        + "「추가로 확인한」, 「앞서 제안한」 처럼 앞 답을 가리키는 말로 시작하지 않는다. ";
+
     String DELEGATION_RESULTS_INSTRUCTION = "맡긴 일의 결과가 도착했다. 결과를 사용자에게 정리해 전하고, 이어서 할 일이 있으면 진행한다. "
         + "아직 끝나지 않은 맡긴 일은 기다리지 말고 답을 마친다. "
+        + FULL_ANSWER_RULE
         + RESULT_HANDLING_RULES;
 
     /**
@@ -38,6 +49,7 @@ public sealed interface TurnIntent {
      */
     String DELIVERY_RETRY_INSTRUCTION = "앞서 정리하지 못한 맡긴 일의 결과를 다시 전한다. 결과를 사용자에게 정리해 전하고 답을 마친다. "
         + "이 결과 때문에 일을 새로 맡기거나 같은 도구를 다시 부르지 않는다. "
+        + FULL_ANSWER_RULE
         + RESULT_HANDLING_RULES;
 
     String SCHEDULED_INSTRUCTION = "예약 작업으로 연 turn 이다. 이 작업의 시각과 주기는 이미 등록되어 있으니 같은 작업을 다시 만들지 않는다. "

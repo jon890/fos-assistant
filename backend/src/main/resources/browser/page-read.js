@@ -24,7 +24,17 @@
     const style = getComputedStyle(el);
     return style.visibility !== "hidden" && style.display !== "none";
   };
-  const clip = (value) => (value || "").replace(/\s+/g, " ").trim().slice(0, MAX_LABEL);
+  // 글을 max 자(UTF-16 단위)까지 자른다. 이모지 같은 서로게이트 쌍이 상한에 걸리면 그 쌍 앞에서 자르고, 짝 없는 서로게이트는 U+FFFD 로
+  // 바꾼다. 짝 없는 서로게이트가 도구 답 JSON 에 들어가면 Hermes 가 해석하지 못한다. 서버(PageReadScript.clip)도 같은 규칙으로 자른다
+  const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+  const cut = (value, max) => {
+    // 상한 뒤는 버리므로 먼저 줄여 긴 본문 전체를 훑지 않는다. 그 자리에서 갈린 반쪽은 max 칸에 남아 함께 버려진다
+    const text = String(value).slice(0, max + 1).replace(LONE_SURROGATE, "\uFFFD");
+    if (text.length <= max) return text;
+    const code = text.charCodeAt(max - 1);
+    return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
+  };
+  const clip = (value) => cut((value || "").replace(/\s+/g, " ").trim(), MAX_LABEL);
   const kindOf = (el) => {
     const tag = el.tagName.toLowerCase();
     if (el.isContentEditable && !["input", "textarea", "select"].includes(tag)) return "editor";
@@ -80,7 +90,7 @@
     const kind = kindOf(el);
     const label = labelOf(el, kind);
     const row = { ref: "e" + (elements.length + 1), kind, label };
-    if (kind === "input") row.input_type = (el.getAttribute("type") || "text").toLowerCase().slice(0, 20);
+    if (kind === "input") row.input_type = cut((el.getAttribute("type") || "text").toLowerCase(), 20);
     if (el.disabled) row.disabled = true;
     if (el.readOnly) row.readonly = true;
     // 링크의 목적지다. 서버가 막는 사이트인지 보고 모델에는 주지 않는다
@@ -155,8 +165,8 @@
     frames,
     frames_truncated: framesTruncated,
     url: location.href,
-    title: (document.title || "").slice(0, 300),
-    text: raw.slice(0, MAX_TEXT),
+    title: cut(document.title || "", 300),
+    text: cut(raw, MAX_TEXT),
     text_truncated: raw.length > MAX_TEXT,
     elements,
     elements_truncated: more,

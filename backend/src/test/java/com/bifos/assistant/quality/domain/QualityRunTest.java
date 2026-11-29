@@ -138,6 +138,21 @@ class QualityRunTest {
 
 
     @Test
+    @DisplayName("문항 점수의 보충 글 칸은 저장했다 읽어도 남고, 그 칸이 없던 옛 결과는 null 로 읽힌다")
+    void supplementSurvivesJsonAndDefaultsToNull() {
+        EvalResult.AnswerScore score = new EvalResult.AnswerScore("sources", true, 1, 1, 0, 0, new EvalResult.FormatCheck(true, 0, 0, 0), true);
+        EvalResult.ItemResult item = new EvalResult.ItemResult("answer-hard", "research-ai-jobs", EvalItemStatus.FAILED, "RULES",
+            List.of("SUPPLEMENT_ANSWER"), 0, START, 32L, null, List.of(), true, List.of(), score);
+        String json = EvalResult.write(EvalResult.started(null, List.of("answer-hard")).withItem(item));
+        String old = json.replace(",\"supplement\":true", "");
+
+        assertThat(EvalResult.read(json).items().getFirst().answer().supplement()).isTrue();
+        assertThat(old).doesNotContain("supplement");
+        assertThat(EvalResult.read(old).items().getFirst().answer().supplement()).isNull();
+    }
+
+
+    @Test
     @DisplayName("평가 줄은 고른 문항 수를 그대로 두고 결과를 바꿔 적으며, 배포 뒤 확인 메서드는 거절한다")
     void evalRunKeepsItemCountAndRejectsDeployCheckMethods() {
         QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 7L, 5, EvalResult.started("MEDIUM", List.of("service-concepts")), START);
