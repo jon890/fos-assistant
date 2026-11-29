@@ -2,11 +2,14 @@
 // 코드 규칙: rule-50. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 // main 에 없던 SQL 은 UTC 시각 버전을 쓴다. 기존 파일의 체크섬 검사는 별도로 유지한다.
 import { execFileSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
+import { missingMigrationComments } from "./migration-comments.mjs";
 
 const directory = "backend/src/main/resources/db/migration";
-const base = process.argv[2] ?? "origin/main";
+const args = process.argv.slice(2);
+const checkComments = args.includes("--check-comments");
+const [base = "origin/main"] = args.filter((arg) => arg !== "--check-comments");
 
 try {
   const existing = new Set(
@@ -44,6 +47,11 @@ try {
       errors.push(`올바른 UTC 날짜와 시각이 아니다: ${file}`);
     } else if (instant.getTime() > latest) {
       errors.push(`시각이 지금보다 1일 넘게 미래다: ${file}`);
+    }
+    if (checkComments) {
+      for (const object of missingMigrationComments(readFileSync(file, "utf8"))) {
+        errors.push("COMMENT 누락: " + file + " (" + object + ")");
+      }
     }
   }
   if (errors.length) throw new Error(errors.join("\n"));
