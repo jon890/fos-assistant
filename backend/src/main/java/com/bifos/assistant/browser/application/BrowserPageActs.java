@@ -88,11 +88,12 @@ public class BrowserPageActs {
                 taken.set(true);
                 connection.close();
             })) {
-            long context = BrowserTabControl.isolatedContext(connection);
             for (PageStep step : steps) {
                 if (taken.get() || holds.held(userId)) {
                     return new PageActResult(PageActStatus.TAKEN_OVER, done);
                 }
+                // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 단계마다 새로 만든다
+                long context = BrowserTabControl.isolatedContext(connection);
                 PageRead now = BrowserTabControl.readOn(connection, context, page.url());
                 Optional<Map<String, Object>> element = now.element(step.ref());
                 if (now.status() != PageReadStatus.OK || !now.screen().equals(screen) || element.isEmpty()
@@ -107,10 +108,19 @@ public class BrowserPageActs {
             if (taken.get() || holds.held(userId)) {
                 return new PageActResult(PageActStatus.TAKEN_OVER, done);
             }
+            if (stop && steps.isEmpty() && !screen.equals(
+                BrowserTabControl.readOn(connection, BrowserTabControl.isolatedContext(connection), page.url()).screen())) {
+                // 넘기기만 하는 카드도 승인 때 화면인지 본다
+                return new PageActResult(PageActStatus.SCREEN_CHANGED, 0);
+            }
             return new PageActResult(stop ? PageActStatus.HANDED_OFF : PageActStatus.DONE, done);
         } catch (CompletionException | IllegalStateException ex) {
             if (taken.get()) {
                 return new PageActResult(PageActStatus.TAKEN_OVER, done);
+            }
+            if (done > 0) {
+                // 앞 단계가 페이지를 옮겨 다음 단계의 화면을 읽지 못했다. 한 것까지 알리고 남은 단계를 멈춘다
+                return new PageActResult(PageActStatus.STOPPED, done);
             }
             throw new IllegalStateException("page act failed", ex);
         }

@@ -38,8 +38,8 @@ final class McpBrowserActPlan {
             if (humanOnly && i < steps.size() - 1) {
                 return refuse("human_only_not_last", "사람만 할 단추(human_only)는 마지막 단계로만 둔다. 그 앞에서 멈추고 사람에게 넘긴다.");
             }
-            if (Boolean.TRUE.equals(element.get().get("disabled")) || step.type() && !typable(element.get())) {
-                return refuse("invalid_step", (i + 1) + "번째 단계를 할 수 없는 요소다. 글자는 입력 칸과 편집기에만 넣고, 눌리지 않는 요소는 누르지 않는다.");
+            if (step.type() && !typable(element.get())) {
+                return refuse("invalid_step", (i + 1) + "번째 단계를 할 수 없는 요소다. 글자는 입력 칸과 편집기에만 넣는다.");
             }
         }
         return Optional.empty();

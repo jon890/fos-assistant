@@ -64,11 +64,6 @@ class BrowserTabRequester implements BrowserTabRequests {
 
     @Override
     public Map<String, Object> requestAct(CurrentUser user, Long originExecutionId, BrowserActRequest request) {
-        List<String> texts = request.steps().stream().filter(row -> row.step().type()).map(row -> row.step().text()).toList();
-        if (ToolDetailRedactor.hidesArguments(JSON.writeValueAsString(Map.of("texts", texts)))) {
-            return result(TEXT_NOT_DISPLAYABLE, "넣을 글의 일부가 카드에서 가려져 사용자가 다 볼 수 없어 카드를 띄우지 않았다. 넣지 않았다고 알리고, "
-                + "그 칸은 사용자가 직접 채우도록 안내한다.");
-        }
         List<Map<String, Object>> plan = request.steps().stream().map(row -> {
             Map<String, Object> step = new LinkedHashMap<>();
             step.put("ref", row.step().ref());
@@ -82,7 +77,7 @@ class BrowserTabRequester implements BrowserTabRequests {
         for (BrowserActRequest.Step row : request.steps()) {
             String label = clean(row.label(), row.step().type() ? "(이름 없는 칸)" : "(이름 없는 단추)");
             lines.add((lines.size() + 1) + ". " + (row.step().type()
-                ? "「" + label + "」 에 「" + row.step().text() + "」 넣기"
+                ? "「" + label + "」 에 「" + shown(row.step().text()) + "」 넣기"
                 : "「" + label + "」 누르기"));
         }
         if (!lines.isEmpty()) {
@@ -91,6 +86,11 @@ class BrowserTabRequester implements BrowserTabRequests {
         if (request.stopLabel() != null) {
             args.put("stop", "「" + clean(request.stopLabel(), "(이름 없는 단추)") + "」 는 누르지 않고 멈춰서 직접 하시도록 넘겨 드려요");
             args.put("stop_at", "true");
+        }
+        // 카드에 보일 칸이 가림에 걸리면 사람이 다 보지 못하므로 띄우지 않는다
+        if (ToolDetailRedactor.hidesArguments(JSON.writeValueAsString(args))) {
+            return result(TEXT_NOT_DISPLAYABLE, "카드에 보일 글(넣을 글이나 화면의 이름)의 일부가 가려져 사용자가 다 볼 수 없어 카드를 띄우지 않았다. "
+                + "넣지 않았다고 알리고, 그 칸은 사용자가 직접 채우도록 안내한다.");
         }
         args.put("tab_id", request.tabId());
         args.put("screen", request.screen());
@@ -112,6 +112,12 @@ class BrowserTabRequester implements BrowserTabRequests {
     /** 카드의 한 줄이다. 사이트는 서버가 주소에서 꺼낸 호스트다. 제목은 페이지가 정한 글이라 사이트와 함께 보인다. */
     static String line(CdpTarget tab) {
         return clean(tab.title(), "(제목 없음)") + " · " + host(tab.url());
+    }
+
+
+    /** 카드 줄에 보일 넣을 글이다. 글 안의 줄바꿈이 단계 번호 줄처럼 보이지 않게 줄마다 「⏎ 」 를 붙인다. */
+    private static String shown(String text) {
+        return text.replaceAll("\\r\\n|\\r|\\n", "\n   ⏎ ");
     }
 
 

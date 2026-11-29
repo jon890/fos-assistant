@@ -9,6 +9,8 @@
   const MAX_ELEMENTS = __MAX_ELEMENTS__;
   const MAX_LABEL = 80;
   const SECRET_AUTOCOMPLETE = /current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp/i;
+  // 이름으로 보는 비밀 칸이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
+  const SECRET_LABEL = /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
   const REASONS = [
     ["payment", /결제|구매|주문|송금|이체|충전|checkout|\bpay\b|buy|purchase|place order/i],
     ["publish", /게시|발행|등록|전송|보내기|제출|신청하기|올리기|submit|send|post|publish/i],
@@ -47,10 +49,11 @@
   const reasonOf = (el, kind, label) => {
     if (kind === "input") {
       const type = (el.getAttribute("type") || "").toLowerCase();
-      if (type === "password" || SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "")) return "secret";
+      if (type === "password" || SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "") || SECRET_LABEL.test(label)) return "secret";
       return null;
     }
-    if (kind !== "button") return null;
+    // 결제·삭제처럼 보이는 링크도 단추처럼 본다. 국내 사이트는 링크로 만든 단추가 흔하다
+    if (kind !== "button" && kind !== "link") return null;
     for (const [reason, pattern] of REASONS) {
       if (pattern.test(label)) return reason;
     }

@@ -173,6 +173,41 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("앞 단계가 페이지를 옮겨 다음 화면을 읽지 못하면 한 것까지 알리고 멈춘다. 넘기기만 하는 카드도 화면이 다르면 넘기지 않는다")
+    void stopsAfterNavigationAndChecksStopOnlyCard() {
+        cdp.onSend = () -> {
+            FakeCdp.Sent last = cdp.sent.getLast();
+            if ("Runtime.evaluate".equals(last.method())) {
+                boolean command = String.valueOf(last.params().get("expression")).contains("\"op\":");
+                cdp.responses.put("Runtime.evaluate", command ? OK : readValue);
+                if (command) {
+                    cdp.failMethod = "Page.getFrameTree";
+                }
+            }
+        };
+
+        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS), List.of(PageStep.click("e2"), PageStep.type("e1", "홍길동")), false))
+            .isEqualTo(new PageActResult(PageActStatus.STOPPED, 1));
+
+        cdp.failMethod = null;
+        cdp.onSend = () -> {
+        };
+        cdp.responses.put("Runtime.evaluate", read(ELEMENTS.replace("신청하기", "확인")));
+        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS), List.of(), true).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        cdp.responses.put("Runtime.evaluate", read(ELEMENTS));
+        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS), List.of(), true).status()).isEqualTo(PageActStatus.HANDED_OFF);
+    }
+
+
+    @Test
+    @DisplayName("꺼짐과 입력 종류가 바뀌는 것만으로는 화면 지문이 바뀌지 않는다")
+    void screenIgnoresDisabledAndInputType() {
+        assertThat(screen(ELEMENTS.replace("{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"다음\"}",
+            "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"다음\",\"disabled\":true}"))).isEqualTo(screen(ELEMENTS));
+    }
+
+
+    @Test
     @DisplayName("사람이 쥐고 있으면 붙지 않고, 목록에 없는 탭과 막는 사이트에는 붙지 않는다")
     void refusesHeldUnknownAndBlocked() {
         when(holds.held(OWNER)).thenReturn(true);

@@ -44,10 +44,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +56,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -355,26 +354,43 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("화면 조작이 사람 몫 단추 앞에서 멈춘 넘기기는 그 대화의 카드로 보이고, 그 탭을 목록에서 지키며, 「다 했어요」 로 이어 간다")
-    void handedOffActShowsCardAndKeepsTab() throws Exception {
+    @DisplayName("화면 조작 카드를 승인하면 글자를 넣고 사람 몫 단추 앞에서 멈춰, 넘기기 카드와 알림을 내고 그 탭을 지키며 「다 했어요」 로 이어 가고 알림을 읽음으로 바꾼다")
+    void approvedActTypesAndHandsOff() throws Exception {
         turnOn(dad);
-        var request = approvals.request(current(dad), run.id(), ControlPlaneActions.BROWSER_PAGE_ACT, "t",
-            Map.of("page", "신청서 · booking.example.com", "tab_id", "TAB1", "screen", "S1", "plan", "[]", "stop_at", "true"));
-        ConnectorAction card = actions.findByPublicId(request.actionId()).orElseThrow();
-        jdbc.update("UPDATE connector_action SET handoff_need = ?, handoff_tab = ?, handoff_at = ? WHERE id = ?",
-            HandoffNeed.HUMAN_STEP.name(), "TAB1", Timestamp.from(Instant.now()), card.id());
+        cdp.pageRead = """
+            {"result":{"value":{"url":"https://mail.example.com/inbox","title":"메일 쓰기","text":"본문","elements":[
+            {"ref":"e1","kind":"input","label":"제목","input_type":"text"},
+            {"ref":"e2","kind":"button","label":"보내기","human_only":true,"reason":"publish"}]}}}""";
+        ObjectNode arguments = act("TAB1", "e1", "type", "안녕하세요");
+        ((ArrayNode)arguments.get("steps")).addObject().put("ref", "e2").put("action", "click");
 
-        var open = handoffs.open(current(dad), conversation.id());
-        assertThat(open).singleElement().satisfies(view -> {
-            assertThat(view.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
-            assertThat(view.connectorTitle()).isEqualTo(ControlPlaneActions.TITLE);
-            assertThat(view.tab()).isEqualTo("TAB1");
+        JsonNode requested = call("browser_page_act", arguments);
+
+        assertThat(isError(requested)).as(text(requested)).isFalse();
+        assertThat(cdp.inserted).isEmpty();
+        var view = actionService.listForConversation(current(dad), conversation.id()).getFirst();
+        assertThat(view.title()).isEqualTo("브라우저 화면 조작");
+        assertThat(view.argsJson()).contains("「제목」 에 「안녕하세요」 넣기", "「보내기」").doesNotContain("\"plan\"", "\"screen\"");
+        ConnectorAction card = actions.findAll().getFirst();
+
+        var approved = actionService.approve(current(dad), card.publicId(), null, false);
+
+        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(cdp.inserted).containsExactly("안녕하세요");
+        assertThat(notices()).last().asString().contains("1개").doesNotContain("안녕하세요");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
+            assertThat(open.connectorTitle()).isEqualTo(ControlPlaneActions.TITLE);
+            assertThat(open.tab()).isEqualTo("TAB1");
         });
+        String unread = "SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED' AND source_public_id = ? AND read_at IS NULL";
+        assertThat(jdbc.queryForObject(unread, Integer.class, card.publicId())).isEqualTo(1);
         assertThat(text(call("browser_tabs", json.createObjectNode()))).doesNotContain("TAB1").contains("TAB2");
 
         cdp.pages.removeIf(page -> page.id().equals("TAB1"));
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
             .isEqualTo(HandoffCloseResult.CONTINUE);
+        assertThat(jdbc.queryForObject(unread, Integer.class, card.publicId())).isZero();
     }
 
 

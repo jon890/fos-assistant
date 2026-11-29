@@ -123,11 +123,14 @@ final class PageReadScript {
 
 
     /**
-     * 화면 지문이다. 식이 돈 주소와 옮긴 요소 목록(번호, 종류, 이름, 사람만 할 판정)의 SHA-256 이다. 본문과 입력값은 넣지 않아, 글자를 넣어도
-     * 바뀌지 않고 칸이나 단추가 생기거나 바뀌면 바뀐다(「PR3 화면 묶음 조작」).
+     * 화면 지문이다. 식이 돈 주소와 옮긴 요소마다 번호, 종류, 이름, 사람만 할 판정의 SHA-256 이다. 본문, 입력값, 꺼짐은 넣지 않아, 글자를 넣거나
+     * 그 때문에 단추가 켜져도 바뀌지 않고 칸이나 단추가 생기거나 이름이 바뀌면 바뀐다(「PR3 화면 묶음 조작」).
      */
     static String screen(String url, List<Map<String, Object>> elements) {
-        return Sha256.hex(url + "\n" + JSON.writeValueAsString(elements));
+        List<List<Object>> rows = elements.stream()
+            .map(element -> List.of(element.get("ref"), element.get("kind"), element.get("label"), element.containsKey("human_only")))
+            .toList();
+        return Sha256.hex(url + "\n" + JSON.writeValueAsString(rows));
     }
 
 
