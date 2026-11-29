@@ -33,6 +33,7 @@ export function AttachMenu({
 }) {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const interactedOutside = useRef(false);
   // 서버 그림과 hydration 동안은 포인터를 모르므로(null) 카메라를 그리지 않는다.
   const coarse = useMediaQuery("(pointer: coarse)") === true;
   return (
@@ -78,10 +79,16 @@ export function AttachMenu({
           side="top"
           align="start"
           className="w-auto"
+          onInteractOutside={() => {
+            interactedOutside.current = true;
+          }}
           onCloseAutoFocus={(event) => {
-            // Radix 의 기본 되돌리기는 Tooltip 을 열어 다음 Esc 를 풀이가 가져간다. 직접 되돌린다.
+            // Radix 의 기본 되돌리기는 Tooltip 을 열어 다음 Esc 를 풀이가 가져간다. 직접 되돌리되,
+            // 바깥(글 칸 등)을 눌러 닫았으면 그쪽 초점을 둔다. 휴대폰 키보드가 닫히지 않게 한다.
             event.preventDefault();
-            focusWithoutTooltip(triggerRef.current);
+            const keepFocus = interactedOutside.current;
+            interactedOutside.current = false;
+            if (!keepFocus) focusWithoutTooltip(triggerRef.current);
           }}
         >
           <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>

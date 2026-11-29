@@ -124,6 +124,21 @@ test("「＋」 메뉴의 「사진」 을 누르면 사진을 고르는 창이 
   await expect(page.getByRole("tooltip")).toHaveCount(0);
 });
 
+test("「＋」 메뉴를 연 채 글 칸을 누르면 메뉴가 닫히고 글 칸에 초점이 남는다", async ({ page }, testInfo) => {
+  await narrowOnMobile(page, testInfo);
+  await page.goto("/new");
+  await waitForStartComposer(page);
+
+  await page.getByTestId("composer-shell").getByRole("button", { name: "사진 첨부" }).click();
+  await expect(page.getByRole("menuitem", { name: "사진" })).toBeVisible();
+  const input = page.getByRole("textbox", { name: "메시지" });
+  await input.click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await input.pressSequentially("바로 쓴다");
+  await expect(input).toHaveValue("바로 쓴다");
+});
+
 test.describe("터치 기기", () => {
   test.use({ hasTouch: true });
 
