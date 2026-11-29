@@ -1,9 +1,11 @@
 package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +35,16 @@ public class TurnQuestions {
             .filter(message -> message.role() == MessageRole.USER)
             .filter(message -> Objects.equals(message.senderUserId(), userId))
             .map(ChatMessage::content);
+    }
+
+
+    /**
+     * 그 대화에 기본 대화의 옮긴 줄을 답장으로 집은 사용자 메시지가 있는가. 옮긴 줄은 다른 대화에서 사람 없이 돈 실행의 답이라 그 글이
+     * 이 대화의 입력에 들어갔다. 본문이 암호화될 수 있어 집은 줄을 읽은 뒤 머리를 본다.
+     */
+    public boolean repliedToTransfer(Long conversationId) {
+        List<Long> picked = messages.findReplyMessageIdsOf(conversationId);
+        return !picked.isEmpty() && messages.findAllById(picked).stream().anyMatch(RoomLines::isTransfer);
     }
 
 

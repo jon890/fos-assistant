@@ -48,29 +48,29 @@
 ### 5. 테스트
 
 - `backend/src/test/java/com/bifos/assistant/mcp/McpMemoryRememberToolTest.java`: 바깥 도구를 쓰지 않은 예약 turn 뒤 사람의 turn 이 바로 저장, 바깥 도구를 쓴 예약 turn 뒤에는 제안, 맡긴 결과를 전한 자동 turn 뒤에는 제안, 옮긴 줄을 답장으로 집은 대화는 `external_read` 제안.
-- `backend/src/test/java/com/bifos/assistant/proactive/CheckReportReadMarkerTest.java`(새 또는 기존 보고 테스트): 기본 대화를 읽으면 그 전에 끝난 보고가 열림.
+- `backend/src/test/java/com/bifos/assistant/proactive/ProactiveCheckStartTest.java`: 기본 대화를 읽으면 그 전에 끝난 보고가 열리고 다음 예약 살펴보기가 건너뛰지 않음.
 
 ## 검증
 
 ```bash
 java -version
-cd backend && ./gradlew test --tests 'com.bifos.assistant.mcp.McpMemoryRememberToolTest' --tests 'com.bifos.assistant.proactive.CheckReportReadMarkerTest'
+cd backend && ./gradlew test --tests 'com.bifos.assistant.mcp.McpMemoryRememberToolTest' --tests 'com.bifos.assistant.proactive.ProactiveCheckStartTest' --tests 'com.bifos.assistant.mcp.application.McpToolCatalogTest'
 ```
 
 ## 변경 파일
 
 | 파일 | 변경 |
 |---|---|
-| `backend/src/main/java/com/bifos/assistant/mcp/application/port/UnaskedRootRuns.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/task/application/ScheduledRootRuns.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/task/infra/TaskRunRepository.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/mcp/application/McpMemoryRemember.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/conversation/infra/ChatMessageRepository.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/chat/turn/application/ChatConversationQueries.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/application/TurnQuestions.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/application/port/CheckReportReads.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/chat/turn/application/ChatConversationQueries.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/McpMemoryRemember.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/port/UnaskedRootRuns.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/proactive/check/application/CheckReportReadMarker.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/proactive/check/infra/ProactiveCheckRepository.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/task/application/ScheduledRootRuns.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/task/infra/TaskRunRepository.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/mcp/McpMemoryRememberToolTest.java` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/proactive/CheckReportReadMarkerTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/mcp/application/McpToolCatalogTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/proactive/ProactiveCheckStartTest.java` | 수정 |
 | `docs/features/memory.md` | 수정 |

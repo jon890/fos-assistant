@@ -49,6 +49,11 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     List<ChatMessage> findByConversationIdAndRoleOrderByIdDesc(Long conversationId, MessageRole role, Pageable pageable);
 
 
+    /** 그 대화에서 사용자가 답장으로 집은 메시지 번호들이다. 기억 판정이 옮긴 줄을 집었는지 본다. */
+    @Query("select m.replyMessageId from ChatMessage m where m.conversationId = :conversationId and m.replyMessageId is not null")
+    List<Long> findReplyMessageIdsOf(@Param("conversationId") Long conversationId);
+
+
     /** 그 시각까지 그 대화에 저장된 메시지 가운데 그 역할이 아닌 가장 최근 메시지를 읽는다. */
     Optional<ChatMessage> findTopByConversationIdAndRoleNotAndCreatedAtLessThanEqualOrderByIdDesc(
         Long conversationId, MessageRole role, Instant createdAt);
