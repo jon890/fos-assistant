@@ -64,4 +64,28 @@ class PageReadScriptTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageNotContaining("비밀");
     }
+
+
+    @Test
+    @DisplayName("화면 지문은 본문이 바뀌어도 같고 요소 이름이 바뀌면 달라진다. 편집기 요소를 옮긴다")
+    void screenFollowsElementsOnly() {
+        String base = "{\"result\":{\"value\":{\"url\":\"https://a.example.com/\",\"text\":\"%s\",\"elements\":["
+            + "{\"ref\":\"e1\",\"kind\":\"editor\",\"label\":\"%s\"}]}}}";
+        PageRead first = PageReadScript.parse(JSON.readTree(base.formatted("초안 하나", "본문")), "a.example.com");
+        PageRead typed = PageReadScript.parse(JSON.readTree(base.formatted("초안 하나 둘", "본문")), "a.example.com");
+        PageRead renamed = PageReadScript.parse(JSON.readTree(base.formatted("초안 하나", "제목")), "a.example.com");
+
+        assertThat(first.elements()).singleElement().extracting(element -> element.get("kind")).isEqualTo("editor");
+        assertThat(typed.screen()).isEqualTo(first.screen());
+        assertThat(renamed.screen()).isNotEqualTo(first.screen());
+    }
+
+
+    @Test
+    @DisplayName("요소 하나를 다루는 식은 그 요소의 번호, 할 일, 종류, 이름을 넣고 읽기 식은 명령 없이 돈다")
+    void commandCarriesTarget() {
+        assertThat(PageReadScript.EXPRESSION).endsWith("})(null)\n").doesNotContain("__COMMAND__");
+        assertThat(PageReadScript.command("e3", "click", "button", "다음 \"단계\""))
+            .contains("({\"ref\":\"e3\",\"op\":\"click\",\"kind\":\"button\",\"label\":\"다음 \\\"단계\\\"\"})");
+    }
 }

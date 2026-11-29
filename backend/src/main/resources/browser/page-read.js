@@ -2,7 +2,9 @@
 // CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 한 번 돌고 값을 돌려준다. 페이지 스크립트가 바꿔 끼운
 // 내장 함수를 쓰지 않는다. 화면을 바꾸지 않는다. 입력 칸의 값은 읽지 않는다. 편집기(contenteditable)의 글은 보이는 글이라 읽는다.
 // 사람만 할 요소(human_only)는 비밀번호 칸과 결제·게시·전송·삭제처럼 보이는 단추다. 판정은 이 글자 규칙뿐이라 넘치게 잡는다.
-(() => {
+// command 가 있으면 읽지 않고 그 요소 하나를 다룬다(「PR3 화면 묶음 조작」). 요소를 같은 차례로 다시 세어 ref 로 찾고, 종류와 이름이
+// 승인 때와 같고 사람만 할 요소가 아닐 때만 누르거나(click) 글자를 넣을 수 있게 초점을 옮긴다(focus). 글자는 서버가 CDP 로 넣는다.
+((command) => {
   const MAX_TEXT = __MAX_TEXT__;
   const MAX_ELEMENTS = __MAX_ELEMENTS__;
   const MAX_LABEL = 80;
@@ -21,6 +23,7 @@
   const clip = (value) => (value || "").replace(/\s+/g, " ").trim().slice(0, MAX_LABEL);
   const kindOf = (el) => {
     const tag = el.tagName.toLowerCase();
+    if (el.isContentEditable && !["input", "textarea", "select"].includes(tag)) return "editor";
     if (tag === "a") return "link";
     if (tag === "input") {
       const type = (el.getAttribute("type") || "text").toLowerCase();
@@ -38,6 +41,7 @@
       return clip((byId && byId.innerText) || (wrap && wrap.innerText) || el.getAttribute("placeholder") || el.getAttribute("name"));
     }
     if (el.tagName.toLowerCase() === "input") return clip(el.value || el.getAttribute("alt"));
+    if (kind === "editor") return clip(el.getAttribute("aria-placeholder") || el.getAttribute("data-placeholder") || el.getAttribute("title"));
     return clip(el.innerText || el.getAttribute("title") || el.getAttribute("alt"));
   };
   const reasonOf = (el, kind, label) => {
@@ -52,10 +56,13 @@
     }
     return null;
   };
-  const selector = "a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option]";
+  const selector = "a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
   const elements = [];
+  const nodes = [];
   let more = false;
   for (const el of document.querySelectorAll(selector)) {
+    // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
+    if (el.isContentEditable && el.parentElement && el.parentElement.isContentEditable) continue;
     if (!visible(el)) continue;
     if (elements.length >= MAX_ELEMENTS) {
       more = true;
@@ -72,6 +79,31 @@
       row.reason = reason;
     }
     elements.push(row);
+    nodes.push(el);
+  }
+  if (command) {
+    const index = elements.findIndex((row) => row.ref === command.ref);
+    const row = elements[index];
+    const el = nodes[index];
+    if (!row || row.kind !== command.kind || row.label !== command.label || row.human_only || row.disabled) {
+      return { ok: false, url: location.href };
+    }
+    el.scrollIntoView({ block: "center", inline: "nearest" });
+    if (command.op === "click") {
+      el.click();
+      return { ok: true, url: location.href };
+    }
+    el.focus();
+    if (row.kind === "editor") {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    } else if (typeof el.select === "function") {
+      el.select();
+    }
+    return { ok: document.activeElement === el, url: location.href };
   }
   const raw = ((document.body && document.body.innerText) || "").replace(/\n{3,}/g, "\n\n").trim();
   return {
@@ -82,4 +114,4 @@
     elements,
     elements_truncated: more,
   };
-})()
+})(__COMMAND__)

@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.dto.TabCloseResult;
 import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
@@ -14,7 +15,6 @@ import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
-import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.error.ApiException;
@@ -36,6 +36,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 에이전트가 그 사용자의 「내 브라우저」 에서 탭을 보고 열고 닫는다(docs/features/agent-browser/design.md 의 「PR1 도구」).
@@ -67,11 +68,6 @@ public class BrowserTabControl {
     private final BrowserUsage usage;
 
 
-    /** 켜져 있는 브라우저와 그 CDP 주소다. */
-    private record Running(UserBrowser browser, URI cdp) {
-    }
-
-
     /** 그 주소의 지문이다. 승인 카드와 실행이 같은 값을 쓴다. */
     public static String urlHash(String url) {
         return Sha256.hex(url == null ? "" : url);
@@ -80,7 +76,7 @@ public class BrowserTabControl {
 
     /** 사람이 쓰는 탭 목록이다. 브라우저가 꺼져 있으면 켜지 않고 빈 목록이다. */
     public BrowserTabs list(Long userId) {
-        Optional<Running> running = running(userId);
+        Optional<RunningBrowser> running = running(userId);
         if (running.isEmpty()) {
             return new BrowserTabs(false, List.of());
         }
@@ -124,7 +120,7 @@ public class BrowserTabControl {
      */
     public PageRead read(Long userId, String tabId) {
         requireNotHeld(userId);
-        Optional<Running> running = running(userId);
+        Optional<RunningBrowser> running = running(userId);
         if (running.isEmpty()) {
             return PageRead.failed(PageReadStatus.BROWSER_STOPPED);
         }
@@ -143,16 +139,7 @@ public class BrowserTabControl {
             try (CdpConnection connection = connector.connect(cdp, tabId, event -> {
             }, () -> {
             })) {
-                // 격리된 실행 공간에서 돌려 페이지 스크립트가 바꿔 끼운 내장 함수가 사람만 할 요소의 판정을 지우지 못하게 한다
-                String frame = connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame").path("id").asString("");
-                long context = connection.send("Page.createIsolatedWorld", Map.of("frameId", frame, "worldName", "fos-page-read"))
-                    .join().path("executionContextId").asLong(0);
-                if (frame.isEmpty() || context == 0) {
-                    throw new IllegalStateException("page read context missing");
-                }
-                read = PageReadScript.parse(connection.send("Runtime.evaluate",
-                    Map.of("expression", PageReadScript.EXPRESSION, "returnByValue", true, "contextId", context)).join(),
-                    BlockedSites.host(page.get().url()), BrowserTabControl::readableAddress);
+                read = readOn(connection, isolatedContext(connection), page.get().url());
             } catch (CompletionException ex) {
                 throw new IllegalStateException("page read failed", ex);
             }
@@ -172,7 +159,7 @@ public class BrowserTabControl {
      */
     public TabCloseResult close(Long userId, List<TabRef> refs) {
         requireNotHeld(userId);
-        Optional<Running> running = running(userId);
+        Optional<RunningBrowser> running = running(userId);
         if (running.isEmpty()) {
             return new TabCloseResult(0, refs.size());
         }
@@ -200,15 +187,44 @@ public class BrowserTabControl {
     }
 
 
-    private Optional<Running> running(Long userId) {
+    /**
+     * 격리된 실행 공간을 만들고 그 번호를 돌려준다. 페이지 스크립트가 바꿔 끼운 내장 함수가 사람만 할 요소의 판정을 지우지 못하게 한다.
+     *
+     * @throws IllegalStateException 공간을 만들지 못했다
+     */
+    static long isolatedContext(CdpConnection connection) {
+        String frame = connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame").path("id").asString("");
+        long context = connection.send("Page.createIsolatedWorld", Map.of("frameId", frame, "worldName", "fos-page-read"))
+            .join().path("executionContextId").asLong(0);
+        if (frame.isEmpty() || context == 0) {
+            throw new IllegalStateException("page read context missing");
+        }
+        return context;
+    }
+
+
+    /** 그 공간에서 읽기 식을 한 번 돌린다. 식이 돈 주소가 읽어도 되는 주소가 아니면 {@link PageReadStatus#PAGE_CHANGED} 다. */
+    static PageRead readOn(CdpConnection connection, long context, String url) {
+        return PageReadScript.parse(evaluate(connection, context, PageReadScript.EXPRESSION), BlockedSites.host(url),
+            BrowserTabControl::readableAddress);
+    }
+
+
+    /** 그 공간에서 식 하나를 돌리고 CDP 의 답을 그대로 돌려준다. */
+    static JsonNode evaluate(CdpConnection connection, long context, String expression) {
+        return connection.send("Runtime.evaluate", Map.of("expression", expression, "returnByValue", true, "contextId", context)).join();
+    }
+
+
+    Optional<RunningBrowser> running(Long userId) {
         return repository.findByUserId(userId)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
-            .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new Running(browser, cdp)));
+            .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp)));
     }
 
 
     /** 에이전트가 쥔 탭과 지킬 탭이다. 지킬 탭을 판정하지 못하면 그 탭을 지킨다. */
-    private Set<String> blocked(Long userId, Running running, List<CdpTarget> pages) {
+    Set<String> blocked(Long userId, RunningBrowser running, List<CdpTarget> pages) {
         Set<String> blocked = new HashSet<>(agentTabs.agentTabs(running.browser().id(), running.cdp(), pages));
         for (CdpTarget page : pages) {
             if (blocked.contains(page.id())) {
@@ -235,7 +251,7 @@ public class BrowserTabControl {
 
 
     /** 읽어도 되는 주소인가. 공개 웹 주소이고 막는 사이트가 아니다. */
-    private static boolean readableAddress(String url) {
+    static boolean readableAddress(String url) {
         try {
             requireWebAddress(url);
         } catch (IllegalArgumentException ex) {
