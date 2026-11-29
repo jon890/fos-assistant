@@ -300,15 +300,15 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | `agent_id` | 만들 때의 기본 비서. 발화 때 다시 기본 비서를 찾는다 |
 | `notify` | `NEVER`. 브리핑 푸시는 아래 `MORNING_BRIEFING` 이 따로 만든다 |
 
-사용자당 하나는 생성 열 `briefing_owner_user_id`(`kind = BRIEFING` 일 때만 주인 번호)와 그 유일 색인으로 지킨다. 매일 깨우기의 `check_owner_user_id` 와 같은 방식이다. 생성 열과 유일 색인은 MySQL 과 H2 의 문법이 달라 매일 깨우기의 생성 열을 만든 Java 마이그레이션(`V77__ProactiveScheduleTask`)처럼 Java 마이그레이션 하나로 만들고, 컬럼 주석 파일(`db/comments/*.tsv`)도 고친다.
+사용자당 하나는 생성 열 `briefing_owner_user_id`(`kind = BRIEFING` 일 때만 주인 번호)와 그 유일 색인으로 지킨다. 매일 깨우기의 `check_owner_user_id` 와 같은 방식이다. 생성 열과 유일 색인은 MySQL 과 H2 의 문법이 달라 매일 깨우기의 생성 열을 만든 Java 마이그레이션(`V77__ProactiveScheduleTask`)처럼 Java 마이그레이션 하나(`V20261105074450__BriefingTask`)로 만든다. 칸 설명은 그 마이그레이션이 MySQL 의 칸 정의 `COMMENT` 와 H2 의 `COMMENT ON COLUMN` 으로 단다. 이미 적용된 컬럼 주석 파일은 고치지 않는다.
 작업 수 상한과 일반 작업 목록, 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`)에서 뺀다(spec DECISION39).
 
 `BriefingSchedules.ensure(user)` 가 줄이 없을 때만 켜짐 07:00 줄을 만든다. 부르는 곳은 둘이다.
 
 | 때 | 대상 |
 | --- | --- |
-| 첫 로그인 | 그 사용자. `task` 가 `user` 의 port `FirstSignInListener` 를 구현하고 기본 비서를 만드는 구현(`FirstAgentCreator`) 뒤에 돈다. 사용자 저장과 같은 트랜잭션이라 실패가 로그인을 막지 않게, 커밋 뒤 새 트랜잭션에서 만들고 실패는 로그만 남긴다 |
-| Control Plane 기동 직후 한 번(`assistant.task.briefing-ensure-on-start`, 검사는 끈다) | 줄이 없는 사용자 가운데 평가 전용 사용자, 허용 목록에서 꺼진 사용자, 기본 비서가 없는 사용자를 뺀 모두. 기본 비서가 없으면 `agent_id` 를 정할 수 없다 |
+| 첫 로그인 | 그 사용자. `task` 가 `user` 의 port `FirstSignInListener` 를 구현하고 기본 비서를 만드는 구현(`FirstAgentCreator`) 뒤에 돈다. 사용자 저장과 같은 트랜잭션이라 실패가 로그인을 막지 않게, 커밋 뒤 백그라운드 작업의 새 트랜잭션에서 만들고 실패는 로그만 남긴다 |
+| Control Plane 기동 직후 한 번(첫 로그인과 함께 `assistant.task.briefing-auto-create` 로 켜고 끈다. 검사는 끈다) | 줄이 없는 사용자 가운데 평가 전용 사용자, 허용 목록에서 꺼진 사용자, 기본 비서가 없는 사용자를 뺀 모두. 기본 비서가 없으면 `agent_id` 를 정할 수 없다 |
 
 그래서 기존 사용자도 켜지고(spec DECISION40), 끈 사용자(`PAUSED` 줄)는 다시 켜지지 않는다. SQL 로 줄을 채우는 마이그레이션은 쓰지 않는다. 다음 예정 시각 계산을 `TaskSchedule` 하나에 두고, 첫 로그인 길과 같은 코드로 만들기 위해서다.
 설정 API 는 `GET`·`PUT /api/v1/briefing`(`enabled`, `time` 은 `HH:mm`)이다. 시각을 바꾸면 `next_fire_at` 을 다시 계산한다. 화면은 설정의 「아침 브리핑」 이다.
@@ -331,10 +331,10 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | --- | --- |
 | 시작 전 toolset 점검 | 하지 않는다. 기본 비서는 셸과 위임 toolset 을 켜 두므로 막으면 돌지 못한다. 사건 감지와 같은 까닭이다(ADR-20261105 / event-watch 의 개정) |
 | 안전 목록 밖의 도구 | fos-ctx 의 `pre_tool_call` 이 묻고 `EventToolGuard` 가 막는다. 사건 실행 트리를 찾는 순서에 「기본 대화에서 도는 `BRIEFING` 살펴보기」 를 더한다. 지금 그 판정은 사건 실행이 점검 대화에서만 돈다고 보므로, 루트 session 의 실행이 기본 대화의 `BRIEFING` 살펴보기 turn 인지도 본다. 맡은 전문 에이전트의 session 은 첫 단계(등록된 자식)에서 같은 트리로 풀려 같이 막힌다. 그래서 전문 에이전트가 셸이나 브라우저 조작 도구를 가졌어도 브리핑 트리에서는 부르지 못한다 |
-| 맡기기 | 지금 살펴보기 트리는 맡기기를 모두 거절한다(`AgentDelegationService` 의 `CHECK_TARGET`). ADR-083 이 「다른 에이전트는 셸이나 브라우저를 가질 수 있어 읽기 경계 밖」 이라 막은 것이다. 브리핑 계기에서만 이 거절을 푼다. 맡길 때마다 맡을 에이전트가 기본 비서가 아니고 그 profile 에 판정 plugin 이 있는지 다시 읽는다(`ProactiveCheckGuard.briefingDelegateAllowed`). 발화 때 고른 목록을 저장할 칸을 두지 않기 위해서다. 위 줄의 tool-guard 가 그 에이전트의 위험한 도구를 막으므로 ADR-083 의 까닭이 브리핑 트리에서는 풀린다. 맡기기 수 상한은 두지 않는다(DECISION14) |
+| 맡기기 | 지금 살펴보기 트리는 맡기기를 모두 거절한다(`AgentDelegationService` 의 `CHECK_TARGET`). ADR-083 이 「다른 에이전트는 셸이나 브라우저를 가질 수 있어 읽기 경계 밖」 이라 막은 것이다. 브리핑 계기에서만 이 거절을 푼다. 맡길 때마다 맡을 에이전트가 요청자가 주인인 기본 비서가 아닌 에이전트이고 그 profile 에 판정 plugin 이 있는지 다시 읽는다(`ProactiveCheckGuard.briefingDelegateAllowed`). 발화 때 고른 목록을 저장할 칸을 두지 않기 위해서다. 위 줄의 tool-guard 가 그 에이전트의 위험한 도구를 막으므로 ADR-083 의 까닭이 브리핑 트리에서는 풀린다. 맡기기 수 상한은 두지 않는다(DECISION14) |
 | 맡긴 결과 받기 | 살펴보기 트리는 맡긴 결과를 기다리지 않고(`DelegationWaiter` 가 `NOT_WAITED`), 끝날 때 트리의 결과를 전했다고 적는다. 그래서 브리핑 지시가 맡긴 뒤 `agent_status` 의 기다리기로 결과를 받은 다음 답을 쓰라고 한다. 루트가 먼저 끝나면 남은 결과는 버려진다 |
 | 플러그인 도구 | `READ` 이고 승인 `none` 이면 돈다. 나머지는 상시 허락이 있어도 승인 카드다. `DESTRUCTIVE`, `FINANCIAL` 은 거절이다(ADR-082 의 켜짐 행) |
-| Control Plane MCP | ADR-082 의 켜짐 행과 같다. 기억 쓰기 도구는 받지 않는다 |
+| Control Plane MCP | ADR-082 의 켜짐 행과 같되, 서비스 데이터를 바로 바꾸는 도구(`task_create`, `task_update`, `task_set_state`, `follow_up_done`)는 받지 않는다. 승인 카드 없이 바뀌기 때문이다(spec REQ12 「쓰기는 승인 카드로만」). 기억 쓰기 도구는 받지 않는다 |
 | 상한 | 살펴보기의 시간(`max-duration`), 도구 호출(`max-tool-calls`), 맡기기(`max-delegations`) 상한을 브리핑에 걸지 않는다. 사람이 없는 실행의 Hermes 시간 한도(`hermes.background-run-timeout`)와 사용자 동시 실행 한도만 걸린다. 매일 깨우기의 상한 값은 바꾸지 않는다(DECISION14) |
 
 브리핑 지시(`ProactiveCheckInstructions.BRIEFING_RULES`, 새)는 지금 공통 지침의 읽기·쓰기 줄을 쓰되 결과 블록과 「다른 에이전트에 맡기지 않는다」(`DIRECT_RULE`)를 넣지 않는다. 연결한 서비스의 일은 「맡길 수 있는 에이전트」 에 읽기만 맡기고 `agent_status` 로 결과를 기다리라고 한다. 아침에 처리하면 좋을 것만 골라 보통 답 하나로 쓰라고 한다. 고를 것이 없으면 다른 글 없이 `[SILENT]` 만 답하라고 한다. 쓰기는 사용자가 승인할 수 있게 준비만 하라고 한다.
@@ -365,7 +365,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | 표 | 바뀌는 것 | PR |
 | --- | --- | --- |
 | `chat_message` | `notification_id` BIGINT NULL 컬럼 | PR1 |
-| `task` | `kind` 값 `BRIEFING`, 생성 열 `briefing_owner_user_id` 와 유일 색인(Java 마이그레이션, 컬럼 주석 파일) | PR5 |
+| `task` | `kind` 값 `BRIEFING`, 생성 열 `briefing_owner_user_id` 와 유일 색인(Java 마이그레이션, 칸 설명은 같은 마이그레이션) | PR5 |
 | `proactive_check` | `trigger_type` 값 `BRIEFING` | PR5 |
 | `connector_action` | 거절 까닭 값 `task_stopped` | PR4 |
 
