@@ -26,6 +26,8 @@
 
 ## 검사
 
+Node.js 와 pnpm 버전은 저장소 root 의 [`.tool-versions`](../.tool-versions) 가 정한다. 저장소 root 에서 `mise install`(또는 `asdf install`)로 맞춘다.
+
 ```bash
 # cwd: web/
 pnpm lint
