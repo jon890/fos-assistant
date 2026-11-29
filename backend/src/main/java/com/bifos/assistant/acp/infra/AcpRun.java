@@ -17,6 +17,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import tools.jackson.databind.JsonNode;
@@ -45,6 +48,7 @@ final class AcpRun {
     private final Map<String, Long> toolStartedAt = new HashMap<>();
     private final Set<String> completedTools = new HashSet<>();
     private final CompletableFuture<RunResult> result = new CompletableFuture<>();
+    private CompletableFuture<Void> added = new CompletableFuture<>();
     private Runnable cancel = () -> {
     };
 
@@ -84,13 +88,26 @@ final class AcpRun {
 
     /** 런타임에 멈추라고 보낸다. 끝난 실행이면 아무것도 하지 않는다. */
     void cancel() {
+        abandon(null);
+    }
+
+
+    /**
+     * 한도를 넘긴 실행을 실패로 끝낸 뒤 런타임에 멈추라고 보낸다. 먼저 끝내야 런타임의 취소 답이 이 실행을 취소로 바꾸지 않는다.
+     * {@code error} 가 null 이면 끝내지 않고 멈추라고만 보낸다.
+     */
+    void abandon(String error) {
         Runnable send;
         synchronized (this) {
+            if (finished()) {
+                return;
+            }
             send = cancel;
+            if (error != null) {
+                end(RunOutcome.FAILED, "failed", RunEventKind.RUN_FAILED, error, null);
+            }
         }
-        if (!finished()) {
-            send.run();
-        }
+        send.run();
     }
 
 
@@ -153,7 +170,7 @@ final class AcpRun {
     }
 
 
-    /** 런타임에 보내지 않고 끝낸다. 사진을 받지 못하는 런타임과 한도를 넘긴 실행이 쓴다. */
+    /** 런타임에 보내지 않고 끝낸다. 사진을 받지 못하는 런타임이 쓴다. */
     synchronized void fail(String statusLabel, String error) {
         if (!finished()) {
             end(RunOutcome.FAILED, statusLabel, RunEventKind.RUN_FAILED, error, null);
@@ -169,27 +186,22 @@ final class AcpRun {
     void read(Consumer<RunEvent> onEvent, ToolDetailScope scope, BooleanSupplier closed, Duration silence) {
         Map<String, String> identifiers = new LinkedHashMap<>();
         int next = 0;
+        long deadline = System.nanoTime() + silence.toNanos();
         while (true) {
             RunEvent event;
+            CompletableFuture<Void> more;
             synchronized (this) {
-                long deadline = System.nanoTime() + silence.toNanos();
-                while (next >= events.size() && !closed.getAsBoolean()) {
-                    long left = deadline - System.nanoTime();
-                    if (left <= 0) {
-                        return;
-                    }
-                    try {
-                        wait(Math.max(1, left / 1_000_000));
-                    } catch (InterruptedException ex) {
-                        Thread.currentThread().interrupt();
-                        return;
-                    }
-                }
-                if (next >= events.size()) {
+                event = next < events.size() ? events.get(next++) : null;
+                more = added;
+            }
+            if (event == null) {
+                // monitor 안에서 기다리면 가상 스레드가 운반 스레드를 붙잡는다. 새 사건을 알리는 future 를 밖에서 기다린다
+                if (closed.getAsBoolean() || !await(more, deadline - System.nanoTime())) {
                     return;
                 }
-                event = events.get(next++);
+                continue;
             }
+            deadline = System.nanoTime() + silence.toNanos();
             onEvent.accept(redacted(event, scope, identifiers));
             if (event.kind().terminal()) {
                 return;
@@ -198,9 +210,24 @@ final class AcpRun {
     }
 
 
-    /** 읽는 쪽이 닫혔는지 다시 보게 깨운다. */
+    /** 읽는 쪽이 닫혔는지와 새 사건을 다시 보게 깨운다. */
     synchronized void wake() {
-        notifyAll();
+        CompletableFuture<Void> waiting = added;
+        added = new CompletableFuture<>();
+        waiting.complete(null);
+    }
+
+
+    private static boolean await(CompletableFuture<Void> more, long nanos) {
+        try {
+            more.get(Math.max(1, nanos), TimeUnit.NANOSECONDS);
+            return true;
+        } catch (TimeoutException | ExecutionException ex) {
+            return false;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
 
@@ -246,7 +273,7 @@ final class AcpRun {
 
     private void add(RunEvent event) {
         events.add(event);
-        notifyAll();
+        wake();
     }
 
 

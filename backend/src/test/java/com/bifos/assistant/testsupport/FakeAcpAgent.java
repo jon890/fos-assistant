@@ -7,15 +7,16 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.nio.channels.Channels;
-import java.nio.channels.Pipe;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import tools.jackson.databind.JsonNode;
@@ -118,20 +119,83 @@ public class FakeAcpAgent implements AcpLauncher {
 
     @Override
     public AcpTransport launch(AcpProperties.Launch launch, String unit) {
-        try {
-            launchedUnits.add(unit);
-            Running running = new Running(Pipe.open(), Pipe.open());
-            processes.add(running);
-            Thread.ofVirtual().name("fake-acp-" + unit).start(running::serve);
-            return new AcpTransport(
-                Channels.newInputStream(running.toClient.source()),
-                Channels.newOutputStream(running.fromClient.sink()),
-                running::kill);
-        } catch (IOException ex) {
-            throw new IllegalStateException(ex);
-        }
+        launchedUnits.add(unit);
+        Running running = new Running();
+        processes.add(running);
+        Thread.ofPlatform().daemon().name("fake-acp-" + unit).start(running::serve);
+        return new AcpTransport(running.toClient.in, running.fromClient.out, running::kill);
     }
 
+
+    /**
+     * 메모리 안의 한 방향 바이트 통로다. 큐로 기다려, 읽는 가상 스레드가 운반 스레드를 붙잡지 않는다. 코어가 적은 CI 에서 OS 파이프를
+     * 읽는 가상 스레드 여럿이 운반 스레드를 모두 붙잡아 멈춘 적이 있다.
+     */
+    private static final class Channel {
+
+        private static final byte[] END = new byte[0];
+
+        private final LinkedBlockingQueue<byte[]> chunks = new LinkedBlockingQueue<>();
+        private volatile boolean closed;
+
+        private final InputStream in = new InputStream() {
+            private byte[] current = END;
+            private int position;
+
+
+            @Override
+            public int read() throws IOException {
+                byte[] one = new byte[1];
+                return read(one, 0, 1) < 0 ? -1 : one[0] & 0xff;
+            }
+
+
+            @Override
+            public int read(byte[] target, int offset, int length) throws IOException {
+                while (position >= current.length) {
+                    try {
+                        current = chunks.take();
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException(ex);
+                    }
+                    position = 0;
+                    if (current == END) {
+                        chunks.add(END);
+                        return -1;
+                    }
+                }
+                int count = Math.min(length, current.length - position);
+                System.arraycopy(current, position, target, offset, count);
+                position += count;
+                return count;
+            }
+        };
+
+        private final OutputStream out = new OutputStream() {
+            @Override
+            public void write(int value) throws IOException {
+                write(new byte[] {(byte)value}, 0, 1);
+            }
+
+
+            @Override
+            public void write(byte[] source, int offset, int length) throws IOException {
+                if (closed) {
+                    throw new IOException("closed");
+                }
+                if (length > 0) {
+                    chunks.add(Arrays.copyOfRange(source, offset, offset + length));
+                }
+            }
+        };
+
+
+        private void close() {
+            closed = true;
+            chunks.add(END);
+        }
+    }
 
     /** 시나리오가 런타임 쪽에서 쓰는 손잡이다. */
     public final class Turn {
@@ -216,24 +280,17 @@ public class FakeAcpAgent implements AcpLauncher {
 
     private final class Running {
 
-        private final Pipe fromClient;
-        private final Pipe toClient;
-        private final OutputStream out;
+        private final Channel fromClient = new Channel();
+        private final Channel toClient = new Channel();
+        private final OutputStream out = toClient.out;
         private final Map<Long, CompletableFuture<JsonNode>> asked = new ConcurrentHashMap<>();
         private final Map<String, CompletableFuture<Void>> cancelled = new ConcurrentHashMap<>();
         private final AtomicInteger askIds = new AtomicInteger(1000);
 
 
-        private Running(Pipe fromClient, Pipe toClient) {
-            this.fromClient = fromClient;
-            this.toClient = toClient;
-            this.out = Channels.newOutputStream(toClient.sink());
-        }
-
-
         private void serve() {
             try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(Channels.newInputStream(fromClient.source()), StandardCharsets.UTF_8))) {
+                new InputStreamReader(fromClient.in, StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     handle(mapper.readTree(line));
@@ -276,7 +333,7 @@ public class FakeAcpAgent implements AcpLauncher {
                         respond(frame, null, new Failure(NOT_FOUND, "session not found"));
                     }
                 }
-                case "session/prompt" -> Thread.ofVirtual().start(() -> {
+                case "session/prompt" -> Thread.ofPlatform().daemon().start(() -> {
                     try {
                         JsonNode result = scenario.run(new Turn(this, params));
                         if (result != null) {
@@ -333,13 +390,8 @@ public class FakeAcpAgent implements AcpLauncher {
 
 
         private void kill() {
-            for (AutoCloseable end : List.of(toClient.sink(), toClient.source(), fromClient.sink(), fromClient.source())) {
-                try {
-                    end.close();
-                } catch (Exception expected) {
-                    // 이미 닫혔다
-                }
-            }
+            toClient.close();
+            fromClient.close();
         }
     }
 }

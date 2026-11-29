@@ -133,8 +133,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
         try {
             return run.result().get(limit.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException ex) {
-            run.cancel();
-            run.fail("failed", "the run did not finish within the limit");
+            run.abandon("the run did not finish within the limit");
             throw new ApiException(ErrorCode.HERMES_RUN_TIMEOUT, "the runtime run did not finish in time");
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();

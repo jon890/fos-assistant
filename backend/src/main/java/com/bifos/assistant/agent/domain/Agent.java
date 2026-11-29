@@ -25,6 +25,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.hibernate.annotations.ColumnDefault;
 import org.springframework.data.domain.AfterDomainEventPublication;
 import org.springframework.data.domain.DomainEvents;
 
@@ -62,6 +63,7 @@ public class Agent extends AuditedEntity {
      * <p>Hermes 가 아니어도 {@code hermesProfile} 과 {@code apiBaseUrl} 은 그대로 둔다. 되돌리면 그 값으로 다시 돈다.
      */
     @Enumerated(EnumType.STRING)
+    @ColumnDefault("'HERMES'")
     @Column(nullable = false, length = 20)
     @Getter
     private RuntimeKind runtime = RuntimeKind.HERMES;

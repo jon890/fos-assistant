@@ -52,6 +52,7 @@ class IntegrationTestIsolationTest {
         context.getBeanFactory().registerSingleton("tasks", tasks);
         context.getBeanFactory().registerSingleton("stub", stub);
         context.getBeanFactory().registerSingleton("clock", clock);
+        context.getBeanFactory().registerSingleton("acp", new FakeAcpAgent());
         context.getBeanFactory().registerSingleton("dataKeys", dataKeys);
         context.getBeanFactory().registerSingleton("messageContents", messageContents);
         context.getBeanFactory().registerSingleton("scheduler", new CapturingTaskScheduler());
@@ -146,6 +147,7 @@ class IntegrationTestIsolationTest {
                 }
             });
             broken.getBeanFactory().registerSingleton("clock", clock);
+            broken.getBeanFactory().registerSingleton("acp", new FakeAcpAgent());
             broken.getBeanFactory().registerSingleton("dataKeys", dataKeys);
             broken.getBeanFactory().registerSingleton("messageContents", messageContents);
             broken.getBeanFactory().registerSingleton("scheduler", new CapturingTaskScheduler());

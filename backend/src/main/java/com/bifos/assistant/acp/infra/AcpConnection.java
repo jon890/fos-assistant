@@ -9,6 +9,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -31,6 +32,8 @@ final class AcpConnection {
     private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
     private final AtomicLong ids = new AtomicLong();
     private final AtomicBoolean closed = new AtomicBoolean();
+    /** 가상 스레드가 프로세스 입력에 쓰다 막혀도 운반 스레드를 붙잡지 않게 monitor 대신 잠금을 쓴다. */
+    private final ReentrantLock writing = new ReentrantLock();
 
 
     AcpConnection(AcpTransport transport, JsonMapper mapper, AcpListener listener) {
@@ -152,9 +155,12 @@ final class AcpConnection {
         }
         try {
             byte[] bytes = (mapper.writeValueAsString(frame) + "\n").getBytes(StandardCharsets.UTF_8);
-            synchronized (transport) {
+            writing.lock();
+            try {
                 transport.toAgent().write(bytes);
                 transport.toAgent().flush();
+            } finally {
+                writing.unlock();
             }
             return true;
         } catch (IOException | RuntimeException ex) {

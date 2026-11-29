@@ -65,6 +65,7 @@ public class AgentExecution {
 
     /** 이 실행이 돈 런타임이다. {@code profileName} 은 그 런타임의 격리 단위다. */
     @Enumerated(EnumType.STRING)
+    @ColumnDefault("'HERMES'")
     @Column(nullable = false, length = 20, updatable = false)
     private RuntimeKind runtime = RuntimeKind.HERMES;
 
