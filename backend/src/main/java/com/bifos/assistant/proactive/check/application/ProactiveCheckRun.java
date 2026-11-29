@@ -21,6 +21,8 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
 
 /**
  * 먼저 살펴보기 한 번의 {@link CheckTurn} 이다(ADR-080, ADR-081). 살펴보기마다 새로 만들고 빈으로 두지 않는다.
@@ -58,6 +60,7 @@ public class ProactiveCheckRun implements CheckTurn {
     static final String STOPPED_NOTICE = "살펴보기를 멈췄어요";
     static final String TIME_LIMIT_NOTICE = "시간 한도에 닿아 살펴보기를 멈췄어요";
     static final String TOOL_LIMIT_NOTICE = "도구 호출 한도에 닿아 살펴보기를 멈췄어요";
+    static final String BRIEFING_STOPPED_NOTICE = "아침 브리핑을 멈췄어요";
 
     /** 시간 상한으로 멈췄을 때 살펴보기 줄의 {@code error_code} 다. */
     static final String TIME_LIMIT = "CHECK_TIME_LIMIT";
@@ -75,6 +78,9 @@ public class ProactiveCheckRun implements CheckTurn {
     static final String EVENT_OPENING = "새 사건 살펴보기를 시작한다. 아래 「새 사건」 의 항목을 사건 실행 규칙대로 살펴본다.";
     static final String NO_RECENT_REPORTED = "최근 보고에서 알린 것이 없다.";
     static final String NO_RECENT_SUGGESTIONS = "최근 제안이 없다.";
+    static final String BRIEFING_OPENING = "아침 브리핑을 시작한다. Control Plane 지시대로 오늘 아침에 처리하면 좋을 것을 골라 알린다.";
+
+    private static final ZoneId BRIEFING_ZONE = ZoneId.of("Asia/Seoul");
 
     private final ProactiveCheck check;
     private final boolean renewSession;
@@ -84,6 +90,8 @@ public class ProactiveCheckRun implements CheckTurn {
     private final ProactiveCheckInput checkInput;
     private final ProactiveCheckResults results;
     private final ProactiveCheckLimits limits;
+    /** 아침 브리핑이 맡길 수 있는 에이전트 code 다. 다른 계기는 비어 있다. */
+    private final List<String> delegates;
 
     private volatile String input;
     /** 멈춤 알림 줄의 글을 내줬다. 그 줄은 부르는 쪽이 저장했다. */
@@ -131,6 +139,20 @@ public class ProactiveCheckRun implements CheckTurn {
         boolean renewSession,
         EventBatch event,
         Deps deps) {
+        this(owner, agentId, check, renewSession, event, List.of(), deps);
+    }
+
+
+    /** @param delegates 아침 브리핑이 맡길 수 있는 에이전트 code. 다른 계기는 비어 있다 */
+    ProactiveCheckRun(
+        CurrentUser owner,
+        Long agentId,
+        ProactiveCheck check,
+        boolean renewSession,
+        EventBatch event,
+        List<String> delegates,
+        Deps deps) {
+        this.delegates = List.copyOf(delegates);
         this.check = check;
         this.renewSession = renewSession;
         this.event = event;
@@ -144,6 +166,9 @@ public class ProactiveCheckRun implements CheckTurn {
     /** 시작할 때 옮겨 적은 쓰기 허용 값으로 지시를 고른다. */
     @Override
     public String instructions() {
+        if (briefing()) {
+            return ProactiveCheckInstructions.BRIEFING_RULES;
+        }
         String base = instructions(check.writesAllowed());
         return event == null ? base : base + "\n" + ProactiveCheckInstructions.EVENT_RULES;
     }
@@ -153,9 +178,33 @@ public class ProactiveCheckRun implements CheckTurn {
     @Override
     public synchronized String input() {
         if (input == null) {
-            input = checkInput.buildInput(deps.clock().instant());
+            input = briefing() ? briefingInput(deps.clock().instant()) : checkInput.buildInput(deps.clock().instant());
         }
         return input;
+    }
+
+
+    /** 아침 브리핑의 입력이다. 시각과 맡길 수 있는 에이전트 code 만 넣는다. 기억 문맥은 지시문의 Memory 구역이 준다. */
+    private String briefingInput(Instant now) {
+        return BRIEFING_OPENING + "\n\n지금 시각: " + now.atZone(BRIEFING_ZONE).toLocalDateTime().withNano(0) + " (Asia/Seoul)"
+            + "\n\n이번에 맡길 수 있는 에이전트 code: " + String.join(", ", delegates);
+    }
+
+
+    private boolean briefing() {
+        return check.trigger() == CheckTrigger.BRIEFING;
+    }
+
+
+    @Override
+    public boolean delegates() {
+        return briefing();
+    }
+
+
+    @Override
+    public boolean rollsRoom() {
+        return briefing();
     }
 
 
@@ -209,7 +258,7 @@ public class ProactiveCheckRun implements CheckTurn {
         if (TOOL_LIMIT.equals(reason)) {
             return TOOL_LIMIT_NOTICE;
         }
-        return STOPPED_NOTICE;
+        return briefing() ? BRIEFING_STOPPED_NOTICE : STOPPED_NOTICE;
     }
 
 

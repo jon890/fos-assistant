@@ -105,7 +105,9 @@ class ChatTurnRunner {
         try {
             // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문
             // 앞까지다.
-            String lead = leadOf(roomLead(user, routed, intent), mentionInputs.lead(conversation, intent));
+            String room = roomLead(user, routed, intent);
+            // 살펴보기 turn 의 입력은 Control Plane 이 정한 글이라 사용자 메시지 머리를 붙이지 않는다.
+            String lead = intent instanceof TurnIntent.ProactiveCheck ? room : leadOf(room, mentionInputs.lead(conversation, intent));
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
             lead = carried.prependTo(lead);
@@ -127,8 +129,8 @@ class ChatTurnRunner {
             // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261007 / memory-remember)
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, TurnIntent.scope(intent));
-            // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions)
-            if (!proactiveCheck) {
+            // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
+            if (!proactiveCheck || ((TurnIntent.ProactiveCheck)intent).check().delegates()) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id());
             }
             ExecutionContextSnapshot snapshot = new ExecutionContextSnapshot(
@@ -285,15 +287,17 @@ class ChatTurnRunner {
 
 
     /**
-     * 대화방의 요약 단락이다. 사용자가 보낸 turn 은 날짜를 넘었으면 먼저 요약하고 새 session 으로 바꾼다. 다시 만들기는 판정하지 않고
-     * 요약만 붙인다. 그 밖의 turn 과 대화방이 아닌 대화는 빈 글이다.
+     * 대화방의 요약 단락이다. 사용자가 보낸 turn 과 아침 브리핑은 날짜를 넘었으면 먼저 요약하고 새 session 으로 바꾼다. 다시 만들기는
+     * 판정하지 않고 요약만 붙인다. 그 밖의 turn 과 대화방이 아닌 대화는 빈 글이다. 브리핑이 그날 session 의 첫 실행이 되어 사람이 그날
+     * 처음 보낸 글이 브리핑까지 어제 이야기로 접지 않게 한다(docs/features/single-chat-ui/design.md DECISION6).
      */
     private String roomLead(CurrentUser user, Routed routed, TurnIntent intent) {
         Conversation conversation = routed.conversation();
-        if (!(intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Regenerate)) {
+        boolean briefing = intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().rollsRoom();
+        if (!(intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Regenerate || briefing)) {
             return "";
         }
-        if (intent instanceof TurnIntent.Fresh) {
+        if (intent instanceof TurnIntent.Fresh || briefing) {
             roomContext.rollIfNewDay(
                 user, routed.agent(), conversation, text -> notices.post(conversation.id(), text));
         }

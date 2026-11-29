@@ -14,7 +14,7 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 매일 깨우기가 조용한 시간에 만든 승인 알림을 억제한다. 조용한 시간의 값은 {@link #quiet} 가 갖는다. */
+/** 매일 깨우기와 아침 브리핑이 조용한 시간에 만든 알림을 억제한다. 조용한 시간의 값은 {@link #quiet} 가 갖는다. */
 @Component
 @RequiredArgsConstructor
 public class ProactiveQuietHours implements CheckNotificationPolicy {
@@ -30,6 +30,9 @@ public class ProactiveQuietHours implements CheckNotificationPolicy {
     public boolean allows(AgentExecution origin, Instant now) {
         return checks.checkOf(origin)
             .map(check -> {
+                if (check.trigger() == CheckTrigger.BRIEFING) {
+                    return !quiet(BriefingSchedules.ZONE, now);
+                }
                 if (check.trigger() != CheckTrigger.SCHEDULED) {
                     return true;
                 }
@@ -38,6 +41,12 @@ public class ProactiveQuietHours implements CheckNotificationPolicy {
                     .orElse(false);
             })
             .orElse(true);
+    }
+
+
+    @Override
+    public boolean briefingPushAllowed(Long userId, Instant now) {
+        return !quiet(BriefingSchedules.ZONE, now);
     }
 
 
