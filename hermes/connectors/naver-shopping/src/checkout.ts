@@ -78,7 +78,7 @@ export function priceCheckout(
   const { fee_krw: baseFee, free_over_krw: freeOver } = product.shipping;
   if (baseFee === null) throw new MissingFields(["delivery_fee"]);
   if (!product.naver_pay_buy) throw new ToolError("NAVER_SHOPPING_NOT_BUYABLE");
-  const chosen = chooseOption(read.value, product, options);
+  const chosen = chooseOption(read.value, product, options, read.fromScreen);
   if (product.price_krw === null || product.title === null)
     throw new MissingFields(["price"]);
   const unit = product.price_krw + chosen.extra_krw;
