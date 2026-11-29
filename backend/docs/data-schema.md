@@ -389,6 +389,8 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 `BROWSER_AGENT_CONTROL` 은 관리자가 그룹 전체의 에이전트 브라우저 조작을 켰는지다. `{"version":1,"enabled":false}` 이고 읽고 쓰는 일은 `BrowserAgentControl` 이 한다. 줄이 없으면 허용이고, 모르는 버전이나 깨진 JSON 은 끈 것으로 본다. 끄려던 값을 잃고 허용하는 쪽으로 틀리지 않게 하려는 것이다
 
+`BROWSER_BLOCKED_SITES` 는 관리자가 그룹에 더한 「내 브라우저」 의 막는 사이트다. `{"version":1,"sites":["example.com"]}` 이고 읽고 쓰는 일은 `BrowserSiteBlocks` 가 한다. 줄이 없으면 더한 사이트가 없고, 모르는 버전이나 깨진 JSON 은 모든 사이트를 막는다. 항목 모양과 상한은 [에이전트의 내 브라우저 조작 설계](../../docs/features/agent-browser/design.md) 의 「PR4 관리자가 더하는 막는 사이트」 가 갖는다
+
 `TOOLSET` 은 그룹이 일반 에이전트 도구 화면에서 숨긴 toolset 이다. `{"version":1,"hidden":["<toolset 이름>", ...]}` 이고 이름은 이름 순에 중복이 없다. 읽고 쓰는 일은 `ToolsetVisibilityService` 가 한다.
 
 - 줄이 없는 그룹은 숨김이 없어 모두 보인다

@@ -2,9 +2,9 @@
 
 사용자가 로그인한 「내 브라우저」 에서 에이전트가 탭을 정리하고 화면을 읽으며, 승인받은 화면에서 양식과 글 초안을 채우는 기능이다. 요구와 결정은 [스펙](agent-browser/spec.md), 모듈 경계와 단계별 설계는 [설계](agent-browser/design.md), 결정의 근거는 [ADR-20261128 / agent-browser](../adr/ADR-20261128-agent-browser.md) 가 갖는다. 플러그인이 화면 탐색을 이 도구에 넘기고 안전 경계만 맡는 방향은 [ADR-20261129 / plugin-safety-boundary](../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다.
 
-covers: `docs/features/agent-browser/spec.md`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java`, `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/port/BrowserTabRequests.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRequester.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRunners.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabCloseRunner.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabOpenRunner.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserPageActRunner.java`, `backend/src/main/java/com/bifos/assistant/browser/application/BrowserPageActs.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java`, `backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java`, `backend/src/main/resources/browser/page-read.js`
+covers: `docs/features/agent-browser/spec.md`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java`, `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/port/BrowserTabRequests.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRequester.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRunners.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabCloseRunner.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabOpenRunner.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserPageActRunner.java`, `backend/src/main/java/com/bifos/assistant/browser/application/BrowserPageActs.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java`, `backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java`, `backend/src/main/java/com/bifos/assistant/browser/application/BrowserSiteBlocks.java`, `backend/src/main/java/com/bifos/assistant/runtime/application/BrowserToolSites.java`, `backend/src/main/resources/browser/page-read.js`
 
-구현 순서는 스펙의 DECISION12 가 정한다. 이 파일은 지금 동작하는 것만 적는다. 화면 사진, 관리자가 더하는 막는 사이트, 도구 줄의 사이트 이름은 아직 없다.
+구현 순서는 스펙의 DECISION12 가 정한다. 이 파일은 지금 동작하는 것만 적는다.
 
 ## 켜기 스위치
 
@@ -18,6 +18,7 @@ covers: `docs/features/agent-browser/spec.md`, `backend/src/main/java/com/bifos/
 | --- | --- |
 | `browser_tabs` | 요청자 브라우저의 탭 목록(번호, 제목, 주소)이다. 에이전트가 쥔 탭과 넘기기 카드가 지키는 탭은 빠진다. 꺼진 브라우저는 켜지 않고 빈 목록이다 |
 | `browser_page_read` | 탭 하나의 보이는 글과 누를 수 있는 요소(번호, 종류, 이름)를 읽는다. 화면을 바꾸지 않고 입력 칸의 값은 읽지 않는다. 비밀번호·인증 칸과 결제·게시·전송·삭제처럼 보이는 단추에는 「사람만 할 요소」 표시가 붙는다. 읽는 사이 다른 페이지로 가면 읽은 것을 버린다 |
+| `browser_page_screenshot` | 탭 하나의 보이는 영역을 JPEG 사진으로 본다. 읽기와 같은 탭만 찍고 화면을 바꾸지 않는다. 인증번호·카드 칸에 값이 보이면 찍지 않고, 찍는 사이 다른 페이지로 가면 사진을 버린다. 사진은 Control Plane 이 저장하지 않는다 |
 | `browser_tab_close` | 탭을 닫는 「브라우저 탭 닫기」 승인 카드를 띄운다. 카드에는 탭마다 제목과 사이트가 보인다. 승인하면 그 사이 다른 페이지로 간 탭과 다른 작업이 쥔 탭은 두고 나머지를 닫는다 |
 | `browser_page_act` | 한 화면에서 할 누르기와 글자 넣기를 묶어 「브라우저 화면 조작」 승인 카드 한 장을 띄운다. 카드에는 화면(제목과 사이트)과 단계마다 요소 이름과 넣을 글이 한 줄씩 보인다. 승인하면 그 순서대로만 하고, 단계마다 직전에 화면이 승인 때와 같은지 본다. 다르면 하지 않거나 남은 단계를 멈춘다 |
 | `browser_tab_open` | 새 탭을 여는 「브라우저 탭 열기」 승인 카드를 띄운다. `http`, `https` 의 공개 웹 주소만 받고 내부 주소(숫자 꼴은 네 마디 십진 표기만)는 거절한다. 카드에서 다 보이지 않는 주소는 카드를 띄우지 않는다 |
@@ -25,9 +26,10 @@ covers: `docs/features/agent-browser/spec.md`, `backend/src/main/java/com/bifos/
 - 브라우저는 늘 요청자의 것이다. 도구는 사용자나 브라우저를 인자로 받지 않는다.
 - 승인 결과는 대화의 알림 줄로 남고 에이전트를 다시 깨우지 않는다. 결과 글에는 닫은 수만 있고 탭 제목과 주소는 없다.
 - 「직접 할게요」 로 사람이 쥔 동안은 승인해도 실행하지 않는다.
-- 은행·카드, 증권·간편결제, 정부 본인 인증, 계정·비밀번호 화면은 막는 사이트다. 그 탭은 목록에 없고 읽거나 닫지 않으며, 그 주소는 열지 않는다. 목록은 [설계](agent-browser/design.md) 의 「PR2 막는 사이트」 가 가리킨다.
+- 은행·카드, 증권·간편결제, 정부 본인 인증, 계정·비밀번호 화면은 막는 사이트다. 그 탭은 목록에 없고 읽거나 찍거나 닫거나 누르지 않으며, 그 주소는 열지 않는다. 목록은 [설계](agent-browser/design.md) 의 「PR2 막는 사이트」 가 가리킨다.
+- 관리자는 「브라우저」(`/admin/browsers`)의 「에이전트가 보지 않는 사이트」 에서 그룹의 막는 사이트를 더하고 지운다. 더한 사이트와 그 아래 주소도 기본 목록과 똑같이 막는다. 목록을 읽지 못하면 모든 사이트를 막는다.
 - 먼저 살펴보기는 쓰기 설정과 관계없이 브라우저 도구(`McpBrowserTabCalls.NAMES`)를 받는다. 바꾸는 동작은 카드로만 한다. 카드는 그 대화의 「할 일」 에 남아 사람이 볼 때까지 아무것도 하지 않는다.
-- 실행 기록과 관리자 원문 보기에는 브라우저 도구의 인자와 결과를 남기지 않는다.
+- 실행 기록과 관리자 원문 보기에는 브라우저 도구의 인자와 결과를 남기지 않는다. 도구 줄과 실행 기록에는 그 호출이 다룬 사이트 이름(호스트)만 보인다. 전체 주소, 화면 글, 넣은 글, 사진은 남지 않는다.
 
 ## 사람 몫 자동 멈춤
 
