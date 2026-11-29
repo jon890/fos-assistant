@@ -14,6 +14,8 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -167,6 +169,34 @@ class AcpRuntimeTurnTest {
 
         acp.scenario(turn -> turn.chunk("다시 답").end("end_turn"));
         assertThat(chat.send(dad, conversation.id(), "다시 질문", null).assistantText()).isEqualTo("다시 답");
+    }
+
+
+    @Test
+    @DisplayName("런타임을 Hermes 로 바꿨다가 되돌리면 옛 세션을 잇지 않고 새 세션으로 돈다")
+    void startsNewSessionAfterSwitchingRuntimeBackAndForth() {
+        Conversation conversation = chat.startEmpty(dad, "acp-dad");
+        chat.send(dad, conversation.id(), "첫 질문", null);
+        changeRuntime(RuntimeKind.HERMES);
+        hermes.willReturn(HermesRunResult.of("run-1", "sess-run-1", "completed", "헤르메스 답", "m", "p", TokenUsage.empty()));
+
+        chat.send(dad, conversation.id(), "둘째 질문", null);
+        changeRuntime(RuntimeKind.ZEROCLAW);
+        chat.send(dad, conversation.id(), "셋째 질문", null);
+
+        assertThat(hermes.received()).singleElement()
+            .satisfies(command -> assertThat(command.sessionId()).doesNotStartWith("acp:"));
+        assertThat(acp.received("session/new")).hasSize(2);
+        assertThat(acp.received("session/prompt")).extracting(params -> params.path("sessionId").asString())
+            .containsExactly("session-1", "session-2");
+        assertThat(systemLines(conversation)).isEmpty();
+    }
+
+
+    private void changeRuntime(RuntimeKind runtime) {
+        Agent agent = agents.findByCode("acp-dad").orElseThrow();
+        agent.changeRuntime(runtime);
+        agents.save(agent);
     }
 
 
