@@ -1,0 +1,418 @@
+[
+  {
+    "id": "java-spring-001",
+    "category": "java-spring",
+    "difficulty": "basic",
+    "question": "Spring MVC에서 요청이 controller method까지 도달하는 흐름을 설명하고, filter와 interceptor를 어디에 쓰는지 비교해 주세요.",
+    "intent": "웹 요청 처리 흐름과 cross-cutting concern 분리 기준을 확인한다.",
+    "answerSignals": [
+      "DispatcherServlet 중심 흐름",
+      "filter는 servlet container 경계, interceptor는 Spring MVC 경계",
+      "인증, 로깅, tracing 적용 위치의 trade-off"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "Spring MVC 기반 API 서버 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "Spring request lifecycle 일반 주제를 실무형 비교 질문으로 정규화",
+    "topic": "spring-mvc-flow",
+    "tags": [
+      "spring-mvc",
+      "http",
+      "middleware"
+    ],
+    "followUps": [
+      "exception handler는 이 흐름에서 어디에 개입하나요?",
+      "filter에서 request body를 읽을 때 주의할 점은 무엇인가요?"
+    ]
+  },
+  {
+    "id": "java-spring-002",
+    "category": "java-spring",
+    "difficulty": "intermediate",
+    "question": "Spring transaction proxy가 동작하지 않는 대표적인 상황과 이를 피하는 설계 방법을 설명해 주세요.",
+    "intent": "AOP proxy, transaction boundary, self-invocation 이해를 확인한다.",
+    "answerSignals": [
+      "proxy를 통하지 않는 self-invocation 문제",
+      "public method boundary와 propagation 이해",
+      "service 책임 분리 또는 TransactionTemplate 같은 대안"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "transaction bug 경험이나 service layer 설계 질문으로 선별한다.",
+    "normalizedFrom": "Spring transaction 동작 원리를 장애 예방 질문으로 정규화",
+    "topic": "spring-transaction-proxy",
+    "tags": [
+      "spring",
+      "transaction",
+      "aop"
+    ],
+    "followUps": [
+      "readOnly transaction은 어떤 효과와 한계가 있나요?",
+      "checked exception과 rollback 규칙은 어떻게 다루나요?"
+    ]
+  },
+  {
+    "id": "java-spring-003",
+    "category": "java-spring",
+    "difficulty": "advanced",
+    "question": "JVM heap 사용량이 배포 후 점진적으로 증가한다면 어떤 순서로 원인을 좁히겠습니까?",
+    "intent": "JVM memory 관찰, heap dump, GC log 기반 진단 순서를 확인한다.",
+    "answerSignals": [
+      "metric으로 leak 여부와 traffic 상관관계 확인",
+      "heap dump와 dominator tree 분석",
+      "cache, static reference, thread-local, queue 적체 점검"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "JVM 운영과 장애 대응 역량을 확인할 때 선별한다.",
+    "normalizedFrom": "JVM memory leak 일반 주제를 운영 진단 질문으로 정규화",
+    "topic": "jvm-heap-leak",
+    "tags": [
+      "jvm",
+      "gc",
+      "observability"
+    ],
+    "followUps": [
+      "GC log에서 어떤 지표를 먼저 보나요?",
+      "leak이 아니라 정상 cache 증가라면 어떻게 구분하나요?"
+    ]
+  },
+  {
+    "id": "java-spring-004",
+    "category": "java-spring",
+    "difficulty": "intermediate",
+    "question": "REST API에서 idempotency가 중요한 상황을 예로 들고, Spring 기반 서버에서 어떻게 구현할지 설명해 주세요.",
+    "intent": "HTTP semantics와 서버 측 중복 처리 설계를 확인한다.",
+    "answerSignals": [
+      "POST retry와 중복 side effect 위험",
+      "idempotency key 저장과 TTL",
+      "unique constraint, transaction, response replay 고려"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "결제, 주문, 예약처럼 중복 요청 위험이 있는 API 질문으로 선별한다.",
+    "normalizedFrom": "HTTP idempotency 개념을 backend 구현 질문으로 정규화",
+    "topic": "idempotency",
+    "tags": [
+      "rest-api",
+      "idempotency",
+      "transaction"
+    ],
+    "followUps": [
+      "idempotency key 저장소 장애 시 어떻게 처리하나요?",
+      "PUT과 POST의 idempotency 차이는 무엇인가요?"
+    ]
+  },
+  {
+    "id": "java-spring-005",
+    "category": "java-spring",
+    "difficulty": "intermediate",
+    "question": "Spring bean이 기본적으로 singleton인데, singleton bean에 가변 상태를 두면 어떤 문제가 생기고 어떻게 설계해야 하는지 설명해 주세요.",
+    "intent": "bean scope와 singleton bean의 thread-safety 이해를 확인한다.",
+    "answerSignals": [
+      "여러 요청이 같은 instance를 공유하므로 가변 필드는 race condition 위험",
+      "상태를 method local, 요청 scope, parameter로 옮기는 설계",
+      "필요 시 prototype, request scope 또는 불변 객체 사용"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "동시성이 중요한 API 서버나 bean 설계 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "Spring bean scope 개념을 동시성 안전 설계 질문으로 정규화",
+    "topic": "spring-bean-scope",
+    "tags": [
+      "spring",
+      "bean-scope",
+      "concurrency"
+    ],
+    "followUps": [
+      "request scope bean을 singleton bean에 주입할 때 어떻게 해결하나요?",
+      "ThreadLocal을 쓴다면 어떤 정리 책임이 생기나요?"
+    ]
+  },
+  {
+    "id": "java-spring-006",
+    "category": "java-spring",
+    "difficulty": "basic",
+    "question": "equals와 hashCode를 함께 재정의해야 하는 이유를 HashMap, HashSet 동작과 연결해서 설명해 주세요.",
+    "intent": "equals/hashCode 계약과 컬렉션 동작 이해를 확인한다.",
+    "answerSignals": [
+      "hashCode로 bucket을 찾고 equals로 최종 비교하는 흐름",
+      "equals만 재정의하면 같은 객체를 다른 bucket에서 못 찾는 문제",
+      "불변 필드 기반 hashCode와 일관성 유지"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "Java 기본기와 컬렉션 이해를 확인할 때 선별한다.",
+    "normalizedFrom": "equals/hashCode 계약 개념을 컬렉션 동작 연결 질문으로 정규화",
+    "topic": "equals-hashcode",
+    "tags": [
+      "java",
+      "collections",
+      "fundamentals"
+    ],
+    "followUps": [
+      "엔티티 객체의 equals/hashCode는 어떤 기준으로 잡는 게 안전한가요?",
+      "record 타입은 이 부분을 어떻게 처리하나요?"
+    ]
+  },
+  {
+    "id": "java-spring-007",
+    "category": "java-spring",
+    "difficulty": "advanced",
+    "question": "공유 카운터나 캐시를 여러 thread가 갱신할 때 synchronized, ReentrantLock, java.util.concurrent의 atomic/동시성 컬렉션 중 무엇을 어떤 기준으로 고르겠습니까?",
+    "intent": "Java 동시성 도구 선택 기준과 trade-off 이해를 확인한다.",
+    "answerSignals": [
+      "lock 경합 비용과 임계 영역 크기 고려",
+      "단순 증가는 atomic, 복합 조건은 lock 또는 동시성 컬렉션",
+      "ConcurrentHashMap의 atomic 연산과 compute류 메서드 활용"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "고동시성 처리나 캐시/카운터 설계 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "Java concurrency 도구 비교 주제를 선택 기준 질문으로 정규화",
+    "topic": "thread-concurrency",
+    "tags": [
+      "java",
+      "concurrency",
+      "performance"
+    ],
+    "followUps": [
+      "read가 압도적으로 많은 경우 어떤 선택이 유리한가요?",
+      "lock-free 방식의 한계는 무엇인가요?"
+    ]
+  },
+  {
+    "id": "java-spring-008",
+    "category": "java-spring",
+    "difficulty": "intermediate",
+    "question": "Spring Boot auto-configuration이 동작하는 원리를 설명하고, 특정 자동 설정을 덮어쓰거나 끄려면 어떻게 하는지 말해 주세요.",
+    "intent": "auto-configuration과 conditional bean 메커니즘 이해를 확인한다.",
+    "answerSignals": [
+      "classpath와 조건부 bean 등록(@Conditional 계열) 동작",
+      "사용자 정의 bean이 있으면 기본 설정을 backoff하는 흐름",
+      "exclude 속성이나 property로 자동 설정 비활성화"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "Spring Boot 기반 서비스 구성 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "Spring Boot auto-configuration 개념을 설정 제어 질문으로 정규화",
+    "topic": "spring-autoconfiguration",
+    "tags": [
+      "spring-boot",
+      "configuration",
+      "dependency-injection"
+    ],
+    "followUps": [
+      "디버그 시 어떤 자동 설정이 적용됐는지 어떻게 확인하나요?",
+      "starter를 직접 만든다면 어떤 구조가 필요한가요?"
+    ]
+  },
+  {
+    "id": "java-spring-009",
+    "category": "java-spring",
+    "difficulty": "advanced",
+    "question": "응답 지연 그래프에서 주기적으로 튀는 구간이 GC 때문인지 의심된다면, GC 동작을 어떻게 관찰하고 어떤 튜닝 방향을 검토하겠습니까?",
+    "intent": "GC 관찰과 pause 원인 분석, collector 선택 이해를 확인한다.",
+    "answerSignals": [
+      "GC log와 pause 시간, 빈도 지표 수집",
+      "allocation rate와 promotion 패턴으로 young/old 분리",
+      "G1, ZGC 등 collector 특성과 heap 크기 조정 trade-off"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "지연 민감 서비스의 JVM 튜닝 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "GC pause 분석과 collector 비교 주제를 운영 진단 질문으로 정규화",
+    "topic": "gc-tuning",
+    "tags": [
+      "jvm",
+      "gc",
+      "performance"
+    ],
+    "followUps": [
+      "heap을 키우면 pause는 어떻게 변하나요?",
+      "stop-the-world를 줄이는 collector의 대가는 무엇인가요?"
+    ]
+  },
+  {
+    "id": "java-spring-010",
+    "category": "java-spring",
+    "difficulty": "intermediate",
+    "question": "Spring API 서버에서 예외 처리 전략을 어떻게 설계하고, client에게 일관된 에러 응답을 주기 위해 무엇을 고려하는지 설명해 주세요.",
+    "intent": "전역 예외 처리와 에러 응답 일관성 설계를 확인한다.",
+    "answerSignals": [
+      "@ControllerAdvice, @ExceptionHandler 기반 중앙 처리",
+      "도메인 예외와 HTTP status 매핑 규칙",
+      "에러 코드, 메시지, 로깅 레벨, 민감 정보 노출 방지"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "API 에러 규약이나 장애 가시성 설계 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "Spring 예외 처리 개념을 에러 응답 설계 질문으로 정규화",
+    "topic": "exception-handling",
+    "tags": [
+      "spring",
+      "error-handling",
+      "rest-api"
+    ],
+    "followUps": [
+      "검증 실패와 비즈니스 예외의 응답을 어떻게 구분하나요?",
+      "예외 로깅 레벨은 어떤 기준으로 정하나요?"
+    ]
+  },
+  {
+    "id": "java-spring-011",
+    "category": "java-spring",
+    "difficulty": "basic",
+    "question": "Spring에서 요청 입력 검증을 어디서 어떻게 처리하는 게 좋은지, Bean Validation을 예로 들어 설명해 주세요.",
+    "intent": "입력 검증 책임 위치와 Bean Validation 활용 이해를 확인한다.",
+    "answerSignals": [
+      "@Valid와 제약 애너테이션으로 controller 경계에서 검증",
+      "검증 실패를 일관된 에러 응답으로 변환",
+      "도메인 불변식은 별도 계층에서 추가 검증"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "API 입력 안전성과 계층 책임 분리 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "Bean Validation 개념을 검증 책임 위치 질문으로 정규화",
+    "topic": "input-validation",
+    "tags": [
+      "spring",
+      "validation",
+      "rest-api"
+    ],
+    "followUps": [
+      "서로 의존적인 필드의 교차 검증은 어떻게 처리하나요?",
+      "controller 검증과 도메인 검증의 경계는 어떻게 나누나요?"
+    ]
+  },
+  {
+    "id": "java-spring-012",
+    "category": "java-spring",
+    "difficulty": "advanced",
+    "question": "여러 외부 API를 호출해 결과를 합쳐 응답해야 할 때 Spring 환경에서 비동기/병렬 처리를 어떻게 설계하고, 어떤 장애 처리를 함께 고려하겠습니까?",
+    "intent": "비동기 병렬 호출 설계와 timeout, 격리 처리 이해를 확인한다.",
+    "answerSignals": [
+      "독립 호출을 CompletableFuture 등으로 병렬화하고 결과 결합",
+      "thread pool 격리와 고갈 방지",
+      "호출별 timeout, fallback, 부분 실패 처리"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "외부 연동이 많은 aggregation API나 지연 최적화 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "비동기 병렬 호출 주제를 장애 처리 포함 설계 질문으로 정규화",
+    "topic": "async-parallel-call",
+    "tags": [
+      "spring",
+      "async",
+      "resilience"
+    ],
+    "followUps": [
+      "공용 thread pool을 쓰면 어떤 위험이 있나요?",
+      "일부 호출만 실패했을 때 응답 정책을 어떻게 잡나요?"
+    ]
+  },
+  {
+    "id": "java-spring-013",
+    "category": "java-spring",
+    "difficulty": "intermediate",
+    "question": "@Transactional의 propagation 옵션 중 REQUIRED와 REQUIRES_NEW의 차이를 설명하고, 바깥 transaction이 rollback돼도 남겨야 하는 작업이 있을 때 어떻게 설계할지 말해 주세요.",
+    "intent": "transaction propagation과 중첩 transaction 경계 이해를 확인한다.",
+    "answerSignals": [
+      "REQUIRED는 기존 transaction에 합류, REQUIRES_NEW는 별도 물리 transaction으로 분리",
+      "감사 로그, 실패 기록처럼 바깥 rollback과 독립적으로 commit해야 하는 사례",
+      "REQUIRES_NEW가 별도 connection을 잡아 connection pool 고갈 위험이 있다는 trade-off"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "transaction 경계 설계나 감사/이력 기록 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "Spring transaction propagation 개념을 rollback 독립성 설계 질문으로 정규화",
+    "topic": "transaction-propagation",
+    "tags": [
+      "spring",
+      "transaction",
+      "propagation"
+    ],
+    "followUps": [
+      "NESTED propagation은 REQUIRES_NEW와 어떻게 다른가요?",
+      "REQUIRES_NEW 호출이 self-invocation이면 어떤 문제가 생기나요?"
+    ]
+  },
+  {
+    "id": "java-spring-014",
+    "category": "java-spring",
+    "difficulty": "intermediate",
+    "question": "@Transactional의 기본 rollback 규칙을 설명하고, checked exception이 발생했는데 rollback이 안 돼서 데이터가 어긋났던 상황을 어떻게 예방할지 말해 주세요.",
+    "intent": "rollback 규칙과 예외 설계가 정합성에 미치는 영향을 확인한다.",
+    "answerSignals": [
+      "기본은 unchecked(RuntimeException)와 Error에서만 rollback, checked exception은 commit",
+      "rollbackFor 지정 또는 도메인 예외를 RuntimeException 계열로 설계",
+      "예외를 catch해 삼키면 rollback이 트리거되지 않는다는 점"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "transaction 정합성 버그 경험이나 예외 설계 역량을 확인할 때 선별한다.",
+    "normalizedFrom": "Spring rollback 규칙을 정합성 사고 예방 질문으로 정규화",
+    "topic": "transaction-rollback",
+    "tags": [
+      "spring",
+      "transaction",
+      "exception"
+    ],
+    "followUps": [
+      "예외를 잡아서 로깅만 하고 흘려보낼 때 transaction은 어떻게 되나요?",
+      "여러 도메인 예외의 rollback 정책을 일관되게 잡으려면 어떻게 하나요?"
+    ]
+  },
+  {
+    "id": "java-spring-015",
+    "category": "java-spring",
+    "difficulty": "advanced",
+    "question": "@Transactional 메서드 안에서 외부 API 호출이나 오래 걸리는 작업을 함께 수행하면 어떤 문제가 생기는지 설명하고, transaction 경계를 어떻게 다시 설계하겠습니까?",
+    "intent": "transaction 보유 시간과 connection 점유, 경계 분리 설계를 확인한다.",
+    "answerSignals": [
+      "transaction이 길어지면 DB connection을 오래 잡아 pool 고갈과 lock 보유 시간 증가",
+      "외부 호출을 transaction 밖으로 빼고 DB 작업만 짧게 감싸는 재설계",
+      "외부 호출 실패와 DB 정합성을 분리하기 위한 보상/재시도, eventual consistency 고려"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "장애 대응이나 transaction 경계 리팩토링 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "long transaction anti-pattern을 경계 재설계 질문으로 정규화",
+    "topic": "long-running-transaction",
+    "tags": [
+      "spring",
+      "transaction",
+      "performance"
+    ],
+    "followUps": [
+      "외부 호출 결과를 DB 상태와 맞춰야 한다면 어떤 패턴을 쓰나요?",
+      "connection pool 고갈 징후는 어떤 지표로 확인하나요?"
+    ]
+  },
+  {
+    "id": "java-spring-016",
+    "category": "java-spring",
+    "difficulty": "advanced",
+    "question": "@Async로 다른 thread에서 실행되는 메서드에 바깥 transaction이 전파되지 않는 이유를 설명하고, 비동기 작업의 정합성을 어떻게 보장하겠습니까?",
+    "intent": "transaction의 thread 바인딩과 비동기 경계에서의 정합성 설계를 확인한다.",
+    "answerSignals": [
+      "transaction context가 ThreadLocal로 thread에 묶여 있어 새 thread로 전파되지 않음",
+      "비동기 메서드는 자체 @Transactional 경계를 갖거나 별도 commit 단위로 설계",
+      "바깥 commit 이후 이벤트 발행, 실패 시 재처리/보상으로 정합성 확보"
+    ],
+    "source": "public-general-backend-knowledge",
+    "publicSafe": true,
+    "positionFitHint": "비동기 처리와 transaction 정합성을 함께 다룬 경험을 확인할 때 선별한다.",
+    "normalizedFrom": "@Async와 transaction thread 경계 주제를 정합성 설계 질문으로 정규화",
+    "topic": "async-transaction",
+    "tags": [
+      "spring",
+      "transaction",
+      "async"
+    ],
+    "followUps": [
+      "transaction commit 이후에만 비동기 작업을 트리거하려면 어떻게 하나요?",
+      "ThreadLocal 기반 context를 새 thread로 넘겨야 한다면 어떤 주의가 필요한가요?"
+    ]
+  }
+]

@@ -7,7 +7,7 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
 import com.bifos.assistant.runtime.application.port.AgentRuntimeContractTest;
-import com.bifos.assistant.runtime.domain.RuntimeKind;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;

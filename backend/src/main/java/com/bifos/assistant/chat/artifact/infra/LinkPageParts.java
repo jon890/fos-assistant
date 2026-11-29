@@ -1,8 +1,5 @@
 package com.bifos.assistant.chat.artifact.infra;
 
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -147,48 +144,6 @@ final class LinkPageParts {
 
     private static String codePoint(int value, String original) {
         return Character.isValidCodePoint(value) && value != 0 ? new String(Character.toChars(value)) : original;
-    }
-
-
-    /**
-     * 페이지나 넘기기가 준 주소 글을 현재 주소 기준으로 푼다. {@code //} 는 https 로 풀고, ASCII 밖 문자와 공백은 UTF-8 퍼센트 인코딩한다.
-     * 조각({@code #...})은 버린다.
-     *
-     * @return 풀지 못하면 빈 값이다
-     */
-    static Optional<URI> resolve(URI base, String reference) {
-        if (reference == null || reference.isBlank()) {
-            return Optional.empty();
-        }
-        String text = reference.trim();
-        int hash = text.indexOf('#');
-        if (hash >= 0) {
-            text = text.substring(0, hash);
-        }
-        if (text.startsWith("//")) {
-            text = "https:" + text;
-        }
-        try {
-            URI resolved = base.resolve(new URI(asciiEncoded(text)));
-            return Optional.of(resolved);
-        } catch (URISyntaxException | IllegalArgumentException ex) {
-            return Optional.empty();
-        }
-    }
-
-
-    /** ASCII 밖 문자, 공백, 제어 문자를 UTF-8 퍼센트 인코딩한다. 이미 있는 {@code %XX} 는 그대로 둔다. */
-    static String asciiEncoded(String text) {
-        StringBuilder result = new StringBuilder();
-        for (byte value : text.getBytes(StandardCharsets.UTF_8)) {
-            int unsigned = value & 0xff;
-            if (unsigned <= 0x20 || unsigned >= 0x7f || "\"<>\\^`{|}".indexOf(unsigned) >= 0) {
-                result.append('%').append(String.format(Locale.ROOT, "%02X", unsigned));
-            } else {
-                result.append((char)unsigned);
-            }
-        }
-        return result.toString();
     }
 
 

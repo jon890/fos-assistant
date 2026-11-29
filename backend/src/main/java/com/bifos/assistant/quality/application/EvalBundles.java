@@ -101,12 +101,12 @@ public class EvalBundles {
         };
         UnaryOperator<List<String>> list = items -> items.stream().map(text).toList();
         List<EvalTurn> turns = question.turns().stream()
-            .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card()))
+            .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card(), turn.newConversation()))
             .toList();
         EvalExpect expect = question.expect();
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
             list.apply(expect.tools()), list.apply(expect.includes()), list.apply(expect.absent()), list.apply(expect.instructionIncludes()),
-            expect.cardStatus(), list.apply(expect.noTools()));
+            expect.cardStatus(), list.apply(expect.noTools()), expect.check());
         if (missing[0]) {
             return Optional.empty();
         }
@@ -168,8 +168,7 @@ public class EvalBundles {
         if (bundle.timeoutMinutes() <= 0) {
             throw invalid(name, "timeoutMinutes must be positive");
         }
-        if (!EvalBundle.PassRule.RATIO.equals(bundle.pass().type()) && !bundle.pass().external()) {
-            // 답변 품질 기준(answer-quality)은 그 판정을 옮기는 PR 이 더한다.
+        if (!EvalBundle.PassRule.RATIO.equals(bundle.pass().type()) && !bundle.pass().external() && !bundle.pass().answerQuality()) {
             throw invalid(name, "unsupported pass type " + bundle.pass().type());
         }
         if (bundle.pass().ratio() <= 0 || bundle.pass().ratio() > 1) {
@@ -208,7 +207,11 @@ public class EvalBundles {
             EvalExpect expect = question.expect();
             List<List<String>> lists = List.of(expect.links(), expect.linkPrefixes(), expect.noLinkPrefixes(), expect.tools(),
                 expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools());
-            if (!bundle.pass().external() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null) {
+            if (expect.check() != null && (!bundle.pass().answerQuality() || !AnswerQualityJudge.CHECKS.contains(expect.check()))) {
+                // 답변 품질 기준만 문항의 check 를 읽는다. 다른 묶음에 적으면 판정에 쓰이지 않아 조용히 통과한다.
+                throw invalid(name, "question " + question.id() + " has an unsupported check " + expect.check());
+            }
+            if (!bundle.pass().external() && !bundle.pass().answerQuality() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null) {
                 // 기대가 없으면 무엇을 답해도 통과한다. 옛 평가 세트의 형식 검사와 같이 막는다.
                 throw invalid(name, "question " + question.id() + " has no expectation");
             }

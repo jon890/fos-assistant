@@ -5,20 +5,22 @@
  * 플러그인은 manifest 가 정하므로 코드는 어느 서비스도 알면 안 된다. 금지 낱말은 이 파일 안에만 둔다.
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { trackedWorktreeFiles } from "./worktree-files.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 
 /**
  * 이름을 지우기 전의 데이터 이관 기록과, 옛 경로를 새 경로로 넘기는 페이지, 웹 푸시가 보낼 수 있는 브라우저 푸시 서비스의 호스트 목록,
- * 단추 연결의 OAuth 제공자 표만 예외다.
+ * 단추 연결의 OAuth 제공자 표, 에이전트가 보지 않을 사이트의 기본 목록만 예외다.
  * 푸시 호스트는 플러그인이 아니라 브라우저가 정한 보낼 곳이고, 목록이 없으면 서버가 사용자가 준 주소로 요청을 보내는 길이 열린다.
  * 제공자 표는 플러그인 선언이 로그인과 토큰 주소를 정하지 못하게 하려고 대시보드 plugin 이 갖는다(ADR-20261120 connector-oauth).
+ * 막는 사이트 목록은 플러그인의 동작이 아니라 범용 브라우저 도구가 지키는 경계다(docs/features/agent-browser/design.md 의 「PR2 막는 사이트」).
  */
 const EXCLUDED = new Set([
+  "backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java",
   "backend/src/main/java/com/bifos/assistant/notification/config/PushProperties.java",
   "backend/src/main/resources/db/migration/V36__accountbook_connection.sql",
   "backend/src/main/resources/db/migration/V38__connector_connection.sql",
@@ -38,8 +40,7 @@ export function findForbidden(files: readonly string[], read: (file: string) => 
 }
 
 test("운영 코드에 특정 서비스의 이름이 없다", () => {
-  const listed = execFileSync("git", ["ls-files", "backend/src/main", "web/src", "hermes/plugins"], { cwd: ROOT, encoding: "utf8" });
-  const files = listed.split("\n").filter((line) => line.length > 0);
+  const files = trackedWorktreeFiles(ROOT, ["backend/src/main", "web/src", "hermes/plugins"]);
   assert.ok(files.length > 0, "검사할 파일 목록이 비었다");
 
   const offenders = findForbidden(files, (file) => readFileSync(join(ROOT, file), "utf8"));

@@ -3,11 +3,11 @@ package com.bifos.assistant.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.bifos.assistant.chat.artifact.infra.ArtifactSourceDnsResolver;
+import com.bifos.assistant.shared.net.DnsResolver;
 import com.bifos.assistant.chat.artifact.infra.ArtifactSourceFetcher;
 import com.bifos.assistant.chat.artifact.config.ArtifactSourceProperties;
-import com.bifos.assistant.chat.artifact.infra.ArtifactSourceResponse;
-import com.bifos.assistant.chat.artifact.infra.ArtifactSourceSocketTransport;
+import com.bifos.assistant.shared.net.PinnedResponse;
+import com.bifos.assistant.shared.net.PinnedSocketTransport;
 import com.bifos.assistant.chat.artifact.infra.ArtifactSourceTransport;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -135,7 +135,7 @@ class ArtifactSourceFetcherTest {
             (address, host, source, connect, read, cancellation) -> {
                 connects.incrementAndGet();
                 assertThat(address.getHostAddress()).isEqualTo("8.8.8.8");
-                return new ArtifactSourceResponse(
+                return new PinnedResponse(
                     200,
                     Map.of("content-type", "image/png; charset=binary", "content-length", "3"),
                     new ByteArrayInputStream(new byte[] {1, 2, 3}));
@@ -156,7 +156,7 @@ class ArtifactSourceFetcherTest {
                 host -> new InetAddress[] {InetAddress.getByName(address)},
                 (resolved, host, source, connect, read, cancellation) -> {
                     connects.incrementAndGet();
-                    return new ArtifactSourceResponse(
+                    return new PinnedResponse(
                         200, Map.of("content-type", "image/png"), new ByteArrayInputStream(new byte[] {1}));
                 });
             assertThat(publicAddress.fetch(URI.create("https://images.example.com/a.png"), "image/png"))
@@ -215,7 +215,7 @@ class ArtifactSourceFetcherTest {
     void rejectsSizeFormatAndCompressedResponseBeforeSaving() throws Exception {
         ArtifactSourceFetcher tooLarge = fetcher(
             host -> new InetAddress[] {InetAddress.getByName("8.8.8.8")},
-            (address, host, source, connect, read, cancellation) -> new ArtifactSourceResponse(
+            (address, host, source, connect, read, cancellation) -> new PinnedResponse(
                 200,
                 Map.of("content-type", "image/png"),
                 new ByteArrayInputStream(new byte[ArtifactSourceFetcher.MAX_BYTES + 1])));
@@ -224,7 +224,7 @@ class ArtifactSourceFetcherTest {
 
         ArtifactSourceFetcher gzip = fetcher(
             host -> new InetAddress[] {InetAddress.getByName("8.8.8.8")},
-            (address, host, source, connect, read, cancellation) -> new ArtifactSourceResponse(
+            (address, host, source, connect, read, cancellation) -> new PinnedResponse(
                 200,
                 Map.of("content-type", "image/png", "content-encoding", "gzip"),
                 new ByteArrayInputStream(new byte[0])));
@@ -233,7 +233,7 @@ class ArtifactSourceFetcherTest {
 
         ArtifactSourceFetcher truncated = fetcher(
             host -> new InetAddress[] {InetAddress.getByName("8.8.8.8")},
-            (address, host, source, connect, read, cancellation) -> new ArtifactSourceResponse(
+            (address, host, source, connect, read, cancellation) -> new PinnedResponse(
                 200,
                 Map.of("content-type", "image/png", "content-length", "2"),
                 new ByteArrayInputStream(new byte[] {1})));
@@ -259,7 +259,7 @@ class ArtifactSourceFetcherTest {
         for (var entry : types.entrySet()) {
             ArtifactSourceFetcher fetcher = fetcher(
                 host -> new InetAddress[] {InetAddress.getByName("8.8.8.8")},
-                (address, host, source, connect, read, cancellation) -> new ArtifactSourceResponse(
+                (address, host, source, connect, read, cancellation) -> new PinnedResponse(
                     200,
                     Map.of("content-type", entry.getValue(), "content-length", "1"),
                     new ByteArrayInputStream(new byte[] {1})));
@@ -269,7 +269,7 @@ class ArtifactSourceFetcherTest {
         AtomicInteger closed = new AtomicInteger();
         ArtifactSourceFetcher mismatch = fetcher(
             host -> new InetAddress[] {InetAddress.getByName("8.8.8.8")},
-            (address, host, source, connect, read, cancellation) -> new ArtifactSourceResponse(
+            (address, host, source, connect, read, cancellation) -> new PinnedResponse(
                 200, Map.of("content-type", "text/html"), new ByteArrayInputStream(new byte[0]) {
                     @Override
                     public void close() {
@@ -281,7 +281,7 @@ class ArtifactSourceFetcherTest {
         assertThat(closed).hasValue(1);
         ArtifactSourceFetcher limit = fetcher(
             host -> new InetAddress[] {InetAddress.getByName("8.8.8.8")},
-            (address, host, source, connect, read, cancellation) -> new ArtifactSourceResponse(
+            (address, host, source, connect, read, cancellation) -> new PinnedResponse(
                 200,
                 Map.of(
                     "content-type",
@@ -311,7 +311,7 @@ class ArtifactSourceFetcherTest {
             AtomicInteger closes = new AtomicInteger();
             ArtifactSourceFetcher invalid = fetcher(
                 host -> new InetAddress[] {InetAddress.getByName("8.8.8.8")},
-                (address, host, source, connect, read, cancellation) -> new ArtifactSourceResponse(200, headers, new ByteArrayInputStream(new byte[] {1}) {
+                (address, host, source, connect, read, cancellation) -> new PinnedResponse(200, headers, new ByteArrayInputStream(new byte[] {1}) {
                     @Override
                     public synchronized int read(byte[] bytes, int offset, int length) {
                         reads.incrementAndGet();
@@ -335,11 +335,11 @@ class ArtifactSourceFetcherTest {
     @Test
     @DisplayName("HTTP 머리글은 실제 CRLF로 끝나야 하고 중복 길이는 거절한다")
     void requiresRealCrlfInHttpHeadersAndRejectsDuplicateLength() throws Exception {
-        assertThat(new String(ArtifactSourceSocketTransport.requestBytes("/a?x=1", "images.example.com")))
+        assertThat(new String(PinnedSocketTransport.requestBytes("/a?x=1", "images.example.com")))
             .isEqualTo(
                 "GET /a?x=1 HTTP/1.1\r\nHost: images.example.com\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n");
         try (Socket socket = new Socket();
-            ArtifactSourceResponse response = ArtifactSourceSocketTransport.parse(
+            PinnedResponse response = PinnedSocketTransport.parse(
                 socket,
                 new ByteArrayInputStream(
                     "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 1\r\n\r\nx"
@@ -347,22 +347,22 @@ class ArtifactSourceFetcherTest {
             assertThat(response.status()).isEqualTo(200);
             assertThat(response.headers()).containsEntry("content-length", "1");
         }
-        assertThatThrownBy(() -> ArtifactSourceSocketTransport.parse(
+        assertThatThrownBy(() -> PinnedSocketTransport.parse(
             new Socket(),
             new ByteArrayInputStream("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n".getBytes())))
                 .isInstanceOf(IOException.class);
-        assertThatThrownBy(() -> ArtifactSourceSocketTransport.parse(
+        assertThatThrownBy(() -> PinnedSocketTransport.parse(
             new Socket(),
             new ByteArrayInputStream(
                 "HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\n".getBytes())))
                     .isInstanceOf(IOException.class);
-        assertThatThrownBy(() -> ArtifactSourceSocketTransport.parse(
+        assertThatThrownBy(() -> PinnedSocketTransport.parse(
             new Socket(),
             new ByteArrayInputStream(
                 ("HTTP/1.1 200 OK\r\nX: " + "x".repeat(16 * 1024) + "\r\n\r\n").getBytes())))
                     .isInstanceOf(IOException.class);
         for (String header : List.of("Content-Encoding : gzip", "Transfer-Encoding : chunked")) {
-            assertThatThrownBy(() -> ArtifactSourceSocketTransport.parse(
+            assertThatThrownBy(() -> PinnedSocketTransport.parse(
                 new Socket(),
                 new ByteArrayInputStream(("HTTP/1.1 200 OK\r\n" + header + "\r\n\r\n").getBytes())))
                     .isInstanceOf(IOException.class);
@@ -475,7 +475,7 @@ class ArtifactSourceFetcherTest {
                 release.await();
                 return new InetAddress[] {InetAddress.getByName("8.8.8.8")};
             },
-            (address, host, source, connect, read, cancellation) -> new ArtifactSourceResponse(
+            (address, host, source, connect, read, cancellation) -> new PinnedResponse(
                 200,
                 Map.of("content-type", "image/png", "content-length", "0"),
                 new ByteArrayInputStream(new byte[0])));
@@ -503,7 +503,7 @@ class ArtifactSourceFetcherTest {
     @DisplayName("스티커 받기는 넘기기와 404 를 따라가지 않고 상태 0 으로 거절한다")
     void stickerParseKeepsRejectingRedirectAndNotFound() throws Exception {
         for (String status : List.of("302 Found\r\nLocation: https://images.example.com/b.png", "404 Not Found")) {
-            try (ArtifactSourceResponse response = parsed("HTTP/1.1 " + status + "\r\nContent-Length: 0\r\n\r\n")) {
+            try (PinnedResponse response = parsed("HTTP/1.1 " + status + "\r\nContent-Length: 0\r\n\r\n")) {
                 assertThat(response.status()).isZero();
                 assertThat(response.headers()).isEmpty();
             }
@@ -511,12 +511,12 @@ class ArtifactSourceFetcherTest {
     }
 
 
-    private static ArtifactSourceResponse parsed(String response) throws IOException {
-        return ArtifactSourceSocketTransport.parse(new Socket(), new ByteArrayInputStream(response.getBytes()));
+    private static PinnedResponse parsed(String response) throws IOException {
+        return PinnedSocketTransport.parse(new Socket(), new ByteArrayInputStream(response.getBytes()));
     }
 
 
-    private static ArtifactSourceFetcher fetcher(ArtifactSourceDnsResolver dns, ArtifactSourceTransport transport) {
+    private static ArtifactSourceFetcher fetcher(DnsResolver dns, ArtifactSourceTransport transport) {
         return new ArtifactSourceFetcher(
             new ArtifactSourceProperties(
                 List.of("images.example.com"),

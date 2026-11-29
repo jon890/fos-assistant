@@ -13,7 +13,7 @@ import { useMediaQuery } from "@/components/ui/use-media-query";
 export type TodoTab = "todo" | "browser";
 
 const TABS: [TodoTab, string][] = [
-  ["todo", "할 일"],
+  ["todo", "맡긴 일"],
   ["browser", "내 브라우저"],
 ];
 
@@ -53,7 +53,7 @@ export function TodoPanel({
     <header className="flex min-w-0 items-center gap-2 border-b border-border px-4 pt-2">
       <div
         role="tablist"
-        aria-label="할 일과 내 브라우저"
+        aria-label="맡긴 일과 내 브라우저"
         className="flex min-w-0 flex-1 gap-1"
       >
         {TABS.map(([key, label]) => (
@@ -100,7 +100,7 @@ export function TodoPanel({
       <aside
         data-testid="todo-panel"
         role="complementary"
-        aria-label="할 일과 내 브라우저"
+        aria-label="맡긴 일과 내 브라우저"
         className={cn(
           "relative flex min-w-0 flex-col",
           "w-[min(48rem,50vw)] shrink-0",
@@ -135,7 +135,7 @@ export function TodoPanel({
         }}
         className="min-w-0 gap-0 border-border bg-card data-[side=right]:w-full data-[side=right]:sm:max-w-none"
       >
-        <SheetTitle className="sr-only">할 일과 내 브라우저</SheetTitle>
+        <SheetTitle className="sr-only">맡긴 일과 내 브라우저</SheetTitle>
         {header}
         {body}
       </SheetContent>

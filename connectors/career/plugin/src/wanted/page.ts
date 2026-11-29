@@ -85,20 +85,28 @@ export function editReadyScript(): string {
   return `!!document.querySelector("[data-agent-field-key]")`;
 }
 
-/** 목록 화면의 이력서 항목 [{resumeKey, title, updatedAt}] 이다. /cv/<key> 링크가 없는 항목은 건너뛴다. */
+/**
+ * 목록 화면이 쓰는 목록 API 로 이력서 항목 [{resumeKey, title, updatedAt}] 을 읽는다.
+ * 2026-11 원티드 목록 카드는 링크가 아닌 `role=button` div 라 화면에서 `/cv/<key>` 를 읽을 수 없다.
+ * 화면 글자 대신 API 의 `key` 를 쓰고, 파일로 올린 이력서처럼 편집 화면이 없는 항목은 건너뛴다.
+ */
 export function listResumesScript(): string {
-  return iife(`
-    var items = Array.from(document.querySelectorAll("[class*=ResumeItem_ResumeItem__title__]"));
+  return asyncIife(`
+    // One page of 100 is far more than one person keeps.
+    var r = await fetch("/api/chaos/resumes/v1?offset=0&limit=100&sort_by_completion=0", { headers: { accept: "application/json" } });
+    if (r.status === 401 || r.status === 403) return { status: "LOGIN" };
+    if (!r.ok) return { status: "ERROR" };
+    var body = await r.json();
+    if (!body || !Array.isArray(body.data)) return { status: "ERROR" };
     var seen = {};
-    return items.map(function(t){
-      var card = t.closest("[class*=ResumeItem_ResumeItem__]") || t.parentElement;
-      var link = t.closest("a[href*='/cv/']") || (card && card.querySelector("a[href*='/cv/']"));
-      var m = link ? /\\/cv\\/([^/?#]+)/.exec(link.getAttribute("href") || "") : null;
-      if (!m || m[1] === "list" || seen[m[1]]) return null;
-      seen[m[1]] = true;
-      var date = /(\\d{4}\\.\\d{2}\\.\\d{2})/.exec((card && card.textContent) || "");
-      return { resumeKey: decodeURIComponent(m[1]), title: norm(t.textContent), updatedAt: date ? date[1] : "" };
+    var resumes = body.data.map(function(item){
+      if (!item || typeof item.key !== "string" || !item.key || seen[item.key]) return null;
+      if (typeof item.content_type === "string" && item.content_type !== "wanted/resume") return null;
+      seen[item.key] = true;
+      var date = /^(\\d{4})-(\\d{2})-(\\d{2})/.exec(typeof item.update_time === "string" ? item.update_time : "");
+      return { resumeKey: item.key, title: norm(item.title), updatedAt: date ? date[1] + "." + date[2] + "." + date[3] : "" };
     }).filter(Boolean);
+    return { status: "OK", resumes: resumes };
   `);
 }
 

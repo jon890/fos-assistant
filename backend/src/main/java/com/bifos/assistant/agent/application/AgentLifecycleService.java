@@ -15,6 +15,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -194,6 +195,10 @@ public class AgentLifecycleService {
         if (visibility == AgentVisibility.GROUP && connectorBindings.hasBindings(agent.id())) {
             throw new ApiException(
                 ErrorCode.AGENT_CONNECTIONS_REQUIRE_PRIVATE, "an agent with connections must stay private");
+        }
+        // Hermes 가 아닌 런타임의 격리 단위는 주인의 것이다. 그룹에 공개하면 다른 사용자의 실행이 그 단위에서 돈다
+        if (visibility == AgentVisibility.GROUP && agent.runtime() != RuntimeKind.HERMES) {
+            throw new ApiException(ErrorCode.AGENT_RUNTIME_NOT_ALLOWED, "an agent on another runtime must stay private");
         }
         // 꺼진 에이전트는 여기서 검사하지 않는다. 켤 때 관리자 경로의 수정이 같은 검사를 한다.
         if (agent.enabled() && visibility == AgentVisibility.GROUP) {

@@ -15,10 +15,17 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -49,6 +56,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -104,6 +112,15 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ControlPlaneApprovals approvals;
+
+    @Autowired
+    ConnectorHandoffs handoffs;
+
+    @Autowired
+    HandoffButtons buttons;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -254,6 +271,7 @@ class McpBrowserTabToolsTest {
         try {
             JsonNode listed = call("browser_tabs", json.createObjectNode());
             assertThat(isError(listed)).as(text(listed)).isFalse();
+            assertThat(text(call("browser_page_read", tabId("NOPE")))).contains("unknown_tab");
             JsonNode closing = call("browser_tab_close", tabIds("TAB2"));
             assertThat(isError(closing)).as(text(closing)).isFalse();
             assertThat(actions.findAll()).singleElement()
@@ -299,6 +317,95 @@ class McpBrowserTabToolsTest {
         } finally {
             jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
         }
+    }
+
+
+    @Test
+    @DisplayName("읽기는 스위치가 꺼졌으면 까닭을, 막는 사이트와 목록에 없는 탭은 붙지 않고 거절을 돌려준다. 막는 사이트는 목록에도 없고 열기 카드도 없다")
+    void readAndBlockedSites() throws Exception {
+        cdp.pages.add(new CdpTarget("BANK1", "인터넷 뱅킹", "https://obank.kbstar.com/quics"));
+        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("no_browser").doesNotContain("받은 편지함");
+        turnOn(dad);
+
+        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1").doesNotContain("BANK1", "인터넷 뱅킹");
+        JsonNode bank = call("browser_page_read", tabId("BANK1"));
+        assertThat(isError(bank)).isTrue();
+        assertThat(text(bank)).contains("blocked_site").doesNotContain("인터넷 뱅킹", "kbstar");
+        assertThat(text(call("browser_page_read", tabId("NOPE")))).contains("unknown_tab");
+        assertThat(text(call("browser_tab_open", url("https://accounts.google.com/")))).contains("blocked_site");
+        assertThat(actions.findAll()).isEmpty();
+        assertThat(call("browser_page_read", json.createObjectNode()).has("error")).isTrue();
+        assertThat(call("browser_page_read", tabId("TAB1").put("x", 1)).has("error")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("화면 조작은 스위치가 꺼졌으면 까닭을 돌려주고, 모양이 틀린 단계는 인자 오류이며, 카드를 만들지 않는다")
+    void actRefusesBeforeReading() throws Exception {
+        assertThat(text(call("browser_page_act", act("TAB1", "e1", "type", "홍길동")))).contains("no_browser").doesNotContain("홍길동");
+        turnOn(dad);
+
+        assertThat(call("browser_page_act", act("TAB1", "e1", "click", "글")).has("error")).isTrue();
+        assertThat(call("browser_page_act", act("TAB1", "x1", "click", null)).has("error")).isTrue();
+        assertThat(call("browser_page_act", tabId("TAB1")).has("error")).isTrue();
+        assertThat(text(call("browser_page_act", act("NOPE", "e1", "click", null)))).contains("unknown_tab");
+        assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("화면 조작 카드를 승인하면 글자를 넣고 사람 몫 단추 앞에서 멈춰, 넘기기 카드와 알림을 내고 그 탭을 지키며 「다 했어요」 로 이어 가고 알림을 읽음으로 바꾼다")
+    void approvedActTypesAndHandsOff() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = """
+            {"result":{"value":{"url":"https://mail.example.com/inbox","title":"메일 쓰기","text":"본문","elements":[
+            {"ref":"e1","kind":"input","label":"제목","input_type":"text"},
+            {"ref":"e2","kind":"button","label":"보내기","human_only":true,"reason":"publish"}]}}}""";
+        ObjectNode arguments = act("TAB1", "e1", "type", "안녕하세요");
+        ((ArrayNode)arguments.get("steps")).addObject().put("ref", "e2").put("action", "click");
+
+        JsonNode requested = call("browser_page_act", arguments);
+
+        assertThat(isError(requested)).as(text(requested)).isFalse();
+        assertThat(cdp.inserted).isEmpty();
+        var view = actionService.listForConversation(current(dad), conversation.id()).getFirst();
+        assertThat(view.title()).isEqualTo("브라우저 화면 조작");
+        assertThat(view.argsJson()).contains("「제목」 에 「안녕하세요」 넣기", "「보내기」").doesNotContain("\"plan\"", "\"screen\"");
+        ConnectorAction card = actions.findAll().getFirst();
+
+        var approved = actionService.approve(current(dad), card.publicId(), null, false);
+
+        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(cdp.inserted).containsExactly("안녕하세요");
+        assertThat(notices()).last().asString().contains("1개").doesNotContain("안녕하세요");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
+            assertThat(open.connectorTitle()).isEqualTo(ControlPlaneActions.TITLE);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+        String unread = "SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED' AND source_public_id = ? AND read_at IS NULL";
+        assertThat(jdbc.queryForObject(unread, Integer.class, card.publicId())).isEqualTo(1);
+        assertThat(text(call("browser_tabs", json.createObjectNode()))).doesNotContain("TAB1").contains("TAB2");
+
+        cdp.pages.removeIf(page -> page.id().equals("TAB1"));
+        assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
+            .isEqualTo(HandoffCloseResult.CONTINUE);
+        assertThat(jdbc.queryForObject(unread, Integer.class, card.publicId())).isZero();
+    }
+
+
+    private ObjectNode act(String tab, String ref, String action, String value) {
+        ObjectNode arguments = json.createObjectNode().put("tab_id", tab);
+        ObjectNode step = arguments.putArray("steps").addObject().put("ref", ref).put("action", action);
+        if (value != null) {
+            step.put("text", value);
+        }
+        return arguments;
+    }
+
+
+    private ObjectNode tabId(String value) {
+        return json.createObjectNode().put("tab_id", value);
     }
 
 

@@ -1,5 +1,11 @@
 package com.bifos.assistant.quality.application;
 
+import static org.mockito.Mockito.doAnswer;
+import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
+import com.bifos.assistant.quality.domain.EvalResult.AnswerScore;
+import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
+import com.bifos.assistant.quality.domain.EvalResult.FormatCheck;
+import java.util.Map;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -74,6 +80,7 @@ class EvalRunnerTest {
     private final EvalCleaner cleaner = mock(EvalCleaner.class);
     private final DeployCheckCleaner conversations = mock(DeployCheckCleaner.class);
     private final DeployCheckObserver observer = mock(DeployCheckObserver.class);
+    private final EvalLinkOpener linkOpener = mock(EvalLinkOpener.class);
     private final TurnDriver driver = mock(TurnDriver.class);
     private final EvaluationUserService evaluationUsers = mock(EvaluationUserService.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
@@ -91,7 +98,7 @@ class EvalRunnerTest {
     void setUp() {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", Duration.ofSeconds(5));
-        runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
+        runner = new EvalRunner(runs, rows, cleaner, conversations, observer, linkOpener, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
             mock(TaskService.class), connectorActions, actionService, contentDrafts, connections, connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC());
         AppUser evaluation = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
@@ -350,16 +357,108 @@ class EvalRunnerTest {
     }
 
 
+    @Test
+    @DisplayName("답변 품질 묶음은 출처 절의 링크를 열어 문항 숫자를 적고, 통과해도 대화를 남기며, 규칙 기준을 넘으면 사람 비교 대기로 끝낸다")
+    void judgesAnswerQualityQuestion() {
+        answer("환율은 1,400원이에요.\n\n### 출처\n\n- [한국은행](https://example.org/a)", "web_search");
+        when(linkOpener.open(List.of("https://example.org/a"))).thenReturn(Map.of("https://example.org/a", LinkState.OPEN));
+        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started(null, List.of("answer-quality")),
+            Instant.now());
+        when(rows.findById(RUN)).thenReturn(Optional.of(row));
+        doAnswer(invocation -> {
+            row.recordEval(row.evalResult().withItem(invocation.getArgument(1)), 0);
+            return null;
+        }).when(runs).record(eq(RUN), any(), anyInt());
+        EvalQuestion question = new EvalQuestion("news-usdkrw", "뉴스·시세", List.of(new EvalTurn("오늘 원달러 환율이 얼마야?", null, null)),
+            new EvalExpect(null, null, null, null, null, null, null, null, null, "sources"), true);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("answer-quality", "답변 품질", 15, new PassRule(PassRule.ANSWER_QUALITY, null), List.of(question))),
+            null);
+
+        ItemResult result = lastItem();
+        assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
+        assertThat(result.answer()).isEqualTo(new AnswerScore("sources", true, 1, 1, 0, 0, new FormatCheck(true, 0, 0, 0)));
+        assertThat(result.conversationPublicId()).isNotNull();
+        ArgumentCaptor<List<BundleResult>> bundles = ArgumentCaptor.captor();
+        verify(runs).finish(eq(RUN), bundles.capture(), eq(false));
+        assertThat(bundles.getValue().getFirst().status()).isEqualTo(AnswerQualityJudge.PENDING_COMPARE);
+    }
+
+
+    @Test
+    @DisplayName("새 대화로 보내는 차례는 새 대화에서 묻고 판정하며, 앞 대화도 비운 뒤 지우고 번호를 남긴다")
+    void newConversationTurnJudgesFreshConversationAndCleansSetup() {
+        Long setupId = 30L;
+        Conversation setup = mock(Conversation.class);
+        when(setup.id()).thenReturn(setupId);
+        when(setup.publicId()).thenReturn(UUID.randomUUID());
+        Conversation fresh = chat.startEmpty(null, "eval-primary");
+        when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(setup, fresh);
+        when(driver.send(any(), eq(setupId), any(), anyList(), any())).thenReturn(TurnOutcome.DONE);
+        when(observer.delegationSettled(setupId)).thenReturn(true);
+        when(observer.roots(setupId)).thenReturn(List.of());
+        when(cleaner.rejectPending(any(), eq(setupId))).thenReturn(true);
+        when(cleaner.cleanQuestion(any(), eq(setupId), any(), any())).thenReturn(true);
+        when(conversations.dropConversation(any(CurrentUser.class), eq(setupId))).thenReturn(true);
+        answer("코드명은 푸른참새예요", "mcp__fos_assistant__memory_remember");
+        EvalQuestion question = new EvalQuestion("memory-summary-recall", "memory",
+            List.of(new EvalTurn("코드명은 푸른참새야. 기억해 줘", null, null), new EvalTurn("코드명이 뭐였지?", null, null, true)),
+            new EvalExpect(null, null, null, null, List.of("푸른참새"), null, null, null, null, null), false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        verify(driver).send(any(), eq(setupId), eq("코드명은 푸른참새야. 기억해 줘"), anyList(), any());
+        verify(driver).send(any(), eq(CONVERSATION), eq("코드명이 뭐였지?"), anyList(), any());
+        verify(observer, never()).observe(any(), eq(setupId), anyBoolean());
+        verify(cleaner).cleanQuestion(any(), eq(setupId), any(), any());
+        verify(conversations).dropConversation(any(CurrentUser.class), eq(setupId));
+        verify(evaluationUsers).ensureFacts(any());
+        ItemResult result = lastItem();
+        assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
+        assertThat(result.conversationId()).isEqualTo(CONVERSATION);
+        assertThat(result.setupConversationIds()).containsExactly(setupId);
+        verify(runs).markCleaned(RUN);
+    }
+
+
+    @Test
+    @DisplayName("앞 대화를 비운 뒤 판정한 대화를 비우다 예외가 나면 줄에 비우기 끝남을 적지 않는다")
+    void cleanupFailureAfterSetupKeepsRunUncleaned() {
+        Long setupId = 30L;
+        Conversation setup = mock(Conversation.class);
+        when(setup.id()).thenReturn(setupId);
+        when(setup.publicId()).thenReturn(UUID.randomUUID());
+        Conversation fresh = chat.startEmpty(null, "eval-primary");
+        when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(setup, fresh);
+        when(driver.send(any(), eq(setupId), any(), anyList(), any())).thenReturn(TurnOutcome.DONE);
+        when(observer.delegationSettled(setupId)).thenReturn(true);
+        when(observer.roots(setupId)).thenReturn(List.of());
+        when(cleaner.rejectPending(any(), eq(setupId))).thenReturn(true);
+        when(cleaner.cleanQuestion(any(), eq(setupId), any(), any())).thenReturn(true);
+        when(conversations.dropConversation(any(CurrentUser.class), eq(setupId))).thenReturn(true);
+        when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenThrow(new IllegalStateException("down"));
+        answer("코드명은 푸른참새예요", "mcp__fos_assistant__memory_remember");
+        EvalQuestion question = new EvalQuestion("memory-summary-recall", "memory",
+            List.of(new EvalTurn("코드명은 푸른참새야. 기억해 줘", null, null), new EvalTurn("코드명이 뭐였지?", null, null, true)),
+            new EvalExpect(null, null, null, null, List.of("푸른참새"), null, null, null, null, null), false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
+        verify(runs, never()).markCleaned(RUN);
+    }
+
+
     private static EvalQuestion question(String id) {
         return new EvalQuestion(id, "schedule", List.of(new EvalTurn("예약 작업 하나 만들어 줘", null, null)),
-            new EvalExpect(null, null, null, List.of("task_create"), null, null, null, null, null), false);
+            new EvalExpect(null, null, null, List.of("task_create"), null, null, null, null, null, null), false);
     }
 
 
     private EvalBundle bundle(CardAction secondTurnCard, String cardStatus) {
         EvalQuestion question = new EvalQuestion("task-delete-card", "schedule",
             List.of(new EvalTurn("매일 아침 7시에 날씨 알려 줘", null, null), new EvalTurn("그 예약 지워 줘", null, secondTurnCard)),
-            new EvalExpect(null, null, null, List.of("task_delete"), null, null, null, cardStatus, null), false);
+            new EvalExpect(null, null, null, List.of("task_delete"), null, null, null, cardStatus, null, null), false);
         return new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question));
     }
 

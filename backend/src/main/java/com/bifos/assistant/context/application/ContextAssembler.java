@@ -99,12 +99,16 @@ public class ContextAssembler implements OmittedMemories {
             도구 결과가 제안으로 남았다고 하면 사용자가 받아들여야 기억한다는 것을 답에서 알린다. 사용자가 기억해 달라고 했으면 기억했는지 답에서 알린다. 사용자가 기억을 정리해 달라고 하면 같은 주제의 기억을 하나로 합쳐 새로 남기고, 대신할 옛 기억의 번호를 replaces 로 준다. 합친 글에서 옛 기억의 사실을 빠뜨리지 않는다.
             """.stripTrailing();
 
-    /** 요약 구역의 머리 줄과 안내 글이다. 구역을 고르는 규칙은 {@code docs/features/memory.md} 의 「요약 구역」 이 갖는다. */
+    /**
+     * 요약 구역의 머리 줄과 안내 글이다. 구역을 고르는 규칙은 {@code docs/features/memory.md} 의 「요약 구역」 이, 계획과 세금 답에 사정을 먼저 쓰라는 안내는
+     * {@code docs/features/answer-quality/spec.md} 의 DECISION40 이 갖는다.
+     */
     private static final String FACTS_HEADER = """
             # 지금 묻는 사람에 대해 기억한 것
 
             아래는 이 사람에 대해 기억한 것의 요약이다. 요약만으로 답할 수 있으면 그 줄의 상세를 읽는 memory_read 는 부르지 않는다. 상세가 필요하면 줄의 번호로 memory_read 를 불러 읽는다.
             일 맡기기, 이직과 경력, 돈과 지출, 여행과 일정처럼 이 사람의 사정이 답을 바꾸는 질문이면 답하기 전에 관련 줄의 상세를 읽는다.
+            여행, 행사, 구매 계획과 세금 답은 일반론보다 아래 사실(사는 곳, 가족과 아이 나이, 맞벌이 여부, 소득)을 먼저 반영하고, 반영한 사실을 답에 한 줄로 밝힌다. 아래에 없는 사실은 지어내지 않는다.
             진행 중인 일(지원 현황, 예약 같은 것)은 요약에 없으니 memory_search 로 찾는다.
             """.stripTrailing();
 

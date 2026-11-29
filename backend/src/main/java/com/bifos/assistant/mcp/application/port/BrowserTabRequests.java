@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application.port;
 
 import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,8 @@ public interface BrowserTabRequests {
     String CLOSED = "closed";
     /** 주소의 일부가 카드에서 가려져 사람이 다 볼 수 없다. */
     String NOT_DISPLAYABLE = "url_not_displayable";
+    /** 넣을 글의 일부가 카드에서 가려져 사람이 다 볼 수 없다. */
+    String TEXT_NOT_DISPLAYABLE = "text_not_displayable";
 
 
     /** 그 탭들을 닫는 카드를 띄운다. 탭은 방금 읽은 목록의 것이다. */
@@ -26,4 +29,8 @@ public interface BrowserTabRequests {
 
     /** 그 주소로 새 탭을 여는 카드를 띄운다. 주소는 호출자가 웹 주소인지 확인했다. */
     Map<String, Object> requestOpen(CurrentUser user, Long originExecutionId, String url);
+
+
+    /** 한 탭에서 할 누르기와 글자 넣기를 묶은 카드를 띄운다. 단계는 호출자가 방금 읽은 화면과 맞춰 보았다. */
+    Map<String, Object> requestAct(CurrentUser user, Long originExecutionId, BrowserActRequest request);
 }

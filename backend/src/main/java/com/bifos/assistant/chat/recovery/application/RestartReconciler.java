@@ -310,7 +310,7 @@ public class RestartReconciler implements SmartLifecycle {
             }
             agents.findById(row.agentId())
                 .ifPresent(agent -> turns.trackRun(
-                    markedExecutionId, agent.runtimeTargetOf(row.profileName()), row.hermesRunId()));
+                    markedExecutionId, agent.runtimeTargetOf(row.runtime(), row.profileName()), row.hermesRunId()));
         } catch (RuntimeException ex) {
             if (opened) {
                 // 닫으면 닫기 리스너가 불려, 기동 때는 웹 서버가 열리기 전에 그 대화의 다음 turn 이 정해질 수 있다.
@@ -403,7 +403,7 @@ public class RestartReconciler implements SmartLifecycle {
                 return;
             }
             try {
-                var target = agent.runtimeTargetOf(row.profileName());
+                var target = agent.runtimeTargetOf(row.runtime(), row.profileName());
                 RunLookup lookup = runtimes.of(target).lookupRun(target, runId);
                 // 답을 받았으면 닿은 것이다. 그 뒤 적다가 실패해 상한을 넘겨도 닿지 못한 것으로 적지 않는다.
                 reached = true;
@@ -460,7 +460,7 @@ public class RestartReconciler implements SmartLifecycle {
             sendStop(agent, row);
             // Hermes 에서 끝났는지 모르는 run 은 끝날 때까지 사용자 자리를 쥔다(ADR-069).
             limiter.holdUntilRemoteEnds(
-                row.userId(), row.id(), agent.runtimeTargetOf(row.profileName()), row.hermesRunId(), true);
+                row.userId(), row.id(), agent.runtimeTargetOf(row.runtime(), row.profileName()), row.hermesRunId(), true);
         }
         try {
             recorder.failWithout(row.id(), reached ? RECONCILE_TIMEOUT : RECONCILE_UNREACHABLE);
@@ -473,7 +473,7 @@ public class RestartReconciler implements SmartLifecycle {
     /** 보내지 못하면 경고 로그만 남기고 거짓을 돌려준다. */
     private boolean sendStop(Agent agent, AgentExecution row) {
         try {
-            var target = agent.runtimeTargetOf(row.profileName());
+            var target = agent.runtimeTargetOf(row.runtime(), row.profileName());
             runtimes.of(target).stop(target, row.hermesRunId());
             return true;
         } catch (RuntimeException ex) {
