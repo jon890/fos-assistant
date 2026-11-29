@@ -6,6 +6,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
@@ -15,6 +16,9 @@ import com.bifos.assistant.connector.handoff.infra.TaskExecutionRepository;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.usage.execution.application.ExecutionProgress;
+import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
+import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Clock;
@@ -50,6 +54,8 @@ public class DelegatedTaskCards {
     private final TaskExecutionRepository executions;
     private final ResultDeliveryRecorder deliveries;
     private final AgentService agents;
+    private final ExecutionProgress progress;
+    private final ConnectorToolNames toolNames;
     private final LiveProperties<DelegationProperties> delegation;
     private final Clock clock;
 
@@ -123,6 +129,7 @@ public class DelegatedTaskCards {
         Map<Long, Agent> labels = agents.byIds(tasks.known.values().stream().map(AgentExecution::agentId).toList());
         Map<Long, Long> notices = null;
         List<TaskCardView> cards = new ArrayList<>();
+        Map<Integer, AgentExecution> lineSources = new HashMap<>();
         Instant recheckAt = null;
         for (var entry : members.entrySet()) {
             AgentExecution anchor = tasks.known.get(entry.getKey());
@@ -168,9 +175,45 @@ public class DelegatedTaskCards {
                 its.stream().filter(TaskActionRow::openHandoff).map(TaskActionRow::publicId).toList(),
                 its.stream().filter(TaskActionRow::shownApproval).map(TaskActionRow::publicId).toList(),
                 resultMessageId,
-                resultExecutionId));
+                resultExecutionId,
+                null));
+            if (state == TaskCardState.RUNNING || state == TaskCardState.NEEDS_ACTION) {
+                lineSources.put(cards.size() - 1, bound.isEmpty() ? anchor : bound.getLast());
+            }
         }
-        return new TaskCardsView(cards, recheckAt);
+        return new TaskCardsView(withProgress(cards, lineSources), recheckAt);
+    }
+
+
+    /**
+     * 진행 중이거나 확인 필요인 카드에 한 줄을 붙인다. 한 줄의 출처는 상태를 정하는 실행(기준 실행, 이어 간 turn 이 있으면 가장 늦게 시작한
+     * 것)이다. 그 실행의 마지막 중간 안내가 있으면 그 글, 없으면 마지막으로 시작한 도구의 이름이다(spec DECISION4).
+     *
+     * @param sources 카드 목록의 자리마다 한 줄을 읽을 실행
+     */
+    private List<TaskCardView> withProgress(List<TaskCardView> cards, Map<Integer, AgentExecution> sources) {
+        if (sources.isEmpty()) {
+            return cards;
+        }
+        Map<Long, String> lines = progress.lines(sources.values());
+        Map<Long, String> tools = progress.lastTools(sources.values().stream()
+            .map(AgentExecution::id)
+            .filter(id -> !lines.containsKey(id))
+            .toList());
+        Map<String, ConnectorToolName> connectors = toolNames.namesOf(Set.copyOf(tools.values()));
+        List<TaskCardView> withLines = new ArrayList<>(cards);
+        sources.forEach((index, source) -> {
+            String text = lines.get(source.id());
+            String tool = text == null ? tools.get(source.id()) : null;
+            if (text == null && tool == null) {
+                return;
+            }
+            TaskCardView card = cards.get(index);
+            withLines.set(index, new TaskCardView(card.taskId(), card.answerExecutionId(), card.state(), card.agent(),
+                card.startedAt(), card.handoffIds(), card.approvalIds(), card.resultMessageId(), card.resultExecutionId(),
+                new TaskCardProgress(text, tool, tool == null ? null : connectors.get(tool))));
+        });
+        return withLines;
     }
 
 
