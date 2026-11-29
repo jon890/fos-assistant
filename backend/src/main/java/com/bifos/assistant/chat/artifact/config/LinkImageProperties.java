@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.artifact.config;
 
+import com.bifos.assistant.shared.net.PublicUrlReader.Policy;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -61,6 +62,16 @@ public record LinkImageProperties(
     /** 금지 목록이 비었고 그래도 받으라고 켜지 않았으면 참이다. 이때는 모든 링크를 막는다. */
     public boolean blocksEverything() {
         return blockedHosts.isEmpty() && blockedCidrs.isEmpty() && !allowWithoutBlocklist;
+    }
+
+
+    /**
+     * 공개 주소 읽기의 규칙이다. 평가의 출처 링크 열기도 같은 금지 목록을 쓴다. 홈서버 자신에게 되돌아오는 요청은 어느 기능이든 막아야 한다.
+     *
+     * @param allowHttp https 말고 http 도 열지
+     */
+    public Policy readerPolicy(boolean allowHttp) {
+        return new Policy(blockedHosts, blockedCidrs, blocksEverything(), allowHttp, maxRedirects, connectTimeout, readTimeout, maxHeaderBytes);
     }
 
 

@@ -290,7 +290,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | --- | --- |
 | `id`, `title` | 묶음 id(파일 이름과 같다)와 화면에 보일 이름 |
 | `timeoutMinutes` | 문항 하나의 상한. 없으면 10(스펙 DECISION40) |
-| `pass` | 묶음 통과 규칙. `{"type":"ratio","ratio":0.85}` 는 통과 문항 비율, `{"type":"answer-quality"}` 는 지금 `answer/score.ts` 의 `scoreSet` 기준(출처 15/17 비율, 열린 링크 90%, 날짜 문항, 사진 요청 문항). `{"type":"external"}` 은 실행기가 판정하지 않고 답을 받은 대화를 남기며, 밖의 채점기가 관리자 API 로 그 대화를 읽어 판정한다. 묶음 결과는 `EXTERNAL` 이고, 평가 전체의 통과·실패에는 답을 모두 받았는지만 넣는다(채점 결과는 채점기의 보고서가 낸다). 답변 품질 판정을 Java 로 옮기기 전까지 답변 품질 묶음이 쓴다(채점기 `test/model-eval/answer/run.ts score-eval`). 없으면 `ratio` 0.85 |
+| `pass` | 묶음 통과 규칙. `{"type":"ratio","ratio":0.85}` 는 통과 문항 비율, `{"type":"answer-quality"}` 는 옛 `answer/score.ts` 의 `scoreSet` 기준(출처 15/17 비율, 열린 링크 90%, 날짜 문항, 사진 요청 문항, 맡기기 문항)이고 `AnswerQualityJudge` 가 판정한다. 기준을 넘으면 묶음 결과는 `PENDING_COMPARE`(사람 비교 대기)이고 평가 전체에서는 통과로 센다. `{"type":"external"}` 은 실행기가 판정하지 않고 답을 받은 대화를 남기며, 밖의 채점기가 관리자 API 로 그 대화를 읽어 판정한다. 묶음 결과는 `EXTERNAL` 이고, 평가 전체의 통과·실패에는 답을 모두 받았는지만 넣는다(채점 결과는 채점기의 보고서가 낸다). 지금은 어려운 답변 묶음이 쓴다(채점기 `test/model-eval/answer/run.ts score-eval --bundle answer-hard`). 없으면 `ratio` 0.85 |
 | `questions[]` | 문항. 아래 표 |
 
 | 문항 칸 | 뜻 |
@@ -301,7 +301,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | `keepConversation` | 통과해도 대화를 30일 남긴다. 답변 품질의 사람 비교 문항(스펙 DECISION38) |
 
 옛 `questions.json` 의 문항은 `messages` 를 `turns` 로 바꿔 그대로 옮긴다. 「답변 품질」 묶음은 `timeoutMinutes` 15, `pass` `answer-quality` 이고, 「서비스 개념」 묶음은 `ratio` 0.85 다.
-「어려운 답변」 묶음(`answer-hard`)은 여러 단계 조사, 조건이 많은 계획, 변화 추적, 모호한 질문, 맡기기, 긴 답 구조를 고루 묻는다(사용자 결정 2026-11-24). 답변 품질 묶음처럼 `external` 이고 모든 문항이 대화를 남긴다. 조사와 위임이 길어 `timeoutMinutes` 는 20 이다. 채점은 `answer/run.ts score-eval --bundle answer-hard` 가 같은 폴더의 `hard-questions.json` 으로 하고, 출처, 링크, 형식은 답변 품질과 같은 규칙으로, 맡기기 문항은 위임했는지(`delegate`)로 본다. 정답 글자를 심지 않고 모든 문항을 사람 비교로 ChatGPT 와 나란히 본다. 맡기기 문항은 `{otherAgentName}` 자리를 써서 `send` 로는 돌리지 않는다.
+「어려운 답변」 묶음(`answer-hard`)은 여러 단계 조사, 조건이 많은 계획, 변화 추적, 모호한 질문, 맡기기, 긴 답 구조를 고루 묻는다(사용자 결정 2026-11-24). `external` 이고 모든 문항이 대화를 남긴다. 조사와 위임이 길어 `timeoutMinutes` 는 20 이다. 채점은 `answer/run.ts score-eval --bundle answer-hard` 가 같은 폴더의 `hard-questions.json` 으로 하고, 출처, 링크, 형식은 답변 품질과 같은 규칙으로, 맡기기 문항은 위임했는지(`delegate`)로 본다. 정답 글자를 심지 않고 모든 문항을 사람 비교로 ChatGPT 와 나란히 본다. 맡기기 문항은 `{otherAgentName}` 자리를 써서 `send` 로는 돌리지 않는다.
 문항의 자리(`{otherAgentCode}`, `{otherAgentName}`, `{connectorId}`, `{connectorTitle}`)는 실행기가 평가 사용자의 위임 대상 에이전트와, 그룹 카탈로그에서 평가 사용자가 연결하지 않은 첫 플러그인으로 채운다. 값이 없으면 그 문항은 「건너뜀」 이고 분모에서 빠진다(스펙 DECISION35).
 
 ### 평가 한 번의 흐름
@@ -325,8 +325,8 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 
 ### 판정
 
-`test/model-eval/concepts/score.ts` 와 `test/model-eval/answer/score.ts` 의 판정을 Java 의 순수 함수로 옮긴다. 답변 품질은 사진 요청 판정(`photo-request`)과 답 형식 검사(`formatCheck`)까지 옮긴다. 사람 비교 결과를 받는 `--compare` 는 옮기지 않는다. 사람 판정을 적을 자리는 PR2b(REQ8)가 만들고, 그때까지 답변 품질 묶음은 규칙 기준을 넘으면 지금처럼 「사람 비교 대기」 로 보인다. 옮긴 판정은 같은 입력에 같은 결과를 내는지 옛 테스트의 사례를 그대로 단위 테스트로 옮겨 본다(REQ6).
-출처 링크 열어 보기는 GET 으로 열고 본문은 읽지 않는다. `shared` 로 꺼낸 공개 주소 읽기를 쓴다. 호스트를 풀어 공개 IP 일 때만 그 IP 에 고정해 연결하고, 넘겨주기(redirect)마다 다시 본다. 이름 풀이를 바꿔치기해 내부 주소로 가는 것을 막는다. 열지 못하면 옛 판정처럼 「확인 못 함」 이고 비율에서 뺀다.
+`test/model-eval/concepts/score.ts` 와 `test/model-eval/answer/score.ts` 의 판정을 Java 의 순수 함수로 옮긴다. 답변 품질은 사진 요청 판정(`photo-request`)과 답 형식 검사(`formatCheck`)까지 옮긴다. 사람 비교 결과를 받는 `--compare` 는 옮기지 않는다. 통과 판정에 쓰지 않는 속도 참고 값(걸린 시간 평균, 도구 수, 도구 차례)도 옮기지 않았다. 문항마다 `elapsedMs` 는 남는다. 옛 스크립트를 지우는 화면과 정리 PR 이 이 값을 버릴지 정한다. 사람 판정을 적을 자리는 PR2b(REQ8)가 만들고, 그때까지 답변 품질 묶음은 규칙 기준을 넘으면 지금처럼 「사람 비교 대기」 로 보인다. 옮긴 판정은 같은 입력에 같은 결과를 내는지 옛 테스트의 사례를 그대로 단위 테스트로 옮겨 본다(REQ6).
+출처 링크 열어 보기는 GET 으로 열고 본문은 읽지 않는다. `shared` 로 꺼낸 공개 주소 읽기를 쓴다. 호스트를 풀어 공개 IP 일 때만 그 IP 에 고정해 연결하고, 넘겨주기(redirect)마다 다시 본다. 이름 풀이를 바꿔치기해 내부 주소로 가는 것을 막는다. 링크 사진 받기와 같은 금지 목록을 쓰고, https 와 http 의 기본 포트만 연다. 검사에 걸려 열지 않은 주소(내부 주소, 금지 목록, 다른 포트, 금지 목록이 비어 모두 막힘)는 「확인 못 함」 이고 비율에서 뺀다. 연결 실패, 풀리지 않는 이름, 시간 초과(링크 하나 15초)는 옛 판정(`docs/features/answer-quality.md` 의 「세는 규칙」)처럼 닫힘이다. 연결·읽기 제한 시간과 넘겨주기 상한(기본 5회)은 링크 사진 받기 설정을 함께 쓴다. 옛 스크립트는 넘겨주기를 20회까지 따라갔고 사이트 하나에 15초를 기다렸으므로, 느린 사이트와 넘겨주기가 긴 주소는 옛 결과보다 닫힘이 늘 수 있다. IP 글자 호스트와 한글 도메인은 주소 검사에 걸려 확인 못 함이다. 답은 문항의 모든 루트 실행의 글이 있는 답이고, 사진 요청과 맡기기는 모든 루트 트리의 끝난 도구 사건으로 본다. 옛 score 는 마지막 사용자 turn 의 트리만 봤지만 답변 품질 문항은 한 차례라 위임 결과를 전하는 자동 turn 의 사건이 더해질 뿐이다.
 `instructionIncludes` 는 답이 링크한 예약 작업의 지시문을 `TaskService` 로 읽어 본다.
 
 ### 저장: `quality_run` 의 `EVAL`
@@ -336,7 +336,7 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 | 칸 | `EVAL` 에서 |
 | --- | --- |
 | `kind`, `trigger_type` | `EVAL`, `ADMIN`. PR2b 가 `SCHEDULED` 를 더한다 |
-| `result_json` | `{tier, bundles[], items[], cleaned}`. `bundles` 는 묶음마다 `id`, `status`, `passed`, `ran`, `skipped`, `errors`(판정까지 가지 못한 문항 수: 시간 초과, 보내기 거절, 한도 거절, 카드 실패, 답 없음, 평가가 멈춰 돌지 못함(`NOT_RUN`). 이 수가 하나라도 있으면 묶음은 비율을 넘어도 통과가 아니다. 옛 평가가 보내기·읽기 오류를 「오류」 로 따로 둔 것과 같은 뜻이고, 카드 실패도 문항이 판정까지 가지 못한 것이라 같이 센다). `items` 는 문항마다 `bundle`, `question`, `status`(`RUNNING`, `PASSED`, `FAILED`, `TIMED_OUT`, `SKIPPED`), `reasonCode`(평가 환경 오류면 `ENVIRONMENT`), `failures`(규칙 미달의 고정 코드와 대상), `elapsedMs`, `startedAt`, `conversationId`(비우기용 내부 번호, 시작 때 적는다), `conversationPublicId` 와 `executionIds`(실패나 `keep` 만, 30일), `keep`. `cleaned` 는 모든 문항이 만든 것을 지웠는지다. 답변 품질의 규칙 숫자는 그 묶음 PR 이 더한다 |
+| `result_json` | `{tier, bundles[], items[], cleaned}`. `bundles` 는 묶음마다 `id`, `status`, `passed`, `ran`, `skipped`, `errors`(판정까지 가지 못한 문항 수: 시간 초과, 보내기 거절, 한도 거절, 카드 실패, 답 없음, 평가가 멈춰 돌지 못함(`NOT_RUN`). 이 수가 하나라도 있으면 묶음은 비율을 넘어도 통과가 아니다. 옛 평가가 보내기·읽기 오류를 「오류」 로 따로 둔 것과 같은 뜻이고, 카드 실패도 문항이 판정까지 가지 못한 것이라 같이 센다). `items` 는 문항마다 `bundle`, `question`, `status`(`RUNNING`, `PASSED`, `FAILED`, `TIMED_OUT`, `SKIPPED`), `reasonCode`(평가 환경 오류면 `ENVIRONMENT`), `failures`(규칙 미달의 고정 코드와 대상), `elapsedMs`, `startedAt`, `conversationId`(비우기용 내부 번호, 시작 때 적는다), `conversationPublicId` 와 `executionIds`(실패나 `keep` 만, 30일), `keep`. `cleaned` 는 모든 문항이 만든 것을 지웠는지다. 답변 품질 기준의 묶음에는 `answer`(출처 문항 통과 수와 전체, 열린 링크와 확인한 링크, 확인 못 한 링크, 날짜 통과, 형식을 어긴 문항 수와 형식을 본 문항 수, 출처 링크 합, 기준 미달 코드 `reasons`), 문항에는 `answer`(보는 것, 통과, 출처 링크와 열림·닫힘·확인 못 함 수, 형식 참고 칸)를 더한다. 답 본문과 주소는 담지 않는다 |
 
 `result_json` 의 모양이 `kind` 마다 다르다. 지금 `QualityRun.results` 는 `FeatureResultsConverter` 로 `List<FeatureResult>` 에 묶여 있고 JPA 변환기는 `kind` 를 보지 못한다. 그래서 엔티티 칸을 JSON 문자열로 두고, `kind` 별 읽기·쓰기는 domain 의 codec 두 개(지금 `FeatureResultsConverter` 를 JPA 변환기에서 정적 codec 으로 바꾼 것과 새 `EvalResult` codec)가 한다. 지금 변환기처럼 codec 안의 정적 `JsonMapper` 를 쓴다. 엔티티는 `kind` 가 맞지 않는 읽기·쓰기를 거절한다. `item_count` 는 `EVAL` 에서 고른 문항 수이고 PR1 의 `record` 처럼 결과 수로 덮지 않는다. 답 본문과 질문 본문은 담지 않는다.
 
@@ -417,8 +417,8 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 | --- | --- | --- |
 | 기록 종류와 묶음 판정 | 저장 형식의 `kind` 구분과 PR1 의 재기동·하루 정리·기억 지우기 변경, 보내기·마감의 `TurnDriver` 꺼내기, 묶음 파일 읽기, 서비스 개념 판정 옮기기와 그 묶음 파일(REQ5, REQ6 의 판정) | 배포 뒤 확인 한 번이 전과 같이 통과·실패를 내는지 본다 |
 | 평가 실행기와 API | 평가 문항 비우기, 평가 실행기와 카드 처리, 평가 실행 API 와 e2e, 답변 품질 묶음 파일(`external`)과 `score-eval` 채점(REQ6 의 답변 품질 문항, REQ9 API, REQ15 부터 REQ17 까지) | 배포 뒤 두 묶음을 한 번 돌려 옛 스크립트의 마지막 결과와 비교한다 |
-| 답변 품질 판정 옮기기 | 답변 품질 판정(형식 검사, 사진 요청 포함)을 Java 로 옮겨 묶음을 `external` 에서 `answer-quality` 규칙으로 바꾸기, 공개 주소 읽기 꺼내기와 링크 열기, `run-eval.ts`(REQ6 의 답변 품질 판정, REQ18 의 스크립트) | 배포 뒤 답변 품질 묶음을 한 번 돌려 옛 결과와 비교한다 |
-| 화면과 정리 | 품질 화면 둘째 칸과 「지금 돌리기」, 옛 TypeScript 평가 스크립트 지우기(`test/model-eval/answer/`, `test/model-eval/concepts/`. 블로그 평가가 쓰는 `control-plane.ts` 는 남긴다), `AGENTS.md` 와 서비스 개념·답변 품질 문서 고치기(REQ6 의 지우기, REQ9 화면, REQ18) | 브라우저 테스트 |
+| 답변 품질 판정 옮기기 | 답변 품질 판정(형식 검사, 사진 요청 포함)을 Java 로 옮겨 묶음을 `external` 에서 `answer-quality` 규칙으로 바꾸기, 공개 주소 읽기 꺼내기와 링크 열기(REQ6 의 답변 품질 판정). `run-eval.ts`(REQ18 의 스크립트)와 어려운 답변 묶음 옮기기는 화면과 정리 PR 로 미뤘다. 운영 코드 상한 때문이다. 답변 품질 묶음은 옛 `score-eval` 과 같은 평가로 비교하려고 이 PR 에서는 모든 문항의 대화를 남긴다. `score-eval` 은 실행기가 통과로 적지 않은 문항을 오류로 보므로, 비교는 실행기가 통과로 본 문항에서 옛 채점이 미달인지와 묶음 숫자로 한다 | 배포 뒤 답변 품질 묶음을 한 번 돌려 옛 결과와 비교한다 |
+| 화면과 정리 | 품질 화면 둘째 칸과 「지금 돌리기」, `run-eval.ts`, 어려운 답변 묶음을 `answer-quality` 규칙으로 옮기기, 답변 품질 묶음의 대화 남기기를 사람 비교 문항으로 좁히기, 옛 TypeScript 평가 스크립트 지우기(`test/model-eval/answer/`, `test/model-eval/concepts/`. 블로그 평가가 쓰는 `control-plane.ts` 는 남긴다), `AGENTS.md` 와 서비스 개념·답변 품질 문서 고치기(REQ6 의 지우기, REQ9 화면, REQ18) | 브라우저 테스트 |
 
 ## 결정
 

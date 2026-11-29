@@ -1,11 +1,11 @@
-package com.bifos.assistant.chat.artifact.infra;
+package com.bifos.assistant.shared.net;
 
 import java.io.Closeable;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-public final class ArtifactSourceCancellation {
+public final class SocketCancellation {
     private final AtomicReference<Closeable> active = new AtomicReference<>();
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -22,7 +22,7 @@ public final class ArtifactSourceCancellation {
     }
 
 
-    void close() {
+    public void close() {
         closed.set(true);
         close(active.getAndSet(null));
     }
