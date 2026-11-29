@@ -127,7 +127,7 @@
 
 규칙의 판정과 실패 메시지는 `PackageLayoutRules.java` 가 갖고, 까닭과 예외는 [코드 규칙 목록](../../../docs/code-rules/INDEX.md) 의 rule-70 부터 rule-84 가 갖는다. 얼림 여부는 [`code-architecture.md`](../code-architecture.md) 의 「패키지 배치 규칙」 표가 갖는다.
 
-판정할 수 없는 것은 문서와 `claude-review` 의 기준(`.github/workflows/code-review-prompt.txt`)에 둔다.
+판정할 수 없는 것은 문서와 리뷰 기준(루트 `AGENTS.md` 의 「Code Review Rules」)에 둔다.
 
 - 하위 기능을 나누는 경계가 업무에 맞는지, 새 하위 기능의 이름이 적절한지
 - 한 서비스의 일이 관리자 전용인지 권한에 따라 범위만 다른 것인지

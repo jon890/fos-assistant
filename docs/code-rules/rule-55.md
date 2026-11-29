@@ -2,7 +2,7 @@
 
 브라우저의 API 호출은 서버 라우트와 lib 도우미를 거친다.
 
-검사: [no-restricted-globals](../../web/eslint.config.mjs), [no-restricted-syntax](../../web/eslint.config.mjs), [리뷰](../../.github/workflows/code-review-prompt.txt)
+검사: [no-restricted-globals](../../web/eslint.config.mjs), [no-restricted-syntax](../../web/eslint.config.mjs), [리뷰](../../AGENTS.md)
 
 ## 까닭
 
