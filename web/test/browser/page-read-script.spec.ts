@@ -139,3 +139,10 @@ test("같은 출처의 끼워진 화면과 shadow DOM 안의 비밀 칸도 보�
   );
   expect(await page.evaluate(read())).toMatchObject({ secret_filled: false, frames: ["https://widget.invalid/card"] });
 });
+
+test("달·날짜 종류의 카드 유효기간 칸도 값이 있으면 secret_filled 가 참이다", async ({ page }) => {
+  await page.setContent(`<input id="exp" type="month" autocomplete="cc-exp" aria-label="유효기간">`);
+  expect(await page.evaluate(read())).toMatchObject({ secret_filled: false });
+  await page.fill("#exp", "2030-12");
+  expect(await page.evaluate(read())).toMatchObject({ secret_filled: true });
+});
