@@ -4,7 +4,7 @@ import type {
   HandoffCloseResult,
   HandoffOutcome,
 } from "@/lib/handoff";
-import type { TaskCards } from "@/lib/task-card";
+import type { TaskCards, TaskStop } from "@/lib/task-card";
 
 /** 그 대화의 열린 화면 넘기기를 읽는다. */
 export const readHandoffs = (conversationId: string) =>
@@ -27,4 +27,11 @@ export const closeHandoff = (
 export const readTasks = (conversationId: string) =>
   callConnectorApi<TaskCards>(
     `/api/chat/conversations/${conversationId}/tasks`,
+  );
+
+/** 맡긴 일 카드 하나를 그만둔다. 답은 `TaskStop` 이다(`docs/features/single-chat-ui/design.md` 의 「그만두기(PR4)」). */
+export const stopTask = (conversationId: string, taskId: number) =>
+  callConnectorApi<TaskStop>(
+    `/api/chat/conversations/${conversationId}/tasks/${taskId}/stop`,
+    { method: "POST" },
   );

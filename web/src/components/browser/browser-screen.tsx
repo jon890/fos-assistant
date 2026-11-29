@@ -74,13 +74,6 @@ export function BrowserScreen({
   });
   const { frame, tabs, closed, notice, setNotice, send, reopen, dialog } =
     stream;
-  const pointer = useScreenPointer({
-    areaRef,
-    imgRef,
-    keysRef,
-    send,
-    frameHeight: frame?.height ?? 0,
-  });
   // 에이전트가 쥔 탭은 보기 전용이다. 서버도 입력을 버리므로 여기서 막는 것은 보이는 모양이다.
   const viewOnly =
     !stream.hold.human && tabs.some((tab) => tab.active && tab.agent);
@@ -93,7 +86,14 @@ export function BrowserScreen({
     onGivenBack,
     setNotice,
   });
-  const band = holds.band;
+  const pointer = useScreenPointer({
+    areaRef,
+    imgRef,
+    keysRef,
+    send,
+    frameHeight: frame?.height ?? 0,
+    viewOnlyPress: viewOnly ? holds.viewOnlyPress : undefined,
+  });
   return (
     <dialog
       ref={dialogRef}
@@ -101,7 +101,7 @@ export function BrowserScreen({
       aria-label="내 브라우저 크게 보기"
       onKeyDown={(event) => {
         // Esc 도 화면 누르기처럼 묻기만 한다. 넘겨받으려면 띠의 「직접 할게요」 를 눌러야 한다
-        if (event.key === "Escape" && band === "agent") holds.ask();
+        if (event.key === "Escape" && holds.band === "agent") holds.ask();
       }}
       onCancel={(event) => {
         event.preventDefault();
@@ -172,7 +172,7 @@ export function BrowserScreen({
             expanded={expanded}
             frame={frame}
             closed={closed !== null}
-            pointer={viewOnly ? holds.viewOnlyPointer : pointer}
+            pointer={pointer}
           >
             <ScreenKeyboard keysRef={keysRef} send={send} off={inputOff} />
           </ScreenFrame>

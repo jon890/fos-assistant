@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { webUrl, type ScreenInput } from "@/components/browser/screen-input";
+import { ScreenPaste } from "./screen-paste";
 
 export type ScreenTab = {
   id: string;
@@ -15,7 +16,7 @@ export type ScreenTab = {
   agent?: boolean;
 };
 
-/** 로그인 화면의 주소 칸, 이동, 뒤로, 새로고침, 키보드, 닫기, 탭 고르기다. */
+/** 로그인 화면의 주소 칸, 이동, 뒤로, 새로고침, 키보드, 붙여넣기, 닫기, 탭 고르기다. */
 export function BrowserScreenToolbar({
   address,
   onAddress,
@@ -90,6 +91,7 @@ export function BrowserScreenToolbar({
         <Button variant="outline" size="sm" disabled={off} onClick={onKeyboard}>
           키보드
         </Button>
+        <ScreenPaste send={send} off={off} />
         <Button variant="ghost" size="sm" onClick={onClose}>
           닫기
         </Button>
