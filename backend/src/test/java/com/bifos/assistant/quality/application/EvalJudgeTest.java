@@ -14,7 +14,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 옛 서비스 개념 평가({@code test/model-eval/concepts/concepts-eval-score.test.ts})의 사례를 옮겨 같은 판정을 내는지 본다. */
+/** 지운 옛 서비스 개념 평가({@code test/model-eval/concepts/concepts-eval-score.test.ts}, git 이력)의 사례를 옮겨 같은 판정을 내는지 본다. */
 class EvalJudgeTest {
 
     private static EvalExpect expect(
