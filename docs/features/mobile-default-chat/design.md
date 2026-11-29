@@ -20,9 +20,10 @@
 | 모듈 | 이번에 갖는 것 |
 | --- | --- |
 | `connector.handoff` | 넘기기가 열리고 닫히는 규칙 전부. 단추 닫기 API, 이어 갈 수 있는지 확인, 플러그인 성공으로 닫기, 새 넘기기가 앞선 것을 닫기(PR1). 닫은 까닭과 맡긴 일 카드 조회 API(`DelegatedTaskCards`, PR2). 카드는 판정 줄을 읽어야 하고 `connector` 가 이미 `chat` 을 쓰므로 `chat` 에 두면 순환이 생긴다(rule-2) |
-| `orchestration` | 도구 기록을 받는 `RunTraceIntake` 가 서명을 확인한 호출의 네 값과 성공 여부를 Spring 사건으로 낸다. 판정 줄을 모른다(PR1) |
+| `orchestration` | 도구 기록을 받는 `RunTraceIntake` 가 서명을 확인한 호출의 네 값과 성공 여부를 Spring 사건으로 낸다. 판정 줄을 모른다(PR1). 맡긴 실행의 중간 안내를 실행 사건 대신 `ExecutionProgress` 로 넘긴다(`ChildRunEvents`, PR3) |
+| `usage.execution` | 맡긴 실행 줄에 마지막 중간 안내 한 줄을 암호화해 덮어 적고 읽는다(`ExecutionProgress`, PR3) |
 | `browser` | 그 사용자의 브라우저에 남긴 탭이 아직 있는지 답하고, 그 탭을 닫는다(`BrowserLeftTabs`, CDP `/json/close`, PR1) |
-| `chat` | 알림 줄 저장(`ConversationNotices`, 지금 것). 결과 도착 알림 줄의 위임 번호(`ResultDeliveryRecorder`, 지금 것)를 카드의 「결과 보기」 가 읽는다 |
+| `chat` | 알림 줄 저장(`ConversationNotices`, 지금 것). 결과 도착 알림 줄의 위임 번호(`ResultDeliveryRecorder`, 지금 것)를 카드의 「결과 보기」 가 읽는다. 안내를 적으면 글 없는 `task_progress` 를 대화 SSE 로 보낸다(`DelegationActivityNotifier`, PR3) |
 | `web` | 카드 단추가 닫기 API 를 부르고 답에 따라 글을 보낸다. 「그만할래요」 단추와 글(`HANDOFF_STOP`)을 `handoff.ts` 에 더한다. 「돌려주기」 는 카드를 감추지 않고 글만 보낸다(PR1). 맡긴 일 카드와 「맡긴 일 N건」(PR2), 갱신 문구(PR3) |
 | `hermes` | 바뀌지 않는다. fos-ctx 의 도구 기록과 넘기기 알림을 그대로 쓴다 |
 
