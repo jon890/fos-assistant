@@ -15,10 +15,11 @@ import java.util.UUID;
  * @param handoffAt 넘기기를 적은 시각. 넘기지 않은 줄이면 null
  * @param closedAt 넘기기를 닫은 시각. 열려 있으면 null
  * @param outcome 넘기기를 닫은 까닭. 열려 있거나 까닭을 적기 전에 닫았으면 null
+ * @param errorCode 시스템이 거절한 승인 줄의 까닭. 그만두기가 거절했는지 본다
  */
 public record TaskActionRow(
     UUID publicId, Long originExecutionId, String connectorId, ActionStatus status, HandoffNeed need, Instant handoffAt,
-    Instant closedAt, HandoffOutcome outcome) {
+    Instant closedAt, HandoffOutcome outcome, String errorCode) {
 
     public boolean handoff() {
         return need != null;

@@ -1,11 +1,13 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationStarted;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
+import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -13,8 +15,14 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,6 +36,7 @@ final class DelegationRuns {
     private final AgentRuntimes runtimes;
     private final ApplicationEventPublisher events;
     private final ProactiveCheckGuard checkGuard;
+    private final AgentService agents;
 
     /**
      * 이 프로세스에서 도는 위임 실행의 중지 표시와 run 참조다. 실행 번호가 열쇠다.
@@ -45,12 +54,14 @@ final class DelegationRuns {
         TurnCancellation turns,
         AgentRuntimes runtimes,
         ApplicationEventPublisher events,
-        ProactiveCheckGuard checkGuard) {
+        ProactiveCheckGuard checkGuard,
+        AgentService agents) {
         this.children = children;
         this.turns = turns;
         this.runtimes = runtimes;
         this.events = events;
         this.checkGuard = checkGuard;
+        this.agents = agents;
     }
 
 
@@ -256,6 +267,89 @@ final class DelegationRuns {
             runtimes.of(delegation.target()).stop(delegation.target(), runId);
         } catch (RuntimeException ex) {
             log.warn("위임 실행의 Hermes run 을 멈추지 못했다 executionId={} runId={}", delegation.executionId(), runId, ex);
+        }
+    }
+
+
+    /**
+     * 도는 위임 실행 하나를 멈추고 끝나기를 기다리지 않는다. 이 서버가 돌리면 중지 표시를 켜고 run 번호가 있으면 Hermes 에 중지를 보낸다.
+     * 이 서버가 돌리지 않으면 run 번호가 있을 때 Hermes 에 중지만 보낸다.
+     */
+    void stopWithoutWaiting(AgentExecution execution) {
+        RunningDelegation delegation = find(execution.id());
+        if (delegation == null) {
+            if (execution.hermesRunId() != null) {
+                stopDetached(execution);
+            }
+            return;
+        }
+        String runId = delegation.requestStop();
+        if (runId != null) {
+            sendStop(delegation, runId);
+        }
+    }
+
+
+    /** 이 서버가 돌리는 실행이면 중지 표시만 켠다. Hermes 에 보내지 않는다. 루트 잠금 안에서 부른다. */
+    void markStopping(AgentExecution execution) {
+        RunningDelegation delegation = find(execution.id());
+        if (delegation != null) {
+            delegation.requestStop();
+        }
+    }
+
+
+    /** 그 실행이 이 서버에서 돌고 중지 표시가 켜졌는가. 그만두는 중인 실행이 새로 맡기지 못하게 한다. */
+    boolean stopping(AgentExecution execution) {
+        RunningDelegation delegation = find(execution.id());
+        return delegation != null && delegation.stopRequested();
+    }
+
+
+    /**
+     * 실행 하나와 그 아래(부모 사슬로 내려간 것)에서 도는 실행이다. 한 바퀴에 더한 것이 없으면 멈추므로 사슬이 순환해도 끝난다.
+     *
+     * @param tree 같은 루트의 실행들. {@code top} 이 들어 있지 않아도 된다
+     */
+    static List<AgentExecution> runningUnder(AgentExecution top, List<AgentExecution> tree) {
+        Set<Long> inside = new HashSet<>(Set.of(top.id()));
+        for (boolean grew = true; grew;) {
+            grew = false;
+            for (AgentExecution execution : tree) {
+                if (execution.parentExecutionId() != null && inside.contains(execution.parentExecutionId())) {
+                    grew |= inside.add(execution.id());
+                }
+            }
+        }
+        Set<Long> seen = new HashSet<>();
+        return Stream.concat(Stream.of(top), tree.stream())
+            .filter(execution -> inside.contains(execution.id()) && execution.status() == ExecutionStatus.RUNNING)
+            .filter(execution -> seen.add(execution.id()))
+            .toList();
+    }
+
+
+    /**
+     * 이 프로세스에 중지 표시가 없는 실행의 run 에 중지만 보낸다. 보냈으면 참이다.
+     *
+     * <p>에이전트 행이 없으면 보낼 주소가 없다. 로그만 남기고 보내지 못한 것으로 답한다.
+     */
+    boolean stopDetached(AgentExecution execution) {
+        Optional<Agent> found = agents.findById(execution.agentId());
+        if (found.isEmpty()) {
+            log.warn(
+                "에이전트 행이 없어 끊긴 위임 실행의 Hermes run 을 멈추지 못했다 executionId={} agentId={}",
+                execution.id(),
+                execution.agentId());
+            return false;
+        }
+        try {
+            RuntimeTarget target = found.get().runtimeTargetOf(execution.runtime(), execution.profileName());
+            runtimes.of(target).stop(target, execution.hermesRunId());
+            return true;
+        } catch (RuntimeException ex) {
+            log.warn("끊긴 위임 실행의 Hermes run 을 멈추지 못했다 executionId={}", execution.id(), ex);
+            return false;
         }
     }
 

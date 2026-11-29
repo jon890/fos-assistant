@@ -57,6 +57,59 @@ export function taskActive(card: TaskCard): boolean {
   return card.state === "NEEDS_ACTION" || card.state === "RUNNING";
 }
 
+/** 카드의 「⋯」 메뉴 항목이다. 그만두기는 진행 중과 확인 필요 카드에만 있다(single-chat-ui spec REQ9) */
+export function taskMenu(state: TaskCardState): ("history" | "stop")[] {
+  return state === "NEEDS_ACTION" || state === "RUNNING"
+    ? ["history", "stop"]
+    : ["history"];
+}
+
+/** 그만두기의 답이다. 뜻은 `docs/features/single-chat-ui/design.md` 의 「그만두기(PR4)」 가 갖는다 */
+export type TaskStopResult = "STOPPED" | "ALREADY_ENDED" | "APPROVED_RUNNING";
+
+const STOP_RESULTS: readonly TaskStopResult[] = [
+  "STOPPED",
+  "ALREADY_ENDED",
+  "APPROVED_RUNNING",
+];
+
+export type TaskStop = { result: TaskStopResult; card: TaskCard | null };
+
+/** 그만두기 답을 계약대로 읽는다. 모양이 틀리면 null 이다. 카드가 틀리면 카드만 비운다 */
+export function safeTaskStop(value: unknown): TaskStop | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const result = row.result as TaskStopResult;
+  if (!STOP_RESULTS.includes(result)) return null;
+  return { result, card: safeTaskCard(row.card) };
+}
+
+/** 그만두기 답 뒤에 그 카드 안에 보일 한 줄이다. 멈췄으면 카드가 접히므로 글이 없다 */
+export function taskStopNotice(result: TaskStopResult): string | null {
+  switch (result) {
+    case "ALREADY_ENDED":
+      return "이미 끝났어요";
+    case "APPROVED_RUNNING":
+      return "승인한 작업을 마무리하는 중이에요";
+    case "STOPPED":
+      return null;
+  }
+}
+
+/**
+ * 그만둔 번호의 카드를 화면에 그릴 모양으로 바꾼다. 서버가 아직 진행 중이나 확인 필요로 읽어도 그만둔 카드로 접는다. 서버가 끝남이나 실패로 읽으면 그 값을 따른다
+ */
+export function withStopped(
+  cards: readonly TaskCard[],
+  stopped: ReadonlySet<number>,
+): TaskCard[] {
+  return cards.map((card) =>
+    stopped.has(card.taskId) && taskActive(card)
+      ? { ...card, state: "STOPPED", progress: null, handoffIds: [] }
+      : card,
+  );
+}
+
 /** 카드 맨 위 한 줄의 상태 글이다 */
 export function taskStateText(state: TaskCardState): string {
   switch (state) {
