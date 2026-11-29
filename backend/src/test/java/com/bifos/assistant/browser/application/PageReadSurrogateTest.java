@@ -1,0 +1,106 @@
+package com.bifos.assistant.browser.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.dto.AgentControlStatus;
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 페이지 글을 자르는 자리에 이모지 같은 서로게이트 쌍이 걸려도 화면 읽기 도구의 답이 짝 없는 서로게이트 없이 나가는지 본다. 짝 없는 서로게이트는
+ * Jackson 이 그 글자를 유니코드 이스케이프로 적고, Hermes 의 MCP 클라이언트가 그 JSON 을 해석하지 못해 도구 호출이 실패한다.
+ */
+class PageReadSurrogateTest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** JSON 안에 이스케이프로 남은 서로게이트다. 짝이 맞는 이모지는 UTF-8 바이트로 나가므로 이스케이프가 보이면 짝 없는 것이다. */
+    private static final Pattern ESCAPED_SURROGATE = Pattern.compile("\\\\u[dD][89a-fA-F][0-9a-fA-F]{2}");
+    private static final String EMOJI = "😀";
+
+
+    @Test
+    @DisplayName("본문, 제목, 요소 이름의 상한이 이모지 가운데에 걸리면 이모지 앞에서 자른다")
+    void clipsBeforeSurrogatePair() {
+        String text = "가".repeat(PageReadScript.MAX_TEXT - 1) + EMOJI + "끝";
+        String title = "나".repeat(299) + EMOJI;
+        String label = "다".repeat(79) + EMOJI;
+
+        PageRead read = PageReadScript.parse(answer(text, title, label), "example.com");
+
+        assertThat(read.text()).hasSize(PageReadScript.MAX_TEXT - 1).doesNotContain("\uD83D");
+        assertThat(read.textTruncated()).isTrue();
+        assertThat(read.title()).hasSize(299);
+        assertThat((String)read.elements().get(0).get("label")).hasSize(79);
+    }
+
+
+    @Test
+    @DisplayName("자르는 자리에 이모지가 걸린 화면도 MCP 답 JSON 에 짝 없는 서로게이트가 없고, 페이지가 준 짝 없는 서로게이트는 U+FFFD 로 바뀐다")
+    void mcpAnswerHasNoLoneSurrogate() {
+        String text = "가".repeat(PageReadScript.MAX_TEXT - 1) + EMOJI;
+        PageRead read = PageReadScript.parse(answer(text, "제목 \uDE00 " + EMOJI, "다".repeat(79) + EMOJI), "example.com");
+
+        // MCP 응답 본문처럼 UTF-8 바이트로 적는다
+        String wire = new String(JSON.writeValueAsBytes(tools(read).read(caller(), "A1")), StandardCharsets.UTF_8);
+
+        assertThat(ESCAPED_SURROGATE.matcher(wire).find()).as(wire.substring(Math.max(0, wire.length() - 400))).isFalse();
+        assertThat(wire).contains("제목 � " + EMOJI);
+    }
+
+
+    /** 읽기 식이 돌려준 모양의 CDP 답이다. 짝 없는 서로게이트는 Chrome 처럼 이스케이프로 적는다. */
+    private static JsonNode answer(String text, String title, String label) {
+        String json = "{\"result\":{\"value\":{\"url\":\"https://example.com/\",\"title\":" + quote(title) + ",\"text\":" + quote(text)
+            + ",\"secret_filled\":false,\"frames\":[],\"frames_truncated\":false,"
+            + "\"elements\":[{\"ref\":\"e1\",\"kind\":\"button\",\"label\":" + quote(label) + "}]}}}";
+        return JSON.readTree(json);
+    }
+
+
+    private static String quote(String value) {
+        StringBuilder out = new StringBuilder("\"");
+        for (char c : value.toCharArray()) {
+            out.append(Character.isSurrogate(c) ? String.format("\\u%04x", (int)c) : String.valueOf(c));
+        }
+        return out.append('"').toString();
+    }
+
+
+    private static McpBrowserTabTools tools(PageRead read) {
+        BrowserAgentControl control = mock(BrowserAgentControl.class);
+        BrowserTabControl tabs = mock(BrowserTabControl.class);
+        when(control.status(user())).thenReturn(AgentControlStatus.ALLOWED);
+        when(tabs.read(7L, "A1")).thenReturn(read);
+        return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
+            new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), new BrowserToolSites());
+    }
+
+
+    private static CurrentUser user() {
+        return new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
+    }
+
+
+    private static McpCaller caller() {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(31L);
+        return new McpCaller(user(), execution, new McpCallContext("fos-root", "fos-root", "call_1"));
+    }
+}

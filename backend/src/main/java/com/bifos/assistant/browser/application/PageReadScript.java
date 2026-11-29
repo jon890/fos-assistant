@@ -162,7 +162,24 @@ final class PageReadScript {
     }
 
 
-    private static String clip(String value, int max) {
-        return value.length() > max ? value.substring(0, max) : value;
+    /**
+     * 페이지가 준 글을 {@code max} 자(UTF-16 단위)까지 옮긴다. 이모지 같은 서로게이트 쌍이 상한에 걸리면 그 쌍 앞에서 자르고, 페이지 글에 원래
+     * 있던 짝 없는 서로게이트는 U+FFFD 로 바꾼다. 짝 없는 서로게이트가 도구 답에 들어가면 Jackson 이 그 글자를 유니코드 이스케이프로 적고 Hermes 의 MCP
+     * 클라이언트가 그 JSON 을 해석하지 못한다. 읽기 식도 같은 규칙으로 잘라, 요소 이름이 식이 다시 센 이름과 같게 남는다.
+     */
+    static String clip(String value, int max) {
+        StringBuilder out = new StringBuilder(Math.min(value.length(), max));
+        for (int i = 0; i < value.length() && out.length() < max; i++) {
+            char c = value.charAt(i);
+            if (Character.isHighSurrogate(c) && i + 1 < value.length() && Character.isLowSurrogate(value.charAt(i + 1))) {
+                if (out.length() + 2 > max) {
+                    break;
+                }
+                out.append(c).append(value.charAt(++i));
+            } else {
+                out.append(Character.isSurrogate(c) ? '\uFFFD' : c);
+            }
+        }
+        return out.toString();
     }
 }
