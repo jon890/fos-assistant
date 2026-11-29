@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import static com.bifos.assistant.mcp.application.McpToolService.failure;
@@ -93,6 +94,7 @@ public class McpMemoryRemember {
     private final MemoryCaptureService memoryCaptures;
     private final TurnQuestions turnQuestions;
     private final ExecutionEventRepository executionEvents;
+    private final ProactiveCheckGuard checkGuard;
 
 
     /** {@code tools/list} 에 싣는 도구 정의다. Control Plane 도구 가운데 마지막이다. */
@@ -275,7 +277,9 @@ public class McpMemoryRemember {
             && NegationMarkers.present(question.get()) != NegationMarkers.present(summary)) {
             return false;
         }
-        return !turnQuestions.hasRunWithoutQuestion(origin.conversationId());
+        // 아침 브리핑 루트는 「사람이 묻지 않은 turn」 에서 뺀다. 바깥 글은 조건 4 가 따로 본다(spec DECISION50)
+        List<Long> unasked = turnQuestions.runsWithoutQuestion(origin.conversationId());
+        return unasked.isEmpty() || checkGuard.briefingRoots(unasked).containsAll(unasked);
     }
 
 

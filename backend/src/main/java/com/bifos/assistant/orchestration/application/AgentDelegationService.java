@@ -291,8 +291,8 @@ public class AgentDelegationService {
             throw ex;
         }
         boolean checkTree = checkGuard.isCheckTree(origin);
-        // 다른 에이전트는 셸이나 브라우저를 가질 수 있어 읽기 경계 밖이다. 붙은 커넥터 도구를 직접 부른다(ADR-083).
-        if (checkTree) {
+        // 다른 에이전트는 셸이나 브라우저를 가질 수 있어 읽기 경계 밖이다(ADR-083). 아침 브리핑만 판정 plugin 이 있는 전문 에이전트에 맡긴다.
+        if (checkTree && !checkGuard.briefingDelegateAllowed(origin, agent)) {
             return rejected(Failure.CHECK_TARGET, origin, "살펴보기 트리에서 다른 에이전트에 맡기려 했다");
         }
 
@@ -380,7 +380,7 @@ public class AgentDelegationService {
      */
     private boolean withinCheckLimit(AgentExecution origin, Long rootId) {
         return runs.checkRunning(origin)
-            && executions.countByRootExecutionIdAndDelegationKeyIsNotNull(rootId) < checkGuard.maxDelegations();
+            && (checkGuard.isBriefingTree(origin) || executions.countByRootExecutionIdAndDelegationKeyIsNotNull(rootId) < checkGuard.maxDelegations());
     }
 
 

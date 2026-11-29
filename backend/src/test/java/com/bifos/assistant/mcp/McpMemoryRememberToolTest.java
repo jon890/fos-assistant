@@ -38,6 +38,9 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -122,6 +125,9 @@ class McpMemoryRememberToolTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ProactiveCheckRepository checks;
 
     @Autowired
     ContextAssembler assembler;
@@ -579,6 +585,38 @@ class McpMemoryRememberToolTest {
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
             .isEqualTo(PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("바깥 도구를 쓰지 않은 아침 브리핑 뒤 사람의 「기억해」 는 브리핑 때문에 제안으로 내려가지 않는다")
+    void remembersAfterBriefingWithoutOutsideTool() throws Exception {
+        askedInThisTurn();
+        briefing(otherRootRun("run-briefing"));
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).startsWith(REMEMBERED);
+    }
+
+
+    @Test
+    @DisplayName("맡긴 실행이 메일을 읽은 아침 브리핑 뒤에는 바깥 글 판정으로 제안이다")
+    void proposesAfterBriefingThatReadMail() throws Exception {
+        askedInThisTurn();
+        AgentExecution briefing = briefing(otherRootRun("run-briefing-mail"));
+        toolStarted(briefing.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__read_message");
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).isEqualTo(PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("브리핑과 함께 맡긴 결과를 전한 자동 turn 이 있으면 지금처럼 제안이다")
+    void proposesWhenOtherUnaskedRunRemains() throws Exception {
+        askedInThisTurn();
+        briefing(otherRootRun("run-briefing-2"));
+        otherRootRun("run-delivery-2");
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).isEqualTo(PROPOSED);
     }
 
 
@@ -1051,6 +1089,15 @@ class McpMemoryRememberToolTest {
     }
 
 
+    /** 그 루트 실행을 그 대화의 아침 브리핑 turn 으로 적는다. */
+    private AgentExecution briefing(AgentExecution root) {
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), root.agentId(), conversation.id(), CheckTrigger.BRIEFING, true, Instant.now());
+        check.attachRoot(root.id(), null);
+        checks.save(check);
+        return root;
+    }
+
+
     /** 같은 대화에서 Hermes 로 보낸 다른 루트 실행이다. 질문 메시지는 잇지 않는다. */
     private AgentExecution otherRootRun(String runId) {
         return executions.save(AgentExecution.builder()
@@ -1068,6 +1115,7 @@ class McpMemoryRememberToolTest {
 
 
     private void clear() {
+        jdbc.update("DELETE FROM proactive_check WHERE root_execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
         jdbc.update(
             "DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)",
             PROFILE);

@@ -1,6 +1,8 @@
 package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -13,6 +15,7 @@ import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.TurnRunRef;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
@@ -98,6 +101,9 @@ class AgentDelegationServiceTest {
 
     @Autowired
     AgentDelegationService delegations;
+
+    @Autowired
+    HermesConnectorClient installs;
 
     @Autowired
     AppUserRepository users;
@@ -685,6 +691,31 @@ class AgentDelegationServiceTest {
 
 
     @Test
+    @DisplayName("아침 브리핑 트리는 판정 plugin 이 있는 전문 에이전트에게 살펴보기 상한보다 많이 맡기고, 판정 plugin 이 없으면 CHECK TARGET 이다")
+    void briefingTreeDelegatesOnlyToGuardedAgents() throws Exception {
+        Agent guarded = connectorAgent(CONNECTOR, user.id());
+        when(installs.readToolGuard(anyString())).thenReturn(false);
+        when(installs.readToolGuard(guarded.hermesProfile())).thenReturn(true);
+        stub().willAnswer(command -> completed(command, "읽은 결과"));
+        AgentExecution briefing = attachCheck(turn("fos-" + UUID.randomUUID()), CheckTrigger.BRIEFING, check -> {
+        });
+
+        DelegationResult unguarded = delegateFrom(briefing, WORKER, "셸이 있을 수 있는 에이전트에 맡긴다");
+        for (int i = 0; i <= MAX_CHECK_DELEGATIONS; i++) {
+            String task = "메일 읽기 " + i;
+            DelegationResult accepted = acceptedWithin(Duration.ofSeconds(5), () -> delegateFrom(briefing, CONNECTOR, task));
+            assertThat(awaitFinished(accepted.executionId()).status()).isEqualTo(ExecutionStatus.SUCCEEDED);
+        }
+
+        assertThat(unguarded.failure()).isEqualTo(DelegationResult.Failure.CHECK_TARGET);
+        assertThat(executions.findByRootExecutionId(briefing.id())).hasSize(MAX_CHECK_DELEGATIONS + 1);
+        assertThat(delegateFrom(checkTurn(), CONNECTOR, "다른 살펴보기 트리").failure())
+            .as("브리핑이 아닌 살펴보기 트리는 그대로다")
+            .isEqualTo(DelegationResult.Failure.CHECK_TARGET);
+    }
+
+
+    @Test
     @DisplayName("살펴보기 트리에서 다른 사용자의 비공개 에이전트는 AGENT UNAVAILABLE 이다")
     void checkTreeKeepsAgentUnavailableForOtherUsersConnectorAgent() {
         AppUser other = users.save(AppUser.of(OTHER_EMAIL, "나", 1L, UserRole.MEMBER));
@@ -867,11 +898,17 @@ class AgentDelegationServiceTest {
 
     /** 기존 실행에 살펴보기 기록을 붙인다. */
     private AgentExecution attachCheck(AgentExecution checkTurn, Consumer<ProactiveCheck> ending) {
+        return attachCheck(checkTurn, CheckTrigger.MANUAL, ending);
+    }
+
+
+    /** 기존 실행에 그 계기의 살펴보기 기록을 붙인다. */
+    private AgentExecution attachCheck(AgentExecution checkTurn, CheckTrigger trigger, Consumer<ProactiveCheck> ending) {
         ProactiveCheck check = ProactiveCheck.started(
             user.id(),
             agents.findByCode(WORKER).orElseThrow().id(),
             conversation.id(),
-            CheckTrigger.MANUAL,
+            trigger,
             false,
             Instant.parse("2026-09-30T00:00:00Z"));
         check.attachRoot(checkTurn.id(), checkTurn.hermesSessionId());

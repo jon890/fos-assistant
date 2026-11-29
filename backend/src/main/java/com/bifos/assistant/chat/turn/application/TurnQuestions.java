@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -39,5 +40,11 @@ public class TurnQuestions {
     /** 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행이 있는가. 그 실행의 입력은 이력으로 같은 session 에 남는다. */
     public boolean hasRunWithoutQuestion(Long conversationId) {
         return questions.hasRunWithoutQuestion(conversationId);
+    }
+
+
+    /** 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행의 번호다. */
+    public List<Long> runsWithoutQuestion(Long conversationId) {
+        return questions.runsWithoutQuestion(conversationId);
     }
 }
