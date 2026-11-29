@@ -89,7 +89,7 @@ docs-consolidate 는 채택한 공통 규칙을 「기존 계약 또는 `docs/co
 5. Ready 로 올리면 Codex 가 자동 리뷰한다. 10분이 지나도 Codex 요약 댓글이 없을 때만 PR 에 `@codex review` 댓글을 한 번 단다. 지적은 한 번에 반영하고 리뷰를 다시 부르지 않는다.
 
 Claude 리뷰 토큰 만료로 자동 리뷰가 계속 실패해 Codex 클라우드 코드 리뷰로 바꾼다(사용자 결정 2026-11-23).
-Codex는 지적이 있으면 루트 `AGENTS.md`의 「Code Review Rules」에 따라 지적과 머지 큐가 읽는 판정 줄을 남긴다.
+Codex는 루트 `AGENTS.md`의 「Code Review Rules」에 따라 P0~P3 배지를 단 지적을 남긴다. 머지 큐는 판정 줄 문구가 아니라 Codex 영수증과 배지를 읽어 P0·P1·P2 가 남아 있으면 막는다.
 지적이 없으면 Codex가 👍 반응과 `Codex Review: Didn't find any major issues.`가 담긴 댓글을 남긴다. 머지 큐는 이 댓글도 통과로 읽는다.
 Claude 워크플로는 GitHub Actions에서 수동 실행하거나 PR에 `/review` 댓글을 달 때 실행한다.
 

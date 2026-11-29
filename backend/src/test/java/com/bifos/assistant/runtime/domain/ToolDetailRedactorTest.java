@@ -288,19 +288,28 @@ class ToolDetailRedactorTest {
 
 
     @Test
-    @DisplayName("플러그인 도구, 플러그인 호출 뒤 도구, 빈 오류 글은 오류 글을 남기지 않는다")
+    @DisplayName("플러그인 도구, 플러그인 호출 뒤 도구, 기록하지 않는 도구, 빈 오류 글은 원문 대신 까닭을 남긴다")
     void dropsErrorTextOfConnectorScope() {
         ToolDetailScope bound = ToolDetailScope.prefixes(Set.of("mcp__mail__"));
 
-        assertThat(ToolDetailRedactor.redactError("메일 본문 노출", "mcp__mail__read", bound, false)).isNull();
-        assertThat(ToolDetailRedactor.redactError("파일 없음", "read_file", bound, true)).isNull();
-        assertThat(ToolDetailRedactor.redactError("  ", "read_file", ToolDetailScope.NONE, false)).isNull();
-        assertThat(ToolDetailRedactor.redactError(null, "read_file", ToolDetailScope.NONE, false)).isNull();
+        assertThat(ToolDetailRedactor.redactError("메일 본문 노출", "mcp__mail__read", bound, false))
+            .isEqualTo(ToolDetailRedactor.CONNECTOR_ERROR_HIDDEN);
+        assertThat(ToolDetailRedactor.redactError(null, "mcp__mail__read", bound, true))
+            .isEqualTo(ToolDetailRedactor.CONNECTOR_ERROR_HIDDEN);
+        assertThat(ToolDetailRedactor.redactError(" 파일 없음 ", "read_file", bound, true))
+            .isEqualTo("[플러그인 호출 뒤 오류 글 가림: 5자]");
+        assertThat(ToolDetailRedactor.redactError("  ", "read_file", ToolDetailScope.NONE, false))
+            .isEqualTo(ToolDetailRedactor.ERROR_EMPTY);
+        assertThat(ToolDetailRedactor.redactError(null, "read_file", ToolDetailScope.NONE, true))
+            .isEqualTo(ToolDetailRedactor.ERROR_EMPTY);
         assertThat(ToolDetailRedactor.redactError("가".repeat(65_537), "read_file", ToolDetailScope.NONE, false))
             .isEqualTo("[긴 도구 내용 가림]");
         for (String withheld : List.of("mcp__fos_assistant__memory_read", "mcp__fos_assistant__follow_up_list",
             "content_draft_read", "mcp__x__list_media_observations", "mcp__fos_assistant__memory_remember")) {
-            assertThat(ToolDetailRedactor.redactError("본문 노출", withheld, ToolDetailScope.NONE, false)).isNull();
+            assertThat(ToolDetailRedactor.redactError("본문 노출", withheld, ToolDetailScope.NONE, false))
+                .isEqualTo(ToolDetailRedactor.WITHHELD_ERROR_HIDDEN);
+            assertThat(ToolDetailRedactor.redactError("본문 노출", withheld, ToolDetailScope.NONE, true))
+                .isEqualTo(ToolDetailRedactor.WITHHELD_ERROR_HIDDEN);
         }
     }
 
