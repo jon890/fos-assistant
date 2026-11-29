@@ -25,7 +25,7 @@
 | REQ4 | 같은 절이 「검색이 실패했거나 `web_search` 도구가 없으면 답 첫머리에 확인하지 못했다는 것과 기준 시점을 밝힌다」 를 시킨다 |
 | REQ5 | 코드는 검색 서비스를 고르지 않는다. 이 PR 은 profile 틀(`hermes/profile-template/config.yaml.template`)에 `web` 절의 자리와 두 값의 뜻을 주석으로만 둔다. 값은 평가 뒤 후속 PR 이 넣는다(아래 「PR1 의 순서」). 본문 읽기 실패는 운영에서 오류 글을 확인해 `web.extract_backend` 로 고친다 |
 | REQ6 | 코드 변경이 없다. 관리자가 에이전트 도구 화면에서 켠다(스펙 DECISION11). 배포 뒤 확인 항목으로 둔다 |
-| REQ7 | `test/model-eval/answer/` 에 질문 세트, 실행 명령, 판정 함수를 둔다. 블로그 사진 평가의 Control Plane 클라이언트(`test/model-eval/blog/api.ts`)를 `test/model-eval/control-plane.ts` 로 옮겨 함께 쓴다 |
+| REQ7 | `test/model-eval/answer/` 에 질문 세트, 실행 명령, 판정 함수를 둔다. 블로그 사진 평가의 Control Plane 클라이언트(`test/model-eval/blog/api.ts`)를 `test/model-eval/control-plane.ts` 로 옮겨 함께 쓴다. 뒤에 질문 세트와 판정을 평가 묶음 `answer-quality` 와 `AnswerQualityJudge` 로 옮기고 이 스크립트는 지웠다([agent-quality 설계](../agent-quality/design.md) 의 「PR2a 나눔」) |
 | REQ8 | PR2 가 설계한다. PR1 은 이 요구사항의 코드를 만들지 않는다 |
 | REQ9 | PR2 가 설계한다 |
 | REQ10 | PR2 가 설계한다 |

@@ -2,7 +2,7 @@
 
 최신 정보를 검색해 확인하고 출처를 붙여 답하게 하는 지침과, 답변 품질을 운영에서 재는 평가를 다룬다.
 
-covers: `backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `test/model-eval/answer/`, `test/model-eval/control-plane.ts`
+covers: `backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/src/main/resources/quality/bundles/answer-quality.json`
 
 요구와 결정은 스펙 [`answer-quality/spec.md`](answer-quality/spec.md), 구조는 설계 [`answer-quality/design.md`](answer-quality/design.md)가 갖는다.
 지금은 지침과 평가까지 들어갔다. 검색 서비스는 값을 정하지 않고 Hermes 자동 선택을 유지하기로 했다. 출처 문항이 기준에 아직 모자라 PR1 은 끝나지 않았고, 「깊이 조사」 와 조사 진행 표시, 맥락과 기억은 뒤 PR 이 한다.
@@ -91,61 +91,47 @@ key 는 운영이 profile 의 `.env` 나 Hermes 의 관리용 `.env` 에 넣는�
 ## 답변 품질 평가
 
 정해진 질문을 운영 Control Plane, Hermes, 모델을 그대로 거쳐 돌리고 규칙으로 센다. 틀과 근거는 블로그 사진 평가와 같다([ADR-20261020 / blog-photo-eval](../adr/ADR-20261020-blog-photo-eval.md)).
-CI 와 배포에서는 돌지 않는다. 지침이나 검색 서비스를 바꾸기 전과 바꾼 뒤에 사람이 돌린다.
+CI 와 배포에서는 돌지 않는다. 지침이나 검색 서비스를 바꾸기 전과 바꾼 뒤에 돌린다.
+Control Plane 의 평가 실행기가 평가 전용 사용자로 돌리고 판정한다. 실행기와 묶음 형식은 [`agent-quality/design.md`](agent-quality/design.md) 의 「PR2a: 평가 사용자로 묶음 문항 돌리기」 가 갖는다.
 
-| 파일 | 갖는 것 |
+| 묶음 | 갖는 것 |
 | --- | --- |
-| `test/model-eval/answer/questions.json` | 문항마다 범주, 보낼 글의 차례, 통과를 보는 방식, 사람 비교 대상인지 |
-| `test/model-eval/answer/hard-questions.json` | 「어려운 답변」 묶음(`answer-hard`)의 채점용 문항. 평가 실행기로 돌리고 `score-eval --bundle answer-hard` 로 채점한다([`agent-quality/design.md`](agent-quality/design.md) 의 「묶음 파일」) |
-| `test/model-eval/answer/run.ts` | `send` 는 문항마다 새 대화를 만들어 보낸다. `score` 는 답과 실행 트리를 읽어 판정하고 보고서를 쓴다. `score-eval` 은 평가 실행기로 돈 묶음의 대화를 읽어 같은 기준으로 판정한다 |
-| `test/model-eval/answer/score.ts` | 판정 규칙. 네트워크를 쓰지 않는 순수 함수이고 같은 폴더의 단위 테스트가 검사한다 |
-| `test/model-eval/control-plane.ts` | 블로그 사진 평가와 함께 쓰는 Control Plane 클라이언트 |
+| `backend/src/main/resources/quality/bundles/answer-quality.json` | 「답변 품질」 묶음. 문항마다 범주(`tag`), 보낼 차례, 통과를 보는 방식(`expect.check`), 사람 비교 대상인지(`keepConversation`) |
+| `backend/src/main/resources/quality/bundles/answer-hard.json` | 「어려운 답변」 묶음. 여러 단계 조사, 조건이 많은 계획, 변화 추적, 모호한 질문, 맡기기, 긴 답 구조를 묻고 모든 문항이 사람 비교다 |
 
+판정 규칙은 `AnswerQualityJudge` 이고 네트워크를 쓰지 않는 순수 함수다. `AnswerQualityJudgeTest` 가 검사한다. 범주와 사람 비교 문항의 고른 배치는 `test/repo/quality-bundles.test.ts` 가 본다.
 문항은 개인 사정이 없는 일반 질문이다. 날짜에 따라 정답이 바뀌므로 정답 글자를 심지 않는다.
 
 ### 세는 규칙
 
 | 무엇 | 규칙 |
 | --- | --- |
-| 답 | `runs.json` 의 `executionIds` 에 기록한 실행이 답한 질문을 찾고, 그 사용자 메시지 뒤부터 다음 `USER` 메시지 전까지의 비서 메시지를 대화 순서대로 모두 읽는다. 다른 실행 번호로 온 자동 turn 의 답도 포함한다 |
-| 검색했는가 | 각 비서 메시지 끝의 「출처」 절에서 링크를 모아 중복을 뺀다. 모은 링크가 하나 이상 있는가. 절의 머리는 「출처」 가 든 제목 줄이나 「출처」 로 시작하는 줄이고, 받는 모양은 `score.ts` 의 단위 테스트가 갖는다. 절 밖의 링크는 세지 않는다. 실행 사건으로 세지 않는 것은 OpenAI 내장 검색이 사건을 남기지 않아서다 |
-| 링크가 열리는가 | 평가를 돌리는 머신에서 주소마다 요청을 보낸다. 2xx 와 3xx 는 열림, 403 과 429 는 「확인 못 함」 으로 분모에서 빼고, 그 밖과 시간 초과는 닫힘이다. 평가 실행기(`answer-quality` 묶음)는 Control Plane 에서 공개 주소 읽기로 열고, 내부 주소나 금지 목록처럼 검사에 걸려 열지 않은 주소도 「확인 못 함」 이다([agent-quality 설계](agent-quality/design.md) 의 「판정」) |
+| 답 | 문항 대화의 모든 루트 실행이 낸 글이 있는 답이다. 위임 결과를 전하는 자동 turn 의 답도 포함한다 |
+| 검색했는가 | 각 비서 메시지 끝의 「출처」 절에서 링크를 모아 중복을 뺀다. 모은 링크가 하나 이상 있는가. 절의 머리는 「출처」 가 든 제목 줄이나 「출처」 로 시작하는 줄이고, 받는 모양은 `AnswerQualityJudgeTest` 가 갖는다. 절 밖의 링크는 세지 않는다. 실행 사건으로 세지 않는 것은 OpenAI 내장 검색이 사건을 남기지 않아서다 |
+| 링크가 열리는가 | Control Plane 이 공개 주소 읽기로 주소마다 GET 을 보낸다. 2xx 와 3xx 는 열림, 403 과 429 는 「확인 못 함」 으로 분모에서 빼고, 그 밖과 연결 실패, 시간 초과(링크 하나 15초)는 닫힘이다. 내부 주소나 금지 목록처럼 검사에 걸려 열지 않은 주소도 「확인 못 함」 이다([agent-quality 설계](agent-quality/design.md) 의 「판정」) |
 | 날짜 문항 | 답에 그 문항을 보낸 날의 한국 날짜가 「11월 18일」 이나 연도가 붙은 숫자 꼴로 들었는가 |
 | 검색하지 않아도 되는 문항 | 늘 통과. 걸린 시간만 본다 |
-| 그림 참고 사진 문항(`photo-request`) | 비서가 사진을 찾아 그 사진을 참고로 그려 달라는 문항이다. 실행 트리에 실패 없이 끝난 `image_generate` 가 있으면(그림을 만들었으면) 통과다. 사진을 받지 못해 그리지 않고, 답이 사진이나 링크를 보내 달라고 부탁해도 통과다. 둘 다 아니면 세트가 미달이다. 그림이 찾은 사진을 실제로 참고했는지는 보지 않는다([비서가 찾은 사진 스펙](agent-found-image/spec.md) 의 REQ9, [도구 실패 뒤 다른 방법 스펙](tool-fallback/spec.md) 의 REQ7. 사용자 결정 2026-11-21) |
-| 맡기기 문항(`delegate`) | 전문 에이전트에게 맡겨야 하는 문항이다. 실행 트리에 실패 없이 끝난 위임 도구(`agent_delegate`)가 있으면 통과다. 아니면 세트가 미달이다. 맡긴 결과의 질은 사람 비교가 본다. 지금은 「어려운 답변」 묶음만 쓴다 |
-| 도구 수 | 실행 트리 전체의 끝 사건(`TOOL_COMPLETED`)만 센다. `web_search` 와 `web_extract` 의 수와 실패 수를 참고로 낸다 |
-| 걸린 시간 | 루트 실행의 `latencyMs` |
-| 도구 차례 | 참고 값이다. 실행마다 사건 순서대로 읽어 끝 사건 없이 이어진 `TOOL_STARTED` 를 한 차례로 센다. 한 응답이 함께 부른 도구가 한 차례다. 문항마다 차례 수와 호출 수를, 세트 요약에 평균 걸린 시간, 차례당 도구 수, 출처 링크 합을 낸다. 아주 빨리 끝난 도구가 묶음 중간에 끝 사건을 내면 한 차례가 둘로 세어질 수 있다 |
-| 형식 참고 | 통과 기준에 들지 않는다(스펙 REQ20). 출처 절이 있으면 `#` 제목 아래 `- [이름](주소)` 목록인지, 코드 밖에 주소가 글자로 보이는지(맨 주소와 링크 글자가 주소인 링크), 출처 절 안에 같은 주소가 반복되는지(scheme 과 host 대소문자, 끝 `/`, `#` 뒤 무시), 네 문장 이상인 문단(목록, 표, 인용, 제목, 코드 제외)이 있는지. 세트 요약에 하나라도 어긴 문항 수를 낸다. 칸이 생기기 전 보고서를 다시 쓴 문항은 「-」 다 |
+| 그림 참고 사진 문항(`photo-request`) | 비서가 사진을 찾아 그 사진을 참고로 그려 달라는 문항이다. 실행 트리에 실패 없이 끝난 `image_generate` 가 있으면(그림을 만들었으면) 통과다. 사진을 받지 못해 그리지 않고, 답이 사진이나 링크를 보내 달라고 부탁해도 통과다. 둘 다 아니면 묶음이 미달이다. 그림이 찾은 사진을 실제로 참고했는지는 보지 않는다([비서가 찾은 사진 스펙](agent-found-image/spec.md) 의 REQ9, [도구 실패 뒤 다른 방법 스펙](tool-fallback/spec.md) 의 REQ7. 사용자 결정 2026-11-21) |
+| 맡기기 문항(`delegate`) | 전문 에이전트에게 맡겨야 하는 문항이다. 실행 트리에 실패 없이 끝난 위임 도구(`agent_delegate`)가 있으면 통과다. 아니면 묶음이 미달이다. 맡긴 결과의 질은 사람 비교가 본다. 지금은 「어려운 답변」 묶음만 쓴다 |
+| 걸린 시간 | 문항마다 `elapsedMs` 로 남긴다. 통과 기준에 들지 않는다 |
+| 형식 참고 | 통과 기준에 들지 않는다(스펙 REQ20). 출처 절이 있으면 `#` 제목 아래 `- [이름](주소)` 목록인지, 코드 밖에 주소가 글자로 보이는지(맨 주소와 링크 글자가 주소인 링크), 출처 절 안에 같은 주소가 반복되는지(scheme 과 host 대소문자, 끝 `/`, `#` 뒤 무시), 네 문장 이상인 문단(목록, 표, 인용, 제목, 코드 제외)이 있는지. 묶음 요약에 하나라도 어긴 문항 수를 낸다 |
 
-세트의 통과 기준은 스펙 DECISION10 이 갖는다. 기준을 계산하는 코드는 `score.ts` 의 `scoreSet` 이다.
-사람 비교는 사용자가 표시된 문항을 ChatGPT 에 같은 글로 묻고 나란히 본 결과다. 자동 기준을 넘었는데 사람 비교가 비어 있으면 「사람 비교 대기」 로 끝난다.
-`--question` 으로 일부 문항만 돌리면 세트 결과를 내지 않는다.
+묶음의 통과 기준은 스펙 DECISION10 이 갖는다. 기준을 계산하는 코드는 `AnswerQualityJudge.bundleResult` 다.
+옛 TypeScript 평가가 참고로 내던 도구 수, 도구 차례, 평균 걸린 시간은 옮기지 않았다. 통과 기준에 쓰지 않았고 실행 트리에서 언제든 다시 셀 수 있다.
+사람 비교는 사용자가 표시된 문항(`keepConversation`)을 ChatGPT 에 같은 글로 묻고 나란히 본 결과다. 자동 기준을 넘으면 묶음은 「사람 비교 대기」 로 끝나고 평가 전체에서는 통과로 센다. 사람 판정을 적을 자리는 [agent-quality 스펙](agent-quality/spec.md) 의 REQ8 이 만든다.
 
 ### 실행
 
-접속 값과 토큰을 만드는 방법은 운영 저장소가 갖는다. 이 저장소에는 적지 않는다.
+관리자 「품질」 화면의 평가 기록에서 「지금 돌리기」 로 묶음과 모델 단계를 골라 돌린다. 끝나면 문항마다 결과가 보이고, 사람 비교 문항과 통과하지 못한 문항은 「대화 보기」 로 답을 읽는다. 통과한 사람 비교가 아닌 문항의 대화는 바로 지우고, 남긴 대화는 30일 뒤 지운다.
 
-| 환경 변수 | 뜻 |
-| --- | --- |
-| `FOS_EVAL_BASE_URL` | Control Plane 의 기본 주소 |
-| `FOS_EVAL_TOKEN` | 평가를 돌릴 계정의 토큰 |
-| `FOS_EVAL_AGENT_CODE` | 문항을 보낼 에이전트. `send` 에만 필요하다 |
-| `FOS_EVAL_TIER` | 선택. `--tier` 가 없을 때 쓰는 모델 칸. 허용 값은 `control-plane.ts` 의 `TIERS` 가 갖는다 |
-| `FOS_EVAL_TURN_TIMEOUT_MS` | 선택. 메시지 하나를 기다리는 시간. 기본값은 `run.ts` 가 갖는다 |
+코디네이터는 관리자 토큰으로 같은 평가를 돌리고 결과 표를 받는다. 접속 값과 토큰을 만드는 방법은 운영 저장소가 갖는다. 이 저장소에는 적지 않는다.
 
 ```bash
 # cwd: 저장소 root
-node test/model-eval/answer/run.ts send --out <결과 디렉터리> [--question <id>]... [--tier <칸>] [--label <이름표>]
-node test/model-eval/answer/run.ts score --out <결과 디렉터리> [--compare <사람 비교 파일>] [--keep]
+FOS_EVAL_BASE_URL=<Control Plane 주소> FOS_EVAL_TOKEN=<관리자 토큰> node scripts/dev/run-eval.ts --bundle answer-quality [--tier <모델 단계>]
 ```
 
-`send` 는 `<결과 디렉터리>/runs.json` 에 문항, 대화 식별자, 실행 번호, 시작 시각, 이름표와 모델 칸을 쓴다. 답 본문은 쓰지 않는다.
-`score` 는 `report.json` 과 `report.md` 를 쓴다. 통과한 대화는 지우고, 통과하지 못한 대화와 사람이 답을 읽어야 하는 문항의 대화는 남긴다. `--keep` 은 모두 남긴다.
-사람 비교를 적은 뒤에는 같은 결과 디렉터리로 `score --compare <파일>` 을 다시 돌린다. 이미 지운 대화의 문항은 앞 `report.json` 의 결과를 그대로 쓴다.
-`--compare` 파일은 문항마다 `id`, `verdict`(`similar` 나 `lacking`), `note` 를 담은 `results` 배열이다. 종료 코드와 인자의 뜻은 `run.ts --help` 가 낸다.
-결과 디렉터리는 저장소 밖에 둔다.
+인자와 종료 코드의 뜻은 `run-eval.ts --help` 가 낸다.
 
 ### 측정 기록
 
