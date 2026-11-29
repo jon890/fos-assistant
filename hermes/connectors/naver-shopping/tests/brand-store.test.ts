@@ -288,12 +288,12 @@ test("화면 옵션 식은 필수와 추가 드롭다운을 data-shp-area-id 로
   const box = () =>
     el(
       {},
-      dropdown("optselect", "합성 접착겔 1m", ["합성겔 1m"]),
+      dropdown("optselect", "합성 접착겔 1m", ["합성겔 1m", " Glass \n  1m "]),
       dropdown("addedoptselect", "함께 쓰면 좋아요", ["합성 후크 (+7,900원)"]),
     );
   const body = el({}, box(), box());
   expect(JSON.parse(runScreen(body))).toEqual({
-    required: [{ name: "합성 접착겔 1m", values: ["합성겔 1m"] }],
+    required: [{ name: "합성 접착겔 1m", values: ["합성겔 1m", "Glass 1m"] }],
     supplements: [
       { name: "함께 쓰면 좋아요", values: ["합성 후크 (+7,900원)"] },
     ],
