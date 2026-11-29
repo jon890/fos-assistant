@@ -22,11 +22,4 @@ public record AgentUpdateCommand(
     Boolean proactiveCheckWritesAllowed,
     String runtime,
     CurrentUser admin) {
-
-    /** 런타임을 건드리지 않는 수정이다. */
-    public AgentUpdateCommand(
-        Boolean enabled, AgentVisibility visibility, String ownerEmail, String apiBaseUrl,
-        Boolean proactiveCheckWritesAllowed) {
-        this(enabled, visibility, ownerEmail, apiBaseUrl, proactiveCheckWritesAllowed, null, null);
-    }
 }

@@ -43,13 +43,6 @@ public final class AgentAdminDtos {
         String apiBaseUrl,
         Boolean proactiveCheckWritesAllowed,
         String runtime) {
-
-        /** 런타임을 건드리지 않는 수정이다. */
-        public UpdateAgentRequest(
-            Boolean enabled, AgentVisibility visibility, String ownerEmail, String apiBaseUrl,
-            Boolean proactiveCheckWritesAllowed) {
-            this(enabled, visibility, ownerEmail, apiBaseUrl, proactiveCheckWritesAllowed, null);
-        }
     }
 
     /**

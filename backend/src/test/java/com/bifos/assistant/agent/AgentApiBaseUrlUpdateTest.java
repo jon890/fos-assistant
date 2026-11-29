@@ -286,7 +286,7 @@ class AgentApiBaseUrlUpdateTest {
     @Test
     @DisplayName("그룹 에이전트를 끄는 요청은 도구를 읽지 않는다")
     void skipsToolReadWhenDisablingGroupAgent() {
-        AdminAgentView view = controller.update("dad", new UpdateAgentRequest(false, AgentVisibility.GROUP, null, null, null));
+        AdminAgentView view = controller.update("dad", new UpdateAgentRequest(false, AgentVisibility.GROUP, null, null, null, null));
 
         assertThat(view.enabled()).isFalse();
         verifyNoInteractions(hermesToolsets);
@@ -318,7 +318,7 @@ class AgentApiBaseUrlUpdateTest {
         when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("terminal"));
 
         assertThatThrownBy(() -> controller.update(
-            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null)))
+            "dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null)))
                 .isInstanceOf(ApiException.class)
                 .extracting(ex -> ((ApiException)ex).code())
                 .isEqualTo(ErrorCode.AGENT_OWNER_CHANGE_REQUIRES_SHELL_OFF);
@@ -336,7 +336,7 @@ class AgentApiBaseUrlUpdateTest {
         when(users.findByEmail("next@example.com")).thenReturn(Optional.of(next));
         when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("web", "fos-assistant"));
 
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
+        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
 
         assertThat(agent.ownerUserId()).isEqualTo(2L);
     }
@@ -351,7 +351,7 @@ class AgentApiBaseUrlUpdateTest {
         when(hermesToolsets.readEnabled(CURRENT_URL, "dad"))
             .thenReturn(List.of("browser", "session_search", "fos-assistant"));
 
-        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null));
+        controller.update("dad", new UpdateAgentRequest(true, AgentVisibility.PRIVATE, "next@example.com", null, null, null));
 
         assertThat(agent.ownerUserId()).isEqualTo(2L);
     }
@@ -378,6 +378,6 @@ class AgentApiBaseUrlUpdateTest {
 
 
     private static UpdateAgentRequest request(String apiBaseUrl) {
-        return new UpdateAgentRequest(true, AgentVisibility.GROUP, null, apiBaseUrl, null);
+        return new UpdateAgentRequest(true, AgentVisibility.GROUP, null, apiBaseUrl, null, null);
     }
 }

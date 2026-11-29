@@ -163,7 +163,7 @@ class AgentAdminServiceTest {
         Agent agent = privateAgent(1L);
         when(connectorBindings.hasBindings(agent.id())).thenReturn(true);
 
-        assertThatThrownBy(() -> service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null)))
+        assertThatThrownBy(() -> service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null, null, null)))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.AGENT_CONNECTIONS_REQUIRE_PRIVATE);
@@ -180,7 +180,7 @@ class AgentAdminServiceTest {
         Agent agent = privateAgent(1L);
         when(connectorBindings.hasBindings(agent.id())).thenReturn(true);
 
-        Agent updated = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null));
+        Agent updated = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null, null, null));
 
         assertThat(updated.enabled()).isFalse();
         assertThat(updated.ownerUserId()).isEqualTo(1L);
@@ -196,7 +196,7 @@ class AgentAdminServiceTest {
             .when(lifecycle)
             .requireOwnerChangeSafe(anyString(), anyString());
 
-        Agent saved = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null));
+        Agent saved = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null, null, null));
 
         assertThat(saved.enabled()).isFalse();
         assertThat(saved.ownerUserId()).isEqualTo(1L);
@@ -322,7 +322,7 @@ class AgentAdminServiceTest {
 
 
     private static AgentUpdateCommand privateUpdate(String ownerEmail) {
-        return new AgentUpdateCommand(true, AgentVisibility.PRIVATE, ownerEmail, null, null);
+        return new AgentUpdateCommand(true, AgentVisibility.PRIVATE, ownerEmail, null, null, null, null);
     }
 
 
