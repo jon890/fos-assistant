@@ -170,8 +170,15 @@ export function setAdminAgentControl(enabled: boolean): Promise<Response> {
   });
 }
 
-/** 에이전트가 보지 않는 사이트다. `defaults` 는 저장소 기본 목록, `sites` 는 그룹이 더한 목록이다. */
-export type BlockedSites = { defaults: string[]; sites: string[] };
+/**
+ * 에이전트가 보지 않는 사이트다. `defaults` 는 저장소 기본 목록, `sites` 는 그룹이 더한 목록이다.
+ * `readable` 이 거짓이면 저장한 목록을 읽지 못해 모든 사이트를 막는 중이다. 다시 저장하면 풀린다.
+ */
+export type BlockedSites = {
+  defaults: string[];
+  sites: string[];
+  readable: boolean;
+};
 
 /** 관리자. 막는 사이트의 두 목록이다. 응답은 `BlockedSites` 다. */
 export function fetchAdminBlockedSites(): Promise<Response> {

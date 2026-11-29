@@ -72,6 +72,12 @@ export function AdminBlockedSites() {
         더한 사이트와 그 아래 주소는 에이전트가 탭 목록에서도 보지 못하고 읽거나
         열거나 누르지 않아요.
       </p>
+      {lists && !lists.readable ? (
+        <p role="alert" className="text-sm text-destructive">
+          저장한 목록을 읽지 못해 지금은 모든 사이트를 막고 있어요. 사이트를
+          다시 더하면 풀려요.
+        </p>
+      ) : null}
       {lists && lists.sites.length > 0 ? (
         <ul className="space-y-1">
           {lists.sites.map((site) => (
