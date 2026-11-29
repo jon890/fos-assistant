@@ -119,6 +119,9 @@ test("「＋」 메뉴의 「사진」 을 누르면 사진을 고르는 창이 
   await expect(page.getByTestId("attachment-previews").locator("> div")).toHaveCount(1);
   await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
   await expect(page.getByRole("menu")).toHaveCount(0);
+  // 메뉴가 닫히며 초점이 「＋」 로 돌아와도 풀이는 열리지 않는다. 열리면 다음 Esc 를 풀이가 가져간다.
+  await expect(page.getByTestId("composer-shell").getByRole("button", { name: "사진 첨부" })).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
 });
 
 test.describe("터치 기기", () => {

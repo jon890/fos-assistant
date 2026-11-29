@@ -8,7 +8,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { TooltipButton } from "@/components/ui/tooltip-button";
+import {
+  focusWithoutTooltip,
+  TooltipButton,
+} from "@/components/ui/tooltip-button";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { ACCEPTED_TYPES } from "./composer-attachment-utils";
 
@@ -29,6 +32,7 @@ export function AttachMenu({
   onFiles: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   // 서버 그림과 hydration 동안은 포인터를 모르므로(null) 카메라를 그리지 않는다.
   const coarse = useMediaQuery("(pointer: coarse)") === true;
   return (
@@ -57,8 +61,10 @@ export function AttachMenu({
       ) : null}
       {/* 모달로 두면 열린 동안 body 의 pointer-events 가 꺼져, 메뉴 바깥을 누른 첫 클릭이 그 자리에 닿지 않는다. */}
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
+        {/* Radix 트리거는 자기 disabled 만 보고 pointerdown 에서 연다. 단추의 pointer-events-none 에만 기대지 않게 함께 넘긴다. */}
+        <DropdownMenuTrigger asChild disabled={disabled}>
           <TooltipButton
+            ref={triggerRef}
             label="사진 첨부"
             variant="outline"
             size="icon"
@@ -68,7 +74,16 @@ export function AttachMenu({
             <Plus aria-hidden="true" className="size-5" />
           </TooltipButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="start" className="w-auto">
+        <DropdownMenuContent
+          side="top"
+          align="start"
+          className="w-auto"
+          onCloseAutoFocus={(event) => {
+            // Radix 의 기본 되돌리기는 Tooltip 을 열어 다음 Esc 를 풀이가 가져간다. 직접 되돌린다.
+            event.preventDefault();
+            focusWithoutTooltip(triggerRef.current);
+          }}
+        >
           <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
             <ImageIcon aria-hidden="true" />
             사진
