@@ -171,6 +171,10 @@ class EvalCleaner {
                     for (Long conversationId : item.conversationIds()) {
                         all &= cleanQuestion(user, conversationId, item.startedAt(), ended);
                     }
+                    for (Long setupId : item.setupConversationIds()) {
+                        // 앞 대화는 판정에 쓰지 않아 보관하지 않는다. 지우지 못했으면 비우기 끝남을 적지 않아 다음에 다시 지운다
+                        all &= deployCheckCleaner.dropConversation(user, setupId);
+                    }
                 }
                 if (all) {
                     evalRuns.markCleaned(runId);
