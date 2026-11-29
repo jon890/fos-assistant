@@ -118,7 +118,6 @@
 | 다음 | Agent Runtime 추상화(Hermes 업그레이드 뒤) | |
 | 나중 | 웹 푸시의 알림 묶음별 끄기, 조용한 시간, 기기 이름 고치기와 지우기 | [먼저 알리기](features/attention.md) |
 | 나중 | 예약 작업의 실패 다시 하기와 일시 정지 같은 다음 단계 | [예약 작업](features/schedule.md) |
-| 나중 | 코레일 KTX 좌석 확보(보류) | [코레일 KTX](features/korail-ktx.md) |
 
 ## 범위 밖
 

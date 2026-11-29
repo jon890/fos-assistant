@@ -383,7 +383,7 @@ class ConnectorHandoffEndpointTest {
         connected();
         doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
         UUID first = handoffOf("root-15", "call-15", "TAB1", "naver-shopping");
-        UUID second = handoffOf("root-16", "call-16", "TAB2", "korail-ktx");
+        UUID second = handoffOf("root-16", "call-16", "TAB2", "naver-blog");
         asOwner();
 
         assertThat(controller.close(conversation.publicId(), first, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
