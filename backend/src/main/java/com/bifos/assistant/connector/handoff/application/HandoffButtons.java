@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -55,7 +56,9 @@ public class HandoffButtons {
             return HandoffCloseResult.ALREADY_CLOSED;
         }
         Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
-        if (!handoffs.close(action, false)) {
+        HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED
+            : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : HandoffOutcome.DONE;
+        if (!handoffs.close(action, false, closed)) {
             return HandoffCloseResult.ALREADY_CLOSED;
         }
         if (blocked.isPresent()) {

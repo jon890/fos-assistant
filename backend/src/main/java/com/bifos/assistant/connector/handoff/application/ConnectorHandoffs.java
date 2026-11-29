@@ -9,6 +9,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.dto.PaymentHandoffResult;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
@@ -95,7 +96,7 @@ public class ConnectorHandoffs {
         }
         handoffs.findOpenOfConnector(action.userId(), action.conversationId(), action.connectorId()).stream()
             .filter(earlier -> !earlier.id().equals(action.id()) && plugin(earlier))
-            .forEach(earlier -> close(earlier, true));
+            .forEach(earlier -> close(earlier, true, HandoffOutcome.SUPERSEDED));
         conversations.publicIdOf(action.conversationId())
             .filter(conversation -> !watchingHold(action.userId(), request.need(), conversation))
             .ifPresent(conversation -> notifications.notify(
@@ -167,7 +168,7 @@ public class ConnectorHandoffs {
             .ifPresent(succeeded -> handoffs.findOpenOfConnector(
                 succeeded.userId(), succeeded.conversationId(), succeeded.connectorId()).stream()
                 .filter(earlier -> plugin(earlier) && earlier.handoff().at().isBefore(succeeded.createdAt()))
-                .forEach(earlier -> close(earlier, true)));
+                .forEach(earlier -> close(earlier, true, HandoffOutcome.PLUGIN_SUCCEEDED)));
     }
 
 
@@ -185,11 +186,12 @@ public class ConnectorHandoffs {
      *
      * @param releaseTab 커밋한 뒤 남긴 탭도 닫는가. 플러그인의 다음 호출이 닫을 때 참이다. 그 호출이 시작할 때 탭을 닫으려 했지만 카드가 열려 있어
      * 중계가 거절했다. 단추가 닫을 때는 거짓이다. 이어 가는 다음 호출이 탭을 닫는다
+     * @param outcome 닫은 까닭. 맡긴 일 카드가 끝 상태를 정할 때 읽는다
      * @return 이 호출이 닫았으면 참. 이미 닫혀 있었으면 거짓이고 아무것도 하지 않는다
      */
     @Transactional
-    public boolean close(ConnectorAction action, boolean releaseTab) {
-        if (handoffs.close(List.of(action.id()), clock.instant()) == 0) {
+    public boolean close(ConnectorAction action, boolean releaseTab, HandoffOutcome outcome) {
+        if (handoffs.close(List.of(action.id()), clock.instant(), outcome) == 0) {
             return false;
         }
         notifications.resolve(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId());

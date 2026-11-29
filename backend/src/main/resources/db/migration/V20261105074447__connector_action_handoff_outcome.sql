@@ -1,0 +1,1 @@
+ALTER TABLE connector_action ADD COLUMN handoff_outcome VARCHAR(20) NULL COMMENT '화면 넘기기를 닫은 까닭. DONE(다 했어요로 이어 감), STOPPED(그만둠), UNAVAILABLE(탭이나 연결이 없어 이어 가지 못함), SUPERSEDED(같은 플러그인의 새 넘기기), PLUGIN_SUCCEEDED(같은 플러그인의 다음 호출이 성공). 열려 있거나 이 칸이 생기기 전에 닫았으면 NULL';
