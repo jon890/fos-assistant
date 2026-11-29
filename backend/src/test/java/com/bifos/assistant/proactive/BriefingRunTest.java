@@ -19,7 +19,6 @@ import com.bifos.assistant.hermes.infra.HermesRunEventStream;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.domain.Task;

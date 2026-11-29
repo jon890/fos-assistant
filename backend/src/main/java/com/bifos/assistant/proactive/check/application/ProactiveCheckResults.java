@@ -16,7 +16,6 @@ import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
-import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.domain.type.FindingKind;
 import com.bifos.assistant.proactive.check.domain.type.FindingReason;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -88,9 +87,6 @@ class ProactiveCheckResults {
      * <p>블록을 읽지 못하면 까닭과 답의 길이만 로그에 남긴다. 답은 개인 맥락을 담을 수 있어 본문을 남기지 않는다.
      */
     CheckAnswer answer(Long executionId, String output) {
-        if (check.trigger() == CheckTrigger.BRIEFING) {
-            return briefingAnswer(output);
-        }
         CheckResultRead read = deps.parser().read(output);
         if (read.block() == null) {
             outcome = CheckOutcome.INVALID_RESULT;
@@ -156,7 +152,7 @@ class ProactiveCheckResults {
      * 아침 브리핑의 답이다. 결과 블록을 읽지 않고 답을 그대로 보통 답 하나로 남긴다. 앞뒤 공백을 뗀 답이 {@link #SILENT} 와 같거나 비면
      * 대화와 알림을 남기지 않는다(spec DECISION42).
      */
-    private CheckAnswer briefingAnswer(String output) {
+    CheckAnswer briefingAnswer(String output) {
         String answer = output == null ? "" : output.strip();
         if (answer.isEmpty() || SILENT.equals(answer)) {
             outcome = CheckOutcome.NOTHING_NEW;

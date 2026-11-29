@@ -192,7 +192,7 @@ sequenceDiagram
 
 #### 아침 브리핑
 
-사용자의 연결한 서비스를 보고 아침에 처리하면 좋을 것을 모델이 골라 기본 대화에 남긴다. 결정은 [ADR-20261130 / morning-briefing](../adr/ADR-20261130-morning-briefing.md), 요구와 설계는 [기본 대화 하나 스펙](single-chat-ui/spec.md) 의 REQ11, REQ12 와 [설계](single-chat-ui/design.md) 의 「아침 브리핑」 이 갖는다.
+사용자의 연결한 서비스를 보고 아침에 처리하면 좋을 것을 모델이 골라 기본 대화에 남긴다. 결정은 [ADR-20261130 / morning-briefing](../adr/ADR-20261130-morning-briefing.md), 요구와 설계는 [기본 대화 하나 스펙](single-chat-ui/spec.md) 의 REQ11, REQ12 와 [설계](single-chat-ui/design.md) 의 「아침 브리핑(PR5)」 이 갖는다.
 
 - **일정은 사용자마다 `task` 줄 하나다(`kind = BRIEFING`).** 기본은 켜짐 07:00(Asia/Seoul), 놓친 시각은 `SKIP` 이다. 생성 열 `briefing_owner_user_id` 의 유일 색인이 사용자마다 하나를 지킨다. `BriefingSchedules.ensure` 가 첫 로그인(커밋 뒤)과 Control Plane 기동 직후(`assistant.task.briefing-ensure-on-start`)에 줄이 없는 사용자에게만 만든다. 평가 전용 사용자, 허용 목록에서 꺼진 사용자, 기본 비서가 없는 사용자는 만들지 않는다. 끈 줄(`PAUSED`)은 다시 켜지 않는다. 설정은 `GET`·`PUT /api/v1/briefing`(`enabled`, `time` 은 `HH:mm`)과 설정의 「아침 브리핑」 화면이다. 예약 작업 목록과 작업 수 상한에 들지 않는다
 - **하루 발화 상한에 들지 않는다.** 브리핑 발화는 상한 판정을 받지 않고, 예약 작업과 사건 실행의 하루 셈에서도 빠진다

@@ -243,7 +243,7 @@ public class ProactiveCheckRun implements CheckTurn {
     /** 결과 블록을 읽고 검사해 대화에 남길 글과 보고를 정한다. 규칙은 {@link ProactiveCheckResults#answer} 가 갖는다. */
     @Override
     public CheckAnswer answer(Long executionId, String output) {
-        return results.answer(executionId, output);
+        return briefing() ? results.briefingAnswer(output) : results.answer(executionId, output);
     }
 
 
