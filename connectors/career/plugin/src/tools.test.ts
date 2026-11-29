@@ -44,9 +44,10 @@ describe("GitHub 프로필 도구", () => {
 
   type GhCall = { method: string; url: string; init: RequestInit | undefined; body: any };
 
-  function connected(options: { github?: boolean; githubStatus?: number; head?: string } = {}) {
+  function connected(options: { github?: boolean; githubStatus?: number; head?: string; moveLost?: boolean } = {}) {
     const head = options.head ?? headA;
     const calls: GhCall[] = [];
+    let moved = false;
     const fetchImpl: FetchLike = async (input, init) => {
       const url = String(input);
       const method = init?.method ?? "GET";
@@ -60,6 +61,8 @@ describe("GitHub 프로필 도구", () => {
         case `GET /contents/README.md?ref=${head}`:
           return json({ content: Buffer.from(readme, "utf8").toString("base64"), encoding: "base64" });
         case "GET /git/ref/heads/main":
+          // 응답을 잃은 뒤 다시 읽는 조회도 GitHub 이 답하지 않는다.
+          if (moved) return json({ message: "unavailable" }, 503);
           return json({ object: { sha: head } });
         case `GET /git/commits/${head}`:
           return json({ tree: { sha: "base-tree-sha" } });
@@ -70,6 +73,10 @@ describe("GitHub 프로필 도구", () => {
         case "POST /git/commits":
           return json({ sha: "new-commit-sha" }, 201);
         case "PATCH /git/refs/heads/main":
+          if (options.moveLost) {
+            moved = true;
+            throw new Error(`socket hang up ${githubToken}`);
+          }
           return json({ object: { sha: "new-commit-sha" } });
       }
       throw new Error(`unexpected request ${method} ${url}`);
@@ -93,6 +100,16 @@ describe("GitHub 프로필 도구", () => {
     expect(commit!.body.message).toBe("docs: 프로필 README 를 갱신한다");
     // 사용량 기록을 읽는 곳이 없다. 모든 요청이 GitHub 으로만 간다.
     expect(new Set(calls.map((call) => new URL(call.url).host))).toEqual(new Set(["api.github.com"]));
+  });
+
+  test("branch 를 옮긴 뒤 응답을 잃으면 MCP 오류의 code 가 CAREER_GITHUB_PUBLISH_UNKNOWN 이고 PATCH 는 한 번이다", async () => {
+    const { calls, tools } = connected({ moveLost: true });
+    const result = await tools.call("update_github_profile", { readme, ...reviewed });
+    expect(result.isError).toBe(true);
+    // 대시보드 plugin 은 이 `error.code` 를 `assistant.json` 의 `errors` 에서 찾아 `outcome_unknown` 으로 읽는다.
+    expect(parse(result).error.code).toBe("CAREER_GITHUB_PUBLISH_UNKNOWN");
+    expect(result.content[0].text).not.toContain(githubToken);
+    expect(calls.filter((call) => call.method === "PATCH")).toHaveLength(1);
   });
 
   const rejected = [
