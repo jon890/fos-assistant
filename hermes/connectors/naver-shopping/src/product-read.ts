@@ -4,12 +4,8 @@ import {
   PRODUCT_STATE,
 } from "./expressions.ts";
 import { ToolError } from "./errors.ts";
-import {
-  MissingFields,
-  parseScreenOptions,
-  parseStoreProduct,
-  withScreenOptions,
-} from "./parse-product.ts";
+import { MissingFields, parseStoreProduct } from "./parse-product.ts";
+import { parseScreenOptions, withScreenOptions } from "./screen-options.ts";
 import type { Page } from "./tab.ts";
 import { parseJson, type Json } from "./values.ts";
 
