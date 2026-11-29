@@ -21,19 +21,22 @@ export type BrowserView = {
 /** 에이전트 조작 스위치다. `adminAllowed` 가 거짓이면 사용자가 켜 두었어도 쓰지 않는다. */
 export type AgentControl = { enabled: boolean; adminAllowed: boolean };
 
-/** 화면의 스위치 모양이다. 관리자가 꺼 두면 켜진 값과 상관없이 꺼진 모양으로 잠그고 안내를 보인다. 끄는 것은 늘 할 수 있다. */
+/**
+ * 화면의 스위치 모양이다. 스위치는 늘 사용자가 저장한 값을 보인다. 관리자가 꺼 두면 안내를 보이고, 꺼진 사용자는 켤 수 없게 잠근다.
+ * 켜 둔 사용자는 그대로 끌 수 있어야 동의를 거둘 수 있다.
+ */
 export function agentControlSwitch(control: AgentControl): {
   checked: boolean;
   locked: boolean;
   note: string | null;
 } {
-  if (!control.adminAllowed)
-    return {
-      checked: false,
-      locked: !control.enabled,
-      note: "관리자가 에이전트의 브라우저 조작을 꺼 두었어요.",
-    };
-  return { checked: control.enabled, locked: false, note: null };
+  return {
+    checked: control.enabled,
+    locked: !control.adminAllowed && !control.enabled,
+    note: control.adminAllowed
+      ? null
+      : "관리자가 에이전트의 브라우저 조작을 꺼 두었어요. 켜 둔 값은 관리자가 다시 허용할 때 쓰여요.",
+  };
 }
 
 export type AdminBrowser = {

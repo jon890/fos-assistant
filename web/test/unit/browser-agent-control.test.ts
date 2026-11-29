@@ -19,14 +19,16 @@ test("관리자가 허용하면 사용자가 켠 값 그대로 보이고 잠그�
   });
 });
 
-test("관리자가 끄면 꺼진 모양으로 안내를 보이고, 켜 둔 사용자는 끄기만 할 수 있다", () => {
+test("관리자가 끄면 안내를 보이고, 꺼진 사용자는 잠그며 켜 둔 사용자는 켜진 모양 그대로 끌 수 있다", () => {
   const off = agentControlSwitch({ enabled: false, adminAllowed: false });
   assert.equal(off.checked, false);
   assert.equal(off.locked, true);
   assert.match(off.note ?? "", /관리자가/);
   const kept = agentControlSwitch({ enabled: true, adminAllowed: false });
-  assert.equal(kept.checked, false);
+  // 스위치는 누르면 !checked 를 저장한다. 켜진 모양이어야 누를 때 false 가 간다
+  assert.equal(kept.checked, true);
   assert.equal(kept.locked, false);
+  assert.match(kept.note ?? "", /관리자가/);
 });
 
 test("스위치 요청은 서버 라우트에 PUT 으로 enabled 만 보낸다", async () => {
