@@ -1,6 +1,5 @@
 package com.bifos.assistant.hermes.infra;
 
-import com.bifos.assistant.runtime.application.BrowserToolSites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -37,7 +36,7 @@ class HermesAgentRuntimeTest {
 
     private final HermesRunsClient client = mock(HermesRunsClient.class);
     private final HermesRunEventStream stream = mock(HermesRunEventStream.class);
-    private final HermesAgentRuntime runtime = new HermesAgentRuntime(client, stream, new BrowserToolSites());
+    private final HermesAgentRuntime runtime = new HermesAgentRuntime(client, stream);
 
 
     @Test

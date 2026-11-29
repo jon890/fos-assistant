@@ -1,6 +1,5 @@
 package com.bifos.assistant.hermes.infra;
 
-import com.bifos.assistant.runtime.application.BrowserToolSites;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -53,7 +52,7 @@ class HermesAgentRuntimeContractTest extends AgentRuntimeContractTest {
         HermesProperties properties = new HermesProperties(null, null, null, null, null, null, null, null);
         runtime = new HermesAgentRuntime(
             new HttpHermesRunsClient(keys, properties, Duration.ofSeconds(1)),
-            new HermesRunEventStream(keys, properties, JsonMapper.builder().build()), new BrowserToolSites());
+            new HermesRunEventStream(keys, properties, JsonMapper.builder().build()));
     }
 
 

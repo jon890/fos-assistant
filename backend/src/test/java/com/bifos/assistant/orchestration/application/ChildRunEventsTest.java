@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -68,7 +69,7 @@ class ChildRunEventsTest {
     private final ConversationRepository conversations = mock(ConversationRepository.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final ChildRunEvents events = new ChildRunEvents(
-        bindings, connectorCalls, runtimes, executions, recorder, repository, tasks, publisher, conversations, transactions);
+        bindings, connectorCalls, runtimes, new BrowserToolSites(), executions, recorder, repository, tasks, publisher, conversations, transactions);
     private final AgentExecution execution = mock(AgentExecution.class);
     private final Agent agent = mock(Agent.class);
     private final Conversation conversation = mock(Conversation.class);

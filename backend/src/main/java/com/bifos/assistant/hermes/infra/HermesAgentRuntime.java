@@ -3,7 +3,6 @@ package com.bifos.assistant.hermes.infra;
 import lombok.RequiredArgsConstructor;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
-import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
@@ -33,7 +32,6 @@ public class HermesAgentRuntime implements AgentRuntime {
 
     private final HermesRunsClient client;
     private final HermesRunEventStream eventStream;
-    private final BrowserToolSites browserSites;
 
 
     @Override
@@ -71,7 +69,7 @@ public class HermesAgentRuntime implements AgentRuntime {
             target.location(),
             target.unit(),
             runId,
-            event -> onEvent.accept(browserSites.withSite(HermesRunEventKinds.toRunEvent(event))),
+            event -> onEvent.accept(HermesRunEventKinds.toRunEvent(event)),
             onOpened,
             scope);
     }

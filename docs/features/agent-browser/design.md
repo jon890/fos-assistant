@@ -187,7 +187,7 @@ PR3 에서 줄 수 상한 때문에 미룬 화면 사진, 관리자가 더하는
 ### PR4 도구 줄의 사이트 이름
 
 - MCP 도구가 그 호출의 사이트를 `runtime` 의 `BrowserToolSites` 에 호출 번호(`McpCallContext.toolCallId`)로 적는다. 읽기, 사진, 화면 조작은 읽은 화면의 사이트, 열기는 연 주소의 호스트, 닫기는 고른 탭의 호스트를 셋까지 쉼표로 잇는다. 목록 도구와 공개 웹 주소가 아닌 열기는 적지 않는다.
-- 사건 스트림(`HermesRunEventStream`)은 지금처럼 브라우저 도구의 `text` 와 `detail` 을 버린다. 그 뒤 실행 port 구현(`HermesAgentRuntime.openEvents`)이 사건을 넘기기 전에 `BrowserToolSites.withSite` 를 거쳐, 끝 사건이면 같은 `tool_call_id` 의 사이트를 `detail` 로 둔다. 시작 사건은 도구가 돌기 전이라 사이트가 없다. 다른 MCP 서버의 같은 이름 도구는 이 표에 적히지 않으므로 `detail` 이 비어 있다.
+- 사건 스트림(`HermesRunEventStream`)은 지금처럼 브라우저 도구의 `text` 와 `detail` 을 버린다. 그 뒤 실행 사건을 받는 두 곳(대화의 `ChatRunEvents`, 맡긴 실행의 `ChildRunEvents`)이 사건을 기록하고 화면에 보내기 전에 `BrowserToolSites.withSite` 를 거쳐, 끝 사건이면 같은 `tool_call_id` 의 사이트를 `detail` 로 둔다. 시작 사건은 도구가 돌기 전이라 사이트가 없다. 다른 MCP 서버의 같은 이름 도구는 이 표에 적히지 않으므로 `detail` 이 비어 있다.
 - `BrowserToolSites` 는 프로세스 안의 표이고 최근 1000건만 둔다. Control Plane 을 한 대만 띄운다는 전제다(「결과물 파일」 의 잠금과 같다). 재시작 사이에 끝난 호출은 사이트 없이 남는다.
 - `ToolDetailPolicy` 가 브라우저 도구의 `detail` 을 `MEMBER` 역할에게도 보인다. 그 `detail` 은 서버가 적은 호스트 이름뿐이다. 화면(`isReadableDetail`)은 도구 줄 아래와 실행 기록 줄 끝에 사이트를 보인다.
 - 전체 주소, 쿼리, 화면 본문, 입력값은 이 경로에 들어가지 않는다. 호스트는 `BlockedSites.host` 가 꺼낸 소문자 이름이다.
