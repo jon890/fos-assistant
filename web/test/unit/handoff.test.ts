@@ -81,7 +81,8 @@ test("「내 브라우저 열기」 는 그 탭을 고른 채 내 브라우저 �
 test("단계마다 카드 제목과 「다 했어요」 글이 있고 사람 화면의 글은 이어 가 달라는 말로 끝난다", () => {
   for (const need of HANDOFF_NEEDS) {
     assert.ok(HANDOFF_TEXT[need].title.startsWith("「내 브라우저」"));
-    if (need === "PAYMENT" || need === "TAB_CHECK") continue;
+    if (need === "PAYMENT" || need === "TAB_CHECK" || need === "HUMAN_STEP")
+      continue;
     assert.ok(
       HANDOFF_TEXT[need].done.endsWith("멈춘 단계부터 이어서 해 주세요."),
     );
@@ -180,4 +181,13 @@ test("돌려주기는 결제 밖의 열린 넘기기가 있을 때만 글을 보
   assert.equal(giveBackSends([card("PAYMENT")]), false);
   assert.equal(giveBackSends([card("PAYMENT"), card("HUMAN_BROWSER")]), true);
   assert.equal(giveBackSends([card("LOGIN")]), true);
+});
+
+test("화면 조작이 멈춘 카드의 「다 했어요」 는 사람이 마지막 단추를 눌렀다고 알려 다시 누르지 않게 한다", () => {
+  assert.equal(
+    HANDOFF_TEXT.HUMAN_STEP.title,
+    "「내 브라우저」에서 마지막 단계를 직접 해 주세요",
+  );
+  assert.ok(HANDOFF_TEXT.HUMAN_STEP.done.includes("직접 눌렀어요"));
+  assert.ok(safeHandoff({ ...row, need: "HUMAN_STEP" }));
 });

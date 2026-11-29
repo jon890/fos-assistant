@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.shared.util.Sha256;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -15,6 +16,7 @@ import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 탭에서 돌릴 읽기 식({@code browser/page-read.js})과 그 답의 해석이다. 답은 페이지가 만든 값이라 정한 칸만, 정한 길이까지 옮긴다.
@@ -28,13 +30,15 @@ final class PageReadScript {
     static final int MAX_ELEMENTS = 150;
     private static final int MAX_LABEL = 80;
     private static final int MAX_TITLE = 300;
-    private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea");
+    private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
     /** 식이 문서 차례대로 매긴 요소 번호다. */
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
-    private static final List<String> REASONS = List.of("secret", "payment", "publish", "delete");
+    private static final List<String> REASONS = List.of("secret", "payment", "publish", "delete", "account", "blocked");
 
-    /** {@code Runtime.evaluate} 에 넘길 식이다. */
-    static final String EXPRESSION = load();
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String TEMPLATE = load();
+    /** {@code Runtime.evaluate} 에 넘길 읽기 식이다. */
+    static final String EXPRESSION = TEMPLATE.replace("__COMMAND__", "null");
 
 
     private static String load() {
@@ -48,6 +52,20 @@ final class PageReadScript {
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
+    }
+
+
+    /**
+     * 요소 하나를 누르거나(click) 글자를 넣도록 초점을 옮기는(focus) 식이다. 식은 요소를 같은 차례로 다시 세고, 종류와 이름이 다르거나 사람만 할
+     * 요소면 아무것도 하지 않고 {@code ok: false} 를 돌려준다.
+     */
+    static String command(String ref, String op, String kind, String label) {
+        Map<String, String> command = new LinkedHashMap<>();
+        command.put("ref", ref);
+        command.put("op", op);
+        command.put("kind", kind);
+        command.put("label", label);
+        return TEMPLATE.replace("__COMMAND__", JSON.writeValueAsString(command));
     }
 
 
@@ -90,8 +108,16 @@ final class PageReadScript {
             if (row.path("disabled").asBoolean(false)) {
                 element.put("disabled", true);
             }
+            if (row.path("readonly").asBoolean(false)) {
+                element.put("readonly", true);
+            }
             String reason = row.path("reason").asString("");
-            if (row.path("human_only").asBoolean(false)) {
+            String href = "link".equals(kind) ? row.path("href").asString("") : "";
+            if (!href.isEmpty() && !allowed.test(href)) {
+                // 목적지가 공개 웹 주소가 아니거나 막는 사이트인 링크는 누르지 않고 사람에게 넘긴다. 목적지는 모델에 주지 않는다
+                element.put("human_only", true);
+                element.put("reason", "blocked");
+            } else if (row.path("human_only").asBoolean(false)) {
                 element.put("human_only", true);
                 element.put("reason", REASONS.contains(reason) ? reason : "unclear");
             }
@@ -100,7 +126,19 @@ final class PageReadScript {
         String text = value.path("text").asString("");
         return new PageRead(PageReadStatus.OK, site, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
-            value.path("elements_truncated").asBoolean(false));
+            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), elements));
+    }
+
+
+    /**
+     * 화면 지문이다. 식이 돈 주소와 옮긴 요소마다 번호, 종류, 이름, 사람만 할 판정의 SHA-256 이다. 본문, 입력값, 꺼짐은 넣지 않아, 글자를 넣거나
+     * 그 때문에 단추가 켜져도 바뀌지 않고 칸이나 단추가 생기거나 이름이 바뀌면 바뀐다(「PR3 화면 묶음 조작」).
+     */
+    static String screen(String url, List<Map<String, Object>> elements) {
+        List<List<Object>> rows = elements.stream()
+            .map(element -> List.of(element.get("ref"), element.get("kind"), element.get("label"), element.containsKey("human_only")))
+            .toList();
+        return Sha256.hex(url + "\n" + JSON.writeValueAsString(rows));
     }
 
 
