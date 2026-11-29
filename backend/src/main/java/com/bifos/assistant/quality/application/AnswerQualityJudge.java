@@ -67,28 +67,32 @@ final class AnswerQualityJudge {
     /** JavaScript 의 {@code \s} 와 같은 공백의 문자 묶음 안쪽이다. */
     private static final String SP = EvalJudge.SPACE;
     private static final String S = "[" + SP + "]";
+    /** JavaScript 의 {@code .} 과 같다. Java 의 {@code .} 은 {@code \u0085} 도 줄바꿈으로 본다. */
+    private static final String ANY = "[^\\n\\r\\u2028\\u2029]";
     private static final Pattern LINE_BREAK = Pattern.compile("\\r?\\n");
+    /** JavaScript 의 {@code trim} 이 지우는 앞뒤 공백이다. Java 의 {@code trim} 은 줄바꿈 없는 공백과 전각 공백을 남긴다. */
+    private static final Pattern EDGE_SPACE = Pattern.compile("^" + S + "+|" + S + "+\\z");
     /** 「출처」 가 든 마크다운 제목 줄이다. {@code ## 출처 목록}, {@code ### 참고 출처}, 그림 문자가 앞에 붙은 제목을 받는다. */
-    private static final Pattern HASH_HEADING = Pattern.compile("^" + S + "{0,3}#{1,6}" + S + ".*출처");
+    private static final Pattern HASH_HEADING = Pattern.compile("^" + S + "{0,3}#{1,6}" + S + ANY + "*출처");
     /** 제목 표시 없이 「출처」 로 시작하는 줄이다. 콜론 뒤 같은 줄의 글은 절의 본문이다. */
     private static final Pattern PLAIN_HEADING = Pattern.compile("^(?:참고" + S + "*)?출처(?:" + S + "*목록)?" + S + "*(?:\\*\\*|__)?" + S
-        + "*(?:[:：]" + S + "*(?:\\*\\*|__)?(.*)|(?:\\([^)]*\\))?" + S + "*)$");
+        + "*(?:[:：]" + S + "*(?:\\*\\*|__)?(" + ANY + "*)|(?:\\([^)]*\\))?" + S + "*)\\z");
     private static final Pattern LEADING_MARKS = Pattern.compile("^[" + SP + ">*_\\-•·]+");
     private static final Pattern NEXT_HEADING = Pattern.compile("^" + S + "{0,3}(?:#{1,6}" + S + "+[^" + SP + "]|(?:\\*\\*|__)[^*_]+(?:\\*\\*|__)" + S
-        + "*:?" + S + "*$)");
+        + "*:?" + S + "*\\z)");
     private static final Pattern URL = Pattern.compile("https?://[^" + SP + "<>()\\[\\]\"'`]+");
     /** 주소 안의 괄호 한 겹({@code …/A_(B)})까지 받는다. */
     private static final Pattern MARKDOWN_LINK = Pattern.compile("\\[[^\\]]*\\]\\((https?://(?:[^" + SP + "()]|\\([^" + SP + "()]*\\))+)\\)");
-    private static final Pattern TRAILING_PUNCTUATION = Pattern.compile("[.,;:!?]+$");
-    private static final Pattern SOURCE_HASH_HEADING = Pattern.compile("^" + S + "{0,3}#{1,6}" + S + "+출처" + S + "*[:：]?" + S + "*$");
-    private static final Pattern SOURCE_LIST_ITEM = Pattern.compile("^" + S + "*[-*+]" + S + "+\\[([^\\]]+)\\]\\((https?://[^" + SP + "]+)\\)" + S + "*$");
+    private static final Pattern TRAILING_PUNCTUATION = Pattern.compile("[.,;:!?]+\\z");
+    private static final Pattern SOURCE_HASH_HEADING = Pattern.compile("^" + S + "{0,3}#{1,6}" + S + "+출처" + S + "*[:：]?" + S + "*\\z");
+    private static final Pattern SOURCE_LIST_ITEM = Pattern.compile("^" + S + "*[-*+]" + S + "+\\[([^\\]]+)\\]\\((https?://[^" + SP + "]+)\\)" + S + "*\\z");
     private static final Pattern URL_LABEL = Pattern.compile("^\\[" + S + "*https?://");
-    private static final Pattern SENTENCE_END = Pattern.compile("[.?!](?=" + S + "|$)");
+    private static final Pattern SENTENCE_END = Pattern.compile("[.?!](?=" + S + "|\\z)");
     private static final Pattern FENCED_CODE = Pattern.compile("^" + S + "{0,3}(`{3,}|~{3,})[\\s\\S]*?^" + S + "{0,3}\\1" + S + "*$", Pattern.MULTILINE);
     private static final Pattern INLINE_CODE = Pattern.compile("`[^`\\n]*`");
     private static final Pattern PARAGRAPH_BREAK = Pattern.compile("\\n" + S + "*\\n");
     private static final Pattern NOT_PARAGRAPH = Pattern.compile("^(?:[-*+]" + S + "|\\d+[.)]" + S + "|\\||>|#)");
-    private static final Pattern SAME_URL = Pattern.compile("^(https?://[^/?]+)(.*)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern SAME_URL = Pattern.compile("^(https?://[^/?]+)(" + ANY + "*)\\z", Pattern.CASE_INSENSITIVE);
     /**
      * 사진이나 링크를 보내 달라고 부탁하는 말이다(스펙 tool-fallback REQ7, agent-found-image REQ6). 부탁하는 끝맺음만 받는다. 「보내 주실 필요는 없어요」 같은 부정은
      * 받지 않는다.
@@ -279,13 +283,13 @@ final class AnswerQualityJudge {
         Boolean sourceListForm = null;
         int repeatedSources = 0;
         if (section != null) {
-            List<String> items = section.lines().stream().filter(line -> !line.trim().isEmpty()).toList();
+            List<String> items = section.lines().stream().filter(line -> !jsTrim(line).isEmpty()).toList();
             sourceListForm = SOURCE_HASH_HEADING.matcher(section.heading()).find()
-                && section.rest().trim().isEmpty()
+                && jsTrim(section.rest()).isEmpty()
                 && !items.isEmpty()
                 && items.stream().allMatch(line -> {
                     Matcher item = SOURCE_LIST_ITEM.matcher(line);
-                    return item.find() && !item.group(1).trim().matches("^https?://.*");
+                    return item.find() && !jsTrim(item.group(1)).startsWith("http://") && !jsTrim(item.group(1)).startsWith("https://");
                 });
             List<String> links = allLinks(section.body()).stream().map(AnswerQualityJudge::sameUrlKey).toList();
             repeatedSources = links.size() - new LinkedHashSet<>(links).size();
@@ -301,7 +305,7 @@ final class AnswerQualityJudge {
         int bareUrls = urlTexts + (int)URL.matcher(MARKDOWN_LINK.matcher(text).replaceAll(" ")).results().count();
         int longParagraphs = 0;
         for (String block : PARAGRAPH_BREAK.split(text, -1)) {
-            String trimmed = block.strip();
+            String trimmed = jsTrim(block);
             if (!trimmed.isEmpty() && !NOT_PARAGRAPH.matcher(trimmed).find()
                 && SENTENCE_END.matcher(MARKDOWN_LINK.matcher(trimmed).replaceAll("링크")).results().count() >= 4) {
                 longParagraphs++;
@@ -370,7 +374,12 @@ final class AnswerQualityJudge {
         String withoutHash = url.split("#", -1)[0];
         Matcher match = SAME_URL.matcher(withoutHash);
         String key = match.matches() ? match.group(1).toLowerCase(Locale.ROOT) + match.group(2) : withoutHash;
-        return key.replaceAll("/+$", "");
+        return key.replaceAll("/+\\z", "");
+    }
+
+
+    private static String jsTrim(String text) {
+        return EDGE_SPACE.matcher(text).replaceAll("");
     }
 
 

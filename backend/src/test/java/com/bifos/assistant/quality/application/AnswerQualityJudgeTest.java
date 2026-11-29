@@ -320,6 +320,19 @@ class AnswerQualityJudgeTest {
     }
 
 
+    @Test
+    @DisplayName("줄바꿈 없는 공백, 드문 줄바꿈 문자, 끝의 줄바꿈을 옛 판정(JavaScript)과 같게 다룬다")
+    void matchesJavaScriptWhitespaceAndLineEnds() {
+        assertThat(AnswerQualityJudge.formatCheck(List.of("## 출처\n- [가](https://a.com)\n\u00A0\n- [나](https://b.com)")).sourceListForm()).isTrue();
+        assertThat(AnswerQualityJudge.formatCheck(List.of("## 출처\n- [\u00A0https://a.com](https://a.com)")).sourceListForm()).isFalse();
+        assertThat(AnswerQualityJudge.formatCheck(List.of("\u00A0- 하나. 둘. 셋. 넷.")).longParagraphs()).isZero();
+        assertThat(AnswerQualityJudge.formatCheck(List.of("하나. 둘. 셋. 넷.\u0085")).longParagraphs()).isZero();
+        assertThat(links("본문\n출처: [가](https://a.com)\u2028")).isEmpty();
+        assertThat(links("본문\r\r\n출처: [가](https://a.com)\r\r\n")).isEmpty();
+        assertThat(links("## 참고\u0085출처\n- [가](https://a.com)")).containsExactly("https://a.com");
+    }
+
+
     private static List<String> links(String answer) {
         return AnswerQualityJudge.sourceLinks(List.of(answer));
     }
