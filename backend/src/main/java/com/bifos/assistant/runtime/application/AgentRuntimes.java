@@ -30,6 +30,12 @@ public class AgentRuntimes {
     }
 
 
+    /** 그 종류의 구현이 떠 있는가. 꺼 둔 런타임은 고르지 못하게 할 때 쓴다. */
+    public boolean supports(RuntimeKind kind) {
+        return byKind.containsKey(kind);
+    }
+
+
     /** 그 대상의 런타임 구현이다. 없으면 실행 실패와 같은 오류를 던진다. */
     public AgentRuntime of(RuntimeTarget target) {
         AgentRuntime runtime = byKind.get(target.kind());

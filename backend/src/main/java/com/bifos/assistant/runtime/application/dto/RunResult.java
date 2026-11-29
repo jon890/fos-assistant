@@ -14,6 +14,7 @@ import com.bifos.assistant.runtime.domain.TokenUsage;
  * @param pendingSteer 끼워 넣었지만 모델에 넣지 못하고 끝나 돌아온 글. 없으면 null 이다
  * @param pendingSteerKnown {@code pendingSteer} 를 아는가. 거짓이면 넣지 못한 글이 있었는지 모른다
  * @param providerBlocked 그 provider 의 계정이 전부 막혀 실패했는가
+ * @param sessionLost 이어 가려던 세션을 런타임이 불러오지 못해 새 세션으로 돌았는가. 부르는 쪽이 대화에 알림 줄을 남긴다
  */
 public record RunResult(
     String runId,
@@ -28,7 +29,24 @@ public record RunResult(
     SessionRuntime runtime,
     String pendingSteer,
     boolean pendingSteerKnown,
-    boolean providerBlocked) {
+    boolean providerBlocked,
+    boolean sessionLost) {
+
+    /** 런타임이 로그인을 요구해 실패한 실행의 {@code statusLabel} 이다. */
+    public static final String AUTH_REQUIRED = "auth_required";
+
+    /** 사진을 받지 못하는 런타임에 사진이 든 실행을 보내 실패한 실행의 {@code statusLabel} 이다. */
+    public static final String IMAGE_UNSUPPORTED = "image_unsupported";
+
+
+    /** 세션을 잃지 않는 런타임의 결과다. */
+    public RunResult(String runId, String sessionId, RunOutcome outcome, String statusLabel, String output, String model,
+        String provider, String error, TokenUsage usage, SessionRuntime runtime, String pendingSteer,
+        boolean pendingSteerKnown, boolean providerBlocked) {
+        this(runId, sessionId, outcome, statusLabel, output, model, provider, error, usage, runtime, pendingSteer,
+            pendingSteerKnown, providerBlocked, false);
+    }
+
 
     public boolean succeeded() {
         return outcome == RunOutcome.SUCCEEDED;

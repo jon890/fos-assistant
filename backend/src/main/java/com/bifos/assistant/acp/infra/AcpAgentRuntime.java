@@ -1,0 +1,238 @@
+package com.bifos.assistant.acp.infra;
+
+import com.bifos.assistant.acp.config.AcpProperties;
+import com.bifos.assistant.runtime.application.dto.RunCommand;
+import com.bifos.assistant.runtime.application.dto.RunEvent;
+import com.bifos.assistant.runtime.application.dto.RunLookup;
+import com.bifos.assistant.runtime.application.dto.RunResult;
+import com.bifos.assistant.runtime.application.dto.SessionRuntime;
+import com.bifos.assistant.runtime.application.port.AgentRuntime;
+import com.bifos.assistant.runtime.domain.RunWait;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
+import com.bifos.assistant.runtime.domain.RuntimeTarget;
+import com.bifos.assistant.runtime.domain.ToolDetailScope;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import jakarta.annotation.PreDestroy;
+import java.io.Closeable;
+import java.time.Duration;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 실행 port 의 Agent Client Protocol(ACP) 구현이다. 런타임 종류마다 이 클래스를 상속한 빈이 하나 있다.
+ *
+ * <p>대상의 {@code unit} 마다 런타임 프로세스 하나를 띄워 표준 입출력으로 붙들고, 세션 번호로 turn 을 나눈다. {@code location} 은
+ * 쓰지 않는다. 실행 번호는 여기서 만들고 메모리에만 둔다. Control Plane 이 다시 뜨면 도는 실행을 잃고 조회는 {@code NOT_FOUND}
+ * 다. 계약과 런타임별 실측은 docs/features/runtime-abstraction/design.md 의 「ACP 구현」 이 갖는다.
+ */
+@Slf4j
+public abstract class AcpAgentRuntime implements AgentRuntime {
+
+    /** 이 구현이 내준 세션 번호의 머리다. 다른 런타임이나 Control Plane 이 정한 번호와 구분해, 잃은 세션만 「이어받지 못했다」 로 알린다. */
+    static final String SESSION_PREFIX = "acp:";
+
+    /** 끝난 실행을 조회와 사건 읽기에 답하려고 기억해 두는 수다. */
+    private static final int REMEMBERED_RUNS = 256;
+
+    private final RuntimeKind kind;
+    private final AcpProperties properties;
+    private final AcpLauncher launcher;
+    private final BackgroundTasks tasks;
+    private final JsonMapper mapper;
+    private final Map<String, AcpUnit> units = new ConcurrentHashMap<>();
+    private final Map<String, AcpRun> runs = new LinkedHashMap<>();
+
+
+    protected AcpAgentRuntime(
+        RuntimeKind kind, AcpProperties properties, AcpLauncher launcher, BackgroundTasks tasks, JsonMapper mapper) {
+        this.kind = kind;
+        this.properties = properties;
+        this.launcher = launcher;
+        this.tasks = tasks;
+        this.mapper = mapper;
+    }
+
+
+    @Override
+    public RuntimeKind kind() {
+        return kind;
+    }
+
+
+    /**
+     * 세션을 열고 prompt 를 보낸다. 사진을 받지 못하는 런타임에 사진이 든 실행을 보내면 런타임에 보내지 않고 실패로 끝난 실행을 준다.
+     *
+     * <p>프로세스를 띄우지 못했거나 세션을 열지 못하면 {@code HERMES_RUN_FAILED} 를 던진다. 다음 제출이 프로세스를 다시 띄운다.
+     */
+    @Override
+    public String submit(RunCommand command) {
+        AcpProperties.Launch launch = properties.runtimes().get(kind);
+        String unitName = command.target().unit();
+        String runId = "acp-" + UUID.randomUUID();
+        SessionRuntime runtime = launch == null || launch.model() == null || launch.model().isBlank()
+            ? null : new SessionRuntime(launch.model(), launch.provider());
+        try {
+            AcpRun run;
+            try {
+                run = send(command, launch, runId, runtime);
+            } catch (AcpException ex) {
+                AcpUnit dead = units.get(unitName);
+                if (ex.getCode() != null || dead != null && dead.alive()) {
+                    throw ex;
+                }
+                // 지난 turn 뒤에 죽은 프로세스였다. 다시 띄워 한 번 더 보낸다
+                run = send(command, launch, runId, runtime);
+            }
+            remember(run);
+            return runId;
+        } catch (AcpException ex) {
+            log.warn("ACP 런타임에 실행을 보내지 못했다 kind={} unit={} cause={}", kind, unitName, ex.getMessage());
+            throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "could not submit the run to the runtime");
+        }
+    }
+
+
+    private AcpRun send(RunCommand command, AcpProperties.Launch launch, String runId, SessionRuntime runtime) {
+        String unitName = command.target().unit();
+        AcpUnit unit = units.compute(unitName, (name, running) ->
+            running != null && running.alive() ? running : start(launch, name));
+        if (!command.images().isEmpty() && !unit.acceptsImages()) {
+            AcpRun refused = new AcpRun(runId, null, false, runtime);
+            refused.fail(RunResult.IMAGE_UNSUPPORTED, "the runtime does not accept image input");
+            return refused;
+        }
+        String sent = command.sessionId();
+        AcpSession session = unit.session(
+            sent != null && sent.startsWith(SESSION_PREFIX) ? sent.substring(SESSION_PREFIX.length()) : null, unitName);
+        AcpRun run = new AcpRun(runId, SESSION_PREFIX + session.id(), session.lost(), runtime);
+        unit.prompt(run, session.id(), command);
+        return run;
+    }
+
+
+    /** 한도를 넘기면 런타임에 멈추라고 보내고 그 실행을 실패로 끝낸 뒤 {@code HERMES_RUN_TIMEOUT} 을 던진다. */
+    @Override
+    public RunResult awaitCompletion(RunCommand command, String runId, RunWait wait) {
+        AcpRun run = find(runId);
+        if (run == null) {
+            throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the runtime does not know this run");
+        }
+        Duration limit = wait == RunWait.BACKGROUND ? properties.backgroundRunTimeout() : properties.runTimeout();
+        try {
+            return run.result().get(limit.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException ex) {
+            run.cancel();
+            run.fail("failed", "the run did not finish within the limit");
+            throw new ApiException(ErrorCode.HERMES_RUN_TIMEOUT, "the runtime run did not finish in time");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "interrupted while waiting for the runtime run");
+        } catch (ExecutionException ex) {
+            throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the runtime run ended unexpectedly");
+        }
+    }
+
+
+    @Override
+    public void openEvents(
+        RuntimeTarget target, String runId, Consumer<RunEvent> onEvent, Consumer<Closeable> onOpened,
+        ToolDetailScope scope) {
+        AcpRun run = find(runId);
+        if (run == null) {
+            return;
+        }
+        AtomicBoolean closed = new AtomicBoolean();
+        onOpened.accept(() -> {
+            closed.set(true);
+            run.wake();
+        });
+        // Hermes 사건 스트림의 읽기 한도와 같게, 사건이 사람이 기다리는 한도만큼 없으면 읽기를 끝낸다
+        run.read(onEvent, scope, closed::get, properties.runTimeout());
+    }
+
+
+    @Override
+    public void stop(RuntimeTarget target, String runId) {
+        AcpRun run = find(runId);
+        if (run != null) {
+            run.cancel();
+        }
+    }
+
+
+    /** ACP 에는 세션을 지우는 표준이 없다. 세션은 런타임 디렉터리에 남고 지우는 일은 운영 절차가 맡는다. */
+    @Override
+    public void deleteSession(RuntimeTarget target, String sessionId) {
+    }
+
+
+    @Override
+    public RunLookup lookupRun(RuntimeTarget target, String runId) {
+        AcpRun run = find(runId);
+        if (run == null) {
+            return RunLookup.notFound();
+        }
+        return run.finished() ? RunLookup.finished(run.result().join()) : RunLookup.running();
+    }
+
+
+    /** ACP 응답에 모델이 없는 런타임은 설정에 적은 모델 이름으로 답한다. 설정이 비었으면 null 이다. */
+    @Override
+    public SessionRuntime readSessionRuntime(RuntimeTarget target, String sessionId) {
+        AcpProperties.Launch launch = properties.runtimes().get(kind);
+        return launch == null || launch.model() == null || launch.model().isBlank()
+            ? null : new SessionRuntime(launch.model(), launch.provider());
+    }
+
+
+    @PreDestroy
+    void shutdown() {
+        List.copyOf(units.values()).forEach(unit -> unit.connection().close());
+    }
+
+
+    private AcpUnit start(AcpProperties.Launch launch, String unitName) {
+        AcpTransport transport = launcher.launch(launch, unitName);
+        AcpUnit[] holder = new AcpUnit[1];
+        AcpUnit unit = new AcpUnit(
+            launch, transport, properties.handshakeTimeout(), mapper, () -> units.remove(unitName, holder[0]));
+        holder[0] = unit;
+        tasks.start("acp-" + kind.name().toLowerCase() + "-" + unitName, unit.connection()::readLoop);
+        unit.initialize();
+        return unit;
+    }
+
+
+    private AcpRun find(String runId) {
+        synchronized (runs) {
+            return runs.get(runId);
+        }
+    }
+
+
+    /** 새 실행을 기억하고, 수를 넘으면 오래된 끝난 실행부터 잊는다. 도는 실행은 잊지 않는다. */
+    private void remember(AcpRun run) {
+        synchronized (runs) {
+            runs.put(run.runId(), run);
+            Iterator<AcpRun> oldest = runs.values().iterator();
+            while (runs.size() > REMEMBERED_RUNS && oldest.hasNext()) {
+                if (oldest.next().finished()) {
+                    oldest.remove();
+                }
+            }
+        }
+    }
+}

@@ -414,6 +414,28 @@ assistant:
   pricing:
     # models.dev 카탈로그를 복사해 둔 경로. 없으면 실행 비용을 비워 두고 기동은 계속한다
     catalog-path: ${ASSISTANT_PRICING_CATALOG:}
+  runtime:
+    acp:
+      # Hermes 가 아닌 런타임(ACP 로 붙인다) 전체를 켠다. 꺼져 있으면 관리자가 그 런타임을 고르지 못하고, 이미 그 런타임인
+      # 에이전트의 실행은 실패로 기록된다(docs/features/runtime-abstraction/design.md 의 「ACP 구현」)
+      enabled: ${ASSISTANT_RUNTIME_ACP_ENABLED:false}
+      # 프로세스를 띄운 뒤 initialize 와 세션 열기 한 번을 기다리는 한도
+      handshake-timeout: 60s
+      # 실행 한도는 Hermes 실행과 같은 값을 쓴다
+      run-timeout: ${hermes.run-timeout}
+      background-run-timeout: ${hermes.background-run-timeout}
+      runtimes:
+        zeroclaw:
+          # 런타임을 띄우는 명령과 인자를 쉼표로 나눠 적는다. 셸을 거치지 않는다. {unit} 은 격리 단위로 바뀐다.
+          # 어디에 어떤 권한으로 띄우는지는 운영 저장소가 정한다
+          command: ${ASSISTANT_RUNTIME_ZEROCLAW_COMMAND:}
+          # 세션을 열 때 런타임에 알리는 작업 디렉터리. 런타임이 보는 절대 경로다. {unit} 은 격리 단위로 바뀐다
+          cwd: ${ASSISTANT_RUNTIME_ZEROCLAW_CWD:}
+          # 런타임 설정에 적은 모델과 provider. ACP 응답에 모델이 없어 실행 기록에 이 값을 적는다. 비우면 적지 않는다
+          model: ${ASSISTANT_RUNTIME_ZEROCLAW_MODEL:}
+          provider: ${ASSISTANT_RUNTIME_ZEROCLAW_PROVIDER:}
+          # 사진을 resource 블록의 blob 으로 보낸다. ZeroClaw 0.9.0 은 이미지 입력을 알리지 않지만 이 모양은 받는다
+          image-as-resource: ${ASSISTANT_RUNTIME_ZEROCLAW_IMAGE_AS_RESOURCE:false}
 hermes:
   profile-key-dir: ${HERMES_PROFILE_KEY_DIR}
   # profile 을 만드는 대시보드 주소와 그 대시보드에 보낼 토큰. 기본값을 두지 않아 없으면 기동에 실패한다
