@@ -65,6 +65,19 @@ class PageReadSurrogateTest {
     }
 
 
+    @Test
+    @DisplayName("자르기는 쌍을 가르지 않고, 어디에 있든 짝 없는 서로게이트를 U+FFFD 로 바꾸며, 상한과 같은 길이는 그대로 둔다")
+    void clipRules() {
+        assertThat(PageReadScript.clip("\uD83D가", 5)).isEqualTo("�가");
+        assertThat(PageReadScript.clip("가\uDE00", 5)).isEqualTo("가�");
+        assertThat(PageReadScript.clip(EMOJI, 1)).isEmpty();
+        assertThat(PageReadScript.clip(EMOJI, 2)).isEqualTo(EMOJI);
+        assertThat(PageReadScript.clip("가" + EMOJI, 2)).isEqualTo("가");
+        assertThat(PageReadScript.clip("가나다", 3)).isEqualTo("가나다");
+        assertThat(PageReadScript.clip("가나다", 0)).isEmpty();
+    }
+
+
     /** 읽기 식이 돌려준 모양의 CDP 답이다. 짝 없는 서로게이트는 Chrome 처럼 이스케이프로 적는다. */
     private static JsonNode answer(String text, String title, String label) {
         String json = "{\"result\":{\"value\":{\"url\":\"https://example.com/\",\"title\":" + quote(title) + ",\"text\":" + quote(text)

@@ -28,7 +28,8 @@
   // 바꾼다. 짝 없는 서로게이트가 도구 답 JSON 에 들어가면 Hermes 가 해석하지 못한다. 서버(PageReadScript.clip)도 같은 규칙으로 자른다
   const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
   const cut = (value, max) => {
-    const text = String(value).replace(LONE_SURROGATE, "\uFFFD");
+    // 상한 뒤는 버리므로 먼저 줄여 긴 본문 전체를 훑지 않는다. 그 자리에서 갈린 반쪽은 max 칸에 남아 함께 버려진다
+    const text = String(value).slice(0, max + 1).replace(LONE_SURROGATE, "\uFFFD");
     if (text.length <= max) return text;
     const code = text.charCodeAt(max - 1);
     return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
