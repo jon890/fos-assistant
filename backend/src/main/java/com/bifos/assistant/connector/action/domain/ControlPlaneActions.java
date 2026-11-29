@@ -36,7 +36,7 @@ public final class ControlPlaneActions {
     public static final String BROWSER_TAB_OPEN = "browser_tab_open";
     /** 「내 브라우저」 한 화면의 누르기와 글자 넣기 묶음이다. MCP 도구 이름과 같다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). */
     public static final String BROWSER_PAGE_ACT = "browser_page_act";
-    /** 화면 조작 카드의 실행 칸이다. 탭 번호, 승인 때의 화면 지문, 단계 목록(JSON), 사람에게 넘길 단추가 있는지다. 카드에는 보이지 않는다. */
+    /** 화면 조작 카드의 실행 칸이다. 탭 번호, 승인 때의 승인 지문, 단계 목록(JSON), 사람에게 넘길 단추가 있는지다. 카드에는 보이지 않는다. */
     public static final Set<String> BROWSER_ACT_FIELDS = Set.of("tab_id", "screen", "plan", "stop_at");
     /** 닫기 카드의 실행 칸이다. {@code <탭 번호>:<주소 지문>} 을 쉼표로 이은 글이고 카드에는 보이지 않는다. */
     public static final String BROWSER_TARGETS = "targets";

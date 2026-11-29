@@ -3,6 +3,8 @@ package com.bifos.assistant.chat.nextturn.application;
 import com.bifos.assistant.chat.nextturn.application.dto.WakeRetryDue;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
+import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
@@ -90,6 +92,7 @@ public class DelegationWakeService {
     private final TaskScheduler scheduler;
     private final ApplicationEventPublisher events;
     private final BackgroundTasks backgroundTasks;
+    private final RoomNotices roomNotices;
     private final Clock clock = Clock.systemUTC();
     /** 결과를 전하기 전에 자동 turn 이 실패한 대화와 그 시각이다. */
     private final Map<Long, Instant> lastFailures = new ConcurrentHashMap<>();
@@ -112,7 +115,8 @@ public class DelegationWakeService {
         List<AutoTurnResultSource> sources,
         TaskScheduler scheduler,
         ApplicationEventPublisher events,
-        BackgroundTasks backgroundTasks) {
+        BackgroundTasks backgroundTasks,
+        RoomNotices roomNotices) {
         this.properties = properties;
         this.turns = turns;
         this.chat = chat;
@@ -126,6 +130,7 @@ public class DelegationWakeService {
         this.scheduler = scheduler;
         this.events = events;
         this.backgroundTasks = backgroundTasks;
+        this.roomNotices = roomNotices;
     }
 
 
@@ -213,8 +218,9 @@ public class DelegationWakeService {
         Set<String> pending = Set.of();
         try {
             pending = undeliveredMarks(conversationId);
-            chat.runDelegationResults(owner, conversationId, handle, event -> hub.publish(conversationId, event));
+            Optional<ChatTurn> turn = chat.runDelegationResults(owner, conversationId, handle, event -> hub.publish(conversationId, event));
             lastFailures.remove(conversationId);
+            turn.ifPresent(done -> transferToRoom(owner, conversationId, done));
         } catch (ResultAlreadyDeliveredException ex) {
             // 다른 쪽이 먼저 전한 예상된 경합이다. 쓰기는 모두 되돌아갔고 아직 낸 사건이 없어 오류 사건을 내지 않는다.
             log.warn("자동 turn 을 열기 전에 다른 쪽이 결과를 먼저 전했다 conversationId={} {}", conversationId, ex.getMessage());
@@ -230,6 +236,23 @@ public class DelegationWakeService {
         } finally {
             turns.close(handle);
         }
+    }
+
+
+    /**
+     * 보관함 대화(기본 대화가 아닌 대화)의 자동 turn 답을 기본 대화에 옮긴 줄로 다시 적는다(ADR-20261130 / room-results). 멈췄거나 답이
+     * 없으면 적지 않는다. 쓰다 실패해도 답은 그 대화에 남는다.
+     */
+    private void transferToRoom(CurrentUser owner, Long conversationId, ChatTurn turn) {
+        if (turn.cancelled() || turn.assistantText() == null || turn.assistantText().isBlank()) {
+            return;
+        }
+        conversations.findById(conversationId)
+            .filter(conversation -> conversation.purpose() != ConversationPurpose.ROOM)
+            .ifPresent(conversation -> roomNotices.transfer(
+                owner.id(),
+                "「" + (conversation.title() == null || conversation.title().isBlank() ? "지난 대화" : conversation.title()) + "」 에 결과가 왔어요",
+                turn.assistantText()));
     }
 
 

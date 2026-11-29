@@ -172,6 +172,7 @@ export function MessageList({
             </p>
           ) : (
             <ol className="flex flex-col gap-6">
+              {/* 끼어든 옮긴 줄과 알림 줄은 마지막 답 판정에서 뺀다. 그 뒤에 와도 다시 생성과 답하기가 남는다 */}
               {visible.map(
                 (
                   { turn, userVersion, answerVersion, afterSystem, afterSteer },
@@ -180,7 +181,9 @@ export function MessageList({
                   const pendingAssistant =
                     typeof turn.id === "string" &&
                     turn.id.startsWith("assistant-");
-                  const isLast = visible.at(-1)?.turn.id === turn.id;
+                  const isLastRegular =
+                    visible.findLast((line) => !line.interjected)?.turn.id ===
+                    turn.id;
                   const nextTurn = visible[index + 1]?.turn;
                   return (
                     <Fragment key={turn.id}>
@@ -192,7 +195,7 @@ export function MessageList({
                           turn.executionId === expandedOnDone?.executionId &&
                           (expandedOnDone?.expanded ?? false)
                         }
-                        latest={isLast}
+                        latest={isLastRegular}
                         streaming={pendingAssistant && sending}
                         userVersion={userVersion}
                         answerVersion={answerVersion}
@@ -202,7 +205,7 @@ export function MessageList({
                           pendingAssistant ? pendingLabel : null,
                         )}
                         canRegenerate={
-                          isLast &&
+                          isLastRegular &&
                           turn.role === "ASSISTANT" &&
                           !turn.answeredBy &&
                           !afterSystem &&
@@ -212,7 +215,7 @@ export function MessageList({
                         }
                         onRegenerate={onRegenerate}
                         onAnswer={
-                          isLast &&
+                          isLastRegular &&
                           turn.role === "ASSISTANT" &&
                           latestView &&
                           !sending
@@ -275,7 +278,7 @@ export function MessageList({
                           onChanged={onMemoryCapturesChanged}
                         />
                       ) : null}
-                      {isLast && hasNoAnswer ? (
+                      {isLastRegular && hasNoAnswer ? (
                         <li
                           data-testid="no-answer"
                           className="-mt-4 flex animate-fade-in items-center justify-end gap-2 text-xs text-muted-foreground"

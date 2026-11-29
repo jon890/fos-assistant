@@ -118,6 +118,7 @@ export function MessageBubble({
         turn={turn}
         onRetryDelivery={onRetryDelivery}
         deliveryRetrying={deliveryRetrying}
+        onReply={canReply ? () => pick() : undefined}
       />
     );
   }

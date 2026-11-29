@@ -12,6 +12,9 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.util.stream.Collectors;
+import java.util.Map;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.LongFunction;
@@ -224,6 +227,16 @@ public class NotificationService {
         if (notifications.markReadBySource(userId, kind, sourcePublicId, clock.instant()) > 0) {
             afterCommit(userId, NotificationEvent::read);
         }
+    }
+
+
+    /** 번호로 알림을 읽는다. 기본 대화의 알림 줄이 종류와 갈 곳을 판정하고 응답에 갈 곳을 붙일 때 쓴다. 없으면 빠진다. */
+    @Transactional(readOnly = true)
+    public Map<Long, Notification> byIds(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return notifications.findAllById(ids).stream().collect(Collectors.toMap(Notification::id, it -> it));
     }
 
 

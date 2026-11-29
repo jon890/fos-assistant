@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
@@ -214,6 +215,6 @@ class NativeResultHistoryTest {
             List.of(),
             mock(SourceReadSummaries.class),
             noticeStatuses,
-            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry);
+            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry, mock(NotificationService.class));
     }
 }

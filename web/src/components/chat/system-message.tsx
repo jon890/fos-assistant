@@ -3,27 +3,37 @@
 import { AgentBadge, useAnswerAgent } from "@/components/agent/agent-badge";
 import { Button } from "@/components/ui/button";
 import { ResultArrivalLines } from "./delegation-lines";
+import Link from "next/link";
+import { Markdown } from "./markdown";
 import type { Turn } from "./message-types";
-import { ROOM_SUMMARY_TITLE, roomSummaryOf } from "@/lib/room";
+import { notificationHref } from "@/lib/notification";
+import { ROOM_SUMMARY_TITLE, roomSummaryOf, roomTransferOf } from "@/lib/room";
 
 /**
  * 대화에 남는 알림 줄이다. 사람이 쓴 말도 에이전트의 답도 아니라 복사, 다시 생성, 판 넘기기를 두지 않는다.
  *
  * <p>위임 결과 알림 줄은 저장된 글 대신 결과마다 맡은 에이전트의 이름표 줄을 그린다. 결과 전달이 끝나지 않은 묶음의 마지막 알림
  * 줄에는 상태와 「결과 다시 전달」 을 둔다. 대화방의 요약 줄은 첫 줄만 보이고 요약은 펼쳐 본다.
+ * 기본 대화의 옮긴 줄은 첫 줄과 「펼쳐 보기」 로 그리고 답 전문은 답과 같은 Markdown 으로 그린다. 답장으로 집을 수 있다.
+ * 알림 줄은 그 알림의 갈 곳으로 가는 링크를 붙인다(single-chat-ui 설계 「사람이 없을 때 생긴 결과의 자리」).
  * Hermes 내장 위임 결과 줄(`nativeResult`)은 대화 에이전트의 이름표를 앞에 붙이고 저장된 글을 그대로 쓴다.
  */
 export function SystemMessage({
   turn,
   onRetryDelivery,
   deliveryRetrying,
+  onReply,
 }: {
   turn: Turn;
   onRetryDelivery?(deliveryId: number): void;
   deliveryRetrying: boolean;
+  /** 옮긴 줄을 답장으로 집는다. 이어 쓸 수 없는 대화에서는 주지 않는다 */
+  onReply?(): void;
 }) {
   const agent = useAnswerAgent();
   const summary = roomSummaryOf(turn.content);
+  const transfer = roomTransferOf(turn.content);
+  const noticeHref = turn.notice ? notificationHref(turn.notice) : null;
   const delivery =
     turn.delivery?.status === "FAILED" || turn.delivery?.status === "STOPPED"
       ? turn.delivery
@@ -44,6 +54,31 @@ export function SystemMessage({
           <AgentBadge agent={agent} size="sm" />
           <span className="min-w-0 break-words">{turn.content}</span>
         </p>
+      ) : transfer !== null ? (
+        <details
+          data-testid="room-transfer"
+          className="w-full min-w-0 max-w-full rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground"
+        >
+          <summary className="cursor-pointer text-center">
+            {transfer.title} · 펼쳐 보기
+          </summary>
+          <div className="mt-2 text-sm text-foreground">
+            <Markdown density="compact">{transfer.body}</Markdown>
+          </div>
+          {onReply ? (
+            <div className="mt-1 flex justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                data-testid="room-transfer-reply"
+                onClick={onReply}
+              >
+                답장하기
+              </Button>
+            </div>
+          ) : null}
+        </details>
       ) : summary !== null ? (
         <details
           data-testid="room-summary"
@@ -59,6 +94,19 @@ export function SystemMessage({
       ) : (
         <p className="min-w-0 max-w-full whitespace-pre-wrap break-words text-center text-xs text-muted-foreground">
           {turn.content}
+          {noticeHref ? (
+            <>
+              {" "}
+              <Link
+                href={noticeHref}
+                prefetch={false}
+                data-testid="room-notice-link"
+                className="underline underline-offset-2"
+              >
+                열기
+              </Link>
+            </>
+          ) : null}
         </p>
       )}
       {delivery ? (

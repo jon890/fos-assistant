@@ -8,7 +8,7 @@ PR2 부터는 같은 경계를 쓰고, 그 PR 이 바꾸는 결정만 이 문서
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | `HermesRunEventStream` 이 `tool.started` 와 `tool.completed` 를 `tool_call_id` 로 짝짓고 두 사건 `timestamp` 의 차이를 걸린 시간으로 넣는다. 화면에 흘리는 사건과 저장하는 사건이 같은 값을 받는다. 짝이 없으면 hook 의 `duration_ms` 를 쓰고(DECISION3), 둘 다 없으면 비운다. PR1 화면: 실행 트리는 빈 시간을 「모름」 으로 그리고, 시작 줄과 완료 줄을 `toolCallId` 로 짝짓는다 |
-| REQ2 | plugin 의 `post_tool_call` 이 실패한 도구의 오류 종류와 오류 글을 보낸다. Control Plane 이 `ToolDetailRedactor.redactError` 로 가린 뒤 200자로 자르고, 실패 표시가 참인 그 도구의 `TOOL_COMPLETED` 줄에 `error_type` 과 `error_summary` 로 적는다. 플러그인 도구, 플러그인 호출 뒤 도구, 실행 기록에 내용을 남기지 않는 도구(`WithheldToolContent`)는 오류 글을 버린다 |
+| REQ2 | plugin 의 `post_tool_call` 이 실패한 도구의 오류 종류와 오류 글을 보낸다. Control Plane 이 `ToolDetailRedactor.redactError` 로 가린 뒤 200자로 자르고, 실패 표시가 참인 그 도구의 `TOOL_COMPLETED` 줄에 `error_type` 과 `error_summary` 로 적는다. 플러그인 도구, 플러그인 호출 뒤 도구, 실행 기록에 내용을 남기지 않는 도구(`WithheldToolContent`)는 오류 글을 버리고 가린 까닭(플러그인 호출 뒤면 받은 글의 길이도)을 요약에 적는다. 오류 글이 없던 실패는 `[오류 글 없음]` 이다. 실행 기록을 보는 사람이 가려서 빈 것과 원래 없던 것을 구분하게 한다 |
 | REQ3 | `ExecutionEventView` 가 `errorType` 과 `errorSummary` 를 `InternalValuePolicy` 가 허락할 때만 넣는다. `durationMs` 와 `failed` 는 지금처럼 모두에게 넣는다 |
 | REQ4 | PR3. plugin 이 `post_api_request`, `api_request_error`, `post_auxiliary_call` 을 같은 길로 보내고 Control Plane 이 `MODEL_CALL` 사건 줄로 적는다 |
 | REQ5 | PR3. 받은 기록의 session 을 실행으로 푸는 규칙(아래 「session 을 실행으로 푼다」)이 내장 하위 에이전트를 등록한 실행으로 보낸다 |
@@ -83,6 +83,7 @@ DB 의 `uk_execution_event_seq` 와 실행마다 메모리에 있는 사건 번�
 
 주소, 인증, 본문의 칸, 서명할 글, 답의 계약은 [`hermes/plugins/fos-ctx/README.md`](../../../hermes/plugins/fos-ctx/README.md) 의 「도구 기록을 보낸다」 가 원본이다. 주소는 `FOS_CTX_POLICY_URL` 에서 만들어 운영 값을 새로 두지 않고, 인증과 서명은 다른 내부 경로와 같은 MCP 토큰과 HMAC 이다(DECISION1). 여기에는 설계 판단만 적는다.
 
+`error_type` 은 hook 이 준 값이다. 다만 Hermes 는 결과로 판정한 실패를 모두 `tool_error` 로 넘기므로, 그때는 plugin 이 결과의 오류 코드 칸만 읽어 바꾼다. 읽는 칸과 모양은 plugin README 가 갖는다. 결과의 다른 글은 보내지 않는다.
 `error_message` 는 실패한 기록에만 넣고 plugin 이 가림 규칙의 입력 상한보다 한 글자 긴 65,537자까지 자른다(스펙 DECISION13). Control Plane 은 상한을 넘은 글을 `[긴 도구 내용 가림]` 으로 통째로 가린다. 앞부분만 잘라 가리면 잘린 끝의 비밀값 조각이 토큰 모양 검사를 피할 수 있어서다. 인자, 결과, 미들웨어 이력은 넣지 않는다.
 Hermes 는 profile 여럿을 한 프로세스에서 돌린다(multiplex). 보내는 데몬 스레드는 profile 맥락을 물려받지 못해 토큰과 `state.db` 를 바로 읽지 못한다. 그래서 hook 이 토큰과 `state.db` 경로를 기록에 담고, 보내는 스레드는 토큰마다 묶어 보낸다. 루트 session 은 보내는 스레드가 담긴 경로의 `state.db` 에서 찾는다. hook 스레드는 sqlite 를 열지 않는다. 프로세스 번호가 바뀌면(fork) 스레드를 다시 띄운다.
 한 요청의 오류 글 합은 UTF-8 로 256KB 를 넘지 않게 나눠 보낸다. 프록시의 본문 상한에 걸려 묶음을 통째로 잃지 않게 한다.
@@ -94,8 +95,8 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다(multiplex). 보내
 | 칸 | 값 |
 | --- | --- |
 | `tool_call_id VARCHAR(128) NULL` | 도구 사건의 `tool_call_id`. PR2 가 짝을 다시 찾을 때 쓴다 |
-| `error_type VARCHAR(64) NULL` | hook 이 준 오류 종류. 스펙 DECISION17 대로 받은 값을 바꾸지 않고, 칸 길이인 64자로만 자른다 |
-| `error_summary VARCHAR(255) NULL` | 가린 뒤 200자로 자른 오류 글. 대화를 지우면 비운다 |
+| `error_type VARCHAR(64) NULL` | plugin 이 보낸 오류 종류. 스펙 DECISION17 대로 받은 값을 바꾸지 않고, 칸 길이인 64자로만 자른다 |
+| `error_summary VARCHAR(255) NULL` | 가린 뒤 200자로 자른 오류 글. 오류 글을 남기지 않는 도구는 가린 까닭을 적는다. 대화를 지우면 비운다 |
 
 색인은 더하지 않는다. PR1 은 장부의 사건 번호로 줄을 고치고 `tool_call_id` 로 찾지 않는다.
 원본 스키마는 [`backend/docs/data-schema.md`](../../../backend/docs/data-schema.md) 의 「execution_event」 다.

@@ -29,6 +29,7 @@ import java.util.UUID;
  * @param nativeResult Hermes 내장 위임 결과 알림 줄의 {@code system} 사건이 싣는 결과 상태. 다른 사건은 null
  * @param connector 플러그인 도구의 {@code tool} 사건이 싣는 서비스 이름과 도구 제목. 플러그인 선언의 공개 정보라 누구에게나 싣는다.
  * 다른 사건과 플러그인을 찾지 못한 도구는 null
+ * @param notice 기본 대화의 알림 줄인 {@code system} 사건이 싣는 그 알림의 종류와 갈 곳. 다른 사건은 null
  */
 public record ChatEvent(
     String type,
@@ -55,7 +56,8 @@ public record ChatEvent(
     List<DelegationLine> deliveredResults,
     SteerView steer,
     NativeResultView nativeResult,
-    ConnectorToolName connector) {
+    ConnectorToolName connector,
+    RoomNoticeLink notice) {
 
     public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
         Long messageId, Long executionId, String code, String message,
@@ -64,7 +66,7 @@ public record ChatEvent(
         DelegationLine delegation, List<DelegationLine> deliveredResults, SteerView steer, NativeResultView nativeResult) {
         this(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId,
-            delegation, deliveredResults, steer, nativeResult, null);
+            delegation, deliveredResults, steer, nativeResult, null, null);
     }
 
 
@@ -137,7 +139,7 @@ public record ChatEvent(
     public static ChatEvent tool(
         String toolName, String detail, String phase, Long durationMs, Boolean failed, ConnectorToolName connector) {
         return new ChatEvent("tool", null, toolName, detail, null, null, null, null, null, phase, durationMs, failed,
-            null, null, null, null, null, null, null, null, null, null, null, null, connector);
+            null, null, null, null, null, null, null, null, null, null, null, null, connector, null);
     }
 
 
@@ -196,7 +198,8 @@ public record ChatEvent(
             deliveredResults,
             steer,
             nativeResult,
-            connector);
+            connector,
+            notice);
     }
 
 

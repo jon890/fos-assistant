@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, LoaderCircle, Plus, Square, X } from "lucide-react";
+import { ArrowUp, LoaderCircle, Square, X } from "lucide-react";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { cn } from "cn";
 import { attachmentPlaceholder } from "./variants";
@@ -10,7 +10,7 @@ import { SkillCommandMenu } from "./skill-command-menu";
 import { skillOptionId } from "./skill-command";
 import { ModelTierPicker } from "./model-picker";
 import { Props } from "./composer-types";
-import { ACCEPTED_TYPES } from "./composer-attachment-utils";
+import { AttachMenu } from "./attach-menu";
 import { useComposerState } from "./use-composer-state";
 import { useComposerModel } from "./use-composer-model";
 import { useComposerAttachments } from "./use-composer-attachments";
@@ -223,29 +223,11 @@ export function Composer(props: Props) {
           className="flex min-w-0 items-center gap-1"
         >
           {acceptsAttachments ? (
-            <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={ACCEPTED_TYPES.join(",")}
-                multiple
-                hidden
-                disabled={disabled || running || outgoing !== null}
-                data-testid="attachment-input"
-                onChange={(event) => void handleFiles(event)}
-              />
-              {/* 「＋」 아래에 둘 것이 사진 첨부 하나라 메뉴 없이 바로 고르는 창을 연다(spec 의 DECISION16). */}
-              <TooltipButton
-                label="사진 첨부"
-                variant="outline"
-                size="icon"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={disabled || running || outgoing !== null}
-                className="size-9 shrink-0 rounded-full"
-              >
-                <Plus aria-hidden="true" className="size-5" />
-              </TooltipButton>
-            </>
+            <AttachMenu
+              fileInputRef={fileInputRef}
+              disabled={disabled || running || outgoing !== null}
+              onFiles={(event) => void handleFiles(event)}
+            />
           ) : null}
           <div className="flex min-w-0 shrink">
             <ModelTierPicker

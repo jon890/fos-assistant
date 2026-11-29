@@ -487,7 +487,7 @@ class ChatServiceTest {
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         ChatTurn turn = chat.send(dad, null, "안녕", "dad");
 
-        chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "오늘 원달러 환율이 얼마야?", event -> {
+        chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "오늘 원달러 환율이 얼마야?", null, event -> {
         });
 
         assertThat(stub().received().getLast().instructions())
@@ -505,7 +505,7 @@ class ChatServiceTest {
         ChatTurn turn = chat.send(dad, null, "안녕", "dad");
         assertThat(stub().waitOf("run-1")).as("사람이 보낸 turn").isEqualTo(RunWait.CONVERSATION);
 
-        chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "오늘 할 일을 정리해 줘", event -> {
+        chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "오늘 할 일을 정리해 줘", null, event -> {
         });
         assertThat(stub().waitOf("run-1")).as("예약 작업 turn").isEqualTo(RunWait.BACKGROUND);
     }
@@ -588,7 +588,7 @@ class ChatServiceTest {
             .extracting(ExecutionContextSource::sourceRef, ExecutionContextSource::bodyMode, ExecutionContextSource::selector)
             .containsExactly(tuple("memory:" + tires.id(), "INLINE", "search-keyword-v1"));
 
-        ChatTurn scheduled = chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "타이어 언제 갈았지", event -> {
+        ChatTurn scheduled = chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "타이어 언제 갈았지", null, event -> {
         });
 
         assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(scheduled.executionId()))

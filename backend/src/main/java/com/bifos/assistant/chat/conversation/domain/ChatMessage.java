@@ -108,6 +108,11 @@ public class ChatMessage {
     @Column(name = "reply_artifact_id")
     private Long replyArtifactId;
 
+    /** 기본 대화에 남긴 알림 줄이면 그 알림이다(single-chat-ui 설계 「할 일과 알림의 새 자리」). 다른 메시지는 null 이다. */
+    @Column(name = "notification_id")
+    @Getter
+    private Long notificationId;
+
 
     protected ChatMessage() {}
 
@@ -243,6 +248,14 @@ public class ChatMessage {
     /** Control Plane 이 적는 메시지다. 보낸 사용자도, 만든 실행도, 대신한 메시지도 없다. */
     public static ChatMessage fromSystem(Long conversationId, String content, Instant now) {
         return new ChatMessage(conversationId, MessageRole.SYSTEM, content, null, null, null, now);
+    }
+
+
+    /** 알림 하나를 기본 대화에 옮긴 알림 줄이다. 응답이 그 알림의 갈 곳을 붙인다. */
+    public static ChatMessage fromNotification(Long conversationId, String content, Long notificationId, Instant now) {
+        ChatMessage message = fromSystem(conversationId, content, now);
+        message.notificationId = notificationId;
+        return message;
     }
 
 

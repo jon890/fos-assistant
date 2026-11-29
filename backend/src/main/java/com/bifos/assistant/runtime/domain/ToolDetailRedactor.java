@@ -26,6 +26,15 @@ public final class ToolDetailRedactor {
     /** 커넥터 도구의 내용을 통째로 가린 자리에 남기는 글이다. */
     private static final String CONNECTOR_HIDDEN = "[연결 도구 내용 가림]";
 
+    /** 실패했는데 Hermes 가 오류 글을 넘기지 않은 도구의 오류 요약이다. 가려서 빈 요약과 구분한다. */
+    public static final String ERROR_EMPTY = "[오류 글 없음]";
+
+    /** 플러그인 도구의 오류 글을 가린 자리의 요약이다. */
+    public static final String CONNECTOR_ERROR_HIDDEN = "[연결 도구 오류 글 가림]";
+
+    /** 실행 기록에 내용을 남기지 않는 도구({@link WithheldToolContent})의 오류 글을 가린 자리의 요약이다. */
+    public static final String WITHHELD_ERROR_HIDDEN = "[기록하지 않는 도구의 오류 글 가림]";
+
     /** 식별자를 번호표로 바꾸지 않고 남기라는 표식이다. 같은 객체인지로 견준다. */
     private static final Map<String, String> KEEP_IDENTIFIERS = new LinkedHashMap<>();
 
@@ -119,19 +128,28 @@ public final class ToolDetailRedactor {
 
 
     /**
-     * 실패한 도구의 오류 글을 가린 뒤 {@link #ERROR_LIMIT} 로 자른다.
+     * 실패한 도구의 오류 글을 가린 뒤 {@link #ERROR_LIMIT} 로 자른다. 실패한 도구의 요약은 비우지 않는다.
      *
-     * <p>플러그인 도구와 플러그인 호출 뒤의 도구는 외부 서비스의 글이 실릴 수 있어 오류 글을 남기지 않고 null 을 낸다. 오류 종류는
-     * 부르는 쪽이 따로 남긴다. 자르기 전에 가려야 경계에 걸친 비밀값 조각이 토큰 모양 검사를 피하지 못한다(스펙 run-trace
-     * DECISION13). 번호표는 이 글 하나 안에서만 매긴다. 실행 기록에 내용을 남기지 않는 도구({@link WithheldToolContent})도 오류
-     * 글을 남기지 않는다.
+     * <p>플러그인 도구와 플러그인 호출 뒤의 도구는 외부 서비스의 글이 실릴 수 있어 원문 대신 가린 까닭을 남긴다. 플러그인 호출 뒤의 도구는
+     * 받은 글의 길이도 남긴다. 실행 기록에 내용을 남기지 않는 도구({@link WithheldToolContent})도 원문 대신 까닭만 남긴다. 오류 글이
+     * 없으면 {@link #ERROR_EMPTY} 다. 실행 기록을 보는 사람이 가려서 빈 것과 원래 없던 것을 구분하게 하려는 것이다. 오류 종류는 부르는
+     * 쪽이 따로 남긴다. 자르기 전에 가려야 경계에 걸친 비밀값 조각이 토큰 모양 검사를 피하지 못한다(스펙 run-trace DECISION13). 번호표는
+     * 이 글 하나 안에서만 매긴다.
      *
      * @param toolName 그 도구의 등록 이름. 모르면 null
      */
     public static String redactError(String message, String toolName, ToolDetailScope scope, boolean afterConnector) {
-        if (message == null || message.isBlank() || scope.hides(toolName) || afterConnector
-            || WithheldToolContent.withholdsErrorText(toolName)) {
-            return null;
+        if (scope.hides(toolName)) {
+            return CONNECTOR_ERROR_HIDDEN;
+        }
+        if (WithheldToolContent.withholdsErrorText(toolName)) {
+            return WITHHELD_ERROR_HIDDEN;
+        }
+        if (message == null || message.isBlank()) {
+            return ERROR_EMPTY;
+        }
+        if (afterConnector) {
+            return "[플러그인 호출 뒤 오류 글 가림: " + message.strip().length() + "자]";
         }
         if (message.length() > INPUT_LIMIT) {
             return "[긴 도구 내용 가림]";

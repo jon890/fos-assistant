@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -137,7 +138,7 @@ public class SkillDelegations {
         try {
             backgroundTasks.start(
                 "skill-delegate-" + question.conversation().id(),
-                () -> runs.runUnparented(user, question.conversation(), agent, command.command().hermesInput(), newKey(agent),
+                () -> runs.runUnparented(user, question.conversation(), agent, command.command().hermesInput(), newKey(agent), null,
                     linkQuestion(question, false), handoff));
         } catch (RuntimeException | Error ex) {
             runs.release();
@@ -165,7 +166,7 @@ public class SkillDelegations {
      * @throws ApiException 에이전트가 없으면 {@code AGENT_NOT_FOUND}, 스킬이 켜져 있지 않으면 {@code SKILL_COMMAND_UNKNOWN}. 발화가
      * 실패로 닫힌다
      */
-    public SkillDelegationRun runScheduled(CurrentUser user, Long conversationId, String notice, String text) {
+    public SkillDelegationRun runScheduled(CurrentUser user, Long conversationId, String notice, String text, ModelTier tier) {
         DelegatedSkillCommand command = DelegatedSkillCommand.parse(text)
             .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "the text must start with /<agent> · <skill>"));
         List<Agent> named = delegable(user).stream().filter(agent -> agent.name().equals(command.agentName())).toList();
@@ -186,7 +187,7 @@ public class SkillDelegations {
             throw ex;
         }
         Handoff handoff = new Handoff();
-        runs.runUnparented(user, question.conversation(), agent, command.command().hermesInput(), newKey(agent),
+        runs.runUnparented(user, question.conversation(), agent, command.command().hermesInput(), newKey(agent), tier,
             linkQuestion(question, true), handoff);
         if (!handoff.rowCreated()) {
             throw failureOf(handoff);

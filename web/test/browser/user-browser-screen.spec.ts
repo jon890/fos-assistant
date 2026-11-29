@@ -371,10 +371,12 @@ test("터치로 누르면 누르기로, 세로로 끌면 휠로 간다", async (
     clientY,
   });
 
+  // 두 손가락은 확대라 누르기를 보내지 않는다.
   await screen.dispatchEvent("pointerdown", touch(x, y));
-  // 두 번째 손가락은 따르지 않는다.
   await screen.dispatchEvent("pointerdown", touch(x - 50, y - 50, 8));
   await screen.dispatchEvent("pointerup", touch(x - 50, y - 50, 8));
+  await screen.dispatchEvent("pointerup", touch(x + 2, y + 2));
+  await screen.dispatchEvent("pointerdown", touch(x, y));
   await screen.dispatchEvent("pointerup", touch(x + 2, y + 2));
   await expect
     .poll(() => ofType(fake.inputs, "mouse").map((input) => input.action))
@@ -587,4 +589,146 @@ test("에이전트가 쓰는 탭은 띠의 「직접 할게요」 로 넘겨받�
   await expect(page.getByTestId("human-band")).toHaveCount(0);
   expect(calls.map((call) => call.path)).toEqual(["takeover", "give-back"]);
   await expect(page.getByTestId("user-message")).toHaveCount(0);
+});
+
+/** 터치 포인터 사건의 값이다. 첫 손가락(7)이 기본 포인터다. */
+function touchAt(clientX: number, clientY: number, pointerId = 7) {
+  return { pointerType: "touch", pointerId, isPrimary: pointerId === 7, button: 0, clientX, clientY };
+}
+
+/** 그림에 건 확대 변환(`translate(x, y) scale(s)`)과 영역 안쪽의 원점, 크기다. */
+async function zoomOf(screen: Locator) {
+  return screen.evaluate((img: HTMLImageElement) => {
+    const match = /translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+)\)/.exec(img.style.transform);
+    const area = img.parentElement!;
+    const rect = area.getBoundingClientRect();
+    return {
+      x: Number(match?.[1] ?? 0),
+      y: Number(match?.[2] ?? 0),
+      scale: Number(match?.[3] ?? 1),
+      left: rect.left + area.clientLeft,
+      top: rect.top + area.clientTop,
+      width: area.clientWidth,
+      height: area.clientHeight,
+    };
+  });
+}
+
+/** 그림 가운데에서 두 손가락을 40px 에서 80px 로 벌린다. */
+async function pinchOpen(screen: Locator) {
+  const box = await drawnBox(screen);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await screen.dispatchEvent("pointerdown", touchAt(x - 20, y));
+  await screen.dispatchEvent("pointerdown", touchAt(x + 20, y, 8));
+  await screen.dispatchEvent("pointermove", touchAt(x - 40, y));
+  await screen.dispatchEvent("pointermove", touchAt(x + 40, y, 8));
+  await screen.dispatchEvent("pointerup", touchAt(x + 40, y, 8));
+  await screen.dispatchEvent("pointerup", touchAt(x - 40, y));
+}
+
+function remoteInputs(fake: Fake) {
+  return fake.inputs.filter((input) => ["mouse", "wheel", "resize", "text"].includes(input.type)).length;
+}
+
+test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 360, height: 780 });
+  });
+
+  test("클립보드의 글은 「휴대폰에서 붙여넣기」 한 번에 글자 입력 하나로 간다", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { readText: () => Promise.resolve("123456") },
+      });
+    });
+    const fake = await fakeScreen(page);
+    await openScreen(page, fake);
+
+    await page.getByRole("button", { name: "휴대폰에서 붙여넣기" }).click();
+
+    await expect.poll(() => ofType(fake.inputs, "text")).toEqual([{ type: "text", text: "123456" }]);
+    await expect(page.getByRole("textbox", { name: "붙여넣을 글" })).toHaveCount(0);
+  });
+
+  test("클립보드를 읽지 못하면 붙여 넣을 칸이 뜨고 「넣기」 로 같은 길로 보내며, 글이 다른 요청에 실리지 않는다", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { readText: () => Promise.reject(new DOMException("denied", "NotAllowedError")) },
+      });
+    });
+    const urls: string[] = [];
+    page.on("request", (request) => urls.push(request.url()));
+    const fake = await fakeScreen(page);
+    await openScreen(page, fake);
+
+    await page.getByRole("button", { name: "휴대폰에서 붙여넣기" }).click();
+    const field = page.getByRole("textbox", { name: "붙여넣을 글" });
+    await field.fill("654321");
+    await page.getByRole("button", { name: "넣기", exact: true }).click();
+
+    await expect.poll(() => ofType(fake.inputs, "text")).toEqual([{ type: "text", text: "654321" }]);
+    await expect(field).toHaveCount(0);
+    expect(urls.filter((url) => url.includes("654321"))).toEqual([]);
+  });
+
+  test("에이전트가 쥔 탭에서는 붙여넣기 단추가 꺼지고, 두 손가락 확대는 되며 원격에 아무것도 가지 않는다", async ({ page }) => {
+    const fake = await fakeScreen(page);
+    const screen = await openScreen(page, fake);
+    await fake.push([
+      ["tabs", [{ ...TABS[0], agent: true }, TABS[1]]],
+      ["hold", { human: false, approved: false }],
+    ]);
+    await expect(page.getByRole("button", { name: "휴대폰에서 붙여넣기" })).toBeDisabled();
+    const before = remoteInputs(fake);
+
+    await pinchOpen(screen);
+
+    await expect.poll(async () => (await zoomOf(screen)).scale).toBeGreaterThan(1);
+    expect(remoteInputs(fake)).toBe(before);
+  });
+
+  test("두 손가락으로 벌리면 그림만 커지고, 커진 동안 끌기는 이동이며, 옮긴 뒤 누른 자리는 변환을 푼 원격 좌표로 간다", async ({ page }) => {
+    const fake = await fakeScreen(page);
+    const screen = await openScreen(page, fake);
+    const before = remoteInputs(fake);
+
+    await pinchOpen(screen);
+    await expect.poll(async () => (await zoomOf(screen)).scale).toBeCloseTo(2, 1);
+    expect(remoteInputs(fake)).toBe(before);
+
+    const zoomed = await zoomOf(screen);
+    const startX = zoomed.left + zoomed.width / 2;
+    const startY = zoomed.top + zoomed.height / 2;
+    await screen.dispatchEvent("pointerdown", touchAt(startX, startY));
+    await screen.dispatchEvent("pointermove", touchAt(startX + 30, startY + 40));
+    await screen.dispatchEvent("pointerup", touchAt(startX + 30, startY + 40));
+    const moved = await zoomOf(screen);
+    expect(moved.x).not.toBe(zoomed.x);
+    expect(moved.y).not.toBe(zoomed.y);
+    expect(ofType(fake.inputs, "wheel")).toEqual([]);
+
+    // 가운데를 누르면 변환을 무시해도 0.5 라, 영역의 1/4 지점을 누른다.
+    const tapX = moved.left + moved.width / 4;
+    const tapY = moved.top + moved.height / 4;
+    await screen.dispatchEvent("pointerdown", touchAt(tapX, tapY));
+    await screen.dispatchEvent("pointerup", touchAt(tapX, tapY));
+    await expect.poll(() => ofType(fake.inputs, "mouse").length).toBe(2);
+    // 변환을 걸기 전 그림은 영역 안에 400x600 비율로 가운데 그려진다.
+    const fit = Math.min(moved.width / 400, moved.height / 600);
+    const drawnWidth = 400 * fit;
+    const drawnHeight = 600 * fit;
+    const imageX = (tapX - moved.left - moved.x) / moved.scale;
+    const imageY = (tapY - moved.top - moved.y) / moved.scale;
+    const expected = {
+      x: (imageX - (moved.width - drawnWidth) / 2) / drawnWidth,
+      y: (imageY - (moved.height - drawnHeight) / 2) / drawnHeight,
+    };
+    for (const input of ofType(fake.inputs, "mouse")) {
+      expect(Math.abs((input.x as number) - expected.x)).toBeLessThan(0.02);
+      expect(Math.abs((input.y as number) - expected.y)).toBeLessThan(0.02);
+    }
+  });
 });

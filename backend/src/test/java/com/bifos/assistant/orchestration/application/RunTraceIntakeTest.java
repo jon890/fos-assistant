@@ -17,6 +17,7 @@ import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.usage.execution.application.ToolTraceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
@@ -74,16 +75,18 @@ class RunTraceIntakeTest {
 
 
     @Test
-    @DisplayName("플러그인 도구와 플러그인 호출 뒤 도구는 오류 종류만 넘긴다")
+    @DisplayName("플러그인 도구와 플러그인 호출 뒤 도구는 원문 대신 가린 까닭과 오류 종류를 넘긴다")
     void keepsOnlyErrorTypeAfterConnector() {
         intake.receive(PROFILE, List.of(failed("mcp__mail__read", "메일 본문", "tool_error")));
-        assertThat(captured().errorSummary()).isNull();
+        assertThat(captured().errorSummary()).isEqualTo(ToolDetailRedactor.CONNECTOR_ERROR_HIDDEN);
 
         when(connectorCalls.calledBefore(7L, STARTED)).thenReturn(true);
         intake.receive(PROFILE, List.of(failed("terminal", "파일 없음", "tool_error")));
         ArgumentCaptor<ToolTrace> traces = ArgumentCaptor.forClass(ToolTrace.class);
         verify(writer, times(2)).receive(eq(7L), eq("call_1"), traces.capture());
-        assertThat(traces.getAllValues()).extracting(ToolTrace::errorSummary).containsOnlyNulls();
+        assertThat(traces.getAllValues()).extracting(ToolTrace::errorSummary)
+            .containsExactly(ToolDetailRedactor.CONNECTOR_ERROR_HIDDEN, "[플러그인 호출 뒤 오류 글 가림: 5자]")
+            .noneMatch(summary -> summary.contains("메일 본문") || summary.contains("파일 없음"));
         assertThat(traces.getAllValues()).extracting(ToolTrace::errorType).containsOnly("tool_error");
     }
 

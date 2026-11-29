@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -41,7 +42,7 @@ public class ReplyTargets {
         }
         ChatMessage message = messages.findById(pick.messageId())
             .filter(it -> conversation.id().equals(it.conversationId()))
-            .filter(it -> it.role() == MessageRole.USER || it.role() == MessageRole.ASSISTANT)
+            .filter(it -> it.role() == MessageRole.USER || it.role() == MessageRole.ASSISTANT || RoomLines.isTransfer(it))
             .filter(it -> it.steerState() == null)
             .orElseThrow(ReplyTargets::notFound);
         if (pick.attachmentId() != null) {

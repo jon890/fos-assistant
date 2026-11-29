@@ -1,5 +1,12 @@
 package com.bifos.assistant.quality.application;
 
+import static org.mockito.Mockito.never;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
+import com.bifos.assistant.task.application.dto.TaskRunDetail;
+import com.bifos.assistant.task.application.dto.TaskDetail;
+import com.bifos.assistant.task.domain.type.TaskRunStatus;
+import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.Task;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -59,6 +66,8 @@ class DeployCheckRunnerTest {
     private final ChatService chat = mock(ChatService.class);
     private final TurnDriver driver = mock(TurnDriver.class);
     private final ControlPlaneConnection connection = mock(ControlPlaneConnection.class);
+    private final DeployCheckCleaner cleaner = mock(DeployCheckCleaner.class);
+    private final TaskService tasks = mock(TaskService.class);
     private DeployCheckRunner runner;
 
 
@@ -66,8 +75,8 @@ class DeployCheckRunnerTest {
     void setUp() {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", null);
-        runner = new DeployCheckRunner(runs, new DeployCheckJudge(), observer, mock(DeployCheckCleaner.class), evaluationUsers, users, chat,
-            mock(AttachmentService.class), mock(TaskService.class), mock(TurnCancellation.class), driver, connection, mock(BackgroundTasks.class),
+        runner = new DeployCheckRunner(runs, new DeployCheckJudge(), observer, cleaner, evaluationUsers, users, chat,
+            mock(AttachmentService.class), tasks, mock(TurnCancellation.class), driver, connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC());
         when(users.findById(7L)).thenReturn(Optional.of(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER)));
         Agent primary = mock(Agent.class);
@@ -111,6 +120,33 @@ class DeployCheckRunnerTest {
         assertThat(results.get(QualityFeature.SEARCH).reasonCode()).isEqualTo("NO_SEARCH");
         assertThat(results.get(QualityFeature.TOOL_DISCOVERY).reasonCode()).isEqualTo("NO_TOOL");
         assertThat(results.values()).noneMatch(result -> "ENVIRONMENT".equals(result.reasonCode()));
+    }
+
+
+    @Test
+    @DisplayName("예약 발화 기능은 평가 사용자의 기본 대화에서 돌아 통과해도 그 대화를 지우지 않고 이번 발화의 실행만 센다")
+    void taskFireKeepsRoomConversation() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        Long roomId = 77L;
+        UUID roomPublicId = UUID.randomUUID();
+        Task task = mock(Task.class);
+        when(task.publicId()).thenReturn(UUID.randomUUID());
+        when(tasks.create(any(), any())).thenReturn(new TaskDetail(task, null));
+        TaskRun run = mock(TaskRun.class);
+        when(run.status()).thenReturn(TaskRunStatus.SUCCEEDED);
+        when(run.executionId()).thenReturn(901L);
+        when(tasks.runs(any(), any(), anyInt())).thenReturn(List.of(new TaskRunDetail(run, roomPublicId)));
+        when(driver.waitUntil(any(), any())).thenReturn(true);
+        Conversation room = mock(Conversation.class);
+        when(room.id()).thenReturn(roomId);
+        when(room.purpose()).thenReturn(ConversationPurpose.ROOM);
+        when(chat.conversationOf(any(), eq(roomPublicId))).thenReturn(room);
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        assertThat(results.get(QualityFeature.TASK_FIRE).status()).isEqualTo(FeatureStatus.PASSED);
+        verify(cleaner, never()).dropConversation(any(), eq(roomId));
+        verify(observer, never()).roots(roomId);
     }
 
 

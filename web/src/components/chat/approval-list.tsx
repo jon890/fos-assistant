@@ -244,7 +244,11 @@ export function useApprovalList({
     loaded !== null && loaded.conversationId === conversationId
       ? loaded.actions.filter(
           (action) =>
-            (SHOWN.includes(action.status) || action.contentDraft) &&
+            (SHOWN.includes(action.status) ||
+              action.contentDraft ||
+              // 그만둔 맡긴 일 카드는 거절된 승인을 그 카드 안에 남긴다(single-chat-ui spec REQ9).
+              (action.status === "REJECTED" &&
+                attached.has(action.actionId))) &&
             !dismissed.includes(action.actionId),
         )
       : [];

@@ -135,7 +135,7 @@ public class Conversation extends CreatedAtEntity {
     @Getter
     private int autoTurnCount;
 
-    /** 이 대화를 만든 예약 작업의 번호다. 사용자가 연 대화는 비어 있다(ADR-078). */
+    /** 이 대화를 만든 예약 작업의 번호다. 배포 전의 옛 작업 대화만 차 있고 새로 적지 않는다(ADR-20261130 / room-results). */
     @Column(name = "task_id")
     @Getter
     private Long taskId;

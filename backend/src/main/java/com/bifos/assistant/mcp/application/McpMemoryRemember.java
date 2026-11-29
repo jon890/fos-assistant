@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.port.UnaskedRootRuns;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import static com.bifos.assistant.mcp.application.McpToolService.failure;
@@ -93,6 +94,7 @@ public class McpMemoryRemember {
     private final MemoryCaptureService memoryCaptures;
     private final TurnQuestions turnQuestions;
     private final ExecutionEventRepository executionEvents;
+    private final List<UnaskedRootRuns> unaskedRootRuns;
 
 
     /** {@code tools/list} 에 싣는 도구 정의다. Control Plane 도구 가운데 마지막이다. */
@@ -192,9 +194,11 @@ public class McpMemoryRemember {
         if (collection != null && !MemoryPlacement.isCollectionKey(collection)) {
             return failure(ToolFailureText.alternative("collection 은 소문자로 시작하는 key 다.", "collection 없이 다시 부른다"));
         }
-        // 조건 4 는 따로 계산해 기록에도 남긴다. 승인 카드가 바깥 글을 읽은 대화의 제안인지 보인다
+        // 조건 4 는 따로 계산해 기록에도 남긴다. 승인 카드가 바깥 글을 읽은 대화의 제안인지 보인다. 기본 대화의 옮긴 줄을 답장으로 집은
+        // 대화도 바깥 글을 읽은 대화다. 그 줄의 원문을 만든 도구 사건은 다른 대화에 있다(single-chat-ui 설계 DECISION3)
         boolean externalRead = origin.conversationId() != null
-            && executionEvents.existsOutsideToolStartInConversation(origin.conversationId(), INTERNAL_TOOLS);
+            && (executionEvents.existsOutsideToolStartInConversation(origin.conversationId(), INTERNAL_TOOLS)
+                || turnQuestions.repliedToTransfer(origin.conversationId()));
         boolean direct = !externalRead && directAllowed(caller, origin, strippedContent, strippedSummary);
         MemoryRememberResult remembered = memoryCaptures.remember(
             caller.user(),
@@ -275,7 +279,16 @@ public class McpMemoryRemember {
             && NegationMarkers.present(question.get()) != NegationMarkers.present(summary)) {
             return false;
         }
-        return !turnQuestions.hasRunWithoutQuestion(origin.conversationId());
+        return !hasUnaskedRun(origin.conversationId());
+    }
+
+
+    /** 조건 5. 예약 작업 turn 은 세지 않는다(single-chat-ui 스펙 DECISION52). 그 판정을 줄 구현이 없으면 예약 turn 도 센다. */
+    private boolean hasUnaskedRun(Long conversationId) {
+        if (unaskedRootRuns.isEmpty()) {
+            return turnQuestions.hasRunWithoutQuestion(conversationId);
+        }
+        return unaskedRootRuns.stream().anyMatch(runs -> runs.existsBesidesScheduled(conversationId));
     }
 
 

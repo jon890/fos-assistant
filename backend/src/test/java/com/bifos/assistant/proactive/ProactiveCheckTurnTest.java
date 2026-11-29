@@ -10,6 +10,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -132,6 +134,12 @@ class ProactiveCheckTurnTest {
     ProactiveCheckRepository checks;
 
     @Autowired
+    TestPrimaryAgents primaries;
+
+    @Autowired
+    RoomConversations rooms;
+
+    @Autowired
     FollowUpService followUps;
 
     @Autowired
@@ -243,6 +251,28 @@ class ProactiveCheckTurnTest {
         assertThat(check.report().announced())
             .as("다음 살펴보기의 되풀이 판정 재료")
             .containsExactly(new ReportedFinding(TOPIC_KEY, SOURCE_URL, "Kafka 정확히 한 번 처리"));
+    }
+
+
+    @Test
+    @DisplayName("남긴 답은 기본 대화에 옮긴 줄로 한 번 남고, 알림 줄로 끝난 무소식은 옮기지 않는다")
+    void transfersAnswerToRoomOnce() {
+        primaries.make(owner, agent);
+        stub().willAnswer(command -> answer(findingsBlock(TOPIC_KEY, SOURCE_URL, null)));
+
+        Conversation conversation = runCheck();
+
+        ChatMessage answer = messages.findByConversationIdOrderByIdAsc(conversation.id()).getLast();
+        Conversation room = rooms.find(owner.id()).orElseThrow();
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).singleElement().satisfies(line -> {
+            assertThat(line.role()).isEqualTo(MessageRole.SYSTEM);
+            assertThat(line.content()).isEqualTo("[옮긴 결과] 「커리어」 의 살펴보기 결과예요\n\n" + answer.content());
+        });
+
+        stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\",\"findings\":[]}")));
+        runCheck();
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).as("무소식은 옮기지 않는다").hasSize(1);
     }
 
 

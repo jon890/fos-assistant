@@ -225,6 +225,22 @@ public class ModelTierService {
 
 
     /**
+     * 이번 turn 만 단계 하나로 돌 값이다. 단계가 없으면 {@link #resolve} 와 같다. 대화의 선택은 바꾸지 않는다.
+     *
+     * <p>예약 작업의 turn 이 쓴다. 기본 대화에서 사람이 고른 모델이 예약 turn 마다 바뀌지 않게 한다(single-chat-ui 설계 DECISION27).
+     */
+    @Transactional(readOnly = true)
+    public ResolvedModelTier resolveForTurn(CurrentUser user, Conversation conversation, Agent agent, ModelTier tier) {
+        if (tier == null) {
+            return resolve(user, conversation, agent);
+        }
+        ResolvedModelTier resolved = resolveTier(user, tier, agent, false, false);
+        requireRunnable(user.groupId(), agent, resolved.choice());
+        return resolved;
+    }
+
+
+    /**
      * 대화 없이 도는 실행(추천 질문)이 보낼 값이다. 사용자 기본 칸, 그룹 기본 칸 차례로 정하고 둘 다 없으면 요청에
      * 모델을 싣지 않는다.
      *

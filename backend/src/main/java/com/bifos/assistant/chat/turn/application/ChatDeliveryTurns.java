@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -79,7 +80,7 @@ class ChatDeliveryTurns {
      * @param owner 대화 주인. 요청이 없으므로 부르는 쪽이 사용자 행으로 만든다
      * @param onEvent 알림 줄, {@code started}, 답 조각, {@code done} 이나 {@code stopped} 를 받는다
      */
-    void runDelegationResults(CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
+    Optional<ChatTurn> runDelegationResults(CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
         List<AgentExecution> results = executionRepository.findUndeliveredResults(conversationId);
         Map<Long, Agent> resultAgents = chatDeliveryInput.resultAgentsOf(results);
         List<AutoTurnDelivery> deliveries = new ArrayList<>();
@@ -100,7 +101,7 @@ class ChatDeliveryTurns {
                 source, extra.stream().map(AutoTurnResult::key).toList()));
         }
         if (notices.isEmpty()) {
-            return;
+            return Optional.empty();
         }
         DeliveryInput delivery = chatDeliveryInput.deliveryInput(
             results,
@@ -112,13 +113,13 @@ class ChatDeliveryTurns {
         Routed routed = chatTurnRouting.route(owner, conversationId, delivery.input(), null, List.of());
         DeliveryAttemptRef attempt = recordDelivery(
             routed.conversation(), results, resultLines(results, resultAgents), notices, deliveries, extras, onEvent);
-        runDeliveryTurn(
+        return Optional.of(runDeliveryTurn(
             owner,
             routed,
             delivery.input(),
             new TurnIntent.DelegationResults(attempt, false, delivery.items(), fromUnattended(results, extras)),
             handle,
-            onEvent);
+            onEvent));
     }
 
 
@@ -321,7 +322,7 @@ class ChatDeliveryTurns {
      *
      * <p>끝 사건은 시도를 닫은 뒤에 낸다. 화면이 끝 사건을 받고 이력을 다시 읽을 때 묶음 상태가 이미 바뀌어 있어야 한다.
      */
-    void runDeliveryTurn(
+    ChatTurn runDeliveryTurn(
         CurrentUser owner,
         Routed routed,
         String input,
@@ -356,6 +357,7 @@ class ChatDeliveryTurns {
             turn.cancelled()
                 ? ChatEvent.stopped(turn.conversationPublicId(), turn.messageId(), turn.executionId())
                 : ChatEvent.done(turn.conversationPublicId(), turn.messageId(), turn.executionId()));
+        return turn;
     }
 
 

@@ -1,3 +1,5 @@
+import { roomTransferOf } from "./room.ts";
+
 /** 답장 상자의 작은 그림 하나다. `ChatDtos.ReplyImageView` 를 그대로 받는다 */
 export type ReplyImage = {
   kind: "GENERATED" | "ATTACHMENT";
@@ -9,7 +11,8 @@ export type ReplyImage = {
 /** 보낸 답장 위의 상자다. `ChatDtos.ReplyView` 를 그대로 받는다(스펙 chat-reference REQ6) */
 export type ReplyView = {
   messageId: number;
-  role: "USER" | "ASSISTANT" | null;
+  /** `SYSTEM` 은 기본 대화의 옮긴 줄이다. 집을 수 있는 알림 줄은 그것뿐이다 */
+  role: "USER" | "ASSISTANT" | "SYSTEM" | null;
   excerpt: string;
   available: boolean;
   images: ReplyImage[];
@@ -48,7 +51,7 @@ export function excerptOf(text: string): string {
 
 /**
  * 메시지에서 집은 것을 만든다. `pick` 이 없으면 메시지 전체(그 안의 사진과 그림 포함)다. 저장되지 않은 줄, 알림 줄, steer 말풍선은
- * 집지 않는다(스펙 DECISION14).
+ * 집지 않는다(스펙 DECISION14). 알림 줄 가운데 기본 대화의 옮긴 줄만 집는다(single-chat-ui 설계 DECISION3).
  */
 export function replyTargetOf(
   message: PickableMessage,
@@ -56,7 +59,7 @@ export function replyTargetOf(
 ): ReplyTarget | null {
   if (
     typeof message.id !== "number" ||
-    message.role === "SYSTEM" ||
+    (message.role === "SYSTEM" && roomTransferOf(message.content) === null) ||
     (message.steer !== undefined && message.steer !== null)
   )
     return null;

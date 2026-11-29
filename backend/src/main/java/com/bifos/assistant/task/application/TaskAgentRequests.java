@@ -65,9 +65,8 @@ public class TaskAgentRequests implements TaskRequests {
 
 
     /**
-     * 만든다. 에이전트는 요청자의 기본 비서다(비서 중심 대화 스펙 REQ7). 맡긴 실행이 아니고 대화가 있으면 결과를 그 대화에
-     * 쌓는다(스펙 DECISION27, DECISION29). 그 대화의 에이전트가 기본 비서가 아니면 발화 때 새 대화가 열린다. 모델 단계는 비우고
-     * 시간대와 놓친 실행 처리는 화면 기본값이다(스펙 DECISION12).
+     * 만든다. 에이전트는 요청자의 기본 비서다(비서 중심 대화 스펙 REQ7). 결과는 늘 요청자의 기본 대화에 남으므로 대화를 적지 않는다
+     * (ADR-20261130 / room-results). 모델 단계는 비우고 시간대와 놓친 실행 처리는 화면 기본값이다(스펙 DECISION12).
      */
     @Override
     public TaskToolResult create(CurrentUser user, Long originExecutionId, TaskToolInput input) {
@@ -75,7 +74,6 @@ public class TaskAgentRequests implements TaskRequests {
         if (origin.isEmpty()) {
             return TaskToolResult.failed("agent_unavailable", "이 실행을 찾지 못해 만들지 않았다. /tasks/new 화면에서 만들라고 안내한다.");
         }
-        Long conversationId = origin.get().parentExecutionId() == null ? origin.get().conversationId() : null;
         Optional<UUID> same = lookup.sameTask(user, input.title(), input.cron(), input.fireAt());
         if (same.isPresent()) {
             // 같은 호출을 다시 받아도 두 번 만들지 않는다. 이름과 시각이 같은 작업이 이미 있으면 그것을 알린다.
@@ -88,8 +86,8 @@ public class TaskAgentRequests implements TaskRequests {
                 return tooMany.get();
             }
             TaskInput created = new TaskInput(input.title(), input.instruction(), schedule,
-                conversationId == null ? ConversationMode.NEW_PER_RUN : ConversationMode.SINGLE, null, notifyOf(input.notifyPolicy()), null);
-            TaskDetail detail = tasks.create(user, created, conversationId);
+                ConversationMode.NEW_PER_RUN, null, notifyOf(input.notifyPolicy()), null);
+            TaskDetail detail = tasks.create(user, created);
             return done("created", user, detail.task().publicId());
         } catch (ApiException ex) {
             return failure(ex);

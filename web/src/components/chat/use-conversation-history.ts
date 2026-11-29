@@ -1,5 +1,6 @@
 "use client";
 
+import { isRoomInterjection } from "@/lib/room";
 import { useRef } from "react";
 import { describeError } from "@/components/error-message";
 import { emptyActivity } from "./activity/activity-state";
@@ -278,7 +279,8 @@ export function useConversationHistory({
   function latestSlots() {
     const saved = turns
       .filter(
-        (turn): turn is Turn & { id: number } => typeof turn.id === "number",
+        (turn): turn is Turn & { id: number } =>
+          typeof turn.id === "number" && !isRoomInterjection(turn),
       )
       .map((turn) => ({
         ...turn,

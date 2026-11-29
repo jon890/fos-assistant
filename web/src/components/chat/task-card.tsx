@@ -1,7 +1,7 @@
 "use client";
 
 import { MessageCircle } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AgentBadge } from "@/components/agent/agent-badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
@@ -11,8 +11,10 @@ import {
   taskProgressLine,
   taskStateText,
   type TaskCard,
+  type TaskCardState,
 } from "@/lib/task-card";
 import { HandoffCard } from "./handoff-list";
+import { TaskCardMenu, type TaskStopOutcome } from "./task-card-menu";
 import { touchTarget } from "./touch-target";
 
 /** 카드 안의 넘기기와 승인, 단추가 부르는 일이다. 대화 안과 옆 패널이 같은 값을 쓴다. */
@@ -24,6 +26,10 @@ export type TaskCardActions = {
   onResult: (card: TaskCard) => void;
   /** 「다시 맡기기」 다. 원래 요청을 입력창에 채운다 */
   onRetry: (card: TaskCard) => void;
+  /** 「⋯」 의 「진행 내역 보기」 다. 그 일의 작업 과정 패널을 연다 */
+  onHistory: (card: TaskCard) => void;
+  /** 「⋯」 의 「그만두기」 를 확인 창에서 고른 뒤 부른다 */
+  onStop: (card: TaskCard) => Promise<TaskStopOutcome>;
 };
 
 /**
@@ -49,6 +55,11 @@ export function TaskCardView({
   onGoTo?: () => void;
 }) {
   const agent = labelIdentity(card.agent);
+  // 그만두기 답의 한 줄이다. 그 답 뒤 카드가 그 상태인 동안만 보인다. 누른 쪽 카드에만 보인다.
+  const [notice, setNotice] = useState<{
+    text: string;
+    state: TaskCardState;
+  } | null>(null);
   const folded =
     card.state === "SUCCEEDED" ||
     card.state === "FAILED" ||
@@ -105,18 +116,35 @@ export function TaskCardView({
             다시 맡기기
           </Button>
         ) : null}
-        {onGoTo ? (
-          <Button
-            type="button"
-            variant="link"
-            size="xs"
-            className={cn("ml-auto", touchTarget)}
-            onClick={onGoTo}
-          >
-            이 카드로 가기
-          </Button>
-        ) : null}
+        <div className="ml-auto flex items-center">
+          {onGoTo ? (
+            <Button
+              type="button"
+              variant="link"
+              size="xs"
+              className={touchTarget}
+              onClick={onGoTo}
+            >
+              이 카드로 가기
+            </Button>
+          ) : null}
+          <TaskCardMenu
+            card={card}
+            onHistory={actions.onHistory}
+            onStop={actions.onStop}
+            onNotice={setNotice}
+          />
+        </div>
       </div>
+      {notice && notice.state === card.state ? (
+        <p
+          role="status"
+          data-testid="task-card-notice"
+          className="mt-1 text-muted-foreground"
+        >
+          {notice.text}
+        </p>
+      ) : null}
       {line ? (
         <p
           data-testid="task-card-progress"

@@ -37,13 +37,14 @@ class McpBrowserActPlanTest {
 
 
     @Test
-    @DisplayName("마지막 사람 몫 단추는 단계에서 빼 멈출 곳으로 두고 화면 지문과 요소 이름을 담는다")
+    @DisplayName("마지막 사람 몫 단추는 단계에서 빼 멈출 곳으로 두고 승인 지문과 요소 이름을 담는다")
     void movesLastHumanOnlyToStop() {
         BrowserActRequest request = McpBrowserActPlan.request(READ, "T1", List.of(PageStep.type("e1", "홍길동"), PageStep.click("e4")));
 
         assertThat(request.steps()).singleElement().extracting(BrowserActRequest.Step::label).isEqualTo("이름");
         assertThat(request.stopLabel()).isEqualTo("신청하기");
-        assertThat(request.screen()).isEqualTo("S1");
+        // 승인 지문은 남은 단계의 대상 요소로 만들고 멈출 단추는 넣지 않는다
+        assertThat(request.screen()).isEqualTo(READ.screen(List.of("e1"))).isNotEqualTo(READ.screen(List.of("e1", "e4")));
     }
 
 

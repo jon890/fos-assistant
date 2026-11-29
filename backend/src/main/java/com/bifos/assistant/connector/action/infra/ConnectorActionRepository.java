@@ -128,6 +128,13 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     Optional<ConnectorAction> findByPublicIdForUpdate(@Param("publicId") UUID publicId);
 
 
+    /** 그 사용자의 줄 여럿을 번호 순으로 잠그고 읽는다. 맡긴 일 카드의 그만두기가 그 카드의 승인 줄을 닫을 때 쓴다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from ConnectorAction a where a.userId = :userId and a.publicId in :publicIds order by a.id")
+    List<ConnectorAction> findByUserIdAndPublicIdInForUpdate(
+        @Param("userId") Long userId, @Param("publicIds") Collection<UUID> publicIds);
+
+
     /** 연결을 해제하거나 값을 다시 등록할 때 그 연결의 답을 기다리는 줄을 잠그고 읽는다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
