@@ -28,7 +28,8 @@ import org.springframework.stereotype.Service;
  * 조작」).
  *
  * <p>하는 동안 그 탭을 에이전트가 쥔 탭으로 두어 사람에게 보기 전용으로 보인다. 사람이 「직접 할게요」 로 넘겨받으면 연결을 닫고 남은 단계를
- * 멈춘다. 단계마다 직전에 화면을 다시 읽어 지문이 승인 때와 같을 때만 한다. 사람만 할 요소({@code human_only})는 누르지도 채우지도 않는다.
+ * 멈춘다. 먼저 화면을 읽어 승인 지문({@link PageRead#screen(List)})이 승인 때와 같은지 보고, 단계마다 직전에 다시 읽어 같은 문서이고 그
+ * 단계의 대상 요소가 그대로일 때만 한다. 사람만 할 요소({@code human_only})는 누르지도 채우지도 않는다.
  * 결과에 화면 글과 넣은 글을 넣지 않는다.
  */
 @Service
@@ -47,7 +48,7 @@ public class BrowserPageActs {
     /**
      * 단계를 차례대로 한다.
      *
-     * @param screen 승인 때의 화면 지문({@link PageRead#screen()})
+     * @param screen 승인 때의 승인 지문({@link PageRead#screen(List)})
      * @param stop 모든 단계 뒤에 사람에게 넘길 사람만 할 단추가 있는가
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      * @throws IllegalStateException CDP 에 닿지 못했거나 식이 실패했다
@@ -79,7 +80,7 @@ public class BrowserPageActs {
     }
 
 
-    /** 승인 때의 화면 지문과 단계, 끝에 넘길지다. */
+    /** 승인 때의 승인 지문과 단계, 끝에 넘길지다. */
     private record Approved(String screen, List<PageStep> steps, boolean stop) {
     }
 
@@ -98,16 +99,27 @@ public class BrowserPageActs {
                 taken.set(true);
                 connection.close();
             })) {
+            if (taken.get() || holds.held(userId)) {
+                return new PageActResult(PageActStatus.TAKEN_OVER, 0);
+            }
+            long context = BrowserTabControl.isolatedContext(connection);
+            PageRead approvedRead = BrowserTabControl.readOn(connection, context, page.url(), readable);
+            // 넘기기만 하는 카드도 같은 판정으로 승인 때 화면인지 본다
+            if (approvedRead.status() != PageReadStatus.OK || !approvedRead.screen(steps.stream().map(PageStep::ref).toList()).equals(screen)) {
+                return new PageActResult(PageActStatus.SCREEN_CHANGED, 0);
+            }
             for (PageStep step : steps) {
                 if (taken.get() || holds.held(userId)) {
                     return new PageActResult(PageActStatus.TAKEN_OVER, done);
                 }
-                // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 단계마다 새로 만든다
-                long context = BrowserTabControl.isolatedContext(connection);
-                PageRead now = BrowserTabControl.readOn(connection, context, page.url(), readable);
+                PageRead now = approvedRead;
+                if (done > 0) {
+                    // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 단계마다 새로 만든다
+                    context = BrowserTabControl.isolatedContext(connection);
+                    now = BrowserTabControl.readOn(connection, context, page.url(), readable);
+                }
                 Optional<Map<String, Object>> element = now.element(step.ref());
-                if (now.status() != PageReadStatus.OK || !now.screen().equals(screen) || element.isEmpty()
-                    || Boolean.TRUE.equals(element.get().get("human_only"))) {
+                if (!unchanged(approvedRead, now, step.ref()) || element.isEmpty() || Boolean.TRUE.equals(element.get().get("human_only"))) {
                     return new PageActResult(done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
                 }
                 if (!perform(connection, context, step, element.get())) {
@@ -117,11 +129,6 @@ public class BrowserPageActs {
             }
             if (taken.get() || holds.held(userId)) {
                 return new PageActResult(PageActStatus.TAKEN_OVER, done);
-            }
-            if (stop && steps.isEmpty() && !screen.equals(
-                BrowserTabControl.readOn(connection, BrowserTabControl.isolatedContext(connection), page.url(), readable).screen())) {
-                // 넘기기만 하는 카드도 승인 때 화면인지 본다
-                return new PageActResult(PageActStatus.SCREEN_CHANGED, 0);
             }
             return new PageActResult(stop ? PageActStatus.HANDED_OFF : PageActStatus.DONE, done);
         } catch (CompletionException | IllegalStateException ex) {
@@ -134,6 +141,15 @@ public class BrowserPageActs {
             }
             throw new IllegalStateException("page act failed", ex);
         }
+    }
+
+
+    /**
+     * 지금 화면이 승인 지문을 확인한 화면과 같은 문서이고 그 단계의 대상 요소가 그대로인가. 다른 영역의 글과 앞 단계가 다룬 요소가 바뀐 것은 보지
+     * 않는다.
+     */
+    private static boolean unchanged(PageRead approved, PageRead now, String ref) {
+        return now.status() == PageReadStatus.OK && now.document().equals(approved.document()) && now.identity(ref).equals(approved.identity(ref));
     }
 
 

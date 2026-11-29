@@ -17,6 +17,8 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
@@ -41,14 +43,18 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 기본 비서와 늘 이어지는 대화방과 날짜별 요약을 본다(docs/features/agent-team/spec.md 의 REQ8, REQ9).
@@ -103,6 +109,12 @@ class RoomConversationTest {
 
     @Autowired
     TestClock clock;
+
+    @Autowired
+    TurnCancellation turns;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     private final List<AllowedPerson> savedPeople = new ArrayList<>();
     private final AtomicInteger answers = new AtomicInteger();
@@ -159,6 +171,36 @@ class RoomConversationTest {
             .extracting(Conversation::id)
             .as("지난 대화는 목록에 그대로 있고 대화방은 없다")
             .containsExactly(older);
+    }
+
+
+    @Test
+    @DisplayName("부르는 쪽 트랜잭션이 아직 커밋되지 않아도 대화방은 잠금 안에서 커밋되어, 함께 찾은 다른 요청이 하나 더 만들지 않는다")
+    void roomIsCommittedBeforeLockRelease() throws Exception {
+        CountDownLatch created = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicLong firstId = new AtomicLong();
+        Thread holder = new Thread(() -> transactions.executeWithoutResult(status -> {
+            firstId.set(rooms.findOrCreate(dad).id());
+            created.countDown();
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        }));
+        holder.start();
+        try {
+            assertThat(created.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(rooms.findOrCreate(dad).id()).as("바깥 트랜잭션이 열린 채 찾은 대화방").isEqualTo(firstId.get());
+        } finally {
+            release.countDown();
+            holder.join();
+        }
+        assertThat(conversations.findAll().stream()
+            .filter(conversation -> conversation.userId().equals(dad.id()))
+            .filter(conversation -> conversation.purpose() == ConversationPurpose.ROOM))
+                .hasSize(1);
     }
 
 
@@ -238,6 +280,29 @@ class RoomConversationTest {
 
         assertThat(summaryRequests()).hasSize(1);
         assertThat(stub().received().getLast().input()).doesNotContain("[어제까지의 대화 요약]").endsWith("고마워");
+    }
+
+
+    @Test
+    @DisplayName("날이 바뀐 뒤 처음 도는 예약 turn 이 옛 session 을 요약해 새 session 으로 돌고 그 입력에 요약 단락을 붙인다")
+    void scheduledTurnRollsRoomOnNewDay() {
+        Long roomId = rooms.findOrCreate(dad).id();
+        chat.send(dad, roomId, "다음 주에 등산 가", null);
+        String oldSession = conversations.findById(roomId).orElseThrow().hermesSessionId();
+
+        clock.set(DAY_TWO);
+        TurnHandle handle = turns.open(dad.id(), roomId);
+        try {
+            chat.runScheduledTurn(dad, roomId, handle, "예약 작업 「뉴스」 을 시작했어요", "오늘 뉴스 요약해 줘", null, event -> {
+            });
+        } finally {
+            turns.close(handle);
+        }
+
+        assertThat(summaryRequests()).singleElement().satisfies(summary -> assertThat(summary.sessionId()).isEqualTo(oldSession));
+        HermesRunCommand turn = stub().received().getLast();
+        assertThat(turn.sessionId()).isEqualTo(conversations.findById(roomId).orElseThrow().hermesSessionId()).isNotEqualTo(oldSession);
+        assertThat(turn.input()).contains("[어제까지의 대화 요약]").endsWith("오늘 뉴스 요약해 줘");
     }
 
 

@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
@@ -160,12 +161,21 @@ class DeployCheckRunner {
             cleaner.forgetCaptured(evaluation, attempt.conversationId);
         }
         long elapsedMs = Duration.ofNanos(System.nanoTime() - startedNanos).toMillis();
-        List<Long> executionIds = attempt.conversationId == null
-            ? List.of()
-            : observer.roots(attempt.conversationId).stream().map(AgentExecution::id).toList();
-        int modelCalls = attempt.conversationId == null ? 0 : observer.modelCalls(attempt.conversationId);
+        List<Long> executionIds;
+        int modelCalls;
+        if (attempt.room) {
+            // 예약 기능은 평가 사용자의 기본 대화에서 돈다. 앞선 확인의 실행이 섞이지 않게 이번 발화의 실행만 센다.
+            executionIds = attempt.rootExecutionId == null ? List.of() : List.of(attempt.rootExecutionId);
+            modelCalls = executionIds.size() + observer.descendants(executionIds).size();
+        } else {
+            executionIds = attempt.conversationId == null
+                ? List.of()
+                : observer.roots(attempt.conversationId).stream().map(AgentExecution::id).toList();
+            modelCalls = attempt.conversationId == null ? 0 : observer.modelCalls(attempt.conversationId);
+        }
         boolean passed = verdict.status() == FeatureStatus.PASSED;
-        if (passed && attempt.conversationId != null) {
+        // 기본 대화는 지우지 않는다(ADR-20261130 / room-results). 지울 수도 없다
+        if (passed && attempt.conversationId != null && !attempt.room) {
             cleaner.dropConversation(evaluation, attempt.conversationId);
         }
         FeatureResult result = passed
@@ -187,6 +197,9 @@ class DeployCheckRunner {
         /** 문항이 실행 줄을 만들기 전에 {@code BUSY} 가 아닌 까닭으로 거절됐다. 판정은 기능 규칙 대신 {@code RUN_FAILED} 다. */
         private boolean rejected;
         private boolean timedOut;
+        /** 기본 대화에서 돈 예약 기능이다. 대화를 지우지 않고 이번 발화의 실행만 센다. */
+        private boolean room;
+        private Long rootExecutionId;
     }
 
 
@@ -294,6 +307,7 @@ class DeployCheckRunner {
         }
         String status = ended.map(run -> run.run().status().name()).orElse(null);
         Long executionId = ended.map(run -> run.run().executionId()).orElse(null);
+        attempt.rootExecutionId = executionId;
         return new CheckObservation(List.of(), 0, false, status, executionId, attempt.timedOut);
     }
 
@@ -305,8 +319,10 @@ class DeployCheckRunner {
 
     private void rememberConversation(CurrentUser evaluation, Attempt attempt, UUID publicId) {
         try {
-            attempt.conversationId = chat.conversationOf(evaluation, publicId).id();
+            Conversation conversation = chat.conversationOf(evaluation, publicId);
+            attempt.conversationId = conversation.id();
             attempt.conversationPublicId = publicId;
+            attempt.room = conversation.purpose() == ConversationPurpose.ROOM;
         } catch (ApiException ignored) {
             // 발화가 대화를 만들기 전에 끝났다. 지울 대화가 없다.
         }

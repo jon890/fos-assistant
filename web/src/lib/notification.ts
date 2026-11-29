@@ -57,7 +57,9 @@ export const HANDOFF_ENTRY_OPEN = "open";
 export const TODO_ENTRY_PARAM = "todo";
 
 /** 알림을 누르면 갈 주소다. 갈 곳이 없으면 null 이다 */
-export function notificationHref(view: NotificationView): string | null {
+export function notificationHref(
+  view: Pick<NotificationView, "kind" | "targetType" | "targetId">,
+): string | null {
   if (view.targetType === "ADMIN_CONNECTIONS") return "/admin/connections";
   if (view.targetType === "CONNECTIONS") return "/connections";
   if (view.targetType === "ADMIN_SECRETS") return "/admin/secrets";

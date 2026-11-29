@@ -333,8 +333,6 @@ sequenceDiagram
 
 #### 바로 저장 판정
 
-바뀔 예정: 조건 4 는 기본 대화에 옮긴 살펴보기 결과 줄을 답장으로 집은 사용자 메시지가 있어도 바깥 글을 읽은 대화로 본다([기본 대화 하나 설계](single-chat-ui/design.md) DECISION3). 아직 구현하지 않았다.
-
 일곱 조건을 모두 만족하면 바로 저장하고, 하나라도 어긋나면 제안으로 내린다. 거절하지 않는다.
 모델이 준 `evidence` 와 `sensitive=false` 는 바로 저장의 근거가 되지 못한다. 본문이 질문 원문과 글자 그대로 같을 필요는 없다.
 4 와 5 는 지금 실행 하나가 아니라 대화 전체를 본다. Hermes session 이 앞 turn 의 도구 결과와 맡긴 일의 결과를 이력으로 이어 가므로, 앞 turn 에서 읽은 바깥 글이 뒤 turn 의 짧은 대답(「응 그래」)을 근거로 저장을 시킬 수 있다.
@@ -344,8 +342,8 @@ sequenceDiagram
 | 1 | origin 실행이 루트 실행이다 | `agent_execution` |
 | 2 | 그 실행이 사람이 보낸 turn 이다. 새 질문과 다시 생성, `@` 맡김만 해당한다 | `agent_execution.question_message_id` 와 그 사용자의 `USER` 메시지 |
 | 3 | 부정 표지가 질문 원문과 본문에 함께 있거나 함께 없다. 요약이 빈 글이 아니면 요약도 같다 | `chat_message.content`, 인자 `content`, `summary` |
-| 4 | 그 대화의 어느 실행에도 안쪽 도구 밖의 `TOOL_STARTED` 사건이나 `SUBAGENT_STARTED` 사건이 없다 | `execution_event` |
-| 5 | 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행이 없다. 맡긴 일의 결과를 전하는 turn 과 예약 작업 turn, 질문 메시지가 없는 실행이 여기 걸린다. 아침 브리핑의 루트 실행은 세지 않는다(spec single-chat-ui DECISION50, [ADR-20261130 / morning-briefing](../adr/ADR-20261130-morning-briefing.md)). 브리핑이 바깥 글을 읽었으면 조건 4 가 따로 건다 | `agent_execution` 의 `question_message_id`, 브리핑은 `proactive_check.trigger_type = BRIEFING` 의 `root_execution_id` |
+| 4 | 그 대화의 어느 실행에도 안쪽 도구 밖의 `TOOL_STARTED` 사건이나 `SUBAGENT_STARTED` 사건이 없다. 기본 대화의 옮긴 줄(`[옮긴 결과]`)을 답장으로 집은 사용자 메시지도 없다. 그 줄의 원문을 만든 도구 사건은 다른 대화에 있다([기본 대화 하나 설계](single-chat-ui/design.md) DECISION3) | `execution_event`, `chat_message.reply_message_id` 가 가리키는 줄 |
+| 5 | 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행이 없다. 맡긴 일의 결과를 전하는 turn 과 질문 메시지가 없는 실행이 여기 걸린다. 예약 작업 turn(`task_run.execution_id` 가 가리키는 실행)과 아침 브리핑의 루트 실행(`proactive_check.trigger_type = BRIEFING` 의 `root_execution_id`)은 세지 않는다. 바깥 글을 읽었으면 조건 4 가 건다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION50·52, [ADR-20261130 / morning-briefing](../adr/ADR-20261130-morning-briefing.md), 사용자 2026-11-30). 예약 turn 판정은 `mcp` 의 port `UnaskedRootRuns` 를 `task` 가 구현한다 | `agent_execution` 의 `question_message_id`, `task_run.execution_id`, `proactive_check.root_execution_id` |
 | 6 | 민감하지 않다 | 인자 `sensitive` |
 | 7 | 제목과 본문, 요약에 민감해 보이는 글이 없다 | 인자 `title`, `content`, `summary` |
 

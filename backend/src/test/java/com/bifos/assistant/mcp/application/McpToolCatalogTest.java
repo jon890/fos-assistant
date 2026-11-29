@@ -110,7 +110,7 @@ class McpToolCatalogTest {
 
     private static McpToolCatalog catalog(LiveProperties<DelegationProperties> properties) {
         return new McpToolCatalog(properties,
-            new McpMemoryRemember(null, null, null, null, null),
+            new McpMemoryRemember(null, null, null, null, null, List.of()),
             new McpMediaObservationTools(null, null, null, null, null),
             new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null),

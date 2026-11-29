@@ -59,6 +59,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class ConnectorActionService {
+    /** 맡긴 일을 그만둬 시스템이 거절한 승인 줄의 까닭이다. 다른 까닭 값은 {@code ConnectorAction} 의 상수가 갖는다. */
+    public static final String TASK_STOPPED = "task_stopped";
+
     /** 만료한 승인 줄을 알리는 알림의 제목이다. 본문은 도구 제목이다. */
     static final String APPROVAL_EXPIRED_TITLE = ConnectorActionSignals.APPROVAL_EXPIRED_TITLE;
 
@@ -430,6 +433,15 @@ public class ConnectorActionService {
      */
     public void rejectPendingFor(ConnectorConnection connection, Instant now) {
         lifecycle.rejectPendingFor(connection, now);
+    }
+
+
+    /**
+     * 맡긴 일 카드 하나의 기다리는 승인 줄을 거절로 닫는다. 부르는 쪽이 트랜잭션을 연다. 조건과 답은
+     * {@link ConnectorActionLifecycle#refusePendingOfTask} 가 갖는다.
+     */
+    public int refusePendingOfTask(Long userId, Collection<UUID> actionIds, boolean refuseIfExecuting, Instant now) {
+        return lifecycle.refusePendingOfTask(userId, actionIds, refuseIfExecuting, now);
     }
 
 

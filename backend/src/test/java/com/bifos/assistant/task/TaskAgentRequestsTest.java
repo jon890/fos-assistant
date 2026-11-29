@@ -115,7 +115,7 @@ class TaskAgentRequestsTest {
 
 
     @Test
-    @DisplayName("대화에서 만든 작업은 그 대화의 에이전트로 돌고 모델 단계가 비며 결과가 그 대화에 쌓인다")
+    @DisplayName("대화에서 만든 작업은 기본 비서로 돌고 모델 단계가 비며 대화를 적지 않는다. 결과는 기본 대화에 남는다")
     void createsWithConversationDefaults() {
         CurrentUser owner = member();
         Agent agent = agentOf(owner);
@@ -130,8 +130,8 @@ class TaskAgentRequestsTest {
         Task task = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED).getFirst();
         assertThat(task.agentId()).isEqualTo(agent.id());
         assertThat(task.modelTier()).isNull();
-        assertThat(task.conversationMode()).isEqualTo(ConversationMode.SINGLE);
-        assertThat(task.conversationId()).isEqualTo(conversation.id());
+        assertThat(task.conversationMode()).isEqualTo(ConversationMode.NEW_PER_RUN);
+        assertThat(task.conversationId()).isNull();
         assertThat(task.timeZone()).isEqualTo("Asia/Seoul");
         assertThat(task.notifyPolicy()).isEqualTo(NotifyPolicy.ALWAYS);
         assertThat(summary.get("link")).isEqualTo("/tasks/" + task.publicId());
@@ -200,7 +200,7 @@ class TaskAgentRequestsTest {
         assertThat(updated.instruction()).isEqualTo("아침 날씨 를 확인해 알린다");
         assertThat(updated.modelTier()).isEqualTo(ModelTier.PRO);
         assertThat(updated.agentId()).isEqualTo(agent.id());
-        assertThat(updated.conversationMode()).isEqualTo(ConversationMode.SINGLE);
+        assertThat(updated.conversationMode()).isEqualTo(ConversationMode.NEW_PER_RUN);
     }
 
 

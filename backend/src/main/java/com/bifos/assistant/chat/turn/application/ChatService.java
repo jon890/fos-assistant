@@ -31,9 +31,9 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -150,9 +150,9 @@ public class ChatService {
      * @param owner 대화 주인. 요청이 없으므로 부르는 쪽이 사용자 행으로 만든다
      * @param onEvent 알림 줄, {@code started}, 답 조각, {@code done} 이나 {@code stopped} 를 받는다
      */
-    public void runDelegationResults(
+    public Optional<ChatTurn> runDelegationResults(
         CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
-        chatDeliveryTurns.runDelegationResults(owner, conversationId, handle, onEvent);
+        return chatDeliveryTurns.runDelegationResults(owner, conversationId, handle, onEvent);
     }
 
 
@@ -195,18 +195,15 @@ public class ChatService {
      * @param owner 대화 주인. 요청이 없으므로 부르는 쪽이 사용자 행으로 만든다
      * @param notice 지시 앞에 대화에 남기는 알림 줄의 글
      * @param instruction 사용자 메시지로 남기고 Hermes 에 보내는 작업의 지시
+     * @param tier 작업이 고른 모델 단계. 이 turn 에만 쓰고 대화의 선택은 바꾸지 않는다. 없으면 null
      * @param onEvent 알림 줄, 사용자 메시지, {@code started}, 답 조각, {@code done} 이나 {@code stopped} 를 받는다
      */
     public ChatTurn runScheduledTurn(
-        CurrentUser owner,
-        Long conversationId,
-        TurnHandle handle,
-        String notice,
-        String instruction,
+        CurrentUser owner, Long conversationId, TurnHandle handle, String notice, String instruction, ModelTier tier,
         Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.route(owner, conversationId, instruction, null, List.of());
         ChatTurn turn = chatTurnRunner.runTurn(
-            owner, routed, instruction, new TurnIntent.Scheduled(notice), onEvent, true, handle);
+            owner, routed, instruction, new TurnIntent.Scheduled(notice, tier), onEvent, true, handle);
         onEvent.accept(ChatTurnCompletion.eventOf(turn));
         return turn;
     }
@@ -288,7 +285,7 @@ public class ChatService {
         Conversation conversation = access.requireOwn(user, conversationId);
         TurnHandle handle = turns.open(user.id(), conversation.id());
         try {
-            List<ChatMessage> active = chatTurnRouting.activeMessages(conversation.id());
+            List<ChatMessage> active = chatTurnRouting.answerableMessages(conversation.id());
             if (active.isEmpty()) {
                 throw new ApiException(ErrorCode.MESSAGE_NOT_LATEST, "there is no message to regenerate");
             }
@@ -460,17 +457,6 @@ public class ChatService {
     }
 
 
-    /**
-     * 예약 작업이 「보고할 것 없음」 으로 끝낸 대화를 목록에서만 뺀다. 조회와 보내기는 그대로 된다.
-     *
-     * <p>주인과 대화는 부르는 쪽이 이미 정했다. 부르는 쪽의 트랜잭션이 있으면 그 안에서 바꾼다. MySQL {@code DATETIME(6)} 은
-     * 남는 자리를 반올림하므로 다른 시각 칸처럼 마이크로초로 자른다.
-     */
-    public void hideTaskConversation(Long conversationId, Instant now) {
-        chatConversationManagement.hideTaskConversation(conversationId, now.truncatedTo(ChronoUnit.MICROS));
-    }
-
-
     @Transactional
     public void delete(CurrentUser user, Long conversationId) {
         chatConversationManagement.delete(user, conversationId);
@@ -486,15 +472,5 @@ public class ChatService {
      */
     public Conversation startEmpty(CurrentUser user, String agentCode) {
         return chatConversationManagement.startEmpty(user, agentCode);
-    }
-
-
-    /**
-     * 예약 작업이 결과를 남길 빈 대화를 만든다(ADR-078). 제목은 작업 이름이고 메시지는 첫 turn 이 남긴다.
-     *
-     * <p>주인과 에이전트를 쓸 수 있는지는 부르는 쪽이 이미 확인했다. 부르는 쪽의 트랜잭션이 있으면 그 안에서 저장한다.
-     */
-    public Conversation startForTask(Long ownerUserId, Long agentId, String title, Long taskId) {
-        return chatConversationManagement.startForTask(ownerUserId, agentId, title, taskId);
     }
 }

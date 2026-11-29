@@ -45,6 +45,9 @@ class BrowserPageActsTest {
         [{"ref":"e1","kind":"input","label":"이름","input_type":"text"},
         {"ref":"e2","kind":"button","label":"다음"},
         {"ref":"e3","kind":"button","label":"신청하기","human_only":true,"reason":"publish"}]""";
+    private static final String DOCUMENT = "1764374400000.5";
+    /** 승인 뒤 일정 간격으로 글이 바뀌는 소식 링크가 붙은 화면이다. 대상 요소는 그대로다. */
+    private static final String MOVING = ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"link\",\"label\":\"%s\"}]");
     private static final String OK = "{\"result\":{\"value\":{\"ok\":true,\"url\":\"" + URL + "\"}}}";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -100,7 +103,7 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("승인 때 화면이면 그 순서대로 글자를 넣고 누르며, 하는 동안 탭을 쥐고 끝나면 놓는다")
     void runsStepsInOrderWhileHolding() {
-        PageActResult result = acts.act(OWNER, "T1", screen(ELEMENTS), List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
+        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
 
         assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
         assertThat(cdp.sent("Input.insertText")).singleElement().extracting(sent -> sent.params().get("text")).isEqualTo("홍길동");
@@ -119,7 +122,7 @@ class BrowserPageActsTest {
     @DisplayName("관리자가 더한 사이트면 실행 전에 막고, 단계 사이에 그 사이트로 가면 남은 단계를 멈춘다")
     void refusesGroupBlockedSiteBeforeAndBetweenSteps() {
         when(groupSettings.read(1L, GroupSetting.BROWSER_BLOCKED_SITES)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"booking.example.com\"]}"));
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS), List.of(PageStep.type("e1", "홍길동")), false).status())
+        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), false).status())
             .isEqualTo(PageActStatus.BLOCKED_SITE);
         assertThat(cdp.attached).isEmpty();
 
@@ -133,17 +136,16 @@ class BrowserPageActsTest {
                     : cdp.sent("Runtime.evaluate").size() > 1 ? read(ELEMENTS).replace(URL, "https://www.pay.example/") : readValue);
             }
         };
-        PageActResult result = acts.act(OWNER, "T1", screen(ELEMENTS), List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
+        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
         assertThat(result.status()).isEqualTo(PageActStatus.STOPPED);
         assertThat(result.done()).isEqualTo(1);
     }
 
 
     @Test
-    @DisplayName("실행 직전 화면 지문이 승인 때와 다르면 아무것도 하지 않는다")
-    void refusesChangedScreen() {
-        PageActResult result = acts.act(OWNER, "T1", screen(ELEMENTS.replace("다음", "다음 단계")), List.of(PageStep.type("e1", "홍길동")),
-            false);
+    @DisplayName("실행 직전 대상 요소의 이름이 승인 때와 다르면 아무것도 하지 않는다")
+    void refusesChangedTarget() {
+        PageActResult result = act(ELEMENTS.replace("이름", "성명"), List.of(PageStep.type("e1", "홍길동")), false);
 
         assertThat(result).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
         assertThat(cdp.sent("Input.insertText")).isEmpty();
@@ -151,33 +153,103 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("한 단계 뒤 화면이 바뀌면 남은 단계를 멈춘다")
-    void stopsWhenScreenChangesMidway() {
-        cdp.onSend = () -> {
-            FakeCdp.Sent last = cdp.sent.getLast();
-            if ("Runtime.evaluate".equals(last.method())) {
-                boolean command = String.valueOf(last.params().get("expression")).contains("\"op\":");
-                cdp.responses.put("Runtime.evaluate", command ? OK : readValue);
-                if (command) {
-                    readValue = read(ELEMENTS.replace("다음", "확인"));
-                }
-            }
-        };
+    @DisplayName("광고·소식처럼 대상이 아닌 영역의 글이 승인 뒤와 단계 사이에 바뀌어도 같은 문서면 글자를 넣고 누른다")
+    void ignoresMovingAreaOnSameDocument() {
+        readValue = read(MOVING.formatted("소식 2"));
+        changeAfterFirstCommand(read(MOVING.formatted("소식 3")));
 
-        PageActResult result = acts.act(OWNER, "T1", screen(ELEMENTS), List.of(PageStep.click("e2"), PageStep.type("e1", "홍길동")), false);
+        PageActResult result = act(MOVING.formatted("소식 1"), List.of(PageStep.type("e1", "가습기"), PageStep.click("e2")), false);
 
-        assertThat(result).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1));
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
+        assertThat(cdp.sent("Input.insertText")).singleElement().extracting(sent -> sent.params().get("text")).isEqualTo("가습기");
+    }
+
+
+    @Test
+    @DisplayName("이름이 같은 요소가 여럿인 대상은 앞에 요소가 끼어 이웃 요소가 그 번호로 밀려 오거나 다른 영역이 바뀌면 아무것도 하지 않는다")
+    void refusesShiftedTwinTarget() {
+        String twins = """
+            [{"ref":"e1","kind":"link","label":"소식 1"},
+            {"ref":"e2","kind":"button","label":"담기"},
+            {"ref":"e3","kind":"button","label":"담기"}]""";
+        List<PageStep> steps = List.of(PageStep.click("e3"));
+        String approved = screen(twins, steps);
+
+        // 앞에 「담기」 가 하나 끼어 승인한 두 번째 「담기」 자리(e3)에 다른 「담기」 가 왔다
+        readValue = read("""
+            [{"ref":"e1","kind":"link","label":"소식 1"},
+            {"ref":"e2","kind":"button","label":"담기"},
+            {"ref":"e3","kind":"button","label":"담기"},
+            {"ref":"e4","kind":"button","label":"담기"}]""");
+        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        // 이름이 같은 요소가 여럿이면 다른 영역의 글이 바뀌어도 그 번호의 요소를 믿지 않는다
+        readValue = read(twins.replace("소식 1", "소식 2"));
+        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        readValue = read(twins);
+        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.DONE, 1));
+    }
+
+
+    @Test
+    @DisplayName("승인 때 이름이 하나뿐이던 대상과 같은 이름의 요소가 실행 때 생기면 아무것도 하지 않는다")
+    void refusesWhenTargetGetsTwin() {
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+        String approved = screen(ELEMENTS, steps);
+        readValue = read(ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"button\",\"label\":\"다음\"}]"));
+
+        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+    }
+
+
+    @Test
+    @DisplayName("붙은 뒤 화면을 읽기 전에 사람이 넘겨받았으면 읽지도 다루지도 않고 넘겨받음으로 끝낸다")
+    void stopsBeforeReadWhenTakenOver() {
+        when(holds.held(OWNER)).thenReturn(false, true);
+
+        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), false)).isEqualTo(new PageActResult(PageActStatus.TAKEN_OVER, 0));
+        assertThat(cdp.sent("Runtime.evaluate")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("요소가 같아도 다른 페이지로 갔거나 새로 고친 문서면 아무것도 하지 않는다")
+    void refusesOtherDocument() {
+        List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"));
+        String approved = screen(ELEMENTS, steps);
+
+        readValue = read(ELEMENTS, URL + "?step=2", DOCUMENT);
+        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        readValue = read(ELEMENTS, URL, "1764374460000.25");
+        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
         assertThat(cdp.sent("Input.insertText")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("한 단계 뒤 남은 단계의 대상 요소가 바뀌거나 문서가 바뀌면 남은 단계를 멈추고, 이미 다룬 요소가 바뀐 것은 보지 않는다")
+    void stopsWhenTargetOrDocumentChangesMidway() {
+        List<PageStep> steps = List.of(PageStep.click("e2"), PageStep.type("e1", "홍길동"));
+        for (String after : List.of(read(ELEMENTS.replace("이름", "성명")), read(ELEMENTS, URL, "1764374460000.25"))) {
+            readValue = read(ELEMENTS);
+            changeAfterFirstCommand(after);
+            assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1));
+        }
+        assertThat(cdp.sent("Input.insertText")).isEmpty();
+
+        // 누른 「다음」 이 「확인」 으로 바뀌어도 남은 칸이 그대로면 이어서 넣는다
+        readValue = read(ELEMENTS);
+        changeAfterFirstCommand(read(ELEMENTS.replace("다음", "확인")));
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
     }
 
 
     @Test
     @DisplayName("사람만 할 요소는 누르지도 채우지도 않고, 멈출 곳이 있으면 모든 단계 뒤에 넘긴다")
     void neverTouchesHumanOnlyAndHandsOff() {
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS), List.of(PageStep.click("e3")), false).status())
+        assertThat(act(ELEMENTS, List.of(PageStep.click("e3")), false).status())
             .isEqualTo(PageActStatus.SCREEN_CHANGED);
 
-        PageActResult handed = acts.act(OWNER, "T1", screen(ELEMENTS), List.of(PageStep.type("e1", "홍길동")), true);
+        PageActResult handed = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동")), true);
 
         assertThat(handed).isEqualTo(new PageActResult(PageActStatus.HANDED_OFF, 1));
         assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
@@ -198,7 +270,7 @@ class BrowserPageActsTest {
             }
         };
 
-        PageActResult result = acts.act(OWNER, "T1", screen(ELEMENTS), List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
+        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
 
         assertThat(result.status()).isEqualTo(PageActStatus.TAKEN_OVER);
         assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
@@ -220,24 +292,28 @@ class BrowserPageActsTest {
             }
         };
 
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS), List.of(PageStep.click("e2"), PageStep.type("e1", "홍길동")), false))
+        assertThat(act(ELEMENTS, List.of(PageStep.click("e2"), PageStep.type("e1", "홍길동")), false))
             .isEqualTo(new PageActResult(PageActStatus.STOPPED, 1));
 
         cdp.failMethod = null;
         cdp.onSend = () -> {
         };
+        cdp.responses.put("Runtime.evaluate", read(ELEMENTS, URL, "1764374460000.25"));
+        assertThat(act(ELEMENTS, List.of(), true).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        // 멈출 단추는 누르지 않으므로 넘기기만 하는 카드는 같은 문서인지만 본다
         cdp.responses.put("Runtime.evaluate", read(ELEMENTS.replace("신청하기", "확인")));
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS), List.of(), true).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(act(ELEMENTS, List.of(), true).status()).isEqualTo(PageActStatus.HANDED_OFF);
         cdp.responses.put("Runtime.evaluate", read(ELEMENTS));
-        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS), List.of(), true).status()).isEqualTo(PageActStatus.HANDED_OFF);
+        assertThat(act(ELEMENTS, List.of(), true).status()).isEqualTo(PageActStatus.HANDED_OFF);
     }
 
 
     @Test
-    @DisplayName("꺼짐과 입력 종류가 바뀌는 것만으로는 화면 지문이 바뀌지 않는다")
+    @DisplayName("꺼짐과 입력 종류가 바뀌는 것만으로는 승인 지문이 바뀌지 않는다")
     void screenIgnoresDisabledAndInputType() {
+        List<PageStep> steps = List.of(PageStep.click("e2"));
         assertThat(screen(ELEMENTS.replace("{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"다음\"}",
-            "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"다음\",\"disabled\":true}"))).isEqualTo(screen(ELEMENTS));
+            "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"다음\",\"disabled\":true}"), steps)).isEqualTo(screen(ELEMENTS, steps));
     }
 
 
@@ -256,13 +332,40 @@ class BrowserPageActsTest {
     }
 
 
-    private static String read(String elements) {
-        return "{\"result\":{\"value\":{\"url\":\"" + URL + "\",\"title\":\"신청서\",\"text\":\"본문\",\"elements\":" + elements + "}}}";
+    /** 요소 하나를 다루는 첫 식 뒤부터 읽기 식이 {@code after} 를 돌려주게 한다. */
+    private void changeAfterFirstCommand(String after) {
+        cdp.onSend = () -> {
+            FakeCdp.Sent last = cdp.sent.getLast();
+            if ("Runtime.evaluate".equals(last.method())) {
+                boolean command = String.valueOf(last.params().get("expression")).contains("\"op\":");
+                cdp.responses.put("Runtime.evaluate", command ? OK : readValue);
+                if (command) {
+                    readValue = after;
+                }
+            }
+        };
     }
 
 
-    /** 그 요소 목록을 읽은 화면의 지문이다. 운영 코드와 같은 해석을 거친다. */
-    private static String screen(String elements) {
-        return PageReadScript.parse(JSON.readTree(read(elements)), "booking.example.com").screen();
+    /** 그 요소 목록의 화면에서 승인한 단계를 지금 화면에서 한다. */
+    private PageActResult act(String approvedElements, List<PageStep> steps, boolean stop) {
+        return acts.act(OWNER, "T1", screen(approvedElements, steps), steps, stop);
+    }
+
+
+    private static String read(String elements) {
+        return read(elements, URL, DOCUMENT);
+    }
+
+
+    private static String read(String elements, String url, String document) {
+        return "{\"result\":{\"value\":{\"url\":\"" + url + "\",\"document\":\"" + document + "\",\"title\":\"신청서\",\"text\":\"본문\","
+            + "\"elements\":" + elements + "}}}";
+    }
+
+
+    /** 그 요소 목록을 읽은 화면에서 그 단계들을 승인할 때의 승인 지문이다. 운영 코드와 같은 해석을 거친다. */
+    private static String screen(String elements, List<PageStep> steps) {
+        return PageReadScript.parse(JSON.readTree(read(elements)), "booking.example.com").screen(steps.stream().map(PageStep::ref).toList());
     }
 }

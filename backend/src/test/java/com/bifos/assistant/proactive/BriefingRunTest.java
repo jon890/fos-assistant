@@ -100,11 +100,13 @@ class BriefingRunTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("7시 브리핑은 기본 대화에 답 하나와 첫 안내 줄을 남기고 MORNING_BRIEFING 한 건을 만든다. 둘째 날은 안내 줄이 없다")
+    @DisplayName("7시 브리핑은 기본 대화에 답 하나와 첫 안내 줄을 남기고 MORNING_BRIEFING 한 건을 만든다. 옮긴 줄과 알림 줄은 없고 둘째 날은 안내 줄이 없다")
     void leavesAnswerAndPushInRoom() throws InterruptedException {
         answerWith(BRIEFING);
 
         TaskRun finished = fire(SEVEN);
+        // 알림 줄과 옮긴 줄은 가상 스레드가 적는다. 다 끝난 뒤에도 답과 안내 줄만 있어야 한다
+        awaitIdle();
 
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
         Conversation room = rooms.find(user.id()).orElseThrow();

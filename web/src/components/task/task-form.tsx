@@ -21,7 +21,6 @@ import {
   choiceOf,
   scheduleRequestOf,
   WEEKDAY_LABELS,
-  type ConversationMode,
   type MissedPolicy,
   type NotifyPolicy,
   type ScheduleChoice,
@@ -95,9 +94,6 @@ export function TaskForm({
   const [timeZone, setTimeZone] = useState(
     task?.schedule.timeZone ?? DEFAULT_TIME_ZONE,
   );
-  const [conversationMode, setConversationMode] = useState<ConversationMode>(
-    task?.conversationMode ?? "NEW_PER_RUN",
-  );
   const [missedPolicy, setMissedPolicy] = useState<MissedPolicy>(
     task?.missedPolicy ?? "RUN_ONCE",
   );
@@ -162,7 +158,6 @@ export function TaskForm({
       title: title.trim(),
       instruction,
       schedule: scheduleRequestOf(choice(), timeZone.trim()),
-      conversationMode,
       missedPolicy,
       notify,
       modelTier: modelTier === "" ? null : modelTier,
@@ -307,18 +302,6 @@ export function TaskForm({
           value={timeZone}
           onChange={(event) => setTimeZone(event.target.value)}
         />
-      </Field>
-      <Field id="task-conversation-mode" label="대화 방식">
-        <NativeSelect
-          id="task-conversation-mode"
-          value={conversationMode}
-          onChange={(event) =>
-            setConversationMode(event.target.value as ConversationMode)
-          }
-        >
-          <option value="NEW_PER_RUN">실행마다 새 대화</option>
-          <option value="SINGLE">대화 하나에 이어서</option>
-        </NativeSelect>
       </Field>
       <Field id="task-missed-policy" label="놓친 실행">
         <NativeSelect

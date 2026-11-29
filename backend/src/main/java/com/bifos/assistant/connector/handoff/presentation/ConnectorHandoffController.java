@@ -3,12 +3,14 @@ package com.bifos.assistant.connector.handoff.presentation;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
+import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
+import com.bifos.assistant.connector.handoff.application.dto.TaskStopView;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -44,6 +46,7 @@ public class ConnectorHandoffController {
     private final ConnectorHandoffs handoffs;
     private final HandoffButtons buttons;
     private final DelegatedTaskCards tasks;
+    private final DelegatedTaskStop stops;
     private final ConversationAccess conversations;
     private final CurrentUserProvider currentUser;
 
@@ -72,6 +75,17 @@ public class ConnectorHandoffController {
     public TaskCardsView tasks(@PathVariable UUID conversationId) {
         CurrentUser user = currentUser.require();
         return tasks.cards(user, conversations.requireOwnId(user, conversationId));
+    }
+
+
+    /**
+     * 맡긴 일 카드 하나를 그만둔다. 주소의 둘째 번호는 카드의 기준 실행 번호다. 주인의 대화가 아니거나 그 대화의 카드가 아니면 없는 대화와 같은 응답이다. 답은
+     * {@code docs/features/single-chat-ui/design.md} 의 「그만두기(PR4)」 가 갖는다.
+     */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/tasks/{taskId}/stop")
+    public TaskStopView stop(@PathVariable UUID conversationId, @PathVariable Long taskId) {
+        CurrentUser user = currentUser.require();
+        return stops.stop(user, conversations.requireOwnId(user, conversationId), taskId);
     }
 
 

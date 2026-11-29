@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
 import com.bifos.assistant.context.application.dto.ContextItem;
 import com.bifos.assistant.context.application.dto.InstructionScope;
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.domain.RunWait;
 import java.util.List;
 
@@ -109,11 +110,15 @@ public sealed interface TurnIntent {
     }
 
     /**
-     * 예약 작업이 사람 없이 연 turn 이다(ADR-076). 작업의 지시가 사용자 메시지로 들어간다.
+     * 예약 작업이 사람 없이 연 turn 이다(ADR-076). 작업의 지시가 사용자 메시지로 들어간다. 기본 대화에서 돈다(ADR-20261130 / room-results).
      *
      * @param notice 사용자 메시지 앞에 대화에 남기는 알림 줄의 글
+     * @param tier 작업이 고른 모델 단계. 이 turn 에만 쓰고 대화의 선택은 바꾸지 않는다. 고르지 않았으면 null 이다
      */
-    record Scheduled(String notice) implements TurnIntent {
+    record Scheduled(String notice, ModelTier tier) implements TurnIntent {
+        public Scheduled(String notice) {
+            this(notice, null);
+        }
     }
 
     /**

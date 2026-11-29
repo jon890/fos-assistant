@@ -83,7 +83,7 @@ public class McpTaskTools {
                     + "시각이나 반복이 모호하면 만들지 않고 되묻는다. 시각은 Asia/Seoul 기준이고 cron(표준 5필드, 최소 15분 간격)이나 "
                     + "fire_at(한 번, 2026-11-21T07:00 꼴) 가운데 하나를 준다. 하루 발화가 너무 많은 주기는 거절된다. "
                     + TASK_INSTRUCTION
-                    + "작업은 사용자의 기본 비서로 돌고, 비서와의 대화에서 만들면 결과가 이 대화에 이어 쌓인다. 모델 단계는 사용자가 작업 화면에서 고른다. "
+                    + "작업은 사용자의 기본 비서로 돌고 결과는 사용자의 기본 대화에 남는다. 모델 단계는 사용자가 작업 화면에서 고른다. "
                     + "만든 뒤 답에 작업 이름, next_run, 지시문 요약, link 를 마크다운 링크로 적는다. " + FAILURE_RULE,
                 Map.of(
                     "title", Map.of("type", "string", "minLength", 1, "maxLength", TITLE_MAX),
@@ -94,7 +94,7 @@ public class McpTaskTools {
                 List.of("title", "instruction")),
             definition(UPDATE,
                 "사용자가 예약 작업의 이름, 할 일, 시각과 반복, 알림을 바꿔 달라고 하면 바로 고친다. 준 칸만 바뀐다. "
-                    + "고치면 작업은 사용자의 기본 비서로 돈다. 모델 단계, 시간대, 대화 방식은 고치지 못하므로 /tasks/<id> 화면에서 바꾸라고 안내한다. "
+                    + "고치면 작업은 사용자의 기본 비서로 돈다. 모델 단계와 시간대는 고치지 못하므로 /tasks/<id> 화면에서 바꾸라고 안내한다. "
                     + TASK_INSTRUCTION + FAILURE_RULE,
                 Map.of(
                     "task", Map.of("type", "string", "description", TASK_ARG),

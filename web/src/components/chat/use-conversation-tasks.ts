@@ -9,7 +9,12 @@ import {
   type SetStateAction,
 } from "react";
 import { readTasks } from "@/lib/handoff-api";
-import type { TaskCard } from "@/lib/task-card";
+import {
+  taskActive,
+  withStopped,
+  type TaskCard,
+  type TaskStop,
+} from "@/lib/task-card";
 
 type Loaded = { conversationId: string; cards: TaskCard[] };
 
@@ -27,6 +32,11 @@ export function useConversationTasks(
   refreshKey: string,
 ) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  /** 그만두기가 멈췄다고 답한 카드 번호다. 서버가 아직 진행 중으로 읽어도 그만둔 카드로 보인다 */
+  const [stopped, setStopped] = useState<{
+    conversationId: string;
+    ids: ReadonlySet<number>;
+  } | null>(null);
   const [ticks, setTicks] = useState(0);
   const [notice, setNotice] = useState<{
     conversationId: string;
@@ -78,9 +88,13 @@ export function useConversationTasks(
     };
   }, [conversationId, refreshKey, ticks]);
 
+  const stoppedIds =
+    stopped !== null && stopped.conversationId === conversationId
+      ? stopped.ids
+      : NO_IDS;
   const cards =
     loaded !== null && loaded.conversationId === conversationId
-      ? loaded.cards
+      ? withStopped(loaded.cards, stoppedIds)
       : [];
   const needing = cards.filter((card) => card.state === "NEEDS_ACTION");
   const noticeOpen =
@@ -91,13 +105,54 @@ export function useConversationTasks(
   const closeNotice = useCallback(() => {
     if (conversationId !== null) setNotice({ conversationId, open: false });
   }, [conversationId]);
+  /**
+   * 그만두기 답을 화면에 반영한다. 멈췄거나, 이미 끝났다는데 답의 카드가 아직 진행 중이면(다른 창이 멈추는 중) 그만둔 카드로 보인다. 그 밖에는 답의
+   * 카드로 바꾼다. 어느 답이든 카드를 다시 읽는다
+   */
+  const applyStop = useCallback(
+    (taskId: number, stop: TaskStop) => {
+      if (conversationId === null) return;
+      const asStopped =
+        stop.result === "STOPPED" ||
+        (stop.result === "ALREADY_ENDED" &&
+          stop.card !== null &&
+          taskActive(stop.card));
+      if (asStopped)
+        setStopped((previous) => ({
+          conversationId,
+          ids: new Set([
+            ...(previous?.conversationId === conversationId
+              ? previous.ids
+              : []),
+            taskId,
+          ]),
+        }));
+      const card = stop.card;
+      if (card !== null)
+        setLoaded((previous) =>
+          previous === null || previous.conversationId !== conversationId
+            ? previous
+            : {
+                conversationId,
+                cards: previous.cards.map((row) =>
+                  row.taskId === taskId ? card : row,
+                ),
+              },
+        );
+      setTicks((count) => count + 1);
+    },
+    [conversationId],
+  );
   return {
     cards,
+    applyStop,
     notice: noticeOpen ? needing.length : 0,
     closeNotice,
     firstNeeding: needing[0] ?? null,
   };
 }
+
+const NO_IDS: ReadonlySet<number> = new Set();
 
 /** 맡긴 일 카드를 다시 읽기 전에 사건을 모으는 시간이다 */
 const TASK_PULSE_MS = 1000;

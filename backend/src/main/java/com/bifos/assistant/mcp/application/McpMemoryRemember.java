@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.port.UnaskedRootRuns;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -16,6 +17,7 @@ import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -95,6 +97,7 @@ public class McpMemoryRemember {
     private final TurnQuestions turnQuestions;
     private final ExecutionEventRepository executionEvents;
     private final ProactiveCheckGuard checkGuard;
+    private final List<UnaskedRootRuns> unaskedRootRuns;
 
 
     /** {@code tools/list} 에 싣는 도구 정의다. Control Plane 도구 가운데 마지막이다. */
@@ -194,9 +197,11 @@ public class McpMemoryRemember {
         if (collection != null && !MemoryPlacement.isCollectionKey(collection)) {
             return failure(ToolFailureText.alternative("collection 은 소문자로 시작하는 key 다.", "collection 없이 다시 부른다"));
         }
-        // 조건 4 는 따로 계산해 기록에도 남긴다. 승인 카드가 바깥 글을 읽은 대화의 제안인지 보인다
+        // 조건 4 는 따로 계산해 기록에도 남긴다. 승인 카드가 바깥 글을 읽은 대화의 제안인지 보인다. 기본 대화의 옮긴 줄을 답장으로 집은
+        // 대화도 바깥 글을 읽은 대화다. 그 줄의 원문을 만든 도구 사건은 다른 대화에 있다(single-chat-ui 설계 DECISION3)
         boolean externalRead = origin.conversationId() != null
-            && executionEvents.existsOutsideToolStartInConversation(origin.conversationId(), INTERNAL_TOOLS);
+            && (executionEvents.existsOutsideToolStartInConversation(origin.conversationId(), INTERNAL_TOOLS)
+                || turnQuestions.repliedToTransfer(origin.conversationId()));
         boolean direct = !externalRead && directAllowed(caller, origin, strippedContent, strippedSummary);
         MemoryRememberResult remembered = memoryCaptures.remember(
             caller.user(),
@@ -277,9 +282,22 @@ public class McpMemoryRemember {
             && NegationMarkers.present(question.get()) != NegationMarkers.present(summary)) {
             return false;
         }
-        // 아침 브리핑 루트는 「사람이 묻지 않은 turn」 에서 뺀다. 바깥 글은 조건 4 가 따로 본다(spec DECISION50)
-        List<Long> unasked = turnQuestions.runsWithoutQuestion(origin.conversationId());
-        return unasked.isEmpty() || checkGuard.briefingRoots(unasked).containsAll(unasked);
+        return !hasUnaskedRun(origin.conversationId());
+    }
+
+
+    /**
+     * 조건 5. 예약 작업 turn(single-chat-ui 스펙 DECISION52)과 아침 브리핑 루트(DECISION50)는 세지 않는다. 바깥 글은 조건 4 가 따로
+     * 본다. 예약 turn 을 알아볼 구현이 없으면 예약 turn 도 센다.
+     */
+    private boolean hasUnaskedRun(Long conversationId) {
+        List<Long> unasked = turnQuestions.runsWithoutQuestion(conversationId);
+        if (unasked.isEmpty()) {
+            return false;
+        }
+        Set<Long> excluded = new HashSet<>(checkGuard.briefingRoots(unasked));
+        unaskedRootRuns.forEach(runs -> excluded.addAll(runs.scheduledAmong(unasked)));
+        return !excluded.containsAll(unasked);
     }
 
 

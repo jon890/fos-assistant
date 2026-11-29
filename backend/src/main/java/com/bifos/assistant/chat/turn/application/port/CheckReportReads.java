@@ -15,4 +15,12 @@ public interface CheckReportReads {
      * @param conversationId {@code purpose = CHECK} 인 대화
      */
     void markRead(Long userId, Long conversationId, Instant now);
+
+
+    /**
+     * 사용자가 기본 대화를 읽었다. 살펴보기 답은 기본 대화에 옮긴 줄로 오므로, 그 사용자의 열지 않은 보고 가운데 {@code now} 전에 끝난
+     * 것을 모두 연 것으로 적는다(single-chat-ui 설계 DECISION2). 점검 대화를 보지 않는 사용자의 매일 깨우기가 열지 않은 보고로
+     * 건너뛰지 않게 한다.
+     */
+    void markAllRead(Long userId, Instant now);
 }

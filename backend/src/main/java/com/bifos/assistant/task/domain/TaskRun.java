@@ -165,6 +165,14 @@ public class TaskRun {
     }
 
 
+    /** turn 이 실행 줄을 만든 뒤 예외로 끝났다. 그 루트 실행을 적어 기억 판정이 예약 발화의 실행으로 알아보게 한다. */
+    public void fail(TaskRunReason reason, Long rootExecutionId, Instant now) {
+        finish(
+            TaskRunStatus.FAILED, Objects.requireNonNull(reason, "reason"),
+            rootExecutionId == null ? executionId : rootExecutionId, now);
+    }
+
+
     /** 열지 않고 건너뛴다. */
     public void skip(TaskRunReason reason, Instant now) {
         finish(TaskRunStatus.SKIPPED, Objects.requireNonNull(reason, "reason"), executionId, now);

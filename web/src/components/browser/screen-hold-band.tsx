@@ -56,8 +56,9 @@ export function useScreenHold({
     human: hold.human,
     ask: () => setAsked(true),
     // 보기 전용 화면을 누르면 입력은 보내지 않고 「직접 하시겠어요?」 를 묻는다(spec DECISION6). 승인한 작업 중이면 묻지 않는다
-    viewOnlyPointer:
-      band === "agent" ? { onPointerDown: () => setAsked(true) } : {},
+    viewOnlyPress: () => {
+      if (band === "agent") setAsked(true);
+    },
     onDismiss: () => setAsked(false),
     onTakeOver: () =>
       void call(

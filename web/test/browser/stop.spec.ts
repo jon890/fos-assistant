@@ -70,6 +70,23 @@ test("실행 중 보낸 사진은 내 메시지에 남고 다음 사진을 고�
   await hermes.waitForHeldRun();
   await expect(page.getByTestId("attachment-input")).toBeDisabled();
   await expect(page.getByRole("button", { name: "사진 첨부" })).toBeDisabled();
+  // 꺼진 「＋」 자리를 눌러도 메뉴가 열리지 않는다.
+  const attachBox = await page
+    .getByRole("button", { name: "사진 첨부" })
+    .boundingBox();
+  expect(attachBox).not.toBeNull();
+  await page.mouse.click(
+    attachBox!.x + attachBox!.width / 2,
+    attachBox!.y + attachBox!.height / 2,
+  );
+  // 열림 상태가 그려질 두 frame 을 보낸 뒤 본다.
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
   const sentPhoto = page.getByTestId("user-message").getByRole("img");
   await expect(sentPhoto).toBeVisible();

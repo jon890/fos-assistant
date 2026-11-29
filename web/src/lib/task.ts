@@ -51,12 +51,14 @@ export type ScheduleRequest = {
   timeZone: string;
 };
 
-/** 작업을 만들거나 고치는 요청이다. 에이전트는 보내지 않고 Control Plane 이 기본 비서로 정한다(스펙 assistant-hub REQ7) */
+/**
+ * 작업을 만들거나 고치는 요청이다. 에이전트는 보내지 않고 Control Plane 이 기본 비서로 정한다(스펙 assistant-hub REQ7). 대화 방식은 보내지
+ * 않는다. 예약 작업은 늘 기본 대화에서 돈다(ADR-20261130 / room-results)
+ */
 export type TaskRequest = {
   title: string;
   instruction: string;
   schedule: ScheduleRequest;
-  conversationMode: ConversationMode;
   missedPolicy: MissedPolicy;
   notify: NotifyPolicy;
   modelTier: ModelTierCode | null;

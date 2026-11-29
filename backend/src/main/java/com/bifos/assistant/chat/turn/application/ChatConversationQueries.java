@@ -254,13 +254,21 @@ class ChatConversationQueries {
     }
 
 
-    /** 사용자가 점검 대화를 읽었거나 그 대화에 질문을 남겼다. 보고 열람 기록은 대화를 막지 않으므로 실패해도 넘어간다. */
+    /**
+     * 사용자가 점검 대화나 기본 대화를 읽었거나 거기에 질문을 남겼다. 기본 대화는 옮긴 줄이 오는 곳이라 그 사용자의 모든 열지 않은 보고를
+     * 연다. 보고 열람 기록은 대화를 막지 않으므로 실패해도 넘어간다.
+     */
     void markCheckReportsRead(CurrentUser user, Conversation conversation) {
-        if (conversation.purpose() != ConversationPurpose.CHECK) {
+        boolean room = conversation.purpose() == ConversationPurpose.ROOM;
+        if (conversation.purpose() != ConversationPurpose.CHECK && !room) {
             return;
         }
         for (CheckReportReads reads : checkReportReads) {
             try {
+                if (room) {
+                    reads.markAllRead(user.id(), clock.instant());
+                    continue;
+                }
                 reads.markRead(user.id(), conversation.id(), clock.instant());
             } catch (RuntimeException ex) {
                 log.warn("점검 대화의 보고를 연 것으로 적지 못했다 conversationId={}", conversation.id(), ex);

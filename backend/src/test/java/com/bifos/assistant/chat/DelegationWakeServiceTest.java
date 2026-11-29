@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
+import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -149,6 +150,9 @@ class DelegationWakeServiceTest {
     @Autowired
     ConnectorBindingRepository bindings;
 
+    @Autowired
+    RoomConversations rooms;
+
     private CurrentUser dad;
     private Agent worker;
     private Conversation conversation;
@@ -232,6 +236,11 @@ class DelegationWakeServiceTest {
             .isNotNull();
         assertThat(conversations.findById(conversation.id()).orElseThrow().autoTurnCount())
             .isEqualTo(1);
+        Conversation room = rooms.find(dad.id()).orElseThrow();
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id()))
+            .as("보관함 대화의 자동 답은 기본 대화에 옮긴 줄로 남는다")
+            .extracting(ChatMessage::content)
+            .containsExactly("[옮긴 결과] 「대화」 에 결과가 왔어요\n\n정리한 답");
 
         assertThat(stub().received()).hasSize(1);
         HermesRunCommand command = stub().received().getFirst();
@@ -255,6 +264,32 @@ class DelegationWakeServiceTest {
                 + "결과마다 [출처: …] 줄이 있다. 출처가 다른 내용이 서로 어긋나면 하나를 고르지 말고 두 출처와 시각을 함께 말한다. "
                 + "사용자가 받아들인 기억과 외부 결과가 어긋나면 기억을 고치지 말고, 바꿀 것이 있으면 사용자에게 묻는다. "
                 + "신선도가 오래됨인 결과는 지금 상태와 다를 수 있다고 알린다.");
+    }
+
+
+    @Test
+    @DisplayName("기본 대화의 자동 답은 옮긴 줄을 따로 남기지 않는다")
+    void roomAutoTurnIsNotTransferred() {
+        Conversation room = rooms.findOrCreate(dad);
+        // 맡긴 실행 도우미가 이 검사의 대화를 쓰므로 기본 대화로 바꾼다
+        conversation = room;
+        AgentExecution roomRoot = executions.save(AgentExecution.builder()
+            .userId(dad.id())
+            .conversationId(room.id())
+            .agentId(room.agentId())
+            .profileName("dad")
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(Instant.now())
+            .build());
+        AgentExecution done = delegated(roomRoot, ExecutionStatus.SUCCEEDED, "조사 결과", null);
+
+        finished(done);
+        awaitIdle(room.id());
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id()))
+            .extracting(ChatMessage::role)
+            .containsExactly(MessageRole.SYSTEM, MessageRole.ASSISTANT);
     }
 
 

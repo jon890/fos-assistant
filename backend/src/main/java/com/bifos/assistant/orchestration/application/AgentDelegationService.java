@@ -1,6 +1,5 @@
 package com.bifos.assistant.orchestration.application;
 
-import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.orchestration.application.dto.DelegationResult;
 import com.bifos.assistant.orchestration.application.dto.DelegationStop;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
@@ -62,7 +61,6 @@ public class AgentDelegationService {
     private final ChildExecutionRunner children;
     private final ConversationRepository conversations;
     private final LiveProperties<DelegationProperties> properties;
-    private final AgentRuntimes runtimes;
     private final ProactiveCheckGuard checkGuard;
     private final Clock clock;
     private final BackgroundTasks backgroundTasks;
@@ -96,11 +94,10 @@ public class AgentDelegationService {
         this.children = children;
         this.conversations = conversations;
         this.properties = properties;
-        this.runtimes = runtimes;
         this.checkGuard = checkGuard;
         this.clock = clock;
         this.backgroundTasks = backgroundTasks;
-        this.runs = new DelegationRuns(children, turns, runtimes, events, checkGuard);
+        this.runs = new DelegationRuns(children, turns, runtimes, events, checkGuard, agents);
         for (int i = 0; i < ROOT_LOCK_STRIPES; i++) {
             rootLocks[i] = new ReentrantLock();
         }
@@ -190,7 +187,7 @@ public class AgentDelegationService {
         AgentExecution execution = found.get();
         RunningDelegation delegation = runs.find(executionId);
         if (delegation == null) {
-            boolean sent = execution.hermesRunId() != null && stopDetached(execution);
+            boolean sent = execution.hermesRunId() != null && runs.stopDetached(execution);
             return executions.findById(executionId).map(reread -> new DelegationStop(reread, sent));
         }
         String runId = delegation.requestStop();
@@ -225,20 +222,39 @@ public class AgentDelegationService {
             lock.unlock();
         }
         for (AgentExecution child : executions.findByRootExecutionId(rootExecutionId)) {
-            if (child.status() != ExecutionStatus.RUNNING || child.delegationKey() == null) {
-                continue;
+            if (child.status() == ExecutionStatus.RUNNING && child.delegationKey() != null) {
+                runs.stopWithoutWaiting(child);
             }
-            RunningDelegation delegation = runs.find(child.id());
-            if (delegation == null) {
-                if (child.hermesRunId() != null) {
-                    stopDetached(child);
-                }
-                continue;
-            }
-            String runId = delegation.requestStop();
-            if (runId != null) {
-                runs.sendStop(delegation, runId);
-            }
+        }
+    }
+
+
+    /**
+     * 실행 하나와 그 아래에서 도는 실행을 모두 멈춘다. 맡긴 일 카드의 그만두기가 그 카드의 실행만 멈출 때 쓴다(single-chat-ui 설계
+     * 「그만두기」). 같은 루트의 다른 실행과 전달 표시는 건드리지 않는다.
+     *
+     * <p>부르는 쪽이 Control Plane 이라 {@link #canQuery} 를 거치지 않는다. 그 실행이 이 서버에서 돌면 끝나기를 {@link #STOP_WAIT} 까지
+     * 기다린다. 넘으면 기다리지 않고 돌아간다. 중지 표시는 켜졌으므로 끝날 때 CANCELLED 로 적힌다.
+     */
+    public void stopSubtree(Long executionId) {
+        AgentExecution top = executions.findById(executionId).orElse(null);
+        if (top == null) {
+            return;
+        }
+        // 중지 표시는 루트 잠금 안에서 켠다. 맡기기가 같은 잠금 안에서 줄을 만들고 부모의 표시를 보므로, 그 사이 생긴 자식도 빠지지 않는다.
+        List<AgentExecution> targets;
+        ReentrantLock lock = lockOf(top.treeRootId());
+        lock.lock();
+        try {
+            targets = DelegationRuns.runningUnder(top, executions.findByRootExecutionId(top.treeRootId()));
+            targets.forEach(runs::markStopping);
+        } finally {
+            lock.unlock();
+        }
+        targets.forEach(runs::stopWithoutWaiting);
+        RunningDelegation delegation = runs.find(top.id());
+        if (delegation != null) {
+            delegation.awaitEnded(STOP_WAIT);
         }
     }
 
@@ -309,6 +325,9 @@ public class AgentDelegationService {
             Optional<AgentExecution> existing = executions.findByDelegationKey(delegationKey.value());
             if (existing.isPresent()) {
                 return sameCall(user, origin, existing.get());
+            }
+            if (runs.stopping(origin)) {
+                return rejected(Failure.SUBMIT_FAILED, origin, "그만두는 중인 실행이 다시 맡기려 했다");
             }
             if (checkTree && !withinCheckLimit(origin, rootId)) {
                 return rejected(Failure.CHECK_LIMIT, origin, "살펴보기가 끝났거나 위임 상한에 닿았다");
@@ -381,31 +400,6 @@ public class AgentDelegationService {
     private boolean withinCheckLimit(AgentExecution origin, Long rootId) {
         return runs.checkRunning(origin)
             && (checkGuard.isBriefingTree(origin) || executions.countByRootExecutionIdAndDelegationKeyIsNotNull(rootId) < checkGuard.maxDelegations());
-    }
-
-
-    /**
-     * 이 프로세스에 중지 표시가 없는 실행의 run 에 중지만 보낸다. 보냈으면 참이다.
-     *
-     * <p>에이전트 행이 없으면 보낼 주소가 없다. 로그만 남기고 보내지 못한 것으로 답한다.
-     */
-    private boolean stopDetached(AgentExecution execution) {
-        Optional<Agent> found = agents.findById(execution.agentId());
-        if (found.isEmpty()) {
-            log.warn(
-                "에이전트 행이 없어 끊긴 위임 실행의 Hermes run 을 멈추지 못했다 executionId={} agentId={}",
-                execution.id(),
-                execution.agentId());
-            return false;
-        }
-        try {
-            RuntimeTarget target = found.get().runtimeTargetOf(execution.runtime(), execution.profileName());
-            runtimes.of(target).stop(target, execution.hermesRunId());
-            return true;
-        } catch (RuntimeException ex) {
-            log.warn("끊긴 위임 실행의 Hermes run 을 멈추지 못했다 executionId={}", execution.id(), ex);
-            return false;
-        }
     }
 
 
