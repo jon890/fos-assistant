@@ -738,6 +738,26 @@ class ConnectorActionServiceTest {
 
 
     @Test
+    @DisplayName("재시도 식별자 없이 선언한 결과 불명 코드로 끝나면 UNKNOWN 에 코드만 남기고 실행 성공·실패 피드백을 남기지 않는다")
+    void unknownExecutionWithoutRetryKeyLeavesNoOutcomeFeedback() {
+        // 커리어 GitHub 프로필 게시처럼 글로 선언한 `outcome_unknown` 코드다. 카탈로그는 식별자 칸을 빈 글로 읽는다.
+        catalogBecomes(declaringUnknown(DECLARING, UNKNOWN_CODE, ""));
+        UUID actionId = ask(WRITE, ARGS).actionId();
+        when(connector.execute(anyString(), anyString(), anyString(), anyString()))
+            .thenThrow(new ConnectorExecutionUnknown(new ConnectorUnknownDetail(UNKNOWN_CODE, null, null)));
+
+        ConnectorActionView approved = service.approve(me, actionId, null);
+
+        assertThat(approved.status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(approved.errorCode()).isNull();
+        assertThat(ConnectorUnknownDetail.fromStored(approved.resultText()))
+            .contains(new ConnectorUnknownDetail(UNKNOWN_CODE, null, null));
+        assertThat(feedbackRows()).extracting(row -> row.toList().get(1)).containsExactly("SURFACED", "APPROVED");
+        verify(connector, times(1)).execute(anyString(), anyString(), anyString(), anyString());
+    }
+
+
+    @Test
     @DisplayName("manifest 가 결과 불명으로 선언하지 않은 코드는 버리고, 선언과 다른 식별자 칸은 식별자만 버린다")
     void unknownDetailIsAdmittedOnlyAsDeclaredInManifest() {
         catalogBecomes(declaringUnknown(DECLARING, UNKNOWN_CODE, "attemptId"));
