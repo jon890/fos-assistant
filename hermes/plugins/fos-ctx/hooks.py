@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import urllib.request
 from .approval_guard import approval_guard
@@ -28,7 +29,7 @@ from .image_source import (
 )
 from .tool_guard import GUARD_BLOCK_MESSAGE, tool_guard
 from .next_step import alternative, ask_user
-from .product_page import TOOL as PRODUCT_PAGE_TOOL
+from .product_page import FAILURE_PREFIX as PRODUCT_PAGE_FAILURE_PREFIX, TOOL as PRODUCT_PAGE_TOOL
 
 
 
@@ -197,6 +198,20 @@ def wrap_external_data(body: str) -> str:
     return EXTERNAL_DATA_NOTICE + "\n<external-data>\n" + escaped + "\n</external-data>"
 
 
+def own_product_page_failure(result: str) -> bool:
+    """fos-ctx 가 쓴 상품 페이지 읽기의 실패 글인가. 외부 글이 없으므로 감싸지 않는다.
+
+    Hermes 의 에이전트 루프는 이 hook 뒤에 `post_tool_call` 을 부른다. 감싸면 결과가 JSON 으로 읽히지 않아
+    실행 기록의 오류 글과 오류 종류를 잃는다.
+    """
+    try:
+        parsed = json.loads(result)
+    except (ValueError, RecursionError):
+        return False
+    return (isinstance(parsed, dict) and set(parsed) == {"error", "error_type"}
+            and isinstance(parsed["error_type"], str) and parsed["error_type"].startswith(PRODUCT_PAGE_FAILURE_PREFIX))
+
+
 def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id="", args=None, **_):
     """`image_generate` 의 그림을 올리고, 바인딩 profile 의 플러그인 도구 결과를 `<external-data>` 로 감싼 글로 바꾼다. 그 밖에는 None 이다.
 
@@ -227,7 +242,9 @@ def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id
             report_found_links(tool_name, result, session_id or "", tool_call_id or "", args)
         except Exception as exc:  # noqa: BLE001 - 알리지 못해도 도구 결과는 그대로 모델에게 간다
             logger.warning("fos-ctx: 찾은 주소를 알리지 못했다: %s", type(exc).__name__)
-        return wrap_external_data(result) if tool_name == PRODUCT_PAGE_TOOL and isinstance(result, str) else None
+        if tool_name != PRODUCT_PAGE_TOOL or not isinstance(result, str) or own_product_page_failure(result):
+            return None
+        return wrap_external_data(result)
     try:
         if not isinstance(tool_name, str) or not tool_name.startswith(MCP_PREFIX) or not isinstance(result, str):
             return None
