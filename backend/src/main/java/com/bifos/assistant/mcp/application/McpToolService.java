@@ -211,13 +211,16 @@ public class McpToolService {
     /**
      * 요청자가 쓸 수 있는 에이전트를 JSON 배열로 돌려준다. {@code code}, {@code name} 에 더해 소개와 할 수 있는 일을 비어 있지 않을 때만
      * 싣는다(docs/features/agent-team/spec.md 의 REQ2). 매 위임 판단에 실리므로 빈 칸을 빼 글을 줄인다. profile, 주소, 모델, 공개
-     * 범위는 싣지 않는다.
+     * 범위는 싣지 않는다. 플러그인이 없어진 에이전트는 맡겨도 할 수 있는 일이 없으므로 뺀다(docs/features/agent-team.md
+     * 「플러그인이 없어진 에이전트」).
      */
     public Map<String, Object> listAgents(McpCaller caller) {
         List<Agent> listable = delegations.list(caller.user());
         Map<Long, AgentCapabilities> capabilities = capabilitiesReader.read(listable);
         List<Map<String, Object>> listed = listable.stream()
-            .map(agent -> agentSummary(agent, capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE)))
+            .map(agent -> Map.entry(agent, capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE)))
+            .filter(entry -> !entry.getValue().connectorRemoved())
+            .map(entry -> agentSummary(entry.getKey(), entry.getValue()))
             .toList();
         return success(JSON.writeValueAsString(listed));
     }

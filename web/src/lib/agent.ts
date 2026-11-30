@@ -15,6 +15,8 @@ export type AdminAgent = {
   description?: string | null;
   icon?: string | null;
   color?: string | null;
+  /** 붙은 플러그인이 모두 없어져 쓸 수 없다. 목록에서만 온다. 옛 응답에는 없을 수 있다 */
+  connectorRemoved?: boolean;
 };
 
 /** 에이전트가 할 수 있는 일이다. 붙어 쓸 수 있는 플러그인 이름과 올린 스킬 이름이다(docs/features/agent-team.md 「소개와 할 수 있는 일」). */
@@ -44,7 +46,15 @@ export type AgentView = {
   color?: string | null;
   /** 할 수 있는 일. 옛 응답에는 없을 수 있다 */
   capabilities?: AgentCapabilities;
+  /**
+   * 붙은 플러그인이 모두 없어져 쓸 수 없다. 목록은 까닭을 보이고 연결을 붙일 후보에서 뺀다.
+   * 플러그인이 다시 들어오면 거짓으로 돌아온다(docs/features/agent-team.md 「플러그인이 없어진 에이전트」). 옛 응답에는 없을 수 있다
+   */
+  connectorRemoved?: boolean;
 };
+
+/** 플러그인이 없어진 에이전트에 보이는 안내다. 목록과 상세, 관리자 화면이 같은 글을 쓴다. */
+export const CONNECTOR_REMOVED_NOTICE = "플러그인이 없어져 쓸 수 없어요";
 
 /** 한 에이전트의 성격이다. 본문은 데이터베이스가 아니라 Hermes 의 `SOUL.md` 가 갖는다 */
 export type PersonaView = {

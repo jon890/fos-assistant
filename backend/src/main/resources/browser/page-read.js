@@ -3,11 +3,18 @@
 // 내장 함수를 쓰지 않는다. 화면을 바꾸지 않는다. 입력 칸의 값은 읽지 않는다. 편집기(contenteditable)의 글은 보이는 글이라 읽는다.
 // 사진을 찍기 전에도 이 식을 돌려 비밀 칸에 값이 있는지(secret_filled) 본다.
 // 사람만 할 요소(human_only)는 비밀번호 칸과 결제·게시·전송·삭제처럼 보이는 단추다. 판정은 이 글자 규칙뿐이라 넘치게 잡는다.
+// 요소 번호(ref)는 보이는 요소의 차례다. 요소가 상한을 넘으면 그 뒤의 요소는 빼되 사람만 할 단추와 링크는 MAX_HUMAN_EXTRA 개까지 더
+// 넣는다. 그 가운데 MAX_PAYMENT_EXTRA 개는 결제·구매 단추 몫이라, 등록·신청 같은 단추가 앞에 많아도 구매 단추가 남는다.
+// 구매·결제 단추가 긴 메뉴 뒤에 있어도 에이전트가 그 단추 앞에서 멈추는 넘기기 카드를 띄울 수 있게 한다(「PR3 사람 몫 자동 멈춤」).
 // command 가 있으면 읽지 않고 그 요소 하나를 다룬다(「PR3 화면 묶음 조작」). 요소를 같은 차례로 다시 세어 ref 로 찾고, 종류와 이름이
 // 승인 때와 같고 사람만 할 요소가 아닐 때만 누르거나(click) 글자를 넣을 수 있게 초점을 옮긴다(focus). 글자는 서버가 CDP 로 넣는다.
 ((command) => {
   const MAX_TEXT = __MAX_TEXT__;
   const MAX_ELEMENTS = __MAX_ELEMENTS__;
+  const MAX_HUMAN_EXTRA = __MAX_HUMAN_EXTRA__;
+  const MAX_PAYMENT_EXTRA = __MAX_PAYMENT_EXTRA__;
+  // 서버가 받는 번호의 끝이다
+  const MAX_REF = __MAX_REF__;
   const MAX_LABEL = 80;
   const SECRET_AUTOCOMPLETE = /current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp/i;
   // 이름으로 보는 비밀 칸이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
@@ -68,34 +75,53 @@
     }
     // 결제·삭제처럼 보이는 링크도 단추처럼 본다. 국내 사이트는 링크로 만든 단추가 흔하다
     if (kind !== "button" && kind !== "link") return null;
-    // 양식을 제출하는 단추는 이름과 관계없이 사람에게 넘긴다. 「확인」, 「다음」 이 신청을 보낼 수 있다
-    if (kind === "button" && el.form && (el.type === "submit" || el.type === "image")) return "publish";
     for (const [reason, pattern] of REASONS) {
       if (pattern.test(label)) return reason;
     }
+    // 양식을 제출하는 단추는 이름과 관계없이 사람에게 넘긴다. 「확인」, 「다음」 이 신청을 보낼 수 있다.
+    // 이름 규칙을 먼저 보아, 양식으로 만든 구매 단추도 결제 단추(payment)로 센다
+    if (kind === "button" && el.form && (el.type === "submit" || el.type === "image")) return "publish";
     return null;
   };
   const selector = "a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
   const elements = [];
   const nodes = [];
   let more = false;
+  let seen = 0;
+  let payments = 0;
+  let others = 0;
   for (const el of document.querySelectorAll(selector)) {
     // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
     if (el.isContentEditable && el.parentElement && el.parentElement.isContentEditable) continue;
     if (!visible(el)) continue;
-    if (elements.length >= MAX_ELEMENTS) {
+    if (seen >= MAX_REF || payments + others >= MAX_HUMAN_EXTRA) {
       more = true;
       break;
     }
+    seen++;
     const kind = kindOf(el);
+    const past = seen > MAX_ELEMENTS;
+    // 상한 뒤에는 누를 단추와 링크만 본다. 이름 계산을 줄인다
+    if (past && kind !== "button" && kind !== "link") {
+      more = true;
+      continue;
+    }
     const label = labelOf(el, kind);
-    const row = { ref: "e" + (elements.length + 1), kind, label };
+    const reason = reasonOf(el, kind, label);
+    if (past) {
+      more = true;
+      if (!reason) continue;
+      if (reason === "payment" ? payments >= MAX_PAYMENT_EXTRA && others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA
+        : others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA) continue;
+      if (reason === "payment" && payments < MAX_PAYMENT_EXTRA) payments++;
+      else others++;
+    }
+    const row = { ref: "e" + seen, kind, label };
     if (kind === "input") row.input_type = cut((el.getAttribute("type") || "text").toLowerCase(), 20);
     if (el.disabled) row.disabled = true;
     if (el.readOnly) row.readonly = true;
     // 링크의 목적지다. 서버가 막는 사이트인지 보고 모델에는 주지 않는다
     if (kind === "link" && el.href) row.href = String(el.href);
-    const reason = reasonOf(el, kind, label);
     if (reason) {
       row.human_only = true;
       row.reason = reason;

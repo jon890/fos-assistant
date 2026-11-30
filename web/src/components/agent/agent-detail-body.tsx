@@ -19,6 +19,7 @@ import {
   type AgentIntroductionValue,
 } from "./agent-introduction-section";
 import {
+  CONNECTOR_REMOVED_NOTICE,
   GROUP_VISIBILITY,
   type AdminAgent,
   type AgentToolsView,
@@ -59,6 +60,8 @@ type Props = {
   admin: boolean;
   /** 「소개」 절의 처음 값이다. 목록에서 찾지 못하면 없고 절을 그리지 않는다. */
   introduction?: AgentIntroductionValue;
+  /** 붙은 플러그인이 모두 없어져 이 에이전트를 쓸 수 없으면 참이다. 맨 위에 안내를 보인다. */
+  connectorRemoved?: boolean;
 };
 
 type ErrorPayload = { code: string; message: string };
@@ -102,6 +105,7 @@ export function AgentDetailBody({
   listHref,
   admin,
   introduction,
+  connectorRemoved = false,
 }: Props) {
   const [visibility, setVisibility] = useState(initialVisibility);
   // 「소개」 절에서 이름을 바꾸면 제목도 함께 바꾼다.
@@ -134,6 +138,14 @@ export function AgentDetailBody({
   // 절 부품은 폭을 갖지 않는다. 폭과 제목은 아래에서 영역에 맞게 감싼다.
   const sections = (
     <>
+      {connectorRemoved ? (
+        <Notice variant="warning" className="mb-8">
+          {CONNECTOR_REMOVED_NOTICE}. 지난 대화는 그대로 볼 수 있어요.
+          {canManageAccess && !primary
+            ? " 필요 없으면 아래 「공개와 삭제」 에서 지워 주세요."
+            : null}
+        </Notice>
+      ) : null}
       {persona === null ? (
         <Notice variant="info">
           이 에이전트의 성격은 주인만 볼 수 있어요.
