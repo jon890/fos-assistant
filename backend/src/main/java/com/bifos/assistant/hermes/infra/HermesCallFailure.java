@@ -1,12 +1,16 @@
 package com.bifos.assistant.hermes.infra;
 
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.core.JacksonException;
@@ -35,6 +39,8 @@ final class HermesCallFailure {
     private static final String SANDBOX_UNLISTED_REASON = "unlisted";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 원인 사슬을 따라 내려가는 깊이의 상한이다. 순환하는 사슬에서 멈추게 한다. */
+    private static final int MAX_CAUSE_DEPTH = 8;
 
 
     static ApiException of(RestClientException cause, String message) {
@@ -83,6 +89,28 @@ final class HermesCallFailure {
         }
         return Optional.of(new HermesRequestRejected(
             ErrorCode.AGENT_SANDBOX_UNAVAILABLE, SANDBOX_UNAVAILABLE_MESSAGE, response, unlisted));
+    }
+
+
+    /**
+     * 대시보드 호출의 실패를 원문 없이 까닭만 담은 {@link DashboardCallFailed} 로 옮긴다. 응답 상태가 있으면 그 상태, 시간 한도를 넘었으면
+     * 시간 초과, 닿지 못했으면 바닥 예외의 클래스 이름이 든 연결 실패, 본문을 읽지 못했으면 틀린 응답이다.
+     */
+    static DashboardCallFailed dashboard(RestClientException cause) {
+        if (cause instanceof RestClientResponseException response) {
+            return DashboardCallFailed.httpStatus(response.getStatusCode().value());
+        }
+        if (cause instanceof ResourceAccessException) {
+            Throwable root = cause;
+            for (int depth = 0; root.getCause() != null && root.getCause() != root && depth < MAX_CAUSE_DEPTH; depth++) {
+                root = root.getCause();
+                if (root instanceof SocketTimeoutException || root instanceof HttpTimeoutException) {
+                    return DashboardCallFailed.timeout();
+                }
+            }
+            return DashboardCallFailed.transport(root.getClass().getSimpleName());
+        }
+        return DashboardCallFailed.malformed("body");
     }
 
 

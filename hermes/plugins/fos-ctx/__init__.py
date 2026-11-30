@@ -232,6 +232,7 @@ from .subagent import (
 
 
 
+from .stdout_log import ensure_stdout_log_policy
 from .run_trace import (
     TRACE_PATH,
     build_tool_record,
@@ -246,6 +247,7 @@ from .product_page import (TOOL as PRODUCT_PAGE_TOOL, TOOLSET as PRODUCT_PAGE_TO
 
 
 def register(ctx):
+    ensure_stdout_log_policy()
     ctx.register_tool(name=INSPECT_TOOL, toolset="fos-attachments", schema=INSPECT_SCHEMA,
                       handler=inspect_attachment)
     ctx.register_tool(name=PRODUCT_PAGE_TOOL, toolset=PRODUCT_PAGE_TOOLSET, schema=PRODUCT_PAGE_SCHEMA,

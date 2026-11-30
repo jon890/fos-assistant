@@ -3,6 +3,13 @@ import { redirect } from "next/navigation";
 import { auth, signOut } from "@/auth";
 import { isAccessRevoked, REVOKED_SIGN_OUT_PATH } from "@/lib/access-revoked";
 import {
+  CONTROL_PLANE_TIMEOUT_MS,
+  fetchControlPlane,
+  SIGN_IN_TIMEOUT_MS,
+  warnControlPlane,
+  type ControlPlaneStage,
+} from "@/lib/control-plane-log";
+import {
   readControlPlaneResult,
   type ControlPlaneResult,
 } from "@/lib/control-plane-result";
@@ -52,22 +59,52 @@ async function mintSignInToken(): Promise<string> {
  *
  * <p>**답을 받지 못하면 거짓을 돌려준다.** 판정하지 못하는 동안 들여보내지 않는다. 이 경로는 사용자를
  * 만들지 않으므로, 거절된 주소가 `app_user` 를 남기지 않는다.
+ *
+ * <p>판정하지 못한 경우(환경 변수 누락, 연결 실패, 시간 초과, 2xx 가 아닌 응답, JSON 이 아닌 본문)만 로그를 남긴다.
+ * Control Plane 이 「허용 안 됨」 이라고 답한 것은 정상 판정이라 남기지 않는다. 메일 주소는 로그에 넣지 않는다.
  */
 export async function isSignInAllowed(email: string): Promise<boolean> {
+  const path = "/api/v1/signin/allowed";
+  let url: string;
+  let token: string;
   try {
-    const response = await fetch(`${baseUrl()}/api/v1/signin/allowed`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${await mintSignInToken()}`,
-        "Content-Type": "application/json",
+    url = `${baseUrl()}${path}`;
+    token = await mintSignInToken();
+  } catch (error) {
+    warnControlPlane({ stage: "config", method: "POST", path, error });
+    return false;
+  }
+  let stage: ControlPlaneStage = "fetch";
+  try {
+    // fetch 가 던진 것은 `fetchControlPlane` 이 이미 남긴다.
+    const response = await fetchControlPlane(
+      url,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email }),
+        cache: "no-store",
       },
-      body: JSON.stringify({ email }),
-      cache: "no-store",
-    });
-    if (!response.ok) return false;
+      { path, timeout: { mode: "total", ms: SIGN_IN_TIMEOUT_MS } },
+    );
+    if (!response.ok) {
+      warnControlPlane({
+        stage: "status",
+        method: "POST",
+        path,
+        status: response.status,
+      });
+      return false;
+    }
+    stage = "parse";
     const payload = (await response.json()) as { allowed?: boolean };
     return payload.allowed === true;
-  } catch {
+  } catch (error) {
+    if (stage !== "fetch")
+      warnControlPlane({ stage, method: "POST", path, error });
     return false;
   }
 }
@@ -150,23 +187,39 @@ export async function requestControlPlane(
     body?: unknown;
     /** 끊기면 Control Plane 으로 가는 요청도 끊는다. 끝나지 않는 스트림을 넘길 때 준다. */
     signal?: AbortSignal;
+    /**
+     * 본문을 다 읽을 때까지의 시간 한도(ms)다. 주지 않으면 한도가 없다. 이 함수를 바로 부르는 라우트는 대부분
+     * 끝나지 않는 스트림을 옮기므로 기본값을 두지 않는다. `callControlPlane` 이 준다.
+     */
+    timeoutMs?: number;
   } = {},
 ): Promise<ControlPlaneResponse> {
   const authorized = await authorize();
   if (!authorized.ok) return authorized;
 
-  const response = await fetch(`${baseUrl()}${path}`, {
-    method: init.method ?? "GET",
-    headers: {
-      Authorization: `Bearer ${authorized.token}`,
-      ...(init.body === undefined
-        ? {}
-        : { "Content-Type": "application/json" }),
+  // 연결 실패와 시간 초과는 `fetchControlPlane` 이 로그를 남기고 그대로 던진다. 부르는 라우트가 502 로 바꾼다.
+  const response = await fetchControlPlane(
+    `${baseUrl()}${path}`,
+    {
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Bearer ${authorized.token}`,
+        ...(init.body === undefined
+          ? {}
+          : { "Content-Type": "application/json" }),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      cache: "no-store",
+      signal: init.signal,
     },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    cache: "no-store",
-    signal: init.signal,
-  });
+    {
+      path,
+      timeout:
+        init.timeoutMs === undefined
+          ? { mode: "none" }
+          : { mode: "total", ms: init.timeoutMs },
+    },
+  );
   await endRevokedSession(response);
   return { ok: true, response };
 }
@@ -206,9 +259,16 @@ export async function forwardControlPlane(
   if (init.body) requestInit.duplex = "half";
 
   // 연결이 끊기면 fetch 가 던진다. 라우트가 JSON 이 아닌 500 을 내지 않게 오류 결과로 바꿔 돌려준다.
+  // 본문이 없는 요청(내려받기)은 응답 머리가 올 때까지만 시간을 잰다. 큰 파일의 본문을 옮기는 동안은 끊지 않는다.
+  // 업로드는 Control Plane 이 본문을 다 받은 뒤에야 머리를 보내고 걸리는 시간이 크기와 회선에 달려 한도를 두지 않는다.
   let response: Response;
   try {
-    response = await fetch(`${baseUrl()}${path}`, requestInit);
+    response = await fetchControlPlane(`${baseUrl()}${path}`, requestInit, {
+      path,
+      timeout: init.body
+        ? { mode: "none" }
+        : { mode: "headers", ms: CONTROL_PLANE_TIMEOUT_MS },
+    });
   } catch {
     return {
       ok: false,
@@ -232,8 +292,28 @@ export async function callControlPlane<T>(
   path: string,
   init: { method?: string; body?: unknown } = {},
 ): Promise<ControlPlaneResult<T>> {
-  const opened = await requestControlPlane(path, init);
+  const opened = await requestControlPlane(path, {
+    ...init,
+    timeoutMs: CONTROL_PLANE_TIMEOUT_MS,
+  });
   if (!opened.ok) return opened;
   const response = opened.response;
-  return readControlPlaneResult<T>(response.status, await response.text());
+  const method = init.method ?? "GET";
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (error) {
+    // 시간 한도가 본문을 읽는 중에 끊은 경우가 여기 든다.
+    warnControlPlane({
+      stage: "body",
+      method,
+      path,
+      status: response.status,
+      error,
+    });
+    throw error;
+  }
+  return readControlPlaneResult<T>(response.status, text, () =>
+    warnControlPlane({ stage: "parse", method, path, status: response.status }),
+  );
 }

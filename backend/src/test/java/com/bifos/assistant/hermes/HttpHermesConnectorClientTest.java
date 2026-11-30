@@ -1,6 +1,7 @@
 package com.bifos.assistant.hermes;
 
 import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
@@ -1484,7 +1485,11 @@ class HttpHermesConnectorClientTest {
         assertThatThrownBy(() -> client.unbindConnector(PROFILE, DEMO))
             .isInstanceOfSatisfying(ConnectorInstallConflict.class, ex -> assertNoDetail(ex));
         assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
-            .isInstanceOfSatisfying(IllegalStateException.class, ex -> assertNoDetail(ex));
+            .isInstanceOfSatisfying(DashboardCallFailed.class, ex -> {
+                assertThat(ex.getMessage()).isEqualTo("DashboardCallFailed reason=http_status status=400");
+                assertThat(ex.getCause()).isNull();
+                assertThat(ex.toString()).doesNotContain("MY_SECRET_ENV");
+            });
         server.verify();
     }
 
