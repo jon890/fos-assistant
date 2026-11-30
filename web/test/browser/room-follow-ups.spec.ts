@@ -121,6 +121,50 @@ test("답이 끝난 뒤 그 답이 낸 할 일 제안이 답 아래 카드로 �
   ).toBeVisible();
 });
 
+test("보이지 않는 답이나 다른 대화가 낸 제안은 답 아래가 아니라 「할 일」 절에 있고, 「거절」 은 그 제안을 거절한다", async ({
+  page,
+}, testInfo) => {
+  const roomId = await openRoom(page, testInfo);
+  const hidden = { ...followUp("PROPOSED"), title: "택배 찾기" };
+  const elsewhere = {
+    ...followUp("PROPOSED"),
+    id: "0190f5b4-0000-7000-8000-0000000000f2",
+    title: "세금 내기",
+  };
+  // 9_999_999 는 이 대화에 보이지 않는 답(다시 생성으로 숨은 버전)의 실행 번호다.
+  let rows = [
+    { followUp: hidden, answerExecutionId: 9_999_999 },
+    { followUp: elsewhere, answerExecutionId: null },
+  ];
+  await page.route(
+    `**/api/chat/conversations/${roomId}/follow-ups`,
+    (route: Route) => route.fulfill({ json: rows }),
+  );
+  const rejected: string[] = [];
+  await page.route("**/api/follow-ups/*/reject", async (route: Route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-2)!;
+    rejected.push(id);
+    rows = rows.filter((row) => row.followUp.id !== id);
+    await route.fulfill({ json: { ...elsewhere, status: "REJECTED" } });
+  });
+  await page.reload();
+
+  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일");
+  await expect(page.getByTestId("follow-up-card")).toHaveCount(0);
+  await openTodo(page);
+  const section = page.getByTestId("todo-follow-ups");
+  await expect(section.getByTestId("follow-up-card")).toHaveCount(2);
+  const tax = section
+    .getByTestId("follow-up-card")
+    .filter({ hasText: "세금 내기" });
+  await tax.getByRole("button", { name: "거절" }).click();
+  await expect.poll(() => rejected).toEqual([elsewhere.id]);
+  await expect(tax).toHaveCount(0);
+  await expect(section.getByTestId("follow-up-card")).toContainText(
+    "택배 찾기",
+  );
+});
+
 test("다른 대화의 승인과 넘기기를 「다른 대화에서 기다리는 것」 에서 처리하고, 「그만할래요」 는 글을 보내지 않는다", async ({
   page,
 }, testInfo) => {
