@@ -426,6 +426,8 @@ test.describe("MEMBER 역할 사용자의 작업 과정", () => {
     await page.goto("/new");
     await page.getByRole("textbox", { name: "메시지" }).fill("사용량 가림 검사");
     await page.getByRole("button", { name: "보내기" }).click();
+    // 앞서 API 로 보낸 글과 같은 기본 대화에 답이 하나 더 붙는다. 두 답이 다 그려진 뒤 마지막 블록을 본다.
+    await expect(page.getByTestId("assistant-message")).toHaveCount(2, { timeout: 30_000 });
     const block = page.locator('[data-testid="activity-block"][data-mode="saved"]').last();
     await expect(block).toBeVisible({ timeout: 30_000 });
     // 가짜 도구는 줄에 그릴 원본이 없어 관리자에게도 원본 자리가 생기지 않는다.
