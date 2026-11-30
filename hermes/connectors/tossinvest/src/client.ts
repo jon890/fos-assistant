@@ -4,6 +4,9 @@ import {
   isTimeout,
   tokenErrorCode,
   apiErrorCode,
+  failure,
+  parseFailureKind,
+  unavailable,
   type Exchange,
 } from "./transport.ts";
 import {
@@ -85,19 +88,6 @@ export function clientStateSize() {
   return identities.size;
 }
 process.once("exit", () => clearClientState());
-
-/**
- * 응답 하나의 진단 칸. 상태와 본문 파싱 실패의 종류만 담는다. 본문 코드와 원문은 담지 않는다.
- * 400·401·403 처럼 코드만으로 까닭이 충분한 실패에도 같은 칸이 붙어, 어느 단계의 몇 번 상태였는지 남는다.
- */
-function diagnosticOf(stage: string, exchange: Exchange, reason?: string) {
-  return {
-    stage,
-    status: String(exchange.status),
-    reason: exchange.malformed === undefined ? reason : "malformed",
-    error_class: exchange.malformed,
-  };
-}
 
 export class Tossinvest {
   readonly env: Env;
@@ -222,10 +212,7 @@ export class Tossinvest {
         } catch (error) {
           // 실패 응답은 본문이 JSON 이 아니어도 상태로 코드를 정하므로 여기서 던지지 않는다. 종류는 진단에 남긴다.
           data = undefined;
-          malformed =
-            error instanceof TossinvestError
-              ? "response_contract"
-              : errorClass(error);
+          malformed = parseFailureKind(error);
         }
         return {
           status: response.status,
@@ -277,11 +264,7 @@ export class Tossinvest {
       deadline,
       state,
     );
-    if (!result.ok)
-      throw new TossinvestError(
-        tokenErrorCode(result),
-        diagnosticOf("token", result),
-      );
+    if (!result.ok) throw failure(tokenErrorCode(result), "token", result);
     const value = result.data?.access_token;
     const seconds = result.data?.expires_in;
     if (
@@ -293,28 +276,19 @@ export class Tossinvest {
         typeof seconds === "string"
       )
     )
-      throw new TossinvestError(
-        "TOSSINVEST_UNAVAILABLE",
-        diagnosticOf("token", result, "token_shape"),
-      );
+      throw failure("TOSSINVEST_UNAVAILABLE", "token", result, "token_shape");
     let lifetime: bigint;
     try {
       lifetime = BigInt(seconds) * 1000n;
     } catch {
-      throw new TossinvestError("TOSSINVEST_UNAVAILABLE", {
-        stage: "token",
-        reason: "token_lifetime",
-      });
+      throw unavailable("token", "token_lifetime");
     }
     const now = clock.now();
     if (
       lifetime <= 0n ||
       lifetime > BigInt(Number.MAX_SAFE_INTEGER) - BigInt(Math.ceil(now))
     )
-      throw new TossinvestError("TOSSINVEST_UNAVAILABLE", {
-        stage: "token",
-        reason: "token_lifetime",
-      });
+      throw unavailable("token", "token_lifetime");
     const ms = Number(lifetime);
     const ttl =
       ms > TOKEN_MARGIN_MS
@@ -402,31 +376,23 @@ export class Tossinvest {
           tokenRetried &&
           bodyCode(response.data) === "token-revoked"
         )
-          throw new TossinvestError("TOSSINVEST_UNAVAILABLE", {
-            stage: "api",
-            status: "401",
-            reason: "token_revoked_again",
-          });
+          throw unavailable("api", "token_revoked_again");
         if (!response.ok)
-          throw new TossinvestError(
-            apiErrorCode(response),
-            diagnosticOf("api", response),
-          );
+          throw failure(apiErrorCode(response), "api", response);
         if (
           !response.data ||
           typeof response.data !== "object" ||
           Array.isArray(response.data)
         )
-          throw new TossinvestError(
+          throw failure(
             "TOSSINVEST_UNAVAILABLE",
-            diagnosticOf("api", response, "not_object"),
+            "api",
+            response,
+            "not_object",
           );
         return response.data;
       }
-      throw new TossinvestError("TOSSINVEST_UNAVAILABLE", {
-        stage: "api",
-        reason: "retries_exhausted",
-      });
+      throw unavailable("api", "retries_exhausted");
     } finally {
       this.release(state);
     }

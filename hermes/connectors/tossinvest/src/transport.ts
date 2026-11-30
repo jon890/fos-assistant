@@ -1,5 +1,5 @@
 import { RESPONSE_MAX_BYTES } from "./constants.ts";
-import { TossinvestError } from "./errors.ts";
+import { errorClass, TossinvestError } from "./errors.ts";
 
 /** HTTP 상태와 JSON 본문이다. 본문이 JSON 이 아니거나 계약과 다르면 `data` 가 undefined 이고 `malformed` 가 그 예외 종류다. */
 export interface Exchange {
@@ -43,6 +43,32 @@ export async function bounded(response: Response): Promise<Uint8Array> {
   }
   return result;
 }
+
+/**
+ * 응답 하나로 끝난 실패. 진단 칸에는 단계, 상태, 본문 파싱 실패의 종류만 담고 본문 코드와 원문은 담지 않는다.
+ * 400·401·403 처럼 코드만으로 까닭이 충분한 실패에도 같은 칸이 붙어, 어느 단계의 몇 번 상태였는지 남는다.
+ */
+export function failure(
+  code: string,
+  stage: string,
+  exchange: Exchange,
+  reason?: string,
+) {
+  return new TossinvestError(code, {
+    stage,
+    status: String(exchange.status),
+    reason: exchange.malformed === undefined ? reason : "malformed",
+    error_class: exchange.malformed,
+  });
+}
+
+/** 응답 상태와 상관없이 끝난 `TOSSINVEST_UNAVAILABLE`. 단계와 까닭 낱말만 진단 칸에 둔다. */
+export const unavailable = (stage: string, reason: string) =>
+  new TossinvestError("TOSSINVEST_UNAVAILABLE", { stage, reason });
+
+/** 본문 파싱 실패의 종류. 계약 검사가 막았으면 `response_contract`, JSON 자체가 깨졌으면 예외 종류다. */
+export const parseFailureKind = (error: unknown) =>
+  error instanceof TossinvestError ? "response_contract" : errorClass(error);
 
 export const bodyCode = (data: any) =>
   typeof data?.error?.code === "string" ? data.error.code : "";
