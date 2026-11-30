@@ -369,6 +369,7 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 - 직접 더할 때 고른 대화는 요청자의 지우지 않은 대화여야 한다. 아니면 404 다
 - 고칠 때 본문에 없는 칸은 그대로 둔다. 기한만 `null` 로 보내 지울 수 있다
 - 바꾼 제목의 `title_key` 가 같은 사용자의 다른 열린 할 일과 같으면 409 다
+- 기본 대화는 `GET /api/v1/chat/conversations/{id}/follow-ups` 로 그 사용자의 열린 할 일과 제안을 읽는다. 기본 대화의 답이 낸 줄에는 그 답의 루트 실행 번호를 붙인다. 기본 대화가 아닌 대화를 물으면 빈 목록이다. 경로는 `ConversationFollowUpController` 가, 화면의 자리는 [기본 대화 하나 설계](single-chat-ui/design.md) 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다
 
 **제목을 로그, 실행 사건, 알림 줄에 남기지 않는다.** 제목은 모델이 쓴 글일 수 있어 화면은 평문으로 그린다(ADR-009).
 할 일을 대화의 `instructions` 에 싣지 않고([`docs/features/memory.md`](memory.md)), 할 일에서 Hermes 실행이나 플러그인 호출을 시작하지 않는다.

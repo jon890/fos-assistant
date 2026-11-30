@@ -66,4 +66,12 @@ public final class FollowUpDtos {
             return "FollowUpView[id=" + id + ", status=" + status + "]";
         }
     }
+
+    /**
+     * 기본 대화가 보일 할 일 한 줄이다.
+     *
+     * @param answerExecutionId 이 줄을 낸 기본 대화의 답의 실행 번호. 없으면 옆 패널 「할 일」 절에만 보인다
+     */
+    public record RoomFollowUpView(FollowUpView followUp, Long answerExecutionId) {
+    }
 }

@@ -1,9 +1,11 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
+import com.bifos.assistant.connector.handoff.application.ElsewhereWaits;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseRequest;
@@ -47,6 +49,7 @@ public class ConnectorHandoffController {
     private final HandoffButtons buttons;
     private final DelegatedTaskCards tasks;
     private final DelegatedTaskStop stops;
+    private final ElsewhereWaits elsewhere;
     private final ConversationAccess conversations;
     private final CurrentUserProvider currentUser;
 
@@ -70,11 +73,12 @@ public class ConnectorHandoffController {
     }
 
 
-    /** 대화의 맡긴 일 카드다. 주인의 대화가 아니면 다른 대화 경로와 같은 응답이다. */
+    /** 대화의 맡긴 일 카드다. 기본 대화면 다른 대화의 기다리는 것을 붙인다. 주인의 대화가 아니면 다른 대화 경로와 같은 응답이다. */
     @GetMapping("/api/v1/chat/conversations/{conversationId}/tasks")
     public TaskCardsView tasks(@PathVariable UUID conversationId) {
         CurrentUser user = currentUser.require();
-        return tasks.cards(user, conversations.requireOwnId(user, conversationId));
+        Conversation conversation = conversations.requireOwn(user, conversationId);
+        return tasks.cards(user, conversation.id()).withElsewhere(elsewhere.of(user, conversation));
     }
 
 
