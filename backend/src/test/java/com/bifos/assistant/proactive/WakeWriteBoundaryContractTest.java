@@ -38,6 +38,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,7 +71,8 @@ class WakeWriteBoundaryContractTest {
         2,
         List.of(
             new ConnectorTool("list_notes", "READ", "none", null, null),
-            new ConnectorTool("write_note", "WRITE", "required", "메모 쓰기", null)));
+            new ConnectorTool("write_note", "WRITE", "required", "메모 쓰기", null),
+            new ConnectorTool("purge_notes", "DESTRUCTIVE", "always", null, null)));
 
     @LocalServerPort
     int port;
@@ -145,6 +147,7 @@ class WakeWriteBoundaryContractTest {
         jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
         jdbc.update("DELETE FROM connector_connection WHERE user_id = ?", owner.id());
         jdbc.update("DELETE FROM proactive_check WHERE user_id = ?", owner.id());
+        jdbc.update("DELETE FROM task WHERE owner_user_id = ?", owner.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", owner.id());
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", owner.id());
@@ -187,6 +190,35 @@ class WakeWriteBoundaryContractTest {
         assertThat(result).isEqualTo(json.valueToTree(tools.notAllowedInCheck()));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM memory WHERE owner_user_id = ?", Long.class, owner.id()))
             .isZero();
+    }
+
+
+    @Test
+    @DisplayName("아침 브리핑 트리에서 플러그인 쓰기는 승인 카드로만 가고, 파괴 도구는 거절되며, 예약 작업을 바로 만드는 도구는 받지 않는다")
+    void briefingTreeWritesOnlyThroughApproval() throws Exception {
+        AgentExecution run = executions.findAll().stream()
+            .filter(execution -> root.equals(execution.hermesSessionId()))
+            .findFirst()
+            .orElseThrow();
+        check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.BRIEFING, true, Instant.now());
+        check.attachRoot(run.id(), root);
+        check = checks.save(check);
+
+        assertThat(policy("mcp__wakedemo__write_note", "write_note").path("decision").asString()).isEqualTo("block");
+        assertThat(policy("mcp__wakedemo__purge_notes", "purge_notes").path("decision").asString()).isEqualTo("block");
+        ObjectNode task = json.createObjectNode()
+            .put("title", "합성 작업")
+            .put("instruction", "합성 지시")
+            .put("cron", "0 9 * * *");
+        task.set("_fos_ctx", McpCallSigner.context(token, "task_create", root));
+        JsonNode created = mcp("task_create", task).path("result");
+
+        assertThat(jdbc.queryForList(
+            "SELECT tool_name, decision FROM connector_action WHERE user_id = ? ORDER BY id", owner.id()))
+                .extracting(row -> row.get("TOOL_NAME") + ":" + row.get("DECISION"))
+                .containsExactly("write_note:NEEDS_APPROVAL", "purge_notes:DENIED");
+        assertThat(created).isEqualTo(json.valueToTree(tools.notAllowedInCheck()));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ?", Long.class, owner.id())).isZero();
     }
 
 

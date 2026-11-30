@@ -21,6 +21,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.config.EventWatchProperties;
 import com.bifos.assistant.task.config.TaskProperties;
+import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.user.application.port.SignInRevocation;
@@ -214,7 +215,7 @@ public class EventWatchPoller {
      * 사용자의 하루 발화 상한(ADR-079)에 닿았는가. 예약 작업의 발화와 모델을 부른 사건 실행을 함께 센다. 모델 없이 끝난 확인은 세지 않는다.
      */
     private boolean userDailyLimitReached(CurrentUser owner, Instant now) {
-        long fired = runs.countByOwnerUserIdAndCreatedAtAfterAndStatusNot(owner.id(), now.minus(DAY), TaskRunStatus.SKIPPED);
+        long fired = runs.countRecentExcludingKind(owner.id(), now.minus(DAY), TaskRunStatus.SKIPPED, TaskKind.BRIEFING);
         long woke = checks.countByUserIdAndTriggerAndStartedAtAfter(owner.id(), CheckTrigger.EVENT, now.minus(DAY));
         return fired + woke >= taskProperties.maxRunsPerDay();
     }

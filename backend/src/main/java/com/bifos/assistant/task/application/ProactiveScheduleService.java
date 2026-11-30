@@ -162,7 +162,7 @@ public class ProactiveScheduleService {
     }
 
 
-    private static LocalTime parseTime(String time) {
+    static LocalTime parseTime(String time) {
         if (time == null || !time.matches("(?:[01]\\d|2[0-3]):[0-5]\\d")) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "time must use HH:mm");
         }
@@ -170,12 +170,12 @@ public class ProactiveScheduleService {
     }
 
 
-    private static String cron(LocalTime time) {
+    static String cron(LocalTime time) {
         return time.getMinute() + " " + time.getHour() + " * * *";
     }
 
 
-    private static String timeOf(Task task) {
+    static String timeOf(Task task) {
         String[] fields = task.cronExpr().split("\\s+");
         return String.format("%02d:%02d", Integer.parseInt(fields[1]), Integer.parseInt(fields[0]));
     }

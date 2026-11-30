@@ -9,7 +9,12 @@ import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import java.util.Collection;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -28,6 +33,7 @@ public class ProactiveCheckGuard {
     private final ProactiveCheckRepository checks;
     private final LiveProperties<ProactiveCheckProperties> properties;
     private final ConversationRepository conversations;
+    private final HermesConnectorClient installs;
 
 
     /** 그 실행의 트리 루트가 살펴보기 turn 인가. */
@@ -36,15 +42,46 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 그 실행의 트리 루트가 사건 살펴보기 turn 인가(ADR-20261105 / event-watch). 도구 판정이 위험한 도구를 막는 트리다. */
+    /** 그 실행의 트리 루트가 사건 살펴보기 turn 인가(ADR-20261105 / event-watch). */
     public boolean isEventTree(AgentExecution execution) {
         return checks.existsByRootExecutionIdAndTrigger(execution.treeRootId(), CheckTrigger.EVENT);
     }
 
 
-    /** 그 profile 의 에이전트로 도는 사건 살펴보기가 있는가. 도구 판정이 풀지 못한 session 을 그동안만 막는다. */
+    /** 그 실행의 트리 루트가 아침 브리핑 turn 인가(ADR-20261130 / morning-briefing). 브리핑 트리만 다른 에이전트에 맡긴다. */
+    public boolean isBriefingTree(AgentExecution execution) {
+        return checks.existsByRootExecutionIdAndTrigger(execution.treeRootId(), CheckTrigger.BRIEFING);
+    }
+
+
+    /** 그 profile 의 에이전트로 도는 사건 살펴보기나 아침 브리핑이 있는가. 도구 판정이 풀지 못한 session 을 그동안만 막는다. */
     public boolean eventRunningOn(String profileName) {
-        return checks.existsOnProfile(profileName, CheckTrigger.EVENT, CheckStatus.RUNNING);
+        return checks.existsOnProfile(profileName, CheckTrigger.EVENT, CheckStatus.RUNNING)
+            || checks.existsOnProfile(profileName, CheckTrigger.BRIEFING, CheckStatus.RUNNING);
+    }
+
+
+    /**
+     * 아침 브리핑 트리에서 그 에이전트에게 맡겨도 되는가. 요청자가 주인이고 기본 비서가 아닌(트리 루트의 에이전트와 다른) 에이전트이고 그 profile 에 판정 plugin 이 있어야
+     * 한다. 맡은 실행의 위험한 도구는 그 판정이 막는다. 설치 상태를 읽지 못하면 맡기지 않는다.
+     */
+    public boolean briefingDelegateAllowed(AgentExecution origin, Agent target) {
+        Optional<ProactiveCheck> check = checkOf(origin);
+        if (check.isEmpty() || check.get().trigger() != CheckTrigger.BRIEFING || check.get().agentId().equals(target.id())
+            || !Objects.equals(target.ownerUserId(), check.get().userId())) {
+            return false;
+        }
+        try {
+            return installs.readToolGuard(target.hermesProfile());
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+
+    /** 그 루트 실행 번호 가운데 아침 브리핑 루트인 것이다. 기억 판정이 「사람이 묻지 않은 turn」 에서 뺀다(spec DECISION50). */
+    public Set<Long> briefingRoots(Collection<Long> rootIds) {
+        return rootIds.isEmpty() ? Set.of() : Set.copyOf(checks.findRootExecutionIdsByTrigger(rootIds, CheckTrigger.BRIEFING));
     }
 
 

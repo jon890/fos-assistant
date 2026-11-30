@@ -1,0 +1,160 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { describeError } from "@/components/error-message";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/ui/notice";
+import { Switch } from "@/components/ui/switch";
+import { formatWhen } from "@/lib/format";
+import {
+  fetchBriefing,
+  saveBriefing,
+  type BriefingSetting,
+} from "@/lib/briefing";
+
+type ErrorPayload = { code?: string; message?: string };
+
+async function errorOf(response: Response, fallback: string): Promise<string> {
+  const payload = (await response.json().catch(() => ({}))) as ErrorPayload;
+  return describeError(
+    payload.code ?? "INTERNAL_ERROR",
+    payload.message ?? fallback,
+  );
+}
+
+/**
+ * 설정의 「아침 브리핑」 이다(docs/features/single-chat-ui/spec.md 의 REQ11). 켜짐과 시각을 읽고 저장한다. 시간대는 Asia/Seoul 로 정해져 있다.
+ */
+export function BriefingSettings() {
+  const [setting, setSetting] = useState<BriefingSetting | null>(null);
+  const [enabled, setEnabled] = useState(true);
+  const [time, setTime] = useState("07:00");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchBriefing()
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(await errorOf(response, "설정을 읽지 못했어요."));
+        }
+        return response.json() as Promise<BriefingSetting>;
+      })
+      .then((loaded) => {
+        if (cancelled) return;
+        setSetting(loaded);
+        setEnabled(loaded.enabled);
+        setTime(loaded.time);
+      })
+      .catch((caught: unknown) => {
+        if (cancelled) return;
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "설정을 읽지 못했어요. 잠시 뒤 다시 열어 주세요.",
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (setting === null || saving) return;
+    setSaving(true);
+    setError(null);
+    setSaved(false);
+    try {
+      const response = await saveBriefing({ enabled, time });
+      if (!response.ok) {
+        setError(
+          await errorOf(response, "아침 브리핑 설정을 저장하지 못했어요."),
+        );
+        return;
+      }
+      const next = (await response.json()) as BriefingSetting;
+      setSetting(next);
+      setEnabled(next.enabled);
+      setTime(next.time);
+      setSaved(true);
+    } catch {
+      setError(
+        "아침 브리핑 설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="w-full">
+      <h1 className="text-xl font-semibold">아침 브리핑</h1>
+      <p className="mt-1 mb-4 text-sm text-muted-foreground">
+        매일 정한 시각에 연결한 서비스를 보고 아침에 챙길 것을 대화에 남겨요.
+        챙길 것이 없는 날은 남기지 않아요.
+      </p>
+      {error ? (
+        <Notice variant="error" role="alert" className="mb-3">
+          {error}
+        </Notice>
+      ) : null}
+      {setting === null ? (
+        error ? null : (
+          <p className="text-sm text-muted-foreground">
+            아침 브리핑 설정을 불러오는 중이에요.
+          </p>
+        )
+      ) : (
+        <form
+          onSubmit={(event) => void save(event)}
+          className="flex flex-col gap-4"
+        >
+          <div className="flex items-center justify-between gap-4">
+            <Label htmlFor="briefing-enabled">아침 브리핑 받기</Label>
+            <Switch
+              id="briefing-enabled"
+              aria-label="아침 브리핑 받기"
+              checked={enabled}
+              onCheckedChange={setEnabled}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="briefing-time">시각(한국 시간)</Label>
+            <Input
+              id="briefing-time"
+              type="time"
+              required
+              value={time}
+              onChange={(event) => setTime(event.target.value)}
+              className="w-40"
+            />
+          </div>
+          <p className="text-sm text-muted-foreground">
+            밤 10시부터 아침 7시 전에 끝난 브리핑은 휴대폰 알림 없이 대화에만
+            남아요.
+          </p>
+          {setting.enabled && setting.nextFireAt ? (
+            <p className="text-sm text-muted-foreground">
+              다음 브리핑: {formatWhen(setting.nextFireAt)}
+            </p>
+          ) : null}
+          <div className="flex items-center gap-3">
+            <Button type="submit" disabled={saving}>
+              {saving ? "저장하는 중" : "저장"}
+            </Button>
+            {saved ? (
+              <span role="status" className="text-sm text-muted-foreground">
+                저장했어요
+              </span>
+            ) : null}
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
