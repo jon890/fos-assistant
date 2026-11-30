@@ -10,6 +10,7 @@ import java.util.UUID;
  * @param conversationId 연결한 대화의 번호. 연결하지 않았으면 null
  * @param conversationPublicId 연결한 대화의 공개 식별자. 대화가 없거나 지워졌으면 null 이다. 눌러도 갈 곳이 없기 때문이다
  * @param proposed 에이전트가 제안한 줄인가
+ * @param proposedByExecutionId 제안했거나 사용자가 시켜 바로 만든 실행의 번호. 사람이 화면에서 더했으면 null
  */
 public record FollowUpSnapshot(
     UUID publicId,
@@ -20,6 +21,7 @@ public record FollowUpSnapshot(
     boolean waiting,
     FollowUpStatus status,
     boolean proposed,
+    Long proposedByExecutionId,
     Instant createdAt,
     Instant updatedAt,
     Instant acceptedAt,

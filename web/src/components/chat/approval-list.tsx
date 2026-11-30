@@ -93,11 +93,14 @@ export function useApprovalList({
   refreshKey,
   onFresh,
   attached = NONE,
+  onChanged,
 }: {
   conversationId: string | null;
   refreshKey: number;
   onFresh: () => void;
   attached?: ReadonlySet<string>;
+  /** 승인이나 거절이 성공해 줄이 바뀌면 부른다. 기본 대화가 다른 대화의 기다리는 수를 다시 읽는다 */
+  onChanged?: () => void;
 }): {
   view: ReactNode;
   count: number;
@@ -179,6 +182,7 @@ export function useApprovalList({
   }, [conversationId, refreshKey, reloads]);
 
   function replace(next: ConnectorAction) {
+    onChanged?.();
     setLoaded(
       (current) =>
         current && {
@@ -197,6 +201,7 @@ export function useApprovalList({
     bulk.clearError();
     if (next) replace(next);
     else setReloads((count) => count + 1);
+    if (!next) onChanged?.();
   }
 
   // 진행 중으로 본 원고 줄을 그리는 동안 더한다. 받은 목록에서 바로 정해지는 값이라 effect 를 거치지 않는다.
