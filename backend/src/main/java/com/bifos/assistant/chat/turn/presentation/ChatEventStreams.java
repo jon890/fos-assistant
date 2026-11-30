@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.presentation;
 
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ApiExceptionLog;
 import java.time.Duration;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
@@ -31,7 +32,11 @@ public class ChatEventStreams {
     }
 
 
-    /** {@code work} 를 가상 스레드에서 돌리며 그것이 내는 사건을 보내고, 끝나면 스트림을 닫는다. */
+    /**
+     * {@code work} 를 가상 스레드에서 돌리며 그것이 내는 사건을 보내고, 끝나면 스트림을 닫는다.
+     *
+     * <p>오류 사건으로 바꾼 {@link ApiException} 은 전역 처리기와 같은 수준으로 남긴다({@link ApiExceptionLog}).
+     */
     public SseEmitter open(Consumer<Consumer<ChatEvent>> work) {
         SseEmitter emitter = new SseEmitter(0L);
         Channel channel = new Channel(emitter);
@@ -39,7 +44,7 @@ public class ChatEventStreams {
             try {
                 work.accept(channel::send);
             } catch (ApiException ex) {
-                log.warn("chat stream api error code={} message={}", ex.code(), ex.getMessage());
+                ApiExceptionLog.log(log, "chat stream api error", ex);
                 channel.send(ChatEvent.error(ex.code().name(), ex.getMessage()));
             } catch (Exception ex) {
                 log.error("chat stream failed", ex);
