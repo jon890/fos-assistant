@@ -387,7 +387,7 @@ class AcpAgentRuntimeTest {
     @DisplayName("띄우는 명령이 없는 런타임에 보내면 HERMES RUN FAILED 를 던진다")
     void failsSubmitWhenProcessCannotStart() {
         AcpAgentRuntime unconfigured = new ZeroclawAgentRuntime(
-            new AcpProperties(true, null, null, null, Map.of()), new ProcessAcpLauncher(),
+            new AcpProperties(true, null, null, null, Map.of()), new ProcessAcpLauncher(new VirtualThreadBackgroundTasks()),
             new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
 
         assertThatThrownBy(() -> unconfigured.submit(command(DAD, "질문", null, null)))
