@@ -3,6 +3,7 @@
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
 import type { AgentLabel } from "./delegation.ts";
+import { keepValidRows } from "./control-plane-log.ts";
 import { isConversationId } from "./conversation-id.ts";
 import { toolLabel, type ConnectorToolName } from "./tool-label.ts";
 
@@ -176,7 +177,7 @@ export function originalRequest(
   return null;
 }
 
-/** 응답을 계약대로 읽는다. 모양이 틀린 카드는 버린다 */
+/** 응답을 계약대로 읽는다. 모양이 틀린 카드는 버리고 버린 수를 로그에 남긴다 */
 export function safeTaskCards(value: unknown): TaskCards {
   const row =
     value && typeof value === "object" && !Array.isArray(value)
@@ -184,13 +185,17 @@ export function safeTaskCards(value: unknown): TaskCards {
       : {};
   const cards = Array.isArray(row.cards) ? row.cards : [];
   return {
-    cards: cards
-      .map(safeTaskCard)
-      .filter((card): card is TaskCard => card !== null),
+    cards: keepValidRows(
+      cards,
+      safeTaskCard,
+      "/api/v1/chat/conversations/:id/tasks",
+    ),
     recheckAt: typeof row.recheckAt === "string" ? row.recheckAt : null,
-    elsewhere: (Array.isArray(row.elsewhere) ? row.elsewhere : [])
-      .map(safeElsewhere)
-      .filter((line): line is ElsewhereWaiting => line !== null),
+    elsewhere: keepValidRows(
+      Array.isArray(row.elsewhere) ? row.elsewhere : [],
+      safeElsewhere,
+      "/api/v1/chat/conversations/:id/tasks",
+    ),
   };
 }
 

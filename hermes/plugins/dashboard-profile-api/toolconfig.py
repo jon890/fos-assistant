@@ -8,6 +8,7 @@ from typing import Optional
 from .common import (
     CONTROL_PLANE_MCP,
     SKILL_ROOT_ENV,
+    _failure_kind,
     _atomic_private_write,
     _json_object,
     _missing_profile,
@@ -319,7 +320,7 @@ async def _check_config_update(request):
             request.state.fos_checked_config = (config_path, original, updated)
         if platform is not None and platform["api_server"] != sent:
             request.state.fos_api_toolsets = (config_path, sent, platform["api_server"])
-    except Exception:
-        logger.exception("dashboard-profile-api: profile 설정을 검증하지 못했다")
+    except Exception as error:
+        logger.error("dashboard-profile-api: profile 설정을 검증하지 못했다: %s", _failure_kind(error))
         return _rejected("profile 설정을 검증하지 못했다", 500)
     return None

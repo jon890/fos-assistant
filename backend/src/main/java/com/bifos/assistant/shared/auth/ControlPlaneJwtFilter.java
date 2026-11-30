@@ -3,6 +3,7 @@ package com.bifos.assistant.shared.auth;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ErrorResponse;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -156,8 +157,13 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
                     "ROLE_" + principal.role().name())));
             SecurityContextHolder.getContext().setAuthentication(authentication);
             return TokenOutcome.AUTHENTICATED;
+        } catch (ExpiredJwtException ex) {
+            // 세션이 남은 화면이 만료된 토큰을 보내는 것은 흔한 일이라 DEBUG 로만 남긴다.
+            log.debug("rejected an expired control plane token");
+            return TokenOutcome.ANONYMOUS;
         } catch (JwtException ex) {
-            log.warn("rejected a control plane token: {}", ex.getMessage());
+            // 메시지에 토큰 머리의 내용이 섞일 수 있어 종류만 남긴다.
+            log.warn("rejected a control plane token type={}", ex.getClass().getSimpleName());
             return TokenOutcome.ANONYMOUS;
         }
     }

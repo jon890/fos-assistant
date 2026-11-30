@@ -58,7 +58,7 @@ sequenceDiagram
 ```
 
 **스트림 안의 거절도 서버 로그에 남긴다.**
-스트림 경로는 `GlobalExceptionHandler` 를 거치지 않는다. 그래서 스트림 안에서 난 `ApiException` 을 `ChatEventStreams` 가 직접 `error` 사건으로 보내고, 같은 코드와 문구를 `chat stream api error code=<코드> message=<문구>` warn 로그로 남긴다.
+스트림 경로는 `GlobalExceptionHandler` 를 거치지 않는다. 그래서 스트림 안에서 난 `ApiException` 을 `ChatEventStreams` 가 직접 `error` 사건으로 보내고, 같은 코드와 문구를 `chat stream api error code=<코드> message=<문구>` 로그로 남긴다. 수준은 전역 처리기와 같게 `ApiExceptionLog` 가 정한다. 4xx 는 INFO 이고, 5xx 는 ERROR 에 원인 요약(`cause=`)을 붙인다.
 2026-10-15 에 사진을 붙인 메시지가 모델 단계 판정에서 `VALIDATION_FAILED` 로 네 번 거절됐다. 그때 문구가 화면에만 떴고 서버에는 남지 않아, 사유를 코드 이력으로 거꾸로 찾아야 했다.
 
 ## 지난 대화 보관함

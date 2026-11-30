@@ -1,0 +1,7 @@
+# 운영 이미지가 켜는 profile 이다(backend/Dockerfile 의 SPRING_PROFILES_ACTIVE). 로컬 개발과 검사는 켜지 않는다.
+logging:
+  structured:
+    format:
+      # 표준 출력 한 줄을 JSON 한 항목으로 낸다. level, logger_name, MDC 의 request_id 가 칸이 되고
+      # 예외의 스택 트레이스는 stack_trace 칸 하나에 들어가 로그 수집기가 줄마다 나누지 않는다
+      console: logstash

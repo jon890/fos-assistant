@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.infra;
 
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.dto.ConnectorTool;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,11 +29,11 @@ final class ConnectorCatalogTools {
         try {
             JsonNode catalog = CATALOG.readTree(raw);
             if (!catalog.isArray()) {
-                throw new IllegalStateException();
+                throw DashboardCallFailed.malformed("catalog");
             }
             return catalog;
         } catch (RuntimeException ignored) {
-            throw new IllegalStateException();
+            throw DashboardCallFailed.malformed("catalog");
         }
     }
 
