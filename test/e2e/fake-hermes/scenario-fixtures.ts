@@ -220,7 +220,7 @@ export function specialOutputFor(input: string): string | null {
   if (lastParagraph(input) === ARTIFACT_PROBE || lastParagraph(input) === ARTIFACT_SAME_NAME_PROBE) {
     return "초안을 만들었다.";
   }
-  if (input === IMAGE_GENERATE_PROBE) {
+  if (lastParagraph(input) === IMAGE_GENERATE_PROBE) {
     return IMAGE_GENERATE_ANSWER;
   }
   if (input === "마크다운 보안 검사") {
@@ -370,6 +370,13 @@ export function withoutDelegationTargets(instructions: string): string {
   return before && after ? `${before}\n\n${after}` : before + after;
 }
 
+/**
+ * 입력의 마지막 단락이다. 기본 대화의 turn 은 앞에 맥락 단락(대화방 요약 알림 줄, 이어 받은 결과 등)이 붙을 수 있어, 검사 글은 마지막 단락으로 알아본다.
+ */
+export function lastParagraph(input: string): string {
+  return input.split("\n\n").at(-1) ?? input;
+}
+
 /** Control Plane 이 모든 실행 입력 맨 앞에 붙이는 결과물 폴더 단락의 첫 줄이다. `ArtifactService` 와 같아야 한다. */
 export const ARTIFACT_HEADER = "[결과물 폴더]";
 
@@ -383,13 +390,6 @@ export const SKILL_NOTICE_HEADER = "[스킬 관리]";
  * 받아 맨 앞이 아니므로 그대로 둔다. 떼지 않으면 입력을 글자 그대로 견주는 분기와 입력을 되돌려 주는 답이 모두
  * 어긋난다.
  */
-/**
- * 입력의 마지막 단락이다. 기본 대화의 turn 은 앞에 맥락 단락(어제까지의 대화 요약 등)이 붙을 수 있어, 검사 글은 마지막 단락으로 알아본다.
- */
-export function lastParagraph(input: string): string {
-  return input.split("\n\n").at(-1) ?? input;
-}
-
 export function splitArtifactPreamble(input: string): { folder?: string; conversationId?: string; rest: string } {
   if (!input.startsWith(`${ARTIFACT_HEADER}\n`)) return { rest: input };
   const end = input.indexOf("\n\n");

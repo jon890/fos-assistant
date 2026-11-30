@@ -151,7 +151,7 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
         if (lastParagraph(input) === ARTIFACT_PROBE && artifactFolder !== undefined) writeArtifactDraft(artifactFolder);
         if (lastParagraph(input) === ARTIFACT_SAME_NAME_PROBE && artifactFolder !== undefined) writeSameNameArtifacts(artifactFolder);
         if (lastParagraph(input) === ARTIFACT_WRITE_PROBE && artifactConversationId !== undefined) await writeArtifactViaMcp(artifactConversationId, submitted.session_id);
-        if (input === IMAGE_GENERATE_PROBE) {
+        if (lastParagraph(input) === IMAGE_GENERATE_PROBE) {
           await uploadGeneratedImage(submitted.session_id, IMAGE_GENERATE_TITLE, IMAGE_GENERATE_PROMPT, ONE_PIXEL_PNG);
         }
         const registeredChild = input.startsWith(SUBAGENT_MEMORY_PROBE)
