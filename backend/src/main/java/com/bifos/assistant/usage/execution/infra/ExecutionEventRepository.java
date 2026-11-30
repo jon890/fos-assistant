@@ -102,6 +102,23 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
 
 
     /**
+     * {@link #existsOutsideToolStartInConversation} 을 그 시각 뒤에 시작한 실행으로 좁힌다. 기본 대화는 날마다 새 Hermes session 으로
+     * 바뀌어 앞 session 의 도구 결과를 이력으로 잇지 않으므로, 기억 판정이 지금 session 의 첫 실행 시각부터 본다(single-chat-ui 스펙 REQ12).
+     */
+    @Query("""
+            select case when count(event) > 0 then true else false end from ExecutionEvent event, AgentExecution e
+            where event.executionId = e.id and e.conversationId = :conversationId and e.startedAt >= :since
+                and (event.eventType = 'SUBAGENT_STARTED'
+                    or (event.eventType = 'TOOL_STARTED'
+                        and (event.toolName is null or event.toolName not in :internalTools)))
+            """)
+    boolean existsOutsideToolStartInConversationSince(
+        @Param("conversationId") Long conversationId,
+        @Param("since") Instant since,
+        @Param("internalTools") Collection<String> internalTools);
+
+
+    /**
      * 그 대화의 실행이 낳은 자식 가운데 아직 사용량 작업 줄이 없는 것이 있는가. {@link #findUnscheduledChildren} 과 같은 조건을 그
      * 대화로 한정한다. 작업 줄이 생기기 전에 Hermes session 을 지우면 자식 사용량을 읽지 못한다.
      */

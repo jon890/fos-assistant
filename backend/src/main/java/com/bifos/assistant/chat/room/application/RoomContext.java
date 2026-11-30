@@ -118,6 +118,19 @@ public class RoomContext {
     }
 
 
+    /**
+     * 기본 대화의 지금 루트 session 으로 돈 첫 루트 실행의 시작 시각이다. 기본 대화가 아니거나 루트 session 이 없거나 그 실행이 없으면 비어
+     * 있다. 날이 바뀌면 새 session 이라 앞 session 의 도구 결과는 Hermes 이력으로 이어지지 않는다. 기억 판정이 이 시각부터 본다.
+     */
+    public Optional<Instant> sessionStartedAt(Conversation conversation) {
+        String root = conversation.hermesRootSessionId();
+        if (conversation.purpose() != ConversationPurpose.ROOM || root == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(executionRows.findFirstRootStartedAt(conversation.id(), root));
+    }
+
+
     /** 지금 루트 session 으로 돈 첫 실행이 오늘(Asia/Seoul)보다 앞 날짜인가. 실행이 없으면 넘지 않았다. */
     private boolean crossedDay(Conversation conversation) {
         String root = conversation.hermesRootSessionId();

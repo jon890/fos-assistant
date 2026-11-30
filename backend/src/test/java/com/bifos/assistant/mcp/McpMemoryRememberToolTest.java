@@ -177,7 +177,7 @@ class McpMemoryRememberToolTest {
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
+        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", dad.id());
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", dad.id());
         jdbc.update("DELETE FROM task WHERE owner_user_id = ?", dad.id());
@@ -676,6 +676,38 @@ class McpMemoryRememberToolTest {
 
 
     @Test
+    @DisplayName("기본 대화에서 아침 브리핑이 메일을 읽은 날은 그 session 내내 제안이다")
+    void proposesInRoomSessionWhereBriefingReadMail() throws Exception {
+        Conversation room = room();
+        String today = McpCallSigner.newRoot();
+        room.assignNewSession(today);
+        conversations.save(room);
+        briefingThatReadMail(room, today, Instant.now().minusSeconds(3600));
+        String root = askedInRoom(room, today);
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).isEqualTo(PROPOSED);
+        assertThat(onlyCapture().externalRead()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("기본 대화가 다음 날 새 session 으로 바뀌면 어제 브리핑이 읽은 메일은 바깥 글 판정에 걸리지 않아 바로 저장한다")
+    void remembersInNextRoomSessionAfterBriefingReadMail() throws Exception {
+        Conversation room = room();
+        String yesterday = McpCallSigner.newRoot();
+        room.assignNewSession(yesterday);
+        conversations.save(room);
+        briefingThatReadMail(room, yesterday, Instant.now().minusSeconds(86_400));
+        String today = McpCallSigner.newRoot();
+        room.assignNewSession(today);
+        conversations.save(room);
+        String root = askedInRoom(room, today);
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+    }
+
+
+    @Test
     @DisplayName("브리핑과 함께 맡긴 결과를 전한 자동 turn 이 있으면 지금처럼 제안이다")
     void proposesWhenOtherUnaskedRunRemains() throws Exception {
         askedInThisTurn();
@@ -1166,6 +1198,48 @@ class McpMemoryRememberToolTest {
             .toolName(toolName)
             .occurredAt(Instant.now())
             .build());
+    }
+
+
+    private Conversation room() {
+        return conversations.save(Conversation.startedForRoom(dad.id(), "기본 대화", dadRun.agentId(), Instant.now().minusSeconds(172_800)));
+    }
+
+
+    /** 기본 대화의 그 session 에서 그 시각에 돈 아침 브리핑 루트와, 메일을 읽은 맡긴 실행이다. */
+    private void briefingThatReadMail(Conversation room, String session, Instant at) {
+        AgentExecution root = executions.save(roomRun(room, session, at).hermesRunId("run-room-briefing-" + at.toEpochMilli()).build());
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), root.agentId(), room.id(), CheckTrigger.BRIEFING, true, at);
+        check.attachRoot(root.id(), null);
+        checks.save(check);
+        AgentExecution child = executions.save(roomRun(room, McpCallSigner.newRoot(), at.plusSeconds(10))
+            .parentExecutionId(root.id())
+            .rootExecutionId(root.id())
+            .hermesRunId("run-room-briefing-child-" + at.toEpochMilli())
+            .build());
+        toolStarted(child.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__read_message");
+    }
+
+
+    /** 기본 대화의 그 session 에서 지금 사람이 보낸 turn 이다. 서명한 루트 session 을 돌려준다. */
+    private String askedInRoom(Conversation room, String session) {
+        AgentExecution run = executions.save(roomRun(room, session, Instant.now()).status(ExecutionStatus.RUNNING).build());
+        ChatMessage question = messages.save(ChatMessage.fromUser(room.id(), dad.id(), QUESTION, Instant.now()));
+        questions.link(run.id(), question.id());
+        return session;
+    }
+
+
+    private AgentExecution.Builder roomRun(Conversation room, String session, Instant at) {
+        return AgentExecution.builder()
+            .userId(dad.id())
+            .agentId(dadRun.agentId())
+            .conversationId(room.id())
+            .profileName(PROFILE)
+            .hermesSessionId(session)
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(at);
     }
 
 

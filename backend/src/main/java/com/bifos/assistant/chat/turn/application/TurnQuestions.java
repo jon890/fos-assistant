@@ -4,7 +4,10 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class TurnQuestions {
     private final ExecutionQuestions questions;
     private final ChatMessageRepository messages;
+    private final ConversationRepository conversations;
+    private final RoomContext rooms;
 
 
     /**
@@ -41,10 +46,23 @@ public class TurnQuestions {
     /**
      * 그 대화에 기본 대화의 옮긴 줄을 답장으로 집은 사용자 메시지가 있는가. 옮긴 줄은 다른 대화에서 사람 없이 돈 실행의 답이라 그 글이
      * 이 대화의 입력에 들어갔다. 본문이 암호화될 수 있어 집은 줄을 읽은 뒤 머리를 본다.
+     *
+     * @param since 이 시각 뒤의 메시지만 본다. null 이면 대화 전체다
      */
-    public boolean repliedToTransfer(Long conversationId) {
-        List<Long> picked = messages.findReplyMessageIdsOf(conversationId);
+    public boolean repliedToTransfer(Long conversationId, Instant since) {
+        List<Long> picked = since == null
+            ? messages.findReplyMessageIdsOf(conversationId)
+            : messages.findReplyMessageIdsSince(conversationId, since);
         return !picked.isEmpty() && messages.findAllById(picked).stream().anyMatch(RoomLines::isTransfer);
+    }
+
+
+    /**
+     * 기억 판정의 바깥 글 조건(조건 4)이 볼 시작 시각이다. 기본 대화는 지금 Hermes session 의 첫 실행부터 본다. 그 밖의 대화와 첫 실행을
+     * 찾지 못한 기본 대화는 비어 있어 대화 전체를 본다(single-chat-ui 스펙 REQ12, 사용자 2026-11-30).
+     */
+    public Optional<Instant> externalReadSince(Long conversationId) {
+        return conversations.findById(conversationId).flatMap(rooms::sessionStartedAt);
     }
 
 
