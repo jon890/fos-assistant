@@ -202,7 +202,7 @@ sequenceDiagram
 - **경계.** `writes_allowed` 를 참으로 적어 플러그인 쓰기는 승인 카드가 되고 `DESTRUCTIVE`·`FINANCIAL` 은 거절이다. 승인 카드 없이 바로 바꾸는 Control Plane 도구(`task_create`, `task_update`, `task_set_state`, `follow_up_done`)는 받지 않는다(`ProactiveCheck.directWritesAllowed`). 안전 목록 밖의 도구는 사건 실행처럼 `EventToolGuard` 가 막는다. 브리핑 루트와 맡은 전문 에이전트의 session 이 같은 트리로 풀린다. 브리핑 트리에서만 살펴보기 트리의 맡기기 거절을 푼다. 맡을 에이전트가 요청자가 주인인 기본 비서가 아닌 에이전트이고 그 profile 에 판정 plugin 과 정책 hook 이 있어야 한다(`ProactiveCheckGuard.briefingDelegateAllowed`). 맡긴 결과는 `agent_status` 의 `wait_seconds` 로 기다린다
 - **상한이 없다.** 살펴보기의 시간, 도구 호출, 맡기기 상한을 받지 않는다. 사람이 없는 실행의 Hermes 시간 한도와 사용자 동시 실행 한도, 루트당 동시 위임 한도만 걸린다(spec DECISION39)
 - **결과.** 앞뒤 공백을 뗀 답이 `[SILENT]` 이거나 비면 대화와 알림을 남기지 않는다. 아니면 `ASSISTANT` 답 하나다. 답 조각은 흘리지 않는다. 처음 답을 남긴 브리핑 뒤에는 「아침 브리핑은 설정의 「아침 브리핑」 에서 시각을 바꾸거나 끌 수 있어요」 알림 줄을 하나 더 남긴다. 답을 남긴 시각이 Asia/Seoul 22시~07시 전이 아니면 알림 `MORNING_BRIEFING`(「아침 브리핑」, 「오늘 아침 브리핑이 도착했어요」, 갈 곳은 기본 대화)을 만들고 웹 푸시가 따라간다. 미뤘다가 보내지 않는다. 브리핑 트리가 조용한 시간에 만든 승인 알림도 만들지 않는다(`CheckNotificationPolicy`). 실패와 중지는 알림 줄 하나다
-- **기억 판정.** 바로 저장 판정의 조건 5 가 브리핑 루트 실행을 세지 않는다. 바깥 글 판정(조건 4)은 그대로다([기억](memory.md) 의 「바로 저장 판정」)
+- **기억 판정.** 바로 저장 판정의 조건 5 가 브리핑 루트 실행을 세지 않는다. 바깥 글 판정(조건 4)은 브리핑을 빼지 않아, 브리핑이 메일을 읽은 날은 그날 기억이 제안 카드다. 기본 대화의 조건 4 는 지금 session 만 보므로 다음 날은 다시 바로 저장된다([기억](memory.md) 의 「바로 저장 판정」)
 
 ### 시작 전 점검
 
