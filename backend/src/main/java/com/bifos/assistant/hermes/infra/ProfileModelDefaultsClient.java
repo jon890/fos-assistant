@@ -8,12 +8,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 
 /** 최소한의 profile 기본값을 짧게 캐시한다. 조회 실패도 캐시해 반복 호출을 제한한다. */
+@Slf4j
 @Component
 public class ProfileModelDefaultsClient {
     private static final Duration TTL = Duration.ofMinutes(5);
@@ -58,8 +61,10 @@ public class ProfileModelDefaultsClient {
                 defaults = new ProfileModelDefaults(
                     text(row, "provider"), text(row, "model"), text(row, "reasoningEffort"));
             }
-        } catch (RuntimeException ignored) {
-            // 기본값 조회 실패는 답이나 실제 모델 기록을 실패시키지 않는다.
+        } catch (RuntimeException ex) {
+            // 기본값 조회 실패는 답이나 실제 모델 기록을 실패시키지 않는다. 실패도 캐시하므로 보관 시간마다 한 번만 남는다.
+            Integer status = ex instanceof RestClientResponseException response ? response.getStatusCode().value() : null;
+            log.warn("profile 기본값을 읽지 못했다 profile={} kind={} status={}", profile, ex.getClass().getSimpleName(), status);
         }
         cache.put(profile, new Cached(now.plus(TTL), defaults));
         return defaults;

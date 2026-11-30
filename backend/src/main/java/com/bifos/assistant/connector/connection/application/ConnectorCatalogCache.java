@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
  * 작업 과정의 도구 이름({@code ConnectorToolNameLookup})만 이 값을 쓴다. 이름은 보관 시간만큼 늦어도 위험이 없다. 상태는 JVM 메모리에 둔다. Control Plane 이 한 대라는
  * 전제다.
  */
+@Slf4j
 @Component
 public class ConnectorCatalogCache {
     private final HermesConnectorClient connector;
@@ -76,6 +78,12 @@ public class ConnectorCatalogCache {
                     .filter(ConnectorManifests::accepted)
                     .toList();
             } catch (RuntimeException ex) {
+                // 성공할 때까지 이어지는 실패는 DEBUG 로 내려 첫 실패만 WARN 으로 남긴다. 원격 응답이 섞일 수 있어 종류만 남긴다.
+                if (failure == null) {
+                    log.warn("플러그인 카탈로그를 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+                } else {
+                    log.debug("플러그인 카탈로그를 여전히 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+                }
                 failure = ex;
                 failedAt = now;
                 throw ex;
