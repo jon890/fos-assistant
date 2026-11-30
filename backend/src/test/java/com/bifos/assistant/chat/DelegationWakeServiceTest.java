@@ -1,12 +1,14 @@
 package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
 import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -23,6 +25,7 @@ import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -102,6 +105,9 @@ class DelegationWakeServiceTest {
 
     @Autowired
     NextTurnDispatcher dispatcher;
+
+    @Autowired
+    PendingMessageStore pendingStore;
 
     @Autowired
     ConversationEventHub hub;
@@ -621,6 +627,25 @@ class DelegationWakeServiceTest {
             .isEqualTo(messages.findByConversationIdOrderByIdAsc(conversation.id())
                 .getFirst()
                 .id());
+    }
+
+
+    @Test
+    @DisplayName("보관함 대화에 배포 전 대기 줄이 남아 있어도 그 줄은 멈추고 맡긴 결과는 자동 turn 으로 전한다")
+    void archivedPendingQueueIsHeldWhileResultIsDelivered() {
+        AgentExecution done = delegated(root, ExecutionStatus.SUCCEEDED, "조사 결과", null);
+        PendingQueueFixtures.queue(pendingStore, conversation.id(), "배포 전에 쌓은 글", false, Instant.now());
+
+        finished(done);
+        awaitIdle(conversation.id());
+
+        assertThat(pendingStore.read(conversation.id()).held()).as("멈춘 대기 줄").isTrue();
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::role, ChatMessage::content)
+            .containsExactly(
+                tuple(MessageRole.SYSTEM, "조사원 에이전트의 결과가 도착했어요"),
+                tuple(MessageRole.ASSISTANT, "정리한 답"));
+        assertThat(executions.findById(done.id()).orElseThrow().resultDeliveredAt()).as("전했다는 표시").isNotNull();
     }
 
 

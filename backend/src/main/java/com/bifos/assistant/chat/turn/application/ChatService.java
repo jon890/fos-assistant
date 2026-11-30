@@ -464,19 +464,17 @@ public class ChatService {
     }
 
 
-    /**
-     * 메시지 없이 제목이 빈 대화를 만든다.
-     *
-     * <p>사진을 먼저 올리거나 첫 메시지 전에 모델을 고르려면 대화가 먼저 있어야 한다. 에이전트를 쓸 수 있는지
-     * 확인하며 사진을 받지 않는 에이전트는 보낼 때 거절한다.
-     * 제목은 첫 메시지가 정한다.
-     */
     /** 사람이 연 빈 대화 요청이다. 기본 대화를 돌려준다(single-chat-ui spec REQ1). */
     public Conversation openRoom(CurrentUser user) {
         return chatConversationManagement.openRoom(user);
     }
 
 
+    /**
+     * 메시지 없이 제목이 빈 보통 대화를 만든다. 평가가 문항마다 새 session 을 얻으려고 쓴다.
+     *
+     * <p>에이전트를 쓸 수 있는지 확인하며 사진을 받지 않는 에이전트는 보낼 때 거절한다. 제목은 첫 메시지가 정한다.
+     */
     public Conversation startEmpty(CurrentUser user, String agentCode) {
         return chatConversationManagement.startEmpty(user, agentCode);
     }
