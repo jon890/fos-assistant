@@ -5,18 +5,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Notice } from "@/components/ui/notice";
 import { Switch } from "@/components/ui/switch";
 import { describeAdminError } from "@/components/error-message";
-import {
-  CONNECTOR_REMOVED_NOTICE,
-  runtimeLabel,
-  type AdminAgent,
-} from "@/lib/agent";
+import { CONNECTOR_REMOVED_NOTICE, type AdminAgent } from "@/lib/agent";
 import { updateAdminAgent } from "@/lib/agent-api";
 
-type AgentAction = "enabled" | "address" | "writes" | "runtime";
+type AgentAction = "enabled" | "address" | "writes";
 
 /** 「먼저 살펴보기에 쓰기 도구 허용」 을 켰을 때 보이는 위험 안내다. 글은 docs/features/agent-skill.md 「에이전트 화면」 의 관리 절과 같다. */
 const WRITES_RISK =
@@ -29,8 +24,6 @@ type Props = {
    * 저장할 때마다 이 값을 그대로 보내 그 절의 변경을 되돌리지 않는다.
    */
   visibility: AdminAgent["visibility"];
-  /** 런타임을 바꿔 저장하면 새 값을 알린다. 상세 화면이 Hermes 전용 설정 안내를 바꾼다 */
-  onRuntimeChange?: (runtime: string) => void;
 };
 
 async function payload<T>(response: Response): Promise<T> {
@@ -38,11 +31,7 @@ async function payload<T>(response: Response): Promise<T> {
 }
 
 /** 관리자가 에이전트 하나의 실행과 연결 설정을 고친다. */
-export function AgentAdminSection({
-  initialAgent,
-  visibility,
-  onRuntimeChange,
-}: Props) {
+export function AgentAdminSection({ initialAgent, visibility }: Props) {
   const [agent, setAgent] = useState(initialAgent);
   const [pending, setPending] = useState<AgentAction | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,10 +39,7 @@ export function AgentAdminSection({
 
   async function update(
     changes: Partial<
-      Pick<
-        AdminAgent,
-        "enabled" | "apiBaseUrl" | "proactiveCheckWritesAllowed" | "runtime"
-      >
+      Pick<AdminAgent, "enabled" | "apiBaseUrl" | "proactiveCheckWritesAllowed">
     >,
     action: AgentAction,
   ): Promise<void> {
@@ -68,7 +54,6 @@ export function AgentAdminSection({
         apiBaseUrl: changes.apiBaseUrl,
         // 비워 보내면 서버가 지금 값을 둔다. 이 칸을 바꿀 때만 싣는다.
         proactiveCheckWritesAllowed: changes.proactiveCheckWritesAllowed,
-        runtime: changes.runtime,
       });
       if (!response.ok) {
         const result = await payload<{ code: string; message: string }>(
@@ -77,9 +62,7 @@ export function AgentAdminSection({
         setError(describeAdminError(result.code, result.message));
         return;
       }
-      const saved = await payload<AdminAgent>(response);
-      setAgent(saved);
-      onRuntimeChange?.(saved.runtime);
+      setAgent(await payload<AdminAgent>(response));
     } finally {
       setPending(null);
     }
@@ -173,11 +156,6 @@ export function AgentAdminSection({
           </Notice>
         ) : null}
       </div>
-      <AgentRuntimeField
-        agent={agent}
-        busy={busy}
-        onChange={(runtime) => void update({ runtime }, "runtime")}
-      />
       <div className="mt-4 flex flex-wrap gap-2">
         <Button
           size="sm"
@@ -191,50 +169,5 @@ export function AgentAdminSection({
         </Button>
       </div>
     </section>
-  );
-}
-
-/**
- * 에이전트의 런타임을 고르는 칸이다(docs/features/runtime-abstraction/spec.md REQ3).
- *
- * <p>고를 수 있는 값은 서버가 `runtimeChoices` 로 준다. 하나뿐이면 바꿀 수 없는 에이전트라 까닭만 보인다.
- */
-function AgentRuntimeField({
-  agent,
-  busy,
-  onChange,
-}: {
-  agent: AdminAgent;
-  busy: boolean;
-  onChange: (runtime: string) => void;
-}) {
-  const choices = agent.runtimeChoices.includes(agent.runtime)
-    ? agent.runtimeChoices
-    : [agent.runtime, ...agent.runtimeChoices];
-  const fixed = choices.length <= 1;
-  return (
-    <div className="mt-4 grid gap-1.5">
-      <Label htmlFor="agent-runtime">런타임</Label>
-      <NativeSelect
-        id="agent-runtime"
-        // 저장된 값만 보인다. 저장이 실패하면 고른 값이 남지 않는다
-        value={agent.runtime}
-        disabled={busy || fixed}
-        aria-label={`${agent.name} 에이전트 런타임`}
-        onChange={(event) => onChange(event.target.value)}
-        wrapperClassName="max-w-xs"
-      >
-        {choices.map((runtime) => (
-          <option key={runtime} value={runtime}>
-            {runtimeLabel(runtime)}
-          </option>
-        ))}
-      </NativeSelect>
-      <p className="text-xs text-muted-foreground">
-        {fixed
-          ? "관리자나 평가 사용자가 주인인 비공개 에이전트만, 서버에서 켠 런타임으로 바꿀 수 있어요."
-          : "바꾸면 이 에이전트의 대화는 다음 메시지부터 새 런타임의 새 세션으로 돌아 앞 내용을 이어받지 못해요. 되돌려도 같아요."}
-      </p>
-    </div>
   );
 }
