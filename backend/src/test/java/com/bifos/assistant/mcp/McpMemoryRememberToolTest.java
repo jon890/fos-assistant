@@ -48,6 +48,9 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -135,6 +138,9 @@ class McpMemoryRememberToolTest {
     JdbcTemplate jdbc;
 
     @Autowired
+    ProactiveCheckRepository checks;
+
+    @Autowired
     TaskRepository tasks;
 
     @Autowired
@@ -171,7 +177,7 @@ class McpMemoryRememberToolTest {
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
+        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", dad.id());
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", dad.id());
         jdbc.update("DELETE FROM task WHERE owner_user_id = ?", dad.id());
@@ -602,12 +608,57 @@ class McpMemoryRememberToolTest {
 
 
     @Test
+    @DisplayName("바깥 도구를 쓰지 않은 아침 브리핑 뒤 사람의 「기억해」 는 브리핑 때문에 제안으로 내려가지 않는다")
+    void remembersAfterBriefingWithoutOutsideTool() throws Exception {
+        askedInThisTurn();
+        briefing(otherRootRun("run-briefing"));
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).startsWith(REMEMBERED);
+    }
+
+
+    @Test
     @DisplayName("바깥 도구를 쓰지 않은 예약 작업 turn 은 질문 없는 루트 실행으로 세지 않아 그 뒤 사람의 기억을 바로 저장한다")
     void remembersAfterScheduledTurnWithoutOutsideTool() throws Exception {
         scheduledRootRun(otherRootRun("run-scheduled"));
         String root = askedInNewRootRun();
 
         assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+    }
+
+
+    @Test
+    @DisplayName("바깥 도구를 쓰지 않은 아침 브리핑과 예약 작업 turn 이 함께 있어도 둘 다 세지 않아 바로 저장한다")
+    void remembersAfterBriefingAndScheduledTurn() throws Exception {
+        briefing(otherRootRun("run-briefing-3"));
+        scheduledRootRun(otherRootRun("run-scheduled-3"));
+        String root = askedInNewRootRun();
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+    }
+
+
+    @Test
+    @DisplayName("맡긴 실행이 메일을 읽은 아침 브리핑 뒤에는 바깥 글 판정으로 제안이다")
+    void proposesAfterBriefingThatReadMail() throws Exception {
+        askedInThisTurn();
+        AgentExecution briefing = briefing(otherRootRun("run-briefing-mail"));
+        AgentExecution delegated = executions.save(AgentExecution.builder()
+            .userId(dad.id())
+            .agentId(dadRun.agentId())
+            .conversationId(conversation.id())
+            .parentExecutionId(briefing.id())
+            .rootExecutionId(briefing.id())
+            .profileName(PROFILE)
+            .hermesSessionId(McpCallSigner.newRoot())
+            .hermesRunId("run-briefing-child")
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(Instant.now())
+            .build());
+        toolStarted(delegated.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__read_message");
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).isEqualTo(PROPOSED);
     }
 
 
@@ -621,6 +672,68 @@ class McpMemoryRememberToolTest {
 
         assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).isEqualTo(PROPOSED);
         assertThat(onlyCapture().externalRead()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("기본 대화에서 아침 브리핑이 메일을 읽은 날은 그 session 내내 제안이다")
+    void proposesInRoomSessionWhereBriefingReadMail() throws Exception {
+        Conversation room = room();
+        String today = McpCallSigner.newRoot();
+        room.assignNewSession(today);
+        conversations.save(room);
+        briefingThatReadMail(room, today, Instant.now().minusSeconds(3600));
+        String root = askedInRoom(room, today);
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).isEqualTo(PROPOSED);
+        assertThat(onlyCapture().externalRead()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("기본 대화가 다음 날 새 session 으로 바뀌면 어제 브리핑이 읽은 메일은 바깥 글 판정에 걸리지 않아 바로 저장한다")
+    void remembersInNextRoomSessionAfterBriefingReadMail() throws Exception {
+        Conversation room = room();
+        String yesterday = McpCallSigner.newRoot();
+        room.assignNewSession(yesterday);
+        conversations.save(room);
+        briefingThatReadMail(room, yesterday, Instant.now().minusSeconds(86_400));
+        String today = McpCallSigner.newRoot();
+        room.assignNewSession(today);
+        conversations.save(room);
+        String root = askedInRoom(room, today);
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+    }
+
+
+    @Test
+    @DisplayName("기본 대화가 새 session 으로 바뀐 뒤 첫 질문이 옮긴 줄을 답장으로 집었으면 그 질문이 실행보다 먼저 저장돼도 제안이다")
+    void proposesWhenFirstQuestionOfRoomSessionRepliesToTransfer() throws Exception {
+        Conversation room = room();
+        ChatMessage transfer = messages.save(ChatMessage.fromSystem(
+            room.id(), RoomLines.transferred("「Gmail 담당」 이 새 메일을 살펴봤어요", "새 메일이 왔어요"), Instant.now().minusSeconds(86_400)));
+        String today = McpCallSigner.newRoot();
+        room.assignNewSession(today);
+        conversations.save(room);
+        ChatMessage question = messages.save(ChatMessage.fromUser(room.id(), dad.id(), QUESTION, Instant.now().minusSeconds(5))
+            .replyTo(new ReplyRef(transfer.id(), null, null)));
+        AgentExecution run = executions.save(roomRun(room, today, Instant.now()).status(ExecutionStatus.RUNNING).build());
+        questions.link(run.id(), question.id());
+
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), today))).isEqualTo(PROPOSED);
+        assertThat(onlyCapture().externalRead()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("브리핑과 함께 맡긴 결과를 전한 자동 turn 이 있으면 지금처럼 제안이다")
+    void proposesWhenOtherUnaskedRunRemains() throws Exception {
+        askedInThisTurn();
+        briefing(otherRootRun("run-briefing-2"));
+        otherRootRun("run-delivery-2");
+
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).isEqualTo(PROPOSED);
     }
 
 
@@ -1107,6 +1220,57 @@ class McpMemoryRememberToolTest {
     }
 
 
+    private Conversation room() {
+        return conversations.save(Conversation.startedForRoom(dad.id(), "기본 대화", dadRun.agentId(), Instant.now().minusSeconds(172_800)));
+    }
+
+
+    /** 기본 대화의 그 session 에서 그 시각에 돈 아침 브리핑 루트와, 메일을 읽은 맡긴 실행이다. */
+    private void briefingThatReadMail(Conversation room, String session, Instant at) {
+        AgentExecution root = executions.save(roomRun(room, session, at).hermesRunId("run-room-briefing-" + at.toEpochMilli()).build());
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), root.agentId(), room.id(), CheckTrigger.BRIEFING, true, at);
+        check.attachRoot(root.id(), null);
+        checks.save(check);
+        AgentExecution child = executions.save(roomRun(room, McpCallSigner.newRoot(), at.plusSeconds(10))
+            .parentExecutionId(root.id())
+            .rootExecutionId(root.id())
+            .hermesRunId("run-room-briefing-child-" + at.toEpochMilli())
+            .build());
+        toolStarted(child.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__read_message");
+    }
+
+
+    /** 기본 대화의 그 session 에서 지금 사람이 보낸 turn 이다. 서명한 루트 session 을 돌려준다. */
+    private String askedInRoom(Conversation room, String session) {
+        AgentExecution run = executions.save(roomRun(room, session, Instant.now()).status(ExecutionStatus.RUNNING).build());
+        ChatMessage question = messages.save(ChatMessage.fromUser(room.id(), dad.id(), QUESTION, Instant.now()));
+        questions.link(run.id(), question.id());
+        return session;
+    }
+
+
+    private AgentExecution.Builder roomRun(Conversation room, String session, Instant at) {
+        return AgentExecution.builder()
+            .userId(dad.id())
+            .agentId(dadRun.agentId())
+            .conversationId(room.id())
+            .profileName(PROFILE)
+            .hermesSessionId(session)
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(at);
+    }
+
+
+    /** 그 루트 실행을 그 대화의 아침 브리핑 turn 으로 적는다. */
+    private AgentExecution briefing(AgentExecution root) {
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), root.agentId(), conversation.id(), CheckTrigger.BRIEFING, true, Instant.now());
+        check.attachRoot(root.id(), null);
+        checks.save(check);
+        return root;
+    }
+
+
     /** 같은 대화에서 Hermes 로 보낸 다른 루트 실행이다. 질문 메시지는 잇지 않는다. */
     private AgentExecution otherRootRun(String runId) {
         return executions.save(AgentExecution.builder()
@@ -1137,6 +1301,7 @@ class McpMemoryRememberToolTest {
 
 
     private void clear() {
+        jdbc.update("DELETE FROM proactive_check WHERE root_execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
         jdbc.update(
             "DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)",
             PROFILE);

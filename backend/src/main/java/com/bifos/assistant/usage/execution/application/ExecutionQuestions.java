@@ -1,6 +1,7 @@
 package com.bifos.assistant.usage.execution.application;
 
 import com.bifos.assistant.usage.execution.infra.ExecutionQuestionRepository;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,5 +40,12 @@ public class ExecutionQuestions {
     @Transactional(readOnly = true)
     public boolean hasRunWithoutQuestion(Long conversationId) {
         return questions.countRunsWithoutQuestion(conversationId) > 0;
+    }
+
+
+    /** 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행의 번호다. */
+    @Transactional(readOnly = true)
+    public List<Long> runsWithoutQuestion(Long conversationId) {
+        return questions.findRunIdsWithoutQuestion(conversationId);
     }
 }
