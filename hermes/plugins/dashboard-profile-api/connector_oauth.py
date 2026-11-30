@@ -17,7 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .common import _json_object, _rejected, logger
+from .common import _failure_kind, _json_object, _rejected, logger
 from .connector_manifest import CONNECTOR_ID_RE, _connector_manifest, _connector_roots
 from .connector_oauth_providers import PROVIDERS
 from .connector_oauth_store import (
@@ -101,7 +101,11 @@ def _http(method: str, url: str, form: dict | None = None, json_body: dict | Non
             status, raw = response.status, response.read()
     except urllib.error.HTTPError as error:
         status, raw = error.code, error.read()
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        # 주소와 응답 원문은 남기지 않는다. 시간 초과인지 연결 거절인지 같은 종류만 남긴다.
+        reason = error.reason if isinstance(error, urllib.error.URLError) else None
+        kind = _failure_kind(error) + ("<-" + type(reason).__name__ if isinstance(reason, BaseException) else "")
+        logger.warning("dashboard-profile-api: connector-oauth %s 요청이 닿지 않았다: %s", method, kind)
         return None, None
     try:
         body = json.loads(raw.decode("utf-8")) if raw else {}

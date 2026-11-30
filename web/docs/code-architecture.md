@@ -12,6 +12,7 @@
 | `/` | 새 대화 화면 |
 | `/settings` | 「설정」. 묶음 목록과, 넓은 화면에서 처음 골라진 「에이전트」 화면. 아래 「설정 틀」 |
 | `/settings/notifications` | 설정의 「알림」. 이 기기에서 웹 푸시를 받을지와 내 기기 목록([`docs/features/attention.md`](../../docs/features/attention.md) 의 「웹 푸시」) |
+| `/settings/briefing` | 설정의 「아침 브리핑」. 켜짐과 시각(한국 시간)을 바꾼다([`docs/features/proactive.md`](../../docs/features/proactive.md) 의 「아침 브리핑」) |
 | `/n/{id}` | 푸시를 누르면 여는 주소. 알림을 읽음으로 바꾸고 그 알림이 가리키는 곳으로 넘긴다. 화면을 그리지 않는다 |
 | `/now` | 지금 화면. 실패, 내 차례, 맡긴 일, 이어서 하기, 보고 카드([`docs/features/attention.md`](../../docs/features/attention.md)) |
 | `/chat/{id}` | 대화 하나. `{id}` 는 대화의 공개 식별자 |

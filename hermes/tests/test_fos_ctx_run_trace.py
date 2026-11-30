@@ -188,6 +188,44 @@ class RunTraceTest(base.PluginFixture):
         self.assertEqual({record["tool_call_id"]: record["error_type"] for record in records},
                          {"call_map": "tool_error", "call_broken": "tool_error"})
 
+    def test_plugin_tool_code_is_read_only_when_the_server_declares_it(self):
+        """플러그인 도구의 오류 코드는 이름 대응의 그 서버가 선언한 코드일 때만 오류 종류로 보낸다."""
+        server = self.serve()
+        map_path = pathlib.Path(self.tmp.name) / ".fos-connector-tools.json"
+        hooks = sys.modules[self.plugin.__name__ + ".hooks"]
+        shop = {"connector": "shop", "prefix": "mcp__shop__", "tools": {"mcp__shop__order": "order"},
+                "errors": ["SHOP_UNAVAILABLE", "SHOP_RATE_LIMITED"]}
+        old = {"connector": "old", "prefix": "mcp__old__", "tools": {"mcp__old__order": "order"}}
+        map_path.write_text(json.dumps({"v": 1, "isolated": False, "servers": {"shop": shop, "old": old}}),
+                            encoding="utf-8")
+
+        def failure(payload):
+            return json.dumps({"error": json.dumps(payload, ensure_ascii=False)})
+
+        cases = [
+            # 플러그인 공통 모양 `{"error": {"code"}}` 과 원격 서버의 `{code, message, details}` 모양을 읽는다.
+            ("mcp__shop__order", failure({"error": {"code": "SHOP_RATE_LIMITED"}}), "SHOP_RATE_LIMITED"),
+            ("mcp__shop__order", failure({"code": "SHOP_UNAVAILABLE", "message": "합성결과표식"}), "SHOP_UNAVAILABLE"),
+            # 바인딩 profile 에서는 fos-ctx 가 `<external-data>` 로 감싼 글이 온다.
+            ("mcp__shop__order", hooks.wrap_external_data(failure({"error": {"code": "SHOP_UNAVAILABLE"}})),
+             "SHOP_UNAVAILABLE"),
+            # 선언하지 않은 코드와 맨 위 `error_type` 은 읽지 않는다.
+            ("mcp__shop__order", failure({"error": {"code": "LEAKED_CODE"}}), "tool_error"),
+            ("mcp__shop__order", json.dumps({"error": "x", "error_type": "SHOP_UNAVAILABLE"}), "tool_error"),
+            # 옛 대응 파일처럼 `errors` 칸이 없는 서버는 읽지 않는다.
+            ("mcp__old__order", failure({"error": {"code": "SHOP_UNAVAILABLE"}}), "tool_error"),
+        ]
+        for index, (tool, result, _) in enumerate(cases):
+            self.fire(tool_name=tool, result=result, tool_call_id="plugin_%d" % index)
+
+        records = []
+        deadline = time.monotonic() + 5
+        while len(records) < len(cases) and time.monotonic() < deadline:
+            server.received.wait(0.2)
+            records = [record for body in server.bodies for record in body["records"]]
+        self.assertEqual({record["tool_call_id"]: record["error_type"] for record in records},
+                         {"plugin_%d" % index: expected for index, (_, _, expected) in enumerate(cases)})
+
     def test_successful_result_code_is_ignored(self):
         """성공한 도구는 결과에 `error_type` 이 있어도 오류 종류를 비운다."""
         server = self.serve()

@@ -193,6 +193,8 @@ Hermes 는 MCP 도구를 `mcp__<서버>__<도구>` 로 등록하면서 글자를
 등록 이름에서 원래 이름을 되찾을 수 없으므로, 설치가 대응을 그 profile 의 `.fos-connector-tools.json` 에 적는다. 형식은 `hermes/plugins/dashboard-profile-api/connector_state.py` 가 갖는다.
 hook 은 `prefix` 로 그 호출이 어느 플러그인 서버의 것인지만 알고, 원래 도구 이름은 `tools` 에서만 찾는다. 이 파일이 있는 profile 에서만 hook 이 플러그인 도구 호출을 묻는다.
 
+manifest 와 맞는 서버 항목은 그 플러그인이 `errors` 표에 선언한 코드 목록을 `errors` 칸에 함께 넣는다. 판정에는 쓰지 않고, fos-ctx 의 실행 기록이 그 서버의 도구가 낸 오류 코드를 이 목록에 있을 때만 오류 종류로 보낸다([fos-ctx 「도구 기록을 보낸다」](../../hermes/plugins/fos-ctx/README.md#도구-기록을-보낸다)). 설치 상태 판정은 이 칸을 보지 않으므로, 칸이 없는 옛 파일도 설치가 끝난 것으로 보고 다음 설치나 붙이기가 다시 쓴다.
+
 대시보드 plugin 이 만드는 대응 파일은 항상 `"isolated": false` 를 싣는다. 이는 일반 에이전트의 profile 에 플러그인을 붙인 바인딩 설치를 뜻하며, `servers` 에는 소유 기록의 모든 서버와 뗀 서버 기록의 서버를 싣는다. manifest 를 읽지 못한 서버는 빈 `tools` 로 싣는다.
 
 `fos-ctx` 는 `isolated` 가 없으면 호환을 위해 `true` 로 읽고, `true` 또는 누락인 파일에서는 대응에 없는 MCP 도구와 `execute_code` 를 차단한다. 칸이 boolean 이 아니면 대응을 읽지 못한 것으로 처리해 MCP 도구, `execute_code`, 첨부 검사 도구를 차단한다. 이 호환·차단 규칙은 현행 설치 방식이 아니며, plugin 이 만드는 파일의 `false` 와 구별한다. 세 경우의 hook 처리는 [`hermes/plugins/fos-ctx/README.md`](../../hermes/plugins/fos-ctx/README.md) 의 「플러그인 도구 호출을 묻는다」 가 갖는다.

@@ -103,7 +103,8 @@ public class FileKeyEncryptionKeys implements KeyEncryptionKeys {
         try {
             lines = Files.readAllLines(file, StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new IllegalStateException("data encryption: KEK 파일을 읽지 못했다");
+            // 원인에는 파일 경로와 종류만 있고 key 값은 없다.
+            throw new IllegalStateException("data encryption: KEK 파일을 읽지 못했다", e);
         }
         Map<String, SecretKey> parsed = new HashMap<>();
         for (int index = 0; index < lines.size(); index++) {

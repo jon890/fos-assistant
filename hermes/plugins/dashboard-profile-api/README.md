@@ -270,6 +270,7 @@ OAuth 파일은 실행기 정의의 보관 파일 리비전에 들어가지 않�
 **로컬 플러그인의 서버는 실행기(`connector_launcher.py`)로 띄운다.**
 서버 정의는 `command: <대시보드의 python>`, `args: ["-I", <실행기>, <vault>, <플러그인 id>, "<칸 key>=<env>", ..., "--", <실제 command>, <실제 args>...]` 이고, `env` 에는 운영자 env, 주인 env, 보관 파일 디렉터리와 key 파일 위치, 보관 파일 리비전이 있다. 칸 값은 없다.
 실행기는 보관 파일을 풀어 칸 값을 자식 env 에만 넣고 `FOS_ASSISTANT_CONNECTOR_VAULT_` 로 시작하는 이름을 지운 뒤 `execve` 한다. 풀지 못하면 값과 경로 없이 이유 단어 하나를 stderr 에 쓰고 78 로 끝난다.
+`@oauth=` 의 OAuth 파일을 풀지 못하면 서버는 빈 통로 주소로 그대로 뜨고, stderr 에 `connector-launcher: oauth_unreadable_<예외 종류>` 한 줄만 남긴다. 파일이 없을 때는 남기지 않는다.
 plugin 이 올라올 때 보관 파일 이관 뒤에 옛 정의의 로컬 바인딩을 실행기 정의로 옮기고 `.env` 사본을 지운다. 풀지 못한 바인딩은 그대로 둔다. 수를 info 한 줄로 남기고, 옮긴 것이 있으면 「gateway 재시작이 필요하다」 를 남긴다. 정의 모양, 이관 순서, 되돌리기는 아래 「보관 파일 암호화와 실행기 설계」 의 「PR2: 실행기와 사본 제거(REQ6, REQ7, REQ8)」 가 갖는다.
 
 **플러그인 표식 `.fos-connector-host` 는 사람이 만든 profile 이 바인딩 설치를 받는다는 표시다.**

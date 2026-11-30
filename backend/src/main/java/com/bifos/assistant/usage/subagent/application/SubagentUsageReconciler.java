@@ -178,7 +178,7 @@ public class SubagentUsageReconciler {
             try {
                 action.run();
             } catch (RuntimeException ex) {
-                log.warn("실행 정보 보완을 마치지 못했다 작업={}", key);
+                log.warn("실행 정보 보완을 마치지 못했다 작업={} kind={}", key, ex.getClass().getSimpleName());
             } finally {
                 active.remove(key);
                 slots.release();

@@ -45,7 +45,7 @@ public class TaskNotices {
      * @param run 상태를 막 바꾼 발화
      */
     public void announce(Task task, TaskRun run) {
-        if (task.kind() == TaskKind.CHECK) {
+        if (task.kind() != TaskKind.TURN) {
             return;
         }
         NotifyPolicy policy = task.notifyPolicy();

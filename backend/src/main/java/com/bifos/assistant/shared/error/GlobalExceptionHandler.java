@@ -20,10 +20,14 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @Slf4j
 public class GlobalExceptionHandler {
 
-    /** 형식을 JSON 으로 정해 SSE 만 받는 요청도 오류 본문을 받는다. */
+    /**
+     * 형식을 JSON 으로 정해 SSE 만 받는 요청도 오류 본문을 받는다.
+     *
+     * <p>수준과 원인 요약은 {@link ApiExceptionLog} 가 정한다. 5xx 는 ERROR, 4xx 는 INFO 다.
+     */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApi(ApiException ex) {
-        log.warn("api error code={} message={}", ex.code(), ex.getMessage());
+        ApiExceptionLog.log(log, "api error", ex);
         return ResponseEntity.status(ex.code().status())
             .contentType(MediaType.APPLICATION_JSON)
             .body(new ErrorResponse(ex.code().name(), ex.getMessage(), ex.missingToolsets()));
@@ -91,11 +95,11 @@ public class GlobalExceptionHandler {
      * 경로가 받지 않는 메서드로 온 요청을 405 로 돌려준다. 받는 메서드는 {@code Allow} 헤더에 적는다.
      *
      * <p>{@code @GetMapping} 경로는 Spring 이 HEAD 도 받으므로 여기 오지 않는다. 인증 없이 닿는 POST 전용
-     * 경로에 HEAD 나 GET 으로 두드린 요청이 여기 온다. 서버 결함이 아니므로 ERROR 로 남기지 않는다.
+     * 경로에 HEAD 나 GET 으로 두드린 요청이 여기 온다. 서버 결함이 아니고 훑는 요청이 자주 와서 DEBUG 로만 남긴다.
      */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ErrorResponse> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
-        log.warn("method not allowed method={} supported={}", ex.getMethod(), ex.getSupportedHttpMethods());
+        log.debug("method not allowed method={} supported={}", ex.getMethod(), ex.getSupportedHttpMethods());
         var supported = ex.getSupportedHttpMethods();
         return ResponseEntity.status(ErrorCode.METHOD_NOT_ALLOWED.status())
             .allow(supported == null ? new HttpMethod[0] : supported.toArray(HttpMethod[]::new))
@@ -105,14 +109,14 @@ public class GlobalExceptionHandler {
 
 
     /**
-     * 없는 경로에 온 요청이다. 서버 결함이 아니므로 ERROR 로 남기지 않고 404 로 답한다.
+     * 없는 경로에 온 요청이다. 서버 결함이 아니고 훑는 요청이 자주 와서 DEBUG 로만 남기고 404 로 답한다.
      *
      * <p>지운 경로(예: 대화의 provider, 모델, effort 를 직접 저장하던 경로)를 배포 전의 화면이 부를 때 500 으로 답하면 서버가
      * 고장 난 것처럼 보인다.
      */
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
     public ResponseEntity<ErrorResponse> handleNoRoute(Exception ex) {
-        log.warn("no route: {}", ex.getMessage());
+        log.debug("no route: {}", ex.getMessage());
         return ResponseEntity.status(ErrorCode.ROUTE_NOT_FOUND.status())
             .body(new ErrorResponse(ErrorCode.ROUTE_NOT_FOUND.name(), "no such route"));
     }

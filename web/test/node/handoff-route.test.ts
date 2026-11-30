@@ -6,6 +6,7 @@ import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as handoff from "../../src/lib/handoff.ts";
 import * as conversationId from "../../src/lib/conversation-id.ts";
+import * as controlPlaneLog from "../../src/lib/control-plane-log.ts";
 
 const CONVERSATION = "0190f5b4-0000-7000-8000-000000000001";
 
@@ -38,6 +39,7 @@ async function getHandoffs(rows: unknown): Promise<Response> {
       invalidConnectorActionRequest: () => new Response(null, { status: 400 }),
     },
     "@/lib/conversation-id": conversationId,
+    "@/lib/control-plane-log": controlPlaneLog,
     "@/lib/handoff": handoff,
   };
   const source = await readFile(
@@ -70,7 +72,8 @@ async function getHandoffs(rows: unknown): Promise<Response> {
   });
 }
 
-test("넘기기 라우트는 계약 안의 줄만 돌려주고 틀린 단계와 탭 모양의 줄은 버린다", async () => {
+test("넘기기 라우트는 계약 안의 줄만 돌려주고 틀린 단계와 탭 모양의 줄은 버리며 버린 수를 남긴다", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
   const response = await getHandoffs([
     {
       ...ROW,
@@ -89,6 +92,15 @@ test("넘기기 라우트는 계약 안의 줄만 돌려주고 틀린 단계와 
   assert.deepEqual(await response.json(), [
     { ...ROW, finalAmountKrw: null, expectedTotalKrw: null },
   ]);
+  // 대화 번호는 지우고 버린 수만 남긴다.
+  assert.deepEqual(
+    warn.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "[control-plane] stage=shape path=/api/v1/chat/conversations/:id/handoffs dropped=2",
+      ],
+    ],
+  );
 });
 
 test("넘기기 라우트는 목록이 아닌 응답을 빈 목록으로 돌려준다", async () => {

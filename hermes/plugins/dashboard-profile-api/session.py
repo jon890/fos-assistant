@@ -4,6 +4,7 @@ import re
 import sqlite3
 from .common import (
     PROFILE_NAME_RE,
+    _failure_kind,
     _rejected,
     logger,
 )
@@ -62,6 +63,6 @@ def _session_provider_response(name, session_id):
             if used is not None and used != provider:
                 provider = None
         return JSONResponse({"provider": provider, "model": public_text(row[1])}, status_code=200)
-    except Exception:
-        logger.warning("dashboard-profile-api: session 저장소를 읽지 못했다")
+    except Exception as error:
+        logger.warning("dashboard-profile-api: session 저장소를 읽지 못했다: %s", _failure_kind(error))
         return _rejected("session 저장소를 읽지 못했다", 503)

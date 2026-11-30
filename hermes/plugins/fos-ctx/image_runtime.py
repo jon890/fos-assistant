@@ -16,6 +16,12 @@ import time
 MAX_OUTPUT = 10 * 1024 * 1024 + 65540
 
 
+def staged(error, stage):
+    """예외에 멈춘 단계 코드를 붙인다. 원본 조회 도구가 예외 글 대신 이 코드를 실행 기록과 로그에 남긴다."""
+    error.stage = stage
+    return error
+
+
 class Runtime:
     def __init__(self):
         self.condition = threading.Condition()
@@ -34,7 +40,7 @@ class Runtime:
                 validate()
                 with self.condition:
                     if time.monotonic() >= queue_deadline:
-                        raise TimeoutError("conversion queue timeout")
+                        raise staged(TimeoutError("conversion queue timeout"), "inspect_queue_timeout")
                     if not self.busy and self.queue[0] is ticket:
                         self.busy = acquired = True
                         self.queue.popleft()
@@ -84,24 +90,30 @@ def stop(process):
 def check_status(url, token, args, deadline):
     remaining = deadline - time.monotonic()
     if remaining <= 0:
-        raise TimeoutError("image handler deadline")
+        raise staged(TimeoutError("image handler deadline"), "inspect_deadline")
     request = json.dumps({"url": url + "/validate", "token": token, "args": args,
                           "parent_pid": os.getpid(), "validate": True}).encode()
     if len(request) > 65536:
-        raise ValueError("request limit")
+        raise staged(ValueError("request limit"), "inspect_request_limit")
     # DNS와 HTTP도 C decode와 같이 강제로 끝낼 수 있는 자식 안에서 수행한다.
+    # stderr 는 버린다. traceback 에 원격 응답 글이 섞일 수 있어, 멈춘 단계는 helper 가 결과의 `stage` 로 알린다.
     process = subprocess.Popen([sys.executable, str(Path(__file__).with_name("image_helper.py"))],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL, start_new_session=True)
     try:
         output, _ = process.communicate(request, timeout=min(1, remaining))
         if process.returncode or len(output) < 4 or len(output) > 65540:
-            raise ValueError("validation failed")
+            raise staged(ValueError("validation failed"), "inspect_validate_exit_%d" % process.returncode
+                         if process.returncode else "inspect_validate_bad_output")
         length = struct.unpack("!I", output[:4])[0]
-        if length != len(output) - 4 or json.loads(output[4:]) != {"valid": True}:
-            raise PermissionError("inspection revoked")
+        answer = json.loads(output[4:]) if length == len(output) - 4 else None
+        if isinstance(answer, dict) and answer.get("stage"):
+            # helper 가 검증 요청의 멈춘 단계를 알렸다(취소면 HTTP 상태). 단계 코드만 넘긴다.
+            raise staged(PermissionError("inspection revoked"), str(answer["stage"]))
+        if answer != {"valid": True}:
+            raise staged(PermissionError("inspection revoked"), "inspect_revoked")
         if time.monotonic() >= deadline:
-            raise TimeoutError("image handler deadline")
+            raise staged(TimeoutError("image handler deadline"), "inspect_deadline")
     finally:
         stop(process)
         for pipe in (process.stdin, process.stdout):
@@ -112,7 +124,7 @@ def check_status(url, token, args, deadline):
 def supervise(url, token, args, deadline, validate):
     request = json.dumps({"url": url, "token": token, "args": args, "parent_pid": os.getpid()}).encode()
     if len(request) > 65536:
-        raise ValueError("request limit")
+        raise staged(ValueError("request limit"), "inspect_request_limit")
     needs_validation = bool(args.get("overview"))
 
     def check():
@@ -135,7 +147,7 @@ def supervise(url, token, args, deadline, validate):
                 while selector.get_map():
                     now = time.monotonic()
                     if now >= deadline:
-                        raise TimeoutError("image handler timeout")
+                        raise staged(TimeoutError("image handler timeout"), "inspect_deadline")
                     if now >= next_check:
                         check()
                         next_check = time.monotonic() + .5
@@ -151,13 +163,13 @@ def supervise(url, token, args, deadline, validate):
                             if not chunk:
                                 selector.unregister(process.stdout)
                             elif len(output) + len(chunk) > MAX_OUTPUT:
-                                raise ValueError("helper output limit")
+                                raise staged(ValueError("helper output limit"), "inspect_helper_output_limit")
                             else:
                                 output.extend(chunk)
                                 if not received and len(output) >= 4:
                                     length = struct.unpack("!I", output[:4])[0]
                                     if length > 65536:
-                                        raise ValueError("helper metadata limit")
+                                        raise staged(ValueError("helper metadata limit"), "inspect_helper_metadata_limit")
                                     if len(output) >= 4 + length:
                                         first = json.loads(output[4:4 + length])
                                         received = True
@@ -168,16 +180,18 @@ def supervise(url, token, args, deadline, validate):
             process.wait(timeout=max(.001, deadline - time.monotonic()))
             check()
             if time.monotonic() >= deadline:
-                raise TimeoutError("image handler deadline")
+                raise staged(TimeoutError("image handler deadline"), "inspect_deadline")
             if process.returncode or len(output) < 4:
-                raise ValueError("helper failed")
+                # stderr 는 버린다. 예외 글에 원격 응답이 섞일 수 있어 종료 코드만 단계로 남긴다.
+                raise staged(ValueError("helper failed"), "inspect_helper_exit_%d" % process.returncode
+                             if process.returncode else "inspect_helper_no_output")
             length = struct.unpack("!I", output[:4])[0]
             if length > 65536 or len(output) < 4 + length:
-                raise ValueError("helper metadata limit")
+                raise staged(ValueError("helper metadata limit"), "inspect_helper_metadata_limit")
             metadata = json.loads(output[4:4 + length])
             body = bytes(output[4 + length:])
             if len(body) > 10 * 1024 * 1024:
-                raise ValueError("PNG limit")
+                raise staged(ValueError("PNG limit"), "inspect_result_limit")
             return metadata, body
         finally:
             stop(process)

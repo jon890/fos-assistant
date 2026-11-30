@@ -14,6 +14,7 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.user.application.port.FirstSignInListener;
 import com.bifos.assistant.user.domain.AppUser;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -33,6 +34,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * {@link AgentPendingToolsets} 가 요청 밖에서 다시 켠다(ADR-20261119 / image-gen-defaults).
  */
 @Service
+@Order(0)
 @RequiredArgsConstructor
 public class FirstAgentCreator implements FirstSignInListener {
 

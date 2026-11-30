@@ -53,15 +53,22 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
     private final Map<String, AcpUnit> units = new ConcurrentHashMap<>();
     private final Map<String, AcpRun> runs = new LinkedHashMap<>();
     private final ReentrantLock starting = new ReentrantLock();
+    private final AcpUsageLedger ledger;
 
 
-    protected AcpAgentRuntime(
-        RuntimeKind kind, AcpProperties properties, AcpLauncher launcher, BackgroundTasks tasks, JsonMapper mapper) {
+    /**
+     * @param ledger prompt 의 답에 사용량을 넣지 않는 런타임의 사용량 기록. 없는 런타임이면 null 이고, 답에도 없으면 토큰을 주지
+     * 않는 것으로 적는다
+     */
+    AcpAgentRuntime(
+        RuntimeKind kind, AcpProperties properties, AcpLauncher launcher, BackgroundTasks tasks, JsonMapper mapper,
+        AcpUsageLedger ledger) {
         this.kind = kind;
         this.properties = properties;
         this.launcher = launcher;
         this.tasks = tasks;
         this.mapper = mapper;
+        this.ledger = ledger;
     }
 
 
@@ -107,14 +114,17 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
         String unitName = command.target().unit();
         AcpUnit unit = unitOf(launch, unitName);
         if (!command.images().isEmpty() && !unit.acceptsImages()) {
-            AcpRun refused = new AcpRun(runId, null, false, runtime);
+            AcpRun refused = new AcpRun(runId, null, false, runtime, null);
             refused.fail(RunResult.IMAGE_UNSUPPORTED, "the runtime does not accept image input");
             return refused;
         }
         String sent = command.sessionId();
         AcpSession session = unit.session(
             sent != null && sent.startsWith(RunCommand.RUNTIME_SESSION_PREFIX) ? sent.substring(RunCommand.RUNTIME_SESSION_PREFIX.length()) : null, unitName);
-        AcpRun run = new AcpRun(runId, RunCommand.RUNTIME_SESSION_PREFIX + session.id(), session.lost(), runtime);
+        long mark = ledger == null ? 0 : ledger.mark(unitName);
+        AcpRun run = new AcpRun(
+            runId, RunCommand.RUNTIME_SESSION_PREFIX + session.id(), session.lost(), runtime,
+            ledger == null ? null : () -> ledger.read(unitName, mark, session.id()));
         unit.prompt(run, session.id(), command);
         return run;
     }

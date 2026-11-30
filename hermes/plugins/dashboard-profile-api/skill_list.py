@@ -3,7 +3,7 @@
 import asyncio
 import json
 
-from .common import logger
+from .common import _failure_kind, logger
 from .connector_guard import _strict_json
 from .connector_manifest import _connector_manifest
 from .connector_schema import CONNECTOR_STATE
@@ -35,8 +35,8 @@ async def _with_skill_owners(profile, response):
 
     try:
         owners = await asyncio.to_thread(_skill_owners, profile)
-    except Exception:
-        logger.warning("dashboard-profile-api: 스킬 설치 출처를 읽지 못했다")
+    except Exception as error:
+        logger.warning("dashboard-profile-api: 스킬 설치 출처를 읽지 못했다: %s", _failure_kind(error))
         return response
     if not owners:
         return response
@@ -52,8 +52,8 @@ async def _with_skill_owners(profile, response):
         headers = dict(response.headers)
         headers.pop("content-length", None)
         return JSONResponse(payload, headers=headers)
-    except (ValueError, TypeError):
-        logger.warning("dashboard-profile-api: 스킬 목록에 설치 출처를 더하지 못했다")
+    except (ValueError, TypeError) as error:
+        logger.warning("dashboard-profile-api: 스킬 목록에 설치 출처를 더하지 못했다: %s", _failure_kind(error))
 
         async def original_body():
             yield raw

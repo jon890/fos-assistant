@@ -32,6 +32,9 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 class ProactiveCheckResults {
+    /** 아침 브리핑이 고를 것이 없을 때 답하는 표시다. 예약 작업의 「보고할 것 없음」 과 같은 글이다. */
+    static final String SILENT = "[SILENT]";
+
     private final CurrentUser owner;
     private final ProactiveCheck check;
     private final EventBatch event;
@@ -142,6 +145,21 @@ class ProactiveCheckResults {
         notifyCount = event == null ? 0 : notifiable(judged, event);
         pendingReport = deps.reportFactory().create(block, judged, problems, executionId);
         return new CheckAnswer(deps.renderer().render(block, judged, pendingReport), false, false);
+    }
+
+
+    /**
+     * 아침 브리핑의 답이다. 결과 블록을 읽지 않고 답을 그대로 보통 답 하나로 남긴다. 앞뒤 공백을 뗀 답이 {@link #SILENT} 와 같거나 비면
+     * 대화와 알림을 남기지 않는다(spec DECISION42).
+     */
+    CheckAnswer briefingAnswer(String output) {
+        String answer = output == null ? "" : output.strip();
+        if (answer.isEmpty() || SILENT.equals(answer)) {
+            outcome = CheckOutcome.NOTHING_NEW;
+            return new CheckAnswer("", false, true);
+        }
+        outcome = CheckOutcome.FINDINGS;
+        return new CheckAnswer(output, false, false);
     }
 
 
