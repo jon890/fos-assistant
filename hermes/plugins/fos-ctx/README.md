@@ -71,6 +71,13 @@ native 지원이 없어 요약만 모델에 남으면 판독 실패를 알리도
 실패는 JSON `error` 문자열이다. 서버 422의 `ATTACHMENT_INSPECTION_LIMIT`과 helper의 `region_required`는 개요나 원본 영역으로
 사진별 3회 안에서 다시 조회하게 하고 손상·형식 불지원·다른 거절·timeout은 실패로 알린다.
 인자가 틀린 호출은 `code` 가 `invalid_args` 이고 인자를 고쳐 다시 부르라는 다음 방법을 준다.
+원본을 받지 못한 실패는 `code` 가 `original_unavailable` 이고, 맨 위 `error_type` 에 멈춘 단계 코드를 넣는다. 1.21.0 부터다.
+같은 코드를 경고 한 줄로 남긴다. 실행 기록이 그 칸을 오류 종류로 읽는다(아래 「도구 기록을 보낸다」).
+단계 코드는 `inspect_no_context`, `inspect_token_missing`, `inspect_url_invalid`, `inspect_bad_mime`, `inspect_bad_size` 처럼
+`inspect_` 로 시작하고, helper 쪽은 `inspect_helper_http_<상태>`, `inspect_helper_bad_magic`, `inspect_helper_exit_<종료 코드>` 처럼
+상태 숫자와 종류만 담는다. 목록은 `attachment_inspect.py`, `image_runtime.py`, `image_helper.py` 가 갖는다.
+helper 의 stderr 는 버린다. traceback 에 원격 응답 글이 섞일 수 있어, 멈춘 단계는 helper 가 결과의 `stage` 칸으로 알린다.
+hook 이 서명 전에 막은 호출은 모델에게 정해 둔 글만 주고 단계 코드는 경고에만 남긴다.
 사진별 3회, 같은 호출 2회, 실행 전체 90회까지이며 30장 모두 전체·영역 조회를 할 수 있다.
 
 근거는 [ADR-20261010 / attachment-inspect](../../../docs/adr/ADR-20261010-attachment-inspect.md)다.
@@ -371,8 +378,9 @@ key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 
 
 | 도구 | 읽는 칸 |
 | --- | --- |
-| 등록 도구(Hermes 내장, fos-ctx 의 상품 페이지 읽기 등) | 결과의 맨 위 `error_type` |
+| 등록 도구(Hermes 내장, fos-ctx 의 상품 페이지 읽기와 첨부 원본 조회 등) | 결과의 맨 위 `error_type` |
 | Control Plane MCP 도구(`mcp__fos_assistant__`) | 결과의 `error` 가 JSON 객체 글이면 그 `code`. 맡기기 실패(`BUSY` 등)가 이 꼴이다. 도구 판정처럼 이름 대응 파일을 먼저 보고, 그 파일의 플러그인 서버가 낸 도구이거나 파일을 읽지 못하면 읽지 않는다 |
+| 플러그인 도구(이름 대응 파일의 서버가 낸 MCP 도구) | 1.21.0 부터다. 결과의 `error` 글(JSON, `<external-data>` 로 감쌌으면 그 안쪽)의 `code`, 없으면 `error.code`. 이름 대응의 그 서버 항목 `errors` 에 있는 코드일 때만 쓴다. 그 칸이 없는 옛 대응 파일이면 읽지 않는다 |
 | 그 밖의 MCP 도구와 Hermes 연결 도구(`connectors__`) | 읽지 않는다. 외부 서비스의 글이고 오류 종류는 Control Plane 이 가리지 않는다 |
 
 Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `post_tool_call` 을 부른다. 상품 페이지 읽기의 실패 글은 fos-ctx 가 쓴 글이라 감싸지 않는다. 감싸면 Hermes 가 결과를 JSON 으로 읽지 못해 오류 글이 일반 실패 표시(`error`)로 바뀐다.
