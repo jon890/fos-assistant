@@ -1,18 +1,17 @@
-# One family user's Hermes profile.
+# 사용자 한 사람의 Hermes profile 이다.
 #
-# The mcp_servers.fos-assistant.url value below is a placeholder. `hermes/bundle.sh --mcp-url` fills
-# it in when it builds the install bundle.
+# 아래 mcp_servers.fos-assistant.url 값은 자리만 잡아 둔 값이다. `hermes/bundle.sh --mcp-url` 이
+# 설치 묶음을 만들 때 채운다.
 #
-# The user's own AI credential is NOT written here. It goes into this profile's .env via
-# `hermes -p <user> config set ...`, and ${VAR} below resolves against that .env only, so no
-# other profile can see it.
+# 사용자 본인의 AI 자격 증명은 여기에 적지 않는다. `hermes -p <user> config set ...` 으로 이
+# profile 의 .env 에 넣고, 아래 ${VAR} 는 그 .env 에서만 풀리므로 다른 profile 은 보지 못한다.
 model:
   default: __MODEL__
   provider: __PROVIDER__
 
 providers: {}
 
-# Empty on purpose. A failing turn must not slide onto another model or another credential.
+# 일부러 비워 둔다. 실패한 차례가 다른 모델이나 다른 자격 증명으로 넘어가면 안 된다.
 fallback_providers: []
 credential_pool_strategies: {}
 
@@ -25,31 +24,30 @@ platforms:
   api_server:
     enabled: false
 
-# An allowlist, not a switch. Hermes treats an explicit list of MCP server names on a platform as
-# the only servers that platform may use; every other registered server is dropped. The bare
-# sentinel "no_mcp" would block ALL of them, including the Control Plane MCP server, so the
-# agent could see the memory index and never read an entry's body. Listing the one server we want
-# keeps that boundary without breaking memory_read. Removing this key entirely is NOT the same: it
-# would also hand the profile the platform's native toolsets.
-# delegation is listed so the agent can hand work to a subagent. A child inherits this list with
-# memory stripped, so it never gets a tool the parent lacks. Only a child spawned as orchestrator
-# keeps delegation, and delegation.max_spawn_depth bounds how deep that goes.
+# 켜고 끄는 값이 아니라 허용 목록이다. 플랫폼에 MCP 서버 이름을 목록으로 적으면 Hermes 는 그
+# 서버만 그 플랫폼에서 쓰게 하고, 등록된 다른 서버는 모두 뺀다. "no_mcp" 하나만 적으면 Control
+# Plane MCP 서버까지 모두 막혀, 에이전트가 memory 목록은 보면서 항목 본문은 읽지 못한다. 원하는
+# 서버 하나만 적으면 그 경계를 지키면서 memory_read 도 동작한다. 이 키를 아예 지우는 것은 같지
+# 않다. 그러면 플랫폼의 기본 toolset 까지 profile 에 넘어간다.
+# delegation 은 에이전트가 하위 에이전트에게 일을 넘기도록 적는다. 자식은 memory 를 뺀 이 목록을
+# 물려받으므로 부모에게 없는 도구를 얻지 못한다. orchestrator 로 띄운 자식만 delegation 을
+# 유지하고, 얼마나 깊이 내려가는지는 delegation.max_spawn_depth 가 정한다.
 platform_toolsets:
   api_server:
     - delegation
     - fos-assistant
     - fos-attachments
 
-# Hermes turns on every plugin toolset that is missing from this record, whatever the allowlist says.
-# fos-product-page reads web pages, so it must stay off until the Control Plane turns on web for this
-# profile; listing it here makes the allowlist above decide. The Control Plane lists it only with web.
+# Hermes 는 이 기록에 없는 plugin toolset 을 허용 목록과 상관없이 모두 켠다.
+# fos-product-page 는 웹 페이지를 읽으므로 Control Plane 이 이 profile 에 web 을 켜기 전까지 꺼져
+# 있어야 한다. 여기 적어 두면 위 허용 목록이 정한다. Control Plane 은 web 과 함께일 때만 이것을 넣는다.
 known_plugin_toolsets:
   api_server:
     - fos-product-page
 
 agent:
-  # The Control Plane decides what the agent may know and may do. Toolsets that reach the host,
-  # other services, or a second memory store stay off until a deliberate decision turns them on.
+  # 에이전트가 무엇을 알고 무엇을 할 수 있는지는 Control Plane 이 정한다. 호스트나 다른 서비스,
+  # 두 번째 memory 저장소에 닿는 toolset 은 따로 결정해 켜기 전까지 꺼 둔다.
   disabled_toolsets:
     - a2a
     - bfl
@@ -75,37 +73,34 @@ agent:
   browser_control:
     enabled: false
 
-# Web search and page extraction for the `web` toolset (docs/features/answer-quality.md in the
-# fos-assistant repository, section 「검색 서비스」).
-#   search_backend / extract_backend stay unset on purpose: Hermes then picks a keyed backend when a
-#   key is set and a keyless free tier otherwise. Measured 2026-11-18: openai-native produced 0 of
-#   17 answers with source links versus 13 of 17 for the automatic choice.
-#   Keyed backends, in Hermes' automatic order: TAVILY_API_KEY, PERPLEXITY_API_KEY, EXA_API_KEY,
-#   PARALLEL_API_KEY, KEENABLE_API_KEY, FIRECRAWL_API_KEY. A key is read from the profile's .env or
-#   from the administrator-managed .env that Hermes applies to every profile; never put it here.
-#   keyless_rescue: when a keyed call fails (rate limit 429 included), serve that one call from the
-#   keyless free tier. The next call tries the keyed backend again.
-#   extract_timeout: seconds one web_extract dispatch may take (Hermes default 120). A slow page
-#   then fails within 45 seconds and the agent reads another source instead of stalling the answer
-#   for two minutes. 20 seconds was too short: over 7 days, 6 of 23 failed web_extract calls were
-#   that timeout (2026-11-30). It caps the
-#   first backend only: with a keyed backend, a timed-out call goes on to the keyless retry above,
-#   which has no cap of its own. Without a key the keyless tier is the first backend, so the cap
-#   covers the whole call.
+# `web` toolset 의 웹 검색과 페이지 본문 읽기다(fos-assistant 저장소의
+# docs/features/answer-quality.md 「검색 서비스」 절).
+#   search_backend / extract_backend 는 일부러 비워 둔다. 그러면 Hermes 가 key 가 있으면 key 서비스를,
+#   없으면 key 없는 무료 등급을 고른다. 2026-11-18 측정에서 openai-native 는 답 17개 중 0개, 자동
+#   선택은 13개에 출처 링크가 붙었다.
+#   Hermes 가 자동으로 고르는 key 서비스 순서: TAVILY_API_KEY, PERPLEXITY_API_KEY, EXA_API_KEY,
+#   PARALLEL_API_KEY, KEENABLE_API_KEY, FIRECRAWL_API_KEY. key 는 profile 의 .env 나 Hermes 가 모든
+#   profile 에 적용하는 관리용 .env 에서 읽는다. 여기에는 넣지 않는다.
+#   keyless_rescue: key 로 부른 호출이 실패하면(429 한도 포함) 그 호출 하나만 key 없는 무료 등급으로
+#   처리한다. 다음 호출은 다시 key 서비스부터 해 본다.
+#   extract_timeout: web_extract 한 번이 쓸 수 있는 초(Hermes 기본 120). 느린 페이지는 45초 안에
+#   실패로 돌아오고, 에이전트는 답을 2분 붙잡지 않고 다른 출처를 읽는다. 처음 정한 20초는 짧았다.
+#   지난 7일 web_extract 실패 23건 중 6건이 그 시간 초과였다(2026-11-30).
+#   이 제한은 첫 서비스에만 걸린다. key 서비스를 쓰면 시간 초과된 호출이 위의 무료 등급 다시 해 보기로
+#   넘어가고, 그쪽에는 제한이 없다. key 가 없으면 무료 등급이 첫 서비스라 호출 전체가 제한 안에 든다.
 web:
   keyless_rescue: true
   extract_timeout: 45
 
-# Memory lives in the Control Plane database, which injects what the caller may see as
-# per-run instructions. See ADR-003 in the fos-assistant repository.
+# Memory 는 Control Plane 데이터베이스에 있고, Control Plane 이 요청자가 볼 수 있는 것을 실행마다
+# 지침으로 넣는다. fos-assistant 저장소의 ADR-003 을 본다.
 memory:
   provider: none
   enabled: false
 
-# The Control Plane MCP server. The header keeps only the ${VAR} reference: the token is issued per
-# profile and lands in this profile's .env, either from the Control Plane over PUT /api/env or from
-# the operations repository's registration script. Without it the server answers 401 and the agent
-# sees no Control Plane tool.
+# Control Plane MCP 서버다. 헤더에는 ${VAR} 참조만 둔다. token 은 profile 마다 발급되고, Control
+# Plane 이 PUT /api/env 로 넣거나 운영 저장소의 등록 스크립트가 이 profile 의 .env 에 넣는다. 없으면
+# 서버가 401 로 답하고 에이전트는 Control Plane 도구를 보지 못한다.
 mcp_servers:
   fos-assistant:
     url: __FOS_ASSISTANT_MCP_URL__
@@ -113,9 +108,9 @@ mcp_servers:
       Authorization: Bearer ${MCP_FOS_ASSISTANT_API_KEY}
     enabled: true
 
-# fos-ctx signs every Control Plane MCP call with the token above. Its files have to sit under this
-# profile's plugins/ as well; the dashboard plugin copies them there, the operations repository's
-# registration script does it for a profile made by hand.
+# fos-ctx 는 Control Plane MCP 호출마다 위 token 으로 서명한다. 그 파일도 이 profile 의 plugins/
+# 아래에 있어야 한다. dashboard plugin 이 그곳에 복사하고, 직접 만든 profile 은 운영 저장소의 등록
+# 스크립트가 복사한다.
 plugins:
   enabled:
     - fos-ctx
