@@ -8,7 +8,7 @@ import {
   isTargetRole,
   norm,
 } from "../policy.ts";
-const UA = "Mozilla/5.0 (fos-agents position recommender)";
+const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 // Wanted의 개발 전체 직군이다. 백엔드와 AI Platform 후보는 후속 역할 경계에서 선별한다.
 const WANTED_DEVELOPMENT_JOB_GROUP_ID = 518;
 
