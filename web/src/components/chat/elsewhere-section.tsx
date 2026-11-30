@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Notice } from "@/components/ui/notice";
 import type { Handoff } from "@/lib/handoff";
 import { closeHandoff, readHandoffs } from "@/lib/handoff-api";
@@ -16,7 +16,7 @@ const NONE = () => undefined;
  * 그린다. 동작은 `docs/features/single-chat-ui/design.md` 의 「위 막대 한 줄(PR1)」 아래 옆 패널 표가 갖는다.
  *
  * <p>승인과 거절은 그 대화의 승인 API 를 그대로 부른다. 넘기기는 「그만할래요」 만 두고 닫기 API 를 `STOP` 으로 부르며 글을 보내지 않는다.
- * 처리하면 `onChanged` 로 기본 대화의 카드 목록을 다시 읽어 수와 절을 맞춘다. 보관함 대화의 새 승인은 패널을 저절로 열지 않는다.
+ * 승인, 거절, 닫기가 성공하면 `onChanged` 로 기본 대화의 카드 목록을 다시 읽어 수와 절을 맞춘다. 보관함 대화의 새 승인은 패널을 저절로 열지 않는다.
  */
 export function ElsewhereSection({
   lines,
@@ -39,7 +39,8 @@ export function ElsewhereSection({
       </h3>
       {lines.map((line) => (
         <ElsewhereConversation
-          key={line.conversationId}
+          // 기본 대화가 다시 읽어 수가 바뀌면(다른 대화의 새 승인, 알림 사건) 그 대화의 카드를 다시 읽는다.
+          key={`${line.conversationId}:${line.approvals}:${line.handoffs}`}
           line={line}
           refreshKey={refreshKey}
           onChanged={onChanged}
@@ -62,6 +63,7 @@ function ElsewhereConversation({
     conversationId: line.conversationId,
     refreshKey,
     onFresh: NONE,
+    onChanged,
   });
   const [handoffs, setHandoffs] = useState<Handoff[]>([]);
   const [reloads, setReloads] = useState(0);
@@ -76,14 +78,6 @@ function ElsewhereConversation({
       stale = true;
     };
   }, [line.conversationId, refreshKey, reloads]);
-
-  // 승인 카드가 승인이나 거절로 줄면 기본 대화의 카드 목록을 다시 읽는다. 처음 읽은 수는 바뀐 것으로 보지 않는다.
-  const seen = useRef<number | null>(null);
-  useEffect(() => {
-    if (!approvals.ready) return;
-    if (seen.current !== null && approvals.count < seen.current) onChanged();
-    seen.current = approvals.count;
-  }, [approvals.ready, approvals.count, onChanged]);
 
   async function stop(handoff: Handoff) {
     setError(null);

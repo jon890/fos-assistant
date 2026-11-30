@@ -8,6 +8,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
+import { NOTIFICATIONS_CHANGED_EVENT } from "@/components/notification/notifications-provider";
 import { readTasks } from "@/lib/handoff-api";
 import {
   taskActive,
@@ -60,8 +61,14 @@ export function useConversationTasks(
       reopened.current = true;
       setTicks((count) => count + 1);
     };
+    // 다른 대화에 새 승인이나 넘기기가 생기면 그 알림 사건으로 기본 대화의 `elsewhere` 를 다시 읽는다.
+    const onNotification = () => setTicks((count) => count + 1);
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, onNotification);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, onNotification);
+    };
   }, []);
 
   useEffect(() => {
