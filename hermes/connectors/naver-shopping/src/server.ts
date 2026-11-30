@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { PROXY_ENVIRONMENT_KEYS } from "./cdp.ts";
-import { guard } from "./errors.ts";
+import { diagnosticCode, guard, logDiagnostic } from "./errors.ts";
 import { checkLogin, type Env } from "./session.ts";
 import {
   productDetail,
@@ -49,7 +49,7 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
-    () => guard(() => checkLogin(env)),
+    () => guard("check_shopping_login", () => checkLogin(env)),
   );
   server.registerTool(
     "search_products",
@@ -61,7 +61,7 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
       },
       annotations: { readOnlyHint: true },
     },
-    ({ query, sort }) => guard(() => searchProducts(env, query, deps, sort)),
+    ({ query, sort }) => guard("search_products", () => searchProducts(env, query, deps, sort)),
   );
   server.registerTool(
     "get_product_detail",
@@ -70,7 +70,7 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
       inputSchema: { url: z.string().min(1).max(URL_MAX) },
       annotations: { readOnlyHint: true },
     },
-    ({ url }) => guard(() => productDetail(env, url, deps)),
+    ({ url }) => guard("get_product_detail", () => productDetail(env, url, deps)),
   );
   server.registerTool(
     "prepare_checkout",
@@ -87,7 +87,7 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
       },
       annotations: { readOnlyHint: true },
     },
-    (request) => guard(() => prepareCheckout(env, request, deps?.checkout)),
+    (request) => guard("prepare_checkout", () => prepareCheckout(env, request, deps?.checkout)),
   );
   server.registerTool(
     ORDER_CHECK_TOOL,
@@ -104,7 +104,7 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
       annotations: { readOnlyHint: true },
     },
     ({ _fos_payment }) =>
-      guard(() => checkOrder(env, _fos_payment, deps?.orders)),
+      guard(ORDER_CHECK_TOOL, () => checkOrder(env, _fos_payment, deps?.orders)),
   );
   server.registerTool(
     CHECKOUT_TOOL,
@@ -123,7 +123,7 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
         idempotentHint: false,
       },
     },
-    (input) => guard(() => fillCheckout(env, authority, input, deps?.fill)),
+    (input) => guard(CHECKOUT_TOOL, () => fillCheckout(env, authority, input, deps?.fill)),
   );
   return server;
 }
@@ -152,8 +152,10 @@ async function runServer() {
 if (import.meta.main) {
   try {
     await runServer();
-  } catch {
+  } catch (error) {
+    // 고정 코드 줄 뒤에 예외 종류만 진단 줄로 더한다. 예외 메시지와 환경 값은 쓰지 않는다.
     process.stderr.write("NAVER_SHOPPING_MCP_START_FAILED\n");
+    logDiagnostic("server", "start", [], diagnosticCode(error));
     process.exitCode = 2;
   }
 }
