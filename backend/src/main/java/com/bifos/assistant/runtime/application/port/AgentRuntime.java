@@ -112,6 +112,17 @@ public interface AgentRuntime {
     }
 
 
+    /**
+     * 그 세션 번호로 이 런타임의 세션을 이어 갈 수 있는가. 거짓이면 부르는 쪽이 새 세션 번호를 정해 보낸다.
+     *
+     * <p>다른 런타임이 내준 번호를 받으면 그 번호를 그대로 결과로 돌려주는 구현이 거짓으로 답한다. 그대로 두면 런타임을 바꿨다가
+     * 되돌렸을 때 옛 세션이 이어진다. 모르는 번호를 받으면 스스로 새 세션을 여는 구현은 기본대로 참이다.
+     */
+    default boolean continuesSession(String sessionId) {
+        return true;
+    }
+
+
     /** 하위 에이전트 session 의 사용량을 읽는다. 읽지 못했거나 하위 에이전트가 없는 구현이면 null 이다. */
     default SubagentSessionUsage readSubagentUsage(RuntimeTarget target, String sessionId) {
         return null;

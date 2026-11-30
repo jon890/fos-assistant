@@ -2,16 +2,12 @@
 
 import {
   useCallback,
-  useEffect,
   useMemo,
-  useRef,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
 } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { HANDOFF_ENTRY_OPEN, TODO_ENTRY_PARAM } from "@/lib/notification";
 import { activeAsk, todoLabel } from "@/lib/todo";
 import {
   attentionNoticeText,
@@ -25,13 +21,16 @@ import { visibleTurns } from "./visible-turns";
 import { AskCard } from "./ask-card";
 import type { SidePanelTarget } from "./conversation-session-types";
 import type { Turn } from "./message-types";
-import { TodoPanel, type TodoTab } from "./todo-panel";
+import { TodoPanel } from "./todo-panel";
+import { useTodoPanelControl } from "./use-todo-panel-control";
 import { useConversationHandoffs } from "./use-conversation-handoffs";
 import { AgentBrowser, useAgentBrowserButton } from "./agent-browser";
 import type { ActivityState } from "./activity/activity-state";
 import { TaskCardView, type TaskCardActions } from "./task-card";
 import { scrollToTask, taskStopActions } from "./task-stop-actions";
 import { useConversationTasks } from "./use-conversation-tasks";
+import { ElsewhereSection } from "./elsewhere-section";
+import { useRoomFollowUps } from "./use-room-follow-ups";
 
 /**
  * 맡긴 일 카드와, 어느 맡긴 일에도 딸리지 않은 묻는 카드, 화면 넘기기, 승인을 옆 패널의 「맡긴 일」 탭에 모으고 입력창 위에
@@ -52,7 +51,7 @@ export function useConversationTodo({
   selectedVersions,
   sending,
   activity,
-  readOnly = false,
+  conversation,
   taskRefresh,
   setDraft,
   onVersionChange,
@@ -67,8 +66,8 @@ export function useConversationTodo({
   selectedVersions: Record<number, number>;
   sending: boolean;
   activity: ActivityState | null;
-  /** 이어 쓸 수 없는 대화다. 고른 답이 메시지로 나가지 못하므로 질문 카드를 그리지 않는다(스펙 assistant-hub REQ5) */
-  readOnly?: boolean;
+  /** 이어 쓸 수 없는 대화(`writable` 거짓)면 고른 답이 메시지로 나가지 못하므로 질문 카드를 그리지 않는다(스펙 assistant-hub REQ5). 기본 대화(`ROOM`)면 「할 일」 절을 둔다 */
+  conversation?: { writable?: boolean; purpose?: string };
   /**
    * 맡긴 일 카드를 다시 읽게 하는 값이다. 맡긴 줄의 상태, 답이 끝난 것, 맡긴 실행의 도구 사건과 중간 안내(`taskPulse`)가 바꾼다.
    * 30초가 되는 순간은 카드 목록의 `recheckAt` 이 맡는다
@@ -81,11 +80,6 @@ export function useConversationTodo({
   /** 지금 도는 turn 의 실행 번호다. 아직 저장되지 않은 답 아래에도 카드를 그린다 */
   liveExecutionId: number | null;
 }) {
-  const searchParams = useSearchParams();
-  const entry = searchParams.get(TODO_ENTRY_PARAM) === HANDOFF_ENTRY_OPEN;
-  const router = useRouter();
-  const pathname = usePathname();
-
   const openTodo = useCallback(
     () =>
       setPanelTarget((previous) => ({
@@ -123,6 +117,12 @@ export function useConversationTodo({
     if (sending && liveExecutionId !== null) ids.add(liveExecutionId);
     return ids;
   }, [turns, selectedVersions, sending, liveExecutionId]);
+  const followUps = useRoomFollowUps({
+    conversationId,
+    room: conversation?.purpose === "ROOM",
+    refreshKey: `${refreshKey}:${taskRefresh}`,
+    shownAnswers,
+  });
   const attachedApprovals = useMemo(
     () =>
       new Set(
@@ -152,7 +152,10 @@ export function useConversationTodo({
     executing: approvals.executing,
     setPanelTarget,
   });
-  const ask = readOnly ? null : activeAsk(turns, selectedVersions, sending);
+  const ask =
+    conversation?.writable === false
+      ? null
+      : activeAsk(turns, selectedVersions, sending);
   const activeTasks = tasks.cards.filter(taskActive);
   // 숨은 답의 카드에 딸린 승인은 패널에 따로 보이지만 그 맡긴 일은 이미 한 건으로 셌다. 두 번 세지 않는다.
   const hiddenCardApprovals = activeTasks
@@ -162,11 +165,17 @@ export function useConversationTodo({
     activeTasks.length +
     Math.max(approvals.count - hiddenCardApprovals, 0) +
     handoffs.count +
+    tasks.elsewhere.reduce(
+      (sum, line) => sum + line.approvals + line.handoffs,
+      0,
+    ) +
     (ask ? 1 : 0);
   const hasContent =
     activeTasks.length > 0 ||
     approvals.view !== null ||
     handoffs.count > 0 ||
+    tasks.elsewhere.length > 0 ||
+    followUps.panelCount > 0 ||
     ask !== null;
   const taskActions: TaskCardActions = {
     ...taskStopActions({
@@ -233,50 +242,12 @@ export function useConversationTodo({
     );
   };
 
-  // 승인 알림에서 들어왔다. 승인 줄을 처음 성공해 읽은 뒤 보일 것이 있으면 「할 일」 탭을 연다.
-  useEffect(() => {
-    if (!entry || !approvals.ready) return;
-    if (hasContent) openTodo();
-    // 경로는 그대로라 대화 화면이 다시 만들어지지 않는다. 다른 검색어는 둔다.
-    const rest = new URLSearchParams(searchParams.toString());
-    rest.delete(TODO_ENTRY_PARAM);
-    const query = rest.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname);
-  }, [
-    entry,
-    approvals.ready,
+  const changeTab = useTodoPanelControl({
+    ready: approvals.ready,
     hasContent,
     openTodo,
-    router,
-    pathname,
-    searchParams,
-  ]);
-
-  // 「할 일」 탭을 보는 중에 카드가 모두 사라졌다. 빈 패널이 대화를 덮지 않게 닫는다.
-  const hadContent = useRef(hasContent);
-  useEffect(() => {
-    const had = hadContent.current;
-    hadContent.current = hasContent;
-    if (!had || hasContent) return;
-    setPanelTarget((previous) =>
-      previous?.kind === "todo" && previous.tab === "todo" ? null : previous,
-    );
-  }, [hasContent, setPanelTarget]);
-
-  function changeTab(tab: TodoTab) {
-    setPanelTarget((previous) => {
-      if (previous?.kind === "agent-browser")
-        return tab === "todo"
-          ? { kind: "todo", tab: "todo", handoff: null }
-          : previous;
-      if (previous?.kind !== "todo") return previous;
-      if (tab === "browser")
-        return previous.handoff
-          ? { kind: "todo", tab: "browser", handoff: previous.handoff }
-          : previous;
-      return { kind: "todo", tab: "todo", handoff: previous.handoff };
-    });
-  }
+    setPanelTarget,
+  });
 
   const todo = (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
@@ -301,6 +272,12 @@ export function useConversationTodo({
       ))}
       {handoffs.cards}
       {approvals.view}
+      <ElsewhereSection
+        lines={tasks.elsewhere}
+        refreshKey={refreshKey}
+        onChanged={tasks.reload}
+      />
+      {followUps.section}
       {hasContent ? null : (
         <p className="py-8 text-center text-sm text-muted-foreground">
           지금 할 일이 없어요
@@ -314,23 +291,25 @@ export function useConversationTodo({
     const mine = tasks.cards.filter(
       (card) => card.answerExecutionId === executionId,
     );
-    if (mine.length === 0) return null;
-    return mine.map((card) => (
-      <TaskCardView
-        key={card.taskId}
-        card={card}
-        actions={taskActions}
-        renderApproval={approvals.renderAttached}
-      />
-    ));
+    const followUpCards = followUps.forAnswer(executionId);
+    if (mine.length === 0 && followUpCards.length === 0) return null;
+    return [
+      ...mine.map((card) => (
+        <TaskCardView
+          key={card.taskId}
+          card={card}
+          actions={taskActions}
+          renderApproval={approvals.renderAttached}
+        />
+      )),
+      ...followUpCards,
+    ];
   };
 
   const first = tasks.firstNeeding;
   return {
     tasksFor,
-    tasksVersion: tasks.cards
-      .map((card) => `${card.taskId}:${card.state}`)
-      .join(","),
+    tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}`,
     notice:
       tasks.notice > 0 && first ? (
         <div className="px-1">

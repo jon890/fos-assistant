@@ -144,7 +144,8 @@ class ProactiveScheduleServiceTest {
                 10,
                 Duration.ofMinutes(15),
                 48,
-                ZoneOffset.UTC.getId()),
+                ZoneOffset.UTC.getId(),
+                true),
             Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC));
     }
 }

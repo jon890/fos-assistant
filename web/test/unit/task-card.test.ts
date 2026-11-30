@@ -35,11 +35,44 @@ test("카드 목록은 계약대로 읽고 모양이 틀린 카드는 버리며 
   assert.equal(read.cards.length, 1);
   assert.deepEqual(read.cards[0].handoffIds, ["h1"]);
   assert.equal(read.recheckAt, "2026-11-29T00:00:30Z");
-  assert.deepEqual(safeTaskCards(null), { cards: [], recheckAt: null });
+  assert.deepEqual(safeTaskCards(null), {
+    cards: [],
+    recheckAt: null,
+    elsewhere: [],
+  });
   assert.deepEqual(
     warn.mock.calls.map((call) => call.arguments[0]),
     [
       "[control-plane] stage=shape path=/api/v1/chat/conversations/:id/tasks dropped=2",
+    ],
+  );
+});
+
+test("다른 대화의 기다리는 것은 공개 번호와 제목, 0 이상의 정수 수가 있는 줄만 읽고 버린 수를 남긴다", (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const line = {
+    conversationId: "0190f5b4-0000-7000-8000-0000000000aa",
+    title: "지난 쇼핑",
+    approvals: 2,
+    handoffs: 1,
+  };
+  const read = safeTaskCards({
+    cards: [],
+    recheckAt: null,
+    elsewhere: [
+      line,
+      { ...line, conversationId: "not-a-uuid" },
+      { ...line, approvals: -1 },
+      { ...line, handoffs: 1.5 },
+      { ...line, title: null },
+    ],
+  });
+  assert.deepEqual(read.elsewhere, [line]);
+  assert.deepEqual(safeTaskCards({ cards: [] }).elsewhere, []);
+  assert.deepEqual(
+    warn.mock.calls.map((call) => call.arguments[0]),
+    [
+      "[control-plane] stage=shape path=/api/v1/chat/conversations/:id/tasks dropped=4",
     ],
   );
 });

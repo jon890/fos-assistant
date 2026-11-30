@@ -641,6 +641,8 @@ function startControlPlane(
       ASSISTANT_TESTSUPPORT_ENABLED: "true",
       // 운영은 기본 꺼짐이다. 대역은 steer 검사 입력으로 연 실행만 받으므로 다른 검사의 대기열은 그대로다.
       ASSISTANT_CHAT_STEER_ENABLED: "true",
+      // 관리 화면이 새 런타임을 고를 수 있게 켠다. 런타임 명령은 비워 두어 실제로 띄우지 않는다. 고른 검사는 Hermes 로 되돌린다
+      ASSISTANT_RUNTIME_ACP_ENABLED: "true",
     },
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],

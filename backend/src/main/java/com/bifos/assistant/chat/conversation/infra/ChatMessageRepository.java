@@ -54,6 +54,14 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     List<Long> findReplyMessageIdsOf(@Param("conversationId") Long conversationId);
 
 
+    /** 그 시각 뒤에 그 대화에서 사용자가 답장으로 집은 메시지 번호들이다. 기본 대화의 기억 판정이 지금 session 만 본다. */
+    @Query("""
+            select m.replyMessageId from ChatMessage m
+             where m.conversationId = :conversationId and m.replyMessageId is not null and m.createdAt >= :since
+            """)
+    List<Long> findReplyMessageIdsSince(@Param("conversationId") Long conversationId, @Param("since") Instant since);
+
+
     /** 그 시각까지 그 대화에 저장된 메시지 가운데 그 역할이 아닌 가장 최근 메시지를 읽는다. */
     Optional<ChatMessage> findTopByConversationIdAndRoleNotAndCreatedAtLessThanEqualOrderByIdDesc(
         Long conversationId, MessageRole role, Instant createdAt);
