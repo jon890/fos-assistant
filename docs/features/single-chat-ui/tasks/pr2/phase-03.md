@@ -26,16 +26,16 @@
 
 ## 작업 항목
 
-### 1. `connection/application/SpecialistIntroductions.java`(신규)와 두 `action` 클래스
+### 1. `connection/domain/SpecialistIntroductions.java`(신규)와 두 `action` 클래스
 
 `static String name(String connectorTitle)`, `static AgentIntroduction introduction(String agentName, String connectorTitle)`(그 이름, 「<서비스> 일을 맡아요」, 🤖, 소개 상한을 넘으면 소개 없음). 승인 카드는 이름을 카드 인자에서 받으므로 두 인자 꼴을 지킨다. `ConnectorAttachRequester.specialistName` 과 `ConnectorAttachRunner.introduction` 은 이것을 부른다(테스트가 부르는 이름은 남겨도 된다).
 
-### 2. `connection/application/ConnectorAutoSpecialist.java`(신규)
+### 2. `SpecialistAgentCreator.createIfUnbound`
 
-`AutoSpecialistResult attach(CurrentUser user, String connectorId)`.
+`connection/application` 직하는 클래스 수 상한(25)에 닿아 새 클래스를 두지 않고 만들기를 갖는 `SpecialistAgentCreator` 에 `AutoSpecialistResult createIfUnbound(CurrentUser user, String connectorId)` 를 더한다(design DECISION33). 이름 기본값 `SpecialistIntroductions` 는 값 함수라 `connection/domain` 에 둔다.
 
 1. 사용자와 플러그인마다 JVM 잠금(`ConcurrentHashMap<String, ReentrantLock>` 의 `computeIfAbsent`) 안에서 한다
-2. 잠금 안에서 `ConnectorConnectionService.read(user, connectorId)` 로 연결을 다시 읽는다. `READY` 가 아니면 `SKIPPED`(`NOT_READY`), 바인딩이 하나라도 있으면 `SKIPPED`(`ALREADY_BOUND`) 다. 기본 비서에만 붙은 배포 전 연결도 여기서 건너뛴다
+2. 잠금 안에서 연결과 바인딩을 다시 읽는다. `READY` 가 아니면 `SKIPPED`(`NOT_READY`), 바인딩이 하나라도 있으면 `SKIPPED`(`ALREADY_BOUND`) 다. 기본 비서에만 붙은 배포 전 연결도 여기서 건너뛴다
 3. 카탈로그에서 이름을 찾아 `SpecialistAgentCreator.create` 를 부른다. 성공하면 `ATTACHED` 와 새 에이전트의 번호, 이름이다
 4. `ApiException` 이면 `FAILED` 와 그 오류 코드 이름, 그 밖의 `RuntimeException` 이면 `FAILED`(`CONNECTOR_OPERATION_FAILED`)와 경고 로그다. 연결은 `READY` 그대로다
 
@@ -44,8 +44,8 @@
 ### 3. 응답
 
 - `ConnectionDtos.ConnectionView` 에 `AutoSpecialistView autoSpecialist`(null 이면 Jackson 이 그대로 null 을 낸다)를 끝 칸으로 더한다. `from(ConnectionSnapshot)` 은 null 을 넣고 `from(ConnectionSnapshot, AutoSpecialistResult)` 를 더한다. `AutoSpecialistView(String status, String agentCode, String agentName, String reason)`
-- `ConnectorConnectionController.register`, `check` 는 서비스가 돌려준 뒤 `attach` 를 부르고, `ATTACHED` 면 `connections.read` 로 바인딩을 다시 읽어 응답에 넣는다
-- `ConnectorOAuthController.complete` 는 결과가 `CONNECTED` 이면 `attach` 를 부르고 결과를 버린다. 실패 까닭은 `ConnectorAutoSpecialist` 의 로그에만 남는다. 응답 모양은 바꾸지 않는다(설계 「연결할 때 저절로 붙이기」 의 단추 연결 문단)
+- `ConnectorConnectionController.register`, `check` 는 서비스가 돌려준 뒤 `createIfUnbound` 를 부르고, `ATTACHED` 면 `connections.read` 로 바인딩을 다시 읽어 응답에 넣는다
+- `ConnectorOAuthController.complete` 는 결과가 `CONNECTED` 이면 `createIfUnbound` 를 부르고 결과를 버린다. 실패 까닭은 `ConnectorAutoSpecialist` 의 로그에만 남는다. 응답 모양은 바꾸지 않는다(설계 「연결할 때 저절로 붙이기」 의 단추 연결 문단)
 
 ### 4. 이 phase 를 검증하는 `backend/src/test/java/com/bifos/assistant/connector/ConnectorAutoSpecialistTest.java`(신규)
 
@@ -59,7 +59,7 @@
 - `POST /api/v1/connections/{id}` 로 등록하면 응답의 `autoSpecialist.status` 가 `ATTACHED` 이고 `bindings` 에 새 에이전트가 있다. `POST .../check` 도 같다(`ConnectorConnectionControllerTest` 의 HTTP 준비를 따른다)
 - 등록으로 붙인 뒤 바인딩이 `READY` 가 되면 `GET /api/v1/use-cases` 의 위 묶음에 그 플러그인의 사례가 있다(spec REQ5 의 「그 사례가 위 묶음으로 올라간다」)
 
-`ConnectorOAuthFlowTest` 에 세 사례를 더한다. 단추 연결이 `CONNECTED` 로 끝나면 「<서비스> 담당」 바인딩이 생긴다. 붙이기가 실패해도 결과는 `CONNECTED` 그대로다. `CONNECTED` 가 아니면 에이전트를 만들지 않는다.
+`ConnectorOAuthCompleteAutoSpecialistTest`(컨트롤러 단위)에 사례를 둔다. 단추 연결이 `CONNECTED` 로 끝나면 「<서비스> 담당」 바인딩이 생긴다. 붙이기가 실패해도 결과는 `CONNECTED` 그대로다. `CONNECTED` 가 아니면 에이전트를 만들지 않는다.
 
 `ConnectorConnectionControllerTest` 와 `ConnectorOAuthFlowTest` 가 등록과 단추 연결 뒤 바인딩이 없다고 가정한 곳이 있으면 새 동작에 맞게 고친다. `ConnectorAttachRequesterTest`, `ConnectorAttachRunnerTest` 는 이름 옮기기 뒤에도 그대로 통과해야 한다.
 
@@ -73,8 +73,12 @@ cd backend && ./gradlew test --tests '*ConnectorAutoSpecialistTest' --tests '*Co
 
 | 파일 | 변경 |
 |---|---|
-| `backend/src/main/java/com/bifos/assistant/connector/connection/application/SpecialistIntroductions.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorAutoSpecialist.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/connector/connection/domain/SpecialistIntroductions.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/connector/connection/application/SpecialistAgentCreator.java` | 수정 (`createIfUnbound`) |
+| `backend/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorListings.java` | 수정 (링크의 에이전트 번호 삭제, spec DECISION53) |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/port/ConnectorListing.java` | 수정 (주석) |
+| `backend/src/test/java/com/bifos/assistant/connector/connection/application/ConnectorListingsTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/connector/ConnectorOAuthCompleteAutoSpecialistTest.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/connection/application/dto/AutoSpecialistResult.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/action/application/ConnectorAttachRequester.java` | 수정 (이름 기본값을 옮긴 곳에서 읽음) |
 | `backend/src/main/java/com/bifos/assistant/connector/action/application/ConnectorAttachRunner.java` | 수정 (소개 기본값을 옮긴 곳에서 읽음) |
@@ -83,4 +87,3 @@ cd backend && ./gradlew test --tests '*ConnectorAutoSpecialistTest' --tests '*Co
 | `backend/src/main/java/com/bifos/assistant/connector/oauth/presentation/ConnectorOAuthController.java` | 수정 (연결 뒤 붙이기) |
 | `backend/src/test/java/com/bifos/assistant/connector/ConnectorAutoSpecialistTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/connector/ConnectorConnectionControllerTest.java` | 수정 (등록 뒤 바인딩) |
-| `backend/src/test/java/com/bifos/assistant/connector/ConnectorOAuthFlowTest.java` | 수정 (연결 뒤 바인딩) |

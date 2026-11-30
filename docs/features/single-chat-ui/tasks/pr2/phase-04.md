@@ -51,9 +51,9 @@
 - `connector-bound-agents.tsx` 의 `onChoose` 와 단추를 지운다
 - `specialist-agent-offer.tsx` 에서 「고른 에이전트에 붙이기」 를 지운다(그 단추를 부르는 `onDecline` 은 「나중에」 로 바꾼다)
 
-### 5. `?agent=` 로 온 연결
+### 5. `?agent=` 로 온 연결(spec DECISION53)
 
-에이전트 상세의 「외부 서비스 연결하기」(`components/agent/agent-connections-section.tsx`)와 `connector_list` 링크가 `?agent=<번호>` 를 붙여 연결 화면에 온다. 이 경우의 동작은 코디네이터에게 물은 결정을 따른다. 답이 오기 전에는 이 항목을 구현하지 않는다. 고른 답과 그에 따라 고친 파일(`connector-catalog.tsx` 의 안내 글, `app/connections/[id]/page.tsx` 의 `preferredAgent` 전달, `oauth-callback.tsx` 의 `agent` 전달, 필요하면 서버의 등록 요청)은 이 절과 변경 파일 표에 적는다.
+에이전트 상세의 「외부 서비스 연결하기」(`components/agent/agent-connections-section.tsx`)를 지운다. 연결 목록과 연결 화면은 `?agent=` 를 읽지 않는다. `connector-catalog.tsx` 의 안내와 카드 링크, `app/connections/page.tsx` 와 `app/connections/[id]/page.tsx` 의 `preferredAgent`, `lib/connection-oauth.ts` 의 시작 메모와 `oauth-callback.tsx` 의 `agent` 전달, `connector-oauth.tsx` 의 그 인자를 지운다.
 
 ### 6. 이 phase 를 검증하는 테스트
 
@@ -83,6 +83,13 @@ cd web && npx playwright test --config test/browser/playwright.config.ts connect
 | `web/src/components/connector/connector-connection-panel.tsx` | 수정 (고르기 대신 붙인 결과) |
 | `web/src/components/connector/connector-bound-agents.tsx` | 수정 (고르기 단추 삭제) |
 | `web/src/components/agent/specialist-agent-offer.tsx` | 수정 (「고른 에이전트에 붙이기」 삭제) |
+| `web/src/components/agent/agent-connections-section.tsx` | 수정 (「외부 서비스 연결하기」 삭제) |
+| `web/src/components/connector/connector-catalog.tsx` | 수정 (`?agent=` 삭제) |
+| `web/src/app/connections/page.tsx` | 수정 (`?agent=` 삭제) |
+| `web/src/app/connections/[id]/page.tsx` | 수정 (`?agent=` 삭제) |
+| `web/src/lib/connection-oauth.ts` | 수정 (시작 메모의 에이전트 삭제) |
+| `web/src/components/connector/oauth-callback.tsx` | 수정 (에이전트 전달 삭제) |
+| `web/src/components/connector/connector-oauth.tsx` | 수정 (에이전트 인자 삭제) |
 | `web/test/unit/connector-onboarding.test.ts` | 수정 |
 | `web/test/browser/connector-onboarding.spec.ts` | 수정 |
 | `web/test/browser/connector-connection.spec.ts` | 수정 |
