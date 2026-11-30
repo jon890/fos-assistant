@@ -147,6 +147,11 @@ Gmail의 WRITE 도구와 네이버 블로그의 `read_draft`, `save_draft`, `ove
 - 사용자 컴퓨터에서 한 번 돌리는 자격 증명 발급 스크립트는 Python 표준 라이브러리를 써도 된다. 서버 실행 의존성에는 포함하지 않는다
 - 외부 호출에는 제한 시간을 둔다. 대시보드가 확인 도구를 기다리는 시간은 10초, 승인한 호출을 기다리는 시간은 60초다
 - 외부에서 온 글을 결과에 담을 때 길이를 자른다
+- **표준 출력에 쓰지 않는다.** stdio MCP 의 프로토콜 통로다. `test/repo/connector-stdout.test.ts` 가 `src/` 의 `console.log`, `console.info`, `process.stdout` 을 막는다
+- **모델에게는 선언된 오류 코드만 돌려주고, 까닭은 표준 오류에 진단 줄 하나로 남긴다.** 모양은 `{"<id>_diagnostic":{"tool":"<도구>","stage":"<단계>",...}}` 한 칸짜리 JSON 이고, 값은 소문자 낱말(`[a-z0-9_.]`, 60자까지)이나 null 뿐이다. 대시보드 plugin 이 승인한 실행의 표준 오류에서 이 모양만 profile 로그로 옮기기 때문이다(`hermes/plugins/dashboard-profile-api/connector_child_log.py`)
+  - 선언하지 않은 예외로 끝난 도구는 `stage: "unknown"` 과 소문자 예외 종류(`error_class`)를 남긴다. 예외 메시지는 남기지 않는다
+  - 잠시 뒤 다시 할 실패처럼 코드 하나에 까닭이 여럿인 실패는 단계(`token`, `api`), HTTP 상태 숫자(`status`), 까닭 낱말(`reason`)을 남긴다. 응답 본문, 주소, 자격 증명, 사용자 글은 남기지 않는다
+  - 서버 시작 실패는 고정 코드 줄(`<ID>_MCP_START_FAILED`) 뒤에 `stage: "start"` 진단 줄을 더한다
 
 ### 스킬
 
