@@ -82,7 +82,7 @@ class AcpRuntimeTurnTest {
         Agent agent = Agent.of(
             "acp-dad", "acp-dad", "acp-dad", "http://agent-runtime.test/p/acp-dad", CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id());
-        agent.changeRuntime(RuntimeKind.ZEROCLAW);
+        agent.changeRuntime(RuntimeKind.ACP);
         primaries.make(dad, agents.save(agent));
     }
 
@@ -103,7 +103,7 @@ class AcpRuntimeTurnTest {
 
         assertThat(turn.assistantText()).isEqualTo("답");
         AgentExecution execution = executions.findById(turn.executionId()).orElseThrow();
-        assertThat(execution.runtime()).isEqualTo(RuntimeKind.ZEROCLAW);
+        assertThat(execution.runtime()).isEqualTo(RuntimeKind.ACP);
         assertThat(execution.profileName()).isEqualTo("user-" + dad.id());
         assertThat(execution.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
         assertThat(execution.model()).isEqualTo("test-runtime-model");
@@ -181,7 +181,7 @@ class AcpRuntimeTurnTest {
         hermes.willReturn(HermesRunResult.of("run-1", "sess-run-1", "completed", "헤르메스 답", "m", "p", TokenUsage.empty()));
 
         chat.send(dad, conversation.id(), "둘째 질문", null);
-        changeRuntime(RuntimeKind.ZEROCLAW);
+        changeRuntime(RuntimeKind.ACP);
         chat.send(dad, conversation.id(), "셋째 질문", null);
 
         assertThat(hermes.received()).singleElement()

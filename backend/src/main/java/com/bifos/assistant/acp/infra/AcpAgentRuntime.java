@@ -30,22 +30,26 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 실행 port 의 Agent Client Protocol(ACP) 구현이다. 런타임 종류마다 이 클래스를 상속한 빈이 하나 있다.
+ * 실행 port 의 Agent Client Protocol(ACP) 구현이다. ACP 런타임 전체를 켠 설정에서만 빈이 된다(스펙 DECISION14).
  *
  * <p>대상의 {@code unit} 마다 런타임 프로세스 하나를 띄워 표준 입출력으로 붙들고, 세션 번호로 turn 을 나눈다. {@code location} 은
  * 쓰지 않는다. 실행 번호는 여기서 만들고 메모리에만 둔다. Control Plane 이 다시 뜨면 도는 실행을 잃고 조회는 {@code NOT_FOUND}
  * 다. 계약과 런타임별 실측은 docs/features/runtime-abstraction/design.md 의 「ACP 구현」 이 갖는다.
  */
 @Slf4j
-public abstract class AcpAgentRuntime implements AgentRuntime {
+@Component
+@ConditionalOnProperty(name = "assistant.runtime.acp.enabled", havingValue = "true")
+public class AcpAgentRuntime implements AgentRuntime {
 
     /** 끝난 실행을 조회와 사건 읽기에 답하려고 기억해 두는 수다. */
     private static final int REMEMBERED_RUNS = 256;
 
-    private final RuntimeKind kind;
+    private final RuntimeKind kind = RuntimeKind.ACP;
     private final AcpProperties properties;
     private final AcpLauncher launcher;
     private final BackgroundTasks tasks;
@@ -55,9 +59,7 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
     private final ReentrantLock starting = new ReentrantLock();
 
 
-    protected AcpAgentRuntime(
-        RuntimeKind kind, AcpProperties properties, AcpLauncher launcher, BackgroundTasks tasks, JsonMapper mapper) {
-        this.kind = kind;
+    public AcpAgentRuntime(AcpProperties properties, AcpLauncher launcher, BackgroundTasks tasks, JsonMapper mapper) {
         this.properties = properties;
         this.launcher = launcher;
         this.tasks = tasks;

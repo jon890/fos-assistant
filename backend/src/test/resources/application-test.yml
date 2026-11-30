@@ -112,7 +112,7 @@ assistant:
       # 가짜 런타임(FakeAcpAgent)으로 ACP 구현을 띄운다. 명령은 실제로 실행하지 않는다
       enabled: true
       runtimes:
-        zeroclaw:
+        acp:
           command: fake-runtime
           cwd: /work/{unit}
           model: test-runtime-model

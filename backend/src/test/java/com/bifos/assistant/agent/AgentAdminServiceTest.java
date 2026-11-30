@@ -54,7 +54,7 @@ class AgentAdminServiceTest {
     private final AgentEndpointProbe endpointProbe = mock(AgentEndpointProbe.class);
     private final AgentConnectorBindings connectorBindings = mock(AgentConnectorBindings.class);
 
-    private final AgentRuntime zeroclaw = mock(AgentRuntime.class);
+    private final AgentRuntime acp = mock(AgentRuntime.class);
     private final EvaluationUserService evaluationUsers = mock(EvaluationUserService.class);
 
     private AgentAdminService service;
@@ -63,8 +63,8 @@ class AgentAdminServiceTest {
     @BeforeEach
     void setUp() {
         when(agents.save(any(Agent.class))).thenAnswer(call -> call.getArgument(0));
-        when(zeroclaw.kind()).thenReturn(RuntimeKind.ZEROCLAW);
-        service = serviceWith(List.of(zeroclaw));
+        when(acp.kind()).thenReturn(RuntimeKind.ACP);
+        service = serviceWith(List.of(acp));
     }
 
 
@@ -209,9 +209,9 @@ class AgentAdminServiceTest {
     void changesRuntimeOfAdminOwnedPrivateAgent() {
         Agent agent = privateAgent(ADMIN_ID);
 
-        Agent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "ZEROCLAW"));
+        Agent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
 
-        assertThat(saved.runtime()).isEqualTo(RuntimeKind.ZEROCLAW);
+        assertThat(saved.runtime()).isEqualTo(RuntimeKind.ACP);
         verify(agents).save(agent);
     }
 
@@ -222,9 +222,9 @@ class AgentAdminServiceTest {
         privateAgent(7L);
         when(evaluationUsers.idIn(ADMIN.groupId())).thenReturn(Optional.of(7L));
 
-        Agent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "ZEROCLAW"));
+        Agent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
 
-        assertThat(saved.runtime()).isEqualTo(RuntimeKind.ZEROCLAW);
+        assertThat(saved.runtime()).isEqualTo(RuntimeKind.ACP);
     }
 
 
@@ -234,7 +234,7 @@ class AgentAdminServiceTest {
         Agent agent = privateAgent(7L);
         when(evaluationUsers.idIn(ADMIN.groupId())).thenReturn(Optional.of(8L));
 
-        assertRuntimeRejected(runtimeUpdate(AgentVisibility.PRIVATE, "ZEROCLAW"));
+        assertRuntimeRejected(runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
         assertThat(agent.runtime()).isEqualTo(RuntimeKind.HERMES);
     }
 
@@ -244,7 +244,7 @@ class AgentAdminServiceTest {
     void rejectsRuntimeChangeOfGroupAgent() {
         Agent agent = privateAgent(ADMIN_ID);
 
-        assertRuntimeRejected(runtimeUpdate(AgentVisibility.GROUP, "ZEROCLAW"));
+        assertRuntimeRejected(runtimeUpdate(AgentVisibility.GROUP, "ACP"));
         assertThat(agent.runtime()).isEqualTo(RuntimeKind.HERMES);
     }
 
@@ -253,7 +253,7 @@ class AgentAdminServiceTest {
     @DisplayName("새 런타임의 에이전트는 런타임을 건드리지 않는 수정으로도 그룹에 공개하지 못한다")
     void rejectsPublishingAgentOnAnotherRuntime() {
         Agent agent = privateAgent(ADMIN_ID);
-        agent.changeRuntime(RuntimeKind.ZEROCLAW);
+        agent.changeRuntime(RuntimeKind.ACP);
 
         assertRuntimeRejected(runtimeUpdate(AgentVisibility.GROUP, null));
     }
@@ -277,9 +277,9 @@ class AgentAdminServiceTest {
         service = serviceWith(List.of());
         Agent agent = privateAgent(ADMIN_ID);
 
-        assertRuntimeRejected(runtimeUpdate(AgentVisibility.PRIVATE, "ZEROCLAW"));
+        assertRuntimeRejected(runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
 
-        agent.changeRuntime(RuntimeKind.ZEROCLAW);
+        agent.changeRuntime(RuntimeKind.ACP);
         Agent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "HERMES"));
         assertThat(saved.runtime()).isEqualTo(RuntimeKind.HERMES);
     }

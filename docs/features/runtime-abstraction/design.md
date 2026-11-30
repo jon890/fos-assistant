@@ -2,10 +2,10 @@
 
 스펙은 [`spec.md`](spec.md) 다. 이 설계의 DECISION 번호는 이 파일의 것이고, 스펙의 결정은 「스펙 DECISION」 으로 가리킨다.
 
-**이 설계는 PR1(실행 port 정리)과 PR2(ACP 구현과 ZeroClaw)를 구현할 만큼 정한다. PR3 부터는 방향만 정한다.**
+**이 설계는 실행 port 정리(PR1)와 런타임 중립 ACP 구현(PR2)을 정한다.**
 
-> **방향 전환(2026-11-30, 스펙 DECISION25).** OpenClaw 와 ZeroClaw 를 붙이는 일을 그만두고 경계만 남긴다. 남는 설계는 「인터페이스와 데이터」(특히 「port 규약」)와 「ACP 구현」 의 런타임 중립 부분이다. ZeroClaw 전용 코드, 「실측과 조건」, 「PR4 로 넘기는 것」 은 다음 PR 이 지운다.
-ACP 로 무엇이 되는지는 2026-11-28 에 두 런타임을 실제로 띄워 확인했다. ZeroClaw 0.9.0 은 여덟 항목을 모두 쟀고 OpenClaw 는 구독 로그인을 마치지 못해 절반만 쟀다. 그래서 PR2 의 경계는 ZeroClaw 실측으로 정했다(스펙 DECISION22). 결과는 「ACP 구현」 의 「실측과 조건」 이 갖고, 재현 도구와 원본 기록은 운영 저장소가 갖는다.
+> **방향 전환(2026-11-30, 스펙 DECISION25).** OpenClaw 와 ZeroClaw 를 붙이는 일을 그만두고 경계만 남긴다. 남는 설계는 「인터페이스와 데이터」(특히 「port 규약」)와 「ACP 구현」 의 런타임 중립 부분이다. ZeroClaw 전용 코드, 런타임별 실측 표, PR3 부터의 계획은 지웠다.
+ACP 로 무엇이 되는지는 2026-11-28 에 두 런타임을 실제로 띄워 확인했고, PR2 의 경계는 그 실측으로 정했다(스펙 DECISION22). 재현 도구와 원본 기록은 운영 저장소가 갖는다.
 
 ## 요구사항 연결
 
@@ -20,14 +20,9 @@ ACP 로 무엇이 되는지는 2026-11-28 에 두 런타임을 실제로 띄워 
 | REQ7 | PR2. ACP 구현의 글 끼우기가 `SteerOutcome.REJECTED`(끼우지 않았다)로 답해 지금의 「다음 turn 으로 넘기기」 흐름을 탄다 |
 | REQ8 | PR2. 런타임이 보내는 `tool_call` 과 `tool_call_update` 를 도구 시작과 끝 사건으로 옮긴다. 검색어는 `rawInput` 이 도구 내용으로 간다. 검색 자체는 런타임의 도구가 한다 |
 | REQ9 | PR2. 런타임이 `initialize` 에서 이미지 입력을 알렸거나 설정이 `resource` 블록으로 보내게 했으면 사진을 함께 보낸다(DECISION15). 둘 다 아니면 사진이 든 `RunCommand` 를 런타임에 보내지 않고 `image_unsupported` 실패 결과로 답하고, 대화 turn 은 그 실패에 안내 줄을 남긴다 |
-| REQ10 | PR2 는 ACP 구현이 `session/request_permission` 을 거절 선택지로 답하고, 거절한 요청을 실패한 도구 끝 사건으로 실행 기록에 남긴다(DECISION18). 런타임을 늘 묻게 설정하는 것은 운영 설정이다(「배포 조건」). PR4 는 권한 요청을 승인 카드로 옮기고 답을 기다린다(스펙 DECISION19) |
+| REQ10 | PR2 는 ACP 구현이 `session/request_permission` 을 거절 선택지로 답하고, 거절한 요청을 실패한 도구 끝 사건으로 실행 기록에 남긴다(DECISION18). 런타임을 늘 묻게 설정하는 것은 운영 설정이다(「배포 조건」). 권한 요청을 승인 카드로 옮기는 일은 방향 전환으로 하지 않는다 |
 | REQ11 | PR2. Hermes 가 아닌 런타임의 `RuntimeTarget.unit` 은 주인 번호로 만든다. ACP 구현이 unit 마다 프로세스를 따로 띄우고 작업 디렉터리를 unit 으로 나눈다 |
 | REQ12 | PR2. 프로세스 종료는 `interrupted`, 런타임의 로그인 요구는 `auth_required`, 그 밖의 오류는 `failed` 실패 결과로 답한다. 한도를 넘기면 취소를 보내고 `HERMES_RUN_TIMEOUT` 을 던진다. 다음 `submit` 이 프로세스를 다시 띄운다. `AgentRuntimes` 는 다른 런타임으로 바꿔 돌리지 않는다 |
-| REQ13 | PR3. OpenClaw 를 ACP 구현의 설정 한 벌과 `RuntimeKind` 값 하나로 붙인다. 미측정 항목을 먼저 다시 재고, 구현을 고쳐야 했던 곳은 기능 파일에 적는다 |
-| REQ14 | PR4. 새 런타임이 Control Plane MCP 서버를 부를 때 「어느 실행이 불렀는지」 를 정하는 방법은 PR4 설계가 정한다. 두 런타임 모두 세션마다 넘기는 MCP 서버를 받지 않고, ZeroClaw 는 실행마다 다른 값을 MCP 요청에 넣지 못한다(「PR4 로 넘기는 것」) |
-| REQ15 | PR4. Control Plane 도구의 승인 카드는 MCP 서버 쪽 판정이라 REQ14 가 되면 그대로 뜬다. 런타임이 묻는 권한은 REQ10 의 길이다 |
-| REQ16 | PR5. 위임은 이미 Control Plane 의 `agent_delegate` 가 실행을 만들어 부르므로, 맡는 쪽 실행이 `AgentRuntimes` 로 가면 런타임을 넘는다. 결과 전달은 Control Plane 의 자동 turn 을 그대로 쓴다 |
-| REQ17 | PR5. 코드 없음. 기능 파일에 표와 왕복 확인 결과를 적는다 |
 
 ## 책임과 경계
 
@@ -92,7 +87,7 @@ ACP 로 무엇이 되는지는 2026-11-28 에 두 런타임을 실제로 띄워 
 
 | 타입 | 내용 |
 | --- | --- |
-| `RuntimeKind` | `HERMES`, `ZEROCLAW`(PR2). PR3 이 OpenClaw 의 값을 더한다 |
+| `RuntimeKind` | `HERMES`, `ACP`. PR2 의 `ZEROCLAW` 는 방향 전환으로 제품에 묶이지 않는 `ACP` 로 바꿨다(DECISION21) |
 | `RuntimeTarget` | `kind`, `location`, `unit`. 구현만 뜻을 안다. Hermes 구현에게 `location` 은 API server 주소, `unit` 은 profile 이름이다. ACP 구현은 `location` 을 쓰지 않고 `unit` 은 주인마다 다른 값이다 |
 | `RunCommand` | `target`, `input`, `instructions`, `sessionId`, `provider`, `model`, `reasoningEffort`, `images`(`RunImage`). `provider` 와 `model` 을 함께 채우거나 비우는 규칙은 Hermes 구현이 검사한다 |
 | `RunEvent` | `type` 문자열을 `RunEventKind`(답 조각, 중간 안내, 도구 시작, 도구 끝, 하위 에이전트 시작, 하위 에이전트 끝, 완료, 실패, 취소, 중단, 그 밖)로 바꾼다. 나머지 칸은 그대로다 |
@@ -123,38 +118,16 @@ PR2 가 넣었다. 코드는 `acp` 패키지에 있다.
 
 | 클래스 | 맡는 것 |
 | --- | --- |
-| `AcpAgentRuntime` | port 구현. 실행 번호를 만들고 unit 마다 프로세스를, 실행마다 사건과 결과를 쥔다. 런타임 종류마다 이 클래스를 상속한 빈이 하나 있다(`ZeroclawAgentRuntime`) |
+| `AcpAgentRuntime` | port 구현. 실행 번호를 만들고 unit 마다 프로세스를, 실행마다 사건과 결과를 쥔다. 종류 값은 `RuntimeKind.ACP` 하나이고 ACP 런타임 전체를 켠 설정에서만 빈이 된다. 어느 제품을 띄울지는 설정의 명령이 정한다 |
 | `AcpUnit` | unit 하나의 프로세스와 그 위의 세션. initialize, 세션 열기와 불러오기, prompt, 권한 요청 답하기 |
 | `AcpConnection` | 줄 단위 JSON-RPC 2.0. 양쪽이 모두 요청을 보내므로 답은 번호로 짝짓고 런타임이 먼저 보낸 것은 `AcpListener` 에 넘긴다 |
 | `AcpRun` | prompt 한 번. `session/update` 를 `RunEvent` 로 옮겨 쌓고 끝나면 `RunResult` 를 낸다 |
 | `AcpLauncher`, `ProcessAcpLauncher` | 설정의 명령으로 프로세스를 띄운다. 테스트는 가짜 런타임(`FakeAcpAgent`)으로 바꾼다 |
 | `AcpProperties` | `assistant.runtime.acp.*` 설정 |
 
-### 실측과 조건
+### 실측 기록
 
-ZeroClaw 0.9.0 을 2026-11-28 에 일회용 환경에서 쟀다. 「조건부」 는 표준 그대로는 안 되고 오른쪽 칸의 방법으로만 된다는 뜻이다. 버전이 자주 바뀌므로 올리기 전에 같은 도구로 다시 잰다.
-
-| 항목 | ZeroClaw 0.9.0 실측 | 설계가 두는 조건 |
-| --- | --- | --- |
-| 구독 로그인 | 조건부. 기기 코드 로그인은 옛 주소를 불러 실패하고, 브라우저 로그인 뒤 돌아온 주소를 붙여 넣어 끝낸다. 로그인 파일은 런타임 디렉터리에 암호화돼 남고 디렉터리마다 따로다 | 로그인은 운영 절차다(스펙 DECISION6). unit 마다 디렉터리를 따로 주고 한 번씩 로그인한다. 로그인 파일의 권한을 좁히는 것도 운영 절차다. 갱신은 만료가 멀어 재지 못했다 |
-| ACP 기동 | 된다. initialize, session/new, session/prompt 가 답까지 가고 답이 `agent_message_chunk` 로 흐른다. 메모리는 40MiB 안팎이다 | 없음 |
-| 모델 | 조건부. 모델과 reasoning effort 는 런타임 설정 파일에만 있고 ACP 로 고르지 못한다. ACP 응답에 모델도 토큰 수도 없다. 정확한 값은 런타임이 자기 디렉터리에 쓰는 사용량 파일에만 있다 | `RunCommand` 의 provider, 모델, effort 는 보내지 않는다. 모델은 운영이 런타임 설정에 Hermes 와 같게 맞춘다(스펙 DECISION12). 실행 기록은 DECISION14 를 따른다 |
-| 지침 | 조건부. session/new 의 `systemPrompt` 는 오류 없이 무시된다. 작업 공간의 `AGENTS.md` 와 첫 메시지 앞에 붙인 글은 반영된다 | 지침을 메시지 앞에 붙인다(DECISION11). `AGENTS.md` 는 실행마다 달라지는 기억을 담지 못해 쓰지 않는다 |
-| MCP | 조건부. 세션마다 넘기는 `mcpServers` 는 오류 없이 무시되고, 런타임 설정에 적은 HTTP 서버만 붙는다. 설정의 고정 머리말은 매 요청에 들어가지만 prompt 의 `_meta` 는 가지 않는다. 기본 수준에서 MCP 호출도 권한을 묻는다 | PR2 는 `mcpServers` 를 빈 목록으로 보낸다. 붙이는 것은 PR4 다(「PR4 로 넘기는 것」) |
-| 웹 검색 | 된다. 런타임의 검색 도구가 권한 요청 없이 돌고 검색어가 `tool_call` 의 `rawInput.query` 로 온다. 답에 출처 링크가 붙었다 | 없음. 도구 사건으로 옮긴다 |
-| 사진 입력 | 조건부. initialize 가 `image: false` 를 알리고 `image` 블록은 오류 없이 무시된다. `resource` 블록의 `blob` 으로 넣으면 사진 내용을 답한다(런타임 설정에서 vision 을 켰을 때) | 운영이 ZeroClaw 의 「사진을 `resource` 로 보낸다」 설정을 켜고 런타임 설정에서 vision 을 켠다(DECISION15). 켜지 않으면 알린 능력대로 「받지 못한다」 다 |
-| 중지와 이어 가기 | 된다. `session/cancel` 뒤 prompt 가 `stopReason: cancelled` 로 끝나고 다음 prompt 가 돈다. 프로세스를 다시 띄워 `session/load` 하면 앞 대화를 `user_message_chunk` 와 `agent_message_chunk` 로 되풀이해 보내고 다음 답이 앞 내용을 안다 | 불러오는 동안 온 되풀이는 도는 실행이 없어 버린다 |
-| 권한 요청 | 파일 쓰기와 외부로 보내기를 `session/request_permission` 으로 묻고, 거절하면 하지 않았다 | 모두 거절한다(REQ10) |
-
-**OpenClaw 2026.11.10 은 미측정 항목이 남았다.** 구독 로그인을 마치지 못해 prompt 흐름을 돌리지 못했다.
-
-| 구분 | 내용 |
-| --- | --- |
-| 쟀다 | 기기 코드 로그인이 코드를 낸다. `acp` 명령은 떠 있는 Gateway 에 붙는 다리다. initialize 와 session/new 가 된다. 세션마다 넘기는 `mcpServers` 는 오류로 거절한다. initialize 가 이미지 입력과 세션 불러오기를 알린다 |
-| 미측정 | 지침 반영, 웹 검색, 사진 답, 중지, prompt 와 사건 흐름, 토큰, MCP 머리말, `session/load` 의 실제 동작 |
-| 메모리 | Gateway 가 1GiB 한도에서는 뜨다가 종료되고 2GiB 한도에서 1.3~1.5GiB 를 쓴다. unit 마다 프로세스를 따로 두면(스펙 DECISION16) 사용자 수만큼 든다 |
-
-미측정 항목은 PR3 이 구독 로그인을 마친 뒤 같은 도구로 다시 재고 이 표를 채운다. `mcpServers` 를 오류로 거절하는 런타임이라 빈 목록을 보내도 되는지도 그때 본다.
+2026-11-28 에 ZeroClaw 0.9.0 과 OpenClaw 를 실제로 띄워 ACP 로 무엇이 되는지 쟀다. 방향 전환(스펙 DECISION25)으로 두 런타임을 붙이지 않아 표는 지웠고, 재현 도구와 원본 기록은 운영 저장소에 남아 있다. 이 구현의 런타임 중립 동작(지침을 메시지 앞에 붙이기, 사진을 `resource` 로 보내는 설정, 권한 요청 자동 거절, 세션 불러오기)은 그 실측에서 정했다.
 
 ### port 동작
 
@@ -218,13 +191,8 @@ Control Plane 의 환경 변수는 물려주지 않는다. 비밀값이 들어 �
 - 명령 실행, 파일 쓰기, 작업 디렉터리 밖 읽기를 늘 묻는 수준으로 설정한다(스펙 REQ10).
 - 런타임의 기억, 예약, 메신저 채널, 스킬, 하위 에이전트를 끈다(스펙 DECISION17).
 - 모델과 reasoning effort 를 Hermes 와 같게 맞추고 같은 이름을 `model` 설정에 적는다(스펙 DECISION12).
-- ZeroClaw 는 `image-as-resource` 를 켜고 런타임 설정에서 vision 을 켠다(DECISION15).
-- 비교 표의 ZeroClaw 토큰은 런타임의 사용량 파일에서 모은다(DECISION14).
-- 배포한 뒤 ZeroClaw 런타임의 에이전트로 실제 실행을 한 번 왕복시킨다. 답 흐름, 요약 구역의 사실로 답하기, 웹 검색 표시, 중지, 다음 turn 이 앞 내용을 아는지, Control Plane 을 다시 띄운 뒤의 이어 가기를 본다.
-
-### PR4 로 넘기는 것
-
-두 런타임 모두 세션마다 MCP 서버를 받지 않으므로 Control Plane MCP 서버는 런타임 설정에 고정으로 적어야 한다. ZeroClaw 는 설정의 고정 머리말만 매 요청에 넣고 실행마다 다른 값은 넣지 못한다. 그래서 「어느 실행이 불렀는지」 는 unit 마다 다른 고정 값과 그 unit 에서 지금 도는 실행으로 정해야 한다. 한 unit 에서 실행 둘이 함께 돌 때 어떻게 나눌지는 PR4 설계가 정한다. ZeroClaw 는 MCP 호출도 권한을 물으므로 PR2 의 자동 거절이 그 호출을 막는다. PR4 가 Control Plane 도구의 권한 요청을 따로 다룬다.
+- 이미지 입력을 알리지 않지만 `resource` 블록의 사진은 받는 런타임이면 `image-as-resource` 를 켠다(DECISION15).
+- 배포한 뒤 그 런타임의 에이전트로 실제 실행을 한 번 왕복시킨다. 답 흐름, 요약 구역의 사실로 답하기, 웹 검색 표시, 중지, 다음 turn 이 앞 내용을 아는지, Control Plane 을 다시 띄운 뒤의 이어 가기를 본다.
 
 ## 실패와 일관성
 
@@ -255,7 +223,7 @@ Control Plane 의 환경 변수는 물려주지 않는다. 비밀값이 들어 �
 | REQ3 | `AgentLifecycleServiceTest` 가 사용자 경로로 새 런타임의 에이전트를 그룹에 공개하지 못하는지 본다. `AgentAdminServiceTest` 가 관리자 자신과 평가 전용 사용자의 비공개 에이전트는 바뀌고, 다른 사용자의 에이전트, 그룹 공개 에이전트, 꺼 둔 런타임, 모르는 이름은 거절되며 값이 그대로인지 본다. `MEMBER` 역할은 관리자 경로의 `requireAdmin` 이 막는다(rule-82). 사용자 응답 타입에는 런타임 칸이 없다 |
 | REQ4-REQ12 ACP 동작 | `AcpAgentRuntimeTest` 가 가짜 런타임(`FakeAcpAgent`, 실측한 프레임 모양으로 답한다)에 보낸 요청과 받은 결과를 본다. 지침 글이 그대로 든 입력, 런타임이 기동 중 답하지 않을 때의 실패, 같은 세션으로 잇기, 프로세스를 다시 띄운 뒤 불러오기와 잃었을 때의 표시, 취소, 검색 도구 사건, 권한 거절, 사진 세 경우, 두 사용자의 unit, 프로세스 종료와 다시 띄우기, 로그인 요구, 한도 초과다 |
 | port 계약(ACP) | `AcpAgentRuntimeContractTest` 가 Hermes 구현과 같은 추상 테스트를 상속한다 |
-| REQ4, REQ5, REQ12 대화에서 | `AcpRuntimeTurnTest`(통합)가 런타임이 ZeroClaw 인 에이전트의 대화 turn 이 답하고, 지침 단락이 첫 메시지 앞에 들어가고, 실행 기록에 런타임과 unit 과 모델이 남고, 다음 turn 이 같은 세션으로 가고, 세션을 잃으면 알림 줄이 남고, 프로세스가 죽으면 실패로 기록되며 Hermes 로 가지 않는지 본다 |
+| REQ4, REQ5, REQ12 대화에서 | `AcpRuntimeTurnTest`(통합)가 런타임이 ACP 인 에이전트의 대화 turn 이 답하고, 지침 단락이 첫 메시지 앞에 들어가고, 실행 기록에 런타임과 unit 과 모델이 남고, 다음 turn 이 같은 세션으로 가고, 세션을 잃으면 알림 줄이 남고, 프로세스가 죽으면 실패로 기록되며 Hermes 로 가지 않는지 본다 |
 | REQ11 격리 단위 | `AgentRuntimeTargetTest` 가 주인이 다른 두 에이전트의 unit 이 다른지 본다 |
 | 가짜와 실제의 차이 | 가짜 런타임은 실측 기록을 보고 썼다. 실제 런타임과 맞는지는 배포 뒤 왕복 확인(「배포 조건」)이 본다 |
 
@@ -283,10 +251,11 @@ Control Plane 의 환경 변수는 물려주지 않는다. 비밀값이 들어 �
 | DECISION18 | 자동으로 거절한 권한 요청의 기록 | 그 도구 호출의 실패한 도구 끝 사건으로 남기고 내용에 거절했다고 적는다 | 작성자 | 실행 기록의 사건 종류를 늘리지 않는다. 화면과 실행 기록이 도구 사건을 이미 그린다 |
 | DECISION19 | 세션 번호를 바꿀지 정하는 곳 | port 의 `continuesSession`. 대화 turn 이 런타임 종류를 보지 않고 묻는다 | 사용자 2026-11-30(부르는 쪽이 구체 구현을 모르게 한다) | PR2 는 대화 turn 이 「Hermes 이고 `acp:` 번호면」 을 직접 봤다. 구현을 더할 때마다 부르는 쪽을 고치게 된다 |
 | DECISION20 | 방향 전환 뒤 남기는 것 | 실행 port 와 「port 규약」, rule-88 부터 rule-90 까지의 경계, 런타임 중립 ACP 연결 구현. 관리자 화면의 런타임 고르기, 모델 고르기 숨기기, ZeroClaw 토큰 읽기는 만들지 않는다 | 사용자 2026-11-30 | 스펙 DECISION25. 다른 runtime 으로 갈아탈 때 필요한 것은 경계와 규약이고, 비교용 화면과 런타임별 사용량 읽기는 그 런타임을 붙일 때만 쓴다 |
+| DECISION21 | ZeroClaw 종류 값과 구현 클래스 | 지운다. 남기는 ACP 구현은 제품에 묶이지 않는 종류 값 `ACP` 하나로 묶고, ACP 런타임을 켠 설정에서만 빈이 된다. 옛 `ZEROCLAW` 줄은 마이그레이션이 에이전트는 `HERMES` 로, 지난 실행 기록은 `ACP` 로 바꾼다. 설정 이름도 `runtimes.acp` 로 바꾼다 | 작성자 | 스펙 DECISION25. 종류 값이 하나도 없으면 ACP 구현을 빈으로 묶을 수도 테스트할 수도 없다. enum 에 없는 이름이 남은 줄은 읽지 못하므로 값을 바꾼다. 에이전트를 `HERMES` 로 되돌려 운영 에이전트는 모두 Hermes 가 된다 |
 
 ## 결정 기록 연결
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 스펙 DECISION3, DECISION8, DECISION10, DECISION16, DECISION17, DECISION22, DECISION25, 이 설계 DECISION1, DECISION9, DECISION10, DECISION20 | architecture | [ADR-20261121 / acp-runtime](../../adr/ADR-20261121-acp-runtime.md) | 스펙, 이 설계 |
-| 이 설계 DECISION2-DECISION8, DECISION11-DECISION19 | 필요 없음 | 위 ADR 의 경계 안에서 기존 층 규칙을 따르는 내부 선택이다 | 이 설계 |
+| 이 설계 DECISION2-DECISION8, DECISION11-DECISION19, DECISION21 | 필요 없음 | 위 ADR 의 경계 안에서 기존 층 규칙을 따르는 내부 선택이다 | 이 설계 |
