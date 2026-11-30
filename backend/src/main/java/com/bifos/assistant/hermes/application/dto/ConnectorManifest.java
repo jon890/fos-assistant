@@ -25,6 +25,7 @@ import tools.jackson.databind.JsonNode;
  * plugin 이 이 칸을 내지 않으면 null 이며, 그때는 선언하지 않은 도구를 거절한다. {@code schema: 2} 에서만 뜻이 있다
  * @param eventWatch 사건 감지 선언(ADR-20261105 / event-watch). 선언하지 않았거나 옛 대시보드 plugin 이면 null
  * @param oauth 단추 연결 선언. 선언하지 않았거나 읽을 수 없으면 null
+ * @param useCases 사용 사례 카드(docs/features/single-chat-ui/design.md 의 「사용 사례」). 선언하지 않았거나 옛 대시보드 plugin 이면 빈 목록
  */
 public record ConnectorManifest(
     String id,
@@ -46,7 +47,8 @@ public record ConnectorManifest(
     ConnectorUnknownErrors unknownErrors,
     String defaultToolPolicy,
     ConnectorEventWatch eventWatch,
-    ConnectorOAuthDeclaration oauth) {
+    ConnectorOAuthDeclaration oauth,
+    List<ConnectorUseCase> useCases) {
 
 
     /** 선언하지 않은 도구를 호출마다 묻는 {@link #defaultToolPolicy} 값이다. */
@@ -59,6 +61,20 @@ public record ConnectorManifest(
         tools = List.copyOf(tools);
         skills = List.copyOf(skills);
         appearance = appearance == null ? ConnectorAppearance.NONE : appearance;
+        useCases = useCases == null ? List.of() : List.copyOf(useCases);
+    }
+
+
+    /** 사용 사례를 모르는 기존 생성자다. 누락은 선언하지 않은 것이다. */
+    public ConnectorManifest(String id, String title, String description, List<ConnectorField> fields,
+        String verifyTool, String mcpServer, int schema,
+        List<ConnectorTool> tools, List<String> skills, ConnectorAppearance appearance, boolean singleBinding,
+        boolean ownerBrowser, String ownerBrowserLoginUrl, JsonNode executionGuard, String executionGuardManifestSha256,
+        ConnectorSnapshotDeclaration snapshot, ConnectorUnknownErrors unknownErrors, String defaultToolPolicy,
+        ConnectorEventWatch eventWatch, ConnectorOAuthDeclaration oauth) {
+        this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
+            appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
+            unknownErrors, defaultToolPolicy, eventWatch, oauth, List.of());
     }
 
 

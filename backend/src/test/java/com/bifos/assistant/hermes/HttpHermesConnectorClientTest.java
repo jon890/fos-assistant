@@ -33,6 +33,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppS
 import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
 import com.bifos.assistant.hermes.application.dto.ConnectorTool;
 import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
+import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -443,6 +444,32 @@ class HttpHermesConnectorClientTest {
         assertThat(client.readCatalog().get(0).singleBinding()).isTrue();
         assertThat(client.readCatalog().get(0).singleBinding()).isFalse();
         assertThatThrownBy(() -> client.readCatalog()).isInstanceOf(IllegalStateException.class);
+        server.verify();
+    }
+
+
+    @DisplayName("카탈로그의 use_cases 를 순서대로 읽고, 칸이 없으면 빈 목록이며 필수 칸이 빈 사례만 뺀다")
+    @Test
+    void readsDeclaredUseCases() {
+        String url = BASE + "/api/connectors/catalog?include=standard";
+        String tail = "\"mcp_server\":\"demo\"";
+        server.expect(requestTo(url))
+            .andRespond(withSuccess(
+                CATALOG.replace(tail, tail + ",\"use_cases\":["
+                    + "{\"id\":\"first\",\"title\":\"첫째\",\"prompt\":\"첫째 일을 해 줘\",\"description\":\"설명\"},"
+                    + "{\"id\":\"broken\",\"title\":\"\",\"prompt\":\"글\"},"
+                    + "\"글\","
+                    + "{\"id\":\"second\",\"title\":\"둘째\",\"prompt\":\"둘째 일을 해 줘\"}]"),
+                MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(CATALOG, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url))
+            .andRespond(withSuccess(CATALOG.replace(tail, tail + ",\"use_cases\":{}"), MediaType.APPLICATION_JSON));
+
+        assertThat(client.readCatalog().get(0).useCases()).containsExactly(
+            new ConnectorUseCase("first", "첫째", "첫째 일을 해 줘", "설명"),
+            new ConnectorUseCase("second", "둘째", "둘째 일을 해 줘", null));
+        assertThat(client.readCatalog().get(0).useCases()).isEmpty();
+        assertThat(client.readCatalog().get(0).useCases()).isEmpty();
         server.verify();
     }
 
