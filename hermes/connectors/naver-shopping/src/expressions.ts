@@ -1,7 +1,7 @@
 /**
  * 탭에서 `Runtime.evaluate` 로 부르는 식과 `Runtime.callFunctionOn` 으로 부르는 함수 선언은 이 파일의 상수뿐이다.
  * 모델이나 인자가 식을 정하지 못한다. 함수 선언이 받는 옵션 글과 수량은 인자 값으로만 넘어간다.
- * 읽기 도구의 누르기는 옵션 드롭다운을 여는 `OPEN_OPTION_LISTS` 하나다. 채우기만 쓰는 식은 `FILL_EXPRESSIONS`, `FILL_FUNCTIONS` 로 따로 묶는다.
+ * 읽기 도구의 누르기는 옵션 드롭다운을 여는 `OPEN_OPTION_LISTS` 하나다(화면의 옵션을 읽는 `PRODUCT_SCREEN_OPTIONS` 는 누르지 않는다). 채우기만 쓰는 식은 `FILL_EXPRESSIONS`, `FILL_FUNCTIONS` 로 따로 묶는다.
  * 이동, 내리기 식과 결제 단추를 누르는 식은 두지 않는다. 테스트가 탭에 보낸 식이 모두 이 집합 안인지 본다.
  */
 import { CAPTCHA_SELECTOR } from "./classify.ts";
@@ -12,6 +12,7 @@ import {
   PRODUCT_OPTION_BUTTON,
   PRODUCT_STATE_PATH,
   PURCHASE_LAYER,
+  SCREEN_OPTIONS,
 } from "./fields.ts";
 import { STORE_HOSTS } from "./urls.ts";
 
@@ -185,6 +186,14 @@ export const ORDER_HISTORY_STATE = `(() => { try {
   return JSON.stringify(found);
 } catch { return null; } })()`;
 
+/**
+ * 상품 화면에 그려진 옵션 드롭다운을 누르지 않고 읽는다(`SCREEN_OPTIONS`, 2026-11-29 실측). 필수 옵션과 추가 옵션을 따로
+ * `[{name, values}]` 로 모아 JSON 글로 준다. 드롭다운 단추에서 위로 올라가 처음 값이 든 조상을 그 묶음으로 보고, 그 조상에 같은
+ * 갈래의 단추가 둘 이상이면 어느 값이 어느 단추의 것인지 모르므로 그 갈래를 `null` 로 둔다. 값 목록이 없는 단추는 빈 값이다.
+ * 이름과 값이 같은 묶음(두 벌 그린 것)은 한 번만 넣는다. 스마트스토어·브랜드스토어 주소가 아니면 `null` 이다.
+ */
+export const PRODUCT_SCREEN_OPTIONS = `(() => { try { if (!${JSON.stringify([...STORE_HOSTS])}.includes(location.hostname.toLowerCase())) return null; const norm = (e) => (e?.textContent ?? "").replace(/\\s+/g, " ").trim(); const read = (area) => { const button = ${JSON.stringify(SCREEN_OPTIONS.button)} + '[data-shp-area-id="' + area + '"]'; const option = ${JSON.stringify(SCREEN_OPTIONS.option)} + '[data-shp-area-id="' + area + '"]'; const groups = []; const seen = new Set(); for (const b of document.querySelectorAll(button)) { let box = b.parentElement; while (box && box !== document.body && box.querySelector(option) === null) box = box.parentElement; let values = []; if (box && box !== document.body) { if (box.querySelectorAll(button).length !== 1) return null; values = [...box.querySelectorAll(option)].map(norm).filter(Boolean); } const group = { name: norm(b), values }; const key = JSON.stringify(group); if (seen.has(key)) continue; seen.add(key); groups.push(group); } return groups; }; return JSON.stringify({ required: read(${JSON.stringify(SCREEN_OPTIONS.requiredArea)}), supplements: read(${JSON.stringify(SCREEN_OPTIONS.supplementArea)}) }); } catch { return null; } })()`;
+
 /** 함수 선언을 부를 대상(페이지의 전역 객체)의 id 를 받는 식. 값을 읽지 않는다. */
 export const GLOBAL_OBJECT = "globalThis";
 
@@ -296,6 +305,7 @@ export const EXPRESSIONS = new Set([
   ORDER_HISTORY_STATE,
   GLOBAL_OBJECT,
   OPEN_OPTION_LISTS,
+  PRODUCT_SCREEN_OPTIONS,
   ...FILL_EXPRESSIONS,
 ]);
 
