@@ -2,7 +2,9 @@
 
 스펙은 [`spec.md`](spec.md) 다. 이 설계의 DECISION 번호는 이 파일의 것이고, 스펙의 결정은 「스펙 DECISION」 으로 가리킨다.
 
-**이 설계는 PR1(실행 port 정리), PR2(ACP 구현과 ZeroClaw), PR3(관리자 화면과 ZeroClaw 토큰)을 구현할 만큼 정한다. PR3b 부터는 방향만 정한다.**
+**이 설계는 PR1(실행 port 정리)과 PR2(ACP 구현과 ZeroClaw)를 구현할 만큼 정한다. PR3 부터는 방향만 정한다.**
+
+> **방향 전환(2026-11-30, 스펙 DECISION25).** OpenClaw 와 ZeroClaw 를 붙이는 일을 그만두고 경계만 남긴다. 남는 설계는 「인터페이스와 데이터」(특히 「port 규약」)와 「ACP 구현」 의 런타임 중립 부분이다. ZeroClaw 전용 코드, 「실측과 조건」, 「PR4 로 넘기는 것」 은 다음 PR 이 지운다.
 ACP 로 무엇이 되는지는 2026-11-28 에 두 런타임을 실제로 띄워 확인했다. ZeroClaw 0.9.0 은 여덟 항목을 모두 쟀고 OpenClaw 는 구독 로그인을 마치지 못해 절반만 쟀다. 그래서 PR2 의 경계는 ZeroClaw 실측으로 정했다(스펙 DECISION22). 결과는 「ACP 구현」 의 「실측과 조건」 이 갖고, 재현 도구와 원본 기록은 운영 저장소가 갖는다.
 
 ## 요구사항 연결
@@ -11,7 +13,7 @@ ACP 로 무엇이 되는지는 2026-11-28 에 두 런타임을 실제로 띄워 
 | --- | --- |
 | REQ1 | 새 최상위 패키지 `runtime` 에 중립 port `AgentRuntime` 과 그 타입을 두고, 실행을 부르는 모든 곳이 `AgentRuntimes`(런타임 고르기)를 거쳐 부른다. Hermes 구현은 지금의 HTTP 구현과 사건 스트림을 감싼 어댑터다. 「인터페이스와 데이터」 가 계약을 갖는다 |
 | REQ2 | [기능 파일](../runtime-abstraction.md)의 「하네스 설계 원칙 비교」 를 PR1 이 함께 올린다. 코드 없음 |
-| REQ3 | PR2. `agent` 에 런타임 컬럼을 더하고(스펙 DECISION15) `Agent.runtimeTarget()` 이 그 값으로 대상을 만든다. 관리자 에이전트 수정 요청(`PATCH /api/v1/admin/agents/{code}`)이 런타임 이름을 받고, `agent.application` 의 `AgentRuntimeSetting` 이 스펙 DECISION18 의 주인 검사와 DECISION14 의 「꺼 둔 런타임은 고르지 못한다」 를 본다. 사용자 응답에는 런타임을 넣지 않는다. 관리자 화면의 고르는 자리는 PR3 이 더했다(「관리자 화면」) |
+| REQ3 | PR2. `agent` 에 런타임 컬럼을 더하고(스펙 DECISION15) `Agent.runtimeTarget()` 이 그 값으로 대상을 만든다. 관리자 에이전트 수정 요청(`PATCH /api/v1/admin/agents/{code}`)이 런타임 이름을 받고, `agent.application` 의 `AgentRuntimeSetting` 이 스펙 DECISION18 의 주인 검사와 DECISION14 의 「꺼 둔 런타임은 고르지 못한다」 를 본다. 사용자 응답에는 런타임을 넣지 않는다. 관리자 화면의 고르는 자리는 PR3 이 더한다(DECISION17) |
 | REQ4 | PR2. `AgentRuntime` 의 ACP 구현(`acp` 패키지의 `AcpAgentRuntime`)이 제출, 사건, 결과를 맡고 PR1 의 port 계약 테스트를 통과한다. 실행 기록의 런타임 컬럼은 `RuntimeTarget.kind` 로 채운다. 모델과 토큰은 DECISION14, 세션 이어 가기와 「이어받지 못했다」 알림 줄은 「세션 번호」 를 따른다 |
 | REQ5 | PR2. 지침과 기억은 지금처럼 `RunCommand.instructions` 로 온다. ACP 구현이 그 글을 메시지 앞에 붙여 보낸다(DECISION11) |
 | REQ6 | PR2. ACP 구현의 `stop` 이 `session/cancel` 알림을 보내고, prompt 가 `stopReason: cancelled` 로 끝나면 취소 결과를 낸다. 부르는 쪽의 중지 흐름은 그대로다 |
@@ -21,7 +23,7 @@ ACP 로 무엇이 되는지는 2026-11-28 에 두 런타임을 실제로 띄워 
 | REQ10 | PR2 는 ACP 구현이 `session/request_permission` 을 거절 선택지로 답하고, 거절한 요청을 실패한 도구 끝 사건으로 실행 기록에 남긴다(DECISION18). 런타임을 늘 묻게 설정하는 것은 운영 설정이다(「배포 조건」). PR4 는 권한 요청을 승인 카드로 옮기고 답을 기다린다(스펙 DECISION19) |
 | REQ11 | PR2. Hermes 가 아닌 런타임의 `RuntimeTarget.unit` 은 주인 번호로 만든다. ACP 구현이 unit 마다 프로세스를 따로 띄우고 작업 디렉터리를 unit 으로 나눈다 |
 | REQ12 | PR2. 프로세스 종료는 `interrupted`, 런타임의 로그인 요구는 `auth_required`, 그 밖의 오류는 `failed` 실패 결과로 답한다. 한도를 넘기면 취소를 보내고 `HERMES_RUN_TIMEOUT` 을 던진다. 다음 `submit` 이 프로세스를 다시 띄운다. `AgentRuntimes` 는 다른 런타임으로 바꿔 돌리지 않는다 |
-| REQ13 | PR3b. OpenClaw 를 ACP 구현의 설정 한 벌과 `RuntimeKind` 값 하나로 붙인다. 미측정 항목을 먼저 다시 재고, 구현을 고쳐야 했던 곳은 기능 파일에 적는다 |
+| REQ13 | PR3. OpenClaw 를 ACP 구현의 설정 한 벌과 `RuntimeKind` 값 하나로 붙인다. 미측정 항목을 먼저 다시 재고, 구현을 고쳐야 했던 곳은 기능 파일에 적는다 |
 | REQ14 | PR4. 새 런타임이 Control Plane MCP 서버를 부를 때 「어느 실행이 불렀는지」 를 정하는 방법은 PR4 설계가 정한다. 두 런타임 모두 세션마다 넘기는 MCP 서버를 받지 않고, ZeroClaw 는 실행마다 다른 값을 MCP 요청에 넣지 못한다(「PR4 로 넘기는 것」) |
 | REQ15 | PR4. Control Plane 도구의 승인 카드는 MCP 서버 쪽 판정이라 REQ14 가 되면 그대로 뜬다. 런타임이 묻는 권한은 REQ10 의 길이다 |
 | REQ16 | PR5. 위임은 이미 Control Plane 의 `agent_delegate` 가 실행을 만들어 부르므로, 맡는 쪽 실행이 `AgentRuntimes` 로 가면 런타임을 넘는다. 결과 전달은 Control Plane 의 자동 turn 을 그대로 쓴다 |
@@ -74,21 +76,15 @@ ACP 로 무엇이 되는지는 2026-11-28 에 두 런타임을 실제로 띄워 
 
 ### port 규약
 
-부르는 쪽(대화 turn, 예약 작업, 위임, 실행 기록, 관리자 화면)은 `AgentRuntimes` 와 `runtime` 의 타입만 쓰고, 런타임 종류로 분기해 구현마다 다른 일을 하지 않는다. 구현마다 다른 것은 port 의 값이나 `RuntimeKind` 의 성질로 낸다. `acp` 밖이 ACP 구현을 기대지 않는 것은 rule-90, `hermes` 밖이 Hermes 실행 타입을 기대지 않는 것은 rule-89 가 지킨다.
+부르는 쪽(대화 turn, 예약 작업, 위임, 실행 기록, 관리자 경로)은 `AgentRuntimes` 와 `runtime` 의 타입만 쓰고, 런타임 종류로 분기해 구현마다 다른 일을 하지 않는다. 구현마다 다른 것은 port 의 값으로 낸다. `acp` 밖이 ACP 구현을 기대지 않는 것은 rule-90, `hermes` 밖이 Hermes 실행 타입을 기대지 않는 것은 rule-89 가 지킨다.
 
 | 받는 것 | 돌려주는 것 | 런타임이 못 주는 값 |
 | --- | --- | --- |
-| `RunCommand`(대상, 입력, 지침, 세션 번호, 모델 선택, 사진) | 실행 번호. 끝나면 `RunResult`(결과, 답, 세션 번호, 토큰, 실제로 돈 모델, 토큰 출처) | 세션을 이을 수 없으면 `sessionLost`. 대화가 고른 모델을 받지 않는 런타임은 `RuntimeKind.takesModelChoice()` 가 거짓이고 결과의 모델은 서버 설정 값이다 |
-| 대상과 실행 번호 | 사건, 조회, 중지 | 「하지 못하는 구현이 내는 값」 열 |
+| `RunCommand`(대상, 입력, 지침, 세션 번호, 모델 선택, 사진) | 실행 번호. 끝나면 `RunResult`(결과, 상태 글자, 답, 세션 번호, 토큰, 실제로 돈 모델) | 토큰을 주지 않으면 `TokenUsage` 의 칸이 비어 있다(0 이 아니다). 실제로 돈 모델을 모르면 `runtime` 이 null 이고 부르는 쪽이 요청한 값으로 채운다. 세션을 잇지 못하면 `sessionLost` |
+| 대상과 실행 번호 | 사건, 조회, 중지, 글 끼우기 | 「하지 못하는 구현이 내는 값」 열(`REJECTED`, `NOT_FOUND`, null, 아무것도 하지 않음) |
 | 세션 번호 | `continuesSession`: 이 런타임이 그 번호를 이어 갈 수 있는가 | 다른 런타임이 내준 번호를 그대로 돌려주는 구현(Hermes)이 거짓이다. 부르는 쪽은 새 번호를 정한다 |
 
-토큰 출처(`TokenSource`)는 셋이다.
-
-| 값 | 뜻 | 토큰 칸 |
-| --- | --- | --- |
-| `REPORTED` | 런타임이 정확한 값을 알려 주었다. 응답에 넣었거나 구현이 런타임의 기록에서 읽었다 | 채운다 |
-| `UNAVAILABLE` | 런타임이 토큰을 주지 않는다 | 비운다 |
-| `READ_FAILED` | 런타임의 기록을 읽어야 하는데 읽지 못했다 | 비운다. 구현이 경고 로그를 남긴다 |
+런타임을 하나 더할 때 부르는 쪽은 고치지 않는다. 그 런타임의 구현 하나가 이 규약대로 답하고, 규약에 없는 차이가 생기면 부르는 쪽에 분기를 두지 않고 port 에 값을 더한다.
 
 ### 타입
 
@@ -96,12 +92,11 @@ ACP 로 무엇이 되는지는 2026-11-28 에 두 런타임을 실제로 띄워 
 
 | 타입 | 내용 |
 | --- | --- |
-| `RuntimeKind` | `HERMES`, `ZEROCLAW`(PR2). PR3b 가 OpenClaw 의 값을 더한다. 값마다 「대화가 고른 모델을 받는가」(`takesModelChoice`)를 갖는다 |
-| `TokenSource` | 결과의 토큰을 어디서 얻었는지. 「port 규약」 의 표 |
+| `RuntimeKind` | `HERMES`, `ZEROCLAW`(PR2). PR3 이 OpenClaw 의 값을 더한다 |
 | `RuntimeTarget` | `kind`, `location`, `unit`. 구현만 뜻을 안다. Hermes 구현에게 `location` 은 API server 주소, `unit` 은 profile 이름이다. ACP 구현은 `location` 을 쓰지 않고 `unit` 은 주인마다 다른 값이다 |
 | `RunCommand` | `target`, `input`, `instructions`, `sessionId`, `provider`, `model`, `reasoningEffort`, `images`(`RunImage`). `provider` 와 `model` 을 함께 채우거나 비우는 규칙은 Hermes 구현이 검사한다 |
 | `RunEvent` | `type` 문자열을 `RunEventKind`(답 조각, 중간 안내, 도구 시작, 도구 끝, 하위 에이전트 시작, 하위 에이전트 끝, 완료, 실패, 취소, 중단, 그 밖)로 바꾼다. 나머지 칸은 그대로다 |
-| `RunResult` | `status` 문자열을 둘로 나눈다. `outcome`(`RunOutcome`: 성공, 실패, 취소)은 부르는 쪽이 분기에 쓰고, `statusLabel` 은 실행 기록의 오류 코드와 로그에 그대로 적는 글자다. 「provider 계정이 막힘」 접두 문자열 검사는 Hermes 구현으로 옮기고 결과에는 불리언으로 남긴다. 나머지 칸은 그대로다. PR2 가 `sessionLost`(이어 가려던 세션을 잃고 새 세션으로 돌았는가)를, PR3 이 `tokenSource` 를 더한다 |
+| `RunResult` | `status` 문자열을 둘로 나눈다. `outcome`(`RunOutcome`: 성공, 실패, 취소)은 부르는 쪽이 분기에 쓰고, `statusLabel` 은 실행 기록의 오류 코드와 로그에 그대로 적는 글자다. 「provider 계정이 막힘」 접두 문자열 검사는 Hermes 구현으로 옮기고 결과에는 불리언으로 남긴다. 나머지 칸은 그대로다. PR2 가 `sessionLost`(이어 가려던 세션을 잃고 새 세션으로 돌았는가)를 더한다 |
 | `RunLookup` | 지금 `HermesRunLookup` 과 같은 세 상태(도는 중, 끝남, 모름)이고 끝난 결과를 `RunResult` 로 갖는다 |
 | `RunImage`, `SessionRuntime`, `SteerOutcome`, `TokenUsage`, `SubagentSessionUsage`, `ToolDetailScope`, `ToolDetailRedactor` | 칸과 동작은 그대로이고 `hermes` 에서 패키지만 옮긴다(`HermesImage` 는 이름도 바꾼다). Hermes 의 내부 경계도 옮긴 타입을 쓴다 |
 
@@ -134,7 +129,6 @@ PR2 가 넣었다. 코드는 `acp` 패키지에 있다.
 | `AcpRun` | prompt 한 번. `session/update` 를 `RunEvent` 로 옮겨 쌓고 끝나면 `RunResult` 를 낸다 |
 | `AcpLauncher`, `ProcessAcpLauncher` | 설정의 명령으로 프로세스를 띄운다. 테스트는 가짜 런타임(`FakeAcpAgent`)으로 바꾼다 |
 | `AcpProperties` | `assistant.runtime.acp.*` 설정 |
-| `AcpUsageLedger`, `ZeroclawCostLedger` | ACP 응답 밖에 남는 사용량 기록. ZeroClaw 의 비용 기록 파일만 읽는다(PR3, 「토큰 기록」) |
 
 ### 실측과 조건
 
@@ -160,7 +154,7 @@ ZeroClaw 0.9.0 을 2026-11-28 에 일회용 환경에서 쟀다. 「조건부」
 | 미측정 | 지침 반영, 웹 검색, 사진 답, 중지, prompt 와 사건 흐름, 토큰, MCP 머리말, `session/load` 의 실제 동작 |
 | 메모리 | Gateway 가 1GiB 한도에서는 뜨다가 종료되고 2GiB 한도에서 1.3~1.5GiB 를 쓴다. unit 마다 프로세스를 따로 두면(스펙 DECISION16) 사용자 수만큼 든다 |
 
-미측정 항목은 PR3b 가 구독 로그인을 마친 뒤 같은 도구로 다시 재고 이 표를 채운다. `mcpServers` 를 오류로 거절하는 런타임이라 빈 목록을 보내도 되는지도 그때 본다.
+미측정 항목은 PR3 이 구독 로그인을 마친 뒤 같은 도구로 다시 재고 이 표를 채운다. `mcpServers` 를 오류로 거절하는 런타임이라 빈 목록을 보내도 되는지도 그때 본다.
 
 ### port 동작
 
@@ -214,7 +208,6 @@ Control Plane 의 환경 변수는 물려주지 않는다. 비밀값이 들어 �
 | `runtimes.<종류>.cwd` | 세션을 열 때 런타임에 알리는 작업 디렉터리 |
 | `runtimes.<종류>.model`, `provider` | 런타임 설정에 적은 모델. 실행 기록에 적는다. 비우면 `unknown` 으로 적는다. 새 런타임은 대화가 고른 모델을 받지 않으므로 그 값으로 채우지 않는다 |
 | `runtimes.<종류>.image-as-resource` | 사진을 `resource` 블록으로 보낸다. 기본은 꺼짐이다(DECISION15) |
-| `runtimes.<종류>.usage-file` | Control Plane 이 읽는 런타임의 사용량 기록 파일 자리. `{unit}` 은 격리 단위로 바뀐다. ZeroClaw 만 쓰고, 비우면 그 실행의 토큰을 읽지 못했다고 표시한다(DECISION14) |
 
 프로세스는 처음 실행이 올 때 띄우고 Control Plane 이 내려갈 때 끝낸다. 쉬는 프로세스를 거두지 않는다. 쓰는 사람이 관리자와 평가 계정이라 unit 이 몇 개다.
 
@@ -226,37 +219,12 @@ Control Plane 의 환경 변수는 물려주지 않는다. 비밀값이 들어 �
 - 런타임의 기억, 예약, 메신저 채널, 스킬, 하위 에이전트를 끈다(스펙 DECISION17).
 - 모델과 reasoning effort 를 Hermes 와 같게 맞추고 같은 이름을 `model` 설정에 적는다(스펙 DECISION12).
 - ZeroClaw 는 `image-as-resource` 를 켜고 런타임 설정에서 vision 을 켠다(DECISION15).
-- ZeroClaw 의 비용 기록을 켜 두고, unit 마다 그 파일(`costs.jsonl`)만 Control Plane 에 읽기 전용으로 보이게 한 뒤 그 자리를 `usage-file` 에 적는다(DECISION14).
+- 비교 표의 ZeroClaw 토큰은 런타임의 사용량 파일에서 모은다(DECISION14).
 - 배포한 뒤 ZeroClaw 런타임의 에이전트로 실제 실행을 한 번 왕복시킨다. 답 흐름, 요약 구역의 사실로 답하기, 웹 검색 표시, 중지, 다음 turn 이 앞 내용을 아는지, Control Plane 을 다시 띄운 뒤의 이어 가기를 본다.
-
-### 토큰 기록
-
-PR3 이 넣었다(스펙 DECISION23, 사용자 2026-11-30). ZeroClaw 는 ACP 응답에 모델도 토큰도 넣지 않고, 모델을 부를 때마다 비용 기록 파일에 한 줄을 덧붙인다. 한 줄에는 그 호출의 모델과 입력·출력·캐시 토큰, ACP 세션 번호(`conversation_id`)가 있다(ZeroClaw 0.9.0 의 `CostRecord`). 기록은 turn 안에서 쓰여 prompt 의 답보다 먼저 남는다.
-
-- prompt 를 보내기 직전에 파일의 끝 자리를 기억하고, prompt 가 끝나면 그 뒤에 붙은 줄 가운데 같은 세션의 줄만 더한다. 같은 unit 의 다른 세션과 앞 turn 의 줄은 빠진다. 파일이 줄었으면 다시 쓴 것으로 보고 처음부터 읽는다.
-- 더한 값은 결과의 토큰으로, 마지막 줄의 모델은 결과의 `runtime` 모델로 낸다. provider 는 서버 설정 값이다. 실행 기록은 지금처럼 결과의 토큰과 모델을 적는다.
-- prompt 의 답에 사용량이 있으면 그 값을 쓰고 파일을 읽지 않는다.
-- 파일 자리가 설정에 없거나, 파일이 없거나, 이 세션의 줄이 토큰 칸을 갖지 않거나, 읽지 못한 줄만 있으면 토큰을 비우고 `READ_FAILED` 로 낸다. 성공한 실행인데 이 세션의 줄이 없을 때도 같다. 모양이 바뀐 것으로 본다. 취소와 실패는 모델을 부르기 전에 끝났을 수 있어 줄이 없어도 `REPORTED` 의 빈 값이다.
-- 실행 기록은 토큰 출처를 `agent_execution.token_source` 에 적는다.
-- 파일 모양을 아는 코드는 `ZeroclawCostLedger` 하나다. `AcpRun` 은 `AcpUsageLedger` 로만 읽고 부르는 쪽은 `RunResult` 만 받는다.
-
-### PR3b 로 넘기는 것
-
-OpenClaw 재측정과 연결(REQ13), 답변 평가 20문항의 1차 숫자. OpenClaw 는 구독 로그인을 먼저 마쳐야 한다(사용자 몫). OpenClaw 는 ACP 의 `usage_update` 로 어림값을 보내므로 그때 `TokenSource` 에 어림값을 더할지 정한다.
 
 ### PR4 로 넘기는 것
 
 두 런타임 모두 세션마다 MCP 서버를 받지 않으므로 Control Plane MCP 서버는 런타임 설정에 고정으로 적어야 한다. ZeroClaw 는 설정의 고정 머리말만 매 요청에 넣고 실행마다 다른 값은 넣지 못한다. 그래서 「어느 실행이 불렀는지」 는 unit 마다 다른 고정 값과 그 unit 에서 지금 도는 실행으로 정해야 한다. 한 unit 에서 실행 둘이 함께 돌 때 어떻게 나눌지는 PR4 설계가 정한다. ZeroClaw 는 MCP 호출도 권한을 물으므로 PR2 의 자동 거절이 그 호출을 막는다. PR4 가 Control Plane 도구의 권한 요청을 따로 다룬다.
-
-## 관리자 화면
-
-PR3 이 넣었다. 관리자 영역의 에이전트 상세(`/admin/agents/<code>`)만 런타임을 보인다. 가족이 보는 화면과 사용자 응답에는 런타임 이름이 없다(스펙 REQ3).
-
-| 자리 | 동작 |
-| --- | --- |
-| 「관리」 절의 런타임 칸 | 관리자 응답의 `runtimeChoices` 가운데 고른다. 서버가 `AgentRuntimeSetting.choices` 로 계산해, 수정 요청이 받아 주는 값과 같다. Hermes 와 지금 런타임은 늘 들고, 다른 런타임은 관리자나 평가 사용자가 주인인 비공개 에이전트이고 서버에서 켠 것만 든다. 하나뿐이면 칸을 막고 까닭을 보인다. 고를 수 있으면 「다음 메시지부터 새 세션으로 돌아 앞 내용을 이어받지 못한다」(스펙 DECISION11)를 함께 보인다 |
-| 「Hermes 에서만 쓰여요」 안내 | 런타임이 Hermes 가 아니면 상세 맨 위에 한 상자로 보인다. 성격, 연결, 도구, 스킬은 Hermes 에 설치하는 것이라 지금은 실행에 들어가지 않고, Hermes 로 되돌리면 다시 쓰인다고 적는다(스펙 DECISION9). 런타임 칸을 바꾸면 곧바로 바뀐다 |
-| 대화의 모델 고르기 | 사용자 응답의 `modelSelectable` 이 거짓이면 입력창이 모델 단계 단추를 그리지 않는다. 값은 `RuntimeKind.takesModelChoice()` 다. 런타임 이름은 주지 않는다(스펙 DECISION12) |
 
 ## 실패와 일관성
 
@@ -289,9 +257,6 @@ PR3 이 넣었다. 관리자 영역의 에이전트 상세(`/admin/agents/<code>
 | port 계약(ACP) | `AcpAgentRuntimeContractTest` 가 Hermes 구현과 같은 추상 테스트를 상속한다 |
 | REQ4, REQ5, REQ12 대화에서 | `AcpRuntimeTurnTest`(통합)가 런타임이 ZeroClaw 인 에이전트의 대화 turn 이 답하고, 지침 단락이 첫 메시지 앞에 들어가고, 실행 기록에 런타임과 unit 과 모델이 남고, 다음 turn 이 같은 세션으로 가고, 세션을 잃으면 알림 줄이 남고, 프로세스가 죽으면 실패로 기록되며 Hermes 로 가지 않는지 본다 |
 | REQ11 격리 단위 | `AgentRuntimeTargetTest` 가 주인이 다른 두 에이전트의 unit 이 다른지 본다 |
-| REQ3 화면(PR3) | `AgentAdminServiceTest` 가 런타임 선택지가 수정 요청이 받아 주는 값과 같은지 본다. 관리자 응답과 사용자 응답의 칸은 `AgentProactiveCheckWritesAdminTest`, `AgentControllerLifecycleTest` 가 본다. 브라우저 테스트(`admin-area.spec.ts`)가 관리 절에서 ZeroClaw 로 바꾸면 안내가 보이고 사용자 응답에 런타임 이름 없이 `modelSelectable` 만 거짓이 되며 되돌리면 안내가 사라지는지, `model-choice.spec.ts` 가 그 값이 거짓이면 모델 단추가 없는지 본다 |
-| 토큰 기록(PR3) | `AcpUsageLedgerTest` 가 ZeroClaw 0.9.0 의 기록 줄 모양으로 이 세션의 새 줄만 더하는지, 답의 사용량을 먼저 쓰는지, 파일이 없거나 자리가 없거나 모양이 다르거나 성공한 실행의 줄이 없으면 `READ_FAILED` 인지, 취소는 줄이 없어도 실패로 보지 않는지 본다. `AcpRuntimeTurnTest` 가 실행 줄의 `token_source` 를 본다 |
-| port 경계(PR3) | rule-90(`ONLY_ACP_USES_ACP`). 대화 turn 의 세션 번호 바꾸기는 `continuesSession` 으로 옮겨 `AcpRuntimeTurnTest` 의 「Hermes 로 바꿨다가 되돌리면」 사례가 본다 |
 | 가짜와 실제의 차이 | 가짜 런타임은 실측 기록을 보고 썼다. 실제 런타임과 맞는지는 배포 뒤 왕복 확인(「배포 조건」)이 본다 |
 
 ## 결정
@@ -311,20 +276,17 @@ PR3 이 넣었다. 관리자 영역의 에이전트 상세(`/admin/agents/<code>
 | DECISION11 | 지침을 넣는 방법 | 메시지 글 앞에 `[지침]` 단락으로 붙인다. 세션의 첫 메시지와 지침이 바뀐 메시지에만 붙인다 | 작성자 | ZeroClaw 는 `systemPrompt` 를 무시하고 ACP 표준에도 그 칸이 없다. 작업 공간 파일은 Control Plane 이 런타임 디렉터리에 써야 하고 실행마다 달라지는 요약 구역을 담지 못한다. 매번 붙이면 같은 지침이 세션 기록에 쌓여 토큰을 쓴다. Control Plane 이 다시 뜨면 한 번 더 붙는다 |
 | DECISION12 | 세션 번호를 잇는 방법 | 결과의 세션 번호로 `acp:<번호>` 를 돌려주고 대화가 저장한다 | 작성자 | 새 테이블을 만들지 않는다(스펙 DECISION15). 지금도 대화는 끝난 실행이 돌려준 세션 번호를 저장한다. 머리를 붙여야 처음 여는 세션과 잃은 세션을 구분한다 |
 | DECISION13 | 실행 한도 설정 | ACP 설정이 자기 칸을 갖고 설정 파일에서 Hermes 의 값을 가리킨다 | 작성자 | 「Hermes 실행과 같은 한도」(스펙 REQ12)를 지키면서 `acp` 가 `hermes` 를 기대지 않는다 |
-| DECISION14 | ZeroClaw 실행의 모델과 토큰 | 토큰은 prompt 의 답에 사용량이 있으면 그 값을 쓴다. 없으면 ZeroClaw 구현이 실행이 끝날 때 비용 기록 파일에서 그 세션의 새 줄을 더해 토큰과 모델을 낸다(「토큰 기록」). 읽지 못하면 비우고 `READ_FAILED` 와 경고 로그를 남긴다 | 사용자 2026-11-30(2026-11-29 의 「운영 절차로 모은다」 를 바꿨다) | 스펙 DECISION23. 실행 기록 하나로 런타임별 토큰을 모은다. ACP 밖의 런타임 전용 코드라, 파일 모양을 아는 곳을 `ZeroclawCostLedger` 하나로 가두고 부르는 쪽은 중립 값만 받는다. 모양이 바뀌면 0 이 아니라 「읽지 못했다」 가 남는다 |
+| DECISION14 | ZeroClaw 실행의 모델과 토큰 | 모델은 서버 설정에 적은 이름을 실행 기록에 적는다. 토큰은 런타임이 prompt 의 답에 사용량을 넣었을 때만 적고 없으면 비운다. ZeroClaw 의 토큰은 비교 표를 만들 때(PR3) 운영 절차로 런타임의 사용량 파일에서 모은다 | 사용자 2026-11-29 | 스펙 DECISION23. ZeroClaw 는 ACP 응답에 둘 다 넣지 않는다. Control Plane 이 사용량 파일을 읽으면 스펙이 범위 밖으로 둔 「ACP 를 거치지 않는 런타임 전용 구현」 이 된다 |
 | DECISION15 | ZeroClaw 의 사진 입력 | 런타임마다 「사진을 `resource` 블록으로 보낸다」 설정을 둔다. 기본은 꺼짐이고 운영이 ZeroClaw 에서만 켠다. 켠 런타임은 이미지 입력을 알리지 않아도 사진을 받는 것으로 본다 | 사용자 2026-11-29 | 스펙 DECISION24. ZeroClaw 는 이미지 입력을 알리지 않지만 `resource` 로 넣으면 답한다. 비교가 목적이라 사진 문항도 세 런타임으로 돌릴 수 있어야 한다. 설정 값 하나라 런타임별 코드가 생기지 않는다. 버전이 바뀌어 이 모양이 막히면 사진이 무시된 답이 나올 수 있어 버전을 올릴 때 다시 잰다 |
-| DECISION16 | PR2 가 붙이는 런타임 | ZeroClaw 하나. OpenClaw 는 PR3b 가 미측정 항목을 다시 잰 뒤 붙인다 | 사용자 2026-11-28 | 스펙 DECISION22. 재지 못한 동작으로 경계를 정할 수 없다 |
-| DECISION17 | 런타임을 바꾸는 자리 | 관리자 에이전트 수정 요청에 런타임 이름 칸을 더한다. 비우면 그대로 둔다. 관리자 화면의 고르는 자리, 「Hermes 에서만 쓴다」 표시, 모델 고르기 숨기기는 PR3 이 더했다(「관리자 화면」) | 작성자 | PR2 의 운영 코드 변경이 상한에 닿았다(`scripts/pr/pr-size.mjs`). 화면이 없어도 관리자 API 로 바꿔 비교를 시작할 수 있다. 새 런타임을 쓰는 사람이 관리자뿐이다 |
+| DECISION16 | PR2 가 붙이는 런타임 | ZeroClaw 하나. OpenClaw 는 PR3 이 미측정 항목을 다시 잰 뒤 붙인다 | 사용자 2026-11-28 | 스펙 DECISION22. 재지 못한 동작으로 경계를 정할 수 없다 |
+| DECISION17 | 런타임을 바꾸는 자리 | 관리자 에이전트 수정 요청에 런타임 이름 칸을 더한다. 비우면 그대로 둔다. 관리자 화면의 고르는 자리, 「Hermes 에서만 쓴다」 표시, 모델 고르기 숨기기는 PR3 이 더한다 | 작성자 | 이 PR 의 운영 코드 변경이 상한에 닿았다(`scripts/pr/pr-size.mjs`). 화면이 없어도 관리자 API 로 바꿔 비교를 시작할 수 있다. 새 런타임을 쓰는 사람이 관리자뿐이다 |
 | DECISION18 | 자동으로 거절한 권한 요청의 기록 | 그 도구 호출의 실패한 도구 끝 사건으로 남기고 내용에 거절했다고 적는다 | 작성자 | 실행 기록의 사건 종류를 늘리지 않는다. 화면과 실행 기록이 도구 사건을 이미 그린다 |
-| DECISION19 | 관리 화면이 고를 수 있는 런타임 | 서버가 에이전트마다 `runtimeChoices` 로 준다. 계산은 수정 요청의 판정과 같은 `AgentRuntimeSetting` 이 한다 | 작성자 | 화면이 평가 사용자와 서버에서 켠 런타임을 알지 못한다. 판정을 한곳에 두어 화면이 고르게 한 값을 서버가 거절하지 않게 한다 |
-| DECISION20 | 모델 고르기를 감추는 값 | 사용자 응답에 `modelSelectable` 불리언 하나를 더한다. 값은 런타임 종류의 성질(`RuntimeKind.takesModelChoice`)이다 | 작성자 | 사용자 응답에 런타임 이름을 넣지 않는다(스펙 REQ3). 부르는 쪽이 런타임 종류로 분기하지 않게 성질을 종류에 둔다 |
-| DECISION21 | 토큰 출처를 두는 곳 | `agent_execution.token_source` 컬럼 하나. 엔티티에 매핑하지 않고 `ExecutionTokenSources` 의 전용 update 로 적는다 | 작성자 | 새 테이블을 만들지 않는다. 빈 토큰 칸의 까닭을 비교 표가 나눠야 한다. `AgentExecution` 과 그 저장소가 파일 길이 상한에 닿았다 |
-| DECISION22 | 「Hermes 에서만 쓰여요」 안내의 모양 | 상세 맨 위에 한 상자로 둔다. 성격도 함께 적는다 | 작성자 | 성격은 Hermes 의 `SOUL.md` 라 새 런타임의 실행에 들어가지 않는다(「그대로 두는 Hermes 전용 자리」). 절마다 두면 연결 절이 주인에게만 보이는 등 자리가 들쭉날쭉하다. 설정을 막지 않는 것은 스펙 DECISION9 의 「지우지 않는다」 와 같다 |
-| DECISION23 | 세션 번호를 바꿀지 정하는 곳 | port 의 `continuesSession`. 대화 turn 이 런타임 종류를 보지 않고 묻는다 | 사용자 2026-11-30(부르는 쪽이 구체 구현을 모르게 한다) | PR2 는 대화 turn 이 「Hermes 이고 `acp:` 번호면」 을 직접 봤다. 구현을 더할 때마다 부르는 쪽을 고치게 된다 |
+| DECISION19 | 세션 번호를 바꿀지 정하는 곳 | port 의 `continuesSession`. 대화 turn 이 런타임 종류를 보지 않고 묻는다 | 사용자 2026-11-30(부르는 쪽이 구체 구현을 모르게 한다) | PR2 는 대화 turn 이 「Hermes 이고 `acp:` 번호면」 을 직접 봤다. 구현을 더할 때마다 부르는 쪽을 고치게 된다 |
+| DECISION20 | 방향 전환 뒤 남기는 것 | 실행 port 와 「port 규약」, rule-88 부터 rule-90 까지의 경계, 런타임 중립 ACP 연결 구현. 관리자 화면의 런타임 고르기, 모델 고르기 숨기기, ZeroClaw 토큰 읽기는 만들지 않는다 | 사용자 2026-11-30 | 스펙 DECISION25. 다른 runtime 으로 갈아탈 때 필요한 것은 경계와 규약이고, 비교용 화면과 런타임별 사용량 읽기는 그 런타임을 붙일 때만 쓴다 |
 
 ## 결정 기록 연결
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION3, DECISION8, DECISION10, DECISION16, DECISION17, DECISION22, DECISION23, 이 설계 DECISION1, DECISION9, DECISION10, DECISION14 | architecture | [ADR-20261121 / acp-runtime](../../adr/ADR-20261121-acp-runtime.md) | 스펙, 이 설계 |
-| 이 설계 DECISION2-DECISION8, DECISION11-DECISION13, DECISION15-DECISION23 | 필요 없음 | 위 ADR 의 경계 안에서 기존 층 규칙을 따르는 내부 선택이다 | 이 설계 |
+| 스펙 DECISION3, DECISION8, DECISION10, DECISION16, DECISION17, DECISION22, DECISION25, 이 설계 DECISION1, DECISION9, DECISION10, DECISION20 | architecture | [ADR-20261121 / acp-runtime](../../adr/ADR-20261121-acp-runtime.md) | 스펙, 이 설계 |
+| 이 설계 DECISION2-DECISION8, DECISION11-DECISION19 | 필요 없음 | 위 ADR 의 경계 안에서 기존 층 규칙을 따르는 내부 선택이다 | 이 설계 |
