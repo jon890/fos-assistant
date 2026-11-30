@@ -24,6 +24,7 @@ import {
   splitArtifactPreamble,
   STARTER_MARK,
   ARTIFACT_PROBE,
+  lastParagraph,
   IMAGE_GENERATE_PROBE,
   IMAGE_GENERATE_TITLE,
   IMAGE_GENERATE_PROMPT,
@@ -147,9 +148,9 @@ export function createRunRoutes(state: FakeHermesState, { authorized, runNotFoun
           state.lastSubmittedInput = submittedText(submitted.input);
           state.lastSubmittedImages = submittedImages(submitted.input);
         }
-        if (input === ARTIFACT_PROBE && artifactFolder !== undefined) writeArtifactDraft(artifactFolder);
-        if (input === ARTIFACT_SAME_NAME_PROBE && artifactFolder !== undefined) writeSameNameArtifacts(artifactFolder);
-        if (input === ARTIFACT_WRITE_PROBE && artifactConversationId !== undefined) await writeArtifactViaMcp(artifactConversationId, submitted.session_id);
+        if (lastParagraph(input) === ARTIFACT_PROBE && artifactFolder !== undefined) writeArtifactDraft(artifactFolder);
+        if (lastParagraph(input) === ARTIFACT_SAME_NAME_PROBE && artifactFolder !== undefined) writeSameNameArtifacts(artifactFolder);
+        if (lastParagraph(input) === ARTIFACT_WRITE_PROBE && artifactConversationId !== undefined) await writeArtifactViaMcp(artifactConversationId, submitted.session_id);
         if (input === IMAGE_GENERATE_PROBE) {
           await uploadGeneratedImage(submitted.session_id, IMAGE_GENERATE_TITLE, IMAGE_GENERATE_PROMPT, ONE_PIXEL_PNG);
         }
