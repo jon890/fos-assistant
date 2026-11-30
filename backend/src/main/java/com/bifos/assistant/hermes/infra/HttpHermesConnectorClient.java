@@ -1,5 +1,11 @@
 package com.bifos.assistant.hermes.infra;
 
+import static com.bifos.assistant.hermes.infra.DashboardFields.optionalBoolean;
+import static com.bifos.assistant.hermes.infra.DashboardFields.requireText;
+import static com.bifos.assistant.hermes.infra.DashboardFields.requiredBoolean;
+import static com.bifos.assistant.hermes.infra.DashboardFields.requiredText;
+import static com.bifos.assistant.hermes.infra.DashboardFields.text;
+
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
@@ -456,44 +462,6 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         } catch (IllegalStateException ex) {
             throw DashboardCallFailed.malformed("body");
         }
-    }
-
-
-    private static boolean requiredBoolean(JsonNode node, String field) {
-        JsonNode value = node == null ? null : node.get(field);
-        if (value == null || !value.isBoolean()) {
-            throw DashboardCallFailed.malformed(field);
-        }
-        return value.asBoolean();
-    }
-
-
-    private static boolean optionalBoolean(JsonNode node, String field, boolean fallback) {
-        JsonNode value = node.get(field);
-        // 칸이 있으면 필수 칸과 같게 읽는다. 불리언이 아니면 실패다.
-        return value == null || value.isNull() ? fallback : requiredBoolean(node, field);
-    }
-
-
-    private static void requireText(JsonNode node, String field, String expected) {
-        if (!expected.equals(text(node, field))) {
-            throw DashboardCallFailed.malformed(field);
-        }
-    }
-
-
-    private static String requiredText(JsonNode node, String field) {
-        String value = text(node, field);
-        if (value == null) {
-            throw DashboardCallFailed.malformed(field);
-        }
-        return value;
-    }
-
-
-    private static String text(JsonNode node, String field) {
-        JsonNode value = node == null ? null : node.get(field);
-        return value != null && value.isString() && !value.asString().isBlank() ? value.asString() : null;
     }
 
 
