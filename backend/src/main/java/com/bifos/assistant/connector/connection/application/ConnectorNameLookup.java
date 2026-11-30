@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorNames;
+import com.bifos.assistant.connector.connection.domain.BoundConnector;
 import com.bifos.assistant.connector.connection.domain.ReadyBinding;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -8,11 +9,14 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -56,5 +60,38 @@ public class ConnectorNameLookup implements AgentConnectorNames {
         Map<Long, List<String>> result = new HashMap<>();
         names.forEach((agentId, values) -> result.put(agentId, List.copyOf(values)));
         return result;
+    }
+
+
+    /**
+     * 카탈로그 캐시로 본다. 플러그인을 지운 뒤 보관 시간만큼 늦게 보여도 위험이 없다. Control Plane 이 받지 않는 선언도 빠진 것으로
+     * 센다. 그 플러그인의 도구는 판정이 거절해 쓸 수 없기 때문이다.
+     */
+    @Override
+    public Set<Long> onlyRemovedConnectors(Collection<Long> agentIds) {
+        if (agentIds.isEmpty()) {
+            return Set.of();
+        }
+        List<BoundConnector> bound = bindings.findBoundConnectorsByAgentIds(agentIds);
+        if (bound.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> listed;
+        try {
+            listed = catalog.manifests().stream().map(ConnectorManifest::id).collect(Collectors.toSet());
+        } catch (RuntimeException ex) {
+            log.warn("connector catalog unreadable for removed connectors reason={}", ex.getClass().getSimpleName());
+            return Set.of();
+        }
+        Set<Long> withListed = new HashSet<>();
+        Set<Long> all = new HashSet<>();
+        for (BoundConnector binding : bound) {
+            all.add(binding.agentId());
+            if (listed.contains(binding.connectorId())) {
+                withListed.add(binding.agentId());
+            }
+        }
+        all.removeAll(withListed);
+        return Set.copyOf(all);
     }
 }

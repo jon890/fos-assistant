@@ -3,6 +3,7 @@ package com.bifos.assistant.agent.application.port;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 에이전트에 붙어 쓸 수 있는 플러그인의 보이는 이름을 읽는다(docs/features/agent-team/design.md 「할 수 있는 일을 모으기」).
@@ -17,4 +18,11 @@ public interface AgentConnectorNames {
      * 연결과 바인딩이 모두 준비된({@code READY}) 플러그인의 이름이다. 에이전트 번호마다 이름순이고, 없는 에이전트는 빠진다.
      */
     Map<Long, List<String>> readyConnectorNames(Collection<Long> agentIds);
+
+
+    /**
+     * 붙은 바인딩이 하나 이상이고 그 플러그인이 모두 카탈로그에서 빠진 에이전트의 번호다. 바인딩과 연결의 상태는 보지 않는다.
+     * 카탈로그를 읽지 못하면 빈 집합이다. 대시보드 장애 동안 멀쩡한 에이전트를 쓸 수 없다고 보이지 않게 하려는 것이다.
+     */
+    Set<Long> onlyRemovedConnectors(Collection<Long> agentIds);
 }

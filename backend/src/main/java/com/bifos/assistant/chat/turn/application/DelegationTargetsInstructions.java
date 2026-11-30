@@ -71,16 +71,22 @@ class DelegationTargetsInstructions {
     }
 
 
-    /** 맡길 곳이 없으면 null 이다. */
+    /** 맡길 곳이 없으면 null 이다. 플러그인이 없어진 에이전트는 맡겨도 할 수 있는 일이 없으므로 뺀다. */
     String section(CurrentUser user, Long agentId) {
-        List<Agent> all = agents.readableBy(user).stream()
+        List<Agent> readable = agents.readableBy(user).stream()
             .filter(agent -> !Objects.equals(agent.id(), agentId))
+            .toList();
+        if (readable.isEmpty()) {
+            return null;
+        }
+        Map<Long, AgentCapabilities> capabilities = capabilitiesReader.read(readable);
+        List<Agent> all = readable.stream()
+            .filter(agent -> !capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE).connectorRemoved())
             .toList();
         if (all.isEmpty()) {
             return null;
         }
         List<Agent> others = all.size() > MAX_TARGETS ? all.subList(0, MAX_TARGETS) : all;
-        Map<Long, AgentCapabilities> capabilities = capabilitiesReader.read(others);
         StringBuilder text = new StringBuilder(HEADER).append('\n');
         for (Agent agent : others) {
             text.append('\n').append(line(agent, capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE)));
