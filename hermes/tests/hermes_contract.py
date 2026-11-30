@@ -431,6 +431,23 @@ TOOL_TRACE_HOOK = ("post_tool_call", "model_tools.py",
 # Hermes 가 결과에서 판정한 실패에 붙이는 오류 종류다. fos-ctx 는 이 값일 때만 결과의 `error_type` 코드로 바꾼다.
 # 이름이 바뀌면 결과의 코드를 쓰지 않고 뭉갠 종류가 그대로 기록된다.
 TOOL_RESULT_ERROR_TYPE = ("model_tools.py", "_tool_result_observer_fields", "tool_error")
+# fos-ctx 의 표준 출력 로그 정책(`stdout_log.py`)이 기대는 지점이다.
+# record factory 가 record 에 home 을 담아야 줄에 profile 이름을 붙인다. gateway 의 표준 출력 handler 는 root 의 StreamHandler 다.
+STDOUT_LOG_RECORD_HOME = ("hermes_logging.py", "_install_session_record_factory", "hermes_home")
+STDOUT_LOG_HANDLER = ("gateway/run_bootstrap.py", "_start_gateway_configure_logging", "StreamHandler")
+# INFO 로 대화 내용을 찍어 표준 출력에서 빼는 로거와 그 소스다. 소스가 없어지면 로거 이름이 바뀐 것이니 목록을 다시 본다.
+STDOUT_LOG_QUIET_SOURCES = {
+    "agent.turn_context": "agent/turn_context.py",
+    "agent.tool_executor": "agent/tool_executor.py",
+    "cron.scheduler": "cron/scheduler.py",
+    "cron.suggestions": "cron/suggestions.py",
+    "tools.image_generation_tool": "tools/image_generation_tool.py",
+    "tools.vision_tools": "tools/vision_tools.py",
+    "tools.mcp_tool_sampling": "tools/mcp_tool_sampling.py",
+    "plugins.web": "plugins/web/_common.py",
+    "hermes_plugins.web": "plugins/web/_common.py",
+    "hermes_state": "hermes_state_search.py",
+}
 # hook 이름 목록과, 제한 시간 worker 로 옮기지 않고 부르는 스레드에서 도는 hook 의 목록이다.
 # `subagent_stop` 이 worker 로 옮겨지면 끝 소식과 부모 session 의 결과 줄 순서가 바뀔 수 있다. 설계의 「깨우는 때」 를 다시 본다.
 HOOK_NAMES = ("hermes_cli/plugins.py", "VALID_HOOKS")
