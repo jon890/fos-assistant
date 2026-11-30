@@ -84,7 +84,7 @@ export function ConversationSessionView({
   // 대화의 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(스펙 assistant-hub REQ5). 서버도 쓰는 요청을 거절한다.
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
-  // 이력을 다 읽기 전에는 입력창 자리를 숨긴다. 대화 줄은 기다리지 않는다. 줄이 늦어도 글을 쓸 수 있어야 한다(chat.md 「목록 실패와 다시 읽기」).
+  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69). 대화 줄은 기다리지 않는다.
   const settling = conversationId !== null && messagesLoading;
   const todo = useConversationTodo({
     conversationId,
@@ -127,7 +127,7 @@ export function ConversationSessionView({
     <section className="relative flex h-full min-h-0 min-w-0">
       {startScreen ? null : <h1 className="sr-only">대화</h1>}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* 기본 대화는 비어 있어 시작 화면을 보일 때도 머리 줄(넓은 화면의 「할 일」 단추)을 둔다. */}
+        {/* 비어 있는 기본 대화도 머리 줄을 둔다. 휴대폰과 목적을 모를 때는 숨기고 기본 대화면 위 막대가 같은 줄과 단추를 보인다. */}
         {(!startScreen || room) && (
           <ConversationHeader
             answerAgent={answerAgent}
@@ -136,11 +136,9 @@ export function ConversationSessionView({
             agentName={currentAgent?.name}
             progress={todo.progress}
             entry={todo.entry}
-            // 목적을 알기 전에는 휴대폰에서 숨긴다. 기본 대화로 밝혀지면 위 막대가 같은 단추를 그려, 보이던 단추가 숨는 일이 없다.
             hideOnMobile={room || currentConversation === undefined}
           />
         )}
-        {/* 휴대폰의 기본 대화는 머리 줄 대신 위 막대가 이름 아래 한 줄과 「할 일」 단추를 보인다. */}
         {room ? (
           <>
             <TopBarSlot slot="subtitle">{todo.progress}</TopBarSlot>
@@ -234,8 +232,6 @@ export function ConversationSessionView({
           />
         )}
 
-        {/* 이력을 다 읽기 전에는 입력창 자리를 숨긴다. 비어 있는 기본 대화는 시작 화면이라 입력창이 가운데로 가는데,
-            아래에 먼저 그렸다가 옮기면 화면이 흔들린다(rule-69). 같은 부모 안에서 클래스만 바꿔 입력창을 새로 만들지 않는다. */}
         <div
           className={cn(
             startScreen
