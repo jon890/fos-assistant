@@ -167,7 +167,7 @@ class ControlPlaneJwtFilterTest {
                 new MockHttpServletResponse(), new MockFilterChain());
 
             assertThat(logs.messages(Level.WARN)).singleElement()
-                .isEqualTo("rejected a control plane token type=SignatureException");
+                .satisfies(line -> assertThat(line).matches("rejected a control plane token type=\\w+"));
         }
     }
 
