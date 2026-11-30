@@ -12,11 +12,11 @@ import {
   type DraftInput,
   validateDraft,
 } from "./draft.ts";
-import { categoryProblem, listCategories } from "./categories.ts";
+import { listCategories, renderChecked } from "./categories.ts";
 import { listDrafts, readDraft } from "./drafts.ts";
 import { DRAFT_ID_PATTERN } from "./editor/drafts.ts";
 import type { OverwriteInput } from "./editor/overwrite.ts";
-import { guard, ToolError } from "./errors.ts";
+import { guard, logStartFailure, ToolError } from "./errors.ts";
 import {
   acquireLock,
   createState,
@@ -38,7 +38,7 @@ import {
   overwriteContentShape,
   validateOverwrite,
 } from "./overwrite-draft.ts";
-import { renderDraft, renderShape, type RenderInput } from "./render.ts";
+import { renderShape, type RenderInput } from "./render.ts";
 import { readConnection, sessionStatus, type Env } from "./session.ts";
 import { runWorker } from "./worker.ts";
 import { connectSnapshotServer } from "./content-snapshot.ts";
@@ -209,24 +209,6 @@ async function draftJob(env: Env, jobId: string, waitSeconds: number) {
   }
 }
 
-/**
- * 미리보기를 만들되 새 글의 카테고리가 최근에 읽은 블로그 카테고리에 없으면 `problems` 로 알린다.
- * 덮어쓰기(`base`)는 카테고리를 바꾼 경우에만 대조한다. 그대로 두는 기존 글의 이름은 목록에 없어도 막지 않는다.
- */
-async function renderChecked(env: Env, input: RenderInput) {
-  const rendered = await renderDraft(input, env[ATTACHMENT_DIR_ENV]);
-  const problem =
-    input.base === undefined || input.base.category !== input.category
-      ? await categoryProblem(env, input.category)
-      : null;
-  if (problem === null) return rendered;
-  return {
-    problems: [...rendered.problems, problem],
-    html: null,
-    assets: [] as [],
-  };
-}
-
 /** 도구를 등록한 서버. 시험은 이 서버를 InMemoryTransport 로 부른다. */
 export function createServer(
   env: Env = process.env,
@@ -241,7 +223,7 @@ export function createServer(
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
-    () => guard(() => sessionStatus(env)),
+    () => guard("session_status", () => sessionStatus(env)),
   );
   server.registerTool(
     "list_drafts",
@@ -250,7 +232,7 @@ export function createServer(
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
-    () => guard(() => listDrafts(env)),
+    () => guard("list_drafts", () => listDrafts(env)),
   );
   server.registerTool(
     "list_categories",
@@ -259,7 +241,7 @@ export function createServer(
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
-    () => guard(() => listCategories(env)),
+    () => guard("list_categories", () => listCategories(env)),
   );
   server.registerTool(
     "read_draft",
@@ -273,7 +255,7 @@ export function createServer(
       },
       annotations: { readOnlyHint: false },
     },
-    ({ draft_id }) => guard(() => readDraft(env, draft_id)),
+    ({ draft_id }) => guard("read_draft", () => readDraft(env, draft_id)),
   );
   server.registerTool(
     "render_draft",
@@ -282,7 +264,8 @@ export function createServer(
       inputSchema: renderShape,
       annotations: { readOnlyHint: true },
     },
-    (input) => guard(() => renderChecked(env, input as RenderInput)),
+    (input) =>
+      guard("render_draft", () => renderChecked(env, input as RenderInput)),
   );
   server.registerTool(
     "save_draft",
@@ -290,7 +273,8 @@ export function createServer(
       description: manifest.tools.save_draft.description,
       inputSchema: draftShape,
     },
-    (input) => guard(() => saveDraft(env, input as DraftInput, deps)),
+    (input) =>
+      guard("save_draft", () => saveDraft(env, input as DraftInput, deps)),
   );
   server.registerTool(
     "overwrite_draft",
@@ -313,7 +297,10 @@ export function createServer(
         ...overwriteContentShape,
       },
     },
-    (input) => guard(() => overwriteDraft(env, input as OverwriteInput, deps)),
+    (input) =>
+      guard("overwrite_draft", () =>
+        overwriteDraft(env, input as OverwriteInput, deps),
+      ),
   );
   server.registerTool(
     "draft_job",
@@ -335,7 +322,7 @@ export function createServer(
       annotations: { readOnlyHint: true },
     },
     ({ job_id, wait_seconds }) =>
-      guard(() => draftJob(env, job_id, wait_seconds)),
+      guard("draft_job", () => draftJob(env, job_id, wait_seconds)),
   );
   return server;
 }
@@ -390,8 +377,8 @@ if (import.meta.main) {
   } else {
     try {
       await runServer();
-    } catch {
-      process.stderr.write("NAVER_BLOG_MCP_START_FAILED\n");
+    } catch (error) {
+      logStartFailure(error);
       process.exitCode = 2;
     }
   }

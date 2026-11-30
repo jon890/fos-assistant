@@ -1,7 +1,14 @@
 import { SCHEMAS } from "./api-contract.ts";
+import { TossinvestError } from "./errors.ts";
 
+/**
+ * 공식 계약에서 쓰지 않는 응답 구조다. 모델에게는 선언된 `TOSSINVEST_UNAVAILABLE` 로 가고,
+ * 어느 단계에서 막혔는지는 진단 줄의 `response_schema` 로 남는다. 응답 원문은 싣지 않는다.
+ */
 const unsupported = (): never => {
-  throw new Error("TOSSINVEST_UNSUPPORTED_RESPONSE_SCHEMA");
+  throw new TossinvestError("TOSSINVEST_UNAVAILABLE", {
+    stage: "response_schema",
+  });
 };
 
 /** allOf의 알려진 필드를 먼저 합쳐 설명 전용 result를 구체화한다. */
@@ -54,7 +61,6 @@ export function officialFields(value: any, schema: any): any {
         .map(([key, child]) => [key, officialFields(value[key], child)]),
     );
   // 현재 공식 계약에서 쓰지 않는 객체 구조는 원문 대신 전체 오류로 막는다.
-  if (typeof value === "object")
-    throw new Error("TOSSINVEST_UNSUPPORTED_RESPONSE_SCHEMA");
+  if (typeof value === "object") return unsupported();
   return value;
 }
