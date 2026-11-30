@@ -71,14 +71,18 @@ test("요소가 상한을 넘어도 뒤쪽의 구매 단추는 보이는 차례�
   expect(await page.evaluate(() => (window as unknown as { clicked: string[] }).clicked)).toEqual(["메뉴 3"]);
 });
 
-test("상한 뒤에 등록 단추가 많아도 구매 단추 몫은 남고, 단추와 링크가 아닌 요소는 보지 않는다", async ({ page }) => {
+test("상한 뒤에 등록 단추가 많아도 양식 단추를 포함한 구매 단추 몫은 남고, 단추와 링크가 아닌 요소는 보지 않는다", async ({ page }) => {
   const menu = Array.from({ length: 150 }, (_, i) => `<a href="#m${i + 1}">메뉴 ${i + 1}</a>`).join("");
   const reviews = Array.from({ length: 40 }, () => `<button type="button">리뷰 등록</button>`).join("");
-  await page.setContent(`${menu}<input type="password" aria-label="비밀번호">${reviews}<a href="#buy">구매하기</a>`);
+  await page.setContent(
+    `${menu}<input type="password" aria-label="비밀번호">${reviews}<a href="#buy">구매하기</a><form><button>바로 구매</button></form>`,
+  );
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
   expect(rows.filter((row) => row.label === "리뷰 등록")).toHaveLength(20);
   expect(rows.find((row) => row.label === "구매하기")).toMatchObject({ ref: "e192", reason: "payment" });
+  // 양식을 제출하는 구매 단추도 결제 단추 몫으로 남는다
+  expect(rows.find((row) => row.label === "바로 구매")).toMatchObject({ ref: "e193", human_only: true, reason: "payment" });
   expect(rows.find((row) => row.label === "비밀번호")).toBeUndefined();
 });
 

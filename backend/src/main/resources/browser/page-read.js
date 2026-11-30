@@ -75,11 +75,12 @@
     }
     // 결제·삭제처럼 보이는 링크도 단추처럼 본다. 국내 사이트는 링크로 만든 단추가 흔하다
     if (kind !== "button" && kind !== "link") return null;
-    // 양식을 제출하는 단추는 이름과 관계없이 사람에게 넘긴다. 「확인」, 「다음」 이 신청을 보낼 수 있다
-    if (kind === "button" && el.form && (el.type === "submit" || el.type === "image")) return "publish";
     for (const [reason, pattern] of REASONS) {
       if (pattern.test(label)) return reason;
     }
+    // 양식을 제출하는 단추는 이름과 관계없이 사람에게 넘긴다. 「확인」, 「다음」 이 신청을 보낼 수 있다.
+    // 이름 규칙을 먼저 보아, 양식으로 만든 구매 단추도 결제 단추(payment)로 센다
+    if (kind === "button" && el.form && (el.type === "submit" || el.type === "image")) return "publish";
     return null;
   };
   const selector = "a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
