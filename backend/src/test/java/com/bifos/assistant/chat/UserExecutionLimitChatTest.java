@@ -228,7 +228,7 @@ class UserExecutionLimitChatTest {
     @Test
     @DisplayName("두 대화에서 turn 을 붙잡은 채 셋째 대화로 보내면 409 USER_BUSY 이고 질문도 실행 줄도 남지 않는다")
     void rejectsSendToThirdConversationWithUserBusyAndSavesNothing() throws Exception {
-        Conversation third = chat.startEmpty(dad, "dad");
+        Conversation third = freshRoom(dad);
         holdTwoTurns();
         int submittedBefore = stub().received().size();
 
@@ -250,9 +250,11 @@ class UserExecutionLimitChatTest {
 
 
     @Test
-    @DisplayName("한도에 닿은 채 대화 번호 없이 보내면 USER_BUSY 이고 그 사용자의 대화 수가 늘지 않는다")
-    void rejectsSendToNewConversationWithoutCreatingConversation() throws Exception {
+    @DisplayName("한도에 닿은 채 대화 번호 없이 보내면 기본 대화에서 USER_BUSY 이고 그 사용자의 대화 수가 늘지 않는다")
+    void rejectsConversationlessSendWithoutCreatingConversation() throws Exception {
         holdTwoTurns();
+        // 붙잡은 두 대화 뒤에 둔 기본 대화가 대화 번호 없는 보내기의 대화다. 돌지 않으므로 사용자 자리에서 거절된다.
+        Conversation room = freshRoom(dad);
         int conversationsBefore = conversationsOf(dad).size();
 
         mvc.perform(post("/api/v1/chat/messages")
@@ -262,20 +264,21 @@ class UserExecutionLimitChatTest {
             .andExpect(jsonPath("$.code").value(ErrorCode.USER_BUSY.name()));
 
         assertThat(conversationsOf(dad)).as("dad 의 대화").hasSize(conversationsBefore);
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).as("기본 대화에 저장된 메시지").isEmpty();
     }
 
 
     @Test
-    @DisplayName("미리 본 뒤 그 사이 자리가 차 잠금을 열 때 거절되면 방금 만든 빈 대화를 지운다")
-    void deletesCreatedConversationWhenSlotIsTakenAfterPreCheck() {
+    @DisplayName("미리 본 뒤 그 사이 자리가 차 잠금을 열 때 거절돼도 기본 대화는 지우지 않는다")
+    void keepsRoomWhenSlotIsTakenAfterPreCheck() {
         holdTwoTurns();
-        int conversationsBefore = conversationsOf(dad).size();
+        Conversation room = freshRoom(dad);
         // 미리 볼 때는 자리가 있었던 것으로 둔다. 그 사이 다른 요청이 마지막 자리를 가져간 경우다.
         doReturn(true).when(limiter).hasTurnRoom(dad.id());
 
         assertUserBusy(() -> chat.send(dad, null, "새 대화 질문", "dad"));
 
-        assertThat(conversationsOf(dad)).as("dad 의 대화").hasSize(conversationsBefore);
+        assertThat(conversations.findById(room.id()).orElseThrow().deletedAt()).as("기본 대화의 지운 시각").isNull();
     }
 
 
@@ -293,7 +296,7 @@ class UserExecutionLimitChatTest {
     @Test
     @DisplayName("붙잡은 turn 하나가 끝나면 다시 보낼 수 있고 모두 끝나면 쥔 자리가 0 이다")
     void canSendAgainAfterOneHeldTurnEndsAndUsageReturnsToZero() throws Exception {
-        Conversation third = chat.startEmpty(dad, "dad");
+        Conversation third = freshRoom(dad);
         List<String> marks = holdTwoTurns();
         assertUserBusy(() -> chat.send(dad, third.id(), "기다리지 않는다", null));
 
@@ -311,7 +314,7 @@ class UserExecutionLimitChatTest {
     @Test
     @DisplayName("한도에 닿으면 다시 생성도 USER_BUSY 이고 이전 답을 바꾸지 않는다")
     void regenerateIsRejectedWithUserBusyAndKeepsPreviousAnswer() {
-        Conversation third = chat.startEmpty(dad, "dad");
+        Conversation third = freshRoom(dad);
         chat.send(dad, third.id(), "처음 질문", null);
         List<String> before = contents(third);
         holdTwoTurns();
@@ -327,7 +330,7 @@ class UserExecutionLimitChatTest {
     @Test
     @DisplayName("대기 메시지 turn 이 한도에 닿으면 대기 행을 남긴 채 멈추고 그 대화에 USER_BUSY 를 알린다")
     void pendingTurnAtLimitHoldsQueueAndPublishesUserBusy() {
-        Conversation waiting = chat.startEmpty(dad, "dad");
+        Conversation waiting = freshRoom(dad);
         List<AgentExecution> fillers = fillSlotsWithRunningChildren(waiting);
         PendingQueueFixtures.queue(pendingRows, waiting.id(), "대기 글", false, Instant.parse("2026-09-30T00:00:00Z"));
         List<ChatEvent> received = new CopyOnWriteArrayList<>();
@@ -359,7 +362,7 @@ class UserExecutionLimitChatTest {
     @Test
     @DisplayName("기다리다 시간 초과로 끝난 turn 은 FAILED 로 적고, Hermes 가 끝났다고 답할 때까지 사용자 자리 하나를 쥔다")
     void timedOutTurnHoldsUserSlotUntilHermesReportsFinished() {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         String runId = "run-timeout-" + UUID.randomUUID();
         stub().willAnswer(command -> completed(runId, "받지 못할 답"));
         stub().willLookup(runId, HermesRunLookup.running());
@@ -394,7 +397,7 @@ class UserExecutionLimitChatTest {
         List<String> marks = new ArrayList<>();
         for (int index = 1; index <= 2; index++) {
             String mark = "붙잡기-" + index + "-" + UUID.randomUUID();
-            Conversation conversation = chat.startEmpty(dad, "dad");
+            Conversation conversation = freshRoom(dad);
             submitted.put(mark, new CountDownLatch(1));
             releases.put(mark, new CountDownLatch(1));
             heldTurns.add(pool.submit(() -> chat.send(dad, conversation.id(), mark, null)));
@@ -507,5 +510,15 @@ class UserExecutionLimitChatTest {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(ex);
         }
+    }
+
+
+    /**
+     * 이 사용자의 기본 대화를 새로 하나 둔다. 사람이 보낼 수 있는 대화는 기본 대화뿐이고, 기본 대화는 번호가 가장 큰 것을 쓰므로
+     * 부를 때마다 앞 대화와 섞이지 않는 새 대화가 된다.
+     */
+    private Conversation freshRoom(CurrentUser user) {
+        Conversation room = chat.openRoom(user);
+        return conversations.save(Conversation.startedForRoom(user.id(), "", room.agentId(), Instant.now()));
     }
 }
