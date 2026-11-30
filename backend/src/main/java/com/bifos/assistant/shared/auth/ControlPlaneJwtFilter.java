@@ -35,6 +35,10 @@ import tools.jackson.databind.ObjectMapper;
  * 때만 확인하므로, 여기서 막지 않으면 세션이 남은 동안 모든 사용자 API 가 열려 있다. 인증 없이 지나가게
  * 두면 Spring Security 가 403 으로 답해 웹이 꺼진 것을 구분하지 못하므로, 401 과
  * {@code ACCESS_REVOKED} 를 이 필터가 직접 쓴다. 서명이 틀린 토큰은 전과 같이 인증 없이 지나간다.
+ *
+ * <p>사용자를 찾다가 예상하지 못한 예외가 나면 500 과 {@code INTERNAL_ERROR} 도 이 필터가 직접 쓴다. 필터 밖으로 던지면
+ * {@code GlobalExceptionHandler} 를 거치지 않고 ERROR 디스패치로 넘어가는데, 그 요청은 인증이 없어 Spring Security 가
+ * 403 으로 답한다. 웹은 그 403 을 서버 결함과 구분하지 못한다.
  */
 @Component
 @Slf4j
@@ -116,9 +120,20 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
         throws ServletException, IOException {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith(BEARER)) {
-            if (authenticate(header.substring(BEARER.length()).trim()) == TokenOutcome.REVOKED) {
+            TokenOutcome outcome;
+            try {
+                outcome = authenticate(header.substring(BEARER.length()).trim());
+            } catch (RuntimeException ex) {
+                // 메시지에는 이메일이나 SQL 값이 섞일 수 있어 예외 종류와 위치만 남긴다.
+                log.error("failed to resolve the token user type={} cause={} at={}",
+                    ex.getClass().getSimpleName(), rootCause(ex).getClass().getSimpleName(), firstAppFrame(ex));
+                SecurityContextHolder.clearContext();
+                writeError(response, ErrorCode.INTERNAL_ERROR, "internal error");
+                return;
+            }
+            if (outcome == TokenOutcome.REVOKED) {
                 log.warn("rejected a revoked user");
-                writeRevoked(response);
+                writeError(response, ErrorCode.ACCESS_REVOKED, "access was revoked");
                 return;
             }
         }
@@ -164,16 +179,35 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
 
 
     /**
-     * 401 과 {@code ACCESS_REVOKED} 를 직접 쓴다.
+     * 오류 코드의 상태와 본문을 직접 쓴다.
      *
      * <p>{@code sendError} 를 쓰지 않는다. ERROR 디스패치가 돌아 본문이 바뀐다.
      */
-    private void writeRevoked(HttpServletResponse response) throws IOException {
-        response.setStatus(ErrorCode.ACCESS_REVOKED.status().value());
+    private void writeError(HttpServletResponse response, ErrorCode code, String message) throws IOException {
+        response.setStatus(code.status().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.getWriter()
-            .write(json.writeValueAsString(
-                new ErrorResponse(ErrorCode.ACCESS_REVOKED.name(), "access was revoked")));
+        response.getWriter().write(json.writeValueAsString(new ErrorResponse(code.name(), message)));
+    }
+
+
+    private static Throwable rootCause(Throwable failure) {
+        Throwable root = failure;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        return root;
+    }
+
+
+    /** 예외가 지나간 이 앱의 첫 자리다. 없으면 맨 위 자리를 준다. */
+    private static String firstAppFrame(Throwable failure) {
+        StackTraceElement[] frames = failure.getStackTrace();
+        for (StackTraceElement frame : frames) {
+            if (frame.getClassName().startsWith("com.bifos.assistant.")) {
+                return frame.getClassName() + "." + frame.getMethodName() + ":" + frame.getLineNumber();
+            }
+        }
+        return frames.length == 0 ? "unknown" : frames[0].toString();
     }
 }
