@@ -12,10 +12,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 실행 번호들이 어느 에이전트로 돌았는지 한 번에 읽는다.
+ * 실행 번호들이 어느 에이전트로 돌았는지와 어느 루트 실행 아래인지 한 번에 읽는다.
  *
- * <p>기억 목록이 「누가 남겼는지」 를 보이려고 부른다. 다른 패키지가 이 패키지의 저장소를 바로 import 하지 않게
- * 읽기 메서드만 둔다.
+ * <p>기억 목록이 「누가 남겼는지」 를, 기본 대화의 할 일이 「어느 답에서 나왔는지」 를 보이려고 부른다. 다른 패키지가 이 패키지의
+ * 저장소를 바로 import 하지 않게 읽기 메서드만 둔다.
  */
 @Service
 @RequiredArgsConstructor
@@ -37,6 +37,18 @@ public class ExecutionAgentQuery {
                 result.put(ref.executionId(), ref.agentId());
             }
         }
+        return result;
+    }
+
+
+    /** 실행 번호별 루트 실행 번호다. 루트 자신은 자기 번호다. 행이 없는 번호는 맵에 없다. */
+    public Map<Long, Long> treeRootIdsOf(Collection<Long> executionIds) {
+        List<Long> present = executionIds.stream().filter(Objects::nonNull).distinct().toList();
+        Map<Long, Long> result = new HashMap<>();
+        if (present.isEmpty()) {
+            return result;
+        }
+        executions.findAllById(present).forEach(execution -> result.put(execution.id(), execution.treeRootId()));
         return result;
     }
 }

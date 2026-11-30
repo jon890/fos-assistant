@@ -30,7 +30,7 @@ import {
 } from "@/lib/follow-up-api";
 import type { MemoryApiResult } from "@/lib/memory-api";
 import { formatFullTime, formatRelative } from "@/lib/format";
-import { FollowUpDialog } from "./follow-up-dialog";
+import { FollowUpDialog } from "@/components/chat/follow-up-dialog";
 import {
   ControlledRow,
   NowItemControls,

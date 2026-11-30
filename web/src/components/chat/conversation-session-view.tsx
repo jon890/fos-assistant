@@ -95,7 +95,7 @@ export function ConversationSessionView({
     selectedVersions,
     sending,
     activity,
-    readOnly,
+    conversation: currentConversation,
     taskRefresh: `${taskPulse}:${sending}:${turns.length}:${liveDelegations.map((line) => `${line.executionId}:${line.status}`).join(",")}`,
     setDraft,
     liveExecutionId: executionId,

@@ -487,6 +487,7 @@ public class FollowUpService {
                 row.waiting(),
                 row.status(),
                 row.proposedByAgent(),
+                row.proposedByExecutionId(),
                 row.createdAt(),
                 row.updatedAt(),
                 row.acceptedAt(),
