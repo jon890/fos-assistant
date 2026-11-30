@@ -24,6 +24,7 @@ public class RequestIdFilter extends OncePerRequestFilter {
 
     static final String MDC_KEY = "request_id";
 
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
         throws ServletException, IOException {

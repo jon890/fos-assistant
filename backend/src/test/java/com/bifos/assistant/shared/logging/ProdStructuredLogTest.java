@@ -31,6 +31,7 @@ class ProdStructuredLogTest {
         assertThat(base.getFirst().getProperty("logging.structured.format.console")).isNull();
     }
 
+
     @Test
     @DisplayName("예외 로그를 스택 트레이스까지 JSON 한 줄로 내고 추적 번호와 수준과 로거를 칸으로 둔다")
     void writesExceptionAsSingleJsonLine() throws Exception {
