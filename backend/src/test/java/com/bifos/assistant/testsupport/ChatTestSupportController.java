@@ -98,6 +98,26 @@ public class ChatTestSupportController {
     }
 
 
+    /**
+     * 부르는 사람의 대화 하나를 보통 대화(보관함 대화)로 바꾼다. 기본 대화에서 묻고 답한 뒤 지난 대화로 만드는 검사가 쓴다.
+     *
+     * <p>보관함 대화에는 사람이 보낼 수 없어 답이 있는 지난 대화를 화면으로 만들 길이 없다.
+     */
+    @PostMapping("/conversations/{conversationId}/archive")
+    @Transactional
+    public ResponseEntity<Void> archive(@PathVariable UUID conversationId) {
+        CurrentUser user = currentUser.require();
+        int changed = entityManager
+            .createQuery("update Conversation c set c.purpose = :chat"
+                + " where c.publicId = :id and c.userId = :userId")
+            .setParameter("chat", ConversationPurpose.CHAT)
+            .setParameter("id", conversationId)
+            .setParameter("userId", user.id())
+            .executeUpdate();
+        return changed == 1 ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+    }
+
+
     /** 부르는 사람의 기본 대화를 모두 지운 것으로 적는다. 다음에 `/` 를 열면 빈 기본 대화가 새로 생긴다. */
     @DeleteMapping("/room")
     @Transactional

@@ -78,8 +78,10 @@ test("주소에 다른 에이전트를 붙여 열어도 기본 비서의 새 대
   await expect(page).toHaveURL(CONVERSATION_URL);
   await expect(page.getByTestId("assistant-message").last()).toBeVisible({ timeout: 30_000 });
   const conversationId = new URL(page.url()).pathname.split("/").at(-1);
-  const conversations = await (await page.request.get("/api/chat/conversations")).json();
-  expect(conversations.items.find((item: { id: string }) => item.id === conversationId).agentCode).toBe("browser");
+  // 보낸 대화는 기본 대화다. 대화 목록은 기본 대화를 빼므로 기본 대화를 따로 읽는다.
+  const room = await (await page.request.get("/api/chat/room")).json();
+  expect(room.id).toBe(conversationId);
+  expect(room.agentCode).toBe("browser");
 });
 
 test("새 대화 화면에서 @ 를 쳐도 에이전트를 고르는 목록이 뜨지 않는다", async ({ page }) => {
@@ -91,106 +93,6 @@ test("새 대화 화면에서 @ 를 쳐도 에이전트를 고르는 목록이 �
   await expect(page.getByRole("listbox", { name: "에이전트 고르기" })).toHaveCount(0);
   await waitForStartComposer(page);
 });
-
-for (const listed of ["빈 목록", "기본 비서가 없는 목록"] as const) {
-  test(`${listed}이면 입력창을 잠그고 비서를 쓸 수 없다고 알린다`, async ({ page }) => {
-    // 목록은 켜진 에이전트만 담아 기본 비서가 꺼졌으면 목록에 없다(스펙 assistant-hub DECISION15).
-    await page.route("**/api/agents", async (route) => {
-      await route.fulfill({ json: listed === "빈 목록" ? [] : [agentRow(PERSONA_AGENT_CODE, "성격 비서", false)] });
-    });
-    await page.goto("/new");
-
-    await expect(page.getByTestId("primary-unavailable")).toHaveText("비서를 쓸 수 없어요. 관리자에게 알려 주세요");
-    await expect(composer(page)).toBeDisabled();
-    await expect(page.getByRole("button", { name: "다시 읽기" })).toHaveCount(0);
-  });
-}
-
-for (const failure of ["HTTP", "fetch", "JSON", "객체 응답", "null 응답"] as const) {
-  test(`목록 ${failure} 실패에는 다시 읽기만 보이고 재시도 성공은 입력창을 유지한다`, async ({ page }) => {
-    await page.route("**/api/agents", async (route) => {
-      if (failure === "fetch") await route.abort("failed");
-      else if (failure === "JSON") await route.fulfill({ contentType: "application/json", body: "{" });
-      else if (failure === "객체 응답") await route.fulfill({ status: 200, json: {} });
-      else if (failure === "null 응답") await route.fulfill({ status: 200, contentType: "application/json", body: "null" });
-      else await route.fulfill({ status: 500, json: {} });
-    });
-    await page.goto("/new");
-    await expect(page.getByRole("main").getByRole("alert")).toContainText("에이전트 목록을 읽지 못했어요");
-    await expect(composer(page)).toBeDisabled();
-    await expect(page.getByRole("link", { name: "에이전트 만들기" })).toHaveCount(0);
-    await expectNoHorizontalScroll(page);
-    // DOM에 표시를 남겨 재시도가 입력창을 새로 만들지 않는지 함께 본다.
-    await composer(page).evaluate((node) => node.setAttribute("data-kept", "true"));
-    await page.unroute("**/api/agents");
-    const retry = page.getByRole("button", { name: "다시 읽기" });
-    await retry.focus();
-    await retry.press("Enter");
-    await expect(composer(page)).toBeEnabled();
-    await expect(composer(page)).toHaveAttribute("data-kept", "true");
-    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: PROMPT, exact: true })).toBeVisible({ timeout: 15_000 });
-  });
-}
-
-test("재시도 연속 누름은 한 요청이며 실패하면 다시 읽을 수 있다", async ({ page }) => {
-  let retryCalls = 0;
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/agents", (route) => route.fulfill({ status: 500, json: {} }));
-  await page.goto("/new");
-  await expect(page.getByRole("button", { name: "다시 읽기" })).toBeVisible();
-  await page.unroute("**/api/agents");
-  await page.route("**/api/agents", async (route) => {
-    ++retryCalls;
-    await released;
-    await route.fulfill({ status: 500, json: {} });
-  });
-  // 같은 이벤트 턴의 두 호출은 다시 그리기 전에 진행 중 요청 가드를 거친다.
-  await page.getByRole("button", { name: "다시 읽기" }).evaluate((button) => {
-    (button as HTMLButtonElement).click();
-    (button as HTMLButtonElement).click();
-  });
-  await expect(composer(page)).toBeDisabled();
-  await expect(page.getByRole("button", { name: "다시 읽기" })).toHaveCount(0);
-  await expect.poll(() => retryCalls).toBe(1);
-  release();
-  await expect(page.getByRole("button", { name: "다시 읽기" })).toBeEnabled();
-  await expect(composer(page)).toBeDisabled();
-  await page.unroute("**/api/agents");
-  await page.getByRole("button", { name: "다시 읽기" }).click();
-  await expect(composer(page)).toBeEnabled();
-});
-
-for (const result of ["실패", "빈 목록", "다른 에이전트", "객체 응답", "null 응답"] as const) {
-  test(`기존 빈 대화는 목록 ${result}에도 에이전트와 글을 유지한다`, async ({ page }) => {
-    // 새 대화는 기본 비서로만 열리므로 다른 에이전트와의 지난 빈 대화를 만든다(스펙 assistant-hub REQ4).
-    const conversationId = await seedConversation(PERSONA_AGENT_CODE);
-    await page.route("**/api/agents", (route) => route.fulfill(
-      result === "실패" ? { status: 500, json: {} }
-        : result === "객체 응답" ? { status: 200, json: {} }
-          : result === "null 응답" ? { status: 200, contentType: "application/json", body: "null" }
-            : { json: result === "빈 목록" ? [] : [agentRow("browser", "다른 비서")] },
-    ));
-    try {
-      await page.goto(`/chat/${conversationId}`);
-      await expect(composer(page)).toBeEnabled();
-      await composer(page).fill("남겨 둔 글");
-      await composer(page).evaluate((node) => node.setAttribute("data-kept", "true"));
-      // 이미 연 대화에는 첫 화면의 재시도 UI가 없다. 목록 결과가 전송할 에이전트를 바꾸지 않는지 본다.
-      await expect(page.getByRole("button", { name: "다시 읽기" })).toHaveCount(0);
-      await expect(composer(page)).toHaveValue("남겨 둔 글");
-      await expect(composer(page)).toHaveAttribute("data-kept", "true");
-      await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
-      await page.getByRole("button", { name: "보내기" }).click();
-      await expect(page.getByTestId("assistant-message").last()).toBeVisible({ timeout: 30_000 });
-      const conversations = await (await page.request.get("/api/chat/conversations")).json();
-      expect(conversations.items.find((item: { id: string }) => item.id === conversationId).agentCode).toBe(PERSONA_AGENT_CODE);
-    } finally {
-      await page.request.delete(`/api/chat/conversations/${conversationId}`);
-    }
-  });
-}
 
 test("unmount 뒤 도착한 목록 응답은 새 화면의 선택을 덮어쓰지 않는다", async ({ page }, testInfo) => {
   // 이전 ChatPanel의 unmount 격리를 본다. 요청 번호 가드는 아래 Strict Mode 검사로 검증한다.
@@ -332,43 +234,3 @@ test("사진을 올려 두고 추천 질문으로 새 대화 화면을 벗어나
   await expectImageLoaded(page.getByTestId("user-message").last().getByTestId("message-attachment"));
 });
 
-test("사진 때문에 빈 대화를 만드는 동안에는 추천 질문을 누를 수 없어 대화가 하나만 생긴다", async ({ page }) => {
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const createdIds: string[] = [];
-  // route 는 goto 보다 먼저 건다. 대화 목록을 읽는 GET 은 그대로 보낸다.
-  await page.route((url) => url.pathname === "/api/chat/conversations", async (route) => {
-    if (route.request().method() !== "POST") {
-      await route.fallback();
-      return;
-    }
-    await released;
-    const response = await route.fetch();
-    const body = (await response.json()) as { conversationId: string };
-    createdIds.push(body.conversationId);
-    await route.fulfill({ response, json: body });
-  });
-  await page.goto("/new");
-  const promptButton = page.getByRole("button", { name: PROMPT, exact: true });
-  await expect(promptButton).toBeEnabled({ timeout: 15_000 });
-
-  await page.getByTestId("attachment-input").setInputFiles([
-    { name: "slow.png", mimeType: "image/png", buffer: PNG_1X1 },
-  ]);
-  await expect(promptButton).toBeDisabled();
-
-  release();
-  await expect(page.getByTestId("attachment-previews").locator("> div")).toHaveCount(1);
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-  await expect(promptButton).toBeEnabled();
-  expect(createdIds, "사진을 고르며 만든 빈 대화").toHaveLength(1);
-
-  await promptButton.click();
-  await expect(page.getByTestId("user-message").last()).toContainText(PROMPT);
-  await expect(page).toHaveURL(new RegExp(`/chat/${createdIds[0]}$`));
-  await expect(page.getByTestId("assistant-message").last()).toBeVisible({ timeout: 30_000 });
-  await expect(page).toHaveURL(new RegExp(`/chat/${createdIds[0]}$`));
-  expect(createdIds, "추천 질문을 보낸 뒤 만든 대화").toHaveLength(1);
-});

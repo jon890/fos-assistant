@@ -90,8 +90,8 @@ test("지난 대화가 많아도 보관함은 첫 화면과 대화를 오갈 때
   // 한 페이지만 읽으므로 그려진 줄이 전체 대화 수보다 적다.
   expect(rendered).toBeLessThan(ids.length);
   expect(firstScreen.list).toBe(1);
-  // 화면을 연 읽기 하나에 turn 이 시작될 때와 끝날 때가 더해진다. 그보다 많으면 목록 읽기가 겹쳐 나가는 것이다.
-  expect(sending.list).toBeLessThanOrEqual(3);
+  // 화면을 연 읽기와 기본 대화 줄을 찾은 뒤의 읽기 하나에 turn 이 시작될 때와 끝날 때가 더해진다. 그보다 많으면 목록 읽기가 겹쳐 나가는 것이다.
+  expect(sending.list).toBeLessThanOrEqual(4);
 });
 
 test("보관함 끝에 닿으면 다음 쪽을 읽고 찾기는 아직 읽지 않은 대화도 찾는다", async ({ page }, testInfo) => {

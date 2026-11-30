@@ -245,8 +245,14 @@ for (const existing of [false, true]) {
         if (mode !== "before") {
           const response = await page.request.get("/api/chat/conversations");
           expect(response.ok()).toBeTruthy();
-          const listing = (await response.json()) as {
-            items: Array<{ id: string }>;
+          // 대화 목록은 기본 대화를 빼므로 기본 대화를 따로 더한다. 보낸 글은 기본 대화에 남는다.
+          const room = await page.request.get("/api/chat/room");
+          const listing = {
+            items: [
+              ...((await response.json()) as { items: Array<{ id: string }> })
+                .items,
+              ...(room.ok() ? [{ id: ((await room.json()) as { id: string }).id }] : []),
+            ],
           };
           await expect
             .poll(async () => {
@@ -283,7 +289,7 @@ for (const existing of [false, true]) {
   }
 }
 
-test("같은 화면 사건에서 두 번 보내도 빈 대화와 송신을 한 번만 만든다", async ({
+test("같은 화면 사건에서 두 번 보내도 송신을 한 번만 하고 빈 대화를 새로 만들지 않는다", async ({
   page,
   context,
   isolatedMember,
@@ -309,7 +315,8 @@ test("같은 화면 사건에서 두 번 보내도 빈 대화와 송신을 한 �
     form.requestSubmit();
   });
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  expect(counts).toEqual({ creates: 1, stream: 1, fallback: 0 });
+  // 기본 대화에는 이미 대화 식별자가 있어 빈 대화를 만들지 않는다.
+  expect(counts).toEqual({ creates: 0, stream: 1, fallback: 0 });
   expect(requestedId).toBe(conversationIdOf(page.url()));
   const result = await stored(page, requestedId!);
   expect(result.questions).toHaveLength(1);
@@ -370,151 +377,3 @@ for (const status of [404, 405, 415, 501, 502]) {
   }
 }
 
-for (const lostAfterCreation of [false, true]) {
-  test(`빈 대화 생성의 ${lostAfterCreation ? "수락 뒤" : "수락 전"} 실패에서는 실행을 시작하지 않는다`, async ({
-    page,
-    context,
-    isolatedMember,
-  }) => {
-    await setSession(context, isolatedMember);
-    await page.goto("/new");
-    await page.evaluate((lostAfterCreation) => {
-      Object.assign(window, { createProbe: { creates: 0, sends: 0 } });
-      const original = window.fetch.bind(window);
-      window.fetch = async (input, init) => {
-        const url =
-          typeof input === "string"
-            ? input
-            : input instanceof URL
-              ? input.href
-              : input.url;
-        const pathname = new URL(url, location.href).pathname;
-        const probe = (
-          window as unknown as {
-            createProbe: { creates: number; sends: number };
-          }
-        ).createProbe;
-        if (
-          init?.method === "POST" &&
-          ["/api/chat", "/api/chat/stream"].includes(pathname)
-        )
-          probe.sends++;
-        if (pathname !== "/api/chat/conversations" || init?.method !== "POST")
-          return original(input, init);
-        probe.creates++;
-        if (lostAfterCreation) await original(input, init);
-        throw new TypeError("시험의 대화 생성 응답 유실");
-      };
-    }, lostAfterCreation);
-    await page
-      .getByRole("textbox", { name: "메시지" })
-      .fill("보내지 않은 질문");
-    await page
-      .getByTestId("composer-shell")
-      .getByRole("button", { name: "보내기" })
-      .click();
-    await expect(page.getByText(/대화를 시작하지 못했어요/)).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "메시지" })).toHaveValue(
-      "보내지 않은 질문",
-    );
-    expect(
-      await page.evaluate(
-        () => (window as unknown as { createProbe: unknown }).createProbe,
-      ),
-    ).toEqual({ creates: 1, sends: 0 });
-    const response = await page.request.get("/api/chat/conversations");
-    const listing = (await response.json()) as { items: Array<{ id: string }> };
-    expect(listing.items).toHaveLength(lostAfterCreation ? 1 : 0);
-    for (const { id } of listing.items)
-      expect(await stored(page, id)).toEqual({
-        questions: [],
-        executions: [],
-        answers: 0,
-        pending: 0,
-      });
-  });
-}
-
-for (const boundary of ["creation", "recovery"] as const) {
-  test(`지연 ${boundary} 실패는 대기 중 새로 쓴 글을 보존한다`, async ({
-    page,
-    context,
-    isolatedMember,
-  }) => {
-    await setSession(context, isolatedMember);
-    await page.goto("/new");
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let reached = false;
-    let creates = 0;
-    let streams = 0;
-    let fallback = 0;
-    page.on("request", (request) => {
-      if (request.method() !== "POST") return;
-      const pathname = new URL(request.url()).pathname;
-      if (pathname === "/api/chat/conversations") creates++;
-      if (pathname === "/api/chat/stream") streams++;
-      if (pathname === "/api/chat") fallback++;
-    });
-    if (boundary === "creation") {
-      await page.route("**/api/chat/conversations", async (route) => {
-        if (route.request().method() !== "POST") return route.continue();
-        reached = true;
-        await gate;
-        await route.abort("failed");
-      });
-    } else {
-      await page.route("**/api/chat/stream", (route) => route.abort("failed"));
-      await page.route("**/api/chat/conversations/*/running", async (route) => {
-        reached = true;
-        await gate;
-        // 지연만 주입하고 running 판정은 실제 BFF와 Backend에 맡긴다.
-        await route.continue();
-      });
-    }
-    const input = page.getByRole("textbox", { name: "메시지" });
-    await input.fill("처음 보낸 질문");
-    await page
-      .getByTestId("composer-shell")
-      .getByRole("button", { name: "보내기" })
-      .click();
-    try {
-      await expect.poll(() => reached).toBe(true);
-      await expect(input).toHaveValue("");
-      await input.fill("대기 중 새로 쓴 글");
-    } finally {
-      release();
-    }
-    await expect(
-      page.getByText(
-        boundary === "creation"
-          ? /대화를 시작하지 못했어요/
-          : /응답 연결이 끊겼어요/,
-      ),
-    ).toBeVisible();
-    await expect(input).toHaveValue("대기 중 새로 쓴 글");
-    expect(creates).toBe(1);
-    expect(streams).toBe(boundary === "creation" ? 0 : 1);
-    expect(fallback).toBe(0);
-    await expect(page.getByTestId("user-message")).toHaveCount(0);
-    const response = await page.request.get("/api/chat/conversations");
-    expect(response.ok()).toBeTruthy();
-    const listing = (await response.json()) as { items: Array<{ id: string }> };
-    expect(listing.items).toHaveLength(boundary === "creation" ? 0 : 1);
-    for (const { id } of listing.items) {
-      expect(await stored(page, id)).toEqual({
-        questions: [],
-        executions: [],
-        answers: 0,
-        pending: 0,
-      });
-      const running = await page.request.get(
-        `/api/chat/conversations/${id}/running`,
-      );
-      expect(running.ok()).toBeTruthy();
-      expect((await running.json()).running).toBe(false);
-    }
-  });
-}

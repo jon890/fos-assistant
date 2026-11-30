@@ -93,16 +93,18 @@ test("상세 화면은 목록 화면과 같은 폭에 뒤로 가기와 제목이
   expect(created.ok()).toBeTruthy();
   const taskId = ((await created.json()) as { id: string }).id;
   try {
-    const list = await measure(page, SCREENS[0]);
+    // 설정 틀의 화면과 「연결」 곳의 화면은 왼쪽 끝이 달라 각자의 목록 화면에 맞춘다.
+    const lists = { true: await measure(page, SCREENS[0]), false: await measure(page, SCREENS[1]) };
     const details = [
       { url: `/agents/${PERSONA_AGENT_CODE}`, back: "에이전트", listUrl: /\/agents$/ },
       { url: `/tasks/${taskId}`, back: "예약 작업", listUrl: /\/tasks$/ },
       { url: "/tasks/new", back: "예약 작업", listUrl: /\/tasks$/ },
       // 형식이 틀린 id 는 서버를 부르지 않고 「찾을 수 없는 서비스예요」 를 같은 틀로 그린다.
-      { url: "/connections/Bad_Id", back: "외부 서비스 연결", listUrl: /\/connections$/ },
+      { url: "/connections/Bad_Id", back: "외부 서비스 연결", listUrl: /\/connections$/, settings: false },
       { url: "/files/workspace", back: "내 파일", listUrl: /\/files$/ },
     ];
     for (const detail of details) {
+      const list = lists[`${!("settings" in detail && detail.settings === false)}`];
       await page.goto(detail.url);
       const back = frame(page).locator('[data-slot="page-back"]');
       await expect(back, `${detail.url} 의 뒤로 가기`).toHaveText(detail.back);

@@ -2,7 +2,7 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { SignJWT } from "../../node_modules/jose/dist/webapi/index.js";
 import { expect, setSession, test } from "./fixtures.ts";
-import { clearPrimary, filledTierProvider, isolatedUser, readGroupModelTiers, saveGroupModelTiers, usePrimary } from "./helpers.ts";
+import { clearPrimary, filledTierProvider, isolatedUser, readGroupModelTiers, saveGroupModelTiers, usePrimary, resetRoom } from "./helpers.ts";
 import { CONTROL_PLANE_BASE_URL, JWT_SECRET, TEST_EMAIL } from "./settings.ts";
 
 async function controlPlaneToken(): Promise<string> {
@@ -383,6 +383,8 @@ test.describe("MEMBER 역할 사용자의 작업 과정", () => {
   test.beforeEach(async ({ context, page }, testInfo) => {
     await setSession(context, memberOf(testInfo.project.name));
     expect((await page.request.get("/api/me")).ok()).toBeTruthy();
+    // 검사마다 지운 에이전트의 기본 대화를 이어 쓰지 않게 새 기본 대화로 시작한다.
+    await resetRoom(memberOf(testInfo.project.name).email);
   });
 
   test.afterEach(async ({ context, page }, testInfo) => {

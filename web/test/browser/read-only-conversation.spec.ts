@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
-import { restorePrimaries, seedConversation } from "./helpers.ts";
+import { archiveConversation, restorePrimaries, seedConversation } from "./helpers.ts";
 
 /**
  * 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(docs/features/assistant-hub/spec.md 의 REQ5).
@@ -21,6 +21,8 @@ async function pastConversation(page: Page): Promise<{ code: string; conversatio
     data: { conversationId, text: "운동화 찾아줘" },
   });
   expect(asked.ok()).toBeTruthy();
+  // 기본 대화에서 묻고 답한 뒤 보관함 대화로 옮긴다. 보관함 대화에는 사람이 보낼 수 없다.
+  await archiveConversation(conversationId);
   await restorePrimaries();
   return { code, conversationId };
 }

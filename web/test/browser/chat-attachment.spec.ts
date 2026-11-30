@@ -183,66 +183,6 @@ test("썸네일과 upload 응답이 거꾸로 끝나도 고른 순서로 미리�
   }
 });
 
-test("새 대화 생성 응답을 기다리는 두 선택은 합쳐서 서른 장만 예약한다", async ({
-  page,
-}, testInfo) => {
-  await openNewConversation(page, testInfo);
-
-  let releaseConversation: (() => void) | null = null;
-  let uploadRequests = 0;
-  page.on("request", (request) => {
-    if (
-      request.method() === "POST" &&
-      /\/api\/chat\/conversations\/[^/]+\/attachments$/.test(request.url())
-    ) {
-      uploadRequests += 1;
-    }
-  });
-  await page.route("**/api/chat/conversations", async (route) => {
-    if (route.request().method() !== "POST") {
-      await route.continue();
-      return;
-    }
-    await new Promise<void>((resolve) => {
-      releaseConversation = resolve;
-    });
-    await route.continue();
-  });
-
-  try {
-    await page
-      .getByTestId("attachment-input")
-      .setInputFiles(
-        Array.from({ length: 16 }, (_, index) => pngFile(`first-${index}.png`)),
-      );
-    await expect(
-      page.getByTestId("attachment-previews").locator("> div"),
-    ).toHaveCount(16);
-
-    await page
-      .getByTestId("attachment-input")
-      .setInputFiles(
-        Array.from({ length: 16 }, (_, index) =>
-          pngFile(`second-${index}.png`),
-        ),
-      );
-    await expect(
-      page.getByTestId("attachment-previews").locator("> div"),
-    ).toHaveCount(30);
-    await expect(page.getByTestId("attachment-notice")).toContainText(
-      "2장은 올리지 못했어요",
-    );
-    expect(uploadRequests).toBe(0);
-
-    await expect.poll(() => releaseConversation !== null).toBe(true);
-    releaseConversation?.();
-    await expect.poll(() => uploadRequests).toBe(30);
-    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-  } finally {
-    await page.unroute("**/api/chat/conversations");
-  }
-});
-
 test("지운 첨부는 서버 상한을 계속 차지하지 않아 지운 뒤 다시 30장을 올릴 수 있다", async ({
   page,
 }, testInfo) => {

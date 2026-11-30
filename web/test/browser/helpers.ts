@@ -283,6 +283,12 @@ export async function seedArchived(
   return ((await response.json()) as { conversationId: string }).conversationId;
 }
 
+/** 그 대화를 보관함 대화(보통 대화)로 바꾼다. 기본 대화에서 묻고 답한 뒤 지난 대화로 만드는 검사가 쓴다. */
+export async function archiveConversation(conversationId: string, email = TEST_EMAIL) {
+  const response = await testSupport(email, "POST", `chat/conversations/${conversationId}/archive`);
+  expect(response.status, "대화를 보관함으로 옮기지 못했다").toBe(204);
+}
+
 /**
  * 관리자 메뉴를 찾는다. 휴대폰 프로젝트에서는 메뉴가 서랍 안에 있어 머리의 단추로 먼저 연다.
  *
