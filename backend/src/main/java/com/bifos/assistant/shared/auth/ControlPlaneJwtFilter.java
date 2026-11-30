@@ -2,7 +2,9 @@ package com.bifos.assistant.shared.auth;
 
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ErrorResponse;
+import com.bifos.assistant.shared.error.FailureCause;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -125,8 +127,7 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
                 outcome = authenticate(header.substring(BEARER.length()).trim());
             } catch (RuntimeException ex) {
                 // 메시지에는 이메일이나 SQL 값이 섞일 수 있어 예외 종류와 위치만 남긴다.
-                log.error("failed to resolve the token user type={} cause={} at={}",
-                    ex.getClass().getSimpleName(), rootCause(ex).getClass().getSimpleName(), firstAppFrame(ex));
+                log.error("failed to resolve the token user cause={}", FailureCause.summarize(ex));
                 SecurityContextHolder.clearContext();
                 writeError(response, ErrorCode.INTERNAL_ERROR, "internal error");
                 return;
@@ -180,8 +181,13 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+        } catch (ExpiredJwtException ex) {
+            // 세션이 남은 화면이 만료된 토큰을 보내는 것은 흔한 일이라 DEBUG 로만 남긴다.
+            log.debug("rejected an expired control plane token");
+            return null;
         } catch (JwtException ex) {
-            log.warn("rejected a control plane token: {}", ex.getMessage());
+            // 메시지에 토큰 머리의 내용이 섞일 수 있어 종류만 남긴다.
+            log.warn("rejected a control plane token type={}", ex.getClass().getSimpleName());
             return null;
         } catch (IllegalArgumentException ex) {
             log.warn("rejected an empty control plane token");
@@ -200,26 +206,5 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.getWriter().write(json.writeValueAsString(new ErrorResponse(code.name(), message)));
-    }
-
-
-    private static Throwable rootCause(Throwable failure) {
-        Throwable root = failure;
-        while (root.getCause() != null && root.getCause() != root) {
-            root = root.getCause();
-        }
-        return root;
-    }
-
-
-    /** 예외가 지나간 이 앱의 첫 자리다. 없으면 맨 위 자리를 준다. */
-    private static String firstAppFrame(Throwable failure) {
-        StackTraceElement[] frames = failure.getStackTrace();
-        for (StackTraceElement frame : frames) {
-            if (frame.getClassName().startsWith("com.bifos.assistant.")) {
-                return frame.getClassName() + "." + frame.getMethodName() + ":" + frame.getLineNumber();
-            }
-        }
-        return frames.length == 0 ? "unknown" : frames[0].toString();
     }
 }

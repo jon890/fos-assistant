@@ -1812,7 +1812,7 @@ Control Plane이 반환한 `isError` 결과와 JSON-RPC `-32602` 인자 오류�
 Hermes 는 stdio MCP 서버(플러그인)의 표준 오류를 그 profile 의 `logs/mcp-stderr.log`(순환본 `.1`)에 모은다. 운영의 기동 확인이 이 파일의 `starting MCP server '<이름>'` 줄을 읽는 것으로 확인했다. 소스로는 읽지 않았다.
 플러그인이 진단을 남기는 자리가 이 파일이다. 줄에는 주소, 블로그 아이디, 글을 싣지 않는다. 대시보드 plugin 의 연결 확인과 선택지 호출은 자식의 표준 오류를 버리므로 그 경로의 진단은 남지 않는다.
 대시보드 plugin 이 승인한 실행(`execute`)과 금융 준비(`prepare`)로 띄운 자식은 Hermes 를 거치지 않는다. 그 표준 오류에서 진단 줄 모양만 골라 이 plugin 이 같은 파일에 더한다. 모양과 규칙은 [대시보드 plugin](../plugins/dashboard-profile-api/README.md) 의 `execute` 절이 갖는다. 파일의 순환은 Hermes 가 하므로 이 plugin 은 끝에 더하기만 한다.
-네이버 블로그 플러그인의 진단 줄 모양은 [네이버 블로그 플러그인](../../docs/features/naver-blog-connector.md) 의 「진단 줄」 이 갖는다.
+플러그인 공통 진단 줄 모양은 [플러그인 만들기](../connectors/README.md) 의 「MCP 서버」 가, 네이버 블로그 플러그인의 편집기 진단 줄은 [네이버 블로그 플러그인](../../docs/features/naver-blog-connector.md) 의 「진단 줄」 이 갖는다.
 
 ### 도구를 모델에게서 빼는 설정
 
@@ -3252,6 +3252,14 @@ source logger Filter이므로 direct·ancestor handler에 모두 적용되며 �
 이 보장은 compile SDK 진단에 한정된다.
 Filter 전에 본문을 저장하는 record factory, logging 자체의 실패를 출력하는 custom handler와 framework 예외는 별도 정책이 필요하다.
 이미 열린 gateway task, trajectory·session 저장과 공개 A1 request_dump writer도 보호 완료로 판정하지 않는다.
+
+### 표준 출력 로그
+
+v0.23.2 소스로 확인했다. gateway 는 `-v` 수만큼 root 에 표준 오류 `StreamHandler` 하나를 단다(없으면 WARNING, `-v` 는 INFO, `-q` 는 handler 없음). 형식은 `%(asctime)s %(levelname)s %(name)s: %(message)s` 의 가리기 formatter 다.
+profile 의 `logs/` 파일은 대기열 뒤의 파일 handler 가 쓰고 root 에 직접 붙은 StreamHandler 와 따로다.
+record factory 가 모든 record 에 `hermes_home` 을 담는다. multiplex gateway 가 파일을 profile 마다 나누는 근거와 같다.
+INFO 로 대화 내용을 찍는 로거가 있다. 사용자 글 앞 80자(`agent.turn_context`), 실패한 도구 결과 앞 200자(`agent.tool_executor`), 예약 작업 지시(`cron.scheduler`), 그림 설명(`tools.image_generation_tool`), 웹 검색어(`tools.web_tools`, `plugins.web` 의 제공자), 읽은 페이지 주소(`tools.web_result_cache`)가 그 예다.
+fos-ctx 가 이 지점에 기대는 방식은 [fos-ctx README](../plugins/fos-ctx/README.md) 의 「표준 출력 로그」, Hermes 를 올릴 때 다시 볼 지점은 `hermes_contract.py` 의 `STDOUT_LOG_*` 가 갖는다.
 
 ### 플러그인 정책이 기대는 계약
 

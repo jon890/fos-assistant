@@ -7,10 +7,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.CapturedLogs;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Date;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -164,6 +168,43 @@ class ControlPlaneJwtFilterTest {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         verify(users, never()).resolveCurrentUser(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("만료된 토큰은 인증 없이 체인을 잇고 DEBUG 로만 남긴다")
+    void expiredTokenContinuesAnonymouslyAndIsDebugOnly() throws Exception {
+        TokenUserResolver users = mock(TokenUserResolver.class);
+        String expired = Jwts.builder()
+            .subject(EMAIL)
+            .expiration(Date.from(Instant.now().minusSeconds(60)))
+            .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+            .compact();
+        MockFilterChain chain = new MockFilterChain();
+
+        try (var logs = CapturedLogs.of(ControlPlaneJwtFilter.class)) {
+            filter(users).doFilter(requestWith(expired), new MockHttpServletResponse(), chain);
+
+            assertThat(chain.getRequest()).isNotNull();
+            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+            assertThat(logs.messages(Level.DEBUG)).singleElement()
+                .satisfies(line -> assertThat(line).contains("expired"));
+            assertThat(logs.events()).noneMatch(event -> event.getLevel().isGreaterOrEqual(Level.INFO));
+        }
+    }
+
+
+    @Test
+    @DisplayName("서명이 틀린 토큰은 WARN 으로 종류만 남기고 예외 메시지는 남기지 않는다")
+    void badSignatureIsWarnWithTypeOnly() throws Exception {
+        try (var logs = CapturedLogs.of(ControlPlaneJwtFilter.class)) {
+            filter(mock(TokenUserResolver.class)).doFilter(
+                requestWith(token("other-secret-other-secret-other-secret-other-secret")),
+                new MockHttpServletResponse(), new MockFilterChain());
+
+            assertThat(logs.messages(Level.WARN)).singleElement()
+                .satisfies(line -> assertThat(line).matches("rejected a control plane token type=\\w+"));
+        }
     }
 
 

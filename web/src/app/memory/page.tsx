@@ -9,6 +9,7 @@ import { MemoryList, type Memory } from "@/components/memory/memory-list";
 import { PageFrame } from "@/components/ui/page-frame";
 import { LoadFailure } from "@/components/ui/page-state";
 import { callControlPlane } from "@/lib/control-plane";
+import { warnControlPlane } from "@/lib/control-plane-log";
 import type { MaintenanceCandidate } from "@/lib/memory-maintenance-api";
 import { readMe } from "@/lib/me";
 import { PAGE_HEADS } from "@/lib/page-head";
@@ -37,7 +38,16 @@ export default async function MemoryPage({
       </PageFrame>
     );
   const readAt = new Date().toISOString();
-  // 문서 탭을 읽지 못해도 기억 목록은 그대로 그린다.
+  // 문서 탭과 정리 후보를 읽지 못해도 기억 목록은 그대로 그린다(docs/features/memory.md 의 화면 절).
+  // 화면에는 빠진 것만 보이므로 무엇을 읽지 못했는지 서버 로그에 남긴다.
+  for (const [path, read] of [
+    ["/api/v1/memory-documents", documents],
+    ["/api/v1/memory-collections", collections],
+    ["/api/v1/memory/maintenance-candidates", candidates],
+  ] as const) {
+    if (!read.ok)
+      warnControlPlane({ stage: "status", path, status: read.status });
+  }
   const documentsReady = documents.ok && collections.ok;
   return (
     <MemoryList

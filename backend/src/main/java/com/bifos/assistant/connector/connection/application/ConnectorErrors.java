@@ -60,4 +60,9 @@ final class ConnectorErrors {
     static ApiException unavailable() {
         return new ApiException(ErrorCode.CONNECTOR_UNAVAILABLE, "the connector is unavailable");
     }
+
+
+    static ApiException unavailable(RuntimeException cause) {
+        return new ApiException(ErrorCode.CONNECTOR_UNAVAILABLE, "the connector is unavailable", cause);
+    }
 }
