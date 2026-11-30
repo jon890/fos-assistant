@@ -48,7 +48,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 모든 도구가 `attended_only` �
 
 | `kind` | 결과 |
 | --- | --- |
-| `store` | `{kind, url, title, store, price_krw, options: [{name, values: [{label, extra_krw, sold_out}]}], shipping: {fee_krw, free_over_krw, regional_extra}, naver_pay_buy}`. 옵션이 넘치면 `options_truncated: true`. 옵션이 있는데 목록을 읽지 못하면 `options_unknown: true`. `extra_krw`, `sold_out`, `fee_krw` 가 `null` 이면 해당 값을 읽지 못한 것이다 |
+| `store` | `{kind, url, title, store, price_krw, options: [{name, values: [{label, extra_krw, sold_out}]}], shipping: {fee_krw, free_over_krw, regional_extra}, naver_pay_buy}`. 옵션이 넘치면 `options_truncated: true`. 옵션이 있는데 목록을 읽지 못하면 `options_unknown: true`. 화면 드롭다운에서 추가 옵션을 읽으면 `supplements: [{name, values}]` 를 따로 넣는다(주문서 준비는 고르지 않는다). `extra_krw`, `sold_out`, `fee_krw` 가 `null` 이면 해당 값을 읽지 못한 것이다 |
 | `catalog` | `{kind, url, title, lowest_price_krw, delivery_fee_krw, lowest_price_with_fee_krw, regional_extra, sellers: [], offers_unknown: true}`. 묶음 이름과 최저가, 배송비만 읽는다. 판매처별 가격 목록은 읽지 못해 `sellers` 는 항상 빈 목록이고 `offers_unknown` 이 참이다. 배송비 칸이 비면 `delivery_fee_krw` 와 `lowest_price_with_fee_krw` 는 `null` 이다 |
 | `external` | `{kind, url, buyable: false}`. 탭을 열지 않는다 |
 
@@ -57,13 +57,13 @@ MCP 서버 이름은 `naver-shopping` 이다. 모든 도구가 `attended_only` �
 - 옵션은 20 묶음, 묶음마다 값 100개까지다. 조합형 옵션은 첫 묶음 값만 추가 금액(그 값 조합의 가장 작은 추가 금액)과 품절(모든 조합의 재고가 0)을 싣고, 둘째 묶음부터는 이름만 싣는다
 - 표준옵션(색상·사이즈) 상품은 `optionStandards` 를 그룹 이름별 값 목록으로 읽는다. 항목에 가격·재고 칸이 없어 모든 값의 추가 금액과 품절이 `null` 이다(2026-11-16 실측)
 - `naver_pay_buy` 는 상품 상태가 판매 중일 때 참이다
-- 옵션이 있는데(`optionUsable`) 처음 상태에 옵션이 없으면 옵션 드롭다운 단추 하나만 한 번 누르고(`OPEN_OPTION_LISTS`) 상태를 다시 묻는다. 값을 고르거나 다른 단추를 누르지 않는다(사용자 결정 2026-11-13). 그래도 없으면 `options_unknown` 이다
+- 옵션이 있는데(`optionUsable`) 처음 상태에 옵션이 없으면 먼저 화면에 그려진 드롭다운의 필수 옵션과 추가 옵션을 누르지 않고 읽는다(2026-11-29 브랜드스토어 실측, 설계 「화면 드롭다운 옵션」). 그래도 없으면 옵션 드롭다운 단추 하나만 한 번 누르고(`OPEN_OPTION_LISTS`) 상태를 다시 묻는다. 값을 고르거나 다른 단추를 누르지 않는다(사용자 결정 2026-11-13). 그래도 없으면 `options_unknown` 이다
 
 ## 주문서 준비와 채우기
 
 `execution_guard` 는 `{protocol: "approval-claim-v2", prepare_tool: "prepare_checkout", scope_fields: [], operations: {fill_checkout: "CREATE"}, kinds: {fill_checkout: "CHECKOUT"}}` 다. 준비·승인·ticket·claim 은 금융 승인의 틀을 그대로 쓰고, 승인 카드와 결과 판정은 Control Plane 이 한다. 칸과 판정 표는 [설계](naver-shopping/design.md)의 「PR3 승인 카드와 주문서(REQ9~REQ13)」 가 갖는다.
 
-- **준비**: 상품 화면을 새로 읽어 옵션 글을 상태의 조합 하나로 맞추고 상품 금액((판매가 + 옵션 추가 금액) × 수량), 무료 조건을 반영한 기본 배송비, 예상 합계를 계산한다. 표준옵션 상품은 묶음마다 값 하나로 맞추고 추가 금액을 0 으로 본다(승인보다 큰 주문서 금액은 결과 판정이 넘기지 않는다). 쿠폰과 포인트는 넣지 않는다. 사람이 해야 하는 화면은 넘기기가 아니라 그 코드의 오류로 끝내고 탭을 남긴다. 대시보드의 준비 경로가 넘기기 결과를 받지 않기 때문이다
+- **준비**: 상품 화면을 새로 읽어 옵션 글을 상태의 조합 하나로 맞추고 상품 금액((판매가 + 옵션 추가 금액) × 수량), 무료 조건을 반영한 기본 배송비, 예상 합계를 계산한다. 표준옵션 상품은 묶음마다 값 하나로 맞추고 추가 금액을 0 으로 본다(승인보다 큰 주문서 금액은 결과 판정이 넘기지 않는다). 필수 옵션 묶음마다 값이 하나뿐이면 옵션 글 없이도 그 값으로 맞춘다. 쿠폰과 포인트는 넣지 않는다. 사람이 해야 하는 화면은 넘기기가 아니라 그 코드의 오류로 끝내고 탭을 남긴다. 대시보드의 준비 경로가 넘기기 결과를 받지 않기 때문이다
 - **채우기**: 원문·ticket 대조 → 상품 탭 → 가격 다시 계산(승인보다 크면 claim 없이 거절) → 「구매하기」 단추가 보일 때까지 대기(안 보이면 claim 없이 거절) → claim → 「구매하기」 → 상품 구매 층에서 옵션·수량 → 「바로구매」 → 주문서(같은 탭이나 새 탭)에서 최종 결제 금액을 읽는다. 주문서 탭을 남기고 금액과 탭을 낸다
 - **결제 단추를 누르는 코드 경로가 없다.** 누르는 식은 스마트스토어·브랜드스토어 주소에서만 누른다. 주문서 탭에서는 준비 상태, 화면 분류, 금액 읽기만 부른다. 결제 단추 선택자는 소스에 없고 검사(`tests/checkout-guard.test.ts`)의 금지 목록에만 있다
 - **금액**: 주문서의 「총 주문금액」 과 결제수단 절 머리의 금액이 같을 때만 최종 금액이다. 이름, 주소, 전화번호 같은 화면 글은 결과와 로그에 싣지 않는다
@@ -90,6 +90,8 @@ MCP 서버 이름은 `naver-shopping` 이다. 모든 도구가 `attended_only` �
 | `external` | 그 밖의 `https` 주소 | 탭을 열지 않는다 |
 
 표는 `src/urls.ts` 가 갖는다.
+
+`naver.me` 짧은 주소는 분류하기 전에 브라우저 없이 `Location` 만 읽어 풀고, 푼 주소를 위 표로 분류한다. 풀지 못하면 `external` 이다. 근거는 [설계](naver-shopping/design.md)의 「주소 분류(PR1)」 가 갖는다.
 
 ## 화면 읽기
 

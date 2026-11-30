@@ -21,6 +21,7 @@ import {
   PAGE_PROBE,
   PRESS_BUY,
   PRESS_BUY_NOW,
+  PRODUCT_SCREEN_OPTIONS,
   PRODUCT_STATE,
   READY_STATE,
   SET_QUANTITY,
@@ -35,6 +36,8 @@ export type Screen = "blank" | "product" | "layer" | "sheet" | "login";
 export type ShopConfig = {
   /** 상품 화면의 상품 칸(`simpleProductForDetailPage`). */
   product?: unknown;
+  /** 상품 화면에 그려진 옵션 드롭다운(`PRODUCT_SCREEN_OPTIONS` 의 답). 없으면 그려진 드롭다운이 없다. */
+  screenOptions?: { required: unknown; supplements: unknown };
   /** 옵션 드롭다운을 연 뒤의 상품 칸. 없으면 그대로다. */
   productAfterOpen?: unknown;
   /** 상품 주소로 이동했을 때의 화면. 기본은 상품이다. */
@@ -302,6 +305,12 @@ export function startFakeShop(config: ShopConfig = {}) {
               : config.product;
           return value(JSON.stringify({ present: true, value: product }));
         }
+        if (source === PRODUCT_SCREEN_OPTIONS)
+          return value(
+            tab.screen === "product" && config.screenOptions !== undefined
+              ? JSON.stringify(config.screenOptions)
+              : null,
+          );
         if (source === OPEN_OPTION_LISTS) {
           optionsOpened = true;
           return value(tab.screen === "product");
