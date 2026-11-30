@@ -19,6 +19,7 @@ import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
+import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -33,6 +34,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -196,6 +198,27 @@ class AgentControllerLifecycleTest {
             .andExpect(jsonPath("$[1].code").value("a-shared"))
             .andExpect(jsonPath("$[1].editable").value(false))
             .andExpect(jsonPath("$[1].ownedByMe").value(false));
+    }
+
+
+    @Test
+    @DisplayName("목록은 플러그인이 없어진 에이전트에만 connectorRemoved 를 참으로 준다")
+    void marksConnectorRemovedAgentsInList() throws Exception {
+        Agent train = agent("a-train", AgentVisibility.PRIVATE, KID.id());
+        ReflectionTestUtils.setField(train, "id", 1L);
+        Agent shop = agent("a-shop", AgentVisibility.PRIVATE, KID.id());
+        ReflectionTestUtils.setField(shop, "id", 2L);
+        when(agents.findByEnabledTrueOrderByCodeAsc()).thenReturn(List.of(train, shop));
+        when(capabilitiesReader.read(any())).thenReturn(Map.of(
+            1L, new AgentCapabilities(List.of(), List.of(), true),
+            2L, new AgentCapabilities(List.of("쇼핑"), List.of())));
+
+        mvc.perform(get("/api/v1/agents"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].code").value("a-train"))
+            .andExpect(jsonPath("$[0].connectorRemoved").value(true))
+            .andExpect(jsonPath("$[1].code").value("a-shop"))
+            .andExpect(jsonPath("$[1].connectorRemoved").value(false));
     }
 
 
