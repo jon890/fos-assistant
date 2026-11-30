@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Tossinvest, type TossinvestOptions } from "./client.ts";
+import { errorClass, logDiagnostic } from "./errors.ts";
 import {
   hasProxyEnvironment,
   proxyFreeEnvironment,
@@ -77,8 +78,10 @@ if (import.meta.main) {
   } else {
     try {
       await runTossinvestServer();
-    } catch {
+    } catch (error) {
+      // 고정 코드 줄 뒤에 예외 종류만 진단 줄로 더한다. 예외 메시지와 환경 값은 쓰지 않는다.
       process.stderr.write("TOSSINVEST_MCP_START_FAILED\n");
+      logDiagnostic(null, { stage: "start", error_class: errorClass(error) });
       process.exitCode = 2;
     }
   }

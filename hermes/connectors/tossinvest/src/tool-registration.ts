@@ -62,7 +62,7 @@ export function createToolRegistration(server: McpServer) {
         inputSchema: z.strictObject(schema),
         annotations,
       },
-      (input: any) => guard(() => run(input)),
+      (input: any) => guard(name, () => run(input)),
     );
   return register;
 }
