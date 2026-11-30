@@ -3,6 +3,7 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -130,18 +131,27 @@ class ConnectorCatalogCacheTest {
 
 
     @Test
-    @DisplayName("읽기 실패는 실패를 기억하는 동안 한 번만 예외 종류로 WARN 을 남기고 메시지는 남기지 않는다")
-    void readFailureWarnsOncePerRead() {
+    @DisplayName("이어지는 읽기 실패는 첫 실패만 예외 종류로 WARN 을 남기고 메시지는 남기지 않으며, 성공한 뒤의 실패는 다시 남긴다")
+    void readFailureWarnsOnceUntilRecovered() {
         when(connector.readCatalog()).thenThrow(new IllegalStateException("SYNTHETIC_DASHBOARD_TEXT"));
 
         try (LogCapture logs = LogCapture.of(ConnectorCatalogCache.class)) {
             assertThatThrownBy(() -> cache.find("demo-notes")).isInstanceOf(IllegalStateException.class);
-            clock.set(START.plus(FAILURE_TTL).minusMillis(1));
+            clock.set(START.plus(FAILURE_TTL));
             assertThatThrownBy(() -> cache.find("demo-notes")).isInstanceOf(IllegalStateException.class);
+            verify(connector, times(2)).readCatalog();
 
             assertThat(logs.messages(Level.WARN)).singleElement().asString()
                 .contains("kind=IllegalStateException")
                 .doesNotContain("SYNTHETIC_DASHBOARD_TEXT");
+
+            doReturn(List.of(manifest("demo-notes", "돌아옴"))).when(connector).readCatalog();
+            clock.set(START.plus(FAILURE_TTL.multipliedBy(2)));
+            assertThat(cache.find("demo-notes")).isPresent();
+            doThrow(new IllegalStateException("again")).when(connector).readCatalog();
+            clock.set(START.plus(FAILURE_TTL.multipliedBy(2)).plus(TTL));
+            assertThatThrownBy(() -> cache.find("demo-notes")).isInstanceOf(IllegalStateException.class);
+            assertThat(logs.messages(Level.WARN)).hasSize(2);
         }
     }
 

@@ -268,8 +268,8 @@ class EventWatchPollerTest extends EventWatchTestSupport {
             assertThat(state().lastResult()).isEqualTo(EventWatchResult.BLOCKED);
             assertThat(pollerLogs.messages(Level.WARN)).singleElement().asString()
                 .contains("bindingId=" + binding.id(), "stage=declaration", "code=CONNECTOR_UNAVAILABLE");
-            assertThat(catalogLogs.messages(Level.WARN)).isNotEmpty()
-                .allSatisfy(line -> assertThat(line).contains("kind=IllegalStateException").doesNotContain("SYNTHETIC_DASHBOARD_TEXT"));
+            assertThat(catalogLogs.messages(Level.WARN)).singleElement().asString()
+                .contains("kind=IllegalStateException").doesNotContain("SYNTHETIC_DASHBOARD_TEXT");
         }
     }
 

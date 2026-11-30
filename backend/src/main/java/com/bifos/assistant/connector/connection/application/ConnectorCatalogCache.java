@@ -78,8 +78,12 @@ public class ConnectorCatalogCache {
                     .filter(ConnectorManifests::accepted)
                     .toList();
             } catch (RuntimeException ex) {
-                // 실패를 기억하는 동안은 다시 읽지 않으므로 읽기 실패마다 한 번만 남는다. 원격 응답이 섞일 수 있어 종류만 남긴다.
-                log.warn("플러그인 카탈로그를 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+                // 성공할 때까지 이어지는 실패는 DEBUG 로 내려 첫 실패만 WARN 으로 남긴다. 원격 응답이 섞일 수 있어 종류만 남긴다.
+                if (failure == null) {
+                    log.warn("플러그인 카탈로그를 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+                } else {
+                    log.debug("플러그인 카탈로그를 여전히 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+                }
                 failure = ex;
                 failedAt = now;
                 throw ex;
