@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { CareerError, configuredValue, type FetchLike } from "./errors.ts";
+import { CareerError, errorClass, logDiagnostic, configuredValue, type FetchLike } from "./errors.ts";
 import { browserEndpoint, relayBrowser } from "./browser/cdp.ts";
 import { GithubProfileRepo } from "./github.ts";
 import { channelToken } from "./github-token.ts";
@@ -51,6 +51,8 @@ if (import.meta.main) {
   } catch (error) {
     // 정해진 진단 코드만 쓴다. 예외와 환경 변수를 출력하지 않는다.
     process.stderr.write(`${error instanceof CareerError ? error.code : "CAREER_MCP_START_FAILED"}\n`);
+    // 모르는 시작 실패는 고정 코드 줄 뒤에 예외 종류만 진단 줄로 더한다.
+    if (!(error instanceof CareerError)) logDiagnostic(null, { stage: "start", error_class: errorClass(error) });
     process.exitCode = 2;
   }
 }

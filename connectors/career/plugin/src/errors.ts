@@ -35,13 +35,56 @@ const messages = {
 
 export type CareerErrorCode = keyof typeof messages;
 
+/**
+ * 진단 줄에 더하는 칸. 모델에게 가는 오류(`details` 포함)에는 싣지 않고 표준 오류에만 남긴다.
+ * 값은 단계 이름, HTTP 상태 숫자, 예외 종류처럼 비밀이 아닌 것만 쓴다. token, 응답 본문, 이력서 내용은 넣지 않는다.
+ */
+export type Diagnostic = Record<string, string | undefined>;
+
 export class CareerError extends Error {
   constructor(
     readonly code: CareerErrorCode,
     readonly details?: Record<string, unknown>,
+    readonly diagnostic?: Diagnostic,
   ) {
     super(messages[code]);
   }
+}
+
+/** 진단 줄의 칸 이름과 값. 대시보드 plugin 의 `connector_child_log` 가 받는 낱말 모양과 같다. */
+const DIAGNOSTIC_WORD = /^[a-z0-9_.]{1,60}$/;
+const DIAGNOSTIC_KEYS_MAX = 10;
+
+/** 예외의 종류 이름을 소문자로 준다. `TimeoutError` 처럼 이름을 가진 예외는 그 이름을, 나머지는 클래스 이름을 쓴다. 메시지는 보지 않는다. */
+export function errorClass(error: unknown): string {
+  if (!(error instanceof Error)) return "non_error";
+  const name = error.name && error.name !== "Error" ? error.name : error.constructor.name;
+  return name.toLowerCase();
+}
+
+/**
+ * 표준 오류에 `{"career_diagnostic":{...}}` 한 줄을 남긴다. 낱말 모양이 아닌 값은 null 로 바꾼다.
+ * 도구 밖의 실패는 `tool` 이 null 이다. 진단을 남기지 못해도 도구 결과는 그대로 돌려준다.
+ */
+export function logDiagnostic(tool: string | null, diagnostic: Diagnostic): void {
+  const safe = (value: string) => (DIAGNOSTIC_WORD.test(value) ? value : null);
+  const entry: Record<string, string | null> = { tool: tool === null ? null : safe(tool) };
+  for (const [key, value] of Object.entries(diagnostic)) {
+    if (value === undefined || !DIAGNOSTIC_WORD.test(key)) continue;
+    if (Object.keys(entry).length >= DIAGNOSTIC_KEYS_MAX) break;
+    entry[key] = safe(value);
+  }
+  try {
+    process.stderr.write(`${JSON.stringify({ career_diagnostic: entry })}\n`);
+  } catch {
+    // 진단 줄은 도구 결과보다 덜 중요하다.
+  }
+}
+
+/** 도구가 실패로 끝날 때 남길 진단 줄. 선언하지 않은 예외는 늘, 선언된 오류는 진단 칸을 가졌을 때만 남긴다. */
+export function logToolFailure(tool: string, error: unknown): void {
+  if (!(error instanceof CareerError)) logDiagnostic(tool, { stage: "unknown", error_class: errorClass(error) });
+  else if (error.diagnostic) logDiagnostic(tool, { code: error.code.toLowerCase(), ...error.diagnostic });
 }
 
 export function safeError(error: unknown): { code: string; message: string } {

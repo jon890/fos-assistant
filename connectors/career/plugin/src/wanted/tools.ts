@@ -1,4 +1,4 @@
-import { CareerError } from "../errors.ts";
+import { CareerError, logDiagnostic } from "../errors.ts";
 import type { BrowserLink, CdpSession } from "../browser/cdp.ts";
 import {
   careersOf,
@@ -98,11 +98,31 @@ class Stop {
   ) {}
 }
 
+/** 탭 안 API 가 실패하면 `http` 에 상태 숫자를, 본문 모양이 틀리면 `reason` 을 준다. 진단 줄에만 쓴다. */
+type ApiError = { status: "ERROR"; http?: number; reason?: string };
 type ListResult =
   | { status: "OK"; resumes: { resumeKey: string; title: string; updatedAt: string }[] }
-  | { status: "LOGIN" | "ERROR" };
-type ReadOk = { status: "OK"; resume: ResumeApi; ai: unknown };
-type ReadResult = ReadOk | { status: "LOGIN" | "NOT_FOUND" | "ERROR" };
+  | { status: "LOGIN" }
+  | ApiError;
+type ReadOk = { status: "OK"; resume: ResumeApi; ai: unknown; aiError?: string | null };
+type ReadResult = ReadOk | { status: "LOGIN" | "NOT_FOUND" } | ApiError;
+
+/**
+ * 원티드 API 를 읽은 결과의 진단 줄. 실패한 API 의 상태 숫자와, 읽기를 이어 간 AI 활용 경험 API 의 실패 까닭만 남긴다.
+ * 이력서 내용과 화면 글자는 넣지 않는다.
+ */
+function noteApi(tool: string, stage: PageStage, result: unknown): void {
+  if (!result || typeof result !== "object") return;
+  const value = result as { status?: unknown; http?: unknown; reason?: unknown; aiError?: unknown };
+  if (value.status === "ERROR")
+    logDiagnostic(tool, {
+      stage,
+      status: typeof value.http === "number" ? String(value.http) : undefined,
+      reason: typeof value.reason === "string" ? value.reason : undefined,
+    });
+  else if (value.status === "OK" && typeof value.aiError === "string")
+    logDiagnostic(tool, { stage: "ai_api", reason: value.aiError });
+}
 
 export class WantedTools {
   /** 읽기 도구가 화면 넘기기로 남긴 탭이다. 이 프로세스의 다음 호출이 닫는다. */
@@ -137,6 +157,7 @@ export class WantedTools {
         if (state === "LOGIN") return ((leave = true), login(tabId));
         if (state !== "LIST") throw pageChanged("list_page");
         const listed = await this.value<ListResult>(session, listResumesScript());
+        noteApi("get_wanted_resume", "list_api", listed);
         if (listed?.status === "LOGIN") return ((leave = true), login(tabId));
         if (listed?.status !== "OK" || !Array.isArray(listed.resumes)) throw pageChanged("list_api");
         // 목록 API 가 원티드 이력서를 하나도 주지 않으면 도구 선언대로 PAGE_CHANGED 로 알린다.
@@ -152,7 +173,7 @@ export class WantedTools {
       if (state !== "EDIT") throw pageChanged("edit_page");
       if (!(await this.poll(async () => (await this.value<boolean>(session, editReadyScript())) === true)))
         throw pageChanged("edit_ready");
-      const read = await this.readServer(session, resumeKey);
+      const read = await this.readServer(session, resumeKey, "get_wanted_resume");
       if (read.status === "LOGIN") return ((leave = true), login(tabId));
       if (read.status === "NOT_FOUND") throw new CareerError("CAREER_WANTED_RESUME_NOT_FOUND");
       if (read.status !== "OK") throw pageChanged("resume_api");
@@ -224,7 +245,7 @@ export class WantedTools {
       await this.openEditPage(session, args.resumeKey);
       // 칸 식별자는 API 자리다. 무엇이든 건드리기 전에 모든 label 이 여전히 같은 칸을 가리켜야 한다.
       // 읽은 뒤 항목이 늘면 자리가 밀리고, 값이 같은 이웃 칸은 지문 검사를 통과해 버린다.
-      const first = await this.readServer(session, args.resumeKey);
+      const first = await this.readServer(session, args.resumeKey, "update_wanted_resume");
       if (first.status === "NOT_FOUND") throw new CareerError("CAREER_WANTED_RESUME_NOT_FOUND");
       const initial = expectRead(first, false);
       const apiTitle = typeof initial.resume?.title === "string" ? normalizeText(initial.resume.title) : "";
@@ -248,7 +269,7 @@ export class WantedTools {
         const isPeriod = field.kind === "project" && (field.part === "start" || field.part === "end");
         const latest = this.timing.budgetMs - (isPeriod ? this.timing.periodMs : 0);
         if (this.now() - start > latest) return finish(new Stop("time_limit"));
-        const resume = expectRead(await this.readServer(session, args.resumeKey), false);
+        const resume = expectRead(await this.readServer(session, args.resumeKey, "update_wanted_resume"), false);
         const located = await this.currentValue(session, args.resumeKey, resume, field);
         if (fingerprint(located.value) !== change.before) return finish(new Stop("fingerprint_mismatch"));
         const shown = await this.value<unknown>(session, fieldValueScript(located.target));
@@ -295,8 +316,9 @@ export class WantedTools {
       throw new Stop("page_changed", touched);
   }
 
-  private async readServer(session: CdpSession, resumeKey: string): Promise<ReadResult> {
+  private async readServer(session: CdpSession, resumeKey: string, tool: string): Promise<ReadResult> {
     const read = await this.value<ReadResult>(session, readResumeScript(resumeKey));
+    noteApi(tool, "resume_api", read);
     if (!read || typeof read !== "object" || typeof read.status !== "string") throw pageChanged("resume_api");
     if (read.status === "OK" && (!read.resume || typeof read.resume !== "object")) throw pageChanged("resume_api");
     return read;
@@ -341,7 +363,7 @@ export class WantedTools {
     if (marker !== "OK") throw new Stop("page_changed", true);
     // onBlur 는 PATCH 를 비동기로 보낸다. 서버가 그 값을 보이거나 시간이 다할 때까지 서버를 읽는다.
     const saved = await this.poll(async () => {
-      const read = expectRead(await this.readServer(session, resumeKey), true);
+      const read = expectRead(await this.readServer(session, resumeKey, "update_wanted_resume"), true);
       return normalizeText(serverText(read, field)) === normalizeText(next);
     });
     if (!saved) throw new Stop("not_saved", true);
