@@ -4,6 +4,7 @@ from __future__ import annotations
 from .common import (
     BASE_ENV_KEYS,
     MANAGED_MARKER,
+    _failure_kind,
     _json_object,
     _missing_profile,
     _profile_rejection,
@@ -59,8 +60,8 @@ async def _check_env_update(request):
             if body["key"] in operator_keys:
                 return _operator_env_ignored(body)
         return None
-    except Exception:
-        logger.exception("dashboard-profile-api: profile 을 확인하지 못했다")
+    except Exception as error:
+        logger.error("dashboard-profile-api: profile 을 확인하지 못했다: %s", _failure_kind(error))
         return _rejected("profile 을 확인하지 못했다", 500)
 
 

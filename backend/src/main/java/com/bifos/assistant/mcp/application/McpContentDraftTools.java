@@ -17,11 +17,13 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** 현재 origin 권한으로 원고를 저장하고 읽는다. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class McpContentDraftTools {
@@ -117,6 +119,8 @@ public class McpContentDraftTools {
             }
             return invalidContext();
         } catch (RuntimeException ex) {
+            // 예외 메시지에는 원고 본문이 섞일 수 있어 종류만 남긴다.
+            log.warn("content draft tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return McpToolService.jsonFailure(Map.of("code", ErrorCode.INTERNAL_ERROR.name()), nextFor(ErrorCode.INTERNAL_ERROR));
         }
     }
