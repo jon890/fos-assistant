@@ -67,6 +67,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -113,6 +114,9 @@ class DelegationWakeServiceTest {
 
     @Autowired
     AppUserRepository users;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     AgentRepository agents;
@@ -626,6 +630,8 @@ class DelegationWakeServiceTest {
         AgentExecution done = delegated(root, ExecutionStatus.SUCCEEDED, "조사 결과", null);
         AtomicReference<ChatEvent> doneEvent = new AtomicReference<>();
         AtomicReference<TurnMark> markAtDone = new AtomicReference<>();
+        // 이 대화는 보통 대화라 사람이 보내려면 평가 전용 사용자여야 한다. 보낼 수 있는 대화의 판정은 ReadOnlyConversationTest 가 본다.
+        transactions.executeWithoutResult(status -> users.markEvaluation(dad.id(), Instant.now()));
 
         chat.stream(dad, conversation.id(), "질문", null, event -> {
             if ("done".equals(event.type())) {

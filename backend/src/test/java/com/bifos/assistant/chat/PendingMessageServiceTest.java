@@ -152,7 +152,7 @@ class PendingMessageServiceTest {
 
         dad = signedUp("dad@example.com", "dad");
         chief = primaries.make(dad, agents.save(agent("dad", "비서", dad.id())));
-        conversation = conversations.save(Conversation.startedBy(dad.id(), "대화", chief.id(), Instant.now()));
+        conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
         stub().willReturn(result("run", "답"));
     }
 
@@ -524,7 +524,7 @@ class PendingMessageServiceTest {
     @Test
     @DisplayName("기동 확인은 멈추지 않은 대기 메시지를 보내고 멈춘 대기 줄은 그대로 둔다")
     void startupDispatchSendsReadyQueueAndLeavesHeldQueue() {
-        Conversation heldConversation = conversations.save(Conversation.startedBy(dad.id(), "멈춘 대화", chief.id(), Instant.now()));
+        Conversation heldConversation = conversations.save(Conversation.startedForRoom(dad.id(), "멈춘 대화", chief.id(), Instant.now()));
         PendingQueueFixtures.queue(pendingRows, conversation.id(), "기동 뒤에 갈 글", false, QUEUED_AT);
         PendingQueueFixtures.queue(pendingRows, heldConversation.id(), "멈춘 글", true, QUEUED_AT);
 
@@ -546,13 +546,15 @@ class PendingMessageServiceTest {
     @Test
     @DisplayName("대화를 지우면 그 대화의 대기 행도 지운다")
     void deletesQueuedRowsWithConversation() {
-        Conversation other = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", chief.id(), Instant.now()));
-        PendingQueueFixtures.queue(pendingRows, conversation.id(), "지워질 글", true, QUEUED_AT);
+        // 지울 수 있는 것은 보관함 대화다. 배포 전에 쌓인 대기 행이 남은 지난 대화를 지운다.
+        Conversation archived = conversations.save(Conversation.startedBy(dad.id(), "지난 대화", chief.id(), Instant.now()));
+        Conversation other = conversations.save(Conversation.startedForRoom(dad.id(), "다른 대화", chief.id(), Instant.now()));
+        PendingQueueFixtures.queue(pendingRows, archived.id(), "지워질 글", true, QUEUED_AT);
         PendingQueueFixtures.queue(pendingRows, other.id(), "남을 글", true, QUEUED_AT);
 
-        chat.delete(dad, conversation.id());
+        chat.delete(dad, archived.id());
 
-        assertThat(rowsOf(conversation)).isEmpty();
+        assertThat(rowsOf(archived)).isEmpty();
         assertThat(rowsOf(other)).hasSize(1);
     }
 

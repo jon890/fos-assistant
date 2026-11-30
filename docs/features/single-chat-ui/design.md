@@ -61,11 +61,13 @@
 | 자리 | 지금 | 바뀐 뒤 |
 | --- | --- | --- |
 | 이어 쓸 수 있는가(`ConversationEntry.writableFor`) | 에이전트가 기본 비서인 대화와 점검 대화 | 목적이 대화방(`ROOM`)인 대화. 에이전트가 기본 비서인지는 보지 않는다. 운영자가 기본 profile 을 바꿔 대화방의 에이전트가 기본 비서가 아니게 되어도 사용자가 갇히지 않게 하려는 것이다. 평가 전용 사용자(`app_user.evaluation`)는 에이전트가 기본 비서인 보통 대화(`CHAT`)도 참이다. 요청자 정보(`CurrentUser`)에 평가 표시가 없어 사용자 줄을 읽어 판정한다 |
-| 대화 없이 온 보내기(`ChatTurnRouting.routeSend`), 스킬 맡기기 | 기본 비서로 새 대화를 만든다 | 기본 대화를 연다(`RoomConversations`). 기본 비서가 없으면 지금처럼 `AGENT_NOT_FOUND` |
+| 대화 없이 온 보내기(`ChatTurnRouting.routeSend`), 스킬 맡기기 | 기본 비서로 새 대화를 만든다 | 기본 대화를 연다(`RoomConversations`). 기본 비서가 없으면 지금처럼 `AGENT_NOT_FOUND`. 요청의 에이전트 코드는 이어 쓰는 대화처럼 읽지 않는다. 대화 없이 온 첨부와 답장은 지금처럼 `VALIDATION_FAILED` 다. 스킬 맡기기가 실패해도 질문만 지우고 기본 대화는 남긴다 |
 | 빈 대화 만들기(`POST /api/v1/chat/conversations`) | 기본 비서의 빈 대화 | 기본 대화를 돌려준다. 서비스 안의 `startEmpty` 는 평가가 쓰므로 남긴다 |
-| 이름 바꾸기 | 대화방만 거절 | 모든 대화를 `VALIDATION_FAILED` 로 거절한다 |
+| 이름 바꾸기 | 대화방만 거절 | 모든 대화를 `VALIDATION_FAILED` 로 거절한다. 남의 대화와 없는 대화는 지금처럼 `CONVERSATION_NOT_FOUND` |
 | 지우기 | 대화방만 거절 | 그대로다. 보관함 대화는 지운다 |
 | 자동 turn(예약, 살펴보기, 결과 전달, 승인 결과) | 막지 않는다 | 그대로 막지 않는다 |
+
+브라우저 검사는 사용자 하나를 함께 쓰므로 공통 fixture 가 검사마다 테스트 지원 API(`DELETE /api/v1/test-support/chat/room`)로 그 사용자의 기본 대화를 지운다. 다른 에이전트와의 대화를 준비하는 테스트 지원 API 도 그 에이전트를 잠시 기본 비서로 둔 기본 대화를 만든다.
 
 평가 전용 사용자는 로그인하지 않으므로(`docs/features/agent-quality/design.md` 의 「평가 전용 사용자」) 이 예외에 사람이 닿지 않는다. 평가는 문항마다 새 session 이 있어야 문항끼리 섞이지 않는다.
 지운 에이전트의 대화가 `AGENT_NOT_FOUND` 로 먼저 거절되는 순서는 지금 그대로다.
@@ -382,7 +384,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 ## 실패와 일관성
 
-- **PR1 사이.** PR1a(결과의 자리)와 PR1a2(할 일 카드와 옆 패널)만 배포된 동안은 「지금 볼 것」 과 대화 목록이 그대로 있고, 기본 대화에 예약 결과, 옮긴 줄, 알림 줄, 할 일 카드가 함께 보인다. 같은 일이 두 자리에 보일 뿐 빠지는 것은 없다. PR1b(화면과 판정)가 그 뒤에 지운다. 순서를 거꾸로 하면 「지금 볼 것」 을 지운 뒤 대신할 줄이 없는 틈이 생긴다
+- **PR1 사이.** PR1a(결과의 자리)와 PR1a2(할 일 카드와 옆 패널)만 배포된 동안은 「지금 볼 것」 과 대화 목록이 그대로 있고, 기본 대화에 예약 결과, 옮긴 줄, 알림 줄, 할 일 카드가 함께 보인다. 같은 일이 두 자리에 보일 뿐 빠지는 것은 없다. PR1b2(화면)가 그 뒤에 지운다. PR1b1(서버 판정)만 배포된 동안은 지금 웹의 「새 대화」 화면에서 보낸 글이 기본 대화에 쌓이고 그 화면이 기본 대화로 옮겨 간다. 사이드바의 지난 대화는 읽기 전용 안내를 보인다. 「배포 순서(PR1)」 의 서버가 먼저 가는 경우와 같다. 순서를 거꾸로 하면 「지금 볼 것」 을 지운 뒤 대신할 줄이 없는 틈이 생긴다
 - **배포 순서(PR1).** Control Plane 과 웹을 함께 배포한다. 웹만 먼저 가면 옛 서버가 보관함 대화를 이어 쓸 수 있다고 답해도 새 웹은 입력창을 그리지 않는다(문제 없음). 서버만 먼저 가면 옛 웹의 「새 대화」 가 기본 대화로 돌려지고, 옛 웹의 점검 대화 입력창이 `VALIDATION_FAILED` 를 받는다. 옛 웹이 홈 화면 앱에 남아도 막다른 길이 없다
 - **예약 turn 과 사람의 turn.** 같은 기본 대화를 쓴다. 사람이 답을 기다리는 동안 발화하면 `CONVERSATION_BUSY` 로 `QUEUED` 가 되어 다음 tick 에 다시 본다. 사람이 오래 쓰면 `start-timeout` 뒤 `SKIPPED`(`BUSY`)와 지금 알림이다. 반대로 예약 turn 이 도는 동안 사람이 보내면 지금 대기열에 들어간다. `SINGLE` 작업에서 이미 있던 규칙이다
 - **예약 turn 의 날 바뀜 요약이 실패한다.** 지금 사람의 turn 처럼 옛 session 으로 돌고 다음 turn 이 다시 요약한다
@@ -439,13 +441,14 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | --- | --- | --- |
 | PR1a | 사람이 없을 때 생긴 결과의 자리. 예약 작업을 기본 대화로(모델 단계, 실패 알림의 갈 곳, 자동 turn 의 날 바뀜과 요약 단락), 옮긴 줄과 답장으로 집은 옮긴 줄의 기억 판정, 알림 줄과 `chat_message.notification_id`, 다시 생성과 질문 찾기의 건너뛰기, 기본 대화를 읽으면 보고를 연 것으로 적기, 예약 turn 의 기억 판정, ADR-078 을 대체됨으로 옮기기 | `schedule.md`, `proactive.md`(대화에 남는 것, 점검 대화), `chat-reference.md`(옮긴 줄 답장), `memory.md`(바로 저장 판정의 조건 4, 조건 5 의 예약 turn), `agent-team.md`(대화방), `backend/docs/data-schema.md`, ADR 목록 |
 | PR1a2 | 할 일과 제안 카드(`follow-ups` API), 맡긴 일 카드 응답의 `elsewhere`, 옆 패널의 「할 일」·「다른 대화에서 기다리는 것」 절. PR1a 가 변경 줄 상한을 넘어 나눴다 | `attention.md`(할 일) |
-| PR1b | 대화를 하나로(이어 쓰기 판정, 주소 넘기기, 이름 바꾸기 거절, 평가 예외, 보관함 대화의 대기 줄 멈춤), 화면 틀(탭 바와 옆 막대, 설정 묶음, 보관함), 위 막대 한 줄, 「지금 볼 것」 과 알림 목록 지우기와 알림 갈 곳, 사용 사례 탭의 자리와 플러그인이 필요 없는 사례 | `app-shell.md`, `web/docs/code-architecture.md`, `chat.md`, `attention.md`, `assistant-hub.md`, `memory.md`(기억 화면의 자리), `mobile-default-chat/spec.md`(DECISION7) |
+| PR1b1 | 서버의 대화 하나(이어 쓰기 판정, 대화 없이 온 요청을 기본 대화로, 이름 바꾸기 거절, 평가 예외, 보관함 대화의 대기 줄 멈춤)와 그에 맞춘 테스트 준비. Control Plane 테스트 이전이 커서 PR1b 를 나눴다(2026-11-30) | `chat.md`(이어 쓸 수 없는 대화), `assistant-hub.md` |
+| PR1b2 | 웹의 주소 넘기기, 화면 틀(탭 바와 옆 막대, 설정 묶음, 보관함), 위 막대 한 줄, 「지금 볼 것」 과 알림 목록 지우기와 알림 갈 곳, 사용 사례 탭의 자리와 플러그인이 필요 없는 사례 | `app-shell.md`, `web/docs/code-architecture.md`, `chat.md`(대화 목록, 새 대화 화면), `attention.md`, `memory.md`(기억 화면의 자리), `mobile-default-chat/spec.md`(DECISION7) |
 | PR2 | 사용 사례 선언과 묶음, 저절로 붙이기, 품질 묶음 | `connector.md`(연결 뒤 에이전트 고르기), `agent-team.md`(전문 에이전트 만들기), `hermes` 의 플러그인 README |
 | PR3 | 「＋」 메뉴 | `app-shell.md`(입력창) |
 | PR4 | 카드 「⋯」 와 그만두기, 붙여넣기와 확대 | `mobile-default-chat.md`(카드), `user-browser.md`, `backend/docs/data-schema.md` |
 | PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, ADR-20261105 / event-watch 의 대체된 부분 |
 
-PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b 는 PR1a2 의 옆 패널 절과 PR1a 의 알림 줄을 쓰고, 그것이 「지금 볼 것」 을 대신하므로 뒤에 간다. PR2 는 PR1b 의 사용 사례 탭 위에 쌓는다. PR3, PR4, PR5 는 PR1 과 따로 갈 수 있다. 자동 turn 의 날 바뀜과 요약 단락은 PR1a 와 PR5 가운데 먼저 가는 쪽이 만들고 뒤의 PR 이 쓴다.
+PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따로 갈 수 있고(「실패와 일관성」 의 「배포 순서(PR1)」 에서 서버가 먼저 가는 경우), PR1b2 는 PR1a2 의 옆 패널 절과 PR1a 의 알림 줄을 쓰고, 그것이 「지금 볼 것」 을 대신하므로 뒤에 간다. PR2 는 PR1b2 의 사용 사례 탭 위에 쌓는다. PR3, PR4, PR5 는 PR1 과 따로 갈 수 있다. 자동 turn 의 날 바뀜과 요약 단락은 PR1a 와 PR5 가운데 먼저 가는 쪽이 만들고 뒤의 PR 이 쓴다.
 계획서는 PR 마다 `docs/features/single-chat-ui/tasks/<계획>/` 에 두고 그 PR 에서 지운다.
 
 ## 결정

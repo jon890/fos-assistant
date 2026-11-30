@@ -243,13 +243,13 @@ class ProactiveCheckLimitTest {
 
 
     @Test
-    @DisplayName("상한으로 멈춘 살펴보기는 대기 메시지를 멈추지 않고 그 메시지가 다음 turn 으로 나간다")
-    void sendsPendingMessagesAfterLimitStop() {
+    @DisplayName("상한으로 멈춘 점검 대화에 남은 대기 메시지는 보내지 않고 멈춘다")
+    void holdsPendingMessagesOfCheckConversationAfterLimitStop() {
         AtomicBoolean queued = new AtomicBoolean();
         CountDownLatch stopReceived = new CountDownLatch(1);
         stub().onStop(runId -> stopReceived.countDown());
         stub().beforeAwait(() -> {
-            // 살펴보기 turn 이 도는 동안 사용자가 대기 메시지를 보낸다.
+            // 배포 전 화면이 살펴보기 turn 도중 대기 메시지를 쌓아 둔 상태다. 점검 대화는 이제 읽기만 한다(single-chat-ui spec REQ2).
             if (queued.compareAndSet(false, true)) {
                 PendingQueueFixtures.queue(pendingMessages, conversation.id(), PENDING_TEXT, false, Instant.now());
             }
@@ -261,23 +261,18 @@ class ProactiveCheckLimitTest {
         runCheck();
         awaitUntil(
             () -> !turns.markOf(conversation.id()).running()
-                && messages.findByConversationIdOrderByIdAsc(conversation.id()).stream()
-                    .anyMatch(message -> PENDING_ANSWER.equals(message.content())),
-            "대기 메시지 turn 이 끝난다");
+                && PendingQueueFixtures.rows(pendingMessages, conversation.id()).size() == 1
+                && pendingMessages.read(conversation.id()).held(),
+            "대기 줄이 멈춘다");
 
         ProactiveCheck check = onlyCheck();
         assertThat(check.status()).isEqualTo(CheckStatus.STOPPED);
         assertThat(check.errorCode()).isEqualTo("CHECK_TOOL_LIMIT");
-        assertThat(PendingQueueFixtures.rows(pendingMessages, conversation.id()))
-            .as("보낸 대기 줄은 남지 않는다")
-            .isEmpty();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::role, ChatMessage::content)
             .containsExactly(
                 tuple(MessageRole.SYSTEM, START_NOTICE),
-                tuple(MessageRole.SYSTEM, TOOL_LIMIT_NOTICE),
-                tuple(MessageRole.USER, PENDING_TEXT),
-                tuple(MessageRole.ASSISTANT, PENDING_ANSWER));
+                tuple(MessageRole.SYSTEM, TOOL_LIMIT_NOTICE));
     }
 
 

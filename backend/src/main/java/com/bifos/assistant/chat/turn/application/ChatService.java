@@ -433,9 +433,10 @@ public class ChatService {
     }
 
 
-    @Transactional
-    public Conversation rename(CurrentUser user, Long conversationId, String title) {
-        return chatConversationManagement.rename(user, conversationId, title);
+    /** 늘 거절한다. 이름 바꾸기 요청이 와도 대화를 바꾸지 않는다(single-chat-ui spec REQ2). */
+    @Transactional(readOnly = true)
+    public Conversation rename(CurrentUser user, Long conversationId) {
+        return chatConversationManagement.rename(user, conversationId);
     }
 
 
@@ -470,6 +471,12 @@ public class ChatService {
      * 확인하며 사진을 받지 않는 에이전트는 보낼 때 거절한다.
      * 제목은 첫 메시지가 정한다.
      */
+    /** 사람이 연 빈 대화 요청이다. 기본 대화를 돌려준다(single-chat-ui spec REQ1). */
+    public Conversation openRoom(CurrentUser user) {
+        return chatConversationManagement.openRoom(user);
+    }
+
+
     public Conversation startEmpty(CurrentUser user, String agentCode) {
         return chatConversationManagement.startEmpty(user, agentCode);
     }

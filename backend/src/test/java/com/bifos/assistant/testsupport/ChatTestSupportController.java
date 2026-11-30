@@ -3,6 +3,7 @@ package com.bifos.assistant.testsupport;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,10 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 브라우저와 e2e 검사가 대화를 준비하게 돕는다.
  *
- * <p>대화 번호는 주소와 API 에 나오지 않아 브라우저 검사가 얻을 길이 없다. 새 대화는 기본 비서로만 열리므로
- * (docs/features/assistant-hub/spec.md 의 REQ4) 다른 에이전트의 실행을 보는 검사는 그 에이전트와의 대화를 여기서 만든다. 비서가 아닌
- * 대화는 읽기 전용이라(REQ5) 그 에이전트를 잠시 기본 비서로 두고, 검사가 끝나면 {@link PrimaryAgentTestSupportController#restore}
- * 로 되돌린다.
+ * <p>대화 번호는 주소와 API 에 나오지 않아 브라우저 검사가 얻을 길이 없다. 사람이 보낼 수 있는 대화는 기본 대화 하나라
+ * (docs/features/single-chat-ui/spec.md 의 REQ2) 다른 에이전트의 실행을 보는 검사는 그 에이전트를 잠시 기본 비서로 두고 그 에이전트의
+ * 기본 대화를 여기서 만든다. 검사가 끝나면 {@link PrimaryAgentTestSupportController#restore} 로 되돌린다.
+ *
+ * <p>브라우저 검사는 사용자 하나를 함께 쓰므로, 검사마다 {@link #resetRoom} 으로 앞 검사의 기본 대화를 지워 새 기본 대화로 시작한다.
  */
 @RestController
 @RequestMapping("/api/v1/test-support/chat")
@@ -73,8 +76,25 @@ public class ChatTestSupportController {
         Agent agent = agents.requireStartable(user, request.agentCode());
         // 비서가 아닌 대화는 읽기 전용이라(REQ5) 그 에이전트를 잠시 기본 비서로 둔다. 검사가 끝나면 restore 가 되돌린다.
         primaries.useTemporarily(user, agent);
-        Conversation saved = conversations.save(Conversation.startedBy(user.id(), "", agent.id(), clock.instant()));
+        // 기본 대화는 번호가 가장 큰 것을 쓰므로 새로 만든 이 대화가 그 사용자의 기본 대화가 된다.
+        Conversation saved = conversations.save(Conversation.startedForRoom(user.id(), "", agent.id(), clock.instant()));
         return new StartedConversation(saved.publicId());
+    }
+
+
+    /** 부르는 사람의 기본 대화를 모두 지운 것으로 적는다. 다음에 `/` 를 열면 빈 기본 대화가 새로 생긴다. */
+    @DeleteMapping("/room")
+    @Transactional
+    public ResponseEntity<Void> resetRoom() {
+        CurrentUser user = currentUser.require();
+        entityManager
+            .createQuery("update Conversation c set c.deletedAt = :now"
+                + " where c.userId = :userId and c.purpose = :room and c.deletedAt is null")
+            .setParameter("now", clock.instant())
+            .setParameter("userId", user.id())
+            .setParameter("room", ConversationPurpose.ROOM)
+            .executeUpdate();
+        return ResponseEntity.noContent().build();
     }
 
 

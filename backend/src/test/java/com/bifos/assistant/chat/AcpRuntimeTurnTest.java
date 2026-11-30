@@ -97,7 +97,7 @@ class AcpRuntimeTurnTest {
     @Test
     @DisplayName("새 런타임의 turn 은 ACP 로 돌아 답하고 실행 기록에 런타임과 격리 단위와 모델이 남는다")
     void runsTurnOnAcpRuntimeAndRecordsRuntime() {
-        Conversation conversation = chat.startEmpty(dad, "acp-dad");
+        Conversation conversation = chat.openRoom(dad);
 
         ChatTurn turn = chat.send(dad, conversation.id(), "안녕", null);
 
@@ -115,7 +115,7 @@ class AcpRuntimeTurnTest {
     @Test
     @DisplayName("지침은 런타임에 보낸 첫 메시지 앞에 들어가고 사용자가 쓴 글로 끝난다")
     void sendsInstructionsInFirstPrompt() {
-        Conversation conversation = chat.startEmpty(dad, "acp-dad");
+        Conversation conversation = chat.openRoom(dad);
 
         chat.send(dad, conversation.id(), "타이어 언제 갈았지", null);
 
@@ -127,7 +127,7 @@ class AcpRuntimeTurnTest {
     @Test
     @DisplayName("같은 대화의 다음 turn 은 앞 turn 의 세션으로 간다")
     void continuesSessionOnNextTurn() {
-        Conversation conversation = chat.startEmpty(dad, "acp-dad");
+        Conversation conversation = chat.openRoom(dad);
 
         chat.send(dad, conversation.id(), "첫 질문", null);
         chat.send(dad, conversation.id(), "둘째 질문", null);
@@ -142,7 +142,7 @@ class AcpRuntimeTurnTest {
     @Test
     @DisplayName("런타임이 앞 세션을 불러오지 못하면 새 세션으로 답하고 대화에 알림 줄을 남긴다")
     void leavesNoticeWhenSessionIsLost() {
-        Conversation conversation = chat.startEmpty(dad, "acp-dad");
+        Conversation conversation = chat.openRoom(dad);
         chat.send(dad, conversation.id(), "첫 질문", null);
         acp.killAll();
         acp.forgetSessions();
@@ -157,7 +157,7 @@ class AcpRuntimeTurnTest {
     @Test
     @DisplayName("런타임 프로세스가 죽으면 실행을 실패로 기록하고 Hermes 로 바꿔 돌리지 않으며 다음 메시지는 다시 띄워 돈다")
     void recordsFailureWithoutFallingBackToHermes() {
-        Conversation conversation = chat.startEmpty(dad, "acp-dad");
+        Conversation conversation = chat.openRoom(dad);
         acp.scenario(turn -> turn.chunk("쓰다가").die());
 
         assertThatThrownBy(() -> chat.send(dad, conversation.id(), "질문", null)).isInstanceOf(ApiException.class);
@@ -175,7 +175,7 @@ class AcpRuntimeTurnTest {
     @Test
     @DisplayName("런타임을 Hermes 로 바꿨다가 되돌리면 옛 세션을 잇지 않고 새 세션으로 돈다")
     void startsNewSessionAfterSwitchingRuntimeBackAndForth() {
-        Conversation conversation = chat.startEmpty(dad, "acp-dad");
+        Conversation conversation = chat.openRoom(dad);
         chat.send(dad, conversation.id(), "첫 질문", null);
         changeRuntime(RuntimeKind.HERMES);
         hermes.willReturn(HermesRunResult.of("run-1", "sess-run-1", "completed", "헤르메스 답", "m", "p", TokenUsage.empty()));
