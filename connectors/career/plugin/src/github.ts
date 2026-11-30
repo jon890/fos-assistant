@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CareerError, type CareerErrorCode, type FetchLike } from "./errors.ts";
+import { CareerError, errorClass, type CareerErrorCode, type FetchLike } from "./errors.ts";
 
 const apiBase = "https://api.github.com";
 const readmePath = "README.md";
@@ -123,7 +123,10 @@ export class GithubProfileRepo {
     }
     const current = await this.headOf(token, branch).catch(() => null);
     if (current === commit) return;
-    throw new CareerError("CAREER_GITHUB_PUBLISH_UNKNOWN");
+    throw new CareerError("CAREER_GITHUB_PUBLISH_UNKNOWN", undefined, {
+      stage: "github_recheck",
+      reason: current === null ? "unreadable" : "other_commit",
+    });
   }
 
   private async defaultBranch(token: string): Promise<string> {
@@ -144,7 +147,8 @@ export class GithubProfileRepo {
 
   private parse<T>(schema: z.ZodType<T>, value: unknown): T {
     const parsed = schema.safeParse(value);
-    if (!parsed.success) throw new CareerError("CAREER_INVALID_RESPONSE");
+    if (!parsed.success)
+      throw new CareerError("CAREER_INVALID_RESPONSE", undefined, { stage: "github", reason: "schema" });
     return parsed.data;
   }
 
@@ -167,16 +171,29 @@ export class GithubProfileRepo {
         signal: AbortSignal.timeout(5_000),
         ...(step.body === undefined ? {} : { body: JSON.stringify(step.body) }),
       });
-    } catch {
-      throw new CareerError(step.movesBranch ? "CAREER_GITHUB_PUBLISH_UNKNOWN" : "CAREER_GITHUB_UNAVAILABLE");
+    } catch (error) {
+      throw new CareerError(
+        step.movesBranch ? "CAREER_GITHUB_PUBLISH_UNKNOWN" : "CAREER_GITHUB_UNAVAILABLE",
+        undefined,
+        { stage: "github", reason: "transport", error_class: errorClass(error) },
+      );
     }
     if (step.missingIsAbsent && response.status === 404) return null;
-    if (!response.ok) throw new CareerError(statusCode(response.status, step.movesBranch === true));
+    if (!response.ok)
+      throw new CareerError(statusCode(response.status, step.movesBranch === true), undefined, {
+        stage: "github",
+        status: String(response.status),
+      });
     if (step.method === "PATCH") return undefined;
     try {
       return await response.json();
-    } catch {
-      throw new CareerError("CAREER_INVALID_RESPONSE");
+    } catch (error) {
+      throw new CareerError("CAREER_INVALID_RESPONSE", undefined, {
+        stage: "github",
+        status: String(response.status),
+        reason: "malformed_json",
+        error_class: errorClass(error),
+      });
     }
   }
 }

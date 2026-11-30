@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { CareerError, configuredValue, type FetchLike } from "./errors.ts";
+import { CareerError, configuredValue, logStartFailure, type FetchLike } from "./errors.ts";
 import { browserEndpoint, relayBrowser } from "./browser/cdp.ts";
 import { GithubProfileRepo } from "./github.ts";
 import { channelToken } from "./github-token.ts";
@@ -49,8 +49,7 @@ if (import.meta.main) {
   try {
     await createServer().connect(new StdioServerTransport());
   } catch (error) {
-    // 정해진 진단 코드만 쓴다. 예외와 환경 변수를 출력하지 않는다.
-    process.stderr.write(`${error instanceof CareerError ? error.code : "CAREER_MCP_START_FAILED"}\n`);
+    logStartFailure(error);
     process.exitCode = 2;
   }
 }

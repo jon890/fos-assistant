@@ -30,7 +30,7 @@ export function Composer(props: Props) {
     skillDescriptions,
     value,
     canQueue,
-    agent,
+    acceptsAttachments,
     canStop,
     onStop,
     agentCode,
@@ -39,8 +39,6 @@ export function Composer(props: Props) {
     modelChoiceUnknown,
     reply,
   } = props;
-  const acceptsAttachments = agent?.acceptsAttachments ?? false;
-  const modelSelectable = agent?.modelSelectable !== false;
   const {
     blocking,
     items,
@@ -231,20 +229,18 @@ export function Composer(props: Props) {
               onFiles={(event) => void handleFiles(event)}
             />
           ) : null}
-          {modelSelectable ? (
-            <div className="flex min-w-0 shrink">
-              <ModelTierPicker
-                agentCode={agentCode}
-                mode={modelSelectionMode}
-                tier={modelTier}
-                onChange={saveModelTier}
-                onFailedChange={setTierFailed}
-                disabled={
-                  disabled || agentCode.length === 0 || modelChoiceUnknown
-                }
-              />
-            </div>
-          ) : null}
+          <div className="flex min-w-0 shrink">
+            <ModelTierPicker
+              agentCode={agentCode}
+              mode={modelSelectionMode}
+              tier={modelTier}
+              onChange={saveModelTier}
+              onFailedChange={setTierFailed}
+              disabled={
+                disabled || agentCode.length === 0 || modelChoiceUnknown
+              }
+            />
+          </div>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {running ? (
               <TooltipButton

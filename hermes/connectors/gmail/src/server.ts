@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { logStartFailure } from "./errors.ts";
 import { Gmail, type GmailOptions } from "./gmail-client.ts";
 import {
   hasProxyEnvironment,
@@ -64,8 +65,8 @@ if (import.meta.main) {
   } else {
     try {
       await runGmailServer();
-    } catch {
-      process.stderr.write("GMAIL_MCP_START_FAILED\n");
+    } catch (error) {
+      logStartFailure(error);
       process.exitCode = 2;
     }
   }

@@ -530,11 +530,34 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 단계에 들어갈 때 `stage` 만 있는 줄을 남기고, 끝날 때 한 줄을 더 남긴다. 끝 줄의 `stage` 는 `<단계>.failed`(오류로 끝남), `<단계>.unknown`(`UNKNOWN` 결과), `done`(주문서까지 감) 가운데 하나다.
 끝 줄의 `code` 는 돌려주기 전의 원래 오류 코드를 소문자로 바꾼 것(`naver_shopping_browser_unreachable`)이다. 선언하지 않은 예외는 예외 종류 이름만 소문자로 싣는다(`typeerror`). 오류 없이 `UNKNOWN` 으로 끝나면 까닭 낱말(`not_seen`, `sheet_without_layer`, `sheet_not_seen`, `amount_unread`)이다. `sheet_without_layer` 는 주문서가 열렸어도 금액을 읽지 않고 끝나므로 `buy.unknown` 에 붙는다.
 `tab` 단계에서 전체 제한 시간을 넘기면 `workInTab` 이 바꾼 `naver_shopping_unavailable` 이 남는다. 사람이 해야 하는 화면에서 멈춘 넘기기도 결과는 오류가 아니지만 진단 줄은 `<단계>.failed` 와 그 코드(`naver_shopping_login_required` 등)로 남는다.
+`claim` 단계에서 ticket 소비가 거절되면 끝 줄 앞에 거절 단계 줄 하나를 더 남긴다. `stage` 는 `claim.expired`(ticket 만료), `claim.transport`(claim 창구에 닿지 못함, `code` 는 예외 종류), `claim.status`(200 이 아님, `code` 는 `http_<상태>`), `claim.response`(응답 모양이 틀림, `code` 는 `mismatch` 나 예외 종류) 가운데 하나다.
+선언하지 않은 예외로 끝나면 끝 줄 뒤에 도구 공통 guard 가 `stage: "unknown"` 줄을 하나 더 남긴다. 이 줄과 서버 시작 실패의 `start` 줄은 [플러그인 만들기](../../../hermes/connectors/README.md) 의 「MCP 서버」 가 정한 공통 줄이다.
 예외 메시지, 주소, 화면 글, 옵션 글, ticket 은 싣지 않는다. 마지막 관문은 다른 진단 줄과 같은 낱말 검사(`DIAGNOSTIC_WORD`)다.
 
 승인한 채우기는 Hermes 가 아니라 대시보드 plugin 의 실행 경로가 띄운 자식에서 돈다. 그 경로는 자식의 표준 오류에서 진단 줄 모양만 골라 그 profile 의 MCP 표준 오류 기록에 더한다([대시보드 plugin](../../../hermes/plugins/dashboard-profile-api/README.md) 의 `execute` 절). 모델이 부르는 도구의 진단 줄과 같은 기록이다. 기록을 읽는 방법은 `fos-home-infra` 가 갖는다.
 
 진단 줄이 하나도 없으면 플러그인의 도구 처리기까지 오지 않은 것이다(그 profile 의 로그 디렉터리가 없으면 대시보드가 남기지 않으므로 예외다). 이때는 승인 줄과 함께 본다. 도구가 낸 오류는 모두 선언한 코드라 승인 줄의 `result_text` 에 그 코드가 봉인돼 남는다. 오류 어휘가 `unavailable` 인데 `result_text` 가 비었으면 코드 없는 답이다. 대시보드가 400·401·404·409 로 거절했거나, 도구를 부르기 전에 멈췄거나, MCP SDK 가 입력 검증으로 거절한 경우다. claim 을 소비한 뒤의 코드 없는 `unavailable` 은 `UNKNOWN` 으로 끝나므로, 이 모양이면 claim 도 소비하지 않았다.
+
+#### 준비 진단
+
+준비(`prepare_checkout`)는 대시보드의 준비 경로가 부르고, 거절하면 승인 카드 없이 오류 코드만 남는다. 그래서 끝날 때 진단 줄 하나를 남긴다. 자식의 표준 오류에서 진단 줄을 골라 그 profile 의 MCP 표준 오류 기록에 더하는 것은 채우기와 같다.
+
+| 단계(`stage`) | 하는 일 |
+| --- | --- |
+| `input` | 인자 검사, 짧은 주소 풀기, 브라우저 중계 주소 확인 |
+| `tab` | 새 탭 열기, 상품 주소로 이동, 화면 분류 |
+| `price` | 상품 상태와 옵션 읽기, 옵션 맞추기, 예상 합계 계산 |
+| `result` | 품절 확인 |
+
+끝 줄의 `stage` 는 `<단계>.failed` 나 `done` 이고, `code` 는 채우기와 같은 규칙의 오류 이름이다. 브라우저 연결이 끊기면 `price.failed` 와 `naver_shopping_browser_unreachable` 이 남는다. 옵션을 모른다로 바꾸지 않으므로, 사용자는 다시 시도하면 되는 연결 오류로 안내받는다.
+옵션을 읽지 못하면 끝 줄 앞에 `parse.options` 줄이 남고 `missing` 에 까닭 낱말이 든다. 상품 정보(`get_product_detail`)와 채우기의 상품 읽기도 같은 줄을 남긴다.
+
+| 까닭 | 뜻 |
+| --- | --- |
+| `screen_not_drawn` | 옵션 대기 시간 안에 화면 드롭다운도 「구매하기」 도 그려지지 않았다 |
+| `screen_values_empty` | 화면 드롭다운은 있는데 값이 빈 묶음이 있다(여러 단계 옵션의 다음 단계) |
+| `no_option_button` | 열 옵션 드롭다운 단추를 찾지 못했다 |
+| `options_not_loaded` | 드롭다운을 열었는데 대기 시간 안에 상태에 옵션이 들어오지 않았다 |
 
 ### 결과 판정(REQ12, PR3b)
 
@@ -602,7 +625,7 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 
 - 상태(`simpleProductForDetailPage`)에는 `optionUsable: true`, 빈 `optionStandards`, `supplementProductUsable: true` 만 있고 `options`, `optionCombinations`, `supplementProducts` 는 없다. 드롭다운을 열어도 상태에 조합이 생기지 않는다
 - 옵션은 화면 요소에만 있다. 드롭다운은 `a[role=button][aria-haspopup=listbox]` 이고(그래서 `OPEN_OPTION_LISTS` 의 `button` 선택자에 걸리지 않는다), 같은 묶음 안에 값 목록 `a[role=option]` 이 처음부터 들어 있다. 필수 옵션은 `data-shp-area-id="optselect"` 이고 제목 글은 「옵션 선택 (필수)」 였다. 추가 옵션은 `addedoptselect` 이고 제목 글은 「추가 옵션」 이었다. 추가 옵션 값 글 끝에 「(+12,900원)」 꼴의 추가 금액이 붙는다. 같은 묶음이 화면에 두 벌 있다
-- **읽기**: `optionUsable` 이 참인데 상태에 옵션이 없으면 드롭다운을 누르기 전에 고정 식 `PRODUCT_SCREEN_OPTIONS` 로 화면의 두 갈래를 누르지 않고 읽는다. 단추에서 위로 올라가 처음 값이 든 조상을 그 묶음으로 보고, 그 조상에 같은 갈래 단추가 둘 이상이면 그 갈래는 읽지 못한 것이다. 이름과 값이 같은 묶음은 한 번만 센다. 값의 추가 금액은 글 끝의 표시이고 표시가 없으면 0 원, 품절은 화면에서 읽지 않아 `null` 이다. 필수 옵션 묶음이 없거나 값이 빈 묶음이 있으면(여러 단계 옵션의 다음 단계) 지금처럼 드롭다운 열기로 넘어가고, 그래도 없으면 `options_unknown` 이다
+- **읽기**: `optionUsable` 이 참인데 상태에 옵션이 없으면 드롭다운을 누르기 전에 고정 식 `PRODUCT_SCREEN_OPTIONS` 로 화면의 두 갈래를 누르지 않고 읽는다. 준비 상태가 된 직후에는 구매 상자를 아직 그리지 않았을 수 있다(2026-11-30 운영: 준비가 1초 안에 `NAVER_SHOPPING_OPTIONS_UNKNOWN` 으로 끝났고, 같은 상품을 상품 정보는 읽었다). 그래서 필수 드롭다운이 그려지거나 「구매하기」(`BUY_VISIBLE`, 누르지 않는다)가 보일 때까지 옵션 대기 시간(`optionWaitMs`) 안에서 다시 묻는다. 「구매하기」 만 보이면 화면 드롭다운이 없는 상품으로 보고 드롭다운 열기로 넘어간다. 시간 안에 둘 다 보이지 않아도 드롭다운 열기를 한 번 해 본다. 단추에서 위로 올라가 처음 값이 든 조상을 그 묶음으로 보고, 그 조상에 같은 갈래 단추가 둘 이상이면 그 갈래는 읽지 못한 것이다. 이름과 값이 같은 묶음은 한 번만 센다. 값의 추가 금액은 글 끝의 표시이고 표시가 없으면 0 원, 품절은 화면에서 읽지 않아 `null` 이다. 필수 옵션 묶음이 없거나 값이 빈 묶음이 있으면(여러 단계 옵션의 다음 단계) 지금처럼 드롭다운 열기로 넘어가고, 그래도 없으면 `options_unknown` 이다
 - **추가 옵션**: 상품 정보 결과에 `supplements: [{name, values: [{label, extra_krw, sold_out}]}]` 로 따로 넣는다. 주문서 준비는 추가 옵션을 고르지 않는다. 담당은 사용자가 말하지 않으면 고르지 않고, 말하면 고를 수 없다고 알린다
 - **값 하나뿐인 필수 옵션**: 필수 옵션 묶음마다 값이 하나뿐이면 옵션 글이 비었거나 그 묶음의 이름(드롭다운 단추 글)을 주어도 그 값으로 맞춘다. 운영 상품은 단추 글과 하나뿐인 값 글이 서로 달랐고, 사용자가 단추 글을 옵션 이름으로 알려 주었다. 상태로 읽은 조합형·표준옵션 상품에도 같은 규칙을 쓴다
 - **준비**: 화면에서 읽은 옵션은 묶음마다 값 하나로 맞추고 추가 금액은 고른 값의 표시를 더한다. 표시를 잘못 읽어도 승인보다 큰 주문서 금액은 결과 판정이 넘기지 않는다(표준옵션과 같다). 조합별 재고는 화면에 없어 표준옵션처럼 상품 전체 재고(`stockQuantity`)가 0 일 때만 품절로 보고 카드를 만들지 않는다

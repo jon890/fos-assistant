@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { XMLParser } from "fast-xml-parser";
 import { READING_CANDIDATE_EXCERPT_MAX_LENGTH } from "../reading_contracts.js";
+import { failureWord, HttpStatusError } from "./adapters/types.js";
 
 export const USER_AGENT =
   "career-os-morning/1.0 (+https://github.com/jon890/career-os; daily morning recommendation discovery)";
@@ -166,7 +167,7 @@ async function httpGet(url: string, timeoutMs: number): Promise<string> {
           "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5",
       },
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw new HttpStatusError(res.status);
     return await res.text();
   } finally {
     clearTimeout(timer);
@@ -179,7 +180,8 @@ export async function fetchFeedCached(
   feedUrl: string,
   cacheDir: string,
   ttlHours: number = DEFAULT_CACHE_TTL_HOURS,
-  timeoutMs: number = DEFAULT_TIMEOUT_MS
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  onFailure?: (failure: string) => void
 ): Promise<FeedEntry[]> {
   mkdirSync(cacheDir, { recursive: true });
   const cachePath = cachePathFor(cacheDir, feedUrl);
@@ -204,8 +206,9 @@ export async function fetchFeedCached(
   try {
     const body = await httpGet(feedUrl, timeoutMs);
     entries = parseFeed(body);
-  } catch {
-    // network or parse failure → stale cache fallback
+  } catch (error) {
+    // network or parse failure → stale cache fallback. 묵은 캐시를 돌려줘도 읽지 못한 까닭은 남긴다.
+    onFailure?.(failureWord("feed", error));
     if (cached) return cached.entries;
     return [];
   }

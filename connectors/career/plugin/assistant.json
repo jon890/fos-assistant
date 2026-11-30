@@ -98,6 +98,8 @@
       "recovery": "reconnect"
     },
     "CAREER_WANTED_PAGE_CHANGED": "unavailable",
-    "CAREER_WANTED_RESUME_NOT_FOUND": "invalid_input"
+    "CAREER_WANTED_RESUME_NOT_FOUND": "invalid_input",
+    "CAREER_UNKNOWN_TOOL": "invalid_input",
+    "CAREER_INTERNAL": "unavailable"
   }
 }
