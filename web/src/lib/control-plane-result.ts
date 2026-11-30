@@ -12,15 +12,27 @@ const FALLBACK_MESSAGE = "요청을 처리하지 못했어요.";
  * 닿지 못했을 때와 같은 코드와 문구로 알린다. 성공 상태인데 본문을 읽지 못하면 응답을 쓸 수 없으므로 502 로
  * 바꾸고, 오류 상태면 그 상태를 그대로 둔다. `callControlPlane` 이 부르고, `@/auth` 를 읽지 않아 단위
  * 검사가 따로 부를 수 있게 이 파일에 둔다.
+ *
+ * <p>`onUnreadable` 은 본문을 JSON 으로 읽지 못했을 때 한 번 부른다. 부르는 쪽이 경로를 붙여 로그를 남긴다.
  */
-export function readControlPlaneResult<T>(status: number, text: string): ControlPlaneResult<T> {
+export function readControlPlaneResult<T>(
+  status: number,
+  text: string,
+  onUnreadable?: () => void,
+): ControlPlaneResult<T> {
   const succeeded = status >= 200 && status < 300;
   let payload: { code?: string; message?: string } | null = null;
   if (text.length > 0) {
     try {
       payload = JSON.parse(text);
     } catch {
-      return { ok: false, status: succeeded ? 502 : status, code: FALLBACK_CODE, message: FALLBACK_MESSAGE };
+      onUnreadable?.();
+      return {
+        ok: false,
+        status: succeeded ? 502 : status,
+        code: FALLBACK_CODE,
+        message: FALLBACK_MESSAGE,
+      };
     }
   }
   if (!succeeded) {
