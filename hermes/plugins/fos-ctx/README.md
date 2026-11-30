@@ -392,6 +392,18 @@ Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `
 
 운영은 plugin 을 먼저 올린다. 옛 Control Plane 은 이 경로가 없어 404 를 돌려주고 plugin 은 기록을 버린다. 실행에는 영향이 없다.
 
+### 표준 출력 로그
+
+운영 로그 수집기는 컨테이너 표준 출력만 모은다. gateway 는 한 프로세스가 모든 profile 을 처리하고 `-v` 없이 돌면 표준 출력에 WARNING 이상만 낸다. 1.21.0 부터 fos-ctx 가 그 handler 를 바꾼다. 구현은 `stdout_log.py` 다.
+
+- **INFO 로 내린다.** root 에 붙은 정확히 `logging.StreamHandler` 타입인 handler 가 WARNING 이면 INFO 로 내린다. 이미 INFO 이하면 그대로 둔다. 파일 handler 와 profile 의 `logs/` 파일은 바꾸지 않는다
+- **줄 앞에 profile 이름을 붙인다.** `[profile=<이름>] <Hermes 의 원래 줄>` 이다. 이름은 Hermes 의 record factory 가 담는 `record.hermes_home` 이 `<root>/profiles/<이름>` 이면 그 이름, root home 이면 `default`, 칸이 없으면 `-` 다. 가리기(redact)는 원래 formatter 가 그대로 한다
+- **대화 내용을 찍는 로거는 WARNING 이상만 낸다.** `QUIET_INFO_LOGGERS` 의 로거(사용자 글 앞부분, 실패한 도구의 결과, 예약 작업 지시, 그림 설명, 검색어, 읽은 페이지 주소를 INFO 로 찍는 로거)는 이 handler 에서 WARNING 미만을 뺀다. 파일 로그에는 그대로 남는다. 목록 밖 로거가 INFO 로 대화 내용을 찍으면 표준 출력에 나간다
+- 수준을 내리는 일과 로거를 빼는 일은 한 번에 하고 handler 에 표시를 남겨 다시 적재해도 두 번 감싸지 않는다
+
+plugin 이 gateway 의 로깅 설정보다 먼저 적재되면 바꿀 handler 가 없다. 그래서 `register` 와 매 `pre_tool_call` 에서 다시 본다. 바꾸기 전까지 표준 출력은 Hermes 기본인 WARNING 이다.
+Hermes 를 올릴 때 볼 지점은 `hermes/tests/hermes_contract.py` 의 `STDOUT_LOG_*` 가 갖는다.
+
 ## _fos_ctx 와 session 등록
 
 Hermes 의 MCP 도구 호출에 실행을 가리키는 값을 싣는 방법과 그 근거가 된 Hermes 동작을 갖는다.
