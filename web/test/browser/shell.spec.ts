@@ -70,6 +70,8 @@ test("기본 대화에서 보내면 같은 주소에 남고 새로 고쳐도 이
   await expect(page.getByTestId("user-message").last()).toContainText(text);
   // 다시 「대화」 로 오면 맨 아래가 보인다.
   await places(page).getByRole("link", { name: "설정" }).click();
+  // 설정으로 옮겨 간 뒤에 누른다. 옮기기 전이면 「대화」 가 아직 골라져 있어 맨 아래로 내리기만 하고, 그 뒤 설정이 열린다.
+  await expect(page).toHaveURL(/\/settings$/);
   await places(page).getByRole("link", { name: "대화" }).click();
   await expect(page).toHaveURL(room);
   await expect(page.getByTestId("assistant-message").last()).toBeInViewport();
