@@ -28,7 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 /**
  * 처음 로그인한 사람의 요청 둘이 함께 사용자를 만들 때, 둘 다 같은 사용자로 이어 가는지 본다.
  *
- * <p>두 요청이 모두 「사용자가 없다」 고 읽은 뒤에 저장하도록 {@code findByEmail} 앞에서 서로를 기다리게 한다. 늦은 쪽의 저장은
+ * <p>두 요청이 모두 「사용자가 없다」 고 읽은 뒤에 저장하도록, 조회 뒤 저장 앞에 부르는 {@code existsByGroupId} 에서 서로를 기다리게 한다. 늦은 쪽의 저장은
  * {@code uk_app_user_email} 에 걸린다. 테스트 클래스에 트랜잭션을 두지 않는다. 두 요청이 각자 트랜잭션을 열어야 한다.
  */
 @BackendIntegrationTest
@@ -63,12 +63,13 @@ class AllowedUserResolverConcurrentSignInTest {
     @DisplayName("같은 사람의 첫 요청 둘이 함께 사용자를 만들면 둘 다 같은 사용자를 받고 첫 로그인 일은 한 번만 돈다")
     void concurrentFirstSignInsResolveToOneUser() throws Exception {
         CountDownLatch bothRead = new CountDownLatch(2);
+        // findByEmail 은 실제 쿼리로 둔다. 저장소 spy 는 인터페이스라 실제 메서드를 부를 수 없어, 기다리는 자리의 답은 다른 조회로 만든다.
+        // 이 검사의 사용자는 모두 기본 그룹이다.
         doAnswer(invocation -> {
             bothRead.countDown();
-            bothRead.await(5, TimeUnit.SECONDS);
-            // 저장소 spy 는 인터페이스라 실제 메서드를 부를 수 없다. 같은 트랜잭션의 다른 조회로 같은 답을 만든다.
-            return users.findAll().stream().filter(user -> EMAIL.equals(user.email())).findFirst();
-        }).when(users).findByEmail(EMAIL);
+            assertThat(bothRead.await(10, TimeUnit.SECONDS)).as("두 요청이 모두 사용자가 없다고 읽어야 경합이 생긴다").isTrue();
+            return users.count() > 0;
+        }).when(users).existsByGroupId(UserProvisioningService.DEFAULT_GROUP_ID);
 
         ExecutorService requests = Executors.newFixedThreadPool(2);
         try {

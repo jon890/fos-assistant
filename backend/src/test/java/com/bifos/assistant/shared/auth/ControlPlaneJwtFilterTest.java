@@ -134,6 +134,23 @@ class ControlPlaneJwtFilterTest {
 
 
     @Test
+    @DisplayName("빈 토큰은 서버 오류가 아니라 인증 없이 체인을 잇는다")
+    void continuesChainWithoutAuthenticationForEmptyToken() throws Exception {
+        TokenUserResolver users = mock(TokenUserResolver.class);
+        MockHttpServletRequest request = requestWith(" ");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter(users).doFilter(request, response, chain);
+
+        assertThat(chain.getRequest()).isSameAs(request);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        verify(users, never()).resolveCurrentUser(any(), any());
+    }
+
+
+    @Test
     @DisplayName("서명이 틀린 토큰은 사용자를 찾지 않고 인증 없이 체인을 잇는다")
     void continuesChainWithoutAuthenticationForBadSignature() throws Exception {
         TokenUserResolver users = mock(TokenUserResolver.class);

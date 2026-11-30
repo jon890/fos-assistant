@@ -145,35 +145,47 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
      * 토큰이 가리키는 사용자를 인증으로 올린다.
      *
      * <p>서명이 틀렸거나 주소가 없는 토큰은 인증을 올리지 않고 {@code ANONYMOUS} 를 돌려줘, 요청이 인증
-     * 없이 지나가게 한다.
+     * 없이 지나가게 한다. 토큰 해석의 실패는 여기서 끝낸다. 밖으로 나가는 예외는 사용자를 찾다 난 것뿐이다.
      */
     private TokenOutcome authenticate(String token) {
+        Claims claims = claimsOf(token);
+        if (claims == null) {
+            return TokenOutcome.ANONYMOUS;
+        }
+        String email = claims.getSubject();
+        String name = claims.get("name", String.class);
+        if (email == null || email.isBlank()) {
+            return TokenOutcome.ANONYMOUS;
+        }
+        Optional<CurrentUser> allowed = users.resolveCurrentUser(email, name == null || name.isBlank() ? email : name);
+        if (allowed.isEmpty()) {
+            return TokenOutcome.REVOKED;
+        }
+        CurrentUser principal = allowed.get();
+        var authentication = new UsernamePasswordAuthenticationToken(
+            principal,
+            null,
+            List.of(new SimpleGrantedAuthority(
+                "ROLE_" + principal.role().name())));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        return TokenOutcome.AUTHENTICATED;
+    }
+
+
+    /** 서명을 확인한 토큰의 내용이다. 해석하지 못하면 {@code null} 이다. 빈 토큰은 jjwt 가 {@code IllegalArgumentException} 으로 거절한다. */
+    private Claims claimsOf(String token) {
         try {
-            Claims claims = Jwts.parser()
+            return Jwts.parser()
                 .verifyWith(key)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-            String email = claims.getSubject();
-            String name = claims.get("name", String.class);
-            if (email == null || email.isBlank()) {
-                return TokenOutcome.ANONYMOUS;
-            }
-            Optional<CurrentUser> allowed = users.resolveCurrentUser(email, name == null || name.isBlank() ? email : name);
-            if (allowed.isEmpty()) {
-                return TokenOutcome.REVOKED;
-            }
-            CurrentUser principal = allowed.get();
-            var authentication = new UsernamePasswordAuthenticationToken(
-                principal,
-                null,
-                List.of(new SimpleGrantedAuthority(
-                    "ROLE_" + principal.role().name())));
-            SecurityContextHolder.getContext().setAuthentication(authentication);
-            return TokenOutcome.AUTHENTICATED;
         } catch (JwtException ex) {
             log.warn("rejected a control plane token: {}", ex.getMessage());
-            return TokenOutcome.ANONYMOUS;
+            return null;
+        } catch (IllegalArgumentException ex) {
+            log.warn("rejected an empty control plane token");
+            return null;
         }
     }
 
