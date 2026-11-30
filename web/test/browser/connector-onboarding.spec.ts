@@ -140,6 +140,19 @@ test("저절로 만들지 못했으면 「다시 만들기」 를 보이고, 누
   );
 
   await expect(notice(page)).toContainText(`「${SPECIALIST}」에 붙였어요.`);
+
+  // 안내를 닫지 않고 해제한 뒤 다시 연결해 또 실패하면, 앞선 성공이 아니라 이번 실패가 보인다.
+  await clickAndWaitForResponse(
+    page,
+    page.getByRole("button", { name: "연결 해제" }),
+    "DELETE",
+    new RegExp(`^${CONNECTOR_PATH}$`),
+  );
+  await connect(page);
+  await expect(
+    notice(page).getByRole("heading", { name: "전문 에이전트를 만들지 못했어요" }),
+  ).toBeVisible();
+  await expect(notice(page)).not.toContainText("붙였어요");
 });
 
 test("붙은 곳이 없는 준비된 연결을 열면 막 연결하지 않아도 전문 에이전트 만들기를 권하고 「나중에」 로 닫는다", async ({

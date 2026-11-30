@@ -76,6 +76,8 @@ export function ConnectorConnectionPanel({
     null,
   );
   const [noticeClosed, setNoticeClosed] = useState(false);
+  // 새 등록·확인 결과나 해제가 오면 안내를 새로 그려 앞선 「다시 만들기」 결과나 만든 결과가 남지 않게 한다.
+  const [noticeRound, setNoticeRound] = useState(0);
   const busy = pending !== null;
 
   const validId = CONNECTOR_ID_PATTERN.test(id);
@@ -216,6 +218,7 @@ export function ConnectorConnectionPanel({
     }
     setAutoSpecialist(next.autoSpecialist ?? null);
     setNoticeClosed(false);
+    setNoticeRound((round) => round + 1);
     setLoaded({ kind: "ready", connector, connection: next });
   }
 
@@ -268,6 +271,9 @@ export function ConnectorConnectionPanel({
     if (kind === "check") showConnected(result.data);
     else {
       notices.setRevoke(result.data.oauthRevoke ?? null);
+      setAutoSpecialist(null);
+      setJustConnected(false);
+      setNoticeRound((round) => round + 1);
       setLoaded({ kind: "ready", connector, connection: result.data });
     }
   }
@@ -301,6 +307,7 @@ export function ConnectorConnectionPanel({
     <PageFrame title={title} back={CONNECTION_BACK}>
       {noticeClosed ? null : (
         <ConnectorConnectedNotice
+          key={noticeRound}
           connectorId={id}
           title={title}
           status={status}
