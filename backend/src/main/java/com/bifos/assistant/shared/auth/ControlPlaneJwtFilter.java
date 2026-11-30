@@ -2,6 +2,7 @@ package com.bifos.assistant.shared.auth;
 
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ErrorResponse;
+import com.bifos.assistant.shared.error.FailureCause;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
@@ -126,8 +127,7 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
                 outcome = authenticate(header.substring(BEARER.length()).trim());
             } catch (RuntimeException ex) {
                 // 메시지에는 이메일이나 SQL 값이 섞일 수 있어 예외 종류와 위치만 남긴다.
-                log.error("failed to resolve the token user type={} cause={} at={}",
-                    ex.getClass().getSimpleName(), rootCause(ex).getClass().getSimpleName(), firstAppFrame(ex));
+                log.error("failed to resolve the token user cause={}", FailureCause.summarize(ex));
                 SecurityContextHolder.clearContext();
                 writeError(response, ErrorCode.INTERNAL_ERROR, "internal error");
                 return;
@@ -146,40 +146,52 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
      * 토큰이 가리키는 사용자를 인증으로 올린다.
      *
      * <p>서명이 틀렸거나 주소가 없는 토큰은 인증을 올리지 않고 {@code ANONYMOUS} 를 돌려줘, 요청이 인증
-     * 없이 지나가게 한다.
+     * 없이 지나가게 한다. 토큰 해석의 실패는 여기서 끝낸다. 밖으로 나가는 예외는 사용자를 찾다 난 것뿐이다.
      */
     private TokenOutcome authenticate(String token) {
+        Claims claims = claimsOf(token);
+        if (claims == null) {
+            return TokenOutcome.ANONYMOUS;
+        }
+        String email = claims.getSubject();
+        String name = claims.get("name", String.class);
+        if (email == null || email.isBlank()) {
+            return TokenOutcome.ANONYMOUS;
+        }
+        Optional<CurrentUser> allowed = users.resolveCurrentUser(email, name == null || name.isBlank() ? email : name);
+        if (allowed.isEmpty()) {
+            return TokenOutcome.REVOKED;
+        }
+        CurrentUser principal = allowed.get();
+        var authentication = new UsernamePasswordAuthenticationToken(
+            principal,
+            null,
+            List.of(new SimpleGrantedAuthority(
+                "ROLE_" + principal.role().name())));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        return TokenOutcome.AUTHENTICATED;
+    }
+
+
+    /** 서명을 확인한 토큰의 내용이다. 해석하지 못하면 {@code null} 이다. 빈 토큰은 jjwt 가 {@code IllegalArgumentException} 으로 거절한다. */
+    private Claims claimsOf(String token) {
         try {
-            Claims claims = Jwts.parser()
+            return Jwts.parser()
                 .verifyWith(key)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-            String email = claims.getSubject();
-            String name = claims.get("name", String.class);
-            if (email == null || email.isBlank()) {
-                return TokenOutcome.ANONYMOUS;
-            }
-            Optional<CurrentUser> allowed = users.resolveCurrentUser(email, name == null || name.isBlank() ? email : name);
-            if (allowed.isEmpty()) {
-                return TokenOutcome.REVOKED;
-            }
-            CurrentUser principal = allowed.get();
-            var authentication = new UsernamePasswordAuthenticationToken(
-                principal,
-                null,
-                List.of(new SimpleGrantedAuthority(
-                    "ROLE_" + principal.role().name())));
-            SecurityContextHolder.getContext().setAuthentication(authentication);
-            return TokenOutcome.AUTHENTICATED;
         } catch (ExpiredJwtException ex) {
             // 세션이 남은 화면이 만료된 토큰을 보내는 것은 흔한 일이라 DEBUG 로만 남긴다.
             log.debug("rejected an expired control plane token");
-            return TokenOutcome.ANONYMOUS;
+            return null;
         } catch (JwtException ex) {
             // 메시지에 토큰 머리의 내용이 섞일 수 있어 종류만 남긴다.
             log.warn("rejected a control plane token type={}", ex.getClass().getSimpleName());
-            return TokenOutcome.ANONYMOUS;
+            return null;
+        } catch (IllegalArgumentException ex) {
+            log.warn("rejected an empty control plane token");
+            return null;
         }
     }
 
@@ -194,26 +206,5 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.getWriter().write(json.writeValueAsString(new ErrorResponse(code.name(), message)));
-    }
-
-
-    private static Throwable rootCause(Throwable failure) {
-        Throwable root = failure;
-        while (root.getCause() != null && root.getCause() != root) {
-            root = root.getCause();
-        }
-        return root;
-    }
-
-
-    /** 예외가 지나간 이 앱의 첫 자리다. 없으면 맨 위 자리를 준다. */
-    private static String firstAppFrame(Throwable failure) {
-        StackTraceElement[] frames = failure.getStackTrace();
-        for (StackTraceElement frame : frames) {
-            if (frame.getClassName().startsWith("com.bifos.assistant.")) {
-                return frame.getClassName() + "." + frame.getMethodName() + ":" + frame.getLineNumber();
-            }
-        }
-        return frames.length == 0 ? "unknown" : frames[0].toString();
     }
 }
