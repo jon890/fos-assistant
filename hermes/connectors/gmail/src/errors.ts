@@ -54,7 +54,10 @@ const fail = (tool: string, error: unknown) => {
   if (!(error instanceof GmailError))
     logDiagnostic(tool, { stage: "unknown", error_class: errorClass(error) });
   else if (error.diagnostic)
-    logDiagnostic(tool, { code: error.code.toLowerCase(), ...error.diagnostic });
+    logDiagnostic(tool, {
+      code: error.code.toLowerCase(),
+      ...error.diagnostic,
+    });
   const value =
     error instanceof GmailError
       ? { code: error.code, ...error.extra }

@@ -82,7 +82,8 @@ export class Gmail {
         stage,
         status,
         reason: error instanceof GmailError ? "too_large" : "read",
-        error_class: error instanceof GmailError ? undefined : errorClass(error),
+        error_class:
+          error instanceof GmailError ? undefined : errorClass(error),
       });
     }
     let data: any = undefined;
@@ -95,7 +96,8 @@ export class Gmail {
     }
     if (!response.ok) {
       if (tokenEndpoint)
-        throw data?.error === "invalid_grant" || data?.error === "invalid_client"
+        throw data?.error === "invalid_grant" ||
+          data?.error === "invalid_client"
           ? new GmailError("GMAIL_UNAUTHORIZED")
           : new GmailError("GMAIL_UNAVAILABLE", undefined, { stage, status });
       if (response.status === 401) throw new GmailError("GMAIL_UNAUTHORIZED");

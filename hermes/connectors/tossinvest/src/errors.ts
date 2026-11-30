@@ -53,7 +53,10 @@ const fail = (tool: string, error: unknown) => {
   if (!(error instanceof TossinvestError))
     logDiagnostic(tool, { stage: "unknown", error_class: errorClass(error) });
   else if (error.diagnostic)
-    logDiagnostic(tool, { code: error.code.toLowerCase(), ...error.diagnostic });
+    logDiagnostic(tool, {
+      code: error.code.toLowerCase(),
+      ...error.diagnostic,
+    });
   const code =
     error instanceof TossinvestError ? error.code : "TOSSINVEST_UNAVAILABLE";
   return {

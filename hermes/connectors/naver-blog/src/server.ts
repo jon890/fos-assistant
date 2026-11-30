@@ -282,7 +282,8 @@ export function createServer(
       inputSchema: renderShape,
       annotations: { readOnlyHint: true },
     },
-    (input) => guard("render_draft", () => renderChecked(env, input as RenderInput)),
+    (input) =>
+      guard("render_draft", () => renderChecked(env, input as RenderInput)),
   );
   server.registerTool(
     "save_draft",
@@ -290,7 +291,8 @@ export function createServer(
       description: manifest.tools.save_draft.description,
       inputSchema: draftShape,
     },
-    (input) => guard("save_draft", () => saveDraft(env, input as DraftInput, deps)),
+    (input) =>
+      guard("save_draft", () => saveDraft(env, input as DraftInput, deps)),
   );
   server.registerTool(
     "overwrite_draft",
@@ -313,7 +315,10 @@ export function createServer(
         ...overwriteContentShape,
       },
     },
-    (input) => guard("overwrite_draft", () => overwriteDraft(env, input as OverwriteInput, deps)),
+    (input) =>
+      guard("overwrite_draft", () =>
+        overwriteDraft(env, input as OverwriteInput, deps),
+      ),
   );
   server.registerTool(
     "draft_job",
@@ -393,7 +398,11 @@ if (import.meta.main) {
     } catch (error) {
       // 고정 코드 줄 뒤에 예외 종류만 진단 줄로 더한다. 예외 메시지와 환경 값은 쓰지 않는다.
       process.stderr.write("NAVER_BLOG_MCP_START_FAILED\n");
-      logToolDiagnostic("server", { name: errorClass(error), stage: "start" }, false);
+      logToolDiagnostic(
+        "server",
+        { name: errorClass(error), stage: "start" },
+        false,
+      );
       process.exitCode = 2;
     }
   }

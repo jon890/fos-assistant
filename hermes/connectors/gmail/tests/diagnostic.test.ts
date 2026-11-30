@@ -64,7 +64,12 @@ describe("Gmail 진단 줄", () => {
     "API 상태 %i 는 GMAIL_UNAVAILABLE 이고 진단 줄에 api 단계와 상태를 남긴다",
     async (status) => {
       const { fake, server } = setup();
-      fake.on("GET", "/gmail/profile", { error: { message: upstreamText } }, status);
+      fake.on(
+        "GET",
+        "/gmail/profile",
+        { error: { message: upstreamText } },
+        status,
+      );
       try {
         await withMcp(server, (client) =>
           expectFailure(client, "GMAIL_UNAVAILABLE", "get_profile"),
@@ -94,7 +99,12 @@ describe("Gmail 진단 줄", () => {
       fake.stop();
     }
     expect(diagnostics()).toEqual([
-      { tool: "get_profile", code: "gmail_unavailable", stage: "token", status: "500" },
+      {
+        tool: "get_profile",
+        code: "gmail_unavailable",
+        stage: "token",
+        status: "500",
+      },
     ]);
   });
 
@@ -121,7 +131,10 @@ describe("Gmail 진단 줄", () => {
 
   test("200 의 손상 JSON 은 malformed_json 까닭을 남긴다", async () => {
     const { fake, server } = setup();
-    fake.routes.set("GET /gmail/profile", new Response(upstreamText, { status: 200 }));
+    fake.routes.set(
+      "GET /gmail/profile",
+      new Response(upstreamText, { status: 200 }),
+    );
     try {
       await withMcp(server, (client) =>
         expectFailure(client, "GMAIL_UNAVAILABLE", "get_profile"),

@@ -168,7 +168,9 @@ function errorOf(error: unknown, stage: string): Record<string, unknown> {
 
 /** 작업 상태에 남기는 예외 종류. 선언된 도구 오류는 그 코드를, 나머지는 예외 종류 이름을 소문자로 쓴다. */
 function errorKind(error: unknown) {
-  return error instanceof ToolError ? error.code.toLowerCase() : errorClass(error);
+  return error instanceof ToolError
+    ? error.code.toLowerCase()
+    : errorClass(error);
 }
 
 /**

@@ -92,7 +92,11 @@ export async function guard(tool: string, work: () => Promise<unknown>) {
     return toolSuccess(await work());
   } catch (error) {
     if (!(error instanceof ToolError))
-      logToolDiagnostic(tool, { name: errorClass(error), stage: "unknown" }, false);
+      logToolDiagnostic(
+        tool,
+        { name: errorClass(error), stage: "unknown" },
+        false,
+      );
     return toolFailure(error);
   }
 }
