@@ -32,6 +32,7 @@ import {
   releaseLock,
   updateState,
 } from "./jobs.ts";
+import { errorClass, ToolError } from "./errors.ts";
 import type { Env } from "./session.ts";
 
 export type WorkerDeps = {
@@ -135,9 +136,17 @@ async function takeInput(dir: string, jobId: string) {
   }
 }
 
-/** `EditorError` 를 작업 상태의 `error` 로 옮긴다. 그 밖의 예외는 원문을 싣지 않는다. */
+/**
+ * `EditorError` 를 작업 상태의 `error` 로 옮긴다. 그 밖의 예외는 원문을 싣지 않고 소문자 예외 종류(`error_class`)만 싣는다.
+ * 작업 프로세스는 표준 오류가 없어(분리해 띄운다) 까닭을 이 상태로만 남길 수 있다.
+ */
 function errorOf(error: unknown, stage: string): Record<string, unknown> {
-  if (error instanceof SnapshotGuardError) return { code: error.code, stage };
+  if (error instanceof SnapshotGuardError)
+    return {
+      code: error.code,
+      stage,
+      ...(error.reason === undefined ? {} : { reason: error.reason }),
+    };
   if (error instanceof EditorError) {
     const { focus_diagnostics, open_diagnostics, popup_diagnostics, ...extra } =
       error.extra;
@@ -154,7 +163,12 @@ function errorOf(error: unknown, stage: string): Record<string, unknown> {
       ...(popup ? { popup_diagnostics: popup } : {}),
     };
   }
-  return { code: "editor_failed", stage };
+  return { code: "editor_failed", stage, error_class: errorKind(error) };
+}
+
+/** 작업 상태에 남기는 예외 종류. 선언된 도구 오류는 그 코드를, 나머지는 예외 종류 이름을 소문자로 쓴다. */
+function errorKind(error: unknown) {
+  return error instanceof ToolError ? error.code.toLowerCase() : errorClass(error);
 }
 
 /**
@@ -233,10 +247,10 @@ export async function runWorker(
   let clicked = false;
   try {
     await work();
-  } catch {
+  } catch (error) {
     await finishState(dir, jobId, {
       status: clicked ? "unknown" : "failed",
-      error: { code: "editor_failed", stage },
+      error: { code: "editor_failed", stage, error_class: errorKind(error) },
     }).catch(() => {});
     await unlink(inputFile(dir, jobId)).catch(() => {});
     await releaseLock(dir, jobId);

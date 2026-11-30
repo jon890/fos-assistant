@@ -16,7 +16,7 @@ import { categoryProblem, listCategories } from "./categories.ts";
 import { listDrafts, readDraft } from "./drafts.ts";
 import { DRAFT_ID_PATTERN } from "./editor/drafts.ts";
 import type { OverwriteInput } from "./editor/overwrite.ts";
-import { guard, ToolError } from "./errors.ts";
+import { errorClass, guard, logToolDiagnostic, ToolError } from "./errors.ts";
 import {
   acquireLock,
   createState,
@@ -241,7 +241,7 @@ export function createServer(
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
-    () => guard(() => sessionStatus(env)),
+    () => guard("session_status", () => sessionStatus(env)),
   );
   server.registerTool(
     "list_drafts",
@@ -250,7 +250,7 @@ export function createServer(
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
-    () => guard(() => listDrafts(env)),
+    () => guard("list_drafts", () => listDrafts(env)),
   );
   server.registerTool(
     "list_categories",
@@ -259,7 +259,7 @@ export function createServer(
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
-    () => guard(() => listCategories(env)),
+    () => guard("list_categories", () => listCategories(env)),
   );
   server.registerTool(
     "read_draft",
@@ -273,7 +273,7 @@ export function createServer(
       },
       annotations: { readOnlyHint: false },
     },
-    ({ draft_id }) => guard(() => readDraft(env, draft_id)),
+    ({ draft_id }) => guard("read_draft", () => readDraft(env, draft_id)),
   );
   server.registerTool(
     "render_draft",
@@ -282,7 +282,7 @@ export function createServer(
       inputSchema: renderShape,
       annotations: { readOnlyHint: true },
     },
-    (input) => guard(() => renderChecked(env, input as RenderInput)),
+    (input) => guard("render_draft", () => renderChecked(env, input as RenderInput)),
   );
   server.registerTool(
     "save_draft",
@@ -290,7 +290,7 @@ export function createServer(
       description: manifest.tools.save_draft.description,
       inputSchema: draftShape,
     },
-    (input) => guard(() => saveDraft(env, input as DraftInput, deps)),
+    (input) => guard("save_draft", () => saveDraft(env, input as DraftInput, deps)),
   );
   server.registerTool(
     "overwrite_draft",
@@ -313,7 +313,7 @@ export function createServer(
         ...overwriteContentShape,
       },
     },
-    (input) => guard(() => overwriteDraft(env, input as OverwriteInput, deps)),
+    (input) => guard("overwrite_draft", () => overwriteDraft(env, input as OverwriteInput, deps)),
   );
   server.registerTool(
     "draft_job",
@@ -335,7 +335,7 @@ export function createServer(
       annotations: { readOnlyHint: true },
     },
     ({ job_id, wait_seconds }) =>
-      guard(() => draftJob(env, job_id, wait_seconds)),
+      guard("draft_job", () => draftJob(env, job_id, wait_seconds)),
   );
   return server;
 }
@@ -390,8 +390,10 @@ if (import.meta.main) {
   } else {
     try {
       await runServer();
-    } catch {
+    } catch (error) {
+      // 고정 코드 줄 뒤에 예외 종류만 진단 줄로 더한다. 예외 메시지와 환경 값은 쓰지 않는다.
       process.stderr.write("NAVER_BLOG_MCP_START_FAILED\n");
+      logToolDiagnostic("server", { name: errorClass(error), stage: "start" }, false);
       process.exitCode = 2;
     }
   }

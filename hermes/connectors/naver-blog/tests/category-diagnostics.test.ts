@@ -146,7 +146,7 @@ test("모델에게 가는 결과에는 코드만 있고 진단 칸이 없다", a
   editor.categoryButtonMissing = true;
 
   const { result } = await captureStderr(() =>
-    guard(() => listCategories(env, TIMES)),
+    guard("list_categories", () => listCategories(env, TIMES)),
   );
 
   expect((result as { isError?: boolean }).isError).toBe(true);
@@ -199,15 +199,33 @@ test("주소나 경로가 든 문구는 진단 줄에서 버린다", async () =>
   expect(lines.join("")).not.toContain(BLOG_ID);
 });
 
-test("편집기 오류가 아닌 예외는 클래스 이름만 남긴다", async () => {
+test("편집기 오류가 아닌 예외는 소문자 클래스 이름만 남긴다", async () => {
   const { lines } = await captureStderr(async () =>
     logToolDiagnostic("list_drafts", { name: "RangeError" }, false),
   );
 
   expect(diagnosticOf(lines)).toEqual({
     tool: "list_drafts",
-    error_class: "RangeError",
+    error_class: "rangeerror",
   });
+});
+
+test("guard 는 선언하지 않은 예외를 UNAVAILABLE 로 접고 unknown 단계와 예외 종류를 남긴다", async () => {
+  const { result, lines } = await captureStderr(() =>
+    guard("save_draft", async () => {
+      throw new TypeError(`https://blog.naver.com/${BLOG_ID}`);
+    }),
+  );
+
+  expect(JSON.parse(result.content[0]!.text)).toEqual({
+    error: { code: "NAVER_BLOG_UNAVAILABLE" },
+  });
+  expect(diagnosticOf(lines)).toEqual({
+    tool: "save_draft",
+    error_class: "typeerror",
+    stage: "unknown",
+  });
+  expect(lines.join("")).not.toContain(BLOG_ID);
 });
 
 test("진단 스크립트가 빈 값을 주면 EDITOR_CHANGED 가 아니라 UNAVAILABLE 이다", async () => {

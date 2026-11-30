@@ -365,7 +365,11 @@ test("save_clicking 을 알린 뒤 일반 예외가 나도 unknown 이고 예외
 
   const state = await readState(dir, jobId);
   expect(state?.status).toBe("unknown");
-  expect(state?.error).toEqual({ code: "editor_failed", stage: "save" });
+  expect(state?.error).toEqual({
+    code: "editor_failed",
+    stage: "save",
+    error_class: "error",
+  });
   await expectOnlyState(dir, jobId);
 });
 
@@ -511,7 +515,11 @@ test("작업 프로세스의 env 에 첨부 디렉터리가 없으면 사진을 
 
   const state = await readState(dir, jobId);
   expect(state?.status).toBe("failed");
-  expect(state?.error).toEqual({ code: "editor_failed", stage: "open" });
+  expect(state?.error).toEqual({
+    code: "editor_failed",
+    stage: "open",
+    error_class: "naver_blog_photo_invalid",
+  });
   expect(JSON.stringify(state)).not.toContain(input.photo_dir);
 });
 
