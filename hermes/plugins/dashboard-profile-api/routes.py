@@ -46,6 +46,7 @@ from hermes_cli.dashboard_auth import (
     TokenPrincipal,
 )
 from .common import (
+    _failure_kind,
     _json_object,
     _rejected,
     logger,
@@ -245,8 +246,8 @@ def _install_gate() -> bool:
                 return _sandbox_unavailable()
             except FileExistsError:
                 return _rejected("검사 뒤 profile 설정이 밖에서 바뀌었다", 409)
-            except Exception:
-                logger.exception("dashboard-profile-api: 검사한 profile 설정을 쓰지 못했다")
+            except Exception as error:
+                logger.error("dashboard-profile-api: 검사한 profile 설정을 쓰지 못했다: %s", _failure_kind(error))
                 return _rejected("profile 설정을 쓰지 못했다", 500)
 
         before = None
