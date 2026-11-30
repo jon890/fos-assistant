@@ -7,6 +7,7 @@ import {
   providerName,
   recallOAuthStart,
   rememberOAuthStart,
+  safeConnectionExtras,
   safeAuth,
   safeCompletion,
   safeRevoke,
@@ -105,4 +106,24 @@ test("시작 기억은 같은 플러그인의 15분 안 값만 되살리고 틀�
   } finally {
     delete globals.window;
   }
+});
+
+test("연결 응답의 저절로 붙이기 결과는 정한 모양만 옮기고, 틀리면 비운다", () => {
+  assert.deepEqual(
+    safeConnectionExtras({
+      autoSpecialist: { status: "ATTACHED", agentCode: "a-made", agentName: "Gmail 담당", reason: null, extra: "x" },
+    }).autoSpecialist,
+    { status: "ATTACHED", agentCode: "a-made", agentName: "Gmail 담당", reason: null },
+  );
+  assert.deepEqual(
+    safeConnectionExtras({ autoSpecialist: { status: "FAILED", reason: "AGENT_LIMIT_REACHED" } }).autoSpecialist,
+    { status: "FAILED", agentCode: null, agentName: null, reason: "AGENT_LIMIT_REACHED" },
+  );
+  assert.equal(safeConnectionExtras({ autoSpecialist: { status: "ATTACHED", agentCode: "../x" } }).autoSpecialist, null);
+  assert.equal(safeConnectionExtras({ autoSpecialist: { status: "DONE" } }).autoSpecialist, null);
+  assert.equal(safeConnectionExtras({}).autoSpecialist, null);
+  assert.equal(
+    safeConnectionExtras({ autoSpecialist: { status: "FAILED", reason: "<script>" } }).autoSpecialist?.reason,
+    null,
+  );
 });

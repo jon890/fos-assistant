@@ -10,14 +10,13 @@ import {
   connectorIconSrc,
   connectorLinkHref,
   connectorAppearanceLinkHref,
-  type AutoSpecialist,
   type ConnectorTool,
   type ToolApproval,
   type ToolRisk,
 } from "@/lib/connection";
 import { readJsonBody } from "@/lib/json-body";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
-import { safeAuth, safeOAuth, safeRevoke } from "@/lib/connection-oauth";
+import { safeConnectionExtras, safeOAuth } from "@/lib/connection-oauth";
 
 /** Control Plane 의 오류 본문을 브라우저에 그대로 전달하지 않는다. 표에 없는 코드는 연결 실패로 바꾼다. */
 export function connectionResponse<T>(result: ControlPlaneResult<T>) {
@@ -313,42 +312,7 @@ function safeConnection(value: unknown) {
     undeclaredTools: undeclaredCount(item.undeclaredTools),
     listedTools: listedCount(item.listedTools),
     readOnlyTools: listedCount(item.readOnlyTools),
-    auth: safeAuth(item.auth),
-    oauthRevoke: safeRevoke(item.oauthRevoke),
-    autoSpecialist: safeAutoSpecialist(item.autoSpecialist),
-  };
-}
-
-const AUTO_STATUSES = ["ATTACHED", "SKIPPED", "FAILED"] as const;
-const AUTO_REASON = /^[A-Z][A-Z0-9_]{0,63}$/;
-
-/**
- * 연결 뒤 전문 에이전트를 저절로 붙인 결과다. 등록과 확인 응답에만 있고, 없거나 모양이 틀리면 null 로 두어 화면이 연결을 다시 읽은
- * 바인딩으로 안내를 정하게 한다. 옛 Control Plane 은 이 칸을 내지 않는다.
- */
-function safeAutoSpecialist(value: unknown): AutoSpecialist | null {
-  if (value === null || typeof value !== "object" || Array.isArray(value))
-    return null;
-  const item = value as Record<string, unknown>;
-  const found = AUTO_STATUSES.find((name) => name === item.status);
-  if (!found) return null;
-  const code =
-    typeof item.agentCode === "string" &&
-    AGENT_CODE_PATTERN.test(item.agentCode)
-      ? item.agentCode
-      : null;
-  if (found === "ATTACHED" && code === null) return null;
-  return {
-    status: found,
-    agentCode: code,
-    agentName:
-      typeof item.agentName === "string" && item.agentName.length <= 100
-        ? item.agentName
-        : null,
-    reason:
-      typeof item.reason === "string" && AUTO_REASON.test(item.reason)
-        ? item.reason
-        : null,
+    ...safeConnectionExtras(item),
   };
 }
 
