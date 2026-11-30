@@ -5,12 +5,23 @@ import { readStore } from "./product-read.ts";
 import { parseSearch, searchLooksChanged } from "./parse-search.ts";
 import { browserUrl, type Env } from "./session.ts";
 import { readInTab, type Page, type TabOptions } from "./tab.ts";
-import { classifyUrl, searchUrl, type SearchSort } from "./urls.ts";
+import {
+  classifyUrl,
+  resolveShortUrl,
+  searchUrl,
+  type SearchSort,
+  type ShortResolver,
+} from "./urls.ts";
 import { parseJson } from "./values.ts";
 
 export const QUERY_MAX = 100;
 
-export type ToolDeps = { read: typeof readInTab; tab?: TabOptions };
+export type ToolDeps = {
+  read: typeof readInTab;
+  tab?: TabOptions;
+  /** 짧은 주소 풀기. 테스트가 바꿔 끼운다. */
+  resolve?: ShortResolver;
+};
 const DEFAULT_DEPS: ToolDeps = { read: readInTab };
 
 /** 검색어는 한 줄의 1자에서 100자다. 제어 문자를 받지 않는다. */
@@ -59,13 +70,14 @@ export async function searchProducts(
 
 /**
  * 주소 분류 표가 `store` 나 `catalog` 로 본 주소만 탭을 연다. `external` 은 탭 없이 링크만 돌려주고, 거절은 입력 오류다.
+ * `naver.me` 짧은 주소는 먼저 풀어(`resolveShortUrl`) 그 목적지로 분류한다.
  */
 export async function productDetail(
   env: Env,
   rawUrl: string,
   deps: ToolDeps = DEFAULT_DEPS,
 ) {
-  const target = classifyUrl(rawUrl);
+  const target = classifyUrl(await (deps.resolve ?? resolveShortUrl)(rawUrl));
   if (target === null) throw new ToolError("NAVER_SHOPPING_INVALID_INPUT");
   if (target.kind === "external")
     return { kind: "external" as const, url: target.url, buyable: false };
