@@ -197,7 +197,12 @@ def _oauth_token_url(vault: str, connector: str, pending: bool = False) -> str:
 
     try:
         stored = _read_oauth(vault, pending=pending)
-    except Exception:
+    except Exception as error:
+        # 붙여 넣기 연결처럼 빈 값으로 이어 가되, 파일을 풀지 못한 까닭은 남긴다. 없는 파일은 `None` 이라 여기 오지 않는다.
+        from .common import _failure_kind, logger
+
+        logger.warning("dashboard-profile-api: %s 의 OAuth 파일을 읽지 못했다: oauth_unreadable %s", connector,
+                       _failure_kind(error))
         return ""
     if stored is None or stored["connector"] != connector:
         return ""

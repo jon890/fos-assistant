@@ -36,6 +36,13 @@ public class AgentRuntimes {
     }
 
 
+    /** 그 대상의 런타임이 그 세션 번호를 이어 갈 수 있는가. 구현이 없으면 참으로 답해, 실패는 제출이 지금처럼 기록하게 한다. */
+    public boolean continuesSession(RuntimeTarget target, String sessionId) {
+        AgentRuntime runtime = byKind.get(target.kind());
+        return runtime == null || runtime.continuesSession(sessionId);
+    }
+
+
     /** 그 대상의 런타임 구현이다. 없으면 실행 실패와 같은 오류를 던진다. */
     public AgentRuntime of(RuntimeTarget target) {
         AgentRuntime runtime = byKind.get(target.kind());

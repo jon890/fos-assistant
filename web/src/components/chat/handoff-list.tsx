@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
   HANDOFF_TEXT,
@@ -41,16 +42,43 @@ export function HandoffList({
   );
 }
 
+/**
+ * 넘기기 카드 하나다. `onStop` 을 주면 보관함 대화의 카드라 「그만할래요」 만 둔다. 보관함 대화에는 이어 가는 글을 보낼 수 없기 때문이다
+ * (single-chat-ui design DECISION9).
+ */
 export function HandoffCard({
   handoff,
   onOpen,
   onDone,
+  onStop,
 }: {
   handoff: Handoff;
-  onOpen: () => void;
-  onDone: (action: HandoffAction) => void;
+  onOpen?: () => void;
+  onDone?: (action: HandoffAction) => void;
+  onStop?: () => void;
 }) {
   const text = HANDOFF_TEXT[handoff.need];
+  if (onStop)
+    return (
+      <section
+        aria-label="화면 넘기기"
+        data-testid="handoff-card"
+        className="rounded-lg border border-border bg-card p-3 text-sm"
+      >
+        <p className="font-medium">{text.title}</p>
+        <p className="mt-1 text-muted-foreground">
+          {handoffLead(handoff)} 이어서 하려면 비서에게 다시 맡겨 주세요.
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          className={cn(touchTarget, "mt-2")}
+          onClick={onStop}
+        >
+          그만할래요
+        </Button>
+      </section>
+    );
   return (
     <section
       aria-label="화면 넘기기"
@@ -80,7 +108,7 @@ export function HandoffCard({
           variant="outline"
           className={touchTarget}
           data-handoff-open={handoff.handoffId}
-          onClick={onOpen}
+          onClick={() => onOpen?.()}
         >
           내 브라우저 열기
         </Button>
@@ -90,7 +118,7 @@ export function HandoffCard({
             size="sm"
             variant={action.outcome === "DONE" ? "default" : "outline"}
             className={touchTarget}
-            onClick={() => onDone(action)}
+            onClick={() => onDone?.(action)}
           >
             {action.label}
           </Button>

@@ -471,6 +471,13 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("acp 밖이 ACP 구현을 쓰지 않는다")
+    void onlyAcpUsesAcp() {
+        FreezingArchRule.freeze(ArchitectureRules.ONLY_ACP_USES_ACP).check(MAIN);
+    }
+
+
+    @Test
     @DisplayName("mcp 가 Hermes 를 부르는 타입을 쓰지 않는다")
     void mcpDoesNotCallHermes() {
         FreezingArchRule.freeze(ArchitectureRules.MCP_DOES_NOT_CALL_HERMES).check(MAIN);

@@ -18,6 +18,7 @@ from .common import (
     _missing_profile,
     _profile_rejection,
     _rejected,
+    _warn_once,
     logger,
 )
 
@@ -324,6 +325,8 @@ async def _check_connector_probe(request):
             return _rejected("운영자 설정과 충돌한다", 409)
         if server not in (config.get("platform_toolsets") or {}).get("api_server", []):
             return _rejected("현재 manifest 와 profile 설정이 다르다", 409)
-    except Exception:
+    except Exception as error:
+        # probe 는 상태 확인마다 돈다. 같은 실패는 한 번만 남긴다.
+        _warn_once("connector probe %s" % server, error)
         return _rejected("connector 설정을 확인하지 못했다", 503)
     return None

@@ -24,7 +24,7 @@ class AcpAgentRuntimeContractTest extends AgentRuntimeContractTest {
     private final AcpAgentRuntime runtime = new ZeroclawAgentRuntime(
         new AcpProperties(
             true, Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ofSeconds(5),
-            Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(List.of("fake"), "/work/{unit}", null, null, false))),
+            Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(List.of("fake"), "/work/{unit}", null, null, false, null))),
         agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
 
 

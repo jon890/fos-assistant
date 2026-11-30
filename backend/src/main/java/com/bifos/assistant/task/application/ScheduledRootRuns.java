@@ -2,6 +2,8 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.mcp.application.port.UnaskedRootRuns;
 import com.bifos.assistant.task.infra.TaskRunRepository;
+import java.util.Collection;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +23,7 @@ public class ScheduledRootRuns implements UnaskedRootRuns {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean existsBesidesScheduled(Long conversationId) {
-        return runs.countUnaskedRootsBesidesScheduled(conversationId) > 0;
+    public Set<Long> scheduledAmong(Collection<Long> rootIds) {
+        return rootIds.isEmpty() ? Set.of() : Set.copyOf(runs.findExecutionIdsIn(rootIds));
     }
 }

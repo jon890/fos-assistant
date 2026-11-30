@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import pathlib
 
+from .common import _warn_once
 from .connector_agent_skills import _agent_skill_plan
 from .connector_state import (
     CONNECTOR_DETACHED,
@@ -46,7 +47,8 @@ def _bind_skills_installed(profile_dir: pathlib.Path, manifest: dict, entry: dic
             if found is None or {key: path.read_bytes() for key, path in found.items()} != files:
                 return False
         return True
-    except Exception:
+    except Exception as error:
+        _warn_once("bind_skills", error)
         return False
 
 
@@ -61,7 +63,8 @@ def _policy_plugin_enabled(config: dict) -> bool:
         return (isinstance(plugins["enabled"], list) and POLICY_PLUGIN in plugins["enabled"]
                 and isinstance(disabled, list) and POLICY_PLUGIN not in disabled
                 and plugins["entries"][POLICY_PLUGIN]["allow_tool_override"] is False)
-    except Exception:
+    except Exception as error:
+        _warn_once("policy_plugin_config", error)
         return False
 
 
@@ -104,7 +107,8 @@ def _tool_map_drift(profile_dir: pathlib.Path, state: dict) -> set[str] | None:
             return None
         return {name for name, server in servers.items()
                 if _tool_map_bytes(server["tools"]) != _tool_map_bytes(expected["servers"][name]["tools"])}
-    except Exception:
+    except Exception as error:
+        _warn_once("tool_map", error)
         return None
 
 
@@ -136,7 +140,8 @@ def _policy_hook_failure(profile_dir: pathlib.Path, config: dict, state: dict, d
         if (_tool_map_drift(profile_dir, state) if drift is _UNSET else drift) is None:
             return "tool_map"
         return None
-    except Exception:
+    except Exception as error:
+        _warn_once("policy_hook", error)
         return "unreadable"
 
 
@@ -155,7 +160,8 @@ def _status_skipped_skills(profile_dir: pathlib.Path, config: dict, manifest, en
             return {"skipped_skills": []}
         _, skipped = _agent_skill_plan(profile_dir, config, manifest, entry["skills"])
         return {"skipped_skills": [{"name": name, "reasons": reasons} for name, reasons in sorted(skipped.items())]}
-    except Exception:
+    except Exception as error:
+        _warn_once("skipped_skills", error)
         return {}
 
 

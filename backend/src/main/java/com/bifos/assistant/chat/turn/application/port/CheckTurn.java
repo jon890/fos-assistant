@@ -53,4 +53,16 @@ public interface CheckTurn {
      * 메시지가 그대로 다음 turn 으로 간다.
      */
     boolean holdPendingOnStop();
+
+
+    /** 지시문 끝에 맡길 수 있는 에이전트 구역을 넣을지다. 다른 에이전트에 맡기는 아침 브리핑만 참이다. */
+    default boolean delegates() {
+        return false;
+    }
+
+
+    /** 대화방의 날 바뀜 판정을 받고 요약 단락을 입력 앞에 붙일지다. 기본 대화에서 도는 아침 브리핑만 참이다. */
+    default boolean rollsRoom() {
+        return false;
+    }
 }

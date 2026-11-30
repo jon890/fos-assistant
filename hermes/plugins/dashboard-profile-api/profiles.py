@@ -50,6 +50,7 @@ from .common import (
     PLUGIN_DIR,
     PROFILE_NAME_RE,
     SKILL_NAME_RE,
+    _failure_kind,
     _json_object,
     _missing_profile,
     _profile_rejection,
@@ -81,8 +82,8 @@ def _profile_names() -> Optional[frozenset]:
         from hermes_cli.profiles import list_profile_names
 
         return frozenset(list_profile_names())
-    except Exception:
-        logger.exception("dashboard-profile-api: profile 목록을 읽지 못했다")
+    except Exception as error:
+        logger.error("dashboard-profile-api: profile 목록을 읽지 못했다: %s", _failure_kind(error))
         return None
 
 
@@ -191,8 +192,8 @@ def _reload_profile_plugins(name: str) -> None:
         answer = reload_gateway_plugins(
             pathlib.Path(get_default_hermes_root()), profile_home=get_profile_dir(name)
         )
-    except Exception:
-        logger.exception("dashboard-profile-api: %s 의 plugin 을 다시 읽게 하지 못했다", name)
+    except Exception as error:
+        logger.error("dashboard-profile-api: %s 의 plugin 을 다시 읽게 하지 못했다: %s", name, _failure_kind(error))
         return
     if answer and answer.get("reloaded"):
         logger.info(
@@ -226,8 +227,8 @@ def _provision(created) -> bool:
         if len(created) != 1:
             raise ValueError("새로 생긴 profile 이 하나가 아니다: %d개" % len(created))
         _apply_template(next(iter(created)))
-    except Exception:
-        logger.exception("dashboard-profile-api: 새 profile 에 설정 틀을 쓰지 못했다")
+    except Exception as error:
+        logger.error("dashboard-profile-api: 새 profile 에 설정 틀을 쓰지 못했다: %s", _failure_kind(error))
         _remove_created(created)
         return False
     _reload_profile_plugins(next(iter(created)))
@@ -259,8 +260,8 @@ async def _check_skills_list(request):
         return rejected
     try:
         return _missing_profile(profiles[0])
-    except Exception:
-        logger.exception("dashboard-profile-api: profile 을 확인하지 못했다")
+    except Exception as error:
+        logger.error("dashboard-profile-api: profile 을 확인하지 못했다: %s", _failure_kind(error))
         return _rejected("profile 을 확인하지 못했다", 500)
 
 
@@ -278,8 +279,8 @@ async def _check_skill_toggle(request):
         return _rejected("enabled 는 true 나 false 다")
     try:
         return _missing_profile(body["profile"])
-    except Exception:
-        logger.exception("dashboard-profile-api: profile 을 확인하지 못했다")
+    except Exception as error:
+        logger.error("dashboard-profile-api: profile 을 확인하지 못했다: %s", _failure_kind(error))
         return _rejected("profile 을 확인하지 못했다", 500)
 
 
@@ -296,8 +297,8 @@ def _delete_check(name: str):
                 return _rejected("없는 profile 이다", 404)
             if not (get_profile_dir(name) / MANAGED_MARKER).is_file():
                 return _rejected("이 토큰으로 만든 profile 이 아니다", 401)
-        except Exception:
-            logger.exception("dashboard-profile-api: 지울 profile 을 확인하지 못했다")
+        except Exception as error:
+            logger.error("dashboard-profile-api: 지울 profile 을 확인하지 못했다: %s", _failure_kind(error))
             return _rejected("profile 을 확인하지 못했다", 500)
         return None
 
@@ -327,6 +328,6 @@ def _model_defaults_response(name):
         return JSONResponse({"provider": public_text(model.get("provider")),
                              "model": public_text(model.get("default")),
                              "reasoningEffort": public_text(agent.get("reasoning_effort"))}, status_code=200)
-    except Exception:
-        logger.warning("dashboard-profile-api: 모델 기본값을 읽지 못했다")
+    except Exception as error:
+        logger.warning("dashboard-profile-api: 모델 기본값을 읽지 못했다: %s", _failure_kind(error))
         return _rejected("profile 설정을 읽지 못했다", 503)

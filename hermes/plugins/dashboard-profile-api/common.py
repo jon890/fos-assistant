@@ -6,6 +6,7 @@ import pathlib
 import re
 import stat
 import tempfile
+import traceback
 from typing import Optional
 
 
@@ -34,6 +35,34 @@ SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 # Control Plane 이 올린 스킬을 두는 루트의 Hermes 컨테이너 쪽 경로다. Compose 가 준다.
 SKILL_ROOT_ENV = "FOS_ASSISTANT_SKILL_AGENT_ROOT"
+
+
+# `_warn_once` 가 이미 남긴 (점검 이름, 예외 종류) 짝이다. 종류가 끝없이 늘지 않게 상한을 둔다.
+_WARNED_ONCE: set = set()
+WARNED_ONCE_MAX = 256
+
+
+def _failure_kind(error: BaseException) -> str:
+    """로그에 남길 예외 종류와 그 예외가 난 자리다. 예: `KeyError@product_page.py:271`.
+
+    예외 메시지와 인자는 칸 값이나 설정 파일의 줄을 담을 수 있어 넣지 않는다.
+    자리는 이 plugin 파일 가운데 예외에 가장 가까운 프레임이고, 그런 프레임이 없으면 가장 안쪽 프레임이다.
+    던지지 않은 예외는 자리가 없어 종류만 낸다.
+    """
+    frames = [(frame.f_code.co_filename, line) for frame, line in traceback.walk_tb(error.__traceback__)]
+    own = [item for item in frames if os.path.dirname(os.path.realpath(item[0])) == str(PLUGIN_DIR)]
+    found = (own or frames or [None])[-1]
+    kind = type(error).__name__
+    return kind if found is None else "%s@%s:%d" % (kind, os.path.basename(found[0]), found[1])
+
+
+def _warn_once(check: str, error: BaseException) -> None:
+    """같은 점검의 같은 실패를 이 프로세스에서 한 번만 경고한다. 상태 확인처럼 요청마다 도는 점검이 쓴다."""
+    key = (check, _failure_kind(error))
+    if key in _WARNED_ONCE or len(_WARNED_ONCE) >= WARNED_ONCE_MAX:
+        return
+    _WARNED_ONCE.add(key)
+    logger.warning("dashboard-profile-api: %s 점검이 실패했다: %s", check, key[1])
 
 
 def _rejected(detail: str, status_code: int = 400):
