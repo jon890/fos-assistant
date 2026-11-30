@@ -334,7 +334,7 @@ export function ConversationSessionView({
                 disabled={conversationId === null && primaryCode(agents) === ""}
                 conversationId={conversationId}
                 agentCode={agentMissing ? "" : agentCode}
-                acceptsAttachments={currentAgent?.acceptsAttachments ?? false}
+                agent={currentAgent}
                 ensureConversation={ensureConversation}
                 running={sending}
                 // 첫 송신 전에 빈 대화 식별자를 확보한다. 답이 도는 동안에는 대기 메시지를 받는다.
