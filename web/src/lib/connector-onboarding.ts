@@ -32,8 +32,12 @@ export function agentChoices(
 ): AgentChoice[] {
   const bound = new Set(bindings.map((binding) => binding.agentCode));
   // 기본 비서에는 연결을 붙이지 않는다. 비서는 전문 에이전트에게 맡긴다(docs/features/assistant-hub/spec.md 의 REQ9).
+  // 플러그인이 없어진 에이전트는 고르기에서 뺀다. 그 에이전트 화면에서 붙이러 왔을 때만 남긴다.
   return agents
     .filter((agent) => agent.ownedByMe && agent.primary !== true)
+    .filter(
+      (agent) => agent.connectorRemoved !== true || agent.code === preferred,
+    )
     .map((agent): AgentChoice => {
       const state: AgentChoiceState = bound.has(agent.code)
         ? "BOUND"
