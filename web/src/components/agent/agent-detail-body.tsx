@@ -20,6 +20,8 @@ import {
 } from "./agent-introduction-section";
 import {
   GROUP_VISIBILITY,
+  HERMES_RUNTIME,
+  runtimeLabel,
   type AdminAgent,
   type AgentToolsView,
   type PersonaView,
@@ -117,6 +119,8 @@ export function AgentDetailBody({
   const [persona, setPersona] = useState<Loaded<PersonaView> | null>(
     initialPersona ? { ok: true, data: initialPersona } : null,
   );
+  // 관리 절에서 런타임을 바꾸면 아래 안내도 함께 바꾼다. 관리자 응답에만 있는 값이라 일반 화면에는 없다
+  const [runtime, setRuntime] = useState(adminAgent?.runtime);
 
   async function changeVisibility(next: AdminAgent["visibility"]) {
     setVisibility(next);
@@ -134,6 +138,13 @@ export function AgentDetailBody({
   // 절 부품은 폭을 갖지 않는다. 폭과 제목은 아래에서 영역에 맞게 감싼다.
   const sections = (
     <>
+      {runtime !== undefined && runtime !== HERMES_RUNTIME ? (
+        <Notice variant="warning" className="mb-8" data-testid="hermes-only">
+          이 에이전트는 {runtimeLabel(runtime)} 에서 돌아요. 성격, 연결, 도구,
+          스킬은 Hermes 에서만 쓰여 지금은 실행에 들어가지 않아요. 런타임을
+          Hermes 로 되돌리면 다시 쓰여요.
+        </Notice>
+      ) : null}
       {persona === null ? (
         <Notice variant="info">
           이 에이전트의 성격은 주인만 볼 수 있어요.
@@ -235,7 +246,11 @@ export function AgentDetailBody({
       )}
       {adminAgent ? <AgentMemorySection code={code} /> : null}
       {adminAgent && visibility ? (
-        <AgentAdminSection initialAgent={adminAgent} visibility={visibility} />
+        <AgentAdminSection
+          initialAgent={adminAgent}
+          visibility={visibility}
+          onRuntimeChange={setRuntime}
+        />
       ) : null}
       {canManageAccess && visibility ? (
         <AgentAccessSection
