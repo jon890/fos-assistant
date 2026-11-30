@@ -394,7 +394,15 @@ export function splitArtifactPreamble(input: string): { folder?: string; convers
     const noticeEnd = rest.indexOf("\n\n");
     if (noticeEnd >= 0) rest = rest.slice(noticeEnd + 2);
   }
-  return { folder: lines[1], conversationId: identifier?.slice("대화 식별자: ".length), rest };
+  return { folder: lines[1], conversationId: identifier?.slice("대화 식별자: ".length), rest: userText(rest) };
+}
+
+/** Control Plane 이 사용자 글 앞에 단락(대화방의 어제까지 요약, 이어 전하는 맡긴 결과)을 붙이면 그 뒤의 사용자 글만 남긴다. `MentionInputs` 의 표지와 같다. */
+const USER_MESSAGE_LABEL = "[사용자 메시지]\n";
+
+function userText(rest: string): string {
+  const at = rest.lastIndexOf(USER_MESSAGE_LABEL);
+  return at < 0 ? rest : rest.slice(at + USER_MESSAGE_LABEL.length);
 }
 
 /** HTML 이 부르는 사진이다. 1픽셀짜리 PNG 다. */
