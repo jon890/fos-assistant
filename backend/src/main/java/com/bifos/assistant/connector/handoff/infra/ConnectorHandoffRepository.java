@@ -1,9 +1,11 @@
 package com.bifos.assistant.connector.handoff.infra;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
+import com.bifos.assistant.connector.handoff.domain.WaitingRow;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -74,6 +76,19 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
         + " and (a.handoff.need is not null or a.status is not null)"
         + " order by a.id")
     List<TaskActionRow> findTaskRows(@Param("userId") Long userId, @Param("conversationId") Long conversationId);
+
+
+    /**
+     * 그 사용자의 다른 대화에서 사람을 기다리는 줄이다. 답을 기다리는 승인 줄이거나 닫히지 않은 넘기기다. 기본 대화의 옆 패널이 대화마다 센다. 본문 칸은
+     * 읽지 않는다.
+     */
+    @Query("select new com.bifos.assistant.connector.handoff.domain.WaitingRow("
+        + " a.conversationId, a.status, a.handoff.need, a.handoff.closedAt)"
+        + " from ConnectorAction a"
+        + " where a.userId = :userId and a.conversationId is not null and a.conversationId <> :excluded"
+        + " and (a.status in :waiting or (a.handoff.need is not null and a.handoff.closedAt is null))")
+    List<WaitingRow> findWaitingElsewhere(
+        @Param("userId") Long userId, @Param("excluded") Long excluded, @Param("waiting") Collection<ActionStatus> waiting);
 
 
     /**

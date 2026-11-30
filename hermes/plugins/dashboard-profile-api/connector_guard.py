@@ -212,7 +212,16 @@ def _guard_support(profile, manifest, entry):
             result["state"] = "verified"
     except urllib.error.HTTPError as error:
         error.close()
-    except Exception:
-        # 응답·예외·권한 원문은 로그에 남기지 않는다. 실패는 금융 차단 상태다.
-        pass
+        _guard_support_failed(manifest, "http_%d" % error.code)
+    except Exception as error:
+        # 응답·예외·권한 원문은 로그에 남기지 않는다. 종류와 자리만 남긴다. 실패는 금융 차단 상태다.
+        from .common import _failure_kind
+
+        _guard_support_failed(manifest, _failure_kind(error))
     return result
+
+
+def _guard_support_failed(manifest, kind: str) -> None:
+    from .common import logger
+
+    logger.warning("dashboard-profile-api: %s 의 금융 보호 지원을 확인하지 못했다: %s", manifest.get("id"), kind)

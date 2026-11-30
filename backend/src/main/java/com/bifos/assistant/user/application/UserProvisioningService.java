@@ -4,6 +4,7 @@ import com.bifos.assistant.user.application.port.FirstSignInListener;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +27,8 @@ public class UserProvisioningService {
     public static final long DEFAULT_GROUP_ID = 1L;
 
     private final AppUserRepository users;
-    private final FirstSignInListener firstSignIn;
+    /** 첫 로그인을 듣는 쪽이다. 에이전트를 만드는 쪽이 먼저 돌고(순서 값이 작다), 그 뒤 아침 브리핑 줄을 만드는 쪽이 돈다. */
+    private final List<FirstSignInListener> firstSignIn;
 
 
     /**
@@ -48,7 +50,7 @@ public class UserProvisioningService {
 
     private AppUser createUser(String email, String displayName) {
         AppUser created = users.save(AppUser.of(email, displayName, DEFAULT_GROUP_ID, firstUserRole()));
-        firstSignIn.onUserCreated(created, email);
+        firstSignIn.forEach(listener -> listener.onUserCreated(created, email));
         return created;
     }
 

@@ -1,5 +1,7 @@
 package com.bifos.assistant.proactive.check.infra;
 
+import java.util.Collection;
+import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -29,6 +31,15 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
 
     /** 그 루트 실행의 살펴보기가 그 계기인가. 도구 판정이 사건 실행 트리를 가린다(ADR-20261105 / event-watch). */
     boolean existsByRootExecutionIdAndTrigger(Long rootExecutionId, CheckTrigger trigger);
+
+
+    /** 그 사용자의 그 계기 살펴보기 가운데 그 결과로 끝났고 그 줄이 아닌 것이 있는가. 첫 아침 브리핑인지 본다. */
+    boolean existsByUserIdAndTriggerAndOutcomeAndIdNot(Long userId, CheckTrigger trigger, CheckOutcome outcome, Long id);
+
+
+    /** 그 루트 실행 가운데 그 계기 살펴보기의 루트인 것의 번호다. 기억 판정이 아침 브리핑 루트를 뺀다. */
+    @Query("select c.rootExecutionId from ProactiveCheck c where c.rootExecutionId in :rootIds and c.trigger = :trigger")
+    List<Long> findRootExecutionIdsByTrigger(@Param("rootIds") Collection<Long> rootIds, @Param("trigger") CheckTrigger trigger);
 
 
     /**

@@ -74,22 +74,76 @@ Hermes 실행과 Codex app-server 가 짝이 맞는 곳은 이렇다.
 
 사용자 지시(2026-11-21)는 「최대한 열린 제품으로 개발하고 쉽게 갈아탈 수 있는 환경」 이다. 그래서 비교 대상을 Codex 하나로 두지 않고 넓혀 조사했다.
 2026-11-21 에 각 제품의 공식 문서와 저장소를 읽은 것이고 직접 돌려 보지 않았다. 「확인 못 함」 은 읽은 범위에 없었다는 뜻이다. 2026-11-17 조사에서 가져온 칸은 (11-17) 로 표시한다.
+Deep Agents 와 DeepSeek Harness 는 2026-11-30 에 직접 쟀고 고친 칸은 (11-30) 으로 표시한다. 결과는 아래 「DeepSeek Harness 와 Deep Agents 실측」 이 갖는다.
 
 | 후보 | 정체와 라이선스 | Control Plane 이 붙는 방법 | 세션, 중지, 끼워 넣기 | 도구, MCP, 스킬, 하위 에이전트 | 승인 | 예약 실행 | 모델 | 우리 port 에 맞추는 비용 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Hermes(지금) | 개인 비서용 에이전트, MIT | HTTP 와 SSE. ACP 로도 뜬다(`hermes acp`) | 모두 있음 | 모두 있음 | 있음 | 있음 | 자유, ChatGPT 구독 포함 | 이미 붙어 있다. 마이너 버전마다 계약이 바뀐다 |
 | Codex app-server | OpenAI Codex 하네스, Apache-2.0 (11-17) | 자체 JSON-RPC. 표준 입출력이 기본, WebSocket 은 실험 기능. ACP 는 어댑터로 | thread 재개, `turn/interrupt`, `turn/steer` | MCP, 웹 검색 사건 있음. 스킬과 하위 에이전트는 확인 못 함 | 서버가 승인을 요청 | 없음 | OpenAI 계열. ChatGPT 구독 로그인 | 사용자마다 프로세스를 띄우는 중계가 필요하다. 실행 메서드는 짝이 모두 맞는다 |
 | OpenCode 서버 | 코딩 에이전트의 서버 모드, MIT | HTTP API 와 OpenAPI 문서. 문서가 「실험 단계」 라고 적는다. ACP 로도 뜬다 | 세션 생성·포크·중단, 대기 입력함, 자식 세션 | MCP 를 실행 중에 붙이고 뗀다. 스킬과 에이전트 목록 있음 | 승인 요청 목록과 답하기 API | 확인 못 함 | provider 를 고른다. 문서가 ChatGPT Plus 와 Pro 구독 로그인을 지원한다고 적는다. 서버에서 화면 없이 로그인되는지는 확인 못 함 | HTTP 라 중계가 얇다. API 가 실험 단계라 바뀔 수 있다 |
-| Deep Agents | LangChain 의 하네스 라이브러리(Python). LangGraph 위에서 돈다 | 라이브러리라 HTTP 서버를 우리가 만든다 | LangGraph 의 저장과 재개, 스트리밍 | 하위 에이전트(`task` 도구), `SKILL.md` 스킬, 파일 backend, MCP 도구 | `interrupt_on` 으로 멈추고 승인 | 우리가 만든다 | 자유(OpenAI, Anthropic, Google, Ollama 등). ChatGPT 구독은 쓰지 못한다 | Python 서비스를 하나 새로 만들어 운영한다. 계약은 우리가 정한다 |
+| Deep Agents | LangChain 의 하네스 라이브러리(Python). LangGraph 위에서 돈다 | 라이브러리다. `deepagents-acp` 로 ACP 서버가 된다(11-30) | LangGraph 의 저장과 재개, 스트리밍 | 하위 에이전트(`task` 도구), `SKILL.md` 스킬, 파일 backend, MCP 도구 | `interrupt_on` 으로 멈추고 승인 | 우리가 만든다 | 자유(OpenAI, Anthropic, Google, Ollama 등). ChatGPT 구독은 비공개 클래스로만 된다(11-30) | Python 서비스를 하나 새로 만들어 운영한다. 계약은 우리가 정한다. 11-30 사전 조사가 아래에 있다 |
 | LangGraph Agent Server | LangGraph 를 서버로 띄우는 제품. 핵심 라이브러리는 MIT, 서버는 Elastic License 2.0 | REST 와 스트림 | thread, 실행, 중단과 재개 | 우리가 조합 | `interrupt` | cron 있음 | 자유 | 자체 호스팅 서버가 기동할 때 라이선스 key 를 확인한다. 열린 제품이라는 기준에 맞지 않는다 |
 | Agno AgentOS | 에이전트 프레임워크와 그 실행 서버. 우리 인프라에서 돈다. 라이선스는 이번에 확인 못 함 | REST 와 SSE | 세션을 우리 데이터베이스에 저장, 실행 취소 | MCP, 팀, 기억, 지식 | 승인 API 있음 | 스케줄러 있음 | 자유 | Python 서비스를 하나 운영한다. 에이전트 정의를 코드로 쓴다 |
 | OpenHands Agent Server | 코딩 에이전트 SDK 의 서버, MIT (11-17) | HTTP 와 WebSocket, OpenAPI. ACP 로도 뜬다 | 대화 생성과 사건 스트림 | 작업 공간의 파일과 명령 중심. 나머지는 확인 못 함 | 확인 못 함 | 확인 못 함 | 자유 | 코딩 작업 공간 중심이라 비서 대화와 거리가 있다 |
-| DeepSeek Harness | 모든 것이 플러그인인 하네스, MIT | 표준 입출력 JSON-RPC(`sdk`), ACP(`acp`), 한 번 실행(`headless`) | 세션 저장. 재개 방법은 확인 못 함 | MCP 는 추가 설정, 나머지는 확인 못 함 | 확인 못 함 | 확인 못 함 | 확인 못 함 | 저장소가 「개발자 미리보기이고 호환성을 깨는 변경이 있을 것」 이라고 적는다 |
+| DeepSeek Harness | 모든 것이 플러그인인 하네스, MIT, Node | 표준 입출력 JSON-RPC(`sdk`), ACP(`acp`), 한 번 실행(`headless`) | 세션 저장과 `session/resume`, `session/cancel`(11-30) | 세션마다 MCP(표준 입출력, HTTP), 스킬, 하위 에이전트(11-30) | `session/request_permission`(11-30) | 있음(`schedule` 플러그인, 11-30) | DeepSeek 가 기본. pi-ai 로 다른 provider 와 ChatGPT 구독(`openai-codex`)을 고른다(11-30) | 저장소가 「개발자 미리보기이고 호환성을 깨는 변경이 있을 것」 이라고 적는다. 11-30 사전 조사가 아래에 있다 |
 | goose | Linux Foundation 아래 프로젝트, Apache-2.0 (11-17) | ACP. 자체 REST 서버는 ACP 로 옮기는 중 (11-17) | 확인 못 함 | MCP 확장 | 확인 못 함 | 확인 못 함 | 자유 | 서버 API 를 바꾸는 중이다 |
 | OpenAI Agents SDK | 라이브러리, MIT (11-17) | 우리가 HTTP 서버를 만든다 | 실행 상태를 저장하고 재개 | MCP, handoff | 승인에서 멈추고 상태를 저장 | 우리가 만든다 | OpenAI API key. ChatGPT 구독은 쓰지 못한다 | 서비스를 하나 새로 만든다. API key 비용이 든다 |
 | Claude Agent SDK | Claude Code 를 라이브러리로 씀, Anthropic 상용 약관 (11-17) | 라이브러리. ACP 는 어댑터로 | 재개와 포크 | MCP, 하위 에이전트, 스킬 | hook | 우리가 만든다 | Claude 만, API key | 열린 제품이 아니고 모델이 한 회사에 묶인다 |
 
 Pydantic AI 와 Google ADK 는 이번에 읽지 못했다.
+
+### DeepSeek Harness 와 Deep Agents 실측
+
+사용자가 2026-11-30 에 두 후보를 사전 조사하기로 정했다. 스펙의 비교 대상(DECISION3)은 그대로이고, 이 결과는 Hermes 를 바꿀지, 어느 후보를 더 붙일지 정할 때의 근거다.
+2026-11-30 에 이 Mac 에서 두 후보를 ACP 로 띄우고 ZeroClaw 와 OpenClaw 를 잰 항목([설계](runtime-abstraction/design.md)의 「실측과 조건」)과 같은 항목을 쟀다.
+모델은 둘 다 ChatGPT 구독의 gpt-6.2-sol 이고 reasoning effort 는 medium 이다(스펙 DECISION12). 로그인은 둘 다 기기 코드로 했다.
+측정 도구(ACP 클라이언트, Control Plane 도구 역할의 가짜 MCP 서버, Deep Agents 를 감싼 서비스)는 저장소 밖에 두었다. 저장소 검사가 Hermes 폴더 밖의 Python 파일을 막는다(`test/repo/script-runtime.test.ts`).
+「조건부」 는 표준 그대로는 안 되고 오른쪽 칸의 방법으로만 된다는 뜻이다.
+
+**DeepSeek Harness `dsh-v0.2.3-alpha.3`** 은 `dsh --profile acp` 로 띄웠다. 저장소가 알파이고 호환을 깨는 변경이 있을 것이라고 적는다.
+
+| 항목 | 실측 | 붙일 때 조건 |
+| --- | --- | --- |
+| 구독 로그인 | 조건부. 모델 경로는 pi-ai 의 `openai-codex` 다. 로그인 화면은 웹 앱(`dsh web`)에만 있어, 같은 라이브러리의 기기 코드 흐름으로 받아 자격 증명 파일에 레코드로 넣었다. 그 파일은 런타임과 같은 OS 사용자의 도구가 읽을 수 있다고 문서가 적는다. 갱신은 재지 못했다 | 로그인은 운영 절차다(스펙 DECISION6). 런타임 디렉터리를 unit 마다 따로 둔다 |
+| 모델 | 된다. `session/new` 가 모델과 reasoning effort 선택지를 알리고, effort 는 `session/set_config_option` 으로 세션마다 바꿨다. 모델은 설정 덮어쓰기로 정했고 ACP 로 바꾸는 것은 재지 않았다. 기본 구성의 모델은 DeepSeek 이다 | 설정 덮어쓰기 파일로 provider 와 모델을 정한다 |
+| ACP 기동 | 된다. initialize 가 HTTP MCP, `session/resume`, `session/list`, `session/close` 를 알린다. `session/load` 는 없다. 이미지 입력은 로그인한 모델이 받을 때만 `true` 로 알린다 | 없음 |
+| 지침 | 된다. 첫 메시지 앞에 붙인 공통 지침과 요약 구역이 다음 turn 까지 반영됐다. 기본 지침 첫 줄이 「You are a coding agent」 이고 설정의 `personaPrefix` 로 바꿨다 | 페르소나 줄과 기본 지침을 비서용으로 덮어쓴다 |
+| 웹 검색 | 조건부. 검색 백엔드가 DeepSeek 검색 API 하나뿐이라 DeepSeek key 없이는 검색 도구가 없다. 모델이 대신 `web_fetch` 로 검색 결과 페이지를 읽고 출처 링크를 붙여 답했다(36~40초). 호스트의 공용 스킬 폴더(설정 `agentsHome` 의 기본값)에 있던 브라우저 스킬과 셸로 검색하기도 했다 | DeepSeek key 를 쓰거나 검색을 MCP 도구로 따로 준다. 호스트 스킬 폴더를 읽지 않게 런타임의 홈을 따로 둔다 |
+| 사진 입력 | 된다. `image` 블록으로 보낸 사진의 색을 맞혔다 | 없음 |
+| 답 흐름 | 조건부. 답 글은 낱말 단위로 흐르지 않고 메시지가 끝났을 때 `agent_message_chunk` 하나로 온다. 도구 사건(`tool_call`, `tool_call_update`)과 생각 조각은 온다 | 답이 흐르며 나타나지 않는 것을 받아들이거나 다른 런타임을 쓴다 |
+| 중지 | 된다. 답이 나오는 중에 `session/cancel` 을 보내면 28ms 뒤 `stopReason: cancelled` 로 끝나고 다음 prompt 가 돈다 | 없음 |
+| MCP | 된다. 세션마다 넘긴 HTTP MCP 서버에 `session/new` 때 붙고, 넘긴 머리말이 모든 요청에 들어갔다. 도구 호출은 권한을 묻지 않았다 | 세션 머리말로 실행을 가리킬 수 있다(설계의 「PR4 로 넘기는 것」 이 정할 몫) |
+| 권한 요청 | 조건부. 기본 권한(`workspace-write`)에서는 작업 디렉터리 안의 파일 쓰기와 셸 명령을 묻지 않고 했다. `read-only` 에서는 파일 쓰기를 `session/request_permission` 으로 물었고 거절하면 쓰지 않았다. 그러나 읽기만 하는 셸 명령과 작업 디렉터리 밖 파일 읽기는 묻지 않고 했다 | 스펙 REQ10 을 설정만으로 채우지 못한다. 런타임을 컨테이너 같은 OS 격리 안에서만 띄운다 |
+| 다시 이어 가기 | 된다. 프로세스를 다시 띄운 뒤 `session/resume` 하면 앞 대화를 되풀이하지 않고 다음 답이 앞 내용을 안다 | ACP 구현이 `session/load` 대신 `session/resume` 도 써야 한다 |
+| 토큰 | 조건부. `usage_update` 가 맥락에 든 토큰 수와 맥락 크기만 알리고, turn 의 입력과 출력 토큰은 없다 | 스펙 DECISION23 처럼 비워 두거나 맥락 값만 남긴다 |
+| 메모리 | 띄운 직후 220~255MiB, turn 뒤 185~290MiB | unit 마다 프로세스를 두면(스펙 DECISION16) 사용자 수만큼 든다 |
+| 그 밖 | 하위 에이전트, 팀, 예약, 스킬 도구가 기본으로 켜져 있다. 사용 기록을 DeepSeek 으로 보내는 기능이 기본 「피드백 때만」 이라 측정에서는 껐다 | 스펙 DECISION17 대로 설정에서 끈다 |
+
+**Deep Agents `deepagents` 0.7.43, `deepagents-acp` 0.1.0** 은 `AgentServerACP` 를 상속한 최소 서비스로 감싸 띄웠다. 감싼 서비스가 채운 것은 세 가지다. 세션마다 받은 MCP 서버를 그 세션 에이전트의 도구로 붙이고, SQLite 체크포인터로 프로세스를 다시 띄워도 세션을 불러오게 하고, turn 의 토큰을 알린다. 원래 서버는 세션마다 받은 MCP 서버를 저장만 하고 에이전트에 붙이지 않는다(그 버전의 `server.py`).
+
+| 항목 | 실측 | 붙일 때 조건 |
+| --- | --- | --- |
+| 구독 로그인 | 조건부. 모델은 `langchain-openai` 1.8.5 의 비공개 클래스 `_ChatOpenAICodex` 다. 문서가 「실험 기능이고 공식이 아니다」 라고 적는다. 그 패키지의 기기 코드 로그인은 OpenAI 서버가 400 으로 거절해, pi-ai 의 기기 코드 흐름으로 받은 토큰을 그 저장 형식으로 넣었다. 갱신은 재지 못했다 | 로그인은 운영 절차다. 비공개 클래스가 바뀌면 감싼 서비스를 고쳐야 한다 |
+| 모델 | 된다. 모델과 reasoning effort 는 감싼 서비스의 설정이 정한다. ACP 로 고르게 하려면 서비스에 선택지를 더한다 | 없음 |
+| ACP 기동 | 된다. initialize 가 `session/load` 와 이미지 입력을 알린다. 원래 서버는 MCP 연결 능력을 알리지 않아 감싼 서비스가 알렸다 | 없음 |
+| 지침 | 된다. 첫 메시지 앞에 붙인 공통 지침과 요약 구역이 다음 turn 까지 반영됐다. 기본 지침은 우리가 정한다(`system_prompt`) | 감싼 서비스가 비서용 지침을 갖는다 |
+| 웹 검색 | 조건부. 자체 검색 도구가 없어 OpenAI 내장 검색(`web_search`)을 붙였다. 출처 링크가 붙은 답이 12초 안에 왔다. 검색은 사건으로 오지 않는다 | 검색 중 표시는 없다(스펙 REQ8 의 「알려 주지 않으면」 쪽이다) |
+| 사진 입력 | 된다. `image` 블록으로 보낸 사진의 색을 맞혔다 | 없음 |
+| 답 흐름 | 된다. 답 글이 조각으로 흐르고 도구 사건이 온다 | 없음 |
+| 중지 | 된다. 답이 나오는 중에 `session/cancel` 을 보내면 25ms 뒤 `stopReason: cancelled` 로 끝나고 다음 prompt 가 돈다. 취소는 스트림 조각 사이에서 확인한다 | 없음 |
+| MCP | 된다(감싼 서비스). 세션마다 넘긴 HTTP MCP 서버의 도구를 불렀고 넘긴 머리말이 모든 요청에 들어갔다. 도구를 부를 때마다 MCP 세션을 새로 연다. 도구 호출은 권한을 묻지 않았다 | 감싼 서비스가 MCP 연결을 갖는다 |
+| 권한 요청 | 된다. `interrupt_on` 에 넣은 파일 쓰기를 `session/request_permission`(이번만 허용, 거절, 늘 허용)으로 물었고 거절하면 쓰지 않았다. 파일 도구는 대화 상태 안의 가상 파일에만 닿아 호스트의 파일을 읽지 못했고, 셸 도구는 주지 않았다 | 셸과 호스트 파일 도구를 주지 않는 것이 기본이다 |
+| 다시 이어 가기 | 된다. 프로세스를 다시 띄운 뒤 `session/load` 하면 앞 대화를 되풀이해 보내고 다음 답이 앞 내용을 안다 | 체크포인터를 감싼 서비스가 갖는다 |
+| 토큰 | 된다(감싼 서비스). turn 마다 입력, 출력, 생각, 캐시 토큰을 `PromptResponse.usage`(ACP 의 불안정 칸)와 `usage_update` 로 알렸다. 원래 서버는 알리지 않는다 | 감싼 서비스가 모델 응답의 사용량을 모아 알린다 |
+| 메모리 | 띄운 직후 약 155MiB, turn 뒤 약 195MiB | unit 마다 프로세스를 두면 사용자 수만큼 든다 |
+| 그 밖 | 하위 에이전트(`task`)는 하네스 profile 로 껐다. 스킬과 기억은 넘기지 않으면 켜지지 않는다 | 스펙 DECISION17 과 맞는다 |
+
+두 후보 모두 도는 turn 에 글을 끼우는 동작은 재지 않았다. ACP 에 표준이 없다.
+
+**권장.**
+Deep Agents 는 감싼 서비스 하나로 잰 항목을 모두 채웠고 호스트 파일과 셸에 닿지 않아 세 번째 비교 대상으로 붙일 만하다.
+구독 모델이 비공개 클래스에 기대는 위험을 사용자가 받아들이면 OpenClaw 1차 숫자(스펙 REQ13) 다음에 붙인다.
+DeepSeek Harness 는 권한 설정으로 호스트 파일 읽기와 셸을 막지 못하고 답이 흐르지 않으며 검색에 DeepSeek key 가 들어, 지금 붙이지 않고 정식 버전이 나오면 같은 항목으로 다시 잰다.
 
 ### 여러 런타임이 함께 말하는 프로토콜(ACP)
 

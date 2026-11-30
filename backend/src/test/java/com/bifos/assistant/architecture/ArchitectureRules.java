@@ -431,6 +431,15 @@ public final class ArchitectureRules {
                 .or(simpleName("HermesRunEvent"))))
         .as("hermes 밖은 Hermes 의 실행 port 와 실행 타입에 의존하지 않는다");
 
+    /** rule-90: 까닭과 예외는 docs/code-rules/rule-90.md를 본다. */
+    public static final ArchRule ONLY_ACP_USES_ACP = noClasses()
+        .that()
+        .resideOutsideOfPackage("com.bifos.assistant.acp..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage("com.bifos.assistant.acp..")
+        .as("acp 밖은 ACP 구현에 의존하지 않는다");
+
     /** rule-12: 까닭과 예외는 docs/code-rules/rule-12.md를 본다. */
     public static final ArchRule ORCHESTRATION_DOES_NOT_CALL_CHAT_SERVICE = noClasses()
         .that()

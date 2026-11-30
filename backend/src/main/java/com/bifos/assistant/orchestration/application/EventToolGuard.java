@@ -18,7 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 안전 목록 밖의 도구 호출 하나가 사건 살펴보기 트리에서 왔는지 판정한다(ADR-20261105 / event-watch).
+ * 안전 목록 밖의 도구 호출 하나가 사건 살펴보기나 아침 브리핑 트리에서 왔는지 판정한다(ADR-20261105 / event-watch, ADR-20261130 /
+ * morning-briefing).
  *
  * <p>사람이 없는 실행(예약 작업, 먼저 살펴보기, 그 결과를 전하는 turn)의 그림 만들기도 여기서 막는다(ADR-20261119 /
  * image-gen-defaults). 실행을 찾지 못한 호출은 Control Plane 밖에서 연 session 이라 이 판정으로 막지 않는다.
@@ -39,6 +40,9 @@ public class EventToolGuard {
     /** 사건 실행 트리에서 막을 때 모델이 받는 글이다. 붙은 플러그인의 읽기 도구로 이어 가게 한다. */
     static final ToolFailureText EVENT_MESSAGE = ToolFailureText.alternative(
         "이번 실행은 사람이 보지 않는 새 사건 살펴보기라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "붙은 플러그인의 읽기 도구로 살펴본다");
+    /** 아침 브리핑 트리에서 막을 때 모델이 받는 글이다. 맡은 전문 에이전트의 셸과 브라우저 조작도 여기서 막힌다(ADR-20261130 / morning-briefing). */
+    static final ToolFailureText BRIEFING_MESSAGE = ToolFailureText.alternative(
+        "이번 실행은 사람이 보지 않는 아침 브리핑이라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "붙은 플러그인의 읽기 도구로 살펴본다");
     /** 사람이 없는 실행에서 그림 만들기를 막을 때 모델이 받는 글이다(스펙 generated-image REQ14). */
     static final ToolFailureText IMAGE_MESSAGE = ToolFailureText.askUser(
         "이번 실행은 사람이 직접 부탁한 것이 아니라(예약 작업, 먼저 살펴보기, 그 결과를 전하는 실행) 그림을 만들 수 없다. "
@@ -94,6 +98,9 @@ public class EventToolGuard {
     private ToolGuardAnswer judge(String profileName, AgentExecution execution, String hermesTool, String via) {
         if (checks.isEventTree(execution)) {
             return blocked(profileName, EVENT_MESSAGE, via + "가 사건 살펴보기 트리다");
+        }
+        if (checks.isBriefingTree(execution)) {
+            return blocked(profileName, BRIEFING_MESSAGE, via + "가 아침 브리핑 트리다");
         }
         // 트리 루트로 본다. 사람이 없는 실행이 맡긴 하위 실행과 그 결과를 전하는 turn 도 여기서 막힌다.
         if (IMAGE_TOOL.equals(hermesTool) && owners.unattendedTree(execution)) {
