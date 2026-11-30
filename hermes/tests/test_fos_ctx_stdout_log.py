@@ -54,6 +54,8 @@ class StdoutLogPolicyTest(unittest.TestCase):
         self.emit("agent.turn_context", logging.INFO, "conversation turn: msg='비밀 이야기'", "/h/profiles/bob")
         self.emit("hermes_agent.agent.tool_executor", logging.INFO, "tool x failed: 결과", "/h/profiles/bob")
         self.emit("hermes_plugins.web__exa.provider", logging.INFO, "Exa search: '검색어'", "/h/profiles/bob")
+        self.emit("tools.web_tools", logging.INFO, "Web search via exa: '검색어'", "/h/profiles/bob")
+        self.emit("tools.web_result_cache", logging.INFO, "web_extract cache hit: 주소", "/h/profiles/bob")
         self.emit("agent.turn_context", logging.WARNING, "turn warning", "/h/profiles/bob")
         self.emit("agent.turn_contextual", logging.INFO, "other logger", "/h/profiles/bob")
 

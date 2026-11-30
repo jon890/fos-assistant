@@ -30,6 +30,10 @@ QUIET_INFO_LOGGERS = (
     "tools.image_generation_tool",  # 그림 설명
     "tools.vision_tools",          # 사용자 질문
     "tools.mcp_tool_sampling",     # MCP 서버의 elicitation 글
+    "tools.web_tools",             # 웹 검색어(내장 web_search 도구)
+    "tools.web_tools_extract",     # 읽으려다 막힌 페이지 주소
+    "tools.web_result_cache",      # 캐시에 있던 검색어와 페이지 주소
+    "tools.website_policy",        # 정책으로 막은 페이지 주소
     "plugins.web",                 # 웹 검색어. 모듈 이름으로 import 한 길
     "hermes_plugins.web",          # 웹 검색어. 디렉터리 plugin 으로 적재한 길(hermes_plugins.web__<제공자>)
     "hermes_state",                # 대화 검색어(hermes_state_search.py 가 이 이름을 쓴다)
