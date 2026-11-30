@@ -14,17 +14,19 @@ import org.slf4j.MDC;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class CallerLogContext {
 
-    /** 지금 스레드의 MDC 를 떠 두고, {@code task} 가 도는 동안만 그 값을 둔다. 끝나면 돌던 스레드의 원래 값으로 되돌린다. */
+    /**
+     * 지금 스레드의 MDC 를 떠 두고, {@code task} 가 도는 동안 그 값을 둔다. 정상으로 끝나면 돌던 스레드의 원래 값으로 되돌린다.
+     *
+     * <p>예외로 끝나면 되돌리지 않는다. 그 스레드의 잡히지 않은 예외 처리기가 같은 스레드에서 돌며 맡긴 쪽의 맥락으로 실패 줄을
+     * 남기게 하려는 것이다. 띄운 가상 스레드는 다시 쓰지 않으므로 남은 값이 다른 작업에 새지 않는다.
+     */
     public static Runnable wrap(Runnable task) {
         Map<String, String> captured = MDC.getCopyOfContextMap();
         return () -> {
             Map<String, String> previous = MDC.getCopyOfContextMap();
             replace(captured);
-            try {
-                task.run();
-            } finally {
-                replace(previous);
-            }
+            task.run();
+            replace(previous);
         };
     }
 

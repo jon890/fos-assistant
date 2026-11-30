@@ -49,8 +49,9 @@ class VirtualThreadBackgroundTasksTest {
 
 
     @Test
-    @DisplayName("작업이 밖으로 던진 예외는 스레드 이름과 함께 ERROR 로 남는다")
-    void uncaughtFailureIsLoggedAsErrorWithThreadName() throws Exception {
+    @DisplayName("작업이 밖으로 던진 예외는 스레드 이름과 맡긴 쪽의 로그 맥락과 함께 ERROR 로 남는다")
+    void uncaughtFailureIsLoggedAsErrorWithThreadNameAndCallerContext() throws Exception {
+        MDC.put("request_id", "req-3");
         try (var logs = CapturedLogs.of(VirtualThreadBackgroundTasks.class)) {
             tasks.start("event-watch", () -> {
                 throw new IllegalStateException("boom");
@@ -62,6 +63,7 @@ class VirtualThreadBackgroundTasksTest {
                     assertThat(event.getFormattedMessage()).contains("thread=event-watch");
                     assertThat(event.getThrowableProxy().getClassName())
                         .isEqualTo(IllegalStateException.class.getName());
+                    assertThat(event.getMDCPropertyMap()).containsEntry("request_id", "req-3");
                 });
         }
     }
