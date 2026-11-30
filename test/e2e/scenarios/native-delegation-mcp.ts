@@ -9,7 +9,7 @@
  * test-support 가 이 에이전트를 보내는 사람의 기본 비서로 잠시 두므로 두 사람의 부모 turn 은 차례로 보내고 사이에 되돌린다.
  * 자식의 호출은 두 부모가 모두 끝난 뒤에 하므로 검사하려는 것은 그대로다.
  */
-import { call, expect, expectStatus, fail, seedConversation, step, usePrimaryTemporarily, type Context, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, fail, restorePrimaries, seedConversation, step, usePrimaryTemporarily, type Context, type Scenario } from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
 import { SUBAGENT_MEMORY_PROBE } from "../fake-hermes.ts";
 
@@ -155,9 +155,11 @@ export const nativeDelegationScenario: Scenario = {
       memoryIds.push({ token: context.tokens.kid, id: kidMemory.id });
 
       step("두 사용자의 부모 turn 이 끝나면 자식 session 이 각자의 루트 아래 등록돼 있다");
-      // 기본 비서를 되돌리면 잠시 둔 기본 비서의 기본 대화가 접혀 같은 대화의 다음 turn 을 보낼 수 없다. 되돌리기는 러너가 시나리오 끝에 한다.
-      const dadTurn = await send(context, context.tokens.dad, { text: SUBAGENT_MEMORY_PROBE }, "아빠 하위 에이전트 검사 대화");
+      // 한 profile 은 한 사람만 기본 비서로 둘 수 있어 아이 turn 뒤 되돌린다. 되돌리면 잠시 둔 기본 비서의 기본 대화가 접히므로
+      // 같은 대화의 다음 turn 을 보낼 아빠는 뒤에 보내고 되돌리지 않는다. 마지막 되돌리기는 러너가 시나리오 끝에 한다.
       const kidTurn = await send(context, context.tokens.kid, { text: SUBAGENT_MEMORY_PROBE }, "아이 하위 에이전트 검사 대화");
+      await restorePrimaries(context);
+      const dadTurn = await send(context, context.tokens.dad, { text: SUBAGENT_MEMORY_PROBE }, "아빠 하위 에이전트 검사 대화");
       const dadChild = childOf(dadTurn, "아빠");
       const kidChild = childOf(kidTurn, "아이");
       const registrations = context.hermes.subagentRegistrations();
