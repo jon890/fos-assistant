@@ -36,6 +36,8 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
     public final List<String> sent = new CopyOnWriteArrayList<>();
     /** 넣은 글이다. */
     public final List<String> inserted = new CopyOnWriteArrayList<>();
+    /** 요소 하나를 다루는 식에 넣은 명령(JSON 글)이다. */
+    public final List<String> commands = new CopyOnWriteArrayList<>();
     /** 읽기 식의 {@code Runtime.evaluate} 답(JSON 글)이다. */
     public volatile String pageRead;
 
@@ -76,6 +78,10 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
             @Override
             public CompletableFuture<JsonNode> send(String method, Map<String, Object> params) {
                 sent.add(method);
+                String expression = String.valueOf(params.get("expression"));
+                if ("Runtime.evaluate".equals(method) && expression.contains("\"op\":")) {
+                    commands.add(expression.substring(expression.lastIndexOf("})(") + 3));
+                }
                 String answer = switch (method) {
                     case "Page.getFrameTree" -> "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}";
                     case "Page.createIsolatedWorld" -> "{\"executionContextId\":7}";
@@ -112,6 +118,7 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
         created.clear();
         sent.clear();
         inserted.clear();
+        commands.clear();
         pageRead = null;
     }
 }

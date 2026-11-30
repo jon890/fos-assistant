@@ -28,6 +28,7 @@ import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -71,6 +72,12 @@ import tools.jackson.databind.node.ObjectNode;
 class McpBrowserTabToolsTest {
     private static final String PROFILE = "mcp-browser-tabs";
     private static final String TITLE_OF_CHAT = "브라우저 탭 대화";
+    /** 구매 단추가 있는 상품 화면이다. */
+    private static final String PRODUCT = """
+        {"result":{"value":{"url":"https://mail.example.com/inbox","title":"상품","text":"구매하기 장바구니","elements":[
+        {"ref":"e1","kind":"link","label":"홈"},
+        {"ref":"e2","kind":"button","label":"장바구니"},
+        {"ref":"e3","kind":"link","label":"구매하기","human_only":true,"reason":"payment"}]}}}""";
 
     @LocalServerPort
     int port;
@@ -113,6 +120,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     FakeCdpTargets cdp;
+
+    @Autowired
+    McpBrowserTabTools browserTools;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -422,6 +432,60 @@ class McpBrowserTabToolsTest {
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
             .isEqualTo(HandoffCloseResult.CONTINUE);
         assertThat(jdbc.queryForObject(unread, Integer.class, card.publicId())).isZero();
+    }
+
+
+    @Test
+    @DisplayName("구매 단추 하나만 눌러 달라고 하면 카드는 누를 단계 없이 멈출 곳만 보이고, 승인하면 그 단추를 누르지 않고 넘기기 카드를 띄운다")
+    void purchaseButtonEndsInHandoffCard() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = PRODUCT;
+
+        JsonNode requested = call("browser_page_act", act("TAB1", "e3", "click", null));
+
+        assertThat(isError(requested)).as(text(requested)).isFalse();
+        var view = actionService.listForConversation(current(dad), conversation.id()).getFirst();
+        assertThat(view.argsJson()).contains("「구매하기」 는 누르지 않고 멈춰서").doesNotContain("누르기");
+        ConnectorAction card = actions.findAll().getFirst();
+
+        var approved = actionService.approve(current(dad), card.publicId(), null, false);
+
+        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(cdp.commands).isEmpty();
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+    }
+
+
+    @Test
+    @DisplayName("일반 단추를 눌러 달라고 하면 승인 뒤 그 단추를 누르고 넘기기 카드는 띄우지 않는다")
+    void plainButtonIsClicked() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = PRODUCT;
+
+        JsonNode requested = call("browser_page_act", act("TAB1", "e2", "click", null));
+
+        assertThat(isError(requested)).as(text(requested)).isFalse();
+        ConnectorAction card = actions.findAll().getFirst();
+        var approved = actionService.approve(current(dad), card.publicId(), null, false);
+
+        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(cdp.commands).singleElement().asString().contains("\"ref\":\"e2\"", "\"op\":\"click\"", "\"label\":\"장바구니\"");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("읽기와 화면 조작의 도구 설명은 사람 몫 단추를 글 안내 대신 그 단추 앞에서 멈추는 카드로 넘기라고 이끈다")
+    void descriptionsLeadHumanStepToCard() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = PRODUCT;
+
+        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("직접 눌러 달라는 글로만", "browser_page_act", "\"human_only\":true");
+        assertThat(browserTools.definitions()).filteredOn(tool -> McpBrowserTabTools.ACT.equals(tool.get("name"))).singleElement()
+            .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("그 단추 하나만이어도 된다", "직접 눌러 달라는 글로만"));
     }
 
 
