@@ -45,6 +45,10 @@ class ProactiveCheckLimits {
     void started(Long executionId, String hermesRootSessionId) {
         check.attachRoot(executionId, hermesRootSessionId);
         deps.checks().save(check);
+        // 아침 브리핑은 시간 상한을 받지 않는다. 사람이 없는 실행의 Hermes 시간 한도만 걸린다(ADR-20261130 / morning-briefing).
+        if (!check.trigger().limited()) {
+            return;
+        }
         Thread timer = deps.backgroundTasks()
             .unstarted("proactive-check-time-limit-" + executionId, () -> awaitTimeLimit(executionId));
         synchronized (limitLock) {
@@ -57,9 +61,9 @@ class ProactiveCheckLimits {
     }
 
 
-    /** 스트림을 읽는 스레드에서 불린다. 센 값이 {@code max-tool-calls} 를 넘는 첫 순간 멈춘다. */
+    /** 스트림을 읽는 스레드에서 불린다. 센 값이 {@code max-tool-calls} 를 넘는 첫 순간 멈춘다. 아침 브리핑은 세기만 한다. */
     void toolStarted(Long executionId) {
-        if (toolCalls.incrementAndGet() > deps.properties().current().maxToolCalls()) {
+        if (toolCalls.incrementAndGet() > deps.properties().current().maxToolCalls() && check.trigger().limited()) {
             limitReached(TOOL_LIMIT, executionId);
         }
     }

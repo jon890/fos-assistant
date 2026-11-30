@@ -130,6 +130,15 @@ public class ProactiveCheck {
     }
 
 
+    /**
+     * 서비스 데이터를 바로 바꾸는 Control Plane 도구(예약 작업, 할 일 끝내기)를 받는가. 쓰기 도구를 허용한 살펴보기만 받는다. 아침 브리핑은 쓰기를
+     * 승인 카드로만 보내므로 받지 않는다(spec single-chat-ui REQ12).
+     */
+    public boolean directWritesAllowed() {
+        return writesAllowed && trigger != CheckTrigger.BRIEFING;
+    }
+
+
     /** @param writesAllowed 시작하는 지금 그 에이전트의 「먼저 살펴보기에 쓰기 도구 허용」 값 */
     public static ProactiveCheck started(
         Long userId, Long agentId, Long conversationId, CheckTrigger trigger, boolean writesAllowed, Instant now) {

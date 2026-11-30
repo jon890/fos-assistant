@@ -83,6 +83,7 @@ public class TaskRunStarter {
     private final ProactiveScheduleService schedules;
     private final ProactiveCheckService proactiveChecks;
     private final ProactiveCheckRepository checks;
+    private final BriefingTargets briefings;
     private final TaskProperties properties;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -123,6 +124,12 @@ public class TaskRunStarter {
         }
         if (prepared.kind() == TaskKind.CHECK) {
             return startCheck(runId, prepared, now);
+        }
+        if (prepared.kind() == TaskKind.BRIEFING) {
+            return briefings.start(prepared.owner(),
+                (checkId, conversationId) -> Boolean.TRUE.equals(
+                    transactions.execute(status -> markCheckRunning(runId, checkId, conversationId, now))),
+                reason -> skipCheck(runId, reason, now));
         }
         TurnHandle handle;
         try {
@@ -183,16 +190,21 @@ public class TaskRunStarter {
         AppUser user = found.get();
         CurrentUser owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         // 깨우기 작업은 그 작업의 에이전트로, 예약 작업은 기본 대화의 에이전트(기본 비서)로 돈다. 전문 에이전트로 만든 작업도 같다.
-        Optional<Conversation> room = task.kind() == TaskKind.CHECK ? Optional.empty() : roomOf(owner);
+        // 아침 브리핑은 발화 때 기본 비서를 다시 찾는다(BriefingTargets).
+        boolean briefing = task.kind() == TaskKind.BRIEFING;
+        Optional<Conversation> room = task.kind() == TaskKind.TURN ? roomOf(owner) : Optional.empty();
         Long agentId = task.kind() == TaskKind.CHECK ? task.agentId() : room.map(Conversation::agentId).orElse(null);
-        Optional<Agent> agent = usableAgent(owner, agentId);
-        if (agent.isEmpty()) {
+        Optional<Agent> agent = briefing ? Optional.empty() : usableAgent(owner, agentId);
+        if (!briefing && agent.isEmpty()) {
             skip(task, run, TaskRunReason.AGENT_UNAVAILABLE, now);
             return null;
         }
         if (!now.isBefore(run.createdAt().plus(properties.startTimeout()))) {
             skip(task, run, TaskRunReason.BUSY, now);
             return null;
+        }
+        if (briefing) {
+            return new Prepared(owner, null, task.kind(), null, task.title(), null, task.modelTier());
         }
         Long conversationId = room.map(conversation -> conversationFor(run, conversation)).orElse(null);
         return new Prepared(

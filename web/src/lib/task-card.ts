@@ -3,6 +3,7 @@
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
 import type { AgentLabel } from "./delegation.ts";
+import { isConversationId } from "./conversation-id.ts";
 import { toolLabel, type ConnectorToolName } from "./tool-label.ts";
 
 export type TaskCardState =
@@ -50,6 +51,16 @@ export type TaskCards = {
   cards: TaskCard[];
   /** 아직 카드가 아닌 맡김이 카드가 될 가장 이른 시각이다. 화면이 이때 다시 읽는다 */
   recheckAt: string | null;
+  /** 기본 대화를 물었을 때만 차는 다른 대화의 기다리는 것이다(single-chat-ui design 「위 막대 한 줄(PR1)」) */
+  elsewhere: ElsewhereWaiting[];
+};
+
+/** 다른 대화 하나에서 사람을 기다리는 승인과 넘기기의 수다. 제목은 모델이 지은 글일 수 있어 평문으로만 그린다 */
+export type ElsewhereWaiting = {
+  conversationId: string;
+  title: string;
+  approvals: number;
+  handoffs: number;
 };
 
 /** 「맡긴 일 N건」 에 세는 카드인가. 끝난 카드는 한 줄로 접혀 수에서 빠진다(spec DECISION5) */
@@ -182,6 +193,32 @@ export function safeTaskCards(value: unknown): TaskCards {
       .map(safeTaskCard)
       .filter((card): card is TaskCard => card !== null),
     recheckAt: typeof row.recheckAt === "string" ? row.recheckAt : null,
+    elsewhere: (Array.isArray(row.elsewhere) ? row.elsewhere : [])
+      .map(safeElsewhere)
+      .filter((line): line is ElsewhereWaiting => line !== null),
+  };
+}
+
+function safeElsewhere(value: unknown): ElsewhereWaiting | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { conversationId, title, approvals, handoffs } = value as Record<
+    string,
+    unknown
+  >;
+  const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
+  if (
+    typeof conversationId !== "string" ||
+    !isConversationId(conversationId) ||
+    typeof title !== "string" ||
+    !count(approvals) ||
+    !count(handoffs)
+  )
+    return null;
+  return {
+    conversationId,
+    title,
+    approvals: approvals as number,
+    handoffs: handoffs as number,
   };
 }
 

@@ -128,8 +128,8 @@ class ChatTurnRunner {
             // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261007 / memory-remember)
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, TurnIntent.scope(intent));
-            // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions)
-            if (!proactiveCheck) {
+            // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
+            if (!proactiveCheck || ((TurnIntent.ProactiveCheck)intent).check().delegates()) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id());
             }
             ExecutionContextSnapshot snapshot = new ExecutionContextSnapshot(
@@ -292,13 +292,14 @@ class ChatTurnRunner {
 
 
     /**
-     * 대화방의 요약 단락이다. 사용자가 보낸 turn 과 예약 turn 은 날짜를 넘었으면 먼저 요약하고 새 session 으로 바꾼다. 예약 turn 이
-     * 그날 session 의 첫 성공이어도 요약이 Hermes 에 들어가게 단락도 붙인다(single-chat-ui 설계 DECISION6). 다시 만들기는 판정하지
-     * 않고 요약만 붙인다. 그 밖의 turn 과 대화방이 아닌 대화는 빈 글이다.
+     * 대화방의 요약 단락이다. 사용자가 보낸 turn 과 예약 turn, 아침 브리핑은 날짜를 넘었으면 먼저 요약하고 새 session 으로 바꾼다.
+     * 예약 turn 이나 브리핑이 그날 session 의 첫 성공이어도 요약이 Hermes 에 들어가게 단락도 붙인다(single-chat-ui 설계 DECISION6).
+     * 다시 만들기는 판정하지 않고 요약만 붙인다. 그 밖의 turn 과 대화방이 아닌 대화는 빈 글이다.
      */
     private String roomLead(CurrentUser user, Routed routed, TurnIntent intent) {
         Conversation conversation = routed.conversation();
-        boolean rolls = intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Scheduled;
+        boolean briefing = intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().rollsRoom();
+        boolean rolls = intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Scheduled || briefing;
         if (!rolls && !(intent instanceof TurnIntent.Regenerate)) {
             return "";
         }

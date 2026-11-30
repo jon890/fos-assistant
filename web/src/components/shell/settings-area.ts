@@ -6,6 +6,7 @@ import {
   Globe,
   Plug,
   ShieldQuestion,
+  Sunrise,
   type LucideIcon,
 } from "lucide-react";
 
@@ -21,7 +22,10 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { label: "비서", links: [{ href: "/agents", label: "에이전트", icon: Bot }] },
   {
     label: "알림",
-    links: [{ href: "/settings/notifications", label: "알림", icon: Bell }],
+    links: [
+      { href: "/settings/notifications", label: "알림", icon: Bell },
+      { href: "/settings/briefing", label: "아침 브리핑", icon: Sunrise },
+    ],
   },
   {
     label: "연결",

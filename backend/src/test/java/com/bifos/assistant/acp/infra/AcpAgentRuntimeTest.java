@@ -315,7 +315,7 @@ class AcpAgentRuntimeTest {
         runtime = new ZeroclawAgentRuntime(
             new AcpProperties(
                 true, Duration.ofMillis(200), null, null,
-                Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(List.of("fake"), "/work", null, null, false))),
+                Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(List.of("fake"), "/work", null, null, false, null))),
             agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
         agent.silentOnStart(true);
 
@@ -363,7 +363,7 @@ class AcpAgentRuntimeTest {
         runtime = new ZeroclawAgentRuntime(
             new AcpProperties(
                 true, null, null, null,
-                Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(List.of("fake"), "/work", " ", null, false))),
+                Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(List.of("fake"), "/work", " ", null, false, null))),
             agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
 
         assertThat(run(command(DAD, "질문", null, null)).runtime()).isEqualTo(new SessionRuntime("unknown", "unknown"));
@@ -445,7 +445,7 @@ class AcpAgentRuntimeTest {
             new AcpProperties(
                 true, Duration.ofSeconds(5), runTimeout, runTimeout,
                 Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(
-                    List.of("fake"), "/work/{unit}", "test-model", "test-provider", imageAsResource))),
+                    List.of("fake"), "/work/{unit}", "test-model", "test-provider", imageAsResource, null))),
             agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
     }
 }

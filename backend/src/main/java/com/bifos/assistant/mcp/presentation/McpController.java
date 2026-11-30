@@ -254,7 +254,7 @@ public class McpController {
      */
     private boolean writeAllowedInCheck(String toolName, ProactiveCheck check, McpCaller caller, JsonNode arguments) {
         if (CHECK_TREE_DIRECT_TOOLS.contains(toolName)) {
-            return check.writesAllowed();
+            return check.directWritesAllowed();
         }
         if (!CHECK_TREE_WRITE_TOOLS.contains(toolName) || !check.writesAllowed()) {
             return false;
