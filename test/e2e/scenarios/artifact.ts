@@ -109,7 +109,7 @@ export const artifactScenario: Scenario = {
         answer.artifacts[0]?.path === "초안/index.html" &&
         answer.artifacts[0].byteSize > 0 &&
         !answer.artifacts[0].deleted,
-      `답에 묶인 결과물이 다르다: ${JSON.stringify(answer?.artifacts)}, Hermes 가 받은 입력의 끝: ${JSON.stringify(input.slice(-400))}`,
+      `답에 묶인 결과물이 다르다: ${JSON.stringify(answer?.artifacts)}`,
     );
     expect(
       messages.filter((message) => message.role === "USER").every((message) => message.artifacts.length === 0),
