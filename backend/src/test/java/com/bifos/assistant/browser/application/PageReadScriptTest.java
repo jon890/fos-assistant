@@ -21,7 +21,8 @@ class PageReadScriptTest {
         assertThat(PageReadScript.EXPRESSION)
             .doesNotContain("__MAX_")
             .contains("const MAX_TEXT = " + PageReadScript.MAX_TEXT + ";")
-            .contains("const MAX_ELEMENTS = " + PageReadScript.MAX_ELEMENTS + ";");
+            .contains("const MAX_ELEMENTS = " + PageReadScript.MAX_ELEMENTS + ";")
+            .contains("const MAX_HUMAN_EXTRA = " + PageReadScript.MAX_HUMAN_EXTRA + ";");
     }
 
 
@@ -107,6 +108,29 @@ class PageReadScriptTest {
         assertThat(read.elements()).extracting(element -> element.get("human_only")).containsExactly(true, true, null);
         assertThat(read.elements().get(0)).containsEntry("reason", "blocked").doesNotContainKey("href");
         assertThat(read.elements().get(2)).doesNotContainKey("href");
+    }
+
+
+    @Test
+    @DisplayName("요소가 상한을 넘으면 뒤쪽 요소는 버리되 사람만 할 요소는 정한 수까지 더 받는다")
+    void keepsHumanOnlyPastLimit() {
+        StringBuilder rows = new StringBuilder();
+        for (int i = 1; i <= PageReadScript.MAX_ELEMENTS + 1; i++) {
+            rows.append("{\"ref\":\"e").append(i).append("\",\"kind\":\"link\",\"label\":\"메뉴 ").append(i).append("\"},");
+        }
+        for (int i = 0; i < PageReadScript.MAX_HUMAN_EXTRA + 1; i++) {
+            rows.append("{\"ref\":\"e").append(500 + i).append("\",\"kind\":\"button\",\"label\":\"구매하기\",\"human_only\":true,\"reason\":\"payment\"},");
+        }
+        rows.append("{\"ref\":\"e900\",\"kind\":\"button\",\"label\":\"장바구니\"}");
+        PageRead read = read("{\"result\":{\"value\":{\"elements_truncated\":true,\"elements\":[" + rows + "]}}}");
+
+        assertThat(read.elements()).hasSize(PageReadScript.MAX_ELEMENTS + PageReadScript.MAX_HUMAN_EXTRA);
+        assertThat(read.element("e151")).isEmpty();
+        assertThat(read.element("e900")).isEmpty();
+        assertThat(read.element("e500")).hasValueSatisfying(element -> assertThat(element).containsEntry("human_only", true)
+            .containsEntry("reason", "payment"));
+        assertThat(read.element("e" + (500 + PageReadScript.MAX_HUMAN_EXTRA))).isEmpty();
+        assertThat(read.elementsTruncated()).isTrue();
     }
 
 

@@ -28,6 +28,11 @@ final class PageReadScript {
     static final int MAX_TEXT = 20_000;
     /** 모델에 줄 요소 수의 상한이다. */
     static final int MAX_ELEMENTS = 150;
+    /**
+     * 요소가 상한을 넘은 화면에서 더 넣을 사람만 할 요소 수의 상한이다. 구매·결제 단추가 긴 메뉴 뒤에 있어도 넘기기 카드를 띄울 수 있게 한다(「PR3 사람 몫
+     * 자동 멈춤」).
+     */
+    static final int MAX_HUMAN_EXTRA = 30;
     private static final int MAX_LABEL = 80;
     private static final int MAX_TITLE = 300;
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
@@ -48,7 +53,8 @@ final class PageReadScript {
             }
             return new String(in.readAllBytes(), StandardCharsets.UTF_8)
                 .replace("__MAX_TEXT__", String.valueOf(MAX_TEXT))
-                .replace("__MAX_ELEMENTS__", String.valueOf(MAX_ELEMENTS));
+                .replace("__MAX_ELEMENTS__", String.valueOf(MAX_ELEMENTS))
+                .replace("__MAX_HUMAN_EXTRA__", String.valueOf(MAX_HUMAN_EXTRA));
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
@@ -92,11 +98,19 @@ final class PageReadScript {
             return PageRead.failed(PageReadStatus.PAGE_CHANGED);
         }
         List<Map<String, Object>> elements = new ArrayList<>();
+        int extra = 0;
         for (JsonNode row : value.path("elements")) {
             String kind = row.path("kind").asString("");
             String ref = row.path("ref").asString("");
-            if (!KINDS.contains(kind) || !REF.matcher(ref).matches() || elements.size() >= MAX_ELEMENTS) {
+            if (!KINDS.contains(kind) || !REF.matcher(ref).matches()) {
                 continue;
+            }
+            if (elements.size() >= MAX_ELEMENTS) {
+                // 상한 뒤에는 사람만 할 요소만 정한 수까지 받는다
+                if (!row.path("human_only").asBoolean(false) || extra >= MAX_HUMAN_EXTRA) {
+                    continue;
+                }
+                extra++;
             }
             Map<String, Object> element = new LinkedHashMap<>();
             element.put("ref", ref);

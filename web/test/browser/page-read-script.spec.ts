@@ -12,7 +12,8 @@ const SOURCE = readFileSync(
   "utf8",
 )
   .replace("__MAX_TEXT__", "20000")
-  .replace("__MAX_ELEMENTS__", "150");
+  .replace("__MAX_ELEMENTS__", "150")
+  .replace("__MAX_HUMAN_EXTRA__", "30");
 
 const FORM = `
   <label for="name">이름</label><input id="name" type="text">
@@ -42,6 +43,29 @@ test("인증번호 칸과 결제 링크는 사람만 할 요소이고 편집기�
   expect(byLabel.get("본문")).toMatchObject({ kind: "editor" });
   expect(byLabel.get("이름")?.human_only).toBeUndefined();
   expect((byLabel.get("결제하기") as Row & { href?: string }).href).toMatch(/#pay$/);
+});
+
+test("요소가 상한을 넘어도 뒤쪽의 구매 단추는 보이는 차례의 번호로 남고, 일반 요소는 빠지며 명령은 앞쪽 요소를 그대로 누른다", async ({ page }) => {
+  const menu = Array.from({ length: 200 }, (_, i) => `<a href="#m${i + 1}">메뉴 ${i + 1}</a>`).join("");
+  await page.setContent(`${menu}<button type="button">장바구니</button><a href="#buy">구매하기</a>`);
+  await page.evaluate(() => {
+    (window as unknown as { clicked: string[] }).clicked = [];
+    for (const el of document.querySelectorAll("a, button"))
+      el.addEventListener("click", (event) => {
+        event.preventDefault();
+        (window as unknown as { clicked: string[] }).clicked.push(el.textContent ?? "");
+      });
+  });
+  const value = (await page.evaluate(read())) as { elements: Row[]; elements_truncated: boolean };
+
+  expect(value.elements_truncated).toBe(true);
+  expect(value.elements).toHaveLength(151);
+  expect(value.elements[149]).toMatchObject({ ref: "e150", label: "메뉴 150" });
+  expect(value.elements[150]).toMatchObject({ ref: "e202", kind: "link", label: "구매하기", human_only: true, reason: "payment" });
+  expect(value.elements.find((row) => row.label === "장바구니")).toBeUndefined();
+  expect(await page.evaluate(command("e202", "click", "link", "구매하기"))).toMatchObject({ ok: false });
+  expect(await page.evaluate(command("e3", "click", "link", "메뉴 3"))).toMatchObject({ ok: true });
+  expect(await page.evaluate(() => (window as unknown as { clicked: string[] }).clicked)).toEqual(["메뉴 3"]);
 });
 
 test("양식을 제출하는 단추는 이름과 관계없이 사람만 할 요소다", async ({ page }) => {
