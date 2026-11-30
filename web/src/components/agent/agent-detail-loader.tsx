@@ -136,6 +136,9 @@ export async function loadAgentDetail(
     : undefined;
   const canManageAccess = listed?.editable === true || adminAgent !== undefined;
   const primary = listed?.primary === true;
+  // 관리자 목록은 남의 비공개 에이전트에도 이 표시를 준다. 일반 목록에 없는 에이전트도 관리자 영역에서 알아보게 둘 다 본다.
+  const connectorRemoved =
+    listed?.connectorRemoved === true || adminAgent?.connectorRemoved === true;
   const listHref = admin ? "/admin/agents" : "/agents";
   // 관리자 목록의 줄이 남의 비공개 에이전트에도 있으므로 먼저 본다. 할 수 있는 일은 일반 목록에만 있다.
   const introductionSource = adminAgent ?? listed;
@@ -168,6 +171,7 @@ export async function loadAgentDetail(
           listHref={listHref}
           admin={admin}
           introduction={introduction}
+          connectorRemoved={connectorRemoved}
         />
       );
     }
@@ -215,6 +219,7 @@ export async function loadAgentDetail(
       listHref={listHref}
       admin={admin}
       introduction={introduction}
+      connectorRemoved={connectorRemoved}
     />
   );
 }

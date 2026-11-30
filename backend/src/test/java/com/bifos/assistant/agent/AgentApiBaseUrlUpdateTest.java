@@ -1,5 +1,6 @@
 package com.bifos.assistant.agent;
 
+import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentRuntimeSetting;
 import com.bifos.assistant.quality.application.EvaluationUserService;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -86,7 +87,8 @@ class AgentApiBaseUrlUpdateTest {
             mock(AgentConnectorBindings.class),
             new AgentRuntimeSetting(new AgentRuntimes(List.of())),
             mock(EvaluationUserService.class)),
-        currentUser);
+        currentUser,
+        mock(AgentCapabilitiesReader.class));
 
     private Agent agent;
 

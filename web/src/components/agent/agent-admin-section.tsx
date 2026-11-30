@@ -9,7 +9,11 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Notice } from "@/components/ui/notice";
 import { Switch } from "@/components/ui/switch";
 import { describeAdminError } from "@/components/error-message";
-import { runtimeLabel, type AdminAgent } from "@/lib/agent";
+import {
+  CONNECTOR_REMOVED_NOTICE,
+  runtimeLabel,
+  type AdminAgent,
+} from "@/lib/agent";
 import { updateAdminAgent } from "@/lib/agent-api";
 
 type AgentAction = "enabled" | "address" | "writes" | "runtime";
@@ -106,6 +110,10 @@ export function AgentAdminSection({
           <Badge variant={agent.enabled ? "success" : "warning"}>
             {agent.enabled ? "사용 중" : "꺼짐"}
           </Badge>
+          {/* 수정 응답은 이 표시를 채우지 않으므로 처음 읽은 목록 값을 쓴다. */}
+          {initialAgent.connectorRemoved ? (
+            <Badge variant="warning">{CONNECTOR_REMOVED_NOTICE}</Badge>
+          ) : null}
         </div>
       </div>
       {error ? (

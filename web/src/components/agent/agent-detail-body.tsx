@@ -19,6 +19,7 @@ import {
   type AgentIntroductionValue,
 } from "./agent-introduction-section";
 import {
+  CONNECTOR_REMOVED_NOTICE,
   GROUP_VISIBILITY,
   HERMES_RUNTIME,
   runtimeLabel,
@@ -61,6 +62,8 @@ type Props = {
   admin: boolean;
   /** 「소개」 절의 처음 값이다. 목록에서 찾지 못하면 없고 절을 그리지 않는다. */
   introduction?: AgentIntroductionValue;
+  /** 붙은 플러그인이 모두 없어져 이 에이전트를 쓸 수 없으면 참이다. 맨 위에 안내를 보인다. */
+  connectorRemoved?: boolean;
 };
 
 type ErrorPayload = { code: string; message: string };
@@ -104,6 +107,7 @@ export function AgentDetailBody({
   listHref,
   admin,
   introduction,
+  connectorRemoved = false,
 }: Props) {
   const [visibility, setVisibility] = useState(initialVisibility);
   // 「소개」 절에서 이름을 바꾸면 제목도 함께 바꾼다.
@@ -143,6 +147,14 @@ export function AgentDetailBody({
           이 에이전트는 {runtimeLabel(runtime)} 에서 돌아요. 성격, 연결, 도구,
           스킬은 Hermes 에서만 쓰여 지금은 실행에 들어가지 않아요. 런타임을
           Hermes 로 되돌리면 다시 쓰여요.
+        </Notice>
+      ) : null}
+      {connectorRemoved ? (
+        <Notice variant="warning" className="mb-8">
+          {CONNECTOR_REMOVED_NOTICE}. 지난 대화는 그대로 볼 수 있어요.
+          {canManageAccess && !primary
+            ? " 필요 없으면 아래 「공개와 삭제」 에서 지워 주세요."
+            : null}
         </Notice>
       ) : null}
       {persona === null ? (

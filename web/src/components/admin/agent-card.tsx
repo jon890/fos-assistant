@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { PRIVATE_VISIBILITY, type AdminAgent } from "@/lib/agent";
+import {
+  CONNECTOR_REMOVED_NOTICE,
+  PRIVATE_VISIBILITY,
+  type AdminAgent,
+} from "@/lib/agent";
 
 type Props = {
   agent: AdminAgent;
@@ -23,6 +27,9 @@ export function AgentCard({ agent, currentUserId }: Props) {
           <Badge variant={agent.enabled ? "success" : "warning"}>
             {agent.enabled ? "사용 중" : "꺼짐"}
           </Badge>
+          {agent.connectorRemoved ? (
+            <Badge variant="warning">{CONNECTOR_REMOVED_NOTICE}</Badge>
+          ) : null}
         </div>
       </div>
       <Link

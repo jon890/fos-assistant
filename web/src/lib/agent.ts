@@ -19,6 +19,8 @@ export type AdminAgent = {
   runtime: string;
   /** 관리 화면이 이 에이전트에서 고르게 할 런타임. Hermes 와 지금 런타임은 늘 든다 */
   runtimeChoices: string[];
+  /** 붙은 플러그인이 모두 없어져 쓸 수 없다. 목록에서만 온다. 옛 응답에는 없을 수 있다 */
+  connectorRemoved?: boolean;
 };
 
 /** 기본 런타임이다. 플러그인, 스킬, 도구, 성격은 이 런타임에서만 쓴다(런타임 추상화 스펙 DECISION9). */
@@ -63,7 +65,15 @@ export type AgentView = {
   capabilities?: AgentCapabilities;
   /** 이 에이전트의 대화에서 모델을 고를 수 있다. 거짓이면 입력창이 모델 단계 단추를 감춘다. 옛 응답에는 없을 수 있다 */
   modelSelectable?: boolean;
+  /**
+   * 붙은 플러그인이 모두 없어져 쓸 수 없다. 목록은 까닭을 보이고 연결을 붙일 후보에서 뺀다.
+   * 플러그인이 다시 들어오면 거짓으로 돌아온다(docs/features/agent-team.md 「플러그인이 없어진 에이전트」). 옛 응답에는 없을 수 있다
+   */
+  connectorRemoved?: boolean;
 };
+
+/** 플러그인이 없어진 에이전트에 보이는 안내다. 목록과 상세, 관리자 화면이 같은 글을 쓴다. */
+export const CONNECTOR_REMOVED_NOTICE = "플러그인이 없어져 쓸 수 없어요";
 
 /** 한 에이전트의 성격이다. 본문은 데이터베이스가 아니라 Hermes 의 `SOUL.md` 가 갖는다 */
 export type PersonaView = {

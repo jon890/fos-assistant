@@ -1,5 +1,6 @@
 package com.bifos.assistant.agent;
 
+import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentRuntimeSetting;
 import com.bifos.assistant.quality.application.EvaluationUserService;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -76,7 +77,8 @@ class AgentProactiveCheckWritesAdminTest {
             mock(AgentConnectorBindings.class),
             new AgentRuntimeSetting(new AgentRuntimes(List.of())),
             mock(EvaluationUserService.class)),
-        new CurrentUserProvider()))
+        new CurrentUserProvider(),
+        mock(AgentCapabilitiesReader.class)))
         .setControllerAdvice(new GlobalExceptionHandler())
         .build();
 

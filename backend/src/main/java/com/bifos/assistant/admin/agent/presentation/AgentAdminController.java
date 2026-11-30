@@ -6,6 +6,7 @@ import com.bifos.assistant.admin.agent.application.dto.AgentUpdateCommand;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.AdminAgentView;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.CreateAgentRequest;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.UpdateAgentRequest;
+import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import jakarta.validation.Valid;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AgentAdminController {
     private final AgentAdminService adminAgents;
     private final CurrentUserProvider currentUser;
+    private final AgentCapabilitiesReader capabilitiesReader;
 
 
     @PostMapping
@@ -42,10 +44,12 @@ public class AgentAdminController {
     }
 
 
+    /** 관리 목록이다. 플러그인이 없어져 쓸 수 없는 에이전트를 관리자가 알아보고 지우게 그 표시를 함께 준다. */
     @GetMapping
     public List<AdminAgentView> list() {
         CurrentUser admin = currentUser.requireAdmin();
-        return AdminAgentView.fromAll(adminAgents.list(), adminAgents.runtimeChoices(admin));
+        var listed = adminAgents.list();
+        return AdminAgentView.list(listed, capabilitiesReader.read(listed), adminAgents.runtimeChoices(admin));
     }
 
 
