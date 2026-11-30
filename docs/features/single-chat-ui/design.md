@@ -364,7 +364,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 - 브리핑 답은 이미 기본 대화에 있으므로 살펴보기 답의 옮긴 줄(「사람이 없을 때 생긴 결과의 자리」)을 쓰지 않는다. `MORNING_BRIEFING` 도 기본 대화의 알림 줄을 적지 않는다(`RoomNotices` 의 이미 보이는 알림 종류)
 
 **기억 판정.** 바로 저장 판정의 조건 5(「그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행이 없다」)가 브리핑 루트 실행을 세지 않는다. `mcp` 의 `McpMemoryRemember` 가 질문 없는 루트 실행 번호들을 받아 `ProactiveCheckGuard` 로 브리핑 루트(`proactive_check.trigger_type = BRIEFING` 의 `root_execution_id`)를, port `UnaskedRootRuns` 로 예약 turn(DECISION26)을 빼낸다. 남은 번호가 있을 때만 조건 5 에 걸린다. `TurnQuestions` 와 `usage` 의 질의는 `proactive_check` 를 읽지 않는다. 맡긴 결과를 전하는 자동 turn 은 그대로 센다(「사람이 없을 때 생긴 결과의 자리」 의 「기억 판정」).
-조건 4(그 대화의 바깥 도구 사건)는 브리핑을 빼지 않는다. 브리핑 트리가 맡긴 실행으로 메일이나 일정을 읽었으면 그 사건이 조건 4 에 걸려 그날 기억은 지금처럼 제안 카드로 남는다(DECISION13). 기본 대화에서는 조건 4 가 지금 Hermes session 의 첫 루트 실행 시각(`RoomContext.sessionStartedAt`) 뒤에 시작한 실행의 사건과 그 뒤 답장으로 집은 옮긴 줄만 본다(`ExecutionEventRepository.existsOutsideToolStartInConversationSince`). 날이 바뀌어 새 session 이 되면 어제 읽은 글은 Hermes 이력으로 이어지지 않기 때문이다. 사람이 「메일 읽어 줘」 한 날도 같다(사용자 2026-11-30). 그 밖의 대화는 지금처럼 대화 전체를 본다.
+조건 4(그 대화의 바깥 도구 사건)는 브리핑을 빼지 않는다. 브리핑 트리가 맡긴 실행으로 메일이나 일정을 읽었으면 그 사건이 조건 4 에 걸려 그날 기억은 지금처럼 제안 카드로 남는다(DECISION13). 기본 대화에서는 조건 4 가 지금 Hermes session 의 시작 시각(`RoomContext.sessionStartedAt`, 첫 루트 실행과 그 실행이 이은 첫 질문 가운데 이른 것. 질문이 실행보다 먼저 저장된다) 뒤에 시작한 실행의 사건과 그 뒤 답장으로 집은 옮긴 줄만 본다(`ExecutionEventRepository.existsOutsideToolStartInConversationSince`). 날이 바뀌어 새 session 이 되면 어제 읽은 글은 Hermes 이력으로 이어지지 않기 때문이다. 사람이 「메일 읽어 줘」 한 날도 같다(사용자 2026-11-30). 그 밖의 대화는 지금처럼 대화 전체를 본다.
 브리핑 turn 안에서 부른 `memory_remember` 는 조건 2(사람이 보낸 turn)로 늘 제안이다. 바뀌지 않는다.
 
 ### 바뀌는 저장
