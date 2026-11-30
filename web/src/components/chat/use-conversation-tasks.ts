@@ -12,11 +12,16 @@ import { readTasks } from "@/lib/handoff-api";
 import {
   taskActive,
   withStopped,
+  type ElsewhereWaiting,
   type TaskCard,
   type TaskStop,
 } from "@/lib/task-card";
 
-type Loaded = { conversationId: string; cards: TaskCard[] };
+type Loaded = {
+  conversationId: string;
+  cards: TaskCard[];
+  elsewhere: ElsewhereWaiting[];
+};
 
 /**
  * 대화의 맡긴 일 카드를 읽는다. 상태 모델은 `docs/features/mobile-default-chat/design.md` 의 「맡긴 일 카드의 상태 모델」 이 갖는다.
@@ -65,7 +70,11 @@ export function useConversationTasks(
     let timer: ReturnType<typeof setTimeout> | undefined;
     void readTasks(conversationId).then((result) => {
       if (stale || !result.ok) return;
-      setLoaded({ conversationId, cards: result.data.cards });
+      setLoaded({
+        conversationId,
+        cards: result.data.cards,
+        elsewhere: result.data.elsewhere,
+      });
       if (reopened.current) {
         reopened.current = false;
         setNotice({
@@ -133,7 +142,7 @@ export function useConversationTasks(
           previous === null || previous.conversationId !== conversationId
             ? previous
             : {
-                conversationId,
+                ...previous,
                 cards: previous.cards.map((row) =>
                   row.taskId === taskId ? card : row,
                 ),
@@ -143,8 +152,15 @@ export function useConversationTasks(
     },
     [conversationId],
   );
+  /** 다시 읽는다. 「다른 대화에서 기다리는 것」 을 처리한 뒤 수와 절을 맞춘다 */
+  const reload = useCallback(() => setTicks((count) => count + 1), []);
   return {
     cards,
+    elsewhere:
+      loaded !== null && loaded.conversationId === conversationId
+        ? loaded.elsewhere
+        : NO_LINES,
+    reload,
     applyStop,
     notice: noticeOpen ? needing.length : 0,
     closeNotice,
@@ -153,6 +169,7 @@ export function useConversationTasks(
 }
 
 const NO_IDS: ReadonlySet<number> = new Set();
+const NO_LINES: ElsewhereWaiting[] = [];
 
 /** 맡긴 일 카드를 다시 읽기 전에 사건을 모으는 시간이다 */
 const TASK_PULSE_MS = 1000;
