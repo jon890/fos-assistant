@@ -474,14 +474,14 @@ export const proactiveCheckScenario: Scenario = {
 
       step("맥락 반영: 다음 살펴보기의 입력에 앞서 알린 발견과 변화 신호가 들어가고, 읽기만 하는 점검 대화에는 사람이 보내지 못한다");
       // 점검 대화는 읽기만 한다(single-chat-ui spec REQ2). 사람이 보낸 글이 없으므로 입력의 「그 뒤 사용자 메시지」 는 0개다.
-      const refused = expectStatus(
+      const readOnly = expectStatus(
         await call(context, "/chat/messages", {
           method: "POST", token: context.tokens.dad, body: { text: "이건 이미 봤어", agentCode: AGENT, conversationId },
         }),
         400,
         "점검 대화에 사용자 메시지 보내기",
       );
-      expect(refused.json<{ code: string }>().code === "VALIDATION_FAILED", `점검 대화 보내기 거절 코드가 다르다: ${refused.body}`);
+      expect(readOnly.json<{ code: string }>().code === "VALIDATION_FAILED", `점검 대화 보내기 거절 코드가 다르다: ${readOnly.body}`);
       const beforeContext = (await statusOf(context)).lastCheck;
       const rechecked = new Date().toISOString();
       context.hermes.setProactiveScript({
