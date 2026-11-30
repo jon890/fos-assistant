@@ -2,7 +2,7 @@ import { parseRgb } from "./color.ts";
 import { CONVERSATION_URL, expect, test, setSession } from "./fixtures.ts";
 import { clearPrimary, filledTierProvider, usePrimary } from "./helpers.ts";
 
-test("mobile에서 입력창을 유지하고 대화 목록을 서랍으로 쓴다", async ({
+test("mobile에서 메시지가 많아도 입력창이 아래 탭 바 바로 위에 남는다", async ({
   page, context, isolatedMember,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile");
@@ -10,61 +10,30 @@ test("mobile에서 입력창을 유지하고 대화 목록을 서랍으로 쓴�
   const created = await page.request.post("/api/agents", { data: { name: "대화 검사 비서" } });
   expect(created.status()).toBe(201);
   const agent = await created.json() as { code: string };
-  // 새 대화는 기본 비서로만 열린다(스펙 assistant-hub REQ4). 이 사용자는 허용 목록 없이 들어와 만든 에이전트를 기본 비서로 둔다.
+  // 기본 대화는 기본 비서로 열린다. 이 사용자는 허용 목록 없이 들어와 만든 에이전트를 기본 비서로 둔다.
   await usePrimary(isolatedMember.email, agent.code);
   try {
-    await page.goto("/new");
-
-    for (let index = 1; index <= 10; index += 1) {
+    for (let index = 1; index <= 6; index += 1) {
       const response = await page.request.post("/api/chat", {
         data: { text: `모바일 대화 ${index}`, agentCode: agent.code },
       });
       expect(response.ok()).toBeTruthy();
     }
-    await page.reload();
+    await page.goto("/");
+    await expect(page).toHaveURL(CONVERSATION_URL);
 
     const composer = page.getByRole("textbox", { name: "메시지" });
-    const box = await composer.boundingBox();
-    expect(box).not.toBeNull();
-    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
-
-    await page.getByRole("button", { name: "사이드바 열기" }).click();
-    const drawer = page.getByRole("complementary", { name: "사이드바" });
-    await expect(drawer).toBeInViewport();
-    await drawer.getByRole("link", { name: /모바일 대화 5/ }).click();
-    await expect(page).toHaveURL(CONVERSATION_URL);
-    await expect(drawer).toBeHidden();
-
-    await page.getByRole("button", { name: "사이드바 열기" }).click();
-    await page.getByRole("button", { name: "사이드바 닫기" }).click();
-    await expect(drawer).toBeHidden();
-
-    // 서랍 오른쪽 바깥의 덮개를 눌러도 닫힌다.
-    await page.getByRole("button", { name: "사이드바 열기" }).click();
-    await expect(drawer).toBeInViewport();
-    await page.mouse.click(370, 400);
-    await expect(drawer).toBeHidden();
+    const tabs = page.getByRole("navigation", { name: "주요 화면" });
+    await expect(composer).toBeVisible();
+    const box = (await composer.boundingBox())!;
+    const tabBox = (await tabs.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(tabBox.y);
+    expect(tabBox.y + tabBox.height).toBeLessThanOrEqual(844);
   } finally {
     await clearPrimary(isolatedMember.email);
     const removed = await page.request.delete(`/api/agents/${agent.code}`);
     expect(removed.status()).toBe(204);
   }
-});
-
-test("desktop에서 대화 목록을 고정 칸으로 보인다", async ({
-  page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop");
-  await page.goto("/new");
-
-  const drawer = page.getByRole("complementary", { name: "사이드바" });
-  await expect(drawer).toBeVisible();
-  await expect
-    .poll(async () => (await drawer.boundingBox())?.x ?? -1)
-    .toBeGreaterThanOrEqual(0);
-  await expect(
-    page.getByRole("button", { name: "사이드바 열기" }),
-  ).toBeHidden();
 });
 
 test("내 말과 비서 답을 서로 다른 폭으로 배치하고 입력창을 알약 하나로 보인다", async ({

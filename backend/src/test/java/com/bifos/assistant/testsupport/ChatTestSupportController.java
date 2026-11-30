@@ -82,6 +82,22 @@ public class ChatTestSupportController {
     }
 
 
+    /**
+     * 부르는 사람과 그 에이전트의 보관함 대화(기본 대화가 아닌 대화)를 그 제목으로 만든다. 점검 대화면 {@code check} 를 참으로 준다.
+     *
+     * <p>사람이 보낼 수 있는 대화는 기본 대화 하나라 화면에서 보관함 대화를 만들 길이 없다. 보관함 화면을 보는 브라우저 검사가 쓴다.
+     */
+    @PostMapping("/archived")
+    public StartedConversation archived(@RequestBody ArchivedRequest request) {
+        CurrentUser user = currentUser.require();
+        Agent agent = agents.requireReadable(user, request.agentCode());
+        Conversation conversation = request.check()
+            ? Conversation.startedForCheck(user.id(), request.title(), agent.id(), clock.instant())
+            : Conversation.startedBy(user.id(), request.title(), agent.id(), clock.instant());
+        return new StartedConversation(conversations.save(conversation).publicId());
+    }
+
+
     /** 부르는 사람의 기본 대화를 모두 지운 것으로 적는다. 다음에 `/` 를 열면 빈 기본 대화가 새로 생긴다. */
     @DeleteMapping("/room")
     @Transactional
@@ -119,6 +135,10 @@ public class ChatTestSupportController {
 
     /** 대화를 열 에이전트 코드다. */
     public record StartRequest(String agentCode) {
+    }
+
+    /** 보관함 대화를 만들 에이전트 코드와 제목, 점검 대화인지다. */
+    public record ArchivedRequest(String agentCode, String title, boolean check) {
     }
 
     /** 만든 대화의 공개 식별자다. */

@@ -214,14 +214,13 @@ test("unmount 뒤 도착한 목록 응답은 새 화면의 선택을 덮어쓰�
   });
   await page.goto("/new");
   await expect.poll(() => page.evaluate(() => (window as unknown as { agentReads: unknown[] }).agentReads.length)).toBeGreaterThan(0);
-  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "사이드바 열기" }).click();
-  // 사이드바가 남는 화면으로 떠나 ChatPanel 을 내린다.
-  await page.locator('a[href="/tasks"]').first().click();
-  await expect(page).toHaveURL(/\/tasks$/);
+  const places = page.getByRole("navigation", { name: "주요 화면" });
+  // 다른 곳으로 떠나 ChatPanel 을 내린다.
+  await places.getByRole("link", { name: "사용 사례" }).click();
+  await expect(page).toHaveURL(/\/use-cases$/);
   await page.evaluate(() => (window as unknown as { resumeAgentReads(): void }).resumeAgentReads());
-  // 기본 비서가 있는 사용자의 홈은 대화방이라 사이드바의 「새 대화」 로 돌아온다.
-  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "사이드바 열기" }).click();
-  await page.getByRole("link", { name: "새 대화", exact: true }).first().click();
+  // 「대화」 로 돌아오면 비어 있는 기본 대화가 시작 화면으로 열린다.
+  await places.getByRole("link", { name: "대화" }).click();
   await waitForStartComposer(page);
   await page.evaluate(async () => {
     (window as unknown as { releaseAgentReads(): void }).releaseAgentReads();

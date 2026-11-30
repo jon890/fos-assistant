@@ -52,7 +52,7 @@ test("지난 전문 에이전트 대화는 입력창 대신 안내와 대화방 
     await expect(notice).toContainText(
       "이 대화는 더 이어 쓸 수 없어요. 비서에게 이어서 물어보세요",
     );
-    await expect(notice.getByRole("link", { name: "대화방으로 가기" })).toHaveAttribute(
+    await expect(notice.getByRole("link", { name: "대화로" })).toHaveAttribute(
       "href",
       "/",
     );
@@ -67,7 +67,7 @@ test("지난 전문 에이전트 대화는 입력창 대신 안내와 대화방 
       "VALIDATION_FAILED",
     );
 
-    await notice.getByRole("link", { name: "대화방으로 가기" }).click();
+    await notice.getByRole("link", { name: "대화로" }).click();
     await expect(page.getByTestId("read-only-notice")).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible();
   } finally {

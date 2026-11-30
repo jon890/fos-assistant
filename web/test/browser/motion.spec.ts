@@ -1,5 +1,5 @@
-import { conversationIdOf, expect, test } from "./fixtures.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { seedArchived, waitForStartComposer } from "./helpers.ts";
 import { cleanupMemories, confirmDelete, createMemory, memoryRow, openRow, reloadMemoryListBySaving } from "./memory-page.ts";
 import type { Locator, Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
 
@@ -25,23 +25,13 @@ async function send(page: Page, text: string) {
   await page.getByRole("button", { name: "보내기" }).click();
 }
 
-async function createConversation(page: Page, title: string): Promise<string> {
-  const response = await page.request.post("/api/chat", { data: { text: title, agentCode: "browser" } });
-  expect(response.ok()).toBeTruthy();
-  return ((await response.json()) as { conversationId: string }).conversationId;
-}
-
-async function openSidebar(page: Page, testInfo: TestInfo) {
-  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "사이드바 열기" }).click();
-}
-
 function conversationNav(page: Page) {
-  return page.getByRole("navigation", { name: "대화 목록" });
+  return page.getByRole("navigation", { name: "지난 대화" });
 }
 
-/** 대화 목록에서 그 대화로 가는 링크다. 대화상자가 열린 동안에는 목록이 접근성 트리에서 빠지므로 역할로 찾지 않는다. */
+/** 보관함에서 그 대화로 가는 링크다. 대화상자가 열린 동안에는 목록이 접근성 트리에서 빠지므로 역할로 찾지 않는다. */
 function conversationLink(page: Page, id: string) {
-  return page.locator(`nav[aria-label="대화 목록"] a[href="/chat/${id}"]`);
+  return page.locator(`nav[aria-label="지난 대화"] a[href="/chat/${id}"]`);
 }
 
 /**
@@ -58,8 +48,7 @@ async function holdChatStream(page: Page): Promise<() => void> {
   return release;
 }
 
-async function openDeleteDialog(page: Page, testInfo: TestInfo, title: string) {
-  await openSidebar(page, testInfo);
+async function openDeleteDialog(page: Page, _testInfo: TestInfo, title: string) {
   await conversationNav(page).getByRole("button", { name: `${title} 메뉴` }).click();
   await page.getByRole("menuitem", { name: "지우기" }).click();
   const dialog = page.getByRole("alertdialog", { name: "대화 지우기" });
@@ -86,35 +75,8 @@ function leavingSeen(page: Page) {
   return page.evaluate(() => (window as unknown as { leavingSeen: string[] }).leavingSeen);
 }
 
-/**
- * 대화 목록 줄에서 animation 이 시작되는 순간 그 줄의 주소와 animation 이름과 길이를 `window.rowAnimationsStarted` 에 적어 둔다.
- * 등장 움직임은 0.2초면 끝나고 끝나면 클래스가 떨어지므로, 나중에 계산값을 읽으면 느린 실행에서 이미 지나가 있다.
- */
-async function recordRowAnimationStarts(page: Page) {
-  await page.addInitScript(() => {
-    const started: Record<string, { name: string; duration: string }> = {};
-    (window as unknown as { rowAnimationsStarted: typeof started }).rowAnimationsStarted = started;
-    document.addEventListener("animationstart", (event) => {
-      const row = event.target as Element;
-      if (row.tagName !== "LI" || !row.closest('nav[aria-label="대화 목록"]')) return;
-      const href = row.querySelector("a")?.getAttribute("href");
-      if (href) started[href] = { name: event.animationName, duration: getComputedStyle(row).animationDuration };
-    }, true);
-  });
-}
-
-function rowAnimationStarted(page: Page, id: string) {
-  return page.evaluate(
-    (href) => (window as unknown as { rowAnimationsStarted: Record<string, { name: string; duration: string }> }).rowAnimationsStarted[href],
-    `/chat/${id}`,
-  );
-}
-
-test("새로 보낸 줄만 등장 움직임을 갖고 답이 저장된 뒤와 대화를 다시 연 뒤에는 움직이지 않는다", async ({ page }, testInfo) => {
-  const existingTitle = `움직임 앞선 대화 ${testInfo.project.name} ${Date.now()}`;
-  const existingId = await createConversation(page, existingTitle);
+test("새로 보낸 줄만 등장 움직임을 갖고 답이 저장된 뒤와 대화를 다시 연 뒤에는 움직이지 않는다", async ({ page }) => {
   const release = await holdChatStream(page);
-  await recordRowAnimationStarts(page);
   try {
     await page.goto("/new");
     await send(page, "등장 움직임 검사");
@@ -140,25 +102,6 @@ test("새로 보낸 줄만 등장 움직임을 갖고 답이 저장된 뒤와 �
       .toBe(0);
     expect((await animationOf(page.getByTestId("assistant-message"))).name, "저장된 비서 줄").toBe("none");
     expect((await animationOf(page.getByTestId("assistant-body"))).name, "저장된 답 본문").toBe("none");
-
-    if (testInfo.project.name === "desktop") {
-      // 목록을 처음 읽은 뒤에 생긴 대화 줄만 등장 움직임을 갖는다.
-      const id = conversationIdOf(page.url());
-      const row = (conversationId: string) => conversationNav(page).locator("li").filter({ has: page.locator(`a[href="/chat/${conversationId}"]`) });
-      await expect(row(id)).toBeVisible();
-      // 읽는 시점에 이미 끝났을 수 있어 움직임이 시작된 순간의 기록을 본다.
-      await expect.poll(() => rowAnimationStarted(page, id), { message: "새로 생긴 대화 줄의 움직임" })
-        .toEqual({ name: "message-assistant", duration: "0.2s" });
-      expect(await rowAnimationStarted(page, existingId), "처음부터 있던 대화 줄의 움직임").toBeUndefined();
-      // 한 번 움직인 줄은 검색으로 걸러졌다 다시 나타나도 다시 움직이지 않는다.
-      await expect.poll(async () => (await animationOf(row(id))).name, { message: "움직임이 끝난 대화 줄" }).toBe("none");
-      const search = page.getByRole("searchbox", { name: "대화 검색" });
-      await search.fill("없는 제목 123456");
-      await expect(row(id)).toHaveCount(0);
-      await search.fill("");
-      await expect(row(id)).toBeVisible();
-      expect((await animationOf(row(id))).name, "걸러졌다 다시 나타난 대화 줄").toBe("none");
-    }
 
     await page.reload();
     await expect(bubble).toBeVisible();
@@ -253,8 +196,8 @@ test("줄인 움직임에서 말풍선은 이동하지 않고 흐려짐만 한�
 
 test("줄인 움직임에서 대화상자는 크기 변화를 하지 않는다", async ({ page }, testInfo) => {
   const title = `움직임 대화상자 ${testInfo.project.name} ${Date.now()}`;
-  await createConversation(page, title);
-  await page.goto("/new");
+  await seedArchived(title);
+  await page.goto("/settings/history");
   await openDeleteDialog(page, testInfo, title);
   const content = page.locator('[data-slot="alert-dialog-content"]');
   expect(Number(await enterVariable(content, "--tw-enter-scale")), "줄이지 않은 대화상자의 시작 크기").toBe(0.96);
@@ -264,25 +207,11 @@ test("줄인 움직임에서 대화상자는 크기 변화를 하지 않는다",
   expect(Number(await enterVariable(content, "--tw-enter-scale")), "줄인 움직임에서 대화상자의 시작 크기").toBe(1);
 });
 
-test("줄인 움직임에서 서랍은 밀려 들어오지 않는다", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile");
-  await page.goto("/new");
-  await openSidebar(page, testInfo);
-  const drawer = page.locator('[data-slot="sheet-content"][data-side="left"]');
-  await expect(drawer).toBeVisible();
-  // 줄이지 않았을 때는 서랍 폭만큼 밖에서 밀려 들어온다.
-  expect(await enterVariable(drawer, "--tw-enter-translate-x")).toBe("-100%");
-  expect(await drawer.evaluate((node) => getComputedStyle(node).animationDuration)).toBe("0.26s");
-
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(["0", "0px"]).toContain(await enterVariable(drawer, "--tw-enter-translate-x"));
-});
-
 test("대화를 지우면 줄이 나가는 움직임을 거쳐 사라진다", async ({ page }, testInfo) => {
   const title = `움직임 삭제 ${testInfo.project.name} ${Date.now()}`;
-  const id = await createConversation(page, title);
+  const id = await seedArchived(title);
   await recordLeavingRows(page);
-  await page.goto("/new");
+  await page.goto("/settings/history");
   const dialog = await openDeleteDialog(page, testInfo, title);
   expect(await leavingSeen(page), "지우기 전에는 나가는 줄이 없다").toEqual([]);
   await dialog.getByRole("button", { name: "지우기" }).click();
@@ -293,10 +222,10 @@ test("대화를 지우면 줄이 나가는 움직임을 거쳐 사라진다", as
 
 test("줄인 움직임에서는 지운 대화 줄이 기다리지 않고 사라진다", async ({ page }, testInfo) => {
   const title = `움직임 바로 삭제 ${testInfo.project.name} ${Date.now()}`;
-  const id = await createConversation(page, title);
+  const id = await seedArchived(title);
   await recordLeavingRows(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/new");
+  await page.goto("/settings/history");
   const dialog = await openDeleteDialog(page, testInfo, title);
   await dialog.getByRole("button", { name: "지우기" }).click();
   await expect(dialog).toBeHidden();
@@ -306,12 +235,12 @@ test("줄인 움직임에서는 지운 대화 줄이 기다리지 않고 사라�
 
 test("지우기가 실패하면 줄이 나가는 움직임 없이 남는다", async ({ page }, testInfo) => {
   const title = `움직임 삭제 실패 ${testInfo.project.name} ${Date.now()}`;
-  const id = await createConversation(page, title);
+  const id = await seedArchived(title);
   await recordLeavingRows(page);
   await page.route("**/api/chat/conversations/*", (route) => route.request().method() === "DELETE"
     ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ code: "INTERNAL_ERROR", message: "지우기 실패" }) })
     : route.continue());
-  await page.goto("/new");
+  await page.goto("/settings/history");
   const dialog = await openDeleteDialog(page, testInfo, title);
   await dialog.getByRole("button", { name: "지우기" }).click();
   await expect(dialog).toBeHidden();
@@ -416,20 +345,19 @@ test("줄인 움직임에서 「새 메시지」 단추는 바로 내려간다",
     .toBeLessThanOrEqual(1);
 });
 
-/** 사이드바의 「예약 작업」 을 눌러 화면을 옮기고 그 화면의 제목이 보일 때까지 기다린다. 같은 틀 안의 이동이다. */
-async function goToTasks(page: Page, testInfo: TestInfo) {
-  await openSidebar(page, testInfo);
-  await page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: "예약 작업", exact: true }).click();
+/** 「설정」 을 거쳐 「예약 작업」 을 눌러 화면을 옮기고 그 화면의 제목이 보일 때까지 기다린다. 탭 바와 옆 막대는 그대로다. */
+async function goToTasks(page: Page, _testInfo: TestInfo) {
+  await page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: "설정", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await page.getByRole("navigation", { name: "설정 메뉴" }).getByRole("link", { name: "예약 작업", exact: true }).click();
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByRole("heading", { name: "예약 작업", exact: true, level: 1 })).toBeVisible();
 }
 
 test("화면을 옮기면 본문만 바뀌고 화면 틀은 같은 DOM 노드로 남는다", async ({ page }, testInfo) => {
-  await page.goto("/new");
-  // 좁은 폭의 서랍은 옮기면 닫히므로, 그 폭에서는 늘 남는 머리의 단추를 화면 틀로 본다.
-  const shell = testInfo.project.name === "mobile"
-    ? page.getByRole("button", { name: "사이드바 열기" })
-    : page.getByRole("complementary", { name: "사이드바" });
+  await page.goto("/");
+  // 탭 바와 옆 막대는 네 곳을 오가도 그대로 남는다.
+  const shell = page.getByRole("navigation", { name: "주요 화면" });
   await expect(shell).toBeVisible();
   await shell.evaluate((node) => node.setAttribute("data-probe", "shell"));
 

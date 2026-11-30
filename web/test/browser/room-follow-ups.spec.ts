@@ -1,5 +1,5 @@
 import { CONVERSATION_URL, expect, setSession, test } from "./fixtures.ts";
-import { openTodo } from "./helpers.ts";
+import { openTodo, progressLine, todoEntry } from "./helpers.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import type {
   Page,
@@ -109,7 +109,8 @@ test("답이 끝난 뒤 그 답이 낸 할 일 제안이 답 아래 카드로 �
   await expect(card).toContainText("챙기는 할 일");
   await expect(card.getByRole("button", { name: "끝냄" })).toBeVisible();
   const underAnswer = card.first();
-  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일");
+  await expect(progressLine(page)).toHaveCount(0);
+  await expect(todoEntry(page)).toHaveAttribute("data-dot", "true");
   await openTodo(page);
   const section = page.getByTestId("todo-follow-ups");
   await expect(section.getByTestId("follow-up-card")).toContainText(
@@ -149,7 +150,8 @@ test("보이지 않는 답이나 다른 대화가 낸 제안은 답 아래가 �
   });
   await page.reload();
 
-  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일");
+  await expect(progressLine(page)).toHaveCount(0);
+  await expect(todoEntry(page)).toHaveAttribute("data-dot", "true");
   await expect(page.getByTestId("follow-up-card")).toHaveCount(0);
   await openTodo(page);
   const section = page.getByTestId("todo-follow-ups");
@@ -233,7 +235,7 @@ test("다른 대화의 승인과 넘기기를 「다른 대화에서 기다리�
   });
   await page.reload();
 
-  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 2건");
+  await expect(progressLine(page)).toHaveText("확인할 일 2건");
   await openTodo(page);
   const other = page.getByTestId("todo-elsewhere");
   await expect(other).toContainText("다른 대화에서 기다리는 것");
@@ -249,7 +251,7 @@ test("다른 대화의 승인과 넘기기를 「다른 대화에서 기다리�
   await handoffCard.getByRole("button", { name: "그만할래요" }).click();
   await expect(handoffCard).toHaveCount(0);
   await expect.poll(() => closes).toEqual([{ outcome: "STOP" }]);
-  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
+  await expect(progressLine(page)).toHaveText("확인할 일 1건");
 
   await other.getByTestId("approval-card").getByTestId("approval-approve").click();
   await expect(other).toHaveCount(0);

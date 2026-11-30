@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { openTodo } from "./helpers.ts";
+import { openTodo, progressLine } from "./helpers.ts";
 import { readFileSync } from "node:fs";
 import type {
   Page,
@@ -238,7 +238,7 @@ test("승인 줄이 없는 대화에는 카드 자리가 없다", async ({ page 
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
   await expect.poll(() => reads.count).toBeGreaterThanOrEqual(1);
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
-  await expect(page.getByTestId("todo-summary")).toHaveCount(0);
+  await expect(progressLine(page)).toHaveCount(0);
 });
 
 test("기다리는 승인 줄은 제목과 위험도와 인자의 키와 값을 보이고 내부 값은 보이지 않는다", async ({
@@ -667,7 +667,7 @@ test("열린 대화에 승인 사건이 오면 목록을 다시 읽어 카드가
   // 대화를 연 뒤에 생긴 승인이라 「할 일」 탭이 저절로 열린다.
   await expect(page.getByTestId("todo-tab-todo")).toBeVisible();
   await expect(page.getByTestId("approval-card")).toContainText("메모 쓰기");
-  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
+  await expect(progressLine(page)).toHaveText("확인할 일 1건");
 });
 
 test("390px 폭에서 긴 인자도 가로로 넘치지 않는다", async ({ page }) => {
@@ -815,8 +815,8 @@ for (const [project, size] of [
     await expect(panel).toHaveCount(0);
 
     // 입력창 위에는 한 줄만 남아 메시지 목록이 자리를 갖는다.
-    const summary = page.getByTestId("todo-summary");
-    await expect(summary).toHaveText("맡긴 일 8건");
+    const summary = progressLine(page);
+    await expect(summary).toHaveText("확인할 일 8건");
     expect((await summary.boundingBox())!.height).toBeLessThanOrEqual(48);
     await expect(page.getByTestId("assistant-message")).toHaveCount(5);
     const list = page.getByTestId("message-scroll");
@@ -1403,14 +1403,14 @@ test("금융 주문 줄을 「할 일」 탭에서 승인하고 거절해도 같
     (item) => item.actionId as string,
   );
   const cards = page.getByTestId("approval-card");
-  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 2건");
+  await expect(progressLine(page)).toHaveText("확인할 일 2건");
 
   await cards.first().getByTestId("approval-approve").click();
   await expect(cards).toHaveCount(1);
   await cards.first().getByTestId("approval-reject").click();
   // 마지막 카드가 끝나면 빈 패널을 닫는다.
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  await expect(page.getByTestId("todo-summary")).toHaveCount(0);
+  await expect(progressLine(page)).toHaveCount(0);
 
   expect(calls).toEqual([
     { actionId: first, kind: "approve", body: { grant: null } },

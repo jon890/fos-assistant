@@ -12,14 +12,14 @@ function isRscNavigationRequest(request: Request): boolean {
   return isRscRequest(request);
 }
 
-/** 사이드바의 주요 화면 링크다. 제목에 같은 낱말이 든 대화 줄과 겹치지 않게 그 목록 안에서 정확한 이름으로 찾는다. */
+/** 탭 바나 옆 막대의 네 곳 링크다. 정확한 이름으로 찾는다. */
 function mainNavLink(page: Page, name: string) {
   return page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name, exact: true });
 }
 
-/** 사이드바에 하나뿐인 낭독기 안내 영역이다. 서랍이 닫혀도 DOM 에 남으므로 CSS 로 찾는다. */
+/** 화면 틀에 하나뿐인 「이동하는 중」 낭독기 안내 영역이다. */
 function sidebarStatus(page: Page) {
-  return page.locator('aside[aria-label="사이드바"] [role="status"]');
+  return page.getByTestId("nav-status");
 }
 
 test("에이전트 목록은 조회 중에도 화면에 맞는 뼈대를 곧바로 보인다", async ({ page }) => {
@@ -95,46 +95,37 @@ test("뼈대의 폭이 내용이 온 뒤 바깥 틀의 폭과 같다", async ({ 
   }
 });
 
-test("사이드바에서 다른 화면으로 옮기는 동안 누른 줄과 사이드바 안내에 표시가 붙는다", async ({ page }, testInfo) => {
+test("네 곳 사이를 옮기는 동안 누른 곳과 안내에 표시가 붙는다", async ({ page }) => {
   let releaseRequest: () => void = () => {};
   const heldUntilReleased = new Promise<void>((resolve) => { releaseRequest = resolve; });
-  const isTasksPath = (url: URL) => url.pathname === "/tasks";
+  const isTargetPath = (url: URL) => url.pathname === "/use-cases";
   // 미리 읽기까지 붙잡아 목적지를 아직 받지 못한 상태로 누른다. 빌드한 서버는 화면에 보이는 링크를 미리
   // 읽는데, 그 결과에 loading 화면이 들어 있으면 누르자마자 그 화면으로 옮겨 이동하는 중 표시가 켜지지
   // 않는다. 표시는 목적지를 아직 받지 못했을 때를 위한 것이다. 링크가 보이기 전에 붙잡도록 먼저 건다.
-  await page.route(isTasksPath, async (route: Route) => {
+  await page.route(isTargetPath, async (route: Route) => {
     if (isRscRequest(route.request())) await heldUntilReleased;
     await route.continue();
   });
-  await page.goto("/new");
-  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "사이드바 열기" }).click();
+  await page.goto("/");
 
   const status = sidebarStatus(page);
   try {
-    const tasksLink = mainNavLink(page, "예약 작업");
-    await tasksLink.click();
-
-    // 좁은 폭에서는 누르자마자 서랍이 닫혀 화면 밖으로 밀려난다. DOM 에는 남지만 Playwright 는 그
-    // 자리를 여전히 보이는 것으로 셀 수 있어, 사이드바에 하나뿐인 안내만 본다.
-    if (testInfo.project.name !== "mobile") {
-      await expect(tasksLink.getByTestId("nav-pending")).toBeVisible();
-    }
+    const link = mainNavLink(page, "사용 사례");
+    await link.click();
+    await expect(link.getByTestId("nav-pending")).toBeVisible();
     await expect(status).toHaveText("이동하는 중");
 
     releaseRequest();
-    await expect(page.getByRole("heading", { name: "예약 작업", exact: true })).toBeVisible();
-
-    if (testInfo.project.name !== "mobile") {
-      await expect(tasksLink.getByTestId("nav-pending")).toHaveCount(0);
-    }
+    await expect(page.getByRole("heading", { name: "사용 사례", exact: true })).toBeVisible();
+    await expect(link.getByTestId("nav-pending")).toHaveCount(0);
     await expect(status).toHaveText("");
   } finally {
     releaseRequest();
-    await page.unroute(isTasksPath);
+    await page.unroute(isTargetPath);
   }
 });
 
-test("지금 열린 대화 줄을 다시 누르면 옮기지 않는다", async ({ page }, testInfo) => {
+test("기본 대화에서 「대화」 를 다시 누르면 옮기지 않는다", async ({ page }, testInfo) => {
   const response = await page.request.post("/api/chat", {
     data: { text: `같은 대화 재클릭 검사 ${testInfo.project.name} ${Date.now()}`, agentCode: "browser" },
   });
@@ -142,7 +133,7 @@ test("지금 열린 대화 줄을 다시 누르면 옮기지 않는다", async (
   const { conversationId } = (await response.json()) as { conversationId: string };
 
   await page.goto(`/chat/${conversationId}`);
-  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "사이드바 열기" }).click();
+  await expect(page.getByTestId("assistant-message").first()).toBeVisible({ timeout: 30_000 });
 
   const rscPaths: string[] = [];
   const recordRsc = (request: Request) => {
@@ -151,35 +142,30 @@ test("지금 열린 대화 줄을 다시 누르면 옮기지 않는다", async (
   page.on("request", recordRsc);
 
   try {
-    const conversationLink = page.getByRole("navigation", { name: "대화 목록" })
-      .locator(`a[href="/chat/${conversationId}"]`);
-    await conversationLink.click();
-    // 이 단언은 첫 조회에서 곧바로 통과하므로 표시가 잠깐 떴다 사라지는 것까지는 잡지 못한다.
-    // 이동이 실제로 일어났는지는 아래의 RSC 요청 기록이 판정한다.
-    await expect(conversationLink.getByTestId("nav-pending")).toHaveCount(0);
+    const chatLink = mainNavLink(page, "대화");
+    await chatLink.click();
+    await expect(chatLink.getByTestId("nav-pending")).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
     await expect(sidebarStatus(page)).toHaveText("");
 
     // 기준점: 뒤이어 다른 화면으로 옮기는 요청이 나간 것을 본 뒤에 판정한다.
     // 같은 대화로 가는 요청이 나갔다면 그보다 먼저 나갔을 것이다.
-    if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "사이드바 열기" }).click();
-    const tasksRequest = page.waitForRequest(
-      (request) => isRscNavigationRequest(request) && new URL(request.url()).pathname === "/tasks",
+    const nextRequest = page.waitForRequest(
+      (request) => isRscNavigationRequest(request) && new URL(request.url()).pathname === "/use-cases",
     );
-    await mainNavLink(page, "예약 작업").click();
-    await tasksRequest;
+    await mainNavLink(page, "사용 사례").click();
+    await nextRequest;
 
     expect(rscPaths).not.toContain(`/chat/${conversationId}`);
+    expect(rscPaths).not.toContain("/");
   } finally {
     page.off("request", recordRsc);
   }
 });
 
-test("사이드바 링크의 이름이 그대로 맞는다", async ({ page }, testInfo) => {
-  await page.goto("/new");
-  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "사이드바 열기" }).click();
-
+test("네 곳 링크의 이름이 그대로 맞는다", async ({ page }) => {
+  await page.goto("/");
   // 회전 표시는 aria-hidden 이라 링크 이름에 들어가지 않는다. 지금 검사들이 쓰는 이름이 그대로 맞아야 한다.
-  await expect(mainNavLink(page, "예약 작업")).toBeVisible();
+  for (const name of ["대화", "사용 사례", "연결", "설정"]) await expect(mainNavLink(page, name)).toBeVisible();
   await expect(mainNavLink(page, "에이전트 관리")).toHaveCount(0);
 });

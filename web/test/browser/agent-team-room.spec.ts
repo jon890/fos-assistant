@@ -36,13 +36,7 @@ async function signInAsNewPerson(page: Page, testInfo: TestInfo) {
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
 }
 
-async function openSidebar(page: Page, testInfo: TestInfo) {
-  if (testInfo.project.name === "mobile") {
-    await page.getByRole("button", { name: "사이드바 열기" }).click();
-  }
-}
-
-test("로그인 뒤 `/` 가 기본 비서의 대화방을 열고 사이드바 맨 위에 고정되며 목록과 메뉴에는 없다", async ({
+test("로그인 뒤 `/` 가 기본 비서의 대화방을 열고 「대화」 곳으로 돌아오면 그 대화가 열린다", async ({
   page,
 }, testInfo) => {
   await signInAsNewPerson(page, testInfo);
@@ -64,20 +58,15 @@ test("로그인 뒤 `/` 가 기본 비서의 대화방을 열고 사이드바 �
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
   await expect(page).toHaveURL(roomUrl);
 
-  await openSidebar(page, testInfo);
-  const room = page.getByTestId("room-link");
-  await expect(room).toContainText("비서");
-  await expect(room).toHaveAttribute("aria-current", "page");
-  const nav = page.getByRole("navigation", { name: "대화 목록" });
-  await expect(nav.locator(`a[href="/chat/${roomId}"]`)).toHaveCount(0);
+  const places = page.getByRole("navigation", { name: "주요 화면" });
+  await expect(places.getByRole("link", { name: "대화" })).toHaveAttribute("aria-current", "page");
+  // 기본 대화는 보관함 목록에 들지 않는다.
+  await page.goto("/settings/history");
+  await expect(
+    page.getByRole("navigation", { name: "지난 대화" }).locator(`a[href="/chat/${roomId}"]`),
+  ).toHaveCount(0);
 
-  // 「새 대화」 는 지금처럼 새 대화 화면을 연다.
-  await page.getByTestId("new-conversation-link").click();
-  await expect(page).toHaveURL(/\/new$/);
-  await expect(page.getByTestId("user-message")).toHaveCount(0);
-
-  await openSidebar(page, testInfo);
-  await page.getByTestId("room-link").click();
+  await page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: "대화" }).click();
   await expect(page).toHaveURL(roomUrl);
   await expect(page.getByTestId("user-message")).toContainText(
     "대화방에 처음 보내는 글",
