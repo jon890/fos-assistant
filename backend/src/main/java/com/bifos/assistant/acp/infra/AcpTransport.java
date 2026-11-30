@@ -9,7 +9,8 @@ import java.io.OutputStream;
  * @param fromAgent 런타임이 쓰는 쪽. 줄마다 JSON-RPC 메시지 하나다
  * @param toAgent 런타임이 읽는 쪽
  * @param destroy 우리가 연결을 닫기로 해 프로세스를 끝낸다. 여러 번 불러도 된다
- * @param ended 런타임이 출력을 닫았거나 입력이 끊겨 연결을 닫을 때 남은 프로세스를 치운다. 종료 기록에 「우리가 끝냈다」 를 남기지 않는다
+ * @param ended 런타임이 출력을 닫았거나 입력이 끊겨 연결을 닫을 때 남은 프로세스를 치운다. 스스로 끝나기를 잠시 기다린 뒤에만 강제로
+ * 끝내고, 종료 기록에 「우리가 끝냈다」 를 남기지 않는다
  */
 public record AcpTransport(InputStream fromAgent, OutputStream toAgent, Runnable destroy, Runnable ended) {
 
