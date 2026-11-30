@@ -29,6 +29,7 @@ public class ExecutionCompletionRecorder {
     private final CostEstimator costs;
     private final AgentRuntimes runtimes;
     private final ExecutionOutputs outputs;
+    private final ExecutionTokenSources tokenSources;
 
 
     /**
@@ -64,7 +65,7 @@ public class ExecutionCompletionRecorder {
         execution.markSucceeded(
             provider, model, usage, costs.estimate(provider, model, usage, agent.costMode()), clock.instant());
         outputs.record(execution, outputText);
-        return executions.save(execution);
+        return saved(execution, result);
     }
 
 
@@ -93,7 +94,7 @@ public class ExecutionCompletionRecorder {
             costs.estimate(provider, model, usage, agent.costMode()),
             errorCode,
             clock.instant());
-        return executions.save(execution);
+        return saved(execution, result);
     }
 
 
@@ -124,7 +125,15 @@ public class ExecutionCompletionRecorder {
         execution.markCancelled(
             provider, model, usage, costs.estimate(provider, model, usage, agent.costMode()), clock.instant());
         outputs.record(execution, outputText);
-        return executions.save(execution);
+        return saved(execution, result);
+    }
+
+
+    /** 실행 줄을 저장하고 토큰의 출처를 같은 줄에 적는다. */
+    private AgentExecution saved(AgentExecution execution, RunResult result) {
+        AgentExecution saved = executions.save(execution);
+        tokenSources.record(saved.id(), result.tokenSource());
+        return saved;
     }
 
 

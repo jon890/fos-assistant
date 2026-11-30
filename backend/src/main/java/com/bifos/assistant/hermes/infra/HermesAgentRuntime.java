@@ -40,6 +40,13 @@ public class HermesAgentRuntime implements AgentRuntime {
     }
 
 
+    /** Hermes 는 받은 세션 번호를 그대로 결과로 돌려준다. 다른 런타임이 내준 번호({@code acp:…})는 이어 가지 않는다. */
+    @Override
+    public boolean continuesSession(String sessionId) {
+        return sessionId == null || !sessionId.startsWith(RunCommand.RUNTIME_SESSION_PREFIX);
+    }
+
+
     @Override
     public String submit(RunCommand command) {
         return client.submit(toHermes(command));

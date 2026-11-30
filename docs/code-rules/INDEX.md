@@ -110,3 +110,4 @@
 | [rule-87](rule-87.md) | 엔티티에 Lombok @Data·@Setter·@EqualsAndHashCode·@ToString을 붙이지 않는다. | [소스 선언 검사](../../backend/src/test/java/com/bifos/assistant/architecture/SourceCodeRules.java) |
 | [rule-88](rule-88.md) | runtime은 hermes에 의존하지 않는다. | [RUNTIME_DOES_NOT_KNOW_HERMES](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-89](rule-89.md) | hermes 밖은 Hermes의 실행 port와 실행 타입에 의존하지 않는다. | [ONLY_HERMES_USES_HERMES_RUN_TYPES](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
+| [rule-90](rule-90.md) | acp 밖은 ACP 구현에 의존하지 않는다. | [ONLY_ACP_USES_ACP](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |

@@ -22,9 +22,9 @@ import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunImage;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
-import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -65,6 +65,7 @@ class ChatTurnLifecycle {
     private final TurnDate turnDate;
     private final ResultDeliveryRecorder resultDeliveries;
     private final ChatRunEvents chatRunEvents;
+    private final AgentRuntimes runtimes;
 
 
     /**
@@ -90,9 +91,8 @@ class ChatTurnLifecycle {
         Conversation conversation = routed.conversation();
         Agent agent = routed.agent();
         RunSession session = sessions.ensure(conversation);
-        // 다른 런타임이 정한 세션 번호를 Hermes 에 보내면 Hermes 가 그 번호를 되돌려 줘, 런타임을 다시 바꿨을 때 옛 세션이 이어진다
-        if (agent.runtime() == RuntimeKind.HERMES
-            && session.runtimeSessionId().startsWith(RunCommand.RUNTIME_SESSION_PREFIX)) {
+        // 런타임을 바꾼 대화는 다른 런타임이 정한 세션 번호를 갖고 있다. 이어 가지 못하는 런타임이면 새 번호로 바꾼다
+        if (!runtimes.continuesSession(agent.runtimeTarget(), session.runtimeSessionId())) {
             session = sessions.renew(conversation);
         }
         RunCommand command = new RunCommand(

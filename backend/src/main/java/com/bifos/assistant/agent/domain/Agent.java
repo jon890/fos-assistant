@@ -346,6 +346,12 @@ public class Agent extends AuditedEntity {
     }
 
 
+    /** 대화에서 모델을 고를 수 있는 에이전트인가. 런타임 이름을 내보이지 않고 화면이 모델 고르기를 감출지만 알린다. */
+    public boolean modelSelectable() {
+        return runtime.takesModelChoice();
+    }
+
+
     /** 런타임을 바꾼다. 관리자 경로만 부르고, 바꿔도 되는 에이전트인지는 부르는 쪽이 먼저 본다. */
     public void changeRuntime(RuntimeKind runtime) {
         this.runtime = runtime;

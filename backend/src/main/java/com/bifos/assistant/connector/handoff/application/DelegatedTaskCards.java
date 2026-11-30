@@ -67,7 +67,7 @@ public class DelegatedTaskCards {
     @Transactional(readOnly = true)
     public TaskCardsView cards(CurrentUser user, Long conversationId) {
         Built built = read(user, conversationId);
-        return new TaskCardsView(built.cards().stream().map(Card::view).toList(), built.recheckAt());
+        return new TaskCardsView(built.cards().stream().map(Card::view).toList(), built.recheckAt(), List.of());
     }
 
 
