@@ -452,7 +452,7 @@ CDP 명령 실패와 중단은 기존 오류 문장을 유지하고, 작업 전�
 | `diagnosis` | 발행 설정이나 카테고리 목록을 열지 못했을 때만 있다. 발행 단추와 카테고리 단추의 상태(`missing`, `hidden`, `disabled`, `shown`), 단추 가운데를 차지한 요소, 보이는 레이어를 클래스 이름으로만 적는다 |
 
 어느 도구든 선언하지 않은 예외로 끝나면 guard 가 `{"naver_blog_diagnostic":{"tool":"save_draft","error_class":"typeerror","stage":"unknown"}}` 한 줄을 더한다. 서버 시작 실패는 `NAVER_BLOG_MCP_START_FAILED` 줄 뒤에 `tool: "server"`, `stage: "start"` 줄을, 작업 프로세스를 띄우지 못하면 `tool: "worker"`, `stage: "worker_spawn"` 줄을 남긴다.
-분리해 띄운 작업 프로세스는 표준 오류가 없으므로, 작업이 선언하지 않은 예외로 끝나면 작업 상태의 `error.error_class`(선언된 도구 오류면 그 코드, 아니면 예외 종류의 소문자 이름)에 남는다. 승인 확인이 거절되면 `error.reason` 에 `transport_<예외 종류>`, `http_<상태>`, `response` 가 남는다.
+분리해 띄운 작업 프로세스는 표준 오류가 없으므로, 작업이 선언하지 않은 예외로 끝나면 작업 상태의 `error.error_class`(선언된 도구 오류면 그 코드, 아니면 예외 종류의 소문자 이름)에 남는다. 승인 확인이 거절되면 `error.authorize_reason` 에 `transport_<예외 종류>`, `http_<상태>`, `response` 가 남는다. 사용자 문구용 고정 코드 칸 `error.reason`(Control Plane 의 `error_reason`)에는 넣지 않는다.
 
 주소, 블로그 아이디, 글, 브라우저가 준 원문, CDP 주소, 파일 경로는 싣지 않는다. 클래스 이름 모양(`[A-Za-z0-9_.-]`, 80자까지)이 아닌 진단 값은 버리고, 고정 문구에 `/`, `@`, `\` 가 있으면 문구를 버린다. `hermes/connectors/naver-blog/tests/category-diagnostics.test.ts` 가 세 단계 실패와 이 제한을, `read-popup.test.ts` 가 늦게 뜬 알림 세 가지의 처리를 지킨다.
 

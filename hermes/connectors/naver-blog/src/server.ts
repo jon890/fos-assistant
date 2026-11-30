@@ -16,7 +16,7 @@ import { listCategories, renderChecked } from "./categories.ts";
 import { listDrafts, readDraft } from "./drafts.ts";
 import { DRAFT_ID_PATTERN } from "./editor/drafts.ts";
 import type { OverwriteInput } from "./editor/overwrite.ts";
-import { errorClass, guard, logToolDiagnostic, ToolError } from "./errors.ts";
+import { guard, logStartFailure, ToolError } from "./errors.ts";
 import {
   acquireLock,
   createState,
@@ -378,13 +378,7 @@ if (import.meta.main) {
     try {
       await runServer();
     } catch (error) {
-      // 고정 코드 줄 뒤에 예외 종류만 진단 줄로 더한다. 예외 메시지와 환경 값은 쓰지 않는다.
-      process.stderr.write("NAVER_BLOG_MCP_START_FAILED\n");
-      logToolDiagnostic(
-        "server",
-        { name: errorClass(error), stage: "start" },
-        false,
-      );
+      logStartFailure(error);
       process.exitCode = 2;
     }
   }

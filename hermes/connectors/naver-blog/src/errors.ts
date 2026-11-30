@@ -124,6 +124,31 @@ const DIAGNOSIS_FIELDS = [
 const DIAGNOSIS_LAYERS = 8;
 const MESSAGE_MAX = 100;
 
+/** 대시보드 plugin 의 `connector_child_log` 가 받는 낱말 모양. */
+const DIAGNOSTIC_WORD = /^[a-z0-9_.]{1,60}$/;
+
+function wordOnly(value: unknown) {
+  return typeof value === "string" && DIAGNOSTIC_WORD.test(value)
+    ? value
+    : null;
+}
+
+/**
+ * 서버 시작 실패를 남긴다. 고정 코드 줄 뒤에 `stage: "start"` 진단 줄 하나를 더하고, 예외 메시지와 환경 값은 쓰지 않는다.
+ */
+export function logStartFailure(error: unknown) {
+  try {
+    process.stderr.write("NAVER_BLOG_MCP_START_FAILED\n");
+  } catch {
+    // 시작 실패를 알리지 못해도 종료 코드는 그대로 남긴다.
+  }
+  logToolDiagnostic(
+    "server",
+    { name: errorClass(error), stage: "start" },
+    false,
+  );
+}
+
 /** 클래스 이름 모양이 아닌 값은 버린다. 주소와 블로그 아이디, 글이 이 줄로 새지 않게 하는 마지막 관문이다. */
 function classOnly(value: unknown) {
   return typeof value === "string" && CLASS_NAME.test(value) ? value : null;
@@ -173,8 +198,9 @@ export function logToolDiagnostic(
     const popup = filterPopupDiagnostics(error.extra?.popup_diagnostics);
     if (popup) entry.popup_diagnostics = popup;
   } else {
-    entry.error_class = classOnly(error.name?.toLowerCase());
-    if (error.stage !== undefined) entry.stage = classOnly(error.stage);
+    // 이 줄은 승인한 실행에서도 나온다. 대시보드 필터가 받는 낱말 모양이 아닌 값은 null 로 바꿔 줄 전체가 버려지지 않게 한다.
+    entry.error_class = wordOnly(error.name?.toLowerCase());
+    if (error.stage !== undefined) entry.stage = wordOnly(error.stage);
   }
   try {
     process.stderr.write(

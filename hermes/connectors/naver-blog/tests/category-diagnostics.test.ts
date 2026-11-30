@@ -1,9 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { listCategories } from "../src/categories.ts";
-import { guard, logToolDiagnostic, ToolError } from "../src/errors.ts";
+import {
+  guard,
+  logStartFailure,
+  logToolDiagnostic,
+  ToolError,
+} from "../src/errors.ts";
+import { spawnWorker } from "../src/worker-spawn.ts";
 import { EDITOR_METHODS, FakeCdp, FakeEditor } from "./fake-cdp.ts";
 
 const TIMES = {
@@ -238,4 +245,51 @@ test("진단 스크립트가 빈 값을 주면 EDITOR_CHANGED 가 아니라 UNAV
   );
 
   expect((result as ToolError).code).toBe("NAVER_BLOG_UNAVAILABLE");
+});
+
+test("서버 시작 실패는 고정 코드 줄 뒤에 start 단계와 예외 종류만 남긴다", async () => {
+  const { lines } = await captureStderr(async () =>
+    logStartFailure(new TypeError(`https://blog.naver.com/${BLOG_ID}`)),
+  );
+
+  expect(lines[0]).toBe("NAVER_BLOG_MCP_START_FAILED\n");
+  expect(diagnosticOf(lines)).toEqual({
+    tool: "server",
+    error_class: "typeerror",
+    stage: "start",
+  });
+  expect(lines.join("")).not.toContain(BLOG_ID);
+});
+
+test("편집기 오류가 아닌 진단 줄은 대시보드 필터가 받지 않는 값을 null 로 바꾼다", async () => {
+  const { lines } = await captureStderr(async () =>
+    logToolDiagnostic(
+      "save_draft",
+      { name: "Bad-Name", stage: "x".repeat(61) },
+      false,
+    ),
+  );
+
+  expect(diagnosticOf(lines)).toEqual({
+    tool: "save_draft",
+    error_class: null,
+    stage: null,
+  });
+});
+
+test("작업 프로세스를 띄우지 못하면 worker_spawn 단계와 예외 종류를 남긴다", async () => {
+  const { lines } = await captureStderr(async () => {
+    const child = spawnWorker(
+      "entry.js",
+      "job.json",
+      {},
+      "/nonexistent/fos-test-bun",
+    );
+    // 띄우기 실패는 spawn 의 error 사건으로 늦게 온다. 진단을 남기는 handler 가 먼저 등록돼 이 사건보다 먼저 돈다.
+    await once(child, "error");
+  });
+
+  const entry = diagnosticOf(lines);
+  expect(entry).toMatchObject({ tool: "worker", stage: "worker_spawn" });
+  expect(typeof entry.error_class).toBe("string");
 });

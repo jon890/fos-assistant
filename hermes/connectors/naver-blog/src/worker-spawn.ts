@@ -34,9 +34,10 @@ export function spawnWorker(
   workerEntry: string,
   jobFile: string,
   env: Record<string, string>,
+  command = process.execPath,
 ) {
   const child = spawn(
-    process.execPath,
+    command,
     ["--no-env-file", workerEntry, "--worker", jobFile],
     {
       detached: true,
@@ -53,4 +54,6 @@ export function spawnWorker(
     ),
   );
   child.unref();
+  // 시험이 띄우기 실패 사건을 기다릴 수 있게 돌려준다. 운영 호출자는 쓰지 않는다.
+  return child;
 }

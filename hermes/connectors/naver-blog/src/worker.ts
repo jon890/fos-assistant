@@ -145,7 +145,8 @@ function errorOf(error: unknown, stage: string): Record<string, unknown> {
     return {
       code: error.code,
       stage,
-      ...(error.reason === undefined ? {} : { reason: error.reason }),
+      // `reason` 은 사용자 문구용 고정 코드 칸이라 Control Plane 이 저장한다. 진단용 까닭은 따로 둔다.
+      ...(error.reason === undefined ? {} : { authorize_reason: error.reason }),
     };
   if (error instanceof EditorError) {
     const { focus_diagnostics, open_diagnostics, popup_diagnostics, ...extra } =

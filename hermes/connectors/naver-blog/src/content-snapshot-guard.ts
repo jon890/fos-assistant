@@ -24,7 +24,7 @@ export type SnapshotGuardCode =
 
 /**
  * 원고 snapshot 검사가 막은 이유. 본문·경로·ticket 을 싣지 않는다.
- * `reason` 은 승인 확인이 거절된 단계다(`transport_<예외 종류>`, `http_<상태>`, `response`). 작업 상태의 `error.reason` 으로 남는다.
+ * `reason` 은 승인 확인이 거절된 단계다(`transport_<예외 종류>`, `http_<상태>`, `response`). 작업 상태의 `error.authorize_reason` 으로 남는다.
  */
 export class SnapshotGuardError extends Error {
   constructor(
