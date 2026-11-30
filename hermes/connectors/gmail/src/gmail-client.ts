@@ -1,5 +1,5 @@
 import { TOKEN_URL, API_BASE, RESPONSE_MAX_BYTES } from "./constants.ts";
-import { GmailError } from "./errors.ts";
+import { errorClass, GmailError } from "./errors.ts";
 import { clearProxyEnvironment, type Env } from "./runtime.ts";
 
 export interface GmailOptions {
@@ -47,12 +47,17 @@ export class Gmail {
     this.apiBase = options.apiBase ?? API_BASE;
     this.timeoutMs = options.timeoutMs ?? 15_000;
   }
+  /**
+   * 요청 하나를 보내고 JSON 객체를 돌려준다. 실패는 선언된 코드로 바꾸고, 까닭은 모델에게 보내지 않는 진단 칸에 둔다.
+   * 진단 칸은 단계(`token`, `api`), HTTP 상태 숫자, 예외 종류, 까닭 낱말뿐이다. 응답 본문과 주소는 넣지 않는다.
+   */
   async request(
     url: string,
     init: RequestInit,
     tokenEndpoint = false,
     unavailable = "GMAIL_UNAVAILABLE",
   ): Promise<any> {
+    const stage = tokenEndpoint ? "token" : "api";
     let response: Response;
     clearProxyEnvironment();
     try {
@@ -61,39 +66,56 @@ export class Gmail {
         redirect: "manual",
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-    } catch {
-      throw new GmailError(unavailable);
+    } catch (error) {
+      throw new GmailError(unavailable, undefined, {
+        stage,
+        reason: "transport",
+        error_class: errorClass(error),
+      });
     }
+    const status = String(response.status);
     let raw: Uint8Array;
     try {
       raw = await bounded(response, unavailable);
-    } catch {
-      throw new GmailError(unavailable);
+    } catch (error) {
+      throw new GmailError(unavailable, undefined, {
+        stage,
+        status,
+        reason: error instanceof GmailError ? "too_large" : "read",
+        error_class: error instanceof GmailError ? undefined : errorClass(error),
+      });
     }
     let data: any = undefined;
+    let malformed = false;
     try {
       if (raw.length) data = JSON.parse(new TextDecoder().decode(raw));
     } catch {
       data = undefined;
+      malformed = true;
     }
     if (!response.ok) {
       if (tokenEndpoint)
-        throw new GmailError(
-          data?.error === "invalid_grant" || data?.error === "invalid_client"
-            ? "GMAIL_UNAUTHORIZED"
-            : "GMAIL_UNAVAILABLE",
-        );
+        throw data?.error === "invalid_grant" || data?.error === "invalid_client"
+          ? new GmailError("GMAIL_UNAUTHORIZED")
+          : new GmailError("GMAIL_UNAVAILABLE", undefined, { stage, status });
       if (response.status === 401) throw new GmailError("GMAIL_UNAUTHORIZED");
       if (response.status === 403) throw new GmailError("GMAIL_FORBIDDEN");
       if (response.status === 400 || response.status === 404)
         throw new GmailError("GMAIL_INVALID_INPUT");
+      // 429, 3xx(리디렉션을 따르지 않는다), 5xx 는 모두 잠시 뒤 다시 할 일이라 코드는 하나이고 상태는 진단 줄로 가른다.
       throw new GmailError(
         response.status >= 500 ? unavailable : "GMAIL_UNAVAILABLE",
+        undefined,
+        { stage, status },
       );
     }
     if (raw.length === 0) return {};
     if (!data || typeof data !== "object" || Array.isArray(data))
-      throw new GmailError(unavailable);
+      throw new GmailError(unavailable, undefined, {
+        stage,
+        status,
+        reason: malformed ? "malformed_json" : "not_object",
+      });
     return data;
   }
   async token() {
@@ -121,7 +143,10 @@ export class Gmail {
       true,
     );
     if (typeof result.access_token !== "string" || !result.access_token)
-      throw new GmailError("GMAIL_UNAVAILABLE");
+      throw new GmailError("GMAIL_UNAVAILABLE", undefined, {
+        stage: "token",
+        reason: "no_access_token",
+      });
     return result.access_token;
   }
   async api(
