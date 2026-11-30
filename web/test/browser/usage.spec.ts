@@ -435,11 +435,13 @@ test.describe("MEMBER 역할 사용자의 작업 과정", () => {
     // 가짜 도구는 줄에 그릴 원본이 없어 관리자에게도 원본 자리가 생기지 않는다.
     // 원본이 있는 `terminal` 도구의 트리로 바꿔야 역할에 따라 가리는지 드러난다.
     // 답이 끝날 때 펼친 채 남을 수 있어, 접혀 있을 때만 누른다. 펼친 블록을 누르면 접힌다.
+    // 이력을 다시 읽어 답의 임시 번호가 진짜 번호로 바뀌면 블록이 새로 그려져 접힌다. 그때는 다시 펼친다.
     const toggle = block.getByTestId("activity-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    // 도구 줄은 보이지만 도구 결과의 원본을 펼치는 자리는 없다.
-    await expect(block.locator('[data-tool="terminal"]')).toBeVisible();
+    await expect(async () => {
+      if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+      // 도구 줄은 보이지만 도구 결과의 원본을 펼치는 자리는 없다.
+      await expect(block.locator('[data-tool="terminal"]')).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     await expect(page.getByTestId("activity-raw")).toHaveCount(0);
     await expect(block.getByText(RAW_RESULT)).toHaveCount(0);
     await page.unroute("**/api/usage/executions/*/tree");
