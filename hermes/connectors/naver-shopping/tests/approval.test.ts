@@ -189,3 +189,67 @@ test("권한은 한 번만 꺼낸다. 두 번째 대조는 거절이다", () => 
   verifyApproval(auth, "fill_checkout", ARGS);
   expect(() => verifyApproval(auth, "fill_checkout", ARGS)).toThrow();
 });
+
+/** claim 단계의 진단 줄. 표준 오류를 잡아 `claim.<까닭>` 단계와 상태·예외 종류만 남는지, ticket 이 섞이지 않는지 본다. */
+async function claimDiagnostics(work: () => Promise<unknown>) {
+  const written: string[] = [];
+  const original = process.stderr.write;
+  process.stderr.write = ((chunk: unknown) => {
+    written.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    await work();
+  } finally {
+    process.stderr.write = original;
+  }
+  const lines = written
+    .join("")
+    .split("\n")
+    .filter((line) => line.includes("naver_shopping_diagnostic"));
+  for (const line of lines) expect(line).not.toContain("ticket");
+  return lines.map((line) => JSON.parse(line).naver_shopping_diagnostic);
+}
+
+for (const [name, reply, stage, code] of [
+  ["HTTP 500", () => ({ status: 500 }), "claim.status", "http_500"],
+  [
+    "allowed 거짓",
+    (p: any) => ({ body: { ...(okReply(p).body as object), allowed: false } }),
+    "claim.response",
+    "mismatch",
+  ],
+  [
+    "4096바이트 넘는 응답",
+    () => ({ raw: `{"v":1,"pad":"${"x".repeat(5000)}"}` }),
+    "claim.response",
+    "naver_shopping_claim_rejected",
+  ],
+] as const) {
+  test(`claim 응답이 ${name}이면 ${stage} 단계 진단 줄을 남긴다`, async () => {
+    const url = claimServer(reply as (payload: any) => Reply);
+    const claim = verifyApproval(authority(url), "fill_checkout", ARGS);
+    const entries = await claimDiagnostics(async () => {
+      await expect(claim()).rejects.toMatchObject(REJECTED);
+    });
+    expect(entries).toEqual([
+      { tool: "fill_checkout", stage, missing: [], code },
+    ]);
+  });
+}
+
+test("claim 창구에 닿지 못하면 claim.transport 단계와 예외 종류를 남긴다", async () => {
+  const url = claimServer(okReply);
+  server?.stop(true);
+  server = null;
+  const claim = verifyApproval(authority(url), "fill_checkout", ARGS);
+  const entries = await claimDiagnostics(async () => {
+    await expect(claim()).rejects.toMatchObject(REJECTED);
+  });
+  expect(entries).toHaveLength(1);
+  expect(entries[0]).toMatchObject({
+    tool: "fill_checkout",
+    stage: "claim.transport",
+  });
+  expect(typeof entries[0].code).toBe("string");
+});
