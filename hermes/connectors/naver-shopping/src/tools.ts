@@ -91,7 +91,11 @@ export async function productDetail(
           throw new MissingFields(["catalog"]);
         return parseCatalog(selectCatalog(state, target.url), target.url);
       }
-      return (await readStore(raw, target.url, page)).product;
+      const store = await readStore(raw, target.url, page);
+      // 옵션을 모르는 결과도 정상 결과로 돌려준다. 까닭은 진단 줄로만 남긴다.
+      if (store.unknownReasons)
+        logDiagnostic(tool, "parse.options", store.unknownReasons);
+      return store.product;
     } catch (error) {
       if (!(error instanceof MissingFields)) throw error;
       logDiagnostic(tool, `parse.${target.kind}`, error.fields);

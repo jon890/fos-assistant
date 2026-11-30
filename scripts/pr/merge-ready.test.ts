@@ -212,6 +212,57 @@ test("CI 기준 main 은 workflow run 생성과 검사 시작 중 이른 시각�
   assert.ok(revList?.includes("--before=2026-10-12T00:59:00Z"));
 });
 
+// 실제 git 저장소로 재현한다. gh 와 git fetch 는 대역이고 나머지 git 호출은 임시 저장소에서 돈다.
+test("main 이 머지 커밋으로 들인 다른 PR 브랜치 커밋은 CI 기준 main 으로 고르지 않는다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "merge-ready-repo-"));
+  const git = (args: string[], at = "2026-10-12T00:00:00Z") => {
+    const result = spawnSync("git", ["-C", dir, ...args], {
+      encoding: "utf8",
+      env: { ...process.env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const commit = (file: string, at: string) => {
+    mkdirSync(join(dir, file, ".."), { recursive: true });
+    writeFileSync(join(dir, file), at);
+    git(["add", "-A"], at);
+    git(["commit", "-q", "-m", file], at);
+    return git(["rev-parse", "HEAD"]);
+  };
+  git(["init", "-q", "-b", "main"]);
+  const root = commit("README.md", "2026-10-12T00:00:00Z");
+  // main 이 CI 전에 공용 경로를 바꿨다. CI 는 이 커밋 위에서 돌았다.
+  commit(".github/workflows/prompt.txt", "2026-10-12T00:20:00Z");
+  // 다른 PR 브랜치는 그 main 변경 전에서 갈라졌고, 커밋 시각이 main 의 마지막 커밋보다 늦다.
+  git(["checkout", "-q", "-b", "other", root]);
+  commit("web/src/other.ts", "2026-10-12T00:30:00Z");
+  // 이 PR 은 공용 경로를 건드리지 않는다.
+  git(["checkout", "-q", "-b", "pr", root]);
+  const head = commit("web/src/a.ts", "2026-10-12T00:40:00Z");
+  // CI 가 00:59 에 시작한 뒤 main 이 다른 PR 브랜치를 머지 커밋으로 들였다.
+  git(["checkout", "-q", "main"]);
+  git(["merge", "-q", "--no-ff", "-m", "Merge other", "other"], "2026-10-12T01:30:00Z");
+  git(["update-ref", "refs/remotes/origin/main", "main"]);
+
+  const fake = fakeRun({ "git fetch": {}, "gh pr view": { stdout: JSON.stringify({ isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", headRefOid: head, baseRefName: "main" }) } });
+  const run = (command: string, args: string[]) => {
+    if (command !== "git" || args[0] === "fetch") return fake(command, args);
+    const result = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+    return { status: result.status ?? 1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+  };
+  const before = process.env.ORCH_DIR;
+  delete process.env.ORCH_DIR;
+  try {
+    const facts = collect("7", run);
+    assert.equal(facts.containsMain, false);
+    // 첫 부모를 따라가지 않으면 다른 PR 브랜치의 00:30 커밋을 골라 main 의 00:20 공용 경로 변경까지 CI 뒤 변경으로 센다.
+    assert.deepEqual(facts.remergeReasons, []);
+  } finally {
+    if (before !== undefined) process.env.ORCH_DIR = before;
+  }
+});
+
 test("PR 쪽 변경 파일도 옛 경로까지 구해 main 의 수정과 겹침을 잡는다", () => {
   const run = fakeRun({
     "git merge-base --is-ancestor": { status: 1 },

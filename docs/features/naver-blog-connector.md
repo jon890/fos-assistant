@@ -436,7 +436,7 @@ CDP 명령 실패와 중단은 기존 오류 문장을 유지하고, 작업 전�
 ### 진단 줄
 
 모델에게 가는 오류는 코드만 싣는다. 그래서 `NAVER_BLOG_EDITOR_CHANGED` 만으로는 편집기 화면의 어느 단계에서 막혔는지 알 수 없다.
-읽기 도구(`list_categories`, `list_drafts`, `read_draft`)가 편집기 단계에서 실패하면 서버가 표준 오류에 한 줄 JSON 을 남긴다. 다른 예외는 클래스 이름만 남긴다. 모델에게 가는 코드를 `NAVER_BLOG_EDITOR_CHANGED` 로 바꾸는 것은 `diagnosis` 칸이 하나라도 있는 실패뿐이다.
+읽기 도구(`list_categories`, `list_drafts`, `read_draft`)가 편집기 단계에서 실패하면 서버가 표준 오류에 한 줄 JSON 을 남긴다. 다른 예외는 소문자 클래스 이름(`error_class`)만 남긴다. 모델에게 가는 코드를 `NAVER_BLOG_EDITOR_CHANGED` 로 바꾸는 것은 `diagnosis` 칸이 하나라도 있는 실패뿐이다.
 
 ```json
 {"naver_blog_diagnostic":{"tool":"list_categories","editor_code":"editor_failed","stage":"open","message":"카테고리 선택기를 열지 못했다","diagnosis":{"publish_button":"shown","covered_by":null,"category_button":"hidden","category_covered_by":null,"layers":["div.layer_popup__x1"]}}}
@@ -450,6 +450,9 @@ CDP 명령 실패와 중단은 기존 오류 문장을 유지하고, 작업 전�
 | `message` | 코드가 정한 고정 문구. `list_categories` 는 「카테고리 목록을 읽을 수 없다」(발행 설정을 열지 못함), 「카테고리 선택기를 열지 못했다」, 「카테고리 목록이 보이지 않는다」 셋으로 단계가 갈린다 |
 | `popup_diagnostics` | 화면을 덮은 알림을 보고 멈췄을 때만 있다. 저장 흐름의 `error.popup_diagnostics` 와 같은 칸(`kind`, `box`, `buttons`, `dismissed`)이고 같은 제한을 지킨다. 알림의 본문 글은 싣지 않고, 단추 이름은 알려진 것만 그대로 적는다 |
 | `diagnosis` | 발행 설정이나 카테고리 목록을 열지 못했을 때만 있다. 발행 단추와 카테고리 단추의 상태(`missing`, `hidden`, `disabled`, `shown`), 단추 가운데를 차지한 요소, 보이는 레이어를 클래스 이름으로만 적는다 |
+
+어느 도구든 선언하지 않은 예외로 끝나면 guard 가 `{"naver_blog_diagnostic":{"tool":"save_draft","error_class":"typeerror","stage":"unknown"}}` 한 줄을 더한다. 서버 시작 실패는 `NAVER_BLOG_MCP_START_FAILED` 줄 뒤에 `tool: "server"`, `stage: "start"` 줄을, 작업 프로세스를 띄우지 못하면 `tool: "worker"`, `stage: "worker_spawn"` 줄을 남긴다.
+분리해 띄운 작업 프로세스는 표준 오류가 없으므로, 작업이 선언하지 않은 예외로 끝나면 작업 상태의 `error.error_class`(선언된 도구 오류면 그 코드, 아니면 예외 종류의 소문자 이름)에 남는다. 승인 확인이 거절되면 `error.authorize_reason` 에 `transport_<예외 종류>`, `http_<상태>`, `response` 가 남는다. 사용자 문구용 고정 코드 칸 `error.reason`(Control Plane 의 `error_reason`)에는 넣지 않는다.
 
 주소, 블로그 아이디, 글, 브라우저가 준 원문, CDP 주소, 파일 경로는 싣지 않는다. 클래스 이름 모양(`[A-Za-z0-9_.-]`, 80자까지)이 아닌 진단 값은 버리고, 고정 문구에 `/`, `@`, `\` 가 있으면 문구를 버린다. `hermes/connectors/naver-blog/tests/category-diagnostics.test.ts` 가 세 단계 실패와 이 제한을, `read-popup.test.ts` 가 늦게 뜬 알림 세 가지의 처리를 지킨다.
 

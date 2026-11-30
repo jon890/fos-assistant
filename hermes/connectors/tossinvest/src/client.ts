@@ -4,6 +4,9 @@ import {
   isTimeout,
   tokenErrorCode,
   apiErrorCode,
+  failure,
+  parseFailureKind,
+  unavailable,
   type Exchange,
 } from "./transport.ts";
 import {
@@ -13,7 +16,7 @@ import {
   TOKEN_MARGIN_MS,
   TOKEN_MIN_TTL_MS,
 } from "./constants.ts";
-import { TossinvestError } from "./errors.ts";
+import { errorClass, TossinvestError } from "./errors.ts";
 import {
   executeFinancial,
   type FinancialAuthorization,
@@ -172,8 +175,11 @@ export class Tossinvest {
               Math.max(1, Math.ceil(deadline - clock.now())),
             ),
           });
-        } catch {
-          throw new TossinvestError("TOSSINVEST_NETWORK");
+        } catch (error) {
+          throw new TossinvestError("TOSSINVEST_NETWORK", {
+            stage: "transport",
+            error_class: errorClass(error),
+          });
         }
         observeRateLimit(
           this.budget(state),
@@ -187,9 +193,15 @@ export class Tossinvest {
         } catch (error) {
           throw new TossinvestError(
             isTimeout(error) ? "TOSSINVEST_NETWORK" : "TOSSINVEST_UNAVAILABLE",
+            {
+              stage: "read",
+              status: String(response.status),
+              error_class: errorClass(error),
+            },
           );
         }
         let data: any;
+        let malformed: string | undefined;
         try {
           if (raw.length)
             data = parseApiResponse(
@@ -197,8 +209,10 @@ export class Tossinvest {
               operation,
               response.status,
             );
-        } catch {
+        } catch (error) {
+          // 실패 응답은 본문이 JSON 이 아니어도 상태로 코드를 정하므로 여기서 던지지 않는다. 종류는 진단에 남긴다.
           data = undefined;
+          malformed = parseFailureKind(error);
         }
         return {
           status: response.status,
@@ -206,6 +220,7 @@ export class Tossinvest {
           data,
           empty: !raw.length,
           retryAfterMs: 0,
+          ...(malformed === undefined ? {} : { malformed }),
         };
       },
     );
@@ -249,7 +264,7 @@ export class Tossinvest {
       deadline,
       state,
     );
-    if (!result.ok) throw new TossinvestError(tokenErrorCode(result));
+    if (!result.ok) throw failure(tokenErrorCode(result), "token", result);
     const value = result.data?.access_token;
     const seconds = result.data?.expires_in;
     if (
@@ -261,19 +276,19 @@ export class Tossinvest {
         typeof seconds === "string"
       )
     )
-      throw new TossinvestError("TOSSINVEST_UNAVAILABLE");
+      throw failure("TOSSINVEST_UNAVAILABLE", "token", result, "token_shape");
     let lifetime: bigint;
     try {
       lifetime = BigInt(seconds) * 1000n;
     } catch {
-      throw new TossinvestError("TOSSINVEST_UNAVAILABLE");
+      throw unavailable("token", "token_lifetime");
     }
     const now = clock.now();
     if (
       lifetime <= 0n ||
       lifetime > BigInt(Number.MAX_SAFE_INTEGER) - BigInt(Math.ceil(now))
     )
-      throw new TossinvestError("TOSSINVEST_UNAVAILABLE");
+      throw unavailable("token", "token_lifetime");
     const ms = Number(lifetime);
     const ttl =
       ms > TOKEN_MARGIN_MS
@@ -361,17 +376,23 @@ export class Tossinvest {
           tokenRetried &&
           bodyCode(response.data) === "token-revoked"
         )
-          throw new TossinvestError("TOSSINVEST_UNAVAILABLE");
-        if (!response.ok) throw new TossinvestError(apiErrorCode(response));
+          throw unavailable("api", "token_revoked_again");
+        if (!response.ok)
+          throw failure(apiErrorCode(response), "api", response);
         if (
           !response.data ||
           typeof response.data !== "object" ||
           Array.isArray(response.data)
         )
-          throw new TossinvestError("TOSSINVEST_UNAVAILABLE");
+          throw failure(
+            "TOSSINVEST_UNAVAILABLE",
+            "api",
+            response,
+            "not_object",
+          );
         return response.data;
       }
-      throw new TossinvestError("TOSSINVEST_UNAVAILABLE");
+      throw unavailable("api", "retries_exhausted");
     } finally {
       this.release(state);
     }

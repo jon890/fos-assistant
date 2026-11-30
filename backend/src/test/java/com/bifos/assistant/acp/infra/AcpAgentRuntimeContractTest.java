@@ -18,13 +18,13 @@ import tools.jackson.databind.json.JsonMapper;
 /** ACP 구현이 실행 port 의 계약을 지키는지 가짜 런타임으로 본다. Hermes 구현과 같은 계약 테스트를 상속한다. */
 class AcpAgentRuntimeContractTest extends AgentRuntimeContractTest {
 
-    private static final RuntimeTarget TARGET = new RuntimeTarget(RuntimeKind.ZEROCLAW, null, "user-1");
+    private static final RuntimeTarget TARGET = new RuntimeTarget(RuntimeKind.ACP, null, "user-1");
 
     private final FakeAcpAgent agent = new FakeAcpAgent();
-    private final AcpAgentRuntime runtime = new ZeroclawAgentRuntime(
+    private final AcpAgentRuntime runtime = new AcpAgentRuntime(
         new AcpProperties(
             true, Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ofSeconds(5),
-            Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(List.of("fake"), "/work/{unit}", null, null, false, null))),
+            Map.of(RuntimeKind.ACP, new AcpProperties.Launch(List.of("fake"), "/work/{unit}", null, null, false))),
         agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
 
 
