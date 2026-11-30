@@ -33,6 +33,7 @@ public final class SocketCancellation {
             try {
                 closeable.close();
             } catch (IOException ignored) {
+                // 취소하려고 닫는 것이다. 닫기 실패는 소켓이 이미 끊겼다는 뜻이라 할 일이 없다.
             }
         }
     }

@@ -65,6 +65,18 @@ class FileKeyEncryptionKeysTest {
 
 
     @Test
+    @DisplayName("KEK 파일을 읽지 못하면 기동하지 않고 읽기 예외를 원인으로 잇는다")
+    void keepsReadFailureAsCause() {
+        String missing = dir.resolve("missing.keys").toString();
+
+        assertThatThrownBy(() -> new FileKeyEncryptionKeys(properties(missing, "kek-a", false)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("KEK 파일을 읽지 못했다")
+            .hasCauseInstanceOf(IOException.class);
+    }
+
+
+    @Test
     @DisplayName("경로와 활성 id 가운데 하나만 있으면 기동하지 않는다")
     void refusesHalfSettings() {
         assertThatThrownBy(() -> properties("/somewhere", "", false)).isInstanceOf(IllegalArgumentException.class);
