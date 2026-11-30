@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.web.client.ResourceAccessException;
 
 class ChatEventStreamsTest {
@@ -57,19 +58,27 @@ class ChatEventStreamsTest {
 
 
     @Test
-    @DisplayName("스트림 안의 5xx API 실패는 원인 사슬을 붙여 error 로그로 남긴다")
-    void logsServerApiExceptionAsErrorWithCause() throws InterruptedException {
-        streams.open(events -> {
-            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "hermes is not reachable",
-                new ResourceAccessException("I/O error secret=abc", new SocketTimeoutException("timed out")));
-        });
+    @DisplayName("스트림 안의 5xx API 실패는 원인 사슬을 붙여 error 로그로 남기고 요청의 로그 맥락을 잇는다")
+    void logsServerApiExceptionAsErrorWithCauseAndCallerContext() throws InterruptedException {
+        MDC.put("request_id", "req-chat");
+        try {
+            streams.open(events -> {
+                throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "hermes is not reachable",
+                    new ResourceAccessException("I/O error secret=abc", new SocketTimeoutException("timed out")));
+            });
+        } finally {
+            MDC.clear();
+        }
 
         String expected = "chat stream api error code=HERMES_UNAVAILABLE message=hermes is not reachable "
             + "cause=ApiException(HERMES_UNAVAILABLE) <- ResourceAccessException <- SocketTimeoutException at ";
         awaitLogStartingWith(Level.ERROR, expected);
 
         assertThat(logs.list).filteredOn(event -> event.getLevel() == Level.ERROR).singleElement()
-            .satisfies(event -> assertThat(event.getFormattedMessage()).doesNotContain("secret=abc"));
+            .satisfies(event -> {
+                assertThat(event.getFormattedMessage()).doesNotContain("secret=abc");
+                assertThat(event.getMDCPropertyMap()).containsEntry("request_id", "req-chat");
+            });
     }
 
 

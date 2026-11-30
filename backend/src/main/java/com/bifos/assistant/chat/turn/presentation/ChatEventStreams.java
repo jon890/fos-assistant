@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.turn.presentation;
 
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.shared.concurrent.CallerLogContext;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ApiExceptionLog;
 import java.time.Duration;
@@ -35,12 +36,13 @@ public class ChatEventStreams {
     /**
      * {@code work} 를 가상 스레드에서 돌리며 그것이 내는 사건을 보내고, 끝나면 스트림을 닫는다.
      *
-     * <p>오류 사건으로 바꾼 {@link ApiException} 은 전역 처리기와 같은 수준으로 남긴다({@link ApiExceptionLog}).
+     * <p>그 스레드는 요청 스레드의 로그 맥락을 이어받아 turn 의 로그에도 요청 추적 번호가 남는다. 오류 사건으로 바꾼
+     * {@link ApiException} 은 전역 처리기와 같은 수준으로 남긴다({@link ApiExceptionLog}).
      */
     public SseEmitter open(Consumer<Consumer<ChatEvent>> work) {
         SseEmitter emitter = new SseEmitter(0L);
         Channel channel = new Channel(emitter);
-        Thread worker = Thread.ofVirtual().name("chat-stream-").start(() -> {
+        Thread worker = Thread.ofVirtual().name("chat-stream-").start(CallerLogContext.wrap(() -> {
             try {
                 work.accept(channel::send);
             } catch (ApiException ex) {
@@ -52,7 +54,7 @@ public class ChatEventStreams {
             } finally {
                 channel.complete();
             }
-        });
+        }));
         Thread.ofVirtual().name("chat-stream-heartbeat-").start(() -> beat(worker, channel));
         return emitter;
     }
