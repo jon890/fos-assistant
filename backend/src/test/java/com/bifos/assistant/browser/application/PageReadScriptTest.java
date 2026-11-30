@@ -21,7 +21,10 @@ class PageReadScriptTest {
         assertThat(PageReadScript.EXPRESSION)
             .doesNotContain("__MAX_")
             .contains("const MAX_TEXT = " + PageReadScript.MAX_TEXT + ";")
-            .contains("const MAX_ELEMENTS = " + PageReadScript.MAX_ELEMENTS + ";");
+            .contains("const MAX_ELEMENTS = " + PageReadScript.MAX_ELEMENTS + ";")
+            .contains("const MAX_HUMAN_EXTRA = " + PageReadScript.MAX_HUMAN_EXTRA + ";")
+            .contains("const MAX_PAYMENT_EXTRA = " + PageReadScript.MAX_PAYMENT_EXTRA + ";")
+            .contains("const MAX_REF = " + PageReadScript.MAX_REF + ";");
     }
 
 
@@ -107,6 +110,52 @@ class PageReadScriptTest {
         assertThat(read.elements()).extracting(element -> element.get("human_only")).containsExactly(true, true, null);
         assertThat(read.elements().get(0)).containsEntry("reason", "blocked").doesNotContainKey("href");
         assertThat(read.elements().get(2)).doesNotContainKey("href");
+    }
+
+
+    @Test
+    @DisplayName("요소가 상한을 넘으면 뒤쪽 요소는 버리되 사람만 할 요소는 정한 수까지 더 받고, 등록 단추가 많아도 구매 단추 몫은 남긴다")
+    void keepsHumanOnlyPastLimit() {
+        StringBuilder rows = new StringBuilder();
+        for (int i = 1; i <= PageReadScript.MAX_ELEMENTS + 1; i++) {
+            rows.append(row(i, "link", "메뉴 " + i, null));
+        }
+        int others = PageReadScript.MAX_HUMAN_EXTRA - PageReadScript.MAX_PAYMENT_EXTRA;
+        for (int i = 0; i <= others; i++) {
+            rows.append(row(500 + i, "button", "리뷰 등록", "publish"));
+        }
+        for (int i = 0; i <= PageReadScript.MAX_PAYMENT_EXTRA; i++) {
+            rows.append(row(700 + i, "button", "구매하기", "payment"));
+        }
+        rows.append(row(900, "button", "장바구니", null));
+        PageRead read = read("{\"result\":{\"value\":{\"elements_truncated\":true,\"elements\":[" + rows.substring(0, rows.length() - 1) + "]}}}");
+
+        assertThat(read.elements()).hasSize(PageReadScript.MAX_ELEMENTS + PageReadScript.MAX_HUMAN_EXTRA);
+        assertThat(read.element("e151")).isEmpty();
+        assertThat(read.element("e900")).isEmpty();
+        assertThat(read.element("e" + (500 + others - 1))).isPresent();
+        assertThat(read.element("e" + (500 + others))).isEmpty();
+        assertThat(read.element("e700")).hasValueSatisfying(element -> assertThat(element).containsEntry("human_only", true)
+            .containsEntry("reason", "payment"));
+        assertThat(read.element("e" + (700 + PageReadScript.MAX_PAYMENT_EXTRA - 1))).isPresent();
+        assertThat(read.element("e" + (700 + PageReadScript.MAX_PAYMENT_EXTRA))).isEmpty();
+        assertThat(read.elementsTruncated()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("요소 번호는 정한 끝 번호까지 받고 그 뒤는 버린다")
+    void acceptsRefsUpToLimit() {
+        PageRead read = read("{\"result\":{\"value\":{\"elements\":[" + row(PageReadScript.MAX_REF, "link", "끝", null)
+            + row(PageReadScript.MAX_REF + 1, "link", "넘침", null).replaceAll(",$", "") + "]}}}");
+
+        assertThat(read.elements()).extracting(element -> element.get("label")).containsExactly("끝");
+    }
+
+
+    private static String row(int ref, String kind, String label, String reason) {
+        String human = reason == null ? "" : ",\"human_only\":true,\"reason\":\"" + reason + "\"";
+        return "{\"ref\":\"e" + ref + "\",\"kind\":\"" + kind + "\",\"label\":\"" + label + "\"" + human + "},";
     }
 
 
