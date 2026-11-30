@@ -708,6 +708,25 @@ class McpMemoryRememberToolTest {
 
 
     @Test
+    @DisplayName("기본 대화가 새 session 으로 바뀐 뒤 첫 질문이 옮긴 줄을 답장으로 집었으면 그 질문이 실행보다 먼저 저장돼도 제안이다")
+    void proposesWhenFirstQuestionOfRoomSessionRepliesToTransfer() throws Exception {
+        Conversation room = room();
+        ChatMessage transfer = messages.save(ChatMessage.fromSystem(
+            room.id(), RoomLines.transferred("「Gmail 담당」 이 새 메일을 살펴봤어요", "새 메일이 왔어요"), Instant.now().minusSeconds(86_400)));
+        String today = McpCallSigner.newRoot();
+        room.assignNewSession(today);
+        conversations.save(room);
+        ChatMessage question = messages.save(ChatMessage.fromUser(room.id(), dad.id(), QUESTION, Instant.now().minusSeconds(5))
+            .replyTo(new ReplyRef(transfer.id(), null, null)));
+        AgentExecution run = executions.save(roomRun(room, today, Instant.now()).status(ExecutionStatus.RUNNING).build());
+        questions.link(run.id(), question.id());
+
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), today))).isEqualTo(PROPOSED);
+        assertThat(onlyCapture().externalRead()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("브리핑과 함께 맡긴 결과를 전한 자동 turn 이 있으면 지금처럼 제안이다")
     void proposesWhenOtherUnaskedRunRemains() throws Exception {
         askedInThisTurn();
