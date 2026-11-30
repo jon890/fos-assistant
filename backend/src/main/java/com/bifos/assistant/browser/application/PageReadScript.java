@@ -28,6 +28,15 @@ final class PageReadScript {
     static final int MAX_TEXT = 20_000;
     /** 모델에 줄 요소 수의 상한이다. */
     static final int MAX_ELEMENTS = 150;
+    /**
+     * 요소가 상한을 넘은 화면에서 더 넣을 사람만 할 단추와 링크 수의 상한이다. 구매·결제 단추가 긴 메뉴 뒤에 있어도 넘기기 카드를 띄울 수 있게 한다(「PR3
+     * 사람 몫 자동 멈춤」).
+     */
+    static final int MAX_HUMAN_EXTRA = 30;
+    /** {@link #MAX_HUMAN_EXTRA} 가운데 결제·구매 단추({@code payment}) 몫이다. 등록·신청 단추가 앞에 많아도 구매 단추가 남는다. */
+    static final int MAX_PAYMENT_EXTRA = 10;
+    /** 요소 번호의 끝이다. {@link #REF} 가 받는 가장 큰 번호이고, 읽기 식은 이 번호 뒤의 요소를 보지 않는다. */
+    static final int MAX_REF = 9999;
     private static final int MAX_LABEL = 80;
     private static final int MAX_TITLE = 300;
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
@@ -48,7 +57,10 @@ final class PageReadScript {
             }
             return new String(in.readAllBytes(), StandardCharsets.UTF_8)
                 .replace("__MAX_TEXT__", String.valueOf(MAX_TEXT))
-                .replace("__MAX_ELEMENTS__", String.valueOf(MAX_ELEMENTS));
+                .replace("__MAX_ELEMENTS__", String.valueOf(MAX_ELEMENTS))
+                .replace("__MAX_HUMAN_EXTRA__", String.valueOf(MAX_HUMAN_EXTRA))
+                .replace("__MAX_PAYMENT_EXTRA__", String.valueOf(MAX_PAYMENT_EXTRA))
+                .replace("__MAX_REF__", String.valueOf(MAX_REF));
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
@@ -92,11 +104,27 @@ final class PageReadScript {
             return PageRead.failed(PageReadStatus.PAGE_CHANGED);
         }
         List<Map<String, Object>> elements = new ArrayList<>();
+        int payments = 0;
+        int others = 0;
         for (JsonNode row : value.path("elements")) {
             String kind = row.path("kind").asString("");
             String ref = row.path("ref").asString("");
-            if (!KINDS.contains(kind) || !REF.matcher(ref).matches() || elements.size() >= MAX_ELEMENTS) {
+            if (!KINDS.contains(kind) || !REF.matcher(ref).matches()) {
                 continue;
+            }
+            if (elements.size() >= MAX_ELEMENTS) {
+                // 상한 뒤에는 사람만 할 요소만 읽기 식과 같은 몫으로 받는다
+                boolean payment = "payment".equals(row.path("reason").asString(""));
+                if (!row.path("human_only").asBoolean(false)) {
+                    continue;
+                }
+                if (payment && payments < MAX_PAYMENT_EXTRA) {
+                    payments++;
+                } else if (others < MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA) {
+                    others++;
+                } else {
+                    continue;
+                }
             }
             Map<String, Object> element = new LinkedHashMap<>();
             element.put("ref", ref);

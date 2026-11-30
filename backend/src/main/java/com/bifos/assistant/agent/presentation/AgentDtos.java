@@ -69,6 +69,7 @@ public final class AgentDtos {
      * @param icon {@code AgentIntroduction.ICONS} 의 이모지. 없으면 null
      * @param color {@code AgentColor} 의 이름. 없으면 null
      * @param capabilities 할 수 있는 일
+     * @param connectorRemoved 붙은 플러그인이 모두 없어져 쓸 수 없다. 화면이 목록에 까닭을 보이고 연결을 붙일 후보에서 뺀다
      */
     public record AgentView(
         String code,
@@ -81,7 +82,8 @@ public final class AgentDtos {
         String description,
         String icon,
         String color,
-        CapabilitiesView capabilities) {
+        CapabilitiesView capabilities,
+        boolean connectorRemoved) {
         static AgentView from(
             Agent agent, boolean editable, boolean ownedByMe, boolean primary, AgentCapabilities capabilities) {
             return new AgentView(
@@ -95,7 +97,8 @@ public final class AgentDtos {
                 agent.description(),
                 agent.icon(),
                 agent.color() == null ? null : agent.color().name(),
-                new CapabilitiesView(capabilities.connectors(), capabilities.skills()));
+                new CapabilitiesView(capabilities.connectors(), capabilities.skills()),
+                capabilities.connectorRemoved());
         }
     }
 

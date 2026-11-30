@@ -183,8 +183,64 @@ class AgentIntroductionApiTest {
     }
 
 
+    @Test
+    @DisplayName("붙은 플러그인이 모두 카탈로그에서 빠진 에이전트만 플러그인이 없어진 것으로 보고, 하나라도 남았거나 붙은 것이 없으면 아니다")
+    void marksAgentsWhoseConnectorsAllLeftCatalog() {
+        when(connector.readCatalog()).thenReturn(List.of(SHOP_MANIFEST));
+        CurrentUser owner = user(UserRole.MEMBER);
+        Agent listed = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent removed = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent mixed = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent unbound = agent(owner.id(), AgentVisibility.PRIVATE);
+        ConnectorConnection shop = readyConnection(owner);
+        ConnectorConnection gone = readyConnection(owner, "train-removed-test");
+        bindings.save(ConnectorBinding.pending(listed, shop, "shop", Instant.now()));
+        ConnectorBinding goneBinding = ConnectorBinding.pending(removed, gone, "train", Instant.now());
+        goneBinding.ready(Instant.now());
+        bindings.save(goneBinding);
+        bindings.save(ConnectorBinding.pending(mixed, shop, "shop", Instant.now()));
+        bindings.save(ConnectorBinding.pending(mixed, gone, "train", Instant.now()));
+
+        Map<Long, AgentCapabilities> read = capabilities.read(List.of(listed, removed, mixed, unbound));
+
+        assertThat(read.get(removed.id()).connectorRemoved()).isTrue();
+        assertThat(read.get(listed.id()).connectorRemoved()).isFalse();
+        assertThat(read.get(mixed.id()).connectorRemoved()).isFalse();
+        assertThat(read.get(unbound.id()).connectorRemoved()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("카탈로그를 읽지 못하면 플러그인이 없어진 것으로 보지 않는다")
+    void doesNotMarkRemovedWhenCatalogUnreadable() {
+        when(connector.readCatalog()).thenThrow(new IllegalStateException("dashboard down"));
+        CurrentUser owner = user(UserRole.MEMBER);
+        Agent agent = agent(owner.id(), AgentVisibility.PRIVATE);
+        bindings.save(ConnectorBinding.pending(agent, readyConnection(owner, "train-removed-test"), "train", Instant.now()));
+
+        assertThat(capabilities.read(List.of(agent)).get(agent.id()).connectorRemoved()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("카탈로그가 비어 있으면 읽기 실패와 같이 보고 플러그인이 없어진 것으로 보지 않는다")
+    void doesNotMarkRemovedWhenCatalogEmpty() {
+        when(connector.readCatalog()).thenReturn(List.of());
+        CurrentUser owner = user(UserRole.MEMBER);
+        Agent agent = agent(owner.id(), AgentVisibility.PRIVATE);
+        bindings.save(ConnectorBinding.pending(agent, readyConnection(owner), "shop", Instant.now()));
+
+        assertThat(capabilities.read(List.of(agent)).get(agent.id()).connectorRemoved()).isFalse();
+    }
+
+
     private ConnectorConnection readyConnection(CurrentUser owner) {
-        ConnectorConnection connection = ConnectorConnection.pending(owner.id(), SHOP, Instant.now());
+        return readyConnection(owner, SHOP);
+    }
+
+
+    private ConnectorConnection readyConnection(CurrentUser owner, String connectorId) {
+        ConnectorConnection connection = ConnectorConnection.pending(owner.id(), connectorId, Instant.now());
         connection.connected(ConnectionFields.empty(), Instant.now());
         return connections.save(connection);
     }
