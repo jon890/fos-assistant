@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Ellipsis } from "lucide-react";
 import {
@@ -24,6 +23,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useExit } from "@/components/ui/use-exit";
 import { useConversations, type Conversation } from "./conversations-provider";
@@ -32,15 +32,14 @@ import { groupByTask } from "./group-by-task";
 import { NavPending } from "./nav-pending";
 import { cn } from "cn";
 
-export function ConversationNav({
-  onNavigate,
-  query,
-}: {
-  onNavigate(href: string): void;
-  query: string;
-}) {
-  const pathname = usePathname();
-  const router = useRouter();
+/**
+ * 설정의 「지난 대화」 보관함이다(single-chat-ui spec REQ2, DECISION22, DECISION35). 기본 대화를 뺀 대화를 최근에 고친 순서로
+ * 보이고 제목으로 찾는다. 지금 대화 목록 API 와 「살펴보기」 배지, 「예약 작업」 묶음 규칙을 그대로 쓴다.
+ *
+ * <p>줄의 메뉴에는 「지우기」 만 있다. 이름 바꾸기는 서버가 모든 대화에서 거절한다.
+ */
+export function HistoryList() {
+  const [query, setQuery] = useState("");
   const {
     conversations,
     loading,
@@ -50,10 +49,8 @@ export function ConversationNav({
     moreError,
     loadMore,
     wasPaged,
-    rename,
     remove,
     drop,
-    startNew,
   } = useConversations();
   const { exit } = useExit();
   /** 지우기 요청이 성공해 나가는 움직임을 보이는 줄이다 */
@@ -62,8 +59,6 @@ export function ConversationNav({
   const [initialIds, setInitialIds] = useState<Set<string> | null>(null);
   if (initialIds === null && !loading && !error)
     setInitialIds(new Set(conversations.map((item) => item.id)));
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editValue, setEditValue] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -71,9 +66,6 @@ export function ConversationNav({
   const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set());
   // 강제로 펼쳐진 줄도 사용자가 누르면 접히도록, 접은 작업을 따로 기억한다
   const [collapsedTasks, setCollapsedTasks] = useState<Set<string>>(new Set());
-  const cancelledEdit = useRef(false);
-  /** 메뉴에서 이름 바꾸기를 골랐다. 메뉴가 닫히며 초점을 메뉴 단추로 옮기면 입력칸이 blur 되어 편집이 끝나므로 그때는 막는다 */
-  const renameChosen = useRef(false);
   /** 메뉴 바깥을 눌러 닫았다. 그때는 누른 쪽의 초점을 빼앗지 않는다 */
   const menuInteractedOutside = useRef(false);
   /** 지우기 창을 닫은 뒤 초점을 돌려줄 메뉴 단추다. 창은 메뉴 단추가 아니라 메뉴 항목에서 열리므로 직접 돌려준다 */
@@ -93,7 +85,6 @@ export function ConversationNav({
       .includes(normalizedQuery),
   );
   const { tasks, others } = groupByTask(visible);
-  const navRef = useRef<HTMLElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const searching = normalizedQuery !== "";
   const needsMore = hasMore && !loadingMore && moreError === null;
@@ -111,36 +102,11 @@ export function ConversationNav({
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) void loadMore();
       },
-      { root: navRef.current, rootMargin: "200px" },
+      { rootMargin: "200px" },
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [searching, needsMore, loadMore, conversations.length]);
-
-  function beginEdit(conversation: Conversation) {
-    renameChosen.current = true;
-    setEditingId(conversation.id);
-    setEditValue(conversation.title);
-    setActionError(null);
-    cancelledEdit.current = false;
-  }
-
-  async function finishEdit(conversation: Conversation) {
-    if (cancelledEdit.current) return;
-    setEditingId(null);
-    const title = editValue.trim();
-    if (!title || title === conversation.title) return;
-    try {
-      await rename(conversation.id, title);
-      setActionError(null);
-    } catch (reason) {
-      setActionError(
-        reason instanceof Error
-          ? reason.message
-          : "대화 이름을 바꾸지 못했어요.",
-      );
-    }
-  }
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -154,10 +120,6 @@ export function ConversationNav({
       exit(() => {
         drop(id);
         setLeavingId(null);
-        if (pathname === `/chat/${id}`) {
-          startNew();
-          router.push("/new");
-        }
       });
     } catch (reason) {
       setActionError(
@@ -195,60 +157,21 @@ export function ConversationNav({
           );
         }}
       >
-        {editingId === conversation.id ? (
-          <input
-            autoFocus
-            aria-label="대화 이름"
-            data-rename-input=""
-            value={editValue}
-            onChange={(event) => setEditValue(event.target.value)}
-            onBlur={() => void finishEdit(conversation)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                cancelledEdit.current = true;
-                setEditingId(null);
-              } else if (
-                event.key === "Enter" &&
-                !event.nativeEvent.isComposing
-              ) {
-                event.preventDefault();
-                event.currentTarget.blur();
-              }
-            }}
-            className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-2 text-sm"
-          />
-        ) : (
-          <Link
-            href={`/chat/${conversation.id}`}
-            // 보이는 줄마다 대화 화면을 미리 읽으면 목록이 길 때 요청이 한꺼번에 몰린다.
-            prefetch={false}
-            onClick={(event) => {
-              // 사진을 먼저 올리며 주소만 바뀐 경우 같은 대화로 다시 이동하지 않는다.
-              if (window.location.pathname === `/chat/${conversation.id}`)
-                event.preventDefault();
-              onNavigate(`/chat/${conversation.id}`);
-            }}
-            aria-current={
-              pathname === `/chat/${conversation.id}` ? "page" : undefined
-            }
-            className={cn(
-              "flex min-w-0 flex-1 items-center rounded-md px-2 py-2 text-sm hover:bg-accent",
-              pathname === `/chat/${conversation.id}` &&
-                "bg-accent font-medium",
-            )}
-            title={title}
-          >
-            {conversation.purpose === "CHECK" ? (
-              <Badge variant="outline" className="mr-2">
-                살펴보기
-              </Badge>
-            ) : null}
-            <span className="min-w-0 flex-1 truncate">{title}</span>
-            <NavPending />
-          </Link>
-        )}
+        <Link
+          href={`/chat/${conversation.id}`}
+          // 보이는 줄마다 대화 화면을 미리 읽으면 목록이 길 때 요청이 한꺼번에 몰린다.
+          prefetch={false}
+          className="flex min-w-0 flex-1 items-center rounded-md px-2 py-2 text-sm hover:bg-accent"
+          title={title}
+        >
+          {conversation.purpose === "CHECK" ? (
+            <Badge variant="outline" className="mr-2">
+              살펴보기
+            </Badge>
+          ) : null}
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <NavPending />
+        </Link>
         {/* 모달로 두면 열린 동안 body 의 pointer-events 가 꺼져, 메뉴 바깥을 누른 첫 클릭이 그 자리에 닿지 않는다. 바깥을 누르면 닫히는 것은 모달이 아니어도 같다. */}
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
@@ -274,19 +197,14 @@ export function ConversationNav({
             }}
             onCloseAutoFocus={(event) => {
               // Radix 의 기본 되돌리기는 Tooltip 을 연다. 직접 되돌리되 기본 동작처럼 바깥을 눌러 닫았으면
-              // 그쪽 초점을 두고, 이름 바꾸기를 골랐으면 입력칸의 초점을 둔다.
+              // 그쪽 초점을 둔다.
               event.preventDefault();
-              const keepFocus =
-                renameChosen.current || menuInteractedOutside.current;
-              renameChosen.current = false;
+              const keepFocus = menuInteractedOutside.current;
               menuInteractedOutside.current = false;
               if (!keepFocus)
                 focusWithoutTooltip(menuButtons.current.get(conversation.id));
             }}
           >
-            <DropdownMenuItem onSelect={() => beginEdit(conversation)}>
-              이름 바꾸기
-            </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {
                 lastDeleteId.current = conversation.id;
@@ -303,168 +221,171 @@ export function ConversationNav({
   };
 
   return (
-    <nav
-      ref={navRef}
-      aria-label="대화 목록"
-      className="min-h-0 flex-1 overflow-y-auto px-2"
-    >
-      {actionError ? (
-        <p role="alert" className="mb-2 px-2 text-sm text-destructive">
-          {actionError}
-        </p>
-      ) : null}
-      {loading ? (
-        <div
-          aria-label="대화 목록을 읽고 있어요"
-          className="flex flex-col gap-2 px-1"
-        >
-          <Skeleton className="h-10" />
-          <Skeleton className="h-10" />
-          <Skeleton className="h-10" />
-        </div>
-      ) : error ? (
-        <p className="px-2 text-sm text-muted-foreground">{error}</p>
-      ) : visible.length === 0 ? (
-        <p className="px-2 text-sm text-muted-foreground">
-          {normalizedQuery ? "맞는 대화가 없어요" : "아직 대화가 없어요."}
-        </p>
-      ) : (
-        <>
-          {tasks.length > 0 ? (
-            <section className="mb-5">
-              <h2 className="px-2 py-2 text-xs font-medium text-muted-foreground">
-                예약 작업
-              </h2>
-              <ol className="flex flex-col gap-0.5">
-                {tasks.map((group) => {
-                  const open =
-                    !collapsedTasks.has(group.taskId) &&
-                    (searching ||
-                      expandedTasks.has(group.taskId) ||
-                      group.conversations.some(
-                        (item) => pathname === `/chat/${item.id}`,
-                      ));
-                  return (
-                    <li key={group.taskId}>
-                      <button
-                        type="button"
-                        data-testid="task-group"
-                        aria-expanded={open}
-                        onClick={() => {
-                          const toggle = (current: Set<string>) => {
-                            const next = new Set(current);
-                            if (next.has(group.taskId))
-                              next.delete(group.taskId);
-                            else next.add(group.taskId);
-                            return next;
-                          };
-                          if (open) setCollapsedTasks(toggle);
-                          else {
-                            setCollapsedTasks((current) => {
+    <div className="flex flex-col gap-3">
+      <Input
+        type="search"
+        aria-label="지난 대화 찾기"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="제목으로 찾기"
+      />
+      <nav aria-label="지난 대화" className="min-w-0">
+        {actionError ? (
+          <p role="alert" className="mb-2 px-2 text-sm text-destructive">
+            {actionError}
+          </p>
+        ) : null}
+        {loading ? (
+          <div
+            aria-label="대화 목록을 읽고 있어요"
+            className="flex flex-col gap-2 px-1"
+          >
+            <Skeleton className="h-10" />
+            <Skeleton className="h-10" />
+            <Skeleton className="h-10" />
+          </div>
+        ) : error ? (
+          <p className="px-2 text-sm text-muted-foreground">{error}</p>
+        ) : visible.length === 0 ? (
+          <p className="px-2 text-sm text-muted-foreground">
+            {normalizedQuery
+              ? "맞는 대화가 없어요"
+              : "아직 지난 대화가 없어요."}
+          </p>
+        ) : (
+          <>
+            {tasks.length > 0 ? (
+              <section className="mb-5">
+                <h2 className="px-2 py-2 text-xs font-medium text-muted-foreground">
+                  예약 작업
+                </h2>
+                <ol className="flex flex-col gap-0.5">
+                  {tasks.map((group) => {
+                    const open =
+                      !collapsedTasks.has(group.taskId) &&
+                      (searching || expandedTasks.has(group.taskId) || false);
+                    return (
+                      <li key={group.taskId}>
+                        <button
+                          type="button"
+                          data-testid="task-group"
+                          aria-expanded={open}
+                          onClick={() => {
+                            const toggle = (current: Set<string>) => {
                               const next = new Set(current);
-                              next.delete(group.taskId);
+                              if (next.has(group.taskId))
+                                next.delete(group.taskId);
+                              else next.add(group.taskId);
                               return next;
-                            });
-                            setExpandedTasks((current) =>
-                              new Set(current).add(group.taskId),
-                            );
-                          }
-                        }}
-                        className="flex w-full min-w-0 items-center rounded-md px-2 py-2 text-left text-sm hover:bg-accent"
-                      >
-                        <span className="min-w-0 flex-1 truncate">
-                          {group.title || "예약 작업"}
-                        </span>
-                        <span className="ml-2 shrink-0 text-xs text-muted-foreground">
-                          {group.conversations.length}
-                        </span>
-                      </button>
-                      {open ? (
-                        <ol className="ml-3 flex flex-col gap-0.5">
-                          {group.conversations.map(renderRow)}
-                        </ol>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
-          ) : null}
-          {groupByDate(others, new Date()).map((group) => (
-            <section key={group.label} className="mb-5">
-              <h2 className="px-2 py-2 text-xs font-medium text-muted-foreground">
-                {group.label}
-              </h2>
-              <ol className="flex flex-col gap-0.5">
-                {group.items.map(renderRow)}
-              </ol>
-            </section>
-          ))}
-        </>
-      )}
-      {!loading && !error && hasMore ? (
-        <div
-          ref={sentinelRef}
-          className="px-2 pb-3 text-sm text-muted-foreground"
+                            };
+                            if (open) setCollapsedTasks(toggle);
+                            else {
+                              setCollapsedTasks((current) => {
+                                const next = new Set(current);
+                                next.delete(group.taskId);
+                                return next;
+                              });
+                              setExpandedTasks((current) =>
+                                new Set(current).add(group.taskId),
+                              );
+                            }
+                          }}
+                          className="flex w-full min-w-0 items-center rounded-md px-2 py-2 text-left text-sm hover:bg-accent"
+                        >
+                          <span className="min-w-0 flex-1 truncate">
+                            {group.title || "예약 작업"}
+                          </span>
+                          <span className="ml-2 shrink-0 text-xs text-muted-foreground">
+                            {group.conversations.length}
+                          </span>
+                        </button>
+                        {open ? (
+                          <ol className="ml-3 flex flex-col gap-0.5">
+                            {group.conversations.map(renderRow)}
+                          </ol>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            ) : null}
+            {groupByDate(others, new Date()).map((group) => (
+              <section key={group.label} className="mb-5">
+                <h2 className="px-2 py-2 text-xs font-medium text-muted-foreground">
+                  {group.label}
+                </h2>
+                <ol className="flex flex-col gap-0.5">
+                  {group.items.map(renderRow)}
+                </ol>
+              </section>
+            ))}
+          </>
+        )}
+        {!loading && !error && hasMore ? (
+          <div
+            ref={sentinelRef}
+            className="px-2 pb-3 text-sm text-muted-foreground"
+          >
+            {moreError ? (
+              <p role="alert">
+                {moreError}{" "}
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={() => void loadMore()}
+                >
+                  다시 읽기
+                </button>
+              </p>
+            ) : loadingMore || searching ? (
+              <Skeleton aria-label="대화를 더 읽고 있어요" className="h-10" />
+            ) : null}
+          </div>
+        ) : null}
+        <AlertDialog
+          open={deleteTarget !== null}
+          onOpenChange={(open) => {
+            if (!open && !deleting) setDeleteTarget(null);
+          }}
         >
-          {moreError ? (
-            <p role="alert">
-              {moreError}{" "}
-              <button
-                type="button"
-                className="underline"
-                onClick={() => void loadMore()}
+          <AlertDialogContent
+            onEscapeKeyDown={(event) => {
+              if (deleting) event.preventDefault();
+            }}
+            onCloseAutoFocus={(event) => {
+              const id = lastDeleteId.current;
+              const button =
+                id === null ? undefined : menuButtons.current.get(id);
+              if (!button) return;
+              event.preventDefault();
+              focusWithoutTooltip(button);
+            }}
+          >
+            <AlertDialogTitle>대화 지우기</AlertDialogTitle>
+            <AlertDialogDescription className="text-foreground">
+              {deleteTarget?.title || "새 대화"} 를 목록에서 지워요. 사용량
+              기록은 남아요.
+            </AlertDialogDescription>
+            <AlertDialogFooter>
+              {/* AlertDialogCancel 로 두어야 Radix 가 창을 열 때 「취소」 에 초점을 준다. */}
+              <AlertDialogCancel asChild>
+                <Button variant="outline" disabled={deleting}>
+                  취소
+                </Button>
+              </AlertDialogCancel>
+              <Button
+                variant="destructive"
+                loading={deleting}
+                loadingText="지우는 중"
+                onClick={() => void confirmDelete()}
               >
-                다시 읽기
-              </button>
-            </p>
-          ) : loadingMore || searching ? (
-            <Skeleton aria-label="대화를 더 읽고 있어요" className="h-10" />
-          ) : null}
-        </div>
-      ) : null}
-      <AlertDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => {
-          if (!open && !deleting) setDeleteTarget(null);
-        }}
-      >
-        <AlertDialogContent
-          onEscapeKeyDown={(event) => {
-            if (deleting) event.preventDefault();
-          }}
-          onCloseAutoFocus={(event) => {
-            const id = lastDeleteId.current;
-            const button =
-              id === null ? undefined : menuButtons.current.get(id);
-            if (!button) return;
-            event.preventDefault();
-            focusWithoutTooltip(button);
-          }}
-        >
-          <AlertDialogTitle>대화 지우기</AlertDialogTitle>
-          <AlertDialogDescription className="text-foreground">
-            {deleteTarget?.title || "새 대화"} 를 목록에서 지워요. 사용량 기록은
-            남아요.
-          </AlertDialogDescription>
-          <AlertDialogFooter>
-            {/* AlertDialogCancel 로 두어야 Radix 가 창을 열 때 「취소」 에 초점을 준다. */}
-            <AlertDialogCancel asChild>
-              <Button variant="outline" disabled={deleting}>
-                취소
+                지우기
               </Button>
-            </AlertDialogCancel>
-            <Button
-              variant="destructive"
-              loading={deleting}
-              loadingText="지우는 중"
-              onClick={() => void confirmDelete()}
-            >
-              지우기
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </nav>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </nav>
+    </div>
   );
 }

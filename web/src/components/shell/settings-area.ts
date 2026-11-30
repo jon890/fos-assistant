@@ -2,9 +2,11 @@ import {
   Bell,
   BookOpen,
   Bot,
+  Brain,
+  CalendarClock,
   FolderOpen,
   Globe,
-  Plug,
+  History,
   ShieldQuestion,
   type LucideIcon,
 } from "lucide-react";
@@ -12,23 +14,32 @@ import {
 export type SettingsLink = { href: string; label: string; icon: LucideIcon };
 export type SettingsGroup = { label: string; links: readonly SettingsLink[] };
 
+/** 보관함의 주소다. 기본 대화를 뺀 지난 대화를 읽기만 한다(single-chat-ui spec REQ2) */
+export const HISTORY_PATH = "/settings/history";
+
 /**
- * 「설정」 화면의 묶음과 줄이다(docs/features/app-shell/spec.md 의 REQ4, DECISION9).
+ * 「설정」 화면의 묶음과 줄이다(docs/features/app-shell/spec.md 의 REQ4, single-chat-ui spec REQ4).
  *
- * <p>설정 틀과 테스트가 이 배열 하나를 읽는다. 「예약 작업」 과 「기억」 은 사이드바에 두므로 넣지 않는다.
+ * <p>설정 틀과 테스트가 이 배열 하나를 읽는다. 「외부 서비스 연결」 은 「연결」 곳이라 넣지 않는다. 주소가 없는 「계정」 묶음
+ * (「화면 밝기」, 「관리자 화면」, 「로그아웃」)은 `settings-account.tsx` 가 이 묶음들 뒤에 그린다.
  */
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { label: "비서", links: [{ href: "/agents", label: "에이전트", icon: Bot }] },
+  {
+    label: "대화",
+    links: [
+      { href: HISTORY_PATH, label: "지난 대화", icon: History },
+      { href: "/tasks", label: "예약 작업", icon: CalendarClock },
+      { href: "/memory", label: "기억", icon: Brain },
+    ],
+  },
   {
     label: "알림",
     links: [{ href: "/settings/notifications", label: "알림", icon: Bell }],
   },
   {
     label: "연결",
-    links: [
-      { href: "/connections", label: "외부 서비스 연결", icon: Plug },
-      { href: "/browser", label: "내 브라우저", icon: Globe },
-    ],
+    links: [{ href: "/browser", label: "내 브라우저", icon: Globe }],
   },
   {
     label: "내 데이터",

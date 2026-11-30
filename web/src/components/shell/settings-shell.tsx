@@ -6,9 +6,9 @@ import { useId } from "react";
 import { ArrowLeft, MessageSquare } from "lucide-react";
 import { cn } from "cn";
 import { useMediaQuery } from "@/components/ui/use-media-query";
-import { useBackToChatHref } from "./back-to-chat";
 import { NavPending } from "./nav-pending";
 import { ScreenTransition } from "./screen-transition";
+import { SettingsAccount } from "./settings-account";
 import {
   SETTINGS_GROUPS,
   SETTINGS_PATH,
@@ -63,7 +63,8 @@ function SettingsGroupLinks({
 /**
  * 「설정」 화면들의 틀이다(docs/features/app-shell/design.md 의 「설정 틀의 배치」).
  *
- * <p>사이드바와 대화 목록을 그리지 않고 머리에 「대화로」 를 둔다. 넓은 화면은 왼쪽에 묶음 목록, 오른쪽에 본문이다.
+ * <p>화면 틀이 옆 막대(넓은 화면)와 아래 탭 바(휴대폰) 사이에 이 틀을 둔다. 머리에 「대화로」(늘 `/`)를 둔다.
+ * 넓은 화면은 왼쪽에 묶음 목록, 오른쪽에 본문이다.
  * 휴대폰은 `/settings` 에서 묶음 목록만, 다른 주소에서는 본문만 보이고 머리의 뒤로 가기가 목록으로 돌아간다.
  * 넓이는 CSS 로만 나눠 첫 그림과 hydration 사이에 배치가 바뀌지 않게 한다.
  */
@@ -75,7 +76,6 @@ export function SettingsShell({
   ready: boolean;
 }) {
   const pathname = usePathname();
-  const backHref = useBackToChatHref();
   const onList = pathname === SETTINGS_PATH;
   const selected = selectedSettingsHref(pathname);
 
@@ -95,7 +95,7 @@ export function SettingsShell({
           설정
         </span>
         <Link
-          href={backHref}
+          href="/"
           className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
         >
           <MessageSquare aria-hidden="true" className="size-4 shrink-0" />
@@ -118,6 +118,7 @@ export function SettingsShell({
               onList={onList}
             />
           ))}
+          <SettingsAccount />
         </nav>
         <main
           aria-busy={!ready}

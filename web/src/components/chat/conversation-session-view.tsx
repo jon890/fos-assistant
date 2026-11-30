@@ -11,16 +11,14 @@ import { MessageList } from "./message-list";
 import { ActivityPanel } from "./activity/activity-panel";
 import { ArtifactPanel } from "./artifact/artifact-panel";
 import { Notice } from "@/components/ui/notice";
-import { NEW_CONVERSATION_PATH } from "@/lib/room";
 import { ReadOnlyNotice } from "./read-only-notice";
+import { TopBarSlot } from "@/components/shell/chat-chrome";
 import { primaryCode } from "@/lib/agent";
 import { useConversationTodo } from "./use-conversation-todo";
 import type { Props } from "./conversation-session-view-types";
 
 export function ConversationSessionView({
   notFound,
-  checkStarting,
-  checkError,
   messagesLoading,
   turns,
   sending,
@@ -70,7 +68,6 @@ export function ConversationSessionView({
   releasePendingMessages,
   regenerate,
   retryDeliveryTurn,
-  startCheck,
   stop,
   send,
   agentLocked,
@@ -85,6 +82,7 @@ export function ConversationSessionView({
   const { replyTo, replyRef, setReplyTo } = useReplyTarget();
   // 대화의 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(스펙 assistant-hub REQ5). 서버도 쓰는 요청을 거절한다.
   const readOnly = currentConversation?.writable === false;
+  const room = currentConversation?.purpose === "ROOM";
   const todo = useConversationTodo({
     conversationId,
     refreshKey: approvalRefresh,
@@ -111,10 +109,10 @@ export function ConversationSessionView({
       >
         <h1 className="text-lg font-semibold">대화를 찾을 수 없어요</h1>
         <Link
-          href={NEW_CONVERSATION_PATH}
+          href="/"
           className="mt-4 inline-block rounded-md bg-muted px-3 py-2 text-sm"
         >
-          새 대화
+          대화로
         </Link>
       </section>
     );
@@ -132,20 +130,18 @@ export function ConversationSessionView({
             agentLocked={agentLocked}
             agentMissing={agentMissing}
             agentName={currentAgent?.name}
-            check={
-              currentConversation?.purpose === "CHECK"
-                ? { sending, starting: checkStarting, start: startCheck }
-                : null
-            }
+            progress={todo.progress}
+            entry={todo.entry}
+            hideOnMobile={room}
           />
         )}
-        {startScreen || checkError === null ? null : (
-          <Notice variant="error" role="alert" className="mt-3">
-            {checkError}
-          </Notice>
-        )}
-
-        {startScreen ? null : todo.notice}
+        {/* 휴대폰의 기본 대화는 머리 줄 대신 위 막대가 이름 아래 한 줄과 「할 일」 단추를 보인다. */}
+        {room ? (
+          <>
+            <TopBarSlot slot="subtitle">{todo.progress}</TopBarSlot>
+            <TopBarSlot slot="actions">{todo.entry}</TopBarSlot>
+          </>
+        ) : null}
         {startScreen ? null : (
           <MessageList
             renderTasks={todo.tasksFor}
@@ -270,7 +266,7 @@ export function ConversationSessionView({
               </div>
             </div>
           ) : null}
-          {todo.summary}
+          {todo.agentButton}
           <ConversationGrantList
             conversationId={conversationId}
             refreshKey={approvalRefresh}

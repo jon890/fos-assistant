@@ -55,7 +55,12 @@ export const HANDOFF_ENTRY_OPEN = "open";
 /** 승인 알림에서 들어와 「할 일」 탭을 열라는 주소 검색어다. 값은 `HANDOFF_ENTRY_OPEN` 과 같은 `open` 이다. */
 export const TODO_ENTRY_PARAM = "todo";
 
-/** 알림을 누르면 갈 주소다. 갈 곳이 없으면 null 이다 */
+/**
+ * 알림을 누르면 갈 주소다. 갈 곳이 없으면 null 이다.
+ *
+ * <p>대화가 갈 곳인 알림은 모두 기본 대화(`/`)로 간다(single-chat-ui design DECISION7). 서버의 갈 곳 칸은 원래 대화를 그대로
+ * 적어 두지만 그 대화는 보관함에서 읽기만 하고, 승인과 넘기기는 기본 대화의 옆 패널에서 처리한다.
+ */
 export function notificationHref(
   view: Pick<NotificationView, "kind" | "targetType" | "targetId">,
 ): string | null {
@@ -64,18 +69,31 @@ export function notificationHref(
   if (view.targetType === "ADMIN_SECRETS") return "/admin/secrets";
   if (view.targetType === "PUSH_SETTINGS") return "/settings/notifications";
   if (view.targetType === "ADMIN_QUALITY") return "/admin/quality";
-  if (view.targetType === "CONVERSATION" && view.targetId) {
-    // 화면 넘기기 알림은 그 대화의 「내 브라우저」 탭을, 승인 알림은 「할 일」 탭을 연다. 대화 화면이 읽고 주소에서 지운다.
+  if (view.targetType === "CONVERSATION") {
+    // 화면 넘기기 알림은 「내 브라우저」 탭을, 승인 알림은 「할 일」 탭을 연다. `/` 가 기본 대화 주소로 옮기고 대화 화면이 읽고 지운다.
     if (view.kind === "HANDOFF_REQUESTED")
-      return `/chat/${view.targetId}?${HANDOFF_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`;
+      return `/?${HANDOFF_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`;
     if (view.kind === "APPROVAL_REQUESTED")
-      return `/chat/${view.targetId}?${TODO_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`;
-    return `/chat/${view.targetId}`;
+      return `/?${TODO_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`;
+    return "/";
   }
   if (view.targetType === "TASK" && view.targetId) {
     return `/tasks/${view.targetId}`;
   }
   return null;
+}
+
+/**
+ * `/` 가 기본 대화 주소로 넘길 때 옮길 검색어다. 탭을 여는 두 값만 옮기고 나머지는 버린다. 옮길 것이 없으면 빈 글이다.
+ */
+export function roomEntryQuery(
+  params: Record<string, string | string[] | undefined>,
+): string {
+  const kept = new URLSearchParams();
+  for (const key of [HANDOFF_ENTRY_PARAM, TODO_ENTRY_PARAM])
+    if (params[key] === HANDOFF_ENTRY_OPEN) kept.set(key, HANDOFF_ENTRY_OPEN);
+  const query = kept.toString();
+  return query ? `?${query}` : "";
 }
 
 /** 단추의 배지 글자다. 읽지 않은 알림이 없으면 null 이다 */

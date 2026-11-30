@@ -14,6 +14,8 @@ import {
 } from "./skill-command";
 import { useStarterSuggestions } from "./use-starter-suggestions";
 import { useShellTitle } from "@/components/shell/app-shell";
+import { useShellChatPurpose } from "@/components/shell/chat-chrome";
+import { useUseCaseHandoff } from "./use-use-case-handoff";
 import { fetchCommandSkills } from "@/lib/chat-api";
 import { agentLabel } from "@/lib/format";
 import type { SkillListView } from "@/lib/skill";
@@ -92,9 +94,17 @@ export function ConversationSession(props: ConversationSessionProps) {
   const selectedAgent = currentConversation
     ? agentLabel(currentConversation.agentName)
     : agents.find((agent) => agent.code === agentCode)?.name;
+  const room = currentConversation?.purpose === "ROOM";
+  // 비어 있는 기본 대화도 처음 화면처럼 인사와 시작 제안을 보인다. 이력을 다 읽은 뒤에만 판단한다.
+  const emptyRoom =
+    room && !state.messagesLoading && state.pending.queue.items.length === 0;
   const startScreen =
-    freshStart && turns.length === 0 && !sending && outgoing === null;
-  useShellTitle(startScreen ? null : (selectedAgent ?? null));
+    (freshStart || emptyRoom) &&
+    turns.length === 0 &&
+    !sending &&
+    outgoing === null;
+  useShellTitle(startScreen && !room ? null : (selectedAgent ?? null));
+  useShellChatPurpose(currentConversation?.purpose ?? null);
   const currentAgent = agentMissing
     ? undefined
     : agents.find((agent) => agent.code === agentCode);
@@ -109,6 +119,10 @@ export function ConversationSession(props: ConversationSessionProps) {
     ...conversationHistory,
     primary: currentAgent?.primary === true,
     submit: conversationQueue.submit,
+  });
+  // 사용 사례 탭의 「시작하기」 가 남긴 글을 기본 대화가 처음 준비됐을 때 보낸다(single-chat-ui design DECISION20).
+  useUseCaseHandoff(room && !state.messagesLoading, (text) => {
+    void submit([], text);
   });
   const skillNames =
     commandAgentCode !== null && skillCommands?.agentCode === commandAgentCode

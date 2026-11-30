@@ -155,11 +155,6 @@ export function taskProgressLine(
   return null;
 }
 
-/** 다시 열었을 때 대화 위쪽에 보이는 안내다(spec REQ7) */
-export function attentionNoticeText(count: number): string {
-  return `확인할 일 ${count}건`;
-}
-
 /**
  * 「다시 맡기기」 가 입력창에 채울 원래 요청이다. 카드를 그린 답의 바로 앞 사람 메시지다. 찾지 못하면 null 이다.
  */
