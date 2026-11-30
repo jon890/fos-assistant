@@ -81,6 +81,6 @@ class ProcessAcpLauncherTest {
 
 
     private static AcpProperties.Launch launch(String script) {
-        return new AcpProperties.Launch(List.of("/bin/sh", "-c", script), null, null, null, false);
+        return new AcpProperties.Launch(List.of("/bin/sh", "-c", script), null, null, null, false, null);
     }
 }
