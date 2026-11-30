@@ -12,7 +12,6 @@ export type ConnectionStatus = "DISCONNECTED" | "PENDING" | "READY";
  */
 export type BindingStatus = "PENDING" | "READY";
 
-/** 연결이 붙은 에이전트 하나다. `restartRequired` 면 공유 gateway 재시작을 기다리고, `applyFailed` 면 자동 반영이 실패했다. */
 /** 연결 뒤 전문 에이전트를 저절로 붙인 결과다. 등록과 「연결 다시 확인」 응답에만 있다. */
 export type AutoSpecialist = {
   status: "ATTACHED" | "SKIPPED" | "FAILED";
@@ -21,6 +20,7 @@ export type AutoSpecialist = {
   reason: string | null;
 };
 
+/** 연결이 붙은 에이전트 하나다. `restartRequired` 면 공유 gateway 재시작을 기다리고, `applyFailed` 면 자동 반영이 실패했다. */
 export type BoundAgent = {
   agentCode: string;
   agentName: string;
