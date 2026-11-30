@@ -38,6 +38,12 @@ export type ShopConfig = {
   product?: unknown;
   /** 상품 화면에 그려진 옵션 드롭다운(`PRODUCT_SCREEN_OPTIONS` 의 답). 없으면 그려진 드롭다운이 없다. */
   screenOptions?: { required: unknown; supplements: unknown };
+  /** 화면 드롭다운을 이만큼 평가한 뒤에 그린다. 그 전에는 드롭다운이 하나도 없다. 없으면 처음부터 보인다. */
+  screenOptionsAfter?: number;
+  /** 옵션 드롭다운 열기가 단추를 찾지 못한다. */
+  noOptionButton?: boolean;
+  /** 이 식을 받으면 답하지 않고 탭 연결을 닫는다(중계가 연결을 끊은 경우). */
+  closeOn?: string;
   /** 옵션 드롭다운을 연 뒤의 상품 칸. 없으면 그대로다. */
   productAfterOpen?: unknown;
   /** 상품 주소로 이동했을 때의 화면. 기본은 상품이다. */
@@ -105,6 +111,7 @@ export function startFakeShop(config: ShopConfig = {}) {
   let next = 1;
   let optionsOpened = false;
   let buyChecks = 0;
+  let screenChecks = 0;
   /** 묶음마다 고른 칩의 값. */
   const checked: (string | undefined)[] = [];
   /** 실제로 누른 칩의 묶음 차례. */
@@ -220,6 +227,13 @@ export function startFakeShop(config: ShopConfig = {}) {
         };
         if (!tab) return fail();
         const params = message.params ?? {};
+        if (
+          config.closeOn !== undefined &&
+          params.expression === config.closeOn
+        ) {
+          socket.close(1011, "transport_error");
+          return;
+        }
         const source =
           message.method === "Runtime.evaluate"
             ? params.expression
@@ -305,13 +319,19 @@ export function startFakeShop(config: ShopConfig = {}) {
               : config.product;
           return value(JSON.stringify({ present: true, value: product }));
         }
-        if (source === PRODUCT_SCREEN_OPTIONS)
+        if (source === PRODUCT_SCREEN_OPTIONS) {
+          screenChecks++;
+          if (tab.screen !== "product") return value(null);
+          if (screenChecks <= (config.screenOptionsAfter ?? 0))
+            return value(JSON.stringify({ required: [], supplements: [] }));
           return value(
-            tab.screen === "product" && config.screenOptions !== undefined
+            config.screenOptions !== undefined
               ? JSON.stringify(config.screenOptions)
               : null,
           );
+        }
         if (source === OPEN_OPTION_LISTS) {
+          if (config.noOptionButton) return value(false);
           optionsOpened = true;
           return value(tab.screen === "product");
         }

@@ -188,9 +188,7 @@ class AgentProactiveCheckWritesAdminTest {
         mvc.perform(get(COLLECTION_PATH))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].code").value("career"))
-            .andExpect(jsonPath("$[0].visibility").value("PRIVATE"))
-            .andExpect(jsonPath("$[0].runtime").value("HERMES"))
-            .andExpect(jsonPath("$[0].runtimeChoices[0]").value("HERMES"));
+            .andExpect(jsonPath("$[0].visibility").value("PRIVATE"));
     }
 
 

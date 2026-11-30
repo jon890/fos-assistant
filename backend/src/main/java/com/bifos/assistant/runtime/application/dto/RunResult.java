@@ -1,7 +1,6 @@
 package com.bifos.assistant.runtime.application.dto;
 
 import com.bifos.assistant.runtime.domain.TokenUsage;
-import com.bifos.assistant.runtime.domain.type.TokenSource;
 
 /**
  * 끝난 실행 하나의 결과다.
@@ -16,7 +15,6 @@ import com.bifos.assistant.runtime.domain.type.TokenSource;
  * @param pendingSteerKnown {@code pendingSteer} 를 아는가. 거짓이면 넣지 못한 글이 있었는지 모른다
  * @param providerBlocked 그 provider 의 계정이 전부 막혀 실패했는가
  * @param sessionLost 이어 가려던 세션을 런타임이 불러오지 못해 새 세션으로 돌았는가. 부르는 쪽이 대화에 알림 줄을 남긴다
- * @param tokenSource {@code usage} 를 어디서 얻었는가. 런타임이 토큰을 주지 않거나 읽지 못했으면 {@code usage} 는 비어 있다
  */
 public record RunResult(
     String runId,
@@ -32,8 +30,7 @@ public record RunResult(
     String pendingSteer,
     boolean pendingSteerKnown,
     boolean providerBlocked,
-    boolean sessionLost,
-    TokenSource tokenSource) {
+    boolean sessionLost) {
 
 
     /** 런타임이 로그인을 요구해 실패한 실행의 {@code statusLabel} 이다. */
@@ -42,17 +39,12 @@ public record RunResult(
     /** 사진을 받지 못하는 런타임에 사진이 든 실행을 보내 실패한 실행의 {@code statusLabel} 이다. */
     public static final String IMAGE_UNSUPPORTED = "image_unsupported";
 
-    public RunResult {
-        tokenSource = tokenSource == null ? TokenSource.REPORTED : tokenSource;
-    }
-
-
-    /** 세션을 잃지 않고 토큰을 응답으로 알려 주는 런타임의 결과다. */
+    /** 세션을 잃지 않는 런타임의 결과다. */
     public RunResult(String runId, String sessionId, RunOutcome outcome, String statusLabel, String output, String model,
         String provider, String error, TokenUsage usage, SessionRuntime runtime, String pendingSteer,
         boolean pendingSteerKnown, boolean providerBlocked) {
         this(runId, sessionId, outcome, statusLabel, output, model, provider, error, usage, runtime, pendingSteer,
-            pendingSteerKnown, providerBlocked, false, TokenSource.REPORTED);
+            pendingSteerKnown, providerBlocked, false);
     }
 
 

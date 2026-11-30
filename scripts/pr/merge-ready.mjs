@@ -215,7 +215,9 @@ export function collect(pr, run = realRun) {
     const created = lines(must(run, "gh", ["api", `repos/${slug}/actions/runs?head_sha=${view.headRefOid}&event=pull_request&per_page=100`, "--jq", ".workflow_runs[].created_at"], "workflow run"));
     const started = [...runs.map((r) => r.startedAt), ...created].filter((t) => t && !t.startsWith("0001")).sort()[0];
     if (!started) throw new LookupError("검사 시작 시각을 찾지 못해 CI 가 돈 기준 main 을 정할 수 없다");
-    const ciBase = lines(must(run, "git", ["rev-list", "-1", `--before=${started}`, base], "CI 기준 main"))[0];
+    // main 의 첫 부모만 따라간다. 머지 커밋으로 들어온 다른 PR 브랜치의 커밋은 main 에 있던 적이 없는데,
+    // 커밋 시각이 CI 시작보다 이르면 그 커밋을 CI 기준으로 골라 CI 가 이미 본 main 변경까지 다시 센다.
+    const ciBase = lines(must(run, "git", ["rev-list", "-1", "--first-parent", `--before=${started}`, base], "CI 기준 main"))[0];
     if (!ciBase) throw new LookupError("CI 시작 시각 이전의 main 커밋이 없다");
     const mainFiles = must(run, "git", ["diff", "--name-only", "--no-renames", ciBase, base], "main 변경 파일").split("\n").filter(Boolean);
     // gh pr diff 는 이름이 바뀐 파일의 새 경로만 내므로 main 쪽과 같이 --no-renames 로 옛 경로까지 구한다.
