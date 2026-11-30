@@ -120,8 +120,8 @@ public class EventWatchPoller {
         if (state.deferred() != null) {
             transactions.executeWithoutResult(status -> notices.flushDeferred(target.bindingId(), target.userId(), now));
         }
-        Optional<ConnectorManifest> manifest = declaration(target);
-        Optional<CurrentUser> owner = owner(target);
+        Optional<ConnectorManifest> manifest = declaration(target, state);
+        Optional<CurrentUser> owner = owner(target, state);
         if (manifest.isEmpty() || owner.isEmpty() || !target.usable() || !ConnectorEventWatches.toolAllowed(manifest.get())) {
             update(target.bindingId(), current -> current.checked(now, EventWatchResult.BLOCKED, 0));
             return;
@@ -166,7 +166,7 @@ public class EventWatchPoller {
             update(target.bindingId(), current -> current.reachable().checked(now, EventWatchResult.BLOCKED, fresh.size()));
             return;
         }
-        wake(target, manifest.get(), owner.get(), fresh, nowSeen, queriedAt, today, now);
+        wake(target, state, manifest.get(), owner.get(), fresh, nowSeen, queriedAt, today, now);
     }
 
 
@@ -187,7 +187,7 @@ public class EventWatchPoller {
 
 
     /** 새 항목으로 사건 실행을 연다. 지점은 살펴보기 줄과 같은 트랜잭션에서 옮긴다. 바쁘거나 막히면 옮기지 않는다. */
-    private void wake(EventWatchTarget target, ConnectorManifest manifest, CurrentUser owner, List<String> fresh,
+    private void wake(EventWatchTarget target, EventWatchState state, ConnectorManifest manifest, CurrentUser owner, List<String> fresh,
         List<EventWatchState.Seen> nowSeen, Instant queriedAt, LocalDate today, Instant now) {
         ConnectorEventWatch watch = manifest.eventWatch();
         EventBatch batch = new EventBatch(target.bindingId(), manifest.title(), watch.noun(), watch.link(), fresh.size(),
@@ -204,6 +204,10 @@ public class EventWatchPoller {
                 });
         } catch (ApiException ex) {
             boolean busy = ex.code() == ErrorCode.USER_BUSY || ex.code() == ErrorCode.CONVERSATION_BUSY;
+            // 확인 도중 감지를 끈 것은 실패가 아니다.
+            if (!busy && ex.code() != ErrorCode.EVENT_WATCH_DISABLED) {
+                warnFirstBlock(target, state, "wake", ex.code());
+            }
             update(target.bindingId(), current -> current.reachable()
                 .checked(now, busy ? EventWatchResult.BUSY : EventWatchResult.BLOCKED, fresh.size()));
         }
@@ -221,17 +225,18 @@ public class EventWatchPoller {
 
 
     /** 사건 감지 선언이다. 카탈로그를 읽지 못하면 이번 확인을 막힌 것으로 둔다. */
-    private Optional<ConnectorManifest> declaration(EventWatchTarget target) {
+    private Optional<ConnectorManifest> declaration(EventWatchTarget target, EventWatchState state) {
         try {
             return watches.declaring(target.connectorId());
         } catch (ApiException ex) {
+            warnFirstBlock(target, state, "declaration", ex.code());
             return Optional.empty();
         }
     }
 
 
     /** 주인이 아직 허용 목록에 있고 그 에이전트로 대화를 시작할 수 있으면 그 사용자다. */
-    private Optional<CurrentUser> owner(EventWatchTarget target) {
+    private Optional<CurrentUser> owner(EventWatchTarget target, EventWatchState state) {
         Optional<AppUser> found = users.findById(target.userId());
         if (found.isEmpty() || revocation.revoked(found.get().email())) {
             return Optional.empty();
@@ -241,9 +246,21 @@ public class EventWatchPoller {
         try {
             agents.requireStartable(owner, target.agentCode());
         } catch (ApiException ex) {
+            warnFirstBlock(target, state, "owner", ex.code());
             return Optional.empty();
         }
         return Optional.of(owner);
+    }
+
+
+    /**
+     * 예외로 막힌 확인을 남긴다. 확인은 몇 분마다 돌아 같은 까닭이 이어지므로 직전 결과가 막힘이 아닐 때 한 번만 남긴다. 예외 메시지는 남기지
+     * 않는다.
+     */
+    private static void warnFirstBlock(EventWatchTarget target, EventWatchState state, String stage, ErrorCode code) {
+        if (state.lastResult() != EventWatchResult.BLOCKED) {
+            log.warn("사건 감지가 막혔다 bindingId={} stage={} code={}", target.bindingId(), stage, code);
+        }
     }
 
 

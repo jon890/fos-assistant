@@ -130,7 +130,8 @@ public class ConnectorEventWatches {
         } catch (ApiException ex) {
             throw ex;
         } catch (RuntimeException ex) {
-            throw ConnectorErrors.unavailable();
+            // 대시보드 읽기 실패는 ConnectorCatalogCache 가 한 번 남긴다. 확인마다 다시 남기지 않고 원인만 잇는다.
+            throw ConnectorErrors.unavailable(ex);
         }
     }
 
