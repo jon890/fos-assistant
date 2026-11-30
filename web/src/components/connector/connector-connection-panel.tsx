@@ -9,8 +9,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ErrorNotice, LoginNotice } from "@/components/connector/browser-login";
-import { ConnectorOnboarding } from "@/components/agent/connector-onboarding";
 import { BoundAgents } from "@/components/connector/connector-bound-agents";
+import { ConnectorConnectedNotice } from "@/components/connector/connector-connected-notice";
 import { ConnectorHeading } from "@/components/connector/connector-identity";
 import { ConnectorLimitSections } from "@/components/connector/connector-limit-sections";
 import { ConnectorGrants } from "@/components/connector/connector-grants";
@@ -34,6 +34,7 @@ import {
   readConnection,
   readOptions,
   registerConnection,
+  type AutoSpecialist,
   type ConnectionFailure,
   type ConnectorConnection,
   type ConnectorField,
@@ -49,36 +50,32 @@ import { fetchLoaded, type Loaded } from "@/lib/connection-load";
 type Pending =
   "save" | "check" | "disconnect" | "oauth" | `options:${string}` | null;
 
-/**
- * 에이전트 고르기 영역의 상태다. `auto` 는 연결됐고 아직 쓰는 에이전트가 없을 때만 보인다.
- * 연결을 막 마쳤거나 사용자가 열었으면 `open` 이고, 붙인 뒤에도 결과를 보이려고 닫을 때까지 둔다.
- */
-type Chooser = "auto" | "open" | "closed";
-
 export function ConnectorConnectionPanel({
   id,
-  preferredAgent,
   admin,
   oauthResult,
 }: {
   id: string;
-  /** 에이전트 화면에서 이 연결을 하러 왔으면 그 에이전트 번호다. 고르기 영역이 맨 앞에 둔다. */
-  preferredAgent: string | null;
   /** 관리자에게만 단추 연결 설정 안내를 보인다. */
   admin: boolean;
   /** 서비스 화면에서 돌아온 결과다. 돌아오는 화면이 주소 검색어로 넘긴다. */
   oauthResult: { outcome: OAuthOutcome; reason: string | null } | null;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
-  const notices = useOAuthNotices(id, oauthResult, preferredAgent);
+  const notices = useOAuthNotices(id, oauthResult);
   const [values, setValues] = useState(notices.restored);
   const [options, setOptions] = useState<Record<string, ConnectorOption[]>>({});
   const [pending, setPending] = useState<Pending>(null);
   const [error, setError] = useState<string | ConnectionFailure | null>(null);
-  // 단추 연결을 마치고 돌아왔으면 바로 쓸 에이전트를 고르게 한다.
-  const back = oauthResult?.outcome === "CONNECTED";
-  const [chooser, setChooser] = useState<Chooser>(back ? "open" : "auto");
-  const [justConnected, setJustConnected] = useState(back);
+  // 단추 연결을 마치고 돌아왔으면 막 연결한 것으로 보고 저절로 붙은 전문 에이전트를 알린다.
+  const [justConnected, setJustConnected] = useState(
+    oauthResult?.outcome === "CONNECTED",
+  );
+  // 마지막 등록이나 확인 응답의 저절로 붙이기 결과다. 단추 연결의 돌아오기는 응답에 없어 연결을 다시 읽은 바인딩으로 정한다.
+  const [autoSpecialist, setAutoSpecialist] = useState<AutoSpecialist | null>(
+    null,
+  );
+  const [noticeClosed, setNoticeClosed] = useState(false);
   const busy = pending !== null;
 
   const validId = CONNECTOR_ID_PATTERN.test(id);
@@ -212,18 +209,17 @@ export function ConnectorConnectionPanel({
     showConnected(result.data);
   }
 
-  /** 새 연결 상태를 그린다. 이번에 처음 연결됐으면 같은 자리에서 쓸 에이전트를 고르게 한다. */
+  /** 새 연결 상태를 그린다. 저절로 붙인 결과를 맨 위 안내로 다시 연다. */
   function showConnected(next: ConnectorConnection) {
     if (next.status === "READY" && connection.status !== "READY") {
       setJustConnected(true);
-      setChooser("open");
     }
+    setAutoSpecialist(next.autoSpecialist ?? null);
+    setNoticeClosed(false);
     setLoaded({ kind: "ready", connector, connection: next });
   }
 
   async function refreshBindings() {
-    // 붙인 결과를 보이는 동안 영역이 닫히지 않게 연 채로 둔다.
-    setChooser("open");
     const fresh = await readConnection(id);
     if (fresh.ok)
       setLoaded({ kind: "ready", connector, connection: fresh.data });
@@ -277,17 +273,6 @@ export function ConnectorConnectionPanel({
   }
 
   const status = connection.status;
-  const canChoose = available && status === "READY";
-  const preferredUnbound =
-    preferredAgent !== null &&
-    !connection.bindings.some(
-      (binding) => binding.agentCode === preferredAgent,
-    );
-  const chooserShown =
-    canChoose &&
-    (chooser === "open" ||
-      (chooser === "auto" &&
-        (connection.bindings.length === 0 || preferredUnbound)));
   const renderField = (field: ConnectorField) => (
     <ConnectorFieldInput
       key={field.key}
@@ -314,21 +299,24 @@ export function ConnectorConnectionPanel({
 
   return (
     <PageFrame title={title} back={CONNECTION_BACK}>
-      {chooserShown ? (
-        <ConnectorOnboarding
+      {noticeClosed ? null : (
+        <ConnectorConnectedNotice
           connectorId={id}
           title={title}
+          status={status}
+          available={available}
+          singleBinding={connector?.singleBinding === true}
           bindings={connection.bindings}
+          autoSpecialist={autoSpecialist}
           justConnected={justConnected}
-          preferredAgent={preferredAgent}
           onBindingsChanged={() => void refreshBindings()}
-          onCreated={() => setChooser("open")}
           onClose={() => {
-            setChooser("closed");
+            setNoticeClosed(true);
             setJustConnected(false);
+            setAutoSpecialist(null);
           }}
         />
-      ) : null}
+      )}
       <Card>
         <CardHeader>
           <ConnectorHeading connector={connector} title={title} />
@@ -354,12 +342,7 @@ export function ConnectorConnectionPanel({
             </Notice>
           ) : null}
           {status !== "DISCONNECTED" ? (
-            <BoundAgents
-              bindings={connection.bindings}
-              onChoose={
-                canChoose && !chooserShown ? () => setChooser("open") : null
-              }
-            />
+            <BoundAgents bindings={connection.bindings} />
           ) : null}
           {available ? (
             <form onSubmit={save} className="space-y-3">

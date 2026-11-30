@@ -92,15 +92,15 @@ test("시작 기억은 같은 플러그인의 15분 안 값만 되살리고 틀�
   const globals = globalThis as { window?: unknown };
   globals.window = { sessionStorage: storage };
   try {
-    rememberOAuthStart("career", { repo: "me/site" }, "browserswitch");
-    assert.deepEqual(recallOAuthStart("career"), { values: { repo: "me/site" }, agent: "browserswitch" });
+    rememberOAuthStart("career", { repo: "me/site" });
+    assert.deepEqual(recallOAuthStart("career"), { values: { repo: "me/site" } });
     assert.equal(recallOAuthStart("gmail"), null);
     store.set(
       "connector-oauth-start",
-      JSON.stringify({ id: "career", values: { "BAD KEY": "x", repo: 1 }, agent: "../x", at: Date.now() }),
+      JSON.stringify({ id: "career", values: { "BAD KEY": "x", repo: 1 }, at: Date.now() }),
     );
-    assert.deepEqual(recallOAuthStart("career"), { values: {}, agent: null });
-    store.set("connector-oauth-start", JSON.stringify({ id: "career", values: {}, agent: null, at: Date.now() - 16 * 60 * 1000 }));
+    assert.deepEqual(recallOAuthStart("career"), { values: {} });
+    store.set("connector-oauth-start", JSON.stringify({ id: "career", values: {}, at: Date.now() - 16 * 60 * 1000 }));
     assert.equal(recallOAuthStart("career"), null);
   } finally {
     delete globals.window;

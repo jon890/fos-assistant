@@ -1,90 +1,74 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { AgentView } from "../../src/lib/agent.ts";
+import type { AutoSpecialist, BoundAgent } from "../../src/lib/connection.ts";
 import {
-  agentChoices,
   boundReadiness,
+  connectedNotice,
 } from "../../src/lib/connector-onboarding.ts";
 
-function agent(code: string, overrides: Partial<AgentView> = {}): AgentView {
+function bound(agentCode: string, overrides: Partial<BoundAgent> = {}): BoundAgent {
   return {
-    code,
-    name: `${code} 비서`,
-    visibility: "PRIVATE",
-    acceptsAttachments: true,
-    editable: true,
-    ownedByMe: true,
+    agentCode,
+    agentName: `${agentCode} 이름`,
+    status: "READY",
+    restartRequired: false,
+    applyFailed: false,
     ...overrides,
   };
 }
 
-test("남의 에이전트는 후보에서 뺀다", () => {
-  const choices = agentChoices(
-    [
-      agent("mine"),
-      agent("shared", { ownedByMe: false, visibility: "GROUP" }),
-      agent("other", { ownedByMe: false }),
-    ],
-    [],
+function auto(status: AutoSpecialist["status"], agentCode: string | null = null): AutoSpecialist {
+  return { status, agentCode, agentName: agentCode, reason: status === "FAILED" ? "AGENT_LIMIT_REACHED" : null };
+}
+
+const READY = { status: "READY" as const, available: true, primaryCode: "chief", justConnected: false };
+
+test("저절로 만들기가 실패했으면 다시 만들기를 보인다", () => {
+  assert.deepEqual(
+    connectedNotice({ ...READY, autoSpecialist: auto("FAILED"), bindings: [], justConnected: true }),
+    { kind: "failed" },
+  );
+});
+
+test("새로 붙였으면 그 에이전트를 붙였다고 알리고 사용 시점을 붙인다", () => {
+  assert.deepEqual(
+    connectedNotice({
+      ...READY,
+      autoSpecialist: auto("ATTACHED", "made"),
+      bindings: [bound("made", { status: "PENDING" })],
+      justConnected: true,
+    }),
+    { kind: "attached", agentName: "made 이름", readiness: "몇 분 안에 자동으로 반영돼요." },
+  );
+});
+
+test("전문 에이전트가 없으면 막 연결하지 않았어도 만들기를 권한다(기본 비서에만 붙은 연결 포함)", () => {
+  assert.deepEqual(connectedNotice({ ...READY, autoSpecialist: null, bindings: [] }), { kind: "offer" });
+  assert.deepEqual(
+    connectedNotice({ ...READY, autoSpecialist: auto("SKIPPED"), bindings: [bound("chief")] }),
+    { kind: "offer" },
+  );
+});
+
+test("막 연결했고 쓰는 전문 에이전트가 있으면 그 에이전트에서 쓴다고 알리고, 아니면 안내가 없다", () => {
+  const bindings = [bound("chief"), bound("shop")];
+  assert.deepEqual(
+    connectedNotice({ ...READY, autoSpecialist: null, bindings, justConnected: true }),
+    { kind: "using", agentName: "shop 이름", readiness: "바로 쓸 수 있어요." },
+  );
+  assert.equal(connectedNotice({ ...READY, autoSpecialist: null, bindings }), null);
+});
+
+test("준비되지 않았거나 목록에서 빠진 연결에는 안내가 없다", () => {
+  assert.equal(connectedNotice({ ...READY, status: "PENDING", autoSpecialist: null, bindings: [] }), null);
+  assert.equal(connectedNotice({ ...READY, available: false, autoSpecialist: null, bindings: [] }), null);
+});
+
+test("기본 비서를 읽지 못했으면 모든 바인딩을 전문 에이전트로 본다", () => {
+  assert.equal(
+    connectedNotice({ ...READY, primaryCode: null, autoSpecialist: null, bindings: [bound("chief")] }),
     null,
   );
-  assert.deepEqual(
-    choices.map((choice) => choice.code),
-    ["mine"],
-  );
-});
-
-test("기본 비서는 비서에 이미 붙은 연결이라도 후보에서 뺀다(스펙 assistant-hub REQ9)", () => {
-  const choices = agentChoices(
-    [agent("chief", { primary: true }), agent("shopper")],
-    [
-      {
-        agentCode: "chief",
-        agentName: "chief 비서",
-        status: "READY" as const,
-        restartRequired: false,
-      },
-    ],
-    "chief",
-  );
-  assert.deepEqual(
-    choices.map((choice) => choice.code),
-    ["shopper"],
-  );
-});
-
-test("붙일 수 있는 것, 붙은 것, 그룹 공개 순서로 두고 보던 에이전트를 맨 앞에 둔다", () => {
-  const agents = [
-    agent("group", { visibility: "GROUP" }),
-    agent("bound"),
-    agent("first"),
-    agent("second"),
-  ];
-  const bindings = [
-    {
-      agentCode: "bound",
-      agentName: "bound 비서",
-      status: "READY" as const,
-      restartRequired: false,
-    },
-  ];
-
-  assert.deepEqual(
-    agentChoices(agents, bindings, null).map((choice) => [
-      choice.code,
-      choice.state,
-    ]),
-    [
-      ["first", "BINDABLE"],
-      ["second", "BINDABLE"],
-      ["bound", "BOUND"],
-      ["group", "GROUP"],
-    ],
-  );
-  const preferred = agentChoices(agents, bindings, "second");
-  assert.equal(preferred[0].code, "second");
-  assert.equal(preferred[0].preferred, true);
-  assert.equal(preferred.filter((choice) => choice.preferred).length, 1);
 });
 
 test("붙인 직후 언제 쓸 수 있는지 알린다", () => {

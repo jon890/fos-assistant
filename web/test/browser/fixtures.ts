@@ -263,10 +263,20 @@ function connectorCall(
 /**
  * 그 사용자로 시험 플러그인을 등록하고 확인해 `READY` 로 만든다. 연결의 상태를 돌려준다.
  *
- * <p>연결 등록은 에이전트를 만들지 않는다. 에이전트에 붙이는 것은 `bindDemoConnector` 가 한다.
+ * <p>연결을 마치면 Control Plane 이 「검사용 메모 담당」 전문 에이전트를 저절로 만들어 붙인다(docs/features/connector.md 의
+ * 「연결 뒤 전문 에이전트에 붙이기」). 기본으로는 그 에이전트를 지워, 붙은 곳 없는 연결로 시작하는 검사의 준비를 그대로 둔다.
+ * 그 에이전트가 필요하면 `keepAutoSpecialist` 를 켠다. 에이전트에 붙이는 것은 `bindDemoConnector` 가 한다.
  * 플러그인 호출에는 사용자별 동시 1개 제한이 있어 등록과 확인을 차례로 보낸다.
  */
-export async function connectDemoConnector(email: string): Promise<string> {
+type ConnectedView = {
+  status: string;
+  autoSpecialist?: { status: string; agentCode: string | null } | null;
+};
+
+export async function connectDemoConnector(
+  email: string,
+  options: { keepAutoSpecialist?: boolean } = {},
+): Promise<string> {
   const registered = await connectorCall(email, "POST", "", {
     values: { token: DEMO_TOKEN_OK },
   });
@@ -274,14 +284,25 @@ export async function connectDemoConnector(email: string): Promise<string> {
     throw new Error(
       `시험 플러그인을 등록하지 못했다: ${registered.status} ${await registered.text()}`,
     );
+  const first = (await registered.json()) as ConnectedView;
   const checked = await connectorCall(email, "POST", "/check");
   if (!checked.ok)
     throw new Error(
       `시험 플러그인을 확인하지 못했다: ${checked.status} ${await checked.text()}`,
     );
-  const view = (await checked.json()) as { status: string };
+  const view = (await checked.json()) as ConnectedView;
   if (view.status !== "READY") {
     throw new Error(`시험 플러그인이 READY 가 아니다: ${view.status}`);
+  }
+  if (!options.keepAutoSpecialist) {
+    for (const made of [first.autoSpecialist, view.autoSpecialist]) {
+      if (made?.status !== "ATTACHED" || !made.agentCode) continue;
+      const deleted = await callAs(email, "DELETE", `/api/v1/agents/${made.agentCode}`);
+      if (!deleted.ok)
+        throw new Error(
+          `저절로 만든 전문 에이전트를 지우지 못했다: ${made.agentCode} ${deleted.status}`,
+        );
+    }
   }
   return view.status;
 }

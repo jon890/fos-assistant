@@ -5,7 +5,6 @@ import {
   DETACH_LOCKED_REASON,
   createdMessage,
   detachOption,
-  shouldOfferSpecialist,
   specialistDraft,
 } from "../../src/lib/specialist-agent.ts";
 import { AGENT_ICONS } from "../../src/lib/agent-badge.ts";
@@ -18,26 +17,6 @@ function bound(agentName: string): BoundAgent {
     restartRequired: false,
   };
 }
-
-test("방금 연결을 마쳤고 붙은 곳이 없을 때만 제안한다", () => {
-  const base = { justConnected: true, bindings: [], preferredAgent: null };
-  assert.equal(shouldOfferSpecialist(base), true);
-  assert.equal(
-    shouldOfferSpecialist({ ...base, justConnected: false }),
-    false,
-    "이미 있던 연결",
-  );
-  assert.equal(
-    shouldOfferSpecialist({ ...base, bindings: [bound("쇼핑 담당")] }),
-    false,
-    "그 서비스가 붙은 에이전트가 있다",
-  );
-  assert.equal(
-    shouldOfferSpecialist({ ...base, preferredAgent: "a1" }),
-    false,
-    "에이전트 화면에서 그 에이전트에 붙이러 왔다",
-  );
-});
 
 test("미리 채운 이름과 소개는 플러그인 이름으로, 아이콘은 서버가 받는 목록 안의 기본값이다", () => {
   assert.deepEqual(specialistDraft("네이버 쇼핑"), {

@@ -1,57 +1,61 @@
-import type { AgentView } from "@/lib/agent";
-import type { BindingStatus, BoundAgent } from "@/lib/connection";
-
-/** 연결을 붙일 후보 한 줄의 상태다. 붙일 수 있다, 이미 붙었다, 그룹에 공개해 붙일 수 없다 가운데 하나다. */
-export type AgentChoiceState = "BINDABLE" | "BOUND" | "GROUP";
-
-export type AgentChoice = {
-  code: string;
-  name: string;
-  state: AgentChoiceState;
-  /** 에이전트 화면에서 이 연결을 하러 왔을 때 그 에이전트다. */
-  preferred: boolean;
-};
-
-const STATE_ORDER: Record<AgentChoiceState, number> = {
-  BINDABLE: 0,
-  BOUND: 1,
-  GROUP: 2,
-};
+import type {
+  AutoSpecialist,
+  BindingStatus,
+  BoundAgent,
+  ConnectionStatus,
+} from "@/lib/connection";
 
 /**
- * 연결을 마친 뒤 고를 수 있는 내 에이전트 목록을 만든다.
+ * 연결 화면 맨 위의 안내다(docs/features/connector.md 의 「연결 뒤 전문 에이전트에 붙이기」).
  *
- * <p>붙이기는 주인만 한다. 그룹에 공개한 에이전트는
- * 붙일 수 없지만 까닭을 보이려고 남긴다. 순서는 `preferred` 가 맨 앞이고, 그다음 붙일 수 있는 것, 붙은 것, 그룹
- * 공개 순서다. 같은 상태 안에서는 받은 순서를 지킨다.
+ * - `attached`: 방금 등록이나 확인으로 새 전문 에이전트를 만들어 붙였다
+ * - `using`: 막 연결했고 그 연결을 쓰는 전문 에이전트가 있다. 새로 붙였는지 알 수 없어 「붙였어요」 라고 하지 않는다
+ * - `failed`: 저절로 만들기가 실패했다. 「다시 만들기」 를 둔다
+ * - `offer`: 전문 에이전트가 없다(붙은 곳이 없거나 기본 비서뿐). 전문 에이전트 만들기를 권한다
  */
-export function agentChoices(
-  agents: readonly AgentView[],
-  bindings: readonly BoundAgent[],
-  preferred: string | null,
-): AgentChoice[] {
-  const bound = new Set(bindings.map((binding) => binding.agentCode));
-  // 기본 비서에는 연결을 붙이지 않는다. 비서는 전문 에이전트에게 맡긴다(docs/features/assistant-hub/spec.md 의 REQ9).
-  return agents
-    .filter((agent) => agent.ownedByMe && agent.primary !== true)
-    .map((agent): AgentChoice => {
-      const state: AgentChoiceState = bound.has(agent.code)
-        ? "BOUND"
-        : agent.visibility === "GROUP"
-          ? "GROUP"
-          : "BINDABLE";
-      return {
-        code: agent.code,
-        name: agent.name,
-        state,
-        preferred: agent.code === preferred,
-      };
-    })
-    .sort(
-      (left, right) =>
-        Number(right.preferred) - Number(left.preferred) ||
-        STATE_ORDER[left.state] - STATE_ORDER[right.state],
-    );
+export type ConnectedNotice =
+  | { kind: "attached" | "using"; agentName: string; readiness: string }
+  | { kind: "failed" }
+  | { kind: "offer" };
+
+/**
+ * 막 연결했는지와 상관없이 준비된 연결마다 안내를 정한다. 배포 전 연결, 사용자가 뗀 연결, 기본 비서에만 붙은 연결이 막다른 화면이 되지
+ * 않게 하려는 것이다(docs/features/single-chat-ui/design.md 의 DECISION35).
+ *
+ * @param primaryCode 요청자의 기본 비서 번호. 없거나 읽지 못했으면 null 이고, 그때는 모든 바인딩을 전문 에이전트로 본다
+ */
+export function connectedNotice(input: {
+  status: ConnectionStatus;
+  available: boolean;
+  autoSpecialist: AutoSpecialist | null;
+  bindings: readonly BoundAgent[];
+  primaryCode: string | null;
+  justConnected: boolean;
+}): ConnectedNotice | null {
+  if (input.status !== "READY" || !input.available) return null;
+  if (input.autoSpecialist?.status === "FAILED") return { kind: "failed" };
+  const specialists = input.bindings.filter(
+    (binding) => binding.agentCode !== input.primaryCode,
+  );
+  const made =
+    input.autoSpecialist?.status === "ATTACHED"
+      ? specialists.find(
+          (binding) => binding.agentCode === input.autoSpecialist?.agentCode,
+        )
+      : undefined;
+  if (made)
+    return {
+      kind: "attached",
+      agentName: made.agentName,
+      readiness: boundReadiness(made),
+    };
+  if (specialists.length === 0) return { kind: "offer" };
+  if (!input.justConnected) return null;
+  return {
+    kind: "using",
+    agentName: specialists[0].agentName,
+    readiness: boundReadiness(specialists[0]),
+  };
 }
 
 /**
