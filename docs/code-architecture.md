@@ -125,6 +125,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | 브라우저 중계 서명 비밀 | 서버 비밀값 `server_secret` 의 `browser_gateway`. KEK 로 감싼 채로 두고 관리자 화면 「서버 비밀값」 에서 서버가 새로 만든다 |
 | 플러그인 OAuth 앱 client secret | 서버 비밀값 `server_secret` 의 `oauth_app:` 줄. 관리자가 넣는다. 줄 이름은 [플러그인 OAuth 연결 설계](features/connector-oauth/design.md) 의 「서버 비밀값 줄」 이 갖는다 |
 | 단추 연결 서명 비밀 | 서버 비밀값 `server_secret` 의 `connector_oauth_signing`. 처음 쓸 때 Control Plane 이 만든다(같은 「서버 비밀값 줄」) |
+| 사용자가 저장한 사이트 로그인의 아이디와 비밀번호 | 바뀔 예정: 주인의 데이터 key 로 감싼 암호문으로 데이터베이스에 두고, Control Plane 만 풀어 그 사용자의 브라우저에 넣는다. key 를 쓸 수 없으면 저장을 거절한다([로그인 정보 보관과 대화 안 로그인 스펙](features/in-chat-login/spec.md) REQ6, REQ7, 사용자 2026-11-30). 아직 구현하지 않았다 |
 
 데이터베이스에는 어떤 비밀값도 원문으로 넣지 않는다.
 서버 비밀값은 `server_secret` 에 KEK 로 감싸 두고 관리자 화면에서 넣고 바꾼다. 옮길 값과 남길 값, 옮기는 순서는 [ADR-20261120 / server-secret](adr/ADR-20261120-server-secret.md) 과 [서버 비밀값 스펙](features/secret-store/spec.md) 이 갖는다.
