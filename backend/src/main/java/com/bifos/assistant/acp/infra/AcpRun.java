@@ -8,6 +8,7 @@ import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
+import com.bifos.assistant.runtime.domain.type.TokenSource;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,6 +23,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -30,6 +33,7 @@ import tools.jackson.databind.JsonNode;
  * <p>사건은 처음부터 다시 읽을 수 있게 쌓아 둔다. ACP 는 사건이 연결 하나로 오므로, 부르는 쪽이 스트림을 열기 전에 온 사건도
  * 놓치지 않게 한다. 도구 내용은 원문으로 쌓고 읽는 쪽에 낼 때 가린다.
  */
+@Slf4j
 final class AcpRun {
 
     /** 자동으로 거절한 권한 요청을 도구 끝 사건의 내용으로 남기는 글이다. */
@@ -42,6 +46,7 @@ final class AcpRun {
     private final String sessionId;
     private final boolean sessionLost;
     private final SessionRuntime runtime;
+    private final Supplier<AcpUsageReading> ledger;
     private final List<RunEvent> events = new ArrayList<>();
     private final StringBuilder output = new StringBuilder();
     private final Map<String, String> toolNames = new HashMap<>();
@@ -59,12 +64,16 @@ final class AcpRun {
      * @param sessionId 결과에 적을 세션 번호. 다음 turn 이 이 값으로 이어 간다
      * @param sessionLost 이어 가려던 세션을 불러오지 못해 새 세션으로 도는가
      * @param runtime 실행 기록에 적을 모델과 provider. 모르면 null
+     * @param ledger prompt 의 답에 사용량이 없을 때 런타임의 사용량 기록에서 이 실행의 몫을 읽는다. 기록이 없는 런타임이면 null
      */
-    AcpRun(String runId, String sessionId, boolean sessionLost, SessionRuntime runtime) {
+    AcpRun(
+        String runId, String sessionId, boolean sessionLost, SessionRuntime runtime,
+        Supplier<AcpUsageReading> ledger) {
         this.runId = runId;
         this.sessionId = sessionId;
         this.sessionLost = sessionLost;
         this.runtime = runtime;
+        this.ledger = ledger;
     }
 
 
@@ -253,10 +262,41 @@ final class AcpRun {
 
     private void end(RunOutcome outcome, String statusLabel, RunEventKind terminal, String error, TokenUsage usage) {
         String cut = error != null && error.length() > ERROR_LIMIT ? error.substring(0, ERROR_LIMIT) : error;
+        Counted counted = count(outcome, usage);
         add(event(terminal, null, null, null, null, null, null));
         result.complete(new RunResult(
-            runId, sessionId, outcome, statusLabel, output.toString(), null, null, cut,
-            usage == null ? TokenUsage.empty() : usage, runtime, null, true, false, sessionLost));
+            runId, sessionId, outcome, statusLabel, output.toString(), null, null, cut, counted.usage(),
+            counted.runtime(), null, true, false, sessionLost, counted.source()));
+    }
+
+
+    /**
+     * 실행 기록에 적을 토큰과 모델이다. prompt 의 답에 사용량이 있으면 그것을, 없으면 런타임의 사용량 기록을 읽는다.
+     *
+     * <p>기록을 읽지 못했거나, 성공한 실행인데 이 세션의 기록이 없으면 모양이 바뀐 것으로 보고 읽지 못했다고 표시한다. 취소나 실패는 모델을
+     * 부르기 전에 끝났을 수 있어 기록이 없어도 된다.
+     */
+    private Counted count(RunOutcome outcome, TokenUsage reported) {
+        if (reported != null) {
+            return new Counted(reported, runtime, TokenSource.REPORTED);
+        }
+        if (ledger == null) {
+            return new Counted(TokenUsage.empty(), runtime, TokenSource.UNAVAILABLE);
+        }
+        AcpUsageReading reading = ledger.get();
+        if (reading == null || reading.calls() == 0 && outcome == RunOutcome.SUCCEEDED) {
+            if (reading != null) {
+                log.warn("성공한 ACP 실행의 사용량 기록이 없어 토큰을 읽지 못했다 runId={}", runId);
+            }
+            return new Counted(TokenUsage.empty(), runtime, TokenSource.READ_FAILED);
+        }
+        SessionRuntime served = reading.model() == null || runtime == null
+            ? runtime : new SessionRuntime(reading.model(), runtime.provider());
+        return new Counted(reading.usage(), served, TokenSource.REPORTED);
+    }
+
+
+    private record Counted(TokenUsage usage, SessionRuntime runtime, TokenSource source) {
     }
 
 

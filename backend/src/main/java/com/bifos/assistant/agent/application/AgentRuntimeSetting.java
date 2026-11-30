@@ -6,6 +6,8 @@ import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.Arrays;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -33,9 +35,7 @@ public class AgentRuntimeSetting {
     public void apply(Agent agent, String runtime, Long adminUserId, Long evaluationUserId) {
         RuntimeKind next = runtime == null || runtime.isBlank() ? agent.runtime() : kindOf(runtime);
         if (next != RuntimeKind.HERMES) {
-            Long owner = agent.ownerUserId();
-            boolean ownedByAdminOrEvaluation = owner != null && (owner.equals(adminUserId) || owner.equals(evaluationUserId));
-            if (agent.visibility() != AgentVisibility.PRIVATE || !ownedByAdminOrEvaluation) {
+            if (!mayLeaveHermes(agent, adminUserId, evaluationUserId)) {
                 throw new ApiException(
                     ErrorCode.AGENT_RUNTIME_NOT_ALLOWED,
                     "only a private agent of the admin or the evaluation user can leave Hermes");
@@ -45,6 +45,29 @@ public class AgentRuntimeSetting {
             }
         }
         agent.changeRuntime(next);
+    }
+
+
+    /**
+     * 관리 화면이 이 에이전트에서 고르게 할 런타임이다. {@link #apply} 가 받아 주는 값과 같다.
+     *
+     * <p>Hermes 와 지금 런타임은 늘 든다. 다른 런타임은 이 에이전트가 Hermes 를 떠나도 되고 서버 설정에서 켜 둔 것만 든다.
+     * 순서는 {@link RuntimeKind} 의 선언 순서다.
+     */
+    public List<RuntimeKind> choices(Agent agent, Long adminUserId, Long evaluationUserId) {
+        boolean mayLeave = mayLeaveHermes(agent, adminUserId, evaluationUserId);
+        return Arrays.stream(RuntimeKind.values())
+            .filter(kind -> kind == RuntimeKind.HERMES
+                || kind == agent.runtime()
+                || mayLeave && runtimes.supports(kind))
+            .toList();
+    }
+
+
+    private static boolean mayLeaveHermes(Agent agent, Long adminUserId, Long evaluationUserId) {
+        Long owner = agent.ownerUserId();
+        boolean ownedByAdminOrEvaluation = owner != null && (owner.equals(adminUserId) || owner.equals(evaluationUserId));
+        return agent.visibility() == AgentVisibility.PRIVATE && ownedByAdminOrEvaluation;
     }
 
 

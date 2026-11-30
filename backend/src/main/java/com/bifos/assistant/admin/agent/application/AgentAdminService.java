@@ -13,7 +13,10 @@ import com.bifos.assistant.quality.application.EvaluationUserService;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.List;
+import java.util.function.Function;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -111,11 +114,26 @@ public class AgentAdminService {
             agent.changeProactiveCheckWritesAllowed(command.proactiveCheckWritesAllowed());
         }
         // 접근 범위와 주인을 바꾼 뒤의 값으로 본다. 런타임을 건드리지 않는 수정도 새 런타임의 에이전트를 공개하거나 넘기지 못한다
-        Long evaluationUserId = command.admin() == null
-            ? null : evaluationUsers.idIn(command.admin().groupId()).orElse(null);
         runtimeSetting.apply(
-            agent, command.runtime(), command.admin() == null ? null : command.admin().id(), evaluationUserId);
+            agent, command.runtime(), command.admin() == null ? null : command.admin().id(),
+            evaluationUserId(command.admin()));
         return agents.save(agent);
+    }
+
+
+    /**
+     * 관리 화면이 에이전트마다 고르게 할 런타임을 내는 함수다. 평가 전용 사용자는 한 번만 찾는다.
+     *
+     * @param admin 요청한 관리자
+     */
+    public Function<Agent, List<RuntimeKind>> runtimeChoices(CurrentUser admin) {
+        Long evaluationUserId = evaluationUserId(admin);
+        return agent -> runtimeSetting.choices(agent, admin == null ? null : admin.id(), evaluationUserId);
+    }
+
+
+    private Long evaluationUserId(CurrentUser admin) {
+        return admin == null ? null : evaluationUsers.idIn(admin.groupId()).orElse(null);
     }
 
 

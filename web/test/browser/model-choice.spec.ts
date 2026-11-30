@@ -241,6 +241,27 @@ test("관리자가 칸을 하나도 채우지 않았으면 모델 단추를 그�
   await expect(trigger(page)).toHaveCount(0);
 });
 
+test("모델을 고를 수 없는 에이전트의 대화에는 칸이 채워져 있어도 모델 단추를 그리지 않는다", async ({
+  page,
+}) => {
+  await serveTiers(page, FILLED_TIERS);
+  // 새 런타임의 에이전트는 런타임 설정이 모델을 정한다(런타임 추상화 스펙 DECISION12). 응답은 런타임 이름 없이 이 값만 준다
+  await page.route("**/api/agents", async (route) => {
+    const response = await route.fetch();
+    const agents = (await response.json()) as Record<string, unknown>[];
+    await route.fulfill({
+      response,
+      json: agents.map((agent) => ({ ...agent, modelSelectable: false })),
+    });
+  });
+  const agentsRead = page.waitForResponse("**/api/agents");
+  await page.goto("/new");
+  await agentsRead;
+
+  await expect(composer(page)).toBeVisible();
+  await expect(trigger(page)).toHaveCount(0);
+});
+
 test("목록에는 채운 칸만 모델, effort 와 함께 보이고 고급 직접 선택과 내 기본값 설정이 없다", async ({
   page,
 }) => {

@@ -666,6 +666,9 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 그래서 부모와 자식을 더한 합계는 실행 트리의 줄과, 실행 줄이 없는 native 자식의 `subagent_usage_job` 줄을 더해 만든다. 어느 줄도 두 번 세지 않는다.
 **`runtime` 은 그 실행이 돈 Agent Runtime 이다.** 시작할 때 에이전트의 값을 옮겨 적고 바꾸지 않는다. `profile_name` 은 그 런타임의 격리 단위라, Hermes 가 아닌 런타임의 줄에는 profile 이름이 아니라 주인마다 다른 단위 이름이 있다. 이미 보낸 실행의 조회와 중지는 이 두 칸으로 대상을 만든다. 이 칸이 생기기 전의 줄은 `HERMES` 다.
 
+**`token_source` 는 토큰 칸을 어디서 얻었는지다.** `REPORTED` 는 런타임이 알려 준 정확한 값이고, ZeroClaw 처럼 응답에 넣지 않는 런타임은 런타임 구현이 런타임의 사용량 기록에서 읽은 값이다. `UNAVAILABLE` 은 런타임이 토큰을 주지 않아 비운 것, `READ_FAILED` 는 런타임의 기록을 읽어야 하는데 파일이 없거나 모양이 달라 비운 것이다.
+비교 표가 빈 토큰 칸의 까닭을 이 값으로 나눈다([런타임 추상화 설계](../../docs/features/runtime-abstraction/design.md)의 「토큰 기록」). 끝난 결과를 적을 때 `ExecutionTokenSources` 의 전용 update 로 적고, 엔티티에는 칸이 없다. `AgentExecution` 이 파일 길이 상한에 닿았기 때문이다. 결과 없이 끝난 실행과 이 칸이 생기기 전의 줄은 비어 있다.
+
 `hermes_session_id` 와 `status` 에 함께 색인을 둔다. 최상위 session 의 MCP 호출과 최상위 자식의 등록마다 서명한 루트 session 과 `profile_name` 으로 도는 실행을 찾기 때문이다([ADR-032](adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md)).
 그 session 을 가진 도는 실행이 둘 이상이면 어느 쪽도 부모로 쓰지 않고 거절한다. 대화 하나에는 도는 turn 이 하나뿐이라 보통 생기지 않는다.
 
