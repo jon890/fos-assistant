@@ -3,7 +3,7 @@
  * 줄의 값은 대시보드 plugin 의 `connector_child_log` 가 받는 낱말 모양이어야 하고, 서비스의 글, 토큰, 계좌가 섞이지 않아야 한다.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { guard } from "../src/errors.ts";
+import { guard, logStartFailure } from "../src/errors.ts";
 import { officialFields } from "../src/official-response.ts";
 import { createTossinvestServer } from "../src/server.ts";
 import {
@@ -177,6 +177,73 @@ describe("토스증권 진단 줄", () => {
     });
     expect(diagnostics()).toEqual([
       { tool: "list_accounts", stage: "unknown", error_class: "rangeerror" },
+    ]);
+  });
+
+  test.each([
+    [
+      "Bearer 가 아닌 토큰",
+      { token_type: "MAC", expires_in: 3600 },
+      "token_shape",
+      "200",
+    ],
+    [
+      "수명이 너무 긴 토큰",
+      { token_type: "Bearer", expires_in: Number.MAX_SAFE_INTEGER },
+      "token_lifetime",
+      undefined,
+    ],
+  ] as const)(
+    "%s 응답은 token 단계와 %s 까닭을 남긴다",
+    async (_name, body, reason, status) => {
+      const { fake, server } = setup();
+      fake.routes.set("POST /oauth2/token", () =>
+        Response.json({ access_token: `${tokenPrefix}x`, ...body }),
+      );
+      try {
+        await withMcp(server, (client) =>
+          expectFailure(client, "TOSSINVEST_UNAVAILABLE", "list_accounts"),
+        );
+      } finally {
+        fake.stop();
+      }
+      expect(diagnostics()).toEqual([
+        {
+          tool: "list_accounts",
+          code: "tossinvest_unavailable",
+          stage: "token",
+          ...(status ? { status } : {}),
+          reason,
+        },
+      ]);
+    },
+  );
+
+  test("다시 받은 토큰도 철회됐다고 하면 token_revoked_again 을 남긴다", async () => {
+    const { fake, server } = setup();
+    fake.fail("GET", "/api/v1/accounts", 401, "token-revoked");
+    try {
+      await withMcp(server, (client) =>
+        expectFailure(client, "TOSSINVEST_UNAVAILABLE", "list_accounts"),
+      );
+    } finally {
+      fake.stop();
+    }
+    expect(diagnostics()).toEqual([
+      {
+        tool: "list_accounts",
+        code: "tossinvest_unavailable",
+        stage: "api",
+        reason: "token_revoked_again",
+      },
+    ]);
+  });
+
+  test("서버 시작 실패는 고정 코드 줄 뒤에 start 단계와 예외 종류만 남긴다", () => {
+    logStartFailure(new TypeError(upstreamText));
+    expect(written[0]).toBe("TOSSINVEST_MCP_START_FAILED\n");
+    expect(diagnostics()).toEqual([
+      { tool: "server", stage: "start", error_class: "typeerror" },
     ]);
   });
 });

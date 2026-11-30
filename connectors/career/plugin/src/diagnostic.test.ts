@@ -2,7 +2,7 @@
 // career_diagnostic 한 줄이 남는지 본다. 줄의 값은 대시보드 plugin 의 connector_child_log 가 받는 낱말 모양이어야 한다.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import manifest from "../assistant.json";
-import type { FetchLike } from "./errors.ts";
+import { logStartFailure, type FetchLike } from "./errors.ts";
 import { GithubProfileRepo } from "./github.ts";
 import { channelToken } from "./github-token.ts";
 import { CareerTools } from "./tools.ts";
@@ -104,5 +104,57 @@ test("토큰 통로의 503 은 token_channel 단계와 상태를 남긴다", asy
   expect(parse(result).error.code).toBe("CAREER_GITHUB_UNAVAILABLE");
   expect(diagnostics()).toEqual([
     { tool: "get_github_profile", code: "career_github_unavailable", stage: "token_channel", status: "503" },
+  ]);
+});
+
+test("모르는 서버 시작 실패는 고정 코드 줄 뒤에 start 단계와 예외 종류를 남긴다", () => {
+  logStartFailure(new TypeError(SECRET));
+  expect(written[0]).toBe("CAREER_MCP_START_FAILED\n");
+  expect(diagnostics()).toEqual([{ tool: "server", stage: "start", error_class: "typeerror" }]);
+});
+
+test("GitHub 응답 모양이 다르면 CAREER_INVALID_RESPONSE 와 schema 까닭을 남긴다", async () => {
+  const tools = new CareerTools(github(async () => Response.json({ unexpected: SECRET })));
+  const result = await tools.call("get_github_profile", {});
+  expect(parse(result).error.code).toBe("CAREER_INVALID_RESPONSE");
+  expect(diagnostics()).toEqual([
+    { tool: "get_github_profile", code: "career_invalid_response", stage: "github", reason: "schema" },
+  ]);
+});
+
+test("branch 를 옮긴 응답을 잃고 다시 읽지도 못하면 github_recheck 단계와 unreadable 을 남긴다", async () => {
+  const gh = "https://api.github.com/repos/octo-example/octo-example";
+  const head = "a".repeat(40);
+  let moved = false;
+  const tools = new CareerTools(
+    github(async (input, init) => {
+      const key = `${init?.method ?? "GET"} ${String(input).slice(gh.length)}`;
+      if (key === "GET ") return Response.json({ default_branch: "main" });
+      if (key === "GET /git/ref/heads/main")
+        return moved ? new Response(SECRET, { status: 503 }) : Response.json({ object: { sha: head } });
+      if (key === `GET /git/commits/${head}`) return Response.json({ tree: { sha: "base-tree-sha" } });
+      if (key === "POST /git/blobs") return Response.json({ sha: "blob-sha" }, { status: 201 });
+      if (key === "POST /git/trees") return Response.json({ sha: "new-tree-sha" }, { status: 201 });
+      if (key === "POST /git/commits") return Response.json({ sha: "new-commit-sha" }, { status: 201 });
+      if (key === "PATCH /git/refs/heads/main") {
+        moved = true;
+        throw new Error(SECRET);
+      }
+      throw new Error(`unexpected ${key}`);
+    }),
+  );
+  const result = await tools.call("update_github_profile", {
+    readme: "# 프로필\n",
+    expectedBranch: "main",
+    expectedHead: head,
+  });
+  expect(parse(result).error.code).toBe("CAREER_GITHUB_PUBLISH_UNKNOWN");
+  expect(diagnostics()).toEqual([
+    {
+      tool: "update_github_profile",
+      code: "career_github_publish_unknown",
+      stage: "github_recheck",
+      reason: "unreadable",
+    },
   ]);
 });

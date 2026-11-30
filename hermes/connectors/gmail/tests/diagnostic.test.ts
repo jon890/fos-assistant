@@ -3,7 +3,7 @@
  * 줄의 값은 대시보드 plugin 의 `connector_child_log` 가 받는 낱말 모양이어야 하고, 응답 본문과 토큰이 섞이지 않아야 한다.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { guard } from "../src/errors.ts";
+import { guard, logStartFailure } from "../src/errors.ts";
 import { createGmailServer } from "../src/server.ts";
 import {
   FakeGoogle,
@@ -177,5 +177,33 @@ describe("Gmail 진단 줄", () => {
       fake.stop();
     }
     expect(diagnostics()).toEqual([]);
+  });
+
+  test("access_token 이 없는 토큰 응답은 token 단계와 no_access_token 을 남긴다", async () => {
+    const { fake, server } = setup();
+    fake.on("POST", "/token", { token_type: "Bearer" });
+    try {
+      await withMcp(server, (client) =>
+        expectFailure(client, "GMAIL_UNAVAILABLE", "get_profile"),
+      );
+    } finally {
+      fake.stop();
+    }
+    expect(diagnostics()).toEqual([
+      {
+        tool: "get_profile",
+        code: "gmail_unavailable",
+        stage: "token",
+        reason: "no_access_token",
+      },
+    ]);
+  });
+
+  test("서버 시작 실패는 고정 코드 줄 뒤에 start 단계와 예외 종류만 남긴다", () => {
+    logStartFailure(new TypeError(upstreamText));
+    expect(written[0]).toBe("GMAIL_MCP_START_FAILED\n");
+    expect(diagnostics()).toEqual([
+      { tool: "server", stage: "start", error_class: "typeerror" },
+    ]);
   });
 });

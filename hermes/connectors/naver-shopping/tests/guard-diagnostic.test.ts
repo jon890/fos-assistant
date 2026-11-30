@@ -3,7 +3,7 @@
  * `unknown` 단계 진단 줄이 남는지 본다. 선언한 오류는 지금처럼 줄을 더하지 않는다.
  */
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { guard, ToolError } from "../src/errors.ts";
+import { guard, logStartFailure, ToolError } from "../src/errors.ts";
 
 let written: string[] = [];
 const originalWrite = process.stderr.write;
@@ -56,4 +56,12 @@ test("선언한 오류는 진단 줄을 더하지 않는다", async () => {
     error: { code: "NAVER_SHOPPING_NOT_FOUND" },
   });
   expect(entries()).toEqual([]);
+});
+
+test("서버 시작 실패는 고정 코드 줄 뒤에 start 단계와 예외 종류만 남긴다", () => {
+  logStartFailure(new TypeError(SECRET));
+  expect(written[0]).toBe("NAVER_SHOPPING_MCP_START_FAILED\n");
+  expect(entries()).toEqual([
+    { tool: "server", stage: "start", missing: [], code: "typeerror" },
+  ]);
 });

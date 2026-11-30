@@ -27,7 +27,7 @@ export function errorClass(error: unknown) {
 
 /**
  * 표준 오류에 `{"tossinvest_diagnostic":{...}}` 한 줄을 남긴다. 낱말 모양이 아닌 값은 null 로 바꾼다.
- * 도구 밖(서버 시작)의 실패는 `tool` 이 null 이다. 진단을 남기지 못해도 도구 결과는 그대로 돌려준다.
+ * 서버 시작 실패는 `tool` 이 `server` 다. 진단을 남기지 못해도 도구 결과는 그대로 돌려준다.
  */
 export function logDiagnostic(tool: string | null, diagnostic: Diagnostic) {
   const safe = (value: string) => (DIAGNOSTIC_WORD.test(value) ? value : null);
@@ -77,3 +77,13 @@ export const guard = async (tool: string, work: () => Promise<unknown>) => {
     return fail(tool, error);
   }
 };
+
+/** 서버 시작 실패를 남긴다. 고정 코드 줄 뒤에 `stage: "start"` 진단 줄 하나를 더하고, 예외 메시지와 환경 값은 쓰지 않는다. */
+export function logStartFailure(error: unknown) {
+  try {
+    process.stderr.write("TOSSINVEST_MCP_START_FAILED\n");
+  } catch {
+    // 시작 실패를 알리지 못해도 종료 코드는 그대로 남긴다.
+  }
+  logDiagnostic("server", { stage: "start", error_class: errorClass(error) });
+}

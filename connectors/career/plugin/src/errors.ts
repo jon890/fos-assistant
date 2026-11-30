@@ -64,7 +64,7 @@ export function errorClass(error: unknown): string {
 
 /**
  * 표준 오류에 `{"career_diagnostic":{...}}` 한 줄을 남긴다. 낱말 모양이 아닌 값은 null 로 바꾼다.
- * 도구 밖의 실패는 `tool` 이 null 이다. 진단을 남기지 못해도 도구 결과는 그대로 돌려준다.
+ * 서버 시작 실패는 `tool` 이 `server` 다. 진단을 남기지 못해도 도구 결과는 그대로 돌려준다.
  */
 export function logDiagnostic(tool: string | null, diagnostic: Diagnostic): void {
   const safe = (value: string) => (DIAGNOSTIC_WORD.test(value) ? value : null);
@@ -90,4 +90,17 @@ export function logToolFailure(tool: string, error: unknown): void {
 export function safeError(error: unknown): { code: string; message: string } {
   if (error instanceof CareerError) return { code: error.code, message: error.message };
   return { code: "CAREER_INTERNAL", message: messages.CAREER_INTERNAL };
+}
+
+/**
+ * 서버 시작 실패를 남긴다. 정해진 진단 코드 줄만 쓰고 예외와 환경 변수를 출력하지 않는다.
+ * 모르는 시작 실패는 `CAREER_MCP_START_FAILED` 줄 뒤에 `stage: "start"` 진단 줄로 예외 종류를 더한다.
+ */
+export function logStartFailure(error: unknown): void {
+  try {
+    process.stderr.write(`${error instanceof CareerError ? error.code : "CAREER_MCP_START_FAILED"}\n`);
+  } catch {
+    // 시작 실패를 알리지 못해도 종료 코드는 그대로 남긴다.
+  }
+  if (!(error instanceof CareerError)) logDiagnostic("server", { stage: "start", error_class: errorClass(error) });
 }

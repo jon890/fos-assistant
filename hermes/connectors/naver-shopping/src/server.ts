@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { PROXY_ENVIRONMENT_KEYS } from "./cdp.ts";
-import { diagnosticCode, guard, logDiagnostic } from "./errors.ts";
+import { guard, logStartFailure } from "./errors.ts";
 import { checkLogin, type Env } from "./session.ts";
 import {
   productDetail,
@@ -163,9 +163,7 @@ if (import.meta.main) {
   try {
     await runServer();
   } catch (error) {
-    // 고정 코드 줄 뒤에 예외 종류만 진단 줄로 더한다. 예외 메시지와 환경 값은 쓰지 않는다.
-    process.stderr.write("NAVER_SHOPPING_MCP_START_FAILED\n");
-    logDiagnostic("server", "start", [], diagnosticCode(error));
+    logStartFailure(error);
     process.exitCode = 2;
   }
 }

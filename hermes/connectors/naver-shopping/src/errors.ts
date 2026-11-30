@@ -163,3 +163,13 @@ export function logDiagnostic(
     // 진단을 남기지 못해도 도구 결과는 그대로 돌려준다.
   }
 }
+
+/** 서버 시작 실패를 남긴다. 고정 코드 줄 뒤에 `start` 단계 진단 줄 하나를 더하고, 예외 메시지와 환경 값은 쓰지 않는다. */
+export function logStartFailure(error: unknown) {
+  try {
+    process.stderr.write("NAVER_SHOPPING_MCP_START_FAILED\n");
+  } catch {
+    // 시작 실패를 알리지 못해도 종료 코드는 그대로 남긴다.
+  }
+  logDiagnostic("server", "start", [], diagnosticCode(error));
+}
