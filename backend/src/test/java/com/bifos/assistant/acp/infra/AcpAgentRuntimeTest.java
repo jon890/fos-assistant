@@ -2,7 +2,9 @@ package com.bifos.assistant.acp.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
+import ch.qos.logback.classic.Level;
 import com.bifos.assistant.acp.config.AcpProperties;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
@@ -19,6 +21,8 @@ import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.FakeAcpAgent;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,8 +38,8 @@ import tools.jackson.databind.node.ObjectNode;
 /** ACP 구현이 스펙 REQ4 부터 REQ12 까지의 동작을 가짜 런타임에 어떻게 보내고 받는지 본다. */
 class AcpAgentRuntimeTest {
 
-    private static final RuntimeTarget DAD = new RuntimeTarget(RuntimeKind.ZEROCLAW, null, "user-1");
-    private static final RuntimeTarget MOM = new RuntimeTarget(RuntimeKind.ZEROCLAW, null, "user-2");
+    private static final RuntimeTarget DAD = new RuntimeTarget(RuntimeKind.ACP, null, "user-1");
+    private static final RuntimeTarget MOM = new RuntimeTarget(RuntimeKind.ACP, null, "user-2");
     private static final RunImage PHOTO = new RunImage("[사진 1]", "data:image/png;base64,QUJD");
 
     private final FakeAcpAgent agent = new FakeAcpAgent();
@@ -311,10 +315,10 @@ class AcpAgentRuntimeTest {
     @DisplayName("런타임이 initialize 에 답하지 않으면 한도 뒤 HERMES RUN FAILED 를 던지고 다음 제출이 다시 띄운다")
     void failsSubmitWhenRuntimeHangsOnStart() {
         runtime.shutdown();
-        runtime = new ZeroclawAgentRuntime(
+        runtime = new AcpAgentRuntime(
             new AcpProperties(
                 true, Duration.ofMillis(200), null, null,
-                Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(List.of("fake"), "/work", null, null, false, null))),
+                Map.of(RuntimeKind.ACP, new AcpProperties.Launch(List.of("fake"), "/work", null, null, false))),
             agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
         agent.silentOnStart(true);
 
@@ -359,10 +363,10 @@ class AcpAgentRuntimeTest {
     @DisplayName("설정에 모델을 적지 않은 런타임의 결과는 모델을 모른다고 적어 대화가 고른 모델로 채워지지 않게 한다")
     void reportsUnknownModelWhenNotConfigured() {
         runtime.shutdown();
-        runtime = new ZeroclawAgentRuntime(
+        runtime = new AcpAgentRuntime(
             new AcpProperties(
                 true, null, null, null,
-                Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(List.of("fake"), "/work", " ", null, false, null))),
+                Map.of(RuntimeKind.ACP, new AcpProperties.Launch(List.of("fake"), "/work", " ", null, false))),
             agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
 
         assertThat(run(command(DAD, "질문", null, null)).runtime()).isEqualTo(new SessionRuntime("unknown", "unknown"));
@@ -384,10 +388,31 @@ class AcpAgentRuntimeTest {
 
 
     @Test
+    @DisplayName("보내지 못한 실행은 런타임이 쓴 오류 글을 뺀 원인을 ApiException 에 잇고 로그에도 종류와 코드만 남긴다")
+    void keepsCauseAndLogsOnlyKindOfSubmitFailure() {
+        agent.failOnStart(true);
+
+        try (AcpObservationLogs logs = new AcpObservationLogs(AcpAgentRuntime.class)) {
+            Throwable thrown = catchThrowable(() -> runtime.submit(command(DAD, "질문", null, null)));
+
+            assertThat(thrown).isInstanceOf(ApiException.class).cause().isInstanceOf(AcpRedactedFailure.class)
+                .hasMessage(AcpException.class.getName() + " code=-32603");
+            StringWriter printed = new StringWriter();
+            thrown.printStackTrace(new PrintWriter(printed));
+            assertThat(printed.toString()).contains("AcpConnection.dispatch").doesNotContain("not ready");
+
+            assertThat(logs.messages(Level.WARN)).singleElement().asString()
+                .contains("cause=AcpException(code=-32603)")
+                .doesNotContain("not ready");
+        }
+    }
+
+
+    @Test
     @DisplayName("띄우는 명령이 없는 런타임에 보내면 HERMES RUN FAILED 를 던진다")
     void failsSubmitWhenProcessCannotStart() {
-        AcpAgentRuntime unconfigured = new ZeroclawAgentRuntime(
-            new AcpProperties(true, null, null, null, Map.of()), new ProcessAcpLauncher(),
+        AcpAgentRuntime unconfigured = new AcpAgentRuntime(
+            new AcpProperties(true, null, null, null, Map.of()), new ProcessAcpLauncher(new VirtualThreadBackgroundTasks()),
             new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
 
         assertThatThrownBy(() -> unconfigured.submit(command(DAD, "질문", null, null)))
@@ -423,11 +448,11 @@ class AcpAgentRuntimeTest {
 
 
     private AcpAgentRuntime runtime(Duration runTimeout, boolean imageAsResource) {
-        return new ZeroclawAgentRuntime(
+        return new AcpAgentRuntime(
             new AcpProperties(
                 true, Duration.ofSeconds(5), runTimeout, runTimeout,
-                Map.of(RuntimeKind.ZEROCLAW, new AcpProperties.Launch(
-                    List.of("fake"), "/work/{unit}", "test-model", "test-provider", imageAsResource, null))),
+                Map.of(RuntimeKind.ACP, new AcpProperties.Launch(
+                    List.of("fake"), "/work/{unit}", "test-model", "test-provider", imageAsResource))),
             agent, new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
     }
 }

@@ -649,6 +649,7 @@ Control Plane DB 에는 비밀이 아닌 칸 값과 비밀 칸의 앞부분만 �
 | `CAREER_WANTED_LOGIN_REQUIRED` | 원티드 로그인이나 보안 확인 화면. 읽기 도구는 이 코드를 `code` 로 한 화면 넘기기(`login`)를 돌려준다. `assistant.json` 은 recovery `reconnect` 를 함께 선언한다 | `credential_rejected` |
 | `CAREER_WANTED_PAGE_CHANGED` | 원티드 화면이나 칸 구조, API 응답이 예상과 다름. 이력서 목록은 목록 화면이 부르는 목록 API 로 읽으며, 원티드 이력서가 하나도 없는 경우도 든다. 읽기 도구는 오류 결과에 멈춘 단계 `stage` 를 함께 낸다(`list_page` 목록 주소, `list_api` 목록 API, `list_items` 빈 목록, `edit_page` 편집 주소, `edit_ready` 편집 칸이 그려지지 않음, `resume_api` 이력서 API, `periods` 기간 칸, `script` 화면 표현식 실패). 화면 글자와 이력서 내용은 넣지 않는다. 쓰기 도구는 오류 대신 칸의 `reason: page_changed` 로 멈춘다 | `unavailable` |
 | `CAREER_WANTED_RESUME_NOT_FOUND` | 받은 `resumeKey` 의 이력서가 없음. 쓰기 도구는 첫 칸을 건드리기 전에만 이 오류를 낸다 | `invalid_input` |
-| `CAREER_UNKNOWN_TOOL`, `CAREER_INTERNAL` | 지원하지 않는 도구 또는 내부 처리 실패 | |
+| `CAREER_UNKNOWN_TOOL` | 서버가 내지 않는 도구 이름으로 불림 | `invalid_input` |
+| `CAREER_INTERNAL` | 선언하지 않은 예외로 도구가 끝남. 서버가 표준 오류에 도구 이름과 예외 종류를 담은 `career_diagnostic` 줄을 남긴다 | `unavailable` |
 
 `message` 는 사람에게 보일 고정 문구다. GitHub 과 원티드의 응답 본문, token, 프로필 본문을 담지 않는다.

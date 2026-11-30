@@ -3,8 +3,10 @@ import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { settleBeforeRead, withWriteTab, type ReadOptions } from "./drafts.ts";
 import { readCategories } from "./editor/settings.ts";
+import { ATTACHMENT_DIR_ENV } from "./draft.ts";
 import { ToolError } from "./errors.ts";
 import { checkJobDir, DEFAULT_JOB_DIR, openJobDir } from "./jobs.ts";
+import { renderDraft, type RenderInput } from "./render.ts";
 import { BLOG_ID_PATTERN, type Env } from "./session.ts";
 
 /** 읽은 목록을 믿는 시간. 이보다 오래된 목록으로는 막지 않는다. 그 사이 사용자가 카테고리를 만들 수 있어서다. */
@@ -91,4 +93,22 @@ export async function categoryProblem(
     `카테고리 "${category}" 는 블로그에 없습니다. 있는 카테고리: ${shown}. ` +
     "이 가운데에서 고르거나 list_categories 로 목록을 다시 읽으세요."
   );
+}
+
+/**
+ * 미리보기를 만들되 새 글의 카테고리가 최근에 읽은 블로그 카테고리에 없으면 `problems` 로 알린다.
+ * 덮어쓰기(`base`)는 카테고리를 바꾼 경우에만 대조한다. 그대로 두는 기존 글의 이름은 목록에 없어도 막지 않는다.
+ */
+export async function renderChecked(env: Env, input: RenderInput) {
+  const rendered = await renderDraft(input, env[ATTACHMENT_DIR_ENV]);
+  const problem =
+    input.base === undefined || input.base.category !== input.category
+      ? await categoryProblem(env, input.category)
+      : null;
+  if (problem === null) return rendered;
+  return {
+    problems: [...rendered.problems, problem],
+    html: null,
+    assets: [] as [],
+  };
 }

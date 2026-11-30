@@ -46,11 +46,8 @@ public record AcpProperties(
      * @param provider 그 모델의 provider 이름. 비우면 {@code unknown} 이다
      * @param imageAsResource 사진을 {@code image} 블록이 아니라 {@code resource} 블록의 {@code blob} 으로 보내는가. 이미지 입력을
      * 알리지 않으면서 이 모양은 받는 런타임에서 켠다
-     * @param usageFile Control Plane 이 읽는 그 런타임의 사용량 기록 파일 자리. ACP 응답에 토큰을 넣지 않는 런타임(ZeroClaw)만 쓴다.
-     * {@code {unit}} 은 격리 단위로 바뀐다. 비우면 그 런타임의 실행 기록에 토큰을 읽지 못했다고 표시한다
      */
-    public record Launch(
-        List<String> command, String cwd, String model, String provider, Boolean imageAsResource, String usageFile) {
+    public record Launch(List<String> command, String cwd, String model, String provider, Boolean imageAsResource) {
 
 
         static final String UNKNOWN = "unknown";

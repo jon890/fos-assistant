@@ -42,13 +42,13 @@ class AgentRuntimeTargetTest {
     @Test
     @DisplayName("Hermes 가 아닌 런타임의 대상은 주소가 없고 격리 단위가 주인마다 다르다")
     void targetsOwnerUnitOnOtherRuntime() {
-        agent.changeRuntime(RuntimeKind.ZEROCLAW);
+        agent.changeRuntime(RuntimeKind.ACP);
         Agent other = Agent.of(
             "other", "남", "other-profile", "http://runtime.test/p/other-profile", CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, 2L);
-        other.changeRuntime(RuntimeKind.ZEROCLAW);
+        other.changeRuntime(RuntimeKind.ACP);
 
-        assertThat(agent.runtimeTarget()).isEqualTo(new RuntimeTarget(RuntimeKind.ZEROCLAW, null, "user-1"));
+        assertThat(agent.runtimeTarget()).isEqualTo(new RuntimeTarget(RuntimeKind.ACP, null, "user-1"));
         assertThat(other.runtimeTarget().unit()).isNotEqualTo(agent.runtimeTarget().unit());
     }
 
@@ -56,10 +56,10 @@ class AgentRuntimeTargetTest {
     @Test
     @DisplayName("런타임을 바꾼 뒤에도 이미 보낸 실행의 대상은 저장된 런타임이다")
     void targetsStoredRuntimeAfterChange() {
-        agent.changeRuntime(RuntimeKind.ZEROCLAW);
+        agent.changeRuntime(RuntimeKind.ACP);
 
         assertThat(agent.runtimeTargetOf(RuntimeKind.HERMES, "stored-profile")).isEqualTo(
             new RuntimeTarget(RuntimeKind.HERMES, "http://runtime.test/p/current-profile", "stored-profile"));
-        assertThat(agent.runtimeTargetOf(RuntimeKind.ZEROCLAW, "user-1").location()).isNull();
+        assertThat(agent.runtimeTargetOf(RuntimeKind.ACP, "user-1").location()).isNull();
     }
 }
