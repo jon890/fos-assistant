@@ -28,6 +28,7 @@ from .image_source import (
     message as source_message, prepare as prepare_sources, release as release_sources,
 )
 from .tool_guard import GUARD_BLOCK_MESSAGE, tool_guard
+from .stdout_log import ensure_stdout_log_policy
 from .next_step import alternative, ask_user
 from .product_page import FAILURE_PREFIX as PRODUCT_PAGE_FAILURE_PREFIX, TOOL as PRODUCT_PAGE_TOOL
 
@@ -93,6 +94,8 @@ def _delegate_images_allowed(args):
 
 
 def pre_tool_call(tool_name="", args=None, session_id="", tool_call_id="", task_id="", **_):
+    # plugin 이 gateway 의 로깅 설정보다 먼저 적재됐으면 여기서 표준 출력 정책을 붙인다. 이미 붙었으면 바로 돌아온다
+    ensure_stdout_log_policy()
     decision = _pre_tool_call(tool_name, args, session_id, tool_call_id, task_id)
     if decision is None and tool_name == IMAGE_TOOL:
         return _image_generate(args, session_id or "", tool_call_id or "")

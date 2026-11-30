@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import ch.qos.logback.classic.Level;
+import com.bifos.assistant.testsupport.LogCapture;
 import static org.mockito.Mockito.mock;
 import static com.bifos.assistant.browser.application.RecordingScreenSink.await;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -161,6 +163,22 @@ class BrowserScreenSessionTest {
             .containsEntry("height", 844)
             .containsEntry("deviceScaleFactor", 1)
             .containsEntry("mobile", false);
+    }
+
+
+    @Test
+    @DisplayName("보내고 잊는 명령이 실패하면 명령 이름과 예외 종류를 DEBUG 로 남기고 인자는 남기지 않는다")
+    void logsFailedCommandWithKind() throws InterruptedException {
+        BrowserScreenSession session = open(Duration.ofMinutes(30), Duration.ofHours(1), null);
+        cdp.failMethod = "Input.insertText";
+
+        try (LogCapture logs = LogCapture.of(BrowserScreenSession.class, Level.DEBUG)) {
+            session.input(input(Kind.TEXT, null, "SYNTHETIC_TYPED_TEXT", null));
+
+            assertThat(logs.messages(Level.DEBUG)).anySatisfy(line -> assertThat(line)
+                .contains("method=Input.insertText", "kind=IllegalStateException")
+                .doesNotContain("SYNTHETIC_TYPED_TEXT"));
+        }
     }
 
 

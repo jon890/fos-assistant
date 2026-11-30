@@ -207,7 +207,7 @@
 | REQ8 | Control Plane 통합 테스트가 고정 시계로 24시간 경계, 단계가 바뀌어도 세기가 이어지는지, 한 번만 보내기를 본다 |
 | REQ10 | Control Plane 통합 테스트가 가짜 `RUNNING` 실행과 메모리 자리로 기다림과 10분 상한을 본다 |
 
-MySQL 의 새 칸은 Draft CI 의 `backend-mysql` 이 확인한다.
+MySQL 의 새 칸은 PR CI 의 `backend-mysql` 이 확인한다.
 
 ## 결정
 

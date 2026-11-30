@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import ch.qos.logback.classic.Level;
+import com.bifos.assistant.testsupport.LogCapture;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -263,6 +265,26 @@ class McpContentDraftToolTest {
         assertThat(denied.toString()).contains("호출 맥락을 확인할 수 없습니다").doesNotContain("currentRevision", "17");
         tools.write(caller, UUID.randomUUID(), null, null, body(MARKER));
         Mockito.verify(fake, Mockito.times(1)).createIdempotent(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("원고 도구가 모르는 예외로 실패하면 INTERNAL_ERROR 를 돌려주고 실행 번호와 예외 종류만 로그에 남긴다")
+    void logsUnexpectedFailureWithExecutionIdAndKind() {
+        var user = new CurrentUser(owner.id(), owner.email(), "원고 주인", 1L, UserRole.MEMBER);
+        var caller = new McpCaller(user, origin, new McpCallContext(root, root, "call_1"));
+        var fake = mock(ContentDraftService.class);
+        when(fake.read(any(), any(), any(), any())).thenThrow(new IllegalStateException(MARKER));
+        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, json);
+
+        try (LogCapture logs = LogCapture.of(McpContentDraftTools.class)) {
+            var result = json.valueToTree(tools.read(caller, UUID.randomUUID(), null));
+
+            assertThat(result.toString()).contains("INTERNAL_ERROR").doesNotContain(MARKER);
+            assertThat(logs.messages(Level.WARN)).singleElement().asString()
+                .contains("executionId=" + origin.id(), "kind=IllegalStateException")
+                .doesNotContain(MARKER);
+        }
     }
 
 

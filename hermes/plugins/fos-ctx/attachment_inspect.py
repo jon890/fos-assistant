@@ -24,8 +24,33 @@ REGION_REQUIRED = alternative("전체 원본의 안전 한도를 넘었다.",
                               "사진별 3회 안에서 다시 조회하고 실패하면 판독하지 못했다고 알린다")
 
 
-def failure(message=FAILURE, code="original_unavailable"):
-    return json.dumps({"error": message, "code": code}, ensure_ascii=False)
+def failure(message=FAILURE, code="original_unavailable", stage=None):
+    """실패 결과다. `code` 는 모델이 읽는 결과 종류이고, `error_type` 은 멈춘 단계 코드다.
+
+    `error_type` 은 Hermes 가 버리고 fos-ctx 의 실행 기록이 오류 종류로 읽는다(README 「도구 기록을 보낸다」).
+    """
+    result = {"error": message, "code": code}
+    if stage:
+        result["error_type"] = stage[:64]
+    return json.dumps(result, ensure_ascii=False)
+
+
+def stage_of(exc):
+    """예외의 멈춘 단계 코드다. 단계가 붙지 않은 예외는 종류만 쓴다. 예외 글에는 원격 응답이 섞일 수 있다."""
+    stage = getattr(exc, "stage", None)
+    return stage if isinstance(stage, str) and stage else "inspect_exception_" + type(exc).__name__
+
+
+def unavailable(stage):
+    """원본을 받지 못한 실패를 경고 한 줄로 남기고 결과로 돌려준다."""
+    logger.warning("fos-ctx: 원본 조회 실패: %s", stage)
+    return failure(stage=stage)
+
+
+def blocked(stage):
+    """서명 전에 막은 호출을 경고 한 줄로 남긴다. 막는 글은 모델이 읽으므로 단계를 넣지 않는다."""
+    logger.warning("fos-ctx: 원본 조회를 막았다: %s", stage)
+    return {"action": "block", "message": FAILURE}
 SCHEMA = {
     "name": TOOL,
     "description": "같은 대화의 사진 원본을 다시 본다. 작은 글자·가격·품번은 자동 조회한다. "
@@ -84,37 +109,41 @@ def authorize(args, session_id, tool_call_id, isolated=False):
         return {"action": "block", "message": INVALID_ARGS}
     try:
         ctx = build_context(TOOL, session_id, tool_call_id)
+        if not ctx:
+            return blocked("inspect_no_context")
         token = _read_token()
-        if not ctx or not token:
-            return {"action": "block", "message": FAILURE}
+        if not token:
+            return blocked("inspect_token_missing")
         issued = time.time_ns() // 1_000_000
         top_level = top_level_session(session_id)
         if top_level is None:
-            return {"action": "block", "message": FAILURE}
+            return blocked("inspect_session_unknown")
         proof = {"issued_at_ms": issued, "top_level": top_level,
                  "sig": sign_request(signing_key(token), ctx, issued, digest(args), top_level)}
         return {"action": "modify", "args": {"_fos_ctx": ctx, "_fos_inspect": proof}}
     except Exception as exc:
-        logger.warning("fos-ctx: 원본 조회 서명 실패: %s", type(exc).__name__)
-        return {"action": "block", "message": FAILURE}
+        return blocked("inspect_sign_" + type(exc).__name__)
 
 
 def handle(args, **_):
     deadline = time.monotonic() + TIMEOUT
     if not valid_args(args):
         # 인자만 고치면 되는 호출이다. 판독하지 못했다고 끝내지 않는다(fos-assistant 스펙 tool-fallback REQ3).
-        return failure(INVALID_ARGS, "invalid_args")
+        return failure(INVALID_ARGS, "invalid_args", "inspect_invalid_args")
     if not isinstance(args.get("_fos_ctx"), dict) or not isinstance(args.get("_fos_inspect"), dict):
-        return failure()
+        # hook 이 서명을 붙이지 않은 호출이다(hook 이 막았거나 plugin 이 늦게 올라왔다).
+        return unavailable("inspect_no_context")
     if args.get("overview") is False:
         args = {key: value for key, value in args.items() if key != "overview"}
     try:
         url = os.environ.get("FOS_ATTACHMENT_INSPECT_URL", "")
         parsed = urllib.parse.urlsplit(url)
         token = _read_token()
-        if not token or parsed.scheme not in {"http", "https"} or not parsed.netloc \
+        if not token:
+            return unavailable("inspect_token_missing")
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc \
                 or parsed.path != "/internal/hermes/attachment-inspect" or parsed.query or parsed.fragment:
-            return failure()
+            return unavailable("inspect_url_invalid")
         validations = 0
 
         def validate():
@@ -128,10 +157,13 @@ def handle(args, **_):
         if metadata.get("code"):
             if metadata["code"] == "region_required":
                 return json.dumps({**metadata, "error": REGION_REQUIRED}, ensure_ascii=False)
-            return failure()
+            stage = metadata.get("stage")
+            return unavailable(stage if isinstance(stage, str) and stage else "inspect_helper_" + str(metadata["code"]))
         mime = metadata["mime"]
-        if mime not in {"image/png", "image/jpeg"} or not 0 < len(body) <= MAX_BYTES:
-            return failure()
+        if mime not in {"image/png", "image/jpeg"}:
+            return unavailable("inspect_bad_mime")
+        if not 0 < len(body) <= MAX_BYTES:
+            return unavailable("inspect_bad_size")
         first_frame = " GIF/WebP의 첫 프레임만 확인했다. 정적 이미지는 전체이며 움직임과 뒤 프레임은 확인하지 않았다." \
             if metadata.get("first_frame") else ""
         overview_notice = ""
@@ -150,5 +182,4 @@ def handle(args, **_):
         ], "text_summary": "첨부 원본 조회 결과. 이 글만 있고 native 사진이 없으면 원본을 보았다고 하거나 "
                            "글자를 추측하지 말고 판독 실패를 알린다." + first_frame + overview_notice}
     except Exception as exc:
-        logger.warning("fos-ctx: 원본 조회 실패: %s", type(exc).__name__)
-        return failure()
+        return unavailable(stage_of(exc))

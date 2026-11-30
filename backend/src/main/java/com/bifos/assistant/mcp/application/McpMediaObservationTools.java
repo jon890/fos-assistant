@@ -17,12 +17,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** 서명된 현재 대화의 모델 선언을 저장한다. 실행 출처와 실제 모델의 검증 여부는 구분한다. */
+@Slf4j
 @Service
 public class McpMediaObservationTools {
     public static final String LIST = "list_media_observations";
@@ -111,6 +113,8 @@ public class McpMediaObservationTools {
             }
             return failure(ex.code(), null);
         } catch (RuntimeException ex) {
+            // 예외 메시지에는 사진 속 글이 섞일 수 있어 종류만 남긴다.
+            log.warn("media observation tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return failure(ErrorCode.INTERNAL_ERROR, null);
         }
     }

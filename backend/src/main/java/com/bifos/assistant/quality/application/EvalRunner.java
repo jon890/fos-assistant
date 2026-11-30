@@ -34,6 +34,7 @@ import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -425,8 +426,8 @@ class EvalRunner {
         for (String taskId : EvalJudge.linkedTaskIds(answer)) {
             try {
                 instructions.add(tasks.get(evaluation, UUID.fromString(taskId)).task().instruction());
-            } catch (RuntimeException ex) {
-                // 링크가 가리키는 작업이 없거나 남의 것이다. 지시문 없이 판정한다.
+            } catch (ApiException | IllegalArgumentException ex) {
+                // 링크가 가리키는 작업이 없거나 남의 것이거나, 링크의 번호가 UUID 가 아니다. 지시문 없이 판정한다. 그 밖의 실패는 문항 실패로 올린다.
             }
         }
         String cardStatus = lastCard == null ? null

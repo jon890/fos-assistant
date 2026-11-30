@@ -195,6 +195,10 @@ class PluginDeclarationTest(unittest.TestCase):
         tree = _parse(PLUGIN_DIR / "sandbox_approvals.py")
         self.assertEqual(contract.UNATTENDED_APPROVAL["mode_key"][2], _module_constant(tree, "UNATTENDED_APPROVAL_KEY"))
 
+    def test_stdout_quiet_loggers_match_contract(self):
+        tree = _parse(PLUGIN_DIR.parent / "fos-ctx" / "stdout_log.py")
+        self.assertEqual(set(contract.STDOUT_LOG_QUIET_SOURCES), set(_module_constant(tree, "QUIET_INFO_LOGGERS")))
+
     def test_generic_tool_error_type_matches_contract(self):
         tree = _parse(PLUGIN_DIR.parent / "fos-ctx" / "run_trace.py")
         self.assertEqual(contract.TOOL_RESULT_ERROR_TYPE[2], _module_constant(tree, "GENERIC_ERROR_TYPE"))
@@ -833,6 +837,23 @@ class HermesSourceTest(unittest.TestCase):
         relative, name, expected = contract.CALLER_THREAD_HOOKS
         self.assertTrue(expected <= self._string_set(relative, name),
                         "subagent_stop 이 부르는 스레드에서 돌지 않는다. 설계의 「깨우는 때」 를 다시 본다")
+
+    def test_stdout_log_points(self):
+        relative, function, attribute = contract.STDOUT_LOG_RECORD_HOME
+        found = [node for node in ast.walk(self.tree(self.root / relative))
+                 if isinstance(node, ast.FunctionDef) and node.name == function]
+        self.assertTrue(found, "%s 에 %s 가 없다" % (relative, function))
+        self.assertIn(attribute, {node.attr for node in ast.walk(found[0]) if isinstance(node, ast.Attribute)},
+                      "record 에 home 을 담지 않는다. fos-ctx 의 stdout_log.profile_of 를 다시 본다")
+        relative, function, handler = contract.STDOUT_LOG_HANDLER
+        found = [node for node in ast.walk(self.tree(self.root / relative))
+                 if isinstance(node, ast.FunctionDef) and node.name == function]
+        self.assertTrue(found, "%s 에 %s 가 없다" % (relative, function))
+        self.assertIn(handler, {node.attr for node in ast.walk(found[0]) if isinstance(node, ast.Attribute)},
+                      "gateway 표준 출력 handler 의 타입이 바뀌었다. fos-ctx 의 stdout_log 를 다시 본다")
+        for name, source in contract.STDOUT_LOG_QUIET_SOURCES.items():
+            with self.subTest(logger=name):
+                self.assertTrue((self.root / source).is_file(), "%s 의 소스 %s 가 없다" % (name, source))
 
     def handlers(self):
         """`hermes_cli` 의 경로 decorator 를 모아 `{(메서드, 경로): (처리기, 모듈)}` 로 돌려준다."""

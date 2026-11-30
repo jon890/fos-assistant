@@ -370,9 +370,23 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
             status, body = self.call()
             self.assertEqual(status, 504)
             self.assertEqual(deadlines, [5])
-        with mock.patch.object(self.module, "_run_connector_snapshot", side_effect=RuntimeError("secret-body-stderr")):
+        with mock.patch.object(self.module, "_run_connector_snapshot", side_effect=RuntimeError("secret-body-stderr")), \
+                collected_logs() as lines:
             self.assertEqual(self.call(), (503, {"ok": False, "error": "unavailable"}))
         self.assertNotIn("secret", json.dumps(body))
+        # 실행 실패는 예외 종류와 자리만 남긴다. 예외 메시지는 남기지 않는다.
+        self.assertRegex("\n".join(lines), r"snapshot compile 을 실행하지 못했다: RuntimeError@connector_snapshot\.py:\d+")
+        self.assertNotIn("secret", "\n".join(lines))
+
+    def test_install_check_failure_logs_kind_without_message(self):
+        with mock.patch.object(self.module, "_snapshot_env", side_effect=RuntimeError("secret-env")), \
+                mock.patch.object(self.module, "_run_connector_snapshot", new_callable=mock.AsyncMock) as runner, \
+                collected_logs() as lines:
+            self.assertEqual(self.call()[0], 503)
+            runner.assert_not_awaited()
+        text = "\n".join(lines)
+        self.assertRegex(text, r"snapshot compile 의 설치를 확인하지 못했다: RuntimeError@connector_snapshot\.py:\d+")
+        self.assertNotIn("secret", text)
 
     def test_unique_assets_path_and_draft_byte_caps_reject_before_child(self):
         with mock.patch.object(self.module, "_run_connector_snapshot", new_callable=mock.AsyncMock) as runner:

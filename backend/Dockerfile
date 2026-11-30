@@ -35,6 +35,9 @@ EXPOSE 8080
 # than the host's total RAM. Without this the JVM sizes itself against all 14 GiB.
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=70 -XX:+UseSerialGC"
 
+# 운영 이미지에서만 표준 출력 로그를 JSON 한 줄 한 항목으로 낸다(application-prod.yml). 로컬 bootRun 은 평문 그대로다
+ENV SPRING_PROFILES_ACTIVE=prod
+
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD curl -fsS http://127.0.0.1:8080/actuator/health || exit 1
 
