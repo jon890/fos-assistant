@@ -213,7 +213,7 @@ Control Plane은 대화 행에 사진 후보 해시와 상품 사진을 위해 �
 | REQ5 의 표시 | `mcp` 통합 테스트: 찾은 주소로 받으면 머리가 있고 사용자가 보낸 링크에는 없다. 그림 올리기의 `found_links` 가 메시지 응답의 `foundSourceLinks` 로 나오고, `source_links` 에 없는 `found_links` 는 거절된다. `hermes/tests`: 머리를 받은 링크만 `found_links` 로 보내고 서명에 넣는다. 브라우저 테스트: 「비서가 찾음」 이 찾은 링크에만 붙는다 |
 | REQ6 의 fos-ctx 쪽 | `hermes/tests`: 링크를 받지 못한 막는 글의 다음 방법이 다른 사진으로 다시 부르기다. 첫 사진이 막히고 둘째 사진이 열리는 흐름은 비서가 부르는 차례라 가짜 Hermes 의 호출 두 번으로 본다 |
 | REQ9, REQ10 | 배포 뒤 운영 왕복. 절차는 운영 저장소가 갖는다 |
-| MySQL 의 `UPDATE` | 이어 붙이고 뒤만 남기는 문장을 Draft CI 의 MySQL 검사가 돌린다 |
+| MySQL 의 `UPDATE` | 이어 붙이고 뒤만 남기는 문장을 PR CI 의 MySQL 검사가 돌린다 |
 
 ## 결정
 
