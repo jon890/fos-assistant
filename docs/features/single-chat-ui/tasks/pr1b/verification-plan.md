@@ -1,13 +1,14 @@
-# 기본 대화 하나 PR1b 인수 검증 계획
+# 기본 대화 하나 PR1b1 인수 검증 계획
+
+PR1b1 은 서버 판정만 담는다. 화면 쪽 인수 조건(대화 목록과 「새 대화」 가 없음, 보관함 화면, 탭 바)은 PR1b2 가 증명한다.
 
 ## 인수 검증 계획
 
 | 요구사항 | 준비 조건 | 실행 절차 | 기대 결과 | 실행 환경 | 실행 담당 | 선행 조건 | 시점 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| REQ1 | 기본 비서가 있는 사용자, 기본 비서가 없는 사용자 | 360px 와 넓은 화면에서 `/`, `/new` 를 열고 새 대화 단축키를 누른다. 대화 번호 없이 보내기와 빈 대화 만들기를 HTTP 로 보낸다 | 대화 목록·「새 대화」·검색이 없고 `/new` 는 기본 대화로 간다. 기본 비서가 없으면 안내와 잠긴 입력창. 서버는 기본 대화에 남기고 새 대화를 만들지 않는다 | 브라우저 테스트와 Control Plane 통합 테스트(H2) | worker | 없음 | PR 전 |
-| REQ2 | 기본 비서와의 지난 `CHAT` 대화, 점검 대화, 평가 전용 사용자의 `CHAT` 대화 | 보관함을 열어 찾고 하나를 연다. 줄 메뉴로 지운다. 각 대화에 보내기·대기 메시지·이름 바꾸기 요청을 보낸다 | 최근 순서와 제목 찾기, 읽기 전용 안내와 「대화로」, 메뉴는 「지우기」 만. 보내기와 이름 바꾸기는 `VALIDATION_FAILED`, 평가 사용자의 `CHAT` 은 보낸다 | 브라우저 테스트와 통합 테스트 | worker | 없음 | PR 전 |
-| REQ3 | 기본 대화 | 360px 에서 네 탭을 오가고 입력창을 누르고 `/browser` 를 연다. 넓은 화면에서 옆 막대를 본다 | 네 탭의 순서와 골라진 곳, 키보드와 `/browser` 에서 탭 바가 숨는다. 「대화」 로 돌아오면 맨 아래. 넓은 화면은 옆 막대만 있다 | 브라우저 테스트 | worker | 없음 | PR 전 |
-| REQ4 | `ADMIN` 과 `MEMBER` 사용자, 대화 쪽 알림, PR1a2 를 합친 브랜치 | 설정을 열고 `/tasks`, `/memory`, `/now`, `/notifications` 를 연다. 알림 갈 곳 해석과 푸시 열기를 부른다 | 「대화」·「계정」 묶음, `ADMIN` 만 「관리자 화면」, 두 화면이 설정 틀, `/now`·`/notifications` 는 기본 대화. 대화 쪽 갈 곳과 갈 곳 없음은 `/` | 브라우저 테스트와 Node 테스트 | worker | 없음 | PR 전 |
-| REQ5 | 플러그인이 필요 없는 사례 자원 파일 | 사용 사례 탭을 열고 「시작하기」 를 누른다. 답이 도는 중에도 누른다 | 위 묶음 카드가 보이고, 대화 탭에서 그 글이 보낸 메시지로 보이며 도는 중이면 대기열 | 브라우저 테스트와 통합 테스트 | worker | 없음 | PR 전 |
-| REQ6 | 가짜 Hermes 로 쇼핑을 맡긴 기본 대화 | 360px 에서 맡긴 일 1건과 2건, 로그인 대기 상태를 만든다 | 이름 아래 「맡긴 일 1건 진행 중」, 누르면 그 카드, 2건이면 옆 패널, 로그인 대기는 「확인할 일 1건」. 머리 줄과 입력창 위 줄이 없다 | 브라우저 테스트와 Node 테스트 | worker | 없음 | PR 전 |
-| REQ3, REQ6 | 배포한 운영 | 휴대폰과 PC 에서 탭 바·옆 막대, 기본 대화 하나, 보관함을 본다 | 위 기대와 같다 | 운영 배포 | 코디네이터 | 배포: 이 PR 을 머지하고 배포했다 | PR 뒤 |
+| REQ1 | 기본 비서가 있는 사용자와 없는 사용자 | 대화 번호 없이 `POST /api/v1/chat/messages`, `POST /api/v1/chat/conversations`(다른 에이전트 코드 포함), 스킬 맡기기를 보낸다. `ConversationPublicIdTest`, `ConversationEntryTest`, `SkillDelegationTest` | 모두 기본 대화의 번호를 돌려주고 대화 수가 늘지 않는다. 기본 비서가 없으면 `AGENT_NOT_FOUND` | Control Plane 통합 테스트(H2) | worker | 없음 | PR 전 |
+| REQ1 | 한도에 닿은 사용자 | 대화 번호 없이 보내 `USER_BUSY` 를 받는다. `UserExecutionLimitChatTest` | 기본 대화가 지워지지 않고 메시지도 남지 않는다 | Control Plane 통합 테스트(H2) | worker | 없음 | PR 전 |
+| REQ2 | 쇼핑 담당과의 지난 대화, 기본 비서와의 지난 대화, 점검 대화, 평가 전용 사용자의 보통 대화 | 보내기, 흐르는 보내기, 다시 생성, 결과 다시 전달, 대기 메시지를 보낸다. `ReadOnlyConversationTest` | 세 대화는 `VALIDATION_FAILED` 이고 아무것도 저장하지 않는다. 평가 사용자의 보통 대화는 보낸다. 대화 응답의 `writable` 은 기본 대화만 참 | Control Plane 통합 테스트(H2) | worker | 없음 | PR 전 |
+| REQ2 | 지난 대화 | 이름 바꾸기를 서비스와 HTTP 로 보낸다. `ConversationManageTest`, `ConversationPublicIdTest`, `RoomConversationTest` | 모든 대화에서 `VALIDATION_FAILED`, 제목은 그대로 | Control Plane 통합 테스트(H2) | worker | 없음 | PR 전 |
+| REQ2 | 대기 줄이 남은 지난 대화와 점검 대화 | 앞 turn 이 끝나 다음 차례를 정한다. `ReadOnlyConversationTest`, `ProactiveCheckLimitTest` | 대기 줄은 보내지 않고 멈춘다(`held`) | Control Plane 통합 테스트(H2) | worker | 없음 | PR 전 |
+| REQ1, REQ2 | 브라우저 검사가 함께 쓰는 사용자 | `검사:전체` 라벨로 브라우저 shard 를 돌린다 | 검사마다 기본 대화가 비워져 앞 검사의 대화가 섞이지 않고 기존 화면 검사가 통과한다 | GitHub Actions 브라우저 검사 | worker | push: Draft PR 에 라벨을 붙였다 | PR 전 |

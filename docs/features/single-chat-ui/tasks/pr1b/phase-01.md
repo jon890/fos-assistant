@@ -6,7 +6,7 @@
 
 사람이 보낼 수 있는 대화를 기본 대화 하나로 좁히고, 대화 없이 온 요청을 기본 대화로 돌린다.
 
-**범위 외**: 화면(phase 2 부터). 사용 사례 API(phase 5).
+**범위 외**: 화면과 사용 사례 API(PR1b2, `index.json` 의 deferred).
 
 ## 컨텍스트
 
@@ -22,7 +22,9 @@
 
 - 판정 기준은 목적(`ROOM`)뿐이다(design DECISION32). 에이전트가 기본 비서인지 보지 않는다.
 - `ChatConversationManagement.startEmpty` 는 평가(`QuestionConversations`, `DeployCheckRunner`)가 쓰므로 남긴다. HTTP 의 빈 대화 만들기와 스킬 맡기기만 기본 대화로 돌린다.
-- 스킬 맡기기의 질문이 기본 대화에 남으면 `SkillDelegationQuestion.created` 는 거짓이다. 참으로 두면 실패 정리가 기본 대화를 지운다.
+- 스킬 맡기기의 질문이 기본 대화에 남으므로 새로 만든 대화 표시(`SkillDelegationQuestion.createdConversation`)를 없앤다. 남겨 두면 실패 정리가 기본 대화를 지운다.
+- 보내기의 사용자 한도 거절 뒤 빈 대화 지우기(`ChatTurnRouting.openTurn`)는 새로 만든 대화에만 걸린다. 사람의 보내기는 늘 기본 대화 번호를 `route` 에 넘기므로 기본 대화를 지우지 않는다.
+- 요청의 에이전트 코드는 기본 대화에 이어 쓸 때처럼 읽지 않는다. 대화 없이 온 첨부와 답장은 지금처럼 `VALIDATION_FAILED` 다.
 - 보관함 대화의 대기 줄은 멈추고(`holdIfAnyLeft`), 그 대화의 자동 turn(위임 결과)은 막지 않는다.
 
 ## 작업 항목
@@ -52,15 +54,20 @@
 
 - 주인을 읽은 뒤 `ConversationEntry.writable` 이 거짓이면 `holdUnsent` 하고 거짓을 돌려 위임 결과 깨우기로 넘어간다.
 
-### 7. 이 phase 를 검증하는 `backend/src/test/java/com/bifos/assistant/chat/SingleConversationTest.java`
+### 7. 테스트 준비 옮기기
 
-- `ChatControllerTest` 류의 통합 테스트(실제 HTTP): 대화 없이 보낸 글이 기본 대화에 남고 새 대화가 없다. 빈 대화 만들기가 기본 대화 번호를 준다. 기본 비서의 `CHAT` 과 점검 대화의 보내기, 대기 메시지가 `VALIDATION_FAILED`. 평가 사용자의 `CHAT` 은 보낼 수 있다. 이름 바꾸기 거절. 스킬 맡기기를 대화 없이 보내면 기본 대화에 질문이 남는다.
+- 「대화 없이 보내면 새 보통 대화가 생긴다」 를 전제로 한 Control Plane 테스트를 기본 대화(`chat.openRoom`, 같은 사용자의 대화가 여럿 필요하면 `Conversation.startedForRoom` 줄)로 옮긴다. 지우기처럼 보관함 대화가 필요한 흐름은 평가 전용 사용자의 보통 대화나 저장소로 만든 지난 대화를 쓴다.
+- 테스트 지원 API(`ChatTestSupportController`): 다른 에이전트와의 대화는 기본 대화로 만들고, `DELETE /api/v1/test-support/chat/room` 으로 부르는 사람의 기본 대화를 지운다. 브라우저 공통 fixture(`web/test/browser/fixtures.ts`)가 검사마다 부른다. 브라우저 검사는 사용자 하나를 함께 쓰기 때문이다.
+
+### 8. 이 phase 를 검증하는 `ReadOnlyConversationTest`, `ConversationEntryTest`
+
+- `ConversationPublicIdTest`(MockMvc HTTP): 대화 없이 보낸 글과 빈 대화 만들기가 기본 대화 번호를 주고 새 대화가 없다. `ConversationEntryTest`: 에이전트 코드와 상관없이 기본 대화 하나. 기본 비서의 `CHAT` 과 점검 대화의 보내기, 대기 메시지가 `VALIDATION_FAILED`. 평가 사용자의 `CHAT` 은 보낼 수 있다. 이름 바꾸기 거절. `SkillDelegationTest`: 스킬 맡기기를 대화 없이 보내면 기본 대화에 질문이 남는다. `UserExecutionLimitChatTest`: 한도 거절 뒤에도 기본 대화가 남는다.
 - 대기 줄 멈춤: 보관함 대화의 대기 줄이 보내지지 않고 멈춘다.
 
 ## 검증
 
 ```bash
-cd backend && ./gradlew test --tests '*SingleConversationTest' --tests '*ConversationEntry*' --tests '*ChatController*' --tests '*SkillDelegation*' --tests '*NextTurnDispatcher*'
+cd backend && ./gradlew test --tests '*ReadOnlyConversationTest' --tests '*ConversationEntryTest' --tests '*ChatController*' --tests '*SkillDelegation*' --tests '*NextTurnDispatcher*'
 cd backend && ./gradlew checkstyleMain checkstyleTest spotlessCheck
 ```
 
@@ -75,4 +82,8 @@ cd backend && ./gradlew checkstyleMain checkstyleTest spotlessCheck
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatController.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/SkillDelegationQuestions.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/NextTurnDispatcher.java` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/chat/SingleConversationTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/chat/ReadOnlyConversationTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/chat/ConversationEntryTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/testsupport/ChatTestSupportController.java` | 수정 |
+| `web/test/browser/fixtures.ts` | 수정 |
+| `web/test/browser/helpers.ts` | 수정 |
