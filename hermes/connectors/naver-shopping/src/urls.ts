@@ -46,6 +46,57 @@ export function classifyUrl(
   return { kind: "external", url: url.href };
 }
 
+/** 네이버 짧은 주소(2026-11-29 실측: 307 과 `Location` 으로 스토어 상품 주소를 준다). */
+const SHORT_HOST = "naver.me";
+const SHORT_PATH = /^\/[A-Za-z0-9]{1,32}$/;
+const SHORT_TIMEOUT_MS = 5_000;
+
+export type ShortResolver = (raw: unknown) => Promise<unknown>;
+
+/**
+ * `naver.me` 짧은 주소면 브라우저 없이 redirect 를 따르지 않는 요청 한 번으로 `Location` 만 읽어 돌려준다.
+ * 로그인된 브라우저가 짧은 주소의 목적지를 확인 없이 열지 않게 하려는 것이다. 돌려준 주소도 `classifyUrl` 을 다시 지나므로
+ * 스토어나 가격비교 상품이 아니면 탭을 열지 않는다. 짧은 주소가 아니거나 풀지 못하면 받은 그대로 돌려준다(바깥 링크로 끝난다).
+ * 요청에는 쿠키나 인증 머리를 넣지 않고, 본문은 읽지 않는다.
+ */
+export async function resolveShortUrl(
+  raw: unknown,
+  fetchImpl: typeof fetch = fetch,
+): Promise<unknown> {
+  if (typeof raw !== "string" || raw.length > URL_MAX || /\s/.test(raw))
+    return raw;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return raw;
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.port ||
+    url.hostname.toLowerCase() !== SHORT_HOST ||
+    !SHORT_PATH.test(url.pathname)
+  )
+    return raw;
+  try {
+    const response = await fetchImpl(`https://${SHORT_HOST}${url.pathname}`, {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(SHORT_TIMEOUT_MS),
+    });
+    await response.body?.cancel();
+    const location = response.headers.get("location");
+    if (response.status < 300 || response.status >= 400 || !location)
+      return raw;
+    const resolved = new URL(location, url).href;
+    return resolved.length > URL_MAX ? raw : resolved;
+  } catch {
+    return raw;
+  }
+}
+
 export const SEARCH_SORTS = ["LOW_PRICE", "HIGH_PRICE", "REVIEW"] as const;
 export type SearchSort = (typeof SEARCH_SORTS)[number];
 
