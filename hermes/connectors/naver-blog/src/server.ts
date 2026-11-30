@@ -12,7 +12,7 @@ import {
   type DraftInput,
   validateDraft,
 } from "./draft.ts";
-import { categoryProblem, listCategories } from "./categories.ts";
+import { listCategories, renderChecked } from "./categories.ts";
 import { listDrafts, readDraft } from "./drafts.ts";
 import { DRAFT_ID_PATTERN } from "./editor/drafts.ts";
 import type { OverwriteInput } from "./editor/overwrite.ts";
@@ -38,7 +38,7 @@ import {
   overwriteContentShape,
   validateOverwrite,
 } from "./overwrite-draft.ts";
-import { renderDraft, renderShape, type RenderInput } from "./render.ts";
+import { renderShape, type RenderInput } from "./render.ts";
 import { readConnection, sessionStatus, type Env } from "./session.ts";
 import { runWorker } from "./worker.ts";
 import { connectSnapshotServer } from "./content-snapshot.ts";
@@ -207,24 +207,6 @@ async function draftJob(env: Env, jobId: string, waitSeconds: number) {
       return publicState(state);
     await Bun.sleep(Math.min(1_000, Math.max(1, deadline - Date.now())));
   }
-}
-
-/**
- * 미리보기를 만들되 새 글의 카테고리가 최근에 읽은 블로그 카테고리에 없으면 `problems` 로 알린다.
- * 덮어쓰기(`base`)는 카테고리를 바꾼 경우에만 대조한다. 그대로 두는 기존 글의 이름은 목록에 없어도 막지 않는다.
- */
-async function renderChecked(env: Env, input: RenderInput) {
-  const rendered = await renderDraft(input, env[ATTACHMENT_DIR_ENV]);
-  const problem =
-    input.base === undefined || input.base.category !== input.category
-      ? await categoryProblem(env, input.category)
-      : null;
-  if (problem === null) return rendered;
-  return {
-    problems: [...rendered.problems, problem],
-    html: null,
-    assets: [] as [],
-  };
 }
 
 /** 도구를 등록한 서버. 시험은 이 서버를 InMemoryTransport 로 부른다. */
