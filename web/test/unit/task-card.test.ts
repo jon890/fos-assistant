@@ -26,7 +26,8 @@ const CARD = {
   resultExecutionId: null,
 };
 
-test("카드 목록은 계약대로 읽고 모양이 틀린 카드는 버린다", () => {
+test("카드 목록은 계약대로 읽고 모양이 틀린 카드는 버리며 버린 수를 남긴다", (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
   const read = safeTaskCards({
     cards: [CARD, { ...CARD, state: "WEIRD" }, { taskId: "x" }],
     recheckAt: "2026-11-29T00:00:30Z",
@@ -35,6 +36,12 @@ test("카드 목록은 계약대로 읽고 모양이 틀린 카드는 버린다"
   assert.deepEqual(read.cards[0].handoffIds, ["h1"]);
   assert.equal(read.recheckAt, "2026-11-29T00:00:30Z");
   assert.deepEqual(safeTaskCards(null), { cards: [], recheckAt: null });
+  assert.deepEqual(
+    warn.mock.calls.map((call) => call.arguments[0]),
+    [
+      "[control-plane] stage=shape path=/api/v1/chat/conversations/:id/tasks dropped=2",
+    ],
+  );
 });
 
 test("진행 중과 확인 필요만 「맡긴 일 N건」 에 세고 끝난 카드는 뺀다", () => {
