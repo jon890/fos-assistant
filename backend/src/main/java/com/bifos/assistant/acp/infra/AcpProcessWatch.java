@@ -7,6 +7,7 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.concurrent.Callable;
 import java.util.function.BooleanSupplier;
 import lombok.extern.slf4j.Slf4j;
 
@@ -24,22 +25,17 @@ final class AcpProcessWatch implements Runnable {
     /** 들고 있는 끝부분의 최대 글자 수다. 한 줄이 이보다 길면 앞부분만 남긴다. */
     static final int TAIL_CHARS = 2048;
 
-    /** 프로세스가 끝날 때까지 기다려 종료 코드를 준다. */
-    @FunctionalInterface
-    interface ExitCode {
-        int await() throws InterruptedException;
-    }
-
     private final String unit;
     private final InputStream stderr;
-    private final ExitCode exitCode;
+    /** 프로세스가 끝날 때까지 기다려 종료 코드를 준다. */
+    private final Callable<Integer> exitCode;
     private final BooleanSupplier stoppedByUs;
     private final Deque<String> tail = new ArrayDeque<>();
     private int tailChars;
     private long lines;
 
 
-    AcpProcessWatch(String unit, InputStream stderr, ExitCode exitCode, BooleanSupplier stoppedByUs) {
+    AcpProcessWatch(String unit, InputStream stderr, Callable<Integer> exitCode, BooleanSupplier stoppedByUs) {
         this.unit = unit;
         this.stderr = stderr;
         this.exitCode = exitCode;
@@ -52,10 +48,13 @@ final class AcpProcessWatch implements Runnable {
         drain();
         int code;
         try {
-            code = exitCode.await();
+            code = exitCode.call();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             log.debug("ACP 런타임 프로세스의 종료를 기다리다 멈췄다 unit={}", unit);
+            return;
+        } catch (Exception ex) {
+            log.warn("ACP 런타임 프로세스의 종료 코드를 읽지 못했다 unit={} cause={}", unit, AcpFailures.summary(ex));
             return;
         }
         if (stoppedByUs.getAsBoolean()) {

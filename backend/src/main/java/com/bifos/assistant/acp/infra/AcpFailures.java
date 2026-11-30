@@ -29,8 +29,7 @@ final class AcpFailures {
         }
         List<String> parts = new ArrayList<>();
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (Throwable current = failure; current != null && parts.size() < MAX_DEPTH && seen.add(current);
-            current = current.getCause()) {
+        for (Throwable current = failure; current != null && parts.size() < MAX_DEPTH && seen.add(current); current = current.getCause()) {
             parts.add(part(current));
         }
         return String.join(" <- ", parts);
