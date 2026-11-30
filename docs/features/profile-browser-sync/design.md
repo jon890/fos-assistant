@@ -2,7 +2,7 @@
 
 옮긴 출처: fos-agents 의 `career-os/docs/features/profile-browser-sync/design.md`. 원티드 PR 들이 머지된 지금 코드에 맞춰 경로와 동작을 고쳤다. <!-- ref-ignore: 닫은 fos-agents 저장소의 옛 경로다 -->
 
-스펙: [`spec.md`](spec.md). 원티드 기준이다. LinkedIn 설계는 스펙의 Q1 답을 받은 뒤 이 문서에 더한다. 플러그인 도구로 정하면 아래의 브라우저 연결과 실행 규칙을 다시 쓰고 사이트 모듈만 더한다.
+스펙: [`spec.md`](spec.md). 원티드 기준이다. LinkedIn 은 커리어 플러그인 도구를 두지 않고 범용 「내 브라우저」 조작과 스킬 지침으로 반영한다(스펙 DECISION35). 그 설계는 다음 단계에서 이 문서에 더한다. 아래의 브라우저 연결과 실행 규칙은 원티드에만 쓴다.
 
 ## 요구사항 연결
 
@@ -35,7 +35,7 @@
 | `tools.ts`, `../assistant.json` | 도구 등록과 선언. `CareerTools.call` 에 두 도구가 있다 |
 
 데이터는 원티드 서버가 갖는다. 플러그인은 아무것도 저장하지 않는다. 읽기 도구가 넘기기로 남긴 탭 번호만 프로세스 메모리에 두고 같은 프로세스의 다음 호출이 닫는다([ADR-20261111 / connector-handoff](../../adr/ADR-20261111-connector-handoff.md) 의 남긴 탭 규칙). 쓰기 도구는 승인한 실행이 대화와 다른 프로세스에서 돌아 그 메모리를 나누지 못하므로 탭을 남기지 않고 늘 닫는다.
-의존 방향은 `wanted/tools.ts → wanted/page.ts, wanted/fields.ts, browser/cdp.ts` 다. `browser/cdp.ts` 는 LinkedIn 을 플러그인 도구로 만들면 다시 쓴다.
+의존 방향은 `wanted/tools.ts → wanted/page.ts, wanted/fields.ts, browser/cdp.ts` 다. LinkedIn 은 이 CDP client 를 쓰지 않는다(스펙 DECISION35).
 CDP client 는 네이버 블로그 플러그인의 것과 같은 계약(중계 경로, `Origin` 없음, 프록시 env 지우기, 사람 잠금 신호)으로 따로 쓴 것이다.
 
 ## 인터페이스와 데이터
