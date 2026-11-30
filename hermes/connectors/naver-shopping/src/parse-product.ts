@@ -5,9 +5,9 @@ import { list, pick, text, won, type Json } from "./values.ts";
 
 export const OPTION_GROUPS_MAX = 20;
 export const OPTION_VALUES_MAX = 100;
-const OPTION_LABEL_MAX = 100;
+export const OPTION_LABEL_MAX = 100;
 
-type OptionValue = {
+export type OptionValue = {
   label: string;
   extra_krw: number | null;
   sold_out: boolean | null;
@@ -125,6 +125,8 @@ function usesStandards(value: Json) {
   );
 }
 
+export type OptionGroup = { name: string; values: OptionValue[] };
+
 /** 스마트스토어·브랜드스토어 상품. 상태는 있는데 상품이 없으면 `null` 이고 부르는 쪽이 `NOT_FOUND` 로 끝낸다. */
 export function parseStoreProduct(product: Json, url: string) {
   if (product === null || product === undefined) return null;
@@ -148,8 +150,10 @@ export function parseStoreProduct(product: Json, url: string) {
     store: text(pick(product, PRODUCT.store), STORE_MAX),
     price_krw: discounted ?? salePrice,
     options: groups,
-    ...(truncated ? { options_truncated: true } : {}),
-    ...(unknown ? { options_unknown: true } : {}),
+    ...(truncated ? { options_truncated: true as const } : {}),
+    ...(unknown ? { options_unknown: true as const } : {}),
+    /** 추가 옵션(사용자가 말하지 않으면 고르지 않는다). 화면에서 읽었을 때만 있다. */
+    supplements: undefined as OptionGroup[] | undefined,
     shipping: {
       fee_krw: free ? 0 : won(pick(delivery, PRODUCT.baseFee)),
       free_over_krw: free ? null : won(pick(delivery, PRODUCT.freeOver)),
@@ -233,13 +237,16 @@ export function chooseOption(
   value: Json,
   product: NonNullable<ReturnType<typeof parseStoreProduct>>,
   wanted: string[],
+  fromScreen = false,
 ): ChosenOption {
   if (product.options_unknown)
     throw new ToolError("NAVER_SHOPPING_OPTIONS_UNKNOWN");
-  const labels = wanted.map((label) => text(label, OPTION_LABEL_MAX));
+  const groups = product.options;
+  const labels = singleValues(groups, wanted).map((label) =>
+    text(label, OPTION_LABEL_MAX),
+  );
   if (labels.some((label) => label === null))
     throw new ToolError("NAVER_SHOPPING_OPTION_MISMATCH");
-  const groups = product.options;
   if (groups.length === 0) {
     if (labels.length) throw new ToolError("NAVER_SHOPPING_OPTION_MISMATCH");
     return { labels: [], shown: [], extra_krw: 0, sold_out: false };
@@ -249,6 +256,7 @@ export function chooseOption(
     labels.length !== groups.length
   )
     throw new ToolError("NAVER_SHOPPING_OPTION_MISMATCH");
+  if (fromScreen) return chooseScreen(value, groups, labels as string[]);
   if (usesStandards(value))
     return chooseStandard(value, groups, labels as string[]);
   const matches = list(pick(value, PRODUCT.combinations)).filter(
@@ -279,6 +287,53 @@ export function chooseOption(
     })),
     extra_krw: extra,
     sold_out: stock === 0,
+  };
+}
+
+/**
+ * 필수 옵션 묶음마다 값이 하나뿐이면 고를 것이 없다. 옵션 글이 비었거나, 그 묶음의 이름(화면 드롭다운 단추의 글)을 값처럼 주었으면
+ * 그 하나뿐인 값으로 바꾼다(2026-11-29 운영: 사용자가 단추 글 「괴물 접착 클리어겔 1m」 을 옵션 이름으로 알려 주었고 값 글은 달랐다).
+ * 값이 둘 이상인 묶음이 있으면 받은 글을 그대로 둔다.
+ */
+function singleValues(
+  groups: { name: string; values: OptionValue[] }[],
+  wanted: string[],
+) {
+  if (groups.length === 0 || groups.some((group) => group.values.length !== 1))
+    return wanted;
+  if (wanted.length === 0) return groups.map((group) => group.values[0]!.label);
+  if (wanted.length !== groups.length) return wanted;
+  return wanted.map((label, index) =>
+    label === groups[index]!.name ? groups[index]!.values[0]!.label : label,
+  );
+}
+
+/**
+ * 화면 드롭다운에서 읽은 옵션(`PRODUCT_SCREEN_OPTIONS`)의 옵션 글을 묶음마다 값 하나로 맞춘다. 추가 금액은 값 글의 표시를 더한 것이다.
+ * 표시를 못 읽은 금액이 있어도 승인보다 큰 주문서 금액은 결과 판정이 넘기지 않는다(표준옵션과 같다). 조합별 재고는 화면에 없어
+ * 표준옵션처럼 상품 전체 재고가 0 일 때만 품절이다.
+ * 추가 옵션(`supplements`)은 여기서 고르지 않는다.
+ */
+function chooseScreen(
+  value: Json,
+  groups: { name: string; values: OptionValue[] }[],
+  labels: string[],
+): ChosenOption {
+  let extra = 0;
+  for (const [index, label] of labels.entries()) {
+    const hits = groups[index]!.values.filter((entry) => entry.label === label);
+    if (hits.length !== 1)
+      throw new ToolError("NAVER_SHOPPING_OPTION_MISMATCH");
+    extra += hits[0]!.extra_krw ?? 0;
+  }
+  return {
+    labels,
+    shown: groups.map((group, index) => ({
+      name: group.name,
+      value: labels[index]!,
+    })),
+    extra_krw: extra,
+    sold_out: won(pick(value, PRODUCT.stock)) === 0,
   };
 }
 
