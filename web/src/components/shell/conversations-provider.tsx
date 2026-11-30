@@ -71,6 +71,8 @@ type ConversationsValue = {
   /** 첫 쪽에 없는 오래된 대화를 한 줄로 읽어 둔 것이다. 목록에는 끼지 않는다 */
   pinned: ReadonlyMap<string, Conversation>;
   pin(id: string): Promise<void>;
+  /** 한 줄 읽기가 실패한 대화다. 화면이 그 줄을 끝없이 기다리지 않게 한다 */
+  missed: ReadonlySet<string>;
   /** 목록의 첫 쪽을 다시 읽는다. 짧은 사이에 여러 번 불려도 진행 중인 읽기를 재사용해 많아야 두 번 나간다 */
   refresh(): Promise<void>;
   /** 서버가 돌려준 대화 한 줄로 목록의 그 줄을 바꾼다. 목록에 없으면 앞에 더한다 */
@@ -116,6 +118,7 @@ export function ConversationsProvider({
   );
   /** 한 줄 읽기를 이미 시도한 대화다. 없는 대화를 렌더마다 다시 묻지 않는다 */
   const pinTried = useRef(new Set<string>());
+  const [missed, setMissed] = useState<ReadonlySet<string>>(new Set());
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
   const [moreError, setMoreError] = useState<string | null>(null);
@@ -226,13 +229,15 @@ export function ConversationsProvider({
   const pin = useCallback(async (id: string) => {
     if (pinTried.current.has(id)) return;
     pinTried.current.add(id);
+    const miss = () => setMissed((current) => new Set(current).add(id));
     try {
       const response = await requestConversation(id);
-      if (!response.ok) return;
+      if (!response.ok) return miss();
       const found = withPurpose((await response.json()) as Conversation);
       setPinned((current) => new Map(current).set(id, found));
     } catch {
       // 읽지 못해도 대화 화면은 열린다. 모델 칸만 기본값으로 보인다.
+      miss();
     }
   }, []);
 
@@ -307,6 +312,7 @@ export function ConversationsProvider({
       wasPaged,
       pinned,
       pin,
+      missed,
       refresh,
       replace,
       remove,
@@ -322,6 +328,7 @@ export function ConversationsProvider({
       wasPaged,
       pinned,
       pin,
+      missed,
       refresh,
       replace,
       remove,
@@ -358,4 +365,11 @@ export function useConversation(id: string | null): Conversation | undefined {
     if (id !== null && !loading && listed === undefined) void pin(id);
   }, [id, loading, listed, pin]);
   return listed ?? (id === null ? undefined : pinned.get(id));
+}
+
+/** 그 대화의 줄을 다 찾았거나 찾지 못한 것이 확실한지다. 대화 줄을 기다리는 화면이 끝없이 기다리지 않게 한다. */
+export function useConversationSettled(id: string | null): boolean {
+  const conversation = useConversation(id);
+  const { missed } = useConversations();
+  return id === null || conversation !== undefined || missed.has(id);
 }

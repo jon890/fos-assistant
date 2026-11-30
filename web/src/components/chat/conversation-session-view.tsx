@@ -13,6 +13,8 @@ import { ArtifactPanel } from "./artifact/artifact-panel";
 import { Notice } from "@/components/ui/notice";
 import { ReadOnlyNotice } from "./read-only-notice";
 import { TopBarSlot } from "@/components/shell/chat-chrome";
+import { useConversationSettled } from "@/components/shell/conversations-provider";
+import { cn } from "cn";
 import { primaryCode } from "@/lib/agent";
 import { useConversationTodo } from "./use-conversation-todo";
 import type { Props } from "./conversation-session-view-types";
@@ -83,6 +85,9 @@ export function ConversationSessionView({
   // 대화의 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(스펙 assistant-hub REQ5). 서버도 쓰는 요청을 거절한다.
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
+  const conversationSettled = useConversationSettled(conversationId);
+  const settling =
+    conversationId !== null && (messagesLoading || !conversationSettled);
   const todo = useConversationTodo({
     conversationId,
     refreshKey: approvalRefresh,
@@ -230,12 +235,15 @@ export function ConversationSessionView({
           />
         )}
 
+        {/* 대화 줄과 이력을 다 읽기 전에는 입력창 자리를 숨긴다. 비어 있는 기본 대화는 시작 화면이라 입력창이 가운데로 가는데,
+            아래에 먼저 그렸다가 옮기면 화면이 흔들린다(rule-69). 같은 부모 안에서 클래스만 바꿔 입력창을 새로 만들지 않는다. */}
         <div
-          className={
+          className={cn(
             startScreen
               ? "flex min-h-0 flex-1 flex-col overflow-y-auto"
-              : "shrink-0"
-          }
+              : "shrink-0",
+            settling && "hidden",
+          )}
         >
           {startScreen ? (
             <StartScreenHeader
