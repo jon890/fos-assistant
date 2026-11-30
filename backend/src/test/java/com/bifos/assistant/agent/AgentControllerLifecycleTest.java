@@ -88,7 +88,10 @@ class AgentControllerLifecycleTest {
             .andExpect(jsonPath("$.visibility").value("PRIVATE"))
             .andExpect(jsonPath("$.starterPrompts").doesNotExist())
             .andExpect(jsonPath("$.editable").value(true))
-            .andExpect(jsonPath("$.ownedByMe").value(true));
+            .andExpect(jsonPath("$.ownedByMe").value(true))
+            .andExpect(jsonPath("$.modelSelectable").value(true))
+            .andExpect(jsonPath("$.runtime").doesNotExist())
+            .andExpect(jsonPath("$.runtimeChoices").doesNotExist());
     }
 
 

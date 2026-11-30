@@ -69,6 +69,8 @@ public final class AgentDtos {
      * @param icon {@code AgentIntroduction.ICONS} 의 이모지. 없으면 null
      * @param color {@code AgentColor} 의 이름. 없으면 null
      * @param capabilities 할 수 있는 일
+     * @param modelSelectable 이 에이전트의 대화에서 모델을 고를 수 있다. 화면이 거짓이면 모델 고르기를 감춘다. 런타임 이름은 사용자
+     * 응답에 넣지 않으므로 이 값만 준다
      */
     public record AgentView(
         String code,
@@ -81,7 +83,8 @@ public final class AgentDtos {
         String description,
         String icon,
         String color,
-        CapabilitiesView capabilities) {
+        CapabilitiesView capabilities,
+        boolean modelSelectable) {
         static AgentView from(
             Agent agent, boolean editable, boolean ownedByMe, boolean primary, AgentCapabilities capabilities) {
             return new AgentView(
@@ -95,7 +98,8 @@ public final class AgentDtos {
                 agent.description(),
                 agent.icon(),
                 agent.color() == null ? null : agent.color().name(),
-                new CapabilitiesView(capabilities.connectors(), capabilities.skills()));
+                new CapabilitiesView(capabilities.connectors(), capabilities.skills()),
+                agent.modelSelectable());
         }
     }
 

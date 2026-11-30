@@ -5,9 +5,12 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.presentation.AgentDtos.AgentView;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import java.util.List;
+import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -56,6 +59,7 @@ public final class AgentAdminDtos {
      * @param icon 아이콘. 없으면 null
      * @param color 색 이름. 없으면 null
      * @param runtime 이 에이전트의 새 실행이 도는 런타임. 관리자 전용 값이라 사용자 응답에는 넣지 않는다
+     * @param runtimeChoices 관리 화면이 이 에이전트에서 고르게 할 런타임. Hermes 와 지금 런타임은 늘 든다
      */
     public record AdminAgentView(
         Long id,
@@ -72,8 +76,14 @@ public final class AgentAdminDtos {
         String description,
         String icon,
         String color,
-        String runtime) {
-        static AdminAgentView from(Agent agent) {
+        String runtime,
+        List<String> runtimeChoices) {
+        static List<AdminAgentView> fromAll(List<Agent> agents, Function<Agent, List<RuntimeKind>> runtimeChoices) {
+            return agents.stream().map(agent -> from(agent, runtimeChoices)).toList();
+        }
+
+
+        static AdminAgentView from(Agent agent, Function<Agent, List<RuntimeKind>> runtimeChoices) {
             return new AdminAgentView(
                 agent.id(),
                 agent.code(),
@@ -89,7 +99,8 @@ public final class AgentAdminDtos {
                 agent.description(),
                 agent.icon(),
                 agent.color() == null ? null : agent.color().name(),
-                agent.runtimeName());
+                agent.runtimeName(),
+                runtimeChoices.apply(agent).stream().map(RuntimeKind::name).toList());
         }
     }
 }

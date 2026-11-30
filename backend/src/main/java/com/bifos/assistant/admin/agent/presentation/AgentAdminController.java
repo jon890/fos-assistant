@@ -29,7 +29,7 @@ public class AgentAdminController {
 
     @PostMapping
     public AdminAgentView create(@Valid @RequestBody CreateAgentRequest request) {
-        currentUser.requireAdmin();
+        CurrentUser admin = currentUser.requireAdmin();
         return AdminAgentView.from(adminAgents.create(new AgentCreateCommand(
             request.code(),
             request.name(),
@@ -38,14 +38,14 @@ public class AgentAdminController {
             request.costMode(),
             request.credentialScope(),
             request.visibility(),
-            request.ownerEmail())));
+            request.ownerEmail())), adminAgents.runtimeChoices(admin));
     }
 
 
     @GetMapping
     public List<AdminAgentView> list() {
-        currentUser.requireAdmin();
-        return adminAgents.list().stream().map(AdminAgentView::from).toList();
+        CurrentUser admin = currentUser.requireAdmin();
+        return AdminAgentView.fromAll(adminAgents.list(), adminAgents.runtimeChoices(admin));
     }
 
 
@@ -61,6 +61,7 @@ public class AgentAdminController {
                 request.apiBaseUrl(),
                 request.proactiveCheckWritesAllowed(),
                 request.runtime(),
-                admin)));
+                admin)),
+            adminAgents.runtimeChoices(admin));
     }
 }
