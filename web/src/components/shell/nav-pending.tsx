@@ -57,7 +57,12 @@ export function NavStatus() {
     return () => window.removeEventListener(NAV_PENDING_EVENT, update);
   }, []);
   return (
-    <span role="status" aria-live="polite" className="sr-only">
+    <span
+      role="status"
+      aria-live="polite"
+      data-testid="nav-status"
+      className="sr-only"
+    >
       {pendingCount > 0 ? "이동하는 중" : ""}
     </span>
   );

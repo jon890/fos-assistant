@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   Lightbulb,
   MessageSquare,
@@ -39,6 +40,7 @@ export function PlaceNav({
   hidden?: boolean;
 }) {
   const rail = variant === "rail";
+  const pathname = usePathname();
   return (
     <nav
       aria-label="주요 화면"
@@ -57,6 +59,21 @@ export function PlaceNav({
             key={place.key}
             href={place.href}
             aria-current={selected ? "page" : undefined}
+            onClick={(event) => {
+              // 기본 대화를 보는 중에 「대화」 를 다시 누르면 옮기지 않고 맨 아래로 내린다(spec DECISION20).
+              // `/` 로 옮기면 서버가 같은 대화 주소로 다시 넘겨 화면을 새로 읽는다.
+              if (
+                place.key !== "chat" ||
+                !selected ||
+                !pathname.startsWith("/chat/")
+              )
+                return;
+              event.preventDefault();
+              const scroller = document.querySelector<HTMLElement>(
+                '[data-testid="message-scroll"]',
+              );
+              scroller?.scrollTo({ top: scroller.scrollHeight });
+            }}
             className={cn(
               "relative flex flex-col items-center justify-center gap-1 rounded-md text-xs",
               rail ? "py-2" : "h-14",

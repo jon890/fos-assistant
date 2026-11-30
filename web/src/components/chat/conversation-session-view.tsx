@@ -124,7 +124,8 @@ export function ConversationSessionView({
     <section className="relative flex h-full min-h-0 min-w-0">
       {startScreen ? null : <h1 className="sr-only">대화</h1>}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {!startScreen && (
+        {/* 기본 대화는 비어 있어 시작 화면을 보일 때도 머리 줄(넓은 화면의 「할 일」 단추)을 둔다. */}
+        {(!startScreen || room) && (
           <ConversationHeader
             answerAgent={answerAgent}
             agentLocked={agentLocked}
