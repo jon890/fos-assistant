@@ -101,6 +101,7 @@ def _connector_tool_map(state: dict, detached: dict | None = None) -> dict:
     뗀 서버(`detached`)도 빈 `tools` 로 싣는다. 떼기 전에 시작한 실행이 그 서버를 쥐고 있어도 그 호출을 판정이 막는다.
     같은 이름을 지금 붙은 플러그인이 쓰면 붙은 쪽이 이긴다. 뗀 서버만 남아도 바인딩 profile 이다.
     바인딩 profile 의 hook 은 대응에 없는 서버를 통과시키므로, 서버가 빠지면 그 도구가 판정 없이 나간다(ADR-083).
+    manifest 와 맞는 서버만 선언한 오류 코드 목록 `errors` 를 싣는다. 판정에는 쓰지 않고 실행 기록의 오류 종류에만 쓴다.
     """
     roots = _connector_roots()
     detached = detached or {}
@@ -120,8 +121,11 @@ def _connector_tool_map(state: dict, detached: dict | None = None) -> dict:
         except (KeyError, TypeError, AttributeError, ValueError):
             matches = False
         if recorded != name or not matches:
-            name, tools = recorded, {}
-        servers[name] = {"connector": plugin, "prefix": _hermes_tool_name(name, ""), "tools": tools}
+            servers[recorded] = {"connector": plugin, "prefix": _hermes_tool_name(recorded, ""), "tools": {}}
+            continue
+        # 선언한 오류 코드다. fos-ctx 의 실행 기록이 이 목록에 있는 코드만 그 도구의 오류 종류로 읽는다.
+        servers[name] = {"connector": plugin, "prefix": _hermes_tool_name(name, ""), "tools": tools,
+                         "errors": sorted(manifest["errors"])}
     return {"v": 1, "isolated": False, "servers": servers}
 
 
