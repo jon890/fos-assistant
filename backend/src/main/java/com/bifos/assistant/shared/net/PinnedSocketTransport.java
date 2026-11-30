@@ -132,6 +132,7 @@ public final class PinnedSocketTransport implements PinnedTransport {
         try {
             socket.close();
         } catch (IOException ignored) {
+            // 이미 실패한 연결을 정리하는 중이다. 닫기 실패는 원래 예외보다 알릴 것이 없다.
         }
     }
 

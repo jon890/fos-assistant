@@ -1,6 +1,7 @@
 package com.bifos.assistant.usage.execution.infra;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -50,6 +51,19 @@ public interface ExecutionQuestionRepository extends Repository<AgentExecution, 
                 """,
         nativeQuery = true)
     long countRunsWithoutQuestion(@Param("conversationId") Long conversationId);
+
+
+    /** {@link #countRunsWithoutQuestion} 가 세는 루트 실행의 번호다. 기억 판정이 아침 브리핑 루트를 빼고 본다. */
+    @Query(
+        value = """
+                select id from agent_execution
+                 where conversation_id = :conversationId
+                   and parent_execution_id is null
+                   and hermes_run_id is not null
+                   and question_message_id is null
+                """,
+        nativeQuery = true)
+    List<Long> findRunIdsWithoutQuestion(@Param("conversationId") Long conversationId);
 
 
     /** 그 대화 실행의 질문 메시지 번호를 비운다. 트랜잭션은 {@code ConversationExecutionPurge} 가 연다. */

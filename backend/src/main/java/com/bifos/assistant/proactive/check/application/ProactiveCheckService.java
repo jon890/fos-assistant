@@ -7,6 +7,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.conversation.application.CheckConversations;
+import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.nextturn.application.RoomNotices;
@@ -35,6 +36,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
@@ -56,10 +58,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ProactiveCheckService {
 
     static final String FAILED_NOTICE = "살펴보기를 끝내지 못했어요. 잠시 뒤 다시 눌러 주세요";
+    static final String BRIEFING_FAILED_NOTICE = "아침 브리핑을 끝내지 못했어요";
 
     private final AgentService agents;
     private final ProactiveCheckReadiness readiness;
     private final CheckConversations checkConversations;
+    private final RoomConversations rooms;
+    private final BriefingFinish briefingFinish;
     private final ProactiveCheckRepository checks;
     private final FollowUpService followUps;
     private final LiveProperties<ProactiveCheckProperties> properties;
@@ -132,7 +137,7 @@ public class ProactiveCheckService {
     public UUID start(CurrentUser user, String agentCode, CheckTrigger trigger, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, agentCode);
         requireReady(readiness.check(agent));
-        return open(user, agent, trigger, beforeRun, null);
+        return open(user, agent, trigger, beforeRun, null, List.of());
     }
 
 
@@ -146,13 +151,36 @@ public class ProactiveCheckService {
         CurrentUser user, String agentCode, EventBatch batch, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, agentCode);
         requireReady(readiness.checkEvent());
-        return open(user, agent, CheckTrigger.EVENT, beforeRun, batch);
+        return open(user, agent, CheckTrigger.EVENT, beforeRun, batch, List.of());
+    }
+
+
+    /**
+     * 아침 브리핑을 기본 대화에서 연다(ADR-20261130 / morning-briefing). 계기는 {@code BRIEFING} 이고 쓰기 허용 경계로 돌아 플러그인 쓰기는
+     * 승인 카드가 된다. 위험한 도구는 도구 판정이 막는다. 읽지 않은 보고로 건너뛰지 않는다. 기본 대화가 없으면 만든다. 바쁘면
+     * {@code USER_BUSY} 나 {@code CONVERSATION_BUSY} 로 거절한다.
+     *
+     * @param primaryCode 기본 비서의 code
+     * @param delegates 맡길 수 있는 전문 에이전트의 code. 판정 plugin 을 확인한 것이다
+     */
+    public UUID startBriefing(
+        CurrentUser user, String primaryCode, List<String> delegates, Consumer<ProactiveCheck> beforeRun) {
+        Agent agent = agents.requireStartable(user, primaryCode);
+        requireReady(readiness.checkEvent());
+        return open(user, agent, CheckTrigger.BRIEFING, beforeRun, null, delegates);
     }
 
 
     private UUID open(
-        CurrentUser user, Agent agent, CheckTrigger trigger, Consumer<ProactiveCheck> beforeRun, EventBatch event) {
-        OpenedCheck opened = checkConversations.findOrCreate(user, agent);
+        CurrentUser user,
+        Agent agent,
+        CheckTrigger trigger,
+        Consumer<ProactiveCheck> beforeRun,
+        EventBatch event,
+        List<String> delegates) {
+        OpenedCheck opened = trigger == CheckTrigger.BRIEFING
+            ? new OpenedCheck(rooms.findOrCreate(user), false)
+            : checkConversations.findOrCreate(user, agent);
         Conversation conversation = opened.conversation();
         if (trigger == CheckTrigger.SCHEDULED && hasUnreadReport(conversation.id())) {
             ProactiveCheck skipped = ProactiveCheck.started(
@@ -186,11 +214,12 @@ public class ProactiveCheckService {
                 agent.id(),
                 conversation.id(),
                 trigger,
-                trigger != CheckTrigger.EVENT && agent.proactiveCheckWritesAllowed(),
+                trigger == CheckTrigger.BRIEFING || trigger != CheckTrigger.EVENT && agent.proactiveCheckWritesAllowed(),
                 clock.instant());
             check = saveLinked(started, beforeRun);
-            ProactiveCheckRun run = new ProactiveCheckRun(
-                user, agent.id(), check, renewsSession(conversation), event, deps());
+            // 기본 대화의 session 은 사람의 turn 과 함께 쓰므로 살펴보기 수로 바꾸지 않는다. 하루 단위 요약이 바꾼다.
+            boolean renew = trigger != CheckTrigger.BRIEFING && renewsSession(conversation);
+            ProactiveCheckRun run = new ProactiveCheckRun(user, agent.id(), check, renew, event, delegates, deps());
             backgroundTasks.start(
                 "proactive-check-" + conversation.id(), () -> runCheck(user, conversation.id(), handle, run));
         } catch (RuntimeException | Error ex) {
@@ -284,6 +313,8 @@ public class ProactiveCheckService {
             case EVENT -> name + " 이 새 " + CheckTransferLines.withObject(run.event() == null ? null : run.event().noun()) + " 살펴봤어요";
             case SCHEDULED -> name + " 의 매일 살펴보기예요";
             case MANUAL -> name + " 의 살펴보기 결과예요";
+            // 브리핑은 기본 대화에서 돌아 옮긴 줄이 없다. 답을 옮기지 않으므로 여기 오지 않는다
+            case BRIEFING -> name + " 의 아침 브리핑이에요";
         };
     }
 
@@ -310,6 +341,9 @@ public class ProactiveCheckService {
             // 돌아왔으면 답 메시지는 저장됐다. 답을 저장하지 못한 turn 은 예외로 끝나 제안과 보고를 남기지 않는다.
             recordQuietly(run::saveSuggestions, conversationId);
             recordQuietly(() -> run.record(delegations), conversationId);
+            if (run.check().trigger() == CheckTrigger.BRIEFING) {
+                recordQuietly(() -> briefingFinish.answered(run.check()), conversationId);
+            }
             // 남긴 답을 기본 대화에도 옮긴 줄로 적는다. 점검 대화의 답과 보고는 그대로다(ADR-20261130 / room-results)
             run.answered().ifPresent(answer -> recordQuietly(
                 () -> roomNotices.transfer(run.check().userId(), transferLine(run), answer), conversationId));
@@ -332,7 +366,8 @@ public class ProactiveCheckService {
             String code = failure instanceof ApiException api ? api.code().name() : ErrorCode.INTERNAL_ERROR.name();
             log.warn("살펴보기가 실패했다 conversationId={} code={}", conversationId, code, failure);
             recordQuietly(() -> run.recordFailure(code, delegations), conversationId);
-            recordQuietly(() -> notices.post(conversationId, FAILED_NOTICE), conversationId);
+            String failed = run.check().trigger() == CheckTrigger.BRIEFING ? BRIEFING_FAILED_NOTICE : FAILED_NOTICE;
+            recordQuietly(() -> notices.post(conversationId, failed), conversationId);
             String message = failure instanceof ApiException ? failure.getMessage() : "internal error";
             recordQuietly(() -> hub.publish(conversationId, ChatEvent.error(code, message)), conversationId);
         }

@@ -6,8 +6,8 @@ import asyncio
 import json
 import os
 
-from .common import (CONNECTOR_HOST_MARKER, MANAGED_MARKER, _env_line_key,
-                     _missing_profile, _profile_rejection)
+from .common import (CONNECTOR_HOST_MARKER, MANAGED_MARKER, _env_line_key, _failure_kind,
+                     _missing_profile, _profile_rejection, logger)
 from .connector_guard import _strict_json
 from .connector_diagnostics import snapshot_diagnostics_scope
 from .connector_guard_validation import _same_json
@@ -184,7 +184,8 @@ async def _connector_snapshot_request(request, connector_id):
         return _rejected("snapshot profile을 허용하지 않는다", 401)
     except FileNotFoundError:
         return _rejected("설치하지 않은 connector다", 404)
-    except Exception:
+    except Exception as error:
+        logger.warning("dashboard-profile-api: snapshot %s 의 설치를 확인하지 못했다: %s", operation, _failure_kind(error))
         return _rejected("snapshot 설치를 확인하지 못했다", 503)
     if _mcp_sdk_problem() is not None or connector_run._connector_calls >= connector_run.CONNECTOR_CALL_LIMIT:
         return _rejected("snapshot을 실행할 수 없다", 503)
@@ -200,7 +201,8 @@ async def _connector_snapshot_request(request, connector_id):
         return JSONResponse(answer)
     except asyncio.TimeoutError:
         return _rejected("snapshot 시간이 초과됐다", 504)
-    except Exception:
+    except Exception as error:
+        logger.warning("dashboard-profile-api: snapshot %s 을 실행하지 못했다: %s", operation, _failure_kind(error))
         return JSONResponse({"ok": False, "error": "unavailable"}, status_code=503)
     finally:
         connector_run._connector_calls -= 1

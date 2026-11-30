@@ -71,6 +71,13 @@ native 지원이 없어 요약만 모델에 남으면 판독 실패를 알리도
 실패는 JSON `error` 문자열이다. 서버 422의 `ATTACHMENT_INSPECTION_LIMIT`과 helper의 `region_required`는 개요나 원본 영역으로
 사진별 3회 안에서 다시 조회하게 하고 손상·형식 불지원·다른 거절·timeout은 실패로 알린다.
 인자가 틀린 호출은 `code` 가 `invalid_args` 이고 인자를 고쳐 다시 부르라는 다음 방법을 준다.
+원본을 받지 못한 실패는 `code` 가 `original_unavailable` 이고, 맨 위 `error_type` 에 멈춘 단계 코드를 넣는다. 1.22.0 부터다.
+같은 코드를 경고 한 줄로 남긴다. 실행 기록이 그 칸을 오류 종류로 읽는다(아래 「도구 기록을 보낸다」).
+단계 코드는 `inspect_no_context`, `inspect_token_missing`, `inspect_url_invalid`, `inspect_bad_mime`, `inspect_bad_size` 처럼
+`inspect_` 로 시작하고, helper 쪽은 `inspect_helper_http_<상태>`, `inspect_helper_bad_magic`, `inspect_helper_exit_<종료 코드>` 처럼
+상태 숫자와 종류만 담는다. 목록은 `attachment_inspect.py`, `image_runtime.py`, `image_helper.py` 가 갖는다.
+helper 의 stderr 는 버린다. traceback 에 원격 응답 글이 섞일 수 있어, 멈춘 단계는 helper 가 결과의 `stage` 칸으로 알린다.
+hook 이 서명 전에 막은 호출은 모델에게 정해 둔 글만 주고 단계 코드는 경고에만 남긴다.
 사진별 3회, 같은 호출 2회, 실행 전체 90회까지이며 30장 모두 전체·영역 조회를 할 수 있다.
 
 근거는 [ADR-20261010 / attachment-inspect](../../../docs/adr/ADR-20261010-attachment-inspect.md)다.
@@ -371,8 +378,9 @@ key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 
 
 | 도구 | 읽는 칸 |
 | --- | --- |
-| 등록 도구(Hermes 내장, fos-ctx 의 상품 페이지 읽기 등) | 결과의 맨 위 `error_type` |
+| 등록 도구(Hermes 내장, fos-ctx 의 상품 페이지 읽기와 첨부 원본 조회 등) | 결과의 맨 위 `error_type` |
 | Control Plane MCP 도구(`mcp__fos_assistant__`) | 결과의 `error` 가 JSON 객체 글이면 그 `code`. 맡기기 실패(`BUSY` 등)가 이 꼴이다. 도구 판정처럼 이름 대응 파일을 먼저 보고, 그 파일의 플러그인 서버가 낸 도구이거나 파일을 읽지 못하면 읽지 않는다 |
+| 플러그인 도구(이름 대응 파일의 서버가 낸 MCP 도구) | 1.22.0 부터다. 결과의 `error` 글(JSON, `<external-data>` 로 감쌌으면 그 안쪽)의 `code`, 없으면 `error.code`. 이름 대응의 그 서버 항목 `errors` 에 있는 코드일 때만 쓴다. 그 칸이 없는 옛 대응 파일이면 읽지 않는다 |
 | 그 밖의 MCP 도구와 Hermes 연결 도구(`connectors__`) | 읽지 않는다. 외부 서비스의 글이고 오류 종류는 Control Plane 이 가리지 않는다 |
 
 Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `post_tool_call` 을 부른다. 상품 페이지 읽기의 실패 글은 fos-ctx 가 쓴 글이라 감싸지 않는다. 감싸면 Hermes 가 결과를 JSON 으로 읽지 못해 오류 글이 일반 실패 표시(`error`)로 바뀐다.
@@ -391,6 +399,18 @@ Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `
 확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 종류 `tool`, 루트 `fos-root-1`, session `fos-session-1`, 호출 `call_1` 의 서명은 `00838c8bbb3d1461b00deb843c093dc6ad9103c44211569433b6f9e74e283436` 다. backend 의 `RunTraceEndpointTest` 도 같은 값을 쓴다.
 
 운영은 plugin 을 먼저 올린다. 옛 Control Plane 은 이 경로가 없어 404 를 돌려주고 plugin 은 기록을 버린다. 실행에는 영향이 없다.
+
+### 표준 출력 로그
+
+운영 로그 수집기는 컨테이너 표준 출력만 모은다. gateway 는 한 프로세스가 모든 profile 을 처리하고 `-v` 없이 돌면 표준 출력에 WARNING 이상만 낸다. 1.21.0 부터 fos-ctx 가 그 handler 를 바꾼다. 구현은 `stdout_log.py` 다.
+
+- **INFO 로 내린다.** root 에 붙은 정확히 `logging.StreamHandler` 타입인 handler 가 WARNING 이면 INFO 로 내린다. 이미 INFO 이하면 그대로 둔다. 파일 handler 와 profile 의 `logs/` 파일은 바꾸지 않는다
+- **줄 앞에 profile 이름을 붙인다.** `[profile=<이름>] <Hermes 의 원래 줄>` 이다. 이름은 Hermes 의 record factory 가 담는 `record.hermes_home` 이 `<root>/profiles/<이름>` 이면 그 이름, root home 이면 `default`, 칸이 없으면 `-` 다. 가리기(redact)는 원래 formatter 가 그대로 한다
+- **대화 내용을 찍는 로거는 WARNING 이상만 낸다.** `QUIET_INFO_LOGGERS` 의 로거(사용자 글 앞부분, 실패한 도구의 결과, 예약 작업 지시, 그림 설명, 검색어, 읽은 페이지 주소를 INFO 로 찍는 로거)는 이 handler 에서 WARNING 미만을 뺀다. 파일 로그에는 그대로 남는다. 목록 밖 로거가 INFO 로 대화 내용을 찍으면 표준 출력에 나간다
+- 수준을 내리는 일과 로거를 빼는 일은 한 번에 하고 handler 에 표시를 남겨 다시 적재해도 두 번 감싸지 않는다
+
+plugin 이 gateway 의 로깅 설정보다 먼저 적재되면 바꿀 handler 가 없다. 그래서 `register` 와 매 `pre_tool_call` 에서 다시 본다. 바꾸기 전까지 표준 출력은 Hermes 기본인 WARNING 이다.
+Hermes 를 올릴 때 볼 지점은 `hermes/tests/hermes_contract.py` 의 `STDOUT_LOG_*` 가 갖는다.
 
 ## _fos_ctx 와 session 등록
 

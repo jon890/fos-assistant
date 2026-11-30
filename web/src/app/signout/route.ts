@@ -1,4 +1,5 @@
 import { signOut } from "@/auth";
+import { describeError } from "@/lib/control-plane-log";
 
 /**
  * 이름 메뉴의 「로그아웃」 이 부른다(docs/features/app-shell/design.md 의 「로그아웃」).
@@ -32,7 +33,8 @@ export async function POST(request: Request): Promise<Response> {
   try {
     await signOut({ redirect: false });
   } catch (error) {
-    console.error("로그아웃하지 못했다", error);
+    // 오류 객체 전체에는 쿠키나 세션 값이 든 메시지가 있을 수 있어 종류만 남긴다.
+    console.error(`[signout] 로그아웃하지 못했다 ${describeError(error)}`);
     return new Response(null, { status: 500 });
   }
   return new Response(null, { status: 204 });

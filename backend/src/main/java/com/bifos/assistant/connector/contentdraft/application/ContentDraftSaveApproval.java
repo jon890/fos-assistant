@@ -171,7 +171,8 @@ public class ContentDraftSaveApproval {
             compiled = ContentDraftSnapshotHash.compile(reserved.input().canonicalDraft(), reserved.input().resolvedAssets());
             starter = starters.getObject();
         } catch (RuntimeException ex) {
-            // 아직 시작을 보내지 않았다. 저장 클릭이 없으므로 실패로 끝낸다.
+            // 아직 시작을 보내지 않았다. 저장 클릭이 없으므로 실패로 끝낸다. 원고가 섞일 수 있어 종류만 남긴다.
+            log.warn("원고 저장 시작을 준비하지 못했다 actionId={} kind={}", prepared.actionId(), ex.getClass().getSimpleName());
             return new TransactionTemplate(transactionManager).execute(status -> record(prepared, Outcome.rejected("CONTENT_DRAFT_JOB_UNAVAILABLE")));
         }
         Outcome outcome;

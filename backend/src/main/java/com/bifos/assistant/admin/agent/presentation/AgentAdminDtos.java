@@ -6,11 +6,13 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.presentation.AgentDtos.AgentView;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -59,6 +61,7 @@ public final class AgentAdminDtos {
      * @param icon 아이콘. 없으면 null
      * @param color 색 이름. 없으면 null
      * @param runtime 이 에이전트의 새 실행이 도는 런타임. 관리자 전용 값이라 사용자 응답에는 넣지 않는다
+     * @param runtimeChoices 관리 화면이 이 에이전트에서 고르게 할 런타임. Hermes 와 지금 런타임은 늘 든다
      * @param connectorRemoved 붙은 플러그인이 모두 없어져 쓸 수 없다. 목록에서만 채우고 생성과 수정 응답은 거짓이다. 어느 플러그인인지는
      * 싣지 않는다. 관리자도 남의 에이전트의 연결은 보지 않는다
      */
@@ -78,22 +81,27 @@ public final class AgentAdminDtos {
         String icon,
         String color,
         String runtime,
+        List<String> runtimeChoices,
         boolean connectorRemoved) {
-        static AdminAgentView from(Agent agent) {
-            return from(agent, false);
+        static AdminAgentView from(Agent agent, Function<Agent, List<RuntimeKind>> runtimeChoices) {
+            return from(agent, false, runtimeChoices);
         }
 
 
         /** 관리 목록이다. 할 수 있는 일 가운데 플러그인이 없어졌는지만 쓴다. */
-        static List<AdminAgentView> list(List<Agent> agents, Map<Long, AgentCapabilities> capabilities) {
+        static List<AdminAgentView> list(
+            List<Agent> agents, Map<Long, AgentCapabilities> capabilities,
+            Function<Agent, List<RuntimeKind>> runtimeChoices) {
             return agents.stream()
                 .map(agent -> from(
-                    agent, capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE).connectorRemoved()))
+                    agent, capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE).connectorRemoved(),
+                    runtimeChoices))
                 .toList();
         }
 
 
-        static AdminAgentView from(Agent agent, boolean connectorRemoved) {
+        static AdminAgentView from(
+            Agent agent, boolean connectorRemoved, Function<Agent, List<RuntimeKind>> runtimeChoices) {
             return new AdminAgentView(
                 agent.id(),
                 agent.code(),
@@ -110,6 +118,7 @@ public final class AgentAdminDtos {
                 agent.icon(),
                 agent.color() == null ? null : agent.color().name(),
                 agent.runtimeName(),
+                runtimeChoices.apply(agent).stream().map(RuntimeKind::name).toList(),
                 connectorRemoved);
         }
     }

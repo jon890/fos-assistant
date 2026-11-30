@@ -8,6 +8,7 @@ import com.bifos.assistant.quality.domain.EvalResult.FormatCheck;
 import java.util.Map;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -51,6 +52,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -90,6 +93,7 @@ class EvalRunnerTest {
     private final ContentDraftSaveApproval contentDrafts = mock(ContentDraftSaveApproval.class);
     private final ConnectorConnectionService connections = mock(ConnectorConnectionService.class);
     private final ControlPlaneConnection connection = mock(ControlPlaneConnection.class);
+    private final TaskService tasks = mock(TaskService.class);
     private EvalRunner runner;
     private ConnectorAction card;
 
@@ -99,7 +103,7 @@ class EvalRunnerTest {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", Duration.ofSeconds(5));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, linkOpener, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
-            mock(TaskService.class), connectorActions, actionService, contentDrafts, connections, connection, mock(BackgroundTasks.class),
+            tasks, connectorActions, actionService, contentDrafts, connections, connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC());
         AppUser evaluation = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
         when(users.findById(7L)).thenReturn(Optional.of(evaluation));
@@ -452,6 +456,23 @@ class EvalRunnerTest {
         when(connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(eq(CONVERSATION), any(), eq(ActionStatus.PENDING)))
             .thenReturn(List.of())
             .thenReturn(List.of(card));
+    }
+
+
+    @Test
+    @DisplayName("답의 작업 링크를 읽을 때 없는 작업만 지시문 없이 넘기고 그 밖의 실패는 감추지 않는다")
+    void observeSkipsOnlyMissingLinkedTasks() {
+        UUID missing = UUID.randomUUID();
+        UUID broken = UUID.randomUUID();
+        when(tasks.get(any(), eq(missing))).thenThrow(new ApiException(ErrorCode.TASK_NOT_FOUND, "task not found"));
+        when(tasks.get(any(), eq(broken))).thenThrow(new IllegalStateException("database is down"));
+        CurrentUser evaluation = new CurrentUser(7L, "evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
+
+        answer("[작업](/tasks/" + missing + ")", "mcp__fos_assistant__task_get");
+        assertThat(runner.observe(evaluation, CONVERSATION, null).instructions()).isEmpty();
+
+        answer("[작업](/tasks/" + broken + ")", "mcp__fos_assistant__task_get");
+        assertThatThrownBy(() -> runner.observe(evaluation, CONVERSATION, null)).isInstanceOf(IllegalStateException.class);
     }
 
 

@@ -26,5 +26,9 @@ public enum TaskRunReason {
     /** 도는 중에 서버가 다시 시작됐다. */
     INTERRUPTED,
     /** 답 전체가 {@code [SILENT]} 라 알릴 것 없이 끝냈다. {@code SUCCEEDED} 발화에 붙는다. */
-    NOTHING_TO_REPORT
+    NOTHING_TO_REPORT,
+    /** 아침 브리핑이 맡길 수 있는 연결이 하나도 없어 Hermes 를 부르지 않았다. */
+    NO_CONNECTIONS,
+    /** 아침 브리핑을 막을 도구 판정 plugin 이 기본 비서의 profile 에 없어 돌리지 않았다. */
+    BLOCKED
 }

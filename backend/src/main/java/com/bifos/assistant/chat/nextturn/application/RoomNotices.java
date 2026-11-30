@@ -45,14 +45,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class RoomNotices {
 
     /**
-     * 기본 대화에 같은 일이 이미 보이는 알림 종류다. 승인과 넘기기는 카드가, 예약 결과는 예약 turn 이, 사건 감지 보고는 옮긴 줄이 보인다.
+     * 기본 대화에 같은 일이 이미 보이는 알림 종류다. 승인과 넘기기는 카드가, 예약 결과는 예약 turn 이, 사건 감지 보고는 옮긴 줄이, 아침 브리핑은
+     * 기본 대화에 남은 그 답이 보인다.
      * {@code APPROVAL_EXPIRED} 와 {@code TASK_FAILED} 는 갈 곳을 보고 따로 정한다.
      */
     private static final Set<NotificationKind> SHOWN_IN_ROOM = Set.of(
         NotificationKind.APPROVAL_REQUESTED,
         NotificationKind.HANDOFF_REQUESTED,
         NotificationKind.TASK_SUCCEEDED,
-        NotificationKind.EVENT_CHECK_REPORTED);
+        NotificationKind.EVENT_CHECK_REPORTED,
+        NotificationKind.MORNING_BRIEFING);
 
     private final RoomConversations rooms;
     private final ChatMessageRepository messages;

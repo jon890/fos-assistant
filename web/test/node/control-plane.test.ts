@@ -1,0 +1,190 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import test from "node:test";
+import vm from "node:vm";
+import ts from "../../node_modules/typescript/lib/typescript.js";
+import * as accessRevoked from "../../src/lib/access-revoked.ts";
+import * as controlPlaneLog from "../../src/lib/control-plane-log.ts";
+import * as controlPlaneResult from "../../src/lib/control-plane-result.ts";
+
+type ControlPlane = {
+  isSignInAllowed: (email: string) => Promise<boolean>;
+  callControlPlane: (path: string) => Promise<unknown>;
+  forwardControlPlane: (
+    path: string,
+    init: { method: string; body?: ReadableStream<Uint8Array> | null },
+  ) => Promise<unknown>;
+};
+
+const ENV = {
+  ASSISTANT_JWT_SECRET: "test-secret-test-secret-test-secret",
+  CONTROL_PLANE_BASE_URL: "http://control-plane.test",
+};
+
+/**
+ * 실제 `control-plane.ts` 를 읽어 실행한다. 세션과 이동만 바꾸고 로그 도우미와 결과 읽기는 실제 것을 쓴다.
+ * fetch 는 로그 도우미가 부르는 이 영역의 전역 fetch 를 바꾼다.
+ */
+async function loadControlPlane(
+  env: Record<string, string | undefined>,
+): Promise<ControlPlane> {
+  const webRequire = createRequire(
+    new URL("../../package.json", import.meta.url),
+  );
+  const dependencies: Record<string, unknown> = {
+    "@/auth": {
+      auth: async () => ({ user: { email: "user@example.com", name: "사용자" } }),
+      signOut: async () => {},
+    },
+    "next/navigation": { redirect: () => {} },
+    "@/lib/access-revoked": accessRevoked,
+    "@/lib/control-plane-log": controlPlaneLog,
+    "@/lib/control-plane-result": controlPlaneResult,
+  };
+  const source = await readFile(
+    new URL("../../src/lib/control-plane.ts", import.meta.url),
+    "utf8",
+  );
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const module = { exports: {} };
+  vm.runInNewContext(compiled, {
+    module,
+    exports: module.exports,
+    require: (name: string) => dependencies[name] ?? webRequire(name),
+    process: { env },
+    TextEncoder,
+    Headers,
+    JSON,
+  });
+  return module.exports as ControlPlane;
+}
+
+function stubFetch(
+  t: test.TestContext,
+  answer: (url: string, init?: RequestInit) => Promise<Response>,
+): { calls: { url: string; init?: RequestInit }[] } {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    return answer(url, init);
+  });
+  return { calls };
+}
+
+function refused(): TypeError {
+  const cause = Object.assign(new Error("connect ECONNREFUSED"), {
+    code: "ECONNREFUSED",
+  });
+  return new TypeError("fetch failed", { cause });
+}
+
+function warnings(warn: { mock: { calls: { arguments: unknown[] }[] } }) {
+  return warn.mock.calls.map((call) => call.arguments[0]);
+}
+
+test("로그인 판정은 판정하지 못한 경우만 단계와 상태를 남기고 메일 주소는 넣지 않는다", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const answers = [
+    () => Promise.reject(refused()),
+    () => Promise.resolve(new Response("", { status: 503 })),
+    () => Promise.resolve(new Response("<html>", { status: 200 })),
+    () => Promise.resolve(Response.json({ allowed: false })),
+    () => Promise.resolve(Response.json({ allowed: true })),
+  ];
+  const { calls } = stubFetch(t, () => answers[calls.length - 1]());
+  const controlPlane = await loadControlPlane(ENV);
+
+  const allowed = [];
+  for (let i = 0; i < answers.length; i += 1)
+    allowed.push(await controlPlane.isSignInAllowed("user@example.com"));
+
+  assert.deepEqual(allowed, [false, false, false, false, true]);
+  assert.deepEqual(warnings(warn), [
+    "[control-plane] stage=fetch method=POST path=/api/v1/signin/allowed error=TypeError cause=Error/ECONNREFUSED",
+    "[control-plane] stage=status method=POST path=/api/v1/signin/allowed status=503",
+    "[control-plane] stage=parse method=POST path=/api/v1/signin/allowed error=SyntaxError",
+  ]);
+  assert.ok(calls.every((call) => call.init?.signal instanceof AbortSignal));
+});
+
+test("로그인 판정은 비밀값이 없으면 부르지 않고 설정 단계로 남긴다", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const { calls } = stubFetch(t, async () => Response.json({ allowed: true }));
+  const controlPlane = await loadControlPlane({
+    ...ENV,
+    ASSISTANT_JWT_SECRET: undefined,
+  });
+
+  assert.equal(await controlPlane.isSignInAllowed("user@example.com"), false);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(warnings(warn), [
+    "[control-plane] stage=config method=POST path=/api/v1/signin/allowed error=Error",
+  ]);
+});
+
+test("JSON 이 아닌 응답은 502 로 바꾸고 번호를 지운 경로와 상태를 남긴다", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const { calls } = stubFetch(
+    t,
+    async () => new Response("<h1>502 Bad Gateway</h1>", { status: 200 }),
+  );
+  const controlPlane = await loadControlPlane(ENV);
+
+  const result = await controlPlane.callControlPlane("/api/v1/tasks/12/runs");
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    ok: false,
+    status: 502,
+    code: "INTERNAL_ERROR",
+    message: "요청을 처리하지 못했어요.",
+  });
+  assert.deepEqual(warnings(warn), [
+    "[control-plane] stage=parse method=GET path=/api/v1/tasks/:id/runs status=200",
+  ]);
+  // 응답을 다 읽는 호출은 시간 한도가 붙은 signal 로 부른다.
+  assert.ok(calls[0].init?.signal instanceof AbortSignal);
+});
+
+test("연결이 끊긴 전달은 502 결과로 바꾸고 원인 코드를 남긴다", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  stubFetch(t, () => Promise.reject(refused()));
+  const controlPlane = await loadControlPlane(ENV);
+
+  const result = await controlPlane.forwardControlPlane(
+    "/api/v1/artifact-vault/3/archive",
+    { method: "GET" },
+  );
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    ok: false,
+    status: 502,
+    code: "INTERNAL_ERROR",
+    message: "요청을 처리하지 못했어요.",
+  });
+  assert.deepEqual(warnings(warn), [
+    "[control-plane] stage=fetch method=GET path=/api/v1/artifact-vault/:id/archive error=TypeError cause=Error/ECONNREFUSED",
+  ]);
+});
+
+test("업로드 전달은 시간 한도를 두지 않고, 내려받기 전달은 응답 머리 한도를 둔다", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const { calls } = stubFetch(t, async () => new Response(null, { status: 204 }));
+  const controlPlane = await loadControlPlane(ENV);
+
+  await controlPlane.forwardControlPlane("/api/v1/workspace/files/a.txt", {
+    method: "PUT",
+    body: new Blob(["a"]).stream(),
+  });
+  await controlPlane.forwardControlPlane("/api/v1/workspace/files/a.txt", {
+    method: "GET",
+  });
+
+  assert.equal(calls[0].init?.signal, undefined);
+  assert.ok(calls[1].init?.signal instanceof AbortSignal);
+});

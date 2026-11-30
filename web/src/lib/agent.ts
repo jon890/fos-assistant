@@ -15,9 +15,26 @@ export type AdminAgent = {
   description?: string | null;
   icon?: string | null;
   color?: string | null;
+  /** 이 에이전트의 새 실행이 도는 Agent Runtime. 관리자 응답에만 온다(docs/features/runtime-abstraction/spec.md REQ3) */
+  runtime: string;
+  /** 관리 화면이 이 에이전트에서 고르게 할 런타임. Hermes 와 지금 런타임은 늘 든다 */
+  runtimeChoices: string[];
   /** 붙은 플러그인이 모두 없어져 쓸 수 없다. 목록에서만 온다. 옛 응답에는 없을 수 있다 */
   connectorRemoved?: boolean;
 };
+
+/** 기본 런타임이다. 플러그인, 스킬, 도구, 성격은 이 런타임에서만 쓴다(런타임 추상화 스펙 DECISION9). */
+export const HERMES_RUNTIME = "HERMES";
+
+const RUNTIME_LABELS: Record<string, string> = {
+  HERMES: "Hermes",
+  ZEROCLAW: "ZeroClaw",
+};
+
+/** 관리 화면에 보일 런타임 이름이다. 모르는 값은 받은 그대로 보인다. */
+export function runtimeLabel(runtime: string): string {
+  return RUNTIME_LABELS[runtime] ?? runtime;
+}
 
 /** 에이전트가 할 수 있는 일이다. 붙어 쓸 수 있는 플러그인 이름과 올린 스킬 이름이다(docs/features/agent-team.md 「소개와 할 수 있는 일」). */
 export type AgentCapabilities = {
@@ -46,6 +63,8 @@ export type AgentView = {
   color?: string | null;
   /** 할 수 있는 일. 옛 응답에는 없을 수 있다 */
   capabilities?: AgentCapabilities;
+  /** 이 에이전트의 대화에서 모델을 고를 수 있다. 거짓이면 입력창이 모델 단계 단추를 감춘다. 옛 응답에는 없을 수 있다 */
+  modelSelectable?: boolean;
   /**
    * 붙은 플러그인이 모두 없어져 쓸 수 없다. 목록은 까닭을 보이고 연결을 붙일 후보에서 뺀다.
    * 플러그인이 다시 들어오면 거짓으로 돌아온다(docs/features/agent-team.md 「플러그인이 없어진 에이전트」). 옛 응답에는 없을 수 있다

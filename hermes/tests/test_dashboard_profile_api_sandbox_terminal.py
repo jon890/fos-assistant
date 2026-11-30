@@ -112,10 +112,11 @@ class ProfileApiSandboxTerminalTest(support.ProfileApiRouteTest):
 
                 self.assertEqual(status, 500)
                 self.assertEqual(path.read_bytes(), original)
-                errors = [record.exc_info[1] for record in logs.records if record.exc_info]
-                self.assertEqual(len(errors), 1, "검증 실패 예외 로그가 하나가 아니다: %r" % errors)
-                self.assertIsInstance(errors[0], ValueError)
-                self.assertEqual(str(errors[0]), "approvals 설정이 객체가 아니다")
+                # 로그는 예외 메시지 대신 종류와 난 자리를 남긴다.
+                errors = [line for line in logs.output if "profile 설정을 검증하지 못했다" in line]
+                self.assertEqual(len(errors), 1, "검증 실패 로그가 하나가 아니다: %r" % logs.output)
+                self.assertRegex(errors[0], r"ValueError@sandbox_approvals\.py:\d+")
+                self.assertNotIn("approvals 설정이 객체가 아니다", "\n".join(logs.output))
 
     def test_connector_output_root_mounts_the_profile_directory_read_only_at_the_same_path(self):
         """정책에 출력 루트가 있으면 그 profile 의 출력 디렉터리를 만들고 같은 경로에 읽기 전용으로 붙인다."""

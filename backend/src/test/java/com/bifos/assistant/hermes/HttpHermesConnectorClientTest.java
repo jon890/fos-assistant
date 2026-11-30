@@ -1,6 +1,7 @@
 package com.bifos.assistant.hermes;
 
 import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
@@ -749,6 +750,28 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("profile 단위의 판정 plugin 은 플러그인 없이 읽고, tool_guard 와 policy_hook 이 모두 JSON true 일 때만 참이다")
+    @Test
+    void readsProfileToolGuardWithoutConnector() {
+        String url = BASE + "/api/connectors?profile=user-demo";
+        String connectors = "\"connectors\":[{\"plugin\":\"demo-notes\",\"enabled\":true,\"configured\":true,\"mode\":\"bind\"}]}";
+        server.expect(requestTo(url))
+            .andRespond(withSuccess("{\"profile\":\"user-demo\",\"policy_hook\":true,\"tool_guard\":true," + connectors,
+                MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url))
+            .andRespond(withSuccess("{\"profile\":\"user-demo\",\"policy_hook\":true,\"tool_guard\":false," + connectors,
+                MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url))
+            .andRespond(withSuccess("{\"profile\":\"user-demo\",\"policy_hook\":false,\"tool_guard\":true,\"connectors\":[]}",
+                MediaType.APPLICATION_JSON));
+
+        assertThat(client.readToolGuard(PROFILE)).as("설치된 플러그인이 있어도 profile 값을 읽는다").isTrue();
+        assertThat(client.readToolGuard(PROFILE)).isFalse();
+        assertThat(client.readToolGuard(PROFILE)).as("정책 hook 이 없으면 막을 수 없다").isFalse();
+        server.verify();
+    }
+
+
     @DisplayName("바인딩 설치 응답의 reload_pending 을 읽고, 없으면 거짓이다")
     @Test
     void readsReloadPendingFromBindResponse() {
@@ -1489,7 +1512,11 @@ class HttpHermesConnectorClientTest {
         assertThatThrownBy(() -> client.unbindConnector(PROFILE, DEMO))
             .isInstanceOfSatisfying(ConnectorInstallConflict.class, ex -> assertNoDetail(ex));
         assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
-            .isInstanceOfSatisfying(IllegalStateException.class, ex -> assertNoDetail(ex));
+            .isInstanceOfSatisfying(DashboardCallFailed.class, ex -> {
+                assertThat(ex.getMessage()).isEqualTo("DashboardCallFailed reason=http_status status=400");
+                assertThat(ex.getCause()).isNull();
+                assertThat(ex.toString()).doesNotContain("MY_SECRET_ENV");
+            });
         server.verify();
     }
 
