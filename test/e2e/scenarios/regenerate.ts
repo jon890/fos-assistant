@@ -71,7 +71,10 @@ export const regenerateScenario: Scenario = {
     expect(originalAnswer?.role === "ASSISTANT", "원래 답을 찾지 못했다");
     expect(regeneratedAnswer?.replacesMessageId === original.messageId,
       `새 답이 원래 답을 가리키지 않는다: ${JSON.stringify(regeneratedAnswer)}`);
-    expect(regeneratedHistory.filter((message) => message.role === "USER").length === 1,
+    // 기본 대화에는 앞 시나리오의 글도 있어 원래 질문 뒤에 사용자 메시지가 더 생겼는지만 본다.
+    const questionIndex = regeneratedHistory.findLastIndex((message) => message.role === "USER");
+    expect(regeneratedHistory[questionIndex]?.content === question
+      && regeneratedHistory.slice(questionIndex + 1).every((message) => message.role !== "USER"),
       "다시 생성이 사용자 메시지를 새로 저장했다");
 
     step("다른 사용자는 다시 생성할 수 없다");
