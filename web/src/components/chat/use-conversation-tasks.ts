@@ -73,7 +73,8 @@ export function useConversationTasks(
       setLoaded({
         conversationId,
         cards: result.data.cards,
-        elsewhere: result.data.elsewhere,
+        // 대역이나 옛 서버의 응답에는 이 칸이 없을 수 있다.
+        elsewhere: result.data.elsewhere ?? [],
       });
       if (reopened.current) {
         reopened.current = false;

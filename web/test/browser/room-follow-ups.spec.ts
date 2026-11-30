@@ -31,6 +31,7 @@ async function openRoom(page: Page, testInfo: TestInfo): Promise<string> {
   });
   expect(added.ok(), `사람을 더하지 못했다: ${added.status()}`).toBeTruthy();
   await setSession(page.context(), person);
+  expect((await page.request.get("/api/me")).ok()).toBeTruthy();
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   return new URL(page.url()).pathname.split("/").at(-1)!;
