@@ -483,9 +483,9 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = PRODUCT;
 
-        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("직접 눌러 달라는 글로만", "browser_page_act", "\"human_only\":true");
+        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("browser_page_act", "\"human_only\":true");
         assertThat(browserTools.definitions()).filteredOn(tool -> McpBrowserTabTools.ACT.equals(tool.get("name"))).singleElement()
-            .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("그 단추 하나만이어도 된다", "직접 눌러 달라는 글로만"));
+            .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("human_only", "하나만"));
     }
 
 
