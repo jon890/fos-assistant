@@ -9,7 +9,8 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다. 보내는 스레�
 도구 인자, 결과, 미들웨어 이력은 보내지 않는다. 실패한 도구의 오류 글만 보내고 Control Plane 이 가린다(스펙 run-trace REQ6).
 결과는 오류 종류를 고를 때만 본다. Hermes 는 결과에서 판정한 실패의 종류를 모두 `tool_error` 로 넘기므로,
 등록 도구 결과의 맨 위 `error_type` 칸이나 Control Plane MCP 오류 글(JSON)의 `code` 칸이 정해 둔 모양의 코드면
-그 값을 오류 종류로 보낸다. 플러그인 도구의 결과와 다른 칸은 읽지 않는다.
+그 값을 오류 종류로 보낸다. 플러그인 도구는 이름 대응 파일의 그 서버가 선언한 오류 코드(`errors`)일 때만 읽는다.
+다른 칸은 읽지 않는다.
 """
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ import urllib.request
 
 from .connector_policy import MCP_PREFIX, POLICY_URL_ENV, _connector_server, read_tool_map
 from .context import _read_token, _state_db_path, logger, root_session, signing_key
-from .hooks import TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX
+from .hooks import EXTERNAL_DATA_NOTICE, TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX
 
 # 기록 경로의 마지막 조각이다. `FOS_CTX_POLICY_URL` 의 마지막 조각을 이것으로 바꿔 같은 Control Plane 에 보낸다.
 TRACE_PATH = "run-trace"
@@ -127,14 +128,20 @@ def result_error_type(tool_name, status, error_type, result):
     """실패한 결과에서 고른 오류 코드다. Hermes 가 준 종류가 없거나 `tool_error` 일 때만 바꾼다.
 
     오류 종류는 Control Plane 이 가리지 않고 저장하므로 우리가 쓴 결과에서만 읽는다. 등록 도구(Hermes 내장, fos-ctx)는
-    결과의 맨 위 `error_type` 을, Control Plane MCP 도구는 `error` 글(JSON)의 `code` 를 읽는다. 플러그인과 그 밖의 MCP
-    서버는 외부 서비스의 글이라 읽지 않는다. 예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 그대로 둔다.
+    결과의 맨 위 `error_type` 을, Control Plane MCP 도구는 `error` 글(JSON)의 `code` 를 읽는다. 플러그인 도구는 외부
+    서비스의 글이라 그 서버가 선언한 오류 코드와 같을 때만 쓴다. 그 밖의 MCP 서버는 읽지 않는다.
+    예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 그대로 둔다.
     모양이 맞지 않는 값은 버린다.
     """
     if status in (None, "ok") or (error_type not in (None, "", GENERIC_ERROR_TYPE)):
         return error_type
     if not isinstance(tool_name, str) or not isinstance(result, str) or len(result) > RESULT_SCAN_LIMIT:
         return error_type
+    if tool_name.startswith(MCP_PREFIX):
+        declared = _declared_errors(tool_name)
+        if declared is not None:
+            code = _connector_error_code(result)
+            return code if code in declared and _RESULT_ERROR_TYPE.fullmatch(code) else error_type
     control_plane = tool_name.startswith(CONTROL_PLANE_TOOL_PREFIX) and not _connector_tool(tool_name)
     if tool_name.startswith(EXTERNAL_TOOL_PREFIXES) and not control_plane:
         return error_type
@@ -147,6 +154,44 @@ def result_error_type(tool_name, status, error_type, result):
     else:
         code = parsed.get("error_type")
     return code if isinstance(code, str) and _RESULT_ERROR_TYPE.fullmatch(code) else error_type
+
+
+def _declared_errors(tool_name):
+    """이름 대응 파일에서 그 도구를 낸 플러그인 서버가 선언한 오류 코드 집합이다.
+
+    대응 파일이 없거나 읽지 못하거나, 맞는 서버가 없거나, 서버에 `errors` 칸이 없는(옛 설치) 경우는 None 이다.
+    """
+    try:
+        servers, _ = read_tool_map()
+    except (OSError, ValueError):
+        return None
+    server = _connector_server(tool_name, servers) if servers is not None else None
+    errors = server.get("errors") if server is not None else None
+    if not isinstance(errors, list) or not all(isinstance(code, str) for code in errors):
+        return None
+    return frozenset(errors)
+
+
+def _connector_error_code(result):
+    """플러그인 도구의 실패 결과에서 오류 코드를 꺼낸다. 없으면 None 이다.
+
+    Hermes 는 `isError` 결과의 글을 `{"error": "<글>"}` 로 바꾸고, 바인딩 profile 에서는 fos-ctx 가 그 결과를
+    `<external-data>` 로 감싼다. 글은 `{"error": {"code"}}` 나 `{code, message, details}` 모양이다. 코드만 읽는다.
+    """
+    prefix = EXTERNAL_DATA_NOTICE + "\n<external-data>\n"
+    suffix = "\n</external-data>"
+    if result.startswith(prefix) and result.endswith(suffix):
+        result = result[len(prefix):-len(suffix)]
+    outer = _json_object(result)
+    inner = outer.get("error") if outer is not None else None
+    payload = inner if isinstance(inner, dict) else _json_object(inner)
+    if payload is None:
+        return None
+    code = payload.get("code")
+    if not isinstance(code, str):
+        nested = payload.get("error")
+        code = nested.get("code") if isinstance(nested, dict) else None
+    return code if isinstance(code, str) else None
 
 
 def _connector_tool(tool_name):

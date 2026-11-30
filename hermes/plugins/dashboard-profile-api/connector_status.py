@@ -66,8 +66,13 @@ def _policy_plugin_enabled(config: dict) -> bool:
 
 
 def _tool_map_shape(tool_map: dict) -> bytes:
-    """이름 대응에서 서버마다의 `tools` 값을 지운 직렬화다. 칸 이름은 남긴다."""
-    servers = {name: {**server, "tools": None} for name, server in tool_map["servers"].items()}
+    """이름 대응에서 서버마다의 `tools` 값을 지운 직렬화다. 칸 이름은 남긴다.
+
+    `errors` 는 칸째로 뺀다. 실행 기록의 오류 종류에만 쓰여 판정을 바꾸지 않으므로, 그 칸이 없는 옛 대응 파일을
+    낡은 설치로 보지 않는다. 다음 설치나 붙이기가 다시 쓴다.
+    """
+    servers = {name: {**{key: value for key, value in server.items() if key != "errors"}, "tools": None}
+               for name, server in tool_map["servers"].items()}
     return _tool_map_bytes({**tool_map, "servers": servers})
 
 
