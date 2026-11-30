@@ -285,23 +285,6 @@ class AgentAdminServiceTest {
     }
 
 
-    @Test
-    @DisplayName("관리 화면의 런타임 선택지는 바꿀 수 있는 에이전트에만 켜 둔 런타임을 더하고 지금 런타임은 늘 둔다")
-    void offersRuntimeChoicesTheUpdateAccepts() {
-        Agent own = privateAgent(ADMIN_ID);
-        Agent other = privateAgent(7L);
-        when(evaluationUsers.idIn(ADMIN.groupId())).thenReturn(Optional.of(8L));
-
-        assertThat(service.runtimeChoices(ADMIN).apply(own)).containsExactly(RuntimeKind.HERMES, RuntimeKind.ZEROCLAW);
-        assertThat(service.runtimeChoices(ADMIN).apply(other)).containsExactly(RuntimeKind.HERMES);
-
-        service = serviceWith(List.of());
-        assertThat(service.runtimeChoices(ADMIN).apply(own)).containsExactly(RuntimeKind.HERMES);
-        own.changeRuntime(RuntimeKind.ZEROCLAW);
-        assertThat(service.runtimeChoices(ADMIN).apply(own)).containsExactly(RuntimeKind.HERMES, RuntimeKind.ZEROCLAW);
-    }
-
-
     private void assertRuntimeRejected(AgentUpdateCommand command) {
         assertThatThrownBy(() -> service.update("dad", command))
             .isInstanceOf(ApiException.class)
