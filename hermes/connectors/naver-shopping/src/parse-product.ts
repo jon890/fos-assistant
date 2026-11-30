@@ -256,7 +256,7 @@ export function chooseOption(
     labels.length !== groups.length
   )
     throw new ToolError("NAVER_SHOPPING_OPTION_MISMATCH");
-  if (fromScreen) return chooseScreen(groups, labels as string[]);
+  if (fromScreen) return chooseScreen(value, groups, labels as string[]);
   if (usesStandards(value))
     return chooseStandard(value, groups, labels as string[]);
   const matches = list(pick(value, PRODUCT.combinations)).filter(
@@ -310,10 +310,12 @@ function singleValues(
 
 /**
  * 화면 드롭다운에서 읽은 옵션(`PRODUCT_SCREEN_OPTIONS`)의 옵션 글을 묶음마다 값 하나로 맞춘다. 추가 금액은 값 글의 표시를 더한 것이다.
- * 표시를 못 읽은 금액이 있어도 승인보다 큰 주문서 금액은 결과 판정이 넘기지 않는다(표준옵션과 같다). 재고는 화면에 없어 품절로 보지 않는다.
+ * 표시를 못 읽은 금액이 있어도 승인보다 큰 주문서 금액은 결과 판정이 넘기지 않는다(표준옵션과 같다). 조합별 재고는 화면에 없어
+ * 표준옵션처럼 상품 전체 재고가 0 일 때만 품절이다.
  * 추가 옵션(`supplements`)은 여기서 고르지 않는다.
  */
 function chooseScreen(
+  value: Json,
   groups: { name: string; values: OptionValue[] }[],
   labels: string[],
 ): ChosenOption {
@@ -331,7 +333,7 @@ function chooseScreen(
       value: labels[index]!,
     })),
     extra_krw: extra,
-    sold_out: false,
+    sold_out: won(pick(value, PRODUCT.stock)) === 0,
   };
 }
 

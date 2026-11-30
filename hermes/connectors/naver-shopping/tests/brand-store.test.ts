@@ -175,6 +175,19 @@ test("화면 드롭다운의 값이 여럿이면 옵션 글로 하나를 고르�
   }
 });
 
+test("화면 드롭다운으로 옵션을 읽은 상품도 판매 중 상태에 전체 재고가 0 이면 품절로 카드를 만들지 않는다", async () => {
+  const { isError, body } = await prepare(
+    {
+      product: { ...BRAND_PRODUCT, stockQuantity: 0 },
+      screenOptions: SCREEN,
+    },
+    { url: SHORT_URL, options: [], quantity: 1 },
+  );
+  expect(isError).toBe(true);
+  expect(body).toEqual({ error: { code: "NAVER_SHOPPING_SOLD_OUT" } });
+  expect(clicks()).toHaveLength(0);
+});
+
 test("화면 드롭다운의 다음 단계 값이 비어 있으면 지금처럼 드롭다운을 한 번 열어 보고 OPTIONS_UNKNOWN 이다", async () => {
   const { body } = await prepare(
     {
