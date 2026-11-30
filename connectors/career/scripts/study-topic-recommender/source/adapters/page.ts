@@ -1,4 +1,4 @@
-import type { ReadingSourceAdapter } from "./types.js";
+import { failureWord, type ReadingSourceAdapter } from "./types.js";
 
 const NAVIGATION_TITLES = new Set([
   "home",
@@ -94,7 +94,10 @@ export const pageSourceAdapter: ReadingSourceAdapter = {
         );
         return links;
       }
-    } catch {}
+      context.onFailure?.(failureWord("page", response.status));
+    } catch (error) {
+      context.onFailure?.(failureWord("page", error));
+    }
     return [];
   },
 };

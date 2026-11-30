@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
@@ -15,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 final class BrowserScreenInputParams {
 
     /** 지금 탭의 이력에서 한 칸 뒤로 간다. 결과를 기다리지 않고 실패는 {@code failed} 로 알린다. */
-    static void back(CdpConnection current, Runnable failed) {
+    static void back(CdpConnection current, Consumer<Throwable> failed) {
         current.send("Page.getNavigationHistory", Map.of())
             .thenCompose(history -> {
                 int index = history.path("currentIndex").asInt();
@@ -28,9 +30,16 @@ final class BrowserScreenInputParams {
                     Map.of("entryId", entries.get(index - 1).path("id").asInt()));
             })
             .exceptionally(ex -> {
-                failed.run();
+                failed.accept(ex);
                 return null;
             });
+    }
+
+
+    /** CDP 명령 실패의 예외 종류다. 이어 붙인 단계가 감싼 {@link CompletionException} 은 벗긴다. 메시지에는 입력 글이 섞일 수 있어 쓰지 않는다. */
+    static String failureKind(Throwable ex) {
+        Throwable cause = ex instanceof CompletionException && ex.getCause() != null ? ex.getCause() : ex;
+        return cause.getClass().getSimpleName();
     }
 
 

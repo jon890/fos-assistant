@@ -83,13 +83,33 @@ export function toolSuccess(value: unknown) {
   };
 }
 
-/** 도구 처리 함수를 감싸 결과나 오류를 MCP 결과 모양으로 바꾼다. */
-export async function guard(work: () => Promise<unknown>) {
+/**
+ * 도구 처리 함수를 감싸 결과나 오류를 MCP 결과 모양으로 바꾼다.
+ * 선언하지 않은 예외는 모델에게 `NAVER_BLOG_UNAVAILABLE` 로만 가므로, 도구 이름과 예외 종류를 `unknown` 단계 진단 줄로 남긴다.
+ */
+export async function guard(tool: string, work: () => Promise<unknown>) {
   try {
     return toolSuccess(await work());
   } catch (error) {
+    if (!(error instanceof ToolError))
+      logToolDiagnostic(
+        tool,
+        { name: errorClass(error), stage: "unknown" },
+        false,
+      );
     return toolFailure(error);
   }
+}
+
+/**
+ * 예외의 종류 이름을 소문자로 준다. `TimeoutError` 처럼 이름을 가진 예외는 그 이름을, 나머지는 클래스 이름을 쓴다. 메시지는 보지 않는다.
+ * 대시보드 plugin 의 `connector_child_log` 가 소문자 낱말만 옮기므로 진단 줄과 작업 상태에는 이 값을 쓴다.
+ */
+export function errorClass(error: unknown) {
+  if (!(error instanceof Error)) return "non_error";
+  const name =
+    error.name && error.name !== "Error" ? error.name : error.constructor.name;
+  return name.toLowerCase();
 }
 
 /** 진단 줄에 싣는 클래스 이름 하나. 태그와 앞 클래스 둘을 이은 모양(`div.layer_x.is_show`)만 받는다. */
@@ -103,6 +123,31 @@ const DIAGNOSIS_FIELDS = [
 ] as const;
 const DIAGNOSIS_LAYERS = 8;
 const MESSAGE_MAX = 100;
+
+/** 대시보드 plugin 의 `connector_child_log` 가 받는 낱말 모양. */
+const DIAGNOSTIC_WORD = /^[a-z0-9_.]{1,60}$/;
+
+function wordOnly(value: unknown) {
+  return typeof value === "string" && DIAGNOSTIC_WORD.test(value)
+    ? value
+    : null;
+}
+
+/**
+ * 서버 시작 실패를 남긴다. 고정 코드 줄 뒤에 `stage: "start"` 진단 줄 하나를 더하고, 예외 메시지와 환경 값은 쓰지 않는다.
+ */
+export function logStartFailure(error: unknown) {
+  try {
+    process.stderr.write("NAVER_BLOG_MCP_START_FAILED\n");
+  } catch {
+    // 시작 실패를 알리지 못해도 종료 코드는 그대로 남긴다.
+  }
+  logToolDiagnostic(
+    "server",
+    { name: errorClass(error), stage: "start" },
+    false,
+  );
+}
 
 /** 클래스 이름 모양이 아닌 값은 버린다. 주소와 블로그 아이디, 글이 이 줄로 새지 않게 하는 마지막 관문이다. */
 function classOnly(value: unknown) {
@@ -127,7 +172,7 @@ function safeDiagnosis(raw: unknown) {
  * 편집기 단계의 실패를 표준 오류에 한 줄 JSON 으로 남긴다. 모델에게 가는 오류에는 코드만 실려, 어느 단계에서 막혔는지는 이 줄로만 알 수 있다.
  * 도구 이름, 편집기 오류 코드, 단계, 고정 문구, 화면 진단(클래스 이름), 알림 진단(종류, 상자 클래스, 알려진 단추 이름, 닫아 보았는지)만 싣는다.
  * 주소, 블로그 아이디, 글, 브라우저가 준 원문, 파일 경로는 싣지 않는다. 문구에 `/`, `@`, `\` 가 있거나 100자를 넘으면 문구를 버린다.
- * 편집기 오류가 아닌 예외는 클래스 이름만 남긴다.
+ * 편집기 오류가 아닌 예외는 소문자 클래스 이름(`error_class`)과, 주어지면 단계(`stage`)만 남긴다.
  */
 export function logToolDiagnostic(
   tool: string,
@@ -153,7 +198,9 @@ export function logToolDiagnostic(
     const popup = filterPopupDiagnostics(error.extra?.popup_diagnostics);
     if (popup) entry.popup_diagnostics = popup;
   } else {
-    entry.error_class = classOnly(error.name);
+    // 이 줄은 승인한 실행에서도 나온다. 대시보드 필터가 받는 낱말 모양이 아닌 값은 null 로 바꿔 줄 전체가 버려지지 않게 한다.
+    entry.error_class = wordOnly(error.name?.toLowerCase());
+    if (error.stage !== undefined) entry.stage = wordOnly(error.stage);
   }
   try {
     process.stderr.write(

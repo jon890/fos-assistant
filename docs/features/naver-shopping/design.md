@@ -530,6 +530,8 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 단계에 들어갈 때 `stage` 만 있는 줄을 남기고, 끝날 때 한 줄을 더 남긴다. 끝 줄의 `stage` 는 `<단계>.failed`(오류로 끝남), `<단계>.unknown`(`UNKNOWN` 결과), `done`(주문서까지 감) 가운데 하나다.
 끝 줄의 `code` 는 돌려주기 전의 원래 오류 코드를 소문자로 바꾼 것(`naver_shopping_browser_unreachable`)이다. 선언하지 않은 예외는 예외 종류 이름만 소문자로 싣는다(`typeerror`). 오류 없이 `UNKNOWN` 으로 끝나면 까닭 낱말(`not_seen`, `sheet_without_layer`, `sheet_not_seen`, `amount_unread`)이다. `sheet_without_layer` 는 주문서가 열렸어도 금액을 읽지 않고 끝나므로 `buy.unknown` 에 붙는다.
 `tab` 단계에서 전체 제한 시간을 넘기면 `workInTab` 이 바꾼 `naver_shopping_unavailable` 이 남는다. 사람이 해야 하는 화면에서 멈춘 넘기기도 결과는 오류가 아니지만 진단 줄은 `<단계>.failed` 와 그 코드(`naver_shopping_login_required` 등)로 남는다.
+`claim` 단계에서 ticket 소비가 거절되면 끝 줄 앞에 거절 단계 줄 하나를 더 남긴다. `stage` 는 `claim.expired`(ticket 만료), `claim.transport`(claim 창구에 닿지 못함, `code` 는 예외 종류), `claim.status`(200 이 아님, `code` 는 `http_<상태>`), `claim.response`(응답 모양이 틀림, `code` 는 `mismatch` 나 예외 종류) 가운데 하나다.
+선언하지 않은 예외로 끝나면 끝 줄 뒤에 도구 공통 guard 가 `stage: "unknown"` 줄을 하나 더 남긴다. 이 줄과 서버 시작 실패의 `start` 줄은 [플러그인 만들기](../../../hermes/connectors/README.md) 의 「MCP 서버」 가 정한 공통 줄이다.
 예외 메시지, 주소, 화면 글, 옵션 글, ticket 은 싣지 않는다. 마지막 관문은 다른 진단 줄과 같은 낱말 검사(`DIAGNOSTIC_WORD`)다.
 
 승인한 채우기는 Hermes 가 아니라 대시보드 plugin 의 실행 경로가 띄운 자식에서 돈다. 그 경로는 자식의 표준 오류에서 진단 줄 모양만 골라 그 profile 의 MCP 표준 오류 기록에 더한다([대시보드 plugin](../../../hermes/plugins/dashboard-profile-api/README.md) 의 `execute` 절). 모델이 부르는 도구의 진단 줄과 같은 기록이다. 기록을 읽는 방법은 `fos-home-infra` 가 갖는다.

@@ -6,6 +6,7 @@ import {
   type CompiledSnapshotV1,
   type ResolvedAsset,
 } from "./content-draft.ts";
+import { errorClass } from "./errors.ts";
 import type { Env } from "./session.ts";
 
 /** private start 자식과 worker 에만 주는 env. 일반 설치와 profile 은 이 이름을 선언하지 못한다. */
@@ -21,9 +22,15 @@ const PLACEHOLDER_CONVERSATION = "00000000-0000-4000-8000-000000000000";
 export type SnapshotGuardCode =
   "snapshot_invalid" | "authorize_denied" | "photo_mismatch";
 
-/** 원고 snapshot 검사가 막은 이유. 본문·경로·ticket 을 싣지 않는다. */
+/**
+ * 원고 snapshot 검사가 막은 이유. 본문·경로·ticket 을 싣지 않는다.
+ * `reason` 은 승인 확인이 거절된 단계다(`transport_<예외 종류>`, `http_<상태>`, `response`). 작업 상태의 `error.authorize_reason` 으로 남는다.
+ */
 export class SnapshotGuardError extends Error {
-  constructor(readonly code: SnapshotGuardCode) {
+  constructor(
+    readonly code: SnapshotGuardCode,
+    readonly reason?: string,
+  ) {
     super(code);
   }
 }
@@ -143,9 +150,9 @@ export function takeAuthorizer(
   delete env[AUTHORIZE_URL_ENV];
   if (!ticket || !url) return null;
   return async (stage, position) => {
-    let allowed = false;
+    let response: Response;
     try {
-      const response = await fetcher(url, {
+      response = await fetcher(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(
@@ -156,13 +163,28 @@ export function takeAuthorizer(
         redirect: "error",
         signal: AbortSignal.timeout(AUTHORIZE_TIMEOUT_MS),
       });
-      const text = response.status === 200 ? await response.text() : "";
+    } catch (error) {
+      throw new SnapshotGuardError(
+        "authorize_denied",
+        `transport_${errorClass(error)}`,
+      );
+    }
+    if (response.status !== 200) {
+      await response.body?.cancel().catch(() => {});
+      throw new SnapshotGuardError(
+        "authorize_denied",
+        `http_${response.status}`,
+      );
+    }
+    let allowed = false;
+    try {
+      const text = await response.text();
       allowed =
         text.length <= 64 &&
         JSON.stringify(JSON.parse(text)) === '{"allowed":true}';
     } catch {
       allowed = false;
     }
-    if (!allowed) throw new SnapshotGuardError("authorize_denied");
+    if (!allowed) throw new SnapshotGuardError("authorize_denied", "response");
   };
 }

@@ -36,11 +36,13 @@ async function collectSource(
       log: { sourceKey: source.key, status: "no-public-url", candidateCount: 0 },
     };
   }
+  const failures: string[] = [];
   const collected = await adapter.collect(source, {
     cacheDir,
     cacheTtlHours,
     timeoutMs,
     maxCandidatesPerSource,
+    onFailure: (failure) => failures.push(failure),
   });
   const candidatesByContentKey = new Map<string, ReadingCandidate>();
   for (const item of collected) {
@@ -73,6 +75,7 @@ async function collectSource(
           ? "page-links"
           : "collected",
       candidateCount: candidates.length,
+      ...(failures.length === 0 ? {} : { failures }),
     },
   };
 }

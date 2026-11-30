@@ -1,5 +1,9 @@
 package com.bifos.assistant.proactive;
 
+import ch.qos.logback.classic.Level;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.task.application.EventWatchPoller;
+import com.bifos.assistant.testsupport.LogCapture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -243,6 +247,52 @@ class EventWatchPollerTest extends EventWatchTestSupport {
         awaitIdle();
         assertThat(state().lastResult()).isEqualTo(EventWatchResult.BLOCKED);
         assertThat(count("SELECT COUNT(*) FROM proactive_check WHERE user_id = ?")).isZero();
+    }
+
+
+    @Test
+    @DisplayName("카탈로그를 읽지 못해 막히면 첫 확인에만 바인딩 번호와 단계, 코드를 WARN 으로 남기고 카탈로그 실패는 종류를 남긴다")
+    void catalogFailureWarnsOnlyOnFirstBlock() throws InterruptedException {
+        when(connector.readCatalog()).thenThrow(new IllegalStateException("SYNTHETIC_DASHBOARD_TEXT"));
+        ConnectorCatalogTimes.expire();
+        listing("m1");
+
+        try (LogCapture pollerLogs = LogCapture.of(EventWatchPoller.class);
+            LogCapture catalogLogs = LogCapture.of(ConnectorCatalogCache.class)) {
+            poller.checkAll();
+            awaitIdle();
+            clock.set(clock.instant().plus(Duration.ofMinutes(15)));
+            poller.checkAll();
+            awaitIdle();
+
+            assertThat(state().lastResult()).isEqualTo(EventWatchResult.BLOCKED);
+            assertThat(pollerLogs.messages(Level.WARN)).singleElement().asString()
+                .contains("bindingId=" + binding.id(), "stage=declaration", "code=CONNECTOR_UNAVAILABLE");
+            assertThat(catalogLogs.messages(Level.WARN)).singleElement().asString()
+                .contains("kind=IllegalStateException").doesNotContain("SYNTHETIC_DASHBOARD_TEXT");
+        }
+    }
+
+
+    @Test
+    @DisplayName("주인이 그 에이전트로 대화를 시작할 수 없어 막히면 단계와 코드를 WARN 으로 한 번 남긴다")
+    void unstartableOwnerWarnsOnce() throws InterruptedException {
+        jdbc.update("UPDATE agent SET enabled = FALSE WHERE id = ?", agent.id());
+        listing("m1");
+
+        try (LogCapture logs = LogCapture.of(EventWatchPoller.class)) {
+            poller.checkAll();
+            awaitIdle();
+            clock.set(clock.instant().plus(Duration.ofMinutes(15)));
+            poller.checkAll();
+            awaitIdle();
+
+            assertThat(state().lastResult()).isEqualTo(EventWatchResult.BLOCKED);
+            assertThat(logs.messages(Level.WARN)).singleElement().asString()
+                .contains("bindingId=" + binding.id(), "stage=owner", "code=");
+        } finally {
+            jdbc.update("UPDATE agent SET enabled = TRUE WHERE id = ?", agent.id());
+        }
     }
 
 

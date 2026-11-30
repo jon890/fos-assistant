@@ -145,7 +145,7 @@ public class BrowserScreenSession {
             case KEY -> BrowserScreenInputParams.key(input.key()).forEach(params -> command(current, "Input.dispatchKeyEvent", params));
             case TEXT -> command(current, "Input.insertText", Map.of("text", input.text()));
             case NAVIGATE -> command(current, "Page.navigate", Map.of("url", input.url()));
-            case BACK -> BrowserScreenInputParams.back(current, () -> logFailure("Page.navigateToHistoryEntry"));
+            case BACK -> BrowserScreenInputParams.back(current, ex -> logFailure("Page.navigateToHistoryEntry", ex));
             case RELOAD -> command(current, "Page.reload", Map.of());
             case RESIZE -> resize(input);
             // 사람이 고른 답을 그 탭의 확인 창에 넘긴다. 창이 없으면 CDP 가 실패로 답하고 그 실패는 이름만 남긴다.
@@ -473,12 +473,12 @@ public class BrowserScreenSession {
 
     /** 결과를 기다리지 않고 보낸다. 실패는 명령 이름만 남긴다. */
     private void command(CdpConnection current, String method, Map<String, Object> params) {
-        current.send(method, params).exceptionally(ex -> logFailure(method));
+        current.send(method, params).exceptionally(ex -> logFailure(method, ex));
     }
 
 
-    private JsonNode logFailure(String method) {
-        log.debug("browser screen command failed id={} method={}", browserId, method);
+    private JsonNode logFailure(String method, Throwable ex) {
+        log.debug("browser screen command failed id={} method={} kind={}", browserId, method, BrowserScreenInputParams.failureKind(ex));
         return null;
     }
 

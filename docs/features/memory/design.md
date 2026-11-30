@@ -175,7 +175,7 @@ PR3 을 시작할 때 이 절을 자세히 쓴다. 지금 정한 것만 적는�
 | REQ9, REQ10 | PR2 의 화면 테스트와 API 테스트 |
 | REQ11, REQ12 | PR3 의 정비 루프 통합 테스트와 운영 평가 결과 |
 
-MySQL 의 새 칸은 Draft CI 의 `backend-mysql` 로 확인한다.
+MySQL 의 새 칸은 PR CI 의 `backend-mysql` 로 확인한다.
 
 ## 결정
 

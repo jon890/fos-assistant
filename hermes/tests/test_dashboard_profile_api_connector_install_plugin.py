@@ -10,6 +10,22 @@ import dashboard_profile_api_support as support
 
 
 class ProfileApiConnectorInstallPluginTest(support.ProfileApiRouteTest):
+    def test_tool_map_without_declared_errors_is_not_seen_as_drift(self):
+        """`errors` 칸이 없는 옛 대응 파일도 설치가 끝난 것으로 본다. 그 칸은 실행 기록의 오류 종류에만 쓰인다."""
+        self.bind_fixture()
+        self.assertEqual(self.bind().status_code, 200)
+        map_path = self.root / "alice" / self.plugin.CONNECTOR_TOOL_MAP
+        old = self.tool_map()
+        del old["servers"]["demo"]["errors"]
+        map_path.write_text(json.dumps(old), encoding="utf-8")
+
+        status = self.connector_status()
+        self.assertIs(status.body["policy_hook"], True)
+        self.assertIs(status.body["connectors"][0]["configured"], True)
+        # 다음 붙이기가 칸을 다시 쓴다.
+        self.assertIs(self.bind().body["changed"], True)
+        self.assertIn("errors", self.tool_map()["servers"]["demo"])
+
     def test_binding_install_writes_tool_name_map(self):
         """설치는 Hermes 등록 이름과 원래 도구 이름의 대응을 쓰고, 제거는 그 대응을 비운다."""
         root, _ = self.bind_fixture()
@@ -18,8 +34,10 @@ class ProfileApiConnectorInstallPluginTest(support.ProfileApiRouteTest):
         installed = self.bind()
         self.assertEqual(installed.status_code, 200)
         self.assertIs(installed.body["plugin_updated"], False)
+        # 선언한 오류 코드도 함께 쓴다. fos-ctx 의 실행 기록이 이 목록에 있는 코드만 오류 종류로 읽는다.
         self.assertEqual(self.tool_map(), {"v": 1, "isolated": False, "servers": {"demo": {
-            "connector": DEMO, "prefix": "mcp__demo__", "tools": {"mcp__demo__list_scopes": "list_scopes"}}}})
+            "connector": DEMO, "prefix": "mcp__demo__", "tools": {"mcp__demo__list_scopes": "list_scopes"},
+            "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"]}}})
         self.assertIs(self.policy_hook(), True)
         # 늘 승인이 필요한 도구가 없으면 서버 정의에 `tools` 를 넣지 않는다.
         self.assertNotIn("tools", self.alice_config()["mcp_servers"]["demo"])

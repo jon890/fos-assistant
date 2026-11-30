@@ -363,10 +363,13 @@ test("CP 장애·틀린 응답 모양은 허가가 아니다", async () => {
     });
     const stamp = stampFor(snapshot);
     await call("start", startArgs(snapshot, stamp));
-    expect(await finished(stamp)).toMatchObject({
+    const status = await finished(stamp);
+    expect(status).toMatchObject({
       status: "failed",
       error_code: "authorize_denied",
     });
+    // 승인 확인의 진단 까닭은 사용자 문구용 error_reason 으로 Control Plane 에 넘기지 않는다.
+    expect(status).not.toHaveProperty("error_reason");
     expect(await counts(stamp.jobId)).toEqual({ uploads: [], clicks: 0 });
   }
 });
