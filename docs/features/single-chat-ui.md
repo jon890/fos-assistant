@@ -26,7 +26,7 @@ covers: `web/src/components/shell/places.tsx`, `web/src/components/shell/place-o
 
 ## 사용 사례 탭
 
-`/use-cases` 는 `GET /api/v1/use-cases` 의 두 묶음(`available`, `connectable`)을 카드로 보인다. 카드는 제목, 한 줄 설명, 플러그인 이름이다. Control Plane 에 이 API 가 아직 없으면(404) 두 묶음을 비우고 빈 상태를 보인다. 묶음 판정과 사례 선언은 [설계](single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」 가 갖는다.
+`/use-cases` 는 Control Plane 의 사용 사례 묶음 API(PR2 가 만든다)가 주는 두 묶음(`available`, `connectable`)을 카드로 보인다. 카드는 제목, 한 줄 설명, 플러그인 이름이다. Control Plane 에 이 API 가 아직 없으면(404) 두 묶음을 비우고 빈 상태를 보인다. 묶음 판정과 사례 선언은 [설계](single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」 가 갖는다.
 
 - 위 카드의 「시작하기」 는 사례의 글을 탭 사이 저장소에 두고 `/` 로 옮긴다. 기본 대화가 이력을 다 읽은 뒤 그 글을 꺼내 지우고 보낸다. 답이 도는 중이면 대기열에 들어간다. 주소에는 글을 넣지 않는다
 - 아래 카드의 「연결하기」 는 그 플러그인의 연결 화면(`/connections/{id}`)으로 간다
