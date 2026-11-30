@@ -109,13 +109,18 @@ export function toolFailure(error: unknown) {
   };
 }
 
-/** 도구 처리 함수를 감싸 결과나 오류를 MCP 결과 모양으로 바꾼다. */
-export async function guard(work: () => Promise<unknown>) {
+/**
+ * 도구 처리 함수를 감싸 결과나 오류를 MCP 결과 모양으로 바꾼다.
+ * 선언하지 않은 예외는 모델에게 `NAVER_SHOPPING_UNAVAILABLE` 로만 가므로, 도구 이름과 예외 종류를 `unknown` 단계 진단 줄로 남긴다.
+ */
+export async function guard(tool: string, work: () => Promise<unknown>) {
   try {
     return {
       content: [{ type: "text" as const, text: JSON.stringify(await work()) }],
     };
   } catch (error) {
+    if (!(error instanceof ToolError))
+      logDiagnostic(tool, "unknown", [], diagnosticCode(error));
     return toolFailure(error);
   }
 }
@@ -157,4 +162,14 @@ export function logDiagnostic(
   } catch {
     // 진단을 남기지 못해도 도구 결과는 그대로 돌려준다.
   }
+}
+
+/** 서버 시작 실패를 남긴다. 고정 코드 줄 뒤에 `start` 단계 진단 줄 하나를 더하고, 예외 메시지와 환경 값은 쓰지 않는다. */
+export function logStartFailure(error: unknown) {
+  try {
+    process.stderr.write("NAVER_SHOPPING_MCP_START_FAILED\n");
+  } catch {
+    // 시작 실패를 알리지 못해도 종료 코드는 그대로 남긴다.
+  }
+  logDiagnostic("server", "start", [], diagnosticCode(error));
 }

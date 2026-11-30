@@ -31,7 +31,7 @@ public class AgentAdminController {
 
     @PostMapping
     public AdminAgentView create(@Valid @RequestBody CreateAgentRequest request) {
-        CurrentUser admin = currentUser.requireAdmin();
+        currentUser.requireAdmin();
         return AdminAgentView.from(adminAgents.create(new AgentCreateCommand(
             request.code(),
             request.name(),
@@ -40,16 +40,16 @@ public class AgentAdminController {
             request.costMode(),
             request.credentialScope(),
             request.visibility(),
-            request.ownerEmail())), adminAgents.runtimeChoices(admin));
+            request.ownerEmail())));
     }
 
 
     /** 관리 목록이다. 플러그인이 없어져 쓸 수 없는 에이전트를 관리자가 알아보고 지우게 그 표시를 함께 준다. */
     @GetMapping
     public List<AdminAgentView> list() {
-        CurrentUser admin = currentUser.requireAdmin();
+        currentUser.requireAdmin();
         var listed = adminAgents.list();
-        return AdminAgentView.list(listed, capabilitiesReader.read(listed), adminAgents.runtimeChoices(admin));
+        return AdminAgentView.list(listed, capabilitiesReader.read(listed));
     }
 
 
@@ -65,7 +65,6 @@ public class AgentAdminController {
                 request.apiBaseUrl(),
                 request.proactiveCheckWritesAllowed(),
                 request.runtime(),
-                admin)),
-            adminAgents.runtimeChoices(admin));
+                admin)));
     }
 }

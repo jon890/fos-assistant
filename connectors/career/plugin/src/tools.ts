@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CareerError, safeError } from "./errors.ts";
+import { CareerError, logToolFailure, safeError } from "./errors.ts";
 import type { GithubProfileRepo } from "./github.ts";
 import { withToolDescriptions } from "./tool-metadata.ts";
 import {
@@ -93,6 +93,7 @@ export class CareerTools {
       }
       throw new CareerError("CAREER_UNKNOWN_TOOL");
     } catch (error) {
+      logToolFailure(name, error);
       const extra = error instanceof CareerError ? (error.details ?? {}) : {};
       return {
         isError: true,

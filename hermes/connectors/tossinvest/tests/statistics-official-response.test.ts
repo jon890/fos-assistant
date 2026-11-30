@@ -59,13 +59,13 @@ test("설명 전용 result는 독립적으로 객체를 통과시키지 않는�
   ).not.toHaveProperty("type");
   expect(() =>
     officialFields({ result: { token: marker } }, SCHEMAS.ApiResponse),
-  ).toThrow("TOSSINVEST_UNSUPPORTED_RESPONSE_SCHEMA");
+  ).toThrow("TOSSINVEST_UNAVAILABLE");
   expect(() =>
     officialFields(
       { result: { token: marker } },
       canonical.components.schemas.ApiResponse,
     ),
-  ).toThrow("TOSSINVEST_UNSUPPORTED_RESPONSE_SCHEMA");
+  ).toThrow("TOSSINVEST_UNAVAILABLE");
 });
 
 test("nullable 참조 6개는 null·값·부재와 부호 있는 decimal을 보존한다", () => {
@@ -139,7 +139,7 @@ test.each([
 ])("모호한 union과 map %j는 전체 오류로 차단한다", (schema) => {
   expect(() =>
     officialFields({ result: { token: marker }, token: marker }, schema),
-  ).toThrow("TOSSINVEST_UNSUPPORTED_RESPONSE_SCHEMA");
+  ).toThrow("TOSSINVEST_UNAVAILABLE");
 });
 
 // 통계 모듈 등록과 별도로 실제 client와 SDK에서 helper 경계를 검증한다.
