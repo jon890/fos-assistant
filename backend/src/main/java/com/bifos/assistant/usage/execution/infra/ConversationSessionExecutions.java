@@ -24,6 +24,17 @@ public interface ConversationSessionExecutions extends Repository<AgentExecution
     Instant findFirstRootStartedAt(@Param("conversationId") Long conversationId, @Param("sessionId") String sessionId);
 
 
+    /**
+     * 그 대화에서 그 session 으로 돈 루트 실행이 이은 질문 메시지 가운데 가장 작은 번호다. 없으면 null 이다. 질문은 실행보다 먼저 저장되므로
+     * 기본 대화의 기억 판정이 session 의 시작을 그 질문까지 당긴다.
+     */
+    @Query("""
+            select min(e.questionMessageId) from AgentExecution e
+             where e.hermesSessionId = :sessionId and e.conversationId = :conversationId and e.parentExecutionId is null
+            """)
+    Long findFirstRootQuestionMessageId(@Param("conversationId") Long conversationId, @Param("sessionId") String sessionId);
+
+
     /** 그 대화에서 그 session 으로 그 상태인 실행이 있는지. */
     boolean existsByHermesSessionIdAndConversationIdAndStatus(
         String hermesSessionId, Long conversationId, ExecutionStatus status);

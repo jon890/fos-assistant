@@ -12,7 +12,7 @@ test("설정 묶음에 지난 대화와 예약 작업, 기억이 들고 외부 �
     [
       ["비서", ["/agents"]],
       ["대화", ["/settings/history", "/tasks", "/memory"]],
-      ["알림", ["/settings/notifications"]],
+      ["알림", ["/settings/notifications", "/settings/briefing"]],
       ["연결", ["/browser"]],
       ["내 데이터", ["/files"]],
       ["도움말", ["/dev-docs", "/privacy"]],

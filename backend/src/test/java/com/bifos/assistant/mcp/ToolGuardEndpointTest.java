@@ -152,6 +152,21 @@ class ToolGuardEndpointTest {
 
 
     @Test
+    @DisplayName("기본 대화에서 도는 아침 브리핑 turn 과 그 트리가 맡긴 전문 에이전트의 셸과 브라우저 조작은 block 이다")
+    void briefingTreeIsBlocked() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation room = conversations.save(roomOf(root));
+        AgentExecution turn = running(root, room.id(), null);
+        checkRow(room.id(), CheckTrigger.BRIEFING, turn.id());
+        String child = "child-" + UUID.randomUUID();
+        bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, child, turn, root, root));
+
+        assertBlocked(ask("terminal", root, root), "아침 브리핑");
+        assertBlocked(ask("browser_click", root, child), "아침 브리핑");
+    }
+
+
+    @Test
     @DisplayName("같은 에이전트의 보통 대화와 그 압축 교체 session 은 allow 이다")
     void normalConversationIsAllowed() throws Exception {
         String root = "fos-" + UUID.randomUUID();
@@ -265,6 +280,13 @@ class ToolGuardEndpointTest {
         assertThat(send(null, body("terminal", "fos-root", "fos-root").toString()).statusCode())
             .isIn(401, 403)
             .isNotEqualTo(404);
+    }
+
+
+    private Conversation roomOf(String root) {
+        Conversation conversation = Conversation.startedForRoom(owner.id(), "대화방", agent.id(), NOW);
+        conversation.assignNewSession(root);
+        return conversation;
     }
 
 

@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.port.UnaskedRootRuns;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import static com.bifos.assistant.mcp.application.McpToolService.failure;
@@ -16,6 +17,8 @@ import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -94,6 +97,7 @@ public class McpMemoryRemember {
     private final MemoryCaptureService memoryCaptures;
     private final TurnQuestions turnQuestions;
     private final ExecutionEventRepository executionEvents;
+    private final ProactiveCheckGuard checkGuard;
     private final List<UnaskedRootRuns> unaskedRootRuns;
 
 
@@ -194,11 +198,7 @@ public class McpMemoryRemember {
         if (collection != null && !MemoryPlacement.isCollectionKey(collection)) {
             return failure(ToolFailureText.alternative("collection 은 소문자로 시작하는 key 다.", "collection 없이 다시 부른다"));
         }
-        // 조건 4 는 따로 계산해 기록에도 남긴다. 승인 카드가 바깥 글을 읽은 대화의 제안인지 보인다. 기본 대화의 옮긴 줄을 답장으로 집은
-        // 대화도 바깥 글을 읽은 대화다. 그 줄의 원문을 만든 도구 사건은 다른 대화에 있다(single-chat-ui 설계 DECISION3)
-        boolean externalRead = origin.conversationId() != null
-            && (executionEvents.existsOutsideToolStartInConversation(origin.conversationId(), INTERNAL_TOOLS)
-                || turnQuestions.repliedToTransfer(origin.conversationId()));
+        boolean externalRead = origin.conversationId() != null && externalRead(origin.conversationId());
         boolean direct = !externalRead && directAllowed(caller, origin, strippedContent, strippedSummary);
         MemoryRememberResult remembered = memoryCaptures.remember(
             caller.user(),
@@ -283,12 +283,34 @@ public class McpMemoryRemember {
     }
 
 
-    /** 조건 5. 예약 작업 turn 은 세지 않는다(single-chat-ui 스펙 DECISION52). 그 판정을 줄 구현이 없으면 예약 turn 도 센다. */
+    /**
+     * 조건 5. 예약 작업 turn(single-chat-ui 스펙 DECISION52)과 아침 브리핑 루트(DECISION50)는 세지 않는다. 바깥 글은 조건 4 가 따로
+     * 본다. 예약 turn 을 알아볼 구현이 없으면 예약 turn 도 센다.
+     */
     private boolean hasUnaskedRun(Long conversationId) {
-        if (unaskedRootRuns.isEmpty()) {
-            return turnQuestions.hasRunWithoutQuestion(conversationId);
+        List<Long> unasked = turnQuestions.runsWithoutQuestion(conversationId);
+        if (unasked.isEmpty()) {
+            return false;
         }
-        return unaskedRootRuns.stream().anyMatch(runs -> runs.existsBesidesScheduled(conversationId));
+        Set<Long> excluded = new HashSet<>(checkGuard.briefingRoots(unasked));
+        unaskedRootRuns.forEach(runs -> excluded.addAll(runs.scheduledAmong(unasked)));
+        return !excluded.containsAll(unasked);
+    }
+
+
+    /**
+     * 조건 4. 따로 계산해 기록에도 남긴다. 승인 카드가 바깥 글을 읽은 대화의 제안인지 보인다. 기본 대화의 옮긴 줄을 답장으로 집은 대화도
+     * 바깥 글을 읽은 대화다. 그 줄의 원문을 만든 도구 사건은 다른 대화에 있다(single-chat-ui 설계 DECISION3).
+     *
+     * <p>기본 대화는 지금 Hermes session 의 첫 실행부터 본다. 아침 브리핑이 메일을 읽은 날은 그날 내내 제안이고, 다음 날 새 session 에서는
+     * 바로 저장된다(single-chat-ui 스펙 REQ12, 사용자 2026-11-30). 그 밖의 대화는 대화 전체를 본다.
+     */
+    private boolean externalRead(Long conversationId) {
+        Instant since = turnQuestions.externalReadSince(conversationId).orElse(null);
+        boolean toolStarted = since == null
+            ? executionEvents.existsOutsideToolStartInConversation(conversationId, INTERNAL_TOOLS)
+            : executionEvents.existsOutsideToolStartInConversationSince(conversationId, since, INTERNAL_TOOLS);
+        return toolStarted || turnQuestions.repliedToTransfer(conversationId, since);
     }
 
 

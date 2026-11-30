@@ -332,6 +332,14 @@ public class Task extends AuditedEntity {
     }
 
 
+    /** 사용자의 아침 브리핑 일정이다. 지시문과 알림 설정이 없고 결과는 기본 대화에 남는다(ADR-20261130 / morning-briefing). */
+    public static Task briefing(Long ownerUserId, Long agentId, String title) {
+        Task task = check(ownerUserId, agentId, title);
+        task.kind = TaskKind.BRIEFING;
+        return task;
+    }
+
+
     /**
      * 결과를 쌓을 대화를 처음 저장하기 전에 정한다. 에이전트가 대화에서 만든 작업이 부탁한 그 대화에 이어 쌓이게 한다(스펙
      * service-concepts DECISION29). {@code SINGLE} 작업만 정할 수 있다.
@@ -344,9 +352,9 @@ public class Task extends AuditedEntity {
     }
 
 
-    /** 매일 깨우기의 켜짐 상태를 바꾼다. */
+    /** 매일 깨우기와 아침 브리핑의 켜짐 상태를 바꾼다. */
     public void changeCheckEnabled(boolean enabled) {
-        if (kind != TaskKind.CHECK) {
+        if (kind != TaskKind.CHECK && kind != TaskKind.BRIEFING) {
             throw new IllegalStateException("only CHECK tasks can change the proactive schedule");
         }
         state = enabled ? TaskState.ACTIVE : TaskState.PAUSED;

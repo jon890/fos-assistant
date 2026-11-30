@@ -68,6 +68,21 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
     Optional<Task> findByOwnerUserIdAndAgentIdAndKind(Long ownerUserId, Long agentId, TaskKind kind);
 
 
+    /** 그 사용자의 그 종류 작업 하나다. 사용자마다 하나뿐인 아침 브리핑을 읽는다. */
+    Optional<Task> findFirstByOwnerUserIdAndKind(Long ownerUserId, TaskKind kind);
+
+
+    /** 사용자의 아침 브리핑 줄을 잠그고 다시 읽는다. 시각 바꾸기와 발화가 작업 줄 잠금으로 순서를 정한다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Task t where t.ownerUserId = :ownerUserId and t.kind = :kind")
+    Optional<Task> findByOwnerUserIdAndKindForUpdate(@Param("ownerUserId") Long ownerUserId, @Param("kind") TaskKind kind);
+
+
+    /** 그 종류 작업을 가진 사용자 번호다. 기동 때 아침 브리핑이 없는 사용자를 찾는다. */
+    @Query("select t.ownerUserId from Task t where t.kind = :kind")
+    List<Long> findOwnerIdsByKind(@Param("kind") TaskKind kind);
+
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Task t where t.ownerUserId = :ownerUserId and t.agentId = :agentId and t.kind = :kind")
     Optional<Task> findByOwnerUserIdAndAgentIdAndKindForUpdate(
