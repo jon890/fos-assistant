@@ -97,8 +97,9 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
             remember(run);
             return runId;
         } catch (RuntimeException ex) {
-            log.warn("ACP 런타임에 실행을 보내지 못했다 kind={} unit={} cause={}", kind, unitName, ex.getMessage());
-            throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "could not submit the run to the runtime");
+            // 메시지는 남기지 않는다. ACP 오류의 메시지는 런타임이 쓴 글이라 비밀값이 섞일 수 있다
+            log.warn("ACP 런타임에 실행을 보내지 못했다 kind={} unit={} cause={}", kind, unitName, AcpFailures.summary(ex));
+            throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "could not submit the run to the runtime", ex);
         }
     }
 
@@ -134,11 +135,12 @@ public abstract class AcpAgentRuntime implements AgentRuntime {
         } catch (TimeoutException ex) {
             run.abandon("the run did not finish within the limit");
             throw new ApiException(ErrorCode.HERMES_RUN_TIMEOUT, "the runtime run did not finish in time");
-        } catch (InterruptedException | ExecutionException ex) {
-            if (ex instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "stopped waiting for the runtime run");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "stopped waiting for the runtime run", ex);
+        } catch (ExecutionException ex) {
+            log.warn("ACP 실행의 결과를 받지 못했다 kind={} runId={} cause={}", kind, runId, AcpFailures.summary(ex.getCause()));
+            throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "stopped waiting for the runtime run", ex.getCause());
         }
     }
 

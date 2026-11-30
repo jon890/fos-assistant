@@ -3,6 +3,7 @@ package com.bifos.assistant.acp.infra;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Level;
 import com.bifos.assistant.acp.config.AcpProperties;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
@@ -380,6 +381,23 @@ class AcpAgentRuntimeTest {
             .isEqualTo(ErrorCode.HERMES_RUN_FAILED);
 
         assertThat(agent.aliveProcesses()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("보내지 못한 실행은 원인을 ApiException 에 잇고 런타임이 쓴 오류 글 대신 종류와 코드만 로그에 남긴다")
+    void keepsCauseAndLogsOnlyKindOfSubmitFailure() {
+        agent.failOnStart(true);
+
+        try (AcpObservationLogs logs = new AcpObservationLogs(AcpAgentRuntime.class)) {
+            assertThatThrownBy(() -> runtime.submit(command(DAD, "질문", null, null)))
+                .isInstanceOf(ApiException.class)
+                .cause().isInstanceOf(AcpException.class);
+
+            assertThat(logs.messages(Level.WARN)).singleElement().asString()
+                .contains("cause=AcpException(code=-32603)")
+                .doesNotContain("not ready");
+        }
     }
 
 
