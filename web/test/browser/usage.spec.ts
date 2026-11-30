@@ -422,6 +422,8 @@ test.describe("MEMBER 역할 사용자의 작업 과정", () => {
     expect(sent.ok()).toBeTruthy();
     const { executionId } = (await sent.json()) as { executionId: number };
 
+    // 원본이 있는 `terminal` 도구의 트리를 미리 걸어 둔다. 답이 끝나며 저장 모드 블록이 트리를 먼저 읽을 수 있다.
+    await page.route("**/api/usage/executions/*/tree", (route) => route.fulfill({ json: terminalTreeFixture() }));
     // 대화에서 보내야 도구 사건이 실린 실행이 생긴다.
     await page.goto("/new");
     await page.getByRole("textbox", { name: "메시지" }).fill("사용량 가림 검사");
@@ -432,7 +434,6 @@ test.describe("MEMBER 역할 사용자의 작업 과정", () => {
     await expect(block).toBeVisible({ timeout: 30_000 });
     // 가짜 도구는 줄에 그릴 원본이 없어 관리자에게도 원본 자리가 생기지 않는다.
     // 원본이 있는 `terminal` 도구의 트리로 바꿔야 역할에 따라 가리는지 드러난다.
-    await page.route("**/api/usage/executions/*/tree", (route) => route.fulfill({ json: terminalTreeFixture() }));
     await block.getByTestId("activity-toggle").click();
     // 도구 줄은 보이지만 도구 결과의 원본을 펼치는 자리는 없다.
     await expect(block.locator('[data-tool="terminal"]')).toBeVisible();

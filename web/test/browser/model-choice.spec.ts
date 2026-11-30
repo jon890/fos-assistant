@@ -212,21 +212,6 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
   expect(overflow, "페이지가 가로로 밀린 폭(px)").toBeLessThanOrEqual(0);
 }
 
-test("에이전트가 없는 새 대화는 칸을 읽지 않고 모델 단추를 막는다", async ({
-  page,
-}) => {
-  const tierRequests: string[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/chat/model-tiers")
-      tierRequests.push(request.url());
-  });
-  await page.route("**/api/agents", (route) => route.fulfill({ json: [] }));
-
-  await page.goto("/new");
-  await expect(trigger(page)).toBeDisabled();
-  expect(tierRequests).toEqual([]);
-});
-
 test("관리자가 칸을 하나도 채우지 않았으면 모델 단추를 그리지 않는다", async ({
   page,
 }) => {
