@@ -1,6 +1,7 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
@@ -9,11 +10,13 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 띄운 스레드를 모두 쥐는 검사용 {@link BackgroundTasks} 다(ADR-20261007 / background-tasks).
  *
- * <p>운영 구현과 같은 이름의 가상 스레드를 띄운다. {@link IntegrationTestIsolation} 이 검사가 끝날 때 {@link #awaitIdle} 로
+ * <p>운영 구현으로 같은 이름의 가상 스레드를 만든다. {@link IntegrationTestIsolation} 이 검사가 끝날 때 {@link #awaitIdle} 로
  * 그 스레드가 모두 끝나기를 기다린다. 기다리는 것은 시간이 아니라 스레드의 끝이다.
  */
 public final class TrackingBackgroundTasks implements BackgroundTasks {
     private final Set<Thread> threads = ConcurrentHashMap.newKeySet();
+    /** 스레드는 운영 구현이 만든다. 로그 맥락 전달과 잡히지 않은 예외의 로그도 운영과 같다. */
+    private final VirtualThreadBackgroundTasks production = new VirtualThreadBackgroundTasks();
 
 
     @Override
@@ -26,7 +29,7 @@ public final class TrackingBackgroundTasks implements BackgroundTasks {
 
     @Override
     public Thread unstarted(String name, Runnable task) {
-        Thread thread = Thread.ofVirtual().name(name).unstarted(task);
+        Thread thread = production.unstarted(name, task);
         threads.add(thread);
         return thread;
     }
