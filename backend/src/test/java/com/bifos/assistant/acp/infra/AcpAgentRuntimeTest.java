@@ -2,6 +2,7 @@ package com.bifos.assistant.acp.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.acp.config.AcpProperties;
@@ -20,6 +21,8 @@ import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.FakeAcpAgent;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -385,14 +388,18 @@ class AcpAgentRuntimeTest {
 
 
     @Test
-    @DisplayName("보내지 못한 실행은 원인을 ApiException 에 잇고 런타임이 쓴 오류 글 대신 종류와 코드만 로그에 남긴다")
+    @DisplayName("보내지 못한 실행은 런타임이 쓴 오류 글을 뺀 원인을 ApiException 에 잇고 로그에도 종류와 코드만 남긴다")
     void keepsCauseAndLogsOnlyKindOfSubmitFailure() {
         agent.failOnStart(true);
 
         try (AcpObservationLogs logs = new AcpObservationLogs(AcpAgentRuntime.class)) {
-            assertThatThrownBy(() -> runtime.submit(command(DAD, "질문", null, null)))
-                .isInstanceOf(ApiException.class)
-                .cause().isInstanceOf(AcpException.class);
+            Throwable thrown = catchThrowable(() -> runtime.submit(command(DAD, "질문", null, null)));
+
+            assertThat(thrown).isInstanceOf(ApiException.class).cause().isInstanceOf(AcpRedactedFailure.class)
+                .hasMessage(AcpException.class.getName() + " code=-32603");
+            StringWriter printed = new StringWriter();
+            thrown.printStackTrace(new PrintWriter(printed));
+            assertThat(printed.toString()).contains("AcpConnection.dispatch").doesNotContain("not ready");
 
             assertThat(logs.messages(Level.WARN)).singleElement().asString()
                 .contains("cause=AcpException(code=-32603)")
