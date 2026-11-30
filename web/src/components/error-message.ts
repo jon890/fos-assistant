@@ -136,8 +136,6 @@ export async function describeFailure(
 
 /** 관리 화면에는 연결과 profile 문제의 원인을 구분해 보여준다. */
 const ADMIN_MESSAGES: Record<string, string> = {
-  AGENT_RUNTIME_NOT_ALLOWED:
-    "이 에이전트는 이 런타임으로 바꿀 수 없어요. 관리자나 평가 사용자가 주인인 비공개 에이전트만 바꾸고, 서버에서 켠 런타임만 고를 수 있어요.",
   HERMES_BINDING_MISSING:
     "이 계정에 연결된 Hermes profile이 없어요. 연결 설정을 확인해 주세요.",
   HERMES_PROFILE_KEY_MISSING:

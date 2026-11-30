@@ -266,7 +266,11 @@ test("알 수 없는 예외는 예외 종류 이름만 남기고 메시지를 �
     work,
   );
   expect(body).toEqual({ error: { code: "NAVER_SHOPPING_UNAVAILABLE" } });
-  expect(last()).toEqual(["tab.failed", "typeerror"]);
+  // 채우기의 끝 줄 뒤에 도구 공통 guard 가 선언하지 않은 예외의 `unknown` 줄을 하나 더한다.
+  expect(stages().slice(-2)).toEqual([
+    ["tab.failed", "typeerror"],
+    ["unknown", "typeerror"],
+  ]);
   expect(written.join("")).not.toContain("합성");
 });
 

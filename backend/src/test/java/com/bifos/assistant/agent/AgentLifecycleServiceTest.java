@@ -327,7 +327,7 @@ class AgentLifecycleServiceTest {
         CurrentUser kid = member();
         Agent created = create(kid, "숙제 도우미", null);
         Agent stored = agents.findByCode(created.code()).orElseThrow();
-        stored.changeRuntime(RuntimeKind.ZEROCLAW);
+        stored.changeRuntime(RuntimeKind.ACP);
         agents.save(stored);
 
         assertCode(

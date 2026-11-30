@@ -95,7 +95,7 @@ Pydantic AI 와 Google ADK 는 이번에 읽지 못했다.
 ### DeepSeek Harness 와 Deep Agents 실측
 
 사용자가 2026-11-30 에 두 후보를 사전 조사하기로 정했다. 스펙의 비교 대상(DECISION3)은 그대로이고, 이 결과는 Hermes 를 바꿀지, 어느 후보를 더 붙일지 정할 때의 근거다.
-2026-11-30 에 이 Mac 에서 두 후보를 ACP 로 띄우고 ZeroClaw 와 OpenClaw 를 잰 항목([설계](runtime-abstraction/design.md)의 「실측과 조건」)과 같은 항목을 쟀다.
+2026-11-30 에 이 Mac 에서 두 후보를 ACP 로 띄우고 ZeroClaw 와 OpenClaw 를 잰 항목([설계](runtime-abstraction/design.md)의 「실측 기록」)과 같은 항목을 쟀다.
 모델은 둘 다 ChatGPT 구독의 gpt-6.2-sol 이고 reasoning effort 는 medium 이다(스펙 DECISION12). 로그인은 둘 다 기기 코드로 했다.
 측정 도구(ACP 클라이언트, Control Plane 도구 역할의 가짜 MCP 서버, Deep Agents 를 감싼 서비스)는 저장소 밖에 두었다. 저장소 검사가 Hermes 폴더 밖의 Python 파일을 막는다(`test/repo/script-runtime.test.ts`).
 「조건부」 는 표준 그대로는 안 되고 오른쪽 칸의 방법으로만 된다는 뜻이다.

@@ -68,7 +68,5 @@ test.each([
           token: "synthetic-sensitive",
           nested: { token: "synthetic-sensitive" },
         };
-  expect(() => officialFields(value, schema)).toThrow(
-    "TOSSINVEST_UNSUPPORTED_RESPONSE_SCHEMA",
-  );
+  expect(() => officialFields(value, schema)).toThrow("TOSSINVEST_UNAVAILABLE");
 });

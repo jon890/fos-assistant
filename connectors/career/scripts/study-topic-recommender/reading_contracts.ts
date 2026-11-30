@@ -95,6 +95,8 @@ export const readingCollectionLogSchema = z.object({
   sourceKey: nonEmptyString,
   status: readingCollectionStatusSchema,
   candidateCount: z.number().int().nonnegative(),
+  /** 읽지 못한 까닭 낱말(`page_http_503`, `feed_typeerror`). 실패가 없으면 칸이 없다. */
+  failures: z.array(nonEmptyString).optional(),
 });
 
 export const readingCandidatePoolSchema = z.object({

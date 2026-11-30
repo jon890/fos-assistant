@@ -144,6 +144,11 @@ test("목록은 API 의 key 로 원티드 이력서만 읽는다", async () => {
 
 test("목록 API 가 401 이면 LOGIN, 모양이 다르면 ERROR 다", async () => {
   expect(await listWith({ [first]: { status: 401 } }).run()).toEqual({ status: "LOGIN" });
-  expect(await listWith({ [first]: { status: 200, body: { results: [] } } }).run()).toEqual({ status: "ERROR" });
-  expect(await listWith({ [first]: { status: 500 } }).run()).toEqual({ status: "ERROR" });
+  expect(await listWith({ [first]: { status: 200, body: { results: [] } } }).run()).toEqual({
+    status: "ERROR",
+    http: 200,
+    reason: "body",
+  });
+  // 실패한 API 의 상태 숫자는 진단 줄로만 간다.
+  expect(await listWith({ [first]: { status: 500 } }).run()).toEqual({ status: "ERROR", http: 500 });
 });
