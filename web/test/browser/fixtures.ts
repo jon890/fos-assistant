@@ -31,7 +31,7 @@ import {
   TEST_EMAIL,
   WEB_BASE_URL,
 } from "./settings.ts";
-import { isolatedUser, restorePrimaries } from "./helpers.ts";
+import { isolatedUser, resetRoom, restorePrimaries } from "./helpers.ts";
 
 const { expect, test: base } = playwright;
 
@@ -789,6 +789,8 @@ export const test = base.extend<{
     async ({}, use) => {
       const hermes = await fakeHermesControl();
       await hermes.resetControls();
+      // 함께 쓰는 사용자의 기본 대화를 비워 검사마다 빈 기본 대화로 시작한다.
+      await resetRoom();
       try {
         await use();
       } finally {

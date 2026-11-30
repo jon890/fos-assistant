@@ -192,6 +192,15 @@ export async function clearPrimary(email: string) {
  * test-support 의 대화 만들기가 잠시 바꾼 기본 비서와 에이전트 주인을 되돌린다. 공통 fixture 가 검사마다 부른다.
  * 바꾼 것이 없으면 그대로다.
  */
+/**
+ * 그 사용자의 기본 대화를 지운 것으로 적는다. 브라우저 검사는 사용자 하나를 함께 쓰고 대화는 기본 대화 하나라
+ * (docs/features/single-chat-ui/spec.md 의 REQ1), 공통 fixture 가 검사마다 불러 앞 검사의 대화가 섞이지 않게 한다.
+ */
+export async function resetRoom(email = TEST_EMAIL) {
+  const response = await testSupport(email, "DELETE", "chat/room");
+  expect(response.status, "기본 대화를 비우지 못했다").toBe(204);
+}
+
 export async function restorePrimaries() {
   const response = await testSupport(
     TEST_EMAIL,
