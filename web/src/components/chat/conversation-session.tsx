@@ -96,8 +96,11 @@ export function ConversationSession(props: ConversationSessionProps) {
     : agents.find((agent) => agent.code === agentCode)?.name;
   const room = currentConversation?.purpose === "ROOM";
   // 비어 있는 기본 대화도 처음 화면처럼 인사와 시작 제안을 보인다. 이력을 다 읽은 뒤에만 판단한다.
+  // 대화 줄이 늦게 오면 목적을 모르므로 비어 있으면 기본 대화로 보고 시작 화면을 먼저 그린다. 입력창이 아래에 그려졌다 가운데로 옮겨 가지 않게 한다.
   const emptyRoom =
-    room && !state.messagesLoading && state.pending.queue.items.length === 0;
+    (room || currentConversation === undefined) &&
+    !state.messagesLoading &&
+    state.pending.queue.items.length === 0;
   const startScreen =
     (freshStart || emptyRoom) &&
     turns.length === 0 &&
