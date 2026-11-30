@@ -82,7 +82,7 @@ class McpMediaObservationToolsTest {
 
 
     @Test
-    @DisplayName("오류 원문 cause와 DTO 본문을 로그와 결과에 싣지 않는다")
+    @DisplayName("오류 원문 cause와 DTO 본문을 로그와 결과에 넣지 않고 모르는 예외는 실행 번호와 종류만 남긴다")
     void neverExposesOriginalErrorsCauseOrDtoBody() {
         Logger root = (Logger)LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
         var logs = new ListAppender<ILoggingEvent>();
@@ -104,7 +104,11 @@ class McpMediaObservationToolsTest {
                 json.createObjectNode().put("summary", SECRET))
                     .toString())
                         .doesNotContain(SECRET);
-            assertThat(logs.list).isEmpty();
+            // 모르는 예외 한 번만 실행 번호와 종류로 남고, 원문과 cause 는 남지 않는다.
+            assertThat(logs.list).singleElement().satisfies(event -> {
+                assertThat(event.getFormattedMessage()).contains("executionId=42", "kind=IllegalStateException").doesNotContain(SECRET);
+                assertThat(event.getThrowableProxy()).isNull();
+            });
         } finally {
             root.detachAppender(logs);
             logs.stop();
