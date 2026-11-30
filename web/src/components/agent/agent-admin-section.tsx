@@ -25,7 +25,7 @@ type Props = {
    * 저장할 때마다 이 값을 그대로 보내 그 절의 변경을 되돌리지 않는다.
    */
   visibility: AdminAgent["visibility"];
-  /** 런타임을 바꿔 저장하면 새 값을 알린다. 상세 화면이 「Hermes 에서만 써요」 안내를 바꾼다 */
+  /** 런타임을 바꿔 저장하면 새 값을 알린다. 상세 화면이 Hermes 전용 설정 안내를 바꾼다 */
   onRuntimeChange?: (runtime: string) => void;
 };
 
