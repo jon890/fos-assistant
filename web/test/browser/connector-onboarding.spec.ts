@@ -161,6 +161,28 @@ test("붙은 곳이 없는 준비된 연결을 열면 막 연결하지 않아도
   await expect(offer(page)).toHaveCount(0);
 });
 
+test("붙은 곳이 없는 준비된 연결에서 제안으로 만들면 바인딩을 다시 읽은 뒤에도 만든 결과가 남는다", async ({
+  page,
+}, testInfo) => {
+  await connectDemoConnector(ownerOf(testInfo).email);
+
+  await page.goto("/connections/demo-notes");
+  await offer(page).getByRole("button", { name: "만들기" }).click();
+  await clickAndWaitForResponse(
+    page,
+    page.getByTestId("specialist-agent-form").getByRole("button", { name: "만들기" }),
+    "POST",
+    new RegExp(`^${CONNECTOR_PATH}/specialist$`),
+  );
+
+  await expect(page.getByTestId("connection-binding")).toContainText(SPECIALIST);
+  await expect(
+    offer(page).getByRole("heading", { name: "전문 에이전트를 만들었어요" }),
+  ).toBeVisible();
+  await offer(page).getByRole("button", { name: "닫기" }).click();
+  await expect(offer(page)).toHaveCount(0);
+});
+
 test("기본 비서에만 붙은 배포 전 연결을 열면 전문 에이전트 만들기를 권하고, 만들기 화면이 비서에서 떼는 칸을 켜 둔다", async ({
   page,
 }, testInfo) => {

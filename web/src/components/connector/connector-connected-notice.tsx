@@ -81,6 +81,8 @@ export function ConnectorConnectedNotice({
     | { kind: "failed"; message: string }
     | { kind: "made"; result: SpecialistAgentResult }
   >({ kind: "idle" });
+  // 제안에서 만들었으면 바인딩을 다시 읽어 전문 에이전트가 생겨도 사용자가 닫을 때까지 제안 영역(만든 결과)을 남긴다.
+  const [keepOffer, setKeepOffer] = useState(false);
   if (!ready || primary.kind === "loading") return null;
   if (retry.kind === "made") {
     const { agentCode, agentName, connection } = retry.result;
@@ -104,9 +106,7 @@ export function ConnectorConnectedNotice({
     primaryCode: primary.code,
     justConnected,
   });
-  if (notice === null) return null;
-
-  if (notice.kind === "offer") {
+  if (keepOffer || notice?.kind === "offer") {
     return (
       <SpecialistAgentOffer
         connectorId={connectorId}
@@ -117,11 +117,15 @@ export function ConnectorConnectedNotice({
         )}
         singleBinding={singleBinding}
         justConnected={justConnected}
-        onCreated={onBindingsChanged}
+        onCreated={() => {
+          setKeepOffer(true);
+          onBindingsChanged();
+        }}
         onClose={onClose}
       />
     );
   }
+  if (notice === null) return null;
 
   async function createAgain() {
     setRetry({ kind: "busy" });
