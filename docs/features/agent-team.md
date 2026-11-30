@@ -116,7 +116,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 | --- | --- |
 | `/` | 서버가 `POST /api/v1/chat/conversations/room` 으로 대화방을 열고 `/chat/{id}` 로 넘긴다. 처음 열면 기본 비서의 빈 방을 만들고, 지난 대화를 옮기지 않는다. 기본 비서가 없으면(`AGENT_NOT_FOUND`) 다른 주소로 넘기지 않고 그 자리에서 「비서를 쓸 수 없어요」 안내와 잠긴 입력창을 그린다. `/new` 는 `/` 로 넘긴다 |
 | 탭 바와 옆 막대 | 「대화」 곳이 `/` 로 간다. 대화 목록 API 는 대화방을 빼므로 설정의 「지난 대화」 보관함에 대화방이 없다 |
-| 이름 바꾸기, 지우기 | 서버도 대화방이면 `VALIDATION_FAILED` 로 거절한다 |
+| 이름 바꾸기, 지우기 | 서버도 대화방이면 `VALIDATION_FAILED` 로 거절한다. 이름 바꾸기는 지난 대화도 거절한다([기본 대화 하나 스펙](single-chat-ui/spec.md) REQ2) |
 | 제목 | 고정 글 「대화방」. 첫 메시지가 제목을 채우지 않는다 |
 
 **기본 비서는 주인이 요청자이고 profile 이 요청자의 기본 profile(`allowed_person.hermes_profile`)인 에이전트다.** 칸을 두지 않는다(`PrimaryAgents`).

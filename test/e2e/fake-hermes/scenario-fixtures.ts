@@ -401,7 +401,21 @@ export function splitArtifactPreamble(input: string): { folder?: string; convers
     const noticeEnd = rest.indexOf("\n\n");
     if (noticeEnd >= 0) rest = rest.slice(noticeEnd + 2);
   }
-  return { folder: lines[1], conversationId: identifier?.slice("대화 식별자: ".length), rest };
+  return { folder: lines[1], conversationId: identifier?.slice("대화 식별자: ".length), rest: userText(rest) };
+}
+
+/** Control Plane 이 사용자 글 앞에 붙이는 단락의 표지다. `MentionInputs` 와 `AttachmentService` 의 글과 같다. */
+const USER_MESSAGE_LABEL = "[사용자 메시지]\n";
+const PHOTO_REFERENCE_HEADER = "[이 대화의 사진 참조]\n";
+
+/**
+ * 사용자 글 앞의 단락을 떼고 사용자 글만 남긴다. 대화가 기본 대화 하나라 앞 시나리오의 사진 참조, 대화방의 어제까지 요약, 이어
+ * 전하는 맡긴 결과가 검사 문구 앞에 붙을 수 있다. 검사 문구는 빈 줄이 없는 한 줄이다.
+ */
+function userText(rest: string): string {
+  const at = rest.lastIndexOf(USER_MESSAGE_LABEL);
+  const text = at < 0 ? rest : rest.slice(at + USER_MESSAGE_LABEL.length);
+  return text.startsWith(PHOTO_REFERENCE_HEADER) ? text.slice(text.lastIndexOf("\n\n") + 2) : text;
 }
 
 /** HTML 이 부르는 사진이다. 1픽셀짜리 PNG 다. */
