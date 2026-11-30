@@ -8,7 +8,7 @@ import { LoadFailure } from "@/components/ui/page-state";
 import { callControlPlane } from "@/lib/control-plane";
 import { CreateAgentDialog } from "@/components/agent/create-agent-dialog";
 import { SpecialistAgentDialog } from "@/components/agent/specialist-agent-dialog";
-import type { AgentView } from "@/lib/agent";
+import { CONNECTOR_REMOVED_NOTICE, type AgentView } from "@/lib/agent";
 import { capabilitiesLine } from "@/lib/agent-badge";
 import { PAGE_HEADS } from "@/lib/page-head";
 import { AgentBadge } from "@/components/agent/agent-badge";
@@ -70,6 +70,12 @@ export default async function AgentsPage({
                     {capabilitiesLine(agent.capabilities) ? (
                       <span className="block truncate text-xs text-muted-foreground">
                         {capabilitiesLine(agent.capabilities)}
+                      </span>
+                    ) : null}
+                    {/* 지우기는 사람이 한다. 상세로 들어가 지울 수 있게 목록에 남기고 까닭만 보인다. */}
+                    {agent.connectorRemoved ? (
+                      <span className="block truncate text-xs text-warning">
+                        {CONNECTOR_REMOVED_NOTICE}
                       </span>
                     ) : null}
                   </span>

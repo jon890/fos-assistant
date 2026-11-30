@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.infra;
 
+import com.bifos.assistant.connector.connection.domain.BoundConnector;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.DetachTarget;
 import com.bifos.assistant.connector.connection.domain.DueBinding;
@@ -134,6 +135,17 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
         @Param("agentIds") Collection<Long> agentIds,
         @Param("status") BindingStatus status,
         @Param("connectionStatus") ConnectionStatus connectionStatus);
+
+
+    /**
+     * 그 에이전트들에 붙은 모든 바인딩의 플러그인 id 다. 바인딩과 연결의 상태는 보지 않는다. 플러그인이 카탈로그에서 빠진 에이전트를
+     * 찾는 데 쓴다. 생성자 식을 문자열로 두는 까닭은 {@link #findApplyDue} 와 같다.
+     */
+    @Query("select new com.bifos.assistant.connector.connection.domain.BoundConnector(b.agent.id, b.connection.connectorId)"
+        + " from ConnectorBinding b"
+        + " where b.agent.id in :agentIds"
+        + " order by b.id")
+    List<BoundConnector> findBoundConnectorsByAgentIds(@Param("agentIds") Collection<Long> agentIds);
 
 
     /**

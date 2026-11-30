@@ -74,6 +74,37 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
+    @DisplayName("플러그인이 없어진 에이전트는 맡길 곳에서 빠지고 플러그인이 있는 에이전트는 그대로 남는다")
+    void leavesOutAgentsWhoseConnectorsWereRemoved() {
+        Agent assistant = agent(10L, "a0000000001", "비서", null);
+        Agent shopping = agent(11L, "a0000000002", "네이버 쇼핑 담당", "네이버 쇼핑 일을 맡아요");
+        Agent train = agent(12L, "a0000000003", "기차 담당", "기차 일을 맡아요");
+        when(agents.readableBy(DAD)).thenReturn(List.of(assistant, shopping, train));
+        when(capabilities.read(List.of(shopping, train))).thenReturn(Map.of(
+            shopping.id(), new AgentCapabilities(List.of("네이버 쇼핑"), List.of()),
+            train.id(), new AgentCapabilities(List.of(), List.of(), true)));
+
+        String section = instructions.section(DAD, assistant.id());
+
+        assertThat(section).contains("[a0000000002]").doesNotContain("[a0000000003]", "기차 담당");
+    }
+
+
+    @Test
+    @DisplayName("맡길 곳이 플러그인이 없어진 에이전트뿐이면 지시문을 바꾸지 않는다")
+    void keepsInstructionsWhenOnlyRemovedAgentsRemain() {
+        Agent assistant = agent(10L, "a0000000001", "비서", null);
+        Agent train = agent(12L, "a0000000003", "기차 담당", null);
+        when(agents.readableBy(DAD)).thenReturn(List.of(assistant, train));
+        when(capabilities.read(List.of(train)))
+            .thenReturn(Map.of(train.id(), new AgentCapabilities(List.of(), List.of(), true)));
+        AssembledContext context = new AssembledContext("공통 지침", 5);
+
+        assertThat(instructions.appendTo(context, DAD, assistant.id())).isSameAs(context);
+    }
+
+
+    @Test
     @DisplayName("소개와 서비스가 없는 에이전트는 이름만, 스킬이 있으면 스킬을 함께 적고 줄바꿈은 공백으로 바꾼다")
     void writesEmptyFieldsOutAndKeepsOneLine() {
         assertThat(DelegationTargetsInstructions.line(agent(1L, "a1", "메모\n담당", null), AgentCapabilities.NONE))

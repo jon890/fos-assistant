@@ -163,6 +163,31 @@ class McpToolServiceTest {
     }
 
 
+    @Test
+    @DisplayName("agent list 는 플러그인이 없어진 에이전트를 빼고 플러그인이 있는 에이전트는 그대로 싣는다")
+    void agentListLeavesOutAgentsWhoseConnectorsWereRemoved() {
+        AgentDelegationService delegations = mock(AgentDelegationService.class);
+        AgentCapabilitiesReader capabilities = mock(AgentCapabilitiesReader.class);
+        Agent shopper = listedAgent(1L, "shop", "쇼핑 담당", null);
+        Agent train = listedAgent(2L, "train", "기차 담당", null);
+        when(delegations.list(user)).thenReturn(List.of(shopper, train));
+        when(capabilities.read(List.of(shopper, train))).thenReturn(Map.of(
+            1L, new AgentCapabilities(List.of("네이버 쇼핑"), List.of()),
+            2L, new AgentCapabilities(List.of(), List.of(), true)));
+        McpCaller caller = mock(McpCaller.class);
+        when(caller.user()).thenReturn(user);
+        McpToolService service = new McpToolService(
+            memories, QueryEmbedder.disabled(), artifacts, delegations, mock(DelegationWaiter.class), capabilities,
+            mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
+            mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
+            mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC());
+
+        String text = resultText(service.listAgents(caller));
+
+        assertThat(text).isEqualTo("[{\"code\":\"shop\",\"name\":\"쇼핑 담당\",\"connectors\":[\"네이버 쇼핑\"]}]");
+    }
+
+
     private static Agent listedAgent(Long id, String code, String name, String description) {
         Agent agent = mock(Agent.class);
         when(agent.id()).thenReturn(id);

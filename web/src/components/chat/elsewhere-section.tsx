@@ -39,8 +39,7 @@ export function ElsewhereSection({
       </h3>
       {lines.map((line) => (
         <ElsewhereConversation
-          // 기본 대화가 다시 읽어 수가 바뀌면(다른 대화의 새 승인, 알림 사건) 그 대화의 카드를 다시 읽는다.
-          key={`${line.conversationId}:${line.approvals}:${line.handoffs}`}
+          key={line.conversationId}
           line={line}
           refreshKey={refreshKey}
           onChanged={onChanged}
@@ -59,9 +58,15 @@ function ElsewhereConversation({
   refreshKey: number;
   onChanged: () => void;
 }) {
+  // 기본 대화가 다시 읽어 수가 바뀌면(다른 대화의 새 승인, 알림 사건) 그 대화의 카드를 다시 읽는다. 부품을 다시 만들지 않아 「모두 승인」 의 진행과
+  // 잠금이 남는다.
+  const [counted, setCounted] = useState({ key: "", reads: 0 });
+  const countKey = `${line.approvals}:${line.handoffs}`;
+  if (counted.key !== countKey)
+    setCounted({ key: countKey, reads: counted.reads + 1 });
   const approvals = useApprovalList({
     conversationId: line.conversationId,
-    refreshKey,
+    refreshKey: refreshKey * 1000 + counted.reads,
     onFresh: NONE,
     onChanged,
   });
@@ -77,7 +82,7 @@ function ElsewhereConversation({
     return () => {
       stale = true;
     };
-  }, [line.conversationId, refreshKey, reloads]);
+  }, [line.conversationId, refreshKey, reloads, counted.reads]);
 
   async function stop(handoff: Handoff) {
     setError(null);
