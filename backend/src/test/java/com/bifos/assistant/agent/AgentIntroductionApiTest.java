@@ -222,6 +222,18 @@ class AgentIntroductionApiTest {
     }
 
 
+    @Test
+    @DisplayName("카탈로그가 비어 있으면 읽기 실패와 같이 보고 플러그인이 없어진 것으로 보지 않는다")
+    void doesNotMarkRemovedWhenCatalogEmpty() {
+        when(connector.readCatalog()).thenReturn(List.of());
+        CurrentUser owner = user(UserRole.MEMBER);
+        Agent agent = agent(owner.id(), AgentVisibility.PRIVATE);
+        bindings.save(ConnectorBinding.pending(agent, readyConnection(owner), "shop", Instant.now()));
+
+        assertThat(capabilities.read(List.of(agent)).get(agent.id()).connectorRemoved()).isFalse();
+    }
+
+
     private ConnectorConnection readyConnection(CurrentUser owner) {
         return readyConnection(owner, SHOP);
     }

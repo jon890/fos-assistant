@@ -83,6 +83,10 @@ public class ConnectorNameLookup implements AgentConnectorNames {
             log.warn("connector catalog unreadable for removed connectors reason={}", ex.getClass().getSimpleName());
             return Set.of();
         }
+        // 빈 카탈로그는 읽기 실패와 같이 본다. 대시보드가 막 떠 목록을 아직 못 읽은 때에 모든 전문 에이전트가 한꺼번에 빠지지 않게 한다.
+        if (listed.isEmpty()) {
+            return Set.of();
+        }
         Set<Long> withListed = new HashSet<>();
         Set<Long> all = new HashSet<>();
         for (BoundConnector binding : bound) {
