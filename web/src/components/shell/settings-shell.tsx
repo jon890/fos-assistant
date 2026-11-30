@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { ArrowLeft, MessageSquare } from "lucide-react";
 import { cn } from "cn";
 import { useMediaQuery } from "@/components/ui/use-media-query";
+import { fetchMemories } from "@/lib/memory-api";
 import { NavPending } from "./nav-pending";
 import { ScreenTransition } from "./screen-transition";
 import { SettingsAccount } from "./settings-account";
@@ -15,6 +16,39 @@ import {
   selectedSettingsHref,
   type SettingsGroup,
 } from "./settings-area";
+
+/**
+ * 「기억」 줄의 검토할 기억 수다. 화면을 옮길 때마다 다시 읽고, 기억 화면이 받아들이거나 거절하면 보내는 사건으로 바꾼다.
+ */
+function MemoryProposalCount() {
+  const pathname = usePathname();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    void fetchMemories()
+      .then((response) => (response.ok ? response.json() : []))
+      .then((memories: { status: string }[]) =>
+        setCount(
+          memories.filter((memory) => memory.status === "PROPOSED").length,
+        ),
+      )
+      .catch(() => setCount(0));
+  }, [pathname]);
+  useEffect(() => {
+    const update = (event: Event) =>
+      setCount((event as CustomEvent<number>).detail);
+    window.addEventListener("memory-proposal-count", update);
+    return () => window.removeEventListener("memory-proposal-count", update);
+  }, []);
+  if (count <= 0) return null;
+  return (
+    <span
+      className="ml-auto rounded-full bg-background px-1.5 py-0.5 text-xs text-foreground"
+      data-testid="memory-proposal-count"
+    >
+      {count}
+    </span>
+  );
+}
 
 function SettingsGroupLinks({
   group,
@@ -52,6 +86,7 @@ function SettingsGroupLinks({
           >
             <link.icon aria-hidden="true" className="size-4 shrink-0" />
             {link.label}
+            {link.href === "/memory" ? <MemoryProposalCount /> : null}
             <NavPending />
           </Link>
         );
