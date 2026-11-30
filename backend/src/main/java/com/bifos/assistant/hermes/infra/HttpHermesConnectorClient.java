@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.infra;
 
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -30,7 +31,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** connector 요청은 비밀값을 포함하므로 원격 오류 본문이나 cause 를 로그와 예외에 남기지 않는다. */
+/**
+ * connector 요청은 비밀값을 포함하므로 원격 오류 본문이나 cause 를 로그와 예외에 남기지 않는다. 실패는 HTTP 상태와 시간 초과, 연결 실패,
+ * 틀린 칸 이름 같은 비밀이 아닌 까닭만 담은 {@link DashboardCallFailed} 다.
+ */
 @Slf4j
 @Component
 public class HttpHermesConnectorClient implements HermesConnectorClient {
@@ -132,12 +136,12 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         if (requiredBoolean(body, "ok")) {
             JsonNode result = body.get("result");
             if (result == null || result.isNull()) {
-                throw new IllegalStateException();
+                throw DashboardCallFailed.malformed("result");
             }
             return CallResult.success(result);
         }
         return CallResult.failure(
-            ConnectorCallError.fromWord(text(body, "error")).orElseThrow(IllegalStateException::new));
+            ConnectorCallError.fromWord(text(body, "error")).orElseThrow(() -> DashboardCallFailed.malformed("error")));
     }
 
 
@@ -151,7 +155,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
             .retrieve()
             .body(JsonNode.class));
         if (!requiredBoolean(body, "ok")) {
-            throw new IllegalStateException();
+            throw DashboardCallFailed.malformed("ok");
         }
     }
 
@@ -277,7 +281,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     /**
      * 설치 요청을 보내고 거절을 안내가 다른 예외로 나눈다. 409 는 본문의 {@code code} 칸만 읽어
      * {@code sandbox_unavailable} 이면 {@link ConnectorSandboxUnavailable}, 그 밖이면 {@link ConnectorInstallConflict} 다.
-     * 401 은 {@link ConnectorProfileRejected} 이고, 그 밖의 실패는 원문 없는 {@link IllegalStateException} 이다.
+     * 401 은 {@link ConnectorProfileRejected} 이고, 그 밖의 실패는 원문 없이 까닭만 담은 {@link DashboardCallFailed} 다.
      */
     private InstallResult refusable(Map<String, Object> request, String profile, String connectorId, boolean enabled) {
         final JsonNode body;
@@ -297,12 +301,12 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
             if (status == HTTP_UNAUTHORIZED) {
                 throw new ConnectorProfileRejected();
             }
-            throw new IllegalStateException();
+            throw DashboardCallFailed.httpStatus(status);
         } catch (RestClientException ex) {
-            throw new IllegalStateException();
+            throw HermesCallFailure.dashboard(ex);
         }
         if (body == null) {
-            throw new IllegalStateException();
+            throw DashboardCallFailed.emptyBody();
         }
         return installResult(body, profile, connectorId, enabled);
     }
@@ -312,7 +316,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         requireText(body, PROFILE, profile);
         requireText(body, PLUGIN, connectorId);
         if (requiredBoolean(body, ENABLED) != enabled) {
-            throw new IllegalStateException();
+            throw DashboardCallFailed.malformed(ENABLED);
         }
         return new InstallResult(
             requiredBoolean(body, RESTART_REQUIRED),
@@ -334,7 +338,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         JsonNode connectors = response.get("connectors");
         requireText(response, PROFILE, profile);
         if (connectors == null || !connectors.isArray()) {
-            throw new IllegalStateException();
+            throw DashboardCallFailed.malformed("connectors");
         }
         JsonNode hook = response.get("policy_hook");
         boolean policyHook = hook != null && hook.isBoolean() && hook.asBoolean();
@@ -344,7 +348,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
             if (connectorId.equals(text(item, PLUGIN))) {
                 String mode = requiredText(item, "mode");
                 if (!MODE_BIND.equals(mode)) {
-                    throw new IllegalStateException();
+                    throw DashboardCallFailed.malformed("mode");
                 }
                 return new ConnectorState(
                     profile,
@@ -375,7 +379,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
             .body(JsonNode.class));
         JsonNode tools = response.get("tools");
         if (tools == null || !tools.isArray()) {
-            throw new IllegalStateException();
+            throw DashboardCallFailed.malformed("tools");
         }
         List<String> names = new ArrayList<>();
         for (JsonNode tool : tools) {
@@ -416,14 +420,19 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
                 return false;
             }
             if (response.getBody() == null) {
-                throw new IllegalStateException();
+                throw DashboardCallFailed.emptyBody();
             }
             JsonNode body = MAPPER.readTree(response.getBody());
             requireText(body, PROFILE, profile);
             requireText(body, "key", key);
             return requiredBoolean(body, RESTART_REQUIRED);
+        } catch (DashboardCallFailed ex) {
+            throw ex;
+        } catch (RestClientException ex) {
+            throw HermesCallFailure.dashboard(ex);
         } catch (RuntimeException ex) {
-            throw new IllegalStateException();
+            // 본문 JSON 을 읽지 못한 것이다. 원문이 섞일 수 있어 cause 를 넘기지 않는다.
+            throw DashboardCallFailed.malformed("body");
         }
     }
 
@@ -437,11 +446,15 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         try {
             JsonNode body = call.get();
             if (body == null) {
-                throw new IllegalStateException();
+                throw DashboardCallFailed.emptyBody();
             }
             return body;
-        } catch (RestClientException | IllegalStateException ex) {
-            throw new IllegalStateException();
+        } catch (DashboardCallFailed ex) {
+            throw ex;
+        } catch (RestClientException ex) {
+            throw HermesCallFailure.dashboard(ex);
+        } catch (IllegalStateException ex) {
+            throw DashboardCallFailed.malformed("body");
         }
     }
 
@@ -449,7 +462,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     private static boolean requiredBoolean(JsonNode node, String field) {
         JsonNode value = node == null ? null : node.get(field);
         if (value == null || !value.isBoolean()) {
-            throw new IllegalStateException();
+            throw DashboardCallFailed.malformed(field);
         }
         return value.asBoolean();
     }
@@ -464,7 +477,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
     private static void requireText(JsonNode node, String field, String expected) {
         if (!expected.equals(text(node, field))) {
-            throw new IllegalStateException();
+            throw DashboardCallFailed.malformed(field);
         }
     }
 
@@ -472,7 +485,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     private static String requiredText(JsonNode node, String field) {
         String value = text(node, field);
         if (value == null) {
-            throw new IllegalStateException();
+            throw DashboardCallFailed.malformed(field);
         }
         return value;
     }

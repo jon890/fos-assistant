@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.infra;
 
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +18,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * 대시보드 plugin 의 {@code POST /api/connectors/<id>/tools} 를 부르고 응답을 읽는다(ADR-20261101 / plugin-without-assistant-json).
  *
- * <p>응답 모양이 틀리거나 호출이 실패하면 원문 없는 {@link IllegalStateException} 이다. 값이 실린 요청이라 원격 오류 본문을 남기지 않는다.
+ * <p>응답 모양이 틀리거나 호출이 실패하면 원문 없이 까닭만 담은 {@link DashboardCallFailed} 다. 값이 실린 요청이라 원격 오류 본문을 남기지 않는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class HttpHermesConnectorToolList {
@@ -48,7 +49,7 @@ final class HttpHermesConnectorToolList {
                 .retrieve()
                 .body(JsonNode.class);
         } catch (RestClientException ex) {
-            throw new IllegalStateException();
+            throw HermesCallFailure.dashboard(ex);
         }
         return read(body);
     }
@@ -58,17 +59,17 @@ final class HttpHermesConnectorToolList {
     static ConnectorToolListing read(JsonNode body) {
         JsonNode ok = body == null ? null : body.get("ok");
         if (ok == null || !ok.isBoolean()) {
-            throw new IllegalStateException();
+            throw DashboardCallFailed.malformed("ok");
         }
         if (!ok.booleanValue()) {
             JsonNode error = body.get("error");
             return ConnectorToolListing.failure(ConnectorCallError
                 .fromWord(error != null && error.isString() ? error.asString() : "")
-                .orElseThrow(IllegalStateException::new));
+                .orElseThrow(() -> DashboardCallFailed.malformed("error")));
         }
         JsonNode tools = body.get("tools");
         if (tools == null || !tools.isArray() || tools.size() > MAX_TOOLS) {
-            throw new IllegalStateException();
+            throw DashboardCallFailed.malformed("tools");
         }
         Map<String, Boolean> listed = new LinkedHashMap<>();
         for (JsonNode tool : tools) {
@@ -77,11 +78,11 @@ final class HttpHermesConnectorToolList {
             if (name == null || !name.isString() || name.asString().isEmpty()
                 || name.asString().length() > MAX_NAME_LENGTH || readOnly == null || !readOnly.isBoolean()
                 || listed.put(name.asString(), readOnly.booleanValue()) != null) {
-                throw new IllegalStateException();
+                throw DashboardCallFailed.malformed("tools");
             }
         }
         if (storedBytes(listed) > MAX_STORED_BYTES) {
-            throw new IllegalStateException();
+            throw DashboardCallFailed.malformed("listed_tools");
         }
         return ConnectorToolListing.success(listed);
     }
