@@ -41,3 +41,14 @@ test("오류 상태의 빈 본문이나 code 가 없는 JSON 은 기본 코드�
   assert.deepEqual(readControlPlaneResult(500, ""), fallback);
   assert.deepEqual(readControlPlaneResult(500, JSON.stringify({ error: "boom" })), fallback);
 });
+
+test("본문을 JSON 으로 읽지 못했을 때만 읽기 실패를 한 번 알린다", () => {
+  let unreadable = 0;
+  const onUnreadable = () => {
+    unreadable += 1;
+  };
+  readControlPlaneResult(200, HTML, onUnreadable);
+  readControlPlaneResult(200, JSON.stringify({ id: 1 }), onUnreadable);
+  readControlPlaneResult(500, "", onUnreadable);
+  assert.equal(unreadable, 1);
+});

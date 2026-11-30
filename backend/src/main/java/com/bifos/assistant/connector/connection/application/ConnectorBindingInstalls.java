@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
 import com.bifos.assistant.browser.application.BrowserGatewayTokens;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
@@ -251,8 +252,11 @@ public class ConnectorBindingInstalls {
     }
 
 
-    /** 실패한 단계와 커넥터 번호와 예외 종류만 남긴다. 예외 메시지와 원격 응답에는 칸 값이 섞일 수 있어 적지 않는다. */
+    /**
+     * 실패한 단계와 커넥터 번호와 예외 종류만 남긴다. 예외 메시지와 원격 응답에는 칸 값이 섞일 수 있어 적지 않는다. 대시보드 호출 실패는
+     * 비밀이 아닌 까닭(HTTP 상태, 시간 초과, 연결 실패, 틀린 칸 이름)을 함께 남긴다.
+     */
     static void warn(String step, String connectorId, RuntimeException ex) {
-        log.warn("connector {} failed at {}: {}", connectorId, step, ex.getClass().getSimpleName());
+        log.warn("connector {} failed at {}: {}", connectorId, step, DashboardCallFailed.describe(ex));
     }
 }
