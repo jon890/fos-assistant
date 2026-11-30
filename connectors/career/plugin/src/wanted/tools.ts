@@ -109,9 +109,10 @@ type ReadResult = ReadOk | { status: "LOGIN" | "NOT_FOUND" } | ApiError;
 
 /**
  * 원티드 API 를 읽은 결과의 진단 줄. 실패한 API 의 상태 숫자와, 읽기를 이어 간 AI 활용 경험 API 의 실패 까닭만 남긴다.
- * 이력서 내용과 화면 글자는 넣지 않는다.
+ * 이력서 내용과 화면 글자는 넣지 않는다. 갱신은 저장을 확인하며 이력서를 여러 번 읽으므로,
+ * 이어 간 AI 실패 줄은 `aiNoted` 로 도구 호출 한 번에 한 번만 남겨 대시보드가 옮기는 끝 50줄을 채우지 않게 한다.
  */
-function noteApi(tool: string, stage: PageStage, result: unknown): void {
+function noteApi(tool: string, stage: PageStage, result: unknown, aiNoted?: { done: boolean }): void {
   if (!result || typeof result !== "object") return;
   const value = result as { status?: unknown; http?: unknown; reason?: unknown; aiError?: unknown };
   if (value.status === "ERROR")
@@ -120,8 +121,10 @@ function noteApi(tool: string, stage: PageStage, result: unknown): void {
       status: typeof value.http === "number" ? String(value.http) : undefined,
       reason: typeof value.reason === "string" ? value.reason : undefined,
     });
-  else if (value.status === "OK" && typeof value.aiError === "string")
+  else if (value.status === "OK" && typeof value.aiError === "string" && !aiNoted?.done) {
+    if (aiNoted) aiNoted.done = true;
     logDiagnostic(tool, { stage: "ai_api", reason: value.aiError });
+  }
 }
 
 export class WantedTools {
@@ -129,6 +132,8 @@ export class WantedTools {
   private leftTab: string | undefined;
   /** 진행 중인 쓰기의 마감이다. 화면 단계는 이 시각을 넘겨 기다리지 않는다. 읽기에는 없다. */
   private deadline: number | undefined;
+  /** 이번 도구 호출에서 AI 활용 경험 API 의 실패 줄을 남겼는지. 공개 도구가 시작할 때 새로 만든다. */
+  private aiNoted = { done: false };
 
   constructor(
     private readonly browser: BrowserLink | undefined,
@@ -137,6 +142,7 @@ export class WantedTools {
   ) {}
 
   async getResume(args: GetWantedResumeArgs): Promise<unknown> {
+    this.aiNoted = { done: false };
     const browser = this.requireBrowser();
     await this.closeLeftTab(browser);
     let tab: { tabId: string; session: CdpSession };
@@ -210,6 +216,7 @@ export class WantedTools {
   }
 
   async updateResume(args: UpdateWantedResumeArgs): Promise<unknown> {
+    this.aiNoted = { done: false };
     const browser = this.requireBrowser();
     const start = this.now();
     this.deadline = start + this.timing.deadlineMs;
@@ -318,7 +325,7 @@ export class WantedTools {
 
   private async readServer(session: CdpSession, resumeKey: string, tool: string): Promise<ReadResult> {
     const read = await this.value<ReadResult>(session, readResumeScript(resumeKey));
-    noteApi(tool, "resume_api", read);
+    noteApi(tool, "resume_api", read, this.aiNoted);
     if (!read || typeof read !== "object" || typeof read.status !== "string") throw pageChanged("resume_api");
     if (read.status === "OK" && (!read.resume || typeof read.resume !== "object")) throw pageChanged("resume_api");
     return read;

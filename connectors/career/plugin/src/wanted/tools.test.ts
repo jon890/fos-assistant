@@ -13,6 +13,10 @@ type Scenario = {
   state?: (url: string) => string;
   resumes?: { resumeKey: string; title: string; updatedAt: string }[];
   listStatus?: "LOGIN" | "ERROR";
+  /** 탭 안 API 가 실패했을 때 돌려주는 상태 숫자와, 이어 간 AI 활용 경험 API 의 실패 까닭이다. */
+  listHttp?: number;
+  readHttp?: number;
+  aiError?: string;
   readResume?: (call: number) => "LOGIN" | "NOT_FOUND" | "ERROR" | undefined;
   pageValue?: (target: { kind: string; projectTitle?: string }) => unknown;
   setText?: (call: number) => string | undefined;
@@ -91,14 +95,18 @@ class World {
       return url.endsWith("/cv/list") ? "LIST" : "EDIT";
     }
     if (expression.includes("/api/chaos/resumes/v1?")) {
-      if (this.scenario.listStatus) return { status: this.scenario.listStatus };
+      if (this.scenario.listStatus)
+        return { status: this.scenario.listStatus, ...(this.scenario.listHttp ? { http: this.scenario.listHttp } : {}) };
       return { status: "OK", resumes: this.scenario.resumes ?? [{ resumeKey: "KEY=1", title: "기본 이력서", updatedAt: "2026.10.01" }] };
     }
     if (expression.includes("/api/chaos/resumes/v2/")) {
       this.reads++;
       this.clock += this.scenario.tick ?? 0;
       const status = this.scenario.readResume?.(this.reads);
-      return status ? { status } : { status: "OK", resume: this.api(), ai: [] };
+      if (status) return { status, ...(status === "ERROR" && this.scenario.readHttp ? { http: this.scenario.readHttp } : {}) };
+      return this.scenario.aiError
+        ? { status: "OK", resume: this.api(), ai: null, aiError: this.scenario.aiError }
+        : { status: "OK", resume: this.api(), ai: [] };
     }
     if (expression.includes("periodText(b[0])")) {
       const titles = json(/return (\[.*?\])\.map/s) as string[];
@@ -478,4 +486,55 @@ test("요청한 이력서의 화면만 연다", async () => {
   const world = new World();
   await tools(world).getResume({ resumeKey: "B" });
   expect(new Set(world.urls)).toEqual(new Set(["https://www.wanted.co.kr/cv/B"]));
+});
+
+/** 진단 줄을 잡는다. 원티드 API 의 실패 상태와 AI 활용 경험 API 의 실패 까닭만 남는지 본다. */
+async function careerDiagnostics(work: () => Promise<unknown>) {
+  const written: string[] = [];
+  const original = process.stderr.write;
+  process.stderr.write = ((chunk: unknown) => {
+    written.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    await work().catch(() => undefined);
+  } finally {
+    process.stderr.write = original;
+  }
+  return written
+    .join("")
+    .split("\n")
+    .filter((line) => line.includes("career_diagnostic"))
+    .map((line) => JSON.parse(line).career_diagnostic);
+}
+
+test("목록 API 가 500 이면 list_api 단계와 상태를 진단 줄로 남긴다", async () => {
+  const entries = await careerDiagnostics(() =>
+    tools(new World({ listStatus: "ERROR", listHttp: 500 })).getResume({}),
+  );
+  expect(entries).toEqual([{ tool: "get_wanted_resume", stage: "list_api", status: "500" }]);
+});
+
+test("이력서 API 가 503 이면 resume_api 단계와 상태를 진단 줄로 남긴다", async () => {
+  const entries = await careerDiagnostics(() =>
+    tools(new World({ readResume: () => "ERROR", readHttp: 503 })).getResume({ resumeKey: "KEY=1" }),
+  );
+  expect(entries).toEqual([{ tool: "get_wanted_resume", stage: "resume_api", status: "503" }]);
+});
+
+test("AI 활용 경험 API 가 실패해도 읽기를 이어 가고 ai_api 까닭을 한 번 남긴다", async () => {
+  const entries = await careerDiagnostics(() =>
+    tools(new World({ aiError: "http_404" })).getResume({ resumeKey: "KEY=1" }),
+  );
+  expect(entries).toEqual([{ tool: "get_wanted_resume", stage: "ai_api", reason: "http_404" }]);
+});
+
+test("갱신이 이력서를 여러 번 읽어도 AI 활용 경험 API 실패 줄은 호출 한 번에 한 번이다", async () => {
+  const entries = await careerDiagnostics(() =>
+    run(new World({ aiError: "fetch" }), [
+      change("about", "새 소개", fingerprint("백엔드 개발자입니다.")),
+      change("project:0:0:description", "- 새 설명", fingerprint("- 주문을 나눴다")),
+    ]),
+  );
+  expect(entries).toEqual([{ tool: "update_wanted_resume", stage: "ai_api", reason: "fetch" }]);
 });
