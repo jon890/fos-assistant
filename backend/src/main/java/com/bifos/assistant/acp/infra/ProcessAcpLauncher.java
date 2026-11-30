@@ -46,7 +46,7 @@ public class ProcessAcpLauncher implements AcpLauncher {
             return new AcpTransport(process.getInputStream(), process.getOutputStream(), () -> {
                 stopped.set(true);
                 process.destroyForcibly();
-            });
+            }, process::destroyForcibly);
         } catch (IOException ex) {
             throw new AcpException("could not start the runtime process", ex);
         }

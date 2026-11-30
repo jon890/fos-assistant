@@ -11,6 +11,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 실제 자식 프로세스를 띄워 표준 오류를 읽고 종료를 로그에 남기는지 본다. */
 class ProcessAcpLauncherTest {
@@ -54,6 +56,36 @@ class ProcessAcpLauncherTest {
             "ACP 런타임 프로세스가 스스로 끝났다 unit=user-1 exitCode=3 stderrLines=2");
         assertThat(logs.messages(Level.DEBUG)).anyMatch(line -> line.endsWith("stderrTail=boom\nagain"));
         transport.destroy().run();
+    }
+
+
+    @Test
+    @DisplayName("연결을 읽던 중 런타임이 스스로 끝나면 연결이 닫히며 프로세스를 치워도 WARN 으로 남긴다")
+    void warnsWhenProcessExitsWhileConnected() throws Exception {
+        AcpTransport transport = new ProcessAcpLauncher(tasks).launch(launch("echo boom >&2; exit 4"), "user-1");
+        AcpConnection connection = new AcpConnection(transport, JsonMapper.builder().build(), new AcpListener() {
+            @Override
+            public void onNotification(String method, JsonNode params) {
+            }
+
+
+            @Override
+            public JsonNode onRequest(String method, JsonNode params) {
+                return null;
+            }
+
+
+            @Override
+            public void onClosed() {
+            }
+        });
+
+        connection.readLoop();
+        joinWatchers();
+
+        assertThat(logs.at(Level.INFO)).isEmpty();
+        assertThat(logs.messages(Level.WARN)).containsExactly(
+            "ACP 런타임 프로세스가 스스로 끝났다 unit=user-1 exitCode=4 stderrLines=1");
     }
 
 

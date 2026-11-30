@@ -88,17 +88,24 @@ final class AcpConnection {
         } catch (RuntimeException ex) {
             // 받은 메시지를 처리하다 난 우리 쪽 오류다. 메시지에 런타임이 보낸 내용이 섞일 수 있어 위치만 남긴다
             log.warn("ACP 메시지를 처리하다 읽기를 멈췄다 pending={} cause={}", pending.size(), AcpFailures.summary(ex));
-        } finally {
             close();
+        } finally {
+            close(transport.ended());
         }
     }
 
 
+    /** 우리가 연결을 닫는다. 프로세스도 끝낸다. */
     void close() {
+        close(transport.destroy());
+    }
+
+
+    private void close(Runnable stopProcess) {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        transport.destroy().run();
+        stopProcess.run();
         AcpException gone = new AcpException(null, "the runtime connection is closed");
         pending.values().forEach(future -> future.completeExceptionally(gone));
         pending.clear();
@@ -177,7 +184,8 @@ final class AcpConnection {
             return true;
         } catch (IOException | RuntimeException ex) {
             log.warn("ACP 연결에 쓰지 못했다 method={} cause={}", frame.path("method").asString(""), AcpFailures.summary(ex));
-            close();
+            // 런타임이 입력을 닫았거나 프로세스가 끝났다. 우리가 끝낸 것으로 기록하지 않는다
+            close(transport.ended());
             return false;
         }
     }
