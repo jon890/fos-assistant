@@ -23,7 +23,7 @@
 | REQ14 | PR2 와 PR3. 설정 값 `assistant.browser.saved-login-enabled` 를 저장(PR2)과 다시 로그인(PR3)이 함께 본다. 꺼도 줄은 그대로다 |
 | REQ15 | PR2. 기록은 `browser_saved_login.history` 칸의 JSON 이다. 값을 지워도 줄과 기록은 남는다. 막은 꺼내기는 새 알림 종류로 주인에게 알린다(「PR2 사용 기록」, 「PR3 꺼내기 전 확인」) |
 | REQ16 | PR4 이후. 이 설계는 경계만 둔다(「PR4 의 경계」) |
-| REQ17 | PR5. 스펙의 Q17 부터 Q19 가 열려 있어 권장안을 기준으로 경계와 흐름만 둔다. 플러그인이 넘기기 `need: connection`(탭 없음)을 내면 대화 흐름의 연결 카드가 뜨고, 카드는 지금 단추 연결(OAuth)이나 지금 연결 등록 API 로 저장한다(「PR5 연결 칸을 대화에서 받기」) |
+| REQ17 | PR5. PR3 뒤, PR4 보다 먼저 낸다(스펙 DECISION47). 카드는 단추 우선이고(스펙 DECISION45), 저장 뒤에는 정해 둔 글을 다음 메시지로 보내 잇는다(스펙 DECISION46). 플러그인이 넘기기 `need: connection`(탭 없음)을 내면 대화 흐름의 연결 카드가 뜨고, 카드는 지금 단추 연결(OAuth)이나 지금 연결 등록 API 로 저장한다(「PR5 연결 칸을 대화에서 받기」) |
 
 ## 책임과 경계
 
@@ -262,7 +262,7 @@ Hermes 는 hook 이 돈 뒤 플러그인 도구의 결과 글을 `<untrusted_too
 
 ### PR5 연결 칸을 대화에서 받기
 
-스펙 REQ17 이다. 사용자 의견(2026-11-30)에서 나왔고 스펙의 Q17 부터 Q19 가 답을 기다린다. 아래는 권장안 기준이고, 답이 다르면 이 절만 고친다.
+스펙 REQ17 이다. 사용자 의견(2026-11-30)에서 나왔다. 카드에 보일 것은 스펙 DECISION45(단추 우선), 잇는 방법은 DECISION46(다음 메시지로 잇기), PR 순서는 DECISION47(PR3 뒤, PR4 보다 먼저)이다.
 오늘의 막힘은 커리어 플러그인의 GitHub 프로필 갱신이 「GitHub token 이 비어 있다」 로 멈춰, 사람이 GitHub 설정 화면에서 token 을 만들어 「외부 서비스 연결」 에 붙여 넣은 것이다. GitHub 단추 연결은 이미 있다([플러그인 OAuth 연결](../connector-oauth.md)). 막힌 것은 그 길이 대화 밖에 있다는 것이다.
 
 **신호.** 플러그인이 연결 칸이 비었거나 서비스가 그 값을 거절해 멈추면 지금 넘기기 결과 모양에 `need: "connection"` 을 담아 낸다. 탭은 없다(지금 `human_browser` 처럼 fos-ctx 의 탭 없는 단계에 더한다). 어느 칸이 필요한지는 플러그인이 말하지 않고, Control Plane 이 그 플러그인의 선언(`assistant.json` 의 칸과 `secret`, `oauth`)과 그 사용자의 연결 상태로 정한다. 그래서 서명할 글과 hook 은 지금 그대로다.
@@ -276,7 +276,7 @@ Hermes 는 hook 이 돈 뒤 플러그인 도구의 결과 글을 `<untrusted_too
 | 그 밖 | 선언한 칸마다 입력 칸. `secret` 칸은 가린다. 「만드는 방법」 은 선언에 새 칸(칸마다 만드는 화면 주소와 고를 권한의 짧은 글, 예: GitHub fine-grained token 의 저장소와 권한)을 더해 보인다. 저장은 지금 연결 등록 API(`ConnectorConnectionController`)의 같은 검사와 같은 저장 경로다 |
 
 - 넣은 값은 웹의 서버 라우트에서 지금 연결 등록과 같은 길로만 가고, 대화 메시지, 모델, 실행 기록, 넘기기 줄에 남지 않는다. 대화 입력창에 붙여 넣은 token 은 이 길이 아니므로 공통 실행 지침이 「연결 값은 대화에 쓰지 말고 카드에 넣어 달라」 고 안내한다
-- 저장이 끝나면(등록 확인 통과) 웹이 지금 닫기 API 를 `done` 으로 불러 정해 둔 글을 다음 메시지로 보낸다(Q18 의 권장). 같은 실행 안에서 잇지 않는 것은 저장이 붙은 바인딩을 다시 설치해 그 플러그인 서버가 껐다 켜지고, 단추 연결은 사람이 서비스 화면을 다녀오기 때문이다
+- 저장이 끝나면(등록 확인 통과) 웹이 지금 닫기 API 를 `done` 으로 불러 정해 둔 글을 다음 메시지로 보낸다(스펙 DECISION46). 같은 실행 안에서 잇지 않는 것은 저장이 붙은 바인딩을 다시 설치해 그 플러그인 서버가 껐다 켜지고, 단추 연결은 사람이 서비스 화면을 다녀오기 때문이다
 - 확인이 실패하면 카드에 지금 연결 화면과 같은 오류 문구를 보이고 칸을 다시 받는다
 
 **버린 길.** 비서가 그 서비스의 비밀번호로 로그인해 token 을 대신 만드는 길은 두지 않는다(설계 DECISION22).
@@ -354,4 +354,5 @@ Hermes 는 hook 이 돈 뒤 플러그인 도구의 결과 글을 `<untrusted_too
 | --- | --- | --- | --- |
 | 설계 DECISION5, DECISION8, DECISION9, DECISION20 과 스펙 DECISION1, DECISION4, DECISION6, DECISION29, DECISION34, DECISION37 | architecture | PR2 에서 루트 `docs/adr/` 에 새 ADR 을 쓴다. 사용자 비밀번호를 데이터베이스에 암호문으로 두고 Control Plane 만 새로 연 로그인 탭의 칸에 넣으며 꺼낼 때마다 기록하는 결정이다 | 이 문서의 「PR1 로그인 탭과 잠금」, 「PR2 저장 표」, 「PR2 사용 기록」 |
 | 설계 DECISION10 | architecture | PR3 에서 [ADR-20261111 / connector-handoff](../../adr/ADR-20261111-connector-handoff.md) 의 알리는 곳 행에 대체된 부분을 적는다 | 이 문서의 「PR3 같은 실행 안에서 잇기」 |
+| 스펙 DECISION45, DECISION46 | architecture | PR5 에서 [ADR-20261111 / connector-handoff](../../adr/ADR-20261111-connector-handoff.md) 의 결과 모양 행에 탭 없는 `connection` 을 더한다 | 이 문서의 「PR5 연결 칸을 대화에서 받기」 |
 | 설계 DECISION1~DECISION4, DECISION6, DECISION7, DECISION11~DECISION19, DECISION21, DECISION22 | architecture | 필요 없음. 지금 모듈과 넘기기 계약 안의 배치와 값이다 | 이 문서의 각 절 |
