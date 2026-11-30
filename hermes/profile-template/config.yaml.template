@@ -86,13 +86,15 @@ agent:
 #   keyless_rescue: when a keyed call fails (rate limit 429 included), serve that one call from the
 #   keyless free tier. The next call tries the keyed backend again.
 #   extract_timeout: seconds one web_extract dispatch may take (Hermes default 120). A slow page
-#   then fails fast and the agent reads another source instead of stalling the answer. It caps the
+#   then fails within 45 seconds and the agent reads another source instead of stalling the answer
+#   for two minutes. 20 seconds was too short: over 7 days, 6 of 23 failed web_extract calls were
+#   that timeout (2026-11-30). It caps the
 #   first backend only: with a keyed backend, a timed-out call goes on to the keyless retry above,
 #   which has no cap of its own. Without a key the keyless tier is the first backend, so the cap
 #   covers the whole call.
 web:
   keyless_rescue: true
-  extract_timeout: 20
+  extract_timeout: 45
 
 # Memory lives in the Control Plane database, which injects what the caller may see as
 # per-run instructions. See ADR-003 in the fos-assistant repository.
