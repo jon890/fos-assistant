@@ -103,6 +103,22 @@ export const CATALOG = {
 export const PRODUCT_OPTION_BUTTON = 'button[aria-haspopup="listbox"]';
 
 /**
+ * 상품 화면에 그려진 옵션 드롭다운(2026-11-29 브랜드스토어 PC 화면 실측, 구조만). 상태에 옵션 칸(`optionCombinations`,
+ * `optionStandards` 값)이 없고 화면 요소에만 있는 상품이다. 드롭다운은 `a[role=button][aria-haspopup=listbox]` 이고, 같은 묶음
+ * 안에 값 목록 `a[role=option]` 이 처음부터 들어 있다(열지 않아도 있다). 필수 옵션과 추가 옵션은 `data-shp-area-id` 로 나뉜다.
+ * 화면에 같은 묶음이 두 벌(본문과 떠 있는 구매 영역) 있어 이름과 값이 같은 묶음은 한 번만 센다.
+ * 값 글 끝의 「(+12,900원)」 이 추가 금액이다. 추가 금액 표시가 없는 값은 0 원으로 본다(추가 옵션 값은 모두 표시가 있었다).
+ */
+export const SCREEN_OPTIONS = {
+  /** 필수 옵션 드롭다운의 `data-shp-area-id`. 제목 글은 「옵션 선택 (필수)」 였다. */
+  requiredArea: "optselect",
+  /** 추가 옵션 드롭다운의 `data-shp-area-id`. 제목 글은 「추가 옵션」 이었다. 주문서 준비는 고르지 않는다. */
+  supplementArea: "addedoptselect",
+  button: '[role="button"][aria-haspopup="listbox"]',
+  option: '[role="option"]',
+};
+
+/**
  * 상품 구매 층. 상품 화면의 「구매하기」 를 누르면 같은 화면에 뜨고 옵션·수량과 「장바구니」, 「바로구매」, 「닫기」 가 있다(2026-11-13 실측).
  * 단추는 글이 정확히 같은 보이는 것만 고른다.
  *
