@@ -12,7 +12,7 @@
 # 조사 뒤 로그 정리: rm -r -- "<출력한 원본 로그의 상위 폴더>". 자동으로 만료하지 않는다.
 #
 # 사용법: scripts/dev/check-local.sh [--fast | --skip-browser] [브라우저 spec ...]
-# --fast 는 Draft PR 을 열기 전에 쓴다. 몇 분 안에 끝나는 단계만 돈다.
+# --fast 는 PR 을 열기 전에 쓴다. 몇 분 안에 끝나는 단계만 돈다.
 #   공개 정보, PR 크기, 파일 길이, 마이그레이션 버전과 새 SQL 의 COMMENT, 웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/ 의 단위 테스트, 품질(컴파일과 구조 규칙, 포맷) 검사다.
 #   추적하지 않는 Markdown 파일이 있으면 경고하고 계속한다. 일부 문서 검사는 추적 파일만 보므로 stage 한 뒤 다시 확인한다.
 #   공개 정보 검사는 push 하면 되돌릴 수 없으므로 빼지 않고 맨 앞에 둔다.
@@ -20,7 +20,7 @@
 #   SQL·Java 마이그레이션이나 purge fixture 가 바뀌면 PurgeClassificationTest 만 추가로 돌린다.
 #   origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 추적하지 않은 파일도 포함한다.
 #   비교 기준이 없으면 분류 검사를 돌린다. 바뀐 것이 없으면 건너뛴다.
-#   나머지 backend 테스트, MySQL, 웹 빌드, 브라우저, e2e, 커넥터, Hermes 는 Draft CI 가 확인한다.
+#   나머지 backend 테스트, MySQL, 웹 빌드, 브라우저, e2e, 커넥터, Hermes 는 PR CI 가 확인한다.
 #   금융 대역을 실행하지 않는 --fast 에서는 tossinvest 의존성을 설치하지 않는다.
 # 전체 검사는 tossinvest 의존성을 설치하기 전에 로컬 bun 버전을 CI 의 `bun-version` 과 비교해 다르면 알린다(멈추지 않는다).
 # 인자는 브라우저 검사에만 넘긴다. 인자가 없으면 브라우저 검사 전체를 돌린다.
@@ -179,7 +179,7 @@ if [ "${fast}" = true ]; then
     echo "나머지 빠른 검사를 통과했다. PR 크기 단계가 실패했다." >&2
     exit "${pr_size_status}"
   fi
-  echo "빠른 검사를 모두 통과했다. 나머지는 Draft CI 가 확인한다."
+  echo "빠른 검사를 모두 통과했다. 나머지는 PR CI 가 확인한다."
   exit 0
 fi
 if [ "$#" -gt 0 ]; then
