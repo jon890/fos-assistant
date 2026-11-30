@@ -138,7 +138,8 @@ export function ConversationSessionView({
             agentName={currentAgent?.name}
             progress={todo.progress}
             entry={todo.entry}
-            hideOnMobile={room}
+            // 목적을 알기 전에는 휴대폰에서 숨긴다. 기본 대화로 밝혀지면 위 막대가 같은 단추를 그려, 보이던 단추가 숨는 일이 없다.
+            hideOnMobile={room || currentConversation === undefined}
           />
         )}
         {/* 휴대폰의 기본 대화는 머리 줄 대신 위 막대가 이름 아래 한 줄과 「할 일」 단추를 보인다. */}
