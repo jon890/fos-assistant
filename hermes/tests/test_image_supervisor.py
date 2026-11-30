@@ -80,13 +80,16 @@ class ImageSupervisorTest(unittest.TestCase):
             metadata, body = self.module.supervise(url, "fake-token", {}, time.monotonic() + 3, lambda: self.fail("old CP JPEG/PNG must not require validate"))
             self.assertEqual(metadata["mime"], "image/png")
             self.assertEqual(body, png)
-            for mime, length, body in [("image/png", len(png) + 1, png),
-                                       ("image/png", 10 * 1024 * 1024 + 1, b""),
-                                       ("image/gif", 20 * 1024 * 1024 + 1, b""),
-                                       ("image/png", 3, b"bad"), ("text/plain", 3, b"bad")]:
+            # helper 는 멈춘 단계를 `stage` 로 알린다. 원격 응답 글은 싣지 않는다.
+            for mime, length, body, stage in [
+                    ("image/png", len(png) + 1, png, "inspect_helper_length_mismatch"),
+                    ("image/png", 10 * 1024 * 1024 + 1, b"", "inspect_helper_bad_length"),
+                    ("image/gif", 20 * 1024 * 1024 + 1, b"", "inspect_helper_bad_length"),
+                    ("image/png", 3, b"bad", "inspect_helper_bad_magic"),
+                    ("text/plain", 3, b"bad", "inspect_helper_bad_mime")]:
                 Handler.mime, Handler.length, Handler.body = mime, length, body
                 metadata, result = self.module.supervise(url, "fake-token", {}, time.monotonic() + 3, lambda: None)
-                self.assertEqual(metadata["code"], "original_unavailable")
+                self.assertEqual(metadata, {"code": "original_unavailable", "stage": stage})
                 self.assertEqual(result, b"")
             Handler.mime, Handler.body, Handler.length = "image/gif", gif.getvalue(), len(gif.getvalue())
             metadata, result = self.module.supervise(url, "fake-token", {}, time.monotonic() + 3, lambda: None)
@@ -94,7 +97,7 @@ class ImageSupervisorTest(unittest.TestCase):
                 self.assertTrue(metadata["first_frame"])
                 self.assertTrue(result.startswith(b"\x89PNG"))
             else:
-                self.assertEqual(metadata["code"], "original_unavailable")
+                self.assertEqual(metadata, {"code": "original_unavailable", "stage": "inspect_helper_limit_unavailable"})
             if sys.platform == "linux":
                 for format, mime in [("JPEG", "image/jpeg"), ("PNG", "image/png"),
                                      ("GIF", "image/gif"), ("WEBP", "image/webp")]:
@@ -112,6 +115,46 @@ class ImageSupervisorTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join()
+
+    def test_http_failure_names_the_status_and_limit_keeps_region_required(self):
+        """CP 가 실패로 답하면 helper 가 상태 숫자를 단계로 알리고, 영역 한도 거절은 그대로 영역 요청이다."""
+        class Handler(BaseHTTPRequestHandler):
+            status, body = 503, b'{"code": "ATTACHMENT_INSPECTION_FAILED", "message": "synthetic-cause"}'
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(self.status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(self.body)))
+                self.end_headers()
+                self.wfile.write(self.body)
+            def log_message(self, *args):
+                pass
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = "http://127.0.0.1:" + str(server.server_port)
+            metadata, _ = self.module.supervise(url, "fake-token", {}, time.monotonic() + 3, lambda: None)
+            self.assertEqual(metadata, {"code": "original_unavailable", "stage": "inspect_helper_http_503"})
+            Handler.status, Handler.body = 422, b'{"code": "ATTACHMENT_INSPECTION_LIMIT"}'
+            metadata, _ = self.module.supervise(url, "fake-token", {}, time.monotonic() + 3, lambda: None)
+            self.assertEqual(metadata, {"code": "region_required"})
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+    def test_helper_exit_without_output_names_the_exit_code(self):
+        """helper 가 결과 없이 끝나면 stderr 대신 종료 코드를 단계로 남긴다."""
+        def start_exiting(args, **kwargs):
+            process = self.real_popen([sys.executable, "-c", "import sys; sys.stdin.read(); sys.exit(3)"], **kwargs)
+            self.created.append(process)
+            return process
+        with patch.object(self.module.subprocess, "Popen", side_effect=start_exiting):
+            with self.assertRaises(ValueError) as raised:
+                self.module.supervise("http://example.test", "fake-token", {}, time.monotonic() + 3, lambda: None)
+        self.assertEqual(raised.exception.stage, "inspect_helper_exit_3")
+        self.assert_reaped()
 
     @unittest.skipUnless(sys.platform == "linux", "Linux의 실제 주소 공간·부모 종료 계약이다")
     def test_memory_limit_applies_and_parent_death_kills_helper(self):

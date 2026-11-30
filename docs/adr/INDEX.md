@@ -145,6 +145,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md) | 에이전트는 Control Plane 내장 도구로 요청자의 「내 브라우저」 를 쓰고, 바꾸는 동작은 먼저 살펴보기에서도 승인 카드로만 한다 | backend, frontend | Accepted. ADR-080 의 읽기 경계와 ADR-082 의 쓰기 설정에 브라우저 예외를 둔다. [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 가 미룬 범용 브라우저 길을 정한다 |
 | [ADR-20261129 / plugin-safety-boundary](ADR-20261129-plugin-safety-boundary.md) | 사이트 화면 탐색은 범용 「내 브라우저」 조작이 맡고, 플러그인 코드는 틀리면 안 되는 안전 경계만 맡는다 | backend, hermes | Accepted |
 | [ADR-20261130 / morning-briefing](ADR-20261130-morning-briefing.md) | 아침 브리핑은 기본으로 켜고 기본 대화에서 도는 살펴보기 계기 하나로 둔다 | backend, frontend | Accepted. 아직 구현하지 않았다. ADR-072 의 알리지 않음과 ADR-085 의 매일 깨우기 기본 꺼짐에 브리핑 예외를 둔다 |
+| [ADR-20261130 / plugin-routines](ADR-20261130-plugin-routines.md) | 플러그인이 정기 작업과 브리핑 줄 도구를 선언하면 Control Plane 이 서비스를 모른 채 작업을 만들고 그 줄을 브리핑에 꼭 넣는다 | backend, hermes | Accepted. 아직 구현하지 않았다 |
 | [ADR-20261130 / room-results](ADR-20261130-room-results.md) | 사람이 없을 때 생긴 결과와 확인할 일은 기본 대화 하나에 모은다 | backend, frontend | Accepted. ADR-078 을 대체한다. 예약 작업의 자리와 옮긴 줄, 알림 줄을 구현했다. 할 일 카드와 옆 패널의 두 절, 대화를 하나로 좁히는 일은 아직이다. ADR-085 의 보고 카드는 기본 대화의 옮긴 줄이 대신한다 |
 
 ## 보관
