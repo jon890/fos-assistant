@@ -20,7 +20,8 @@ export const feedSourceAdapter: ReadingSourceAdapter = {
       source.feedUrl,
       context.cacheDir,
       context.cacheTtlHours,
-      context.timeoutMs
+      context.timeoutMs,
+      context.onFailure
     );
     return entries
       .map((entry) => {

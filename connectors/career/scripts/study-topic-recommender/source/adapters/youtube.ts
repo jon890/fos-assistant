@@ -1,4 +1,4 @@
-import type { CollectedReading, ReadingSourceAdapter } from "./types.js";
+import { failureWord, type CollectedReading, type ReadingSourceAdapter } from "./types.js";
 import { feedSourceAdapter } from "./feed.js";
 
 type JsonObject = Record<string, unknown>;
@@ -157,8 +157,9 @@ export const youtubeSourceAdapter: ReadingSourceAdapter = {
       try {
         const feedItems = await feedSourceAdapter.collect(source, context);
         if (feedItems.length > 0) return feedItems;
-      } catch {
+      } catch (error) {
         // 공개 채널 페이지 fallback은 Atom feed 장애 때만 사용한다.
+        context.onFailure?.(failureWord("youtube_feed", error));
       }
     }
     const url = source.url ? channelVideosUrl(source.url) : null;
@@ -168,9 +169,13 @@ export const youtubeSourceAdapter: ReadingSourceAdapter = {
         headers: { "User-Agent": "Mozilla/5.0 career-os-morning/1.0" },
         signal: AbortSignal.timeout(context.timeoutMs),
       });
-      if (!response.ok) return [];
+      if (!response.ok) {
+        context.onFailure?.(failureWord("youtube_page", response.status));
+        return [];
+      }
       return extractYouTubeVideos(await response.text(), context.maxCandidatesPerSource);
-    } catch {
+    } catch (error) {
+      context.onFailure?.(failureWord("youtube_page", error));
       return [];
     }
   },

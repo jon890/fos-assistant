@@ -12,7 +12,7 @@ covers: `backend/src/main/java/com/bifos/assistant/task/`, `backend/src/main/jav
 - 사용자당 작업 수, 최소 간격, 하루 발화 수를 제한한다.
 - 하지 않는 것은 아래 「다음 단계」 가 갖는다.
 
-바뀔 예정: 가계부를 연결한 사용자에게 말일 저녁마다 그 달 지출 리뷰가 기본 대화에 남는다([월말 지출 리뷰 스펙](spending-review/spec.md) DECISION1, 사용자 2026-11-30). 플러그인이 선언한 정기 작업을 연결할 때 예약 작업으로 만들지, 따로 시스템 실행으로 둘지는 그 스펙의 Q2 가 정한다. 아직 구현하지 않았다.
+바뀔 예정: 가계부를 연결한 사용자에게 말일 저녁마다 그 달 지출 리뷰가 기본 대화에 남는다([월말 지출 리뷰 스펙](spending-review/spec.md) DECISION1, 사용자 2026-11-30). 플러그인이 선언한 정기 작업을 연결이 처음 준비될 때 그 사용자의 보통 예약 작업으로 만든다(그 스펙 DECISION11, DECISION12, [설계](spending-review/design.md) 의 「연결이 만든 작업의 수명」). 아직 구현하지 않았다.
 
 예약 작업은 작업의 대화 방식과 상관없이 기본 대화에서 돌고 결과를 거기에 남긴다. 실행마다 새 대화를 열지 않는다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION44, [ADR-20261130 / room-results](../adr/ADR-20261130-room-results.md), 사용자 2026-11-30). 대화 방식 칸(`conversation_mode`, `task.conversation_id`, `conversation.task_id`)은 옛 작업 대화의 목록 묶음이 읽으므로 남기고 새로 쓰지 않는다.
 

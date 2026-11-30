@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Tossinvest, type TossinvestOptions } from "./client.ts";
+import { logStartFailure } from "./errors.ts";
 import {
   hasProxyEnvironment,
   proxyFreeEnvironment,
@@ -77,8 +78,8 @@ if (import.meta.main) {
   } else {
     try {
       await runTossinvestServer();
-    } catch {
-      process.stderr.write("TOSSINVEST_MCP_START_FAILED\n");
+    } catch (error) {
+      logStartFailure(error);
       process.exitCode = 2;
     }
   }
