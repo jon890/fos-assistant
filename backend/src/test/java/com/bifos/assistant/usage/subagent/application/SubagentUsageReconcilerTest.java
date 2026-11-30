@@ -22,7 +22,10 @@ import com.bifos.assistant.hermes.infra.SubagentProviderClient;
 import com.bifos.assistant.hermes.application.dto.ProfileModelDefaults;
 import com.bifos.assistant.hermes.application.dto.SubagentProviderLookup;
 import com.bifos.assistant.runtime.domain.SubagentSessionUsage;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
+import com.bifos.assistant.testsupport.LogCapture;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.pricing.domain.CatalogPrice;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -37,7 +40,9 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.subagent.infra.SubagentUsageJobRepository;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import ch.qos.logback.classic.Level;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -193,6 +198,26 @@ class SubagentUsageReconcilerTest {
         assertThat(fixtures.parent.reasoningEffortSource()).isEqualTo(ReasoningEffortSource.UNKNOWN);
         assertThat(fixtures.parent.reasoningDefaultsCheckedAt()).isEqualTo(NOW);
         verify(fixtures.executions).save(fixtures.parent);
+    }
+
+
+    @Test
+    @DisplayName("보완 작업이 예외로 끝나면 작업 이름과 예외 종류를 남기고 예외 메시지는 남기지 않는다")
+    void logsKindWhenBackgroundSupplementFails() throws Exception {
+        TrackingBackgroundTasks background = new TrackingBackgroundTasks();
+        Fixtures fixtures = fixtures(CostMode.SUBSCRIPTION, background);
+        when(fixtures.jobs.findTop20ByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(any(), any()))
+            .thenReturn(List.of(fixtures.job));
+        when(fixtures.jobs.findById(10L)).thenThrow(new IllegalStateException("SYNTHETIC_REMOTE_TEXT"));
+
+        try (LogCapture logs = LogCapture.of(SubagentUsageReconciler.class)) {
+            fixtures.reconciler.reconcile();
+            background.awaitIdle(Duration.ofSeconds(5));
+
+            assertThat(logs.messages(Level.WARN)).singleElement().asString()
+                .contains("작업=child:10", "kind=IllegalStateException")
+                .doesNotContain("SYNTHETIC_REMOTE_TEXT");
+        }
     }
 
 
@@ -787,6 +812,11 @@ class SubagentUsageReconcilerTest {
 
 
     private static Fixtures fixtures(CostMode parentCostMode) throws ReflectiveOperationException {
+        return fixtures(parentCostMode, new VirtualThreadBackgroundTasks());
+    }
+
+
+    private static Fixtures fixtures(CostMode parentCostMode, BackgroundTasks background) throws ReflectiveOperationException {
         AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
         ExecutionEventRepository events = mock(ExecutionEventRepository.class);
         SubagentUsageJobRepository jobs = mock(SubagentUsageJobRepository.class);
@@ -843,7 +873,7 @@ class SubagentUsageReconcilerTest {
             new CostEstimator(prices),
             new TestTransactionManager(),
             Clock.fixed(NOW, ZoneOffset.UTC),
-            new VirtualThreadBackgroundTasks());
+            background);
         return new Fixtures(
             reconciler,
             executions,
