@@ -60,7 +60,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 연결을 마친 뒤 붙은 곳이 없을 때만 「<서비스> 담당」 을 만들어 붙이는지 본다(docs/features/single-chat-ui/design.md 의 「연결할 때 저절로 붙이기」).
+ * 연결을 마친 뒤 붙은 곳이 없을 때만 「<서비스> 담당」 을 만들어 붙이는지 본다(docs/features/single-chat-ui/design.md 의 「사용 사례(PR1, PR2)」).
  *
  * <p>에이전트 만들기, 성격 쓰기, 붙이기는 실제 빈이다. 대시보드, 커넥터, 스킬, 도구 목록 경로만 대역이다.
  */

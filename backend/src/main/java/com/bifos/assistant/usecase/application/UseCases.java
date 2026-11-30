@@ -32,7 +32,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 사용 사례 탭의 위·아래 묶음을 정한다(docs/features/single-chat-ui/design.md 의 「사용 사례」). 읽기만 한다.
+ * 사용 사례 탭의 위·아래 묶음을 정한다(docs/features/single-chat-ui/design.md 의 「사용 사례(PR1, PR2)」). 읽기만 한다.
  *
  * <p>플러그인이 필요 없는 사례는 자원 파일 {@value #GENERAL} 하나가 갖고, 플러그인의 사례는 카탈로그의 선언에서 온다. 위 묶음의 판정은 비서가
  * 맡길 수 있는 전문 에이전트를 고르는 기준({@code ConnectorAttachRequester})과 같다. 「시작하기」 가 바로 성공해야 하기 때문이다.

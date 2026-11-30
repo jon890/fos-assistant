@@ -60,7 +60,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 사용 사례 탭의 위·아래 묶음을 본다(docs/features/single-chat-ui/design.md 의 「사용 사례」, spec REQ5).
+ * 사용 사례 탭의 위·아래 묶음을 본다(docs/features/single-chat-ui/design.md 의 「사용 사례(PR1, PR2)」, spec REQ5).
  *
  * <p>연결과 바인딩, 에이전트는 실제 빈이다. 대시보드 카탈로그와 설치 경로만 대역이다.
  */

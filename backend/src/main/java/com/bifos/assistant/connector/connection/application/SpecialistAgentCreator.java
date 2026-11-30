@@ -39,8 +39,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>자기 트랜잭션을 두지 않는다. 부르는 단계가 저마다 잠그고 커밋하고, profile 만들기와 설치는 트랜잭션 밖의 외부 호출이다.
  * 하나로 묶으면 외부 호출 동안 잠금을 쥔다.
  *
- * <p>연결을 마친 뒤 붙은 곳이 없으면 저절로 만드는 {@link #createIfUnbound} 도 여기 있다(docs/features/single-chat-ui/design.md 의
- * 「연결할 때 저절로 붙이기」).
+ * <p>연결을 마친 뒤 붙은 곳이 없으면 저절로 만드는 {@link #createIfUnbound} 도 여기 있다(docs/features/connector.md 의
+ * 「연결 뒤 전문 에이전트에 붙이기」).
  */
 @Slf4j
 @Service

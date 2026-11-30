@@ -584,7 +584,7 @@ Control Plane DB 에는 비밀이 아닌 칸 값과 비밀 칸의 앞부분만 �
 - 연결 상태 응답의 `auth` 는 연결 방식(`method`: `oauth` 나 `manual`), 제공자, 다시 연결 필요(`reconnectRequired`)를 준다
 - `POST /api/v1/connections/{id}/specialist` 는 그 연결만 맡는 전문 에이전트를 만든다. 칸과 순서는 [에이전트 팀](agent-team.md) 의 「전문 에이전트 만들기」 가 갖는다
 - 등록(`POST /api/v1/connections/{id}`)과 확인(`.../check`) 응답에만 `autoSpecialist`(`status`, `agentCode`, `agentName`, `reason`)가 있다. 뜻은 위 「연결 뒤 전문 에이전트에 붙이기」 의 표다. 그 밖의 연결 응답에서는 null 이고, 단추 연결 완료(`oauth/complete`) 응답 모양은 그대로다
-- `GET /api/v1/use-cases` 는 사용 사례 탭의 묶음 `{available, connectable}` 이다. 카드는 `{connectorId, connectorTitle, id, title, prompt, description}` 이고 플러그인이 필요 없는 사례는 `connectorId`, `connectorTitle` 이 null 이다. 나누는 기준은 [기본 대화 하나 설계](single-chat-ui/design.md) 의 「사용 사례」 가 갖는다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 있다
+- `GET /api/v1/use-cases` 는 사용 사례 탭의 묶음 `{available, connectable}` 이다. 카드는 `{connectorId, connectorTitle, id, title, prompt, description}` 이고 플러그인이 필요 없는 사례는 `connectorId`, `connectorTitle` 이 null 이다. 나누는 기준은 [기본 대화 하나 설계](single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」 가 갖는다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 있다
 
 ### 단추 연결(OAuth)
 
