@@ -58,8 +58,8 @@ covers: `backend/src/main/java/com/bifos/assistant/orchestration/application/Del
 | 자리 | 동작 |
 | --- | --- |
 | 화면의 붙이기(`PUT /agents/{code}/connections/{id}`) | 기본 비서면 `PRIMARY_AGENT_NO_CONNECTIONS`(409)로 거절한다(`AgentConnectionController`). 떼기는 그대로다 |
-| 에이전트 상세의 연결 절 | 비서면 목록 응답의 까닭이 `PRIMARY_AGENT` 이고, 화면은 붙이기와 「외부 서비스 연결하기」 를 숨기고 맡긴다는 안내와 떼기만 보인다 |
-| 연결 뒤 에이전트 고르기 | 후보에 비서가 없다([외부 서비스 연결](connector.md) 의 「연결 뒤 에이전트 고르기」) |
+| 에이전트 상세의 연결 절 | 비서면 목록 응답의 까닭이 `PRIMARY_AGENT` 이고, 화면은 붙이기를 숨기고 맡긴다는 안내와 떼기만 보인다 |
+| 연결을 마친 뒤 | 고르기 없이 전문 에이전트에 저절로 붙는다. 기본 비서에만 붙은 배포 전 연결은 건너뛰고 연결 화면이 전문 에이전트 만들기를 권한다([외부 서비스 연결](connector.md) 의 「연결 뒤 전문 에이전트에 붙이기」) |
 | 비서 대화의 `connector_attach` | 그 연결이 붙은 전문 에이전트(쓸 수 있고 켜짐)가 있으면 카드 없이 `specialist_attached` 와 그 에이전트를 돌려주고 모델이 `agent_delegate` 로 맡긴다. 그 붙임이 반영을 기다리는 중이면(`agent_status` 가 `pending`) 맡기지 않고 조금 뒤에 쓸 수 있다고 알린다. 비서에 붙어 있으면 `already_attached` 다. 쓸 수 없는 전문 에이전트에만 붙어 있으면 카드 없이 `specialist_unavailable` 과 연결 화면 링크다. 그 밖에는 「새 전문 에이전트를 만들어 붙이기」 카드를 띄운다. 만들 이름은 `<서비스 이름> 담당` 이다 |
 | 카드 승인 | `SpecialistAgentCreator` 로 소개(「<서비스> 일을 맡아요」, 🤖)가 채워진 비공개 전문 에이전트를 만들어 붙이고, 실패하면 만든 것을 거둔다. 알림 줄은 「「Gmail 담당」 를 만들어 「Gmail」 를 붙였어요」 와 언제 쓸 수 있는지다. 배포 전에 뜬 옛 카드는 붙이지 않고 다시 부탁해 달라고 알린다 |
 

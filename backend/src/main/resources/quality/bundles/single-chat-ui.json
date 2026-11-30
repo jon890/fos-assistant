@@ -1,0 +1,13 @@
+{
+  "id": "single-chat-ui",
+  "title": "기본 대화 하나",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 0.85},
+  "questions": [
+    {"id":"use-case-week-weather","tag":"사용 사례","turns":[{"text":"이번 주 서울 날씨를 요일별로 정리하고 우산이 필요한 날을 알려 줘"}],"expect":{"includes":["우산","강수","비가","비 소식","맑"]}},
+    {"id":"use-case-polish-message","tag":"사용 사례","turns":[{"text":"「내일 회의 시간 좀 바꿔도 될까요」 를 회사 선배에게 보낼 정중한 메시지로 다듬어 줘"}],"expect":{"includes":["가능할까요","괜찮으실까요","괜찮을까요","여쭤","여쭙","조정","변경"]}},
+    {"id":"use-case-dinner-menu","tag":"사용 사례","turns":[{"text":"냉장고에 계란, 두부, 대파가 있어. 30분 안에 만들 수 있는 저녁 메뉴 두 가지와 만드는 법을 알려 줘"}],"expect":{"includes":["두부","계란","달걀"]}},
+    {"id":"use-case-weekend-trip","tag":"사용 사례","turns":[{"text":"이번 주말 초등학생 아이 둘과 다녀올 서울 근교 당일치기 나들이 코스를 짜 줘"}],"expect":{"includes":["코스","일정","오전","오후"]}},
+    {"id":"use-case-daily-news","tag":"사용 사례","turns":[{"text":"매일 아침 8시에 오늘의 주요 뉴스를 세 줄로 요약해서 알려 줘"}],"expect":{"tools":["task_create"],"linkPrefixes":["/tasks/"]}}
+  ]
+}
