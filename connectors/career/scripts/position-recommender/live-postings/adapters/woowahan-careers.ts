@@ -11,7 +11,7 @@ import {
   isTargetRole,
 } from "../policy.ts";
 
-const UA = "Mozilla/5.0 (fos-agents position recommender)";
+const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://career.woowahan.com";
 const LIST_URL = `${HOST}/w1/recruits?page=0&size=200`;
 // 사람이 여는 화면 경로. API의 recruitNumber를 그대로 쓴다.

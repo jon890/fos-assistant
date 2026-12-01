@@ -261,6 +261,6 @@ writer 설치 경계(helper 시그니처와 code, lazy forward, 세 호출부, �
 가짜 Hermes 의 구버전 선택을 제거해 모든 조회·재기동 검사에서 현재 계약을 쓴다. 범용 사건 parser 와 이전 fixture 기록은 보존한다.
 
 검증 계획은 v0.23.2 고정 소스 계약, fos-ctx 승인·도구 판정, backend Hermes HTTP·종료 사건 테스트,
-가짜 Hermes 단위 테스트와 `check-local.sh --fast` 다. 계약 문서와 README 를 코드와 대조한다.
+가짜 Hermes 단위 테스트와 `check-local.ts --fast` 다. 계약 문서와 README 를 코드와 대조한다.
 독립 verify 는 코디네이터에게 요청하고, 배포 뒤 실제 답 왕복도 코디네이터가 확인한다.
 이 절은 앞의 PR1·PR2·PR4 전환 설계를 대체하는 현재 상태이며, 과거 표의 두 버전 서술은 전환 당시 근거다.

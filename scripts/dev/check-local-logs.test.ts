@@ -12,7 +12,7 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   const bin = join(directory, "bin");
   const logs = join(directory, "temporary logs");
   for (const folder of [checks, dev, bin, logs]) mkdirSync(folder, { recursive: true });
-  copyFileSync(new URL("./check-local.sh", import.meta.url), join(dev, "check-local.sh"));
+  copyFileSync(new URL("./check-local.ts", import.meta.url), join(dev, "check-local.ts"));
   const stdout = Array.from({ length: 65 }, (_, index) => `output-${index + 1}\n`).join("");
   const output = stdout + "stderr-output\n";
   writeFileSync(join(checks, "check-public-safe.sh"),
@@ -22,9 +22,9 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   for (const command of ["node", "git", "pnpm"]) {
     writeFileSync(join(bin, command), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   }
-  const run = (args = ["--fast"]) => spawnSync("bash", [join(dev, "check-local.sh"), ...args], {
+  const run = (args = ["--fast"], env: Record<string, string> = {}) => spawnSync(process.execPath, [join(dev, "check-local.ts"), ...args], {
     cwd: directory,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: "temporary logs" },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: "temporary logs", ...env },
     encoding: "utf8",
     timeout: 30_000,
   });
@@ -113,6 +113,31 @@ test("PR 크기를 넘으면 뒤 검사와 로그를 남긴 뒤 실패한다", (
     assert.match(result.stderr, /나머지 빠른 검사를 통과했다/);
     const [runDirectory] = readdirSync(fixture.logs);
     assert.equal(readFileSync(join(fixture.logs, runDirectory, "pr-size.log"), "utf8"), "운영 코드 상한 초과\n");
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test("로컬 크기 단계는 main·공통 조상 없음만 건너뛰고 상한 초과를 전파한다", () => {
+  const fixture = runCheck(false);
+  try {
+    // 공통 조상이 없으면 purge 분류 검사도 돌므로 gradlew 대역을 둔다.
+    mkdirSync(join(fixture.directory, "backend"));
+    writeFileSync(join(fixture.directory, "backend/gradlew"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+    writeFileSync(join(fixture.bin, "git"), [
+      "#!/bin/bash",
+      'if [ "$3 $4" = "branch --show-current" ]; then echo "$BRANCH"; exit 0; fi',
+      'if [ "$3" = merge-base ]; then exit "$ANCESTOR"; fi',
+      "exit 0",
+    ].join("\n"), { mode: 0o755 });
+    writeFileSync(join(fixture.bin, "node"),
+      '#!/bin/bash\nif [ "$1" = scripts/pr/pr-size.mjs ]; then echo "나눌 경계 후보"; exit 1; fi\nexit 0\n', { mode: 0o755 });
+    for (const [branch, ancestor, expected] of [["main", 0, 0], ["topic", 1, 0], ["topic", 0, 1]] as const) {
+      const result = fixture.run(["--fast"], { BRANCH: branch, ANCESTOR: String(ancestor) });
+      assert.equal(result.status, expected, result.stderr);
+      if (expected) assert.match(result.stderr, /경계 후보/);
+      else assert.match(result.stdout, /pr-size\s+통과[^\n]*\n알림: main 브랜치이거나 공통 조상을 구할 수 없어 PR 크기를 건너뛴다/);
+    }
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });
   }

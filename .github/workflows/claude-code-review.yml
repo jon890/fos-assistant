@@ -70,9 +70,8 @@ jobs:
           ref: refs/pull/${{ env.PR_NUMBER }}/head
           fetch-depth: 1
 
-      # 리뷰 뒤 확인에 쓰는 스크립트는 PR 이 아니라 기본 브랜치의 것을 쓴다.
+      # 위험 라벨과 리뷰 뒤 확인에 쓰는 스크립트는 PR 이 아니라 기본 브랜치의 것을 쓴다.
       # PR 브랜치에는 아직 없을 수 있고, 비밀값을 가진 실행에서 PR 이 고친 스크립트를 돌리지 않기 위해서다.
-      # 경로 이동 전 브랜치들이 새 main 을 모두 합친 뒤 옛 경로 fallback 을 제거한다.
       - name: 리뷰 확인 도구를 기본 브랜치에서 가져오기
         if: steps.fork_guard.outputs.review == 'true'
         uses: actions/checkout@v6
@@ -82,13 +81,19 @@ jobs:
           fetch-depth: 1
           sparse-checkout: |
             .tool-versions
+            scripts/pr/pr-risk-labels.ts
             scripts/pr/pr-size.mjs
             scripts/pr/pr-size-review.mjs
             scripts/pr/review-execution-summary.mjs
             scripts/pr/submitted-claude-reviews.jq
-            scripts/review-execution-summary.mjs
-            scripts/submitted-claude-reviews.jq
           sparse-checkout-cone-mode: false
+
+      # 위험 라벨 스크립트(TypeScript)와 크기 지적 도구는 기본 브랜치의 .tool-versions 의 Node 로 돌린다.
+      - name: 리뷰 도구용 Node 준비
+        if: steps.fork_guard.outputs.review == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .review-tools/.tool-versions
 
       # /review 댓글 트리거는 PR Checks 탭에 자동 등록되지 않으므로
       # PR head SHA 에 Check Run 을 수동 생성하여 PR 과 workflow 연동
@@ -173,7 +178,7 @@ jobs:
               fi
             done
 
-      # 바뀐 경로로 위험 라벨을 단다. 판정은 main 의 scripts/pr/pr-risk-labels.sh 가 갖는다.
+      # 바뀐 경로로 위험 라벨을 단다. 판정은 기본 브랜치의 scripts/pr/pr-risk-labels.ts 가 갖는다.
       # 처음 2주는 라벨만 단다. 머지 규칙은 바꾸지 않고, 리뷰가 그 관점을 더 보게만 한다.
       - name: 경로로 위험 라벨 달기
         id: risk
@@ -181,14 +186,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-          RISK_SCRIPT=$(mktemp "$RUNNER_TEMP/pr-risk-labels.XXXXXX")
-          trap 'rm -f "$RISK_SCRIPT"' EXIT
-          if ! git show origin/main:scripts/pr/pr-risk-labels.sh > "$RISK_SCRIPT" 2>/dev/null; then
-            git show origin/main:scripts/pr-risk-labels.sh > "$RISK_SCRIPT"
-          fi
           LABELS=$(gh pr diff "${{ env.PR_NUMBER }}" --repo "${{ github.repository }}" --name-only \
-            | bash "$RISK_SCRIPT")
+            | node .review-tools/scripts/pr/pr-risk-labels.ts)
           for label in $LABELS; do
             gh label create "$label" --repo "${{ github.repository }}" --color d93f0b \
               --description "경로 규칙이 단 위험 라벨" 2>/dev/null || true
@@ -242,13 +241,6 @@ jobs:
           claude_args: '--model opus --allowedTools "Bash,Read,Grep,Glob,Agent,Task" --disallowedTools "Write,Edit"'
 
       # 모델의 판단과 별개로 크기 지적을 게시한다. 도구는 기본 브랜치의 것을 쓴다.
-      # Node 버전도 기본 브랜치의 .tool-versions 를 읽는다. 그 파일이 main 에 들어가기 전에는 건너뛴다.
-      - name: 크기 지적용 Node 준비
-        if: steps.review.outcome == 'success' && hashFiles('.review-tools/.tool-versions') != ''
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: .review-tools/.tool-versions
-
       - name: 큰 PR 에 P3 크기 리뷰 게시
         if: steps.review.outcome == 'success'
         continue-on-error: true
@@ -293,11 +285,7 @@ jobs:
         env:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
         run: |
-          SUMMARY_SCRIPT=.review-tools/scripts/pr/review-execution-summary.mjs
-          if [ ! -f "$SUMMARY_SCRIPT" ]; then
-            SUMMARY_SCRIPT=.review-tools/scripts/review-execution-summary.mjs
-          fi
-          node "$SUMMARY_SCRIPT"
+          node .review-tools/scripts/pr/review-execution-summary.mjs
 
       # 게시된 인라인 댓글 중 dummy / 길이 미달 / 마커 부재 entry 를 자동 정리
       # — Claude action 이 자연어 sanity check 를 무시하고 "test body" / "test2"
@@ -349,9 +337,6 @@ jobs:
             exit 1
           fi
           REVIEW_FILTER=.review-tools/scripts/pr/submitted-claude-reviews.jq
-          if [ ! -f "$REVIEW_FILTER" ]; then
-            REVIEW_FILTER=.review-tools/scripts/submitted-claude-reviews.jq
-          fi
           COUNT=$(gh api --paginate --slurp \
             "repos/${{ github.repository }}/pulls/${{ env.PR_NUMBER }}/reviews?per_page=100" \
             | jq --arg sha "$REVIEW_HEAD" --argjson last "$LAST_REVIEW_ID" \
