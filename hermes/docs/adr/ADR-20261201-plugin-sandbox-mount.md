@@ -1,0 +1,25 @@
+## ADR-20261201 / plugin-sandbox-mount: 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 읽기 전용으로 붙이고 그 자리를 `CLAUDE_PLUGIN_ROOT` 로 준다
+
+- **status**: `accepted`
+- Date: 2026-12-01
+- **decision-type**: `architecture`
+- **areas**: `security`, `operations`
+- **현재 규칙의 원본**: [커리어 근거 설계](../../../docs/features/career-evidence/design.md) 의 「플러그인 설치본 마운트」, [커리어 근거 스펙](../../../docs/features/career-evidence/spec.md) DECISION24, [`hermes/README.md`](../../README.md) 의 「셸 실행 공간」
+- **결정**:
+  - 실행 공간 정책에 선택 키 `connector_root`(Docker 호스트에서 본 플러그인 묶음 루트)를, 대시보드에 그 디렉터리의 Hermes 쪽 경로를 둔다. 둘이 있으면 대시보드 plugin 이 `terminal:` 을 만들 때 그 profile 에 붙은 플러그인 가운데 `agent_skills.sandbox_env` 에 `CLAUDE_PLUGIN_ROOT` 를 선언한 것의 설치본을 Hermes 와 같은 경로에 읽기 전용으로 붙이고, `docker_env.CLAUDE_PLUGIN_ROOT` 를 그 경로로 둔다.
+  - 이 값은 운영 정책 `profiles[*].env` 의 같은 이름보다 앞선다. 한 profile 에 선언한 플러그인이 둘 이상이면 주지 않는다.
+  - 붙이기와 떼기가 docker 셸 profile 의 `terminal:` 을 다시 쓰고, 그 뒤에 스킬 설치를 판정한다.
+  - 운영 마운트가 `connector_root` 와 겹치는 것은 막지 않는다. 연결 보관 파일과 그 key 파일이 붙을 자리 아래에 있으면 붙이지 않는다.
+- **대체한 부분**: [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) 의 「실행기와 비밀 파일은 운영이 정책으로 붙인 것을 셸이 env 로 찾는다」 가운데 실행기 부분이다. 비밀 파일과 연결 값을 실행 공간에 넣지 않는다는 부분은 그대로다.
+- **맥락**:
+  - 커리어 실행기를 운영 profile 에만 붙인 까닭은 실행기가 커리어 Backend token 을 읽어야 했기 때문이다. [ADR-148](ADR-148-지원-준비는-비서의-셸-실행-공간에서-하고-작업본-동기화와-노트북-전용-스킬을-두지-않는다.md) 이 Backend 를 걷어 실행기는 비밀 없이 돈다.
+  - 사용자는 다른 사용자도 플러그인을 붙이기만 하면 커리어를 쓰게 하기로 했다(스펙 DECISION24). 사람마다 운영이 정책에 마운트와 env 를 적으면 사람이 늘 때마다 운영 작업이 생긴다.
+  - 스킬 디렉터리를 붙이는 `skill_root` 가 이미 「호스트 경로 키와 Hermes 쪽 경로」 꼴로 같은 문제를 풀었다.
+- **대안 기각**:
+  - **운영이 profile 마다 정책에 적는다**: 지금 방식이다. 사람이 늘 때마다 운영 작업과 재기동이 필요하다.
+  - **실행기를 스킬 `scripts/` 로 복사한다**: [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) 가 기각한 까닭(스킬 파일 상한, 스킬마다 사본)이 그대로다.
+  - **플러그인마다 다른 env 이름을 준다**: 여러 플러그인을 한 에이전트에 붙여도 된다. 그러나 스킬 본문과 허용 목록을 함께 바꿔야 하고, 지금 선언한 플러그인은 하나뿐이다.
+- **결과**:
+  - 얻는 것: 셸 실행 공간이 있는 사용자는 운영 작업 없이 실행기가 필요한 플러그인 스킬을 쓴다.
+  - 감당할 것: 붙이기와 떼기마다 그 profile 의 컨테이너가 새로 뜬다(`/root` 가 비워지고 `/workspace` 는 남는다). 설치본이 모든 연결한 사용자의 셸에 보이므로 설치본에 비밀을 두지 않는다는 규칙을 묶음 검사가 지켜야 한다. 옛 운영 env 는 운영이 걷은 뒤 허용 목록에서 따로 뺀다.
+- **확인 방법**: 대시보드 plugin 테스트가 `connector_root` 경로 검사, 마운트와 env, 둘 이상일 때, 정책 env 가 남았을 때를 본다.

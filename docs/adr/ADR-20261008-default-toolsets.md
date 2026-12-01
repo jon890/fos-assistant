@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - **대체된 부분(2026-11-20)**: 「사람의 도구 저장은 정책에 없는 profile 의 셸 도구를 local 로 둔다」 전제와 「등록하지 않은 채 관리자가 켜면 local 로 켜진다」 는 더 이상 맞지 않는다. 정책 밖 profile 의 실행 공간 도구 저장은 누가 보내든 409 다([ADR-20261120 / no-local-shell](ADR-20261120-no-local-shell.md))
+- **개정(2026-12-01)**: 「사용자가 화면에서 만드는 에이전트는 이 설정을 쓰지 않는다」 에 예외를 둔다. 실행기 스킬(`agent_skills.sandbox_env`)을 선언한 플러그인의 전문 에이전트는 만들 때 같은 판정으로 셸·파일·코드 실행을 켠다([ADR-20261201 / specialist-sandbox](ADR-20261201-specialist-sandbox.md), 아직 구현하지 않았다)
 - Date: 2026-10-08
 - [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 도구 저장에 「local 로 돌리지 않는」 쓰기를 더한다. [ADR-029](../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 의 등급 표는 바꾸지 않는다.
 
