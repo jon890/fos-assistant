@@ -117,7 +117,7 @@ test("내 브라우저를 만들고 켜고 끄고 지운다", async ({ page }) =
     dialog.getByRole("heading", { name: "브라우저를 지울까요?" }),
   ).toBeVisible();
   await expect(
-    dialog.getByText("로그인한 사이트에서 모두 로그아웃돼요."),
+    dialog.getByText("로그인한 사이트에서 모두 로그아웃돼요. 저장한 로그인은 남아요."),
   ).toBeVisible();
   await dialog.getByRole("button", { name: "취소" }).click();
   await expect(dialog).toHaveCount(0);
