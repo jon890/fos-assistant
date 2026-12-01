@@ -43,7 +43,7 @@
 
 | 자리 | 책임 | PR |
 | --- | --- | --- |
-| `hermes/connectors/tossinvest/` | 준비, 본문, 송신, 결과 판정. 조건주문 도구 등록, 승인 카드의 표시 블록, 거절 code 와 설명을 담은 오류, 동의 칸, 만료일 기본값 | PR3a, PR3b, PR4 |
+| `connectors/tossinvest/` | 준비, 본문, 송신, 결과 판정. 조건주문 도구 등록, 승인 카드의 표시 블록, 거절 code 와 설명을 담은 오류, 동의 칸, 만료일 기본값 | PR3a, PR3b, PR4 |
 | 대시보드 plugin `dashboard-profile-api` | manifest 의 보호 선언과 오류 선언 검증, 준비 결과의 summary 검증(`connector_guard_validation.py`, `connector_conditional_validation.py`), 실행 실패 답에 외부 글 칸을 옮기기 | PR3a, PR3b, PR4 |
 | Control Plane `connector.financial` | 관문(`ConnectorFinancialGate`), 보호 선언 읽기(`ConnectorExecutionGuard`), snapshot 검증(`ConnectorOrderSnapshot`, `ConnectorConditionalSnapshot`), claim | PR3a, PR3b, PR4 |
 | Control Plane `connector.approval` | 금융 준비 가로채기(`ConnectorFinancialIntake`), 표시 블록을 여는 카드 요약(`ConnectorFinancialSummaries`), 승인 갈래(`ConnectorActionService`), 결과 turn 입력(`ConnectorActionResultSource`) | PR2, PR3a, PR3b, PR4 |
