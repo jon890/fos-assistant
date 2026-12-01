@@ -243,6 +243,20 @@ class BrowserLoginDriverTest {
 
 
     @Test
+    @DisplayName("제출해도 같은 문서에 값이 그대로 남아 상한을 넘기면 UNKNOWN 이고 넣은 칸을 비운다")
+    void timeoutClearsFields() {
+        driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(200));
+        LoginTab tab = open();
+
+        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+
+        assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(judged.form()).isNotNull();
+        assertThat(pages.get(tab.tab()).values).containsOnly("");
+    }
+
+
+    @Test
     @DisplayName("2단계 인증 칸이 뜨면 CODE 이고 인증번호를 넣어 끝낸다")
     void codeStep() {
         onSubmit = page -> page("https://nid.naver.com/2fa", "code");

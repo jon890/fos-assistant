@@ -228,6 +228,8 @@ public class BrowserLoginDriver {
         Timing time = timing;
         long deadline = System.nanoTime() + time.limit().toNanos();
         Judged last = null;
+        // 마지막으로 읽은 화면이다. 상한을 넘으면 이 화면으로 같은 문서인지 보고 넣은 칸을 비운다
+        LoginForm seen = null;
         long since = 0;
         while (System.nanoTime() < deadline) {
             sleep(time.poll());
@@ -239,6 +241,7 @@ public class BrowserLoginDriver {
                 last = null;
                 continue;
             }
+            seen = form;
             LoginStep step = form.step(progress);
             boolean waiting = form.timeOrigin() == origin && progress.submitted().filter(submitted -> submitted == step).isPresent();
             if (waiting || form.url().isEmpty() || form.url().startsWith("about:")) {
@@ -255,7 +258,7 @@ public class BrowserLoginDriver {
                 return new Judged(step, form, progress);
             }
         }
-        return new Judged(LoginStep.UNKNOWN, last == null ? null : last.form(), progress);
+        return new Judged(LoginStep.UNKNOWN, seen, progress);
     }
 
 
