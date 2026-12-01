@@ -31,7 +31,7 @@
 
 ### 2. `ConnectorAction` 의 칸과 `ConnectorActionRepository.acknowledge`
 
-`ConnectorAction` 은 499줄로 파일 길이 상한(500줄)에 닿아 있다. 칸 `@Column(name = "acknowledged_at") private Instant acknowledgedAt;` 만 더하고(뜻은 `data-schema.md` 가 갖는다), 세 줄짜리 `agentId` Javadoc 을 한 줄로 줄여 500줄 안에 둔다. 쓰기는 엔티티 메서드 대신 전용 갱신 `ConnectorActionRepository.acknowledge(Long id, Instant now)`(`@Modifying(flushAutomatically = true, clearAutomatically = true)`, `where a.id = :id and a.status = UNKNOWN and a.acknowledgedAt is null`)로 한다.
+`ConnectorAction` 은 499줄로 파일 길이 상한(500줄)에 닿아 있다. 칸 `@Column(name = "acknowledged_at") private Instant acknowledgedAt;` 만 더하고(뜻은 `data-schema.md` 가 갖는다), 세 줄짜리 `agentId` Javadoc 을 한 줄로 줄여 500줄 안에 둔다. 쓰기는 엔티티 메서드 대신 전용 갱신 `ConnectorActionRepository.acknowledge(Long id, Instant now)`(`@Modifying(flushAutomatically = true, clearAutomatically = true)`, `where a.id = :id and a.status = :unknown and a.acknowledgedAt is null`, 상태는 매개변수로 넘긴다)로 한다.
 
 ### 3. `ConnectorActionApproval.acknowledge`, `ConnectorActionService.acknowledge`
 
@@ -45,26 +45,32 @@
 
 거절과 같은 응답 조립(원고, 금융, 상한 변경, 주문서 요약)을 쓴다.
 
-### 6. 셈과 판정
+### 6. 승인 줄 목록
+
+`ConnectorActionDetails.listForConversation` 이 `PENDING` 전부와 끝난 줄 최근 20개에 더해, 확인하지 않은 `UNKNOWN` 전부(`findByConversationIdAndUserIdAndStatusAndAcknowledgedAtIsNullOrderByIdAsc`)를 낸다. 20개 밖으로 밀린 줄도 카드로 그려 확인할 수 있게 한다(스펙 DECISION13).
+
+### 7. 셈과 판정
 
 - `WaitingRow` 와 `TaskActionRow` 에 `Instant acknowledgedAt` 을 더하고 `ConnectorHandoffRepository` 의 두 조회에서 `a.acknowledgedAt` 을 읽는다.
 - `findWaitingElsewhere` 의 승인 조건을 `a.status in :waiting and a.acknowledgedAt is null` 로 바꾼다.
 - `ElsewhereWaits` 는 `acknowledgedAt == null` 인 승인만 센다.
 - `TaskActionRow.shownApproval`, `needsAction` 은 확인한 `UNKNOWN` 을 뺀다.
 
-### 7. 테스트
+### 8. 테스트
 
-- `ConnectorActionServiceTest`: 확인 뒤 상태 `UNKNOWN` 과 시각, 반복 확인의 시각 유지, 남의 줄 `CONNECTOR_ACTION_NOT_FOUND`, `PENDING` 줄 `CONNECTOR_ACTION_NOT_PENDING`, 확인 뒤에도 같은 재시도 식별자 호출이 새 승인을 기다림.
-- `ConnectorActionControllerTest`: 새 경로가 서비스 응답을 돌려주고 없는 줄은 404.
-- `ElsewhereWaitsTest`: 확인한 `UNKNOWN` 을 세지 않는다.
-- `DelegatedTaskCardsTest`: 확인한 `UNKNOWN` 만 남은 카드는 `NEEDS_ACTION` 이 아니고 그 줄을 카드 안 승인 목록에 넣지 않는다.
-- `FinancialConditionalProducerRoundTripTest`: 확인한 금융 `UNKNOWN` 뒤에도 같은 의도의 새 준비가 거절된다.
+- `ConnectorActionServiceTest`: 확인하지 않은 `UNKNOWN` 이 끝난 줄 20개 밖이어도 목록에 나오고 확인하면 빠짐, 확인 뒤 상태 `UNKNOWN` 과 시각, 반복 확인의 시각 유지, 남의 줄과 관리자 `CONNECTOR_ACTION_NOT_FOUND`, `PENDING` 줄 `CONNECTOR_ACTION_NOT_PENDING`, 확인 뒤에도 같은 재시도 식별자 호출이 새 승인을 기다림.
+- `ConnectorActionControllerTest`: 새 경로가 `acknowledgedAt` 을 담은 응답을 돌려주고 없는 줄은 404. 목록 응답에 `acknowledgedAt` 칸이 있다.
+- `ElsewhereWaitsTest`: 확인한 `UNKNOWN` 을 세지 않고, 확인하지 않은 `UNKNOWN` 은 세며, 확인한 줄의 열린 넘기기는 넘기기로 센다.
+- `DelegatedTaskCardsTest`: 확인한 `UNKNOWN` 만 남은 카드는 `NEEDS_ACTION` 이 아니라 마지막 실행의 상태이고(스펙 DECISION14) 그 줄을 카드 안 승인 목록에 넣지 않는다.
+- `FinancialConditionalProducerRoundTripTest`: 확인한 금융 `UNKNOWN` 뒤에도 같은 의도의 새 준비와 ticket 발급이 거절되고 `FinancialOrderLimits.spentToday` 가 그대로다. 이 테스트는 `bun install --frozen-lockfile --cwd hermes/connectors/tossinvest` 가 먼저 필요하다.
 
 ## 검증
 
 ```bash
 cd backend && ./gradlew test --tests 'com.bifos.assistant.connector.ConnectorActionServiceTest' --tests 'com.bifos.assistant.connector.ConnectorActionControllerTest' --tests 'com.bifos.assistant.connector.handoff.*' --tests 'com.bifos.assistant.connector.approval.application.FinancialConditionalProducerRoundTripTest'
 cd backend && ./gradlew qualityCheck
+node scripts/checks/check-file-length.mjs
+node scripts/checks/check-mysql-migration.ts
 ```
 
 ## 변경 파일
@@ -74,6 +80,7 @@ cd backend && ./gradlew qualityCheck
 | `backend/src/main/resources/db/migration/V20261201034135__connector_action_acknowledged_at.sql` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/action/domain/ConnectorAction.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/action/infra/ConnectorActionRepository.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/connector/action/application/ConnectorActionDetails.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/action/application/dto/ConnectorActionView.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionApproval.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionService.java` | 수정 |

@@ -26,7 +26,7 @@
 | ID | 요구사항 | 관측할 인수 조건 |
 | --- | --- | --- |
 | REQ1 | `UNKNOWN` 이고 아직 확인하지 않은 승인 카드에 「확인했어요」 단추가 있다. 일반 승인 카드와 원고 저장 카드 모두다 | 두 카드에 단추가 보이고, 그 화면에서만 숨기던 「닫기」 는 이 카드에서 사라진다. 안내 글이 그 서비스에서 확인한 뒤 누르라고 말한다 |
-| REQ2 | 단추를 누르면 서버가 확인한 시각을 줄에 남기고 카드가 닫힌다. 새로 고치거나 다른 기기에서 열어도 다시 보이지 않는다 | 응답 뒤 카드가 사라지고, 다시 읽은 목록에서도 그 줄이 카드로 그려지지 않는다. DB 줄의 상태는 `UNKNOWN` 그대로이고 확인 시각이 차 있다 |
+| REQ2 | 단추를 누르면 서버가 확인한 시각을 줄에 남기고 카드가 닫힌다. 새로 고치거나 다른 기기에서 열어도 기다리는 카드로 다시 보이지 않는다 | 응답 뒤 카드가 사라지고, 다시 읽은 목록에서 일반 승인 카드는 그려지지 않으며 원고 카드는 「끝난 저장 N건 보기」 뒤에 단추 없이 접힌다. DB 줄의 상태는 `UNKNOWN` 그대로이고 확인 시각이 차 있다 |
 | REQ3 | 확인한 줄은 기다림에서 빠진다 | 기본 대화의 「다른 대화에서 기다리는 것」 승인 수와 위 막대 「확인 필요」 셈, 맡긴 일 카드의 「확인 필요」 판정, 그 대화의 「할 일 N건」 에서 그 줄이 빠진다. 확인하지 않은 `UNKNOWN` 과 `PENDING` 은 지금처럼 센다 |
 | REQ4 | 확인해도 결과를 모르는 줄의 안전 규칙은 바뀌지 않는다 | 확인한 금융 `UNKNOWN` 이 있는 같은 의도의 새 준비와 claim 이 여전히 거절되고, 하루 합계에 남는다. 같은 재시도 식별자로 다시 보내는 호출은 여전히 사람의 승인을 받는다 |
 | REQ5 | 카드 주인만 누를 수 있고, 다시 눌러도 안전하다 | 남의 줄과 없는 줄은 지금 승인 API 와 같은 「없음」 응답이다. `UNKNOWN` 이 아닌 줄은 이미 처리됐다는 응답이고 상태가 그대로다. 이미 확인한 줄을 다시 누르면 성공 응답이고 처음 시각이 바뀌지 않는다 |
@@ -43,11 +43,12 @@
 | DECISION6 | 단추가 보이는 곳 | 그 대화의 「할 일」 탭, 맡긴 일 카드 안, 기본 대화의 「다른 대화에서 기다리는 것」 절. 세 곳 모두 같은 승인 카드를 그린다 | 작성자 | 「다른 대화에서 기다리는 것」 절은 이미 그 대화의 승인 카드로 승인과 거절을 받는다(`elsewhere-section.tsx`) |
 | DECISION7 | 카드 문구 | 일반 카드 「실행했는지 알 수 없어요. 그 서비스에서 확인한 뒤 「확인했어요」를 눌러 주세요. 다시 실행하지 않아요.」, 원고 카드 「임시저장했는지 확인하지 못했어요. 블로그의 임시저장 글에서 직접 확인한 뒤 「확인했어요」를 눌러 주세요.」, 단추 「확인했어요」 | 작성자 | 지금 문구에 누를 단추만 더한다 |
 | DECISION8 | 지금의 「닫기」 | `UNKNOWN` 카드에서 지우고 「확인했어요」 로 바꾼다. 다른 끝난 원고 카드의 「닫기」 는 그대로 | 작성자 | 그 화면에서만 숨기는 「닫기」 와 서버에 남는 「확인했어요」 가 함께 있으면 둘의 차이를 사용자가 알기 어렵다. 닫기는 새로 고치면 카드가 돌아와 이번 문제의 원인이었다 |
-| DECISION9 | 확인한 카드 | 다시 보이지 않는다. 원고 카드의 「끝난 저장 N건 보기」 에도 넣지 않는다 | 작성자 | 끝난 일반 승인 카드도 다시 보이지 않는다. 결과는 대화의 알림 줄에 이미 있다 |
+| DECISION9 | 확인한 카드 | 일반 승인 카드는 다시 보이지 않는다. 원고 카드는 다른 끝난 저장처럼 「끝난 저장 N건 보기」 와 지난 저장 목록에 단추 없이 남는다 | 작성자 | 끝난 일반 승인 카드도 다시 보이지 않는다. 원고 카드는 끝난 저장을 기록으로 남기는 화면이 이미 있고, 오래된 원고 줄은 job 목록으로도 다시 그려져 그 경로에서까지 빼려면 job 응답을 바꿔야 한다 |
 | DECISION10 | 대화와 에이전트에 알리기 | 알리지 않는다. 알림 줄도 자동 turn 도 만들지 않는다 | 작성자 | 사용자가 한 확인이라 사용자에게 알릴 것이 없고, 에이전트는 이미 결과를 모른다는 글을 받았다 |
 | DECISION11 | 같은 줄에 열린 넘기기 | 「확인했어요」 는 승인 카드만 닫는다. 넘기기는 그 카드의 단추로 닫는다 | 작성자 | 넘기기의 「다 했어요」 는 에이전트를 이어 가게 하고 닫은 까닭이 맡긴 일 카드의 끝 상태를 정한다(`HandoffButtons`). 승인 확인이 그 까닭을 대신 정하면 맡긴 일 카드의 상태가 달라진다 |
 | DECISION12 | 확인하지 않은 원고 `UNKNOWN` 카드의 접기 | 접지 않고 늘 펼쳐 보인다. 「끝난 저장 N건」 에도 세지 않는다 | 작성자 | 지금은 처음 볼 때 끝나 있던 원고 카드를 접어 두어, 새로 고친 뒤나 「다른 대화에서 기다리는 것」 절에서 단추가 접힌 카드 안에 숨는다. 서버가 기다림으로 세는 줄이므로 화면도 펼쳐 둔다 |
-| DECISION13 | 확인한 원고 카드와 지난 저장 목록 | 「이전 저장 보기」 와 「이전 저장 더 보기」 에도 나오지 않는다 | 작성자 | DECISION9 와 같다. 확인한 카드는 어디에도 다시 나오지 않는다 |
+| DECISION13 | 확인하지 않은 `UNKNOWN` 이 오래돼 목록에서 밀리는 경우 | 승인 줄 목록이 확인하지 않은 `UNKNOWN` 을 끝난 줄 최근 20개와 따로 늘 낸다 | 작성자 | 서버 셈은 대화의 `UNKNOWN` 을 모두 센다. 목록이 최근 20개만 내면 밀린 줄은 카드가 없어 누를 수 없는데 기다림으로 남는다 |
+| DECISION15 | 원고 job 이 뒤늦게 끝난 결과를 받았는데 승인 줄은 `UNKNOWN` 인 경우 | 「확인했어요」 를 둔다. 안내 글은 job 결과의 글을 따른다 | 작성자 | 승인 줄은 `UNKNOWN` 에서 다른 상태로 옮기지 않아(`ContentDraftJobs.finishAction`) 서버가 계속 기다림으로 센다. 확인할 길을 남긴다 |
 | DECISION14 | 확인한 뒤 맡긴 일 카드의 끝 상태 | 지금 상태 규칙을 그대로 따른다. 그 줄만 남았던 카드는 마지막 실행의 상태(대개 끝남)로 보인다 | 작성자 | 사람이 확인해 사람 몫이 끝났다. 결과를 모른다는 사실은 대화의 알림 줄에 남아 있다. 새 끝 상태를 만들면 맡긴 일 카드의 상태 규칙(`DelegatedTaskCards`)을 함께 바꿔야 한다 |
 
 ## 도메인 규칙 변경
@@ -61,7 +62,7 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 승인 줄 응답에 `acknowledgedAt` 을 더한다. 웹의 일반 승인 카드와 원고 저장 카드가 `status` 가 `UNKNOWN` 인 줄에 「확인했어요」 를 그리고 「닫기」 를 지운다. 원고 카드는 승인 줄이 `UNKNOWN` 이면 접지 않는다 |
-| REQ2 | `POST /api/v1/connector-actions/{actionId}/acknowledge` 가 줄을 잠그고 `acknowledged_at` 을 적는다. 웹 승인 목록은 `acknowledgedAt` 이 찬 줄을 그리지 않는다 |
+| REQ2 | `POST /api/v1/connector-actions/{actionId}/acknowledge` 가 줄을 잠그고 `acknowledged_at` 을 적는다. 승인 줄 목록(`ConnectorActionDetails.listForConversation`)은 확인하지 않은 `UNKNOWN` 을 늘 낸다. 웹 승인 목록은 확인한 일반 줄을 그리지 않고 확인한 원고 줄은 끝난 저장으로 접는다 |
 | REQ3 | 다른 대화 셈(`ConnectorHandoffRepository.findWaitingElsewhere`, `ElsewhereWaits`)과 맡긴 일 카드의 판정(`TaskActionRow.needsAction`, `shownApproval`)이 확인한 `UNKNOWN` 을 뺀다. 「할 일 N건」 은 웹 승인 목록의 수라 REQ2 의 거르기로 따라온다 |
 | REQ4 | 상태를 `UNKNOWN` 그대로 둔다. 상태로 줄을 고르는 안전 규칙의 코드는 고치지 않는다 |
 | REQ5 | 소유 확인과 상태 확인을 거절 API 와 같은 잠금 읽기(`findByPublicIdForUpdate`)에서 한다. 이미 적힌 시각은 덮지 않는다 |
@@ -71,10 +72,10 @@
 승인 줄의 상태와 기록은 지금처럼 `connector.approval` 이 바꾼다. 새 서비스는 만들지 않는다.
 
 - 쓰기는 전용 갱신 `ConnectorActionRepository.acknowledge` 하나다. `UNKNOWN` 이고 시각이 빈 줄에만 적는다. 엔티티 `ConnectorAction` 은 칸만 더한다(파일 길이 상한에 닿아 있다).
-- `ConnectorActionApproval.acknowledge` 와 이를 부르는 `ConnectorActionService.acknowledge`: 거절(`reject`)과 같은 모양이다. 트랜잭션 안에서 잠그고 적은 뒤 커밋하고 `ConnectorActionSignals.publish` 로 `ConnectorActionChanged` 를 낸다. 다른 창과 기본 대화가 `approval` 사건으로 다시 읽어 수를 맞춘다. 피드백 이벤트는 남기지 않는다(판단 피드백은 승인과 거절만 센다).
+- `ConnectorActionApproval.acknowledge` 와 이를 부르는 `ConnectorActionService.acknowledge`: 거절(`reject`)과 같은 모양이다. 트랜잭션 안에서 잠그고 적은 뒤 커밋하고 `ConnectorActionSignals.publish` 로 `ConnectorActionChanged` 를 낸다. 그 대화를 연 다른 창이 `approval` 사건으로 다시 읽는다. 같은 창의 기본 대화는 카드의 성공 응답으로 다시 읽고, 다른 창의 기본 대화는 다시 열거나 화면에 돌아올 때 맞춰진다. 사건 뒤의 결과 전달과 대기 메시지 처리(`ConnectorActionListener`)는 이미 밀려 있던 것만 이어 가며 확인이 새 결과나 알림 줄을 만들지 않는다. 피드백 이벤트는 남기지 않는다(판단 피드백은 승인과 거절만 센다).
 - `ConnectorActionController`: 새 경로가 거절과 같은 응답(`ActionView`, 원고와 금융 요약 포함)을 돌려준다.
 - `connector.handoff`: 셈과 판정이 확인 시각을 함께 읽는다.
-- 웹: `lib/connector-action.ts` 에 `acknowledgeConnectorAction`, 서버 라우트 `app/api/connector-actions/[actionId]/acknowledge/route.ts`, 응답 정제(`connector-action-route.ts` 의 `safeAction`)에 `acknowledgedAt` 을 더한다. 단추와 요청은 새 컴포넌트 하나(`unknown-acknowledge.tsx`)가 갖고 일반 승인 카드와 원고 카드가 같이 쓴다. `approval-list.tsx` 가 확인한 줄을 뺀다.
+- 웹: 승인 줄 타입(`lib/connector-action.ts`)과 응답 정제(`connector-action-route.ts` 의 `safeAction`)에 `acknowledgedAt` 을, 서버 라우트 `app/api/connector-actions/[actionId]/acknowledge/route.ts` 를 더한다. 단추와 요청(`callConnectorApi`), 오류 표시는 새 컴포넌트 하나(`unknown-acknowledge.tsx`)가 갖고 일반 승인 카드와 원고 카드가 같이 쓴다. `approval-list.tsx` 가 확인한 일반 줄을 빼고 확인하지 않은 원고 `UNKNOWN` 을 접지 않는다.
 
 ### 인터페이스와 데이터
 
@@ -103,7 +104,7 @@
 | REQ1 | 웹 컴포넌트 | 일반 카드와 원고 카드의 단위 테스트가 `UNKNOWN` 줄에 「확인했어요」 가 있고 「닫기」 가 없음을, 원고 `UNKNOWN` 카드가 접히지 않음을 본다 |
 | REQ2 | 서버 API, 웹 목록 | 컨트롤러 통합 테스트가 확인 뒤 줄의 상태와 시각, 목록 응답의 `acknowledgedAt` 을 본다. 웹 목록 테스트가 확인한 줄을 그리지 않고 수에서 뺌을 본다 |
 | REQ3 | 서버 셈 | `ElsewhereWaitsTest` 와 맡긴 일 카드 테스트가 확인한 `UNKNOWN` 을 빼고 확인하지 않은 줄은 셈을 본다 |
-| REQ4 | 서버 안전 규칙 | 금융 왕복 테스트가 확인한 `UNKNOWN` 뒤에도 같은 의도의 새 준비가 거절됨을, 재시도 식별자 테스트가 확인한 뒤에도 새 승인을 기다림을 본다 |
+| REQ4 | 서버 안전 규칙 | 금융 왕복 테스트가 확인한 `UNKNOWN` 뒤에도 같은 의도의 새 준비와 ticket 발급이 거절되고 하루 합계가 그대로임을, 재시도 식별자 테스트가 확인한 뒤에도 새 승인을 기다림을 본다 |
 | REQ5 | 서버 API | 남의 줄 404, `PENDING` 줄 409, 반복 200 과 시각 유지를 본다 |
 
 배포 뒤 확인은 사람이 실제 화면에서 `UNKNOWN` 카드를 한 번 눌러 보는 것이다. 대화 동작(에이전트의 답)은 바뀌지 않아 품질 묶음 문항을 더하지 않는다.
