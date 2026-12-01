@@ -18,6 +18,26 @@ Next.js 서버 라우트가 세션에서 메일 주소를 꺼내 매 요청마�
 Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 다르다.
 그 두 방향은 [`docs/features/mcp.md`](features/mcp.md) 의 「두 방향의 인증」 절이 그림으로 갖는다.
 
+## Control Plane 과 플러그인이 맡는 것
+
+**Control Plane 은 에이전트를 쓰고 관리하는 공통 장치만 갖고, 서비스마다의 구체적인 기능은 플러그인에 드러난다**(사용자 결정 2026-12-01).
+새 서비스를 붙일 때 Control Plane 과 웹을 고치지 않고 플러그인 하나를 더하는 것으로 끝나게 하려는 것이다.
+
+| 쪽 | 맡는 것 | 두는 곳 |
+| --- | --- | --- |
+| Control Plane 과 웹 | 사용자, 에이전트, 실행, 승인, 비밀값, 로그인 같은 공통 장치. 서비스 이름을 모른다. 로그인도 대화 안에서 Control Plane 이 맡는다 | `backend/`, `web/` |
+| Hermes plugin | 위 장치를 Hermes 에 잇는 범용 통로. 서비스 이름을 모른다 | `hermes/plugins/` |
+| 플러그인 | 서비스마다의 도구와 스킬, 그 사이트를 더 잘 쓰는 법(화면 다루는 법), 안전 경계 선언(`assistant.json` 의 위험도, 승인, 보호 선언) | `connectors/` |
+
+`test/repo/connector-neutral.test.ts` 가 Control Plane, 웹, Hermes plugin 의 운영 코드에 서비스 이름이 들어오지 않는지 본다([rule-65](code-rules/rule-65.md)).
+
+### 알려진 예외와 정리할 곳
+
+아래는 지금 Control Plane 에 남은 서비스 전용 흔적이다. 고치지 않고 적어 두며, 그 기능을 고치는 PR 이 플러그인 선언으로 옮긴다.
+
+- `backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java` 는 에이전트가 열지 않을 금융과 정부 사이트의 기본 목록을 갖는다. 서비스 중립 검사의 예외 목록에 있다.
+- `backend/src/main/java/com/bifos/assistant/connector/financial/application/ConnectorConditionalSnapshot.java` 는 조건주문의 칸 이름과 상태 값을 직접 안다. 증권 플러그인 하나의 조건주문 모양이 Control Plane 의 검증 코드에 들어 있다.
+
 ## 사용자와 profile, 에이전트, 대화
 
 층이 넷이고 서로 다르다.
