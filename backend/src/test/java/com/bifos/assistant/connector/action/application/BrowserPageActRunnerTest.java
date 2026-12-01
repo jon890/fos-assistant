@@ -82,7 +82,7 @@ class BrowserPageActRunnerTest {
     void readsNewAndOldPlanShapes() {
         assertThat(BrowserPageActRunner.steps("[{\"ref\":\"e1\",\"action\":\"type\",\"text\":\"홍길동\"},"
             + "{\"ref\":\"e2\",\"action\":\"select\",\"option\":\"2026\"},{\"ref\":\"e3\",\"action\":\"click\"}]"))
-            .contains(List.of(PageStep.type("e1", "홍길동"), PageStep.select("e2", "2026"), PageStep.click("e3")));
+                .contains(List.of(PageStep.type("e1", "홍길동"), PageStep.select("e2", "2026"), PageStep.click("e3")));
         assertThat(BrowserPageActRunner.steps(ARGS.get("plan"))).contains(List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")));
         assertThat(BrowserPageActRunner.steps("[{\"ref\":\"e1\",\"action\":\"drag\"}]")).isEmpty();
     }

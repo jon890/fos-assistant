@@ -54,9 +54,12 @@ public class BrowserPageActs {
     private final BrowserUsage usage;
     private final UserBrowserService browsers;
 
+
     /** 단계 하나를 한 결과다. */
     private enum Performed {
-        DONE, FAILED, CLEARED
+        DONE,
+        FAILED,
+        CLEARED
     }
 
 

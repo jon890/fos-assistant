@@ -97,7 +97,7 @@ class BrowserTabRequester implements BrowserTabRequests {
             case SELECT -> "「" + label + "」 에서 「" + clean(step.option(), "(이름 없는 선택지)") + "」 고르기";
             case CLICK -> row.radio() ? "「" + label + "」 고르기"
                 : row.checked() == null ? "「" + label + "」 누르기"
-                : "「" + label + "」 " + (row.checked() ? "끄기" : "켜기");
+                    : "「" + label + "」 " + (row.checked() ? "끄기" : "켜기");
         };
     }
 
