@@ -3,6 +3,8 @@
 스펙은 [spec.md](spec.md), 지금 동작은 [기능 파일](../spending-review.md)이 갖는다.
 플러그인이 선언한 정기 작업과 브리핑의 꼭 넣을 줄이라는 새 경계의 결정과 근거는 [ADR-20261130 / plugin-routines](../../adr/ADR-20261130-plugin-routines.md) 가 갖는다.
 
+**브리핑 줄 개정(2026-12-01).** 이 설계의 브리핑 줄 부분(「브리핑 줄 선언」, 「브리핑의 꼭 넣을 줄」, REQ5, F1b, AB7 의 줄 수·길이)은 [브리핑 줄 설계](../briefing-lines/design.md) 이 대신한다. 줄 수와 줄 길이 검사, 답 끝 덧붙이기는 없고, 플러그인 하나에 2,000자 상한과 참고 줄 표시가 있으며, 사용자가 「아침 브리핑」 화면에서 가계부를 끄면 줄을 받지 않는다. 아래 해당 줄에 개정을 적었다.
+
 ## 지금 구조
 
 | 무엇 | 지금 |
@@ -25,7 +27,7 @@
 | REQ2 | 목표 제안과 산식(DECISION22)은 가계부 스킬의 계산 스크립트(AB5)가 낸다. Control Plane 은 관여하지 않는다 |
 | REQ3 | 목표 저장 도구는 `WRITE`, 승인 `required`, `grant: false` 로 선언하고 `conversation_grant` 는 선언하지 않는다(AB4). 그래서 상시 허락도 대화 허락도 열리지 않아 어느 turn 에서 불러도 호출마다 승인 카드가 생기고, 예약 turn 과 브리핑 turn 은 사람의 승인 없이 저장하지 못한다. 고친 카드를 띄우면 앞 카드는 새 도구 선언 `pending: "replace"` 로 Control Plane 이 거절로 닫는다. 그 사이 목표가 바뀐 카드는 가계부 API 의 버전 확인(AB2)이 거절한다 |
 | REQ4 | 목표 대비 진행은 가계부 서버가 계산하고(AB3) 스킬이 리뷰에서 비교한다(AB5) |
-| REQ5 | 가계부 플러그인이 `briefing.tool` 로 브리핑 줄 도구를 선언한다(AB7). 브리핑 시작 전에 `BriefingTargets` 가 그 도구를 `call` 로 부르고, 받은 줄을 브리핑 입력의 「꼭 넣을 줄」 로 넘긴다. 답이 그 줄을 빠뜨리면 Control Plane 이 덧붙이고, 답이 `[SILENT]` 면 그 줄을 답으로 쓴다. 푸시는 지금 브리핑의 `MORNING_BRIEFING` 한 건 그대로다 |
+| REQ5 | 가계부 플러그인이 `briefing.tool` 로 브리핑 줄 도구를 선언한다(AB7). 브리핑 시작 전에 `BriefingTargets` 가 그 도구를 `call` 로 부르고, 받은 줄을 브리핑 입력에 넘기고 모델이 말을 다듬어 넣는다. 답이 비었거나 `[SILENT]` 면 그 줄을 답으로 쓴다. 덧붙이기는 없다([브리핑 줄 설계](../briefing-lines/design.md)). 푸시는 지금 브리핑의 `MORNING_BRIEFING` 한 건 그대로다 |
 | REQ6 | 연결이 만든 작업은 보통 예약 작업이라 작업 화면에서 멈추고 시각을 바꾼다. 연결을 끊으면 `ConnectorScheduledTasks` 가 작업을 멈춘다. 연결이 없으면 작업을 만들지 않는다. 화면은 `M H L * *` 를 「매달 말일」 로 보인다 |
 
 ## 책임과 경계
@@ -68,7 +70,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 
 **브리핑 줄은 플러그인이 사용자의 데이터로 만든 글만 담는다.** 메일 제목이나 본문처럼 바깥 사람이 쓴 글을 옮기지 않는다. 이 길은 답에 그대로 붙으므로, 바깥 글을 옮기면 사건 감지가 막은 「실행 밖 경로가 바깥 글을 갖는다」 가 된다([ADR-20261105 / event-watch](../../adr/ADR-20261105-event-watch.md) 의 대안 기각). 이 계약은 선언 형식의 원본 [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) 에 F1b 가 적는다.
 
-도구 결과는 `{"lines": ["..."]}` 다. Control Plane 이 다시 검사한다.
+도구 결과는 `{"lines": ["..."]}` 다. Control Plane 이 다시 검사한다. 아래 표의 줄 수와 줄 길이 규칙은 [브리핑 줄 설계](../briefing-lines/design.md) 의 「줄 도구의 결과」(플러그인 하나에 2,000자 상한, 참고 줄 표시)가 대신한다.
 
 | 규칙 | 값 |
 | --- | --- |
@@ -128,7 +130,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 | --- | --- |
 | `BriefingTargets` | 요청자의 `READY` 연결 가운데 `briefing` 을 선언한 플러그인이고, 맡길 곳이나 기본 비서에 `READY` 바인딩으로 붙은 것마다 `call` 로 브리핑 줄 도구를 보관 파일 값으로 부른다. 받은 줄을 플러그인 제목과 함께 `startBriefing` 에 넘긴다. 맡길 곳도 줄도 없을 때만 지금처럼 `NO_CONNECTIONS` 로 끝난다. 기본 비서에만 붙은 배포 전 연결의 줄도 빠지지 않게 하려는 것이다 |
 | `ProactiveCheckRun` | 줄이 있으면 브리핑 입력에 「꼭 넣을 줄」 구역을 더한다. 줄은 `<external-data>` 로 감싸고, 지시(`BRIEFING_RULES`)에 「이 구역의 줄은 고치지 말고 그대로 답에 넣는다. 그 줄만 있어도 `[SILENT]` 로 답하지 않는다」 를 더한다. 줄은 실행 객체가 끝까지 쥐고 저장하지 않는다 |
-| 답 처리 | 답이 `[SILENT]` 면 꼭 넣을 줄을 줄바꿈으로 이어 답으로 쓴다. 답이 있으면 공백을 맞춘 뒤 답 안에 그대로 없는 줄만 답 끝에 덧붙인다. 그다음은 지금 「결과」 표 그대로라 기본 대화의 답 하나와 `MORNING_BRIEFING` 한 건이다 |
+| 답 처리 | 답이 `[SILENT]` 면 꼭 넣을 줄을 줄바꿈으로 이어 답으로 쓴다. 답이 있으면 답 그대로다. 덧붙이기는 [브리핑 줄 설계](../briefing-lines/design.md) 이 없앴다. 그다음은 지금 「결과」 표 그대로라 기본 대화의 답 하나와 `MORNING_BRIEFING` 한 건이다 |
 
 줄은 플러그인이 사용자의 연결 값으로 만든 글이다. 바깥 사람이 쓴 글이 아니지만 카테고리 이름처럼 가족이 입력한 글이 섞이므로 지시가 아니라 자료로 감싼다.
 브리핑을 끈 사용자는 브리핑 줄이 `PAUSED` 라 도구를 부르지 않는다. 목표가 없거나, 넘은 항목이 없거나, 가족을 고르지 않아 목표를 읽지 못하면 도구가 빈 목록을 돌려주고, 다른 고를 것도 없으면 지금처럼 남기지 않는다(spec REQ5, DECISION20).
@@ -178,7 +180,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 - **만들기가 실패한다.** 연결은 이미 커밋돼 `READY` 그대로다. 로그를 남기고 다음 날의 만들기가 다시 시도한다
 - **브리핑 줄 도구가 느리다.** `call` 의 시간 제한까지 그 브리핑 시작이 늦어진다. 시작 단계는 트랜잭션 밖에서 부르므로 작업 줄 잠금을 쥐지 않는다. 다만 발화기가 `QUEUED` 줄을 차례로 열므로 그 사이 뒤의 발화도 밀린다. `call` 의 시간 제한 안에서 끝나므로 받아들인다
 - **리뷰 뒤 기록의 한계.** 차이는 두 시각 당시의 합계 차이라, 만든 기록과 고친 금액의 증감, 지운 기록이 모두 들어간다(AB10). 가계부가 고치기 전 금액이나 지운 시각을 남기지 않으면 그 몫은 정확하지 않으므로 A1 이 그 기록을 남긴다. 가족 선택 안내만 남긴 발화도 `SUCCEEDED` 라 그 시각이 기준이 된다. 그 발화 뒤 기록이 차이 줄에 들어가지만 그 달의 리뷰가 숫자를 보이지 않았으므로 해가 작다
-- **꼭 넣을 줄의 덧붙이기.** 모델이 줄을 고쳐 쓰면 원래 줄이 끝에 한 번 더 붙는다. 같은 뜻이 두 번 보일 수 있지만 빠지지 않는 쪽을 고른다(spec DECISION21)
+- **꼭 넣을 줄의 덧붙이기.** 없앴다([브리핑 줄 설계](../briefing-lines/design.md)). 모델이 줄을 빠뜨리는 날이 드물게 생기는 것은 받아들인다(브리핑 줄 스펙 DECISION19)
 - **낡은 목표 카드.** 같은 사용자의 앞 카드는 `pending: "replace"` 가 닫는다. 남은 낡은 카드(다른 사람의 수정 뒤 승인)는 카드 인자의 목표 버전으로 가계부 API 가 거절하고, 위 「앞 카드 닫기」 의 `recheck` 흐름으로 간다
 
 ## 검증 전략
@@ -189,7 +191,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 | REQ2 | fos-accountbook 의 계산 스크립트 테스트와 배포 뒤 묶음이 본다 |
 | REQ3 | fos-accountbook 의 선언 검사(`grant: false`, `conversation_grant` 없음, `pending: "replace"`)와 API 테스트. backend 통합 테스트로 `pending: "replace"` 도구의 새 카드가 같은 사용자의 앞 `PENDING` 카드를 `replaced` 로 닫고, `EXECUTING` 줄과 다른 사용자의 줄은 그대로인지 본다. 상시 허락과 대화 허락이 닫히는 것은 지금 판정 테스트가 본다 |
 | REQ4 | fos-accountbook 의 테스트와 배포 뒤 묶음이 본다 |
-| REQ5 | backend 통합 테스트로 가짜 카탈로그의 `briefing` 선언과 가짜 `call` 결과를 두고, 가짜 Hermes 가 `[SILENT]` 를 답할 때 그 줄이 답이 되고 푸시가 한 건인지, 줄을 빠뜨린 답에 줄이 덧붙는지, 줄이 비면 지금처럼 남기지 않는지 본다. 꼭 넣을 줄의 검사 규칙은 단위 테스트다 |
+| REQ5 | backend 통합 테스트로 가짜 카탈로그의 `briefing` 선언과 가짜 `call` 결과를 두고, 가짜 Hermes 가 `[SILENT]` 를 답할 때 그 줄이 답이 되고 푸시가 한 건인지, 줄이 비면 지금처럼 남기지 않는지 본다. 덧붙이기 검사는 없다([브리핑 줄 설계](../briefing-lines/design.md)). 꼭 넣을 줄의 검사 규칙은 단위 테스트다 |
 | REQ6 | backend 통합 테스트로 해제가 작업을 멈추고 다시 연결이 다음 시각을 다시 계산해 켜는지, 사람이 멈춘 작업과 지운 작업은 그대로인지, 상한이면 연결 응답이 `LIMIT_REACHED` 인지, 매일 돌기가 해제된 연결의 켜진 작업을 멈추는지 본다. 웹은 `task.ts` 의 말일 읽기 단위 테스트와 연결 화면의 안내 컴포넌트 테스트다 |
 
 배포 뒤에는 `spending-review` 묶음(`backend/src/main/resources/quality/bundles/spending-review.json`)을 평가 전용 사용자로 돌린다. 위 「묶음 문항」 의 `requires` 로, 평가 전용 사용자에게 정기 작업을 선언한 플러그인 연결이 없으면 그 문항은 건너뜀이다. 연결을 갖추는 일은 운영 저장소의 확인 항목이다.
@@ -205,7 +207,7 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 | A1 | fos-accountbook | 월 목표 데이터와 API, 목표 대비 진행 계산, 시각 당시 합계, 연동 토큰 허용 목록(AB1-AB3, AB10) | 없음 | REQ3, REQ4 |
 | A2 | fos-accountbook | 목표 도구와 브리핑 줄 도구, 스킬의 월말 리뷰 절차, 월 리포트 D23·D5 변경, 두 선언, 가족 선택 안내(AB4-AB9) | A1 이 배포됐다 | REQ1-REQ5 의 내용 |
 | F1a | fos-assistant | 대시보드의 `scheduled_tasks` 검사와 노출, `task` 컬럼 셋, `ConnectionLifecycleListener` 와 `ConnectorScheduledTasks`, 매일 돌기, 연결이 만든 작업의 발화, 연결 응답의 `scheduledTasks`, 웹의 상한 안내와 「매달 말일」, 묶음의 `requires` 와 자리 값, `spending-review` 묶음 파일, [`docs/features/schedule.md`](../schedule.md) 와 [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) 의 선언 절 | #954 가 머지됐다 | REQ1 의 발화, REQ6 |
-| F1b | fos-assistant | 대시보드의 `briefing` 검사와 `call` 허용, `BriefingTargets` 의 줄 받기, 브리핑의 꼭 넣을 줄 구역과 덧붙이기, [`docs/features/proactive.md`](../proactive.md) 의 「아침 브리핑」 과 README 의 브리핑 줄 계약 | 없음 | REQ5 의 브리핑 쪽 |
+| F1b | fos-assistant | [브리핑 줄 설계](../briefing-lines/design.md) 의 PR1 이 대신한다. 옛 범위: 대시보드의 `briefing` 검사와 `call` 허용, `BriefingTargets` 의 줄 받기, 브리핑의 꼭 넣을 줄 구역과 덧붙이기, [`docs/features/proactive.md`](../proactive.md) 의 「아침 브리핑」 과 README 의 브리핑 줄 계약 | 없음 | REQ5 의 브리핑 쪽 |
 | F1c | fos-assistant | 도구 선언 `pending: "replace"` 의 검사와 앞 카드 닫기, [플러그인 도구 정책](../connector-policy.md) 의 선언 표 | 없음 | REQ3 의 앞 카드 닫기 |
 
 세 PR 은 서로 기다리지 않는다. 합친 줄 수가 상한 안이면 합쳐 올려도 된다. fos-accountbook A2 의 저장 도구 선언(`pending`)은 F1c 가 배포된 뒤에 받는다. 그 전의 대시보드는 모르는 칸을 어떻게 읽는지 F1c 가 확인해 그 PR 에 적는다.
@@ -222,7 +224,7 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 | AB4 | 도구 셋. 목표 읽기(`READ`, `none`), 목표 저장(`WRITE`, `required`, `grant: false`, `conversation_grant` 는 선언하지 않음, `pending: "replace"`), 목표 대비 진행(`READ`, `none`) | `grant: false` 는 상시 허락을, `conversation_grant` 가 없으면 대화 허락을 닫아 호출마다 카드가 된다. `pending: "replace"` 는 F1c 가 정한다 |
 | AB5 | 스킬의 월말 리뷰 절차. 리뷰할 달(15일 뒤면 그 달, 아니면 지난달), 「마감 전」 표기, 평소 대비와 목표 제안(spec DECISION22)을 계산 스크립트로 내고, 목표가 있는 달은 목표 대비를 비교하고, 합계를 지시 끝의 「이번 실행 시각」 당시 값으로 내고, 「직전 실행 시각」 으로 구한 지난 리뷰의 달이 이번 리뷰할 달의 바로 앞 달일 때만 그 달 합계의 지금 값과 직전 실행 시각 당시 값의 차이로 차이 줄을 쓰고, 끝에 목표 저장 도구를 불러 카드를 띄운다. 일회성 확인(D18)과 고친 카드, 만료 안내(spec DECISION16)를 따른다 | 「이번 실행 시각: <ISO 8601>」, 「직전 실행 시각: <ISO 8601>」 또는 「직전 실행 시각: 없음」 두 줄의 꼴 |
 | AB6 | 월 리포트 D23 과 D5 의 변경(spec 「fos-accountbook 결정의 변경」) | 없음 |
-| AB7 | 브리핑 줄 도구. 인자 없이 오늘(Asia/Seoul) 이번 달 목표의 80% 를 넘은 항목을 모두 한 줄로 묶어 `{"lines": ["카페 목표의 81%, 1만 9천 원 남음 · 외식 목표의 104%, 8천 원 넘음"]}` 처럼 돌려준다. 넘은 항목이나 목표가 없으면 `{"lines": []}`. `READ`, 승인 `none` | 결과 모양, 플러그인당 3줄과 줄당 200자 |
+| AB7 | 브리핑 줄 도구. 인자 없이 오늘(Asia/Seoul) 이번 달 목표의 80% 를 넘은 항목을 모두 한 줄로 묶어 `{"lines": ["카페 목표의 81%, 1만 9천 원 남음 · 외식 목표의 104%, 8천 원 넘음"]}` 처럼 돌려준다. 넘은 항목이나 목표가 없으면 `{"lines": []}`. `READ`, 승인 `none` | 결과 모양. 줄 수와 길이 대신 플러그인당 2,000자 상한이다([브리핑 줄 설계](../briefing-lines/design.md)). 80% 줄은 참고 줄로 표시하지 않는다 |
 | AB8 | 두 선언. `scheduled_tasks: [{id: "month-end-review", title: "말일 지출 리뷰", instruction: "<리뷰 지시>", cron: "0 20 L * *", skill: "accountbook-api"}]`, `briefing: {tool: "<AB7 도구>"}` | 칸 이름과 검사(위 「정기 작업 선언」, 「브리핑 줄 선언」) |
 | AB9 | 연결의 가족을 고르지 않았고 가족이 여럿이면 리뷰가 멈추지 않고 「연결에서 가족을 골라 주세요」 를 답한다. 브리핑 줄 도구는 빈 목록을 돌려준다 | 브리핑 줄 도구가 이 안내를 돌려주면 매일 아침 푸시가 된다(spec REQ5, DECISION20) |
 | AB10 | 시각 당시 합계. 한 달의 예산 대상 지출 합계를 주어진 시각 당시의 값으로 낸다. 그 시각 뒤에 만든 기록은 빼고, 그 뒤에 고친 기록은 고치기 전 금액으로, 그 뒤에 지운 기록은 넣어 센다. 그래서 두 시각의 합계 차이가 만든 것, 고친 금액의 증감, 지운 것을 모두 담는다. 고치기 전 금액과 지운 시각을 남기는 방법은 그 저장소가 정한다 | AB5 의 두 시각을 그대로 받는다 |
@@ -240,9 +242,9 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 | DECISION2 | 작업과 선언을 잇는 자리 | `task` 에 `connector_id`, `connector_task_key`, `connector_paused_at` 컬럼과 세 칸 유일 색인 | 작성자 | 작업 하나의 값이라 본체 컬럼이다. 지운 줄이 남아 「지운 작업은 다시 만들지 않는다」 를 색인이 지킨다. 사람이 멈춘 것과 연결이 멈춘 것을 나눠야 다시 연결이 사람의 선택을 되돌리지 않는다 |
 | DECISION3 | 발화 때 맡을 곳 | 이름이 아니라 그 플러그인 연결의 `READY` 바인딩으로 전문 에이전트를 찾아 선언한 스킬로 맡긴다 | 작성자 | 이름을 지시에 적으면 전문 에이전트 이름을 바꾸거나 다시 만들 때 리뷰가 실패한다. 기본 비서의 turn 에 맡기면 비서가 맡길지 모델이 정해 리뷰가 빠질 수 있다 |
 | DECISION4 | 리뷰 뒤 기록의 기준 시각 | 연결이 만든 작업의 입력 끝에 이번 발화와 앞선 성공 발화의 시작 시각을 붙인다. 가계부는 리뷰 합계를 이번 시작 시각 당시 값으로 내고, 직전 시각으로 구한 지난 리뷰의 달이 이번 리뷰할 달의 바로 앞 달일 때만 그 달 합계의 지금 값과 직전 시각 당시 값의 차이를 쓴다 | 작성자 | spec DECISION13 의 「리뷰 때와 다르면」 을 리뷰 숫자의 저장 없이 맞춘다. 목표를 확정하지 않은 달에도 된다. Control Plane 은 가계부를 모르고 작업의 앞선 발화만 안다 |
-| DECISION5 | 꼭 넣을 줄을 받는 길 | 플러그인이 `briefing.tool` 을 선언하고 Control Plane 이 브리핑 시작 전에 `call` 로 부른다 | 작성자 | spec DECISION21 은 줄이 늘 들어가야 한다. 브리핑의 맡기기는 모델이 고르므로 전문 에이전트가 그날 가계부를 읽는다는 보장이 없다. `call` 은 이미 보관 파일 값으로 도구를 한 번 부르는 길이라 새 경로를 열지 않는다 |
+| DECISION5 | 꼭 넣을 줄을 받는 길 | 플러그인이 `briefing.tool` 을 선언하고 Control Plane 이 브리핑 시작 전에 `call` 로 부른다. 사용자가 끈 플러그인은 부르지 않는다([브리핑 줄 설계](../briefing-lines/design.md)) | 작성자 | spec DECISION21 은 줄이 늘 들어가야 한다. 브리핑의 맡기기는 모델이 고르므로 전문 에이전트가 그날 가계부를 읽는다는 보장이 없다. `call` 은 이미 보관 파일 값으로 도구를 한 번 부르는 길이라 새 경로를 열지 않는다 |
 | DECISION6 | 이미 연결한 사용자와 선언 변경 | 기동 직후 한 번과 매일 한 번 빠진 작업만 만든다 | 작성자 | 플러그인 선언은 Control Plane 배포 없이 바뀐다. 줄이 없을 때만 만들고 다시 켜지 않으므로 사람이 멈추거나 지운 작업을 되돌리지 않는다 |
-| DECISION7 | 꼭 넣을 줄을 지키는 자리 | 지시로 넣게 하고, 답에 그대로 없는 줄은 Control Plane 이 덧붙이며, `[SILENT]` 면 그 줄을 답으로 쓴다 | 작성자 | 지시만으로는 모델이 빠뜨리거나 `[SILENT]` 로 답할 수 있다. spec DECISION21 의 「그 줄 하나로 브리핑 답과 푸시가 생긴다」 를 코드가 지킨다 |
+| DECISION7 | 꼭 넣을 줄을 지키는 자리 | 지시로 넣게 하고, `[SILENT]` 면 그 줄을 답으로 쓴다. 덧붙이기는 [브리핑 줄 설계](../briefing-lines/design.md) 이 없앴다(2026-12-01) | 작성자 | 지시만으로는 모델이 빠뜨리거나 `[SILENT]` 로 답할 수 있다. spec DECISION21 의 「그 줄 하나로 브리핑 답과 푸시가 생긴다」 를 코드가 지킨다 |
 | DECISION8 | 연결 수명의 의존 방향 | `connector` 의 port `ConnectionLifecycleListener` 를 `task` 가 구현한다 | 작성자 | `connector` 가 `task` 보다 아래층이다. `user` 의 `FirstSignInListener` 를 `task` 가 구현한 것과 같다 |
 | DECISION9 | 목표 저장의 승인 | 저장 도구를 `required` 와 `grant: false` 로 선언하고 `conversation_grant` 는 선언하지 않게 요구한다 | 작성자 | 상시 허락이나 대화 허락이 열리면 그 뒤 같은 대화의 예약 turn 이 사람 확인 없이 저장한다(대화 허락은 `grant: false` 여도 열린다, [플러그인 도구 정책](../connector-policy.md) 의 「대화 허락」). spec DECISION9, DECISION15 를 선언으로 지킨다 |
 | DECISION10 | F1 나눔 | F1a(정기 작업), F1b(브리핑 줄), F1c(앞 카드 닫기)로 나눈다 | 작성자 | 셋은 서로 기다리지 않고, 합치면 운영 코드가 PR 하나의 상한을 넘을 것으로 보인다 |
