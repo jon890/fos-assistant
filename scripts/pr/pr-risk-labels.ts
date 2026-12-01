@@ -35,7 +35,7 @@ export const RULES: Rule[] = [
       "web/src/auth.ts",
       "web/src/lib/control-plane.ts",
       "web/src/app/api/*",
-      "scripts/checks/check-public-safe.sh",
+      "scripts/checks/check-public-safe.ts",
       "hermes/plugins/*",
     ],
   },
