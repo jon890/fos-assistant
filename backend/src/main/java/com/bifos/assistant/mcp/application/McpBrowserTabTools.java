@@ -7,7 +7,6 @@ import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.application.dto.PageClickResult;
-import com.bifos.assistant.browser.application.dto.PageClickStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;

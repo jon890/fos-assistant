@@ -28,6 +28,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -153,7 +154,7 @@ class ConnectorActionDeliveryWithoutWakeTest {
         UUID succeeded = action("SUCCEEDED", "조작 2개를 했어요");
         jdbc.update("UPDATE connector_action SET connector_id = ?, tool_name = ?, hermes_tool = ? WHERE public_id = ?",
             ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT, ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_PAGE_ACT),
-            java.nio.ByteBuffer.allocate(16).putLong(succeeded.getMostSignificantBits()).putLong(succeeded.getLeastSignificantBits()).array());
+            ByteBuffer.allocate(16).putLong(succeeded.getMostSignificantBits()).putLong(succeeded.getLeastSignificantBits()).array());
 
         publisher.publishEvent(new ConnectorActionChanged(conversation.id(), succeeded));
 
