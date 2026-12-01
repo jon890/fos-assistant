@@ -75,6 +75,8 @@ export type ConnectorAction = {
   checkout?: CheckoutSummary | null;
   /** 대화의 에이전트와 다른 에이전트가 요청한 줄이면 그 이름표다. 승인과 거절 응답과 옛 서버는 싣지 않는다 */
   requestedBy?: AgentLabel | null;
+  /** 결과를 모르는 줄을 주인이 확인한 시각이다. 확인하지 않았거나 옛 서버면 없거나 null 이다 */
+  acknowledgedAt?: string | null;
 };
 
 /** 이 대화에서 계속 허용 중인 도구 한 개다. 화면에는 `title` 을 보인다. */

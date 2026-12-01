@@ -86,9 +86,7 @@ public class ConnectorAction {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
-    /**
-     * 판정한 실행의 에이전트다. 승인한 호출은 그 profile 에서 실행하고, 옛 줄은 옛 커넥터 에이전트를, 정리한 줄은 빈 값이다(ADR-20261009 / agent-purge).
-     */
+    /** 판정한 실행의 에이전트다. 승인한 호출은 그 profile 에서 실행하고, 옛 줄은 옛 커넥터 에이전트를, 정리한 줄은 빈 값이다(ADR-20261009 / agent-purge). */
     @Column(name = "agent_id")
     private Long agentId;
 
@@ -186,6 +184,9 @@ public class ConnectorAction {
 
     @Column(name = "result_delivered_at")
     private Instant resultDeliveredAt;
+
+    @Column(name = "acknowledged_at")
+    private Instant acknowledgedAt;
 
     /** 대화 purge에서 인자와 결과 및 실행 snapshot 본문을 지운 시각이다. 감사 칸은 남긴다. */
     @Column(name = "body_erased_at")

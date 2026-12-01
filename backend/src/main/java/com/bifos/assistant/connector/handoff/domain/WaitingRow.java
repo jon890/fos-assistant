@@ -10,8 +10,9 @@ import java.time.Instant;
  * @param status 승인 줄의 상태. 승인 줄이 아니면 null
  * @param need 넘기기의 단계. 넘기기가 없으면 null
  * @param handoffClosedAt 넘기기를 닫은 시각. 열린 넘기기면 null
+ * @param acknowledgedAt 결과를 모르는 승인 줄을 주인이 확인한 시각. 확인하지 않았으면 null
  */
-public record WaitingRow(Long conversationId, ActionStatus status, HandoffNeed need, Instant handoffClosedAt) {
+public record WaitingRow(Long conversationId, ActionStatus status, HandoffNeed need, Instant handoffClosedAt, Instant acknowledgedAt) {
 
     public boolean openHandoff() {
         return need != null && handoffClosedAt == null;

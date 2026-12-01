@@ -108,6 +108,21 @@ class ElsewhereWaitsTest {
 
 
     @Test
+    @DisplayName("주인이 확인한 결과를 모르는 승인은 세지 않고, 같은 줄의 열린 넘기기는 넘기기로 센다")
+    void skipsAcknowledgedUnknown() {
+        Conversation shopping = archived("다른 대화 검사 쇼핑", NOW);
+        Conversation mail = archived("다른 대화 검사 메일", NOW.minusSeconds(30));
+        action(shopping, "UNKNOWN", null, null);
+        acknowledge(action(shopping, "UNKNOWN", "TAB_CHECK", null));
+        acknowledge(action(mail, "UNKNOWN", null, null));
+
+        assertThat(elsewhere.of(user(), room))
+            .extracting(ElsewhereWaiting::conversationId, ElsewhereWaiting::approvals, ElsewhereWaiting::handoffs)
+            .containsExactly(tuple(shopping.publicId(), 1, 1));
+    }
+
+
+    @Test
     @DisplayName("기본 대화가 아닌 대화를 물으면 다른 대화에 기다리는 것이 있어도 비어 있다")
     void emptyForArchived() {
         Conversation shopping = archived("다른 대화 검사 쇼핑", NOW);
@@ -125,7 +140,12 @@ class ElsewhereWaitsTest {
     }
 
 
-    private void action(Conversation conversation, String status, String need, Instant closedAt) {
+    private void acknowledge(byte[] publicId) {
+        jdbc.update("UPDATE connector_action SET acknowledged_at = ? WHERE public_id = ?", Timestamp.from(NOW), publicId);
+    }
+
+
+    private byte[] action(Conversation conversation, String status, String need, Instant closedAt) {
         AgentExecution origin = executions.save(AgentExecution.builder()
             .userId(owner.id())
             .conversationId(conversation.id())
@@ -149,6 +169,7 @@ class ElsewhereWaitsTest {
             bytes, owner.id(), agent.id(), CONNECTOR, status, origin.id(), conversation.id(), UUID.randomUUID().toString(),
             "0".repeat(64), Timestamp.from(origin.startedAt()), need, need == null ? null : Timestamp.from(origin.startedAt()),
             closedAt == null ? null : Timestamp.from(closedAt), closedAt == null ? null : "STOPPED");
+        return bytes;
     }
 
 
