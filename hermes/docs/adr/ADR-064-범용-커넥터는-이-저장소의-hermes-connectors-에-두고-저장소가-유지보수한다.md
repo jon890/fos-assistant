@@ -3,6 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-10-02
 - [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 「커넥터는 plugin 이 선언한다」 를 그대로 두고, 그 plugin 가운데 누구나 쓸 수 있는 것을 어디에 두는지 정한다.
+- **대체된 부분**: 디렉터리 자리 `hermes/connectors/` 는 [ADR-20261201 / connectors-root](../../../docs/adr/ADR-20261201-connectors-root.md) 가 저장소 루트 `connectors/` 로 대체한다. 무엇을 이 저장소에 두는지와 갖출 것은 그대로다.
 
 ### 결정
 

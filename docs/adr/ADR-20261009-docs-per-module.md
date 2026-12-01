@@ -3,6 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-10-09
 - [ADR-20261009 / adr-per-module](ADR-20261009-adr-per-module.md) 이 ADR 의 자리를 정한 것을 문서 전체로 넓힌다.
+- 개정 2026-12-01: 플러그인 모듈 루트 `connectors/` 를 더한다. 이 모듈은 `docs/` 를 두지 않고 입구 `AGENTS.md` 와 코드 옆 `README.md` 만 둔다. 근거는 [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) 가 갖는다. 예외 표의 「`hermes/connectors/` 의 README」 는 `connectors/` 의 README 로 읽는다.
 
 ### 결정
 
