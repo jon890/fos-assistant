@@ -25,7 +25,8 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 | 자리 | PR | 갖는 것 |
 | --- | --- | --- |
 | `hermes/connectors/naver-blog/` | PR1 | 공개 글 목록 도구, `assistant.json` 의 도구 선언, `naver-blog-style` 스킬, `naver-blog` 스킬의 기억 찾기 문단, README 의 사용 안내 |
-| `mcp`(`McpMemoryRemember`, `McpDtos.MemoryRememberArguments`, `McpController`, `McpToolService`) | PR2 | `propose_only` 인자의 모양 검사와 판정 |
+| `mcp`(`McpMemoryRemember`, `McpDtos.MemoryRememberArguments`, `McpController`, `McpToolService`) | PR2 | `propose_only` 인자의 모양 검사와 판정, 끝난 위임 결과를 돌려줄 때 받은 실행 적기 |
+| `usage.execution`(`AgentExecution`, `AgentExecutionRepository`) | PR2 | 컬럼 `result_received_by_execution_id` 와 「비어 있을 때만 적는」 조건부 갱신 |
 | `chat.delivery`(`ResultDeliveryRecorder`) | PR2 | 그 대화의 위임 실행 번호마다 결과를 전한 마지막 시도의 turn 실행 번호를 읽는 질의 |
 | `chat.turn`(`DelegationLines`, `MemoryCaptureController`, `ChatDtos.MemoryCaptureView`) | PR2 | 기억 기록마다 붙을 답의 실행 번호를 정하고 응답에 싣는다 |
 | `web/src/components/chat/` | PR2 | 기록을 `answerExecutionId` 의 답 아래에 그린다 |
@@ -33,7 +34,7 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 - 기억 저장과 제안, 합치기, 되돌리기는 지금처럼 `memory` 의 `MemoryCaptureService` 와 `MemoryReplacements` 가 갖는다. 바뀌지 않는다.
 - 붙을 답을 정하는 일은 `chat` 이 한다. 결과 전달 묶음(`result_delivery`)이 `chat.delivery` 에 있고, 층 순서(`TopLevelPackageOrder.ORDER`)에서 `chat` 이 `memory` 와 `usage` 보다 위라 `chat` 이 둘을 읽을 수 있다. `memory` 가 `chat` 을 읽으면 층이 거꾸로 된다.
 - 하위 기능 순서(`SubFeatureOrder`)에서 `chat.turn` 이 `chat.delivery` 위다. 지금 `DelegationLines` 가 `ResultDeliveryRecorder.delegationResultsByNotice` 를 부르는 것과 같은 방향이다. `chat.turn.application` 은 직하 클래스 수 상한에 닿아 있으므로 새 클래스를 만들지 않고 `DelegationLines` 에 메서드를 더한다.
-- 새 테이블, 새 컬럼, 마이그레이션은 없다. 테이블을 늘리지 않는다는 사용자 결정(2026-11-01)을 지킨다.
+- 새 테이블은 없다. 테이블을 늘리지 않는다는 사용자 결정(2026-11-01)대로, 받은 쪽은 기존 `agent_execution` 의 컬럼 `result_received_by_execution_id` 하나로 적는다. 쓰는 곳은 `mcp` 의 `McpToolService` 이고 엔티티와 저장소는 `usage.execution` 이 갖는다. 뜻은 `backend/docs/data-schema.md` 의 「agent_execution」 에 PR2 가 적는다.
 
 ## 인터페이스와 데이터
 
@@ -66,21 +67,21 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 기다려 받은 경우(가장 흔한 길)는 맡긴 답과 결과를 받은 답이 같다. 할 일 제안(`RoomFollowUps`)이 제안한 실행의 루트 답에 붙는 것과 같은 자리다.
 다음 turn 으로 전한 경우만 두 규칙이 다르다. 할 일 규칙대로면 결과보다 먼저 끝난 위쪽 답(「맡겼어요, 끝나면 알려 줄게요」)에 카드가 생기고, `/` 맡김에는 그런 답이 없어 카드가 아예 대화에 없다. 이 설계는 결과를 전한 답에 붙인다. 그 답이 「제안으로 남겼으니 받아들여 달라」 고 말하는 자리이고, 스펙의 「이어진 답이 없으면(결과 전달이 끝나지 않음) 기억 화면에만」 조건도 이 읽기에서만 성립한다. 할 일 쪽은 이번 범위가 아니라 바꾸지 않는다.
 
+**결과를 도구로 받은 실행을 실행 줄에 적는다.** 같은 대화의 실행이면 누구나 맡긴 실행을 물을 수 있어(`AgentDelegationService.canQuery` 는 부모 관계가 아니라 같은 사용자와 대화로 본다) 시각만으로는 받은 쪽을 하나로 정하지 못한다. 동시에 돌던 자식과 비서 turn 가운데 누가 물었는지, 자동 전달이 실패한 뒤 누가 다시 받았는지가 남지 않는다.
+그래서 `agent_execution.result_received_by_execution_id`(BIGINT NULL, 외래 키 없음)를 더한다. `agent_delegate` 의 기다림, `agent_status`, `agent_stop` 이 끝난 결과를 돌려줄 때(`McpToolService.markDeliveredIfFinished` 자리) 부른 쪽의 origin 실행 번호를 적는다. 이미 값이 있으면 바꾸지 않는다(처음 받은 쪽). `result_delivered_at` 과 달리 결과 전달 묶음이 먼저 시각을 채웠어도 적는다. 새 테이블이 아니라 기존 실행 줄의 컬럼 하나다. 마이그레이션은 PR2 가 번호를 예약해 만든다.
+
 판정(`DelegationLines.answerExecutionIds(user, conversationId, executionIds)`)은 기록의 실행 하나에서 시작해 「받은 쪽」 으로 올라간다.
 
-1. 그 대화의 결과 전달 묶음에서 위임 실행 번호마다 마지막 시도의 turn 실행 번호를 읽는다. `ResultDeliveryRecorder` 에 `delegationResultsByNotice` 옆에 `delegationTurns(conversationId)` 를 더한다. `items_json` 의 `DELEGATION` 항목과 `last_attempt_execution_id` 를 쓴다. 묶음에 든 결과는 모두 표에 넣고, 시도 실행 줄이 아직 없거나 마지막 시도가 `FAILED`, `STOPPED` 면 답을 「없음」 으로 둔다. 실패한 turn 이 남긴 답 아래에 카드가 뜨지 않게 한다.
-2. 지금 실행이 1 의 표에 있으면 그 turn 번호가 답이고, 「없음」 이면 붙을 답이 없다(6). 묶음을 열 때 `result_delivered_at` 이 이미 채워지므로(`ChatDeliveryTurns.recordDelivery`) 묶음에 든 결과를 4 의 도구 전달로 다시 보지 않는다. 자동 전달이 실패한 뒤 나중 turn 이 `agent_status` 로 같은 결과를 읽어도 `markResultDelivered` 가 시각을 바꾸지 않아 받은 turn 을 알 수 없다. 그 기록은 사용자가 결과를 다시 전달할 때까지 기억 화면에서만 보인다.
-3. 지금 실행이 위임이 아닌 루트(부모와 위임 키가 모두 없음)면 그 실행 자신이 답이다. 사람이 보낸 turn, 자동 결과 전달 turn, 예약 turn 이 여기 든다. 지금 동작과 같다.
-4. 지금 실행의 결과가 도구로 전해졌으면(`result_delivered_at` 이 있고 1 의 표에 없음) 받은 쪽으로 올라간다.
-   - 같은 대화의 실행이면 누구나 물을 수 있다(`AgentDelegationService.canQuery` 가 부모 관계가 아니라 같은 사용자와 대화로 본다). 그래서 받은 쪽을 `result_delivered_at` 시각에 돌던 실행으로 정한다.
-   - 부모가 위임 실행이고 그 시각에 돌고 있었으면 받은 쪽은 부모다. 자식이 손자를 물어 받은 흔한 경우다. 부모에서 다시 2 부터 본다.
-   - 그 밖에는 같은 대화에서 그 시각에 돌던 루트 turn 이 받은 쪽이다. 한 대화의 turn 은 대화 잠금으로 한 번에 하나만 돌므로 하나로 정해진다. 그 turn 에서 다시 2 부터 본다. 기다려 받은 경우는 맡긴 turn 자신이고, 비서의 나중 turn 이 손자를 직접 물은 경우도 여기서 그 turn 이 된다.
-   - 부모 위임 실행과 루트 turn 이 그 시각에 함께 돌았으면 부모로 본다. 실제로 루트 turn 이 물었다면 카드가 그 결과를 받은 답이 아니라 부모의 결과가 올라간 답에 붙는다. 같은 대화 안의 자리 차이라 받아들이고, 받은 실행을 따로 적는 컬럼은 두지 않는다.
-5. 전해지지 않았고 부모가 없으면 그 실행 자신의 번호다. 지난 `@` 맡김은 자기 답이 있어 지금처럼 그려지고, 아직 끝나지 않은 `/` 맡김은 그 번호의 답이 없어 그리지 않는다.
-6. 그 밖에는 붙을 답이 없다. 결과가 아직 전해지지 않았거나 전달이 실패했을 때다. 응답에서 그 기록을 뺀다(REQ9 「이어진 답이 없으면 대화에 나타나지 않는다」). 기억 화면에서는 지금처럼 보인다.
+1. 그 대화의 결과 전달 묶음에서 위임 실행 번호마다 마지막 시도의 turn 실행 번호와 상태를 읽는다. `ResultDeliveryRecorder` 에 `delegationResultsByNotice` 옆에 `delegationTurns(conversationId)` 를 더한다. `items_json` 의 `DELEGATION` 항목과 `last_attempt_execution_id` 를 쓴다. 마지막 시도가 실행 줄이 있고 `FAILED`, `STOPPED` 가 아닌 묶음만 「전한 turn」 으로 본다.
+2. 지금 실행이 1 의 「전한 turn」 을 가지면 그 turn 번호가 답이다.
+3. 아니고 `result_received_by_execution_id` 가 있으면 그 실행(받은 쪽)으로 올라가 다시 2 부터 본다. 기다려 받은 경우는 맡긴 turn, 나중 turn 이 물어 받은 경우는 그 turn, 자식이 손자를 물어 받은 경우는 자식이다. 자동 전달이 실패한 뒤 비서가 `agent_status` 로 받아 답했으면 그 비서 turn 이다.
+4. 지금 실행이 위임이 아닌 루트(부모와 위임 키가 모두 없음)면 그 실행 자신이 답이다. 사람이 보낸 turn, 자동 결과 전달 turn, 예약 turn 이 여기 든다. 지금 동작과 같다.
+5. 받은 쪽이 없고 부모가 없으면 그 실행 자신의 번호다. 지난 `@` 맡김은 자기 답이 있어 지금처럼 그려지고, 아직 끝나지 않은 `/` 맡김은 그 번호의 답이 없어 그리지 않는다.
+6. 그 밖에는 붙을 답이 없다. 결과가 아직 전해지지 않았거나 전달이 실패하고 아무도 다시 받지 않았을 때다. 응답에서 그 기록을 뺀다(REQ9 「이어진 답이 없으면 대화에 나타나지 않는다」). 기억 화면에서는 지금처럼 보인다.
 
-올라가는 깊이는 위임 깊이 한도 안이라 실행 줄을 한 층씩 묶어 읽는다. 4 의 시각으로 루트 turn 을 찾는 질의는 대화 번호와 시작 시각으로 읽고, 색인은 plan 이 지금 색인을 보고 정한다.
-결과를 받은 쪽을 실행 줄에 따로 적지 않는다. 적으려면 컬럼이 늘고, 지금 `result_delivered_at` 과 대화 잠금으로 같은 답을 정할 수 있다.
+결과 전달 묶음이 성공했고 나중에 도구로도 읽혔으면 묶음의 turn 이 앞선다(2 가 3 보다 먼저). 자동 turn 이 결과를 전한 답이기 때문이다.
+컬럼이 생기기 전에 끝난 결과는 받은 쪽이 비어 있어, 묶음이 없으면 지금처럼 대화에 그리지 않는다. 옛 기록은 채우지 않는다.
+올라가는 깊이는 위임 깊이 한도 안이라 실행 줄을 한 층씩 묶어 읽는다.
 
 Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을 물려받아 기록의 실행이 이미 그 turn 이다. 바뀌지 않는다.
 
@@ -113,6 +114,7 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 지침이 담는 것은 스펙의 요구 그대로다. 코드로 정하는 값은 없다(스펙 DECISION6).
 
 - 읽는 순서: 사용자가 고른 글이나 카테고리, 없으면 `list_public_posts` 의 최근 글 여러 편. 본문은 웹 읽기, 그다음 「내 브라우저」 읽기, 둘 다 없으면 붙여 넣어 달라고 한다. 고른 카테고리나 글이 목록에 없으면 그렇다고 알리고 주소를 달라고 한다(스펙 DECISION12).
+- 공개 범위: 전체공개 글만 읽는다(스펙 범위 밖의 이웃공개, 서로이웃공개, 비공개). 「내 브라우저」 는 네이버에 로그인돼 있어 공개 범위 밖의 글도 열리므로, **「내 브라우저」 로는 `list_public_posts` 가 돌려준 주소만 읽는다.** 그 목록에 없는 주소(최근 50편 밖의 글, 연결하지 않은 다른 블로그)는 로그인 없이 읽는 웹 읽기로만 읽는다. 웹 읽기는 전체공개 글만 본다. 웹 읽기로 읽지 못하면 「내 브라우저」 로 넘어가지 않고 본문을 붙여 넣어 달라고 한다. 사용자가 직접 붙여 넣은 글은 사용자가 고른 것이라 쓴다(스펙 REQ3). 이 경계는 스킬 지침이 지키고 코드로 막지 않는다(스펙 DECISION10 과 같은 까닭)
 - 정리할 항목: 말투, 문단과 줄바꿈, 인사와 맺음, 자주 쓰는 표현과 이모티콘·스티커, 제목과 태그 짓는 법, 카테고리별 구성, 짧은 원문 예시. 답에 먼저 보인다.
 - 남기기: 제목이 「블로그 문체」 로 시작하는 기억 세 개 안, 항목마다 본문 2,000자 안, `summary` 없이, `propose_only: true`. 몇 편으로 정리했는지 답에 알린다.
 - 다시 뽑기: `memory_search` 로 「블로그 문체」 와 블로그 글쓰기 기억을 찾아, 새 항목마다 주제가 겹치는 옛 번호를 `replaces` 로 준다(스펙 DECISION19).
@@ -133,9 +135,9 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 **배포 순서.** PR1 의 스킬이 `propose_only` 를 부르므로 PR1 은 PR2 가 머지되고 배포된 뒤에 머지한다. 거꾸로면 지금 `McpController` 가 모르는 인자를 `-32602` 로 거절해 문체 기억이 남지 않는다. 두 PR 의 구현은 따로 시작한다(스펙 DECISION16). 공개 글 목록 도구는 PR2 와 상관없이 동작한다.
 
 - PR2 의 응답 칸 추가는 옛 웹과 새 웹이 모두 읽는다(웹이 `answerExecutionId ?? executionId`). 서버와 웹의 배포 순서에 기대지 않는다.
-- 붙을 답의 판정은 읽기만 한다. 트랜잭션, 잠금, 재시도가 새로 생기지 않는다. 결과 전달이 다시 시도되는 동안 목록을 읽으면 앞 시도의 답이나 「답 없음」 이 나올 수 있고, 다음 답이 끝날 때 다시 읽으면 맞춰진다.
+- 받은 실행 적기는 조건부 UPDATE 하나(`result_received_by_execution_id is null` 일 때만)라 두 turn 이 같은 결과를 동시에 물어도 먼저 적은 쪽 하나만 남는다. 붙을 답의 판정은 읽기만 한다. 결과 전달이 다시 시도되는 동안 목록을 읽으면 앞 시도의 답이나 「답 없음」 이 나올 수 있고, 다음 답이 끝날 때 다시 읽으면 맞춰진다.
 - 결과 전달의 마지막 시도가 `FAILED` 나 `STOPPED` 면 붙을 답이 없어 카드가 보이지 않는다. 기억 화면에는 보인다. 사용자가 결과를 다시 전달하면 새 시도의 답 아래에 보인다.
-- 깨우기의 결과 전달과 나중 turn 의 `agent_status` 가 같은 결과를 두고 겹치면 지금처럼 먼저 전했다고 적은 쪽 하나만 결과를 갖는다. 판정은 그 결과로 붙을 답을 정하므로 두 답에 겹쳐 그리지 않는다.
+- 깨우기의 결과 전달과 나중 turn 의 `agent_status` 가 같은 결과를 두고 겹치면 성공한 묶음의 turn 이 앞서고, 묶음이 실패했으면 도구로 받은 turn 이다. 한 기록은 한 답에만 그린다.
 - 대화를 지우면 기록 목록 API 가 그 대화를 찾지 못해 지금처럼 아무것도 그리지 않는다. 기억 화면에는 남는다.
 - 공개 글 목록 도구가 실패하면 스킬이 주소나 본문을 달라고 한다. 도구는 블로그 글을 바꾸지 않으므로 부분 실패로 남는 상태가 없다.
 
@@ -145,9 +147,9 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 | --- | --- |
 | REQ1 | 플러그인 묶음 검사(카탈로그에 스킬이 나오는지, 앞머리 검사)와 배포 뒤 사람 계정의 스킬 목록, `/` 목록 |
 | REQ2 | 플러그인 대역 검사. 가짜 `fetch` 로 RSS 고정 파일을 주고 요청 주소가 연결의 아이디 하나인지, 최신 순, 칸, 본문 앞부분 길이 상한, 세 가지 실패의 오류 코드를 본다. `assistant.json` 계약 검사가 `READ` 와 승인 없음, 새 오류 코드의 `errors` 분류를 본다. 플러그인 프로세스에서 바깥 주소로 나가는 요청은 gmail 플러그인과 같은 길이고, 배포 뒤 사람 계정 확인에서 실제 RSS 를 한 번 읽어 본다 |
-| REQ3, REQ5, REQ6, REQ7 | 스킬 지침이다. 기능 묶음 문항을 두지 않고(스펙 DECISION15) 배포 뒤 사람 계정으로 한 번 왕복시켜 본다. 묶음으로 못 보는 까닭은 평가 전용 사용자에게 블로그 연결이 없기 때문이다 |
+| REQ3, REQ5, REQ6, REQ7 | 스킬 지침이다. 배포 뒤 확인에 「목록에 없는 비공개 글 주소를 주면 「내 브라우저」 로 열지 않고 붙여 넣기를 요청한다」 를 넣는다. 기능 묶음 문항을 두지 않고(스펙 DECISION15) 배포 뒤 사람 계정으로 한 번 왕복시켜 본다. 묶음으로 못 보는 까닭은 평가 전용 사용자에게 블로그 연결이 없기 때문이다 |
 | REQ4 | PR2 의 Control Plane 통합 검사로 `propose_only` 와 맡긴 일의 카드 자리를 보고, 두 PR 이 모두 배포된 뒤 사람 계정으로 붙여 넣은 글과 비서가 맡긴 공개 글 두 경우를 확인한다 |
-| REQ9 | Control Plane 통합 검사: 기다려 받은 자식, 상한을 넘겨 다음 turn 으로 전한 자식, 나중 turn 이 `agent_status` 로 받은 자식, 자식이 `agent_status` 로 받은 손자, 비서의 나중 turn 이 직접 물어 받은 손자, `/` 맡김의 기록이 각각 받은 turn 의 번호를 받는다. 전달 전과 실패한 시도는 응답에서 빠지고(자동 전달이 실패한 뒤 나중 turn 이 직접 물은 경우 포함), 다시 전달하면 새 시도 번호다. 사람이 보낸 turn 과 Hermes 하위 에이전트 기록은 지금 번호 그대로다. 남의 대화는 지금처럼 404 다. 웹 단위 검사가 `answerExecutionId` 로 답을 고르고 칸이 없으면 `executionId` 를 쓰는지 본다. 브라우저 검사가 결과 전달 답 아래 카드의 받아들이기, 거절, 되돌리기를 본다. 가짜 Hermes 응답은 실제 모양을 쓴다(rule-64) |
+| REQ9 | Control Plane 통합 검사: 기다려 받은 자식, 상한을 넘겨 다음 turn 으로 전한 자식, 나중 turn 이 `agent_status` 로 받은 자식, 자식이 `agent_status` 로 받은 손자, 비서의 나중 turn 이 직접 물어 받은 손자, `/` 맡김의 기록이 각각 받은 turn 의 번호를 받는다. 부모 위임 실행과 비서 turn 이 동시에 돌 때 비서 turn 이 손자를 물으면 비서 turn 번호를 받는다. 자동 전달이 실패한 뒤 비서가 `agent_status` 로 받아 답하면 그 답의 번호를 받는다. 전달 전과, 실패한 뒤 아무도 받지 않은 기록은 응답에서 빠지고, 다시 전달하면 새 시도 번호다. 같은 결과를 두 turn 이 동시에 물어도 받은 실행이 하나만 적힌다. 사람이 보낸 turn 과 Hermes 하위 에이전트 기록은 지금 번호 그대로다. 남의 대화는 지금처럼 404 다. 웹 단위 검사가 `answerExecutionId` 로 답을 고르고 칸이 없으면 `executionId` 를 쓰는지 본다. 브라우저 검사가 결과 전달 답 아래 카드의 받아들이기, 거절, 되돌리기를 본다. 가짜 Hermes 응답은 실제 모양을 쓴다(rule-64) |
 | REQ10 | `McpMemoryToolTest` 에서 바로 저장 조건이 맞는 turn 의 `propose_only` 호출이 제안이 되는지, `memory_id` 와 함께면 기존 본문이 그대로인지, 같은 제안을 받아들이지 않는지, boolean 이 아니면 `-32602` 인지 본다. 인수 조건의 「바로 저장할 수 있는 기억」 은 바로 저장 조건 1 을 만족하는 부모 없는 `/` 맡김으로 확인한다. `agent_delegate` 로 맡긴 자식은 원래 제안만 남아 이 선택을 검증하지 못한다 |
 | REQ8 | 운영 저장소의 확인 절차다 |
 
@@ -158,7 +160,7 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 | 변경 | 고칠 파일 | PR |
 | --- | --- | --- |
 | `memory_remember` 의 `propose_only` | [기억](../memory.md) 의 「도구 계약(Memory)」 과 「바로 저장 판정」 머리, [ADR-20261007 / memory-remember](../../adr/ADR-20261007-memory-remember.md) 의 개정 줄(이 설계 PR 이 단다) | PR2 |
-| 맡긴 일의 기록이 붙는 답 | [기억](../memory.md) 의 「대화에 보이는 것」(지금 「바뀔 예정」 줄을 규칙으로 바꾼다), `backend/docs/data-schema.md` 의 `memory_capture` 는 칸이 바뀌지 않아 고치지 않는다 | PR2 |
+| 맡긴 일의 기록이 붙는 답 | [기억](../memory.md) 의 「대화에 보이는 것」(지금 「바뀔 예정」 줄을 규칙으로 바꾼다), `backend/docs/data-schema.md` 의 「agent_execution」 에 `result_received_by_execution_id` 를 적는다. `memory_capture` 는 칸이 바뀌지 않는다 | PR2 |
 | 맡긴 일의 기록이 대화에 보임 | [에이전트 팀](../agent-team.md) 의 「대화 안의 협업」 표에 결과 도착 뒤 답 아래 기억 카드를 한 줄 더한다 | PR2 |
 | 공개 글 목록 도구와 문체 스킬 | [네이버 블로그 플러그인](../naver-blog-connector.md) 의 「도구와 정책」, 「설정 안내」 4, 플러그인 README | PR1 |
 
@@ -179,7 +181,7 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
 | DECISION1 | 맡긴 일의 기록이 붙는 비서 답(스펙 DECISION22 가 맡긴 것) | 그 맡긴 일의 결과를 받은 turn 의 답이다. 기다려 받았으면 맡긴 답, 다음 turn 으로 전했으면 마지막 전달 시도의 답, 나중 turn 이 물어 받았으면 그 turn 의 답이다. 자식이 다시 맡긴 기록은 대화에 결과가 올라간 조상의 답이다 | 작성자 | 결과를 받은 답이 「제안을 받아들여 달라」 고 말하는 자리다. 기다려 받은 흔한 경우는 할 일 제안의 자리(루트 답)와 같다. 다음 turn 으로 전한 경우에 맡긴 답에 붙이면 결과보다 먼저 끝난 답에 카드가 생기고 `/` 맡김은 붙을 답이 없으며, 「이어진 답이 없으면 기억 화면에만」 이라는 스펙 조건을 만족할 수 없다 |
-| DECISION2 | 붙을 답을 정하는 자리 | `chat` 의 `DelegationLines` 와 `ResultDeliveryRecorder`. 응답 칸 `answerExecutionId` 를 더하고 `executionId` 는 그대로 둔다 | 작성자 | 결과 전달 묶음이 `chat` 에 있고 층 순서가 `chat` → `memory` 다. 기존 칸의 뜻을 바꾸지 않아 옛 웹이 깨지지 않는다 |
+| DECISION2 | 붙을 답을 정하는 자리 | `chat` 의 `DelegationLines` 와 `ResultDeliveryRecorder`. 응답 칸 `answerExecutionId` 를 더하고 `executionId` 는 그대로 둔다. 도구로 받은 쪽은 `agent_execution.result_received_by_execution_id` 에 적는다 | 작성자 | 결과 전달 묶음이 `chat` 에 있고 층 순서가 `chat` → `memory` 다. 기존 칸의 뜻을 바꾸지 않아 옛 웹이 깨지지 않는다. 같은 대화의 누구나 결과를 물을 수 있어 시각으로는 받은 쪽을 정하지 못하고(독립 검증 지적), 새 테이블 대신 기존 실행 줄의 컬럼 하나로 남긴다 |
 | DECISION3 | 「제안만」 의 이름과 모양 | `memory_remember` 의 선택 boolean `propose_only` | 작성자 | 지금 boolean 인자 `sensitive`, `archivable` 과 같은 모양이다. 새 도구를 만들면 서명 목록, 안쪽 도구 목록, 지침을 모두 늘려야 한다 |
 | DECISION4 | 두 PR 의 머지 순서 | PR2 가 먼저 머지되고 배포된 뒤 PR1 을 머지한다 | 작성자 | 모르는 인자는 `-32602` 다. 스펙 범위 표의 「문체 기억 제안은 공통 기억 도구가 지원한 뒤 제공한다」 를 머지 순서로 지킨다 |
 | DECISION5 | RSS 읽기에 새 의존성 | 두지 않는 것이 기본이다. 꼭 필요하면 plan 에서 까닭을 적는다 | 작성자 | 읽는 칸이 다섯이고 플러그인 묶음이 작을수록 설치와 검사가 가볍다 |
