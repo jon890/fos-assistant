@@ -10,7 +10,7 @@ import {
   norm,
 } from "../policy.ts";
 
-const UA = "Mozilla/5.0 (fos-agents position recommender)";
+const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://kakaopay.career.greetinghr.com";
 const LISTING_URL = `${HOST}/ko/main`;
 const KAKAO_CAREERS_HOST = "https://careers.kakao.com";

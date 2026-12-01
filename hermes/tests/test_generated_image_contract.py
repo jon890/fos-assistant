@@ -14,7 +14,7 @@ fos-ctx 는 Hermes 의 이름을 새로 import 하지 않지만 아래 동작에
 - `image_generate` 의 비율 값이 `landscape`, `square`, `portrait` 이고 빼면 `landscape` 다(스펙 generated-image REQ26)
 
 Hermes 없이 도는 검사는 plugin 의 값이 계약과 같은지만 본다.
-Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `scripts/checks/check-hermes-contract.sh` 가 이 값을 준다.
+Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.
 """
 
 import ast

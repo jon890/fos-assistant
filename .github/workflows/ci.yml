@@ -62,7 +62,7 @@ jobs:
           fi
           unset DENYLIST_PATTERNS
           # 위반한 줄에도 비공개 값이 있을 수 있어 검사 원문은 로그에 내지 않는다.
-          if PUBLIC_REPO_DENYLIST="$work/denylist" scripts/checks/check-public-safe.sh > "$work/check.log" 2>&1; then
+          if PUBLIC_REPO_DENYLIST="$work/denylist" node scripts/checks/check-public-safe.ts > "$work/check.log" 2>&1; then
             printf '%s\n' '통과: 공개 저장소에 적으면 안 되는 것을 찾지 못했다.'
           else
             status=$?
@@ -144,7 +144,7 @@ jobs:
       # 마이그레이션과 저장소 쿼리를 검사한다.
       - name: 실제 MySQL 검사
         if: matrix.suite == 'mysql'
-        run: scripts/checks/check-mysql-migration.sh
+        run: bun scripts/checks/check-mysql-migration.ts
       # 버전 날짜로 14일이 지난 마이그레이션 데이터 테스트가 남아 있으면 경고만 낸다. 지우는 절차는 backend/docs/data-schema.md 가 갖는다.
       - name: 지울 마이그레이션 데이터 테스트 후보 (경고)
         if: matrix.suite == 'mysql'
@@ -528,7 +528,7 @@ jobs:
           bun run typecheck
           bun run test
       - name: 커넥터 배포 묶음과 기존 HTTP 대역 검사
-        run: bash scripts/ci/check-connector-package.sh
+        run: bun scripts/ci/check-connector-package.ts
 
   hermes-python:
     name: hermes-python
@@ -559,7 +559,7 @@ jobs:
       # 테스트 모듈마다 프로세스를 나눠 동시에 돌린다. 모듈 목록은 unittest discover 와 같다.
       - run: bun scripts/checks/run-hermes-python-tests.ts -j 4
       # dashboard-profile-api 가 기대는 Hermes 내부 지점을 계약의 버전 소스에서 확인한다(ADR-088).
-      - run: bash scripts/checks/check-hermes-contract.sh
+      - run: bun scripts/checks/check-hermes-contract.ts
 
   hermes:
     name: hermes
@@ -630,8 +630,8 @@ jobs:
       - run: cd web && pnpm install --frozen-lockfile
         id: install
         if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true'
-      # 파일 길이 기준 목록도 quality.sh 에서 검사한다.
-      - run: scripts/checks/quality.sh check
+      # 파일 길이 기준 목록도 quality.ts 에서 검사한다.
+      - run: node scripts/checks/quality.ts check
         if: needs.changes.outputs.quality == 'true'
       # quality와 웹 검사가 pnpm 설치와 캐시를 공유한다. 웹 단계의 결과를 web 판정에 전달한다.
       - name: 웹 테스트와 타입 검사, 빌드

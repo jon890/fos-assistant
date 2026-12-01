@@ -39,7 +39,7 @@ async function fetchJson(
 async function fetchHtml(url: string): Promise<{ ok: boolean; status: number; text: string }> {
   const response = await fetch(url, {
     headers: {
-      "User-Agent": "Mozilla/5.0 (fos-agents position recommender)",
+      "User-Agent": "Mozilla/5.0 (fos-assistant position recommender)",
       "Accept-Language": "ko-KR,ko;q=0.9",
     },
     signal: AbortSignal.timeout(20_000),
