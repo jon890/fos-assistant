@@ -216,6 +216,8 @@ test("GitHub 을 쓰는 요청은 연결 확인 도구를 먼저 부르고 연�
   expect(section).toContain("`github: not_configured`");
   expect(section).toContain("「GitHub 으로 연결」 단추");
   expect(section).toContain("「직접 입력」 에 GitHub token");
+  // 실측(2026-12-01): `CAREER_GITHUB_NOT_CONFIGURED` 뒤 비서가 「프로필을 특정하지 못했다」 며 프로필 링크를 되물었다.
+  expect(section).toContain("사용자에게 프로필 주소나 저장소 링크를 묻지 않는다.");
 });
 
 test("실행기가 실패하면 웹 검색이나 직접 만든 결과로 대신하지 않는다", () => {
