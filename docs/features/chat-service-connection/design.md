@@ -176,7 +176,7 @@ PR2 의 연결 칸 카드는 카탈로그의 `oauth.ready` 로 단추를 고르�
 - 실행이 끝날 때 그 루트가 띄운 열린 사람 카드(로그인, 넘기기, 연결 칸, 승인)가 없으면 바로 지운다. 있으면 남기고, 마지막 카드가 닫힐 때 지운다. 실행 끝은 `chat` 의 실행 종료 사건이, 카드 닫힘은 `connector` 가 넘기기 닫기와 승인·거절·만료의 모든 길에서 부르는 `browser` 의 포트 구현 `BrowserRunTabs.release(rootExecutionId)` 가 알린다. 다시 뜨면 사라지고, 그 뒤 카드는 그림 없이 「끝났어요」 다
 - 플러그인 탭의 루트 찾기는 `browser` 쪽 포트 `BrowserRunOrigins`(지금 `BrowserGrantOwners` 처럼 `browser/application/port/` 에 두고 `connector` 가 구현)로 한다. 그 사용자의 「내 브라우저」 를 쓰는 열린 플러그인 호출이 정확히 하나일 때만 그 루트로 적고, 둘 이상이면 적지 않는다. 틀린 답에 그림을 붙이지 않으려는 것이다
 
-**카드가 생기는 조건과 상태.** 웹이 정한다. 그 답의 활동에 브라우저 도구나 「내 브라우저」 를 쓰는 플러그인 도구(지금 `agentUsesBrowser` 의 판정)가 한 번이라도 있으면 카드를 그린다.
+**카드가 생기는 조건과 상태.** 웹이 정한다. 그 답의 활동에 브라우저 도구나 「내 브라우저」 를 쓰는 플러그인 도구(지금 `agentUsesBrowser` 의 판정)가 한 번이라도 있거나, 사이트 연결로 탭을 연 `service_connect` 가 있으면 카드를 그린다. `service_connect` 는 탭을 열었을 때만 도구 줄에 사이트 이름을 남기고(`BrowserToolSites`), 웹은 그 사이트 이름이 있는 `service_connect` 줄을 브라우저 활동으로 센다. 플러그인 연결 카드만 띄운 호출은 사이트 이름이 없어 세지 않는다(스펙 REQ1 의 「브라우저 카드가 네이버 로그인 화면을 여는 모습」).
 
 | 상태 | 조건 |
 | --- | --- |
@@ -444,7 +444,7 @@ PR 차례는 스펙 「범위」 그대로다. PR1, PR4 는 다른 PR 을 기다
 | REQ6 | `BrowserAgentControlTest`, `UserBrowserServiceTest`, `McpBrowserTabToolsTest` | 새 컬럼 판정, 지웠다 다시 만들어도 끈 값 유지, 켜는 트리와 켜지 않는 트리, 세 안내 줄이 한 실행에 한 번 |
 | REQ7 | `BrowserCautionGrantsTest`(새로 만든다), `ControlPlaneApprovalsTest`, `McpBrowserTabToolsTest`, `web/test/browser/approval-card.spec.ts` | 목록 없이 은행 모양 합성 사이트가 열리고 읽힌다. 주의 요청 뒤 승인 전 읽기와 같은 도메인 열기는 `caution_pending` 이고 Control Plane 을 다시 띄워도 그대로다. 거절 뒤에는 그 트리에서 `caution_rejected` 다. 승인한 탭이 다른 사이트로 갔다 오면(기록을 바꾸는 이동 `location.replace` 포함) 다시 묻고, 이동 관측 연결을 끊으면 승인이 사라진다. 승인 뒤 같은 사이트는 읽히고 다른 사이트로 갔다 오면 다시 묻는다. 주의 승인 탭의 쓰기 카드에 주의가 저절로 켜진다. 사람이 없는 실행이 남긴 열기 주의 카드는 나중에 승인해도 탭만 열고 자동 turn 을 열지 않는다(스펙 DECISION75) |
 | REQ8 | `BrowserLoginDriverTest`, `SavedLoginsTest`, `web/test/browser/login-card.spec.ts` | 민감 표시가 있는 사이트는 `ask_save` 와 두 단추이고 일을 이어 간 뒤에 「저장」 을 눌러도 저장된다, 「저장 안 함」 은 스위치를 끄고 다음에 묻지 않으며, 답 없이 닫으면 남는 값이 없다. 보안 키패드 칸은 `UNKNOWN`. 아이디만 받는 합성 화면은 자동 신호를 내지 않고 `browser_login_request` 로만 카드가 된다(스펙 DECISION79) |
-| REQ9 | `BrowserRunTabsTest`(새로 만든다), `BrowserFrameControllerTest`, `web/test/browser/browser-card.spec.ts` | 루트와 하위 실행이 같은 카드, 상태 세 가지, 끝난 카드에 그림이 없다. 그림 API 는 남의 대화, 끝난 항목, 꺼진 브라우저에서 그림을 주지 않고 `no-store` 다. 카드가 화면 밖이면 그림을 부르지 않는다 |
+| REQ9 | `BrowserRunTabsTest`(새로 만든다), `BrowserFrameControllerTest`, `web/test/browser/browser-card.spec.ts` | `service_connect` 만 부른 사이트 연결 답에도 카드가 생기고 플러그인 연결 카드만 띄운 답에는 생기지 않음, 루트와 하위 실행이 같은 카드, 상태 세 가지, 끝난 카드에 그림이 없다. 그림 API 는 남의 대화, 끝난 항목, 꺼진 브라우저에서 그림을 주지 않고 `no-store` 다. 카드가 화면 밖이면 그림을 부르지 않는다 |
 | REQ10 | `web/test/node/status-line.test.ts`, `web/test/browser/browser-card.spec.ts` | 상태 표의 우선순위, 도구 사이에 앞 상태 유지, 앞 답의 카드는 보이지 않음, 360px 에서 앱 이름과 바뀜 |
 | REQ11 | `web/test/browser/` 의 카드 스냅샷 | 네 카드가 같은 틀이다 |
 | REQ12 | 위 테스트의 합성 비밀값 검사 | 연결 칸과 로그인 값이 가짜 Hermes 요청, 도구 인자와 결과, 실행 기록, 알림 줄, 로그에 없다. 그림 응답이 저장되지 않는다 |
