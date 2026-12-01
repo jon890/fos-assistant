@@ -703,6 +703,8 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 부모가 끝난 뒤에도 완료 사건이 없으면 재조회로 보완한다. `(execution_id, completed_child_session_id)` 가 유일해 같은 자식 완료를 두 번 저장하지 않는다. 이 칸이 생기기 전의 중복 완료 사건은 최신 한 줄에만 키가 있다.
 `PROVIDER_SWITCHED` 는 옛 실행에만 남은 값이고, 지금은 이 값을 적는 경로가 없다.
 **`tool_call_id`, `error_type`, `error_summary` 는 도구 사건의 호출 번호와 실패한 도구의 오류다.** 호출 번호는 Hermes 사건의 `tool_call_id` 이고 128자를 넘으면 적지 않는다. 오류 두 칸은 fos-ctx plugin 이 `post_tool_call` 에서 보낸 기록을 사건의 실패 표시가 참인 `TOOL_COMPLETED` 줄에만 옮긴 값이다. 오류 종류는 받은 값을 64자로 자르고, 오류 요약은 `ToolDetailRedactor.redactError` 로 가린 뒤 200자로 자른다. 플러그인 도구, 플러그인 호출 뒤 도구, 내용을 남기지 않는 도구는 원문 대신 가린 까닭을 요약에 적고, 오류 글이 없던 실패는 `[오류 글 없음]` 이다. 오류 두 칸은 `ADMIN` 에게만 응답에 넣고, 대화를 지우면 요약을 `detail` 과 함께 비운다. 흐름은 [`docs/features/run-trace/design.md`](../../docs/features/run-trace/design.md) 가 갖는다.
+
+**`called_tool_name` 은 중계 도구 `tool_call` 줄이 실제로 부른 도구의 등록 이름이다.** Hermes 사건은 다리 이름 `tool_call` 만 보내고, 실제 이름은 같은 plugin 기록에만 온다. 그 기록을 `TOOL_COMPLETED` 줄에 옮길 때 함께 적는다. 다른 도구 줄과 기록이 오지 않은 줄, 128자를 넘는 이름은 비어 있다. 모델의 인자가 아니라 hook 이 본 등록 이름이라 도구 이름 칸처럼 모두에게 응답에 넣는다. 화면은 「찾은 도구를 썼어요」 대신 이 도구의 이름을 보인다([`docs/features/chat.md`](../../docs/features/chat.md) 의 「작업 과정에 보이는 근거」).
 맡긴 자식 실행은 성공을 먼저 기록한 뒤에도 같은 실행의 시작 줄과 호출 번호가 맞는 도구 완료를 짧게 더 받는다. 이 완료 줄의 `sequence` 는 실행 종료 줄보다 뒤에 온다. 수집 범위는 [자식 실행 설계](../../docs/features/assistant-hub/design.md#실패와-일관성)가 갖는다.
 
 ### subagent_usage_job
@@ -751,6 +753,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 | `selector` | 고른 규칙의 이름과 버전. 값의 목록과 뜻은 `ContextSelection` 의 Javadoc 이 갖는다. `MEMORY_READ` 줄은 비어 있다 |
 | `selection_rank` | 같은 실행의 같은 `source` 안에서 고른 순서. 1 부터 센다. `OMITTED` 줄도 순서를 받는다 |
 | `keyword_score`, `semantic_score`, `selection_score` | 키워드 점수, 의미 점수, 합친 점수. 점수 없이 고르는 규칙은 비워 둔다 |
+| `tool_call_id` | `MEMORY_READ` 줄을 남긴 `memory_read` 호출의 Hermes 도구 호출 id. 작업 과정의 「기억을 떠올렸어요」 줄과 잇는다. 그 밖의 줄과 컬럼을 더하기 전의 줄은 비어 있다 |
 
 사용 신호(읽혔는가, 고쳐졌는가, 관련 없다고 눌렀는가)는 이 테이블의 컬럼으로 두지 않는다. 이 테이블은 넣기만 하고, 그 신호는 실행 뒤에 온다.
 실행 줄을 지우지 않으므로 이 줄도 지우지 않는다.

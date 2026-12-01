@@ -282,6 +282,13 @@ class McpMemoryToolTest {
                 tuple(0, "MEMORY_FACTS", "memory:9001", "INLINE", "FRESH"),
                 tuple(1, "MEMORY_INDEX", "memory:9002", "TITLE_ONLY", "FRESH"),
                 tuple(2, "MEMORY_READ", "memory:" + own.id(), "INLINE", "UNKNOWN"));
+        // 읽은 줄은 그 호출의 도구 호출 id 를 함께 남겨 작업 과정의 「기억을 떠올렸어요」 줄과 잇는다
+        assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(dadRun.id()))
+            .extracting(ExecutionContextSource::toolCallId)
+            .satisfies(ids -> {
+                assertThat(ids.subList(0, 2)).containsOnlyNulls();
+                assertThat(ids.get(2)).isNotBlank();
+            });
     }
 
 

@@ -66,6 +66,10 @@ public class ExecutionContextSource extends CreatedAtEntity implements Persistab
     @Column(name = "selection_score")
     private Double selectionScore;
 
+    /** {@code MEMORY_READ} 줄을 남긴 {@code memory_read} 호출의 Hermes 도구 호출 id 다. 작업 과정의 그 도구 줄과 잇는다. 그 밖의 줄은 비어 있다. */
+    @Column(name = "tool_call_id", length = 128)
+    private String toolCallId;
+
     /** 데이터베이스에 있는 줄이다. 읽어 왔거나 방금 넣었을 때 참이 된다. */
     @Transient
     private boolean persisted;
@@ -94,6 +98,21 @@ public class ExecutionContextSource extends CreatedAtEntity implements Persistab
         String bodyMode,
         String freshness) {
         return new ExecutionContextSource(executionId, position, source, sourceRef, bodyMode, freshness);
+    }
+
+
+    /** {@code memory_read} 처리가 덧붙이는 줄이다. 그 호출의 도구 호출 id 를 함께 남긴다. 128자를 넘는 id 는 남기지 않는다. */
+    public static ExecutionContextSource read(
+        Long executionId,
+        int position,
+        String source,
+        String sourceRef,
+        String bodyMode,
+        String freshness,
+        String toolCallId) {
+        ExecutionContextSource row = new ExecutionContextSource(executionId, position, source, sourceRef, bodyMode, freshness);
+        row.toolCallId = toolCallId != null && toolCallId.length() <= 128 ? toolCallId : null;
+        return row;
     }
 
 

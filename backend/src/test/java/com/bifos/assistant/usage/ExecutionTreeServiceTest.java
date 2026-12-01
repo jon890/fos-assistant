@@ -455,6 +455,31 @@ class ExecutionTreeServiceTest {
 
 
     @Test
+    @DisplayName("중계 도구 줄은 실제로 부른 도구 이름과 호출 id 를 MEMBER 에게도 싣고 인자는 싣지 않는다")
+    void bridgeEventCarriesCalledToolNameForMember() {
+        AgentExecution execution = execution(OWNER_ID, null, null);
+        ExecutionEvent completed = ExecutionEvent.builder()
+            .executionId(execution.id())
+            .sequence(1)
+            .eventType(ExecutionEventType.TOOL_COMPLETED)
+            .toolName("tool_call")
+            .toolCallId("call_1")
+            .detail("{\"calls\":[{\"name\":\"x\"}]}")
+            .failed(false)
+            .occurredAt(Instant.now())
+            .build();
+        completed.recordCalledTool("mcp__fos_assistant__memory_read");
+        events.save(completed);
+
+        ExecutionEventView member = trees.of(ownerAs(UserRole.MEMBER), execution.id()).root().events().getFirst();
+
+        assertThat(member.calledToolName()).isEqualTo("mcp__fos_assistant__memory_read");
+        assertThat(member.toolCallId()).isEqualTo("call_1");
+        assertThat(member.detail()).isNull();
+    }
+
+
+    @Test
     @DisplayName("MEMBER 역할의 노드에는 모델과 토큰과 금액과 시각 구간이 비고 걸린 시간과 단계는 남는다")
     void memberNodeHasNoModelTokensCostOrTimestampsButKeepsLatencyAndTier() {
         AgentExecution execution = detailedExecution();
