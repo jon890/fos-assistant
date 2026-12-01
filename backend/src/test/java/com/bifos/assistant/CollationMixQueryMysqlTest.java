@@ -27,7 +27,7 @@ class CollationMixQueryMysqlTest {
 
     private static final int ILLEGAL_MIX_OF_COLLATIONS = 1267;
 
-    /** 운영 서버의 기본 정렬 규칙이다. scripts/checks/check-mysql-migration.sh 가 서버를 이 값으로 띄운다. */
+    /** 운영 서버의 기본 정렬 규칙이다. scripts/checks/check-mysql-migration.ts 가 서버를 이 값으로 띄운다. */
     private static final String SERVER_COLLATION = "utf8mb4_unicode_ci";
 
     /** 정렬 규칙을 적지 않은 MySQL 8.4 의 기본값이다. 예전 스키마의 표 일부가 이 값이었다. */

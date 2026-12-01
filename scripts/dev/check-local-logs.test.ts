@@ -15,10 +15,11 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   copyFileSync(new URL("./check-local.ts", import.meta.url), join(dev, "check-local.ts"));
   const stdout = Array.from({ length: 65 }, (_, index) => `output-${index + 1}\n`).join("");
   const output = stdout + "stderr-output\n";
-  writeFileSync(join(checks, "check-public-safe.sh"),
-    `#!/bin/bash\necho synthetic-private-marker\nexit ${failPublicSafe ? 1 : 0}\n`, { mode: 0o755 });
-  writeFileSync(join(checks, "quality.sh"),
-    `#!/bin/bash\nprintf '%s' '${stdout}'\necho stderr-output >&2\nexit ${fail ? 1 : 0}\n`, { mode: 0o755 });
+  // 검사 스크립트 대역은 check-local.ts 처럼 지금 Node 로 돈다.
+  writeFileSync(join(checks, "check-public-safe.ts"),
+    `console.log("synthetic-private-marker");\nprocess.exit(${failPublicSafe ? 1 : 0});\n`);
+  writeFileSync(join(checks, "quality.ts"),
+    `process.stdout.write(${JSON.stringify(stdout)});\nconsole.error("stderr-output");\nprocess.exit(${fail ? 1 : 0});\n`);
   for (const command of ["node", "git", "pnpm"]) {
     writeFileSync(join(bin, command), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   }

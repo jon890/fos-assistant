@@ -7,11 +7,11 @@ import { join } from "node:path";
 import test from "node:test";
 
 const ROOT = join(import.meta.dirname, "../..");
-const QUALITY_SH = join(ROOT, "scripts/checks/quality.sh");
+const QUALITY = join(ROOT, "scripts/checks/quality.ts");
 const QUALITY_REPORT = join(ROOT, "scripts/checks/quality-report.mjs");
 
-test("quality.sh 는 인자 없이 부르면 2 로 끝나고 사용법을 표준 오류에 낸다", () => {
-  const result = spawnSync("bash", [QUALITY_SH], { encoding: "utf8" });
+test("quality.ts 는 인자 없이 부르면 2 로 끝나고 사용법을 표준 오류에 낸다", () => {
+  const result = spawnSync(process.execPath, [QUALITY], { encoding: "utf8" });
 
   assert.equal(result.status, 2);
   assert.match(result.stderr, /check/);
@@ -19,16 +19,16 @@ test("quality.sh 는 인자 없이 부르면 2 로 끝나고 사용법을 표준
   assert.equal(result.stdout, "");
 });
 
-test("quality.sh 는 모르는 인자를 받으면 2 로 끝나고 사용법을 낸다", () => {
-  const result = spawnSync("bash", [QUALITY_SH, "lint"], { encoding: "utf8" });
+test("quality.ts 는 모르는 인자를 받으면 2 로 끝나고 사용법을 낸다", () => {
+  const result = spawnSync(process.execPath, [QUALITY, "lint"], { encoding: "utf8" });
 
   assert.equal(result.status, 2);
   assert.match(result.stderr, /check/);
   assert.match(result.stderr, /fix/);
 });
 
-test("quality.sh 는 실행 권한이 있고 quality-report.mjs 는 Node 로 부를 수 있다", () => {
-  accessSync(QUALITY_SH, constants.X_OK);
+test("quality.ts 는 실행 권한이 있고 quality-report.mjs 는 Node 로 부를 수 있다", () => {
+  accessSync(QUALITY, constants.X_OK);
 
   const result = spawnSync("node", [QUALITY_REPORT, "--root", ROOT], {
     encoding: "utf8",

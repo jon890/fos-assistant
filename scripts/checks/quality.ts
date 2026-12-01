@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+// 코드 규칙: rule-45. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// backend 와 web 의 품질 검사를 한 번에 돌리거나 자동으로 고칠 수 있는 것을 고친다.
+//
+//   node scripts/checks/quality.ts check  파일을 바꾸지 않고 검사한다. backend 와 web 을 모두 돌린 뒤 하나라도 실패하면 1 로 끝난다.
+//   node scripts/checks/quality.ts fix    사람이 판단하지 않아도 되는 것만 고친 뒤 check 를 돌린다. 새 위반을 기준 파일에 더하지 않는다.
+//
+// 규칙은 backend 는 ArchitectureRules.java 와 backend/config/checkstyle/ 이, web 은 web/eslint.config.mjs 가 갖는다.
+// 기준 파일을 다루는 방법은 backend/docs/code-architecture.md 와 docs/code-rules/rule-45.md 에 있다.
+import { spawnSync } from "node:child_process";
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const BACKEND = join(ROOT, "backend");
+const WEB = join(ROOT, "web");
+
+function usage(): void {
+  console.error("사용법: node scripts/checks/quality.ts <check|fix>");
+  console.error("  check  파일을 바꾸지 않고 검사한다");
+  console.error("  fix    자동으로 고칠 수 있는 것을 고친 뒤 check 를 돌린다");
+}
+
+/** 명령을 돌려 종료 코드를 돌려준다. 실패해도 멈추지 않는다. */
+function run(command: string, args: string[], cwd = ROOT): number {
+  const result = spawnSync(command, args, { cwd, stdio: "inherit" });
+  if (result.error) {
+    console.error(`${command}: ${result.error.message}`);
+    return 127;
+  }
+  return result.status ?? 1;
+}
+
+// 단계의 종료 코드를 알린다.
+function describe(name: string, code: number): void {
+  console.log(code === 0 ? `${name}: 통과` : `${name}: 실패 (종료 코드 ${code})`);
+}
+
+function runCheck(): number {
+  const fileLength = run("node", [join(ROOT, "scripts/checks/check-file-length.mjs")]);
+  // --continue: 앞 검사가 실패해도 나머지를 돌려 한 번에 모든 위반을 본다.
+  const backend = run("./gradlew", ["qualityCheck", "--continue"], BACKEND);
+  // 옛 보고서를 읽어 이미 고친 위반을 보이지 않도록 지우고 시작한다.
+  rmSync(join(WEB, "build/eslint-report.json"), { force: true });
+  // --output-file 을 주면 ESLint 는 표준 출력에 내지 않는다. 실패한 위반은 quality-report.mjs 가 같은 JSON 에서 뽑는다.
+  const lint = run("pnpm", ["lint", "--format", "json", "--output-file", "build/eslint-report.json"], WEB);
+  const format = run("pnpm", ["format:check"], WEB);
+  const connectorFormat = run("node", [join(ROOT, "scripts/checks/format-connectors.mjs"), "check"]);
+
+  console.log("");
+  describe("파일 길이", fileLength);
+  describe("backend (qualityCheck)", backend);
+  describe("web (lint)", lint);
+  describe("web (format:check)", format);
+  describe("커넥터 TypeScript (Prettier)", connectorFormat);
+  console.log("");
+  // 보고서 도구가 실패하면 그 종료 코드로 끝낸다.
+  const report = run("node", [join(ROOT, "scripts/checks/quality-report.mjs")]);
+  if (report !== 0) return report;
+
+  return [fileLength, backend, lint, format, connectorFormat].every(code => code === 0) ? 0 : 1;
+}
+
+// fix: 앞 단계가 실패해도 다음 단계로 가고, 끝에 check 로 남은 위반을 본다.
+function runFix(): number {
+  const rewrite = run("./gradlew", ["rewriteChanged"], BACKEND);
+  // archTest 는 고친 위반을 기준에서 빼기만 한다. 새 위반은 그대로 실패한다.
+  const spotless = run("./gradlew",
+    ["spotlessApply", "archTest", "--rerun", "-Parchunit.freeze.store.default.allowStoreUpdate=true"], BACKEND);
+  const eslintFix = run("pnpm", ["exec", "eslint", "--fix", "--prune-suppressions"], WEB);
+  const prettier = run("pnpm", ["format:changed"], WEB);
+  const connectorPrettier = run("node", [join(ROOT, "scripts/checks/format-connectors.mjs"), "fix"]);
+
+  console.log("");
+  describe("OpenRewrite (rewriteChanged)", rewrite);
+  describe("Spotless 와 ArchUnit 기준 줄이기", spotless);
+  describe("eslint --fix --prune-suppressions", eslintFix);
+  describe("Prettier (format:changed)", prettier);
+  describe("커넥터 TypeScript (Prettier)", connectorPrettier);
+  console.log("");
+  console.log("남은 위반을 확인하려고 check 를 돌린다.");
+  const status = runCheck();
+  if (status !== 0) {
+    console.log("");
+    console.log("사람이 판단할 위반이 남았다. 위 목록을 직접 고친다. 새 위반은 기준 파일에 더하지 않는다.");
+  }
+  return status;
+}
+
+function main(args: string[]): number {
+  if (args.length !== 1 || (args[0] !== "check" && args[0] !== "fix")) {
+    usage();
+    return 2;
+  }
+  if (!existsSync(join(WEB, "node_modules"))) {
+    console.error("web/node_modules 가 없다. 먼저 'cd web && pnpm install --frozen-lockfile' 을 실행한다.");
+    return 1;
+  }
+  return args[0] === "check" ? runCheck() : runFix();
+}
+
+if (import.meta.main) process.exitCode = main(process.argv.slice(2));
