@@ -8,11 +8,11 @@
 | --- | --- | --- |
 | [대화로 하는 서비스 연결과 브라우저 카드](chat-service-connection/README.md) | 스펙만 | [스펙](chat-service-connection/spec.md) |
 | [플러그인 연결](connector/README.md) | 구현됨 | [스펙](connector/spec.md), [설계](connector/design.md) |
-| [플러그인 계정 연결 단추](connector-oauth/README.md) | 일부 구현 | [스펙](connector-oauth/spec.md), [설계](connector-oauth/design.md) |
+| [플러그인 계정 연결 단추](connector-oauth/README.md) | 구현됨 | [스펙](connector-oauth/spec.md), [설계](connector-oauth/design.md) |
 | [플러그인 도구 정책과 승인](connector-policy/README.md) | 구현됨 | [스펙](connector-policy/spec.md) |
 | [금융 워크벤치 플러그인](financial-workbench/README.md) | 구현됨 | [스펙](financial-workbench/spec.md) |
 | [Gmail 플러그인](gmail-connector/README.md) | 구현됨 | 없음 |
-| [네이버 블로그 플러그인](naver-blog-connector/README.md) | 구현됨 | 없음 |
+| [네이버 블로그 플러그인](naver-blog-connector/README.md) | 구현됨 | [스펙](naver-blog-connector/spec.md) |
 | [네이버 쇼핑 플러그인](naver-shopping/README.md) | 구현됨 | [스펙](naver-shopping/spec.md), [설계](naver-shopping/design.md) |
 | [토스증권 조건주문](tossinvest-conditional-order/README.md) | 일부 구현 | [스펙](tossinvest-conditional-order/spec.md), [설계](tossinvest-conditional-order/design.md) |
 | [토스증권 플러그인](tossinvest-connector/README.md) | 구현됨 | 없음 |
