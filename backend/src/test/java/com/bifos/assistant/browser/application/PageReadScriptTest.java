@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -63,7 +64,7 @@ class PageReadScriptTest {
             {"ref":"e5","kind":"button","label":"알림","toggle":true,"checked":"yes"},
             {"ref":"e6","kind":"select","label":"연도","selected":"2025","options":%s}]}}}
             """.formatted(options)), "a.example.com", url -> !url.contains("bank."));
-        List<java.util.Map<String, Object>> rows = read.elements();
+        List<Map<String, Object>> rows = read.elements();
 
         assertThat(rows.get(0)).containsEntry("free_click", true);
         assertThat(rows.get(1)).containsEntry("reason", "blocked").doesNotContainKey("free_click");
