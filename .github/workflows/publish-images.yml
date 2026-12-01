@@ -1,0 +1,162 @@
+name: Publish images
+
+# main 에 들어온 commit 의 backend, web, 배포 묶음 이미지를 GHCR 에 게시한다. 홈서버는 소스 없이 이 이미지만 받아 배포한다.
+# 태그, 게시 순서, 묶음 배치는 운영 저장소가 상수로 읽는 계약이다. 근거와 바꾸는 순서는
+# docs/adr/ADR-20261201-publish-images.md 가 갖는다. PR 에서는 게시하지 않는다.
+on:
+  push:
+    branches: [main]
+    # 문서만 바꾼 commit 은 게시하지 않는다. 게시가 없으면 배포도 시작되지 않는다.
+    # 바뀐 파일이 모두 아래에 맞을 때만 건너뛴다. 하나라도 밖에 있으면 게시한다.
+    paths-ignore:
+      - 'docs/**'
+      - 'tasks/**'
+      - 'backend/docs/**'
+      - 'web/docs/**'
+      - 'hermes/docs/**'
+      - 'LICENSE'
+      - '**/README.md'
+      - '**/README.ko.md'
+      - '**/AGENTS.md'
+      - '**/CLAUDE.md'
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_PREFIX: ghcr.io/jon890/fos-assistant
+
+jobs:
+  # main push 의 CI 와 같은 검사를 이 workflow 안에서 돌린다. 모두 통과해야 게시한다.
+  tests:
+    uses: ./.github/workflows/ci.yml
+    # 불린 workflow 의 job 이 선언한 권한을 넘지 않게 준다. 이슈 쓰기는 정기·수동 실행에서만 도는 job 이 쓰고 push 에서는 건너뛴다.
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    with:
+      run-key: ${{ github.sha }}
+    secrets:
+      PUBLIC_REPO_DENYLIST: ${{ secrets.PUBLIC_REPO_DENYLIST }}
+
+  publish:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # 레지스트리 쓰기와 출처 증명 권한은 이 job 에만 준다.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # 세 이미지를 태그 없이 digest 로만 올린다. 태그는 출처 증명을 모두 붙인 뒤에 단다.
+      # buildx 의 자체 provenance 와 SBOM 을 끄면 digest 가 이미지 manifest 하나를 가리킨다. 출처 증명은 GitHub 이 붙인다.
+      - name: backend 이미지 게시(태그 없음)
+        id: backend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          outputs: type=image,name=${{ env.IMAGE_PREFIX }}-backend,push-by-digest=true,name-canonical=true,push=true
+      # 「개발 문서」 화면이 저장소 문서를 이미지에 담아 저장소 root 를 repo 문맥으로 준다(web/Dockerfile).
+      - name: web 이미지 게시(태그 없음)
+        id: web
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: web
+          build-contexts: repo=.
+          build-args: SOURCE_COMMIT=${{ github.sha }}
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          outputs: type=image,name=${{ env.IMAGE_PREFIX }}-web,push-by-digest=true,name-canonical=true,push=true
+
+      # 배포 묶음 디렉터리를 채운다. 커넥터 묶음은 지금 홈서버가 만들던 Dockerfile 의 bundle 단계를 그대로 빌드해 꺼낸다.
+      - name: 커넥터 묶음 빌드
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-bundle"
+          docker buildx build --file hermes/connectors/Dockerfile --target bundle \
+            --build-arg "SOURCE_COMMIT=$GITHUB_SHA" \
+            --output "type=local,dest=$RUNNER_TEMP/release-bundle" .
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      # hermes/bundle.sh 가 profile 틀을 읽을 때 쓴다.
+      - run: python -m pip install 'PyYAML==6.0.3'
+      - name: 배포 묶음 채우기
+        env:
+          BACKEND_DIGEST: ${{ steps.backend.outputs.digest }}
+          WEB_DIGEST: ${{ steps.web.outputs.digest }}
+        run: |
+          node scripts/ci/release-bundle.ts --out "$RUNNER_TEMP/release-bundle" --commit "$GITHUB_SHA" \
+            --backend-digest "$BACKEND_DIGEST" --web-digest "$WEB_DIGEST"
+      - name: 배포 묶음 이미지 게시(태그 없음)
+        id: bundle
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ runner.temp }}/release-bundle
+          file: scripts/ci/release-bundle.Dockerfile
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          outputs: type=image,name=${{ env.IMAGE_PREFIX }}-bundle,push-by-digest=true,name-canonical=true,push=true
+
+      # 출처 증명은 GitHub 의 증명 API 에 저장한다. 홈서버가 그 API 를 익명으로 읽어 저장소, 브랜치, workflow, commit 을 확인한다.
+      - name: backend 출처 증명
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_PREFIX }}-backend
+          subject-digest: ${{ steps.backend.outputs.digest }}
+      - name: web 출처 증명
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_PREFIX }}-web
+          subject-digest: ${{ steps.web.outputs.digest }}
+      - name: 배포 묶음 출처 증명
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_PREFIX }}-bundle
+          subject-digest: ${{ steps.bundle.outputs.digest }}
+
+      # 세 증명이 모두 붙은 뒤 40자리 SHA 태그를 단다. bundle 태그를 마지막에 달아, 그 태그가 보이면
+      # 같은 SHA 의 backend 와 web 이 있고 셋 다 증명이 있다. 홈서버의 배포 계기는 bundle 태그 하나만 받는다.
+      - name: SHA 태그 달기(bundle 마지막)
+        env:
+          BACKEND_DIGEST: ${{ steps.backend.outputs.digest }}
+          WEB_DIGEST: ${{ steps.web.outputs.digest }}
+          BUNDLE_DIGEST: ${{ steps.bundle.outputs.digest }}
+        run: |
+          tag() {
+            image="$IMAGE_PREFIX-$1"
+            digest="$2"
+            # 원본이 하나면 기본값은 manifest list 로 감싸 digest 가 바뀐다. --prefer-index=false 로 원본 manifest 를 그대로 태그한다.
+            docker buildx imagetools create --prefer-index=false --tag "$image:$GITHUB_SHA" "$image@$digest"
+            # 태그가 증명을 붙인 digest 를 그대로 가리키는지 확인한다. 다르면 홈서버의 증명 확인이 실패한다.
+            actual="sha256:$(docker buildx imagetools inspect --raw "$image:$GITHUB_SHA" | sha256sum | cut -d' ' -f1)"
+            if [ "$actual" != "$digest" ]; then
+              echo "::error::$image:$GITHUB_SHA 가 $actual 를 가리킨다. 기대한 digest 는 $digest 다"
+              exit 1
+            fi
+            echo "$image:$GITHUB_SHA -> $digest"
+          }
+          tag backend "$BACKEND_DIGEST"
+          tag web "$WEB_DIGEST"
+          tag bundle "$BUNDLE_DIGEST"
