@@ -212,7 +212,7 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 | F1b | fos-assistant | 대시보드의 `briefing` 검사와 `call` 허용, `BriefingTargets` 의 줄 받기, 브리핑의 꼭 넣을 줄 구역과 덧붙이기, [`docs/features/proactive/proactive/README.md`](../proactive/README.md) 의 「아침 브리핑」 과 README 의 브리핑 줄 계약 | 없음 | REQ5 의 브리핑 쪽 |
 | F1c | fos-assistant | 도구 선언 `pending: "replace"` 의 검사와 앞 카드 닫기, [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 선언 표 | 없음 | REQ3 의 앞 카드 닫기 |
 
-세 PR 은 서로 기다리지 않는다. 합친 줄 수가 상한 안이면 합쳐 올려도 된다. fos-accountbook A2 의 저장 도구 선언(`pending`)은 F1c 가 배포된 뒤에 받는다. 그 전의 대시보드는 모르는 칸을 어떻게 읽는지 F1c 가 확인해 그 PR 에 적는다.
+세 PR 은 서로 기다리지 않는다. 합친 줄 수가 상한 안이면 합쳐 올려도 된다. fos-accountbook A2 의 저장 도구 선언(`pending`)은 F1c 가 배포된 뒤에 받는다. 그 전의 대시보드는 도구 선언에 모르는 칸이 있으면 그 플러그인을 카탈로그에서 통째로 뺀다(F1c 가 확인했다). 그래서 A2 의 `pending` 선언은 F1c 의 대시보드 plugin 이 배포된 뒤에만 낸다. 옛 Control Plane 은 모르는 칸을 읽지 않으므로 순서를 타지 않는다.
 
 ## fos-accountbook 에 보낼 요구
 
