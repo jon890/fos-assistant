@@ -29,10 +29,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 홈서버가 받아 둔 models.dev 카탈로그에서 읽은 가격이다.
+ * 가격표 받기 예약 작업이 받아 둔 models.dev 카탈로그에서 읽은 가격이다(ADR-20261201 / pricing-sync).
  *
  * <p>읽은 결과를 메모리에 두고, 조회할 때 {@link #CHECK_INTERVAL} 에 한 번만 파일의 수정 시각을 본다.
- * 시각이 바뀌었으면 다시 읽는다. 가격표는 홈서버가 주기적으로 새로 받아 오므로, 기동할 때만 읽으면
+ * 시각이 바뀌었으면 다시 읽는다. 가격표는 예약 작업이 주기적으로 새로 받아 오므로, 기동할 때만 읽으면
  * 새 모델의 가격이 재기동 전까지 비어 있다. 새 파일을 읽지 못하면 이전 가격을 그대로 쓴다. 파일 구조는
  * {@code { "<provider>": { "models": { "<model>": { "cost": { ... } } } } } } 이고 {@code cost} 의
  * 모든 단가는 100만 토큰당 미국 달러다.

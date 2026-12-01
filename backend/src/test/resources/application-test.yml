@@ -34,6 +34,10 @@ assistant:
     purge-cron: "-"
   usage:
     reconcile-cron: "-"
+  pricing:
+    sync:
+      # 검사가 뜰 때마다 바깥 가격표를 받지 않게 끈다. 검사는 그 메서드를 직접 부른다
+      cron: "-"
   chat:
     # 검사가 뜰 때마다 지운 대화의 정리가 함께 돌지 않게 끈다. 검사는 그 메서드를 직접 부른다
     purge-cron: "-"
