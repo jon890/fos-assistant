@@ -61,7 +61,8 @@ public class MemoryUseService {
         for (ExecutionMemoryRef ref : found) {
             Memory memory = visible.get(ref.memoryId());
             if (memory != null && readable(accesses, ref, memory)) {
-                uses.add(new MemoryUse(ref.executionId(), memory.id(), memory.title(), memory.scope()));
+                uses.add(new MemoryUse(
+                    ref.executionId(), memory.id(), memory.title(), memory.scope(), ref.toolCallIds()));
             }
         }
         return uses;

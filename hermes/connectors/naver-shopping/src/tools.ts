@@ -1,7 +1,8 @@
 import { logDiagnostic, ToolError } from "./errors.ts";
 import { CATALOG_STATE, PRODUCT_STATE, SEARCH_STATE } from "./expressions.ts";
 import { MissingFields, parseCatalog, selectCatalog } from "./parse-product.ts";
-import { readStore } from "./product-read.ts";
+import { readBenefits, readStore } from "./product-read.ts";
+import type { Benefits } from "./store-api.ts";
 import { parseSearch, searchLooksChanged } from "./parse-search.ts";
 import { browserUrl, type Env } from "./session.ts";
 import { readInTab, type Page, type TabOptions } from "./tab.ts";
@@ -69,6 +70,21 @@ export async function searchProducts(
 }
 
 /**
+ * 상품 상세에 적립 묶음과 실제 구매 체감가를 더한다(사용자 결정 2026-12-01).
+ * 체감가는 「즉시할인 판매가 − 꼭 받는 적립」 이다. 옵션 추가금, 배송비, 쿠폰은 넣지 않는다. 적립이나 가격을 모르면 `null` 이다.
+ */
+export function withBenefits<T extends { price_krw: number | null }>(
+  product: T,
+  benefits: Benefits | null,
+) {
+  const effective =
+    benefits !== null && product.price_krw !== null
+      ? Math.max(0, product.price_krw - benefits.sure_points_krw)
+      : null;
+  return { ...product, benefits, effective_price_krw: effective };
+}
+
+/**
  * 주소 분류 표가 `store` 나 `catalog` 로 본 주소만 탭을 연다. `external` 은 탭 없이 링크만 돌려주고, 거절은 입력 오류다.
  * `naver.me` 짧은 주소는 먼저 풀어(`resolveShortUrl`) 그 목적지로 분류한다.
  */
@@ -95,7 +111,10 @@ export async function productDetail(
       // 옵션을 모르는 결과도 정상 결과로 돌려준다. 까닭은 진단 줄로만 남긴다.
       if (store.unknownReasons)
         logDiagnostic(tool, "parse.options", store.unknownReasons);
-      return store.product;
+      const benefits = page ? await readBenefits(target.url, page) : null;
+      if (page && benefits === null)
+        logDiagnostic(tool, "parse.benefits", ["benefits_not_loaded"]);
+      return withBenefits(store.product, benefits);
     } catch (error) {
       if (!(error instanceof MissingFields)) throw error;
       logDiagnostic(tool, `parse.${target.kind}`, error.fields);
