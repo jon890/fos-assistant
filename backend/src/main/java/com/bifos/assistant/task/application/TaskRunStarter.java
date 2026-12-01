@@ -10,10 +10,7 @@ import com.bifos.assistant.chat.turn.application.dto.DelegatedSkillCommand;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
-import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
-import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.orchestration.application.SkillDelegations;
@@ -37,7 +34,6 @@ import com.bifos.assistant.user.application.port.SignInRevocation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -46,7 +42,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -74,7 +69,6 @@ public class TaskRunStarter {
     private final SignInRevocation revocation;
     private final AgentService agents;
     private final RoomConversations rooms;
-    private final ChatMessageRepository messages;
     private final ChatService chat;
     private final SkillDelegations skillDelegations;
     private final TurnCancellation turns;
@@ -86,8 +80,8 @@ public class TaskRunStarter {
     private final BriefingTargets briefings;
     private final TaskProperties properties;
     private final TransactionTemplate transactions;
-    private final Clock clock;
     private final BackgroundTasks backgroundTasks;
+    private final TaskRunFinisher finisher;
 
 
     /**
@@ -159,7 +153,7 @@ public class TaskRunStarter {
             backgroundTasks.start("task-run-" + runId, () -> runTurn(runId, prepared, handle));
         } catch (RuntimeException | Error ex) {
             log.warn("예약 작업의 turn 스레드를 띄우지 못했다 taskRunId={}", runId, ex);
-            finishSafely(runId, null, null, false, true);
+            finisher.finishSafely(runId, null, null, false, true);
             turns.close(handle);
             return false;
         }
@@ -364,7 +358,7 @@ public class TaskRunStarter {
         String notice = "예약 작업 「" + prepared.title() + "」 을 시작했어요";
         boolean skill = DelegatedSkillCommand.parse(prepared.instruction()).isPresent();
         // 스킬 맡기기는 사건을 받지 않으므로 실패하면 그 사이 저장된 시작 알림 줄을 찾아 본다
-        Long systemBefore = skill ? latestSystemId(conversationId) : null;
+        Long systemBefore = skill ? finisher.latestSystemId(conversationId) : null;
         // 실행 줄을 만든 뒤 실패해도 그 실행을 줄에 적는다. 기억 판정이 그 실행을 예약 발화의 것으로 알아본다(single-chat-ui 설계 DECISION26).
         AtomicReference<Long> started = new AtomicReference<>();
         Consumer<ChatEvent> onEvent = event -> {
@@ -379,7 +373,7 @@ public class TaskRunStarter {
             if (skill) {
                 // 「/에이전트 이름 · 스킬」 은 대화 turn 없이 그 에이전트에게 맡긴다. 결과는 turn 잠금이 풀린 뒤 깨우기가 전한다(스펙 DECISION27).
                 SkillDelegationRun delegated = skillDelegations.runScheduled(prepared.owner(), conversationId, notice, prepared.instruction(), prepared.tier());
-                finishSafely(runId, delegated.executionId(), delegated.output(), delegated.status() == ExecutionStatus.CANCELLED,
+                finisher.finishSafely(runId, delegated.executionId(), delegated.output(), delegated.status() == ExecutionStatus.CANCELLED,
                     delegated.status() == ExecutionStatus.FAILED);
                 return;
             }
@@ -391,85 +385,18 @@ public class TaskRunStarter {
                 prepared.instruction(),
                 prepared.tier(),
                 onEvent);
-            finishSafely(runId, turn.executionId(), turn.assistantText(), turn.cancelled(), false);
+            finisher.finishSafely(runId, turn.executionId(), turn.assistantText(), turn.cancelled(), false);
         } catch (ApiException ex) {
             log.warn("예약 작업의 turn 이 실패했다 taskRunId={} code={}", runId, ex.code(), ex);
             hub.publish(conversationId, ChatEvent.error(ex.code().name(), ex.getMessage()));
-            finishFailed(runId, noticed.get() || skill && noticeSaved(conversationId, systemBefore, notice), started.get());
+            finisher.finishFailed(runId, noticed.get() || skill && finisher.noticeSaved(conversationId, systemBefore, notice), started.get());
         } catch (RuntimeException ex) {
             log.error("예약 작업의 turn 이 예외로 끝났다 taskRunId={}", runId, ex);
             hub.publish(conversationId, ChatEvent.error("INTERNAL_ERROR", "internal error"));
-            finishFailed(runId, noticed.get() || skill && noticeSaved(conversationId, systemBefore, notice), started.get());
+            finisher.finishFailed(runId, noticed.get() || skill && finisher.noticeSaved(conversationId, systemBefore, notice), started.get());
         } finally {
             turns.close(handle);
         }
-    }
-
-
-    /**
-     * 도는 줄의 결과를 적고 알린다. 적지 못해도 예외를 올리지 않는다. 그 줄은 {@code RUNNING} 으로 남아 다음 기동의 정리가
-     * 닫는다.
-     *
-     * <p>답 전체가 {@link #NOTHING_TO_REPORT} 면 「보고할 것 없음」 으로 닫는다. 기본 대화는 숨기지 않는다. 화면이 그 묶음을 한 줄로
-     * 접는다.
-     *
-     * @param answer turn 의 마지막 답 글. 실패했거나 답이 없으면 null
-     */
-    private void finishSafely(Long runId, Long executionId, String answer, boolean cancelled, boolean failed) {
-        try {
-            transactions.executeWithoutResult(status -> {
-                TaskRun run = runs.findByIdForUpdate(runId).orElse(null);
-                if (run == null || run.status() != TaskRunStatus.RUNNING) {
-                    return;
-                }
-                Instant now = clock.instant();
-                Task task = tasks.findById(run.taskId()).orElseThrow();
-                if (failed) {
-                    run.fail(TaskRunReason.FAILED, executionId, now);
-                } else if (cancelled) {
-                    run.cancel(executionId, now);
-                } else if (answer != null && NOTHING_TO_REPORT.equals(answer.strip())) {
-                    run.succeedQuietly(executionId, now);
-                } else {
-                    run.succeed(executionId, now);
-                }
-                notices.announce(task, run);
-            });
-        } catch (RuntimeException ex) {
-            log.warn("예약 작업의 발화 결과를 적지 못했다 taskRunId={}", runId, ex);
-        }
-    }
-
-
-    /** 그 대화의 가장 최근 알림 줄 번호다. 없으면 0 이다. */
-    private Long latestSystemId(Long conversationId) {
-        return messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, MessageRole.SYSTEM, PageRequest.of(0, 1)).stream()
-            .map(ChatMessage::id).findFirst().orElse(0L);
-    }
-
-
-    /** {@code afterId} 뒤에 그 시작 알림 줄이 저장됐는가. 알림 줄 몇 개가 끼어들 수 있어 최근 몇 줄을 본다. */
-    private boolean noticeSaved(Long conversationId, Long afterId, String notice) {
-        return messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, MessageRole.SYSTEM, PageRequest.of(0, 10)).stream()
-            .anyMatch(message -> message.id() > afterId && notice.equals(message.content()));
-    }
-
-
-    /**
-     * turn 이 실패한 줄을 닫는다. 기본 대화에 시작 알림 줄을 남기기 전에 실패했으면 대화를 지워 실패 알림이 작업을 가리키게 한다
-     * (single-chat-ui 설계 DECISION28).
-     */
-    private void finishFailed(Long runId, boolean noticed, Long executionId) {
-        if (!noticed) {
-            try {
-                transactions.executeWithoutResult(status -> runs.findByIdForUpdate(runId)
-                    .filter(run -> run.status() == TaskRunStatus.RUNNING)
-                    .ifPresent(TaskRun::forgetConversation));
-            } catch (RuntimeException ex) {
-                log.warn("실패한 예약 발화의 대화를 지우지 못했다 taskRunId={}", runId, ex);
-            }
-        }
-        finishSafely(runId, executionId, null, false, true);
     }
 
 
