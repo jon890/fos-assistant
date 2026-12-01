@@ -46,7 +46,7 @@
 - `browser/login/config/SavedLoginProperties.java`, `application.yml` 의 기본 켜짐 값
 - `browser/login/application/SavedLogins.java`: `save`, `record`, `list`, `setEnabled`, `delete`, `available`, 주기 정리(`assistant.browser.sweep-interval`)
 - `browser/login/application/dto/` 의 값 타입(`LoginCredentials` 는 `toString` 이 값을 내지 않는다, `SaveOutcome`, 목록 응답)
-- `browser/login/presentation/SavedLoginController.java`, `SavedLoginDtos.java`: `GET /api/v1/browser/saved-logins`, `PATCH`·`DELETE /api/v1/browser/saved-logins/{site}`
+- `browser/login/presentation/SavedLoginController.java`, `SavedLoginSwitchRequest.java`: `GET /api/v1/browser/saved-logins`, `PATCH`·`DELETE /api/v1/browser/saved-logins/{site}`
 
 ### 4. Chrome 저장 비밀번호 파일
 
@@ -88,7 +88,7 @@ cd backend && ./gradlew checkstyleMain checkstyleTest spotlessCheck
 | `backend/src/main/java/com/bifos/assistant/browser/login/application/dto/SaveOutcome.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/browser/login/application/dto/SavedLoginList.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/browser/login/presentation/SavedLoginController.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/browser/login/presentation/SavedLoginDtos.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/browser/login/presentation/SavedLoginSwitchRequest.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/browser/application/BrowserSiteBlocks.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/browser/infra/FileBrowserProfileStore.java` | 수정 |

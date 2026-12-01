@@ -10,7 +10,7 @@
     },
     {
       "what": "다시 로그인 때 꺼내기 전 확인, 막은 꺼내기 기록과 알림 SAVED_LOGIN_BLOCKED, attempts 상한",
-      "why": "값을 꺼내는 길이 PR3 에서 처음 생긴다. 이 PR 은 기록을 더하는 SavedLogins.record 만 둔다",
+      "why": "값을 꺼내는 길이 PR3 에서 처음 생긴다. 이 PR 은 기록 JSON 의 모양(종류, 까닭, attempts)과 저장·바꾸기·지우기 기록만 둔다",
       "after": "이 PR 과 PR1 의 남은 PR 이 머지된 뒤 PR3 에서"
     }
   ],

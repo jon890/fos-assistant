@@ -32,4 +32,4 @@ Control Plane 의 `SavedLogins` 가 갖는다. 판정의 원본은 [설계](in-c
 | `PATCH /api/v1/browser/saved-logins/{site}` | 본문 `{enabled}` 로 스위치를 바꾸고 바뀐 목록을 돌려준다 |
 | `DELETE /api/v1/browser/saved-logins/{site}` | 아이디와 비밀번호를 지우고 바뀐 목록을 돌려준다 |
 
-남의 사이트는 관리자라도 없는 것과 같은 404 `SAVED_LOGIN_NOT_FOUND` 다. 응답 칸은 `SavedLoginDtos` 가 갖는다.
+남의 사이트는 관리자라도 없는 것과 같은 404 `SAVED_LOGIN_NOT_FOUND` 다. 응답 칸은 `SavedLoginList` 가 갖는다.
