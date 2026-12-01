@@ -15,7 +15,7 @@ type Context = {
 
 /**
  * 넘기기 카드 하나를 닫는다. 넘기기 번호는 그 호출의 판정 줄 번호다. 본문은 `{"outcome": "DONE" | "STOP"}` 만 받아 그대로 넘긴다.
- * 답은 `docs/features/mobile-default-chat/design.md` 의 「단추 닫기 API」 가 갖는다. 모양이 틀린 답은 502 다.
+ * 답은 `docs/features/chat/mobile-default-chat/design.md` 의 「단추 닫기 API」 가 갖는다. 모양이 틀린 답은 502 다.
  */
 export async function POST(request: Request, { params }: Context) {
   const { conversationId, handoffId } = await params;

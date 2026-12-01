@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { SavedLogins } from "@/components/browser/saved-logins";
 import { UserBrowserPanel } from "@/components/browser/user-browser-panel";
 import { screenTabId, webUrl } from "@/components/browser/screen-input";
 import { PageFrame } from "@/components/ui/page-frame";
@@ -23,7 +24,11 @@ export default async function BrowserPage({
   // 상태는 서버에서 읽지 않는다. 켜고 끄는 동안 브라우저가 다시 읽는다.
   return (
     <PageFrame {...PAGE_HEADS.browser}>
-      <UserBrowserPanel startUrl={startUrl} startTab={startTab} />
+      <div className="space-y-6">
+        <UserBrowserPanel startUrl={startUrl} startTab={startTab} />
+        {/* 저장한 로그인은 브라우저와 따로 남으므로 브라우저가 없어도 보인다 */}
+        <SavedLogins />
+      </div>
     </PageFrame>
   );
 }

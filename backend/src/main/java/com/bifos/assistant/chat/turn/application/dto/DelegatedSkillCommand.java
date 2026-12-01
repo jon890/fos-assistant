@@ -5,7 +5,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 메시지나 예약 작업 지시 맨 앞의 {@code /<에이전트 이름> · <스킬>} 이다. 그 에이전트에게 그 스킬로 맡긴다(docs/features/assistant-hub/spec.md 의
+ * 메시지나 예약 작업 지시 맨 앞의 {@code /<에이전트 이름> · <스킬>} 이다. 그 에이전트에게 그 스킬로 맡긴다(docs/features/chat/assistant-hub/spec.md 의
  * REQ10, DECISION27).
  *
  * <p>비서의 {@code /이름}({@link SkillCommand})을 넓힌 꼴이다. 에이전트 이름 뒤에 공백, 가운뎃점, 공백이 오고 스킬 이름 뒤에는 공백이나 끝이

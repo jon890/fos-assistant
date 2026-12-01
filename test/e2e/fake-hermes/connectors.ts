@@ -74,7 +74,7 @@ export const AGENDA_CONNECTOR = {
 /**
  * private snapshot 선언을 가진 합성 플러그인다. 시나리오가 `setSnapshotConnector(true)` 로 켤 때만 카탈로그에 보인다.
  *
- * <p>원고 저장 승인 줄은 `save_draft` 의 정책을 빌려 판정하므로 그 이름의 도구를 선언한다. 선언 모양은 `docs/features/content-draft.md`
+ * <p>원고 저장 승인 줄은 `save_draft` 의 정책을 빌려 판정하므로 그 이름의 도구를 선언한다. 선언 모양은 `docs/features/chat/content-draft/README.md`
  * 의 「private snapshot 내부 transport」 를 따르며, 운영 선언과 달리 시작과 상태 조회를 켠다. 실제 서비스 이름과 겹치지 않는다.
  */
 export const SNAPSHOT_CONNECTOR = {
@@ -157,7 +157,7 @@ export function createBindings(state: FakeHermesState) {
   };
 
   /**
-   * `PUT /api/connectors` 의 바인딩 설치와 그 떼기다. 받는 조건과 바꾸는 것은 `docs/features/connector.md` 의
+   * `PUT /api/connectors` 의 바인딩 설치와 그 떼기다. 받는 조건과 바꾸는 것은 `docs/features/connectors/connector/README.md` 의
    * 「바인딩 설치」 를 따른다.
    *
    * <p>붙이기는 보관 파일의 값을 그 profile 의 `.env` 에 쓰고 서버 이름을 API 도구 목록에 더한다. 있던 이름은 그대로 둔다.

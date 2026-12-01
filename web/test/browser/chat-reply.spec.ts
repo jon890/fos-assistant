@@ -157,11 +157,13 @@ async function withPhotoAndReply(page: Page, conversationId: string, imageGone =
     route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
 }
 
-async function longPress(page: Page, target: ReturnType<Page["getByTestId"]>) {
+async function longPress(page: Page, target: ReturnType<Page["getByTestId"]>, strayMouseLeave = false) {
   const rect = (await target.boundingBox())!;
   await target.dispatchEvent("pointerdown", {
-    pointerType: "touch", bubbles: true, clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2,
+    pointerType: "touch", pointerId: 2, bubbles: true, clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2,
   });
+  // 메뉴 배경이 사라진 자리에서 마우스가 늦게 떠나는 것을 흉내 낸다(#1012). 누르던 손가락이 아니므로 누르기를 끊지 않아야 한다.
+  if (strayMouseLeave) await target.dispatchEvent("pointerout", { pointerType: "mouse", pointerId: 1, bubbles: true });
   await page.waitForTimeout(700);
 }
 
@@ -181,7 +183,7 @@ test.describe("휴대폰 사진과 메뉴", () => {
     await page.getByTestId("reply-menu-backdrop").click({ position: { x: 5, y: 5 } });
     await expect(page.getByTestId("reply-menu")).toHaveCount(0);
 
-    await longPress(page, page.getByTestId("message-attachment").first());
+    await longPress(page, page.getByTestId("message-attachment").first(), true);
     await page.getByTestId("reply-menu").getByRole("menuitem", { name: "답장", exact: true }).click();
     await expect(page.getByTestId("reply-chip").getByTestId("reply-image")).toHaveCount(1);
     await expect(page.getByTestId("reply-chip")).toContainText("내 메시지");

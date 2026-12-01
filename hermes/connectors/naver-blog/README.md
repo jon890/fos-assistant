@@ -58,4 +58,4 @@
 
 ---
 
-인자와 오류 코드, 보안 설계, 실제 계정으로 확인하는 절차 같은 개발 내용은 [네이버 블로그 플러그인 개발 문서](../../../docs/features/naver-blog-connector.md)에 있어요.
+인자와 오류 코드, 보안 설계, 실제 계정으로 확인하는 절차 같은 개발 내용은 [네이버 블로그 플러그인 개발 문서](../../../docs/features/connectors/naver-blog-connector/README.md)에 있어요.

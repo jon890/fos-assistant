@@ -12,7 +12,7 @@
 | --- | --- |
 | 화면 문구 | 「커넥터」 를 「플러그인」 으로 바꾼다. 「커넥터 README」 는 「플러그인 README」 다 |
 | 「외부 서비스 연결」 화면과 메뉴 | 이름과 주소(`/connections`, `/admin/connections`)를 그대로 둔다(사용자 결정 2026-10-26). 화면 안의 목록과 카드가 「플러그인」 을 쓴다. 사용자가 계정을 잇는 동작은 지금처럼 「연결」 이다 |
-| 문서 | `docs/features/connector*.md` 와 `<id>-connector.md` 의 본문 말을 바꾼다. 파일 이름은 옮기지 않는다. 다른 문서와 코드 주석의 링크가 많고, 이름이 바뀌어도 내용은 그대로라서다 |
+| 문서 | `docs/features/connectors/connector*.md` 와 `<id>-connector.md` 의 본문 말을 바꾼다. 파일 이름은 옮기지 않는다. 다른 문서와 코드 주석의 링크가 많고, 이름이 바뀌어도 내용은 그대로라서다 |
 | 용어표 | 「에이전트에게 쥐어 주는 도구 묶음. 플러그인 root 의 `assistant.json` 이 assistant 쪽 정보를 선언한다」 를 **플러그인**, 코드는 `connector` 로 둔다. 「커넥터」 는 쓰지 않는 말로 옮긴다 |
 | Hermes 쪽 확장 | `hermes/plugins/` 의 것은 「Hermes plugin」 이나 이름(대시보드 plugin, `fos-ctx`)으로 쓴다. 맨 「plugin」 만 쓰면 플러그인과 헷갈린다 |
 | DB | 테이블과 컬럼(`connector_connection`, `agent_connector_binding` 등)과 이미 적용된 마이그레이션은 바꾸지 않는다 |

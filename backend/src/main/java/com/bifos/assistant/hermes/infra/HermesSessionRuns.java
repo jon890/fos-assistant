@@ -20,7 +20,7 @@ import tools.jackson.databind.JsonNode;
  * Hermes session 대기열(session authority) 실행의 응답을 Control Plane 의 실행 결과로 옮긴다.
  *
  * <p>상태 이름과 사건 이름은 이 class 와 {@link HttpHermesRunsClient} 안에만 둔다. 무엇을 어떻게 옮기는지는
- * docs/features/hermes-upgrade/design.md 의 「조회 응답 읽기」, 「{@code cancelled} 구분」, 「해제」, 「결과 칸 채우기」 가 갖는다.
+ * docs/features/platform/hermes-upgrade/design.md 의 「조회 응답 읽기」, 「{@code cancelled} 구분」, 「해제」, 「결과 칸 채우기」 가 갖는다.
  */
 @Slf4j
 final class HermesSessionRuns {

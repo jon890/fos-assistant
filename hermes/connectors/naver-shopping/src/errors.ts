@@ -20,7 +20,7 @@ export type ErrorCode =
 
 /**
  * 사람에게 넘기는 단계와 남긴 탭이다. fos-ctx hook 이 이 칸을 보고 Control Plane 에 화면 넘기기를 알린다.
- * 모양은 docs/features/naver-shopping/design.md 의 「플러그인 결과(공통 계약)」 가 갖는다.
+ * 모양은 docs/features/connectors/naver-shopping/design.md 의 「플러그인 결과(공통 계약)」 가 갖는다.
  */
 export type Handoff =
   | {

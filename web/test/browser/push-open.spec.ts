@@ -3,7 +3,7 @@ import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { WEB_BASE_URL } from "./settings.ts";
 import type { Browser, BrowserContext } from "../../node_modules/@playwright/test/index.js";
 
-// 푸시를 누르면 여는 `/n/<id>` 와 로그인 뒤 돌아오기를 본다(docs/features/attention/spec.md 의 REQ6).
+// 푸시를 누르면 여는 `/n/<id>` 와 로그인 뒤 돌아오기를 본다(docs/features/proactive/attention/spec.md 의 REQ6).
 // 화면 폭과 상관없는 서버 넘김이라 넓은 화면에서만 돈다.
 
 test.beforeEach(({}, testInfo) => {

@@ -267,7 +267,7 @@ public class MemoryService {
         memory.accept(user.id(), now);
         Memory accepted = memories.save(memory);
         if (proposal) {
-            // 합치기 제안이면 받아들이는 지금 옛 기억을 대신한다(docs/features/memory/spec.md 의 REQ6)
+            // 합치기 제안이면 받아들이는 지금 옛 기억을 대신한다(docs/features/memory/memory/spec.md 의 REQ6)
             replacements.onProposalAccepted(user, accepted.id());
             feedback.record(
                 MemoryProposalFeedback.of(user, accepted, FeedbackEventType.ACCEPTED, FeedbackActor.USER, now));

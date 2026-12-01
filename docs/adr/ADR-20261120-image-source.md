@@ -4,7 +4,7 @@
 - Date: 2026-11-20
 - **decision-type**: `architecture`
 - **areas**: `security`
-- **현재 규칙의 원본**: 설계 [`docs/features/generated-image/design.md`](../features/generated-image/design.md) 의 「PR3」, 스펙 [`spec.md`](../features/generated-image/spec.md) 의 REQ15~REQ17(사용자 확인 2026-11-19), [`fos-ctx` README](../../hermes/plugins/fos-ctx/README.md) 의 「그림을 고칠 사진을 받는다」
+- **현재 규칙의 원본**: 설계 [`docs/features/chat/generated-image/design.md`](../features/chat/generated-image/design.md) 의 「PR3」, 스펙 [`spec.md`](../features/chat/generated-image/spec.md) 의 REQ15~REQ17(사용자 확인 2026-11-19), [`fos-ctx` README](../../hermes/plugins/fos-ctx/README.md) 의 「그림을 고칠 사진을 받는다」
 - [ADR-091](ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md) 의 사진 권한을 넓히지 않는다. [ADR-20261119 / generated-image](ADR-20261119-generated-image.md) 의 hook 에 받기를 더한다
 
 ### 결정

@@ -67,9 +67,9 @@ test("가짜 Hermes의 진입 파일과 분리 모듈은 Hermes 연동 라벨이
 
 test("기능 문서와 그 스펙, 설계, 계획서는 라벨이 붙지 않는다(기능 루프가 독립 verify 를 받는다)", () => {
   assert.deepEqual(labelsFor("tasks/plan1/phase-01.md"), []);
-  assert.deepEqual(labelsFor("docs/features/mcp.md"), []);
-  assert.deepEqual(labelsFor("docs/features/mcp/spec.md", "docs/features/mcp/design.md"), []);
-  assert.deepEqual(labelsFor("docs/features/mcp/tasks/cancel-api/phase-01.md", "docs/features/mcp/tasks/cancel-api/index.json"), []);
+  assert.deepEqual(labelsFor("docs/features/platform/mcp/README.md"), []);
+  assert.deepEqual(labelsFor("docs/features/platform/mcp/spec.md", "docs/features/platform/mcp/design.md"), []);
+  assert.deepEqual(labelsFor("docs/features/platform/mcp/tasks/cancel-api/phase-01.md", "docs/features/platform/mcp/tasks/cancel-api/index.json"), []);
 });
 
 test("Hermes 절이 없는 backend 문서는 Hermes 연동 라벨이 붙지 않는다", () => {

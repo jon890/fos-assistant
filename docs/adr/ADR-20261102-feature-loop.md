@@ -5,6 +5,7 @@
 - 개정 2026-11-03: 4절의 독립 verify 대상을 기능 루프 PR 과 위험 라벨이 붙은 PR 로 좁힌다. 제목의 「PR 의 독립 리뷰는 verify 로 한다」 는 이 범위의 PR 에 한한다.
 - 개정 2026-11-03(문서 배치): 기능 폴더 `docs/features/<id>/` 에 기술 설계 `design.md` 와 계획 `tasks/<계획>/` 을 허락하고, 새 스펙과 설계의 ID 를 `REQ1`, `DECISION1` 로 쓴다. 단계 이름도 fos-skills 의 spec, technical-design, plan, implementation, verify, docs-consolidate 로 맞춘다. 1절, 2절, 「대안 기각」 이 바뀐다.
 - 개정 2026-11-26: 결정을 다 닫은 spec 과 technical-design 의 PR 은 사용자의 재승인을 기다리지 않고 구현 없이 머지한다. 계획서만으로 PR 을 열지 않는 규칙은 그대로다. 2절의 「설계만 먼저 머지하지 않는다」 를 인용한 줄이 바뀐다.
+- 개정 2026-12-01(문서 배치): 기능 폴더의 자리는 `docs/features/<영역>/<id>/` 이고 지금 동작은 그 폴더의 `README.md` 가 갖는다([ADR-20261201 / feature-areas](ADR-20261201-feature-areas.md)). 1절과 표의 `docs/features/<id>/`, `docs/features/<id>.md` 는 옛 자리의 기록이다.
 - 개정 2026-11-30: PR 을 처음부터 Ready 로 열고, 독립 verify 를 받는 PR 은 머지 보류 줄로 막는다. 4절의 제목, 표, 순서와 「대안 기각」 이 바뀐다. 제목의 「Draft 의 독립 리뷰」 를 「PR 의 독립 리뷰」 로 바꾼다.
 - 개정 2026-12-01: `위험:Hermes연동` 의 경로를 Control Plane 과 Hermes 사이의 계약 파일로 좁힌다. 기능 문서와 `hermes/` 전체를 잡아 거의 모든 PR 이 독립 verify 대상이 됐기 때문이다. 4절 끝 문단이 바뀐다.
 - [ADR-20261009 / feature-docs](ADR-20261009-feature-docs.md) 의 「`features/` 아래에 하위 디렉터리를 두지 않는다」 에 기능 폴더 예외를 더한다. 그 ADR 의 나머지는 그대로다.
@@ -85,7 +86,7 @@ docs-consolidate 는 채택한 공통 규칙을 「기존 계약 또는 `docs/co
 
 순서는 이렇다.
 
-1. 작성자가 PR 을 처음부터 Ready 로 연다. 독립 verify 를 받는 PR 은 본문 맨 위에 `머지 보류: 독립 verify 대기` 줄을 넣는다. 머지 큐와 자동 머지는 이 줄이 있으면 머지하지 않는다.
+1. 작성자가 PR 을 처음부터 Ready 로 연다. 독립 verify 를 받는 PR 은 본문 맨 위에 `머지 보류: 독립 verify 대기` 줄을 넣는다. 머지 큐와 자동 머지는 이 줄이 있으면 머지하지 않는다. GitHub에서도 필수 검사 `merge-hold`가 대기 상태로 남아 머지가 막힌다.
 2. PR CI 가 돈다. Codex 는 스스로 리뷰를 시작하지 않으므로 상주 루프가 곧 `@codex review` 를 요청하고 Codex 가 CI 와 함께 리뷰한다. 루프 밖에서 연 PR 은 작성자가 그 댓글을 한 번 단다. 지적은 한 번에 반영하고 리뷰를 다시 부르지 않는다.
 3. CI 가 통과하면 위 표대로 검증한다. main 은 충돌이 났거나 머지 큐·코디네이터가 요청할 때만 합친다. 독립 verify 는 인수 조건별 증거와 코드, 문서 검토를 받는다. 이것이 PR 의 독립 리뷰이고 별도 리뷰 에이전트는 띄우지 않는다.
 4. 독립 verify 를 통과하면 작성자가 머지 보류 줄을 지운다. 그 뒤 머지 큐가 머지한다.

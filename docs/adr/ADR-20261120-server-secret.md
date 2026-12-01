@@ -4,7 +4,7 @@
 - Date: 2026-11-20
 - **decision-type**: `architecture`
 - **areas**: `security, operations`
-- **현재 규칙의 원본**: [`AGENTS.md`](../../AGENTS.md) 「지켜야 할 것」, [`docs/code-architecture.md`](../code-architecture.md) 「비밀값을 두는 곳」, 스펙 [`secret-store/spec.md`](../features/secret-store/spec.md), 설계 [`secret-store/design.md`](../features/secret-store/design.md)
+- **현재 규칙의 원본**: [`AGENTS.md`](../../AGENTS.md) 「지켜야 할 것」, [`docs/code-architecture.md`](../code-architecture.md) 「비밀값을 두는 곳」, 스펙 [`secret-store/spec.md`](../features/platform/secret-store/spec.md), 설계 [`secret-store/design.md`](../features/platform/secret-store/design.md)
 - [ADR-20261008 / data-encryption](../../backend/docs/adr/ADR-20261008-data-encryption.md) 의 KEK 를 그대로 쓰고, KEK 교체 때 다시 감싸는 대상에 `server_secret` 줄을 더한다.
 
 ### 결정

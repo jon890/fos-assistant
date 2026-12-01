@@ -1,4 +1,4 @@
-"""도구 호출 하나마다 걸린 시간과 실패한 도구의 오류를 Control Plane 에 보낸다(fos-assistant docs/features/run-trace/design.md).
+"""도구 호출 하나마다 걸린 시간과 실패한 도구의 오류를 Control Plane 에 보낸다(fos-assistant docs/features/agent/run-trace/design.md).
 
 `post_tool_call` hook 은 기록을 메모리 대기열에 넣고 바로 돌아간다. 데몬 스레드 하나가 0.5초 모아 보내고, 실패하면 버린다.
 기록은 관측용이라 실행을 늦추거나 실패시키지 않는다(스펙 run-trace REQ7).

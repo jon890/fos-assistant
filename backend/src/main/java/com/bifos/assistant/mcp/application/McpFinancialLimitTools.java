@@ -47,7 +47,7 @@ public class McpFinancialLimitTools {
 
     /**
      * 바꾸지 못한 결과에 바로 알림 끝 줄을 {@code next} 칸으로 더한다. 결제 상한과 승인, 연결은 사용자가 정한다
-     * (docs/features/tool-fallback/spec.md 의 REQ2, REQ3). {@code isError} 는 지금처럼 거짓이다.
+     * (docs/features/agent/tool-fallback/spec.md 의 REQ2, REQ3). {@code isError} 는 지금처럼 거짓이다.
      */
     static Map<String, Object> withNext(Map<String, Object> result) {
         Object status = result.get("status");

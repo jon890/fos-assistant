@@ -30,11 +30,11 @@ public final class ControlPlaneActions {
     public static final String MEMORY_FORGET = "memory_forget";
     /** 연결을 새 전문 에이전트를 만들어 붙이기다. MCP 도구 이름과 같다(비서 중심 대화 스펙 REQ9). */
     public static final String CONNECTOR_ATTACH = "connector_attach";
-    /** 「내 브라우저」 탭 닫기다. MCP 도구 이름과 같다(docs/features/agent-browser/design.md). */
+    /** 「내 브라우저」 탭 닫기다. MCP 도구 이름과 같다(docs/features/browser/agent-browser/design.md). */
     public static final String BROWSER_TAB_CLOSE = "browser_tab_close";
     /** 「내 브라우저」 탭 열기다. MCP 도구 이름과 같다. */
     public static final String BROWSER_TAB_OPEN = "browser_tab_open";
-    /** 「내 브라우저」 한 화면의 누르기와 글자 넣기 묶음이다. MCP 도구 이름과 같다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). */
+    /** 「내 브라우저」 한 화면의 누르기와 글자 넣기 묶음이다. MCP 도구 이름과 같다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). */
     public static final String BROWSER_PAGE_ACT = "browser_page_act";
     /** 화면 조작 카드의 실행 칸이다. 탭 번호, 승인 때의 승인 지문, 단계 목록(JSON), 사람에게 넘길 단추가 있는지다. 카드에는 보이지 않는다. */
     public static final Set<String> BROWSER_ACT_FIELDS = Set.of("tab_id", "screen", "plan", "stop_at");
@@ -61,7 +61,7 @@ public final class ControlPlaneActions {
         BROWSER_TAB_CLOSE, "내 브라우저 화면", BROWSER_TAB_OPEN, "내 브라우저 화면", BROWSER_PAGE_ACT, "내 브라우저 화면",
         TASK_DELETE, "예약 작업 화면", MEMORY_FORGET, "기억 화면", CONNECTOR_ATTACH, "외부 서비스 연결 화면");
 
-    /** 카드에 보이지 않는 실행 칸이다. 서버가 만든 값이라 사람에게 뜻이 없다(docs/features/agent-browser/design.md 의 「PR1 도구」). */
+    /** 카드에 보이지 않는 실행 칸이다. 서버가 만든 값이라 사람에게 뜻이 없다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」). */
     private static final Map<String, Set<String>> CARD_HIDDEN = Map.of(BROWSER_TAB_CLOSE, Set.of(BROWSER_TARGETS),
         BROWSER_PAGE_ACT, BROWSER_ACT_FIELDS);
 

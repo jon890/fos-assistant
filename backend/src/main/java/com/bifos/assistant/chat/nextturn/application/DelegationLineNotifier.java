@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 대화의 turn 이 바로 맡긴 위임이 시작하고 끝날 때 그 대화를 보는 모든 창에 {@code delegation} 사건을 보낸다
- * (docs/features/agent-team/design.md 의 「PR2 협업 보이기」).
+ * (docs/features/agent/agent-team/design.md 의 「PR2 협업 보이기」).
  *
  * <p>위임은 turn 의 SSE 와 다른 스레드에서 돌고 turn 이 끝난 뒤에도 끝나므로 대화 단위 SSE 로만 보낸다. 손자 위임은 보내지 않는다.
  * 보내다 실패해도 위임과 결과 전달에는 영향이 없다. 화면은 이력을 다시 읽어 줄을 맞춘다.

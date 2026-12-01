@@ -1,6 +1,6 @@
 import { githubFileUrl, REPO_URL } from "./source.ts";
 
-/** 문서 안 링크를 어디로 보낼지다(docs/features/dev-overview/spec.md 의 REQ4, DECISION13). */
+/** 문서 안 링크를 어디로 보낼지다(docs/features/admin/dev-overview/spec.md 의 REQ4, DECISION13). */
 export type ResolvedLink =
   | { kind: "anchor"; hash: string }
   | { kind: "internal"; href: string }

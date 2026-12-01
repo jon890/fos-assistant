@@ -43,7 +43,7 @@ import org.springframework.util.StringUtils;
 /**
  * 단추 연결을 시작하고, 서비스 화면에서 돌아온 요청으로 연결을 만든다(스펙 REQ4, REQ5, REQ11).
  *
- * <p>순서는 {@code docs/features/connector-oauth/design.md} 의 「흐름」 과 「실패와 일관성」 이 갖는다. 대시보드 commit 전에는 본 자리의
+ * <p>순서는 {@code docs/features/connectors/connector-oauth/design.md} 의 「흐름」 과 「실패와 일관성」 이 갖는다. 대시보드 commit 전에는 본 자리의
  * 파일과 현재 칸이 그대로라 실패가 기존 연결을 깨지 않는다. 코드, 토큰, 앱 자격은 로그와 예외 메시지에 쓰지 않는다.
  *
  * <p>시작한 흐름은 상태 값의 무작위 값을 key 로 메모리에 10분 둔다(서버 한 대 전제). 꺼내 쓰면 지워 한 번만 받는다.

@@ -19,7 +19,7 @@ export type AdminAgent = {
   connectorRemoved?: boolean;
 };
 
-/** 에이전트가 할 수 있는 일이다. 붙어 쓸 수 있는 플러그인 이름과 올린 스킬 이름이다(docs/features/agent-team.md 「소개와 할 수 있는 일」). */
+/** 에이전트가 할 수 있는 일이다. 붙어 쓸 수 있는 플러그인 이름과 올린 스킬 이름이다(docs/features/agent/agent-team/README.md 「소개와 할 수 있는 일」). */
 export type AgentCapabilities = {
   connectors: string[];
   skills: string[];
@@ -48,7 +48,7 @@ export type AgentView = {
   capabilities?: AgentCapabilities;
   /**
    * 붙은 플러그인이 모두 없어져 쓸 수 없다. 목록은 까닭을 보이고 연결을 붙일 후보에서 뺀다.
-   * 플러그인이 다시 들어오면 거짓으로 돌아온다(docs/features/agent-team.md 「플러그인이 없어진 에이전트」). 옛 응답에는 없을 수 있다
+   * 플러그인이 다시 들어오면 거짓으로 돌아온다(docs/features/agent/agent-team/README.md 「플러그인이 없어진 에이전트」). 옛 응답에는 없을 수 있다
    */
   connectorRemoved?: boolean;
 };
@@ -77,7 +77,7 @@ export function agentCodeParam(
 }
 
 /**
- * 새 대화의 에이전트 코드다. 새 대화는 늘 요청자의 기본 비서와 시작한다(docs/features/assistant-hub/spec.md 의 REQ4).
+ * 새 대화의 에이전트 코드다. 새 대화는 늘 요청자의 기본 비서와 시작한다(docs/features/chat/assistant-hub/spec.md 의 REQ4).
  * 목록은 켜진 에이전트만 담으므로 기본 비서가 꺼졌거나 없으면 빈 글이다.
  */
 export function primaryCode(agents: AgentView[]): string {

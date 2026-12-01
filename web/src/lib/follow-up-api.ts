@@ -6,7 +6,7 @@ import { memoryRequest, type MemoryApiResult } from "@/lib/memory-api";
  */
 export const ATTENTION_CHANGED_EVENT = "attention-changed";
 
-/** 할 일 요청이다. 계약은 `docs/features/attention.md` 의 「API(할 일)」 가 갖는다. */
+/** 할 일 요청이다. 계약은 `docs/features/proactive/attention/README.md` 의 「API(할 일)」 가 갖는다. */
 
 /** 할 일 하나다. 제목은 모델이 쓴 글일 수 있어 평문으로만 그린다. */
 export type FollowUpView = {

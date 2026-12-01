@@ -7,7 +7,7 @@
  * 2026-11-13 실측(판매처 목록 제외)이다.** 검색 화면처럼 조각에서 `nCatalogId` 와 `lowestPrice` 를 가진 객체를 꺼내고, 판매처별
  * 가격 목록은 어느 객체인지 가려내지 못해 읽지 않는다.
  * 칸마다 후보 이름을 차례로 보고, 필수 칸이 비면 결과를 지어내지 않고 `NAVER_SHOPPING_PAGE_CHANGED` 로 끝낸다.
- * 사용자가 실제 계정으로 확인한 뒤 이 표만 고친다(docs/features/naver-shopping.md 의 「실제 계정으로 확인하기」).
+ * 사용자가 실제 계정으로 확인한 뒤 이 표만 고친다(docs/features/connectors/naver-shopping/README.md 의 「실제 계정으로 확인하기」).
  */
 
 /**

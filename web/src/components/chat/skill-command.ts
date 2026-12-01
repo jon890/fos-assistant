@@ -89,7 +89,7 @@ export function skillOptionId(listId: string, index: number): string {
   return `${listId}-option-${index}`;
 }
 
-/** 맡길 수 있는 전문 에이전트와 그 켜진 스킬이다. Control Plane 의 목록 API 가 준다(docs/features/assistant-hub/spec.md 의 REQ10). */
+/** 맡길 수 있는 전문 에이전트와 그 켜진 스킬이다. Control Plane 의 목록 API 가 준다(docs/features/chat/assistant-hub/spec.md 의 REQ10). */
 export type SkillDelegationTarget = {
   agentCode: string;
   agentName: string;
