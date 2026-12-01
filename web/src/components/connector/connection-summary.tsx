@@ -63,6 +63,7 @@ export function ConnectionSummary({
   const status = connection.status;
   const hiddenKeys = byButton ? replaceableKeys : new Set<string>();
   // 단추가 대신하는 칸은 서비스 token 이라 앞부분이 남는 길이다. 앞부분이 없으면 넣지 않은 것이다.
+  // 16자 미만 값을 받는 칸을 단추로 대신하게 하면 이 판단이 틀린다(앞부분 규칙은 SecretPrefix).
   // 선택 칸이라 등록은 됐어도 그 서비스 도구는 쓸 수 없으므로, 「직접 입력함」 만 보여 들어간 것처럼 읽히지 않게 한다.
   const unfilled = (field: ConnectorField) =>
     status !== "DISCONNECTED" &&
