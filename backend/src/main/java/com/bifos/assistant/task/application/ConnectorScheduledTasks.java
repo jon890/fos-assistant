@@ -37,6 +37,7 @@ import com.bifos.assistant.user.application.port.SignInRevocation;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -212,12 +213,16 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
         if (owner == null) {
             return;
         }
+        // 이 알림 뒤에 해제가 먼저 끝났으면 늦게 온 준비 알림이 만들거나 다시 켜지 않는다. 해제의 멈추기도 같은 사용자 행을 먼저 잠그므로,
+        // 이 확인 뒤의 해제는 여기서 만들거나 켠 줄을 커밋 뒤에 멈춘다.
+        if (!connections.ready(userId, connectorId)) {
+            return;
+        }
         Instant now = clock.instant();
         // 사람의 지움과 고침은 작업 줄만 잠그므로, 다시 켤 줄도 작업 줄 잠금으로 읽어야 그 변경을 오래된 값으로 덮어쓰지 않는다.
         Optional<Task> existing = tasks.findByConnectorTaskForUpdate(userId, connectorId, declared.id());
         if (existing.isPresent()) {
-            // 이 알림 뒤에 해제가 먼저 끝났으면 늦게 온 준비 알림이 다시 켜지 않는다. 잠금 뒤에 읽어야 해제의 멈추기와 순서가 맞는다.
-            if (resume && connections.ready(userId, connectorId)) {
+            if (resume) {
                 existing.get().resumeForConnector(nextOf(existing.get(), now));
             }
             return;
@@ -227,7 +232,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
             return;
         }
         Optional<Agent> primary = primaryAgents.of(currentUser(owner));
-        Instant next = firstFire(declared, now);
+        Instant next = firstFire(declared, now, properties.minInterval());
         if (primary.isEmpty() || next == null) {
             return;
         }
@@ -238,17 +243,21 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
     }
 
 
-    /** 선언한 cron 의 지금 뒤 첫 시각이다. 뜻이 틀리거나 다시 오지 않는 cron 이면 로그를 남기고 null 이다. */
-    private static Instant firstFire(ConnectorScheduledTask declared, Instant now) {
+    /**
+     * 선언한 cron 의 지금 뒤 첫 시각이다. 뜻이 틀리거나, 다시 오지 않거나, 사람이 만드는 작업처럼 반복 간격이 {@code minInterval} 보다 짧은
+     * cron 이면 로그를 남기고 null 이다. 잦은 선언 하나가 사용자의 하루 발화 한도를 먼저 쓰지 않게 한다.
+     */
+    private static Instant firstFire(ConnectorScheduledTask declared, Instant now, Duration minInterval) {
         try {
             CronExpression cron = TaskSchedule.parseCron(declared.cron());
+            TaskSchedule.requireMinInterval(cron, BriefingSchedules.ZONE, now, minInterval);
             Instant next = TaskSchedule.nextAfter(cron, BriefingSchedules.ZONE, now);
             if (next == null) {
                 log.warn("다시 오지 않는 cron 이라 정기 작업을 만들지 않았다 key={}", declared.id());
             }
             return next;
         } catch (ApiException ex) {
-            log.warn("cron 이 틀려 정기 작업을 만들지 않았다 key={}", declared.id());
+            log.warn("cron 이 틀렸거나 반복 간격이 너무 짧아 정기 작업을 만들지 않았다 key={}", declared.id());
             return null;
         }
     }
@@ -264,11 +273,15 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
 
 
     /**
-     * 작업 줄을 잠근 뒤 연결이 아직 준비되지 않았을 때만 멈춘다. 해제 목록을 읽은 돌기나 늦게 온 해제 알림이 그 사이 다시 연결한 연결의 작업을
-     * 멈추지 않게 한다. 다시 연결의 켜기도 같은 줄을 잠그므로, 이 확인 뒤에 준비된 연결은 이 멈춤이 커밋된 뒤 다시 켠다.
+     * 사용자 행과 작업 줄을 잠근 뒤 연결이 아직 준비되지 않았을 때만 멈춘다. 해제 목록을 읽은 돌기나 늦게 온 해제 알림이 그 사이 다시 연결한
+     * 연결의 작업을 멈추지 않게 한다. 만들기와 다시 켜기도 같은 사용자 행을 잠그므로, 이 확인 뒤에 준비된 연결은 이 멈춤이 커밋된 뒤 다시 켠다.
      */
     private void pauseAll(Long userId, String connectorId) {
         transactions.executeWithoutResult(status -> {
+            // 만들기와 같은 사용자 행을 먼저 잠근다. 연결이 준비됐다고 본 만들기가 진행 중이면 그 커밋을 기다려 새 줄까지 멈춘다.
+            if (users.findByIdForUpdate(userId).isEmpty()) {
+                return;
+            }
             Instant now = clock.instant();
             List<Task> found = tasks.findByConnectorForUpdate(userId, connectorId);
             if (found.isEmpty() || connections.ready(userId, connectorId)) {

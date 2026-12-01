@@ -123,7 +123,7 @@ class ConnectorScheduledTasksTest {
     @Test
     @DisplayName("연결이 준비되면 선언대로 켜진 작업 하나가 말일 20:00(Asia/Seoul)에 생기고, 다시 불러도 늘지 않는다")
     void readyCreatesOneTaskAtMonthEnd() {
-        scheduled.ready(owner, BOOK);
+        readyNow(owner);
         scheduled.ready(owner, BOOK);
 
         assertThat(connectorTasks()).singleElement().satisfies(task -> {
@@ -165,7 +165,7 @@ class ConnectorScheduledTasksTest {
     @Test
     @DisplayName("사람이 멈춘 작업은 해제와 다시 연결에도 멈춘 채이고, 사람이 지운 작업은 다시 만들지 않는다")
     void keepsHumanPauseAndArchive() {
-        scheduled.ready(owner, BOOK);
+        readyNow(owner);
         UUID id = connectorTasks().getFirst().publicId();
 
         taskService.pause(owner, id);
@@ -201,7 +201,7 @@ class ConnectorScheduledTasksTest {
             humanTask("작업 " + i);
         }
 
-        scheduled.ready(owner, BOOK);
+        readyNow(owner);
 
         assertThat(connectorTasks()).isEmpty();
     }
@@ -227,6 +227,7 @@ class ConnectorScheduledTasksTest {
     @Test
     @DisplayName("같은 연결로 두 알림이 함께 와도 줄은 하나이고, 작업 9개인 사용자에게 선언 둘이 함께 와도 10개를 넘지 않는다")
     void concurrentReadyKeepsOneRowAndLimit() throws Exception {
+        connect(owner, true);
         runTogether(() -> scheduled.ready(owner, BOOK), () -> scheduled.ready(owner, BOOK));
         assertThat(connectorTasks()).hasSize(1);
 
@@ -235,6 +236,7 @@ class ConnectorScheduledTasksTest {
             humanTask(busy, "작업 " + i);
         }
         declare(REVIEW, WEEKLY);
+        connect(busy, true);
         runTogether(() -> scheduled.ready(busy, BOOK), () -> scheduled.ready(busy, BOOK));
         assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(busy.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(10);
     }
@@ -248,7 +250,7 @@ class ConnectorScheduledTasksTest {
         CurrentUser evaluation = member(true);
         CurrentUser nothing = member(false);
         connect(evaluation, true);
-        scheduled.ready(gone, BOOK);
+        readyNow(gone);
         connect(gone, false);
 
         scheduled.sweep();
@@ -328,6 +330,31 @@ class ConnectorScheduledTasksTest {
         reconnect.get(10, TimeUnit.SECONDS);
 
         assertThat(connectorTasks()).singleElement().extracting(Task::state).isEqualTo(TaskState.ARCHIVED);
+    }
+
+
+    @Test
+    @DisplayName("작업이 없을 때 준비 알림보다 해제가 먼저 끝났으면, 늦게 온 준비 알림은 작업을 만들지 않는다")
+    void lateReadyDoesNotCreateForDisconnected() {
+        connect(owner, true);
+        connect(owner, false);
+        scheduled.disconnected(owner, BOOK);
+
+        scheduled.ready(owner, BOOK);
+
+        assertThat(connectorTasks()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("반복 간격이 최소 간격(15분)보다 짧은 cron 선언은 만들지 않고, 같은 플러그인의 다른 선언은 만든다")
+    void skipsDeclarationShorterThanMinInterval() {
+        declare(new ConnectorScheduledTask("every-minute", "매분", "매분 한다", "* * * * *", "book"), REVIEW);
+
+        readyNow(owner);
+
+        assertThat(connectorTasks()).singleElement()
+            .satisfies(task -> assertThat(task.connectorOrigin().taskKey()).isEqualTo("month-end-review"));
     }
 
 
