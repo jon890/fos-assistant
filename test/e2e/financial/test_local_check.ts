@@ -18,7 +18,7 @@ function fixture() {
     writeFileSync(target, content);
     if (executable) chmodSync(target, 0o755);
   }
-  put("scripts/dev/check-local.sh", readFileSync(join(repo, "scripts/dev/check-local.sh"), "utf8"));
+  put("scripts/dev/check-local.ts", readFileSync(join(repo, "scripts/dev/check-local.ts"), "utf8"));
   for (const name of inputs) put(name, "baseline");
   for (const name of ["check-public-safe", "quality", "check-mysql-migration", "check-connectors"]) put(`scripts/checks/${name}.sh`, "#!/bin/bash\nexit 0\n", true);
   function git(...args: string[]) {
@@ -35,7 +35,7 @@ function fixture() {
   for (const name of ["node", "pnpm", "bun", "python3", "gradlew"]) put(name === "gradlew" ? "backend/gradlew" : `bin/${name}`, stub, true);
   function check(...args: string[]) {
     rmSync(log, { force: true });
-    const result = spawnSync("bash", [join(root, "scripts/dev/check-local.sh"), ...args], {
+    const result = spawnSync(process.execPath, [join(root, "scripts/dev/check-local.ts"), ...args], {
       encoding: "utf8", env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, COMMAND_LOG: log },
     });
     assert.equal(result.status, 0, result.stdout + result.stderr);

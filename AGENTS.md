@@ -156,14 +156,14 @@ orch cleanup sweep --repo "$(pwd)" --apply
 
 ### 로컬 검사와 PR
 
-push 전에 `scripts/dev/check-local.sh --fast` 로 빠른 검사만 돌리고 PR 을 연다.
+push 전에 `node scripts/dev/check-local.ts --fast` 로 빠른 검사만 돌리고 PR 을 연다.
 무거운 검사는 PR CI 가 돌리므로 로컬에서 기다리지 않는다.
 공개 정보 검사는 추적 파일의 지금 내용만 보므로, 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 어느 단계를 돌리고 무엇을 CI 에 넘기는지는 그 스크립트의 머리말이 갖는다.
 
 ```bash
 # cwd: 저장소 root
-scripts/dev/check-local.sh --fast
+node scripts/dev/check-local.ts --fast
 ```
 
 PR CI 는 느린 검사(브라우저 shard 와 E2E)를 기본으로 건너뛰고 하루 한 번 정기 실행이 돌린다. 경로가 정한 PR 은 라벨 없이도 돌고, 그 목록은 [ADR-20261012 / ci-path-filter](docs/adr/ADR-20261012-ci-path-filter.md) 와 `ci-paths.mjs` 가 갖는다. 목록에 없어도 화면 흐름을 크게 바꾸는 등 빈틈이면 작성자가 `검사:전체` 라벨을 붙인다. 다음 push 부터 PR 에서도 돈다.
@@ -173,7 +173,7 @@ PR CI 는 느린 검사(브라우저 shard 와 E2E)를 기본으로 건너뛰고
 ## 머지는 PR 로 한다
 
 한 PR은 관심사 하나만 담는다. 리팩터링은 이동만 하는 커밋과 동작을 바꾸는 커밋을 나눈다.
-운영 코드의 변경 줄 상한과 계산은 `scripts/pr/pr-size.mjs` 가 갖는다. 넘으면 설계와 구현을 함께 담은 단계별 PR로 나눈다. 스크립트가 경계 후보를 보이고, `check-local.sh --fast` 도 크기를 잰다.
+운영 코드의 변경 줄 상한과 계산은 `scripts/pr/pr-size.mjs` 가 갖는다. 넘으면 설계와 구현을 함께 담은 단계별 PR로 나눈다. 스크립트가 경계 후보를 보이고, `check-local.ts --fast` 도 크기를 잰다.
 구현 중에는 Claude Code hook(`.claude/settings.json`)이 commit 마다 크기를 재서 상한의 80% 이상이면 에이전트에게 알린다. 그 안내를 받으면 남은 phase 를 이 PR 에 넣지 않고 계획서 deferred 와 PR 본문 「남은 범위」 로 미룬다. 판정과 안내 문구는 `scripts/pr/pr-size-hook.mjs` 가 갖는다.
 `규모:예외` 라벨은 사람이나 코디네이터만 붙인다. 구현 워커는 스스로 붙이지 않는다.
 
@@ -195,7 +195,7 @@ verify 뒤 리뷰 반영이나 main 합치기로 코드가 바뀌면 verify 전�
 CI 뒤 main 에 들어온 커밋이 이 PR 과 같은 파일을 고치지 않았고, 빌드와 의존성 파일, `test/repo/`, CI 판정 파일을 건드리지 않았고, 마이그레이션 같은 한 묶음의 파일을 PR 과 main 이 둘 다 바꾸지 않았으면 다시 합치지 않는다. 판정과 경로 목록은 그 스크립트가 갖는다.
 필수가 아닌 `claude-review` 만 실패한 `UNSTABLE` 은 머지할 수 있다. 스크립트가 출력한 `head:` 의 해시로 고정해 `--match-head-commit` 으로 머지하고, 이력을 한 줄로 합치지 않는다.
 머지한 뒤에는 위 「작업 단위」 의 정리를 한다.
-GitHub Actions 장애로 CI 가 돌지 못하면 머지 전에 인자 없이 `scripts/dev/check-local.sh` 를 돌려 전체 통과를 확인한다.
+GitHub Actions 장애로 CI 가 돌지 못하면 머지 전에 인자 없이 `node scripts/dev/check-local.ts` 를 돌려 전체 통과를 확인한다.
 
 ## Code Review Rules
 
