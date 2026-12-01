@@ -1,0 +1,125 @@
+package com.bifos.assistant.connector.handoff.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.conversation.application.ConversationEntry;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.ConversationEventHub;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Instant;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+class HandoffLoginContinuationTest {
+
+    private static final CurrentUser OWNER = new CurrentUser(1L, "owner@example.com", "주인", 2L, UserRole.MEMBER);
+    private static final Long CONVERSATION_ID = 3L;
+    private static final Long AGENT_ID = 4L;
+
+    private final ConversationAccess access = mock(ConversationAccess.class);
+    private final ConversationEntry entry = mock(ConversationEntry.class);
+    private final AgentService agents = mock(AgentService.class);
+    private final TurnCancellation turns = mock(TurnCancellation.class);
+    private final ChatService chat = mock(ChatService.class);
+    private final ConversationEventHub events = mock(ConversationEventHub.class);
+    private final ConversationNotices notices = mock(ConversationNotices.class);
+    private final BackgroundTasks tasks = mock(BackgroundTasks.class);
+    private final BooleanSupplier close = mock(BooleanSupplier.class);
+    private final TurnHandle handle = mock(TurnHandle.class);
+    private final HandoffLoginContinuation continuation = new HandoffLoginContinuation(
+        access, entry, agents, turns, chat, events, notices, tasks);
+
+
+    @BeforeEach
+    void setUp() {
+        Conversation conversation = Conversation.startedBy(OWNER.id(), "보관한 대화", AGENT_ID, Instant.EPOCH);
+        when(access.requireOwn(OWNER, CONVERSATION_ID)).thenReturn(conversation);
+        Agent agent = mock(Agent.class);
+        when(agent.code()).thenReturn("assistant");
+        when(agents.requireById(AGENT_ID)).thenReturn(agent);
+        when(turns.open(OWNER.id(), CONVERSATION_ID)).thenReturn(handle);
+    }
+
+
+    @Test
+    @DisplayName("읽기 전용 대화에서 실행 자리를 잡고 카드를 한 번 닫은 뒤 같은 대화에서 작업을 이어 간다")
+    void resumesArchivedConversationAfterClosingCard() {
+        when(close.getAsBoolean()).thenReturn(true);
+        assertThat(continuation.requiresServerResume(OWNER, CONVERSATION_ID)).isTrue();
+
+        assertThat(continuation.resume(OWNER, CONVERSATION_ID, close)).isEqualTo(HandoffCloseResult.RESUMED);
+        var order = inOrder(turns, close);
+        order.verify(turns).open(OWNER.id(), CONVERSATION_ID);
+        order.verify(close).getAsBoolean();
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(tasks).start(anyString(), task.capture());
+        task.getValue().run();
+        verify(chat).runLoginContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), any());
+        verify(turns).close(handle);
+    }
+
+
+    @Test
+    @DisplayName("로그인 뒤 실행이 실패하면 종료 오류를 보내고 그 대화에 안내를 남긴다")
+    void reportsFailedContinuation() {
+        when(close.getAsBoolean()).thenReturn(true);
+        doThrow(new ApiException(ErrorCode.HERMES_RUN_FAILED, "Hermes 요청 상세"))
+            .when(chat).runLoginContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), any());
+        assertThat(continuation.resume(OWNER, CONVERSATION_ID, close)).isEqualTo(HandoffCloseResult.RESUMED);
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(tasks).start(anyString(), task.capture());
+
+        task.getValue().run();
+
+        String notice = "로그인 뒤 작업을 이어 가지 못했어요. 다시 맡겨 주세요.";
+        verify(events).publish(CONVERSATION_ID, ChatEvent.error(ErrorCode.HERMES_RUN_FAILED.name(), notice));
+        verify(notices).post(CONVERSATION_ID, notice);
+        verify(turns).close(handle);
+    }
+
+
+    @Test
+    @DisplayName("대화가 실행 중이어서 자리를 잡을 수 없으면 로그인 카드를 열어 둔다")
+    void leavesCardOpenWhileConversationIsBusy() {
+        when(turns.open(OWNER.id(), CONVERSATION_ID)).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
+
+        assertThatThrownBy(() -> continuation.resume(OWNER, CONVERSATION_ID, close))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.CONVERSATION_BUSY));
+        verifyNoInteractions(close, chat, tasks);
+    }
+
+
+    @Test
+    @DisplayName("다른 요청이 먼저 카드를 닫았으면 실행 자리를 놓고 작업을 이어 가지 않는다")
+    void releasesSlotWithoutRepeatingClosedCard() {
+        assertThat(continuation.resume(OWNER, CONVERSATION_ID, close)).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
+        verify(turns).close(handle);
+        verifyNoInteractions(chat, tasks);
+    }
+}

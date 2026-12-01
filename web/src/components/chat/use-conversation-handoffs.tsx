@@ -22,6 +22,7 @@ import { HANDOFF_ENTRY_PARAM, handoffEntry } from "@/lib/notification";
 import type { SidePanelTarget } from "./conversation-session-types";
 import { HandoffList } from "./handoff-list";
 import { HandoffBrowser } from "./handoff-browser";
+import { LoginCard } from "./login-card";
 
 /** 대화마다 마지막으로 읽은 목록이다. `ok` 는 읽기에 성공했는지다. 실패한 첫 읽기는 빈 목록으로 둔다. */
 type Loaded = { conversationId: string; handoffs: Handoff[]; ok: boolean };
@@ -40,7 +41,7 @@ function idsFor(current: Ids | null, conversationId: string): Set<string> {
  *
  * <p>카드 목록은 `refreshKey` 가 바뀌면 다시 읽는다. 넘기기를 적거나 닫을 때 오는 대화 사건이 올린다. 처음 성공한 읽기의
  * 번호를 기억해, 그 뒤에 처음 보인 넘기기에서만 「내 브라우저」 탭을 저절로 연다. 주소의 `handoff=<이 대화 번호>`(알림 진입,
- * 옛 주소는 `handoff=open`)는 가장 최근 넘기기로 그 탭을 열고 주소에서 지운다. 카드는 「할 일」 탭에 그린다(`useConversationTodo`).
+ * 옛 주소는 `handoff=open`)는 가장 최근 넘기기를 연다. 로그인 알림은 해당 대화의 로그인 카드로 옮기고 주소에서 진입 값을 지운다.
  */
 export function useConversationHandoffs({
   conversationId,
@@ -50,6 +51,8 @@ export function useConversationHandoffs({
   closePanel,
   submit,
   attached,
+  shownAnswers,
+  writable,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -59,7 +62,15 @@ export function useConversationHandoffs({
   submit: (text: string) => void;
   /** 맡긴 일 카드 안에 그리는 넘기기다. 「할 일」 탭의 따로 선 카드와 수에서 뺀다 */
   attached: ReadonlySet<string>;
+  shownAnswers: ReadonlySet<number>;
+  writable: boolean;
 }) {
+  const [loginScreen, setLoginScreen] = useState<string | null>(null);
+  const [loginError, setLoginError] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
+  const [loginJump, setLoginJump] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** 단추를 누른 넘기기다. 서버가 닫기 전에 다시 누르지 않게 감춘다. 닫기 요청이 실패하면 다시 보인다. */
   const [hidden, setHidden] = useState<Ids | null>(null);
@@ -78,8 +89,10 @@ export function useConversationHandoffs({
   const pathname = usePathname();
 
   const open = useCallback(
-    (handoff: Handoff) =>
-      setPanelTarget({ kind: "todo", tab: "browser", handoff }),
+    (handoff: Handoff) => {
+      if (handoff.need !== "LOGIN")
+        setPanelTarget({ kind: "todo", tab: "browser", handoff });
+    },
     [setPanelTarget],
   );
 
@@ -104,7 +117,8 @@ export function useConversationHandoffs({
         seen.current?.conversationId === conversationId ? seen.current : null;
       // 처음 성공한 읽기의 카드는 이미 있던 것이라 열지 않는다. 그 뒤에 처음 보인 것 가운데 가장 최근 것을 연다.
       const fresh = known ? newHandoffs(known.ids, shown)[0] : undefined;
-      if (fresh) open(fresh);
+      if (writable && fresh?.need === "LOGIN") setLoginJump(fresh.handoffId);
+      else if (fresh) open(fresh);
       seen.current = {
         conversationId,
         ids: new Set([
@@ -128,7 +142,7 @@ export function useConversationHandoffs({
     return () => {
       stale = true;
     };
-  }, [conversationId, refreshKey, open, setPanelTarget]);
+  }, [conversationId, refreshKey, open, setPanelTarget, writable]);
 
   const current =
     loaded !== null && loaded.conversationId === conversationId ? loaded : null;
@@ -156,15 +170,20 @@ export function useConversationHandoffs({
     (handoff: Handoff, action: HandoffAction) => {
       if (conversationId === null) return;
       const id = handoff.handoffId;
+      if (handoff.need === "LOGIN") setLoginError(null);
       setHidden((previous) => ({
         conversationId,
         ids: new Set([...idsFor(previous, conversationId), id]),
       }));
-      setPanelTarget((previous) =>
-        previous?.kind === "todo" ? null : previous,
-      );
+      if (handoff.need !== "LOGIN") {
+        setPanelTarget((previous) =>
+          previous?.kind === "todo" ? null : previous,
+        );
+      }
       void closeHandoff(conversationId, id, action.outcome).then((result) => {
         if (!result.ok) {
+          if (handoff.need === "LOGIN")
+            setLoginError({ id, message: result.message });
           setHidden((previous) => {
             const ids = idsFor(previous, conversationId);
             ids.delete(id);
@@ -181,15 +200,53 @@ export function useConversationHandoffs({
   // 패널의 「돌려주기」 다. 결제 밖의 열린 넘기기가 있을 때만 정해 둔 글을 보낸다(user-browser spec DECISION12, DECISION24).
   // 카드는 닫지 않는다. 플러그인의 다음 호출이 넘기기 없이 끝나면 서버가 닫는다(mobile-default-chat spec DECISION23).
   const givenBack = useCallback(() => {
-    if (giveBackSends(shown)) submit(HUMAN_BROWSER_DONE);
+    if (giveBackSends(shown.filter((handoff) => handoff.need !== "LOGIN")))
+      submit(HUMAN_BROWSER_DONE);
   }, [shown, submit]);
 
   const panelHandoff =
     panelTarget?.kind === "todo" ? panelTarget.handoff : null;
-  const loose = shown.filter((handoff) => !attached.has(handoff.handoffId));
+  const others = shown.filter((handoff) => handoff.need !== "LOGIN");
+  const loose = others.filter((handoff) => !attached.has(handoff.handoffId));
+  const logins = writable
+    ? shown.filter((handoff) => handoff.need === "LOGIN")
+    : [];
+  const loginCards = logins.map((handoff) => ({
+    executionId: handoff.originExecutionId,
+    card: conversationId ? (
+      <LoginCard
+        key={handoff.handoffId}
+        conversationId={conversationId}
+        handoff={handoff}
+        jump={handoff.handoffId === loginJump}
+        jumpFromNotice={entry && handoff.handoffId === latest?.handoffId}
+        screenOpen={handoff.handoffId === loginScreen}
+        error={
+          loginError?.id === handoff.handoffId ? loginError.message : undefined
+        }
+        onScreenChange={(open) =>
+          setLoginScreen(open ? handoff.handoffId : null)
+        }
+        onDone={done}
+      />
+    ) : null,
+  }));
   return {
     count: loose.length,
-    shown,
+    shown: others,
+    loginVersion: logins.map((handoff) => handoff.handoffId).join(","),
+    looseLogins: loginCards
+      .filter(
+        ({ executionId }) =>
+          executionId == null || !shownAnswers.has(executionId),
+      )
+      .map(({ card }) => card),
+    loginCardsFor: (executionId: number | null | undefined) =>
+      loginCards
+        .filter(
+          (login) => executionId != null && login.executionId === executionId,
+        )
+        .map(({ card }) => card),
     open,
     done,
     cards: <HandoffList handoffs={loose} onOpen={open} onDone={done} />,

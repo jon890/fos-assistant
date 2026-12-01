@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
-import { openTodo, progressLine, todoEntry } from "./helpers.ts";
+import { openTodo, progressLine, routeHandoffEvents, todoEntry } from "./helpers.ts";
 import type {
   Page,
   Route,
@@ -13,7 +13,7 @@ const HANDOFF = {
   handoffId: "0190f5b4-0000-7000-8000-0000000000aa",
   connectorId: "naver-shopping",
   connectorTitle: "네이버 쇼핑",
-  need: "LOGIN",
+  need: "DEVICE_CHECK",
   tab: TAB,
   createdAt: "2026-11-10T00:00:00Z",
 };
@@ -26,10 +26,10 @@ const NEWER = {
   createdAt: "2026-11-10T00:01:00Z",
 };
 
-const LOGIN_TITLE = "「내 브라우저」에서 로그인해 주세요";
+const DEVICE_TITLE = "「내 브라우저」에서 기기 인증을 해 주세요";
 const CAPTCHA_TITLE = "「내 브라우저」에서 보안 확인을 풀어 주세요";
-const LOGIN_DONE =
-  "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
+const DEVICE_DONE =
+  "「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
 
 /** 새 대화를 만들어 질문 하나와 답 하나를 저장하고 그 공개 식별자를 돌려준다. */
 async function createConversation(page: Page): Promise<string> {
@@ -50,36 +50,6 @@ async function routeHandoffs(
     `**/api/chat/conversations/${conversationId}/handoffs`,
     (route: Route) => route.fulfill({ json: current() }),
   );
-}
-
-/**
- * 대화 단위 SSE 를 붙잡아 두고, `bump` 를 부르면 기다리던 연결에 승인 사건 하나를 보내 카드 목록을 다시 읽게 한다.
- * 넘기기를 적거나 닫을 때 Control Plane 이 보내는 사건과 같다. 응답이 끝나면 화면이 몇 초 뒤 다시 잇는다.
- */
-async function routeEvents(page: Page, conversationId: string) {
-  const waiting: (() => void)[] = [];
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/events`,
-    async (route: Route) => {
-      await new Promise<void>((resolve) => waiting.push(resolve));
-      await route.fulfill({
-        status: 200,
-        headers: {
-          "Content-Type": "text/event-stream; charset=utf-8",
-          "Cache-Control": "no-cache",
-        },
-        body: `data: ${JSON.stringify({ type: "approval", conversationId, detail: HANDOFF.handoffId })}\n\n`,
-      });
-    },
-  );
-  return {
-    bump: async () => {
-      await expect
-        .poll(() => waiting.length, { timeout: 15_000 })
-        .toBeGreaterThan(0);
-      waiting.shift()!();
-    },
-  };
 }
 
 /** 카드 닫기를 대역한다. 받은 본문을 모으고 `result` 가 주는 답을 돌려준다. */
@@ -127,13 +97,13 @@ test("카드의 「내 브라우저 열기」 는 새 창 없이 대화 위 패�
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await openTodo(page);
   const card = page.getByTestId("handoff-card");
-  await expect(card).toContainText(LOGIN_TITLE);
+  await expect(card).toContainText(DEVICE_TITLE);
   await expect(card).toContainText("「네이버 쇼핑」");
   await expect(card.getByRole("link")).toHaveCount(0);
 
   await card.getByRole("button", { name: "내 브라우저 열기" }).click();
   await expect(panel).toBeVisible();
-  await expect(panel).toContainText(LOGIN_TITLE);
+  await expect(panel).toContainText(DEVICE_TITLE);
   await expect(page.getByTestId("handoff-open-window")).toHaveAttribute(
     "href",
     `/browser?tab=${TAB}`,
@@ -182,7 +152,7 @@ test("카드의 「내 브라우저 열기」 는 새 창 없이 대화 위 패�
   await panel.getByRole("button", { name: "다 했어요", exact: true }).click();
   await expect(panel).toHaveCount(0);
   await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
-    LOGIN_DONE,
+    DEVICE_DONE,
   );
   await expect(summary).toHaveCount(0);
   expect(closes).toEqual([{ outcome: "DONE" }]);
@@ -212,6 +182,7 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 「그만할
   const card = page.getByTestId("handoff-card");
   await expect(card.getByRole("button", { name: "내 브라우저 열기" })).toBeVisible();
   const messages = page.getByTestId("user-message");
+  await expect(messages.last().locator("p")).toHaveText("내일 일정 알려 줘");
   const sent = await messages.count();
 
   // 이어 갈 수 없으면 서버가 알림 줄을 남기고 화면은 보내지 않는다.
@@ -284,7 +255,7 @@ test("보고 있는 대화에 새 넘기기가 생기면 패널이 저절로 열
   const conversationId = await createConversation(page);
   let open: unknown[] = [HANDOFF];
   await routeHandoffs(page, conversationId, () => open);
-  const events = await routeEvents(page, conversationId);
+  const events = await routeHandoffEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
   const panel = page.getByTestId("handoff-panel");
@@ -302,10 +273,10 @@ test("보고 있는 대화에 새 넘기기가 생기면 패널이 저절로 열
   await expect(page.getByTestId("handoff-card")).toHaveCount(2);
   await page
     .getByTestId("handoff-card")
-    .filter({ hasText: LOGIN_TITLE })
+    .filter({ hasText: DEVICE_TITLE })
     .getByRole("button", { name: "내 브라우저 열기" })
     .click();
-  await expect(panel).toContainText(LOGIN_TITLE);
+  await expect(panel).toContainText(DEVICE_TITLE);
   await expect(page.getByTestId("handoff-changed")).toHaveCount(0);
 
   // 사람이 입력창에 직접 답해 서버가 넘기기를 닫았다.
@@ -322,7 +293,7 @@ test("새 넘기기 패널은 작업 과정 패널 자리를 갈아 쓰고, 넘�
   const conversationId = await createConversation(page);
   let open: unknown[] = [];
   await routeHandoffs(page, conversationId, () => open);
-  const events = await routeEvents(page, conversationId);
+  const events = await routeHandoffEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
   const block = page
     .locator('[data-testid="activity-block"][data-mode="saved"]')
@@ -335,7 +306,7 @@ test("새 넘기기 패널은 작업 과정 패널 자리를 갈아 쓰고, 넘�
   open = [HANDOFF];
   await events.bump();
   const panel = page.getByTestId("handoff-panel");
-  await expect(panel).toContainText(LOGIN_TITLE);
+  await expect(panel).toContainText(DEVICE_TITLE);
   await expect(activity).toHaveCount(0);
 
   await page.getByRole("button", { name: "옆 패널 닫기" }).click();
