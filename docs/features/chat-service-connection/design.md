@@ -146,8 +146,9 @@
 
 ### PR3 연결 관리 화면
 
-`/connections` 의 한 목록은 웹이 두 API 를 합쳐 그린다. 연결 목록(`GET /api/v1/connectors`)은 연결한 플러그인만, 저장한 로그인 목록(로그인 설계 PR2 의 `GET /api/v1/browser/saved-logins`)은 `items` 만 쓴다. 서비스 이름 순으로 섞는다.
-「지운 로그인의 기록」 은 같은 응답의 `deleted` 로 목록 아래에 둔다. `/browser` 의 「저장한 로그인」 부분은 지운다(스펙 DECISION17).
+`/connections` 의 한 목록은 웹이 두 API 를 합쳐 그린다. 연결 목록(`GET /api/v1/connectors`)은 지금처럼 연결한 플러그인과 연결할 수 있는 플러그인을, 저장한 로그인 목록(로그인 설계 PR2 의 `GET /api/v1/browser/saved-logins`)은 `items` 만 쓴다. 서비스 이름 순으로 섞는다.
+「지운 로그인의 기록」 은 같은 응답의 `deleted` 로 목록 아래에 둔다.
+필터(스펙 DECISION94, DECISION95)는 웹만 바꾼다. 연결 목록 응답에는 연결한 플러그인과 연결할 수 있는 플러그인이 이미 함께 있고(연결 상태 칸), 웹이 그 칸과 저장한 로그인 목록으로 나눈다. 필터 값은 주소의 `filter`(`connected`, `not_connected`, 없으면 전체)이고 모르는 값은 전체로 읽는다. `/browser` 의 「저장한 로그인」 부분은 지운다(스펙 DECISION17).
 「연결하기」 와 사용 사례 탭 아래 카드는 대화 탭으로 옮기면서 「○○ 연결해 줘」 를 보낸 메시지로 보낸다. 지금 사용 사례의 「시작하기」 와 같은 함수를 쓴다(스펙 DECISION16).
 
 **저장한 로그인의 「끊기」.** 로그인 설계의 `DELETE /api/v1/browser/saved-logins/{site}` 를 「끊기」 로 바꾼다. 「지우기」 단추는 없앤다(스펙 DECISION63).
@@ -416,7 +417,7 @@ PR 차례는 스펙 「범위」 그대로다. PR1, PR4 는 다른 PR 을 기다
 | REQ1 | `ServiceConnectsTest`(새로 만든다), `McpServiceConnectToolTest`, `web/test/browser/service-connect.spec.ts`(넓은 화면과 360px) | 플러그인 번호, 맡는 사이트의 주소, 맡지 않는 사이트, 계정 제공자 주소가 각각 연결 칸 카드, 연결 칸 카드, 로그인 카드, 로그인 카드가 된다. 카드 이름은 카탈로그와 이름표에서 온다. 같은 대상의 거듭 부탁은 줄 하나이고 웹이 그 카드로 옮긴다. 끊은 뒤 다른 실행에서 다시 부탁하면 새 줄이 생긴다. `then` 을 바꾸면 해시도 바뀐다. PR6 전 막는 사이트는 알림 줄로 끝난다. 답에 `/connections` 링크가 없다 |
 | REQ2 | `ConnectorHandoffsTest`, `ServiceConnectsTest`, 가짜 Hermes 통합 테스트 | `then` 거짓은 알림 줄만, 참은 정해 둔 글로 잇는다. `READY` 는 카드 없이 「이미 연결돼 있어요」. 칸 없는 플러그인의 확인이 로그인으로 실패하면 로그인 카드가 이어 뜨고, 로그인 뒤 확인을 다시 불러 「연결됐어요」 가 남는다(스펙 DECISION76) |
 | REQ3 | `ConnectorCatalogDecoderTest`, 대시보드 plugin 테스트, `McpBrowserTabToolsTest` | 선언의 검사와 버리기, 맡는 사이트와 그 아래 호스트의 거절 세 가지(쓰지 않게 함, 연결됨, 연결 안 됨), 연결 안 됨에서 Control Plane 이 `then` 참인 카드를 직접 적음, 승인 없는 누르기의 `href` 판정, 탭 목록의 `plugin` 칸 |
-| REQ4 | `SavedLoginControllerTest`, `web/test/browser/connections.spec.ts` | 한 목록, 「끊기」 의 409 와 지우는 쿠키의 범위(등록 도메인, 아래 호스트, 서비스 도메인, 다른 사이트는 남음), 꺼진 브라우저의 지울 표시가 켠 직후 중계보다 먼저 처리된다 |
+| REQ4 | `SavedLoginControllerTest`, `web/test/browser/connections.spec.ts` | 한 목록, 세 필터가 나누는 줄(저장한 로그인과 「다시 연결 필요」 는 「연결함」, 지운 기록은 「전체」 만)과 주소의 필터 값, 「끊기」 의 409 와 지우는 쿠키의 범위(등록 도메인, 아래 호스트, 서비스 도메인, 다른 사이트는 남음), 꺼진 브라우저의 지울 표시가 켠 직후 중계보다 먼저 처리된다 |
 | REQ5 | 그 설계의 검증 그대로 | |
 | REQ6 | `BrowserAgentControlTest`, `UserBrowserServiceTest`, `McpBrowserTabToolsTest` | 새 컬럼 판정, 지웠다 다시 만들어도 끈 값 유지, 켜는 트리와 켜지 않는 트리, 세 안내 줄이 한 실행에 한 번 |
 | REQ7 | `BrowserCautionGrantsTest`(새로 만든다), `ControlPlaneApprovalsTest`, `McpBrowserTabToolsTest`, `web/test/browser/approval-card.spec.ts` | 목록 없이 은행 모양 합성 사이트가 열리고 읽힌다. 주의 요청 뒤 승인 전 읽기와 같은 도메인 열기는 `caution_pending` 이고 Control Plane 을 다시 띄워도 그대로다. 거절 뒤에는 그 트리에서 `caution_rejected` 다. 승인 뒤 같은 사이트는 읽히고 다른 사이트로 갔다 오면 다시 묻는다. 주의 승인 탭의 쓰기 카드에 주의가 저절로 켜진다. 사람이 없는 실행이 남긴 열기 주의 카드는 나중에 승인해도 탭만 열고 자동 turn 을 열지 않는다(스펙 DECISION75) |
