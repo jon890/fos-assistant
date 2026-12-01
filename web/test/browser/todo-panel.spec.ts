@@ -10,7 +10,7 @@ const HANDOFF = {
   handoffId: "0190f5b4-0000-7000-8000-0000000000cc",
   connectorId: "naver-shopping",
   connectorTitle: "네이버 쇼핑",
-  need: "LOGIN",
+  need: "DEVICE_CHECK",
   tab: "ABCDEF0123456789",
   createdAt: "2026-11-10T00:00:00Z",
 };
@@ -277,7 +277,7 @@ test("「할 일」 탭의 넘기기 카드 「다 했어요」 는 패널을 �
 
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
-    "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+    "「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
   );
 });
 

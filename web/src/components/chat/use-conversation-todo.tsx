@@ -139,6 +139,8 @@ export function useConversationTodo({
     closePanel,
     submit,
     attached: attachedHandoffs,
+    shownAnswers,
+    writable: conversation?.writable !== false,
   });
   const agentButton = useAgentBrowserButton({
     activity,
@@ -295,6 +297,7 @@ export function useConversationTodo({
     );
     const followUpCards = followUps.forAnswer(executionId);
     if (mine.length === 0 && followUpCards.length === 0) return null;
+
     return [
       ...mine.map((card) => (
         <TaskCardView
@@ -342,8 +345,12 @@ export function useConversationTodo({
     </TooltipButton>
   );
   return {
-    tasksFor,
-    tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}`,
+    messageCards: {
+      renderTasks: tasksFor,
+      renderLogins: handoffs.loginCardsFor,
+      looseLogins: handoffs.looseLogins,
+      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}`,
+    },
     progress,
     entry,
     agentButton: agentButton ? (
