@@ -56,6 +56,20 @@ public class BrowserSiteBlocks {
     }
 
 
+    /**
+     * 그 사용자에게 로그인 정보를 저장하거나 넣지 않을 사이트인지 판정한다({@link BlockedSites#loginBlocked}). 사용자를 찾지 못하거나 관리자
+     * 목록을 읽지 못하면 모든 사이트를 막는다.
+     */
+    public Predicate<String> loginForUser(Long userId) {
+        Optional<List<String>> extra = users.findById(userId).map(AppUser::groupId).flatMap(this::stored);
+        if (extra.isEmpty()) {
+            return url -> true;
+        }
+        List<String> sites = extra.get();
+        return url -> BlockedSites.loginBlocked(url, sites);
+    }
+
+
     /** 저장소의 기본 목록이다. 관리자 화면이 접어 보인다. */
     public List<String> defaults() {
         return BlockedSites.DEFAULTS;

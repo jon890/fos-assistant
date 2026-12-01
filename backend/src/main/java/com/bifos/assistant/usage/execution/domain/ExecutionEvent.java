@@ -47,6 +47,12 @@ public class ExecutionEvent {
     /** 오류 종류 칸의 길이다. 받은 값을 이 길이로만 자른다(스펙 run-trace DECISION17). */
     public static final int ERROR_TYPE_LIMIT = 64;
 
+    /** 도구 등록 이름 칸의 길이다. 넘는 이름은 적지 않는다. 잘라 적으면 다른 도구로 읽힌다. */
+    public static final int TOOL_NAME_LIMIT = 128;
+
+    /** Tool Search 가 실제 도구를 대신 부르는 다리 도구다. 사건에는 이 이름이, plugin 기록에는 실제 이름이 온다. */
+    public static final String BRIDGE_TOOL = "tool_call";
+
     /** 오류 요약 칸의 길이다. 가린 요약은 {@link ToolDetailRedactor#ERROR_LIMIT} 를 넘지 않는다. */
     public static final int ERROR_SUMMARY_LIMIT = 255;
 
@@ -119,6 +125,14 @@ public class ExecutionEvent {
     @Getter
     private String toolCallId;
 
+    /**
+     * 중계 도구 {@code tool_call} 이 실제로 부른 도구의 등록 이름이다. 사건은 다리 이름만 보내므로 plugin 의 도구 기록이 채운다. 작업 과정
+     * 줄이 「찾은 도구」 대신 그 도구의 이름을 보이는 데 쓴다.
+     */
+    @Column(name = "called_tool_name", length = TOOL_NAME_LIMIT)
+    @Getter
+    private String calledToolName;
+
     /** 실패한 도구의 오류 종류다. plugin 의 {@code post_tool_call} 이 준 값이다. */
     @Column(name = "error_type", length = ERROR_TYPE_LIMIT)
     @Getter
@@ -166,6 +180,26 @@ public class ExecutionEvent {
                 ? traceErrorSummary
                 : traceErrorSummary.substring(0, ERROR_SUMMARY_LIMIT);
         }
+    }
+
+
+    /** 다리 도구 줄이면 plugin 기록이 본 실제 도구 이름을 적는다. 다른 줄에는 적지 않는다. */
+    public void recordCalledTool(String traceToolName) {
+        String called = calledToolNameOf(traceToolName);
+        if (BRIDGE_TOOL.equals(toolName) && called != null) {
+            calledToolName = called;
+        }
+    }
+
+
+    /** plugin 기록의 도구 이름 가운데 칸에 적을 것이다. 다리 이름 자체와 칸 길이를 넘는 이름은 null 이다. */
+    public static String calledToolNameOf(String traceToolName) {
+        return traceToolName == null
+            || traceToolName.isBlank()
+            || BRIDGE_TOOL.equals(traceToolName)
+            || traceToolName.length() > TOOL_NAME_LIMIT
+                ? null
+                : traceToolName;
     }
 
 

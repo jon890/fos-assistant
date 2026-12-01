@@ -50,6 +50,13 @@ function screenGroups(raw: Json) {
   return { groups, truncated };
 }
 
+/** 화면 드롭다운의 추가 옵션만 읽는다. 값이 빈 묶음은 뺀다. 필수 옵션을 상품 요청 응답에서 읽었을 때 쓴다. */
+export function parseScreenSupplements(raw: Json): OptionGroup[] {
+  return (screenGroups(pick(raw, ["supplements"]))?.groups ?? []).filter(
+    (group) => group.values.length > 0,
+  );
+}
+
 /**
  * 상태에 옵션이 없는 상품의 화면 드롭다운(`PRODUCT_SCREEN_OPTIONS`)을 읽는다. 필수 옵션은 `options`, 추가 옵션은 `supplements` 다.
  * 필수 옵션 묶음이 하나도 없거나 값이 빈 묶음이 있으면(다음 단계 값이 아직 그려지지 않은 여러 단계 옵션) `null` 이고 부르는 쪽은
