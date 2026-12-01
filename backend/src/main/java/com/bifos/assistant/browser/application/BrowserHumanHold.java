@@ -129,7 +129,12 @@ public class BrowserHumanHold {
      * 열린 중계 연결을 등록한다. 회수하면 {@code close} 를 부른다. 돌려받은 핸들을 닫으면 등록을 뺀다.
      */
     public BrowserUsageHandle watch(Long browserId, Runnable close) {
-        relays.computeIfAbsent(browserId, id -> ConcurrentHashMap.newKeySet()).add(close);
+        // 더하기를 같은 키의 맵 갱신 안에서 한다. 다른 연결이 마지막 감시를 빼며 집합을 맵에서 지우는 것과 엇갈려도 등록이 남는다
+        relays.compute(browserId, (id, set) -> {
+            Set<Runnable> open = set == null ? ConcurrentHashMap.newKeySet() : set;
+            open.add(close);
+            return open;
+        });
         AtomicBoolean closed = new AtomicBoolean();
         return () -> {
             if (closed.compareAndSet(false, true)) {

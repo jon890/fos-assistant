@@ -19,6 +19,8 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOutcome;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,6 +75,44 @@ class BrowserPageActRunnerTest {
         BrowserPageActs untouched = mock(BrowserPageActs.class);
         assertThat(new BrowserPageActRunner(control, untouched).run(USER, ARGS).succeeded()).isFalse();
         verify(untouched, never()).act(anyLong(), anyString(), anyString(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("사람이 「직접 할게요」 로 쥐고 있으면 돌려준 뒤 다시 하라고 실패로 끝내고, 스위치가 꺼졌으면 그 글로 끝낸다")
+    void failsWhileHumanHolds() {
+        when(acts.act(anyLong(), anyString(), anyString(), any(), anyBoolean()))
+            .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+
+        ControlPlaneActionOutcome held = runner.run(USER, ARGS);
+
+        assertThat(held.succeeded()).isFalse();
+        assertThat(held.message()).isEqualTo(BrowserTabRunners.HELD);
+        when(control.status(USER)).thenReturn(AgentControlStatus.ADMIN_OFF);
+        assertThat(runner.run(USER, ARGS).message()).isEqualTo(BrowserTabRunners.SWITCHED_OFF);
+    }
+
+
+    @Test
+    @DisplayName("실행 칸의 새 모양(action)과 배포 때 떠 있던 카드의 옛 모양(type: true)을 같은 단계로 읽고, 모르는 동작은 읽지 않는다")
+    void readsNewAndOldPlans() {
+        assertThat(BrowserPageActRunner.steps("[{\"ref\":\"e1\",\"action\":\"type\",\"text\":\"가\\n나\"},"
+            + "{\"ref\":\"e2\",\"action\":\"select\",\"option\":\"2025\"},{\"ref\":\"e3\",\"action\":\"click\"}]"))
+                .contains(List.of(PageStep.type("e1", "가\n나"), PageStep.select("e2", "2025"), PageStep.click("e3")));
+        assertThat(BrowserPageActRunner.steps(ARGS.get("plan"))).contains(List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")));
+        assertThat(BrowserPageActRunner.steps("[{\"ref\":\"e1\",\"action\":\"drag\"}]")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("문단을 나누는 사이 칸의 글이 비었으면 실패로 끝내고 확인하라고 알린다")
+    void reportsEditorCleared() {
+        when(acts.act(anyLong(), anyString(), anyString(), any(), anyBoolean())).thenReturn(new PageActResult(PageActStatus.EDITOR_CLEARED, 0));
+
+        ControlPlaneActionOutcome cleared = runner.run(USER, ARGS);
+
+        assertThat(cleared.succeeded()).isFalse();
+        assertThat(cleared.message()).contains("글이 비어").doesNotContain("홍길동");
     }
 
 
