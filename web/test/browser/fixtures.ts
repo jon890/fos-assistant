@@ -636,6 +636,8 @@ function startControlPlane(
         ROOT,
         "backend/src/test/resources/pricing/models-dev-sample.json",
       ),
+      // 표본 가격표를 바깥에서 받은 가격표로 덮지 않게 가격표 받기를 끈다.
+      ASSISTANT_PRICING_SYNC_CRON: "-",
       SPRING_FLYWAY_ENABLED: "true",
       SPRING_JPA_HIBERNATE_DDL_AUTO: "validate",
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: "org.h2.Driver",
