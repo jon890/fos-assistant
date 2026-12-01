@@ -45,7 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 대화의 맡긴 일 카드를 실행 줄과 판정 줄에서 만든다. 카드는 저장하지 않는다(spec DECISION11). 상태 모델은
- * {@code docs/features/mobile-default-chat/design.md} 의 「맡긴 일 카드의 상태 모델」 이 갖는다.
+ * {@code docs/features/chat/mobile-default-chat/design.md} 의 「맡긴 일 카드의 상태 모델」 이 갖는다.
  *
  * <p>카드 하나는 맡긴 일 하나다. 기준은 turn 이 바로 맡긴 실행이고, 비서가 플러그인을 바로 불러 멈췄으면 그 turn 의 루트 실행이다.
  * 「다 했어요」 로 닫은 넘기기 뒤에 처음 시작한 turn 은 그 넘기기의 카드에 묶인다(spec DECISION21).

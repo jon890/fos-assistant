@@ -43,7 +43,7 @@ VECTOR_SUBAGENT_SIG = "5479a21f26ddeb337754d4fd86dd3a0e36e0ef1f6ff2cc879c0fd07da
 # 하위 에이전트 끝 소식 계약의 확인 값이다. 루트와 부모가 같은 최상위 자식이다.
 # 서버 쪽 `SubagentStop` 검사도 같은 값이어야 한다. 한쪽을 바꾸면 두 쪽을 함께 고친다.
 VECTOR_STOP_SIG = "d59b3af5d4d924b380684c14de9f3736bfb5f5a04ed18982404e2a3f2568ebd0"
-# 플러그인 정책 질의의 서명 확인 값이다. 계약은 `docs/features/connector-policy.md` 의 「도구 호출 판정」 이다.
+# 플러그인 정책 질의의 서명 확인 값이다. 계약은 `docs/features/connectors/connector-policy/README.md` 의 「도구 호출 판정」 이다.
 # 서버 쪽 `backend/src/test/java/com/bifos/assistant/connector/ConnectorPolicyRequestTest.java` 의
 # `VECTOR_*` 와 같은 값이어야 한다. 한쪽을 바꾸면 두 쪽을 함께 고친다.
 POLICY_VECTOR_KEY = "2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b"

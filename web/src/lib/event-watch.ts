@@ -21,7 +21,7 @@ export type EventWatchBlocker = {
 export type EventWatchResult =
   "NO_NEW" | "WOKE" | "BUSY" | "BLOCKED" | "DAILY_LIMIT" | "FAILED";
 
-/** 에이전트에 붙은 내 연결 하나의 사건 감지다. 계약은 `docs/features/proactive/design.md` 의 「Control Plane API(PR2)」 다. */
+/** 에이전트에 붙은 내 연결 하나의 사건 감지다. 계약은 `docs/features/proactive/proactive/design.md` 의 「Control Plane API(PR2)」 다. */
 export type EventWatch = {
   connectorId: string;
   /** 플러그인 제목이다. */

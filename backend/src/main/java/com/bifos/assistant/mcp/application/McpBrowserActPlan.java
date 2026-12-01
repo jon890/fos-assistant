@@ -12,7 +12,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 모델이 낸 단계를 방금 읽은 화면과 맞춰 본다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 비밀번호·인증 칸에는
+ * 모델이 낸 단계를 방금 읽은 화면과 맞춰 본다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 비밀번호·인증 칸에는
  * 글자를 넣지 않고, 사람만 할 단추는 마지막 단계일 때만 받아 그 앞에서 멈출 곳으로 둔다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)

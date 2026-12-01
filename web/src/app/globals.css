@@ -60,7 +60,7 @@
   --color-agent-rose-soft: var(--agent-rose-soft);
   --color-agent-slate: var(--agent-slate);
   --color-agent-slate-soft: var(--agent-slate-soft);
-  /* 대화 답 본문의 글자다. 15px 에 줄 간격 1.75(docs/features/answer-quality/spec.md 의 REQ18). */
+  /* 대화 답 본문의 글자다. 15px 에 줄 간격 1.75(docs/features/chat/answer-quality/spec.md 의 REQ18). */
   --text-answer: 0.9375rem;
   --text-answer--line-height: 1.75;
   --radius-sm: 0.25rem;
@@ -84,6 +84,8 @@
     var(--ease-out) both;
   --animate-screen-in: screen-in var(--duration-base) var(--ease-out) both;
   --animate-fade-in: fade-in var(--duration-fast) linear both;
+  /* 화면을 옮기는 동안 본문 위의 대기 표시다. 빠르게 끝나는 이동에서 깜빡이지 않게 늦게 나타난다. */
+  --animate-nav-pending-in: fade-in var(--duration-fast) linear 300ms both;
   --spacing-control-x-sm: 0.75rem;
   --spacing-control-x-md: 1rem;
   --spacing-control-y-sm: 0.375rem;
@@ -242,7 +244,7 @@ html {
   }
 }
 
-/* 옆 패널 시트가 휴대폰 화면을 덮는 동안 아래 탭 바를 숨긴다(docs/features/single-chat-ui/spec.md 의 DECISION19). */
+/* 옆 패널 시트가 휴대폰 화면을 덮는 동안 아래 탭 바를 숨긴다(docs/features/chat/single-chat-ui/spec.md 의 DECISION19). */
 /* 시트는 문서 끝에 그려지므로 탭 바의 속성으로는 알 수 없어 body 가 시트를 가졌는지로 본다. */
 body:has([data-slot="sheet-content"]) [data-tab-bar] {
   display: none;
@@ -348,7 +350,7 @@ body:has([data-slot="sheet-content"]) [data-tab-bar] {
 }
 
 /*
- * 작업 과정의 도는 줄이다. 글자 위로 밝은 띠가 지나가 아직 하고 있다는 것을 알린다(docs/features/app-shell/spec.md REQ11).
+ * 작업 과정의 도는 줄이다. 글자 위로 밝은 띠가 지나가 아직 하고 있다는 것을 알린다(docs/features/chat/app-shell/spec.md REQ11).
  * 글자색을 그라데이션으로 칠하고 그 위치를 옮긴다. 줄인 움직임 설정에서는 아래에서 멈춘다.
  */
 @keyframes activity-shimmer {

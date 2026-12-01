@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 에이전트가 요청자의 챙기는 할 일을 읽고 끝내는 MCP 도구와, 할 일을 바로 바꿔도 되는 실행인지의 판정이다(스펙 service-concepts
- * REQ11, REQ12). 계약은 {@code docs/features/service-concepts/design.md} 의 「PR3 할 일과 기억 도구」 가 갖는다.
+ * REQ11, REQ12). 계약은 {@code docs/features/agent/service-concepts/design.md} 의 「PR3 할 일과 기억 도구」 가 갖는다.
  *
  * <p>제목은 로그에 남기지 않는다. 결과의 제목은 모델이 쓴 글일 수 있어 바깥 글 표지로 감싼다.
  */
@@ -178,7 +178,7 @@ public class McpFollowUpTools {
     }
 
 
-    /** 할 일 도구의 실패마다 모델이 해 볼 다음 방법이다(docs/features/tool-fallback/design.md 의 「바꾸는 실패 글」). */
+    /** 할 일 도구의 실패마다 모델이 해 볼 다음 방법이다(docs/features/agent/tool-fallback/design.md 의 「바꾸는 실패 글」). */
     static ToolFailureText nextFor(String status) {
         return switch (status) {
             case "not_found" -> ToolFailureText.alternative(status, "follow_up_list 로 확인해 다시 부르고, 없으면 사용자에게 되묻는다");

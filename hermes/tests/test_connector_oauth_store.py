@@ -1,4 +1,4 @@
-"""OAuth 파일과 대기 파일, 보관 파일 잠금을 검사한다(docs/features/connector-oauth/design.md 의 「OAuth 파일」)."""
+"""OAuth 파일과 대기 파일, 보관 파일 잠금을 검사한다(docs/features/connectors/connector-oauth/design.md 의 「OAuth 파일」)."""
 
 import asyncio
 import os

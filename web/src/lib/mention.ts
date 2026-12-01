@@ -1,6 +1,6 @@
 /**
- * 지난 `@` 맡김을 그리는 화면 값이다(docs/features/agent-team/design.md 의 「PR4 @ 멘션」). `@` 로 새로 맡기는 길은 없앴고
- * (docs/features/assistant-hub/spec.md 의 REQ6) 그 전에 남은 맡김의 줄과 답만 그린다.
+ * 지난 `@` 맡김을 그리는 화면 값이다(docs/features/agent/agent-team/design.md 의 「PR4 @ 멘션」). `@` 로 새로 맡기는 길은 없앴고
+ * (docs/features/chat/assistant-hub/spec.md 의 REQ6) 그 전에 남은 맡김의 줄과 답만 그린다.
  */
 import type { AgentIdentity } from "@/components/agent/agent-badge";
 import {

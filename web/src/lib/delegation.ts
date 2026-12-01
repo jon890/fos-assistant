@@ -1,5 +1,5 @@
 /**
- * 맡긴 줄과 결과 도착 줄, 승인 카드의 이름표 값이다(docs/features/agent-team/design.md 의 「PR2 협업 보이기」).
+ * 맡긴 줄과 결과 도착 줄, 승인 카드의 이름표 값이다(docs/features/agent/agent-team/design.md 의 「PR2 협업 보이기」).
  */
 import type { AgentIdentity } from "@/components/agent/agent-badge";
 import { agentLabel } from "./format.ts";

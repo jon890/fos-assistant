@@ -57,7 +57,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 기본 비서와 늘 이어지는 대화방과 날짜별 요약을 본다(docs/features/agent-team/spec.md 의 REQ8, REQ9).
+ * 기본 비서와 늘 이어지는 대화방과 날짜별 요약을 본다(docs/features/agent/agent-team/spec.md 의 REQ8, REQ9).
  *
  * <p>가짜 Hermes 는 받은 session 을 그대로 돌려주고, 요약 요청 표지가 있는 입력에는 요약을 답한다.
  */

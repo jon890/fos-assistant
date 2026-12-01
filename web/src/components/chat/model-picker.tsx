@@ -31,7 +31,7 @@ type Props = {
   onChange(mode: "TIER", tier: ModelTierCode): Promise<ModelTierSaveResult>;
   /**
    * 저장 실패 안내를 보일지 알린다. 안내는 부르는 쪽이 단추 줄 밖에 그린다. 입력창 아래 줄 안에 그리면 좁은 폭에서
-   * 줄이 늘어나 「＋」 와 보내기가 밀린다(docs/features/app-shell/spec.md 의 REQ8).
+   * 줄이 늘어나 「＋」 와 보내기가 밀린다(docs/features/chat/app-shell/spec.md 의 REQ8).
    */
   onFailedChange(failed: boolean): void;
 };

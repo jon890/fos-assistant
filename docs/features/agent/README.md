@@ -1,0 +1,16 @@
+# 에이전트와 실행
+
+<!-- scripts/docs/move-features.ts 가 만든다. 고치지 말고 기능 README 를 고친 뒤 그 스크립트를 돌린다. -->
+
+상태 칸은 기능 README 맨 위 `상태:` 줄을 옮긴 것이다. 값의 뜻은 [ADR-20261201 / feature-areas](../../adr/ADR-20261201-feature-areas.md) 가 갖는다.
+
+| 기능 | 상태 | 스펙과 설계 |
+| --- | --- | --- |
+| [에이전트와 스킬](agent-skill/README.md) | 구현됨 | [스펙](agent-skill/spec.md), [설계](agent-skill/design.md) |
+| [에이전트 팀](agent-team/README.md) | 구현됨 | [스펙](agent-team/spec.md), [설계](agent-team/design.md) |
+| [에이전트 도구와 실행 공간](agent-tools/README.md) | 설계까지 | [스펙](agent-tools/spec.md), [설계](agent-tools/design.md) |
+| [실행 기록과 한도](execution/README.md) | 구현됨 | 없음 |
+| [실행 추적](run-trace/README.md) | 일부 구현 | [스펙](run-trace/spec.md), [설계](run-trace/design.md) |
+| [서비스 개념](service-concepts/README.md) | 구현됨 | [스펙](service-concepts/spec.md), [설계](service-concepts/design.md) |
+| [도구 실패 뒤 다른 방법](tool-fallback/README.md) | 일부 구현 | [스펙](tool-fallback/spec.md), [설계](tool-fallback/design.md) |
+| [파일 공간 기능](workspace/README.md) | 구현됨 | [스펙](workspace/spec.md), [설계](workspace/design.md) |

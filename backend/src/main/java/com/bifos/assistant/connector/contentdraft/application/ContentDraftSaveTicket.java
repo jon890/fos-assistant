@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 원고 저장 worker가 authorize 에 싣는 짧은 범위 ticket 이다. 금융 ticket 과 key·domain·payload 가 모두 다르다.
  *
  * <p>형식은 {@code base64url(payload JSON).base64url(HMAC-SHA256)} 이다. payload 칸과 순서는
- * {@code docs/features/content-draft.md} 의 「저장 ticket과 authorize」 가 갖는다. ticket 과 key 는 DB·로그에 남기지 않는다.
+ * {@code docs/features/chat/content-draft/README.md} 의 「저장 ticket과 authorize」 가 갖는다. ticket 과 key 는 DB·로그에 남기지 않는다.
  */
 @Component
 @RequiredArgsConstructor

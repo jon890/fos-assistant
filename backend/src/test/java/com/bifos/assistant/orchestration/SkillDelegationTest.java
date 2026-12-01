@@ -61,7 +61,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 비서 대화의 {@code /} 목록으로 전문 에이전트의 스킬을 맡긴다(docs/features/assistant-hub/spec.md 의 REQ10, DECISION6, DECISION10,
+ * 비서 대화의 {@code /} 목록으로 전문 에이전트의 스킬을 맡긴다(docs/features/chat/assistant-hub/spec.md 의 REQ10, DECISION6, DECISION10,
  * DECISION26).
  *
  * <p>맡긴 실행은 대화 turn 없이 돌고, 끝나면 깨우기가 결과 도착 줄과 비서 답을 연다. 스킬 목록은 테스트가 정한다(Hermes 대시보드를 부르지

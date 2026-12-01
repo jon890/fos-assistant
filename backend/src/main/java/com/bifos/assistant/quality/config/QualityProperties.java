@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 배포 뒤 확인 실행기의 설정이다(docs/features/agent-quality/design.md 의 「확인 한 번의 흐름」).
+ * 배포 뒤 확인 실행기의 설정이다(docs/features/admin/agent-quality/design.md 의 「확인 한 번의 흐름」).
  *
  * @param featureTimeout 기능 하나의 마감. 넘으면 그 기능만 {@code TIMED_OUT} 이다
  * @param pollInterval 기능이 끝났는지 다시 보는 간격

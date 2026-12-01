@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.application.dto;
 
-/** 화면 묶음 조작의 결과다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). */
+/** 화면 묶음 조작의 결과다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). */
 public enum PageActStatus {
     /** 모든 단계를 했다. */
     DONE,

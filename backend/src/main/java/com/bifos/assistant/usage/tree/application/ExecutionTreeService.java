@@ -82,7 +82,7 @@ public class ExecutionTreeService {
 
 
     /**
-     * 주인이 아닌 사람이 그 주인의 트리를 본다. 관리자가 평가 전용 사용자의 실행을 열 때만 쓴다(docs/features/agent-quality/design.md 의
+     * 주인이 아닌 사람이 그 주인의 트리를 본다. 관리자가 평가 전용 사용자의 실행을 열 때만 쓴다(docs/features/admin/agent-quality/design.md 의
      * 「관리자 API」). 주인을 고르는 판정은 부르는 쪽이 한다. 내부 값을 보일지는 보는 사람 {@code user} 로 정한다.
      *
      * @param ownerUserId 트리의 주인. 실행이 이 사용자의 것이 아니면 없는 것과 같다
@@ -109,7 +109,7 @@ public class ExecutionTreeService {
         Map<String, ConnectorToolName> toolNames = connectorToolNames.namesOf(byExecution.values().stream()
             .flatMap(List::stream)
             .filter(event -> event.eventType().isTool())
-            .map(ExecutionEvent::toolName)
+            .map(ExecutionTreeService::shownToolName)
             .toList());
         ExecutionNode rootNode = node(
             rootBranch, byExecution, usageStatuses(used, byExecution), sources, toolNames, user);
@@ -301,7 +301,7 @@ public class ExecutionTreeService {
                         : usageStatuses
                             .getOrDefault(execution.id(), Map.of())
                             .get(event.hermesSessionId()),
-                    event.eventType().isTool() ? toolNames.get(event.toolName()) : null,
+                    event.eventType().isTool() ? toolNames.get(shownToolName(event)) : null,
                     delegatedNames.get(event.sequence())))
                 .toList(),
             branch.children().stream()
@@ -312,7 +312,7 @@ public class ExecutionTreeService {
 
 
     /**
-     * {@code agent_delegate} 도구 사건의 순번마다 맡은 에이전트 이름이다(docs/features/assistant-hub/spec.md 의 DECISION30).
+     * {@code agent_delegate} 도구 사건의 순번마다 맡은 에이전트 이름이다(docs/features/chat/assistant-hub/spec.md 의 DECISION30).
      *
      * <p>시작과 완료를 차례로 짝지은 호출마다 시작부터 완료까지의 창을 둔다. 맡긴 자식 실행의 시작 시각이 한 창에만 들고 그 창에 그 자식만 들
      * 때만 이름을 붙인다. 사건 시각과 실행 시작 시각은 둘 다 Control Plane 의 시계로 적는다. 거절돼 자식이 없는 호출, 동시에 돈 호출처럼
@@ -411,5 +411,11 @@ public class ExecutionTreeService {
 
     /** 응답으로 옮기기 전의 트리다. 사건을 한 번에 읽으려고 구조를 먼저 정한다. */
     private record Branch(AgentExecution execution, boolean truncated, List<Branch> children) {
+    }
+
+
+    /** 작업 과정 줄이 이름으로 보일 도구다. 중계 도구가 실제로 부른 도구를 알면 그 이름이다. */
+    private static String shownToolName(ExecutionEvent event) {
+        return event.calledToolName() != null ? event.calledToolName() : event.toolName();
     }
 }

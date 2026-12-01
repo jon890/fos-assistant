@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 기본 대화의 맡긴 일 카드 응답에 붙일, 다른 대화에서 사람을 기다리는 승인과 넘기기의 수다. 자리와 셈은
- * {@code docs/features/single-chat-ui/design.md} 의 「위 막대 한 줄(PR1)」 이 갖는다.
+ * {@code docs/features/chat/single-chat-ui/design.md} 의 「위 막대 한 줄(PR1)」 이 갖는다.
  *
  * <p>승인 줄의 대화를 바꾸지 않는다. 승인 결과와 대화 허락, 이어 가기가 모두 승인 줄의 대화를 보기 때문이다(그 설계의 DECISION9). 지운 대화의 줄은 눌러도
  * 갈 곳이 없어 뺀다.

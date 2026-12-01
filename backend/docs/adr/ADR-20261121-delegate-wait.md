@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-11-21
 - **decision-type**: `architecture`
-- **현재 규칙의 원본**: [비서 중심 대화 스펙](../../../docs/features/assistant-hub/spec.md)(DECISION1, DECISION11, DECISION13, DECISION14, DECISION19, DECISION20), 구조는 같은 폴더 [`design.md`](../../../docs/features/assistant-hub/design.md) 의 「PR1 `agent_delegate` 의 기다리기」, 값은 `DelegationProperties` 의 `delegate-wait-max`
+- **현재 규칙의 원본**: [비서 중심 대화 스펙](../../../docs/features/chat/assistant-hub/spec.md)(DECISION1, DECISION11, DECISION13, DECISION14, DECISION19, DECISION20), 구조는 같은 폴더 [`design.md`](../../../docs/features/chat/assistant-hub/design.md) 의 「PR1 `agent_delegate` 의 기다리기」, 값은 `DelegationProperties` 의 `delegate-wait-max`
 - [ADR-017](../../../docs/adr/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md) 의 「`agent_delegate` 는 기다리지 않는다」 와 [ADR-040](ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 의 「부모는 맡긴 뒤 기다리지 않는다」 를 대화 turn 의 루트가 바로 맡긴 위임에서 대체한다. 손자 위임과 상한을 넘긴 결과는 ADR-040 그대로다.
 
 ### 결정

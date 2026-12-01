@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 평가 한 줄({@code kind} {@code EVAL})의 쓰기를 맡는다. 쓰기마다 짧은 트랜잭션 하나다.
  *
  * <p>실행기는 Hermes 를 기다리는 동안 트랜잭션을 쥐지 않는다. 문항을 시작할 때 대화 번호를 먼저 적고 끝날 때 결과를 적어, 도중에 서버가 다시 떠도
- * 비울 대상이 남는다(docs/features/agent-quality/design.md 의 「비우기」).
+ * 비울 대상이 남는다(docs/features/admin/agent-quality/design.md 의 「비우기」).
  */
 @Slf4j
 @Component

@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 도구 실패 글이 두 끝 줄 가운데 하나로 끝나는지 확인한다(docs/features/tool-fallback/spec.md 의 REQ3). */
+/** 도구 실패 글이 두 끝 줄 가운데 하나로 끝나는지 확인한다(docs/features/agent/tool-fallback/spec.md 의 REQ3). */
 class ToolFailureTextTest {
 
     @Test

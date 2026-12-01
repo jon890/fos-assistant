@@ -4,7 +4,7 @@
 - Date: 2026-11-16
 - **decision-type**: `architecture`
 - **areas**: `security, operations`
-- **현재 규칙의 원본**: 설계 [`docs/features/browser-cowork/design.md`](../features/browser-cowork/design.md) 의 「PR2 에이전트가 쥔 탭」, 「PR3 사람 잠금」, 「PR3 회수 중 에이전트 도구와 넘기기」, 「PR3 승인과 회수」, 스펙 [`spec.md`](../features/browser-cowork/spec.md) 의 REQ4~REQ7(사용자 확인 2026-11-16)
+- **현재 규칙의 원본**: 설계 [`docs/features/browser/browser-cowork/design.md`](../features/browser/browser-cowork/design.md) 의 「PR2 에이전트가 쥔 탭」, 「PR3 사람 잠금」, 「PR3 회수 중 에이전트 도구와 넘기기」, 「PR3 승인과 회수」, 스펙 [`spec.md`](../features/browser/browser-cowork/spec.md) 의 REQ4~REQ7(사용자 확인 2026-11-16)
 - [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 의 브라우저와 중계 위에 잠금을 더하고, [ADR-20261111 / connector-handoff](ADR-20261111-connector-handoff.md) 의 넘기기 어휘에 `human_browser` 하나와 탭 없는 넘기기를 더한다
 
 ### 결정

@@ -1,7 +1,7 @@
 package com.bifos.assistant.context.application.dto;
 
 /**
- * 실행에 넣을 공통 답변 지침의 범위다. 종류마다 드는 실행은 {@code docs/features/answer-quality.md} 의 「지침」 이 갖는다.
+ * 실행에 넣을 공통 답변 지침의 범위다. 종류마다 드는 실행은 {@code docs/features/chat/answer-quality/README.md} 의 「지침」 이 갖는다.
  *
  * <p>저장하지 않는다. 실행을 여는 쪽이 정해 {@code ContextAssembler} 에 넘긴다.
  */

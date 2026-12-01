@@ -6,7 +6,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 
 /**
- * 에이전트의 이름과 소개, 아이콘, 색이다(docs/features/agent-team/spec.md 의 REQ1).
+ * 에이전트의 이름과 소개, 아이콘, 색이다(docs/features/agent/agent-team/spec.md 의 REQ1).
  *
  * <p>판정은 {@link #of} 한 곳에서 한다. 앞뒤 공백을 떼고, 빈 소개와 아이콘은 null 로 둔다. 이름은 비울 수 없다.
  *
@@ -23,7 +23,7 @@ public record AgentIntroduction(String name, String description, String icon, Ag
 
     /**
      * 소개의 상한이다. {@code agent.description} 칸의 길이와 같다. 휴대폰 카드 한 줄에 들어가고, 위임 도구 {@code agent_list}
-     * 로 매 위임 판단에 실린다(docs/features/agent-team/design.md 의 DECISION3).
+     * 로 매 위임 판단에 실린다(docs/features/agent/agent-team/design.md 의 DECISION3).
      */
     public static final int MAX_DESCRIPTION_CHARS = 60;
 

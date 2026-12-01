@@ -1,6 +1,6 @@
 /**
  * Hermes v0.23.2 모양에서 도는 turn 중에 Hermes 가 다시 뜨면, Control Plane 이 잃은 실행을 해제하고 그 turn 을 실패로 적으며
- * 같은 대화의 다음 turn 이 막히지 않는지 본다(docs/features/hermes-upgrade/spec.md 의 REQ2).
+ * 같은 대화의 다음 turn 이 막히지 않는지 본다(docs/features/platform/hermes-upgrade/spec.md 의 REQ2).
  *
  * <p>가짜 Hermes 는 잃은 실행이 해제되기 전까지 같은 session 의 뒤 실행을 `queued` 로 둔다. 해제가 없으면 다음 turn 이 끝나지 않는다.
  */
