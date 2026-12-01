@@ -1,0 +1,35 @@
+package com.bifos.assistant.browser.login.application.dto;
+
+import java.util.Optional;
+
+/**
+ * 저장 판정의 결과다(docs/features/in-chat-login/design.md 의 「PR2 저장」). 카드 응답의 {@code notice} 로 옮긴다.
+ */
+public enum SaveOutcome {
+    /** 새로 저장했다. */
+    SAVED("saved"),
+    /** 이미 있던 줄의 값을 바꿨다. */
+    REPLACED("saved"),
+    /** 설정 값이 꺼졌거나 데이터 key 를 쓸 수 없어 저장하지 않았다. */
+    UNAVAILABLE("save_unavailable"),
+    /** 로그인을 막는 사이트라 저장하지 않았다. */
+    BLOCKED(null),
+    /** 그 사이트의 스위치가 꺼져 있어 저장하지 않았다. */
+    DISABLED(null),
+    /** 아이디를 몰라 저장하지 않았다. */
+    SKIPPED("save_skipped");
+
+
+    private final String notice;
+
+
+    SaveOutcome(String notice) {
+        this.notice = notice;
+    }
+
+
+    /** 카드에 알릴 코드다. 알리지 않는 결과는 빈 값이다. */
+    public Optional<String> notice() {
+        return Optional.ofNullable(notice);
+    }
+}

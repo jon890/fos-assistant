@@ -123,6 +123,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | 사용자별·그룹별 데이터 key | `user_data_key` 에 KEK 로 감싼 채로 둔다. 그룹 key 는 그룹 기억을 암호화한다([ADR-20261103 / memory-encryption](../backend/docs/adr/ADR-20261103-memory-encryption.md)). 푼 key 는 Control Plane 메모리에만 있다 |
 | 웹 푸시 VAPID 키와 연락처 | 서버 비밀값 `server_secret` 의 `vapid`. 비밀 키를 KEK 로 감싼 채로 두고 관리자 화면 「서버 비밀값」 에서 서버가 새로 만든다. 바꾸면 등록 기기를 모두 비운다 |
 | 브라우저 중계 서명 비밀 | 서버 비밀값 `server_secret` 의 `browser_gateway`. KEK 로 감싼 채로 두고 관리자 화면 「서버 비밀값」 에서 서버가 새로 만든다 |
+| 사이트 로그인 아이디와 비밀번호 | `browser_saved_login` 에 주인의 데이터 key 로 감싼 암호문만 둔다. KEK 를 쓸 수 없으면 저장하지 않는다. 비밀번호는 어느 웹 응답에도 없고, 주인의 「저장한 로그인」 목록만 아이디를 보인다([ADR-20261201 / saved-login](adr/ADR-20261201-saved-login.md)) |
 | 플러그인 OAuth 앱 client secret | 서버 비밀값 `server_secret` 의 `oauth_app:` 줄. 관리자가 넣는다. 줄 이름은 [플러그인 OAuth 연결 설계](features/connector-oauth/design.md) 의 「서버 비밀값 줄」 이 갖는다 |
 | 단추 연결 서명 비밀 | 서버 비밀값 `server_secret` 의 `connector_oauth_signing`. 처음 쓸 때 Control Plane 이 만든다(같은 「서버 비밀값 줄」) |
 | 사용자가 저장한 사이트 로그인의 아이디와 비밀번호 | 바뀔 예정: 주인의 데이터 key 로 감싼 암호문으로 데이터베이스에 두고, Control Plane 만 풀어 그 사용자의 브라우저에 넣는다. key 를 쓸 수 없으면 저장을 거절한다([로그인 정보 보관과 대화 안 로그인 스펙](features/in-chat-login/spec.md) REQ6, REQ7, 사용자 2026-11-30). 아직 구현하지 않았다 |
@@ -137,7 +138,7 @@ profile key 와 AI credential 은 아직 홈서버 파일과 Hermes 쪽에 있�
 `connector_connection` 은 사용자, 플러그인, 상태, 칸 값, 마지막 확인 시각, 값을 보관 파일에 두었는지, 선언하지 않은 도구 수를 저장한다.
 에이전트에 붙인 것은 `agent_connector_binding` 이 바인딩마다 상태와 재시작 대기를 저장한다([`backend/docs/data-schema.md`](../backend/docs/data-schema.md)).
 비밀 칸은 원문과 해시를 저장하지 않고, 값이 충분히 길 때만 앞부분을 남긴다. 길이 기준과 저장 칸은 [`backend/docs/data-schema.md`](../backend/docs/data-schema.md) 의 「connector_connection」 이 갖는다.
-화면은 연결된 상태에서 앞부분이 없는 필수 비밀 칸을 「입력됨」 으로만 보인다. 앞부분이 없는 선택 비밀 칸은 입력 여부를 응답으로 알 수 없어 보이지 않는다.
+화면은 연결된 상태에서 앞부분이 없는 필수 비밀 칸을 「입력됨」 으로만 보인다. 앞부분이 없는 선택 비밀 칸은 입력 여부를 응답으로 알 수 없어 보이지 않는다. 단, 단추 연결이 대신하는 선택 칸은 직접 입력한 연결에서 「입력 안 함」 을 보인다([`docs/features/connector.md`](features/connector.md)).
 브라우저는 등록을 제출한 직후 비밀 칸 입력을 비우고 다시 표시하지 않는다. 선택지를 고르는 동안은 작성 중인 입력을 쓰고, 조회가 실패해도 입력을 비운다.
 요청 record 의 문자열 표현, 외부 오류, 로그와 응답에 비밀 원문을 남기지 않는다.
 `connector_action` 은 도구 호출마다의 판정과 승인 줄을 저장한다. 인자 원문은 승인 줄에만 두고 주인에게만 보인다. 관리자 목록과 로그에는 싣지 않는다.

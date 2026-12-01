@@ -15,7 +15,7 @@ const HANDOFF = {
   handoffId: "0190f5b4-0000-7000-8000-0000000000cc",
   connectorId: "naver-shopping",
   connectorTitle: "네이버 쇼핑",
-  need: "LOGIN",
+  need: "DEVICE_CHECK",
   tab: "ABCDEF0123456789",
   createdAt: "2026-11-29T00:00:00Z",
 };

@@ -156,6 +156,8 @@ test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 다�
 
 test("닫기 답은 계약 안의 값만 읽고, 처음 닫은 이어 가기와 그만두기만 글을 보낸다", () => {
   assert.equal(safeHandoffClose({ result: "CONTINUE" }), "CONTINUE");
+  assert.equal(safeHandoffClose({ result: "RESUMED" }), "RESUMED");
+  assert.equal(handoffCloseSends("RESUMED"), false);
   assert.equal(safeHandoffClose({ result: "DONE" }), null);
   assert.equal(safeHandoffClose(null), null);
   assert.equal(safeHandoffClose([]), null);

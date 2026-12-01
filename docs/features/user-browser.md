@@ -15,6 +15,8 @@ covers: `backend/src/main/java/com/bifos/assistant/browser/`, `web/src/component
 
 결정과 근거는 [ADR-20261007 / user-browser](../adr/ADR-20261007-user-browser.md) 가 갖는다.
 
+바뀔 예정: 「내 브라우저」 는 사용자가 `/browser` 에서 만들지 않아도 필요할 때 저절로 만들어지고 켜진다. 「저장한 로그인」 목록은 이 화면에서 빠져 「외부 서비스 연결」 화면으로 옮긴다([대화로 하는 서비스 연결 스펙](chat-service-connection/spec.md) REQ4, REQ6, DECISION5, DECISION17, 사용자 2026-12-01. 구조는 [설계](chat-service-connection/design.md) 의 「PR1 브라우저 준비」, 「PR3 연결 관리 화면」). 아직 구현하지 않았다.
+
 ## 흐름
 
 ```mermaid
@@ -110,13 +112,14 @@ Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작
 
 ### 로그인 유지
 
-바뀔 예정: 사람이 대화의 로그인 카드로 로그인하면 묻지 않고 저장하고, 끊긴 로그인은 저장한 값으로 Control Plane 이 다시 한다. Chrome 의 비밀번호 저장은 끄고, 「내 브라우저」 를 지워도 저장한 로그인은 남는다. Control Plane 은 값을 자기가 새로 연 로그인 탭에만 넣고, 넣는 동안 중계는 그 브라우저의 연결을 닫고 새 요청을 기다리게 한다([로그인 정보 보관과 대화 안 로그인 스펙](in-chat-login/spec.md) REQ3, REQ4, REQ11, REQ13, DECISION10, DECISION34, DECISION38, 사용자 2026-11-30. 구조는 [설계](in-chat-login/design.md) 의 「PR1 로그인 탭과 잠금」). 아직 구현하지 않았다.
+바뀔 예정: 사람이 대화의 로그인 카드로 로그인하면 묻지 않고 저장하고, 끊긴 로그인은 저장한 값으로 Control Plane 이 다시 한다. 「내 브라우저」 를 지워도 저장한 로그인은 남는다(보관과 목록은 [로그인 정보 보관과 대화 안 로그인](in-chat-login.md) 이 구현했다). Control Plane 은 값을 자기가 새로 연 로그인 탭에만 넣고, 넣는 동안 중계는 그 브라우저의 연결을 닫고 새 요청을 기다리게 한다([로그인 정보 보관과 대화 안 로그인 스펙](in-chat-login/spec.md) REQ3, REQ4, REQ11, REQ13, DECISION10, DECISION34, DECISION38, 사용자 2026-11-30. 구조는 [설계](in-chat-login/design.md) 의 「PR1 로그인 탭과 잠금」). 아직 구현하지 않았다.
 
 끌 때 컨테이너를 지우므로 로그인은 프로필 디렉터리에 남은 것만 다음 기동으로 이어진다.
 프로필을 만들거나 켤 때 `Default/Preferences` 가 없으면 「이전 세션 이어서 열기」 설정을 주인만 읽는 권한으로 써 둔다. 정상 종료한 뒤 다음 기동에서 세션 쿠키도 돌아오게 하려는 것이다. 끄기는 SIGTERM 뒤 기다리므로 정상 종료다.
 이미 있는 설정 파일은 Chrome 이 고쳐 쓰는 것이라 건드리지 않고, 그 자리의 링크도 따라가지 않는다.
 
-프로필에 쓰는 설정은 이것뿐이라 Chrome 의 비밀번호 저장 제안을 끄지는 않는다. 화면은 페이지 영역만 그려 저장 제안 창이 보이지 않으므로 사용자가 수락할 길이 없다고 보지만 실측하지 않았다. 이미지의 기동 옵션은 운영 값이라 운영 저장소가 갖는다.
+프로필을 만들거나 켤 때마다 Chrome 이 저장한 비밀번호 파일(`Default/` 의 `Login Data`, `Login Data For Account` 와 그 journal)을 지운다. 로그인 정보는 Control Plane 이 암호문으로만 갖는다([ADR-20261201 / saved-login](../adr/ADR-20261201-saved-login.md)). 그 자리가 링크면 링크만 지운다.
+Chrome 의 비밀번호 관리자를 끄는 정책은 이미지의 기동 옵션이라 운영 값이고 운영 저장소가 갖는다.
 
 QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그인의 유지는 이 설정에 기댄다.
 운영에서 QR 로그인, 끄기, 켜기를 한 번 왕복해 로그인이 남는지 확인한다. 남지 않으면 아이디와 비밀번호, 「로그인 상태 유지」 로 안내를 바꾼다.
@@ -214,6 +217,8 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 묻는 카드는 답 안에도 그대로 있고([채팅](chat.md) 의 「질문 카드가 갈리는 지점」), 「맡긴 일」 탭에는 지금 누를 수 있는 카드 하나만 더 보인다. 묻는 카드로는 패널을 저절로 열지 않는다.
 
 `web/test/browser/handoff-card.spec.ts`, `web/test/browser/todo-panel.spec.ts`, `web/test/browser/task-card.spec.ts`, `web/test/unit/handoff.test.ts`, `web/test/unit/todo.test.ts`, `web/test/unit/task-card.test.ts` 가 확인한다.
+
+바뀔 예정: 입력창 위 「에이전트 화면 보기」 단추를 없애고, 비서가 브라우저로 일한 답 안의 브라우저 카드(지금 화면의 작은 그림과 한 줄 설명)를 눌러 크게 본다. 대화 위에는 「웹 둘러보는 중」 같은 상태 줄이 보인다([대화로 하는 서비스 연결 스펙](chat-service-connection/spec.md) REQ9, REQ10, DECISION9, DECISION27, 사용자 2026-12-01. 구조는 [설계](chat-service-connection/design.md) 의 「PR5 브라우저 카드」). 아직 구현하지 않았다.
 
 ### CDP 연결
 
