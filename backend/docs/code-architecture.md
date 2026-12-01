@@ -408,9 +408,10 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 `usage/pricing/infra/ModelsDevPriceCatalog` 가 models.dev 카탈로그를 읽어 메모리에 둔다.
 파일이 바뀌면 재기동 없이 다시 읽는다. 새 파일이 읽히지 않거나 가격이 하나도 없으면 이전 가격을 계속 쓴다.
 
-Hermes profile 디렉터리를 그대로 붙이지 않는다.
-그 디렉터리에는 `.env` 와 `auth.json` 이 함께 있어서 credential 까지 컨테이너에 들어간다.
-배포할 때 카탈로그 파일만 중립 경로로 복사하고 그쪽을 읽기 전용으로 붙인다.
+`usage/pricing/application/PriceCatalogSync` 가 그 파일을 models.dev 에서 받아 바꾼다([ADR-20261201 / pricing-sync](adr/ADR-20261201-pricing-sync.md)).
+기동할 때 한 번 받고, 그 뒤로는 성공한 지 하루가 지났거나 지난 받기가 실패했을 때 받는다.
+받기와 검사는 `usage/pricing/infra/ModelsDevCatalogDownloader` 가 한다. 실패하면 기존 파일을 그대로 두고, 내용이 같으면 파일을 다시 쓰지 않는다.
+그래서 그 파일이 있는 디렉터리는 컨테이너가 쓸 수 있게 붙인다. 검사와 e2e 는 `assistant.pricing.sync.cron` 을 `-` 로 두어 받기를 끈다.
 
 카탈로그가 없거나 읽히지 않아도 기동은 계속하고 금액만 비워 둔다.
 
