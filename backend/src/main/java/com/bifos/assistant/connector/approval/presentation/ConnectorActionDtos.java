@@ -37,6 +37,7 @@ public final class ConnectorActionDtos {
      * @param checkout 주문서 준비 줄의 카드 요약. 그 줄이 아니면 null
      * @param requestedBy 대화의 에이전트와 다른 에이전트가 요청한 줄이면 그 에이전트의 이름표. 아니거나 대화를 모르는 응답(승인과
      * 거절)이면 null
+     * @param acknowledgedAt 결과를 모르는 줄을 주인이 확인한 시각. 확인하지 않았으면 null
      */
     public record ActionView(
         UUID actionId,
@@ -58,7 +59,8 @@ public final class ConnectorActionDtos {
         FinancialActionSummary financial,
         FinancialLimitChangeSummary limitChange,
         AgentLabel requestedBy,
-        CheckoutActionSummary checkout) {
+        CheckoutActionSummary checkout,
+        Instant acknowledgedAt) {
 
         public static ActionView from(ConnectorActionView action) {
             return from(action, null);
@@ -104,7 +106,8 @@ public final class ConnectorActionDtos {
                 financial,
                 limitChange,
                 requestedBy,
-                null);
+                null,
+                action.acknowledgedAt());
         }
 
 
@@ -112,7 +115,7 @@ public final class ConnectorActionDtos {
         public ActionView withCheckout(CheckoutActionSummary summary) {
             return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
                 expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, limitChange,
-                requestedBy, summary);
+                requestedBy, summary, acknowledgedAt);
         }
     }
 
