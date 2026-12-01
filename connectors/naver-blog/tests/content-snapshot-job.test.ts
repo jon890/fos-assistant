@@ -279,10 +279,14 @@ test("예약 ID로 worker 를 한 번 띄우고 start·photo·save authorize 뒤
     `${stateFile(jobDir, stamp.jobId)}.env`,
     "utf8",
   );
-  const envAfter = await readFile(
-    `${stateFile(jobDir, stamp.jobId)}.env-after`,
-    "utf8",
-  );
+  // 가짜 worker 는 succeeded 상태를 쓴 뒤에 env-after 를 남기므로 파일이 생길 때까지 기다린다.
+  const envAfterFile = `${stateFile(jobDir, stamp.jobId)}.env-after`;
+  const deadline = Date.now() + 5_000;
+  let envAfter = "";
+  while (!(envAfter = await readFile(envAfterFile, "utf8").catch(() => ""))) {
+    if (Date.now() >= deadline) throw new Error("합성 worker 가 끝나지 않았다");
+    await Bun.sleep(20);
+  }
   expect(envBefore).toContain("FOS_CONTENT_SAVE_TICKET");
   expect(envAfter).not.toContain("FOS_CONTENT_SAVE_TICKET");
   expect(envAfter).not.toContain("FOS_CONTENT_SAVE_AUTHORIZE_URL");
