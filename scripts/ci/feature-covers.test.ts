@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
-import { coveredBy, coversProblems, parseCovers, staleFeatures } from "./check-feature-covers.mjs";
+import { coveredBy, coversProblems, parseCovers, readFeatures, staleFeatures } from "./check-feature-covers.mjs";
 
 const script = resolve(import.meta.dirname, "./check-feature-covers.mjs");
 
@@ -58,13 +58,10 @@ test("coversProblems 는 covers 가 없는 기능 파일과 추적 파일이 없
   ]);
 });
 
-test("저장소의 모든 기능 파일 covers 는 추적 파일과 맞는다", () => {
-  const featuresDir = resolve(import.meta.dirname, "../../docs/features");
-  const docs = new Map(
-    readdirSync(featuresDir)
-      .filter((name) => name.endsWith(".md"))
-      .map((name) => [`docs/features/${name}`, readFileSync(join(featuresDir, name), "utf8")]),
-  );
+test("저장소의 모든 기능 README covers 는 추적 파일과 맞는다", () => {
+  const root = resolve(import.meta.dirname, "../..");
+  const docs = new Map([...readFeatures(root).keys()].map((feature) => [feature, readFileSync(join(root, feature), "utf8")]));
+  assert.ok(docs.size > 0, "기능 README 를 찾지 못했다");
   const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
   assert.deepEqual(coversProblems(docs, tracked), []);
 });
@@ -129,8 +126,8 @@ test("스크립트는 covers 경로를 바꾸고 기능 파일을 그대로 둔 
   assert.equal(result.status, 0, result.stderr);
   const warnings = result.stdout.split("\n").filter((line) => line.startsWith("::warning"));
   assert.deepEqual(warnings.length, 1, result.stdout);
-  assert.match(warnings[0], /^::warning file=docs\/features\/connector\.md::이 PR 이 covers 경로의 파일 5개\(src\/연결\/five\.ts, src\/연결\/four\.ts, src\/연결\/one\.ts 외 2개\)를 바꿨는데 이 기능 파일은 바꾸지 않았다/);
-  assert.match(repo.summary(), /docs\/features\/connector\.md`: 이 PR 이 covers 경로의 파일 5개/);
+  assert.match(warnings[0], /^::warning file=docs\/features\/connectors\/connector\/README\.md::이 PR 이 covers 경로의 파일 5개\(src\/연결\/five\.ts, src\/연결\/four\.ts, src\/연결\/one\.ts 외 2개\)를 바꿨는데 이 기능 파일은 바꾸지 않았다/);
+  assert.match(repo.summary(), /docs\/features\/connectors\/connector\/README\.md`: 이 PR 이 covers 경로의 파일 5개/);
 });
 
 test("스크립트는 기능 파일도 함께 바꾼 PR 에는 경고를 내지 않는다", (t) => {
@@ -152,7 +149,7 @@ test("스크립트는 covers 밖으로 이름을 바꿔 옮긴 파일도 경고�
   repo.git("commit", "--quiet", "-m", "move");
   const result = repo.run(repo.base);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /::warning file=docs\/features\/connector\.md::이 PR 이 covers 경로의 파일 1개\(src\/연결\/one\.ts\)를 바꿨는데/);
+  assert.match(result.stdout, /::warning file=docs\/features\/connectors\/connector\/README\.md::이 PR 이 covers 경로의 파일 1개\(src\/연결\/one\.ts\)를 바꿨는데/);
   assert.match(repo.summary(), /src\/연결\/one\.ts/);
 });
 

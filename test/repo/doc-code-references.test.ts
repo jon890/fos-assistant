@@ -191,10 +191,10 @@ export function stringRoutes(source: string): Route[] {
 
 /**
  * `hermes/connectors/<id>/` 아래 파일이면 그 플러그인 디렉터리를 낸다.
- * 플러그인별 기능 파일 `docs/features/<id>-connector.md` 도 그 플러그인의 문서로 본다.
+ * 플러그인별 기능 폴더 `docs/features/<영역>/<id>-connector/` 의 문서도 그 플러그인의 문서로 본다.
  */
 export function connectorOf(file: string): string | undefined {
-  const feature = /^docs\/features\/([a-z0-9-]+)-connector\.md$/.exec(file);
+  const feature = /^docs\/features\/[^/]+\/([a-z0-9-]+)-connector\/[^/]+\.md$/.exec(file);
   if (feature) return `hermes/connectors/${feature[1]}`;
   return /^hermes\/connectors\/[^/]+(?=\/)/.exec(file)?.[0];
 }
@@ -403,10 +403,10 @@ function resolveMember(token: string, index: CodeIndex): boolean | undefined {
   return files.some((file) => declaresMember(index.read(file), member));
 }
 
-/** 검사하는 문서다. 루트와 모듈의 `docs/` 바로 아래 문서와, 루트 `docs/features/` 의 기능 문서와, 코드 옆 `README.md` 다. ADR 과 `tasks/` 는 뺀다. 기능 폴더 `docs/features/<id>/` 의 스펙, 설계, 계획서도 뺀다. */
+/** 검사하는 문서다. 루트와 모듈의 `docs/` 바로 아래 문서와, 기능 폴더의 `README.md` 를 포함한 코드 옆 `README.md` 다. ADR 과 `tasks/` 는 뺀다. 기능 폴더 `docs/features/<영역>/<id>/` 의 스펙, 설계, 계획서도 뺀다. */
 export function isTargetDocument(file: string): boolean {
   if (/(^|\/)adr\//.test(file) || file.startsWith("tasks/")) return false;
-  return /^(?:(?:backend|web|hermes)\/)?docs\/[^/]+\.md$/.test(file) || /^docs\/features\/[^/]+\.md$/.test(file) || /.\/README\.md$/.test(file);
+  return /^(?:(?:backend|web|hermes)\/)?docs\/[^/]+\.md$/.test(file) || /.\/README\.md$/.test(file);
 }
 
 /**
@@ -564,7 +564,7 @@ test("멤버는 선언과 클래스 안 호출로 찾고 다른 객체의 멤버
 test("플러그인 문서의 API 경로는 그 플러그인 소스의 문자열과 맞춘다", () => {
   assert.equal(connectorOf("hermes/connectors/guide/src/client.ts"), "hermes/connectors/guide");
   assert.equal(connectorOf("hermes/connectors/README.md"), undefined);
-  assert.equal(connectorOf("docs/features/guide-connector.md"), "hermes/connectors/guide");
+  assert.equal(connectorOf("docs/features/connectors/guide-connector/README.md"), "hermes/connectors/guide");
   assert.equal(connectorOf("docs/features/connectors/connector/README.md"), undefined);
   const routes = stringRoutes('request("/api/v1/accounts"); request(`/api/v1/stocks/${code}/price?x=1`);');
   assert.equal(matchesRoute("GET /api/v1/stocks/005930/price", routes), true);
