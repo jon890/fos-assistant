@@ -20,6 +20,11 @@ import {
   type ContentDraftSummary,
 } from "@/lib/content-draft-snapshot";
 import { SnapshotView } from "@/components/chat/content-draft-snapshot-view";
+import {
+  UNKNOWN_DRAFT_NOTICE,
+  UnknownAcknowledge,
+  awaitingAcknowledge,
+} from "@/components/chat/unknown-acknowledge";
 import { FAILURE_REASONS } from "@/lib/content-draft-failure";
 
 /** 화면이 열린 동안 저장 중인 job 을 다시 읽는 간격이다. */
@@ -127,13 +132,13 @@ function useJobPolling(
  * <p>원고가 바뀌었거나 지워졌거나 남의 것이면 본문과 단추를 지우고 안내만 남긴다.
  */
 export function ContentDraftSaveCard({
-  action: { actionId, status: actionStatus },
+  action: { actionId, status: actionStatus, acknowledgedAt },
   draft,
   onChanged,
   onDismiss,
 }: {
   /** job 만 있는 줄은 job 상태가 카드를 정하므로 `status` 에 `PENDING` 을 넘긴다. */
-  action: Pick<ConnectorAction, "actionId" | "status">;
+  action: Pick<ConnectorAction, "actionId" | "status" | "acknowledgedAt">;
   draft: ContentDraftSummary;
   onChanged(next: ConnectorAction | null): void;
   onDismiss(): void;
@@ -200,10 +205,14 @@ export function ContentDraftSaveCard({
     shown === "FAILED" && errorReason
       ? FAILURE_REASONS[errorReason]
       : undefined;
+  // 결과를 모르는 승인 줄은 확인할 때까지 기다림으로 센다. job 이 뒤늦게 끝났으면 그 결과 글을 그대로 둔다.
+  const ackable = awaitingAcknowledge({ status: actionStatus, acknowledgedAt });
   const notice =
     shown === "STALE" && preview !== "gone"
       ? staleNotice(draft, actionStatus)
-      : RESULTS[shown];
+      : ackable && shown === "UNKNOWN"
+        ? (["warning", UNKNOWN_DRAFT_NOTICE] as const)
+        : RESULTS[shown];
   const result =
     notice && reason
       ? ([notice[0], `${notice[1]} ${reason}`] as const)
@@ -272,7 +281,13 @@ export function ContentDraftSaveCard({
           {result[1]}
         </Notice>
       ) : null}
-      {isContentDraftTerminal(shown) ? (
+      {ackable ? (
+        <UnknownAcknowledge
+          actionId={actionId}
+          testId="content-draft-acknowledge"
+          onChanged={(next) => (next ? onDismiss() : onChanged(null))}
+        />
+      ) : isContentDraftTerminal(shown) ? (
         <div>
           <Button
             size="sm"

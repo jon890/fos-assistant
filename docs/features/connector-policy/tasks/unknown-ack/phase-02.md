@@ -21,7 +21,7 @@
 ## 의도 메모
 
 - 확인한 원고 카드는 `seen` 에 남아 job 만 있는 카드로 되살아나지 않는다(DECISION13). 확인한 줄은 `all` 에서 뺀다.
-- 손댈 웹 파일이 모두 파일 길이 상한(400줄)에 닿아 있다(`approval-card.tsx` 396, `approval-list.tsx` 399, `content-draft-save-card.tsx` 395, `connector-action.ts` 395). 단추와 요청, 오류 표시는 새 파일 `web/src/components/chat/unknown-acknowledge.tsx` 의 `UnknownAcknowledge` 하나에 두고 두 카드가 같이 쓴다. `approval-list.tsx` 는 먼저 `useBulkApproval` 을 `web/src/components/chat/approval-bulk.ts` 로 옮기는 이동만 한 커밋을 따로 만든다.
+- 손댈 웹 파일이 모두 파일 길이 상한(400줄)에 닿아 있다(`approval-card.tsx` 396, `approval-list.tsx` 399, `content-draft-save-card.tsx` 395, `connector-action.ts` 395). 단추와 요청, 오류 표시는 새 파일 `web/src/components/chat/unknown-acknowledge.tsx` 의 `UnknownAcknowledge` 하나에 두고 두 카드가 같이 쓴다. `approval-list.tsx` 는 먼저 `useBulkApproval` 을 `approval-bulk.ts` 로, 원고 카드는 미리보기 부품을 `content-draft-snapshot-view.tsx` 로 옮기는 이동만 한 커밋을 이 phase 커밋 앞에 따로 만든다(이 표에 넣지 않는다).
 - 확인하지 않은 원고 `UNKNOWN`(승인 줄 상태 기준)은 `finished` 에서 뺀다(DECISION12). job 만 있는 카드는 승인 줄 상태를 몰라 지금처럼 접는다.
 
 ## 작업 항목
@@ -78,7 +78,7 @@ node --test test/repo/doc-links.test.ts test/repo/doc-files.test.ts
 |---|---|
 | `web/src/lib/connector-action.ts` | 수정 |
 | `web/src/components/chat/unknown-acknowledge.tsx` | 신규 |
-| `web/src/components/chat/approval-bulk.ts` | 신규 (이동) |
+| `web/src/lib/connector-action-acknowledge.ts` | 신규 |
 | `web/src/lib/connector-action-route.ts` | 수정 |
 | `web/src/app/api/connector-actions/[actionId]/acknowledge/route.ts` | 신규 |
 | `web/src/components/chat/approval-card.tsx` | 수정 |
@@ -91,3 +91,4 @@ node --test test/repo/doc-links.test.ts test/repo/doc-files.test.ts
 | `docs/features/single-chat-ui/design.md` | 수정 |
 | `docs/features/mobile-default-chat/design.md` | 수정 |
 | `backend/docs/data-schema.md` | 수정 |
+| `docs/privacy.md` | 수정 |

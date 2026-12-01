@@ -608,19 +608,72 @@ test("사람 화면에서 멈춰 기다리는 줄은 승인 단추 없이 마치
   await expect(card.getByTestId("approval-reject")).toHaveCount(0);
 });
 
-test("실행했는지 모르는 줄은 승인 단추 없이 안내를 보이고 닫을 수 있다", async ({
+test("실행했는지 모르는 줄은 승인 단추 없이 안내와 「확인했어요」 를 보이고, 누르면 확인 요청이 가고 다시 읽어도 카드가 없다", async ({
   page,
 }) => {
-  await openWith(page, "알 수 없음 검사", action({ status: "UNKNOWN" }));
+  const { state, reads } = await openWith(
+    page,
+    "알 수 없음 검사",
+    action({ status: "UNKNOWN" }),
+  );
+  let acknowledged = 0;
+  await page.route(
+    `**/api/connector-actions/${ACTION_ID}/acknowledge`,
+    (route: Route) => {
+      acknowledged += 1;
+      state.actions = [
+        action({ status: "UNKNOWN", acknowledgedAt: "2026-12-01T00:00:00Z" }),
+      ];
+      return route.fulfill({ json: state.actions[0] });
+    },
+  );
 
   const card = page.getByTestId("approval-card");
-  await expect(card).toContainText("실행했는지 알 수 없어요");
+  await expect(card.getByRole("status")).toHaveText(
+    "실행했는지 알 수 없어요. 그 서비스에서 확인한 뒤 「확인했어요」를 눌러 주세요. 다시 실행하지 않아요.",
+  );
   await expect(card.getByTestId("approval-approve")).toHaveCount(0);
   await expect(card.getByTestId("approval-reject")).toHaveCount(0);
   await expect(card.getByTestId("approval-grant")).toHaveCount(0);
+  await expect(card.getByTestId("approval-dismiss")).toHaveCount(0);
 
-  await card.getByTestId("approval-dismiss").click();
+  await card.getByTestId("approval-acknowledge").click();
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
+  expect(acknowledged).toBe(1);
+
+  // 새로 고쳐 확인한 줄을 다시 읽어도 카드로 그리지 않는다.
+  const before = reads.count;
+  // 할 일이 없으면 할 일 탭도 없으므로 탭을 열지 않고 다시 읽은 것만 기다린다.
+  await page.reload();
+  await expect.poll(() => reads.count).toBeGreaterThan(before);
+  await expect(page.getByTestId("approval-list")).toHaveCount(0);
+});
+
+test("확인이 이미 처리된 줄이라 실패하면 문구를 보이고 목록을 다시 읽는다", async ({
+  page,
+}) => {
+  const { reads } = await openWith(
+    page,
+    "확인 실패 검사",
+    action({ status: "UNKNOWN" }),
+  );
+  await page.route(
+    `**/api/connector-actions/${ACTION_ID}/acknowledge`,
+    (route: Route) =>
+      route.fulfill({
+        status: 409,
+        json: { code: "CONNECTOR_ACTION_NOT_PENDING", message: "raw upstream" },
+      }),
+  );
+  const before = reads.count;
+
+  await page.getByTestId("approval-acknowledge").click();
+
+  await expect(page.getByTestId("approval-card").getByRole("alert")).toHaveText(
+    "이미 처리된 요청이에요.",
+  );
+  await expect(page.getByText("raw upstream")).toHaveCount(0);
+  await expect.poll(() => reads.count).toBeGreaterThan(before);
 });
 
 test("열린 대화에 승인 사건이 오면 목록을 다시 읽어 카드가 나타난다", async ({

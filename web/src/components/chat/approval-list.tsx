@@ -13,6 +13,7 @@ import {
   type ConnectorAction,
 } from "@/lib/connector-action";
 import { useBulkApproval } from "@/components/chat/approval-bulk";
+import { awaitingAcknowledge } from "@/components/chat/unknown-acknowledge";
 import { useContentDraftJobs } from "@/components/chat/use-content-draft-jobs";
 import {
   isContentDraftTerminal,
@@ -199,6 +200,8 @@ export function useApprovalList({
     loaded !== null && loaded.conversationId === conversationId
       ? loaded.actions.filter(
           (action) =>
+            // 주인이 확인한 결과를 모르는 일반 줄은 끝난 줄처럼 그리지 않는다. 원고 줄은 끝난 저장으로 남는다.
+            !(action.acknowledgedAt && !action.contentDraft) &&
             (SHOWN.includes(action.status) ||
               action.contentDraft ||
               // 그만둔 맡긴 일 카드는 거절된 승인을 그 카드 안에 남긴다(single-chat-ui spec REQ9).
@@ -222,9 +225,11 @@ export function useApprovalList({
       />
     ) : null;
   };
+  // 확인하지 않은 결과를 모르는 원고 줄은 기다림으로 세므로 접지 않는다.
   const finishedActions = actions.filter(
     (action) =>
       action.contentDraft &&
+      !awaitingAcknowledge(action) &&
       finished(action.actionId, action.contentDraft.status),
   );
   // 승인 줄 목록에 없는 원고 job 만 카드로 더한다. 같은 actionId 는 한 장만 그린다.

@@ -11,6 +11,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Notice } from "@/components/ui/notice";
+import {
+  UNKNOWN_ACTION_NOTICE,
+  UnknownAcknowledge,
+  awaitingAcknowledge,
+} from "@/components/chat/unknown-acknowledge";
 import { ContentDraftSaveCard } from "@/components/chat/content-draft-save-card";
 import { RequestedBy } from "@/components/chat/delegation-lines";
 import {
@@ -367,23 +372,13 @@ export function ApprovalCard({
           승인으로 이어서 해요.
         </Notice>
       ) : null}
-      {action.status === "UNKNOWN" ? (
-        <>
-          <Notice variant="warning" role="status">
-            실행했는지 알 수 없어요. 그 서비스에서 확인해 주세요. 다시 실행하지
-            않아요.
-          </Notice>
-          <div>
-            <Button
-              size="sm"
-              variant="outline"
-              data-testid="approval-dismiss"
-              onClick={onDismiss}
-            >
-              닫기
-            </Button>
-          </div>
-        </>
+      {awaitingAcknowledge(action) ? (
+        <UnknownAcknowledge
+          actionId={action.actionId}
+          notice={UNKNOWN_ACTION_NOTICE}
+          testId="approval-acknowledge"
+          onChanged={onChanged}
+        />
       ) : null}
       <ApprovalRejected action={action} />
       {error ? (

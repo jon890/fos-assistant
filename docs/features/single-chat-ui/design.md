@@ -101,7 +101,7 @@
 
 ### 위 막대 한 줄(PR1)
 
-`GET /api/v1/chat/conversations/{room}/tasks`(`DelegatedTaskCards`)가 기본 대화를 물을 때만 `elsewhere` 를 더한다. 보관함 대화 가운데 지우지 않은 것의 기다리는 승인(`PENDING`, `UNKNOWN`)과 열린 넘기기를 대화마다 센다. 다른 대화를 물으면 비어 있다.
+`GET /api/v1/chat/conversations/{room}/tasks`(`DelegatedTaskCards`)가 기본 대화를 물을 때만 `elsewhere` 를 더한다. 보관함 대화 가운데 지우지 않은 것의 기다리는 승인(`PENDING`, 주인이 확인하지 않은 `UNKNOWN`)과 열린 넘기기를 대화마다 센다. 「확인했어요」 로 확인한 `UNKNOWN` 은 세지 않는다([connector-policy 스펙](../connector-policy/spec.md)). 다른 대화를 물으면 비어 있다.
 
 | 셈 | 원본 |
 | --- | --- |
@@ -275,7 +275,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 1. 카드의 기준 실행 줄을 쓰기 잠금으로 읽는다. 두 창의 그만두기가 여기서 줄을 선다
 2. 카드를 지금 상태 모델(`DelegatedTaskCards.task`)로 다시 만든다. 끝난 상태거나 멈추는 중 표시(아래)가 있으면 `ALREADY_ENDED`
 3. 카드의 승인 줄을 번호 순으로 잠근다(`ConnectorActionService.refusePendingOfTask`). `EXECUTING` 이 있으면 `APPROVED_RUNNING`
-4. 카드의 `PENDING` 승인 줄을 `REJECTED`(까닭 `task_stopped`, `ConnectorActionService.TASK_STOPPED`)로 닫는다. 알림 읽음과 `ConnectorActionChanged` 는 지금처럼 따라온다. `WAITING`(승인한 주문서 채우기가 사람 화면에서 기다림)은 바꾸지 않는다. 넘기기를 닫으면 이어 가지 않고 승인 기한이 끝낸다(지금 「사지 않을래요」 와 같다). `UNKNOWN`(실행했지만 결과를 모름)도 거절할 수 없어 그대로 두고, 그만두기를 막지 않는다
+4. 카드의 `PENDING` 승인 줄을 `REJECTED`(까닭 `task_stopped`, `ConnectorActionService.TASK_STOPPED`)로 닫는다. 알림 읽음과 `ConnectorActionChanged` 는 지금처럼 따라온다. `WAITING`(승인한 주문서 채우기가 사람 화면에서 기다림)은 바꾸지 않는다. 넘기기를 닫으면 이어 가지 않고 승인 기한이 끝낸다(지금 「사지 않을래요」 와 같다). `UNKNOWN`(실행했지만 결과를 모름)도 거절할 수 없어 그대로 두고, 그만두기를 막지 않는다. 그 카드는 사용자가 「확인했어요」 를 누를 때까지 확인 필요로 남는다
 5. 카드의 열린 넘기기를 닫은 까닭 `STOPPED` 로 닫고 남긴 탭도 놓는다(`releaseTab`). 그만두기는 이어 가는 글을 보내지 않아 탭을 놓을 쪽이 없다
 6. 거절한 승인, 닫은 넘기기, 멈출 맡긴 실행과 그 아래(손자 포함)의 도는 실행, 도는 묶인 turn 이 모두 없으면 `ALREADY_ENDED` 다. 멈출 실행이 있으면 멈추는 중 표시를 넣는다
 7. 커밋한 뒤 카드의 도는 실행을 멈춘다. **멈추는 것은 그 카드의 실행과 그 자손, 「다 했어요」 로 이어 간 turn 뿐이다.** 같은 turn 이 둘을 맡기면 카드도 둘이라, 지금의 `stopRunningChildrenOf(rootExecutionId)`(루트 아래 맡긴 자식을 모두 멈춘다)와 `markTreeDelivered`(루트 아래를 상태와 상관없이 모두 전했다고 적는다)는 쓰지 않는다. 새 `AgentDelegationService.stopSubtree(executionId)` 가 카드의 기준 실행과 묶인 turn 이 바로 맡긴 실행에서 `parent_execution_id` 를 따라 내려간 도는 실행마다 중지를 보내고(`DelegationRuns.stopWithoutWaiting`, 서버가 다시 뜬 뒤 남은 실행은 Hermes 에 중지만 보낸다) 기준 실행이 끝나기를 `STOP_WAIT` 까지 기다린다. 중지 표시는 루트 잠금 안에서 켜고, 맡기기(`delegate`)는 같은 잠금 안에서 부모가 그만두는 중이면 거절한다. 그래서 그만두는 사이 새로 맡긴 자식도 빠지지 않는다

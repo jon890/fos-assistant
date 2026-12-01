@@ -42,6 +42,7 @@ async function callRoute(
     | "list"
     | "approve"
     | "reject"
+    | "acknowledge"
     | "conversationGrants"
     | "revokeConversationGrant",
   value: unknown,
@@ -270,6 +271,26 @@ test("승인 줄의 conversationGrantAllowed 는 참일 때만 참으로 옮긴�
       conversationGrantAllowed: value,
     });
     assert.equal((await response.json()).conversationGrantAllowed, expected);
+  }
+});
+
+test("확인 요청은 그 줄의 확인 경로로 보내고, 확인 시각은 글자일 때만 옮기며 모양이 틀려도 줄을 버리지 않는다", async () => {
+  const { response, calls } = await callRoute("acknowledge", {
+    ...item({}),
+    status: "UNKNOWN",
+    acknowledgedAt: "2026-12-01T00:00:00Z",
+  });
+  assert.equal(calls[0].path, `/api/v1/connector-actions/${ID}/acknowledge`);
+  const body = await response.json();
+  assert.equal(body.status, "UNKNOWN");
+  assert.equal(body.acknowledgedAt, "2026-12-01T00:00:00Z");
+  for (const value of [undefined, null, 42]) {
+    const { response: other } = await callRoute("list", [
+      { ...item({}), acknowledgedAt: value },
+    ]);
+    const [listed] = await other.json();
+    assert.equal(listed.actionId, ID);
+    assert.equal(listed.acknowledgedAt, null);
   }
 });
 
