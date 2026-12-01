@@ -15,7 +15,9 @@ const SOURCE = readFileSync(
   .replace("__MAX_ELEMENTS__", "150")
   .replace("__MAX_HUMAN_EXTRA__", "30")
   .replace("__MAX_PAYMENT_EXTRA__", "10")
-  .replace("__MAX_REF__", "9999");
+  .replace("__MAX_REF__", "9999")
+  .replace("__MAX_OPTIONS__", "100")
+  .replace("__MAX_ALL_OPTIONS__", "400");
 
 const FORM = `
   <label for="name">이름</label><input id="name" type="text">
@@ -234,4 +236,149 @@ test("움직이는 영역의 글이 바뀌어도 문서와 검색창은 같고, 
   await page.reload();
   const reloaded = (await page.evaluate(read())) as Read;
   expect(reloaded.document).not.toBe(first.document);
+});
+
+type Judged = Row & {
+  free_click?: boolean;
+  radio?: boolean;
+  toggle?: boolean;
+  checked?: boolean;
+  selected?: string;
+  options?: string[];
+  options_truncated?: boolean;
+};
+
+test("쓰기가 아닌 누르기는 다른 문서 링크와 펼치기 단추, summary 뿐이다", async ({ page }) => {
+  // 판정은 요소의 성질로만 한다(profile-browser-sync 설계의 「두 번째 PR 쓰기 판정과 승인 없는 동작」)
+  await page.setContent(`
+    <a href="https://example.invalid/projects">모든 프로젝트 보기</a>
+    <a href="#top">위로</a>
+    <a href="javascript:void(0)">자바스크립트</a>
+    <a href="https://example.invalid/menu" aria-expanded="false">링크 메뉴</a>
+    <button type="button" aria-expanded="false">더 보기</button>
+    <details><summary>접힌 글</summary><p>안</p></details>
+    <button type="button" aria-pressed="false">좋아요</button>
+    <button type="button">이름 없는 단추</button>
+    <div role="tab" tabindex="0">탭 하나</div>
+    <div role="option" tabindex="0">선택지 하나</div>
+    <div role="switch" aria-checked="true" tabindex="0">알림</div>
+    <label><input type="checkbox">동의</label>
+    <form><button aria-expanded="false">펼치며 제출</button></form>
+    <button type="button" aria-expanded="false" disabled>꺼진 펼치기</button>
+    <a href="https://example.invalid/pay">결제하기</a>`);
+  const rows = ((await page.evaluate(read())) as { elements: Judged[] }).elements;
+  const free = rows.filter((row) => row.free_click).map((row) => row.label);
+
+  expect(free).toEqual(["모든 프로젝트 보기", "더 보기", "접힌 글"]);
+});
+
+test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 이름과 선택지 이름을 돌려준다", async ({ page }) => {
+  await page.setContent(`
+    <label><input type="checkbox" checked>현재 이 프로젝트 작업 중</label>
+    <label><input type="radio" name="r">하나</label>
+    <div role="switch" aria-checked="true" aria-label="인맥에게 알리기" tabindex="0" style="width:20px;height:10px"></div>
+    <div role="checkbox" aria-checked="mixed" aria-label="일부 선택" tabindex="0" style="width:20px;height:10px"></div>
+    <label for="y">시작 연도</label>
+    <select id="y"><option value="">연도</option><option>2024</option><option selected>2025</option><option disabled>2026</option></select>
+    <label for="many">많은 칸</label>
+    <select id="many">${Array.from({ length: 120 }, (_, i) => `<option>${i}</option>`).join("")}</select>`);
+  const rows = ((await page.evaluate(read())) as { elements: Judged[] }).elements;
+  const by = (label: string) => rows.find((row) => row.label === label)!;
+
+  expect(by("현재 이 프로젝트 작업 중")).toMatchObject({ toggle: true, checked: true });
+  expect(by("하나")).toMatchObject({ toggle: true, radio: true, checked: false });
+  expect(by("인맥에게 알리기")).toMatchObject({ kind: "button", toggle: true, checked: true });
+  // 정할 수 없는 상태는 칸이 없다. 모르는 것이다
+  expect(by("일부 선택")).toMatchObject({ toggle: true });
+  expect(by("일부 선택").checked).toBeUndefined();
+  expect(by("시작 연도")).toMatchObject({ kind: "select", selected: "2025", options: ["연도", "2024", "2025"] });
+  expect(by("많은 칸").options).toHaveLength(100);
+  expect(by("많은 칸").options_truncated).toBe(true);
+});
+
+test("펼치기 명령은 free_click 이 그대로일 때만 누른다", async ({ page }) => {
+  await page.setContent(`<button type="button" id="more" aria-expanded="false">더 보기</button>`);
+  await page.evaluate(() => {
+    (window as unknown as { clicked: number }).clicked = 0;
+    document.getElementById("more")!.addEventListener("click", () => (window as unknown as { clicked: number }).clicked++);
+  });
+  const free = (ref: string, kind: string, label: string) =>
+    SOURCE.replace("__COMMAND__", JSON.stringify({ ref, op: "click", kind, label, free: true }));
+
+  expect(await page.evaluate(free("e1", "button", "더 보기"))).toMatchObject({ ok: true });
+  // 읽은 뒤 사이트가 펼치기 표시를 뗐으면 누르지 않는다
+  await page.evaluate(() => document.getElementById("more")!.removeAttribute("aria-expanded"));
+  expect(await page.evaluate(free("e1", "button", "더 보기"))).toMatchObject({ ok: false });
+  expect(await page.evaluate(() => (window as unknown as { clicked: number }).clicked)).toBe(1);
+});
+
+test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 않고 문단을 나누며, 글이 비면 나누지 않는다", async ({ page }) => {
+  // Enter 키를 받으면 글을 비우고 「보냄」 을 적는 메신저 모양의 편집기다
+  await page.setContent(`<div id="chat" contenteditable="true" aria-label="메시지"></div><p id="log"></p>`);
+  await page.evaluate(() => {
+    const chat = document.getElementById("chat")!;
+    chat.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        chat.textContent = "";
+        document.getElementById("log")!.textContent = "보냄";
+      }
+    });
+  });
+  const run = (op: string, extra: Record<string, string> = {}) =>
+    page.evaluate(SOURCE.replace("__COMMAND__", JSON.stringify({ ref: "e1", op, kind: "editor", label: "메시지", ...extra })));
+
+  expect(await run("focus")).toMatchObject({ ok: true });
+  await page.keyboard.insertText("첫 문단");
+  expect(await run("paragraph", { after: "첫 문단" })).toMatchObject({ ok: true });
+  await page.keyboard.insertText("둘째 문단");
+
+  const text = await page.evaluate(() => document.getElementById("chat")!.innerText);
+  expect(text.split("\n").filter((line) => line.trim() !== "")).toEqual(["첫 문단", "둘째 문단"]);
+  expect(await page.textContent("#log")).toBe("");
+
+  // 보내기로 다룬 편집기가 글을 비웠으면 다음 문단 나눔은 하지 않는다
+  await page.evaluate(() => (document.getElementById("chat")!.textContent = ""));
+  expect(await run("paragraph", { after: "둘째 문단" })).toMatchObject({ ok: false, cleared: true });
+});
+
+test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, change 사건을 낸다", async ({ page }) => {
+  await page.setContent(
+    `<label for="y">시작 연도</label><select id="y"><option value="">연도</option><option value="a">2024</option><option value="b">2025</option><option value="">해당 없음</option><option value="c" disabled>2026</option><optgroup label="지난" disabled><option value="d">2020</option></optgroup></select>`,
+  );
+  await page.evaluate(() => {
+    (window as unknown as { events: string[] }).events = [];
+    for (const type of ["input", "change"])
+      document.getElementById("y")!.addEventListener(type, () => (window as unknown as { events: string[] }).events.push(type));
+  });
+  const choose = (option: string) =>
+    page.evaluate(SOURCE.replace("__COMMAND__", JSON.stringify({ ref: "e1", op: "select", kind: "select", label: "시작 연도", option })));
+
+  expect(await choose("2023")).toMatchObject({ ok: false });
+  // 꺼진 선택지와 꺼진 묶음 안의 선택지는 고르지 않는다
+  expect(await choose("2026")).toMatchObject({ ok: false });
+  expect(await choose("2020")).toMatchObject({ ok: false });
+  expect(await choose("2025")).toMatchObject({ ok: true });
+  expect(await page.inputValue("#y")).toBe("b");
+  // 값이 같은 선택지(연도, 해당 없음)가 있어도 이름으로 찾은 그 선택지를 고른다
+  expect(await choose("해당 없음")).toMatchObject({ ok: true });
+  expect(await page.evaluate(() => (document.getElementById("y") as HTMLSelectElement).selectedIndex)).toBe(3);
+  expect(await page.evaluate(() => (window as unknown as { events: string[] }).events)).toEqual(["input", "change", "input", "change"]);
+});
+
+test("문단 나눔을 보내기로 다뤄 글을 비우는 편집기는 나눈 직후 알아채고 다음 조각을 넣지 않게 한다", async ({ page }) => {
+  // 문단 나눔 입력 사건을 보내기로 다뤄 글을 비우는 편집기다. execCommand 는 input 사건(insertParagraph)을 낸다
+  await page.setContent(`<div id="chat" contenteditable="true" aria-label="메시지"></div>`);
+  await page.evaluate(() => {
+    const chat = document.getElementById("chat")!;
+    chat.addEventListener("input", (event) => {
+      if ((event as InputEvent).inputType === "insertParagraph") chat.textContent = "";
+    });
+  });
+  const run = (op: string, extra: Record<string, string> = {}) =>
+    page.evaluate(SOURCE.replace("__COMMAND__", JSON.stringify({ ref: "e1", op, kind: "editor", label: "메시지", ...extra })));
+
+  expect(await run("focus")).toMatchObject({ ok: true });
+  await page.keyboard.insertText("첫 문단");
+  expect(await run("paragraph", { after: "첫 문단" })).toMatchObject({ ok: false, cleared: true });
 });

@@ -214,6 +214,27 @@ class EvalCleanerTest {
 
 
     @Test
+    @DisplayName("줄을 끝낼 때 비우기 끝남을 같이 적어, 끝난 줄을 읽으면 비우기 끝남도 보인다")
+    void finishMarksCleanedTogether() {
+        QualityRun cleanedRun = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        QualityRun keptRun = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        Long cleanedId = runs.save(cleanedRun).id();
+        Long keptId = runs.save(keptRun).id();
+
+        evalRuns.finish(cleanedId, List.of(), false, true);
+        evalRuns.finish(keptId, List.of(), false, false);
+
+        QualityRun cleaned = runs.findById(cleanedId).orElseThrow();
+        assertThat(cleaned.running()).isFalse();
+        assertThat(cleaned.evalResult().cleaned()).isTrue();
+        QualityRun kept = runs.findById(keptId).orElseThrow();
+        assertThat(kept.running()).isFalse();
+        assertThat(kept.evalResult().cleaned()).isFalse();
+        assertThat(evalRuns.uncleaned()).contains(keptId).doesNotContain(cleanedId);
+    }
+
+
+    @Test
     @DisplayName("다시 비우기는 앞 대화도 비우고 지우며, 이미 지운 앞 대화가 있어도 비우기 끝남을 적는다")
     void recleanDropsSetupConversations() {
         AppUser saved = users.save(AppUser.of("evaluation-" + UUID.randomUUID() + "@quality.invalid", "평가 사용자", SETUP_GROUP, UserRole.MEMBER));

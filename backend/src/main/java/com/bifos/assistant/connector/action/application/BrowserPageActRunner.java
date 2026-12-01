@@ -69,11 +69,29 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
             case SCREEN_CHANGED -> ControlPlaneActionOutcome.failed("화면이 승인하실 때와 달라져 아무것도 하지 않았어요. 다시 부탁해 주시면 지금 화면으로 다시 여쭐게요");
             case STOPPED -> ControlPlaneActionOutcome.done("조작 " + result.done() + "개를 한 뒤 화면이 바뀌어 남은 " + (total - result.done())
                 + "개는 멈췄어요. 이어서 하려면 다시 부탁해 주세요");
+            case EDITOR_CLEARED -> ControlPlaneActionOutcome.failed("조작 " + result.done() + "개를 한 뒤 문단을 나눠 넣는 사이 칸의 글이 비어 남은 글을 넣지 않았어요. "
+                + "그 칸이 글을 보냈을 수 있으니 화면을 확인해 주세요");
             case TAKEN_OVER -> ControlPlaneActionOutcome.failed("직접 하시겠다고 해서 조작 " + result.done() + "개까지 하고 멈췄어요");
             case BROWSER_STOPPED -> ControlPlaneActionOutcome.failed("브라우저가 꺼져 있어 하지 않았어요");
             case UNKNOWN_TAB -> ControlPlaneActionOutcome.failed("탭이 없어졌거나 다른 작업이 쓰는 중이라 하지 않았어요");
             case BLOCKED_SITE -> ControlPlaneActionOutcome.failed("에이전트가 다루지 않는 사이트라 하지 않았어요");
         };
+    }
+
+
+    /**
+     * 실행 칸의 단계 하나다. 모르는 동작이면 {@code null} 이다. {@code action} 이 {@code click}, {@code type}, {@code select} 다. 배포 때 떠 있던 카드의 옛 모양({@code type: true}
+     * 와 {@code text})도 읽는다.
+     */
+    private static PageStep step(JsonNode row, String ref) {
+        String action = row.path("action").asString("");
+        if ("select".equals(action)) {
+            return PageStep.select(ref, row.path("option").asString(""));
+        }
+        if ("type".equals(action) || action.isEmpty() && row.path("type").asBoolean(false)) {
+            return PageStep.type(ref, row.path("text").asString(""));
+        }
+        return "click".equals(action) || action.isEmpty() ? PageStep.click(ref) : null;
     }
 
 
@@ -89,7 +107,11 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
                 if (ref.isEmpty()) {
                     return Optional.empty();
                 }
-                steps.add(row.path("type").asBoolean(false) ? PageStep.type(ref, row.path("text").asString("")) : PageStep.click(ref));
+                PageStep step = step(row, ref);
+                if (step == null) {
+                    return Optional.empty();
+                }
+                steps.add(step);
             }
             return Optional.of(steps);
         } catch (JacksonException ex) {
