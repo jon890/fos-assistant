@@ -60,10 +60,8 @@ class ConnectorScheduledTasksTest {
     /** Asia/Seoul 2026-12-01 06:00 이다. */
     private static final Instant NOW = Instant.parse("2026-11-30T21:00:00Z");
     private static final String BOOK = "demo-book";
-    private static final ConnectorScheduledTask REVIEW =
-        new ConnectorScheduledTask("month-end-review", "말일 지출 리뷰", "지출을 리뷰한다", "0 20 L * *", "book");
-    private static final ConnectorScheduledTask WEEKLY =
-        new ConnectorScheduledTask("weekly", "주간 정리", "주간 정리를 한다", "0 9 * * 1", "book");
+    private static final ConnectorScheduledTask REVIEW = new ConnectorScheduledTask("month-end-review", "말일 지출 리뷰", "지출을 리뷰한다", "0 20 L * *", "book");
+    private static final ConnectorScheduledTask WEEKLY = new ConnectorScheduledTask("weekly", "주간 정리", "주간 정리를 한다", "0 9 * * 1", "book");
 
     @Autowired
     ConnectorScheduledTasks scheduled;
