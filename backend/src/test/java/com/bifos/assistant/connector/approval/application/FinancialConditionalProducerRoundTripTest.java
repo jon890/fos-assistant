@@ -18,12 +18,14 @@ import java.math.BigDecimal;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.connector.financial.application.FinancialOrderLimits;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -57,6 +59,8 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
     ConnectorActionService publicApproval;
     @Autowired
     ConnectorExecutionTicket tickets;
+    @Autowired
+    FinancialOrderLimits limits;
 
 
     @Override
@@ -177,6 +181,26 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
         assertThatThrownBy(() -> tickets.issue(requested.actionId())).isInstanceOf(ApiException.class);
         // 같은 의도 차단은 준비 뒤 사용자 잠금 아래에서 판정한다. 막힌 새 요청도 읽기 전용 준비는 한 번 지난다.
         assertThat(counters().path("prepare").intValue()).isEqualTo(2);
+        assertThat(counters().path("financial").intValue()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("결과를 모르는 금융 줄을 주인이 확인해도 UNKNOWN 그대로라 같은 의도의 새 준비와 ticket 을 막고 하루 합계에 남는다")
+    void acknowledgedUnknownStillBlocks() {
+        configure("timeout");
+        var requested = request(CREATE, model(CREATE));
+        assertThat(approval.approve(user, requested.actionId()).status()).isEqualTo(ActionStatus.UNKNOWN);
+        var spentBefore = limits.spentToday(user.id(), null, Instant.now());
+        assertThat(spentBefore).isNotEmpty();
+
+        var acknowledged = publicApproval.acknowledge(user, requested.actionId());
+
+        assertThat(acknowledged.status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(acknowledged.acknowledgedAt()).isNotNull();
+        assertThatThrownBy(() -> request(CREATE, model(CREATE))).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> tickets.issue(requested.actionId())).isInstanceOf(ApiException.class);
+        assertThat(limits.spentToday(user.id(), null, Instant.now())).isEqualTo(spentBefore);
         assertThat(counters().path("financial").intValue()).isEqualTo(1);
     }
 

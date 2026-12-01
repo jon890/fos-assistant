@@ -7,6 +7,7 @@ import com.bifos.assistant.connector.connection.application.dto.AgentConnectionV
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionsView;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
+import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorFieldSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOAuthSummary;
@@ -168,8 +169,15 @@ public final class ConnectionDtos {
         Integer listedTools,
         Integer readOnlyTools,
         AuthView auth,
-        OAuthRevokeView oauthRevoke) {
+        OAuthRevokeView oauthRevoke,
+        AutoSpecialistView autoSpecialist) {
         static ConnectionView from(ConnectionSnapshot value) {
+            return from(value, null);
+        }
+
+
+        /** 등록과 「연결 다시 확인」 의 응답이다. 연결 뒤 전문 에이전트를 저절로 붙인 결과를 함께 준다. */
+        static ConnectionView from(ConnectionSnapshot value, AutoSpecialistResult auto) {
             return new ConnectionView(
                 value.connectorId(),
                 value.status().name(),
@@ -182,7 +190,19 @@ public final class ConnectionDtos {
                 value.readOnlyTools(),
                 new AuthView(
                     value.auth().usesOAuth() ? "oauth" : "manual", value.auth().provider(), value.auth().reconnectRequired()),
-                OAuthRevokeView.from(value.oauthRevoke()));
+                OAuthRevokeView.from(value.oauthRevoke()),
+                AutoSpecialistView.from(auto));
+        }
+    }
+
+    /**
+     * 연결 뒤 전문 에이전트를 저절로 붙인 결과다. {@code status} 는 {@code ATTACHED}, {@code SKIPPED}, {@code FAILED} 다. 등록과 확인 응답에만 있고
+     * 그 밖의 연결 응답에서는 null 이다.
+     */
+    public record AutoSpecialistView(String status, String agentCode, String agentName, String reason) {
+        static AutoSpecialistView from(AutoSpecialistResult value) {
+            return value == null ? null
+                : new AutoSpecialistView(value.status().name(), value.agentCode(), value.agentName(), value.reason());
         }
     }
 

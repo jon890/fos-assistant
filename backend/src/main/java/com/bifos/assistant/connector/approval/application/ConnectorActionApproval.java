@@ -183,6 +183,26 @@ class ConnectorActionApproval {
 
 
     /**
+     * 결과를 모르는 줄을 주인이 확인했다고 적는다(docs/features/connector-policy/spec.md 의 REQ2, REQ5). 상태는 {@code UNKNOWN} 그대로라 그 상태로
+     * 줄을 고르는 같은 의도 차단과 재시도 식별자 판정은 바뀌지 않는다. 이미 확인한 줄은 처음 시각을 둔다.
+     */
+    ConnectorActionView acknowledge(CurrentUser user, UUID actionId) {
+        ConnectorAction acknowledged = transactions.execute(status -> {
+            ConnectorAction action = actions.findByPublicIdForUpdate(actionId)
+                .filter(found -> found.userId().equals(user.id()))
+                .orElseThrow(ConnectorActionDetails::notFound);
+            if (action.status() != ActionStatus.UNKNOWN) {
+                throw notPending();
+            }
+            actions.acknowledge(action.id(), now());
+            return actions.findById(action.id()).orElseThrow(ConnectorActionDetails::notFound);
+        });
+        signals.publish(acknowledged);
+        return details.view(acknowledged);
+    }
+
+
+    /**
      * 줄을 잠그고 승인할 수 있는지 본 뒤 {@code EXECUTING} 으로 바꾼다. 트랜잭션 안에서만 부른다.
      *
      * <p>기다리는 시간이 지났거나, 연결이 준비되지 않았거나, 판정한 실행의 에이전트에서 그 연결을 떼었거나, 지금 정책으로는

@@ -804,6 +804,86 @@ class ConnectorActionServiceTest {
 
 
     @Test
+    @DisplayName("결과를 모르는 줄을 확인하면 상태는 UNKNOWN 그대로 확인 시각만 남고, 다시 확인해도 처음 시각을 덮지 않는다")
+    void acknowledgeKeepsUnknownAndFirstTime() {
+        UUID actionId = ask(WRITE, ARGS).actionId();
+        when(connector.execute(anyString(), anyString(), anyString(), anyString())).thenThrow(new ConnectorExecutionUnknown());
+        service.approve(me, actionId, null);
+
+        ConnectorActionView acknowledged = service.acknowledge(me, actionId);
+
+        assertThat(acknowledged.status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(acknowledged.acknowledgedAt()).isNotNull();
+        assertThat(onlyAction().status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(onlyAction().acknowledgedAt()).isEqualTo(acknowledged.acknowledgedAt());
+        Instant first = Instant.parse("2026-11-30T00:00:00Z");
+        jdbc.update("UPDATE connector_action SET acknowledged_at = ? WHERE id = ?", Timestamp.from(first), onlyAction().id());
+        assertThat(service.acknowledge(me, actionId).acknowledgedAt()).isEqualTo(first);
+        assertThat(service.listForConversation(me, CONVERSATION))
+            .extracting(ConnectorActionView::acknowledgedAt)
+            .containsExactly(first);
+        verify(connector, times(1)).execute(anyString(), anyString(), anyString(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("대화의 승인 줄 목록은 확인하지 않은 결과를 모르는 줄을 끝난 줄 최근 20개 밖이어도 내고, 확인하면 20개 밖의 줄은 내지 않는다")
+    void listKeepsUnacknowledgedUnknownBeyondRecent() {
+        UUID unknown = ask(WRITE, ARGS).actionId();
+        when(connector.execute(anyString(), anyString(), anyString(), anyString())).thenThrow(new ConnectorExecutionUnknown());
+        service.approve(me, unknown, null);
+        for (int index = 0; index < 20; index++) {
+            service.reject(me, ask(WRITE, "{\"text\":\"뒤 요청 " + index + "\"}").actionId());
+        }
+
+        assertThat(service.listForConversation(me, CONVERSATION)).hasSize(21)
+            .extracting(ConnectorActionView::actionId).contains(unknown);
+
+        service.acknowledge(me, unknown);
+
+        assertThat(service.listForConversation(me, CONVERSATION)).hasSize(20)
+            .extracting(ConnectorActionView::actionId).doesNotContain(unknown);
+    }
+
+
+    @Test
+    @DisplayName("남의 줄과 관리자, 없는 번호의 확인은 CONNECTOR_ACTION_NOT_FOUND 이고 UNKNOWN 이 아닌 줄의 확인은 CONNECTOR_ACTION_NOT_PENDING 이며 줄은 그대로다")
+    void acknowledgeOnlyOwnUnknown() {
+        UUID pending = ask(WRITE, ARGS).actionId();
+        CurrentUser other = currentUser(users.save(AppUser.of("ack-other@example.com", "다른 사람", 1L, UserRole.MEMBER)));
+        CurrentUser admin = currentUser(users.save(AppUser.of("ack-admin@example.com", "관리자", 1L, UserRole.ADMIN)));
+
+        assertCode(() -> service.acknowledge(me, pending), ErrorCode.CONNECTOR_ACTION_NOT_PENDING);
+        assertCode(() -> service.acknowledge(me, UUID.randomUUID()), ErrorCode.CONNECTOR_ACTION_NOT_FOUND);
+        when(connector.execute(anyString(), anyString(), anyString(), anyString())).thenThrow(new ConnectorExecutionUnknown());
+        service.approve(me, pending, null);
+        assertCode(() -> service.acknowledge(other, pending), ErrorCode.CONNECTOR_ACTION_NOT_FOUND);
+        assertCode(() -> service.acknowledge(admin, pending), ErrorCode.CONNECTOR_ACTION_NOT_FOUND);
+
+        assertThat(onlyAction().status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(onlyAction().acknowledgedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("확인한 결과를 모르는 쓰기도 같은 재시도 식별자로 다시 부르면 상시 허락이 있어도 새 승인을 기다린다")
+    void acknowledgedUnknownStillGuardsResend() {
+        catalogBecomes(declaringUnknown(DECLARING, UNKNOWN_CODE, "attemptId"));
+        when(connector.execute(anyString(), anyString(), anyString(), anyString()))
+            .thenThrow(new ConnectorExecutionUnknown(new ConnectorUnknownDetail(UNKNOWN_CODE, "attemptId", ATTEMPT_ID)));
+        UUID actionId = ask(WRITE, ARGS).actionId();
+        service.approve(me, actionId, GrantPeriod.HOUR);
+
+        service.acknowledge(me, actionId);
+
+        ConnectorPolicyAnswer resend = ask(WRITE, "{\"text\":\"안녕\",\"attemptId\":\"" + ATTEMPT_ID + "\"}");
+        assertThat(resend.allowed()).isFalse();
+        assertThat(resend.actionId()).isNotNull();
+        verify(connector, times(1)).execute(anyString(), anyString(), anyString(), anyString());
+    }
+
+
+    @Test
     @DisplayName("실행 호출이 다른 예외로 끝나도 UNKNOWN 이고 예외를 밖으로 내지 않는다")
     void unexpectedExecutionFailureIsRecordedAsUnknown() {
         UUID actionId = ask(WRITE, ARGS).actionId();

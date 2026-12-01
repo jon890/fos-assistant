@@ -178,7 +178,7 @@ for (const [code, message] of [
   ["CONNECTOR_OPERATION_FAILED", "연결을 마치지 못했어요."],
   ["CONNECTOR_UNAVAILABLE", "서비스에 닿지 못했어요. 잠시 뒤 다시 해 주세요."],
 ] as const) {
-  test(`연결된 서비스의 확인이 ${code}로 실패하면 준비 중으로 바뀌고 에이전트 고르기가 닫힌다`, async ({
+  test(`연결된 서비스의 확인이 ${code}로 실패하면 준비 중으로 바뀌고 전문 에이전트 제안이 닫힌다`, async ({
     page,
   }) => {
     let checked = false;
@@ -194,7 +194,8 @@ for (const [code, message] of [
     });
     await page.goto(`/connections/${DEMO_ID}`);
     const badge = page.getByTestId("connection-status");
-    const chooser = page.getByTestId("connector-agent-chooser");
+    // 붙은 곳이 없는 준비된 연결이라 전문 에이전트 만들기를 권한다.
+    const chooser = page.getByTestId("specialist-agent-offer");
     await expect(badge).toHaveText("연결됨");
     await expect(chooser).toBeVisible();
     const check = page.getByRole("button", { name: "연결 다시 확인" });
