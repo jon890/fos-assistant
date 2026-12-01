@@ -1,17 +1,30 @@
 # Agent Runtime 추상화
 
-상태: 일부 구현
+상태: 구현됨
 
-Control Plane 이 Hermes 를 부르는 실행 경계를 port 로 모으고, 다른 Agent Runtime 을 붙여 비교하는 기능이다.
+Control Plane 이 Agent Runtime 을 부르는 실행 경계를 port 로 모아, Hermes 에서 다른 Agent Runtime 으로 언제든 갈아탈 수 있게 하는 기능이다.
 
 covers: `backend/src/main/java/com/bifos/assistant/runtime/`, `backend/src/main/java/com/bifos/assistant/acp/`, `backend/src/main/java/com/bifos/assistant/agent/application/AgentRuntimeSetting.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesAgentRuntime.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunEventKinds.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunOutcomes.java`
 
-실행 port 는 `runtime` 패키지의 중립 계약(`AgentRuntime`)이고 구현은 둘이다. Hermes 구현(`HermesAgentRuntime`)과 ACP 구현(`acp` 패키지, ZeroClaw 를 붙였다)이다. 실행을 부르는 곳은 `AgentRuntimes` 로 대상의 런타임 구현을 골라 부른다.
-에이전트마다 런타임을 갖고 기본은 Hermes 다. 관리자만 관리자 API 로 바꾸며, 관리자 자신이나 평가 전용 사용자가 주인인 비공개 에이전트만 바꿀 수 있다. ACP 런타임 전체는 서버 설정으로 켜고 기본은 꺼짐이다. 관리자 화면의 고르는 자리와 OpenClaw 는 아직 없다.
-ACP 구현의 계약, 2026-11-28 실측, 배포 조건은 [설계](design.md)의 「ACP 구현」 이 갖는다. 요구와 결정은 스펙 [`runtime-abstraction/spec.md`](spec.md) 가 갖는다.
+실행 port 는 `runtime` 패키지의 중립 계약(`AgentRuntime`)이고 구현은 둘이다. Hermes 구현(`HermesAgentRuntime`)과 ACP 구현(`acp` 패키지의 `AcpAgentRuntime`, 종류 값 `ACP`)이다. ACP 구현은 어느 제품에도 묶이지 않고, 어느 런타임을 띄울지는 서버 설정의 명령이 정한다. 실행을 부르는 곳은 `AgentRuntimes` 로 대상의 런타임 구현을 골라 부르고, 런타임 종류로 분기하지 않는다(설계의 「port 규약」).
+에이전트마다 런타임 칸(`agent.runtime`)을 갖고 기본은 Hermes 다. 운영 에이전트는 모두 Hermes 이고 붙여 둔 다른 런타임은 없다(스펙 DECISION25). 관리자만 관리자 API 로 바꾸며, 관리자 자신이나 평가 전용 사용자가 주인인 비공개 에이전트만 바꿀 수 있다. ACP 런타임 전체는 서버 설정으로 켜고 기본은 꺼짐이다. 관리자 화면에는 런타임을 고르는 자리를 두지 않는다(설계 DECISION20).
+ACP 구현의 계약과 배포 조건은 [설계](design.md)의 「ACP 구현」 이 갖는다. 마지막으로 구현한 변경의 요구와 결정은 스펙 [`runtime-abstraction/spec.md`](spec.md) 가 갖는다.
 지금 실행이 Hermes 로 가는 흐름은 [실행 기록과 한도](../../agent/execution/README.md)와 [Hermes 계약](../../../../hermes/docs/hermes-contract.md)이 갖는다.
 
-이 파일의 「조사」 와 「하네스 설계 원칙 비교」 는 스펙을 정하려고 읽은 것을 남긴 기록이다. 비교 결과(평가 숫자와 왕복 확인)는 구현 PR 이 이 파일에 추가한다.
+이 파일의 「조사」, 「일상생활 비서용 하네스 후보」, 「하네스 설계 원칙 비교」 는 스펙을 정하려고 읽고 잰 것을 남긴 기록이다. 2026-11-30 에 OpenClaw 와 ZeroClaw 를 붙여 비교하는 일을 그만둬(스펙 DECISION25) 비교 결과는 더하지 않는다. 갈아탈 런타임을 고를 때 이 기록에서 시작한다.
+
+## 새 런타임을 더하는 법
+
+부르는 쪽(대화 turn, 예약 작업, 위임, 실행 기록, 관리자 경로)은 고치지 않는다. 더하는 길은 런타임이 ACP 로 뜨는지에 따라 둘이다.
+
+| 런타임 | 하는 일 |
+| --- | --- |
+| ACP 로 뜬다 | 코드를 고치지 않는다. 서버 설정 `assistant.runtime.acp.runtimes.acp` 에 띄우는 명령, 작업 디렉터리, 모델과 provider, 사진 설정을 적고 `assistant.runtime.acp.enabled` 를 켠다. 칸마다 뜻은 설계의 「띄우기와 설정」 표가 갖는다. 띄우는 곳과 로그인, 끌 기능은 설계의 「띄우기와 설정」 의 배포 조건을 따른다 |
+| ACP 로 뜨지 않는다 | `RuntimeKind` 에 값 하나와 그 런타임의 `AgentRuntime` 구현 하나를 더한다. 구현은 `acp` 처럼 `runtime` 만 기대는 새 최상위 패키지에 두고 층 순서(`TopLevelPackageOrder`)에 넣는다. rule-90 처럼 그 패키지 밖이 이 구현을 기대지 않게 막는 구조 규칙을 더하고, `docs/code-rules/` 의 규칙 문서와 목록, [backend 코드 구조](../../../../backend/docs/code-architecture.md)의 패키지 표와 층 순서 설명을 함께 고친다. `AgentRuntimeContractTest` 를 상속한 계약 테스트를 통과시킨다 |
+
+어느 쪽이든 설계의 「port 규약」 대로 답하고, 규약에 없는 차이는 부르는 쪽 분기 대신 port 에 값을 더한다.
+에이전트를 그 런타임으로 바꾸는 것은 관리자 에이전트 수정 요청(`PATCH /api/v1/admin/agents/{code}`)의 런타임 칸이다. 바꾼 뒤 첫 turn 은 새 세션으로 돈다(스펙 DECISION11). 바꿀 수 있는 것은 관리자 자신과 평가 전용 사용자의 비공개 에이전트뿐이라(스펙 DECISION18), 운영 에이전트를 옮기려면 그 제한을 먼저 다시 정한다.
+후보와 실측은 아래 「열린 Agent Runtime 후보」, 「DeepSeek Harness 와 Deep Agents 실측」, 「일상생활 비서용 하네스 후보」 가 갖는다. DeepSeek Harness, Deep Agents 같은 더 낮은 수준의 구현은 필요할 때 사용자가 직접 만든다(스펙 DECISION25).
 
 ## 지금 Control Plane 이 Hermes 에 기대는 곳
 
@@ -96,8 +109,8 @@ Pydantic AI 와 Google ADK 는 이번에 읽지 못했다.
 
 ### DeepSeek Harness 와 Deep Agents 실측
 
-사용자가 2026-11-30 에 두 후보를 사전 조사하기로 정했다. 스펙의 비교 대상(DECISION3)은 그대로이고, 이 결과는 Hermes 를 바꿀지, 어느 후보를 더 붙일지 정할 때의 근거다.
-2026-11-30 에 이 Mac 에서 두 후보를 ACP 로 띄우고 ZeroClaw 와 OpenClaw 를 잰 항목([설계](design.md)의 「실측 기록」)과 같은 항목을 쟀다.
+사용자가 2026-11-30 에 두 후보를 사전 조사하기로 정했다. 이 결과는 Hermes 에서 갈아탈 런타임을 고를 때의 근거다.
+2026-11-30 에 이 Mac 에서 두 후보를 ACP 로 띄우고 2026-11-28 에 ZeroClaw 와 OpenClaw 를 잰 것과 같은 항목을 쟀다. 그 두 런타임의 표는 방향 전환으로 지웠다([설계](design.md)의 「실측 기록」).
 모델은 둘 다 ChatGPT 구독의 gpt-6.2-sol 이고 reasoning effort 는 medium 이다(스펙 DECISION12). 로그인은 둘 다 기기 코드로 했다.
 측정 도구(ACP 클라이언트, Control Plane 도구 역할의 가짜 MCP 서버, Deep Agents 를 감싼 서비스)는 저장소 밖에 두었다. 저장소 검사가 Hermes 폴더 밖의 Python 파일을 막는다(`test/repo/script-runtime.test.ts`).
 「조건부」 는 표준 그대로는 안 되고 오른쪽 칸의 방법으로만 된다는 뜻이다.
@@ -114,7 +127,7 @@ Pydantic AI 와 Google ADK 는 이번에 읽지 못했다.
 | 사진 입력 | 된다. `image` 블록으로 보낸 사진의 색을 맞혔다 | 없음 |
 | 답 흐름 | 조건부. 답 글은 낱말 단위로 흐르지 않고 메시지가 끝났을 때 `agent_message_chunk` 하나로 온다. 도구 사건(`tool_call`, `tool_call_update`)과 생각 조각은 온다 | 답이 흐르며 나타나지 않는 것을 받아들이거나 다른 런타임을 쓴다 |
 | 중지 | 된다. 답이 나오는 중에 `session/cancel` 을 보내면 28ms 뒤 `stopReason: cancelled` 로 끝나고 다음 prompt 가 돈다 | 없음 |
-| MCP | 된다. 세션마다 넘긴 HTTP MCP 서버에 `session/new` 때 붙고, 넘긴 머리말이 모든 요청에 들어갔다. 도구 호출은 권한을 묻지 않았다 | 세션 머리말로 실행을 가리킬 수 있다(설계의 「PR4 로 넘기는 것」 이 정할 몫) |
+| MCP | 된다. 세션마다 넘긴 HTTP MCP 서버에 `session/new` 때 붙고, 넘긴 머리말이 모든 요청에 들어갔다. 도구 호출은 권한을 묻지 않았다 | 세션 머리말로 실행을 가리킬 수 있다(갈아탈 런타임을 붙일 때 정할 몫) |
 | 권한 요청 | 조건부. 기본 권한(`workspace-write`)에서는 작업 디렉터리 안의 파일 쓰기와 셸 명령을 묻지 않고 했다. `read-only` 에서는 파일 쓰기를 `session/request_permission` 으로 물었고 거절하면 쓰지 않았다. 그러나 읽기만 하는 셸 명령과 작업 디렉터리 밖 파일 읽기는 묻지 않고 했다 | 스펙 REQ10 을 설정만으로 채우지 못한다. 런타임을 컨테이너 같은 OS 격리 안에서만 띄운다 |
 | 다시 이어 가기 | 된다. 프로세스를 다시 띄운 뒤 `session/resume` 하면 앞 대화를 되풀이하지 않고 다음 답이 앞 내용을 안다 | ACP 구현이 `session/load` 대신 `session/resume` 도 써야 한다 |
 | 토큰 | 조건부. `usage_update` 가 맥락에 든 토큰 수와 맥락 크기만 알리고, turn 의 입력과 출력 토큰은 없다 | 스펙 DECISION23 처럼 비워 두거나 맥락 값만 남긴다 |
@@ -142,9 +155,9 @@ Pydantic AI 와 Google ADK 는 이번에 읽지 못했다.
 
 두 후보 모두 도는 turn 에 글을 끼우는 동작은 재지 않았다. ACP 에 표준이 없다.
 
-**권장.**
+**권장.** 아래는 비교 대상을 붙이던 때(방향 전환 전)의 판단이다. 지금은 두 후보를 붙이지 않고, 갈아탈 때 사용자가 직접 만든다(스펙 DECISION25).
 Deep Agents 는 감싼 서비스 하나로 잰 항목을 모두 채웠고 호스트 파일과 셸에 닿지 않아 세 번째 비교 대상으로 붙일 만하다.
-구독 모델이 비공개 클래스에 기대는 위험을 사용자가 받아들이면 OpenClaw 1차 숫자(스펙 REQ13) 다음에 붙인다.
+구독 모델이 비공개 클래스에 기대는 위험을 사용자가 받아들이면 OpenClaw 1차 숫자(지운 스펙 REQ13) 다음에 붙인다.
 DeepSeek Harness 는 권한 설정으로 호스트 파일 읽기와 셸을 막지 못하고 답이 흐르지 않으며 검색에 DeepSeek key 가 들어, 지금 붙이지 않고 정식 버전이 나오면 같은 항목으로 다시 잰다.
 
 ### 여러 런타임이 함께 말하는 프로토콜(ACP)
@@ -212,9 +225,9 @@ ChatGPT 구독 로그인을 가족용 서비스에 쓰는 것이 약관에 맞�
 읽은 범위에서 Hermes 와 같은 종류는 OpenClaw, ZeroClaw, nanobot 이다. 셋 모두 메신저 gateway, 기억, 예약, 도구 플러그인을 갖고 자기 머신에서 돈다.
 이 종류의 하네스는 기억, 예약, 채널, 사용자 구분을 스스로 갖는다. 우리 서비스에서는 그 몫을 Control Plane 이 가지므로([Memory 접근](../../memory/memory/README.md), [예약 작업](../../proactive/schedule/README.md)) 지금 Hermes 에서 그러듯 하네스의 그 기능은 끄거나 쓰지 않고 실행 루프와 도구 호출만 쓴다.
 세 후보 모두 한 사람이나 서로 믿는 사람들이 쓰는 것을 전제로 한다. 사용자마다 격리하려면 인스턴스를 사용자마다 띄워야 한다는 점이 Hermes 의 profile 과 다르다.
-OpenClaw 와 ZeroClaw 는 ACP 로 뜨므로 스펙이 정한 ACP 구현 하나로 붙일 수 있다. 사용자는 이 둘을 첫 비교 대상으로 정했다(스펙 DECISION3).
+OpenClaw 와 ZeroClaw 는 ACP 로 뜨므로 스펙이 정한 ACP 구현 하나로 붙일 수 있다. 사용자는 이 둘을 첫 비교 대상으로 정했다가(스펙 DECISION3) 2026-11-30 에 붙이지 않기로 바꿨다(스펙 DECISION25).
 
-OpenClaw 의 ACP 다리 문서가 적은 한계는 설계에서 먼저 확인해야 한다.
+OpenClaw 의 ACP 다리 문서가 적은 한계는 이랬다(2026-11-21 기록).
 
 - 세션을 만들 때 넘기는 MCP 서버를 받지 않는다. Control Plane 도구는 Gateway 나 에이전트 설정에 미리 적어야 한다. 사용자마다 Gateway 를 따로 띄우므로 사용자는 설정으로 정해지지만, 어느 실행이 불렀는지는 다른 방법으로 알려야 한다
 - 모델을 ACP 로 고르지 못한다. 에이전트 설정이 정한다
@@ -226,7 +239,7 @@ OpenClaw 의 ACP 다리 문서가 적은 한계는 설계에서 먼저 확인해
 
 사용자 요청(2026-11-21)은 「다른 하네스는 어떤 원칙으로 개발했는지, 일상생활 비서에 더 맞는 하네스인지」 다.
 2026-11-21 에 각 제품의 공식 문서를 읽은 것이고 직접 돌려 보지 않았다. 「확인 못 함」 은 읽은 범위에 없었다는 뜻이다.
-답 품질은 이 글로 정하지 않는다. 같은 평가 세트를 런타임마다 돌린 숫자로 본다(스펙의 REQ13, REQ17).
+답 품질은 이 글로 정하지 않는다. 갈아탈 런타임을 붙이면 같은 평가 묶음을 런타임마다 돌린 숫자로 본다.
 
 ### 비교 대상: Hermes, OpenClaw, ZeroClaw
 
