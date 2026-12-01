@@ -9,6 +9,7 @@ type Use = {
   memoryId: number;
   title: string;
   scope: "USER" | "GROUP";
+  toolCallIds?: string[];
 };
 
 /**
@@ -52,6 +53,86 @@ async function withActivity(page: Page, conversationId: string) {
   );
 }
 
+/** 도구 사건 한 쌍이다. 실제 응답처럼 호출 id 를 단다. */
+function toolCall(
+  sequence: number,
+  toolName: string,
+  toolCallId: string,
+  completed: Record<string, unknown> = {},
+) {
+  const base = {
+    toolName,
+    subagentName: null,
+    hermesSessionId: null,
+    detail: null,
+    model: null,
+    inputTokens: null,
+    outputTokens: null,
+    occurredAt: "2026-12-01T00:00:01Z",
+    toolCallId,
+  };
+  return [
+    {
+      ...base,
+      sequence,
+      eventType: "TOOL_STARTED",
+      durationMs: null,
+      failed: null,
+    },
+    {
+      ...base,
+      sequence: sequence + 1,
+      eventType: "TOOL_COMPLETED",
+      durationMs: 300,
+      failed: false,
+      ...completed,
+    },
+  ];
+}
+
+/**
+ * 답의 실행 트리다. 기억을 두 번 읽고(`call-1`, `call-2`), 중계 도구로 플러그인 도구 하나를 부른다.
+ */
+async function withTree(page: Page, executionId: number) {
+  await page.route(`**/api/usage/executions/${executionId}/tree`, (route) =>
+    route.fulfill({
+      json: {
+        truncated: false,
+        root: {
+          truncated: false,
+          executionId,
+          agentCode: null,
+          agentName: "기본",
+          status: "SUCCEEDED",
+          model: null,
+          inputTokens: null,
+          outputTokens: null,
+          estimatedCostMicros: null,
+          latencyMs: null,
+          startedAt: "2026-12-01T00:00:00Z",
+          events: [
+            ...toolCall(1, "mcp__fos_assistant__memory_read", "call-1"),
+            ...toolCall(3, "mcp__fos_assistant__memory_read", "call-2"),
+            ...toolCall(5, "tool_call", "call-3", {
+              calledToolName: "mcp__mail__read_message",
+              connector: { service: "메일", title: "메일 읽기" },
+            }),
+          ],
+          children: [],
+        },
+      },
+    }),
+  );
+}
+
+/** 작업 과정의 기억 줄이다. 순서대로 `call-1`, `call-2` 를 읽은 줄이다. */
+function memoryLine(page: Page, index: number) {
+  return page
+    .getByTestId("activity-item")
+    .filter({ hasText: "기억을 떠올렸어요" })
+    .nth(index);
+}
+
 /** 대화 단위 SSE 를 사건 없이 붙잡아 둔다. */
 async function holdEvents(page: Page, conversationId: string) {
   await page.route(
@@ -70,6 +151,7 @@ async function emptyCaptures(page: Page, conversationId: string) {
   );
 }
 
+/** 첫 기억 줄이 「딸 이름」 을, 둘째 줄이 나머지 둘을 읽었다. */
 function threeUses(executionId: number): Use[] {
   return [
     {
@@ -77,37 +159,21 @@ function threeUses(executionId: number): Use[] {
       memoryId: 12,
       title: "딸 이름",
       scope: "USER",
+      toolCallIds: ["call-1"],
     },
     {
       executionId,
       memoryId: 40,
       title: "우리 집 규칙",
       scope: "GROUP",
+      toolCallIds: ["call-2"],
     },
     {
       executionId,
       memoryId: 77,
       title: "경력 요약",
       scope: "USER",
-    },
-  ];
-}
-
-/** 세 줄 뒤에 두 줄을 더한다. */
-function fiveUses(executionId: number): Use[] {
-  return [
-    ...threeUses(executionId),
-    {
-      executionId,
-      memoryId: 91,
-      title: "자동차 관리",
-      scope: "USER",
-    },
-    {
-      executionId,
-      memoryId: 92,
-      title: "타이어 교체",
-      scope: "USER",
+      toolCallIds: ["call-2"],
     },
   ];
 }
@@ -122,7 +188,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("참고한 기억은 답 아래에 보이지 않고 작업 과정을 펼치면 제목과 링크가 보인다", async ({
+test("읽은 기억은 답 아래에 따로 나열하지 않고 작업 과정의 기억 줄 아래에 보인다", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(
@@ -131,13 +197,13 @@ test("참고한 기억은 답 아래에 보이지 않고 작업 과정을 펼치
   );
   await holdEvents(page, conversationId);
   await withActivity(page, conversationId);
+  await withTree(page, executionId);
   await emptyCaptures(page, conversationId);
   await page.route(
     `**/api/chat/conversations/${conversationId}/memory-uses`,
-    (route: Route) => route.fulfill({ json: fiveUses(executionId) }),
+    (route: Route) => route.fulfill({ json: threeUses(executionId) }),
   );
   await page.goto(`/chat/${conversationId}`);
-
   const block = page.getByTestId("activity-block");
   await expect(block).toBeVisible();
   // 답 아래의 접힌 단추는 없고, 접힌 머리 줄에도 개수가 붙지 않는다
@@ -145,27 +211,30 @@ test("참고한 기억은 답 아래에 보이지 않고 작업 과정을 펼치
   await expect(block.getByTestId("activity-toggle")).not.toContainText(
     "참고한 기억",
   );
-  await expect(page.getByTestId("activity-memory-uses")).not.toBeVisible();
 
   await block.getByTestId("activity-toggle").click();
 
-  await expect(page.getByTestId("activity-memory-uses")).toBeVisible();
-  const items = page.getByTestId("activity-memory-use");
-  await expect(items).toHaveCount(5);
-  await expect(items.nth(0)).toContainText("딸 이름");
-  await expect(items.nth(1)).toContainText("우리 집 규칙");
-  await expect(items.nth(1)).toContainText("그룹");
-  await expect(items.nth(2)).toContainText("경력 요약");
-  await expect(items.nth(3)).toContainText("자동차 관리");
-  await expect(items.nth(4)).toContainText("타이어 교체");
-  await expect(items.nth(0)).not.toContainText("그룹");
-  const link = page
-    .getByTestId("activity-memory-uses")
-    .getByRole("link", { name: "기억 화면에서 고치기" });
-  await expect(link).toHaveAttribute("href", "/memory");
+  const first = memoryLine(page, 0).getByTestId("activity-memory-use");
+  await expect(first).toHaveCount(1);
+  await expect(first).toContainText("딸 이름");
+  await expect(first).not.toContainText("그룹");
+  const second = memoryLine(page, 1).getByTestId("activity-memory-use");
+  await expect(second).toHaveCount(2);
+  await expect(second.nth(0)).toContainText("우리 집 규칙");
+  await expect(second.nth(0)).toContainText("그룹");
+  await expect(second.nth(1)).toContainText("경력 요약");
+  // 따로 모은 「참고한 기억」 절은 없다
+  await expect(block).not.toContainText("참고한 기억");
+  // 중계 도구 줄은 「찾은 도구」 대신 플러그인 이름을 보인다
+  await expect(block.getByTestId("activity-scroll")).toContainText(
+    "메일 · 메일 읽기",
+  );
+  await expect(block.getByTestId("activity-scroll")).not.toContainText(
+    "찾은 도구를 썼어요",
+  );
 });
 
-test("다른 실행의 줄만 있으면 작업 과정 안에 참고한 기억이 없다", async ({
+test("다른 실행의 줄만 있으면 기억 줄에 제목이 붙지 않는다", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(
@@ -174,6 +243,7 @@ test("다른 실행의 줄만 있으면 작업 과정 안에 참고한 기억이
   );
   await holdEvents(page, conversationId);
   await withActivity(page, conversationId);
+  await withTree(page, executionId);
   await emptyCaptures(page, conversationId);
   let served = 0;
   await page.route(
@@ -187,18 +257,21 @@ test("다른 실행의 줄만 있으면 작업 과정 안에 참고한 기억이
 
   await waitForConversation(page, "참고 기억 검사 다른 실행");
   await expect.poll(() => served).toBeGreaterThan(0);
+  await page.getByTestId("activity-toggle").click();
+  await expect(memoryLine(page, 1)).toBeVisible();
   await expect(page.getByTestId("activity-memory-uses")).toHaveCount(0);
 });
 
-test("참고한 기억을 읽지 못해도 대화가 보이고 참고한 기억 절은 없다", async ({
+test("읽은 기억 목록을 읽지 못해도 대화가 보이고 기억 줄에 제목이 없다", async ({
   page,
 }) => {
-  const { conversationId } = await createConversation(
+  const { conversationId, executionId } = await createConversation(
     page,
     "참고 기억 검사 실패",
   );
   await holdEvents(page, conversationId);
   await withActivity(page, conversationId);
+  await withTree(page, executionId);
   await emptyCaptures(page, conversationId);
   let served = 0;
   await page.route(
@@ -215,10 +288,12 @@ test("참고한 기억을 읽지 못해도 대화가 보이고 참고한 기억 
 
   await waitForConversation(page, "참고 기억 검사 실패");
   await expect.poll(() => served).toBeGreaterThan(0);
+  await page.getByTestId("activity-toggle").click();
+  await expect(memoryLine(page, 1)).toBeVisible();
   await expect(page.getByTestId("activity-memory-uses")).toHaveCount(0);
 });
 
-test("기억했어요 줄에서 되돌리면 참고한 기억을 다시 읽는다", async ({
+test("기억했어요 줄에서 되돌리면 읽은 기억 목록을 다시 읽는다", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(
@@ -227,6 +302,7 @@ test("기억했어요 줄에서 되돌리면 참고한 기억을 다시 읽는�
   );
   await holdEvents(page, conversationId);
   await withActivity(page, conversationId);
+  await withTree(page, executionId);
   const state = {
     captures: [
       {
@@ -279,6 +355,7 @@ test("제목은 글자 그대로 보인다", async ({ page }) => {
   );
   await holdEvents(page, conversationId);
   await withActivity(page, conversationId);
+  await withTree(page, executionId);
   await emptyCaptures(page, conversationId);
   await page.route(
     `**/api/chat/conversations/${conversationId}/memory-uses`,
@@ -303,7 +380,7 @@ test("제목은 글자 그대로 보인다", async ({ page }) => {
   await expect(item.locator("b")).toHaveCount(0);
 });
 
-test("참고한 기억의 틀림 단추는 그 답과 기억을 보내고 고치는 길을 보인다", async ({
+test("기억 줄의 틀림 단추는 그 답과 기억을 보내고 고치는 길을 보인다", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(
@@ -312,6 +389,7 @@ test("참고한 기억의 틀림 단추는 그 답과 기억을 보내고 고치
   );
   await holdEvents(page, conversationId);
   await withActivity(page, conversationId);
+  await withTree(page, executionId);
   await emptyCaptures(page, conversationId);
   await page.route(
     `**/api/chat/conversations/${conversationId}/memory-uses`,

@@ -37,7 +37,7 @@ afterEach(() => {
   forgetLeftTabs();
 });
 
-const TAB = { pollMs: 1, optionWaitMs: 30 };
+const TAB = { pollMs: 1, optionWaitMs: 30, apiWaitMs: 30 };
 const FAST = { work: workInTab, tab: TAB, stepMs: 1, waitMs: 150 };
 
 async function call(

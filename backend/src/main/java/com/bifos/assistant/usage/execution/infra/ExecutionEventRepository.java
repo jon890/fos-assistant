@@ -140,7 +140,7 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
      *
      * <p>엔티티를 읽어 통째로 저장하면 그 사이 대화 삭제가 비운 {@code detail} 을 다시 쓴다. 걸린 시간은 비었을 때만 채우고, 오류 두 칸은
      * 실패 표시가 참인 줄에만 쓴다. 도구 이름이 다르면 바꾸지 않는다. Tool Search 의 {@code tool_call} 은 사건이 다리 이름을 보내므로
-     * 이름을 보지 않는다(docs/features/agent/run-trace/design.md 「짝짓기 장부」).
+     * 이름을 보지 않고, 실제로 부른 도구 이름을 {@code calledToolName} 에 적는다(docs/features/agent/run-trace/design.md 「짝짓기 장부」).
      *
      * <p>트랜잭션은 {@code ToolTraceRows} 가 연다.
      *
@@ -152,13 +152,16 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
                set ev.durationMs = coalesce(ev.durationMs, :durationMs),
                    ev.errorType = case when ev.failed = true then coalesce(:errorType, ev.errorType) else ev.errorType end,
                    ev.errorSummary = case when ev.failed = true then coalesce(:errorSummary, ev.errorSummary)
-                                     else ev.errorSummary end
+                                     else ev.errorSummary end,
+                   ev.calledToolName = case when ev.toolName = 'tool_call' then coalesce(:calledToolName, ev.calledToolName)
+                                       else ev.calledToolName end
              where ev.id = :id and ev.eventType = 'TOOL_COMPLETED'
                and (:toolName is null or ev.toolName is null or ev.toolName = :toolName or ev.toolName = 'tool_call')
             """)
     int recordToolTrace(
         @Param("id") Long id,
         @Param("toolName") String toolName,
+        @Param("calledToolName") String calledToolName,
         @Param("durationMs") Long durationMs,
         @Param("errorType") String errorType,
         @Param("errorSummary") String errorSummary);

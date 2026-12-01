@@ -16,7 +16,7 @@ import { AdminShell } from "./admin-shell";
 import { ChatChromeProvider, type ChatPurpose } from "./chat-chrome";
 import { ConversationsProvider } from "./conversations-provider";
 import { MobileTopBar } from "./mobile-top-bar";
-import { NavStatus } from "./nav-pending";
+import { NavPendingBody, NavStatus } from "./nav-pending";
 import { hidesTabBar, placeOf } from "./place-of";
 import { PlaceNav } from "./places";
 import { shellRoleState } from "./role-state";
@@ -129,12 +129,14 @@ function ShellBody({
                   onActionSlot={setActionSlot}
                 />
                 {/* 서버의 첫 그림에는 아직 동작이 붙지 않았다. 폭을 읽은 뒤 준비 상태를 낭독기에도 알린다. */}
-                <main
-                  aria-busy={wide === null}
-                  className="mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4 py-5"
-                >
-                  <ScreenTransition>{children}</ScreenTransition>
-                </main>
+                <NavPendingBody>
+                  <main
+                    aria-busy={wide === null}
+                    className="mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4 py-5"
+                  >
+                    <ScreenTransition>{children}</ScreenTransition>
+                  </main>
+                </NavPendingBody>
               </>
             )}
             <PlaceNav

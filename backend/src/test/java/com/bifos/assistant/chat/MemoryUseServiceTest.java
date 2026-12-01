@@ -212,6 +212,26 @@ class MemoryUseServiceTest {
 
 
     @Test
+    @DisplayName("읽은 호출의 도구 호출 id 를 읽은 순서로 함께 내고, 다른 사용자의 항목은 호출 id 가 있어도 제목째 빠진다")
+    void carriesToolCallIdsAndNeverLeaksForeignTitles() {
+        Memory fact = memory(dad, MemoryScope.USER, "딸 이름", "딸 이름은 하나다", MemoryRetrieval.SEARCH);
+        Memory foreign = memory(kid, MemoryScope.USER, "아이 비밀", "아이 본문", MemoryRetrieval.SEARCH);
+        Memory legacy = memory(dad, MemoryScope.USER, "옛 기록", "옛 본문", MemoryRetrieval.SEARCH);
+        AgentExecution run = answeredRun(conversation, true);
+        read(run, 0, fact, "call-1");
+        read(run, 1, foreign, "call-2");
+        read(run, 2, fact, "call-3");
+        source(run, 3, "MEMORY_READ", legacy, "INLINE");
+
+        assertThat(service.usesOf(dad, conversation.id()))
+            .extracting(MemoryUse::memoryId, MemoryUse::title, MemoryUse::toolCallIds)
+            .containsExactly(
+                tuple(fact.id(), "딸 이름", List.of("call-1", "call-3")),
+                tuple(legacy.id(), "옛 기록", List.of()));
+    }
+
+
+    @Test
     @DisplayName("MEMORY_READ 이지만 body_mode 가 INLINE 이 아닌 줄과 memory: 가 아닌 ref 는 건너뛴다")
     void skipsReadRowsThatAreNotInlineOrNotMemoryRefs() {
         Memory read = memory(dad, MemoryScope.USER, "읽은 항목", "읽은 본문", MemoryRetrieval.SEARCH);
@@ -330,6 +350,13 @@ class MemoryUseServiceTest {
 
     private void source(AgentExecution run, int position, String source, Memory memory, String bodyMode) {
         sourceRef(run, position, source, "memory:" + memory.id(), bodyMode);
+    }
+
+
+    /** memory_read 처리가 남기는 줄처럼 도구 호출 id 를 단 줄이다. */
+    private void read(AgentExecution run, int position, Memory memory, String toolCallId) {
+        contextSources.save(ExecutionContextSource.read(
+            run.id(), position, "MEMORY_READ", "memory:" + memory.id(), "INLINE", "UNKNOWN", toolCallId));
     }
 
 

@@ -158,7 +158,8 @@ export async function fillCheckout(
       cdpUrl,
       input.url,
       (page) => fillOnPage(cdpUrl, page, input, claim, deps, trace),
-      resume ? { ...deps.tab, tab: resume.tab } : deps.tab,
+      // 「구매하기」 뒤 층과 주문서는 넓은 화면에서 재지 않았다. 채우기 탭은 화면 크기를 걸지 않고 지금 동작을 지킨다.
+      { ...deps.tab, ...(resume ? { tab: resume.tab } : {}), wide: false },
     );
   } catch (error) {
     trace.end("failed", error);

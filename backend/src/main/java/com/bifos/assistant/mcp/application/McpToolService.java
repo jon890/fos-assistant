@@ -133,9 +133,9 @@ public class McpToolService {
                 user, memories.accessOf(caller.originExecution().agentId()), id);
             String content = memories.contentOf(memory);
             log.info("memory read userId={} memoryId={} executionId={}", user.id(), id, caller.executionId());
-            // 본문을 낸 호출만 남긴다. 「참고한 기억」 이 이 줄을 읽는다
-            contextSourceWriter.append(
-                caller.executionId(), new ContextSourceRef("MEMORY_READ", "memory:" + id, "INLINE", "UNKNOWN"));
+            // 본문을 낸 호출만 도구 호출 id 와 함께 남긴다. 작업 과정의 「기억을 떠올렸어요」 줄이 이 줄로 제목을 붙인다
+            ContextSourceRef read = new ContextSourceRef("MEMORY_READ", "memory:" + id, "INLINE", "UNKNOWN");
+            contextSourceWriter.append(caller.executionId(), read, caller.context().toolCallId());
             return success(content);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.MEMORY_NOT_FOUND) {
