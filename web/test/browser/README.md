@@ -35,6 +35,14 @@ CI shard마다 웹 서버, Control Plane, H2 DB와 임시 파일을 따로 만�
   짧은 움직임은 끝난 뒤 계산값을 읽지 않고 시작 사건을 기록해 검증한다.
   색 전환은 움직임 줄이기에서도 남을 수 있으므로 모드를 바꾼 뒤 최종 CSS 토큰 색까지 기다린다.
 
+## 서버 없는 spec
+
+`page.setContent` 나 `about:blank` 위에서만 도는 spec 은 서버가 필요 없다. `pnpm test:browser:pure` 가 웹 빌드와 Control Plane 없이 몇 초에 돌리고, PR CI 의 `browser-pure` job 이 라벨 없이 돌린다.
+
+- 목록은 [`playwright.pure.config.ts`](playwright.pure.config.ts) 의 `PURE_SPECS` 가 갖는다. 새 spec 이 기준에 맞으면 그 배열에 파일 이름을 더한다.
+- 기준: `fixtures.ts` 와 `helpers.ts` 가 아니라 `@playwright/test` 를 직접 가져오고, 상대 주소 이동, `page.request`, 웹이나 Control Plane 으로 가는 요청이 없다. 그 설정에는 baseURL 이 없어 상대 주소로 이동하면 실패한다.
+- 목록의 spec 은 전체 설정의 shard 에서도 함께 돈다.
+
 ## 반복 실행
 
 CI 가 어느 spec 을 몇 번 반복하는지는 `scripts/ci/browser-stability.mjs` 가 정한다.
