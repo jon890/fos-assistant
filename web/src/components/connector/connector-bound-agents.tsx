@@ -1,19 +1,11 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { bindingStateLabel, type BoundAgent } from "@/lib/connection";
 
 /**
- * 이 연결을 붙인 에이전트 목록이다. 떼기는 에이전트 화면에서 한다.
- * `onChoose` 가 있으면 에이전트 고르기 영역을 다시 여는 단추를 둔다.
+ * 이 연결을 붙인 에이전트 목록이다. 붙이기와 떼기는 에이전트 화면에서 한다. 연결을 마치면 전문 에이전트가 저절로 붙는다.
  */
-export function BoundAgents({
-  bindings,
-  onChoose,
-}: {
-  bindings: BoundAgent[];
-  onChoose: (() => void) | null;
-}) {
+export function BoundAgents({ bindings }: { bindings: BoundAgent[] }) {
   return (
     <section className="space-y-2" data-testid="connection-bindings">
       <h2 className="text-sm font-semibold">붙인 에이전트</h2>
@@ -47,13 +39,6 @@ export function BoundAgents({
           ))}
         </ul>
       )}
-      {onChoose ? (
-        <Button size="sm" variant="outline" onClick={onChoose}>
-          {bindings.length === 0
-            ? "쓸 에이전트 고르기"
-            : "다른 에이전트에도 붙이기"}
-        </Button>
-      ) : null}
     </section>
   );
 }

@@ -12,14 +12,16 @@ import {
 import { SpecialistAgentForm } from "./specialist-agent-form";
 
 /**
- * 연결을 처음 마친 화면의 제안이다(docs/features/agent-team/spec.md 의 REQ5).
- * 받으면 같은 자리에서 만들기 화면을 열고, 거절하면 부르는 쪽이 지금의 에이전트 고르기를 연다.
+ * 준비된 연결에 그 서비스를 쓰는 전문 에이전트가 없을 때의 제안이다(docs/features/connector.md 의 「연결 뒤 전문 에이전트에 붙이기」).
+ * 붙은 곳이 없거나 기본 비서에만 붙은 배포 전 연결이 여기 온다. 받으면 같은 자리에서 만들기 화면을 열고, 「나중에」 는 닫는다.
  */
 export function SpecialistAgentOffer({
   connectorId,
   title,
   bindings,
-  onDecline,
+  detachFrom,
+  singleBinding,
+  justConnected,
   onCreated,
   onClose,
 }: {
@@ -27,8 +29,11 @@ export function SpecialistAgentOffer({
   title: string;
   /** 그 연결이 붙은 에이전트들이다. 외부 서비스 연결 화면이 반영을 기다리며 다시 읽은 상태다. */
   bindings: readonly BoundAgent[];
-  /** 「고른 에이전트에 붙이기」 를 눌렀다. */
-  onDecline(): void;
+  /** 만들 때 뗄 수 있는 곳이다. 기본 비서에만 붙은 배포 전 연결이면 그 기본 비서다. */
+  detachFrom: readonly BoundAgent[];
+  singleBinding: boolean;
+  /** 방금 연결을 마쳤다. 제목이 달라진다. */
+  justConnected: boolean;
   /** 만들었다. 외부 서비스 연결 화면이 붙인 에이전트 목록을 다시 읽는다. */
   onCreated(): void;
   onClose(): void;
@@ -57,7 +62,9 @@ export function SpecialistAgentOffer({
           ? "전문 에이전트를 만들었어요"
           : step === "form"
             ? "전문 에이전트 만들기"
-            : `${title} 연결이 끝났어요`}
+            : justConnected
+              ? `${title} 연결이 끝났어요`
+              : "이 서비스를 맡은 전문 에이전트가 없어요"}
       </h2>
       {created ? (
         <div className="mt-3 space-y-3">
@@ -87,10 +94,10 @@ export function SpecialistAgentOffer({
           <SpecialistAgentForm
             connectorId={connectorId}
             title={title}
-            bindings={[]}
-            singleBinding={false}
-            cancelLabel="고른 에이전트에 붙이기"
-            onCancel={onDecline}
+            bindings={[...detachFrom]}
+            singleBinding={singleBinding}
+            cancelLabel="나중에"
+            onCancel={onClose}
             onCreated={(result) => {
               setCreated(result);
               onCreated();
@@ -105,8 +112,8 @@ export function SpecialistAgentOffer({
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button onClick={() => setStep("form")}>만들기</Button>
-            <Button variant="outline" onClick={onDecline}>
-              고른 에이전트에 붙이기
+            <Button variant="outline" onClick={onClose}>
+              나중에
             </Button>
           </div>
         </>

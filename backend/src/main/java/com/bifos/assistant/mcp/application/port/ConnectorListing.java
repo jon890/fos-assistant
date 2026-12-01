@@ -15,7 +15,7 @@ public interface ConnectorListing {
      * 요청자가 연결할 수 있는 플러그인마다 {@code id}, {@code title}, {@code connected}, {@code thisAgent}({@code none}, {@code ready},
      * {@code pending}), {@code link} 를 담은 항목이다.
      *
-     * @param agentId 도구를 부른 실행의 에이전트 번호. 붙은 상태와 링크의 {@code ?agent=} 를 정한다. 없으면 null 이다
+     * @param agentId 도구를 부른 실행의 에이전트 번호. 붙은 상태를 정한다. 없으면 null 이다
      */
     List<Map<String, Object>> list(CurrentUser user, Long agentId);
 }
