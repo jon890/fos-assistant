@@ -1,12 +1,14 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.PageActResult;
+import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
+import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
@@ -76,6 +78,84 @@ public class BrowserPageActs {
             PageActResult result = run(userId, browser, page.get(), new Approved(screen, steps, stop), readable);
             browsers.touch(userId);
             return result;
+        }
+    }
+
+
+    /**
+     * 쓰기가 아닌 누르기({@code free_click}) 하나를 카드 없이 한다(「두 번째 PR 쓰기 판정과 승인 없는 동작」). 그 탭을 읽어 요소가
+     * {@code free_click} 일 때만 탭을 쥐고, 링크면 요소를 누르지 않고 그 목적지로 {@code Page.navigate} 한다. 페이지의 클릭 처리가 돌지 않아 같은
+     * 주소를 새 탭으로 여는 것과 같은 GET 하나다. 펼치기 단추와 {@code summary} 는 요소를 누르되, 식이 같은 호출 안에서 종류, 이름,
+     * {@code free_click} 을 다시 본다. 스위치는 부르는 쪽이 본다.
+     *
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * @throws IllegalStateException CDP 에 닿지 못했거나 식이 실패했다
+     */
+    public PageClick click(Long userId, String tabId, String ref) {
+        if (holds.held(userId)) {
+            throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
+        }
+        Optional<RunningBrowser> running = tabs.running(userId);
+        if (running.isEmpty()) {
+            return new PageClick(PageClick.Status.BROWSER_STOPPED, "");
+        }
+        RunningBrowser browser = running.get();
+        try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
+            List<CdpTarget> pages = targets.list(browser.cdp());
+            Set<String> blocked = tabs.blocked(userId, browser, pages);
+            Optional<CdpTarget> page = pages.stream().filter(each -> each.id().equals(tabId) && !blocked.contains(each.id())).findFirst();
+            if (page.isEmpty()) {
+                return new PageClick(PageClick.Status.UNKNOWN_TAB, "");
+            }
+            String site = BlockedSites.host(page.get().url());
+            Predicate<String> readable = tabs.readable(userId);
+            if (!readable.test(page.get().url())) {
+                return new PageClick(PageClick.Status.BLOCKED_SITE, site);
+            }
+            PageClick.Status status;
+            try (CdpConnection connection = connector.connect(browser.cdp(), page.get().id(), event -> {
+            }, () -> {
+            })) {
+                status = clickOn(connection, browser, page.get(), ref, readable);
+            } catch (CompletionException ex) {
+                throw new IllegalStateException("page click failed", ex);
+            }
+            browsers.touch(userId);
+            return new PageClick(status, site);
+        }
+    }
+
+
+    private PageClick.Status clickOn(CdpConnection connection, RunningBrowser browser, CdpTarget page, String ref, Predicate<String> readable) {
+        long context = BrowserTabControl.isolatedContext(connection);
+        PageRead read = BrowserTabControl.readOn(connection, context, page.url(), readable);
+        if (read.status() != PageReadStatus.OK) {
+            return PageClick.Status.PAGE_CHANGED;
+        }
+        Optional<Map<String, Object>> element = read.element(ref);
+        if (element.isEmpty()) {
+            return PageClick.Status.UNKNOWN_ELEMENT;
+        }
+        if (Boolean.TRUE.equals(element.get().get("human_only"))) {
+            return PageClick.Status.HUMAN_ONLY;
+        }
+        if (!Boolean.TRUE.equals(element.get().get("free_click"))) {
+            return PageClick.Status.NEEDS_APPROVAL;
+        }
+        try (BrowserUsageHandle held = agentTabs.hold(browser.browser().id(), page.id())) {
+            Object href = element.get().get(PageRead.HREF);
+            if ("link".equals(element.get().get("kind"))) {
+                // 링크는 누르지 않는다. 목적지도 읽기와 같은 판정(공개 웹 주소, 막는 사이트)을 다시 지난다
+                if (!(href instanceof String target) || !readable.test(target)) {
+                    return PageClick.Status.BLOCKED_SITE;
+                }
+                connection.send("Page.navigate", Map.of("url", target)).join();
+                return PageClick.Status.CLICKED;
+            }
+            String expression = PageReadScript.command(ref, "click", String.valueOf(element.get().get("kind")),
+                String.valueOf(element.get().get("label")), Map.of("free", true));
+            boolean ok = BrowserTabControl.evaluate(connection, context, expression).path("result").path("value").path("ok").asBoolean(false);
+            return ok ? PageClick.Status.CLICKED : PageClick.Status.PAGE_CHANGED;
         }
     }
 

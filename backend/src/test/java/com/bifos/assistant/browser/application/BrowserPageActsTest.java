@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
+import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
@@ -329,6 +330,56 @@ class BrowserPageActsTest {
         cdp.pages.add(new CdpTarget("BANK", "은행", "https://obank.kbstar.com/"));
         assertThat(acts.act(OWNER, "BANK", "s", List.of(PageStep.click("e2")), false).status()).isEqualTo(PageActStatus.BLOCKED_SITE);
         assertThat(cdp.attached).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("쓰기가 아닌 링크는 요소를 누르지 않고 그 주소로 탭만 옮기고, 펼치기 단추는 free_click 을 다시 보는 식으로 누른다")
+    void clicksFreeLinkByNavigating() {
+        readValue = read("""
+            [{"ref":"e1","kind":"link","label":"다음 쪽","href":"https://booking.example.com/apply?page=2","free_click":true},
+            {"ref":"e2","kind":"button","label":"더 보기","free_click":true}]""");
+
+        assertThat(acts.click(OWNER, "T1", "e1")).isEqualTo(new PageClick(PageClick.Status.CLICKED, "booking.example.com"));
+        assertThat(cdp.sent("Page.navigate")).singleElement()
+            .satisfies(sent -> assertThat(sent.params()).containsEntry("url", "https://booking.example.com/apply?page=2"));
+        assertThat(commands()).isEmpty();
+        assertThat(heldDuring).isTrue();
+        assertThat(agentTabs.held(11L, "T1")).isFalse();
+
+        assertThat(acts.click(OWNER, "T1", "e2").status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(commands()).singleElement().asString().contains("\"ref\":\"e2\"", "\"op\":\"click\"", "\"free\":true");
+    }
+
+
+    @Test
+    @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 막는 사이트로 가는 링크는 누르지도 옮기지도 않고 탭도 쥐지 않는다")
+    void refusesWriteClicks() {
+        readValue = read("""
+            [{"ref":"e1","kind":"button","label":"다음"},
+            {"ref":"e2","kind":"button","label":"보내기","human_only":true,"reason":"publish","free_click":true},
+            {"ref":"e3","kind":"link","label":"은행","href":"https://obank.kbstar.com/","free_click":true},
+            {"ref":"e4","kind":"input","label":"동의","toggle":true,"checked":false,"free_click":true}]""");
+
+        assertThat(acts.click(OWNER, "T1", "e1").status()).isEqualTo(PageClick.Status.NEEDS_APPROVAL);
+        assertThat(acts.click(OWNER, "T1", "e2").status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
+        assertThat(acts.click(OWNER, "T1", "e3").status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
+        assertThat(acts.click(OWNER, "T1", "e4").status()).isEqualTo(PageClick.Status.NEEDS_APPROVAL);
+        assertThat(acts.click(OWNER, "T1", "e9").status()).isEqualTo(PageClick.Status.UNKNOWN_ELEMENT);
+        assertThat(acts.click(OWNER, "NOPE", "e1").status()).isEqualTo(PageClick.Status.UNKNOWN_TAB);
+        assertThat(cdp.sent("Page.navigate")).isEmpty();
+        assertThat(commands()).isEmpty();
+        assertThat(heldDuring).isFalse();
+
+        when(holds.held(OWNER)).thenReturn(true);
+        assertThatThrownBy(() -> acts.click(OWNER, "T1", "e1"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
+    }
+
+
+    private List<String> commands() {
+        return cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression")))
+            .filter(expression -> expression.contains("\"op\":")).toList();
     }
 
 

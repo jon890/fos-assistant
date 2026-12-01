@@ -31,11 +31,12 @@ public class McpBrowserTabCalls {
     static final String READ = McpBrowserTabTools.READ;
     static final String ACT = McpBrowserTabTools.ACT;
     static final String SCREENSHOT = McpBrowserTabTools.SCREENSHOT;
+    static final String CLICK = McpBrowserTabTools.CLICK;
     /**
-     * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록, 읽기, 사진은 화면을 바꾸지 않고 닫기, 열기, 화면 조작은 카드만 띄운다
-     * (ADR-20261128 / agent-browser).
+     * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록, 읽기, 사진은 화면을 바꾸지 않고, 열기, 닫기, 쓰기가 아닌 누르기는 승인
+     * 없이 하며 화면 조작은 카드만 띄운다(ADR-20261128 / agent-browser, ADR-20261201 / browser-write-approval). 살펴보기는 꺼진 브라우저를 켜지 않는다.
      */
-    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT, SCREENSHOT);
+    static final Set<String> NAMES = Set.of(TABS, READ, CLOSE, OPEN, ACT, SCREENSHOT, CLICK);
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final int MAX_TAB_ID = 64;
     private final McpBrowserTabTools tools;
@@ -66,6 +67,17 @@ public class McpBrowserTabCalls {
 
     Map<String, Object> screenshot(McpCaller caller, JsonNode id, JsonNode arguments) {
         return tabId(arguments).map(tab -> response(id, tools.screenshot(caller, tab))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    Map<String, Object> click(McpCaller caller, JsonNode id, JsonNode arguments) {
+        JsonNode tabValue = arguments.get("tab_id");
+        String ref = arguments.path("ref").asString("");
+        if (arguments.size() != 2 || tabValue == null || !tabValue.isString() || tabValue.asString().isBlank()
+            || tabValue.asString().length() > MAX_TAB_ID || !REF.matcher(ref).matches()) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        return response(id, tools.click(caller, tabValue.asString().strip(), ref));
     }
 
 

@@ -38,7 +38,7 @@ public final class WithheldToolContent {
      * REQ8). 도구 줄에는 서버가 적은 사이트 이름만 남는다({@code BrowserToolSites}).
      */
     public static final List<String> BROWSER_TOOLS = List.of("browser_tabs", "browser_page_read", "browser_tab_close", "browser_tab_open",
-        "browser_page_act", "browser_page_screenshot");
+        "browser_page_act", "browser_page_screenshot", "browser_page_click");
 
 
     /** 「내 브라우저」 탭 도구인가. */

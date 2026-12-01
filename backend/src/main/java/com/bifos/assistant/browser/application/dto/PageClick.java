@@ -1,0 +1,26 @@
+package com.bifos.assistant.browser.application.dto;
+
+/**
+ * 쓰기가 아닌 누르기 하나의 결과다(docs/features/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」).
+ *
+ * @param site 그 탭 주소의 호스트. 탭을 찾지 못했으면 빈 글이다
+ */
+public record PageClick(Status status, String site) {
+
+    /** 누른 결과다. {@link #CLICKED} 밖은 누르지 않았다. */
+    public enum Status {
+        /** 링크면 그 주소로 탭을 옮겼고, 펼치기면 요소를 눌렀다. */
+        CLICKED,
+        BROWSER_STOPPED,
+        UNKNOWN_TAB,
+        BLOCKED_SITE,
+        /** 읽는 사이 다른 페이지로 갔거나 누르기 직전 요소가 달라졌다. */
+        PAGE_CHANGED,
+        /** 그 번호의 요소가 지금 화면에 없다. */
+        UNKNOWN_ELEMENT,
+        /** 사람만 할 요소다. */
+        HUMAN_ONLY,
+        /** 쓰기일 수 있는 누르기라 카드를 받아야 한다. */
+        NEEDS_APPROVAL
+    }
+}

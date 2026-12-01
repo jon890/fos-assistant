@@ -19,6 +19,8 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOutcome;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,6 +75,21 @@ class BrowserPageActRunnerTest {
         BrowserPageActs untouched = mock(BrowserPageActs.class);
         assertThat(new BrowserPageActRunner(control, untouched).run(USER, ARGS).succeeded()).isFalse();
         verify(untouched, never()).act(anyLong(), anyString(), anyString(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("사람이 「직접 할게요」 로 쥐고 있으면 돌려준 뒤 다시 하라고 실패로 끝내고, 스위치가 꺼졌으면 그 글로 끝낸다")
+    void failsWhileHumanHolds() {
+        when(acts.act(anyLong(), anyString(), anyString(), any(), anyBoolean()))
+            .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+
+        ControlPlaneActionOutcome held = runner.run(USER, ARGS);
+
+        assertThat(held.succeeded()).isFalse();
+        assertThat(held.message()).isEqualTo(BrowserTabRunners.HELD);
+        when(control.status(USER)).thenReturn(AgentControlStatus.ADMIN_OFF);
+        assertThat(runner.run(USER, ARGS).message()).isEqualTo(BrowserTabRunners.SWITCHED_OFF);
     }
 
 

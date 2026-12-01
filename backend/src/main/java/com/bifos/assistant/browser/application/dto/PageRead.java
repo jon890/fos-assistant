@@ -1,6 +1,8 @@
 package com.bifos.assistant.browser.application.dto;
 
 import com.bifos.assistant.shared.util.Sha256;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -22,6 +24,8 @@ public record PageRead(
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 쓰기가 아닌 누르기 링크의 목적지 칸이다. 서버가 옮기기에 쓰고 모델에는 주지 않는다({@link #modelElements()}). */
+    public static final String HREF = "href";
 
     public PageRead {
         elements = List.copyOf(elements);
@@ -31,6 +35,19 @@ public record PageRead(
     public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
         boolean elementsTruncated, String document) {
         this(status, site, title, text, textTruncated, elements, elementsTruncated, document, true, "");
+    }
+
+
+    /** 모델에 줄 요소 목록이다. 링크의 목적지를 뺀다. */
+    public List<Map<String, Object>> modelElements() {
+        return elements.stream().map(each -> {
+            if (!each.containsKey(HREF)) {
+                return each;
+            }
+            Map<String, Object> copy = new LinkedHashMap<>(each);
+            copy.remove(HREF);
+            return Collections.unmodifiableMap(copy);
+        }).toList();
     }
 
 
