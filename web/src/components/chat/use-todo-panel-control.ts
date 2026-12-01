@@ -9,7 +9,7 @@ import type { TodoTab } from "./todo-panel";
 /**
  * 옆 패널 「맡긴 일」 탭을 여닫는 규칙이다. `useConversationTodo` 가 부른다.
  *
- * <p>주소의 `todo=open`(승인 알림 진입)이 오면 승인 줄을 처음 성공해 읽은 뒤 보일 것이 있을 때 탭을 연다. 탭을 보는 중에 보일 것이 모두
+ * <p>주소의 `todo=open`(승인 알림 진입)이 오면 이 대화의 승인 줄과 다른 대화에서 기다리는 것을 처음 성공해 읽은 뒤(`ready`) 보일 것이 있을 때 탭을 연다. 탭을 보는 중에 보일 것이 모두
  * 사라지면 빈 패널이 대화를 덮지 않게 닫는다. 돌려주는 함수는 탭을 바꾼다.
  */
 export function useTodoPanelControl({

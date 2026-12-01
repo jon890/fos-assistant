@@ -131,12 +131,12 @@ export function useConversationTasks(
   );
   /** 다시 읽는다. 「다른 대화에서 기다리는 것」 을 처리한 뒤 수와 절을 맞춘다 */
   const reload = useCallback(() => setTicks((count) => count + 1), []);
+  const ready = loaded !== null && loaded.conversationId === conversationId;
   return {
     cards,
-    elsewhere:
-      loaded !== null && loaded.conversationId === conversationId
-        ? loaded.elsewhere
-        : NO_LINES,
+    elsewhere: ready ? loaded.elsewhere : NO_LINES,
+    /** 이 대화의 카드와 `elsewhere` 를 한 번이라도 성공해 읽었는지다. 승인 알림 진입이 다른 대화의 승인까지 본 뒤 처리하려고 쓴다 */
+    ready,
     reload,
     applyStop,
   };
