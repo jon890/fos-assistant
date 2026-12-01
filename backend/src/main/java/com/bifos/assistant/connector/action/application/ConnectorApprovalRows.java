@@ -1,7 +1,6 @@
-package com.bifos.assistant.connector.approval.application;
+package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
-import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
@@ -24,9 +23,9 @@ import org.springframework.stereotype.Component;
  * 쪽이 먼저 잠갔으면 여기서 기다렸다가 {@code EXECUTING} 이 된 줄을 보지 않고, 여기가 먼저면 승인하는 쪽이 닫힌 줄을 읽는다.
  */
 @Component
-class ConnectorApprovalRows {
+public class ConnectorApprovalRows {
     /** 새 승인 줄이 생겨 닫은 앞선 승인 대기 줄의 {@code errorCode} 다. */
-    static final String REPLACED = "replaced";
+    public static final String REPLACED = "replaced";
 
     private final ConnectorActionRepository actions;
     private final AppUserRepository users;
@@ -34,7 +33,7 @@ class ConnectorApprovalRows {
     private final ConnectorActionSignals signals;
 
 
-    ConnectorApprovalRows(
+    public ConnectorApprovalRows(
         ConnectorActionRepository actions,
         AppUserRepository users,
         ConnectorActionBodies bodies,
@@ -53,7 +52,7 @@ class ConnectorApprovalRows {
      *
      * @param declared 그 호출의 도구 선언. 확인하지 못했으면 빈 값이고 앞 카드를 닫지 않는다
      */
-    ConnectorAction storePending(ConnectorAction action, String argsJson, Optional<ToolPolicy> declared, Instant now) {
+    public ConnectorAction storePending(ConnectorAction action, String argsJson, Optional<ToolPolicy> declared, Instant now) {
         if (declared.map(ToolPolicy::replacesPending).orElse(false) && action.toolName() != null) {
             users.findByIdForUpdate(action.userId()).orElseThrow();
             List<ConnectorAction> previous = actions.findByUserIdAndConnectorIdAndToolNameAndStatusForUpdate(
