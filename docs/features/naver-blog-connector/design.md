@@ -68,8 +68,8 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 
 판정(`DelegationLines.answerExecutionIds(user, conversationId, executionIds)`)은 기록의 실행 하나에서 시작해 「받은 쪽」 으로 올라간다.
 
-1. 그 대화의 결과 전달 묶음에서 위임 실행 번호마다 마지막 시도의 turn 실행 번호를 읽는다. `ResultDeliveryRecorder` 에 `delegationResultsByNotice` 옆에 `delegationTurns(conversationId)` 를 더한다. `items_json` 의 `DELEGATION` 항목과 `last_attempt_execution_id` 를 쓴다. 시도 실행 줄이 아직 없거나 마지막 시도가 `FAILED`, `STOPPED` 면 넣지 않는다. 실패한 turn 이 남긴 답 아래에 카드가 뜨지 않게 한다.
-2. 지금 실행이 1 의 표에 있으면 그 turn 번호가 답이다.
+1. 그 대화의 결과 전달 묶음에서 위임 실행 번호마다 마지막 시도의 turn 실행 번호를 읽는다. `ResultDeliveryRecorder` 에 `delegationResultsByNotice` 옆에 `delegationTurns(conversationId)` 를 더한다. `items_json` 의 `DELEGATION` 항목과 `last_attempt_execution_id` 를 쓴다. 묶음에 든 결과는 모두 표에 넣고, 시도 실행 줄이 아직 없거나 마지막 시도가 `FAILED`, `STOPPED` 면 답을 「없음」 으로 둔다. 실패한 turn 이 남긴 답 아래에 카드가 뜨지 않게 한다.
+2. 지금 실행이 1 의 표에 있으면 그 turn 번호가 답이고, 「없음」 이면 붙을 답이 없다(6). 묶음을 열 때 `result_delivered_at` 이 이미 채워지므로(`ChatDeliveryTurns.recordDelivery`) 묶음에 든 결과를 4 의 도구 전달로 다시 보지 않는다. 자동 전달이 실패한 뒤 나중 turn 이 `agent_status` 로 같은 결과를 읽어도 `markResultDelivered` 가 시각을 바꾸지 않아 받은 turn 을 알 수 없다. 그 기록은 사용자가 결과를 다시 전달할 때까지 기억 화면에서만 보인다.
 3. 지금 실행이 위임이 아닌 루트(부모와 위임 키가 모두 없음)면 그 실행 자신이 답이다. 사람이 보낸 turn, 자동 결과 전달 turn, 예약 turn 이 여기 든다. 지금 동작과 같다.
 4. 지금 실행의 결과가 도구로 전해졌으면(`result_delivered_at` 이 있고 1 의 표에 없음) 받은 쪽으로 올라간다.
    - 같은 대화의 실행이면 누구나 물을 수 있다(`AgentDelegationService.canQuery` 가 부모 관계가 아니라 같은 사용자와 대화로 본다). 그래서 받은 쪽을 `result_delivered_at` 시각에 돌던 실행으로 정한다.
@@ -147,7 +147,7 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 | REQ2 | 플러그인 대역 검사. 가짜 `fetch` 로 RSS 고정 파일을 주고 요청 주소가 연결의 아이디 하나인지, 최신 순, 칸, 본문 앞부분 길이 상한, 세 가지 실패의 오류 코드를 본다. `assistant.json` 계약 검사가 `READ` 와 승인 없음, 새 오류 코드의 `errors` 분류를 본다. 플러그인 프로세스에서 바깥 주소로 나가는 요청은 gmail 플러그인과 같은 길이고, 배포 뒤 사람 계정 확인에서 실제 RSS 를 한 번 읽어 본다 |
 | REQ3, REQ5, REQ6, REQ7 | 스킬 지침이다. 기능 묶음 문항을 두지 않고(스펙 DECISION15) 배포 뒤 사람 계정으로 한 번 왕복시켜 본다. 묶음으로 못 보는 까닭은 평가 전용 사용자에게 블로그 연결이 없기 때문이다 |
 | REQ4 | PR2 의 Control Plane 통합 검사로 `propose_only` 와 맡긴 일의 카드 자리를 보고, 두 PR 이 모두 배포된 뒤 사람 계정으로 붙여 넣은 글과 비서가 맡긴 공개 글 두 경우를 확인한다 |
-| REQ9 | Control Plane 통합 검사: 기다려 받은 자식, 상한을 넘겨 다음 turn 으로 전한 자식, 나중 turn 이 `agent_status` 로 받은 자식, 자식이 `agent_status` 로 받은 손자, 비서의 나중 turn 이 직접 물어 받은 손자, `/` 맡김의 기록이 각각 받은 turn 의 번호를 받는다. 전달 전과 실패한 시도는 응답에서 빠지고, 다시 전달하면 새 시도 번호다. 사람이 보낸 turn 과 Hermes 하위 에이전트 기록은 지금 번호 그대로다. 남의 대화는 지금처럼 404 다. 웹 단위 검사가 `answerExecutionId` 로 답을 고르고 칸이 없으면 `executionId` 를 쓰는지 본다. 브라우저 검사가 결과 전달 답 아래 카드의 받아들이기, 거절, 되돌리기를 본다. 가짜 Hermes 응답은 실제 모양을 쓴다(rule-64) |
+| REQ9 | Control Plane 통합 검사: 기다려 받은 자식, 상한을 넘겨 다음 turn 으로 전한 자식, 나중 turn 이 `agent_status` 로 받은 자식, 자식이 `agent_status` 로 받은 손자, 비서의 나중 turn 이 직접 물어 받은 손자, `/` 맡김의 기록이 각각 받은 turn 의 번호를 받는다. 전달 전과 실패한 시도는 응답에서 빠지고(자동 전달이 실패한 뒤 나중 turn 이 직접 물은 경우 포함), 다시 전달하면 새 시도 번호다. 사람이 보낸 turn 과 Hermes 하위 에이전트 기록은 지금 번호 그대로다. 남의 대화는 지금처럼 404 다. 웹 단위 검사가 `answerExecutionId` 로 답을 고르고 칸이 없으면 `executionId` 를 쓰는지 본다. 브라우저 검사가 결과 전달 답 아래 카드의 받아들이기, 거절, 되돌리기를 본다. 가짜 Hermes 응답은 실제 모양을 쓴다(rule-64) |
 | REQ10 | `McpMemoryToolTest` 에서 바로 저장 조건이 맞는 turn 의 `propose_only` 호출이 제안이 되는지, `memory_id` 와 함께면 기존 본문이 그대로인지, 같은 제안을 받아들이지 않는지, boolean 이 아니면 `-32602` 인지 본다. 인수 조건의 「바로 저장할 수 있는 기억」 은 바로 저장 조건 1 을 만족하는 부모 없는 `/` 맡김으로 확인한다. `agent_delegate` 로 맡긴 자식은 원래 제안만 남아 이 선택을 검증하지 못한다 |
 | REQ8 | 운영 저장소의 확인 절차다 |
 
