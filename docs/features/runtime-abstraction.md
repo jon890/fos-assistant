@@ -17,11 +17,11 @@ ACP 구현의 계약과 배포 조건은 [설계](runtime-abstraction/design.md)
 
 | 런타임 | 하는 일 |
 | --- | --- |
-| ACP 로 뜬다 | 코드를 고치지 않는다. 서버 설정 `assistant.runtime.acp` 에 띄우는 명령, 작업 디렉터리, 모델을 적고 `enabled` 를 켠다. 띄우는 곳과 로그인, 끌 기능은 설계의 「띄우기와 설정」 의 배포 조건을 따른다 |
-| ACP 로 뜨지 않는다 | `RuntimeKind` 에 값 하나와 그 런타임의 `AgentRuntime` 구현 하나를 더한다. 구현은 `acp` 처럼 `runtime` 만 기대는 새 최상위 패키지에 두고 층 순서(`TopLevelPackageOrder`)에 넣는다. rule-90 처럼 그 패키지 밖이 이 구현을 기대지 않게 막는 구조 규칙을 더한다. `AgentRuntimeContractTest` 를 상속한 계약 테스트를 통과시킨다 |
+| ACP 로 뜬다 | 코드를 고치지 않는다. 서버 설정 `assistant.runtime.acp.runtimes.acp` 에 띄우는 명령, 작업 디렉터리, 모델과 provider, 사진 설정을 적고 `assistant.runtime.acp.enabled` 를 켠다. 칸마다 뜻은 설계의 「띄우기와 설정」 표가 갖는다. 띄우는 곳과 로그인, 끌 기능은 설계의 「띄우기와 설정」 의 배포 조건을 따른다 |
+| ACP 로 뜨지 않는다 | `RuntimeKind` 에 값 하나와 그 런타임의 `AgentRuntime` 구현 하나를 더한다. 구현은 `acp` 처럼 `runtime` 만 기대는 새 최상위 패키지에 두고 층 순서(`TopLevelPackageOrder`)에 넣는다. rule-90 처럼 그 패키지 밖이 이 구현을 기대지 않게 막는 구조 규칙을 더하고, `docs/code-rules/` 의 규칙 문서와 목록, [backend 코드 구조](../../backend/docs/code-architecture.md)의 패키지 표와 층 순서 설명을 함께 고친다. `AgentRuntimeContractTest` 를 상속한 계약 테스트를 통과시킨다 |
 
 어느 쪽이든 설계의 「port 규약」 대로 답하고, 규약에 없는 차이는 부르는 쪽 분기 대신 port 에 값을 더한다.
-에이전트를 그 런타임으로 바꾸는 것은 관리자 에이전트 수정 요청(`PATCH /api/v1/admin/agents/{code}`)의 런타임 칸이다. 바꾼 뒤 첫 turn 은 새 세션으로 돈다(스펙 DECISION11).
+에이전트를 그 런타임으로 바꾸는 것은 관리자 에이전트 수정 요청(`PATCH /api/v1/admin/agents/{code}`)의 런타임 칸이다. 바꾼 뒤 첫 turn 은 새 세션으로 돈다(스펙 DECISION11). 바꿀 수 있는 것은 관리자 자신과 평가 전용 사용자의 비공개 에이전트뿐이라(스펙 DECISION18), 운영 에이전트를 옮기려면 그 제한을 먼저 다시 정한다.
 후보와 실측은 아래 「열린 Agent Runtime 후보」, 「DeepSeek Harness 와 Deep Agents 실측」, 「일상생활 비서용 하네스 후보」 가 갖는다. DeepSeek Harness, Deep Agents 같은 더 낮은 수준의 구현은 필요할 때 사용자가 직접 만든다(스펙 DECISION25).
 
 ## 지금 Control Plane 이 Hermes 에 기대는 곳
@@ -155,7 +155,7 @@ Pydantic AI 와 Google ADK 는 이번에 읽지 못했다.
 
 **권장.** 아래는 비교 대상을 붙이던 때(방향 전환 전)의 판단이다. 지금은 두 후보를 붙이지 않고, 갈아탈 때 사용자가 직접 만든다(스펙 DECISION25).
 Deep Agents 는 감싼 서비스 하나로 잰 항목을 모두 채웠고 호스트 파일과 셸에 닿지 않아 세 번째 비교 대상으로 붙일 만하다.
-구독 모델이 비공개 클래스에 기대는 위험을 사용자가 받아들이면 OpenClaw 1차 숫자(스펙 REQ13) 다음에 붙인다.
+구독 모델이 비공개 클래스에 기대는 위험을 사용자가 받아들이면 OpenClaw 1차 숫자(지운 스펙 REQ13) 다음에 붙인다.
 DeepSeek Harness 는 권한 설정으로 호스트 파일 읽기와 셸을 막지 못하고 답이 흐르지 않으며 검색에 DeepSeek key 가 들어, 지금 붙이지 않고 정식 버전이 나오면 같은 항목으로 다시 잰다.
 
 ### 여러 런타임이 함께 말하는 프로토콜(ACP)
@@ -225,7 +225,7 @@ ChatGPT 구독 로그인을 가족용 서비스에 쓰는 것이 약관에 맞�
 세 후보 모두 한 사람이나 서로 믿는 사람들이 쓰는 것을 전제로 한다. 사용자마다 격리하려면 인스턴스를 사용자마다 띄워야 한다는 점이 Hermes 의 profile 과 다르다.
 OpenClaw 와 ZeroClaw 는 ACP 로 뜨므로 스펙이 정한 ACP 구현 하나로 붙일 수 있다. 사용자는 이 둘을 첫 비교 대상으로 정했다가(스펙 DECISION3) 2026-11-30 에 붙이지 않기로 바꿨다(스펙 DECISION25).
 
-OpenClaw 의 ACP 다리 문서가 적은 한계는 설계에서 먼저 확인해야 한다.
+OpenClaw 의 ACP 다리 문서가 적은 한계는 이랬다(2026-11-21 기록).
 
 - 세션을 만들 때 넘기는 MCP 서버를 받지 않는다. Control Plane 도구는 Gateway 나 에이전트 설정에 미리 적어야 한다. 사용자마다 Gateway 를 따로 띄우므로 사용자는 설정으로 정해지지만, 어느 실행이 불렀는지는 다른 방법으로 알려야 한다
 - 모델을 ACP 로 고르지 못한다. 에이전트 설정이 정한다
