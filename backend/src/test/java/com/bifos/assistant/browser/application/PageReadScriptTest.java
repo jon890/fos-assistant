@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -94,6 +95,8 @@ class PageReadScriptTest {
         assertThat(PageReadScript.EXPRESSION).endsWith("})(null)\n").doesNotContain("__COMMAND__");
         assertThat(PageReadScript.command("e3", "click", "button", "다음 \"단계\""))
             .contains("({\"ref\":\"e3\",\"op\":\"click\",\"kind\":\"button\",\"label\":\"다음 \\\"단계\\\"\"})");
+        assertThat(PageReadScript.command("e4", "select", "select", "연도", Map.of("option", "2026")))
+            .contains("\"label\":\"연도\",\"option\":\"2026\"})");
     }
 
 
@@ -150,6 +153,87 @@ class PageReadScriptTest {
             + row(PageReadScript.MAX_REF + 1, "link", "넘침", null).replaceAll(",$", "") + "]}}}");
 
         assertThat(read.elements()).extracting(element -> element.get("label")).containsExactly("끝");
+    }
+
+
+    @Test
+    @DisplayName("카드 없이 눌러도 되는 판정을 옮기고, 링크 목적지는 요소 표가 아닌 따로 둔 칸에만 담으며, 막는 링크와 사람 몫과 꺼진 요소는 판정을 잃는다")
+    void keepsFreeClickAndHidesHref() {
+        PageRead read = PageReadScript.parse(JSON.readTree("""
+            {"result":{"value":{"url":"https://a.example.com/","elements":[
+            {"ref":"e1","kind":"link","label":"다음 글","href":"https://a.example.com/2","free_click":true},
+            {"ref":"e2","kind":"link","label":"로그인","href":"https://accounts.google.com/","free_click":true},
+            {"ref":"e3","kind":"button","label":"더 보기","free_click":true},
+            {"ref":"e4","kind":"button","label":"보내기","free_click":true,"human_only":true,"reason":"publish"},
+            {"ref":"e5","kind":"button","label":"펼치기","free_click":true,"disabled":true},
+            {"ref":"e6","kind":"input","label":"이름","free_click":true}]}}}
+            """), "a.example.com", url -> url.startsWith("https://a.example.com/"));
+
+        assertThat(read.elements()).extracting(element -> element.get("free_click")).containsExactly(true, null, true, null, null, null);
+        assertThat(read.elements()).allSatisfy(element -> assertThat(element).doesNotContainKey("href"));
+        assertThat(read.links()).containsExactly(Map.entry("e1", "https://a.example.com/2"));
+    }
+
+
+    @Test
+    @DisplayName("켜짐 상태는 참과 거짓만 옮기고, 고르기 칸은 선택지를 칸마다 그리고 화면마다 정한 수까지만 옮긴다")
+    void keepsTogglesAndOptions() {
+        StringBuilder many = new StringBuilder();
+        for (int i = 0; i < PageReadScript.MAX_OPTIONS + 5; i++) {
+            many.append(i == 0 ? "" : ",").append('"').append(2000 + i).append('"');
+        }
+        StringBuilder selects = new StringBuilder();
+        for (int i = 3; i <= 7; i++) {
+            selects.append(",{\"ref\":\"e").append(i).append("\",\"kind\":\"select\",\"label\":\"연도 ").append(i)
+                .append("\",\"selected\":\"2001\",\"options\":[").append(many).append("]}");
+        }
+        PageRead read = read("{\"result\":{\"value\":{\"elements\":["
+            + "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"진행 중\",\"toggle\":true,\"checked\":true},"
+            + "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"알림\",\"toggle\":true,\"checked\":\"mixed\"}"
+            + selects + "]}}}");
+
+        assertThat(read.element("e1").orElseThrow()).containsEntry("toggle", true).containsEntry("checked", true);
+        assertThat(read.element("e2").orElseThrow()).containsEntry("toggle", true).doesNotContainKey("checked");
+        assertThat(read.element("e3").orElseThrow()).containsEntry("selected", "2001").containsEntry("options_truncated", true);
+        assertThat((List<?>)read.element("e3").orElseThrow().get("options")).hasSize(PageReadScript.MAX_OPTIONS);
+        assertThat((List<?>)read.element("e7").orElseThrow().get("options")).isEmpty();
+        assertThat(read.element("e7").orElseThrow()).containsEntry("options_truncated", true);
+    }
+
+
+    @Test
+    @DisplayName("켜고 끄는 대상의 승인 지문은 켜짐 상태를 담고, 다른 요소의 켜짐 상태와 고른 선택지는 담지 않는다")
+    void screenCarriesTargetToggleOnly() {
+        String base = "{\"result\":{\"value\":{\"document\":\"1\",\"elements\":["
+            + "{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"알림\",\"toggle\":true,\"checked\":%s},"
+            + "{\"ref\":\"e2\",\"kind\":\"input\",\"label\":\"진행 중\",\"toggle\":true,\"checked\":%s},"
+            + "{\"ref\":\"e3\",\"kind\":\"button\",\"label\":\"담기\"},{\"ref\":\"e4\",\"kind\":\"button\",\"label\":\"담기\"}]}}}";
+        PageRead on = read(base.formatted("true", "true"));
+
+        assertThat(read(base.formatted("false", "true")).screen(List.of("e1"))).isNotEqualTo(on.screen(List.of("e1")));
+        assertThat(read(base.formatted("true", "false")).screen(List.of("e1"))).isEqualTo(on.screen(List.of("e1")));
+        assertThat(read(base.formatted("true", "false")).screen(List.of("e3"))).isEqualTo(on.screen(List.of("e3")));
+    }
+
+
+    @Test
+    @DisplayName("앞 단계로 요소가 사라져 번호가 밀려도 이름이 하나뿐인 대상은 다시 찾고, 이름이 같은 대상은 목록이 바뀌면 찾지 않으며, 켜짐 상태가 바뀐 대상도 찾지 않는다")
+    void locatesByName() {
+        PageRead approved = read("{\"result\":{\"value\":{\"document\":\"1\",\"elements\":["
+            + "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"진행 중\",\"toggle\":true,\"checked\":false},"
+            + "{\"ref\":\"e2\",\"kind\":\"select\",\"label\":\"종료 연도\"},"
+            + "{\"ref\":\"e3\",\"kind\":\"button\",\"label\":\"담기\"},{\"ref\":\"e4\",\"kind\":\"button\",\"label\":\"담기\"},"
+            + "{\"ref\":\"e5\",\"kind\":\"button\",\"label\":\"저장\"}]}}}");
+        PageRead after = read("{\"result\":{\"value\":{\"document\":\"1\",\"elements\":["
+            + "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"진행 중\",\"toggle\":true,\"checked\":true},"
+            + "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"담기\"},{\"ref\":\"e3\",\"kind\":\"button\",\"label\":\"담기\"},"
+            + "{\"ref\":\"e4\",\"kind\":\"button\",\"label\":\"저장\"}]}}}");
+
+        assertThat(after.locate(approved, "e5")).contains("e4");
+        assertThat(after.locate(approved, "e4")).isEmpty();
+        assertThat(after.locate(approved, "e1")).isEmpty();
+        assertThat(after.locate(approved, "e2")).isEmpty();
+        assertThat(approved.locate(approved, "e4")).contains("e4");
     }
 
 

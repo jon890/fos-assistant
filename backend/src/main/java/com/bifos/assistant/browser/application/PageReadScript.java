@@ -38,6 +38,10 @@ final class PageReadScript {
     /** 요소 번호의 끝이다. {@link #REF} 가 받는 가장 큰 번호이고, 읽기 식은 이 번호 뒤의 요소를 보지 않는다. */
     static final int MAX_REF = 9999;
     private static final int MAX_LABEL = 80;
+    /** 고르기 칸 하나에서 옮길 선택지 수의 상한이다. 연도 목록 하나가 들어간다. */
+    static final int MAX_OPTIONS = 100;
+    /** 한 화면에서 옮길 선택지 수의 상한이다. 읽기 결과가 글 상한을 크게 넘지 않는 크기다. */
+    static final int MAX_ALL_OPTIONS = 400;
     private static final int MAX_TITLE = 300;
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
     /** 식이 문서 차례대로 매긴 요소 번호다. */
@@ -60,7 +64,9 @@ final class PageReadScript {
                 .replace("__MAX_ELEMENTS__", String.valueOf(MAX_ELEMENTS))
                 .replace("__MAX_HUMAN_EXTRA__", String.valueOf(MAX_HUMAN_EXTRA))
                 .replace("__MAX_PAYMENT_EXTRA__", String.valueOf(MAX_PAYMENT_EXTRA))
-                .replace("__MAX_REF__", String.valueOf(MAX_REF));
+                .replace("__MAX_REF__", String.valueOf(MAX_REF))
+                .replace("__MAX_OPTIONS__", String.valueOf(MAX_OPTIONS))
+                .replace("__MAX_ALL_OPTIONS__", String.valueOf(MAX_ALL_OPTIONS));
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
@@ -72,11 +78,22 @@ final class PageReadScript {
      * 요소면 아무것도 하지 않고 {@code ok: false} 를 돌려준다.
      */
     static String command(String ref, String op, String kind, String label) {
-        Map<String, String> command = new LinkedHashMap<>();
+        return command(ref, op, kind, label, Map.of());
+    }
+
+
+    /**
+     * {@link #command(String, String, String, String)} 에 칸을 더한 식이다. {@code free} 가 참이면 다시 센 요소에도 {@code free_click} 이
+     * 있을 때만 누르고, {@code select} 는 {@code option} 과 이름이 같은 선택지 하나를 고르며, {@code paragraph} 는 초점이 간 편집기에 문단을
+     * 나눈 뒤, {@code filled} 가 참이면 그 편집기에 글이 남아 있는지 본다.
+     */
+    static String command(String ref, String op, String kind, String label, Map<String, Object> extra) {
+        Map<String, Object> command = new LinkedHashMap<>();
         command.put("ref", ref);
         command.put("op", op);
         command.put("kind", kind);
         command.put("label", label);
+        command.putAll(extra);
         return TEMPLATE.replace("__COMMAND__", JSON.writeValueAsString(command));
     }
 
@@ -104,6 +121,8 @@ final class PageReadScript {
             return PageRead.failed(PageReadStatus.PAGE_CHANGED);
         }
         List<Map<String, Object>> elements = new ArrayList<>();
+        Map<String, String> links = new LinkedHashMap<>();
+        int[] options = {0};
         int payments = 0;
         int others = 0;
         for (JsonNode row : value.path("elements")) {
@@ -149,13 +168,58 @@ final class PageReadScript {
                 element.put("human_only", true);
                 element.put("reason", REASONS.contains(reason) ? reason : "unclear");
             }
+            states(row, element, options);
+            if (row.path("free_click").asBoolean(false) && !element.containsKey("human_only") && !element.containsKey("disabled")
+                && !element.containsKey("toggle") && ("button".equals(kind) || !href.isEmpty())) {
+                // 카드 없이 눌러도 되는 요소다. 링크는 누르지 않고 이 주소로 옮기므로 주소를 따로 둔다
+                element.put("free_click", true);
+                if (!href.isEmpty()) {
+                    links.put(ref, href);
+                }
+            }
             elements.add(element);
         }
         String text = value.path("text").asString("");
         return new PageRead(PageReadStatus.OK, site, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
             value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value, allowed),
-            "");
+            "", links);
+    }
+
+
+    /**
+     * 켜고 끄는 요소의 상태와 고르기 칸의 선택지를 옮긴다. 켜짐 상태는 참과 거짓만 받고, 선택지는 칸 하나에 {@link #MAX_OPTIONS} 개, 한 화면에
+     * {@link #MAX_ALL_OPTIONS} 개까지 옮긴다. 넘으면 자르고 {@code options_truncated} 를 둔다.
+     *
+     * @param options 이 화면에서 옮긴 선택지 수. 한 칸짜리 배열이다
+     */
+    private static void states(JsonNode row, Map<String, Object> element, int[] options) {
+        if (row.path("toggle").asBoolean(false)) {
+            element.put("toggle", true);
+            if (row.path("checked").isBoolean()) {
+                element.put("checked", row.path("checked").asBoolean());
+            }
+        }
+        if (!"select".equals(element.get("kind"))) {
+            return;
+        }
+        List<String> names = new ArrayList<>();
+        boolean truncated = row.path("options_truncated").asBoolean(false);
+        for (JsonNode option : row.path("options")) {
+            if (names.size() >= MAX_OPTIONS || options[0] >= MAX_ALL_OPTIONS) {
+                truncated = true;
+                break;
+            }
+            names.add(clip(option.asString(""), MAX_LABEL));
+            options[0]++;
+        }
+        element.put("options", names);
+        if (truncated) {
+            element.put("options_truncated", true);
+        }
+        if (row.path("selected").isString()) {
+            element.put("selected", clip(row.path("selected").asString(), MAX_LABEL));
+        }
     }
 
 

@@ -15,7 +15,9 @@ const SOURCE = readFileSync(
   .replace("__MAX_ELEMENTS__", "150")
   .replace("__MAX_HUMAN_EXTRA__", "30")
   .replace("__MAX_PAYMENT_EXTRA__", "10")
-  .replace("__MAX_REF__", "9999");
+  .replace("__MAX_REF__", "9999")
+  .replace("__MAX_OPTIONS__", "100")
+  .replace("__MAX_ALL_OPTIONS__", "400");
 
 const FORM = `
   <label for="name">이름</label><input id="name" type="text">
@@ -25,14 +27,31 @@ const FORM = `
   <button disabled>제출</button>
   <div contenteditable="true" aria-label="본문">초안</div>`;
 
-type Row = { ref: string; kind: string; label: string; human_only?: boolean; reason?: string };
+type Row = {
+  ref: string;
+  kind: string;
+  label: string;
+  human_only?: boolean;
+  reason?: string;
+  free_click?: boolean;
+  toggle?: boolean;
+  checked?: boolean;
+  selected?: string;
+  options?: string[];
+};
 
 function read() {
   return SOURCE.replace("__COMMAND__", "null");
 }
 
-function command(ref: string, op: string, kind: string, label: string) {
-  return SOURCE.replace("__COMMAND__", JSON.stringify({ ref, op, kind, label }));
+function command(ref: string, op: string, kind: string, label: string, extra: Record<string, unknown> = {}) {
+  return SOURCE.replace("__COMMAND__", JSON.stringify({ ref, op, kind, label, ...extra }));
+}
+
+/** 같은 문서인지 보려면 http 주소의 문서여야 한다. 망에 나가지 않고 그 주소로 고정 화면을 연다. */
+async function openAt(page: import("@playwright/test").Page, html: string) {
+  await page.route("https://shop.test/**", (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
+  await page.goto("https://shop.test/page");
 }
 
 test("인증번호 칸과 결제 링크는 사람만 할 요소이고 편집기는 편집기 요소다", async ({ page }) => {
@@ -234,4 +253,104 @@ test("움직이는 영역의 글이 바뀌어도 문서와 검색창은 같고, 
   await page.reload();
   const reloaded = (await page.evaluate(read())) as Read;
   expect(reloaded.document).not.toBe(first.document);
+});
+
+test("다른 문서로 가는 웹 링크와 접고 펴는 단추만 카드 없이 누를 수 있고, 나머지 누르기는 쓰기다", async ({ page }) => {
+  await openAt(
+    page,
+    `<a href="https://shop.test/other">다른 글</a>
+    <a href="#section">같은 문서</a>
+    <a href="/page#x">조각만 다름</a>
+    <a href="#" aria-expanded="false">메뉴 링크</a>
+    <a href="javascript:void(0)">스크립트</a>
+    <button aria-expanded="false">더 보기</button>
+    <details><summary>자세히</summary>내용</details>
+    <form><button aria-expanded="false">확인</button></form>
+    <button aria-pressed="false" aria-expanded="false">좋아요</button>
+    <div role="tab" aria-expanded="true">소개 탭</div>
+    <button aria-expanded="false"></button>
+    <button>그냥 단추</button>`,
+  );
+  const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
+  const free = rows.filter((row) => row.free_click).map((row) => row.label);
+
+  expect(free).toEqual(["다른 글", "더 보기", "자세히"]);
+  expect(rows.find((row) => row.label === "확인")).toMatchObject({ human_only: true });
+});
+
+test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 선택지와 선택지 이름을 돌려준다", async ({ page }) => {
+  await page.setContent(`
+    <label><input type="checkbox" checked>진행 중</label>
+    <div role="switch" aria-checked="false" tabindex="0">인맥 알림</div>
+    <div role="checkbox" aria-checked="mixed" tabindex="0">일부</div>
+    <label for="y">시작 연도</label><select id="y"><option>2025</option><option selected>2026</option></select>`);
+  const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
+  const byLabel = new Map(rows.map((row) => [row.label, row]));
+
+  expect(byLabel.get("진행 중")).toMatchObject({ kind: "input", toggle: true, checked: true });
+  expect(byLabel.get("진행 중")?.free_click).toBeUndefined();
+  expect(byLabel.get("인맥 알림")).toMatchObject({ toggle: true, checked: false });
+  expect(byLabel.get("일부")).toMatchObject({ toggle: true });
+  expect(byLabel.get("일부")?.checked).toBeUndefined();
+  expect(byLabel.get("시작 연도")).toMatchObject({ kind: "select", selected: "2026", options: ["2025", "2026"] });
+});
+
+test("고르기 명령은 이름이 같은 선택지 하나만 고르고 change 사건을 내며, 카드 없는 명령은 다시 센 요소가 쓰기면 누르지 않는다", async ({ page }) => {
+  await page.setContent(`
+    <label for="y">시작 연도</label><select id="y"><option>2025</option><option>2026</option></select>
+    <label for="d">같은 이름</label><select id="d"><option>1월</option><option>1월</option></select>
+    <button aria-expanded="false">더 보기</button><button>보관</button>`);
+  await page.evaluate(() => {
+    (window as unknown as { changed: string[] }).changed = [];
+    document.getElementById("y")!.addEventListener("change", (event) =>
+      (window as unknown as { changed: string[] }).changed.push((event.target as HTMLSelectElement).value),
+    );
+  });
+  const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
+  const ref = (label: string) => rows.find((row) => row.label === label)!.ref;
+
+  expect(await page.evaluate(command(ref("시작 연도"), "select", "select", "시작 연도", { option: "2030" }))).toMatchObject({ ok: false });
+  expect(await page.evaluate(command(ref("같은 이름"), "select", "select", "같은 이름", { option: "1월" }))).toMatchObject({ ok: false });
+  expect(await page.evaluate(command(ref("시작 연도"), "select", "select", "시작 연도", { option: "2026" }))).toMatchObject({ ok: true });
+  expect(await page.inputValue("#y")).toBe("2026");
+  expect(await page.evaluate(() => (window as unknown as { changed: string[] }).changed)).toEqual(["2026"]);
+  expect(await page.evaluate(command(ref("보관"), "click", "button", "보관", { free: true }))).toMatchObject({ ok: false });
+  expect(await page.evaluate(command(ref("더 보기"), "click", "button", "더 보기", { free: true }))).toMatchObject({ ok: true });
+});
+
+test("문단 나눔은 Enter 로 글을 보내는 편집기에서도 보내지 않고 문단을 둘로 만들며, 문단 나눔 입력을 보내기로 다루는 편집기에서는 실패로 알린다", async ({ page }) => {
+  await page.setContent(`
+    <div id="chat" contenteditable="true" aria-label="메시지"></div>
+    <div id="mobile" contenteditable="true" aria-label="댓글"></div>`);
+  await page.evaluate(() => {
+    const win = window as unknown as { sent: string[] };
+    win.sent = [];
+    // Enter 키로 보내는 메신저 편집기다
+    document.getElementById("chat")!.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        win.sent.push("chat");
+        (event.target as HTMLElement).textContent = "";
+      }
+    });
+    // 문단 나눔 입력을 보내기로 다루는 편집기다. Chrome 의 insertParagraph 명령은 beforeinput 없이 input 사건만 보낸다(2026-12-01 실측)
+    document.getElementById("mobile")!.addEventListener("input", (event) => {
+      if ((event as InputEvent).inputType === "insertParagraph") {
+        win.sent.push("mobile");
+        (event.target as HTMLElement).textContent = "";
+      }
+    });
+  });
+  const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
+  const ref = (label: string) => rows.find((row) => row.label === label)!.ref;
+
+  expect(await page.evaluate(command(ref("메시지"), "focus", "editor", "메시지"))).toMatchObject({ ok: true });
+  await page.keyboard.insertText("첫 문단");
+  expect(await page.evaluate(command(ref("메시지"), "paragraph", "editor", "메시지", { filled: true }))).toMatchObject({ ok: true });
+  await page.keyboard.insertText("둘째 문단");
+  expect(await page.innerText("#chat")).toBe("첫 문단\n둘째 문단");
+
+  expect(await page.evaluate(command(ref("댓글"), "focus", "editor", "댓글"))).toMatchObject({ ok: true });
+  await page.keyboard.insertText("한 줄");
+  expect(await page.evaluate(command(ref("댓글"), "paragraph", "editor", "댓글", { filled: true }))).toMatchObject({ ok: false });
+  expect(await page.evaluate(() => (window as unknown as { sent: string[] }).sent)).toEqual(["mobile"]);
 });

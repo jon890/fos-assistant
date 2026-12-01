@@ -8,6 +8,10 @@
 // 구매·결제 단추가 긴 메뉴 뒤에 있어도 에이전트가 그 단추 앞에서 멈추는 넘기기 카드를 띄울 수 있게 한다(「PR3 사람 몫 자동 멈춤」).
 // command 가 있으면 읽지 않고 그 요소 하나를 다룬다(「PR3 화면 묶음 조작」). 요소를 같은 차례로 다시 세어 ref 로 찾고, 종류와 이름이
 // 승인 때와 같고 사람만 할 요소가 아닐 때만 누르거나(click) 글자를 넣을 수 있게 초점을 옮긴다(focus). 글자는 서버가 CDP 로 넣는다.
+// 카드 없이 눌러도 되는 요소(free_click)는 요소의 성질로만 정한다. 다른 문서로 가는 http, https 링크와, 접고 펴는 단추(aria-expanded,
+// summary)뿐이다. 켜고 끄는 요소, 선택지, 탭 모양 요소, 사람만 할 요소, 꺼진 요소, 정할 수 없는 누르기는 늘 쓰기다
+// (docs/features/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」). 명령에 free 가 있으면 다시 센 요소에도
+// free_click 이 있을 때만 누른다. select 는 이름이 같은 선택지 하나를 고르고, paragraph 는 초점이 간 편집기에 키 사건 없이 문단을 나눈다.
 ((command) => {
   const MAX_TEXT = __MAX_TEXT__;
   const MAX_ELEMENTS = __MAX_ELEMENTS__;
@@ -16,6 +20,8 @@
   // 서버가 받는 번호의 끝이다
   const MAX_REF = __MAX_REF__;
   const MAX_LABEL = 80;
+  const MAX_OPTIONS = __MAX_OPTIONS__;
+  const MAX_ALL_OPTIONS = __MAX_ALL_OPTIONS__;
   const SECRET_AUTOCOMPLETE = /current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp/i;
   // 이름으로 보는 비밀 칸이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
   const SECRET_LABEL = /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
@@ -83,13 +89,37 @@
     if (kind === "button" && el.form && (el.type === "submit" || el.type === "image")) return "publish";
     return null;
   };
-  const selector = "a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
+  const selector = "a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option], [role=switch], summary, [contenteditable]:not([contenteditable=false])";
+  const TOGGLE_ROLES = ["checkbox", "radio", "switch"];
+  const optionName = (option) => clip(option.label || option.text);
+  // 다른 문서로 가는 웹 링크인가. 조각(# 뒤)만 다른 주소는 같은 문서다
+  const otherDocument = (el) => {
+    let target;
+    try {
+      target = new URL(el.href);
+    } catch (ignored) {
+      return false;
+    }
+    if (target.protocol !== "http:" && target.protocol !== "https:") return false;
+    const here = new URL(location.href);
+    target.hash = "";
+    here.hash = "";
+    return target.href !== here.href;
+  };
+  const freeClick = (el, kind, row, role) => {
+    if (row.human_only || row.disabled || row.toggle || el.hasAttribute("aria-pressed") || role === "option" || role === "tab") return false;
+    if (kind === "link") return Boolean(el.href) && otherDocument(el);
+    // 링크 역할 요소와 이름 없는 단추는 무엇을 하는지 정할 수 없어 쓰기로 본다
+    if (kind !== "button" || role === "link" || !row.label) return false;
+    return el.tagName.toLowerCase() === "summary" || el.hasAttribute("aria-expanded");
+  };
   const elements = [];
   const nodes = [];
   let more = false;
   let seen = 0;
   let payments = 0;
   let others = 0;
+  let optionCount = 0;
   for (const el of document.querySelectorAll(selector)) {
     // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
     if (el.isContentEditable && el.parentElement && el.parentElement.isContentEditable) continue;
@@ -126,6 +156,28 @@
       row.human_only = true;
       row.reason = reason;
     }
+    const role = (el.getAttribute("role") || "").toLowerCase();
+    const tag = el.tagName.toLowerCase();
+    if ((tag === "input" && ["checkbox", "radio"].includes(el.type)) || TOGGLE_ROLES.includes(role)) {
+      row.toggle = true;
+      const aria = el.getAttribute("aria-checked");
+      // 상태를 정할 수 없으면(mixed, 속성 없음) 칸을 두지 않는다
+      if (tag === "input") row.checked = el.checked;
+      else if (aria === "true" || aria === "false") row.checked = aria === "true";
+    }
+    if (kind === "select") {
+      row.options = [];
+      for (const option of el.options) {
+        if (row.options.length >= MAX_OPTIONS || optionCount >= MAX_ALL_OPTIONS) {
+          row.options_truncated = true;
+          break;
+        }
+        row.options.push(optionName(option));
+        optionCount++;
+      }
+      if (el.selectedIndex >= 0) row.selected = optionName(el.options[el.selectedIndex]);
+    }
+    if (freeClick(el, kind, row, role)) row.free_click = true;
     elements.push(row);
     nodes.push(el);
   }
@@ -133,14 +185,32 @@
     const index = elements.findIndex((row) => row.ref === command.ref);
     const row = elements[index];
     const el = nodes[index];
-    if (!row || row.kind !== command.kind || row.label !== command.label || row.human_only || row.disabled
+    // 문단 나눔은 이름을 보지 않는다. 비었을 때만 이름표를 두는 편집기는 글을 넣으면 이름이 바뀐다. 대신 초점이 그 편집기에 그대로 있는지 본다
+    if (!row || row.kind !== command.kind || (command.op !== "paragraph" && row.label !== command.label) || row.human_only || row.disabled
+      || (command.free && !row.free_click)
       || (command.op === "focus" && (row.readonly || (row.kind === "editor" && !el.isContentEditable)))) {
       return { ok: false, url: location.href };
+    }
+    if (command.op === "paragraph") {
+      if (row.kind !== "editor" || !el.contains(document.activeElement)) return { ok: false, url: location.href };
+      // 키 사건 없이 input(insertParagraph)만 보낸다(Chrome 은 이 명령에 beforeinput 을 보내지 않는다). Enter 로 글을 보내는 편집기도
+      // 보내지 않는다. 그 사건을 보내기로 다루는 편집기는 글을 비우므로, 앞에 글을 넣었으면(filled) 글이 남아 있는지 보고 알린다
+      document.execCommand("insertParagraph");
+      return { ok: el.isConnected && (!command.filled || el.innerText.trim() !== ""), url: location.href };
     }
     el.scrollIntoView({ block: "center", inline: "nearest" });
     if (command.op === "click") {
       el.click();
       return { ok: true, url: location.href };
+    }
+    if (command.op === "select") {
+      const matches = row.kind === "select" ? Array.from(el.options).filter((option) => optionName(option) === command.option) : [];
+      if (matches.length !== 1) return { ok: false, url: location.href };
+      // 격리된 공간에서 값을 바꾸므로 페이지 쪽 화면 틀이 감싼 값 추적이 바뀐 값을 알아채고 change 를 처리한다
+      el.selectedIndex = matches[0].index;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      return { ok: el.selectedIndex === matches[0].index, url: location.href };
     }
     el.focus();
     if (row.kind === "editor") {
