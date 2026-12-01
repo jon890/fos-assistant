@@ -9,25 +9,20 @@ export const conversationHistoryScenario: Scenario = {
   name: "대화 이력",
 
   async run(context) {
-    step("대화를 두 번 만들면 최근 대화부터 목록에 나온다");
-    const older = expectStatus(
-      await call(context, "/chat/messages", {
-        method: "POST",
-        token: context.tokens.dad,
-        body: { text: "첫 번째 새 대화", agentCode: "dad" },
-      }),
-      200,
-      "첫 번째 새 대화",
-    ).json<Turn>();
-    const latest = expectStatus(
-      await call(context, "/chat/messages", {
-        method: "POST",
-        token: context.tokens.dad,
-        body: { text: "두 번째 새 대화", agentCode: "dad" },
-      }),
-      200,
-      "두 번째 새 대화",
-    ).json<Turn>();
+    step("지난 대화를 두 번 만들면 최근 대화부터 보관함 목록에 나온다");
+    // 사람이 보내는 대화는 기본 대화 하나라 목록(보관함)에 들 대화는 테스트 지원 API 로 만든다.
+    const archived = async (title: string) =>
+      expectStatus(
+        await call(context, "/test-support/chat/archived", {
+          method: "POST",
+          token: context.tokens.dad,
+          body: { agentCode: "dad", title, check: false },
+        }),
+        200,
+        title,
+      ).json<Turn>();
+    const older = await archived("첫 번째 지난 대화");
+    const latest = await archived("두 번째 지난 대화");
 
     const conversations = expectStatus(
       await call(context, "/chat/conversations", { token: context.tokens.dad }),
@@ -59,28 +54,36 @@ export const conversationHistoryScenario: Scenario = {
     expect(next.items[0]?.id === conversations[1]?.id, "둘째 쪽의 줄이 목록의 둘째와 다르다");
 
     step("메시지는 보낸 순서대로 오고 사용자 이름을 포함한다");
+    const room = expectStatus(
+      await call(context, "/chat/messages", {
+        method: "POST",
+        token: context.tokens.dad,
+        body: { text: "기본 대화에 보낸 글", agentCode: "dad" },
+      }),
+      200,
+      "기본 대화에 보내기",
+    ).json<Turn>();
     const messages = expectStatus(
-      await call(context, `/chat/conversations/${latest.conversationId}/messages`, {
+      await call(context, `/chat/conversations/${room.conversationId}/messages`, {
         token: context.tokens.dad,
       }),
       200,
       "메시지 이력 조회",
     ).json<Message[]>();
-    expect(messages.length === 2, `메시지 2건을 기대했는데 ${messages.length}건이다`);
+    // 기본 대화에는 앞 시나리오의 글이 남아 있을 수 있어 끝의 두 줄을 본다.
+    const [asked, answered] = messages.slice(-2);
     expect(
-      messages[0]?.role === "USER" &&
-        messages[0].content === "두 번째 새 대화" &&
-        messages[0].senderName === "dad@example.com",
-      `사용자 메시지의 순서나 이름이 다르다: ${JSON.stringify(messages[0])}`,
+      asked?.role === "USER" && asked.content === "기본 대화에 보낸 글" && asked.senderName === "dad@example.com",
+      `사용자 메시지의 순서나 이름이 다르다: ${JSON.stringify(asked)}`,
     );
     expect(
-      messages[1]?.role === "ASSISTANT" && messages[1].senderName === null,
-      `비서 메시지의 순서나 이름이 다르다: ${JSON.stringify(messages[1])}`,
+      answered?.role === "ASSISTANT" && answered.senderName === null,
+      `비서 메시지의 순서나 이름이 다르다: ${JSON.stringify(answered)}`,
     );
 
     step("다른 사용자는 메시지 이력을 읽지 못한다");
     const refused = expectStatus(
-      await call(context, `/chat/conversations/${latest.conversationId}/messages`, {
+      await call(context, `/chat/conversations/${room.conversationId}/messages`, {
         token: context.tokens.kid,
       }),
       404,

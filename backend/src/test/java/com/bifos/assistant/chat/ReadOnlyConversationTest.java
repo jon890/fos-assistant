@@ -20,6 +20,8 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
+import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -61,12 +63,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 대화의 에이전트가 기본 비서가 아닌 대화는 읽기 전용이다(docs/features/assistant-hub/spec.md 의 REQ5).
+ * 기본 대화가 아닌 대화는 읽기 전용이다(docs/features/single-chat-ui/spec.md 의 REQ2).
  *
- * <p>사람이 쓰는 길(보내기, 흐르는 보내기, 다시 생성, 결과 다시 전달, 대기 메시지와 끼우기)만 막고 예약 turn 은 막지 않는다. 점검 대화는 이
- * 규칙 밖이다. 쇼핑 담당과의 지난 대화는 새 대화로 만들 수 없어 저장소로 바로 만든다.
+ * <p>사람이 쓰는 길(보내기, 흐르는 보내기, 다시 생성, 결과 다시 전달, 대기 메시지와 끼우기)만 막고 예약 turn 은 막지 않는다. 기본 비서와의 지난
+ * 대화와 점검 대화도 막는다. 평가 전용 사용자의 보통 대화만 예외다. 지난 대화는 새로 만들 수 없어 저장소로 바로 만든다.
  */
 @BackendIntegrationTest
 class ReadOnlyConversationTest {
@@ -87,6 +90,12 @@ class ReadOnlyConversationTest {
     PendingMessageService pending;
 
     @Autowired
+    PendingMessageStore pendingStore;
+
+    @Autowired
+    NextTurnDispatcher dispatcher;
+
+    @Autowired
     TurnCancellation turns;
 
     @Autowired
@@ -94,6 +103,9 @@ class ReadOnlyConversationTest {
 
     @Autowired
     AppUserRepository users;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     AgentRepository agents;
@@ -166,9 +178,18 @@ class ReadOnlyConversationTest {
 
 
     @Test
-    @DisplayName("쇼핑 담당과의 지난 대화에 사람이 쓰는 요청은 아무것도 저장하지 않고 거절한다")
-    void rejectsWritesToSpecialistConversation() {
-        Conversation past = conversations.save(Conversation.startedBy(dad.id(), "지난 대화", shopper.id(), Instant.now()));
+    @DisplayName("기본 대화가 아닌 대화(쇼핑 담당, 기본 비서, 점검)에 사람이 쓰는 요청은 아무것도 저장하지 않고 거절한다")
+    void rejectsWritesToArchivedConversations() {
+        for (Conversation past : List.of(
+            conversations.save(Conversation.startedBy(dad.id(), "지난 대화", shopper.id(), Instant.now())),
+            conversations.save(Conversation.startedBy(dad.id(), "비서와의 지난 대화", primary.id(), Instant.now())),
+            conversations.save(Conversation.startedForCheck(dad.id(), "점검", shopper.id(), Instant.now())))) {
+            rejectsEveryWrite(past);
+        }
+    }
+
+
+    private void rejectsEveryWrite(Conversation past) {
         long saved = messages.count();
 
         assertRejected(() -> chat.send(dad, past.id(), "운동화 찾아줘", null));
@@ -201,26 +222,52 @@ class ReadOnlyConversationTest {
 
 
     @Test
-    @DisplayName("대화 응답은 비서 대화와 점검 대화에 writable 참, 쇼핑 담당 대화에 거짓을 낸다")
+    @DisplayName("대화 응답은 기본 대화에만 writable 참을 내고 보관함 목록은 모두 거짓이다")
     void viewCarriesWritable() {
         Conversation past = conversations.save(Conversation.startedBy(dad.id(), "지난 대화", shopper.id(), Instant.now()));
         Conversation mine = chat.startEmpty(dad, null);
         Conversation check = conversations.save(Conversation.startedForCheck(dad.id(), "점검", shopper.id(), Instant.now()));
+        Conversation room = chat.openRoom(dad);
 
-        assertThat(controller.conversation(past.publicId()).writable()).isFalse();
-        assertThat(controller.conversation(mine.publicId()).writable()).isTrue();
-        assertThat(controller.conversation(check.publicId()).writable()).isTrue();
+        assertThat(controller.conversation(room.publicId()).writable()).isTrue();
         assertThat(controller.conversations(null, 10).items())
             .extracting(ConversationView::id, ConversationView::writable)
             .containsExactlyInAnyOrder(
                 tuple(past.publicId(), false),
-                tuple(mine.publicId(), true),
-                tuple(check.publicId(), true));
+                tuple(mine.publicId(), false),
+                tuple(check.publicId(), false));
     }
 
 
     @Test
-    @DisplayName("비서 대화에는 보낼 수 있고 쇼핑 담당 대화의 예약 turn 은 막지 않는다")
+    @DisplayName("평가 전용 사용자는 기본 비서와의 보통 대화에 보낼 수 있고 점검 대화에는 보내지 못한다")
+    void evaluationUserWritesToPlainConversation() {
+        transactions.executeWithoutResult(status -> users.markEvaluation(dad.id(), Instant.now()));
+        Conversation question = chat.startEmpty(dad, null);
+        Conversation check = conversations.save(Conversation.startedForCheck(dad.id(), "점검", primary.id(), Instant.now()));
+
+        chat.send(dad, question.id(), "평가 문항", null);
+
+        assertThat(stub().received()).extracting(command -> command.profileName()).containsExactly("dad");
+        assertRejected(() -> chat.send(dad, check.id(), "평가 문항", null));
+    }
+
+
+    @Test
+    @DisplayName("보관함 대화에 남은 대기 줄은 보내지 않고 멈춘다")
+    void archivedPendingQueueIsHeld() {
+        Conversation past = conversations.save(Conversation.startedBy(dad.id(), "지난 대화", primary.id(), Instant.now()));
+        pendingStore.change(past.id(), queue -> queue.append("배포 전에 쌓은 글", Instant.now()));
+
+        dispatcher.tryNext(past.id());
+
+        assertThat(pendingStore.read(past.id()).held()).isTrue();
+        assertThat(stub().received()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기본 대화에는 보낼 수 있고 쇼핑 담당 대화의 예약 turn 은 막지 않는다")
     void primaryConversationAndScheduledTurnStillRun() {
         Long mine = chat.send(dad, null, "안녕", null).conversationId();
         chat.send(dad, mine, "하나 더", null);

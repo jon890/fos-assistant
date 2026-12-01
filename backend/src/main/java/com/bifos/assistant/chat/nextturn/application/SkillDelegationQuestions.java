@@ -6,8 +6,8 @@ import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.SkillDelegationQuestion;
+import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
@@ -34,9 +34,8 @@ public class SkillDelegationQuestions {
 
     private final ConversationAccess access;
     private final ConversationEntry entry;
-    private final ChatService chat;
+    private final RoomConversations rooms;
     private final ChatMessageRepository messages;
-    private final ConversationRepository conversations;
     private final ConversationWriter conversationWriter;
     private final ConversationEventHub hub;
     private final TransactionTemplate transactions;
@@ -44,7 +43,8 @@ public class SkillDelegationQuestions {
 
 
     /**
-     * 사람이 보낸 질문을 남긴다. 대화 번호가 없으면 기본 비서와 새 대화를 만든다.
+     * 사람이 보낸 질문을 남긴다. 대화 번호가 없으면 기본 대화에 남긴다(single-chat-ui spec REQ1). 기본 대화는 새로 만든 대화로
+     * 치지 않아 맡기기가 실패해도 지우지 않는다.
      *
      * @throws com.bifos.assistant.shared.error.ApiException 남의 대화나 지운 대화면 {@code CONVERSATION_NOT_FOUND}, 기본 비서의 대화가
      * 아니면(읽기 전용) {@code VALIDATION_FAILED}
@@ -52,7 +52,7 @@ public class SkillDelegationQuestions {
     public SkillDelegationQuestion ask(CurrentUser user, Long conversationId, String text) {
         Conversation conversation;
         if (conversationId == null) {
-            conversation = chat.startEmpty(user, null);
+            conversation = rooms.findOrCreate(user);
         } else {
             entry.requireWritable(user, conversationId);
             conversation = access.requireOwn(user, conversationId);
@@ -66,7 +66,7 @@ public class SkillDelegationQuestions {
             return saved;
         });
         hub.publish(conversation.id(), ChatEvent.user(conversation.publicId(), question.id(), text));
-        return new SkillDelegationQuestion(conversation, question.id(), conversationId == null);
+        return new SkillDelegationQuestion(conversation, question.id());
     }
 
 
@@ -82,22 +82,17 @@ public class SkillDelegationQuestions {
         });
         hub.publish(conversation.id(), ChatEvent.system(conversation.publicId(), saved.get(0).id(), notice));
         hub.publish(conversation.id(), ChatEvent.user(conversation.publicId(), saved.get(1).id(), text));
-        return new SkillDelegationQuestion(conversation, saved.get(1).id(), false);
+        return new SkillDelegationQuestion(conversation, saved.get(1).id());
     }
 
 
     /**
-     * 맡기기를 시작하지 못했을 때 남긴 질문을 지운다. 그 질문으로 새로 만든 대화도 지운다. 지우다 실패하면 경고 로그만 남긴다. 원래 실패를
+     * 맡기기를 시작하지 못했을 때 남긴 질문을 지운다. 대화는 기본 대화라 지우지 않는다. 지우다 실패하면 경고 로그만 남긴다. 원래 실패를
      * 가리지 않기 위해서다.
      */
     public void withdraw(SkillDelegationQuestion question) {
         try {
-            transactions.executeWithoutResult(status -> {
-                messages.deleteById(question.messageId());
-                if (question.createdConversation()) {
-                    conversations.deleteById(question.conversation().id());
-                }
-            });
+            transactions.executeWithoutResult(status -> messages.deleteById(question.messageId()));
         } catch (RuntimeException ex) {
             log.warn("맡기지 못한 스킬 맡기기의 질문을 지우지 못했다 messageId={}", question.messageId(), ex);
         }

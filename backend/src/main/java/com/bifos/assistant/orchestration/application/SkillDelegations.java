@@ -105,7 +105,7 @@ public class SkillDelegations {
      * 사람이 고른 스킬을 맡긴다. 대화, 에이전트, 스킬, 자리를 차례로 보고, 질문을 남긴 뒤 실행을 띄워 실행 줄이 생기면 돌려준다. 대화 turn
      * 잠금은 잡지 않는다.
      *
-     * @param conversationId 이어 쓸 대화. 없으면 기본 비서와 새 대화
+     * @param conversationId 이어 쓸 대화. 없으면 기본 대화
      * @param agentCode 맡을 에이전트. 글의 에이전트 이름이 그사이 바뀌어도 이 코드로 정한다
      * @param text {@code /<에이전트 이름> · <스킬> [나머지]}
      */

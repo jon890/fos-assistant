@@ -252,24 +252,6 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
     int fillTitleIfBlank(@Param("id") Long id, @Param("title") String title, @Param("titleKeyId") Long titleKeyId);
 
 
-    /**
-     * 그 사용자의 지우지 않은 대화일 때만 제목을 바꾼다. 트랜잭션은 {@code ConversationWriter} 가 연다.
-     *
-     * <p>{@code title} 과 {@code titleKeyId} 는 {@link #fillTitleIfBlank} 와 같다.
-     */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update Conversation c set c.storedTitle = :title, c.titleKeyId = :titleKeyId, c.updatedAt = :now
-             where c.id = :id and c.userId = :userId and c.deletedAt is null
-            """)
-    int renameIfActive(
-        @Param("id") Long id,
-        @Param("userId") Long userId,
-        @Param("title") String title,
-        @Param("titleKeyId") Long titleKeyId,
-        @Param("now") Instant now);
-
-
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update Conversation c set c.modelSelectionMode = :mode, c.modelTier = :tier

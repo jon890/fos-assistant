@@ -47,7 +47,8 @@ export const interimScenario: Scenario = {
     const messages = expectStatus(await call(context, `/chat/conversations/${done.conversationId}/messages`, {
       token: context.tokens.dad,
     }), 200, "답 조회").json<{ role: string; content: string }[]>();
-    expect(messages.filter((message) => message.role === "ASSISTANT").every((message) => message.content === text.text), "DB에 안내가 저장됨");
+    // 기본 대화에는 앞 시나리오의 답이 남아 있어 이 turn 의 답인 마지막 답을 본다.
+    expect(messages.filter((message) => message.role === "ASSISTANT").at(-1)?.content === text.text, "DB에 안내가 저장됨");
     const tree = expectStatus(await call(context, `/usage/executions/${done.executionId}/tree`, {
       token: context.tokens.dad,
     }), 200, "실행 사건 조회").json<{ root: { events: { eventType: string; detail: string | null }[] } }>();

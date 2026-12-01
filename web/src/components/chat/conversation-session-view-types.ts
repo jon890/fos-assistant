@@ -12,8 +12,6 @@ import type { ConversationControls } from "./use-conversation-controls";
 export type Props = Pick<
   ConversationSessionState,
   | "notFound"
-  | "checkStarting"
-  | "checkError"
   | "messagesLoading"
   | "turns"
   | "sending"

@@ -31,13 +31,13 @@ export const followUpScenario: Scenario = {
     const kid = context.tokens.kid;
 
     step("아빠가 앞 시나리오의 대화에 할 일을 더하면 OPEN 이고 그 대화가 연결된다");
-    const conversations = expectStatus(
-      await call(context, "/chat/conversations", { token: dad }),
+    // 사람이 보내는 대화는 기본 대화 하나라 앞 시나리오의 글은 기본 대화에 있다. 대화 목록은 기본 대화를 뺀다.
+    const conversationId = expectStatus(
+      await call(context, "/chat/conversations/room", { token: dad }),
       200,
-      "대화 목록",
-    ).json<{ items: { id: string }[] }>().items;
-    expect(conversations.length > 0, "연결할 대화가 없다");
-    const conversationId = conversations[0]!.id;
+      "기본 대화",
+    ).json<{ id: string }>().id;
+    expect(Boolean(conversationId), "연결할 대화가 없다");
     const created = expectStatus(
       await call(context, "/follow-ups", { method: "POST", token: dad, body: { title: TITLE, conversationId } }),
       200,

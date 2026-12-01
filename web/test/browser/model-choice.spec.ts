@@ -212,21 +212,6 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
   expect(overflow, "페이지가 가로로 밀린 폭(px)").toBeLessThanOrEqual(0);
 }
 
-test("에이전트가 없는 새 대화는 칸을 읽지 않고 모델 단추를 막는다", async ({
-  page,
-}) => {
-  const tierRequests: string[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/chat/model-tiers")
-      tierRequests.push(request.url());
-  });
-  await page.route("**/api/agents", (route) => route.fulfill({ json: [] }));
-
-  await page.goto("/new");
-  await expect(trigger(page)).toBeDisabled();
-  expect(tierRequests).toEqual([]);
-});
-
 test("관리자가 칸을 하나도 채우지 않았으면 모델 단추를 그리지 않는다", async ({
   page,
 }) => {
@@ -486,36 +471,6 @@ test("저장이 실패하면 단추가 이전 칸으로 돌아가고 알린다",
   await expect(stop(page, "Medium")).toBeChecked();
 });
 
-test("빈 대화를 만들지 못하면 입력창의 안내 하나만 보인다", async ({
-  page,
-}) => {
-  await serveTiers(page, FILLED_TIERS);
-  await page.route(
-    (url) => isConversationList(url),
-    (route) =>
-      route.request().method() === "POST"
-        ? route.fulfill({
-            status: 500,
-            json: {
-              code: "INTERNAL_ERROR",
-              message: "요청을 처리하지 못했어요.",
-            },
-          })
-        : route.fallback(),
-  );
-  await page.goto("/new");
-
-  await openList(page);
-  // 저장이 실패하면 고른 칸이 곧바로 이전 칸으로 돌아간다. check() 는 바뀐 상태까지 확인하므로 누르기만 한다.
-  await stop(page, "High").click();
-
-  await expect(page.getByTestId("attachment-notice")).toHaveText(
-    "대화를 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
-  );
-  await expect(page.getByTestId("model-picker-error")).toHaveCount(0);
-  await expect(trigger(page)).toHaveText("Medium");
-});
-
 test("새 대화에서 모델 단계를 먼저 고른 뒤 사진을 올려 보낼 수 있다", async ({
   page,
 }, testInfo) => {
@@ -725,54 +680,3 @@ test("대화 목록이 오기 전에는 이미 있는 대화의 모델 단추를
   await expect(trigger(page)).toHaveText("Medium");
 });
 
-test("칸 저장 때문에 버린 대화 목록 응답은 한 번 더 읽는다", async ({
-  page,
-}) => {
-  await serveTiers(page, FILLED_TIERS);
-  await fakeTierSaves(page);
-  // 빈 대화를 만든 뒤에 나가는 목록 읽기 하나를 저장이 끝날 때까지 붙잡는다. 첫 화면의 목록 읽기는 붙잡지 않는다.
-  let created = false;
-  let taken = false;
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let markHeld!: () => void;
-  const held = new Promise<void>((resolve) => {
-    markHeld = resolve;
-  });
-  await page.route(
-    (url) => isConversationList(url),
-    async (route) => {
-      const method = route.request().method();
-      if (method === "POST") created = true;
-      if (method === "GET" && created && !taken) {
-        taken = true;
-        markHeld();
-        await gate;
-      }
-      await route.fallback();
-    },
-  );
-  await page.goto("/new");
-
-  await openList(page);
-  const saved = page.waitForResponse(
-    (response) =>
-      response.request().method() === "PUT" &&
-      isTierSave(new URL(response.url())),
-  );
-  await stop(page, "Instant").check();
-  await held;
-  expect((await saved).ok(), "칸 저장 응답").toBeTruthy();
-
-  // 붙잡은 응답은 저장보다 먼저 나가 버려진다. 버린 채 두면 다른 줄의 제목과 순서가 옛 값으로 남는다.
-  const again = page.waitForRequest(
-    (request) =>
-      request.method() === "GET" && isConversationList(new URL(request.url())),
-  );
-  release();
-  await again;
-  await expect(trigger(page)).toHaveText("Instant");
-  await expect(page.getByTestId("model-picker-error")).toHaveCount(0);
-});

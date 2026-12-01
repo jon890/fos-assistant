@@ -19,17 +19,17 @@ export const conversationManageScenario: Scenario = {
   name: "대화 관리",
 
   async run(context) {
-    step("이름을 바꾸고 지운 대화는 목록과 메시지와 보내기에서 빠진다");
-    const created = expectStatus(await call(context, "/chat/messages", {
+    step("지난 대화는 이름을 바꾸지 못하고, 지운 대화는 목록과 메시지와 보내기에서 빠진다");
+    // 사람이 보내는 대화는 기본 대화 하나라 지울 지난 대화는 테스트 지원 API 로 만든다. 기본 대화는 지우지 못한다.
+    const id = expectStatus(await call(context, "/test-support/chat/archived", {
       method: "POST", token: context.tokens.dad,
-      body: { text: "관리할 대화", agentCode: "dad" },
-    }), 200, "관리할 대화 생성").json<Turn>();
-    const id = created.conversationId;
+      body: { agentCode: "dad", title: "관리할 대화", check: false },
+    }), 200, "관리할 대화 생성").json<Turn>().conversationId;
 
     const renamed = expectStatus(await call(context, `/chat/conversations/${id}`, {
       method: "PATCH", token: context.tokens.dad, body: { title: "  바뀐 제목  " },
-    }), 200, "대화 이름 바꾸기").json<Conversation>();
-    expect(renamed.title === "바뀐 제목", `제목의 공백을 떼지 않았다: ${renamed.title}`);
+    }), 400, "대화 이름 바꾸기");
+    expect(renamed.json<{ code: string }>().code === "VALIDATION_FAILED", `이름 바꾸기가 거절되지 않았다: ${renamed.body}`);
     expectStatus(await call(context, `/chat/conversations/${id}`, {
       method: "DELETE", token: context.tokens.kid,
     }), 404, "남의 대화 삭제");
