@@ -28,31 +28,31 @@ function view(overrides: Partial<NotificationView>): NotificationView {
   };
 }
 
-test("승인 요청 푸시를 누르면 읽음을 한 번 부르고 그 대화의 할 일 탭으로 간다", async () => {
+test("승인 요청 푸시를 누르면 읽음을 한 번 부르고 기본 대화의 할 일 탭으로 간다", async () => {
   const calls: string[] = [];
   const target = await openNotification(NOTIFICATION_ID, async (id) => {
     calls.push(id);
     return { ok: true, data: view({}) };
   });
   assert.deepEqual(calls, [NOTIFICATION_ID]);
-  assert.equal(target, `/chat/${CONVERSATION_ID}?todo=open`);
+  assert.equal(target, "/?todo=open");
 });
 
-test("공개 식별자 모양이 아니면 읽음을 부르지 않고 알림 목록으로 간다", async () => {
+test("공개 식별자 모양이 아니면 읽음을 부르지 않고 기본 대화로 간다", async () => {
   let called = false;
   const target = await openNotification("12", async () => {
     called = true;
     return { ok: false, status: 404 };
   });
   assert.equal(called, false);
-  assert.equal(target, "/now?tab=notifications");
+  assert.equal(target, "/");
 });
 
-test("갈 곳이 없거나 읽음이 실패하면 알림 목록으로 가고 예약 작업은 그 작업으로 간다", () => {
+test("갈 곳이 없거나 읽음이 실패하면 기본 대화로 가고 예약 작업은 그 작업으로 간다", () => {
   const cases: [MarkReadResult, string][] = [
-    [{ ok: true, data: view({ kind: "DEFAULT_TOOLS_PENDING", targetType: null, targetId: null }) }, "/now?tab=notifications"],
-    [{ ok: false, status: 404 }, "/now?tab=notifications"],
-    [{ ok: false, status: 502 }, "/now?tab=notifications"],
+    [{ ok: true, data: view({ kind: "DEFAULT_TOOLS_PENDING", targetType: null, targetId: null }) }, "/"],
+    [{ ok: false, status: 404 }, "/"],
+    [{ ok: false, status: 502 }, "/"],
     [{ ok: true, data: view({ kind: "TASK_SUCCEEDED", targetType: "TASK", targetId: "t1" }) }, "/tasks/t1"],
     [{ ok: true, data: view({ kind: "EVENT_WATCH_FAILED", targetType: "CONNECTIONS", targetId: null }) }, "/connections"],
   ];

@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.TurnClosed;
+import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
@@ -66,6 +67,7 @@ public class NextTurnDispatcher {
     private final ConversationEventHub hub;
     private final BackgroundTasks backgroundTasks;
     private final SteerLedger steerLedger;
+    private final ConversationEntry entry;
 
     private final Clock clock = Clock.systemUTC();
 
@@ -219,6 +221,13 @@ public class NextTurnDispatcher {
         }
         AppUser owner = user.get();
         List<Long> ids = queue.ids();
+        CurrentUser current = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
+        if (!entry.writable(current, conversation)) {
+            // 보관함 대화에 배포 전부터 남은 대기 줄은 보내지 않고 멈춘다(single-chat-ui design DECISION31). 사람이 그 대화에서 보고
+            // 취소한다. 그 대화의 위임 결과는 막지 않으므로 거짓을 돌려 깨우기로 넘어간다.
+            holdUnsent(conversation, ids);
+            return false;
+        }
         TurnHandle handle;
         try {
             handle = turns.open(owner.id(), conversationId);
@@ -234,7 +243,6 @@ public class NextTurnDispatcher {
             }
             throw ex;
         }
-        CurrentUser current = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
         try {
             backgroundTasks.start(
                 "pending-turn-" + conversationId, () -> runQueuedTurn(current, conversation, handle, ids));

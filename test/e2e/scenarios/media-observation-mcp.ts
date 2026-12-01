@@ -17,6 +17,7 @@ import {
   expect,
   expectStatus,
   fail,
+  restorePrimaries,
   seedConversation,
   step,
   upload,
@@ -640,13 +641,8 @@ export const mediaObservationMcpScenario: Scenario = {
             token: context.tokens.dad,
           }).then((response) => expectStatus(response, 200, "관찰 토큰 정리")),
         );
-      if (conversationId !== undefined)
-        cleanup.push(
-          call(context, `/chat/conversations/${conversationId}`, {
-            method: "DELETE",
-            token: ownerToken,
-          }).then((response) => expectStatus(response, 204, "관찰 대화 정리")),
-        );
+      // 관찰 대화는 그 에이전트를 잠시 기본 비서로 둔 기본 대화라 지울 수 없다. 기본 비서를 되돌리면 그 기본 대화도 접힌다.
+      if (conversationId !== undefined) cleanup.push(restorePrimaries(context));
       cleanup.push(
         call(context, `/admin/agents/${AGENT}`, {
           method: "PATCH",
