@@ -22,6 +22,7 @@ import {
   scheduleRequestOf,
   WEEKDAY_LABELS,
   type MissedPolicy,
+  type MonthDay,
   type NotifyPolicy,
   type ScheduleChoice,
   type TaskRequest,
@@ -30,6 +31,7 @@ import {
 
 const DEFAULT_TIME_ZONE = "Asia/Seoul";
 const INSTRUCTION_MAX = 8000;
+const MONTH_DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
 
 type AgentOption = { code: string; name: string };
 
@@ -84,7 +86,9 @@ export function TaskForm({
   const [weekday, setWeekday] = useState(
     initial?.kind === "weekly" ? initial.weekday : 1,
   );
-  const [day, setDay] = useState(initial?.kind === "monthly" ? initial.day : 1);
+  const [day, setDay] = useState<MonthDay>(
+    initial?.kind === "monthly" ? initial.day : 1,
+  );
   const [date, setDate] = useState(
     initial?.kind === "once" ? initial.date : "",
   );
@@ -251,15 +255,24 @@ export function TaskForm({
       ) : null}
       {kind === "monthly" ? (
         <Field id="task-day" label="날짜(일)">
-          <Input
+          <NativeSelect
             id="task-day"
-            type="number"
-            required
-            min={1}
-            max={31}
-            value={day}
-            onChange={(event) => setDay(Number(event.target.value))}
-          />
+            value={String(day)}
+            onChange={(event) =>
+              setDay(
+                event.target.value === "last"
+                  ? "last"
+                  : Number(event.target.value),
+              )
+            }
+          >
+            {MONTH_DAYS.map((value) => (
+              <option key={value} value={value}>
+                {value}일
+              </option>
+            ))}
+            <option value="last">말일</option>
+          </NativeSelect>
         </Field>
       ) : null}
       {kind === "once" ? (
