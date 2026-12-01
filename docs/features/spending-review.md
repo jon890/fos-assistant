@@ -2,7 +2,7 @@
 
 말일 저녁에 비서가 그 달 지출 리뷰를 기본 대화에 남기고 다음 달 절감 목표를 항목마다 금액으로 제안하며, 사용자가 확정한 목표를 달 중간의 아침 브리핑과 다음 리뷰에서 비교하는 기능이다. 합의한 변경과 단계는 [스펙](spending-review/spec.md)이 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `backend/src/main/java/com/bifos/assistant/task/application/TaskSchedule.java`, `backend/src/main/java/com/bifos/assistant/task/application/ConnectorScheduledTasks.java`, `backend/src/main/java/com/bifos/assistant/task/application/ConnectorTaskRoutes.java`
+covers: `backend/src/main/java/com/bifos/assistant/task/application/TaskSchedule.java`, `backend/src/main/java/com/bifos/assistant/task/application/ConnectorScheduledTasks.java`
 
 ## 요구
 
