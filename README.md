@@ -64,7 +64,7 @@ To get there, the goal is to let you connect general-purpose plugins into an age
 - **Yours.** You decide which tools and memory an agent has and which model a conversation uses.
 - **It is the source of truth for long-term knowledge about you.** Agents read only the collections they are allowed to, and the title and body of every entry are encrypted at rest.
 
-General-purpose plugins live in this repository under `hermes/connectors/` and are maintained here ([ADR-064](hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)).
+General-purpose plugins live in this repository under `connectors/` and are maintained here ([ADR-064](hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)).
 They are:
 
 - **Gmail**: it searches and reads your mail and filters without asking, and creates drafts, sends, replies, manages labels and changes filters only after you approve. It never moves mail to the trash or deletes it.
@@ -258,16 +258,16 @@ How this project uses Hermes is described in [`hermes/docs/hermes-contract.md`](
 
 ### Contributing a plugin
 
-A general-purpose plugin is one directory, `hermes/connectors/<id>/`. A pull request that adds one needs the following.
+A general-purpose plugin is one directory, `connectors/<id>/`. A pull request that adds one needs the following.
 
 - An `assistant.json` with `schema: 2` that declares every tool the MCP server exposes, each with a risk and a reason for it in the plugin's document.
 - Calls that write require approval. Tools that send data to people outside the account also declare `"grant": false`, so each call is approved by a person. Tools that delete are not exposed.
 - Secrets come in only through environment variables declared in `fields`, and the smallest OAuth scope or permission that works.
 - An MCP server in TypeScript, bundled with its dependencies into one JavaScript file for Bun during checks and packaging. Generated entry files are not committed. Plugin tests live alongside the source and use a local fake of the service.
-- A setup guide in `hermes/connectors/<id>/README.md` and an owner line in `.github/CODEOWNERS`.
+- A setup guide in `connectors/<id>/README.md` and an owner line in `.github/CODEOWNERS`.
 
-`hermes/tests/test_connectors_contract.py` checks the contract for every directory under `hermes/connectors/`, so a new plugin is checked as soon as it is added.
-The full guide is [`hermes/connectors/README.md`](hermes/connectors/README.md) (Korean), and [`hermes/connectors/gmail/`](hermes/connectors/gmail) is the reference to copy from.
+`hermes/tests/test_connectors_contract.py` checks the contract for every directory under `connectors/`, so a new plugin is checked as soon as it is added.
+The full guide is [`connectors/README.md`](connectors/README.md) (Korean), and [`connectors/gmail/`](connectors/gmail) is the reference to copy from.
 
 ## License
 

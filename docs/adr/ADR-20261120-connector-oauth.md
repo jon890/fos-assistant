@@ -4,7 +4,7 @@
 - Date: 2026-11-20
 - **decision-type**: `architecture`
 - **areas**: `security`
-- **현재 규칙의 원본**: [플러그인 계정 연결 단추 설계](../features/connector-oauth/design.md), [`hermes/connectors/README.md`](../../hermes/connectors/README.md) 의 「assistant.json」 과 「비밀값과 권한」
+- **현재 규칙의 원본**: [플러그인 계정 연결 단추 설계](../features/connector-oauth/design.md), [`hermes/connectors/README.md`](../../connectors/README.md) 의 「assistant.json」 과 「비밀값과 권한」
 - [ADR-043](../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 「서비스에 관한 것은 플러그인 선언만 갖는다」 를 OAuth 제공자에 한해 바꾼다. Control Plane 이 서비스 주소를 모른다는 것은 그대로다.
 
 ### 결정

@@ -263,7 +263,7 @@ Control Plane 의 예약 작업이 10분마다 `READY` 인 OAuth 연결을 훑�
 
 | 문서 | 바꿀 것 |
 | --- | --- |
-| [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) | 「assistant.json」 표에 `oauth`, 「비밀값과 권한」 에 토큰 통로를 쓰는 규칙 |
+| [`connectors/README.md`](../../../connectors/README.md) | 「assistant.json」 표에 `oauth`, 「비밀값과 권한」 에 토큰 통로를 쓰는 규칙 |
 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../hermes/plugins/dashboard-profile-api/README.md) | `connector-oauth` 경로, OAuth 파일, `call` 본문의 `oauth` |
 | [`docs/features/connector.md`](../connector.md) | 등록 표에 단추 흐름, 해제에 취소 |
 | [`docs/code-architecture.md`](../../code-architecture.md) | 「플러그인 비밀값을 두는 곳」 에 OAuth 파일과 access token 의 자리 |
@@ -293,5 +293,5 @@ Control Plane 의 예약 작업이 10분마다 `READY` 인 OAuth 연결을 훑�
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1 - DECISION5, 스펙 DECISION4·DECISION10 | architecture(areas: security) | [ADR-20261120 / connector-oauth](../../adr/ADR-20261120-connector-oauth.md) | 이 설계, `hermes/connectors/README.md`, 대시보드 plugin README |
+| DECISION1 - DECISION5, 스펙 DECISION4·DECISION10 | architecture(areas: security) | [ADR-20261120 / connector-oauth](../../adr/ADR-20261120-connector-oauth.md) | 이 설계, `connectors/README.md`, 대시보드 plugin README |
 | DECISION6 - DECISION14 | architecture | 필요 없음. 이 설계 안의 선택이고 되돌릴 때 외부 계약이 바뀌지 않는다 | 이 설계 |

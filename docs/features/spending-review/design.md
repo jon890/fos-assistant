@@ -66,7 +66,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 `assistant.json` 의 `briefing` 객체 `{tool}` 이다. `tool` 은 `tools` 에 `READ`, 승인 `none` 으로 선언한 도구여야 한다. 아니면 선언을 빼고 경고를 남긴다. 사건 감지의 `event_watch.tool` 과 같은 검사다. `schema: 1` 플러그인은 도구 정책을 저절로 채우므로 `briefing` 을 받지 않는다.
 `call` 은 지금 확인 도구와 선택지 도구만 받는다. 여기에 `briefing.tool` 을 더한다. 인자는 없다. 도구는 오늘 날짜(Asia/Seoul)를 스스로 정한다. 단추 연결 플러그인이면 확인 호출처럼 `oauth: current` 를 함께 보낸다.
 
-**브리핑 줄은 플러그인이 사용자의 데이터로 만든 글만 담는다.** 메일 제목이나 본문처럼 바깥 사람이 쓴 글을 옮기지 않는다. 이 길은 답에 그대로 붙으므로, 바깥 글을 옮기면 사건 감지가 막은 「실행 밖 경로가 바깥 글을 갖는다」 가 된다([ADR-20261105 / event-watch](../../adr/ADR-20261105-event-watch.md) 의 대안 기각). 이 계약은 선언 형식의 원본 [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) 에 F1b 가 적는다.
+**브리핑 줄은 플러그인이 사용자의 데이터로 만든 글만 담는다.** 메일 제목이나 본문처럼 바깥 사람이 쓴 글을 옮기지 않는다. 이 길은 답에 그대로 붙으므로, 바깥 글을 옮기면 사건 감지가 막은 「실행 밖 경로가 바깥 글을 갖는다」 가 된다([ADR-20261105 / event-watch](../../adr/ADR-20261105-event-watch.md) 의 대안 기각). 이 계약은 선언 형식의 원본 [`connectors/README.md`](../../../connectors/README.md) 에 F1b 가 적는다.
 
 도구 결과는 `{"lines": ["..."]}` 다. Control Plane 이 다시 검사한다.
 
@@ -145,7 +145,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 | 다른 사용자의 카드 | 건드리지 않는다. 가족의 다른 사람이 띄운 카드는 그 사람의 것이다. 낡은 카드는 버전 확인이 막는다 |
 
 잠그는 순서는 지금 승인 줄 만들기와 같이 사용자 행 다음 승인 줄이다. 고친 카드를 띄우면 앞 카드가 닫히므로(spec DECISION16) 일회성 지출이 섞인 앞 카드를 늦게 승인해 잘못된 목표가 저장되는 일이 없다.
-이 칸은 도구 정책이라 [플러그인 도구 정책](../connector-policy.md) 의 선언 표와 [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) 에 F1c 가 적는다.
+이 칸은 도구 정책이라 [플러그인 도구 정책](../connector-policy.md) 의 선언 표와 [`connectors/README.md`](../../../connectors/README.md) 에 F1c 가 적는다.
 
 **그 사이 목표가 바뀐 카드.** 사용자가 승인하면 가계부 API 가 선언한 코드(복구 어휘 `recheck`)로 거절한다(AB2). 지금 승인 결과처럼 그 대화의 자동 turn 이 결과를 받고, `recheck` 안내대로 「그 사이 목표가 바뀌었어요」 와 지금 목표를 알린 뒤 다시 제안할지 묻는다. 사용자가 받으면 기본 비서가 가계부 전문 에이전트에게 다시 맡겨 새 카드를 띄운다. 자동 turn 은 기본 대화의 기본 비서가 돌리므로, 바로 다시 맡기는 범용 흐름을 새로 두지 않고 지금 `recheck` 의 「묻는다」 를 쓴다(spec DECISION16, 사용자 2026-11-30).
 
@@ -204,7 +204,7 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 | --- | --- | --- | --- | --- |
 | A1 | fos-accountbook | 월 목표 데이터와 API, 목표 대비 진행 계산, 시각 당시 합계, 연동 토큰 허용 목록(AB1-AB3, AB10) | 없음 | REQ3, REQ4 |
 | A2 | fos-accountbook | 목표 도구와 브리핑 줄 도구, 스킬의 월말 리뷰 절차, 월 리포트 D23·D5 변경, 두 선언, 가족 선택 안내(AB4-AB9) | A1 이 배포됐다 | REQ1-REQ5 의 내용 |
-| F1a | fos-assistant | 대시보드의 `scheduled_tasks` 검사와 노출, `task` 컬럼 셋, `ConnectionLifecycleListener` 와 `ConnectorScheduledTasks`, 매일 돌기, 연결이 만든 작업의 발화, 연결 응답의 `scheduledTasks`, 웹의 상한 안내와 「매달 말일」, 묶음의 `requires` 와 자리 값, `spending-review` 묶음 파일, [`docs/features/schedule.md`](../schedule.md) 와 [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) 의 선언 절 | #954 가 머지됐다 | REQ1 의 발화, REQ6 |
+| F1a | fos-assistant | 대시보드의 `scheduled_tasks` 검사와 노출, `task` 컬럼 셋, `ConnectionLifecycleListener` 와 `ConnectorScheduledTasks`, 매일 돌기, 연결이 만든 작업의 발화, 연결 응답의 `scheduledTasks`, 웹의 상한 안내와 「매달 말일」, 묶음의 `requires` 와 자리 값, `spending-review` 묶음 파일, [`docs/features/schedule.md`](../schedule.md) 와 [`connectors/README.md`](../../../connectors/README.md) 의 선언 절 | #954 가 머지됐다 | REQ1 의 발화, REQ6 |
 | F1b | fos-assistant | 대시보드의 `briefing` 검사와 `call` 허용, `BriefingTargets` 의 줄 받기, 브리핑의 꼭 넣을 줄 구역과 덧붙이기, [`docs/features/proactive.md`](../proactive.md) 의 「아침 브리핑」 과 README 의 브리핑 줄 계약 | 없음 | REQ5 의 브리핑 쪽 |
 | F1c | fos-assistant | 도구 선언 `pending: "replace"` 의 검사와 앞 카드 닫기, [플러그인 도구 정책](../connector-policy.md) 의 선언 표 | 없음 | REQ3 의 앞 카드 닫기 |
 

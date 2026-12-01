@@ -34,7 +34,7 @@
 
 ```bash
 # cwd: 저장소 root
-node hermes/connectors/gmail/scripts/get_refresh_token.ts
+node connectors/gmail/scripts/get_refresh_token.ts
 ```
 
 1. 스크립트가 클라이언트 ID와 secret을 물어요. secret은 입력하는 동안 화면에 보이지 않아요
@@ -93,4 +93,4 @@ Google 비밀번호를 바꾸거나 6개월 동안 쓰지 않으면 토큰이 �
 
 ---
 
-인자와 오류 코드, scope, 보안 설계 같은 개발 내용은 [Gmail 플러그인 개발 문서](../../../docs/features/gmail-connector.md)에 있어요.
+인자와 오류 코드, scope, 보안 설계 같은 개발 내용은 [Gmail 플러그인 개발 문서](../../docs/features/gmail-connector.md)에 있어요.

@@ -4,7 +4,7 @@
 - Date: 2026-11-20
 - **decision-type**: `architecture`
 - **areas**: `security`, `operations`
-- **현재 규칙의 원본**: 스펙 [`docs/features/agent-skill/spec.md`](../../../docs/features/agent-skill/spec.md)(DECISION1~DECISION5, DECISION7, DECISION16, DECISION17), 설계 [`docs/features/agent-skill/design.md`](../../../docs/features/agent-skill/design.md), 계약 [`hermes/connectors/README.md`](../../connectors/README.md) 의 「스킬」
+- **현재 규칙의 원본**: 스펙 [`docs/features/agent-skill/spec.md`](../../../docs/features/agent-skill/spec.md)(DECISION1~DECISION5, DECISION7, DECISION16, DECISION17), 설계 [`docs/features/agent-skill/design.md`](../../../docs/features/agent-skill/design.md), 계약 [`hermes/connectors/README.md`](../../../connectors/README.md) 의 「스킬」
 
 ### 결정
 

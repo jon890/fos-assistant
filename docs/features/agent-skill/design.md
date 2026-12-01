@@ -24,7 +24,7 @@ fos-agents 쪽 디렉터리와 manifest 칸 채우기는 이 저장소 밖이다
 
 ## 인터페이스와 데이터
 
-**manifest.** `assistant.json` 에 선택 칸 하나를 더한다. 원본 계약은 [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) 의 「스킬」 에 둔다.
+**manifest.** `assistant.json` 에 선택 칸 하나를 더한다. 원본 계약은 [`connectors/README.md`](../../../connectors/README.md) 의 「스킬」 에 둔다.
 
 ```json
 "agent_skills": {
@@ -106,4 +106,4 @@ PR2 는 이 설계를 다시 열지 않고 아래만 정했다. PR2(#823)는 머
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| spec DECISION2, DECISION7, DECISION16, DECISION17 | architecture | [ADR-20261120 / plugin-agent-skills](../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) | [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) 의 「스킬」, [플러그인 연결](../connector.md) 의 「바인딩 설치」 |
+| spec DECISION2, DECISION7, DECISION16, DECISION17 | architecture | [ADR-20261120 / plugin-agent-skills](../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) | [`connectors/README.md`](../../../connectors/README.md) 의 「스킬」, [플러그인 연결](../connector.md) 의 「바인딩 설치」 |

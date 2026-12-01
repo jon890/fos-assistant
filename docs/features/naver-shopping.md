@@ -2,9 +2,9 @@
 
 사용자가 「내 브라우저」 에 로그인해 둔 네이버 계정으로 네이버 쇼핑 상품과 지난 구매 내역을 찾고 상품 정보를 읽으며, 승인한 상품 하나를 네이버 주문서까지 채우는 범용 플러그인의 개발 문서다.
 
-covers: `hermes/connectors/naver-shopping/`
+covers: `connectors/naver-shopping/`
 
-코드는 [`hermes/connectors/naver-shopping/`](../../hermes/connectors/naver-shopping) 에 있다. 사용자 안내는 [네이버 쇼핑 플러그인 README](../../hermes/connectors/naver-shopping/README.md) 가 갖는다.
+코드는 [`connectors/naver-shopping/`](../../connectors/naver-shopping) 에 있다. 사용자 안내는 [네이버 쇼핑 플러그인 README](../../connectors/naver-shopping/README.md) 가 갖는다.
 요구와 결정은 스펙 [`naver-shopping/spec.md`](naver-shopping/spec.md), 구조는 설계 [`naver-shopping/design.md`](naver-shopping/design.md), 결정의 근거는 [ADR-20261110 / naver-shopping-connector](../adr/ADR-20261110-naver-shopping-connector.md) 가 갖는다.
 플러그인 공통 계약은 [플러그인 연결](connector.md) 과 [플러그인 도구 정책](connector-policy.md), 브라우저와 중계는 [사용자 브라우저](user-browser.md) 가 갖는다.
 

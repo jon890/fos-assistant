@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-02
-- [ADR-064](ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) 의 첫 커넥터다. 도구 목록과 설정 방법은 [Gmail 커넥터](../../connectors/gmail/README.md) 가 갖는다.
+- [ADR-064](ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) 의 첫 커넥터다. 도구 목록과 설정 방법은 [Gmail 커넥터](../../../connectors/gmail/README.md) 가 갖는다.
 
 ### 결정
 
