@@ -22,7 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 에이전트 목록에 보일 플러그인 이름을 읽는다(docs/features/agent-team/design.md 「할 수 있는 일을 모으기」).
+ * 에이전트 목록에 보일 플러그인 이름을 읽는다(docs/features/agent/agent-team/design.md 「할 수 있는 일을 모으기」).
  *
  * <p>바인딩과 연결이 모두 {@code READY} 인 줄만 센다. 이름은 카탈로그 캐시의 manifest {@code title} 이다. 캐시를 쓰는 까닭은 이름이
  * 보관 시간만큼 늦어도 위험이 없고, 목록을 열 때마다 대시보드를 부르지 않기 위해서다. 카탈로그를 읽지 못하면 모든 이름을 비우고, manifest

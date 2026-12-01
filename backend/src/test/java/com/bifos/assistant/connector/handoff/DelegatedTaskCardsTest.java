@@ -39,7 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 맡긴 일 카드를 실행 줄과 판정 줄에서 만드는 규칙을 본다(docs/features/mobile-default-chat/design.md 의 「맡긴 일 카드의 상태 모델」).
+ * 맡긴 일 카드를 실행 줄과 판정 줄에서 만드는 규칙을 본다(docs/features/chat/mobile-default-chat/design.md 의 「맡긴 일 카드의 상태 모델」).
  * 실행 줄과 판정 줄은 각 경로가 남기는 모양으로 직접 넣는다.
  */
 @BackendIntegrationTest

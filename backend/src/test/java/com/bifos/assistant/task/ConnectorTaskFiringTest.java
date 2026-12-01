@@ -67,7 +67,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * 플러그인이 선언한 정기 작업으로 만든 작업이 발화하면 그 연결의 바인딩으로 맡을 곳을 찾고, 입력 끝에 실행 시각 두 줄을 붙이는지 본다
- * (docs/features/spending-review/design.md 의 「발화」, fos-accountbook 요청 R40).
+ * (docs/features/proactive/spending-review/design.md 의 「발화」, fos-accountbook 요청 R40).
  */
 @BackendIntegrationTest
 class ConnectorTaskFiringTest {

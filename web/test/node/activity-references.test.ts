@@ -14,17 +14,8 @@ type SourceReadSummary = {
   observationComplete: boolean;
 };
 
-type MemoryUse = {
-  executionId: number;
-  memoryId: number;
-  title: string;
-  scope: "USER" | "GROUP";
-};
-
 type ActivityReferences = (input: {
   sourceReads?: SourceReadSummary | null;
-  memoryUses?: MemoryUse[];
-  memoryUseActions?: (use: MemoryUse) => React.ReactNode;
 }) => React.ReactNode;
 
 const FILE = new URL(
@@ -66,7 +57,7 @@ const NO_URLS = {
   observationComplete: true,
 };
 
-test("주소와 기억이 모두 없으면 관측 상태와 관계없이 아무것도 그리지 않는다", async () => {
+test("주소가 없으면 관측 상태와 관계없이 아무것도 그리지 않는다", async () => {
   for (const sourceReads of [
     NO_URLS,
     { ...NO_URLS, observationComplete: false },
@@ -75,7 +66,7 @@ test("주소와 기억이 모두 없으면 관측 상태와 관계없이 아무�
     null,
     undefined,
   ]) {
-    assert.equal(await render({ sourceReads, memoryUses: [] }), "");
+    assert.equal(await render({ sourceReads }), "");
   }
 });
 
@@ -93,48 +84,4 @@ test("결과 주소와 요청 주소를 한 목록으로 합치고 같은 주소
     html,
     /열람 도구 완료|페이지별 성공|activity-memory-uses/,
   );
-});
-
-test("기억 제목은 평문으로만 그리고 고치는 링크를 둔다", async () => {
-  const html = await render({
-    memoryUses: [
-      {
-        executionId: 1,
-        memoryId: 5,
-        title: "<b>굵게</b>",
-        scope: "GROUP",
-      },
-    ],
-  });
-  assert.match(html, /data-testid="activity-memory-uses"/);
-  assert.match(html, /&lt;b&gt;굵게&lt;\/b&gt;/);
-  assert.doesNotMatch(html, /<b>/);
-  assert.match(html, /그룹/);
-  assert.match(html, /href="\/memory"/);
-  assert.doesNotMatch(html, /activity-source-reads/);
-});
-
-test("기억마다 부르는 쪽이 준 단추를 붙이고, 주지 않으면 단추가 없다", async () => {
-  const memoryUses: MemoryUse[] = [
-    {
-      executionId: 1,
-      memoryId: 5,
-      title: "딸 이름",
-      scope: "USER",
-    },
-    {
-      executionId: 1,
-      memoryId: 6,
-      title: "취미",
-      scope: "USER",
-    },
-  ];
-  const withActions = await render({
-    memoryUses,
-    memoryUseActions: (use) => `[단추 ${use.memoryId}]`,
-  });
-  assert.match(withActions, /\[단추 5\]/);
-  assert.match(withActions, /\[단추 6\]/);
-  const without = await render({ memoryUses });
-  assert.doesNotMatch(without, /단추/);
 });

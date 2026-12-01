@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 예약 작업 발화의 결과를 적고 알린다. {@link TaskRunStarter} 가 연 turn 이 끝나거나 실패한 때 부른다. 규칙은
- * {@code docs/features/schedule.md} 의 「시작」 이 갖는다.
+ * {@code docs/features/proactive/schedule/README.md} 의 「시작」 이 갖는다.
  */
 @Slf4j
 @Component

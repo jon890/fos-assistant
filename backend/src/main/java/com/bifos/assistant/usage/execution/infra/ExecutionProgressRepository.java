@@ -9,7 +9,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * 실행 줄의 {@code progress_line} 과 {@code progress_key_id} 만 다루는 저장소다(docs/features/mobile-default-chat/design.md 의
+ * 실행 줄의 {@code progress_line} 과 {@code progress_key_id} 만 다루는 저장소다(docs/features/chat/mobile-default-chat/design.md 의
  * 「갱신 문구(PR3)」).
  *
  * <p>엔티티는 두 칸을 {@code insertable = false, updatable = false} 로만 매핑한다. 스트림 스레드와 실행을 끝내는 쪽이 같은 줄을

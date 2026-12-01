@@ -205,7 +205,7 @@ public class ChatService {
     }
 
 
-    /** 위와 같고 {@code inputSuffix} 를 Hermes 입력 끝에만 붙인다. 질문 글에는 넣지 않는다(docs/features/spending-review/design.md 의 「발화」). */
+    /** 위와 같고 {@code inputSuffix} 를 Hermes 입력 끝에만 붙인다. 질문 글에는 넣지 않는다(docs/features/proactive/spending-review/design.md 의 「발화」). */
     public ChatTurn runScheduledTurn(CurrentUser owner, Long conversationId, TurnHandle handle, String notice, String instruction,
         ModelTier tier, String inputSuffix, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.route(owner, conversationId, instruction, null, List.of());

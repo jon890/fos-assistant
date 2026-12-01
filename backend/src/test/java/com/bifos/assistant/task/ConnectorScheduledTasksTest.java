@@ -51,7 +51,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 플러그인이 선언한 정기 작업이 연결의 수명을 따라 만들어지고 멈추고 다시 켜지는지 본다(docs/features/spending-review/design.md 의
+ * 플러그인이 선언한 정기 작업이 연결의 수명을 따라 만들어지고 멈추고 다시 켜지는지 본다(docs/features/proactive/spending-review/design.md 의
  * 「연결이 만든 작업의 수명」, spec REQ6, DECISION11, DECISION12).
  */
 @BackendIntegrationTest

@@ -27,7 +27,7 @@ import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 커넥터 연결 경로의 요청과 응답 모양이다. 칸은 {@code docs/features/connector.md} 의 「플러그인 연결 API」 와 같다. */
+/** 커넥터 연결 경로의 요청과 응답 모양이다. 칸은 {@code docs/features/connectors/connector/README.md} 의 「플러그인 연결 API」 와 같다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ConnectionDtos {
 
@@ -195,7 +195,7 @@ public final class ConnectionDtos {
         }
 
 
-        /** 그 플러그인이 선언한 정기 작업의 상태를 더한다(docs/features/spending-review/design.md 의 「연결이 만든 작업의 수명」). */
+        /** 그 플러그인이 선언한 정기 작업의 상태를 더한다(docs/features/proactive/spending-review/design.md 의 「연결이 만든 작업의 수명」). */
         ConnectionView withScheduledTasks(List<ScheduledTaskState> states) {
             return new ConnectionView(connectorId, status, secretPrefixes, values, checkedAt, bindings, undeclaredTools, listedTools,
                 readOnlyTools, auth, oauthRevoke, autoSpecialist, List.copyOf(states));

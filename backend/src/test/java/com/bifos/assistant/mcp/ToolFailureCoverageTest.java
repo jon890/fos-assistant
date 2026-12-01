@@ -12,7 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 모델에게 돌려주는 backend 실패 글이 끝 줄 하나로 끝나는지 모아 본다(docs/features/tool-fallback/spec.md 의 REQ3).
+ * 모델에게 돌려주는 backend 실패 글이 끝 줄 하나로 끝나는지 모아 본다(docs/features/agent/tool-fallback/spec.md 의 REQ3).
  *
  * <p>판정 글 상수가 다시 끝 줄 없는 {@code String} 으로 들어오면 실패한다. 승인 대기 글({@code [승인 대기]})은 실패가 아니라 그대로 둔다.
  */

@@ -1,5 +1,5 @@
 /**
- * 배포 뒤 확인을 가짜 Hermes 로 끝까지 돌린다(docs/features/agent-quality/design.md 의 「검증 전략」 REQ1, REQ3).
+ * 배포 뒤 확인을 가짜 Hermes 로 끝까지 돌린다(docs/features/admin/agent-quality/design.md 의 「검증 전략」 REQ1, REQ3).
  *
  * <p>관리자가 평가 전용 사용자를 준비하고 확인을 시작하면 기능이 차례로 돈다. 가짜 Hermes 는 기억 읽기 문항에만 미리 넣은 사실을
  * 답하므로 그 기능만 통과하고, 도구를 부르지 않는 나머지는 실패한다. 예약 작업 발화는 기능 마감(러너가 줄여 준다)보다 늦게 발화해

@@ -72,7 +72,7 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
 
     /**
      * 그 작업의 다른 발화 가운데 {@code after} 뒤에 시작해 성공한 가장 늦은 발화의 시작 시각이다. 연결이 만든 작업의 「직전 실행 시각」 이다
-     * (docs/features/spending-review/design.md 의 「발화」). 없으면 null 이다.
+     * (docs/features/proactive/spending-review/design.md 의 「발화」). 없으면 null 이다.
      */
     @Query("select max(r.startedAt) from TaskRun r where r.taskId = :taskId and r.id <> :runId and r.status = :status"
         + " and r.startedAt > :after")

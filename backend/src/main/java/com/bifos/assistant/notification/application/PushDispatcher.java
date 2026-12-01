@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 알림이 커밋되면 그 사용자의 기기로 웹 푸시를 보낸다(ADR-20261120 / web-push).
  *
- * <p>계약은 {@code docs/features/attention/design.md} 의 「보내기」 가 갖는다. 커밋 뒤 사건에서는 가상 스레드 하나만 띄우고 돌아가므로
+ * <p>계약은 {@code docs/features/proactive/attention/design.md} 의 「보내기」 가 갖는다. 커밋 뒤 사건에서는 가상 스레드 하나만 띄우고 돌아가므로
  * 알림을 만든 일은 보내기를 기다리지 않는다. 스레드 안의 실패는 로그로 끝난다. 로그에는 사용자 번호, 기기 번호, 상태 코드, 시도 횟수만
  * 남기고 주소, 키, 제목, 본문은 남기지 않는다.
  */

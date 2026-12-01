@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>Hermes v0.23.2 는 재기동으로 잃은 실행을 해제하기 전까지 같은 session 의 뒤 실행을 대기에 둔다. 그 실행을 다시 묻는 쪽이 모두 그만둔
  * 뒤에도 대화가 막히지 않게 한다. 고르는 조건은 우리 실행 줄의 상태와 오류 코드뿐이다. 무엇을 잃은 것으로 보고 어떻게 해제할지는
- * {@code AgentRuntime#releaseIfLost} 가 정한다(docs/features/hermes-upgrade/design.md 의 「잃은 실행 미리 풀기」).
+ * {@code AgentRuntime#releaseIfLost} 가 정한다(docs/features/platform/hermes-upgrade/design.md 의 「잃은 실행 미리 풀기」).
  *
  * <p>{@code CANCELLED} 줄은 고르지 않는다. 사용자 중지는 흔해서 상한을 채워 실제로 잃은 실행을 밀어낸다. 중지한 run 이 잃은 것이면
  * 중지의 409 처리나 남은 원격 실행 기다리기가 해제한다.

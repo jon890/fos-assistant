@@ -96,6 +96,9 @@ public final class ConnectorExecutionSnapshot {
             require(bytes(entry.getValue().stringValue()) <= 128);
             equal(entry.getValue(), args.get(entry.getKey()));
         }
+        if (summary.has("display")) {
+            ConnectorPreparedDisplay.validate(summary.get("display"), args);
+        }
         if (conditional(summary)) {
             ConnectorConditionalSnapshot.validate(input, args, summary, scope, operation);
         } else {

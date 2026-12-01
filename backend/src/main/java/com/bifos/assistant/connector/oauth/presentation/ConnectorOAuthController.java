@@ -42,7 +42,7 @@ public class ConnectorOAuthController {
 
 
     /**
-     * 연결을 만들었으면 등록과 같이 전문 에이전트를 저절로 붙인다(docs/features/connector.md 의 「연결 뒤 전문 에이전트에 붙이기」). 응답 모양은
+     * 연결을 만들었으면 등록과 같이 전문 에이전트를 저절로 붙인다(docs/features/connectors/connector/README.md 의 「연결 뒤 전문 에이전트에 붙이기」). 응답 모양은
      * 그대로다. 돌아온 연결 화면이 연결을 다시 읽어 붙은 에이전트를 보이고, 만들지 못한 까닭은 로그에만 남는다.
      */
     @PostMapping("/oauth/complete")

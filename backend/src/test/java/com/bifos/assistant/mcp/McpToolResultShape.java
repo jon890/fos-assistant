@@ -48,7 +48,7 @@ final class McpToolResultShape {
     }
 
 
-    /** 모양에 더해 실패 결과가 끝 줄로 끝나는지 본다(docs/features/tool-fallback/spec.md 의 REQ3). */
+    /** 모양에 더해 실패 결과가 끝 줄로 끝나는지 본다(docs/features/agent/tool-fallback/spec.md 의 REQ3). */
     static void assertCallToolResult(String tool, JsonNode result) {
         assertThat(accepts(result)).as("%s 의 결과가 CallToolResult 모양이 아니다: %s", tool, result).isTrue();
         if (result.path("isError").asBoolean(false)) {

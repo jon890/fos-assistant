@@ -47,7 +47,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 사건 감지를 켠 바인딩마다 모델 없이 새 항목을 확인하고, 있을 때만 사건 실행을 연다(ADR-20261105 / event-watch).
  *
- * <p>순서와 까닭은 {@code docs/features/proactive.md} 의 「사건 감지」 가 갖는다. 확인은 가상 스레드 하나가 바인딩을 차례로 본다. 일정
+ * <p>순서와 까닭은 {@code docs/features/proactive/proactive/README.md} 의 「사건 감지」 가 갖는다. 확인은 가상 스레드 하나가 바인딩을 차례로 본다. 일정
  * 스레드를 붙잡지 않기 위해서다. 한 바인딩의 실패는 그 바인딩만 건너뛴다. 기동 정리({@link TaskRunRecovery})가 끝나기 전에는 돌지 않는다.
  */
 @Slf4j

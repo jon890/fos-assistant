@@ -20,4 +20,4 @@ named profile 마다 운영이 정책에 줄을 넣어야 셸을 켤 수 있었�
 
 `profiles` 에 와일드카드 키를 넣는 안은 named profile 이름 검증과 충돌한다. 최상위 참 거짓 값은 이미 정의된 공통 설정을 그대로 쓰고, 값을 지워 이전 동작으로 돌아갈 수 있다.
 
-근거는 [에이전트 도구 스펙](../../../docs/features/agent-tools/spec.md) 의 DECISION3 과 [설계](../../../docs/features/agent-tools/design.md) 의 PR2 에 있다.
+근거는 [에이전트 도구 스펙](../../../docs/features/agent/agent-tools/spec.md) 의 DECISION3 과 [설계](../../../docs/features/agent/agent-tools/design.md) 의 PR2 에 있다.

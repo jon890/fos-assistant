@@ -39,7 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 소개 저장의 권한과 저장 결과, 할 수 있는 일 모으기를 실제 저장소로 본다(docs/features/agent-team/spec.md 의 REQ1).
+ * 소개 저장의 권한과 저장 결과, 할 수 있는 일 모으기를 실제 저장소로 본다(docs/features/agent/agent-team/spec.md 의 REQ1).
  *
  * <p>Hermes 대시보드는 대역이다. 카탈로그는 플러그인 이름을 주는 데만 쓴다.
  */

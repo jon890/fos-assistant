@@ -48,7 +48,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 에이전트 상세의 사건 감지 조회와 켜고 끄기 계약이다(ADR-20261105 / event-watch). 요구사항은 {@code docs/features/proactive/spec.md} 의
+ * 에이전트 상세의 사건 감지 조회와 켜고 끄기 계약이다(ADR-20261105 / event-watch). 요구사항은 {@code docs/features/proactive/proactive/spec.md} 의
  * REQ7, REQ9, REQ10, REQ11 의 화면 쪽 값이다. 모든 값은 합성이다.
  */
 @BackendIntegrationTest

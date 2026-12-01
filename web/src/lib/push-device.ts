@@ -1,5 +1,5 @@
 /**
- * 이 기기의 웹 푸시 상태를 정하는 순수 함수다(docs/features/attention/spec.md 의 REQ1-REQ3).
+ * 이 기기의 웹 푸시 상태를 정하는 순수 함수다(docs/features/proactive/attention/spec.md 의 REQ1-REQ3).
  *
  * <p>브라우저 API 를 읽지 않는다. `push.ts` 가 읽은 값을 받아 판정만 하므로 node 테스트가 표로 본다. node 테스트가
  * 이 파일을 바로 읽으므로 다른 모듈을 import 하지 않는다.

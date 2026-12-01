@@ -1,5 +1,5 @@
 /**
- * 플러그인이 선언한 정기 작업의 연결 쪽 상태다(docs/features/spending-review/design.md 의 「연결이 만든 작업의 수명」).
+ * 플러그인이 선언한 정기 작업의 연결 쪽 상태다(docs/features/proactive/spending-review/design.md 의 「연결이 만든 작업의 수명」).
  * `state` 는 그 사용자의 작업 상태(`ACTIVE`, `PAUSED`, `ARCHIVED`)이거나, 작업 수 상한이라 만들지 못한 `LIMIT_REACHED` 다.
  */
 export type ScheduledTaskState = {

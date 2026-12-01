@@ -1,4 +1,4 @@
--- 플러그인이 선언한 정기 작업으로 만든 예약 작업을 그 선언에 잇는다(docs/features/spending-review/design.md 의 「task 의 새 컬럼」).
+-- 플러그인이 선언한 정기 작업으로 만든 예약 작업을 그 선언에 잇는다(docs/features/proactive/spending-review/design.md 의 「task 의 새 컬럼」).
 ALTER TABLE task ADD COLUMN connector_id VARCHAR(64) NULL COMMENT '이 작업을 선언한 플러그인 id. 사람이 만든 작업은 NULL';
 ALTER TABLE task ADD COLUMN connector_task_key VARCHAR(40) NULL COMMENT '그 플러그인 선언의 정기 작업 id. 사람이 만든 작업은 NULL';
 ALTER TABLE task ADD COLUMN connector_paused_at DATETIME(6) NULL COMMENT '연결 해제가 이 작업을 멈춘 시각(UTC). 사람이 상태를 바꾸면 NULL';

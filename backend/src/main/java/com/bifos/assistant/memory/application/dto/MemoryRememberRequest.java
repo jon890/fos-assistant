@@ -14,7 +14,7 @@ import java.util.List;
  * @param direct 바로 저장 조건을 모두 만족하는가. 민감해 보이는지와 collection 은 여기서 다시 본다
  * @param externalRead 그 대화가 이 호출 전에 바깥 글을 읽는 도구를 불렀는가. 승인 카드가 보인다
  * @param archivable 모델이 자동 보관을 허락했는가. 새 항목에만 적는다(ADR-20261015 / memory-maintenance)
- * @param replaces 새 항목이 대신할 옛 항목 번호. 합치기가 아니면 빈 목록이다(docs/features/memory/spec.md 의 REQ6)
+ * @param replaces 새 항목이 대신할 옛 항목 번호. 합치기가 아니면 빈 목록이다(docs/features/memory/memory/spec.md 의 REQ6)
  */
 public record MemoryRememberRequest(
     String title,

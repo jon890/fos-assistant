@@ -54,7 +54,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 /**
- * 평가 한 번을 끝까지 돌린다(docs/features/agent-quality/design.md 의 「평가 한 번의 흐름」).
+ * 평가 한 번을 끝까지 돌린다(docs/features/admin/agent-quality/design.md 의 「평가 한 번의 흐름」).
  *
  * <p>고른 묶음의 문항을 파일 순서대로 하나씩 평가 전용 사용자의 새 대화로 보낸다. 사람이 보낸 질문과 같은 {@link ChatService#send} 길이고, 승인 카드는
  * 화면 단추와 같은 승인 서비스로 누른다. 문항이 끝나면 판정하고 그 대화가 만든 것을 바로 비운다. 배포 뒤 확인과는 겹쳐도 된다(스펙 DECISION23).
@@ -73,7 +73,7 @@ class EvalRunner {
     static final String NOT_RUN = "NOT_RUN";
     /**
      * 평가 비서의 Control Plane MCP 연결이 끊긴 채 돌아 실패한 문항과, 그래서 보내지 않은 남은 문항이다. 품질 실패가 아니라 평가 환경의 문제다
-     * (docs/features/agent-quality/design.md 의 「평가 환경 오류」).
+     * (docs/features/admin/agent-quality/design.md 의 「평가 환경 오류」).
      */
     static final String ENVIRONMENT = EvalView.ENVIRONMENT;
 
@@ -174,16 +174,10 @@ class EvalRunner {
                 .map(bundle -> EvalJudge.bundleResult(bundle,
                     items.stream().filter(item -> item.bundle().equals(bundle.id())).toList()))
                 .toList();
-            runs.finish(runId, results, stopped);
+            runs.finish(runId, results, stopped, cleanedAll);
         } catch (RuntimeException ex) {
+            // 줄이 RUNNING 으로 남으면 재기동이 끝내고 EvalCleaner 가 다시 비운 뒤 비우기 끝남을 적는다
             log.error("평가 줄을 끝내지 못했다 runId={}", runId, ex);
-        }
-        if (cleanedAll) {
-            try {
-                runs.markCleaned(runId);
-            } catch (RuntimeException ex) {
-                log.warn("평가 줄에 비우기 끝남을 적지 못했다 runId={}", runId, ex);
-            }
         }
     }
 

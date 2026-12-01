@@ -150,7 +150,7 @@ export function choiceOf(schedule: {
       if (weekday === "*" && isWhole(day, 31, 1)) {
         return { kind: "monthly", day: Number(day), time };
       }
-      // 플러그인이 선언한 말일 리뷰 같은 작업이다(docs/features/spending-review/design.md 의 「화면」)
+      // 플러그인이 선언한 말일 리뷰 같은 작업이다(docs/features/proactive/spending-review/design.md 의 「화면」)
       if (weekday === "*" && day === "L") {
         return { kind: "monthly", day: "last", time };
       }

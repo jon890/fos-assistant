@@ -56,7 +56,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 플러그인이 선언한 정기 작업으로 사용자의 예약 작업을 만들고, 연결을 끊으면 멈추고, 다시 연결하면 켠다(ADR-20261130 / plugin-routines).
  *
- * <p>규칙은 {@code docs/features/spending-review/design.md} 의 「연결이 만든 작업의 수명」 이 갖는다. 만들기는 사용자 행 잠금 안에서 작업 수
+ * <p>규칙은 {@code docs/features/proactive/spending-review/design.md} 의 「연결이 만든 작업의 수명」 이 갖는다. 만들기는 사용자 행 잠금 안에서 작업 수
  * 상한을 세고, 같은 선언의 줄은 유일 색인이 하나만 남긴다. 지운 줄({@code ARCHIVED})도 남으므로 다시 만들지 않는다. 카탈로그는 트랜잭션 밖에서
  * 읽는다.
  *

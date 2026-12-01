@@ -15,7 +15,7 @@ import { BINDING_POLL_MS } from "../../src/lib/binding-poll.ts";
 
 /**
  * 외부 서비스를 연결하면 고르는 화면 없이 「<서비스> 담당」 전문 에이전트에 저절로 붙는 흐름을 본다
- * (docs/features/connector.md 의 「연결 뒤 전문 에이전트에 붙이기」, single-chat-ui spec REQ5).
+ * (docs/features/connectors/connector/README.md 의 「연결 뒤 전문 에이전트에 붙이기」, single-chat-ui spec REQ5).
  *
  * <p>검사마다 따로 만든 사용자로 시험 플러그인을 연결하고, 끝나면 만든 에이전트를 지운 뒤 연결을 해제한다.
  */

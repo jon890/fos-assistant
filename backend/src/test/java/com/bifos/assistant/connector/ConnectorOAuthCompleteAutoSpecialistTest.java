@@ -28,7 +28,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-/** 단추 연결의 돌아오기가 연결을 만들었을 때만 전문 에이전트를 저절로 붙이는지 본다(docs/features/connector.md 의 「연결 뒤 전문 에이전트에 붙이기」). */
+/** 단추 연결의 돌아오기가 연결을 만들었을 때만 전문 에이전트를 저절로 붙이는지 본다(docs/features/connectors/connector/README.md 의 「연결 뒤 전문 에이전트에 붙이기」). */
 class ConnectorOAuthCompleteAutoSpecialistTest {
     private static final CurrentUser MEMBER = new CurrentUser(7L, "member@example.com", "사용자", 1L, UserRole.MEMBER);
     private static final String BODY = "{\"state\":\"s\",\"code\":\"c\",\"error\":null,\"setupAction\":null}";

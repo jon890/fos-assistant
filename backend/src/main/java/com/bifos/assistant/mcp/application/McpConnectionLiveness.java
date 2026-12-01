@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>기록은 이 프로세스의 메모리에만 둔다. 이 서버는 MCP session 을 두지 않아 Hermes 는 서버가 다시 뜬 것을 모르고 다음 keepalive 를 보낼 뿐이다. 그래서 뜬
  * 뒤 {@link #STARTUP_GRACE} 동안은 기록이 없어도 끊겼는지 알 수 없다({@link #decidedFrom}). 근거와 판정에 쓰는 곳은
- * {@code docs/features/agent-quality/design.md} 의 「평가 환경 오류」 가 갖는다.
+ * {@code docs/features/admin/agent-quality/design.md} 의 「평가 환경 오류」 가 갖는다.
  */
 @Service
 public class McpConnectionLiveness {

@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-/** 평가 문항의 자리 값을 평가 사용자의 데이터로 채운다(docs/features/agent-quality/design.md 의 「묶음 파일」). */
+/** 평가 문항의 자리 값을 평가 사용자의 데이터로 채운다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」). */
 @Slf4j
 @Component
 @RequiredArgsConstructor

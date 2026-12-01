@@ -7,7 +7,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 
 /**
- * 플러그인이 선언한 정기 작업으로 만든 작업이 그 선언을 가리키는 칸이다(docs/features/spending-review/design.md 의 「task 의 새 컬럼」).
+ * 플러그인이 선언한 정기 작업으로 만든 작업이 그 선언을 가리키는 칸이다(docs/features/proactive/spending-review/design.md 의 「task 의 새 컬럼」).
  * 사람이 만든 작업은 세 칸이 모두 비어 이 값이 없다.
  *
  * @param connectorId 그 정기 작업을 선언한 플러그인 id

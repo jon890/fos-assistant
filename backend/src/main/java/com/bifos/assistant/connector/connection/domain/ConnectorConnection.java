@@ -80,7 +80,7 @@ public class ConnectorConnection extends CreatedAtEntity {
 
     /**
      * 칸 값이나 비밀 앞부분이 바뀌어 저장된 마지막 시각이다. 연결이 만든 예약 작업은 이 뒤에 성공한 발화만 직전 실행으로 넘긴다
-     * (docs/features/spending-review/design.md 의 「발화」). 이 칸을 더하기 전에 저장한 연결은 비어 있다.
+     * (docs/features/proactive/spending-review/design.md 의 「발화」). 이 칸을 더하기 전에 저장한 연결은 비어 있다.
      */
     @Column(name = "settings_changed_at")
     private Instant settingsChangedAt;
@@ -114,7 +114,7 @@ public class ConnectorConnection extends CreatedAtEntity {
     /**
      * 보관 파일의 이름이다. 연결 번호 앞에 {@code c} 를 붙인다. 저장한 뒤에만 부른다.
      *
-     * <p>형식은 {@code docs/features/connector.md} 의 「보관 파일」 이 갖는다.
+     * <p>형식은 {@code docs/features/connectors/connector/README.md} 의 「보관 파일」 이 갖는다.
      */
     public String vault() {
         return vaultOf(id);

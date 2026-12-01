@@ -55,7 +55,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 잠그므로 동시에 와도 한쪽이 다른 쪽의 커밋을 보고 판정한다.
  *
  * <p>설치 외부 호출은 시작 상태를 커밋한 뒤 트랜잭션 밖에서 한다. 순서와 실패 처리는
- * {@code docs/features/connector.md}가 갖는다.
+ * {@code docs/features/connectors/connector/README.md}가 갖는다.
  *
  * <p>{@link #reinstall}, {@link #detach}, {@link #resync} 는 연결 서비스가 자기 트랜잭션 안에서 부르는 단계다. 프록시를
  * 거쳐 부르므로 public 으로 둔다.

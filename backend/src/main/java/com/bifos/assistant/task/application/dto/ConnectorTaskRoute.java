@@ -3,7 +3,7 @@ package com.bifos.assistant.task.application.dto;
 import com.bifos.assistant.agent.domain.Agent;
 
 /**
- * 플러그인이 선언한 정기 작업으로 만든 작업이 발화할 때 맡을 곳이다(docs/features/spending-review/design.md 의 「발화」).
+ * 플러그인이 선언한 정기 작업으로 만든 작업이 발화할 때 맡을 곳이다(docs/features/proactive/spending-review/design.md 의 「발화」).
  *
  * @param agent {@code DELEGATE} 일 때 맡을 전문 에이전트. 아니면 null
  * @param skill 선언한 스킬 이름. {@code FAILED} 는 null 이다

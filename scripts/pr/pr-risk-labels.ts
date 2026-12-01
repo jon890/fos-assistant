@@ -7,7 +7,10 @@
 // 사용법:
 //   git diff --name-only origin/main...HEAD | node scripts/pr/pr-risk-labels.ts
 //   gh pr diff 12 --name-only | node scripts/pr/pr-risk-labels.ts
+//   node scripts/pr/pr-risk-labels.ts $(git diff --name-only origin/main...HEAD)
 //
+// 인자가 있으면 인자를 경로로 쓰고 표준 입력은 읽지 않는다.
+// 인자가 없고 표준 입력이 터미널이면 입력을 기다리며 멈추지 않도록 사용법을 stderr 로 내고 종료 코드 2 로 끝낸다.
 // 라벨이 하나도 없으면 아무것도 내지 않고 종료 코드 0 으로 끝난다.
 // Claude 리뷰 workflow 가 기본 브랜치의 이 파일을 그대로 돌리므로 Node 내장 모듈만 쓴다.
 import { readFileSync } from "node:fs";
@@ -41,14 +44,20 @@ export const RULES: Rule[] = [
   },
   {
     label: "위험:Hermes연동",
-    // 기능 폴더 아래 계획서는 최상위 tasks/ 처럼 라벨을 붙이지 않는다.
-    skip: ["docs/features/*/tasks/*"],
+    // Control Plane 과 Hermes 사이의 계약(요청·응답 모양, profile 설정, Hermes 내부 지점, 가짜 Hermes)이 바뀌는 곳만 본다.
+    // 기능 문서는 기능 루프가 독립 verify 를 받고, 플러그인(connector)의 코드·스킬·README 는 플러그인 자체 테스트가 지킨다.
+    // hermes/plugins/ 는 보안 라벨이 따로 본다.
     paths: [
       "backend/src/main/java/com/bifos/assistant/hermes/*",
+      "backend/src/test/java/com/bifos/assistant/testsupport/HermesWire.java",
       "test/e2e/fake-hermes.ts",
       "test/e2e/fake-hermes/*",
-      "docs/features/*",
-      "hermes/*",
+      "hermes/docs/hermes-contract.md",
+      "hermes/profile-template/*",
+      "hermes/runtime/*",
+      // 연동 기준 버전(hermes_contract.py 의 HERMES_VERSION)과 Hermes 소스에 대는 계약 테스트다.
+      "hermes/tests/*contract*",
+      "scripts/checks/check-hermes-contract.ts",
     ],
   },
   {
@@ -85,6 +94,27 @@ export function riskLabels(paths: string[]): string[] {
   )).map(rule => rule.label);
 }
 
+const USAGE = [
+  "사용법: 바뀐 파일 경로를 인자나 표준 입력으로 넘긴다.",
+  "  node scripts/pr/pr-risk-labels.ts <경로>...",
+  "  git diff --name-only origin/main...HEAD | node scripts/pr/pr-risk-labels.ts",
+].join("\n");
+
+/**
+ * 판정할 경로를 고른다. 인자가 있으면 인자를, 없으면 표준 입력을 쓴다.
+ * 인자가 없고 표준 입력이 터미널이면 null 을 내 호출자가 사용법을 알리고 끝내게 한다.
+ */
+export function inputPaths(args: string[], stdinIsTTY: boolean, readStdin: () => string): string[] | null {
+  if (args.length > 0) return args;
+  if (stdinIsTTY) return null;
+  return readStdin().split("\n");
+}
+
 if (import.meta.main) {
-  for (const label of riskLabels(readFileSync(0, "utf8").split("\n"))) console.log(label);
+  const paths = inputPaths(process.argv.slice(2), process.stdin.isTTY === true, () => readFileSync(0, "utf8"));
+  if (paths === null) {
+    console.error(USAGE);
+    process.exit(2);
+  }
+  for (const label of riskLabels(paths)) console.log(label);
 }

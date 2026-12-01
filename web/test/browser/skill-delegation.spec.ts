@@ -10,7 +10,7 @@ import { clearPrimary, usePrimary } from "./helpers.ts";
 import { DEMO_CONNECTOR } from "../../../test/e2e/fake-hermes.ts";
 
 /**
- * 비서 대화의 `/` 목록에서 전문 에이전트의 스킬을 맡긴다(docs/features/assistant-hub/spec.md 의 REQ10, DECISION26).
+ * 비서 대화의 `/` 목록에서 전문 에이전트의 스킬을 맡긴다(docs/features/chat/assistant-hub/spec.md 의 REQ10, DECISION26).
  *
  * <p>검사마다 사용자를 나누고 비서와 전문 에이전트를 만들어 끝나면 지운다.
  */

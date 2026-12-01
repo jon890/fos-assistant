@@ -104,9 +104,6 @@ export function ConnectorConnectionPanel({
   const auth = safeAuth(connection.auth);
   // 단추를 쓸 수 있으면 단추가 대신하는 칸을 「직접 입력」 아래 접는다.
   const folded = new Set(oauth?.ready ? oauth.fields : []);
-  const oauthKeys = new Set(
-    auth.method === "oauth" ? (oauth?.fields ?? []) : [],
-  );
   const title = connector?.title ?? id;
   const secretsFilled = fields
     .filter((field) => field.secret)
@@ -337,7 +334,8 @@ export function ConnectorConnectionPanel({
           <ConnectionSummary
             fields={fields}
             connection={connection}
-            hiddenKeys={oauthKeys}
+            replaceableKeys={new Set(oauth?.fields ?? [])}
+            byButton={auth.method === "oauth"}
             method={oauth ? oauthMethodLabel(auth) : null}
           />
           <OAuthNotices
