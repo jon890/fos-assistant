@@ -307,22 +307,32 @@ export function ActivityBlock(props: Props) {
                 />
               </div>
             ) : loadFailed ? (
-              <p
-                data-testid="activity-load-error"
-                className="text-xs text-muted-foreground"
-              >
-                작업 과정을 읽지 못했어요
-                <button
-                  type="button"
-                  className="ml-2 underline"
-                  onClick={() => {
-                    setLoadFailed(false);
-                    setLoadVersion((value) => value + 1);
-                  }}
+              <>
+                {/* 줄을 읽지 못해도 읽은 기억과 단추는 맨 끝 기억 줄 하나로 보인다 */}
+                {props.mode === "saved" && props.memoryUses?.length ? (
+                  <ActivityTimeline
+                    items={[]}
+                    memoryUses={props.memoryUses}
+                    memoryUseActions={memoryUseFeedback(props.conversationId)}
+                  />
+                ) : null}
+                <p
+                  data-testid="activity-load-error"
+                  className="text-xs text-muted-foreground"
                 >
-                  다시 읽기
-                </button>
-              </p>
+                  작업 과정을 읽지 못했어요
+                  <button
+                    type="button"
+                    className="ml-2 underline"
+                    onClick={() => {
+                      setLoadFailed(false);
+                      setLoadVersion((value) => value + 1);
+                    }}
+                  >
+                    다시 읽기
+                  </button>
+                </p>
+              </>
             ) : (
               <p className="text-xs text-muted-foreground">
                 작업 과정을 읽고 있어요

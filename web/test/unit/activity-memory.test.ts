@@ -99,6 +99,15 @@ test("호출 id 가 없는 옛 기록은 성공한 기억 줄에 읽은 순서�
   ]);
 });
 
+test("호출 id 가 맞지 않는 기억은 제목 없는 다른 기억 줄에 붙지 않고 맨 끝에 모인다", () => {
+  // 첫 줄은 남의 기억을 읽어 목록에 없다. 둘째 기억은 id 가 어느 줄과도 맞지 않는다.
+  const items = fromTree(tree([...call(1, MEMORY_READ, "call-foreign"), ...call(3, MEMORY_READ, "call-own")]));
+
+  const lines = memoryLines(items, [use(12, "내 기억", ["other-id"])]);
+  assert.equal(lines.byItem.size, 0);
+  assert.deepEqual(lines.orphans.map((entry) => entry.title), ["내 기억"]);
+});
+
 test("기억 줄이 하나도 없으면 붙일 곳 없는 기억으로 남긴다", () => {
   const items = fromTree(tree(call(1, "web_search", "call-a")));
 
