@@ -1,0 +1,78 @@
+{
+  "name": "browser-write-approval",
+  "description": "범용 「내 브라우저」 조작의 쓰기 판정과 승인 없는 누르기·탭 열기 닫기, 체크 칸·고르기 칸 읽기와 고르기·문단 나눔, 승인한 카드로 이어 가기",
+  "pr_scope": "설계의 「두 번째 PR」 절대로 범용 「내 브라우저」 조작의 승인 경계를 쓰기 단계로 좁히고 읽기와 조작을 넓히며 승인한 화면 조작 카드의 결과로 자동 turn 을 연다.",
+  "deferred": [
+    {
+      "what": "세 번째 PR: 커리어 플러그인 스킬의 「LinkedIn 프로필 반영」 지침",
+      "why": "설계 DECISION22 대로 두 번째 PR 을 배포하고 실제 LinkedIn 화면 확인을 마친 뒤에 낸다",
+      "after": "이 PR 의 머지와 배포, 코디네이터의 「구현 전 화면 확인」"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-01",
+  "spec": "docs/features/profile-browser-sync/spec.md",
+  "design": "docs/features/profile-browser-sync/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ16",
+    "REQ17",
+    "REQ21",
+    "REQ25",
+    "REQ26",
+    "REQ27"
+  ],
+  "total_phases": 5,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "deep",
+      "requirements": [
+        "REQ17",
+        "REQ27"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "deep",
+      "requirements": [
+        "REQ16",
+        "REQ17",
+        "REQ21",
+        "REQ25",
+        "REQ27"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "deep",
+      "requirements": [
+        "REQ17",
+        "REQ21",
+        "REQ25",
+        "REQ27"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "deep",
+      "requirements": [
+        "REQ26"
+      ]
+    },
+    {
+      "number": 5,
+      "file": "phase-05.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ26",
+        "REQ27"
+      ]
+    }
+  ]
+}
