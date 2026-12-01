@@ -29,9 +29,6 @@ type Loaded = {
  *
  * <p>`refreshKey` 가 바뀌면 다시 읽는다. 승인과 넘기기 사건, 맡긴 줄의 상태, 답이 끝난 것이 올린다. 맡김이 30초를 넘기는 순간에는
  * 사건이 없으므로 응답의 `recheckAt` 에 한 번 더 읽는다. 화면이 앞으로 돌아오면(`visibilitychange`) 다시 읽는다.
- *
- * <p>위쪽 안내(spec REQ7, DECISION22)는 대화를 처음 읽을 때와 앞으로 돌아온 뒤 처음 읽을 때 확인 필요 카드가 있으면 보인다. 그 카드가
- * 없어지거나 안내를 누르면 그 방문 동안 감춘다.
  */
 export function useConversationTasks(
   conversationId: string | null,
@@ -44,21 +41,9 @@ export function useConversationTasks(
     ids: ReadonlySet<number>;
   } | null>(null);
   const [ticks, setTicks] = useState(0);
-  const [notice, setNotice] = useState<{
-    conversationId: string;
-    open: boolean;
-  } | null>(null);
-  /** 다음 읽기가 「다시 연 때」 의 읽기인가. 대화가 바뀌거나 화면이 앞으로 돌아오면 참이다 */
-  const reopened = useRef(true);
-
-  useEffect(() => {
-    reopened.current = true;
-  }, [conversationId]);
-
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
-      reopened.current = true;
       setTicks((count) => count + 1);
     };
     // 다른 대화에 새 승인이나 넘기기가 생기면 그 알림 사건으로 기본 대화의 `elsewhere` 를 다시 읽는다.
@@ -83,13 +68,6 @@ export function useConversationTasks(
         // 대역이나 옛 서버의 응답에는 이 칸이 없을 수 있다.
         elsewhere: result.data.elsewhere ?? [],
       });
-      if (reopened.current) {
-        reopened.current = false;
-        setNotice({
-          conversationId,
-          open: result.data.cards.some((card) => card.state === "NEEDS_ACTION"),
-        });
-      }
       if (result.data.recheckAt !== null) {
         const wait = Date.parse(result.data.recheckAt) - Date.now();
         // 서버와 시계가 조금 달라도 카드가 될 시각을 지나서 읽도록 1초를 더한다.
@@ -113,15 +91,6 @@ export function useConversationTasks(
     loaded !== null && loaded.conversationId === conversationId
       ? withStopped(loaded.cards, stoppedIds)
       : [];
-  const needing = cards.filter((card) => card.state === "NEEDS_ACTION");
-  const noticeOpen =
-    notice !== null &&
-    notice.conversationId === conversationId &&
-    notice.open &&
-    needing.length > 0;
-  const closeNotice = useCallback(() => {
-    if (conversationId !== null) setNotice({ conversationId, open: false });
-  }, [conversationId]);
   /**
    * 그만두기 답을 화면에 반영한다. 멈췄거나, 이미 끝났다는데 답의 카드가 아직 진행 중이면(다른 창이 멈추는 중) 그만둔 카드로 보인다. 그 밖에는 답의
    * 카드로 바꾼다. 어느 답이든 카드를 다시 읽는다
@@ -162,17 +131,14 @@ export function useConversationTasks(
   );
   /** 다시 읽는다. 「다른 대화에서 기다리는 것」 을 처리한 뒤 수와 절을 맞춘다 */
   const reload = useCallback(() => setTicks((count) => count + 1), []);
+  const ready = loaded !== null && loaded.conversationId === conversationId;
   return {
     cards,
-    elsewhere:
-      loaded !== null && loaded.conversationId === conversationId
-        ? loaded.elsewhere
-        : NO_LINES,
+    elsewhere: ready ? loaded.elsewhere : NO_LINES,
+    /** 이 대화의 카드와 `elsewhere` 를 한 번이라도 성공해 읽었는지다. 승인 알림 진입이 다른 대화의 승인까지 본 뒤 처리하려고 쓴다 */
+    ready,
     reload,
     applyStop,
-    notice: noticeOpen ? needing.length : 0,
-    closeNotice,
-    firstNeeding: needing[0] ?? null,
   };
 }
 

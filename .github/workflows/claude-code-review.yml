@@ -249,10 +249,8 @@ jobs:
           REPO: ${{ github.repository }}
           REVIEW_HEAD: ${{ steps.review-target.outputs.head_sha }}
         run: |
-          # 이 변경을 처음 배포하는 PR 에는 main 의 도구가 아직 없다.
           SIZE_SCRIPT=.review-tools/scripts/pr/pr-size.mjs
           REVIEW_SCRIPT=.review-tools/scripts/pr/pr-size-review.mjs
-          if [ ! -f "$SIZE_SCRIPT" ] || [ ! -f "$REVIEW_SCRIPT" ]; then exit 0; fi
           BASE_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json baseRefOid -q .baseRefOid) || exit 0
           if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
             git fetch --no-tags --unshallow origin || exit 0

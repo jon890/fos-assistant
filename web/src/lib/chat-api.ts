@@ -52,17 +52,6 @@ export function createConversation(agentCode: string): Promise<Response> {
   });
 }
 
-export function renameConversation(
-  conversationId: string,
-  title: string,
-): Promise<Response> {
-  return fetch(conversationPath(conversationId), {
-    method: "PATCH",
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ title }),
-  });
-}
-
 export function deleteConversation(conversationId: string): Promise<Response> {
   return fetch(conversationPath(conversationId), { method: "DELETE" });
 }

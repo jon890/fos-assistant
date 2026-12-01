@@ -18,7 +18,7 @@ import {
   type HandoffAction,
 } from "@/lib/handoff";
 import { closeHandoff, readHandoffs } from "@/lib/handoff-api";
-import { HANDOFF_ENTRY_OPEN, HANDOFF_ENTRY_PARAM } from "@/lib/notification";
+import { HANDOFF_ENTRY_PARAM, handoffEntry } from "@/lib/notification";
 import type { SidePanelTarget } from "./conversation-session-types";
 import { HandoffList } from "./handoff-list";
 import { HandoffBrowser } from "./handoff-browser";
@@ -39,8 +39,8 @@ function idsFor(current: Ids | null, conversationId: string): Set<string> {
  * 대화의 화면 넘기기 카드와 옆 패널의 「내 브라우저」 탭을 잇는다. 동작은 `docs/features/user-browser.md` 의 「대화 위 화면」 이 갖는다.
  *
  * <p>카드 목록은 `refreshKey` 가 바뀌면 다시 읽는다. 넘기기를 적거나 닫을 때 오는 대화 사건이 올린다. 처음 성공한 읽기의
- * 번호를 기억해, 그 뒤에 처음 보인 넘기기에서만 「내 브라우저」 탭을 저절로 연다. 주소의 `handoff=open`(알림 진입)은
- * 가장 최근 넘기기로 그 탭을 열고 주소에서 지운다. 카드는 「할 일」 탭에 그린다(`useConversationTodo`).
+ * 번호를 기억해, 그 뒤에 처음 보인 넘기기에서만 「내 브라우저」 탭을 저절로 연다. 주소의 `handoff=<이 대화 번호>`(알림 진입,
+ * 옛 주소는 `handoff=open`)는 가장 최근 넘기기로 그 탭을 열고 주소에서 지운다. 카드는 「할 일」 탭에 그린다(`useConversationTodo`).
  */
 export function useConversationHandoffs({
   conversationId,
@@ -70,7 +70,10 @@ export function useConversationHandoffs({
     hiddenRef.current = hidden;
   }, [hidden]);
   const searchParams = useSearchParams();
-  const entry = searchParams.get(HANDOFF_ENTRY_PARAM) === HANDOFF_ENTRY_OPEN;
+  // 보관함 대화의 넘기기 알림은 「할 일」 탭이 맡는다(`useTodoPanelControl`). 여기서는 이 대화의 넘기기만 연다.
+  const entry =
+    handoffEntry(searchParams.get(HANDOFF_ENTRY_PARAM), conversationId) ===
+    "here";
   const router = useRouter();
   const pathname = usePathname();
 

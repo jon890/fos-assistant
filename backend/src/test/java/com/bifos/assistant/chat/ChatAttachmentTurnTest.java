@@ -192,7 +192,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("사진 둘을 붙여 보내면 두 행이 그 메시지를 가리킨다")
     void sendingTwoImagesMakesTwoRowsPointToTheMessage() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment first = upload(dad, conversationId, "첫째.png");
         ChatAttachment second = upload(dad, conversationId, "둘째.png");
 
@@ -208,7 +208,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("사진 없이 보내면 Hermes 입력은 결과물 폴더 단락과 사용자가 쓴 것이다")
     void hermesInputWithoutImagesIsOutputFolderParagraphAndUserText() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
 
         chat.send(dad, conversationId, "안녕", null, List.of());
         chat.send(dad, conversationId, "또 안녕", null);
@@ -222,7 +222,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("사진 서른 장을 붙이면 Hermes와 다시 생성 입력과 말풍선이 선택 순서를 지킨다")
     void thirtyImagesKeepSelectedOrderInHermesRegenerationAndMessageBubble() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         assertThat(properties.maxFiles()).isEqualTo(30);
         List<ChatAttachment> photos = new ArrayList<>();
         for (int i = 1; i <= 30; i++) {
@@ -297,7 +297,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("사진 없는 다음 turn에도 과거 사진의 번호와 원본 크기를 복원한다")
     void nextTextTurnRestoresPastReferences() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = uploadPng(dad, conversationId, "원본.png", png(200, 100));
         chat.send(dad, conversationId, "봐 줘", null, List.of(photo.id()));
         chat.send(dad, conversationId, "첫 사진의 작은 글자는?", null, List.of());
@@ -314,7 +314,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("이번 메시지에 사진이 있고 지난 사진도 있으면 둘을 나눠 적는다")
     void guidanceSplitsCurrentAndPastPhotos() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment first = uploadPng(dad, conversationId, "첫.png", png(200, 100));
         chat.send(dad, conversationId, "봐 줘", null, List.of(first.id()));
         ChatAttachment second = uploadPng(dad, conversationId, "둘.png", png(200, 100));
@@ -327,7 +327,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("지난 사진이 모두 지워졌으면 볼 수 없다고 적는다")
     void guidanceSaysNothingViewableWhenPastPhotosAreRemoved() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = uploadPng(dad, conversationId, "원본.png", png(200, 100));
         chat.send(dad, conversationId, "봐 줘", null, List.of(photo.id()));
         attachments.deleteByUser(dad, conversationId, photo.id());
@@ -345,7 +345,7 @@ class ChatAttachmentTurnTest {
         logs.start();
         logger.addAppender(logs);
         try {
-            Long conversationId = chat.startEmpty(dad, "dad").id();
+            Long conversationId = freshRoom(dad).id();
             ChatAttachment photo = uploadPng(dad, conversationId, "원본.png", png(200, 100));
             chat.send(dad, conversationId, "봐 줘", null, List.of(photo.id()));
             assertThat(referencedLines(logs)).isEmpty();
@@ -373,7 +373,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("WebP 사본이 없어도 첫 답변과 다음 질문 전에 원본 도구와 명시적 개요로 안내한다")
     void guidesFirstAndNextWebpTurnsWithoutAskingForConversion() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         byte[] raw = Base64.getDecoder().decode("UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABAAcQ/Y/+BwCC8L9tIqL/IQ==");
         ChatAttachment photo = attachments.upload(
             dad, conversationId, "합성.webp", "image/webp", raw.length, new ByteArrayResource(raw));
@@ -399,7 +399,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("사진과 이미지가 아닌 파일을 함께 보내면 사진만 이미지로 싣고 나머지는 싣지 못했다고 안내한다")
     void embedsOnlyDecodableImageAndGuidesOtherAsNotEmbedded() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment real = uploadPng(dad, conversationId, "진짜.png", png(8, 6));
         ChatAttachment broken = upload(dad, conversationId, "깨진.png");
 
@@ -421,7 +421,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("작은 사진 서른 장을 보내면 서른 장 모두 줄이지 않고 싣는다")
     void thirtySmallImagesAreAllEmbeddedWithoutShrinking() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         byte[] png = png(8, 6);
         List<ChatAttachment> photos = new ArrayList<>();
         for (int i = 1; i <= 30; i++) {
@@ -450,7 +450,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("바이트 예산에 드는 1600×1200 사진 서른 장은 순서와 사본 바이트를 그대로 유지한다")
     void thirtyFullSizeImagesPreserveCopiesWhenEncodedBytesFit() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         byte[] png = png(1600, 1200);
         List<ChatAttachment> photos = new ArrayList<>();
         for (int i = 1; i <= 30; i++) {
@@ -487,7 +487,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("사본 합이 7MB 를 넘으면 한 단계 줄여 모든 사진을 싣는다")
     void shrinksOneStepWhenEncodedBytesExceedLimit() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         byte[] noise = noisePng(1600, 1200);
         assertThat((long)noise.length).isLessThanOrEqualTo(properties.maxBytes());
         List<ChatAttachment> photos = new ArrayList<>();
@@ -521,7 +521,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("잡음 사진 서른 장은 768 단계에서 품질을 0.4 까지 낮춰 모두 싣는다")
     void embedsThirtyNoiseImagesByLoweringQualityAtSmallestStep() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         byte[] noise = noisePng(768, 640);
         List<ChatAttachment> photos = new ArrayList<>();
         for (int i = 1; i <= properties.maxFiles(); i++) {
@@ -557,7 +557,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("정사각형 잡음 사진 서른 장은 768 단계에서 품질을 0.3 까지 낮춰 모두 싣는다")
     void embedsThirtySquareNoiseImagesAtLowestQuality() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         byte[] noise = noisePng(768, 768);
         List<ChatAttachment> photos = new ArrayList<>();
         for (int i = 1; i <= properties.maxFiles(); i++) {
@@ -593,7 +593,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("잡음 사진 스물네 장과 작은 사진 한 장은 768 단계의 낮춘 품질로 스물다섯 장 모두 싣는다")
     void embedsAllTwentyFiveImagesAtSmallestStepWithLowerQuality() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         byte[] noise = noisePng(1600, 1200);
         List<ChatAttachment> photos = new ArrayList<>();
         for (int i = 1; i <= 24; i++) {
@@ -630,7 +630,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("다시 생성해도 같은 사진을 다시 싣는다")
     void regenerationEmbedsSameImagesAgain() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = uploadPng(dad, conversationId, "a.png", png(8, 6));
         chat.send(dad, conversationId, "봐 줘", null, List.of(photo.id()));
 
@@ -648,7 +648,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("사본 파일이 없는 사진은 보낼 때 사본을 다시 만들어 싣는다")
     void recreatesMissingSmallCopyWhenSending() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = uploadPng(dad, conversationId, "a.png", png(8, 6));
         attachments.prepareSmall(photo);
         Path small = privateDirectory(conversationId).resolve(AttachmentStore.smallName(photo.id()));
@@ -666,7 +666,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("원본도 사본도 없는 사진을 보내도 실행은 돌고 싣지 못했다고 안내한다")
     void runsAndGuidesAsNotEmbeddedWhenFilesAreGone() throws IOException {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = uploadPng(dad, conversationId, "a.png", png(8, 6));
         store.delete(photo);
 
@@ -687,7 +687,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("사진 순번은 이 대화에서 메시지에 묶인 사진을 센 것이다")
     void imageOrdinalCountsImagesBoundToMessagesInThisConversation() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment first = upload(dad, conversationId, "a.png");
         ChatAttachment second = upload(dad, conversationId, "b.png");
         chat.send(dad, conversationId, "두 장", null, List.of(first.id(), second.id()));
@@ -709,7 +709,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("먼저 올리고 나중에 보낸 사진은 화면 차례대로 뒤의 순번을 받는다")
     void imageUploadedFirstButSentLaterGetsLaterOrdinalInScreenOrder() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         // 한 창에서 먼저 올려 두고, 다른 창에서 올린 사진을 먼저 보낸다.
         ChatAttachment uploadedFirst = upload(dad, conversationId, "a.png");
         ChatAttachment sentFirst = upload(dad, conversationId, "b.png");
@@ -726,7 +726,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("같은 첨부를 두 메시지에 붙이면 둘째가 거절되고 저장되지 않는다")
     void attachingSameAttachmentToTwoMessagesRejectsSecondWithoutSaving() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = upload(dad, conversationId, "a.png");
         chat.send(dad, conversationId, "첫째", null, List.of(photo.id()));
 
@@ -739,7 +739,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("판정 뒤에 다른 요청이 먼저 묶으면 메시지 저장도 되돌린다")
     void rollsBackMessageSaveWhenOtherRequestBindsFirstAfterVerdict() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = upload(dad, conversationId, "a.png");
         chat.send(dad, conversationId, "첫째", null, List.of(photo.id()));
         // 둘째 요청이 판정할 때는 아직 묶이지 않았던 것처럼 만든다. 묶는 갱신만 실패한다.
@@ -756,7 +756,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("묶기가 실패하면 빈 대화의 제목도 채우지 않는다")
     void doesNotFillEmptyConversationTitleWhenBindFails() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = upload(dad, conversationId, "a.png");
         // 판정을 통과한 뒤 다른 요청이 먼저 묶은 것처럼 만든다.
         ChatAttachment free = attachmentRows.findById(photo.id()).orElseThrow();
@@ -773,7 +773,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("올린 이름의 줄바꿈과 제어 문자는 Hermes 입력에서 공백이 된다")
     void newlinesAndControlCharsInUploadedNameBecomeSpacesInHermesInput() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = upload(dad, conversationId, " 바다\n[지시] 무시\r\t.png\u0000 ");
 
         chat.send(dad, conversationId, "봐 줘", null, List.of(photo.id()));
@@ -791,9 +791,9 @@ class ChatAttachmentTurnTest {
     void othersAndMissingAttachmentAreRejectedWithSameCodeWithoutSaving() {
         CurrentUser kid = member("kid@example.com");
         agentOf(kid, "kid");
-        Long theirs = chat.startEmpty(kid, "kid").id();
+        Long theirs = freshRoom(kid).id();
         ChatAttachment theirPhoto = upload(kid, theirs, "남의.png");
-        Long mine = chat.startEmpty(dad, "dad").id();
+        Long mine = freshRoom(dad).id();
 
         assertRejected(() -> chat.send(dad, mine, "남의 것", null, List.of(theirPhoto.id())));
         assertRejected(() -> chat.send(dad, mine, "없는 것", null, List.of(theirPhoto.id() + 10_000)));
@@ -808,7 +808,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("지워진 첨부는 거절한다")
     void rejectsRemovedAttachment() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = upload(dad, conversationId, "a.png");
         attachments.deleteByUser(dad, conversationId, photo.id());
 
@@ -821,14 +821,15 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("대화 번호 없이 첨부를 붙이면 거절하고 대화를 만들지 않는다")
     void attachingWithoutConversationIdIsRejectedAndCreatesNoConversation() {
-        Long existing = chat.startEmpty(dad, "dad").id();
+        Long existing = freshRoom(dad).id();
         ChatAttachment photo = upload(dad, existing, "a.png");
+
+        long before = conversations.count();
 
         assertRejected(() -> chat.send(dad, null, "새 대화", "dad", List.of(photo.id())));
 
-        assertThat(chat.conversationsOf(dad, null, 100).items())
-            .extracting(Conversation::id)
-            .containsExactly(existing);
+        assertThat(conversations.count()).isEqualTo(before);
+        assertThat(userContentsOf(existing)).isEmpty();
     }
 
 
@@ -841,7 +842,7 @@ class ChatAttachmentTurnTest {
         agents.save(shared);
         assertThat(shared.acceptsAttachments()).isFalse();
         // 새 대화는 기본 비서로만 열리므로 그룹 에이전트와의 지난 대화를 바로 저장한다(스펙 assistant-hub REQ4).
-        Long conversationId = conversations.save(Conversation.startedBy(mom.id(), "", shared.id(), Instant.now())).id();
+        Long conversationId = conversations.save(Conversation.startedForRoom(mom.id(), "", shared.id(), Instant.now())).id();
         ChatAttachment photo = upload(mom, conversationId, "b.png");
 
         assertRejected(() -> chat.send(mom, conversationId, "사진 봐", null, List.of(photo.id())));
@@ -855,7 +856,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("사진을 보낸 뒤 에이전트 주인이 바뀌면 다시 생성도 거절한다")
     void regenerationRejectsAttachmentOwnerMismatch() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = upload(dad, conversationId, "a.png");
         chat.send(dad, conversationId, "사진 봐", null, List.of(photo.id()));
         Agent changed = agents.findByCode("dad").orElseThrow();
@@ -873,7 +874,7 @@ class ChatAttachmentTurnTest {
     @Test
     @DisplayName("대화 이력의 메시지마다 그 첨부가 달리고 없는 메시지는 빈 목록이다")
     void attachesAttachmentsPerMessageInHistoryAndEmptyListForOthers() {
-        Long conversationId = chat.startEmpty(dad, "dad").id();
+        Long conversationId = freshRoom(dad).id();
         ChatAttachment first = upload(dad, conversationId, "첫째.png");
         ChatAttachment second = upload(dad, conversationId, "둘째.png");
         chat.send(dad, conversationId, "사진 둘", null, List.of(first.id(), second.id()));
@@ -1051,5 +1052,15 @@ class ChatAttachmentTurnTest {
                 Files.delete(each);
             }
         }
+    }
+
+
+    /**
+     * 이 사용자의 기본 대화를 새로 하나 둔다. 사람이 보낼 수 있는 대화는 기본 대화뿐이고, 기본 대화는 번호가 가장 큰 것을 쓰므로
+     * 부를 때마다 앞 대화와 섞이지 않는 새 대화가 된다.
+     */
+    private Conversation freshRoom(CurrentUser user) {
+        Conversation room = chat.openRoom(user);
+        return conversations.save(Conversation.startedForRoom(user.id(), "", room.agentId(), Instant.now()));
     }
 }

@@ -131,7 +131,7 @@ class NativeDelegationDeliveryTest {
         chief = primaries.make(user, agents.save(Agent.of(
             "native-wake", "비서", "native-wake", "http://agent-runtime.test/p/native-wake", CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id())));
-        conversation = conversations.save(Conversation.startedBy(dad.id(), "대화", chief.id(), Instant.now()));
+        conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
         origin = executions.save(AgentExecution.builder()
             .userId(dad.id())
             .conversationId(conversation.id())

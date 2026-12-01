@@ -156,7 +156,7 @@ class RoomConversationTest {
     @Test
     @DisplayName("대화방은 사용자마다 하나이고 기본 비서의 빈 방으로 열리며 목록에서 빠진다")
     void roomIsOnePerUserAndHiddenFromList() {
-        Long older = chat.send(dad, null, "지난 대화", primary.code()).conversationId();
+        Long older = conversations.save(Conversation.startedBy(dad.id(), "지난 대화", primary.id(), DAY_ONE)).id();
         CurrentUser mom = person("mom");
 
         Conversation room = rooms.findOrCreate(dad);
@@ -209,7 +209,7 @@ class RoomConversationTest {
     void roomCannotBeRenamedOrDeleted() {
         Long roomId = rooms.findOrCreate(dad).id();
 
-        assertRejected(() -> chat.rename(dad, roomId, "새 이름"), ErrorCode.VALIDATION_FAILED);
+        assertRejected(() -> chat.rename(dad, roomId), ErrorCode.VALIDATION_FAILED);
         assertRejected(() -> chat.delete(dad, roomId), ErrorCode.VALIDATION_FAILED);
 
         AppUser stranger = users.save(AppUser.of("stranger@example.com", "stranger", 1L, UserRole.MEMBER));

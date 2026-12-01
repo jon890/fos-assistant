@@ -45,6 +45,13 @@ export const regenerateScenario: Scenario = {
     expect(original?.type === "done" && original.conversationId !== undefined && original.messageId !== undefined,
       `원래 대화의 done 사건이 다르다: ${JSON.stringify(original)}`);
 
+    // 기본 대화에는 앞 시나리오의 질문이 남아 있어 다시 생성 앞뒤의 사용자 메시지 수를 비교한다.
+    const usersBefore = expectStatus(await call(
+      context,
+      `/chat/conversations/${original.conversationId}/messages`,
+      { token: context.tokens.dad },
+    ), 200, "다시 생성 전 메시지 조회").json<Message[]>().filter((message) => message.role === "USER").length;
+
     const regeneratedEvents = await events(expectStatus(await call(
       context,
       `/chat/conversations/${original.conversationId}/regenerate/stream`,
@@ -71,7 +78,7 @@ export const regenerateScenario: Scenario = {
     expect(originalAnswer?.role === "ASSISTANT", "원래 답을 찾지 못했다");
     expect(regeneratedAnswer?.replacesMessageId === original.messageId,
       `새 답이 원래 답을 가리키지 않는다: ${JSON.stringify(regeneratedAnswer)}`);
-    expect(regeneratedHistory.filter((message) => message.role === "USER").length === 1,
+    expect(regeneratedHistory.filter((message) => message.role === "USER").length === usersBefore,
       "다시 생성이 사용자 메시지를 새로 저장했다");
 
     step("다른 사용자는 다시 생성할 수 없다");

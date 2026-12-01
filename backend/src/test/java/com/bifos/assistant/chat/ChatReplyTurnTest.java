@@ -155,7 +155,7 @@ class ChatReplyTurnTest {
         dad = member("reply-" + UUID.randomUUID() + "@example.com");
         dadAgent = "reply-" + UUID.randomUUID();
         agentOf(dad, dadAgent);
-        conversationId = chat.startEmpty(dad, dadAgent).id();
+        conversationId = chat.openRoom(dad).id();
         answer = messages.save(ChatMessage.fromAssistant(conversationId, ANSWER, null, NOW));
     }
 
@@ -252,12 +252,13 @@ class ChatReplyTurnTest {
     @Test
     @DisplayName("다른 대화의 메시지, 남의 메시지, 알림 줄, 그 메시지의 것이 아닌 그림은 같은 404 이고 저장하지 않는다")
     void foreignTargetsAreNotFound() {
-        Long other = chat.startEmpty(dad, dadAgent).id();
+        // 같은 사용자의 보관함 대화다. 기본 대화는 하나라 다른 대화는 지난 보통 대화로 둔다.
+        Long other = chat.startEmpty(dad, null).id();
         ChatMessage elsewhere = messages.save(ChatMessage.fromAssistant(other, "다른 대화", null, NOW));
         CurrentUser mom = member("reply-mom-" + UUID.randomUUID() + "@example.com");
         String momAgent = "reply-mom-" + UUID.randomUUID();
         agentOf(mom, momAgent);
-        Long momsConversation = chat.startEmpty(mom, momAgent).id();
+        Long momsConversation = chat.openRoom(mom).id();
         ChatMessage moms = messages.save(ChatMessage.fromAssistant(momsConversation, "엄마 대화", null, NOW));
         ChatMessage notice = messages.save(ChatMessage.fromSystem(conversationId, "알림", NOW));
 

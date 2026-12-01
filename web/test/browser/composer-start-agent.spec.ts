@@ -53,22 +53,19 @@ test("입력창 아래 줄에 사진 단추와 모델 단계와 보내기가 테
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("새 대화 화면에 비서 아이콘과 이름이 없고 휴대폰에서는 앱 홈 링크가 보인다", async ({ page }, testInfo) => {
+test("비어 있는 기본 대화는 넓은 화면 머리 줄이나 휴대폰 위 막대에 비서 이름을 보이고 고르는 목록이 없다", async ({ page }, testInfo) => {
   await narrowOnMobile(page, testInfo);
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
 
-  await expect(page.getByRole("main").getByTestId("agent-badge")).toHaveCount(0);
-  await expect(page.getByRole("main").getByText("브라우저 비서", { exact: true })).toHaveCount(0);
   if (testInfo.project.name === "mobile") {
-    const banner = page.getByRole("banner");
-    const home = banner.getByRole("link", { name: /홈$/ });
-    await expect(home).toHaveText("검사용 비서");
-    await expect(home).toBeVisible();
-    await expect(home).toHaveAttribute("href", "/");
-    await expect(banner.getByText("브라우저 비서", { exact: true })).toHaveCount(0);
-    await expect(banner.getByTestId("agent-badge")).toHaveCount(0);
+    await expect(page.getByRole("banner").getByTestId("top-bar-title")).toHaveText("브라우저 비서");
+    // 휴대폰의 기본 대화에는 머리 줄이 없다.
+    await expect(page.getByRole("main").getByTestId("agent-badge")).toBeHidden();
+  } else {
+    await expect(page.getByRole("main").getByTitle("브라우저 비서")).toBeVisible();
   }
+  await expect(page.getByRole("menuitemradio")).toHaveCount(0);
 });
 
 test("새 대화에서 보내면 기본 비서의 대화가 시작되고 머리 줄에 비서 이름이 보인다", async ({ page }, testInfo) => {
@@ -83,9 +80,7 @@ test("새 대화에서 보내면 기본 비서의 대화가 시작되고 머리 
 
   // 메시지가 있는 대화는 머리 줄에 그 대화의 이름표만 있고 목록을 여는 단추가 없다(app-shell 스펙의 REQ10).
   if (testInfo.project.name === "mobile") {
-    const home = page.getByRole("banner").getByRole("link", { name: /홈$/ });
-    await expect(home).toHaveText("브라우저 비서");
-    await expect(home).toHaveAttribute("href", "/");
+    await expect(page.getByRole("banner").getByTestId("top-bar-title")).toHaveText("브라우저 비서");
   } else {
     await expect(page.getByRole("main").getByTitle("브라우저 비서")).toBeVisible();
     await page.getByRole("main").getByTestId("agent-badge").first().click();
@@ -176,7 +171,7 @@ test.describe("터치 기기", () => {
   });
 });
 
-test("에이전트 목록을 읽지 못하면 휴대폰 위 막대 가운데에 홈 링크가 그대로 있다", async ({ page }, testInfo) => {
+test("에이전트 목록을 읽지 못해도 휴대폰 위 막대의 제목이 그대로 있다", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "위 막대는 좁은 폭에만 있다");
   await narrowOnMobile(page, testInfo);
   await page.route("**/api/agents", async (route) => {
@@ -185,5 +180,5 @@ test("에이전트 목록을 읽지 못하면 휴대폰 위 막대 가운데에 
   await page.goto("/new");
 
   await expect(page.getByRole("button", { name: "다시 읽기" })).toBeVisible();
-  await expect(page.getByRole("banner").getByRole("link", { name: /홈$/ })).toBeVisible();
+  await expect(page.getByRole("banner").getByTestId("top-bar-title")).toBeVisible();
 });
