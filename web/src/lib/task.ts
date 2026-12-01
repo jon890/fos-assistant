@@ -95,7 +95,11 @@ export function scheduleRequestOf(
   }
   const { hour, minute } = splitTime(choice.time);
   const day =
-    choice.kind !== "monthly" ? "*" : choice.day === "last" ? "L" : String(choice.day);
+    choice.kind !== "monthly"
+      ? "*"
+      : choice.day === "last"
+        ? "L"
+        : String(choice.day);
   const weekday = choice.kind === "weekly" ? String(choice.weekday) : "*";
   return {
     type: "CRON",
