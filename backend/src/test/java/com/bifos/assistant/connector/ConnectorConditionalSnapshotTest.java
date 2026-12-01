@@ -226,11 +226,11 @@ class ConnectorConditionalSnapshotTest {
             Map.of("title", "제목", "rows", List.of(),
                 "notices", Collections.nCopies(5, Map.of("tone", "info", "text", "안내"))));
         for (var display : invalid) {
-            var summary = (ObjectNode) JSON.readTree(valid);
+            var summary = (ObjectNode)JSON.readTree(valid);
             summary.set("display", JSON.valueToTree(display));
             assertThatThrownBy(() -> ConnectorExecutionSnapshot.validate(value(BASE, "modelArgsJson"),
                 value(BASE, "executionArgsJson"), JSON.writeValueAsString(summary), value(BASE, "scopeJson"), "CREATE"))
-                .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(IllegalArgumentException.class);
         }
     }
 

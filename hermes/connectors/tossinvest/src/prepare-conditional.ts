@@ -134,12 +134,17 @@ export async function prepareConditionalTrade(
     second: shown.second ?? null,
     original,
     normalization,
-    display: conditionalDisplay(tool, executionArgs, normalization, region, stock.currency),
+    display: conditionalDisplay(
+      tool,
+      executionArgs,
+      normalization,
+      region,
+      stock.currency,
+    ),
   };
   if (client.env.TOSSINVEST_ACCOUNT_SEQ !== account) reject();
   return { v: 1, executionArgs, summary };
 }
-
 
 const TYPE_LABELS: Record<string, string> = {
   SINGLE: "한 조건",
@@ -173,11 +178,18 @@ function conditionalDisplay(
     rows.push(ref ? { label, value, ref: prefix + ref } : { label, value });
   };
   const symbol = args.expected_conditional_order?.symbol ?? shown.symbol;
-  const symbolRef = tool === "modify_conditional_order" ? "expected_conditional_order.symbol" : "symbol";
+  const symbolRef =
+    tool === "modify_conditional_order"
+      ? "expected_conditional_order.symbol"
+      : "symbol";
   add(`종목 (${region})`, symbol, symbolRef);
   add("조건 종류", `${TYPE_LABELS[shown.type]} (${shown.type})`, "type");
   add("수량 (주)", shown.quantity, "quantity");
-  add("만료일", shown.expireDate ?? "없음", shown.expireDate ? "expireDate" : undefined);
+  add(
+    "만료일",
+    shown.expireDate ?? "없음",
+    shown.expireDate ? "expireDate" : undefined,
+  );
   if (cancel) add("지금 상태", STATUS_LABELS[shown.status] ?? shown.status);
   let triggered = false;
   for (const [index, key] of ["first", "second"].entries()) {
@@ -187,17 +199,26 @@ function conditionalDisplay(
     const side = leg.orderSide === "BUY" ? "매수" : "매도";
     add(`${condition} 방향`, `${side} (${leg.orderSide})`, `${key}.orderSide`);
     if (leg.type === "PROFIT_RATE") {
-      add(`${condition} 목표 수익률 (%)`, leg.targetProfitRate ?? "없음",
-        leg.targetProfitRate == null ? undefined : `${key}.targetProfitRate`);
+      add(
+        `${condition} 목표 수익률 (%)`,
+        leg.targetProfitRate ?? "없음",
+        leg.targetProfitRate == null ? undefined : `${key}.targetProfitRate`,
+      );
     } else {
-      add(`${condition} 감시가 (${currency})`, leg.triggerPrice ?? "없음",
-        leg.triggerPrice == null ? undefined : `${key}.triggerPrice`);
+      add(
+        `${condition} 감시가 (${currency})`,
+        leg.triggerPrice ?? "없음",
+        leg.triggerPrice == null ? undefined : `${key}.triggerPrice`,
+      );
     }
     if (shown.orderType === "MARKET") {
       add(`${condition} 주문가`, "시장가");
     } else {
-      add(`${condition} 주문가 (${currency})`, leg.orderPrice ?? "없음",
-        leg.orderPrice == null ? undefined : `${key}.orderPrice`);
+      add(
+        `${condition} 주문가 (${currency})`,
+        leg.orderPrice ?? "없음",
+        leg.orderPrice == null ? undefined : `${key}.orderPrice`,
+      );
     }
     if (cancel) {
       add(`${condition} 상태`, STATUS_LABELS[leg.status] ?? leg.status);
@@ -213,20 +234,29 @@ function conditionalDisplay(
       "second.triggerPrice": "조건 2 감시가",
       "second.orderPrice": "조건 2 주문가",
     };
-    add(`${labels[change.field]} 표기 변경`, `${change.before} → ${change.after}`);
+    add(
+      `${labels[change.field]} 표기 변경`,
+      `${change.before} → ${change.after}`,
+    );
   }
-  const notices = [{
-    tone: "warning",
-    text: cancel
-      ? "취소하면 토스가 이 조건을 더 감시하지 않아요"
-      : "이 가격에 닿으면 토스가 나중에 자동으로 주문해요",
-  }];
+  const notices = [
+    {
+      tone: "warning",
+      text: cancel
+        ? "취소하면 토스가 이 조건을 더 감시하지 않아요"
+        : "이 가격에 닿으면 토스가 나중에 자동으로 주문해요",
+    },
+  ];
   if (triggered) {
     notices.push({
       tone: "info",
       text: "이미 나간 주문은 이 취소로 함께 취소되지 않을 수 있어요. 주문 내역에서 따로 확인해 주세요",
     });
   }
-  const title = cancel ? "조건주문 취소" : tool === "modify_conditional_order" ? "조건주문 변경" : "조건주문 만들기";
+  const title = cancel
+    ? "조건주문 취소"
+    : tool === "modify_conditional_order"
+      ? "조건주문 변경"
+      : "조건주문 만들기";
   return { title, rows, notices };
 }

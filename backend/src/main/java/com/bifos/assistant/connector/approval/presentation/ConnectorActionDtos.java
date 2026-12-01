@@ -120,6 +120,7 @@ public final class ConnectorActionDtos {
                 requestedBy, summary, acknowledgedAt, display);
         }
 
+
         public ActionView withDisplay(PreparedActionDisplay summary) {
             return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
                 expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, limitChange,

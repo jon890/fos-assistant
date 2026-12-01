@@ -17,11 +17,13 @@ import tools.jackson.databind.json.JsonMapper;
 final class ConnectorPreparedDisplay {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+
     static void summaryKeys(JsonNode summary, Set<String> required) {
         var names = new HashSet<>(summary.propertyNames());
         names.remove("display");
         require(names.equals(required));
     }
+
 
     static void validate(JsonNode display, JsonNode args) {
         keys(display, Set.of("title", "rows", "notices"));
@@ -48,11 +50,13 @@ final class ConnectorPreparedDisplay {
         require(JSON.writeValueAsString(display).getBytes(StandardCharsets.UTF_8).length + separatorSpaces(display) <= 4096);
     }
 
+
     private static String safeText(JsonNode node, int maximum) {
         String value = text(node, 1, maximum);
         require(value.codePoints().noneMatch(code -> Character.getType(code) == Character.FORMAT));
         return value;
     }
+
 
     private static void validateReference(String value, String ref, JsonNode args) {
         JsonNode source = args;
@@ -65,6 +69,7 @@ final class ConnectorPreparedDisplay {
         String suffix = " (" + original + ")";
         require(value.equals(original) || (value.length() > suffix.length() && value.endsWith(suffix)));
     }
+
 
     /** Python json.dumps 의 기본 쉼표와 콜론 뒤 공백을 센다. */
     private static int separatorSpaces(JsonNode node) {

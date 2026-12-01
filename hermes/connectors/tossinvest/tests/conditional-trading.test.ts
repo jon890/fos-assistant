@@ -302,7 +302,9 @@ test("prepare 결과가 공통 원문 vector 와 같은 UTF-8 원문이다", asy
           vector.executionArgsJson,
         );
         const { display, ...summary } = prepared.summary;
-        const { display: expectedDisplay, ...expectedSummary } = JSON.parse(vector.summaryJson);
+        const { display: expectedDisplay, ...expectedSummary } = JSON.parse(
+          vector.summaryJson,
+        );
         expect(JSON.stringify(summary)).toBe(JSON.stringify(expectedSummary));
         if (expectedDisplay) expect(display).toEqual(expectedDisplay);
         expect(

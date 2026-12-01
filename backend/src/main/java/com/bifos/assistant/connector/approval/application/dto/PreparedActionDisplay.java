@@ -10,6 +10,7 @@ public record PreparedActionDisplay(boolean available, List<Row> scope, String t
     public record Notice(String tone, String text) {
     }
 
+
     public static PreparedActionDisplay unavailable() {
         return new PreparedActionDisplay(false, List.of(), null, List.of(), List.of());
     }
