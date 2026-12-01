@@ -1,5 +1,4 @@
 import type { Conversation } from "@/components/shell/conversations-provider";
-import type { AgentView } from "@/lib/agent";
 import { type ModelTierCode } from "@/lib/model-tiers";
 import type { MessageAttachment } from "./message-types";
 import type { ReplyTarget } from "@/lib/reply";
@@ -20,11 +19,8 @@ export type Props = {
   /** 대화가 아직 없으면 null. 사진을 고르면 이 값이 없는 채로 첫 사진을 올릴 수 없다 */
   conversationId: string | null;
   agentCode: string;
-  /**
-   * 이 대화의 에이전트다. 모르면 비어 있다. 사진을 붙일 수 있을 때만 사진 단추를, 모델을 고를 수 있을 때만 모델 단계 단추를
-   * 그린다(런타임 추상화 스펙 DECISION12). 옛 응답에는 `modelSelectable` 이 없어 그때는 모델 단추를 그린다
-   */
-  agent: Pick<AgentView, "acceptsAttachments" | "modelSelectable"> | undefined;
+  /** 이 에이전트의 대화에 사진을 붙일 수 있다. 거짓이면 사진 단추를 그리지 않는다 */
+  acceptsAttachments: boolean;
   ensureConversation(): Promise<string | null>;
   /** 답을 만드는 중이다. 참이면 보내기 옆에 중지를 함께 보인다. */
   running: boolean;

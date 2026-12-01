@@ -167,39 +167,6 @@ test("관리 절에서 먼저 살펴보기 쓰기 허용을 켜면 위험 문구
   }
 });
 
-test("관리 절에서 런타임을 바꾸면 Hermes 에서만 쓰는 설정을 알리고 되돌리면 안내가 사라진다", async ({ page }) => {
-  const hermesOnly = page.getByTestId("hermes-only");
-  try {
-    await page.goto("/admin/agents/browser");
-    const admin = page.getByRole("region", { name: "관리" });
-    const runtime = admin.getByRole("combobox", { name: "브라우저 비서 에이전트 런타임" });
-    await expect(runtime).toHaveValue("HERMES");
-    await expect(hermesOnly).toHaveCount(0);
-
-    await runtime.selectOption("ZEROCLAW");
-    await expect(runtime).toHaveValue("ZEROCLAW");
-    await expect(hermesOnly).toContainText("ZeroClaw 에서 돌아요");
-
-    // 저장됐는지는 서버에서 다시 읽은 화면으로 본다. 사용자 응답에는 런타임 이름이 없다
-    await page.reload();
-    await expect(runtime).toHaveValue("ZEROCLAW");
-    const agents = await page.request.get("/api/agents");
-    const browser = ((await agents.json()) as Record<string, unknown>[]).find((agent) => agent.code === "browser");
-    expect(browser).toMatchObject({ modelSelectable: false });
-    expect(browser).not.toHaveProperty("runtime");
-
-    await runtime.selectOption("HERMES");
-    await expect(runtime).toHaveValue("HERMES");
-    await expect(hermesOnly).toHaveCount(0);
-  } finally {
-    // 중간에 실패해도 다른 검사가 쓰는 에이전트를 Hermes 로 되돌린다.
-    const restored = await page.request.patch("/api/admin/agents/browser", {
-      data: { enabled: true, visibility: "PRIVATE", ownerEmail: null, runtime: "HERMES" },
-    });
-    expect(restored.ok(), `런타임을 되돌리지 못했다: ${restored.status()}`).toBeTruthy();
-  }
-});
-
 test("일반 화면의 에이전트 상세에는 관리 절과 모델 절이 없다", async ({ page }) => {
   await page.goto("/agents/browser");
   await expect(page.getByRole("heading", { name: "브라우저 비서" })).toBeVisible();

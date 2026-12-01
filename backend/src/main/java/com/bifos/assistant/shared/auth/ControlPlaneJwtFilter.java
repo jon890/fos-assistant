@@ -2,6 +2,7 @@ package com.bifos.assistant.shared.auth;
 
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ErrorResponse;
+import com.bifos.assistant.shared.error.FailureCause;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
@@ -36,6 +37,10 @@ import tools.jackson.databind.ObjectMapper;
  * 때만 확인하므로, 여기서 막지 않으면 세션이 남은 동안 모든 사용자 API 가 열려 있다. 인증 없이 지나가게
  * 두면 Spring Security 가 403 으로 답해 웹이 꺼진 것을 구분하지 못하므로, 401 과
  * {@code ACCESS_REVOKED} 를 이 필터가 직접 쓴다. 서명이 틀린 토큰은 전과 같이 인증 없이 지나간다.
+ *
+ * <p>사용자를 찾다가 예상하지 못한 예외가 나면 500 과 {@code INTERNAL_ERROR} 도 이 필터가 직접 쓴다. 필터 밖으로 던지면
+ * {@code GlobalExceptionHandler} 를 거치지 않고 ERROR 디스패치로 넘어가는데, 그 요청은 인증이 없어 Spring Security 가
+ * 403 으로 답한다. 웹은 그 403 을 서버 결함과 구분하지 못한다.
  */
 @Component
 @Slf4j
@@ -117,9 +122,19 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
         throws ServletException, IOException {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith(BEARER)) {
-            if (authenticate(header.substring(BEARER.length()).trim()) == TokenOutcome.REVOKED) {
+            TokenOutcome outcome;
+            try {
+                outcome = authenticate(header.substring(BEARER.length()).trim());
+            } catch (RuntimeException ex) {
+                // 메시지에는 이메일이나 SQL 값이 섞일 수 있어 예외 종류와 위치만 남긴다.
+                log.error("failed to resolve the token user cause={}", FailureCause.summarize(ex));
+                SecurityContextHolder.clearContext();
+                writeError(response, ErrorCode.INTERNAL_ERROR, "internal error");
+                return;
+            }
+            if (outcome == TokenOutcome.REVOKED) {
                 log.warn("rejected a revoked user");
-                writeRevoked(response);
+                writeError(response, ErrorCode.ACCESS_REVOKED, "access was revoked");
                 return;
             }
         }
@@ -131,55 +146,65 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
      * 토큰이 가리키는 사용자를 인증으로 올린다.
      *
      * <p>서명이 틀렸거나 주소가 없는 토큰은 인증을 올리지 않고 {@code ANONYMOUS} 를 돌려줘, 요청이 인증
-     * 없이 지나가게 한다.
+     * 없이 지나가게 한다. 토큰 해석의 실패는 여기서 끝낸다. 밖으로 나가는 예외는 사용자를 찾다 난 것뿐이다.
      */
     private TokenOutcome authenticate(String token) {
+        Claims claims = claimsOf(token);
+        if (claims == null) {
+            return TokenOutcome.ANONYMOUS;
+        }
+        String email = claims.getSubject();
+        String name = claims.get("name", String.class);
+        if (email == null || email.isBlank()) {
+            return TokenOutcome.ANONYMOUS;
+        }
+        Optional<CurrentUser> allowed = users.resolveCurrentUser(email, name == null || name.isBlank() ? email : name);
+        if (allowed.isEmpty()) {
+            return TokenOutcome.REVOKED;
+        }
+        CurrentUser principal = allowed.get();
+        var authentication = new UsernamePasswordAuthenticationToken(
+            principal,
+            null,
+            List.of(new SimpleGrantedAuthority(
+                "ROLE_" + principal.role().name())));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        return TokenOutcome.AUTHENTICATED;
+    }
+
+
+    /** 서명을 확인한 토큰의 내용이다. 해석하지 못하면 {@code null} 이다. 빈 토큰은 jjwt 가 {@code IllegalArgumentException} 으로 거절한다. */
+    private Claims claimsOf(String token) {
         try {
-            Claims claims = Jwts.parser()
+            return Jwts.parser()
                 .verifyWith(key)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-            String email = claims.getSubject();
-            String name = claims.get("name", String.class);
-            if (email == null || email.isBlank()) {
-                return TokenOutcome.ANONYMOUS;
-            }
-            Optional<CurrentUser> allowed = users.resolveCurrentUser(email, name == null || name.isBlank() ? email : name);
-            if (allowed.isEmpty()) {
-                return TokenOutcome.REVOKED;
-            }
-            CurrentUser principal = allowed.get();
-            var authentication = new UsernamePasswordAuthenticationToken(
-                principal,
-                null,
-                List.of(new SimpleGrantedAuthority(
-                    "ROLE_" + principal.role().name())));
-            SecurityContextHolder.getContext().setAuthentication(authentication);
-            return TokenOutcome.AUTHENTICATED;
         } catch (ExpiredJwtException ex) {
             // 세션이 남은 화면이 만료된 토큰을 보내는 것은 흔한 일이라 DEBUG 로만 남긴다.
             log.debug("rejected an expired control plane token");
-            return TokenOutcome.ANONYMOUS;
+            return null;
         } catch (JwtException ex) {
             // 메시지에 토큰 머리의 내용이 섞일 수 있어 종류만 남긴다.
             log.warn("rejected a control plane token type={}", ex.getClass().getSimpleName());
-            return TokenOutcome.ANONYMOUS;
+            return null;
+        } catch (IllegalArgumentException ex) {
+            log.warn("rejected an empty control plane token");
+            return null;
         }
     }
 
 
     /**
-     * 401 과 {@code ACCESS_REVOKED} 를 직접 쓴다.
+     * 오류 코드의 상태와 본문을 직접 쓴다.
      *
      * <p>{@code sendError} 를 쓰지 않는다. ERROR 디스패치가 돌아 본문이 바뀐다.
      */
-    private void writeRevoked(HttpServletResponse response) throws IOException {
-        response.setStatus(ErrorCode.ACCESS_REVOKED.status().value());
+    private void writeError(HttpServletResponse response, ErrorCode code, String message) throws IOException {
+        response.setStatus(code.status().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.getWriter()
-            .write(json.writeValueAsString(
-                new ErrorResponse(ErrorCode.ACCESS_REVOKED.name(), "access was revoked")));
+        response.getWriter().write(json.writeValueAsString(new ErrorResponse(code.name(), message)));
     }
 }

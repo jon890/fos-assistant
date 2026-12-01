@@ -17,8 +17,6 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
-import com.bifos.assistant.runtime.domain.type.TokenSource;
-import com.bifos.assistant.usage.execution.infra.ExecutionTokenSourceRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -67,9 +65,6 @@ class AcpRuntimeTurnTest {
     FakeAcpAgent acp;
 
     @Autowired
-    ExecutionTokenSourceRepository tokenSources;
-
-    @Autowired
     StubHermesRunsClient hermes;
 
     private CurrentUser dad;
@@ -87,7 +82,7 @@ class AcpRuntimeTurnTest {
         Agent agent = Agent.of(
             "acp-dad", "acp-dad", "acp-dad", "http://agent-runtime.test/p/acp-dad", CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id());
-        agent.changeRuntime(RuntimeKind.ZEROCLAW);
+        agent.changeRuntime(RuntimeKind.ACP);
         primaries.make(dad, agents.save(agent));
     }
 
@@ -100,7 +95,7 @@ class AcpRuntimeTurnTest {
 
 
     @Test
-    @DisplayName("새 런타임의 turn 은 ACP 로 돌아 답하고 실행 기록에 런타임과 격리 단위와 모델, 토큰을 읽지 못한 표지가 남는다")
+    @DisplayName("새 런타임의 turn 은 ACP 로 돌아 답하고 실행 기록에 런타임과 격리 단위와 모델이 남는다")
     void runsTurnOnAcpRuntimeAndRecordsRuntime() {
         Conversation conversation = chat.openRoom(dad);
 
@@ -108,12 +103,10 @@ class AcpRuntimeTurnTest {
 
         assertThat(turn.assistantText()).isEqualTo("답");
         AgentExecution execution = executions.findById(turn.executionId()).orElseThrow();
-        assertThat(execution.runtime()).isEqualTo(RuntimeKind.ZEROCLAW);
+        assertThat(execution.runtime()).isEqualTo(RuntimeKind.ACP);
         assertThat(execution.profileName()).isEqualTo("user-" + dad.id());
         assertThat(execution.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
         assertThat(execution.model()).isEqualTo("test-runtime-model");
-        // 테스트 설정은 ZeroClaw 의 비용 기록 파일 자리를 두지 않는다. 빈 토큰 칸이 그 까닭을 갖고 남는다
-        assertThat(tokenSources.find(execution.id())).contains(TokenSource.READ_FAILED.name());
         assertThat(acp.launchedUnits()).containsExactly("user-" + dad.id());
         assertThat(hermes.received()).isEmpty();
     }
@@ -188,7 +181,7 @@ class AcpRuntimeTurnTest {
         hermes.willReturn(HermesRunResult.of("run-1", "sess-run-1", "completed", "헤르메스 답", "m", "p", TokenUsage.empty()));
 
         chat.send(dad, conversation.id(), "둘째 질문", null);
-        changeRuntime(RuntimeKind.ZEROCLAW);
+        changeRuntime(RuntimeKind.ACP);
         chat.send(dad, conversation.id(), "셋째 질문", null);
 
         assertThat(hermes.received()).singleElement()

@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { ToolError } from "./errors.ts";
+import { diagnosticCode, logDiagnostic, ToolError } from "./errors.ts";
 import type { Env } from "./session.ts";
 
 const reject = (): never => {
@@ -250,9 +250,17 @@ export function verifyApproval(
     endpoint.pathname !== CLAIM_PATH
   )
     reject();
-  /** claim 으로 ticket 을 한 번 소비한다. 200 과 정확한 응답이 아니면 거절이다. */
+  /**
+   * claim 으로 ticket 을 한 번 소비한다. 200 과 정확한 응답이 아니면 거절이다.
+   * 모델에게는 `NAVER_SHOPPING_CLAIM_REJECTED` 하나로 가므로, 어느 단계에서 거절했는지 진단 줄(`claim.<까닭>`)로 남긴다.
+   * 줄에는 단계와 HTTP 상태, 예외 종류만 싣고 ticket 과 주소, 응답 본문은 싣지 않는다.
+   */
+  const refuse = (reason: string, code?: string): never => {
+    logDiagnostic(tool, `claim.${reason}`, [], code);
+    return reject();
+  };
   return async function claim() {
-    if (now() >= expires) reject();
+    if (now() >= expires) refuse("expired");
     let response: Response;
     try {
       response = await fetch(endpoint, {
@@ -272,15 +280,21 @@ export function verifyApproval(
           Math.max(1, Math.ceil(Math.min(10000, expires - now()))),
         ),
       });
-    } catch {
-      return reject();
+    } catch (error) {
+      return refuse("transport", diagnosticCode(error));
     }
     if (response.status !== 200) {
       await response.body?.cancel().catch(() => {});
-      return reject();
+      return refuse("status", `http_${response.status}`);
     }
-    const text = await bounded(response);
-    const result = strictJson(text, RESPONSE_MAX, true);
+    let result: any;
+    try {
+      result = strictJson(await bounded(response), RESPONSE_MAX, true);
+    } catch (error) {
+      // 상한을 넘거나 모양이 틀린 응답은 거절(`reject`)이고, 읽다 끊긴 예외는 지금처럼 그대로 던진다. 어느 쪽이든 단계를 남긴다.
+      logDiagnostic(tool, "claim.response", [], diagnosticCode(error));
+      throw error;
+    }
     if (
       !isDeepStrictEqual(Object.keys(result ?? {}).sort(), [
         "allowed",
@@ -293,8 +307,8 @@ export function verifyApproval(
       result.ticketId !== payload.ticketId ||
       result.expiresAt !== payload.expiresAt
     )
-      reject();
+      refuse("response", "mismatch");
     // 응답을 기다리는 사이 만료됐으면 소비했어도 누르지 않는다.
-    if (now() >= expires) reject();
+    if (now() >= expires) refuse("expired");
   };
 }

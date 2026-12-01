@@ -622,7 +622,7 @@ Control Plane DB 에는 비밀이 아닌 칸 값과 비밀 칸의 앞부분만 �
 
 설치본은 `plugin/` 의 추적 파일과 빌드한 `dist/` 다. 기존 ID `fos-career`, 버전 `0.14.1`, MCP 서버, 에이전트 스킬, 로컬 실행기 번들 `dist/career-local.js` 가 들어 있다. 기존 `connector.json`은 같은 내용의 `assistant.json`으로 옮겼고, MCP 서버가 도구 설명을 이 파일에서 읽는다. `plugin/scripts/build.ts` 가 Bun과 패키지 전용 잠금 파일로 두 실행 파일을 빌드한다. 로컬 실행기 번들은 `scripts/` 패키지의 의존성으로 만들므로 그 패키지를 먼저 설치한다. CI는 변경 경로에 맞춰 두 패키지의 테스트와 타입 검사를 실행한다. MCP 실행 파일만으로 서버가 뜨는지, 로컬 실행기 번들이 저장소 밖에서 도는지, 스킬이 적은 실행기 명령이 번들 사용법에 있는지는 플러그인 테스트가 확인한다.
 
-`dist/` 는 Git 에서 추적하지 않으므로 저장소 checkout 에는 실행 파일이 없다. 설치본은 다른 플러그인과 같은 커넥터 배포 묶음에 들어간다. 묶음 빌더 `hermes/connectors/package.ts` 가 `plugin/` 을 바깥 플러그인으로 받아 `connectors/career/plugin/scripts/build.ts` 의 `distBuilds` 로 두 실행 파일을 빌드하고, 묶음 안 자리는 다른 플러그인과 같은 `hermes/connectors/<id>/` 이고, `<id>` 는 `assistant.json` 의 id 인 `fos-career` 다. 묶음 이미지는 `plugin/` 과 `scripts/` 의 의존성을 이 순서로 먼저 설치한다. 묶음과 그 Docker 빌드의 계약은 [플러그인 만들기의 배포 묶음](../../hermes/connectors/README.md#배포-묶음)이 갖는다. CI 의 묶음 검사(`scripts/ci/check-connector-package.sh`)는 묶음에 설치 선언, 스킬, 실행 파일이 들어갔는지와 묶음 안 MCP 실행 파일만으로 서버가 뜨고 선언한 도구를 내는지 본다.
+`dist/` 는 Git 에서 추적하지 않으므로 저장소 checkout 에는 실행 파일이 없다. 설치본은 다른 플러그인과 같은 커넥터 배포 묶음에 들어간다. 묶음 빌더 `hermes/connectors/package.ts` 가 `plugin/` 을 바깥 플러그인으로 받아 `connectors/career/plugin/scripts/build.ts` 의 `distBuilds` 로 두 실행 파일을 빌드하고, 묶음 안 자리는 다른 플러그인과 같은 `hermes/connectors/<id>/` 이고, `<id>` 는 `assistant.json` 의 id 인 `fos-career` 다. 묶음 이미지는 `plugin/` 과 `scripts/` 의 의존성을 이 순서로 먼저 설치한다. 묶음과 그 Docker 빌드의 계약은 [플러그인 만들기의 배포 묶음](../../hermes/connectors/README.md#배포-묶음)이 갖는다. CI 의 묶음 검사(`scripts/ci/check-connector-package.ts`)는 묶음에 설치 선언, 스킬, 실행 파일이 들어갔는지와 묶음 안 MCP 실행 파일만으로 서버가 뜨고 선언한 도구를 내는지 본다.
 
 남은 일은 운영 목록의 설치 자리를 기존 패키지에서 이 배포 묶음의 설치본으로 바꾸는 것이다. 서비스의 동작 계약과 유효한 설계 결정은 해당 코드와 함께 문서에 남긴다. 운영 주소와 계정은 운영 저장소에서 관리한다. 테스트에는 가상 지원 자료를 쓴다.
 
@@ -647,6 +647,7 @@ Control Plane DB 에는 비밀이 아닌 칸 값과 비밀 칸의 앞부분만 �
 | `CAREER_WANTED_LOGIN_REQUIRED` | 원티드 로그인이나 보안 확인 화면. 읽기 도구는 이 코드를 `code` 로 한 화면 넘기기(`login`)를 돌려준다. `assistant.json` 은 recovery `reconnect` 를 함께 선언한다 | `credential_rejected` |
 | `CAREER_WANTED_PAGE_CHANGED` | 원티드 화면이나 칸 구조, API 응답이 예상과 다름. 이력서 목록은 목록 화면이 부르는 목록 API 로 읽으며, 원티드 이력서가 하나도 없는 경우도 든다. 읽기 도구는 오류 결과에 멈춘 단계 `stage` 를 함께 낸다(`list_page` 목록 주소, `list_api` 목록 API, `list_items` 빈 목록, `edit_page` 편집 주소, `edit_ready` 편집 칸이 그려지지 않음, `resume_api` 이력서 API, `periods` 기간 칸, `script` 화면 표현식 실패). 화면 글자와 이력서 내용은 넣지 않는다. 쓰기 도구는 오류 대신 칸의 `reason: page_changed` 로 멈춘다 | `unavailable` |
 | `CAREER_WANTED_RESUME_NOT_FOUND` | 받은 `resumeKey` 의 이력서가 없음. 쓰기 도구는 첫 칸을 건드리기 전에만 이 오류를 낸다 | `invalid_input` |
-| `CAREER_UNKNOWN_TOOL`, `CAREER_INTERNAL` | 지원하지 않는 도구 또는 내부 처리 실패 | |
+| `CAREER_UNKNOWN_TOOL` | 서버가 내지 않는 도구 이름으로 불림 | `invalid_input` |
+| `CAREER_INTERNAL` | 선언하지 않은 예외로 도구가 끝남. 서버가 표준 오류에 도구 이름과 예외 종류를 담은 `career_diagnostic` 줄을 남긴다 | `unavailable` |
 
 `message` 는 사람에게 보일 고정 문구다. GitHub 과 원티드의 응답 본문, token, 프로필 본문을 담지 않는다.

@@ -1,6 +1,16 @@
 #!/usr/bin/env node
 // PR 이 지금 머지할 수 있는지 한 번에 판정한다. 머지 직전에 손으로 반복하던 확인을 대신한다.
-// 입구는 scripts/pr/merge-ready.sh 이고, 사용법과 종료 코드는 그 머리말이 갖는다.
+//
+//   node scripts/pr/merge-ready.mjs <PR 번호>
+//
+// 첫 줄이 판정한 head 의 해시이고, 마지막 줄이 판정이다. 종료 코드가 같이 갈린다.
+//   0   머지 가능
+//   10  대기(도는 중이거나 아직 없는 필수 검사, mergeable 계산 중, 조회 중 head 변경)
+//   11  main 다시 합치기 필요(까닭)
+//   12  막힘(까닭): Draft, 충돌, 필수 검사 실패, 미해결 스레드, 그 밖의 UNSTABLE 과 CLEAN 이 아닌 mergeStateStatus
+//   2   판정 불가: 사용법이 틀렸거나 gh, git 조회가 실패했거나 필수 검사가 0개
+// 경로 목록은 orch 설정(.orch/config.json)의 queue.shared_paths 와 queue.shared_groups 를 읽고, 없으면 DEFAULT_RULES 를 쓴다.
+// gh 가 로그인돼 있어야 하고, 저장소 root 의 어느 워크트리에서 돌려도 된다. 머지는 하지 않는다.
 //
 // 판정 규칙
 //   1. 브랜치 보호의 필수 검사 이름을 읽고 현재 head 의 check run 과 이름으로 대조한다.
@@ -34,7 +44,7 @@ export const DEFAULT_RULES = {
   sharedPaths: [
     "(^|/)(build\\.gradle\\.kts|settings\\.gradle\\.kts|gradle\\.properties|package\\.json|pnpm-lock\\.yaml|pnpm-workspace\\.yaml|bun\\.lockb?|Dockerfile|[^/]*\\.Dockerfile|libs\\.versions\\.toml|gradle-wrapper\\.properties|pyproject\\.toml|requirements[^/]*\\.txt)$",
     "^test/repo/",
-    "^(\\.github/workflows/|scripts/ci/|scripts/dev/check-local\\.sh$)",
+    "^(\\.github/workflows/|scripts/ci/|scripts/dev/check-local\\.ts$)",
   ],
   sharedGroups: {
     migration: "^backend/src/main/(resources/db/migration/|java/db/migration/)",
@@ -215,7 +225,9 @@ export function collect(pr, run = realRun) {
     const created = lines(must(run, "gh", ["api", `repos/${slug}/actions/runs?head_sha=${view.headRefOid}&event=pull_request&per_page=100`, "--jq", ".workflow_runs[].created_at"], "workflow run"));
     const started = [...runs.map((r) => r.startedAt), ...created].filter((t) => t && !t.startsWith("0001")).sort()[0];
     if (!started) throw new LookupError("검사 시작 시각을 찾지 못해 CI 가 돈 기준 main 을 정할 수 없다");
-    const ciBase = lines(must(run, "git", ["rev-list", "-1", `--before=${started}`, base], "CI 기준 main"))[0];
+    // main 의 첫 부모만 따라간다. 머지 커밋으로 들어온 다른 PR 브랜치의 커밋은 main 에 있던 적이 없는데,
+    // 커밋 시각이 CI 시작보다 이르면 그 커밋을 CI 기준으로 골라 CI 가 이미 본 main 변경까지 다시 센다.
+    const ciBase = lines(must(run, "git", ["rev-list", "-1", "--first-parent", `--before=${started}`, base], "CI 기준 main"))[0];
     if (!ciBase) throw new LookupError("CI 시작 시각 이전의 main 커밋이 없다");
     const mainFiles = must(run, "git", ["diff", "--name-only", "--no-renames", ciBase, base], "main 변경 파일").split("\n").filter(Boolean);
     // gh pr diff 는 이름이 바뀐 파일의 새 경로만 내므로 main 쪽과 같이 --no-renames 로 옛 경로까지 구한다.
@@ -231,7 +243,7 @@ export function collect(pr, run = realRun) {
 export function execute(argv, { collectFacts = collect, log = console.log, error = console.error } = {}) {
   const pr = argv[0];
   if (!pr || !/^\d+$/.test(pr)) {
-    error("사용법: scripts/pr/merge-ready.sh <PR 번호>");
+    error("사용법: node scripts/pr/merge-ready.mjs <PR 번호>");
     return EXIT.LOOKUP;
   }
   let facts;

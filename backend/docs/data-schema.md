@@ -179,7 +179,7 @@ Flyway가 관리하는 `flyway_schema_history`만 제외하며 새 테이블과 
 
 ```bash
 # cwd: 저장소 root
-scripts/checks/check-mysql-migration.sh
+node scripts/checks/check-mysql-migration.ts
 ```
 
 Docker 로 일회용 MySQL 8.4 를 운영처럼 `--collation-server=utf8mb4_unicode_ci` 로 띄우고 `@Tag("mysql")` 이 붙은 검사를 모두 돌린다. CI 의 `backend-tests` 의 `mysql` 갈래도 이 스크립트를 돌린다.
@@ -265,7 +265,7 @@ Memory 는 줄을 지운다. 지우기 전에 마지막 값을 `memory_revision`
 Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검사의 범위 밖이다.
 
 실행은 `backend/`에서 `./gradlew test --tests '*PurgeClassificationTest'`,
-저장소 root에서 `scripts/checks/check-mysql-migration.sh --tests '*PurgeCoverageMysqlTest'`다.
+저장소 root에서 `node scripts/checks/check-mysql-migration.ts --tests '*PurgeCoverageMysqlTest'`다.
 
 사용자 물리 삭제는 사용자 정리([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md))가 맡고, 표마다 기대값은 `tables.tsv`의 user 칸이 갖는다. 현재 알려진 공백은 다음 대화 purge 대상뿐이다.
 접근 해제만으로는 사용자와 개인 데이터를 지우지 않는다.
@@ -361,7 +361,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 - `hermes_profile` 은 호스트의 key 파일 이름과 같다
 - `api_base_url` 을 설정 하나가 아니라 에이전트마다 둔다. 공유 listener 에서도 profile 마다 접두가 다르고, profile 마다 다른 노드를 가리킬 수 있어야 하기 때문이다
 - `profile_managed` 가 참이면 Control Plane 이 그 profile 을 만들었고, 에이전트를 지울 때 profile 까지 지운다
-- `runtime` 은 새 실행이 도는 Agent Runtime 이다. 기본은 `HERMES` 이고 관리자만 바꾼다. Hermes 가 아니어도 `hermes_profile` 과 `api_base_url` 은 그대로 두어 되돌리면 그 값으로 다시 돈다([ADR-20261121 / acp-runtime](../../docs/adr/ADR-20261121-acp-runtime.md))
+- `runtime` 은 새 실행이 도는 Agent Runtime 이다. 기본은 `HERMES` 이고 관리자만 바꾼다. 운영 값은 `HERMES` 만 쓴다(런타임 추상화 스펙 DECISION25). 옛 `ZEROCLAW` 줄은 `V20261105074452` 가 `HERMES` 로 되돌렸다. Hermes 가 아니어도 `hermes_profile` 과 `api_base_url` 은 그대로 두어 되돌리면 그 값으로 다시 돈다([ADR-20261121 / acp-runtime](../../docs/adr/ADR-20261121-acp-runtime.md))
 - `description`, `icon`, `color` 는 화면과 위임 도구 `agent_list` 가 쓰는 한 줄 소개와 이름표다. Hermes 는 읽지 않는다. 비면 화면이 할 수 있는 일, 이름 첫 글자, `code` 로 정한 자동 색으로 대신 그린다. 고를 수 있는 값과 상한은 `AgentIntroduction` 과 `AgentColor` 가 갖는다([에이전트 팀](../../docs/features/agent-team.md))
 - 첫 로그인에 만든 에이전트(기본 비서)는 이름이 「비서」 다. `V20261105074407` 이 이미 있던 첫 에이전트 가운데 이름이 사용자 표시 이름 그대로이고 주인이 그 사람인 줄만 「비서」 로 바꾸고 소개를 채웠다. 사람이 저장한 것이 아니어서 `updated_at` 은 바꾸지 않았다
 - `pending_default_toolsets` 는 Control Plane 이 스스로 켜려고 기다리는 기본 도구 이름을 쉼표로 이은 글이다. 지금은 `image_gen` 만 들어간다. `V20261105074418` 이 이미 있던 기본 비서에 한 번 넣었고 새 기본 비서는 첫 로그인이 넣는다. 켜졌거나 관리자가 그 도구를 끄면 NULL 이다. 그룹에 공개했거나 지운 에이전트도 비운다. 엔티티 저장은 이 컬럼을 쓰지 않고 `AgentRepository` 의 전용 쿼리만 쓴다([ADR-20261119 / image-gen-defaults](../../docs/adr/ADR-20261119-image-gen-defaults.md))
@@ -664,10 +664,9 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 
 토큰 수는 실행 한 번의 **합계**다. 자식 실행의 토큰은 부모의 합계에 들어 있지 않다([`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md) 의 「자식 session 으로 결과와 토큰을 보완한다」).
 그래서 부모와 자식을 더한 합계는 실행 트리의 줄과, 실행 줄이 없는 native 자식의 `subagent_usage_job` 줄을 더해 만든다. 어느 줄도 두 번 세지 않는다.
-**`runtime` 은 그 실행이 돈 Agent Runtime 이다.** 시작할 때 에이전트의 값을 옮겨 적고 바꾸지 않는다. `profile_name` 은 그 런타임의 격리 단위라, Hermes 가 아닌 런타임의 줄에는 profile 이름이 아니라 주인마다 다른 단위 이름이 있다. 이미 보낸 실행의 조회와 중지는 이 두 칸으로 대상을 만든다. 이 칸이 생기기 전의 줄은 `HERMES` 다.
+**`runtime` 은 그 실행이 돈 Agent Runtime 이다.** 시작할 때 에이전트의 값을 옮겨 적고 바꾸지 않는다. `profile_name` 은 그 런타임의 격리 단위라, Hermes 가 아닌 런타임의 줄에는 profile 이름이 아니라 주인마다 다른 단위 이름이 있다. 이미 보낸 실행의 조회와 중지는 이 두 칸으로 대상을 만든다. 이 칸이 생기기 전의 줄은 `HERMES` 다. 값은 `HERMES` 와 `ACP` 다. 옛 `ZEROCLAW` 줄은 `V20261105074452` 가 `ACP` 로 바꿨다.
 
-**`token_source` 는 토큰 칸을 어디서 얻었는지다.** `REPORTED` 는 런타임이 알려 준 정확한 값이고, ZeroClaw 처럼 응답에 넣지 않는 런타임은 런타임 구현이 런타임의 사용량 기록에서 읽은 값이다. `UNAVAILABLE` 은 런타임이 토큰을 주지 않아 비운 것, `READ_FAILED` 는 런타임의 기록을 읽어야 하는데 파일이 없거나 모양이 달라 비운 것이다.
-비교 표가 빈 토큰 칸의 까닭을 이 값으로 나눈다([런타임 추상화 설계](../../docs/features/runtime-abstraction/design.md)의 「토큰 기록」). 끝난 결과를 적을 때 `ExecutionTokenSources` 의 전용 update 로 적고, 엔티티에는 칸이 없다. `AgentExecution` 이 파일 길이 상한에 닿았기 때문이다. 결과 없이 끝난 실행과 이 칸이 생기기 전의 줄은 비어 있다.
+**`token_source` 는 쓰지 않는 칸이다.** `V20261105074451` 이 ZeroClaw 의 토큰 출처를 적으려고 더했다가 방향 전환([런타임 추상화 스펙](../../docs/features/runtime-abstraction/spec.md) DECISION25)으로 그 코드를 지웠다. 이미 적용된 마이그레이션을 지우면 Flyway 체크섬이 깨지고, 비어 있는 NULL 칸이라 지우는 마이그레이션을 따로 두지 않는다. 엔티티와 쿼리는 이 칸을 읽거나 쓰지 않는다.
 
 `hermes_session_id` 와 `status` 에 함께 색인을 둔다. 최상위 session 의 MCP 호출과 최상위 자식의 등록마다 서명한 루트 session 과 `profile_name` 으로 도는 실행을 찾기 때문이다([ADR-032](adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md)).
 그 session 을 가진 도는 실행이 둘 이상이면 어느 쪽도 부모로 쓰지 않고 거절한다. 대화 하나에는 도는 turn 이 하나뿐이라 보통 생기지 않는다.

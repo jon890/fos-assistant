@@ -97,7 +97,7 @@ async function fetchJson(url: string): Promise<{ ok: boolean; status: number; da
   const response = await fetch(url, {
     headers: {
       Accept: "application/json",
-      "User-Agent": "Mozilla/5.0 (fos-agents position recommender)",
+      "User-Agent": "Mozilla/5.0 (fos-assistant position recommender)",
     },
     signal: AbortSignal.timeout(20_000),
   });

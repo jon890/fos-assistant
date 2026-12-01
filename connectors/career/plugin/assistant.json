@@ -3,9 +3,8 @@
   "id": "fos-career",
   "title": "커리어",
   "icon": "icon.svg",
-  "link": "https://github.com/jon890/fos-agents/tree/main/career-os",
+  "link": "https://github.com/jon890/fos-assistant/tree/main/connectors/career",
   "link_kind": "project",
-  "readme_url": "https://github.com/jon890/fos-agents/blob/main/career-os/README.md",
   "description": "GitHub 프로필 README 와 원티드 이력서를 읽고 승인받아 갱신합니다. 면접 연습, 공고 추천, 공부 추천, 지원 준비는 에이전트의 셸 실행 공간에서 작업 폴더에 쌓습니다.",
   "fields": [
     {
@@ -98,6 +97,8 @@
       "recovery": "reconnect"
     },
     "CAREER_WANTED_PAGE_CHANGED": "unavailable",
-    "CAREER_WANTED_RESUME_NOT_FOUND": "invalid_input"
+    "CAREER_WANTED_RESUME_NOT_FOUND": "invalid_input",
+    "CAREER_UNKNOWN_TOOL": "invalid_input",
+    "CAREER_INTERNAL": "unavailable"
   }
 }

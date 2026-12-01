@@ -6,25 +6,12 @@ package com.bifos.assistant.runtime.domain.type;
  * <p>종류마다 실행 port 의 구현이 하나 있다. 근거는 ADR-20261121 / acp-runtime 에 있다.
  */
 public enum RuntimeKind {
-    HERMES(true),
-
-    /** ACP 구현으로 붙이는 첫 런타임이다. 2026-11-28 실측으로 경계를 정했다. 모델은 런타임 설정 파일에만 있다. */
-    ZEROCLAW(false);
-
-
-    private final boolean takesModelChoice;
-
-
-    RuntimeKind(boolean takesModelChoice) {
-        this.takesModelChoice = takesModelChoice;
-    }
-
+    HERMES,
 
     /**
-     * 대화가 고른 모델을 실행에 받는가. 받지 않는 런타임은 런타임 설정이 모델을 정하고, 화면이 대화의 모델 고르기를 감춘다(스펙
-     * DECISION12).
+     * Agent Client Protocol(ACP)로 말하는 런타임 하나다. 서버 설정의 명령이 띄우고, 어느 제품인지는 이 값이 정하지 않는다.
+     *
+     * <p>다른 agent runtime 으로 갈아탈 때 쓰는 자리다. 기본은 꺼짐이고 운영 에이전트는 모두 {@link #HERMES} 다(스펙 DECISION25).
      */
-    public boolean takesModelChoice() {
-        return takesModelChoice;
-    }
+    ACP
 }

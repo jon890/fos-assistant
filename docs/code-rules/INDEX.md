@@ -65,8 +65,8 @@
 | [rule-42](rule-42.md) | 긴 함수는 분리 후보로 표시한다. | [MethodLength](../../backend/config/checkstyle/checkstyle.xml), [max-lines-per-function](../../web/eslint.config.mjs) |
 | [rule-43](rule-43.md) | 포맷은 고정된 formatter와 바뀐 파일 범위로 적용한다. | [spotlessCheck](../../backend/build.gradle.kts), [format:check](../../web/package.json), [포맷 회귀](../../test/spotless-jdt.test.ts) |
 | [rule-44](rule-44.md) | 파일 길이 상한과 기존 위반 기준을 지킨다. | [파일 길이](../../scripts/checks/check-file-length.mjs) |
-| [rule-45](rule-45.md) | 기준 파일은 기존 위반을 줄이는 목록으로만 쓴다. | [기준 파일 관리](../../scripts/checks/quality.sh), [리뷰](../../AGENTS.md) |
-| [rule-46](rule-46.md) | 공개 저장소에는 환경 운영값과 비밀을 꺼내는 방법을 적지 않는다. | [공개 정보](../../scripts/checks/check-public-safe.sh), [리뷰](../../AGENTS.md) |
+| [rule-45](rule-45.md) | 기준 파일은 기존 위반을 줄이는 목록으로만 쓴다. | [기준 파일 관리](../../scripts/checks/quality.ts), [리뷰](../../AGENTS.md) |
+| [rule-46](rule-46.md) | 공개 저장소에는 환경 운영값과 비밀을 꺼내는 방법을 적지 않는다. | [공개 정보](../../scripts/checks/check-public-safe.ts), [리뷰](../../AGENTS.md) |
 | [rule-47](rule-47.md) | 실행 profile은 요청자의 바인딩에서만 고른다. | [요청자 바인딩](../../test/e2e/scenarios/binding.ts), [대화의 profile 유지](../../test/e2e/scenarios/chat.ts), [리뷰](../../AGENTS.md) |
 | [rule-48](rule-48.md) | Memory 권한은 Control Plane이 정하고 비밀 원문은 DB에 두지 않는다. | [기억 비밀값 회귀](../../web/test/unit/memory-secrecy.test.ts), [리뷰](../../AGENTS.md) |
 | [rule-49](rule-49.md) | 남의 자료는 없는 것과 같은 응답을 주며 실패 실행도 남긴다. | [남의 대화 접근 거절](../../test/e2e/scenarios/chat.ts), [리뷰](../../AGENTS.md) |
@@ -87,7 +87,7 @@
 | [rule-64](rule-64.md) | 새 Hermes 내부 의존은 같은 변경에 계약 테스트로 선언한다. | [Hermes 계약](../../hermes/tests/hermes_contract.py), [리뷰](../../AGENTS.md) |
 | [rule-65](rule-65.md) | plugin은 서비스 이름을 모르고 connector만 서비스별 동작을 갖는다. | [서비스 중립](../../test/repo/connector-neutral.test.ts) |
 | [rule-66](rule-66.md) | plugin은 전환 배포 동안 이전 Control Plane 호출을 받는다. | [리뷰](../../AGENTS.md) |
-| [rule-67](rule-67.md) | 운영값은 설치 묶음과 환경에서 받고 코드에 고정하지 않는다. | [공개 정보](../../scripts/checks/check-public-safe.sh), [리뷰](../../AGENTS.md) |
+| [rule-67](rule-67.md) | 운영값은 설치 묶음과 환경에서 받고 코드에 고정하지 않는다. | [공개 정보](../../scripts/checks/check-public-safe.ts), [리뷰](../../AGENTS.md) |
 | [rule-68](rule-68.md) | 동시 변경은 조건부 갱신으로 보호하고 오래된 엔티티를 통째로 덮어쓰지 않는다. | [위임 경합 회귀](../../backend/src/test/java/com/bifos/assistant/orchestration/AgentDelegationServiceRaceTest.java), [리뷰](../../AGENTS.md) |
 | [rule-69](rule-69.md) | 화면 갱신은 입력 상태와 레이아웃을 불필요하게 다시 만들지 않는다. | [입력 상태 회귀](../../web/test/browser/composer-send-flow.spec.ts), [리뷰](../../AGENTS.md) |
 | [rule-70](rule-70.md) | application 직하에는 Spring 빈만 둔다. | [APPLICATION_ROOT_HOLDS_ONLY_BEANS](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |

@@ -4,8 +4,12 @@
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { afterEach, expect, test } from "bun:test";
-import { CLICKING, PRODUCT_SCREEN_OPTIONS } from "../src/expressions.ts";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import {
+  CLICKING,
+  OPEN_OPTION_LISTS,
+  PRODUCT_SCREEN_OPTIONS,
+} from "../src/expressions.ts";
 import { createServer } from "../src/server.ts";
 import { BROWSER_URL_ENV } from "../src/session.ts";
 import { forgetLeftTabs, readInTab, workInTab } from "../src/tab.ts";
@@ -20,7 +24,19 @@ const BRAND_URL = "https://brand.naver.com/brand_a/products/4713";
 const SHORT_URL = "https://naver.me/AbC123";
 
 let shop: FakeShop | null = null;
+let written: string[] = [];
+const originalWrite = process.stderr.write;
+
+beforeEach(() => {
+  written = [];
+  process.stderr.write = ((chunk: unknown) => {
+    written.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+});
+
 afterEach(() => {
+  process.stderr.write = originalWrite;
   shop?.stop();
   shop = null;
   forgetLeftTabs();
@@ -54,10 +70,18 @@ const SCREEN = {
 
 const TAB = { pollMs: 1, optionWaitMs: 30 };
 
+/** 표준 오류에 남은 진단 줄. */
+const diagnostics = () =>
+  written
+    .flatMap((chunk) => chunk.split("\n"))
+    .filter((line) => line.includes("naver_shopping_diagnostic"))
+    .map((line) => JSON.parse(line).naver_shopping_diagnostic);
+
 async function call(
   config: ShopConfig,
   name: string,
   args: Record<string, unknown>,
+  tab: typeof TAB = TAB,
 ) {
   shop = startFakeShop(config);
   const resolved: unknown[] = [];
@@ -72,9 +96,9 @@ async function call(
     { [BROWSER_URL_ENV]: shop.url },
     {
       read: readInTab,
-      tab: TAB,
+      tab,
       resolve,
-      checkout: { work: workInTab, tab: TAB, resolve },
+      checkout: { work: workInTab, tab, resolve },
     },
   ).connect(serverTransport);
   await client.connect(clientTransport);
@@ -83,8 +107,12 @@ async function call(
   return { isError: result.isError === true, body, resolved };
 }
 
-const prepare = (config: ShopConfig, args: Record<string, unknown>) =>
-  call(config, "prepare_checkout", { v: 1, tool: "fill_checkout", args });
+const prepare = (
+  config: ShopConfig,
+  args: Record<string, unknown>,
+  tab: typeof TAB = TAB,
+) =>
+  call(config, "prepare_checkout", { v: 1, tool: "fill_checkout", args }, tab);
 
 const clicks = () =>
   shop!.cdpLines().filter((line) => CLICKING.has(line.source ?? ""));
@@ -205,6 +233,109 @@ test("화면 드롭다운의 다음 단계 값이 비어 있으면 지금처럼 
   expect(body).toEqual({ error: { code: "NAVER_SHOPPING_OPTIONS_UNKNOWN" } });
   expect(clicks()).toHaveLength(1);
 });
+
+/** 2026-11-30 운영 실패의 꼴: 준비 상태가 된 뒤에도 구매 상자(화면 드롭다운과 「구매하기」)를 늦게 그린다. */
+const LATE_DRAWN: ShopConfig = {
+  product: BRAND_PRODUCT,
+  screenOptions: SCREEN,
+  screenOptionsAfter: 2,
+  buyButtonAfter: 2,
+};
+/** 화면을 다시 묻는 간격(250ms)으로 두 번 기다릴 수 있는 시간. */
+const SLOW_TAB = { pollMs: 1, optionWaitMs: 2000 };
+
+test("구매 상자를 늦게 그려도 준비는 화면 드롭다운이 그려질 때까지 기다려 카드를 만들고 아무것도 누르지 않는다", async () => {
+  const { isError, body } = await prepare(
+    LATE_DRAWN,
+    { url: SHORT_URL, options: [], quantity: 1 },
+    SLOW_TAB,
+  );
+  expect(isError).toBe(false);
+  expect(body.executionArgs.optionLabels).toEqual(["합성겔 1m"]);
+  expect(shop!.count(PRODUCT_SCREEN_OPTIONS)).toBe(3);
+  expect(clicks()).toHaveLength(0);
+  expect(diagnostics()).toEqual([
+    { tool: "prepare_checkout", stage: "done", missing: [] },
+  ]);
+});
+
+test("구매 상자를 늦게 그려도 상품 정보는 화면 드롭다운의 옵션을 읽는다", async () => {
+  const { body } = await call(
+    LATE_DRAWN,
+    "get_product_detail",
+    { url: SHORT_URL },
+    SLOW_TAB,
+  );
+  expect(body.options_unknown).toBeUndefined();
+  expect(body.options[0].values[0].label).toBe("합성겔 1m");
+  expect(clicks()).toHaveLength(0);
+});
+
+test("기다려도 구매 상자를 그리지 않고 열 단추도 없으면 OPTIONS_UNKNOWN 이고, 진단 줄에 단계와 까닭만 남긴다", async () => {
+  const config: ShopConfig = {
+    product: BRAND_PRODUCT,
+    noBuyButton: true,
+    noOptionButton: true,
+  };
+  const { body } = await prepare(config, {
+    url: SHORT_URL,
+    options: [],
+    quantity: 1,
+  });
+  expect(body).toEqual({ error: { code: "NAVER_SHOPPING_OPTIONS_UNKNOWN" } });
+  // 단추를 찾지 못한 열기 식은 누르지 않고 거짓을 돌려준다. 한 번만 부른다.
+  expect(shop!.count(OPEN_OPTION_LISTS)).toBe(1);
+  expect(diagnostics()).toEqual([
+    {
+      tool: "prepare_checkout",
+      stage: "parse.options",
+      missing: ["screen_not_drawn", "no_option_button"],
+    },
+    {
+      tool: "prepare_checkout",
+      stage: "price.failed",
+      missing: [],
+      code: "naver_shopping_options_unknown",
+    },
+  ]);
+  const text = written.join("");
+  expect(text).not.toContain("naver.");
+  expect(text).not.toContain("합성");
+  shop!.stop();
+  written = [];
+  const detail = await call(config, "get_product_detail", { url: SHORT_URL });
+  expect(detail.body.options_unknown).toBe(true);
+  expect(diagnostics()).toEqual([
+    {
+      tool: "get_product_detail",
+      stage: "parse.options",
+      missing: ["screen_not_drawn", "no_option_button"],
+    },
+  ]);
+});
+
+for (const source of [PRODUCT_SCREEN_OPTIONS, OPEN_OPTION_LISTS]) {
+  test(`옵션을 읽는 도중 브라우저 연결이 끊기면 옵션을 모른다가 아니라 다시 시도할 수 있는 연결 오류다(${source === OPEN_OPTION_LISTS ? "드롭다운 열기" : "화면 드롭다운 읽기"})`, async () => {
+    const { isError, body } = await prepare(
+      { product: BRAND_PRODUCT, closeOn: source },
+      { url: SHORT_URL, options: [], quantity: 1 },
+    );
+    expect(isError).toBe(true);
+    expect(body).toEqual({
+      error: { code: "NAVER_SHOPPING_BROWSER_UNREACHABLE" },
+    });
+    expect(diagnostics()).toEqual([
+      {
+        tool: "prepare_checkout",
+        stage: "price.failed",
+        missing: [],
+        code: "naver_shopping_browser_unreachable",
+      },
+    ]);
+    // 끊긴 연결의 탭은 남기지 않고 닫는다.
+    expect(shop!.tabs.has("TAB1")).toBe(false);
+  });
+}
 
 test("짧은 주소의 목적지가 스토어 상품이 아니면 탭을 열지 않는다", async () => {
   const { body } = await call(

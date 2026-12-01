@@ -95,9 +95,9 @@ export function listResumesScript(): string {
     // One page of 100 is far more than one person keeps.
     var r = await fetch("/api/chaos/resumes/v1?offset=0&limit=100&sort_by_completion=0", { headers: { accept: "application/json" } });
     if (r.status === 401 || r.status === 403) return { status: "LOGIN" };
-    if (!r.ok) return { status: "ERROR" };
+    if (!r.ok) return { status: "ERROR", http: r.status };
     var body = await r.json();
-    if (!body || !Array.isArray(body.data)) return { status: "ERROR" };
+    if (!body || !Array.isArray(body.data)) return { status: "ERROR", http: r.status, reason: "body" };
     var seen = {};
     var resumes = body.data.map(function(item){
       if (!item || typeof item.key !== "string" || !item.key || seen[item.key]) return null;
@@ -117,14 +117,17 @@ export function readResumeScript(resumeKey: string): string {
     var r = await fetch("/api/chaos/resumes/v2/" + encodeURIComponent(key), { headers: { accept: "application/json" } });
     if (r.status === 401 || r.status === 403) return { status: "LOGIN" };
     if (r.status === 404) return { status: "NOT_FOUND" };
-    if (!r.ok) return { status: "ERROR" };
+    if (!r.ok) return { status: "ERROR", http: r.status };
     var resume = await r.json();
     var ai = null;
+    // AI 활용 경험은 없어도 읽기를 이어 간다. 읽지 못한 까닭(상태 숫자나 "fetch")만 aiError 로 돌려준다.
+    var aiError = null;
     try {
       var a = await fetch("/api/chaos/resumes/v1/" + encodeURIComponent(key) + "/ai-competencies", { headers: { accept: "application/json" } });
       if (a.ok) ai = (await a.json()).data;
-    } catch (e) {}
-    return { status: "OK", resume: resume, ai: ai };
+      else aiError = "http_" + a.status;
+    } catch (e) { aiError = "fetch"; }
+    return { status: "OK", resume: resume, ai: ai, aiError: aiError };
   `);
 }
 

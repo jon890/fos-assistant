@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * ACP 로 말하는 가짜 런타임이다. 프로세스 대신 스레드와 파이프로 돌고, 2026-11-28 ZeroClaw 0.9.0 실측에서 본 프레임 모양으로 답한다.
+ * ACP 로 말하는 가짜 런타임이다. 프로세스 대신 스레드와 파이프로 돌고, 2026-11-28 실측에서 본 ACP 프레임 모양으로 답한다.
  *
  * <p>prompt 마다 {@link Scenario} 가 돈다. 세션은 「디스크」 에 남아 프로세스를 다시 띄운 뒤에도 불러온다.
  */

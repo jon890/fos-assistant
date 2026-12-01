@@ -436,7 +436,7 @@ CDP 명령 실패와 중단은 기존 오류 문장을 유지하고, 작업 전�
 ### 진단 줄
 
 모델에게 가는 오류는 코드만 싣는다. 그래서 `NAVER_BLOG_EDITOR_CHANGED` 만으로는 편집기 화면의 어느 단계에서 막혔는지 알 수 없다.
-읽기 도구(`list_categories`, `list_drafts`, `read_draft`)가 편집기 단계에서 실패하면 서버가 표준 오류에 한 줄 JSON 을 남긴다. 다른 예외는 클래스 이름만 남긴다. 모델에게 가는 코드를 `NAVER_BLOG_EDITOR_CHANGED` 로 바꾸는 것은 `diagnosis` 칸이 하나라도 있는 실패뿐이다.
+읽기 도구(`list_categories`, `list_drafts`, `read_draft`)가 편집기 단계에서 실패하면 서버가 표준 오류에 한 줄 JSON 을 남긴다. 다른 예외는 소문자 클래스 이름(`error_class`)만 남긴다. 모델에게 가는 코드를 `NAVER_BLOG_EDITOR_CHANGED` 로 바꾸는 것은 `diagnosis` 칸이 하나라도 있는 실패뿐이다.
 
 ```json
 {"naver_blog_diagnostic":{"tool":"list_categories","editor_code":"editor_failed","stage":"open","message":"카테고리 선택기를 열지 못했다","diagnosis":{"publish_button":"shown","covered_by":null,"category_button":"hidden","category_covered_by":null,"layers":["div.layer_popup__x1"]}}}
@@ -450,6 +450,9 @@ CDP 명령 실패와 중단은 기존 오류 문장을 유지하고, 작업 전�
 | `message` | 코드가 정한 고정 문구. `list_categories` 는 「카테고리 목록을 읽을 수 없다」(발행 설정을 열지 못함), 「카테고리 선택기를 열지 못했다」, 「카테고리 목록이 보이지 않는다」 셋으로 단계가 갈린다 |
 | `popup_diagnostics` | 화면을 덮은 알림을 보고 멈췄을 때만 있다. 저장 흐름의 `error.popup_diagnostics` 와 같은 칸(`kind`, `box`, `buttons`, `dismissed`)이고 같은 제한을 지킨다. 알림의 본문 글은 싣지 않고, 단추 이름은 알려진 것만 그대로 적는다 |
 | `diagnosis` | 발행 설정이나 카테고리 목록을 열지 못했을 때만 있다. 발행 단추와 카테고리 단추의 상태(`missing`, `hidden`, `disabled`, `shown`), 단추 가운데를 차지한 요소, 보이는 레이어를 클래스 이름으로만 적는다 |
+
+어느 도구든 선언하지 않은 예외로 끝나면 guard 가 `{"naver_blog_diagnostic":{"tool":"save_draft","error_class":"typeerror","stage":"unknown"}}` 한 줄을 더한다. 서버 시작 실패는 `NAVER_BLOG_MCP_START_FAILED` 줄 뒤에 `tool: "server"`, `stage: "start"` 줄을, 작업 프로세스를 띄우지 못하면 `tool: "worker"`, `stage: "worker_spawn"` 줄을 남긴다.
+분리해 띄운 작업 프로세스는 표준 오류가 없으므로, 작업이 선언하지 않은 예외로 끝나면 작업 상태의 `error.error_class`(선언된 도구 오류면 그 코드, 아니면 예외 종류의 소문자 이름)에 남는다. 승인 확인이 거절되면 `error.authorize_reason` 에 `transport_<예외 종류>`, `http_<상태>`, `response` 가 남는다. 사용자 문구용 고정 코드 칸 `error.reason`(Control Plane 의 `error_reason`)에는 넣지 않는다.
 
 주소, 블로그 아이디, 글, 브라우저가 준 원문, CDP 주소, 파일 경로는 싣지 않는다. 클래스 이름 모양(`[A-Za-z0-9_.-]`, 80자까지)이 아닌 진단 값은 버리고, 고정 문구에 `/`, `@`, `\` 가 있으면 문구를 버린다. `hermes/connectors/naver-blog/tests/category-diagnostics.test.ts` 가 세 단계 실패와 이 제한을, `read-popup.test.ts` 가 늦게 뜬 알림 세 가지의 처리를 지킨다.
 
@@ -465,7 +468,7 @@ CDP 는 Bun 의 WebSocket 으로 직접 부르고 브라우저 자동화 라이�
 제목·본문 입력 회귀는 `Control+A`를 쓰는 기존 키 계약에 맞춰 Linux Chrome 환경에서 실행한다.
 실제 네이버와 사용자 브라우저에는 닿지 않는다. Chrome이 없으면 테스트를 생략하지 않고 실패한다.
 기본 `bun run test`는 Linux에서 설치된 Chrome을 쓰고, macOS에서는 `hermes/connectors/naver-blog/scripts/test.Dockerfile`로 Linux Chromium과 Bun 1.3.14를 실행한다.
-`scripts/checks/check-connectors.sh`도 이 기본 경로를 부른다. macOS에는 실행 중인 Docker와 Git이 필요하다.
+`node scripts/checks/check-connectors.ts`도 이 기본 경로를 부른다. macOS에는 실행 중인 Docker와 Git이 필요하다.
 첫 실행은 이미지를 내려받아 만들고, 각 실행은 잠금 파일에 정해진 패키지를 설치한다.
 검사에는 Git으로 추적하는 공개 코드와 합성 fixture만 복사한다. 개인 환경 파일, 사진과 실제 profile은 넣지 않고, 실행마다 임시 profile과 자기 컨테이너를 정리한다.
 macOS Chrome의 기존 본문 Delete 명령 대기는 아직 해결하지 않았다. Linux 검사 성공은 macOS Chrome이나 실제 SmartEditor의 성공을 증명하지 않는다.
@@ -476,7 +479,7 @@ macOS Chrome의 기존 본문 Delete 명령 대기는 아직 해결하지 않았
 # cwd: 저장소 root
 bun run --cwd hermes/connectors/naver-blog test
 bun run --cwd hermes/connectors/naver-blog test -- ./tests/editor-focus.chrome.test.ts
-bash scripts/checks/check-connectors.sh
+node scripts/checks/check-connectors.ts
 ```
 
 Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비영 종료 코드로 전달한다. Linux CI는 기존 native Chrome 검사를 계속 실행한다.

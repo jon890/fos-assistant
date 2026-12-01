@@ -119,6 +119,42 @@ class ControlPlaneJwtFilterTest {
 
 
     @Test
+    @DisplayName("사용자를 찾다 예상하지 못한 예외가 나면 500 과 INTERNAL_ERROR 로 답하고 체인을 잇지 않는다")
+    void answers500WhenUserResolutionFailsUnexpectedly() throws Exception {
+        TokenUserResolver users = mock(TokenUserResolver.class);
+        when(users.resolveCurrentUser(EMAIL, NAME)).thenThrow(new IllegalStateException("db down " + EMAIL));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter(users).doFilter(requestWith(token(SECRET)), response, chain);
+
+        assertThat(response.getStatus()).as("상태와 코드가 어긋나지 않아야 한다").isEqualTo(500);
+        assertThat(response.getContentType()).startsWith("application/json");
+        assertThat(json.readTree(response.getContentAsString()).path("code").asString()).isEqualTo("INTERNAL_ERROR");
+        assertThat(response.getContentAsString()).as("예외 메시지를 본문에 넣지 않는다").doesNotContain(EMAIL);
+        assertThat(chain.getRequest()).as("실패한 요청이 체인으로 넘어갔다").isNull();
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("빈 토큰은 서버 오류가 아니라 인증 없이 체인을 잇는다")
+    void continuesChainWithoutAuthenticationForEmptyToken() throws Exception {
+        TokenUserResolver users = mock(TokenUserResolver.class);
+        MockHttpServletRequest request = requestWith(" ");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter(users).doFilter(request, response, chain);
+
+        assertThat(chain.getRequest()).isSameAs(request);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        verify(users, never()).resolveCurrentUser(any(), any());
+    }
+
+
+    @Test
     @DisplayName("서명이 틀린 토큰은 사용자를 찾지 않고 인증 없이 체인을 잇는다")
     void continuesChainWithoutAuthenticationForBadSignature() throws Exception {
         TokenUserResolver users = mock(TokenUserResolver.class);
