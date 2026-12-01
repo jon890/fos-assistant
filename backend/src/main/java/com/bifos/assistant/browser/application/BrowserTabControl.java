@@ -96,23 +96,33 @@ public class BrowserTabControl {
 
 
     /**
-     * 그 주소로 새 탭을 연다. 꺼져 있으면 켠다.
+     * 그 주소로 새 탭을 연다. {@code start} 가 거짓이면 꺼진 브라우저를 켜지 않고 빈 값이다. 먼저 살펴보기는 브라우저를 켜지 않는다
+     * (docs/features/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」).
      *
-     * @return 연 탭 번호
+     * @return 연 탭 번호. 켜지 않아 열지 않았으면 빈 값
      * @throws IllegalArgumentException 주소가 공개 웹 주소가 아니거나 막는 사이트다
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 켜지 못하면 {@link UserBrowserService#ensureRunning} 의 오류
      */
-    public String open(Long userId, String url) {
+    public Optional<String> open(Long userId, String url, boolean start) {
         requireWebAddress(url);
         if (sites.forUser(userId).test(url)) {
             throw new IllegalArgumentException("browser tab url is a blocked site");
         }
         requireNotHeld(userId);
-        BrowserEndpoint endpoint = browsers.ensureRunning(userId);
+        BrowserEndpoint endpoint;
+        if (start) {
+            endpoint = browsers.ensureRunning(userId);
+        } else {
+            Optional<RunningBrowser> running = running(userId);
+            if (running.isEmpty()) {
+                return Optional.empty();
+            }
+            endpoint = new BrowserEndpoint(running.get().browser().id(), running.get().cdp());
+        }
         try (BrowserUsageHandle ignored = usage.open(endpoint.browserId())) {
             String id = targets.create(endpoint.cdp(), url).id();
             browsers.touch(userId);
-            return id;
+            return Optional.of(id);
         }
     }
 

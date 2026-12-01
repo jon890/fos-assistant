@@ -13,6 +13,8 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
+import com.bifos.assistant.browser.application.dto.PageClickResult;
+import com.bifos.assistant.browser.application.dto.PageClickStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
@@ -329,6 +331,119 @@ class BrowserPageActsTest {
         cdp.pages.add(new CdpTarget("BANK", "은행", "https://obank.kbstar.com/"));
         assertThat(acts.act(OWNER, "BANK", "s", List.of(PageStep.click("e2")), false).status()).isEqualTo(PageActStatus.BLOCKED_SITE);
         assertThat(cdp.attached).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("체크 칸을 누르자 다른 칸이 사라져 번호가 밀려도 이름이 하나뿐인 「저장」 은 그 이름으로 찾아 누르고, 이름이 같은 요소가 여럿인 뒤 단계는 멈춘다")
+    void relocatesUniqueTargetAfterLayoutChange() {
+        String form = """
+            [{"ref":"e1","kind":"input","label":"진행 중","input_type":"checkbox","toggle":true,"checked":true},
+            {"ref":"e2","kind":"select","label":"종료 연도","options":["2025","2026"]},
+            {"ref":"e3","kind":"button","label":"저장"}]""";
+        readValue = read(form);
+        changeAfterFirstCommand(read("""
+            [{"ref":"e1","kind":"input","label":"진행 중","input_type":"checkbox","toggle":true,"checked":false},
+            {"ref":"e2","kind":"button","label":"저장"}]"""));
+
+        assertThat(act(form, List.of(PageStep.click("e1"), PageStep.click("e3")), false)).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
+        assertThat(commands().getLast()).contains("\"ref\":\"e2\"", "\"label\":\"저장\"");
+
+        String twins = """
+            [{"ref":"e1","kind":"input","label":"진행 중","input_type":"checkbox","toggle":true,"checked":true},
+            {"ref":"e2","kind":"select","label":"종료 연도","options":["2025"]},
+            {"ref":"e3","kind":"button","label":"담기"},{"ref":"e4","kind":"button","label":"담기"}]""";
+        readValue = read(twins);
+        changeAfterFirstCommand(read("""
+            [{"ref":"e1","kind":"input","label":"진행 중","input_type":"checkbox","toggle":true,"checked":false},
+            {"ref":"e2","kind":"button","label":"담기"},{"ref":"e3","kind":"button","label":"담기"}]"""));
+        assertThat(act(twins, List.of(PageStep.click("e1"), PageStep.click("e4")), false)).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1));
+    }
+
+
+    @Test
+    @DisplayName("승인한 뒤 사람이 스위치를 바꿨으면 그 스위치를 누르지 않는다")
+    void refusesFlippedToggle() {
+        String on = """
+            [{"ref":"e1","kind":"button","label":"인맥 알림","toggle":true,"checked":true},{"ref":"e2","kind":"button","label":"저장"}]""";
+        readValue = read(on.replace("\"checked\":true", "\"checked\":false"));
+
+        assertThat(act(on, List.of(PageStep.click("e1"), PageStep.click("e2")), false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        assertThat(commands()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("고르기 단계는 선택지 이름으로 고르는 식을 부르고, 여러 줄 칸에는 글을 한 번에 넣는다")
+    void selectsByOptionNameAndTypesTextareaAtOnce() {
+        String form = """
+            [{"ref":"e1","kind":"select","label":"시작 연도","options":["2025","2026"],"selected":"2025"},
+            {"ref":"e2","kind":"textarea","label":"설명"}]""";
+        readValue = read(form);
+
+        assertThat(act(form, List.of(PageStep.select("e1", "2026"), PageStep.type("e2", "첫 줄\n\n둘째 줄")), false))
+            .isEqualTo(new PageActResult(PageActStatus.DONE, 2));
+        assertThat(commands().getFirst()).contains("\"op\":\"select\"", "\"option\":\"2026\"");
+        assertThat(cdp.sent("Input.insertText")).singleElement().extracting(sent -> sent.params().get("text")).isEqualTo("첫 줄\n\n둘째 줄");
+    }
+
+
+    @Test
+    @DisplayName("편집기의 여러 문단 글은 조각과 문단 나눔을 차례로 넣고, 문단을 나누는 사이 글이 비면 남은 조각을 넣지 않고 멈춘다")
+    void splitsParagraphsInEditor() {
+        String editor = """
+            [{"ref":"e1","kind":"editor","label":"소개"}]""";
+        readValue = read(editor);
+
+        assertThat(act(editor, List.of(PageStep.type("e1", "첫 문단\n\n둘째 문단")), false)).isEqualTo(new PageActResult(PageActStatus.DONE, 1));
+        assertThat(cdp.sent("Input.insertText")).extracting(sent -> sent.params().get("text")).containsExactly("첫 문단", "둘째 문단");
+        assertThat(commands()).filteredOn(command -> command.contains("\"op\":\"paragraph\"")).hasSize(2)
+            .allSatisfy(command -> assertThat(command).contains("\"filled\":true"));
+
+        cdp.sent.clear();
+        cdp.onSend = () -> {
+            FakeCdp.Sent last = cdp.sent.getLast();
+            if ("Runtime.evaluate".equals(last.method())) {
+                String expression = String.valueOf(last.params().get("expression"));
+                cdp.responses.put("Runtime.evaluate", expression.contains("\"op\":\"paragraph\"")
+                    ? "{\"result\":{\"value\":{\"ok\":false}}}" : expression.contains("\"op\":") ? OK : readValue);
+            }
+        };
+        assertThat(act(editor, List.of(PageStep.type("e1", "첫 문단\n둘째 문단")), false)).isEqualTo(new PageActResult(PageActStatus.EDITOR_CLEARED, 0));
+        assertThat(cdp.sent("Input.insertText")).extracting(sent -> sent.params().get("text")).containsExactly("첫 문단");
+    }
+
+
+    @Test
+    @DisplayName("카드 없는 누르기는 링크를 누르지 않고 그 주소로 탭을 옮기며, 펼치기 단추는 쓰기가 아닐 때만 누르고, 쓰기일 수 있는 요소와 사람 몫 요소는 누르지 않는다")
+    void clicksOnlyFreeElements() {
+        readValue = read("""
+            [{"ref":"e1","kind":"link","label":"다른 글","href":"https://booking.example.com/other","free_click":true},
+            {"ref":"e2","kind":"button","label":"더 보기","free_click":true},
+            {"ref":"e3","kind":"button","label":"보관"},
+            {"ref":"e4","kind":"button","label":"신청하기","human_only":true,"reason":"publish"}]""");
+
+        assertThat(acts.click(OWNER, "T1", "e1")).isEqualTo(new PageClickResult(PageClickStatus.OK, "booking.example.com"));
+        assertThat(cdp.sent("Page.navigate")).singleElement().extracting(sent -> sent.params().get("url")).isEqualTo("https://booking.example.com/other");
+        assertThat(commands()).isEmpty();
+        assertThat(heldDuring).isTrue();
+        assertThat(agentTabs.held(11L, "T1")).isFalse();
+
+        assertThat(acts.click(OWNER, "T1", "e2").status()).isEqualTo(PageClickStatus.OK);
+        assertThat(commands()).singleElement().asString().contains("\"ref\":\"e2\"", "\"op\":\"click\"", "\"free\":true");
+        assertThat(acts.click(OWNER, "T1", "e3").status()).isEqualTo(PageClickStatus.NEEDS_APPROVAL);
+        assertThat(acts.click(OWNER, "T1", "e4").status()).isEqualTo(PageClickStatus.HUMAN_ONLY);
+        assertThat(acts.click(OWNER, "T1", "e9").status()).isEqualTo(PageClickStatus.UNKNOWN_ELEMENT);
+        assertThat(commands()).hasSize(1);
+        assertThat(cdp.sent("Page.navigate")).hasSize(1);
+        assertThat(acts.click(OWNER, "NOPE", "e1").status()).isEqualTo(PageClickStatus.UNKNOWN_TAB);
+    }
+
+
+    /** 요소 하나를 다루는 식들이다. */
+    private List<String> commands() {
+        return cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression")))
+            .filter(expression -> expression.contains("\"op\":")).toList();
     }
 
 

@@ -156,11 +156,23 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("열기는 꺼진 브라우저를 켜고 새 탭을 연다")
     void opensTabAfterStarting() {
-        String id = control.open(OWNER, "https://example.com/reserve");
+        String id = control.open(OWNER, "https://example.com/reserve", true).orElseThrow();
 
         verify(browsers).ensureRunning(OWNER);
         assertThat(ownerCdp.pages).extracting(CdpTarget::id).contains(id);
         assertThat(called).containsOnly(OWNER_CDP);
+    }
+
+
+    @Test
+    @DisplayName("켜지 말라고 하면 켜진 브라우저에만 열고, 꺼진 브라우저는 켜지 않고 열지 않는다")
+    void opensWithoutStartingOnlyWhenRunning() {
+        assertThat(control.open(OWNER, "https://example.com/a", false)).hasValueSatisfying(id -> assertThat(ownerCdp.pages)
+            .extracting(CdpTarget::id).contains(id));
+
+        when(repository.findByUserId(OWNER)).thenReturn(Optional.empty());
+        assertThat(control.open(OWNER, "https://example.com/b", false)).isEmpty();
+        verify(browsers, never()).ensureRunning(anyLong());
     }
 
 
@@ -173,7 +185,7 @@ class BrowserTabControlTest {
             "http://0x7f.0.0.1/", "http://0177.0.0.1/", "http://2130706433/", "http://127.1/", "http://169.254.169%2e254/",
             "http://%6c%6f%63%61%6c%68%6f%73%74/", "http://example.com@127.0.0.1/", "http://[::1]:8080/", "http:///path",
             "https://exa mple.com/", "")) {
-            assertThatThrownBy(() -> control.open(OWNER, url)).as(url).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> control.open(OWNER, url, true)).as(url).isInstanceOf(IllegalArgumentException.class);
         }
         verify(browsers, never()).ensureRunning(anyLong());
         BrowserTabControl.requireWebAddress("http://8.8.8.8/");
@@ -188,7 +200,7 @@ class BrowserTabControlTest {
     void refusesWhileHumanHolds() {
         when(holds.held(OWNER)).thenReturn(true);
 
-        assertThatThrownBy(() -> control.open(OWNER, "https://example.com/"))
+        assertThatThrownBy(() -> control.open(OWNER, "https://example.com/", true))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         assertThatThrownBy(() -> control.close(OWNER, List.of(new TabRef("A2", BrowserTabControl.urlHash("https://news.example.com/")))))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
@@ -255,7 +267,7 @@ class BrowserTabControlTest {
         assertThat(control.read(OWNER, "A4").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
         assertThat(control.close(OWNER, List.of(new TabRef("A3", BrowserTabControl.urlHash("https://obank.kbstar.com/transfer")))))
             .isEqualTo(new TabCloseResult(0, 1));
-        assertThatThrownBy(() -> control.open(OWNER, "https://accounts.google.com/signin"))
+        assertThatThrownBy(() -> control.open(OWNER, "https://accounts.google.com/signin", true))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(ownerCdp.attached).isEmpty();
         verify(browsers, never()).ensureRunning(anyLong());
@@ -338,7 +350,7 @@ class BrowserTabControlTest {
         assertThat(control.screenshot(OWNER, "A2").status()).isEqualTo(PageReadStatus.BLOCKED_SITE);
         assertThat(control.close(OWNER, List.of(new TabRef("A2", BrowserTabControl.urlHash("https://news.example.com/")))))
             .isEqualTo(new TabCloseResult(0, 1));
-        assertThatThrownBy(() -> control.open(OWNER, "https://m.news.example.com/today")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> control.open(OWNER, "https://m.news.example.com/today", true)).isInstanceOf(IllegalArgumentException.class);
         assertThat(ownerCdp.attached).isEmpty();
         // 다른 그룹의 사용자에게는 막지 않는다
         assertThat(control.list(OTHER).tabs()).extracting(CdpTarget::id).containsExactly("B1");
