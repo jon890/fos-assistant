@@ -1,13 +1,18 @@
 package com.bifos.assistant.usage.pricing.infra;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +44,7 @@ public class ModelsDevCatalogDownloader {
 
     private final HttpClient http;
     private final Duration downloadTimeout;
+    private final long maxBytes;
 
 
     @Autowired
@@ -47,13 +53,14 @@ public class ModelsDevCatalogDownloader {
             .connectTimeout(CONNECT_TIMEOUT)
             // https 에서 http 로 내려가는 이동은 따르지 않는다.
             .followRedirects(HttpClient.Redirect.NORMAL)
-            .build(), DOWNLOAD_TIMEOUT);
+            .build(), DOWNLOAD_TIMEOUT, MAX_BYTES);
     }
 
 
-    ModelsDevCatalogDownloader(HttpClient http, Duration downloadTimeout) {
+    ModelsDevCatalogDownloader(HttpClient http, Duration downloadTimeout, long maxBytes) {
         this.http = http;
         this.downloadTimeout = downloadTimeout;
+        this.maxBytes = maxBytes;
     }
 
 
@@ -69,13 +76,13 @@ public class ModelsDevCatalogDownloader {
             .header("Accept", "application/json")
             .GET()
             .build();
-        HttpResponse<byte[]> response = await(http.sendAsync(request, ModelsDevCatalogDownloader::limitedBody));
+        HttpResponse<byte[]> response = await(http.sendAsync(request, this::limitedBody));
         if (response.statusCode() / 100 != 2) {
             throw new IOException("pricing source answered status " + response.statusCode());
         }
         byte[] body = response.body();
-        if (body == null || body.length > MAX_BYTES) {
-            throw new IOException("pricing catalog is larger than " + MAX_BYTES + " bytes");
+        if (body == null || body.length > maxBytes) {
+            throw new IOException("pricing catalog is larger than " + maxBytes + " bytes");
         }
         validate(body);
         return body;
@@ -93,17 +100,78 @@ public class ModelsDevCatalogDownloader {
             pending.cancel(true);
             throw ex;
         } catch (ExecutionException ex) {
+            if (ex.getCause() instanceof IOException failure) {
+                throw failure;
+            }
             throw new IOException("pricing download failed", ex.getCause());
         }
     }
 
 
-    /** 길이를 미리 알리는 응답이 상한을 넘으면 본문을 버린다. 알리지 않는 응답은 받은 뒤 길이를 본다. */
-    private static HttpResponse.BodySubscriber<byte[]> limitedBody(HttpResponse.ResponseInfo info) {
-        if (info.headers().firstValueAsLong("Content-Length").orElse(-1L) > MAX_BYTES) {
+    /** 길이를 미리 알리는 응답이 상한을 넘으면 본문을 받지 않는다. 알리지 않는 응답은 받으면서 세다가 상한을 넘으면 끊는다. */
+    private HttpResponse.BodySubscriber<byte[]> limitedBody(HttpResponse.ResponseInfo info) {
+        if (info.headers().firstValueAsLong("Content-Length").orElse(-1L) > maxBytes) {
             return HttpResponse.BodySubscribers.replacing(null);
         }
-        return HttpResponse.BodySubscribers.ofByteArray();
+        return new LimitedBody(maxBytes);
+    }
+
+
+    /** 받은 바이트를 세어 상한을 넘는 순간 구독을 끊고 실패로 끝낸다. */
+    private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
+
+        private final long maxBytes;
+        private final CompletableFuture<byte[]> result = new CompletableFuture<>();
+        private final ByteArrayOutputStream received = new ByteArrayOutputStream();
+        private Flow.Subscription subscription;
+
+
+        LimitedBody(long maxBytes) {
+            this.maxBytes = maxBytes;
+        }
+
+
+        @Override
+        public CompletionStage<byte[]> getBody() {
+            return result;
+        }
+
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            this.subscription = subscription;
+            subscription.request(Long.MAX_VALUE);
+        }
+
+
+        @Override
+        public void onNext(List<ByteBuffer> items) {
+            if (result.isDone()) {
+                return;
+            }
+            for (ByteBuffer item : items) {
+                if (received.size() + (long)item.remaining() > maxBytes) {
+                    subscription.cancel();
+                    result.completeExceptionally(new IOException("pricing catalog is larger than " + maxBytes + " bytes"));
+                    return;
+                }
+                byte[] chunk = new byte[item.remaining()];
+                item.get(chunk);
+                received.write(chunk, 0, chunk.length);
+            }
+        }
+
+
+        @Override
+        public void onError(Throwable failure) {
+            result.completeExceptionally(failure);
+        }
+
+
+        @Override
+        public void onComplete() {
+            result.complete(received.toByteArray());
+        }
     }
 
 

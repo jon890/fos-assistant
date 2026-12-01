@@ -100,11 +100,42 @@ class ModelsDevCatalogDownloaderTest {
             }
         });
         server.start();
-        ModelsDevCatalogDownloader downloader = new ModelsDevCatalogDownloader(HttpClient.newHttpClient(), Duration.ofMillis(200));
+        ModelsDevCatalogDownloader downloader = new ModelsDevCatalogDownloader(HttpClient.newHttpClient(), Duration.ofMillis(200), ModelsDevCatalogDownloader.MAX_BYTES);
 
         assertThatThrownBy(() -> downloader.download(source()))
             .isInstanceOf(IOException.class)
             .hasMessageContaining("timed out");
+    }
+
+
+    @Test
+    @DisplayName("길이를 알리지 않는 응답도 받으면서 상한을 넘는 순간 끊는다")
+    void stopsReadingAsSoonAsUnannouncedBodyExceedsLimit() throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api.json", exchange -> {
+            // 길이 0 은 chunked 로 보낸다는 뜻이라 Content-Length 머리가 없다.
+            exchange.sendResponseHeaders(200, 0);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(new byte[4_096]);
+                out.flush();
+                Thread.sleep(5_000);
+                out.write('}');
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            } catch (IOException ignored) {
+                // 받는 쪽이 상한을 넘겨 끊고 나간다.
+            }
+        });
+        server.start();
+        ModelsDevCatalogDownloader downloader = new ModelsDevCatalogDownloader(HttpClient.newHttpClient(), Duration.ofSeconds(30), 1_024);
+
+        long started = System.nanoTime();
+        assertThatThrownBy(() -> downloader.download(source()))
+            .isInstanceOf(IOException.class)
+            .hasMessageContaining("larger than");
+        assertThat(Duration.ofNanos(System.nanoTime() - started))
+            .as("서버가 본문을 다 보내기 전에 끊는다")
+            .isLessThan(Duration.ofSeconds(3));
     }
 
 
@@ -118,7 +149,7 @@ class ModelsDevCatalogDownloaderTest {
             }
         });
         server.start();
-        return new ModelsDevCatalogDownloader(HttpClient.newHttpClient(), Duration.ofSeconds(5));
+        return new ModelsDevCatalogDownloader(HttpClient.newHttpClient(), Duration.ofSeconds(5), ModelsDevCatalogDownloader.MAX_BYTES);
     }
 
 
