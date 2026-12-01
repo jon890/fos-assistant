@@ -103,6 +103,7 @@ from .sandbox import (
 )
 
 from .session import _session_provider_response
+from .model_providers import _model_providers_response
 from .product_page_toolset import _keep_api_toolsets
 
 from .toolconfig import (
@@ -135,6 +136,8 @@ PREPARE_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/prepare$")
 EVENTS_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/events$")
 SNAPSHOT_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/snapshot$")
 MODEL_DEFAULTS_RE = re.compile(r"^/api/profiles/([^/]+)/model-defaults$")
+# provider 선언 목록이다(Claude 구독 설계 「provider 선언」).
+MODEL_PROVIDERS_PATH = "/api/model-providers"
 # native 하위 에이전트가 쓴 자식 session 의 provider 를 읽는 경로다(ADR-067).
 SESSION_PROVIDER_RE = re.compile(r"^/api/profiles/([^/]+)/sessions/([^/]+)/provider$")
 
@@ -305,6 +308,12 @@ def _install_gate() -> bool:
             if principal is None or getattr(principal, "provider", None) != ProfileApiProvider.name:
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             return await asyncio.to_thread(_gateway_response)
+
+        if path == MODEL_PROVIDERS_PATH and method == "GET":
+            principal, _ = seam.authenticate_token(request)
+            if principal is None or getattr(principal, "provider", None) != ProfileApiProvider.name:
+                return _rejected("Control Plane 토큰이 필요하다", 401)
+            return await asyncio.to_thread(_model_providers_response)
 
         defaults_match = MODEL_DEFAULTS_RE.match(path) if method == "GET" else None
         if defaults_match is not None:

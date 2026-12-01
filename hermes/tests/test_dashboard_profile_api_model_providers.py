@@ -1,0 +1,90 @@
+"""dashboard-profile-api 의 provider 선언 목록(`GET /api/model-providers`)을 검사한다."""
+
+import copy
+import json
+import os
+import pathlib
+import sys
+import tempfile
+from unittest import mock
+
+import dashboard_profile_api_support as support
+
+REPO_DECLARATION = (pathlib.Path(__file__).resolve().parents[1]
+                    / "model-providers" / "claude-subscription" / "provider.json")
+
+
+class ModelProvidersRouteTest(support.ProfileApiRouteTest):
+    def setUp(self):
+        super().setUp()
+        self.module = sys.modules[self.plugin.__name__ + ".model_providers"]
+        self.declarations = pathlib.Path(self.tmp.name).resolve() / "declarations"
+        self.plugin_root = pathlib.Path(self.tmp.name).resolve() / "provider-plugins"
+        self.plugin_root.mkdir()
+        self.declaration = json.loads(REPO_DECLARATION.read_text(encoding="utf-8"))
+
+    def write(self, folder, value):
+        path = self.declarations / folder / "provider.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
+
+    def providers(self, env=None):
+        with mock.patch.object(self.module, "DECLARATION_ROOT", self.declarations), \
+                mock.patch.dict(os.environ, env or {}):
+            if env is None:
+                os.environ.pop(self.module.PLUGIN_ROOT_ENV, None)
+            response = self.request("/api/model-providers", "GET", token="valid", full_response=True)
+        self.assertEqual(response.status_code, 200)
+        return response.body["providers"]
+
+    def test_requires_control_plane_token(self):
+        self.assertEqual(self.request("/api/model-providers", "GET", cookie=True), 401)
+        self.assertEqual(self.request("/api/model-providers", "GET", token="invalid"), 401)
+
+    def test_bundle_carries_the_repository_declaration(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop(self.module.PLUGIN_ROOT_ENV, None)
+            response = self.request("/api/model-providers", "GET", token="valid", full_response=True)
+        ids = [value["id"] for value in response.body["providers"]]
+        self.assertIn("claude-subscription", ids)
+
+    def test_only_valid_declarations_are_listed(self):
+        self.write("claude-subscription", self.declaration)
+        other = copy.deepcopy(self.declaration)
+        other["id"] = "other-name"
+        self.write("mismatched", other)
+        self.write("broken", "{not json")
+        missing = copy.deepcopy(self.declaration)
+        missing["id"] = "missing-models"
+        missing["models"] = []
+        self.write("missing-models", missing)
+
+        providers = self.providers()
+
+        self.assertEqual([value["id"] for value in providers], ["claude-subscription"])
+        self.assertEqual(providers[0]["hermesProvider"], self.declaration["hermesProvider"])
+        self.assertEqual(providers[0]["models"], self.declaration["models"])
+
+    def test_installable_follows_the_operator_plugin_root(self):
+        self.write("claude-subscription", self.declaration)
+        root = {self.module.PLUGIN_ROOT_ENV: str(self.plugin_root)}
+
+        self.assertFalse(self.providers()[0]["installable"])
+        self.assertFalse(self.providers(root)[0]["installable"])
+        (self.plugin_root / self.declaration["plugin"]).mkdir()
+        self.assertTrue(self.providers(root)[0]["installable"])
+        self.assertFalse(self.providers({self.module.PLUGIN_ROOT_ENV: "relative/path"})[0]["installable"])
+
+    def test_repository_declaration_is_valid(self):
+        self.assertTrue(self.module._valid_declaration(self.declaration))
+        broken = copy.deepcopy(self.declaration)
+        broken["models"][0]["efforts"] = ["turbo"]
+        self.assertFalse(self.module._valid_declaration(broken))
+        broken = copy.deepcopy(self.declaration)
+        broken["credential"]["pattern"] = "("
+        self.assertFalse(self.module._valid_declaration(broken))
+
+
+if __name__ == "__main__":
+    import unittest
+    unittest.main()
