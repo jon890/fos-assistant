@@ -167,7 +167,7 @@ Python 3.14 와 PyYAML 과 `mcp` SDK, 플러그인을 실행할 Bun 이 있어�
 검사는 `mcp==2.0.0` 으로 돌고 plugin 의 지원 범위는 `mcp>=2.0,<3` 이다. SDK 계약은 [플러그인 설치](../docs/features/connector.md) 의 「MCP SDK 계약」 이 갖는다.
 플러그인 도구 호출 검사는 `tests/fixtures/demo-connector/` 의 시험 플러그인을 자식 프로세스로 띄운다.
 `tests/test_connectors_contract.py` 는 `connectors/` 아래 플러그인을 모두 찾아 계약을 본다. 플러그인 전용 시험은 각 플러그인의 `tests/` 에 있다.
-타입 검사와 전용 시험, 묶음 파일 비교는 저장소 루트의 `node scripts/checks/check-connectors.ts` 로 돌린다.
+타입 검사와 전용 테스트, 묶음 파일 비교는 저장소 루트의 `node scripts/checks/check-connectors.ts` 로 돌린다.
 
 `dashboard-profile-api` 가 기대는 Hermes 내부 지점은 `tests/hermes_contract.py` 가 한곳에 선언한다([ADR-088](docs/adr/ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-시험으로-확인한다.md)).
 이 절 첫 명령의 시험은 plugin 이 쓰는 Hermes 이름이 모두 선언에 있는지만 본다.

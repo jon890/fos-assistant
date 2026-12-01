@@ -295,7 +295,7 @@ CI에는 새 권한이나 secret, 묶음 artifact, Release를 추가하지 않�
 
 `hermes/tests/test_connectors_contract.py` 가 `hermes/connectors/` 바로 아래 디렉터리를 모두 찾아 아래를 본다.
 CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인을 더하면 검사 대상이 된다.
-`node scripts/checks/check-connectors.ts` 는 플러그인마다 lockfile 설치, 타입 검사, 전용 시험과 실제 entry의 stdio 계약, 묶음 파일 재현성을 확인한다. 빈 `dist`의 새 checkout에서도 같은 명령으로 빌드하고 검사한다.
+`node scripts/checks/check-connectors.ts` 는 플러그인마다 lockfile 설치, 타입 검사, 전용 테스트과 실제 entry의 stdio 계약, 묶음 파일 재현성을 확인한다. 빈 `dist`의 새 checkout에서도 같은 명령으로 빌드하고 검사한다.
 전용 시험은 각 플러그인의 `tests/` 에 모으고, 여러 플러그인에 걸친 계약 검사만 `hermes/tests/` 에 둔다.
 
 | 보는 것 | 어긋나면 |

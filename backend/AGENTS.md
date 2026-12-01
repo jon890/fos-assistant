@@ -98,7 +98,7 @@ main/test Java 전체를 확인하거나 적용할 때는 위 명령에 `-Pforma
 검사: `ArchitectureRules.AUDITING_LISTENERS_AND_CLOCK`, `JpaAuditingPlacementTest`,
 `JpaAuditingTest`, `JpaAuditingMigrationTest`.
 실행: `./gradlew archTest`와 `./gradlew test --tests '*JpaAuditingTest' --tests '*JpaAuditingMigrationTest'`.
-마이그레이션이 만든 `created_at`, `updated_at` 칸의 정밀도는 MySQL 검사 가운데 `MysqlMigrationTest`의 스키마 대조가 본다. 저장 callback 자체는 H2 에서만 돈다. 루트의 `node scripts/checks/check-mysql-migration.ts`로 MySQL 검사를 돌린다.
+마이그레이션이 만든 `created_at`, `updated_at` 컬럼의 정밀도는 MySQL 검사 가운데 `MysqlMigrationTest`의 스키마 대조가 본다. 저장 callback 자체는 H2 에서만 돈다. 루트의 `node scripts/checks/check-mysql-migration.ts`로 MySQL 검사를 돌린다.
 
 ## MySQL 검사
 
