@@ -42,13 +42,15 @@ export const RULES: Rule[] = [
   {
     label: "위험:Hermes연동",
     // 기능 폴더 아래 계획서는 최상위 tasks/ 처럼 라벨을 붙이지 않는다.
-    skip: ["docs/features/*/tasks/*"],
+    // 플러그인은 hermes/connectors 에서 connectors/ 로 옮겼다. 커리어 모듈은 옮기기 전에도 이 라벨 밖이었다.
+    skip: ["docs/features/*/tasks/*", "connectors/career/*"],
     paths: [
       "backend/src/main/java/com/bifos/assistant/hermes/*",
       "test/e2e/fake-hermes.ts",
       "test/e2e/fake-hermes/*",
       "docs/features/*",
       "hermes/*",
+      "connectors/*",
     ],
   },
   {

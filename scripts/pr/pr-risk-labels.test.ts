@@ -72,6 +72,25 @@ test("토스 커넥터와 backend 금융 경로에는 금융 위험 라벨이 �
   }
 });
 
+test("connectors/ 로 옮긴 플러그인과 묶음 파일은 옮기기 전 hermes/connectors 경로와 같은 라벨을 받는다", () => {
+  const moved: Record<string, string[]> = {
+    "connectors/gmail/src/server.ts": ["위험:Hermes연동"],
+    "connectors/naver-blog/assistant.json": ["위험:Hermes연동"],
+    "connectors/naver-shopping/src/tools.ts": ["위험:Hermes연동"],
+    "connectors/package.ts": ["위험:Hermes연동"],
+    "connectors/Dockerfile": ["위험:Hermes연동"],
+    "connectors/tossinvest/src/client.ts": ["위험:Hermes연동", "위험:금융"],
+  };
+  for (const [file, expected] of Object.entries(moved)) {
+    assert.deepEqual(labelsFor(file), expected, file);
+    // 옛 경로에서도 금융을 뺀 라벨은 같았다. 금융 라벨은 옮긴 경로만 본다.
+    const old = labelsFor(`hermes/${file}`).filter((label) => label !== "위험:금융");
+    assert.deepEqual(old, expected.filter((label) => label !== "위험:금융"), `hermes/${file}`);
+  }
+  // 커리어 모듈은 옮기기 전에도 이 라벨 밖이었다.
+  assert.deepEqual(labelsFor("connectors/career/plugin/src/github.ts"), []);
+});
+
 test("금융이 아닌 커넥터에는 금융 위험 라벨이 붙지 않는다", () => {
   const labels = labelsFor("connectors/gmail/assistant.json");
   assert.ok(!labels.includes("위험:금융"), `라벨: ${labels.join(",")}`);
