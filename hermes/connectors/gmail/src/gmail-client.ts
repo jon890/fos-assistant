@@ -120,7 +120,13 @@ export class Gmail {
       });
     return data;
   }
+  /**
+   * 지금 쓸 access token 이다. 단추로 만든 연결은 실행기가 토큰 통로 주소를 `GMAIL_OAUTH_TOKEN_URL` 에 넣고,
+   * 붙여 넣은 연결은 그 값이 비어 세 칸으로 스스로 갱신한다(docs/features/connector-oauth/design.md 「선언」).
+   */
   async token() {
+    const passage = this.env.GMAIL_OAUTH_TOKEN_URL?.trim();
+    if (passage) return this.passageToken(passage);
     const clientId = this.env.GMAIL_OAUTH_CLIENT_ID?.trim(),
       secret = this.env.GMAIL_OAUTH_CLIENT_SECRET?.trim(),
       refresh = this.env.GMAIL_OAUTH_REFRESH_TOKEN?.trim();
@@ -144,6 +150,37 @@ export class Gmail {
       },
       true,
     );
+    if (typeof result.access_token !== "string" || !result.access_token)
+      throw new GmailError("GMAIL_UNAVAILABLE", undefined, {
+        stage: "token",
+        reason: "no_access_token",
+      });
+    return result.access_token;
+  }
+  /**
+   * 토큰 통로에서 access token 을 받는다. 도구 호출마다 받고 어디에도 두지 않는다.
+   * 통로는 실패를 본문 없이 상태로 답한다. 표식이 틀림(401), 연결 없음(404), 다시 연결 필요(409)는 다시 연결할 일이고,
+   * 갱신 못 함(503)과 그 밖의 실패는 잠시 뒤 다시 할 일이다.
+   */
+  async passageToken(url: string) {
+    let result: any;
+    try {
+      result = await this.request(
+        url,
+        { method: "GET", headers: { accept: "application/json" } },
+        true,
+      );
+    } catch (error) {
+      const status =
+        error instanceof GmailError ? error.diagnostic?.status : undefined;
+      if (status === "401" || status === "404" || status === "409")
+        throw new GmailError("GMAIL_UNAUTHORIZED", undefined, {
+          stage: "token",
+          status,
+          reason: "passage",
+        });
+      throw error;
+    }
     if (typeof result.access_token !== "string" || !result.access_token)
       throw new GmailError("GMAIL_UNAVAILABLE", undefined, {
         stage: "token",
