@@ -88,7 +88,7 @@ class ConnectorConnectionControllerTest {
         when(currentUser.require()).thenReturn(MEMBER);
         when(currentUser.requireAdmin()).thenReturn(ADMIN);
         when(alerts.staleBefore()).thenReturn(SHOWN.plus(Duration.ofHours(1)));
-        when(specialists.createIfUnbound(any(), any())).thenReturn(AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND));
+        when(specialists.createIfUnbound(any(), any())).thenReturn(AutoSpecialistResult.skipped(AutoSpecialistResult.NOT_READY));
     }
 
 
@@ -233,6 +233,25 @@ class ConnectorConnectionControllerTest {
         mvc.perform(get("/api/v1/connections/" + DEMO))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.autoSpecialist").isEmpty());
+    }
+
+
+    @Test
+    @DisplayName("겹친 다른 요청이 먼저 붙여 건너뛰었으면 붙기 전 모습 대신 연결을 다시 읽어 붙은 에이전트를 준다")
+    void alreadyBoundByConcurrentRequestRereadsConnection() throws Exception {
+        when(service.check(MEMBER, DEMO)).thenReturn(new ConnectionSnapshot(
+            DEMO, ConnectionStatus.READY, Map.of(), Map.of(), null, List.of(), 0));
+        when(service.read(MEMBER, DEMO)).thenReturn(new ConnectionSnapshot(
+            DEMO, ConnectionStatus.READY, Map.of(), Map.of(), null,
+            List.of(new BoundAgentSummary("a-made", "검사용 메모 담당", BindingStatus.PENDING, true, false)), 0));
+        when(specialists.createIfUnbound(MEMBER, DEMO))
+            .thenReturn(AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND));
+
+        mvc.perform(post("/api/v1/connections/" + DEMO + "/check"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.autoSpecialist.status").value("SKIPPED"))
+            .andExpect(jsonPath("$.autoSpecialist.reason").value("ALREADY_BOUND"))
+            .andExpect(jsonPath("$.bindings[0].agentCode").value("a-made"));
     }
 
 

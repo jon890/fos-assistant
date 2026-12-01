@@ -81,11 +81,14 @@ public class ConnectorConnectionController {
 
     /**
      * 연결이 준비됐고 붙은 에이전트가 없으면 전문 에이전트를 만들어 붙인다(docs/features/connector.md 의 「연결 뒤 전문 에이전트에 붙이기」).
-     * 붙였으면 바인딩이 생겼으므로 연결을 다시 읽어 응답에 넣는다.
+     * 붙였으면 바인딩이 생겼으므로 연결을 다시 읽어 응답에 넣는다. 이미 붙어 있어 건너뛴 때도 다시 읽는다. 같은 연결로 겹친 다른 요청이
+     * 잠금 안에서 먼저 붙였으면 {@code connected} 는 붙기 전 모습이라, 그대로 주면 화면이 전문 에이전트를 다시 만들라고 권한다.
      */
     private ConnectionView withAutoSpecialist(CurrentUser user, String id, ConnectionSnapshot connected) {
         AutoSpecialistResult auto = specialists.createIfUnbound(user, id);
-        ConnectionSnapshot snapshot = auto.status() == AutoSpecialistResult.Status.ATTACHED ? connections.read(user, id) : connected;
+        boolean bindingsMayHaveChanged = auto.status() == AutoSpecialistResult.Status.ATTACHED
+            || AutoSpecialistResult.ALREADY_BOUND.equals(auto.reason());
+        ConnectionSnapshot snapshot = bindingsMayHaveChanged ? connections.read(user, id) : connected;
         return ConnectionView.from(snapshot, auto);
     }
 

@@ -128,7 +128,7 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](connec
 | 연결이 준비되지 않았다 | 하지 않는다 | `SKIPPED`, `NOT_READY` |
 | 만들기가 거절되거나 실패했다(개수 상한, profile 만들기 실패 등) | 연결은 `READY` 그대로다. 경고 로그를 남긴다 | `FAILED` 와 오류 코드 |
 
-같은 연결로 두 요청이 함께 와도 사용자와 플러그인마다 JVM 잠금 안에서 바인딩을 다시 읽고 만들어 하나만 생긴다. Control Plane 한 대 전제다. 승인 카드의 만들기와 화면의 「다시 만들기」 는 이 잠금 밖이라 드물게 둘이 생길 수 있고, 그때는 사용자가 하나를 지운다.
+같은 연결로 두 요청이 함께 와도 사용자와 플러그인마다 JVM 잠금 안에서 바인딩을 다시 읽고 만들어 하나만 생긴다. Control Plane 한 대 전제다. 응답의 연결은 `ATTACHED` 와 `ALREADY_BOUND` 이면 잠금 뒤에 다시 읽은 것이라, 잠금을 기다린 요청도 먼저 붙은 에이전트를 받는다. 승인 카드의 만들기와 화면의 「다시 만들기」 는 이 잠금 밖이라 드물게 둘이 생길 수 있고, 그때는 사용자가 하나를 지운다.
 서비스(`ConnectorConnectionService`, `ConnectorOAuthFlows`) 안에서 부르지 않는다. 그 서비스를 직접 부르는 다른 흐름이 에이전트를 만들지 않게 하려는 것이다.
 
 **화면.** `components/connector/connector-connected-notice.tsx` 가 연결 하나의 화면 맨 위에 그린다. 막 연결했는지와 상관없이 준비된 연결마다 정한다(`lib/connector-onboarding.ts` 의 `connectedNotice`).
