@@ -7,7 +7,7 @@ import { ArrowLeft, MessageSquare } from "lucide-react";
 import { cn } from "cn";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { fetchMemories } from "@/lib/memory-api";
-import { NavPending } from "./nav-pending";
+import { NavPending, NavPendingBody } from "./nav-pending";
 import { ScreenTransition } from "./screen-transition";
 import { SettingsAccount } from "./settings-account";
 import {
@@ -155,15 +155,14 @@ export function SettingsShell({
           ))}
           <SettingsAccount />
         </nav>
-        <main
-          aria-busy={!ready}
-          className={cn(
-            "mx-auto min-h-0 w-full min-w-0 flex-1 overflow-y-auto px-4 py-5",
-            onList && "max-md:hidden",
-          )}
-        >
-          <ScreenTransition>{children}</ScreenTransition>
-        </main>
+        <NavPendingBody className={cn(onList && "max-md:hidden")}>
+          <main
+            aria-busy={!ready}
+            className="mx-auto min-h-0 w-full min-w-0 flex-1 overflow-y-auto px-4 py-5"
+          >
+            <ScreenTransition>{children}</ScreenTransition>
+          </main>
+        </NavPendingBody>
       </div>
     </div>
   );
