@@ -15,6 +15,7 @@ export function LoginCard({
   conversationId,
   handoff,
   jump,
+  jumpFromNotice,
   screenOpen,
   onScreenChange,
   onDone,
@@ -22,6 +23,7 @@ export function LoginCard({
   conversationId: string;
   handoff: Handoff;
   jump: boolean;
+  jumpFromNotice: boolean;
   screenOpen: boolean;
   onScreenChange: (open: boolean) => void;
   onDone: (handoff: Handoff, action: HandoffAction) => void;
@@ -33,6 +35,10 @@ export function LoginCard({
   useEffect(() => {
     if (jump) card.current?.scrollIntoView({ block: "nearest" });
   }, [jump]);
+
+  useEffect(() => {
+    if (jumpFromNotice) card.current?.scrollIntoView({ block: "nearest" });
+  }, [jumpFromNotice]);
 
   return (
     <section

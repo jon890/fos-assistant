@@ -214,10 +214,8 @@ export function useConversationHandoffs({
         key={handoff.handoffId}
         conversationId={conversationId}
         handoff={handoff}
-        jump={
-          handoff.handoffId === loginJump ||
-          (entry && handoff.handoffId === latest?.handoffId)
-        }
+        jump={handoff.handoffId === loginJump}
+        jumpFromNotice={entry && handoff.handoffId === latest?.handoffId}
         screenOpen={handoff.handoffId === loginScreen}
         onScreenChange={(open) =>
           setLoginScreen(open ? handoff.handoffId : null)
