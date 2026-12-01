@@ -7,13 +7,13 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | 새 에이전트 스킬 `career-evidence` 가 받기, 목록, 새 버전, 지우기, 링크 다시 받기를 시킨다. 근거는 `<작업 폴더>/evidence/` 아래 원본, 읽을 사본, 목록 파일로 둔다. 세부 구성은 스킬이 정한다. 기본 비서는 지금의 `agent_delegate` 로 커리어 에이전트에 맡기고, 원문과 첨부를 넘기는 법은 「맡길 수 있는 에이전트」 구역 머리의 일반 문장이 정한다(「인터페이스와 데이터」 의 「근거를 맡기는 길」) |
+| REQ1 | 새 에이전트 스킬 `career-evidence` 가 받기, 목록, 새 버전, 지우기, 링크 다시 받기를 시킨다. 근거는 `<작업 폴더>/evidence/` 아래 원본, 읽을 사본, 목록 파일로 둔다. 세부 구성은 스킬이 정한다. 기본 비서는 `agent_delegate` 로 커리어 에이전트에 맡긴다. 붙여 넣은 원문은 모델을 거치지 않고 Control Plane 이 이번 turn 의 사용자 메시지를 문서 첨부로 저장해 경로를 넘긴다(「인터페이스와 데이터」 의 「근거를 맡기는 길」) |
 | REQ2 | 근거 위치는 실행기 `workspace paths` 가 늘 `<작업 폴더>/evidence` 로 낸다. `CAREER_EVIDENCE_DIR` 과 git 최신 검사(`package check-sources`)를 지운다 |
 | REQ3 | 스킬과 판정 기준 문서에서 특정 사용자의 저장소, 폴더, 회사 이름 전제를 지운다. 예시는 가상의 일반 예시로 바꾼다. `agent-skills.ts` 의 금지 표현 검사에 그 낱말을 더한다 |
 | REQ4 | `career-evidence` 스킬이 같은 문서인지를 모델 판단으로 정하고 사용자에게 묻는다. 대신하면 이전 버전을 `evidence/` 안 지난 버전 자리로 옮기고 목록에서 뺀다. 링크 근거는 `application-package-writer` 와 `resume-preparer` 가 시작할 때 다시 받고, 실패하면 마지막으로 받은 날을 알린다 |
-| REQ5 | 시작 단계의 내용과 「청한 일에 필요한 정보」 표(스펙 DECISION28)는 `career-evidence` 스킬에 둔다. 다른 커리어 스킬은 시작할 때 그 표를 보고 빠진 것만 묻게 한다. 기억 쓰기는 지금의 기억 도구와 승인 규칙(ADR-012)을 쓴다 |
+| REQ5 | 시작 단계의 내용과 「청한 일에 필요한 정보」 표(스펙 DECISION28)는 `career-evidence` 스킬에 둔다. 다른 커리어 스킬은 시작할 때 그 표를 보고 빠진 것만 묻게 한다. 역할 선호는 기억 「커리어: 역할 선호」 에, 보고 싶은 회사는 실행기 `position configure-companies` 로 공고 추천의 회사 선호에 쓴다. 기억 쓰기는 지금의 기억 도구와 승인 규칙(ADR-012)을 쓴다(「시작 단계의 답이 추천에 반영되는 길」) |
 | REQ6 | MCP 서버가 연결한 token 으로 `GET /user` 를 불러 `<login>/<login>` 을 프로필 저장소로 쓴다. 운영 값 `CAREER_GITHUB_PROFILE_REPO` 와 `operator_env` 를 지운다. 저장소가 없거나 권한 밖이면 지금의 `CAREER_GITHUB_FORBIDDEN` 으로 끝내고 도구 설명이 안내를 시킨다 |
-| REQ7 | 공고 수집 필터(`live-postings/policy/role.ts`, `keywords.ts`)를 「기술 직무면 통과, 알려진 비기술 직무와 계약직·인턴만 제외」 로 바꾼다. 적합 판단은 `position-recommender` 스킬이 「커리어: 역할 선호」 기억으로 한다. 판정 기준 문서의 「AI 업무가 없는 백엔드는 제외」 를 지운다 |
+| REQ7 | 공고 수집 필터(`live-postings/policy/role.ts`, `keywords.ts`)를 「기술 직무면 통과, 알려진 비기술 직무와 계약직·인턴만 제외」 로 바꾼다. 적합 판단은 `position-recommender` 스킬이 「커리어: 역할 선호」 기억으로 한다. 판정 기준 문서의 「AI 업무가 없는 백엔드는 제외」 를 지우고, 그 조건은 기존 사용자의 동의를 받아 역할 선호 기억으로 옮긴다(스펙 DECISION30) |
 | REQ8 | 대화 첨부를 문서 네 형식으로 넓힌다. Control Plane 의 `AttachmentStore`, `AttachmentService`, 화면의 첨부 메뉴와 입력창이 바뀐다. 사진 전용 처리(사본, 원본 조회, 이미지 파트)는 사진에만 적용한다(「대화 문서 첨부」) |
 | REQ9 | 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 읽기 전용으로 붙이고 `CLAUDE_PLUGIN_ROOT` 를 그 자리로 준다(새 ADR [ADR-20261201 / plugin-sandbox-mount](../../../hermes/docs/adr/ADR-20261201-plugin-sandbox-mount.md)). 커리어 스킬이 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나로 줄인다. 작업 폴더는 사용자별 `/workspace` 아래 기본 자리를 쓴다 |
 | REQ10 | 근거는 사용자별 `/workspace` 아래에 있으므로 지금의 「에이전트 작업 폴더」 화면이 그대로 보이고 지운다. 새 코드는 없다. 지운 파일이 목록에 남으면 스킬이 다음에 목록을 읽을 때 파일과 맞춘다 |
@@ -26,8 +26,8 @@
 | 모듈 | 맡는 것 | 맡지 않는 것 |
 | --- | --- | --- |
 | 커리어 플러그인(`connectors/career/`) | 근거의 구성, 받기와 새 버전, 링크 다시 받기, 시작 단계, 직무 적합 판단(스킬), 문서의 읽을 사본 만들기(실행기), GitHub 프로필 저장소 정하기(MCP 서버), 공고 수집 필터, `assistant.json` 의 새 칸 값 | 파일 올리기, 사용자 격리, 실행 공간 마운트 |
-| 대시보드 plugin(`hermes/plugins/dashboard-profile-api/`) | 붙인 플러그인 설치본의 읽기 전용 마운트와 `CLAUDE_PLUGIN_ROOT`, 새 manifest 칸(`sandbox`, `start_use_case`)의 검사와 카탈로그 전달 | 커리어라는 이름, 근거의 뜻 |
-| Control Plane(`backend/`) | 문서 첨부 저장과 권한, 실행 입력의 첨부 안내, 「맡길 수 있는 에이전트」 구역의 넘기기 문장, 전문 에이전트를 셸과 함께 만들기 | 근거 파일, 근거 목록, 직무 판단 |
+| 대시보드 plugin(`hermes/plugins/dashboard-profile-api/`) | 붙인 플러그인 설치본의 읽기 전용 마운트와 `CLAUDE_PLUGIN_ROOT`, 새 manifest 칸 `start_use_case` 의 검사, `agent_skills[].sandbox_env` 와 시작 사례의 카탈로그 전달 | 커리어라는 이름, 근거의 뜻 |
+| Control Plane(`backend/`) | 문서 첨부 저장과 권한, 실행 입력의 첨부 안내, 맡길 때 사용자 메시지 원문을 문서 첨부로 넘기기, 전문 에이전트를 셸과 함께 만들기 | 근거 파일, 근거 목록, 직무 판단 |
 | 화면(`web/`) | 문서 고르기와 칩 표시, 실행 공간 없는 에이전트의 안내, 연결 완료 안내의 시작 단추와 셸 안내 | 서비스별 문구 |
 
 근거 파일의 주인은 사용자별 실행 공간 `/workspace` 다. 같은 사용자의 모든 에이전트가 같은 `/workspace` 를 쓴다(`sandbox.py` 의 `_sandbox_workspace` 가 주인 키 `u<사용자 번호>` 로 정한다). 그래서 기본 비서가 쓴 파일과 첨부를 커리어 에이전트가 같은 경로로 읽는다.
@@ -51,20 +51,32 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 ### 근거를 맡기는 길
 
-기본 비서가 근거를 받으면 지금의 `agent_delegate` 로 커리어 에이전트에 맡긴다(스펙 DECISION27). 서비스 이름을 모르는 일반 문장을 「맡길 수 있는 에이전트」 구역 머리(`DelegationTargetsInstructions`)에 더한다.
+기본 비서가 근거를 받으면 `agent_delegate` 로 커리어 에이전트에 맡긴다(스펙 DECISION27). 붙여 넣은 원문은 모델이 옮겨 적지 않는다. 사용자 메시지 상한과 `task` 상한(`McpToolService.TASK_MAX_CHARS`)이 모두 8,000자라 맡기는 지시를 더하면 넘치고, 셸이나 파일 도구가 없는 비서는 파일로 넘기지 못하며, 글자 수가 같아도 모델이 낱말을 바꾼 것을 가려낼 수 없기 때문이다.
 
-- 맡길 일에 사용자가 붙여 넣은 글이 있으면 요약하지 않고 그대로 `task` 에 넣는다. 사용자 메시지 상한(8,000자)과 `task` 상한(`McpToolService.TASK_MAX_CHARS`, 8,000자)이 같아 대개 그대로 들어간다. 맡기는 지시를 더해 넘치면 공유 작업 폴더 `/workspace` 아래 파일로 그대로 쓰고 그 경로를 넘긴다. 셸이나 파일 도구가 없는 비서는 이 길을 쓰지 못한다.
-- 8,000자를 넘는 문서는 붙여 넣지 못하므로 `career-evidence` 스킬과 시작 단계가 파일 첨부로 보내 달라고 안내한다.
-- 첨부는 실행 입력의 첨부 참조에 적힌 파일 경로를 넘긴다. 첨부 폴더는 그 사용자의 모든 실행 공간에 같은 경로로 붙는다.
+- `agent_delegate` 에 선택 인자 `with_user_message`(boolean)를 더한다. 참이면 Control Plane 이 그 위임의 루트 실행이 받은 사용자 메시지(`chat_message.content`)를 바이트 그대로 TXT 문서 첨부로 저장한다. 첨부 행은 그 메시지에 묶고 올린 사용자는 메시지의 주인이며, 올린 이름은 「보낸 글.txt」 다. 저장 경로, 보관 기간, 사용자별 마운트는 문서 첨부와 같다(「대화 문서 첨부」).
+- 맡은 실행의 입력 앞에 그 파일의 실행 공간 경로를 「사용자가 보낸 글의 원문 파일」 로 적는다. 맡은 에이전트는 셸에서 그 파일을 복사해 원본으로 둔다. 원문이 모델의 출력을 한 번도 지나지 않는다.
+- 루트 실행에 사용자 메시지가 없으면(먼저 살펴보기, 예약 작업) 그 인자를 `invalid_input` 으로 거절한다. 같은 실행에서 두 번 부르면 같은 첨부를 다시 쓴다.
+- 이 인자는 서비스 이름을 모르는 일반 장치다. 「맡길 수 있는 에이전트」 구역 머리(`DelegationTargetsInstructions`)와 `agent_delegate` 도구 설명에 「사용자가 붙여 넣은 글을 근거나 원문으로 넘길 때는 요약하지 말고 `with_user_message` 를 켠다」 를 적는다.
+- 대화에 올린 첨부는 실행 입력의 첨부 참조에 적힌 경로를 `task` 에 적어 넘긴다. 첨부 폴더는 그 사용자의 모든 실행 공간에 같은 경로로 붙는다.
+- 화면에서는 그 메시지에 「보낸 글.txt」 문서 칩이 생긴다. 무엇을 원문으로 넘겼는지 사용자가 확인하는 자리다.
 
-원문이 바뀌었는지는 모델의 복사에 기댄다. 스킬은 받은 뒤 원본 파일의 글자 수를 목록에 적고 답에 보이게 해 사용자가 확인하게 한다.
+### 시작 단계의 답이 추천에 반영되는 길
+
+| 답 | 쓰는 곳 | 다음 추천이 읽는 곳 |
+| --- | --- | --- |
+| 찾는 직무 | 기억 「커리어: 역할 선호」(`memory_remember`, 사용자 승인) | `position-recommender` 가 시작할 때 `memory_search`, `memory_read` 로 읽는다(지금 동작) |
+| 보고 싶은 회사 | 실행기 `position configure-companies`(작업 폴더의 `state/career.sqlite` 회사 선호) | 공고 추천 실행기가 회사 선호를 읽어 후보 순서에 쓴다(지금 동작) |
+| 특정 공고 | 저장하지 않는다. 그 자리에서 살펴보기나 지원 준비를 제안한다(스펙 DECISION29) | 없음 |
+| 기존 사용자의 「AI 업무가 없는 백엔드는 제외」 | 판정 기준 문서에서 지우고, 근거를 옮길 때 역할 선호에 넣을지 보여 동의하면 기억에 쓴다(스펙 DECISION30) | 역할 선호와 같다 |
+
+두 쓰기 모두 사용자가 동의한 뒤에만 한다. `career-evidence` 스킬의 시작 단계가 이 순서를 시키고, 회사 선호를 쓰는 명령은 `career-connector` 스킬이 이미 적은 것을 쓴다.
 
 ### 대화 문서 첨부
 
 | 무엇 | 사진 | 문서 |
 | --- | --- | --- |
 | 받는 형식 | `image/jpeg`, `png`, `gif`, `webp` | `application/pdf`, DOCX(`application/vnd.openxmlformats-officedocument.wordprocessingml.document`), `text/markdown`, `text/plain` |
-| 형식 판정 | 지금처럼 `content_type` | 올린 이름의 확장자(`pdf`, `docx`, `md`, `txt`)로 정하고 본문 머리로 확인한다. PDF 는 `%PDF-`, DOCX 는 ZIP 머리, MD 와 TXT 는 NUL 없는 UTF-8. 브라우저가 MD 를 `text/plain` 이나 빈 형식으로 보내도 받기 위해서다. 어긋나면 `VALIDATION_FAILED` |
+| 형식 판정 | 지금처럼 `content_type` | 올린 이름의 확장자(`pdf`, `docx`, `md`, `txt`)로 정하고 본문 머리로 확인한다. PDF 는 `%PDF-`, MD 와 TXT 는 NUL 없는 UTF-8 이다. DOCX 는 ZIP 머리에 더해 중앙 디렉터리의 항목 이름에 `[Content_Types].xml` 과 `word/document.xml` 이 있어야 한다. 항목 목록만 읽고 압축은 풀지 않으며 항목 수에 상한을 둔다. 일반 ZIP 은 거절한다. 브라우저가 MD 를 `text/plain` 이나 빈 형식으로 보내도 받기 위해서다. 어긋나면 `VALIDATION_FAILED` |
 | 저장 | `{root}/users/{키}/{대화}/{첨부}.{확장자}` | 같다. 확장자는 판정한 형식에서 만든다 |
 | 한 번의 장수, 크기, 보관 기간 | `assistant.attachment` 의 `max-files`, `max-bytes`, `retention-days` | 같은 값과 같은 카운트(스펙 DECISION15) |
 | 받는 에이전트 | 요청자가 주인인 `PRIVATE`(ADR-091) | 같다 |
@@ -90,19 +102,25 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 - `connector_root` 와 마운트 대상이 `workspace_root`, 첨부 루트, 출력 루트, 스킬 루트, `/workspace`, `/root` 와 겹치면 정책을 읽지 못한 것으로 본다. 연결 보관 파일 디렉터리와 그 key 파일이 Hermes 쪽 플러그인 루트 아래에 있으면 마운트하지 않는다. 비밀이 실행 공간에 보이기 때문이다. 키가 없으면 지금처럼 붙이지 않는다.
 - 운영의 공통·profile 별 마운트가 `connector_root` 와 겹치는 것은 막지 않는다. `skill_root` 와 다른 점이다. 설치본은 사용자별 자료가 없는 읽기 전용 묶음이고, 전환 동안 남는 옛 커리어 마운트가 묶음 아래를 가리킬 수 있어 겹침으로 정책 전체를 거절하면 모든 셸이 멈춘다(REQ11).
-- 한 profile 에 `CLAUDE_PLUGIN_ROOT` 를 선언한 플러그인이 둘 이상 붙으면 env 를 주지 않고 그 스킬들은 지금의 `sandbox_env_missing` 으로 빠진다. 지금은 커리어 하나뿐이다.
+- 한 profile 에 `CLAUDE_PLUGIN_ROOT` 를 선언한 플러그인이 둘 이상 붙으면 마운트하지 않고, 정책 `profiles[*].env` 에서 온 같은 이름도 최종 `docker_env` 에서 뺀다. 그래야 그 스킬들이 `sandbox_env_missing` 으로 빠진다. 정책 값을 남기면 설치 판정이 이름만 보고 통과해 엉뚱한 설치본을 쓴다. 충돌이 없으면 플러그인이 준 값이 정책 값을 덮고, `connector_root` 가 없으면 정책 값을 그대로 둔다(지금의 운영 profile 호환). 지금은 커리어 하나뿐이다.
 - 붙이기와 떼기가 셸 설정이 docker 인 profile 의 `terminal:` 을 다시 쓴다. 컨테이너 키의 지문이 바뀌어 새 컨테이너가 뜨고, `/workspace` 는 호스트 디렉터리라 남는다.
 - `_sandbox_terminal` 은 실행 공간 주인 값이 있어야 돈다. 붙이기 요청에는 이미 있고 떼기 요청(`HttpHermesConnectorClient` 의 떼기 본문)에는 없으므로 Control Plane 이 떼기 본문에도 `sandbox_owner` 를 넣는다. 대시보드는 주인 값 없는 떼기를 받으면 `terminal:` 을 다시 쓰지 않는다. 남은 마운트는 읽기 전용 설치본이라 해가 없고 다음 도구 저장이나 붙이기에서 빠진다. 배포는 대시보드 plugin 이 먼저다(rule-66).
 - 스킬 설치 판정(`_shell_reasons`)은 지금처럼 셸 설정의 `docker_env` 만 본다. 순서는 「`terminal:` 다시 쓰기, 스킬 판정」 이다.
 - 비밀값은 넣지 않는다. 설치본은 추적 파일과 빌드한 `dist/` 뿐이고 연결 값은 보관 파일에 있다.
+- 마운트 원본이 배포 산출물만 가리키게 하는 검사는 셋이다.
+  - 대시보드 plugin 이 마운트를 만들 때마다 Hermes 쪽 플러그인 root 를 첨부 디렉터리처럼 링크를 따르지 않고 조각마다 열어(`O_NOFOLLOW`) 실제 경로가 Hermes 쪽 묶음 루트 바로 아래의 그 플러그인 디렉터리인지 보고, 그 아래 트리에 링크가 하나라도 있으면 붙이지 않는다. 묶음 루트 자체나 그 위는 붙이지 않고 플러그인 디렉터리 하나만 붙인다.
+  - 묶음 빌더(`hermes/connectors/package.ts`)가 플러그인 디렉터리에 넣는 것을 추적 파일과 `dist/` 로 한정하고, 묶음 검사(`scripts/ci/check-connector-package.ts`)가 `.env`, 보관 파일, key 파일, 링크가 없음을 본다.
+  - Docker 호스트 쪽 `connector_root` 가 Hermes 쪽 묶음 루트와 같은 디렉터리라는 것은 `skill_root` 와 같은 운영 계약이다. 대시보드는 호스트 경로를 열 수 없어 검사하지 못한다. `fos-home-infra` 의 배포 확인 항목에 「두 경로가 같은 묶음 이미지 내용인지」 를 더한다.
 
 ### 전문 에이전트의 셸
 
 - 새 manifest 칸을 두지 않는다. `agent_skills.sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인으로 본다. 카탈로그가 이미 `agent_skills[].sandbox_env` 를 내므로(`_catalog_agent_skills`) Control Plane 의 카탈로그 해석(`ConnectorCatalogDecoder`)이 그 값을 읽어 `ConnectorManifest` 에 둔다. 기존 칸 `sandbox_required`(실행 공간 정책이 적용되는 profile 에만 붙이기)와는 뜻이 달라 쓰지 않는다.
 - `SpecialistAgentCreator.create` 의 순서는 「만들기, 성격 틀, 셸 켜기, 붙이기, 떼기」 다. 셸 켜기는 `AgentDefaultToolsets` 와 같은 쓰기(`require_sandbox: true`)로 `terminal`, `file`, `code_execution` 을 켠다. 409 면 켜지 않고 이어 간다. 그 밖의 실패도 셸 없이 이어 간다.
 - 처음 연결의 자동 만들기, 「다시 만들기」, 만들기 제안의 「만들기」 가 모두 `create` 를 지나므로 같은 규칙이다(스펙 DECISION40). 이미 있는 에이전트의 도구는 건드리지 않는다.
-- 새 응답 칸을 두지 않는다. 화면은 전문 에이전트 바인딩의 빠진 스킬(`skippedSkills`)로 안내를 정한다. 단추 연결로 돌아왔거나 화면을 다시 열어 자동 만들기 결과가 없어도 같은 안내가 보이게 하려는 것이다. 연결 화면의 응답에 그 바인딩의 `skippedSkills` 가 없으면 연결 요약에 더한다.
-- 화면: 셸이 필요한 플러그인이고 빠진 스킬이 없으면 셸 확인 창과 같은 경고 문구를, 실행 공간 까닭(`terminal_off`, `sandbox_unregistered`, `sandbox_env_missing`)으로 빠진 스킬이 있으면 「이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요」 를 연결 완료 안내에 보인다.
+- 새 응답 칸을 두지 않는다. 화면은 저장된 상태에서 안내를 정한다. 단추 연결로 돌아왔거나 화면을 다시 열어 자동 만들기 결과가 없어도 같은 안내가 보이게 하려는 것이다.
+- 셸 경고는 전문 에이전트의 실제 도구 상태로 정한다. 그 에이전트의 켜진 도구에 `terminal` 이 있으면 셸 확인 창과 같은 경고를 보인다. 셸이 켜져도 env 가 모자라 스킬이 빠질 수 있으므로(`sandbox_env_missing`) 빠진 스킬로 셸 여부를 짐작하지 않는다.
+- 기능 제한은 바인딩의 빠진 스킬(`skippedSkills`)로 안내한다. 셸이 꺼졌으면 「이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요」, 셸은 켜졌는데 스킬이 빠졌으면 지금의 `skippedSkillMessages` 문구를 보인다.
+- 연결 화면의 응답에 그 전문 에이전트의 도구 상태와 바인딩의 `skippedSkills` 가 없으면 연결 요약에 더한다.
 
 ### 시작 단추
 
@@ -127,6 +145,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | `connector_root` 가 없다 | 설치본이 붙지 않고 커리어 스킬이 `sandbox_env_missing` 으로 빠진다. 지금의 운영 profile 은 정책 env 로 계속 돈다 |
 | 목록 밖 profile 의 셸을 정책이 받지 않는다(`isolate_unlisted` 꺼짐) | 전문 에이전트가 셸 없이 만들어지고 스킬이 빠져 셸이 없다는 안내가 보인다. 시작 단추는 누를 수 없다 |
 | 셸 켜기가 실패한 뒤 붙이기도 실패했다 | 지금처럼 새 에이전트를 거둔다. 셸 설정도 profile 과 함께 지워진다 |
+| 맡기면서 원문 첨부를 저장하지 못했다 | 위임을 시작하지 않고 실패를 돌려준다. 모델이 원문을 대신 옮겨 적게 두지 않는다 |
 | 문서 업로드가 형식 확인에 실패한다 | 행과 파일을 남기지 않는다. 지금의 업로드 트랜잭션 규칙 그대로다 |
 | 링크를 다시 받지 못했다 | 스킬이 알리고 사용자가 계속하라고 하면 마지막 사본으로 진행했다고 답에 적는다 |
 | 근거가 없는데 지원 준비를 청했다 | 옛 근거를 찾지 않고 시작 단계로 안내한다(스펙 DECISION33) |
@@ -138,15 +157,15 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 | 요구 | 경계와 환경 |
 | --- | --- |
-| REQ1, REQ2, REQ4, REQ5 | 실행기 단위 테스트(`evidence extract`, `workspace paths`), `agent-skills.test.ts` 의 스킬 검사. 배포 뒤 품질 묶음 `career-evidence` 의 근거 받기, 근거 없음, 새 버전 문항(스펙 DECISION22) |
+| REQ1, REQ2, REQ4, REQ5 | 실행기 단위 테스트(`evidence extract`, `workspace paths`), `agent-skills.test.ts` 의 스킬 검사. Control Plane 통합 테스트로 `with_user_message` 가 8,000자 메시지를 바이트 그대로 저장하고, 셸 없는 기본 비서의 위임에서도 맡은 실행이 그 경로를 받는지 본다. 배포 뒤 품질 묶음 `career-evidence` 의 근거 받기(상한에 닿는 원문 포함), 근거 없음, 새 버전, 시작 단계 뒤 역할 선호와 회사 선호가 다음 공고 추천에 쓰이는지 문항(스펙 DECISION22) |
 | REQ3 | `agent-skills.ts` 의 금지 표현 검사. 묶음의 두 평가 사용자가 서로 다른 근거로 다른 답을 받는 문항 |
 | REQ6 | MCP 서버 테스트의 GitHub 대역(`/user`, 404, 403) |
 | REQ7 | `role-regression.test.ts` 에 기술 PM, QA, 연구직, 제목만으로 모르는 공고, 영업·마케팅, 계약직·인턴 표본을 더한다 |
-| REQ8 | Control Plane 통합 테스트(형식 판정, 남의 대화, 장수와 크기, 입력 구역), 브라우저 테스트(문서 칩, 실행 공간 없는 안내) |
-| REQ9, REQ11 | 대시보드 plugin 테스트(`connector_root` 검사, 마운트와 env, 둘 이상일 때, 정책 env 와 옛 마운트가 남은 경우, 주인 값 없는 떼기). 배포 뒤 두 번째 사용자의 실제 연결 한 번 |
+| REQ8 | Control Plane 통합 테스트(형식 판정, 일반 ZIP 을 `.docx` 로 올린 거절, 남의 대화, 장수와 크기, 입력 구역), 브라우저 테스트(문서 칩, 실행 공간 없는 안내) |
+| REQ9, REQ11 | 대시보드 plugin 테스트(`connector_root` 검사, 링크가 든 플러그인 디렉터리 거절, 마운트와 env, 둘 이상일 때 정책 값까지 빠지는지, 충돌 없는 운영 profile 의 정책 값 호환, 옛 마운트가 남은 경우, 주인 값 없는 떼기). 묶음 검사의 금지 파일 확인. 배포 뒤 두 번째 사용자의 실제 연결 한 번 |
 | REQ10 | 지금의 작업 폴더 테스트로 충분하다. 배포 뒤 묶음 실행에서 근거 파일이 그 사용자 폴더에만 생기는지 본다 |
 | REQ12 | 화면 단위 테스트(준비 전 비활성, 누르면 사용 사례 글 자리에 넣음), 대시보드 plugin 의 manifest 검사 |
-| REQ13 | `SpecialistAgentCreator` 테스트(409 일 때 셸 없이 만들기, 세 경로가 같은 결과), 화면 테스트(빠진 스킬에 따른 안내, 단추 연결로 돌아온 경우) |
+| REQ13 | `SpecialistAgentCreator` 테스트(409 일 때 셸 없이 만들기, 세 경로가 같은 결과), 화면 테스트(셸이 켜졌는데 `sandbox_env_missing` 인 경우, 셸이 꺼진 경우, 단추 연결로 돌아온 경우) |
 
 사람 계정이 필요한 확인은 GitHub 연결(REQ6)과 두 번째 사용자의 연결부터 시작 단추까지(REQ9, REQ12, REQ13)다. 묶음으로는 연결과 화면 단추를 지나지 못한다.
 
@@ -154,9 +173,9 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 | 문서 | 고칠 것 | PR |
 | --- | --- | --- |
-| [`attachment.md`](../attachment.md) | 「대화 문서 첨부」 절, 받는 형식, 입력 구역, 화면 | PR2 |
+| [`attachment.md`](../attachment.md) | 「대화 문서 첨부」 절, 받는 형식, 입력 구역, 화면, 맡길 때 저장하는 원문 첨부 | PR2 |
 | [`connector.md`](../connector.md) | 「커리어 플러그인 이전 설계」 의 근거와 운영 값, 오류 코드 표의 `CAREER_CONFIG`, 「연결 뒤 전문 에이전트에 붙이기」 의 셸 안내와 시작 단추 | PR1, PR4, PR5 |
-| [`agent-team.md`](../agent-team.md) | 「전문 에이전트 만들기」 의 셸 켜기와 빠진 스킬 안내, 「비서에서 뗀 서비스 맡기기」 의 원문 넘기기 문장 | PR1, PR4 |
+| [`agent-team.md`](../agent-team.md) | 「전문 에이전트 만들기」 의 셸 켜기와 빠진 스킬 안내, 「비서에서 뗀 서비스 맡기기」 의 `with_user_message` | PR2, PR4 |
 | [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) | `start_use_case` 칸, `agent_skills.sandbox_env` 가 전문 에이전트의 셸을 정한다는 문장, `sandbox_env` 의 `CLAUDE_PLUGIN_ROOT` 를 대시보드가 준다는 문장 | PR3, PR4 |
 | [`hermes/README.md`](../../../hermes/README.md) | 「셸 실행 공간」 표의 `connector_root`, 대시보드 env 표의 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` | PR3 |
 | [`backend/docs/data-schema.md`](../../../backend/docs/data-schema.md) | 「chat_attachment」 의 `content_type` 값 | PR2 |
@@ -173,14 +192,14 @@ LinkedIn·원티드 반영은 [profile-browser-sync 설계](../profile-browser-s
 
 | PR | 범위 | 요구 |
 | --- | --- | --- |
-| PR1 | 커리어 근거 방식. `career-evidence` 스킬, 실행기 `workspace` 와 `evidence extract`, git 검사 제거, `sandbox_env` 를 `CLAUDE_PLUGIN_ROOT` 로 줄이기, 판정 기준 정리, 「맡길 수 있는 에이전트」 의 원문 넘기기 문장, 품질 묶음 | REQ1~REQ5, REQ10, REQ11 |
-| PR2 | 대화 문서 첨부(backend, web) | REQ8 |
+| PR1 | 커리어 근거 방식. `career-evidence` 스킬, 실행기 `workspace` 와 `evidence extract`, git 검사 제거, `sandbox_env` 를 `CLAUDE_PLUGIN_ROOT` 로 줄이기, 판정 기준 정리, 품질 묶음 | REQ1~REQ5, REQ10, REQ11 |
+| PR2 | 대화 문서 첨부(backend, web)와 `agent_delegate` 의 `with_user_message` | REQ1 의 원문 넘기기, REQ8 |
 | PR3 | 플러그인 설치본 마운트(대시보드 plugin) | REQ9 |
 | PR4 | `start_use_case` 칸, 카탈로그의 `agent_skills` 해석과 전문 에이전트 셸, 시작 단추와 셸 안내(hermes, backend, web) | REQ12, REQ13 |
 | PR5 | GitHub 프로필 저장소와 공고 직무 필터(커리어 플러그인) | REQ6, REQ7 |
 | PR6 | 정책 env 허용 목록에서 옛 커리어 이름 빼기 | REQ11 |
 
-지금 사용자는 PR1 배포 뒤 대화에서 근거를 새 방식으로 옮긴다(스펙 DECISION26). 두 번째 사용자의 사용(REQ9)은 PR3 과 PR4 가 모두 배포된 뒤 된다.
+지금 사용자는 PR1 배포 뒤 대화에서 근거를 새 방식으로 옮긴다(스펙 DECISION26). 링크와 문서 파일은 PR1 만으로 옮길 수 있고, 붙여 넣은 글을 원문 그대로 받는 길은 PR2 뒤에 열린다. 두 번째 사용자의 사용(REQ9)은 PR3 과 PR4 가 모두 배포된 뒤 된다.
 운영 선행 조건은 두 가지다. PR3 배포를 확인한 뒤 `connector_root` 와 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` 를 넣고, 두 번째 사용자의 전문 에이전트가 셸을 받으려면 `isolate_unlisted` 가 켜져 있어야 한다. 값은 `fos-home-infra` 가 갖는다.
 
 ## 결정
@@ -198,11 +217,13 @@ LinkedIn·원티드 반영은 [profile-browser-sync 설계](../profile-browser-s
 | DECISION2 | `CLAUDE_PLUGIN_ROOT` 가 둘 이상일 때 | 주지 않고 그 스킬을 빼낸다 | 작성자 | 지금은 커리어 하나뿐이다. 플러그인마다 다른 이름을 두면 스킬 본문과 허용 목록을 함께 바꿔야 해 필요해질 때 정한다 |
 | DECISION3 | 문서의 읽을 사본을 만드는 곳 | 커리어 실행기의 `evidence extract` | 작성자 | 실행 공간 이미지에 변환 도구가 있는지 확인할 수 없다. Control Plane 이 변환하면 서비스 밖 기능이 backend 에 쌓인다 |
 | DECISION4 | 문서 형식 판정 | 확장자로 정하고 본문 머리로 확인한다 | 작성자 | 브라우저가 MD 의 형식을 일정하게 보내지 않는다. 확장자만 믿으면 다른 파일이 들어온다 |
-| DECISION5 | 붙여 넣은 원문을 넘기는 법 | `task` 에 그대로, 상한을 넘으면 공유 `/workspace` 파일로 | 작성자 | 같은 사용자의 실행 공간이 `/workspace` 를 함께 쓴다. 새 도구나 저장 장치를 만들지 않는다 |
+| DECISION5 | 붙여 넣은 원문을 넘기는 법 | `agent_delegate` 의 `with_user_message` 로 Control Plane 이 사용자 메시지를 문서 첨부로 저장해 경로를 넘긴다 | 작성자 | 원문이 모델의 출력을 지나지 않는다. 문서 첨부의 저장과 마운트를 그대로 써 새 테이블이 없다. `task` 에 옮겨 적는 안은 상한과 낱말 바뀜을 막지 못해 버렸다 |
 | DECISION6 | 문서의 순번 | 사진과 따로 센다 | 작성자 | 「N번째 사진」 을 가리키는 지금 답과 사용자의 말이 바뀌지 않게 한다 |
 | DECISION7 | 시작 단추의 선언 | 기존 `use_cases` 의 `id` 하나를 `start_use_case` 로 고른다 | 작성자 | 「시작하기」 의 글과 보내는 길이 이미 있다. 새 글 칸을 만들지 않는다 |
 | DECISION8 | 셸 켜기가 409 가 아닌 이유로 실패할 때 | 셸 없이 만들고 빠진 스킬 안내로 알린다 | 작성자 | 연결과 붙이기를 셸 때문에 실패시키지 않는다. 관리자가 도구 화면에서 다시 켤 수 있다 |
 | DECISION9 | PR 나눔 | 여섯 PR | 작성자 | PR 크기 상한과 모듈 경계. 스펙의 세 묶음 순서(PR1 먼저, 나머지는 순서 무관)는 지킨다 |
 | DECISION10 | 셸이 필요한 플러그인의 판정 | 새 칸 없이 `agent_skills.sandbox_env` 로 정한다 | 작성자 | 실행기 스킬이 있다는 선언이 곧 셸이 필요하다는 뜻이다. 기존 `sandbox_required` 와 이름이 겹치는 새 칸을 만들지 않는다 |
-| DECISION11 | 셸 안내의 근거 | 생성 응답이 아니라 바인딩의 빠진 스킬 | 작성자 | 단추 연결의 돌아오기와 다시 연 화면에도 같은 안내가 보인다 |
+| DECISION11 | 셸 안내의 근거 | 셸 경고는 전문 에이전트의 켜진 도구, 기능 제한은 바인딩의 빠진 스킬 | 작성자 | 단추 연결의 돌아오기와 다시 연 화면에도 같은 안내가 보인다. 셸이 켜져도 env 부족으로 스킬이 빠질 수 있다 |
 | DECISION12 | 운영 마운트와 `connector_root` 의 겹침 | 막지 않는다 | 작성자 | 전환 동안 옛 커리어 마운트가 남아도 정책 전체가 거절되지 않게 한다(REQ11) |
+| DECISION13 | `CLAUDE_PLUGIN_ROOT` 충돌 때 정책 값 | 최종 셸 설정에서 뺀다 | 작성자 | 남기면 설치 판정이 이름만 보고 통과해 다른 설치본을 쓴다 |
+| DECISION14 | DOCX 판정 | ZIP 머리와 중앙 디렉터리의 필수 항목 이름 | 작성자 | 일반 ZIP 을 거절하면서 압축을 풀지 않아 큰 압축 파일의 위험이 없다 |

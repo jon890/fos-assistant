@@ -7,7 +7,8 @@
 - **현재 규칙의 원본**: [커리어 근거 설계](../../../docs/features/career-evidence/design.md) 의 「플러그인 설치본 마운트」, [커리어 근거 스펙](../../../docs/features/career-evidence/spec.md) DECISION24, [`hermes/README.md`](../../README.md) 의 「셸 실행 공간」
 - **결정**:
   - 실행 공간 정책에 선택 키 `connector_root`(Docker 호스트에서 본 플러그인 묶음 루트)를, 대시보드에 그 디렉터리의 Hermes 쪽 경로를 둔다. 둘이 있으면 대시보드 plugin 이 `terminal:` 을 만들 때 그 profile 에 붙은 플러그인 가운데 `agent_skills.sandbox_env` 에 `CLAUDE_PLUGIN_ROOT` 를 선언한 것의 설치본을 Hermes 와 같은 경로에 읽기 전용으로 붙이고, `docker_env.CLAUDE_PLUGIN_ROOT` 를 그 경로로 둔다.
-  - 이 값은 운영 정책 `profiles[*].env` 의 같은 이름보다 앞선다. 한 profile 에 선언한 플러그인이 둘 이상이면 주지 않는다.
+  - 이 값은 운영 정책 `profiles[*].env` 의 같은 이름보다 앞선다. 한 profile 에 선언한 플러그인이 둘 이상이면 마운트하지 않고 정책에서 온 같은 이름도 최종 셸 설정에서 뺀다.
+  - 붙이는 것은 묶음 루트 바로 아래의 그 플러그인 디렉터리 하나다. 대시보드가 링크를 따르지 않고 경로를 열어 실제 자리를 확인하고, 그 아래에 링크가 있으면 붙이지 않는다. 묶음 검사가 플러그인 디렉터리에 추적 파일과 `dist/` 밖의 비밀 파일이 없음을 본다. 호스트 쪽 경로가 같은 묶음이라는 것은 `skill_root` 와 같은 운영 계약이다.
   - 붙이기와 떼기가 docker 셸 profile 의 `terminal:` 을 다시 쓰고, 그 뒤에 스킬 설치를 판정한다.
   - 운영 마운트가 `connector_root` 와 겹치는 것은 막지 않는다. 연결 보관 파일과 그 key 파일이 붙을 자리 아래에 있으면 붙이지 않는다.
 - **대체한 부분**: [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) 의 「실행기와 비밀 파일은 운영이 정책으로 붙인 것을 셸이 env 로 찾는다」 가운데 실행기 부분이다. 비밀 파일과 연결 값을 실행 공간에 넣지 않는다는 부분은 그대로다.
