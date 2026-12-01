@@ -1041,7 +1041,7 @@ class ConnectorActionServiceTest {
     @DisplayName("네이버 글 불러오기는 READ 전용 실행에서 막히고 정확한 인자로 매번 승인받으며 상시 허락을 줄 수 없다")
     void naverReadDraftRequiresApprovalBeforeExecutingStoredArguments() throws Exception {
         // 실제 manifest 를 읽어 분류가 되돌아가면 승인 경계 검사도 함께 실패하게 한다.
-        var spec = JSON.readTree(Files.readString(Path.of("../hermes/connectors/naver-blog/assistant.json")))
+        var spec = JSON.readTree(Files.readString(Path.of("../connectors/naver-blog/assistant.json")))
             .path("tools")
             .path("read_draft");
         String risk = spec.path("risk").asText();

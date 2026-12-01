@@ -9,7 +9,7 @@
       "data": "PHN2ZyByb2xlPSJpbWciIHZpZXdCb3g9Ii00IC00IDMyIDMyIiB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIGZpbGw9IiNFQTQzMzUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkdtYWlsPC90aXRsZT48cGF0aCBkPSJNMjQgNS40NTd2MTMuOTA5YzAgLjkwNC0uNzMyIDEuNjM2LTEuNjM2IDEuNjM2aC0zLjgxOVYxMS43M0wxMiAxNi42NGwtNi41NDUtNC45MXY5LjI3M0gxLjYzNkExLjYzNiAxLjYzNiAwIDAgMSAwIDE5LjM2NlY1LjQ1N2MwLTIuMDIzIDIuMzA5LTMuMTc4IDMuOTI3LTEuOTY0TDUuNDU1IDQuNjQgMTIgOS41NDhsNi41NDUtNC45MSAxLjUyOC0xLjE0NUMyMS42OSAyLjI4IDI0IDMuNDM0IDI0IDUuNDU3eiIvPjwvc3ZnPgo="
     },
     "link": "https://mail.google.com/",
-    "readme_url": "https://github.com/jon890/fos-assistant/blob/main/hermes/connectors/gmail/README.md",
+    "readme_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/gmail/README.md",
     "link_kind": "service",
     "fields": [
       {
@@ -332,7 +332,7 @@
       "data": "PHN2ZyByb2xlPSJpbWciIHZpZXdCb3g9Ii00IC00IDMyIDMyIiB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIGZpbGw9IiMwM0M3NUEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPk5hdmVyPC90aXRsZT48cGF0aCBkPSJNMTYuMjczIDEyLjg0NSA3LjM3NiAwSDB2MjRoNy43MjZWMTEuMTU2TDE2LjYyNCAyNEgyNFYwaC03LjcyN3YxMi44NDVaIi8+PC9zdmc+Cg=="
     },
     "link": "https://blog.naver.com/",
-    "readme_url": "https://github.com/jon890/fos-assistant/blob/main/hermes/connectors/naver-blog/README.md",
+    "readme_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/naver-blog/README.md",
     "link_kind": "service",
     "fields": [
       {

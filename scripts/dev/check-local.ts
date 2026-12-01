@@ -294,7 +294,7 @@ function checks(logDir: string, fast: boolean, skipBrowser: boolean, specs: stri
   step("web-install", webInstall);
   if (!skipBrowser) step("playwright", cmd("pnpm", ["--dir", web, "exec", "playwright", "install", "chromium"]));
   step("bun-version", cmd("node", [join(ROOT, "scripts/dev/check-bun-version.ts")]));
-  step("tossinvest-install", cmd("bun", ["install", "--frozen-lockfile", "--cwd", join(ROOT, "hermes/connectors/tossinvest")]));
+  step("tossinvest-install", cmd("bun", ["install", "--frozen-lockfile", "--cwd", join(ROOT, "connectors/tossinvest")]));
   step("backend", cmd("./gradlew", ["test"], join(ROOT, "backend")));
   step("migration-versions", cmd("node", ["scripts/checks/check-migration-versions.mjs"], ROOT));
   step("mysql-migration", script("scripts/checks/check-mysql-migration.ts"));

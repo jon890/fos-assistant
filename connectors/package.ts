@@ -7,6 +7,7 @@ import {
   readdir,
   readFile,
   rm,
+  stat as statTarget,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,9 +15,11 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const BUN_VERSION = "1.3.14";
-// hermes/connectors 밖에 둔 서비스 전용 플러그인의 설치 단위다. 이 파일의 디렉터리 기준 상대 경로이고,
-// Docker 빌드도 저장소와 같은 배치로 복사해 같은 경로로 읽는다.
-export const EXTERNAL_SOURCES = ["../../connectors/career/plugin"];
+// 서비스 전용 모듈 안에 둔 플러그인의 설치 단위다. 이 파일의 디렉터리(connectors/) 기준 상대 경로이고,
+// Docker 빌드도 저장소와 같은 배치로 복사해 같은 경로로 읽는다. 모듈 디렉터리(career/)는 플러그인이 아니다.
+export const EXTERNAL_SOURCES = ["career/plugin"];
+// 묶음 안에서 플러그인을 두는 자리다. 운영 배포가 이 자리를 읽으므로 저장소의 디렉터리를 옮겨도 바꾸지 않는다.
+export const BUNDLE_DIR = "hermes/connectors";
 type Mode = "0644" | "0755";
 type Connector = {
   entry: string;
@@ -30,7 +33,7 @@ type Manifest = {
   connectors: Record<string, Connector>;
 };
 type File = { name: string; mode: Mode };
-// 묶음에 넣을 플러그인 하나다. id 는 assistant.json 의 id 이고 묶음 안 자리 hermes/connectors/<id>/ 를 정한다.
+// 묶음에 넣을 플러그인 하나다. id 는 assistant.json 의 id 이고 묶음 안 자리 BUNDLE_DIR/<id>/ 를 정한다.
 type Source = { dir: string; entry: string };
 type Builder = (outdir: string) => Promise<void>;
 
@@ -125,7 +128,7 @@ async function walk(
 }
 
 // 플러그인 디렉터리 하나의 설치 선언을 읽어 id 와 MCP entry 를 정한다.
-// hermes/connectors 아래 플러그인은 디렉터리 이름, id, MCP 서버 이름이 모두 같아야 한다.
+// connectors/ 바로 아래 플러그인은 디렉터리 이름, id, MCP 서버 이름이 모두 같아야 한다.
 async function source(dir: string, name?: string) {
   const metadata = JSON.parse(
     await readFile(join(dir, "assistant.json"), "utf8"),
@@ -166,11 +169,20 @@ async function connectors(root: string, external: string[]) {
     requireValue(!(id in result), "DUPLICATE_CONNECTOR_ID");
     result[id] = item;
   }
+  // 모듈 안에 플러그인을 둔 서비스 전용 모듈은 바로 아래 플러그인으로 읽지 않는다.
+  const modules = new Set(external.map((relative) => relative.split("/")[0]));
   for (const name of (await readdir(root)).sort()) {
     if (name === ".git") continue;
     const stat = await lstat(join(root, name));
-    requireValue(!stat.isSymbolicLink(), "BUNDLE_SYMLINK");
-    if (!stat.isDirectory()) continue;
+    if (stat.isSymbolicLink()) {
+      // root 의 지침 파일 링크(CLAUDE.md → AGENTS.md)는 플러그인이 아니다. 디렉터리를 가리키는 링크만 막는다.
+      requireValue(
+        !(await statTarget(join(root, name))).isDirectory(),
+        "BUNDLE_SYMLINK",
+      );
+      continue;
+    }
+    if (!stat.isDirectory() || modules.has(name)) continue;
     requireValue(/^[a-z][a-z0-9-]*$/.test(name), "INVALID_CONNECTOR_ID");
     const dir = join(root, name);
     const { id, entry } = await source(dir, name);
@@ -319,7 +331,7 @@ export async function buildPackage(
         const bytes =
           built.get(file.name) ?? (await readFile(join(dir, file.name)));
         const mode = tracked?.get(file.name) ?? file.mode;
-        const destination = join(output, "hermes/connectors", id, file.name);
+        const destination = join(output, BUNDLE_DIR, id, file.name);
         await mkdir(dirname(destination), { recursive: true, mode: 0o755 });
         await writeFile(destination, bytes, { mode: Number.parseInt(mode, 8) });
         await chmod(destination, Number.parseInt(mode, 8));
@@ -386,7 +398,7 @@ export async function verifyPackage(
     const prefix = git(dir, ["rev-parse", "--show-prefix"]).toString().trim();
     for (const name of names) {
       safePath(name);
-      const full = `hermes/connectors/${id}/${name}`;
+      const full = `${BUNDLE_DIR}/${id}/${name}`;
       const bytes = await readFile(join(output, full));
       requireValue(
         /^[a-f0-9]{64}$/.test(connector.files[name]) &&

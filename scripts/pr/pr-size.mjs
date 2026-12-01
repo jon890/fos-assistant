@@ -18,7 +18,7 @@ export function excluded(file) {
 }
 
 // 운영 코드로 셀 경로: 에이전트의 도구 사용을 정하는 커넥터 스킬 문서.
-const PRODUCTION_PATHS = [/^hermes\/connectors\/[^/]+\/skills\/[^/]+\/SKILL\.md$/];
+const PRODUCTION_PATHS = [/^connectors\/[^/]+\/skills\/[^/]+\/SKILL\.md$/];
 
 // 시험과 문서는 규모를 표시하되 운영 코드 상한에는 넣지 않는다.
 export function category(file) {
@@ -99,7 +99,7 @@ export function compare(base, head, cwd) {
 }
 
 function area(file) {
-  const feature = /^(backend\/src\/(?:main|test)\/java\/com\/bifos\/assistant\/[^/]+|web\/src\/(?:app|features)\/[^/]+|hermes\/connectors\/[^/]+)(?=\/)/.exec(file);
+  const feature = /^(backend\/src\/(?:main|test)\/java\/com\/bifos\/assistant\/[^/]+|web\/src\/(?:app|features)\/[^/]+|connectors\/[^/]+)(?=\/)/.exec(file);
   return feature?.[1] || file.split("/")[0];
 }
 

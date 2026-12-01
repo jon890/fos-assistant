@@ -77,7 +77,7 @@ async function consume(
       "python3",
       resolve(
         import.meta.dir,
-        "../../../tests/fixtures/toss-trading-contract.py",
+        "../../../hermes/tests/fixtures/toss-trading-contract.py",
       ),
       root,
       process.execPath,

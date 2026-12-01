@@ -22,7 +22,9 @@ export function lineCount(text) {
 const MODULE_DOC = /^(?:(?:backend|web|hermes)\/)?docs\/[^/]+\.md$/;
 /** 루트 `docs/features/` 의 기능 문서다. */
 const FEATURE_DOC = /^docs\/features\/[^/]+\.md$/;
-const SCAN_DIRS = ["backend/src/main", "web/src", "hermes", "scripts", "docs", "backend/docs", "web/docs"];
+/** connectors/ 바로 아래 범용 플러그인이다. 커리어 모듈은 hermes/connectors 에서 옮기기 전에도 이 검사 밖이었다. */
+const PLUGIN_DIR = /^connectors\/(?!career\/)[^/]+\//;
+const SCAN_DIRS = ["backend/src/main", "web/src", "hermes", "connectors", "scripts", "docs", "backend/docs", "web/docs"];
 
 export function limitFor(file) {
   if (MODULE_DOC.test(file)) return 1000;
@@ -30,11 +32,11 @@ export function limitFor(file) {
   const parts = file.split("/");
   if (parts.some((part) => SKIP_DIRS.has(part)) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file)) return null;
   if (file.startsWith("backend/src/main/") && file.endsWith(".java")) return 500;
-  if (file.startsWith("hermes/") && file.endsWith(".py")) {
+  if ((file.startsWith("hermes/") || PLUGIN_DIR.test(file)) && file.endsWith(".py")) {
     if (/^(test_.*|.*_test)\.py$/.test(parts.at(-1))) return null;
     return 400;
   }
-  if ((file.startsWith("web/src/") || /^hermes\/connectors\/[^/]+\/src\//.test(file)) && /\.tsx?$/.test(file)) return 400;
+  if ((file.startsWith("web/src/") || (PLUGIN_DIR.test(file) && file.split("/")[2] === "src")) && /\.tsx?$/.test(file)) return 400;
   if (file.startsWith("scripts/") && /\.(ts|mjs)$/.test(file)) return 400;
   return null;
 }

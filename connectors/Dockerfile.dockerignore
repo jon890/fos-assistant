@@ -1,9 +1,8 @@
-# 저장소 root 를 build context 로 쓰는 Dockerfile 의 복사 범위다. 묶을 두 자리만 넣는다.
+# 저장소 root 를 build context 로 쓰는 Dockerfile 의 복사 범위다. 묶을 connectors/ 만 넣는다.
 *
-!hermes/connectors
-!connectors/career
+!connectors
 **/node_modules
 # 생성 entry 는 묶음 빌드가 다시 만든다. 다른 dist 파일은 추적할 수 있으므로 넣는다.
-hermes/connectors/*/dist/*-mcp.js
+connectors/*/dist/*-mcp.js
 connectors/career/plugin/dist/career-mcp.js
 connectors/career/plugin/dist/career-local.js

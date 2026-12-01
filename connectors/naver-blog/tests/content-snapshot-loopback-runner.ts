@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 const connector = resolve(import.meta.dir, "..");
-const repo = resolve(connector, "../../..");
+const repo = resolve(connector, "../..");
 const entry = "tests/content-snapshot-loopback-entry.ts";
 
 /** stdout은 JVM과의 JSON protocol만 쓴다. 빌드와 설치 출력은 stderr다. */
@@ -71,7 +71,7 @@ async function main() {
     )
       throw new Error("합성 image 빌드 실패");
     const listing = Bun.spawn(
-      ["git", "ls-files", "-z", "--", "hermes/connectors/naver-blog"],
+      ["git", "ls-files", "-z", "--", "connectors/naver-blog"],
       { cwd: repo, stdout: "pipe" },
     );
     const files = (await new Response(listing.stdout).text())
@@ -142,7 +142,7 @@ async function main() {
         container,
         "sh",
         "-c",
-        "mkdir /work && tar -xf /fixture.tar -C /work && cd /work/hermes/connectors/naver-blog && cp -a /synthetic-deps/node_modules . && exec bun --no-env-file tests/content-snapshot-loopback-entry.ts",
+        "mkdir /work && tar -xf /fixture.tar -C /work && cd /work/connectors/naver-blog && cp -a /synthetic-deps/node_modules . && exec bun --no-env-file tests/content-snapshot-loopback-entry.ts",
       ],
       true,
     );

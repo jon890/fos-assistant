@@ -11,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 
 const connector = resolve(import.meta.dir, "..");
-const root = resolve(connector, "../../..");
+const root = resolve(connector, "../..");
 const args = process.argv.slice(2);
 const tests = args.length ? args : ["./src", "./tests", "./scripts"];
 
@@ -63,7 +63,7 @@ async function main() {
         "ls-files",
         "-z",
         "--",
-        "hermes/connectors/naver-blog",
+        "connectors/naver-blog",
         "hermes/plugins/dashboard-profile-api/connector_schema.py",
       ],
       { cwd: root, stdout: "pipe", stderr: "inherit" },
@@ -114,7 +114,7 @@ async function main() {
         image,
         "sh",
         "-c",
-        'mkdir /work && tar -xf - -C /work && cd /work/hermes/connectors/naver-blog && bun --no-env-file install --frozen-lockfile --network-concurrency=1 && bun --no-env-file run build && exec bun --no-env-file test "$@"',
+        'mkdir /work && tar -xf - -C /work && cd /work/connectors/naver-blog && bun --no-env-file install --frozen-lockfile --network-concurrency=1 && bun --no-env-file run build && exec bun --no-env-file test "$@"',
         "synthetic-test",
         ...tests,
       ],

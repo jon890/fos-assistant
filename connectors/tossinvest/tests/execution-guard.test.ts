@@ -532,7 +532,7 @@ test("운영 SDK·manifest는 주문과 취소만 금융으로 열고 정정은 
       },
     );
     expect(fake.requests).toHaveLength(0);
-    const root = resolve(import.meta.dir, "../../../..");
+    const root = resolve(import.meta.dir, "../../..");
     const dtos = await readFile(
       joinRoot(
         root,

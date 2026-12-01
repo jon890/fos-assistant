@@ -11,7 +11,7 @@ const root = join(import.meta.dir, "..");
 const manifest = JSON.parse(readFileSync(join(root, "assistant.json"), "utf8"));
 const CONNECTOR_SCHEMA = join(
   root,
-  "../../plugins/dashboard-profile-api/connector_schema.py",
+  "../../hermes/plugins/dashboard-profile-api/connector_schema.py",
 );
 
 async function listTools() {

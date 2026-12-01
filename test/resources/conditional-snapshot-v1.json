@@ -1,7 +1,7 @@
 {
   "v": 1,
   "connectorId": "demo-financial",
-  "officialFixture": "hermes/connectors/tossinvest/tests/fixtures/openapi-1.2.24.json",
+  "officialFixture": "connectors/tossinvest/tests/fixtures/openapi-1.2.24.json",
   "reservedScopeNames": [
     "orderId",
     "symbol",

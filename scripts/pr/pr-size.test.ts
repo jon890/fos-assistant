@@ -21,7 +21,7 @@ test("공백, 탭, 개행이 있는 경로와 이름 변경 기록을 읽는다"
 
 test("생성 파일만 제외하고 소스와 직접 관리하는 설정은 센다", () => {
   const generated = [
-    "web/pnpm-lock.yaml", "hermes/connectors/example/bun.lock", "bun.lockb", "package-lock.json",
+    "web/pnpm-lock.yaml", "connectors/example/bun.lock", "bun.lockb", "package-lock.json",
     "web/dist/app.js", "web/.next/server/app.js", "web/build/report.json", "assets/app.bundle.js",
     "test/__snapshots__/a.snap", "web/test/browser/page.spec.ts-snapshots/page.png",
     "backend/config/archunit/store/stored.rules", "backend/config/checkstyle/baseline.xml",
@@ -36,7 +36,7 @@ test("생성 파일만 제외하고 소스와 직접 관리하는 설정은 센�
 });
 
 test("시험과 문서는 별도로 표시하고 운영 코드만 상한에 넣는다", () => {
-  const tests = ["backend/src/test/java/A.java", "web/src/a.test.ts", "web/src/a.spec.tsx", "hermes/tests/a.py", "hermes/connectors/sample/tests/a.ts", "test/e2e/a.ts", "e2e/a.ts"];
+  const tests = ["backend/src/test/java/A.java", "web/src/a.test.ts", "web/src/a.spec.tsx", "hermes/tests/a.py", "connectors/sample/tests/a.ts", "test/e2e/a.ts", "e2e/a.ts"];
   const docs = ["docs/adr/INDEX.md", "AGENTS.md", "hermes/README.md", "docs/contract.json"];
   const production = ["backend/src/main/java/A.java", "web/src/app.ts", "hermes/plugins/a.py", "scripts/check.sh", ".github/workflows/ci.yml", "backend/build.gradle.kts"];
   for (const file of tests) assert.equal(category(file), "tests", file);
@@ -107,9 +107,9 @@ test("공통 조상부터 세므로 base의 새 변경은 포함하지 않고 �
 
 
 test("플러그인 스킬만 문서 분류보다 먼저 운영 코드로 센다", () => {
-  const skill = "hermes/connectors/sample/skills/search/SKILL.md";
+  const skill = "connectors/sample/skills/search/SKILL.md";
   assert.equal(category(skill), "production");
-  for (const file of ["hermes/skills/search/SKILL.md", join("hermes/connectors/sample", "README.md"), "hermes/connectors/sample/skills/search/guide.md"]) {
+  for (const file of ["hermes/skills/search/SKILL.md", join("connectors/sample", "README.md"), "connectors/sample/skills/search/guide.md"]) {
     assert.equal(category(file), "docs", file);
   }
   assert.deepEqual(countChanges(`4\t5\t${skill}\0`), { production: 9, tests: 0, docs: 0, ignored: 0 });

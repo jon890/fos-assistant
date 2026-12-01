@@ -392,6 +392,19 @@ test("실제 빌드 출력이 두 번 다르면 묶음을 남기지 않는다", 
   await expect(lstat(f.output)).rejects.toThrow();
 });
 
+test("root 의 파일 링크는 플러그인으로 읽지 않고 디렉터리 링크는 거절한다", async () => {
+  const f = await fixture();
+  await writeFile(join(f.root, "AGENTS.md"), "# 지침\n");
+  await symlink("AGENTS.md", join(f.root, "CLAUDE.md"));
+  await buildPackage(f.root, f.output, f.commit);
+  await verifyPackage(f.root, f.output, f.commit);
+  await rm(f.output, { recursive: true });
+  await symlink("sample", join(f.root, "linked"));
+  await expect(buildPackage(f.root, f.output, f.commit)).rejects.toThrow(
+    "BUNDLE_SYMLINK",
+  );
+});
+
 test("git mode가 symlink거나 index가 다른 SHA의 목록이면 거절한다", async () => {
   const f = await fixture();
   await buildPackage(f.root, f.output, f.commit);
@@ -403,14 +416,15 @@ test("git mode가 symlink거나 index가 다른 SHA의 목록이면 거절한다
   await expect(verifyPackage(f.root, f.output, f.commit)).rejects.toThrow();
 });
 
-// hermes/connectors 밖에 둔 플러그인이다. 커리어처럼 id, 디렉터리 이름, MCP 서버 이름이 다르고 dist 파일이 둘이다.
+// 서비스 전용 모듈 안에 둔 플러그인이다. 커리어처럼 id, 디렉터리 이름, MCP 서버 이름이 다르고 dist 파일이 둘이다.
+// 모듈 디렉터리 svc/ 는 묶음 root 바로 아래에 있지만 플러그인이 아니다.
 async function externalFixture() {
   const work = await mkdtemp(join(tmpdir(), "connector-package-external-"));
   temporary.push(work);
   const repo = join(work, "repo");
-  const root = join(repo, "hermes/connectors");
+  const root = join(repo, "connectors");
   const plugin = join(repo, "connectors/svc/plugin");
-  const external = ["../../connectors/svc/plugin"];
+  const external = ["svc/plugin"];
   const build = (name: string, source: string) =>
     `await (async () => { const result = await Bun.build({ entrypoints: [new URL("../src/${source}", import.meta.url).pathname], target: "bun", format: "esm", minify: true, outdir, naming: "${name}" }); if (!result.success) throw new Error("BUILD_FAILED"); })();`;
   const files: Record<string, string> = {

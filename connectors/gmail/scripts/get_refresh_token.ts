@@ -224,7 +224,7 @@ if (
 ) {
   if (process.argv.includes("--help") || process.argv.includes("-h")) {
     console.log(
-      "사용법: node hermes/connectors/gmail/scripts/get_refresh_token.ts\nOAuth 클라이언트 ID와 secret을 입력하고 브라우저에서 권한을 허용한다. refresh token만 표준 출력에 쓴다.",
+      "사용법: node connectors/gmail/scripts/get_refresh_token.ts\nOAuth 클라이언트 ID와 secret을 입력하고 브라우저에서 권한을 허용한다. refresh token만 표준 출력에 쓴다.",
     );
   } else {
     let muted = false;

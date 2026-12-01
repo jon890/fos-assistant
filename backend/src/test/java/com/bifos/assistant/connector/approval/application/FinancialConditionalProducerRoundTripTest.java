@@ -420,7 +420,7 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
     @Test
     @DisplayName("운영 assistant.json 은 조건주문 쓰기 도구를 선언하지 않는다")
     void productionManifestDeclaresNoConditionalWrite() throws Exception {
-        JsonNode manifest = JSON.readTree(Files.readString(Path.of("../hermes/connectors/tossinvest/assistant.json")));
+        JsonNode manifest = JSON.readTree(Files.readString(Path.of("../connectors/tossinvest/assistant.json")));
         for (String tool : List.of(CREATE, MODIFY, CANCEL)) {
             assertThat(manifest.path("tools").has(tool)).as(tool).isFalse();
             assertThat(manifest.path("execution_guard").path("operations").has(tool)).as(tool).isFalse();

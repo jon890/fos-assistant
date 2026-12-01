@@ -5,7 +5,7 @@
   "description": "Gmail 의 메일과 라벨, 필터를 읽고 승인한 초안, 메일, 라벨과 필터를 만듭니다.",
   "icon": "icon.svg",
   "link": "https://mail.google.com/",
-  "readme_url": "https://github.com/jon890/fos-assistant/blob/main/hermes/connectors/gmail/README.md",
+  "readme_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/gmail/README.md",
   "fields": [
     {
       "key": "client_id",

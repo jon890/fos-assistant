@@ -29,7 +29,7 @@ useSkippedWaits();
 const entry = resolve(import.meta.dir, "fixtures/conditional-entry.ts");
 const contract = resolve(
   import.meta.dir,
-  "../../../tests/fixtures/toss-conditional-contract.py",
+  "../../../hermes/tests/fixtures/toss-conditional-contract.py",
 );
 
 async function run(command: string[]) {
@@ -258,7 +258,7 @@ test("prepare 결과가 공통 원문 vector 와 같은 UTF-8 원문이다", asy
     await readFile(
       resolve(
         import.meta.dir,
-        "../../../../test/resources/conditional-snapshot-v1.json",
+        "../../../test/resources/conditional-snapshot-v1.json",
       ),
       "utf8",
     ),
