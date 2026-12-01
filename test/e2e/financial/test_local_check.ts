@@ -20,7 +20,7 @@ function fixture() {
   }
   put("scripts/dev/check-local.ts", readFileSync(join(repo, "scripts/dev/check-local.ts"), "utf8"));
   for (const name of inputs) put(name, "baseline");
-  for (const name of ["check-public-safe", "quality", "check-mysql-migration", "check-connectors"]) put(`scripts/checks/${name}.sh`, "#!/bin/bash\nexit 0\n", true);
+  for (const name of ["check-public-safe", "quality", "check-mysql-migration", "check-connectors"]) put(`scripts/checks/${name}.ts`, "process.exit(0);\n");
   function git(...args: string[]) {
     const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);

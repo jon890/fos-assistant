@@ -1,6 +1,16 @@
 #!/usr/bin/env node
 // PR 이 지금 머지할 수 있는지 한 번에 판정한다. 머지 직전에 손으로 반복하던 확인을 대신한다.
-// 입구는 scripts/pr/merge-ready.sh 이고, 사용법과 종료 코드는 그 머리말이 갖는다.
+//
+//   node scripts/pr/merge-ready.mjs <PR 번호>
+//
+// 첫 줄이 판정한 head 의 해시이고, 마지막 줄이 판정이다. 종료 코드가 같이 갈린다.
+//   0   머지 가능
+//   10  대기(도는 중이거나 아직 없는 필수 검사, mergeable 계산 중, 조회 중 head 변경)
+//   11  main 다시 합치기 필요(까닭)
+//   12  막힘(까닭): Draft, 충돌, 필수 검사 실패, 미해결 스레드, 그 밖의 UNSTABLE 과 CLEAN 이 아닌 mergeStateStatus
+//   2   판정 불가: 사용법이 틀렸거나 gh, git 조회가 실패했거나 필수 검사가 0개
+// 경로 목록은 orch 설정(.orch/config.json)의 queue.shared_paths 와 queue.shared_groups 를 읽고, 없으면 DEFAULT_RULES 를 쓴다.
+// gh 가 로그인돼 있어야 하고, 저장소 root 의 어느 워크트리에서 돌려도 된다. 머지는 하지 않는다.
 //
 // 판정 규칙
 //   1. 브랜치 보호의 필수 검사 이름을 읽고 현재 head 의 check run 과 이름으로 대조한다.
@@ -233,7 +243,7 @@ export function collect(pr, run = realRun) {
 export function execute(argv, { collectFacts = collect, log = console.log, error = console.error } = {}) {
   const pr = argv[0];
   if (!pr || !/^\d+$/.test(pr)) {
-    error("사용법: scripts/pr/merge-ready.sh <PR 번호>");
+    error("사용법: node scripts/pr/merge-ready.mjs <PR 번호>");
     return EXIT.LOOKUP;
   }
   let facts;

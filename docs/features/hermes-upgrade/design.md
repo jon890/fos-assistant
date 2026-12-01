@@ -17,7 +17,7 @@
 | REQ9 | PR1 이 ADR-061 과 계약 문서의 Runs 절을, PR2 가 [ADR-20261008 / execute-code-unattended](../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 와 승인 절을, PR3 이 버전 기준 절을 고친다 |
 | REQ10 | 코드 변경 없음. 스펙의 「적용 조건」 을 `fos-home-infra` 가 쓴다 |
 | REQ11 | 코드 변경 없음. 스펙의 「배포 뒤 왕복 확인」 을 코디네이터가 운영에서 본다 |
-| REQ12 | 코드 변경 없음. `check-hermes-contract.sh <tag>` 를 그대로 쓴다 |
+| REQ12 | 코드 변경 없음. `check-hermes-contract.ts <tag>` 를 그대로 쓴다 |
 | REQ13 | 관리 bootstrap 의 내부 경계를 `hermes_scope` 의 scope 상태와 `bind_profile_scope` 로 다시 선언한다. 아래 「PR4」 절 |
 
 ## 책임과 경계
@@ -177,13 +177,13 @@ E2E 의 가짜 Hermes(`test/e2e/fake-hermes`)에 v0.23.2 모양을 켜는 설정
 | REQ3 | `HermesRunEventStream` 과 `HttpHermesRunsClient` 를 함께 쓰는 단위 테스트(스트림의 종료 사건, 보관분 다시 읽기, 보관분 없음). `SteerLedger` 정리는 `pendingSteerKnown=false` 경우를 더한다 |
 | REQ4 | `HermesRunEventStreamTest` 에 v0.23.2 합성 사건 fixture |
 | REQ5, REQ6 | `hermes/tests/test_fos_ctx.py` 와 tool guard 테스트, v0.23.2 소스로 돈 계약 테스트 |
-| REQ7, REQ8 | `check-hermes-contract.sh`(기준 버전)와 `check-hermes-contract.sh v0.23.2` |
+| REQ7, REQ8 | `check-hermes-contract.ts`(기준 버전)와 `check-hermes-contract.ts v0.23.2` |
 | REQ9 | 문서 검사와 리뷰 |
 | REQ11 | 운영 왕복. 코드 테스트로 대신하지 않는다 |
 
 E2E 는 가짜 Hermes 의 v0.23.2 모양으로 재기동 뒤 다음 turn 이 도는 장면 하나를 더한다. 실제 Hermes 와의 차이는 REQ11 이 본다.
 
-사진 원본을 native 이미지로 넘기는 계약(`test_attachment_native_contract.py`)은 처음에 `check-hermes-contract.sh` 밖이었고, v0.23.2 소스에서는 네 곳이 달라 실패했다. 우리 첨부 코드가 깨진 것이 아니라 테스트의 기대가 낡은 것이다. 이미지 변환 함수(`codex_responses_adapter.py` 의 `_tool_output_items` 등)는 두 버전이 타입 표기만 다르고 동작이 같다. 달라진 것은 이렇다.
+사진 원본을 native 이미지로 넘기는 계약(`test_attachment_native_contract.py`)은 처음에 `check-hermes-contract.ts` 밖이었고, v0.23.2 소스에서는 네 곳이 달라 실패했다. 우리 첨부 코드가 깨진 것이 아니라 테스트의 기대가 낡은 것이다. 이미지 변환 함수(`codex_responses_adapter.py` 의 `_tool_output_items` 등)는 두 버전이 타입 표기만 다르고 동작이 같다. 달라진 것은 이렇다.
 
 | 달라진 것 | v0.23.2 | 계열별 기대값 |
 | --- | --- | --- |
@@ -192,7 +192,7 @@ E2E 는 가짜 Hermes 의 v0.23.2 모양으로 재기동 뒤 다음 turn 이 도
 | 실패 판정 `_detect_tool_failure` | 결과 객체의 `status`, `results` 모양도 본다(`shape_failure_error`). 우리 이미지 결과는 실패로 세지 않는다 | `NATIVE_FAILURE_SHAPE` |
 | 도구 사건 필드 | `_call_id` 가 `tool_call_id` 칸을 덧붙인다 | `NATIVE_TOOL_EVENT_FIELDS` 의 셋째 칸 |
 
-그래서 이 테스트도 소스의 버전 계열로 기대값을 고르고(`expected`), `check-hermes-contract.sh` 가 두 버전에서 돌린다.
+그래서 이 테스트도 소스의 버전 계열로 기대값을 고르고(`expected`), `check-hermes-contract.ts` 가 두 버전에서 돌린다.
 
 ## PR4
 
@@ -225,7 +225,7 @@ writer 설치 경계(helper 시그니처와 code, lazy forward, 세 호출부, �
 
 | 대상 | 방법 |
 | --- | --- |
-| 선언한 지점 | `check-hermes-contract.sh` 의 세 본문 없는 묶음을 v0.23.2 소스로 돌린다. v0.21.6 에서는 건너뛰고 0 으로 끝난다 |
+| 선언한 지점 | `check-hermes-contract.ts` 의 세 본문 없는 묶음을 v0.23.2 소스로 돌린다. v0.21.6 에서는 건너뛰고 0 으로 끝난다 |
 | profile 문맥 | 실제 `hermes_scope.py` 와 `agent/runtime_scope.py` 를 실행한다. 복사 문맥과 중첩 묶기에서 profile 마다 home, secret, terminal 정책이 섞이지 않고 빠져나오면 이전 문맥이 돌아오는지, 순서가 어긋난 token reset 이 섞인 상태를 남기지 않는지 본다. secret 파일 읽기와 terminal 정책 만들기는 대역이다 |
 | writer 거절 | 위 resolver 꼴과 실제 writer 로 다른 profile 의 scope, scope 없음, 등록되지 않은 agent 에서 파일이 생기지 않는지 본다 |
 | 반례 | 전역 home 대체, 진입점의 키워드 전용 인자 변경, decorator 추가, 저장소 재대입을 선언이 거절하는지 본다 |

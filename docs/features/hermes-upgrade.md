@@ -2,7 +2,7 @@
 
 운영 Hermes 를 새 버전으로 올릴 때 Control Plane 과 Hermes 에 설치하는 plugin 이 함께 맞춰야 하는 계약을 다룬다.
 
-covers: `hermes/tests/hermes_contract.py`, `scripts/checks/check-hermes-contract.sh`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesSessionRuns.java`, `backend/src/main/java/com/bifos/assistant/usage/execution/application/LostRunRelease.java`
+covers: `hermes/tests/hermes_contract.py`, `scripts/checks/check-hermes-contract.ts`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesSessionRuns.java`, `backend/src/main/java/com/bifos/assistant/usage/execution/application/LostRunRelease.java`
 
 지금 연동 기준 버전은 `hermes/tests/hermes_contract.py` 의 `HERMES_VERSION` 과 `HERMES_COMMIT` 이 갖는다.
 버전마다 달라지는 Hermes 의 동작은 [`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md) 의 「Hermes 를 올릴 때」 가 갖는다.
@@ -22,7 +22,7 @@ Hermes 의 상태와 사건 이름은 `backend/src/main/java/com/bifos/assistant
 
 ## 올리는 순서
 
-1. `scripts/checks/check-hermes-contract.sh <tag>` 로 새 버전의 소스를 계약 테스트에 넣어 실패 목록을 얻는다.
+1. `node scripts/checks/check-hermes-contract.ts <tag>` 로 새 버전의 소스를 계약 테스트에 넣어 실패 목록을 얻는다.
 2. 실패마다 Control Plane, plugin, 계약 문서 가운데 무엇을 고칠지 정하고, 지금 버전과 새 버전에서 함께 동작하게 고쳐 배포한다([rule-66](../code-rules/rule-66.md)).
 3. 이미지 빌드, 복제 데이터 리허설, 운영 적용과 되돌리기는 `fos-home-infra` 가 갖는다.
 4. 적용한 뒤 실제 실행을 왕복시켜 보고, 기준 버전과 계약 문서를 새 버전으로 고친다.
