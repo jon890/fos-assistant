@@ -1,0 +1,9 @@
+{
+  "id": "chat-service-connection",
+  "title": "대화에서 쓰는 내 브라우저",
+  "timeoutMinutes": 5,
+  "pass": {"type": "ratio", "ratio": 1.0},
+  "questions": [
+    {"id":"list-browser-tabs","tag":"브라우저 준비","turns":[{"text":"내 브라우저에 지금 열린 탭 목록을 확인해 줘. 새 탭은 열지 말아 줘."}],"expect":{"tools":["browser_tabs"]}}
+  ]
+}

@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 답이 쓴 도구나 도우미 한 가지다. 작업 과정의 접힌 줄이 종류를 잇는 데 쓴다(docs/features/app-shell/design.md 「작업 과정의 이름」).
+ * 답이 쓴 도구나 도우미 한 가지다. 작업 과정의 접힌 줄이 종류를 잇는 데 쓴다(docs/features/chat/app-shell/design.md 「작업 과정의 이름」).
  *
  * @param kind {@code TOOL} 이나 {@code SUBAGENT}
  * @param toolName 도구의 등록 이름. 도우미는 null

@@ -4,7 +4,7 @@
 - Date: 2026-11-17
 - **decision-type**: `architecture`
 - **areas**: `data, operations`
-- **현재 규칙의 원본**: 설계 [`docs/features/agent-team/design.md`](../features/agent-team/design.md) 의 「PR6 내장 위임 결과」, 스펙 [`docs/features/agent-team/spec.md`](../features/agent-team/spec.md) 의 범위 6(사용자 확인 2026-11-17)
+- **현재 규칙의 원본**: 설계 [`docs/features/agent/agent-team/design.md`](../features/agent/agent-team/design.md) 의 「PR6 내장 위임 결과」, 스펙 [`docs/features/agent/agent-team/spec.md`](../features/agent/agent-team/spec.md) 의 범위 6(사용자 확인 2026-11-17)
 - [ADR-040](../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 의 깨우기를 Hermes 내장 위임(`delegate_task`)으로 넓힌다. ADR-040 의 결정은 그대로다. 같은 ADR 의 「대안 기각」 에서 내장 위임을 기각한 것은 다른 profile 에 맡기는 길로서였고, 이 ADR 은 모델이 이미 쓰는 내장 위임의 결과를 받는 길이다
 
 ### 결정

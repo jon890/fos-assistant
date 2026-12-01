@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures.ts";
 import { openAccountMenu } from "./helpers.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
-// 설정 「알림」 화면의 이 기기 상태와 등록을 본다(docs/features/attention/spec.md 의 REQ1-REQ3, REQ9).
+// 설정 「알림」 화면의 이 기기 상태와 등록을 본다(docs/features/proactive/attention/spec.md 의 REQ1-REQ3, REQ9).
 // 브라우저의 알림 허락과 서비스 워커, 푸시 구독은 init script 로 대역하고 `/api/push/*` 는 route 로 대역한다.
 // 실제 구독은 푸시 서비스에 닿아야 해서 검사 브라우저에서 만들 수 없다.
 

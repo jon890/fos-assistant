@@ -181,7 +181,7 @@ class ChatTurnLifecycle {
         AgentExecution execution = executions.complete(pending.execution(), pending.agent(), result, requested);
         chatRunEvents.append(pending, ExecutionEventType.RUN_COMPLETED, null);
         if (result.sessionLost()) {
-            // 런타임이 앞 세션을 불러오지 못해 새 세션으로 돌았다. 답 앞에 알린다(docs/features/runtime-abstraction/spec.md DECISION21)
+            // 런타임이 앞 세션을 불러오지 못해 새 세션으로 돌았다. 답 앞에 알린다(docs/features/platform/runtime-abstraction/spec.md DECISION21)
             ChatMessage notice = messages.save(
                 ChatMessage.fromSystem(pending.conversation().id(), SESSION_LOST_NOTICE, clock.instant()));
             pending.onEvent()

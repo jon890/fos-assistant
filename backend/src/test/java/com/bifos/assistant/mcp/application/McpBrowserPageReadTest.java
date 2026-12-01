@@ -2,22 +2,31 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -27,7 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 화면 읽기 도구가 읽은 결과의 칸과 실패를 모델에 어떻게 돌려주는지 본다(docs/features/agent-browser/design.md 의 「PR2 페이지 읽기」). */
+/** 화면 읽기 도구가 읽은 결과의 칸과 실패를 모델에 어떻게 돌려주는지 본다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」). */
 class McpBrowserPageReadTest {
 
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
@@ -36,6 +45,9 @@ class McpBrowserPageReadTest {
     private final AgentExecution execution = mock(AgentExecution.class);
     private final McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
     private final BrowserToolSites sites = new BrowserToolSites();
+    private final BrowserStartPolicy startPolicy = mock(BrowserStartPolicy.class);
+    private final UserBrowserService browsers = mock(UserBrowserService.class);
+    private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
     private McpBrowserTabTools tools;
 
 
@@ -43,7 +55,44 @@ class McpBrowserPageReadTest {
     void setUp() {
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
         when(execution.id()).thenReturn(31L);
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites);
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, null, new BrowserToolAccess(startPolicy, browsers, notices));
+    }
+
+
+    @Test
+    @DisplayName("켜도 되는 실행의 탭 목록은 먼저 브라우저를 준비한다")
+    void startsBeforeListing() {
+        when(startPolicy.canStart(execution)).thenReturn(true);
+        when(tabs.list(user.id())).thenReturn(new BrowserTabs(true, List.of()));
+
+        assertThat(text(tools.list(caller))).contains("\"status\":\"ok\"");
+
+        var order = inOrder(browsers, tabs);
+        order.verify(browsers).ensureRunning(user.id());
+        order.verify(tabs).list(user.id());
+    }
+
+
+    @Test
+    @DisplayName("시작을 막은 실행의 꺼진 브라우저는 빈 목록을 돌려준다")
+    void listsWithoutStarting() {
+        when(tabs.list(user.id())).thenReturn(new BrowserTabs(false, List.of()));
+
+        assertThat(text(tools.list(caller))).contains("browser_stopped", "\"tabs\":[]");
+        verify(browsers, never()).ensureRunning(user.id());
+    }
+
+
+    @Test
+    @DisplayName("동시 수가 차면 실패 결과와 대화 안내를 함께 낸다")
+    void reportsCapacity() {
+        when(execution.conversationId()).thenReturn(12L);
+        when(startPolicy.canStart(execution)).thenReturn(true);
+        when(browsers.ensureRunning(user.id())).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
+
+        assertThat(text(tools.list(caller))).contains("browser_capacity");
+        verify(tabs, never()).list(user.id());
+        verify(notices).post(31L, 12L, BrowserRefusalNotices.Reason.BROWSER_CAPACITY);
     }
 
 

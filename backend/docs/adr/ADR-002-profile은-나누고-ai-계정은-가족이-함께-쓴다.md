@@ -3,6 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-09-17
 - 개정: 2026-09-17, OAuth credential 이 profile 로 격리되지 않는 사실을 확인하고 공유를 채택
+- **대체된 부분**: 「AI 계정은 그룹이 함께 쓴다」 에 [ADR-20261201 / personal-subscription](../../../docs/adr/ADR-20261201-personal-subscription.md) 이 개인 구독 범주의 예외를 둔다(아직 구현하지 않았다). 함께 쓰는 것이 기본인 것은 그대로다.
 
 ### 맥락
 

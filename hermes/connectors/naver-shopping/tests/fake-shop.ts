@@ -12,6 +12,7 @@ import {
   EXPRESSIONS,
   FILL_FUNCTIONS,
   GLOBAL_OBJECT,
+  BUY_BOX_DRAWN,
   BUY_VISIBLE,
   LAYER_OPEN,
   LAYER_OPTION_FORM,
@@ -21,6 +22,7 @@ import {
   PAGE_PROBE,
   PRESS_BUY,
   PRESS_BUY_NOW,
+  PRODUCT_LAYOUT,
   PRODUCT_SCREEN_OPTIONS,
   PRODUCT_STATE,
   READY_STATE,
@@ -34,6 +36,17 @@ export const SHEET_URL =
 export type Screen = "blank" | "product" | "layer" | "sheet" | "login";
 
 export type ShopConfig = {
+  /**
+   * 화면 폭에 따라 상품 화면의 모양이 바뀐다(2026-12-01 실측의 꼴). 화면 크기를 걸지 않은 탭은 780px 이다.
+   * 1280px 보다 좁으면 좁은 모양이다. 화면 드롭다운이 없고, 「구매하기」 글이 두 번 읽히고 열 드롭다운도 없다.
+   */
+  responsive?: boolean;
+  /** 상품 화면이 따로 부르는 상품 요청의 응답 본문. 없으면 그 요청이 오지 않는다. */
+  productApi?: unknown;
+  /** 상품 화면이 따로 부르는 혜택 요청의 응답 본문. 없으면 그 요청이 오지 않는다. */
+  benefitsApi?: unknown;
+  /** 다른 상품 번호의 상품 요청 응답도 온다(같은 화면의 추천 상품). 그 본문이다. */
+  otherProductApi?: unknown;
   /** 상품 화면의 상품 칸(`simpleProductForDetailPage`). */
   product?: unknown;
   /** 상품 화면에 그려진 옵션 드롭다운(`PRODUCT_SCREEN_OPTIONS` 의 답). 없으면 그려진 드롭다운이 없다. */
@@ -99,7 +112,23 @@ export type LogLine =
     }
   | { kind: "claim"; body: any };
 
-type Tab = { id: string; screen: Screen; href: string; quantity: number };
+type Tab = {
+  id: string;
+  screen: Screen;
+  href: string;
+  quantity: number;
+  /** 화면 폭. 화면 크기를 건 탭만 바뀐다. */
+  width?: number;
+  height?: number;
+  /** 응답 받기를 켰는가. */
+  network?: boolean;
+};
+
+/** 화면 크기를 걸지 않은 새 탭의 크기(2026-12-01 실측의 폭). */
+const DEFAULT_WIDTH = 780;
+const DEFAULT_HEIGHT = 900;
+/** 넓은 모양이 되는 폭. 실측은 1024px 좁음, 1280px 넓음이다. */
+const WIDE_FROM = 1280;
 
 const TOKEN = "gateway-token-0123456789";
 /** 브라우저 수준 연결의 표시. 탭 id 와 겹치지 않는다. */
@@ -112,6 +141,8 @@ export function startFakeShop(config: ShopConfig = {}) {
   let optionsOpened = false;
   let buyChecks = 0;
   let screenChecks = 0;
+  /** 받은 응답의 본문(요청 id 별). */
+  const bodies = new Map<string, string>();
   /** 묶음마다 고른 칩의 값. */
   const checked: (string | undefined)[] = [];
   /** 실제로 누른 칩의 묶음 차례. */
@@ -261,7 +292,49 @@ export function startFakeShop(config: ShopConfig = {}) {
             tab.screen = "product";
             tab.href = params.url;
           }
-          return reply({ frameId: "f" });
+          reply({ frameId: "f" });
+          if (tab.screen === "product" && tab.network) {
+            const page = new URL(tab.href);
+            const no = /\/products\/([0-9]+)/.exec(page.pathname)?.[1] ?? "0";
+            const base = `https://${page.hostname}/i/v2/channels/CHANNEL`;
+            const responses: [string, unknown][] = [];
+            if (config.otherProductApi !== undefined)
+              responses.push([
+                `${base}/products/9${no}?withWindow=false`,
+                config.otherProductApi,
+              ]);
+            if (config.productApi !== undefined)
+              responses.push([
+                `${base}/products/${no}?withWindow=false`,
+                config.productApi,
+              ]);
+            if (config.benefitsApi !== undefined)
+              responses.push([
+                `${base}/product-benefits/${no}`,
+                config.benefitsApi,
+              ]);
+            for (const [index, [url, body]] of responses.entries()) {
+              const requestId = `REQ${index}`;
+              bodies.set(requestId, JSON.stringify(body));
+              socket.send(
+                JSON.stringify({
+                  method: "Network.responseReceived",
+                  params: {
+                    requestId,
+                    type: "XHR",
+                    response: { url, status: 200 },
+                  },
+                }),
+              );
+              socket.send(
+                JSON.stringify({
+                  method: "Network.loadingFinished",
+                  params: { requestId },
+                }),
+              );
+            }
+          }
+          return;
         }
         if (message.method === "Runtime.callFunctionOn") {
           if (!FILL_FUNCTIONS.has(source)) return fail();
@@ -302,7 +375,25 @@ export function startFakeShop(config: ShopConfig = {}) {
           }
           return reply({ result: { value: out } });
         }
+        if (message.method === "Emulation.setDeviceMetricsOverride") {
+          tab.width = params.width;
+          tab.height = params.height;
+          return reply({});
+        }
+        if (message.method === "Network.enable") {
+          tab.network = true;
+          return reply({});
+        }
+        if (message.method === "Network.getResponseBody") {
+          const body = bodies.get(params.requestId);
+          return body === undefined
+            ? fail()
+            : reply({ body, base64Encoded: false });
+        }
         if (message.method !== "Runtime.evaluate") return reply({});
+        const narrow =
+          config.responsive === true &&
+          (tab.width ?? DEFAULT_WIDTH) < WIDE_FROM;
         if (source === GLOBAL_OBJECT)
           return reply({ result: { type: "object", objectId: "global-1" } });
         if (!EXPRESSIONS.has(source)) return fail();
@@ -319,9 +410,25 @@ export function startFakeShop(config: ShopConfig = {}) {
               : config.product;
           return value(JSON.stringify({ present: true, value: product }));
         }
+        if (source === PRODUCT_LAYOUT)
+          return value(
+            config.responsive === true && tab.screen === "product"
+              ? {
+                  width: tab.width ?? DEFAULT_WIDTH,
+                  height: tab.height ?? DEFAULT_HEIGHT,
+                  layout: config.noBuyButton
+                    ? null
+                    : narrow
+                      ? "narrow"
+                      : "wide",
+                }
+              : null,
+          );
         if (source === PRODUCT_SCREEN_OPTIONS) {
           screenChecks++;
           if (tab.screen !== "product") return value(null);
+          if (narrow)
+            return value(JSON.stringify({ required: [], supplements: [] }));
           if (screenChecks <= (config.screenOptionsAfter ?? 0))
             return value(JSON.stringify({ required: [], supplements: [] }));
           return value(
@@ -331,13 +438,17 @@ export function startFakeShop(config: ShopConfig = {}) {
           );
         }
         if (source === OPEN_OPTION_LISTS) {
-          if (config.noOptionButton) return value(false);
+          if (config.noOptionButton || narrow) return value(false);
           optionsOpened = true;
           return value(tab.screen === "product");
         }
         const buyDrawn = () =>
           !config.noBuyButton && buyChecks > (config.buyButtonAfter ?? -1);
         if (source === BUY_VISIBLE) {
+          buyChecks++;
+          return value(tab.screen === "product" && buyDrawn());
+        }
+        if (source === BUY_BOX_DRAWN) {
           buyChecks++;
           return value(tab.screen === "product" && buyDrawn());
         }

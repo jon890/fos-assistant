@@ -36,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 웹 푸시 기기를 등록하고 해제하고 읽는다(ADR-20261120 / web-push).
  *
- * <p>계약은 {@code docs/features/attention/design.md} 의 「저장」 과 「등록의 순서」 가 갖는다. 목록을 바꾸는 일은 모두
+ * <p>계약은 {@code docs/features/proactive/attention/design.md} 의 「저장」 과 「등록의 순서」 가 갖는다. 목록을 바꾸는 일은 모두
  * {@link PushRegistrationLock} 을 잡은 뒤 새 트랜잭션을 열고, 바꿀 사용자 행을 번호 순으로 잠그고 다시 읽은 뒤 쓴다. 새 트랜잭션이라 커밋이
  * 끝난 바깥 트랜잭션에 붙지 않는다.
  */

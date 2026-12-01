@@ -2,7 +2,7 @@ import { PushSubscribeTimeoutError, withTimeout } from "@/lib/with-timeout";
 import { base64UrlToBytes, sameKey } from "@/lib/push-device";
 
 /**
- * 이 브라우저의 웹 푸시 구독과 푸시 서버 라우트를 다룬다(docs/features/attention/design.md 의 「웹」).
+ * 이 브라우저의 웹 푸시 구독과 푸시 서버 라우트를 다룬다(docs/features/proactive/attention/design.md 의 「웹」).
  *
  * <p>응답을 읽고 실패를 문구로 바꾸는 일은 부르는 쪽이 한다. 판정은 `push-device.ts` 가 한다.
  */
@@ -169,7 +169,7 @@ export function registrationBody(
 }
 
 /**
- * 로그아웃 전에 이 브라우저의 기기를 서버 목록에서 빼고 구독을 끊는다(docs/features/attention/spec.md 의 REQ9).
+ * 로그아웃 전에 이 브라우저의 기기를 서버 목록에서 빼고 구독을 끊는다(docs/features/proactive/attention/spec.md 의 REQ9).
  *
  * <p>`timeoutMs` 안에서만 기다리고 실패해도 던지지 않는다. 로그아웃을 막지 않는다. 구독이 없으면 바로 끝난다.
  */

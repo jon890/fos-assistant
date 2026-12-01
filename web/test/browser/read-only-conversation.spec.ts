@@ -3,7 +3,7 @@ import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { archiveConversation, restorePrimaries, seedConversation } from "./helpers.ts";
 
 /**
- * 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(docs/features/assistant-hub/spec.md 의 REQ5).
+ * 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(docs/features/chat/assistant-hub/spec.md 의 REQ5).
  *
  * <p>그런 대화는 이제 화면으로 만들 수 없다. test-support 대화 만들기가 그 에이전트를 잠시 기본 비서로 두는 동안 한 번 묻고,
  * 기본 비서를 되돌려 지난 대화로 만든다. 검사 사용자의 기본 비서는 공통 fixture 가 둔 「browser」 다.

@@ -36,7 +36,7 @@ afterEach(() => {
   forgetLeftTabs();
 });
 
-const TAB = { pollMs: 1, optionWaitMs: 30 };
+const TAB = { pollMs: 1, optionWaitMs: 30, apiWaitMs: 30 };
 
 const PLAIN_ARGS = {
   checkout: 1,
@@ -272,6 +272,21 @@ test("알 수 없는 예외는 예외 종류 이름만 남기고 메시지를 �
     ["unknown", "typeerror"],
   ]);
   expect(written.join("")).not.toContain("합성");
+});
+
+test("구매 단추 대기 실패에 화면 모양과 크기를 남긴다", async () => {
+  await fill({ product: PLAIN_PRODUCT, responsive: true, noBuyButton: true });
+  const entry = written
+    .flatMap((chunk) => chunk.split("\n"))
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).naver_shopping_diagnostic)
+    .find((line) => line?.stage === "buy_ready.failed");
+  expect(entry).toEqual({
+    tool: "fill_checkout",
+    stage: "buy_ready.failed",
+    code: "naver_shopping_checkout_failed",
+    missing: ["layout_unknown", "viewport_780x900"],
+  });
 });
 
 test("진단 줄에 주소, ticket, 화면 글이 섞이지 않는다", async () => {

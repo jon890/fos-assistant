@@ -19,7 +19,7 @@ const pretendard = localFont({
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
   const name = appName();
-  // iOS 가 홈 화면 앱을 주소창 없이 연다(docs/features/attention/spec.md 의 REQ4).
+  // iOS 가 홈 화면 앱을 주소창 없이 연다(docs/features/proactive/attention/spec.md 의 REQ4).
   return {
     title: name,
     description: "함께 쓰는 AI 비서",

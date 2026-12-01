@@ -48,7 +48,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 기억 정비 루프의 제안 모드를 확인한다(ADR-20261015 / memory-maintenance). 후보와 근거만 사건으로 남고 기억과 연결은 바뀌지 않는다.
- * 계약은 {@code docs/features/memory.md} 의 「정비 루프」 가 갖는다.
+ * 계약은 {@code docs/features/memory/memory/README.md} 의 「정비 루프」 가 갖는다.
  */
 @BackendIntegrationTest
 class MemoryMaintenanceTest {

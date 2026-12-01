@@ -46,7 +46,7 @@ function usePrimaryCode(enabled: boolean): Primary {
 
 /**
  * 연결 화면 맨 위의 안내다. 고르는 화면 없이 저절로 붙인 전문 에이전트를 알리고, 만들지 못했거나 전문 에이전트가 없으면 만드는 길을 둔다
- * (docs/features/connector.md 의 「연결 뒤 전문 에이전트에 붙이기」).
+ * (docs/features/connectors/connector/README.md 의 「연결 뒤 전문 에이전트에 붙이기」).
  */
 export function ConnectorConnectedNotice({
   connectorId,

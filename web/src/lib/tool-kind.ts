@@ -1,5 +1,5 @@
 /**
- * 작업 과정의 접힌 줄에 잇는 「쓴 것의 종류」 다(docs/features/app-shell/spec.md REQ13, REQ14).
+ * 작업 과정의 접힌 줄에 잇는 「쓴 것의 종류」 다(docs/features/chat/app-shell/spec.md REQ13, REQ14).
  *
  * <p>지금 문장 표(`tool-label.ts`)의 도구를 사람 말 종류로 묶는다. 플러그인 도구는 서비스 이름이 종류다.
  * 이 파일은 `tool-label.ts` 밖의 모듈을 부르지 않는다. 단위 테스트가 `node --test` 로 직접 불러서다.
@@ -117,6 +117,7 @@ const KINDS: Record<
       "browser_tab_close",
       "browser_tab_open",
       "browser_page_act",
+      "browser_page_click",
     ],
   },
   computer: { name: "화면 조작", tools: ["computer_use"] },

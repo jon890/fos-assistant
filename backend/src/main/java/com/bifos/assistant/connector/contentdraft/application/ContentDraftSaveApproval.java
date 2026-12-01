@@ -61,7 +61,7 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>선택과 catalog 준비는 트랜잭션 밖에서, 현재 권한 검사와 jobId 예약은 coordinator 한 번 안에서 끝낸다. 예약을 커밋한 뒤에만
  * worker 시작을 최대 한 번 보낸다. 시작 응답을 잃으면 다시 보내지 않고 UNKNOWN 으로 둔다. 계약은
- * {@code docs/features/content-draft.md} 의 「승인과 jobId 예약」 이 갖는다.
+ * {@code docs/features/chat/content-draft/README.md} 의 「승인과 jobId 예약」 이 갖는다.
  */
 @Slf4j
 @Component

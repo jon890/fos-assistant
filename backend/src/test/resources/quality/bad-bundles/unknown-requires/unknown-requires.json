@@ -1,0 +1,9 @@
+{
+  "id": "unknown-requires",
+  "title": "모르는 조건",
+  "timeoutMinutes": 5,
+  "pass": {"type": "ratio", "ratio": 1},
+  "questions": [
+    {"id":"q","tag":"정기 작업","requires":{"declaration":"briefing"},"turns":[{"text":"리뷰해 줘"}],"expect":{"includes":["리뷰"]}}
+  ]
+}

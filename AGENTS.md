@@ -9,15 +9,15 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | --- | --- |
 | [`docs/prd.md`](docs/prd.md) | 제품의 목적과 범위, 범위 밖, 아직 만들지 않은 것 |
 | [`docs/code-architecture.md`](docs/code-architecture.md) | 모듈의 경계, 사용자와 profile, 에이전트, 대화의 층, 비밀값을 두는 곳 |
-| [`docs/features/`](docs/features/) | 기능마다 요구와 화면, Control Plane, Hermes 를 가로지르는 흐름 |
+| [`docs/features/`](docs/features/README.md) | 영역별 기능 목록과 진행 상태, 기능마다 요구와 화면, Control Plane, Hermes 를 가로지르는 흐름 |
 | [`docs/adr/INDEX.md`](docs/adr/INDEX.md) | 되돌리기 어려운 결정과 그 근거 |
 | [`docs/code-rules/INDEX.md`](docs/code-rules/INDEX.md) | 코드 규칙의 고정 번호, 까닭과 예외, 연결한 검사 |
 | [`backend/AGENTS.md`](backend/AGENTS.md) | Control Plane 을 고칠 때 |
 | [`web/AGENTS.md`](web/AGENTS.md) | 화면을 고칠 때 |
 | [`hermes/AGENTS.md`](hermes/AGENTS.md) | Hermes 에 설치하는 plugin 과 profile 틀, 플러그인 선언을 고칠 때 |
 
-새 주제는 새 파일 대신 `docs/features/` 기능 파일의 절로 더한다. 새 기능은 기능 폴더 `docs/features/<id>/` 에 스펙, 설계, 계획을 둔다.
-기능 파일, 스펙, 설계가 각각 무엇을 갖는지는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md)가, 어느 파일을 어디에 두는지와 예외는 [ADR-20261009 / feature-docs](docs/adr/ADR-20261009-feature-docs.md)와 [ADR-20261009 / docs-per-module](docs/adr/ADR-20261009-docs-per-module.md)가 갖는다. `test/repo/doc-files.test.ts`가 지킨다.
+새 주제는 새 파일 대신 기능 README 의 절로 더한다. 기능 하나는 영역 폴더 아래 기능 폴더 `docs/features/<영역>/<id>/` 하나이고, 지금 동작은 `README.md`, 스펙은 `spec.md`, 설계는 `design.md`, 계획은 `tasks/<계획>/` 에 둔다. README 맨 위 `상태:` 줄이 진행 상태이고 영역 목록은 `node scripts/docs/move-features.ts` 가 만든다.
+기능 README, 스펙, 설계가 각각 무엇을 갖는지는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md)가, 영역과 기능 폴더의 자리는 [ADR-20261201 / feature-areas](docs/adr/ADR-20261201-feature-areas.md)가, 그 밖의 문서 자리와 예외는 [ADR-20261009 / feature-docs](docs/adr/ADR-20261009-feature-docs.md)와 [ADR-20261009 / docs-per-module](docs/adr/ADR-20261009-docs-per-module.md)가 갖는다. `test/repo/doc-files.test.ts`가 지킨다.
 
 ## 용어
 
@@ -108,7 +108,7 @@ key 값 자체를 적지 않는 것은 당연하고, **그것이 어디 있고 �
 
 | 단계 | 하는 일 | 끝난 조건 |
 | --- | --- | --- |
-| 계획 | 범위와 검증 기준을 정해 `docs/` 와 계획서 자리(`tasks/` 나 `docs/features/<id>/tasks/`)에 남긴다 | 구현자가 이 대화 없이 읽고 실행할 수 있다 |
+| 계획 | 범위와 검증 기준을 정해 `docs/` 와 계획서 자리(`tasks/` 나 `docs/features/<영역>/<id>/tasks/`)에 남긴다 | 구현자가 이 대화 없이 읽고 실행할 수 있다 |
 | 구현 | 워크트리 하나에서 브랜치 하나로 만들고 PR 로 머지한다 | 「머지는 PR 로 한다」 의 순서로 PR 이 머지됐다 |
 | 정리 | 그 작업이 만든 것을 모두 지운다 | 저장소 밖 도구 `orch`(fos-skills 플러그인의 orch 스킬)의 정리가 끝났고, 위임한 세션을 끝냈다 |
 
@@ -132,9 +132,9 @@ orch cleanup sweep --repo "$(pwd)" --apply
 이미 바뀐 설계를 그대로 읽는다.
 오래 남을 것은 지우기 전에 `docs/` 나 ADR 로 옮긴다.
 
-새 기능의 계획서는 그 기능 폴더 `docs/features/<id>/tasks/<계획>/` 에 둔다.
+새 기능의 계획서는 그 기능 폴더 `docs/features/<영역>/<id>/tasks/<계획>/` 에 둔다.
 기능에 속하지 않는 정리 작업과 이미 있는 계획은 최상위 `tasks/` 를 쓴다.
-두 자리는 구현 문서만 담고 지우는 규칙도 같다. 기능 아래 계획은 `tasks/<계획>/` 폴더만 지우고 `spec.md` 와 `design.md` 는 남긴다.
+두 자리는 구현 문서만 담고 지우는 규칙도 같다. 기능 아래 계획은 `tasks/<계획>/` 폴더만 지우고 `README.md`, `spec.md`, `design.md` 는 남긴다.
 
 조사를 phase 로 만들지 않는다.
 조사 절차를 phase 에 적으면 구현 문서에 홈서버 접근 명령이 섞이고,
@@ -178,12 +178,12 @@ PR CI 는 느린 검사(브라우저 shard 와 E2E)를 기본으로 건너뛰고
 `규모:예외` 라벨은 사람이나 코디네이터만 붙인다. 구현 워커는 스스로 붙이지 않는다.
 
 PR 은 처음부터 Ready 로 연다(`--draft` 를 쓰지 않는다). main 에 로컬에서 바로 머지하지 않는다.
-기능 루프의 spec 과 technical-design PR(`docs/features/<id>/spec.md`, `design.md`)은 결정을 다 닫았으면 사용자의 재승인을 기다리지 않고 구현 없이 머지한다(사용자 결정 2026-11-26). 근거는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 의 개정 줄이 갖는다.
-**그 밖에는 계획서만으로 PR 을 열지 않는다.** 계획서(`tasks/`, `docs/features/<id>/tasks/`)와 그 밖의 ADR, 설계 문서는 구현과 한 브랜치에서 끝낸 뒤 한 PR 로 올린다.
+기능 루프의 spec 과 technical-design PR(`docs/features/<영역>/<id>/spec.md`, `design.md`)은 결정을 다 닫았으면 사용자의 재승인을 기다리지 않고 구현 없이 머지한다(사용자 결정 2026-11-26). 근거는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 의 개정 줄이 갖는다.
+**그 밖에는 계획서만으로 PR 을 열지 않는다.** 계획서(`tasks/`, `docs/features/<영역>/<id>/tasks/`)와 그 밖의 ADR, 설계 문서는 구현과 한 브랜치에서 끝낸 뒤 한 PR 로 올린다.
 한 PR 이 너무 커지면 구현을 단계별 PR 로 나누되, 각 PR 이 그 단계의 계획과 구현을 함께 담는다.
 
 Ready 로 열면 PR CI 가 돌고, 검증을 기다리지 않고 Codex 리뷰가 함께 시작된다. CI 가 통과하면 아래 검증을 받는다. main 은 충돌이 났거나 머지 큐·코디네이터가 요청할 때만 합친다. 머지 직전 최신화는 큐가 한다. 별도 리뷰 에이전트는 띄우지 않는다.
-독립 verify(대화를 모르는 하위 에이전트)는 기능 루프를 쓴 PR(확인받은 스펙이 있는 PR)과 위험 라벨이 하나라도 붙은 PR 만 받는다. 작성자는 PR 을 열기 전에 변경 파일을 `node scripts/pr/pr-risk-labels.ts` 에 인자나 표준 입력으로 넘겨 나온 위험 라벨을 붙인다. 위험 라벨은 머지 규칙을 바꾸지 않는다. 근거와 버린 대안은 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 의 4절이 갖는다(사용자 결정 2026-11-02, 2026-11-03, 2026-11-30). 독립 verify 를 받는 PR 은 본문 맨 위에 `머지 보류: 독립 verify 대기` 줄을 넣고 연다. 머지 큐와 자동 머지는 이 줄이 있으면 머지하지 않는다. 이 줄이 있으면 필수 검사 `merge-hold`(`scripts/pr/merge-hold.mjs`)가 실패해 GitHub 버튼으로도 머지되지 않는다. verify 를 통과하면 작성자가 그 줄을 지운다. 그 밖의 PR 은 구현한 세션이 verify 절차(인수 조건 대조, 검사 재실행, diff 읽기)를 스스로 하고 PR 본문에 「같은 세션 검증」 이라고 적는다.
+독립 verify(대화를 모르는 하위 에이전트)는 기능 루프를 쓴 PR(확인받은 스펙이 있는 PR)과 위험 라벨이 하나라도 붙은 PR 만 받는다. 작성자는 PR 을 열기 전에 변경 파일을 `node scripts/pr/pr-risk-labels.ts` 에 인자나 표준 입력으로 넘겨 나온 위험 라벨을 붙인다. 라벨은 그 영역을 건드렸다는 표시가 아니라 계약이나 권한처럼 되돌리기 어려운 것이 바뀔 수 있다는 표시라서, 경로 규칙은 그런 파일만 잡는다(예: `위험:Hermes연동` 은 Control Plane 과 Hermes 사이의 계약 파일만 본다). 위험 라벨은 머지 규칙을 바꾸지 않는다. 근거와 버린 대안은 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 의 4절이 갖는다(사용자 결정 2026-11-02, 2026-11-03, 2026-11-30). 독립 verify 를 받는 PR 은 본문 맨 위에 `머지 보류: 독립 verify 대기` 줄을 넣고 연다. 머지 큐와 자동 머지는 이 줄이 있으면 머지하지 않는다. 이 줄이 있으면 워크플로가 필수 검사 `merge-hold`를 보고하지 않아 GitHub에서 대기로 표시되고 머지 버튼이 잠긴다. verify 를 통과하면 작성자가 그 줄을 지운다. 그 밖의 PR 은 구현한 세션이 verify 절차(인수 조건 대조, 검사 재실행, diff 읽기)를 스스로 하고 PR 본문에 「같은 세션 검증」 이라고 적는다.
 인수 조건이 없는 PR(저장소 규칙만 바꾸는 PR 등)은 사람이나 코디네이터가 머지 전에 diff 를 읽는다.
 Codex 는 스스로 리뷰를 시작하지 않는다. Ready 로 열면 상주 루프가 곧 `@codex review` 를 요청하고 Codex 가 CI 와 함께 리뷰한다. 루프 밖에서 연 PR 은 작성자가 그 댓글을 한 번 단다. 리뷰 반영 뒤에는 다시 부르지 않는다. 순서와 근거는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 가 갖는다.
 **리뷰는 등급과 상관없이 모든 지적에 답하고 한 번 반영한다.** 고친 뒤 `/review` 로 리뷰를 다시 돌리지 않는다.
@@ -271,4 +271,4 @@ Codex 배지를 달지 못하는 리뷰어는 지적 첫 줄을 등급 표시로
 
 묶음 문항으로 할 수 없는 확인만 사람 계정으로 실제 실행을 한 번 왕복시켜 보고, 그 까닭을 PR 본문에 적는다.
 사람이 직접 계정을 연결해야 하는 플러그인, 실제 브라우저나 기기에서만 보이는 동작이 여기에 든다. Hermes 와 주고받는 것을 바꿨는데 묶음 문항이 그 길을 타지 않을 때도 같다.
-묶음 파일 형식과 판정은 [`docs/features/agent-quality/design.md`](docs/features/agent-quality/design.md) 의 「묶음 파일」 과 「판정」 이 갖는다.
+묶음 파일 형식과 판정은 [`docs/features/admin/agent-quality/design.md`](docs/features/admin/agent-quality/design.md) 의 「묶음 파일」 과 「판정」 이 갖는다.

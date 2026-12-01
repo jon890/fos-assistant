@@ -35,7 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 새 대화는 늘 요청자의 기본 비서와 시작한다(docs/features/assistant-hub/spec.md 의 REQ4).
+ * 새 대화는 늘 요청자의 기본 비서와 시작한다(docs/features/chat/assistant-hub/spec.md 의 REQ4).
  *
  * <p>기본 비서는 요청자의 기본 profile 을 가리키는 에이전트다. 테스트 사용자 {@code dad@example.com} 의 기본 profile 은
  * {@code dad} 다.

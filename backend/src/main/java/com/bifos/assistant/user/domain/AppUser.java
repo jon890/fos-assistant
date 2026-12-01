@@ -48,6 +48,10 @@ public class AppUser extends AuditedEntity {
     @Accessors(fluent = true)
     private String modelDefaultTier;
 
+    /** 비서의 브라우저 사용을 끈 시각이다. 전용 갱신으로만 바꾼다. */
+    @Column(name = "browser_agent_off_at", insertable = false, updatable = false)
+    private Instant browserAgentOffAt;
+
     // 금융 주문 상한이다(ADR-20261015 / financial-user-limits). 컬럼의 뜻은 data-schema.md 의 「app_user」 가 갖는다.
     // 일반 저장이 먼저 읽어 둔 옛 값으로 덮지 않도록 넣기와 고치기에서 빼고, 읽기와 쓰기는 FinancialOrderLimitRepository 의 전용 쿼리로만 한다.
     // 그래서 getter 를 두지 않는다. 엔티티의 값은 상한을 바꾼 뒤에도 옛 값일 수 있다.
@@ -81,7 +85,7 @@ public class AppUser extends AuditedEntity {
     private Boolean artifactAutoVault;
 
     /**
-     * 평가 전용 사용자인가(docs/features/agent-quality/design.md 의 「평가 전용 사용자」). 참이면 로그인하지 않고 일반 화면과 집계에서
+     * 평가 전용 사용자인가(docs/features/admin/agent-quality/design.md 의 「평가 전용 사용자」). 참이면 로그인하지 않고 일반 화면과 집계에서
      * 빠진다. 먼저 읽어 둔 사용자를 저장해도 덮지 않도록 넣기와 고치기에서 빼고 {@code AppUserRepository.markEvaluation} 으로만 바꾼다.
      */
     @Getter

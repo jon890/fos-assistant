@@ -56,7 +56,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * 에이전트의 예약 작업 도구가 요청자의 작업을 만들고 고치고 멈추고, 지우기는 승인 카드 뒤에서만 하는지 실제 DB 로 본다(스펙
- * service-concepts REQ7-REQ10, REQ17, REQ18). 계약은 {@code docs/features/service-concepts/design.md} 의 「PR2 예약 작업 도구」 다.
+ * service-concepts REQ7-REQ10, REQ17, REQ18). 계약은 {@code docs/features/agent/service-concepts/design.md} 의 「PR2 예약 작업 도구」 다.
  */
 @BackendIntegrationTest
 class TaskAgentRequestsTest {

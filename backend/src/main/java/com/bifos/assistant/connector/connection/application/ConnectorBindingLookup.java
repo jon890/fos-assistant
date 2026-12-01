@@ -1,14 +1,22 @@
 package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorConnectionRef;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import java.time.Instant;
 import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 에이전트에 붙은 연결을 바인딩 행으로만 읽는다(ADR-083).
@@ -16,6 +24,9 @@ import org.springframework.stereotype.Service;
  * <p>서버 이름은 붙일 때 바인딩 행에 적어 둔 것을 쓰고 카탈로그를 부르지 않는다. 대화와 도구 저장이 turn 마다 대시보드를
  * 기다리지 않고, 운영자가 카탈로그에서 커넥터를 빼도 그 profile 에 설치된 서버 이름을 잃지 않는다. 바인딩 서비스와 다른
  * bean 으로 둔다. 이 조회를 쓰는 {@code agent} 의 서비스를 바인딩 서비스가 거꾸로 부르지 않게 하기 위해서다.
+ *
+ * <p>플러그인이 선언한 정기 작업(ADR-20261130 / plugin-routines)이 연결과 바인딩을 읽는 곳도 여기다. 위층의 {@code task} 가 연결 저장소를
+ * 직접 읽지 않게 읽기만 연다.
  */
 @Service
 @RequiredArgsConstructor
@@ -27,6 +38,7 @@ public class ConnectorBindingLookup implements AgentConnectorBindings {
     private static final int KEPT_CHARS = 55;
 
     private final ConnectorBindingRepository bindings;
+    private final ConnectorConnectionRepository connections;
 
 
     @Override
@@ -49,6 +61,44 @@ public class ConnectorBindingLookup implements AgentConnectorBindings {
         return Collections.unmodifiableSortedSet(new TreeSet<>(connectorServers(agentId).stream()
             .map(ConnectorBindingLookup::toolPrefix)
             .toList()));
+    }
+
+
+    /** 그 상태인 연결 모두다. 매일 돌기가 쓴다. */
+    @Transactional(readOnly = true)
+    public List<ConnectorConnectionRef> withStatus(ConnectionStatus status) {
+        return connections.findByStatus(status).stream()
+            .map(connection -> new ConnectorConnectionRef(connection.userId(), connection.connectorId()))
+            .toList();
+    }
+
+
+    /** 그 사용자의 그 플러그인 연결이 {@code READY} 인가. */
+    @Transactional(readOnly = true)
+    public boolean ready(Long userId, String connectorId) {
+        return connections.findByUserIdAndConnectorId(userId, connectorId)
+            .filter(connection -> connection.status() == ConnectionStatus.READY)
+            .isPresent();
+    }
+
+
+    /** 그 연결이 {@code READY} 일 때 그 연결이 {@code READY} 바인딩으로 붙은 에이전트 번호다. 연결이 준비되지 않았으면 비어 있다. */
+    @Transactional(readOnly = true)
+    public List<Long> readyBoundAgentIds(Long userId, String connectorId) {
+        return connections.findByUserIdAndConnectorId(userId, connectorId)
+            .filter(connection -> connection.status() == ConnectionStatus.READY)
+            .map(connection -> bindings.findByConnectionId(connection.id()).stream()
+                .filter(binding -> binding.status() == BindingStatus.READY)
+                .map(binding -> binding.agent().id())
+                .toList())
+            .orElse(List.of());
+    }
+
+
+    /** 그 연결의 칸 값이 바뀌어 저장된 마지막 시각이다. 연결이 없거나 모르면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<Instant> settingsChangedAt(Long userId, String connectorId) {
+        return connections.findByUserIdAndConnectorId(userId, connectorId).map(connection -> connection.settingsChangedAt());
     }
 
 

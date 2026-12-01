@@ -654,6 +654,32 @@ class ChatServiceTest {
 
 
     @Test
+    @DisplayName("중계 도구 tool_call 의 완료 줄에 plugin 기록이 본 실제 도구 이름이 남고, 다른 도구 줄에는 남지 않는다")
+    void laterToolTraceRecordsCalledToolOfBridge() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        hermesStreams(
+            new HermesRunEvent("tool.started", null, "tool_call", null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, "call_bridge_1"),
+            new HermesRunEvent("tool.completed", null, "tool_call", null, 300L, false, null, null, null, null, null, null,
+                null, null, null, null, null, "call_bridge_1"),
+            new HermesRunEvent("tool.started", null, "terminal", null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, "call_plain_1"),
+            new HermesRunEvent("tool.completed", null, "terminal", null, 300L, false, null, null, null, null, null, null,
+                null, null, null, null, null, "call_plain_1"),
+            new HermesRunEvent("run.completed", null, null, null, null, null));
+
+        ChatTurn turn = chat.send(dad, null, "메일 읽어 줘", "dad");
+        toolTraces.receive(turn.executionId(), "call_bridge_1", new ToolTrace("mcp__mail__read_message", 300L, null, null));
+        toolTraces.receive(turn.executionId(), "call_plain_1", new ToolTrace("terminal", 300L, null, null));
+
+        List<ExecutionEvent> rows = eventsOf(turn.executionId());
+        assertThat(rows.get(2).calledToolName()).isEqualTo("mcp__mail__read_message");
+        assertThat(rows.get(4).calledToolName()).isNull();
+    }
+
+
+    @Test
     @DisplayName("한 번에 받는 경로도 붙은 커넥터 서버의 도구 사건을 실행 기록에 남기되 첫 조각 시각은 비운다")
     void sendRecordsBoundConnectorToolEventsWithoutFirstDelta() {
         CurrentUser dad = member("dad@example.com", "dad");

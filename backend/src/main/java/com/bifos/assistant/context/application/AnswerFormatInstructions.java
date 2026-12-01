@@ -4,7 +4,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 모든 실행의 공통 지시문에 넣는 「답변 형식」 절이다. 답 모양 규칙의 기준은 {@code docs/features/answer-quality/spec.md} 의 REQ16 이고, 판단을 묻는 질문의 답 구조는 DECISION32, 계획을 세우는 답의 틀은 DECISION38 과 DECISION42, 마감이 있는 주제와 뉴스 답의 끝은 DECISION39, 무엇이 바뀌었는지 묻는 답은 DECISION41, 조건이 빠진 질문은 DECISION43 이다.
+ * 모든 실행의 공통 지시문에 넣는 「답변 형식」 절이다. 답 모양 규칙의 기준은 {@code docs/features/chat/answer-quality/spec.md} 의 REQ16 이고, 판단을 묻는 질문의 답 구조는 DECISION32, 계획을 세우는 답의 틀은 DECISION38 과 DECISION42, 마감이 있는 주제와 뉴스 답의 끝은 DECISION39, 무엇이 바뀌었는지 묻는 답은 DECISION41, 조건이 빠진 질문은 DECISION43 이다.
  *
  * <p>글은 실행마다 같아야 한다. 사용자나 시각에 따라 바뀌는 값을 넣으면 프롬프트 캐시와 {@code instructions_hash} 가 깨진다.
  */

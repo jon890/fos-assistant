@@ -5,7 +5,7 @@
  * **결제 단추를 누르는 코드 경로가 없다.** 주문서 탭에서는 준비 상태, 화면 분류, 최종 금액 읽기만 부른다.
  * 「바로구매」(또는 층이 확인되기 전의 「구매하기」)를 보낸 뒤의 실패는 오류가 아니라 `{status: "UNKNOWN", tab}` 이다.
  * 선언된 오류로 돌려주면 주문서가 열렸을 수 있는 승인도 `FAILED` 로 끝나 열린 탭을 확인하는 카드가 뜨지 않는다.
- * 단계마다 진단 줄을 남긴다(design.md 「채우기 진단」). 단계 이름과 오류 이름만 싣고 주소, 화면 글, ticket 은 싣지 않는다.
+ * 단계마다 진단 줄을 남긴다(design.md 「채우기 진단」). 단계와 오류 이름을 남기고, 구매 단추 대기 실패에는 화면 모양과 크기도 남긴다.
  */
 import manifest from "../assistant.json";
 import { readResume, verifyApproval, type Authority } from "./approval.ts";
@@ -34,6 +34,7 @@ import {
   isOrderSheet,
   readSheet,
 } from "./fill-sheet.ts";
+import { layoutWords } from "./product-read.ts";
 import { browserUrl, hasLoginCookies, type Env } from "./session.ts";
 import {
   attachPage,
@@ -104,6 +105,7 @@ class FillTrace {
     outcome: "failed" | "unknown" | "done",
     error?: unknown,
     reason?: string,
+    reasons: string[] = [],
   ) {
     if (this.ended) return;
     this.ended = true;
@@ -111,7 +113,7 @@ class FillTrace {
     logDiagnostic(
       CHECKOUT_TOOL,
       stage,
-      [],
+      reasons,
       error === undefined ? reason : diagnosticCode(error),
     );
   }
@@ -158,7 +160,8 @@ export async function fillCheckout(
       cdpUrl,
       input.url,
       (page) => fillOnPage(cdpUrl, page, input, claim, deps, trace),
-      resume ? { ...deps.tab, tab: resume.tab } : deps.tab,
+      // 「구매하기」 뒤 층과 주문서는 넓은 화면에서 재지 않았다. 채우기 탭은 화면 크기를 걸지 않고 지금 동작을 지킨다.
+      { ...deps.tab, ...(resume ? { tab: resume.tab } : {}), wide: false },
     );
   } catch (error) {
     trace.end("failed", error);
@@ -209,7 +212,11 @@ async function fillOnPage(
     await claim();
   } catch (error) {
     // `workInTab` 이 시간 초과나 화면 넘기기로 코드를 바꾸기 전에 원래 이름을 남긴다.
-    trace.end("failed", error);
+    const reasons =
+      trace.stage === "buy_ready"
+        ? await layoutWords(page).catch(() => [])
+        : [];
+    trace.end("failed", error, undefined, reasons);
     throw error;
   }
 
