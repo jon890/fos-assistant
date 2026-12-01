@@ -164,17 +164,27 @@ class UseCaseControllerTest {
 
 
     @Test
-    @DisplayName("기본 비서에만 붙은 배포 전 연결의 사례는 아래에 있다(design DECISION12)")
-    void primaryOnlyConnectionIsConnectable() {
+    @DisplayName("기본 비서에만 지금 쓸 수 있게 붙은 연결의 사례는 위에 있고, 반영 중이거나 끊기면 아래에 있다(spec DECISION48)")
+    void primaryOnlyReadyConnectionIsAvailable() {
         CurrentUser owner = member();
         Agent primary = primaries.make(owner, plainAgent(owner, "비서"));
         connectionService.register(owner, MAIL, VALUES);
         bindingService.bind(owner, primary.code(), MAIL);
 
-        UseCaseBoard board = useCases.board(owner);
+        assertThat(connectorsOf(useCases.board(owner).available())).isEmpty();
 
-        assertThat(connectorsOf(board.available())).isEmpty();
-        assertThat(connectorsOf(board.connectable())).contains(MAIL, SHOP);
+        markBindingsReady(primary);
+        UseCaseBoard board = useCases.board(owner);
+        assertThat(connectorsOf(board.available())).containsExactly(MAIL);
+        assertThat(connectorsOf(board.connectable())).containsOnly(SHOP);
+
+        jdbc.update("UPDATE agent_connector_binding SET restart_required = TRUE WHERE agent_id = ?", primary.id());
+        assertThat(connectorsOf(useCases.board(owner).available())).isEmpty();
+
+        markBindingsReady(primary);
+        jdbc.update("UPDATE connector_connection SET status = 'PENDING' WHERE user_id = ?", owner.id());
+        assertThat(connectorsOf(useCases.board(owner).available())).isEmpty();
+        assertThat(connectorsOf(useCases.board(owner).connectable())).contains(MAIL);
     }
 
 
