@@ -213,9 +213,11 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
             return;
         }
         Instant now = clock.instant();
-        Optional<Task> existing = tasks.findByConnectorTask(userId, connectorId, declared.id());
+        // 사람의 지움과 고침은 작업 줄만 잠그므로, 다시 켤 줄도 작업 줄 잠금으로 읽어야 그 변경을 오래된 값으로 덮어쓰지 않는다.
+        Optional<Task> existing = tasks.findByConnectorTaskForUpdate(userId, connectorId, declared.id());
         if (existing.isPresent()) {
-            if (resume) {
+            // 이 알림 뒤에 해제가 먼저 끝났으면 늦게 온 준비 알림이 다시 켜지 않는다. 잠금 뒤에 읽어야 해제의 멈추기와 순서가 맞는다.
+            if (resume && connections.ready(userId, connectorId)) {
                 existing.get().resumeForConnector(nextOf(existing.get(), now));
             }
             return;
@@ -261,10 +263,18 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
     }
 
 
+    /**
+     * 작업 줄을 잠근 뒤 연결이 아직 준비되지 않았을 때만 멈춘다. 해제 목록을 읽은 돌기나 늦게 온 해제 알림이 그 사이 다시 연결한 연결의 작업을
+     * 멈추지 않게 한다. 다시 연결의 켜기도 같은 줄을 잠그므로, 이 확인 뒤에 준비된 연결은 이 멈춤이 커밋된 뒤 다시 켠다.
+     */
     private void pauseAll(Long userId, String connectorId) {
         transactions.executeWithoutResult(status -> {
             Instant now = clock.instant();
-            tasks.findByConnectorForUpdate(userId, connectorId).forEach(task -> task.pauseForConnector(now));
+            List<Task> found = tasks.findByConnectorForUpdate(userId, connectorId);
+            if (found.isEmpty() || connections.ready(userId, connectorId)) {
+                return;
+            }
+            found.forEach(task -> task.pauseForConnector(now));
         });
     }
 

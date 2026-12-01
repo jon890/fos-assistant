@@ -115,6 +115,14 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
         @Param("ownerUserId") Long ownerUserId, @Param("connectorId") String connectorId, @Param("taskKey") String taskKey);
 
 
+    /** 위와 같은 한 줄을 잠그고 읽는다. 다시 연결이 켜기 전에 사람의 지움과 고침이 먼저 커밋되면 그 값을 본다(rule-68). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Task t where t.ownerUserId = :ownerUserId and t.connectorOrigin.connectorId = :connectorId"
+        + " and t.connectorOrigin.taskKey = :taskKey")
+    Optional<Task> findByConnectorTaskForUpdate(
+        @Param("ownerUserId") Long ownerUserId, @Param("connectorId") String connectorId, @Param("taskKey") String taskKey);
+
+
     /** 그 사용자가 그 플러그인 선언으로 만든 작업을 번호 순으로 잠그고 읽는다. 연결 해제가 멈춘다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Task t where t.ownerUserId = :ownerUserId and t.connectorOrigin.connectorId = :connectorId order by t.id")

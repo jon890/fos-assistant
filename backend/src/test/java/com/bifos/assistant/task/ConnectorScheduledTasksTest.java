@@ -1,6 +1,7 @@
 package com.bifos.assistant.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -43,12 +44,14 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 플러그인이 선언한 정기 작업이 연결의 수명을 따라 만들어지고 멈추고 다시 켜지는지 본다(docs/features/proactive/spending-review/design.md 의
@@ -96,6 +99,9 @@ class ConnectorScheduledTasksTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    TransactionTemplate transactions;
+
     private CurrentUser owner;
 
 
@@ -140,15 +146,15 @@ class ConnectorScheduledTasksTest {
     @Test
     @DisplayName("해제하면 멈추고 다시 연결하면 지금 뒤 다음 시각으로 켜진다. 멈춘 동안의 말일은 놓친 발화로 세지 않는다")
     void disconnectPausesAndReconnectResumes() {
-        scheduled.ready(owner, BOOK);
+        readyNow(owner);
 
-        scheduled.disconnected(owner, BOOK);
+        disconnectNow(owner);
         Task paused = connectorTasks().getFirst();
         assertThat(paused.state()).isEqualTo(TaskState.PAUSED);
         assertThat(paused.connectorOrigin().pausedAt()).isEqualTo(NOW);
 
         clock.set(Instant.parse("2027-01-05T00:00:00Z"));
-        scheduled.ready(owner, BOOK);
+        readyNow(owner);
         Task resumed = connectorTasks().getFirst();
         assertThat(resumed.state()).isEqualTo(TaskState.ACTIVE);
         assertThat(resumed.connectorOrigin().pausedAt()).isNull();
@@ -163,12 +169,12 @@ class ConnectorScheduledTasksTest {
         UUID id = connectorTasks().getFirst().publicId();
 
         taskService.pause(owner, id);
-        scheduled.disconnected(owner, BOOK);
-        scheduled.ready(owner, BOOK);
+        disconnectNow(owner);
+        readyNow(owner);
         assertThat(connectorTasks().getFirst().state()).isEqualTo(TaskState.PAUSED);
 
         taskService.archive(owner, id);
-        scheduled.ready(owner, BOOK);
+        readyNow(owner);
         assertThat(connectorTasks()).singleElement().extracting(Task::state).isEqualTo(TaskState.ARCHIVED);
     }
 
@@ -176,14 +182,14 @@ class ConnectorScheduledTasksTest {
     @Test
     @DisplayName("연결이 멈춘 작업을 사람이 다시 켜면 연결이 멈춘 표시가 지워져, 그 뒤의 해제와 다시 연결을 따른다")
     void humanResumeClearsConnectorPause() {
-        scheduled.ready(owner, BOOK);
-        scheduled.disconnected(owner, BOOK);
+        readyNow(owner);
+        disconnectNow(owner);
         UUID id = connectorTasks().getFirst().publicId();
 
         taskService.resume(owner, id);
         assertThat(connectorTasks().getFirst().connectorOrigin().pausedAt()).isNull();
         taskService.pause(owner, id);
-        scheduled.ready(owner, BOOK);
+        readyNow(owner);
         assertThat(connectorTasks().getFirst().state()).isEqualTo(TaskState.PAUSED);
     }
 
@@ -212,8 +218,8 @@ class ConnectorScheduledTasksTest {
             .containsExactly(new ScheduledTaskState("month-end-review", "말일 지출 리뷰", ScheduledTaskState.LIMIT_REACHED));
 
         tasks.deleteAll();
-        scheduled.ready(owner, BOOK);
-        scheduled.disconnected(owner, BOOK);
+        readyNow(owner);
+        disconnectNow(owner);
         assertThat(scheduled.of(owner, BOOK)).containsExactly(new ScheduledTaskState("month-end-review", "말일 지출 리뷰", "PAUSED"));
     }
 
@@ -257,13 +263,93 @@ class ConnectorScheduledTasksTest {
     @Test
     @DisplayName("매일 돌기는 연결이 멈춘 작업을 다시 켜지 않는다. 다시 켜는 것은 연결이 준비된 때뿐이다")
     void sweepDoesNotResume() {
+        readyNow(owner);
+        disconnectNow(owner);
+        // 다시 연결했지만 준비 알림이 오지 않았다
         connect(owner, true);
-        scheduled.ready(owner, BOOK);
-        scheduled.disconnected(owner, BOOK);
 
         scheduled.sweep();
 
         assertThat(connectorTasks().getFirst().state()).isEqualTo(TaskState.PAUSED);
+    }
+
+
+    @Test
+    @DisplayName("해제 목록을 읽은 돌기나 늦게 온 해제 알림은, 그 사이 다시 준비된 연결의 작업을 멈추지 않는다")
+    void latePauseKeepsReconnectedTask() {
+        readyNow(owner);
+        disconnectNow(owner);
+        readyNow(owner);
+
+        // 해제 목록을 읽은 뒤 멈추기 전에 다시 연결이 끝난 순서다. 멈추기는 지금 연결 상태를 다시 본다
+        scheduled.disconnected(owner, BOOK);
+
+        assertThat(connectorTasks().getFirst().state()).isEqualTo(TaskState.ACTIVE);
+        assertThat(connectorTasks().getFirst().connectorOrigin().pausedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("늦게 온 준비 알림은, 그 사이 해제된 연결의 멈춘 작업을 다시 켜지 않는다")
+    void lateReadyKeepsDisconnectedTaskPaused() {
+        readyNow(owner);
+        disconnectNow(owner);
+
+        scheduled.ready(owner, BOOK);
+
+        assertThat(connectorTasks().getFirst().state()).isEqualTo(TaskState.PAUSED);
+    }
+
+
+    @Test
+    @DisplayName("다시 연결이 켜는 동안 사람이 그 작업을 지우면 지운 상태가 남는다. 켜기가 작업 줄을 잠그고 다시 읽는다")
+    void reconnectDoesNotOverwriteConcurrentArchive() throws Exception {
+        readyNow(owner);
+        disconnectNow(owner);
+        connect(owner, true);
+        Long id = connectorTasks().getFirst().id();
+        CountDownLatch archived = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+
+        // 사람의 지움이 작업 줄을 잠그고 바꾼 채 커밋을 미룬다. TaskService.archive 와 같은 잠금이다
+        CompletableFuture<Void> human = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            tasks.findByIdForUpdate(id).orElseThrow().archive(clock.instant());
+            tasks.flush();
+            archived.countDown();
+            awaitQuietly(commit);
+        }));
+        assertThat(archived.await(10, TimeUnit.SECONDS)).as("지움이 줄을 잠갔다").isTrue();
+
+        CompletableFuture<Void> reconnect = CompletableFuture.runAsync(() -> scheduled.ready(owner, BOOK));
+        // 다시 연결이 줄을 읽을 틈을 준다. 잠금으로 읽으면 여기서 기다리고, 잠금 없이 읽으면 지우기 전 값을 읽은 뒤 쓰기에서 기다린다
+        assertThatThrownBy(() -> reconnect.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+        commit.countDown();
+        human.get(10, TimeUnit.SECONDS);
+        reconnect.get(10, TimeUnit.SECONDS);
+
+        assertThat(connectorTasks()).singleElement().extracting(Task::state).isEqualTo(TaskState.ARCHIVED);
+    }
+
+
+    private void readyNow(CurrentUser user) {
+        connect(user, true);
+        scheduled.ready(user, BOOK);
+    }
+
+
+    private void disconnectNow(CurrentUser user) {
+        connect(user, false);
+        scheduled.disconnected(user, BOOK);
+    }
+
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
     }
 
 
