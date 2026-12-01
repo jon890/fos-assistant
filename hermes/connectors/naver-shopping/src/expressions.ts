@@ -8,6 +8,7 @@ import { CAPTCHA_SELECTOR } from "./classify.ts";
 import {
   ORDER_HISTORY,
   ORDER_RAW_MAX,
+  PURCHASE_HISTORY,
   ORDER_SHEET,
   PRODUCT_OPTION_BUTTON,
   PRODUCT_STATE_PATH,
@@ -158,11 +159,12 @@ export const CATALOG_STATE = `(() => { const r = ${fragmentScan(
 export const PRODUCT_STATE = `(() => { try { const s = window.__PRELOADED_STATE__; if (!s || typeof s !== "object") return null; const v = ${walk("s", PRODUCT_STATE_PATH)}; return JSON.stringify({ present: true, value: v ?? null }); } catch { return null; } })()`;
 
 /**
- * 결제 내역 화면의 결제 목록에서 항목마다 `ORDER_HISTORY.item` 의 칸만 골라 JSON 배열 글로 준다(2026-11-16 실측).
- * `amounts` 는 후보마다 값을 배열로, 나머지는 후보 가운데 처음 있는 값을 준다. 이름, 주소, 상품명 같은 칸은 꺼내지 않는다.
+ * 결제 내역 화면의 결제 목록에서 항목마다 칸 표 `item` 의 칸만 골라 JSON 배열 글로 주는 식을 만든다(2026-11-16, 2026-12-01 실측).
+ * `amounts` 는 후보마다 값을 배열로, 나머지는 후보 가운데 처음 있는 값을 준다. 칸 표에 없는 칸은 꺼내지 않는다.
  * `__NEXT_DATA__` 가 없거나 `PAYMENT_LIST` 줄이 없거나 `pages` 가 배열이 아니면 `null` 이다. 읽기만 하고 화면을 바꾸지 않는다.
  */
-export const ORDER_HISTORY_STATE = `(() => { try {
+function historyState(item: Record<string, string[][]>) {
+  return `(() => { try {
   const node = document.getElementById("__NEXT_DATA__");
   if (!node) return null;
   const data = JSON.parse(node.textContent ?? "");
@@ -172,7 +174,7 @@ export const ORDER_HISTORY_STATE = `(() => { try {
   const query = queries.find((q) => Array.isArray(q?.queryKey) && q.queryKey[0] === ${JSON.stringify(ORDER_HISTORY.queryName)});
   const pages = query ? at(query, ${JSON.stringify(ORDER_HISTORY.pagesPath)}) : undefined;
   if (!Array.isArray(pages)) return null;
-  const FIELDS = ${JSON.stringify(ORDER_HISTORY.item)};
+  const FIELDS = ${JSON.stringify(item)};
   const first = (item, paths) => { for (const p of paths) { const v = at(item, p); if (v !== undefined && v !== null && v !== "") return v; } return null; };
   const found = [];
   for (const page of pages) {
@@ -185,6 +187,13 @@ export const ORDER_HISTORY_STATE = `(() => { try {
   }
   return JSON.stringify(found);
 } catch { return null; } })()`;
+}
+
+/** 주문 확인의 식. 이름, 주소, 상품명, 판매처 같은 칸은 꺼내지 않는다. */
+export const ORDER_HISTORY_STATE = historyState(ORDER_HISTORY.item);
+
+/** 구매 내역 도구의 식. 상품명과 판매처까지 꺼내고 주문번호, 결제 수단, 받는 사람, 주소는 꺼내지 않는다. */
+export const PURCHASE_HISTORY_STATE = historyState(PURCHASE_HISTORY.item);
 
 /**
  * 상품 화면에 그려진 옵션 드롭다운을 누르지 않고 읽는다(`SCREEN_OPTIONS`, 2026-11-29 실측). 필수 옵션과 추가 옵션을 따로
@@ -305,6 +314,7 @@ export const EXPRESSIONS = new Set([
   CATALOG_STATE,
   PRODUCT_STATE,
   ORDER_HISTORY_STATE,
+  PURCHASE_HISTORY_STATE,
   GLOBAL_OBJECT,
   OPEN_OPTION_LISTS,
   PRODUCT_SCREEN_OPTIONS,

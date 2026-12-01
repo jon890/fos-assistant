@@ -26,6 +26,7 @@ import {
   ORDER_CHECK_TOOL,
   type OrderCheckDeps,
 } from "./order-check.ts";
+import { findPurchases, PURCHASES_TOOL } from "./purchases.ts";
 
 /** 테스트가 바꿔 끼우는 탭 동작. 운영은 기본값이다. */
 export type ServerDeps = ToolDeps & {
@@ -40,7 +41,7 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
   const authority = takeApproval(env);
   const server = new McpServer({
     name: "fos-naver-shopping",
-    version: "1.1.0",
+    version: "1.2.0",
   });
   server.registerTool(
     "check_shopping_login",
@@ -73,6 +74,16 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
     },
     ({ url }) =>
       guard("get_product_detail", () => productDetail(env, url, deps)),
+  );
+  server.registerTool(
+    PURCHASES_TOOL,
+    {
+      description: manifest.tools.find_shopping_purchases.description,
+      inputSchema: { query: z.string().max(QUERY_MAX * 2).optional() },
+      annotations: { readOnlyHint: true },
+    },
+    ({ query }) =>
+      guard(PURCHASES_TOOL, () => findPurchases(env, query, deps)),
   );
   server.registerTool(
     "prepare_checkout",
