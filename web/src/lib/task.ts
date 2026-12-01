@@ -68,9 +68,12 @@ export type TaskRequest = {
 export type ScheduleChoice =
   | { kind: "daily"; time: string }
   | { kind: "weekly"; weekday: number; time: string }
-  | { kind: "monthly"; day: number; time: string }
+  | { kind: "monthly"; day: MonthDay; time: string }
   | { kind: "once"; date: string; time: string }
   | { kind: "cron"; cron: string };
+
+/** 매달의 날이다. `last` 는 그 달의 말일(cron 의 `L`)이다 */
+export type MonthDay = number | "last";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -91,7 +94,12 @@ export function scheduleRequestOf(
     return { type: "ONCE", fireAt: `${choice.date}T${choice.time}`, timeZone };
   }
   const { hour, minute } = splitTime(choice.time);
-  const day = choice.kind === "monthly" ? String(choice.day) : "*";
+  const day =
+    choice.kind !== "monthly"
+      ? "*"
+      : choice.day === "last"
+        ? "L"
+        : String(choice.day);
   const weekday = choice.kind === "weekly" ? String(choice.weekday) : "*";
   return {
     type: "CRON",
@@ -142,6 +150,10 @@ export function choiceOf(schedule: {
       if (weekday === "*" && isWhole(day, 31, 1)) {
         return { kind: "monthly", day: Number(day), time };
       }
+      // 플러그인이 선언한 말일 리뷰 같은 작업이다(docs/features/proactive/spending-review/design.md 의 「화면」)
+      if (weekday === "*" && day === "L") {
+        return { kind: "monthly", day: "last", time };
+      }
     }
   }
   return { kind: "cron", cron };
@@ -160,7 +172,9 @@ export function describeSchedule(schedule: {
     case "weekly":
       return `매주 ${WEEKDAYS[choice.weekday]}요일 ${choice.time}`;
     case "monthly":
-      return `매달 ${choice.day}일 ${choice.time}`;
+      return choice.day === "last"
+        ? `매달 말일 ${choice.time}`
+        : `매달 ${choice.day}일 ${choice.time}`;
     case "once":
       return `한 번, ${choice.date} ${choice.time}`;
     case "cron":

@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.presentation;
 
 import com.bifos.assistant.agent.application.dto.AgentLabel;
+import com.bifos.assistant.connector.approval.application.dto.PreparedActionDisplay;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftActionSummary;
 import com.bifos.assistant.connector.approval.application.dto.ConnectorConversationGrantView;
@@ -60,7 +61,8 @@ public final class ConnectorActionDtos {
         FinancialLimitChangeSummary limitChange,
         AgentLabel requestedBy,
         CheckoutActionSummary checkout,
-        Instant acknowledgedAt) {
+        Instant acknowledgedAt,
+        PreparedActionDisplay display) {
 
         public static ActionView from(ConnectorActionView action) {
             return from(action, null);
@@ -107,7 +109,7 @@ public final class ConnectorActionDtos {
                 limitChange,
                 requestedBy,
                 null,
-                action.acknowledgedAt());
+                action.acknowledgedAt(), null);
         }
 
 
@@ -115,7 +117,14 @@ public final class ConnectorActionDtos {
         public ActionView withCheckout(CheckoutActionSummary summary) {
             return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
                 expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, limitChange,
-                requestedBy, summary, acknowledgedAt);
+                requestedBy, summary, acknowledgedAt, display);
+        }
+
+
+        public ActionView withDisplay(PreparedActionDisplay summary) {
+            return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
+                expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, limitChange,
+                requestedBy, checkout, acknowledgedAt, summary);
         }
     }
 

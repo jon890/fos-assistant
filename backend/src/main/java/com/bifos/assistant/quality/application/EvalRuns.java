@@ -71,12 +71,18 @@ class EvalRuns {
     /**
      * 묶음 결과를 적고 줄을 끝낸다. 고른 묶음이 모두 통과해야 {@code PASSED} 다.
      *
+     * <p>비우기 끝남도 같은 트랜잭션에서 적는다. 따로 적으면 끝난 줄을 읽은 쪽이 비우기 끝남이 적히기 전 상태를 볼 수 있다.
+     *
      * @param stopped 실행기가 도중에 멈췄으면 참. 묶음 결과와 상관없이 {@code FAILED} 다
+     * @param cleaned 모든 문항이 만든 것을 지웠으면 참. 줄에 비우기 끝남을 함께 적는다
      */
     @Transactional
-    public QualityRun finish(Long runId, List<BundleResult> bundles, boolean stopped) {
+    public QualityRun finish(Long runId, List<BundleResult> bundles, boolean stopped, boolean cleaned) {
         QualityRun run = runs.findById(runId).orElseThrow();
         if (!run.running()) {
+            if (cleaned) {
+                run.replaceEval(run.evalResult().markCleaned());
+            }
             return run;
         }
         // 마무리하지 못해 RUNNING 으로 남은 문항은 실패로 닫는다. 끝난 줄에 도는 문항이 남지 않게 한다.
@@ -87,6 +93,9 @@ class EvalRuns {
         // 사람 비교만 남은 답변 품질 묶음은 옛 평가의 종료 코드처럼 통과로 센다.
         boolean passed = !stopped && !bundles.isEmpty() && bundles.stream().allMatch(bundle -> "PASSED".equals(bundle.status())
             || AnswerQualityJudge.PENDING_COMPARE.equals(bundle.status()));
+        if (cleaned) {
+            run.replaceEval(run.evalResult().markCleaned());
+        }
         run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, clock.instant());
         return run;
     }

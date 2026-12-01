@@ -1349,6 +1349,31 @@ test("금융 줄은 계좌 순번과 종목, 방향, 금액과 통화를 보이�
   await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });
 
+test("금융 표시 블록을 연 줄만 승인할 수 있고 상한 칸이나 모두 승인에 들어가지 않는다", async ({ page }) => {
+  const display = {
+    available: true,
+    title: "조건주문 취소",
+    scope: [{ label: "계좌", value: "7" }],
+    rows: [{ label: "목표 수익률 (%)", value: "3.5" }],
+    notices: [{ tone: "warning", text: "취소하면 토스가 이 조건을 더 감시하지 않아요" }],
+  };
+  await openWithMany(page, "금융 표시 블록 검사", [
+    financialAction(0, { toolName: "cancel_conditional_order", financial: null, display }),
+    financialAction(1, { toolName: "cancel_conditional_order", financial: null, display: { available: false } }),
+  ]);
+  const card = page.getByTestId("approval-prepared-display");
+  await expect(card).toContainText("조건주문 취소");
+  await expect(card).toContainText("계좌");
+  await expect(card).toContainText("7");
+  await expect(card).toContainText("3.5");
+  await expect(card).toContainText("더 감시하지 않아요");
+  await expect(page.getByTestId("approval-financial-unavailable")).toHaveCount(1);
+  await expect(page.getByTestId("approval-financial-limits")).toHaveCount(0);
+  await expect(page.getByTestId("approval-approve")).toHaveCount(1);
+  await expect(page.getByTestId("approval-reject")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "모두 승인" })).toHaveCount(0);
+});
+
 test("금융 취소 줄은 주문 번호와 주문 취소를 보인다", async ({ page }) => {
   await openWith(
     page,
