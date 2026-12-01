@@ -1,0 +1,51 @@
+{
+  "name": "server-pages",
+  "description": "대화 기록을 30개 단위 커서로 나눠 받는 서버 조회와 부가 정보, 기억 사용 좁히기",
+  "pr_scope": "새 조회 GET .../messages/page 와 커서, 경계 묶음의 시작 줄, 버전 사슬, 이번 줄로 좁힌 부가 정보 조회, 기억 사용의 executionIds 인자를 완성한다. 옛 GET .../messages 는 같은 응답을 유지한다.",
+  "deferred": [
+    {
+      "what": "웹 PR: 새 조회로 처음 열기, 위로 스크롤 자동 불러오기, 위치 유지, 답장 원문 이동과 빈 구간, 끝부분 합치기, 다시 시도",
+      "why": "스펙 DECISION5 와 설계 DECISION8 이 서버 PR 다음 웹 PR 로 나눴다",
+      "after": "이 서버 PR 의 머지와 배포"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-02",
+  "spec": "docs/features/chat/chat-paging/spec.md",
+  "design": "docs/features/chat/chat-paging/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ5",
+    "REQ7",
+    "REQ9"
+  ],
+  "total_phases": 2,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ5",
+        "REQ9"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ5",
+        "REQ7",
+        "REQ9"
+      ]
+    }
+  ]
+}
