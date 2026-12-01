@@ -5,6 +5,7 @@
 // 다시 돌려도 결과가 같다. 열린 PR 이 main 을 합친 뒤 옛 자리(`docs/features/<id>.md`, `docs/features/<id>/`)에 더한 파일이 있으면 이 스크립트로 옮긴다.
 // 대응표에 없는 id 를 옛 자리에서 만나면 아무것도 옮기지 않고 멈춘다. feature-areas.json 의 features 에 그 id 를 더한 뒤 다시 돌린다.
 // 이미 적용된 Flyway 마이그레이션은 고치지 않는다(주석까지 체크섬에 든다).
+// git 이 옮긴 기능 README 에 옛 파일의 수정을 합쳐 넣어 옛 자리 기준으로 남은 링크도, 옛 자리 기준으로 풀리면 고친다.
 //
 // 사용법: node scripts/docs/move-features.ts [--check]
 //   --check: 아무것도 바꾸지 않고, 옮기거나 고칠 것이 있으면 목록을 보이고 1 로 끝난다.
@@ -65,8 +66,36 @@ export function rewriteTarget(target: string, from: string, to: string): string 
   return `${relative}${hash}`;
 }
 
-/** Markdown 의 인라인 링크와 참조 링크 대상을 고친다. 코드 펜스 안은 그대로 둔다. */
+/** Markdown 링크 대상을 `from` 기준으로 풀어 `to` 기준으로 다시 쓴다. */
 export function rewriteMarkdownLinks(markdown: string, from: string, to: string): string {
+  return mapLinks(markdown, (target) => rewriteTarget(target, from, to));
+}
+
+/**
+ * 기능 폴더 안 파일의 옛 자리다. git 이 옮긴 파일에 옛 파일의 수정을 합쳐 넣으면 그 줄의 링크는 옛 자리 기준으로 남는다.
+ * `docs/features/<영역>/<id>/README.md` 는 `docs/features/<id>.md`, 그 밖의 파일은 `docs/features/<id>/...` 였다.
+ */
+export function oldPathOf(file: string): string | undefined {
+  const match = /^docs\/features\/[^/]+\/([^/]+)\/(.+)$/.exec(file);
+  if (!match) return undefined;
+  return match[2] === "README.md" ? `docs/features/${match[1]}.md` : `docs/features/${match[1]}/${match[2]}`;
+}
+
+/** 지금 자리에서 풀리지 않는 링크가 옛 자리 기준으로는 풀리면 새 자리 기준으로 고친다. */
+export function repairStaleLinks(markdown: string, file: string, exists: (repoPath: string) => boolean): string {
+  const old = oldPathOf(file);
+  if (!old) return markdown;
+  const resolvedFrom = (from: string, target: string) => posix.normalize(posix.join(posix.dirname(from), target.split("#")[0]));
+  return mapLinks(markdown, (target) => {
+    if (target === "" || target.startsWith("#") || target.startsWith("/") || SCHEME.test(target)) return target;
+    if (exists(resolvedFrom(file, target))) return target;
+    const next = rewriteTarget(target, old, file);
+    return next !== target && exists(resolvedFrom(file, next)) ? next : target;
+  });
+}
+
+/** Markdown 의 인라인 링크와 참조 링크 대상마다 `map` 을 부른다. 코드 펜스 안은 그대로 둔다. */
+function mapLinks(markdown: string, map: (target: string) => string): string {
   let fence: string | null = null;
   return markdown
     .split("\n")
@@ -81,11 +110,11 @@ export function rewriteMarkdownLinks(markdown: string, from: string, to: string)
         return line;
       }
       const reference = /^(\s*\[[^\]]+\]:\s*)(\S+)(.*)$/.exec(line);
-      if (reference) return `${reference[1]}${rewriteTarget(reference[2], from, to)}${reference[3]}`;
+      if (reference) return `${reference[1]}${map(reference[2])}${reference[3]}`;
       return line.replace(/(\]\()(<[^>]*>|[^)\s]+)/g, (_, open: string, target: string) => {
         const bracketed = target.startsWith("<");
         const inner = bracketed ? target.slice(1, -1) : target;
-        const next = rewriteTarget(inner, from, to);
+        const next = map(inner);
         return `${open}${bracketed ? `<${next}>` : next}`;
       });
     })
@@ -151,6 +180,8 @@ function main(argv: string[]): number {
     const to = check ? (moves.get(file) ?? file) : file;
     const text = readFileSync(join(REPO_ROOT, file), "utf8");
     let next = file.endsWith(".md") ? rewriteMarkdownLinks(text, from, to) : text;
+    // 옮긴 뒤에만 고친다. --check 는 옮기기 전이라 지금 자리의 파일로 판단할 수 없다.
+    if (!check && file.endsWith(".md")) next = repairStaleLinks(next, to, (repoPath) => existsSync(join(REPO_ROOT, repoPath)));
     next = rewriteRootPaths(next);
     if (next !== text) {
       changes.push(`고침 ${to}`);

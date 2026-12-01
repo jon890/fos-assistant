@@ -17,7 +17,7 @@ covers: `backend/src/main/java/com/bifos/assistant/context/application/ServiceCo
 
 `connector_list` 가 요청자의 플러그인마다 연결 상태, 이 에이전트에 붙은 상태, 연결 화면 링크를 준다. 결과 칸과 링크 규칙은 [설계](design.md) 의 「`connector_list`」 가 갖는다.
 
-바뀔 예정: 「구글 캘린더 연결해 줘」 에 연결 화면 링크를 붙이지 않고 대화에 연결 카드를 띄운다([대화로 하는 서비스 연결 스펙](chat-service-connection/spec.md) REQ1, DECISION2, 사용자 2026-12-01. 구조는 [설계](chat-service-connection/design.md) 의 「PR2 연결 도구」). 아직 구현하지 않았다.
+바뀔 예정: 「구글 캘린더 연결해 줘」 에 연결 화면 링크를 붙이지 않고 대화에 연결 카드를 띄운다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ1, DECISION2, 사용자 2026-12-01. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 「PR2 연결 도구」). 아직 구현하지 않았다.
 
 ## 연결 붙이기
 

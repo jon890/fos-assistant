@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { newPathOf, statusOf } from "./feature-docs.ts";
-import { insertStatus, planMoves, rewriteMarkdownLinks, rewriteRootPaths } from "./move-features.ts";
+import { insertStatus, planMoves, repairStaleLinks, rewriteMarkdownLinks, rewriteRootPaths } from "./move-features.ts";
 
 test("옛 자리는 영역 아래 기능 폴더로 가고 새 자리는 그대로다", () => {
   assert.equal(newPathOf("docs/features/agent-skill.md"), "docs/features/agent/agent-skill/README.md");
@@ -53,4 +53,12 @@ test("상태 줄은 제목 바로 아래에 들어가고 그 값을 읽는다", 
   assert.equal(statusOf(markdown), "스펙만");
   assert.equal(statusOf("# 기능\n\n상태: 다 됨\n"), undefined);
   assert.equal(statusOf("# 기능\n\n설명이다.\n\n상태: 구현됨\n"), undefined);
+});
+
+test("main 에서 합쳐 들어와 옛 자리 기준으로 남은 링크는 풀리는 쪽으로 고친다", () => {
+  const files = new Set(["docs/features/connectors/connector/README.md", "docs/features/chat/chat/spec.md", "docs/features/browser/agent-browser/README.md"]);
+  const exists = (repoPath: string) => files.has(repoPath);
+  const file = "docs/features/browser/agent-browser/README.md";
+  const text = "[연결](connector.md#화면), [스펙](../../chat/chat/spec.md), [없음](nothing.md)";
+  assert.equal(repairStaleLinks(text, file, exists), "[연결](../../connectors/connector/README.md#화면), [스펙](../../chat/chat/spec.md), [없음](nothing.md)");
 });
