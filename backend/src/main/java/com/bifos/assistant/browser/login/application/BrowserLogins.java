@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,6 +50,10 @@ public class BrowserLogins {
     private final SavedLogins savedLogins;
     private final Clock clock;
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
+    /** 카드가 닫힌 넘기기와 닫힌 때다. 닫힌 뒤 늦게 온 요청이 기록을 다시 만들지 못하게 하고, {@link #LIFETIME} 뒤에 뺀다. */
+    private final Map<UUID, Instant> closed = new ConcurrentHashMap<>();
+    /** 닫기를 확인하지 못한 로그인 탭이다. 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
+    private final List<Entry> unclosed = new CopyOnWriteArrayList<>();
 
 
     /** 진행 기록 하나다. {@link #lock} 을 쥔 쪽만 칸을 바꾼다. {@link #toString()} 은 값을 내지 않는다. */
@@ -110,13 +115,15 @@ public class BrowserLogins {
             throw busy();
         }
         try {
-            if (entry.ended) {
+            if (entry.ended || closed.containsKey(key)) {
                 throw closed();
             }
             if (entry.finished || entry.tab == null) {
                 return entry.finished ? state(entry, null) : fresh(userId, stuckTab);
             }
             Judged judged = driver.judge(userId, entry.tab, entry.progress);
+            // 승인을 기다리는 사이 새 비밀번호 화면을 거쳤으면 끝나도 저장하지 않는다
+            entry.newPassword |= judged.form() != null && judged.form().newPassword();
             if (judged.step() == LoginStep.DONE && entry.progress.submitted().isPresent()) {
                 entry.step = LoginStep.DONE;
                 finish(entry);
@@ -146,6 +153,11 @@ public class BrowserLogins {
                 throw busy();
             }
             try {
+                if (closed.containsKey(key)) {
+                    // 카드가 닫힌 뒤 늦게 온 요청이다. 다시 만든 기록을 빼고 새 로그인 탭을 열지 않는다
+                    entries.remove(key, entry);
+                    entry.ended = true;
+                }
                 return submitLocked(entry, userId, stuckTab, values);
             } finally {
                 entry.lock.unlock();
@@ -174,9 +186,12 @@ public class BrowserLogins {
             entry.site = LoginSites.site(entry.tab.loginHost()).orElse(entry.tab.loginHost());
             entry.progress = driver.progress(userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         }
-        values.get("username").ifPresent(value -> entry.username = replace(entry.username, value));
-        values.get("password").ifPresent(value -> entry.password = replace(entry.password, value));
         Judged judged = driver.fill(userId, entry.tab, entry.progress, values);
+        if (judged.submitted()) {
+            // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다
+            values.get("username").ifPresent(value -> entry.username = replace(entry.username, value));
+            values.get("password").ifPresent(value -> entry.password = replace(entry.password, value));
+        }
         entry.progress = judged.progress();
         entry.step = judged.step();
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
@@ -195,6 +210,8 @@ public class BrowserLogins {
      * @param done 사람이 끝냈다고 닫았는가
      */
     public void end(UUID key, boolean done) {
+        // 닫힌 표시를 기록을 빼기 전에 둔다. 그 뒤에 잠금을 잡은 요청은 이 표시를 보고 물러난다
+        closed.put(key, clock.instant());
         Entry entry = entries.remove(key);
         if (entry == null) {
             return;
@@ -223,6 +240,11 @@ public class BrowserLogins {
                 end(key, false);
             }
         });
+        closed.values().removeIf(at -> at.isBefore(cutoff));
+        for (Entry entry : unclosed) {
+            unclosed.remove(entry);
+            close(entry, ALL_FIELDS);
+        }
     }
 
 
@@ -248,14 +270,24 @@ public class BrowserLogins {
     }
 
 
+    /**
+     * 로그인 탭을 닫고 잠금을 놓는다. 탭이 없어진 것을 확인하지 못하면 칸에 값이 남았을 수 있어 잠금과 탭 지키기를 쥔 채 다음 점검에서 다시 닫는다
+     * (설계 「실패와 일관성」 의 로그인 잠금의 만료).
+     */
     private void close(Entry entry, Set<String> clear) {
         if (entry.tab == null) {
             return;
         }
+        boolean gone = false;
         try {
-            driver.close(entry.userId, entry.tab.tab(), clear);
-        } finally {
+            gone = driver.close(entry.userId, entry.tab.tab(), clear);
+        } catch (RuntimeException ex) {
+            log.warn("card login tab close failed kind={}", ex.getClass().getSimpleName());
+        }
+        if (gone) {
             entry.tab.release().close();
+        } else {
+            unclosed.add(entry);
         }
     }
 

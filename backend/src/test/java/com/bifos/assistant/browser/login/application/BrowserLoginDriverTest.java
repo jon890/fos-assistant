@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
@@ -21,6 +22,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -64,6 +66,9 @@ class BrowserLoginDriverTest {
     private final Map<String, List<String>> typed = new ConcurrentHashMap<>();
     private final AtomicInteger origins = new AtomicInteger(1000);
     private BrowserLoginDriver driver;
+    private BrowserAgentTabs agentTabs;
+    /** 글자를 넣을 때 그 탭이 에이전트가 쥔 탭(원격 화면 입력을 버림)이었는가. */
+    private final List<Boolean> heldWhileTyping = new ArrayList<>();
 
 
     /** 탭 하나의 화면이다. 칸은 종류와 값이다. */
@@ -98,7 +103,8 @@ class BrowserLoginDriverTest {
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         when(sites.loginForUser(anyLong())).thenReturn(url -> url.contains("bank.example"));
-        driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, loginHold, sites, new BrowserUsage());
+        agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
+        driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, loginHold, sites, new BrowserUsage(), agentTabs);
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(2));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
@@ -120,6 +126,7 @@ class BrowserLoginDriverTest {
         switch (last.method()) {
             case "Page.navigate" -> pages.put(last.targetId(), copy(pages.get("STUCK"), String.valueOf(last.params().get("url"))));
             case "Input.insertText" -> {
+                heldWhileTyping.add(agentTabs.held(11L, last.targetId()));
                 typed.computeIfAbsent(last.targetId(), id -> new ArrayList<>()).add(String.valueOf(last.params().get("text")));
                 now.values.set(now.focused, String.valueOf(last.params().get("text")));
             }
@@ -212,11 +219,14 @@ class BrowserLoginDriverTest {
         Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
 
         assertThat(judged.step()).isEqualTo(LoginStep.DONE);
+        assertThat(judged.submitted()).isTrue();
+        assertThat(heldWhileTyping).containsOnly(true);
+        assertThat(agentTabs.held(11L, tab.tab())).as("넣은 뒤에는 원격 화면 입력을 다시 받는다").isFalse();
         assertThat(typed).containsOnlyKeys(tab.tab());
         assertThat(typed.get(tab.tab())).containsExactly(USER, SECRET);
         assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals("STUCK")).noneMatch(sent -> sent.method().startsWith("Input."));
 
-        driver.close(OWNER, tab.tab(), Set.of());
+        assertThat(driver.close(OWNER, tab.tab(), Set.of())).isTrue();
         tab.release().close();
         assertThat(loginHold.held(OWNER)).isFalse();
         assertThat(loginHold.guarded(OWNER)).isEmpty();
@@ -315,6 +325,7 @@ class BrowserLoginDriverTest {
             Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
 
             assertThat(typed).as(each.getKey()).isEmpty();
+            assertThat(judged.submitted()).as(each.getKey()).isFalse();
             assertThat(judged.step()).as(each.getKey()).isNotEqualTo(LoginStep.DONE);
         }
         pages.put(tab.tab(), page(LOGIN, "username", "password"));

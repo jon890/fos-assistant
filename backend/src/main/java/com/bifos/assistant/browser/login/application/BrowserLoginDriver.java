@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
@@ -53,6 +54,7 @@ public class BrowserLoginDriver {
     private final BrowserLoginHold loginHold;
     private final BrowserSiteBlocks sites;
     private final BrowserUsage usage;
+    private final BrowserAgentTabs agentTabs;
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
 
@@ -127,13 +129,23 @@ public class BrowserLoginDriver {
 
     /**
      * 로그인 탭의 칸에 값을 넣고 제출한 뒤 단계가 바뀔 때까지 기다린다. 판정한 단계의 카드 칸과 받은 칸이 다르거나, 넣기 직전의 탭이 로그인 호스트의
-     * {@code https} 최상위가 아니거나, 로그인을 막는 사이트면 넣지 않고 지금 판정을 돌려준다. 제출한 문서가 남아 있으면 넣은 칸을 비운다.
+     * {@code https} 최상위가 아니거나, 로그인을 막는 사이트면 넣지 않고 지금 판정을 돌려준다. 제출한 문서가 남아 있으면 넣은 칸을 비운다. 넣고
+     * 결과를 기다리는 동안은 로그인 탭을 에이전트가 쥔 탭으로 두어 원격 화면의 사람 입력을 버린다.
      *
      * @param before 직전 판정에 쓴 진행
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public Judged fill(Long userId, LoginTab tab, LoginForm.Progress before, LoginValues values) {
         requireNotHeld(userId);
+        BrowserUsageHandle held = tabs.running(userId).map(browser -> agentTabs.hold(browser.browser().id(), tab.tab())).orElse(() -> {
+        });
+        try (held) {
+            return fillHeld(userId, tab, before, values);
+        }
+    }
+
+
+    private Judged fillHeld(Long userId, LoginTab tab, LoginForm.Progress before, LoginValues values) {
         return onTab(userId, tab.tab(), connection -> {
             long context = isolatedContext(connection);
             LoginForm form = LoginFormScript.parse(evaluate(connection, context, LoginFormScript.EXPRESSION));
@@ -166,7 +178,7 @@ public class BrowserLoginDriver {
             if (judged.step() != LoginStep.DONE && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
                 clear(connection, after.filled());
             }
-            return judged;
+            return new Judged(judged.step(), judged.form(), judged.progress(), true);
         }).orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, before));
     }
 
@@ -184,11 +196,15 @@ public class BrowserLoginDriver {
     }
 
 
-    /** 로그인 탭의 넣은 칸을 비우고 닫는다. 실패해도 던지지 않는다. 잠금은 부르는 쪽이 {@link LoginTab#release()} 로 놓는다. */
-    public void close(Long userId, String tab, Set<String> clear) {
+    /**
+     * 로그인 탭의 넣은 칸을 비우고 닫는다. 실패해도 던지지 않는다. 잠금은 부르는 쪽이 {@link LoginTab#release()} 로 놓는다.
+     *
+     * @return 탭이 없어진 것을 확인했는가. 브라우저가 꺼졌으면 참이다. 거짓이면 부르는 쪽이 잠금을 쥔 채 다음 점검에서 다시 닫는다
+     */
+    public boolean close(Long userId, String tab, Set<String> clear) {
         Optional<RunningBrowser> running = tabs.running(userId);
         if (running.isEmpty()) {
-            return;
+            return true;
         }
         try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
             if (!clear.isEmpty()) {
@@ -201,6 +217,12 @@ public class BrowserLoginDriver {
                 }
             }
             closeQuietly(running.get(), tab);
+            try {
+                return targets.list(running.get().cdp()).stream().noneMatch(page -> page.id().equals(tab));
+            } catch (RuntimeException ex) {
+                log.warn("login tab close check failed kind={}", ex.getClass().getSimpleName());
+                return false;
+            }
         }
     }
 
