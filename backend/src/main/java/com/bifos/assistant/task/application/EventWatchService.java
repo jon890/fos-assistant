@@ -16,11 +16,10 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.dto.EventWatchBlocker;
 import com.bifos.assistant.task.application.dto.EventWatchView;
 import com.bifos.assistant.task.config.EventWatchProperties;
-import com.bifos.assistant.task.config.TaskProperties;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -52,7 +51,7 @@ public class EventWatchService {
     private final ProactiveCheckReadiness readiness;
     private final HermesConnectorClient hermes;
     private final EventWatchProperties properties;
-    private final TaskProperties taskProperties;
+    private final ServiceTimeProperties serviceTime;
     private final EventWatchNotices notices;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -69,11 +68,12 @@ public class EventWatchService {
      * 사건 감지를 켜거나 끈다. 켜기는 그 에이전트로 대화를 시작할 수 있어야 하고 막는 까닭이 없어야 한다. 끄기는 읽기 권한만 보고 Hermes 를 부르지
      * 않는다. 끄면 상태가 지워지므로 미룬 알림이 있으면 같은 트랜잭션에서 먼저 낸다.
      *
-     * @param timeZone 켤 때 저장할 시간대. 비면 기본 시간대다
+     * @param timeZone 옛 화면이 보내는 시간대. 비었거나 서비스 시간대와 같으면 받는다
      * @throws ApiException {@code CONNECTOR_NOT_FOUND}(그 에이전트에 요청자의 그 연결이 없거나 사건 감지를 선언하지 않았다),
      * {@code PROACTIVE_CHECK_UNAVAILABLE}(막는 까닭이 있다), {@code TASK_SCHEDULE_INVALID}(시간대를 읽지 못했다)
      */
     public EventWatchView update(CurrentUser user, String agentCode, String connectorId, boolean enabled, String timeZone) {
+        TaskSchedule.requireServiceZone(timeZone, serviceTime.zone());
         if (!enabled) {
             Agent agent = agents.requireReadable(user, agentCode);
             transactions.executeWithoutResult(status -> {
@@ -86,13 +86,12 @@ public class EventWatchService {
             return disabledView(user, agent, connectorId);
         }
         Agent agent = agents.requireStartable(user, agentCode);
-        ZoneId zone = timeZone == null || timeZone.isBlank() ? taskProperties.defaultZone() : TaskSchedule.parseZone(timeZone.strip());
         // 켜기 앞의 판정은 Hermes 를 부르므로 트랜잭션 밖에서 한 번 하고, 켠 뒤의 응답은 그 값을 다시 쓴다.
         Function<EventWatchBinding, List<EventWatchBlocker>> checked = memo(binding -> readinessBlockers(agent, binding));
         if (!find(views(user, agent, checked), connectorId).blockers().isEmpty()) {
             throw new ApiException(ErrorCode.PROACTIVE_CHECK_UNAVAILABLE, "event watch cannot be enabled on this agent now");
         }
-        watches.enable(user.id(), agent.id(), connectorId, zone, clock.instant());
+        watches.enable(user.id(), agent.id(), connectorId, clock.instant());
         return find(views(user, agent, checked), connectorId);
     }
 
@@ -107,7 +106,7 @@ public class EventWatchService {
             }
             return new EventWatchView(connectorId, connectorId, "", false, false,
                 List.of(EventWatchBlocker.of(CheckBlockerCode.READINESS_UNKNOWN.name())),
-                taskProperties.defaultZone().getId(), null, null, 0, false, false);
+                serviceTime.zone().getId(), null, null, 0, false, false);
         }
     }
 
@@ -142,7 +141,6 @@ public class EventWatchService {
             blockers.add(EventWatchBlocker.of(EventWatchBlocker.EVENT_WATCH_ELSEWHERE));
         }
         EventWatchState state = binding.enabled() ? EventWatchState.fromJson(binding.state()) : null;
-        ZoneId zone = state == null ? taskProperties.defaultZone() : state.zone();
         return new EventWatchView(
             binding.connectorId(),
             manifest.title(),
@@ -150,7 +148,7 @@ public class EventWatchService {
             binding.enabled(),
             blockers.isEmpty(),
             blockers,
-            zone.getId(),
+            serviceTime.zone().getId(),
             state == null ? null : state.lastCheckedAt(),
             state == null ? null : state.lastResult(),
             state == null ? 0 : state.lastNewCount(),
@@ -161,10 +159,10 @@ public class EventWatchService {
 
     /** 오늘의 사건 실행 수가 상한에 닿았거나, 오늘 마지막 확인이 상한으로 깨우지 않았다. 사용자의 하루 상한에 닿은 날도 보인다. */
     private boolean dailyLimitReached(EventWatchState state, Instant now) {
-        LocalDate today = now.atZone(state.zone()).toLocalDate();
+        LocalDate today = now.atZone(serviceTime.zone()).toLocalDate();
         return state.runsOn(today) >= properties.maxRunsPerDay()
             || (state.lastResult() == EventWatchResult.DAILY_LIMIT && state.lastCheckedAt() != null
-                && state.lastCheckedAt().atZone(state.zone()).toLocalDate().equals(today));
+                && state.lastCheckedAt().atZone(serviceTime.zone()).toLocalDate().equals(today));
     }
 
 

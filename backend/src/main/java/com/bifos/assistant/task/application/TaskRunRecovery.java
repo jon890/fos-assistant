@@ -38,6 +38,7 @@ public class TaskRunRecovery {
     private final ProactiveCheckRepository checks;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final TaskZoneRealigner realigner;
 
     /** 기동 정리가 끝났는가. 끝나기 전에는 발화기가 돌지 않는다. */
     private final AtomicBoolean finished = new AtomicBoolean(false);
@@ -55,7 +56,13 @@ public class TaskRunRecovery {
         } catch (RuntimeException ex) {
             log.error("기동 전에 돌던 예약 작업 발화를 닫지 못했다", ex);
         } finally {
-            finished.set(true);
+            try {
+                realigner.realign(clock.instant());
+            } catch (RuntimeException ex) {
+                log.error("서비스 시간대에 맞출 예약 작업을 읽지 못했다", ex);
+            } finally {
+                finished.set(true);
+            }
         }
     }
 

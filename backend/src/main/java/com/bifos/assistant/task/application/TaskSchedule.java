@@ -2,7 +2,6 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -46,12 +45,10 @@ public final class TaskSchedule {
     }
 
 
-    /** IANA 시간대 이름을 읽는다. 읽지 못하면 {@code TASK_SCHEDULE_INVALID} 다. */
-    public static ZoneId parseZone(String name) {
-        try {
-            return ZoneId.of(name);
-        } catch (DateTimeException e) {
-            throw invalid("this time zone is unknown");
+    /** 배포 전에 열린 화면이 보낸 시간대는 서비스 시간대와 같을 때만 받는다. */
+    static void requireServiceZone(String requested, ZoneId zone) {
+        if (requested != null && !requested.isBlank() && !zone.getId().equals(requested.strip())) {
+            throw invalid("화면을 새로 고친 뒤 다시 저장해 주세요");
         }
     }
 

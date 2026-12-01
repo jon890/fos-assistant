@@ -1,5 +1,7 @@
 package com.bifos.assistant.task;
 
+import com.bifos.assistant.task.application.TaskZoneRealigner;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -19,6 +21,7 @@ import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckSkippedReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskDispatcher;
 import com.bifos.assistant.task.application.TaskFiring;
@@ -69,6 +72,9 @@ class TaskRunRecoveryTest {
 
     @Autowired
     TaskRunRecovery recovery;
+
+    @Autowired
+    TaskZoneRealigner realigner;
 
     @Autowired
     TaskFiring firing;
@@ -160,7 +166,7 @@ class TaskRunRecoveryTest {
         pausedTask.pause();
         tasks.save(pausedTask);
         TaskRun waiting = runs.save(TaskRun.queued(paused.task().id(), paused.ownerId(), SCHEDULED, NOW));
-        TaskRunRecovery fresh = new TaskRunRecovery(runs, tasks, notices, checks, transactions, fixedClock());
+        TaskRunRecovery fresh = new TaskRunRecovery(runs, tasks, notices, checks, transactions, fixedClock(), realigner);
         TaskDispatcher dispatcher = new TaskDispatcher(firing, starter, fresh, fixedClock());
 
         dispatcher.runScheduled();
@@ -184,11 +190,70 @@ class TaskRunRecoveryTest {
 
 
     @Test
+    @DisplayName("기동 전에 옛 반복 발화를 막고 정리할 때 한 번 실행의 순간은 보존한다")
+    void realignsLegacyTasksBeforeFiring() {
+        ZoneId london = ZoneId.of("Europe/London");
+        Task cron = fixture(NotifyPolicy.NEVER).task();
+        cron.reschedule(TriggerType.CRON, "0 7 * * *", null, london, SCHEDULED);
+        tasks.saveAndFlush(cron);
+        Task once = fixture(NotifyPolicy.NEVER).task();
+        Instant onceAt = Instant.parse("2026-12-05T07:00:00Z");
+        once.reschedule(TriggerType.ONCE, null, onceAt, london, onceAt);
+        tasks.saveAndFlush(once);
+
+        firing.fireDue(NOW);
+        assertThat(runsOf(cron)).isEmpty();
+        TaskRunRecovery fresh = new TaskRunRecovery(runs, tasks, notices, checks, transactions, fixedClock(), realigner);
+        fresh.onReady();
+        assertThat(tasks.findIdsOutsideZone(SEOUL.getId())).doesNotContain(cron.id(), once.id());
+        fresh.onReady();
+
+        Task alignedCron = tasks.findById(cron.id()).orElseThrow();
+        assertThat(alignedCron.timeZone()).isEqualTo(SEOUL.getId());
+        assertThat(alignedCron.nextFireAt()).isEqualTo(Instant.parse("2026-11-01T22:00:00Z"));
+        Task alignedOnce = tasks.findById(once.id()).orElseThrow();
+        assertThat(alignedOnce.timeZone()).isEqualTo(SEOUL.getId());
+        assertThat(alignedOnce.fireAt()).isEqualTo(onceAt);
+        assertThat(alignedOnce.nextFireAt()).isEqualTo(onceAt);
+    }
+
+
+    @Test
+    @DisplayName("옛 반복 일정 정리에 실패해도 서울 반복 작업과 한 번 실행은 발화한다")
+    void recoveryFailureOnlyBlocksLegacyCron() {
+        ZoneId london = ZoneId.of("Europe/London");
+        Task legacyCron = fixture(NotifyPolicy.NEVER).task();
+        legacyCron.reschedule(TriggerType.CRON, "0 7 * * *", null, london, SCHEDULED);
+        tasks.saveAndFlush(legacyCron);
+        Task serviceCron = fixture(NotifyPolicy.NEVER).task();
+        serviceCron.reschedule(TriggerType.CRON, "0 9 * * *", null, SEOUL, SCHEDULED);
+        tasks.saveAndFlush(serviceCron);
+        Task once = fixture(NotifyPolicy.NEVER).task();
+        once.reschedule(TriggerType.ONCE, null, SCHEDULED, london, SCHEDULED);
+        tasks.saveAndFlush(once);
+        TaskRepository broken = mock(TaskRepository.class);
+        when(broken.findIdsOutsideZone(SEOUL.getId())).thenReturn(List.of(legacyCron.id(), once.id()));
+        when(broken.findByIdForUpdate(any())).thenThrow(new IllegalStateException("lock failed"));
+        TaskZoneRealigner failing = new TaskZoneRealigner(broken, transactions, new ServiceTimeProperties(SEOUL.getId()));
+
+        TaskRunRecovery fresh = new TaskRunRecovery(runs, tasks, notices, checks, transactions, fixedClock(), failing);
+        fresh.onReady();
+        firing.fireDue(NOW);
+
+        assertThat(fresh.finished()).isTrue();
+        assertThat(tasks.findById(legacyCron.id()).orElseThrow().nextFireAt()).isEqualTo(SCHEDULED);
+        assertThat(runsOf(legacyCron)).isEmpty();
+        assertThat(runsOf(serviceCron)).hasSize(1);
+        assertThat(runsOf(once)).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("정리가 예외로 끝나도 끝난 것으로 적어 발화기가 돈다")
     void marksFinishedEvenWhenRecoveryFails() {
         TaskRunRepository broken = mock(TaskRunRepository.class);
         when(broken.findByStatusOrderByScheduledForAscIdAsc(any())).thenThrow(new IllegalStateException("db down"));
-        TaskRunRecovery failing = new TaskRunRecovery(broken, tasks, notices, checks, transactions, fixedClock());
+        TaskRunRecovery failing = new TaskRunRecovery(broken, tasks, notices, checks, transactions, fixedClock(), realigner);
 
         failing.onReady();
 
