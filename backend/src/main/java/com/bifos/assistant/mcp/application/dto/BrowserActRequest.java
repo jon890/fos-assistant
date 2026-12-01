@@ -19,7 +19,16 @@ public record BrowserActRequest(String tabId, String screen, String title, Strin
     }
 
 
-    /** 단계 하나와 그 요소의 이름이다. */
-    public record Step(PageStep step, String label) {
+    /**
+     * 단계 하나와 그 요소의 이름이다.
+     *
+     * @param checked 켜고 끄는 대상이면 지금 켜졌는지. 모르거나 켜고 끄는 대상이 아니면 {@code null}. 카드 줄에 「켜기」, 「끄기」 로 보인다
+     * @param radio 라디오 단추인가. 눌러도 꺼지지 않으므로 카드 줄은 「고르기」 다
+     */
+    public record Step(PageStep step, String label, Boolean checked, boolean radio) {
+
+        public Step(PageStep step, String label) {
+            this(step, label, null, false);
+        }
     }
 }

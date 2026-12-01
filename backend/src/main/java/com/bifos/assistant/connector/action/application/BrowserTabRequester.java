@@ -1,18 +1,17 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.util.Sha256;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -20,11 +19,11 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 「브라우저 탭 닫기」 와 「브라우저 탭 열기」 승인 카드를 띄운다(docs/features/agent-browser/design.md 의 「PR1 도구」).
+ * 「브라우저 화면 조작」 승인 카드를 띄운다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」).
  *
- * <p>닫기 카드는 탭마다 「제목 · 사이트」 한 줄을 보이고, 닫을 탭은 카드에 보이지 않는 실행 칸에 탭 번호와 주소 지문으로 둔다. 열기 카드는
- * 주소를 그대로 보이고, 그 주소가 카드 가림에 걸리면 사람이 다 보지 못하므로 카드를 띄우지 않는다. 화면 조작 카드(「PR3 화면 묶음 조작」)는
- * 단계마다 요소 이름과 넣을 글을 한 줄씩 보이고, 넣을 글이 가림에 걸리면 같은 까닭으로 띄우지 않는다.
+ * <p>카드는 단계마다 요소 이름과 할 일을 한 줄씩 보인다. 켜고 끄는 대상은 「켜기」, 「끄기」, 고르기는 고를 선택지 이름, 여러 줄 글은 들여 쓴 글
+ * 그대로다(docs/features/profile-browser-sync/design.md 의 「두 번째 PR 문단 나눔과 고르기」). 넣을 글이나 선택지 이름이 카드 가림에 걸리면
+ * 사람이 다 보지 못하므로 카드를 띄우지 않는다. 탭 열기와 닫기는 카드 없이 한다.
  */
 @Component
 @RequiredArgsConstructor
@@ -36,49 +35,24 @@ class BrowserTabRequester implements BrowserTabRequests {
 
 
     @Override
-    public Map<String, Object> requestClose(CurrentUser user, Long originExecutionId, List<CdpTarget> tabs) {
-        Map<String, String> args = new LinkedHashMap<>();
-        args.put("tabs", tabs.stream().map(BrowserTabRequester::line).collect(Collectors.joining("\n")));
-        args.put(ControlPlaneActions.BROWSER_TARGETS, tabs.stream()
-            .map(tab -> tab.id() + ":" + BrowserTabControl.urlHash(tab.url()))
-            .collect(Collectors.joining(",")));
-        String target = tabs.stream().map(CdpTarget::id).sorted().collect(Collectors.joining(","));
-        var request = approvals.request(user, originExecutionId, ControlPlaneActions.BROWSER_TAB_CLOSE, target, args);
-        return answer(request.status(), "「브라우저 탭 닫기」 승인 카드를 띄웠다. 아직 닫지 않았다. 사용자가 카드에서 승인해야 닫힌다.");
-    }
-
-
-    @Override
-    public Map<String, Object> requestOpen(CurrentUser user, Long originExecutionId, String url) {
-        Map<String, String> args = new LinkedHashMap<>();
-        args.put("url", url);
-        if (ToolDetailRedactor.hidesArguments(JSON.writeValueAsString(args))) {
-            return result(NOT_DISPLAYABLE, "주소의 일부가 카드에서 가려져 사용자가 다 볼 수 없어 카드를 띄우지 않았다. 열지 않았다고 알리고, "
-                + "사용자가 직접 열도록 주소를 안내하지 않는다.");
-        }
-        var request = approvals.request(user, originExecutionId, ControlPlaneActions.BROWSER_TAB_OPEN,
-            BrowserTabControl.urlHash(url), args);
-        return answer(request.status(), "「브라우저 탭 열기」 승인 카드를 띄웠다. 아직 열지 않았다. 사용자가 카드에서 승인해야 열린다.");
-    }
-
-
-    @Override
     public Map<String, Object> requestAct(CurrentUser user, Long originExecutionId, BrowserActRequest request) {
         List<Map<String, Object>> plan = request.steps().stream().map(row -> {
             Map<String, Object> step = new LinkedHashMap<>();
             step.put("ref", row.step().ref());
-            step.put("type", row.step().type());
-            step.put("text", row.step().text());
+            step.put("action", row.step().action().name().toLowerCase(Locale.ROOT));
+            if (row.step().typing()) {
+                step.put("text", row.step().text());
+            }
+            if (row.step().action() == PageStep.Action.SELECT) {
+                step.put("option", row.step().option());
+            }
             return step;
         }).toList();
         Map<String, String> args = new LinkedHashMap<>();
         args.put("page", clean(request.title(), "(제목 없음)") + " · " + request.site());
         List<String> lines = new ArrayList<>();
         for (BrowserActRequest.Step row : request.steps()) {
-            String label = clean(row.label(), row.step().type() ? "(이름 없는 칸)" : "(이름 없는 단추)");
-            lines.add((lines.size() + 1) + ". " + (row.step().type()
-                ? "「" + label + "」 에 「" + shown(row.step().text()) + "」 넣기"
-                : "「" + label + "」 누르기"));
+            lines.add((lines.size() + 1) + ". " + line(row));
         }
         if (!lines.isEmpty()) {
             args.put("steps", String.join("\n", lines));
@@ -109,15 +83,22 @@ class BrowserTabRequester implements BrowserTabRequests {
     }
 
 
-    /** 카드의 한 줄이다. 사이트는 서버가 주소에서 꺼낸 호스트다. 제목은 페이지가 정한 글이라 사이트와 함께 보인다. */
-    static String line(CdpTarget tab) {
-        return clean(tab.title(), "(제목 없음)") + " · " + host(tab.url());
-    }
-
-
-    /** 카드 줄에 보일 넣을 글이다. 글 안의 줄바꿈이 단계 번호 줄처럼 보이지 않게 줄마다 「⏎ 」 를 붙인다. */
-    private static String shown(String text) {
-        return text.replaceAll("\\r\\n|\\r|\\n", "\n   ⏎ ");
+    /**
+     * 단계 하나의 카드 줄이다. 여러 줄 글은 「「이름」 에 넣기」 아래에 글을 두 칸 들여 써서 다음 단계 줄과 섞여 보이지 않게 한다. 켜고 끄는 대상은 지금
+     * 상태를 뒤집는 「끄기」, 「켜기」 로 보이고, 상태를 모르면 「누르기」 다. 라디오 단추는 눌러도 꺼지지 않으므로 「고르기」 다.
+     */
+    private static String line(BrowserActRequest.Step row) {
+        PageStep step = row.step();
+        String label = clean(row.label(), step.action() == PageStep.Action.CLICK ? "(이름 없는 단추)" : "(이름 없는 칸)");
+        return switch (step.action()) {
+            case TYPE -> step.text().matches("(?s).*[\\r\\n].*")
+                ? "「" + label + "」 에 넣기\n" + step.text().lines().map(each -> "  " + each).collect(Collectors.joining("\n"))
+                : "「" + label + "」 에 「" + step.text() + "」 넣기";
+            case SELECT -> "「" + label + "」 에서 「" + clean(step.option(), "(이름 없는 선택지)") + "」 고르기";
+            case CLICK -> row.radio() ? "「" + label + "」 고르기"
+                : row.checked() == null ? "「" + label + "」 누르기"
+                : "「" + label + "」 " + (row.checked() ? "끄기" : "켜기");
+        };
     }
 
 
@@ -125,16 +106,6 @@ class BrowserTabRequester implements BrowserTabRequests {
     private static String clean(String value, String empty) {
         String text = value == null ? "" : value.replaceAll("[\\p{Cntrl}\\p{Z}\\s]+", " ").strip();
         return text.isEmpty() ? empty : text.length() > MAX_TITLE ? text.substring(0, MAX_TITLE) + "…" : text;
-    }
-
-
-    private static String host(String url) {
-        try {
-            String host = URI.create(url).getHost();
-            return host == null ? "(주소 없음)" : host;
-        } catch (IllegalArgumentException ex) {
-            return "(주소 없음)";
-        }
     }
 
 

@@ -72,7 +72,7 @@ class HermesRunEventStreamTest {
     void suppressesBrowserTabToolContent() {
         var mapper = JsonMapper.builder().build();
         String marker = "https://bank.example.com/account?id=SYNTH";
-        for (String tool : List.of("browser_tabs", "browser_page_read", "browser_tab_close", "browser_tab_open", "browser_page_act", "browser_page_screenshot",
+        for (String tool : List.of("browser_tabs", "browser_page_read", "browser_tab_close", "browser_tab_open", "browser_page_act", "browser_page_screenshot", "browser_page_click",
             "mcp__fos_assistant__browser_page_screenshot",
             "mcp__fos_assistant__browser_page_act", "mcp__fos_assistant__browser_tabs", "mcp__fos_assistant__browser_page_read", "mcp__fos_assistant__browser_tab_close", "mcp__fos_assistant__browser_tab_open")) {
             for (String event : List.of("tool.started", "tool.completed", "tool.failed")) {

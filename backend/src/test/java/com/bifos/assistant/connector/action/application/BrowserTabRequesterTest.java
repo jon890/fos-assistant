@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.PageStep;
-import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneApprovalRequest;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -26,26 +25,40 @@ import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 닫기 카드의 한 줄이 페이지 제목으로 위조되지 않는지 본다(docs/features/agent-browser/design.md 의 「PR1 도구」). */
+/** 화면 조작 카드의 줄과 실행 칸을 본다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). */
 class BrowserTabRequesterTest {
 
     @Test
-    @DisplayName("제목의 줄바꿈과 제어 문자는 한 칸으로 줄여 가짜 줄을 만들지 못하고, 사이트는 주소에서 꺼낸다")
-    void titleCannotForgeCardLines() {
-        String line = BrowserTabRequester.line(new CdpTarget("A1", "메일\n은행 · bank.example.com \t끝", "https://mail.example.com/inbox"));
+    @DisplayName("켜고 끄는 대상은 지금 상태를 뒤집는 「끄기」 와 「켜기」 로, 라디오 단추는 「고르기」 로, 고르기는 선택지 이름으로, 여러 줄 글은 들여 써서 보이고 실행 칸에는 동작 종류를 적는다")
+    @SuppressWarnings("unchecked")
+    void actCardShowsToggleSelectAndParagraphs() {
+        ControlPlaneApprovals approvals = mock(ControlPlaneApprovals.class);
+        when(approvals.request(eq(USER), eq(3L), eq(ControlPlaneActions.BROWSER_PAGE_ACT), anyString(), anyMap()))
+            .thenReturn(new ControlPlaneApprovalRequest(UUID.randomUUID(), true, ActionStatus.PENDING));
 
-        assertThat(line).doesNotContain("\n", " ", "\t").isEqualTo("메일 은행 · bank.example.com 끝 · mail.example.com");
-    }
+        new BrowserTabRequester(approvals).requestAct(USER, 3L, new BrowserActRequest("T1", "S1", "프로필", "www.linkedin.com", List.of(
+            new BrowserActRequest.Step(PageStep.type("e1", "첫 문단\n\n둘째 문단"), "소개"),
+            new BrowserActRequest.Step(PageStep.select("e2", "2026"), "종료 연도"),
+            new BrowserActRequest.Step(PageStep.click("e3"), "인맥 알림", true, false),
+            new BrowserActRequest.Step(PageStep.click("e4"), "진행 중", false, false),
+            new BrowserActRequest.Step(PageStep.click("e5"), "공개", true, true),
+            new BrowserActRequest.Step(PageStep.click("e6"), "저장")), null));
 
-
-    @Test
-    @DisplayName("긴 제목은 자르고 빈 제목과 읽지 못하는 주소는 정해 둔 글로 보인다")
-    void truncatesAndFillsBlanks() {
-        String longTitle = "가".repeat(200);
-
-        assertThat(BrowserTabRequester.line(new CdpTarget("A1", longTitle, "https://news.example.com/")))
-            .hasSize(BrowserTabRequester.MAX_TITLE + 1 + " · news.example.com".length());
-        assertThat(BrowserTabRequester.line(new CdpTarget("A1", " ", "not a url"))).isEqualTo("(제목 없음) · (주소 없음)");
+        ArgumentCaptor<Map<String, String>> args = ArgumentCaptor.forClass(Map.class);
+        verify(approvals).request(eq(USER), eq(3L), eq(ControlPlaneActions.BROWSER_PAGE_ACT), anyString(), args.capture());
+        assertThat(args.getValue().get("steps")).isEqualTo("""
+            1. 「소개」 에 넣기
+              첫 문단
+             \s
+              둘째 문단
+            2. 「종료 연도」 에서 「2026」 고르기
+            3. 「인맥 알림」 끄기
+            4. 「진행 중」 켜기
+            5. 「공개」 고르기
+            6. 「저장」 누르기""");
+        assertThat(args.getValue().get("plan")).isEqualTo("[{\"ref\":\"e1\",\"action\":\"type\",\"text\":\"첫 문단\\n\\n둘째 문단\"},"
+            + "{\"ref\":\"e2\",\"action\":\"select\",\"option\":\"2026\"},{\"ref\":\"e3\",\"action\":\"click\"},"
+            + "{\"ref\":\"e4\",\"action\":\"click\"},{\"ref\":\"e5\",\"action\":\"click\"},{\"ref\":\"e6\",\"action\":\"click\"}]");
     }
 
 

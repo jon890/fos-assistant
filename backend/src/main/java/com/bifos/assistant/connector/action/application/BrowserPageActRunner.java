@@ -73,11 +73,16 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
             case BROWSER_STOPPED -> ControlPlaneActionOutcome.failed("브라우저가 꺼져 있어 하지 않았어요");
             case UNKNOWN_TAB -> ControlPlaneActionOutcome.failed("탭이 없어졌거나 다른 작업이 쓰는 중이라 하지 않았어요");
             case BLOCKED_SITE -> ControlPlaneActionOutcome.failed("에이전트가 다루지 않는 사이트라 하지 않았어요");
+            case EDITOR_CLEARED -> ControlPlaneActionOutcome.failed("조작 " + result.done() + "개를 한 뒤, 문단을 나누는 사이 칸의 글이 비어 남은 글은 넣지 않았어요. "
+                + "그 칸이 글을 보냈는지 화면에서 확인해 주세요");
         };
     }
 
 
-    /** 실행 칸의 단계 목록이다. 모양이 틀리면 비어 있다. */
+    /**
+     * 실행 칸의 단계 목록이다. 단계는 {@code {ref, action, text?, option?}} 이고, 배포 때 떠 있던 카드의 옛 모양({@code type} 이 참이면 글자 넣기)도
+     * 읽는다. 모양이 틀리면 비어 있다.
+     */
     static Optional<List<PageStep>> steps(String plan) {
         if (plan == null) {
             return Optional.empty();
@@ -89,7 +94,15 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
                 if (ref.isEmpty()) {
                     return Optional.empty();
                 }
-                steps.add(row.path("type").asBoolean(false) ? PageStep.type(ref, row.path("text").asString("")) : PageStep.click(ref));
+                String action = row.has("action") ? row.path("action").asString("") : row.path("type").asBoolean(false) ? "type" : "click";
+                switch (action) {
+                    case "click" -> steps.add(PageStep.click(ref));
+                    case "type" -> steps.add(PageStep.type(ref, row.path("text").asString("")));
+                    case "select" -> steps.add(PageStep.select(ref, row.path("option").asString("")));
+                    default -> {
+                        return Optional.empty();
+                    }
+                }
             }
             return Optional.of(steps);
         } catch (JacksonException ex) {

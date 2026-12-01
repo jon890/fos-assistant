@@ -2,7 +2,6 @@ package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -34,7 +33,6 @@ import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeCdpTargets;
 import com.bifos.assistant.testsupport.OverrideProperties;
@@ -63,7 +61,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 실제 HTTP 경계에서 「내 브라우저」 탭 도구의 계약을 본다(docs/features/agent-browser/design.md 의 「PR1 도구」, 「PR1 먼저 살펴보기와 사람이
- * 없는 실행」). Chrome 의 탭 창구와 컨테이너만 대역이다.
+ * 없는 실행」, docs/features/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」). Chrome 의 탭 창구와 컨테이너만 대역이다.
  *
  * <p>테스트 클래스에 트랜잭션을 두지 않는다. 승인한 동작은 승인 트랜잭션 밖에서 돈다.
  */
@@ -78,6 +76,16 @@ class McpBrowserTabToolsTest {
         {"ref":"e1","kind":"link","label":"홈"},
         {"ref":"e2","kind":"button","label":"장바구니"},
         {"ref":"e3","kind":"link","label":"구매하기","human_only":true,"reason":"payment"}]}}}""";
+    /** 카드 없이 누를 링크와 펼치기 단추, 쓰기 단추, 양식 제출 단추, 고르기 칸이 있는 화면이다. */
+    private static final String FREE = """
+        {"result":{"value":{"url":"https://mail.example.com/inbox","title":"편지함","text":"본문","elements":[
+        {"ref":"e1","kind":"link","label":"다른 글","href":"https://mail.example.com/other","free_click":true},
+        {"ref":"e2","kind":"button","label":"더 보기","free_click":true},
+        {"ref":"e3","kind":"button","label":"보관"},
+        {"ref":"e4","kind":"input","label":"메모","input_type":"text"},
+        {"ref":"e5","kind":"button","label":"보내기","human_only":true,"reason":"publish","free_click":true},
+        {"ref":"e6","kind":"button","label":"확인","human_only":true,"reason":"publish"},
+        {"ref":"e7","kind":"select","label":"종료 연도","options":["2025","2026"],"selected":"2025"}]}}}""";
 
     @LocalServerPort
     int port;
@@ -201,136 +209,165 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("닫기는 카드만 띄우고, 카드는 탭 제목과 사이트를 보이며 실행 칸을 보이지 않는다. 승인하면 그 탭만 닫고 알림 줄에 수만 남긴다")
-    void closesAfterApproval() throws Exception {
+    @DisplayName("닫기는 카드 없이 바로 그 탭만 닫고 닫은 수를 돌려주며, 목록에 없는 번호가 하나라도 있으면 아무것도 닫지 않는다")
+    void closesWithoutCard() throws Exception {
         turnOn(dad);
+
+        assertThat(text(call("browser_tab_close", tabIds("TAB1", "NOPE")))).contains("unknown_tab");
+        assertThat(cdp.closed).isEmpty();
 
         JsonNode result = call("browser_tab_close", tabIds("TAB1"));
 
         assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).contains("approval_requested", "아직 닫지 않았다");
-        assertThat(cdp.closed).isEmpty();
-        ConnectorAction card = actions.findAll().getFirst();
-        assertThat(card.conversationId()).isEqualTo(conversation.id());
-        var view = actionService.listForConversation(current(dad), conversation.id()).getFirst();
-        assertThat(view.title()).isEqualTo("브라우저 탭 닫기");
-        assertThat(view.argsJson()).contains("받은 편지함 · mail.example.com").doesNotContain("targets", "TAB1");
-
-        var approved = actionService.approve(current(dad), card.publicId(), null, false);
-
-        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(text(result)).contains("\"closed\":1", "\"skipped\":0").doesNotContain("받은 편지함");
         assertThat(cdp.closed).containsExactly("TAB1");
-        assertThat(notices()).singleElement().asString().startsWith("탭 1개를 닫았어요").doesNotContain("받은 편지함", "mail.example.com");
+        assertThat(actions.findAll()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("다른 사용자는 그 카드를 승인할 수 없고, 승인 전에 탭이 다른 페이지로 가면 닫지 않는다")
-    void otherUserCannotApproveAndMovedTabStays() throws Exception {
+    @DisplayName("열기는 내부 주소를 거절하고 공개 주소는 카드 없이 바로 열어 새 탭 번호를 돌려준다. 카드에서 가려질 주소도 연다")
+    void opensWithoutCard() throws Exception {
         turnOn(dad);
-        call("browser_tab_close", tabIds("TAB1", "TAB2"));
-        ConnectorAction card = actions.findAll().getFirst();
 
-        assertThatThrownBy(() -> actionService.approve(current(mom), card.publicId(), null, false)).isInstanceOf(ApiException.class);
-        assertThat(cdp.closed).isEmpty();
+        assertThat(text(call("browser_tab_open", url("http://192.168.0.1/admin")))).contains("invalid_url");
+        assertThat(text(call("browser_tab_open", url("file:///etc/passwd")))).contains("invalid_url");
 
-        cdp.pages.removeIf(page -> page.id().equals("TAB2"));
-        cdp.pages.add(new CdpTarget("TAB2", "다른 글", "https://news.example.com/other"));
-        actionService.approve(current(dad), card.publicId(), null, false);
-
-        assertThat(cdp.closed).containsExactly("TAB1");
-        assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("TAB2");
+        JsonNode opened = call("browser_tab_open", url("https://www.example.com/reserve"));
+        assertThat(isError(opened)).as(text(opened)).isFalse();
+        assertThat(text(opened)).contains("\"tab_id\":\"NEW1\"", "\"site\":\"www.example.com\"");
+        assertThat(cdp.created).containsExactly("https://www.example.com/reserve");
+        assertThat(text(call("browser_tab_open", url("https://www.example.com/reset?token=" + "a1b2c3d4".repeat(6))))).contains("\"status\":\"ok\"");
+        assertThat(actions.findAll()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("카드를 띄운 뒤 사용자가 스위치를 끄면 승인해도 닫지 않고 실패로 끝난다")
+    @DisplayName("카드를 띄운 뒤 사용자가 스위치를 끄면 승인해도 하지 않고 실패로 끝난다")
     void switchOffBeforeApprovalRefuses() throws Exception {
         turnOn(dad);
-        call("browser_tab_close", tabIds("TAB1"));
+        cdp.pageRead = PRODUCT;
+        call("browser_page_act", act("TAB1", "e2", "click", null));
         ConnectorAction card = actions.findAll().getFirst();
         control.setUser(current(dad), false);
 
         var finished = actionService.approve(current(dad), card.publicId(), null, false);
 
         assertThat(finished.status()).isEqualTo(ActionStatus.FAILED);
-        assertThat(cdp.closed).isEmpty();
+        assertThat(cdp.commands).isEmpty();
     }
 
 
     @Test
-    @DisplayName("목록에 없는 탭 번호, 내부 주소는 카드 없이 거절하고 공개 주소는 승인 뒤 연다")
-    void validatesBeforeCard() throws Exception {
+    @DisplayName("쓰기를 켜지 않은 먼저 살펴보기와 예약 작업에서도 카드 없이 누르고 열고 닫으며, 글자 넣기는 카드를 받는다. 살펴보기는 꺼진 브라우저를 켜지 않는다")
+    void unattendedTreesUseFreeActions() throws Exception {
         turnOn(dad);
-
-        assertThat(text(call("browser_tab_close", tabIds("TAB1", "NOPE")))).contains("unknown_tab");
-        assertThat(text(call("browser_tab_open", url("http://192.168.0.1/admin")))).contains("invalid_url");
-        assertThat(text(call("browser_tab_open", url("file:///etc/passwd")))).contains("invalid_url");
-        assertThat(actions.findAll()).isEmpty();
-
-        JsonNode opened = call("browser_tab_open", url("https://www.example.com/reserve"));
-        assertThat(isError(opened)).as(text(opened)).isFalse();
-        actionService.approve(current(dad), actions.findAll().getFirst().publicId(), null, false);
-        assertThat(cdp.created).containsExactly("https://www.example.com/reserve");
-    }
-
-
-    @Test
-    @DisplayName("쓰기를 켜지 않은 먼저 살펴보기에서도 탭을 보고 닫기 카드를 띄운다")
-    void checkTreeAcceptsBrowserTools() throws Exception {
-        turnOn(dad);
+        cdp.pageRead = FREE;
         ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
         check.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(check);
         try {
-            JsonNode listed = call("browser_tabs", json.createObjectNode());
-            assertThat(isError(listed)).as(text(listed)).isFalse();
-            assertThat(text(call("browser_page_read", tabId("NOPE")))).contains("unknown_tab");
-            JsonNode closing = call("browser_tab_close", tabIds("TAB2"));
-            assertThat(isError(closing)).as(text(closing)).isFalse();
-            assertThat(actions.findAll()).singleElement()
-                .satisfies(card -> assertThat(card.status()).isEqualTo(ActionStatus.PENDING));
-            assertThat(cdp.closed).isEmpty();
+            assertThat(isError(call("browser_tabs", json.createObjectNode()))).isFalse();
+            assertThat(text(call("browser_page_click", click("TAB1", "e1")))).contains("\"status\":\"ok\"");
+            assertThat(text(call("browser_tab_open", url("https://www.example.com/a")))).contains("\"status\":\"ok\"");
+            assertThat(text(call("browser_tab_close", tabIds("TAB2")))).contains("\"closed\":1");
+            JsonNode typing = call("browser_page_act", act("TAB1", "e4", "type", "메모"));
+            assertThat(text(typing)).contains("approval_requested");
+            assertThat(actions.findAll()).singleElement().satisfies(card -> assertThat(card.status()).isEqualTo(ActionStatus.PENDING));
+            assertThat(cdp.inserted).isEmpty();
+
+            browsers.stop(dad.id());
+            assertThat(text(call("browser_tab_open", url("https://www.example.com/b")))).contains("browser_stopped");
+            assertThat(cdp.created).containsExactly("https://www.example.com/a");
         } finally {
             checks.delete(saved);
         }
+
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
+        browsers.start(dad.id());
+        assertThat(text(call("browser_tab_open", url("https://www.example.com/c")))).contains("\"status\":\"ok\"");
+        assertThat(text(call("browser_page_click", click("TAB1", "e2")))).contains("\"status\":\"ok\"");
     }
 
 
     @Test
-    @DisplayName("카드에서 가려지는 주소, 대화 없는 실행은 카드를 띄우지 않고, 모양이 틀린 인자는 인자 오류다")
-    void refusesUndisplayableAndMalformed() throws Exception {
+    @DisplayName("카드 없는 누르기는 다른 문서 링크를 그 주소로 옮기고 펼치기 단추를 누르며, 쓰기일 수 있는 요소와 사람 몫 요소와 양식 제출 단추는 거절하고 결과에 목적지를 넣지 않는다")
+    void clicksFreeElementsOnly() throws Exception {
         turnOn(dad);
+        cdp.pageRead = FREE;
 
-        JsonNode hidden = call("browser_tab_open", url("https://www.example.com/reset?token=" + "a1b2c3d4".repeat(6)));
-        assertThat(text(hidden)).contains("url_not_displayable");
+        JsonNode moved = call("browser_page_click", click("TAB1", "e1"));
+        assertThat(isError(moved)).as(text(moved)).isFalse();
+        assertThat(text(moved)).contains("\"site\":\"mail.example.com\"").doesNotContain("/other");
+        assertThat(cdp.navigated).containsExactly("https://mail.example.com/other");
+        assertThat(cdp.commands).isEmpty();
+
+        assertThat(isError(call("browser_page_click", click("TAB1", "e2")))).isFalse();
+        assertThat(cdp.commands).singleElement().asString().contains("\"ref\":\"e2\"", "\"free\":true");
+        assertThat(text(call("browser_page_click", click("TAB1", "e3")))).contains("needs_approval", "browser_page_act");
+        assertThat(text(call("browser_page_click", click("TAB1", "e5")))).contains("human_only");
+        assertThat(text(call("browser_page_click", click("TAB1", "e6")))).contains("human_only");
+        assertThat(text(call("browser_page_click", click("TAB1", "e9")))).contains("unknown_element");
+        assertThat(cdp.commands).hasSize(1);
+        assertThat(call("browser_page_click", click("TAB1", "x1")).has("error")).isTrue();
+        assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("모양이 틀린 인자는 인자 오류이고, 대화 없는 실행은 탭을 닫되 화면 조작 카드는 띄우지 않는다")
+    void refusesMalformedAndCardWithoutConversation() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = PRODUCT;
+
         assertThat(call("browser_tab_close", tabIds()).has("error")).isTrue();
         assertThat(call("browser_tab_close", tabIds(new String[21])).has("error")).isTrue();
         assertThat(call("browser_tab_open", url("https://www.example.com/" + "a".repeat(2001))).has("error")).isTrue();
         assertThat(call("browser_tabs", url("https://www.example.com/")).has("error")).isTrue();
 
         jdbc.update("UPDATE agent_execution SET conversation_id = NULL WHERE id = ?", run.id());
-        assertThat(text(call("browser_tab_close", tabIds("TAB1")))).contains("no_conversation");
+        assertThat(text(call("browser_tab_close", tabIds("TAB2")))).contains("\"closed\":1");
+        assertThat(text(call("browser_page_act", act("TAB1", "e2", "click", null)))).contains("no_conversation");
         assertThat(actions.findAll()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("카드를 띄운 뒤 관리자가 그룹 전체를 끄면 승인해도 닫지 않고, 다음 호출도 거절한다")
+    @DisplayName("카드를 띄운 뒤 관리자가 그룹 전체를 끄면 승인해도 하지 않고, 다음 호출도 거절한다")
     void adminOffBeforeApprovalRefuses() throws Exception {
         turnOn(dad);
-        call("browser_tab_close", tabIds("TAB1"));
+        cdp.pageRead = PRODUCT;
+        call("browser_page_act", act("TAB1", "e2", "click", null));
         ConnectorAction card = actions.findAll().getFirst();
         control.setAdmin(dad.groupId(), false);
         try {
             var finished = actionService.approve(current(dad), card.publicId(), null, false);
 
             assertThat(finished.status()).isEqualTo(ActionStatus.FAILED);
-            assertThat(cdp.closed).isEmpty();
+            assertThat(cdp.commands).isEmpty();
             assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("admin_off").doesNotContain("TAB1");
+            assertThat(text(call("browser_page_click", click("TAB1", "e1")))).contains("admin_off");
         } finally {
             jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
         }
+    }
+
+
+    @Test
+    @DisplayName("고르기 단계는 선택지 이름이 그 칸에 하나일 때만 카드를 띄우고, 한 줄 입력 칸의 줄바꿈 글은 거절한다")
+    void validatesSelectAndLineBreaks() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = FREE;
+
+        JsonNode missing = call("browser_page_act", select("TAB1", "e7", "2030"));
+        assertThat(text(missing)).contains("invalid_step", "2025", "2026");
+        assertThat(text(call("browser_page_act", select("TAB1", "e4", "2026")))).contains("invalid_step");
+        assertThat(text(call("browser_page_act", act("TAB1", "e4", "type", "첫 줄\n둘째 줄")))).contains("invalid_step");
+        assertThat(actions.findAll()).isEmpty();
+
+        assertThat(text(call("browser_page_act", select("TAB1", "e7", "2026")))).contains("approval_requested");
+        var view = actionService.listForConversation(current(dad), conversation.id()).getFirst();
+        assertThat(view.argsJson()).contains("「종료 연도」 에서 「2026」 고르기");
     }
 
 
@@ -485,7 +522,13 @@ class McpBrowserTabToolsTest {
 
         assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("browser_page_act", "\"human_only\":true");
         assertThat(browserTools.definitions()).filteredOn(tool -> McpBrowserTabTools.ACT.equals(tool.get("name"))).singleElement()
-            .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("human_only", "하나만"));
+            .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("human_only", "하나만", "select"));
+        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("browser_page_click", "free_click");
+        assertThat(browserTools.definitions()).filteredOn(tool -> List.of(McpBrowserTabTools.OPEN, McpBrowserTabTools.CLOSE)
+            .contains(tool.get("name"))).hasSize(2).allSatisfy(tool -> assertThat(String.valueOf(tool.get("description")))
+                .contains("카드 없이 바로").doesNotContain("승인해야"));
+        assertThat(browserTools.definitions()).filteredOn(tool -> McpBrowserTabTools.CLICK.equals(tool.get("name"))).singleElement()
+            .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("free_click", "needs_approval", "browser_page_act"));
     }
 
 
@@ -496,6 +539,18 @@ class McpBrowserTabToolsTest {
             step.put("text", value);
         }
         return arguments;
+    }
+
+
+    private ObjectNode select(String tab, String ref, String option) {
+        ObjectNode arguments = json.createObjectNode().put("tab_id", tab);
+        arguments.putArray("steps").addObject().put("ref", ref).put("action", "select").put("option", option);
+        return arguments;
+    }
+
+
+    private ObjectNode click(String tab, String ref) {
+        return json.createObjectNode().put("tab_id", tab).put("ref", ref);
     }
 
 

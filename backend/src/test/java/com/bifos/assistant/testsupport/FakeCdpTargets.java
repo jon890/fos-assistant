@@ -34,6 +34,8 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
     public final List<String> created = new CopyOnWriteArrayList<>();
     /** 탭 연결로 보낸 명령 이름이다. */
     public final List<String> sent = new CopyOnWriteArrayList<>();
+    /** {@code Page.navigate} 로 탭을 옮긴 주소다. */
+    public final List<String> navigated = new CopyOnWriteArrayList<>();
     /** 넣은 글이다. */
     public final List<String> inserted = new CopyOnWriteArrayList<>();
     /** 요소 하나를 다루는 식에 넣은 명령(JSON 글)이다. */
@@ -88,6 +90,10 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
                     case "Runtime.evaluate" -> String.valueOf(params.get("expression")).contains("\"op\":")
                         ? "{\"result\":{\"value\":{\"ok\":true}}}" : pageRead == null ? "{}" : pageRead;
                     case "Page.captureScreenshot" -> "{\"data\":\"/9j/AAA=\"}";
+                    case "Page.navigate" -> {
+                        navigated.add(String.valueOf(params.get("url")));
+                        yield "{}";
+                    }
                     case "Input.insertText" -> {
                         inserted.add(String.valueOf(params.get("text")));
                         yield "{}";
@@ -118,6 +124,7 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
         created.clear();
         sent.clear();
         inserted.clear();
+        navigated.clear();
         commands.clear();
         pageRead = null;
     }
