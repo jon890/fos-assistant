@@ -10,9 +10,11 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { formatSeconds } from "@/lib/format";
+import type { MemoryUse } from "@/lib/memory-use-api";
 import { isReadableDetail } from "@/lib/tool-label";
 import { Markdown } from "@/components/chat/markdown";
 import { ActivityKindIcon } from "./activity-icon";
+import { memoryLines } from "./activity-memory";
 import {
   activityLabel,
   type ActivityItem,
@@ -51,7 +53,58 @@ function markColor(state: ActivityItemState): string {
   return state === "failed" ? "text-destructive" : "text-muted-foreground";
 }
 
-export function ActivityTimeline({ items }: { items: ActivityItem[] }) {
+/** 기억마다 단추를 그리는 함수다. 부르는 쪽이 대화 번호가 있을 때만 준다. */
+type MemoryUseActions = (use: MemoryUse) => ReactNode;
+
+/**
+ * 「기억을 떠올렸어요」 줄 아래에 그때 읽은 기억의 제목을 둔다(사용자 결정 2026-12-01).
+ *
+ * <p>제목은 사용자나 모델이 쓴 글이라 평문으로만 그린다(ADR-009). 기억마다 「관련 없음」, 「틀림」 단추를 붙인다.
+ */
+function MemoryUseList({
+  uses,
+  actions,
+}: {
+  uses: MemoryUse[];
+  actions?: MemoryUseActions;
+}) {
+  return (
+    <ul
+      data-testid="activity-memory-uses"
+      className="mt-0.5 flex flex-col gap-0.5 text-xs text-muted-foreground"
+    >
+      {uses.map((use) => (
+        <li
+          key={use.memoryId}
+          data-testid="activity-memory-use"
+          className="flex flex-wrap items-baseline gap-x-2"
+        >
+          <span className="min-w-0 break-words text-foreground-soft">
+            {use.title}
+          </span>
+          {use.scope === "GROUP" ? <span>그룹</span> : null}
+          {actions?.(use)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * 작업 과정의 줄들이다.
+ *
+ * <p>`memoryUses` 를 주면 그 답이 읽은 기억을 「기억을 떠올렸어요」 줄에 붙인다. 붙일 줄이 없는 기억은 맨 끝에 같은 문장의 줄 하나로 모은다.
+ */
+export function ActivityTimeline({
+  items,
+  memoryUses,
+  memoryUseActions,
+}: {
+  items: ActivityItem[];
+  memoryUses?: MemoryUse[];
+  memoryUseActions?: MemoryUseActions;
+}) {
+  const memories = memoryLines(items, memoryUses ?? []);
   return (
     <ol className="flex min-w-0 flex-col gap-2" aria-label="작업 과정">
       {items.map((item) => {
@@ -137,10 +190,49 @@ export function ActivityTimeline({ items }: { items: ActivityItem[] }) {
                   {item.detail}
                 </p>
               ) : null}
+              {memories.byItem.has(item.key) ? (
+                <MemoryUseList
+                  uses={memories.byItem.get(item.key)!}
+                  actions={memoryUseActions}
+                />
+              ) : null}
             </div>
           </li>
         );
       })}
+      {memories.orphans.length > 0 ? (
+        <li
+          data-testid="activity-item"
+          data-kind="memory"
+          className="flex min-w-0 gap-2 text-sm text-foreground-soft"
+        >
+          <span
+            aria-hidden="true"
+            className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground"
+          >
+            <ActivityKindIcon
+              item={{
+                key: "memory-orphans",
+                kind: "tool",
+                name: "memory_read",
+                connector: null,
+                detail: null,
+                model: null,
+                inputTokens: null,
+                outputTokens: null,
+                durationMs: null,
+                state: "done",
+                pairKey: null,
+              }}
+              className={ICON_CLASS}
+            />
+          </span>
+          <div className="min-w-0 flex-1">
+            <span className="min-w-0 break-words">기억을 떠올렸어요</span>
+            <MemoryUseList uses={memories.orphans} actions={memoryUseActions} />
+          </div>
+        </li>
+      ) : null}
     </ol>
   );
 }
