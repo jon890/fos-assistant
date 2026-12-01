@@ -116,26 +116,46 @@ async function productSection(root: string): Promise<DocSection> {
   return { label: "제품", entries };
 }
 
-async function featureSection(root: string): Promise<DocSection> {
-  const dir = docPath(root, "docs/features");
-  let names: string[] = [];
+async function directoryNames(dir: string): Promise<string[]> {
   try {
-    names = (await readdir(dir)).filter((name) => name.endsWith(".md")).sort();
+    const found = await readdir(dir, { withFileTypes: true });
+    return found
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
   } catch {
-    return { label: "기능", entries: [] };
+    return [];
   }
-  const entries: DocEntry[] = [];
-  for (const name of names) {
-    const entry = await entryOf(root, `docs/features/${name}`);
-    const children: DocEntry[] = [];
-    for (const child of ["spec.md", "design.md"]) {
-      const childPath = `docs/features/${stemOf(name)}/${child}`;
-      if (await exists(docPath(root, childPath)))
-        children.push(await entryOf(root, childPath));
+}
+
+/**
+ * 기능 문서는 영역 폴더마다 한 나눔이다(docs/adr/ADR-20261201-feature-areas.md).
+ * 나눔 이름은 영역 README 의 제목이고, 기능 폴더의 README 를 줄로, 스펙과 설계를 그 아래에 둔다.
+ */
+async function featureSections(root: string): Promise<DocSection[]> {
+  const sections: DocSection[] = [];
+  for (const area of await directoryNames(docPath(root, "docs/features"))) {
+    const areaPath = `docs/features/${area}`;
+    const areaReadme = `${areaPath}/README.md`;
+    const label = (await exists(docPath(root, areaReadme)))
+      ? (await entryOf(root, areaReadme)).title
+      : area;
+    const entries: DocEntry[] = [];
+    for (const id of await directoryNames(docPath(root, areaPath))) {
+      const readme = `${areaPath}/${id}/README.md`;
+      if (!(await exists(docPath(root, readme)))) continue;
+      const entry = { ...(await entryOf(root, readme)), fileStem: id };
+      const children: DocEntry[] = [];
+      for (const child of ["spec.md", "design.md"]) {
+        const childPath = `${areaPath}/${id}/${child}`;
+        if (await exists(docPath(root, childPath)))
+          children.push(await entryOf(root, childPath));
+      }
+      entries.push(children.length > 0 ? { ...entry, children } : entry);
     }
-    entries.push(children.length > 0 ? { ...entry, children } : entry);
+    if (entries.length > 0) sections.push({ label, entries });
   }
-  return { label: "기능", entries };
+  return sections.length > 0 ? sections : [{ label: "기능", entries: [] }];
 }
 
 /** 표 줄의 칸이다. 앞뒤 `|` 를 뗀다. */
@@ -260,7 +280,7 @@ function collectPaths(groups: DocGroup[]): Set<string> {
 export async function buildCatalog(root: string): Promise<Catalog> {
   const groups: DocGroup[] = [
     { key: "product", label: "제품", sections: [await productSection(root)] },
-    { key: "features", label: "기능", sections: [await featureSection(root)] },
+    { key: "features", label: "기능", sections: await featureSections(root) },
     { key: "decisions", label: "결정", sections: await decisionSections(root) },
     { key: "rules", label: "코드 규칙", sections: [await ruleSection(root)] },
   ];

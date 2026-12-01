@@ -34,6 +34,6 @@ test("채팅의 문단과 표는 범위 물결을 보존하고 두 물결만 취
 });
 
 test("개발 문서의 문단과 표는 범위 물결을 보존하고 두 물결만 취소선으로 그린다", async ({ page }) => {
-  await page.goto("/dev-docs/docs/features/sample.md");
+  await page.goto("/dev-docs/docs/features/chat/sample/README.md");
   await expectRanges(page.locator("article"));
 });
