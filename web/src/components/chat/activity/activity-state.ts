@@ -39,7 +39,7 @@ export type ActivityItem = {
   parent?: string;
   /** `agent_delegate` 도구 줄의 맡은 에이전트 이름이다. Control Plane 이 보낸 맡김 줄이나 실행 트리에서 받는다 */
   delegatedAgentName?: string;
-  /** 실행 트리에서만 받는 도구 호출 id(병렬 줄 짝짓기, 기억 줄 연결)와 `tool_call` 이 실제로 부른 도구 이름(`shownToolName`)이다 */
+  /** 실행 트리에서만 받는 도구 호출 id(이름과 함께 병렬 줄 짝짓기, 기억 줄 연결)와 `tool_call` 이 실제로 부른 도구 이름(`shownToolName`)이다 */
   toolCallId?: string;
   calledToolName?: string;
 };
@@ -225,7 +225,7 @@ export function applyChatEvent(
   }
   if (event.type === "tool") {
     const name = event.toolName ?? "도구";
-    const pairKey = event.toolCallId ?? name;
+    const pairKey = `${name}#${event.toolCallId ?? ""}`;
     if (event.phase === "completed")
       return { ...state, items: finish(items, "tool", pairKey, event) };
     if (event.phase === "started")

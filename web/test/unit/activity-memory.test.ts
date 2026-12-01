@@ -131,6 +131,21 @@ test("병렬로 돈 같은 이름의 중계 도구는 호출 id 로 짝지어 �
   ]);
 });
 
+test("호출 id 를 다시 쓰는 서버에서도 다른 도구의 시작과 끝은 서로 짝이 바뀌지 않는다", () => {
+  // llama.cpp 처럼 모든 호출 id 가 0 이다. 기억 읽기가 먼저 실패하고 검색이 성공한다.
+  const items = fromTree(tree([
+    tool(1, "TOOL_STARTED", "web_search", { toolCallId: "0" }),
+    tool(2, "TOOL_STARTED", MEMORY_READ, { toolCallId: "0" }),
+    tool(3, "TOOL_COMPLETED", MEMORY_READ, { toolCallId: "0", failed: true }),
+    tool(4, "TOOL_COMPLETED", "web_search", { toolCallId: "0" }),
+  ]));
+
+  assert.deepEqual(items.map((item) => `${activityLabel(item)}:${item.state}`), [
+    "검색했어요:done",
+    "기억을 떠올렸어요:failed",
+  ]);
+});
+
 test("기억 줄이 하나도 없으면 붙일 곳 없는 기억으로 남긴다", () => {
   const items = fromTree(tree(call(1, "web_search", "call-a")));
 
