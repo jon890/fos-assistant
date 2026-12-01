@@ -34,13 +34,15 @@ public class BrowserGateway {
     private final BrowserAgentTabs agentTabs;
     private final BrowserHumanHold holds;
     private final BrowserKeptTabs keptTabs;
+    private final BrowserLoginHold loginHold;
 
 
     /**
      * 표식을 확인하고 주인의 브라우저를 켠 뒤 활동을 기록한다.
      *
      * @throws ApiException 중계나 기능이 꺼졌으면 {@code BROWSER_DISABLED}, 표식이 틀렸거나 주인이 없거나 허용 목록에서 꺼졌으면
-     * {@code BROWSER_NOT_FOUND}, 사람이 브라우저를 쥐고 있으면 브라우저를 켜지 않고 {@code BROWSER_HUMAN_HELD}. 켜기의 실패는 {@link UserBrowserService#ensureRunning} 의 것을 그대로 던진다
+     * {@code BROWSER_NOT_FOUND}, 사람이 브라우저를 쥐고 있으면 브라우저를 켜지 않고 {@code BROWSER_HUMAN_HELD}, Control Plane 이 로그인 칸에
+     * 넣는 중이면 {@code BROWSER_LOGIN_BUSY}. 켜기의 실패는 {@link UserBrowserService#ensureRunning} 의 것을 그대로 던진다
      */
     public GatewayTarget open(String token) {
         if (!tokens.enabled() || !browsers.enabled()) {
@@ -55,6 +57,10 @@ public class BrowserGateway {
         // 사람이 쥔 동안 에이전트는 브라우저에 아무것도 하지 못한다(ADR-20261116 / browser-lock)
         if (holds.held(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
+        }
+        // Control Plane 이 로그인 칸에 넣는 동안 플러그인은 그 브라우저에 닿지 않는다(in-chat-login 설계 DECISION5)
+        if (loginHold.held(userId)) {
+            throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "user browser is logging in");
         }
         BrowserEndpoint endpoint = browsers.ensureRunning(userId);
         browsers.touch(userId);
@@ -91,6 +97,20 @@ public class BrowserGateway {
     public BrowserUsageHandle watchHuman(GatewayTarget target, Runnable close) {
         BrowserUsageHandle handle = holds.watch(target.browserId(), close);
         if (holds.held(target.userId())) {
+            handle.close();
+            close.run();
+        }
+        return handle;
+    }
+
+
+    /**
+     * 열린 중계 연결을 로그인 잠금에 등록한다. Control Plane 이 로그인 칸에 넣기 시작하면 {@code close} 가 불린다. 등록한 뒤 이미 잠겼으면 바로
+     * 부른다.
+     */
+    public BrowserUsageHandle watchLogin(GatewayTarget target, Runnable close) {
+        BrowserUsageHandle handle = loginHold.watch(target.browserId(), close);
+        if (loginHold.held(target.userId())) {
             handle.close();
             close.run();
         }
