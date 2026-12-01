@@ -14,6 +14,8 @@ import com.bifos.assistant.browser.application.FakeCdp;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -97,7 +99,7 @@ class BrowserLoginDriverTest {
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         when(sites.loginForUser(anyLong())).thenReturn(url -> url.contains("bank.example"));
         driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, loginHold, sites, new BrowserUsage());
-        driver.timing(new BrowserLoginDriver.Timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(2)));
+        driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(2));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
         stuck(LOGIN, "username", "password");
@@ -186,7 +188,7 @@ class BrowserLoginDriverTest {
     }
 
 
-    private BrowserLoginDriver.LoginTab open() {
+    private LoginTab open() {
         return driver.open(OWNER, "STUCK").orElseThrow();
     }
 
@@ -198,7 +200,7 @@ class BrowserLoginDriverTest {
         loginHold.watch(11L, relayCloses::incrementAndGet);
         onSubmit = page -> page("https://shopping.naver.com/");
 
-        BrowserLoginDriver.LoginTab tab = open();
+        LoginTab tab = open();
 
         assertThat(relayCloses).hasValue(1);
         assertThat(loginHold.held(OWNER)).isTrue();
@@ -207,7 +209,7 @@ class BrowserLoginDriverTest {
         assertThat(tab.form().step(LoginForm.Progress.FRESH)).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(cdp.sent).anyMatch(sent -> sent.method().equals("Network.setBypassServiceWorker") && sent.targetId().equals(tab.tab()));
 
-        BrowserLoginDriver.Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
 
         assertThat(judged.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).containsOnlyKeys(tab.tab());
@@ -231,9 +233,9 @@ class BrowserLoginDriverTest {
             wrong.values.set(1, SECRET);
             return wrong;
         };
-        BrowserLoginDriver.LoginTab tab = open();
+        LoginTab tab = open();
 
-        BrowserLoginDriver.Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
 
         assertThat(judged.step()).isEqualTo(LoginStep.WRONG);
         assertThat(pages.get(tab.tab()).values).containsOnly("");
@@ -244,14 +246,14 @@ class BrowserLoginDriverTest {
     @DisplayName("2단계 인증 칸이 뜨면 CODE 이고 인증번호를 넣어 끝낸다")
     void codeStep() {
         onSubmit = page -> page("https://nid.naver.com/2fa", "code");
-        BrowserLoginDriver.LoginTab tab = open();
+        LoginTab tab = open();
 
-        BrowserLoginDriver.Judged first = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged first = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
         assertThat(first.step()).isEqualTo(LoginStep.CODE);
         assertThat(first.form().cardFields(LoginStep.CODE)).containsExactly("code");
 
         onSubmit = page -> page("https://www.naver.com/");
-        BrowserLoginDriver.Judged second = driver.fill(OWNER, tab, first.progress(), values("code", "123456"));
+        Judged second = driver.fill(OWNER, tab, first.progress(), values("code", "123456"));
 
         assertThat(second.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed.get(tab.tab())).containsExactly(USER, SECRET, "123456");
@@ -262,7 +264,7 @@ class BrowserLoginDriverTest {
     @DisplayName("같은 호스트에 새 문서가 열리고 로그인 칸이 없으면 SETTLED 다")
     void settledOnSameHost() {
         onSubmit = page -> page("https://nid.naver.com/approve");
-        BrowserLoginDriver.LoginTab tab = open();
+        LoginTab tab = open();
 
         assertThat(driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.SETTLED);
     }
@@ -285,7 +287,7 @@ class BrowserLoginDriverTest {
     @Test
     @DisplayName("넣기 직전에 다른 호스트로 갔거나, 같은 등록 도메인의 다른 호스트이거나, 비밀번호 칸이 둘이거나, 받은 칸이 다르면 넣지 않는다")
     void refusesToFillChangedPages() {
-        BrowserLoginDriver.LoginTab tab = open();
+        LoginTab tab = open();
         Map<String, Page> cases = new LinkedHashMap<>();
         cases.put("다른 사이트", page("https://evil.example.com/login", "username", "password"));
         cases.put("같은 등록 도메인의 다른 호스트", page("https://pay.naver.com/login", "username", "password"));
@@ -296,7 +298,7 @@ class BrowserLoginDriverTest {
         for (Map.Entry<String, Page> each : cases.entrySet()) {
             pages.put(tab.tab(), each.getValue());
 
-            BrowserLoginDriver.Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+            Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
 
             assertThat(typed).as(each.getKey()).isEmpty();
             assertThat(judged.step()).as(each.getKey()).isNotEqualTo(LoginStep.DONE);

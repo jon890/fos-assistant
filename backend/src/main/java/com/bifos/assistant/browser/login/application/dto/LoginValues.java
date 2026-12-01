@@ -1,9 +1,20 @@
 package com.bifos.assistant.browser.login.application.dto;
 
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 사람이 로그인 카드에 넣은 칸의 UTF-8 바이트다. 칸 이름은 {@code username}, {@code password}, {@code code} 다. 글로 만들지 않고 바이트로만
@@ -13,11 +24,63 @@ import java.util.Set;
  */
 public final class LoginValues {
 
+    /** 칸 하나의 UTF-8 바이트 상한이다. 저장 상한과 같다. */
+    public static final int MAX_VALUE_BYTES = 512;
+    private static final Set<String> FIELDS = Set.of("username", "password", "code");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
     private final Map<String, byte[]> values;
 
 
     public LoginValues(Map<String, byte[]> values) {
         this.values = Map.copyOf(values);
+    }
+
+
+    /**
+     * 카드 API 본문({@code {username?, password?, code?}}, UTF-8 JSON)에서 칸을 바이트로 꺼낸다. 글({@link String})을 만들지 않는다. 모르는 칸,
+     * 글이 아닌 값, 같은 칸 두 번, 상한을 넘는 값은 거절한다. 오류 메시지에 본문 조각을 넣지 않는다.
+     *
+     * @throws ApiException 모양이 틀리면 {@code VALIDATION_FAILED}
+     */
+    public static LoginValues read(byte[] body) {
+        Map<String, byte[]> read = new HashMap<>();
+        try (JsonParser parser = JSON.createParser(body)) {
+            require(parser.nextToken() == JsonToken.START_OBJECT);
+            JsonToken token;
+            while ((token = parser.nextToken()) == JsonToken.PROPERTY_NAME) {
+                String field = parser.currentName();
+                require(FIELDS.contains(field) && !read.containsKey(field) && parser.nextToken() == JsonToken.VALUE_STRING);
+                read.put(field, utf8(parser.getStringCharacters(), parser.getStringOffset(), parser.getStringLength()));
+            }
+            require(token == JsonToken.END_OBJECT && parser.nextToken() == null);
+            return new LoginValues(read);
+        } catch (JacksonException | CharacterCodingException | ApiException ex) {
+            read.values().forEach(value -> Arrays.fill(value, (byte)0));
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "login card body is invalid");
+        }
+    }
+
+
+    private static byte[] utf8(char[] chars, int offset, int length) throws CharacterCodingException {
+        ByteBuffer encoded = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(chars, offset, length));
+        byte[] value = new byte[encoded.remaining()];
+        encoded.get(value);
+        if (encoded.hasArray()) {
+            Arrays.fill(encoded.array(), (byte)0);
+        }
+        if (value.length > MAX_VALUE_BYTES) {
+            Arrays.fill(value, (byte)0);
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "login card value is too long");
+        }
+        return value;
+    }
+
+
+    private static void require(boolean condition) {
+        if (!condition) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "login card body is invalid");
+        }
     }
 
 

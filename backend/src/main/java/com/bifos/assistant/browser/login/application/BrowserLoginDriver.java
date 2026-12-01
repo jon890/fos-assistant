@@ -11,6 +11,8 @@ import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -63,28 +65,14 @@ public class BrowserLoginDriver {
      * @param settled {@link LoginStep#SETTLED} 가 이어져야 하는 시간
      * @param limit 제출 뒤나 로그인 탭을 연 뒤 기다리는 상한
      */
-    record Timing(Duration poll, Duration stable, Duration settled, Duration limit) {
+    private record Timing(Duration poll, Duration stable, Duration settled, Duration limit) {
         static final Timing DEFAULT = new Timing(Duration.ofMillis(500), Duration.ofSeconds(1), Duration.ofSeconds(3), Duration.ofSeconds(15));
     }
 
 
-    void timing(Timing value) {
-        this.timing = value;
-    }
-
-
-    /**
-     * Control Plane 이 연 로그인 탭이다. {@code release} 를 닫을 때까지 로그인 잠금과 탭 지키기를 쥔다. 탭은 {@link #close} 로 닫는다.
-     *
-     * @param tab 로그인 탭의 CDP target id
-     * @param loginHost 처음 판정한 최상위 호스트
-     * @param form 연 뒤 판정한 칸 모양
-     */
-    public record LoginTab(String tab, String loginHost, LoginForm form, BrowserUsageHandle release) {
-    }
-
-    /** 판정 한 번의 결과와 그때 쓴 진행이다. */
-    public record Judged(LoginStep step, LoginForm form, LoginForm.Progress progress) {
+    /** 기다리는 시간을 바꾼다. 테스트가 쓴다. */
+    void timing(Duration poll, Duration stable, Duration settled, Duration limit) {
+        this.timing = new Timing(poll, stable, settled, limit);
     }
 
 
