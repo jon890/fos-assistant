@@ -12,7 +12,7 @@
 
 **요구사항**: REQ2, REQ3
 
-**근거 문서**: `docs/features/tossinvest-conditional-order/spec.md`, `docs/features/tossinvest-conditional-order/design.md`
+**근거 문서**: `docs/features/connectors/tossinvest-conditional-order/spec.md`, `docs/features/connectors/tossinvest-conditional-order/design.md`
 
 ## 의도 메모
 

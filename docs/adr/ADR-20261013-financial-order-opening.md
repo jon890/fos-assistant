@@ -118,6 +118,6 @@ manifest 의 `execution_guard.operations` 도 두 도구만 선언한다.
 
 ### 개정: 플러그인이 승인 카드의 표시 블록을 만든다
 
-조건주문 준비가 실행 원문으로 제목, 행, 안내를 만들어 암호화되는 summary 의 `display` 에 넣는다. Control Plane 은 표시 모양을 검사하고 `ref` 가 붙은 값은 실행 원문의 해당 값과 대조한다. 카드를 열 때 저장한 실행 scope 값에 manifest 의 칸 이름을 붙인다. 모양과 화면 흐름은 [조건주문 설계의 표시 블록 절](../features/tossinvest-conditional-order/design.md#pr2-승인-카드의-표시-블록)이 갖는다.
+조건주문 준비가 실행 원문으로 제목, 행, 안내를 만들어 암호화되는 summary 의 `display` 에 넣는다. Control Plane 은 표시 모양을 검사하고 `ref` 가 붙은 값은 실행 원문의 해당 값과 대조한다. 카드를 열 때 저장한 실행 scope 값에 manifest 의 칸 이름을 붙인다. 모양과 화면 흐름은 [조건주문 설계의 표시 블록 절](../features/connectors/tossinvest-conditional-order/design.md#pr2-승인-카드의-표시-블록)이 갖는다.
 
 `display` 가 없는 일반 주문은 기존 카드로 열린다. 조건주문 카드를 열 수 없으면 화면에는 거절만 남는다.

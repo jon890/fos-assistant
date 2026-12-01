@@ -16,8 +16,8 @@
   ],
   "status": "pending",
   "created_at": "2026-12-01",
-  "spec": "docs/features/tossinvest-conditional-order/spec.md",
-  "design": "docs/features/tossinvest-conditional-order/design.md",
+  "spec": "docs/features/connectors/tossinvest-conditional-order/spec.md",
+  "design": "docs/features/connectors/tossinvest-conditional-order/design.md",
   "verification_plan": "verification-plan.md",
   "requirements": [
     "REQ2",
