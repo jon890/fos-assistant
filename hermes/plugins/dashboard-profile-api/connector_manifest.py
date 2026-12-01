@@ -80,6 +80,7 @@ from .connector_server_match import _server_matches
 
 from .connector_agent_skills import _catalog_agent_skills, _plugin_and_agent_skills
 from .connector_skills import _connector_skills, _skill_name
+from .connector_scheduled_tasks import _scheduled_tasks
 from .connector_use_cases import _use_cases
 
 
@@ -296,6 +297,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "tool_arg_labels": {name: _tool_arg_labels(tool) for name, tool in declared.get("tools", {}).items()},
         # 표준 플러그인은 선언 파일이 없어 사례를 두지 못한다.
         "use_cases": [] if standard else _use_cases(connector_id, declared.get("use_cases")),
+        # 정기 작업의 스킬은 이 플러그인이 설치하는 스킬이어야 한다. 표준 플러그인은 선언 파일이 없다.
+        "scheduled_tasks": [] if standard else _scheduled_tasks(connector_id, declared.get("scheduled_tasks"), set(installed_skills)),
         "server": definition,
     }
 
@@ -366,6 +369,8 @@ def _connector_catalog_response(include_standard: bool = False):
           **({"default_tool_policy": "ask"} if manifest["default_tool_policy"] == "ask" else {}),
           # 사례가 있을 때만 넣는다. 이 칸을 모르는 옛 Control Plane 은 읽지 않는다(rule-66).
           **({"use_cases": manifest["use_cases"]} if manifest.get("use_cases") else {}),
+          # 정기 작업도 있을 때만 넣는다. 옛 Control Plane 은 읽지 않는다(rule-66).
+          **({"scheduled_tasks": manifest["scheduled_tasks"]} if manifest.get("scheduled_tasks") else {}),
           **({"snapshot": manifest["snapshot"]} if manifest.get("snapshot") is not None else {}),
           **({"event_watch": {key: manifest["event_watch"][key] for key in ("tool", "noun", "link")}} if manifest.get("event_watch") else {}),
           **{key: manifest[key] for key in ("execution_guard", "execution_guard_manifest_sha256") if manifest[key] is not None},
