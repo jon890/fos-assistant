@@ -15,7 +15,7 @@ test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", (
     "docs/features/chat/spec.md", "docs/features/chat/design.md", "docs/features/chat/tasks/plan1/phase-01.md", "docs/features/chat/tasks/plan1/index.json", ".claude/skills/other/SKILL.md",
     "AGENTS.md", "README.ko.md", "backend/docs/data-schema.md", "backend/AGENTS.md", "web/docs/code-architecture.md",
     "web/AGENTS.md", ".github/workflows/code-review-prompt.txt", ".github/workflows/pr-size.yml", "scripts/pr/pr-size.mjs",
-    "scripts/dev/check-local.sh", "test/repo/doc-files.test.ts",
+    "scripts/dev/check-local.ts", "test/repo/doc-files.test.ts",
   ];
   assert.deepEqual(running(docs), []);
 });

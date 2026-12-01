@@ -608,7 +608,7 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 
 `scripts/checks/check-file-length.mjs`가 언어 공통 파일 길이 규칙을 소유한다.
 빈 줄과 주석을 포함한 전체 줄 수를 세며 마지막 개행은 빈 줄로 더하지 않는다.
-`scripts/checks/quality.sh check`, `scripts/dev/check-local.sh`, CI의 `quality` 단계에서 검사한다.
+`scripts/checks/quality.sh check`, `scripts/dev/check-local.ts`, CI의 `quality` 단계에서 검사한다.
 
 상한과 검사 범위, 제외하는 시험 경로와 생성물은 `scripts/checks/check-file-length.mjs` 가 갖는다.
 데이터 표는 `scripts/checks/file-length-baseline.json`의 `exclusions`에 경로와 까닭을 명시한다.

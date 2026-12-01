@@ -162,23 +162,6 @@ test("JSON 계약과 phase·순수 이동·기능 영역 후보를 실제 git di
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
-test("로컬 크기 단계는 main·공통 조상 없음만 건너뛰고 상한 초과를 전파한다", () => {
-  const script = readFileSync(new URL("../dev/check-local.sh", import.meta.url), "utf8");
-  assert.match(script, /step pr-size\s+check_pr_size/);
-  const fn = script.slice(script.indexOf("check_pr_size()"), script.indexOf("build_web()"));
-  for (const [branch, ancestor, expected] of [["main", 0, 0], ["topic", 1, 0], ["topic", 0, 1]] as const) {
-    const result = spawnSync("bash", ["-c", `
-      ROOT="$PWD"
-      git() { if [[ "$*" == *branch* ]]; then echo "$BRANCH"; else return "$ANCESTOR"; fi; }
-      node() { echo "나눌 경계 후보"; return 1; }
-      ${fn}
-      check_pr_size
-    `], { encoding: "utf8", env: { ...process.env, BRANCH: branch, ANCESTOR: String(ancestor) } });
-    assert.equal(result.status, expected, result.stderr);
-    assert.match(result.stdout, expected ? /경계 후보/ : /건너뛴다/);
-  }
-});
-
 test("파일째 지운 운영 코드는 상한에서 빼고 따로 센다", () => {
   const deleted = new Set(["src/gone.ts", "test/repo/gone.test.ts"]);
   // 파일째 삭제만 있는 PR 은 상한 안이다.
