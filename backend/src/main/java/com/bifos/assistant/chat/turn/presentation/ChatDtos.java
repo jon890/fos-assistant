@@ -397,19 +397,23 @@ public final class ChatDtos {
         }
     }
 
-    /** 「참고한 기억」 항목 단추의 요청이다. 어느 답의 어느 기억인지와 누른 단추만 받는다. */
+    /** 「기억을 떠올렸어요」 줄의 기억 단추 요청이다. 어느 답의 어느 기억인지와 누른 단추만 받는다. */
     public record MemoryUseReactionRequest(
         @NotNull Long executionId, @NotNull Long memoryId, @NotNull MemoryUseReaction reaction) {
     }
 
-    /** 작업 과정의 「참고한 기억」 에 보일 기억 하나다(ADR-20261008 / memory-facts). 본문은 내지 않는다. */
-    public record MemoryUseView(Long executionId, Long memoryId, String title, String scope) {
+    /**
+     * 작업 과정의 「기억을 떠올렸어요」 줄에 보일 기억 하나다(ADR-20261008 / memory-facts). 본문은 내지 않는다. {@code toolCallIds}
+     * 로 그 줄을 찾는다.
+     */
+    public record MemoryUseView(Long executionId, Long memoryId, String title, String scope, List<String> toolCallIds) {
         static MemoryUseView from(MemoryUse use) {
             return new MemoryUseView(
                 use.executionId(),
                 use.memoryId(),
                 use.title(),
-                use.scope().name());
+                use.scope().name(),
+                use.toolCallIds());
         }
     }
 }

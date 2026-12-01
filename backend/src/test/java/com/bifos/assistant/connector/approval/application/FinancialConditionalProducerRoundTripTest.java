@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
@@ -32,8 +33,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -76,8 +79,13 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
 
 
     static String create(String symbol) {
-        return "{\"symbol\":\"" + symbol + "\",\"type\":\"OCO\",\"quantity\":\"002\",\"orderType\":\"LIMIT\",\"expireDate\":\""
-            + expireDate() + "\",\"first\":{\"orderSide\":\"SELL\",\"triggerPrice\":\"0110.00\",\"orderPrice\":\"110\"},"
+        return create(symbol, "002", expireDate());
+    }
+
+
+    private static String create(String symbol, String quantity, String expiration) {
+        return "{\"symbol\":\"" + symbol + "\",\"type\":\"OCO\",\"quantity\":\"" + quantity + "\",\"orderType\":\"LIMIT\",\"expireDate\":\""
+            + expiration + "\",\"first\":{\"orderSide\":\"SELL\",\"triggerPrice\":\"0110.00\",\"orderPrice\":\"110\"},"
             + "\"second\":{\"orderSide\":\"SELL\",\"triggerPrice\":\"90\",\"orderPrice\":\"90\"},\"confirmHighValueOrder\":false}";
     }
 
@@ -227,6 +235,34 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
     }
 
 
+    @ParameterizedTest
+    @DisplayName("국내 조건주문의 소수 수량은 그대로 전송되고 공식 거절 뒤에는 재전송하지 않는다")
+    @ValueSource(booleans = {false, true})
+    void domesticFractionalQuantityReachesDestination(boolean rejected) {
+        configure(rejected ? "400" : "ok");
+        String expiration = LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul")).plusDays(30).toString();
+        var requested = request(CREATE, create("A000001", "000.1250", expiration));
+        var snapshot = snapshot(requested);
+        assertThat(JSON.readTree(snapshot.summaryJson()).path("market").stringValue()).isEqualTo("KR");
+        assertThat(JSON.readTree(snapshot.executionArgsJson()).path("quantity").stringValue()).isEqualTo("0.125");
+        assertThat(counters().path("financial").intValue()).isZero();
+
+        assertThat(approval.approve(user, requested.actionId()).status())
+            .isEqualTo(rejected ? ActionStatus.FAILED : ActionStatus.SUCCEEDED);
+        assertThat(sent.argsJson()).isEqualTo(snapshot.executionArgsJson());
+        var consumed = contents.findById(action(requested).id()).orElseThrow();
+        assertThat(consumed.consumedAt()).isEqualTo(now);
+        JsonNode bodies = fixture("bodies", Map.of()).path("bodies");
+        assertThat(bodies).hasSize(1);
+        assertThat(JSON.readTree(bodies.get(0).stringValue()).path("quantity").stringValue()).isEqualTo("0.125");
+        assertThatThrownBy(() -> approval.approve(user, requested.actionId())).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> tickets.issue(requested.actionId())).isInstanceOf(ApiException.class);
+        assertThat(contents.findById(action(requested).id()).orElseThrow().ticketId()).isEqualTo(consumed.ticketId());
+        assertThat(counters().path("execute").intValue()).isEqualTo(1);
+        assertThat(counters().path("financial").intValue()).isEqualTo(1);
+    }
+
+
     @Test
     @DisplayName("준비 응답이 Spring 의 읽기 제한을 넘으면 줄과 snapshot, 알림을 남기지 않는다")
     void slowPrepareStoresNothing() throws Exception {
@@ -320,23 +356,107 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
     }
 
 
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
     @ParameterizedTest
-    @DisplayName("요청 뒤 바뀐 revision 과 만료한 ticket 은 금융 요청과 ticket 소비 없이 끝난다")
-    @ValueSource(strings = {"revision", "expired"})
+    @DisplayName("claim 전 권한 철회와 만료는 금융 요청과 ticket 소비 없이 끝난다")
+    @ValueSource(strings = {"revision", "expired", "disconnected", "unbound"})
     void staleAuthorityOrTicketSendsNothing(String change) {
         var requested = request(CANCEL, model(CANCEL));
         doAnswer(invocation -> {
             sent = invocation.getArgument(3);
-            if ("revision".equals(change)) {
-                tx().executeWithoutResult(status -> bindings.findById(bindingId).orElseThrow().pending(now.plusSeconds(1)));
-            } else {
-                clock.set(now.plusSeconds(61));
+            assertThat(contents.findById(action(requested).id()).orElseThrow().ticketId()).isNotNull();
+            switch (change) {
+                case "revision" -> tx().executeWithoutResult(status -> bindings.findById(bindingId).orElseThrow().pending(now.plusSeconds(1)));
+                case "expired" -> clock.set(now.plusSeconds(61));
+                case "disconnected", "unbound" -> {
+                    return claimWhileAuthorityIsBeingRevoked(change);
+                }
+                default -> throw new AssertionError(change);
             }
             return client.executeApproved(profile, "tossinvest", "mcp__tossinvest__" + CANCEL, sent);
         }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
         assertThat(approval.approve(user, requested.actionId()).status()).isEqualTo(ActionStatus.FAILED);
         assertThat(contents.findById(action(requested).id()).orElseThrow().consumedAt()).isNull();
+        assertThat(counters().path("execute").intValue()).isEqualTo(1);
         assertThat(counters().path("financial").intValue()).isZero();
+    }
+
+
+    private CallResult claimWhileAuthorityIsBeingRevoked(String change) throws Exception {
+        var claiming = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            claiming.countDown();
+            jdbc.queryForObject("select id from app_user where id = ? for update", Long.class, user.id());
+            return users.findById(user.id());
+        }).when(users).findByIdForUpdate(user.id());
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var claim = tx().execute(status -> {
+                jdbc.queryForObject("select id from app_user where id = ? for update", Long.class, user.id());
+                if ("disconnected".equals(change)) {
+                    connections.findById(connectionId).orElseThrow().disconnected(now.plusSeconds(1));
+                } else {
+                    bindings.deleteById(bindingId);
+                }
+                var waiting = executor.submit(() -> client.executeApproved(profile, "tossinvest", "mcp__tossinvest__" + CANCEL, sent));
+                try {
+                    assertThat(claiming.await(10, TimeUnit.SECONDS)).isTrue();
+                    assertThat(waiting.isDone()).isFalse();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(ex);
+                }
+                return waiting;
+            });
+            var result = claim.get(10, TimeUnit.SECONDS);
+            assertThat(result.ok()).isFalse();
+            return result;
+        }
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("정산 뒤 늦은 조건주문 응답은 저장한 상태와 결과, 시각을 바꾸지 않는다")
+    @ValueSource(strings = {"success-after-stale", "rejection-after-interrupt", "claim-after-stale"})
+    void lateResultDoesNotOverwriteSettlement(String scenario) {
+        boolean interrupted = "rejection-after-interrupt".equals(scenario);
+        boolean sendBeforeSettlement = !"claim-after-stale".equals(scenario);
+        configure(interrupted ? "400" : "ok");
+        var requested = request(CREATE, model(CREATE));
+        var settledAt = now.plusSeconds(120);
+        var settled = new AtomicReference<ConnectorAction>();
+        doAnswer(invocation -> {
+            sent = invocation.getArgument(3);
+            String tool = "mcp__tossinvest__" + CREATE;
+            CallResult response = sendBeforeSettlement ? client.executeApproved(profile, "tossinvest", tool, sent) : null;
+            if (response != null) {
+                assertThat(response.ok()).isEqualTo(!interrupted);
+            }
+            if (interrupted) {
+                publicApproval.markInterrupted(settledAt);
+            } else {
+                publicApproval.markStale(now.plusSeconds(1), settledAt);
+            }
+            settled.set(action(requested));
+            CallResult late = response != null ? response : client.executeApproved(profile, "tossinvest", tool, sent);
+            assertThat(late.ok()).isEqualTo(sendBeforeSettlement && !interrupted);
+            clock.set(settledAt.plusSeconds(1));
+            return late;
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        var expected = sendBeforeSettlement ? ActionStatus.UNKNOWN : ActionStatus.FAILED;
+        assertThat(approval.approve(user, requested.actionId()).status()).isEqualTo(expected);
+        var beforeLateResult = settled.get();
+        var afterLateResult = action(requested);
+        assertThat(beforeLateResult.status()).isEqualTo(expected);
+        assertThat(beforeLateResult.executedAt()).isEqualTo(settledAt);
+        assertThat(afterLateResult.status()).isEqualTo(beforeLateResult.status());
+        assertThat(afterLateResult.resultText()).isEqualTo(beforeLateResult.resultText());
+        assertThat(afterLateResult.errorCode()).isEqualTo(beforeLateResult.errorCode());
+        assertThat(afterLateResult.executedAt()).isEqualTo(beforeLateResult.executedAt());
+        assertThat(contents.findById(afterLateResult.id()).orElseThrow().consumedAt())
+            .isEqualTo(sendBeforeSettlement ? now : null);
+        assertThat(counters().path("execute").intValue()).isEqualTo(1);
+        assertThat(counters().path("financial").intValue()).isEqualTo(sendBeforeSettlement ? 1 : 0);
     }
 
 

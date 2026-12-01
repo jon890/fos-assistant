@@ -302,3 +302,33 @@ export async function openAdminMenu(page: Page, testInfo: TestInfo): Promise<Loc
   await expect(menu).toBeVisible();
   return menu;
 }
+
+/**
+ * 대화 단위 SSE 를 붙잡아 두고, `bump` 를 부르면 기다리던 연결에 승인 사건 하나를 보내 카드 목록을 다시 읽게 한다.
+ * 넘기기를 적거나 닫을 때 Control Plane 이 보내는 사건과 같다. 응답이 끝나면 화면이 몇 초 뒤 다시 잇는다.
+ */
+export async function routeHandoffEvents(page: Page, conversationId: string) {
+  const waiting: (() => void)[] = [];
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/events`,
+    async (route: Route) => {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      await route.fulfill({
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache",
+        },
+        body: `data: ${JSON.stringify({ type: "approval", conversationId, detail: "handoff" })}\n\n`,
+      });
+    },
+  );
+  return {
+    bump: async () => {
+      await expect
+        .poll(() => waiting.length, { timeout: 15_000 })
+        .toBeGreaterThan(0);
+      waiting.shift()!();
+    },
+  };
+}

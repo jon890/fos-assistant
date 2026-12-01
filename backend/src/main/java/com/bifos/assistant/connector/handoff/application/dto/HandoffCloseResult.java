@@ -7,6 +7,8 @@ package com.bifos.assistant.connector.handoff.application.dto;
 public enum HandoffCloseResult {
     /** 이 요청이 닫았고 이어 갈 수 있다. */
     CONTINUE,
+    /** 이 요청이 닫았고 서버가 같은 대화에서 이어 간다. */
+    RESUMED,
     /** 이 요청이 닫았고 사람이 그만뒀다. */
     STOPPED,
     /** 이 요청이 닫았지만 남긴 탭이나 연결이 없어 이어 가지 않는다. 대화에 알림 줄을 남겼다. */

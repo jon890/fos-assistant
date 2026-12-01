@@ -9,6 +9,10 @@ const HOST = "assistant.example.test";
 const INPUT_URL = `https://${HOST}/api/browser/screen/input`;
 
 type Handler = (request: Request) => Promise<Response>;
+type SiteHandler = (
+  request: Request,
+  context: { params: Promise<{ site: string }> },
+) => Promise<Response>;
 type AdminHandler = (
   request: Request,
   context: { params: Promise<{ id: string }> },
@@ -66,6 +70,7 @@ async function loadRoutes() {
   dependencies["@/lib/api-response"] = await load(
     "../../src/lib/api-response.ts",
   );
+  dependencies["@/lib/json-body"] = await load("../../src/lib/json-body.ts");
   dependencies["@/lib/same-origin"] = await load(
     "../../src/lib/same-origin.ts",
   );
@@ -80,6 +85,7 @@ async function loadRoutes() {
     stop: await load(`${base}stop/route.ts`),
     screen: await load(`${base}screen/route.ts`),
     input: await load(`${base}screen/input/route.ts`),
+    savedLogin: await load(`${base}saved-logins/[site]/route.ts`),
     adminDelete: await load(
       "../../src/app/api/admin/browsers/[id]/route.ts",
     ),
@@ -188,6 +194,7 @@ test("상태를 바꾸는 브라우저 라우트는 모두 다른 출처를 막�
       headers: { host: HOST, origin: "https://evil.example.test" },
     });
   const params = { params: Promise.resolve({ id: "1" }) };
+  const siteParams = { params: Promise.resolve({ site: "naver.com" }) };
   const adminUrl = `https://${HOST}/api/admin/browsers/1`;
   const handlers: [Handler, Request][] = [
     [
@@ -205,6 +212,16 @@ test("상태를 바꾸는 브라우저 라우트는 모두 다른 출처를 막�
       new Request(`https://${HOST}/api/browser/screen`, {
         headers: { host: HOST, origin: "https://evil.example.test" },
       }),
+    ],
+    [
+      (request) =>
+        (routes.savedLogin.PATCH as unknown as SiteHandler)(request, siteParams),
+      cross("PATCH", `https://${HOST}/api/browser/saved-logins/naver.com`),
+    ],
+    [
+      (request) =>
+        (routes.savedLogin.DELETE as unknown as SiteHandler)(request, siteParams),
+      cross("DELETE", `https://${HOST}/api/browser/saved-logins/naver.com`),
     ],
     [routes.browser.POST, cross("POST", `https://${HOST}/api/browser`)],
     [routes.browser.DELETE, cross("DELETE", `https://${HOST}/api/browser`)],
