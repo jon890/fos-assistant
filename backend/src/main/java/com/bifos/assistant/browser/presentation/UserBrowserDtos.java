@@ -15,7 +15,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 사용자 브라우저 경로의 응답 모양이다. 계약은 {@code docs/features/user-browser.md} 의 「API(사용자 브라우저)」 가 갖는다. */
+/** 사용자 브라우저 경로의 응답 모양이다. 계약은 {@code docs/features/browser/user-browser/README.md} 의 「API(사용자 브라우저)」 가 갖는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class UserBrowserDtos {
 
@@ -60,7 +60,7 @@ public final class UserBrowserDtos {
     }
 
     /**
-     * 에이전트가 이 브라우저를 쓰게 하는 스위치다(docs/features/agent-browser/design.md 의 「PR1 스위치」).
+     * 에이전트가 이 브라우저를 쓰게 하는 스위치다(docs/features/browser/agent-browser/design.md 의 「PR1 스위치」).
      *
      * @param enabled 사용자가 켰는가
      * @param adminAllowed 관리자가 그룹 전체를 허용했는가. 거짓이면 사용자가 켜 두었어도 쓰지 않는다

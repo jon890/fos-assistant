@@ -48,7 +48,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 /**
- * 배포 뒤 확인 한 번을 끝까지 돌린다(docs/features/agent-quality/design.md 의 「확인 한 번의 흐름」).
+ * 배포 뒤 확인 한 번을 끝까지 돌린다(docs/features/admin/agent-quality/design.md 의 「확인 한 번의 흐름」).
  *
  * <p>기능은 차례로 돈다. 평가 전용 사용자에게도 사용자 실행 한도가 걸리고 위임 확인은 자식 실행 자리를 하나 더 쓰므로, 겹쳐 돌면
  * 한도에 닿는다. 문항은 사람이 보낸 질문과 같은 {@link ChatService#send} 길로 보낸다.

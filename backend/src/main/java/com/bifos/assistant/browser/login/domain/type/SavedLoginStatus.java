@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.login.domain.type;
 
-/** 저장한 로그인을 쓸 수 있는지다(docs/features/in-chat-login/design.md 의 「PR2 저장 표」). */
+/** 저장한 로그인을 쓸 수 있는지다(docs/features/browser/in-chat-login/design.md 의 「PR2 저장 표」). */
 public enum SavedLoginStatus {
     /** 쓸 수 있다. 새로 저장하거나 바꾸면 이 상태가 된다. */
     READY,

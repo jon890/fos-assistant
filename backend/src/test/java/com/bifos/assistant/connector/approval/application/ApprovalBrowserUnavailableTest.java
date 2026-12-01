@@ -44,7 +44,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 「내 브라우저」 를 쓰는 플러그인의 승인에서 브라우저를 켜지 못하면 줄을 건드리지 않고 거절하는지 실제 승인 서비스와 DB 로 본다.
- * 뜻은 {@code docs/features/browser-cowork/spec.md} 의 REQ2 다. 켜기 실패는 대역 proxy 가 만든다.
+ * 뜻은 {@code docs/features/browser/browser-cowork/spec.md} 의 REQ2 다. 켜기 실패는 대역 proxy 가 만든다.
  */
 @BackendIntegrationTest
 @OverrideProperties("assistant.browser.enabled=true")

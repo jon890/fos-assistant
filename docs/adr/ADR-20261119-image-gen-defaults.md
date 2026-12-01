@@ -4,7 +4,7 @@
 - Date: 2026-11-19
 - **decision-type**: `domain-policy`
 - **areas**: `security, operations`
-- **현재 규칙의 원본**: 스펙 [`spec.md`](../features/generated-image/spec.md) 의 REQ11~REQ14 와 DECISION4, DECISION5, DECISION6, DECISION14, DECISION23, DECISION31(사용자 확인 2026-11-19), 설계 [`design.md`](../features/generated-image/design.md) 의 「PR2」, [`agent-skill.md`](../features/agent-skill.md) 의 「에이전트 도구」, [`users.md`](../features/users.md) 의 「첫 에이전트의 기본 도구」
+- **현재 규칙의 원본**: 스펙 [`spec.md`](../features/chat/generated-image/spec.md) 의 REQ11~REQ14 와 DECISION4, DECISION5, DECISION6, DECISION14, DECISION23, DECISION31(사용자 확인 2026-11-19), 설계 [`design.md`](../features/chat/generated-image/design.md) 의 「PR2」, [`agent-skill.md`](../features/agent/agent-skill/README.md) 의 「에이전트 도구」, [`users.md`](../features/platform/users/README.md) 의 「첫 에이전트의 기본 도구」
 - [ADR-20261008 / default-toolsets](ADR-20261008-default-toolsets.md) 의 기본 도구에 `image_gen` 을 더하고, 그 ADR 이 기각한 「기존 기본 profile 에 한 번 켜기」 를 이 도구에 한해 받아들인다. [ADR-029](../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 의 등급 표는 바꾸지 않는다
 
 ### 결정

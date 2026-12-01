@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 에이전트에 붙어 쓸 수 있는 플러그인의 보이는 이름을 읽는다(docs/features/agent-team/design.md 「할 수 있는 일을 모으기」).
+ * 에이전트에 붙어 쓸 수 있는 플러그인의 보이는 이름을 읽는다(docs/features/agent/agent-team/design.md 「할 수 있는 일을 모으기」).
  *
  * <p>{@code connector} 가 {@code agent} 보다 위라 port 를 여기 두고 {@code connector} 가 구현한다. 이름은 카탈로그가 갖고,
  * 카탈로그 캐시가 비었으면 대시보드를 부른다. 그래서 「대시보드를 부르지 않는다」 가 약속인 {@link AgentConnectorBindings} 와 나눈다.

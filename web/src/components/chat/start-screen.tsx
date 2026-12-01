@@ -21,7 +21,7 @@ type HeaderProps = {
   onRetryAgents(): void;
 };
 
-/** 기본 비서가 꺼졌거나 없을 때 새 대화 화면에 보이는 안내다(docs/features/assistant-hub/spec.md 의 REQ4) */
+/** 기본 비서가 꺼졌거나 없을 때 새 대화 화면에 보이는 안내다(docs/features/chat/assistant-hub/spec.md 의 REQ4) */
 export const PRIMARY_UNAVAILABLE_NOTICE =
   "비서를 쓸 수 없어요. 관리자에게 알려 주세요";
 

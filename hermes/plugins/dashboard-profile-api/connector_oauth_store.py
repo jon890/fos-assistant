@@ -1,4 +1,4 @@
-"""OAuth 파일과 대기 파일, 보관 파일 id 마다의 잠금이다(docs/features/connector-oauth/design.md 의 「OAuth 파일」).
+"""OAuth 파일과 대기 파일, 보관 파일 id 마다의 잠금이다(docs/features/connectors/connector-oauth/design.md 의 「OAuth 파일」).
 
 보관 파일 `<id>.json` 옆에 세 파일을 둔다.
 
@@ -156,7 +156,7 @@ def _commit(vault: str, nonce: str, token_url: str) -> None:
     """대기 파일 둘을 본 자리로 옮긴다. 보관 파일은 `_write_vault` 로 다시 써 값이 같으면 파일과 리비전이 그대로다.
 
     본 자리 OAuth 파일의 통로 주소는 `token_url`(본 연결 표식 `k...`)이다. 대기 파일의 주소는 대기 표식(`p...`)이라
-    그대로 옮기면 흐름이 끝난 뒤 토큰을 받지 못한다(docs/features/connector-oauth/design.md 의 「Control Plane API」).
+    그대로 옮기면 흐름이 끝난 뒤 토큰을 받지 못한다(docs/features/connectors/connector-oauth/design.md 의 「Control Plane API」).
     OAuth 파일을 먼저 쓰고 보관 파일을 쓴다. 보관 파일 쓰기가 실패하면 OAuth 파일을 앞 상태로 되돌려
     붙여 넣기로 쓰던 연결의 칸 값과 OAuth 파일이 함께 사라지지 않게 한다.
     """

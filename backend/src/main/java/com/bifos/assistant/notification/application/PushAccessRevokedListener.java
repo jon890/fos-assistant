@@ -10,7 +10,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * 관리자가 사용자의 접근을 끄면 그 사용자의 웹 푸시 기기를 모두 지운다(스펙 {@code docs/features/attention/spec.md} REQ9).
+ * 관리자가 사용자의 접근을 끄면 그 사용자의 웹 푸시 기기를 모두 지운다(스펙 {@code docs/features/proactive/attention/spec.md} REQ9).
  *
  * <p>정리 예약 전까지 사용자 줄이 남아 있어도 꺼진 사용자의 기기로 알림 제목이 가지 않게 한다. 다시 켜도 기기는 돌아오지 않는다.
  *

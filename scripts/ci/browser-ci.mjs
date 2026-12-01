@@ -205,20 +205,39 @@ export async function publishFailures(failures, api, context) {
   }
 }
 
-export function githubApi(token, fetcher = fetch) {
+// 한 쪽을 크게 읽으면 작업이 많은 실행에서 GitHub 가 502 를 낸다(작업 140개에서 100개씩 읽을 때 실측).
+export function runJobsPath(repository, runId) {
+  return `repos/${repository}/actions/runs/${runId}/jobs?filter=latest&per_page=50`;
+}
+
+// 502 같은 일시 오류는 GET 만 다시 시도한다. 쓰기 요청을 다시 보내면 이슈나 댓글이 겹칠 수 있다.
+const RETRY_DELAYS_MS = [1000, 3000, 9000];
+
+export function githubApi(
+  token,
+  fetcher = fetch,
+  wait = (ms) => new Promise((done) => setTimeout(done, ms)),
+) {
   return async function api(method, path, body) {
     let url = `https://api.github.com/${path}`;
     const items = [];
     while (url) {
-      const response = await fetcher(url, {
-        method,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": "2022-11-28",
-        },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
+      const request = () =>
+        fetcher(url, {
+          method,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+      let response = await request();
+      for (const delay of method === "GET" ? RETRY_DELAYS_MS : []) {
+        if (response.status < 500) break;
+        await wait(delay);
+        response = await request();
+      }
       if (!response.ok)
         throw new Error(`GitHub API ${method} 요청 실패: ${response.status}`);
       const data = await response.json();
@@ -241,11 +260,9 @@ async function main() {
   };
   const api = githubApi(process.env.GH_TOKEN);
   // 실패한 job 만 재실행하면 앞 attempt 에서 성공한 shard 는 다시 돌지 않는다.
+  // filter=latest 는 그 shard 를 앞 attempt 의 결과로 돌려주고, latestJobs 는 이름마다 마지막 attempt 만 남긴다.
   const jobs = latestJobs(
-    await api(
-      "GET",
-      `repos/${context.repository}/actions/runs/${context.runId}/jobs?filter=all&per_page=100`,
-    ),
+    await api("GET", runJobsPath(context.repository, context.runId)),
   );
   if (command === "check") {
     checkShards(jobs, argument, Number(count));

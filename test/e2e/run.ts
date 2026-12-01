@@ -179,6 +179,30 @@ const SCENARIOS: readonly Scenario[] = [
   evalRunScenario,
 ];
 
+/**
+ * `smokeRun` 이 기다리는 컴파일을 기동 전에 끝낸다.
+ *
+ * <p>처음 띄울 때 컴파일이 `HEALTH_TIMEOUT_MS` 안에 들어가면 느린 러너에서 기동 한도를 넘긴다(#993). 그래서 기동 한도는
+ * JVM 기동만 재고, 컴파일은 job 의 시간 한도에 맡긴다.
+ */
+async function compileControlPlane(logPath: string): Promise<void> {
+  const log = createWriteStream(logPath, { flags: "a" });
+  const build = spawn("./gradlew", ["--no-daemon", "--quiet", "classes", "testClasses"], {
+    cwd: join(ROOT, "backend"),
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  build.stdout?.pipe(log);
+  build.stderr?.pipe(log);
+  const code = await new Promise<number | null>((done, fail) => {
+    build.once("error", fail);
+    build.once("close", done);
+  });
+  if (code !== 0) {
+    const text = await readFile(logPath, "utf-8").catch(() => "");
+    throw new Error(`Control Plane 을 컴파일하지 못했다 (exit ${code})\n${text.split("\n").slice(-40).join("\n")}`);
+  }
+}
+
 async function waitForHealth(url: string, logPath: string): Promise<void> {
   const deadline = Date.now() + HEALTH_TIMEOUT_MS;
   while (Date.now() < deadline) {
@@ -460,6 +484,7 @@ async function main(): Promise<void> {
         skillRoot,
         join(work, "smoke"),
       );
+    await compileControlPlane(logPath);
     app = launch();
     await waitForHealth(healthUrl, logPath);
     console.log(`   http://127.0.0.1:${appPort}`);

@@ -133,7 +133,7 @@ async function readErrorCode(response: Response): Promise<string | null> {
 }
 
 /**
- * 「알림」 화면의 이 기기 상태와 기기 목록이다(docs/features/attention/spec.md 의 REQ1-REQ3).
+ * 「알림」 화면의 이 기기 상태와 기기 목록이다(docs/features/proactive/attention/spec.md 의 REQ1-REQ3).
  *
  * <p>「이 기기」 는 브라우저 구독 주소의 해시가 서버 목록에 있는지로 정한다. 서버에서 지운 기기는 브라우저에 구독이
  * 남아 있어도 다시 등록하지 않고 단추를 보인다(스펙 DECISION21).

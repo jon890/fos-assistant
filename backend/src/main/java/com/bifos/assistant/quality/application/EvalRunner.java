@@ -58,7 +58,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 /**
- * 평가 한 번을 끝까지 돌린다(docs/features/agent-quality/design.md 의 「평가 한 번의 흐름」).
+ * 평가 한 번을 끝까지 돌린다(docs/features/admin/agent-quality/design.md 의 「평가 한 번의 흐름」).
  *
  * <p>고른 묶음의 문항을 파일 순서대로 하나씩 평가 전용 사용자의 새 대화로 보낸다. 사람이 보낸 질문과 같은 {@link ChatService#send} 길이고, 승인 카드는
  * 화면 단추와 같은 승인 서비스로 누른다. 문항이 끝나면 판정하고 그 대화가 만든 것을 바로 비운다. 배포 뒤 확인과는 겹쳐도 된다(스펙 DECISION23).
@@ -77,7 +77,7 @@ class EvalRunner {
     static final String NOT_RUN = "NOT_RUN";
     /**
      * 평가 비서의 Control Plane MCP 연결이 끊긴 채 돌아 실패한 문항과, 그래서 보내지 않은 남은 문항이다. 품질 실패가 아니라 평가 환경의 문제다
-     * (docs/features/agent-quality/design.md 의 「평가 환경 오류」).
+     * (docs/features/admin/agent-quality/design.md 의 「평가 환경 오류」).
      */
     static final String ENVIRONMENT = EvalView.ENVIRONMENT;
 

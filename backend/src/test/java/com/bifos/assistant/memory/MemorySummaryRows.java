@@ -8,7 +8,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 테스트가 기억 줄의 요약 칸과 그룹의 기억 조립 예산을 직접 적는다. 운영에서 요약은 {@code memory_remember} 와 기동 이관이 적고, 예산은 관리자
- * API 가 적는다({@code docs/features/memory/design.md}).
+ * API 가 적는다({@code docs/features/memory/memory/design.md}).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class MemorySummaryRows {

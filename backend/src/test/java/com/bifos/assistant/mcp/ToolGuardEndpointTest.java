@@ -47,7 +47,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * 실제 HTTP 경계에서 도구 판정 경로의 인증과 판정 순서를 확인한다(ADR-20261105 / event-watch).
  *
- * <p>판정 순서는 {@code docs/features/proactive/design.md} 의 「사건 실행의 도구 판정」 이다. 서명은 운영 코드가 아니라 이 시험이
+ * <p>판정 순서는 {@code docs/features/proactive/proactive/design.md} 의 「사건 실행의 도구 판정」 이다. 서명은 운영 코드가 아니라 이 시험이
  * {@code hermes/plugins/fos-ctx/README.md} 의 「도구 판정」 표대로 따로 계산한다.
  */
 @BackendIntegrationTest

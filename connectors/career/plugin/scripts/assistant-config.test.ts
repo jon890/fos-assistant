@@ -127,8 +127,8 @@ test("WRITE 는 GitHub·원티드 갱신 도구뿐이며 모두 승인이 필요
   for (const [name, policy] of writes) expect({ name, approval: policy.approval }).toEqual({ name, approval: "required" });
 });
 
-test("errors 는 docs/features/connector.md 의 커리어 오류 코드 표에서 공통 어휘가 있는 줄과 같다", () => {
-  const doc = readFileSync(join(import.meta.dir, "../../../../docs/features/connector.md"), "utf8");
+test("errors 는 docs/features/connectors/connector/README.md 의 커리어 오류 코드 표에서 공통 어휘가 있는 줄과 같다", () => {
+  const doc = readFileSync(join(import.meta.dir, "../../../../docs/features/connectors/connector/README.md"), "utf8");
   const section = doc.split("### 커리어 플러그인 오류 코드")[1]?.split(/\n#{2,3} /)[0];
   expect(section).toBeDefined();
   const expected: Record<string, string> = {};

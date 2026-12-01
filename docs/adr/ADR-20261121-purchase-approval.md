@@ -4,7 +4,7 @@
 - Date: 2026-11-21
 - **decision-type**: `domain-policy`
 - **areas**: `connector`
-- [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) 의 구매 상한, 설정, 금액 검사 시점 가운데 상한과 관련된 결정을 대체한다. 동작의 상세는 [네이버 쇼핑 스펙](../features/naver-shopping/spec.md)과 [설계](../features/naver-shopping/design.md)가 갖는다
+- [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) 의 구매 상한, 설정, 금액 검사 시점 가운데 상한과 관련된 결정을 대체한다. 동작의 상세는 [네이버 쇼핑 스펙](../features/connectors/naver-shopping/spec.md)과 [설계](../features/connectors/naver-shopping/design.md)가 갖는다
 
 ### 맥락
 

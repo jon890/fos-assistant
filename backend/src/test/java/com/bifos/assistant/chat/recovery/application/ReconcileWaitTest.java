@@ -10,7 +10,7 @@ import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 기동 정리가 상한을 설정하지 않았을 때 줄마다 처음 쓴 한도로 기다리는지 본다(docs/features/execution.md 의 「실행 한도」). */
+/** 기동 정리가 상한을 설정하지 않았을 때 줄마다 처음 쓴 한도로 기다리는지 본다(docs/features/agent/execution/README.md 의 「실행 한도」). */
 class ReconcileWaitTest {
 
     private static final Duration RUN_TIMEOUT = Duration.ofMinutes(5);

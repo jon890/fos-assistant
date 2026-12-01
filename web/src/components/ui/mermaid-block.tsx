@@ -51,7 +51,7 @@ function naturalSize(node: HTMLDivElement | null) {
 }
 
 /**
- * 누르면 화면을 덮는 창에서 그림을 원래 크기로 보인다(docs/features/app-shell/spec.md 의 DECISION26).
+ * 누르면 화면을 덮는 창에서 그림을 원래 크기로 보인다(docs/features/chat/app-shell/spec.md 의 DECISION26).
  * 같은 SVG 를 두 번 그리므로 창 쪽의 id 를 바꿔 스타일과 화살표 참조가 본문 쪽과 섞이지 않게 한다.
  */
 function ExpandableDiagram({ id, svg }: { id: string; svg: string }) {
@@ -91,8 +91,8 @@ function ExpandableDiagram({ id, svg }: { id: string; svg: string }) {
 }
 
 /**
- * mermaid 블록이다. 개발 문서와 대화 답이 함께 쓴다(docs/features/answer-quality/spec.md 의 REQ19). 그리기 전과 실패하면 원문을 보인다.
- * 어두운 테마여도 흰 바탕에 그린다(docs/features/dev-overview/spec.md 의 DECISION16).
+ * mermaid 블록이다. 개발 문서와 대화 답이 함께 쓴다(docs/features/chat/answer-quality/spec.md 의 REQ19). 그리기 전과 실패하면 원문을 보인다.
+ * 어두운 테마여도 흰 바탕에 그린다(docs/features/admin/dev-overview/spec.md 의 DECISION16).
  * 손그림을 지원하지 않는 그림 종류(sequence 등)는 mermaid 기본 모양이다(같은 스펙의 DECISION8).
  * `expandable` 이면 눌러서 크게 본다. 개발 문서만 켠다.
  */

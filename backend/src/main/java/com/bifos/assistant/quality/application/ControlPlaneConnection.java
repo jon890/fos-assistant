@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 평가 비서 profile 의 Control Plane MCP 연결을 문항의 시작과 끝에서 본다(docs/features/agent-quality/design.md 의 「평가 환경 오류」).
+ * 평가 비서 profile 의 Control Plane MCP 연결을 문항의 시작과 끝에서 본다(docs/features/admin/agent-quality/design.md 의 「평가 환경 오류」).
  *
  * <p>배포 뒤 확인과 묶음 평가가 함께 쓴다. 통과하지 못한 문항에서 둘 중 하나라도 거짓이면 그 실패는 환경 오류다. 시작에서도 보는 까닭은 끊긴 채 시작해 도중에
  * 다시 연결된 문항을 놓치지 않으려는 것이다.

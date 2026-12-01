@@ -15,7 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
-/** 「새 전문 에이전트를 만들어 붙이기」 승인 실행기의 인자 해석이다(docs/features/assistant-hub/spec.md 의 REQ9). */
+/** 「새 전문 에이전트를 만들어 붙이기」 승인 실행기의 인자 해석이다(docs/features/chat/assistant-hub/spec.md 의 REQ9). */
 class ConnectorAttachRunnerTest {
 
     private static final CurrentUser DAD = new CurrentUser(1L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);

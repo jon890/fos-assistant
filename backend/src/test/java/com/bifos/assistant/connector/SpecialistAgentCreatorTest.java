@@ -69,7 +69,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 연결 하나만 맡는 전문 에이전트를 한 요청으로 만들고, 실패하면 거두는지 본다(docs/features/agent-team/spec.md 의 REQ5, REQ6).
+ * 연결 하나만 맡는 전문 에이전트를 한 요청으로 만들고, 실패하면 거두는지 본다(docs/features/agent/agent-team/spec.md 의 REQ5, REQ6).
  *
  * <p>에이전트 만들기, 성격 쓰기, 붙이기, 떼기는 실제 빈이다. 대시보드, 커넥터, 스킬, 도구 목록 경로만 대역이다.
  */

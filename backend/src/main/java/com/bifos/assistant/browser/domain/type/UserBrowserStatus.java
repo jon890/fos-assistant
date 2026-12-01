@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.domain.type;
 
 /**
- * 사용자 브라우저의 상태다. {@code user_browser.status} 가 이 이름을 저장한다. 전이는 {@code docs/features/user-browser.md} 의
+ * 사용자 브라우저의 상태다. {@code user_browser.status} 가 이 이름을 저장한다. 전이는 {@code docs/features/browser/user-browser/README.md} 의
  * 「상태 전이」 가 갖는다.
  */
 public enum UserBrowserStatus {

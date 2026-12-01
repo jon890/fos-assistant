@@ -3,7 +3,7 @@
 Hermes 가 바인딩의 서버 정의대로 `python -I connector_launcher.py <보관 파일 id> <플러그인 id> <칸 key>=<env>... [@oauth=<env>] -- <command> <args>...`
 로 연다. 보관 파일을 풀어 칸 값을 자식 env 에만 넣고 `execve` 로 실제 서버가 된다. 칸 값은 profile `.env` 와 서버 정의에 없다.
 `@oauth=<env>` 가 있으면 OAuth 파일(`<보관 파일 id>.oauth`)의 토큰 통로 주소를 그 env 에 넣는다. 파일이 없거나 풀지 못하면 빈 값이고
-서버는 그대로 뜬다(docs/features/connector-oauth/design.md 의 「실행기와 직접 실행」). 풀지 못했으면 `connector-launcher: oauth_unreadable_<예외 종류>` 를 stderr 에 쓴다.
+서버는 그대로 뜬다(docs/features/connectors/connector-oauth/design.md 의 「실행기와 직접 실행」). 풀지 못했으면 `connector-launcher: oauth_unreadable_<예외 종류>` 를 stderr 에 쓴다.
 
 plugin 패키지의 `__init__.py` 를 실행하지 않는다. 이 디렉터리를 하위 모듈 검색 경로로 둔 빈 패키지를 만들어
 `connector_vault_format.py` 와 `connector_vault_key.py` 만 읽는다. 표준 라이브러리와 `cryptography` 만 쓴다.

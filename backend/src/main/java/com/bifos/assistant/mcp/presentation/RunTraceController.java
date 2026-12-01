@@ -21,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * profile 플러그인이 {@code post_tool_call} hook 에서 모은 도구 기록을 받는 경로다(docs/features/run-trace/design.md).
+ * profile 플러그인이 {@code post_tool_call} hook 에서 모은 도구 기록을 받는 경로다(docs/features/agent/run-trace/design.md).
  *
  * <p>계약은 {@code hermes/plugins/fos-ctx/README.md} 의 「도구 기록을 보낸다」 가 갖는다. 인증은 {@code /mcp} 와 같은 profile 토큰이다.
  * 본문을 문자열로 받아 여기서 읽는다. 읽지 못한 본문의 조각이 예외 글로 로그에 남지 않게 하려는 것이다. 기록은 관측용이라 모양이 틀린

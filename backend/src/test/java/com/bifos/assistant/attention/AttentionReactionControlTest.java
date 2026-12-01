@@ -49,7 +49,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * 지금 화면의 숨김, 미루기, 복원을 반응 기록({@code decision_feedback_event})으로 본다. 현재 제어는 카드와 항목마다 마지막 제어
  * 사건에서 구하고, 보관 기간이 지나도 마지막 숨김은 남아야 한다.
- * 계약은 {@code docs/features/attention.md} 의 「사용자 제어」 와 「저장」 이다.
+ * 계약은 {@code docs/features/proactive/attention/README.md} 의 「사용자 제어」 와 「저장」 이다.
  *
  * <p>시각은 이 검사의 시계가 정한다. 사용자는 검사마다 새로 만들고 끝나면 그 사용자의 줄을 지운다.
  */

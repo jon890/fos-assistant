@@ -423,7 +423,7 @@ SUBAGENT_HOOKS = {
     "subagent_stop": ("tools/delegate_tool_results.py",
                       ("parent_session_id", "child_session_id", "child_status", "child_summary")),
 }
-# fos-ctx 가 실행 기록에 기대는 `post_tool_call` hook 이다(fos-assistant docs/features/run-trace/design.md).
+# fos-ctx 가 실행 기록에 기대는 `post_tool_call` hook 이다(fos-assistant docs/features/agent/run-trace/design.md).
 # 부르는 파일과 fos-ctx 가 읽는 키워드 인자, 식별 칸을 넘기는 `_CallIds` 의 칸이다. 이름이 바뀌면 기록이 조용히 빠진다.
 TOOL_TRACE_HOOK = ("post_tool_call", "model_tools.py",
                    ("tool_name", "duration_ms", "status", "error_type", "error_message", "result"),

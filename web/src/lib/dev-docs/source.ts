@@ -1,5 +1,5 @@
 /**
- * 「개발 문서」 화면이 읽는 문서 폴더와 커밋 값이다(docs/features/dev-overview/design.md 의 「문서를 담는 자리」).
+ * 「개발 문서」 화면이 읽는 문서 폴더와 커밋 값이다(docs/features/admin/dev-overview/design.md 의 「문서를 담는 자리」).
  *
  * 둘 다 서버가 요청을 받을 때 환경 변수에서 읽는다. `process.cwd()` 나 번들 위치로 짐작하지 않는다.
  * standalone 서버는 시작할 때 작업 폴더를 바꾸고, 동적 경로는 Next.js 파일 추적을 넓혀 빌드 결과를 키운다.

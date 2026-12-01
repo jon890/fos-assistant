@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * 에이전트의 런타임을 바꾸고, Hermes 가 아닌 런타임으로 남아도 되는 에이전트인지 본다
- * (docs/features/runtime-abstraction/spec.md DECISION14, DECISION18).
+ * (docs/features/platform/runtime-abstraction/spec.md DECISION14, DECISION18).
  *
  * <p>관리자 경로만 부른다. 저장과 트랜잭션은 부르는 쪽이 맡는다.
  */

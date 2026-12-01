@@ -6,7 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * 「저장한 로그인」 목록이다(docs/features/in-chat-login/design.md 의 「PR2 목록 API」). 비밀번호는 없다.
+ * 「저장한 로그인」 목록이다(docs/features/browser/in-chat-login/design.md 의 「PR2 목록 API」). 비밀번호는 없다.
  *
  * @param available 설정 값이 켜져 있고 KEK 를 쓸 수 있는가. 거짓이면 화면이 「지금은 저장한 로그인을 쓰지 않아요」 를 보인다
  * @param items 값이 있는 줄

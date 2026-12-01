@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.handoff.application.dto;
 
-/** 맡긴 일 카드 그만두기의 답이다. 화면 글은 {@code docs/features/single-chat-ui/design.md} 의 「그만두기(PR4)」 가 갖는다. */
+/** 맡긴 일 카드 그만두기의 답이다. 화면 글은 {@code docs/features/chat/single-chat-ui/design.md} 의 「그만두기(PR4)」 가 갖는다. */
 public enum TaskStopResult {
     /** 이 요청이 그 일을 멈췄다. */
     STOPPED,

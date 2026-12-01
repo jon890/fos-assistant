@@ -199,7 +199,7 @@ public class ControlPlaneApprovals {
 
 
     /**
-     * 화면 조작이 사람만 할 단추 앞에서 멈췄다. 그 승인 줄에 넘기기를 적고 대화의 넘기기 카드와 알림을 낸다(docs/features/agent-browser/design.md
+     * 화면 조작이 사람만 할 단추 앞에서 멈췄다. 그 승인 줄에 넘기기를 적고 대화의 넘기기 카드와 알림을 낸다(docs/features/browser/agent-browser/design.md
      * 의 「PR3 사람 몫 자동 멈춤」). 카드는 그 카드의 단추가 닫는다.
      */
     private void handOff(ConnectorAction action, String tab, Instant now) {

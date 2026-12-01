@@ -30,7 +30,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 요청자의 「내 브라우저」 탭을 보고 읽고, 닫거나 여는 승인 카드를 띄우는 MCP 도구다(docs/features/agent-browser/design.md 의 「PR1 도구」,
+ * 요청자의 「내 브라우저」 탭을 보고 읽고, 닫거나 여는 승인 카드를 띄우는 MCP 도구다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」,
  * 「PR2 페이지 읽기」, 「PR4 화면 사진」).
  *
  * <p>브라우저는 늘 요청자({@link McpCaller#user()})의 것이고 인자로 사용자나 브라우저를 받지 않는다. 사용자와 관리자의 스위치가 모두 켜져야
