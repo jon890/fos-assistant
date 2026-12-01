@@ -189,5 +189,6 @@ test("브라우저 도구는 사진 보기를 사람 말로 보이고 서버가 
   );
   assert.equal(isReadableDetail("mcp__fos_assistant__browser_page_read"), true);
   assert.equal(isReadableDetail("browser_tab_open"), true);
+  assert.equal(isReadableDetail("browser_page_click"), true);
   assert.equal(isReadableDetail("mcp__fos_assistant__browser_exec"), false);
 });

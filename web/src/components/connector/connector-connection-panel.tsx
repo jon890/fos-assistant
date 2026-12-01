@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BoundAgents } from "@/components/connector/connector-bound-agents";
 import { ConnectorConnectedNotice } from "@/components/connector/connector-connected-notice";
+import { ScheduledTaskNotice } from "@/components/connector/scheduled-task-notice";
 import { ConnectorHeading } from "@/components/connector/connector-identity";
 import { ConnectorLimitSections } from "@/components/connector/connector-limit-sections";
 import { ConnectorGrants } from "@/components/connector/connector-grants";
@@ -324,6 +325,7 @@ export function ConnectorConnectionPanel({
           }}
         />
       )}
+      <ScheduledTaskNotice tasks={connection.scheduledTasks} />
       <Card>
         <CardHeader>
           <ConnectorHeading connector={connector} title={title} />
