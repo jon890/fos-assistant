@@ -77,7 +77,8 @@ function ElsewhereConversation({
   useEffect(() => {
     let stale = false;
     void readHandoffs(line.conversationId).then((result) => {
-      if (!stale && result.ok) setHandoffs(result.data);
+      if (!stale && result.ok)
+        setHandoffs(result.data.filter((handoff) => handoff.need !== "LOGIN"));
     });
     return () => {
       stale = true;

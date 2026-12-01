@@ -193,6 +193,7 @@ class ConnectorHandoffEndpointTest {
         List<HandoffView> cards = handoffs.open(user(), conversation.id());
         assertThat(cards).singleElement().satisfies(card -> {
             assertThat(card.need()).isEqualTo(HandoffNeed.LOGIN);
+            assertThat(card.originExecutionId()).isEqualTo(1L);
             assertThat(card.tab()).isEqualTo("TAB1");
             assertThat(card.connectorTitle()).isEqualTo("네이버 쇼핑");
         });

@@ -32,6 +32,7 @@ export type Handoff = {
   connectorId: string;
   connectorTitle: string;
   need: HandoffNeed;
+  originExecutionId?: number | null;
   /** 플러그인이 남긴 「내 브라우저」 탭의 id 다. 응답을 잃은 탭 확인(`TAB_CHECK`)과 탭을 만들기 전에 멈춘 `HUMAN_BROWSER` 에서만 null 이다. */
   tab: string | null;
   createdAt: string;
@@ -210,6 +211,9 @@ export function safeHandoff(value: unknown): Handoff | null {
     createdAt,
     finalAmountKrw: won(row.finalAmountKrw),
     expectedTotalKrw: won(row.expectedTotalKrw),
+    ...(need === "LOGIN" && typeof row.originExecutionId === "number"
+      ? { originExecutionId: won(row.originExecutionId) }
+      : {}),
   };
 }
 

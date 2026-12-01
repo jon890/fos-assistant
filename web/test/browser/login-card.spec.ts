@@ -1,0 +1,109 @@
+import { expect, test } from "./fixtures.ts";
+import { fakeScreen, FRAME } from "./fake-screen.ts";
+
+const ID = "0190f5b4-0000-7000-8000-0000000000aa";
+const TAB = "ABC123";
+const HANDOFF = {
+  handoffId: ID,
+  connectorId: "naver-shopping",
+  connectorTitle: "네이버 쇼핑",
+  need: "LOGIN",
+  tab: TAB,
+  createdAt: "2026-11-10T00:00:00Z",
+};
+
+test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하면 대화를 한 번 이어 간다", async ({
+  page,
+}, testInfo) => {
+  const fake = await fakeScreen(page);
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { conversationId, executionId } = await created.json();
+  expect(typeof executionId).toBe("number");
+
+  let open = true;
+  const closes: unknown[] = [];
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) =>
+      route.fulfill({
+        json: open ? [{ ...HANDOFF, originExecutionId: executionId }] : [],
+      }),
+  );
+  await page.route(`**/handoffs/${ID}/close`, (route) => {
+    closes.push(route.request().postDataJSON());
+    open = false;
+    return route.fulfill({ json: { result: "CONTINUE" } });
+  });
+
+  await page.goto(`/chat/${conversationId}?handoff=login`);
+  const row = page.getByTestId("assistant-message").last();
+  const card = row.getByTestId("login-card");
+  await expect(card).toContainText("로그인이 필요해요");
+  await expect(card).toContainText("네이버 쇼핑");
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+  await expect(page.getByTestId("task-progress")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/handoff=login/);
+  await card.getByRole("button", { name: "화면 보기" }).click();
+
+  const screen = card.getByTestId("login-card-screen");
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await fake.push([
+    ["frame", { data: FRAME, width: 400, height: 600 }],
+    [
+      "tabs",
+      [
+        {
+          id: "OTHER",
+          title: "다른 탭",
+          url: "https://example.org",
+          active: true,
+        },
+        {
+          id: TAB,
+          title: "로그인 탭",
+          url: "https://example.com/login",
+          active: false,
+        },
+      ],
+    ],
+  ]);
+  await expect.poll(() => fake.inputs).toContainEqual({ type: "tab", id: TAB });
+  await expect(screen).toHaveCSS(
+    "position",
+    testInfo.project.name === "desktop" ? "static" : "fixed",
+  );
+  await screen.getByRole("button", { name: "다 했어요" }).click();
+
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  await expect(page.getByTestId("user-message").last()).toContainText(
+    "로그인을 마쳤어요",
+  );
+  expect(closes).toEqual([{ outcome: "DONE" }]);
+});
+
+test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 남는다", async ({
+  page,
+}) => {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { conversationId } = await created.json();
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) => route.fulfill({ json: [HANDOFF] }),
+  );
+
+  await page.goto(`/chat/${conversationId}`);
+
+  await expect(
+    page.getByTestId("message-scroll").getByTestId("login-card"),
+  ).toHaveCount(1);
+  await expect(
+    page.getByTestId("assistant-message").last().getByTestId("login-card"),
+  ).toHaveCount(0);
+});

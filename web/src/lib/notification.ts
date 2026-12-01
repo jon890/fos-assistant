@@ -1,4 +1,5 @@
 import { isPublicId } from "./conversation-id.ts";
+import { HANDOFF_TEXT } from "./handoff.ts";
 
 export type NotificationKind =
   | "APPROVAL_REQUESTED"
@@ -58,6 +59,7 @@ export type NotificationEvent = {
  */
 export const HANDOFF_ENTRY_PARAM = "handoff";
 export const HANDOFF_ENTRY_OPEN = "open";
+export const HANDOFF_ENTRY_LOGIN = "login";
 /** 승인 알림에서 들어와 「할 일」 탭을 열라는 주소 검색어다. 값은 `HANDOFF_ENTRY_OPEN` 과 같은 `open` 이다. */
 export const TODO_ENTRY_PARAM = "todo";
 
@@ -68,7 +70,8 @@ export const TODO_ENTRY_PARAM = "todo";
  * 적어 두지만 그 대화는 보관함에서 읽기만 하고, 승인과 넘기기는 기본 대화의 옆 패널에서 처리한다.
  */
 export function notificationHref(
-  view: Pick<NotificationView, "kind" | "targetType" | "targetId">,
+  view: Pick<NotificationView, "kind" | "targetType" | "targetId"> &
+    Partial<Pick<NotificationView, "title">>,
 ): string | null {
   if (view.targetType === "ADMIN_CONNECTIONS") return "/admin/connections";
   if (view.targetType === "CONNECTIONS") return "/connections";
@@ -77,8 +80,13 @@ export function notificationHref(
   if (view.targetType === "ADMIN_QUALITY") return "/admin/quality";
   if (view.targetType === "CONVERSATION") {
     // 화면 넘기기 알림은 「내 브라우저」 탭을, 승인 알림은 「할 일」 탭을 연다. `/` 가 기본 대화 주소로 옮기고 대화 화면이 읽고 지운다.
-    if (view.kind === "HANDOFF_REQUESTED")
-      return `/?${HANDOFF_ENTRY_PARAM}=${view.targetId && isPublicId(view.targetId) ? view.targetId : HANDOFF_ENTRY_OPEN}`;
+    if (view.kind === "HANDOFF_REQUESTED") {
+      const target =
+        view.targetId && isPublicId(view.targetId) ? view.targetId : null;
+      if (view.title === HANDOFF_TEXT.LOGIN.title && target)
+        return `/chat/${target}?${HANDOFF_ENTRY_PARAM}=${HANDOFF_ENTRY_LOGIN}`;
+      return `/?${HANDOFF_ENTRY_PARAM}=${target ?? HANDOFF_ENTRY_OPEN}`;
+    }
     if (view.kind === "APPROVAL_REQUESTED")
       return `/?${TODO_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`;
     return "/";
@@ -99,7 +107,9 @@ export function roomEntryQuery(
   const handoff = params[HANDOFF_ENTRY_PARAM];
   if (
     typeof handoff === "string" &&
-    (handoff === HANDOFF_ENTRY_OPEN || isPublicId(handoff))
+    (handoff === HANDOFF_ENTRY_OPEN ||
+      handoff === HANDOFF_ENTRY_LOGIN ||
+      isPublicId(handoff))
   )
     kept.set(HANDOFF_ENTRY_PARAM, handoff);
   if (params[TODO_ENTRY_PARAM] === HANDOFF_ENTRY_OPEN)
@@ -117,7 +127,12 @@ export function handoffEntry(
   conversationId: string | null,
 ): "here" | "elsewhere" | null {
   if (value === null) return null;
-  if (value === HANDOFF_ENTRY_OPEN || value === conversationId) return "here";
+  if (
+    value === HANDOFF_ENTRY_OPEN ||
+    value === HANDOFF_ENTRY_LOGIN ||
+    value === conversationId
+  )
+    return "here";
   return isPublicId(value) ? "elsewhere" : null;
 }
 
