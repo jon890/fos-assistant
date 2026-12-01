@@ -16,7 +16,8 @@ import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
-import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
+import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -85,26 +86,19 @@ public class McpBrowserTabTools {
     /** 열 주소의 글자 수 상한이다. 카드가 읽을 수 있는 길이다. */
     public static final int MAX_URL = 2000;
     private static final int MAX_TAB_ID = 64;
-    private static final String SCREEN = "/browser";
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Map<AgentControlStatus, String> OFF_REASONS = Map.of(
-        AgentControlStatus.FEATURE_OFF, "이 서버에서 「내 브라우저」 기능이 꺼져 있다. 브라우저를 다룰 수 없다고 알린다.",
-        AgentControlStatus.ADMIN_OFF, "관리자가 에이전트의 브라우저 조작을 꺼 두었다. 관리자에게 부탁하라고 알린다.",
-        AgentControlStatus.NO_BROWSER, "사용자의 「내 브라우저」 가 아직 없다. link 의 화면에서 브라우저를 만들고 「에이전트가 쓰게 하기」 를 켜라고 안내한다.",
-        AgentControlStatus.USER_OFF, "사용자가 에이전트의 브라우저 조작을 켜지 않았다. link 의 화면에서 「에이전트가 쓰게 하기」 를 켜라고 안내한다.");
-
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
     private final BrowserTabRequests requests;
     private final BrowserSiteBlocks sites;
     private final BrowserToolSites toolSites;
     private final BrowserPageActs acts;
-    private final ProactiveCheckGuard checkGuard;
+    private final BrowserToolAccess access;
 
 
-    /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 브라우저가 꺼져 있으면 켜지 않고 빈 목록이다. */
+    /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. */
     public Map<String, Object> list(McpCaller caller) {
-        Optional<Map<String, Object>> off = off(caller);
+        Optional<Map<String, Object>> off = ready(caller);
         if (off.isPresent()) {
             return off.get();
         }
@@ -132,7 +126,7 @@ public class McpBrowserTabTools {
 
     /** 그 탭의 보이는 글과 누를 수 있는 요소를 읽는다. 화면을 바꾸지 않고 카드를 띄우지 않는다. */
     public Map<String, Object> read(McpCaller caller, String tabId) {
-        Optional<Map<String, Object>> off = off(caller);
+        Optional<Map<String, Object>> off = ready(caller);
         if (off.isPresent()) {
             return off.get();
         }
@@ -156,7 +150,7 @@ public class McpBrowserTabTools {
 
     /** 그 탭의 보이는 영역을 찍어 그림 조각으로 돌려준다(「PR4 화면 사진」). 카드를 띄우지 않는다. 사진은 저장하지 않는다. */
     public Map<String, Object> screenshot(McpCaller caller, String tabId) {
-        Optional<Map<String, Object>> off = off(caller);
+        Optional<Map<String, Object>> off = ready(caller);
         if (off.isPresent()) {
             return off.get();
         }
@@ -182,7 +176,7 @@ public class McpBrowserTabTools {
      * 보인다. 비밀번호·인증 칸에 넣거나 사람만 할 단추가 마지막이 아니면 카드 없이 거절한다.
      */
     public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps) {
-        Optional<Map<String, Object>> refused = off(caller).or(() -> noConversation(caller));
+        Optional<Map<String, Object>> refused = off(caller).or(() -> noConversation(caller)).or(() -> start(caller));
         if (refused.isPresent()) {
             return refused.get();
         }
@@ -237,7 +231,7 @@ public class McpBrowserTabTools {
      * 요소는 누르지 않고 {@code needs_approval} 로 {@code browser_page_act} 를 안내한다. 결과에 새 화면을 넣지 않는다.
      */
     public Map<String, Object> click(McpCaller caller, String tabId, String ref) {
-        Optional<Map<String, Object>> off = off(caller);
+        Optional<Map<String, Object>> off = ready(caller);
         if (off.isPresent()) {
             return off.get();
         }
@@ -277,7 +271,7 @@ public class McpBrowserTabTools {
 
     /** 그 탭들을 바로 닫는다. 번호 하나라도 지금 목록에 없으면 아무것도 닫지 않는다. 쥔 탭과 지킬 탭은 목록에 없다. */
     public Map<String, Object> close(McpCaller caller, List<String> tabIds) {
-        Optional<Map<String, Object>> off = off(caller);
+        Optional<Map<String, Object>> off = ready(caller);
         if (off.isPresent()) {
             return off.get();
         }
@@ -334,12 +328,16 @@ public class McpBrowserTabTools {
                 ToolFailureText.askUser("blocked_site"));
         }
         try {
-            Optional<String> opened = tabs.open(caller.user().id(), url.strip(), !checkGuard.isCheckTree(caller.originExecution()));
+            Optional<String> opened = tabs.open(caller.user().id(), url.strip(), access.canStart(caller));
             if (opened.isEmpty()) {
                 return readFailure(PageReadStatus.BROWSER_STOPPED);
             }
             return McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "tab_id", opened.get(), "site", site)));
         } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
+                access.post(caller, Reason.BROWSER_CAPACITY);
+                return capacity();
+            }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return humanHeld("열지 않았다");
             }
@@ -430,13 +428,24 @@ public class McpBrowserTabTools {
         if (status.allowed()) {
             return Optional.empty();
         }
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("status", status.name().toLowerCase(Locale.ROOT));
-        body.put("message", OFF_REASONS.get(status));
-        if (status == AgentControlStatus.NO_BROWSER || status == AgentControlStatus.USER_OFF) {
-            body.put("link", SCREEN);
-        }
-        return Optional.of(McpToolService.jsonFailure(body, ToolFailureText.askUser(status.name().toLowerCase(Locale.ROOT))));
+        return Optional.of(McpToolService.jsonFailure(access.refusal(caller, status), ToolFailureText.askUser(status.name().toLowerCase(Locale.ROOT))));
+    }
+
+
+    private Optional<Map<String, Object>> ready(McpCaller caller) {
+        return off(caller).or(() -> start(caller));
+    }
+
+
+    private Optional<Map<String, Object>> start(McpCaller caller) {
+        return access.start(caller).map(code -> code == ErrorCode.BROWSER_CAPACITY ? capacity() : unavailable());
+    }
+
+
+    private static Map<String, Object> capacity() {
+        return McpToolService.jsonFailure(
+            Map.of("status", "browser_capacity", "message", "브라우저를 켤 수 없어요. 잠시 뒤 다시 부탁해 주세요"),
+            ToolFailureText.askUser("browser_capacity"));
     }
 
 

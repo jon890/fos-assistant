@@ -108,10 +108,13 @@ public class BrowserTabControl {
             throw new IllegalArgumentException("browser tab url is a blocked site");
         }
         requireNotHeld(userId);
-        if (!start && running(userId).isEmpty()) {
+        Optional<BrowserEndpoint> ready = start
+            ? Optional.of(browsers.ensureRunning(userId))
+            : running(userId).map(browser -> new BrowserEndpoint(browser.browser().id(), browser.cdp()));
+        if (ready.isEmpty()) {
             return Optional.empty();
         }
-        BrowserEndpoint endpoint = browsers.ensureRunning(userId);
+        BrowserEndpoint endpoint = ready.get();
         try (BrowserUsageHandle ignored = usage.open(endpoint.browserId())) {
             String id = targets.create(endpoint.cdp(), url).id();
             browsers.touch(userId);
