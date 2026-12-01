@@ -6,6 +6,7 @@
 - 개정 2026-11-03(문서 배치): 기능 폴더 `docs/features/<id>/` 에 기술 설계 `design.md` 와 계획 `tasks/<계획>/` 을 허락하고, 새 스펙과 설계의 ID 를 `REQ1`, `DECISION1` 로 쓴다. 단계 이름도 fos-skills 의 spec, technical-design, plan, implementation, verify, docs-consolidate 로 맞춘다. 1절, 2절, 「대안 기각」 이 바뀐다.
 - 개정 2026-11-26: 결정을 다 닫은 spec 과 technical-design 의 PR 은 사용자의 재승인을 기다리지 않고 구현 없이 머지한다. 계획서만으로 PR 을 열지 않는 규칙은 그대로다. 2절의 「설계만 먼저 머지하지 않는다」 를 인용한 줄이 바뀐다.
 - 개정 2026-11-30: PR 을 처음부터 Ready 로 열고, 독립 verify 를 받는 PR 은 머지 보류 줄로 막는다. 4절의 제목, 표, 순서와 「대안 기각」 이 바뀐다. 제목의 「Draft 의 독립 리뷰」 를 「PR 의 독립 리뷰」 로 바꾼다.
+- 개정 2026-12-01: `위험:Hermes연동` 의 경로를 Control Plane 과 Hermes 사이의 계약 파일로 좁힌다. 기능 문서와 `hermes/` 전체를 잡아 거의 모든 PR 이 독립 verify 대상이 됐기 때문이다. 4절 끝 문단이 바뀐다.
 - [ADR-20261009 / feature-docs](ADR-20261009-feature-docs.md) 의 「`features/` 아래에 하위 디렉터리를 두지 않는다」 에 기능 폴더 예외를 더한다. 그 ADR 의 나머지는 그대로다.
 - [ADR-20261009 / docs-per-module](ADR-20261009-docs-per-module.md) 의 예외 표에 기능 폴더 한 줄을 더한다.
 
@@ -98,6 +99,7 @@ Claude 워크플로는 GitHub Actions에서 수동 실행하거나 PR에 `/revie
 
 이 순서는 2026-10-15 에 정한 「Ready 뒤 `claude-review` 만 독립 리뷰로 둔다」 를 바꾼다.
 위험 라벨은 독립 verify 가 필요한 PR 을 확인하는 데 쓰며, 머지 규칙은 그대로 둔다.
+라벨은 그 영역을 건드렸다는 표시가 아니라 되돌리기 어려운 계약이 바뀔 수 있다는 표시다. 그래서 경로 규칙은 그 계약을 담은 파일만 잡는다. `위험:Hermes연동` 은 Control Plane 의 `hermes` 패키지, 가짜 Hermes, 계약 문서와 계약 테스트(연동 기준 버전 포함), profile 틀, Hermes 내부 지점을 바꾸는 `hermes/runtime/` 만 본다. 기능 문서는 기능 루프로 이미 독립 verify 를 받고, 플러그인의 코드와 스킬, README 는 플러그인 자체 테스트가 지키므로 넣지 않는다(사용자 지적 2026-12-01).
 Claude 자동 실행이 꺼지면 리뷰 워크플로의 위험 라벨 단계도 자동으로 돌지 않는다. 작성자는 PR 을 열기 전에 스크립트로 변경 파일을 확인하고 해당 라벨을 붙인다. 위험한 경로가 라벨에서 빠져 있으면 스크립트에 규칙을 더한다.
 
 **5. verify 뒤 코드가 바뀌면 바뀐 범위만 다시 본다.**
