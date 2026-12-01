@@ -292,6 +292,44 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("저장이 예외로 끝나도 로그인 탭을 닫고 잠금을 놓으며 save_unavailable 이다")
+    void saveFailureStillReleases() {
+        when(saved.save(eq(OWNER), anyString(), anyString(), any())).thenThrow(new IllegalArgumentException("db down"));
+        when(driver.fill(eq(OWNER), eq(tab), any(), any()))
+            .thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
+
+        LoginCardState state = logins.submit(OWNER, UUID.randomUUID(), STUCK, values("username", USER, "password", SECRET));
+
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
+        assertThat(state.notice()).isEqualTo("save_unavailable");
+        assertThat(released).hasValue(1);
+        verify(driver).close(OWNER, "LOGIN1", Set.of());
+    }
+
+
+    @Test
+    @DisplayName("카드가 닫힌 기록을 늦게 잡은 요청은 새 로그인 탭을 열지 않고 닫힌 카드로 거절한다")
+    @SuppressWarnings("unchecked")
+    void endedEntryRefusesLateSubmit() {
+        UUID key = UUID.randomUUID();
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.empty());
+        logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET));
+        Map<UUID, Object> entries = (Map<UUID, Object>)ReflectionTestUtils.getField(logins, "entries");
+        Object entry = entries.get(key);
+
+        logins.end(key, false);
+        // 끝내기가 맵에서 빼기 전에 기록을 받아 둔 요청이 끝내기 뒤에 잠금을 잡은 순서를 흉내 낸다
+        entries.put(key, entry);
+        LoginValues late = values("username", USER, "password", SECRET);
+
+        assertThatThrownBy(() -> logins.submit(OWNER, key, STUCK, late))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+        verify(driver).open(OWNER, STUCK);
+        assertThat(late.get("password").orElseThrow()).containsOnly((byte)0);
+    }
+
+
+    @Test
     @DisplayName("로그인 탭을 열 수 없는 화면이면 원격 화면으로 멈춘 탭을 열게 UNKNOWN 이다")
     void unknownWhenTabCannotOpen() {
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.empty());

@@ -144,15 +144,22 @@ public class BrowserLoginDriver {
                 || !form.host().equals(tab.loginHost()) || sites.loginForUser(userId).test(form.url()) || form.count("password") > 1) {
                 return new Judged(step, form, progress);
             }
-            for (String field : fields) {
-                int n = form.first(field).orElseThrow().n();
-                if (!ok(evaluate(connection, context, LoginFormScript.focus(n, field)))) {
-                    return new Judged(LoginStep.UNKNOWN, form, progress);
+            try {
+                for (String field : fields) {
+                    int n = form.first(field).orElseThrow().n();
+                    if (!ok(evaluate(connection, context, LoginFormScript.focus(n, field)))) {
+                        clear(connection, Set.copyOf(fields));
+                        return new Judged(LoginStep.UNKNOWN, form, progress);
+                    }
+                    byte[] value = values.get(field).orElseThrow();
+                    connection.send("Input.insertText", Map.of("text", new String(value, StandardCharsets.UTF_8))).join();
                 }
-                byte[] value = values.get(field).orElseThrow();
-                connection.send("Input.insertText", Map.of("text", new String(value, StandardCharsets.UTF_8))).join();
+                submit(connection, context, form.first(fields.get(fields.size() - 1)).orElseThrow().n());
+            } catch (RuntimeException ex) {
+                // 넣는 도중 실패하면 이미 넣은 칸을 비운다
+                clear(connection, Set.copyOf(fields));
+                throw ex;
             }
-            submit(connection, context, form.first(fields.get(fields.size() - 1)).orElseThrow().n());
             LoginStep submitted = step == LoginStep.WRONG ? LoginStep.CREDENTIALS : step;
             LoginForm.Progress after = progress(userId, tab.loginHost(), Optional.of(submitted), form.timeOrigin(), new LinkedHashSet<>(fields));
             Judged judged = await(connection, after, form.timeOrigin());

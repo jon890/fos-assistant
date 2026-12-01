@@ -64,6 +64,8 @@ public class BrowserLogins {
         byte[] password;
         boolean newPassword;
         boolean finished;
+        /** 카드가 닫혀 맵에서 빠졌다. 그 뒤에 잠금을 잡은 요청은 새 로그인 탭을 열지 않는다. */
+        boolean ended;
         String notice;
 
 
@@ -108,6 +110,9 @@ public class BrowserLogins {
             throw busy();
         }
         try {
+            if (entry.ended) {
+                throw closed();
+            }
             if (entry.finished || entry.tab == null) {
                 return entry.finished ? state(entry, null) : fresh(userId, stuckTab);
             }
@@ -152,6 +157,10 @@ public class BrowserLogins {
 
 
     private LoginCardState submitLocked(Entry entry, Long userId, String stuckTab, LoginValues values) {
+        if (entry.ended) {
+            // 맵에서 빠진 기록이라 여기서 연 탭과 잠금은 끝이나 만료가 다시 찾지 못한다
+            throw closed();
+        }
         if (entry.finished) {
             return state(entry, null);
         }
@@ -192,6 +201,7 @@ public class BrowserLogins {
         }
         entry.lock.lock();
         try {
+            entry.ended = true;
             if (done && !entry.finished && entry.step == LoginStep.SETTLED) {
                 finish(entry);
                 return;
@@ -219,18 +229,21 @@ public class BrowserLogins {
     /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. */
     private void finish(Entry entry) {
         entry.finished = true;
-        SaveOutcome outcome;
-        if (entry.newPassword || entry.username == null || entry.password == null) {
-            outcome = SaveOutcome.SKIPPED;
-        } else {
-            outcome = savedLogins.save(entry.userId, entry.site, entry.tab.loginHost(), new LoginCredentials(entry.username, entry.password));
-            // save 가 바이트를 지웠다
-            entry.username = null;
-            entry.password = null;
+        SaveOutcome outcome = SaveOutcome.UNAVAILABLE;
+        try {
+            if (entry.newPassword || entry.username == null || entry.password == null) {
+                outcome = SaveOutcome.SKIPPED;
+            } else {
+                outcome = savedLogins.save(entry.userId, entry.site, entry.tab.loginHost(), new LoginCredentials(entry.username, entry.password));
+            }
+        } catch (RuntimeException ex) {
+            // 저장이 실패해도 로그인 탭과 잠금은 놓는다. 메시지에 값은 없다
+            log.warn("card login save failed site={} kind={}", entry.site, ex.getClass().getSimpleName());
+        } finally {
+            entry.notice = outcome.notice().orElse(null);
+            entry.wipe();
+            close(entry, Set.of());
         }
-        entry.notice = outcome.notice().orElse(null);
-        entry.wipe();
-        close(entry, Set.of());
         log.info("card login finished site={} outcome={}", entry.site, outcome);
     }
 
@@ -272,6 +285,11 @@ public class BrowserLogins {
             Arrays.fill(old, (byte)0);
         }
         return value.clone();
+    }
+
+
+    private static ApiException closed() {
+        return new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this login card is closed");
     }
 
 
