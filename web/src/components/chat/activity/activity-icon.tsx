@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { HELPER_KIND, toolKind, type ToolKindId } from "@/lib/tool-kind";
-import type { ActivityItem } from "./activity-state";
+import { shownToolName, type ActivityItem } from "./activity-state";
 
 /** 작업 과정의 종류마다 보이는 아이콘이다. 종류는 `tool-kind.ts` 가 정한다. */
 const ICONS: Record<ToolKindId, LucideIcon> = {
@@ -78,7 +78,7 @@ export function ActivityKindIcon({
       : ICONS[
           item.kind === "subagent"
             ? HELPER_KIND.id
-            : toolKind(item.name, item.connector).id
+            : toolKind(shownToolName(item), item.connector).id
         ];
   return (
     <Icon
