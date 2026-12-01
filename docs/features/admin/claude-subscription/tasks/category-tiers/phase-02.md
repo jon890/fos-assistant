@@ -37,11 +37,11 @@ record `ModelProviderDeclaration(String id, String categoryName, String provider
 
 ### 3. `backend/src/main/java/com/bifos/assistant/hermes/infra/HttpHermesModelProviderClient.java` 신규
 
-`GET {dashboardBaseUrl}/api/model-providers` 를 서비스 토큰으로 부른다. `providers` 배열의 항목마다 칸을 읽고, 필수 칸이 빠진 항목은 경고 로그(선언 id 만)와 함께 버린다. 응답 모양이 배열이 아니거나 요청이 실패하면 `HERMES_UNAVAILABLE`.
+`GET {dashboardBaseUrl}/api/model-providers` 를 서비스 토큰으로 부른다. `providers` 배열의 항목마다 칸을 읽는다. 필수 칸은 `id`, `categoryName`, `providerLabel`, `hermesProvider`(비지 않은 문자열), `models`(비지 않은 배열, 항목마다 `id`, `label`, 비지 않은 문자열 배열 `efforts`), `tokenReaders`(문자열 배열), `installable`(참 거짓)이다. 필수 칸이 빠진 항목은 경고 로그(선언 id 만)와 함께 버린다. 응답 모양이 배열이 아니거나 요청이 실패하면 `HERMES_UNAVAILABLE`.
 
 ### 4. `backend/src/main/java/com/bifos/assistant/model/provider/application/ModelProviderDeclarations.java` 신규
 
-`@Service`. `HermesModelProviderClient` 와 `Clock` 을 받는다.
+`@Service`. `HermesModelProviderClient` 와 `Clock` 을 받는다. 여러 요청이 함께 부르므로 `current()` 는 `synchronized` 다. 상태 필드 이름은 `known`(목록), `askedAt`(마지막으로 물은 시각)이다.
 
 - `Optional<List<ModelProviderDeclaration>> current()`: 마지막 읽은 시각에서 30초가 지났거나 없으면 다시 읽는다. 실패하면 경고 로그 하나를 남기고 마지막 목록을 돌려준다. 한 번도 읽지 못했으면 비어 있다. 실패 뒤 다시 묻는 것도 30초 간격이다
 - `Optional<ModelProviderDeclaration> find(String id)`
@@ -58,7 +58,7 @@ record `ModelProviderDeclaration(String id, String categoryName, String provider
 
 - `VERSION = 2`, `LEGACY_VERSION = 1`
 - `encode`: `usesLegacyShape()` 면 지금 v1 모양 그대로, 아니면 `{version: 2, shared: {name, tiers}, personal: {<id>: {enabled, tiers: [{tier, model, reasoningEffort}]}}, defaultTier, hidden}`. personal 칸도 다섯 칸과 순서를 검사한다
-- `decode`: 버전 1 이면 지금 해석, 2 면 새 모양. 그 밖은 지금처럼 `IllegalStateException`
+- `decode`: 버전 1 이면 지금 해석, 2 면 새 모양. 버전 2 에 `shared` 나 `shared.tiers`, `personal` 이 없거나 범주 항목이 null 이면 `IllegalStateException`(빈 `personal` 객체는 받는다). 그 밖의 버전도 지금처럼 `IllegalStateException`
 - `@Transactional public void update(Long groupId, UnaryOperator<ModelSetting> change)`: 잠그고 읽은 뒤 바꿔 쓴다. 관리자 저장이 쓴다. 지금 `update(Long, ModelSetting)` private 메서드 이름은 `write` 로 바꾼다
 - 클래스 Javadoc 에 v1 로 되돌려 쓰는 까닭을 한 문단 더한다
 
@@ -70,9 +70,13 @@ record `ModelProviderDeclaration(String id, String categoryName, String provider
 
 `@MockitoBean(types = {...})` 에 `HermesModelProviderClient.class` 를 더한다.
 
+### 8-1. `backend/src/test/java/com/bifos/assistant/testsupport/IntegrationTestIsolation.java` 수정
+
+`reset` 에 `ModelProviderDeclarations` 의 `known`, `askedAt` 를 `ReflectionTestUtils.setField` 로 비우는 줄을 더한다. 공용 컨텍스트에서 앞 검사의 선언 캐시가 다음 검사에 남지 않게 한다(rule-60).
+
 ### 9. 이 phase 를 검증하는 테스트
 
-- `backend/src/test/java/com/bifos/assistant/chat/modelchoice/ModelSettingJsonTest.java` 신규: v1 JSON 을 읽으면 `sharedName` null, `personal` 빈 것, 칸은 그대로. 이름도 personal 도 없는 설정은 `"version":1` 로 쓰고 다시 읽으면 같다. 이름이나 personal 이 있으면 `"version":2` 로 쓰고 다시 읽으면 같다. 버전 3 은 `IllegalStateException`
+- `backend/src/test/java/com/bifos/assistant/chat/modelchoice/ModelSettingJsonTest.java` 신규: v1 JSON 을 읽으면 `sharedName` null, `personal` 빈 것, 칸은 그대로. 이름도 personal 도 없는 설정은 지금 코드가 쓰던 v1 key 집합(`version`, `tiers`, `defaultTier`, `hidden`)만 담은 고정 기대 문자열과 같게 쓰고 다시 읽으면 같다. 옛 이미지가 읽는 모양을 지키는 검사다. 이름이나 personal 이 있으면 `"version":2` 로 쓰고 다시 읽으면 같다. 버전 3 은 `IllegalStateException`
 - `backend/src/test/java/com/bifos/assistant/hermes/HttpHermesModelProviderClientTest.java` 신규: 서비스 토큰 헤더, 선언 칸 읽기, 필수 칸이 빠진 항목 버림, 500 이면 `HERMES_UNAVAILABLE`
 - `backend/src/test/java/com/bifos/assistant/model/provider/ModelProviderDeclarationsTest.java` 신규: 가짜 client 와 `TestClock` 으로 30초 안에는 한 번만 부름, 30초 뒤 다시 부름, 실패하면 마지막 목록 유지, 한 번도 못 읽으면 비어 있음
 
@@ -95,6 +99,7 @@ cd backend && ./gradlew archTest
 | `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelSettingStore.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/chat/FakeModelSettingStore.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/testsupport/BackendIntegrationTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/testsupport/IntegrationTestIsolation.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/chat/modelchoice/ModelSettingJsonTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/hermes/HttpHermesModelProviderClientTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/model/provider/ModelProviderDeclarationsTest.java` | 신규 |

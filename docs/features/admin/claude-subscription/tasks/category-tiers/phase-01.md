@@ -47,11 +47,14 @@
 
 ### 3. `hermes/plugins/dashboard-profile-api/routes.py` 수정
 
-`MODEL_PROVIDERS_PATH = "/api/model-providers"` 를 두고 `token_auth_middleware` 에서 `GET` 일 때 `MODEL_DEFAULTS_RE` 분기와 같은 토큰 확인 뒤 `_model_providers_response` 를 부른다. 다른 메서드는 지금처럼 흘려보낸다.
+이 파일은 399줄이고 hermes `.py` 상한이 400 이다(`scripts/checks/check-file-length.mjs`). 줄을 늘리지 않게 한다.
+
+- `token_auth_middleware` 안의 「토큰 주체 확인」 세 줄 반복을 도우미 `_service_token(request)` 하나로 묶는다(동작 그대로)
+- `READ_ONLY_ROUTES = {GATEWAY_PATH: _gateway_response, "/api/model-providers": _model_providers_response}` 를 두고 지금 `GATEWAY_PATH` 분기를 이 표를 보는 분기 하나로 바꾼다. `GET` 이 아니면 지금처럼 흘려보낸다
 
 ### 4. `hermes/plugins/dashboard-profile-api/__init__.py` 수정
 
-`opened["/api/model-providers"] = ["GET"]` 로 기동 로그에 더한다.
+기동 로그의 `opened` 에 `/api/model-providers` 를 더한다. 이 파일은 400줄이므로 지금 `model-defaults` 줄과 한 줄(`opened.update({...})`)로 합친다.
 
 ### 5. `hermes/bundle.sh` 수정
 
@@ -85,7 +88,8 @@
 ```bash
 python3 -m unittest discover -s hermes/tests -p 'test_dashboard_profile_api_model_providers.py'
 python3 -m unittest discover -s hermes/tests -p 'test_bundle.py'
-python3 -m unittest discover -s hermes/tests -p 'test_dashboard_profile_api_profiles.py'
+python3 -m unittest discover -s hermes/tests -p 'test_dashboard_profile_api_*.py'
+node scripts/checks/check-file-length.mjs
 ```
 
 ## 변경 파일

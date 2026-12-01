@@ -30,16 +30,20 @@
 ### 1. `web/src/lib/model-tiers.ts` 수정
 
 - 타입 `PersonalCategory`, `DeclaredModel` 과 `GroupModelTiers` 의 새 칸
-- `sharedCategoryName(sharedName, nameSource): string` 순수 함수. 저장된 이름이 있으면 그것, 아니면 `providerLabel(nameSource) ?? "기본 모델"`
 - `saveGroupTiers(tiers, defaultTier, extra?: {sharedName: string; personal: Record<string, {enabled: boolean; tiers: ModelTier[]}>})` 가 extra 를 본문에 더한다
+
+### 1-1. `web/src/lib/provider-label.ts` 수정
+
+`sharedCategoryName(sharedName, nameSource): string` 순수 함수를 둔다. 저장된 이름이 있으면 그것, 아니면 `providerLabel(nameSource) ?? "기본 모델"`. 이 파일은 `@/` import 가 없어 `node --test` 가 읽는다(rule-59). `web/eslint.config.mjs` 의 `NODE_TEST_READ_FILES` 에 `src/lib/provider-label.ts` 가 없으면 더한다.
 
 ### 2. `web/src/components/admin/personal-category-settings.tsx` 신규
 
-범주 하나를 그리는 `PersonalCategorySettings`. 「{categoryName} 켜기」 체크 칸, 단계 다섯마다 모델(선언 `models` 에서만, 「비워 두기」 포함)과 강도(고른 모델의 `efforts`) 고르기. `declared` 거짓이면 「Hermes 에 이 provider 선언이 없어요. 끄는 것만 할 수 있어요」, `providersRead` 거짓이면 「provider 선언을 읽지 못했어요. 지금은 켤 수 없어요」, `installable` 거짓이면 「Hermes 에 {categoryName} 구독 provider 가 없어요」 를 보이고 켜기 칸을 끈다(이미 켜진 범주는 끌 수 있다). 켰는데 채운 칸이 없으면 「단계를 하나 이상 골라 주세요」.
+범주 하나를 그리는 `PersonalCategorySettings`. 「{categoryName} 켜기」 체크 칸, 단계 다섯마다 모델(선언 `models` 에서만, 「비워 두기」 포함)과 강도(고른 모델의 `efforts`) 고르기. `declared` 거짓이면 「Hermes 에 이 provider 선언이 없어요. 끄는 것만 할 수 있어요」, `installable` 거짓이면 「Hermes 에 {categoryName} 구독 provider 가 없어요」 를 보이고 켜기 칸을 끈다(이미 켜진 범주는 끌 수 있다). 켰는데 채운 칸이 없으면 「단계를 하나 이상 골라 주세요」.
 
 ### 3. `web/src/components/admin/group-tier-settings.tsx` 수정
 
 - 「공용 범주 이름」 입력 칸(`maxLength` 64)을 맨 위에 둔다. 처음 값은 `sharedCategoryName`
+- 범주 칸과 상관없이 「개인 구독 범주」 소제목 아래 안내를 둔다. `providersRead` 거짓이면 「Hermes 의 provider 선언을 읽지 못했어요. 지금은 개인 구독 범주를 켤 수 없어요」, 읽었는데 `personal` 이 비었으면 「Hermes 에 개인 구독 provider 선언이 없어요」. 문구에 서비스 이름을 쓰지 않는다(설계 「책임과 경계」). 옛 backend 응답에 새 칸이 없으면 `personal` 은 빈 목록, `providersRead` 는 거짓으로 읽는다
 - 공용 단계 칸 옆 안내: 켜진 개인 구독 범주의 `tokenReaders` 에 그 단계의 provider 가 있으면 「토큰을 넣은 사용자의 비공개 에이전트에서는 이 단계가 돌지 않아요」
 - 개인 구독 범주마다 `PersonalCategorySettings` 를 그리고, 저장할 때 이름과 범주를 함께 보낸다. 범주 입력이 맞지 않으면 저장 단추를 끈다
 
@@ -51,6 +55,7 @@
   - 이름을 「OpenAI」 로 바꾸고 저장하면 본문의 `sharedName` 이 「OpenAI」 다
   - 선언이 있고 설치할 수 있으면 Claude 를 켜고 Instant 에 Haiku, Medium 에 Sonnet 을 고른 저장 본문이 `personal.claude-subscription` 에 그 값을 담는다
   - `installable` 거짓이면 「Hermes 에 Claude 구독 provider 가 없어요」 가 보이고 켜기 칸이 꺼져 있다
+  - `providersRead` 거짓이면 범주 칸 없이 「선언을 읽지 못했어요」 안내가 보이고, 읽었는데 선언이 없으면 「provider 선언이 없어요」 안내가 보인다
   - 공용 Instant 가 `anthropic` 이고 Claude 가 켜졌으면 그 칸 옆 안내가 보인다
 
 ### 5. 기능 문서
@@ -72,6 +77,8 @@ node --test test/repo/doc-files.test.ts
 | 파일 | 변경 |
 |---|---|
 | `web/src/lib/model-tiers.ts` | 수정 |
+| `web/src/lib/provider-label.ts` | 수정 |
+| `web/eslint.config.mjs` | 수정 |
 | `web/src/components/admin/personal-category-settings.tsx` | 신규 |
 | `web/src/components/admin/group-tier-settings.tsx` | 수정 |
 | `web/test/unit/shared-category-name.test.ts` | 신규 |
