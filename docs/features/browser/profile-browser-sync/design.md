@@ -247,7 +247,7 @@ flowchart TD
 
 ### 두 번째 PR 승인한 카드로 이어 가기
 
-이 절은 두 번째 PR 의 크기 때문에 떼어 뒤의 이어 가기 PR 이 구현한다(PR #1027 본문의 「남은 범위」). 두 번째 PR 에서는 화면 조작 카드의 승인 결과가 지금처럼 알림 줄로만 남는다.
+이 절은 두 번째 PR 의 크기 때문에 떼어 뒤의 이어 가기 PR 이 구현했다(PR #1027 본문의 「남은 범위」).
 
 **이어 가는 카드인지는 결과를 전할 때 승인 줄로 정한다(DECISION15).** 아래를 모두 만족하는 줄이 이어 간다.
 
@@ -421,7 +421,7 @@ fos-agents 이력의 `sync-profile/references/linkedin.md` 와 `linkedin_set_par
 
 - [에이전트의 내 브라우저 조작](../agent-browser/README.md) 의 「도구」, 「사람 몫 자동 멈춤」, 「뒤에 할 것」 과 그 [스펙](../agent-browser/spec.md) 의 REQ3, REQ4, REQ6, DECISION1, DECISION8, DECISION10, DECISION13, [설계](../agent-browser/design.md) 의 「PR1 도구」 와 「PR3 화면 묶음 조작」 에서 쓰기 판정과 승인 없는 동작, 고르기와 문단 나눔에 걸린 부분(위 표의 「두 번째 PR」 줄)
 
-이어 가기 PR 이 구현과 함께 고친다. 두 번째 PR 뒤에도 화면 조작 카드의 승인 결과는 알림 줄로만 남으므로 아래 문서는 그때까지 지금 동작 그대로 맞다.
+이어 가기 PR 이 구현과 함께 고쳤다.
 
 - 위 표의 「이어 가기 PR」 줄과 기능 파일 「도구」 의 「승인 결과는 알림 줄로 남는다」 줄
 - [플러그인 정책](../../connectors/connector-policy/README.md) 의 「플러그인 승인」 의 Control Plane 동작 줄과 연속 상한 문장
