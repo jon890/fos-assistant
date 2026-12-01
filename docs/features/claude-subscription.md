@@ -1,6 +1,6 @@
 # Claude 구독으로 에이전트 돌리기
 
-관리자가 Claude 구독의 단계별 모델을 정하고, 사용자가 자기 Claude Pro·Max 구독 토큰을 넣어 자기 비공개 에이전트를 켜면 그 에이전트의 실행이 그 구독으로 도는 기능이다. 합의한 변경과 단계는 [스펙](claude-subscription/spec.md)이 갖고, 이 파일은 지금 동작하는 것만 적는다.
+사용자가 대화에서 모델 범주(Claude, OpenAI 등)와 단계를 고르고, 관리자가 범주마다 단계별 모델을 정하며, Claude 범주는 사용자가 넣은 자기 Claude Pro·Max 구독 토큰으로 도는 기능이다. 합의한 변경과 단계는 [스펙](claude-subscription/spec.md)이 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
 covers: `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelTierService.java`
 
