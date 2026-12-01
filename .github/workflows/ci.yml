@@ -94,7 +94,9 @@ jobs:
           python-version: '3.14'
       - name: 실제 plugin 왕복 시험의 Python 의존성
         run: python -m pip install 'mcp==2.0.0' 'PyYAML==6.0.3'
-      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+      # gradle/actions v6 의 기본 캐시(cache-provider: enhanced)는 비공개 라이선스 컴포넌트라 쓰면 Gradle 이용 약관에 동의한다.
+      # 사용자 결정(2026-12-01)으로 받아들였다. 다른 job 의 setup-gradle 도 같은 커밋을 쓴다.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       # Java HTTP 검사가 현재 Python catalog producer와 TS compiler를 합성 원고로 실행한다.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -243,7 +245,7 @@ jobs:
         with:
           distribution: temurin
           java-version-file: .tool-versions
-      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
         with:
           package_json_file: web/package.json
@@ -371,7 +373,7 @@ jobs:
         with:
           distribution: temurin
           java-version-file: .tool-versions
-      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .tool-versions
@@ -613,7 +615,7 @@ jobs:
         with:
           distribution: temurin
           java-version-file: .tool-versions
-      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         if: needs.changes.outputs.quality == 'true'
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
         if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true'

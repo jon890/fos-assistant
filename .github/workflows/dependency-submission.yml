@@ -36,8 +36,9 @@ jobs:
         with:
           distribution: temurin
           java-version-file: .tool-versions
-      # setup-gradle 과 같은 gradle/actions v4 커밋에 고정한다.
-      - uses: gradle/actions/dependency-submission@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+      # ci.yml 의 setup-gradle 과 같은 gradle/actions 커밋에 고정한다.
+      # v6 의 기본 캐시(cache-provider: enhanced)는 비공개 라이선스 컴포넌트라 쓰면 Gradle 이용 약관에 동의한다(사용자 결정 2026-12-01).
+      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           build-root-directory: backend
           # 제출만 하고 workflow artifact 는 남기지 않는다.
