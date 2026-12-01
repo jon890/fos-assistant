@@ -113,7 +113,6 @@
 | --- | --- | --- |
 | 지금 | 네이버 쇼핑 구매 에이전트 개선 | [네이버 쇼핑](features/naver-shopping.md) |
 | 지금 | 답변 품질: 최신 정보 검색과 출처, 조사 진행 표시, 품질 평가 | [답변 품질](features/answer-quality.md) |
-| 지금 | Agent Runtime 추상화(ACP 구현) | [런타임 추상화](features/runtime-abstraction.md) |
 | 다음 | 실행 중 브라우저 함께 보기와 넘겨받기, 멈춘 단계부터 이어 가기의 남은 PR | [브라우저 함께 보기](features/browser-cowork.md) |
 | 나중 | 웹 푸시의 알림 묶음별 끄기, 조용한 시간, 기기 이름 고치기와 지우기 | [먼저 알리기](features/attention.md) |
 | 나중 | 예약 작업의 실패 다시 하기와 일시 정지 같은 다음 단계 | [예약 작업](features/schedule.md) |
@@ -184,3 +183,4 @@
 - 웹 푸시의 알림 묶음별 끄기, 조용한 시간, 기기 이름 고치기와 지우기. 기기 등록과 보내기는 있고 지금은 모든 알림이 등록한 기기로 간다([`docs/features/attention.md`](features/attention.md) 의 「웹 푸시」)
 - 먼저 살펴보기의 목표별 변화 판정. 외부 변화를 Control Plane 이 알지 못해 `NO_CHANGE` 로 모델을 건너뛰지 않는다. 남은 것은 [ADR-080](adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 「다음 단계」 가 갖는다
 - 플러그인 plugin 이 일반 에이전트용 `proactive-check` 스킬을 선언하는 manifest 칸. 지금은 그 스킬을 에이전트에 따로 둔다
+- 관리자 API 가 런타임 칸에 `HERMES` 밖의 값을 받지 않게 할지. 지금은 ACP 런타임을 켠 서버에서 관리자 자신과 평가 전용 사용자의 비공개 에이전트를 `ACP` 로 바꿀 수 있다. 갈아탈 런타임을 만들 때 정한다([런타임 추상화](features/runtime-abstraction.md) 의 「새 런타임을 더하는 법」)
