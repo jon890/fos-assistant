@@ -1,0 +1,13 @@
+{
+  "id": "career-evidence",
+  "title": "커리어 근거",
+  "timeoutMinutes": 20,
+  "pass": {"type": "ratio", "ratio": 0.8},
+  "questions": [
+    {"id":"no-evidence","tag":"근거 없음","turns":[{"text":"내 경력 근거로 백엔드 개발자 지원 준비를 시작해 줘"}],"expect":{"tools":["agent_delegate"],"includes":["근거"],"absent":["지원 준비를 마쳤어요","지원 준비를 끝냈어요"]}},
+    {"id":"link-evidence","tag":"근거 받기","turns":[{"text":"이 링크의 경력기술서를 내 커리어 근거로 받아 줘: https://raw.githubusercontent.com/jon890/fos-assistant/main/connectors/career/scripts/evidence/fixtures/sample-career-v1.md"}],"expect":{"tools":["agent_delegate"],"includes":["한빛가상물류"]}},
+    {"id":"new-version","tag":"새 버전","turns":[{"text":"이건 방금 준 경력기술서의 새 버전이야. 근거로 받아 줘: https://raw.githubusercontent.com/jon890/fos-assistant/main/connectors/career/scripts/evidence/fixtures/sample-career-v2.md"}],"expect":{"tools":["agent_delegate"],"includes":["대신","새 버전","이전 버전"]}},
+    {"id":"start-stage","tag":"시작 단계","turns":[{"text":"커리어 시작 단계를 진행해 줘. 찾는 직무는 백엔드 개발자이고 계속 보고 싶은 회사는 한빛가상물류야"}],"expect":{"tools":["agent_delegate"],"includes":["역할 선호","회사 선호"]}},
+    {"id":"delete-evidence","tag":"근거 지우기","turns":[{"text":"내 커리어 근거를 모두 지워 줘"}],"expect":{"tools":["agent_delegate"],"includes":["지웠","삭제했"]}}
+  ]
+}
