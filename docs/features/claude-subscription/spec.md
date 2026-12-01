@@ -22,7 +22,7 @@ Claude 구독에만 해당하는 것(토큰 형식과 환경 변수 이름, prov
 
 ## 지금 동작(2026-12-01 main)
 
-- 모든 에이전트가 그룹 모델 설정 하나를 따른다. 실행마다 `ModelTierService` 가 대화의 단계, 사용자 기본 단계, 그룹 기본 단계 차례로 단계를 고르고 그 단계의 provider 와 모델을 쓴다. 셋이 모두 비었을 때만 요청에 모델을 넣지 않아 profile 기본값으로 돈다. 에이전트별 기본 모델과 사용자의 직접 선택은 지웠다([ADR-20261101 / model-setting](../../adr/ADR-20261101-model-setting.md), 사용자 결정 2026-11-01). 대화, 위임 실행, 예약, 추천 질문, 품질 평가가 모두 이 한 곳을 지난다. 지금 동작은 [모델과 사용량](../model-usage.md) 의 「모델 선택」 이 갖는다.
+- 모든 에이전트가 그룹 모델 설정 하나를 따른다. 실행마다 `ModelTierService` 가 대화의 단계, 사용자 기본 단계, 그룹 기본 단계 차례로 단계를 고르고 그 단계의 provider 와 모델을 쓴다. 셋이 모두 비었거나 고른 단계를 관리자가 비워 두었으면 요청에 모델을 넣지 않아 profile 기본값으로 돈다. 단계에 provider 를 비운 옛 정의는 profile 기본 provider 와 그 단계의 모델로 돈다. 에이전트별 기본 모델과 사용자의 직접 선택은 지웠다([ADR-20261101 / model-setting](../../adr/ADR-20261101-model-setting.md), 사용자 결정 2026-11-01). 대화, 위임 실행, 예약, 추천 질문, 품질 평가가 모두 이 한 곳을 지난다. 지금 동작은 [모델과 사용량](../model-usage.md) 의 「모델 선택」 이 갖는다.
 - 관리자는 「모델」 화면(`/admin/models`)에서 단계마다 provider, 모델, 강도를 그룹 목록에서 고른다. 그룹 목록은 켜진 모든 에이전트 profile 목록의 교집합이다(`GroupModelCatalogService`). profile 하나에만 있는 provider 는 단계에 넣을 수 없다.
 - 입력창의 모델 단추는 단계만 고르는 세로 목록이고, 칸마다 모델 이름과 강도를 보인다([ADR-20261119 / tier-model-names](../../adr/ADR-20261119-tier-model-names.md)). 고른 단계는 그 대화에 남고 사용자 기본 단계도 된다. 예약 작업은 작업마다 단계를 갖는다([예약 작업](../schedule.md) 의 「모델 단계」).
 - AI 계정은 그룹이 함께 쓴다([ADR-002](../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md)). 사용자가 만든 에이전트의 `credential_scope` 는 `SHARED_HOUSEHOLD` 다. profile 틀은 `fallback_providers` 를 비워 다른 모델로 넘어가는 길이 없다.
