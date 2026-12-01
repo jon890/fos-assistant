@@ -60,6 +60,8 @@
 
 ### PR1 도구
 
+바뀐 부분(2026-12-01): `browser_tab_open`, `browser_tab_close` 는 카드 없이 바로 하고, 쓰기가 아닌 요소를 카드 없이 누르는 `browser_page_click` 이 생겼다. 그 두 실행기와 카드 요청은 지웠다. 지금 계약은 [원티드·LinkedIn 프로필 반영 설계](../profile-browser-sync/design.md) 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」 이 갖는다.
+
 | 도구 | 인자 | 결과 |
 | --- | --- | --- |
 | `browser_tabs` | 없음 | `{ status, tabs: [{ tab_id, title, url }] }`. 꺼졌으면 `status` 가 까닭이고 `/browser` 에서 켜라는 안내를 붙인다. 브라우저가 꺼져 있으면 켜지 않고 `tabs` 가 비어 있다 |
@@ -93,6 +95,8 @@
 5. 결과 글은 닫은 수와 건너뛴 수만 적는다. 제목과 주소는 넣지 않는다. 승인 결과는 지금처럼 알림 줄로만 남고 에이전트를 다시 깨우지 않는다.
 
 ### PR1 먼저 살펴보기와 사람이 없는 실행
+
+바뀐 부분(2026-12-01): 살펴보기 트리에서도 탭 열기·닫기와 쓰기가 아닌 누르기는 카드 없이 실행되고, 살펴보기는 꺼진 브라우저를 켜지 않는다. 대화가 없는 실행의 거절은 화면 조작 카드에만 남는다([원티드·LinkedIn 프로필 반영 설계](../profile-browser-sync/design.md) 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」).
 
 - 먼저 살펴보기 트리의 판정(`McpController.call`)이 브라우저 도구(`McpBrowserTabCalls.NAMES`)를 `CHECK_TREE_TOOLS` 와 같이 받는다. 목록은 읽기이고 나머지는 카드만 띄우므로 그 집합의 정의와 같다. 쓰기 설정(`writesAllowed`)은 보지 않는다(spec DECISION10).
 - 대화가 없는 실행(`originExecution.conversationId` 가 비어 있음)은 카드가 보일 자리가 없어 `no_conversation` 으로 거절하고 카드를 만들지 않는다. 지금 운영에서 대화 없는 origin 은 생기지 않으므로(`AgentDelegationService`) 지키기 위한 분기다.
@@ -130,6 +134,8 @@
 - 관리자가 더하는 목록(`group_setting`)과 그 화면은 PR4 가 냈다(「PR4 관리자가 더하는 막는 사이트」).
 
 ### PR3 화면 묶음 조작
+
+바뀐 부분(2026-12-01): 단계에 고르기(`select`)가 생기고 편집기의 줄바꿈은 문단 나눔으로 넣는다. 단계의 대상은 이름으로 다시 찾고, 켜고 끄는 대상은 승인 지문에 켜짐 상태가 든다. 승인 결과는 사람이 연 대화에서 자동 turn 으로 에이전트에게 돌아간다. [원티드·LinkedIn 프로필 반영 설계](../profile-browser-sync/design.md) 의 「두 번째 PR」 로 시작하는 절들이 갖는다.
 
 | 도구 | 인자 | 결과 |
 | --- | --- | --- |
