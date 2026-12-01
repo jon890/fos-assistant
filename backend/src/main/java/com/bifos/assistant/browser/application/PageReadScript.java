@@ -38,6 +38,10 @@ final class PageReadScript {
     /** 요소 번호의 끝이다. {@link #REF} 가 받는 가장 큰 번호이고, 읽기 식은 이 번호 뒤의 요소를 보지 않는다. */
     static final int MAX_REF = 9999;
     private static final int MAX_LABEL = 80;
+    /** 고르기 칸 하나의 선택지 이름 수 상한이다. 연도 목록 하나가 들어간다(design DECISION13). */
+    static final int MAX_OPTIONS = 100;
+    /** 한 화면에서 돌려줄 선택지 이름 수 상한이다. */
+    static final int MAX_ALL_OPTIONS = 400;
     private static final int MAX_TITLE = 300;
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
     /** 식이 문서 차례대로 매긴 요소 번호다. */
@@ -60,7 +64,9 @@ final class PageReadScript {
                 .replace("__MAX_ELEMENTS__", String.valueOf(MAX_ELEMENTS))
                 .replace("__MAX_HUMAN_EXTRA__", String.valueOf(MAX_HUMAN_EXTRA))
                 .replace("__MAX_PAYMENT_EXTRA__", String.valueOf(MAX_PAYMENT_EXTRA))
-                .replace("__MAX_REF__", String.valueOf(MAX_REF));
+                .replace("__MAX_REF__", String.valueOf(MAX_REF))
+                .replace("__MAX_OPTIONS__", String.valueOf(MAX_OPTIONS))
+                .replace("__MAX_ALL_OPTIONS__", String.valueOf(MAX_ALL_OPTIONS));
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
@@ -72,11 +78,21 @@ final class PageReadScript {
      * 요소면 아무것도 하지 않고 {@code ok: false} 를 돌려준다.
      */
     static String command(String ref, String op, String kind, String label) {
-        Map<String, String> command = new LinkedHashMap<>();
+        return command(ref, op, kind, label, Map.of());
+    }
+
+
+    /**
+     * {@link #command(String, String, String, String)} 에 칸을 더한 식이다. {@code free: true} 면 식이 {@code free_click} 도 그대로일 때만
+     * 누른다(「두 번째 PR 쓰기 판정과 승인 없는 동작」).
+     */
+    static String command(String ref, String op, String kind, String label, Map<String, Object> extra) {
+        Map<String, Object> command = new LinkedHashMap<>();
         command.put("ref", ref);
         command.put("op", op);
         command.put("kind", kind);
         command.put("label", label);
+        command.putAll(extra);
         return TEMPLATE.replace("__COMMAND__", JSON.writeValueAsString(command));
     }
 
@@ -104,6 +120,7 @@ final class PageReadScript {
             return PageRead.failed(PageReadStatus.PAGE_CHANGED);
         }
         List<Map<String, Object>> elements = new ArrayList<>();
+        int[] options = {0};
         int payments = 0;
         int others = 0;
         for (JsonNode row : value.path("elements")) {
@@ -148,7 +165,15 @@ final class PageReadScript {
             } else if (row.path("human_only").asBoolean(false)) {
                 element.put("human_only", true);
                 element.put("reason", REASONS.contains(reason) ? reason : "unclear");
+            } else if (row.path("free_click").asBoolean(false) && !row.path("toggle").asBoolean(false) && !row.path("disabled").asBoolean(false)
+                && ("link".equals(kind) ? !href.isEmpty() : "button".equals(kind))) {
+                // 사람 몫으로 바꾼 요소에는 붙이지 않는다(design DECISION7). 링크는 누르지 않고 이 주소로 옮긴다. 모델에는 주지 않는다
+                element.put("free_click", true);
+                if (!href.isEmpty()) {
+                    element.put(PageRead.HREF, href);
+                }
             }
+            states(row, kind, element, options);
             elements.add(element);
         }
         String text = value.path("text").asString("");
@@ -156,6 +181,40 @@ final class PageReadScript {
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
             value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value, allowed),
             "");
+    }
+
+
+    /** 켜고 끄는 요소의 켜짐 상태와 고르기 칸의 고른 이름, 선택지 이름을 옮긴다(design 의 「두 번째 PR 체크 칸, 스위치, 고르기 칸 읽기」). */
+    private static void states(JsonNode row, String kind, Map<String, Object> element, int[] options) {
+        if (row.path("toggle").asBoolean(false) && !"select".equals(kind)) {
+            element.put("toggle", true);
+            if (row.path("radio").asBoolean(false)) {
+                element.put("radio", true);
+            }
+            if (row.path("checked").isBoolean()) {
+                element.put("checked", row.path("checked").asBoolean());
+            }
+        }
+        if (!"select".equals(kind)) {
+            return;
+        }
+        if (row.path("selected").isString()) {
+            element.put("selected", clip(row.path("selected").asString(), MAX_LABEL));
+        }
+        List<String> names = new ArrayList<>();
+        boolean truncated = row.path("options_truncated").asBoolean(false);
+        for (JsonNode option : row.path("options")) {
+            if (names.size() >= MAX_OPTIONS || options[0] >= MAX_ALL_OPTIONS) {
+                truncated = true;
+                break;
+            }
+            names.add(clip(option.asString(""), MAX_LABEL));
+            options[0]++;
+        }
+        element.put("options", names);
+        if (truncated) {
+            element.put("options_truncated", true);
+        }
     }
 
 
