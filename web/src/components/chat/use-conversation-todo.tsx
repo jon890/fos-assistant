@@ -243,7 +243,8 @@ export function useConversationTodo({
   };
 
   const changeTab = useTodoPanelControl({
-    // 승인 알림은 보관함 대화의 승인일 수 있다. 그 승인은 맡긴 일 응답의 `elsewhere` 로 오므로 그것까지 읽은 뒤 진입을 처리한다.
+    conversationId,
+    // 승인과 넘기기 알림은 보관함 대화의 것일 수 있다. 그것은 맡긴 일 응답의 `elsewhere` 로 오므로 그것까지 읽은 뒤 진입을 처리한다.
     ready: approvals.ready && tasks.ready,
     hasContent,
     openTodo,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { notificationHref, roomEntryQuery, unreadBadge, type NotificationView } from "../../src/lib/notification.ts";
+import { handoffEntry, notificationHref, roomEntryQuery, unreadBadge, type NotificationView } from "../../src/lib/notification.ts";
 
 const CONVERSATION_ID = "0f0e0d0c-0b0a-4908-8706-050403020100";
 
@@ -27,15 +27,27 @@ test("승인 알림은 기본 대화의 「할 일」 탭을 여는 주소로 �
   assert.equal(notificationHref(view()), "/?todo=open");
 });
 
-test("화면 넘기기 알림은 기본 대화의 「내 브라우저」 패널을 여는 주소로 간다", () => {
-  assert.equal(notificationHref(view({ kind: "HANDOFF_REQUESTED" })), "/?handoff=open");
+test("화면 넘기기 알림은 넘기기가 생긴 대화 번호를 붙여 기본 대화로 간다", () => {
+  assert.equal(notificationHref(view({ kind: "HANDOFF_REQUESTED" })), `/?handoff=${CONVERSATION_ID}`);
+  assert.equal(notificationHref(view({ kind: "HANDOFF_REQUESTED", targetId: null })), "/?handoff=open");
+  assert.equal(notificationHref(view({ kind: "HANDOFF_REQUESTED", targetId: "../x" })), "/?handoff=open");
 });
 
 test("기본 대화로 넘길 때는 탭을 여는 두 값만 옮긴다", () => {
   assert.equal(roomEntryQuery({ todo: "open", next: "//evil" }), "?todo=open");
   assert.equal(roomEntryQuery({ handoff: "open", todo: ["open"] }), "?handoff=open");
+  assert.equal(roomEntryQuery({ handoff: CONVERSATION_ID }), `?handoff=${CONVERSATION_ID}`);
   assert.equal(roomEntryQuery({ handoff: "x" }), "");
   assert.equal(roomEntryQuery({}), "");
+});
+
+test("넘기기 진입 값은 보고 있는 대화면 here, 다른 대화면 elsewhere 다", () => {
+  const other = "11111111-2222-4333-8444-555555555555";
+  assert.equal(handoffEntry(CONVERSATION_ID, CONVERSATION_ID), "here");
+  assert.equal(handoffEntry("open", CONVERSATION_ID), "here");
+  assert.equal(handoffEntry(other, CONVERSATION_ID), "elsewhere");
+  assert.equal(handoffEntry("x", CONVERSATION_ID), null);
+  assert.equal(handoffEntry(null, CONVERSATION_ID), null);
 });
 
 test("작업이 대상인 알림은 그 작업 주소로 간다", () => {

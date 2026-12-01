@@ -385,7 +385,7 @@ test("알림에서 들어오면 가장 최근 넘기기의 패널을 열고 주�
   await fakeScreen(page);
   const conversationId = await createConversation(page);
   await routeHandoffs(page, conversationId, () => [NEWER, HANDOFF]);
-  await page.goto(`/chat/${conversationId}?handoff=open`);
+  await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
 
   await expect(page.getByTestId("handoff-panel")).toContainText(CAPTCHA_TITLE);
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));

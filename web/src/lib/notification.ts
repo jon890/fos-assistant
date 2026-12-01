@@ -1,3 +1,5 @@
+import { isPublicId } from "./conversation-id.ts";
+
 export type NotificationKind =
   | "APPROVAL_REQUESTED"
   | "APPROVAL_EXPIRED"
@@ -50,7 +52,10 @@ export type NotificationEvent = {
   unreadCount: number;
 };
 
-/** 알림에서 들어와 화면 넘기기 패널을 열라는 주소 검색어다. */
+/**
+ * 알림에서 들어와 화면 넘기기 패널을 열라는 주소 검색어다. 값은 넘기기가 생긴 대화의 번호이고, 번호를 모르는 옛 주소는 `open` 이다.
+ * 기본 대화는 자기 넘기기면 「내 브라우저」 탭을, 보관함 대화의 넘기기면 그것이 보이는 「할 일」 탭을 연다(`handoffEntry`).
+ */
 export const HANDOFF_ENTRY_PARAM = "handoff";
 export const HANDOFF_ENTRY_OPEN = "open";
 /** 승인 알림에서 들어와 「할 일」 탭을 열라는 주소 검색어다. 값은 `HANDOFF_ENTRY_OPEN` 과 같은 `open` 이다. */
@@ -73,7 +78,7 @@ export function notificationHref(
   if (view.targetType === "CONVERSATION") {
     // 화면 넘기기 알림은 「내 브라우저」 탭을, 승인 알림은 「할 일」 탭을 연다. `/` 가 기본 대화 주소로 옮기고 대화 화면이 읽고 지운다.
     if (view.kind === "HANDOFF_REQUESTED")
-      return `/?${HANDOFF_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`;
+      return `/?${HANDOFF_ENTRY_PARAM}=${view.targetId && isPublicId(view.targetId) ? view.targetId : HANDOFF_ENTRY_OPEN}`;
     if (view.kind === "APPROVAL_REQUESTED")
       return `/?${TODO_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`;
     return "/";
@@ -91,10 +96,29 @@ export function roomEntryQuery(
   params: Record<string, string | string[] | undefined>,
 ): string {
   const kept = new URLSearchParams();
-  for (const key of [HANDOFF_ENTRY_PARAM, TODO_ENTRY_PARAM])
-    if (params[key] === HANDOFF_ENTRY_OPEN) kept.set(key, HANDOFF_ENTRY_OPEN);
+  const handoff = params[HANDOFF_ENTRY_PARAM];
+  if (
+    typeof handoff === "string" &&
+    (handoff === HANDOFF_ENTRY_OPEN || isPublicId(handoff))
+  )
+    kept.set(HANDOFF_ENTRY_PARAM, handoff);
+  if (params[TODO_ENTRY_PARAM] === HANDOFF_ENTRY_OPEN)
+    kept.set(TODO_ENTRY_PARAM, HANDOFF_ENTRY_OPEN);
   const query = kept.toString();
   return query ? `?${query}` : "";
+}
+
+/**
+ * 주소의 넘기기 진입 값(`HANDOFF_ENTRY_PARAM`)이 보고 있는 대화의 넘기기인지(`here`), 다른 대화의 넘기기인지(`elsewhere`)다.
+ * 진입 값이 없거나 모양이 틀리면 null 이다. `open` 은 어느 대화인지 모르는 옛 주소라 보고 있는 대화로 본다.
+ */
+export function handoffEntry(
+  value: string | null,
+  conversationId: string | null,
+): "here" | "elsewhere" | null {
+  if (value === null) return null;
+  if (value === HANDOFF_ENTRY_OPEN || value === conversationId) return "here";
+  return isPublicId(value) ? "elsewhere" : null;
 }
 
 /** 단추의 배지 글자다. 읽지 않은 알림이 없으면 null 이다 */

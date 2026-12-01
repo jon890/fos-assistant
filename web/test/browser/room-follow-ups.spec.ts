@@ -340,3 +340,31 @@ test("다른 대화의 승인 알림으로 들어오면 기본 대화의 승인�
   await expect(other.getByTestId("approval-card")).toContainText("메모 쓰기");
   await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
 });
+
+test("보관함 대화의 넘기기 알림으로 들어오면 기본 대화의 넘기기가 아니라 그 넘기기가 보이는 「할 일」 탭을 연다", async ({
+  page,
+}, testInfo) => {
+  const roomId = await openRoom(page, testInfo);
+  const own = {
+    ...OTHER_HANDOFF,
+    handoffId: "0190f5b4-0000-7000-8000-0000000000cd",
+    connectorTitle: "기본 대화 넘기기",
+  };
+  await page.route(
+    `**/api/chat/conversations/${roomId}/handoffs`,
+    (route: Route) => route.fulfill({ json: [own] }),
+  );
+  const { release } = await routeElsewhere(page, roomId, {
+    actions: [],
+    handoffs: [OTHER_HANDOFF],
+  });
+  release();
+  await page.goto(`/?handoff=${OTHER}`);
+  await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
+
+  await expect(page.getByTestId("todo-tab-todo")).toBeVisible();
+  await expect(
+    page.getByTestId("todo-elsewhere").getByTestId("handoff-card"),
+  ).toContainText("네이버 쇼핑");
+  await expect(page.getByTestId("handoff-panel")).toHaveCount(0);
+});
