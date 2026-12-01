@@ -147,7 +147,8 @@ jobs:
           tag() {
             image="$IMAGE_PREFIX-$1"
             digest="$2"
-            docker buildx imagetools create --tag "$image:$GITHUB_SHA" "$image@$digest"
+            # 원본이 하나면 기본값은 manifest list 로 감싸 digest 가 바뀐다. --prefer-index=false 로 원본 manifest 를 그대로 태그한다.
+            docker buildx imagetools create --prefer-index=false --tag "$image:$GITHUB_SHA" "$image@$digest"
             # 태그가 증명을 붙인 digest 를 그대로 가리키는지 확인한다. 다르면 홈서버의 증명 확인이 실패한다.
             actual="sha256:$(docker buildx imagetools inspect --raw "$image:$GITHUB_SHA" | sha256sum | cut -d' ' -f1)"
             if [ "$actual" != "$digest" ]; then

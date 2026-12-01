@@ -47,7 +47,8 @@ test("세 이미지를 digest 로 올리고 증명을 모두 붙인 뒤 SHA 태�
   for (const attest of attests) assert.ok((attest.index ?? 0) < tagging, "증명이 태그보다 먼저다");
   const order = [...publish.matchAll(/^ {10}tag (backend|web|bundle) /gm)].map((m) => m[1]);
   assert.deepEqual(order, ["backend", "web", "bundle"]);
-  assert.match(publish, /--tag "\$image:\$GITHUB_SHA"/);
+  // 원본이 하나여도 manifest list 로 감싸면 digest 가 바뀌어 증명과 어긋난다.
+  assert.match(publish, /imagetools create --prefer-index=false --tag "\$image:\$GITHUB_SHA"/);
 });
 
 test("배포 묶음은 commit 과 두 digest 를 받아 채우고, 운영 값은 넘기지 않는다", () => {
