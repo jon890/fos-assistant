@@ -84,3 +84,11 @@ test("초가 있는 ONCE 는 초를 보존해 되돌려 보낸다", () => {
   assert.deepEqual(choice, { kind: "once", date: "2026-11-01", time: "09:00:30" });
   assert.equal(scheduleRequestOf(choice, ZONE).fireAt, "2026-11-01T09:00:30");
 });
+
+test("말일 cron(L)은 매달 말일로 읽히고 같은 cron 으로 되돌아간다(지출 리뷰 F1a)", () => {
+  const choice = choiceOf({ type: "CRON", cron: "0 20 L * *", fireAt: null });
+  assert.deepEqual(choice, { kind: "monthly", day: "last", time: "20:00" });
+  assert.equal(scheduleRequestOf(choice, ZONE).cron, "0 20 L * *");
+  assert.equal(describeSchedule({ type: "CRON", cron: "0 20 L * *", fireAt: null }), "매달 말일 20:00");
+  assert.equal(choiceOf({ type: "CRON", cron: "0 20 L * 1", fireAt: null }).kind, "cron");
+});
