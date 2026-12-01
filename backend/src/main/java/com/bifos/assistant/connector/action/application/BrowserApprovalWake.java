@@ -43,7 +43,16 @@ public class BrowserApprovalWake {
 
     /** 그 줄의 결과를 알림 줄과 함께 자동 turn 으로 전하는가. 아니면 알림 줄로만 남긴다. */
     public boolean continues(ConnectorAction action) {
-        return ControlPlaneActions.continues(action) && wake.current().enabled() && attended(action);
+        return wake.current().enabled() && continuable(action);
+    }
+
+
+    /**
+     * 깨우기 설정을 보지 않고 줄과 실행 트리만으로 이어 가는 줄인가. 이미 자동 turn 으로 전한 결과를 다시 전달할 때 쓴다. 전한 뒤에 깨우기를
+     * 꺼도 사용자가 고른 다시 전달에서 그 결과가 빠지지 않게 한다.
+     */
+    public boolean continuable(ConnectorAction action) {
+        return ControlPlaneActions.continues(action) && attended(action);
     }
 
 

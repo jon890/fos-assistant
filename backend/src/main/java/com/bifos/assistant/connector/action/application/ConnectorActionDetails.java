@@ -94,6 +94,12 @@ public class ConnectorActionDetails {
     }
 
 
+    /** 다시 전달할 수 있는 줄이다. 지금 깨우기 설정은 보지 않는다. 처음 전할 때 자동 turn 으로 갔으면 깨우기를 꺼도 다시 전달된다. */
+    private boolean redeliverable(ConnectorAction action) {
+        return !ControlPlaneActions.owns(action) || wake != null && wake.continuable(action);
+    }
+
+
     /**
      * 그 대화의 승인 줄이다. 답을 기다리는 줄 전부와 아직 확인하지 않은 결과를 모르는 줄 전부, 끝난 줄 가운데 최근 20개를 만든 순으로 준다. 확인하지 않은
      * {@code UNKNOWN} 은 기다림으로 세므로 20개 밖으로 밀려도 카드를 그려 확인할 수 있게 한다.
@@ -175,7 +181,7 @@ public class ConnectorActionDetails {
         }
         Map<UUID, ConnectorAction> found = new HashMap<>();
         actions.findByConversationIdAndUserIdAndPublicIdIn(conversationId, userId, actionIds).stream()
-            .filter(action -> EXECUTED.contains(action.status()) && deliveredByTurn(action))
+            .filter(action -> EXECUTED.contains(action.status()) && redeliverable(action))
             .forEach(action -> found.put(action.publicId(), action));
         Map<String, Optional<ConnectorManifest>> manifests = new HashMap<>();
         return actionIds.stream()

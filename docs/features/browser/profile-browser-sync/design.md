@@ -260,7 +260,7 @@ flowchart TD
 | 줄의 `origin_execution_id` 의 트리가 사람이 없는 실행이 아니다(`SessionOwnerResolver.unattendedTree` 가 거짓) | 먼저 살펴보기(모든 계기), 매일 깨우기, 예약 작업과 그 결과를 전하는 turn 이 띄운 카드를 뺀다(스펙 DECISION51). 플러그인 도구의 사람 없는 실행 판정과 같은 자리다 |
 | 깨우기 설정(`assistant.delegation-wake.enabled`)이 켜져 있다 | 끄면 지금 동작으로 돌아간다(스펙 DECISION48) |
 
-- 줄만 보는 조건(도구, 상태, 넘기기, 오류 코드)은 도메인 `ControlPlaneActions` 가, 트리와 깨우기 설정은 애플리케이션 층 `ConnectorActionDetails` 가 본다. 판정은 `ConnectorActionDetails` 의 두 목록이 함께 쓴다. `undeliveredResults` 와 `resultsFor` 는 Control Plane 줄 가운데 이어 가는 줄만 더하고, `undeliveredClosures` 는 이어 가는 줄을 뺀다. 한 줄은 두 목록 가운데 하나에만 든다.
+- 줄만 보는 조건(도구, 상태, 넘기기, 오류 코드)은 도메인 `ControlPlaneActions` 가, 트리와 깨우기 설정은 애플리케이션 층 `ConnectorActionDetails` 가 본다. 판정은 `ConnectorActionDetails` 의 두 목록이 함께 쓴다. `undeliveredResults` 와 `resultsFor` 는 Control Plane 줄 가운데 이어 가는 줄만 더하고, `undeliveredClosures` 는 이어 가는 줄을 뺀다. 한 줄은 두 목록 가운데 하나에만 든다. 다시 전달에 쓰는 `resultsFor` 는 깨우기 설정을 보지 않는다. 자동 turn 으로 전한 뒤 깨우기를 꺼도 사용자가 고른 다시 전달에서 그 결과가 빠지지 않게 하려는 것이다.
 - `ConnectorActionListener` 는 이어 가는 줄이 끝나면 플러그인 줄처럼 깨우기를 부른다. 그 뒤의 잠금, 전했다는 표시, 알림 줄 저장은 [플러그인 정책](../../connectors/connector-policy/README.md) 의 「플러그인 승인」 그대로다.
 - 알림 줄은 지금 Control Plane 줄이 남기던 결과 글(「조작 3개를 했어요」 같은)을 그대로 쓴다. 모델 입력은 동작 이름, 상태, 오류 코드, 그 결과 글이다. 결과 글은 Control Plane 이 정한 글이라 `FAILED` 여도 넣는다. 화면 글과 넣은 글은 결과 글에 없다(스펙 DECISION46).
 - 그 카드를 요청한 실행의 에이전트가 대화의 에이전트와 다르면 모델 입력에 「요청한 에이전트: 그 이름」 과 「그 일을 이어 가려면 그 에이전트에게 이 결과를 넘겨 이어서 맡긴다」 한 줄을 더한다(DECISION18). 맡은 에이전트가 이어 갈 상태(무엇을 승인받았고 무엇이 남았는지)는 그 에이전트의 지침이 작업 폴더 같은 자기 자리에 남긴다. Control Plane 은 일의 내용을 모른다.
