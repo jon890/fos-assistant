@@ -146,6 +146,40 @@ test("호출 id 를 다시 쓰는 서버에서도 다른 도구의 시작과 끝
   ]);
 });
 
+test("맡긴 도우미가 병렬로 부른 중계 도구도 호출 id 로 짝지어 결과가 다른 줄에 붙지 않는다", () => {
+  const root = tree([]).root;
+  const helper: ExecutionTreeResponse = {
+    truncated: false,
+    root: {
+      ...root,
+      children: [{
+        ...root, executionId: 2, delegated: true,
+        events: [
+          tool(1, "TOOL_STARTED", "tool_call", { toolCallId: "call-a" }),
+          tool(2, "TOOL_STARTED", "tool_call", { toolCallId: "call-b" }),
+          tool(3, "TOOL_COMPLETED", "tool_call", { toolCallId: "call-b", calledToolName: MEMORY_READ, failed: true }),
+          tool(4, "TOOL_COMPLETED", "tool_call", { toolCallId: "call-a", calledToolName: "web_search" }),
+        ],
+      }],
+    },
+  };
+
+  const lines = fromTree(helper).filter((item) => item.kind === "tool");
+  assert.deepEqual(lines.map((item) => `${activityLabel(item)}:${item.state}:${item.toolCallId}`), [
+    "검색했어요:done:call-a",
+    "기억을 떠올렸어요:failed:call-b",
+  ]);
+});
+
+test("같은 호출 id 를 이름 모를 중계 줄과 기억 줄이 함께 쓰면 그 id 로 붙이지 않는다", () => {
+  // id 를 다시 쓰는 서버에서는 중계 줄의 실제 이름이 버려져 기억 줄로 세지 않는다.
+  const items = fromTree(tree([...call(1, MEMORY_READ, "0"), ...call(3, "tool_call", "0")]));
+
+  const lines = memoryLines(items, [use(1, "직접 읽은 기억", ["0"])]);
+  assert.equal(lines.byItem.size, 0);
+  assert.deepEqual(lines.orphans.map((entry) => entry.title), ["직접 읽은 기억"]);
+});
+
 test("기억 줄이 하나도 없으면 붙일 곳 없는 기억으로 남긴다", () => {
   const items = fromTree(tree(call(1, "web_search", "call-a")));
 

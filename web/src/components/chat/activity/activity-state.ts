@@ -165,7 +165,6 @@ function finish(
           connector: item.connector ?? event.connector ?? null,
           delegatedAgentName:
             item.delegatedAgentName ?? event.delegatedAgentName ?? undefined,
-          toolCallId: item.toolCallId ?? event.toolCallId ?? undefined,
           calledToolName:
             event.calledToolName ?? item.calledToolName ?? undefined,
           // 끝 사건의 빈 `detail` 은 시작 사건의 대상(검색어)을 지우지 않는다.
@@ -332,6 +331,7 @@ export function fromTree(
               connector: event.connector ?? null,
               delegatedAgentName: event.delegatedAgentName ?? null,
               calledToolName: event.calledToolName ?? null,
+              toolCallId: event.toolCallId ?? null,
               detail: event.detail,
               durationMs: event.durationMs,
               failed: event.failed,

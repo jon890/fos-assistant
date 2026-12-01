@@ -38,7 +38,8 @@ export function applyDelegationActivity(
         delegated: true,
       }),
     ];
-  const pairKey = `${parent}:${name}`;
+  // 실행 트리에서 옮긴 사건은 호출 id 도 열쇠에 넣는다. 같은 도우미가 병렬로 부른 도구의 짝이 바뀌지 않는다
+  const pairKey = `${parent}:${name}#${event.toolCallId ?? ""}`;
   if (event.phase === "completed") {
     const index = items.findIndex(
       (entry) =>
@@ -85,6 +86,7 @@ export function applyDelegationActivity(
     parent,
     delegatedAgentName: event.delegatedAgentName ?? undefined,
     calledToolName: event.calledToolName ?? undefined,
+    toolCallId: event.toolCallId ?? undefined,
   });
   if (event.phase === "completed") tool.durationMs = event.durationMs ?? null;
   const helper = items.findIndex(
@@ -107,7 +109,11 @@ function item(
     Partial<
       Pick<
         ActivityItem,
-        "delegated" | "parent" | "delegatedAgentName" | "calledToolName"
+        | "delegated"
+        | "parent"
+        | "delegatedAgentName"
+        | "calledToolName"
+        | "toolCallId"
       >
     >,
 ): ActivityItem {
