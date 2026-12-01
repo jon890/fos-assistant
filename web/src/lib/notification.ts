@@ -77,8 +77,11 @@ export function notificationHref(
   if (view.targetType === "ADMIN_QUALITY") return "/admin/quality";
   if (view.targetType === "CONVERSATION") {
     // 화면 넘기기 알림은 「내 브라우저」 탭을, 승인 알림은 「할 일」 탭을 연다. `/` 가 기본 대화 주소로 옮기고 대화 화면이 읽고 지운다.
-    if (view.kind === "HANDOFF_REQUESTED")
-      return `/?${HANDOFF_ENTRY_PARAM}=${view.targetId && isPublicId(view.targetId) ? view.targetId : HANDOFF_ENTRY_OPEN}`;
+    if (view.kind === "HANDOFF_REQUESTED") {
+      const target =
+        view.targetId && isPublicId(view.targetId) ? view.targetId : null;
+      return `/?${HANDOFF_ENTRY_PARAM}=${target ?? HANDOFF_ENTRY_OPEN}`;
+    }
     if (view.kind === "APPROVAL_REQUESTED")
       return `/?${TODO_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`;
     return "/";
