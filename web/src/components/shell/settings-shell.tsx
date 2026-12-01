@@ -137,7 +137,9 @@ export function SettingsShell({
           대화로
         </Link>
       </header>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
+      {/* 덮개 칸을 메뉴와 본문을 담은 줄 전체로 둔다. 휴대폰의 목록 화면은 본문이 숨어 있어 본문만 감싸면 대기 표시가 보이지 않는다.
+          넓은 화면에서는 메뉴 폭(md:w-64)만큼 비켜 본문만 덮는다. */}
+      <NavPendingBody className="md:flex-row" overlayClassName="md:left-64">
         <nav
           aria-label="설정 메뉴"
           className={cn(
@@ -155,15 +157,16 @@ export function SettingsShell({
           ))}
           <SettingsAccount />
         </nav>
-        <NavPendingBody className={cn(onList && "max-md:hidden")}>
-          <main
-            aria-busy={!ready}
-            className="mx-auto min-h-0 w-full min-w-0 flex-1 overflow-y-auto px-4 py-5"
-          >
-            <ScreenTransition>{children}</ScreenTransition>
-          </main>
-        </NavPendingBody>
-      </div>
+        <main
+          aria-busy={!ready}
+          className={cn(
+            "mx-auto min-h-0 w-full min-w-0 flex-1 overflow-y-auto px-4 py-5",
+            onList && "max-md:hidden",
+          )}
+        >
+          <ScreenTransition>{children}</ScreenTransition>
+        </main>
+      </NavPendingBody>
     </div>
   );
 }

@@ -62,10 +62,13 @@ function useNavPendingCount(): number {
 export function NavPendingBody({
   children,
   className,
+  overlayClassName,
 }: {
   children: React.ReactNode;
-  /** 감싼 칸에 더할 클래스다. 본문을 숨기는 조건은 감싼 칸이 함께 따라야 빈 칸이 자리를 차지하지 않는다 */
+  /** 감싼 칸에 더할 클래스다 */
   className?: string;
+  /** 덮개에 더할 클래스다. 감싼 칸 안에 본문 말고 다른 것이 함께 있으면 그 자리를 비켜 준다 */
+  overlayClassName?: string;
 }) {
   const pending = useNavPendingCount() > 0;
   return (
@@ -77,7 +80,10 @@ export function NavPendingBody({
         <div
           aria-hidden="true"
           data-testid="nav-pending-body"
-          className="pointer-events-none absolute inset-0 z-10 flex animate-nav-pending-in items-center justify-center bg-background/60"
+          className={cn(
+            "pointer-events-none absolute inset-0 z-10 flex animate-nav-pending-in items-center justify-center bg-background/60",
+            overlayClassName,
+          )}
         >
           <LoaderCircle className="size-6 animate-spin text-muted-foreground motion-reduce:animate-none" />
         </div>
