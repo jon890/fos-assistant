@@ -241,6 +241,37 @@ test("기본 비서에만 붙은 배포 전 연결을 열면 전문 에이전트
   ).toBeChecked();
 });
 
+test("전문 에이전트 만들기를 작성하다 「연결 다시 확인」 이 건너뛰면 작성 중인 입력이 그대로 남는다", async ({
+  page,
+}, testInfo) => {
+  await connectDemoConnector(ownerOf(testInfo).email);
+  // 기본 비서에만 붙은 연결처럼 확인이 저절로 붙이기를 건너뛰게 한다. 실제 확인은 붙은 곳 없는 연결에 에이전트를 만든다.
+  await page.route(`**${CONNECTOR_PATH}/check`, async (route) => {
+    const current = await page.request.get(CONNECTOR_PATH);
+    return route.fulfill({
+      json: {
+        ...(await current.json()),
+        autoSpecialist: { status: "SKIPPED", reason: "ALREADY_BOUND" },
+      },
+    });
+  });
+
+  await page.goto("/connections/demo-notes");
+  await offer(page).getByRole("button", { name: "만들기" }).click();
+  const name = page
+    .getByTestId("specialist-agent-form")
+    .getByRole("textbox", { name: "이름" });
+  await name.fill("메모 비서");
+  await clickAndWaitForResponse(
+    page,
+    page.getByRole("button", { name: "연결 다시 확인" }),
+    "POST",
+    new RegExp(`^${CONNECTOR_PATH}/check$`),
+  );
+
+  await expect(name).toHaveValue("메모 비서");
+});
+
 test("단추 연결로 돌아왔듯 막 연결한 화면에서 쓰는 전문 에이전트가 있으면 그 에이전트에서 쓴다고 알린다", async ({
   page,
 }, testInfo) => {

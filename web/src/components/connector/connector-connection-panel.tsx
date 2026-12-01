@@ -77,6 +77,7 @@ export function ConnectorConnectionPanel({
   );
   const [noticeClosed, setNoticeClosed] = useState(false);
   // 새 등록·확인 결과나 해제가 오면 안내를 새로 그려 앞선 「다시 만들기」 결과나 만든 결과가 남지 않게 한다.
+  // 준비된 연결을 그대로 두고 건너뛴 결과면 새로 그리지 않는다. 작성 중인 전문 에이전트 입력이 사라지지 않게 한다.
   const [noticeRound, setNoticeRound] = useState(0);
   const busy = pending !== null;
 
@@ -218,7 +219,11 @@ export function ConnectorConnectionPanel({
     }
     setAutoSpecialist(next.autoSpecialist ?? null);
     setNoticeClosed(false);
-    setNoticeRound((round) => round + 1);
+    const unchanged =
+      next.autoSpecialist?.status === "SKIPPED" &&
+      connection.status === "READY" &&
+      next.status === "READY";
+    if (!unchanged) setNoticeRound((round) => round + 1);
     setLoaded({ kind: "ready", connector, connection: next });
   }
 
