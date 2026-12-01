@@ -44,13 +44,13 @@ public class ElsewhereWaits {
         }
         Map<Long, int[]> counts = new HashMap<>();
         for (WaitingRow row : actions.findWaitingElsewhere(user.id(), asked.id(), WAITING)) {
-            int[] count = counts.computeIfAbsent(row.conversationId(), id -> new int[2]);
             // 주인이 확인한 결과를 모르는 줄은 넘기기 때문에 읽혔어도 승인으로 세지 않는다.
-            if (row.status() != null && WAITING.contains(row.status()) && row.acknowledgedAt() == null) {
-                count[0]++;
-            }
-            if (row.openHandoff()) {
-                count[1]++;
+            boolean approval = row.status() != null && WAITING.contains(row.status()) && row.acknowledgedAt() == null;
+            boolean handoff = row.openHandoff();
+            if (approval || handoff) {
+                int[] count = counts.computeIfAbsent(row.conversationId(), id -> new int[2]);
+                count[0] += approval ? 1 : 0;
+                count[1] += handoff ? 1 : 0;
             }
         }
         return conversations.activeOf(user, counts.keySet()).values().stream()
