@@ -9,6 +9,7 @@ agent_memory_collection_change|AGENT|id|DELETE|KEEP|DELETE|agent_id FK로 에이
 agent_token|AGENT|id|KEEP|KEEP|KEEP|profile_name으로 profile에 속한다. 운영 등록 profile은 에이전트 삭제 후에도 남기는 계약이다.
 allowed_person|USER|id|SCRUB|KEEP|KEEP|FK 없이 정규화한 email로 app_user에 연결된다. 접근 해제와 사용자 정리 모두 허용 목록 행을 꺼진 채 남기고, 정리는 purge_scheduled_at만 비운다.
 app_user|USER|id|DELETE|KEEP|KEEP|사용자 루트다. 접근 해제는 지우지 않고, 예약한 지 30일이 지나면 사용자 정리가 대화 정리를 기다린 뒤 마지막에 지운다.
+browser_saved_login|USER|id|DELETE|KEEP|KEEP|user_id FK(ON DELETE CASCADE)에 속한다. 사용자 정리가 사용자 줄을 지우면 저장한 로그인과 기록이 함께 지워진다. 브라우저 지우기와 대화·에이전트 정리는 건드리지 않는다.
 chat_artifact|CONVERSATION|id|DELETE|DELETE|KEEP|conversation_id에 속한다. ConversationPurgeWriter가 지운다.
 chat_attachment|CONVERSATION|id|DELETE|DELETE|KEEP|conversation_id와 uploaded_by_user_id에 속한다. 대화 purge가 행을 지운다.
 chat_message|CONVERSATION|id|DELETE|DELETE|KEEP|conversation_id에 속한다. 대화 purge가 본문 행을 지운다.
