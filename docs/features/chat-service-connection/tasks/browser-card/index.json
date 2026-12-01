@@ -1,0 +1,30 @@
+{
+  "name": "browser-card",
+  "description": "실행이 다룬 마지막 탭과 브라우저 카드, 상태 줄, 카드 틀과 이름 없애기",
+  "pr_scope": "설계 「PR5 브라우저 카드」, 「PR5 상태 줄」, 「PR5 카드 틀과 이름」 을 backend 와 web 에 구현한다.",
+  "deferred": [
+    {
+      "what": "service_connect 가 연 탭을 BrowserRunTabs 에 적고 웹이 사이트 이름 있는 service_connect 줄을 브라우저 활동으로 센다",
+      "why": "service_connect 도구가 아직 없다",
+      "after": "이 기능의 PR2 가 그 도구를 만들 때 함께 한다"
+    },
+    {
+      "what": "연결 칸 카드를 카드 틀에 넣는다",
+      "why": "연결 칸 카드가 아직 없다",
+      "after": "대화 안 로그인 PR5 가 카드 틀 위에 만든다"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-01",
+  "spec": "docs/features/chat-service-connection/spec.md",
+  "design": "docs/features/chat-service-connection/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": ["REQ9", "REQ10", "REQ11", "REQ13"],
+  "total_phases": 3,
+  "current_phase": 1,
+  "phases": [
+    { "number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ11", "REQ13"] },
+    { "number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ9"] },
+    { "number": 3, "file": "phase-03.md", "execution_profile": "standard", "requirements": ["REQ9", "REQ10", "REQ11"] }
+  ]
+}
