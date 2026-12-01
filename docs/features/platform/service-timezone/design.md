@@ -63,7 +63,7 @@ PR3 에서 응답의 호환용 칸을 지운 뒤에도 서버는 요청 본문�
 
 | 자리 | PR1 | PR2 |
 | --- | --- | --- |
-| `task.time_zone` | 옛 일정의 정리 여부를 판정할 때 쓴다. 새 줄에는 서비스 시간대 이름을 쓴다. 기존 반복 작업의 시간대는 예정 시각을 서비스 시간대 기준으로 계산해 저장하는 쓰기에서만 바꾼다. 정리기가 멈추거나 보관한 작업을 처리할 때는 아래 표를 따른다 | 새 마이그레이션(`ALTER TABLE task DROP COLUMN time_zone`)으로 지우고 엔티티 필드, `Task.zone()`, `Task.timeZone()`, 발화기의 옛 일정 검사도 지운다. 버전은 구현 worker 가 예약한다 |
+| `task.time_zone` | 옛 일정의 정리 여부를 판정할 때 쓴다. 새 줄에는 서비스 시간대 이름을 쓴다. 기존 반복 작업의 시간대는 예정 시각을 서비스 시간대 기준으로 계산해 저장하는 쓰기에서만 바꾼다. 정리기가 멈추거나 보관한 작업을 처리할 때는 아래 표를 따른다 | 새 마이그레이션(`ALTER TABLE task DROP COLUMN time_zone`)으로 지우고 엔티티 필드, `Task.timeZone()`, 발화기의 옛 일정 검사도 지운다. 버전은 구현 worker 가 예약한다 |
 | `agent_connector_binding.event_watch_state` 의 `timeZone` | record 칸과 `inZone()` 을 지운다. 다시 켜기는 상태를 그대로 둔다 | 할 일 없다(스펙 DECISION12) |
 | `push_devices` 의 기기 `timeZone` | 바뀌지 않는다. 표시용이다(스펙 DECISION3) | |
 
