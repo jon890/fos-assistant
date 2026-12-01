@@ -1,0 +1,72 @@
+{
+  "name": "plugin-routines",
+  "description": "플러그인이 선언한 정기 작업을 연결이 준비될 때 사용자 예약 작업으로 만들고, 발화 때 바인딩의 전문 에이전트에게 선언한 스킬로 맡긴다(설계 F1a)",
+  "pr_scope": "플러그인 선언 scheduled_tasks 의 검사와 노출, 연결 수명에 따른 작업 만들기·멈추기·다시 켜기와 매일 돌기, 바인딩으로 맡기는 발화와 같은 연결 설정에서 성공한 직전 실행 시각, 연결 응답의 scheduledTasks 와 웹 안내, 묶음의 requires 와 자리 값을 한 PR 로 완성한다.",
+  "deferred": [
+    {
+      "what": "F1b 브리핑의 꼭 넣을 줄(briefing.tool 검사와 call 허용, BriefingTargets 의 줄 받기, 줄 길이 500자 계약)",
+      "why": "설계 DECISION10 이 F1 을 셋으로 나눴고 이 PR 과 서로 기다리지 않는다",
+      "after": "없음. 별도 지시서로 맡긴다"
+    },
+    {
+      "what": "F1c 도구 선언 pending: replace 의 앞 카드 닫기",
+      "why": "설계 DECISION10 이 F1 을 셋으로 나눴다",
+      "after": "없음. 별도 지시서로 맡긴다"
+    }
+  ],
+  "size_note": "추정 운영 코드가 PR 줄 상한(1500줄)에 가깝다. phase 3 을 마친 뒤 scripts/pr/pr-size.mjs 로 실측해 남은 phase 를 더하면 넘을 것이 확실하면, phase 4·5 를 다음 PR 로 미룰지 코디네이터에게 묻는다.",
+  "status": "pending",
+  "created_at": "2026-12-01",
+  "spec": "docs/features/spending-review/spec.md",
+  "design": "docs/features/spending-review/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ6"
+  ],
+  "total_phases": 5,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ6"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ6"
+      ]
+    },
+    {
+      "number": 5,
+      "file": "phase-05.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1"
+      ]
+    }
+  ]
+}
