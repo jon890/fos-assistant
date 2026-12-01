@@ -7,7 +7,8 @@
 | PR | 이 문서의 절 | 고치는 곳 |
 | --- | --- | --- |
 | 첫 PR(머지함) | 이름에 PR 이 없는 절. 원티드의 커리어 플러그인 도구다 | `connectors/career/plugin/src/` |
-| 두 번째 PR | 「두 번째 PR」 로 시작하는 절. 범용 「내 브라우저」 조작의 승인 경계, 읽기와 조작 넓히기, 승인한 카드로 이어 가기다 | Control Plane 의 브라우저 도구와 승인 결과 전달, 웹의 도구 이름표 |
+| 두 번째 PR(#1027) | 「두 번째 PR」 로 시작하는 절 가운데 이어 가기 밖. 범용 「내 브라우저」 조작의 승인 경계, 읽기와 조작 넓히기다 | Control Plane 의 브라우저 도구, 웹의 도구 이름표 |
+| 이어 가기 PR | 「두 번째 PR 승인한 카드로 이어 가기」. 크기 때문에 두 번째 PR 에서 뗐다 | Control Plane 의 승인 결과 전달 |
 | 세 번째 PR | 「세 번째 PR」 로 시작하는 절. LinkedIn 반영 지침이다 | 커리어 플러그인의 에이전트 스킬과 플러그인 설명뿐이다 |
 
 LinkedIn 은 커리어 플러그인 도구를 두지 않고 범용 「내 브라우저」 조작과 스킬 지침으로 반영한다(스펙 DECISION35). 그래서 원티드 절의 CDP client 와 실행 규칙은 원티드에만 쓴다.
@@ -42,7 +43,7 @@ LinkedIn 은 커리어 플러그인 도구를 두지 않고 범용 「내 브라
 | REQ23 | 관련 항목이 고르기 칸이면 스킬이 원고의 회사 이름과 같은 선택지가 정확히 하나일 때만 `select` 단계에 넣는다. 사이트의 프로젝트가 이미 다른 항목에 이어져 있으면 떼지 않고, 원고에 회사 이름이 없으면 잇지 않는다(스펙 DECISION57). 그 밖은 알리기만 한다 |
 | REQ24 | 스킬이 원고 본문의 언어를 정하고 프로필 화면의 언어 표시와 비교하게 한다. 같은 언어의 프로필이 아니면 카드를 띄우지 않는다 |
 | REQ25 | 두 번째 PR 의 `checked` 읽기와 승인 지문의 켜짐 상태(DECISION14)로 스킬이 켜진 스위치만 끄는 누르기를 담는다. 승인한 뒤 사람이 스위치를 바꿨으면 그 단계는 실행되지 않는다 |
-| REQ26 | 두 번째 PR 이 승인 결과 전달에 「이어 가는 브라우저 승인 카드」 판정을 더한다(「두 번째 PR 승인한 카드로 이어 가기」, DECISION15 부터 DECISION18). 판정을 통과한 줄은 플러그인 승인처럼 자동 turn 으로, 나머지는 지금처럼 알림 줄로만 간다. 사람이 그 카드를 승인할 때 자동 turn 수를 0 으로 돌린다 |
+| REQ26 | 이어 가기 PR 이 승인 결과 전달에 「이어 가는 브라우저 승인 카드」 판정을 더한다(「두 번째 PR 승인한 카드로 이어 가기」, DECISION15 부터 DECISION18). 판정을 통과한 줄은 플러그인 승인처럼 자동 turn 으로, 나머지는 지금처럼 알림 줄로만 간다. 사람이 그 카드를 승인할 때 자동 turn 수를 0 으로 돌린다 |
 | REQ27 | 두 번째 PR 이 읽기 식에서 요소마다 쓰기가 아닌 누르기인지(`free_click`)를 정하고, 새 도구 `browser_page_click` 이 그 요소만 카드 없이 누른다. `browser_tab_open`, `browser_tab_close` 는 카드 없이 바로 한다. 막는 사이트, 쥔 탭, 지킬 탭, 사람 잠금 판정은 지금 자리 그대로다(「두 번째 PR 쓰기 판정과 승인 없는 동작」, DECISION7 부터 DECISION11) |
 
 ## 책임과 경계
@@ -63,18 +64,19 @@ CDP client 는 네이버 블로그 플러그인의 것과 같은 계약(중계 �
 
 ### 두 번째 PR 의 책임
 
-아래 표의 `connector.action`, `connector.approval` 줄과 `runtime` 밖의 이어 가기 부분은 「두 번째 PR 승인한 카드로 이어 가기」 와 함께 이어 가기 PR 이 맡는다.
+「두 번째 PR 승인한 카드로 이어 가기」 는 크기 때문에 두 번째 PR 에서 떼어 뒤의 이어 가기 PR 이 맡는다. 아래 표의 「맡는 PR」 열이 나눈다.
 
 범용 「내 브라우저」 조작의 모듈 경계는 [에이전트의 내 브라우저 조작 설계](../agent-browser/design.md) 의 「책임과 경계」 그대로다. 새 모듈과 새 테이블은 없다.
 
-| 모듈 | 바뀌는 책임 |
-| --- | --- |
-| `browser` | 읽기 식(`browser/page-read.js`)이 요소마다 `free_click`, `toggle`, `checked`, `selected`, `options` 를 정한다. `PageReadScript` 가 그 칸을 정한 길이로만 옮기고 고르기와 문단 나눔 명령을 만든다. `PageRead` 가 단계의 대상을 이름으로 다시 찾는 열쇠(「두 번째 PR 한 카드 안에서 화면 구성이 바뀔 때」)와 대상의 켜짐 상태를 갖는다. `BrowserPageActs` 가 카드 없는 누르기 하나(링크는 주소로 옮기기, 펼치기는 누르기)와 고르기, 문단 나눔을 한다. `BrowserTabControl.open` 이 꺼진 브라우저를 켤지 인자로 받는다 |
-| `mcp` | `McpBrowserTabTools` 가 새 도구 `browser_page_click` 을 두고, 탭 열기와 닫기를 카드 없이 `BrowserTabControl` 로 바로 한다. 먼저 살펴보기 트리인지는 `McpController` 가 이미 쓰는 `ProactiveCheckGuard.checkOf` 로 본다. 열기와 닫기의 「대화가 없으면 거절」 검사는 카드가 없어져 지운다. `McpBrowserActPlan` 이 `select` 단계와 줄바꿈 든 글을 검사한다 |
-| `connector.action` | 도메인 `ControlPlaneActions` 가 브라우저 승인 카드의 도구 집합(`BROWSER_APPROVAL_TOOLS`)과 줄만 보는 판정(도구, 상태, 넘기기, 오류 코드)을 갖는다. 트리와 깨우기 설정을 함께 보는 판정은 애플리케이션 층 `ConnectorActionDetails` 가 갖고 결과와 알림 줄 나누기에 쓴다. `ControlPlaneActionOutcome` 에 오류 코드 칸을 두고 `BrowserPageActRunner`, `BrowserTabRunners`, `ControlPlaneApprovals.record` 와 예외 경로가 그 코드를 적는다. `ControlPlaneApprovals` 가 그 카드를 승인할 때 자동 turn 수를 0 으로 돌린다. 탭 열기·닫기 실행기와 카드 요청(`BrowserTabOpenRunner`, `BrowserTabCloseRunner`, `BrowserTabRequester` 의 두 요청)은 지운다 |
-| `connector.approval` | `ConnectorActionResultSource` 가 이어 가는 줄의 알림 줄과 모델 입력을 만들고, `ConnectorActionListener` 가 그 줄에 깨우기를 부른다 |
-| `runtime` | `WithheldToolContent.BROWSER_TOOLS` 에 새 도구를 더한다 |
-| 웹 | `tool-kind.ts`, `tool-label.ts` 에 새 도구의 종류와 이름표를 더한다 |
+| 모듈 | 바뀌는 책임 | 맡는 PR |
+| --- | --- | --- |
+| `browser` | 읽기 식(`browser/page-read.js`)이 요소마다 `free_click`, `toggle`, `checked`, `selected`, `options` 를 정한다. `PageReadScript` 가 그 칸을 정한 길이로만 옮기고 고르기와 문단 나눔 명령을 만든다. `PageRead` 가 단계의 대상을 이름으로 다시 찾는 열쇠(「두 번째 PR 한 카드 안에서 화면 구성이 바뀔 때」)와 대상의 켜짐 상태를 갖는다. `BrowserPageActs` 가 카드 없는 누르기 하나(링크는 주소로 옮기기, 펼치기는 누르기)와 고르기, 문단 나눔을 한다. `BrowserTabControl.open` 이 꺼진 브라우저를 켤지 인자로 받는다 | 두 번째 PR |
+| `mcp` | `McpBrowserTabTools` 가 새 도구 `browser_page_click` 을 두고, 탭 열기와 닫기를 카드 없이 `BrowserTabControl` 로 바로 한다. 먼저 살펴보기 트리인지는 `ProactiveCheckGuard.isCheckTree` 로 본다(`McpFollowUpTools` 와 같은 방식). 열기와 닫기의 「대화가 없으면 거절」 검사는 카드가 없어져 지운다. `McpBrowserActPlan` 이 `select` 단계와 줄바꿈 든 글을 검사한다 | 두 번째 PR |
+| `connector.action` | 탭 열기·닫기 실행기와 카드 요청(`BrowserTabOpenRunner`, `BrowserTabCloseRunner`, `BrowserTabRequester` 의 두 요청)을 지운다. `BrowserTabRequester` 가 고르기와 켜고 끄기, 여러 줄 글의 카드 줄을 쓰고 `BrowserPageActRunner` 가 새 실행 칸과 옛 실행 칸을 읽는다 | 두 번째 PR |
+| `connector.action` | 도메인 `ControlPlaneActions` 가 브라우저 승인 카드의 도구 집합(`BROWSER_APPROVAL_TOOLS`)과 줄만 보는 판정(도구, 상태, 넘기기, 오류 코드)을 갖는다. 트리와 깨우기 설정을 함께 보는 판정은 애플리케이션 층 `ConnectorActionDetails` 가 갖고 결과와 알림 줄 나누기에 쓴다. `ControlPlaneActionOutcome` 에 오류 코드 칸을 두고 `BrowserPageActRunner`, `BrowserTabRunners`, `ControlPlaneApprovals.record` 와 예외 경로가 그 코드를 적는다. `ControlPlaneApprovals` 가 그 카드를 승인할 때 자동 turn 수를 0 으로 돌린다 | 이어 가기 PR |
+| `connector.approval` | `ConnectorActionResultSource` 가 이어 가는 줄의 알림 줄과 모델 입력을 만들고, `ConnectorActionListener` 가 그 줄에 깨우기를 부른다 | 이어 가기 PR |
+| `runtime` | `WithheldToolContent.BROWSER_TOOLS` 에 새 도구를 더한다 | 두 번째 PR |
+| 웹 | `tool-kind.ts`, `tool-label.ts` 에 새 도구의 종류와 이름표를 더한다 | 두 번째 PR |
 
 의존 방향은 지금 그대로다. `connector` 는 `chat`(`ConversationWriter`)과 `orchestration`(`SessionOwnerResolver`)보다 위라 직접 부른다.
 
@@ -364,7 +366,7 @@ flowchart TD
 | --- | --- | --- |
 | 쓰기 판정과 승인 없는 누르기, 탭 열기·닫기 | 두 번째 PR 이 만든다. 탭 열기·닫기의 카드 실행기를 지운다 | 그 위에서 주의 카드를 더한다(그 스펙 PR6, DECISION70). 승인하면 탭을 여는 주의 카드는 PR6 이 자기 실행기를 만든다(그 스펙 DECISION75) |
 | 체크 칸·스위치·고르기 칸 읽기, 고르기와 문단 나눔 | 두 번째 PR | 바꾸지 않는다 |
-| 승인한 카드로 이어 가기 | 두 번째 PR. 도구 집합 `BROWSER_APPROVAL_TOOLS` 로 판정한다 | 새 브라우저 승인 카드(주의 카드)를 그 집합에 더하면 같이 이어 간다. 사람이 없는 실행이 남긴 주의 카드는 이 판정의 트리 조건으로 빠진다(그 스펙 DECISION75) |
+| 승인한 카드로 이어 가기 | 이어 가기 PR(두 번째 PR 에서 뗐다). 도구 집합 `BROWSER_APPROVAL_TOOLS` 로 판정한다 | 새 브라우저 승인 카드(주의 카드)를 그 집합에 더하면 같이 이어 간다. 사람이 없는 실행이 남긴 주의 카드는 이 판정의 트리 조건으로 빠진다(그 스펙 DECISION75) |
 | 막는 사이트 목록 | 지금 그대로 쓴다. 승인 없는 동작도 막는 사이트를 열거나 누르지 않는다 | 목록을 지운다(그 스펙 PR6). 그 뒤에는 내부 주소 거절만 남는다 |
 | 사람 몫 단추 | 지금 그대로다. 카드의 마지막 단계로만 받아 누르지 않고 넘긴다. 승인 없는 누르기로는 누르지 않는다 | 그 단추 하나만 담은 카드를 승인하면 비서가 누른다(그 스펙 PR7) |
 | 브라우저를 켜는 때 | 열기가 꺼진 브라우저를 켜는 것은 지금 실행기와 같고, 먼저 살펴보기 트리에서는 켜지 않는다 | 필요할 때 저절로 만들고 켜는 때를 넓힌다(그 스펙 PR1). 먼저 살펴보기에서 켜지 않는 것은 같다 |
