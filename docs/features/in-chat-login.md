@@ -12,6 +12,8 @@ covers: `docs/features/in-chat-login/spec.md`, `docs/features/in-chat-login/desi
 
 아이디·비밀번호·인증번호를 카드에 직접 넣는 기능과 그 값의 저장, 원격 화면 제출 감지, 자동 다시 로그인과 막은 꺼내기의 알림은 이후 단계다. 지금은 저장하는 길이 없어 목록은 비어 있다.
 
+바뀔 예정: 막는 사이트 목록이 없어져 은행처럼 민감한 사이트도 로그인 카드로 로그인하고 저장하며, 비서가 민감하다고 본 사이트만 로그인 뒤 「저장할까요?」 를 묻는다. 「연결해 줘」 로만 뜬 카드는 로그인을 마쳐도 정해 둔 글 대신 「연결됐어요」 알림 줄을 남긴다. 저장한 로그인의 「지우기」 는 쿠키까지 지우는 「끊기」 하나로 합쳐 「외부 서비스 연결」 화면으로 옮긴다. 간편인증 로그인도 카드로 하고, 본인 정보를 로그인처럼 사이트마다 저장해(비서가 민감하다고 본 사이트만 묻는다) 그 사이트에서 다시 쓴다([대화로 하는 서비스 연결 스펙](chat-service-connection/spec.md) REQ2, REQ4, REQ8, REQ16, REQ17, DECISION53, DECISION82, DECISION86, 사용자 2026-12-01. 구조는 [설계](chat-service-connection/design.md) 의 「PR6 민감한 사이트의 로그인」, 「PR8 간편인증 카드」). 아직 구현하지 않았다.
+
 ## 저장과 기록
 
 Control Plane 의 `SavedLogins` 가 갖는다. 판정의 원본은 [설계](in-chat-login/design.md) 의 「PR2 저장」 과 「PR2 사용 기록」 이고, 표는 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 `browser_saved_login` 이 갖는다.

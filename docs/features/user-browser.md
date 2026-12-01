@@ -15,6 +15,8 @@ covers: `backend/src/main/java/com/bifos/assistant/browser/`, `web/src/component
 
 결정과 근거는 [ADR-20261007 / user-browser](../adr/ADR-20261007-user-browser.md) 가 갖는다.
 
+바뀔 예정: 「내 브라우저」 는 사용자가 `/browser` 에서 만들지 않아도 필요할 때 저절로 만들어지고 켜진다. 「저장한 로그인」 목록은 이 화면에서 빠져 「외부 서비스 연결」 화면으로 옮긴다([대화로 하는 서비스 연결 스펙](chat-service-connection/spec.md) REQ4, REQ6, DECISION5, DECISION17, 사용자 2026-12-01. 구조는 [설계](chat-service-connection/design.md) 의 「PR1 브라우저 준비」, 「PR3 연결 관리 화면」). 아직 구현하지 않았다.
+
 ## 흐름
 
 ```mermaid
@@ -215,6 +217,8 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 묻는 카드는 답 안에도 그대로 있고([채팅](chat.md) 의 「질문 카드가 갈리는 지점」), 「맡긴 일」 탭에는 지금 누를 수 있는 카드 하나만 더 보인다. 묻는 카드로는 패널을 저절로 열지 않는다.
 
 `web/test/browser/handoff-card.spec.ts`, `web/test/browser/todo-panel.spec.ts`, `web/test/browser/task-card.spec.ts`, `web/test/unit/handoff.test.ts`, `web/test/unit/todo.test.ts`, `web/test/unit/task-card.test.ts` 가 확인한다.
+
+바뀔 예정: 입력창 위 「에이전트 화면 보기」 단추를 없애고, 비서가 브라우저로 일한 답 안의 브라우저 카드(지금 화면의 작은 그림과 한 줄 설명)를 눌러 크게 본다. 대화 위에는 「웹 둘러보는 중」 같은 상태 줄이 보인다([대화로 하는 서비스 연결 스펙](chat-service-connection/spec.md) REQ9, REQ10, DECISION9, DECISION27, 사용자 2026-12-01. 구조는 [설계](chat-service-connection/design.md) 의 「PR5 브라우저 카드」). 아직 구현하지 않았다.
 
 ### CDP 연결
 
