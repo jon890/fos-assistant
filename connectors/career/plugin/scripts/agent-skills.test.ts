@@ -215,7 +215,7 @@ test("GitHub 을 쓰는 요청은 연결 확인 도구를 먼저 부르고 연�
   expect(section).toContain("도구를 부르지 않고 GitHub 연결을 쓸 수 없다고 답하지 않는다.");
   expect(section).toContain("`github: not_configured`");
   expect(section).toContain("「GitHub 으로 연결」 단추");
-  expect(section).toContain("「직접 입력」 에 GitHub token");
+  expect(section).toContain("GitHub token 칸에 넣고");
   // 실측(2026-12-01): `CAREER_GITHUB_NOT_CONFIGURED` 뒤 비서가 「프로필을 특정하지 못했다」 며 프로필 링크를 되물었다.
   expect(section).toContain("사용자에게 프로필 주소나 저장소 링크를 묻지 않는다.");
 });
