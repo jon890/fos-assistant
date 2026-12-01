@@ -1,6 +1,6 @@
 // 이미지 게시 workflow 는 main 에서만 돌아 PR 에서 깨져도 드러나지 않는다. 운영 저장소가 기대는 계약을 모양으로 지킨다.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 const text = readFileSync(".github/workflows/publish-images.yml", "utf8");
@@ -60,6 +60,27 @@ test("배포 묶음은 commit 과 두 digest 를 받아 채우고, 운영 값은
   assert.doesNotMatch(text, /mcp-url|MCP_URL|vars\./);
   // 묶음 이미지는 backend 와 web 의 digest 가 정해진 뒤 만든다.
   assert.ok(publish.indexOf("id: bundle") > publish.indexOf("release-bundle.ts"));
+});
+
+// 글자 비교만으로는 파일을 옮긴 다른 PR 과 함께 main 에 들어갔을 때 깨진 경로를 잡지 못한다. 게시는 main 에서만 돌아
+// 그때 처음 실패하므로, workflow 가 가리키는 저장소 안 경로가 실제로 있는지 본다.
+test("workflow 가 가리키는 Dockerfile, build context, 스크립트가 저장소에 있다", () => {
+  const publish = jobs().get("publish") ?? "";
+  const referenced = [
+    ...[...publish.matchAll(/--file (\S+)/g)].map((m) => m[1]),
+    ...[...publish.matchAll(/^ {10}(?:context|file): ([^$\s][^\s]*)$/gm)].map((m) => m[1]),
+    ...[...publish.matchAll(/node (scripts\/\S+\.ts)/g)].map((m) => m[1]),
+  ];
+  // 커넥터 묶음 Dockerfile, backend 와 web context, 묶음 Dockerfile, 묶음 조립 스크립트를 모두 찾아야 한다.
+  assert.ok(referenced.some((entry) => /connectors\/Dockerfile$/.test(entry)), `찾은 경로: ${referenced.join(", ")}`);
+  for (const expected of ["backend", "web", "scripts/ci/release-bundle.Dockerfile", "scripts/ci/release-bundle.ts"]) {
+    assert.ok(referenced.includes(expected), `${expected} 를 찾지 못했다. 찾은 경로: ${referenced.join(", ")}`);
+  }
+  for (const entry of referenced) assert.ok(existsSync(entry), `workflow 가 가리키는 ${entry} 가 없다`);
+  // 커넥터 묶음 빌드는 같은 자리의 dockerignore 가 복사 범위를 정한다. 없으면 context 전체가 들어간다.
+  for (const dockerfile of referenced.filter((entry) => entry.endsWith("/Dockerfile") && !entry.startsWith("backend") && !entry.startsWith("web"))) {
+    assert.ok(existsSync(`${dockerfile}.dockerignore`), `${dockerfile}.dockerignore 가 없다`);
+  }
 });
 
 test("ci.yml 은 게시 workflow 가 부를 수 있고, 부른 실행마다 concurrency 묶음을 따로 둔다", () => {
