@@ -22,6 +22,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 사용자가 승인한 「브라우저 화면 조작」 을 승인 트랜잭션 밖에서 한다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 사람만
  * 할 단추 앞에서 멈췄으면 그 탭의 넘기기 카드를 띄우게 결과에 탭을 담는다. 결과 글에 요소 이름과 넣은 글을 넣지 않는다.
+ *
+ * <p>실패는 까닭마다 오류 코드를 적는다. 사람이 연 대화에서 승인한 결과는 알림 줄과 함께 자동 turn 으로 에이전트에게 돌아가고, 에이전트는 그 코드로
+ * 다시 읽을지 사용자에게 물을지 정한다(docs/features/profile-browser-sync/design.md 의 「두 번째 PR 승인한 카드로 이어 가기」).
  */
 @Component
 @RequiredArgsConstructor
@@ -66,15 +69,16 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
             case DONE -> ControlPlaneActionOutcome.done("조작 " + total + "개를 했어요");
             case HANDED_OFF -> ControlPlaneActionOutcome.handedOff((total > 0 ? "조작 " + total + "개를 했어요. " : "")
                 + "마지막 단추는 직접 눌러 주세요", tab);
-            case SCREEN_CHANGED -> ControlPlaneActionOutcome.failed("화면이 승인하실 때와 달라져 아무것도 하지 않았어요. 다시 부탁해 주시면 지금 화면으로 다시 여쭐게요");
+            case SCREEN_CHANGED -> ControlPlaneActionOutcome.failed("화면이 승인하실 때와 달라져 아무것도 하지 않았어요. 다시 부탁해 주시면 지금 화면으로 다시 여쭐게요",
+                "screen_changed");
             case STOPPED -> ControlPlaneActionOutcome.done("조작 " + result.done() + "개를 한 뒤 화면이 바뀌어 남은 " + (total - result.done())
                 + "개는 멈췄어요. 이어서 하려면 다시 부탁해 주세요");
-            case TAKEN_OVER -> ControlPlaneActionOutcome.failed("직접 하시겠다고 해서 조작 " + result.done() + "개까지 하고 멈췄어요");
-            case BROWSER_STOPPED -> ControlPlaneActionOutcome.failed("브라우저가 꺼져 있어 하지 않았어요");
-            case UNKNOWN_TAB -> ControlPlaneActionOutcome.failed("탭이 없어졌거나 다른 작업이 쓰는 중이라 하지 않았어요");
-            case BLOCKED_SITE -> ControlPlaneActionOutcome.failed("에이전트가 다루지 않는 사이트라 하지 않았어요");
+            case TAKEN_OVER -> ControlPlaneActionOutcome.failed("직접 하시겠다고 해서 조작 " + result.done() + "개까지 하고 멈췄어요", "taken_over");
+            case BROWSER_STOPPED -> ControlPlaneActionOutcome.failed("브라우저가 꺼져 있어 하지 않았어요", "browser_stopped");
+            case UNKNOWN_TAB -> ControlPlaneActionOutcome.failed("탭이 없어졌거나 다른 작업이 쓰는 중이라 하지 않았어요", "unknown_tab");
+            case BLOCKED_SITE -> ControlPlaneActionOutcome.failed("에이전트가 다루지 않는 사이트라 하지 않았어요", "blocked_site");
             case EDITOR_CLEARED -> ControlPlaneActionOutcome.failed("조작 " + result.done() + "개를 한 뒤, 문단을 나누는 사이 칸의 글이 비어 남은 글은 넣지 않았어요. "
-                + "그 칸이 글을 보냈는지 화면에서 확인해 주세요");
+                + "그 칸이 글을 보냈는지 화면에서 확인해 주세요", "editor_cleared");
         };
     }
 

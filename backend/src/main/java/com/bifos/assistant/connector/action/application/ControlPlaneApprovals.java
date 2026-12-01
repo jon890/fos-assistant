@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
@@ -46,7 +47,9 @@ import tools.jackson.databind.json.JsonMapper;
  * Control Plane 동작의 승인 카드를 띄우고, 사용자가 승인하면 그 동작을 한 번 한다(서비스 개념 설계의 「지우기 승인 카드」).
  *
  * <p>카드는 플러그인 승인 줄과 같은 {@code connector_action} 줄이라 자리, 건수, 승인 요청 알림, 만료, 거절 알림 줄을 그대로 쓴다.
- * 상시 허락과 대화 허락이 없다. 승인한 결과는 에이전트를 다시 돌리지 않고 알림 줄로만 남는다(스펙 DECISION21).
+ * 상시 허락과 대화 허락이 없다. 승인한 결과는 에이전트를 다시 돌리지 않고 알림 줄로만 남는다(스펙 DECISION21). 예외는 범용 「내 브라우저」 의
+ * 승인 카드다. 사람이 연 흐름에서 승인한 결과는 자동 turn 으로 이어 가고, 그 카드를 승인할 때 대화의 자동 turn 수를 0 으로 돌린다
+ * ({@link BrowserApprovalWake}, docs/features/profile-browser-sync/design.md 의 「두 번째 PR 승인한 카드로 이어 가기」).
  */
 @Slf4j
 @Component
@@ -67,6 +70,8 @@ public class ControlPlaneApprovals {
     private final ConversationNotices conversations;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final BrowserApprovalWake wake;
+    private final ConversationWriter conversationWriter;
 
 
     /**
@@ -155,6 +160,11 @@ public class ControlPlaneApprovals {
             throw new ApiException(ErrorCode.CONNECTOR_ACTION_NOT_PENDING, "control plane action is not pending");
         }
         action.beginExecution(now);
+        if (ControlPlaneActions.BROWSER_APPROVAL_TOOLS.contains(action.toolName()) && action.conversationId() != null && wake.attended(action)) {
+            // 사람이 이어 가는 카드를 승인한 것은 사용자가 메시지를 보낸 것과 같은 행동이라 연속 상한을 새로 센다(설계 DECISION16).
+            // 다음 카드도 사람이 승인해야 하므로 사람 없이 끝없이 돌지 않는다
+            conversationWriter.resetAutoTurns(action.conversationId());
+        }
         Optional<Map<String, String>> args = action.executableArgs().flatMap(ControlPlaneApprovals::parse);
         Optional<ControlPlaneActionRunner> runner = runners.stream()
             .filter(candidate -> candidate.toolName().equals(action.toolName()))
@@ -188,7 +198,7 @@ public class ControlPlaneApprovals {
         if (outcome.succeeded()) {
             bodies.succeed(action, outcome.message(), now);
         } else {
-            bodies.fail(action, FAILED, outcome.message(), now);
+            bodies.fail(action, outcome.errorCode() == null ? FAILED : outcome.errorCode(), outcome.message(), now);
         }
         if (outcome.handoffTab() != null) {
             handOff(action, outcome.handoffTab(), now);

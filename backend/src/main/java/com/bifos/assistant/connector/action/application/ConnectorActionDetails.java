@@ -57,6 +57,8 @@ public class ConnectorActionDetails {
     private final Clock clock;
     /** 표준 플러그인 연결의 읽기 표시를 읽는다. null 이면 읽기 표시를 보지 않고 모든 선언 없는 도구의 상시 허락을 닫는다. */
     private final ConnectorConnectionRepository connections;
+    /** 「내 브라우저」 승인 카드의 결과를 이어 갈지 정한다. null 이면 Control Plane 줄은 모두 알림 줄로만 남긴다. */
+    private final BrowserApprovalWake wake;
 
 
     /** 읽기 표시를 보지 않는 조회다. 표준 플러그인을 다루지 않는 원고 저장 승인이 쓴다. */
@@ -64,7 +66,7 @@ public class ConnectorActionDetails {
         ConnectorActionRepository actions,
         ConnectorCatalogCache catalog,
         Clock clock) {
-        this(actions, catalog, clock, null);
+        this(actions, catalog, clock, null, null);
     }
 
 
@@ -72,11 +74,23 @@ public class ConnectorActionDetails {
         ConnectorActionRepository actions,
         ConnectorCatalogCache catalog,
         Clock clock,
-        ConnectorConnectionRepository connections) {
+        ConnectorConnectionRepository connections,
+        BrowserApprovalWake wake) {
         this.actions = actions;
         this.catalog = catalog;
         this.clock = clock;
         this.connections = connections;
+        this.wake = wake;
+    }
+
+
+    /**
+     * 그 줄의 결과를 자동 turn 으로 전하는가. 플러그인 줄과, 이어 가는 「내 브라우저」 승인 카드의 줄이다
+     * (docs/features/profile-browser-sync/design.md 의 「두 번째 PR 승인한 카드로 이어 가기」). 한 줄은 자동 turn 과 알림 줄 가운데 하나로만
+     * 간다.
+     */
+    private boolean deliveredByTurn(ConnectorAction action) {
+        return !ControlPlaneActions.owns(action) || wake != null && wake.continues(action);
     }
 
 
@@ -141,9 +155,12 @@ public class ConnectorActionDetails {
     }
 
 
-    /** 그 대화에서 결과를 아직 전하지 않은 승인 줄이다. 실행을 보낸 뒤 끝난 것만이고 만든 순이다. */
+    /**
+     * 그 대화에서 결과를 아직 전하지 않은 승인 줄이다. 실행을 보낸 뒤 끝난 것만이고 만든 순이다. Control Plane 줄은 이어 가는 「내 브라우저」
+     * 승인 카드만 든다.
+     */
     public List<ConnectorActionResult> undeliveredResults(Long conversationId) {
-        return undelivered(conversationId, EXECUTED, action -> !ControlPlaneActions.owns(action));
+        return undelivered(conversationId, EXECUTED, this::deliveredByTurn);
     }
 
 
@@ -158,7 +175,7 @@ public class ConnectorActionDetails {
         }
         Map<UUID, ConnectorAction> found = new HashMap<>();
         actions.findByConversationIdAndUserIdAndPublicIdIn(conversationId, userId, actionIds).stream()
-            .filter(action -> EXECUTED.contains(action.status()) && !ControlPlaneActions.owns(action))
+            .filter(action -> EXECUTED.contains(action.status()) && deliveredByTurn(action))
             .forEach(action -> found.put(action.publicId(), action));
         Map<String, Optional<ConnectorManifest>> manifests = new HashMap<>();
         return actionIds.stream()
@@ -178,13 +195,14 @@ public class ConnectorActionDetails {
 
     /**
      * 그 대화에서 알림 줄만 남길 줄이다. 실행하지 않고 끝났고 아직 전하지 않은 것이다. Control Plane 동작의 줄은 실행한 결과도
-     * 다음 turn 으로 전하지 않고 알림 줄로만 남기므로 여기에 든다(스펙 service-concepts DECISION21).
+     * 다음 turn 으로 전하지 않고 알림 줄로만 남기므로 여기에 든다(스펙 service-concepts DECISION21). 이어 가는 「내 브라우저」 승인 카드의 줄은
+     * 자동 turn 으로 가므로 빠진다.
      */
     public List<ConnectorActionResult> undeliveredClosures(Long conversationId) {
         Set<ActionStatus> statuses = new HashSet<>(CLOSED_WITHOUT_EXECUTION);
         statuses.addAll(EXECUTED);
         return undelivered(conversationId, statuses,
-            action -> CLOSED_WITHOUT_EXECUTION.contains(action.status()) || ControlPlaneActions.owns(action));
+            action -> CLOSED_WITHOUT_EXECUTION.contains(action.status()) || !deliveredByTurn(action));
     }
 
 
@@ -238,7 +256,9 @@ public class ConnectorActionDetails {
             action.resultText(),
             action.userId(),
             action.executedAt(),
-            action.status() == null ? null : action.activeConversationGrantExpiresAt(Instant.now(clock)));
+            action.status() == null ? null : action.activeConversationGrantExpiresAt(Instant.now(clock)),
+            ControlPlaneActions.owns(action),
+            ControlPlaneActions.owns(action) && wake != null ? wake.requester(action).orElse(null) : null);
     }
 
 

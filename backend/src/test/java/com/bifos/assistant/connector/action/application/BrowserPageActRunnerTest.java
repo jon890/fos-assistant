@@ -68,6 +68,7 @@ class BrowserPageActRunnerTest {
         assertThat(changed.succeeded()).isFalse();
         assertThat(changed.handoffTab()).isNull();
         assertThat(changed.message()).contains("화면이");
+        assertThat(changed.errorCode()).isEqualTo("screen_changed");
 
         when(control.status(USER)).thenReturn(AgentControlStatus.USER_OFF);
         BrowserPageActs untouched = mock(BrowserPageActs.class);
@@ -84,6 +85,22 @@ class BrowserPageActRunnerTest {
             .contains(List.of(PageStep.type("e1", "홍길동"), PageStep.select("e2", "2026"), PageStep.click("e3")));
         assertThat(BrowserPageActRunner.steps(ARGS.get("plan"))).contains(List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")));
         assertThat(BrowserPageActRunner.steps("[{\"ref\":\"e1\",\"action\":\"drag\"}]")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("실패는 까닭마다 오류 코드를 적고, 문단을 나누는 사이 글이 빈 결과는 editor_cleared 다")
+    void failuresCarryErrorCodes() {
+        for (var pair : List.of(List.of(PageActStatus.BROWSER_STOPPED, "browser_stopped"), List.of(PageActStatus.UNKNOWN_TAB, "unknown_tab"),
+            List.of(PageActStatus.BLOCKED_SITE, "blocked_site"), List.of(PageActStatus.TAKEN_OVER, "taken_over"),
+            List.of(PageActStatus.EDITOR_CLEARED, "editor_cleared"))) {
+            when(acts.act(anyLong(), anyString(), anyString(), any(), anyBoolean())).thenReturn(new PageActResult((PageActStatus)pair.get(0), 0));
+
+            ControlPlaneActionOutcome outcome = runner.run(USER, ARGS);
+
+            assertThat(outcome.succeeded()).isFalse();
+            assertThat(outcome.errorCode()).isEqualTo(pair.get(1));
+        }
     }
 
 

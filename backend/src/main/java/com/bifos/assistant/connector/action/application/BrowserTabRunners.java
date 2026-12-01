@@ -21,14 +21,14 @@ final class BrowserTabRunners {
 
     /** 스위치가 꺼졌으면 실패 결과다. */
     static Optional<ControlPlaneActionOutcome> refused(BrowserAgentControl control, CurrentUser user) {
-        return control.status(user).allowed() ? Optional.empty() : Optional.of(ControlPlaneActionOutcome.failed(SWITCHED_OFF));
+        return control.status(user).allowed() ? Optional.empty() : Optional.of(ControlPlaneActionOutcome.failed(SWITCHED_OFF, "switched_off"));
     }
 
 
     /** 사람 잠금이면 실패 결과로 바꾸고, 다른 오류는 그대로 던진다. 승인 서비스가 정해 둔 실패 글로 적는다. */
     static ControlPlaneActionOutcome held(ApiException ex) {
         if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
-            return ControlPlaneActionOutcome.failed(HELD);
+            return ControlPlaneActionOutcome.failed(HELD, "human_held");
         }
         throw ex;
     }

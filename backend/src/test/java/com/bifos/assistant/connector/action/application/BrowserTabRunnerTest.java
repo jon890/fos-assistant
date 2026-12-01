@@ -25,12 +25,13 @@ class BrowserTabRunnerTest {
 
 
     @Test
-    @DisplayName("스위치가 꺼졌으면 실패 결과이고 켜져 있으면 막지 않는다")
+    @DisplayName("스위치가 꺼졌으면 오류 코드 switched_off 의 실패 결과이고 켜져 있으면 막지 않는다")
     void refusesWhenSwitchedOff() {
         when(control.status(USER)).thenReturn(AgentControlStatus.ADMIN_OFF);
         assertThat(BrowserTabRunners.refused(control, USER)).hasValueSatisfying(outcome -> {
             assertThat(outcome.succeeded()).isFalse();
             assertThat(outcome.message()).isEqualTo(BrowserTabRunners.SWITCHED_OFF);
+            assertThat(outcome.errorCode()).isEqualTo("switched_off");
         });
 
         when(control.status(USER)).thenReturn(AgentControlStatus.ALLOWED);
@@ -45,6 +46,7 @@ class BrowserTabRunnerTest {
 
         assertThat(held.succeeded()).isFalse();
         assertThat(held.message()).isEqualTo(BrowserTabRunners.HELD);
+        assertThat(held.errorCode()).isEqualTo("human_held");
         assertThatThrownBy(() -> BrowserTabRunners.held(new ApiException(ErrorCode.BROWSER_CAPACITY, "full"))).isInstanceOf(ApiException.class);
     }
 
