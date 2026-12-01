@@ -279,7 +279,7 @@ test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 이�
     <div role="switch" aria-checked="true" aria-label="인맥에게 알리기" tabindex="0" style="width:20px;height:10px"></div>
     <div role="checkbox" aria-checked="mixed" aria-label="일부 선택" tabindex="0" style="width:20px;height:10px"></div>
     <label for="y">시작 연도</label>
-    <select id="y"><option value="">연도</option><option>2024</option><option selected>2025</option></select>
+    <select id="y"><option value="">연도</option><option>2024</option><option selected>2025</option><option disabled>2026</option></select>
     <label for="many">많은 칸</label>
     <select id="many">${Array.from({ length: 120 }, (_, i) => `<option>${i}</option>`).join("")}</select>`);
   const rows = ((await page.evaluate(read())) as { elements: Judged[] }).elements;
@@ -344,7 +344,7 @@ test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 �
 
 test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, change 사건을 낸다", async ({ page }) => {
   await page.setContent(
-    `<label for="y">시작 연도</label><select id="y"><option value="">연도</option><option value="a">2024</option><option value="b">2025</option><option value="">해당 없음</option></select>`,
+    `<label for="y">시작 연도</label><select id="y"><option value="">연도</option><option value="a">2024</option><option value="b">2025</option><option value="">해당 없음</option><option value="c" disabled>2026</option><optgroup label="지난" disabled><option value="d">2020</option></optgroup></select>`,
   );
   await page.evaluate(() => {
     (window as unknown as { events: string[] }).events = [];
@@ -355,6 +355,9 @@ test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, 
     page.evaluate(SOURCE.replace("__COMMAND__", JSON.stringify({ ref: "e1", op: "select", kind: "select", label: "시작 연도", option })));
 
   expect(await choose("2023")).toMatchObject({ ok: false });
+  // 꺼진 선택지와 꺼진 묶음 안의 선택지는 고르지 않는다
+  expect(await choose("2026")).toMatchObject({ ok: false });
+  expect(await choose("2020")).toMatchObject({ ok: false });
   expect(await choose("2025")).toMatchObject({ ok: true });
   expect(await page.inputValue("#y")).toBe("b");
   // 값이 같은 선택지(연도, 해당 없음)가 있어도 이름으로 찾은 그 선택지를 고른다

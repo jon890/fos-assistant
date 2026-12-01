@@ -167,6 +167,8 @@
       if (chosen) row.selected = clip(chosen.label || chosen.text);
       const names = [];
       for (const option of el.options) {
+        // 꺼진 선택지와 꺼진 묶음(optgroup) 안의 선택지는 사람이 고를 수 없어 돌려주지 않는다
+        if (option.matches(":disabled")) continue;
         if (names.length >= MAX_OPTIONS || optionCount >= MAX_ALL_OPTIONS) {
           row.options_truncated = true;
           break;
@@ -202,7 +204,7 @@
     el.scrollIntoView({ block: "center", inline: "nearest" });
     if (command.op === "select") {
       // 이름이 같은 선택지가 하나일 때만 고른다. 격리된 실행 공간에서 값을 넣으므로 화면 틀이 감싼 값 추적이 바뀐 값을 알아챈다
-      const matched = row.kind === "select" ? Array.from(el.options).filter((option) => clip(option.label || option.text) === command.option) : [];
+      const matched = row.kind === "select" ? Array.from(el.options).filter((option) => !option.matches(":disabled") && clip(option.label || option.text) === command.option) : [];
       if (matched.length !== 1) return { ok: false, url: location.href };
       // 값이 같은 다른 선택지가 있어도 이름으로 찾은 그 선택지를 고른다
       el.selectedIndex = matched[0].index;
