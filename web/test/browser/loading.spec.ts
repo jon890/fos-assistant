@@ -95,7 +95,7 @@ test("뼈대의 폭이 내용이 온 뒤 바깥 틀의 폭과 같다", async ({ 
   }
 });
 
-test("네 곳 사이를 옮기는 동안 누른 곳과 안내에 표시가 붙는다", async ({ page }) => {
+test("네 곳 사이를 옮기는 동안 단추는 그대로이고 본문 자리에 대기 표시가 보인다", async ({ page }) => {
   let releaseRequest: () => void = () => {};
   const heldUntilReleased = new Promise<void>((resolve) => { releaseRequest = resolve; });
   const isTargetPath = (url: URL) => url.pathname === "/use-cases";
@@ -109,16 +109,54 @@ test("네 곳 사이를 옮기는 동안 누른 곳과 안내에 표시가 붙�
   await page.goto("/");
 
   const status = sidebarStatus(page);
+  const pendingBody = page.getByTestId("nav-pending-body");
   try {
     const link = mainNavLink(page, "사용 사례");
+    await expect(link).toBeVisible();
+    const before = await link.boundingBox();
+    const mainBox = await page.locator("main").boundingBox();
     await link.click();
-    await expect(link.getByTestId("nav-pending")).toBeVisible();
+
+    // 이동하는 중인 것을 낭독기 안내로 확인한 뒤에 단추와 본문을 본다. 시간을 기다리지 않는다.
     await expect(status).toHaveText("이동하는 중");
+    await expect(pendingBody).toBeVisible();
+    const during = await link.boundingBox();
+    expect(during).toEqual(before);
+    // 대기 표시는 본문 자리를 덮는다. 탭 바나 옆 막대 위에 놓이지 않는다.
+    const pendingBox = await pendingBody.boundingBox();
+    expect(pendingBox).toEqual(mainBox);
+    await expect(link.locator("svg")).toHaveCount(1);
 
     releaseRequest();
     await expect(page.getByRole("heading", { name: "사용 사례", exact: true })).toBeVisible();
-    await expect(link.getByTestId("nav-pending")).toHaveCount(0);
+    await expect(pendingBody).toHaveCount(0);
     await expect(status).toHaveText("");
+  } finally {
+    releaseRequest();
+    await page.unroute(isTargetPath);
+  }
+});
+
+test("설정 목록에서 묶음 링크를 누르면 대기 표시가 목록 화면에서도 보인다", async ({ page }) => {
+  let releaseRequest: () => void = () => {};
+  const heldUntilReleased = new Promise<void>((resolve) => { releaseRequest = resolve; });
+  const isTargetPath = (url: URL) => url.pathname === "/settings/history";
+  // 휴대폰의 `/settings` 는 본문을 숨기고 묶음 목록만 보인다. 본문만 덮으면 대기 표시가 함께 숨는다.
+  await page.route(isTargetPath, async (route: Route) => {
+    if (isRscRequest(route.request())) await heldUntilReleased;
+    await route.continue();
+  });
+  await page.goto("/settings");
+
+  const pendingBody = page.getByTestId("nav-pending-body");
+  try {
+    await page.getByRole("navigation", { name: "설정 메뉴" }).getByRole("link", { name: "지난 대화" }).click();
+    await expect(sidebarStatus(page)).toHaveText("이동하는 중");
+    await expect(pendingBody).toBeVisible();
+
+    releaseRequest();
+    await expect(page).toHaveURL(/\/settings\/history$/);
+    await expect(pendingBody).toHaveCount(0);
   } finally {
     releaseRequest();
     await page.unroute(isTargetPath);
@@ -144,7 +182,7 @@ test("기본 대화에서 「대화」 를 다시 누르면 옮기지 않는다"
   try {
     const chatLink = mainNavLink(page, "대화");
     await chatLink.click();
-    await expect(chatLink.getByTestId("nav-pending")).toHaveCount(0);
+    await expect(page.getByTestId("nav-pending-body")).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
     await expect(sidebarStatus(page)).toHaveText("");
 
@@ -165,7 +203,7 @@ test("기본 대화에서 「대화」 를 다시 누르면 옮기지 않는다"
 
 test("네 곳 링크의 이름이 그대로 맞는다", async ({ page }) => {
   await page.goto("/");
-  // 회전 표시는 aria-hidden 이라 링크 이름에 들어가지 않는다. 지금 검사들이 쓰는 이름이 그대로 맞아야 한다.
+  // 링크 안에는 아이콘과 이름만 있다. 지금 검사들이 쓰는 이름이 그대로 맞아야 한다.
   for (const name of ["대화", "사용 사례", "연결", "설정"]) await expect(mainNavLink(page, name)).toBeVisible();
   await expect(mainNavLink(page, "에이전트 관리")).toHaveCount(0);
 });
