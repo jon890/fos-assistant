@@ -1,0 +1,30 @@
+{
+  "name": "saved-login-store",
+  "description": "사이트 로그인 정보를 암호문으로 보관하고 사용 기록을 남기며 「저장한 로그인」 목록에서 관리한다",
+  "pr_scope": "저장 테이블과 암호화 저장(SavedLogins.save와 판정), 사용 기록 JSON, 목록 API와 「저장한 로그인」 화면, Chrome 저장 비밀번호 파일 지우기, ADR과 data-schema 를 한 PR 로 낸다.",
+  "deferred": [
+    {
+      "what": "카드 로그인 운전기와 원격 화면 제출 감지가 끝 단계에서 SavedLogins.save 를 부른다. 새 비밀번호 화면을 거친 흐름은 부르지 않는다(REQ3 의 인수 조건)",
+      "why": "운전기와 진행 기록(BrowserLogins)은 PR1 의 남은 PR 범위이고 아직 main 에 없다(코디네이터 2026-12-01)",
+      "after": "이 PR 과 PR1 의 남은 PR(로그인 화면 판정과 카드 입력)이 머지된 뒤"
+    },
+    {
+      "what": "다시 로그인 때 꺼내기 전 확인, 막은 꺼내기 기록과 알림 SAVED_LOGIN_BLOCKED, attempts 상한",
+      "why": "값을 꺼내는 길이 PR3 에서 처음 생긴다. 이 PR 은 기록을 더하는 SavedLogins.record 만 둔다",
+      "after": "이 PR 과 PR1 의 남은 PR 이 머지된 뒤 PR3 에서"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-01",
+  "spec": "docs/features/in-chat-login/spec.md",
+  "design": "docs/features/in-chat-login/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": ["REQ3", "REQ6", "REQ9", "REQ10", "REQ11", "REQ13", "REQ14", "REQ15"],
+  "total_phases": 3,
+  "current_phase": 1,
+  "phases": [
+    {"number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ3", "REQ6", "REQ10", "REQ11", "REQ13", "REQ14", "REQ15"]},
+    {"number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ9", "REQ11"]},
+    {"number": 3, "file": "phase-03.md", "execution_profile": "standard", "requirements": ["REQ6", "REQ15"]}
+  ]
+}
