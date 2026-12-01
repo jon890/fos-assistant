@@ -329,6 +329,7 @@ body:has([data-slot="sheet-content"]) [data-tab-bar] {
     grid-template-rows: 1fr;
   }
   & > * {
+    position: relative;
     min-height: 0;
     overflow: clip;
     visibility: hidden;
