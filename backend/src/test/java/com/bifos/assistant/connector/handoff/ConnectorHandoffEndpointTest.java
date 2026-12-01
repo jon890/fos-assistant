@@ -193,6 +193,7 @@ class ConnectorHandoffEndpointTest {
         List<HandoffView> cards = handoffs.open(user(), conversation.id());
         assertThat(cards).singleElement().satisfies(card -> {
             assertThat(card.need()).isEqualTo(HandoffNeed.LOGIN);
+            assertThat(card.originExecutionId()).isEqualTo(1L);
             assertThat(card.tab()).isEqualTo("TAB1");
             assertThat(card.connectorTitle()).isEqualTo("네이버 쇼핑");
         });
@@ -380,6 +381,7 @@ class ConnectorHandoffEndpointTest {
     @Test
     @DisplayName("「다 했어요」 는 그 카드 하나만 닫고 처음 한 번만 이어 가라고 답하며, 「그만할래요」 는 그만뒀다고 답한다")
     void buttonClosesOnlyThatCardOnce() throws Exception {
+        conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
         connected();
         doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
         UUID first = handoffOf("root-15", "call-15", "TAB1", "naver-shopping");

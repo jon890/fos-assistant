@@ -141,7 +141,8 @@ public class ConnectorHandoffs {
             action.handoff().tab(),
             action.handoff().at(),
             amounts.map(PaymentHandoffResult::finalAmountKrw).orElse(null),
-            amounts.map(PaymentHandoffResult::expectedTotalKrw).orElse(null));
+            amounts.map(PaymentHandoffResult::expectedTotalKrw).orElse(null),
+            action.handoff().need() == HandoffNeed.LOGIN ? action.originExecutionId() : null);
     }
 
 

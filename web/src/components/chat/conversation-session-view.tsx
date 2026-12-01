@@ -147,8 +147,7 @@ export function ConversationSessionView({
         ) : null}
         {startScreen ? null : (
           <MessageList
-            renderTasks={todo.tasksFor}
-            tasksVersion={todo.tasksVersion}
+            {...todo.messageCards}
             turns={turns}
             liveDelegations={liveDelegations}
             liveImages={liveImages}
