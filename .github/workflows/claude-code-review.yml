@@ -72,7 +72,6 @@ jobs:
 
       # 리뷰 뒤 확인에 쓰는 스크립트는 PR 이 아니라 기본 브랜치의 것을 쓴다.
       # PR 브랜치에는 아직 없을 수 있고, 비밀값을 가진 실행에서 PR 이 고친 스크립트를 돌리지 않기 위해서다.
-      # 경로 이동 전 브랜치들이 새 main 을 모두 합친 뒤 옛 경로 fallback 을 제거한다.
       - name: 리뷰 확인 도구를 기본 브랜치에서 가져오기
         if: steps.fork_guard.outputs.review == 'true'
         uses: actions/checkout@v6
@@ -86,8 +85,6 @@ jobs:
             scripts/pr/pr-size-review.mjs
             scripts/pr/review-execution-summary.mjs
             scripts/pr/submitted-claude-reviews.jq
-            scripts/review-execution-summary.mjs
-            scripts/submitted-claude-reviews.jq
           sparse-checkout-cone-mode: false
 
       # /review 댓글 트리거는 PR Checks 탭에 자동 등록되지 않으므로
@@ -184,9 +181,7 @@ jobs:
           git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
           RISK_SCRIPT=$(mktemp "$RUNNER_TEMP/pr-risk-labels.XXXXXX")
           trap 'rm -f "$RISK_SCRIPT"' EXIT
-          if ! git show origin/main:scripts/pr/pr-risk-labels.sh > "$RISK_SCRIPT" 2>/dev/null; then
-            git show origin/main:scripts/pr-risk-labels.sh > "$RISK_SCRIPT"
-          fi
+          git show origin/main:scripts/pr/pr-risk-labels.sh > "$RISK_SCRIPT"
           LABELS=$(gh pr diff "${{ env.PR_NUMBER }}" --repo "${{ github.repository }}" --name-only \
             | bash "$RISK_SCRIPT")
           for label in $LABELS; do
@@ -293,11 +288,7 @@ jobs:
         env:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
         run: |
-          SUMMARY_SCRIPT=.review-tools/scripts/pr/review-execution-summary.mjs
-          if [ ! -f "$SUMMARY_SCRIPT" ]; then
-            SUMMARY_SCRIPT=.review-tools/scripts/review-execution-summary.mjs
-          fi
-          node "$SUMMARY_SCRIPT"
+          node .review-tools/scripts/pr/review-execution-summary.mjs
 
       # 게시된 인라인 댓글 중 dummy / 길이 미달 / 마커 부재 entry 를 자동 정리
       # — Claude action 이 자연어 sanity check 를 무시하고 "test body" / "test2"
@@ -349,9 +340,6 @@ jobs:
             exit 1
           fi
           REVIEW_FILTER=.review-tools/scripts/pr/submitted-claude-reviews.jq
-          if [ ! -f "$REVIEW_FILTER" ]; then
-            REVIEW_FILTER=.review-tools/scripts/submitted-claude-reviews.jq
-          fi
           COUNT=$(gh api --paginate --slurp \
             "repos/${{ github.repository }}/pulls/${{ env.PR_NUMBER }}/reviews?per_page=100" \
             | jq --arg sha "$REVIEW_HEAD" --argjson last "$LAST_REVIEW_ID" \
