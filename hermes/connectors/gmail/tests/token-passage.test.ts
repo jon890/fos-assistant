@@ -1,6 +1,6 @@
 /**
  * 단추로 만든 연결은 실행기가 넣은 토큰 통로 주소(`GMAIL_OAUTH_TOKEN_URL`)에서 토큰을 받는지 본다.
- * 통로 주소가 빈 값이면 붙여 넣은 세 칸으로 스스로 갱신한다(docs/features/connector-oauth/spec.md REQ10).
+ * 통로 주소가 빈 값이면 붙여 넣은 세 칸으로 스스로 갱신한다(docs/features/connectors/connector-oauth/spec.md REQ10).
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createGmailServer } from "../src/server.ts";

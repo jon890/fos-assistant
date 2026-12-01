@@ -122,7 +122,7 @@ export class Gmail {
   }
   /**
    * 지금 쓸 access token 이다. 단추로 만든 연결은 실행기가 토큰 통로 주소를 `GMAIL_OAUTH_TOKEN_URL` 에 넣고,
-   * 붙여 넣은 연결은 그 값이 비어 세 칸으로 스스로 갱신한다(docs/features/connector-oauth/design.md 「선언」).
+   * 붙여 넣은 연결은 그 값이 비어 세 칸으로 스스로 갱신한다(docs/features/connectors/connector-oauth/design.md 「선언」).
    */
   async token() {
     const passage = this.env.GMAIL_OAUTH_TOKEN_URL?.trim();
