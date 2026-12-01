@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -21,6 +22,7 @@ import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -45,11 +47,13 @@ class HandoffLoginContinuationTest {
     private final AgentService agents = mock(AgentService.class);
     private final TurnCancellation turns = mock(TurnCancellation.class);
     private final ChatService chat = mock(ChatService.class);
+    private final ConversationEventHub events = mock(ConversationEventHub.class);
+    private final ConversationNotices notices = mock(ConversationNotices.class);
     private final BackgroundTasks tasks = mock(BackgroundTasks.class);
     private final BooleanSupplier close = mock(BooleanSupplier.class);
     private final TurnHandle handle = mock(TurnHandle.class);
     private final HandoffLoginContinuation continuation = new HandoffLoginContinuation(
-        access, entry, agents, turns, chat, mock(ConversationEventHub.class), mock(ConversationNotices.class), tasks);
+        access, entry, agents, turns, chat, events, notices, tasks);
 
 
     @BeforeEach
@@ -77,6 +81,25 @@ class HandoffLoginContinuationTest {
         verify(tasks).start(anyString(), task.capture());
         task.getValue().run();
         verify(chat).runLoginContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), any());
+        verify(turns).close(handle);
+    }
+
+
+    @Test
+    @DisplayName("로그인 뒤 실행이 실패하면 종료 오류를 보내고 그 대화에 안내를 남긴다")
+    void reportsFailedContinuation() {
+        when(close.getAsBoolean()).thenReturn(true);
+        doThrow(new ApiException(ErrorCode.HERMES_RUN_FAILED, "Hermes 요청 상세"))
+            .when(chat).runLoginContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), any());
+        assertThat(continuation.resume(OWNER, CONVERSATION_ID, close)).isEqualTo(HandoffCloseResult.RESUMED);
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(tasks).start(anyString(), task.capture());
+
+        task.getValue().run();
+
+        String notice = "로그인 뒤 작업을 이어 가지 못했어요. 다시 맡겨 주세요.";
+        verify(events).publish(CONVERSATION_ID, ChatEvent.error(ErrorCode.HERMES_RUN_FAILED.name(), notice));
+        verify(notices).post(CONVERSATION_ID, notice);
         verify(turns).close(handle);
     }
 
