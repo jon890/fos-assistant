@@ -2,6 +2,7 @@ import { CdpSession, httpJson, wsUrlFor } from "./cdp.ts";
 import { classifyPage, humanStepError, naverHost } from "./classify.ts";
 import { ToolError } from "./errors.ts";
 import { GLOBAL_OBJECT, PAGE_PROBE, READY_STATE } from "./expressions.ts";
+import { watchResponses } from "./responses.ts";
 import { isStoreApi } from "./store-api.ts";
 
 export type TabOptions = {
@@ -33,12 +34,6 @@ export const VIEWPORT = {
   deviceScaleFactor: 1,
   mobile: false,
 } as const;
-
-/** 받아 둔 응답 하나. 본문은 부를 때 `Network.getResponseBody` 로 받는다. */
-type Captured = { url: string; status: number; done: boolean };
-
-/** 응답 본문을 다시 묻는 간격. */
-const RESPONSE_POLL_MS = 50;
 
 const DEFAULT_TIMEOUT_MS = 45_000;
 const DEFAULT_POLL_MS = 250;
@@ -129,31 +124,7 @@ export async function attachPage(
     );
     return result?.value;
   };
-  const captured = new Map<string, Captured>();
-  let keepUrl: (url: URL) => boolean = () => false;
-  session.onEvent("Network.responseReceived", (event) => {
-    const raw = event?.response?.url;
-    if (typeof event?.requestId !== "string" || typeof raw !== "string") return;
-    let url: URL;
-    try {
-      url = new URL(raw);
-    } catch {
-      return;
-    }
-    if (!keepUrl(url)) return;
-    captured.set(event.requestId, {
-      url: raw,
-      status: Number(event.response.status),
-      done: false,
-    });
-  });
-  session.onEvent("Network.loadingFinished", (event) => {
-    const seen = captured.get(event?.requestId);
-    if (seen) seen.done = true;
-  });
-  session.onEvent("Network.loadingFailed", (event) => {
-    captured.delete(event?.requestId);
-  });
+  const responses = watchResponses(session, remaining);
   return {
     id: target.id,
     evaluate,
@@ -168,41 +139,8 @@ export async function attachPage(
         if (error instanceof ToolError && error.handoff) throw error;
       }
     },
-    async watchResponses(keep) {
-      keepUrl = keep;
-      await session.send("Network.enable", {}, remaining());
-    },
-    async response(want, waitMs) {
-      const until = Date.now() + Math.min(waitMs, remaining());
-      while (true) {
-        const found = [...captured]
-          .filter(
-            ([, seen]) =>
-              seen.done && seen.status === 200 && want(new URL(seen.url)),
-          )
-          .at(-1);
-        if (found) {
-          try {
-            const body = await session.send<{
-              body?: unknown;
-              base64Encoded?: unknown;
-            }>("Network.getResponseBody", { requestId: found[0] }, remaining());
-            if (typeof body?.body !== "string") return null;
-            return body.base64Encoded === true
-              ? Buffer.from(body.body, "base64").toString("utf8")
-              : body.body;
-          } catch (error) {
-            // 사람이 브라우저를 넘겨받았으면 그대로 넘긴다. 본문이 이미 버려진 응답은 받지 못한 것으로 본다.
-            if (error instanceof ToolError && error.handoff) throw error;
-            return null;
-          }
-        }
-        if (Date.now() >= until) return null;
-        await Bun.sleep(
-          Math.min(RESPONSE_POLL_MS, Math.max(1, until - Date.now())),
-        );
-      }
-    },
+    watchResponses: responses.watch,
+    response: responses.response,
     async call(declaration, args) {
       // 함수 선언을 부를 대상은 페이지의 전역 객체다. 이동하면 객체 id 가 바뀌어 부를 때마다 새로 받는다.
       const global = await session.send<{ result?: { objectId?: unknown } }>(
