@@ -37,6 +37,20 @@ class TaskScheduleTest {
 
 
     @Test
+    @DisplayName("말일 20시(0 20 L * *)는 말일이 아닌 날에 그 달 말일 20시(서울)이고, 윤년 2월은 29일이다")
+    void lastDayOfMonthAtEightPm() {
+        CronExpression cron = TaskSchedule.parseCron("0 20 L * *");
+
+        assertThat(TaskSchedule.nextAfter(cron, SEOUL, Instant.parse("2026-12-01T00:00:00Z")))
+            .isEqualTo(Instant.parse("2026-12-31T11:00:00Z"));
+        assertThat(TaskSchedule.nextAfter(cron, SEOUL, Instant.parse("2026-12-31T11:00:00Z")))
+            .isEqualTo(Instant.parse("2027-01-31T11:00:00Z"));
+        assertThat(TaskSchedule.nextAfter(cron, SEOUL, Instant.parse("2028-02-10T00:00:00Z")))
+            .isEqualTo(Instant.parse("2028-02-29T11:00:00Z"));
+    }
+
+
+    @Test
     @DisplayName("2월 31일처럼 오지 않는 날은 다음 시각이 없다")
     void returnsNoNextTimeForImpossibleDate() {
         CronExpression cron = TaskSchedule.parseCron("0 9 31 2 *");

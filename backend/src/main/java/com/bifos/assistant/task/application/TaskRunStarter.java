@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.turn.application.dto.DelegatedSkillCommand;
+import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
@@ -22,6 +23,9 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.task.application.dto.ConnectorTaskRoute;
+import com.bifos.assistant.task.application.dto.ConnectorTaskRoute.Kind;
+import com.bifos.assistant.task.domain.ConnectorOrigin;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskKind;
@@ -35,6 +39,8 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -82,6 +88,7 @@ public class TaskRunStarter {
     private final TransactionTemplate transactions;
     private final BackgroundTasks backgroundTasks;
     private final TaskRunFinisher finisher;
+    private final ConnectorScheduledTasks routes;
 
 
     /**
@@ -125,10 +132,18 @@ public class TaskRunStarter {
                     transactions.execute(status -> markCheckRunning(runId, checkId, conversationId, now))),
                 reason -> skipCheck(runId, reason, now));
         }
+        // 연결이 만든 작업은 그 연결의 바인딩으로 맡을 곳을 정한다. 카탈로그 읽기라 줄 잠금 트랜잭션 밖이다(spending-review 설계 「발화」).
+        ConnectorTaskRoute route = prepared.connector() == null ? null
+            : routes.route(prepared.owner(), prepared.connector().connectorId(), prepared.connector().taskKey()).orElse(null);
+        if (route != null && (route.kind() == Kind.UNAVAILABLE || route.kind() == Kind.FAILED)) {
+            skipCheck(runId, route.kind() == Kind.FAILED ? TaskRunReason.FAILED : TaskRunReason.AGENT_UNAVAILABLE, now);
+            return false;
+        }
+        boolean delegated = route == null ? DelegatedSkillCommand.parse(prepared.instruction()).isPresent() : route.kind() == Kind.DELEGATE;
         TurnHandle handle;
         try {
-            // 「/에이전트 · 스킬」 은 맡긴 실행 줄이 사용자 한도를 세므로 대화 잠금만 잡는다.
-            handle = DelegatedSkillCommand.parse(prepared.instruction()).isPresent()
+            // 「/에이전트 · 스킬」 과 연결이 만든 작업의 맡기기는 맡긴 실행 줄이 사용자 한도를 세므로 대화 잠금만 잡는다.
+            handle = delegated
                 ? turns.openLockOnly(prepared.owner().id(), prepared.conversationId())
                 : turns.open(prepared.owner().id(), prepared.conversationId());
         } catch (ApiException ex) {
@@ -149,8 +164,12 @@ public class TaskRunStarter {
             turns.close(handle);
             return false;
         }
+        // 이번 발화의 시작 시각은 markRunning 이 적은 시각이다. 입력 끝의 두 줄은 Hermes 입력에만 넣는다.
+        String suffix = route == null ? null : routes.timeLines(
+            prepared.owner().id(), prepared.connector().connectorId(), prepared.taskId(), runId, now.truncatedTo(ChronoUnit.MICROS),
+            prepared.zone());
         try {
-            backgroundTasks.start("task-run-" + runId, () -> runTurn(runId, prepared, handle));
+            backgroundTasks.start("task-run-" + runId, () -> runTurn(runId, prepared, handle, route, suffix));
         } catch (RuntimeException | Error ex) {
             log.warn("예약 작업의 turn 스레드를 띄우지 못했다 taskRunId={}", runId, ex);
             finisher.finishSafely(runId, null, null, false, true);
@@ -198,11 +217,12 @@ public class TaskRunStarter {
             return null;
         }
         if (briefing) {
-            return new Prepared(owner, null, task.kind(), null, task.title(), null, task.modelTier());
+            return new Prepared(owner, null, task.kind(), null, task.title(), null, task.modelTier(), null, task.id(), task.zone());
         }
         Long conversationId = room.map(conversation -> conversationFor(run, conversation)).orElse(null);
         return new Prepared(
-            owner, agent.get().code(), task.kind(), conversationId, task.title(), task.instruction(), task.modelTier());
+            owner, agent.get().code(), task.kind(), conversationId, task.title(), task.instruction(), task.modelTier(),
+            task.connectorOrigin(), task.id(), task.zone());
     }
 
 
@@ -350,13 +370,18 @@ public class TaskRunStarter {
     }
 
 
-    /** turn 을 돌리고 결과를 적은 뒤 잠금을 푼다. 결과를 잠금을 풀기 전에 적는다. */
-    private void runTurn(Long runId, Prepared prepared, TurnHandle handle) {
+    /**
+     * turn 을 돌리고 결과를 적은 뒤 잠금을 푼다. 결과를 잠금을 풀기 전에 적는다.
+     *
+     * @param route 연결이 만든 작업의 맡을 곳. 보통 작업이면 null 이다. 그때 지시는 스킬 커맨드로 다시 읽지 않는다
+     * @param suffix Hermes 입력 끝에만 붙이는 실행 시각 두 줄. 보통 작업이면 null 이다
+     */
+    private void runTurn(Long runId, Prepared prepared, TurnHandle handle, ConnectorTaskRoute route, String suffix) {
         Long conversationId = prepared.conversationId();
         // 시작 알림 줄을 남겼는가. 남기기 전에 실패한 발화는 기본 대화에 남긴 것이 없어 실패 알림이 작업으로 데려간다.
         AtomicBoolean noticed = new AtomicBoolean();
         String notice = "예약 작업 「" + prepared.title() + "」 을 시작했어요";
-        boolean skill = DelegatedSkillCommand.parse(prepared.instruction()).isPresent();
+        boolean skill = route == null ? DelegatedSkillCommand.parse(prepared.instruction()).isPresent() : route.kind() == Kind.DELEGATE;
         // 스킬 맡기기는 사건을 받지 않으므로 실패하면 그 사이 저장된 시작 알림 줄을 찾아 본다
         Long systemBefore = skill ? finisher.latestSystemId(conversationId) : null;
         // 실행 줄을 만든 뒤 실패해도 그 실행을 줄에 적는다. 기억 판정이 그 실행을 예약 발화의 것으로 알아본다(single-chat-ui 설계 DECISION26).
@@ -372,19 +397,18 @@ public class TaskRunStarter {
         try {
             if (skill) {
                 // 「/에이전트 이름 · 스킬」 은 대화 turn 없이 그 에이전트에게 맡긴다. 결과는 turn 잠금이 풀린 뒤 깨우기가 전한다(스펙 DECISION27).
-                SkillDelegationRun delegated = skillDelegations.runScheduled(prepared.owner(), conversationId, notice, prepared.instruction(), prepared.tier());
+                SkillDelegationRun delegated = route == null
+                    ? skillDelegations.runScheduled(prepared.owner(), conversationId, notice, prepared.instruction(), prepared.tier())
+                    : skillDelegations.runScheduledOn(prepared.owner(), conversationId, notice, route.agent(), route.skill(), prepared.instruction(),
+                        new SkillCommand(route.skill(), prepared.instruction().strip()).hermesInput() + suffix, prepared.tier());
                 finisher.finishSafely(runId, delegated.executionId(), delegated.output(), delegated.status() == ExecutionStatus.CANCELLED,
                     delegated.status() == ExecutionStatus.FAILED);
                 return;
             }
+            // 기본 비서에만 붙은 배포 전 연결은 사람이 보낸 스킬 커맨드와 같은 길로 선언한 스킬을 부른다
+            String question = route == null ? prepared.instruction() : "/" + route.skill() + " " + prepared.instruction();
             ChatTurn turn = chat.runScheduledTurn(
-                prepared.owner(),
-                conversationId,
-                handle,
-                notice,
-                prepared.instruction(),
-                prepared.tier(),
-                onEvent);
+                prepared.owner(), conversationId, handle, notice, question, prepared.tier(), suffix, onEvent);
             finisher.finishSafely(runId, turn.executionId(), turn.assistantText(), turn.cancelled(), false);
         } catch (ApiException ex) {
             log.warn("예약 작업의 turn 이 실패했다 taskRunId={} code={}", runId, ex.code(), ex);
@@ -408,7 +432,12 @@ public class TaskRunStarter {
             chat.discardEmptyTaskConversation(run.conversationId());
             run.forgetConversation();
         }
-        run.skip(reason, now);
+        if (reason == TaskRunReason.FAILED) {
+            // 연결이 만든 작업의 카탈로그를 읽지 못했다. 열지 않고 실패로 닫는다
+            run.fail(reason, now);
+        } else {
+            run.skip(reason, now);
+        }
         notices.announce(task, run);
     }
 
@@ -421,6 +450,9 @@ public class TaskRunStarter {
         Long conversationId,
         String title,
         String instruction,
-        ModelTier tier) {
+        ModelTier tier,
+        ConnectorOrigin connector,
+        Long taskId,
+        ZoneId zone) {
     }
 }

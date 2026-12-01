@@ -108,6 +108,19 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
         @Param("ownerUserId") Long ownerUserId, @Param("kind") TaskKind kind);
 
 
+    /** 그 사용자가 그 플러그인 선언으로 만든 작업 한 줄이다. 지운 줄도 읽는다. */
+    @Query("select t from Task t where t.ownerUserId = :ownerUserId and t.connectorOrigin.connectorId = :connectorId"
+        + " and t.connectorOrigin.taskKey = :taskKey")
+    Optional<Task> findByConnectorTask(
+        @Param("ownerUserId") Long ownerUserId, @Param("connectorId") String connectorId, @Param("taskKey") String taskKey);
+
+
+    /** 그 사용자가 그 플러그인 선언으로 만든 작업을 번호 순으로 잠그고 읽는다. 연결 해제가 멈춘다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Task t where t.ownerUserId = :ownerUserId and t.connectorOrigin.connectorId = :connectorId order by t.id")
+    List<Task> findByConnectorForUpdate(@Param("ownerUserId") Long ownerUserId, @Param("connectorId") String connectorId);
+
+
     /** 사용자 정리 때 그 사용자의 예약 작업을 모두 지운다. 실행 이력을 먼저 지운 뒤 부른다. 지운 행 수를 돌려준다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from Task t where t.ownerUserId = :userId")

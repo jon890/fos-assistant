@@ -201,9 +201,16 @@ public class ChatService {
     public ChatTurn runScheduledTurn(
         CurrentUser owner, Long conversationId, TurnHandle handle, String notice, String instruction, ModelTier tier,
         Consumer<ChatEvent> onEvent) {
+        return runScheduledTurn(owner, conversationId, handle, notice, instruction, tier, null, onEvent);
+    }
+
+
+    /** 위와 같고 {@code inputSuffix} 를 Hermes 입력 끝에만 붙인다. 질문 글에는 넣지 않는다(docs/features/spending-review/design.md 의 「발화」). */
+    public ChatTurn runScheduledTurn(CurrentUser owner, Long conversationId, TurnHandle handle, String notice, String instruction,
+        ModelTier tier, String inputSuffix, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.route(owner, conversationId, instruction, null, List.of());
         ChatTurn turn = chatTurnRunner.runTurn(
-            owner, routed, instruction, new TurnIntent.Scheduled(notice, tier), onEvent, true, handle);
+            owner, routed, instruction, new TurnIntent.Scheduled(notice, tier, inputSuffix), onEvent, true, handle);
         onEvent.accept(ChatTurnCompletion.eventOf(turn));
         return turn;
     }

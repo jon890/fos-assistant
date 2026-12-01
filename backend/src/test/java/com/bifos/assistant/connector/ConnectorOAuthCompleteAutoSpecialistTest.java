@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector;
 
 import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
+import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -19,6 +20,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,7 +36,8 @@ class ConnectorOAuthCompleteAutoSpecialistTest {
     private final ConnectorOAuthFlows flows = mock(ConnectorOAuthFlows.class);
     private final SpecialistAgentCreator specialists = mock(SpecialistAgentCreator.class);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ConnectorOAuthController(flows, specialists, currentUser))
+    private final ConnectionLifecycleListener lifecycle = mock(ConnectionLifecycleListener.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ConnectorOAuthController(flows, specialists, List.of(lifecycle), currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
         .build();
 
@@ -58,6 +61,8 @@ class ConnectorOAuthCompleteAutoSpecialistTest {
             .andExpect(jsonPath("$.autoSpecialist").doesNotExist());
 
         verify(specialists).createIfUnbound(MEMBER, "demo-notes");
+        // 붙이기 다음에 연결 준비를 알려 그 플러그인의 정기 작업을 만든다(ADR-20261130 / plugin-routines)
+        verify(lifecycle).ready(MEMBER, "demo-notes");
     }
 
 
@@ -71,5 +76,6 @@ class ConnectorOAuthCompleteAutoSpecialistTest {
             .andExpect(jsonPath("$.outcome").value("DENIED"));
 
         verify(specialists, never()).createIfUnbound(any(), any());
+        verify(lifecycle, never()).ready(any(), any());
     }
 }
