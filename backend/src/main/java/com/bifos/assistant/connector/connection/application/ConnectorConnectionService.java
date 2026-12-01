@@ -153,7 +153,6 @@ public class ConnectorConnectionService {
                 connection == null ? ConnectionStatus.DISCONNECTED : connection.status(),
                 true,
                 connection == null ? List.of() : bindingService.boundAgents(connection),
-                manifest.ownerBrowserLoginUrl(),
                 manifest.schema() == ConnectorToolPolicies.STANDARD_SCHEMA,
                 manifest.singleBinding(),
                 manifest.ownerBrowser(),

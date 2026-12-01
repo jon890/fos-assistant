@@ -1,0 +1,53 @@
+## ADR-20261201 / publish-images: main 에 들어온 commit 의 backend, web, 배포 묶음 이미지를 출처 증명과 함께 GHCR 에 게시한다
+
+- **status**: `accepted`
+- Date: 2026-12-01
+
+### 맥락
+
+지금까지는 운영 서버가 이 저장소를 받아 backend, web, 플러그인 묶음을 직접 빌드했다.
+운영 저장소가 운영 서버에서 애플리케이션 소스를 없애기로 했다. 운영 서버는 CI 가 만든 이미지만 받고, 받기 전에 그 이미지가 이 저장소의 main 에서 만들어졌는지 확인한다.
+그러려면 이 저장소가 이미지를 만들어 게시하고, 누가 어디서 만들었는지 증명을 붙여야 한다.
+
+게시하는 모양은 운영 저장소가 상수로 읽는 계약이다. 그 저장소의 설계 문서가 값을 먼저 정했고, 이 ADR 은 이 저장소 쪽의 구현을 정한다.
+
+### 결정
+
+1. **언제 게시하는가.** `.github/workflows/publish-images.yml` 이 main push 에서만 돈다. 바뀐 파일이 모두 문서 경로(`docs/`, `tasks/`, 모듈의 `docs/`, README·AGENTS·CLAUDE, `LICENSE`)이면 workflow 가 돌지 않는다. 게시가 없으면 배포도 시작되지 않는다. PR 에서는 게시하지 않는다.
+2. **테스트 뒤에만 게시한다.** 같은 workflow 의 `tests` job 이 `ci.yml` 을 `workflow_call` 로 부른다. 이벤트가 main push 라 main push 의 CI 와 같은 검사가 돌고, 그 job 이 모두 통과해야 `publish` job 이 돈다. `ci.yml` 은 부른 실행마다 concurrency 묶음을 따로 둔다. main push 들이 한 묶음에서 대기 중인 실행을 서로 취소하면, 중간 commit 의 이미지가 빠지기 때문이다.
+3. **이미지와 태그.** `ghcr.io/jon890/fos-assistant-backend`, `-web`, `-bundle` 세 개다. 태그는 40자리 commit SHA 하나뿐이다. `latest` 는 달지 않는다. 플랫폼은 `linux/amd64` 이다.
+4. **게시 순서.** 세 이미지를 태그 없이 digest 로만 올린다. 세 digest 에 GitHub 의 빌드 출처 증명(artifact attestation)을 붙인다. 그 뒤 SHA 태그를 backend, web, bundle 순서로 단다. 그래서 bundle 의 SHA 태그가 보이면 같은 SHA 의 backend 와 web 이 있고, 셋 다 증명이 있다. 운영 쪽 배포 계기는 bundle 태그 하나만 받는다.
+   - buildx 의 자체 provenance 와 SBOM 은 끈다. 그래야 digest 가 이미지 manifest 하나를 가리키고, 증명을 붙인 digest 와 운영 서버가 받는 digest 가 같다. 태그는 `imagetools create --prefer-index=false` 로 단다. 기본값은 원본 하나도 manifest list 로 감싸 digest 가 바뀐다. 태그를 단 뒤 그 태그의 manifest digest 를 다시 계산해, 증명을 붙인 digest 와 다르면 실패한다.
+   - 증명은 GitHub 의 증명 API 에만 저장하고 레지스트리에는 올리지 않는다. 운영 쪽은 그 API 를 익명으로 읽어 확인한다. 레지스트리에 올리면 태그 없는 버전이 하나 더 생기고 패키지 이벤트도 늘어난다.
+   - 레지스트리 쓰기와 증명 권한(`packages: write`, `id-token: write`, `attestations: write`)은 `publish` job 에만 준다.
+5. **배포 묶음 이미지.** `FROM scratch` 이고 실행하지 않는다. 받는 쪽은 `docker create` 와 `docker cp` 로 꺼낸다. `scripts/ci/release-bundle.ts` 가 채우고 `scripts/ci/release-bundle.Dockerfile` 이 이미지로 만든다.
+
+   | 경로 | 내용 |
+   | --- | --- |
+   | `/bundle/` | 커넥터 묶음과 그 `manifest.json`. `hermes/connectors/Dockerfile` 의 `bundle` 단계를 같은 commit 으로 빌드해 꺼낸다 |
+   | `/hermes-bundle/` | `hermes/bundle.sh --keep-placeholder` 의 결과. MCP 주소 자리 표시가 그대로 남아 있다 |
+   | `/migrations/sql/` | `backend/src/main/resources/db/migration` 의 파일 그대로 |
+   | `/migrations/java/` | `backend/src/main/java/db/migration` 의 파일 그대로 |
+   | `/schema/data-schema.md` | `backend/docs/data-schema.md` |
+   | `/release.json` | `commit`(40자리), `backend_digest`, `web_digest`(`sha256:...`), `gateway_inputs`(문자열) |
+
+6. **gateway 입력 해시.** `gateway_inputs` 는 `release-bundle.ts` 의 `GATEWAY_INPUT_PATHS` 마다 그 commit 의 git tree id 를 `경로=tree id` 로 적고 `;` 로 이어 붙인 문자열이다. 운영 쪽은 지난 배포의 값과 다를 때만 gateway 를 다시 띄운다. 운영 서버가 소스 diff 로 하던 판정을 옮겨 온 것이고, 이 목록이 그 판정의 원본이다. 플러그인을 `hermes/connectors/` 에서 루트 `connectors/` 로 옮기는 동안 두 자리를 모두 넣고, commit 에 없는 경로는 건너뛴다.
+7. **운영 값은 CI 에 넘기지 않는다.** 이 저장소는 공개 저장소다. MCP 주소는 묶음에 자리 표시로만 두고, 운영 쪽 설치 단계가 채운다. 그래서 `hermes/bundle.sh` 에 `--keep-placeholder` 를 두었다.
+
+### 계약을 바꾸는 순서
+
+workflow 경로, 이미지 이름, 태그 모양과 순서, `/release.json` 의 키, `/migrations/` 배치는 운영 저장소가 상수로 쓴다.
+바꾸려면 운영 저장소의 설계를 먼저 고치고, 그다음 이 저장소를 고친다. `scripts/ci/publish-images.test.ts` 와 `scripts/ci/release-bundle.test.ts` 가 지금의 모양을 지킨다.
+
+### 결과
+
+- 문서만 바꾼 commit 은 web 이미지의 「개발 문서」 화면에도 바로 반영되지 않는다. 다음에 코드가 바뀐 commit 이 게시될 때 함께 반영된다. 운영 서버가 빌드하던 때와 같은 동작이다.
+- [web ADR-20261117 / dev-docs-image](../../web/docs/adr/ADR-20261117-dev-docs-image.md) 의 「CI 는 web 이미지를 만들지 않는다」 는 바뀐다. main 의 게시 job 이 `repo` 문맥을 주고 web 이미지를 만든다. PR CI 는 여전히 web 이미지를 만들지 않아, 복사할 원본은 저장소 테스트가 지킨다.
+- main push 에서 `ci.yml` 의 검사가 두 번 돈다. 한 번은 CI workflow 이고, 한 번은 게시 workflow 안이다. CI workflow 의 main push 실행은 운영 쪽이 옮겨 오는 동안 기존 배포가 읽는다. 운영 쪽 전환이 끝나면 줄일 수 있다.
+- PR CI 는 게시 workflow 를 돌리지 않는다. 깨진 게시는 main 실행에서 처음 드러난다. 모양은 위 두 테스트가, 문법은 actionlint 가 본다.
+
+### 버린 대안
+
+- **CI workflow 가 끝난 뒤 `workflow_run` 으로 게시하기.** `workflow_run` 에는 경로 필터가 없어 문서만 바꾼 commit 을 제외할 수 없다. 운영 쪽이 볼 게시 결과도 두 workflow 에 나뉜다.
+- **게시 workflow 에 테스트 job 을 따로 두기.** `ci.yml` 의 검사와 따로 관리돼 두 목록이 어긋난다.
+- **태그를 빌드와 함께 달기.** 증명은 push 뒤에 붙는다. 그래서 태그를 보고 시작한 배포가 아직 증명이 없는 이미지를 만날 수 있다.

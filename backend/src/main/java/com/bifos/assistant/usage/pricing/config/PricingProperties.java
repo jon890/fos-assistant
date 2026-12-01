@@ -4,9 +4,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * @param catalogPath models.dev 카탈로그 파일의 경로. 카탈로그를 붙이지 않았으면 비어 있다. Hermes
- * profile 디렉터리를 직접 가리키지 않는다. 그 디렉터리에는 {@code .env} 와 {@code auth.json} 이
- * 함께 있어서, 배포할 때 카탈로그만 중립 경로로 복사하고 그쪽을 읽기 전용으로 붙인다.
+ * @param catalogPath models.dev 카탈로그 파일의 경로. 비어 있으면 가격표를 받지도 읽지도 않는다. 백엔드가 이 파일을 받아
+ * 바꾸므로 그 디렉터리는 쓸 수 있게 붙인다(ADR-20261201 / pricing-sync). 파일 하나만 붙이면 임시 파일의 이름을 바꿔
+ * 교체하지 못하므로 디렉터리를 붙인다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.pricing")
