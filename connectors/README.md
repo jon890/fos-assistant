@@ -137,7 +137,7 @@ Gmail의 WRITE 도구와 네이버 블로그의 `read_draft`, `save_draft`, `ove
 - 값이 비었으면 중계가 꺼진 것이다. 브라우저에 닿지 못한다는 오류를 `errors` 표의 코드로 낸다
 - 중계가 준 WebSocket 주소는 경로만 꺼내 받은 주소의 호스트에 붙인다. 두 주소의 호스트가 다를 수 있다
 - 주소와 표식을 결과와 로그와 오류 글에 싣지 않는다
-- 사용자가 먼저 로그인할 곳이 있으면 `owner_browser_login_url` 에 `https://` 주소로 적는다. 화면이 안내에 쓴다
+- 사용자가 로그인할 곳이 있으면 `owner_browser_login_url` 에 `https://` 주소로 적을 수 있다. 외부 서비스 연결 화면은 이 주소로 로그인 링크나 안내를 그리지 않는다. 로그인은 대화에서 Control Plane 이 맡고, 플러그인은 로그인 화면을 만나면 아래처럼 넘기기 결과를 낸다
 - 로그인, 캡차, 기기 인증, 봇 탐지, 예상 밖 화면처럼 사람이 해야 하는 화면을 만나면 아무것도 누르지 않고 그 탭을 남긴 채 `isError` 없는 결과로 끝내고, 결과에 `status: "HUMAN_ACTION_REQUIRED"`, 끝나지 않았다는 안내 `message`, `handoff: {code, need, tab}` 을 싣는다. 오류로 돌려주면 Hermes 가 연속 3회 실패로 세어 그 서버를 60초 막는다. fos-ctx 가 그 칸을 Control Plane 에 알려 대화에 화면 넘기기 카드가 뜬다. `code` 는 `errors` 에 선언한 코드다. 모양은 [네이버 쇼핑 설계](../docs/features/naver-shopping/design.md)의 「플러그인 결과(공통 계약)」, 어휘는 [ADR-20261111 / connector-handoff](../docs/adr/ADR-20261111-connector-handoff.md) 의 「결정」 이 갖는다. 다음 호출에서 남긴 탭을 닫는다. 사람이 「직접 할게요」 로 브라우저를 쥔 동안 중계는 HTTP 창구를 423 으로, WebSocket 을 close code 4423 으로 거절한다. 그 신호는 `<플러그인>_BROWSER_IN_USE` 와 `handoff: {code, need: "human_browser", tab?}` 로 끝낸다. 탭을 만들기 전에 거절됐으면 `tab` 이 없고, 붙어 있던 탭은 닫지 않고 남긴다([ADR-20261116 / browser-lock](../docs/adr/ADR-20261116-browser-lock.md))
 
 ### MCP 서버
@@ -397,7 +397,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `owner_attachments_env` | 선택. 사용자 첨부를 읽는 플러그인이 받을 env 이름 하나. 바인딩 설치가 그 에이전트 주인의 첨부 디렉터리를 넣는다. 값은 운영 정책과 Control Plane 이 정한 주인에서만 온다([ADR-20261007 / connector-owner-attachments](../docs/adr/ADR-20261007-connector-owner-attachments.md)) |
 | `owner_output_env` | 선택. 목록 도구가 계산할 데이터를 파일로 쓸 디렉터리를 받을 env 이름 하나. 바인딩 설치가 그 에이전트 실행 공간에 읽기 전용으로 붙는 그 profile 의 플러그인 출력 디렉터리를 넣는다. 실행 공간 정책에 `connector_output_root` 가 없으면 빈 값이다([ADR-20261008 / connector-output-files](../hermes/docs/adr/ADR-20261008-connector-output-files.md)) |
 | `owner_browser_env` | 선택. 사용자 브라우저를 쓰는 플러그인이 중계 주소를 받을 env 이름 하나. 바인딩 설치는 그 바인딩의 표식 주소를, 확인 도구와 선택지 호출은 요청자의 호출 표식 주소를 넣는다. 중계가 꺼졌으면 빈 값이다([ADR-20261008 / browser-gateway-token](../backend/docs/adr/ADR-20261008-browser-gateway-token.md)) |
-| `owner_browser_login_url` | 선택. `owner_browser_env` 가 있을 때만 받는다. 사용자가 브라우저에서 먼저 로그인할 곳이고 화면이 안내에만 쓴다. `https://` 로 시작하고 512자 이하이며 빈칸과 제어 문자가 없다 |
+| `owner_browser_login_url` | 선택. `owner_browser_env` 가 있을 때만 받는다. 사용자가 브라우저에서 로그인할 곳이다. 외부 서비스 연결 화면은 이 주소로 로그인 링크를 그리지 않는다. `https://` 로 시작하고 512자 이하이며 빈칸과 제어 문자가 없다 |
 | `single_binding` | 선택 boolean. 참이면 사용자의 그 연결은 에이전트 하나에만 붙는다. 없으면 거짓이다. 서비스가 계정마다 유효한 토큰을 하나만 두어 바인딩끼리 토큰을 깨는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md)) |
 | `sandbox_required` | 선택 boolean. 참이면 실행 공간 정책이 적용되는 profile 에만 붙는다. 없으면 거짓이다. 키에 권한 범위가 없어 셸이 읽으면 안 되는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md)) |
 | `event_watch` | 선택. 사건 감지 선언이다. Control Plane 이 모델 없이 새 항목이 있는지 볼 때 대시보드의 `POST /api/connectors/<id>/events` 가 이 선언대로 조회 도구를 부른다. 칸과 검증은 아래 「사건 감지 선언」 이 갖는다([ADR-20261105 / event-watch](../docs/adr/ADR-20261105-event-watch.md)) |
