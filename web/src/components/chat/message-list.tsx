@@ -50,6 +50,8 @@ export function MessageList({
   liveExecutionId = null,
   onReply,
   renderTasks,
+  looseLogins,
+  renderLogins,
   tasksVersion = "",
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -254,6 +256,15 @@ export function MessageList({
                             ? pendingImages
                             : undefined
                         }
+                        answerFooter={
+                          turn.role === "ASSISTANT"
+                            ? renderLogins?.(
+                                pendingAssistant
+                                  ? liveExecutionId
+                                  : turn.executionId,
+                              )
+                            : null
+                        }
                         liveActivity={
                           pendingAssistant && hasLiveActivity
                             ? liveActivityBlock
@@ -320,9 +331,11 @@ export function MessageList({
                       liveExecutionId,
                     )}
                   />
+                  {renderLogins?.(liveExecutionId)}
                   {renderTasks?.(liveExecutionId)}
                 </AssistantRow>
               ) : null}
+              {looseLogins?.length ? <li>{looseLogins}</li> : null}
               {turnError ? (
                 <li data-testid="turn-error" className="animate-fade-in">
                   <Notice variant="error">
