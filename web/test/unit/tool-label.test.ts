@@ -191,3 +191,11 @@ test("브라우저 도구는 사진 보기를 사람 말로 보이고 서버가 
   assert.equal(isReadableDetail("browser_tab_open"), true);
   assert.equal(isReadableDetail("mcp__fos_assistant__browser_exec"), false);
 });
+
+test("탭 열기·닫기와 카드 없는 누르기는 한 일로, 화면 조작은 승인 요청으로 보이고 누르기 줄에도 사이트 이름을 보인다", () => {
+  assert.equal(toolLabel("mcp__fos_assistant__browser_tab_open", false), "내 브라우저에 탭을 열었어요");
+  assert.equal(toolLabel("mcp__fos_assistant__browser_tab_close", false), "내 브라우저의 탭을 닫았어요");
+  assert.equal(toolLabel("mcp__fos_assistant__browser_page_click", true), "내 브라우저에서 누르고 있어요");
+  assert.equal(toolLabel("mcp__fos_assistant__browser_page_act", false), "화면 조작 승인을 요청했어요");
+  assert.equal(isReadableDetail("mcp__fos_assistant__browser_page_click"), true);
+});
