@@ -239,14 +239,15 @@ test("처음 연결을 거절하고 돌아오면 넣었던 저장소 칸이 되�
   await page.route("**/api/connections/oauth/complete", (route) =>
     route.fulfill({ json: { outcome: "DENIED", connectorId: ID, authorizeUrl: null, reason: null } }),
   );
-  await page.goto(`/connections/${ID}?agent=browserswitch`);
+  await page.goto(`/connections/${ID}`);
   await page.getByLabel("저장소", { exact: true }).fill("me/site");
   await page.getByRole("button", { name: "GitHub 으로 연결" }).click();
   await page.waitForURL(AUTHORIZE);
 
   await page.goto("/connections/oauth/callback?error=access_denied&state=s");
   await expect(page.getByTestId("oauth-result")).toContainText("연결하지 않았어요");
-  await expect(page).toHaveURL(new RegExp(`/connections/${ID}\\?agent=browserswitch$`));
+  // 연결 화면은 에이전트 번호를 읽지 않는다(spec single-chat-ui DECISION54). 결과 검색어를 지운 주소로 남는다.
+  await expect(page).toHaveURL(new RegExp(`/connections/${ID}$`));
   await expect(page.getByLabel("저장소", { exact: true })).toHaveValue("me/site");
   await page.getByTestId("oauth-result").getByRole("button", { name: "다시 시도" }).click();
   await page.waitForURL(AUTHORIZE);

@@ -39,7 +39,7 @@ Control Plane 이다. Spring Boot 4 와 MySQL 을 쓴다.
 Java 버전은 저장소 root 의 [`.tool-versions`](../.tool-versions) 가 정한다. 저장소 root 에서 `mise install`(또는 `asdf install`)로 맞춘 뒤 Gradle 을 돌린다.
 
 구조 규칙, 코드 규칙, 포맷은 `./gradlew qualityCheck` 하나가 묶어 검사한다. 파일을 바꾸지 않는다.
-`scripts/checks/quality.sh check` 끝의 「경고 목록(실패 아님)」 은 실패시키지 않지만 모두 고칠 후보다.
+`node scripts/checks/quality.ts check` 끝의 「경고 목록(실패 아님)」 은 실패시키지 않지만 모두 고칠 후보다.
 
 기준 파일을 갱신하거나 규칙을 뺄 때는 [`backend/docs/code-architecture.md`](docs/code-architecture.md) 를 읽는다.
 
@@ -98,7 +98,7 @@ main/test Java 전체를 확인하거나 적용할 때는 위 명령에 `-Pforma
 검사: `ArchitectureRules.AUDITING_LISTENERS_AND_CLOCK`, `JpaAuditingPlacementTest`,
 `JpaAuditingTest`, `JpaAuditingMigrationTest`.
 실행: `./gradlew archTest`와 `./gradlew test --tests '*JpaAuditingTest' --tests '*JpaAuditingMigrationTest'`.
-마이그레이션이 만든 `created_at`, `updated_at` 칸의 정밀도는 MySQL 검사 가운데 `MysqlMigrationTest`의 스키마 대조가 본다. 저장 callback 자체는 H2 에서만 돈다. 루트의 `scripts/checks/check-mysql-migration.sh`로 MySQL 검사를 돌린다.
+마이그레이션이 만든 `created_at`, `updated_at` 컬럼의 정밀도는 MySQL 검사 가운데 `MysqlMigrationTest`의 스키마 대조가 본다. 저장 callback 자체는 H2 에서만 돈다. 루트의 `node scripts/checks/check-mysql-migration.ts`로 MySQL 검사를 돌린다.
 
 ## MySQL 검사
 

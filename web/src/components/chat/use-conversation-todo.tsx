@@ -7,14 +7,11 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import { Button } from "@/components/ui/button";
-import { activeAsk, todoLabel } from "@/lib/todo";
-import {
-  attentionNoticeText,
-  originalRequest,
-  taskActive,
-  type TaskCard,
-} from "@/lib/task-card";
+import { ListTodo } from "lucide-react";
+import { TooltipButton } from "@/components/ui/tooltip-button";
+import { activeAsk, progressLine } from "@/lib/todo";
+import { focusVisible } from "./todo-entry-focus";
+import { originalRequest, taskActive, type TaskCard } from "@/lib/task-card";
 import { useApprovalList } from "./approval-list";
 import { jumpToMessage } from "./use-reply-target";
 import { visibleTurns } from "./visible-turns";
@@ -33,8 +30,8 @@ import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
 
 /**
- * 맡긴 일 카드와, 어느 맡긴 일에도 딸리지 않은 묻는 카드, 화면 넘기기, 승인을 옆 패널의 「맡긴 일」 탭에 모으고 입력창 위에
- * 「맡긴 일 N건」 한 줄을 둔다. 맡긴 일 카드는 그 일을 맡긴 답 아래에도 그린다(`tasksFor`). 동작은
+ * 맡긴 일 카드와, 어느 맡긴 일에도 딸리지 않은 묻는 카드, 화면 넘기기, 승인을 옆 패널의 「맡긴 일」 탭에 모으고 위 막대 한 줄
+ * (`progress`)과 「할 일」 단추(`entry`)를 만든다(single-chat-ui spec REQ6, design 「위 막대 한 줄」). 맡긴 일 카드는 그 일을 맡긴 답 아래에도 그린다(`tasksFor`). 동작은
  * `docs/features/mobile-default-chat/design.md` 의 「맡긴 일 카드의 상태 모델」 과 `docs/features/user-browser/design.md` 의
  * 「PR3 할 일 탭」 이 갖는다.
  *
@@ -92,12 +89,8 @@ export function useConversationTodo({
   );
   const closePanel = useCallback(() => {
     setPanelTarget(null);
-    // 닫기 단추가 사라지므로 초점을 입력창 위 「할 일」 줄로 돌려준다.
-    window.requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>('[data-testid="todo-summary"]')
-        ?.focus(),
-    );
+    // 닫기 단추가 사라지므로 초점을 보이는 「할 일」 단추로 돌려준다.
+    window.requestAnimationFrame(() => focusVisible("todo-entry"));
   }, [setPanelTarget]);
 
   const tasks = useConversationTasks(
@@ -146,6 +139,8 @@ export function useConversationTodo({
     closePanel,
     submit,
     attached: attachedHandoffs,
+    shownAnswers,
+    writable: conversation?.writable !== false,
   });
   const agentButton = useAgentBrowserButton({
     activity,
@@ -161,15 +156,22 @@ export function useConversationTodo({
   const hiddenCardApprovals = activeTasks
     .filter((card) => !shownAnswers.has(card.answerExecutionId))
     .reduce((sum, card) => sum + card.approvalIds.length, 0);
-  const count =
-    activeTasks.length +
-    Math.max(approvals.count - hiddenCardApprovals, 0) +
-    handoffs.count +
-    tasks.elsewhere.reduce(
-      (sum, line) => sum + line.approvals + line.handoffs,
-      0,
-    ) +
-    (ask ? 1 : 0);
+  const line = progressLine({
+    running: activeTasks
+      .filter((card) => card.state === "RUNNING")
+      .map((card) => card.taskId),
+    needing: activeTasks
+      .filter((card) => card.state === "NEEDS_ACTION")
+      .map((card) => card.taskId),
+    loose:
+      Math.max(approvals.count - hiddenCardApprovals, 0) +
+      handoffs.count +
+      tasks.elsewhere.reduce(
+        (sum, waiting) => sum + waiting.approvals + waiting.handoffs,
+        0,
+      ) +
+      (ask ? 1 : 0),
+  });
   const hasContent =
     activeTasks.length > 0 ||
     approvals.view !== null ||
@@ -243,7 +245,9 @@ export function useConversationTodo({
   };
 
   const changeTab = useTodoPanelControl({
-    ready: approvals.ready,
+    conversationId,
+    // 승인과 넘기기 알림은 보관함 대화의 것일 수 있다. 그것은 맡긴 일 응답의 `elsewhere` 로 오므로 그것까지 읽은 뒤 진입을 처리한다.
+    ready: approvals.ready && tasks.ready,
     hasContent,
     openTodo,
     setPanelTarget,
@@ -293,6 +297,7 @@ export function useConversationTodo({
     );
     const followUpCards = followUps.forAnswer(executionId);
     if (mine.length === 0 && followUpCards.length === 0) return null;
+
     return [
       ...mine.map((card) => (
         <TaskCardView
@@ -306,46 +311,55 @@ export function useConversationTodo({
     ];
   };
 
-  const first = tasks.firstNeeding;
+  const progress = line ? (
+    <button
+      type="button"
+      data-testid="task-progress"
+      onClick={() => {
+        const card = activeTasks.find((row) => row.taskId === line.card);
+        if (card) goTo(card);
+        else openTodo();
+      }}
+      className="block max-w-full truncate rounded-sm text-left text-xs text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+    >
+      {line.text}
+    </button>
+  ) : null;
+  const dot = followUps.panelCount > 0;
+  const entry = (
+    <TooltipButton
+      label={dot ? "할 일, 볼 것이 있어요" : "할 일"}
+      size="icon"
+      data-testid="todo-entry"
+      data-dot={dot ? "true" : undefined}
+      className="relative shrink-0"
+      onClick={openTodo}
+    >
+      <ListTodo aria-hidden="true" className="size-5" />
+      {dot ? (
+        <span
+          aria-hidden="true"
+          className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary"
+        />
+      ) : null}
+    </TooltipButton>
+  );
   return {
-    tasksFor,
-    tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}`,
-    notice:
-      tasks.notice > 0 && first ? (
-        <div className="px-1">
-          <div className="mx-auto mt-2 flex w-full max-w-3xl">
-            <Button
-              size="sm"
-              variant="outline"
-              data-testid="attention-notice"
-              onClick={() => {
-                tasks.closeNotice();
-                goTo(first);
-              }}
-            >
-              {attentionNoticeText(tasks.notice)}
-            </Button>
-          </div>
+    messageCards: {
+      renderTasks: tasksFor,
+      renderLogins: handoffs.loginCardsFor,
+      looseLogins: handoffs.looseLogins,
+      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}`,
+    },
+    progress,
+    entry,
+    agentButton: agentButton ? (
+      <div className="px-1">
+        <div className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap gap-2">
+          {agentButton}
         </div>
-      ) : null,
-    summary:
-      hasContent || agentButton ? (
-        <div className="px-1">
-          <div className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap gap-2">
-            {hasContent ? (
-              <Button
-                size="sm"
-                variant="outline"
-                data-testid="todo-summary"
-                onClick={openTodo}
-              >
-                {todoLabel(count)}
-              </Button>
-            ) : null}
-            {agentButton}
-          </div>
-        </div>
-      ) : null,
+      </div>
+    ) : null,
     panel:
       panelTarget?.kind === "todo" ? (
         <TodoPanel

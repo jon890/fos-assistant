@@ -135,7 +135,7 @@ class SkillDelegationLimitTest {
     @Test
     @DisplayName("도는 스킬 맡기기가 사용자 자리를 차지해 한도를 넘는 다음 맡기기는 USER_BUSY 이고 질문을 남기지 않는다")
     void countsTowardUserLimit() {
-        Long conversationId = chat.startEmpty(dad, null).id();
+        Long conversationId = chat.openRoom(dad).id();
         delegations.delegate(dad, conversationId, "career", TEXT);
         delegations.delegate(dad, conversationId, "career", TEXT);
         long saved = messages.count();

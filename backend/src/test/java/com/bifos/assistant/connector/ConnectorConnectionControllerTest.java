@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector;
 
+import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -19,6 +20,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorBindingServ
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
+import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
@@ -72,8 +74,9 @@ class ConnectorConnectionControllerTest {
     private final ConnectorBindingService bindingService = mock(ConnectorBindingService.class);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final ConnectorBindingAlerts alerts = mock(ConnectorBindingAlerts.class);
+    private final SpecialistAgentCreator specialists = mock(SpecialistAgentCreator.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-        new ConnectorConnectionController(service, currentUser),
+        new ConnectorConnectionController(service, specialists, currentUser),
         new ConnectorConnectionAdminController(service, currentUser, alerts),
         new AdminAgentConnectionController(bindingService, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
@@ -85,6 +88,7 @@ class ConnectorConnectionControllerTest {
         when(currentUser.require()).thenReturn(MEMBER);
         when(currentUser.requireAdmin()).thenReturn(ADMIN);
         when(alerts.staleBefore()).thenReturn(SHOWN.plus(Duration.ofHours(1)));
+        when(specialists.createIfUnbound(any(), any())).thenReturn(AutoSpecialistResult.skipped(AutoSpecialistResult.NOT_READY));
     }
 
 
@@ -104,7 +108,7 @@ class ConnectorConnectionControllerTest {
                     "write_note", "메모 쓰기", ToolRisk.WRITE, ToolApproval.REQUIRED, true, "메모를 한 건 남겨요.")),
                 ConnectionStatus.PENDING,
                 true,
-                BINDINGS, null, false, false, false,
+                BINDINGS, false, false, false,
                 new ConnectorOAuthSummary("github", false, List.of("token"), "https://accounts.example.test/settings", null))));
 
         MvcResult result = mvc.perform(get("/api/v1/connectors"))
@@ -119,6 +123,7 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$[0].myStatus").value("PENDING"))
             .andExpect(jsonPath("$[0].available").value(true))
             .andExpect(jsonPath("$[0].ownerBrowser").value(false))
+            .andExpect(jsonPath("$[0].ownerBrowserLoginUrl").doesNotExist())
             .andExpect(jsonPath("$[0].oauth.provider").value("github"))
             .andExpect(jsonPath("$[0].oauth.ready").value(false))
             .andExpect(jsonPath("$[0].oauth.fields[0]").value("token"))
@@ -200,6 +205,54 @@ class ConnectorConnectionControllerTest {
 
         assertThat(result.getResponse().getContentAsString()).doesNotContain(TOKEN, "DEMO_TOKEN");
         verify(service).register(MEMBER, DEMO, Map.of("token", TOKEN));
+    }
+
+
+    @Test
+    @DisplayName("등록과 확인 뒤 전문 에이전트를 붙였으면 연결을 다시 읽어 붙인 결과와 함께 주고, 다른 연결 응답에는 그 칸이 비어 있다")
+    void registerAndCheckCarryAutoSpecialistResult() throws Exception {
+        when(service.register(any(), any(), any())).thenReturn(snapshot(ConnectionStatus.READY));
+        when(service.check(MEMBER, DEMO)).thenReturn(snapshot(ConnectionStatus.READY));
+        when(service.read(MEMBER, DEMO)).thenReturn(new ConnectionSnapshot(
+            DEMO, ConnectionStatus.READY, Map.of(), Map.of(), null,
+            List.of(new BoundAgentSummary("a-made", "검사용 메모 담당", BindingStatus.READY, false, false)), 0));
+        when(specialists.createIfUnbound(MEMBER, DEMO))
+            .thenReturn(AutoSpecialistResult.attached("a-made", "검사용 메모 담당"))
+            .thenReturn(AutoSpecialistResult.failed(ErrorCode.AGENT_LIMIT_REACHED.name()));
+
+        mvc.perform(post("/api/v1/connections/" + DEMO).contentType(MediaType.APPLICATION_JSON).content(BODY))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.autoSpecialist.status").value("ATTACHED"))
+            .andExpect(jsonPath("$.autoSpecialist.agentCode").value("a-made"))
+            .andExpect(jsonPath("$.autoSpecialist.agentName").value("검사용 메모 담당"))
+            .andExpect(jsonPath("$.bindings[0].agentCode").value("a-made"));
+        mvc.perform(post("/api/v1/connections/" + DEMO + "/check"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.autoSpecialist.status").value("FAILED"))
+            .andExpect(jsonPath("$.autoSpecialist.reason").value("AGENT_LIMIT_REACHED"))
+            .andExpect(jsonPath("$.bindings[0].agentCode").value(AGENT));
+        mvc.perform(get("/api/v1/connections/" + DEMO))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.autoSpecialist").isEmpty());
+    }
+
+
+    @Test
+    @DisplayName("겹친 다른 요청이 먼저 붙여 건너뛰었으면 붙기 전 모습 대신 연결을 다시 읽어 붙은 에이전트를 준다")
+    void alreadyBoundByConcurrentRequestRereadsConnection() throws Exception {
+        when(service.check(MEMBER, DEMO)).thenReturn(new ConnectionSnapshot(
+            DEMO, ConnectionStatus.READY, Map.of(), Map.of(), null, List.of(), 0));
+        when(service.read(MEMBER, DEMO)).thenReturn(new ConnectionSnapshot(
+            DEMO, ConnectionStatus.READY, Map.of(), Map.of(), null,
+            List.of(new BoundAgentSummary("a-made", "검사용 메모 담당", BindingStatus.PENDING, true, false)), 0));
+        when(specialists.createIfUnbound(MEMBER, DEMO))
+            .thenReturn(AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND));
+
+        mvc.perform(post("/api/v1/connections/" + DEMO + "/check"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.autoSpecialist.status").value("SKIPPED"))
+            .andExpect(jsonPath("$.autoSpecialist.reason").value("ALREADY_BOUND"))
+            .andExpect(jsonPath("$.bindings[0].agentCode").value("a-made"));
     }
 
 

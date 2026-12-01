@@ -11,7 +11,7 @@ import {
   extractPostingRoleDuties,
 } from "../policy.ts";
 
-const UA = "Mozilla/5.0 (fos-agents position recommender)";
+const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const BOARD_URL = "https://boards-api.greenhouse.io/v1/boards/daangn/jobs?content=true";
 // Greenhouse의 absolute_url은 about.daangn.com 쿼리 형태라 사람이 열기 불편하다.
 // 실제 공고 화면은 careers.daangn.com의 role 경로다.

@@ -22,6 +22,7 @@ const NODE_TEST_READ_FILES = [
   "src/lib/execution-tree-load.ts",
   "src/lib/markdown-syntax.ts",
   "src/lib/mermaid.ts",
+  "src/lib/notification.ts",
   "src/lib/push-device.ts",
   "src/lib/push-open.ts",
   "src/lib/usage-api.ts",

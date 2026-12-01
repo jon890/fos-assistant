@@ -4,6 +4,7 @@ import {
   connectionCall,
   connectionErrorMessage,
   connectorLinkHref,
+  type AutoSpecialist,
 } from "./connection.ts";
 
 /**
@@ -137,26 +138,23 @@ export const completeOAuth = (query: {
 const START_KEY = "connector-oauth-start";
 /** 서비스 화면에 다녀오는 시간보다 길게 잡는다. Control Plane 의 상태 값은 10분 뒤 만료된다. */
 const START_TTL_MS = 15 * 60 * 1000;
-const AGENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 type StartMemo = {
   id: string;
   values: Record<string, string>;
-  agent: string | null;
   at: number;
 };
 
 /**
- * 단추로 서비스 화면에 가기 전에 이 탭에만 비밀 아닌 입력값과 시작한 에이전트 번호를 둔다.
- * 돌아온 화면이 「다시 시도」 할 칸 값과 에이전트 번호를 되살린다. 비밀 칸은 두지 않는다.
+ * 단추로 서비스 화면에 가기 전에 이 탭에만 비밀 아닌 입력값을 둔다.
+ * 돌아온 화면이 「다시 시도」 할 칸 값을 되살린다. 비밀 칸은 두지 않는다.
  */
 export function rememberOAuthStart(
   id: string,
   values: Record<string, string>,
-  agent: string | null,
 ): void {
   try {
-    const memo: StartMemo = { id, values, agent, at: Date.now() };
+    const memo: StartMemo = { id, values, at: Date.now() };
     window.sessionStorage.setItem(START_KEY, JSON.stringify(memo));
   } catch {
     // 저장소를 쓸 수 없는 브라우저는 되살리지 않을 뿐이다.
@@ -166,7 +164,7 @@ export function rememberOAuthStart(
 /** 같은 플러그인으로 시작한 지 15분 안의 기억이다. 모양이 틀리면 null 이다. */
 export function recallOAuthStart(
   id: string,
-): { values: Record<string, string>; agent: string | null } | null {
+): { values: Record<string, string> } | null {
   try {
     const memo = object(
       JSON.parse(window.sessionStorage.getItem(START_KEY) ?? "null"),
@@ -182,11 +180,7 @@ export function recallOAuthStart(
     for (const [key, value] of Object.entries(object(memo.values) ?? {}))
       if (FIELD_KEY_PATTERN.test(key) && typeof value === "string")
         values[key] = value;
-    const agent =
-      typeof memo.agent === "string" && AGENT_PATTERN.test(memo.agent)
-        ? memo.agent
-        : null;
-    return { values, agent };
+    return { values };
   } catch {
     return null;
   }
@@ -277,5 +271,48 @@ export function safeCompletion(value: unknown): OAuthCompletion {
     connectorId,
     authorizeUrl,
     reason: isOAuthReason(item.reason) ? item.reason : null,
+  };
+}
+
+const AUTO_STATUSES = ["ATTACHED", "SKIPPED", "FAILED"] as const;
+/** 에이전트 번호 꼴이다. `lib/agent.ts` 의 `AGENT_CODE_PATTERN` 과 같다. 이 파일은 Node 테스트가 바로 읽어 별칭 import 를 쓰지 않는다. */
+const AUTO_AGENT_CODE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const AUTO_REASON = /^[A-Z][A-Z0-9_]{0,63}$/;
+
+/**
+ * 연결 뒤 전문 에이전트를 저절로 붙인 결과다. 등록과 확인 응답에만 있고, 없거나 모양이 틀리면 null 로 두어 화면이 연결을 다시 읽은
+ * 바인딩으로 안내를 정하게 한다. 옛 Control Plane 은 이 칸을 내지 않는다.
+ */
+function safeAutoSpecialist(value: unknown): AutoSpecialist | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    return null;
+  const item = value as Record<string, unknown>;
+  const found = AUTO_STATUSES.find((name) => name === item.status);
+  if (!found) return null;
+  const code =
+    typeof item.agentCode === "string" && AUTO_AGENT_CODE.test(item.agentCode)
+      ? item.agentCode
+      : null;
+  if (found === "ATTACHED" && code === null) return null;
+  return {
+    status: found,
+    agentCode: code,
+    agentName:
+      typeof item.agentName === "string" && item.agentName.length <= 100
+        ? item.agentName
+        : null,
+    reason:
+      typeof item.reason === "string" && AUTO_REASON.test(item.reason)
+        ? item.reason
+        : null,
+  };
+}
+
+/** 연결 응답의 연결 방식, 허락 취소 결과, 저절로 붙이기 결과 칸이다. 서버 라우트가 연결 응답을 옮길 때 쓴다. */
+export function safeConnectionExtras(item: Record<string, unknown>) {
+  return {
+    auth: safeAuth(item.auth),
+    oauthRevoke: safeRevoke(item.oauthRevoke),
+    autoSpecialist: safeAutoSpecialist(item.autoSpecialist),
   };
 }

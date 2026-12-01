@@ -51,6 +51,7 @@ export function MessageBubble({
   skillCommandChip = false,
   liveActivity,
   liveImages = [],
+  answerFooter,
   memoryUses,
   onRetryDelivery,
   deliveryRetrying = false,
@@ -82,6 +83,7 @@ export function MessageBubble({
   liveActivity?: React.ReactNode;
   /** 답이 흘러나오는 동안 받은, 아직 답에 묶이지 않은 그림 경로다 */
   liveImages?: string[];
+  answerFooter?: React.ReactNode;
   /** 이 답의 실행이 본문을 받은 기억이다. 저장된 작업 과정을 펼쳤을 때만 보인다 */
   memoryUses?: MemoryUse[];
   /** 실패하거나 중지한 결과 전달의 「결과 다시 전달」 을 누르면 그 묶음 번호로 부른다 */
@@ -330,6 +332,7 @@ export function MessageBubble({
             : undefined
         }
       />
+      {answerFooter}
     </AssistantRow>
   );
 }

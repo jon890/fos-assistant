@@ -50,6 +50,7 @@ import com.bifos.assistant.user.application.UserDisplayNameService;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +59,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -109,6 +111,9 @@ class ConversationPublicIdTest {
 
     @Autowired
     AppUserRepository users;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     HermesRunsClient hermes;
@@ -175,11 +180,17 @@ class ConversationPublicIdTest {
 
 
     /** 보내기로 새 대화를 만들고 응답의 공개 식별자를 돌려준다. */
+    /**
+     * 첫 질문과 답이 있는 보통 대화 하나를 만든다. 사람이 대화 없이 보내면 기본 대화에 쌓이므로, 지우기와 목록까지 보려고 보통 대화를
+     * 이어 쓸 수 있는 평가 전용 사용자로 빈 대화에 보낸다.
+     */
     private UUID started(CurrentUser user) throws Exception {
         signedIn(user);
+        transactions.executeWithoutResult(status -> users.markEvaluation(user.id(), Instant.now()));
+        UUID empty = chat.startEmpty(user, null).publicId();
         String body = mvc.perform(post("/api/v1/chat/messages")
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"text\":\"첫 질문\",\"agentCode\":\"" + user.displayName() + "\"}"))
+            .content("{\"text\":\"첫 질문\",\"conversationId\":\"" + empty + "\"}"))
             .andExpect(status().isOk())
             .andReturn()
             .getResponse()
@@ -193,6 +204,35 @@ class ConversationPublicIdTest {
             .filter(conversation -> publicId.equals(conversation.publicId()))
             .findFirst()
             .orElseThrow();
+    }
+
+
+    @Test
+    @DisplayName("빈 대화 만들기와 대화 없이 보낸 글은 새 대화 대신 기본 대화의 공개 식별자를 돌려준다")
+    void conversationlessRequestsAnswerWithRoom() throws Exception {
+        CurrentUser dad = member("public-dad");
+        signedIn(dad);
+        UUID room = chat.openRoom(dad).publicId();
+        long before = conversations.count();
+
+        String created = mvc.perform(post("/api/v1/chat/conversations")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"agentCode\":\"다른-에이전트\"}"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(StandardCharsets.UTF_8);
+        String sent = mvc.perform(post("/api/v1/chat/messages")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"text\":\"안녕\"}"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(json.readTree(created).path("conversationId").asString()).isEqualTo(room.toString());
+        assertThat(json.readTree(sent).path("conversationId").asString()).isEqualTo(room.toString());
+        assertThat(conversations.count()).isEqualTo(before);
     }
 
 
@@ -228,7 +268,7 @@ class ConversationPublicIdTest {
 
 
     @Test
-    @DisplayName("공개 식별자로 메시지를 읽고 이름을 바꾸고 지운다")
+    @DisplayName("공개 식별자로 메시지를 읽고 이름 바꾸기는 거절하며 지운다")
     void readsMessagesRenamesAndDeletesByPublicId() throws Exception {
         CurrentUser dad = member("public-dad");
         UUID id = started(dad);
@@ -240,9 +280,8 @@ class ConversationPublicIdTest {
         mvc.perform(patch("/api/v1/chat/conversations/{id}", id)
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"title\":\"새 이름\"}"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.id").value(id.toString()))
-            .andExpect(jsonPath("$.title").value("새 이름"));
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value(ErrorCode.VALIDATION_FAILED.name()));
         mvc.perform(delete("/api/v1/chat/conversations/{id}", id)).andExpect(status().isNoContent());
 
         assertThat(stored(id).deletedAt()).isNotNull();

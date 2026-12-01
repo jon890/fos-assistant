@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+// 바뀐 파일 경로를 받아 PR 에 붙일 위험 라벨을 한 줄에 하나씩 낸다.
+//
+// 판정은 경로 규칙만으로 한다. LLM 이 매기는 점수는 같은 PR 에서도 실행마다 달라져
+// 머지 기준으로 쓸 수 없다. 규칙이 틀렸으면 이 파일을 고친다.
+//
+// 사용법:
+//   git diff --name-only origin/main...HEAD | node scripts/pr/pr-risk-labels.ts
+//   gh pr diff 12 --name-only | node scripts/pr/pr-risk-labels.ts
+//
+// 라벨이 하나도 없으면 아무것도 내지 않고 종료 코드 0 으로 끝난다.
+// Claude 리뷰 workflow 가 기본 브랜치의 이 파일을 그대로 돌리므로 Node 내장 모듈만 쓴다.
+import { readFileSync } from "node:fs";
+
+// 규칙의 `*` 는 `/` 를 포함한 아무 글자열이다(셸 case 패턴과 같다).
+type Rule = { label: string; paths: string[]; skip?: string[] };
+
+export const RULES: Rule[] = [
+  {
+    label: "위험:마이그레이션",
+    paths: [
+      "backend/src/main/resources/db/migration/*",
+      "backend/src/main/java/db/migration/*",
+      "backend/src/main/resources/db/comments/*",
+    ],
+  },
+  {
+    label: "위험:보안",
+    paths: [
+      "backend/src/main/java/com/bifos/assistant/shared/auth/*",
+      "backend/src/main/java/com/bifos/assistant/shared/config/SecurityConfig.java",
+      "backend/src/main/java/com/bifos/assistant/mcp/*",
+      "backend/src/main/java/com/bifos/assistant/admin/mcp/*",
+      "backend/src/main/java/com/bifos/assistant/people/application/SignInPolicy.java",
+      "web/src/auth.ts",
+      "web/src/lib/control-plane.ts",
+      "web/src/app/api/*",
+      "scripts/checks/check-public-safe.ts",
+      "hermes/plugins/*",
+    ],
+  },
+  {
+    label: "위험:Hermes연동",
+    // 기능 폴더 아래 계획서는 최상위 tasks/ 처럼 라벨을 붙이지 않는다.
+    skip: ["docs/features/*/tasks/*"],
+    paths: [
+      "backend/src/main/java/com/bifos/assistant/hermes/*",
+      "test/e2e/fake-hermes.ts",
+      "test/e2e/fake-hermes/*",
+      "docs/features/*",
+      "hermes/*",
+    ],
+  },
+  {
+    label: "위험:배포설정",
+    paths: [
+      "backend/Dockerfile",
+      "web/Dockerfile",
+      "backend/src/main/resources/application*.yml",
+      ".github/workflows/*",
+    ],
+  },
+  {
+    label: "위험:금융",
+    paths: [
+      "hermes/connectors/tossinvest/*",
+      "backend/src/main/java/com/bifos/assistant/connector/financial/*",
+      "backend/src/main/java/com/bifos/assistant/connector/approval/application/*Financial*",
+      "backend/src/main/java/com/bifos/assistant/connector/approval/application/dto/Financial*",
+    ],
+  },
+];
+
+function matches(pattern: string, path: string): boolean {
+  const source = pattern.split("*").map(part => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[\\s\\S]*");
+  return new RegExp(`^${source}$`).test(path);
+}
+
+/** 바뀐 경로 목록에 붙을 라벨을 RULES 순서로 낸다. 빈 줄은 건너뛴다. */
+export function riskLabels(paths: string[]): string[] {
+  const changed = paths.filter(path => path !== "");
+  return RULES.filter(rule => changed.some(path =>
+    !(rule.skip ?? []).some(pattern => matches(pattern, path)) &&
+    rule.paths.some(pattern => matches(pattern, path)),
+  )).map(rule => rule.label);
+}
+
+if (import.meta.main) {
+  for (const label of riskLabels(readFileSync(0, "utf8").split("\n"))) console.log(label);
+}

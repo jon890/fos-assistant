@@ -1,6 +1,6 @@
 import { SignJWT } from "../../node_modules/jose/dist/webapi/index.js";
 import { expect, setSession, test } from "./fixtures.ts";
-import { clearPrimary, usePrimary } from "./helpers.ts";
+import { clearPrimary, usePrimary, resetRoom } from "./helpers.ts";
 import { NO_TOOL_CALL_PROBE } from "../../../test/e2e/fake-hermes.ts";
 import { CONTROL_PLANE_BASE_URL, JWT_SECRET, TEST_EMAIL } from "./settings.ts";
 
@@ -558,6 +558,8 @@ test.describe("MEMBER 역할 사용자의 실행 상세", () => {
   test.beforeEach(async ({ context, page }, testInfo) => {
     await setSession(context, memberOf(testInfo.project.name));
     expect((await page.request.get("/api/me")).ok()).toBeTruthy();
+    // 검사마다 지운 에이전트의 기본 대화를 이어 쓰지 않게 새 기본 대화로 시작한다.
+    await resetRoom(memberOf(testInfo.project.name).email);
   });
 
   test.afterEach(async ({ context, page }, testInfo) => {

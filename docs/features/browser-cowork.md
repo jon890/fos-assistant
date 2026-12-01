@@ -7,7 +7,7 @@ covers: `backend/src/main/java/com/bifos/assistant/browser/application/port/Brow
 요구와 결정은 스펙 [`browser-cowork/spec.md`](browser-cowork/spec.md), 구조는 설계 [`browser-cowork/design.md`](browser-cowork/design.md)가 갖는다.
 스펙은 PR 다섯으로 나뉘고, 이 파일은 지금 동작하는 것만 적는다. 실행 중 보기, 넘겨받기 잠금, 이어 가기는 아직 없다.
 
-바뀔 예정: 승인한 주문서 채우기가 로그인 화면에서 멈추면, 그 사이트의 로그인을 저장해 두었으면 사람 기다림 대신 저장한 값으로 다시 로그인할 수 있다. 할지는 그 스펙의 Q16 이고, 저장하지 않았거나 다시 로그인이 실패하면 지금처럼 사람 기다림이 된다([로그인 정보 보관과 대화 안 로그인 스펙](in-chat-login/spec.md) REQ4, REQ5, 사용자 2026-11-30). 아직 구현하지 않았다.
+바뀔 예정: 승인한 주문서 채우기가 로그인 화면에서 멈추면, 그 사이트의 로그인을 저장해 두었으면 저장한 값으로 다시 로그인하고 같은 승인으로 남은 단계를 잇는다. 금액 재확인과 결제 단추는 그대로 사람 몫이다. 저장하지 않았거나 다시 로그인이 실패하면 지금처럼 사람 기다림이 된다([로그인 정보 보관과 대화 안 로그인 스펙](in-chat-login/spec.md) REQ5, DECISION44, 사용자 2026-11-30. 구조는 [설계](in-chat-login/design.md) 의 「PR3 승인한 주문서 채우기」). 아직 구현하지 않았다.
 
 ## 사람을 기다리는 동안 브라우저 유지
 

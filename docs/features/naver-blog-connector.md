@@ -28,7 +28,7 @@ covers: `hermes/connectors/naver-blog/`, `test/model-eval/blog/`, `test/model-ev
 | `NAVER_BLOG_BROWSER_URL` | `owner_browser_env` | 주인의 「내 브라우저」 로 가는 Control Plane 중계 주소다. 바인딩 설치는 그 바인딩의 표식 주소를, 확인 도구 호출은 요청자의 호출 표식 주소를 넣는다. 중계가 꺼졌으면 빈 값이다([ADR-20261008 / browser-gateway-token](../../backend/docs/adr/ADR-20261008-browser-gateway-token.md)) |
 
 플러그인은 중계 주소를 Chrome 의 CDP 주소처럼 부른다. 중계 계약은 [사용자 브라우저](user-browser.md) 의 「중계」 가 갖는다.
-`assistant.json` 의 `owner_browser_login_url` 은 네이버 로그인 화면 주소다. 외부 서비스 연결 화면이 그 주소를 「내 브라우저에서 로그인」 링크로 연다.
+`assistant.json` 의 `owner_browser_login_url` 은 네이버 로그인 화면 주소다. 외부 서비스 연결 화면은 이 주소로 로그인 링크를 그리지 않는다.
 확인 도구는 `session_status` 다. 등록과 연결 확인 때 요청자의 「내 브라우저」 에 중계로 붙어 네이버 로그인 쿠키가 있는지 보고, 있으면 저장한다.
 
 ## 도구와 정책
@@ -468,7 +468,7 @@ CDP 는 Bun 의 WebSocket 으로 직접 부르고 브라우저 자동화 라이�
 제목·본문 입력 회귀는 `Control+A`를 쓰는 기존 키 계약에 맞춰 Linux Chrome 환경에서 실행한다.
 실제 네이버와 사용자 브라우저에는 닿지 않는다. Chrome이 없으면 테스트를 생략하지 않고 실패한다.
 기본 `bun run test`는 Linux에서 설치된 Chrome을 쓰고, macOS에서는 `hermes/connectors/naver-blog/scripts/test.Dockerfile`로 Linux Chromium과 Bun 1.3.14를 실행한다.
-`scripts/checks/check-connectors.sh`도 이 기본 경로를 부른다. macOS에는 실행 중인 Docker와 Git이 필요하다.
+`node scripts/checks/check-connectors.ts`도 이 기본 경로를 부른다. macOS에는 실행 중인 Docker와 Git이 필요하다.
 첫 실행은 이미지를 내려받아 만들고, 각 실행은 잠금 파일에 정해진 패키지를 설치한다.
 검사에는 Git으로 추적하는 공개 코드와 합성 fixture만 복사한다. 개인 환경 파일, 사진과 실제 profile은 넣지 않고, 실행마다 임시 profile과 자기 컨테이너를 정리한다.
 macOS Chrome의 기존 본문 Delete 명령 대기는 아직 해결하지 않았다. Linux 검사 성공은 macOS Chrome이나 실제 SmartEditor의 성공을 증명하지 않는다.
@@ -479,7 +479,7 @@ macOS Chrome의 기존 본문 Delete 명령 대기는 아직 해결하지 않았
 # cwd: 저장소 root
 bun run --cwd hermes/connectors/naver-blog test
 bun run --cwd hermes/connectors/naver-blog test -- ./tests/editor-focus.chrome.test.ts
-bash scripts/checks/check-connectors.sh
+node scripts/checks/check-connectors.ts
 ```
 
 Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비영 종료 코드로 전달한다. Linux CI는 기존 native Chrome 검사를 계속 실행한다.
@@ -516,7 +516,7 @@ Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비
 
 ### 1. 「내 브라우저」 에서 네이버에 로그인하기
 
-「내 브라우저」 화면에서 브라우저를 켜고 네이버에 로그인한다. 외부 서비스 연결 화면의 「내 브라우저에서 로그인」 링크가 네이버 로그인 화면을 바로 연다.
+「내 브라우저」 화면에서 브라우저를 켜고 네이버에 로그인한다. 외부 서비스 연결 목록 위의 「내 브라우저」 링크로 그 화면에 간다.
 로그인은 사람이 한다. 비밀번호와 인증번호를 대화에 붙이지 않는다. 「로그인 상태 유지」 를 켜야 브라우저를 다시 켜도 로그인이 남을 수 있다.
 
 ### 2. 외부 서비스 연결 화면에 블로그 아이디 넣기
@@ -532,6 +532,8 @@ Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비
 
 플러그인 스킬은 꼭 지킬 규칙과 도구 쓰는 법만 갖는다. 자기 블로그의 말투, 카테고리마다 담을 것, 자주 쓰는 스티커 코드는 자기 Memory 에 남긴다.
 스킬은 글을 쓰거나 고치기 전에 블로그 글쓰기에 관한 Memory 를 찾아 읽게 한다. 공개 저장소에는 두지 않는다.
+
+바뀔 예정: 사용자가 부탁하면 문체 스킬이 내 블로그의 공개 글을 읽어 문체를 정리하고 「블로그 문체」 기억으로 남긴다. 요구와 결정은 [스펙](naver-blog-connector/spec.md) 이 갖는다. 아직 구현하지 않았다.
 
 ### 로그인이 풀렸을 때
 

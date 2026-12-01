@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+// 같은 checkout에서 생성 entry를 비우고 Docker 빌드와 runner 재빌드의 모든 파일을 비교한다.
+// 묶음에는 hermes/connectors 의 플러그인과 커리어 플러그인(connectors/career/plugin)이 함께 들어간다.
+// 커리어 플러그인의 의존성(plugin/, scripts/)은 CI 가 이 스크립트 앞에서 설치한다.
+//
+// 사용법: bun scripts/ci/check-connector-package.ts (CI 의 hermes-connectors job 은 Bun 만 준비한다)
+// 종료 코드는 처음 실패한 명령의 종료 코드다. 실패하면 생성 파일을 원래 상태로 돌린다.
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+class Exit extends Error {
+  readonly code: number;
+  constructor(code: number) {
+    super(`종료 코드 ${code}`);
+    this.code = code;
+  }
+}
+
+// Python을 부르는 기존 커넥터 검사가 다음 Docker context에 캐시를 남기지 않게 한다.
+const ENV = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
+
+/** 저장소 root 에서 명령을 돌리고 실패하면 그 종료 코드로 끝낸다(셸의 set -e). */
+function must(command: string, args: string[], capture = false): string {
+  const result = spawnSync(command, args, { cwd: ROOT, env: ENV, encoding: "utf8", stdio: ["inherit", capture ? "pipe" : "inherit", "inherit"] });
+  if (result.error) {
+    console.error(`${command}: ${result.error.message}`);
+    throw new Exit(127);
+  }
+  if (result.status !== 0) throw new Exit(result.status ?? 1);
+  return (result.stdout ?? "").trim();
+}
+
+// cp -p 처럼 권한과 시각을 지켜 복사한다.
+function copyPreserving(from: string, to: string): void {
+  cpSync(from, to, { preserveTimestamps: true });
+}
+
+function main(): number {
+  const work = mkdtempSync(join(process.env.TMPDIR || tmpdir(), "connector-package."));
+  const image = `fos-connector-package-check:${basename(work).toLowerCase()}`;
+  const connectors: string[] = [];
+  // 생성 파일의 checkout 자리와 묶음 안 자리를 같은 순서로 둔다.
+  const generated: string[] = [];
+  const installed: string[] = [];
+  let container = "";
+  let success = false;
+
+  try {
+    mkdirSync(join(work, "original"));
+    const base = join(ROOT, "hermes/connectors");
+    for (const id of readdirSync(base).sort()) {
+      if (!existsSync(join(base, id, "assistant.json"))) continue;
+      connectors.push(id);
+      generated.push(`hermes/connectors/${id}/dist/${id}-mcp.js`);
+      installed.push(`hermes/connectors/${id}/dist/${id}-mcp.js`);
+    }
+    // 커리어의 묶음 안 자리는 assistant.json 의 id(fos-career)를 따른다.
+    for (const name of ["career-mcp.js", "career-local.js"]) {
+      generated.push(`connectors/career/plugin/dist/${name}`);
+      installed.push(`hermes/connectors/fos-career/dist/${name}`);
+    }
+    generated.forEach((file, index) => {
+      const path = join(ROOT, file);
+      if (existsSync(path)) copyPreserving(path, join(work, "original", String(index)));
+      // 선언한 생성 파일만 지운다. dist 아래의 다른 추적 파일은 그대로 둔다.
+      rmSync(path, { force: true });
+    });
+
+    const sha = must("git", ["rev-parse", "HEAD"], true);
+    // build context 는 저장소 root 이고 복사 범위는 hermes/connectors/Dockerfile.dockerignore 가 정한다.
+    must("docker", ["build", "-f", "hermes/connectors/Dockerfile", "--build-arg", `SOURCE_COMMIT=${sha}`, "-t", image, "."]);
+    container = must("docker", ["create", image], true);
+    must("docker", ["cp", `${container}:/bundle`, join(work, "bundle")]);
+    must("docker", ["rm", container], true);
+    container = "";
+    must("bun", ["run", "hermes/connectors/package.ts", "verify", join(work, "bundle"), sha]);
+    // 묶음 안 MCP 실행 파일만으로 서버가 뜨고 선언한 도구를 내는지 본다.
+    must("bun", ["scripts/ci/check-connector-bundle-servers.ts", join(work, "bundle")]);
+    generated.forEach((file, index) => {
+      mkdirSync(dirname(join(ROOT, file)), { recursive: true });
+      copyPreserving(join(work, "bundle", installed[index]), join(ROOT, file));
+    });
+    // 소스에서 entry를 다시 빌드한 뒤 기존 HTTP 대역과 재현성을 검사한다.
+    must(process.execPath, ["scripts/checks/check-connectors.ts"]);
+    for (const id of connectors) {
+      must("cmp", [join(work, "bundle/hermes/connectors", id, "dist", `${id}-mcp.js`), `hermes/connectors/${id}/dist/${id}-mcp.js`]);
+    }
+    must("bun", ["run", "hermes/connectors/package.ts", "build", join(work, "runner"), sha]);
+    must("bun", ["run", "hermes/connectors/package.ts", "verify", join(work, "runner"), sha]);
+    must("diff", ["-r", join(work, "bundle"), join(work, "runner")]);
+    // 새 checkout의 후속 Hermes 검사가 실행할 entry를 남긴다. 실패 때는 원래 상태로 돌린다.
+    success = true;
+    console.log("Docker와 runner의 전체 묶음, 소스에서 재빌드한 entry의 바이트가 일치했다");
+    return 0;
+  } catch (error) {
+    if (error instanceof Exit) return error.code;
+    throw error;
+  } finally {
+    if (container) spawnSync("docker", ["rm", container], { stdio: "ignore" });
+    spawnSync("docker", ["image", "rm", image], { stdio: "ignore" });
+    generated.forEach((file, index) => {
+      const original = join(work, "original", String(index));
+      if (existsSync(original)) copyPreserving(original, join(ROOT, file));
+      else if (!success) rmSync(join(ROOT, file), { force: true });
+    });
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.main) process.exitCode = main();

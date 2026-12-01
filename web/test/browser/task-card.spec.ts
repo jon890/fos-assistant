@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { progressLine, todoEntry } from "./helpers.ts";
 import type {
   Page,
   Route,
@@ -14,7 +15,7 @@ const HANDOFF = {
   handoffId: "0190f5b4-0000-7000-8000-0000000000cc",
   connectorId: "naver-shopping",
   connectorTitle: "네이버 쇼핑",
-  need: "LOGIN",
+  need: "DEVICE_CHECK",
   tab: "ABCDEF0123456789",
   createdAt: "2026-11-29T00:00:00Z",
 };
@@ -86,9 +87,13 @@ test("맡긴 일은 답 아래 카드 하나로 보이고 「맡긴 일 N건」 
   await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible();
   await expect(page.getByTestId("assistant-message").last()).toBeInViewport();
 
-  const summary = page.getByTestId("todo-summary");
-  await expect(summary).toHaveText("맡긴 일 1건");
-  await summary.click();
+  // 위 막대 한 줄이 진행 중을 세고, 1건이면 누를 때 그 카드로 간다(single-chat-ui REQ6, DECISION25).
+  await expect(progressLine(page)).toHaveText("맡긴 일 1건 진행 중");
+  await expect(page.getByTestId("attention-notice")).toHaveCount(0);
+  await progressLine(page).click();
+  await expect(page.getByTestId("todo-tab-todo")).toHaveCount(0);
+  await expect(inline).toBeInViewport();
+  await todoEntry(page).click();
   const inPanel = page.locator('[data-testid="task-card"][data-in-panel="true"]');
   await expect(inPanel).toHaveCount(1);
   await inPanel.getByRole("button", { name: "이 카드로 가기" }).click();
@@ -96,7 +101,7 @@ test("맡긴 일은 답 아래 카드 하나로 보이고 「맡긴 일 N건」 
   await expect(inline).toBeInViewport();
 });
 
-test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, 다시 열면 위쪽 안내를 눌러 그 카드로 간다", async ({ page }) => {
+test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, 위 막대 한 줄을 눌러 그 카드로 간다", async ({ page }) => {
   const { conversationId, executionId } = await createConversation(page, `로그인 필요한 쇼핑 ${Date.now()}`);
   await routeHandoffs(page, conversationId, [HANDOFF]);
   await routeTasks(page, conversationId, () => [
@@ -108,12 +113,10 @@ test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, �
   await expect(inline.getByTestId("task-card-state")).toHaveText("확인 필요");
   await expect(inline.getByRole("button", { name: "내 브라우저 열기" })).toBeVisible();
   // 카드 안의 넘기기는 따로 세지 않는다. 맡긴 일 하나가 한 건이다(DECISION19).
-  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
-
-  const notice = page.getByTestId("attention-notice");
-  await expect(notice).toHaveText("확인할 일 1건");
-  await notice.click();
-  await expect(notice).toHaveCount(0);
+  await expect(progressLine(page)).toHaveText("확인할 일 1건");
+  // 위쪽 「확인할 일 N건」 안내는 없다(single-chat-ui DECISION45).
+  await expect(page.getByTestId("attention-notice")).toHaveCount(0);
+  await progressLine(page).click();
   await expect(inline).toBeInViewport();
 });
 
@@ -127,7 +130,7 @@ test("끝난 카드는 한 줄로 접혀 수에서 빠지고, 실패한 카드�
   const inline = page.locator('[data-testid="task-card"]:not([data-in-panel])');
   await expect(inline.getByTestId("task-card-state")).toHaveText("끝났어요");
   await expect(inline.getByRole("button", { name: "결과 보기" })).toBeVisible();
-  await expect(page.getByTestId("todo-summary")).toHaveCount(0);
+  await expect(progressLine(page)).toHaveCount(0);
 
   cards = [card(executionId, "FAILED")];
   await page.reload();
@@ -174,8 +177,8 @@ test("맡긴 일에 딸린 승인은 대화 안 카드에 그리고 「맡긴 �
 
   const inline = page.locator('[data-testid="task-card"]:not([data-in-panel])');
   await expect(inline.getByTestId("approval-card")).toHaveCount(1);
-  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
-  await page.getByTestId("todo-summary").click();
+  await expect(progressLine(page)).toHaveText("확인할 일 1건");
+  await todoEntry(page).click();
   const inPanel = page.locator('[data-testid="task-card"][data-in-panel="true"]');
   await expect(inPanel).toContainText("승인을 기다려요");
   // 패널에는 같은 승인 카드를 다시 그리지 않는다.
@@ -213,8 +216,8 @@ test("카드가 달린 답이 대화 안에 보이지 않으면 그 카드의 �
   await page.goto(`/chat/${conversationId}`);
 
   await expect(page.locator('[data-testid="task-card"]:not([data-in-panel])')).toHaveCount(0);
-  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
-  await page.getByTestId("todo-summary").click();
+  await expect(progressLine(page)).toHaveText("확인할 일 1건");
+  await todoEntry(page).click();
   await expect(page.getByTestId("approval-list").getByTestId("approval-card")).toHaveCount(1);
 });
 

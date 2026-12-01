@@ -3,6 +3,19 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
+// Spring Boot Gradle 플러그인이 끌어오는 httpclient5, httpcore5, commons-lang3 를 보안 패치 버전 이상으로 올린다.
+// 빌드 스크립트 classpath 에만 걸리고 애플리케이션 런타임에는 영향이 없다.
+buildscript {
+    dependencies {
+        constraints {
+            classpath(libs.httpclient5)
+            classpath(libs.httpcore5)
+            classpath(libs.httpcore5.h2)
+            classpath(libs.commons.lang3)
+        }
+    }
+}
+
 plugins {
     id("java")
     id("checkstyle")
@@ -56,6 +69,12 @@ dependencies {
     rewrite(platform(libs.openrewrite.recipe.bom))
     rewrite(libs.openrewrite.static.analysis)
     rewrite(libs.openrewrite.migrate.java)
+
+    // Checkstyle 과 OpenRewrite 가 끌어오는 guava 를 보안 패치 버전 이상으로 올린다.
+    constraints {
+        checkstyle(libs.guava)
+        rewrite(libs.guava)
+    }
 }
 
 // 버전 원본을 테스트 classpath에 싣는다. Java에 별도 버전 상수를 두지 않는다.
@@ -176,7 +195,7 @@ tasks.register<Test>("memoryEmbeddingEval") {
 /**
  * 마이그레이션과 저장소 쿼리를 실제 MySQL 에서 검사한다. H2 는 정렬 규칙이 다른 칸의 비교 같은 MySQL 고유의 실패를 내지 않는다.
  * 태스크 이름은 마이그레이션만 말하지만 mysql 태그가 붙은 검사를 모두 돌린다.
- * 서버 접속 값을 환경 변수로 받으므로 직접 부르지 않고 scripts/checks/check-mysql-migration.sh 로 돌린다.
+ * 서버 접속 값을 환경 변수로 받으므로 직접 부르지 않고 scripts/checks/check-mysql-migration.ts 로 돌린다.
  */
 tasks.register<Test>("mysqlMigrationTest") {
     group = "verification"
@@ -217,7 +236,7 @@ tasks.withType<Checkstyle>().configureEach {
 
 /**
  * 구조 규칙, 코드 규칙, 포맷을 한 번에 검사한다. 파일을 바꾸지 않는다.
- * scripts/checks/quality.sh 가 이 태스크와 web 검사를 함께 돌린다.
+ * scripts/checks/quality.ts 가 이 태스크와 web 검사를 함께 돌린다.
  */
 tasks.register("qualityCheck") {
     group = "verification"

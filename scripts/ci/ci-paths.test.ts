@@ -15,7 +15,7 @@ test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", (
     "docs/features/chat/spec.md", "docs/features/chat/design.md", "docs/features/chat/tasks/plan1/phase-01.md", "docs/features/chat/tasks/plan1/index.json", ".claude/skills/other/SKILL.md",
     "AGENTS.md", "README.ko.md", "backend/docs/data-schema.md", "backend/AGENTS.md", "web/docs/code-architecture.md",
     "web/AGENTS.md", ".github/workflows/code-review-prompt.txt", ".github/workflows/pr-size.yml", "scripts/pr/pr-size.mjs",
-    "scripts/dev/check-local.sh", "test/repo/doc-files.test.ts",
+    "scripts/dev/check-local.ts", "test/repo/doc-files.test.ts",
   ];
   assert.deepEqual(running(docs), []);
 });
@@ -31,6 +31,12 @@ test("운영 평가의 단위 테스트는 폴더 깊이와 상관없이 무거�
   );
   assert.deepEqual(running(["test/model-eval/blog/run.ts"]), JOBS);
   assert.deepEqual(running(["test/model-eval/control-plane.ts"]), JOBS);
+});
+
+test("main 에서만 도는 이미지 게시 workflow 와 묶음 조립은 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(running([".github/workflows/publish-images.yml", "scripts/ci/release-bundle.ts", "scripts/ci/release-bundle.Dockerfile"]), []);
+  // 묶음에 들어가는 대시보드 plugin 묶음 빌더는 여전히 hermes 검사의 입력이다.
+  assert.ok(running(["hermes/bundle.sh"]).includes("hermes"));
 });
 
 test("플러그인 README 는 존재 여부를 확인하는 hermes 검사만 돌린다", () => {
@@ -80,13 +86,14 @@ test("모듈 안의 설정과 의존 목록도 모듈 코드로 본다", () => {
 });
 
 test("job 이 부르는 스크립트는 그 job 을 돌린다", () => {
-  assert.deepEqual(jobsFor("scripts/checks/check-mysql-migration.sh"), ["backend"]);
-  assert.deepEqual(jobsFor("scripts/ci/check-connector-package.sh"), ["hermes"]);
+  assert.deepEqual(jobsFor("scripts/checks/check-mysql-migration.ts"), ["backend"]);
+  assert.deepEqual(jobsFor("scripts/ci/check-connector-package.ts"), ["hermes"]);
   assert.deepEqual(jobsFor("scripts/ci/check-connector-bundle-servers.ts"), ["hermes"]);
-  assert.deepEqual(jobsFor("scripts/checks/quality.sh"), ["quality"]);
+  assert.deepEqual(jobsFor("scripts/checks/quality.ts"), ["quality"]);
   assert.deepEqual(jobsFor("scripts/ci/browser-ci.mjs"), ["browser"]);
   assert.deepEqual(jobsFor("scripts/ci/e2e-ci.mjs"), ["e2e"]);
   assert.deepEqual(jobsFor("scripts/checks/new-check.sh"), JOBS);
+  assert.deepEqual(jobsFor("scripts/checks/new-check.ts"), JOBS);
 });
 
 test("판정 규칙과 workflow 를 바꾸거나 규칙에 없는 파일이면 모두 돌린다", () => {
@@ -403,10 +410,10 @@ test("필수 검사 이름 hermes 는 나눈 두 job 이 모두 있어야 하고
     const index = python.indexOf(step);
     assert.ok(index >= 0 && index < unittest, `${step} 가 unittest 앞에 없다`);
   }
-  assert.match(python, /check-hermes-contract\.sh/);
-  assert.doesNotMatch(python, /check-connector-package\.sh/);
+  assert.match(python, /check-hermes-contract\.ts/);
+  assert.doesNotMatch(python, /check-connector-package\.ts/);
   const connectors = jobs.get("hermes-connectors") ?? assert.fail("hermes-connectors job 이 없다");
-  assert.match(connectors, /check-connector-package\.sh/);
+  assert.match(connectors, /check-connector-package\.ts/);
   assert.doesNotMatch(connectors, /run-hermes-python-tests|python -m unittest/);
 });
 
@@ -431,12 +438,12 @@ test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 �
   const changes = workflowJobs().get("changes")!;
   assert.match(changes, /^ {4}name: public-safe$/m);
   assert.match(changes, /run: node scripts\/ci\/ci-paths.mjs changes/);
-  assert.match(changes, /PUBLIC_REPO_DENYLIST.*scripts\/checks\/check-public-safe\.sh/);
+  assert.match(changes, /PUBLIC_REPO_DENYLIST.*scripts\/checks\/check-public-safe\.ts/);
   assert.equal(changes.match(/uses: actions\/checkout@/g)?.length, 1);
   const publicSafe = changes.split("      - name: 공개 정보 검사\n")[1];
   assert.doesNotMatch(publicSafe, /^ {8}(if|continue-on-error):/m);
   assert.match(publicSafe, /DENYLIST_PATTERNS: \$\{\{ secrets.PUBLIC_REPO_DENYLIST \}\}/);
-  assert.match(publicSafe, /scripts\/checks\/check-public-safe\.sh > "\$work\/check.log" 2>&1/);
+  assert.match(publicSafe, /scripts\/checks\/check-public-safe\.ts > "\$work\/check.log" 2>&1/);
   assert.match(publicSafe, /status=\$\?\n[\s\S]*exit "\$status"/);
 });
 
@@ -505,9 +512,19 @@ test("통합 뒤에도 필수 검사 이름 9개를 한 번씩 유지하고, 전
   for (const name of ["backend", "web", "e2e", "unit", "hermes", "quality", "public-safe", "browser-mobile", "browser-desktop"]) {
     assert.equal(names.filter((candidate) => candidate === name).length, 1, name);
   }
-  // browser-failures 와 e2e-failures 는 성공한 PR 에서는 생략된다. backend 2개, browser 6개, 폭별 판정 2개다.
+  // browser-failures 와 e2e-failures 는 성공한 PR 에서, bun-audit 은 모든 PR 에서 생략된다. backend 2개, browser 6개, 폭별 판정 2개다.
   // hermes-tests 를 hermes-connectors 와 hermes-python 으로 나누어 전에는 19개였다.
-  assert.equal(jobs.size - 2 + (2 - 1) + (6 - 1) + (2 - 1), 20);
+  assert.equal(jobs.size - 3 + (2 - 1) + (6 - 1) + (2 - 1), 20);
+});
+
+test("bun-audit 은 정기 실행과 수동 실행에서만 돌고, bun.lock 이 있는 패키지마다 high 이상을 실패로 본다", () => {
+  const audit = workflowJobs().get("bun-audit") ?? assert.fail("bun-audit job 이 없다");
+  // PR CI 를 느리게 하지 않는다. needs 없이 이벤트 조건만 둔다.
+  assert.match(audit, /^ {4}if: github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\n/m);
+  assert.doesNotMatch(audit, /needs:/);
+  assert.match(audit, /bun-version-file: \.tool-versions/);
+  assert.match(audit, /git ls-files '\*bun\.lock'/);
+  assert.match(audit, /bun audit --audit-level=high/);
 });
 
 test("job 이 부르는 스크립트는 그 job 을 돌리는 규칙에 있다", () => {

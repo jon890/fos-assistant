@@ -7,6 +7,7 @@ import com.bifos.assistant.connector.connection.application.dto.AgentConnectionV
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionsView;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
+import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorFieldSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOAuthSummary;
@@ -101,7 +102,6 @@ public final class ConnectionDtos {
      *
      * @param icon 검증을 통과한 아이콘의 data URL. 없거나 틀렸으면 null
      * @param link 검증을 통과한 {@code https://} 링크. 없거나 틀렸으면 null
-     * @param ownerBrowserLoginUrl 사용자 브라우저에서 먼저 로그인할 {@code https://} 주소. 선언하지 않았으면 null
      * @param standardPlugin {@code assistant.json} 이 없는 표준 플러그인인가. 화면이 「모든 도구를 쓸 때마다 확인」 안내를 보인다
      * @param singleBinding 연결 하나를 에이전트 하나에만 붙이는가. 전문 에이전트 만들기 화면이 떼기 칸을 켠 채 잠근다
      */
@@ -116,7 +116,6 @@ public final class ConnectionDtos {
         String myStatus,
         boolean available,
         List<BoundAgentView> bindings,
-        String ownerBrowserLoginUrl,
         String readmeUrl,
         String linkKind,
         boolean standardPlugin,
@@ -135,7 +134,6 @@ public final class ConnectionDtos {
                 value.myStatus().name(),
                 value.available(),
                 value.bindings().stream().map(BoundAgentView::from).toList(),
-                value.ownerBrowserLoginUrl(),
                 value.appearance().readmeUrl(),
                 value.appearance().linkKind(),
                 value.standardPlugin(),
@@ -168,8 +166,15 @@ public final class ConnectionDtos {
         Integer listedTools,
         Integer readOnlyTools,
         AuthView auth,
-        OAuthRevokeView oauthRevoke) {
+        OAuthRevokeView oauthRevoke,
+        AutoSpecialistView autoSpecialist) {
         static ConnectionView from(ConnectionSnapshot value) {
+            return from(value, null);
+        }
+
+
+        /** 등록과 「연결 다시 확인」 의 응답이다. 연결 뒤 전문 에이전트를 저절로 붙인 결과를 함께 준다. */
+        static ConnectionView from(ConnectionSnapshot value, AutoSpecialistResult auto) {
             return new ConnectionView(
                 value.connectorId(),
                 value.status().name(),
@@ -182,7 +187,19 @@ public final class ConnectionDtos {
                 value.readOnlyTools(),
                 new AuthView(
                     value.auth().usesOAuth() ? "oauth" : "manual", value.auth().provider(), value.auth().reconnectRequired()),
-                OAuthRevokeView.from(value.oauthRevoke()));
+                OAuthRevokeView.from(value.oauthRevoke()),
+                AutoSpecialistView.from(auto));
+        }
+    }
+
+    /**
+     * 연결 뒤 전문 에이전트를 저절로 붙인 결과다. {@code status} 는 {@code ATTACHED}, {@code SKIPPED}, {@code FAILED} 다. 등록과 확인 응답에만 있고
+     * 그 밖의 연결 응답에서는 null 이다.
+     */
+    public record AutoSpecialistView(String status, String agentCode, String agentName, String reason) {
+        static AutoSpecialistView from(AutoSpecialistResult value) {
+            return value == null ? null
+                : new AutoSpecialistView(value.status().name(), value.agentCode(), value.agentName(), value.reason());
         }
     }
 

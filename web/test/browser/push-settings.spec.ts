@@ -325,7 +325,7 @@ test.describe("로그아웃", () => {
     const calls = await routePush(page, { devices: [mine] });
     await page.goto("/new");
     await openAccountMenu(page, testInfo);
-    await page.getByRole("menuitem", { name: "로그아웃" }).click();
+    await page.getByRole("button", { name: "로그아웃" }).click();
     await expect(page).toHaveURL(/\/signin$/);
     expect(calls.deletes).toEqual([{ endpoint: ENDPOINT }]);
     // 같은 탭의 sessionStorage 에 대역 구독 상태가 남는다. 구독을 끊었으면 키가 비어 있다.
@@ -343,7 +343,7 @@ test.describe("로그아웃", () => {
     await page.goto("/new");
     await openAccountMenu(page, testInfo);
     const started = Date.now();
-    await page.getByRole("menuitem", { name: "로그아웃" }).click();
+    await page.getByRole("button", { name: "로그아웃" }).click();
     await expect(page).toHaveURL(/\/signin$/, { timeout: 10_000 });
     expect(reached).toBe(true);
     expect(Date.now() - started).toBeGreaterThanOrEqual(1_900);

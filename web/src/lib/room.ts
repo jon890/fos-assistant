@@ -1,6 +1,3 @@
-/** 새 대화 화면의 주소다. `/` 는 기본 비서와 이어지는 대화방을 연다(docs/features/agent-team.md 의 「대화방」). */
-export const NEW_CONVERSATION_PATH = "/new";
-
 /**
  * 대화방이 날이 바뀐 첫 메시지에서 앞 맥락을 요약했을 때 남기는 알림 줄의 첫 줄이다.
  *

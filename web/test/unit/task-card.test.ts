@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  attentionNoticeText,
   originalRequest,
   safeTaskCards,
   safeTaskStop,
@@ -84,12 +83,11 @@ test("진행 중과 확인 필요만 「맡긴 일 N건」 에 세고 끝난 카
     assert.equal(taskActive({ ...CARD, state } as never), false);
 });
 
-test("상태 글과 위쪽 안내는 정해 둔 문구다", () => {
+test("상태 글은 정해 둔 문구다", () => {
   assert.equal(taskStateText("NEEDS_ACTION"), "확인 필요");
   assert.equal(taskStateText("SUCCEEDED"), "끝났어요");
   assert.equal(taskStateText("FAILED"), "실패했어요");
   assert.equal(taskStateText("STOPPED"), "그만뒀어요");
-  assert.equal(attentionNoticeText(1), "확인할 일 1건");
 });
 
 test("「다시 맡기기」 는 카드가 달린 답 바로 앞의 사람 메시지를 쓴다", () => {

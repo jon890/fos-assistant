@@ -121,28 +121,37 @@ export async function filledTierProvider(page: Page, tier: string): Promise<stri
 }
 
 /**
- * 입력창 위 「할 일 N건」 줄을 눌러 옆 패널의 「할 일」 탭을 연다. 승인 카드와 넘기기 카드는 그 탭에만 있다.
+ * 위 막대(휴대폰)나 대화 머리 줄(넓은 화면) 오른쪽 끝의 「할 일」 단추다. 두 자리에 함께 그리고 CSS 가 한쪽을 숨기므로 보이는 것만 고른다.
+ */
+export function todoEntry(page: Page): Locator {
+  return page.getByTestId("todo-entry").filter({ visible: true });
+}
+
+/** 이름 아래의 맡긴 일 한 줄이다(docs/features/single-chat-ui/spec.md 의 REQ6). 보이는 것만 고른다 */
+export function progressLine(page: Page): Locator {
+  return page.getByTestId("task-progress").filter({ visible: true });
+}
+
+/**
+ * 「할 일」 단추를 눌러 옆 패널의 「맡긴 일」 탭을 연다. 승인 카드와 넘기기 카드는 그 탭에만 있다.
  * 이미 열려 있으면 그대로 둔다(새 승인이 저절로 연 경우).
  */
 export async function openTodo(page: Page) {
   const tab = page.getByTestId("todo-tab-todo");
-  await expect(page.getByTestId("todo-summary").or(tab).first()).toBeVisible();
-  if (!(await tab.isVisible())) await page.getByTestId("todo-summary").click();
+  await expect(todoEntry(page).or(tab).first()).toBeVisible();
+  if (!(await tab.isVisible())) await todoEntry(page).click();
   await expect(tab).toBeVisible();
 }
 
 /**
- * 사이드바 맨 아래의 이름 메뉴를 연다. 좁은 폭이면 서랍을 먼저 연다.
- *
- * <p>설정, 관리자 화면, 화면 밝기, 로그아웃이 이 메뉴에 있다(docs/features/app-shell/spec.md 의 REQ3).
+ * 설정의 「계정」 묶음을 연다. 화면 밝기, 관리자 화면, 로그아웃이 이 묶음에 있다(docs/features/single-chat-ui/spec.md 의 REQ4).
+ * 휴대폰은 묶음 목록이 `/settings` 에서만 보인다.
  */
-export async function openAccountMenu(page: Page, testInfo: TestInfo) {
-  const trigger = page.getByRole("button", { name: "계정 메뉴" });
-  if (testInfo.project.name === "mobile" && !(await trigger.isVisible())) {
-    await page.getByRole("button", { name: "사이드바 열기" }).click();
-  }
-  await trigger.click();
-  await expect(page.getByRole("menu")).toBeVisible();
+export async function openAccountMenu(page: Page, _testInfo?: TestInfo): Promise<Locator> {
+  await page.goto("/settings");
+  const group = page.getByRole("group", { name: "계정" });
+  await expect(group).toBeVisible();
+  return group;
 }
 
 /** 기본 비서 목록을 읽고 새 대화에 글을 쓸 수 있을 때까지 기다린다. */
@@ -192,6 +201,15 @@ export async function clearPrimary(email: string) {
  * test-support 의 대화 만들기가 잠시 바꾼 기본 비서와 에이전트 주인을 되돌린다. 공통 fixture 가 검사마다 부른다.
  * 바꾼 것이 없으면 그대로다.
  */
+/**
+ * 그 사용자의 기본 대화를 지운 것으로 적는다. 브라우저 검사는 사용자 하나를 함께 쓰고 대화는 기본 대화 하나라
+ * (docs/features/single-chat-ui/spec.md 의 REQ1), 공통 fixture 가 검사마다 불러 앞 검사의 대화가 섞이지 않게 한다.
+ */
+export async function resetRoom(email = TEST_EMAIL) {
+  const response = await testSupport(email, "DELETE", "chat/room");
+  expect(response.status, "기본 대화를 비우지 못했다").toBe(204);
+}
+
 export async function restorePrimaries() {
   const response = await testSupport(
     TEST_EMAIL,
@@ -253,6 +271,25 @@ export async function seedConversation(
 }
 
 /**
+ * 그 에이전트와의 보관함 대화(기본 대화가 아닌 대화)를 그 제목으로 만들고 공개 식별자를 돌려준다. 사람이 보낼 수 있는 대화는 기본 대화
+ * 하나라(docs/features/single-chat-ui/spec.md 의 REQ2) 화면에서 보관함 대화를 만들 길이 없다.
+ */
+export async function seedArchived(
+  title: string,
+  { agentCode = "browser", check = false, email = TEST_EMAIL } = {},
+): Promise<string> {
+  const response = await testSupport(email, "POST", "chat/archived", { agentCode, title, check });
+  expect(response.status, `보관함 대화를 만들지 못했다: ${await response.clone().text()}`).toBe(200);
+  return ((await response.json()) as { conversationId: string }).conversationId;
+}
+
+/** 그 대화를 보관함 대화(보통 대화)로 바꾼다. 기본 대화에서 묻고 답한 뒤 지난 대화로 만드는 검사가 쓴다. */
+export async function archiveConversation(conversationId: string, email = TEST_EMAIL) {
+  const response = await testSupport(email, "POST", `chat/conversations/${conversationId}/archive`);
+  expect(response.status, "대화를 보관함으로 옮기지 못했다").toBe(204);
+}
+
+/**
  * 관리자 메뉴를 찾는다. 휴대폰 프로젝트에서는 메뉴가 서랍 안에 있어 머리의 단추로 먼저 연다.
  *
  * <p>넓은 화면은 메뉴가 늘 보인다. 서랍이 닫힌 휴대폰에서는 접근성 트리에 메뉴가 없다.
@@ -264,4 +301,34 @@ export async function openAdminMenu(page: Page, testInfo: TestInfo): Promise<Loc
   const menu = page.getByRole("navigation", { name: "관리자 메뉴" });
   await expect(menu).toBeVisible();
   return menu;
+}
+
+/**
+ * 대화 단위 SSE 를 붙잡아 두고, `bump` 를 부르면 기다리던 연결에 승인 사건 하나를 보내 카드 목록을 다시 읽게 한다.
+ * 넘기기를 적거나 닫을 때 Control Plane 이 보내는 사건과 같다. 응답이 끝나면 화면이 몇 초 뒤 다시 잇는다.
+ */
+export async function routeHandoffEvents(page: Page, conversationId: string) {
+  const waiting: (() => void)[] = [];
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/events`,
+    async (route: Route) => {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      await route.fulfill({
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache",
+        },
+        body: `data: ${JSON.stringify({ type: "approval", conversationId, detail: "handoff" })}\n\n`,
+      });
+    },
+  );
+  return {
+    bump: async () => {
+      await expect
+        .poll(() => waiting.length, { timeout: 15_000 })
+        .toBeGreaterThan(0);
+      waiting.shift()!();
+    },
+  };
 }

@@ -81,15 +81,20 @@ public class ConnectorActionDetails {
 
 
     /**
-     * 그 대화의 승인 줄이다. 답을 기다리는 줄 전부와 끝난 줄 가운데 최근 20개를 만든 순으로 준다.
+     * 그 대화의 승인 줄이다. 답을 기다리는 줄 전부와 아직 확인하지 않은 결과를 모르는 줄 전부, 끝난 줄 가운데 최근 20개를 만든 순으로 준다. 확인하지 않은
+     * {@code UNKNOWN} 은 기다림으로 세므로 20개 밖으로 밀려도 카드를 그려 확인할 수 있게 한다.
      *
      * @param conversationId 주인인 것을 이미 확인한 대화의 번호
      */
     public List<ConnectorActionView> listForConversation(CurrentUser user, Long conversationId) {
         List<ConnectorAction> found = new ArrayList<>(actions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(
             conversationId, user.id(), ActionStatus.PENDING));
-        found.addAll(actions.findTop20ByConversationIdAndUserIdAndStatusNotOrderByIdDesc(
-            conversationId, user.id(), ActionStatus.PENDING));
+        found.addAll(actions.findByConversationIdAndUserIdAndStatusAndAcknowledgedAtIsNullOrderByIdAsc(
+            conversationId, user.id(), ActionStatus.UNKNOWN));
+        Set<Long> waiting = found.stream().map(ConnectorAction::id).collect(Collectors.toSet());
+        actions.findTop20ByConversationIdAndUserIdAndStatusNotOrderByIdDesc(conversationId, user.id(), ActionStatus.PENDING).stream()
+            .filter(action -> !waiting.contains(action.id()))
+            .forEach(found::add);
         found.sort(Comparator.comparing(ConnectorAction::id));
         Map<String, Optional<ConnectorManifest>> manifests = new HashMap<>();
         return found.stream()
