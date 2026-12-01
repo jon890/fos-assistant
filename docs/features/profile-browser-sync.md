@@ -18,4 +18,4 @@ covers: `connectors/career/plugin/src/wanted/`, `connectors/career/plugin/src/br
 ## LinkedIn
 
 아직 반영하지 않는다. `career-connector` 는 `linkedin.md` 원고만 고치고 사이트는 사용자가 직접 고친다고 알린다.
-바뀔 예정: 헤드라인, 소개, 프로젝트를 커리어 플러그인 도구 없이 범용 「내 브라우저」 조작과 `career-connector` 스킬 지침으로 반영한다. 승인은 편집 화면마다 받고, 범용 조작에 문단 나눔과 고르기 칸 고르기를 먼저 더한다. 결정은 [스펙](profile-browser-sync/spec.md) 이 갖고, 남은 사용자 결정은 그 「열린 질문」 에 있다. 아직 구현하지 않았다.
+바뀔 예정: 헤드라인, 소개, 프로젝트를 커리어 플러그인 도구 없이 범용 「내 브라우저」 조작과 `career-connector` 스킬 지침으로 반영한다. 승인은 편집 화면마다 받고, 범용 조작에 문단 나눔과 고르기 칸 고르기, 카드를 승인하면 비서가 저절로 이어 가기를 먼저 더한다. 결정은 [스펙](profile-browser-sync/spec.md) 이 갖는다. 아직 구현하지 않았다.

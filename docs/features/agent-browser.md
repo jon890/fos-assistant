@@ -14,6 +14,8 @@ covers: `docs/features/agent-browser/spec.md`, `backend/src/main/java/com/bifos/
 
 ## 도구
 
+바뀔 예정: 사람이 연 대화의 흐름에서 띄운 탭 열기, 탭 닫기, 화면 조작 카드를 승인하면 알림 줄과 함께 자동 turn 이 열려 에이전트가 결과를 받아 이어 간다. 먼저 살펴보기, 매일 깨우기, 예약 작업이 띄운 카드는 지금처럼 알림 줄만 남는다([원티드·LinkedIn 프로필 반영 스펙](profile-browser-sync/spec.md) REQ26, DECISION44, 사용자 2026-12-01). 아직 구현하지 않았다.
+
 | 도구 | 하는 일 |
 | --- | --- |
 | `browser_tabs` | 요청자 브라우저의 탭 목록(번호, 제목, 주소)이다. 에이전트가 쥔 탭과 넘기기 카드가 지키는 탭은 빠진다. 꺼진 브라우저는 켜지 않고 빈 목록이다 |
