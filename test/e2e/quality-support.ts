@@ -2,7 +2,7 @@
  * 배포 뒤 확인과 묶음 평가 시나리오가 함께 쓰는 준비다.
  *
  * <p>실제 Hermes 는 profile 마다 Control Plane MCP 에 연결해 두고 keepalive 로 `tools/list` 를 되풀이해 부른다. 실행기는 그 요청이 없으면 실패한
- * 문항을 평가 환경 오류로 적는다(docs/features/agent-quality/design.md 의 「평가 환경 오류」). 가짜 Hermes 는 연결을 들고 있지 않으므로, 품질 실패를
+ * 문항을 평가 환경 오류로 적는다(docs/features/admin/agent-quality/design.md 의 「평가 환경 오류」). 가짜 Hermes 는 연결을 들고 있지 않으므로, 품질 실패를
  * 보는 시나리오는 시작 전에 평가 profile 의 토큰으로 `tools/list` 를 한 번 불러 연결이 살아 있는 상태를 만든다.
  */
 import { call, expect, expectStatus, type Context } from "./harness.ts";

@@ -22,7 +22,7 @@ import org.springframework.validation.annotation.Validated;
  *     runTimeout} 보다 훨씬 짧다
  * @param backgroundRunTimeout 맡긴 자식 실행과 예약 작업이 연 turn 처럼 사람이 그 자리에서 기다리지 않는 실행의 한도. 비우면 20분이다.
  * {@code runTimeout} 보다 짧게 주면 {@code runTimeout} 으로 올린다. 어느 실행이 어느 한도를 쓰는지는
- * {@code docs/features/execution.md} 의 「실행 한도」 가 갖는다
+ * {@code docs/features/agent/execution/README.md} 의 「실행 한도」 가 갖는다
  */
 @Validated
 @ConfigurationProperties(prefix = "hermes")

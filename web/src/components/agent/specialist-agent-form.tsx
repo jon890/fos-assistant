@@ -41,7 +41,7 @@ const REFUSED_BEFORE_CREATING = new Set([
 ]);
 
 /**
- * 연결 하나만 맡는 전문 에이전트를 만드는 화면이다(docs/features/agent-team/design.md 의 「PR3 마법사」).
+ * 연결 하나만 맡는 전문 에이전트를 만드는 화면이다(docs/features/agent/agent-team/design.md 의 「PR3 마법사」).
  * 이름, 소개, 아이콘을 미리 채우고, 그 연결이 붙은 다른 에이전트가 있으면 떼기 칸을 켠 채 보인다.
  * 연결을 마친 화면과 에이전트 목록이 같은 부품을 쓴다.
  */

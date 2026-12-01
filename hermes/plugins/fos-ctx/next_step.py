@@ -1,6 +1,6 @@
 """모델에게 돌려주는 실패 글의 끝 줄을 만든다.
 
-실패 글은 「다음 방법: …」 이나 「사용자에게 바로 알린다.」 한 줄로 끝난다(fos-assistant `docs/features/tool-fallback/spec.md` 의 REQ3).
+실패 글은 「다음 방법: …」 이나 「사용자에게 바로 알린다.」 한 줄로 끝난다(fos-assistant `docs/features/agent/tool-fallback/spec.md` 의 REQ3).
 두 끝 줄의 글은 Control Plane 의 `shared/util/ToolFailureText.java` 와 같다. Control Plane 이 보낸 판정 글에는 이미 끝 줄이 있으므로
 fos-ctx 는 덧붙이지 않고, fos-ctx 가 직접 쓰는 글만 이 함수로 만든다.
 """

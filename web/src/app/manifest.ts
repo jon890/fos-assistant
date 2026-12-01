@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { appName } from "@/lib/app-name";
 
 /**
- * 홈 화면에 추가할 때 읽는 웹 앱 설정이다(docs/features/attention/spec.md 의 REQ4). 아이폰은 홈 화면 앱에서만 웹 푸시를 받는다.
+ * 홈 화면에 추가할 때 읽는 웹 앱 설정이다(docs/features/proactive/attention/spec.md 의 REQ4). 아이폰은 홈 화면 앱에서만 웹 푸시를 받는다.
  */
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   // 앱 이름은 실행할 때의 환경에서 읽는다. 빌드할 때 굳지 않게 요청마다 만든다.

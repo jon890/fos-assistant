@@ -3,7 +3,7 @@ package com.bifos.assistant.browser.login.application.dto;
 import java.util.Optional;
 
 /**
- * 저장 판정의 결과다(docs/features/in-chat-login/design.md 의 「PR2 저장」). 카드 응답의 {@code notice} 로 옮긴다.
+ * 저장 판정의 결과다(docs/features/browser/in-chat-login/design.md 의 「PR2 저장」). 카드 응답의 {@code notice} 로 옮긴다.
  */
 public enum SaveOutcome {
     /** 새로 저장했다. */

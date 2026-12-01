@@ -23,7 +23,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /**
- * plugin 이 보낸 도구 기록을 그 실행의 도구 완료 줄에 옮긴다(docs/features/run-trace/design.md).
+ * plugin 이 보낸 도구 기록을 그 실행의 도구 완료 줄에 옮긴다(docs/features/agent/run-trace/design.md).
  *
  * <p>실행은 {@link EventToolGuard} 와 같은 순서로 푼다. 등록된 하위 에이전트 session 이면 그 origin 실행이고, 아니면 서명한 루트
  * session 으로 도구가 시작한 시각에 돌던 그 profile 의 실행이 하나일 때 그 실행이다. 도는 실행만 찾지 않는 것은 실행이 끝난 직후
@@ -35,7 +35,7 @@ import org.springframework.stereotype.Service;
  * 원문은 로그에도 남기지 않는다(스펙 run-trace REQ6).
  *
  * <p>호출 번호가 있는 기록은 실행을 찾기 전에 {@link PluginCallEnded} 사건으로도 낸다. 하위 에이전트 session 의 기록도 낸다. 화면 넘기기가
- * 그 플러그인의 다음 호출이 끝났는지 본다(docs/features/mobile-default-chat/design.md 「플러그인 성공으로 닫기」).
+ * 그 플러그인의 다음 호출이 끝났는지 본다(docs/features/chat/mobile-default-chat/design.md 「플러그인 성공으로 닫기」).
  */
 @Service
 @Slf4j

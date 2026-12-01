@@ -19,7 +19,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 평가 문항의 규칙 판정이다. 네트워크를 쓰지 않는 순수 함수만 둔다(docs/features/agent-quality/design.md 의 「판정」).
+ * 평가 문항의 규칙 판정이다. 네트워크를 쓰지 않는 순수 함수만 둔다(docs/features/admin/agent-quality/design.md 의 「판정」).
  *
  * <p>지운 옛 서비스 개념 평가({@code test/model-eval/concepts/score.ts}, git 이력)와 같은 입력에 같은 결과를 낸다. 실패 까닭은 고정 코드와 대상 이름만 담고
  * 답 본문은 담지 않는다.

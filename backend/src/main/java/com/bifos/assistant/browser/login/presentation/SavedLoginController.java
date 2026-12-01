@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 「내 브라우저」 의 「저장한 로그인」 경로다. 계약은 docs/features/in-chat-login/design.md 의 「PR2 목록 API」 가 갖는다.
+ * 「내 브라우저」 의 「저장한 로그인」 경로다. 계약은 docs/features/browser/in-chat-login/design.md 의 「PR2 목록 API」 가 갖는다.
  *
  * <p>요청자는 웹 토큰의 사용자이고 주소의 사이트는 그 사용자의 줄에서만 찾는다. 남의 사이트는 없는 것과 같은 404 다. 기능이 꺼져도 목록,
  * 스위치, 지우기는 된다(스펙 DECISION24). 바꾼 뒤에는 새 목록을 돌려준다.

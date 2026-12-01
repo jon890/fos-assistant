@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 사용자마다 하나인 아침 브리핑 일정({@code task.kind = BRIEFING})을 만들고 바꾼다(ADR-20261130 / morning-briefing).
  *
- * <p>규칙은 {@code docs/features/proactive.md} 의 「아침 브리핑」 이 갖는다. 줄이 없는 사용자에게만 켜짐 07:00(Asia/Seoul) 줄을 만든다.
+ * <p>규칙은 {@code docs/features/proactive/proactive/README.md} 의 「아침 브리핑」 이 갖는다. 줄이 없는 사용자에게만 켜짐 07:00(Asia/Seoul) 줄을 만든다.
  * 끈 사용자({@code PAUSED})는 다시 켜지 않는다. 첫 로그인과 Control Plane 기동 직후가 줄을 만드는 때다. SQL 로 채우지 않아 다음 예정
  * 시각 계산과 기본 비서 찾기가 이 클래스 한 곳에 있다. 사용자마다 하나는 생성 열의 유일 색인이 지킨다.
  */

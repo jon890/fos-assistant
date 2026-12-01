@@ -14,5 +14,5 @@ orchestration은 ChatService에 의존하지 않는다.
 
 ## 이 저장소의 사례
 
-[chat.md](../../docs/features/chat.md)에서 확인한다.
+[chat.md](../features/chat/chat/README.md)에서 확인한다.
 중지 흐름은 실행 제어와 대화 기록의 책임을 분리한다.

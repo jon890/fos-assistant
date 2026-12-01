@@ -14,7 +14,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 플러그인이 필요 없는 사용 사례와 그 품질 묶음({@code single-chat-ui})이 어긋나지 않는지 본다(docs/features/single-chat-ui/design.md 의
+ * 플러그인이 필요 없는 사용 사례와 그 품질 묶음({@code single-chat-ui})이 어긋나지 않는지 본다(docs/features/chat/single-chat-ui/design.md 의
  * 「검증 전략」). 사례 글이 바뀌면 문항도 바뀌어야 한다. 묶음 파일의 형식은 {@code EvalBundlesTest} 가 본다.
  */
 class GeneralUseCasesBundleTest {

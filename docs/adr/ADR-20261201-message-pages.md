@@ -4,7 +4,7 @@
 - Date: 2026-12-01
 - **decision-type**: `architecture`
 - **areas**: `data, security`
-- **현재 규칙의 원본**: [대화 기록 나눠 불러오기 설계](../features/chat-paging/design.md) 의 「인터페이스와 데이터」, 스펙 [`chat-paging/spec.md`](../features/chat-paging/spec.md)
+- **현재 규칙의 원본**: [대화 기록 나눠 불러오기 설계](../features/chat/chat-paging/design.md) 의 「인터페이스와 데이터」, 스펙 [`chat-paging/spec.md`](../features/chat/chat-paging/spec.md)
 
 ### 결정
 

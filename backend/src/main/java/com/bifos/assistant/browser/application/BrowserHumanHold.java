@@ -23,7 +23,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 사람이 「직접 할게요」 로 브라우저를 쥐고 「돌려주기」 로 놓는 잠금이다. 규칙은 {@code docs/features/browser-cowork/design.md} 의 「PR3
+ * 사람이 「직접 할게요」 로 브라우저를 쥐고 「돌려주기」 로 놓는 잠금이다. 규칙은 {@code docs/features/browser/browser-cowork/design.md} 의 「PR3
  * 사람 잠금」 과 ADR-20261116 / browser-lock 이 갖는다.
  *
  * <p>잠금은 {@code user_browser.human_held_at} 이고 조건부 갱신으로만 쓴다. 쥔 동안 중계가 에이전트를 거절하도록 열린 중계 연결을

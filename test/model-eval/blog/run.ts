@@ -1,5 +1,5 @@
 // 블로그 사진 평가의 명령이다. `send` 는 시나리오대로 대화를 만들고 메시지를 보낸다.
-// `score` 는 결과와 backend 로그를 읽어 판정하고 보고서를 쓴다. 계약은 docs/features/naver-blog-connector.md 의 「블로그 사진 평가」 가 갖는다.
+// `score` 는 결과와 backend 로그를 읽어 판정하고 보고서를 쓴다. 계약은 docs/features/connectors/naver-blog-connector/README.md 의 「블로그 사진 평가」 가 갖는다.
 // 토큰과 기본 주소는 표준 출력과 보고서에 쓰지 않는다. 대화 공개 식별자와 실행 번호만 쓴다.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";

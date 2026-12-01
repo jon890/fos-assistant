@@ -19,7 +19,7 @@ key 값과 권한 원문을 DB나 로그에 남기지 않는다.
 누락·추가·중복 키와 타입 오류를 원래 JSON 소비 함수에서 거절한다.
 summary와 실행 args를 대조하고 모든 정규화 전후 값을 보존한다.
 언어별 해시와 정상·거절 입력은 공통 vector로 맞춘다.
-정확한 JSON 계약은 [커넥터 도구 정책과 승인](../features/connector-policy.md)의 「금융 실행 내용의 저장과 검증」이,
+정확한 JSON 계약은 [커넥터 도구 정책과 승인](../features/connectors/connector-policy/README.md)의 「금융 실행 내용의 저장과 검증」이,
 표와 컬럼은 [저장 모델](../../backend/docs/data-schema.md)의 「connector_action_execution」이 갖는다.
 
 ### 맥락과 대안

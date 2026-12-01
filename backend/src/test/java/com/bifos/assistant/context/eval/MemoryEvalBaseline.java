@@ -14,7 +14,7 @@ import java.util.Locale;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 합성 측정의 악화 금지 게이트가 견주는 기준 값이다. 절차는 {@code docs/features/memory.md} 의 「기준 파일」 이 갖는다.
+ * 합성 측정의 악화 금지 게이트가 견주는 기준 값이다. 절차는 {@code docs/features/memory/memory/README.md} 의 「기준 파일」 이 갖는다.
  *
  * <p>기준은 운영 기본값 모드의 전체 recall@5 와 오기억 노출률 둘이다. 사례 묶음의 버전과 묶여 있어, 사례가 바뀌면 다시 만든다.
  *

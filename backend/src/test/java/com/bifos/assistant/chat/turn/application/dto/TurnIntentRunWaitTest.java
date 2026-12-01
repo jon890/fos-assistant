@@ -7,7 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** turn 의 실행이 끝나기를 어느 한도로 기다리는지 의도별로 본다(docs/features/execution.md 의 「실행 한도」). */
+/** turn 의 실행이 끝나기를 어느 한도로 기다리는지 의도별로 본다(docs/features/agent/execution/README.md 의 「실행 한도」). */
 class TurnIntentRunWaitTest {
 
     @Test

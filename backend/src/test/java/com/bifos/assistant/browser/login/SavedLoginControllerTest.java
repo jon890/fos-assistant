@@ -44,7 +44,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 「저장한 로그인」 경로가 HTTP 경계에서 돌려주는 모양과 주인 확인을 본다. 계약은 docs/features/in-chat-login/design.md 의
+ * 「저장한 로그인」 경로가 HTTP 경계에서 돌려주는 모양과 주인 확인을 본다. 계약은 docs/features/browser/in-chat-login/design.md 의
  * 「PR2 목록 API」 다. 요청자는 인증 필터가 채우는 것과 같은 보안 문맥으로 넣고, 서비스는 실제 DB 와 데이터 key 로 돈다.
  */
 @BackendIntegrationTest

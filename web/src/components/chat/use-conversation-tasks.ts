@@ -25,7 +25,7 @@ type Loaded = {
 };
 
 /**
- * 대화의 맡긴 일 카드를 읽는다. 상태 모델은 `docs/features/mobile-default-chat/design.md` 의 「맡긴 일 카드의 상태 모델」 이 갖는다.
+ * 대화의 맡긴 일 카드를 읽는다. 상태 모델은 `docs/features/chat/mobile-default-chat/design.md` 의 「맡긴 일 카드의 상태 모델」 이 갖는다.
  *
  * <p>`refreshKey` 가 바뀌면 다시 읽는다. 승인과 넘기기 사건, 맡긴 줄의 상태, 답이 끝난 것이 올린다. 맡김이 30초를 넘기는 순간에는
  * 사건이 없으므로 응답의 `recheckAt` 에 한 번 더 읽는다. 화면이 앞으로 돌아오면(`visibilitychange`) 다시 읽는다.
