@@ -1,0 +1,65 @@
+{
+  "name": "category-tiers",
+  "description": "관리자 「모델」 화면의 범주 단계표와 provider 선언 읽기(Claude 구독 PR1)",
+  "pr_scope": "provider 선언 파일과 대시보드 plugin 의 선언 조회 경로, 모델 설정 JSON v2 와 v1 읽기와 되돌려 쓰기, 관리자 「모델」 화면의 공용 범주 이름과 개인 구독 범주 켜기와 단계표, 공용 목록에서 개인 구독 provider 빼기와 공용 단계 안내를 완성한다.",
+  "deferred": [
+    {
+      "what": "PR2: 범주 컬럼 둘, 범주 판정 클래스, 단계 목록 응답과 고르기 경로의 범주, 실행 해석, 위임, 입력창 범주 고르기",
+      "why": "설계 「PR 나눔」 이 PR2 로 정했다. PR1 만으로는 범주가 공용 하나라 사용자 화면이 바뀌지 않는다",
+      "after": "이 PR(category-tiers) 머지"
+    },
+    {
+      "what": "PR3 부터 PR5: 토큰 보관과 「AI 구독」 화면, profile 쓰기와 지우기 경로, 실패 분류와 비용 기록",
+      "why": "설계 「PR 나눔」 이 뒤 PR 로 정했다",
+      "after": "PR2 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-02",
+  "spec": "docs/features/admin/claude-subscription/spec.md",
+  "design": "docs/features/admin/claude-subscription/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ16"
+  ],
+  "total_phases": 4,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ16"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ16"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ16"
+      ]
+    }
+  ]
+}
