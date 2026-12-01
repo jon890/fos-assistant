@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ConnectionBadge } from "@/components/connector/connection-badge";
 import { STANDARD_PLUGIN_NOTICE } from "@/components/connector/connector-tools";
-import { LoginLink } from "@/components/connector/browser-login";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -24,7 +23,6 @@ import {
   ConnectorLinks,
 } from "@/components/connector/connector-identity";
 import {
-  browserLoginHref,
   connectorAppearanceLinkHref,
   readConnectors,
   toolRiskCounts,
@@ -32,18 +30,14 @@ import {
 } from "@/lib/connection";
 
 /** 카드 본문에 그릴 줄이 하나라도 있는지 본다. 없으면 빈 본문이 카드 아래 여백만 남기므로 본문을 그리지 않는다. */
-function hasCardContent(
-  connector: ConnectorSummary,
-  loginHref: string | null,
-): boolean {
+function hasCardContent(connector: ConnectorSummary): boolean {
   return (
     !connector.available ||
     connector.tools.length > 0 ||
     connector.standardPlugin ||
     connector.myStatus !== "DISCONNECTED" ||
     connectorAppearanceLinkHref(connector.link) !== null ||
-    connectorAppearanceLinkHref(connector.readmeUrl) !== null ||
-    loginHref !== null
+    connectorAppearanceLinkHref(connector.readmeUrl) !== null
   );
 }
 
@@ -70,9 +64,6 @@ function unused(connector: ConnectorSummary): boolean {
 }
 
 function ConnectorCard({ connector }: { connector: ConnectorSummary }) {
-  const loginHref = connector.available
-    ? browserLoginHref(connector.ownerBrowserLoginUrl)
-    : null;
   return (
     <Card
       data-testid="connector-card"
@@ -93,8 +84,8 @@ function ConnectorCard({ connector }: { connector: ConnectorSummary }) {
               </Link>
             </CardTitle>
             <CardDescription
-              className="min-h-5 line-clamp-1 break-words"
-              title={connector.description ?? undefined}
+              className="min-h-5 break-words"
+              data-testid="connector-description"
             >
               {connector.description}
             </CardDescription>
@@ -102,7 +93,7 @@ function ConnectorCard({ connector }: { connector: ConnectorSummary }) {
         </div>
         <ConnectionBadge className="mt-3" status={connector.myStatus} />
       </CardHeader>
-      {hasCardContent(connector, loginHref) ? (
+      {hasCardContent(connector) ? (
         <CardContent className="min-w-0 space-y-1">
           {connector.available ? (
             connector.tools.length > 0 ? null : connector.standardPlugin ? (
@@ -145,19 +136,6 @@ function ConnectorCard({ connector }: { connector: ConnectorSummary }) {
               ) : null}
               <ConnectorLinks connector={connector} title={connector.title} />
             </ConnectorDetailsFold>
-          ) : null}
-          {loginHref ? (
-            <div
-              className="space-y-1 text-sm"
-              data-testid="connector-login-guidance"
-            >
-              <p className="text-muted-foreground">
-                {connector.myStatus === "DISCONNECTED"
-                  ? "이 서비스는 내 브라우저에서 먼저 로그인해야 해요."
-                  : "이 서비스는 내 브라우저에 로그인한 계정을 써요."}
-              </p>
-              <LoginLink href={loginHref} className="relative z-10" />
-            </div>
           ) : null}
         </CardContent>
       ) : null}
