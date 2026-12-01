@@ -106,6 +106,9 @@ VALUES (900000001, 900000001, 900000001, 900000001, 'MANUAL', 'SUCCEEDED', 1, 1,
 INSERT INTO task (id, public_id, owner_user_id, agent_id, title, state, conversation_mode, conversation_id, notify, created_at, updated_at, kind, trigger_type, time_zone, missed_policy)
 VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 900000001, 'coverage-900000001', 'ACTIVE', 'NEW_PER_RUN', 900000001, 'ALWAYS', '2020-01-01 00:00:00', '2020-01-01 00:00:00', 'TURN', 'CRON', 'UTC', 'SKIP');
 
+INSERT INTO browser_saved_login (id, user_id, site, login_host, username_sealed, password_sealed, content_key_id, status, enabled, saved_at, history, version)
+VALUES (900000001, 900000001, 'coverage-900000001.example', 'login.coverage-900000001.example', 'v1.coverage', 'v1.coverage', 900000001, 'READY', 1, '2020-01-01 00:00:00', '{"days":[],"attempts":[]}', 0);
+
 INSERT INTO user_browser (id, user_id, status, profile_key, created_at, updated_at, version)
 VALUES (900000001, 900000001, 'STOPPED', LOWER(LPAD(HEX(900000001), 64, '0')), '2020-01-01 00:00:00', '2020-01-01 00:00:00', 1);
 

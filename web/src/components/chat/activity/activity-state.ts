@@ -39,6 +39,9 @@ export type ActivityItem = {
   parent?: string;
   /** `agent_delegate` 도구 줄의 맡은 에이전트 이름이다. Control Plane 이 보낸 맡김 줄이나 실행 트리에서 받는다 */
   delegatedAgentName?: string;
+  /** 실행 트리에서만 받는 도구 호출 id(이름과 함께 병렬 줄 짝짓기, 기억 줄 연결)와 `tool_call` 이 실제로 부른 도구 이름(`shownToolName`)이다 */
+  toolCallId?: string;
+  calledToolName?: string;
 };
 
 export type ActivityState = {
@@ -51,12 +54,16 @@ export type ActivityState = {
 export function activityLabel(item: ActivityItem): string {
   return item.kind === "tool"
     ? toolLabel(
-        item.name,
+        shownToolName(item),
         item.state === "running",
         item.connector,
         item.delegatedAgentName,
       )
     : item.name;
+}
+
+export function shownToolName(item: ActivityItem): string {
+  return item.calledToolName ?? item.name;
 }
 
 export type { ActivityOutcome };
@@ -147,6 +154,8 @@ function finish(
       state: event.failed ? "failed" : "done",
       pairKey,
       delegatedAgentName: event.delegatedAgentName ?? undefined,
+      toolCallId: event.toolCallId ?? undefined,
+      calledToolName: event.calledToolName ?? undefined,
     });
   }
   return items.map((item, position) =>
@@ -156,6 +165,8 @@ function finish(
           connector: item.connector ?? event.connector ?? null,
           delegatedAgentName:
             item.delegatedAgentName ?? event.delegatedAgentName ?? undefined,
+          calledToolName:
+            event.calledToolName ?? item.calledToolName ?? undefined,
           // 끝 사건의 빈 `detail` 은 시작 사건의 대상(검색어)을 지우지 않는다.
           detail: kind === "tool" ? event.detail || item.detail : item.detail,
           model: event.model ?? item.model,
@@ -213,6 +224,9 @@ export function applyChatEvent(
   }
   if (event.type === "tool") {
     const name = event.toolName ?? "도구";
+    const pairKey = `${name}#${event.toolCallId ?? ""}`;
+    if (event.phase === "completed")
+      return { ...state, items: finish(items, "tool", pairKey, event) };
     if (event.phase === "started")
       return {
         ...state,
@@ -226,12 +240,11 @@ export function applyChatEvent(
           outputTokens: null,
           durationMs: null,
           state: "running",
-          pairKey: name,
+          pairKey,
           delegatedAgentName: event.delegatedAgentName ?? undefined,
+          toolCallId: event.toolCallId ?? undefined,
         }),
       };
-    if (event.phase === "completed")
-      return { ...state, items: finish(items, "tool", name, event) };
   }
   if (event.type === "subagent") {
     if (event.phase === "started")
@@ -317,6 +330,8 @@ export function fromTree(
               toolName: event.toolName,
               connector: event.connector ?? null,
               delegatedAgentName: event.delegatedAgentName ?? null,
+              calledToolName: event.calledToolName ?? null,
+              toolCallId: event.toolCallId ?? null,
               detail: event.detail,
               durationMs: event.durationMs,
               failed: event.failed,
@@ -330,6 +345,8 @@ export function fromTree(
             toolName: event.toolName,
             connector: event.connector ?? null,
             delegatedAgentName: event.delegatedAgentName ?? null,
+            toolCallId: event.toolCallId ?? null,
+            calledToolName: event.calledToolName ?? null,
             detail: event.detail,
             durationMs: event.durationMs,
             failed: event.failed,
