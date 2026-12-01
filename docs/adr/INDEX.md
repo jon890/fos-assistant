@@ -148,6 +148,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261130 / plugin-routines](ADR-20261130-plugin-routines.md) | 플러그인이 정기 작업과 브리핑 줄 도구를 선언하면 Control Plane 이 서비스를 모른 채 작업을 만들고 그 줄을 브리핑에 꼭 넣는다 | backend, hermes | Accepted. 아직 구현하지 않았다 |
 | [ADR-20261130 / room-results](ADR-20261130-room-results.md) | 사람이 없을 때 생긴 결과와 확인할 일은 기본 대화 하나에 모은다 | backend, frontend | Accepted. ADR-078 을 대체한다. 예약 작업의 자리와 옮긴 줄, 알림 줄, 할 일 카드와 옆 패널의 두 절, 대화를 하나로 좁히는 일을 구현했다. ADR-085 의 보고 카드는 기본 대화의 옮긴 줄이 대신한다 |
 | [ADR-20261201 / publish-images](ADR-20261201-publish-images.md) | main 에 들어온 commit 의 backend, web, 배포 묶음 이미지를 출처 증명과 함께 GHCR 에 게시한다 | 공통 | Accepted |
+| [ADR-20261201 / service-timezone](ADR-20261201-service-timezone.md) | 서비스의 모든 시각을 설정 값 하나(Asia/Seoul)로 해석하고 작업마다 시간대를 저장하지 않는다 | backend, frontend | Accepted. 아직 구현하지 않았다. ADR-085 와 [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) 의 시간대 고르기, [ADR-20261016 / task-schedule-columns](../../backend/docs/adr/ADR-20261016-task-schedule-columns.md) 의 작업별 시간대를 대체한다 |
 
 ## 보관
 
