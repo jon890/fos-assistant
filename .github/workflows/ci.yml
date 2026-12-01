@@ -492,6 +492,39 @@ jobs:
           FEATURE_BASE: ${{ github.event.pull_request.base.sha }}
         run: node scripts/ci/check-feature-covers.mjs "$FEATURE_BASE"
 
+  # Dependabot 은 bun 의 보안 업데이트를 지원하지 않아, bun.lock 을 쓰는 플러그인 패키지의 취약점은 알려 주는 곳이 없다.
+  # 정기 실행과 수동 실행에서만 bun.lock 이 있는 패키지마다 bun audit 을 돌려 high 이상이 있으면 실패로 표시한다.
+  # PR 과 main push 에서는 건너뛰어 PR CI 시간이 늘지 않는다. bun audit 은 node_modules 없이 bun.lock 만 읽는다.
+  bun-audit:
+    name: bun-audit
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .tool-versions
+      # 한 패키지가 실패해도 나머지를 모두 돌려 한 번에 보이게 한다. 조회 실패도 bun audit 이 1 로 끝나 실패로 센다.
+      - name: 패키지별 bun audit (high 이상이면 실패)
+        shell: bash
+        run: |
+          failed=()
+          while IFS= read -r lock; do
+            dir=$(dirname "$lock")
+            echo "::group::$dir"
+            if ! (cd "$dir" && bun audit --audit-level=high); then
+              failed+=("$dir")
+            fi
+            echo "::endgroup::"
+          done < <(git ls-files '*bun.lock')
+          for dir in "${failed[@]}"; do
+            echo "::error::$dir 에 high 이상 취약점이 있거나 감사 조회에 실패했다"
+          done
+          [ "${#failed[@]}" -eq 0 ]
+
   # 예전 hermes-tests 를 둘로 나눈 것이다. 두 job 이 서로 입력을 기다리지 않고 동시에 돈다.
   # 나눈 까닭과 측정은 ADR-20261012 / ci-path-filter 가 갖는다.
   # 필수 검사 이름 `hermes` 는 아래 판정 job 이 두 결과를 합쳐 그대로 낸다.
