@@ -71,7 +71,7 @@ export function ChatPanel({
         if (!Array.isArray(data)) throw new Error("에이전트 목록 형식 오류");
         if (!valid()) return;
         setAgents(data);
-        // 새 대화는 늘 기본 비서다(docs/features/assistant-hub/spec.md 의 REQ4). `?agent=` 는 읽지 않는다.
+        // 새 대화는 늘 기본 비서다(docs/features/chat/assistant-hub/spec.md 의 REQ4). `?agent=` 는 읽지 않는다.
         if (activeConversationId.current === null)
           setAgentCode(primaryCode(data));
       })

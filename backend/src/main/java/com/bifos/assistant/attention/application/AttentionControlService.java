@@ -34,7 +34,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 지금 화면의 숨기기, 미루기, 되돌리기와 사용자가 항목에 한 일의 사건을 받는다. 계약은 {@code docs/features/attention.md} 의
+ * 지금 화면의 숨기기, 미루기, 되돌리기와 사용자가 항목에 한 일의 사건을 받는다. 계약은 {@code docs/features/proactive/attention/README.md} 의
  * 「API(먼저 알리기와 지금 화면의 판정)」 가 갖는다.
  *
  * <p>숨기기, 미루기, 되돌리기는 반응 기록({@code decision_feedback_event})에 제어 사건 하나를 필수로 남긴다. 현재 숨김과 미루기는 카드와

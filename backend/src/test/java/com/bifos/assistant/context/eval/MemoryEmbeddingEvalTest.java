@@ -50,7 +50,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * 실제 임베딩 서비스로 사례 묶음을 {@code hybrid} 모드로 조립해 키워드만 쓴 {@code factsOn} 과 지표를 견준다. 방법은 {@code docs/features/memory.md} 의
+ * 실제 임베딩 서비스로 사례 묶음을 {@code hybrid} 모드로 조립해 키워드만 쓴 {@code factsOn} 과 지표를 견준다. 방법은 {@code docs/features/memory/memory/README.md} 의
  * 「합성 측정」 이 갖는다.
  *
  * <p>{@code MEMORY_EMBEDDING_BASE_URL} 이 없으면 건너뛴다. {@code MEMORY_EMBEDDING_MODEL} 이 없으면 운영 기본 모델 이름을 쓴다. 게이트는 걸지 않고 보고서만 남긴다. 모델 후보를 견주고

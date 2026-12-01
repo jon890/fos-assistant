@@ -4,7 +4,7 @@
 - Date: 2026-12-01
 - **decision-type**: `domain-policy`
 - **areas**: `security`, `data`
-- **현재 규칙의 원본**: [기억](../features/memory.md) 의 「에이전트가 기억을 남기는 길」, [블로그 문체 설계](../features/naver-blog-connector/design.md) 의 「`propose_only`」 와 「맡긴 일의 기록이 붙는 답」
+- **현재 규칙의 원본**: [기억](../features/memory/memory/README.md) 의 「에이전트가 기억을 남기는 길」, [블로그 문체 설계](../features/connectors/naver-blog-connector/design.md) 의 「`propose_only`」 와 「맡긴 일의 기록이 붙는 답」
 - **결정**:
   - `memory_remember` 에 선택 인자 `propose_only` 를 둔다. 참이면 바로 저장 판정을 보지 않고 제안으로 남긴다. 모델이 이 인자로 바로 저장을 올릴 길은 없다. 플러그인 스킬은 이 인자로 「사용자가 확인한 뒤 저장」 을 요구한다(사용자 결정 2026-12-01).
   - 비서가 전문 에이전트에게 맡긴 일이 남긴 기억 기록(제안, 바로 저장, 바로 수정)은 그 일의 결과를 받은 비서 답 아래에 지금 기억 카드로 보인다. 기다려 받았으면 맡긴 답이고, 다음 turn 으로 전했으면 결과를 전한 답이다. 받은 답이 없으면(아직 전하지 않음, 전달 실패) 기억 화면에서만 보인다. 모든 전문 에이전트에 같다(사용자 결정 2026-12-01).

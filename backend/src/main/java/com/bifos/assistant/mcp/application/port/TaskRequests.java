@@ -8,7 +8,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
  * 에이전트가 요청자의 예약 작업을 읽고 만들고 고치고 멈추고 지우기를 청하는 길이다(스펙 service-concepts REQ7-REQ10). 구현은
  * {@code task} 가 갖고 mcp 는 task 를 import 하지 않는다.
  *
- * <p>계약은 {@code docs/features/service-concepts/design.md} 의 「PR2 예약 작업 도구」 가 갖는다. 요청자 자신의 일반 예약 작업만
+ * <p>계약은 {@code docs/features/agent/service-concepts/design.md} 의 「PR2 예약 작업 도구」 가 갖는다. 요청자 자신의 일반 예약 작업만
  * 다룬다. 실패는 예외가 아니라 결과의 {@code error} 와 까닭이다.
  *
  * @see TaskToolResult

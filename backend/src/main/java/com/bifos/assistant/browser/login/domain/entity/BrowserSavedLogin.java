@@ -1,0 +1,133 @@
+package com.bifos.assistant.browser.login.domain.entity;
+
+import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
+import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.experimental.Accessors;
+
+/**
+ * 사용자가 사이트 하나에 저장한 로그인 정보와 그 사용 기록이다(docs/features/browser/in-chat-login/design.md 의 「PR2 저장 표」).
+ *
+ * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 가 갖는다. 아이디와 비밀번호는 암호문만 두고, 원문은 이 객체에도 없다. 지운 줄은 두
+ * 암호문과 key 번호가 비고 스위치와 기록은 남는다.
+ *
+ * <p>모든 갱신은 같은 트랜잭션에서 새로 읽은 엔티티로 하고 {@link Version} 으로 조건을 건다(rule-68).
+ */
+@Entity
+@Table(
+    name = "browser_saved_login",
+    uniqueConstraints = @UniqueConstraint(name = "uk_browser_saved_login_user_site", columnNames = {"user_id", "site"}))
+@Getter
+@Accessors(fluent = true)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class BrowserSavedLogin {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "user_id", nullable = false, updatable = false)
+    private Long userId;
+
+    @Column(name = "site", nullable = false, updatable = false, length = 253)
+    private String site;
+
+    @Column(name = "login_host", nullable = false, length = 253)
+    private String loginHost;
+
+    @Column(name = "username_sealed", length = 1024)
+    private String usernameSealed;
+
+    @Column(name = "password_sealed", length = 1024)
+    private String passwordSealed;
+
+    @Column(name = "content_key_id")
+    private Long contentKeyId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 16)
+    private SavedLoginStatus status;
+
+    @Column(name = "enabled", nullable = false)
+    private boolean enabled;
+
+    @Column(name = "saved_at", nullable = false)
+    private Instant savedAt;
+
+    @Column(name = "last_used_at")
+    private Instant lastUsedAt;
+
+    @Column(name = "history", nullable = false, columnDefinition = "MEDIUMTEXT")
+    private String history;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
+
+    /** 값 없이 새 줄을 만든다. 줄 번호가 AAD 에 들어가므로 넣은 뒤 같은 트랜잭션에서 {@link #storeValues} 로 암호문을 채운다. */
+    public static BrowserSavedLogin empty(Long userId, String site, String loginHost, Instant now) {
+        BrowserSavedLogin row = new BrowserSavedLogin();
+        row.userId = userId;
+        row.site = site;
+        row.loginHost = loginHost;
+        row.status = SavedLoginStatus.READY;
+        row.enabled = true;
+        row.savedAt = now;
+        row.history = SavedLoginHistory.empty().toJson();
+        return row;
+    }
+
+
+    /** 값이 있는 줄인가. 지운 줄은 거짓이다. */
+    public boolean hasValues() {
+        return usernameSealed != null && passwordSealed != null && contentKeyId != null;
+    }
+
+
+    /** 암호문을 쓰고 쓸 수 있는 상태로 둔다. 로그인 호스트도 이번 로그인의 것으로 바꾼다. */
+    public void storeValues(String loginHost, String usernameSealed, String passwordSealed, Long keyId, Instant now) {
+        this.loginHost = loginHost;
+        this.usernameSealed = usernameSealed;
+        this.passwordSealed = passwordSealed;
+        this.contentKeyId = keyId;
+        this.status = SavedLoginStatus.READY;
+        this.savedAt = now;
+    }
+
+
+    /** 두 암호문과 key 번호를 비운다. 스위치와 기록, 로그인 호스트는 남긴다. */
+    public void clearValues() {
+        this.usernameSealed = null;
+        this.passwordSealed = null;
+        this.contentKeyId = null;
+    }
+
+
+    public void changeEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+
+    public SavedLoginHistory readHistory() {
+        return SavedLoginHistory.parse(history);
+    }
+
+
+    public void replaceHistory(SavedLoginHistory next) {
+        this.history = next.toJson();
+    }
+}

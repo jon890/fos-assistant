@@ -23,7 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 에이전트가 쥔 탭을 화면이 보기 전용으로 다루는지 본다. 규칙은 {@code docs/features/browser-cowork/design.md} 의 「PR2 에이전트가 쥔
+ * 에이전트가 쥔 탭을 화면이 보기 전용으로 다루는지 본다. 규칙은 {@code docs/features/browser/browser-cowork/design.md} 의 「PR2 에이전트가 쥔
  * 탭」 이다.
  */
 class BrowserScreenSessionAgentTabTest {

@@ -26,7 +26,7 @@ import org.springframework.stereotype.Service;
  * 처음 닫은 요청만 단추의 글을 보내라는 답을 받는다(spec DECISION15). 글은 웹이 다음 메시지로 보낸다(설계 DECISION2).
  *
  * <p>「다 했어요」 는 닫기 전에 이어 갈 수 있는지 본다. 남긴 탭이 없어졌거나 연결이 끊겼으면 카드를 닫고 대화에 알림 줄을 남긴 뒤 이어 가지 않는다.
- * 탭 확인은 CDP 를 부르므로 트랜잭션 밖에서 한다. 표는 {@code docs/features/mobile-default-chat/design.md} 의 「단추 닫기 API」 가 갖는다.
+ * 탭 확인은 CDP 를 부르므로 트랜잭션 밖에서 한다. 표는 {@code docs/features/chat/mobile-default-chat/design.md} 의 「단추 닫기 API」 가 갖는다.
  */
 @Slf4j
 @Service

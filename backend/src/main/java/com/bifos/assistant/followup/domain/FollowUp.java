@@ -25,7 +25,7 @@ import org.hibernate.type.SqlTypes;
 /**
  * 사용자 한 사람의 할 일 한 줄이다(ADR-073).
  *
- * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 의 「follow_up」 이 갖고, 상태 전이는 {@code docs/features/attention.md} 의
+ * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 의 「follow_up」 이 갖고, 상태 전이는 {@code docs/features/proactive/attention/README.md} 의
  * 「상태」 가 갖는다. 대화와 실행은 지워져도 이 줄을 남기므로 번호로만 둔다. 먼저 살펴보기의 제안({@link #suggested})은 예외다. 그 줄과
  * 본문({@code detailJson})은 대화를 지울 때 함께 지운다. 제안 줄은 중복 열쇠({@code dedupeKey})가 있는 줄이다(ADR-20261101 / proactive-suggestion).
  *

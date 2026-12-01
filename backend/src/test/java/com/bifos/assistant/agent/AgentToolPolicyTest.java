@@ -83,6 +83,22 @@ class AgentToolPolicyTest {
 
 
     @Test
+    @DisplayName("실행 공간 밖에서 파일을 쓰는 tts 는 관리자만 켜고, 이미 켜진 tts 는 주인이 다른 도구를 바꿔도 남는다")
+    void textToSpeechIsAdminTierAndSurvivesOwnerSave() {
+        assertThat(AgentToolPolicy.tierOf("tts")).isEqualTo(AgentToolPolicy.Tier.ADMIN);
+        assertThat(AgentToolPolicy.allowedAsDefault("tts")).isFalse();
+        assertThatThrownBy(() -> AgentToolPolicy.requestedForWrite(
+            OWNER, agent(AgentVisibility.PRIVATE), List.of("tts"), List.of(), Set.of()))
+                .isInstanceOf(ApiException.class)
+                .extracting(ex -> ((ApiException)ex).code())
+                .isEqualTo(ErrorCode.FORBIDDEN);
+        assertThat(AgentToolPolicy.requestedForWrite(
+            OWNER, agent(AgentVisibility.PRIVATE), List.of("web", "tts"), List.of("tts"), Set.of()))
+                .contains("web", "tts");
+    }
+
+
+    @Test
     @DisplayName("주인은 이미 켜진 관리자 등급도 끌 수 없다")
     void ownerCannotDisableAlreadyEnabledAdminTier() {
         assertThatThrownBy(() -> AgentToolPolicy.requestedForWrite(

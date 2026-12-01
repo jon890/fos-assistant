@@ -63,7 +63,7 @@ public class AgentConnectionController {
 
 
     /**
-     * 기본 비서에는 화면에서 연결을 붙이지 않는다(docs/features/assistant-hub/spec.md 의 REQ9, DECISION7). {@code bind} 자체는 막지 않는다.
+     * 기본 비서에는 화면에서 연결을 붙이지 않는다(docs/features/chat/assistant-hub/spec.md 의 REQ9, DECISION7). {@code bind} 자체는 막지 않는다.
      * 전문 에이전트 만들기가 실패해 비서에서 뗀 연결을 되돌려 붙일 때 쓰기 때문이다. 떼기는 막지 않는다.
      */
     private boolean isPrimary(CurrentUser user, String code) {

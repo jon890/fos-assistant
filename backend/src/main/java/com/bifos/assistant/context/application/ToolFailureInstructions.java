@@ -4,7 +4,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 모든 실행의 공통 지시문에 넣는 「도구가 실패했을 때」 절이다(스펙 {@code docs/features/tool-fallback/spec.md} 의 REQ1, REQ2, REQ5, REQ7).
+ * 모든 실행의 공통 지시문에 넣는 「도구가 실패했을 때」 절이다(스펙 {@code docs/features/agent/tool-fallback/spec.md} 의 REQ1, REQ2, REQ5, REQ7).
  *
  * <p>도구 한 번이 실패했다고 바로 사용자에게 넘기지 않고 정한 횟수까지 다른 방법을 해 본 뒤에 묻게 한다. Control Plane 도구가 연달아 두 번
  * 실패하면 다른 서버의 도구로만 해 보게 하는 것은 Hermes 가 같은 MCP 서버의 연속 3번 실패에 그 서버를 60초 막기 때문이다

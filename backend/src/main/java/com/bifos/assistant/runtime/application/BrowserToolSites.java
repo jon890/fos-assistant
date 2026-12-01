@@ -9,7 +9,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
- * 「내 브라우저」 도구 호출마다 그 호출이 다룬 사이트(호스트 이름)다(docs/features/agent-browser/design.md 의 「PR4 도구 줄의 사이트 이름」).
+ * 「내 브라우저」 도구 호출마다 그 호출이 다룬 사이트(호스트 이름)다(docs/features/browser/agent-browser/design.md 의 「PR4 도구 줄의 사이트 이름」).
  *
  * <p>MCP 도구가 Hermes 의 도구 호출 번호로 적고, 실행 사건을 받는 쪽이 그 호출의 끝 사건에 도구 줄의 {@code detail} 로 붙인다({@link #withSite}).
  * 사건 스트림이 브라우저 도구의 원래 {@code detail} 을 버리므로 이 표에 적힌 사이트만 남는다. 프로세스 안의 표이고 최근

@@ -20,7 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 에이전트가 쥔 탭을 브라우저마다 JVM 메모리에 둔다. 판정은 {@code docs/features/browser-cowork/design.md} 의 「PR2 에이전트가 쥔 탭」
+ * 에이전트가 쥔 탭을 브라우저마다 JVM 메모리에 둔다. 판정은 {@code docs/features/browser/browser-cowork/design.md} 의 「PR2 에이전트가 쥔 탭」
  * 이다.
  *
  * <p>중계로 열린 탭 연결, 중계로 만든 지 얼마 안 된 탭, 쥔 탭이 연 탭이 쥔 탭이다. {@link BrowserUsage} 처럼 메모리에 둔다. Control

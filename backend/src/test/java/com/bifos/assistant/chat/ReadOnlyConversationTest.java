@@ -66,7 +66,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 기본 대화가 아닌 대화는 읽기 전용이다(docs/features/single-chat-ui/spec.md 의 REQ2).
+ * 기본 대화가 아닌 대화는 읽기 전용이다(docs/features/chat/single-chat-ui/spec.md 의 REQ2).
  *
  * <p>사람이 쓰는 길(보내기, 흐르는 보내기, 다시 생성, 결과 다시 전달, 대기 메시지와 끼우기)만 막고 예약 turn 은 막지 않는다. 기본 비서와의 지난
  * 대화와 점검 대화도 막는다. 평가 전용 사용자의 보통 대화만 예외다. 지난 대화는 새로 만들 수 없어 저장소로 바로 만든다.

@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>연결은 전문 에이전트에만 붙인다. 그 연결이 붙은 전문 에이전트가 있으면 카드 없이 그 에이전트를 알려 모델이 맡기게 한다. 기본 비서에만
  * 붙어 있으면(배포 전부터 붙은 연결) 그대로 쓴다(DECISION7). 승인하면 {@link ConnectorAttachRunner} 가 만들고 붙인다. 결과에 플러그인의
- * 이름을 넣지 않는다. 차례와 값은 {@code docs/features/assistant-hub/design.md} 의 「PR3」 이 갖는다.
+ * 이름을 넣지 않는다. 차례와 값은 {@code docs/features/chat/assistant-hub/design.md} 의 「PR3」 이 갖는다.
  */
 @Slf4j
 @Component

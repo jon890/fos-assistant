@@ -1,6 +1,6 @@
 /**
  * 붙이기가 그 에이전트에 설치하지 못한 에이전트용 스킬 하나다. `reasons` 는 대시보드가 정한 까닭 낱말이다.
- * 원본 계약은 `docs/features/agent-skill/spec.md` 의 REQ8, REQ9 다.
+ * 원본 계약은 `docs/features/agent/agent-skill/spec.md` 의 REQ8, REQ9 다.
  */
 export type SkippedSkill = { name: string; reasons: string[] };
 

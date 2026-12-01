@@ -7,7 +7,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * 대화 하나에서 에이전트의 넣기 도구로 넣은 보관본을 묻는 저장소다. 배포 뒤 확인이 판정과 정리에 쓴다(docs/features/agent-quality/design.md).
+ * 대화 하나에서 에이전트의 넣기 도구로 넣은 보관본을 묻는 저장소다. 배포 뒤 확인이 판정과 정리에 쓴다(docs/features/admin/agent-quality/design.md).
  * {@code ChatArtifactRepository} 가 파일 길이 상한에 닿아 따로 둔다.
  */
 public interface ArtifactPutVaultIds extends Repository<ChatArtifact, Long> {

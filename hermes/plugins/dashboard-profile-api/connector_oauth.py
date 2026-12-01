@@ -1,6 +1,6 @@
 """Control Plane 이 서비스 토큰으로 부르는 `connector-oauth` 경로와 제공자 HTTP 다.
 
-경로의 뜻은 docs/features/connector-oauth/design.md 의 「대시보드 plugin 경로(서비스 토큰)」 가, 취소 범위는 같은 문서의
+경로의 뜻은 docs/features/connectors/connector-oauth/design.md 의 「대시보드 plugin 경로(서비스 토큰)」 가, 취소 범위는 같은 문서의
 「취소 범위」 가 갖는다. 제공자마다 다른 주소와 오류 낱말은 `connector_oauth_providers.py` 의 표에서 읽는다.
 
 client secret 은 요청 본문으로만 받고 파일과 로그에 쓰지 않는다. 서비스 응답 원문과 토큰도 로그에 쓰지 않는다.

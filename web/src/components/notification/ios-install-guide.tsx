@@ -19,7 +19,7 @@ const STEPS: readonly { icon: LucideIcon; title: string; body: string }[] = [
 ];
 
 /**
- * 아이폰과 iPad 의 브라우저 탭에서 연 「알림」 화면의 안내다(docs/features/attention/spec.md 의 REQ3).
+ * 아이폰과 iPad 의 브라우저 탭에서 연 「알림」 화면의 안내다(docs/features/proactive/attention/spec.md 의 REQ3).
  *
  * <p>iOS 는 홈 화면에 추가한 웹 앱에서만 웹 푸시를 받는다. 그림 파일 대신 아이콘과 글로 그려 테마를 따른다.
  */

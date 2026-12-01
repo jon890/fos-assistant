@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 배포 때 이관 전 기억에 요약을 처음 적는 기동 이관을 확인한다(docs/features/memory/spec.md 의 REQ8). */
+/** 배포 때 이관 전 기억에 요약을 처음 적는 기동 이관을 확인한다(docs/features/memory/memory/spec.md 의 REQ8). */
 @BackendIntegrationTest
 class MemorySummaryBackfillTest {
 

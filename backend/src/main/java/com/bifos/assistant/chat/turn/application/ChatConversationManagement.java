@@ -119,7 +119,7 @@ class ChatConversationManagement {
     }
 
 
-    /** 대화방은 지울 수 없다(docs/features/agent-team/spec.md 의 REQ8). 화면은 그 메뉴를 그리지 않는다. */
+    /** 대화방은 지울 수 없다(docs/features/agent/agent-team/spec.md 의 REQ8). 화면은 그 메뉴를 그리지 않는다. */
     private static void requireNotRoom(Conversation conversation) {
         if (conversation.purpose() == ConversationPurpose.ROOM) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the room cannot be renamed or deleted");

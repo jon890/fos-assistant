@@ -12,7 +12,7 @@ import {
 
 /**
  * 관리자가 그룹에 막는 사이트를 더하고 지운다. 더한 사이트와 그 아래 주소는 에이전트가 목록에서도 보지 못하고 읽거나 열거나 누르지 않는다.
- * 저장소 기본 목록은 접어 두고 펼치면 보인다. 동작은 `docs/features/agent-browser/design.md` 의 「PR4 관리자가 더하는 막는 사이트」 가 갖는다.
+ * 저장소 기본 목록은 접어 두고 펼치면 보인다. 동작은 `docs/features/browser/agent-browser/design.md` 의 「PR4 관리자가 더하는 막는 사이트」 가 갖는다.
  */
 export function AdminBlockedSites() {
   const [lists, setLists] = useState<BlockedSites | null>(null);
