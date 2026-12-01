@@ -20,7 +20,7 @@ import java.time.Instant;
  * 도는 동안 시작된 맡긴 실행의 에이전트에서 정한다. 찾지 못하면 null 이고 화면은 「다른 에이전트」 로 보인다.
  *
  * <p>{@code calledToolName} 은 중계 도구 {@code tool_call} 이 실제로 부른 도구의 등록 이름이다. plugin 의 도구 기록이 채운 값이고 모델의
- * 인자가 아니다. 도구 이름 칸과 같은 정보라 누구에게나 싣는다. 이 줄의 {@code connector} 는 그 이름으로 찾은 것이다.
+ * 인자가 아니다. 도구 이름 칸과 같은 정보라 누구에게나 보낸다. 이 줄의 {@code connector} 는 그 이름으로 찾은 것이다.
  */
 public record ExecutionEventView(
     int sequence,

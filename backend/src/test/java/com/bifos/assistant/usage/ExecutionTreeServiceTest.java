@@ -455,7 +455,7 @@ class ExecutionTreeServiceTest {
 
 
     @Test
-    @DisplayName("중계 도구 줄은 실제로 부른 도구 이름과 호출 id 를 MEMBER 에게도 싣고 인자는 싣지 않는다")
+    @DisplayName("중계 도구 줄은 실제로 부른 도구 이름과 호출 id 를 MEMBER 에게도 보내고 인자는 보내지 않는다")
     void bridgeEventCarriesCalledToolNameForMember() {
         AgentExecution execution = execution(OWNER_ID, null, null);
         ExecutionEvent completed = ExecutionEvent.builder()

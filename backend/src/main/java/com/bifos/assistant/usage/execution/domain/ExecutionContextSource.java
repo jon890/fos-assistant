@@ -66,7 +66,7 @@ public class ExecutionContextSource extends CreatedAtEntity implements Persistab
     @Column(name = "selection_score")
     private Double selectionScore;
 
-    /** {@code MEMORY_READ} 줄을 남긴 {@code memory_read} 호출의 Hermes 도구 호출 id 다. 작업 과정의 그 도구 줄과 잇는다. 그 밖의 줄은 비어 있다. */
+    /** {@code MEMORY_READ} 줄을 남긴 {@code memory_read} 호출의 Hermes 도구 호출 id 다. 작업 과정의 그 도구 줄과 연결한다. 그 밖의 줄은 비어 있다. */
     @Column(name = "tool_call_id", length = 128)
     private String toolCallId;
 
