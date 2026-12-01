@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,7 +13,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 모델이 낸 단계를 방금 읽은 화면과 맞춰 본다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 비밀번호·인증 칸에는
+ * 모델이 낸 단계를 방금 읽은 화면과 맞춰 본다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 비밀번호·인증 칸에는
  * 글자를 넣지 않고, 사람만 할 단추는 마지막 단계일 때만 받아 그 앞에서 멈출 곳으로 둔다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -24,7 +25,7 @@ final class McpBrowserActPlan {
 
 
     /** 카드 없이 거절할 까닭이다. 받을 수 있으면 비어 있다. */
-    static Optional<Map<String, String>> refusal(PageRead read, List<PageStep> steps) {
+    static Optional<Map<String, Object>> refusal(PageRead read, List<PageStep> steps) {
         for (int i = 0; i < steps.size(); i++) {
             PageStep step = steps.get(i);
             Optional<Map<String, Object>> element = read.element(step.ref());
@@ -32,14 +33,29 @@ final class McpBrowserActPlan {
                 return refuse("unknown_element", (i + 1) + "번째 단계의 ref 가 지금 화면에 없다. browser_page_read 로 다시 읽고 그 ref 로 부른다.");
             }
             boolean humanOnly = Boolean.TRUE.equals(element.get().get("human_only"));
-            if (step.type() && humanOnly) {
+            if (step.action() != PageStep.Action.CLICK && humanOnly) {
                 return refuse("human_only", "비밀번호·인증·카드 칸은 사람이 직접 넣는다. 카드를 띄우지 않았다. 사용자에게 그 칸을 직접 채워 달라고 알린다.");
             }
             if (humanOnly && i < steps.size() - 1) {
                 return refuse("human_only_not_last", "사람만 할 단추(human_only)는 마지막 단계로만 둔다. 그 앞에서 멈추고 사람에게 넘긴다.");
             }
-            if (step.type() && !typable(element.get())) {
+            if (step.typing() && !typable(element.get())) {
                 return refuse("invalid_step", (i + 1) + "번째 단계를 할 수 없는 요소다. 글자는 읽기 전용이 아닌 입력 칸과 편집기에만 넣는다.");
+            }
+            if (step.typing() && "input".equals(element.get().get("kind")) && step.text().matches("(?s).*[\\r\\n].*")) {
+                // 한 줄 칸에 Enter 를 보내면 양식을 제출할 수 있다(profile-browser-sync 설계 DECISION12)
+                return refuse("invalid_step", (i + 1) + "번째 단계의 글에 줄바꿈이 있다. 한 줄 입력 칸에는 줄바꿈을 넣지 않는다. 줄바꿈을 빼고 다시 부른다.");
+            }
+            if (step.action() == PageStep.Action.CLICK && Boolean.TRUE.equals(element.get().get("radio"))
+                && Boolean.TRUE.equals(element.get().get("checked"))) {
+                // 이미 고른 라디오 단추는 다시 눌러도 꺼지지 않는다
+                return refuse("invalid_step", (i + 1) + "번째 단계는 이미 고른 라디오 단추다. 다시 눌러도 꺼지지 않는다. 바꾸려면 다른 선택지를 누른다.");
+            }
+            if (step.action() == PageStep.Action.SELECT) {
+                Optional<Map<String, Object>> invalid = selectRefusal(element.get(), step.option(), i + 1);
+                if (invalid.isPresent()) {
+                    return invalid;
+                }
             }
         }
         return Optional.empty();
@@ -59,11 +75,32 @@ final class McpBrowserActPlan {
             if (Boolean.TRUE.equals(element.get("human_only"))) {
                 stop = label;
             } else {
-                rows.add(new BrowserActRequest.Step(step, label));
+                // 켜고 끄는 요소의 누르기는 카드에 「끄기」, 「켜기」 로 보인다(design DECISION14)
+                // 라디오 단추는 끄기·켜기가 아니라 고르기라 켜짐 상태를 넘기지 않는다
+                Boolean checked = step.action() == PageStep.Action.CLICK && Boolean.TRUE.equals(element.get("toggle"))
+                    && !Boolean.TRUE.equals(element.get("radio")) && element.get("checked") instanceof Boolean value ? value : null;
+                rows.add(new BrowserActRequest.Step(step, label, checked));
             }
         }
         String screen = read.screen(rows.stream().map(row -> row.step().ref()).toList());
         return new BrowserActRequest(tabId, screen, read.title(), read.site(), rows, stop);
+    }
+
+
+    /** 고르기 칸이고 꺼지지 않았으며 선택지 가운데 그 이름이 정확히 하나일 때만 받는다. 이름이 맞지 않으면 그 칸의 선택지 이름을 함께 돌려준다. */
+    private static Optional<Map<String, Object>> selectRefusal(Map<String, Object> element, String option, int number) {
+        if (!"select".equals(element.get("kind")) || Boolean.TRUE.equals(element.get("disabled"))) {
+            return refuse("invalid_step", number + "번째 단계는 고르기 칸이 아니거나 꺼진 칸이다. 고르기는 kind 가 select 인 칸에만 한다.");
+        }
+        List<?> options = element.get("options") instanceof List<?> names ? names : List.of();
+        if (options.stream().filter(option::equals).count() == 1) {
+            return Optional.empty();
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", "invalid_step");
+        body.put("message", number + "번째 단계의 선택지 이름이 그 칸에 정확히 하나 있지 않다. options 의 이름 하나를 그대로 넣어 다시 부른다.");
+        body.put("options", options);
+        return Optional.of(body);
     }
 
 
@@ -76,7 +113,7 @@ final class McpBrowserActPlan {
     }
 
 
-    private static Optional<Map<String, String>> refuse(String status, String message) {
+    private static Optional<Map<String, Object>> refuse(String status, String message) {
         return Optional.of(Map.of("status", status, "message", message));
     }
 }

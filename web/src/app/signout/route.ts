@@ -2,7 +2,7 @@ import { signOut } from "@/auth";
 import { describeError } from "@/lib/control-plane-log";
 
 /**
- * 이름 메뉴의 「로그아웃」 이 부른다(docs/features/app-shell/design.md 의 「로그아웃」).
+ * 이름 메뉴의 「로그아웃」 이 부른다(docs/features/chat/app-shell/design.md 의 「로그아웃」).
  *
  * <p>이 브라우저의 세션 쿠키만 지운다. Auth.js 는 JWT 세션이라 다른 기기의 로그인과 Control Plane 의 데이터는
  * 그대로다. 이동은 브라우저가 문서째 하므로 여기서는 204 만 돌려준다.

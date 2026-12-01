@@ -74,7 +74,7 @@ agent:
     enabled: false
 
 # `web` toolset 의 웹 검색과 페이지 본문 읽기다(fos-assistant 저장소의
-# docs/features/answer-quality.md 「검색 서비스」 절).
+# docs/features/chat/answer-quality/README.md 「검색 서비스」 절).
 #   search_backend / extract_backend 는 일부러 비워 둔다. 그러면 Hermes 가 key 가 있으면 key 서비스를,
 #   없으면 key 없는 무료 등급을 고른다. 2026-11-18 측정에서 openai-native 는 답 17개 중 0개, 자동
 #   선택은 13개에 출처 링크가 붙었다.

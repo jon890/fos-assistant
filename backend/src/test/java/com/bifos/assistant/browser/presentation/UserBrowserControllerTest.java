@@ -38,6 +38,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.application.UserDisplayNameService;
 import java.net.URI;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -57,7 +58,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 내 브라우저 경로와 관리자 경로가 HTTP 경계에서 돌려주는 상태 코드와 응답 모양을 본다. 계약은 {@code docs/features/user-browser.md} 의
+ * 내 브라우저 경로와 관리자 경로가 HTTP 경계에서 돌려주는 상태 코드와 응답 모양을 본다. 계약은 {@code docs/features/browser/user-browser/README.md} 의
  * 「API(사용자 브라우저)」 다.
  *
  * <p>요청자는 인증 필터가 채우는 것과 같은 보안 문맥으로 넣는다. 서비스는 실제 DB 와 대역 proxy 로 돈다.
@@ -70,6 +71,9 @@ class UserBrowserControllerTest {
 
     @Autowired
     UserBrowserRepository repository;
+
+    @Autowired
+    AppUserRepository users;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -88,6 +92,8 @@ class UserBrowserControllerTest {
 
     @BeforeEach
     void setUp() {
+        jdbc.update("INSERT INTO app_user (id, email, display_name, group_id, role, created_at) VALUES (?, ?, ?, ?, 'MEMBER', CURRENT_TIMESTAMP)",
+            MEMBER.id(), MEMBER.email(), "아이", MEMBER.groupId());
         jdbc.update("DELETE FROM user_browser");
         jdbc.update("DELETE FROM group_setting WHERE setting_key IN ('BROWSER_AGENT_CONTROL', 'BROWSER_BLOCKED_SITES')");
         containers.clear();
@@ -97,6 +103,7 @@ class UserBrowserControllerTest {
 
     @AfterEach
     void tearDown() {
+        jdbc.update("DELETE FROM app_user WHERE id = ?", MEMBER.id());
         jdbc.update("DELETE FROM user_browser");
         jdbc.update("DELETE FROM group_setting WHERE setting_key IN ('BROWSER_AGENT_CONTROL', 'BROWSER_BLOCKED_SITES')");
         SecurityContextHolder.clearContext();
@@ -182,14 +189,15 @@ class UserBrowserControllerTest {
 
 
     @Test
-    @DisplayName("에이전트 조작 스위치는 처음에 꺼져 있고 사용자가 켜고 끈다. 관리자가 끄면 켜기는 409 이고 끄기는 되며, 사용자가 켜 둔 값은 남는다")
+    @DisplayName("에이전트 조작 스위치는 처음에 켜져 있고 사용자가 켜고 끈다. 관리자가 끄면 켜기는 409 이고 끄기는 되며, 사용자가 켜 둔 값은 남는다")
     void togglesAgentControl() throws Exception {
         MockMvc mvc = mvc(true);
         mvc.perform(put("/api/v1/browser/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
-            .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_NOT_FOUND.name()));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.exists").value(false))
+            .andExpect(jsonPath("$.agentControl.enabled").value(true));
         mvc.perform(post("/api/v1/browser")).andExpect(status().isOk())
-            .andExpect(jsonPath("$.agentControl.enabled").value(false))
+            .andExpect(jsonPath("$.agentControl.enabled").value(true))
             .andExpect(jsonPath("$.agentControl.adminAllowed").value(true));
 
         mvc.perform(put("/api/v1/browser/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
@@ -312,7 +320,7 @@ class UserBrowserControllerTest {
         CurrentUserProvider currentUser = new CurrentUserProvider();
         UserDisplayNameService names = mock(UserDisplayNameService.class);
         when(names.find(MEMBER.id())).thenReturn("아이");
-        BrowserAgentControl control = new BrowserAgentControl(service, repository, groupSettings, Clock.systemUTC(), transactions);
+        BrowserAgentControl control = new BrowserAgentControl(service, users, groupSettings, Clock.systemUTC(), transactions);
         return MockMvcBuilders.standaloneSetup(
             new UserBrowserController(service, currentUser, holds, control),
             new UserBrowserAdminController(service, names, currentUser, control, siteBlocks))

@@ -7,6 +7,7 @@ import contextlib
 import hashlib
 import json
 import re
+import unicodedata
 
 from .connector_guard import HEX, PROTOCOL, _strict_json
 from .connector_normalization import preserves
@@ -169,6 +170,39 @@ def _order(value, original=False):
         _decimal(value["filledQuantity"], zero=True)
 
 
+def _prepared_display(display, args):
+    _bounded(display, 4096)
+    _require(isinstance(display, dict) and set(display) == {"title", "rows", "notices"})
+
+    def display_text(value, maximum):
+        _display_text(value, maximum)
+        _require(all(unicodedata.category(ch) != "Cf" for ch in value))
+
+    display_text(display["title"], 40)
+    rows, notices = display["rows"], display["notices"]
+    _require(isinstance(rows, list) and len(rows) <= 16)
+    _require(isinstance(notices, list) and len(notices) <= 4)
+    for row in rows:
+        _require(isinstance(row, dict) and set(row) in ({"label", "value"}, {"label", "value", "ref"}))
+        display_text(row["label"], 30)
+        display_text(row["value"], 100)
+        if "ref" in row:
+            ref = row["ref"]
+            display_text(ref, 128)
+            source = args
+            for key in ref.split("."):
+                _require(bool(key) and isinstance(source, dict) and key in source)
+                source = source[key]
+            _require(isinstance(source, str) and (row["value"] == source
+                     or (row["value"].endswith(f" ({source})") and len(row["value"]) > len(source) + 3)))
+    for notice in notices:
+        _require(isinstance(notice, dict) and set(notice) in ({"tone", "text"}, {"tone", "text", "consent"}))
+        _require(notice["tone"] in ("warning", "info"))
+        display_text(notice["text"], 200)
+        if "consent" in notice:
+            display_text(notice["consent"], 128)
+
+
 def _prepare_result(payload, original_args, manifest, tool, env):
     _bounded(original_args, 16384)
     _require(isinstance(payload, dict) and set(payload) == {"v", "executionArgs", "summary"}
@@ -193,11 +227,13 @@ def _prepare_result(payload, original_args, manifest, tool, env):
         _require(not scopes)
         return _checkout(payload, original_args, operation)
     _require((summary.get("orderKind") == "CONDITIONAL") == (kind == "CONDITIONAL"))
+    if "display" in summary:
+        _prepared_display(summary["display"], args)
     if kind == "CONDITIONAL":
         from .connector_conditional_validation import validate_conditional_prepare
         _require(scopes == [{"arg": "account_seq", "field": "account"}])
         return validate_conditional_prepare(payload, original_args, operation, {key: args[key] for key in scope_keys})
-    _require(set(summary) == SUMMARY)
+    _require(set(summary) in (SUMMARY, SUMMARY | {"display"}))
     allowed = ({"symbol", "side", "orderType", "quantity", "orderAmount", "price", "timeInForce", "confirmHighValueOrder"}
                if operation == "CREATE" else {"orderId", "orderType", "quantity", "price", "confirmHighValueOrder"}
                if operation == "MODIFY" else {"orderId"})

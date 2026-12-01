@@ -244,7 +244,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
-     * 결과를 모르는 줄에 주인이 확인한 시각을 적는다. 상태는 {@code UNKNOWN} 그대로다(docs/features/connector-policy/spec.md 의 DECISION2). 이미 적힌
+     * 결과를 모르는 줄에 주인이 확인한 시각을 적는다. 상태는 {@code UNKNOWN} 그대로다(docs/features/connectors/connector-policy/spec.md 의 DECISION2). 이미 적힌
      * 시각은 덮지 않는다.
      *
      * @return 적은 줄 수. 이미 확인했거나 {@code UNKNOWN} 이 아니면 0
@@ -331,7 +331,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
     /**
      * 그 사용자의 그 대화에서 그 플러그인이 그 단계로 넘긴 그 상태의 줄이다. 넘긴 시각이 늦은 것부터다. 주문 확인 도구에 줄 결제 넘기기
-     * 맥락을 고를 때 쓴다({@code docs/features/connector-policy.md} 의 「도구 호출 판정」). 카드를 닫았는지는 보지 않는다.
+     * 맥락을 고를 때 쓴다({@code docs/features/connectors/connector-policy/README.md} 의 「도구 호출 판정」). 카드를 닫았는지는 보지 않는다.
      */
     @Query("""
             select a from ConnectorAction a

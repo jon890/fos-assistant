@@ -1,6 +1,10 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.approval.application.dto.PreparedActionDisplay;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
 import com.bifos.assistant.connector.financial.application.FinancialOrderLimits;
 import com.bifos.assistant.connector.approval.application.dto.CheckoutActionSummary;
@@ -47,6 +51,7 @@ public class ConnectorFinancialSummaries {
     private final FinancialDigest digest;
     private final FinancialOrderLimits limits;
     private final Clock clock;
+    private final ConnectorCatalogCache catalog;
 
 
     /** 줄 번호마다의 요약이다. 없거나 남의 줄이거나 금융 줄이 아니면 빠진다. */
@@ -102,6 +107,57 @@ public class ConnectorFinancialSummaries {
         }
         var summary = checkout(action);
         return summary.available() ? Optional.ofNullable(summary.url()) : Optional.empty();
+    }
+
+
+    /** 저장한 금융 snapshot 에서 표시 블록을 열고 manifest 에서 범위의 이름을 읽는다. */
+    public Map<UUID, PreparedActionDisplay> displays(CurrentUser user, List<UUID> actionIds) {
+        var manifests = new LinkedHashMap<String, Optional<ConnectorManifest>>();
+        var found = new LinkedHashMap<UUID, PreparedActionDisplay>();
+        for (UUID actionId : actionIds) {
+            owned(user, actionId).ifPresent(action -> found.put(actionId, display(action, manifests)));
+        }
+        return found;
+    }
+
+
+    private PreparedActionDisplay display(ConnectorAction action, Map<String, Optional<ConnectorManifest>> manifests) {
+        try {
+            var row = action.bodyErasedAt() == null ? contents.findById(action.id()).orElse(null) : null;
+            if (row == null) {
+                return PreparedActionDisplay.unavailable();
+            }
+            var snapshot = ConnectorExecutionSnapshot.open(action, row, cipher, digest);
+            JsonNode display = JSON.readTree(snapshot.summaryJson()).get("display");
+            if (display == null) {
+                return PreparedActionDisplay.unavailable();
+            }
+            var manifest = manifests.computeIfAbsent(action.connectorId(),
+                connectorId -> ConnectorActionDetails.readManifest(catalog, connectorId)).orElseThrow();
+            JsonNode stored = JSON.readTree(snapshot.scopeJson());
+            var scope = new LinkedHashMap<String, PreparedActionDisplay.Row>();
+            for (JsonNode field : manifest.executionGuard().path("scope_fields")) {
+                String arg = text(field, "arg");
+                String key = text(field, "field");
+                String label = manifest.fields().stream().filter(candidate -> candidate.key().equals(key))
+                    .findFirst().orElseThrow().label();
+                if (label == null || label.isBlank() || !stored.has(arg)
+                    || scope.putIfAbsent(arg, new PreparedActionDisplay.Row(label, text(stored, arg))) != null) {
+                    return PreparedActionDisplay.unavailable();
+                }
+            }
+            if (!scope.keySet().equals(stored.propertyNames())) {
+                return PreparedActionDisplay.unavailable();
+            }
+            var rows = new ArrayList<PreparedActionDisplay.Row>();
+            display.get("rows").forEach(item -> rows.add(new PreparedActionDisplay.Row(text(item, "label"), text(item, "value"))));
+            var notices = new ArrayList<PreparedActionDisplay.Notice>();
+            display.get("notices").forEach(item -> notices.add(new PreparedActionDisplay.Notice(text(item, "tone"), text(item, "text"))));
+            return new PreparedActionDisplay(true, List.copyOf(scope.values()), text(display, "title"), rows, notices);
+        } catch (RuntimeException ex) {
+            log.warn("금융 승인 표시 블록을 열지 못했다 actionId={} kind={}", action.publicId(), ex.getClass().getSimpleName());
+            return PreparedActionDisplay.unavailable();
+        }
     }
 
 

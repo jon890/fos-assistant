@@ -1,5 +1,5 @@
 /**
- * 대화의 맡긴 일 카드 값이다. 상태 모델은 `docs/features/mobile-default-chat/design.md` 의 「맡긴 일 카드의 상태 모델」 이 갖는다.
+ * 대화의 맡긴 일 카드 값이다. 상태 모델은 `docs/features/chat/mobile-default-chat/design.md` 의 「맡긴 일 카드의 상태 모델」 이 갖는다.
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
 import type { AgentLabel } from "./delegation.ts";
@@ -76,7 +76,7 @@ export function taskMenu(state: TaskCardState): ("history" | "stop")[] {
     : ["history"];
 }
 
-/** 그만두기의 답이다. 뜻은 `docs/features/single-chat-ui/design.md` 의 「그만두기(PR4)」 가 갖는다 */
+/** 그만두기의 답이다. 뜻은 `docs/features/chat/single-chat-ui/design.md` 의 「그만두기(PR4)」 가 갖는다 */
 export type TaskStopResult = "STOPPED" | "ALREADY_ENDED" | "APPROVED_RUNNING";
 
 const STOP_RESULTS: readonly TaskStopResult[] = [

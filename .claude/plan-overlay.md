@@ -7,3 +7,11 @@
 | --- | --- |
 | 파일 길이 상한 | `500` |
 | 파일 길이 대상 | `backend/src/main/**/*.java` |
+
+## 저장소 배치
+
+| 값 | 값 |
+| --- | --- |
+| tasks 경로 | 새 기능은 `docs/features/<영역>/<기능>/tasks/`, 기존·기능 없는 작업은 `tasks/` |
+
+구현 PR 이 기능 README 의 `상태:` 줄을 바꾸면 `node scripts/docs/move-features.ts` 로 영역 목록을 다시 만든다.

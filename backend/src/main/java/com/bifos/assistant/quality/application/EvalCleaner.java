@@ -36,7 +36,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 평가 문항 하나의 대화로 평가 전용 사용자에게 생긴 것을 지운다(docs/features/agent-quality/design.md 의 「비우기」).
+ * 평가 문항 하나의 대화로 평가 전용 사용자에게 생긴 것을 지운다(docs/features/admin/agent-quality/design.md 의 「비우기」).
  *
  * <p>시각이 아니라 문항의 대화 번호로 찾는다. 함께 도는 배포 뒤 확인은 대화가 달라 그것이 만든 것을 지우지 않는다. 하나가 실패해도 나머지를 계속 지우고
  * 경고 로그만 남긴다. 부르는 쪽은 결과를 보고 「비우기 끝남」 을 적을지 정한다.

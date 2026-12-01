@@ -38,7 +38,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 기본 대화가 보일 할 일과 제안의 자리를 본다(docs/features/single-chat-ui/design.md 의 「할 일과 알림의 새 자리(PR1)」).
+ * 기본 대화가 보일 할 일과 제안의 자리를 본다(docs/features/chat/single-chat-ui/design.md 의 「할 일과 알림의 새 자리(PR1)」).
  */
 @BackendIntegrationTest
 class RoomFollowUpsTest {

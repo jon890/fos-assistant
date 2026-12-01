@@ -40,7 +40,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * 웹 푸시 기기의 등록, 옮기기, 해제, 접근 해제를 실제 DB 로 본다(ADR-20261120 / web-push).
  *
- * <p>계약은 {@code docs/features/attention/design.md} 의 「저장」 과 「등록의 순서」 다.
+ * <p>계약은 {@code docs/features/proactive/attention/design.md} 의 「저장」 과 「등록의 순서」 다.
  */
 @BackendIntegrationTest
 class PushDeviceServiceTest {

@@ -15,7 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 대화 turn 의 지시문 끝에 맡길 수 있는 다른 에이전트와 그 서비스를 넣는다(docs/features/agent-team.md 「비서에서 뗀 서비스 맡기기」).
+ * 대화 turn 의 지시문 끝에 맡길 수 있는 다른 에이전트와 그 서비스를 넣는다(docs/features/agent/agent-team/README.md 「비서에서 뗀 서비스 맡기기」).
  *
  * <p>{@code agent_list} 를 부르지 않으면 모델은 다른 에이전트가 무엇을 가졌는지 모른다. 비서에서 뗀 서비스의 일을 받으면 그 서비스 도구가
  * 없으니 {@code web_search} 같은 내장 도구로 대신 찾고 끝낸다. 그래서 {@code agent_list} 와 같은 값(이름, 소개, 서비스, 스킬)을 지시문에

@@ -1,8 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
-import com.bifos.assistant.browser.domain.UserBrowser;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -10,7 +9,6 @@ import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.domain.GroupSetting;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -20,10 +18,10 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 에이전트의 「내 브라우저」 조작을 켜고 끄는 두 스위치다(docs/features/agent-browser/design.md 의 「PR1 스위치」).
+ * 에이전트의 「내 브라우저」 조작을 켜고 끄는 두 스위치다(docs/features/browser/agent-browser/design.md 의 「PR1 스위치」).
  *
- * <p>사용자 스위치는 {@code user_browser.agent_control_at}, 관리자 전체 스위치는 {@code group_setting} 의
- * {@link GroupSetting#BROWSER_AGENT_CONTROL} 이다. 줄이 없으면 허용이다. 줄을 읽지 못하거나 버전이 다르면 관리자가 끈 것으로 본다. 끄려던 값을 잃고
+ * <p>사용자 스위치는 {@code app_user.browser_agent_off_at}, 관리자 전체 스위치는 {@code group_setting} 의
+ * {@link GroupSetting#BROWSER_AGENT_CONTROL} 이다. 사용자의 시각이 비어 있거나 관리자 설정 줄이 없으면 허용이다. 줄을 읽지 못하거나 버전이 다르면 관리자가 끈 것으로 본다. 끄려던 값을 잃고
  * 허용하는 쪽으로 틀리지 않게 하려는 것이다.
  */
 @Slf4j
@@ -36,7 +34,7 @@ public class BrowserAgentControl {
     private static final int VERSION = 1;
 
     private final UserBrowserService browsers;
-    private final UserBrowserRepository repository;
+    private final AppUserRepository users;
     private final GroupSettingStore settings;
     private final Clock clock;
     private final PlatformTransactionManager transactions;
@@ -55,37 +53,30 @@ public class BrowserAgentControl {
         if (!adminAllowed(user.groupId())) {
             return AgentControlStatus.ADMIN_OFF;
         }
-        Optional<UserBrowser> browser = repository.findByUserId(user.id());
-        if (browser.isEmpty()) {
-            return AgentControlStatus.NO_BROWSER;
-        }
-        return browser.get().agentControlAt() == null ? AgentControlStatus.USER_OFF : AgentControlStatus.ALLOWED;
+        return userEnabled(user.id()) ? AgentControlStatus.ALLOWED : AgentControlStatus.USER_OFF;
     }
 
 
     /** 사용자가 켰는가. 관리자 스위치와 기능 플래그는 보지 않는다. 화면이 스위치 모양을 그릴 때 쓴다. */
     public boolean userEnabled(Long userId) {
-        return repository.findByUserId(userId).map(browser -> browser.agentControlAt() != null).orElse(false);
+        return users.existsByIdAndBrowserAgentOffAtIsNull(userId);
     }
 
 
     /**
      * 사용자 스위치를 바꾼다. 끄기는 늘 된다.
      *
-     * @throws ApiException 브라우저가 없으면 {@code BROWSER_NOT_FOUND}, 관리자가 껐는데 켜려 하면 {@code BROWSER_AGENT_CONTROL_OFF}
+     * @throws ApiException 관리자가 껐는데 켜려 하면 {@code BROWSER_AGENT_CONTROL_OFF}
      */
     public void setUser(CurrentUser user, boolean enabled) {
-        if (repository.findByUserId(user.id()).isEmpty()) {
-            throw new ApiException(ErrorCode.BROWSER_NOT_FOUND, "user browser not found");
-        }
         if (!enabled) {
-            write(() -> repository.disableAgentControl(user.id()));
+            write(() -> users.disableBrowserAgent(user.id(), clock.instant().truncatedTo(ChronoUnit.MICROS)));
             return;
         }
         if (!adminAllowed(user.groupId())) {
             throw new ApiException(ErrorCode.BROWSER_AGENT_CONTROL_OFF, "agent browser control is off for the group");
         }
-        write(() -> repository.enableAgentControl(user.id(), clock.instant().truncatedTo(ChronoUnit.MICROS)));
+        write(() -> users.enableBrowserAgent(user.id()));
     }
 
 

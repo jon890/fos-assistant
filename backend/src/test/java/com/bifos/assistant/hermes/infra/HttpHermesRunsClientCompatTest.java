@@ -34,7 +34,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Hermes 실행 조회를 Control Plane 의 실행 결과로 읽는지 본다(docs/features/hermes-upgrade/design.md 의 「조회 응답 읽기」).
+ * Hermes 실행 조회를 Control Plane 의 실행 결과로 읽는지 본다(docs/features/platform/hermes-upgrade/design.md 의 「조회 응답 읽기」).
  *
  * <p>대역 서버는 경로마다 정한 답을 차례로 내고, 다 쓰면 마지막 답을 되풀이한다. 받은 요청은 「메서드 경로 본문」 으로 남긴다.
  */

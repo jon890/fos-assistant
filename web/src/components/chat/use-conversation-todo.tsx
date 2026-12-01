@@ -32,7 +32,7 @@ import { useRoomFollowUps } from "./use-room-follow-ups";
 /**
  * 맡긴 일 카드와, 어느 맡긴 일에도 딸리지 않은 묻는 카드, 화면 넘기기, 승인을 옆 패널의 「맡긴 일」 탭에 모으고 위 막대 한 줄
  * (`progress`)과 「할 일」 단추(`entry`)를 만든다(single-chat-ui spec REQ6, design 「위 막대 한 줄」). 맡긴 일 카드는 그 일을 맡긴 답 아래에도 그린다(`tasksFor`). 동작은
- * `docs/features/mobile-default-chat/design.md` 의 「맡긴 일 카드의 상태 모델」 과 `docs/features/user-browser/design.md` 의
+ * `docs/features/chat/mobile-default-chat/design.md` 의 「맡긴 일 카드의 상태 모델」 과 `docs/features/browser/user-browser/design.md` 의
  * 「PR3 할 일 탭」 이 갖는다.
  *
  * <p>새 승인 줄이 보이거나 주소의 `todo=open`(승인 알림 진입)이 오면 「할 일」 탭을 연다. 「할 일」 탭을 보는 중에

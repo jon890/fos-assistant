@@ -20,7 +20,7 @@ export function fetchCommandSkills(agentCode: string): Promise<Response> {
   return fetch(`/api/agents/${agentCode}/skills`);
 }
 
-/** 비서 대화의 `/` 목록에 함께 보일 맡길 스킬을 읽는다(docs/features/assistant-hub/spec.md 의 REQ10). */
+/** 비서 대화의 `/` 목록에 함께 보일 맡길 스킬을 읽는다(docs/features/chat/assistant-hub/spec.md 의 REQ10). */
 export function fetchSkillDelegationTargets(): Promise<Response> {
   return fetch("/api/chat/skill-delegations/targets", { cache: "no-store" });
 }

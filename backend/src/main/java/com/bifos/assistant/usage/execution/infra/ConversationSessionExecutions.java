@@ -9,7 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * 대화의 한 Hermes session 으로 돈 실행을 묻는 저장소다. 대화방이 날짜를 넘었는지와 요약을 입력에 다시 붙일지 정할 때 쓴다
- * (docs/features/agent-team.md 의 「대화방」). {@code AgentExecutionRepository} 가 파일 길이 상한에 닿아 따로 둔다.
+ * (docs/features/agent/agent-team/README.md 의 「대화방」). {@code AgentExecutionRepository} 가 파일 길이 상한에 닿아 따로 둔다.
  */
 public interface ConversationSessionExecutions extends Repository<AgentExecution, Long> {
 

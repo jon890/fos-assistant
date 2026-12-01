@@ -3,12 +3,17 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.approval.application.ConnectorFinancialSummaries;
+import com.bifos.assistant.connector.approval.application.dto.PreparedActionDisplay;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialGate;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
@@ -31,6 +36,9 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.financial.infra.FinancialOrderLimitRepository;
 import com.bifos.assistant.crypto.application.DataKeyService;
+import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -47,9 +55,12 @@ import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -64,6 +75,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 공통 조건 원문을 실제 검증·사용자 암호화·DB 저장 후 읽기에 적용한다. */
 @BackendIntegrationTest
@@ -164,6 +176,62 @@ class ConnectorConditionalSnapshotTest {
         assertThat(validate(general, ConnectorExecutionSnapshot.ORDER).kind()).isEqualTo(ConnectorExecutionSnapshot.ORDER);
         assertThatThrownBy(() -> validate(general, ConnectorExecutionSnapshot.CONDITIONAL))
             .isInstanceOf(IllegalArgumentException.class);
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
+    @Test
+    @DisplayName("저장한 표시 블록은 실행 범위 값과 manifest 의 칸 이름으로 열린다")
+    void opensPreparedDisplayWithScope() {
+        Fixture fixture = fixture();
+        ConnectorAction action = fixture.action();
+        contents.saveAndFlush(capture(action, fixture.binding(), BASE));
+        em.clear();
+
+        var catalog = mock(ConnectorCatalogCache.class);
+        var summaries = new ConnectorFinancialSummaries(actions, contents, cipher, digest,
+            mock(FinancialOrderLimits.class), Clock.systemUTC(), catalog);
+        var user = new CurrentUser(action.userId(), "owner@example.com", "주인", 1L, UserRole.MEMBER);
+        List<UUID> ids = List.of(action.publicId());
+        when(catalog.find(action.connectorId())).thenReturn(Optional.empty());
+        assertThat(summaries.displays(user, ids).get(action.publicId()).available()).isFalse();
+
+        var field = new ConnectorField("account", "TEST_ACCOUNT", "승인 계좌", "", false, true, null, null);
+        var manifest = new ConnectorManifest(action.connectorId(), "합성 금융", "", List.of(field), null, "demo", 2,
+            List.of(), List.of(), null, false, false, null, JSON.readTree("{\"scope_fields\":" + DECLARATION + "}"));
+        when(catalog.find(action.connectorId())).thenReturn(Optional.of(manifest));
+        var display = summaries.displays(user, ids).get(action.publicId());
+        assertThat(display.available()).isTrue();
+        assertThat(display.title()).isEqualTo("조건주문 만들기");
+        assertThat(display.scope()).containsExactly(new PreparedActionDisplay.Row("승인 계좌", "1234"));
+        assertThat(display.rows()).contains(new PreparedActionDisplay.Row("조건 1 감시가 (USD)", "100"));
+    }
+
+
+    @Test
+    @DisplayName("표시 블록의 원문 참조와 글자·항목·바이트 경계를 검사한다")
+    void validatesPreparedDisplay() {
+        String valid = value(BASE, "summaryJson");
+        assertThat(validate(BASE).summaryJson()).isEqualTo(valid);
+        var row = Map.of("label", "가".repeat(30), "value", "나".repeat(100));
+        List<Map<String, Object>> invalid = List.of(
+            Map.of("title", "가".repeat(41), "rows", List.of(), "notices", List.of()),
+            Map.of("title", "제목\u202e", "rows", List.of(), "notices", List.of()),
+            Map.of("title", "제목\n", "rows", List.of(), "notices", List.of()),
+            Map.of("title", "제목", "rows", List.of(Map.of("label", "감시가", "value", "99", "ref", "first.triggerPrice")),
+                "notices", List.of()),
+            Map.of("title", "제목", "rows", Collections.nCopies(17, Map.of("label", "가격", "value", "1")),
+                "notices", List.of()),
+            Map.of("title", "제목", "rows", Collections.nCopies(16, row), "notices", List.of()),
+            Map.of("title", "제목", "rows", List.of(),
+                "notices", Collections.nCopies(5, Map.of("tone", "info", "text", "안내"))));
+        for (var display : invalid) {
+            var summary = (ObjectNode)JSON.readTree(valid);
+            summary.set("display", JSON.valueToTree(display));
+            assertThatThrownBy(() -> ConnectorExecutionSnapshot.validate(value(BASE, "modelArgsJson"),
+                value(BASE, "executionArgsJson"), JSON.writeValueAsString(summary), value(BASE, "scopeJson"), "CREATE"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
 

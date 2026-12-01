@@ -4,7 +4,7 @@
 - Date: 2026-11-10
 - **decision-type**: `architecture`
 - **areas**: `product, data`
-- **현재 규칙의 원본**: [에이전트 팀](../features/agent-team.md) 의 「소개와 할 수 있는 일」, 스펙 [`docs/features/agent-team/spec.md`](../features/agent-team/spec.md)(사용자 확인 2026-11-10), 설계 [`design.md`](../features/agent-team/design.md)
+- **현재 규칙의 원본**: [에이전트 팀](../features/agent/agent-team/README.md) 의 「소개와 할 수 있는 일」, 스펙 [`docs/features/agent/agent-team/spec.md`](../features/agent/agent-team/spec.md)(사용자 확인 2026-11-10), 설계 [`design.md`](../features/agent/agent-team/design.md)
 - [ADR-036](../../backend/docs/adr/ADR-036-추천-질문은-사용자의-대화-이력으로-모델이-만들고-메모리에만-둔다.md) 의 「에이전트의 한 줄 소개도 없앤다」 를 대체한다. 추천 질문을 모델이 만든다는 나머지 결정은 그대로다.
 
 ### 결정

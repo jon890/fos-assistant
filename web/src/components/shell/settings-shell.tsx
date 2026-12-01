@@ -96,7 +96,7 @@ function SettingsGroupLinks({
 }
 
 /**
- * 「설정」 화면들의 틀이다(docs/features/app-shell/design.md 의 「설정 틀의 배치」).
+ * 「설정」 화면들의 틀이다(docs/features/chat/app-shell/design.md 의 「설정 틀의 배치」).
  *
  * <p>화면 틀이 옆 막대(넓은 화면)와 아래 탭 바(휴대폰) 사이에 이 틀을 둔다. 머리에 「대화로」(늘 `/`)를 둔다.
  * 넓은 화면은 왼쪽에 묶음 목록, 오른쪽에 본문이다.

@@ -86,7 +86,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 승인 카드의 「이 대화에서 계속 허용」 이 그 대화의 그 에이전트 실행에서만 통하는지 실제 DB 로 확인한다(ADR-20261012 /
  * conversation-grant).
  *
- * <p>계약은 {@code docs/features/connector-policy.md} 의 「대화 허락」 이다. 대시보드의 실행 경로는 대역이 답한다.
+ * <p>계약은 {@code docs/features/connectors/connector-policy/README.md} 의 「대화 허락」 이다. 대시보드의 실행 경로는 대역이 답한다.
  */
 @BackendIntegrationTest
 class ConnectorConversationGrantTest {

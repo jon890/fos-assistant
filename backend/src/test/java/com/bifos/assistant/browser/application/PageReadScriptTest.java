@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,7 +25,8 @@ class PageReadScriptTest {
             .contains("const MAX_ELEMENTS = " + PageReadScript.MAX_ELEMENTS + ";")
             .contains("const MAX_HUMAN_EXTRA = " + PageReadScript.MAX_HUMAN_EXTRA + ";")
             .contains("const MAX_PAYMENT_EXTRA = " + PageReadScript.MAX_PAYMENT_EXTRA + ";")
-            .contains("const MAX_REF = " + PageReadScript.MAX_REF + ";");
+            .contains("const MAX_REF = " + PageReadScript.MAX_REF + ";")
+            .contains("const MAX_OPTIONS = " + PageReadScript.MAX_OPTIONS + ";");
     }
 
 
@@ -46,6 +48,31 @@ class PageReadScriptTest {
             .doesNotContainKey("value");
         assertThat((String)read.elements().get(0).get("label")).hasSize(80);
         assertThat(read.site()).isEqualTo("example.com");
+    }
+
+
+    @Test
+    @DisplayName("쓰기가 아닌 누르기 표시와 켜짐 상태, 고르기 칸을 옮기고, 막는 링크와 사람 몫 요소에는 쓰기가 아닌 누르기를 붙이지 않는다")
+    void movesFreeClickAndStates() {
+        String options = "[" + "\"o\",".repeat(PageReadScript.MAX_OPTIONS + 10) + "\"o\"]";
+        PageRead read = PageReadScript.parse(JSON.readTree("""
+            {"result":{"value":{"url":"https://a.example.com/","text":"","elements":[
+            {"ref":"e1","kind":"link","label":"다른 문서","href":"https://a.example.com/next","free_click":true},
+            {"ref":"e2","kind":"link","label":"막는 곳","href":"https://bank.example/","free_click":true},
+            {"ref":"e3","kind":"button","label":"보내기","human_only":true,"reason":"publish","free_click":true},
+            {"ref":"e4","kind":"input","label":"동의","toggle":true,"checked":false,"free_click":true},
+            {"ref":"e5","kind":"button","label":"알림","toggle":true,"checked":"yes"},
+            {"ref":"e6","kind":"select","label":"연도","selected":"2025","options":%s}]}}}
+            """.formatted(options)), "a.example.com", url -> !url.contains("bank."));
+        List<Map<String, Object>> rows = read.elements();
+
+        assertThat(rows.get(0)).containsEntry("free_click", true);
+        assertThat(rows.get(1)).containsEntry("reason", "blocked").doesNotContainKey("free_click");
+        assertThat(rows.get(2)).doesNotContainKey("free_click");
+        assertThat(rows.get(3)).containsEntry("toggle", true).containsEntry("checked", false).doesNotContainKey("free_click");
+        assertThat(rows.get(4)).containsEntry("toggle", true).doesNotContainKey("checked");
+        assertThat(rows.get(5)).containsEntry("selected", "2025").containsEntry("options_truncated", true);
+        assertThat((List<?>)rows.get(5).get("options")).hasSize(PageReadScript.MAX_OPTIONS);
     }
 
 

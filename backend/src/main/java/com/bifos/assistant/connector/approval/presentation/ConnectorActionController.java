@@ -70,9 +70,11 @@ public class ConnectorActionController {
         // 주문서 준비 줄(PURCHASE)은 저장한 snapshot 의 주문서 요약을 붙인다(ADR-20261113 / purchase-checkout).
         var checkouts = financialSummaries.checkouts(user,
             views.stream().filter(view -> view.risk() == ToolRisk.PURCHASE).map(view -> view.actionId()).toList());
+        var displays = financialSummaries.displays(user, List.copyOf(financial.keySet()));
         return views.stream()
             .map(view -> ActionView.from(view, summaries.get(view.actionId()), financial.get(view.actionId()),
-                limitChange.get(view.actionId()), requesters.get(view.actionId())).withCheckout(checkouts.get(view.actionId())))
+                limitChange.get(view.actionId()), requesters.get(view.actionId())).withCheckout(checkouts.get(view.actionId()))
+                .withDisplay(displays.get(view.actionId())))
             .toList();
     }
 
@@ -91,7 +93,8 @@ public class ConnectorActionController {
         }
         var approved = actions.approve(user, actionId, grant, conversationGrant);
         return ActionView.from(approved, null, financialSummaries.summaryOf(user, actionId).orElse(null),
-            limitChanges.summaryOf(user, actionId).orElse(null)).withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null));
+            limitChanges.summaryOf(user, actionId).orElse(null)).withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null))
+            .withDisplay(financialSummaries.displays(user, List.of(actionId)).get(actionId));
     }
 
 
@@ -119,7 +122,8 @@ public class ConnectorActionController {
         var rejected = actions.reject(user, actionId);
         return ActionView.from(rejected, contentDraftJobs.summaryOf(user, actionId).orElse(null),
             financialSummaries.summaryOf(user, actionId).orElse(null), limitChanges.summaryOf(user, actionId).orElse(null))
-            .withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null));
+            .withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null))
+            .withDisplay(financialSummaries.displays(user, List.of(actionId)).get(actionId));
     }
 
 
@@ -130,7 +134,8 @@ public class ConnectorActionController {
         var acknowledged = actions.acknowledge(user, actionId);
         return ActionView.from(acknowledged, contentDraftJobs.summaryOf(user, actionId).orElse(null),
             financialSummaries.summaryOf(user, actionId).orElse(null), limitChanges.summaryOf(user, actionId).orElse(null))
-            .withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null));
+            .withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null))
+            .withDisplay(financialSummaries.displays(user, List.of(actionId)).get(actionId));
     }
 
 

@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 /**
  * 「내 브라우저」 를 쓰는 플러그인의 승인 줄을 승인하기 전에 그 사용자의 브라우저를 켠다. 켜지 못하면 줄을 건드리지 않고
  * {@code CONNECTOR_BROWSER_UNAVAILABLE} 로 거절해 사람이 다시 승인할 수 있게 한다. 뜻은
- * {@code docs/features/browser-cowork/spec.md} 의 REQ2 와 설계의 「PR1 승인할 때 브라우저를 켜지 못하면」 이 갖는다.
+ * {@code docs/features/browser/browser-cowork/spec.md} 의 REQ2 와 설계의 「PR1 승인할 때 브라우저를 켜지 못하면」 이 갖는다.
  *
  * <p>승인 트랜잭션보다 먼저 부른다. 켜기는 {@code start-timeout} 까지 걸려 그동안 DB 연결과 사용자 행 잠금을 쥐지 않게 한다.
  * 브라우저를 쓰지 않는 상한 변경 줄은 부르는 쪽이 먼저 가른다.

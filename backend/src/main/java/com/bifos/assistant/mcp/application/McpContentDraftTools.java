@@ -131,7 +131,7 @@ public class McpContentDraftTools {
     }
 
 
-    /** 원고 도구의 JSON 실패마다 모델이 해 볼 다음 방법이다(docs/features/tool-fallback/design.md 의 「바꾸는 실패 글」). */
+    /** 원고 도구의 JSON 실패마다 모델이 해 볼 다음 방법이다(docs/features/agent/tool-fallback/design.md 의 「바꾸는 실패 글」). */
     static ToolFailureText nextFor(ErrorCode code) {
         String failure = code.name();
         if (code.name().endsWith("_CONFLICT") || code == ErrorCode.CONTENT_DRAFT_STALE) {

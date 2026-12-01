@@ -19,7 +19,7 @@ export type SettingsGroup = { label: string; links: readonly SettingsLink[] };
 export const HISTORY_PATH = "/settings/history";
 
 /**
- * 「설정」 화면의 묶음과 줄이다(docs/features/app-shell/spec.md 의 REQ4, single-chat-ui spec REQ4).
+ * 「설정」 화면의 묶음과 줄이다(docs/features/chat/app-shell/spec.md 의 REQ4, single-chat-ui spec REQ4).
  *
  * <p>설정 틀과 테스트가 이 배열 하나를 읽는다. 「외부 서비스 연결」 은 「연결」 곳이라 넣지 않는다. 주소가 없는 「계정」 묶음
  * (「화면 밝기」, 「관리자 화면」, 「로그아웃」)은 `settings-account.tsx` 가 이 묶음들 뒤에 그린다.

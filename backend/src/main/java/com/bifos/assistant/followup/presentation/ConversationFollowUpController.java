@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 기본 대화가 할 일 카드와 옆 패널 「할 일」 절을 그릴 때 읽는 경로다. 상태를 바꾸는 경로는 {@link FollowUpController} 다. 자리는
- * {@code docs/features/single-chat-ui/design.md} 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다.
+ * {@code docs/features/chat/single-chat-ui/design.md} 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다.
  */
 @RestController
 @RequiredArgsConstructor

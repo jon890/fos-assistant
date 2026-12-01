@@ -26,9 +26,16 @@ export function useReplyMenu({
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   // 길게 누른 손가락을 뗄 때 생기는 클릭이 바로 메뉴를 닫지 않게 연 시각을 둔다.
   const openedAt = useRef(0);
+  // 누르기를 시작한 손가락이다. 다른 포인터(마우스 등)의 이벤트는 그 누르기를 끊지 않는다.
+  const pressing = useRef<number | null>(null);
   const cancel = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
+    pressing.current = null;
+  };
+  // 메뉴 배경이 사라지면 그 자리에 있던 마우스의 pointerleave 가 늦게 온다. 그 이벤트가 이어서 시작한 터치 누르기를 끊지 않게 한다.
+  const cancelPress = (event: React.PointerEvent) => {
+    if (event.pointerId === pressing.current) cancel();
   };
   const bind = onReply
     ? {
@@ -39,14 +46,17 @@ export function useReplyMenu({
           event.stopPropagation();
           const point = { x: event.clientX, y: event.clientY };
           cancel();
+          pressing.current = event.pointerId;
           timer.current = setTimeout(() => {
+            timer.current = null;
+            pressing.current = null;
             openedAt.current = Date.now();
             setAt(point);
           }, LONG_PRESS_MS);
         },
-        onPointerUp: cancel,
-        onPointerCancel: cancel,
-        onPointerLeave: cancel,
+        onPointerUp: cancelPress,
+        onPointerCancel: cancelPress,
+        onPointerLeave: cancelPress,
         onContextMenu: (event: React.MouseEvent) => {
           if (touchOnly()) event.preventDefault();
         },
