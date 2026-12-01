@@ -52,7 +52,7 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   const screen = card.getByTestId("login-card-screen");
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
-  await fake.push([
+  const initialScreen = [
     ["frame", { data: FRAME, width: 400, height: 600 }],
     [
       "tabs",
@@ -71,12 +71,20 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
         },
       ],
     ],
-  ]);
+  ] satisfies Parameters<typeof fake.push>[0];
+  await fake.push(initialScreen);
   await expect.poll(() => fake.inputs).toContainEqual({ type: "tab", id: TAB });
   await expect(screen).toHaveCSS(
     "position",
     testInfo.project.name === "desktop" ? "static" : "fixed",
   );
+  await fake.push([["closed", { reason: "replaced" }]]);
+  await screen.getByRole("button", { name: "다시 열기" }).click();
+  await expect.poll(fake.opens).toHaveLength(2);
+  await fake.push(initialScreen);
+  await expect
+    .poll(() => fake.inputs.filter((input) => input.type === "tab"))
+    .toEqual([{ type: "tab", id: TAB }, { type: "tab", id: TAB }]);
   await screen.getByRole("button", { name: "다 했어요" }).click();
 
   await expect(page.getByTestId("login-card")).toHaveCount(0);

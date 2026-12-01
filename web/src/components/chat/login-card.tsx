@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrowserScreen } from "@/components/browser/browser-screen";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -32,6 +32,7 @@ export function LoginCard({
   onDone: (handoff: Handoff, action: HandoffAction) => void;
 }) {
   const card = useRef<HTMLElement>(null);
+  const [screenKey, setScreenKey] = useState(0);
   const [done, stop] = handoffActions("LOGIN");
   const close = () => onScreenChange(false);
 
@@ -62,11 +63,13 @@ export function LoginCard({
           className="fixed inset-0 z-50 space-y-2 overflow-auto bg-background p-3 lg:static lg:bg-transparent lg:p-0"
         >
           <BrowserScreen
+            key={screenKey}
             startUrl={null}
             startTab={handoff.tab}
             conversationId={conversationId}
             onOpen={noop}
             onClose={close}
+            onReopen={() => setScreenKey((value) => value + 1)}
           />
           {error ? <Notice variant="error">{error}</Notice> : null}
           <div className="flex flex-wrap gap-2">
