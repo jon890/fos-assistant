@@ -160,7 +160,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 | 요구 | 경계와 환경 |
 | --- | --- |
-| REQ1, REQ2, REQ4, REQ5 | 실행기 단위 테스트(`evidence extract`, `workspace paths`), `agent-skills.test.ts` 의 스킬 검사. Control Plane 통합 테스트로 `with_user_message` 가 8,000자 메시지를 원문 그대로 저장하고 셸 없는 기본 비서도 자기 비공개 에이전트에 경로를 넘기는지 본다. 그룹 공개 에이전트와 다른 사용자의 에이전트로 위임하면 새 첨부·실행이 생기지 않고, 이미 만든 첨부가 있어도 경로가 전달되지 않는지 본다. 배포 뒤 품질 묶음 `career-evidence` 의 근거 받기(상한에 닿는 원문 포함), 근거 없음, 새 버전, 시작 단계 뒤 역할 선호와 회사 선호가 다음 공고 추천에 쓰이는지 문항(스펙 DECISION22) |
+| REQ1, REQ2, REQ4, REQ5 | 실행기 단위 테스트(`evidence extract`, `workspace paths`), `agent-skills.test.ts` 의 스킬 검사. Control Plane 통합 테스트로 `with_user_message` 가 8,000자 메시지를 원문 그대로 저장하고 셸 없는 기본 비서도 자기 비공개 에이전트에 경로를 넘기는지 본다. 그룹 공개 에이전트와 다른 사용자의 에이전트로 위임하면 새 첨부·실행이 생기지 않고, 이미 만든 첨부가 있어도 경로가 전달되지 않는지 본다. PR1 배포 뒤 품질 묶음 `career-evidence` 로 공개 링크 근거 받기, 근거 없음, 새 버전, 시작 단계 뒤 역할 선호와 회사 선호가 다음 공고 추천에 쓰이는지 본다. 문서 업로드와 상한에 닿는 원문 전달 문항은 PR2 배포 뒤 확인한다(스펙 DECISION22) |
 | REQ3 | `agent-skills.ts` 의 금지 표현 검사. 묶음의 두 평가 사용자가 서로 다른 근거로 다른 답을 받는 문항 |
 | REQ6 | MCP 서버 테스트의 GitHub 대역(`/user`, 404, 403) |
 | REQ7 | `role-regression.test.ts` 에 기술 PM, QA, 연구직, 제목만으로 모르는 공고, 영업·마케팅, 계약직·인턴 표본을 더한다 |
@@ -185,7 +185,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | [ADR-20261120 / plugin-agent-skills](../../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) | 「실행기는 운영이 붙인다」 부분을 새 ADR 이 대체한다는 줄 | 이 PR |
 | [ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md) | 「사용자가 만드는 에이전트는 이 설정을 쓰지 않는다」 에 선언한 플러그인의 전문 에이전트 예외를 새 ADR 로 둔다는 개정 줄 | 이 PR |
 | [ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md) | 같은 저장과 권한 규칙을 문서 첨부에도 쓴다는 개정 줄 | 이 PR |
-| `backend/src/main/resources/quality/bundles/career-evidence.json` | 새 묶음 | PR1 |
+| `backend/src/main/resources/quality/bundles/career-evidence.json` | 새 묶음과 문서 첨부·원문 전달 문항 | PR1, PR2 |
 
 LinkedIn·원티드 반영은 [profile-browser-sync 설계](../../browser/profile-browser-sync/design.md) 가 갖는다. 이 설계는 그 도구를 바꾸지 않는다. 원고 파일 자리(`wanted.md`)도 그대로다.
 
@@ -202,7 +202,7 @@ LinkedIn·원티드 반영은 [profile-browser-sync 설계](../../browser/profil
 | PR5 | GitHub 프로필 저장소와 공고 직무 필터(커리어 플러그인) | REQ6, REQ7 |
 | PR6 | 정책 env 허용 목록에서 옛 커리어 이름 빼기 | REQ11 |
 
-지금 사용자는 PR1 배포 뒤 대화에서 근거를 새 방식으로 옮긴다(스펙 DECISION26). 링크와 문서 파일은 PR1 만으로 옮길 수 있고, 붙여 넣은 글을 원문 그대로 받는 길은 PR2 뒤에 열린다. 두 번째 사용자의 사용(REQ9)은 PR3 과 PR4 가 모두 배포된 뒤 된다.
+지금 사용자는 PR1 배포 뒤 업무 기록을 공개 링크로 가져온다. 자료가 비공개면 운영이 사본을 그 사용자의 작업 폴더에 한 번 옮긴다(스펙 DECISION26). 대화의 문서 첨부와 붙여 넣은 글의 원문 전달은 PR2 배포 뒤에 열린다. 두 번째 사용자의 사용(REQ9)은 PR3 과 PR4 가 모두 배포된 뒤 된다.
 운영 선행 조건은 두 가지다. PR3 배포를 확인한 뒤 `connector_root` 와 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` 를 넣고, 두 번째 사용자의 전문 에이전트가 셸을 받으려면 `isolate_unlisted` 가 켜져 있어야 한다. 값은 `fos-home-infra` 가 갖는다.
 
 ## 결정
