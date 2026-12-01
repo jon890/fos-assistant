@@ -22,7 +22,8 @@ const FEATURE_ID = "[a-z0-9]+(?:-[a-z0-9]+)*";
  * 지금 동작 `README.md`, 스펙 `spec.md`, 기술 설계 `design.md`, 계획 `tasks/<계획>/index.json` 과 `phase-NN.md`, `verification-plan.md`, `remote-verification.md` 다.
  * 규칙은 ADR-20261201 / feature-areas 가 정한다.
  */
-const FEATURE_FOLDER_FILE = new RegExp(`^([a-z0-9]+)/(${FEATURE_ID})/(?:README\\.md|spec\\.md|design\\.md|tasks/${FEATURE_ID}/(?:index\\.json|verification-plan\\.md|remote-verification\\.md|phase-\\d{2}\\.md))$`);
+// 기능 id `tasks` 는 막는다. 이동 스크립트가 영역 이름과 같은 기능의 옛 계획 폴더(`docs/features/chat/tasks/`)로 읽는다.
+const FEATURE_FOLDER_FILE = new RegExp(`^([a-z0-9]+)/(?!tasks/)(${FEATURE_ID})/(?:README\\.md|spec\\.md|design\\.md|tasks/${FEATURE_ID}/(?:index\\.json|verification-plan\\.md|remote-verification\\.md|phase-\\d{2}\\.md))$`);
 
 /** 플러그인 하나의 개발 내용을 갖는 기능 폴더다. ADR-20261009 / feature-docs 의 예외이고 같은 이름의 플러그인 디렉터리가 있어야 한다. */
 const CONNECTOR_ID = /^([a-z0-9]+(?:-[a-z0-9]+)*)-connector$/;
@@ -171,6 +172,7 @@ test("기능 문서는 영역 폴더 아래 기능 폴더의 README, 스펙, 설
     "docs/features/chat/chat/tasks/cancel-api/phase-1.md",
     "docs/features/chat/chat/tasks/Cancel_Api/phase-01.md",
     "docs/features/chat/x/y/README.md",
+    "docs/features/agent/tasks/README.md",
     "docs/contracts/run.md",
     "backend/docs/features/chat/chat/spec.md",
   ]) {
