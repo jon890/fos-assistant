@@ -160,7 +160,7 @@ public class ConnectorActionListener {
         if (ConnectorAction.NOT_EXECUTABLE.equals(closure.errorCode())) {
             return name + " 요청을 지금은 실행할 수 없어 취소했어요. 외부 서비스 연결에서 연결을 확인해 주세요";
         }
-        if (ConnectorAction.REPLACED.equals(closure.errorCode())) {
+        if (ConnectorApprovalRows.REPLACED.equals(closure.errorCode())) {
             return "새 요청이 와서 앞선 " + name + " 요청을 취소했어요";
         }
         if (ConnectorAction.HIDDEN_ARGS.equals(closure.errorCode())) {

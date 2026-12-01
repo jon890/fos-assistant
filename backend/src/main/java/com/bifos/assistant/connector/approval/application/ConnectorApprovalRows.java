@@ -19,12 +19,15 @@ import org.springframework.stereotype.Component;
  * 판정이 만든 승인 줄을 인자 원문과 함께 저장한다. {@code "pending": "replace"} 를 선언한 도구면 그 전에 앞 카드를 닫는다.
  *
  * <p>앞 카드는 같은 사용자의 같은 플러그인, 같은 도구에서 아직 {@code PENDING} 인 줄이다. 시스템이 실행하지 않고 끝낸
- * {@code REJECTED}({@link ConnectorAction#REPLACED})로 닫는다. 이미 {@code EXECUTING} 인 줄과 다른 사용자의 줄은 건드리지
+ * {@code REJECTED}({@link #REPLACED})로 닫는다. 이미 {@code EXECUTING} 인 줄과 다른 사용자의 줄은 건드리지
  * 않는다(spending-review 설계 「앞 카드 닫기」). 잠그는 순서는 승인과 같이 사용자 행 다음 승인 줄이다. 그래서 앞 줄을 승인하는
  * 쪽이 먼저 잠갔으면 여기서 기다렸다가 {@code EXECUTING} 이 된 줄을 보지 않고, 여기가 먼저면 승인하는 쪽이 닫힌 줄을 읽는다.
  */
 @Component
 class ConnectorApprovalRows {
+    /** 새 승인 줄이 생겨 닫은 앞선 승인 대기 줄의 {@code errorCode} 다. */
+    static final String REPLACED = "replaced";
+
     private final ConnectorActionRepository actions;
     private final AppUserRepository users;
     private final ConnectorActionBodies bodies;
@@ -55,7 +58,7 @@ class ConnectorApprovalRows {
             users.findByIdForUpdate(action.userId()).orElseThrow();
             List<ConnectorAction> previous = actions.findByUserIdAndConnectorIdAndToolNameAndStatusForUpdate(
                 action.userId(), action.connectorId(), action.toolName(), ActionStatus.PENDING);
-            previous.forEach(row -> row.refuse(ConnectorAction.REPLACED, now));
+            previous.forEach(row -> row.refuse(REPLACED, now));
             signals.publishAfterCommit(actions.saveAll(previous));
         }
         ConnectorAction stored = actions.saveAndFlush(action);

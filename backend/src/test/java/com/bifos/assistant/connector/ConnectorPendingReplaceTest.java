@@ -180,7 +180,7 @@ class ConnectorPendingReplaceTest {
         assertThat(second).isNotEqualTo(first);
         assertThat(row(first)).satisfies(action -> {
             assertThat(action.status()).isEqualTo(ActionStatus.REJECTED);
-            assertThat(action.errorCode()).isEqualTo(ConnectorAction.REPLACED);
+            assertThat(action.errorCode()).isEqualTo("replaced");
             assertThat(action.decidedAt()).isNotNull();
         });
         assertThat(row(second).status()).isEqualTo(ActionStatus.PENDING);
@@ -202,7 +202,7 @@ class ConnectorPendingReplaceTest {
         UUID later = ask(startRun(), SAVE, "{\"food\":200000}").actionId();
 
         assertThat(again).isEqualTo(first);
-        assertThat(row(first).errorCode()).isEqualTo(ConnectorAction.REPLACED);
+        assertThat(row(first).errorCode()).isEqualTo("replaced");
         assertThat(row(later).status()).isEqualTo(ActionStatus.PENDING);
     }
 
