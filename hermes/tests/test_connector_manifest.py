@@ -1098,6 +1098,27 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
                 self.declare(lambda tools: tools.update(check_note=declared))
                 self.assertEqual(self.catalog(), [])
 
+    def test_declared_pending_replace_reaches_the_catalog_only_where_declared(self):
+        """`"pending": "replace"` 는 승인 필요 도구에서 받아 카탈로그에 싣고, 선언하지 않은 도구는 칸을 내지 않는다."""
+        self.declare(lambda tools: tools.update(
+            save_goal={"risk": "WRITE", "approval": "required", "grant": False, "outbound": False,
+                       "pending": "replace"},
+            write_memo={"risk": "WRITE", "approval": "required", "outbound": False}))
+        tools = self.catalog()[0]["tools"]
+        self.assertEqual(tools["save_goal"]["pending"], "replace")
+        self.assertNotIn("pending", tools["write_memo"])
+        self.assertNotIn("pending", tools["env_view"])
+
+    def test_invalid_pending_leaves_the_connector_out(self):
+        """`replace` 가 아닌 값이나 승인 필요가 아닌 도구의 `pending` 은 그 플러그인을 카탈로그에서 뺀다."""
+        for declared in ({"risk": "WRITE", "approval": "required", "outbound": False, "pending": "keep"},
+                         {"risk": "WRITE", "approval": "required", "outbound": False, "pending": True},
+                         {"risk": "WRITE", "approval": "always", "outbound": False, "pending": "replace"},
+                         {"risk": "READ", "pending": "replace"}):
+            with self.subTest(declared=declared):
+                self.declare(lambda tools: tools.update(save_goal=declared))
+                self.assertEqual(self.catalog(), [])
+
     def test_identifiers_reach_the_catalog_in_declared_order(self):
         """`identifiers` 는 승인을 받는 도구에서 받고 선언한 순서 그대로 나온다(ADR-089)."""
         self.declare(lambda tools: tools.update(
