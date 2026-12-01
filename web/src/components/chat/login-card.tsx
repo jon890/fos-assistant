@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { BrowserScreen } from "@/components/browser/browser-screen";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import {
   handoffActions,
   type Handoff,
@@ -17,6 +18,7 @@ export function LoginCard({
   jump,
   jumpFromNotice,
   screenOpen,
+  error,
   onScreenChange,
   onDone,
 }: {
@@ -25,6 +27,7 @@ export function LoginCard({
   jump: boolean;
   jumpFromNotice: boolean;
   screenOpen: boolean;
+  error?: string;
   onScreenChange: (open: boolean) => void;
   onDone: (handoff: Handoff, action: HandoffAction) => void;
 }) {
@@ -52,6 +55,7 @@ export function LoginCard({
           {handoff.connectorTitle}
         </p>
       </div>
+      {!screenOpen && error ? <Notice variant="error">{error}</Notice> : null}
       {screenOpen ? (
         <div
           data-testid="login-card-screen"
@@ -64,6 +68,7 @@ export function LoginCard({
             onOpen={noop}
             onClose={close}
           />
+          {error ? <Notice variant="error">{error}</Notice> : null}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => onDone(handoff, done)}>
               {done.label}

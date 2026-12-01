@@ -103,10 +103,11 @@ export type HandoffOutcome = "DONE" | "STOP";
 
 /** 닫기 API 의 답이다. `CONTINUE` 와 `STOPPED` 에서만 단추의 글을 보낸다. */
 export type HandoffCloseResult =
-  "CONTINUE" | "STOPPED" | "UNAVAILABLE" | "ALREADY_CLOSED";
+  "CONTINUE" | "RESUMED" | "STOPPED" | "UNAVAILABLE" | "ALREADY_CLOSED";
 
 const CLOSE_RESULTS: readonly HandoffCloseResult[] = [
   "CONTINUE",
+  "RESUMED",
   "STOPPED",
   "UNAVAILABLE",
   "ALREADY_CLOSED",

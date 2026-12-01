@@ -68,6 +68,10 @@ export function useConversationHandoffs({
   shownAnswers: ReadonlySet<number>;
 }) {
   const [loginScreen, setLoginScreen] = useState<string | null>(null);
+  const [loginError, setLoginError] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
   const [loginJump, setLoginJump] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** 단추를 누른 넘기기다. 서버가 닫기 전에 다시 누르지 않게 감춘다. 닫기 요청이 실패하면 다시 보인다. */
@@ -171,6 +175,7 @@ export function useConversationHandoffs({
     (handoff: Handoff, action: HandoffAction) => {
       if (conversationId === null) return;
       const id = handoff.handoffId;
+      if (handoff.need === "LOGIN") setLoginError(null);
       setHidden((previous) => ({
         conversationId,
         ids: new Set([...idsFor(previous, conversationId), id]),
@@ -182,6 +187,8 @@ export function useConversationHandoffs({
       }
       void closeHandoff(conversationId, id, action.outcome).then((result) => {
         if (!result.ok) {
+          if (handoff.need === "LOGIN")
+            setLoginError({ id, message: result.message });
           setHidden((previous) => {
             const ids = idsFor(previous, conversationId);
             ids.delete(id);
@@ -217,6 +224,9 @@ export function useConversationHandoffs({
         jump={handoff.handoffId === loginJump}
         jumpFromNotice={entry && handoff.handoffId === latest?.handoffId}
         screenOpen={handoff.handoffId === loginScreen}
+        error={
+          loginError?.id === handoff.handoffId ? loginError.message : undefined
+        }
         onScreenChange={(open) =>
           setLoginScreen(open ? handoff.handoffId : null)
         }
