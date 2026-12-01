@@ -8,7 +8,6 @@ import {
 } from "@/components/connector/connection-summary";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { ErrorNotice, LoginNotice } from "@/components/connector/browser-login";
 import { BoundAgents } from "@/components/connector/connector-bound-agents";
 import { ConnectorConnectedNotice } from "@/components/connector/connector-connected-notice";
 import { ConnectorHeading } from "@/components/connector/connector-identity";
@@ -108,7 +107,6 @@ export function ConnectorConnectionPanel({
     auth.method === "oauth" ? (oauth?.fields ?? []) : [],
   );
   const title = connector?.title ?? id;
-  const loginUrl = connector?.ownerBrowserLoginUrl;
   const secretsFilled = fields
     .filter((field) => field.secret)
     .every((field) => values[field.key]?.trim());
@@ -358,7 +356,6 @@ export function ConnectorConnectionPanel({
           ) : null}
           {available ? (
             <form onSubmit={save} className="space-y-3">
-              <LoginNotice url={loginUrl} />
               {buttonFields.map(renderField)}
               {oauth ? (
                 <OAuthConnect
@@ -416,7 +413,11 @@ export function ConnectorConnectionPanel({
               연결 해제
             </Button>
           ) : null}
-          <ErrorNotice error={error} loginUrl={loginUrl} />
+          {error ? (
+            <Notice variant="error" role="alert">
+              {typeof error === "string" ? error : error.message}
+            </Notice>
+          ) : null}
         </CardContent>
       </Card>
     </PageFrame>

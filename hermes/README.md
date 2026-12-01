@@ -8,12 +8,15 @@ Hermes 에 설치하는 plugin 과 profile 틀, 범용 플러그인다. 이 파�
 ```bash
 # cwd: 저장소 root
 hermes/bundle.sh --out <디렉터리> --mcp-url <Control Plane MCP 주소>
+# 공개 CI 가 배포 묶음 이미지에 넣을 때. 주소 자리를 채우지 않는다
+hermes/bundle.sh --out <디렉터리> --keep-placeholder
 ```
 
 `--out` 은 없거나 비어 있는 디렉터리여야 하고, `--mcp-url` 은 `http://` 나 `https://` 로 시작해야 한다.
 묶음은 Hermes 의 `plugins/dashboard-profile-api/` 자리에 그대로 들어갈 모양이다.
 plugin 디렉터리의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `default-config.yaml.template`, 틀의 `plugins.enabled` 가 켜는 profile plugin 을 담은 `profile-plugins/<이름>/`, 관리 bootstrap용 `runtime/*.py`를 담는다.
 틀의 MCP 주소 자리는 `__FOS_ASSISTANT_MCP_URL__` 이다. 주소를 주지 않거나 자리가 남으면 묶음을 만들지 않고 실패한다.
+`--keep-placeholder` 는 그 자리를 그대로 남긴 묶음을 만든다. 운영 값을 공개 CI 에 넘기지 않으려는 것이고, 설치하는 쪽이 주소를 채운 뒤 설치한다. `--mcp-url` 과 함께 쓰면 실패한다.
 묶음을 Hermes 에 넣고 대시보드를 다시 띄우는 것은 운영 저장소가 한다.
 디렉터리 배치와 배포 순서는 [`hermes/docs/code-architecture.md`](docs/code-architecture.md) 의 「디렉터리 배치와 배포 순서」 가 갖는다.
 
@@ -30,7 +33,7 @@ upstream 에 공식 설정이 생길 때 다시 본다. 까닭과 재검토 조�
 
 | 값 | 받는 곳 | 모양과 없을 때의 동작 |
 | --- | --- | --- |
-| Control Plane MCP 주소 | `bundle.sh --mcp-url` | 묶음을 만들 때 틀에 채운다 |
+| Control Plane MCP 주소 | `bundle.sh --mcp-url` | 묶음을 만들 때 틀에 채운다. `--keep-placeholder` 로 만든 묶음은 설치하는 쪽이 채운다 |
 | 플러그인 목록 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` | 값의 모양은 [`hermes/plugins/dashboard-profile-api/README.md`](plugins/dashboard-profile-api/README.md) 의 「플러그인」 에 있다. 이 목록에 있고 `assistant.json` 검증을 통과한 것만 카탈로그에 나온다. 비었거나 읽지 못하면 플러그인이 하나도 없는 것으로 본다 |
 | 플러그인 실행 파일 기본값 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_COMMAND` | 절대 경로다. 목록 항목에 `command` 가 없을 때 쓴다 |
 | 대시보드 서비스 토큰 | 환경 변수 `HERMES_DASHBOARD_PROFILE_API_SECRET` | |

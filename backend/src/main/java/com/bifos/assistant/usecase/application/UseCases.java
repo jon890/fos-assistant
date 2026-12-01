@@ -1,7 +1,6 @@
 package com.bifos.assistant.usecase.application;
 
 import com.bifos.assistant.agent.application.AgentService;
-import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
@@ -19,7 +18,6 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -34,8 +32,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 사용 사례 탭의 위·아래 묶음을 정한다(docs/features/single-chat-ui/design.md 의 「사용 사례(PR1, PR2)」). 읽기만 한다.
  *
- * <p>플러그인이 필요 없는 사례는 자원 파일 {@value #GENERAL} 하나가 갖고, 플러그인의 사례는 카탈로그의 선언에서 온다. 위 묶음의 판정은 비서가
- * 맡길 수 있는 전문 에이전트를 고르는 기준({@code ConnectorAttachRequester})과 같다. 「시작하기」 가 바로 성공해야 하기 때문이다.
+ * <p>플러그인이 필요 없는 사례는 자원 파일 {@value #GENERAL} 하나가 갖고, 플러그인의 사례는 카탈로그의 선언에서 온다. 위 묶음은 기본 비서를
+ * 포함해 요청자가 쓸 수 있는 에이전트에 지금 쓸 수 있는 바인딩이 있는 사례다. 「시작하기」 는 기본 대화로 가고, 비서는 자기에게 붙은 연결을
+ * 직접 쓰거나 전문 에이전트에게 맡긴다({@code ConnectorAttachRequester} 와 같은 기준, spec DECISION48).
  */
 @Slf4j
 @Service
@@ -57,7 +56,6 @@ public class UseCases {
 
     private final ConnectorConnectionService connections;
     private final AgentService agents;
-    private final PrimaryAgents primaryAgents;
 
 
     /** 플러그인이 필요 없는 사례다. 파일 순서다. */
@@ -80,10 +78,8 @@ public class UseCases {
             log.warn("사용 사례 탭이 카탈로그를 읽지 못해 플러그인이 필요 없는 사례만 보인다");
             return new UseCaseBoard(GENERAL_CARDS, List.of());
         }
-        Optional<String> primary = primaryAgents.of(user).map(Agent::code);
         Set<String> usable = agents.readableBy(user).stream()
             .map(Agent::code)
-            .filter(code -> primary.filter(code::equals).isEmpty())
             .collect(Collectors.toCollection(HashSet::new));
         List<UseCaseCard> available = new ArrayList<>(GENERAL_CARDS);
         List<UseCaseCard> connectable = new ArrayList<>();
@@ -98,10 +94,10 @@ public class UseCases {
     }
 
 
-    /** 연결이 준비됐고, 쓸 수 있는 전문 에이전트에 지금 쓸 수 있는 바인딩이 있다. */
-    static boolean usableNow(ConnectorSummary summary, Set<String> usableSpecialists) {
+    /** 연결이 준비됐고, 쓸 수 있는 에이전트(기본 비서 포함)에 지금 쓸 수 있는 바인딩이 있다. */
+    static boolean usableNow(ConnectorSummary summary, Set<String> usableAgents) {
         return summary.myStatus() == ConnectionStatus.READY
-            && summary.bindings().stream().anyMatch(binding -> usableSpecialists.contains(binding.agentCode()) && ready(binding));
+            && summary.bindings().stream().anyMatch(binding -> usableAgents.contains(binding.agentCode()) && ready(binding));
     }
 
 

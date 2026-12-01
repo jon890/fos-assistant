@@ -9,6 +9,17 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # publish-images 가 게시 전에 같은 검사를 job 으로 부른다. 이벤트는 부른 쪽(main push)이라 push 와 같은 검사가 돈다.
+  workflow_call:
+    inputs:
+      # 부른 실행마다 concurrency 묶음을 따로 둔다. 없으면 main push 들이 한 묶음에서 대기 중인 실행을 서로 취소한다.
+      run-key:
+        type: string
+        required: false
+        default: ''
+    secrets:
+      PUBLIC_REPO_DENYLIST:
+        required: false
   schedule:
     # 한국 시간 매일 04:23. PR 이 거의 없는 시간에 전체 검사를 돌려 동시 job 한도를 PR CI 와 다투지 않는다.
     - cron: '23 19 * * *'
@@ -17,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || inputs.run-key || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
