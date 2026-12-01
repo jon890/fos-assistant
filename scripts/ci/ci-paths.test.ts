@@ -33,6 +33,12 @@ test("운영 평가의 단위 테스트는 폴더 깊이와 상관없이 무거�
   assert.deepEqual(running(["test/model-eval/control-plane.ts"]), JOBS);
 });
 
+test("main 에서만 도는 이미지 게시 workflow 와 묶음 조립은 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(running([".github/workflows/publish-images.yml", "scripts/ci/release-bundle.ts", "scripts/ci/release-bundle.Dockerfile"]), []);
+  // 묶음에 들어가는 대시보드 plugin 묶음 빌더는 여전히 hermes 검사의 입력이다.
+  assert.ok(running(["hermes/bundle.sh"]).includes("hermes"));
+});
+
 test("플러그인 README 는 존재 여부를 확인하는 hermes 검사만 돌린다", () => {
   assert.deepEqual(running(["hermes/connectors/naver-blog/README.md"]), ["hermes"]);
   assert.deepEqual(running([".github/CODEOWNERS"]), ["hermes"]);
