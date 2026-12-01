@@ -43,12 +43,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 전문 에이전트의 스킬을 비서 대화에서 맡긴다(docs/features/assistant-hub/spec.md 의 REQ10, DECISION6, DECISION10, DECISION26, DECISION27).
+ * 전문 에이전트의 스킬을 비서 대화에서 맡긴다(docs/features/chat/assistant-hub/spec.md 의 REQ10, DECISION6, DECISION10, DECISION26, DECISION27).
  *
  * <p>{@code /} 목록에 보일 스킬을 주고, 고른 스킬을 대화 turn 없이 그 에이전트의 실행으로 맡긴다. 실행은 부모 없는 위임 실행이고 결과는 지금
  * 깨우기(ADR-040)가 결과 도착 줄과 비서 답으로 전한다. 예약 작업 지시의 {@code /에이전트 이름 · 스킬} 도 같은 실행을 쓴다. 맡길 수 있는
  * 에이전트는 {@code agent_list} 와 같은 기준(요청자가 쓸 수 있고 켜짐)에서 기본 비서를 뺀 것이다. 차례와 값은
- * {@code docs/features/assistant-hub/design.md} 의 「PR3」 이 갖는다.
+ * {@code docs/features/chat/assistant-hub/design.md} 의 「PR3」 이 갖는다.
  */
 @Slf4j
 @Service
@@ -175,6 +175,28 @@ public class SkillDelegations {
         }
         Agent agent = named.getFirst();
         requireSkill(agent, command);
+        return runScheduledFor(user, conversationId, notice, agent, text, command.command().hermesInput(), tier);
+    }
+
+
+    /**
+     * 플러그인이 선언한 정기 작업을 그 에이전트에게 그 스킬로 맡기고 끝날 때까지 돌린다(docs/features/proactive/spending-review/design.md 의 「발화」).
+     * 에이전트를 이름이 아니라 부르는 쪽이 바인딩으로 고른다. 질문 글과 Hermes 입력을 따로 받아, 실행 시각 같은 입력 꼬리를 기본 대화에 남기지
+     * 않는다.
+     *
+     * @throws ApiException 스킬이 켜져 있지 않으면 {@code SKILL_COMMAND_UNKNOWN}. 발화가 실패로 닫힌다
+     */
+    public SkillDelegationRun runScheduledOn(
+        CurrentUser user, Long conversationId, String notice, Agent agent, String skill, String question, String hermesInput, ModelTier tier) {
+        if (!skillCommands.enabledNames(agent).contains(skill)) {
+            throw new ApiException(ErrorCode.SKILL_COMMAND_UNKNOWN, "this agent has no enabled skill with that name");
+        }
+        return runScheduledFor(user, conversationId, notice, agent, question, hermesInput, tier);
+    }
+
+
+    private SkillDelegationRun runScheduledFor(
+        CurrentUser user, Long conversationId, String notice, Agent agent, String text, String hermesInput, ModelTier tier) {
         DelegationRuns runs = delegations.runs();
         if (!runs.tryAcquire(properties.current().maxActive())) {
             throw new ApiException(ErrorCode.USER_BUSY, "too many delegations are running");
@@ -187,8 +209,7 @@ public class SkillDelegations {
             throw ex;
         }
         Handoff handoff = new Handoff();
-        runs.runUnparented(user, question.conversation(), agent, command.command().hermesInput(), newKey(agent), tier,
-            linkQuestion(question, true), handoff);
+        runs.runUnparented(user, question.conversation(), agent, hermesInput, newKey(agent), tier, linkQuestion(question, true), handoff);
         if (!handoff.rowCreated()) {
             throw failureOf(handoff);
         }
@@ -212,8 +233,8 @@ public class SkillDelegations {
     }
 
 
-    /** 요청자가 맡길 수 있는 에이전트다. 쓸 수 있고 켜진 에이전트에서 기본 비서를 뺀다. */
-    private List<Agent> delegable(CurrentUser user) {
+    /** 요청자가 맡길 수 있는 에이전트다. 쓸 수 있고 켜진 에이전트에서 기본 비서를 뺀다. 연결이 만든 예약 작업도 이 안에서 맡을 곳을 고른다. */
+    public List<Agent> delegable(CurrentUser user) {
         Optional<Long> primary = primaryAgents.of(user).map(Agent::id);
         return agents.readableBy(user).stream().filter(agent -> primary.filter(agent.id()::equals).isEmpty()).toList();
     }

@@ -58,9 +58,9 @@ writer 소유와 설치 검사를, `bodyless_requests.py`는 profile별 안전�
 
 | 플러그인 | 하는 일 | 문서 |
 | --- | --- | --- |
-| `gmail` | Gmail 을 찾고 읽고, 승인받은 메일과 라벨, 자동 분류 필터를 쓴다 | [개발 문서](../../docs/features/gmail-connector.md), [사용자 안내](../connectors/gmail/README.md) |
-| `naver-blog` | 「내 브라우저」 에 로그인해 둔 네이버 계정의 임시저장 글을 읽고, 승인받은 글을 임시저장하거나 덮어쓴다. 발행하지 않는다 | [개발 문서](../../docs/features/naver-blog-connector.md), [사용자 안내](../connectors/naver-blog/README.md) |
-| `tossinvest` | 토스증권 계좌의 보유 종목, 시세, 주문 가능 현금, 주문 내역을 읽는다. 승인받은 일반 주문을 넣거나 취소한다. 정정과 조건주문은 하지 않는다 | [개발 문서](../../docs/features/tossinvest-connector.md), [사용자 안내](../connectors/tossinvest/README.md) |
+| `gmail` | Gmail 을 찾고 읽고, 승인받은 메일과 라벨, 자동 분류 필터를 쓴다 | [개발 문서](../../docs/features/connectors/gmail-connector/README.md), [사용자 안내](../connectors/gmail/README.md) |
+| `naver-blog` | 「내 브라우저」 에 로그인해 둔 네이버 계정의 임시저장 글을 읽고, 승인받은 글을 임시저장하거나 덮어쓴다. 발행하지 않는다 | [개발 문서](../../docs/features/connectors/naver-blog-connector/README.md), [사용자 안내](../connectors/naver-blog/README.md) |
+| `tossinvest` | 토스증권 계좌의 보유 종목, 시세, 주문 가능 현금, 주문 내역을 읽는다. 승인받은 일반 주문을 넣거나 취소한다. 정정과 조건주문은 하지 않는다 | [개발 문서](../../docs/features/connectors/tossinvest-connector/README.md), [사용자 안내](../connectors/tossinvest/README.md) |
 
 플러그인의 MCP 서버는 TypeScript 로 쓰고 의존성까지 검사와 패키징 때 한 JavaScript 파일로 묶는다. 생성된 실행 파일은 Git 으로 추적하지 않는다.
 운영 목록의 `command` 는 Bun 실행 파일이어야 한다. 서버 실행 중 패키지를 내려받지 않는다.
@@ -88,7 +88,7 @@ hermes/
 
 `connectors/` 루트의 `Dockerfile`, `Dockerfile.dockerignore`, `package.ts`, `package.test.ts`는 [플러그인 만들기의 배포 묶음 계약](../connectors/README.md#배포-묶음)을 따른다.
 
-범용 플러그인의 서비스별 코드는 `hermes/connectors/`에 둔다. 커리어처럼 별도 실행기와 운영 설정을 쓰는 서비스 전용 모듈은 저장소 루트에서 관리한다. [커리어 플러그인 이전 설계](../../docs/features/connector.md#커리어-플러그인-이전-설계)를 따른다. `backend/src/main`, `web/src`, `hermes/plugins` 는 어느 서비스도 모른다. `test/repo/connector-neutral.test.ts` 가 본다.
+범용 플러그인의 서비스별 코드는 `hermes/connectors/`에 둔다. 커리어처럼 별도 실행기와 운영 설정을 쓰는 서비스 전용 모듈은 저장소 루트에서 관리한다. [커리어 플러그인 이전 설계](../../docs/features/connectors/connector/README.md#커리어-플러그인-이전-설계)를 따른다. `backend/src/main`, `web/src`, `hermes/plugins` 는 어느 서비스도 모른다. `test/repo/connector-neutral.test.ts` 가 본다.
 
 **운영 값은 코드에 두지 않는다.** 설치 묶음을 만들 때와 프로세스의 환경 변수로 받는다.
 묶음을 Hermes 에 넣고 대시보드를 다시 띄우는 것은 운영 저장소가 한다.
@@ -99,7 +99,7 @@ hermes/
 
 ## 토스증권 REST 전체 지원의 배치
 
-서비스의 REST 입력·필드·권한은 [토스증권 플러그인](../../docs/features/tossinvest-connector.md)의 「토스증권 REST 전체 지원」이 갖는다.
+서비스의 REST 입력·필드·권한은 [토스증권 플러그인](../../docs/features/connectors/tossinvest-connector/README.md)의 「토스증권 REST 전체 지원」이 갖는다.
 새 의존성, 서비스, DB 표와 profile 설정은 추가하지 않는다. 기존 Bun MCP와 범용 Java 승인, Python 실행 전달을 재사용한다.
 
 | 자리 | 책임 |

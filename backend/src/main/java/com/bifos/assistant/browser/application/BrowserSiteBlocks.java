@@ -19,7 +19,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 관리자가 그룹마다 더하는 막는 사이트다(docs/features/agent-browser/design.md 의 「PR4 관리자가 더하는 막는 사이트」).
+ * 관리자가 그룹마다 더하는 막는 사이트다(docs/features/browser/agent-browser/design.md 의 「PR4 관리자가 더하는 막는 사이트」).
  *
  * <p>{@code group_setting} 의 {@link #KEY} 에 둔다. 줄이 없으면 더한 사이트가 없다. 줄을 읽지 못하거나 버전이 다르면 모든 사이트를 막는다. 관리자가
  * 더한 목록을 잃고 여는 쪽으로 틀리지 않게 하려는 것이다. 판정은 기본 목록({@link BlockedSites#DEFAULTS})과 합친다.
@@ -53,6 +53,20 @@ public class BrowserSiteBlocks {
         }
         List<String> sites = extra.get();
         return url -> BlockedSites.blocked(url, sites);
+    }
+
+
+    /**
+     * 그 사용자에게 로그인 정보를 저장하거나 넣지 않을 사이트인지 판정한다({@link BlockedSites#loginBlocked}). 사용자를 찾지 못하거나 관리자
+     * 목록을 읽지 못하면 모든 사이트를 막는다.
+     */
+    public Predicate<String> loginForUser(Long userId) {
+        Optional<List<String>> extra = users.findById(userId).map(AppUser::groupId).flatMap(this::stored);
+        if (extra.isEmpty()) {
+            return url -> true;
+        }
+        List<String> sites = extra.get();
+        return url -> BlockedSites.loginBlocked(url, sites);
     }
 
 

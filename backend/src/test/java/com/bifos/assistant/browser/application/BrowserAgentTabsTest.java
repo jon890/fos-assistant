@@ -13,7 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 에이전트가 쥔 탭의 판정을 본다. 규칙은 {@code docs/features/browser-cowork/design.md} 의 「PR2 에이전트가 쥔 탭」 이다. */
+/** 에이전트가 쥔 탭의 판정을 본다. 규칙은 {@code docs/features/browser/browser-cowork/design.md} 의 「PR2 에이전트가 쥔 탭」 이다. */
 class BrowserAgentTabsTest {
 
     private static final URI CDP = URI.create("http://192.0.2.10:9999");

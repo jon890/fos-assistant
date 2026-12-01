@@ -43,7 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 아침 브리핑 발화가 기본 대화에서 살펴보기 계기 BRIEFING 으로 돌아 답 하나와 푸시 한 줄을 남긴다(docs/features/single-chat-ui/spec.md 의
+ * 아침 브리핑 발화가 기본 대화에서 살펴보기 계기 BRIEFING 으로 돌아 답 하나와 푸시 한 줄을 남긴다(docs/features/chat/single-chat-ui/spec.md 의
  * REQ11, REQ12). 사용자의 전문 에이전트 하나에 대역 플러그인 연결이 붙어 있고 판정 plugin 이 깔린 설치 상태다. 대역 Hermes 가 답한다.
  */
 @BackendIntegrationTest

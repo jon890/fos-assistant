@@ -18,7 +18,7 @@ public final class AttentionAdminDtos {
     public record MetricsResponse(int days, List<MetricRow> rows) {
     }
 
-    /** 뜻은 {@code docs/features/attention.md} 의 「지표(먼저 알리기와 지금 화면의 판정)」 가 갖는다. */
+    /** 뜻은 {@code docs/features/proactive/attention/README.md} 의 「지표(먼저 알리기와 지금 화면의 판정)」 가 갖는다. */
     public record MetricRow(
         String trigger,
         long shown,

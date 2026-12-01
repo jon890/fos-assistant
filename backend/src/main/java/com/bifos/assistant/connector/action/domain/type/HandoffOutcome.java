@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.action.domain.type;
 
 /**
- * 화면 넘기기를 닫은 까닭이다. 맡긴 일 카드가 끝 상태를 정할 때 읽는다(docs/features/mobile-default-chat/design.md 의 「맡긴 일 카드의 상태
+ * 화면 넘기기를 닫은 까닭이다. 맡긴 일 카드가 끝 상태를 정할 때 읽는다(docs/features/chat/mobile-default-chat/design.md 의 「맡긴 일 카드의 상태
  * 모델」). DB 에 이름 그대로 저장되므로 값을 바꾸면 마이그레이션이 필요하다.
  */
 public enum HandoffOutcome {

@@ -44,7 +44,7 @@ public class SignInPolicy implements SignInRevocation {
      * 그 주소의 줄이 꺼져 있는가.
      *
      * <p>평가 전용 사용자는 여기서 막지 않는다. 예약 작업 발화가 이 판정으로 주인을 확인해, 막으면 배포 뒤 확인의 예약 작업 발화가 늘
-     * 건너뛰어진다(docs/features/agent-quality/design.md 의 「숨기는 곳」). 로그인은 {@link #admit} 과
+     * 건너뛰어진다(docs/features/admin/agent-quality/design.md 의 「숨기는 곳」). 로그인은 {@link #admit} 과
      * {@link #recordCompletion} 이 막는다.
      *
      * <p>줄이 없으면 거짓이다(ADR-059).

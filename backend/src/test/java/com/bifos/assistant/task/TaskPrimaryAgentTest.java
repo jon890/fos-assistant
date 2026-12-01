@@ -47,7 +47,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 예약 작업은 만들거나 내용을 고치면 요청자의 기본 비서로 돈다(docs/features/assistant-hub/spec.md 의 REQ7, DECISION8, DECISION23).
+ * 예약 작업은 만들거나 내용을 고치면 요청자의 기본 비서로 돈다(docs/features/chat/assistant-hub/spec.md 의 REQ7, DECISION8, DECISION23).
  *
  * <p>배포 전부터 있던 전문 에이전트의 작업은 이제 만들 수 없어, 비서로 만든 작업의 에이전트 칸을 바꿔 흉내 낸다.
  */

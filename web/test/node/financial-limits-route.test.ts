@@ -92,6 +92,9 @@ async function callRoute(
   dependencies["@/lib/checkout-summary-route"] = await load(
     "../../src/lib/checkout-summary-route.ts",
   );
+  dependencies["@/lib/prepared-display-route"] = await load(
+    "../../src/lib/prepared-display-route.ts",
+  );
   dependencies["@/lib/connector-action-route"] = await load(
     "../../src/lib/connector-action-route.ts",
   );

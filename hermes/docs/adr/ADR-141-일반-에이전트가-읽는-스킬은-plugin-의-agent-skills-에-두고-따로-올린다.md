@@ -2,7 +2,7 @@
 
 > fos-agents 저장소 career-os 의 ADR-141 에서 2026-12-01 에 옮겼다(원본 저장소는 삭제됨). 본문은 옮기기 전 그대로이고, 본문의 ADR 번호는 career-os 의 번호다. 함께 옮긴 ADR 만 링크로 남기고 나머지 링크는 글로 바꿨다.
 
-> **개정(2026-11-20, 사용자 결정, fos-assistant PR #811)**: fos-assistant 가 플러그인 manifest 의 `agent_skills` 항목을 열었다. 붙이기가 이 디렉터리의 스킬을 함께 설치하고, `sandbox_env` 를 선언한 스킬은 에이전트의 셸 설정이 그 env 를 모두 넘길 때만 설치한다(fos-assistant `docs/features/agent-skill/spec.md` 의 DECISION2).
+> **개정(2026-11-20, 사용자 결정, fos-assistant PR #811)**: fos-assistant 가 플러그인 manifest 의 `agent_skills` 항목을 열었다. 붙이기가 이 디렉터리의 스킬을 함께 설치하고, `sandbox_env` 를 선언한 스킬은 에이전트의 셸 설정이 그 env 를 모두 넘길 때만 설치한다(fos-assistant `docs/features/agent/agent-skill/spec.md` 의 DECISION2).
 > 그래서 아래 결정의 일부를 바꾼다.
 > - `connector.json` 의 `agent_skills.path` 가 이 디렉터리를 가리킨다. 따로 올리지 않고 붙이기와 다시 설치로 반영된다.
 > - 이 디렉터리에는 Claude Code 전용 `skills/` 의 실행기 스킬 사본(`position-recommender`, `study-collection`)을 둔다. 사본은 셸에서 실행기를 부르고, 실행기 명령의 `${CLAUDE_PLUGIN_ROOT}` 는 Hermes 가 바꾸지 않아 실행 공간의 셸이 env 로 푼다. 필요한 env 는 `sandbox_env` 로 선언한다. 「셸과 로컬 실행기를 부르지 않는다」 는 이 사본에는 적용하지 않는다.

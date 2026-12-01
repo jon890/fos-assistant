@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
- * 승인한 실행이 사람이 해야 하는 화면에서 멈춰 같은 승인으로 이어 갈 표식이다(docs/features/browser-cowork/spec.md 의 REQ8, REQ9).
+ * 승인한 실행이 사람이 해야 하는 화면에서 멈춰 같은 승인으로 이어 갈 표식이다(docs/features/browser/browser-cowork/spec.md 의 REQ8, REQ9).
  * 판정 줄의 {@code waiting_since}, {@code resume_step}, {@code resumed_at} 칸으로 저장하고, 멈춘 적 없는 줄은 칸이 모두 비어 있다.
  *
  * <p>이어 갈 탭은 같은 줄의 넘기기 탭({@code handoff_tab})이다. 뜻은 {@code backend/docs/data-schema.md} 의 「connector_action」 이

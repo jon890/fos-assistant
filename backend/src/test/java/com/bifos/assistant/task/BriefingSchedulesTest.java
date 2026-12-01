@@ -42,7 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 아침 브리핑 일정은 사용자마다 하나이고 기본으로 켜진 07:00 이다(docs/features/single-chat-ui/spec.md 의 REQ11). */
+/** 아침 브리핑 일정은 사용자마다 하나이고 기본으로 켜진 07:00 이다(docs/features/chat/single-chat-ui/spec.md 의 REQ11). */
 @BackendIntegrationTest
 class BriefingSchedulesTest {
 

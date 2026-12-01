@@ -13,7 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * 테스트 사용자의 기본 비서를 정한다.
  *
  * <p>기본 비서는 허용 목록이 그 사람에게 준 profile 을 가리키는 에이전트다({@code PrimaryAgents}). 테스트는 보통 허용 목록 없이 사용자와
- * 에이전트를 만들므로 기본 비서가 없고, 새 대화는 기본 비서로만 열린다(docs/features/assistant-hub/spec.md 의 REQ4). 그래서 대화를 여는
+ * 에이전트를 만들므로 기본 비서가 없고, 새 대화는 기본 비서로만 열린다(docs/features/chat/assistant-hub/spec.md 의 REQ4). 그래서 대화를 여는
  * 테스트는 이것으로 그 사용자의 허용 목록 줄을 만들어 대화할 에이전트를 기본 비서로 둔다. 만든 줄은 {@link IntegrationTestIsolation} 이
  * 검사가 끝날 때 지워 다음 검사에 남지 않는다.
  */

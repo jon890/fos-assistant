@@ -15,7 +15,7 @@
 
 ## 이 저장소의 사례
 
-[chat.md](../../docs/features/chat.md)에서 확인한다.
+[chat.md](../features/chat/chat/README.md)에서 확인한다.
 chat 기능 문서는 중지와 제출의 경합에서 실행 상태를 보존하는 흐름을 설명한다.
 
 ## 리뷰가 보는 것

@@ -115,7 +115,7 @@ class ChatTurnRunner {
             Instant startedAt = clock.instant();
             artifactStore.ensureFolder(conversation.id());
             SkillCommand command = routed.command();
-            String asked = command == null ? text : command.hermesInput();
+            String asked = (command == null ? text : command.hermesInput()) + inputSuffixOf(intent);
             // 답장으로 집은 것은 사진 참조 뒤, 질문 앞에 넣고 이미지를 이번 사진과 한 예산으로 함께 넣는다(스펙 chat-reference REQ7)
             ReplySection reply = replyInput.section(conversation.id(), routed.reply());
             AgentInput agentInput = attachments.agentInput(
@@ -261,7 +261,7 @@ class ChatTurnRunner {
         RunResult result = end.result;
         SteerSettlement settlement;
         if (result != null && !result.pendingSteerKnown()) {
-            // 넘어간 글이 있었는지 모르면 중지 여부와 관계없이 「전달됐는지 확인 못 함」 이다(docs/features/hermes-upgrade/spec.md DECISION16).
+            // 넘어간 글이 있었는지 모르면 중지 여부와 관계없이 「전달됐는지 확인 못 함」 이다(docs/features/platform/hermes-upgrade/spec.md DECISION16).
             settlement = SteerSettlement.unknown();
         } else if (turns.isStopConfirmed(handle) || result != null && result.outcome() == RunOutcome.CANCELLED) {
             settlement = SteerSettlement.stopped(result == null ? null : result.pendingSteer());
@@ -288,6 +288,12 @@ class ChatTurnRunner {
     /** 예약 turn 이 이 turn 에만 쓸 모델 단계다. 다른 turn 과 단계를 고르지 않은 작업은 null 이다. */
     private static ModelTier tierOf(TurnIntent intent) {
         return intent instanceof TurnIntent.Scheduled scheduled ? scheduled.tier() : null;
+    }
+
+
+    /** 연결이 만든 예약 작업이 Hermes 입력 끝에만 붙이는 글이다. 없으면 빈 글이다. */
+    private static String inputSuffixOf(TurnIntent intent) {
+        return intent instanceof TurnIntent.Scheduled scheduled && scheduled.inputSuffix() != null ? scheduled.inputSuffix() : "";
     }
 
 

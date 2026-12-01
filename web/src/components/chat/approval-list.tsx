@@ -33,7 +33,7 @@ type Loaded = {
 };
 
 /**
- * 그 대화의 승인 카드를 읽고 옆 패널의 「할 일」 탭에 그릴 영역을 만든다. 동작은 `docs/features/connector-policy.md` 의 「화면」 이 갖는다.
+ * 그 대화의 승인 카드를 읽고 옆 패널의 「할 일」 탭에 그릴 영역을 만든다. 동작은 `docs/features/connectors/connector-policy/README.md` 의 「화면」 이 갖는다.
  *
  * <p>상태(읽은 줄, 펼친 묶음, 「모두 승인」 진행, 닫은 카드, 원고 저장)는 대화 화면이 이 훅으로 든다. 패널을 닫거나 탭을 옮겨도 「모두 승인」 이 끝까지 돌고 펼친 묶음이 남는다. 같은 도구로 기다리는 줄이 여럿이면 `ApprovalGroup` 한 묶음으로 보인다.
  * <p>`attached` 의 줄은 맡긴 일 카드 안에 그리므로 이 영역과 수에서 빼고 `renderAttached` 로 그 카드에 그린다(mobile-default-chat spec DECISION19).

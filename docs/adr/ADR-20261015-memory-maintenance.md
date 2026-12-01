@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-10-15
 - [ADR-20261007 / decision-feedback](../../backend/docs/adr/ADR-20261007-decision-feedback.md) 의 사건 종류에 「참고한 기억」 의 단추 사건을 더한다. 사건 종류를 화면과 API 에 있는 것만 둔다는 원칙에 따라 단추와 같은 PR 에서 더한다.
-- [`docs/features/proactive.md`](../features/proactive.md) 의 「이 기록은 개인화 모델이 아니다. Memory 를 바꾸지 않는다」 는 그대로다. 판단 피드백은 기억 내용과 주입을 직접 바꾸지 않고, 정비 규칙의 입력 신호로만 읽힌다.
+- [`docs/features/proactive/proactive/README.md`](../features/proactive/proactive/README.md) 의 「이 기록은 개인화 모델이 아니다. Memory 를 바꾸지 않는다」 는 그대로다. 판단 피드백은 기억 내용과 주입을 직접 바꾸지 않고, 정비 규칙의 입력 신호로만 읽힌다.
 - 2026-10-16 사용자 결정(판단의 분류를 테이블 컬럼이나 enum 으로 굳히지 않는다, #310 댓글)에 따라, 처음 적은 `fact_kind`(`TRAIT`, `STATE`, `EVENT`)를 자동 보관을 허락하는 표시 하나로 줄였다.
 - 구현은 #310 2단계의 단계 3 과 단계 4 다. 단계 3 가운데 「참고한 기억」 단추와 사건 종류(`MARKED_IRRELEVANT`, `MARKED_WRONG`), `archivable` 표시를 먼저 만들었다. 정비 루프의 제안 모드, 후보 확인 화면, `/memory` 에서 표시를 고치는 것도 만들었다(둘째 PR).
 

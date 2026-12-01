@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-09
+- 개정 2026-12-01: 기능 문서와 기능 폴더는 `docs/features/<영역>/<id>/` 에 둔다([ADR-20261201 / feature-areas](ADR-20261201-feature-areas.md)). 「결정」 표의 `docs/features/<id>/` 줄은 옛 자리의 기록이다.
 - [ADR-20261009 / adr-per-module](ADR-20261009-adr-per-module.md) 이 ADR 의 자리를 정한 것을 문서 전체로 넓힌다.
 
 ### 결정

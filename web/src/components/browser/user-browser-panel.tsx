@@ -232,7 +232,7 @@ export function UserBrowserPanel({
       ) : null}
       {confirming ? (
         <DeleteBrowserDialog
-          description="로그인한 사이트에서 모두 로그아웃돼요."
+          description="로그인한 사이트에서 모두 로그아웃돼요. 저장한 로그인은 남아요."
           busy={pending === "delete"}
           onCancel={() => setConfirming(false)}
           onConfirm={() => void run("delete")}
