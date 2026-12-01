@@ -2,20 +2,19 @@ import { parseRgb } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
 import { openAccountMenu } from "./helpers.ts";
 
-test("이름 메뉴의 「화면 밝기」 에서 어둡게를 고르고 새로 고쳐도 유지한다", async ({ page }, testInfo) => {
-  await page.goto("/new");
+test("설정의 「화면 밝기」 에서 어둡게를 고르고 새로 고쳐도 유지한다", async ({ page }) => {
+  await page.goto("/settings");
   await page.evaluate(() => localStorage.setItem("theme", "light"));
-  await page.reload();
 
-  await openAccountMenu(page, testInfo);
-  await expect(page.getByRole("menuitemradio", { name: "밝게" })).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("menuitemradio", { name: "어둡게" }).click();
+  let group = await openAccountMenu(page);
+  await expect(group.getByRole("radio", { name: "밝게" })).toBeChecked();
+  await group.getByText("어둡게", { exact: true }).click();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
 
   await page.reload();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  await openAccountMenu(page, testInfo);
-  await expect(page.getByRole("menuitemradio", { name: "어둡게" })).toHaveAttribute("aria-checked", "true");
+  group = await openAccountMenu(page);
+  await expect(group.getByRole("radio", { name: "어둡게" })).toBeChecked();
 });
 
 // 외부 스크립트를 막는 시험은 SSR 그림을 확인하고 hydration을 기다리지 않는다.

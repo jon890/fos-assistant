@@ -1,13 +1,9 @@
 import { redirect } from "next/navigation";
-import { auth } from "@/auth";
-import { ChatPanel } from "@/components/chat-panel";
 
-/** 새 대화 화면이다. 늘 기본 비서와 시작한다(docs/features/assistant-hub/spec.md 의 REQ4). */
-export default async function NewConversationPage() {
-  const session = await auth();
-  if (!session?.user?.email) {
-    redirect("/signin");
-  }
-
-  return <ChatPanel initialConversationId={null} />;
+/**
+ * 전의 새 대화 화면 주소다. 대화는 기본 대화 하나라 `/` 로 넘긴다(docs/features/single-chat-ui/spec.md 의 REQ1, DECISION18).
+ * 북마크와 홈 화면 앱의 주소가 막다른 길이 되지 않게 둔다. 로그인 확인은 `/` 가 한다.
+ */
+export default function NewConversationPage() {
+  redirect("/");
 }

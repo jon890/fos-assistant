@@ -1,10 +1,14 @@
 package com.bifos.assistant.connector.oauth.presentation;
 
+import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthFlows;
+import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthCompletion;
+import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthCompletion.Outcome;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthDtos.CompleteRequest;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthDtos.CompletionView;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthDtos.StartRequest;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthDtos.StartView;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ErrorResponse;
@@ -24,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class ConnectorOAuthController {
     private final ConnectorOAuthFlows flows;
+    private final SpecialistAgentCreator specialists;
     private final CurrentUserProvider currentUser;
 
 
@@ -33,10 +38,19 @@ public class ConnectorOAuthController {
     }
 
 
+    /**
+     * 연결을 만들었으면 등록과 같이 전문 에이전트를 저절로 붙인다(docs/features/connector.md 의 「연결 뒤 전문 에이전트에 붙이기」). 응답 모양은
+     * 그대로다. 돌아온 연결 화면이 연결을 다시 읽어 붙은 에이전트를 보이고, 만들지 못한 까닭은 로그에만 남는다.
+     */
     @PostMapping("/oauth/complete")
     public CompletionView complete(@RequestBody CompleteRequest request) {
-        return CompletionView.from(flows.complete(
-            currentUser.require(), request.state(), request.code(), request.error(), request.setupAction()));
+        CurrentUser user = currentUser.require();
+        ConnectorOAuthCompletion completion = flows.complete(
+            user, request.state(), request.code(), request.error(), request.setupAction());
+        if (completion.outcome() == Outcome.CONNECTED && completion.connectorId() != null) {
+            specialists.createIfUnbound(user, completion.connectorId());
+        }
+        return CompletionView.from(completion);
     }
 
 

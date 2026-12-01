@@ -1,0 +1,45 @@
+name: 의존성 제출
+
+# backend 의 Gradle 의존성을 GitHub 의존성 그래프에 제출해 Dependabot 알림이 backend 도 보게 한다.
+# GitHub 는 Gradle 의 build.gradle.kts 를 직접 읽지 못해, 빌드가 푼 의존성 목록을 이 workflow 가 보낸다.
+# PR CI 를 느리게 하지 않도록 main push 에서 Gradle 빌드 입력이 바뀐 때와 수동 실행에서만 돈다.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/*.gradle.kts'
+      - 'backend/gradle.properties'
+      - 'backend/gradle/**'
+      - '.github/workflows/dependency-submission.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  backend-gradle:
+    name: backend-gradle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # 의존성 제출 API 는 contents: write 를 요구한다. 이 job 에만 준다.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      # ci.yml 의 setup-gradle 과 같은 gradle/actions 커밋에 고정한다.
+      # v6 의 기본 캐시(cache-provider: enhanced)는 비공개 라이선스 컴포넌트라 쓰면 Gradle 이용 약관에 동의한다(사용자 결정 2026-12-01).
+      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          build-root-directory: backend
+          # 제출만 하고 workflow artifact 는 남기지 않는다.
+          dependency-graph: generate-and-submit

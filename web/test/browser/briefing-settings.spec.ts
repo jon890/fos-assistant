@@ -52,7 +52,7 @@ test("아침 브리핑이 켜짐과 07:00 으로 보이고 08:30 으로 바꿔 �
     await page.getByLabel("시각(한국 시간)").fill("08:30");
     await page.getByRole("button", { name: "저장" }).click();
 
-    await expect(page.getByRole("status")).toHaveText("저장했어요");
+    await expect(page.getByRole("main").getByRole("status")).toHaveText("저장했어요");
     expect(saved).toEqual([{ enabled: true, time: "08:30" }]);
   });
 
@@ -64,7 +64,7 @@ test("끄고 저장하면 꺼짐으로 보내고 다음 브리핑 안내가 사�
   await page.getByRole("switch", { name: "아침 브리핑 받기" }).click();
   await page.getByRole("button", { name: "저장" }).click();
 
-  await expect(page.getByRole("status")).toHaveText("저장했어요");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText("저장했어요");
   expect(saved).toEqual([{ enabled: false, time: "07:00" }]);
   await expect(page.getByText(/다음 브리핑:/)).toHaveCount(0);
 });

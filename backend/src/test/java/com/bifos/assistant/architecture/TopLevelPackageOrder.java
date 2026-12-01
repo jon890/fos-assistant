@@ -44,6 +44,7 @@ final class TopLevelPackageOrder extends ArchCondition<JavaClass> {
         "mcp",
         "people",
         "connector",
+        "usecase",
         "task",
         "attention",
         "workspace",

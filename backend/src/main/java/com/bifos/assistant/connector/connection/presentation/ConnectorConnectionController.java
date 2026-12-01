@@ -1,6 +1,9 @@
 package com.bifos.assistant.connector.connection.presentation;
 
+import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.ConnectionView;
 import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.ConnectorView;
 import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.OptionView;
@@ -28,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class ConnectorConnectionController {
     private final ConnectorConnectionService connections;
+    private final SpecialistAgentCreator specialists;
     private final CurrentUserProvider currentUser;
 
 
@@ -58,19 +62,34 @@ public class ConnectorConnectionController {
     @PostMapping("/connections/{id}")
     public ConnectionView register(@PathVariable String id, @RequestBody ValuesRequest request) {
         CurrentUser user = currentUser.require();
-        return ConnectionView.from(connections.register(user, id, request.values()));
+        return withAutoSpecialist(user, id, connections.register(user, id, request.values()));
     }
 
 
     @PostMapping("/connections/{id}/check")
     public ConnectionView check(@PathVariable String id) {
-        return ConnectionView.from(connections.check(currentUser.require(), id));
+        CurrentUser user = currentUser.require();
+        return withAutoSpecialist(user, id, connections.check(user, id));
     }
 
 
     @DeleteMapping("/connections/{id}")
     public ConnectionView disconnect(@PathVariable String id) {
         return ConnectionView.from(connections.disconnect(currentUser.require(), id));
+    }
+
+
+    /**
+     * 연결이 준비됐고 붙은 에이전트가 없으면 전문 에이전트를 만들어 붙인다(docs/features/connector.md 의 「연결 뒤 전문 에이전트에 붙이기」).
+     * 붙였으면 바인딩이 생겼으므로 연결을 다시 읽어 응답에 넣는다. 이미 붙어 있어 건너뛴 때도 다시 읽는다. 같은 연결로 겹친 다른 요청이
+     * 잠금 안에서 먼저 붙였으면 {@code connected} 는 붙기 전 모습이라, 그대로 주면 화면이 전문 에이전트를 다시 만들라고 권한다.
+     */
+    private ConnectionView withAutoSpecialist(CurrentUser user, String id, ConnectionSnapshot connected) {
+        AutoSpecialistResult auto = specialists.createIfUnbound(user, id);
+        boolean bindingsMayHaveChanged = auto.status() == AutoSpecialistResult.Status.ATTACHED
+            || AutoSpecialistResult.ALREADY_BOUND.equals(auto.reason());
+        ConnectionSnapshot snapshot = bindingsMayHaveChanged ? connections.read(user, id) : connected;
+        return ConnectionView.from(snapshot, auto);
     }
 
 

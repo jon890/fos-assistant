@@ -10,6 +10,7 @@ import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
+import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -63,6 +64,7 @@ class ChatTurnRouting {
     private final TurnSteerLedger steerLedger;
     private final ReplyTargets replyTargets;
     private final ConversationEntry entry;
+    private final RoomConversations rooms;
 
 
     /**
@@ -121,8 +123,8 @@ class ChatTurnRouting {
      * 보내기 요청의 대화와 에이전트다.
      *
      * <p>{@code @} 로 다른 에이전트에게 바로 맡기는 길은 없앴다(비서 중심 대화 스펙 REQ6). 맡길 에이전트가 오면 아무것도 저장하기
-     * 전에 {@code VALIDATION_FAILED} 로 거절한다. 답장은 이어 쓰는 대화에서만 받는다. 기본 비서가 아닌 대화(읽기 전용)도
-     * {@code VALIDATION_FAILED} 다.
+     * 전에 {@code VALIDATION_FAILED} 로 거절한다. 답장은 이어 쓰는 대화에서만 받는다. 기본 대화가 아닌 대화(읽기 전용)도
+     * {@code VALIDATION_FAILED} 다. 대화 번호가 없으면 기본 대화다.
      */
     Routed routeSend(
         CurrentUser user,
@@ -138,15 +140,19 @@ class ChatTurnRouting {
         if (reply != null && conversationId == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a reply needs an existing conversation");
         }
-        if (conversationId != null) {
-            requireWritable(user, access.requireOwn(user, conversationId));
+        if (attachmentIds != null && !attachmentIds.isEmpty() && conversationId == null) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "attachments need an existing conversation");
         }
-        return route(user, conversationId, text, agentCode, attachmentIds, reply);
+        // 대화 없이 온 사람의 보내기는 새 대화를 만들지 않고 기본 대화로 돌린다(single-chat-ui spec REQ1). 기본 비서가 없으면
+        // AGENT_NOT_FOUND 다.
+        Long target = conversationId != null ? conversationId : rooms.findOrCreate(user).id();
+        requireWritable(user, access.requireOwn(user, target));
+        return route(user, target, text, agentCode, attachmentIds, reply);
     }
 
 
     /**
-     * 비서가 아닌 대화는 읽기 전용이다(스펙 REQ5). {@link #route} 는 자동 turn 과 예약 turn 도 쓰므로 사람의 보내기만 여기서 막는다.
+     * 기본 대화가 아닌 대화는 읽기 전용이다(single-chat-ui spec REQ2). {@link #route} 는 자동 turn 과 예약 turn 도 쓰므로 사람의 보내기만 여기서 막는다.
      *
      * <p>주인과 지움을 확인한 바로 뒤, 에이전트 판정과 스킬 목록 조회보다 먼저 본다. 그래야 글이 평문이든 {@code /이름} 이든 같은
      * {@code VALIDATION_FAILED} 로 거절하고 Hermes 를 부르지 않는다. 지운 에이전트의 대화는 지금처럼 {@link #route} 가

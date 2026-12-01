@@ -29,24 +29,6 @@ export function specialistDraft(title: string): SpecialistDraft {
   };
 }
 
-/**
- * 연결을 마친 화면에서 제안을 띄울지 정한다.
- *
- * <p>방금 연결을 마쳤고 그 연결이 아직 어느 에이전트에도 붙지 않았을 때만 띄운다. 붙은 곳이 없으니 그 서비스가 붙은 전문
- * 에이전트도 없다. 에이전트 화면에서 그 에이전트에 붙이러 왔으면 띄우지 않는다.
- */
-export function shouldOfferSpecialist(input: {
-  justConnected: boolean;
-  bindings: readonly BoundAgent[];
-  preferredAgent: string | null;
-}): boolean {
-  return (
-    input.justConnected &&
-    input.bindings.length === 0 &&
-    input.preferredAgent === null
-  );
-}
-
 /** 떼기 칸이다. 붙은 다른 에이전트가 없으면 칸이 없다(null). */
 export type DetachOption = {
   label: string;

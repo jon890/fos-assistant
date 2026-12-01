@@ -11,67 +11,27 @@ import { FAKE_USAGE } from "../../../test/e2e/fake-hermes.ts";
 import type { Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
 import { openAccountMenu, openAdminMenu } from "./helpers.ts";
 
-/** 화면 높이(모바일 844px)를 넘길 만큼의 대화 수다. 사이드바는 첫 쪽으로 30개를 읽는다. */
-const CONVERSATION_COUNT = 30;
-
-async function openSidebar(page: Page, testInfo: TestInfo): Promise<void> {
-  if (testInfo.project.name === "mobile") {
-    await page.getByRole("button", { name: "사이드바 열기" }).click();
-  }
-}
-
-async function createConversation(page: Page): Promise<string> {
-  const created = await page.request.post("/api/chat/conversations", { data: { agentCode: "browser" } });
-  expect(created.ok(), `대화를 만들지 못했다: ${created.status()}`).toBeTruthy();
-  return ((await created.json()) as { conversationId: string }).conversationId;
-}
-
-/** 일반 화면의 이름 메뉴에서 「관리자 화면」 을 눌러 관리자 영역으로 들어간다. */
+/** 설정의 「계정」 묶음에서 「관리자 화면」 을 눌러 관리자 영역으로 들어간다. */
 async function enterAdminArea(page: Page, testInfo: TestInfo): Promise<void> {
   await openAccountMenu(page, testInfo);
   await page.getByTestId("admin-entry").click();
   await expect(page).toHaveURL(/\/admin$/);
 }
 
-test("대화가 화면 높이보다 많아도 관리자 입구가 있는 이름 메뉴 단추는 뷰포트 안에 있다", async ({ page }, testInfo) => {
-  test.setTimeout(60_000);
-  for (let index = 0; index < CONVERSATION_COUNT; index += 1) await createConversation(page);
-
-  await page.goto("/new");
-  await openSidebar(page, testInfo);
-  const list = page.getByRole("navigation", { name: "대화 목록" });
-  await expect(list.locator('a[href^="/chat/"]').first()).toBeVisible();
-  // 목록이 실제로 넘쳐 그 안에서 스크롤하는 상태여야 이 검사가 뜻을 갖는다.
-  const overflow = await list.evaluate((element) => element.scrollHeight - element.clientHeight);
-  expect(overflow, "대화 목록이 화면 높이를 넘지 않았다").toBeGreaterThan(0);
-
-  await expect(page.getByRole("button", { name: "계정 메뉴" })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("link", { name: /^기억/ })).toBeInViewport({ ratio: 1 });
-});
-
-test("화면 높이가 360px 여도 이름 메뉴 단추는 뷰포트 안에 있고 메뉴는 그 안에서 스크롤한다", async ({ page }, testInfo) => {
+test("화면 높이가 360px 여도 설정의 「계정」 묶음까지 스크롤해 관리자 입구에 닿는다", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: page.viewportSize()?.width ?? 390, height: 360 });
-  await page.goto("/new");
-  await openSidebar(page, testInfo);
-
-  await expect(page.getByRole("button", { name: "계정 메뉴" })).toBeInViewport({ ratio: 1 });
-
-  // 메뉴 구역이 줄어들어도 마지막 링크까지 스크롤해 닿을 수 있고, 그 뒤에도 이름 메뉴 단추는 그대로 보인다.
-  const lastLink = page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: /^기억/ });
-  await lastLink.scrollIntoViewIfNeeded();
-  await expect(lastLink).toBeInViewport();
-  await expect(page.getByRole("button", { name: "계정 메뉴" })).toBeInViewport({ ratio: 1 });
+  await openAccountMenu(page, testInfo);
+  const entry = page.getByTestId("admin-entry");
+  await entry.scrollIntoViewIfNeeded();
+  await expect(entry).toBeInViewport({ ratio: 1 });
 });
 
 test("MEMBER 역할에는 관리자 입구가 없고 관리자 영역의 주소는 홈으로 넘어간다", async ({ context, page }, testInfo) => {
   await setSession(context, { email: "member@example.com", name: "가족 사용자" });
 
-  await page.goto("/new");
-  await openSidebar(page, testInfo);
-  // 이름이 그려진 뒤에 메뉴를 열어 입구가 없는지 본다.
-  await expect(page.getByRole("button", { name: "계정 메뉴" })).toHaveText("가족 사용자");
-  await openAccountMenu(page, testInfo);
-  await expect(page.getByRole("menuitem", { name: "설정" })).toBeVisible();
+  // 이름이 그려진 뒤에 입구가 없는지 본다.
+  const account = await openAccountMenu(page, testInfo);
+  await expect(account.getByText("가족 사용자", { exact: true })).toBeVisible();
   await expect(page.getByTestId("admin-entry")).toHaveCount(0);
 
   await page.goto("/admin/people");
@@ -81,13 +41,10 @@ test("MEMBER 역할에는 관리자 입구가 없고 관리자 영역의 주소�
   await expect(page.getByRole("navigation", { name: "관리자 메뉴" })).toHaveCount(0);
 });
 
-test("관리자 입구를 누르면 사이드바 없는 관리자 영역이 열린다", async ({ page }, testInfo) => {
-  await page.goto("/new");
+test("관리자 입구를 누르면 탭 바와 옆 막대가 없는 관리자 영역이 열린다", async ({ page }, testInfo) => {
   await enterAdminArea(page, testInfo);
 
-  await expect(page.getByRole("complementary", { name: "사이드바" })).toHaveCount(0);
-  await expect(page.getByRole("dialog", { name: "사이드바" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "사이드바 열기" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "주요 화면" })).toHaveCount(0);
 
   await expect(page.getByRole("banner").getByText("관리자", { exact: true })).toBeVisible();
   // 좁은 화면도 가로 메뉴 줄이 없어 본문이 옆으로 넘치지 않는다.
@@ -150,18 +107,7 @@ test("/admin 은 요약 화면이고 카드의 링크는 내 사용량 화면을
   await expect(page).toHaveURL(/\/admin\/usage$/);
 });
 
-test("사용 화면으로 돌아가기는 마지막으로 보던 대화로 간다", async ({ page }, testInfo) => {
-  const id = await createConversation(page);
-  await page.goto(`/chat/${id}`);
-  await enterAdminArea(page, testInfo);
-
-  await page.getByRole("link", { name: "사용 화면으로 돌아가기" }).click();
-  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
-  await expect(page.getByRole("navigation", { name: "관리자 메뉴" })).toHaveCount(0);
-});
-
-test("대화를 연 적이 없으면 사용 화면으로 돌아가기는 홈으로 간다", async ({ page }, testInfo) => {
-  await page.goto("/new");
+test("사용 화면으로 돌아가기는 기본 대화로 간다", async ({ page }, testInfo) => {
   await enterAdminArea(page, testInfo);
 
   await page.getByRole("link", { name: "사용 화면으로 돌아가기" }).click();
