@@ -169,7 +169,7 @@
 | `history` | 기록의 JSON 텍스트(`MEDIUMTEXT`, 「PR2 사용 기록」) |
 | `version` | 낙관적 잠금 |
 
-- 암호화는 `connector_action` 과 같은 `TextCipher` 이고 AAD 는 `browser_saved_login:<id>:column:<칸 이름>:user:<user_id>` 다. 새 줄은 값 없이 넣은 뒤 같은 트랜잭션에서 암호문을 채워 원문이 DB 에 한 번도 쓰이지 않는다
+- 암호화는 `connector_action` 과 같은 데이터 key 와 모양이다. 값을 글로 만들지 않으려고 같은 key 의 바이트 입구 `BinaryCipher` 로 감싼다. AAD 는 `browser_saved_login:<id>:column:<칸 이름>:user:<user_id>` 다. 새 줄은 값 없이 넣은 뒤 같은 트랜잭션에서 암호문을 채워 원문이 DB 에 한 번도 쓰이지 않는다
 - 암호화를 쓸 수 없으면 줄을 만들지 않는다. `connector_action` 의 평문 호환 같은 길은 없다(스펙 DECISION6)
 - 지우기는 두 암호문과 `content_key_id` 를 비우는 전용 갱신이다. 줄과 기록, 스위치는 남는다(설계 DECISION9)
 - 목록(`items`)은 값이 있는 줄만 보인다. 지운 줄은 스위치가 꺼져 있어도 목록에서 빠진다(스펙 REQ9 의 「지우면 목록에서 사라진다」). 지운 줄은 목록 아래 「지운 로그인의 기록」(`deleted`)에 기록과 함께 보이고, 스위치가 꺼진 줄은 그 자리에서 스위치를 다시 켤 수 있다. 꺼 둔 스위치가 지우기로 저절로 켜지지 않게 하려는 것이다(스펙 DECISION49, 사용자 2026-12-01)
