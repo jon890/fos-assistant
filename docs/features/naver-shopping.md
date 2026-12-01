@@ -49,7 +49,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 
 | `kind` | 결과 |
 | --- | --- |
-| `store` | `{kind, url, title, store, price_krw, options: [{name, values: [{label, extra_krw, sold_out}]}], shipping: {fee_krw, free_over_krw, regional_extra}, naver_pay_buy}`. 옵션이 넘치면 `options_truncated: true`. 옵션이 있는데 목록을 읽지 못하면 `options_unknown: true`. 화면 드롭다운에서 추가 옵션을 읽으면 `supplements: [{name, values}]` 를 따로 넣는다(주문서 준비는 고르지 않는다). `extra_krw`, `sold_out`, `fee_krw` 가 `null` 이면 해당 값을 읽지 못한 것이다 |
+| `store` | `{kind, url, title, store, price_krw, options: [{name, values: [{label, extra_krw, sold_out}]}], shipping: {fee_krw, free_over_krw, regional_extra}, naver_pay_buy, benefits, effective_price_krw}`. 적립과 체감가는 아래 「적립과 체감가」. 옵션이 넘치면 `options_truncated: true`. 옵션이 있는데 목록을 읽지 못하면 `options_unknown: true`. 화면 드롭다운에서 추가 옵션을 읽으면 `supplements: [{name, values}]` 를 따로 넣는다(주문서 준비는 고르지 않는다). `extra_krw`, `sold_out`, `fee_krw` 가 `null` 이면 해당 값을 읽지 못한 것이다 |
 | `catalog` | `{kind, url, title, lowest_price_krw, delivery_fee_krw, lowest_price_with_fee_krw, regional_extra, sellers: [], offers_unknown: true}`. 묶음 이름과 최저가, 배송비만 읽는다. 판매처별 가격 목록은 읽지 못해 `sellers` 는 항상 빈 목록이고 `offers_unknown` 이 참이다. 배송비 칸이 비면 `delivery_fee_krw` 와 `lowest_price_with_fee_krw` 는 `null` 이다 |
 | `external` | `{kind, url, buyable: false}`. 탭을 열지 않는다 |
 
@@ -58,7 +58,21 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 - 옵션은 20 묶음, 묶음마다 값 100개까지다. 조합형 옵션은 첫 묶음 값만 추가 금액(그 값 조합의 가장 작은 추가 금액)과 품절(모든 조합의 재고가 0)을 싣고, 둘째 묶음부터는 이름만 싣는다
 - 표준옵션(색상·사이즈) 상품은 `optionStandards` 를 그룹 이름별 값 목록으로 읽는다. 항목에 가격·재고 칸이 없어 모든 값의 추가 금액과 품절이 `null` 이다(2026-11-16 실측)
 - `naver_pay_buy` 는 상품 상태가 판매 중일 때 참이다
-- 옵션이 있는데(`optionUsable`) 처음 상태에 옵션이 없으면 먼저 화면에 그려진 드롭다운의 필수 옵션과 추가 옵션을 누르지 않고 읽는다(2026-11-29 브랜드스토어 실측, 설계 「화면 드롭다운 옵션」). 그래도 없으면 옵션 드롭다운 단추 하나만 한 번 누르고(`OPEN_OPTION_LISTS`) 상태를 다시 묻는다. 값을 고르거나 다른 단추를 누르지 않는다(사용자 결정 2026-11-13). 그래도 없으면 `options_unknown` 이다
+- 옵션이 있는데(`optionUsable`) 처음 상태에 옵션이 없으면 먼저 상품 화면이 따로 받은 상품 요청의 응답에서 조합, 추가 금액, 재고를 읽는다(2026-12-01 실측, 아래 「상품 화면이 따로 부르는 요청」). 그래도 없으면 화면에 그려진 드롭다운의 필수 옵션과 추가 옵션을 누르지 않고 읽는다(2026-11-29 브랜드스토어 실측, 설계 「화면 드롭다운 옵션」). 그래도 없으면 옵션 드롭다운 단추 하나만 한 번 누르고(`OPEN_OPTION_LISTS`) 상태를 다시 묻는다. 값을 고르거나 다른 단추를 누르지 않는다(사용자 결정 2026-11-13). 그래도 없으면 `options_unknown` 이다
+- `options_unknown` 이면 쇼핑 담당은 재고 탓으로 말하지 않고, 화면 읽기 도구(`browser_page_read`)가 있으면 그 도구로 상품 화면을 읽는다. 없으면 원하는 옵션을 사용자에게 묻는다(사용자 결정 2026-12-01). 차례는 스킬의 「옵션을 읽지 못했을 때」 가 갖는다
+- 옵션을 읽지 못하면 진단 줄 `parse.options` 의 `missing` 에 까닭과 함께 화면 모양(`layout_wide`, `layout_narrow`, `layout_unknown`)과 화면 크기(`viewport_<폭>x<높이>`)를 넣는다
+
+#### 적립과 체감가
+
+사용자 결정(2026-12-01)이다. 상품 화면이 따로 받은 혜택 요청의 응답에서 읽고, 받지 못하면 `benefits` 와 `effective_price_krw` 가 `null` 이며 진단 줄 `parse.benefits` 를 남긴다. 주문서 준비와 채우기의 금액에는 적립을 넣지 않는다.
+
+| 칸 | 뜻 |
+| --- | --- |
+| `benefits.sure_points_krw`, `benefits.sure` | 꼭 받는 적립. 네이버페이 구매 기본 적립과 판매자 구매 적립, 로그인한 사용자가 멤버십 회원이면 멤버십 적립 |
+| `benefits.conditional` | 조건부 적립과 그 조건(`condition`). 리뷰, 카드, 바우처, 페이머니·통장 적립과 회원이 아니거나 회원인지 모를 때의 멤버십 적립 |
+| `benefits.max_points_krw` | 화면의 「최대 적립 포인트」 와 같은 값. 조건부 적립까지 더한 값이다 |
+| `benefits.membership` | 로그인한 사용자가 멤버십 회원인지. 읽지 못하면 `null` |
+| `effective_price_krw` | 실제 구매 체감가. `price_krw − sure_points_krw` 이고 옵션 추가금, 배송비, 쿠폰은 넣지 않는다. 쇼핑 담당은 「가장 싸게」 를 이 값으로 비교한다 |
 
 ## 주문서 준비와 채우기
 
@@ -106,11 +120,21 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 ## 화면 읽기
 
 1. 앞서 사람에게 넘기며 남긴 탭이 있으면 먼저 닫는다. 그다음 중계의 `/json/new?about:blank` 로 빈 탭을 연다. 그 밖의 기존 탭은 읽지도 바꾸지도 않는다
-2. 대화상자 처리기를 걸고 페이지 사건을 켠 뒤 그 탭을 주소로 이동시킨다. 우리 탭의 `alert`, `confirm` 은 닫기로 넘긴다
+2. 대화상자 처리기를 걸고 페이지 사건을 켠다. 화면 크기 1920×1080(배율 1, 모바일 아님)을 걸고 상품 화면이 따로 부르는 요청의 응답 받기를 켠 뒤 그 탭을 주소로 이동시킨다. 우리 탭의 `alert`, `confirm` 은 닫기로 넘긴다. 주문서 채우기 탭만 화면 크기를 걸지 않는다(아래 「상품 화면이 따로 부르는 요청」)
 3. `document.readyState` 가 `complete` 가 될 때까지 묻는다
 4. 화면을 분류한다. 로그인(로그인 호스트), 기기 인증(로그인 호스트의 기기 경로), 캡차(보이는 캡차 요소)면 그 탭을 남기고 `isError` 가 없는 결과에 넘기기 칸(`handoff`)을 실어 끝난다. 최종 주소가 네이버(`naver.com` 과 그 하위)가 아니면 읽지 않고 그 탭을 남긴 `NAVER_SHOPPING_PAGE_CHANGED` 넘기기(`unexpected_page`)로 끝난다
 5. 고정 식 하나로 상태 JSON 을 꺼내 탭을 닫기 전에 플러그인 안에서 결과로 바꾼다. 필수 칸이 비면 그 탭을 남긴 `unexpected_page` 넘기기로 끝난다
 6. 그 밖의 결과는 성공이든 실패든 그 탭을 닫는다. 전체 제한 시간은 45초다
+
+### 상품 화면이 따로 부르는 요청
+
+2026-12-01 실측(구조만)이다. 값과 요청 경로의 칸은 `src/fields.ts` 의 `STORE_API`, `BENEFIT` 이 갖는다.
+
+- 화면 크기를 걸지 않은 새 탭은 780px 폭이었다. 1024px 이하에서 상품 화면은 좁은 모양이 되어 옵션 드롭다운이 없고 「구매하기」 글이 「구매하기구매하기」 로 읽힌다. 1280px 이상은 넓은 모양이다. 그래서 읽기 탭은 FHD(1920×1080) 크기를 건다(사용자 결정 2026-12-01). 구매 단추는 글이 아니라 `data-shp-area-id`(`buy`, `buy_open`)로 찾는다
+- 「내 브라우저」 화면 공유는 플러그인이 쥔 탭에 화면 크기를 보내지 않는다(`BrowserScreenSession` 의 쥔 탭 처리). 놓인 뒤에는 사람 화면의 크기를 다시 보낸다
+- 주문서 채우기는 「구매하기」 뒤 층과 주문서를 넓은 화면에서 재지 않아 화면 크기를 걸지 않고 지금 동작을 지킨다. 응답 받기는 켜서 준비와 같은 옵션으로 금액을 맞춘다
+- 옵션과 조합, 재고는 상태에 없고 상품 화면이 부르는 상품 요청(`GET /{i|n}/v2/channels/<channelUid>/products/<번호>`)의 응답에 있다. 적립은 혜택 요청(`POST /{i|n}/v2/channels/<channelUid>/product-benefits/<번호>`)의 응답에 있다. 플러그인은 CDP `Network` 사건으로 그 탭이 받은 두 응답만 기억하고 본문을 읽는다. 요청을 새로 보내지 않고, 연 주소와 상품 번호가 다른 응답은 쓰지 않는다
+- 기다리는 시간은 응답마다 5초다. 오지 않으면 옵션은 화면 드롭다운으로 넘어가고 적립은 `null` 이다
 
 탭에서 부르는 식은 `src/expressions.ts` 의 상수뿐이다. 칸 위치는 `src/fields.ts` 한 곳에 있다. 필수 칸이 비면 `NAVER_SHOPPING_PAGE_CHANGED` 넘기기로 끝난다.
 
