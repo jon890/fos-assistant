@@ -16,7 +16,7 @@
 ## 이 저장소의 사례
 
 [conversation-requests.spec.ts](../../web/test/browser/conversation-requests.spec.ts)에서 확인한다.
-conversation-requests spec은 대화가 많은 사이드바의 미리 읽기 요청을 센다.
+conversation-requests spec은 지난 대화가 많은 설정 「지난 대화」 보관함의 미리 읽기 요청을 센다.
 
 ## 리뷰가 보는 것
 

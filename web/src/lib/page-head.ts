@@ -1,5 +1,5 @@
 /**
- * 사이드바와 설정에서 여는 화면의 제목과 한 줄 설명이다(docs/features/app-shell/design.md 의 「같은 머리 틀」).
+ * 탭과 설정에서 여는 화면의 제목과 한 줄 설명이다(docs/features/app-shell/design.md 의 「같은 머리 틀」).
  *
  * <p>page 와 `loading.tsx` 가 같은 값을 읽어, 읽는 중에도 머리가 같은 글자로 보인다.
  */
@@ -32,8 +32,13 @@ export const PAGE_HEADS = {
     description:
       "에이전트가 대화하며 남긴 기억이에요. 받아들인 기억만 다음 대화에 사용해요. 눌러서 내용을 보고 고치거나 지울 수 있어요.",
   },
-  now: {
-    title: "지금 볼 것",
-    description: "내가 확인하거나 답할 일과 새 알림이 모여요.",
+  useCases: {
+    title: "사용 사례",
+    description: "이런 일을 맡길 수 있어요. 고르면 비서에게 바로 맡겨요.",
+  },
+  history: {
+    title: "지난 대화",
+    description:
+      "지난 대화를 읽기만 할 수 있어요. 이어서 할 일은 비서에게 맡겨요.",
   },
 } as const;

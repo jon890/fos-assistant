@@ -1,9 +1,9 @@
-import { expect, setSession, test } from "./fixtures.ts";
+import { CONVERSATION_URL, expect, setSession, test } from "./fixtures.ts";
 import { openAccountMenu } from "./helpers.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
-// 이름 메뉴의 로그아웃을 본다(docs/features/app-shell/spec.md 의 REQ6). 세션은 테스트마다 자기 context 에만 있다.
+// 설정 「계정」 묶음의 로그아웃을 본다(docs/features/app-shell/spec.md 의 REQ6, docs/features/single-chat-ui/spec.md 의 REQ4). 세션은 테스트마다 자기 context 에만 있다.
 
 async function createConversation(page: Page, title: string): Promise<string> {
   const response = await page.request.post("/api/chat", { data: { text: title, agentCode: "browser" } });
@@ -21,7 +21,7 @@ test("로그아웃하면 로그인 화면으로 가고 뒤로 가기와 저장�
   await page.goto(`/chat/${id}`);
 
   await openAccountMenu(page, testInfo);
-  await page.getByRole("menuitem", { name: "로그아웃" }).click();
+  await page.getByRole("button", { name: "로그아웃" }).click();
   await expect(page).toHaveURL(/\/signin$/);
 
   await page.goBack();
@@ -29,11 +29,11 @@ test("로그아웃하면 로그인 화면으로 가고 뒤로 가기와 저장�
   await page.goto(`/chat/${id}`);
   await expect(page).toHaveURL(/\/signin$/);
 
-  // 데이터는 지워지지 않는다. 같은 사용자로 다시 들어오면 대화가 목록에 그대로다.
+  // 데이터는 지워지지 않는다. 같은 사용자로 다시 들어오면 기본 대화가 그대로다.
   await setSession(context, TEST_USER);
-  await page.goto("/new");
-  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "사이드바 열기" }).click();
-  await expect(page.getByRole("navigation", { name: "대화 목록" }).locator(`a[href="/chat/${id}"]`)).toBeVisible();
+  await page.goto("/");
+  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
+  await expect(page.getByTestId("user-message").first()).toContainText(title);
 });
 
 test("로그아웃은 다른 브라우저의 로그인을 풀지 않는다", async ({ browser, page }, testInfo) => {
@@ -42,12 +42,12 @@ test("로그아웃은 다른 브라우저의 로그인을 풀지 않는다", asy
     await setSession(other, TEST_USER);
     await page.goto("/new");
     await openAccountMenu(page, testInfo);
-    await page.getByRole("menuitem", { name: "로그아웃" }).click();
+    await page.getByRole("button", { name: "로그아웃" }).click();
     await expect(page).toHaveURL(/\/signin$/);
 
     const otherPage = await other.newPage();
-    await otherPage.goto("/new");
-    await expect(otherPage).toHaveURL(/\/new$/);
+    await otherPage.goto("/");
+    await expect(otherPage).toHaveURL(CONVERSATION_URL);
   } finally {
     await other.close();
   }
@@ -60,9 +60,9 @@ for (const failure of ["500", "끊김"] as const) {
     );
     await page.goto("/new");
     await openAccountMenu(page, testInfo);
-    await page.getByRole("menuitem", { name: "로그아웃" }).click();
+    await page.getByRole("button", { name: "로그아웃" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "로그아웃하지 못했어요" })).toBeVisible();
-    await expect(page).toHaveURL(/\/new$/);
+    await expect(page).toHaveURL(/\/settings$/);
   });
 }
 
@@ -93,6 +93,6 @@ test("다른 출처에서 보낸 로그아웃 요청은 거절하고 로그인�
     const response = await page.request.post("/signout", { headers: { origin } });
     expect(response.status(), origin).toBe(403);
   }
-  await page.goto("/new");
-  await expect(page).toHaveURL(/\/new$/);
+  await page.goto("/");
+  await expect(page).toHaveURL(CONVERSATION_URL);
 });

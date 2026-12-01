@@ -27,7 +27,6 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.presentation.ChatController;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ChooseModelTierRequest;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationView;
-import com.bifos.assistant.chat.turn.presentation.ChatDtos.RenameConversationRequest;
 import com.bifos.assistant.chat.turn.presentation.ChatEventStreams;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -151,8 +150,6 @@ class ConversationTaskLabelTest {
         assertNoLabel(viewOf(listed, plain));
         assertLabel(controller.conversation(fromTask.publicId()), task);
         assertNoLabel(controller.conversation(plain.publicId()));
-        assertLabel(controller.rename(fromTask.publicId(), new RenameConversationRequest("새 제목")), task);
-        assertNoLabel(controller.rename(plain.publicId(), new RenameConversationRequest("새 보통 제목")));
         assertLabel(controller.chooseModelTier(
             fromTask.publicId(), new ChooseModelTierRequest(ModelSelectionMode.TIER, ModelTier.MEDIUM)), task);
     }

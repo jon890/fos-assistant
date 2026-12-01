@@ -26,10 +26,12 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 사진을 먼저 올리거나 모델을 먼저 고르려고 메시지 없이 만드는 대화와, 그 대화의 제목을 첫 메시지가 정하는 것을 확인한다. */
 @BackendIntegrationTest
@@ -43,6 +45,9 @@ class EmptyConversationTest {
 
     @Autowired
     AppUserRepository users;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     AgentRepository agents;
@@ -96,6 +101,8 @@ class EmptyConversationTest {
         agentOf(dad, "dad");
         ((StubHermesRunsClient)hermes)
             .willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "m", "p", TokenUsage.empty()));
+        // 빈 대화는 평가가 쓰는 길이고, 보통 대화에 보낼 수 있는 사람은 평가 전용 사용자뿐이다.
+        transactions.executeWithoutResult(status -> users.markEvaluation(dad.id(), Instant.now()));
         Long conversationId = chat.startEmpty(dad, "dad").id();
 
         chat.send(dad, conversationId, "  이 사진   정리해 줘 ", null);
@@ -107,7 +114,7 @@ class EmptyConversationTest {
 
 
     @Test
-    @DisplayName("다른 에이전트를 고르거나 기본 비서가 꺼졌으면 새 대화를 만들 때와 같은 오류다")
+    @DisplayName("다른 에이전트를 고르면 거절하고, 기본 비서가 꺼졌으면 기본 대화로 보낼 때와 같은 오류다")
     void otherAgentOrDisabledPrimaryGivesSameErrorAsCreatingNewConversation() {
         CurrentUser dad = member("dad@example.com");
         CurrentUser kid = member("kid@example.com");
@@ -117,8 +124,9 @@ class EmptyConversationTest {
         off.changeAccess(false, AgentVisibility.PRIVATE, dad.id());
         agents.save(off);
 
-        assertSameCode(
-            () -> chat.startEmpty(dad, "kid"), () -> chat.send(dad, null, "안녕", "kid"), ErrorCode.VALIDATION_FAILED);
+        assertThatThrownBy(() -> chat.startEmpty(dad, "kid"))
+            .isInstanceOfSatisfying(
+                ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
         assertSameCode(
             () -> chat.startEmpty(dad, null), () -> chat.send(dad, null, "안녕", null), ErrorCode.AGENT_DISABLED);
         assertThat(chat.conversationsOf(dad, null, 100).items()).isEmpty();
