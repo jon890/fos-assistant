@@ -9,32 +9,6 @@ function section(page: Page) {
   return page.getByRole("region", { name: "먼저 살펴보기", exact: true });
 }
 
-function reportOutput(): string {
-  return `<fos-check-result>\n${JSON.stringify({
-    version: 2,
-    outcome: "FINDINGS",
-    summary: "새 보고",
-    findings: [
-      {
-        area: "study",
-        topicKey: "report-test",
-        title: "보고 근거",
-        sourceUrl: "https://example.com/report",
-        checkedAt: new Date().toISOString(),
-        freshness: "CURRENT",
-        whyItMatters: "검사",
-        facts: ["사실"],
-        next: { type: "QUESTION", text: "다음" },
-      },
-    ],
-    report: {
-      changed: ["바뀐 내용"],
-      done: ["한 일"],
-      next: ["다음에 볼 내용"],
-    },
-  })}\n</fos-check-result>`;
-}
-
 async function putTools(page: Page, enabled: string[]) {
   const response = await page.request.put(
     `/api/admin/agents/${AGENT_CODE}/tools`,
@@ -282,73 +256,9 @@ for (const outage of ["busy", "unavailable", "timeout"] as const) {
   });
 }
 
-test("새 보고는 다섯 칸 카드로 보이고 열면 점검 대화로 간다", async ({
+test("단추 하나로 살펴보기를 시작하고 결과와 배지를 보며 에이전트 화면에서 다시 시작한다", async ({
   page,
-  hermes,
 }) => {
-  try {
-    await prepare(page);
-    await hermes.setProactiveOutput(reportOutput());
-    await page.goto(`/agents/${AGENT_CODE}`);
-    const previousResponse = await page.request.get(
-      `/api/agents/${AGENT_CODE}/proactive-check`,
-    );
-    expect(previousResponse.ok()).toBeTruthy();
-    const { lastCheck: previousCheck } = await previousResponse.json();
-    // 점검 대화를 열어 두면 그 화면이 메시지를 다시 읽을 때 보고를 연 것으로 기록돼 카드가 사라진다.
-    // 카드를 보려고 단추 대신 API 로 시작하고 점검 대화는 열지 않는다.
-    const started = await page.request.post(
-      `/api/agents/${AGENT_CODE}/proactive-check/runs`,
-    );
-    expect(started.status()).toBe(202);
-    // 시작 응답은 202 다. 보고를 저장하기 전에 지금 화면을 열면 빈 응답을 한 번 읽고 검사가 끝난다.
-    await expect
-      .poll(async () => {
-        const response = await page.request.get(
-          `/api/agents/${AGENT_CODE}/proactive-check`,
-        );
-        expect(response.ok()).toBeTruthy();
-        const { lastCheck } = await response.json();
-        const isNewCheck =
-          lastCheck != null && lastCheck.startedAt !== previousCheck?.startedAt;
-        return (
-          isNewCheck &&
-          lastCheck.status === "SUCCEEDED" &&
-          lastCheck.outcome === "FINDINGS"
-        );
-      })
-      .toBe(true);
-    await page.goto("/now");
-
-    const card = page.getByTestId("now-card-reports");
-    await expect(card.getByTestId("card-now-count")).toHaveCount(0);
-    for (const label of [
-      "무엇이 바뀌었나",
-      "무엇을 했나",
-      "근거",
-      "남은 승인",
-      "다음에 볼 것",
-    ]) {
-      await expect(card.getByText(label, { exact: true })).toBeVisible();
-    }
-    const opened = page.waitForResponse(
-      (response) =>
-        response.request().method() === "POST" &&
-        /\/api\/proactive-checks\/\d+\/report\/open$/.test(
-          new URL(response.url()).pathname,
-        ),
-    );
-    await card.getByRole("button", { name: "보고 열기" }).click();
-    expect((await opened).ok()).toBeTruthy();
-    await expect(page).toHaveURL(CONVERSATION_URL);
-  } finally {
-    await restore(page);
-  }
-});
-
-test("단추 하나로 살펴보기를 시작하고 결과와 배지를 보며 점검 대화에서 다시 시작한다", async ({
-  page,
-}, testInfo) => {
   try {
     await prepare(page);
     await page.goto(`/agents/${AGENT_CODE}`);
@@ -372,27 +282,24 @@ test("단추 하나로 살펴보기를 시작하고 결과와 배지를 보며 �
       "https://example.com/e2e/study",
     );
 
-    // 대화 목록의 점검 대화 줄에 「살펴보기」 배지가 붙는다.
-    const mobile = testInfo.project.name === "mobile";
-    if (mobile)
-      await page.getByRole("button", { name: "사이드바 열기" }).click();
+    // 보관함의 점검 대화 줄에 「살펴보기」 배지가 붙는다.
+    await page.goto("/settings/history");
     const row = page
-      .getByRole("navigation", { name: "대화 목록" })
+      .getByRole("navigation", { name: "지난 대화" })
       .getByRole("link")
       .filter({ hasText: "먼저 살펴보기 ·" });
     await expect(row.getByText("살펴보기", { exact: true })).toBeVisible();
-    if (mobile)
-      await page.getByRole("button", { name: "사이드바 닫기" }).click();
 
-    // 점검 대화의 머리 줄에서 다시 시작한다. 같은 발견은 새로 알릴 것이 아니라 참고로 내려간다.
-    await page.getByRole("button", { name: "지금 살펴보기" }).click();
+    // 점검 대화는 읽기만 해 머리 줄에 「지금 살펴보기」 가 없다. 에이전트 화면에서 다시 시작한다.
+    // 같은 발견은 새로 알릴 것이 아니라 참고로 내려간다.
+    await page.goto(`/agents/${AGENT_CODE}`);
+    await section(page).getByRole("button", { name: "지금 살펴보기" }).click();
+    await expect(page).toHaveURL(CONVERSATION_URL);
+    await expect(page.getByRole("button", { name: "지금 살펴보기" })).toHaveCount(0);
     await expect(page.getByText(START_NOTICE)).toHaveCount(2);
     await expect(
       page.getByText("이미 알린 것이에요", { exact: false }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "지금 살펴보기" }),
-    ).toBeEnabled();
   } finally {
     await restore(page);
   }

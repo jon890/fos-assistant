@@ -39,7 +39,7 @@ Hermes 에 설치하는 묶음과 그때 받는 값은 [`hermes/README.md`](../h
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Backend | 데이터베이스 접속 값 |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_SECRET` | Web | Google OAuth 클라이언트와 NextAuth 세션 암호화 key |
 | `CONTROL_PLANE_BASE_URL` | Web | Control Plane 주소 |
-| `APP_NAME` | Web | 사이드바 머리, 로그인 화면, 브라우저 제목에 보일 앱 이름. 웹 서버가 실행할 때 읽으므로 이미지를 다시 빌드하지 않고 바꾼다. 비우면 `fos-assistant` |
+| `APP_NAME` | Web | 화면 제목이 없을 때의 휴대폰 위 막대, 로그인 화면, 브라우저 제목에 보일 앱 이름. 웹 서버가 실행할 때 읽으므로 이미지를 다시 빌드하지 않고 바꾼다. 비우면 `fos-assistant` |
 | `ASSISTANT_DATA_ENCRYPTION_KEK_FILE` | Backend | 대화 본문과 기억의 제목·본문을 암호화하는 데이터 key 를 감싸는 KEK 목록 파일. 한 줄에 `<id>:<base64 32바이트>`. 데이터베이스 백업과 다른 자리에 두고 소유자만 읽게 한다. 잃으면 암호화한 대화와 기억을 되찾지 못한다. 비우면 새 대화와 기억을 평문으로 저장한다 |
 | `ASSISTANT_DATA_ENCRYPTION_ACTIVE_KEK_ID` | Backend | 새 데이터 key 를 감쌀 KEK 의 id. KEK 를 바꿀 때 파일에 새 key 를 더하고 이 값을 바꿔 기동한다 |
 | `ASSISTANT_DATA_ENCRYPTION_REQUIRED` | Backend | `true` 면 KEK 가 없을 때 기동하지 않는다. 기본 `false` |

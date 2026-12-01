@@ -14,6 +14,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -222,7 +223,7 @@ class SkillDelegationTest {
     @Test
     @DisplayName("비서 답이 도는 동안에도 대기 줄 없이 바로 맡긴다")
     void delegatesWhilePrimaryAnswerRuns() throws Exception {
-        Long conversationId = chat.startEmpty(dad, null).id();
+        Long conversationId = chat.openRoom(dad).id();
         primaryRelease = new CountDownLatch(1);
         Thread answering = Thread.ofVirtual().start(() -> chat.send(dad, conversationId, "긴 질문", null));
         awaitTrue(() -> turns.markOf(conversationId).running(), "도는 비서 답");
@@ -237,10 +238,12 @@ class SkillDelegationTest {
 
 
     @Test
-    @DisplayName("대화 번호 없이 보내면 기본 비서와 새 대화를 만들어 거기에 맡긴다")
-    void startsPrimaryConversationWhenMissing() {
+    @DisplayName("대화 번호 없이 보내면 새 대화를 만들지 않고 기본 대화에 맡긴다")
+    void delegatesIntoRoomWhenMissing() {
         SkillDelegationStarted started = delegations.delegate(dad, null, "career", TEXT);
 
+        assertThat(started.conversation().id()).isEqualTo(chat.openRoom(dad).id());
+        assertThat(started.conversation().purpose()).isEqualTo(ConversationPurpose.ROOM);
         assertThat(started.conversation().agentId()).isEqualTo(primary.id());
         assertThat(messages.findByConversationIdOrderByIdAsc(started.conversation().id()))
             .extracting(ChatMessage::content)
@@ -251,14 +254,16 @@ class SkillDelegationTest {
     @Test
     @DisplayName("남의 대화, 읽기 전용 대화, 기본 비서, 꺼진 에이전트, 꺼진 스킬, 꼴이 아닌 글은 각 오류로 거절하고 아무것도 남기지 않는다")
     void rejectsEachInvalidRequestWithoutSaving() {
-        Long mine = chat.startEmpty(dad, null).id();
+        Long mine = chat.openRoom(dad).id();
         AppUser mom = users.save(AppUser.of("skill-delegation-mom@example.com", "엄마", 1L, UserRole.MEMBER));
         Long others = conversations.save(Conversation.startedBy(mom.id(), "남의 대화", primary.id(), Instant.now())).id();
         Long past = conversations.save(Conversation.startedBy(dad.id(), "지난 대화", career.id(), Instant.now())).id();
+        Long pastWithPrimary = conversations.save(Conversation.startedBy(dad.id(), "비서와의 지난 대화", primary.id(), Instant.now())).id();
         long savedMessages = messages.count();
 
         assertCode(() -> delegations.delegate(dad, others, "career", TEXT), ErrorCode.CONVERSATION_NOT_FOUND);
         assertCode(() -> delegations.delegate(dad, past, "career", TEXT), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> delegations.delegate(dad, pastWithPrimary, "career", TEXT), ErrorCode.VALIDATION_FAILED);
         assertCode(() -> delegations.delegate(dad, mine, "dad", "/비서 · weekly-plan"), ErrorCode.VALIDATION_FAILED);
         assertCode(() -> delegations.delegate(dad, mine, "off", "/꺼진 담당 · position-recommender"), ErrorCode.AGENT_DISABLED);
         assertCode(() -> delegations.delegate(dad, mine, "career", "/커리어 · resume-review"), ErrorCode.SKILL_COMMAND_UNKNOWN);

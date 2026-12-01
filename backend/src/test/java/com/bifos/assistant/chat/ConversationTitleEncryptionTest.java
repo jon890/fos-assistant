@@ -84,22 +84,15 @@ class ConversationTitleEncryptionTest {
 
 
     @Test
-    @DisplayName("첫 메시지로 채운 제목과 바꾼 이름이 암호문으로 남고 읽으면 평문이다")
-    void filledAndRenamedTitlesAreCiphertext() {
+    @DisplayName("첫 메시지로 채운 제목이 암호문으로 남고 읽으면 평문이다")
+    void filledTitleIsCiphertext() {
         Conversation saved = conversations.save(Conversation.startedBy(owner.id(), "", null, NOW));
 
         assertThat(writer.fillTitleIfBlank(saved, FILLED)).isEqualTo(1);
 
         assertThat((String)rowOf(saved.id()).get("TITLE")).startsWith("v1.").doesNotContain("평문-표식");
+        assertThat(rowOf(saved.id()).get("TITLE_KEY_ID")).isNotNull();
         assertThat(conversations.findById(saved.id()).orElseThrow().title()).isEqualTo(FILLED);
-
-        Conversation renamed = chat.rename(currentUser(), saved.id(), RENAMED);
-
-        Map<String, Object> row = rowOf(saved.id());
-        assertThat((String)row.get("TITLE")).startsWith("v1.").doesNotContain("평문-표식");
-        assertThat(row.get("TITLE_KEY_ID")).isNotNull();
-        assertThat(renamed.title()).isEqualTo(RENAMED);
-        assertThat(conversations.findById(saved.id()).orElseThrow().title()).isEqualTo(RENAMED);
     }
 
 
