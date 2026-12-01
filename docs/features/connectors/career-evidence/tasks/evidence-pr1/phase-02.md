@@ -70,7 +70,7 @@
 
 ### 6. 문서
 
-- `docs/features/connectors/career-evidence/README.md`: 상태를 「구현 중」 으로, 「요구」 를 지금 동작(근거 폴더, `evidence extract`, 시작 단계, git 검사 없음)으로 고치고 covers 를 새 파일로 바꾼다. `node scripts/docs/move-features.ts` 로 목록을 다시 만든다.
+- `docs/features/connectors/career-evidence/README.md`: 상태를 「일부 구현」 으로, 「요구」 를 지금 동작(근거 폴더, `evidence extract`, 시작 단계, git 검사 없음)으로 고치고 covers 를 새 파일로 바꾼다. `node scripts/docs/move-features.ts` 로 목록을 다시 만든다.
 - `docs/features/connectors/connector/README.md` 「커리어 플러그인 이전 설계」: 근거는 `career-evidence` 스킬이 작업 폴더 `evidence/` 에 두고, 스킬의 셸 env 는 `CLAUDE_PLUGIN_ROOT` 하나라는 문장.
 - `hermes/docs/adr/ADR-138-...md`: `CAREER_EVIDENCE_DIR` 조항을 대체하는 줄(근거는 `<작업 폴더>/evidence`, 설계 `docs/features/connectors/career-evidence/design.md`).
 
