@@ -7,7 +7,7 @@
  *
  * <p>기본 한도 하나만 잰다. `E2E_MEASURE_USER_LIMITS=2,6` 처럼 주면 그 한도들을 더 잰다.
  */
-import { call, clearPrimary, expect, expectStatus, step, usePrimary, type Context, type Scenario } from "../harness.ts";
+import { call, clearPrimary, expect, expectStatus, seedConversation, step, usePrimary, type Context, type Scenario } from "../harness.ts";
 
 /** 설정의 기본값이다. 이 값은 환경 변수를 주지 않고 잰다. */
 const DEFAULT_LIMIT = 4;
@@ -41,23 +41,32 @@ function percentile(sorted: number[], fraction: number): number {
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))]!;
 }
 
-async function send(context: Context, token: string, text: string, agentCode: string): Promise<Timed> {
+async function send(context: Context, token: string, text: string, conversationId: string): Promise<Timed> {
   const startedAt = performance.now();
   const response = await call(context, "/chat/messages", {
     method: "POST",
     token,
-    body: { text, agentCode },
+    body: { text, conversationId },
   });
   return { status: response.status, body: response.body, startedAt, elapsedMs: performance.now() - startedAt };
 }
 
-async function conversationCount(context: Context, token: string): Promise<number> {
-  const page = expectStatus(
-    await call(context, "/chat/conversations?limit=100", { token }),
+async function messageCount(context: Context, token: string, conversationId: string): Promise<number> {
+  return expectStatus(
+    await call(context, `/chat/conversations/${conversationId}/messages`, { token }),
     200,
-    "대화 목록",
-  ).json<{ items: unknown[] }>();
-  return page.items.length;
+    "대화 메시지",
+  ).json<unknown[]>().length;
+}
+
+/**
+ * 보낼 대화를 미리 만든다. 사람이 보낼 수 있는 대화는 기본 대화 하나라, 한 사용자가 여러 대화에서 함께 보내는 상황은 test-support 가
+ * 그 에이전트를 잠시 기본 비서로 둔 기본 대화를 여럿 만들어 흉내 낸다. 러너가 시나리오 끝에 되돌리며 이 대화들을 접는다.
+ */
+async function conversationsFor(context: Context, token: string, agentCode: string, count: number): Promise<string[]> {
+  const ids: string[] = [];
+  for (let index = 0; index < count; index++) ids.push(await seedConversation(context, token, agentCode));
+  return ids;
 }
 
 /** 그 사용자의 루트 실행이 모두 끝날 때까지 기다린다. */
@@ -85,15 +94,16 @@ async function measure(
   step(`한도 ${limit}: 이모가 ${sent} 개를 한꺼번에 보낸다`);
   await waitUntilIdle(context, context.tokens.aunt);
   await waitUntilIdle(context, context.tokens.kid);
-  const conversationsBefore = await conversationCount(context, context.tokens.aunt);
+  const auntConversations = await conversationsFor(context, context.tokens.aunt, aunt.agentCode, sent);
+  const [kidConversation] = await conversationsFor(context, context.tokens.kid, kidAgentCode, 1);
   context.hermes.resetRunConcurrency();
 
   // 다른 사용자 요청이 먼저 실패해도 러너의 catch와 finally로 전달한다.
   const all = await Promise.all([
-    ...Array.from({ length: sent }, (_, index) =>
-      send(context, context.tokens.aunt, `부하 측정 ${limit}-${index + 1}`, aunt.agentCode),
+    ...auntConversations.map((conversationId, index) =>
+      send(context, context.tokens.aunt, `부하 측정 ${limit}-${index + 1}`, conversationId),
     ),
-    send(context, context.tokens.kid, `부하 측정 ${limit}-kid`, kidAgentCode),
+    send(context, context.tokens.kid, `부하 측정 ${limit}-kid`, kidConversation!),
   ]);
   const results = all.slice(0, sent);
   const kid = all[sent]!;
@@ -113,12 +123,12 @@ async function measure(
     expect(code === "USER_BUSY", `거절 본문의 code 가 USER_BUSY 가 아니다: ${code}`);
   }
 
-  step(`한도 ${limit}: 거절된 요청은 대화를 만들지 않고 다른 사용자의 요청은 받아들여진다`);
-  const conversationsAfter = await conversationCount(context, context.tokens.aunt);
-  expect(
-    conversationsAfter - conversationsBefore === accepted.length,
-    `대화가 받아들여진 수만큼 늘지 않았다: ${conversationsAfter - conversationsBefore} 개 늘었다`,
-  );
+  step(`한도 ${limit}: 거절된 요청은 그 대화에 아무것도 남기지 않고 다른 사용자의 요청은 받아들여진다`);
+  for (const [index, result] of results.entries()) {
+    if (result.status === 200) continue;
+    const left = await messageCount(context, context.tokens.aunt, auntConversations[index]!);
+    expect(left === 0, `거절된 요청의 대화에 메시지가 ${left} 개 남았다`);
+  }
   expect(kid.status === 200, `다른 사용자의 요청이 거절됐다: ${kid.status}`);
 
   const concurrency = context.hermes.runConcurrency();
@@ -128,7 +138,8 @@ async function measure(
 
   step(`한도 ${limit}: 모두 끝난 뒤 하나를 더 보내면 받아들여진다`);
   await waitUntilIdle(context, context.tokens.aunt);
-  const after = await send(context, context.tokens.aunt, `부하 측정 ${limit}-뒤`, aunt.agentCode);
+  const acceptedConversation = auntConversations[results.findIndex((result) => result.status === 200)]!;
+  const after = await send(context, context.tokens.aunt, `부하 측정 ${limit}-뒤`, acceptedConversation);
   expect(after.status === 200, `자리가 돌아오지 않았다: ${after.status}`);
 
   const acceptedMs = accepted.map((result) => result.elapsedMs).sort((a, b) => a - b);

@@ -15,7 +15,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 아래 화면에 보이는 값은 모두 지어낸 데모 데이터다.
 브라우저 검사와 같은 로컬 구성에서 스크립트가 찍었고, 실제 운영 화면은 찍지 않았다.
 
-**대화를 시작한다.** 자기 에이전트 하나와 단계(빠르게, 균형, 깊게)를 고르고, 글을 쓰거나 추천 질문을 누른다.
+**비서와 대화한다.** 대화는 기본 비서와의 기본 대화 하나다. 단계(빠르게, 균형, 깊게)를 고르고, 글을 쓰거나 추천 질문을 누른다.
 
 ![에이전트 카드 셋과 빠르게, 균형, 깊게 단계 단추, 추천 질문 넷이 있는 새 대화 화면](docs/images/tour-01-new-conversation.png)
 
@@ -53,7 +53,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 </details>
 
 다시 찍으려면 `web/` 에서 `pnpm screenshots` 를 돌린다. 스크립트는 `web/test/screenshots/tour.shots.ts` 다.
-지금 화면(`/now`), 외부 서비스 연결 화면, 예약 작업 화면은 아직 이 둘러보기에 찍지 않았다.
+외부 서비스 연결 화면과 예약 작업 화면은 아직 이 둘러보기에 찍지 않았고, 첫 사진은 대화를 하나로 좁히기 전의 새 대화 화면 그대로다.
 
 ## 만드는 까닭
 
@@ -128,14 +128,14 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 - **한 번 연결하고 여러 에이전트에 붙인다.** 플러그인은 에이전트에게 외부 서비스의 도구를 쥐어 주어 그 에이전트의 역할을 넓힌다. 외부 서비스 연결 화면에서 계정을 한 번 연결하고 그 연결을 내 비공개 에이전트에 붙이면, 그 에이전트가 서비스의 도구를 직접 부른다([`docs/prd.md`](docs/prd.md), [ADR-083](docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
 - **붙이면 재시작 없이 반영된다.** 처음 붙인 플러그인은 공유 gateway 를 재시작하지 않고 잠시 뒤의 실행부터 쓰인다. 그동안 다른 사용자의 대화가 끊기지 않는다([ADR-20261007 / connector-live-reload](docs/adr/ADR-20261007-connector-live-reload.md)).
 - **외부 서비스 연결 화면의 플러그인 카드.** 플러그인마다 아이콘과 소개 링크, 도구 요약을 카드로 보인다. 아이콘은 plugin 안의 파일만 쓰고 외부 주소를 부르지 않는다([ADR-20261008 / connector-card](docs/adr/ADR-20261008-connector-card.md), [`docs/prd.md`](docs/prd.md)).
-- **쓰기는 승인 카드에서.** 외부 서비스에 쓰는 호출은 보낼 내용을 그대로 보이는 카드에서 기다리고, 사용자가 승인한 뒤에 승인한 인자 그대로 한 번만 실행된다. 상시 허락을 줄 수 있는 도구는 사용자가 허락한 기간 동안 카드 없이 실행되고, 외부로 내보내는 도구는 상시 허락을 막아 둔다. 같은 도구의 승인은 묶어 보이고, 승인 요청과 만료는 어느 화면에서든 알림으로 온다([`docs/features/connector-policy.md`](docs/features/connector-policy.md), [`docs/features/attention.md`](docs/features/attention.md)).
+- **쓰기는 승인 카드에서.** 외부 서비스에 쓰는 호출은 보낼 내용을 그대로 보이는 카드에서 기다리고, 사용자가 승인한 뒤에 승인한 인자 그대로 한 번만 실행된다. 상시 허락을 줄 수 있는 도구는 사용자가 허락한 기간 동안 카드 없이 실행되고, 외부로 내보내는 도구는 상시 허락을 막아 둔다. 같은 도구의 승인은 묶어 보이고, 승인 요청과 만료는 웹 푸시 알림으로 온다([`docs/features/connector-policy.md`](docs/features/connector-policy.md), [`docs/features/attention.md`](docs/features/attention.md)).
 
-### 먼저 살펴보기와 지금 화면
+### 먼저 살펴보기와 할 일
 
 - **먼저 살펴보기.** 사용자가 묻지 않아도 에이전트가 사용자의 맥락을 보고 제안이나 질문을 내거나 침묵한다. 사용자는 살펴보기를 단추로 시작하거나, 매일 깨우기를 켜서 정한 시각에 돌린다. 매일 깨우기는 기본 꺼짐이다. 관리자가 쓰기 도구를 허용하지 않은 에이전트의 살펴보기는 읽기만 하고, 그 경계는 Control Plane 이 강제한다([`docs/features/proactive.md`](docs/features/proactive.md)).
 - **문맥 조립.** Memory, 맡긴 일의 결과, 승인한 플러그인 호출의 결과, 실행 상태, 할 일에서 모은 문맥을 항목마다 출처와 권한과 신선도를 지닌 묶음으로 조립한다([`docs/features/memory.md`](docs/features/memory.md)).
 - **문제 후보.** 살펴보기 결과에서 이 사용자가 풀 가치가 있는 문제를 후보로 받고, Control Plane 이 근거와 중복을 결정적으로 검사한다([ADR-093](backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md)).
-- **지금 화면(`/now`).** 실패한 실행, 승인과 받아들이기를 기다리는 것과 기한이 다가온 할 일, 맡긴 일, 이어서 할 대화, 살펴보기 보고를 정해진 카드에 모은다. 사용자가 묻지 않았는데 먼저 알리는 것(먼저 알리기)은 기본값이 알리지 않음이고, Control Plane 기록에서 정한 신호만 화면에 올린다. 항목마다 숨기거나 미룰 수 있다([`docs/features/attention.md`](docs/features/attention.md), [`docs/features/attention.md`](docs/features/attention.md)).
+- **기본 대화 하나.** 사람이 없을 때 생긴 결과, 할 일 제안, 알림이 기본 대화 하나에 모인다. 비서 이름 아래 한 줄이 진행 중인 맡긴 일과 확인할 일을 세고, 「할 일」 단추가 옆 패널을 연다. 사용자가 묻지 않았는데 먼저 알리는 것(먼저 알리기)은 기본값이 알리지 않음이고, Control Plane 기록에서 정한 신호만 보인다([`docs/features/single-chat-ui.md`](docs/features/single-chat-ui.md), [`docs/features/attention.md`](docs/features/attention.md)).
 - **할 일.** 에이전트가 사용자가 해야 하거나 끝나기를 기다리는 일을 제안하고, 사람이 받아들인 것만 챙긴다([`docs/features/attention.md`](docs/features/attention.md)).
 - **예약 작업.** 정한 시각에 사용자의 권한으로 에이전트를 돌린다. 그 실행이 외부에 쓰려 하면 승인 카드와 알림이 생긴다([`docs/features/schedule.md`](docs/features/schedule.md)).
 
@@ -192,7 +192,7 @@ flowchart LR
 | --- | --- |
 | Hermes Agent | 에이전트 실행, 도구 호출, subagent, session |
 | Control Plane (`backend/`) | 사용자, 에이전트 접근 권한, Memory 접근 권한, 모델 라우팅, 플러그인 승인, 예약 작업과 먼저 살펴보기, 알림, 사용량 집계 |
-| Web (`web/`) | 대화, 실행 상태, 승인 카드, 연결, 지금 화면, Memory 확인, 사용량 확인 |
+| Web (`web/`) | 대화, 실행 상태, 승인 카드, 연결, Memory 확인, 사용량 확인 |
 | Hermes 쪽 코드 (`hermes/`) | 자기 Hermes 에 설치하는 plugin 과 profile 틀, 범용 플러그인 |
 | 사용자별 실행 공간 | 셸, 파일, 코드 실행 도구를 돌린다. 운영 정책에 등록한 profile 에만 적용한다 |
 
@@ -255,7 +255,7 @@ hermes/bundle.sh --out <디렉터리> --mcp-url <Control Plane MCP 주소>
 - [`AGENTS.md`](AGENTS.md) 에 저장소의 규칙이 있다. 공개 저장소에 적으면 안 되는 것도 거기 있다.
 - 문서를 읽는 순서는 [`AGENTS.md`](AGENTS.md) 의 「읽기 순서」 절에 있다. 모듈마다 자기 `docs/` 디렉터리에 문서를 둔다.
 - [`docs/adr/INDEX.md`](docs/adr/INDEX.md) 는 되돌리기 어려운 결정의 목록이다.
-- push 전에 `node scripts/dev/check-local.ts --fast` 를 돌린다. 공개 정보 검사를 포함한 빠른 검사만 돌고, 무거운 검사는 PR CI 에 맡긴다. `--fast` 없이 돌리면 전체를 돌리고, 브라우저 spec 을 인자로 주면 브라우저 검사를 그 spec 으로 줄인다. 머지는 PR CI 의 필수 검사 통과로 판정한다. 기본은 지금 main 을 포함한 상태의 통과이고, CI 뒤 main 에 들어온 변경이 PR 에 영향을 주지 않으면 직전 결과를 쓴다(조건은 `AGENTS.md`). CI 가 돌지 못하면 로컬에서 전체 검사를 돌린다. 자세한 것은 [`AGENTS.md`](AGENTS.md) 의 「확인」 절과 「머지는 PR 로 한다」 절에 있고, 머지 판정은 `scripts/pr/merge-ready.sh <PR>` 가 한다.
+- push 전에 `node scripts/dev/check-local.ts --fast` 를 돌린다. 공개 정보 검사를 포함한 빠른 검사만 돌고, 무거운 검사는 PR CI 에 맡긴다. `--fast` 없이 돌리면 전체를 돌리고, 브라우저 spec 을 인자로 주면 브라우저 검사를 그 spec 으로 줄인다. 머지는 PR CI 의 필수 검사 통과로 판정한다. 기본은 지금 main 을 포함한 상태의 통과이고, CI 뒤 main 에 들어온 변경이 PR 에 영향을 주지 않으면 직전 결과를 쓴다(조건은 `AGENTS.md`). CI 가 돌지 못하면 로컬에서 전체 검사를 돌린다. 자세한 것은 [`AGENTS.md`](AGENTS.md) 의 「확인」 절과 「머지는 PR 로 한다」 절에 있고, 머지 판정은 `node scripts/pr/merge-ready.mjs <PR>` 가 한다.
 
 ### 플러그인 기여
 

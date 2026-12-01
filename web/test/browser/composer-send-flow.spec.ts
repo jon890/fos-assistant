@@ -226,10 +226,8 @@ test("올리는 중 페이지를 떠나려 하면 경고하고 취소하면 사�
   await expect(page.getByTestId("outgoing-uploading")).toHaveCount(1);
   const currentUrl = page.url();
   const leave = page
-    .getByRole("link", { name: "새 대화", exact: true })
-    .first();
-  if (!(await leave.isVisible()))
-    await page.getByRole("button", { name: "사이드바 열기" }).click();
+    .getByRole("navigation", { name: "주요 화면" })
+    .getByRole("link", { name: "설정" });
   const dialog = page.waitForEvent("dialog");
   const click = leave.click();
   const warning = await dialog;
@@ -308,13 +306,13 @@ test("떠나기를 확인하면 아직 묶이지 않은 사진과 늦게 끝난 
   await send(page).click();
   await expect(page.getByTestId("outgoing-uploading")).toHaveCount(1);
   const leave = page
-    .getByRole("link", { name: "새 대화", exact: true })
-    .first();
+    .getByRole("navigation", { name: "주요 화면" })
+    .getByRole("link", { name: "설정" });
   const dialog = page.waitForEvent("dialog");
   const click = leave.click();
   await (await dialog).accept();
   await click;
-  await expect(page).toHaveURL(/\/new$/);
+  await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByTestId("outgoing-attachment")).toHaveCount(0);
   await expect.poll(() => deleted).toBe(1);
   await upload!.continue();

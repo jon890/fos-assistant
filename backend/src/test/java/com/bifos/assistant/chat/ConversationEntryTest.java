@@ -9,6 +9,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -98,28 +99,41 @@ class ConversationEntryTest {
 
 
     @Test
-    @DisplayName("에이전트 코드가 없거나 기본 비서의 코드면 새 대화와 빈 대화가 기본 비서로 생긴다")
-    void startsWithPrimary() {
+    @DisplayName("대화 없이 보낸 글과 빈 대화 요청은 에이전트 코드와 상관없이 기본 대화 하나에 모인다")
+    void conversationlessRequestsUseTheRoom() {
         Long sent = chat.send(dad, null, "안녕", null).conversationId();
         Long named = chat.send(dad, null, "안녕", "dad").conversationId();
-        Conversation empty = chat.startEmpty(dad, null);
-        Conversation emptyNamed = chat.startEmpty(dad, "dad");
+        Long other = chat.send(dad, null, "운동화 찾아줘", "shopper").conversationId();
+        Conversation opened = chat.openRoom(dad);
 
-        assertThat(conversations.findAllById(List.of(sent, named, empty.id(), emptyNamed.id())))
-            .extracting(Conversation::agentId)
-            .containsOnly(primary.id())
-            .hasSize(4);
+        assertThat(List.of(named, other, opened.id())).containsOnly(sent);
+        assertThat(conversations.findAll()).singleElement().satisfies(room -> {
+            assertThat(room.purpose()).isEqualTo(ConversationPurpose.ROOM);
+            assertThat(room.agentId()).isEqualTo(primary.id());
+        });
         assertThat(stub().received()).extracting(command -> command.profileName()).containsOnly("dad");
     }
 
 
     @Test
-    @DisplayName("다른 에이전트로 새 대화를 열면 아무것도 저장하지 않고 거절한다")
+    @DisplayName("평가가 쓰는 빈 대화는 지금처럼 기본 비서의 보통 대화로 생긴다")
+    void startEmptyStillOpensChatForEvaluation() {
+        Conversation empty = chat.startEmpty(dad, null);
+        Conversation emptyNamed = chat.startEmpty(dad, "dad");
+
+        assertThat(conversations.findAllById(List.of(empty.id(), emptyNamed.id())))
+            .allSatisfy(it -> {
+                assertThat(it.purpose()).isEqualTo(ConversationPurpose.CHAT);
+                assertThat(it.agentId()).isEqualTo(primary.id());
+            })
+            .hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("평가의 빈 대화를 다른 에이전트로 열면 아무것도 저장하지 않고 거절한다")
     void rejectsOtherAgentForNewConversation() {
-        assertRejected(() -> chat.send(dad, null, "운동화 찾아줘", "shopper"), ErrorCode.VALIDATION_FAILED);
         assertRejected(() -> chat.startEmpty(dad, "shopper"), ErrorCode.VALIDATION_FAILED);
-        assertRejected(() -> chat.stream(dad, null, "운동화 찾아줘", "shopper", event -> {
-        }), ErrorCode.VALIDATION_FAILED);
 
         assertThat(conversations.count()).isZero();
         assertThat(stub().received()).isEmpty();
@@ -127,7 +141,7 @@ class ConversationEntryTest {
 
 
     @Test
-    @DisplayName("기본 비서가 꺼졌으면 AGENT_DISABLED, 없으면 AGENT_NOT_FOUND 로 새 대화를 거절한다")
+    @DisplayName("기본 비서가 꺼졌으면 AGENT_DISABLED, 없으면 AGENT_NOT_FOUND 로 거절하고 보통 대화를 만들지 않는다")
     void rejectsWhenPrimaryUnavailable() {
         primary.changeAccess(false, AgentVisibility.PRIVATE, dad.id());
         agents.save(primary);
@@ -139,7 +153,8 @@ class ConversationEntryTest {
             kidRow.id(), kidRow.email(), kidRow.displayName(), kidRow.groupId(), kidRow.role());
         assertRejected(() -> chat.send(kid, null, "안녕", null), ErrorCode.AGENT_NOT_FOUND);
 
-        assertThat(conversations.count()).isZero();
+        assertThat(conversations.findAll()).allSatisfy(it -> assertThat(it.purpose()).isEqualTo(ConversationPurpose.ROOM));
+        assertThat(stub().received()).isEmpty();
     }
 
 

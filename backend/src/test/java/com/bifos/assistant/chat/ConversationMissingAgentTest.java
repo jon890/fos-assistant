@@ -9,7 +9,6 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -203,23 +202,6 @@ class ConversationMissingAgentTest {
                 .value(Matchers.contains((Object)null)))
             .andExpect(jsonPath("$.items[?(@.id == '" + deletedId + "')].agentIcon")
                 .value(Matchers.contains((Object)null)));
-    }
-
-
-    @Test
-    @DisplayName("에이전트 행이 없는 대화의 이름을 바꾸면 에이전트 칸이 빈 줄을 돌려준다")
-    void renamingConversationWithoutAgentRowReturnsRowWithEmptyAgentColumn() throws Exception {
-        Agent gone = agent("gone");
-        UUID id = conversationOf(gone.id(), "옛 이름");
-        agents.deleteById(gone.id());
-
-        mvc.perform(patch("/api/v1/chat/conversations/{id}", id)
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"title\":\"새 이름\"}"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.id").value(id.toString()))
-            .andExpect(jsonPath("$.title").value("새 이름"))
-            .andExpect(jsonPath("$.agentCode").value(nullValue()));
     }
 
 

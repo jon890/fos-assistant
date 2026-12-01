@@ -1,8 +1,8 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { cn } from "cn";
 import { AgentBadge, type AgentIdentity } from "@/components/agent/agent-badge";
-import { Button } from "@/components/ui/button";
 import { agentLabel } from "@/lib/format";
 
 type Props = {
@@ -11,23 +11,34 @@ type Props = {
   agentMissing: boolean;
   /** 목록에서 찾은 대화 에이전트의 이름이다. 목록에 없으면 undefined 다 */
   agentName: string | undefined;
-  /** 살펴보기 대화일 때만 값이 있다. 「지금 살펴보기」 단추를 그린다 */
-  check: { sending: boolean; starting: boolean; start(): Promise<void> } | null;
+  /** 이름 아래 위 막대 한 줄이다. 셀 것이 없으면 null 이다 */
+  progress: ReactNode;
+  /** 오른쪽 끝의 「할 일」 단추다 */
+  entry: ReactNode;
+  /** 기본 대화는 휴대폰에서 머리 줄을 숨기고 위 막대가 같은 줄을 보인다(single-chat-ui spec REQ6) */
+  hideOnMobile: boolean;
 };
 
 /**
- * 메시지가 있는 대화와 대화방의 머리 줄이다. 그 대화의 이름표와 이름을 보이고 목록은 열지 않는다
- * (docs/features/app-shell/spec.md 의 REQ10). 대화의 에이전트는 바뀌지 않는다.
+ * 메시지가 있는 대화와 기본 대화의 머리 줄이다. 그 대화의 이름표와 이름, 이름 아래 맡긴 일 한 줄, 오른쪽 끝 「할 일」 단추를 둔다
+ * (docs/features/app-shell/spec.md 의 REQ10, single-chat-ui design 「위 막대 한 줄」). 대화의 에이전트는 바뀌지 않는다.
  */
 export function ConversationHeader({
   answerAgent,
   agentLocked,
   agentMissing,
   agentName,
-  check,
+  progress,
+  entry,
+  hideOnMobile,
 }: Props) {
   return (
-    <div className="flex min-w-0 items-center gap-3 border-b border-border pb-3">
+    <div
+      className={cn(
+        "flex min-w-0 items-center gap-3 border-b border-border pb-3",
+        hideOnMobile && "max-md:hidden",
+      )}
+    >
       <div
         className={cn(
           "flex min-w-0 flex-1 items-center gap-3 overflow-hidden",
@@ -35,34 +46,27 @@ export function ConversationHeader({
         )}
       >
         {/* 좁은 화면의 잠긴 대화는 글자를 숨기고 이름표만 보인다. 이름은 읽기 프로그램에 남긴다(spec 의 DECISION15) */}
-        <div className="flex min-w-0 items-center gap-2">
-          <AgentBadge agent={answerAgent} size="sm" />
-          <span className={agentLocked ? "shrink-0 max-md:hidden" : "shrink-0"}>
-            에이전트
-          </span>
-          <span
-            className={agentLocked ? "truncate max-md:sr-only" : "truncate"}
-            title={agentMissing ? agentLabel(null) : agentName}
-          >
-            {agentMissing
-              ? agentLabel(null)
-              : (agentName ?? "등록된 에이전트가 없어요")}
-          </span>
+        <AgentBadge agent={answerAgent} size="sm" />
+        <div className="flex min-w-0 flex-col">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className={agentLocked ? "shrink-0 max-md:hidden" : "shrink-0"}
+            >
+              에이전트
+            </span>
+            <span
+              className={agentLocked ? "truncate max-md:sr-only" : "truncate"}
+              title={agentMissing ? agentLabel(null) : agentName}
+            >
+              {agentMissing
+                ? agentLabel(null)
+                : (agentName ?? "등록된 에이전트가 없어요")}
+            </span>
+          </div>
+          {progress}
         </div>
       </div>
-      {check ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-          disabled={check.sending}
-          loading={check.starting}
-          loadingText="시작하는 중"
-          onClick={() => void check.start()}
-        >
-          지금 살펴보기
-        </Button>
-      ) : null}
+      {entry}
     </div>
   );
 }

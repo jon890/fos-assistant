@@ -9,7 +9,7 @@ import java.util.UUID;
 /**
  * 실제 MySQL 서버에 빈 데이터베이스를 하나 만들어 그 접속 값을 준다.
  *
- * <p>`mysql` 태그가 붙은 검사만 쓴다. 서버는 `scripts/checks/check-mysql-migration.sh` 가 운영과 같은 기본 정렬 규칙으로 띄우고
+ * <p>`mysql` 태그가 붙은 검사만 쓴다. 서버는 `node scripts/checks/check-mysql-migration.ts` 가 운영과 같은 기본 정렬 규칙으로 띄우고
  * 접속 값을 환경 변수로 넘긴다. 데이터베이스는 정렬 규칙을 적지 않고 만들어 서버 기본값을 물려받게 한다.
  */
 public record MysqlTestDatabase(String url, String username, String password) {
@@ -56,7 +56,7 @@ public record MysqlTestDatabase(String url, String username, String password) {
     private static String required(String name) {
         String value = System.getenv(name);
         if (value == null || value.isBlank()) {
-            throw new IllegalStateException(name + " 이 없다. 이 검사는 scripts/checks/check-mysql-migration.sh 로 돌린다");
+            throw new IllegalStateException(name + " 이 없다. 이 검사는 scripts/checks/check-mysql-migration.ts 로 돌린다");
         }
         return value;
     }

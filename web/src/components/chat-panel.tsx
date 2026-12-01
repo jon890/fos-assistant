@@ -9,14 +9,8 @@
  * <p>`ConversationSession` 은 메시지, 보내는 중인 turn, 작업 과정, 옆 패널, 오류 문구, 쓰던 글, 입력창과
  * 올린 사진, 대기 줄, 대화 단위 SSE 연결을 갖는다. `ChatPanel` 이 `key` 를 올릴 때 새로 만들어진다.
  *
- * <p>`key` 는 아래 셋에서만 올린다. 대화 식별자가 새로 생긴 것은 여기 들지 않는다. 그때 새로 만들면 흘러오던
- * 답과 올리던 사진을 잃는다.
- *
- * <ul>
- *   <li>주소가 새 대화 화면 `/new` 로 바뀌었고 대화 식별자를 들고 있다
- *   <li>「새 대화」 를 눌렀다
- *   <li>받은 대화 식별자가 다른 대화로 바뀌었다
- * </ul>
+ * <p>`key` 는 받은 대화 식별자가 다른 대화로 바뀌었을 때만 올린다. 대화 식별자가 새로 생긴 것은 여기 들지 않는다.
+ * 그때 새로 만들면 흘러오던 답과 올리던 사진을 잃는다. 대화는 기본 대화 하나라 「새 대화」 는 없다.
  */
 
 import {
@@ -26,23 +20,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { usePathname } from "next/navigation";
 import { ConversationSession } from "./chat/conversation-session";
-import {
-  useConversation,
-  useConversations,
-} from "./shell/conversations-provider";
+import { useConversation } from "./shell/conversations-provider";
 import { fetchChatAgents } from "@/lib/chat-api";
 import { primaryCode, type AgentView } from "@/lib/agent";
-import { NEW_CONVERSATION_PATH } from "@/lib/room";
 
 export function ChatPanel({
   initialConversationId,
 }: {
   initialConversationId: string | null;
 }) {
-  const pathname = usePathname();
-  const { newConversationVersion } = useConversations();
   const [agents, setAgents] = useState<AgentView[]>([]);
   const [agentsError, setAgentsError] = useState(false);
   const agentsRequest = useRef(0);
@@ -58,8 +45,6 @@ export function ChatPanel({
     initialConversationId,
   );
   const [seenInitialId, setSeenInitialId] = useState(initialConversationId);
-  const [seenPathname, setSeenPathname] = useState(pathname);
-  const [seenNewVersion, setSeenNewVersion] = useState(newConversationVersion);
 
   // 응답을 기다리는 동안 사진이나 메시지로 대화가 생겨도 그 에이전트를 유지한다.
   const activeConversationId = useRef(conversationId);
@@ -119,15 +104,6 @@ export function ChatPanel({
     if (currentConversation) setAgentCode(currentConversation.agentCode ?? "");
   }
 
-  function startNewConversation() {
-    setSession((previous) => ({
-      generation: previous.generation + 1,
-      initialConversationId: null,
-    }));
-    setConversationId(null);
-    setAgentCode(primaryCode(agents));
-  }
-
   if (seenInitialId !== initialConversationId) {
     setSeenInitialId(initialConversationId);
     if (initialConversationId !== null) {
@@ -138,21 +114,6 @@ export function ChatPanel({
       setConversationId(initialConversationId);
     }
   }
-  if (seenPathname !== pathname) {
-    setSeenPathname(pathname);
-    // 주소만 `/chat/{id}` 로 바꿔 둔 화면에서 「새 대화」 를 눌렀다.
-    if (
-      seenPathname !== NEW_CONVERSATION_PATH &&
-      pathname === NEW_CONVERSATION_PATH &&
-      conversationId !== null
-    )
-      startNewConversation();
-  }
-  if (seenNewVersion !== newConversationVersion) {
-    setSeenNewVersion(newConversationVersion);
-    startNewConversation();
-  }
-
   return (
     <ConversationSession
       key={session.generation}

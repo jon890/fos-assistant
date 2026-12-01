@@ -14,7 +14,7 @@ The product name is not final. For now it is called `fos-assistant`.
 The screens are in Korean, the only UI language for now.
 Everything shown is made-up demo data: the pictures are taken by a script against the same local stack the browser tests use, never from a real deployment.
 
-**Start a conversation.** Pick one of your agents, pick a tier (fast, balanced, or deep), and type or tap a suggested question.
+**Talk to your assistant.** You keep one conversation with your default assistant. Pick a tier (fast, balanced, or deep), and type or tap a suggested question.
 
 ![New conversation screen with three agent cards, the fast, balanced and deep tier buttons, and four suggested questions](docs/images/tour-01-new-conversation.png)
 
@@ -52,7 +52,7 @@ Everything shown is made-up demo data: the pictures are taken by a script agains
 </details>
 
 To take the pictures again, run `pnpm screenshots` in `web/`. The script is `web/test/screenshots/tour.shots.ts`.
-The Now screen (`/now`), the external service connections screen, and the scheduled tasks screen are not in this tour yet.
+The external service connections screen and the scheduled tasks screen are not in this tour yet, and the first picture still shows the new conversation screen from before conversations were narrowed to one.
 
 ## Why this exists
 
@@ -127,14 +127,14 @@ Adding a user is a single decision by an administrator, and it must not slow any
 - **Connect once, attach to several agents.** A plugin hands an agent the tools of an outside service and widens what that agent can do. Connect your account once on the external service connections screen, then attach that connection to any of your private agents, and the agent calls the service's tools directly ([`docs/prd.md`](docs/prd.md), [ADR-083](docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
 - **Attaching needs no restart.** A newly attached plugin is picked up by runs shortly afterwards, without restarting the shared gateway, so nobody else's conversation is cut off in the meantime ([ADR-20261007 / connector-live-reload](docs/adr/ADR-20261007-connector-live-reload.md)).
 - **Plugin cards.** The external service connections screen shows each plugin as a card with its icon, an about link, and a summary of its tools. Icons come only from files inside the plugin, and no outside address is fetched ([ADR-20261008 / connector-card](docs/adr/ADR-20261008-connector-card.md), [`docs/prd.md`](docs/prd.md)).
-- **Writes wait on an approval card.** A call that writes to an outside service waits on a card that shows exactly what will be sent, and runs only after you approve it, once, with exactly the arguments you approved. A tool that allows a standing grant runs without a card while the grant you gave lasts, and tools that send data out have standing grants closed. Approvals for the same tool are grouped, and approval requests and expiries reach you as notifications on any screen ([`docs/features/connector-policy.md`](docs/features/connector-policy.md), [`docs/features/attention.md`](docs/features/attention.md)).
+- **Writes wait on an approval card.** A call that writes to an outside service waits on a card that shows exactly what will be sent, and runs only after you approve it, once, with exactly the arguments you approved. A tool that allows a standing grant runs without a card while the grant you gave lasts, and tools that send data out have standing grants closed. Approvals for the same tool are grouped, and approval requests and expiries reach you as web push notifications ([`docs/features/connector-policy.md`](docs/features/connector-policy.md), [`docs/features/attention.md`](docs/features/attention.md)).
 
-### Proactive checks and the Now screen
+### Proactive checks and follow-ups
 
 - **Proactive checks.** Without being asked, an agent looks at your context and makes a suggestion, asks a question, or stays silent. You start a check with a button, or turn on a daily wake-up that runs it at a time you choose. The daily wake-up is off by default. Unless an administrator allows write tools for the agent, a check only reads, and the Control Plane enforces that boundary ([`docs/features/proactive.md`](docs/features/proactive.md)).
 - **Context assembly.** Context gathered from Memory, delegated results, results of approved plugin calls, run state, and follow-ups is assembled into a bundle where every item carries its source, permissions, and freshness ([`docs/features/memory.md`](docs/features/memory.md)).
 - **Problem candidates.** A check's result can name problems worth solving for this user as candidates, and the Control Plane checks their evidence and duplicates deterministically ([ADR-093](backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md)).
-- **The Now screen (`/now`).** Failed runs, things waiting for your approval or acceptance and follow-ups coming due, delegated work, conversations to continue, and check reports are collected into a fixed set of cards. For proactive notices, things shown without being asked, the default is not to notify, and only signals defined from Control Plane records reach the screen. Each item can be hidden or snoozed ([`docs/features/attention.md`](docs/features/attention.md), [`docs/features/attention.md`](docs/features/attention.md)).
+- **One default conversation.** Results that arrive while you are away, follow-up proposals, and notices land in your one default conversation. A line under the assistant's name counts delegated work in progress and things to check, and a follow-ups button opens the side panel. For proactive notices, things shown without being asked, the default is not to notify, and only signals defined from Control Plane records are shown ([`docs/features/single-chat-ui.md`](docs/features/single-chat-ui.md), [`docs/features/attention.md`](docs/features/attention.md)).
 - **Follow-ups.** An agent proposes things you need to do or are waiting on, and only the ones a person accepts are tracked ([`docs/features/attention.md`](docs/features/attention.md)).
 - **Scheduled tasks.** An agent runs at a set time with your permissions. If that run tries to write to an outside service, an approval card and a notification appear ([`docs/features/schedule.md`](docs/features/schedule.md)).
 
@@ -191,7 +191,7 @@ flowchart LR
 | --- | --- |
 | Hermes Agent | Agent execution, tool calls, subagents, sessions |
 | Control Plane (`backend/`) | Users, agent access, Memory access, model routing, plugin approvals, scheduled tasks and proactive checks, notifications, usage accounting |
-| Web (`web/`) | Conversations, run status, approval cards, connections, the Now screen, Memory review, usage |
+| Web (`web/`) | Conversations, run status, approval cards, connections, Memory review, usage |
 | Hermes add-ons (`hermes/`) | The plugins and profile template installed into your Hermes, and the general-purpose plugins |
 | Execution space per user | Runs the shell, file, and code execution tools. Applies only to profiles registered in the operator's policy |
 
@@ -254,7 +254,7 @@ How this project uses Hermes is described in [`hermes/docs/hermes-contract.md`](
 - [`AGENTS.md`](AGENTS.md) has the rules of the repository, including what must never be written into a public repository.
 - The reading order of the documents is in the 「읽기 순서」 section of [`AGENTS.md`](AGENTS.md). Each module keeps its documents in its own `docs/` directory.
 - [`docs/adr/INDEX.md`](docs/adr/INDEX.md) lists the decisions that are hard to reverse.
-- Run `node scripts/dev/check-local.ts --fast` before pushing. It runs only the quick checks, including the public-safety check, and leaves the heavy checks to the PR CI. Without `--fast` it runs everything; pass browser specs to limit the browser suite. Merge decisions use the required PR CI checks; they must pass against the current main unless nothing that main gained since the CI run can affect the PR (see `AGENTS.md`). If CI cannot run, run the full local checks. See the 「확인」 and 「머지는 PR 로 한다」 sections of [`AGENTS.md`](AGENTS.md); `scripts/pr/merge-ready.sh <PR>` makes the merge call.
+- Run `node scripts/dev/check-local.ts --fast` before pushing. It runs only the quick checks, including the public-safety check, and leaves the heavy checks to the PR CI. Without `--fast` it runs everything; pass browser specs to limit the browser suite. Merge decisions use the required PR CI checks; they must pass against the current main unless nothing that main gained since the CI run can affect the PR (see `AGENTS.md`). If CI cannot run, run the full local checks. See the 「확인」 and 「머지는 PR 로 한다」 sections of [`AGENTS.md`](AGENTS.md); `node scripts/pr/merge-ready.mjs <PR>` makes the merge call.
 
 ### Contributing a plugin
 

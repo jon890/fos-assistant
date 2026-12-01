@@ -11,6 +11,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -104,7 +105,7 @@ class RegenerateDeletedAttachmentTest {
             HermesRunResult.of("first", "session", "completed", "첫 답", "m", "p", TokenUsage.empty()),
             HermesRunResult.of("again", "session", "completed", "새 답", "m", "p", TokenUsage.empty()));
 
-        var first = chat.send(dad, null, "사진을 설명해 줘", "dad");
+        var first = chat.send(dad, room(dad), "사진을 설명해 줘", "dad");
         var question = messages.findByConversationIdOrderByIdAsc(first.conversationId()).stream()
             .filter(message -> message.role() == MessageRole.USER)
             .findFirst()
@@ -142,7 +143,7 @@ class RegenerateDeletedAttachmentTest {
         stub().willReturnInOrder(
             HermesRunResult.of("first", "session", "completed", "첫 답", "m", "p", TokenUsage.empty()),
             HermesRunResult.of("again", "session", "completed", "새 답", "m", "p", TokenUsage.empty()));
-        var first = chat.send(dad, null, "사진을 설명해 줘", "dad");
+        var first = chat.send(dad, room(dad), "사진을 설명해 줘", "dad");
         var question = messages.findByConversationIdOrderByIdAsc(first.conversationId()).stream()
             .filter(message -> message.role() == MessageRole.USER)
             .findFirst()
@@ -178,6 +179,13 @@ class RegenerateDeletedAttachmentTest {
         attachment.nameStoredFile(attachment.id() + ".png");
         attachments.save(attachment);
         return attachment;
+    }
+
+
+    /** 이 테스트는 한 트랜잭션 안에서 돌아 기본 대화를 새 트랜잭션으로 만드는 길을 쓰지 못한다. 기본 대화 줄을 바로 둔다. */
+    private Long room(CurrentUser user) {
+        Long agentId = agents.findByCode("dad").orElseThrow().id();
+        return conversations.save(Conversation.startedForRoom(user.id(), "대화방", agentId, Instant.now())).id();
     }
 
 

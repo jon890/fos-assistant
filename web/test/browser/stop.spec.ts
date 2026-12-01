@@ -6,7 +6,7 @@ import {
   test,
 } from "./fixtures.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
-import { waitForViewTransition, waitForStartComposer } from "./helpers.ts";
+import { openTodo, todoEntry, waitForViewTransition, waitForStartComposer } from "./helpers.ts";
 
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -267,14 +267,14 @@ test("닫히는 중인 풀이가 남아 있어도 Esc 로 답을 중지한다", 
   // 보내기 단추에서 남은 풀이가 사라진 뒤 대상 풀이를 연다.
   await page.mouse.move(600, 300);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
-  await page.getByRole("button", { name: "사이드바 접기" }).hover();
+  await todoEntry(page).hover();
   const tooltip = page.getByRole("tooltip", {
-    name: "사이드바 접기",
+    name: "할 일",
     exact: true,
   });
   await expect(tooltip).toBeVisible();
   const content = page.locator('[data-slot="tooltip-content"]').filter({
-    hasText: "사이드바 접기",
+    hasText: "할 일",
   });
   // 이 풀이의 닫히는 움직임만 늘려 닫힌 채 남아 있는 동안 Esc 를 누른다.
   await content.evaluate((element: HTMLElement) => {
@@ -290,22 +290,22 @@ test("닫히는 중인 풀이가 남아 있어도 Esc 로 답을 중지한다", 
   ).toBeVisible({ timeout: 30_000 });
 });
 
-test("좁은 화면에서 열린 서랍은 Esc 로 닫고 실행은 계속한다", async ({
+test("좁은 화면에서 열린 옆 패널 시트는 Esc 로 닫고 실행은 계속한다", async ({
   page,
   hermes,
 }, testInfo) => {
   test.skip(
     testInfo.project.name !== "mobile",
-    "좁은 화면 서랍 동작만 확인한다",
+    "좁은 화면 시트 동작만 확인한다",
   );
   await hermes.holdNextRun();
-  await beginHeldTurn(page, "서랍 Esc 실행 유지 검사");
+  await beginHeldTurn(page, "시트 Esc 실행 유지 검사");
   await hermes.waitForHeldRun();
-  await page.getByRole("button", { name: "사이드바 열기" }).click();
-  const drawer = page.getByRole("complementary", { name: "사이드바" });
-  await expect(drawer).toBeInViewport();
+  await openTodo(page);
+  const sheet = page.locator('[data-slot="sheet-content"]');
+  await expect(sheet).toBeInViewport();
   await page.keyboard.press("Escape");
-  await expect(drawer).toBeHidden();
+  await expect(sheet).toHaveCount(0);
   await expect(
     page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
   ).toBeEnabled();

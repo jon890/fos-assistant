@@ -28,7 +28,7 @@
 // CI 가 돌지 못하면 머지 전에 인자 없이 전체를 돌린다.
 //
 // 종료 코드: 0 모두 통과, 1 어느 단계가 실패, 2 사용법이나 Node 버전 오류.
-// 단계의 명령은 PATH 에서 찾는다(node, pnpm, bun, git, python3). 단계 사이에 이 프로세스의 Node 를 쓰지 않는다.
+// 단계의 명령은 PATH 에서 찾는다(node, pnpm, bun, git, python3). 저장소의 TypeScript 검사 스크립트만 이 프로세스의 Node 로 부른다.
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, rmdirSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -263,8 +263,10 @@ function checks(logDir: string, fast: boolean, skipBrowser: boolean, specs: stri
   const webInstall = cmd("pnpm", ["--dir", web, "install", "--frozen-lockfile"]);
   const webTest = cmd("pnpm", ["--dir", web, "test:node"]);
   const unit = cmd("node", ["--test", "test/**/*.test.ts", "scripts/**/*.test.ts"], ROOT);
-  const publicSafe = cmd(join(ROOT, "scripts/checks/check-public-safe.sh"), []);
-  const quality = cmd(join(ROOT, "scripts/checks/quality.sh"), ["check"], ROOT);
+  // 저장소의 TypeScript 검사 스크립트는 이 프로세스의 Node 로 부른다.
+  const script = (path: string, ...args: string[]): Action => cmd(process.execPath, [join(ROOT, path), ...args], ROOT);
+  const publicSafe = script("scripts/checks/check-public-safe.ts");
+  const quality = script("scripts/checks/quality.ts", "check");
 
   console.log(`임시 로그(성공 시 삭제, 실패 시 보존): ${logDir}`);
   if (fast) {
@@ -295,7 +297,7 @@ function checks(logDir: string, fast: boolean, skipBrowser: boolean, specs: stri
   step("tossinvest-install", cmd("bun", ["install", "--frozen-lockfile", "--cwd", join(ROOT, "hermes/connectors/tossinvest")]));
   step("backend", cmd("./gradlew", ["test"], join(ROOT, "backend")));
   step("migration-versions", cmd("node", ["scripts/checks/check-migration-versions.mjs"], ROOT));
-  step("mysql-migration", cmd(join(ROOT, "scripts/checks/check-mysql-migration.sh"), []));
+  step("mysql-migration", script("scripts/checks/check-mysql-migration.ts"));
   step("web-typecheck", checkWebTypes);
   step("web-test", webTest);
   step("web-build", buildWeb);
@@ -303,7 +305,7 @@ function checks(logDir: string, fast: boolean, skipBrowser: boolean, specs: stri
   else console.log("관련 화면 spec 이 없어 브라우저 검사를 생략한다. 전체 검사는 PR CI 가 확인한다.");
   step("e2e", cmd("node", ["test/e2e/run.ts"], ROOT));
   step("unit", unit);
-  step("connectors", cmd("bash", [join(ROOT, "scripts/checks/check-connectors.sh")]));
+  step("connectors", script("scripts/checks/check-connectors.ts"));
   step("hermes", checkHermes);
   step("public-safe", publicSafe);
   step("quality", quality);

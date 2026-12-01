@@ -19,8 +19,11 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-async function openSidebarIfNarrow(page: Page, projectName: string) {
-  if (projectName === "mobile") await page.getByRole("button", { name: "사이드바 열기" }).click();
+/** 설정 묶음 목록이다. 휴대폰은 `/settings` 에서만 보인다. */
+async function openSettingsMenu(page: Page) {
+  await page.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: "설정" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  return page.getByRole("navigation", { name: "설정 메뉴" });
 }
 
 async function createTaskByApi(page: Page, title: string): Promise<string> {
@@ -35,13 +38,9 @@ async function createTaskByApi(page: Page, title: string): Promise<string> {
   return ((await created.json()) as { id: string }).id;
 }
 
-test("메뉴의 예약 작업으로 가면 빈 목록 문구가 보인다", async ({ page }, testInfo) => {
-  await page.goto("/new");
-  await openSidebarIfNarrow(page, testInfo.project.name);
-  await page
-    .getByRole("navigation", { name: "주요 화면" })
-    .getByRole("link", { name: /^예약 작업/ })
-    .click();
+test("설정의 예약 작업으로 가면 빈 목록 문구가 보인다", async ({ page }) => {
+  await page.goto("/");
+  await (await openSettingsMenu(page)).getByRole("link", { name: "예약 작업" }).click();
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByText("아직 예약 작업이 없어요.")).toBeVisible();
 });
@@ -175,7 +174,7 @@ test("에이전트 행이 사라진 예약 작업은 목록에 지운 에이전�
   await expect(page.getByTestId("task-item")).toContainText("지운 에이전트");
 });
 
-test("사이드바는 작업 대화를 작업 이름 아래로 묶고 누르면 펼친다", async ({ page }, testInfo) => {
+test("보관함은 작업 대화를 작업 이름 아래로 묶고 누르면 펼친다", async ({ page }) => {
   const taskId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
   const row = (id: string, title: string, updatedAt: string, withTask: boolean) => ({
     id,
@@ -204,9 +203,8 @@ test("사이드바는 작업 대화를 작업 이름 아래로 묶고 누르면 
       },
     });
   });
-  await page.goto("/new");
-  await openSidebarIfNarrow(page, testInfo.project.name);
-  const nav = page.getByRole("navigation", { name: "대화 목록" });
+  await page.goto("/settings/history");
+  const nav = page.getByRole("navigation", { name: "지난 대화" });
   await expect(nav.getByRole("heading", { name: "예약 작업" })).toBeVisible();
   const group = nav.getByTestId("task-group");
   await expect(group).toHaveCount(1);
@@ -221,7 +219,7 @@ test("사이드바는 작업 대화를 작업 이름 아래로 묶고 누르면 
   await expect(nav.getByRole("link", { name: "작업 대화 이전" })).toBeVisible();
 });
 
-test("지금 연 작업 대화의 작업 줄을 눌러 접을 수 있다", async ({ page }, testInfo) => {
+test("접어 둔 작업 줄도 찾기에 걸리면 다시 펼친다", async ({ page }) => {
   const taskId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
   const row = (id: string, title: string, updatedAt: string, withTask: boolean) => ({
     id,
@@ -250,58 +248,17 @@ test("지금 연 작업 대화의 작업 줄을 눌러 접을 수 있다", async
       },
     });
   });
-  await page.goto("/chat/22222222-2222-4222-8222-222222222222");
-  await openSidebarIfNarrow(page, testInfo.project.name);
-  const nav = page.getByRole("navigation", { name: "대화 목록" });
+  await page.goto("/settings/history");
+  const nav = page.getByRole("navigation", { name: "지난 대화" });
   const group = nav.getByTestId("task-group");
-  await expect(group).toHaveAttribute("aria-expanded", "true");
-  await expect(nav.getByRole("link", { name: "작업 대화 이전" })).toBeVisible();
-  await group.click();
   await expect(group).toHaveAttribute("aria-expanded", "false");
-  await expect(nav.getByRole("link", { name: "작업 대화 이전" })).toHaveCount(0);
   await group.click();
-  await expect(group).toHaveAttribute("aria-expanded", "true");
-});
-
-test("접어 둔 작업 줄도 검색에 걸리면 다시 펼친다", async ({ page }, testInfo) => {
-  const taskId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
-  const row = (id: string, title: string, updatedAt: string, withTask: boolean) => ({
-    id,
-    title,
-    agentCode: "browser",
-    agentName: "브라우저",
-    updatedAt,
-    provider: null,
-    model: null,
-    reasoningEffort: null,
-    modelSelectionMode: null,
-    modelTier: null,
-    taskId: withTask ? taskId : null,
-    taskTitle: withTask ? "아침 요약" : null,
-  });
-  await page.route("**/api/chat/conversations?**", (route: Route) => {
-    if (new URL(route.request().url()).pathname !== "/api/chat/conversations") return route.fallback();
-    return route.fulfill({
-      json: {
-        items: [
-          row("11111111-1111-4111-8111-111111111111", "보통 대화", "2026-10-04T08:00:00Z", false),
-          row("22222222-2222-4222-8222-222222222222", "작업 대화 최근", "2026-10-04T07:00:00Z", true),
-          row("33333333-3333-4333-8333-333333333333", "작업 대화 이전", "2026-10-03T07:00:00Z", true),
-        ],
-        nextCursor: null,
-      },
-    });
-  });
-  await page.goto("/chat/22222222-2222-4222-8222-222222222222");
-  await openSidebarIfNarrow(page, testInfo.project.name);
-  const nav = page.getByRole("navigation", { name: "대화 목록" });
-  const group = nav.getByTestId("task-group");
   await expect(group).toHaveAttribute("aria-expanded", "true");
   await expect(nav.getByRole("link", { name: "작업 대화 이전" })).toBeVisible();
   await group.click();
   await expect(group).toHaveAttribute("aria-expanded", "false");
 
-  const search = page.getByRole("searchbox", { name: "대화 검색" });
+  const search = page.getByRole("searchbox", { name: "지난 대화 찾기" });
   await search.fill("작업 대화");
   await expect(group).toHaveAttribute("aria-expanded", "true");
   await expect(nav.getByRole("link", { name: "작업 대화 이전" })).toBeVisible();
