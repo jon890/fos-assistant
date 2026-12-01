@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
+import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.conversation.application.FoundLinks;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
@@ -35,6 +36,7 @@ class ChatConversationManagement {
     private final FoundLinks foundLinks;
     private final DecisionFeedbackRecorder feedback;
     private final ConversationEntry entry;
+    private final RoomConversations rooms;
 
 
     /** 예약 작업 발화가 미리 만들었다가 쓰지 않은 대화만 부른다. 메시지가 있으면 지우지 않는다. */
@@ -43,13 +45,13 @@ class ChatConversationManagement {
     }
 
 
-    Conversation rename(CurrentUser user, Long conversationId, String title) {
-        String normalized = Conversation.normalizedTitle(title);
-        requireNotRoom(access.requireOwn(user, conversationId));
-        if (conversationWriter.renameIfActive(conversationId, user.id(), normalized, clock.instant()) == 0) {
-            throw new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist");
-        }
-        return access.requireOwn(user, conversationId);
+    /**
+     * 대화 이름 바꾸기는 모든 대화에서 거절한다(single-chat-ui spec REQ2, DECISION35). 기본 대화는 이름이 없고 보관함은 지우기만 둔다.
+     * 남의 대화와 없는 대화는 지금처럼 {@code CONVERSATION_NOT_FOUND} 다.
+     */
+    Conversation rename(CurrentUser user, Long conversationId) {
+        access.requireOwn(user, conversationId);
+        throw new ApiException(ErrorCode.VALIDATION_FAILED, "conversations cannot be renamed");
     }
 
 
@@ -108,7 +110,16 @@ class ChatConversationManagement {
     }
 
 
-    /** 대화방은 이름을 바꾸거나 지울 수 없다(docs/features/agent-team/spec.md 의 REQ8). 화면은 그 메뉴를 그리지 않는다. */
+    /**
+     * 사람이 빈 대화를 만들 때 쓴다. 새 대화 대신 요청자의 기본 대화를 연다(single-chat-ui spec REQ1). 기본 비서가 없으면
+     * {@code AGENT_NOT_FOUND} 다.
+     */
+    Conversation openRoom(CurrentUser user) {
+        return rooms.findOrCreate(user);
+    }
+
+
+    /** 대화방은 지울 수 없다(docs/features/agent-team/spec.md 의 REQ8). 화면은 그 메뉴를 그리지 않는다. */
     private static void requireNotRoom(Conversation conversation) {
         if (conversation.purpose() == ConversationPurpose.ROOM) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the room cannot be renamed or deleted");

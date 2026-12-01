@@ -33,6 +33,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -143,7 +144,7 @@ class ChatRunningTurnTest {
     @DisplayName("도는 turn이 없는 내 대화는 돌지 않는다고 답한다")
     void ownConversationWithoutRunningTurnReportsNotRunning() {
         CurrentUser dad = member("dad");
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
 
         assertThat(chat.running(dad, conversation.id())).isEqualTo(new RunningTurn(false, null, null));
     }
@@ -177,7 +178,7 @@ class ChatRunningTurnTest {
     @DisplayName("표시는 있는데 실행 번호가 붙기 전이면 돈다고만 답한다")
     void reportsOnlyRunningWhenMarkExistsBeforeRunIdIsAttached() {
         CurrentUser dad = member("dad");
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         TurnHandle handle = turns.open(dad.id(), conversation.id());
         try {
             assertThat(chat.running(dad, conversation.id())).isEqualTo(new RunningTurn(true, null, null));
@@ -254,10 +255,21 @@ class ChatRunningTurnTest {
     @DisplayName("지운 대화와 없는 대화는 찾을 수 없다고 답한다")
     void deletedAndMissingConversationsReportNotFound() {
         CurrentUser dad = member("dad");
-        Conversation gone = chat.startEmpty(dad, "dad");
+        // 지울 수 있는 것은 보관함 대화다.
+        Conversation gone = conversations.save(Conversation.startedBy(dad.id(), "지난 대화", freshRoom(dad).agentId(), Instant.now()));
         chat.delete(dad, gone.id());
 
         assertNotFound(() -> chat.running(dad, gone.id()));
         assertNotFound(() -> chat.running(dad, Long.MAX_VALUE));
+    }
+
+
+    /**
+     * 이 사용자의 기본 대화를 새로 하나 둔다. 사람이 보낼 수 있는 대화는 기본 대화뿐이고, 기본 대화는 번호가 가장 큰 것을 쓰므로
+     * 부를 때마다 앞 대화와 섞이지 않는 새 대화가 된다.
+     */
+    private Conversation freshRoom(CurrentUser user) {
+        Conversation room = chat.openRoom(user);
+        return conversations.save(Conversation.startedForRoom(user.id(), "", room.agentId(), Instant.now()));
     }
 }

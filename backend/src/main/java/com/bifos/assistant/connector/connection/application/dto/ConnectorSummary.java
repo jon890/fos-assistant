@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.connection.application.dto;
 
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
+import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
 import java.util.List;
 
 /**
@@ -19,6 +20,7 @@ import java.util.List;
  * 카탈로그에서 빠진 커넥터는 거짓
  * @param ownerBrowser 사용자 브라우저를 쓰는 플러그인인가({@code owner_browser_env} 선언). 대화의 「에이전트 화면 보기」 단추가 쓴다.
  * 카탈로그에서 빠진 커넥터는 거짓
+ * @param useCases 그 플러그인이 선언한 사용 사례 카드. 선언하지 않았거나 카탈로그에서 빠진 커넥터는 빈 목록
  */
 public record ConnectorSummary(
     String id,
@@ -34,10 +36,23 @@ public record ConnectorSummary(
     boolean standardPlugin,
     boolean singleBinding,
     boolean ownerBrowser,
-    ConnectorOAuthSummary oauth) {
+    ConnectorOAuthSummary oauth,
+    List<ConnectorUseCase> useCases) {
 
     public ConnectorSummary {
         bindings = List.copyOf(bindings);
+        useCases = useCases == null ? List.of() : List.copyOf(useCases);
+    }
+
+
+    /** 사용 사례를 선언하지 않은 항목이다. */
+    public ConnectorSummary(
+        String id, String title, String description, ConnectorAppearance appearance, List<ConnectorFieldSummary> fields,
+        List<ConnectorToolSummary> tools, ConnectionStatus myStatus, boolean available, List<BoundAgentSummary> bindings,
+        String ownerBrowserLoginUrl, boolean standardPlugin, boolean singleBinding, boolean ownerBrowser,
+        ConnectorOAuthSummary oauth) {
+        this(id, title, description, appearance, fields, tools, myStatus, available, bindings, ownerBrowserLoginUrl,
+            standardPlugin, singleBinding, ownerBrowser, oauth, List.of());
     }
 
 

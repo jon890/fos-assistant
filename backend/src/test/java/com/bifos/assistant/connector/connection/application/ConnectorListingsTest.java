@@ -22,7 +22,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** {@code connector_list} 의 항목 모양과 붙은 상태, 링크의 {@code ?agent=} 규칙을 확인한다(스펙 service-concepts REQ5, DECISION22). */
+/** {@code connector_list} 의 항목 모양과 붙은 상태, 링크를 확인한다(스펙 service-concepts REQ5, single-chat-ui DECISION54). */
 class ConnectorListingsTest {
 
     private static final CurrentUser OWNER = new CurrentUser(1L, "owner@example.com", "owner", 10L, UserRole.MEMBER);
@@ -35,7 +35,7 @@ class ConnectorListingsTest {
 
 
     @Test
-    @DisplayName("요청자가 주인인 비공개 에이전트는 링크에 agent 를 붙이고 붙은 상태를 셋으로 나누며 쓸 수 없는 항목을 뺀다")
+    @DisplayName("붙은 상태를 셋으로 나누고 쓸 수 없는 항목을 빼며, 링크에는 에이전트 번호를 붙이지 않는다")
     void ownPrivateAgentGetsAgentLinkAndBindingStates() {
         agent(AgentVisibility.PRIVATE, OWNER.id());
         when(connections.catalog(OWNER)).thenReturn(List.of(
@@ -48,14 +48,14 @@ class ConnectorListingsTest {
 
         assertThat(items).extracting(item -> item.get("id")).containsExactly("calendar", "mail", "blog");
         assertThat(items.get(0)).containsEntry("connected", true).containsEntry("thisAgent", "ready")
-            .containsEntry("link", "/connections/calendar?agent=" + CODE).containsOnlyKeys("id", "title", "connected", "thisAgent", "link");
+            .containsEntry("link", "/connections/calendar").containsOnlyKeys("id", "title", "connected", "thisAgent", "link");
         assertThat(items.get(1)).containsEntry("thisAgent", "pending");
         assertThat(items.get(2)).containsEntry("connected", false).containsEntry("thisAgent", "none");
     }
 
 
     @Test
-    @DisplayName("그룹 공개 에이전트와 남의 에이전트는 agent 없는 링크를 받는다")
+    @DisplayName("그룹 공개 에이전트와 남의 에이전트도 같은 링크를 받는다")
     void groupAgentAndOthersAgentGetPlainLink() {
         agent(AgentVisibility.GROUP, OWNER.id());
         when(connections.catalog(OWNER)).thenReturn(List.of(summary("calendar", ConnectionStatus.DISCONNECTED, true, List.of())));
@@ -67,7 +67,7 @@ class ConnectorListingsTest {
 
 
     @Test
-    @DisplayName("에이전트를 찾지 못하면 agent 없는 링크와 안 붙음 상태를 준다")
+    @DisplayName("에이전트를 찾지 못하면 안 붙음 상태를 준다")
     void unknownAgentGetsPlainLinkAndNoBinding() {
         when(agents.findById(AGENT_ID)).thenReturn(Optional.empty());
         when(connections.catalog(OWNER)).thenReturn(List.of(

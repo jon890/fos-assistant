@@ -8,3 +8,11 @@ updates:
     ignore:
       - dependency-name: "node"
         update-types: ["version-update:semver-major"]
+  # web 의 pnpm 의존은 보안 PR 만 받는다. 열린 버전 올림 PR 한도를 0 으로 두면 일반 버전 올림 PR 은 열리지 않고,
+  # 보안 PR 은 별도 한도를 써서 그대로 열린다(GitHub 문서 「Configuring Dependabot security updates」).
+  # 플러그인 패키지(hermes/connectors, connectors/career)의 bun 은 Dependabot 이 버전 올림만 지원하고 보안 PR 을 지원하지 않아 두지 않는다. bun audit 으로 직접 본다.
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0

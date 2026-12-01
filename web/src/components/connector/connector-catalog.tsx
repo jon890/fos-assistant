@@ -6,7 +6,6 @@ import { ConnectionBadge } from "@/components/connector/connection-badge";
 import { STANDARD_PLUGIN_NOTICE } from "@/components/connector/connector-tools";
 import { LoginLink } from "@/components/connector/browser-login";
 import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
 import {
   Card,
   CardContent,
@@ -56,14 +55,12 @@ function toolSummary(tools: ConnectorSummary["tools"]): string {
   return [`도구 ${tools.length}개`, ...parts].join(" · ");
 }
 
-/** 연결 하나의 화면 주소다. 에이전트 화면에서 왔으면 그 에이전트를 실어 보낸다. */
-function connectionHref(id: string, preferredAgent: string | null): string {
-  return preferredAgent === null
-    ? `/connections/${id}`
-    : `/connections/${id}?agent=${preferredAgent}`;
+/** 연결 하나의 화면 주소다. */
+function connectionHref(id: string): string {
+  return `/connections/${id}`;
 }
 
-/** 연결됐는데 쓰는 에이전트가 없는 카드다. 눌러 들어가면 쓸 에이전트를 고르는 영역이 열린다. */
+/** 연결됐는데 쓰는 에이전트가 없는 카드다. 눌러 들어가면 전문 에이전트 만들기를 권한다. */
 function unused(connector: ConnectorSummary): boolean {
   return (
     connector.available &&
@@ -72,13 +69,7 @@ function unused(connector: ConnectorSummary): boolean {
   );
 }
 
-function ConnectorCard({
-  connector,
-  preferredAgent,
-}: {
-  connector: ConnectorSummary;
-  preferredAgent: string | null;
-}) {
+function ConnectorCard({ connector }: { connector: ConnectorSummary }) {
   const loginHref = connector.available
     ? browserLoginHref(connector.ownerBrowserLoginUrl)
     : null;
@@ -95,7 +86,7 @@ function ConnectorCard({
               <Link
                 data-slot="card-link"
                 prefetch={false}
-                href={connectionHref(connector.id, preferredAgent)}
+                href={connectionHref(connector.id)}
                 className="after:absolute after:inset-0 focus-visible:outline-none"
               >
                 <span className="block truncate">{connector.title}</span>
@@ -137,7 +128,7 @@ function ConnectorCard({
           ) : null}
           {unused(connector) ? (
             <p className="line-clamp-2 break-words text-sm text-foreground">
-              아직 쓰는 에이전트가 없어요. 눌러서 쓸 에이전트를 골라 주세요.
+              아직 쓰는 에이전트가 없어요. 눌러서 전문 에이전트를 만들어 주세요.
             </p>
           ) : null}
           {(connector.available && connector.tools.length > 0) ||
@@ -175,7 +166,7 @@ function ConnectorCard({
           <Link
             data-testid="connector-action"
             prefetch={false}
-            href={connectionHref(connector.id, preferredAgent)}
+            href={connectionHref(connector.id)}
           >
             {connector.myStatus === "DISCONNECTED" ? "연결하기" : "연결 확인"}
             <span className="sr-only">({connector.title})</span>
@@ -186,12 +177,7 @@ function ConnectorCard({
   );
 }
 
-export function ConnectorCatalog({
-  preferredAgent,
-}: {
-  /** 에이전트 화면의 「외부 서비스 연결하기」 로 왔으면 그 에이전트 번호다. */
-  preferredAgent: string | null;
-}) {
+export function ConnectorCatalog() {
   const [connectors, setConnectors] = useState<ConnectorSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -226,12 +212,6 @@ export function ConnectorCatalog({
         </Link>
       }
     >
-      {preferredAgent !== null ? (
-        <Notice variant="info" className="mb-4">
-          보던 에이전트에서 쓸 서비스를 골라 연결해 주세요. 연결이 끝나면 그
-          에이전트에 바로 붙일 수 있어요.
-        </Notice>
-      ) : null}
       {error ? (
         <LoadFailure
           message={`서비스 목록을 읽지 못했어요. ${error}`}
@@ -271,10 +251,7 @@ export function ConnectorCatalog({
                 >
                   {items.map((connector) => (
                     <li key={connector.id} className="min-w-0">
-                      <ConnectorCard
-                        connector={connector}
-                        preferredAgent={preferredAgent}
-                      />
+                      <ConnectorCard connector={connector} />
                     </li>
                   ))}
                 </ul>

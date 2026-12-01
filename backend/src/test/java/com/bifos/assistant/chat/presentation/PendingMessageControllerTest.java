@@ -100,7 +100,7 @@ class PendingMessageControllerTest {
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
         dad = signedIn("pending-dad-" + UUID.randomUUID());
-        conversation = chat.startEmpty(dad, dad.displayName());
+        conversation = chat.openRoom(dad);
         running = turns.open(dad.id(), conversation.id());
     }
 
