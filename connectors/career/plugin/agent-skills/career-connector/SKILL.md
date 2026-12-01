@@ -111,6 +111,7 @@ GitHub 프로필을 읽거나 고치는 요청이면 먼저 `check_connection` �
 ## 하지 않는 일
 
 - LinkedIn 사이트에 반영하지 않는다. `linkedin.md` 원고만 고치고 사이트는 사용자가 직접 고친다고 알린다
+  <!-- 바뀔 예정: LinkedIn 반영을 스펙 docs/features/profile-browser-sync/spec.md 가 정하는 중이다. 구현 PR 이 이 줄을 고친다. 그때까지 이 줄을 따른다. -->
 - 에이전트 사용량을 측정하거나 프로필에 넣지 않는다
 - GitHub 계정의 소개와 프로필 저장소 밖의 설정을 바꾸지 않는다
 

@@ -1,0 +1,30 @@
+name: 머지 보류
+
+# PR 본문에 「머지 보류:」 줄이 있으면 실패한다. 브랜치 보호의 필수 검사로 걸어
+# 머지 큐뿐 아니라 GitHub 머지 버튼으로도 머지되지 않게 한다.
+# 경로 필터 없이 모든 PR 에서 돈다. 본문을 고치면(edited) 다시 돈다.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-hold-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge-hold:
+    name: merge-hold
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/pr
+      - name: PR 본문의 머지 보류 줄 검사
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/pr/merge-hold.mjs

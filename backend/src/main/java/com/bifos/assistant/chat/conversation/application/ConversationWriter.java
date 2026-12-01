@@ -75,14 +75,6 @@ public class ConversationWriter {
 
 
     @Transactional
-    public int renameIfActive(Long id, Long userId, String title, Instant now) {
-        Optional<SealedText> sealed = titles.seal(id, userId, title);
-        return repository.renameIfActive(
-            id, userId, sealed.map(SealedText::content).orElse(title), sealed.map(SealedText::keyId).orElse(null), now);
-    }
-
-
-    @Transactional
     public int chooseTierForTask(Long id, ModelTier tier) {
         return repository.chooseTierForTask(id, ModelSelectionMode.TIER, tier);
     }

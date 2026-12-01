@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { fakeScreen } from "./fake-screen.ts";
-import { openTodo } from "./helpers.ts";
+import { openTodo, progressLine } from "./helpers.ts";
 import type {
   Page,
   Route,
@@ -10,7 +10,7 @@ const HANDOFF = {
   handoffId: "0190f5b4-0000-7000-8000-0000000000cc",
   connectorId: "naver-shopping",
   connectorTitle: "네이버 쇼핑",
-  need: "LOGIN",
+  need: "DEVICE_CHECK",
   tab: "ABCDEF0123456789",
   createdAt: "2026-11-10T00:00:00Z",
 };
@@ -109,8 +109,8 @@ test("승인과 넘기기가 「할 일」 탭에 함께 보이고, 「내 브�
   await page.goto(`/chat/${conversationId}`);
 
   // 처음 열 때 이미 있던 승인과 넘기기는 한 줄 요약만 보인다.
-  const summary = page.getByTestId("todo-summary");
-  await expect(summary).toHaveText("맡긴 일 2건");
+  const summary = progressLine(page);
+  await expect(summary).toHaveText("확인할 일 2건");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
 
@@ -140,7 +140,7 @@ test("승인과 넘기기가 「할 일」 탭에 함께 보이고, 「내 브�
   await expect(todo).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("handoff-panel")).toHaveCount(0);
   await expect(todo.getByTestId("approval-card")).toHaveCount(2);
-  await expect(summary).toHaveText("맡긴 일 3건");
+  await expect(summary).toHaveText("확인할 일 3건");
 
   // 보던 넘기기는 기억해 「내 브라우저」 탭으로 돌아간다.
   await page.getByRole("tab", { name: "내 브라우저" }).click();
@@ -169,7 +169,7 @@ test("기다리는 일이 없는 대화에 승인 알림으로 들어오면 대�
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  await expect(page.getByTestId("todo-summary")).toHaveCount(0);
+  await expect(progressLine(page)).toHaveCount(0);
 });
 
 /** 같은 도구로 기다리는 줄이다. 묶음 하나가 되고 상시 허락을 줄 수 있어 「모두 승인」 이 있다. */
@@ -223,7 +223,7 @@ test("승인을 보내는 중에 패널을 닫았다 다시 열어도 같은 줄
 
   await approvals.release();
   await expect(first).toHaveCount(0);
-  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
+  await expect(progressLine(page)).toHaveText("확인할 일 1건");
   expect(approvals.posts).toEqual([action(0).actionId]);
 });
 
@@ -277,7 +277,7 @@ test("「할 일」 탭의 넘기기 카드 「다 했어요」 는 패널을 �
 
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
-    "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+    "「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
   );
 });
 

@@ -41,6 +41,9 @@ export const RULES = [
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 unit 에 있다.
   [/^\.github\/workflows\/(claude-code-review|claude-architecture-audit|pr-size)\.yml$/, NONE],
   [/^\.github\/workflows\/[^/]+\.txt$/, NONE],
+  // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
+  [/^\.github\/workflows\/publish-images\.yml$/, NONE],
+  [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
 
   // 브라우저가 쓰는 테스트 지원 API 와 리소스는 smokeRun 의 입력이다.
   [/^backend\/src\/test\/(java\/com\/bifos\/assistant\/testsupport\/|resources\/)/, ["backend", "browser", "e2e", "hermes", "quality"]],
@@ -70,15 +73,15 @@ export const RULES = [
   // 합성 커넥터 catalog 는 backend 와 hermes 계약 검사가 읽고 브라우저 대역은 읽지 않는다.
   [/^test\/resources\/connector-argument-(?:masked-)?catalog\.json$/, ["backend", "hermes"]],
 
-  [/^scripts\/checks\/check-mysql-migration\.sh$/, ["backend"]],
-  [/^scripts\/checks\/(check-connectors\.sh|check-hermes-contract\.sh|run-hermes-python-tests\.ts)$/, ["hermes"]],
-  [/^scripts\/ci\/check-connector-(?:package\.sh|bundle-servers\.ts)$/, ["hermes"]],
-  [/^scripts\/checks\/(quality\.sh|quality-report\.mjs|format-connectors\.mjs|check-file-length\.mjs|file-length-baseline\.json)$/, ["quality"]],
+  [/^scripts\/checks\/check-mysql-migration\.ts$/, ["backend"]],
+  [/^scripts\/checks\/(check-connectors\.ts|check-hermes-contract\.ts|run-hermes-python-tests\.ts)$/, ["hermes"]],
+  [/^scripts\/ci\/check-connector-(?:package|bundle-servers)\.ts$/, ["hermes"]],
+  [/^scripts\/checks\/(quality\.ts|quality-report\.mjs|format-connectors\.mjs|check-file-length\.mjs|file-length-baseline\.json)$/, ["quality"]],
   [/^scripts\/(?:ci\/)?browser-[^/]+\.mjs$/, ["browser"]],
   // 정기 E2E 실패 이슈 스크립트는 e2e-failures job 이 부른다. 그 job 은 정기·수동 실행에서만 돈다.
   [/^scripts\/ci\/e2e-ci\.mjs$/, ["e2e"]],
   // unit 과 public-safe 가 언제나 부르는 검사와, CI job 이 부르지 않는 로컬 입구와 PR 스크립트다.
-  [/^scripts\/checks\/(check-public-safe\.sh|check-migration-versions\.mjs)$/, NONE],
+  [/^scripts\/checks\/(check-public-safe\.ts|check-migration-versions\.mjs)$/, NONE],
   [/^scripts\/ci\/check-feature-covers\.mjs$/, NONE],
   [/^scripts\/(dev|pr)\//, NONE],
   // 알 수 없는 스크립트도 기본값 ALL 을 쓴다. 다른 스크립트에서 간접 호출해도 검사를 놓치지 않는다.

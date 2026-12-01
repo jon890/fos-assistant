@@ -235,6 +235,15 @@ public class ChatService {
     }
 
 
+    /** 기존 로그인 카드의 완료 단추가 그 대화의 맥락으로 작업을 잇는다. 대화 잠금은 부르는 쪽이 쥔다. */
+    public void runLoginContinuation(CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
+        String text = "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
+        Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
+        ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.Fresh(), onEvent, true, handle);
+        onEvent.accept(ChatTurnCompletion.eventOf(turn));
+    }
+
+
     /**
      * 쌓인 대기 메시지를 합쳐 사용자 메시지 하나로 turn 을 돌린다(ADR-048).
      *
@@ -433,9 +442,10 @@ public class ChatService {
     }
 
 
-    @Transactional
-    public Conversation rename(CurrentUser user, Long conversationId, String title) {
-        return chatConversationManagement.rename(user, conversationId, title);
+    /** 늘 거절한다. 이름 바꾸기 요청이 와도 대화를 바꾸지 않는다(single-chat-ui spec REQ2). */
+    @Transactional(readOnly = true)
+    public Conversation rename(CurrentUser user, Long conversationId) {
+        return chatConversationManagement.rename(user, conversationId);
     }
 
 
@@ -463,12 +473,16 @@ public class ChatService {
     }
 
 
+    /** 사람이 연 빈 대화 요청이다. 기본 대화를 돌려준다(single-chat-ui spec REQ1). */
+    public Conversation openRoom(CurrentUser user) {
+        return chatConversationManagement.openRoom(user);
+    }
+
+
     /**
-     * 메시지 없이 제목이 빈 대화를 만든다.
+     * 메시지 없이 제목이 빈 보통 대화를 만든다. 평가가 문항마다 새 session 을 얻으려고 쓴다.
      *
-     * <p>사진을 먼저 올리거나 첫 메시지 전에 모델을 고르려면 대화가 먼저 있어야 한다. 에이전트를 쓸 수 있는지
-     * 확인하며 사진을 받지 않는 에이전트는 보낼 때 거절한다.
-     * 제목은 첫 메시지가 정한다.
+     * <p>에이전트를 쓸 수 있는지 확인하며 사진을 받지 않는 에이전트는 보낼 때 거절한다. 제목은 첫 메시지가 정한다.
      */
     public Conversation startEmpty(CurrentUser user, String agentCode) {
         return chatConversationManagement.startEmpty(user, agentCode);

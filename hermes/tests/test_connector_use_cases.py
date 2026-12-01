@@ -1,0 +1,66 @@
+"""`assistant.json` 의 `use_cases` 를 검사해 카탈로그에 내는 규칙을 본다(`hermes/connectors/README.md` 「사용 사례 선언」)."""
+
+from test_connector_manifest import ConnectorGateCase
+
+
+def case(index, **changed):
+    value = {"id": "case-%d" % index, "title": "사례 %d" % index, "prompt": "사례 %d 를 해 줘" % index}
+    value.update(changed)
+    return value
+
+
+class ConnectorUseCasesTest(ConnectorGateCase):
+
+    def declare(self, cases):
+        self.rewrite("connector.json", lambda value: value.update(use_cases=cases))
+
+    def test_valid_cases_reach_the_catalog_in_declared_order(self):
+        """맞는 사례는 선언 순서대로 나오고, 앞뒤 빈칸은 지우며, 설명이 없는 사례에는 그 칸이 없다."""
+        self.declare([case(1, description=" 한 줄 설명 "), case(2, title="  사례 둘  ")])
+        self.assertEqual(self.catalog()[0]["use_cases"], [
+            {"id": "case-1", "title": "사례 1", "prompt": "사례 1 를 해 줘", "description": "한 줄 설명"},
+            {"id": "case-2", "title": "사례 둘", "prompt": "사례 2 를 해 줘"},
+        ])
+
+    def test_invalid_case_is_left_out_and_the_connector_stays(self):
+        """틀린 사례만 빠지고 나머지 사례와 플러그인은 카탈로그에 남는다."""
+        invalid = [
+            "글", {"title": "제목", "prompt": "글"}, case(3, id="Upper"), case(3, id="-lead"),
+            case(3, title=""), case(3, title="   "), case(3, title="가" * 41), case(3, prompt="가" * 301),
+            case(3, prompt=1), case(3, description="가" * 81), case(3, description=None), case(3, extra="칸"),
+        ]
+        for item in invalid:
+            with self.subTest(item=repr(item)[:60]):
+                self.declare([case(1), item, case(2)])
+                body = self.catalog()
+                self.assertEqual(len(body), 1)
+                self.assertEqual([found["id"] for found in body[0]["use_cases"]], ["case-1", "case-2"])
+
+    def test_boundary_lengths_are_accepted(self):
+        """제목 40자, 글 300자, 설명 80자는 받는다."""
+        self.declare([case(1, title="가" * 40, prompt="가" * 300, description="가" * 80)])
+        self.assertEqual(len(self.catalog()[0]["use_cases"]), 1)
+
+    def test_repeated_id_keeps_the_first_case(self):
+        """같은 id 가 다시 나오면 뒤의 것만 뺀다."""
+        self.declare([case(1), case(1, title="뒤의 것")])
+        self.assertEqual(self.catalog()[0]["use_cases"], [case(1)])
+
+    def test_only_the_first_eight_cases_are_kept(self):
+        """9개를 선언하면 앞 8개만 낸다."""
+        self.declare([case(index) for index in range(1, 10)])
+        self.assertEqual([found["id"] for found in self.catalog()[0]["use_cases"]],
+                         ["case-%d" % index for index in range(1, 9)])
+
+    def test_non_array_declaration_drops_only_the_field(self):
+        """배열이 아닌 선언은 칸 없이 플러그인이 남는다."""
+        self.declare({"id": "case-1"})
+        body = self.catalog()
+        self.assertEqual(len(body), 1)
+        self.assertNotIn("use_cases", body[0])
+
+    def test_connector_without_cases_has_no_field(self):
+        """선언하지 않은 플러그인의 카탈로그에는 `use_cases` 칸이 없다. 옛 칸 모양을 그대로 둔다."""
+        body = self.catalog()
+        self.assertNotIn("use_cases", body[0])
+        self.assertEqual(self.plugin._connector_manifest("demo-notes")["use_cases"], [])

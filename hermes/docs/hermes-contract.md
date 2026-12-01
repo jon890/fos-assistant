@@ -3145,7 +3145,7 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 감싸는 미들웨어, import 하는 내부 함수, session 저장소의 칸, 감싸는 대시보드 경로가 여기 해당한다.
 목록은 [`hermes/tests/hermes_contract.py`](../tests/hermes_contract.py) 가 갖고, 왜 공개 확장점으로 바꾸지 못하는지는 [ADR-088](adr/ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-시험으로-확인한다.md) 이 갖는다.
 
-Hermes 를 올리기 전에 새 판의 tag 로 `scripts/checks/check-hermes-contract.sh <tag>` 를 돌린다.
+Hermes 를 올리기 전에 새 판의 tag 로 `node scripts/checks/check-hermes-contract.ts <tag>` 를 돌린다.
 새 사건이 있으면 `HermesRunEventStream.WIRE_EVENTS`와 버전별 공유 wire를 함께 갱신한다.
 실패한 항목을 plugin 에서 고치고, `HERMES_VERSION` 을 새 tag 로 바꾼 PR 의 CI 가 통과한 뒤 이미지를 올린다.
 
@@ -3208,7 +3208,7 @@ private 자식에만 `--content-snapshot-operation <operation>`을 붙인다. �
 설치 manifest와 profile은 private flag와 세 `FOS_CONTENT_*` snapshot env를 선언하지 못한다.
 기존 설치 소유 기록·profile 표식과 주인 첨부·브라우저 선택 규칙을 쓰며 dashboard 자식의 UID를 바꾸지 않는다.
 MCP 실제 목록에 그 operation의 도구 하나만 있고 `readOnlyHint`가 맞아야 호출한다. compile과 status는 true, start는 false다.
-Python mcp 2.0.0과 TypeScript SDK 1.28.0 stdio 왕복을 합성 입력으로 검사한다.
+Python mcp 2.0.0과 TypeScript SDK 1.32.2 stdio 왕복을 합성 입력으로 검사한다.
 세 operation은 기존 call·execute의 동시 실행 한도를 공유한다. 전체 왕복은 compile과 status가 5초, start가 60초다.
 start 자식에만 authorize 주소 `FOS_CONTENT_SAVE_AUTHORIZE_URL`을 넣는다. 기존 `FOS_CONNECTOR_EXECUTIONS_BASE_URL` 접두사에 고정 내부 경로를 붙인 값이며 요청·manifest·profile이 주소를 정하지 못한다.
 start·status 입력은 strict stamp와 profileHash를 자식 생성 전에 대조한다. 결과는 같은 stamp와 jobId를 돌려준 정해진 칸만 넘긴다.

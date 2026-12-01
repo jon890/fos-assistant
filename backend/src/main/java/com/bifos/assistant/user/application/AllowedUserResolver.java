@@ -67,9 +67,9 @@ public class AllowedUserResolver implements TokenUserResolver {
     public Optional<CurrentUser> resolveCurrentUser(String email, String displayName) {
         try {
             return newTransaction.execute(status -> currentUser(email, displayName));
-        } catch (DataIntegrityViolationException concurrentFirstSignIn) {
-            // 이메일과 SQL 메시지는 남기지 않는다.
-            log.info("retrying the token user after a concurrent first sign-in");
+        } catch (DataIntegrityViolationException integrityViolation) {
+            // 대개 첫 로그인 경합이지만 다른 제약일 수도 있다. 다시 판정이 또 실패하면 그 예외가 그대로 나간다. 이메일과 SQL 메시지는 남기지 않는다.
+            log.info("retrying the token user after an integrity violation, usually a concurrent first sign-in");
             return newTransaction.execute(status -> currentUser(email, displayName));
         }
     }

@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.connection.application.dto;
 
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
+import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
 import java.util.List;
 
 /**
@@ -12,13 +13,13 @@ import java.util.List;
  * @param myStatus 등록한 적이 없으면 {@code DISCONNECTED}
  * @param available 지금 카탈로그에 있는가. 거짓이면 읽기와 해제만 되고 {@code fields} 와 {@code description} 이 비어 있다
  * @param bindings 내 연결이 붙은 에이전트들. 연결이 없으면 빈 목록
- * @param ownerBrowserLoginUrl 사용자 브라우저에서 먼저 로그인할 곳. 선언하지 않았거나 카탈로그에서 빠진 커넥터는 null
  * @param standardPlugin {@code assistant.json} 이 없는 표준 플러그인({@code schema: 3})인가. 그 도구는 모두 첫 호출에 승인을 받는다
  * (ADR-20261101 / plugin-without-assistant-json). 카탈로그에서 빠진 커넥터는 거짓
  * @param singleBinding 연결 하나를 에이전트 하나에만 붙인다고 선언했는가. 전문 에이전트 만들기 화면이 떼기 칸을 잠근다.
  * 카탈로그에서 빠진 커넥터는 거짓
  * @param ownerBrowser 사용자 브라우저를 쓰는 플러그인인가({@code owner_browser_env} 선언). 대화의 「에이전트 화면 보기」 단추가 쓴다.
  * 카탈로그에서 빠진 커넥터는 거짓
+ * @param useCases 그 플러그인이 선언한 사용 사례 카드. 선언하지 않았거나 카탈로그에서 빠진 커넥터는 빈 목록
  */
 public record ConnectorSummary(
     String id,
@@ -30,14 +31,26 @@ public record ConnectorSummary(
     ConnectionStatus myStatus,
     boolean available,
     List<BoundAgentSummary> bindings,
-    String ownerBrowserLoginUrl,
     boolean standardPlugin,
     boolean singleBinding,
     boolean ownerBrowser,
-    ConnectorOAuthSummary oauth) {
+    ConnectorOAuthSummary oauth,
+    List<ConnectorUseCase> useCases) {
 
     public ConnectorSummary {
         bindings = List.copyOf(bindings);
+        useCases = useCases == null ? List.of() : List.copyOf(useCases);
+    }
+
+
+    /** 사용 사례를 선언하지 않은 항목이다. */
+    public ConnectorSummary(
+        String id, String title, String description, ConnectorAppearance appearance, List<ConnectorFieldSummary> fields,
+        List<ConnectorToolSummary> tools, ConnectionStatus myStatus, boolean available, List<BoundAgentSummary> bindings,
+        boolean standardPlugin, boolean singleBinding, boolean ownerBrowser,
+        ConnectorOAuthSummary oauth) {
+        this(id, title, description, appearance, fields, tools, myStatus, available, bindings,
+            standardPlugin, singleBinding, ownerBrowser, oauth, List.of());
     }
 
 
@@ -45,8 +58,8 @@ public record ConnectorSummary(
     public ConnectorSummary(
         String id, String title, String description, ConnectorAppearance appearance, List<ConnectorFieldSummary> fields,
         List<ConnectorToolSummary> tools, ConnectionStatus myStatus, boolean available, List<BoundAgentSummary> bindings,
-        String ownerBrowserLoginUrl, boolean standardPlugin, boolean singleBinding, boolean ownerBrowser) {
-        this(id, title, description, appearance, fields, tools, myStatus, available, bindings, ownerBrowserLoginUrl,
+        boolean standardPlugin, boolean singleBinding, boolean ownerBrowser) {
+        this(id, title, description, appearance, fields, tools, myStatus, available, bindings,
             standardPlugin, singleBinding, ownerBrowser, null);
     }
 
@@ -62,10 +75,9 @@ public record ConnectorSummary(
         ConnectionStatus myStatus,
         boolean available,
         List<BoundAgentSummary> bindings,
-        String ownerBrowserLoginUrl,
         boolean standardPlugin,
         boolean singleBinding) {
-        this(id, title, description, appearance, fields, tools, myStatus, available, bindings, ownerBrowserLoginUrl,
+        this(id, title, description, appearance, fields, tools, myStatus, available, bindings,
             standardPlugin, singleBinding, false);
     }
 
@@ -81,30 +93,13 @@ public record ConnectorSummary(
         ConnectionStatus myStatus,
         boolean available,
         List<BoundAgentSummary> bindings,
-        String ownerBrowserLoginUrl,
         boolean standardPlugin) {
-        this(id, title, description, appearance, fields, tools, myStatus, available, bindings, ownerBrowserLoginUrl,
+        this(id, title, description, appearance, fields, tools, myStatus, available, bindings,
             standardPlugin, false);
     }
 
 
-    /** 도구를 선언하는 커넥터의 항목이다. */
-    public ConnectorSummary(
-        String id,
-        String title,
-        String description,
-        ConnectorAppearance appearance,
-        List<ConnectorFieldSummary> fields,
-        List<ConnectorToolSummary> tools,
-        ConnectionStatus myStatus,
-        boolean available,
-        List<BoundAgentSummary> bindings,
-        String ownerBrowserLoginUrl) {
-        this(id, title, description, appearance, fields, tools, myStatus, available, bindings, ownerBrowserLoginUrl, false);
-    }
-
-
-    /** 로그인 안내 주소가 없는 항목이다. */
+    /** 표준 플러그인이 아닌 커넥터의 항목이다. */
     public ConnectorSummary(
         String id,
         String title,
@@ -115,6 +110,6 @@ public record ConnectorSummary(
         ConnectionStatus myStatus,
         boolean available,
         List<BoundAgentSummary> bindings) {
-        this(id, title, description, appearance, fields, tools, myStatus, available, bindings, null);
+        this(id, title, description, appearance, fields, tools, myStatus, available, bindings, false);
     }
 }

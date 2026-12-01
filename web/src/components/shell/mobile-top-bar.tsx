@@ -1,65 +1,58 @@
 "use client";
 
 import Link from "next/link";
-import { Inbox, Menu, SquarePen } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { cn } from "cn";
-import { TooltipButton } from "@/components/ui/tooltip-button";
-import { nowIndicator, nowLinkLabel } from "@/lib/attention";
-import { NEW_CONVERSATION_PATH } from "@/lib/room";
-import { NowBadge } from "./now-badge";
-import { useNowStatus } from "./now-status";
+import { HISTORY_PATH } from "./settings-area";
 
 type Props = {
-  /** 가운데에 보일 글자다. 화면이 정한 제목이 없으면 앱 이름이다 */
+  /** 보일 글자다. 화면이 정한 제목이 없으면 앱 이름이다 */
   title: string;
-  appName: string;
-  onOpenDrawer(): void;
-  onStartNew(): void;
+  /** 보관함 대화를 보는 중이다. 왼쪽에 「지난 대화」 로 돌아가는 단추를 둔다 */
+  archived: boolean;
+  /** 대화 화면이 이름 아래 한 줄과 오른쪽 끝 단추를 그릴 자리다(`TopBarSlot`) */
+  onSubtitleSlot(node: HTMLElement | null): void;
+  onActionSlot(node: HTMLElement | null): void;
 };
 
-/** 좁은 화면 위 막대다. 넓은 화면에서는 CSS 가 숨긴다 */
+/**
+ * 좁은 화면 위 막대 한 줄이다(single-chat-ui spec REQ6). 넓은 화면에서는 CSS 가 숨긴다.
+ *
+ * <p>서랍 단추와 「새 대화」 는 없다. 기본 대화는 이름 아래에 맡긴 일 한 줄과 오른쪽 끝 「할 일」 단추를 이 막대의 자리에 그린다.
+ */
 export function MobileTopBar({
   title,
-  appName,
-  onOpenDrawer,
-  onStartNew,
+  archived,
+  onSubtitleSlot,
+  onActionSlot,
 }: Props) {
-  const { nowCount, unreadCount } = useNowStatus();
   return (
     <header
       className={cn(
-        "flex flex-nowrap items-center gap-3 md:hidden",
-        "h-14 shrink-0 px-4",
+        "flex flex-nowrap items-center gap-2 md:hidden",
+        "min-h-14 shrink-0 px-4 py-1.5",
         "border-b border-border",
       )}
     >
-      <TooltipButton label="사이드바 열기" size="icon" onClick={onOpenDrawer}>
-        <Menu aria-hidden="true" className="size-5" />
-      </TooltipButton>
-      <Link
-        href="/"
-        aria-label={`${appName} 홈`}
-        className="flex h-full min-w-0 flex-1 items-center justify-center rounded-md px-2 text-sm font-medium hover:bg-muted active:bg-accent"
-      >
-        <span className="min-w-0 truncate">{title}</span>
-      </Link>
-      {/* 알림 단추가 있던 자리다. 사이드바의 「지금 볼 것」 줄과 같은 규칙으로 수나 점이 붙는다. */}
-      <TooltipButton
-        label={nowLinkLabel(nowCount, unreadCount > 0)}
-        size="icon"
-        asChild
-        className="relative"
-      >
-        <Link href="/now" prefetch={false}>
-          <Inbox aria-hidden="true" className="size-5" />
-          <NowBadge indicator={nowIndicator(nowCount, unreadCount)} floating />
+      {archived ? (
+        <Link
+          href={HISTORY_PATH}
+          aria-label="지난 대화로"
+          className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+        >
+          <ArrowLeft aria-hidden="true" className="size-5" />
         </Link>
-      </TooltipButton>
-      <TooltipButton label="새 대화" size="icon" asChild>
-        <Link href={NEW_CONVERSATION_PATH} onClick={onStartNew}>
-          <SquarePen aria-hidden="true" className="size-5" />
-        </Link>
-      </TooltipButton>
+      ) : null}
+      <div className="flex min-w-0 flex-1 flex-col justify-center">
+        <span
+          data-testid="top-bar-title"
+          className="min-w-0 truncate text-sm font-medium"
+        >
+          {title}
+        </span>
+        <div ref={onSubtitleSlot} className="min-w-0" />
+      </div>
+      <div ref={onActionSlot} className="flex shrink-0 items-center gap-1" />
     </header>
   );
 }

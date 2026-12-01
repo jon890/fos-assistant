@@ -268,5 +268,10 @@
       "category": "unavailable",
       "recovery": "retry_later"
     }
-  }
+  },
+  "use_cases": [
+    {"id": "reply-needed", "title": "답장할 메일 골라내기", "prompt": "이번 주 받은 메일 가운데 내가 답장해야 하는 것만 골라서 보낸 사람과 한 줄 요약으로 정리해 줘", "description": "쌓인 메일에서 답장이 필요한 것만 추려요"},
+    {"id": "week-summary", "title": "이번 주 받은 메일 정리", "prompt": "이번 주 받은 메일을 업무, 결제·영수증, 광고로 나눠서 중요한 것부터 요약해 줘", "description": "한 주의 메일을 종류별로 묶어 요약해요"},
+    {"id": "draft-reply", "title": "답장 초안 쓰기", "prompt": "가장 최근에 받은 메일에 정중하게 답장하는 초안을 써 줘. 보내기 전에 나한테 먼저 보여 줘", "description": "초안을 만들고 보내기 전에 확인받아요"}
+  ]
 }

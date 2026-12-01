@@ -8,7 +8,7 @@ import {
   isTargetRole,
 } from "../policy.ts";
 
-const UA = "Mozilla/5.0 (fos-agents position recommender)";
+const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://kurly.career.greetinghr.com";
 const LISTING_URL = `${HOST}/ko/recruiting`;
 const SERVER_TITLE_PATTERN =

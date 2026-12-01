@@ -1,3 +1,5 @@
+import { isPublicId } from "./conversation-id.ts";
+
 export type NotificationKind =
   | "APPROVAL_REQUESTED"
   | "APPROVAL_EXPIRED"
@@ -50,13 +52,21 @@ export type NotificationEvent = {
   unreadCount: number;
 };
 
-/** 알림에서 들어와 화면 넘기기 패널을 열라는 주소 검색어다. */
+/**
+ * 알림에서 들어와 화면 넘기기 패널을 열라는 주소 검색어다. 값은 넘기기가 생긴 대화의 번호이고, 번호를 모르는 옛 주소는 `open` 이다.
+ * 기본 대화는 자기 넘기기면 「내 브라우저」 탭을, 보관함 대화의 넘기기면 그것이 보이는 「할 일」 탭을 연다(`handoffEntry`).
+ */
 export const HANDOFF_ENTRY_PARAM = "handoff";
 export const HANDOFF_ENTRY_OPEN = "open";
 /** 승인 알림에서 들어와 「할 일」 탭을 열라는 주소 검색어다. 값은 `HANDOFF_ENTRY_OPEN` 과 같은 `open` 이다. */
 export const TODO_ENTRY_PARAM = "todo";
 
-/** 알림을 누르면 갈 주소다. 갈 곳이 없으면 null 이다 */
+/**
+ * 알림을 누르면 갈 주소다. 갈 곳이 없으면 null 이다.
+ *
+ * <p>대화가 갈 곳인 알림은 모두 기본 대화(`/`)로 간다(single-chat-ui design DECISION7). 서버의 갈 곳 칸은 원래 대화를 그대로
+ * 적어 두지만 그 대화는 보관함에서 읽기만 하고, 승인과 넘기기는 기본 대화의 옆 패널에서 처리한다.
+ */
 export function notificationHref(
   view: Pick<NotificationView, "kind" | "targetType" | "targetId">,
 ): string | null {
@@ -65,18 +75,53 @@ export function notificationHref(
   if (view.targetType === "ADMIN_SECRETS") return "/admin/secrets";
   if (view.targetType === "PUSH_SETTINGS") return "/settings/notifications";
   if (view.targetType === "ADMIN_QUALITY") return "/admin/quality";
-  if (view.targetType === "CONVERSATION" && view.targetId) {
-    // 화면 넘기기 알림은 그 대화의 「내 브라우저」 탭을, 승인 알림은 「할 일」 탭을 연다. 대화 화면이 읽고 주소에서 지운다.
-    if (view.kind === "HANDOFF_REQUESTED")
-      return `/chat/${view.targetId}?${HANDOFF_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`;
+  if (view.targetType === "CONVERSATION") {
+    // 화면 넘기기 알림은 「내 브라우저」 탭을, 승인 알림은 「할 일」 탭을 연다. `/` 가 기본 대화 주소로 옮기고 대화 화면이 읽고 지운다.
+    if (view.kind === "HANDOFF_REQUESTED") {
+      const target =
+        view.targetId && isPublicId(view.targetId) ? view.targetId : null;
+      return `/?${HANDOFF_ENTRY_PARAM}=${target ?? HANDOFF_ENTRY_OPEN}`;
+    }
     if (view.kind === "APPROVAL_REQUESTED")
-      return `/chat/${view.targetId}?${TODO_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`;
-    return `/chat/${view.targetId}`;
+      return `/?${TODO_ENTRY_PARAM}=${HANDOFF_ENTRY_OPEN}`;
+    return "/";
   }
   if (view.targetType === "TASK" && view.targetId) {
     return `/tasks/${view.targetId}`;
   }
   return null;
+}
+
+/**
+ * `/` 가 기본 대화 주소로 넘길 때 옮길 검색어다. 탭을 여는 두 값만 옮기고 나머지는 버린다. 옮길 것이 없으면 빈 글이다.
+ */
+export function roomEntryQuery(
+  params: Record<string, string | string[] | undefined>,
+): string {
+  const kept = new URLSearchParams();
+  const handoff = params[HANDOFF_ENTRY_PARAM];
+  if (
+    typeof handoff === "string" &&
+    (handoff === HANDOFF_ENTRY_OPEN || isPublicId(handoff))
+  )
+    kept.set(HANDOFF_ENTRY_PARAM, handoff);
+  if (params[TODO_ENTRY_PARAM] === HANDOFF_ENTRY_OPEN)
+    kept.set(TODO_ENTRY_PARAM, HANDOFF_ENTRY_OPEN);
+  const query = kept.toString();
+  return query ? `?${query}` : "";
+}
+
+/**
+ * 주소의 넘기기 진입 값(`HANDOFF_ENTRY_PARAM`)이 보고 있는 대화의 넘기기인지(`here`), 다른 대화의 넘기기인지(`elsewhere`)다.
+ * 진입 값이 없거나 모양이 틀리면 null 이다. `open` 은 어느 대화인지 모르는 옛 주소라 보고 있는 대화로 본다.
+ */
+export function handoffEntry(
+  value: string | null,
+  conversationId: string | null,
+): "here" | "elsewhere" | null {
+  if (value === null) return null;
+  if (value === HANDOFF_ENTRY_OPEN || value === conversationId) return "here";
+  return isPublicId(value) ? "elsewhere" : null;
 }
 
 /** 단추의 배지 글자다. 읽지 않은 알림이 없으면 null 이다 */

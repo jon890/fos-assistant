@@ -25,7 +25,7 @@ export type ToolDeps = {
 const DEFAULT_DEPS: ToolDeps = { read: readInTab };
 
 /** 검색어는 한 줄의 1자에서 100자다. 제어 문자를 받지 않는다. */
-function checkQuery(query: string) {
+export function checkQuery(query: string) {
   const trimmed = query.trim();
   if (
     !trimmed ||

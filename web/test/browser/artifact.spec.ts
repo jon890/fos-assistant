@@ -1,7 +1,7 @@
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import { seedArchived, waitForStartComposer } from "./helpers.ts";
 import { ARTIFACT_PROBE, ARTIFACT_SAME_NAME_PROBE } from "../../../test/e2e/fake-hermes.ts";
-import type { Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
+import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 /** 새 대화에서 결과물을 만드는 글을 보내고, 답 아래 결과물 줄이 뜰 때까지 기다린다. */
 async function sendProbe(page: Page, text: string = ARTIFACT_PROBE, count = 1) {
@@ -13,13 +13,6 @@ async function sendProbe(page: Page, text: string = ARTIFACT_PROBE, count = 1) {
   const rows = page.getByTestId("assistant-message").last().getByTestId("message-artifact");
   await expect(rows).toHaveCount(count, { timeout: 30_000 });
   return rows;
-}
-
-/** 대화 목록에서 그 대화를 누른다. 좁은 폭에서는 서랍을 먼저 연다. */
-async function openFromSidebar(page: Page, testInfo: TestInfo, conversationId: string) {
-  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "사이드바 열기" }).click();
-  await page.getByRole("navigation", { name: "대화 목록" }).locator(`a[href="/chat/${conversationId}"]`).click();
-  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
 }
 
 /** API 로 대화 하나를 만들고 그 답까지 받는다. */
@@ -118,12 +111,14 @@ test("결과물 패널을 연 채 작업 과정 패널을 열면 결과물 패�
 });
 
 test("결과물 패널을 연 채 다른 대화로 옮기면 패널이 닫힌다", async ({ page }, testInfo) => {
-  const other = await createConversation(page, `결과물 옮겨 갈 대화 ${testInfo.project.name} ${Date.now()}`);
+  // 사람이 보내는 대화는 기본 대화 하나라 옮겨 갈 다른 대화는 보관함 대화로 만든다.
+  const other = await seedArchived(`결과물 옮겨 갈 대화 ${testInfo.project.name} ${Date.now()}`);
   const target = await createConversation(page, ARTIFACT_PROBE);
 
   await page.goto(`/chat/${other}`);
-  await expect(page.getByTestId("assistant-message")).toHaveCount(1, { timeout: 30_000 });
-  await openFromSidebar(page, testInfo, target);
+  await expect(page.getByTestId("read-only-notice")).toBeVisible();
+  await page.getByTestId("read-only-notice").getByRole("link", { name: "대화로" }).click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${target}$`));
   const rows = page.getByTestId("assistant-message").last().getByTestId("message-artifact");
   await expect(rows).toHaveCount(1, { timeout: 30_000 });
   await rows.first().getByRole("button").click();

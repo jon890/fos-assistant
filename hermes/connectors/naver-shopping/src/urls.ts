@@ -109,6 +109,16 @@ export function searchUrl(query: string, sort?: SearchSort) {
 /** 네이버페이 결제 내역(2026-11-16 실측). 주문 확인이 여는 유일한 주소이고 모델이나 인자가 정하지 못한다. 첫 페이지만 연다. */
 export const ORDER_HISTORY_URL = "https://pay.naver.com/pc/history";
 
+/**
+ * 구매 내역 도구가 여는 주소. 검색어가 있으면 결제 내역 화면의 검색 주소 첫 페이지(2026-12-01 실측: 새로 열면 검색 결과가
+ * 상태 JSON 에 담긴다), 없으면 `ORDER_HISTORY_URL` 이다. 검색어는 부르는 쪽이 검사한 것만 받는다.
+ */
+export function purchaseHistoryUrl(query: string | null) {
+  return query === null
+    ? ORDER_HISTORY_URL
+    : `${ORDER_HISTORY_URL}?keyword=${encodeURIComponent(query)}&page=1`;
+}
+
 /** 상품 주소에서 상품 번호를 꺼낸다. 「주소 분류」 의 `store` 갈래가 아니면 `null` 이다. */
 export function storeProductNo(raw: unknown): string | null {
   const target = classifyUrl(raw);

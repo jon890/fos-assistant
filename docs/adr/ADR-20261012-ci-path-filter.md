@@ -45,7 +45,7 @@ GitHub 문서는 merge queue 를 organization 이 소유한 공개 저장소와 
    - 돌려야 했던 job 은 `success` 만 통과다.
    - 건너뛰기로 한 job 은 `skipped` 만 통과다.
    필수 검사의 이름은 그대로라 브랜치 보호를 바꾸지 않는다.
-6. merge queue 는 쓰지 않는다. main 이 움직였을 때는 `scripts/pr/merge-ready.sh` 가 판정하는 규칙(AGENTS.md 「머지는 PR 로 한다」)을 쓴다. 처음에는 `pr-merge` 스킬(2026-10-12 삭제)에 있던 규칙이다.
+6. merge queue 는 쓰지 않는다. main 이 움직였을 때는 `scripts/pr/merge-ready.mjs` 가 판정하는 규칙(AGENTS.md 「머지는 PR 로 한다」)을 쓴다. 처음에는 `pr-merge` 스킬(2026-10-12 삭제)에 있던 규칙이다.
    뒤에 들어온 main 커밋이 PR 과 겹치지 않고, 빌드 설정·공유 계약·마이그레이션·저장소 전체 검사도 바꾸지 않았을 때만 직전 CI 를 쓴다.
 
 `scripts/ci/ci-paths.test.ts` 가 규칙의 대표 경우와 판정의 모든 조합을 확인한다.
@@ -173,7 +173,7 @@ job 수가 23개에서 19개로 줄어든 것은 확인했지만, 이 표본의 
 GitHub Free 의 동시 job 20개를 PR CI 와 main push CI 가 나눠 쓴다.
 머지마다 도는 main push 의 전체 검사가 job 약 20개를 차지해, 이어진 PR CI 가 줄을 섰다. main push run 하나가 34분 대기한 것을 실측했다.
 
-main 에 들어오는 커밋은 최신 main 을 포함한 head 로 PR CI 를 통과했거나 `scripts/pr/merge-ready.sh` 의 예외 조건을 만족한 것이다.
+main 에 들어오는 커밋은 최신 main 을 포함한 head 로 PR CI 를 통과했거나 `scripts/pr/merge-ready.mjs` 의 예외 조건을 만족한 것이다.
 같은 검사를 push 에서 다시 돌리는 가치가 낮아 다음과 같이 나눈다.
 
 | 실행 | 도는 것 | 실제 job 수 |
@@ -251,7 +251,7 @@ job 을 나눈 뒤에도 두 job 은 PR CI 6건에서 `hermes-connectors` 244~26
 둘 다 CPU 가 아니라 자식 프로세스와 속도 제한 대기를 기다리는 시간이 대부분이라 job 을 더 나누지 않고 job 안에서 줄였다.
 
 - `hermes-python`: `scripts/checks/run-hermes-python-tests.ts` 가 테스트 모듈마다 프로세스를 나눠 4개씩 동시에 돈다. unittest 단계가 약 205초에서 83초가 됐다. 모듈마다 별도 프로세스라 한 모듈이 다른 모듈이 남긴 `sys.path` 에 기대면 드러난다(`test_image_supervisor.py` 에서 하나 고쳤다).
-- `hermes-connectors`: `check-connectors.sh` 가 커넥터마다 타입 검사, 테스트, 묶음 검사를 동시에 돈다. 가장 느린 tossinvest 는 테스트의 속도 제한 대기를 `clock` 이음매로 건너뛰어 테스트 시간이 128초에서 45초(로컬 측정)가 됐다. 운영 코드의 대기 값은 그대로다.
+- `hermes-connectors`: `check-connectors.ts` 가 커넥터마다 타입 검사, 테스트, 묶음 검사를 동시에 돈다. 가장 느린 tossinvest 는 테스트의 속도 제한 대기를 `clock` 이음매로 건너뛰어 테스트 시간이 128초에서 45초(로컬 측정)가 됐다. 운영 코드의 대기 값은 그대로다.
 - 측정(PR 686 의 CI): `hermes-connectors` 112초, `hermes-python` 140초(unittest 83초, 계약 검사 38초).
 - 하지 않은 것: `ArchitectureRulesTest` 전체가 5초 안쪽이라 fixture 컴파일 묶기는 효과가 없다. naver-blog 의 느린 테스트는 대기가 아니라 실제 Chrome 시작이라 대기 주입 대상이 아니다.
 

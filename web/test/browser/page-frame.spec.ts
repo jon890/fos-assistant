@@ -1,18 +1,19 @@
 import { expect, PERSONA_AGENT_CODE, setSession, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
-// 사이드바와 설정에서 여는 화면이 같은 머리 틀과 같은 안내를 쓰는지 본다(docs/features/app-shell/spec.md 의 REQ19, REQ20).
+// 탭과 설정에서 여는 화면이 같은 머리 틀과 같은 안내를 쓰는지 본다(docs/features/app-shell/spec.md 의 REQ19, REQ20).
 
-/** 대상 화면 여덟이다. 앞의 다섯은 설정 틀, 뒤의 셋은 사이드바 틀에서 보인다. */
+/** 대상 화면이다. 「외부 서비스 연결」 은 「연결」 곳, 나머지는 설정 틀에서 보인다. */
 const SCREENS = [
-  { url: "/agents", title: "에이전트", action: true },
-  { url: "/connections", title: "외부 서비스 연결", action: true },
-  { url: "/browser", title: "내 브라우저", action: false },
-  { url: "/files", title: "파일 공간", action: true },
-  { url: "/dev-docs", title: "개발 문서", action: false },
-  { url: "/tasks", title: "예약 작업", action: true },
-  { url: "/memory", title: "기억", action: false },
-  { url: "/now", title: "지금 볼 것", action: false },
+  { url: "/agents", title: "에이전트", action: true, settings: true },
+  { url: "/connections", title: "외부 서비스 연결", action: true, settings: false },
+  { url: "/use-cases", title: "사용 사례", action: false, settings: false },
+  { url: "/browser", title: "내 브라우저", action: false, settings: true },
+  { url: "/files", title: "파일 공간", action: true, settings: true },
+  { url: "/dev-docs", title: "개발 문서", action: false, settings: true },
+  { url: "/tasks", title: "예약 작업", action: true, settings: true },
+  { url: "/memory", title: "기억", action: false, settings: true },
+  { url: "/settings/history", title: "지난 대화", action: false, settings: true },
 ] as const;
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -46,10 +47,15 @@ async function measure(page: Page, screen: (typeof SCREENS)[number]) {
   return { title, body, action };
 }
 
-test("대상 화면을 차례로 열면 제목의 왼쪽 끝과 본문의 폭이 모두 같고 주 단추가 같은 자리에 있다", async ({ page }) => {
+test("같은 틀의 화면을 차례로 열면 제목의 왼쪽 끝과 본문의 폭이 모두 같고 주 단추가 같은 자리에 있다", async ({ page }) => {
   test.slow();
-  const first = await measure(page, SCREENS[0]);
+  // 설정 틀은 묶음 목록이 왼쪽에 더 있어 「연결」, 「사용 사례」 곳의 화면과는 왼쪽 끝이 다르다. 틀마다 첫 화면에 맞춘다.
+  const firsts = {
+    true: await measure(page, SCREENS[0]),
+    false: await measure(page, SCREENS[1]),
+  };
   for (const screen of SCREENS) {
+    const first = firsts[`${screen.settings}`];
     const measured = await measure(page, screen);
     expect(Math.abs(measured.title.x - first.title.x), `${screen.title} 의 제목 왼쪽 끝`).toBeLessThanOrEqual(1);
     expect(Math.abs(measured.body.width - first.body.width), `${screen.title} 의 본문 폭`).toBeLessThanOrEqual(1);
@@ -87,16 +93,18 @@ test("상세 화면은 목록 화면과 같은 폭에 뒤로 가기와 제목이
   expect(created.ok()).toBeTruthy();
   const taskId = ((await created.json()) as { id: string }).id;
   try {
-    const list = await measure(page, SCREENS[0]);
+    // 설정 틀의 화면과 「연결」 곳의 화면은 왼쪽 끝이 달라 각자의 목록 화면에 맞춘다.
+    const lists = { true: await measure(page, SCREENS[0]), false: await measure(page, SCREENS[1]) };
     const details = [
       { url: `/agents/${PERSONA_AGENT_CODE}`, back: "에이전트", listUrl: /\/agents$/ },
       { url: `/tasks/${taskId}`, back: "예약 작업", listUrl: /\/tasks$/ },
       { url: "/tasks/new", back: "예약 작업", listUrl: /\/tasks$/ },
       // 형식이 틀린 id 는 서버를 부르지 않고 「찾을 수 없는 서비스예요」 를 같은 틀로 그린다.
-      { url: "/connections/Bad_Id", back: "외부 서비스 연결", listUrl: /\/connections$/ },
+      { url: "/connections/Bad_Id", back: "외부 서비스 연결", listUrl: /\/connections$/, settings: false },
       { url: "/files/workspace", back: "내 파일", listUrl: /\/files$/ },
     ];
     for (const detail of details) {
+      const list = lists[`${!("settings" in detail && detail.settings === false)}`];
       await page.goto(detail.url);
       const back = frame(page).locator('[data-slot="page-back"]');
       await expect(back, `${detail.url} 의 뒤로 가기`).toHaveText(detail.back);
@@ -135,13 +143,6 @@ const CLIENT_LISTS = [
     api: "/api/browser",
     empty: { enabled: true, exists: false, idleTimeoutSeconds: 600 },
     emptyText: "아직 브라우저가 없어요",
-  },
-  {
-    title: "지금 볼 것",
-    url: "/now?tab=notifications",
-    api: "/api/notifications",
-    empty: { items: [], nextCursor: null, unreadCount: 0 },
-    emptyText: "아직 알림이 없어요.",
   },
 ] as const;
 
@@ -196,7 +197,7 @@ test("서버가 읽는 화면은 읽는 중에도 머리의 제목을 그대로 
     };
     new MutationObserver(record).observe(document, { childList: true, subtree: true });
   });
-  for (const screen of SCREENS.filter((item) => ["/agents", "/memory", "/now"].includes(item.url))) {
+  for (const screen of SCREENS.filter((item) => ["/agents", "/memory"].includes(item.url))) {
     await page.goto(screen.url);
     await expect(frame(page).getByRole("heading", { level: 1, name: screen.title, exact: true })).toBeVisible();
     const skeleton = await page.evaluate(() => (window as Window & { frameSkeleton?: string }).frameSkeleton);
@@ -205,16 +206,6 @@ test("서버가 읽는 화면은 읽는 중에도 머리의 제목을 그대로 
     expect(skeleton).toContain('data-slot="list-skeleton"');
     expect(skeleton).toContain("max-w-4xl");
   }
-});
-
-test("할 것이 없는 사용자의 지금 볼 것은 다른 화면과 같은 빈 목록 안내를 보인다", async ({ page, context }, testInfo) => {
-  // 아무것도 만들지 않는 사용자라 반복해도 빈 채로 남는다. 반복마다 새 사용자를 만들지 않는다.
-  await setSession(context, { email: `frame-empty-${testInfo.project.name}@example.com`, name: "빈 화면 사용자" });
-  expect((await page.request.get("/api/me")).ok()).toBeTruthy();
-  await page.goto("/now");
-  await expect(frame(page).getByRole("heading", { level: 1, name: "지금 볼 것", exact: true })).toBeVisible();
-  await expect(frame(page).getByText("지금 확인할 것이 없어요")).toBeVisible();
-  await expect(frame(page).locator('[data-slot="load-failure"]')).toHaveCount(0);
 });
 
 test("에이전트 목록은 이름과 소개가 길어도 360, 390, 1440 폭에서 가로로 넘치지 않는다", async ({ page, context }, testInfo) => {

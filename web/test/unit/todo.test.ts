@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activeAsk, todoLabel } from "../../src/lib/todo.ts";
+import { activeAsk, progressLine } from "../../src/lib/todo.ts";
 
 const ASK = [
   "골라 주세요.",
@@ -59,7 +59,30 @@ test("이전 버전의 답을 보고 있으면 없고, 최신 버전이면 그 �
   assert.equal(activeAsk(regenerated, {}, false)?.questions[0].header, "식당");
 });
 
-test("한 줄 요약은 카드가 있으면 건수를, 없으면 「맡긴 일」 만 쓴다", () => {
-  assert.equal(todoLabel(3), "맡긴 일 3건");
-  assert.equal(todoLabel(0), "맡긴 일");
+test("위 막대 한 줄은 확인 필요를 먼저, 없으면 진행 중을 센다", () => {
+  assert.equal(progressLine({ running: [], needing: [], loose: 0 }), null);
+  assert.deepEqual(progressLine({ running: [7], needing: [], loose: 0 }), {
+    text: "맡긴 일 1건 진행 중",
+    card: 7,
+  });
+  assert.deepEqual(progressLine({ running: [7, 8], needing: [], loose: 0 }), {
+    text: "맡긴 일 2건 진행 중",
+    card: null,
+  });
+  // 확인 필요가 있으면 진행 중은 글에 들지 않는다.
+  assert.deepEqual(progressLine({ running: [7], needing: [9], loose: 0 }), {
+    text: "확인할 일 1건",
+    card: 9,
+  });
+});
+
+test("카드에 딸리지 않은 기다리는 것은 확인 필요로 세고 옆 패널로 보낸다", () => {
+  assert.deepEqual(progressLine({ running: [], needing: [], loose: 1 }), {
+    text: "확인할 일 1건",
+    card: null,
+  });
+  assert.deepEqual(progressLine({ running: [], needing: [9], loose: 2 }), {
+    text: "확인할 일 3건",
+    card: null,
+  });
 });
