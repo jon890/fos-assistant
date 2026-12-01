@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 사람이 승인한 화면 묶음 조작(누르기와 글자 넣기)을 그 사용자의 탭 하나에서 한다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음
@@ -198,12 +199,16 @@ public class BrowserPageActs {
                     context = BrowserTabControl.isolatedContext(connection);
                     now = BrowserTabControl.readOn(connection, context, page.url(), readable);
                 }
-                Optional<Map<String, Object>> element = now.element(step.ref());
-                if (!unchanged(approvedRead, now, step.ref()) || element.isEmpty() || Boolean.TRUE.equals(element.get().get("human_only"))) {
+                // 대상은 이름 열쇠로 다시 찾는다. 앞 단계가 체크 칸을 눌러 다른 칸이 숨거나 나타나도 이름이 하나뿐인 대상은 찾는다
+                Optional<String> ref = approvedRead.locate(now, step.ref());
+                Optional<Map<String, Object>> element = ref.flatMap(now::element);
+                if (element.isEmpty() || Boolean.TRUE.equals(element.get().get("human_only"))) {
                     return new PageActResult(done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
                 }
-                if (!perform(connection, context, step, element.get())) {
-                    return new PageActResult(done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
+                Performed performed = perform(connection, context, ref.get(), step, element.get());
+                if (performed != Performed.OK) {
+                    return new PageActResult(performed == Performed.CLEARED ? PageActStatus.EDITOR_CLEARED
+                        : done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
                 }
                 done++;
             }
@@ -224,24 +229,58 @@ public class BrowserPageActs {
     }
 
 
-    /**
-     * 지금 화면이 승인 지문을 확인한 화면과 같은 문서이고 그 단계의 대상 요소가 그대로인가. 다른 영역의 글과 앞 단계가 다룬 요소가 바뀐 것은 보지
-     * 않는다.
-     */
-    private static boolean unchanged(PageRead approved, PageRead now, String ref) {
-        return now.status() == PageReadStatus.OK && now.document().equals(approved.document()) && now.identity(ref).equals(approved.identity(ref));
+    /** 단계 하나를 한 결과다. */
+    private enum Performed {
+        OK,
+        /** 식이 요소를 찾지 못했거나 승인 때와 다르다. */
+        CHANGED,
+        /** 문단을 나누는 사이 편집기 글이 비었다. 남은 조각을 넣지 않았다. */
+        CLEARED
     }
 
 
-    /** 요소 하나를 누르거나, 초점을 옮긴 뒤 글자를 넣는다. 식이 요소를 찾지 못했거나 승인 때와 다르면 거짓이다. */
-    private static boolean perform(CdpConnection connection, long context, PageStep step, Map<String, Object> element) {
-        String expression = PageReadScript.command(step.ref(), step.type() ? "focus" : "click", String.valueOf(element.get("kind")),
-            String.valueOf(element.get("label")));
-        boolean ok = BrowserTabControl.evaluate(connection, context, expression).path("result").path("value").path("ok").asBoolean(false);
-        if (ok && step.type()) {
+    /**
+     * 요소 하나를 누르거나, 고르거나, 초점을 옮긴 뒤 글자를 넣는다(profile-browser-sync 설계의 「두 번째 PR 문단 나눔과 고르기」). 편집기에 넣는
+     * 글의 {@code \n} 은 조각 사이에 문단 나눔({@code insertParagraph})으로 넣는다. 키 사건을 보내지 않아 Enter 로 보내는 편집기도 보내지 않는다.
+     * 여러 줄 칸은 글 그대로 한 번에 넣는다. 한 줄 칸의 {@code \n} 은 요청 때 거절했다.
+     */
+    private static Performed perform(CdpConnection connection, long context, String ref, PageStep step, Map<String, Object> element) {
+        String kind = String.valueOf(element.get("kind"));
+        String label = String.valueOf(element.get("label"));
+        String op = switch (step.action()) {
+            case CLICK -> "click";
+            case TYPE -> "focus";
+            case SELECT -> "select";
+        };
+        Map<String, Object> extra = step.action() == PageStep.Action.SELECT ? Map.of("option", step.option()) : Map.of();
+        if (!ok(BrowserTabControl.evaluate(connection, context, PageReadScript.command(ref, op, kind, label, extra)))) {
+            return Performed.CHANGED;
+        }
+        if (!step.typing()) {
+            return Performed.OK;
+        }
+        if (!"editor".equals(kind) || !step.text().contains("\n")) {
             // 초점이 간 칸에 사람이 친 것처럼 넣는다. 사이트의 입력 처리(React 같은 화면 틀)가 값을 알아챈다
             connection.send("Input.insertText", Map.of("text", step.text())).join();
+            return Performed.OK;
         }
-        return ok;
+        String[] pieces = step.text().split("\n", -1);
+        String after = "";
+        for (int i = 0; i < pieces.length; i++) {
+            if (!pieces[i].isEmpty()) {
+                connection.send("Input.insertText", Map.of("text", pieces[i])).join();
+                after = pieces[i];
+            }
+            if (i < pieces.length - 1
+                && !ok(BrowserTabControl.evaluate(connection, context, PageReadScript.command(ref, "paragraph", kind, label, Map.of("after", after))))) {
+                return Performed.CLEARED;
+            }
+        }
+        return Performed.OK;
+    }
+
+
+    private static boolean ok(JsonNode answer) {
+        return answer.path("result").path("value").path("ok").asBoolean(false);
     }
 }

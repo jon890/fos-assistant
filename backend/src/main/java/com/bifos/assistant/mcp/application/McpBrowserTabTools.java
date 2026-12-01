@@ -59,6 +59,8 @@ public class McpBrowserTabTools {
         + "browser_page_read 로 그 단추의 ref 를 얻어 browser_page_act 를 부른다.";
     /** 한 카드로 묶을 단계 수의 상한이다. */
     public static final int MAX_STEPS = 20;
+    /** 고를 선택지 이름의 글자 수 상한이다. 읽기 결과의 선택지 이름 상한과 같다. */
+    public static final int MAX_OPTION = 80;
     /** 한 단계에 넣을 글의 글자 수 상한이다. 글 초안 한 편이 들어가는 길이다. */
     public static final int MAX_TEXT = 5000;
     /**
@@ -189,9 +191,9 @@ public class McpBrowserTabTools {
         if (read == null) {
             return failure;
         }
-        Optional<Map<String, String>> invalid = McpBrowserActPlan.refusal(read, steps);
+        Optional<Map<String, Object>> invalid = McpBrowserActPlan.refusal(read, steps);
         if (invalid.isPresent()) {
-            return McpToolService.jsonFailure(invalid.get(), ToolFailureText.alternative(invalid.get().get("status"),
+            return McpToolService.jsonFailure(invalid.get(), ToolFailureText.alternative(String.valueOf(invalid.get().get("status")),
                 "browser_page_read 로 화면을 다시 읽고 사람만 할 일은 사용자에게 넘긴다"));
         }
         try {
@@ -392,17 +394,20 @@ public class McpBrowserTabTools {
                     "ref", Map.of("type", "string", "pattern", "^e[1-9][0-9]{0,3}$")),
                 List.of("tab_id", "ref")),
             definition(ACT,
-                "browser_page_read 의 tab_id 와 elements 의 ref 로, 그 화면에서 할 누르기(click)와 글자 넣기(type)를 차례대로 묶어 "
+                "browser_page_read 의 tab_id 와 elements 의 ref 로, 그 화면에서 할 누르기(click), 글자 넣기(type), 고르기 칸의 선택지 고르기(select, option 에 "
+                    + "options 의 이름 하나)를 차례대로 묶어 "
                     + "「브라우저 화면 조작」 승인 카드 한 장을 띄운다. 양식의 여러 칸을 한 카드로 채운다. 이 도구는 아무것도 하지 않는다. 사용자가 "
                     + "승인해야 그 순서대로만 하므로 했다고 말하지 않는다. 승인 때 화면이 바뀌었으면 하지 않는다. 비밀번호·인증 칸(human_only)에는 "
                     + "넣지 않는다. 결제·주문·게시·전송·제출·삭제 같은 human_only 단추는 마지막 단계로만 두면 그 앞에서 멈추고 사람에게 넘긴다. "
-                    + HUMAN_STEP + " 누르면 화면이 바뀌는 단추 뒤의 단계는 다음 카드로 나눈다.",
+                    + HUMAN_STEP + " 누르면 화면이 바뀌는 단추 뒤의 단계는 다음 카드로 나눈다. text 의 \\n 은 편집기와 여러 줄 칸에서 문단 나눔이 되고, "
+                    + "한 줄 입력 칸에는 넣지 않는다. 체크 칸과 스위치는 지금 checked 가 원하는 상태와 다를 때만 누른다.",
                 Map.of("tab_id", Map.of("type", "string", "minLength", 1, "maxLength", MAX_TAB_ID),
                     "steps", Map.of("type", "array", "minItems", 1, "maxItems", MAX_STEPS, "items", Map.of("type", "object",
                         "additionalProperties", false, "required", List.of("ref", "action"),
                         "properties", Map.of("ref", Map.of("type", "string", "pattern", "^e[1-9][0-9]{0,3}$"),
-                            "action", Map.of("type", "string", "enum", List.of("click", "type")),
-                            "text", Map.of("type", "string", "minLength", 1, "maxLength", MAX_TEXT))))),
+                            "action", Map.of("type", "string", "enum", List.of("click", "type", "select")),
+                            "text", Map.of("type", "string", "minLength", 1, "maxLength", MAX_TEXT),
+                            "option", Map.of("type", "string", "minLength", 1, "maxLength", MAX_OPTION))))),
                 List.of("tab_id", "steps")));
     }
 

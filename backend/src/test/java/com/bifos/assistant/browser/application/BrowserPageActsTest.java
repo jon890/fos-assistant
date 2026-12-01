@@ -377,6 +377,86 @@ class BrowserPageActsTest {
     }
 
 
+    @Test
+    @DisplayName("승인한 뒤 사람이 스위치를 바꿨으면 그 누르기를 하지 않는다")
+    void refusesChangedToggle() {
+        String on = "[{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"인맥에게 알리기\",\"toggle\":true,\"checked\":true}]";
+        List<PageStep> steps = List.of(PageStep.click("e1"));
+        String approved = screen(on, steps);
+
+        readValue = read(on.replace("true}", "false}"));
+        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        assertThat(commands()).isEmpty();
+        readValue = read(on);
+        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.DONE, 1));
+    }
+
+
+    @Test
+    @DisplayName("체크 칸을 누르자 다른 칸이 사라져 번호가 밀려도 이름이 하나뿐인 뒤 단계는 하고, 이름이 같은 요소가 여럿인 뒤 단계는 멈춘다")
+    void relocatesUniqueTargetsAfterLayoutChange() {
+        String before = """
+            [{"ref":"e1","kind":"input","label":"진행 중","toggle":true,"checked":false},
+            {"ref":"e2","kind":"select","label":"종료 연도","options":["2025"]},
+            {"ref":"e3","kind":"button","label":"담기"},
+            {"ref":"e4","kind":"button","label":"담기"},
+            {"ref":"e5","kind":"button","label":"저장"}]""";
+        String after = """
+            [{"ref":"e1","kind":"input","label":"진행 중","toggle":true,"checked":true},
+            {"ref":"e2","kind":"button","label":"담기"},
+            {"ref":"e3","kind":"button","label":"담기"},
+            {"ref":"e4","kind":"button","label":"저장"}]""";
+        readValue = read(before);
+        changeAfterFirstCommand(read(after));
+
+        assertThat(act(before, List.of(PageStep.click("e1"), PageStep.click("e5")), false)).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
+        assertThat(commands().get(1)).contains("\"ref\":\"e4\"", "\"label\":\"저장\"");
+
+        readValue = read(before);
+        changeAfterFirstCommand(read(after));
+        assertThat(act(before, List.of(PageStep.click("e1"), PageStep.click("e4")), false)).isEqualTo(new PageActResult(PageActStatus.STOPPED, 1));
+    }
+
+
+    @Test
+    @DisplayName("편집기의 줄바꿈은 조각 사이 문단 나눔으로 넣고 키 사건을 보내지 않으며, 고르기는 선택지 이름으로 고른다")
+    void insertsParagraphsAndSelects() {
+        String form = """
+            [{"ref":"e1","kind":"editor","label":"소개"},
+            {"ref":"e2","kind":"select","label":"시작 연도","options":["2024","2025"]}]""";
+        readValue = read(form);
+
+        PageActResult result = act(form, List.of(PageStep.type("e1", "첫 문단\n\n둘째 문단"), PageStep.select("e2", "2025")), false);
+
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
+        assertThat(cdp.sent("Input.insertText")).extracting(sent -> sent.params().get("text")).containsExactly("첫 문단", "둘째 문단");
+        assertThat(cdp.sent("Input.dispatchKeyEvent")).isEmpty();
+        assertThat(commands()).hasSize(4);
+        assertThat(commands().get(1)).contains("\"op\":\"paragraph\"", "\"after\":\"첫 문단\"");
+        assertThat(commands().get(2)).contains("\"op\":\"paragraph\"");
+        assertThat(commands().get(3)).contains("\"op\":\"select\"", "\"option\":\"2025\"");
+    }
+
+
+    @Test
+    @DisplayName("문단을 나누기 전에 편집기 글이 비었으면 남은 조각을 넣지 않고 멈춘다")
+    void stopsWhenEditorCleared() {
+        String form = "[{\"ref\":\"e1\",\"kind\":\"editor\",\"label\":\"메시지\"}]";
+        readValue = read(form);
+        cdp.onSend = () -> {
+            FakeCdp.Sent last = cdp.sent.getLast();
+            if ("Runtime.evaluate".equals(last.method())) {
+                String expression = String.valueOf(last.params().get("expression"));
+                cdp.responses.put("Runtime.evaluate", expression.contains("\"op\":\"paragraph\"")
+                    ? "{\"result\":{\"value\":{\"ok\":false,\"cleared\":true}}}" : expression.contains("\"op\":") ? OK : readValue);
+            }
+        };
+
+        assertThat(act(form, List.of(PageStep.type("e1", "안녕\n다음 줄")), false)).isEqualTo(new PageActResult(PageActStatus.EDITOR_CLEARED, 0));
+        assertThat(cdp.sent("Input.insertText")).extracting(sent -> sent.params().get("text")).containsExactly("안녕");
+    }
+
+
     private List<String> commands() {
         return cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression")))
             .filter(expression -> expression.contains("\"op\":")).toList();

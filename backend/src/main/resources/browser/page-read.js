@@ -8,6 +8,7 @@
 // 구매·결제 단추가 긴 메뉴 뒤에 있어도 에이전트가 그 단추 앞에서 멈추는 넘기기 카드를 띄울 수 있게 한다(「PR3 사람 몫 자동 멈춤」).
 // command 가 있으면 읽지 않고 그 요소 하나를 다룬다(「PR3 화면 묶음 조작」). 요소를 같은 차례로 다시 세어 ref 로 찾고, 종류와 이름이
 // 승인 때와 같고 사람만 할 요소가 아닐 때만 누르거나(click) 글자를 넣을 수 있게 초점을 옮긴다(focus). 글자는 서버가 CDP 로 넣는다.
+// 고르기 칸에서 이름으로 선택지를 고르고(select), 편집기에 문단 나눔을 넣는다(paragraph).
 // 쓰기가 아닌 누르기(free_click)는 요소의 성질로만 정한다(docs/features/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인
 // 없는 동작」). 다른 문서로 가는 http(s) 링크와 펼치기 단추(aria-expanded), summary 만이다. 사이트 이름으로 나누지 않는다.
 ((command) => {
@@ -183,10 +184,28 @@
     const el = nodes[index];
     if (!row || row.kind !== command.kind || row.label !== command.label || row.human_only || row.disabled
       || (command.free && !row.free_click)
-      || (command.op === "focus" && (row.readonly || (row.kind === "editor" && !el.isContentEditable)))) {
+      || (command.op === "focus" && (row.readonly || (row.kind === "editor" && !el.isContentEditable)))
+      || (command.op === "paragraph" && row.kind !== "editor")) {
       return { ok: false, url: location.href };
     }
+    if (command.op === "paragraph") {
+      // 편집기에 문단 나눔 하나를 넣는다. 키 사건 없이 beforeinput, input(insertParagraph)만 가므로 Enter 로 보내는 편집기도 보내지 않는다.
+      // 앞 조각이 편집기에 남아 있지 않으면(보내기로 다룬 편집기가 글을 비웠다) 나누지 않는다
+      const kept = el.isContentEditable && el.contains(document.activeElement)
+        && (!command.after || (el.innerText || "").includes(command.after));
+      if (!kept) return { ok: false, cleared: true, url: location.href };
+      return { ok: document.execCommand("insertParagraph"), url: location.href };
+    }
     el.scrollIntoView({ block: "center", inline: "nearest" });
+    if (command.op === "select") {
+      // 이름이 같은 선택지가 하나일 때만 고른다. 격리된 실행 공간에서 값을 넣으므로 화면 틀이 감싼 값 추적이 바뀐 값을 알아챈다
+      const matched = row.kind === "select" ? Array.from(el.options).filter((option) => clip(option.label || option.text) === command.option) : [];
+      if (matched.length !== 1) return { ok: false, url: location.href };
+      el.value = matched[0].value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      return { ok: el.value === matched[0].value, url: location.href };
+    }
     if (command.op === "click") {
       el.click();
       return { ok: true, url: location.href };

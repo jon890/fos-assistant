@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application.dto;
 
 import com.bifos.assistant.shared.util.Sha256;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,18 +59,49 @@ public record PageRead(
 
 
     /**
-     * 그 번호 요소가 승인 때와 같은지 볼 값이다. 번호, 종류, 이름, 사람만 할 판정이고, 없으면 번호만이다. 꺼짐, 입력 종류, 입력값은 넣지 않아 글자를
-     * 넣거나 그 때문에 단추가 켜져도 같다. 종류와 이름이 같은 요소가 화면에 여럿이면 앞 영역의 요소 수가 바뀔 때 이웃 요소가 그 번호로 밀려 와도
-     * 구분되지 않으므로, 화면의 모든 요소의 같은 값을 더한다. 그 요소는 화면의 요소 목록이 그대로일 때만 같다.
+     * 그 번호 요소가 승인 때와 같은지 볼 값이다. 번호, 종류, 이름, 사람만 할 판정, 켜고 끄는 요소면 켜짐 상태이고, 없으면 번호만이다. 꺼짐, 입력
+     * 종류, 입력값은 넣지 않아 글자를 넣거나 그 때문에 단추가 켜져도 같다. 켜짐 상태를 넣어 승인한 뒤 사람이 스위치를 바꿨으면 다르다(profile-browser-sync
+     * 설계 DECISION14). 종류와 이름이 같은 요소가 화면에 여럿이면 앞 영역의 요소 수가 바뀔 때 이웃 요소가 그 번호로 밀려 와도 구분되지 않으므로,
+     * 화면의 모든 요소의 같은 값을 더한다. 그 목록에는 켜짐 상태를 넣지 않아 앞 단계가 누른 체크 칸 하나로 멈추지 않는다.
      */
     public List<Object> identity(String ref) {
         Optional<Map<String, Object>> target = element(ref);
         if (target.isEmpty()) {
             return List.of(ref);
         }
-        List<Object> row = row(target.get());
+        List<Object> row = new ArrayList<>(row(target.get()));
+        row.add(state(target.get()));
         long same = elements.stream().filter(each -> sameName(each, target.get())).count();
         return same > 1 ? List.of(row, elements.stream().map(PageRead::row).toList()) : row;
+    }
+
+
+    /**
+     * 승인 때 화면({@code this})의 그 번호 대상을 지금 화면({@code now})에서 다시 찾는다(profile-browser-sync 설계 DECISION23). 다른 문서면 찾지
+     * 않는다. 승인 때 이름이 하나뿐이던 대상은 지금도 종류와 이름이 같은 요소가 정확히 하나이고 사람 몫 판정과 켜짐 상태가 같을 때 그 요소의 번호다.
+     * 앞 단계 때문에 다른 요소가 생기거나 사라져 번호가 밀려도 찾는다. 이름이 같은 요소가 여럿이던 대상은 지금처럼 {@link #identity} 가 같을 때만
+     * 그 번호다.
+     */
+    public Optional<String> locate(PageRead now, String ref) {
+        Optional<Map<String, Object>> target = element(ref);
+        if (target.isEmpty() || now.status() != PageReadStatus.OK || !now.document().equals(document)) {
+            return Optional.empty();
+        }
+        if (elements.stream().filter(each -> sameName(each, target.get())).count() > 1) {
+            return now.identity(ref).equals(identity(ref)) ? Optional.of(ref) : Optional.empty();
+        }
+        List<Map<String, Object>> found = now.elements().stream().filter(each -> sameName(each, target.get())).toList();
+        if (found.size() != 1 || found.get(0).containsKey("human_only") != target.get().containsKey("human_only")
+            || !state(found.get(0)).equals(state(target.get()))) {
+            return Optional.empty();
+        }
+        return Optional.of(String.valueOf(found.get(0).get("ref")));
+    }
+
+
+    /** 켜고 끄는 요소의 켜짐 상태다. 모르면 {@code unknown}, 켜고 끄는 요소가 아니면 빈 글이다. */
+    private static Object state(Map<String, Object> element) {
+        return Boolean.TRUE.equals(element.get("toggle")) ? element.getOrDefault("checked", "unknown") : "";
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
@@ -8,9 +9,12 @@ import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.util.Sha256;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -34,18 +38,20 @@ class BrowserTabRequester implements BrowserTabRequests {
         List<Map<String, Object>> plan = request.steps().stream().map(row -> {
             Map<String, Object> step = new LinkedHashMap<>();
             step.put("ref", row.step().ref());
-            step.put("type", row.step().type());
-            step.put("text", row.step().text());
+            step.put("action", row.step().action().name().toLowerCase(Locale.ROOT));
+            if (row.step().typing()) {
+                step.put("text", row.step().text());
+            }
+            if (row.step().action() == PageStep.Action.SELECT) {
+                step.put("option", row.step().option());
+            }
             return step;
         }).toList();
         Map<String, String> args = new LinkedHashMap<>();
         args.put("page", clean(request.title(), "(제목 없음)") + " · " + request.site());
         List<String> lines = new ArrayList<>();
         for (BrowserActRequest.Step row : request.steps()) {
-            String label = clean(row.label(), row.step().type() ? "(이름 없는 칸)" : "(이름 없는 단추)");
-            lines.add((lines.size() + 1) + ". " + (row.step().type()
-                ? "「" + label + "」 에 「" + shown(row.step().text()) + "」 넣기"
-                : "「" + label + "」 누르기"));
+            lines.add((lines.size() + 1) + ". " + line(row));
         }
         if (!lines.isEmpty()) {
             args.put("steps", String.join("\n", lines));
@@ -76,9 +82,21 @@ class BrowserTabRequester implements BrowserTabRequests {
     }
 
 
-    /** 카드 줄에 보일 넣을 글이다. 글 안의 줄바꿈이 단계 번호 줄처럼 보이지 않게 줄마다 「⏎ 」 를 붙인다. */
-    private static String shown(String text) {
-        return text.replaceAll("\\r\\n|\\r|\\n", "\n   ⏎ ");
+    /**
+     * 카드의 단계 한 줄이다. 켜고 끄는 요소의 누르기는 켜짐 상태로 「끄기」, 「켜기」 로 쓰고 모르면 「누르기」 다. 여러 줄 글은 첫 줄 「「이름」 에 넣기」
+     * 아래에 글을 두 칸 들여 써 다음 단계 줄과 섞여 보이지 않게 한다(profile-browser-sync 설계의 「두 번째 PR 문단 나눔과 고르기」).
+     */
+    private static String line(BrowserActRequest.Step row) {
+        PageStep step = row.step();
+        String label = clean(row.label(), step.action() == PageStep.Action.CLICK ? "(이름 없는 단추)" : "(이름 없는 칸)");
+        return switch (step.action()) {
+            case CLICK -> "「" + label + "」 " + (row.checked() == null ? "누르기" : row.checked() ? "끄기" : "켜기");
+            case SELECT -> "「" + label + "」 에서 「" + clean(step.option(), "(이름 없는 선택지)") + "」 고르기";
+            case TYPE -> step.text().matches("(?s).*[\\r\\n].*")
+                ? "「" + label + "」 에 넣기\n" + Arrays.stream(step.text().split("\\r\\n|\\r|\\n", -1)).map(each -> "  " + each)
+                    .collect(Collectors.joining("\n"))
+                : "「" + label + "」 에 「" + step.text() + "」 넣기";
+        };
     }
 
 

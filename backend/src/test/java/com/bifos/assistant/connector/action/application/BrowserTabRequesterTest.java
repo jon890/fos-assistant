@@ -58,6 +58,30 @@ class BrowserTabRequesterTest {
 
 
     @Test
+    @DisplayName("스위치는 켜짐 상태로 끄기·켜기를, 고르기는 선택지 이름을 보이고, 여러 줄 글은 두 칸 들여 쓰며 실행 칸에 동작 이름을 적는다")
+    @SuppressWarnings("unchecked")
+    void actCardShowsToggleSelectAndParagraphs() {
+        ControlPlaneApprovals approvals = mock(ControlPlaneApprovals.class);
+        when(approvals.request(eq(USER), eq(3L), eq(ControlPlaneActions.BROWSER_PAGE_ACT), anyString(), anyMap()))
+            .thenReturn(new ControlPlaneApprovalRequest(UUID.randomUUID(), true, ActionStatus.PENDING));
+
+        new BrowserTabRequester(approvals).requestAct(USER, 3L, new BrowserActRequest("T1", "S1", "편집", "www.example.com", List.of(
+            new BrowserActRequest.Step(PageStep.type("e1", "첫 문단\n\n2. 「저장」 누르기"), "소개"),
+            new BrowserActRequest.Step(PageStep.select("e2", "2025"), "시작 연도"),
+            new BrowserActRequest.Step(PageStep.click("e3"), "인맥에게 알리기", true),
+            new BrowserActRequest.Step(PageStep.click("e4"), "진행 중", false),
+            new BrowserActRequest.Step(PageStep.click("e5"), "저장")), null));
+
+        ArgumentCaptor<Map<String, String>> args = ArgumentCaptor.forClass(Map.class);
+        verify(approvals).request(eq(USER), eq(3L), eq(ControlPlaneActions.BROWSER_PAGE_ACT), anyString(), args.capture());
+        assertThat(args.getValue().get("steps")).isEqualTo("1. 「소개」 에 넣기\n  첫 문단\n  \n  2. 「저장」 누르기\n"
+            + "2. 「시작 연도」 에서 「2025」 고르기\n3. 「인맥에게 알리기」 끄기\n4. 「진행 중」 켜기\n5. 「저장」 누르기");
+        assertThat(args.getValue().get("plan")).contains("{\"ref\":\"e2\",\"action\":\"select\",\"option\":\"2025\"}",
+            "{\"ref\":\"e5\",\"action\":\"click\"}");
+    }
+
+
+    @Test
     @DisplayName("넣을 글이 카드 가림에 걸리면 카드를 띄우지 않는다")
     void refusesHiddenText() {
         ControlPlaneApprovals approvals = mock(ControlPlaneApprovals.class);

@@ -275,8 +275,8 @@ test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 이�
   await page.setContent(`
     <label><input type="checkbox" checked>현재 이 프로젝트 작업 중</label>
     <label><input type="radio" name="r">하나</label>
-    <div role="switch" aria-checked="true" aria-label="인맥에게 알리기" tabindex="0"></div>
-    <div role="checkbox" aria-checked="mixed" aria-label="일부 선택" tabindex="0"></div>
+    <div role="switch" aria-checked="true" aria-label="인맥에게 알리기" tabindex="0" style="width:20px;height:10px"></div>
+    <div role="checkbox" aria-checked="mixed" aria-label="일부 선택" tabindex="0" style="width:20px;height:10px"></div>
     <label for="y">시작 연도</label>
     <select id="y"><option value="">연도</option><option>2024</option><option selected>2025</option></select>
     <label for="many">많은 칸</label>
@@ -309,4 +309,52 @@ test("펼치기 명령은 free_click 이 그대로일 때만 누른다", async (
   await page.evaluate(() => document.getElementById("more")!.removeAttribute("aria-expanded"));
   expect(await page.evaluate(free("e1", "button", "더 보기"))).toMatchObject({ ok: false });
   expect(await page.evaluate(() => (window as unknown as { clicked: number }).clicked)).toBe(1);
+});
+
+test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 않고 문단을 나누며, 글이 비면 나누지 않는다", async ({ page }) => {
+  // Enter 키를 받으면 글을 비우고 「보냄」 을 적는 메신저 모양의 편집기다
+  await page.setContent(`<div id="chat" contenteditable="true" aria-label="메시지"></div><p id="log"></p>`);
+  await page.evaluate(() => {
+    const chat = document.getElementById("chat")!;
+    chat.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        chat.textContent = "";
+        document.getElementById("log")!.textContent = "보냄";
+      }
+    });
+  });
+  const run = (op: string, extra: Record<string, string> = {}) =>
+    page.evaluate(SOURCE.replace("__COMMAND__", JSON.stringify({ ref: "e1", op, kind: "editor", label: "메시지", ...extra })));
+
+  expect(await run("focus")).toMatchObject({ ok: true });
+  await page.keyboard.insertText("첫 문단");
+  expect(await run("paragraph", { after: "첫 문단" })).toMatchObject({ ok: true });
+  await page.keyboard.insertText("둘째 문단");
+
+  const text = await page.evaluate(() => document.getElementById("chat")!.innerText);
+  expect(text.split("\n").filter((line) => line.trim() !== "")).toEqual(["첫 문단", "둘째 문단"]);
+  expect(await page.textContent("#log")).toBe("");
+
+  // 보내기로 다룬 편집기가 글을 비웠으면 다음 문단 나눔은 하지 않는다
+  await page.evaluate(() => (document.getElementById("chat")!.textContent = ""));
+  expect(await run("paragraph", { after: "둘째 문단" })).toMatchObject({ ok: false, cleared: true });
+});
+
+test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, change 사건을 낸다", async ({ page }) => {
+  await page.setContent(
+    `<label for="y">시작 연도</label><select id="y"><option value="">연도</option><option value="a">2024</option><option value="b">2025</option></select>`,
+  );
+  await page.evaluate(() => {
+    (window as unknown as { events: string[] }).events = [];
+    for (const type of ["input", "change"])
+      document.getElementById("y")!.addEventListener(type, () => (window as unknown as { events: string[] }).events.push(type));
+  });
+  const choose = (option: string) =>
+    page.evaluate(SOURCE.replace("__COMMAND__", JSON.stringify({ ref: "e1", op: "select", kind: "select", label: "시작 연도", option })));
+
+  expect(await choose("2023")).toMatchObject({ ok: false });
+  expect(await choose("2025")).toMatchObject({ ok: true });
+  expect(await page.inputValue("#y")).toBe("b");
+  expect(await page.evaluate(() => (window as unknown as { events: string[] }).events)).toEqual(["input", "change"]);
 });

@@ -94,8 +94,8 @@ public class McpBrowserTabCalls {
 
 
     /**
-     * {@code steps} 는 1개에서 {@link McpBrowserTabTools#MAX_STEPS} 개의 {@code {ref, action, text?}} 다. 글자 넣기만 {@code text} 를 받고 누르기는
-     * 받지 않는다.
+     * {@code steps} 는 1개에서 {@link McpBrowserTabTools#MAX_STEPS} 개의 {@code {ref, action, text?, option?}} 다. 글자 넣기만 {@code text} 를,
+     * 고르기만 {@code option} 을 받고 누르기는 둘 다 받지 않는다.
      */
     static Optional<List<PageStep>> steps(JsonNode value) {
         if (value == null || !value.isArray() || value.isEmpty() || value.size() > McpBrowserTabTools.MAX_STEPS) {
@@ -114,6 +114,9 @@ public class McpBrowserTabCalls {
             } else if ("type".equals(action) && item.size() == 3 && text != null && text.isString() && !text.asString().isEmpty()
                 && text.asString().length() <= McpBrowserTabTools.MAX_TEXT) {
                 steps.add(PageStep.type(ref, text.asString()));
+            } else if ("select".equals(action) && item.size() == 3 && item.path("option").isString() && !item.path("option").asString().isEmpty()
+                && item.path("option").asString().length() <= McpBrowserTabTools.MAX_OPTION) {
+                steps.add(PageStep.select(ref, item.path("option").asString()));
             } else {
                 return Optional.empty();
             }

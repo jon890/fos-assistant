@@ -19,7 +19,15 @@ public record BrowserActRequest(String tabId, String screen, String title, Strin
     }
 
 
-    /** 단계 하나와 그 요소의 이름이다. */
-    public record Step(PageStep step, String label) {
+    /**
+     * 단계 하나와 그 요소의 이름이다.
+     *
+     * @param checked 대상이 켜고 끄는 요소일 때 그 켜짐 상태. 켜고 끄는 요소가 아니거나 모르면 {@code null} 이다
+     */
+    public record Step(PageStep step, String label, Boolean checked) {
+
+        public Step(PageStep step, String label) {
+            this(step, label, null);
+        }
     }
 }
