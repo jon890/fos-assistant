@@ -14,7 +14,7 @@
 
 **근거 문서**: `docs/features/profile-browser-sync/design.md` 의 「두 번째 PR 승인한 카드로 이어 가기」, DECISION15 부터 DECISION18, `backend/docs/adr/ADR-20261201-browser-approval-wake.md`
 
-- 이 phase 를 시작하기 전에 `node scripts/pr/pr-size.mjs` 로 운영 코드 줄 수를 잰다. 상한의 80% 를 넘으면 이 phase 를 `deferred` 로 옮기고 PR 본문 「남은 범위」 에 적는다.
+- 이 phase 를 시작하기 전에 `node scripts/pr/pr-size.mjs origin/main HEAD` 로 운영 코드 줄 수를 잰다. 이 phase 의 추정(약 350줄)을 더해 상한의 80% 를 넘으면 미룬다. 미룰 때는 index.json 의 `requirements` 와 phase 05 에서 REQ26 을 빼고 `deferred` 에 이 phase 를 올린다. verification-plan 의 REQ26 행과 배포 뒤 행의 「자동 turn 이 이어진다」 를 지운다. PR 본문 「남은 범위」 에 적는다.
 
 ## 작업 항목
 
@@ -24,15 +24,15 @@
 
 ### 2. 오류 코드
 
-`ControlPlaneActionOutcome.errorCode`, `BrowserPageActRunner` 가 코드 표대로 채우고 `ControlPlaneApprovals.record` 가 적는다.
+`ControlPlaneActionOutcome.errorCode`, `BrowserPageActRunner` 와 `BrowserTabRunners`(`refused` 는 `switched_off`, `held` 는 `human_held`)가 코드 표대로 채우고 `ControlPlaneApprovals.record` 가 적는다.
 
 ### 3. 전달 목록
 
-`ConnectorActionDetails` 가 트리(`SessionOwnerResolver.unattendedTree`)와 깨우기 설정을 함께 본 판정으로 `undeliveredResults`, `resultsFor` 에 더하고 `undeliveredClosures` 에서 뺀다. `ConnectorActionResultSource` 의 모델 입력, `ConnectorActionListener` 의 깨우기.
+`ConnectorActionDetails` 가 트리(`SessionOwnerResolver.unattendedTree`)와 깨우기 설정을 함께 본 판정으로 `undeliveredResults`, `resultsFor` 에 더하고 `undeliveredClosures` 에서 뺀다. `ConnectorActionResultSource` 의 모델 입력(요청한 실행의 에이전트가 대화의 에이전트와 다르면 「요청한 에이전트」 줄과 이어 맡기라는 줄, DECISION18), `ConnectorActionListener` 의 깨우기.
 
 ### 4. 연속 상한
 
-`ControlPlaneApprovals.begin` 에서 `ConversationWriter.resetAutoTurns`.
+`ControlPlaneApprovals.begin` 에서, 이어 가는 도구이고 트리가 사람이 없는 실행이 아닐 때만 `ConversationWriter.resetAutoTurns`.
 
 ### 5. 테스트
 
@@ -55,5 +55,6 @@ cd backend && ./gradlew test --tests 'com.bifos.assistant.connector.*' --tests '
 | `backend/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionResultSource.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionListener.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserPageActRunner.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRunners.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/connector/action/application/BrowserPageActRunnerTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/chat/BrowserApprovalWakeTest.java` | 신규 |

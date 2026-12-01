@@ -24,7 +24,7 @@
 
 `key(ref)`(종류, 이름, 같은 이름 가운데 몇 번째), `find(key)`, `identity` 와 `screen` 에 `toggle` 대상의 `checked` 를 넣는다. 화면 전체 목록에는 넣지 않는다.
 
-### 3. `McpBrowserActPlan`, `McpBrowserTabTools.act`, `McpBrowserTabCalls`
+### 3. `McpBrowserActPlan`, `McpBrowserTabTools`(정의의 `action` enum 에 `select`, `option` 칸), `McpBrowserTabCalls`
 
 `select` 검사(`select`, 꺼지지 않음, 이름이 정확히 하나. 아니면 `invalid_step` 과 `options`), 한 줄 칸의 `\n` 거절.
 
@@ -42,7 +42,7 @@
 
 ### 7. 테스트
 
-`McpBrowserActPlanTest` 에 `select` 받기·거절과 한 줄 칸 `\n` 거절, `BrowserPageActsTest` 에 이름 열쇠로 다시 찾기·켜짐 상태가 바뀐 스위치·`editor_cleared`, `BrowserTabRequesterTest` 에 카드 줄 문구, 브라우저 테스트에 Enter 로 보내는 가짜 편집기 사례를 더한다.
+`McpBrowserActPlanTest` 에 `select` 받기·거절과 한 줄 칸 `\n` 거절, `BrowserPageActsTest` 에 이름 열쇠로 다시 찾기, 이름이 같은 요소가 여럿인 뒤 단계의 `STOPPED`, 켜짐 상태가 바뀐 스위치, `editor_cleared`, `BrowserPageActRunnerTest` 에 옛 실행 칸(`type: true`) 읽기, `BrowserTabRequesterTest` 에 카드 줄 문구, 브라우저 테스트에 Enter 로 보내는 가짜 편집기 사례를 더한다.
 
 ## 검증
 
@@ -61,6 +61,7 @@ cd web && pnpm exec playwright test test/browser/page-read-script.spec.ts
 | `backend/src/main/java/com/bifos/assistant/browser/application/PageReadScript.java` | 수정 |
 | `backend/src/main/resources/browser/page-read.js` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRequester.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserPageActRunner.java` | 수정 |
