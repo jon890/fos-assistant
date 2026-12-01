@@ -9,6 +9,8 @@ covers: `backend/src/main/java/com/bifos/assistant/browser/application/port/Brow
 
 바뀔 예정: 승인한 주문서 채우기가 로그인 화면에서 멈추면, 그 사이트의 로그인을 저장해 두었으면 저장한 값으로 다시 로그인하고 같은 승인으로 남은 단계를 잇는다. 금액 재확인과 결제 단추는 그대로 사람 몫이다. 저장하지 않았거나 다시 로그인이 실패하면 지금처럼 사람 기다림이 된다([로그인 정보 보관과 대화 안 로그인 스펙](in-chat-login/spec.md) REQ5, DECISION44, 사용자 2026-11-30. 구조는 [설계](in-chat-login/design.md) 의 「PR3 승인한 주문서 채우기」). 아직 구현하지 않았다.
 
+바뀔 예정: 함께 보기의 입구는 입력창 위 「에이전트 화면 보기」 대신 답 안의 브라우저 카드다. 플러그인 도구에도 같다. 보기 전용과 「직접 할게요」, 「돌려주기」 는 그대로다([대화로 하는 서비스 연결 스펙](chat-service-connection/spec.md) REQ9, DECISION27, DECISION38, 사용자 2026-12-01). 아직 구현하지 않았다.
+
 ## 사람을 기다리는 동안 브라우저 유지
 
 브라우저 자동 중지가 끄기 전에 그 사용자가 사람을 기다리는지 묻는다. 기다리면 유휴 기준을 `assistant.browser.idle-timeout` 대신 `assistant.browser.wait-hold-timeout`(기본 30분)으로 본다.
