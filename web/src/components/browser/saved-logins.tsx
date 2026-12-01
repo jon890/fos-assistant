@@ -59,6 +59,8 @@ export function SavedLogins() {
 
   /** 스위치와 지우기는 바뀐 목록을 돌려준다. */
   async function change(site: string, request: () => Promise<Response>) {
+    // 응답이 목록 전체를 바꾸므로 한 번에 하나만 보낸다. 늦게 온 응답이 다른 사이트의 바뀐 값을 되돌리지 않게 한다
+    if (pending !== null) return;
     setPending(site);
     setError(null);
     try {
@@ -177,6 +179,7 @@ function SavedLoginItems({
               siteName={item.siteName}
               enabled={item.enabled}
               busy={pending === item.site}
+              locked={pending !== null}
               onToggle={onToggle}
             />
             <RecentHistory history={item.history} />
@@ -221,6 +224,7 @@ function DeletedSavedLogins({
               siteName={item.siteName}
               enabled={item.enabled}
               busy={pending === item.site}
+              locked={pending !== null}
               onToggle={onToggle}
             />
             <RecentHistory history={item.history} />
@@ -236,12 +240,14 @@ function EnabledSwitch({
   siteName,
   enabled,
   busy,
+  locked,
   onToggle,
 }: {
   site: string;
   siteName: string;
   enabled: boolean;
   busy: boolean;
+  locked: boolean;
   onToggle(site: string, enabled: boolean): void;
 }) {
   const id = `saved-login-enabled-${site}`;
@@ -252,6 +258,7 @@ function EnabledSwitch({
         id={id}
         aria-label={`${siteName} 저장과 자동 다시 로그인`}
         checked={enabled}
+        disabled={locked}
         loading={busy}
         onCheckedChange={(next) => onToggle(site, next)}
       />
