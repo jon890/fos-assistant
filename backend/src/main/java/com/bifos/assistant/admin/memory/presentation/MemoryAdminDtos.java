@@ -31,7 +31,7 @@ public final class MemoryAdminDtos {
         @NotNull @Size(max = 64) List<@Valid @NotNull AgentMemoryGrantBody> collections) {
     }
 
-    /** 관리자가 보는 에이전트의 Memory collection 설정이다. 칸의 뜻은 {@code docs/features/memory.md} 가 갖는다. */
+    /** 관리자가 보는 에이전트의 Memory collection 설정이다. 칸의 뜻은 {@code docs/features/memory/memory/README.md} 가 갖는다. */
     public record AgentMemorySettingView(
         String countedFor,
         String ownerName,

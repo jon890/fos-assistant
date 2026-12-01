@@ -10,7 +10,7 @@ import {
   type PushScreenInput,
 } from "../../src/lib/push-device.ts";
 
-// 「알림」 화면의 기기 이름과 상태 판정을 본다(docs/features/attention/spec.md 의 REQ1-REQ3).
+// 「알림」 화면의 기기 이름과 상태 판정을 본다(docs/features/proactive/attention/spec.md 의 REQ1-REQ3).
 
 const UA = {
   iphone16:

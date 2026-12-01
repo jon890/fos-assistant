@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 화면 넘기기의 경로다. profile 의 hook 이 알리는 내부 경로와, 화면이 대화의 카드를 읽고 카드의 단추로 닫는 경로다.
  *
- * <p>닫기의 답은 {@code docs/features/mobile-default-chat/design.md} 의 「단추 닫기 API」 가 갖는다.
+ * <p>닫기의 답은 {@code docs/features/chat/mobile-default-chat/design.md} 의 「단추 닫기 API」 가 갖는다.
  *
  * <p>계약은 {@code docs/adr/ADR-20261111-connector-handoff.md} 의 「결정」 이 갖는다. 내부 경로의 인증은
  * {@code /internal/hermes/connector-policy} 와 같은 profile 토큰이다.
@@ -84,7 +84,7 @@ public class ConnectorHandoffController {
 
     /**
      * 맡긴 일 카드 하나를 그만둔다. 주소의 둘째 번호는 카드의 기준 실행 번호다. 주인의 대화가 아니거나 그 대화의 카드가 아니면 없는 대화와 같은 응답이다. 답은
-     * {@code docs/features/single-chat-ui/design.md} 의 「그만두기(PR4)」 가 갖는다.
+     * {@code docs/features/chat/single-chat-ui/design.md} 의 「그만두기(PR4)」 가 갖는다.
      */
     @PostMapping("/api/v1/chat/conversations/{conversationId}/tasks/{taskId}/stop")
     public TaskStopView stop(@PathVariable UUID conversationId, @PathVariable Long taskId) {

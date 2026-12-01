@@ -6,7 +6,7 @@
   `memory_remember` 가 남기는 항목의 `retrieval` 은 그대로 `SEARCH` 다. 그 가운데 짧은 항목은 본문까지 실린다.
   [ADR-015](../../backend/docs/adr/ADR-015-memory-는-층을-나눠-싣는다.md) 의 「`SEARCH` 는 제목만 싣는다」 에 예외를 둔다. 층을 나눠 싣고 나머지는 도구로 읽는다는 결정은 그대로다.
   [ADR-071](../../backend/docs/adr/ADR-071-여러-출처의-문맥은-항목마다-출처와-권한과-신선도를-지닌-묶음으로-조립한다.md) 의 `source` 목록에 `MEMORY_FACTS` 와 `MEMORY_READ` 를 더한다.
-- 2026-11-20 갱신: 개인 사실 구역은 「요약 구역」 이 됐다. 대상은 본문 200자 이하 항목이 아니라 요약 줄(`memory.summary`)이 있는 개인 항목이고, 본문 대신 요약을 넣는다. 예산 2,000자와 전체 상한 8,000자는 그룹 설정(`group_setting` 의 `MEMORY_CONTEXT`, 기본 4,000자와 10,000자)으로 옮겨 관리자가 바꾼다. 요약 구역에 든 항목도 질문 관련 구역의 후보다. 「LLM 이 기억을 한 장으로 요약한 프로필」 의 기각은 그대로다. 요약은 기억마다 한 줄이고 고친 이력에 남는다. 스펙은 [기억 요약과 상세 두 층](../features/memory/spec.md), 지금 규칙은 [`docs/features/memory.md`](../features/memory.md) 의 「요약 구역」 이 갖는다.
+- 2026-11-20 갱신: 개인 사실 구역은 「요약 구역」 이 됐다. 대상은 본문 200자 이하 항목이 아니라 요약 줄(`memory.summary`)이 있는 개인 항목이고, 본문 대신 요약을 넣는다. 예산 2,000자와 전체 상한 8,000자는 그룹 설정(`group_setting` 의 `MEMORY_CONTEXT`, 기본 4,000자와 10,000자)으로 옮겨 관리자가 바꾼다. 요약 구역에 든 항목도 질문 관련 구역의 후보다. 「LLM 이 기억을 한 장으로 요약한 프로필」 의 기각은 그대로다. 요약은 기억마다 한 줄이고 고친 이력에 남는다. 스펙은 [기억 요약과 상세 두 층](../features/memory/memory/spec.md), 지금 규칙은 [`docs/features/memory/memory/README.md`](../features/memory/memory/README.md) 의 「요약 구역」 이 갖는다.
 - 「감당할 것」 의 「같은 사실의 옛 값과 새 값이 함께 실릴 수 있다」 는 [ADR-20261015 / memory-link](ADR-20261015-memory-link.md) 의 「대체함」 링크가 풀었다. 그 링크는 지금 `memory.superseded_by_memory_id` 컬럼 하나로 줄었다.
 
 ### 결정
@@ -32,7 +32,7 @@
 **답마다 그 실행이 `memory_read` 로 본문을 읽은 기억을 사용자에게 보인다.** 저장된 답의 작업 과정을 펼치면 끝에 「참고한 기억」 절이 있다.
 처음에는 답 아래 접힌 줄 「참고한 기억 N개」 였으나, 사용자가 확인할 내용이 아니라 거추장스럽다는 2026-10-17 사용자 결정으로 작업 과정 안으로 옮겼다.
 재료는 그 실행의 `execution_context_source` 가운데 `memory_read` 가 본문을 돌려주고 남긴 `MEMORY_READ` 줄이고, 그 실행의 에이전트가 지금도 읽을 수 있는 항목만 넣는다. 제목과 권한은 읽을 때 지금 값으로 다시 판정한다.
-조립이 본문을 넣은 항목(항상 층, 개인 사실 구역)도 처음에는 넣었으나, 요약 구역에 모든 기억의 요약이 들어간 뒤로 답마다 같은 목록이 길게 나열되어 2026-11-21 사용자 결정으로 뺐다([`docs/features/memory/spec.md`](../features/memory/spec.md) DECISION31). 조립 층 줄은 실행 기록에 그대로 남아 기억 평가와 운영 지표가 읽는다.
+조립이 본문을 넣은 항목(항상 층, 개인 사실 구역)도 처음에는 넣었으나, 요약 구역에 모든 기억의 요약이 들어간 뒤로 답마다 같은 목록이 길게 나열되어 2026-11-21 사용자 결정으로 뺐다([`docs/features/memory/memory/spec.md`](../features/memory/memory/spec.md) DECISION31). 조립 층 줄은 실행 기록에 그대로 남아 기억 평가와 운영 지표가 읽는다.
 기억을 읽지 않은 답과 도구 호출이 없는 답에는 기억 제목을 그리지 않는다.
 2026-12-01 사용자 결정으로 따로 모은 절을 없애고, 기억마다 그 기억을 읽은 작업 과정의 「기억을 떠올렸어요」 줄 아래에 제목과 단추를 둔다. 읽은 근거를 그 줄에서 바로 확인하게 하려는 것이다. 줄과 기억은 `MEMORY_READ` 줄에 함께 남긴 도구 호출 id 로 연결한다.
 문구를 「쓴」 이 아니라 「참고한」 으로 둔다. 실렸어도 답에 쓰지 않은 항목이 섞이기 때문이다.
@@ -41,7 +41,7 @@
 
 2026-10-08 사용자는 「자동으로 나를 기억하고 다음 대화에서 알고 있어 대화를 이어 가기 편해야 한다」 고 요구했다(#310).
 [ADR-20261007 / memory-remember](ADR-20261007-memory-remember.md) 로 대화에서 바로 저장하는 길은 열렸지만, 남긴 항목은 `SEARCH` 라 다음 대화에 **제목만** 들어갔다.
-「딸 이름」 이라는 제목만 보고는 이름을 모른다. 모델이 `memory_read` 를 부르면 알지만, 부르지 않는 경우가 있고 부르면 API 콜이 늘어 입력 비용과 지연이 커진다([`docs/features/mcp.md`](../features/mcp.md) 의 「입력 비용은 API 콜 수가 정한다」).
+「딸 이름」 이라는 제목만 보고는 이름을 모른다. 모델이 `memory_read` 를 부르면 알지만, 부르지 않는 경우가 있고 부르면 API 콜이 늘어 입력 비용과 지연이 커진다([`docs/features/platform/mcp/README.md`](../features/platform/mcp/README.md) 의 「입력 비용은 API 콜 수가 정한다」).
 본문을 매번 싣게 하려면 사용자가 `/memory` 에서 항상 싣기를 켜야 했다. 사용자가 원한 「화면에 가지 않고 대화에서 끝나는 흐름」 과 어긋난다.
 
 [ADR-20261007 / memory-remember](ADR-20261007-memory-remember.md) 가 `SEARCH` 로 고정한 까닭은 에이전트가 많이 남겨도 실행마다 넣는 양이 늘지 않게 하는 것이었다.
@@ -75,8 +75,8 @@
 - 「참고한 기억」 은 읽었지만 답에 쓰지 않은 항목도 보인다.
 - `memory_read` 로 읽은 항목은 Control Plane 이 읽기에 성공할 때 `execution_context_source` 에 `MEMORY_READ` 줄로 덧붙여 남긴다. Hermes 의 도구 시작 사건은 이 도구의 인자를 보내지 않아 사건에서는 번호를 알 수 없다. 그래서 줄에 그 호출의 도구 호출 id 도 남겨 작업 과정의 도구 줄과 연결한다(2026-12-01). 이 기록이 실패하면 그 읽기는 「참고한 기억」 에서 빠진다.
   [ADR-015](../../backend/docs/adr/ADR-015-memory-는-층을-나눠-싣는다.md) 의 「어느 항목이 읽혔는지는 서버 로그에만 남기고 실행 기록 칸에는 남기지 않는다」 를 이 기록으로 넓힌다.
-- 예산과 길이 상한은 합성 측정과 운영 집계를 보고 고친다([`docs/features/memory.md`](../features/memory.md)).
+- 예산과 길이 상한은 합성 측정과 운영 집계를 보고 고친다([`docs/features/memory/memory/README.md`](../features/memory/memory/README.md)).
 
 ### 적용 범위
 
-조립 규칙과 「참고한 기억」 API 는 [`docs/features/memory.md`](../features/memory.md) 의 「범위와 조립」 과 「답마다 참고한 기억」 이, 화면은 [`docs/features/memory.md`](../features/memory.md) 의 「참고한 기억」 이 갖는다.
+조립 규칙과 「참고한 기억」 API 는 [`docs/features/memory/memory/README.md`](../features/memory/memory/README.md) 의 「범위와 조립」 과 「답마다 참고한 기억」 이, 화면은 [`docs/features/memory/memory/README.md`](../features/memory/memory/README.md) 의 「참고한 기억」 이 갖는다.

@@ -36,7 +36,7 @@ final class ConnectorConditionalSnapshot {
 
     /** 정확한 키 집합과 의미 보존을 함께 판정한다. */
     static void validate(JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, String operation) {
-        keys(summary, SUMMARY);
+        ConnectorPreparedDisplay.summaryKeys(summary, SUMMARY);
         keys(scope, Set.of("account_seq"));
         require("CONDITIONAL".equals(text(summary.get("orderKind"), 1, 16)));
         require(operation.equals(text(summary.get("operation"), 1, 6)));

@@ -59,7 +59,7 @@ export function useConnectorPolicy(context: Context): void {
 /**
  * 연결을 등록한다. 확인 도구를 통과하면 바로 `READY` 다.
  *
- * <p>등록을 마치면 Control Plane 이 「<서비스> 담당」 전문 에이전트를 저절로 만들어 붙인다(docs/features/connector.md 의 「연결 뒤 전문 에이전트에
+ * <p>등록을 마치면 Control Plane 이 「<서비스> 담당」 전문 에이전트를 저절로 만들어 붙인다(docs/features/connectors/connector/README.md 의 「연결 뒤 전문 에이전트에
  * 붙이기」). 붙은 곳 없는 연결에서 시작하는 시나리오의 준비를 그대로 두려고 그 에이전트를 지운 뒤의 연결 상태를 돌려준다.
  */
 export async function connect(

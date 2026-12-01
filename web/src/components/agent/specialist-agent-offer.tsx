@@ -12,7 +12,7 @@ import {
 import { SpecialistAgentForm } from "./specialist-agent-form";
 
 /**
- * 준비된 연결에 그 서비스를 쓰는 전문 에이전트가 없을 때의 제안이다(docs/features/connector.md 의 「연결 뒤 전문 에이전트에 붙이기」).
+ * 준비된 연결에 그 서비스를 쓰는 전문 에이전트가 없을 때의 제안이다(docs/features/connectors/connector/README.md 의 「연결 뒤 전문 에이전트에 붙이기」).
  * 붙은 곳이 없거나 기본 비서에만 붙은 배포 전 연결이 여기 온다. 받으면 같은 자리에서 만들기 화면을 열고, 「나중에」 는 닫는다.
  */
 export function SpecialistAgentOffer({

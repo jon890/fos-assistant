@@ -29,7 +29,7 @@ public enum HandoffNeed {
     TAB_CHECK("tab_check", "「내 브라우저」에 열린 탭을 확인해 주세요", false),
     /**
      * 에이전트의 화면 조작이 결제·게시·전송·삭제처럼 사람만 할 단추 앞에서 멈췄다. Control Plane 의 화면 조작 승인 줄에 직접 적는다
-     * (docs/features/agent-browser/design.md 의 「PR3 사람 몫 자동 멈춤」).
+     * (docs/features/browser/agent-browser/design.md 의 「PR3 사람 몫 자동 멈춤」).
      */
     HUMAN_STEP("human_step", "「내 브라우저」에서 마지막 단계를 직접 해 주세요", false);
 

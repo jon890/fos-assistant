@@ -18,6 +18,7 @@ import org.springframework.validation.annotation.Validated;
  * @param maxRunsPerDay 사용자당 24시간 안의 발화 수. 1 이상
  * @param defaultTimeZone 시간대를 비운 작업의 시간대
  * @param briefingAutoCreate 첫 로그인과 기동 직후에 아침 브리핑 줄이 없는 사용자에게 만들어 주는가. 검사는 끄고 그 메서드를 직접 부른다
+ * @param connectorTaskSweepCron 플러그인이 선언한 정기 작업 가운데 빠진 것을 만드는 매일 돌기의 시각(Asia/Seoul). {@code -} 이면 기동 직후에도 돌지 않는다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.task")
@@ -29,7 +30,8 @@ public record TaskProperties(
     @DefaultValue("15m") Duration minInterval,
     @DefaultValue("48") int maxRunsPerDay,
     @DefaultValue("Asia/Seoul") String defaultTimeZone,
-    @DefaultValue("true") boolean briefingAutoCreate) {
+    @DefaultValue("true") boolean briefingAutoCreate,
+    @DefaultValue("0 0 4 * * *") String connectorTaskSweepCron) {
 
     /** 잘못된 값이면 기동을 멈춘다. 작업을 하나도 만들지 못하거나 모든 시각이 거절되는데 기동은 성공해 알아채지 못한다. */
     public TaskProperties {
@@ -47,6 +49,12 @@ public record TaskProperties(
             throw new IllegalStateException(
                 "assistant.task.default-time-zone is not a time zone: " + defaultTimeZone, e);
         }
+    }
+
+
+    /** 플러그인 정기 작업의 매일 돌기가 켜졌는가. */
+    public boolean connectorTaskSweepEnabled() {
+        return connectorTaskSweepCron != null && !"-".equals(connectorTaskSweepCron.strip());
     }
 
 

@@ -111,7 +111,7 @@ public class AgentLifecycleService {
     /**
      * 소개까지 채운 에이전트를 만든다. 잠금과 상한, profile 을 거두는 규칙은 {@link #create(CurrentUser, String, AgentVisibility)}
      * 와 같다. 행을 저장하기 전에 소개를 적으므로 소개 저장이 따로 실패하지 않는다(전문 에이전트 만들기,
-     * docs/features/agent-team/design.md 의 「PR3 마법사」).
+     * docs/features/agent/agent-team/design.md 의 「PR3 마법사」).
      *
      * @param introduction {@link AgentIntroduction#of} 로 판정한 값
      */
@@ -210,7 +210,7 @@ public class AgentLifecycleService {
 
 
     /**
-     * 주인이나 {@code ADMIN} 이 이름과 소개, 아이콘, 색을 바꾼다(docs/features/agent-team/spec.md 의 REQ1).
+     * 주인이나 {@code ADMIN} 이 이름과 소개, 아이콘, 색을 바꾼다(docs/features/agent/agent-team/spec.md 의 REQ1).
      *
      * <p>행을 잠그고 다시 읽은 뒤 쓴다. {@link Agent} 는 저장할 때 모든 칸을 쓰므로, 잠그지 않고 읽어 둔 값을 저장하면 그 사이
      * 바뀐 공개 범위와 주인, 지운 시각을 옛 값으로 덮는다. 판정은 공개 범위 바꾸기와 같다.
@@ -245,7 +245,7 @@ public class AgentLifecycleService {
     public void delete(CurrentUser user, String code) {
         Agent found = agents.findByCode(code).orElseThrow(AgentLifecycleService::notFound);
         requireDeletable(user, found);
-        // 기본 비서는 지울 수 없다(docs/features/agent-team/spec.md 의 DECISION24). 기본 profile 을 가리키는 에이전트는 첫 로그인이
+        // 기본 비서는 지울 수 없다(docs/features/agent/agent-team/spec.md 의 DECISION24). 기본 profile 을 가리키는 에이전트는 첫 로그인이
         // 만든 것뿐이다. 사람을 허용 목록에서 지울 때의 정리는 이 경로를 타지 않는다.
         if (reservedProfileNames.reservedByPerson(found.hermesProfile())) {
             throw new ApiException(ErrorCode.PRIMARY_AGENT_PROTECTED, "the primary assistant cannot be deleted");

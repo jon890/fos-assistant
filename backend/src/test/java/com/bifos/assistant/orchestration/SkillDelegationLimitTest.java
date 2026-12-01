@@ -49,7 +49,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 스킬 맡기기도 사용자 동시 실행 한도(ADR-069)로 센다(docs/features/assistant-hub/spec.md 의 REQ10). 맡긴 실행은 turn 자리를 쥐지 않아
+ * 스킬 맡기기도 사용자 동시 실행 한도(ADR-069)로 센다(docs/features/chat/assistant-hub/spec.md 의 REQ10). 맡긴 실행은 turn 자리를 쥐지 않아
  * 따로 세지 않으면 한 사람이 서버 전체 위임 한도까지 채운다. 한도는 2 다.
  */
 @BackendIntegrationTest

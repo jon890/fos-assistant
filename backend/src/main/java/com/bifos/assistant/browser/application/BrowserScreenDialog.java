@@ -10,7 +10,7 @@ import tools.jackson.databind.JsonNode;
  * 화면 세션이 붙은 탭의 확인 창(alert, confirm, prompt, beforeunload)을 {@code dialog} 사건으로 바꾸는 규칙이다(#702).
  *
  * <p>창이 떠 있는 동안 탭은 다른 입력을 받지 않는다. 사람이 고른 답은 화면 입력 {@code dialog} 로 온다. 계약은
- * {@code docs/features/user-browser.md} 의 「로그인 화면」 이 갖는다.
+ * {@code docs/features/browser/user-browser/README.md} 의 「로그인 화면」 이 갖는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class BrowserScreenDialog {

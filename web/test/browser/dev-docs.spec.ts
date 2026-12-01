@@ -42,11 +42,11 @@ test("이름 메뉴의 설정에서 「개발 문서」 로 로드맵과 커밋�
 
   // 로드맵 표 안 링크는 화면 안 문서로 간다.
   await article(page).getByRole("link", { name: "견본", exact: true }).click();
-  await expect(page).toHaveURL(/\/dev-docs\/docs\/features\/sample\.md$/);
+  await expect(page).toHaveURL(/\/dev-docs\/docs\/features\/chat\/sample\/README\.md$/);
   await expect(article(page).getByRole("heading", { name: SAMPLE_TITLE, level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "GitHub 에서 보기" })).toHaveAttribute(
     "href",
-    `${REPO}/blob/${DEV_DOCS_COMMIT}/docs/features/sample.md`,
+    `${REPO}/blob/${DEV_DOCS_COMMIT}/docs/features/chat/sample/README.md`,
   );
 });
 
@@ -80,7 +80,7 @@ test("찾기는 제목에 맞는 줄만 남기고 스펙 제목만 맞으면 기
 });
 
 test("본문의 HTML 은 돌지 않고 링크는 화면 안, 같은 커밋 GitHub, 한글 절로 간다", async ({ page }) => {
-  await page.goto("/dev-docs/docs/features/other.md");
+  await page.goto("/dev-docs/docs/features/chat/other/README.md");
   await expect(article(page).getByRole("heading", { name: OTHER_TITLE, level: 1 })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __devDocsXss?: number }).__devDocsXss)).toBeUndefined();
   // 본문의 HTML 은 요소로 만들어지지 않는다. 이벤트 속성 탐침도 돌지 않는다.
@@ -96,7 +96,7 @@ test("본문의 HTML 은 돌지 않고 링크는 화면 안, 같은 커밋 GitHu
   await expect(article(page).locator("img")).toHaveCount(0);
 
   await article(page).getByRole("link", { name: "절로 가기" }).click();
-  await expect(page).toHaveURL(/\/dev-docs\/docs\/features\/sample\.md#/);
+  await expect(page).toHaveURL(/\/dev-docs\/docs\/features\/chat\/sample\/README\.md#/);
   await expect(article(page).getByRole("heading", { name: SAMPLE_SECTION })).toBeInViewport();
 
   const missing = await page.request.get("/dev-docs/docs/nope.md");
@@ -105,7 +105,7 @@ test("본문의 HTML 은 돌지 않고 링크는 화면 안, 같은 커밋 GitHu
 
 test("mermaid 는 flowchart 를 손그림과 classDef 색으로, sequence 를 기본 모양으로 그리고 틀린 블록만 원문을 남긴다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("theme", "dark"));
-  await page.goto("/dev-docs/docs/features/other.md");
+  await page.goto("/dev-docs/docs/features/chat/other/README.md");
   const diagrams = article(page).getByTestId("mermaid-diagram");
   await expect(diagrams).toHaveCount(2);
 
@@ -130,7 +130,7 @@ test("mermaid 는 flowchart 를 손그림과 classDef 색으로, sequence 를 �
 
 test("mermaid 그림을 누르면 화면을 덮는 창에서 원래 크기로 보이고 Esc 와 바깥 누르기로 닫힌다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/dev-docs/docs/features/other.md");
+  await page.goto("/dev-docs/docs/features/chat/other/README.md");
   const flow = article(page).getByRole("button", { name: "그림 크게 보기" }).first();
   await expect(flow.locator("svg")).toBeVisible();
 

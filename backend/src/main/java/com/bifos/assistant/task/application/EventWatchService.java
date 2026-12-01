@@ -33,7 +33,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 에이전트 상세의 사건 감지 조회와 켜고 끄기다(ADR-20261105 / event-watch). 계약은 {@code docs/features/proactive/design.md} 의
+ * 에이전트 상세의 사건 감지 조회와 켜고 끄기다(ADR-20261105 / event-watch). 계약은 {@code docs/features/proactive/proactive/design.md} 의
  * 「Control Plane API(PR2)」 가 갖는다.
  *
  * <p>요청자 자신의 연결만 다룬다. 같은 에이전트에 붙은 다른 사용자의 연결은 싣지 않는다(rule-47). 켜기는 트랜잭션을 열지 않는다. 준비 판정이

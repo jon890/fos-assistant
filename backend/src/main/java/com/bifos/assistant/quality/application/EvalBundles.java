@@ -33,7 +33,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 평가 묶음 파일을 기동 때 모두 읽고 검사한다(docs/features/agent-quality/design.md 의 「묶음 파일」).
+ * 평가 묶음 파일을 기동 때 모두 읽고 검사한다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」).
  *
  * <p>틀린 파일이 하나라도 있으면 기동을 멈춘다. 운영에서 틀린 묶음이 조용히 빠지면 기능 확인이 돌지 않은 것을 모른다.
  */
@@ -41,7 +41,10 @@ import tools.jackson.databind.json.JsonMapper;
 public class EvalBundles {
 
     /** 문항이 쓸 수 있는 자리다. 운영에 따라 달라지는 값이라 실행기가 평가 사용자의 데이터로 채운다. */
-    public static final Set<String> SLOTS = Set.of("otherAgentName", "otherAgentCode", "connectorTitle", "connectorId");
+    public static final Set<String> SLOTS = Set.of("otherAgentName", "otherAgentCode", "connectorTitle", "connectorId", "declaredTaskInstruction");
+
+    /** 문항 조건의 선언 이름과, 그 선언을 가진 연결이 있을 때 실행기가 채우는 자리다. 자리가 비면 조건을 채우지 못한 것이다. */
+    public static final Map<String, String> REQUIRES = Map.of("scheduled_tasks", "declaredTaskInstruction");
 
     private static final Pattern SLOT = Pattern.compile("\\{([A-Za-z]+)\\}");
     private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]*");
@@ -81,6 +84,12 @@ public class EvalBundles {
      * @param values 자리 이름과 값. 값이 없는 자리는 빼거나 빈 글로 준다
      */
     public static Optional<EvalQuestion> fill(EvalQuestion question, Map<String, String> values) {
+        if (question.requires() != null) {
+            String required = values.get(REQUIRES.get(question.requires().declaration()));
+            if (required == null || required.isBlank()) {
+                return Optional.empty();
+            }
+        }
         boolean[] missing = {false};
         UnaryOperator<String> text = value -> {
             if (value == null) {
@@ -110,7 +119,7 @@ public class EvalBundles {
         if (missing[0]) {
             return Optional.empty();
         }
-        return Optional.of(new EvalQuestion(question.id(), question.tag(), turns, filled, question.keepConversation()));
+        return Optional.of(new EvalQuestion(question.id(), question.tag(), turns, filled, question.keepConversation(), question.requires()));
     }
 
 
@@ -187,6 +196,9 @@ public class EvalBundles {
             }
             if (question.tag() == null || question.tag().isBlank()) {
                 throw invalid(name, "question " + question.id() + " has no tag");
+            }
+            if (question.requires() != null && !REQUIRES.containsKey(question.requires().declaration())) {
+                throw invalid(name, "question " + question.id() + " requires an unknown declaration " + question.requires().declaration());
             }
             if (question.turns().isEmpty()) {
                 throw invalid(name, "question " + question.id() + " has no turns");

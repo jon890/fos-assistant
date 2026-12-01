@@ -4,7 +4,7 @@
 - Date: 2026-11-19
 - **decision-type**: `architecture`
 - **areas**: `security, data`
-- **현재 규칙의 원본**: 설계 [`docs/features/workspace/design.md`](../features/workspace/design.md), 스펙 [`spec.md`](../features/workspace/spec.md) 의 REQ1~REQ8(사용자 확인 2026-11-19), [`workspace.md`](../features/workspace.md) 의 「보관한 결과물」
+- **현재 규칙의 원본**: 설계 [`docs/features/agent/workspace/design.md`](../features/agent/workspace/design.md), 스펙 [`spec.md`](../features/agent/workspace/spec.md) 의 REQ1~REQ8(사용자 확인 2026-11-19), [`workspace.md`](../features/agent/workspace/README.md) 의 「보관한 결과물」
 - [ADR-20261101 / artifact-vault](ADR-20261101-artifact-vault.md) 의 「대상」 과 「상한」 의 파일 하나 값을 넓히고, 보관함에 들어오는 길에 에이전트의 넣기 도구를 더한다. 주인, 암호화, 묶음, 중복, 용량, 지우기 규칙은 그대로다
 
 ### 결정

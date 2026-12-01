@@ -216,4 +216,28 @@ class FileBrowserProfileStoreTest {
         }
         assertThat(root).doesNotExist();
     }
+
+
+    @Test
+    @DisplayName("켤 때마다 Chrome 이 저장한 비밀번호 파일을 지우고, 그 자리의 링크는 링크만 지워 가리키는 파일은 그대로 둔다")
+    void removesSavedPasswordFiles() throws Exception {
+        store.ensure(KEY);
+        Path defaults = root.resolve(KEY).resolve("Default");
+        Files.writeString(defaults.resolve("Login Data"), "synthetic");
+        Files.writeString(defaults.resolve("Login Data-journal"), "synthetic");
+        Files.writeString(defaults.resolve("Login Data For Account"), "synthetic");
+        Files.writeString(defaults.resolve("Cookies"), "synthetic");
+        Path outside = Files.createDirectories(temp.resolve("outside"));
+        Path target = Files.writeString(outside.resolve("target"), "keep");
+        Files.createSymbolicLink(defaults.resolve("Login Data For Account-journal"), target);
+
+        store.ensure(KEY);
+
+        for (String name : FileBrowserProfileStore.SAVED_PASSWORD_FILES) {
+            assertThat(defaults.resolve(name)).doesNotExist();
+            assertThat(Files.isSymbolicLink(defaults.resolve(name))).isFalse();
+        }
+        assertThat(defaults.resolve("Cookies")).exists();
+        assertThat(target).hasContent("keep");
+    }
 }

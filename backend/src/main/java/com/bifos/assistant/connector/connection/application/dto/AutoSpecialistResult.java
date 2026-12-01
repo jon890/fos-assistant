@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.connection.application.dto;
 
 /**
- * 연결을 마친 뒤 전문 에이전트를 저절로 만들어 붙인 결과다(docs/features/connector.md 의 「연결 뒤 전문 에이전트에 붙이기」).
+ * 연결을 마친 뒤 전문 에이전트를 저절로 만들어 붙인 결과다(docs/features/connectors/connector/README.md 의 「연결 뒤 전문 에이전트에 붙이기」).
  *
  * @param agentCode 만든 에이전트의 번호. {@code ATTACHED} 가 아니면 null
  * @param agentName 만든 에이전트의 이름. {@code ATTACHED} 가 아니면 null

@@ -1,12 +1,14 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.PageActResult;
+import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
+import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
@@ -19,12 +21,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
 
 /**
- * 사람이 승인한 화면 묶음 조작(누르기와 글자 넣기)을 그 사용자의 탭 하나에서 한다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음
+ * 사람이 승인한 화면 묶음 조작(누르기와 글자 넣기)을 그 사용자의 탭 하나에서 한다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음
  * 조작」).
  *
  * <p>하는 동안 그 탭을 에이전트가 쥔 탭으로 두어 사람에게 보기 전용으로 보인다. 사람이 「직접 할게요」 로 넘겨받으면 연결을 닫고 남은 단계를
@@ -80,6 +84,100 @@ public class BrowserPageActs {
     }
 
 
+    /**
+     * 쓰기가 아닌 누르기({@code free_click}) 하나를 카드 없이 한다(「두 번째 PR 쓰기 판정과 승인 없는 동작」). 그 탭을 읽어 요소가
+     * {@code free_click} 일 때만 탭을 쥐고, 링크면 요소를 누르지 않고 그 목적지로 {@code Page.navigate} 한다. 페이지의 클릭 처리가 돌지 않아 같은
+     * 주소를 새 탭으로 여는 것과 같은 GET 하나다. 펼치기 단추와 {@code summary} 는 요소를 누르되, 식이 같은 호출 안에서 종류, 이름,
+     * {@code free_click} 을 다시 본다. 스위치는 부르는 쪽이 본다.
+     *
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * @throws IllegalStateException CDP 에 닿지 못했거나 식이 실패했다
+     */
+    public PageClick click(Long userId, String tabId, String ref) {
+        if (holds.held(userId)) {
+            throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
+        }
+        Optional<RunningBrowser> running = tabs.running(userId);
+        if (running.isEmpty()) {
+            return new PageClick(PageClick.Status.BROWSER_STOPPED, "");
+        }
+        RunningBrowser browser = running.get();
+        try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
+            List<CdpTarget> pages = targets.list(browser.cdp());
+            Set<String> blocked = tabs.blocked(userId, browser, pages);
+            Optional<CdpTarget> page = pages.stream().filter(each -> each.id().equals(tabId) && !blocked.contains(each.id())).findFirst();
+            if (page.isEmpty()) {
+                return new PageClick(PageClick.Status.UNKNOWN_TAB, "");
+            }
+            String site = BlockedSites.host(page.get().url());
+            Predicate<String> readable = tabs.readable(userId);
+            if (!readable.test(page.get().url())) {
+                return new PageClick(PageClick.Status.BLOCKED_SITE, site);
+            }
+            PageClick.Status status;
+            AtomicBoolean taken = new AtomicBoolean();
+            try (CdpConnection connection = connector.connect(browser.cdp(), page.get().id(), event -> {
+            }, () -> {
+            })) {
+                status = clickOn(connection, browser, page.get(), ref, readable, () -> {
+                    taken.set(true);
+                    connection.close();
+                }, () -> taken.get() || holds.held(userId));
+            } catch (CompletionException | IllegalStateException ex) {
+                if (taken.get()) {
+                    return new PageClick(PageClick.Status.TAKEN_OVER, site);
+                }
+                throw new IllegalStateException("page click failed", ex);
+            }
+            browsers.touch(userId);
+            return new PageClick(status, site);
+        }
+    }
+
+
+    /**
+     * 그 연결에서 요소 하나를 다룬다. 탭을 쥔 뒤 「직접 할게요」 회수 감시에 연결을 등록하고, 등록 직후와 다루기 직전에 잠금을 다시 본다. 사람이
+     * 가져갔으면 아무것도 하지 않고 {@link PageClick.Status#TAKEN_OVER} 다. 그 사이 가져가면 감시가 연결을 닫아 남은 명령이 가지 않는다.
+     */
+    private PageClick.Status clickOn(CdpConnection connection, RunningBrowser browser, CdpTarget page, String ref, Predicate<String> readable,
+        Runnable takeOver, BooleanSupplier takenOver) {
+        long context = BrowserTabControl.isolatedContext(connection);
+        PageRead read = BrowserTabControl.readOn(connection, context, page.url(), readable);
+        if (read.status() != PageReadStatus.OK) {
+            return PageClick.Status.PAGE_CHANGED;
+        }
+        Optional<Map<String, Object>> element = read.element(ref);
+        if (element.isEmpty()) {
+            return PageClick.Status.UNKNOWN_ELEMENT;
+        }
+        if (Boolean.TRUE.equals(element.get().get("human_only"))) {
+            return PageClick.Status.HUMAN_ONLY;
+        }
+        if (!Boolean.TRUE.equals(element.get().get("free_click"))) {
+            return PageClick.Status.NEEDS_APPROVAL;
+        }
+        try (BrowserUsageHandle held = agentTabs.hold(browser.browser().id(), page.id());
+            BrowserUsageHandle watched = holds.watch(browser.browser().id(), takeOver)) {
+            if (takenOver.getAsBoolean()) {
+                return PageClick.Status.TAKEN_OVER;
+            }
+            Object href = element.get().get(PageRead.HREF);
+            if ("link".equals(element.get().get("kind"))) {
+                // 링크는 누르지 않는다. 목적지도 읽기와 같은 판정(공개 웹 주소, 막는 사이트)을 다시 지난다
+                if (!(href instanceof String target) || !readable.test(target)) {
+                    return PageClick.Status.BLOCKED_SITE;
+                }
+                connection.send("Page.navigate", Map.of("url", target)).join();
+                return PageClick.Status.CLICKED;
+            }
+            String expression = PageReadScript.command(ref, "click", String.valueOf(element.get().get("kind")),
+                String.valueOf(element.get().get("label")), Map.of("free", true));
+            boolean ok = BrowserTabControl.evaluate(connection, context, expression).path("result").path("value").path("ok").asBoolean(false);
+            return ok ? PageClick.Status.CLICKED : PageClick.Status.PAGE_CHANGED;
+        }
+    }
+
+
     /** 승인 때의 승인 지문과 단계, 끝에 넘길지다. */
     private record Approved(String screen, List<PageStep> steps, boolean stop) {
     }
@@ -118,12 +216,16 @@ public class BrowserPageActs {
                     context = BrowserTabControl.isolatedContext(connection);
                     now = BrowserTabControl.readOn(connection, context, page.url(), readable);
                 }
-                Optional<Map<String, Object>> element = now.element(step.ref());
-                if (!unchanged(approvedRead, now, step.ref()) || element.isEmpty() || Boolean.TRUE.equals(element.get().get("human_only"))) {
+                // 대상은 이름 열쇠로 다시 찾는다. 앞 단계가 체크 칸을 눌러 다른 칸이 숨거나 나타나도 이름이 하나뿐인 대상은 찾는다
+                Optional<String> ref = approvedRead.locate(now, step.ref());
+                Optional<Map<String, Object>> element = ref.flatMap(now::element);
+                if (element.isEmpty() || Boolean.TRUE.equals(element.get().get("human_only"))) {
                     return new PageActResult(done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
                 }
-                if (!perform(connection, context, step, element.get())) {
-                    return new PageActResult(done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
+                Performed performed = perform(connection, context, ref.get(), step, element.get());
+                if (performed != Performed.OK) {
+                    return new PageActResult(performed == Performed.CLEARED ? PageActStatus.EDITOR_CLEARED
+                        : done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
                 }
                 done++;
             }
@@ -144,24 +246,58 @@ public class BrowserPageActs {
     }
 
 
-    /**
-     * 지금 화면이 승인 지문을 확인한 화면과 같은 문서이고 그 단계의 대상 요소가 그대로인가. 다른 영역의 글과 앞 단계가 다룬 요소가 바뀐 것은 보지
-     * 않는다.
-     */
-    private static boolean unchanged(PageRead approved, PageRead now, String ref) {
-        return now.status() == PageReadStatus.OK && now.document().equals(approved.document()) && now.identity(ref).equals(approved.identity(ref));
+    /** 단계 하나를 한 결과다. */
+    private enum Performed {
+        OK,
+        /** 식이 요소를 찾지 못했거나 승인 때와 다르다. */
+        CHANGED,
+        /** 문단을 나누는 사이 편집기 글이 비었다. 남은 조각을 넣지 않았다. */
+        CLEARED
     }
 
 
-    /** 요소 하나를 누르거나, 초점을 옮긴 뒤 글자를 넣는다. 식이 요소를 찾지 못했거나 승인 때와 다르면 거짓이다. */
-    private static boolean perform(CdpConnection connection, long context, PageStep step, Map<String, Object> element) {
-        String expression = PageReadScript.command(step.ref(), step.type() ? "focus" : "click", String.valueOf(element.get("kind")),
-            String.valueOf(element.get("label")));
-        boolean ok = BrowserTabControl.evaluate(connection, context, expression).path("result").path("value").path("ok").asBoolean(false);
-        if (ok && step.type()) {
+    /**
+     * 요소 하나를 누르거나, 고르거나, 초점을 옮긴 뒤 글자를 넣는다(profile-browser-sync 설계의 「두 번째 PR 문단 나눔과 고르기」). 편집기에 넣는
+     * 글의 {@code \n} 은 조각 사이에 문단 나눔({@code insertParagraph})으로 넣는다. 키 사건을 보내지 않아 Enter 로 보내는 편집기도 보내지 않는다.
+     * 여러 줄 칸은 글 그대로 한 번에 넣는다. 한 줄 칸의 {@code \n} 은 요청 때 거절했다.
+     */
+    private static Performed perform(CdpConnection connection, long context, String ref, PageStep step, Map<String, Object> element) {
+        String kind = String.valueOf(element.get("kind"));
+        String label = String.valueOf(element.get("label"));
+        String op = switch (step.action()) {
+            case CLICK -> "click";
+            case TYPE -> "focus";
+            case SELECT -> "select";
+        };
+        Map<String, Object> extra = step.action() == PageStep.Action.SELECT ? Map.of("option", step.option()) : Map.of();
+        if (!ok(BrowserTabControl.evaluate(connection, context, PageReadScript.command(ref, op, kind, label, extra)))) {
+            return Performed.CHANGED;
+        }
+        if (!step.typing()) {
+            return Performed.OK;
+        }
+        if (!"editor".equals(kind) || !step.text().contains("\n")) {
             // 초점이 간 칸에 사람이 친 것처럼 넣는다. 사이트의 입력 처리(React 같은 화면 틀)가 값을 알아챈다
             connection.send("Input.insertText", Map.of("text", step.text())).join();
+            return Performed.OK;
         }
-        return ok;
+        String[] pieces = step.text().split("\n", -1);
+        String after = "";
+        for (int i = 0; i < pieces.length; i++) {
+            if (!pieces[i].isEmpty()) {
+                connection.send("Input.insertText", Map.of("text", pieces[i])).join();
+                after = pieces[i];
+            }
+            if (i < pieces.length - 1
+                && !ok(BrowserTabControl.evaluate(connection, context, PageReadScript.command(ref, "paragraph", kind, label, Map.of("after", after))))) {
+                return Performed.CLEARED;
+            }
+        }
+        return Performed.OK;
+    }
+
+
+    private static boolean ok(JsonNode answer) {
+        return answer.path("result").path("value").path("ok").asBoolean(false);
     }
 }

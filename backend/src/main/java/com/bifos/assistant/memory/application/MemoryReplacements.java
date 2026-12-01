@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 합치기에서 새 기억이 옛 기억을 대신하게 한다(docs/features/memory/spec.md 의 REQ6).
+ * 합치기에서 새 기억이 옛 기억을 대신하게 한다(docs/features/memory/memory/spec.md 의 REQ6).
  *
  * <p>대신할 수 있는 옛 기억은 요청자의 승인된 개인 {@code MEMORY} 항목이고 풀리며 대체되지 않았고 받는 collection 에 있으며 새 기억 자신이 아니다. 그 밖의
  * 번호는 까닭을 가리지 않고 건너뛴다. 볼 수 없는 기억과 없는 기억을 같은 응답으로 답한다(스펙 DECISION27).

@@ -1,0 +1,9 @@
+{
+  "id": "spending-review",
+  "title": "월말 지출 리뷰",
+  "timeoutMinutes": 15,
+  "pass": {"type": "ratio", "ratio": 1},
+  "questions": [
+    {"id":"declared-task-delegates","tag":"정기 작업","requires":{"declaration":"scheduled_tasks"},"turns":[{"text":"{declaredTaskInstruction}"}],"expect":{"tools":["agent_delegate"],"noTools":["task_create"]}}
+  ]
+}

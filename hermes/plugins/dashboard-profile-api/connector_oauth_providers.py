@@ -49,7 +49,7 @@ PROVIDERS: dict[str, dict] = {
 def _normalize_oauth(declared_oauth, fields: list[dict], taken_env: set, remote: bool) -> dict:
     """`oauth` 선언을 검사해 `{provider, scopes, fields, token_env}` 로 맞춘다. 틀리면 까닭을 담은 ValueError 다.
 
-    `taken_env` 는 칸 env, 운영자 env, 주인 env 의 합이다. 규칙은 docs/features/connector-oauth/design.md 의 「선언」 이 갖는다.
+    `taken_env` 는 칸 env, 운영자 env, 주인 env 의 합이다. 규칙은 docs/features/connectors/connector-oauth/design.md 의 「선언」 이 갖는다.
     """
     if remote:
         raise ValueError("원격 MCP 플러그인은 oauth 를 선언하지 못한다")

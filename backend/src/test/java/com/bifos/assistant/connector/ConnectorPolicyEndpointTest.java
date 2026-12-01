@@ -62,7 +62,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * 실제 HTTP 경계에서 커넥터 도구 호출 판정 경로의 인증과 판정과 기록을 확인한다(ADR-049).
  *
- * <p>계약은 {@code docs/features/connector-policy.md} 의 「도구 호출 판정」 이다. 본문 서명은 운영 코드가 아니라 {@link McpCallSigner}
+ * <p>계약은 {@code docs/features/connectors/connector-policy/README.md} 의 「도구 호출 판정」 이다. 본문 서명은 운영 코드가 아니라 {@link McpCallSigner}
  * 가 따로 계산한다. 카탈로그는 대역이 내고, 보관 시간에 걸리지 않게 검사마다 시계를 보관 시간보다 멀리 옮긴다.
  */
 @BackendIntegrationTest
@@ -1204,7 +1204,7 @@ class ConnectorPolicyEndpointTest {
         JsonNode body = json.readTree(response.body());
         assertThat(body.path("decision").asString()).isEqualTo("block");
         assertThat(body.path("message").asString()).isEqualTo(message);
-        // 막는 판정 글은 끝 줄 하나로 끝난다(docs/features/tool-fallback/spec.md 의 REQ3)
+        // 막는 판정 글은 끝 줄 하나로 끝난다(docs/features/agent/tool-fallback/spec.md 의 REQ3)
         String endLine = message.substring(message.lastIndexOf('\n') + 1);
         assertThat(endLine.startsWith(ToolFailureText.NEXT_PREFIX) || endLine.equals(ToolFailureText.ASK_USER))
             .as("판정 글의 끝 줄: %s", message)

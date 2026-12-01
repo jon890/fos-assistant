@@ -1,3 +1,4 @@
+import { PreparedDisplayView } from "@/components/chat/prepared-display";
 import { Notice } from "@/components/ui/notice";
 import { LimitChangeSummaryView } from "@/components/chat/limit-change-summary";
 import { CheckoutSummaryView } from "@/components/chat/checkout-summary";
@@ -35,15 +36,19 @@ export function financialView(action: ConnectorAction) {
   const change = action.limitChange ?? null;
   const purchase = action.checkout != null || action.risk === "PURCHASE";
   const line =
+    action.display != null ||
     action.financial != null ||
     action.risk === "FINANCIAL" ||
     change != null ||
     purchase;
-  const summary = action.financial?.available ? action.financial : null;
+  const display = action.display?.available ? action.display : null;
+  const summary =
+    !display && action.financial?.available ? action.financial : null;
   const limitChange = change?.available ? change : null;
   const checkout = action.checkout?.available ? action.checkout : null;
   return {
     line,
+    display,
     summary,
     limitChange,
     checkout,
@@ -51,6 +56,7 @@ export function financialView(action: ConnectorAction) {
     closed:
       action.status === "PENDING" &&
       line &&
+      display === null &&
       summary === null &&
       limitChange === null &&
       checkout === null,
@@ -59,10 +65,11 @@ export function financialView(action: ConnectorAction) {
 
 /** 금융 줄과 상한 변경 줄의 본문이다. 요약을 열지 못한 줄은 거절만 할 수 있다고 알린다. */
 export function FinancialLineView({ action }: { action: ConnectorAction }) {
-  const { summary, limitChange, checkout, purchase, closed } =
+  const { display, summary, limitChange, checkout, purchase, closed } =
     financialView(action);
   return (
     <>
+      {display ? <PreparedDisplayView display={display} /> : null}
       {summary ? <FinancialSummaryView summary={summary} /> : null}
       {limitChange ? <LimitChangeSummaryView summary={limitChange} /> : null}
       {checkout ? <CheckoutSummaryView summary={checkout} /> : null}

@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 
-// 홈 화면에 추가할 때 읽는 웹 앱 설정과 아이콘을 본다(docs/features/attention/spec.md 의 REQ4).
+// 홈 화면에 추가할 때 읽는 웹 앱 설정과 아이콘을 본다(docs/features/proactive/attention/spec.md 의 REQ4).
 // 화면을 그리지 않는 검사라 넓은 화면에서만 돈다.
 
 test("manifest 는 실행할 때의 앱 이름과 주소창 없는 표시를 담는다", async ({ page }, testInfo) => {

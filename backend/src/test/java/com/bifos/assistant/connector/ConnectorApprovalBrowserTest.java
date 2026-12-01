@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-/** 승인 전에 브라우저를 켜는 판정과 실패 코드 바꾸기를 본다. 뜻은 {@code docs/features/browser-cowork/spec.md} 의 REQ2 다. */
+/** 승인 전에 브라우저를 켜는 판정과 실패 코드 바꾸기를 본다. 뜻은 {@code docs/features/browser/browser-cowork/spec.md} 의 REQ2 다. */
 class ConnectorApprovalBrowserTest {
     private static final Instant NOW = Instant.parse("2026-11-16T03:00:00Z");
     private static final UUID ACTION = UUID.randomUUID();

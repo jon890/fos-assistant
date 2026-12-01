@@ -25,7 +25,7 @@ import lombok.experimental.Accessors;
 /**
  * 사용자 한 사람의 브라우저 한 줄이다.
  *
- * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 가 갖고, 상태 전이는 {@code docs/features/user-browser.md} 의
+ * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 가 갖고, 상태 전이는 {@code docs/features/browser/user-browser/README.md} 의
  * 「상태 전이」 가 갖는다. 쿠키와 저장소, 열린 주소는 이 줄에 없다. 로그인 세션은 프로필 디렉터리에만 남는다.
  *
  * <p>전이는 {@link Version} 의 낙관적 잠금으로 하나씩만 일어난다. 허용하지 않는 전이는 {@link ErrorCode#BROWSER_BUSY} 다.
@@ -80,13 +80,6 @@ public class UserBrowser extends CreatedAtEntity {
      */
     @Column(name = "human_held_at", insertable = false, updatable = false)
     private Instant humanHeldAt;
-
-    /**
-     * 에이전트가 이 브라우저를 쓰도록 사용자가 켠 시각이다. 비어 있으면 꺼짐이다. {@code humanHeldAt} 과 같이 엔티티는 읽기만 하고
-     * {@code UserBrowserRepository} 의 전용 갱신만 쓴다. 브라우저를 지우면 줄과 함께 사라져 꺼진다(docs/features/agent-browser/design.md).
-     */
-    @Column(name = "agent_control_at", insertable = false, updatable = false)
-    private Instant agentControlAt;
 
     @Version
     @Column(name = "version", nullable = false)

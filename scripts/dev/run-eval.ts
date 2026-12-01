@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 평가 묶음을 관리자 API 로 시작하고 끝날 때까지 기다려 묶음 결과와 문항 결과 표를 낸다.
-// 기능 PR 의 배포 뒤 확인에 쓴다. 계약은 docs/features/agent-quality/design.md 의 「기능 PR 의 배포 뒤 확인」 이 갖는다.
+// 기능 PR 의 배포 뒤 확인에 쓴다. 계약은 docs/features/admin/agent-quality/design.md 의 「기능 PR 의 배포 뒤 확인」 이 갖는다.
 // 주소와 관리자 토큰은 환경 변수로만 받고 출력하지 않는다. 답 본문도 출력하지 않는다. 대화 공개 식별자와 실행 번호만 쓴다.
 import { parseArgs } from "node:util";
 

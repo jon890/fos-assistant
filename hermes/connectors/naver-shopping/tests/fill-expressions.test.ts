@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   BUY_NOW_ENABLED,
+  BUY_VISIBLE,
   CHOOSE_LAYER_RADIO,
   CHOOSE_OPTION,
   EXPRESSIONS,
@@ -15,6 +16,7 @@ import {
   SET_QUANTITY,
 } from "../src/expressions.ts";
 import {
+  BUY_AREA,
   ORDER_SHEET,
   PRODUCT_OPTION_BUTTON,
   PURCHASE_LAYER,
@@ -158,27 +160,36 @@ test("모든 식과 함수 선언은 문법이 맞다", () => {
     expect(() => new Function(`return (${source});`)).not.toThrow();
 });
 
-test("구매하기와 바로구매는 글이 정확히 같은 보이는 단추 하나만 누르고, 스토어가 아닌 화면에서는 누르지 않는다", () => {
-  const cart = el({ matches: [BUTTONS], text: "장바구니" });
-  const hiddenBuy = el({ matches: [BUTTONS], text: "구매하기", hidden: true });
-  const buy = el({ matches: [BUTTONS], text: " 구매하기 " });
-  const buyNow = el({ matches: [BUTTONS], text: "바로구매" });
-  const elements = [cart, hiddenBuy, buy, buyNow];
+test.each([
+  [BUY_AREA.wide, "구매하기"],
+  [BUY_AREA.narrow, "구매하기구매하기"],
+])("상품 화면의 구매 단추 %s를 찾아 누른다", (selector, text) => {
+  const hidden = el({ matches: [selector], text, hidden: true });
+  const sameLabel = el({ matches: [BUTTONS], text: "구매하기" });
+  const buy = el({ matches: [selector, BUTTONS], text });
+  const elements = [hidden, sameLabel, buy];
+  expect(run(BUY_VISIBLE, { host: STORE, elements })).toBe(true);
+  expect(buy.clicked).toBe(0);
   expect(run(PRESS_BUY, { host: STORE, elements })).toBe(true);
-  expect([
-    cart.clicked,
-    hiddenBuy.clicked,
-    buy.clicked,
-    buyNow.clicked,
-  ]).toEqual([0, 0, 1, 0]);
+  expect([hidden.clicked, sameLabel.clicked, buy.clicked]).toEqual([0, 0, 1]);
+
+  expect(run(PRESS_BUY, { host: ORDER_SHEET.host, elements })).toBe(false);
+  expect(buy.clicked).toBe(1);
+  const withoutBuy = [hidden, sameLabel];
+  expect(run(BUY_VISIBLE, { host: STORE, elements: withoutBuy })).toBe(false);
+  expect(run(PRESS_BUY, { host: STORE, elements: withoutBuy })).toBe(false);
+  expect([hidden.clicked, sameLabel.clicked]).toEqual([0, 0]);
+});
+
+test("바로구매는 스토어 화면에서 글이 맞는 단추를 누른다", () => {
+  const cart = el({ matches: [BUTTONS], text: "장바구니" });
+  const buyNow = el({ matches: [BUTTONS], text: "바로구매" });
+  const elements = [cart, buyNow];
   expect(run(LAYER_OPEN, { host: STORE, elements })).toBe(true);
   expect(run(PRESS_BUY_NOW, { host: STORE, elements })).toBe(true);
-  expect(buyNow.clicked).toBe(1);
-  // 주문서 화면에서는 같은 글의 단추가 있어도 누르지 않는다.
+  expect([cart.clicked, buyNow.clicked]).toEqual([0, 1]);
   expect(run(PRESS_BUY_NOW, { host: ORDER_SHEET.host, elements })).toBe(false);
   expect(buyNow.clicked).toBe(1);
-  expect(run(PRESS_BUY, { host: STORE, elements: [cart] })).toBe(false);
-  expect(cart.clicked).toBe(0);
 });
 
 test("옵션 드롭다운 열기는 class 와 상관없이 보이는 단추가 하나면 그것만 누르고, 스토어가 아닌 화면에서는 누르지 않는다", () => {

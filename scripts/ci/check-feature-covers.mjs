@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// 기능 파일 머리의 `covers:` 경로를 PR 이 바꿨는데 그 기능 파일은 바꾸지 않았으면 경고만 낸다(ADR-20261009 / feature-docs).
+// 기능 README 머리의 `covers:` 경로를 PR 이 바꿨는데 그 기능 파일은 바꾸지 않았으면 경고만 낸다(ADR-20261009 / feature-docs).
 // 이름 바꾸기나 포맷처럼 문서를 고칠 일이 없는 변경도 그 경로를 바꾸므로 실패로 막지 않는다. 종료 코드는 늘 0 이다.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** 저장소 root(현재 작업 디렉터리) 기준의 기능 파일 디렉터리다. */
@@ -118,14 +118,17 @@ function escapeCommand(text) {
   return text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 }
 
-/** 현재 작업 디렉터리의 기능 파일과 그 covers 경로를 읽는다. */
-function readFeatures() {
+/** 현재 작업 디렉터리의 기능 README(`docs/features/<영역>/<id>/README.md`)와 그 covers 경로를 읽는다. */
+export function readFeatures(root = ".") {
   const features = new Map();
-  if (!existsSync(FEATURES_DIR)) return features;
-  for (const name of readdirSync(FEATURES_DIR)) {
-    if (!name.endsWith(".md")) continue;
-    const feature = `${FEATURES_DIR}${name}`;
-    features.set(feature, parseCovers(readFileSync(feature, "utf8")));
+  const dir = join(root, FEATURES_DIR);
+  if (!existsSync(dir)) return features;
+  for (const area of readdirSync(dir, { withFileTypes: true })) {
+    if (!area.isDirectory()) continue;
+    for (const id of readdirSync(join(dir, area.name), { withFileTypes: true })) {
+      const feature = `${FEATURES_DIR}${area.name}/${id.name}/README.md`;
+      if (id.isDirectory() && existsSync(join(root, feature))) features.set(feature, parseCovers(readFileSync(join(root, feature), "utf8")));
+    }
   }
   return features;
 }

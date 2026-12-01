@@ -3,7 +3,7 @@ package com.bifos.assistant.orchestration.application.dto;
 /**
  * plugin 의 도구 기록 하나가 알린 도구 호출의 끝이다. 서명을 확인한 값만 담는다.
  *
- * <p>화면 넘기기가 이 사건으로 그 플러그인의 다음 호출이 넘기기 없이 끝났는지 본다({@code docs/features/mobile-default-chat/design.md}
+ * <p>화면 넘기기가 이 사건으로 그 플러그인의 다음 호출이 넘기기 없이 끝났는지 본다({@code docs/features/chat/mobile-default-chat/design.md}
  * 의 「플러그인 성공으로 닫기」). 네 값으로 판정 줄의 dedupe key 를 만들 수 있다. 이 사건을 내는 쪽은 판정 줄을 모른다.
  *
  * @param profileName 토큰이 증명한 profile

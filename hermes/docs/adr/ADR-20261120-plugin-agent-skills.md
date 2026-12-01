@@ -4,13 +4,15 @@
 - Date: 2026-11-20
 - **decision-type**: `architecture`
 - **areas**: `security`, `operations`
-- **현재 규칙의 원본**: 스펙 [`docs/features/agent-skill/spec.md`](../../../docs/features/agent-skill/spec.md)(DECISION1~DECISION5, DECISION7, DECISION16, DECISION17), 설계 [`docs/features/agent-skill/design.md`](../../../docs/features/agent-skill/design.md), 계약 [`hermes/connectors/README.md`](../../connectors/README.md) 의 「스킬」
+- **현재 규칙의 원본**: 스펙 [`docs/features/agent/agent-skill/spec.md`](../../../docs/features/agent/agent-skill/spec.md)(DECISION1~DECISION5, DECISION7, DECISION16, DECISION17), 설계 [`docs/features/agent/agent-skill/design.md`](../../../docs/features/agent/agent-skill/design.md), 계약 [`hermes/connectors/README.md`](../../connectors/README.md) 의 「스킬」
 
 ### 결정
 
 - **`assistant.json` 의 `agent_skills` 가 일반 에이전트용 스킬 디렉터리를 선언하고, 그 스킬은 플러그인 스킬과 같이 붙인 에이전트에 붙이기로 설치된다.** 새 버전, 떼기, 처음 붙일 때의 이름 겹침, 한도는 플러그인 스킬과 같다. 붙인 뒤 생긴 이름 겹침은 그 에이전트용 스킬만 빼고 바인딩은 그대로 둔다.
 - **실행기를 부르는 스킬은 manifest 가 스킬마다 요구하는 셸 env 이름을 선언하고, 그 에이전트가 터미널을 켰고 셸 설정이 실행 공간이며 그 셸 설정이 이름을 모두 넘길 때만 설치한다.** 아니면 그 스킬만 빼고 붙인다. 조건이 바뀌면 설치 상태 판정이 어긋남으로 보고 정의 어긋남 점검이 자동으로 맞춘다.
 - **assistant 는 연결 값이나 실행기를 실행 공간에 넣는 경로를 새로 만들지 않는다.** 실행기와 비밀 파일은 운영이 정책으로 붙인 것을 셸이 env 로 찾는다.
+
+- **대체된 부분(2026-12-01)**: 위 줄의 「실행기는 운영이 정책으로 붙인다」 는 [ADR-20261201 / plugin-sandbox-mount](ADR-20261201-plugin-sandbox-mount.md) 가 대체한다. 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 붙이고 `CLAUDE_PLUGIN_ROOT` 를 준다(아직 구현하지 않았다). 연결 값과 비밀 파일을 넣지 않는다는 부분은 그대로다.
 
 ### 맥락
 

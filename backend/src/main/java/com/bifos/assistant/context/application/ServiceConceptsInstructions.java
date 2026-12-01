@@ -4,7 +4,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 모든 실행의 공통 지시문에 넣는 서비스 개념 목록이다(스펙 {@code docs/features/service-concepts/spec.md} REQ1-REQ5, REQ7, REQ11-REQ14).
+ * 모든 실행의 공통 지시문에 넣는 서비스 개념 목록이다(스펙 {@code docs/features/agent/service-concepts/spec.md} REQ1-REQ5, REQ7, REQ11-REQ14).
  *
  * <p>개념마다 이름, 사용자가 부르는 말, 화면 주소, 할 일을 한 줄로 적는다. 언제 어떻게 처리하는지의 자세한 규칙은 그 도구의 설명에 둔다
  * (스펙 DECISION11). 글은 실행마다 같아야 한다. 사용자나 시각에 따라 바뀌는 값을 넣으면 프롬프트 캐시와 {@code instructions_hash} 가 깨진다.

@@ -18,6 +18,7 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +31,7 @@ import org.springframework.stereotype.Component;
  * 있어도 링크만 지우고 가리키는 곳은 그대로 둔다.
  *
  * <p>새 프로필에는 Chrome 이 이전 세션을 이어서 열도록 {@code Default/Preferences} 를 써 둔다. 정상 종료한 뒤 다음 기동에서 세션
- * 쿠키가 돌아온다. 이미 있는 설정 파일은 Chrome 이 고쳐 쓰는 것이라 건드리지 않는다.
+ * 쿠키가 돌아온다. 이미 있는 설정 파일은 Chrome 이 고쳐 쓰는 것이라 건드리지 않는다. 켤 때마다 Chrome 이 저장한 비밀번호 파일은 지운다.
  */
 @Component
 @RequiredArgsConstructor
@@ -39,6 +40,10 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
     private static final Pattern KEY = Pattern.compile("^[0-9a-f]{64}$");
     /** Chrome 의 「이전 세션 이어서 열기」 다. */
     private static final byte[] SESSION_RESTORE = "{\"session\":{\"restore_on_startup\":1}}".getBytes(StandardCharsets.UTF_8);
+
+    /** Chrome 의 비밀번호 저장소 파일이다. 프로필 저장과 계정 저장, 그 journal 이다. */
+    static final List<String> SAVED_PASSWORD_FILES = List.of(
+        "Login Data", "Login Data-journal", "Login Data For Account", "Login Data For Account-journal");
 
     private final LiveProperties<BrowserProperties> properties;
 
@@ -55,6 +60,7 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
                 createOwnerOnlyDirectory(dir);
             }
             writeSessionRestore(dir);
+            removeSavedPasswords(dir);
         } catch (IOException ex) {
             throw new UncheckedIOException("cannot create browser profile directory", ex);
         }
@@ -88,6 +94,18 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
             }
         } catch (FileAlreadyExistsException ex) {
             // 같은 프로필을 동시에 만든 다른 요청이 먼저 썼다
+        }
+    }
+
+
+    /**
+     * Chrome 이 저장한 비밀번호 파일을 지운다(docs/features/browser/in-chat-login/design.md 의 설계 DECISION17). 로그인 정보는 Control Plane 이
+     * 암호문으로만 갖고 프로필에는 쿠키만 남긴다. 링크면 링크만 지우고 따라가지 않는다. Chrome 이 고쳐 쓰는 설정 파일은 건드리지 않는다.
+     */
+    private static void removeSavedPasswords(Path dir) throws IOException {
+        Path defaults = dir.resolve("Default");
+        for (String name : SAVED_PASSWORD_FILES) {
+            Files.deleteIfExists(defaults.resolve(name));
         }
     }
 

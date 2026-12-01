@@ -183,7 +183,7 @@ class ConnectorActionApproval {
 
 
     /**
-     * 결과를 모르는 줄을 주인이 확인했다고 적는다(docs/features/connector-policy/spec.md 의 REQ2, REQ5). 상태는 {@code UNKNOWN} 그대로라 그 상태로
+     * 결과를 모르는 줄을 주인이 확인했다고 적는다(docs/features/connectors/connector-policy/spec.md 의 REQ2, REQ5). 상태는 {@code UNKNOWN} 그대로라 그 상태로
      * 줄을 고르는 같은 의도 차단과 재시도 식별자 판정은 바뀌지 않는다. 이미 확인한 줄은 처음 시각을 둔다.
      */
     ConnectorActionView acknowledge(CurrentUser user, UUID actionId) {

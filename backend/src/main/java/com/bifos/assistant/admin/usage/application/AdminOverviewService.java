@@ -25,9 +25,9 @@ import org.springframework.stereotype.Service;
  * 관리자 영역 첫 화면(요약)의 두 카드를 그룹 전체로 센다.
  *
  * <p>그룹의 모든 사용자를 세지만 남의 실행은 세기만 한다. 대화와 도구 원본은 내지 않고, 실행 상세는 지금처럼 본인 것만 열린다.
- * 근거는 {@code docs/features/admin-area/spec.md} 의 DECISION10 이다.
+ * 근거는 {@code docs/features/admin/admin-area/spec.md} 의 DECISION10 이다.
  *
- * <p>평가 전용 사용자는 사용자 집계에서 빼고 사용량 카드에 「평가」 한 줄로 따로 센다(docs/features/agent-quality/spec.md 의 REQ2).
+ * <p>평가 전용 사용자는 사용자 집계에서 빼고 사용량 카드에 「평가」 한 줄로 따로 센다(docs/features/admin/agent-quality/spec.md 의 REQ2).
  * 평가 실행의 실패는 품질 화면이 보이므로 실패 카드에서도 뺀다.
  */
 @Service

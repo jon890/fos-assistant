@@ -1,6 +1,6 @@
 """fos-ctx 가 모델에게 직접 쓰는 실패 글이 끝 줄 하나로 끝나는지 본다.
 
-계약은 fos-assistant `docs/features/tool-fallback/spec.md` 의 REQ3 이다. 실패 글은 「다음 방법: …」 이나
+계약은 fos-assistant `docs/features/agent/tool-fallback/spec.md` 의 REQ3 이다. 실패 글은 「다음 방법: …」 이나
 「사용자에게 바로 알린다.」 로 끝나고, 사용자에게 넘기라고만 시키는 글이 남지 않는다.
 """
 
