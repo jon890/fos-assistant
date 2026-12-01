@@ -1,4 +1,4 @@
-// 평가 묶음 파일의 문항 모양을 본다(docs/features/agent-quality/design.md 의 「묶음 파일」). 칸 형식 검사는 backend 의 EvalBundlesTest 가 갖는다.
+// 평가 묶음 파일의 문항 모양을 본다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」). 칸 형식 검사는 backend 의 EvalBundlesTest 가 갖는다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

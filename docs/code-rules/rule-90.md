@@ -16,4 +16,4 @@ ACP 구현과 그 위의 런타임별 코드(띄우는 명령, 세션 번호, �
 
 ## 이 저장소의 사례
 
-[ADR-20261121 / acp-runtime](../adr/ADR-20261121-acp-runtime.md)과 [런타임 추상화 설계](../features/runtime-abstraction/design.md)의 「port 규약」 에서 확인한다.
+[ADR-20261121 / acp-runtime](../adr/ADR-20261121-acp-runtime.md)과 [런타임 추상화 설계](../features/platform/runtime-abstraction/design.md)의 「port 규약」 에서 확인한다.

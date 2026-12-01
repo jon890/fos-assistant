@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-11-20
-- 스펙은 [서비스 개념 스펙](../../../docs/features/service-concepts/spec.md)(DECISION4, DECISION5, DECISION6, DECISION10, DECISION31, DECISION32), 구조는 같은 폴더 [`design.md`](../../../docs/features/service-concepts/design.md) 의 「PR2 예약 작업 도구」 가 갖는다.
+- 스펙은 [서비스 개념 스펙](../../../docs/features/agent/service-concepts/spec.md)(DECISION4, DECISION5, DECISION6, DECISION10, DECISION31, DECISION32), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/service-concepts/design.md) 의 「PR2 예약 작업 도구」 가 갖는다.
 - [ADR-082](../../../docs/adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) 의 「살펴보기의 쓰기는 관리자가 켠다」 를 Control Plane 의 서비스 쓰기 도구에도 쓴다. [ADR-073](../../../docs/adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md) 결정 1 「에이전트는 제안만 한다」 를 좁혔다. 사용자가 직접 시킨 할 일은 바로 `OPEN` 으로 만든다(PR3).
 
 ### 결정
@@ -37,5 +37,5 @@
 
 - 새 서비스 쓰기 도구를 더할 때 위 표의 어느 줄인지 먼저 정한다
 - 먼저 살펴보기에서 받는 도구는 `McpController` 의 세 목록(`CHECK_TREE_TOOLS`, `CHECK_TREE_WRITE_TOOLS`, `CHECK_TREE_DIRECT_TOOLS`)이 갖는다
-- 사용자가 직접 시킨 일인지는 모델의 인자와 실행 출처를 함께 본다. 판정은 [`design.md`](../../../docs/features/service-concepts/design.md) 의 「PR3 할 일과 기억 도구」 가 갖는다
+- 사용자가 직접 시킨 일인지는 모델의 인자와 실행 출처를 함께 본다. 판정은 [`design.md`](../../../docs/features/agent/service-concepts/design.md) 의 「PR3 할 일과 기억 도구」 가 갖는다
 - 승인한 동작은 승인 줄을 잠근 트랜잭션 안에서 한다. 외부 호출을 보내는 연결 붙이기만 승인을 먼저 커밋하고 트랜잭션 밖에서 화면과 같은 붙이기를 부른다. 걸음은 같은 문서의 「PR4 연결 붙이기 승인 카드」 가 갖는다

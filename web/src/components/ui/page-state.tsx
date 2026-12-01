@@ -5,7 +5,7 @@ import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
- * 목록을 불러오지 못했을 때의 안내다. 한 줄과 「다시 읽기」 다(docs/features/app-shell/design.md 의 「빈 목록, 실패, 읽는 중」).
+ * 목록을 불러오지 못했을 때의 안내다. 한 줄과 「다시 읽기」 다(docs/features/chat/app-shell/design.md 의 「빈 목록, 실패, 읽는 중」).
  *
  * <p>`onRetry` 가 없으면 서버가 읽는 화면으로 보고 문서를 새로 연다. `router.refresh()` 는 빌드한 서버에서
  * 응답이 화면에 반영되지 않은 일이 있어 쓰지 않는다(`agent-detail-body.tsx` 의 설명).

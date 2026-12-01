@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 화면 하나가 마지막으로 보낸 잠금 상태다. {@code hold} 사건을 바뀌었을 때만 보내게 한다. 뜻은 {@code docs/features/browser-cowork/design.md}
+ * 화면 하나가 마지막으로 보낸 잠금 상태다. {@code hold} 사건을 바뀌었을 때만 보내게 한다. 뜻은 {@code docs/features/browser/browser-cowork/design.md}
  * 의 「PR3 사람 잠금」 이다.
  */
 @Slf4j

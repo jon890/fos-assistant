@@ -6,7 +6,7 @@ Control Plane 의 패키지마다 맡는 책임과 패키지 사이의 방향 �
 
 ## 관찰 연결의 모듈 배치
 
-REST·MCP와 chat.attachment.application의 페이지·본문 검사는 구현되었다. 연결의 배치는 [사진 첨부 계약](../../docs/features/attachment.md#관찰-api와-mcp-연결)을 따른다.
+REST·MCP와 chat.attachment.application의 페이지·본문 검사는 구현되었다. 연결의 배치는 [사진 첨부 계약](../../docs/features/chat/attachment/README.md#관찰-api와-mcp-연결)을 따른다.
 chat.attachment.application의 기존 저장 서비스를 유지하고 MediaObservationPages와 MediaObservationInputReader를 새 소비자로 둔다.
 공개 페이지 타입은 chat.attachment.application.dto.MediaObservationPage에 둔다.
 관찰 REST 요청·응답은 `chat.attachment.presentation.MediaObservationDtos`, MCP 인자는 `mcp.presentation.McpDtos`에 모은다.
@@ -119,13 +119,13 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `runtime` | 런타임에 묶이지 않는 실행 타입과 실행 port. 아래 순서 설명을 본다 |
 | `acp` | Agent Client Protocol 로 말하는 런타임의 실행 port 구현. 아래 순서 설명을 본다 |
 | `user` | 사용자와 첫 로그인 처리, 그룹 설정(`group_setting`) 줄을 읽고 쓰는 공통 저장소 |
-| `browser` | 사용자마다 하나씩 두는 브라우저의 상태와 전이, 브라우저 proxy 로 컨테이너 켜기와 끄기, 자동 중지와 상태 맞추기, 브라우저 중계의 접근 표식과 HTTP 창구, WebSocket([`docs/features/user-browser.md`](../../docs/features/user-browser.md)) |
+| `browser` | 사용자마다 하나씩 두는 브라우저의 상태와 전이, 브라우저 proxy 로 컨테이너 켜기와 끄기, 자동 중지와 상태 맞추기, 브라우저 중계의 접근 표식과 HTTP 창구, WebSocket([`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md)) |
 | `model` | 모델 선택을 담는 값과 모델 단계 값. 서비스는 아직 `chat` 에 있다 |
 | `agent` | 에이전트 등록과 사용자의 만들기·지우기, 공개 범위, Hermes profile 연결, 페르소나, 도구, 에이전트가 받는 Memory collection |
 | `hermes` | Runs API 호출과 profile key 조회, 대시보드 호출 |
 | `chat` | 대화, 메시지, 한 번의 실행 흐름, 대화의 모델 선택, 추천 질문 생성, 첨부 관찰 revision |
-| `usage` | 실행 기록, 실행 사건, 비용 환산, 사용량 조회, 사용자 실행 한도([`docs/features/execution.md`](../../docs/features/execution.md)) |
-| `feedback` | 제안에 대한 사용자 반응과 실행 결과의 사건 저장, 대화 삭제와 보관 기간의 정리([`docs/features/proactive.md`](../../docs/features/proactive.md)). 위 패키지가 부르기만 하고 이 패키지는 그 패키지를 모른다 |
+| `usage` | 실행 기록, 실행 사건, 비용 환산, 사용량 조회, 사용자 실행 한도([`docs/features/agent/execution/README.md`](../../docs/features/agent/execution/README.md)) |
+| `feedback` | 제안에 대한 사용자 반응과 실행 결과의 사건 저장, 대화 삭제와 보관 기간의 정리([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md)). 위 패키지가 부르기만 하고 이 패키지는 그 패키지를 모른다 |
 | `memory` | 개인과 그룹 공용 Memory, 제안과 승인, 판 기록, 그룹의 collection 목록, 에이전트의 실행에 보이는 항목 판정, 문서 쓰기와 고치기, 기존 개인 지식의 들이기, 관리자의 에이전트 collection 설정과 빠진 항목 수 |
 | `context` | 실행에 넣을 `instructions` 조립과 문맥 묶음의 항목 모델 |
 | `mcp` | Memory 본문 조회, 결과물 쓰기와 할 일 제안 도구의 인자 검사, 장기 토큰 인증과 profile 묶기, 요청자 판정 |
@@ -133,14 +133,14 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `orchestration` | 자식 실행, MCP `agent_*` 위임의 시작과 조회와 중지, 하위 에이전트 session 등록 |
 | `skill` | 올린 스킬의 읽기와 쓰기, 스킬 zip 묶음의 받기와 검사, 미리보기와 올리기, 버전 디렉터리, Hermes 에 게시, 스킬 목록과 호출 이력 조회 |
 | `connector` | 플러그인 카탈로그, 사용자별 연결, 에이전트에 연결을 붙이는 바인딩, 플러그인 도구 호출의 판정과 기록 |
-| `usecase` | 사용 사례 탭의 묶음. 플러그인이 필요 없는 사례 파일과 카탈로그의 사례를 요청자의 연결과 바인딩으로 위·아래로 나눈다. 읽기만 한다([`docs/features/single-chat-ui/design.md`](../../docs/features/single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」) |
-| `task` | 예약 작업과 시각, 발화 기록, 발화기와 예약 turn 시작([`docs/features/schedule.md`](../../docs/features/schedule.md)) |
-| `notification` | 사용자에게 대화 밖에서 알리는 줄의 저장과 읽음 표시, 사용자 단위 SSE, 오래된 줄 정리([`docs/features/attention.md`](../../docs/features/attention.md)) |
-| `followup` | 할 일의 저장과 상태 전이, 사람이 쓰는 API, 에이전트의 제안 저장([`docs/features/attention.md`](../../docs/features/attention.md)) |
-| `proactive` | 먼저 살펴보기의 시작 전 점검, 점검 대화의 살펴보기 turn, 상한, 결과 계약의 검사와 그리기, 문제 후보의 검사와 저장, 살펴보기 트리 판정([`docs/features/proactive.md`](../../docs/features/proactive.md)) |
-| `attention` | 먼저 알리기의 판정과 지금 화면이 읽는 카드. 다른 패키지의 기록을 읽기만 한다([`docs/features/attention.md`](../../docs/features/attention.md)) |
+| `usecase` | 사용 사례 탭의 묶음. 플러그인이 필요 없는 사례 파일과 카탈로그의 사례를 요청자의 연결과 바인딩으로 위·아래로 나눈다. 읽기만 한다([`docs/features/chat/single-chat-ui/design.md`](../../docs/features/chat/single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」) |
+| `task` | 예약 작업과 시각, 발화 기록, 발화기와 예약 turn 시작([`docs/features/proactive/schedule/README.md`](../../docs/features/proactive/schedule/README.md)) |
+| `notification` | 사용자에게 대화 밖에서 알리는 줄의 저장과 읽음 표시, 사용자 단위 SSE, 오래된 줄 정리([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
+| `followup` | 할 일의 저장과 상태 전이, 사람이 쓰는 API, 에이전트의 제안 저장([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
+| `proactive` | 먼저 살펴보기의 시작 전 점검, 점검 대화의 살펴보기 turn, 상한, 결과 계약의 검사와 그리기, 문제 후보의 검사와 저장, 살펴보기 트리 판정([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md)) |
+| `attention` | 먼저 알리기의 판정과 지금 화면이 읽는 카드. 다른 패키지의 기록을 읽기만 한다([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
 | `workspace` | 사용자 실행 공간의 파일 목록과 본문, 권한 도우미로 지우기, 관리자의 공간별 용량. 아래 「실행 공간 파일」 |
-| `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 확인 한 번의 기록(`quality_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/agent-quality.md`](../../docs/features/agent-quality.md)) |
+| `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 확인 한 번의 기록(`quality_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/admin/agent-quality/README.md`](../../docs/features/admin/agent-quality/README.md)) |
 
 검사: `ArchitectureRules.SHARED_DOES_NOT_DEPEND_ON_DOMAINS`
 
@@ -171,7 +171,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 `MediaObservationBodies`는 `crypto.domain.TextCipher`로 본문 한 칸을 암호화하며 메시지의 owner 캐시는 사용하지 않는다.
 저장과 삭제는 기존 `ChatContentMutationCoordinator`의 사용자·대화·첨부 잠금에 참가한다.
 `MediaObservationCleaner`의 참가 메서드는 MANDATORY이며 첨부·대화 삭제의 사전 callback에서 호출한다.
-만료 정리는 대상마다 별도 coordinator 트랜잭션을 연다. [관찰 저장](../../docs/features/attachment.md#관찰-저장과-사용자-정정)이 서비스 범위를 갖는다.
+만료 정리는 대상마다 별도 coordinator 트랜잭션을 연다. [관찰 저장](../../docs/features/chat/attachment/README.md#관찰-저장과-사용자-정정)이 서비스 범위를 갖는다.
 
 `MediaObservationService.record`는 요청 UUID 로 그 요청이 만든 관찰 줄을 찾아 재시도에 답하고, 새 요청이면 새 revision 을 저장한다.
 완료 결과 재사용은 없다. 까닭은 [ADR-20261102 / media-observation-request-merge](adr/ADR-20261102-media-observation-request-merge.md)가 갖는다.
@@ -310,7 +310,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 
 ### proactive
 
-하위 기능은 `check` 하나다. 가치 평가와 행동 정책, 자동 실행 동의, 매일 루프는 지웠다([옛 판단 층의 자료](../../docs/features/proactive.md)).
+하위 기능은 `check` 하나다. 가치 평가와 행동 정책, 자동 실행 동의, 매일 루프는 지웠다([옛 판단 층의 자료](../../docs/features/proactive/proactive/README.md)).
 
 `proactive` 는 `followup` 바로 위다. 살펴보기 turn 은 `ChatService.runProactiveCheck` 가 돌리고, 살펴보기만의 일은 `chat` 이 가진 port `CheckTurn` 을 `proactive` 가 구현해 넘긴다.
 `chat` 은 `proactive` 를 import 하지 않는다. 기동 정리가 끝낸 살펴보기 turn 의 답을 대화에 남기지 않도록, `chat` 의 port `RecoveredAnswerGuard` 도 `proactive` 가 구현한다. 사용자가 점검 대화를 읽으면 그 대화의 보고를 연 것으로 적도록 `chat` 의 port `CheckReportReads` 도 `proactive` 가 구현한다.
@@ -337,7 +337,7 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 
 웹은 `components/connector`와 `app/connections`, `app/connections/[id]`, 대응 서버 라우트가 맡는다. 입력 칸은 manifest 의 `fields` 로 그린다.
 특정 서비스 이름이 코드에 들어왔는지는 `test/repo/connector-neutral.test.ts` 가 보고, 예외도 그 시험이 갖는다.
-계약은 [플러그인 연결](../../docs/features/connector.md)에 있다.
+계약은 [플러그인 연결](../../docs/features/connectors/connector/README.md)에 있다.
 
 `connector` 는 플러그인 도구 호출의 판정과 그 기록도 소유한다([ADR-049](adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).
 
@@ -363,10 +363,10 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 3. `ContextAssembler` 가 이 실행에 넣을 `instructions` 를 조립한다. 순서는 아래 표다.
 4. `ExecutionRecorder` 가 `RUNNING` 상태로 실행 한 줄을 먼저 만든다.
 5. `HermesProfileKeyStore` 가 그 profile 이름의 key 파일을 읽는다. 없으면 거기서 끝난다.
-6. `AgentRuntimes` 로 고른 런타임 구현(Hermes 는 `HermesAgentRuntime` 안의 `HttpHermesRunsClient`)이 실행을 제출하고 받은 `run_id` 를 그 자리에서 실행 줄에 적는다. 보내는 모델과 effort 는 [모델 단계와 실행 기록](../../docs/features/model-usage.md) 의 「모델 선택」 이 정한다.
+6. `AgentRuntimes` 로 고른 런타임 구현(Hermes 는 `HermesAgentRuntime` 안의 `HttpHermesRunsClient`)이 실행을 제출하고 받은 `run_id` 를 그 자리에서 실행 줄에 적는다. 보내는 모델과 effort 는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/README.md) 의 「모델 선택」 이 정한다.
 7. 스트림으로 오는 사건을 화면으로 중계하면서 `execution_event` 로도 옮겨 적는다.
 8. `CostEstimator` 가 토큰을 models.dev 가격표로 환산한다. 환산은 이 자리에서 한 번만 하고 쓴 가격표를 함께 적는다([ADR-004](adr/ADR-004-구독제에서도-api-가격으로-환산해-보인다.md)).
-9. `ExecutionRecorder` 가 완료 기록 서비스에 위임해 4번에서 만든 줄을 끝난 상태로 갱신한다. 실패해도 그 줄은 남는다. 합계 규칙은 [모델 단계와 실행 기록](../../docs/features/model-usage.md) 의 「합계와 완전성」 이 갖는다.
+9. `ExecutionRecorder` 가 완료 기록 서비스에 위임해 4번에서 만든 줄을 끝난 상태로 갱신한다. 실패해도 그 줄은 남는다. 합계 규칙은 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/README.md) 의 「합계와 완전성」 이 갖는다.
 
 `ChatService`는 일반·예약·살펴보기·대기 메시지·다시 생성 turn의 종료 사건을 `ChatTurnCompletion`으로 만든다.
 이 helper는 저장을 마친 `ChatTurn`의 취소 여부와 식별자만 읽어 `done` 또는 `stopped`를 고른다.
@@ -385,9 +385,9 @@ provider와 모델을 고르는 순서는 [Hermes 계약의 「Runs 응답과 �
 
 | 순서 | 담는 것 |
 | --- | --- |
-| 1 | 공통 답변 지침(`ContextAssembler.withResponseInstructions`). 실행 범위마다 넣는 것은 [`docs/features/answer-quality.md`](../../docs/features/answer-quality.md#지침) 의 「지침」 이 갖는다 |
+| 1 | 공통 답변 지침(`ContextAssembler.withResponseInstructions`). 실행 범위마다 넣는 것은 [`docs/features/chat/answer-quality/README.md`](../../docs/features/chat/answer-quality/README.md#지침) 의 「지침」 이 갖는다 |
 | 2 | 「# 기억」 지침. `memory_remember` 를 받는 실행에만 붙는다 |
-| 3 | Memory 문맥. 층과 그 순서는 [`docs/features/memory.md`](../../docs/features/memory.md) 의 「범위와 조립」 이 갖는다 |
+| 3 | Memory 문맥. 층과 그 순서는 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) 의 「범위와 조립」 이 갖는다 |
 | 4 | 묻는 형식 안내(`chat/turn/application/AskFormat`). 사용자가 직접 답하는 대화 실행에만 붙는다 |
 | 5 | 이 turn 에만 붙는 지시(`TurnIntent`). 다시 생성, 결과 전달, 예약 작업, 먼저 살펴보기가 저마다 지시를 붙인다 |
 | 6 | 오늘 날짜 줄(`TurnDate`). 대화 실행에만 붙는다 |
@@ -395,7 +395,7 @@ provider와 모델을 고르는 순서는 [Hermes 계약의 「Runs 응답과 �
 3 만 Memory 의 글자 상한 안에서 고르는 몫이고, 나머지는 상한과 따로 붙는다.
 묻는 형식은 `web/src/lib/ask.ts` 가 카드로 읽는다. 둘이 같은 형식을 말해야 한다.
 
-3 에 어느 항목이 드는지는 [`docs/features/memory.md`](../../docs/features/memory.md) 의 「에이전트의 실행에 보이는 항목」 이 갖는다.
+3 에 어느 항목이 드는지는 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) 의 「에이전트의 실행에 보이는 항목」 이 갖는다.
 
 ### 문맥 조립
 
@@ -703,7 +703,7 @@ MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션�
 | 경로 | 하는 일 | 응답 |
 | --- | --- | --- |
 | `GET /api/v1/workspace` | 공간의 상태 | `{available, deletable, exists, runningExecutions, agents: [{code, name, shared}]}`. `exists` 는 사용자 디렉터리가 있는지다. `agents` 는 요청자가 주인이고 켜져 있으며 지우지 않은 에이전트이고, `shared` 는 그룹에 공개했는지다. `runningExecutions` 는 사용자 실행 한도가 세는 지금 쥔 자리 수다 |
-| `GET /api/v1/workspace/entries?path=&cursor=` | 디렉터리 한 페이지. 두 인자는 선택이다 | `{path, entries: [{name, kind, size, modifiedAt, readable, openable}], truncated, nextCursor}`. 전체 스트림에서 cursor 뒤의 가장 작은 1,001건을 유지하고 디렉터리 먼저, Java 이름 순서로 1,000건을 준다. `truncated`는 다음 페이지가 있다는 뜻이며 `nextCursor`는 표시한 마지막 키다. 끝이면 null이다. `size`는 `FILE`만 채운다. 사용자 디렉터리가 아직 없으면 빈 목록이다. cursor 검사와 2초 순회 예산, 동시 변경의 한계는 [`파일 공간`](../../docs/features/workspace.md)의 「목록 페이지」가 갖는다 |
+| `GET /api/v1/workspace/entries?path=&cursor=` | 디렉터리 한 페이지. 두 인자는 선택이다 | `{path, entries: [{name, kind, size, modifiedAt, readable, openable}], truncated, nextCursor}`. 전체 스트림에서 cursor 뒤의 가장 작은 1,001건을 유지하고 디렉터리 먼저, Java 이름 순서로 1,000건을 준다. `truncated`는 다음 페이지가 있다는 뜻이며 `nextCursor`는 표시한 마지막 키다. 끝이면 null이다. `size`는 `FILE`만 채운다. 사용자 디렉터리가 아직 없으면 빈 목록이다. cursor 검사와 2초 순회 예산, 동시 변경의 한계는 [`파일 공간`](../../docs/features/agent/workspace/README.md)의 「목록 페이지」가 갖는다 |
 | `GET /api/v1/workspace/files/{경로}` | 미리보기 본문 | 아래 「본문 머리글」. 경로의 조각마다 URL 인코딩한다 |
 | `GET /api/v1/workspace/files/{경로}?download=1` | 내려받기 | 크기 상한 없이 스트림으로 준다 |
 | `DELETE /api/v1/workspace/entries?path=` | 지우기 | 아래 「지우기」 |
@@ -740,7 +740,7 @@ SVG 는 스크립트를 품을 수 있어 사진이 아니라 글로 보인다.
 | --- | --- | --- |
 | `Content-Type` | 위 표 | `application/octet-stream` |
 | `Content-Disposition` | `inline; filename="<ASCII 로 옮긴 이름>"; filename*=UTF-8''<이름>` | `attachment; filename="<ASCII 로 옮긴 이름>"; filename*=UTF-8''<이름>` |
-| `Content-Security-Policy` | HTML 은 결과물과 같은 값([`docs/features/attachment.md`](../../docs/features/attachment.md) 의 「경로(결과물 파일)」). 그 밖은 `sandbox; default-src 'none'` | `sandbox; default-src 'none'` |
+| `Content-Security-Policy` | HTML 은 결과물과 같은 값([`docs/features/chat/attachment/README.md`](../../docs/features/chat/attachment/README.md) 의 「경로(결과물 파일)」). 그 밖은 `sandbox; default-src 'none'` | `sandbox; default-src 'none'` |
 | `X-Content-Type-Options` | `nosniff` | `nosniff` |
 | `Cache-Control` | `private, no-store` | `private, no-store` |
 
@@ -829,4 +829,4 @@ compiler와 catalog HTTP는 그 callback 밖에서 실행한다. 신규 도메�
 승인 분기 `ContentDraftSaveApproval`, 허가 `ContentDraftJobAuthorizer`, 서명 `ContentDraftSaveTicket`, 공유 잠금 `ContentDraftJobLocks`는 `connector.contentdraft.application`에 둔다.
 worker 시작 전송은 `ContentDraftJobStarter` port이며 구현 빈이 없으면 시작을 지원하지 않는 것으로 본다.
 chat의 원고 타입은 connector와 mcp를 import하지 않는다. 검사: `ContentDraftSnapshotArchitectureTest`가 기준 파일 없이 새 타입의 층 순서·순환과 반환 타입을 본다.
-흐름과 잠금 순서는 [원고 기능](../../docs/features/content-draft.md#승인-snapshot과-저장-job)이 갖는다.
+흐름과 잠금 순서는 [원고 기능](../../docs/features/chat/content-draft/README.md#승인-snapshot과-저장-job)이 갖는다.

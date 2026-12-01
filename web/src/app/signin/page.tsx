@@ -14,7 +14,7 @@ export default async function SignInPage({
   // 앱 이름은 실행할 때의 환경에서 읽는다. 빌드할 때 굳지 않게 요청마다 그린다.
   await connection();
   const name = appName();
-  // 로그인 뒤 돌아갈 곳이다. 푸시 열기 주소만 이 값을 붙여 보낸다(docs/features/attention/spec.md 의 DECISION23).
+  // 로그인 뒤 돌아갈 곳이다. 푸시 열기 주소만 이 값을 붙여 보낸다(docs/features/proactive/attention/spec.md 의 DECISION23).
   const redirectTo = safeNextPath((await searchParams).next);
   return (
     <section className="grid min-h-full place-items-center">

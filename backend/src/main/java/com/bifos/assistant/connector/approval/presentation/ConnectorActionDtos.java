@@ -17,7 +17,7 @@ import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 승인 줄과 상시 허락 경로의 요청과 응답 모양이다. 계약은 {@code docs/features/connector-policy.md} 의 「플러그인 승인」 이 갖는다. */
+/** 승인 줄과 상시 허락 경로의 요청과 응답 모양이다. 계약은 {@code docs/features/connectors/connector-policy/README.md} 의 「플러그인 승인」 이 갖는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ConnectorActionDtos {
 

@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 평가 전용 사용자의 주소로 서명된 토큰이 와도 매 요청 인증이 막는다(docs/features/agent-quality/design.md 의 「숨기는 곳」). */
+/** 평가 전용 사용자의 주소로 서명된 토큰이 와도 매 요청 인증이 막는다(docs/features/admin/agent-quality/design.md 의 「숨기는 곳」). */
 @BackendIntegrationTest
 class AllowedUserResolverEvaluationTest {
 

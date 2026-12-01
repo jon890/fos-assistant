@@ -190,7 +190,7 @@ public class AgentPendingToolsets {
     /** 주인 그룹의 차단되지 않은 관리자마다 그 까닭의 알림을 한 번만 남긴다. */
     private void notice(Agent agent, List<String> names, Cause cause) {
         AppUser owner = owner(agent);
-        // 평가 전용 사용자의 에이전트는 관리자 알림에 드러내지 않는다(docs/features/agent-quality/design.md 의 「숨기는 곳」).
+        // 평가 전용 사용자의 에이전트는 관리자 알림에 드러내지 않는다(docs/features/admin/agent-quality/design.md 의 「숨기는 곳」).
         if (owner == null || owner.evaluation()) {
             return;
         }
@@ -205,7 +205,7 @@ public class AgentPendingToolsets {
     /** 켜졌거나 더 기다리지 않게 된 에이전트의 알림을 읽음으로 바꾼다. */
     private void resolveNotices(Agent agent) {
         AppUser owner = owner(agent);
-        // 평가 전용 사용자의 에이전트는 관리자 알림에 드러내지 않는다(docs/features/agent-quality/design.md 의 「숨기는 곳」).
+        // 평가 전용 사용자의 에이전트는 관리자 알림에 드러내지 않는다(docs/features/admin/agent-quality/design.md 의 「숨기는 곳」).
         if (owner == null || owner.evaluation()) {
             return;
         }

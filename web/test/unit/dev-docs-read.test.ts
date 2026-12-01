@@ -16,13 +16,13 @@ async function withRoot<T>(run: () => Promise<T>): Promise<T> {
 
 test("목록에 든 문서는 읽고 목록 밖과 root 밖 경로는 열지 않는다", () =>
   withRoot(async () => {
-    assert.equal((await readDoc(["docs", "features", "sample.md"]))?.markdown, "# 견본 기능\n");
-    assert.equal(await readDoc("docs/features/sample/tasks/plan-a/phase-01.md"), null);
+    assert.equal((await readDoc(["docs", "features", "chat", "sample", "README.md"]))?.markdown, "# 견본 기능\n");
+    assert.equal(await readDoc("docs/features/chat/sample/tasks/plan-a/phase-01.md"), null);
     assert.equal(await readDoc("docs/nope.md"), null);
     assert.equal(await readDoc("../etc/passwd"), null);
     assert.equal(await readDoc("/etc/passwd"), null);
     assert.equal(await readDoc("%2e%2e/docs/prd.md"), null);
-    assert.equal(await readDoc("docs/features/../features/sample.md").then((d) => d?.path), "docs/features/sample.md");
+    assert.equal(await readDoc("docs/features/../features/chat/sample/README.md").then((d) => d?.path), "docs/features/chat/sample/README.md");
   }));
 
 test("인코딩된 한글 ADR 경로도 목록과 맞아 열린다", () =>

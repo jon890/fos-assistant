@@ -61,7 +61,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 실제 HTTP 경계에서 「내 브라우저」 탭 도구의 계약을 본다(docs/features/agent-browser/design.md 의 「PR1 도구」, 「PR1 먼저 살펴보기와 사람이
+ * 실제 HTTP 경계에서 「내 브라우저」 탭 도구의 계약을 본다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」, 「PR1 먼저 살펴보기와 사람이
  * 없는 실행」). Chrome 의 탭 창구와 컨테이너만 대역이다.
  *
  * <p>테스트 클래스에 트랜잭션을 두지 않는다. 승인한 동작은 승인 트랜잭션 밖에서 돈다.

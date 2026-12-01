@@ -6,7 +6,7 @@ import type {
 } from "@/lib/connection";
 
 /**
- * 연결 화면 맨 위의 안내다(docs/features/connector.md 의 「연결 뒤 전문 에이전트에 붙이기」).
+ * 연결 화면 맨 위의 안내다(docs/features/connectors/connector/README.md 의 「연결 뒤 전문 에이전트에 붙이기」).
  *
  * - `attached`: 방금 등록이나 확인으로 새 전문 에이전트를 만들어 붙였다
  * - `using`: 막 연결했고 그 연결을 쓰는 전문 에이전트가 있다. 새로 붙였는지 알 수 없어 「붙였어요」 라고 하지 않는다
@@ -20,7 +20,7 @@ export type ConnectedNotice =
 
 /**
  * 막 연결했는지와 상관없이 준비된 연결마다 안내를 정한다. 배포 전 연결, 사용자가 뗀 연결, 기본 비서에만 붙은 연결이 막다른 화면이 되지
- * 않게 하려는 것이다(docs/features/single-chat-ui/design.md 의 DECISION39).
+ * 않게 하려는 것이다(docs/features/chat/single-chat-ui/design.md 의 DECISION39).
  *
  * @param primaryCode 요청자의 기본 비서 번호. 없거나 읽지 못했으면 null 이고, 그때는 모든 바인딩을 전문 에이전트로 본다
  */

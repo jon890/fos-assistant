@@ -1,5 +1,5 @@
 /**
- * 대화의 「에이전트 화면 보기」 단추를 보일지 정하는 순수 함수다. 판정은 `docs/features/browser-cowork/design.md` 의
+ * 대화의 「에이전트 화면 보기」 단추를 보일지 정하는 순수 함수다. 판정은 `docs/features/browser/browser-cowork/design.md` 의
  * 「PR2 에이전트 화면 보기」 가 갖는다. 이 파일은 상대 import 만 쓴다. 단위 테스트가 `node --test` 로 직접 불러서다.
  */
 import { bareName } from "./tool-label.ts";

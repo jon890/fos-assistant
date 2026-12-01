@@ -4,7 +4,7 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import java.util.List;
 
 /**
- * 화면 묶음 조작 카드에 넣을 것이다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 요소 이름과 제목은 카드를 띄우기 직전에
+ * 화면 묶음 조작 카드에 넣을 것이다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 요소 이름과 제목은 카드를 띄우기 직전에
  * 읽은 화면의 것이다.
  *
  * @param screen 그 화면에서 남은 단계의 승인 지문({@code PageRead.screen(List)}). 카드에 보이지 않는다

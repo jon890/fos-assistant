@@ -40,7 +40,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 에이전트가 그 사용자의 「내 브라우저」 에서 탭을 보고 열고 닫는다(docs/features/agent-browser/design.md 의 「PR1 도구」).
+ * 에이전트가 그 사용자의 「내 브라우저」 에서 탭을 보고 열고 닫는다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」).
  *
  * <p>사용자 번호로만 브라우저를 고른다. 다른 사용자의 탭 번호를 받아도 그 사용자의 브라우저에서 찾지 못해 건너뛴다. 에이전트가 쥔 탭과 넘기기
  * 카드가 지키는 탭, 막는 사이트({@link BlockedSites} 와 그룹이 더한 {@link BrowserSiteBlocks})의 탭은 목록에서 빼고 닫지도 읽지도 않는다. 켜고 끄는 스위치의 판정은 부르는 쪽({@link BrowserAgentControl})이 한다. 예외 글과 결과에

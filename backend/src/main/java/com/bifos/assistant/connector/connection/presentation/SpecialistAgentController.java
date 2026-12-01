@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 연결 하나만 맡는 전문 에이전트를 만든다(docs/features/agent-team/spec.md 의 REQ5, REQ6).
+ * 연결 하나만 맡는 전문 에이전트를 만든다(docs/features/agent/agent-team/spec.md 의 REQ5, REQ6).
  *
  * <p>누구의 연결인지는 로그인에서만 정한다. 만든 에이전트의 주인은 요청자이고 늘 비공개다.
  */

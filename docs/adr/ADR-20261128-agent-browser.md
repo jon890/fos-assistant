@@ -4,7 +4,7 @@
 - Date: 2026-11-28
 - **decision-type**: `architecture`
 - **areas**: `security`, `browser`
-- **현재 규칙의 원본**: [에이전트의 내 브라우저 조작 스펙](../features/agent-browser/spec.md)과 [설계](../features/agent-browser/design.md), `McpController` 의 먼저 살펴보기 도구 목록
+- **현재 규칙의 원본**: [에이전트의 내 브라우저 조작 스펙](../features/browser/agent-browser/spec.md)과 [설계](../features/browser/agent-browser/design.md), `McpController` 의 먼저 살펴보기 도구 목록
 - **결정**:
   - 에이전트가 「내 브라우저」 를 직접 다루는 길은 Control Plane MCP 의 내장 도구다. 플러그인과 중계 주소를 거치지 않는다. 도구는 MCP 요청자(origin 실행의 사용자)의 브라우저만 고르고, 사용자 스위치와 관리자 전체 스위치가 모두 켜진 동안만 쓴다.
   - 탭이나 화면을 바꾸는 동작은 늘 Control Plane 승인 카드로 한다. 사람이 승인하면 서버가 승인한 인자로 한 번 실행한다.

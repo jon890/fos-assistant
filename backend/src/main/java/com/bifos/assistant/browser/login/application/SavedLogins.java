@@ -33,7 +33,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 사이트마다 저장한 로그인 정보와 그 사용 기록이다(docs/features/in-chat-login/design.md 의 「PR2 저장」, 「PR2 사용 기록」, 「PR2 목록 API」).
+ * 사이트마다 저장한 로그인 정보와 그 사용 기록이다(docs/features/browser/in-chat-login/design.md 의 「PR2 저장」, 「PR2 사용 기록」, 「PR2 목록 API」).
  *
  * <p>아이디와 비밀번호는 주인의 데이터 key 로 감싼 암호문만 {@code browser_saved_login} 에 둔다. 암호화를 쓸 수 없으면 줄을 만들지 않고
  * 원문으로 두는 길은 없다(스펙 DECISION6). 값은 글로 만들지 않고 바이트로만 다룬다. 목록 응답의 아이디만 예외다(스펙 DECISION8).

@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 화면 조작 카드의 줄이 페이지 글로 위조되지 않고 실행 칸을 숨기는지 본다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). */
+/** 화면 조작 카드의 줄이 페이지 글로 위조되지 않고 실행 칸을 숨기는지 본다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). */
 class BrowserTabRequesterTest {
 
     @Test

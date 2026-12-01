@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 사람이 브라우저를 넘겨받기 전에 묻는 「브라우저를 쓰는 승인한 실행이 도는가」 를 승인 줄로 답한다. 뜻은
- * {@code docs/features/browser-cowork/spec.md} 의 REQ6 과 설계의 「PR3 승인과 회수」 가 갖는다.
+ * {@code docs/features/browser/browser-cowork/spec.md} 의 REQ6 과 설계의 「PR3 승인과 회수」 가 갖는다.
  *
  * <p>금융·구매 승인을 지나 실행 중({@code EXECUTING})인 줄만 본다. 원고 저장은 위험도가 일반 쓰기라 들지 않는다. 카탈로그를 읽지 못한
  * 플러그인은 브라우저를 쓰는 것으로 본다. 잘못 막아도 실행이 끝나면 풀린다.

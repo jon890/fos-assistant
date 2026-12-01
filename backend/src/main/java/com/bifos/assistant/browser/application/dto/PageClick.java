@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.application.dto;
 
 /**
- * 쓰기가 아닌 누르기 하나의 결과다(docs/features/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」).
+ * 쓰기가 아닌 누르기 하나의 결과다(docs/features/browser/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」).
  *
  * @param site 그 탭 주소의 호스트. 탭을 찾지 못했으면 빈 글이다
  */

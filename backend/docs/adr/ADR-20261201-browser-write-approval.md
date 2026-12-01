@@ -4,7 +4,7 @@
 - Date: 2026-12-01
 - **decision-type**: `architecture`
 - **areas**: `security`, `browser`
-- **현재 규칙의 원본**: [원티드·LinkedIn 프로필 반영 스펙](../../../docs/features/profile-browser-sync/spec.md) 의 REQ27 과 DECISION60 부터 DECISION64, [설계](../../../docs/features/profile-browser-sync/design.md) 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」. 구현한 뒤에는 [에이전트의 내 브라우저 조작](../../../docs/features/agent-browser.md) 의 「도구」 와 `backend/src/main/resources/browser/page-read.js`
+- **현재 규칙의 원본**: [원티드·LinkedIn 프로필 반영 스펙](../../../docs/features/browser/profile-browser-sync/spec.md) 의 REQ27 과 DECISION60 부터 DECISION64, [설계](../../../docs/features/browser/profile-browser-sync/design.md) 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」. 구현한 뒤에는 [에이전트의 내 브라우저 조작](../../../docs/features/browser/agent-browser/README.md) 의 「도구」 와 `backend/src/main/resources/browser/page-read.js`
 - [ADR-20261128 / agent-browser](../../../docs/adr/ADR-20261128-agent-browser.md) 의 「탭이나 화면을 바꾸는 동작은 늘 Control Plane 승인 카드로 한다」 와 [ADR-080](../../../docs/adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 「브라우저 예외」 를 일부 대체한다. 두 ADR 의 나머지(내장 도구, 요청자의 브라우저, 두 스위치, 사이트 이름만 남기는 기록)는 그대로다.
 - **결정**:
   - 범용 「내 브라우저」 도구가 승인 카드를 받는 것은 사이트에 저장되는 값을 바꾸는 쓰기 단계뿐이다. 글자 넣기, 고르기 칸 고르기, 체크 칸과 스위치를 바꾸는 누르기, 저장·제출 같은 단추 누르기가 쓰기다. 읽기, 접힌 글 펼치기, 다른 문서로 옮기는 링크 누르기, 탭 열기와 탭 닫기는 카드 없이 한다.
@@ -17,7 +17,7 @@
   - LinkedIn 반영은 편집 화면을 열고 접힌 글을 펼치는 누르기가 많다. 그 누르기마다 카드를 받으면 프로젝트 일곱 개에 카드가 스무 장을 넘는다. 사용자는 「너무 권한을 세세하게 쪼개면 개발하기 힘들다」 며 쓰기만 승인받기로 했다(스펙 DECISION60, 2026-12-01).
   - 사용자는 탭 열기가 데이터를 바꾸는 주소를 열 수 있고, 탭 닫기와 화면 옮기기로 사람이 쓰던 글이 사라질 수 있다는 설명을 듣고도 승인 없이 하기로 했다(스펙 DECISION63, DECISION64).
   - 「좋아요」, 「팔로우」 처럼 데이터를 바꾸는 단추와 펼치기 단추는 모양으로 구분되지 않는다. 판정이 틀려 쓰기를 승인 없이 하는 쪽이 카드가 하나 더 뜨는 쪽보다 되돌리기 어렵다(스펙 DECISION61).
-  - [대화로 하는 서비스 연결 스펙](../../../docs/features/chat-service-connection/spec.md) 이 사이트 목록을 두지 않기로 했고(그 스펙 DECISION66), 그 스펙이 코드에 남기는 최소 경계가 이 판정을 쓴다(그 스펙 DECISION68).
+  - [대화로 하는 서비스 연결 스펙](../../../docs/features/connectors/chat-service-connection/spec.md) 이 사이트 목록을 두지 않기로 했고(그 스펙 DECISION66), 그 스펙이 코드에 남기는 최소 경계가 이 판정을 쓴다(그 스펙 DECISION68).
 - **대안 기각**:
   - **모델이 누르기마다 「옮기기」 인지 밝힌다.** 웹 글에 속은 모델이 쓰기 단추를 옮기기라고 부를 수 있다. 판정이 모델 밖에 있어야 한다.
   - **단추 이름 글자 규칙으로 정한다(「더 보기」, 「편집」).** 사이트와 언어마다 달라 넘치거나 모자라고, 사이트별 규칙이 다시 생긴다.

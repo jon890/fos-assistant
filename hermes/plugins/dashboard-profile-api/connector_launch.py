@@ -33,7 +33,7 @@ LAUNCHER_REVISION_ENV = LAUNCHER_ENV_PREFIX + "REVISION"
 LAUNCHER_ENV = frozenset({LAUNCHER_VAULT_DIR_ENV, VAULT_KEY_FILE_ENV, LAUNCHER_REVISION_ENV})
 REVISION_RE = re.compile(r"^[0-9a-f]{64}\Z")
 # 단추 연결의 토큰 통로 주소를 받을 env 를 가리키는 머리 인자다. 칸 인자(`<key>=<env>`)와 따로 읽는다
-# (docs/features/connector-oauth/design.md 의 「실행기와 직접 실행」).
+# (docs/features/connectors/connector-oauth/design.md 의 「실행기와 직접 실행」).
 LAUNCHER_OAUTH_ARG = "@oauth="
 
 

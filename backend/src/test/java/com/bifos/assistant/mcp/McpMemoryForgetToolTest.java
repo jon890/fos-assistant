@@ -48,7 +48,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 실제 HTTP 경계에서 기억 지우기 승인 카드의 계약을 확인한다(스펙 service-concepts REQ13, REQ17, REQ18). 계약은
- * {@code docs/features/service-concepts/design.md} 의 「PR3 할 일과 기억 도구」 가 갖는다.
+ * {@code docs/features/agent/service-concepts/design.md} 의 「PR3 할 일과 기억 도구」 가 갖는다.
  */
 @BackendIntegrationTest
 class McpMemoryForgetToolTest {

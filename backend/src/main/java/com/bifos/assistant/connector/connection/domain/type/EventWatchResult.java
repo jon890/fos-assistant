@@ -3,7 +3,7 @@ package com.bifos.assistant.connector.connection.domain.type;
 /**
  * 사건 감지 확인 한 번의 결과다(ADR-20261105 / event-watch). 바인딩 줄의 상태 JSON 에 이름 그대로 저장된다.
  *
- * <p>언제 붙는지는 {@code docs/features/proactive.md} 의 「사건 감지」 가 갖는다.
+ * <p>언제 붙는지는 {@code docs/features/proactive/proactive/README.md} 의 「사건 감지」 가 갖는다.
  */
 public enum EventWatchResult {
     /** 새 항목이 없어 모델을 부르지 않았다. */

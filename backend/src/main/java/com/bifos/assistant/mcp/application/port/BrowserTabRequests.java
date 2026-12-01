@@ -5,7 +5,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Map;
 
 /**
- * 「내 브라우저」 화면 조작 승인 카드를 띄운다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 탭 열기와 닫기는 카드 없이
+ * 「내 브라우저」 화면 조작 승인 카드를 띄운다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 탭 열기와 닫기는 카드 없이
  * 한다(ADR-20261201 / browser-write-approval). 승인 줄은 {@code connector} 가 갖고 {@code mcp} 가 그보다 아래라 이 인터페이스를 두고
  * {@code connector} 가 구현한다.
  *

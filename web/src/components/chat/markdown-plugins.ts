@@ -1,5 +1,5 @@
 /**
- * 채팅 마크다운의 remark·rehype 플러그인과 판정 함수다. 기준은 `docs/features/answer-quality/spec.md` 의 REQ17부터 REQ19 다.
+ * 채팅 마크다운의 remark·rehype 플러그인과 판정 함수다. 기준은 `docs/features/chat/answer-quality/spec.md` 의 REQ17부터 REQ19 다.
  *
  * node 테스트가 `.tsx` 를 읽지 못해 부품과 나눠 둔다.
  */

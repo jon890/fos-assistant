@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 코드 규칙: rule-44. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 // 파일 전체 길이는 빈 줄과 주석을 포함한다. 기존 긴 파일은 기준값보다 늘어나지 못한다.
-// 모듈 문서의 한도는 ADR-20261009 / docs-per-module 이, 기능 문서의 한도는 ADR-20261009 / feature-docs 가 정하고, 넘으면 실패가 아니라 알림이다.
+// 모듈 문서의 한도는 ADR-20261009 / docs-per-module 이, 기능 문서의 한도는 ADR-20261009 / feature-docs 와 ADR-20261201 / feature-areas 가 정하고, 넘으면 실패가 아니라 알림이다.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,8 +20,8 @@ export function lineCount(text) {
 
 /** 루트와 모듈의 `docs/` 바로 아래 문서다. ADR 은 `adr/` 아래라 빠진다. */
 const MODULE_DOC = /^(?:(?:backend|web|hermes)\/)?docs\/[^/]+\.md$/;
-/** 루트 `docs/features/` 의 기능 문서다. */
-const FEATURE_DOC = /^docs\/features\/[^/]+\.md$/;
+/** 기능 폴더의 지금 동작 문서 `docs/features/<영역>/<id>/README.md` 다. */
+const FEATURE_DOC = /^docs\/features\/[^/]+\/[^/]+\/README\.md$/;
 const SCAN_DIRS = ["backend/src/main", "web/src", "hermes", "scripts", "docs", "backend/docs", "web/docs"];
 
 export function limitFor(file) {

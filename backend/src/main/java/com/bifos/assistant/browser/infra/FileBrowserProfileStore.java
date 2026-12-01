@@ -99,7 +99,7 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
 
 
     /**
-     * Chrome 이 저장한 비밀번호 파일을 지운다(docs/features/in-chat-login/design.md 의 설계 DECISION17). 로그인 정보는 Control Plane 이
+     * Chrome 이 저장한 비밀번호 파일을 지운다(docs/features/browser/in-chat-login/design.md 의 설계 DECISION17). 로그인 정보는 Control Plane 이
      * 암호문으로만 갖고 프로필에는 쿠키만 남긴다. 링크면 링크만 지우고 따라가지 않는다. Chrome 이 고쳐 쓰는 설정 파일은 건드리지 않는다.
      */
     private static void removeSavedPasswords(Path dir) throws IOException {

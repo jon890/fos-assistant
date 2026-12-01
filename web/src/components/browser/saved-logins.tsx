@@ -35,7 +35,7 @@ async function readList(): Promise<SavedLoginList | null> {
 }
 
 /**
- * 「내 브라우저」 의 「저장한 로그인」 부분이다. 동작은 `docs/features/in-chat-login/design.md` 의 「PR2 목록 API」 가 갖는다.
+ * 「내 브라우저」 의 「저장한 로그인」 부분이다. 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR2 목록 API」 가 갖는다.
  * 브라우저가 없거나 기능이 꺼져도 보인다. 저장한 로그인은 브라우저와 따로 남기 때문이다.
  */
 export function SavedLogins() {

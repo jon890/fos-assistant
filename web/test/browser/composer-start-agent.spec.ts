@@ -3,7 +3,7 @@ import { waitForStartComposer } from "./helpers.ts";
 import type { Locator, Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 입력창 안 아래 줄과 새 대화 및 대화 화면의 머리 줄을 본다(docs/features/app-shell/spec.md 의 REQ8-REQ10).
+ * 입력창 안 아래 줄과 새 대화 및 대화 화면의 머리 줄을 본다(docs/features/chat/app-shell/spec.md 의 REQ8-REQ10).
  *
  * <p>휴대폰 폭은 스펙이 정한 360px 로 줄여 본다. 프로젝트의 기본 폭은 그보다 넓다.
  */

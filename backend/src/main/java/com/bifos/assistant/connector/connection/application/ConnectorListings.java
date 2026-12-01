@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>설명, 입력 칸, 도구 목록, 다른 에이전트의 바인딩은 넣지 않는다. 카탈로그에서 빠진 내 연결(쓸 수 없는 항목)도 넣지 않는다.
  * 링크는 그 서비스의 연결 화면이고 에이전트 번호를 붙이지 않는다. 연결을 마치면 전문 에이전트가 저절로 붙는다
- * (docs/features/single-chat-ui/spec.md 의 DECISION54).
+ * (docs/features/chat/single-chat-ui/spec.md 의 DECISION54).
  */
 @Service
 @RequiredArgsConstructor

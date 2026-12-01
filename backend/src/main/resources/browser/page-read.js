@@ -1,4 +1,4 @@
-// 「내 브라우저」 탭의 보이는 글과 누를 수 있는 요소를 읽는다(docs/features/agent-browser/design.md 의 「PR2 페이지 읽기」).
+// 「내 브라우저」 탭의 보이는 글과 누를 수 있는 요소를 읽는다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」).
 // CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 한 번 돌고 값을 돌려준다. 페이지 스크립트가 바꿔 끼운
 // 내장 함수를 쓰지 않는다. 화면을 바꾸지 않는다. 입력 칸의 값은 읽지 않는다. 편집기(contenteditable)의 글은 보이는 글이라 읽는다.
 // 사진을 찍기 전에도 이 식을 돌려 비밀 칸에 값이 있는지(secret_filled) 본다.
@@ -9,7 +9,7 @@
 // command 가 있으면 읽지 않고 그 요소 하나를 다룬다(「PR3 화면 묶음 조작」). 요소를 같은 차례로 다시 세어 ref 로 찾고, 종류와 이름이
 // 승인 때와 같고 사람만 할 요소가 아닐 때만 누르거나(click) 글자를 넣을 수 있게 초점을 옮긴다(focus). 글자는 서버가 CDP 로 넣는다.
 // 고르기 칸에서 이름으로 선택지를 고르고(select), 편집기에 문단 나눔을 넣는다(paragraph).
-// 쓰기가 아닌 누르기(free_click)는 요소의 성질로만 정한다(docs/features/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인
+// 쓰기가 아닌 누르기(free_click)는 요소의 성질로만 정한다(docs/features/browser/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인
 // 없는 동작」). 다른 문서로 가는 http(s) 링크와 펼치기 단추(aria-expanded), summary 만이다. 사이트 이름으로 나누지 않는다.
 ((command) => {
   const MAX_TEXT = __MAX_TEXT__;

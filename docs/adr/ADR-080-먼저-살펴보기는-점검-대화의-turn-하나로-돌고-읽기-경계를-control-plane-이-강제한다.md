@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - **아침 브리핑 예외(2026-11-30, 사용자 결정)**: 아래 「점검 대화의 turn 하나로 돈다」 와 「다른 에이전트에 맡기지 않는다」 에 예외를 하나 둔다. 계기 `BRIEFING` 은 기본 대화에서 기본 비서의 turn 하나로 돌고, 판정 plugin 을 확인한 요청자의 전문 에이전트에게 읽기를 맡긴다. 시간·도구 호출·맡기기 상한도 받지 않는다. 결정과 근거는 [ADR-20261130 / morning-briefing](ADR-20261130-morning-briefing.md) 가 갖는다
 - **매일 깨우기 개정**: 일정, 보고와 할 일 제안은 [ADR-085](ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md)을 따른다.
-- **분야 지침 개정(2026-11-05, 사용자 결정)**: 아래 「분야는 지침으로만 늘린다」 는 더 이상 맞지 않는다. 살펴보기는 `proactive-check` 스킬을 요구하지도 읽게 하지도 않는다. 스킬이 주던 공통 지침(맥락을 보고 조사할 것을 고르고 없으면 `NOTHING_NEW`, 원문으로 확인한 것만 사실, 문제 후보는 목표나 맥락과 이어지고 이번 발견이 근거일 때만)은 Control Plane 지시 `ProactiveCheckInstructions` 가 갖는다. 커리어 분야에만 있던 규칙은 일반 원칙으로 바꿔 같은 지시에 싣는다. 스킬을 설치하지 않은 메인 에이전트도 살펴보기를 하게 하려는 것이다. 요구사항은 [스펙](../features/proactive/spec.md) 의 REQ13, DECISION27 이 갖는다
+- **분야 지침 개정(2026-11-05, 사용자 결정)**: 아래 「분야는 지침으로만 늘린다」 는 더 이상 맞지 않는다. 살펴보기는 `proactive-check` 스킬을 요구하지도 읽게 하지도 않는다. 스킬이 주던 공통 지침(맥락을 보고 조사할 것을 고르고 없으면 `NOTHING_NEW`, 원문으로 확인한 것만 사실, 문제 후보는 목표나 맥락과 이어지고 이번 발견이 근거일 때만)은 Control Plane 지시 `ProactiveCheckInstructions` 가 갖는다. 커리어 분야에만 있던 규칙은 일반 원칙으로 바꿔 같은 지시에 싣는다. 스킬을 설치하지 않은 메인 에이전트도 살펴보기를 하게 하려는 것이다. 요구사항은 [스펙](../features/proactive/proactive/spec.md) 의 REQ13, DECISION27 이 갖는다
 - **사건 실행 개정(2026-11-05)**: 사건 실행(계기 `EVENT`)에는 아래 「시작 전 점검」 경계의 toolset 판정을 쓰지 않는다. 그 대신 사건 실행 트리의 안전 목록 밖 도구 호출을 fos-ctx 의 `pre_tool_call` 이 Control Plane 에 물어 막는다. 결정은 [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) 의 「결정」 가운데 사건 실행의 도구 판정 이 갖는다. 단추 살펴보기와 매일 깨우기의 시작 전 점검은 그대로다
 - **브라우저 예외(2026-11-28)**: 아래 「이 실행은 읽기만 한다」 에 예외를 하나 둔다. 사용자가 켠 「내 브라우저」 에서 그 사용자가 승인 카드로 승인한 탭과 화면 동작은 살펴보기 트리에서도 실행된다. 브라우저 목록과 읽기 도구, 카드를 띄우는 도구는 Control Plane MCP 경계에서 늘 받는다. 결정과 근거는 [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md) 가 갖는다
 - **대체된 부분**: 위 「브라우저 예외」 의 「그 사용자가 승인 카드로 승인한 탭과 화면 동작」 은 [ADR-20261201 / browser-write-approval](../../backend/docs/adr/ADR-20261201-browser-write-approval.md) 이 넓힌다. 카드 없는 누르기(접힌 글 펼치기, 다른 문서로 옮기기)와 탭 열기·닫기도 살펴보기 트리에서 실행된다. 쓰기 단계는 지금처럼 승인 카드로 승인한 것만 실행된다(2026-12-01). 살펴보기에서는 꺼진 브라우저를 켜지 않는다
@@ -83,4 +83,4 @@
     외부 변화는 Control Plane 이 알지 못하므로 `NO_CHANGE` 선행 판정은 목표의 `next_check_after` 가 생기는 다음 단계로 미룬다.
   - **비용과 효과 요약.** 관리자 영역에 살펴보기마다의 트리 비용, 「새로 알릴 것」 하나당 비용, 받아들인 제안 수를 보인다. 받아들인 수는 할 일([ADR-073](ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md)) 줄로 센다
   - ~~**커넥터 manifest 의 `agent_skills`.**~~ 2026-11-05 에 살펴보기가 스킬을 쓰지 않기로 해 이 단계는 하지 않는다.
-- **적용 범위**: `proactive` 패키지, `ChatService` 의 살펴보기 turn, 커넥터 도구 판정, Control Plane MCP, `agent_delegate`. 흐름은 [`docs/features/proactive.md`](../features/proactive.md) 가 갖는다.
+- **적용 범위**: `proactive` 패키지, `ChatService` 의 살펴보기 turn, 커넥터 도구 판정, Control Plane MCP, `agent_delegate`. 흐름은 [`docs/features/proactive/proactive/README.md`](../features/proactive/proactive/README.md) 가 갖는다.

@@ -37,7 +37,7 @@ function idsFor(current: Ids | null, conversationId: string): Set<string> {
 }
 
 /**
- * 대화의 화면 넘기기 카드와 옆 패널의 「내 브라우저」 탭을 잇는다. 동작은 `docs/features/user-browser.md` 의 「대화 위 화면」 이 갖는다.
+ * 대화의 화면 넘기기 카드와 옆 패널의 「내 브라우저」 탭을 잇는다. 동작은 `docs/features/browser/user-browser/README.md` 의 「대화 위 화면」 이 갖는다.
  *
  * <p>카드 목록은 `refreshKey` 가 바뀌면 다시 읽는다. 넘기기를 적거나 닫을 때 오는 대화 사건이 올린다. 처음 성공한 읽기의
  * 번호를 기억해, 그 뒤에 처음 보인 넘기기에서만 「내 브라우저」 탭을 저절로 연다. 주소의 `handoff=<이 대화 번호>`(알림 진입,

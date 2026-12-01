@@ -10,7 +10,7 @@ import {
 
 /**
  * 관리자가 그룹 전체의 에이전트 브라우저 조작을 켜고 끈다. 끄면 사용자가 켜 둔 스위치는 남지만 다음 호출과 기다리는 카드의 실행이 거절된다.
- * 동작은 `docs/features/agent-browser/design.md` 의 「PR1 스위치」 가 갖는다.
+ * 동작은 `docs/features/browser/agent-browser/design.md` 의 「PR1 스위치」 가 갖는다.
  */
 export function AdminAgentControl() {
   const [enabled, setEnabled] = useState<boolean | null>(null);

@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
  * 다른 코드면 옛 화면이나 `?agent=` 가 고른 것이므로 거절한다. 예약 작업이 결과를 남길 대화처럼 Control Plane 이 여는 대화는
  * 이 판정을 쓰지 않는다.
  *
- * <p>사람이 이어 쓸 수 있는 대화는 기본 대화(목적 {@code ROOM}) 하나다(docs/features/single-chat-ui/spec.md 의 REQ2,
+ * <p>사람이 이어 쓸 수 있는 대화는 기본 대화(목적 {@code ROOM}) 하나다(docs/features/chat/single-chat-ui/spec.md 의 REQ2,
  * design 의 DECISION32). 대화의 에이전트가 기본 비서인지는 보지 않는다. 기본 profile 이 바뀌어도 사용자가 갇히지 않게 하려는 것이다.
  * 평가 전용 사용자만 기본 비서와의 보통 대화도 이어 쓴다(design DECISION10). 사람이 쓰는 길(보내기, 다시 생성, 결과 다시 전달,
  * 대기 메시지)만 막고 자동 turn, 예약 turn, 먼저 살펴보기는 막지 않는다.

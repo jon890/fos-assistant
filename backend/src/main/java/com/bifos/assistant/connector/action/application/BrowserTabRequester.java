@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 「브라우저 화면 조작」 승인 카드를 띄운다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 단계마다 요소 이름과 넣을 글을
+ * 「브라우저 화면 조작」 승인 카드를 띄운다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 단계마다 요소 이름과 넣을 글을
  * 한 줄씩 보이고, 넣을 글이 카드 가림에 걸리면 사람이 다 보지 못하므로 띄우지 않는다. 탭 열기와 닫기는 카드가 없다(ADR-20261201 /
  * browser-write-approval).
  */

@@ -11,7 +11,7 @@ import { useOverviewRead } from "./use-overview-read";
  *
  * <p>링크가 여는 「사용량과 비용」 은 관리자 자신의 실행만 세므로 링크 글자에 「내」 를 붙인다.
  *
- * <p>평가 전용 사용자의 실행은 위 합계에서 빠지고 「평가」 한 줄로 따로 보인다(docs/features/agent-quality/spec.md 의 REQ2).
+ * <p>평가 전용 사용자의 실행은 위 합계에서 빠지고 「평가」 한 줄로 따로 보인다(docs/features/admin/agent-quality/spec.md 의 REQ2).
  */
 export function OverviewMonthlyCard() {
   const [read, retry] = useOverviewRead(readOverviewMonthly);
