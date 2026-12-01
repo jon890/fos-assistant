@@ -97,7 +97,8 @@ function targetFiles(): string[] {
   for (const file of trackedWorktreeFiles(REPO_ROOT, [], true)) {
     if (PATH_FIXTURE_FILES.has(file)) continue;
     if (/(^|\/)docs\//.test(file) || file.startsWith("tasks/")) continue;
-    if (file.startsWith("backend/src/main/resources/db/migration/")) continue;
+    // 적용된 마이그레이션은 문서가 옮겨 가도 고치지 않는다. Java 마이그레이션도 같다.
+    if (file.startsWith("backend/src/main/resources/db/migration/") || file.startsWith("backend/src/main/java/db/migration/")) continue;
     const isCode = CODE_EXTENSIONS.some((extension) => file.endsWith(extension));
     const isOutsideDocsMarkdown = file.endsWith(".md");
     if (isCode || isOutsideDocsMarkdown) files.push(file);

@@ -14,7 +14,7 @@ import { dirname, join, posix } from "node:path";
 import { AREA_DATA, FEATURES_DIR, REPO_ROOT, STATUSES, newPathOf, readFeatures, renderAreaIndex, renderRootIndex, statusOf } from "./feature-docs.ts";
 
 // 마이그레이션은 체크섬 때문에, 두 테스트는 옛 꼴의 예를 일부러 갖고 있어서 고치지 않는다.
-const SKIP = [/^backend\/src\/main\/resources\/db\/migration\//, /^scripts\/docs\/feature-areas\.json$/, /^test\/repo\/doc-files\.test\.ts$/, /^scripts\/docs\/move-features\.test\.ts$/];
+const SKIP = [/^backend\/src\/main\/resources\/db\/migration\//, /^backend\/src\/main\/java\/db\/migration\//, /^scripts\/docs\/feature-areas\.json$/, /^test\/repo\/doc-files\.test\.ts$/, /^scripts\/docs\/move-features\.test\.ts$/];
 const TEXT = /\.(?:md|ts|tsx|mts|mjs|js|cjs|java|kt|kts|py|json|ya?ml|txt|sql|sh|toml|properties|html|css|template)$/;
 
 function git(...args: string[]): string {
