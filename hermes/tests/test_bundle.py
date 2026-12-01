@@ -112,6 +112,23 @@ class BundleTest(unittest.TestCase):
         self.assertIn("YAML 로 읽히지 않는다", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_keep_placeholder_leaves_the_template_unfilled(self):
+        """--keep-placeholder 는 주소 자리 표시를 그대로 두고, 나머지 묶음은 주소를 채운 묶음과 같다."""
+        result = self.bundle("--out", str(self.out), "--keep-placeholder")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        source = (ROOT / "profile-template/config.yaml.template").read_bytes()
+        self.assertEqual((self.out / "default-config.yaml.template").read_bytes(), source)
+        filled = self.base / "filled"
+        self.assertEqual(self.bundle("--out", str(filled), "--mcp-url", MCP_URL).returncode, 0)
+        kept = sorted(str(p.relative_to(self.out)) for p in self.out.rglob("*"))
+        self.assertEqual(kept, sorted(str(p.relative_to(filled)) for p in filled.rglob("*")))
+
+    def test_keep_placeholder_with_url_fails(self):
+        """주소와 --keep-placeholder 를 함께 주면 어느 쪽인지 모호해 실패한다."""
+        result = self.bundle("--out", str(self.out), "--keep-placeholder", "--mcp-url", MCP_URL)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.out.exists())
+
     def test_missing_out_fails(self):
         """--out 이 없으면 실패한다."""
         self.assertNotEqual(self.bundle("--mcp-url", MCP_URL).returncode, 0)
