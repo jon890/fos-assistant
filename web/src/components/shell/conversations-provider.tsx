@@ -12,7 +12,7 @@ import {
 import { describeError } from "@/components/error-message";
 import type { ModelTierCode } from "@/lib/model-tiers";
 import { coalesce } from "@/lib/coalesce";
-import { deleteConversation, renameConversation } from "@/lib/chat-api";
+import { deleteConversation } from "@/lib/chat-api";
 import {
   requestConversation,
   requestConversationPage,
@@ -48,7 +48,7 @@ export type Conversation = {
 
 type ErrorPayload = { code?: string; message?: string };
 
-/** 사이드바가 한 번에 읽는 대화 수다. 서버의 기본값과 같다. */
+/** 보관함이 한 번에 읽는 대화 수다. 서버의 기본값과 같다. */
 const PAGE_SIZE = 30;
 
 type ConversationsValue = {
@@ -71,11 +71,8 @@ type ConversationsValue = {
   /** 첫 쪽에 없는 오래된 대화를 한 줄로 읽어 둔 것이다. 목록에는 끼지 않는다 */
   pinned: ReadonlyMap<string, Conversation>;
   pin(id: string): Promise<void>;
-  newConversationVersion: number;
   /** 목록의 첫 쪽을 다시 읽는다. 짧은 사이에 여러 번 불려도 진행 중인 읽기를 재사용해 많아야 두 번 나간다 */
   refresh(): Promise<void>;
-  startNew(): void;
-  rename(id: string, title: string): Promise<void>;
   /** 서버가 돌려준 대화 한 줄로 목록의 그 줄을 바꾼다. 목록에 없으면 앞에 더한다 */
   replace(conversation: Conversation): void;
   /** 서버에 지우기 요청만 보낸다. 목록의 줄은 그대로 두고, 실패하면 던진다 */
@@ -134,7 +131,6 @@ export function ConversationsProvider({
   );
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
-  const [newConversationVersion, setNewConversationVersion] = useState(0);
   /**
    * 목록을 바꾼 마지막 요청의 순번이다. 목록 읽기와 `replace` 가 올린다.
    *
@@ -246,31 +242,10 @@ export function ConversationsProvider({
     void refresh();
   }, [refresh]);
 
-  const startNew = useCallback(
-    () => setNewConversationVersion((version) => version + 1),
-    [],
-  );
-
-  const rename = useCallback(
-    async (id: string, title: string) => {
-      const response = await renameConversation(id, title);
-      if (!response.ok) throw await failure(response);
-      const updated = withPurpose((await response.json()) as Conversation);
-      commit((current) => ({
-        ...current,
-        items: current.items.map((item) => (item.id === id ? updated : item)),
-      }));
-      setPinned((current) =>
-        current.has(id) ? new Map(current).set(id, updated) : current,
-      );
-    },
-    [commit],
-  );
-
   const replace = useCallback(
     (conversation: Conversation) => {
       latestRequest.current += 1;
-      // 대화방은 목록에 끼우지 않는다. 사이드바가 맨 위에 따로 그린다.
+      // 기본 대화는 보관함 목록에 끼우지 않는다.
       if (conversation.purpose === "ROOM") {
         setPinned((now) => new Map(now).set(conversation.id, conversation));
         return;
@@ -333,9 +308,6 @@ export function ConversationsProvider({
       pinned,
       pin,
       refresh,
-      startNew,
-      newConversationVersion,
-      rename,
       replace,
       remove,
       drop,
@@ -351,9 +323,6 @@ export function ConversationsProvider({
       pinned,
       pin,
       refresh,
-      startNew,
-      newConversationVersion,
-      rename,
       replace,
       remove,
       drop,

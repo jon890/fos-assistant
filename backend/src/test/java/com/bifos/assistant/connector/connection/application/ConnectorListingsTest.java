@@ -22,7 +22,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** {@code connector_list} 의 항목 모양과 붙은 상태, 링크를 확인한다(스펙 service-concepts REQ5, single-chat-ui DECISION53). */
+/** {@code connector_list} 의 항목 모양과 붙은 상태, 링크를 확인한다(스펙 service-concepts REQ5, single-chat-ui DECISION54). */
 class ConnectorListingsTest {
 
     private static final CurrentUser OWNER = new CurrentUser(1L, "owner@example.com", "owner", 10L, UserRole.MEMBER);

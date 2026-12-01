@@ -37,10 +37,35 @@ export function activeAsk(
   return last?.kind === "ask" ? last.ask : null;
 }
 
+/** 위 막대 한 줄을 세는 원본이다 */
+export type ProgressCounts = {
+  /** 진행 중인 맡긴 일 카드 번호다 */
+  running: readonly number[];
+  /** 확인 필요인 맡긴 일 카드 번호다 */
+  needing: readonly number[];
+  /** 카드에 딸리지 않은 묻는 카드, 넘기기, 승인과 다른 대화에서 기다리는 승인과 넘기기의 수다 */
+  loose: number;
+};
+
 /**
- * 입력창 위 한 줄의 글이다. 진행 중·확인 필요인 맡긴 일과, 어느 맡긴 일에도 딸리지 않은 묻는 카드와 승인을 센다
- * (mobile-default-chat spec REQ6). 카드가 없고 끝난 저장 단추만 있으면 건수를 쓰지 않는다.
+ * 위 막대 한 줄이다(single-chat-ui spec REQ6, DECISION25, DECISION45). 확인 필요가 있으면 「확인할 일 N건」, 없고 진행 중이
+ * 있으면 「맡긴 일 N건 진행 중」 이다. 둘 다 없으면 null 이다.
+ *
+ * <p>`card` 는 누르면 갈 카드다. 셈이 1건이고 그것이 이 대화의 카드면 그 카드, 아니면 null 이고 옆 패널을 연다.
  */
-export function todoLabel(count: number): string {
-  return count > 0 ? `맡긴 일 ${count}건` : "맡긴 일";
+export function progressLine(
+  counts: ProgressCounts,
+): { text: string; card: number | null } | null {
+  const needs = counts.needing.length + counts.loose;
+  if (needs > 0)
+    return {
+      text: `확인할 일 ${needs}건`,
+      card: needs === 1 && counts.loose === 0 ? counts.needing[0] : null,
+    };
+  const running = counts.running.length;
+  if (running === 0) return null;
+  return {
+    text: `맡긴 일 ${running}건 진행 중`,
+    card: running === 1 ? counts.running[0] : null,
+  };
 }

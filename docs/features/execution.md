@@ -130,7 +130,7 @@ Control Plane 이 응답에서 빼고, 화면도 받은 것을 그대로 그리�
 | `EXECUTION_NOT_RUNNING` | 알리지 않고 곧 올 끝 사건을 기다린다 |
 | `MESSAGE_NOT_LATEST`, `DELIVERY_NOT_FOUND`, `DELIVERY_NOT_RETRYABLE` | 이력을 다시 읽는다 |
 | `PENDING_MESSAGE_NOT_FOUND` | 입력창에 되돌리지 않고 대기 줄을 다시 읽는다 |
-| `EXECUTION_NOT_FOUND` | 사용자 실행 상세는 지금 화면(`/now`)으로, 관리자 실행 상세는 관리자 사용량 목록으로 되돌린다 |
+| `EXECUTION_NOT_FOUND` | 사용자 실행 상세는 기본 대화(`/`)로, 관리자 실행 상세는 관리자 사용량 목록으로 되돌린다 |
 | `PROACTIVE_CHECK_UNAVAILABLE` | 상태를 다시 읽어 까닭마다 할 일을 보인다. toolset 이 걸렸으면 끌 toolset 이름을 보인다([`docs/features/proactive.md`](proactive.md) 의 「시작 전 점검」) |
 
 **사용자가 보낸 요청이 `HERMES_BUSY` 나 `USER_BUSY` 를 받으면 Control Plane 은 다시 보내지 않는다.**

@@ -196,7 +196,7 @@ class RestartReconcilerTest {
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         chief = primaries.make(user, agents.save(agent("dad", "비서")));
         worker = agents.save(agent("worker", "조사원"));
-        conversation = conversations.save(Conversation.startedBy(dad.id(), "대화", chief.id(), Instant.now()));
+        conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
     }
 
 
@@ -791,7 +791,7 @@ class RestartReconcilerTest {
     @DisplayName("기동 때의 잡기와 다시 잡기가 모두 도중에 실패해도 이미 잡은 줄은 묻고 잠금을 푼다")
     void asksAlreadyClaimedRowsEvenWhenClaimAndRetryBothFail() {
         AgentExecution claimedRow = chatTurn(conversation, chief);
-        Conversation other = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", worker.id(), Instant.now()));
+        Conversation other = conversations.save(Conversation.startedForRoom(dad.id(), "다른 대화", worker.id(), Instant.now()));
         AgentExecution failingRow = chatTurn(other, worker);
         stub.willLookup(claimedRow.hermesRunId(), finished(claimedRow, "completed", "끝난 답"));
         stub.willLookup(failingRow.hermesRunId(), finished(failingRow, "completed", "묻지 않는 답"));

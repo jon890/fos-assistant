@@ -2,11 +2,11 @@
 
 사용자가 에이전트를 이름표와 소개로 구분해 보고, 기본 비서와 전문 에이전트가 나눠 일하는 기능이다. 합의한 변경과 단계는 [스펙](agent-team/spec.md)과 [설계](agent-team/design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroduction.java`, `backend/src/main/java/com/bifos/assistant/agent/domain/type/AgentColor.java`, `backend/src/main/java/com/bifos/assistant/agent/application/AgentCapabilitiesReader.java`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorNameLookup.java`, `web/src/components/agent/agent-badge.tsx`, `web/src/components/agent/agent-introduction-section.tsx`, `web/src/lib/agent-badge.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationLines.java`, `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationLineNotifier.java`, `web/src/components/chat/delegation-lines.tsx`, `web/src/lib/delegation.ts`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/SpecialistAgentCreator.java`, `web/src/lib/specialist-agent.ts`, `web/src/components/agent/specialist-agent-form.tsx`, `web/src/components/agent/specialist-agent-offer.tsx`, `web/src/components/agent/specialist-agent-dialog.tsx`, `web/src/components/connector/connector-connected-notice.tsx`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionLines.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionInputs.java`, `web/src/lib/mention.ts`, `backend/src/main/java/com/bifos/assistant/agent/application/PrimaryAgents.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomConversations.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomContext.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/RoomController.java`, `web/src/app/(home)/page.tsx`, `web/src/components/shell/room-link.tsx`, `web/src/lib/room.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java`
+covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroduction.java`, `backend/src/main/java/com/bifos/assistant/agent/domain/type/AgentColor.java`, `backend/src/main/java/com/bifos/assistant/agent/application/AgentCapabilitiesReader.java`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorNameLookup.java`, `web/src/components/agent/agent-badge.tsx`, `web/src/components/agent/agent-introduction-section.tsx`, `web/src/lib/agent-badge.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationLines.java`, `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationLineNotifier.java`, `web/src/components/chat/delegation-lines.tsx`, `web/src/lib/delegation.ts`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/SpecialistAgentCreator.java`, `web/src/lib/specialist-agent.ts`, `web/src/components/agent/specialist-agent-form.tsx`, `web/src/components/agent/specialist-agent-offer.tsx`, `web/src/components/agent/specialist-agent-dialog.tsx`, `web/src/components/connector/connector-connected-notice.tsx`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionLines.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionInputs.java`, `web/src/lib/mention.ts`, `backend/src/main/java/com/bifos/assistant/agent/application/PrimaryAgents.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomConversations.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomContext.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/RoomController.java`, `web/src/app/(home)/page.tsx`, `web/src/lib/room.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java`
 
 ## 요구
 
-- 에이전트마다 한 줄 소개, 아이콘, 색이 있다. 답, 대화 머리, 새 대화 화면, 에이전트 목록이 같은 이름표를 그린다.
+- 에이전트마다 한 줄 소개, 아이콘, 색이 있다. 답, 대화 머리, 기본 대화의 시작 화면, 에이전트 목록이 같은 이름표를 그린다.
 - 위임 도구 `agent_list` 가 소개와 할 수 있는 일을 실어, 맡기는 에이전트가 그것을 보고 고른다([에이전트와 스킬](agent-skill.md) 의 「다른 에이전트에게 맡기기」).
 - 대화 turn 의 지시문에도 같은 값으로 맡길 수 있는 다른 에이전트를 넣어, `agent_list` 를 부르지 않아도 뗀 서비스의 일을 맡긴다. 아래 「비서에서 뗀 서비스 맡기기」.
 - 첫 로그인에 만든 에이전트가 그 사용자의 기본 비서이고 이름은 「비서」 다([사용자](users.md) 의 「첫 에이전트의 기본 도구」).
@@ -29,7 +29,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 | --- | --- |
 | 답과 대화 머리 | 그 대화의 에이전트 아이콘·색·이름. 값은 대화 줄(`ConversationView` 의 `agentIcon`, `agentColor`)에서 온다. 이름표는 늘 지금 값이다. 좁은 화면의 잠긴 대화는 이름 대신 이름표만 보인다 |
 | 에이전트 목록 | 이름표, 이름, 소개 한 줄과 그 아래 할 수 있는 일. 소개가 없으면 할 수 있는 일만 보인다 |
-| 새 대화 화면 | 기본 비서의 이름표와 이름 |
+| 기본 대화의 시작 화면 | 기본 비서의 이름표와 이름 |
 | 아이콘이나 색을 고르지 않았다 | 이름 첫 글자와 `code` 로 정한 자동 색 |
 
 ### 플러그인이 없어진 에이전트
@@ -107,16 +107,15 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 
 사람이 없을 때 생긴 결과는 대화방에 모인다([ADR-20261130 / room-results](../adr/ADR-20261130-room-results.md)). 예약 작업은 대화방에서 돌고, 점검 대화와 지난 대화에 남은 사람 없는 turn 의 답은 옮긴 줄(`[옮긴 결과]`)로, 새 알림은 알림 줄(`chat_message.notification_id`)로 대화방에 남는다. 두 줄은 turn 잠금 없이 적는 `SYSTEM` 줄이라 Hermes session 에 들어가지 않고, 다시 만들기와 질문 찾기가 건너뛴다. 어느 알림을 줄로 남기는지는 [기본 대화 하나 설계](single-chat-ui/design.md) 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다.
 
-바뀔 예정: 사람이 이어 쓰는 대화는 대화방 하나가 되고, 아침 브리핑 turn 도 대화방에서 날이 바뀐 첫 메시지 판정을 받는다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION1, 사용자 2026-11-30). 아직 구현하지 않았다.
+사람이 이어 쓰는 대화는 대화방 하나다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION1). 바뀔 예정: 아침 브리핑 turn 도 대화방에서 날이 바뀐 첫 메시지 판정을 받는다. 아직 구현하지 않았다.
 
 **대화방은 `conversation.purpose = ROOM` 인 대화이고 사용자마다 지우지 않은 것 가운데 `id` 가 가장 큰 것 하나를 쓴다.** `RoomConversations` 가 사용자별 잠금 안에서 찾고 만든다.
 
 | 자리 | 무엇을 하나 |
 | --- | --- |
-| `/` | 서버가 `POST /api/v1/chat/conversations/room` 으로 대화방을 열고 `/chat/{id}` 로 넘긴다. 처음 열면 기본 비서의 빈 방을 만들고, 지난 대화를 옮기지 않는다. 기본 비서가 없으면(`AGENT_NOT_FOUND`) 새 대화 화면 `/new` 로 간다 |
-| 새 대화 화면 | `/new` 다. 「새 대화」 단추와 단축키가 이리 온다. 늘 기본 비서와 시작한다. 앱 이름(홈)은 `/` 로 간다 |
-| 사이드바 | 「새 대화」 위에 대화방 줄(`room-link`)이 고정이다. 이름표와 에이전트 이름을 `GET /api/v1/chat/conversations/room` 으로 읽고, 아직 열지 않았으면 「비서」 로 보인다. 대화 목록 API 는 대화방을 빼므로 목록 줄의 이름 바꾸기·지우기 메뉴가 없다 |
-| 이름 바꾸기, 지우기 | 서버도 대화방이면 `VALIDATION_FAILED` 로 거절한다 |
+| `/` | 서버가 `POST /api/v1/chat/conversations/room` 으로 대화방을 열고 `/chat/{id}` 로 넘긴다. 처음 열면 기본 비서의 빈 방을 만들고, 지난 대화를 옮기지 않는다. 기본 비서가 없으면(`AGENT_NOT_FOUND`) 다른 주소로 넘기지 않고 그 자리에서 「비서를 쓸 수 없어요」 안내와 잠긴 입력창을 그린다. `/new` 는 `/` 로 넘긴다 |
+| 탭 바와 옆 막대 | 「대화」 곳이 `/` 로 간다. 대화 목록 API 는 대화방을 빼므로 설정의 「지난 대화」 보관함에 대화방이 없다 |
+| 이름 바꾸기, 지우기 | 서버도 대화방이면 `VALIDATION_FAILED` 로 거절한다. 이름 바꾸기는 지난 대화도 거절한다([기본 대화 하나 스펙](single-chat-ui/spec.md) REQ2) |
 | 제목 | 고정 글 「대화방」. 첫 메시지가 제목을 채우지 않는다 |
 
 **기본 비서는 주인이 요청자이고 profile 이 요청자의 기본 profile(`allowed_person.hermes_profile`)인 에이전트다.** 칸을 두지 않는다(`PrimaryAgents`).

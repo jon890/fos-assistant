@@ -128,7 +128,6 @@ test("관리자가 아닌 사람에게는 사람 관리 화면이 보이지 않�
 
   await page.goto("/new");
   await openAccountMenu(page, testInfo);
-  await expect(page.getByRole("menuitem", { name: "설정" })).toBeVisible();
   await expect(page.getByTestId("admin-entry")).toHaveCount(0);
 
   await page.goto("/admin/people");

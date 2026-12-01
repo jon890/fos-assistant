@@ -20,7 +20,7 @@ export type ConnectedNotice =
 
 /**
  * 막 연결했는지와 상관없이 준비된 연결마다 안내를 정한다. 배포 전 연결, 사용자가 뗀 연결, 기본 비서에만 붙은 연결이 막다른 화면이 되지
- * 않게 하려는 것이다(docs/features/single-chat-ui/design.md 의 DECISION35).
+ * 않게 하려는 것이다(docs/features/single-chat-ui/design.md 의 DECISION39).
  *
  * @param primaryCode 요청자의 기본 비서 번호. 없거나 읽지 못했으면 null 이고, 그때는 모든 바인딩을 전문 에이전트로 본다
  */

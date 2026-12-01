@@ -63,7 +63,7 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 ### 화면
 
 에이전트 상세의 「이 에이전트가 쓰는 연결」 절은 `components/agent/agent-connections-section.tsx` 가 그린다. 주인에게만 보인다.
-계정 연결은 이 절이 하지 않는다. 연결은 「외부 서비스 연결」 화면에서만 하고, 이 절은 이미 연결한 서비스를 붙이고 뗀다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION53).
+계정 연결은 이 절이 하지 않는다. 연결은 「외부 서비스 연결」 화면에서만 하고, 이 절은 이미 연결한 서비스를 붙이고 뗀다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION54).
 
 | 때 | 보이는 것 |
 | --- | --- |
@@ -117,7 +117,7 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](connec
 
 ### 연결 뒤 전문 에이전트에 붙이기
 
-연결을 마치면 고르는 화면 없이 그 연결만 맡는 「<서비스> 담당」 전문 에이전트에 저절로 붙는다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION48, DECISION53). 에이전트를 고르는 영역은 없다.
+연결을 마치면 고르는 화면 없이 그 연결만 맡는 「<서비스> 담당」 전문 에이전트에 저절로 붙는다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION48, DECISION54). 에이전트를 고르는 영역은 없다.
 
 **서버.** 값 등록, 「연결 다시 확인」, 단추 연결의 돌아오기가 끝나면 컨트롤러가 `SpecialistAgentCreator.createIfUnbound` 를 부른다. 연결이 `READY` 이고 어느 에이전트에도 붙지 않았을 때만 「<서비스> 담당」, 「<서비스> 일을 맡아요」, 🤖 의 비공개 전문 에이전트를 만들어 붙인다. 만들기와 거두기는 아래 [에이전트 팀](agent-team.md) 의 「전문 에이전트 만들기」 와 같다.
 

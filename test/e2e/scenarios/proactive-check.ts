@@ -472,14 +472,16 @@ export const proactiveCheckScenario: Scenario = {
         `침묵한 살펴보기가 남긴 줄이 다르다: ${JSON.stringify(added)}`,
       );
 
-      step("맥락 반영: 사용자가 「이건 이미 봤어」 를 보낸 뒤의 입력에 앞서 알린 발견과 변화 신호가 실린다");
-      expectStatus(
+      step("맥락 반영: 다음 살펴보기의 입력에 앞서 알린 발견과 변화 신호가 들어가고, 읽기만 하는 점검 대화에는 사람이 보내지 못한다");
+      // 점검 대화는 읽기만 한다(single-chat-ui spec REQ2). 사람이 보낸 글이 없으므로 입력의 「그 뒤 사용자 메시지」 는 0개다.
+      const readOnly = expectStatus(
         await call(context, "/chat/messages", {
           method: "POST", token: context.tokens.dad, body: { text: "이건 이미 봤어", agentCode: AGENT, conversationId },
         }),
-        200,
+        400,
         "점검 대화에 사용자 메시지 보내기",
       );
+      expect(readOnly.json<{ code: string }>().code === "VALIDATION_FAILED", `점검 대화 보내기 거절 코드가 다르다: ${readOnly.body}`);
       const beforeContext = (await statusOf(context)).lastCheck;
       const rechecked = new Date().toISOString();
       context.hermes.setProactiveScript({
@@ -499,11 +501,11 @@ export const proactiveCheckScenario: Scenario = {
       for (const expected of [
         `- ${STUDY.topicKey} · ${STUDY.title} · ${STUDY.sourceUrl} · 알린 날 `,
         `- ${WEB_ONLY.topicKey} · ${WEB_ONLY.title} · ${WEB_ONLY.sourceUrl} · 알린 날 `,
-        " · 그 뒤 사용자 메시지 1개",
+        " · 그 뒤 사용자 메시지 0개",
         "최근 보고에서 알린 것",
         "<external-data>",
         "- 지난 살펴보기: ",
-        "- 그 뒤 사용자가 이 대화에 보낸 메시지: 1개",
+        "- 그 뒤 사용자가 이 대화에 보낸 메시지: 0개",
       ]) {
         expect(contextInput.includes(expected), `살펴보기 입력에 「${expected}」 가 없다:\n${contextInput}`);
       }
