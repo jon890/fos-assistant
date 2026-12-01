@@ -278,11 +278,64 @@ for (const [name, status, code] of [
   });
 }
 
-for (const [status, text] of [
-  [
-    "UNKNOWN",
+test("확인하지 않은 UNKNOWN 원고는 접지 않고 「확인했어요」 만 보이며, 누르면 확인 요청이 가고 카드가 닫힌다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page, "원고 UNKNOWN");
+  const state = { actions: [draftAction(conversationId, "UNKNOWN", "UNKNOWN")] };
+  const counts = await routeDraft(page, conversationId, state);
+  await page.route(
+    `**/api/connector-actions/${ACTION_ID}/acknowledge`,
+    (route: Route) => {
+      state.actions = [
+        {
+          ...draftAction(conversationId, "UNKNOWN", "UNKNOWN"),
+          acknowledgedAt: "2026-12-01T00:00:00Z",
+        },
+      ];
+      return route.fulfill({ json: state.actions[0] });
+    },
+  );
+  await page.goto(`/chat/${conversationId}`);
+  await openTodo(page);
+
+  const card = page.getByTestId("content-draft-card");
+  await expect(card.getByTestId("content-draft-result")).toHaveText(
+    "임시저장했는지 확인하지 못했어요. 블로그의 임시저장 글에서 직접 확인한 뒤 「확인했어요」를 눌러 주세요.",
+  );
+  await expect(card.getByRole("button")).toHaveText(["확인했어요"]);
+  await expect(page.getByTestId("content-draft-finished")).toHaveCount(0);
+
+  await card.getByTestId("content-draft-acknowledge").click();
+  await expect(card).toHaveCount(0);
+  expect(counts.posts).toBe(1);
+});
+
+test("확인한 UNKNOWN 원고는 끝난 저장으로 접히고 펼치면 단추 없이 지난 결과만 보인다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page, "원고 확인함");
+  await routeDraft(page, conversationId, {
+    actions: [
+      {
+        ...draftAction(conversationId, "UNKNOWN", "UNKNOWN"),
+        acknowledgedAt: "2026-12-01T00:00:00Z",
+      },
+    ],
+  });
+  await page.goto(`/chat/${conversationId}`);
+  await openTodo(page);
+
+  const card = page.getByTestId("content-draft-card");
+  await expect(card).toHaveCount(0);
+  await page.getByTestId("content-draft-finished").click();
+  await expect(card.getByTestId("content-draft-result")).toHaveText(
     "임시저장했는지 확인하지 못했어요. 블로그의 임시저장 글에서 직접 확인해 주세요.",
-  ],
+  );
+  await expect(card.getByRole("button")).toHaveText(["닫기"]);
+});
+
+for (const [status, text] of [
   ["FAILED", "지금은 저장할 수 없어요. 원고는 그대로 남아 있어요."],
 ] as const) {
   test(`${status} 원고에는 다시 저장 단추가 없다`, async ({ page }) => {
