@@ -46,18 +46,18 @@ public class UserBrowserController {
     /** 기능이 꺼져 있어도 200 이다. 화면이 「준비 중」 을 그릴 수 있게 한다. */
     @GetMapping
     public BrowserView get() {
-        Long userId = currentUser.require().id();
+        CurrentUser user = currentUser.require();
         if (!browsers.enabled()) {
             return BrowserView.disabled();
         }
-        return browsers.get(userId)
+        return browsers.get(user.id())
             .map(this::view)
-            .orElseGet(() -> BrowserView.missing(browsers.idleTimeout()));
+            .orElseGet(() -> BrowserView.missing(browsers.idleTimeout(), controlView(user)));
     }
 
 
     /**
-     * 에이전트가 내 브라우저를 쓰게 하는 스위치를 바꾼다. 끄기는 늘 된다. 브라우저가 없으면 {@code BROWSER_NOT_FOUND}, 관리자가 꺼 두었는데 켜면
+     * 에이전트가 내 브라우저를 쓰게 하는 스위치를 바꾼다. 끄기는 늘 된다. 관리자가 꺼 두었는데 켜면
      * {@code BROWSER_AGENT_CONTROL_OFF} 다.
      */
     @PutMapping("/agent-control")
@@ -65,7 +65,7 @@ public class UserBrowserController {
         CurrentUser user = currentUser.require();
         requireEnabled();
         agentControl.setUser(user, Optional.ofNullable(body).orElse(new AgentControlRequest(null)).required());
-        return browsers.get(user.id()).map(this::view).orElseGet(() -> BrowserView.missing(browsers.idleTimeout()));
+        return browsers.get(user.id()).map(this::view).orElseGet(() -> BrowserView.missing(browsers.idleTimeout(), controlView(user)));
     }
 
 
@@ -140,9 +140,12 @@ public class UserBrowserController {
 
 
     private BrowserView view(UserBrowserSnapshot browser) {
-        CurrentUser user = currentUser.require();
-        var control = new AgentControlView(agentControl.userEnabled(user.id()), agentControl.adminAllowed(user.groupId()));
-        return BrowserView.of(browser, browsers.idleTimeout(), control);
+        return BrowserView.of(browser, browsers.idleTimeout(), controlView(currentUser.require()));
+    }
+
+
+    private AgentControlView controlView(CurrentUser user) {
+        return new AgentControlView(agentControl.userEnabled(user.id()), agentControl.adminAllowed(user.groupId()));
     }
 
 
