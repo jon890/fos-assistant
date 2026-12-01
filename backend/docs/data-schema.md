@@ -179,7 +179,7 @@ Flyway가 관리하는 `flyway_schema_history`만 제외하며 새 테이블과 
 
 ```bash
 # cwd: 저장소 root
-scripts/checks/check-mysql-migration.sh
+node scripts/checks/check-mysql-migration.ts
 ```
 
 Docker 로 일회용 MySQL 8.4 를 운영처럼 `--collation-server=utf8mb4_unicode_ci` 로 띄우고 `@Tag("mysql")` 이 붙은 검사를 모두 돌린다. CI 의 `backend-tests` 의 `mysql` 갈래도 이 스크립트를 돌린다.
@@ -221,7 +221,7 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 실행 줄과 사건 줄은 본문 없이 남는다. 사용량 화면은 지운 대화의 실행도 센다. 돈은 이미 나갔다.
 무엇을 언제 지우고 무엇을 기다리는지는 [ADR-20261008 / conversation-purge](adr/ADR-20261008-conversation-purge.md) 가 갖는다.
 
-사용자를 지우는 흐름은 아직 없다.
+관리자가 끈 사용자를 「정리 예약」 하면 30일 뒤 사용자 정리(`UserPurger`)가 그 사용자의 데이터를 지운다. 표마다 무엇을 지우고 남기는지는 [ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md) 와 `backend/src/test/resources/purge/tables.tsv` 가 갖는다.
 페르소나는 이 데이터베이스에 없다. 본문은 그 profile 의 `SOUL.md` 가 갖는다([ADR-019](adr/ADR-019-페르소나는-hermes-가-갖고-control-plane-은-화면만-준다.md)).
 
 첨부는 보관 기간이 지나면 파일만 지우고 `deleted_at` 을 적는다. 행은 대화를 지운 뒤 정리 작업이 지운다.
@@ -265,7 +265,7 @@ Memory 는 줄을 지운다. 지우기 전에 마지막 값을 `memory_revision`
 Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검사의 범위 밖이다.
 
 실행은 `backend/`에서 `./gradlew test --tests '*PurgeClassificationTest'`,
-저장소 root에서 `scripts/checks/check-mysql-migration.sh --tests '*PurgeCoverageMysqlTest'`다.
+저장소 root에서 `node scripts/checks/check-mysql-migration.ts --tests '*PurgeCoverageMysqlTest'`다.
 
 사용자 물리 삭제는 사용자 정리([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md))가 맡고, 표마다 기대값은 `tables.tsv`의 user 칸이 갖는다. 현재 알려진 공백은 다음 대화 purge 대상뿐이다.
 접근 해제만으로는 사용자와 개인 데이터를 지우지 않는다.
@@ -434,7 +434,7 @@ Hermes 가 Control Plane 의 MCP 도구를 부를 때 쓰는 장기 토큰이다
 - `found_link_hashes` 는 비서가 그 대화에서 웹 검색과 페이지 읽기로 찾은 주소의 해시다([ADR-20261121 / found-link-image-source](../../docs/adr/ADR-20261121-found-link-image-source.md)). 정해진 꼴로 바꾼 주소의 SHA-256 앞 16바이트를 16진수 32자로 적어 구분 문자 없이 이어 붙인다. 상품 사진을 읽은 페이지와 고른 사진에는 주소 해시의 첫 글자를 각각 `p`, `i`로 바꾼 표시도 둔다([비서가 찾은 사진 기술 설계](../../docs/features/agent-found-image/design.md)의 「상품 페이지에서 대표 사진 고르기」). 주소 원문은 두지 않는다. 엔티티가 매핑하지 않고 `ConversationRepository` 의 전용 질의로만 읽고 쓴다. 더하기는 뒤에 붙이고 뒤에서 640,000자만 남기는 `UPDATE` 한 문장이다. 테스트 스키마에는 `conversation-found-link-hashes-column.sql` 이 이 칸을 만든다
 - `purged_at` 은 정리 작업이 본문을 실제로 지운 시각이다. 이때 `title` 과 `title_key_id`, 두 session 칸을 비우고, 그 뒤로는 메시지를 저장하지 않는다
 - `hidden_at` 은 목록에서만 뺀 시각이다. 예약 작업이 「보고할 것 없음」 으로 끝난 `NEW_PER_RUN` 대화에 적고, 사용자가 질문을 보내면 비운다([`docs/features/schedule.md`](../../docs/features/schedule.md)). 목록 색인에 이 칸이 없어 읽은 뒤 거른다. 이런 대화는 하루 발화 상한(`assistant.task.max-runs-per-day`)을 넘지 않아 색인에 더하지 않았고, 다른 경로가 대화를 숨기게 되면 더한다
-- `title_key_id` 가 비어 있으면 `title` 은 평문이다. 있으면 그 데이터 key 의 암호문이고 AAD 는 `conversation:<id>:title:user:<user_id>` 다. 외래 키를 두지 않는다. 칸은 암호문이 들어가도록 `VARCHAR(1024)` 이고 글자 수 상한(200자)은 평문에 대해 요청 검사가 지킨다. 읽는 곳은 `Conversation.title()` 이고 풀지 못하면 읽을 수 없다는 글을 받는다. 제목을 질의로 직접 쓰는 곳(`fillTitleIfBlank`, `renameIfActive`, `markPurged`)은 암호문과 key 번호를 함께 적는다. 사이드바의 대화 검색은 브라우저가 받은 평문 제목으로 목록을 좁히므로 서버가 이 칸을 비교하지 않는다
+- `title_key_id` 가 비어 있으면 `title` 은 평문이다. 있으면 그 데이터 key 의 암호문이고 AAD 는 `conversation:<id>:title:user:<user_id>` 다. 외래 키를 두지 않는다. 칸은 암호문이 들어가도록 `VARCHAR(1024)` 이고 글자 수 상한(200자)은 평문에 대해 요청 검사가 지킨다. 읽는 곳은 `Conversation.title()` 이고 풀지 못하면 읽을 수 없다는 글을 받는다. 제목을 질의로 직접 쓰는 곳(`fillTitleIfBlank`, `markPurged`)은 암호문과 key 번호를 함께 적는다. 설정 「지난 대화」 보관함의 제목 찾기는 브라우저가 받은 평문 제목으로 목록을 좁히므로 서버가 이 칸을 비교하지 않는다
 - `purpose` 의 `CHECK` 는 먼저 살펴보기의 점검 대화다. 사용자와 에이전트마다 지우지 않은 점검 대화 가운데 `id` 가 가장 큰 것을 쓴다. `ROOM` 은 기본 비서와 늘 이어지는 대화방이고 사용자마다 그렇게 하나를 쓴다. 목록 질의가 `ROOM` 을 뺀다([`docs/features/agent-team.md`](../../docs/features/agent-team.md) 의 「대화방」). 칸에 값 제약이 없어 새 값에 마이그레이션이 들지 않았다
 - `pending_messages` 는 응답 중에 보내 아직 다음 turn 으로 보내지 않은 대기 줄의 JSON 이다. 모양과 멈춤, 동시성은 [ADR-048](../../docs/adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md) 의 「저장 자리 개정」 이 갖는다. 글에 steer 칸(`messageId` 는 이미 보인 말풍선의 메시지 번호, `steering` 은 끼우기를 기다리는 중)이 하나라도 차면 버전 2 로 그 칸을 함께 쓰고, 없으면 버전 1 로 쓴다. 상한(5개, 8000자)은 `messageId` 가 없는 글만 센다([ADR-20261116 / run-steer](../../docs/adr/ADR-20261116-run-steer.md)). 비면 대기 글이 없다. 빈 줄은 저장하지 않는다. 엔티티는 이 칸을 쓰지 않고 `PendingMessageStore` 가 대화 줄을 잠근 뒤 전용 질의로만 읽고 바꾼다. 모르는 버전이거나 깨진 JSON 은 빈 줄로 보지 않고 오류로 올린다. 빈 줄로 보면 멈춰 둔 글이 다음 저장에서 사라진다. 대화를 지우거나 정리할 때 비운다. 옛 `chat_pending_message` 테이블은 지웠다. `V20261102074315` 가 그 행을 이 칸으로 옮기고 옮긴 행을 지웠으며, 배포를 확인한 뒤 `V20261102074329` 가 직전 이미지가 옛 테이블에만 쓴 행을 이미 있는 대기 줄 뒤에 이어 붙인 다음 `V20261102074333` 이 테이블을 지웠다([ADR-20261102 / table-reduce-r2](adr/ADR-20261102-table-reduce-r2.md)). 이어 붙일 때 번호가 겹치면 가장 큰 번호 다음 번호를 받고, 옛 행 하나라도 멈췄으면 줄이 멈춘다. 대화 줄이 없는 옛 행은 보낼 곳이 없어 버렸다
 - `task_id` 는 이 대화를 만든 예약 작업이다([ADR-078](../../docs/adr/archive/ADR-078-예약-작업의-결과는-실행마다-새-대화가-기본이고-목록은-작업으로-묶는다.md)). `agent_id` 와 같은 까닭으로 외래 키를 두지 않는다
@@ -1156,7 +1156,7 @@ action을 지우면 실행 내용도 지운다.
 - 사용자 정리는 `user_id` 로만 지워 그룹 줄을 건드리지 않는다. 그룹 줄은 그룹을 지우는 흐름이 생기면 함께 지운다
 - `user_id` 에 외래 키를 두지 않는다. `conversation` 과 `agent_execution` 도 사용자에 외래 키가 없어, 메시지 저장이 이 표 때문에 실패하지 않게 한다
 
-**이 줄을 지우면 그 사용자의 암호문은 누구도 풀지 못한다.** 사용자를 지우는 흐름이 생기면 이 줄을 지워 본문을 없앤다.
+**이 줄을 지우면 그 사용자의 암호문은 누구도 풀지 못한다.** 사용자 정리가 마지막 단계에서 이 줄을 지워 본문을 없앤다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
 본문 칸 쪽은 이 표에 외래 키를 두지 않는다. 이 줄을 지우는 길을 막지 않기 위해서다.
 
 ### server_secret

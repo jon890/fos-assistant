@@ -157,7 +157,8 @@ public class ConnectorConnectionService {
                 manifest.schema() == ConnectorToolPolicies.STANDARD_SCHEMA,
                 manifest.singleBinding(),
                 manifest.ownerBrowser(),
-                ConnectorOAuthSummary.from(manifest.oauth(), manifest.oauth() != null && oauth.ready(manifest))));
+                ConnectorOAuthSummary.from(manifest.oauth(), manifest.oauth() != null && oauth.ready(manifest)),
+                manifest.useCases()));
         }
         mine.values().stream()
             .filter(connection -> connection.status() != ConnectionStatus.DISCONNECTED)

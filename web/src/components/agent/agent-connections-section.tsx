@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
 import { useRef, useState } from "react";
-import { Plug } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -328,22 +326,13 @@ export function AgentConnectionsSection({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">이 에이전트가 쓰는 연결</h2>
-        {/* 이 에이전트를 실어 보내, 연결을 마치면 외부 서비스 연결 화면이 이 에이전트에 붙이기를 먼저 권한다. 붙일 수 없는 에이전트에는 두지 않는다. */}
-        {blockedReason ? null : (
-          <Button asChild size="sm" variant="outline">
-            <Link href={`/connections?agent=${code}`}>
-              <Plug aria-hidden="true" />
-              외부 서비스 연결하기
-            </Link>
-          </Button>
-        )}
       </div>
       {connections.length === 0 ? (
         <>
           <p className="mt-2 text-sm text-muted-foreground">
             {blockedReason
               ? "아직 연결한 계정이 없어요."
-              : "아직 연결한 계정이 없어요. 서비스 계정을 연결하면 이 에이전트에 바로 붙일 수 있어요."}
+              : "아직 연결한 계정이 없어요. 「연결」 에서 서비스 계정을 연결하면 여기서 이 에이전트에 붙일 수 있어요."}
           </p>
           {blockedReason ? (
             <Notice variant="info" role="status" className="mt-4">

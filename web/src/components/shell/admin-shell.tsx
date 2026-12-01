@@ -23,7 +23,6 @@ import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { useMediaQuery } from "@/components/ui/use-media-query";
-import { useBackToChatHref } from "./back-to-chat";
 import { ScreenTransition } from "./screen-transition";
 
 /**
@@ -141,7 +140,6 @@ export function AdminShell({
   ready: boolean;
 }) {
   const pathname = usePathname();
-  const backHref = useBackToChatHref();
   const wide = useMediaQuery("(min-width: 768px)");
   const [drawerOpen, setDrawerOpen] = useState(false);
   // 서랍이 열린 채 넓은 폭이 되면 닫힌 것으로 그린다. 다시 좁혀도 저절로 열리지 않게 넓어진 순간에 닫아 둔다.
@@ -167,7 +165,7 @@ export function AdminShell({
           <Badge>관리자</Badge>
         </div>
         <Link
-          href={backHref}
+          href="/"
           className="flex min-w-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
         >
           <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />

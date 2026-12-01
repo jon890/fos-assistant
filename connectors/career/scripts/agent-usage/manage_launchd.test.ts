@@ -3,7 +3,7 @@ import { XMLParser } from "fast-xml-parser";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LAUNCHD_LABEL, manageLaunchd, renderPlist, type LaunchdDeps } from "./manage_launchd.ts";
+import { LAUNCHD_LABEL, LEGACY_LAUNCHD_LABELS, manageLaunchd, renderPlist, type LaunchdDeps } from "./manage_launchd.ts";
 
 const templatePath = join(import.meta.dir, "launchd", "agent-usage.plist.template");
 const template = readFileSync(templatePath, "utf8");
@@ -112,6 +112,12 @@ describe("manageLaunchd", () => {
   });
 
   const plistPath = () => join(home, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`);
+  const legacyLabel = LEGACY_LAUNCHD_LABELS[0];
+  const legacyPlistPath = () => join(home, "Library", "LaunchAgents", `${legacyLabel}.plist`);
+  const writeLegacyPlist = () => {
+    mkdirSync(join(home, "Library", "LaunchAgents"), { recursive: true });
+    writeFileSync(legacyPlistPath(), "x");
+  };
   const makeEnv = () => {
     mkdirSync(join(repoRoot, "career-os"), { recursive: true });
     writeFileSync(join(repoRoot, "career-os", ".env"), "");
@@ -139,16 +145,41 @@ describe("manageLaunchd", () => {
     expect(manageLaunchd(["install"], deps)).toBe(0);
     expect(existsSync(plistPath())).toBe(true);
     expect(calls).toEqual([
+      ["launchctl", "bootout", `gui/${uid}/${legacyLabel}`],
       ["launchctl", "bootout", `gui/${uid}/${LAUNCHD_LABEL}`],
       ["launchctl", "bootstrap", `gui/${uid}`, plistPath()],
     ]);
+  });
+
+  test("install 은 옛 label 의 작업을 내리고 그 plist 를 지운다", () => {
+    // 옛 label 이 남으면 같은 수집기가 하루에 두 번 돈다.
+    writeLegacyPlist();
+    expect(manageLaunchd(["install"], deps)).toBe(0);
+    expect(existsSync(legacyPlistPath())).toBe(false);
+    expect(existsSync(plistPath())).toBe(true);
+    expect(calls[0]).toEqual(["launchctl", "bootout", `gui/${uid}/${legacyLabel}`]);
+  });
+
+  test("install --dry-run 은 옛 plist 를 남기고 지울 파일로 알린다", () => {
+    writeLegacyPlist();
+    expect(manageLaunchd(["install", "--dry-run"], deps)).toBe(0);
+    expect(existsSync(legacyPlistPath())).toBe(true);
+    expect(calls).toHaveLength(0);
+    expect(output.join("\n")).toContain(legacyPlistPath());
+  });
+
+  test("uninstall 은 옛 label 의 plist 도 지운다", () => {
+    writeLegacyPlist();
+    expect(manageLaunchd(["uninstall"], deps)).toBe(0);
+    expect(existsSync(legacyPlistPath())).toBe(false);
+    expect(calls).toContainEqual(["launchctl", "bootout", `gui/${uid}/${legacyLabel}`]);
   });
 
   test("install 은 career-os/.env 가 없어도 등록한다", () => {
     // 수집기가 Backend 연결값을 읽지 않으므로 .env 를 요구하지 않는다.
     expect(manageLaunchd(["install"], deps)).toBe(0);
     expect(readFileSync(plistPath(), "utf8")).not.toContain("--env-file=");
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
   });
 
   test("uninstall 은 plist 를 지우고 다시 실행해도 0 이다", () => {

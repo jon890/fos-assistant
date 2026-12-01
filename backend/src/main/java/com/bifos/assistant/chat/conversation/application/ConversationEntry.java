@@ -8,6 +8,8 @@ import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.Optional;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -20,9 +22,10 @@ import org.springframework.stereotype.Component;
  * 다른 코드면 옛 화면이나 `?agent=` 가 고른 것이므로 거절한다. 예약 작업이 결과를 남길 대화처럼 Control Plane 이 여는 대화는
  * 이 판정을 쓰지 않는다.
  *
- * <p>대화의 에이전트가 지금 요청자의 기본 비서가 아닌 대화는 읽기 전용이다(DECISION4, DECISION22). 점검 대화는 이 규칙 밖이다
- * (DECISION16). 사람이 쓰는 길(보내기, 다시 생성, 결과 다시 전달, 대기 메시지)만 막고 자동 turn, 예약 turn, 먼저 살펴보기는
- * 막지 않는다.
+ * <p>사람이 이어 쓸 수 있는 대화는 기본 대화(목적 {@code ROOM}) 하나다(docs/features/single-chat-ui/spec.md 의 REQ2,
+ * design 의 DECISION32). 대화의 에이전트가 기본 비서인지는 보지 않는다. 기본 profile 이 바뀌어도 사용자가 갇히지 않게 하려는 것이다.
+ * 평가 전용 사용자만 기본 비서와의 보통 대화도 이어 쓴다(design DECISION10). 사람이 쓰는 길(보내기, 다시 생성, 결과 다시 전달,
+ * 대기 메시지)만 막고 자동 turn, 예약 turn, 먼저 살펴보기는 막지 않는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -31,6 +34,7 @@ public class ConversationEntry {
     private final PrimaryAgents primaryAgents;
     private final AgentService agents;
     private final ConversationAccess access;
+    private final AppUserRepository users;
 
 
     /**
@@ -55,11 +59,16 @@ public class ConversationEntry {
     }
 
 
-    /** 요청자의 기본 비서를 한 번 읽어 대화마다 이어 쓸 수 있는지 답한다. 기본 비서가 없으면 점검 대화만 참이다. */
+    /**
+     * 대화마다 이어 쓸 수 있는지 답한다. 기본 대화만 참이다. 평가 전용 사용자는 요청자 정보에 표시가 없어 사용자 줄을 한 번 읽고, 그
+     * 사용자면 기본 비서와의 보통 대화({@code CHAT})도 참이다.
+     */
     public Predicate<Conversation> writableFor(CurrentUser user) {
-        Optional<Long> primaryId = primaryAgents.of(user).map(Agent::id);
-        return conversation -> conversation.purpose() == ConversationPurpose.CHECK
-            || primaryId.filter(id -> id.equals(conversation.agentId())).isPresent();
+        boolean evaluation = users.findById(user.id()).map(AppUser::evaluation).orElse(false);
+        Optional<Long> primaryId = evaluation ? primaryAgents.of(user).map(Agent::id) : Optional.empty();
+        return conversation -> conversation.purpose() == ConversationPurpose.ROOM
+            || conversation.purpose() == ConversationPurpose.CHAT
+                && primaryId.filter(id -> id.equals(conversation.agentId())).isPresent();
     }
 
 
