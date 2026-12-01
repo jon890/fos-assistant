@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.presentation;
 
+import com.bifos.assistant.connector.connection.application.dto.ScheduledTaskState;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.type.AgentColor;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorRestartSnapshot;
@@ -167,7 +168,8 @@ public final class ConnectionDtos {
         Integer readOnlyTools,
         AuthView auth,
         OAuthRevokeView oauthRevoke,
-        AutoSpecialistView autoSpecialist) {
+        AutoSpecialistView autoSpecialist,
+        List<ScheduledTaskState> scheduledTasks) {
         static ConnectionView from(ConnectionSnapshot value) {
             return from(value, null);
         }
@@ -188,7 +190,15 @@ public final class ConnectionDtos {
                 new AuthView(
                     value.auth().usesOAuth() ? "oauth" : "manual", value.auth().provider(), value.auth().reconnectRequired()),
                 OAuthRevokeView.from(value.oauthRevoke()),
-                AutoSpecialistView.from(auto));
+                AutoSpecialistView.from(auto),
+                List.of());
+        }
+
+
+        /** 그 플러그인이 선언한 정기 작업의 상태를 더한다(docs/features/proactive/spending-review/design.md 의 「연결이 만든 작업의 수명」). */
+        ConnectionView withScheduledTasks(List<ScheduledTaskState> states) {
+            return new ConnectionView(connectorId, status, secretPrefixes, values, checkedAt, bindings, undeclaredTools, listedTools,
+                readOnlyTools, auth, oauthRevoke, autoSpecialist, List.copyOf(states));
         }
     }
 
