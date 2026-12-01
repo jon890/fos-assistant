@@ -304,6 +304,8 @@ function startControlPlane(
       // 띄운 대역이 실행마다 빈 포트를 받아 쓰므로 고정값으로 적을 수 없다. 실제 주소를 넘긴다.
       HERMES_SHARED_LISTENER_BASE_URL: dashboardBaseUrl,
       ASSISTANT_PRICING_CATALOG: PRICING_CATALOG,
+      // 표본 가격표를 바깥에서 받은 가격표로 덮지 않게 가격표 받기를 끈다.
+      ASSISTANT_PRICING_SYNC_CRON: "-",
       // 조용한 실행에서 주석 줄이 오는지 기본값 20초를 기다리지 않고 본다. 다른 시나리오의 스트림에도 섞여 흐른다.
       ASSISTANT_CHAT_STREAM_HEARTBEAT: E2E_STREAM_HEARTBEAT,
       // 운영은 기본 꺼짐이다. 대역은 steer 검사 입력으로 연 실행만 받으므로 다른 시나리오의 대기열은 그대로다.

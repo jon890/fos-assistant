@@ -108,7 +108,7 @@ class ConnectorConnectionControllerTest {
                     "write_note", "메모 쓰기", ToolRisk.WRITE, ToolApproval.REQUIRED, true, "메모를 한 건 남겨요.")),
                 ConnectionStatus.PENDING,
                 true,
-                BINDINGS, null, false, false, false,
+                BINDINGS, false, false, false,
                 new ConnectorOAuthSummary("github", false, List.of("token"), "https://accounts.example.test/settings", null))));
 
         MvcResult result = mvc.perform(get("/api/v1/connectors"))
@@ -123,6 +123,7 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$[0].myStatus").value("PENDING"))
             .andExpect(jsonPath("$[0].available").value(true))
             .andExpect(jsonPath("$[0].ownerBrowser").value(false))
+            .andExpect(jsonPath("$[0].ownerBrowserLoginUrl").doesNotExist())
             .andExpect(jsonPath("$[0].oauth.provider").value("github"))
             .andExpect(jsonPath("$[0].oauth.ready").value(false))
             .andExpect(jsonPath("$[0].oauth.fields[0]").value("token"))

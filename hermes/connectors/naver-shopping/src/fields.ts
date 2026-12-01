@@ -183,6 +183,27 @@ export const ORDER_HISTORY = {
     ],
   },
 };
+/**
+ * 구매 내역 도구가 결제 내역 항목에서 고르는 칸(2026-12-01 실측, 구조만). 같은 `PAYMENT_LIST` 의 항목이고, 검색 주소
+ * (`?keyword=<검색어>&page=1`)를 새로 열어도 같은 꼴이다. 주문번호, 결제 수단, 받는 사람, 주소 칸은 두지 않아 탭 밖으로 나오지 않는다.
+ * 옵션 칸은 항목에 없었다. 금액 두 칸이 다른 주문이 있었고 어느 쪽이 배송비를 담는지는 가설이다(design.md 의 「PR5 지난 구매 내역(REQ15)」).
+ */
+export const PURCHASE_HISTORY = {
+  item: {
+    serviceType: [["serviceType"]],
+    title: [["product", "name"]],
+    store: [["merchantName"]],
+    quantity: [["additionalData", "orderQuantity"]],
+    productUrl: [["product", "infoUrl"]],
+    date: [["date"]],
+    status: [["status", "name"]],
+    /** 주문 금액, 없으면 상품 금액. 앞의 것부터 처음 있는 값을 쓴다. */
+    amounts: [
+      ["additionalData", "orderAmount"],
+      ["product", "price"],
+    ],
+  },
+};
 /** 주문 확인이 보는 항목의 종류. 스마트스토어·브랜드스토어 주문이다. */
 export const ORDER_SERVICE_TYPE = "ORDER";
 /** 고정 식이 한 번에 돌려주는 항목의 상한. 첫 페이지는 15건이었다. */

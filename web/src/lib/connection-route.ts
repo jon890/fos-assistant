@@ -8,7 +8,6 @@ import {
   FIELD_KEY_PATTERN,
   connectionErrorMessage,
   connectorIconSrc,
-  connectorLinkHref,
   connectorAppearanceLinkHref,
   type ConnectorTool,
   type ToolApproval,
@@ -208,11 +207,6 @@ function safeSummary(value: unknown) {
       typeof item.readmeUrl === "string" ? item.readmeUrl : null,
     ),
     linkKind: item.linkKind === "project" ? "project" : "service",
-    ownerBrowserLoginUrl: connectorLinkHref(
-      typeof item.ownerBrowserLoginUrl === "string"
-        ? item.ownerBrowserLoginUrl
-        : null,
-    ),
     fields: list(item.fields ?? []).map(safeField),
     tools: safeTools(item.tools),
     myStatus: status(item.myStatus),
