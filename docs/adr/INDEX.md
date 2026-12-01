@@ -149,6 +149,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261130 / room-results](ADR-20261130-room-results.md) | 사람이 없을 때 생긴 결과와 확인할 일은 기본 대화 하나에 모은다 | backend, frontend | Accepted. ADR-078 을 대체한다. 예약 작업의 자리와 옮긴 줄, 알림 줄, 할 일 카드와 옆 패널의 두 절, 대화를 하나로 좁히는 일을 구현했다. ADR-085 의 보고 카드는 기본 대화의 옮긴 줄이 대신한다 |
 | [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) | 플러그인은 모두 저장소 루트 `connectors/` 에 두고, 배포 묶음 안의 자리는 바꾸지 않는다 | backend, frontend, hermes | Accepted. [ADR-064](../../hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) 의 디렉터리 자리를 대체하고 [ADR-20261009 / docs-per-module](ADR-20261009-docs-per-module.md) 의 모듈에 `connectors/` 를 더한다 |
 | [ADR-20261201 / publish-images](ADR-20261201-publish-images.md) | main 에 들어온 commit 의 backend, web, 배포 묶음 이미지를 출처 증명과 함께 GHCR 에 게시한다 | 공통 | Accepted |
+| [ADR-20261201 / saved-login](ADR-20261201-saved-login.md) | 사이트 로그인 정보는 주인의 데이터 key 로 감싸 보관하고, 꺼낼 때마다 값 없이 기록한다 | backend, frontend | Accepted. 보관, 목록, 기록을 구현했다. 저장을 부르는 카드 로그인과 꺼내는 다시 로그인은 아직 구현하지 않았다 |
 
 ## 보관
 

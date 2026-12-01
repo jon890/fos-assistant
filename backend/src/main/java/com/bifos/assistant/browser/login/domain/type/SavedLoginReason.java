@@ -1,0 +1,29 @@
+package com.bifos.assistant.browser.login.domain.type;
+
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.Optional;
+
+/** 사용 기록의 고정 까닭 코드다. JSON 에는 {@link #code()} 로 남는다. 값과 화면 글은 담지 않는다. */
+public enum SavedLoginReason {
+    WRONG_PASSWORD,
+    WRONG_UNSURE,
+    NEEDS_HUMAN,
+    TIMEOUT,
+    RATE_LIMITED,
+    NOT_LOGIN_PAGE,
+    UNRELATED_RUN,
+    SITE_BLOCKED;
+
+
+    /** 기록과 응답에 쓰는 소문자 코드다. */
+    public String code() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+
+
+    /** 코드를 읽는다. 모르는 코드면 빈 값이다. */
+    public static Optional<SavedLoginReason> fromCode(String code) {
+        return Arrays.stream(values()).filter(reason -> reason.code().equals(code)).findFirst();
+    }
+}

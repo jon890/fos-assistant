@@ -58,4 +58,19 @@ class BlockedSitesTest {
         assertThat(BlockedSites.site("한국.example")).isEmpty();
         assertThat(BlockedSites.site(null)).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("로그인 저장 판정은 계정 로그인 화면 묶음만 빼고 나머지 기본 목록과 관리자 목록을 막는다. 에이전트 도구의 판정은 그대로다")
+    void loginBlockedSkipsAccountLoginHosts() {
+        assertThat(BlockedSites.loginBlocked("https://nid.naver.com/nidlogin.login", List.of())).isFalse();
+        assertThat(BlockedSites.loginBlocked("https://accounts.google.com/signin", List.of())).isFalse();
+        assertThat(BlockedSites.blocked("https://nid.naver.com/nidlogin.login")).isTrue();
+        assertThat(BlockedSites.loginBlocked("https://myaccount.google.com/", List.of())).isTrue();
+        assertThat(BlockedSites.loginBlocked("https://obank.kbstar.com/", List.of())).isTrue();
+        assertThat(BlockedSites.loginBlocked("https://pay.naver.com/", List.of())).isTrue();
+        assertThat(BlockedSites.loginBlocked("https://login.shop.example/", List.of("shop.example"))).isTrue();
+        assertThat(BlockedSites.loginBlocked("https://www.linkedin.com/login", List.of())).isFalse();
+        assertThat(BlockedSites.loginBlocked("not a url", List.of())).isTrue();
+    }
 }
