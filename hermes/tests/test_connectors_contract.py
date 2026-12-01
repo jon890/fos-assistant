@@ -193,6 +193,13 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
         if SVG_NAMESPACE not in icon_text:
             problems.append("아이콘 SVG 가 %s 를 선언하지 않았다: %s" % (SVG_NAMESPACE, name))
 
+    # 이 저장소의 플러그인은 사용 사례를 갖추고, 선언한 사례는 모두 검사를 통과한다(single-chat-ui 설계 「사용 사례(PR1, PR2)」).
+    declared_cases = declared.get("use_cases")
+    if not declared_cases:
+        problems.append("use_cases 를 선언하지 않았다: %s" % name)
+    elif loaded is not None and len(loaded["use_cases"]) != len(declared_cases):
+        problems.append("use_cases 가운데 검사를 통과하지 못한 사례가 있다: %s" % name)
+
     tools = declared.get("tools", {})
     problems.extend(closed_risk_problems(declared))
     problems.extend(tool_search_problems(name, tools))

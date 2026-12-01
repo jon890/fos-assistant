@@ -125,5 +125,9 @@
       "start": true,
       "status": true
     }
-  }
+  },
+  "use_cases": [
+    {"id": "list-drafts", "title": "임시저장 글 둘러보기", "prompt": "내 네이버 블로그 임시저장 글 목록을 보여 주고 각각 무슨 내용인지 한 줄로 알려 줘", "description": "쌓인 임시저장 글을 한눈에 봐요"},
+    {"id": "polish-draft", "title": "임시저장 글 다듬기", "prompt": "네이버 블로그의 가장 최근 임시저장 글을 불러와서 문장을 자연스럽게 다듬고 다시 임시저장해 줘", "description": "글을 고쳐 승인한 뒤 임시저장해요"}
+  ]
 }

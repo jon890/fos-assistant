@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.action.application.port.ControlPlaneActionR
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
+import com.bifos.assistant.connector.connection.domain.SpecialistIntroductions;
 import com.bifos.assistant.connector.connection.application.dto.SpecialistAgent;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
@@ -28,7 +29,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ConnectorAttachRunner implements ControlPlaneActionRunner {
     /** 새 전문 에이전트의 아이콘이다. 웹의 {@code specialistDraft} 와 같다. */
-    static final String ICON = "🤖";
+    static final String ICON = SpecialistIntroductions.ICON;
     /** 바인딩 서비스가 승인 서비스를 쓰고 승인 서비스가 실행기를 쓴다. 생성 순환을 피하려고 부를 때 꺼낸다. */
     private final ObjectProvider<SpecialistAgentCreator> creators;
 
@@ -74,11 +75,7 @@ class ConnectorAttachRunner implements ControlPlaneActionRunner {
 
     /** 연결 뒤 「전문 에이전트 만들기」 의 기본값과 같은 소개다. 소개 상한을 넘으면 서비스 이름을 줄인다. */
     static AgentIntroduction introduction(String agentName, String connector) {
-        String description = connector + " 일을 맡아요";
-        if (description.length() > AgentIntroduction.MAX_DESCRIPTION_CHARS) {
-            description = null;
-        }
-        return AgentIntroduction.of(agentName, description, ICON, null);
+        return SpecialistIntroductions.introduction(agentName, connector);
     }
 
 

@@ -399,6 +399,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `single_binding` | 선택 boolean. 참이면 사용자의 그 연결은 에이전트 하나에만 붙는다. 없으면 거짓이다. 서비스가 계정마다 유효한 토큰을 하나만 두어 바인딩끼리 토큰을 깨는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../../docs/adr/ADR-20261008-connector-binding-guards.md)) |
 | `sandbox_required` | 선택 boolean. 참이면 실행 공간 정책이 적용되는 profile 에만 붙는다. 없으면 거짓이다. 키에 권한 범위가 없어 셸이 읽으면 안 되는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../../docs/adr/ADR-20261008-connector-binding-guards.md)) |
 | `event_watch` | 선택. 사건 감지 선언이다. Control Plane 이 모델 없이 새 항목이 있는지 볼 때 대시보드의 `POST /api/connectors/<id>/events` 가 이 선언대로 조회 도구를 부른다. 칸과 검증은 아래 「사건 감지 선언」 이 갖는다([ADR-20261105 / event-watch](../../docs/adr/ADR-20261105-event-watch.md)) |
+| `use_cases` | 선택. 사용 사례 탭의 「이런 일을 맡길 수 있어요」 카드 목록이다. 칸과 검사는 아래 「사용 사례 선언」 이 갖는다 |
 | `operator_secrets` | 운영자가 주는 비밀의 env 이름 목록. 지금은 지원하지 않는다. 비어 있지 않으면 그 플러그인을 카탈로그에 내지 않는다([ADR-046](../../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)) |
 | `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github` 나 `google` 이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 `"secret": true` 칸 key 목록이다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 받지 않는다([ADR-20261120 / connector-oauth](../../docs/adr/ADR-20261120-connector-oauth.md)) |
 | `errors` | 도구 오류 코드를 공통 어휘로 바꾸는 표. 키는 `^[A-Z][A-Z0-9_]{0,63}$` 이다. 값은 공통 어휘 글이거나 아래 「오류 복구 계약」 의 객체다. 표에 없는 코드는 `unavailable` 이다. `outcome_unknown` 은 쓰기를 보냈는데 됐는지 모른다는 뜻이다 |
@@ -407,6 +408,23 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 - `.mcp.json` 서버 env 는 `fields[].env` 와 `operator_env`, `owner_attachments_env`, `owner_output_env`, `owner_browser_env`, `oauth.token_env` 의 합과 같아야 한다. 이 이름들은 겹치지 않는다. `oauth.token_env` 값도 다른 칸처럼 `${이름}` 참조다. 하나라도 다르면 그 플러그인을 카탈로그에 내지 않는다
 - `icon`, `link`, `readme_url`이 아래 「아이콘과 링크」를 어기면 그 칸만 null로 내고 경고 로그를 남긴다. 플러그인은 카탈로그에 그대로 나온다
 - 도구 결과는 MCP 응답의 첫 텍스트 칸을 JSON 으로 읽는다. `structuredContent` 가 있으면 그것을 먼저 쓴다. 실패는 `isError: true` 와 `{"error": {"code": "..."}}` 다
+
+### 사용 사례 선언
+
+`use_cases` 는 이 플러그인을 연결하면 맡길 수 있는 일의 카드 배열이다. 사용 사례 탭이 그 플러그인이 붙은 전문 에이전트가 있으면 위 묶음에, 없으면 아래 묶음에 보인다. 나누는 기준은 [기본 대화 하나 설계](../../docs/features/single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」 가 갖는다.
+
+| 칸 | 뜻과 검사 |
+| --- | --- |
+| `id` | 필수. 플러그인 안에서 유일하고 `^[a-z0-9][a-z0-9-]{0,63}$` 다 |
+| `title` | 필수. 카드 제목이고 앞뒤 빈칸을 뺀 40자까지다 |
+| `prompt` | 필수. 「시작하기」 가 기본 대화에 사람이 보낸 글로 보낸다. 300자까지다 |
+| `description` | 선택. 카드의 한 줄 설명이고 80자까지다 |
+
+- 한 플러그인에 8개까지다. 넘으면 앞 8개만 쓴다
+- 다른 칸이 있거나 위 검사에 어긋난 사례는 그 사례만 빼고 경고 로그를 남긴다. 플러그인은 카탈로그에 남는다
+- 글은 사람이 보내는 말투로 쓰고, 그 플러그인의 도구로 바로 할 수 있는 일만 둔다. 되돌리기 어려운 쓰기(금융 주문 같은 것)는 두지 않는다
+- `assistant.json` 이 없는 표준 플러그인은 사례를 선언하지 못한다
+- 이 저장소의 플러그인은 사례를 하나 이상 둔다. `test_connectors_contract.py` 가 본다
 
 ### 사건 감지 선언
 

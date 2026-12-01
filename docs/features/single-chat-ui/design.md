@@ -234,23 +234,23 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | `prompt` | 「시작하기」 가 보내는 글 | 필수, 300자까지 |
 | `description` | 카드의 한 줄 설명 | 선택, 80자까지 |
 
-한 플러그인에 8개까지다. 검사는 대시보드 plugin 의 선언 읽기(`connector_manifest.py`)가 하고, 어긋난 사례는 그 사례만 빼고 경고를 남긴다. 선언 전체를 거절하지 않는다. 카탈로그 응답에 `use_cases` 를 넣고 Control Plane 의 `ConnectorCatalogDecoder` 가 읽는다. 옛 대시보드는 칸이 없어 빈 목록으로 읽고, 옛 Control Plane 은 모르는 칸을 읽지 않으므로 배포 순서가 자유롭다.
+한 플러그인에 8개까지다. 검사는 대시보드 plugin 의 선언 읽기(`connector_manifest.py`)가 하고, 어긋난 사례는 그 사례만 빼고 경고를 남긴다. 선언 전체를 거절하지 않는다. 카탈로그 응답에는 통과한 사례가 하나 이상일 때만 `use_cases` 를 넣고 Control Plane 의 `ConnectorCatalogDecoder` 가 읽는다(`hermes/connectors/README.md` 의 「사용 사례 선언」). 옛 대시보드는 칸이 없어 빈 목록으로 읽고, 옛 Control Plane 은 모르는 칸을 읽지 않으므로 배포 순서가 자유롭다.
 `assistant.json` 이 없는 표준 플러그인(`connector_manifest.py` 의 표준 항목)은 사례를 선언하지 못한다. 그런 플러그인의 사례가 필요해지면 선언 파일을 두는 일부터 한다.
 
-**플러그인이 필요 없는 사례**는 Control Plane 의 자원 파일(`backend/src/main/resources/use-cases/general.json`) 하나에 같은 모양으로 둔다(PR2). 관리자 편집은 없다(spec DECISION36).
+**플러그인이 필요 없는 사례**는 Control Plane 의 자원 파일(`backend/src/main/resources/use-cases/general.json`) 하나에 같은 모양으로 둔다(PR2). 읽지 못하거나 틀리면 기동이 멈춘다. 관리자 편집은 없다(spec DECISION36). 사용 사례 API 의 서버 쪽(`usecase` 패키지 전체)은 PR2 가 만들고 PR1b2 의 화면은 그 응답을 읽기만 한다(코디네이터 나눔 2026-11-30).
 
 **묶음.** `GET /api/v1/use-cases` 가 요청자의 위·아래 묶음을 준다(PR2). 응답은 `{available: Card[], connectable: Card[]}` 이고 `Card = {connectorId, connectorTitle, id, title, prompt, description}` 다. 플러그인이 필요 없는 사례는 `connectorId` 와 `connectorTitle` 이 null 이다. 웹(PR1b2)은 이 모양으로 화면을 먼저 만들고, Control Plane 이 아직 이 경로를 갖지 않으면(404) 두 묶음을 비워 빈 상태를 보인다. 모양이 틀린 카드와 플러그인 번호가 없는 아래 카드는 버린다(`lib/use-cases.ts`).
 
 | 묶음 | 드는 사례 |
 | --- | --- |
-| 위(`available`) | 플러그인이 필요 없는 사례. 그리고 요청자가 쓸 수 있고 켜진 전문 에이전트(기본 비서가 아님)에 그 플러그인의 연결이 붙어 바인딩이 `READY` 이고 연결이 `READY` 인 플러그인의 사례 |
+| 위(`available`) | 플러그인이 필요 없는 사례. 그리고 요청자가 쓸 수 있고 켜진 전문 에이전트(기본 비서가 아님)에 그 플러그인의 연결이 붙어 바인딩이 `READY` 이고 재시작 대기가 아니며 연결이 `READY` 인 플러그인의 사례 |
 | 아래(`connectable`) | 운영 목록에 있는 플러그인 가운데 위에 들지 않은 것의 사례. 연결이 없거나, 다시 연결이 필요하거나, 준비 중이거나, 붙은 전문 에이전트가 없는 경우다. 카드에 그 플러그인 번호를 붙여 연결 화면으로 간다 |
 
-기본 비서에만 붙은 배포 전 연결은 아래 묶음이다. 위 카드의 「시작하기」 는 비서가 전문 에이전트에게 맡겨야 바로 성공하는데(spec DECISION24, DECISION48) 기본 비서의 연결은 그 길이 아니다. 아래 카드로 연결 화면에 가면 그 연결의 「전문 에이전트 만들기」 를 보인다(지금 「연결 뒤 전문 에이전트 제안」).
+기본 비서에만 붙은 배포 전 연결은 아래 묶음이다. 위 카드의 「시작하기」 는 비서가 전문 에이전트에게 맡겨야 바로 성공하는데(spec DECISION24, DECISION48) 기본 비서의 연결은 그 길이 아니다. 아래 카드로 연결 화면에 가면 그 연결의 「전문 에이전트 만들기」 를 보인다([플러그인 연결](../connector.md) 의 「연결 뒤 전문 에이전트에 붙이기」). 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 두고 아래는 비운다. 응답 모양은 [플러그인 연결](../connector.md) 의 「플러그인 연결 API」 가 갖는다.
 
 **「시작하기」.** 웹이 고른 사례의 글을 탭 사이 저장소(`sessionStorage`)에 두고 `/` 로 옮긴다. 기본 대화의 입력이 처음 그려질 때 그 글을 꺼내 지우고 지금 보내기 길로 보낸다. 답이 도는 중이면 지금 대기열로 들어간다(spec DECISION23). 주소에 글을 넣지 않는다. 기록과 공유 링크에 남지 않게 하려는 것이다.
 
-**연결할 때 저절로 붙이기(PR2).** 연결이 처음 `READY` 가 되는 세 길(값 등록, 「연결 다시 확인」, 단추 연결의 돌아오기)이 커밋한 뒤 `ConnectorAutoSpecialist` 를 부른다.
+**연결할 때 저절로 붙이기(PR2).** 연결이 `READY` 가 되는 세 길(값 등록, 「연결 다시 확인」, 단추 연결의 돌아오기)의 컨트롤러가 서비스가 커밋한 뒤 `SpecialistAgentCreator.createIfUnbound` 를 부른다(DECISION37). 「처음」 을 상태 전이로 보지 않고 붙은 바인딩이 없는지로 본다.
 
 | 상황 | 하는 일 |
 | --- | --- |
@@ -260,7 +260,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | 만들기가 거절되거나 실패했다(에이전트 수 상한, profile 만들기 실패) | 연결은 `READY` 그대로다. 응답의 `autoSpecialist` 에 까닭을 넣고 연결 화면이 「전문 에이전트를 만들지 못했어요」 와 「다시 만들기」 하나를 보인다 |
 
 같은 연결로 두 길이 함께 불리면(값 등록과 「연결 다시 확인」 을 거의 같이 누름) 에이전트가 둘 생기지 않게, 사용자와 연결마다 JVM 잠금 하나 안에서 바인딩을 다시 읽은 뒤 만든다. 서버 한 대 전제다(점검 대화의 찾기와 만들기와 같다).
-값 등록과 「연결 다시 확인」 의 응답은 지금 연결 응답에 `autoSpecialist`(`ATTACHED` 와 에이전트 이름, `SKIPPED`, `FAILED` 와 까닭)를 더한다. 단추 연결의 돌아오기는 응답이 화면 이동이라 칸을 담을 수 없다. 돌아온 연결 화면이 연결을 다시 읽어 붙은 전문 에이전트가 있으면 붙였다는 안내를, 없으면 지금의 「전문 에이전트 만들기」 제안을 보인다. 실패 까닭은 로그에만 남는다. 화면은 「「Gmail 담당」 에 붙였어요」 와 지금의 사용 시점 안내(바로, 몇 분 안에, 자동 반영 중)를 보인다. 연결 화면의 에이전트 고르기(`connector-agent-chooser.tsx`)와 「다른 에이전트에도 붙이기」 를 지운다. 에이전트 상세의 붙이기와 떼기는 설정 안에 그대로 둔다.
+값 등록과 「연결 다시 확인」 의 응답은 지금 연결 응답에 `autoSpecialist`(`ATTACHED` 와 에이전트 이름, `SKIPPED`, `FAILED` 와 까닭)를 더한다. 단추 연결의 돌아오기는 응답이 화면 이동이라 칸을 담을 수 없다. 돌아온 연결 화면이 연결을 다시 읽어 붙은 전문 에이전트가 있으면 「「Gmail 담당」에서 이 서비스를 써요」 를(새로 붙였는지 몰라 「붙였어요」 라고 하지 않는다), 없으면 「전문 에이전트 만들기」 제안을 보인다. 실패 까닭은 로그에만 남는다. 등록과 확인 뒤에는 「「Gmail 담당」에 붙였어요」 와 지금의 사용 시점 안내(바로, 몇 분 안에, 자동 반영 중)를 보인다. 연결 화면은 막 연결했는지와 상관없이 전문 에이전트가 없는 준비된 연결에 만들기 제안을 보인다(DECISION39). 연결 화면의 에이전트 고르기와 「다른 에이전트에도 붙이기」 를 지웠다. 에이전트 상세의 「외부 서비스 연결하기」 와 연결 화면의 `?agent=`, `connector_list` 링크의 에이전트 번호도 지웠다(spec DECISION54, DECISION38). 에이전트 상세의 붙이기와 떼기는 설정 안에 그대로 둔다.
 새 전문 에이전트의 도구는 지금처럼 새 에이전트 기본값이라 셸·파일 경고 창이 필요 없다.
 
 ### 입력창(PR3)
@@ -452,7 +452,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | PR1a2 | 할 일과 제안 카드(`follow-ups` API), 맡긴 일 카드 응답의 `elsewhere`, 옆 패널의 「할 일」·「다른 대화에서 기다리는 것」 절. PR1a 가 변경 줄 상한을 넘어 나눴다 | `attention.md`(할 일) |
 | PR1b1 | 서버의 대화 하나(이어 쓰기 판정, 대화 없이 온 요청을 기본 대화로, 이름 바꾸기 거절, 평가 예외, 보관함 대화의 대기 줄 멈춤)와 그에 맞춘 테스트 준비. Control Plane 테스트 이전이 커서 PR1b 를 나눴다(2026-11-30) | `chat.md`(이어 쓸 수 없는 대화), `assistant-hub.md` |
 | PR1b2 | 웹의 주소 넘기기, 화면 틀(탭 바와 옆 막대, 설정 묶음, 보관함), 위 막대 한 줄과 「할 일」 단추, 「지금 볼 것」 과 알림 목록 지우기와 알림 갈 곳, 사용 사례 탭의 화면. PR1b1 의 브라우저 검사가 지금 웹을 전제로 해 PR1b1 을 병합해 함께 머지한다(코디네이터 결정 2026-11-30) | `app-shell.md`, `web/docs/code-architecture.md`, `chat.md`(지난 대화 보관함, 시작 화면), `attention.md`, `single-chat-ui.md`, `mobile-default-chat/spec.md`(DECISION7) |
-| PR2 | 사용 사례 선언과 묶음 API, 플러그인이 필요 없는 사례(`general.json`), 저절로 붙이기, 품질 묶음 | `connector.md`(연결 뒤 에이전트 고르기), `agent-team.md`(전문 에이전트 만들기), `hermes` 의 플러그인 README |
+| PR2 | 사용 사례 선언과 묶음 API, 플러그인이 필요 없는 사례(`general.json`), 저절로 붙이기, 에이전트 상세의 연결 입구 지우기, 품질 묶음 | `connector.md`(연결 뒤 전문 에이전트에 붙이기, API), `agent-team.md`(전문 에이전트 만들기), `assistant-hub.md`, `web/docs/code-architecture.md`, `hermes/connectors/README.md` 와 플러그인 README, 대시보드 plugin README, `backend/docs/code-architecture.md`(`usecase`) |
 | PR3 | 「＋」 메뉴 | `app-shell.md`(입력창) |
 | PR4 | 카드 「⋯」 와 그만두기, 붙여넣기와 확대 | `mobile-default-chat.md`(카드), `user-browser.md`, `backend/docs/data-schema.md` |
 | PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, ADR-20261105 / event-watch 의 대체된 부분 |
@@ -506,3 +506,6 @@ PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따
 | DECISION34 | 비어 있는 기본 대화 | 시작 화면을 보이고 넓은 화면의 머리 줄은 남긴다 | 작성자 | 처음 들어온 사용자에게 인사와 추천 질문을 보인다. 머리 줄을 지우면 넓은 화면에서 「할 일」 단추가 없어져 다른 대화에서 기다리는 승인에 닿지 못한다 |
 | DECISION35 | 위 막대 자리를 채우는 방법 | 화면 틀이 자리를 열고 대화 화면이 portal 로 그린다 | 작성자 | 셈과 패널 열기는 대화 화면의 상태다. 틀로 상태를 올리면 대화 화면이 그릴 때마다 틀이 다시 그린다 |
 | DECISION36 | 「할 일」 단추의 자리 | 위 막대(휴대폰)와 대화 머리 줄(넓은 화면)의 오른쪽 끝 아이콘 단추. 옆 패널을 열고 볼 할 일이 있으면 점 | 사용자 2026-11-30 | spec DECISION53. PR1b2 가 구현한다 |
+| DECISION37 | 저절로 붙이기를 부르는 자리 | 등록과 「연결 다시 확인」, 단추 연결 돌아오기의 컨트롤러가 서비스가 커밋한 뒤 `SpecialistAgentCreator.createIfUnbound` 를 부른다. 서비스(`ConnectorConnectionService`, `ConnectorOAuthFlows`) 안에서 부르지 않는다 | 작성자 | 그 서비스를 직접 부르는 다른 흐름과 테스트가 에이전트를 만들지 않는다. `connection.application` 직하가 클래스 수 상한에 닿아 따로 클래스를 두지 않고 만들기를 갖는 `SpecialistAgentCreator` 에 둔다 |
+| DECISION38 | 에이전트 상세에서 온 연결(spec DECISION54) | 연결 화면과 목록은 `?agent=` 를 읽지 않고, 에이전트 상세의 「외부 서비스 연결하기」 와 `connector_list` 링크의 에이전트 번호를 지운다 | 사용자 2026-11-30 | 연결 뒤 붙는 곳이 저절로 붙이기 하나로 정해진다 |
+| DECISION39 | 연결 화면의 안내를 정하는 때 | 막 연결했는지와 상관없이 준비된 연결마다 정한다. 기본 비서가 아닌 바인딩이 없으면(바인딩이 없거나 기본 비서뿐) 전문 에이전트 만들기 제안을 보인다 | 작성자 | 배포 전 연결, 사용자가 뗀 연결, 만들기 실패를 닫은 연결이 막다른 화면이 되지 않는다(spec DECISION24) |

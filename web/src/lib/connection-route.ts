@@ -16,7 +16,7 @@ import {
 } from "@/lib/connection";
 import { readJsonBody } from "@/lib/json-body";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
-import { safeAuth, safeOAuth, safeRevoke } from "@/lib/connection-oauth";
+import { safeConnectionExtras, safeOAuth } from "@/lib/connection-oauth";
 
 /** Control Plane 의 오류 본문을 브라우저에 그대로 전달하지 않는다. 표에 없는 코드는 연결 실패로 바꾼다. */
 export function connectionResponse<T>(result: ControlPlaneResult<T>) {
@@ -312,8 +312,7 @@ function safeConnection(value: unknown) {
     undeclaredTools: undeclaredCount(item.undeclaredTools),
     listedTools: listedCount(item.listedTools),
     readOnlyTools: listedCount(item.readOnlyTools),
-    auth: safeAuth(item.auth),
-    oauthRevoke: safeRevoke(item.oauthRevoke),
+    ...safeConnectionExtras(item),
   };
 }
 
