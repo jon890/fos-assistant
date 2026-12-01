@@ -8,5 +8,6 @@
 | --- | --- | --- |
 | [관리자 영역](admin-area/README.md) | 일부 구현 | [스펙](admin-area/spec.md), [설계](admin-area/design.md) |
 | [에이전트 품질](agent-quality/README.md) | 일부 구현 | [스펙](agent-quality/spec.md), [설계](agent-quality/design.md) |
+| [Claude 구독으로 에이전트 돌리기](claude-subscription/README.md) | 스펙만 | [스펙](claude-subscription/spec.md) |
 | [개발 현황](dev-overview/README.md) | 구현됨 | [스펙](dev-overview/spec.md), [설계](dev-overview/design.md) |
 | [모델과 사용량](model-usage/README.md) | 구현됨 | [스펙](model-usage/spec.md), [설계](model-usage/design.md) |

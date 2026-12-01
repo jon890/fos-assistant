@@ -7,11 +7,11 @@
 
 | 영역 | 기능 수 |
 | --- | --- |
-| [대화](chat/README.md) | 11 |
+| [대화](chat/README.md) | 12 |
 | [에이전트와 실행](agent/README.md) | 8 |
-| [플러그인과 연결](connectors/README.md) | 10 |
+| [플러그인과 연결](connectors/README.md) | 11 |
 | [내 브라우저](browser/README.md) | 5 |
 | [기억](memory/README.md) | 1 |
 | [예약과 먼저 살펴보기, 브리핑](proactive/README.md) | 5 |
-| [관리와 품질, 사용량](admin/README.md) | 4 |
-| [실행 기반과 비밀값, 사용자](platform/README.md) | 5 |
+| [관리와 품질, 사용량](admin/README.md) | 5 |
+| [실행 기반과 비밀값, 사용자](platform/README.md) | 6 |
