@@ -68,7 +68,7 @@ const SCREEN = {
   ],
 };
 
-const TAB = { pollMs: 1, optionWaitMs: 30 };
+const TAB = { pollMs: 1, optionWaitMs: 30, apiWaitMs: 30 };
 
 /** 표준 오류에 남은 진단 줄. */
 const diagnostics = () =>
@@ -242,7 +242,7 @@ const LATE_DRAWN: ShopConfig = {
   buyButtonAfter: 2,
 };
 /** 화면을 다시 묻는 간격(250ms)으로 두 번 기다릴 수 있는 시간. */
-const SLOW_TAB = { pollMs: 1, optionWaitMs: 2000 };
+const SLOW_TAB = { pollMs: 1, optionWaitMs: 2000, apiWaitMs: 30 };
 
 test("구매 상자를 늦게 그려도 준비는 화면 드롭다운이 그려질 때까지 기다려 카드를 만들고 아무것도 누르지 않는다", async () => {
   const { isError, body } = await prepare(
@@ -289,7 +289,7 @@ test("기다려도 구매 상자를 그리지 않고 열 단추도 없으면 OPT
     {
       tool: "prepare_checkout",
       stage: "parse.options",
-      missing: ["screen_not_drawn", "no_option_button"],
+      missing: ["api_not_loaded", "screen_not_drawn", "no_option_button"],
     },
     {
       tool: "prepare_checkout",
@@ -309,7 +309,12 @@ test("기다려도 구매 상자를 그리지 않고 열 단추도 없으면 OPT
     {
       tool: "get_product_detail",
       stage: "parse.options",
-      missing: ["screen_not_drawn", "no_option_button"],
+      missing: ["api_not_loaded", "screen_not_drawn", "no_option_button"],
+    },
+    {
+      tool: "get_product_detail",
+      stage: "parse.benefits",
+      missing: ["benefits_not_loaded"],
     },
   ]);
 });

@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,7 +39,8 @@ public class ExecutionMemoryRefs {
 
 
     /**
-     * 실행마다 읽은 순서로 참조를 낸다. 같은 실행이 같은 항목을 여러 번 읽었으면 하나만 남기고, 실행 번호 오름차순이다.
+     * 실행마다 읽은 순서로 참조를 낸다. 같은 실행이 같은 항목을 여러 번 읽었으면 하나로 합치고 그 호출 id 를 모두 담는다. 실행 번호
+     * 오름차순이다.
      * 실행 번호가 비면 아무것도 읽지 않는다. 빈 {@code in} 절은 데이터베이스마다 다르게 동작한다.
      */
     @Transactional(readOnly = true)
@@ -48,19 +48,25 @@ public class ExecutionMemoryRefs {
         if (executionIds.isEmpty()) {
             return List.of();
         }
-        Map<Long, Set<Long>> readByExecution = new LinkedHashMap<>();
+        Map<Long, Map<Long, List<String>>> readByExecution = new LinkedHashMap<>();
         for (ExecutionContextSource source : contextSources.findByIdExecutionIdInAndSourceInAndBodyModeOrderByIdExecutionIdAscIdPositionAsc(
             executionIds, READ_SOURCES, INLINE)) {
             Long memoryId = memoryIdOf(source.sourceRef());
             if (memoryId != null) {
-                readByExecution.computeIfAbsent(source.executionId(), id -> new LinkedHashSet<>()).add(memoryId);
+                List<String> calls = readByExecution
+                    .computeIfAbsent(source.executionId(), id -> new LinkedHashMap<>())
+                    .computeIfAbsent(memoryId, id -> new ArrayList<>());
+                if (source.toolCallId() != null) {
+                    calls.add(source.toolCallId());
+                }
             }
         }
         Map<Long, Long> agentIds = executions.findAllById(readByExecution.keySet()).stream()
             .filter(execution -> execution.agentId() != null)
             .collect(Collectors.toMap(AgentExecution::id, AgentExecution::agentId));
         List<ExecutionMemoryRef> refs = new ArrayList<>();
-        readByExecution.forEach((executionId, memoryIds) -> memoryIds.forEach(memoryId -> refs.add(new ExecutionMemoryRef(executionId, agentIds.get(executionId), memoryId))));
+        readByExecution.forEach((executionId, reads) -> reads.forEach((memoryId, calls) -> refs.add(
+            new ExecutionMemoryRef(executionId, agentIds.get(executionId), memoryId, List.copyOf(calls)))));
         return refs;
     }
 
