@@ -109,7 +109,7 @@ public class ExecutionTreeService {
         Map<String, ConnectorToolName> toolNames = connectorToolNames.namesOf(byExecution.values().stream()
             .flatMap(List::stream)
             .filter(event -> event.eventType().isTool())
-            .map(ExecutionEvent::toolName)
+            .map(ExecutionTreeService::shownToolName)
             .toList());
         ExecutionNode rootNode = node(
             rootBranch, byExecution, usageStatuses(used, byExecution), sources, toolNames, user);
@@ -301,7 +301,7 @@ public class ExecutionTreeService {
                         : usageStatuses
                             .getOrDefault(execution.id(), Map.of())
                             .get(event.hermesSessionId()),
-                    event.eventType().isTool() ? toolNames.get(event.toolName()) : null,
+                    event.eventType().isTool() ? toolNames.get(shownToolName(event)) : null,
                     delegatedNames.get(event.sequence())))
                 .toList(),
             branch.children().stream()
@@ -411,5 +411,11 @@ public class ExecutionTreeService {
 
     /** 응답으로 옮기기 전의 트리다. 사건을 한 번에 읽으려고 구조를 먼저 정한다. */
     private record Branch(AgentExecution execution, boolean truncated, List<Branch> children) {
+    }
+
+
+    /** 작업 과정 줄이 이름으로 보일 도구다. 중계 도구가 실제로 부른 도구를 알면 그 이름이다. */
+    private static String shownToolName(ExecutionEvent event) {
+        return event.calledToolName() != null ? event.calledToolName() : event.toolName();
     }
 }
