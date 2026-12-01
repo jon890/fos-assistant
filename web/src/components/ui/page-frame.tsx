@@ -19,7 +19,7 @@ type Props = {
 };
 
 /**
- * 사이드바와 설정에서 여는 화면의 머리와 본문 폭이다(docs/features/app-shell/design.md 의 「같은 머리 틀」).
+ * 사이드바와 설정에서 여는 화면의 머리와 본문 폭이다(docs/features/chat/app-shell/design.md 의 「같은 머리 틀」).
  *
  * <p>화면이 폭과 `h1` 을 따로 갖지 않게 이 부품 하나가 맡는다. 폭을 고르는 prop 은 두지 않는다.
  * 머리는 줄바꿈하는 flex 라 폭이 모자라면 주 단추가 제목 아래로 내려가고 서로 겹치지 않는다.

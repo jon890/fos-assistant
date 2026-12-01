@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 로그인한 사용자 자신의 웹 푸시 기기를 다루는 경로다(ADR-20261120 / web-push). 요청 본문이 사용자를 정하지 못한다.
  *
- * <p>계약은 {@code docs/features/attention/design.md} 의 「Control Plane API」 가 갖는다.
+ * <p>계약은 {@code docs/features/proactive/attention/design.md} 의 「Control Plane API」 가 갖는다.
  */
 @RestController
 @RequestMapping("/api/v1/push")

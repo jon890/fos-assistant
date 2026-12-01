@@ -3,7 +3,7 @@ package com.bifos.assistant.mcp.application.port;
 import com.bifos.assistant.shared.auth.CurrentUser;
 
 /**
- * 에이전트가 사람 화면에서 멈춘 승인한 작업을 같은 승인으로 이어 가는 길이다(docs/features/browser-cowork/spec.md 의 REQ8, REQ9).
+ * 에이전트가 사람 화면에서 멈춘 승인한 작업을 같은 승인으로 이어 가는 길이다(docs/features/browser/browser-cowork/spec.md 의 REQ8, REQ9).
  * 구현은 커넥터가 갖고 mcp 는 커넥터를 import 하지 않는다.
  */
 public interface ApprovalResumes {

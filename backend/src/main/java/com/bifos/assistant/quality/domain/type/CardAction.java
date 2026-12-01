@@ -2,7 +2,7 @@ package com.bifos.assistant.quality.domain.type;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** 평가 문항의 한 차례가 띄운 승인 카드를 실행기가 어떻게 할지다(docs/features/agent-quality/spec.md 의 REQ16). */
+/** 평가 문항의 한 차례가 띄운 승인 카드를 실행기가 어떻게 할지다(docs/features/admin/agent-quality/spec.md 의 REQ16). */
 public enum CardAction {
     /** 화면의 승인 단추와 같은 길로 승인한다. */
     @JsonProperty("approve")

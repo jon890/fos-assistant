@@ -4,7 +4,7 @@
 - Date: 2026-11-19
 - **decision-type**: `architecture`
 - **areas**: `security, data`
-- **현재 규칙의 원본**: 설계 [`docs/features/generated-image/design.md`](../features/generated-image/design.md), 스펙 [`spec.md`](../features/generated-image/spec.md) 의 REQ1~REQ10(사용자 확인 2026-11-19), [`fos-ctx` README](../../hermes/plugins/fos-ctx/README.md) 의 「만든 그림을 올린다」
+- **현재 규칙의 원본**: 설계 [`docs/features/chat/generated-image/design.md`](../features/chat/generated-image/design.md), 스펙 [`spec.md`](../features/chat/generated-image/spec.md) 의 REQ1~REQ10(사용자 확인 2026-11-19), [`fos-ctx` README](../../hermes/plugins/fos-ctx/README.md) 의 「만든 그림을 올린다」
 - [ADR-027](ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md) 의 「답에 묶는 결과물」 에 그림을 더한다. 저장된 답 글을 고치지 않는 원칙은 그대로다
 
 ### 결정

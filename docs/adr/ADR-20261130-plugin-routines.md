@@ -4,7 +4,7 @@
 - Date: 2026-11-30
 - **decision-type**: `architecture`
 - **areas**: `connector`, `schedule`, `proactive`
-- **현재 규칙의 원본**: [월말 지출 리뷰 설계](../features/spending-review/design.md) 의 「인터페이스와 데이터」, [월말 지출 리뷰 스펙](../features/spending-review/spec.md) DECISION11, DECISION12, DECISION21
+- **현재 규칙의 원본**: [월말 지출 리뷰 설계](../features/proactive/spending-review/design.md) 의 「인터페이스와 데이터」, [월말 지출 리뷰 스펙](../features/proactive/spending-review/spec.md) DECISION11, DECISION12, DECISION21
 - **결정**:
   - 플러그인은 `assistant.json` 의 `scheduled_tasks` 로 정기 작업(제목, 지시, cron, 맡을 스킬)을 선언한다. 사용자의 연결이 처음 준비되면 Control Plane 이 그 사용자의 보통 예약 작업(`TURN`)을 하나 만든다. 연결을 끊으면 멈추고 다시 연결하면 다시 켠다. 사용자가 지운 작업은 다시 만들지 않는다.
   - 그 작업은 발화 때 이름이 아니라 그 연결의 바인딩으로 전문 에이전트를 찾아 선언한 스킬로 맡긴다.

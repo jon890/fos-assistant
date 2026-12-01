@@ -1,4 +1,4 @@
-/** 관리자 「품질」 화면이 주고받는 모양과 서버 라우트 호출이다. 칸의 뜻은 `docs/features/agent-quality/design.md` 의 「관리자 API」 가 갖는다. */
+/** 관리자 「품질」 화면이 주고받는 모양과 서버 라우트 호출이다. 칸의 뜻은 `docs/features/admin/agent-quality/design.md` 의 「관리자 API」 가 갖는다. */
 
 /** 확인 줄의 공개 식별자 형식이다. 서버 라우트가 경로에 넣기 전에 본다. */
 export const PUBLIC_ID =

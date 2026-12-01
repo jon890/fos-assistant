@@ -103,7 +103,7 @@ Control Plane 의 `agent_*` 도구는 이 값으로 부모 실행을 찾고, 서
 
 `memory_search`는 색인에서 빠진 항목도 현재 origin의 권한으로 제목과 일반 본문에서 관련도 순으로 찾는 읽기 도구다.
 필수 서명이 없으면 호출 전에 막는다. 호출된 서버의 지연·SQL 실패는 빈 결과로 처리하지 않는다.
-검색 규격과 본문을 읽는 순서는 [`docs/features/memory.md`](../../../docs/features/memory.md)의 「기억 검색의 구현 계약」이 갖는다.
+검색 규격과 본문을 읽는 순서는 [`docs/features/memory/memory/README.md`](../../../docs/features/memory/memory/README.md)의 「기억 검색의 구현 계약」이 갖는다.
 
 **v2026.9.24 는 MCP 도구를 `tool_call` 중계 도구 뒤에 둔다.** 기본 설정 `tools.tool_search` 가 켜져 있어서다.
 모델은 `tool_call` 로 `mcp__fos_assistant__<도구>` 를 부르고, Hermes 는 그때도 실제 도구 이름으로 `pre_tool_call` 을 부른다.
@@ -150,7 +150,7 @@ Hermes 는 부모의 마무리 잠금 안에서 자식마다 이 hook 을 잇달
 ### 플러그인 도구 호출을 묻는다
 
 profile 디렉터리에 이름 대응 파일 `.fos-connector-tools.json` 이 있으면 fos-ctx 는 그 profile 의 플러그인 MCP 도구 호출마다 Control Plane 에 묻고 답대로 한다.
-경로와 인증, 서명할 글, Control Plane 이 판정하는 단계는 [`docs/features/connector-policy.md`](../../../docs/features/connector-policy.md) 의 「도구 호출 판정」 이 소유한다.
+경로와 인증, 서명할 글, Control Plane 이 판정하는 단계는 [`docs/features/connectors/connector-policy/README.md`](../../../docs/features/connectors/connector-policy/README.md) 의 「도구 호출 판정」 이 소유한다.
 요청 칸은 Control Plane 의 `ConnectorPolicyRequest` 가, 응답 칸은 `ConnectionDtos.ConnectorPolicyResponse` 가, 판정 조건과 순서는 `ToolPolicyDecision` 이 갖는다.
 대응 파일이 없는 profile 에서는 아래 처리를 하지 않는다.
 
@@ -282,7 +282,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 | 제한 시간 | 한 호출의 모든 가리킴을 합쳐 `FETCH_BUDGET`(15초) |
 | 맥락이 없다 | `tool_call_id` 나 session 이 빈 호출(코드 실행 안의 호출)은 막는다 |
 
-막는 글은 「그림을 만들지 않았다」 로 시작하고 문제 줄마다 끝 줄이 붙는다. fos-ctx 가 모델에게 직접 쓰는 실패 글은 모두 「다음 방법: …」 이나 「사용자에게 바로 알린다.」 한 줄로 끝나고, 그 줄은 `next_step.py` 가 만든다(fos-assistant [도구 실패 뒤 다른 방법 스펙](../../../docs/features/tool-fallback/spec.md) 의 REQ3). Control Plane 이 보낸 판정 글은 이미 끝 줄이 있어 덧붙이지 않는다.
+막는 글은 「그림을 만들지 않았다」 로 시작하고 문제 줄마다 끝 줄이 붙는다. fos-ctx 가 모델에게 직접 쓰는 실패 글은 모두 「다음 방법: …」 이나 「사용자에게 바로 알린다.」 한 줄로 끝나고, 그 줄은 `next_step.py` 가 만든다(fos-assistant [도구 실패 뒤 다른 방법 스펙](../../../docs/features/agent/tool-fallback/spec.md) 의 REQ3). Control Plane 이 보낸 판정 글은 이미 끝 줄이 있어 덧붙이지 않는다.
 링크 사진을 받지 못한 네 까닭(열 수 없음, 사진 없음, 너무 큼, 열지 못함)의 끝 줄은 「결과의 다른 사진으로 바꿔 다시 부르고, 없으면 그리지 않고 알린다」 다(1.17.0 부터, fos-assistant 스펙 agent-found-image REQ6). 대화에 없는 주소의 끝 줄은 그 페이지를 `web_extract` 로 직접 읽고 본문의 사진 주소로 다시 부르게 한다.
 링크(`link:`)를 쓰지 못한 줄에는 끝 줄 앞에 「다음 장면이고 앞 그림은 쓸 수 있으면 이 링크를 빼고 앞 그림만 참고로 다시 부른다」 를 넣는다(스펙 generated-image DECISION52).
 
@@ -309,7 +309,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 `_fos_ctx` 는 도구 이름 `found_links` 로 서명한다. 검색 결과처럼 기준 주소가 없으면 `base` 는 null 이다. `typed` 는 적어 넣은 주소가 있을 때만 붙는다.
 
-1.18.0부터 `product_page_read`로 상품 페이지를 한 번 읽고 사진 후보만 결과에 담는다. 결과 hook은 사진의 출처(`product`, `og`, `body`), 주소, 크기 점수(`size`)를 페이지의 선택 칸 `images`에 보내고, 한 변이 200px 보다 작다고 알려진 본문 그림과 크기가 적히지 않았고 이름이나 `alt` 가 배지·아이콘·로고·스프라이트인 본문 그림은 빼며, 주소를 `links`에도 담는다. 이동 전 주소인 `requested`는 `typed`로도 보낸다. 원본 HTML은 도구 결과와 Control Plane에 전달하지 않는다. 모델에 가는 결과의 사진 주소는 외부 데이터로 감싼다. 이 도구는 자기 toolset `fos-product-page`에 등록하고 웹 검색을 허락한 profile에서만 켜진다([Hermes 계약](../../docs/hermes-contract.md)의 「plugin toolset 이름」). 후보 형식과 받기는 [비서가 찾은 사진 기술 설계](../../../docs/features/agent-found-image/design.md)의 「상품 페이지에서 대표 사진 고르기」에 있다.
+1.18.0부터 `product_page_read`로 상품 페이지를 한 번 읽고 사진 후보만 결과에 담는다. 결과 hook은 사진의 출처(`product`, `og`, `body`), 주소, 크기 점수(`size`)를 페이지의 선택 칸 `images`에 보내고, 한 변이 200px 보다 작다고 알려진 본문 그림과 크기가 적히지 않았고 이름이나 `alt` 가 배지·아이콘·로고·스프라이트인 본문 그림은 빼며, 주소를 `links`에도 담는다. 이동 전 주소인 `requested`는 `typed`로도 보낸다. 원본 HTML은 도구 결과와 Control Plane에 전달하지 않는다. 모델에 가는 결과의 사진 주소는 외부 데이터로 감싼다. 이 도구는 자기 toolset `fos-product-page`에 등록하고 웹 검색을 허락한 profile에서만 켜진다([Hermes 계약](../../docs/hermes-contract.md)의 「plugin toolset 이름」). 후보 형식과 받기는 [비서가 찾은 사진 기술 설계](../../../docs/features/chat/agent-found-image/design.md)의 「상품 페이지에서 대표 사진 고르기」에 있다.
 
 | 응답 | fos-ctx 가 하는 일 |
 | --- | --- |
@@ -320,7 +320,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 ### 승인 관문으로 가는 동작을 막는다
 
-Hermes 가 위험하다고 분류한 `terminal` 명령, Hermes 가 승인을 요구하는 경로(`~/.ssh/config`, 셸 시작 파일)의 `write_file` 과 `patch`, 모든 `computer_use` 호출을 맨 먼저 막는다(1.11.0 부터, fos-assistant [Hermes 업그레이드 스펙](../../../docs/features/hermes-upgrade/spec.md) 의 REQ5).
+Hermes 가 위험하다고 분류한 `terminal` 명령, Hermes 가 승인을 요구하는 경로(`~/.ssh/config`, 셸 시작 파일)의 `write_file` 과 `patch`, 모든 `computer_use` 호출을 맨 먼저 막는다(1.11.0 부터, fos-assistant [Hermes 업그레이드 스펙](../../../docs/features/platform/hermes-upgrade/spec.md) 의 REQ5).
 profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전이라 Control Plane 을 부르지 않는다.
 까닭과 Hermes 쪽 판정은 [`hermes-contract.md`](../../docs/hermes-contract.md) 의 「`execute_code` 의 승인 판정」 이 갖는다.
 
@@ -335,7 +335,7 @@ profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전�
 
 ### 도구 판정
 
-사건 실행 트리의 위험한 도구 호출을 막는다(fos-assistant [ADR-20261105 / event-watch](../../../docs/adr/ADR-20261105-event-watch.md)). Hermes 는 실행마다 toolset 을 줄이지 못해서 호출마다 묻는다. 이 절이 도구 판정 계약의 정본이다. 판정 순서는 [사건 감지 설계](../../../docs/features/proactive/design.md) 의 「사건 실행의 도구 판정」 이 갖는다.
+사건 실행 트리의 위험한 도구 호출을 막는다(fos-assistant [ADR-20261105 / event-watch](../../../docs/adr/ADR-20261105-event-watch.md)). Hermes 는 실행마다 toolset 을 줄이지 못해서 호출마다 묻는다. 이 절이 도구 판정 계약의 정본이다. 판정 순서는 [사건 감지 설계](../../../docs/features/proactive/proactive/design.md) 의 「사건 실행의 도구 판정」 이 갖는다.
 같은 질의로 Control Plane 은 사람이 없는 실행의 `image_generate` 도 막는다(fos-assistant [ADR-20261119 / image-gen-defaults](../../../docs/adr/ADR-20261119-image-gen-defaults.md)). 본문의 `hermes_tool` 로 판정하므로 이 plugin 은 바뀌지 않는다.
 
 **묻지 않는 도구.** 플러그인 도구(플러그인 정책이 판정), Control Plane MCP 도구(서명), 첨부 원본 도구, `skill_manage`(늘 막음), 그리고 안전 목록 `SAFE_TOOLS` 다. 안전 목록은 `web_search`, `web_extract`, `vision_analyze`, `skills_list`, `skill_view`, `todo_list`, `tool_search`, `tool_describe` 이고, `vision_analyze` 는 `image_url` 이 HTTP(S) 나 이미지 data URL 일 때만 든다. 그 밖은 내장 도구, 붙지 않은 MCP 서버의 도구, 다른 plugin 의 도구를 가리지 않고 묻는다.
@@ -368,7 +368,7 @@ key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 
 
 ### 도구 기록을 보낸다
 
-도구 호출 하나마다 걸린 시간과 실패한 도구의 오류를 Control Plane 의 실행 기록으로 보낸다(fos-assistant [실행 추적 설계](../../../docs/features/run-trace/design.md)). 이 절이 기록 경로 계약의 정본이다. 1.19.0 부터다.
+도구 호출 하나마다 걸린 시간과 실패한 도구의 오류를 Control Plane 의 실행 기록으로 보낸다(fos-assistant [실행 추적 설계](../../../docs/features/agent/run-trace/design.md)). 이 절이 기록 경로 계약의 정본이다. 1.19.0 부터다.
 
 **hook 은 기다리지 않는다.** `post_tool_call` 은 기록을 메모리 대기열(1,000개)에 넣고 바로 돌아간다. 데몬 스레드 하나가 0.5초 모아 보내고, 실패하면 다시 보내지 않고 버린다. Hermes 는 profile 여럿을 한 프로세스에서 돌리므로, hook 안에서 토큰과 `state.db` 경로를 기록에 담고 보내는 스레드가 토큰마다 묶는다.
 
@@ -416,7 +416,7 @@ Hermes 를 올릴 때 볼 지점은 `hermes/tests/hermes_contract.py` 의 `STDOU
 
 Hermes 의 MCP 도구 호출에 실행을 가리키는 값을 싣는 방법과 그 근거가 된 Hermes 동작을 갖는다.
 profile 플러그인이 붙이는 `_fos_ctx` 의 서명 계약과 하위 에이전트 session 등록 계약이 여기 있다.
-Control Plane 이 그 값으로 요청자를 정하는 순서는 [`docs/features/mcp.md`](../../../docs/features/mcp.md) 가 갖는다.
+Control Plane 이 그 값으로 요청자를 정하는 순서는 [`docs/features/platform/mcp/README.md`](../../../docs/features/platform/mcp/README.md) 가 갖는다.
 
 ### 하위 에이전트에 사진을 넘길 때
 
@@ -510,7 +510,7 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 | 기대 `sig` | `b28a128dbb642aba7a8b4c35dcb237e2feb5a452305ec275909c32a00ae1b25b` |
 | 같은 칸에 도구 이름만 `agent_status` 일 때 | `62109c6c99e7ed4638e4343f1e5b6b22a3f55dd974560916149986866c253236` |
 
-서버는 모든 도구에서 `_fos_ctx` 로 요청자를 정한다. 서명을 확인한 뒤 보는 순서는 [`docs/features/mcp.md`](../../../docs/features/mcp.md#mcp-호출의-요청자를-정할-때) 의 「MCP 호출의 요청자를 정할 때」 가 갖는다.
+서버는 모든 도구에서 `_fos_ctx` 로 요청자를 정한다. 서명을 확인한 뒤 보는 순서는 [`docs/features/platform/mcp/README.md`](../../../docs/features/platform/mcp/README.md#mcp-호출의-요청자를-정할-때) 의 「MCP 호출의 요청자를 정할 때」 가 갖는다.
 도구 인자 검사에 넘기기 전에 `_fos_ctx` 는 떼어 낸다. 도구 규격이 그 키를 모르기 때문이다.
 플러그인에 요구하는 동작이다. 서명할 수 없으면 `memory_read`, `artifact_write`, `follow_up_propose`, `memory_remember`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `order_limit_read`, `order_limit_change`, `agent_*` 를 모두 Hermes 쪽에서 막는다. 플러그인은 이 저장소의 `hermes/plugins/fos-ctx/` 가 갖고 `hermes/tests/test_fos_ctx.py` 가 그 동작을 검사한다. 다만 profile 에 실제로 설치되어 켜졌는지는 이 저장소가 확인하지 못한다. 그래서 서버도 서명이 없는 호출을 거절한다. 플러그인이 막지 못해도 서버에서 같은 조건으로 막힌다.
 
@@ -519,7 +519,7 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 같은 profile 의 MCP 연결 하나가 `_rpc_lock` 으로 호출을 직렬로 보낸다(`tools/mcp_tool.py`).
 한 run 의 도구 호출이 오래 걸리면 같은 profile 의 다른 run 이 기다린다.
 그래서 `agent_status` 는 저장된 값만 읽는다. `agent_delegate` 는 대화 turn 의 루트가 맡기면 `assistant.delegation.delegate-wait-max`(기본 2분)까지 결과를 기다리고, 그동안 같은 profile 의 다른 MCP 호출이 기다린다. 사용자가 이 위험을 받아들였다([ADR-20261121 / delegate-wait](../../../backend/docs/adr/ADR-20261121-delegate-wait.md)). 맡은 실행이 같은 profile 이면 기다리지 않는다.
-예외는 먼저 살펴보기 트리의 `agent_status` 다. `wait_seconds` 를 주면 `assistant.delegation.status-wait-max`(기본 20초)까지 기다리고, 그동안 같은 profile 의 다른 MCP 호출이 기다린다. 살펴보기 트리가 아닌 호출은 `wait_seconds` 를 받아도 기다리지 않는다([`docs/features/agent-skill.md`](../../../docs/features/agent-skill.md)).
+예외는 먼저 살펴보기 트리의 `agent_status` 다. `wait_seconds` 를 주면 `assistant.delegation.status-wait-max`(기본 20초)까지 기다리고, 그동안 같은 profile 의 다른 MCP 호출이 기다린다. 살펴보기 트리가 아닌 호출은 `wait_seconds` 를 받아도 기다리지 않는다([`docs/features/agent/agent-skill/README.md`](../../../docs/features/agent/agent-skill/README.md)).
 
 ##### 재시도와 `tool_call_id`
 
@@ -627,7 +627,7 @@ profile 플러그인이 `subagent_start` hook 에서 부른다. 모델 도구가
 2. 없으면 `(토큰의 profile, parent_root_session_id)` 로 도는 실행 하나가 origin 이다. 최상위 session 이 만든 자식이고, 압축 교체된 최상위 session 이 만든 자식도 루트가 같아 여기 온다
 3. 둘 다 없으면 거절한다
 
-새로 저장할 때 끝 소식으로 부모 대화를 깨울 자식인지 한 번 정한다. `reports_stop` 이 참이고, 2 로 풀렸고 `parent_subagent_id` 가 비었고, origin 이 대화 에이전트의 대화 turn(먼저 살펴보기 대화와 `@` 맡김 turn 이 아님)일 때만 깨운다. 판정의 근거는 [에이전트 팀 설계](../../../docs/features/agent-team/design.md) 의 「깨울 자식」 이다. 옛 플러그인의 등록은 깨우지 않는다.
+새로 저장할 때 끝 소식으로 부모 대화를 깨울 자식인지 한 번 정한다. `reports_stop` 이 참이고, 2 로 풀렸고 `parent_subagent_id` 가 비었고, origin 이 대화 에이전트의 대화 turn(먼저 살펴보기 대화와 `@` 맡김 turn 이 아님)일 때만 깨운다. 판정의 근거는 [에이전트 팀 설계](../../../docs/features/agent/agent-team/design.md) 의 「깨울 자식」 이다. 옛 플러그인의 등록은 깨우지 않는다.
 
 | 응답 | 뜻 |
 | --- | --- |
@@ -706,7 +706,7 @@ Hermes 를 올릴 때도 이 표를 다시 돌린다. `subagent_start` 가 사�
 
 일반 에이전트의 profile 에 플러그인을 붙이면 그 profile 에서 `fos-ctx` 가 두 가지 일을 함께 한다([ADR-083](../../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
 Control Plane MCP 호출에는 지금처럼 `_fos_ctx` 를 붙이고, 플러그인 MCP 도구 호출은 Control Plane 에 판정을 묻는다.
-이름 대응 파일의 `isolated` 가 `false` 인 profile 이 바인딩 profile 이다. 칸의 뜻은 [`docs/features/connector-policy.md`](../../../docs/features/connector-policy.md) 의 「이름 대응」 이 갖는다.
+이름 대응 파일의 `isolated` 가 `false` 인 profile 이 바인딩 profile 이다. 칸의 뜻은 [`docs/features/connectors/connector-policy/README.md`](../../../docs/features/connectors/connector-policy/README.md) 의 「이름 대응」 이 갖는다.
 
 | 도구 | 바인딩 profile 에서 하는 것 |
 | --- | --- |

@@ -4,7 +4,7 @@
 - Date: 2026-11-19
 - **decision-type**: `domain-policy`
 - **areas**: `security`
-- **현재 규칙의 원본**: 스펙 [`docs/features/model-usage/spec.md`](../features/model-usage/spec.md)(사용자 확인 2026-11-19), 빼는 값의 표는 [`docs/features/chat.md`](../features/chat.md) 의 「역할에 따라 응답에서 빼는 값」, 화면은 [`docs/features/model-usage.md`](../features/model-usage.md) 의 「모델을 고를 때」
+- **현재 규칙의 원본**: 스펙 [`docs/features/admin/model-usage/spec.md`](../features/admin/model-usage/spec.md)(사용자 확인 2026-11-19), 빼는 값의 표는 [`docs/features/chat/chat/README.md`](../features/chat/chat/README.md) 의 「역할에 따라 응답에서 빼는 값」, 화면은 [`docs/features/admin/model-usage/README.md`](../features/admin/model-usage/README.md) 의 「모델을 고를 때」
 - [ADR-063](ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 가운데 「단계 목록의 모델과 강도를 `MEMBER` 역할에게 뺀다」 를 대체한다. 나머지는 그대로다.
 - [ADR-20261101 / model-setting](ADR-20261101-model-setting.md) 가운데 「고르는 모양은 슬라이더」 를 대체한다. 단계의 이름과 차례, 그룹 설정 하나, 개별 모델 고르기를 없앤 것은 그대로다.
 

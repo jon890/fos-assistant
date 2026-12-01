@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 대화의 맡긴 일 카드 하나다. 저장하지 않고 실행 줄과 판정 줄에서 만든다(docs/features/mobile-default-chat/design.md 의 「맡긴 일 카드의
+ * 대화의 맡긴 일 카드 하나다. 저장하지 않고 실행 줄과 판정 줄에서 만든다(docs/features/chat/mobile-default-chat/design.md 의 「맡긴 일 카드의
  * 상태 모델」).
  *
  * @param taskId 카드의 기준 실행 번호. 맡긴 자식 실행이거나, 비서가 플러그인을 바로 불러 멈춘 turn 의 루트 실행이다

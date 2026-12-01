@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 「내 브라우저」 탭을 닫거나 여는 승인 카드를 띄운다(docs/features/agent-browser/design.md 의 「PR1 도구」). 승인 줄은 {@code connector} 가
+ * 「내 브라우저」 탭을 닫거나 여는 승인 카드를 띄운다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」). 승인 줄은 {@code connector} 가
  * 갖고 {@code mcp} 가 그보다 아래라 이 인터페이스를 두고 {@code connector} 가 구현한다.
  *
  * <p>돌려주는 표의 {@code status} 가 {@link #REQUESTED} 면 카드를 띄운 것이고, 아니면 카드 없이 끝난 까닭이다.

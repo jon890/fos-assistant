@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>호출한 실행의 대화와 사용자, 그 플러그인이 같은 승인 줄 가운데 결제 넘기기({@code PAYMENT})를 적은 {@code SUCCEEDED} 줄을 넘긴
  * 시각이 늦은 것부터 하나 고른다. 넘긴 시각과 금액, 상품 주소는 모델 인자가 아니라 이 줄에서만 온다. 규칙은
- * {@code docs/features/connector-policy.md} 의 「도구 호출 판정」 이 갖는다. 서비스 이름을 모른다.
+ * {@code docs/features/connectors/connector-policy/README.md} 의 「도구 호출 판정」 이 갖는다. 서비스 이름을 모른다.
  */
 @Slf4j
 @Component

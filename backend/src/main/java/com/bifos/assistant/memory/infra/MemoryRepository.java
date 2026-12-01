@@ -117,7 +117,7 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
 
 
     /**
-     * 합치기에서 새 항목이 옛 항목을 대신했다고 적는다. 판정과 쓰기를 한 문장에 두어 남의 줄을 잠그지 않고 경쟁도 없다(docs/features/memory/design.md
+     * 합치기에서 새 항목이 옛 항목을 대신했다고 적는다. 판정과 쓰기를 한 문장에 두어 남의 줄을 잠그지 않고 경쟁도 없다(docs/features/memory/memory/design.md
      * 의 설계 DECISION9). 요청자의 승인된 개인 {@code MEMORY} 항목이고 아직 대체되지 않았으며 새 항목 자신이 아닌 줄만 바뀐다. 제안을 받아들이는 경로가
      * 쓴다. 그 경로에는 에이전트의 collection 범위가 없다.
      *

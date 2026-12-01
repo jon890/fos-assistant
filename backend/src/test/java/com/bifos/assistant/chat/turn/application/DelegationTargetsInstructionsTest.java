@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 비서에서 뗀 서비스를 맡기도록 대화 지시문에 맡길 곳을 넣는지 본다(docs/features/agent-team/spec.md 의 REQ6, DECISION22).
+ * 비서에서 뗀 서비스를 맡기도록 대화 지시문에 맡길 곳을 넣는지 본다(docs/features/agent/agent-team/spec.md 의 REQ6, DECISION22).
  *
  * <p>모델이 실제로 맡기는지는 가짜 Hermes 로 보일 수 없다. 여기서는 그 판단의 근거인 지시문의 글을 고정한다.
  */

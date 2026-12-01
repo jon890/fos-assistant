@@ -26,7 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 승인한 탭 닫기와 열기가 실행 직전 판정을 지키고 결과 글에 탭 정보를 넣지 않는지 본다(docs/features/agent-browser/design.md). */
+/** 승인한 탭 닫기와 열기가 실행 직전 판정을 지키고 결과 글에 탭 정보를 넣지 않는지 본다(docs/features/browser/agent-browser/design.md). */
 class BrowserTabRunnerTest {
 
     private static final CurrentUser USER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);

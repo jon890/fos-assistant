@@ -11,7 +11,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 평가 한 번({@code kind} {@code EVAL})의 {@code quality_run.result_json} 이다(docs/features/agent-quality/design.md 의 「저장:
+ * 평가 한 번({@code kind} {@code EVAL})의 {@code quality_run.result_json} 이다(docs/features/admin/agent-quality/design.md 의 「저장:
  * {@code quality_run} 의 {@code EVAL}」). 질문과 답 본문은 담지 않는다.
  *
  * @param tier 실제로 쓴 모델 단계. 고르지 않았으면 평가 사용자에게 걸리는 기본 단계를 풀어 적는다
@@ -104,7 +104,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
     }
 
     /**
-     * 답변 품질 묶음의 규칙 숫자다. 기준은 docs/features/answer-quality/spec.md 의 DECISION10 이 갖는다.
+     * 답변 품질 묶음의 규칙 숫자다. 기준은 docs/features/chat/answer-quality/spec.md 의 DECISION10 이 갖는다.
      *
      * @param sourcePassed 출처가 붙은 출처 문항 수
      * @param sourceTotal 돈 출처 문항 수

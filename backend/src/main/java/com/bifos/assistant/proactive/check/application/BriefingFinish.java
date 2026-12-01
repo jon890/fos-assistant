@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 답을 남긴 아침 브리핑의 뒤를 정리한다(ADR-20261130 / morning-briefing). 규칙은 {@code docs/features/proactive.md} 의 「아침 브리핑」
+ * 답을 남긴 아침 브리핑의 뒤를 정리한다(ADR-20261130 / morning-briefing). 규칙은 {@code docs/features/proactive/proactive/README.md} 의 「아침 브리핑」
  * 이 갖는다.
  *
  * <p>처음 남긴 브리핑이면 끄는 길을 알리는 알림 줄을 하나 더 남기고, 조용한 시간 밖이면 정한 글의 {@code MORNING_BRIEFING} 알림을

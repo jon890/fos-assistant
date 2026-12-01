@@ -118,7 +118,7 @@ RETRY_VALUE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 
 # `assistant.json` 의 `schema: 2` 가 도구마다 선언하는 위험도와 승인 방식이다(ADR-049).
-# 표는 `docs/features/connector-policy.md` 의 「도구 정책」 과 같다.
+# 표는 `docs/features/connectors/connector-policy/README.md` 의 「도구 정책」 과 같다.
 # `PURCHASE` 는 결제 직전까지 가는 구매 도구다(ADR-20261113 / purchase-checkout). `FINANCIAL` 처럼 모델 목록에서 빼고 일반 실행을 받지 않는다.
 TOOL_RISKS = ("READ", "SENSITIVE", "WRITE", "DESTRUCTIVE", "FINANCIAL", "PURCHASE")
 

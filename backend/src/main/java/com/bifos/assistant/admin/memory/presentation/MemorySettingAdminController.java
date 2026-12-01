@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 관리자가 그룹의 기억 요약 구역 예산과 기억 전체 상한을 읽고 바꾸는 API 다({@code docs/features/memory/design.md} 의 「관리자 API(PR1)」). */
+/** 관리자가 그룹의 기억 요약 구역 예산과 기억 전체 상한을 읽고 바꾸는 API 다({@code docs/features/memory/memory/design.md} 의 「관리자 API(PR1)」). */
 @RestController
 @RequestMapping("/api/v1/admin/memory-settings")
 @RequiredArgsConstructor

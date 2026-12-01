@@ -30,7 +30,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /**
- * 묶음 평가를 시작하고 읽는다(docs/features/agent-quality/design.md 의 「평가 실행 API」). 관리자인지는 부르는 쪽이 먼저 확인한다.
+ * 묶음 평가를 시작하고 읽는다(docs/features/admin/agent-quality/design.md 의 「평가 실행 API」). 관리자인지는 부르는 쪽이 먼저 확인한다.
  *
  * <p>그룹에 도는 평가는 하나다. 도는 평가가 있으면 새로 만들지 않고 그 줄을 돌려준다.
  */

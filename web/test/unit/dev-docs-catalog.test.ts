@@ -23,16 +23,19 @@ test("목록은 제품, 기능, 결정, 코드 규칙 순서이고 있는 제품
   );
 });
 
-test("기능은 펜스 밖 첫 제목을 쓰고 폴더의 스펙과 설계만 펼치며 계획 파일은 넣지 않는다", async () => {
+test("기능은 영역마다 나눔이고 펜스 밖 첫 제목을 쓰며 폴더의 스펙과 설계만 펼치고 계획 파일은 넣지 않는다", async () => {
   const catalog = await buildCatalog(await makeDocsTree());
-  const entries = group(catalog.groups, "features").sections[0].entries;
+  const sections = group(catalog.groups, "features").sections;
+  assert.deepEqual(sections.map((s) => s.label), ["대화"]);
+  const entries = sections[0].entries;
+  assert.deepEqual(entries.map((e) => e.fileStem), ["other", "sample"]);
   assert.deepEqual(entries.map((e) => e.title), ["다른 기능", "견본 기능"]);
   assert.deepEqual(entries[1].children?.map((c) => c.path), [
-    "docs/features/sample/spec.md",
-    "docs/features/sample/design.md",
+    "docs/features/chat/sample/spec.md",
+    "docs/features/chat/sample/design.md",
   ]);
   assert.equal(entries[0].children, undefined);
-  assert.equal(catalog.paths.has("docs/features/sample/tasks/plan-a/phase-01.md"), false);
+  assert.equal(catalog.paths.has("docs/features/chat/sample/tasks/plan-a/phase-01.md"), false);
 });
 
 test("결정은 나눔마다 INDEX 를 첫 줄로 두고 표 순서, 상태 첫 문장, 보관, 한글 파일 이름, 칸의 Markdown 벗기기를 따른다", async () => {

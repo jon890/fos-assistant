@@ -18,7 +18,7 @@ import org.springframework.validation.annotation.Validated;
  * @param delegateWaitMax 대화 turn 의 {@code agent_delegate} 가 결과를 기다리는 한 답 안의 상한. 0 이면 기다리지 않는다
  * (ADR-20261121 / delegate-wait)
  * @param cardAfter 맡긴 일이 이 시간을 넘기면 대화의 답 아래에 맡긴 일 카드가 생긴다. 답 안 기다림 상한과 따로 정한다
- * (docs/features/mobile-default-chat/spec.md 의 DECISION24)
+ * (docs/features/chat/mobile-default-chat/spec.md 의 DECISION24)
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.delegation")

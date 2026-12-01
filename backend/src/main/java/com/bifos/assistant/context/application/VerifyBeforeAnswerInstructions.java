@@ -4,7 +4,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 대화 실행에 넣는 「확인을 마치고 답하기」 절이다. 요구와 결정은 {@code docs/features/answer-quality/spec.md} 의 DECISION31 이 갖는다.
+ * 대화 실행에 넣는 「확인을 마치고 답하기」 절이다. 요구와 결정은 {@code docs/features/chat/answer-quality/spec.md} 의 DECISION31 이 갖는다.
  *
  * <p>근거가 모자란 채로 「확인하지 못했다」 만 되풀이하지 않고, 도구로 확인할 수 있는 것은 확인한 뒤 답하게 한다. 「최신 정보와 출처」 절
  * 바로 뒤에 둔다. 먼저 살펴보기와 예약 작업에는 넣지 않는다(같은 스펙의 DECISION14).

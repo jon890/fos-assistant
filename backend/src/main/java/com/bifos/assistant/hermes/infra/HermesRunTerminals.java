@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>Hermes v0.23.2 의 실행 조회는 {@code error}, {@code pending_steer} 를 주지 않고 끝 사건에만 싣는다. 사건 스트림이 받은 끝 사건을
  * 실행 조회 쪽이 읽도록 이어 준다. 둘 다 {@code hermes/infra} 의 어댑터라 Hermes 의 사건 이름이 밖으로 나가지 않는다
- * (docs/features/hermes-upgrade/design.md 의 「결과 칸 채우기」). 프로세스가 다시 뜨면 비며, 그때는 「모른다」 가 맞는 답이다.
+ * (docs/features/platform/hermes-upgrade/design.md 의 「결과 칸 채우기」). 프로세스가 다시 뜨면 비며, 그때는 「모른다」 가 맞는 답이다.
  */
 @Component
 public class HermesRunTerminals {

@@ -11,7 +11,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 스킬 맡기기 경로의 요청과 응답이다(docs/features/assistant-hub/spec.md 의 REQ10). */
+/** 스킬 맡기기 경로의 요청과 응답이다(docs/features/chat/assistant-hub/spec.md 의 REQ10). */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SkillDelegationDtos {
 

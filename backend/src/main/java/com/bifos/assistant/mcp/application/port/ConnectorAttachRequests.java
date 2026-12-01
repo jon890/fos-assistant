@@ -8,7 +8,7 @@ import java.util.Map;
  * 「새 전문 에이전트를 만들어 붙이기」 승인 카드만 띄운다. 구현은 승인 줄을 가진 {@code connector} 가 갖고 mcp 는 connector 를 import
  * 하지 않는다.
  *
- * <p>계약은 {@code docs/features/assistant-hub/design.md} 의 「PR3」 이 갖는다.
+ * <p>계약은 {@code docs/features/chat/assistant-hub/design.md} 의 「PR3」 이 갖는다.
  */
 public interface ConnectorAttachRequests {
     /** 카드를 띄웠을 때의 {@code status} 값이다. */
