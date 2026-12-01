@@ -7,7 +7,7 @@ ADR-20261105 / event-watch). 코드 실행 안의 호출은 v0.21 에서 session
 도구가 생기거나 안전 목록 도구의 toolset 이 바뀌거나 코드 실행 안의 호출 모양이 바뀌면 다시 봐야 한다.
 
 Hermes 없이 도는 검사는 안전 목록이 계약의 표와 같은지만 본다.
-Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `scripts/checks/check-hermes-contract.sh` 가 이 값을 준다.
+Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.
 """
 
 import ast

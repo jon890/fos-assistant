@@ -2,7 +2,7 @@
 
 공개 저장소에는 환경 운영값과 비밀을 꺼내는 방법을 적지 않는다.
 
-검사: [공개 정보](../../scripts/checks/check-public-safe.sh), [리뷰](../../AGENTS.md)
+검사: [공개 정보](../../scripts/checks/check-public-safe.ts), [리뷰](../../AGENTS.md)
 
 ## 까닭
 
@@ -17,8 +17,8 @@
 
 ## 이 저장소의 사례
 
-[check-public-safe.sh](../../scripts/checks/check-public-safe.sh)에서 확인한다.
-check-public-safe.sh가 push 전 공개 정보 검사의 진입점이다.
+[check-public-safe.ts](../../scripts/checks/check-public-safe.ts)에서 확인한다.
+check-public-safe.ts가 push 전 공개 정보 검사의 진입점이다.
 
 ## 리뷰가 보는 것
 
