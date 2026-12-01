@@ -36,6 +36,8 @@ pnpm typecheck
 pnpm test:node
 # 로컬에서는 고친 화면과 관련된 spec 만 돌린다. 전체는 「검사:전체」 라벨과 정기 실행이 돌린다(루트 「로컬 검사와 PR」)
 pnpm test:browser <spec 이름 일부>
+# 서버를 부르지 않는 spec 만 웹 빌드와 Control Plane 없이 몇 초에 돌린다
+pnpm test:browser:pure
 ```
 
 **`pnpm build` 는 자리표시자 환경 변수가 있어야 통과한다.**
