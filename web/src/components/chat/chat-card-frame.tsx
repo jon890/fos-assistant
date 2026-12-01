@@ -1,0 +1,50 @@
+"use client";
+
+import { forwardRef, type ReactNode } from "react";
+import { cn } from "cn";
+
+/**
+ * 답 아래 카드가 함께 쓰는 틀이다. 머리(사이트나 서비스 이름과 상태 한 줄), 내용 자리, 단추 자리를 갖는다.
+ * 로그인 카드, 넘기기 카드, 브라우저 카드가 이 틀을 쓴다(docs/features/chat-service-connection/design.md 의 「PR5 카드 틀과 이름」).
+ */
+export const ChatCardFrame = forwardRef<
+  HTMLElement,
+  {
+    /** 머리의 굵은 줄이다 */
+    title: ReactNode;
+    /** 머리의 작은 줄이다. 사이트나 서비스 이름, 또는 상태 한 줄이다 */
+    status?: ReactNode;
+    /** 내용 자리다 */
+    children?: ReactNode;
+    /** 단추 자리다. 없으면 그리지 않는다 */
+    actions?: ReactNode;
+    label?: string;
+    testId?: string;
+    className?: string;
+  }
+>(function ChatCardFrame(
+  { title, status, children, actions, label, testId, className },
+  ref,
+) {
+  return (
+    <section
+      ref={ref}
+      aria-label={label}
+      data-testid={testId}
+      data-card-frame=""
+      className={cn(
+        "space-y-2 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground",
+        className,
+      )}
+    >
+      <div className="min-w-0">
+        <h3 className="truncate text-sm font-semibold">{title}</h3>
+        {status ? (
+          <p className="truncate text-xs text-muted-foreground">{status}</p>
+        ) : null}
+      </div>
+      {children}
+      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+    </section>
+  );
+});

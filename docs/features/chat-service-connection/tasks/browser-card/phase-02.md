@@ -29,7 +29,7 @@
 
 ### 1. `browser/application/BrowserRunTabs.java`
 
-`record(root, browserId, tabId, site)`, `find(root)`, `runEnded(root)`, `cardClosed(root)`. 실행이 끝났고 열린 사람 카드가 없으면 지운다. 열린 카드는 포트 `BrowserRunCards.waiting(root)`(connector 구현)로 본다.
+`record(root, browserId, tabId, site)`, `find(root)`, `runEnded(root)`, `cardClosed(root)`. 실행이 끝났고 열린 사람 카드가 없으면 지운다. 끝난 루트는 최근 1000개를 기억해, turn 이 닫힌 뒤 도는 맡긴 실행이 다시 적지 못하게 한다(닫히는 쪽). 열린 카드는 포트 `BrowserRunCards.waiting(root)`(connector 구현)로 본다.
 
 ### 2. 플러그인 탭의 루트
 
@@ -39,11 +39,15 @@
 
 `McpBrowserTabTools` 의 읽기, 사진, 열기, 닫기, 조작이 적는다. `TurnClosed` 에 실행 번호를 더하고, 새 chat 부품 `BrowserRunEnds` 가 닫기 리스너로 `runEnded` 를 부른다(`TurnCancellation` 은 파일 길이 상한 가까이라 한 줄만 고친다). connector 의 넘기기 닫기와 승인 결정·만료가 `cardClosed` 를 부른다.
 
-### 4. 그림 API
+### 4. 카드 응답의 루트 실행
+
+넘기기 응답(`HandoffView.originExecutionId`)은 모든 단계에서 그 실행 트리의 루트 번호를 준다. 승인 응답에 `rootExecutionId` 를 더한다. 웹이 답의 실행 번호와 맞춘다.
+
+### 5. 그림 API
 
 `GET /api/v1/chat/conversations/{c}/executions/{e}/browser-card` 는 `{tabId, site, live}`, `.../browser-frame` 은 JPEG(폭 480, 품질 60), `Cache-Control: no-store`. 주인 확인과 그 실행이 그 대화의 것인지 본다.
 
-### 5. 테스트
+### 6. 테스트
 
 `BrowserRunTabsTest`(새로), `BrowserFrameControllerTest`(새로).
 
@@ -68,5 +72,8 @@ cd backend && ./gradlew checkstyleMain checkstyleTest spotlessCheck
 | `backend/src/main/java/com/bifos/assistant/chat/turn/application/TurnCancellation.java` | 수정 (한 줄) |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/application/BrowserRunEnds.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/mcp/McpBrowserTabToolsTest.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/browser/application/BrowserGateway.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/connector/handoff/application/ConnectorHandoffs.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/connector/handoff/application/dto/HandoffView.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/browser/application/BrowserRunTabsTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/chat/turn/presentation/BrowserFrameControllerTest.java` | 신규 |

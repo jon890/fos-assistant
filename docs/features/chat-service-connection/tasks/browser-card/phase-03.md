@@ -6,7 +6,7 @@
 
 답 안에 브라우저 카드를 그리고, 머리 줄과 휴대폰 위 막대에 마지막 답의 상태 줄을 둔다. 「에이전트 화면 보기」 단추를 지운다.
 
-**범위 외**: 백엔드(phase 02).
+**범위 외**: 백엔드(phase 02). 웹 중계 route 는 이 phase 가 만든다.
 
 ## 컨텍스트
 
@@ -41,7 +41,11 @@
 
 `agent-browser.ts`, `agent-browser.tsx`, 그 테스트와 패널 종류 `agent-browser`.
 
-### 5. 테스트
+### 5. 웹 중계 route
+
+`web/src/app/api/chat/conversations/[conversationId]/executions/[executionId]/browser-card/route.ts` 와 `browser-frame/route.ts`. 그림은 그대로 넘기고 `Cache-Control: no-store` 를 둔다.
+
+### 6. 테스트
 
 `web/test/node/status-line.test.ts`, `web/test/browser/browser-card.spec.ts`.
 
@@ -60,5 +64,16 @@ cd web && pnpm test:browser test/browser/browser-card.spec.ts test/browser/conve
 | `web/src/components/chat/browser-card.tsx` | 신규 |
 | `web/src/lib/agent-browser.ts` | 삭제 |
 | `web/src/components/chat/agent-browser.tsx` | 삭제 |
+| `web/src/app/api/chat/conversations/[conversationId]/executions/[executionId]/browser-card/route.ts` | 신규 |
+| `web/src/app/api/chat/conversations/[conversationId]/executions/[executionId]/browser-frame/route.ts` | 신규 |
+| `web/src/components/chat/use-conversation-todo.tsx` | 수정 |
+| `web/src/components/chat/use-todo-panel-control.ts` | 수정 |
+| `web/src/components/chat/conversation-session-types.ts` | 수정 |
+| `web/src/components/chat/conversation-header.tsx` | 수정 |
+| `web/src/components/shell/mobile-top-bar.tsx` | 수정 |
+| `web/src/components/chat/message-list.tsx` | 수정 |
+| `web/src/lib/tool-kind.ts` | 수정 |
+| `web/test/unit/agent-browser.test.ts` | 삭제 |
+| `web/test/browser/agent-browser.spec.ts` | 삭제 |
 | `web/test/node/status-line.test.ts` | 신규 |
 | `web/test/browser/browser-card.spec.ts` | 신규 |

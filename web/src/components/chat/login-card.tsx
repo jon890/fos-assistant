@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { BrowserScreen } from "@/components/browser/browser-screen";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { ChatCardFrame } from "./chat-card-frame";
 import {
   handoffActions,
   type Handoff,
@@ -44,18 +45,26 @@ export function LoginCard({
     if (jumpFromNotice) card.current?.scrollIntoView({ block: "nearest" });
   }, [jumpFromNotice]);
 
+  const actions = screenOpen ? null : (
+    <>
+      <Button size="sm" onClick={() => onScreenChange(true)}>
+        화면 보기
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => onDone(handoff, stop)}>
+        {stop.label}
+      </Button>
+    </>
+  );
+
   return (
-    <section
+    <ChatCardFrame
       ref={card}
-      data-testid="login-card"
-      className="mt-2 space-y-2 rounded-lg border border-border bg-card p-3 text-card-foreground"
+      testId="login-card"
+      className="mt-2"
+      title="로그인이 필요해요"
+      status={handoff.connectorTitle}
+      actions={actions}
     >
-      <div>
-        <h3 className="text-sm font-semibold">로그인이 필요해요</h3>
-        <p className="text-xs text-muted-foreground">
-          {handoff.connectorTitle}
-        </p>
-      </div>
       {!screenOpen && error ? <Notice variant="error">{error}</Notice> : null}
       {screenOpen ? (
         <div
@@ -85,20 +94,7 @@ export function LoginCard({
             </Button>
           </div>
         </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => onScreenChange(true)}>
-            화면 보기
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onDone(handoff, stop)}
-          >
-            {stop.label}
-          </Button>
-        </div>
-      )}
-    </section>
+      ) : null}
+    </ChatCardFrame>
   );
 }

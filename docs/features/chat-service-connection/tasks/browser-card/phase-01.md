@@ -38,10 +38,12 @@
 - `conversation-header.tsx`: `room` 이면 이름표와 이름 대신 `status` 를 그린다.
 - `assistant-row.tsx`: `hideName` 이면 이름표와 이름을 그리지 않는다. `message-list.tsx` 가 `room && !turn.answeredBy` 로 넘긴다.
 - `delegation-lines.tsx`: 맡긴 쪽 이름을 숨길 때 「○○ 담당에게 맡김」.
+- 숨김 판정은 `assistant-row.tsx` 의 context `RoomAnswers`(대화 화면이 `room` 으로 둔다)와 답 줄의 `agent` prop 이 없는지(대화의 에이전트가 쓴 답)로 한다. `@` 멘션 답과 멘션 기다림 줄은 `agent` 가 있어 이름이 남는다. `message-bubble.tsx` 는 고치지 않는다.
+- 휴대폰 위 막대는 기본 대화에서 이미 앱 이름을 보인다. 상태 줄로 바꾸는 것은 phase 03 이다.
 
 ### 4. 테스트
 
-`web/test/browser/conversation-header.spec.ts`(새로): 기본 대화의 머리 줄과 기본 비서 답에 이름이 없고, 멘션 답과 보관함 대화에는 있다. 카드 틀은 `login-card.spec.ts` 가 그대로 통과한다.
+`web/test/browser/conversation-header.spec.ts`(새로): 기본 대화의 머리 줄과 기본 비서 답에 이름이 없고 맡김 줄이 「○○ 담당에게 맡김」 이며, 멘션 답과 보관함 대화에는 이름이 있다. 로그인 카드와 넘기기 카드가 같은 틀(`data-card-frame`)인지 본다.
 
 ## 검증
 
@@ -59,8 +61,13 @@ cd web && pnpm test:browser test/browser/conversation-header.spec.ts test/browse
 | `web/src/components/chat/handoff-list.tsx` | 수정 |
 | `web/src/components/chat/conversation-header.tsx` | 수정 |
 | `web/src/components/chat/assistant-row.tsx` | 수정 |
-| `web/src/components/chat/message-bubble.tsx` | 수정 |
-| `web/src/components/chat/message-list.tsx` | 수정 |
 | `web/src/components/chat/delegation-lines.tsx` | 수정 |
 | `web/src/components/chat/conversation-session-view.tsx` | 수정 |
 | `web/test/browser/conversation-header.spec.ts` | 신규 |
+| `web/src/components/chat/message-bubble.tsx` | 수정 (`room` 을 답 줄에 넘김) |
+| `web/src/components/chat/message-list.tsx` | 수정 (`room` 을 답 줄에 넘김) |
+| `web/src/components/chat/message-list-types.ts` | 수정 |
+| `web/test/browser/agent-team-delegation.spec.ts` | 수정 (기본 대화의 맡김 줄과 이름) |
+| `web/test/browser/agent-team-mention.spec.ts` | 수정 (기본 비서 답의 이름) |
+| `web/test/browser/agent-team-room.spec.ts` | 수정 (머리 줄의 이름표) |
+| `web/test/browser/login-card.spec.ts` | 수정 (카드 틀 표지) |

@@ -48,6 +48,7 @@ export function MessageList({
   liveDelegations = [],
   liveImages = [],
   liveExecutionId = null,
+  room = false,
   onReply,
   renderTasks,
   looseLogins,
@@ -202,6 +203,7 @@ export function MessageList({
                         userVersion={userVersion}
                         answerVersion={answerVersion}
                         onVersionChange={onVersionChange}
+                        room={room}
                         answerAgent={answerAgentOf(
                           turn,
                           pendingAssistant ? pendingLabel : null,
@@ -315,6 +317,7 @@ export function MessageList({
               {pendingActivity || waiting ? (
                 <AssistantRow
                   data-testid="pending-assistant"
+                  room={room}
                   agent={answerAgentOf({}, pendingLabel)}
                   className="animate-message-assistant"
                 >

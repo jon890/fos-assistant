@@ -44,6 +44,8 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   const card = row.getByTestId("login-card");
   await expect(card).toContainText("로그인이 필요해요");
   await expect(card).toContainText("네이버 쇼핑");
+  // 로그인 카드는 답 아래 카드의 공통 틀을 쓴다(chat-service-connection spec REQ11).
+  await expect(card).toHaveAttribute("data-card-frame", "");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(page.getByTestId("task-progress")).toHaveCount(0);
   await expect(page).not.toHaveURL(/handoff=/);

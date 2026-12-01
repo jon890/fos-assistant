@@ -137,6 +137,7 @@ export function ConversationSessionView({
             progress={todo.progress}
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
+            room={room}
           />
         )}
         {room ? (
@@ -152,6 +153,7 @@ export function ConversationSessionView({
             liveDelegations={liveDelegations}
             liveImages={liveImages}
             liveExecutionId={executionId}
+            room={room}
             outgoing={outgoing}
             loading={messagesLoading}
             sending={sending}

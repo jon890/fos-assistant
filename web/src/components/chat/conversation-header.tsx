@@ -17,6 +17,10 @@ type Props = {
   entry: ReactNode;
   /** 기본 대화는 휴대폰에서 머리 줄을 숨기고 위 막대가 같은 줄을 보인다(single-chat-ui spec REQ6) */
   hideOnMobile: boolean;
+  /** 기본 대화다. 이름표와 에이전트 이름 대신 상태 줄을 둔다(chat-service-connection spec REQ13) */
+  room?: boolean;
+  /** 상태 줄이다. 기본 대화에서만 그린다. 셀 것이 없으면 null 이다 */
+  status?: ReactNode;
 };
 
 /**
@@ -31,6 +35,8 @@ export function ConversationHeader({
   progress,
   entry,
   hideOnMobile,
+  room = false,
+  status = null,
 }: Props) {
   return (
     <div
@@ -46,9 +52,13 @@ export function ConversationHeader({
         )}
       >
         {/* 좁은 화면의 잠긴 대화는 글자를 숨기고 이름표만 보인다. 이름은 읽기 프로그램에 남긴다(spec 의 DECISION15) */}
-        <AgentBadge agent={answerAgent} size="sm" />
-        <div className="flex min-w-0 flex-col">
-          <div className="flex min-w-0 items-center gap-2">
+        {room ? null : <AgentBadge agent={answerAgent} size="sm" />}
+        <div
+          data-testid={room ? "conversation-status" : undefined}
+          className="flex min-h-8 min-w-0 flex-col justify-center"
+        >
+          {room ? status : null}
+          <div className={room ? "hidden" : "flex min-w-0 items-center gap-2"}>
             <span
               className={agentLocked ? "shrink-0 max-md:hidden" : "shrink-0"}
             >
