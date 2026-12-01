@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
 
-const SCRIPT = new URL("./pr-risk-labels.sh", import.meta.url).pathname;
+const SCRIPT = new URL("./pr-risk-labels.ts", import.meta.url).pathname;
 
 test("SQL과 Java 마이그레이션 및 COMMENT 리소스에는 마이그레이션 위험 라벨이 붙는다", () => {
   for (const path of [
@@ -17,7 +17,7 @@ test("SQL과 Java 마이그레이션 및 COMMENT 리소스에는 마이그레이
 
 // 바뀐 파일 경로를 표준 입력으로 주고 스크립트가 낸 라벨 목록을 돌려받는다.
 function labelsFor(...paths: string[]): string[] {
-  const out = execFileSync("bash", [SCRIPT], { input: paths.join("\n") + "\n", encoding: "utf8" });
+  const out = execFileSync(process.execPath, [SCRIPT], { input: paths.join("\n") + "\n", encoding: "utf8" });
   return out.split("\n").filter(Boolean);
 }
 

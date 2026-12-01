@@ -98,7 +98,7 @@ test("빌드와 의존성, test/repo, CI 판정 파일은 한쪽만 건드려도
     "hermes/connectors/gmail/package.json",
     "test/repo/doc-files.test.ts",
     "scripts/ci/ci-paths.mjs",
-    "scripts/dev/check-local.sh",
+    "scripts/dev/check-local.ts",
     ".github/workflows/ci.yml",
   ];
   for (const file of files) {
