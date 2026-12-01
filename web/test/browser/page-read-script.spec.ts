@@ -240,6 +240,7 @@ test("움직이는 영역의 글이 바뀌어도 문서와 검색창은 같고, 
 
 type Judged = Row & {
   free_click?: boolean;
+  radio?: boolean;
   toggle?: boolean;
   checked?: boolean;
   selected?: string;
@@ -285,7 +286,7 @@ test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 이�
   const by = (label: string) => rows.find((row) => row.label === label)!;
 
   expect(by("현재 이 프로젝트 작업 중")).toMatchObject({ toggle: true, checked: true });
-  expect(by("하나")).toMatchObject({ toggle: true, checked: false });
+  expect(by("하나")).toMatchObject({ toggle: true, radio: true, checked: false });
   expect(by("인맥에게 알리기")).toMatchObject({ kind: "button", toggle: true, checked: true });
   // 정할 수 없는 상태는 칸이 없다. 모르는 것이다
   expect(by("일부 선택")).toMatchObject({ toggle: true });
@@ -343,7 +344,7 @@ test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 �
 
 test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, change 사건을 낸다", async ({ page }) => {
   await page.setContent(
-    `<label for="y">시작 연도</label><select id="y"><option value="">연도</option><option value="a">2024</option><option value="b">2025</option></select>`,
+    `<label for="y">시작 연도</label><select id="y"><option value="">연도</option><option value="a">2024</option><option value="b">2025</option><option value="">해당 없음</option></select>`,
   );
   await page.evaluate(() => {
     (window as unknown as { events: string[] }).events = [];
@@ -356,7 +357,10 @@ test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, 
   expect(await choose("2023")).toMatchObject({ ok: false });
   expect(await choose("2025")).toMatchObject({ ok: true });
   expect(await page.inputValue("#y")).toBe("b");
-  expect(await page.evaluate(() => (window as unknown as { events: string[] }).events)).toEqual(["input", "change"]);
+  // 값이 같은 선택지(연도, 해당 없음)가 있어도 이름으로 찾은 그 선택지를 고른다
+  expect(await choose("해당 없음")).toMatchObject({ ok: true });
+  expect(await page.evaluate(() => (document.getElementById("y") as HTMLSelectElement).selectedIndex)).toBe(3);
+  expect(await page.evaluate(() => (window as unknown as { events: string[] }).events)).toEqual(["input", "change", "input", "change"]);
 });
 
 test("문단 나눔을 보내기로 다뤄 글을 비우는 편집기는 나눈 직후 알아채고 다음 조각을 넣지 않게 한다", async ({ page }) => {

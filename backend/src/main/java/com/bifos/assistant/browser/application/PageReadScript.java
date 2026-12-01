@@ -188,6 +188,9 @@ final class PageReadScript {
     private static void states(JsonNode row, String kind, Map<String, Object> element, int[] options) {
         if (row.path("toggle").asBoolean(false) && !"select".equals(kind)) {
             element.put("toggle", true);
+            if (row.path("radio").asBoolean(false)) {
+                element.put("radio", true);
+            }
             if (row.path("checked").isBoolean()) {
                 element.put("checked", row.path("checked").asBoolean());
             }

@@ -46,6 +46,11 @@ final class McpBrowserActPlan {
                 // 한 줄 칸에 Enter 를 보내면 양식을 제출할 수 있다(profile-browser-sync 설계 DECISION12)
                 return refuse("invalid_step", (i + 1) + "번째 단계의 글에 줄바꿈이 있다. 한 줄 입력 칸에는 줄바꿈을 넣지 않는다. 줄바꿈을 빼고 다시 부른다.");
             }
+            if (step.action() == PageStep.Action.CLICK && Boolean.TRUE.equals(element.get().get("radio"))
+                && Boolean.TRUE.equals(element.get().get("checked"))) {
+                // 이미 고른 라디오 단추는 다시 눌러도 꺼지지 않는다
+                return refuse("invalid_step", (i + 1) + "번째 단계는 이미 고른 라디오 단추다. 다시 눌러도 꺼지지 않는다. 바꾸려면 다른 선택지를 누른다.");
+            }
             if (step.action() == PageStep.Action.SELECT) {
                 Optional<Map<String, Object>> invalid = selectRefusal(element.get(), step.option(), i + 1);
                 if (invalid.isPresent()) {
@@ -71,8 +76,9 @@ final class McpBrowserActPlan {
                 stop = label;
             } else {
                 // 켜고 끄는 요소의 누르기는 카드에 「끄기」, 「켜기」 로 보인다(design DECISION14)
+                // 라디오 단추는 끄기·켜기가 아니라 고르기라 켜짐 상태를 넘기지 않는다
                 Boolean checked = step.action() == PageStep.Action.CLICK && Boolean.TRUE.equals(element.get("toggle"))
-                    && element.get("checked") instanceof Boolean value ? value : null;
+                    && !Boolean.TRUE.equals(element.get("radio")) && element.get("checked") instanceof Boolean value ? value : null;
                 rows.add(new BrowserActRequest.Step(step, label, checked));
             }
         }

@@ -157,6 +157,8 @@
     }
     if (toggleOf(el, kind)) {
       row.toggle = true;
+      // 라디오 단추는 다시 눌러도 꺼지지 않는다. 고르기로 다룬다
+      if ((kind === "input" && el.type === "radio") || roleOf(el) === "radio") row.radio = true;
       const checked = checkedOf(el);
       if (checked !== null) row.checked = checked;
     }
@@ -202,10 +204,11 @@
       // 이름이 같은 선택지가 하나일 때만 고른다. 격리된 실행 공간에서 값을 넣으므로 화면 틀이 감싼 값 추적이 바뀐 값을 알아챈다
       const matched = row.kind === "select" ? Array.from(el.options).filter((option) => clip(option.label || option.text) === command.option) : [];
       if (matched.length !== 1) return { ok: false, url: location.href };
-      el.value = matched[0].value;
+      // 값이 같은 다른 선택지가 있어도 이름으로 찾은 그 선택지를 고른다
+      el.selectedIndex = matched[0].index;
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
-      return { ok: el.value === matched[0].value, url: location.href };
+      return { ok: el.selectedIndex === matched[0].index && matched[0].selected, url: location.href };
     }
     if (command.op === "click") {
       el.click();

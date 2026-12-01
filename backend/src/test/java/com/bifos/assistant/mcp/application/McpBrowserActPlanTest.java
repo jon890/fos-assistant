@@ -24,7 +24,10 @@ class McpBrowserActPlanTest {
         Map.of("ref", "e7", "kind", "select", "label", "시작 연도", "options", List.of("연도", "2024", "2025", "2025")),
         Map.of("ref", "e8", "kind", "textarea", "label", "설명"),
         Map.of("ref", "e9", "kind", "editor", "label", "소개"),
-        Map.of("ref", "e10", "kind", "button", "label", "인맥에게 알리기", "toggle", true, "checked", true)), false, "S1");
+        Map.of("ref", "e10", "kind", "button", "label", "인맥에게 알리기", "toggle", true, "checked", true),
+        Map.of("ref", "e11", "kind", "input", "label", "공개", "input_type", "radio", "toggle", true, "radio", true, "checked", true),
+        Map.of("ref", "e12", "kind", "input", "label", "비공개", "input_type", "radio", "toggle", true, "radio", true, "checked", false)),
+        false, "S1");
 
 
     @Test
@@ -66,11 +69,13 @@ class McpBrowserActPlanTest {
 
 
     @Test
-    @DisplayName("켜고 끄는 요소의 누르기는 그 켜짐 상태를 카드 줄에 넘긴다")
+    @DisplayName("켜고 끄는 요소의 누르기는 그 켜짐 상태를 카드 줄에 넘기고, 라디오 단추는 넘기지 않으며 이미 고른 것은 거절한다")
     void passesCheckedOfToggle() {
-        BrowserActRequest request = McpBrowserActPlan.request(READ, "T1", List.of(PageStep.click("e10"), PageStep.click("e3")));
+        BrowserActRequest request = McpBrowserActPlan.request(READ, "T1", List.of(PageStep.click("e10"), PageStep.click("e3"), PageStep.click("e12")));
 
-        assertThat(request.steps()).extracting(BrowserActRequest.Step::checked).containsExactly(true, null);
+        assertThat(request.steps()).extracting(BrowserActRequest.Step::checked).containsExactly(true, null, null);
+        // 이미 고른 라디오 단추를 다시 누르는 단계는 끄기가 아니라 거절한다
+        assertThat(status(List.of(PageStep.click("e11")))).isEqualTo("invalid_step");
     }
 
 
