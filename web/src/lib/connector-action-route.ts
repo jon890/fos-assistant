@@ -26,6 +26,7 @@ import {
   safeLimitStatusOrNull,
 } from "@/lib/financial-limits-route";
 import { isPublicId } from "@/lib/conversation-id";
+import { safePreparedDisplay } from "@/lib/prepared-display-route";
 import { safeCheckout } from "@/lib/checkout-summary-route";
 
 /** 브라우저에 그대로 넘기는 오류 코드다. 그 밖의 코드는 `INTERNAL_ERROR` 로 바꾼다. */
@@ -170,6 +171,7 @@ function safeAction(value: unknown): ConnectorAction {
     limitChange:
       item.limitChange == null ? null : safeLimitChange(item.limitChange),
     checkout: item.checkout == null ? null : safeCheckout(item.checkout),
+    display: item.display == null ? null : safePreparedDisplay(item.display),
     requestedBy:
       item.requestedBy == null ? null : safeAgentLabel(item.requestedBy),
     // 확인 시각은 단추를 숨길지만 정한다. 모양이 틀려도 카드를 버리지 않고 확인하지 않은 것으로 본다.

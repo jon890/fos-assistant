@@ -7,7 +7,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 
 | 식별자 | 제목 | 상태 |
 | --- | --- | --- |
-| [ADR-002](ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) | 사용자마다 profile 을 나누되 AI 계정은 가족이 함께 쓴다 | Accepted. profile 을 사용자마다 하나 둔다는 부분은 ADR-007 이, 금액을 계산할 수 없다는 부분은 ADR-004 가 대체한다 |
+| [ADR-002](ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) | 사용자마다 profile 을 나누되 AI 계정은 가족이 함께 쓴다 | Accepted. profile 을 사용자마다 하나 둔다는 부분은 ADR-007 이, 금액을 계산할 수 없다는 부분은 ADR-004 가 대체한다. AI 계정 함께 쓰기에는 [ADR-20261201 / personal-subscription](../../../docs/adr/ADR-20261201-personal-subscription.md) 이 개인 구독 예외를 둔다(아직 구현하지 않았다) |
 | [ADR-003](ADR-003-memory-권한은-주입으로-강제한다.md) | Memory 권한은 주입으로 강제한다 | Accepted. 토큰의 사용자를 먼저 정한다는 부분은 ADR-032 가 대체한다 |
 | [ADR-004](ADR-004-구독제에서도-api-가격으로-환산해-보인다.md) | 구독제에서도 API 가격으로 환산해 보인다 | Accepted. 가격표를 배포할 때 복사해 읽기 전용으로 붙인다는 부분은 [ADR-20261201 / pricing-sync](ADR-20261201-pricing-sync.md) 가 대체한다 |
 | [ADR-007](ADR-007-에이전트가-모델과-도구를-함께-정한다.md) | 에이전트가 모델과 도구를 함께 정한다 | Accepted. 모델 부분은 ADR-030 이 대체한다. 「결과」 의 한 줄은 ADR-018 이 바꾼다 |
