@@ -207,6 +207,17 @@ test("맥락 문서가 없으면 실행기를 부르지 않고, 문서를 만드
   }
 });
 
+test("GitHub 을 쓰는 요청은 연결 확인 도구를 먼저 부르고 연결이 없으면 단추 연결을 안내한다", () => {
+  // 실측(2026-11-30): GitHub token 이 들어가지 않은 연결에서 비서가 career 도구를 하나도 부르지 않고 「GitHub 연결을 사용할 수 없다」 고만 답했다.
+  const connector = readFileSync(join(agentRoot, "career-connector", "SKILL.md"), "utf8");
+  const section = connector.split("## GitHub 연결 확인")[1]?.split("\n## ")[0] ?? "";
+  expect(section).toContain("먼저 `check_connection` 을 부른다.");
+  expect(section).toContain("도구를 부르지 않고 GitHub 연결을 쓸 수 없다고 답하지 않는다.");
+  expect(section).toContain("`github: not_configured`");
+  expect(section).toContain("「GitHub 으로 연결」 단추");
+  expect(section).toContain("「직접 입력」 에 GitHub token");
+});
+
 test("실행기가 실패하면 웹 검색이나 직접 만든 결과로 대신하지 않는다", () => {
   // 실측(2026-11-23): `collect` 가 죽은 뒤 `finalize` 를 부르고, 그것도 실패하자 웹 검색으로 공고를 찾았다.
   for (const name of agentSkillNames) {
