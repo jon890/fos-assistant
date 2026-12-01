@@ -36,7 +36,7 @@
 - 기능 아래 계획도 최상위 `tasks/` 와 같다. 구현 문서만 담고, 구현이 끝난 계획서는 그 구현 PR 에서 지운다(`AGENTS.md` 「tasks 는 구현 문서만 담는다」). 오래 남을 것은 지우기 전에 기능 파일이나 ADR 로 옮긴다.
 - 기능 폴더에는 계획이 사라진 뒤에도 `spec.md` 와 `design.md` 가 남는다. 그래서 지우는 대상은 `tasks/<계획>/` 폴더뿐이다.
 
-`test/repo/doc-files.test.ts` 가 이 자리를 지킨다. 계획 경로를 가정한 `scripts/pr/pr-size.mjs`(phase 후보)와 `scripts/pr/pr-risk-labels.sh`(위험 라벨)도 기능 아래 계획을 최상위 `tasks/` 와 같게 본다.
+`test/repo/doc-files.test.ts` 가 이 자리를 지킨다. 계획 경로를 가정한 `scripts/pr/pr-size.mjs`(phase 후보)와 `scripts/pr/pr-risk-labels.ts`(위험 라벨)도 기능 아래 계획을 최상위 `tasks/` 와 같게 본다.
 
 **2. 기능 파일과 스펙은 갖는 것이 다르다.** 같은 내용을 두 곳에 쓰지 않는다.
 
@@ -78,7 +78,7 @@ docs-consolidate 는 채택한 공통 규칙을 「기존 계약 또는 `docs/co
 | PR | 검증 |
 | --- | --- |
 | 기능 루프를 쓴 PR(확인받은 스펙이 있다) | 독립 verify. 대화를 모르는 하위 에이전트가 한다 |
-| 위험 라벨(`scripts/pr/pr-risk-labels.sh`)이 하나라도 붙은 PR | 독립 verify |
+| 위험 라벨(`scripts/pr/pr-risk-labels.ts`)이 하나라도 붙은 PR | 독립 verify |
 | 그 밖의 인수 조건이 있는 PR | 같은 세션 검증. 구현한 세션이 verify 절차(인수 조건 대조, 검사 재실행, diff 읽기)를 스스로 하고 PR 본문에 「같은 세션 검증」 이라고 적는다 |
 | 인수 조건이 없는 PR(저장소 규칙만 바꾸는 PR 등) | 사람이나 코디네이터가 머지 전에 diff 를 읽는다 |
 

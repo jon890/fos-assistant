@@ -15,7 +15,7 @@ import {
   summarizeExecution,
 } from "./review-execution-summary.mjs";
 
-test("리뷰 진단과 위험 라벨은 기본 브랜치의 scripts/pr/ 도구를 쓴다", () => {
+test("리뷰 진단과 위험 라벨은 기본 브랜치에서 가져온 scripts/pr/ 도구를 쓴다", () => {
   const workflow = readFileSync(
     ".github/workflows/claude-code-review.yml",
     "utf8",
@@ -52,17 +52,20 @@ test("리뷰 진단과 위험 라벨은 기본 브랜치의 scripts/pr/ 도구�
       },
     );
     assert.equal(summary.status, 0, summary.stderr);
+    copyFileSync(
+      "scripts/pr/pr-risk-labels.ts",
+      join(tools, "pr-risk-labels.ts"),
+    );
+    const output = join(directory, "output");
     const risk = spawnSync(
       "bash",
       [
         "-euc",
         `
-      git() {
-        if [ "$1" = fetch ]; then return 0; fi
-        if [ "$2" != "origin/main:scripts/pr/pr-risk-labels.sh" ]; then return 1; fi
-        printf 'echo fixture-label\\n'
+      gh() {
+        if [ "$1 $2" = "pr diff" ]; then printf '%s\\n' .github/workflows/ci.yml; fi
+        return 0
       }
-      gh() { return 0; }
       ${stepScript("경로로 위험 라벨 달기")}
     `,
       ],
@@ -71,13 +74,13 @@ test("리뷰 진단과 위험 라벨은 기본 브랜치의 scripts/pr/ 도구�
         encoding: "utf8",
         env: {
           ...process.env,
-          RUNNER_TEMP: directory,
-          GITHUB_OUTPUT: "/dev/null",
+          GITHUB_OUTPUT: output,
           GITHUB_STEP_SUMMARY: "/dev/null",
         },
       },
     );
     assert.equal(risk.status, 0, risk.stderr);
+    assert.equal(readFileSync(output, "utf8"), "labels=위험:배포설정\n");
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
