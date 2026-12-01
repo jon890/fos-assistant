@@ -15,20 +15,6 @@ Control Plane 은 플러그인이 무슨 서비스인지 모른 채 선언만 �
 사용자가 「아침 브리핑에도, 연결된 다른 커넥터들을 처리할지 말지, 인터페이스화를 더 해 주면 좋겠다」 고 했고, 「플러그인마다 아침 브리핑에 한 줄을 낼 수 있게 공통 장치를 만들고, 사용자는 플러그인마다 브리핑에 넣을지 켜고 끈다. 공통 장치로 따로 스펙」 을 골랐다([토스증권 조건주문 스펙](../tossinvest-conditional-order/spec.md) DECISION23).
 같은 날 사용자는 다른 스펙에서 「코드로 관리하는 부분을 최대한 적게, 모델 판단을 믿자」 는 원칙을 정했다. 이 스펙도 그 원칙을 따른다.
 
-## 지금 동작(2026-12-01 main)
-
-- 아침 브리핑은 PR #944 로 구현했다. 사용자마다 `task` 줄 하나(`kind = BRIEFING`)이고 기본 켜짐 07:00(Asia/Seoul)이다. 설정의 「아침 브리핑」 화면(`web/src/components/settings/briefing-settings.tsx`)과 `GET`·`PUT /api/v1/briefing` 은 켜짐과 시각만 다룬다. 결정은 [ADR-20261130 / morning-briefing](../../adr/ADR-20261130-morning-briefing.md), 지금 동작은 [먼저 살펴보기](../proactive.md) 의 「아침 브리핑」 이 갖는다.
-- 브리핑에 무엇을 넣을지는 모델이 모두 고른다([기본 대화 하나 스펙](../single-chat-ui/spec.md) DECISION14). `BriefingTargets` 는 준비된 연결이 붙은 요청자의 전문 에이전트 code 만 모델에 넘기고, 모델이 그 에이전트에게 읽기를 맡긴다. 어느 에이전트에 어느 서비스가 붙었는지는 입력에 없다(`ProactiveCheckRun.briefingInput`). 고를 것이 없으면 `[SILENT]` 이고 대화와 푸시를 남기지 않는다.
-- 플러그인이 브리핑에 꼭 넣을 줄을 내는 장치는 [월말 지출 리뷰 설계](../spending-review/design.md) 의 「브리핑 줄 선언」 과 「브리핑의 꼭 넣을 줄」, [ADR-20261130 / plugin-routines](../../adr/ADR-20261130-plugin-routines.md) 가 설계했지만 구현하지 않았다(그 설계의 F1b). 설계는 이렇다.
-  - 플러그인이 `assistant.json` 의 `briefing.tool` 로 승인 없는 읽기 도구 하나를 선언한다.
-  - 브리핑을 시작하기 전에 Control Plane 이 그 도구를 대시보드의 `call` 로 부른다. 결과는 `{"lines": [...]}` 이고 플러그인 하나에 3줄, 줄마다 200자까지 받는다.
-  - 받은 줄은 `<external-data>` 로 감싸 「고치지 말고 그대로 넣으라」 고 지시하고, 답에 그대로 없으면 Control Plane 이 답 끝에 덧붙이며, 답이 `[SILENT]` 면 그 줄을 답으로 쓴다.
-  - 브리핑 줄은 플러그인이 사용자의 데이터로 만든 글만 담고 바깥 사람이 쓴 글(메일 제목, 본문)을 옮기지 않는다.
-- 플러그인마다 브리핑에 넣을지 정하는 설정은 없다. 비슷한 선례는 에이전트 상세의 「새 항목 살펴보기」(사건 감지) 스위치로, 에이전트에 붙은 연결마다 켜고 끈다(기본 꺼짐).
-- 토스증권 플러그인은 보유 종목을 `get_holdings` 로 읽는다. 토스 API 의 보유 종목 개요(`HoldingsOverview`)는 연결한 계좌 하나(연결의 「계좌」 칸, 헤더 `X-Tossinvest-Account`)의 총 매입금액, 평가금액, 손익, 전일 대비 손익(`dailyProfitLoss`, 금액과 비율)을 주고, 합계 금액은 원화(`krw`, 늘 있음)와 달러(`usd`, 없을 수 있음)를 함께 준다. 종목마다(`HoldingsItem`) 이름, 통화(`KRW`·`USD`), 평가금액, 손익, 전일 대비 손익이 그 종목의 통화로 있다. 개요에는 기준 날짜 칸이 없다(`hermes/connectors/tossinvest/src/api-contract-generated.ts`, `account-tools.ts`).
-- 토스증권 플러그인은 조건주문을 목록과 상세로 읽는다(`list_conditional_orders`, `get_conditional_order`, 승인 `none`). 조건주문 상세에는 발동 시각 칸이 없고, 발동으로 나간 주문 번호(`triggeredOrderId`)를 주문 상세(`get_order`)로 읽으면 주문 시각(`orderedAt`)과 체결 시각(`execution.filledAt`)이 나온다(같은 파일, `conditional-body.ts`).
-- 브리핑 트리에서 웹 검색과 웹 페이지 읽기(`web_search`, `web_extract`)는 fos-ctx 의 안전 목록이라 막히지 않는다([`fos-ctx` README](../../../hermes/plugins/fos-ctx/README.md) 의 「도구 판정」). 다만 그 도구가 있으려면 실행하는 profile 에 `web` toolset 이 켜져 있어야 하고, 운영의 기본 비서와 토스증권 전문 에이전트에 켜져 있는지는 이 저장소에서 확인하지 못한다. 바깥 글을 읽은 날은 기본 대화의 기억이 제안 카드로 남는다([기억](../memory.md) 의 「바로 저장 판정」 조건 4).
-
 ## 범위
 
 PR 나눔은 사용자가 정했다(DECISION22).
@@ -38,7 +24,7 @@ PR 나눔은 사용자가 정했다(DECISION22).
 | PR1 | fos-assistant | 공통 장치. 대시보드의 `briefing` 선언 검사와 `call` 허용, 브리핑 시작 전 줄 받기, 브리핑 입력의 줄 구역, 플러그인별 켜고 끄기의 저장과 API, 설정 「아침 브리핑」 화면의 플러그인 목록, `hermes/connectors/README.md` 의 선언과 계약, [먼저 살펴보기](../proactive.md) 의 「아침 브리핑」 | 없음 | REQ1-REQ7 |
 | PR2 | fos-assistant | 토스증권 플러그인의 브리핑 줄 도구(자산 변동과 조건주문 발동)와 `briefing` 선언, 보유 종목 뉴스를 찾아 요약하라는 브리핑 지시 | PR1 이 머지됐다 | REQ8, REQ9 |
 
-PR1 은 [월말 지출 리뷰 설계](../spending-review/design.md) 의 F1b 를 대신한다. 가계부의 줄 도구(그 스펙의 AB7)는 fos-accountbook 저장소의 일이라 그 스펙에 그대로 남는다.
+PR1 은 [월말 지출 리뷰 설계](../spending-review/design.md) 의 F1b 를 대신한다. DECISION17, DECISION18, DECISION19, DECISION21 은 [월말 지출 리뷰](../spending-review/spec.md) 의 80% 줄(DECISION21, REQ5)과 [기본 대화 하나 스펙](../single-chat-ui/spec.md) DECISION14 도 바꾼다. 가계부를 켜 둔 동안만 80% 줄이 들어가고 모델이 말을 다듬을 수 있으며, 끈 플러그인은 브리핑이 보지 않는다. 지금 동작과 고칠 문서는 [기술 설계](design.md) 가 갖는다. 가계부의 줄 도구(그 스펙의 AB7)는 fos-accountbook 저장소의 일이라 그 스펙에 그대로 남는다.
 
 범위 밖:
 
@@ -99,18 +85,7 @@ PR1 은 [월말 지출 리뷰 설계](../spending-review/design.md) 의 F1b 를 
 
 ## 도메인 규칙 변경
 
-도메인 규칙 변경 없음: `docs/domain/` 이 없고, 바뀌는 규칙(브리핑에 무엇을 넣을지 모델이 고른다는 것, 꼭 넣을 줄의 강제)은 아래 「다른 스펙의 결정 변경」 의 문서가 갖는다.
-
-## 다른 스펙의 결정 변경
-
-결정에 따라 바뀌는 것이다. 계획과 결정 문서(다른 스펙과 설계, ADR)는 이 기능의 기술 설계 PR 이 고쳤고, 지금 동작 문서는 구현 PR 이 고친다.
-
-| 문서 | 바꿀 내용 | 근거 |
-| --- | --- | --- |
-| [월말 지출 리뷰 스펙](../spending-review/spec.md) 의 DECISION21, REQ5 | 80% 줄은 사용자가 「아침 브리핑」 화면에서 가계부를 켜 둔 동안만 들어간다. 줄을 글자 그대로 넣지 않고 모델이 말을 다듬을 수 있다. 80% 줄은 참고 줄로 표시하지 않으므로 다른 고를 것이 없어도 줄 하나로 답과 푸시가 생기는 것은 그대로다 | 사용자 2026-12-01(DECISION18, DECISION19), 작성자(DECISION21) |
-| [월말 지출 리뷰 설계](../spending-review/design.md) 의 「브리핑 줄 선언」 의 줄 수·줄 길이 규칙, 「브리핑의 꼭 넣을 줄」 의 덧붙이기, 「요구사항 연결」 의 REQ5, 「실패와 일관성」 의 덧붙이기 줄, 「검증 전략」 의 REQ5, 「PR 나눔」 의 F1b, AB7 의 「플러그인당 3줄과 줄당 200자」, 결정 DECISION5 와 DECISION7 | 줄 수와 길이 검사, 답 끝 덧붙이기를 없애고 플러그인당 2,000자 상한 하나를 둔다. 결과에 참고 줄 표시를 더한다. F1b 는 이 기능의 PR1 이 대신한다 | 사용자 2026-12-01(DECISION19), 작성자(DECISION21), 사용자 2026-12-01(DECISION22) |
-| [ADR-20261130 / plugin-routines](../../adr/ADR-20261130-plugin-routines.md) 의 결정 가운데 줄을 답에 꼭 넣고 빠뜨리면 덧붙인다는 줄, 「감당할 것」 의 줄 수·길이 제한과 덧붙이기, 「확인 방법」 의 덧붙이기 | 답이 `[SILENT]` 일 때만 참고 줄이 아닌 줄을 답으로 쓰고, 덧붙이기는 없앤다. 사용자가 끈 플러그인은 부르지 않는다 | 사용자 2026-12-01(DECISION17, DECISION19), 작성자(DECISION21) |
-| [ADR-20261130 / morning-briefing](../../adr/ADR-20261130-morning-briefing.md) 의 결정 가운데 무엇을 넣을지 모델이 고른다는 줄, 머리의 「꼭 넣을 줄 예외」(참고 줄은 답과 푸시를 만들지 않는다), [기본 대화 하나 스펙](../single-chat-ui/spec.md) 의 DECISION14 | 사용자가 끈 플러그인은 브리핑이 보지 않는다. 켜 둔 서비스 안에서는 지금처럼 모델이 고른다 | 사용자 2026-12-01(DECISION17) |
+도메인 규칙 변경 없음: `docs/domain/` 이 없고, 바뀌는 규칙(브리핑에 무엇을 넣을지 모델이 고른다는 것, 꼭 넣을 줄의 강제)은 [기술 설계](design.md) 의 「다른 문서의 결정 변경」 이 고친 문서가 갖는다.
 
 ## 결정 기록 연결
 
