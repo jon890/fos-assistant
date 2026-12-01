@@ -235,7 +235,32 @@ test("옵션은 상품 요청 응답의 조합에서 가격과 재고까지 읽�
       ],
     },
   ]);
-  expect(shop!.count(PRODUCT_SCREEN_OPTIONS)).toBe(0);
+  // 추가 옵션을 보려고 화면 드롭다운을 한 번 읽기만 한다. 그려진 추가 옵션이 없으면 `supplements` 도 없다.
+  expect(shop!.count(PRODUCT_SCREEN_OPTIONS)).toBe(1);
+  expect(body.supplements).toBeUndefined();
+  expect(clicks()).toHaveLength(0);
+});
+
+test("필수 옵션을 상품 요청 응답에서 읽어도 화면 드롭다운의 추가 옵션은 누르지 않고 함께 낸다", async () => {
+  const { body } = await detail({
+    product: OPTION_PRODUCT,
+    productApi: PRODUCT_API,
+    screenOptions: {
+      required: SCREEN.required,
+      supplements: [{ name: "함께 사요", values: ["합성 받침 (+2,000원)"] }],
+    },
+  });
+  expect(body.options[0].values[1]).toEqual({
+    label: "합성 대",
+    extra_krw: 4000,
+    sold_out: true,
+  });
+  expect(body.supplements).toEqual([
+    {
+      name: "함께 사요",
+      values: [{ label: "합성 받침", extra_krw: 2000, sold_out: null }],
+    },
+  ]);
   expect(clicks()).toHaveLength(0);
 });
 

@@ -7,7 +7,11 @@ import {
 } from "./expressions.ts";
 import { ToolError } from "./errors.ts";
 import { MissingFields, parseStoreProduct } from "./parse-product.ts";
-import { parseScreenOptions, withScreenOptions } from "./screen-options.ts";
+import {
+  parseScreenOptions,
+  parseScreenSupplements,
+  withScreenOptions,
+} from "./screen-options.ts";
 import {
   benefitsApi,
   parseBenefits,
@@ -131,8 +135,16 @@ async function readOptions(
     const body = await page.response(productApi(no), page.apiWaitMs);
     const merged = withApiOptions(value, parseJson(body));
     const parsed = parseStoreProduct(merged, url);
-    if (parsed !== null && !parsed.options_unknown)
-      return { value: merged, product: parsed };
+    if (parsed !== null && !parsed.options_unknown) {
+      // 추가 옵션은 응답 칸 꼴을 재지 않아 화면 드롭다운에서 누르지 않고 한 번 읽는다(PR #1026 리뷰).
+      const supplements = parseScreenSupplements(
+        parseJson(await page.evaluate(PRODUCT_SCREEN_OPTIONS)),
+      );
+      return {
+        value: merged,
+        product: supplements.length ? { ...parsed, supplements } : parsed,
+      };
+    }
   }
   reasons.push("api_not_loaded");
   const drawnBy = Date.now() + Math.min(page.optionWaitMs, page.remaining());
