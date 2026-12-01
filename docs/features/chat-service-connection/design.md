@@ -256,8 +256,8 @@ PR2 의 연결 칸 카드는 카탈로그의 `oauth.ready` 로 단추를 고르�
 
 - 요청한 뒤 승인 전에는 그 탭의 읽기와 사진, 그 등록 도메인의 탭 열기를 `caution_pending` 으로 거절한다(스펙 DECISION70). 판정은 메모리가 아니라 DB 의 `PENDING` 인 `browser_caution` 줄로 한다. 포트 `BrowserCautionRequests.blocking(user, rootExecution, url)` 를 `connector` 가 구현하고, 그 사용자의 열린 주의 줄(몇 개뿐)의 인자를 풀어 맞춘다. Control Plane 이 다시 떠도 막기가 남는다
 - 사람이 거절한 주의 줄은 그 루트 실행 트리 안에서 같은 등록 도메인의 열기, 읽기, 사진을 `caution_rejected` 로 계속 거절한다. 같은 포트가 그 트리의 `REJECTED` 줄도 본다. 거절한 읽기를 카드 없이 바로 하는 길을 막는다. 다음 사람 메시지의 새 실행에서는 다시 물을 수 있다. 만료는 거절과 같다
-- 승인하면 실행기가 열기면 탭을 열고, 읽기면 아무것도 하지 않는다. 그다음 `{browserId, tabId, 등록 도메인, 주의 글, 승인할 때의 탐색 기록 번호}` 를 `BrowserCautionGrants` 에 둔다
-- 승인이 남는지는 그 탭의 다음 도구 호출 때 CDP `Page.getNavigationHistory` 로 본다. 승인한 기록 번호부터 지금까지의 모든 항목이 같은 등록 도메인이면 남고, 하나라도 다르면 지운다. 다른 사이트로 갔다가 돌아온 것도 이렇게 알아챈다. 브라우저가 꺼지거나 Control Plane 이 다시 뜨면 메모리와 함께 사라지고 다시 묻는다(설계 DECISION5)
+- 승인하면 실행기가 열기면 탭을 열고, 읽기면 아무것도 하지 않는다. 그다음 `{browserId, tabId, 등록 도메인, 주의 글}` 을 `BrowserCautionGrants` 에 둔다
+- 승인을 두는 동안 `BrowserCautionGrants` 는 그 탭에 CDP 연결 하나를 붙여 최상위 프레임의 이동 사건(`Page.frameNavigated`, `Page.navigatedWithinDocument`)을 받는다. 이동한 주소의 등록 도메인이 다르면 그 자리에서 승인을 지운다. 돌아와도 승인은 없다. 탐색 기록을 나중에 읽지 않으므로 사이트가 기록을 바꿔도 중간 방문을 놓치지 않는다. 그 연결이 끊기거나(탭 닫힘, 브라우저 꺼짐, Control Plane 다시 뜸) 이동을 확인할 수 없으면 승인을 지우고 다시 묻는다(설계 DECISION5)
 - 비서가 카드 없이 바로 읽는 것은 막지 않는다(스펙 DECISION70)
 - 사람이 없는 실행이 남긴 카드는 지금 승인 줄처럼 할 일로 남는다. 나중에 승인하면 탭만 열고 승인을 기억하며 그 실행을 잇지 않는다(스펙 DECISION75). 원티드·LinkedIn 설계의 「승인한 카드로 이어 가기」 는 도구 집합 `BROWSER_APPROVAL_TOOLS` 에 이 동작을 더해 사람이 연 대화의 카드만 잇고, 사람이 없는 트리는 그 판정의 트리 조건으로 빠진다
 
@@ -421,7 +421,7 @@ PR 차례는 스펙 「범위」 그대로다. PR1, PR4 는 다른 PR 을 기다
 ## 실패와 일관성
 
 - **메모리 상태가 사라질 때.** `BrowserRunTabs` 와 `BrowserCautionGrants`(승인 기억)는 Control Plane 이 다시 뜨면 사라진다. 카드는 그림 없이 「끝났어요」 나 기다림 상태로만 보이고, 주의 승인은 다시 묻는다. 둘 다 더 닫히는 쪽이다. 승인 전 막기와 거절 뒤 막기는 DB 줄로 판정하므로 사라지지 않는다
-- **탐색 기록의 한계.** 주의 승인 유지는 탐색 기록 항목의 주소로 본다. 사이트가 `location.replace` 로 항목을 바꾸면 다른 사이트를 다녀온 것을 놓칠 수 있다. 측정해 보지 않았고, 놓쳐도 주의 승인을 받은 사이트로 돌아온 경우라 읽기 범위는 같다
+- **이동 관측 연결.** 주의 승인 하나에 CDP 연결 하나다. 승인은 탭마다 하나이고 사람이 카드로 준 것이라 몇 개뿐이다. 연결을 붙이지 못하면 승인을 기억하지 않아 다음 읽기에서 다시 묻는다
 - **주의 대기와 승인 사이의 경합.** 주의 카드를 요청한 뒤 비서가 같은 탭을 읽으면 `caution_pending` 이다. 판정은 메모리 표 하나의 잠금 안에서 한다
 - **쿠키 지우기 표시.** 「켜질 때 지울 쿠키」 는 켠 뒤 중계를 열기 전에 지운다. 지우기가 실패하면 표시를 남기고 그 브라우저의 중계와 에이전트 도구를 열지 않은 채 브라우저를 끈다. 지우지 못한 로그인을 비서가 쓰게 두지 않는다
 - **연결 동작 줄의 `then` 표시.** 같은 줄을 두 실행이 거듭 고쳐도 참으로만 바뀐다. 갱신은 그 줄의 행 잠금 아래에서 한다
@@ -439,7 +439,7 @@ PR 차례는 스펙 「범위」 그대로다. PR1, PR4 는 다른 PR 을 기다
 | REQ4 | `SavedLoginControllerTest`, `web/test/browser/connections.spec.ts` | 한 목록, 세 필터가 나누는 줄(저장한 로그인과 「다시 연결 필요」 는 「연결함」, 지운 기록은 「전체」 만)과 주소의 필터 값, 「끊기」 의 409 와 지우는 쿠키의 범위(등록 도메인, 아래 호스트, 서비스 도메인, 다른 사이트는 남음), 꺼진 브라우저의 지울 표시가 켠 직후 중계보다 먼저 처리된다 |
 | REQ5 | 그 설계의 검증 그대로 | |
 | REQ6 | `BrowserAgentControlTest`, `UserBrowserServiceTest`, `McpBrowserTabToolsTest` | 새 컬럼 판정, 지웠다 다시 만들어도 끈 값 유지, 켜는 트리와 켜지 않는 트리, 세 안내 줄이 한 실행에 한 번 |
-| REQ7 | `BrowserCautionGrantsTest`(새로 만든다), `ControlPlaneApprovalsTest`, `McpBrowserTabToolsTest`, `web/test/browser/approval-card.spec.ts` | 목록 없이 은행 모양 합성 사이트가 열리고 읽힌다. 주의 요청 뒤 승인 전 읽기와 같은 도메인 열기는 `caution_pending` 이고 Control Plane 을 다시 띄워도 그대로다. 거절 뒤에는 그 트리에서 `caution_rejected` 다. 승인 뒤 같은 사이트는 읽히고 다른 사이트로 갔다 오면 다시 묻는다. 주의 승인 탭의 쓰기 카드에 주의가 저절로 켜진다. 사람이 없는 실행이 남긴 열기 주의 카드는 나중에 승인해도 탭만 열고 자동 turn 을 열지 않는다(스펙 DECISION75) |
+| REQ7 | `BrowserCautionGrantsTest`(새로 만든다), `ControlPlaneApprovalsTest`, `McpBrowserTabToolsTest`, `web/test/browser/approval-card.spec.ts` | 목록 없이 은행 모양 합성 사이트가 열리고 읽힌다. 주의 요청 뒤 승인 전 읽기와 같은 도메인 열기는 `caution_pending` 이고 Control Plane 을 다시 띄워도 그대로다. 거절 뒤에는 그 트리에서 `caution_rejected` 다. 승인한 탭이 다른 사이트로 갔다 오면(기록을 바꾸는 이동 `location.replace` 포함) 다시 묻고, 이동 관측 연결을 끊으면 승인이 사라진다. 승인 뒤 같은 사이트는 읽히고 다른 사이트로 갔다 오면 다시 묻는다. 주의 승인 탭의 쓰기 카드에 주의가 저절로 켜진다. 사람이 없는 실행이 남긴 열기 주의 카드는 나중에 승인해도 탭만 열고 자동 turn 을 열지 않는다(스펙 DECISION75) |
 | REQ8 | `BrowserLoginDriverTest`, `SavedLoginsTest`, `web/test/browser/login-card.spec.ts` | 민감 표시가 있는 사이트는 `ask_save` 와 두 단추이고 일을 이어 간 뒤에 「저장」 을 눌러도 저장된다, 「저장 안 함」 은 스위치를 끄고 다음에 묻지 않으며, 답 없이 닫으면 남는 값이 없다. 보안 키패드 칸은 `UNKNOWN`. 아이디만 받는 합성 화면은 자동 신호를 내지 않고 `browser_login_request` 로만 카드가 된다(스펙 DECISION79) |
 | REQ9 | `BrowserRunTabsTest`(새로 만든다), `BrowserFrameControllerTest`, `web/test/browser/browser-card.spec.ts` | 루트와 하위 실행이 같은 카드, 상태 세 가지, 끝난 카드에 그림이 없다. 그림 API 는 남의 대화, 끝난 항목, 꺼진 브라우저에서 그림을 주지 않고 `no-store` 다. 카드가 화면 밖이면 그림을 부르지 않는다 |
 | REQ10 | `web/test/node/status-line.test.ts`, `web/test/browser/browser-card.spec.ts` | 상태 표의 우선순위, 도구 사이에 앞 상태 유지, 앞 답의 카드는 보이지 않음, 360px 에서 앱 이름과 바뀜 |
@@ -461,7 +461,7 @@ PR 차례는 스펙 「범위」 그대로다. PR1, PR4 는 다른 PR 을 기다
 | DECISION2 | 「이어 할 일」 표시를 두는 곳 | 연결 동작 줄의 `args_json` | 작성자 | 그 줄이 카드의 수명과 같고 이미 암호문 인자 칸이 있다. 새 컬럼을 늘리지 않는다 |
 | DECISION3 | 브라우저 카드가 보일 탭을 아는 방법 | 루트 실행마다 마지막 탭 하나를 JVM 메모리에 둔다 | 작성자 | 스펙 DECISION25 로 그림을 저장하지 않는다. 탭 번호를 DB 에 두면 끝난 뒤에도 남는다. 다시 뜨면 그림 없는 카드가 되어 닫히는 쪽이다 |
 | DECISION4 | 그림을 주는 방식 | 카드가 보일 때 2초마다 부르는 JPEG 응답. 화면 흐름(지금 원격 화면의 WebSocket)을 쓰지 않는다 | 작성자 | 카드가 여럿이어도 보이는 것만 부른다. 원격 화면 흐름은 사람 입력과 잠금이 붙어 있어 작은 그림에 무겁다 |
-| DECISION5 | 주의 승인을 기억하는 곳과 끝 | `BrowserCautionGrants`(JVM 메모리). 탐색 기록에 다른 등록 도메인이 하나라도 끼면 끝 | 작성자 | 스펙 DECISION70 의 「그 탭이 다른 사이트로 갔다 오거나 브라우저가 꺼지면 끝」 을 시간 값 없이 지킨다. 도구 호출 사이에 갔다 온 것도 탐색 기록으로 알아챈다. 다시 뜨면 다시 묻는 쪽으로 틀린다 |
+| DECISION5 | 주의 승인을 기억하는 곳과 끝 | `BrowserCautionGrants`(JVM 메모리). 그 탭의 최상위 이동 사건을 받아 다른 등록 도메인으로 가는 순간 지우고, 이동을 관측하는 연결이 끊기면 지운다 | 작성자 | 스펙 DECISION70 의 「그 탭이 다른 사이트로 갔다 오거나 브라우저가 꺼지면 끝」 을 시간 값 없이 지킨다. 처음 안은 탐색 기록을 나중에 읽는 것이었으나, 사이트가 기록을 바꾸면 중간 방문이 사라져 승인이 남는다(독립 verify P2). 관측하지 못하면 다시 묻는 쪽으로 틀린다 |
 | DECISION6 | 간편인증의 넘기기 | 새 단계 `SIMPLE_AUTH` 와 새 카드 API. 로그인 설계의 잠금과 새 로그인 탭을 그대로 쓴다 | 작성자 | 칸 종류와 앱 고르기가 아이디·비밀번호 카드와 달라 `LOGIN` 단계에 섞으면 카드 응답이 두 모양이 된다. 값을 Control Plane 만 새 탭에 넣는 경계는 로그인과 같아야 한다 |
 | DECISION7 | 본인 정보를 두는 곳 | `browser_saved_login` 에 `kind` 와 `identity_sealed` 를 더하고 사이트마다 `SIMPLE_AUTH` 줄 하나. 유일 제약은 `(user_id, kind, site)` | 작성자 | 스펙 DECISION88 이 사이트마다 저장하고, REQ17 이 기록, 스위치, 목록, 끊기, 사용자 정리를 저장한 로그인과 같게 정했다. 같은 표에 두면 그 장치를 그대로 쓴다. 새 테이블은 만들지 않는다 |
 | DECISION8 | 맡는 사이트 판정의 자리 | `mcp` 의 브라우저 도구 앞, `connector` 가 구현하는 포트 | 작성자 | 연결 상태와 관리자 정책은 `connector` 가 갖는다. `browser` 에 두면 위 층을 불러야 한다 |
