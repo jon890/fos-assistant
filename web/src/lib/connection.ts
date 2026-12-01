@@ -1,3 +1,4 @@
+import type { ScheduledTaskState } from "@/lib/connection-scheduled-tasks";
 import type {
   ConnectionAuth,
   ConnectionOAuthRevoke,
@@ -109,6 +110,8 @@ export type ConnectorConnection = {
   oauthRevoke?: ConnectionOAuthRevoke | null;
   /** 등록과 「연결 다시 확인」 응답에만 있다. 옛 Control Plane 은 내지 않는다. */
   autoSpecialist?: AutoSpecialist | null;
+  /** 그 플러그인이 선언한 정기 작업의 상태다. 옛 Control Plane 은 내지 않는다. */
+  scheduledTasks?: ScheduledTaskState[];
 };
 
 /**
