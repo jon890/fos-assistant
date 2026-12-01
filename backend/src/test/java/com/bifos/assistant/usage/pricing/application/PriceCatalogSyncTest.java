@@ -1,6 +1,7 @@
 package com.bifos.assistant.usage.pricing.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
@@ -14,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
@@ -83,6 +85,19 @@ class PriceCatalogSyncTest {
         assertThat(Files.readAllBytes(file)).isEqualTo(SECOND);
         assertThat(Files.getLastModifiedTime(file)).isNotEqualTo(OLD);
         assertThat(leftovers()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("바꾼 파일은 다른 사용자도 읽을 수 있게 644 로 둔다")
+    void replacedFileIsWorldReadable() throws IOException {
+        assumeTrue(dir.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        Path file = existing(FIRST);
+        downloader.answer(SECOND);
+
+        syncOf(file).syncIfDue();
+
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file))).isEqualTo("rw-r--r--");
     }
 
 

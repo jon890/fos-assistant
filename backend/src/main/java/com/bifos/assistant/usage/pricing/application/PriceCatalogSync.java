@@ -10,6 +10,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -127,10 +128,24 @@ public class PriceCatalogSync {
         Path temporary = Files.createTempFile(directory, "." + target.getFileName() + ".", ".tmp");
         try {
             Files.write(temporary, body);
+            readableByAll(temporary);
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(temporary);
         }
         return true;
+    }
+
+
+    /**
+     * 임시 파일은 소유자만 읽게 만들어진다. 옮기기 전의 홈서버 스크립트가 쓰던 644 로 맞춰, 운영에서 같은 파일을 읽는 다른 사용자도
+     * 읽게 한다. POSIX 권한이 없는 파일 시스템은 그대로 둔다.
+     */
+    private static void readableByAll(Path file) throws IOException {
+        try {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
+        } catch (UnsupportedOperationException ignored) {
+            // POSIX 권한이 없는 파일 시스템이다.
+        }
     }
 }
