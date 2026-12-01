@@ -138,7 +138,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 
 ### 먼저 하는 일과 할 일
 
-- **아침 브리핑.** 매일 오전 7시에 비서가 기본 대화에 짧은 브리핑을 남긴다. 기본으로 켜져 있고 설정에서 시각을 바꾸거나 끈다. 전문 에이전트는 브리핑을 위해 읽기만 하고, 연결한 플러그인은 그 서비스의 소식 한 줄을 더할 수 있다([`docs/features/proactive.md`](docs/features/proactive.md), [`docs/features/briefing-lines.md`](docs/features/briefing-lines.md)).
+- **아침 브리핑.** 매일 오전 7시에 비서가 기본 대화에 짧은 브리핑을 남긴다. 기본으로 켜져 있고 설정에서 시각을 바꾸거나 끈다. 전문 에이전트는 브리핑을 위해 읽기만 하고, 무엇을 넣을지는 모델이 고른다([`docs/features/proactive.md`](docs/features/proactive.md)).
 - **먼저 살펴보기.** 사용자가 묻지 않아도 에이전트가 사용자의 맥락을 보고 제안이나 질문을 내거나 침묵한다. 사용자는 살펴보기를 단추로 시작하거나, 매일 깨우기를 켜서 정한 시각에 돌린다. 매일 깨우기는 기본 꺼짐이다. 관리자가 쓰기 도구를 허용하지 않은 에이전트의 살펴보기는 읽기만 하고, 그 경계는 Control Plane 이 강제한다([`docs/features/proactive.md`](docs/features/proactive.md)).
 - **사건 감지.** 붙인 플러그인에서 켜 두면 새 항목이 생길 때 에이전트가 스스로 살펴본다. 처음 지원하는 것은 Gmail 새 메일이다. 기본 꺼짐이고, 새 항목이 있는지 확인하는 데에는 모델을 부르지 않는다([`docs/features/proactive.md`](docs/features/proactive.md), [ADR-20261105 / event-watch](docs/adr/ADR-20261105-event-watch.md)).
 - **예약 작업.** 정한 시각에 기본 비서가 사용자의 권한으로 기본 대화에서 돈다. 작업은 화면에서 만들고 고치거나, 대화로 부탁해 만들고 고친다. 그 실행이 외부에 쓰려 하면 승인 카드와 알림이 생긴다([`docs/features/schedule.md`](docs/features/schedule.md)).
@@ -166,7 +166,7 @@ collection 목록을 고치는 화면과 항목의 이전 버전을 읽는 화�
 - **품질 평가.** 배포 뒤 기능별 확인과 문항 묶음이 실제 사람이 아닌 평가 전용 사용자로 돈다. 관리자는 품질 화면에서 결과를 읽고 묶음을 바로 돌린다. 주 1회 정기 평가와 답에 대한 반응은 뒤에 들어온다([`docs/features/agent-quality.md`](docs/features/agent-quality.md)).
 - **개발 문서 화면.** 로그인한 사용자는 「개발 문서」 화면에서 이 저장소의 개발 문서와 로드맵을 본다([`docs/features/dev-overview.md`](docs/features/dev-overview.md)).
 - **런타임 경계(실험).** Control Plane 은 실행 port 하나로 Hermes 를 부르고, 다른 Agent Runtime 을 비교하려고 ACP 런타임을 붙일 수 있다. 기본은 꺼짐이다([`docs/features/runtime-abstraction.md`](docs/features/runtime-abstraction.md)).
-- **이미지 게시.** main 에 들어온 commit 마다 backend, web, 플러그인 묶음 이미지를 빌드 출처 증명과 함께 GHCR 에 게시한다([ADR-20261201 / publish-images](docs/adr/ADR-20261201-publish-images.md)).
+- **이미지 게시.** 문서만 바꾼 것을 뺀 main 의 commit 마다 backend, web, 플러그인 묶음 이미지를 빌드 출처 증명과 함께 GHCR 에 게시한다([ADR-20261201 / publish-images](docs/adr/ADR-20261201-publish-images.md)).
 
 전체 범위와 항목별 확인 방법은 [`docs/prd.md`](docs/prd.md) 에 있다.
 

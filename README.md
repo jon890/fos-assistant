@@ -137,7 +137,7 @@ Adding a user is a single decision by an administrator, and it must not slow any
 
 ### Proactive work and follow-ups
 
-- **Morning briefing.** Every day at 07:00 the assistant leaves a short briefing in your default conversation. It is on by default and you can change the time or turn it off in settings. Specialists only read for it, and a connected plugin can add a line about its service ([`docs/features/proactive.md`](docs/features/proactive.md), [`docs/features/briefing-lines.md`](docs/features/briefing-lines.md)).
+- **Morning briefing.** Every day at 07:00 the assistant leaves a short briefing in your default conversation. It is on by default and you can change the time or turn it off in settings. Specialists only read for it, and the model picks what goes in ([`docs/features/proactive.md`](docs/features/proactive.md)).
 - **Proactive checks.** Without being asked, an agent looks at your context and makes a suggestion, asks a question, or stays silent. You start a check with a button, or turn on a daily wake-up that runs it at a time you choose. The daily wake-up is off by default. Unless an administrator allows write tools for the agent, a check only reads, and the Control Plane enforces that boundary ([`docs/features/proactive.md`](docs/features/proactive.md)).
 - **Event watch.** Turn it on for an attached plugin and the agent looks on its own when something new arrives. The first source is new Gmail mail. It is off by default, and checking for new items does not call a model ([`docs/features/proactive.md`](docs/features/proactive.md), [ADR-20261105 / event-watch](docs/adr/ADR-20261105-event-watch.md)).
 - **Scheduled tasks.** Your default assistant runs at a set time with your permissions, in your default conversation. You create and change tasks on the screen or by asking in the conversation. If a run tries to write to an outside service, an approval card and a notification appear ([`docs/features/schedule.md`](docs/features/schedule.md)).
@@ -165,7 +165,7 @@ Some Memory screens, such as editing the collection list and viewing earlier rev
 - **Quality evaluation.** After a deployment, per-feature checks and question sets run as a dedicated evaluation user, never as a real person. An administrator reads the results and runs a set on demand on the quality screen. A weekly evaluation and reactions to answers come later ([`docs/features/agent-quality.md`](docs/features/agent-quality.md)).
 - **Developer documents in the app.** Signed-in users can read this repository's development documents and roadmap on the developer documents screen ([`docs/features/dev-overview.md`](docs/features/dev-overview.md)).
 - **A runtime boundary (experimental).** The Control Plane calls Hermes through one runtime port, and an ACP runtime can be attached to compare another agent runtime. It is off by default ([`docs/features/runtime-abstraction.md`](docs/features/runtime-abstraction.md)).
-- **Published images.** Each commit on main publishes the backend, web, and plugin bundle images to GHCR with build provenance ([ADR-20261201 / publish-images](docs/adr/ADR-20261201-publish-images.md)).
+- **Published images.** Each commit on main, except ones that change only documents, publishes the backend, web, and plugin bundle images to GHCR with build provenance ([ADR-20261201 / publish-images](docs/adr/ADR-20261201-publish-images.md)).
 
 The full scope, with how each item is verified, is in [`docs/prd.md`](docs/prd.md).
 
