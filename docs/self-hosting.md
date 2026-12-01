@@ -50,7 +50,8 @@ Hermes 에 설치하는 묶음과 그때 받는 값은 [`hermes/README.md`](../h
 | `HERMES_DASHBOARD_TOKEN` | Backend | 그 대시보드가 기계에게 여는 경로에 보낼 토큰 |
 | `CONNECTOR_OPS_TOKEN` | Backend | 운영 정기 작업이 공유 gateway 재시작 조회(`GET /internal/ops/connector-restart`)에 보낼 토큰. 비우면 조회를 늘 거절한다 |
 | `HERMES_SHARED_LISTENER_BASE_URL` | Backend | profile 접두를 붙여 부르는 공유 listener 주소 |
-| `ASSISTANT_PRICING_CATALOG` | Backend | models.dev 가격표를 복사해 둔 파일. 없으면 비용을 비워 둔다 |
+| `ASSISTANT_PRICING_CATALOG` | Backend | models.dev 가격표 파일. Control Plane 이 하루 한 번 받아 바꾸므로 그 디렉터리를 쓸 수 있게 붙인다. 비우면 받지 않고 비용을 비워 둔다 |
+| `ASSISTANT_PRICING_SYNC_CRON` | Backend | 가격표를 받을 때가 됐는지 보는 주기. 기본은 한 시간마다다. `-` 면 기동할 때의 받기까지 끈다 |
 | `ASSISTANT_ATTACHMENT_ROOT` | Backend | 대화에 올린 사진을 두는 디렉터리. Control Plane 이 쓴다. 비면 기동이 실패한다. 디렉터리가 미리 있어야 하며, 없으면 도구 저장, 플러그인 설치, 스킬 게시가 409 다 |
 | `ASSISTANT_ATTACHMENT_AGENT_ROOT` | Backend | 같은 디렉터리를 Hermes 컨테이너에서 보는 경로. 실행 입력에 적는다. 비면 기동이 실패한다 |
 | `ASSISTANT_ARTIFACT_ROOT` | Backend | 에이전트가 만든 결과물 파일을 두는 디렉터리. Control Plane 이 읽고 오래된 것을 지운다. 비면 기동이 실패한다 |

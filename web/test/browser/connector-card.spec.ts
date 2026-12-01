@@ -118,83 +118,78 @@ test("본문에 그릴 줄이 없는 카드는 빈 본문을 그리지 않는다
   await expect(cards.nth(1).locator("[data-slot=card-content]")).toHaveCount(1);
 });
 
-test("사이트 로그인 안내는 쓸 수 있는 카드에서 연결 상태에 맞게 보인다", async ({
-  page,
-}) => {
-  const loginUrl = "https://example.com/login?return=%2Fhome&mode=personal";
+test("사이트 로그인 안내와 로그인 링크를 그리지 않는다", async ({ page }) => {
+  // 로그인은 대화의 넘기기 카드와 로그인 카드가 맡는다. 옛 Control Plane 이 로그인 주소 칸을 내도 카드에 그리지 않는다.
+  const loginUrl = "https://example.com/login";
   await listConnectors(page, [
     connector("site-new", { ownerBrowserLoginUrl: loginUrl }),
-    connector("site-pending", {
-      ownerBrowserLoginUrl: loginUrl,
-      myStatus: "PENDING",
-    }),
     connector("site-ready", {
       ownerBrowserLoginUrl: loginUrl,
       myStatus: "READY",
     }),
-    connector("site-removed", {
-      ownerBrowserLoginUrl: loginUrl,
-      available: false,
-    }),
-    connector("oauth-card", { ownerBrowserLoginUrl: null }),
-    connector("api-card"),
-    connector("unsafe-card", { ownerBrowserLoginUrl: "javascript:alert(1)" }),
   ]);
   await page.goto("/connections");
-  for (const [id, message] of [
-    ["site-new", "이 서비스는 내 브라우저에서 먼저 로그인해야 해요."],
-    ["site-pending", "이 서비스는 내 브라우저에 로그인한 계정을 써요."],
-    ["site-ready", "이 서비스는 내 브라우저에 로그인한 계정을 써요."],
-  ]) {
-    const card = page
+  await expect(page.getByTestId("connector-card")).toHaveCount(2);
+  await expect(page.getByText(/브라우저에서 먼저 로그인/)).toHaveCount(0);
+  await expect(page.getByText(/로그인한 계정을 써요/)).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "내 브라우저에서 로그인" }),
+  ).toHaveCount(0);
+  // 본문에 그릴 줄이 없는 연결 전 카드는 로그인 주소가 있어도 빈 본문을 그리지 않는다.
+  await expect(
+    page
       .getByTestId("connector-card")
-      .filter({ hasText: `검사용 ${id}` });
-    await expect(card.getByTestId("connector-login-guidance")).toContainText(
-      message,
-    );
-    await expect(card.getByTestId("browser-login-link")).toHaveAttribute(
-      "href",
-      `/browser?url=${encodeURIComponent(loginUrl)}`,
-    );
-    await expect(card.locator("[data-slot=card-content]")).toBeVisible();
-  }
-  for (const id of ["site-removed", "oauth-card", "api-card", "unsafe-card"]) {
-    const card = page
-      .getByTestId("connector-card")
-      .filter({ hasText: `검사용 ${id}` });
-    await expect(card.getByTestId("connector-login-guidance")).toHaveCount(0);
-    await expect(card.getByTestId("browser-login-link")).toHaveCount(0);
-  }
+      .filter({ hasText: "검사용 site-new" })
+      .locator("[data-slot=card-content]"),
+  ).toHaveCount(0);
 });
 
-test("로그인 링크는 카드 상세 링크와 별개로 클릭하고 키보드로 연다", async ({
+test("긴 설명은 잘리지 않고 모두 보이며 아래 요소를 겹치거나 밀어내지 않는다", async ({
   page,
 }) => {
-  const loginUrl = "https://example.com/login?return=%2Fhome&mode=personal";
+  const description =
+    "네이버 블로그에 쓴 글을 읽고, 새 글의 초안을 임시 저장하고, 저장한 초안을 다시 고쳐 쓰는 플러그인이에요. ".repeat(
+      3,
+    );
   await listConnectors(page, [
-    connector("site-login", { ownerBrowserLoginUrl: loginUrl }),
+    connector("long-description", {
+      description,
+      myStatus: "READY",
+      tools: [tool("read_one", "READ")],
+    }),
+    connector("short-description", { myStatus: "READY" }),
   ]);
-  // 목적지는 로컬 대역으로 받아 브라우저 기동과 실제 계정 접근을 하지 않는다.
-  await page.route("**/browser?**", (route) =>
-    route.fulfill({ body: "로그인 목적지" }),
-  );
-  await page.route("**/connections/site-login", (route) =>
-    route.fulfill({ body: "연결 상세 목적지" }),
-  );
   await page.goto("/connections");
-  const card = page.getByTestId("connector-card");
-  const login = card.getByRole("link", {
-    name: "내 브라우저에서 로그인",
-    exact: true,
-  });
-  const cardBox = await card.boundingBox();
-  const loginBox = await login.boundingBox();
-  if (!cardBox || !loginBox)
-    throw new Error("카드나 로그인 링크의 상자를 찾지 못했어요");
-  expect(loginBox.x + loginBox.width).toBeLessThanOrEqual(
-    cardBox.x + cardBox.width,
+  const card = page
+    .getByTestId("connector-card")
+    .filter({ hasText: "검사용 long-description" });
+  const text = card.getByTestId("connector-description");
+  await expect(text).toHaveText(description.trim());
+  await expect(text).toHaveCSS("-webkit-line-clamp", "none");
+  // 설명이 상자 안에서 잘리지 않는다.
+  const size = await text.evaluate((node) => ({
+    scrollHeight: node.scrollHeight,
+    clientHeight: node.clientHeight,
+    lineHeight: parseFloat(getComputedStyle(node).lineHeight),
+  }));
+  expect(size.scrollHeight).toBeLessThanOrEqual(size.clientHeight);
+  expect(size.clientHeight).toBeGreaterThan(size.lineHeight * 1.5);
+  // 설명 아래의 상태 표시, 본문, 주 단추가 차례대로 놓이고 카드 안에 있다.
+  const cardBox = (await card.boundingBox())!;
+  const boxes = await Promise.all(
+    [
+      text,
+      card.locator("[data-slot=badge]"),
+      card.getByTestId("connector-binding-count"),
+      card.getByTestId("connector-action"),
+    ].map(async (locator) => (await locator.boundingBox())!),
   );
-  expect(loginBox.y + loginBox.height).toBeLessThanOrEqual(
+  for (let i = 1; i < boxes.length; i += 1)
+    expect(boxes[i].y).toBeGreaterThanOrEqual(
+      boxes[i - 1].y + boxes[i - 1].height,
+    );
+  const last = boxes[boxes.length - 1];
+  expect(last.y + last.height).toBeLessThanOrEqual(
     cardBox.y + cardBox.height,
   );
   expect(
@@ -202,23 +197,6 @@ test("로그인 링크는 카드 상세 링크와 별개로 클릭하고 키보�
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
-  await login.click();
-  await expect(page).toHaveURL(
-    (url) =>
-      url.pathname === "/browser" && url.searchParams.get("url") === loginUrl,
-  );
-  await page.goto("/connections");
-  await card.locator("[data-slot=card-link]").focus();
-  await page.keyboard.press("Tab");
-  await expect(login).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(
-    (url) =>
-      url.pathname === "/browser" && url.searchParams.get("url") === loginUrl,
-  );
-  await page.goto("/connections");
-  await card.locator("[data-slot=card-link]").click();
-  await expect(page).toHaveURL(/\/connections\/site-login$/);
 });
 
 test("카드의 설명 글을 눌러도 상세 화면으로 간다", async ({ page }) => {
@@ -346,7 +324,7 @@ test("폭 360 에서 공백 없는 긴 이름과 설명이 카드 밖으로 넘�
   ).toBe(true);
 });
 
-test("두 화면 폭에서 각 구역의 열 수와 카드 높이, 주 단추 위치를 맞추고 넘치지 않는다", async ({
+test("두 화면 폭에서 각 구역의 열 수를 맞추고, 같은 줄의 카드는 높이와 주 단추 위치가 같으며 넘치지 않는다", async ({
   page,
 }) => {
   await listConnectors(page, [
@@ -355,19 +333,16 @@ test("두 화면 폭에서 각 구역의 열 수와 카드 높이, 주 단추 �
       description: "공백없는긴설명".repeat(60),
       icon: SVG_ICON,
       myStatus: "READY",
-      ownerBrowserLoginUrl: "https://example.com/login",
     }),
     rich,
     connector("ready-grid", { myStatus: "READY" }),
     connector("pending-grid", {
       myStatus: "PENDING",
       description: "",
-      ownerBrowserLoginUrl: "https://example.com/login",
     }),
     connector("unavailable-grid", { available: false, myStatus: "READY" }),
     connector("bare-grid", {
       description: "",
-      ownerBrowserLoginUrl: "https://example.com/login",
     }),
     connector("extra-grid"),
   ]);
@@ -396,29 +371,32 @@ test("두 화면 폭에서 각 구역의 열 수와 카드 높이, 주 단추 �
     const layout = await cards.evaluateAll((nodes) =>
       nodes.map((node) => {
         const card = node.getBoundingClientRect();
-        const positions = [
-          "[data-slot=card-title]",
-          "[data-slot=card-description]",
-          "[data-slot=badge]",
-          "[data-testid=connector-action]",
-        ].map(
-          (selector) =>
-            node.querySelector(selector)!.getBoundingClientRect().top -
-            card.top,
-        );
+        const top = (selector: string) =>
+          node.querySelector(selector)!.getBoundingClientRect().top -
+          card.top;
         return {
           height: card.height,
-          positions,
+          title: top("[data-slot=card-title]"),
+          description: top("[data-slot=card-description]"),
+          // 주 단추는 카드 아래에서 잰다. 설명이 길면 카드가 길어져도 단추는 카드 바닥에 붙는다.
+          action:
+            card.bottom -
+            node
+              .querySelector("[data-testid=connector-action]")!
+              .getBoundingClientRect().bottom,
           left: card.left,
           top: card.top,
         };
       }),
     );
+    // 설명이 전부 보여 카드 높이는 줄마다 다를 수 있다. 같은 줄의 카드는 grid 가 같은 높이로 늘린다.
     for (const item of layout) {
-      expect(item.height).toBeCloseTo(layout[0].height, 0);
-      item.positions.forEach((position, index) =>
-        expect(position).toBeCloseTo(layout[0].positions[index], 0),
-      );
+      const row = layout.filter((other) => other.top === item.top);
+      for (const other of row)
+        expect(other.height).toBeCloseTo(item.height, 0);
+      expect(item.title).toBeCloseTo(layout[0].title, 0);
+      expect(item.description).toBeCloseTo(layout[0].description, 0);
+      expect(item.action).toBeCloseTo(layout[0].action, 0);
     }
     expect(new Set(layout.map((item) => item.left)).size).toBe(expectedColumns);
     expect(layout.filter((item) => item.top === layout[0].top)).toHaveLength(
@@ -433,7 +411,7 @@ test("두 화면 폭에서 각 구역의 열 수와 카드 높이, 주 단추 �
   ).toHaveAccessibleName(/^연결 확인/);
   await expect(
     connected.locator("[data-slot=card-description]").first(),
-  ).toHaveCSS("-webkit-line-clamp", "1");
+  ).toHaveCSS("-webkit-line-clamp", "none");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
