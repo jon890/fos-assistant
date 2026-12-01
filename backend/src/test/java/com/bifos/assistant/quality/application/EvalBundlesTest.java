@@ -7,6 +7,7 @@ import com.bifos.assistant.quality.application.dto.EvalObservation;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import java.util.List;
@@ -66,7 +67,7 @@ class EvalBundlesTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "unknown-check", "check-outside-answer-quality", "empty-expect", "blank-value",
-        "no-tag", "bad-card-status", "missing-attachment", "external-pass"})
+        "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))
@@ -125,5 +126,33 @@ class EvalBundlesTest {
         assertThat(filled.get().expect().linkPrefixes()).containsExactly("/connections/calendar");
         assertThat(filled.get().expect().absent()).containsExactly("바꿨");
         assertThat(EvalBundles.fill(question, Map.of("connectorId", "calendar"))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("문항 조건(requires)은 그 선언의 자리 값이 있을 때만 채우고, 없으면 자리를 쓰지 않은 문항도 건너뛴다")
+    void requiresDeclaredConnection() {
+        EvalQuestion question = new EvalQuestion("q", "정기 작업", List.of(new EvalTurn("{declaredTaskInstruction}", null, null)),
+            new EvalExpect(null, null, null, List.of("agent_delegate"), null, null, null, null, null, null), false,
+            new EvalRequires("scheduled_tasks"));
+        EvalQuestion plainText = new EvalQuestion("p", "정기 작업", List.of(new EvalTurn("리뷰해 줘", null, null)),
+            question.expect(), false, new EvalRequires("scheduled_tasks"));
+
+        assertThat(EvalBundles.fill(question, Map.of("declaredTaskInstruction", "지출을 리뷰한다")))
+            .hasValueSatisfying(filled -> {
+                assertThat(filled.turns().getFirst().text()).isEqualTo("지출을 리뷰한다");
+                assertThat(filled.requires()).isEqualTo(new EvalRequires("scheduled_tasks"));
+            });
+        assertThat(EvalBundles.fill(plainText, Map.of())).isEmpty();
+        assertThat(EvalBundles.fill(plainText, Map.of("declaredTaskInstruction", "지출을 리뷰한다"))).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("지출 리뷰 묶음은 정기 작업을 선언한 연결이 있을 때만 그 선언의 지시를 보낸다")
+    void spendingReviewBundleRequiresScheduledTasks() {
+        EvalBundle bundle = load("classpath*:quality/bundles/").find("spending-review").orElseThrow();
+
+        assertThat(bundle.questions()).allSatisfy(question -> assertThat(question.requires()).isEqualTo(new EvalRequires("scheduled_tasks")));
     }
 }
