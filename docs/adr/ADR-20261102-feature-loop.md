@@ -5,6 +5,7 @@
 - 개정 2026-11-03: 4절의 독립 verify 대상을 기능 루프 PR 과 위험 라벨이 붙은 PR 로 좁힌다. 제목의 「PR 의 독립 리뷰는 verify 로 한다」 는 이 범위의 PR 에 한한다.
 - 개정 2026-11-03(문서 배치): 기능 폴더 `docs/features/<id>/` 에 기술 설계 `design.md` 와 계획 `tasks/<계획>/` 을 허락하고, 새 스펙과 설계의 ID 를 `REQ1`, `DECISION1` 로 쓴다. 단계 이름도 fos-skills 의 spec, technical-design, plan, implementation, verify, docs-consolidate 로 맞춘다. 1절, 2절, 「대안 기각」 이 바뀐다.
 - 개정 2026-11-26: 결정을 다 닫은 spec 과 technical-design 의 PR 은 사용자의 재승인을 기다리지 않고 구현 없이 머지한다. 계획서만으로 PR 을 열지 않는 규칙은 그대로다. 2절의 「설계만 먼저 머지하지 않는다」 를 인용한 줄이 바뀐다.
+- 개정 2026-12-01(문서 배치): 기능 폴더의 자리는 `docs/features/<영역>/<id>/` 이고 지금 동작은 그 폴더의 `README.md` 가 갖는다([ADR-20261201 / feature-areas](ADR-20261201-feature-areas.md)). 1절과 표의 `docs/features/<id>/`, `docs/features/<id>.md` 는 옛 자리의 기록이다.
 - 개정 2026-11-30: PR 을 처음부터 Ready 로 열고, 독립 verify 를 받는 PR 은 머지 보류 줄로 막는다. 4절의 제목, 표, 순서와 「대안 기각」 이 바뀐다. 제목의 「Draft 의 독립 리뷰」 를 「PR 의 독립 리뷰」 로 바꾼다.
 - [ADR-20261009 / feature-docs](ADR-20261009-feature-docs.md) 의 「`features/` 아래에 하위 디렉터리를 두지 않는다」 에 기능 폴더 예외를 더한다. 그 ADR 의 나머지는 그대로다.
 - [ADR-20261009 / docs-per-module](ADR-20261009-docs-per-module.md) 의 예외 표에 기능 폴더 한 줄을 더한다.
