@@ -256,3 +256,88 @@ test("다른 대화의 승인과 넘기기를 「다른 대화에서 기다리�
   expect(sent).toEqual([]);
   await expect(page.getByTestId("user-message")).toHaveCount(0);
 });
+
+test("「다른 대화에서 기다리는 것」 의 결과를 모르는 원고 카드에서 「확인했어요」 를 누르면 기본 대화가 다시 읽어 수가 준다", async ({
+  page,
+}, testInfo) => {
+  const roomId = await openRoom(page, testInfo);
+  const draftAction = {
+    actionId: "2f0e0d0c-0b0a-4908-8706-0504030201bb",
+    connectorId: "naver-blog",
+    toolName: "save_draft",
+    title: "블로그 임시저장",
+    risk: "WRITE",
+    status: "UNKNOWN",
+    argsJson: JSON.stringify({}),
+    resultText: null,
+    errorCode: null,
+    createdAt: "2026-11-30T00:00:00Z",
+    expiresAt: "2099-12-01T00:00:00Z",
+    grantAllowed: false,
+    hiddenArgs: false,
+    conversationGrantAllowed: false,
+    acknowledgedAt: null as string | null,
+    contentDraft: {
+      snapshotId: "0190f5b4-0000-7000-8000-0000000000d3",
+      draftId: "0190f5b4-0000-7000-8000-0000000000d2",
+      revision: 1,
+      conversationId: OTHER,
+      status: "UNKNOWN",
+      stage: null,
+      saveClicked: false,
+      errorCode: null,
+    },
+  };
+  const handoff = {
+    handoffId: "0190f5b4-0000-7000-8000-0000000000cd",
+    connectorId: "naver-shopping",
+    connectorTitle: "네이버 쇼핑",
+    need: "LOGIN",
+    tab: "ABCDEF0123456789",
+    createdAt: "2026-11-30T00:00:00Z",
+  };
+  const state = { action: draftAction };
+  // 서버 셈처럼 확인한 결과를 모르는 줄은 기다림에서 뺀다.
+  await page.route(
+    `**/api/chat/conversations/${roomId}/tasks`,
+    async (route: Route) => {
+      const approvals = state.action.acknowledgedAt ? 0 : 1;
+      await route.fulfill({
+        json: {
+          cards: [],
+          recheckAt: null,
+          elsewhere: [
+            { conversationId: OTHER, title: "지난 블로그", approvals, handoffs: 1 },
+          ],
+        },
+      });
+    },
+  );
+  await page.route(`**/api/chat/conversations/${OTHER}/connector-actions`, (route: Route) =>
+    route.fulfill({ json: [state.action] }),
+  );
+  await page.route(`**/api/chat/conversations/${OTHER}/content-draft-jobs**`, (route: Route) =>
+    route.fulfill({ json: { items: [], nextBeforeSnapshotId: null } }),
+  );
+  await page.route(`**/api/chat/conversations/${OTHER}/handoffs`, (route: Route) =>
+    route.fulfill({ json: [handoff] }),
+  );
+  const acknowledged: string[] = [];
+  await page.route("**/api/connector-actions/*/acknowledge", async (route: Route) => {
+    acknowledged.push(route.request().url());
+    state.action = { ...draftAction, acknowledgedAt: "2026-12-01T00:00:00Z" };
+    await route.fulfill({ json: state.action });
+  });
+  await page.reload();
+
+  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 2건");
+  await openTodo(page);
+  const other = page.getByTestId("todo-elsewhere");
+  const card = other.getByTestId("content-draft-card");
+  await card.getByTestId("content-draft-acknowledge").click();
+
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => acknowledged.length).toBe(1);
+  await expect(page.getByTestId("todo-summary")).toHaveText("맡긴 일 1건");
+  await expect(other.getByTestId("handoff-card")).toHaveCount(1);
+});

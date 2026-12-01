@@ -285,7 +285,11 @@ export function ContentDraftSaveCard({
         <UnknownAcknowledge
           actionId={actionId}
           testId="content-draft-acknowledge"
-          onChanged={(next) => (next ? onDismiss() : onChanged(null))}
+          onChanged={(next) => {
+            // 바뀐 줄을 넘겨 기본 대화가 기다림 셈을 다시 읽게 하고, 이 화면에서는 카드를 닫는다.
+            onChanged(next);
+            if (next) onDismiss();
+          }}
         />
       ) : isContentDraftTerminal(shown) ? (
         <div>
