@@ -15,6 +15,8 @@
 | 공개된 서비스에 사용자 자신의 자격 증명으로 붙는다 | 한 집이나 한 조직만 쓰는 서비스다 |
 | 운영자가 줄 값 없이 돈다 | 주소나 계정 같은 운영 값이 있어야 돈다 |
 
+커리어 플러그인(`connectors/career/`)은 예외다. 이 서비스 전용이지만 이 저장소에 둔다. 까닭과 구조는 [플러그인 연결](../../docs/features/connector.md) 의 「커리어 플러그인 이전 설계」 가 갖고, 커리어의 결정은 [Hermes ADR 목록](../docs/adr/INDEX.md) 에 있다.
+
 여기 두지 않는 플러그인도 같은 `assistant.json` 으로 붙는다. 그 서비스의 저장소에 두고 운영 목록에 올리면 된다.
 서비스가 MCP 를 직접 열면 그 저장소의 플러그인을 원격 MCP 플러그인으로 받는다. 주소는 운영 목록의 `url` 이 갖는다([ADR-20261026 / remote-mcp-plugin](../docs/adr/ADR-20261026-remote-mcp-plugin.md)). 금융 워크벤치가 그렇다.
 
@@ -324,7 +326,7 @@ CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인
 
 - 위 「갖출 것」 과 공통 검사 통과
 - 도구마다의 분류 까닭이 플러그인 문서에 있다
-- [`hermes/README.md`](../README.md) 의 플러그인 표에 한 줄. `README.md` 와 `README.ko.md` 의 플러그인 소개도 맞는지 본다
+- 루트 `README.md` 와 `README.ko.md` 의 플러그인 소개에 한 줄을 더한다
 - `test/repo/connector-neutral.test.ts` 의 금지 낱말에 그 서비스의 이름을 더한다. Control Plane 과 웹과 `hermes/plugins` 에 그 이름이 들어오지 않게 한다
 - 실제 계정으로 확인한 결과를 PR 에 적는다. 계정 주소와 토큰은 적지 않는다
 - 저장소의 검사는 [`AGENTS.md`](../../AGENTS.md) 의 「확인」 이 갖는다
@@ -411,7 +413,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 
 ### 사용 사례 선언
 
-`use_cases` 는 이 플러그인을 연결하면 맡길 수 있는 일의 카드 배열이다. 사용 사례 탭이 그 플러그인이 붙은 전문 에이전트가 있으면 위 묶음에, 없으면 아래 묶음에 보인다. 나누는 기준은 [기본 대화 하나 설계](../../docs/features/single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」 가 갖는다.
+`use_cases` 는 이 플러그인을 연결하면 맡길 수 있는 일의 카드 배열이다. 사용 사례 탭이 그 플러그인이 지금 쓸 수 있게 붙은 에이전트(기본 비서 포함)가 있으면 위 묶음에, 없으면 아래 묶음에 보인다. 나누는 기준은 [기본 대화 하나 설계](../../docs/features/single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」 가 갖는다.
 
 | 칸 | 뜻과 검사 |
 | --- | --- |
