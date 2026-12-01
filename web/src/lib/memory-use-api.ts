@@ -9,6 +9,8 @@ export type MemoryUse = {
   memoryId: number;
   title: string;
   scope: "USER" | "GROUP";
+  /** 그 기억을 읽은 `memory_read` 호출의 도구 호출 id 다. 작업 과정의 그 줄을 찾는다. 옛 기록이면 비어 있다 */
+  toolCallIds?: string[];
 };
 
 const READ_FAILED = "참고한 기억을 읽지 못했어요.";
@@ -19,7 +21,7 @@ export const readMemoryUses = (conversationId: string) =>
     READ_FAILED,
   );
 
-/** 「참고한 기억」 항목의 단추다. `IRRELEVANT` 는 「관련 없음」, `WRONG` 은 「틀림」 이다. 기억 내용은 바뀌지 않는다. */
+/** 「기억을 떠올렸어요」 줄의 기억 단추다. `IRRELEVANT` 는 「관련 없음」, `WRONG` 은 「틀림」 이다. 기억 내용은 바뀌지 않는다. */
 export type MemoryUseReaction = "IRRELEVANT" | "WRONG";
 
 const REACT_FAILED = "반응을 남기지 못했어요. 잠시 뒤 다시 눌러 주세요.";

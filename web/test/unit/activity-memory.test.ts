@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { activityLabel, fromTree } from "../../src/components/chat/activity/activity-state.ts";
+import { memoryLines } from "../../src/components/chat/activity/activity-memory.ts";
+import type {
+  ExecutionEventView,
+  ExecutionTreeResponse,
+} from "../../src/components/execution/execution-tree.tsx";
+import type { MemoryUse } from "../../src/lib/memory-use-api.ts";
+
+const MEMORY_READ = "mcp__fos_assistant__memory_read";
+
+function tool(
+  sequence: number,
+  eventType: "TOOL_STARTED" | "TOOL_COMPLETED",
+  toolName: string,
+  extra: Partial<ExecutionEventView> = {},
+): ExecutionEventView {
+  return {
+    sequence, eventType, toolName, subagentName: null, hermesSessionId: null,
+    durationMs: null, failed: eventType === "TOOL_COMPLETED" ? false : null, detail: null, model: null,
+    inputTokens: null, outputTokens: null, occurredAt: "2026-12-01T00:00:01Z", ...extra,
+  };
+}
+
+/** 도구 호출 id 를 단 시작과 끝 사건 한 쌍이다. */
+function call(sequence: number, toolName: string, toolCallId: string, completed: Partial<ExecutionEventView> = {}) {
+  return [
+    tool(sequence, "TOOL_STARTED", toolName, { toolCallId }),
+    tool(sequence + 1, "TOOL_COMPLETED", toolName, { toolCallId, ...completed }),
+  ];
+}
+
+function tree(events: ExecutionEventView[]): ExecutionTreeResponse {
+  return {
+    truncated: false,
+    root: {
+      truncated: false, executionId: 1, agentCode: null, agentName: "에이전트", status: "SUCCEEDED",
+      model: null, inputTokens: null, outputTokens: null, estimatedCostMicros: null, latencyMs: null,
+      startedAt: "2026-12-01T00:00:00Z", events, children: [],
+    },
+  };
+}
+
+function use(memoryId: number, title: string, toolCallIds?: string[]): MemoryUse {
+  return { executionId: 1, memoryId, title, scope: "USER", toolCallIds };
+}
+
+/** 줄의 문장마다 붙은 기억 제목이다. */
+function titles(items: ReturnType<typeof fromTree>, uses: MemoryUse[]) {
+  const { byItem } = memoryLines(items, uses);
+  return items.map((item) => [activityLabel(item), (byItem.get(item.key) ?? []).map((entry) => entry.title)]);
+}
+
+test("기억 줄마다 그 호출이 읽은 기억의 제목이 붙는다", () => {
+  const items = fromTree(tree([
+    ...call(1, MEMORY_READ, "call-a"),
+    ...call(3, "web_search", "call-b"),
+    ...call(5, MEMORY_READ, "call-c"),
+  ]));
+
+  assert.deepEqual(titles(items, [use(40, "우리 집 규칙", ["call-c"]), use(12, "딸 이름", ["call-a"])]), [
+    ["기억을 떠올렸어요", ["딸 이름"]],
+    ["검색했어요", []],
+    ["기억을 떠올렸어요", ["우리 집 규칙"]],
+  ]);
+});
+
+test("같은 기억을 두 번 읽으면 두 줄 모두에 붙는다", () => {
+  const items = fromTree(tree([...call(1, MEMORY_READ, "call-a"), ...call(3, MEMORY_READ, "call-b")]));
+
+  assert.deepEqual(titles(items, [use(12, "딸 이름", ["call-a", "call-b"])]), [
+    ["기억을 떠올렸어요", ["딸 이름"]],
+    ["기억을 떠올렸어요", ["딸 이름"]],
+  ]);
+});
+
+test("목록에 없는 기억을 읽은 줄에는 제목이 붙지 않는다", () => {
+  // 남의 기억이나 지운 기억은 Control Plane 이 목록에서 뺀다. 줄은 남고 제목은 없다.
+  const items = fromTree(tree(call(1, MEMORY_READ, "call-a")));
+
+  const lines = memoryLines(items, []);
+  assert.equal(lines.byItem.size, 0);
+  assert.deepEqual(lines.orphans, []);
+  assert.equal(activityLabel(items[0]!), "기억을 떠올렸어요");
+});
+
+test("호출 id 가 없는 옛 기록은 성공한 기억 줄에 읽은 순서로 붙고, 남으면 마지막 줄에 붙는다", () => {
+  const items = fromTree(tree([
+    ...call(1, MEMORY_READ, "call-a"),
+    ...call(3, MEMORY_READ, "call-b", { failed: true }),
+    ...call(5, MEMORY_READ, "call-c"),
+  ]));
+
+  assert.deepEqual(titles(items, [use(1, "하나"), use(2, "둘"), use(3, "셋")]), [
+    ["기억을 떠올렸어요", ["하나"]],
+    ["기억을 떠올렸어요", []],
+    ["기억을 떠올렸어요", ["둘", "셋"]],
+  ]);
+});
+
+test("기억 줄이 하나도 없으면 붙일 곳 없는 기억으로 남긴다", () => {
+  const items = fromTree(tree(call(1, "web_search", "call-a")));
+
+  const lines = memoryLines(items, [use(12, "딸 이름", ["call-z"])]);
+  assert.equal(lines.byItem.size, 0);
+  assert.deepEqual(lines.orphans.map((entry) => entry.title), ["딸 이름"]);
+});
+
+test("중계 도구 줄은 실제로 부른 도구의 문장과 플러그인 이름으로 보인다", () => {
+  const items = fromTree(tree([
+    ...call(1, "tool_call", "call-a", {
+      calledToolName: "mcp__mail__read_message",
+      connector: { service: "메일", title: "메일 읽기" },
+    }),
+    ...call(3, "tool_call", "call-b", { calledToolName: MEMORY_READ }),
+    ...call(5, "tool_call", "call-c"),
+  ]));
+
+  assert.deepEqual(titles(items, [use(12, "딸 이름", ["call-b"])]), [
+    ["메일 · 메일 읽기", []],
+    ["기억을 떠올렸어요", ["딸 이름"]],
+    // plugin 기록이 오지 않은 줄은 예전 문장이다
+    ["찾은 도구를 썼어요", []],
+  ]);
+});

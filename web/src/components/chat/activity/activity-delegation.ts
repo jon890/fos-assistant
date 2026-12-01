@@ -56,6 +56,8 @@ export function applyDelegationActivity(
                 // 끝 사건의 빈 `detail` 은 시작 사건의 대상(검색어)을 지우지 않는다.
                 detail: event.detail || entry.detail,
                 connector: entry.connector ?? event.connector ?? null,
+                calledToolName:
+                  event.calledToolName ?? entry.calledToolName ?? undefined,
                 delegatedAgentName:
                   entry.delegatedAgentName ??
                   event.delegatedAgentName ??
@@ -82,6 +84,7 @@ export function applyDelegationActivity(
     delegated: true,
     parent,
     delegatedAgentName: event.delegatedAgentName ?? undefined,
+    calledToolName: event.calledToolName ?? undefined,
   });
   if (event.phase === "completed") tool.durationMs = event.durationMs ?? null;
   const helper = items.findIndex(
@@ -101,7 +104,12 @@ function item(
     ActivityItem,
     "kind" | "name" | "connector" | "detail" | "state" | "pairKey"
   > &
-    Partial<Pick<ActivityItem, "delegated" | "parent" | "delegatedAgentName">>,
+    Partial<
+      Pick<
+        ActivityItem,
+        "delegated" | "parent" | "delegatedAgentName" | "calledToolName"
+      >
+    >,
 ): ActivityItem {
   return {
     key: `delegated-${items.length}-${fields.pairKey}`,

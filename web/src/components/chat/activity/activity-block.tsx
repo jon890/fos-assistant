@@ -121,14 +121,14 @@ type Props =
       failed?: boolean;
       /** 끝난 답이 연 원문. 펼친 안쪽 끝에만 그린다 */
       sourceReads?: SourceReadSummary | null;
-      /** 끝난 답이 본문을 받은 기억. 펼친 안쪽 끝에만 그린다 */
+      /** 끝난 답이 본문을 받은 기억. 「기억을 떠올렸어요」 줄 아래에 그린다 */
       memoryUses?: MemoryUse[];
-      /** 참고한 기억의 단추가 반응을 남길 대화. 없으면 단추를 그리지 않는다 */
+      /** 기억 단추가 반응을 남길 대화. 없으면 단추를 그리지 않는다 */
       conversationId?: string | null;
       onOpenPanel?(): void;
     };
 
-/** 대화 번호가 있을 때만 참고한 기억마다 「관련 없음」, 「틀림」 단추를 붙인다. */
+/** 대화 번호가 있을 때만 기억마다 「관련 없음」, 「틀림」 단추를 붙인다. */
 function memoryUseFeedback(conversationId: string | null | undefined) {
   if (!conversationId) return undefined;
   return function MemoryUseActions(use: MemoryUse) {
@@ -294,7 +294,17 @@ export function ActivityBlock(props: Props) {
                     BOTTOM_TOLERANCE_PX;
                 }}
               >
-                <ActivityTimeline items={items} />
+                <ActivityTimeline
+                  items={items}
+                  memoryUses={
+                    props.mode === "saved" ? props.memoryUses : undefined
+                  }
+                  memoryUseActions={
+                    props.mode === "saved"
+                      ? memoryUseFeedback(props.conversationId)
+                      : undefined
+                  }
+                />
               </div>
             ) : loadFailed ? (
               <p
@@ -319,11 +329,7 @@ export function ActivityBlock(props: Props) {
               </p>
             )}
             {props.mode === "saved" ? (
-              <ActivityReferences
-                sourceReads={props.sourceReads}
-                memoryUses={props.memoryUses}
-                memoryUseActions={memoryUseFeedback(props.conversationId)}
-              />
+              <ActivityReferences sourceReads={props.sourceReads} />
             ) : null}
             {duration !== null || props.onOpenPanel ? (
               <div className="mt-2 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">

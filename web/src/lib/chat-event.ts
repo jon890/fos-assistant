@@ -52,6 +52,10 @@ export type ChatEvent = {
   connector?: ConnectorToolName | null;
   /** 실행 트리에서 옮긴 `agent_delegate` 도구 사건의 맡은 에이전트 이름이다. Control Plane 이 맡긴 실행에서 정한다 */
   delegatedAgentName?: string | null;
+  /** 실행 트리에서 옮긴 도구 사건의 Hermes 도구 호출 id 다. 기억 줄을 「참고한 기억」 과 잇는 데 쓴다. 흐르는 사건에는 없다 */
+  toolCallId?: string | null;
+  /** 실행 트리에서 옮긴 `tool_call` 사건이 실제로 부른 도구의 등록 이름이다. 흐르는 사건에는 없다 */
+  calledToolName?: string | null;
   detail?: string | null;
   conversationId?: string | null;
   messageId?: number | null;
