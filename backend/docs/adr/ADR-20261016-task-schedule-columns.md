@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-16
+- **개정(2026-12-01, 사용자 결정)**: 작업은 시간대를 갖지 않는다. 일정은 서비스 시간대로 해석하고 `time_zone` 컬럼을 지운다. 결정은 [ADR-20261201 / service-timezone](../../../docs/adr/ADR-20261201-service-timezone.md) 가 갖는다
 
 ### 맥락
 
