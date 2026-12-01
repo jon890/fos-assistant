@@ -14,6 +14,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.springframework.scheduling.annotation.Scheduled;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -78,6 +83,49 @@ class PriceCatalogSyncTest {
         assertThat(Files.readAllBytes(file)).isEqualTo(SECOND);
         assertThat(Files.getLastModifiedTime(file)).isNotEqualTo(OLD);
         assertThat(leftovers()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주기 호출은 받기를 백그라운드로 넘기고 스케줄러 스레드를 붙잡지 않는다")
+    void scheduledEntryDoesNotBlockSchedulerThread() throws Exception {
+        Path file = dir.resolve("catalog.json");
+        CountDownLatch release = new CountDownLatch(1);
+        downloader.blockUntil(release);
+        downloader.answer(FIRST);
+        TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
+        clock.set(NOW);
+        PriceCatalogSync sync = new PriceCatalogSync(
+            LiveProperties.fixed(PricingProperties.class, new PricingProperties(file.toString())),
+            properties("0 17 * * * *"),
+            downloader,
+            tasks,
+            clock);
+        Method scheduled = Arrays.stream(PriceCatalogSync.class.getMethods())
+            .filter(method -> method.isAnnotationPresent(Scheduled.class))
+            .findFirst()
+            .orElseThrow();
+
+        CountDownLatch returned = new CountDownLatch(1);
+        Thread scheduler = Thread.ofPlatform().start(() -> {
+            try {
+                scheduled.invoke(sync);
+            } catch (ReflectiveOperationException ex) {
+                throw new IllegalStateException(ex);
+            } finally {
+                returned.countDown();
+            }
+        });
+        try {
+            assertThat(returned.await(2, TimeUnit.SECONDS))
+                .as("models.dev 가 답하지 않는 동안에도 주기 호출은 곧바로 돌아온다")
+                .isTrue();
+        } finally {
+            release.countDown();
+            scheduler.join(Duration.ofSeconds(5));
+        }
+        tasks.awaitIdle(Duration.ofSeconds(5));
+        assertThat(Files.readAllBytes(file)).isEqualTo(FIRST);
     }
 
 
@@ -206,7 +254,13 @@ class PriceCatalogSyncTest {
     private static final class ScriptedDownloader extends ModelsDevCatalogDownloader {
 
         private final Deque<Object> answers = new ArrayDeque<>();
-        private int calls;
+        private volatile CountDownLatch gate = new CountDownLatch(0);
+        private volatile int calls;
+
+
+        void blockUntil(CountDownLatch release) {
+            gate = release;
+        }
 
 
         void answer(byte[] body) {
@@ -220,8 +274,9 @@ class PriceCatalogSyncTest {
 
 
         @Override
-        public byte[] download(URI source) throws IOException {
+        public byte[] download(URI source) throws IOException, InterruptedException {
             calls++;
+            gate.await();
             Object next = answers.poll();
             if (next instanceof byte[] body) {
                 return body;

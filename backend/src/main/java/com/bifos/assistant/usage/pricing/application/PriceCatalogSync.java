@@ -56,14 +56,24 @@ public class PriceCatalogSync {
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {
         if (properties.enabled()) {
-            backgroundTasks.start("price-catalog-sync", this::syncIfDue);
+            syncInBackground();
         }
     }
 
 
-    /** 받을 때가 됐으면 받는다. 이미 받고 있으면 기다리지 않고 넘어간다. */
+    /**
+     * 받기를 백그라운드로 넘기고 곧바로 돌아온다.
+     *
+     * <p>일정 실행의 스레드는 하나라, 여기서 models.dev 를 기다리면 그동안 예약 작업 발화 같은 다른 일정이 멈춘다.
+     */
     @Scheduled(cron = "${assistant.pricing.sync.cron}")
-    public void syncIfDue() {
+    public void syncInBackground() {
+        backgroundTasks.start("price-catalog-sync", this::syncIfDue);
+    }
+
+
+    /** 받을 때가 됐으면 받는다. 이미 받고 있으면 기다리지 않고 넘어간다. */
+    void syncIfDue() {
         if (!running.tryLock()) {
             return;
         }
