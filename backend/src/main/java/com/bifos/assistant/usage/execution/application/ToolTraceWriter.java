@@ -16,7 +16,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>오류 종류와 요약은 사건의 실패 표시가 참인 줄에만 옮긴다. hook 과 사건은 실패를 다르게 판정할 수 있어, 실패 표시가 없는 줄에
  * 오류가 붙어 보이지 않게 한다. 걸린 시간은 줄에 값이 없을 때만 채운다. 사건 줄과 도구 이름이 다르면 옮기지 않는다. 다만 Tool
- * Search 의 {@code tool_call} 은 사건이 다리 이름을, hook 이 실제 도구 이름을 보내므로 이름을 보지 않는다.
+ * Search 의 {@code tool_call} 은 사건이 다리 이름을, hook 이 실제 도구 이름을 보내므로 이름을 보지 않고, hook 이 본 실제 이름을 그 줄에
+ * 적는다.
  */
 @Service
 @Slf4j
@@ -24,7 +25,7 @@ import org.springframework.stereotype.Service;
 public class ToolTraceWriter {
 
     /** Tool Search 가 실제 도구를 대신 부르는 다리 도구다. 사건에는 이 이름이, hook 에는 실제 이름이 온다. */
-    static final String BRIDGE_TOOL = "tool_call";
+    static final String BRIDGE_TOOL = ExecutionEvent.BRIDGE_TOOL;
 
     private final ToolTraceLedger ledger;
     private final ToolTraceRows rows;
@@ -83,6 +84,7 @@ public class ToolTraceWriter {
         boolean failed = Boolean.TRUE.equals(event.failed());
         event.recordToolTrace(
             trace.durationMs(), failed ? trace.errorType() : null, failed ? trace.errorSummary() : null);
+        event.recordCalledTool(trace.toolName());
         return true;
     }
 

@@ -1,0 +1,440 @@
+package com.bifos.assistant.browser.login;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.application.UserBrowserPurge;
+import com.bifos.assistant.browser.login.application.SavedLogins;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.application.dto.SavedLoginList;
+import com.bifos.assistant.browser.login.config.SavedLoginProperties;
+import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
+import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.crypto.domain.BinaryCipher;
+import com.bifos.assistant.crypto.domain.SealedText;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 저장한 로그인의 저장 판정, 암호화, 기록을 실제 DB(H2)와 실제 데이터 key 로 본다. 근거는 docs/features/in-chat-login/design.md 의
+ * 「PR2 저장 표」, 「PR2 저장」, 「PR2 사용 기록」 이다.
+ */
+@BackendIntegrationTest
+class SavedLoginsTest {
+
+    /** 합성 비밀값이다. 실제 계정과 상관없다. */
+    private static final String PASSWORD = "synthetic-pw-" + UUID.randomUUID();
+    private static final String USERNAME = "synthetic-id-" + UUID.randomUUID();
+
+    @Autowired
+    SavedLogins savedLogins;
+
+    @Autowired
+    BrowserSavedLoginRepository repository;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    BinaryCipher cipher;
+
+    @Autowired
+    BrowserSiteBlocks siteBlocks;
+
+    @Autowired
+    Clock clock;
+
+    @Autowired
+    PlatformTransactionManager transactions;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    UserBrowserPurge browserPurge;
+
+    private final List<Long> userIds = new ArrayList<>();
+
+
+    @BeforeEach
+    void setUp() {
+        jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_BLOCKED_SITES'");
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_BLOCKED_SITES'");
+        for (Long id : userIds) {
+            jdbc.update("DELETE FROM browser_saved_login WHERE user_id = ?", id);
+            jdbc.update("DELETE FROM user_browser WHERE user_id = ?", id);
+        }
+        userIds.clear();
+    }
+
+
+    @Test
+    @DisplayName("저장하면 아이디와 비밀번호의 원문이 어느 테이블의 문자열 칸에도 없고, 그 줄의 AAD 로만 풀린다")
+    void storesOnlySealedValues() {
+        Long owner = user();
+        Long other = user();
+
+        assertThat(savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
+            .isEqualTo(SaveOutcome.SAVED);
+        savedLogins.save(other, "naver.com", "nid.naver.com", credentials("other-id", "other-pw"));
+
+        assertThat(columnsContaining(PASSWORD)).isEmpty();
+        assertThat(columnsContaining(USERNAME)).isEmpty();
+        BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow();
+        BrowserSavedLogin otherRow = repository.findByUserIdAndSite(other, "naver.com").orElseThrow();
+        assertThat(row.hasValues()).isTrue();
+        assertThat(open(row, row, "password_sealed")).contains(PASSWORD);
+        assertThat(open(row, row, "username_sealed")).contains(USERNAME);
+        // 다른 줄이나 다른 칸의 자리로 옮긴 암호문은 열리지 않는다
+        assertThat(open(row, otherRow, "password_sealed")).isEmpty();
+        assertThat(cipher.openBytes(row.contentKeyId(), row.userId(),
+            "browser_saved_login:" + row.id() + ":column:username_sealed:user:" + row.userId(), row.passwordSealed()))
+                .isEmpty();
+        assertThat(row.history()).doesNotContain(PASSWORD).doesNotContain(USERNAME);
+    }
+
+
+    @Test
+    @DisplayName("같은 사이트에 다시 저장하면 한 줄의 값과 로그인 호스트를 바꾸고 다시 확인 필요를 쓸 수 있음으로 둔다")
+    void replacesSameSite() {
+        Long owner = user();
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+        jdbc.update("UPDATE browser_saved_login SET status = 'RECHECK' WHERE user_id = ?", owner);
+
+        assertThat(savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, "new-" + PASSWORD)))
+            .isEqualTo(SaveOutcome.REPLACED);
+
+        assertThat(repository.findByUserIdOrderBySiteAsc(owner)).hasSize(1);
+        BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow();
+        assertThat(row.status()).isEqualTo(SavedLoginStatus.READY);
+        assertThat(open(row, row, "password_sealed")).contains("new-" + PASSWORD);
+        assertThat(kinds(row)).containsExactlyInAnyOrder(SavedLoginEvent.SAVED, SavedLoginEvent.REPLACED);
+    }
+
+
+    @Test
+    @DisplayName("막는 사이트와 관리자가 더한 사이트, 사이트 밖의 로그인 호스트는 저장하지 않고 계정 로그인 화면은 저장한다")
+    void blocksLoginBlockedSites() {
+        Long owner = user();
+        siteBlocks.replace(1L, List.of("example-blocked.test"));
+
+        assertThat(savedLogins.save(owner, "kbstar.com", "obank.kbstar.com", credentials(USERNAME, PASSWORD)))
+            .isEqualTo(SaveOutcome.BLOCKED);
+        assertThat(savedLogins.save(owner, "example-blocked.test", "login.example-blocked.test",
+            credentials(USERNAME, PASSWORD))).isEqualTo(SaveOutcome.BLOCKED);
+        assertThat(savedLogins.save(owner, "myaccount.google.com", "myaccount.google.com",
+            credentials(USERNAME, PASSWORD))).isEqualTo(SaveOutcome.BLOCKED);
+        assertThat(savedLogins.save(owner, "naver.com", "evil.example", credentials(USERNAME, PASSWORD)))
+            .isEqualTo(SaveOutcome.BLOCKED);
+        assertThat(repository.findByUserIdOrderBySiteAsc(owner)).isEmpty();
+
+        assertThat(savedLogins.save(owner, "google.com", "accounts.google.com", credentials(USERNAME, PASSWORD)))
+            .isEqualTo(SaveOutcome.SAVED);
+        assertThat(savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
+            .isEqualTo(SaveOutcome.SAVED);
+    }
+
+
+    @Test
+    @DisplayName("스위치를 끈 사이트는 값을 바꾸지 않고, 아이디를 모르면 줄을 만들지 않는다. 받은 바이트는 끝나면 지운다")
+    void skipsDisabledAndUnknownUsername() {
+        Long owner = user();
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+        savedLogins.setEnabled(owner, "naver.com", false);
+        String before = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow().passwordSealed();
+
+        LoginCredentials next = credentials(USERNAME, "new-" + PASSWORD);
+        assertThat(savedLogins.save(owner, "naver.com", "nid.naver.com", next)).isEqualTo(SaveOutcome.DISABLED);
+        assertThat(repository.findByUserIdAndSite(owner, "naver.com").orElseThrow().passwordSealed()).isEqualTo(before);
+        assertThat(next.password()).containsOnly((byte)0);
+
+        assertThat(savedLogins.save(owner, "wanted.jobs", "id.wanted.jobs", credentials("", PASSWORD)))
+            .isEqualTo(SaveOutcome.SKIPPED);
+        assertThat(repository.findByUserIdAndSite(owner, "wanted.jobs")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("설정 값이 꺼졌거나 암호화를 쓸 수 없으면 줄을 만들지 않고 저장할 수 없다고 답한다")
+    void refusesWithoutEncryptionOrSetting() {
+        Long owner = user();
+        SavedLogins off = new SavedLogins(
+            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions));
+        SavedLogins noKek = new SavedLogins(
+            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions));
+
+        assertThat(off.available()).isFalse();
+        assertThat(off.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
+            .isEqualTo(SaveOutcome.UNAVAILABLE);
+        assertThat(noKek.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
+            .isEqualTo(SaveOutcome.UNAVAILABLE);
+        assertThat(repository.findByUserIdOrderBySiteAsc(owner)).isEmpty();
+        assertThat(SaveOutcome.UNAVAILABLE.notice()).contains("save_unavailable");
+    }
+
+
+    @Test
+    @DisplayName("KEK 는 있어도 데이터 key 를 쓰지 못하면 빈 줄도 남기지 않고, KEK 가 없어도 목록과 지우기, 스위치는 되며 아이디는 빈 값이다")
+    void keyFailureLeavesNoRowAndListStillWorks() {
+        Long owner = user();
+        SavedLogins brokenKey = new SavedLogins(
+            new SavedLoginProperties(true), new BrokenKeyCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions));
+        assertThat(brokenKey.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
+            .isEqualTo(SaveOutcome.UNAVAILABLE);
+        assertThat(repository.findByUserIdOrderBySiteAsc(owner)).isEmpty();
+
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+        savedLogins.save(owner, "wanted.jobs", "id.wanted.jobs", credentials(USERNAME, PASSWORD));
+        SavedLogins noKek = new SavedLogins(
+            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions));
+        SavedLoginList list = noKek.list(owner);
+        assertThat(list.available()).isFalse();
+        assertThat(list.items()).extracting(SavedLoginList.Item::username).containsOnly("");
+        noKek.setEnabled(owner, "naver.com", false);
+        noKek.delete(owner, "wanted.jobs");
+        assertThat(savedLogins.list(owner).items()).singleElement().satisfies(item -> {
+            assertThat(item.site()).isEqualTo("naver.com");
+            assertThat(item.enabled()).isFalse();
+            assertThat(item.username()).isEqualTo(USERNAME);
+        });
+    }
+
+
+    @Test
+    @DisplayName("저장 뒤 관리자가 그 사이트를 막으면 값은 남고 목록에서 막힌 사이트로 보인다")
+    void listsBlockedAfterAdminBlocks() {
+        Long owner = user();
+        savedLogins.save(owner, "shop.example", "login.shop.example", credentials(USERNAME, PASSWORD));
+        assertThat(savedLogins.list(owner).items()).singleElement().satisfies(item -> assertThat(item.blocked()).isFalse());
+
+        siteBlocks.replace(1L, List.of("shop.example"));
+
+        assertThat(savedLogins.list(owner).items()).singleElement().satisfies(item -> {
+            assertThat(item.blocked()).isTrue();
+            assertThat(item.siteName()).isEqualTo("shop.example");
+        });
+    }
+
+
+    @Test
+    @DisplayName("같은 사이트의 첫 저장 둘이 겹쳐도 한 줄이고, 스위치와 지우기가 겹쳐도 어느 변경도 잃지 않는다")
+    void concurrentWritesKeepOneRow() throws Exception {
+        Long owner = user();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CyclicBarrier barrier = new CyclicBarrier(2);
+            Callable<SaveOutcome> save = () -> {
+                barrier.await(5, TimeUnit.SECONDS);
+                return savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+            };
+            Future<SaveOutcome> first = pool.submit(save);
+            Future<SaveOutcome> second = pool.submit(save);
+            assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrder(SaveOutcome.SAVED, SaveOutcome.REPLACED);
+            assertThat(repository.findByUserIdOrderBySiteAsc(owner)).hasSize(1);
+
+            CyclicBarrier both = new CyclicBarrier(2);
+            Future<?> toggle = pool.submit(() -> {
+                both.await(5, TimeUnit.SECONDS);
+                savedLogins.setEnabled(owner, "naver.com", false);
+                return null;
+            });
+            Future<?> delete = pool.submit(() -> {
+                both.await(5, TimeUnit.SECONDS);
+                savedLogins.delete(owner, "naver.com");
+                return null;
+            });
+            toggle.get(10, TimeUnit.SECONDS);
+            delete.get(10, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow();
+        assertThat(row.hasValues()).isFalse();
+        assertThat(row.enabled()).isFalse();
+        assertThat(kinds(row)).contains(SavedLoginEvent.SAVED, SavedLoginEvent.DELETED);
+    }
+
+
+    @Test
+    @DisplayName("지우면 값만 비우고 스위치와 기록은 남고, 다시 저장하면 새로 저장으로 남는다. 브라우저 줄을 지워도 저장한 줄은 남는다")
+    void deleteKeepsSwitchAndHistory() {
+        Long owner = user();
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+        savedLogins.setEnabled(owner, "naver.com", false);
+        savedLogins.delete(owner, "naver.com");
+        savedLogins.delete(owner, "naver.com");
+
+        BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow();
+        assertThat(row.hasValues()).isFalse();
+        assertThat(row.usernameSealed()).isNull();
+        assertThat(row.contentKeyId()).isNull();
+        assertThat(row.enabled()).isFalse();
+        assertThat(kinds(row)).containsExactlyInAnyOrder(SavedLoginEvent.SAVED, SavedLoginEvent.DELETED);
+
+        savedLogins.setEnabled(owner, "naver.com", true);
+        assertThat(savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
+            .isEqualTo(SaveOutcome.SAVED);
+
+        jdbc.update("""
+            INSERT INTO user_browser (user_id, status, profile_key, created_at, updated_at, version)
+            VALUES (?, 'STOPPED', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0)
+            """, owner, String.format("%064x", owner));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> browserPurge.purgeUser(owner));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_browser WHERE user_id = ?", Integer.class, owner)).isZero();
+        assertThat(repository.findByUserIdAndSite(owner, "naver.com").orElseThrow().hasValues()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("정리는 90일이 지난 항목을 빼고 값도 기록도 없는 켜진 줄을 지우며, 꺼진 줄과 값이 있는 줄은 남긴다")
+    void recordsAndSweeps() {
+        Long owner = user();
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+
+        Instant old = clock.instant().minus(Duration.ofDays(120));
+        String oldHistory = SavedLoginHistory.empty().add(SavedLoginEvent.SAVED, null, old).toJson();
+        savedLogins.save(owner, "wanted.jobs", "id.wanted.jobs", credentials(USERNAME, PASSWORD));
+        savedLogins.delete(owner, "wanted.jobs");
+        savedLogins.save(owner, "kakao.com", "accounts.kakao.com", credentials(USERNAME, PASSWORD));
+        savedLogins.setEnabled(owner, "kakao.com", false);
+        savedLogins.delete(owner, "kakao.com");
+        jdbc.update("UPDATE browser_saved_login SET history = ? WHERE user_id = ? AND site IN ('wanted.jobs', 'kakao.com')",
+            oldHistory, owner);
+
+        savedLogins.sweep();
+
+        assertThat(repository.findByUserIdAndSite(owner, "wanted.jobs")).isEmpty();
+        BrowserSavedLogin kept = repository.findByUserIdAndSite(owner, "kakao.com").orElseThrow();
+        assertThat(kept.enabled()).isFalse();
+        assertThat(kept.readHistory().isEmpty()).isTrue();
+        assertThat(repository.findByUserIdAndSite(owner, "naver.com")).isPresent();
+    }
+
+
+    private Long user() {
+        String email = "saved-login-" + UUID.randomUUID() + "@example.com";
+        AppUser user = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER));
+        userIds.add(user.id());
+        return user.id();
+    }
+
+
+    private static LoginCredentials credentials(String username, String password) {
+        return new LoginCredentials(username.getBytes(StandardCharsets.UTF_8), password.getBytes(StandardCharsets.UTF_8));
+    }
+
+
+    /** {@code sealedRow} 의 그 칸 암호문을 {@code placeRow} 자리의 AAD 로 푼다. */
+    private Optional<String> open(BrowserSavedLogin sealedRow, BrowserSavedLogin placeRow, String column) {
+        String sealed = column.equals("password_sealed") ? sealedRow.passwordSealed() : sealedRow.usernameSealed();
+        String aad = "browser_saved_login:" + placeRow.id() + ":column:" + column + ":user:" + placeRow.userId();
+        return cipher.openBytes(sealedRow.contentKeyId(), placeRow.userId(), aad, sealed)
+            .map(bytes -> new String(bytes, StandardCharsets.UTF_8));
+    }
+
+
+    private static List<SavedLoginEvent> kinds(BrowserSavedLogin row) {
+        return row.readHistory().days().stream().map(SavedLoginHistory.Day::kind).toList();
+    }
+
+
+    /** 모든 테이블의 문자열 칸에서 그 글을 품은 칸을 찾는다. */
+    private List<String> columnsContaining(String value) {
+        List<Map<String, Object>> columns = jdbc.queryForList("""
+            SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = SCHEMA()
+              AND DATA_TYPE IN ('CHARACTER VARYING', 'CHARACTER', 'CHARACTER LARGE OBJECT', 'JSON')
+            """);
+        assertThat(columns).isNotEmpty();
+        List<String> found = new ArrayList<>();
+        for (Map<String, Object> column : columns) {
+            String table = (String)column.get("TABLE_NAME");
+            String name = (String)column.get("COLUMN_NAME");
+            Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM \"" + table + "\" WHERE CAST(\"" + name + "\" AS VARCHAR) LIKE ?",
+                Integer.class, "%" + value + "%");
+            if (count != null && count > 0) {
+                found.add(table + "." + name);
+            }
+        }
+        return found;
+    }
+
+
+    /** KEK 는 있지만 데이터 key 를 풀지 못하는 설치다. 실제 {@code DataKeyService} 처럼 예외를 던진다. */
+    private static final class BrokenKeyCipher implements BinaryCipher {
+
+        @Override
+        public boolean enabled() {
+            return true;
+        }
+
+
+        @Override
+        public Optional<SealedText> sealBytes(Long ownerUserId, String aad, byte[] plain) {
+            throw new IllegalStateException("data key cannot be unwrapped");
+        }
+
+
+        @Override
+        public Optional<byte[]> openBytes(Long keyId, Long ownerUserId, String aad, String sealed) {
+            return Optional.empty();
+        }
+    }
+
+    /** KEK 가 없는 설치의 암호화다. */
+    private static final class DisabledCipher implements BinaryCipher {
+
+        @Override
+        public boolean enabled() {
+            return false;
+        }
+
+
+        @Override
+        public Optional<SealedText> sealBytes(Long ownerUserId, String aad, byte[] plain) {
+            return Optional.empty();
+        }
+
+
+        @Override
+        public Optional<byte[]> openBytes(Long keyId, Long ownerUserId, String aad, String sealed) {
+            return Optional.empty();
+        }
+    }
+}

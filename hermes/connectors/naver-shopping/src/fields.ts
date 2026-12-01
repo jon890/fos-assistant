@@ -103,6 +103,19 @@ export const CATALOG = {
 export const PRODUCT_OPTION_BUTTON = 'button[aria-haspopup="listbox"]';
 
 /**
+ * 상품 화면의 구매 상자 단추(2026-12-01 실측, 구조만). 글이 아니라 `data-shp-area-id` 로 찾는다.
+ * 넓은 모양(1280px 이상)은 `buy` 단추의 글이 「구매하기」 와 정확히 같고 옵션 드롭다운 `optselect` 가 본문에 있다.
+ * 좁은 모양(1024px 이하)은 `buy_open` 단추 하나이고 글이 「구매하기구매하기」 로 이어 읽혀 글로 맞추면 놓친다. 옵션 드롭다운은 없다.
+ */
+export const BUY_AREA = {
+  wide: 'button[data-shp-area-id="buy"]',
+  narrow: 'button[data-shp-area-id="buy_open"]',
+  /** 넓은 모양의 필수 옵션 드롭다운. 본문과 떠 있는 구매 영역에 두 벌 있다. */
+  optionButton:
+    '[role="button"][aria-haspopup="listbox"][data-shp-area-id="optselect"]',
+};
+
+/**
  * 상품 화면에 그려진 옵션 드롭다운(2026-11-29 브랜드스토어 PC 화면 실측, 구조만). 상태에 옵션 칸(`optionCombinations`,
  * `optionStandards` 값)이 없고 화면 요소에만 있는 상품이다. 드롭다운은 `a[role=button][aria-haspopup=listbox]` 이고, 같은 묶음
  * 안에 값 목록 `a[role=option]` 이 처음부터 들어 있다(열지 않아도 있다). 필수 옵션과 추가 옵션은 `data-shp-area-id` 로 나뉜다.
@@ -208,3 +221,51 @@ export const PURCHASE_HISTORY = {
 export const ORDER_SERVICE_TYPE = "ORDER";
 /** 고정 식이 한 번에 돌려주는 항목의 상한. 첫 페이지는 15건이었다. */
 export const ORDER_RAW_MAX = 100;
+
+/**
+ * 상품 화면이 따로 부르는 요청(2026-12-01 실측, 구조만). 스마트스토어는 `/i/`, 브랜드스토어는 `/n/` 로 시작한다.
+ * 상태(`__PRELOADED_STATE__`)에는 옵션 상품도 옵션 칸이 비어 있고, 옵션과 조합, 재고는 상품 요청의 응답에만 있다.
+ * 적립은 혜택 요청(POST)의 응답에만 있다. 탭은 이 두 응답만 받아 둔다(`tab.ts` 의 `watchResponses`).
+ */
+export const STORE_API = {
+  /** `GET /{i|n}/v2/channels/<channelUid>/products/<번호>?withWindow=...`. 끝의 번호가 상품 번호다. */
+  product: /^\/[in]\/v2\/channels\/[^/]+\/products\/([0-9]+)$/,
+  /** `POST /{i|n}/v2/channels/<channelUid>/product-benefits/<번호>`. */
+  benefits: /^\/[in]\/v2\/channels\/[^/]+\/product-benefits\/([0-9]+)$/,
+  /** 상품 응답에서 상태의 상품 칸에 덮어 읽는 옵션 칸. 칸 이름은 상태와 같다(`PRODUCT`). */
+  optionKeys: [
+    "options",
+    "optionCombinations",
+    "optionStandards",
+    "stockQuantity",
+  ],
+};
+
+/**
+ * 혜택 응답의 적립 칸(2026-12-01 실측, 구조만). `point.pointResult` 와 `optimalDiscountResult.pointResult` 가 같은 꼴이다.
+ * 금액은 정수 원, `pointValue` 는 % 다(페이머니·통장은 소수).
+ * 화면의 「최대 적립 포인트」 는 `totalExpectedPoint` 와 같았고, 그 값은 기본 구매 적립, 리뷰, 멤버십, 카드(또는 바우처), 판매자 구매
+ * 적립을 더한 것이다. 페이머니·통장 적립은 들지 않는다.
+ */
+export const BENEFIT = {
+  result: [
+    ["point", "pointResult"],
+    ["optimalDiscountResult", "pointResult"],
+  ],
+  total: [["pointAmountSummary", "totalExpectedPoint"]],
+  basePurchase: [["adminPoint", "purchasePoint"]],
+  sellerPurchase: [["sellerPoint", "purchasePoint"]],
+  membership: [["adminPoint", "membershipPoint"]],
+  adminReview: [["adminPoint", "reviewPoint", "totalExpectedPoint"]],
+  sellerReview: [["sellerPoint", "reviewPoint", "totalExpectedPoint"]],
+  card: [["adminPoint", "nonMembershipCardPoint"]],
+  voucher: [["adminPoint", "nonBabyVoucher"]],
+  payMoney: [["adminPoint", "paymoneyPoint"]],
+  bankbook: [["adminPoint", "bankbookPoint"]],
+  /** 적립 항목 하나의 금액과 % 칸. 카드는 `maxBenefitValue` 가 최대 금액이다. */
+  amount: ["calculatedPoint"],
+  rate: ["pointValue"],
+  maxAmount: ["maxBenefitValue"],
+  /** 로그인한 사용자가 멤버십 회원인가. 적립 결과 안과 응답 머리 둘 다 본다(어느 쪽인지 재지 못했다). */
+  isMember: [["userInfo", "isUserMembership"]],
+};
