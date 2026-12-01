@@ -67,8 +67,15 @@ flowchart LR
 | `web/src/components/admin/` 의 모델 화면 | 범주마다 단계표와 공용 범주 이름, 개인 구독 범주 켜기 |
 | `web/src/app/settings/ai-subscription/` (새 화면) | 토큰 넣기, 바꾸기, 지우기, 상태와 안내 |
 
-층 순서(`TopLevelPackageOrder` 의 `ORDER`)를 지킨다. `subscription` 은 `people` 과 `connector` 사이에 둔다. 아래층의 `user`(사용자 줄), `notification`, `agent`, `usage`(`UserExecutionLimiter`), `chat`(`ModelSettingStore`)을 부르고, 위층 `people` 의 `UserPurgeParticipant` 는 `connector` 가 그러듯 구현만 한다.
-아래층이 이 패키지를 부를 일은 port 로 뒤집는다. `chat.modelchoice` 의 토큰 상태 조회와 `agent` 의 공개 전환 확인(지금 `AgentConnectorBindings` 와 같은 꼴)이다. 선언은 `model.provider` 가 갖고 `subscription` 과 `chat`, `usage` 가 함께 읽는다.
+층 순서(`TopLevelPackageOrder` 의 `ORDER`)를 지킨다. `subscription` 은 `people` 과 `connector` 사이에 둔다. 아래층의 `user`(사용자 줄), `notification`, `agent`, `usage`, `chat`(`ModelSettingStore`), `people`(`UserPurgeParticipant` 구현)을 부른다.
+아래층이 이 패키지를 부를 일은 모두 port 로 뒤집는다(지금 `AgentConnectorBindings` 와 같은 꼴). port 는 둘이다.
+
+| port 를 두는 곳 | 부르는 쪽 | 하는 일 |
+| --- | --- | --- |
+| `chat.modelchoice.application.port` | 범주 판정, `ChatTurnRunner`, `orchestration` 의 `AgentRunner`(`chat` 보다 위층이라 같은 port 를 쓴다) | 토큰 상태 조회, 실패 분류 뒤의 동작(다시 맞추기, 거절 표시, 관리자 알림) |
+| `agent.application.port` | `AgentLifecycleService`, `admin` 의 `AgentAdminService` | 새 비공개 에이전트를 만든 뒤 쓰기, 공개 전환과 주인 변경 전의 확인과 지우기, 관리형이 아닌 에이전트를 지우기 전의 지우기 |
+
+선언은 `model.provider` 가 갖고 `subscription` 과 `chat`, `usage` 가 함께 읽는다.
 새 서비스나 새 프로세스는 없다. 대시보드 plugin 이 이미 profile `.env` 를 쓰는 유일한 자리라 그 자리를 넓힌다.
 
 ## 인터페이스와 데이터
@@ -140,9 +147,6 @@ v1 을 읽으면 `shared.tiers` 로 옮기고 `shared.name` 은 `null`, `persona
 마지막 조건이 REQ4 의 「반영이 끝난 에이전트의 대화부터」 다. 따로 반영 상태를 저장하지 않고 Hermes 가 답한 목록으로 본다. 목록은 `ModelOptionsService` 의 지금 캐시를 쓰고, 토큰을 쓴 직후에는 그 에이전트의 목록을 한 번 다시 읽는다.
 
 실행 해석에서 개인 구독 범주가 쓸 수 없을 때는 까닭에 따라 다르다.
-
-| 까닭 | 실행 |
-| --- | --- |
 범주가 어디서 왔는지도 본다. 대화에 저장된 범주는 사용자가 그 대화에서 고른 것이고, 저장된 값이 없어 사용자 기본에서 온 범주는 고른 적이 없는 것이다.
 
 | 까닭 | 대화에 저장된 범주 | 사용자 기본에서 온 범주 |
@@ -201,13 +205,14 @@ v1 을 읽으면 `shared.tiers` 로 옮기고 `shared.name` 은 `null`, `persona
 | 넣거나 바꿨다 | 커밋한 뒤 그 사용자가 주인인 비공개 에이전트 profile 마다 `PUT`. 도는 실행을 기다리지 않는다(스펙 DECISION23). 실패한 profile 은 경고만 남기고 맞추기 주기가 다시 쓴다 |
 | 새 비공개 에이전트를 만들었다 | 만든 직후 같은 `PUT` |
 | 지웠다 | 항목을 `REMOVING` 으로 두고 암호문을 비운다. 반영 주기가 주인이 실행 중이 아닐 때(`UserExecutionLimiter#used`) profile 마다 `DELETE` 를 보내고, 모두 성공하면 항목을 지운다 |
-| 공개로 바꾸거나 주인을 바꾼다 | 사용자 경로(`AgentLifecycleService`)와 관리자 경로(`AgentAdminService`)가 같은 port 를 부른다. 그 에이전트에 도는 실행이 있으면 `CONFLICT` 로 거절하고 다시 해 달라고 안내한다. 없으면 `DELETE` 가 성공한 뒤 바꾼다 |
+| 공개로 바꾸거나 주인을 바꾼다 | 사용자 경로(`AgentLifecycleService`)와 관리자 경로(`AgentAdminService`)가 같은 port 를 트랜잭션 밖에서 부른다. 그 에이전트에 `RUNNING` 인 실행 줄이 있으면(`agent_execution` 의 에이전트 번호와 상태로 세는 쿼리를 더한다) `CONFLICT` 로 거절하고 다시 해 달라고 안내한다. 없으면 `DELETE` 가 성공한 뒤 바꾼다 |
 | 비공개 에이전트를 지운다 | 관리형 profile 은 profile 째 지워진다. 관리형이 아니면 지우기 전에 `DELETE` |
-| Control Plane 이 떴다, 10분마다 | 선언마다 그룹의 지우지 않은 에이전트 모두를 본다. 비공개이고 주인에게 「입력됨」 이나 「거절됨」 항목이 있으면 `PUT`, 그 밖에는 `DELETE` 다. `DELETE` 는 없으면 성공이라 매번 보내도 된다. 자격을 잃은 profile 에 남은 토큰을 이 주기가 지운다. 「지우는 중」 항목의 `DELETE` 는 주인이 실행 중이 아닐 때만 보낸다 |
+| Control Plane 이 떴다, 10분마다 | 선언마다 그룹의 지우지 않은 에이전트 모두를 본다. 비공개이고 주인에게 「입력됨」 이나 「거절됨」 항목이 있으면 `PUT` 이다. 비공개이고 주인의 항목이 「지우는 중」 이면 주인이 실행 중이 아닐 때만 `DELETE` 하고, 실행 중이면 이번 주기에는 건너뛴다. 그 밖(공개, 주인 항목 없음)은 늘 `DELETE` 다. `DELETE` 는 없으면 성공이라 매번 보내도 된다. 자격을 잃은 profile 에 남은 토큰을 이 주기가 지운다 |
 
 맞추기 주기는 연결 바인딩의 `drift-cron` 과 같은 10분이다. 설정은 새 key 로 따로 둔다.
 
-**에이전트마다 잠금 하나로 차례를 정한다.** `PUT` 과 `DELETE` 는 보내기 직전에 에이전트의 공개 범위와 주인, 주인의 항목을 다시 읽고 그 결과로 무엇을 보낼지 정한다. 공개 전환과 주인 변경은 같은 잠금 안에서 `DELETE` 와 바꾸기를 끝낸다. 그래서 공개 전환과 겹친 저장이 공개 profile 에 토큰을 쓰지 못한다. 잠금은 Control Plane 메모리의 에이전트 번호별 잠금이다. 잠금을 쥔 채 데이터베이스 행 잠금을 잡지 않는다. Control Plane 한 대 전제는 웹 푸시 등록 잠금과 같다.
+**에이전트마다 잠금 하나로 차례를 정한다.** `PUT` 과 `DELETE` 는 보내기 직전에 에이전트의 공개 범위와 주인, 주인의 항목을 다시 읽고 그 결과로 무엇을 보낼지 정한다. 공개 전환과 주인 변경은 같은 잠금 안에서 `DELETE` 와 바꾸기를 끝낸다. 그래서 공개 전환과 겹친 저장이 공개 profile 에 토큰을 쓰지 못한다. 잠금은 Control Plane 메모리의 에이전트 번호별 잠금이다. Control Plane 한 대 전제는 웹 푸시 등록 잠금과 같다.
+잠금 차례는 「메모리 잠금, 그다음 행 잠금」 하나다. port 는 트랜잭션 밖에서만 부르고, 공개 범위를 바꾸는 트랜잭션(`changeVisibilityLocked` 등)은 메모리 잠금을 쥔 채 그 안에서 연다. 트랜잭션 안에서 메모리 잠금을 기다리는 길이 없어 교착이 생기지 않는다. 대시보드 호출은 메모리 잠금만 쥐고 한다.
 
 ### 실패 분류
 
@@ -216,7 +221,7 @@ v1 을 읽으면 `shared.tiers` 로 옮기고 `shared.name` 은 `null`, `persona
 | 종류 | Control Plane 이 하는 것 |
 | --- | --- |
 | `QUOTA` | 대화에 안내. 재설정 시각은 사용자 시간대로 쓴다 |
-| `AUTH` | 위 「토큰 반영」 의 잠금과 자격 확인을 거쳐 그 profile 에 `PUT` 을 한 번 보낸다. `changed` 가 거짓이면 항목을 `REJECTED` 로 두고 알림이 없었으면 하나 보낸다. 참이면 줄이 어긋났던 것이라 거절로 보지 않는다. 어느 쪽이든 이번 실행은 실패이고 대화에 안내가 보인다 |
+| `AUTH` | 위 「토큰 반영」 의 잠금과 자격 확인을 거쳐 그 profile 에 `PUT` 을 한 번 보낸다. `changed` 가 거짓이면 항목을 `REJECTED` 로 두고 알림이 없었으면 하나 보낸다. 참이면 줄이 어긋났던 것이라 거절로 보지 않는다. 다시 읽은 자격이 없으면(그 사이 공개되었거나 주인이 바뀜) `PUT` 대신 `DELETE` 를 보내고 거절로 보지 않는다. 어느 쪽이든 이번 실행은 실패이고 대화에 안내가 보인다 |
 | `BILLING`, `OVERLOAD` | 대화에 안내 |
 | `UNAVAILABLE` | `AUTH` 처럼 그 profile 에 `PUT` 을 먼저 한 번 보낸다. `changed` 가 참이면 provider 플러그인이 빠졌던 것이라 관리자에게 알리지 않는다. 거짓이면(CLI 없음 등) `ADMIN` 에게 알림 하나. 같은 선언의 알림이 읽지 않은 채 있으면 더하지 않는다. 어느 쪽이든 대화에 안내가 보인다 |
 
@@ -248,7 +253,7 @@ v0.23.2 소스를 읽어 확인한 것이다. 스펙 「Hermes 와 플러그인�
 - Hermes 계약 검사(`scripts/checks/check-hermes-contract.ts`)가 위 표의 함수와 상수가 그대로인지 본다. Hermes 를 올리면 이 검사가 먼저 실패한다.
 - 공용 범주의 그룹 목록에서 선언의 `excludeFromSharedCatalog` provider 를 뺀다. 모든 사용자가 토큰을 넣으면 교집합에 Anthropic 직접 호출이 생겨 관리자가 공용 단계에 고를 수 있게 되는 길을 막는다.
 
-Hermes core 를 고치지 않는다. 사용자에게 다시 물을 것은 없다(스펙 REQ20 의 「막을 수 없으면 묻는다」 에 해당하지 않는다).
+Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져 설계 단계에서 사용자에게 물을 것은 없다. 위 「남은 위험」 이 실측에서 드러날 때만 묻는다.
 
 ### 비용 기록
 
