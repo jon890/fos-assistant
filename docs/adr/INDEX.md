@@ -152,6 +152,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261201 / personal-subscription](ADR-20261201-personal-subscription.md) | 모델은 범주마다 단계표를 두고, 개인 구독 범주는 사용자 자기 토큰으로 그 사용자의 비공개 profile 에서만 돈다 | backend, frontend, hermes | Accepted. 아직 구현하지 않았다. ADR-002 의 AI 계정 함께 쓰기에 개인 구독 예외를 두고, [ADR-20261101 / model-setting](ADR-20261101-model-setting.md) 의 단계표 하나를 범주마다 단계표로 바꾼다 |
 | [ADR-20261201 / publish-images](ADR-20261201-publish-images.md) | main 에 들어온 commit 의 backend, web, 배포 묶음 이미지를 출처 증명과 함께 GHCR 에 게시한다 | 공통 | Accepted |
 | [ADR-20261201 / saved-login](ADR-20261201-saved-login.md) | 사이트 로그인 정보는 주인의 데이터 key 로 감싸 보관하고, 꺼낼 때마다 값 없이 기록한다 | backend, frontend | Accepted. 보관, 목록, 기록을 구현했다. 저장을 부르는 카드 로그인과 꺼내는 다시 로그인은 아직 구현하지 않았다 |
+| [ADR-20261201 / service-timezone](ADR-20261201-service-timezone.md) | 서비스의 모든 시각을 설정 값 하나(Asia/Seoul)로 해석하고 작업마다 시간대를 저장하지 않는다 | backend, frontend | Accepted. 아직 구현하지 않았다. ADR-085 와 [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) 의 시간대 고르기, [ADR-20261016 / task-schedule-columns](../../backend/docs/adr/ADR-20261016-task-schedule-columns.md) 의 작업별 시간대를 대체한다 |
 
 ## 보관
 
