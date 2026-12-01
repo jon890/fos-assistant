@@ -3,6 +3,19 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
+// Spring Boot Gradle 플러그인이 끌어오는 httpclient5, httpcore5, commons-lang3 를 보안 패치 버전 이상으로 올린다.
+// 빌드 스크립트 classpath 에만 걸리고 애플리케이션 런타임에는 영향이 없다.
+buildscript {
+    dependencies {
+        constraints {
+            classpath(libs.httpclient5)
+            classpath(libs.httpcore5)
+            classpath(libs.httpcore5.h2)
+            classpath(libs.commons.lang3)
+        }
+    }
+}
+
 plugins {
     id("java")
     id("checkstyle")
@@ -15,6 +28,12 @@ plugins {
 group = "com.bifos"
 version = "0.1.0-SNAPSHOT"
 java.sourceCompatibility = JavaVersion.VERSION_21
+
+// 로컬 JDK 가 21 보다 새로워도 Java 21 API 로만 컴파일한다.
+// sourceCompatibility 만으로는 22 이상에만 있는 API 가 로컬에서 통과하고 CI(JDK 21)에서만 깨진다.
+tasks.withType<JavaCompile>().configureEach {
+    options.release = 21
+}
 
 springBoot {
     buildInfo()
@@ -56,6 +75,12 @@ dependencies {
     rewrite(platform(libs.openrewrite.recipe.bom))
     rewrite(libs.openrewrite.static.analysis)
     rewrite(libs.openrewrite.migrate.java)
+
+    // Checkstyle 과 OpenRewrite 가 끌어오는 guava 를 보안 패치 버전 이상으로 올린다.
+    constraints {
+        checkstyle(libs.guava)
+        rewrite(libs.guava)
+    }
 }
 
 // 버전 원본을 테스트 classpath에 싣는다. Java에 별도 버전 상수를 두지 않는다.

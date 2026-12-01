@@ -1,0 +1,91 @@
+// 이미지 게시 workflow 는 main 에서만 돌아 PR 에서 깨져도 드러나지 않는다. 운영 저장소가 기대는 계약을 모양으로 지킨다.
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import test from "node:test";
+
+const text = readFileSync(".github/workflows/publish-images.yml", "utf8");
+
+function jobs(): Map<string, string> {
+  const body = text.slice(text.indexOf("\njobs:\n") + 7);
+  const result = new Map<string, string>();
+  const parts = body.split(/^ {2}([a-z0-9-]+):\n/m);
+  for (let i = 1; i < parts.length; i += 2) result.set(parts[i], parts[i + 1]);
+  return result;
+}
+
+test("main push 에서만 돌고 문서만 바꾼 commit 은 건너뛴다", () => {
+  const triggers = /^on:\n([\s\S]*?)\n\npermissions:/m.exec(text)?.[1] ?? assert.fail("on 절이 없다");
+  assert.deepEqual([...triggers.matchAll(/^ {2}([a-z_]+):/gm)].map((match) => match[1]), ["push"]);
+  assert.match(triggers, /branches: \[main\]/);
+  for (const pattern of ["docs/**", "tasks/**", "backend/docs/**", "web/docs/**", "hermes/docs/**", "**/README.md", "**/AGENTS.md"]) {
+    assert.ok(triggers.includes(`- '${pattern}'`), pattern);
+  }
+});
+
+test("테스트를 통과한 뒤에만 게시하고, 쓰기 권한은 게시 job 에만 있다", () => {
+  assert.match(text, /^permissions:\n {2}contents: read\n\n/m);
+  const all = jobs();
+  assert.match(all.get("tests") ?? "", /uses: \.\/\.github\/workflows\/ci\.yml/);
+  const publish = all.get("publish") ?? assert.fail("publish job 이 없다");
+  assert.match(publish, /^ {4}needs: tests\n/m);
+  assert.doesNotMatch(publish, /if: always\(\)/);
+  for (const scope of ["packages: write", "id-token: write", "attestations: write"]) {
+    assert.ok(publish.includes(scope), scope);
+    assert.equal(text.split(scope).length - 1, 1, `${scope} 는 게시 job 한 곳에만 둔다`);
+  }
+});
+
+test("세 이미지를 digest 로 올리고 증명을 모두 붙인 뒤 SHA 태그를 bundle 마지막으로 단다", () => {
+  const publish = jobs().get("publish") ?? "";
+  const pushes = [...publish.matchAll(/name=\$\{\{ env\.IMAGE_PREFIX \}\}-(backend|web|bundle),push-by-digest=true,name-canonical=true,push=true/g)].map((m) => m[1]);
+  assert.deepEqual(pushes, ["backend", "web", "bundle"]);
+  assert.doesNotMatch(publish, /^ {10}tags:/m);
+  const attests = [...publish.matchAll(/subject-digest: \$\{\{ steps\.(backend|web|bundle)\.outputs\.digest \}\}/g)];
+  assert.deepEqual(attests.map((m) => m[1]).sort(), ["backend", "bundle", "web"]);
+  const tagging = publish.indexOf("imagetools create");
+  assert.ok(tagging > 0);
+  for (const attest of attests) assert.ok((attest.index ?? 0) < tagging, "증명이 태그보다 먼저다");
+  const order = [...publish.matchAll(/^ {10}tag (backend|web|bundle) /gm)].map((m) => m[1]);
+  assert.deepEqual(order, ["backend", "web", "bundle"]);
+  // 원본이 하나여도 manifest list 로 감싸면 digest 가 바뀌어 증명과 어긋난다.
+  assert.match(publish, /imagetools create --prefer-index=false --tag "\$image:\$GITHUB_SHA"/);
+});
+
+test("배포 묶음은 commit 과 두 digest 를 받아 채우고, 운영 값은 넘기지 않는다", () => {
+  const publish = jobs().get("publish") ?? "";
+  assert.match(publish, /node scripts\/ci\/release-bundle\.ts --out "\$RUNNER_TEMP\/release-bundle" --commit "\$GITHUB_SHA"/);
+  assert.match(publish, /BACKEND_DIGEST: \$\{\{ steps\.backend\.outputs\.digest \}\}/);
+  assert.match(publish, /WEB_DIGEST: \$\{\{ steps\.web\.outputs\.digest \}\}/);
+  assert.match(publish, /--file hermes\/connectors\/Dockerfile --target bundle/);
+  assert.doesNotMatch(text, /mcp-url|MCP_URL|vars\./);
+  // 묶음 이미지는 backend 와 web 의 digest 가 정해진 뒤 만든다.
+  assert.ok(publish.indexOf("id: bundle") > publish.indexOf("release-bundle.ts"));
+});
+
+// 글자 비교만으로는 파일을 옮긴 다른 PR 과 함께 main 에 들어갔을 때 깨진 경로를 잡지 못한다. 게시는 main 에서만 돌아
+// 그때 처음 실패하므로, workflow 가 가리키는 저장소 안 경로가 실제로 있는지 본다.
+test("workflow 가 가리키는 Dockerfile, build context, 스크립트가 저장소에 있다", () => {
+  const publish = jobs().get("publish") ?? "";
+  const referenced = [
+    ...[...publish.matchAll(/--file (\S+)/g)].map((m) => m[1]),
+    ...[...publish.matchAll(/^ {10}(?:context|file): ([^$\s][^\s]*)$/gm)].map((m) => m[1]),
+    ...[...publish.matchAll(/node (scripts\/\S+\.ts)/g)].map((m) => m[1]),
+  ];
+  // 커넥터 묶음 Dockerfile, backend 와 web context, 묶음 Dockerfile, 묶음 조립 스크립트를 모두 찾아야 한다.
+  assert.ok(referenced.some((entry) => /connectors\/Dockerfile$/.test(entry)), `찾은 경로: ${referenced.join(", ")}`);
+  for (const expected of ["backend", "web", "scripts/ci/release-bundle.Dockerfile", "scripts/ci/release-bundle.ts"]) {
+    assert.ok(referenced.includes(expected), `${expected} 를 찾지 못했다. 찾은 경로: ${referenced.join(", ")}`);
+  }
+  for (const entry of referenced) assert.ok(existsSync(entry), `workflow 가 가리키는 ${entry} 가 없다`);
+  // 커넥터 묶음 빌드는 같은 자리의 dockerignore 가 복사 범위를 정한다. 없으면 context 전체가 들어간다.
+  for (const dockerfile of referenced.filter((entry) => entry.endsWith("/Dockerfile") && !entry.startsWith("backend") && !entry.startsWith("web"))) {
+    assert.ok(existsSync(`${dockerfile}.dockerignore`), `${dockerfile}.dockerignore 가 없다`);
+  }
+});
+
+test("ci.yml 은 게시 workflow 가 부를 수 있고, 부른 실행마다 concurrency 묶음을 따로 둔다", () => {
+  const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+  assert.match(ci, /^ {2}workflow_call:\n/m);
+  assert.match(ci, /PUBLIC_REPO_DENYLIST:\n {8}required: false/);
+  assert.match(ci, /github\.event\.pull_request\.number \|\| inputs\.run-key \|\| github\.ref/);
+});

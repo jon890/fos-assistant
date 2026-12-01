@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { FULL_LABEL, JOBS, SLOW_JOBS, classify, gate, jobsFor, removesRoute, slowJobsToKeep, touchesGuide, touchesToolsets, withoutSlow } from "./ci-paths.mjs";
+import { FULL_LABEL, JOBS, PURE_OUTPUT, SLOW_JOBS, classify, gate, jobsFor, removesRoute, slowJobsToKeep, touchesGuide, touchesToolsets, withoutSlow } from "./ci-paths.mjs";
 
 const running = (files: string[]) => JOBS.filter((job) => classify(files)[job].run);
 
@@ -31,6 +31,12 @@ test("운영 평가의 단위 테스트는 폴더 깊이와 상관없이 무거�
   );
   assert.deepEqual(running(["test/model-eval/blog/run.ts"]), JOBS);
   assert.deepEqual(running(["test/model-eval/control-plane.ts"]), JOBS);
+});
+
+test("main 에서만 도는 이미지 게시 workflow 와 묶음 조립은 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(running([".github/workflows/publish-images.yml", "scripts/ci/release-bundle.ts", "scripts/ci/release-bundle.Dockerfile"]), []);
+  // 묶음에 들어가는 대시보드 plugin 묶음 빌더는 여전히 hermes 검사의 입력이다.
+  assert.ok(running(["hermes/bundle.sh"]).includes("hermes"));
 });
 
 test("플러그인 README 는 존재 여부를 확인하는 hermes 검사만 돌린다", () => {
@@ -180,11 +186,11 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
   try {
     assert.equal(run("push").status, 0, "push");
     assert.deepEqual(selected(), {
-      backend: "false", web: "true", browser: "false", e2e: "false", hermes: "false", quality: "true",
+      backend: "false", web: "true", browser: "false", e2e: "false", hermes: "false", quality: "true", [PURE_OUTPUT]: "false",
     });
     for (const event of ["schedule", "workflow_dispatch"]) {
       assert.equal(run(event).status, 0, event);
-      assert.deepEqual(selected(), Object.fromEntries(JOBS.map((job) => [job, "true"])));
+      assert.deepEqual(selected(), Object.fromEntries([...JOBS, PURE_OUTPUT].map((job) => [job, "true"])));
     }
     // PR checkout 이 merge 커밋이 아니면 판정을 성공시키지 않는다.
     git("init", "-b", "main");
@@ -205,16 +211,16 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
     git("-c", "user.name=CI test", "-c", "user.email=ci@example.invalid", "-c", "commit.gpgsign=false", "merge", "--no-ff", "pr", "-m", "merge");
     const valid = run("pull_request");
     assert.equal(valid.status, 0, valid.stderr);
-    // PR 은 브라우저와 E2E 를 정기 실행으로 미룬다.
+    // PR 은 브라우저 shard 와 E2E 를 정기 실행으로 미루고, 서버 없는 브라우저 spec 은 경로 판정대로 돌린다.
     assert.deepEqual(selected(), {
-      backend: "true", web: "false", browser: "false", e2e: "false", hermes: "false", quality: "true",
+      backend: "true", web: "false", browser: "false", e2e: "false", hermes: "false", quality: "true", [PURE_OUTPUT]: "true",
     });
     assert.match(readFileSync(summary, "utf8"), /backend\/A.java/);
     // 전체 검사 라벨이 붙으면 경로 판정대로 브라우저와 E2E 도 돈다.
     const full = run("pull_request", "true");
     assert.equal(full.status, 0, full.stderr);
     assert.deepEqual(selected(), {
-      backend: "true", web: "false", browser: "true", e2e: "true", hermes: "false", quality: "true",
+      backend: "true", web: "false", browser: "true", e2e: "true", hermes: "false", quality: "true", [PURE_OUTPUT]: "true",
     });
     // 컨트롤러를 지운 PR 은 라벨이 없어도 브라우저와 E2E 를 돌린다. 이름만 바꿔도 옛 경로가 지워진 것이고, 수정만 하면 건너뛴다.
     const dirName = "backend/src/main/java/a/presentation";
@@ -243,6 +249,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
     const edited = scenario("edit", () => writeFileSync(join(dir, controller), "edited\n"));
     assert.equal(edited.browser, "false");
     assert.equal(edited.e2e, "false");
+    assert.equal(edited[PURE_OUTPUT], "true");
 
     // 모델 지시문을 만드는 파일은 수정만 해도 라벨 없이 E2E 를 돌린다. 브라우저는 읽지 않으므로 건너뛴다.
     const assembler = "backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java";
@@ -496,7 +503,7 @@ test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 �
   }
 });
 
-test("통합 뒤에도 필수 검사 이름 9개를 한 번씩 유지하고, 전체 검사 job 은 hermes 를 나눈 뒤 20개다", () => {
+test("통합 뒤에도 필수 검사 이름 9개를 한 번씩 유지하고, 전체 검사 job 은 browser-pure 를 더해 21개다", () => {
   const jobs = workflowJobs();
   const names = [...jobs.values()].flatMap((body) => {
     const name = /^ {4}name: (.+)$/m.exec(body)?.[1];
@@ -507,8 +514,17 @@ test("통합 뒤에도 필수 검사 이름 9개를 한 번씩 유지하고, 전
     assert.equal(names.filter((candidate) => candidate === name).length, 1, name);
   }
   // browser-failures 와 e2e-failures 는 성공한 PR 에서, bun-audit 은 모든 PR 에서 생략된다. backend 2개, browser 6개, 폭별 판정 2개다.
-  // hermes-tests 를 hermes-connectors 와 hermes-python 으로 나누어 전에는 19개였다.
-  assert.equal(jobs.size - 3 + (2 - 1) + (6 - 1) + (2 - 1), 20);
+  // hermes-tests 를 hermes-connectors 와 hermes-python 으로 나누어 20개가 됐고, browser-pure 를 더해 21개다.
+  assert.equal(jobs.size - 3 + (2 - 1) + (6 - 1) + (2 - 1), 21);
+});
+
+test("서버 없는 브라우저 spec 은 자기 판정 값으로 돌고 Control Plane 없이 test:browser:pure 만 부른다", () => {
+  const jobs = workflowJobs();
+  assert.match(jobs.get("changes") ?? "", /browser-pure: \$\{\{ steps\.paths\.outputs\.browser-pure \}\}/);
+  const body = jobs.get(PURE_OUTPUT) ?? assert.fail("browser-pure job 이 없다");
+  assert.match(body, /^ {4}needs: changes\n {4}if: needs\.changes\.outputs\.browser-pure == 'true'\n/m);
+  assert.match(body, /run: pnpm test:browser:pure/);
+  assert.doesNotMatch(body, /setup-java|setup-gradle|test:browser(?!:pure)/);
 });
 
 test("bun-audit 은 정기 실행과 수동 실행에서만 돌고, bun.lock 이 있는 패키지마다 high 이상을 실패로 본다", () => {

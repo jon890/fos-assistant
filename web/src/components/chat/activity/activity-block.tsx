@@ -284,7 +284,7 @@ export function ActivityBlock(props: Props) {
               <div
                 ref={scrollRef}
                 data-testid="activity-scroll"
-                className="max-h-64 overflow-y-auto overscroll-contain"
+                className="relative max-h-64 overflow-y-auto overscroll-contain"
                 onScroll={(event) => {
                   // 접을 때 맨 위로 돌린 것은 사용자가 올려 읽은 것이 아니다.
                   if (!expanded) return;

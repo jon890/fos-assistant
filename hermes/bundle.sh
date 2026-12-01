@@ -2,12 +2,16 @@
 # Hermes 에 설치할 대시보드 plugin 묶음을 만든다.
 #
 #   hermes/bundle.sh --out <디렉터리> --mcp-url <Control Plane MCP 주소>
+#   hermes/bundle.sh --out <디렉터리> --keep-placeholder
+#
+# --keep-placeholder 는 주소 자리 표시(__FOS_ASSISTANT_MCP_URL__)를 채우지 않고 남긴다.
+# 공개 CI 가 배포 묶음 이미지를 만들 때 쓰고, 주소는 설치하는 쪽이 채운다. 운영 값을 CI 에 넘기지 않으려는 것이다.
 #
 # 묶음은 Hermes 의 plugins/dashboard-profile-api/ 자리에 그대로 들어갈 모양이다.
 #
 #   <out>/
 #     *.py, plugin.yaml         plugins/dashboard-profile-api/ 그대로
-#     default-config.yaml.template     profile-template/config.yaml.template 에 MCP 주소를 채운 것
+#     default-config.yaml.template     profile-template/config.yaml.template 에 MCP 주소를 채운 것(--keep-placeholder 면 자리 표시 그대로)
 #     profile-plugins/<이름>/          틀의 plugins.enabled 가 켜는 plugin
 #     runtime/*.py                    관리 bootstrap이 별도로 import 하는 일반 addon
 #
@@ -21,13 +25,14 @@ PLACEHOLDER="__FOS_ASSISTANT_MCP_URL__"
 
 OUT=""
 MCP_URL=""
+KEEP_PLACEHOLDER=0
 # 채우기 시작한 뒤에 실패하면 반쯤 만든 것을 지운다.
 # 이 실행이 만든 디렉터리는 통째로 지우고, 있던 빈 디렉터리는 내용만 비운다.
 FILLING=0
 CREATED_OUT=0
 
 usage() {
-  echo "사용법: hermes/bundle.sh --out <디렉터리> --mcp-url <URL>" >&2
+  echo "사용법: hermes/bundle.sh --out <디렉터리> (--mcp-url <URL> | --keep-placeholder)" >&2
 }
 
 fail() {
@@ -60,6 +65,10 @@ while [[ $# -gt 0 ]]; do
       MCP_URL="$2"
       shift 2
       ;;
+    --keep-placeholder)
+      KEEP_PLACEHOLDER=1
+      shift
+      ;;
     *)
       usage
       fail "알 수 없는 인자다: $1"
@@ -70,8 +79,14 @@ done
 [[ -n "$OUT" ]] || { usage; fail "--out 이 필요하다."; }
 # `-` 로 시작하는 상대 경로를 뒤의 명령이 옵션으로 읽지 않게 절대 경로로 바꾼다. 없는 디렉터리도 받으므로 풀지는 않는다.
 [[ "$OUT" == /* ]] || OUT="$PWD/$OUT"
-[[ "$MCP_URL" =~ ^https?://[^[:space:]]+$ ]] \
-  || { usage; fail "--mcp-url 은 http:// 나 https:// 로 시작하는 주소여야 한다."; }
+if [[ $KEEP_PLACEHOLDER -eq 1 ]]; then
+  [[ -z "$MCP_URL" ]] || { usage; fail "--mcp-url 과 --keep-placeholder 는 함께 쓰지 않는다."; }
+  # 자리 표시를 자기 자신으로 바꾸므로 틀이 그대로 남는다. 아래 확인도 같은 값으로 한다.
+  MCP_URL="$PLACEHOLDER"
+else
+  [[ "$MCP_URL" =~ ^https?://[^[:space:]]+$ ]] \
+    || { usage; fail "--mcp-url 은 http:// 나 https:// 로 시작하는 주소여야 한다."; }
+fi
 
 if [[ -e "$OUT" ]]; then
   [[ -d "$OUT" ]] || fail "--out 이 디렉터리가 아니다: $OUT"
@@ -112,6 +127,7 @@ import sys
 import yaml
 
 path, placeholder, url = sys.argv[1:4]
+keep = url == placeholder
 try:
     with open(path, encoding="utf-8") as handle:
         template = yaml.safe_load(handle) or {}
@@ -121,7 +137,7 @@ if not isinstance(template, dict):
     sys.exit("주소를 채운 틀이 mapping 이 아니다")
 server = (template.get("mcp_servers") or {}).get("fos-assistant") or {}
 with open(path, encoding="utf-8") as handle:
-    if placeholder in handle.read():
+    if not keep and placeholder in handle.read():
         sys.exit("틀에 MCP 주소 자리가 남았다")
 if server.get("url") != url:
     sys.exit("mcp_servers.fos-assistant.url 에 주소가 들어가지 않았다")

@@ -19,6 +19,8 @@ const PUSH_JOBS = ["web", "quality"];
 // PR 에서 기본으로 건너뛰는 느린 검사. 정기 실행, 수동 실행, 전체 검사 라벨이 붙은 PR 에서만 돈다.
 export const SLOW_JOBS = ["browser", "e2e"];
 export const FULL_LABEL = "검사:전체";
+// 서버 없는 브라우저 spec(web/test/browser/playwright.pure.config.ts)을 돌릴지 내는 출력 이름.
+export const PURE_OUTPUT = "browser-pure";
 const NONE = [];
 
 // 위에서부터 처음 맞는 규칙 하나만 쓴다. 좁은 규칙을 넓은 규칙보다 위에 둔다.
@@ -41,6 +43,9 @@ export const RULES = [
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 unit 에 있다.
   [/^\.github\/workflows\/(claude-code-review|claude-architecture-audit|pr-size)\.yml$/, NONE],
   [/^\.github\/workflows\/[^/]+\.txt$/, NONE],
+  // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
+  [/^\.github\/workflows\/publish-images\.yml$/, NONE],
+  [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
 
   // 브라우저가 쓰는 테스트 지원 API 와 리소스는 smokeRun 의 입력이다.
   [/^backend\/src\/test\/(java\/com\/bifos\/assistant\/testsupport\/|resources\/)/, ["backend", "browser", "e2e", "hermes", "quality"]],
@@ -215,18 +220,24 @@ function main() {
     // 정기 실행과 수동 실행이 모든 검사를 돌려 판정 규칙이 놓친 것을 잡는다.
     const event = process.env.GITHUB_EVENT_NAME;
     let result;
+    let pure;
     if (event === "pull_request") {
       const { files, removed } = changedFiles();
       // 경로를 지운 PR 은 라벨이 없어도 e2e 와 브라우저를 돌린다. 지운 경로를 부르는 쪽은 PR 에서 드러나야 한다.
       // 모델 지시문을 만드는 파일을 바꾼 PR 은 E2E 만 라벨 없이 돌린다. 브라우저는 그 파일을 읽지 않는다.
       // Hermes toolset 목록을 정하거나 받는 파일을 바꾼 PR 은 E2E 와 브라우저를 라벨 없이 돌린다.
-      result = withoutSlow(classify(files), process.env.FULL_LABEL === "true" || removesRoute(removed), slowJobsToKeep(files));
+      const classified = classify(files);
+      result = withoutSlow(classified, process.env.FULL_LABEL === "true" || removesRoute(removed), slowJobsToKeep(files));
+      // 서버 없는 브라우저 spec 은 몇 분 걸리는 shard 와 달리 짧아, 브라우저 검사의 입력이 바뀐 PR 이면 라벨 없이도 돌린다.
+      pure = classified.browser.run;
     } else {
       result = Object.fromEntries(JOBS.map((job) => [job, event === "push"
         ? { run: PUSH_JOBS.includes(job), because: "(main push 빠른 검사)" }
         : { run: true, because: `(${event || "PR 밖"} 실행)` }]));
+      pure = result.browser.run;
     }
-    const lines = JOBS.map((job) => `${job}=${result[job].run}`);
+    // browser-pure 는 필수 검사 판정이 없는 job 이라 JOBS 에 두지 않는다. 실패하면 merge-ready.mjs 가 머지를 막는다.
+    const lines = [...JOBS.map((job) => `${job}=${result[job].run}`), `${PURE_OUTPUT}=${pure}`];
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
     const table = ["| job | 실행 | 처음 맞은 파일 |", "| --- | --- | --- |",
       ...JOBS.map((job) => `| ${job} | ${result[job].run ? "돌림" : "건너뜀"} | ${result[job].because ?? ""} |`)];

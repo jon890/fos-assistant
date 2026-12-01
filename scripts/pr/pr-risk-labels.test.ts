@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
+import { inputPaths } from "./pr-risk-labels.ts";
 
 const SCRIPT = new URL("./pr-risk-labels.ts", import.meta.url).pathname;
 
@@ -76,4 +77,23 @@ test("금융이 아닌 커넥터에는 금융 위험 라벨이 붙지 않는다"
   const labels = labelsFor("hermes/connectors/gmail/assistant.json");
   assert.ok(!labels.includes("위험:금융"), `라벨: ${labels.join(",")}`);
   assert.deepEqual(labelsFor("backend/src/main/java/com/bifos/assistant/connector/application/X.java"), []);
+});
+
+test("경로를 인자로 넘기면 표준 입력 대신 인자로 판정한다", () => {
+  const out = execFileSync(process.execPath, [SCRIPT, "web/src/app/page.tsx", "hermes/README.md"], {
+    input: "backend/Dockerfile\n",
+    encoding: "utf8",
+  });
+  assert.deepEqual(out.split("\n").filter(Boolean), ["위험:Hermes연동"]);
+});
+
+test("인자가 없으면 표준 입력의 경로로 판정한다", () => {
+  assert.deepEqual(labelsFor("backend/Dockerfile", ""), ["위험:배포설정"]);
+});
+
+test("인자도 없고 표준 입력이 터미널이면 입력을 읽지 않고 사용법 신호(null)를 낸다", () => {
+  const unread = () => assert.fail("터미널 입력을 읽으면 멈춘다");
+  assert.equal(inputPaths([], true, unread), null);
+  assert.deepEqual(inputPaths(["a.ts"], true, unread), ["a.ts"]);
+  assert.deepEqual(inputPaths([], false, () => "a.ts\nb.ts\n"), ["a.ts", "b.ts", ""]);
 });

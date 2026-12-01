@@ -80,7 +80,7 @@ class ElsewhereWaitsTest {
 
 
     @Test
-    @DisplayName("기본 대화를 물으면 보관함 대화마다 기다리는 승인과 열린 넘기기를 세고, 끝난 줄과 지운 대화와 기본 대화 자신의 줄은 뺀다")
+    @DisplayName("기본 대화를 물으면 보관함 대화마다 기다리는 승인과 열린 넘기기를 세고, 끝난 줄, 지운 대화, 기본 대화 자신의 줄은 뺀다")
     void countsArchivedWaiting() {
         Conversation shopping = archived("다른 대화 검사 쇼핑", NOW.minusSeconds(60));
         Conversation mail = archived("다른 대화 검사 메일", NOW.minusSeconds(30));
