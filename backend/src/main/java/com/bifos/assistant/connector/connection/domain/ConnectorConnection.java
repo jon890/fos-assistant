@@ -78,6 +78,13 @@ public class ConnectorConnection extends CreatedAtEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /**
+     * 칸 값이나 비밀 앞부분이 바뀌어 저장된 마지막 시각이다. 연결이 만든 예약 작업은 이 뒤에 성공한 발화만 직전 실행으로 넘긴다
+     * (docs/features/proactive/spending-review/design.md 의 「발화」). 이 칸을 더하기 전에 저장한 연결은 비어 있다.
+     */
+    @Column(name = "settings_changed_at")
+    private Instant settingsChangedAt;
+
 
     private ConnectorConnection(Long userId, String connectorId, Instant now) {
         this.userId = userId;
@@ -125,9 +132,15 @@ public class ConnectorConnection extends CreatedAtEntity {
      *
      * <p>세어 둔 선언 밖 도구 수와 받은 도구 목록은 값이 바뀌었으므로 비운다. 다음 연결 확인이 다시 센다. 표준 플러그인은 부르는 쪽이
      * 이 값으로 받은 도구 목록을 바로 {@link #recordListedTools} 로 적는다.
+     *
+     * <p>칸 값이나 비밀 앞부분이 앞의 값과 다를 때만 설정을 바꾼 시각을 적는다. 같은 값으로 다시 등록하거나 단추 연결을 다시 해 토큰만 바뀐
+     * 것은 설정이 바뀐 것이 아니다. 해제하면 값을 비우므로 해제 뒤 다시 연결은 늘 바뀐 것이다.
      */
     public void connected(ConnectionFields fields, Instant now) {
         now = nextRevision(now);
+        if (!fields.values().equals(this.fields.values()) || !fields.secretPrefixes().equals(this.fields.secretPrefixes())) {
+            this.settingsChangedAt = now;
+        }
         this.fields = fields;
         this.vaultStored = true;
         this.undeclaredTools = 0;
