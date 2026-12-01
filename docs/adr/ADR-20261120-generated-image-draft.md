@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-11-20
 - **decision-type**: `architecture`
-- **현재 규칙의 원본**: 설계 [`docs/features/generated-image/design.md`](../features/generated-image/design.md) 의 「PR4」, 스펙 [`spec.md`](../features/generated-image/spec.md) 의 REQ18, REQ19(사용자 확인 2026-11-19), [`content-draft.md`](../features/content-draft.md)
+- **현재 규칙의 원본**: 설계 [`docs/features/chat/generated-image/design.md`](../features/chat/generated-image/design.md) 의 「PR4」, 스펙 [`spec.md`](../features/chat/generated-image/spec.md) 의 REQ18, REQ19(사용자 확인 2026-11-19), [`content-draft.md`](../features/chat/content-draft/README.md)
 - 원고의 사진 판정과 두 지문은 바꾸지 않는다. [ADR-20261119 / generated-image](ADR-20261119-generated-image.md) 의 그림 행을 그대로 둔다
 
 ### 결정

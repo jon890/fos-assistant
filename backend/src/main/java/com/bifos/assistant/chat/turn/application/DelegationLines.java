@@ -23,7 +23,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 대화 안에 보이는 맡긴 줄과 결과 도착 줄을 읽는다(docs/features/agent-team/design.md 의 「PR2 협업 보이기」).
+ * 대화 안에 보이는 맡긴 줄과 결과 도착 줄을 읽는다(docs/features/agent/agent-team/design.md 의 「PR2 협업 보이기」).
  *
  * <p>맡긴 줄로 보일 위임은 대화의 turn(루트 실행)이 바로 맡긴 실행이다. 맡은 에이전트가 다시 맡긴 손자는 실행 트리에서 본다.
  * 대화 하나를 열 때 질의가 답 수만큼 늘지 않게 목록으로 한 번에 읽는다.

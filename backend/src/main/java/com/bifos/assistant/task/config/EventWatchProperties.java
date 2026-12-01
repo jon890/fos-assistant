@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 사건 감지의 설정이다(ADR-20261105 / event-watch). 값을 고른 까닭은 {@code docs/features/proactive/design.md} 의 「결정」 이 갖는다.
+ * 사건 감지의 설정이다(ADR-20261105 / event-watch). 값을 고른 까닭은 {@code docs/features/proactive/proactive/design.md} 의 「결정」 이 갖는다.
  *
  * @param checkCron 목록 확인이 도는 때(초 포함 6필드). 일정이 이 값을 설정 이름으로 읽는다. {@code -} 이면 돌지 않는다
  * @param overlap 확인 지점보다 이만큼 앞부터 겹쳐 받는다

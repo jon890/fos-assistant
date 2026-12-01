@@ -1,7 +1,7 @@
 """`connector-oauth` 경로가 제공자 표대로 서비스를 부르고 `outcome` 으로 답하는지 검사한다.
 
 가짜 GitHub 과 가짜 Google 을 표준 라이브러리 HTTP 서버로 띄우고 제공자 표의 주소를 그 서버로 바꾼다
-(docs/features/connector-oauth/design.md 의 「대시보드 plugin 경로(서비스 토큰)」, 「취소 범위」).
+(docs/features/connectors/connector-oauth/design.md 의 「대시보드 plugin 경로(서비스 토큰)」, 「취소 범위」).
 """
 
 import asyncio

@@ -20,7 +20,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 사용자가 승인한 「브라우저 화면 조작」 을 승인 트랜잭션 밖에서 한다(docs/features/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 사람만
+ * 사용자가 승인한 「브라우저 화면 조작」 을 승인 트랜잭션 밖에서 한다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 사람만
  * 할 단추 앞에서 멈췄으면 그 탭의 넘기기 카드를 띄우게 결과에 탭을 담는다. 결과 글에 요소 이름과 넣은 글을 넣지 않는다.
  */
 @Component

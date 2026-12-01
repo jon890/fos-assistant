@@ -7,7 +7,7 @@ import { ArrowLeft, MessageSquare } from "lucide-react";
 import { cn } from "cn";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { fetchMemories } from "@/lib/memory-api";
-import { NavPending } from "./nav-pending";
+import { NavPending, NavPendingBody } from "./nav-pending";
 import { ScreenTransition } from "./screen-transition";
 import { SettingsAccount } from "./settings-account";
 import {
@@ -96,7 +96,7 @@ function SettingsGroupLinks({
 }
 
 /**
- * 「설정」 화면들의 틀이다(docs/features/app-shell/design.md 의 「설정 틀의 배치」).
+ * 「설정」 화면들의 틀이다(docs/features/chat/app-shell/design.md 의 「설정 틀의 배치」).
  *
  * <p>화면 틀이 옆 막대(넓은 화면)와 아래 탭 바(휴대폰) 사이에 이 틀을 둔다. 머리에 「대화로」(늘 `/`)를 둔다.
  * 넓은 화면은 왼쪽에 묶음 목록, 오른쪽에 본문이다.
@@ -137,7 +137,9 @@ export function SettingsShell({
           대화로
         </Link>
       </header>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
+      {/* 덮개 칸을 메뉴와 본문을 담은 줄 전체로 둔다. 휴대폰의 목록 화면은 본문이 숨어 있어 본문만 감싸면 대기 표시가 보이지 않는다.
+          넓은 화면에서는 메뉴 폭(md:w-64)만큼 비켜 본문만 덮는다. */}
+      <NavPendingBody className="md:flex-row" overlayClassName="md:left-64">
         <nav
           aria-label="설정 메뉴"
           className={cn(
@@ -164,7 +166,7 @@ export function SettingsShell({
         >
           <ScreenTransition>{children}</ScreenTransition>
         </main>
-      </div>
+      </NavPendingBody>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 package com.bifos.assistant.usage.execution.application;
 
 import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,12 @@ public class ToolTraceRows {
 
     @Transactional
     public void record(Long eventId, ToolTrace trace) {
-        events.recordToolTrace(eventId, trace.toolName(), trace.durationMs(), trace.errorType(), trace.errorSummary());
+        events.recordToolTrace(
+            eventId,
+            trace.toolName(),
+            ExecutionEvent.calledToolNameOf(trace.toolName()),
+            trace.durationMs(),
+            trace.errorType(),
+            trace.errorSummary());
     }
 }

@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 플러그인이 없어진 에이전트의 판정에서 기본 비서와 스킬이 남은 에이전트를 빼는지 본다(docs/features/agent-team.md 「플러그인이 없어진 에이전트」).
+ * 플러그인이 없어진 에이전트의 판정에서 기본 비서와 스킬이 남은 에이전트를 빼는지 본다(docs/features/agent/agent-team/README.md 「플러그인이 없어진 에이전트」).
  *
  * <p>카탈로그와 바인딩을 맞춰 보는 쪽은 {@link AgentIntroductionApiTest} 가 실제 저장소로 본다.
  */

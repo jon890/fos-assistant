@@ -152,7 +152,7 @@ def _vault_values(manifest: dict, values, oauth: bool = False) -> dict | None:
 
     모르는 키, 문자열이 아닌 값, 두 줄 이상인 값을 받지 않는다. 필수 칸은 비어 있지 않아야 한다.
     형식은 `call` 과 같게 본다. 비운 선택 칸은 형식을 보지 않는다.
-    `oauth` 가 참이면 단추로 채우는 칸(`oauth.fields`)을 선택 칸으로 본다(docs/features/connector-oauth/design.md 의 「선언」).
+    `oauth` 가 참이면 단추로 채우는 칸(`oauth.fields`)을 선택 칸으로 본다(docs/features/connectors/connector-oauth/design.md 의 「선언」).
     """
     if not isinstance(values, dict):
         return None
@@ -177,7 +177,7 @@ def _vault_values(manifest: dict, values, oauth: bool = False) -> dict | None:
 async def _connector_vault_request(request, write_lock: asyncio.Lock):
     """보관 파일을 쓰고 지운다. 값과 경로를 응답과 로그에 싣지 않는다.
 
-    본문을 읽은 뒤 그 보관 파일의 잠금, 전역 `write_lock` 순서로 잡는다(docs/features/connector-oauth/design.md 의 「OAuth 파일」).
+    본문을 읽은 뒤 그 보관 파일의 잠금, 전역 `write_lock` 순서로 잡는다(docs/features/connectors/connector-oauth/design.md 의 「OAuth 파일」).
     `PUT` 의 선택 키 `oauth` 가 참이면 단추로 채우는 칸이 비어도 받고, 거짓이거나 없으면 OAuth 파일을 지운다(스펙 REQ9).
     `DELETE` 는 OAuth 파일과 대기 파일까지 지운다.
     """

@@ -303,3 +303,14 @@ PR CI 는 브라우저와 E2E 를 건너뛰었고, 가짜 Hermes 가 그 이름�
 - Hermes 의 대시보드 plugin(`toolconfig.py`)은 넣지 않았다. 브라우저와 E2E 는 실제 plugin 이 아니라 가짜 Hermes 를 쓰고, plugin 의 목록 검사는 hermes 검사가 본다.
 - 남은 빈틈: 목록을 만드는 새 클래스를 다른 이름으로 두면 `TOOLSET_FILES` 에 더해야 잡힌다. 그런 PR 은 작성자가 `검사:전체` 라벨을 붙인다.
 - 되돌릴 때는 `slowJobsToKeep` 에서 `touchesToolsets` 줄을 빼고 `TOOLSET_FILES` 를 지운다.
+
+### 서버 없는 브라우저 spec 은 PR 에서 라벨 없이 돈다 (2026-12-01)
+
+PR 이 브라우저 shard 를 건너뛰어, `page.setContent` 만 쓰는 spec(`page-read-script.spec.ts`)을 고친 PR 에서도 그 spec 이 돌지 않았다.
+그 spec 은 웹 빌드와 Control Plane 이 필요 없어 몇 초면 끝난다.
+
+- `changes` job 이 `browser-pure` 출력을 낸다. PR 은 느린 검사를 빼기 전의 `browser` 판정을, PR 밖은 `browser` 판정을 그대로 쓴다.
+- `browser-pure` job 이 `pnpm test:browser:pure` 를 돌린다. 목록은 `web/test/browser/playwright.pure.config.ts` 의 `PURE_SPECS` 가 갖는다.
+- 필수 검사로 더하지 않았다. 브랜치 보호를 바꾸지 않고, 실패하면 `merge-ready.mjs` 가 claude-review 밖의 실패로 머지를 막는다.
+- 같은 spec 은 전체 설정의 shard 에서도 돈다. 반복 검사(`browser-stability.mjs`)가 바뀐 spec 이름을 전체 설정에 넘기므로 빼지 않았다.
+- 되돌릴 때는 `ci.yml` 의 `browser-pure` job 과 출력, `ci-paths.mjs` 의 `PURE_OUTPUT` 줄을 지운다.

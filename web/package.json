@@ -14,6 +14,7 @@
     "format:check": "files=$(node scripts/changed-files.mjs) && { [ -z \"$files\" ] || printf '%s\\n' \"$files\" | xargs prettier --check; }",
     "format:changed": "files=$(node scripts/changed-files.mjs) && { [ -z \"$files\" ] || printf '%s\\n' \"$files\" | xargs prettier --write; }",
     "test:browser": "playwright test --config test/browser/playwright.config.ts",
+    "test:browser:pure": "playwright test --config test/browser/playwright.pure.config.ts",
     "test:node": "node --test 'test/node/**/*.test.ts' 'test/unit/**/*.test.ts'",
     "screenshots": "playwright test --config test/screenshots/playwright.config.ts",
     "typecheck": "tsc --noEmit"
@@ -51,5 +52,11 @@
     "shadcn": "^4.23.1",
     "tailwindcss": "^4.1.18",
     "typescript": "^5.9.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0",
+      "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
+    }
   }
 }

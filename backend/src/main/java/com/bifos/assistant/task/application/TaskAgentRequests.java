@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 에이전트가 대화에서 요청자의 예약 작업을 다루는 길이다(스펙 service-concepts REQ7-REQ10). 계약은
- * {@code docs/features/service-concepts/design.md} 의 「PR2 예약 작업 도구」 가 갖는다.
+ * {@code docs/features/agent/service-concepts/design.md} 의 「PR2 예약 작업 도구」 가 갖는다.
  *
  * <p>만들기와 고치기는 화면의 {@link TaskService} 를 그대로 불러 같은 검사(작업 수, 최소 간격, 길이)를 받는다. 실패는 예외가 아니라
  * 까닭이 담긴 결과로 돌려준다. 이 클래스에는 트랜잭션을 두지 않는다. {@link TaskService} 가 예외로 끝나면 그 트랜잭션만 되돌린다.

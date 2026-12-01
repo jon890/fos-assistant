@@ -70,11 +70,11 @@
 
 감당할 것
 
-- **사례를 더하거나 고치면 기준 파일도 같은 PR 에서 다시 만든다.** 그 PR 의 작성자가 다시 만들고, PR 본문에 앞뒤 값과 바뀐 까닭을 적는다. 리뷰는 값이 나빠진 경우 그 까닭이 사례 추가 때문인지 조립 변경 때문인지 본다. 절차는 [`docs/features/memory.md`](../../../docs/features/memory.md) 의 「기준 파일」 이 갖는다.
+- **사례를 더하거나 고치면 기준 파일도 같은 PR 에서 다시 만든다.** 그 PR 의 작성자가 다시 만들고, PR 본문에 앞뒤 값과 바뀐 까닭을 적는다. 리뷰는 값이 나빠진 경우 그 까닭이 사례 추가 때문인지 조립 변경 때문인지 본다. 절차는 [`docs/features/memory/memory/README.md`](../../../docs/features/memory/memory/README.md) 의 「기준 파일」 이 갖는다.
 - 조립 측정의 recall@k 는 모델이 보는 순서로 센다. 지금 조립은 질문을 보지 않으므로 이 값은 「질문과 무관하게 앞에 놓인 것」 의 비율이다. 질문 기반 선별과 견줄 출발점으로만 읽는다.
 - 판정기를 믿기 전에 사람이 대조한 표본으로 일치도를 한 번 잰다. 판정 모델이나 판정 질문이 바뀌면 이전 결과와 견주지 않는다.
 - 운영 집계는 관찰 비교다. 「참고한 기억」 이 있는 답과 없는 답의 다시 생성 비율 차이는 무작위 배정이 아니라 인과를 말하지 못한다.
 
 ### 적용 범위
 
-#310 2단계의 단계 0 이다. 사례 묶음과 지표와 게이트, 기준 파일 절차는 [`docs/features/memory.md`](../../../docs/features/memory.md) 의 「Memory 회수 측정」 이, 선택 근거 칸은 [`backend/docs/data-schema.md`](../data-schema.md) 의 「execution_context_source」 가 갖는다.
+#310 2단계의 단계 0 이다. 사례 묶음과 지표와 게이트, 기준 파일 절차는 [`docs/features/memory/memory/README.md`](../../../docs/features/memory/memory/README.md) 의 「Memory 회수 측정」 이, 선택 근거 칸은 [`backend/docs/data-schema.md`](../data-schema.md) 의 「execution_context_source」 가 갖는다.

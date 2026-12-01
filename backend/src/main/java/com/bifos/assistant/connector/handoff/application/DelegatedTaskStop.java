@@ -28,7 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 맡긴 일 카드 하나를 그만둔다(single-chat-ui spec REQ9). 순서와 답은 {@code docs/features/single-chat-ui/design.md} 의 「그만두기(PR4)」 가
+ * 맡긴 일 카드 하나를 그만둔다(single-chat-ui spec REQ9). 순서와 답은 {@code docs/features/chat/single-chat-ui/design.md} 의 「그만두기(PR4)」 가
  * 갖는다.
  *
  * <p>한 트랜잭션 안에서 카드의 기준 실행 줄을 잠그고 카드를 다시 만든 뒤, 기다리는 승인을 거절하고 열린 넘기기를 닫는다. 실행은 커밋한 뒤에 멈춘다.

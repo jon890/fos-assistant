@@ -50,4 +50,4 @@
 
 ### 적용 범위
 
-평가의 시나리오, 판정, 실행 방법은 [`docs/features/naver-blog-connector.md`](../features/naver-blog-connector.md) 의 「블로그 사진 평가」 가, 단계 사건의 칸은 [`docs/features/attachment.md`](../features/attachment.md) 의 「본문 없는 단계 사건」 이 갖는다.
+평가의 시나리오, 판정, 실행 방법은 [`docs/features/connectors/naver-blog-connector/README.md`](../features/connectors/naver-blog-connector/README.md) 의 「블로그 사진 평가」 가, 단계 사건의 칸은 [`docs/features/chat/attachment/README.md`](../features/chat/attachment/README.md) 의 「본문 없는 단계 사건」 이 갖는다.

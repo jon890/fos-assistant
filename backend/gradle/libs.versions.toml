@@ -14,6 +14,13 @@ eclipse-jdt = "4.35"
 # 7.40.0 과 7.41.0 은 Maven Central 에 없는 rewrite-bom 8.91.0 을 가리켜 받지 못한다
 openrewrite-plugin = "7.39.0"
 openrewrite-recipe-bom = "3.37.0"
+# 아래는 빌드 도구가 끌어오는 전이 의존성의 보안 패치 하한이다. 그 도구가 고친 버전을 끌어오면 지운다.
+# guava 는 Checkstyle 과 OpenRewrite 가, 나머지는 Spring Boot Gradle 플러그인(빌드 스크립트 classpath)이 끌어온다.
+guava = "33.7.2-jre"
+httpclient5 = "5.6.5"
+httpcore5 = "5.4.4"
+# 런타임은 Spring Boot BOM 이 같은 버전으로 맞춘다
+commons-lang3 = "3.19.0"
 
 [libraries]
 spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
@@ -46,6 +53,12 @@ archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" 
 openrewrite-recipe-bom = { module = "org.openrewrite.recipe:rewrite-recipe-bom", version.ref = "openrewrite-recipe-bom" }
 openrewrite-static-analysis = { module = "org.openrewrite.recipe:rewrite-static-analysis" }
 openrewrite-migrate-java = { module = "org.openrewrite.recipe:rewrite-migrate-java" }
+
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
+httpclient5 = { module = "org.apache.httpcomponents.client5:httpclient5", version.ref = "httpclient5" }
+httpcore5 = { module = "org.apache.httpcomponents.core5:httpcore5", version.ref = "httpcore5" }
+httpcore5-h2 = { module = "org.apache.httpcomponents.core5:httpcore5-h2", version.ref = "httpcore5" }
+commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "commons-lang3" }
 
 
 [bundles]

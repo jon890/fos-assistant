@@ -34,7 +34,7 @@ export function appInitial(name: string): string {
 }
 
 /**
- * 요청할 때의 앱 이름으로 정사각형 PNG 홈 화면 아이콘을 만든다(docs/features/attention/spec.md 의 REQ4).
+ * 요청할 때의 앱 이름으로 정사각형 PNG 홈 화면 아이콘을 만든다(docs/features/proactive/attention/spec.md 의 REQ4).
  * manifest 의 192, 512 와 iOS 의 180 이 부른다.
  */
 export async function appIcon(size: number): Promise<ImageResponse> {

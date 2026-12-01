@@ -1,7 +1,7 @@
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
-// 「설정」 화면과 설정 틀을 본다(docs/features/app-shell/spec.md 의 REQ4, REQ5, docs/features/single-chat-ui/spec.md 의 REQ4).
+// 「설정」 화면과 설정 틀을 본다(docs/features/chat/app-shell/spec.md 의 REQ4, REQ5, docs/features/chat/single-chat-ui/spec.md 의 REQ4).
 
 const NARROW = { width: 360, height: 780 };
 

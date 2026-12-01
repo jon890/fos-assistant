@@ -14,5 +14,5 @@ Hermes 어댑터는 부르는 방법만 알고 사용자 등록 순서는 알지
 
 ## 이 저장소의 사례
 
-[users.md](../../docs/features/users.md)에서 확인한다.
+[users.md](../features/platform/users/README.md)에서 확인한다.
 사용자 추가 흐름은 등록 순서를 Hermes 어댑터 바깥에서 조율한다.

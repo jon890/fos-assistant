@@ -47,7 +47,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 「참고한 기억」 의 「관련 없음」, 「틀림」 단추가 판단 피드백 사건만 남기고 기억 내용을 바꾸지 않는지 확인한다
- * (ADR-20261015 / memory-maintenance). 계약은 {@code docs/features/memory.md} 의 「참고한 기억의 단추」 가 갖는다.
+ * (ADR-20261015 / memory-maintenance). 계약은 {@code docs/features/memory/memory/README.md} 의 「참고한 기억의 단추」 가 갖는다.
  */
 @BackendIntegrationTest
 class MemoryUseReactionTest {

@@ -16,7 +16,7 @@ import { AdminShell } from "./admin-shell";
 import { ChatChromeProvider, type ChatPurpose } from "./chat-chrome";
 import { ConversationsProvider } from "./conversations-provider";
 import { MobileTopBar } from "./mobile-top-bar";
-import { NavStatus } from "./nav-pending";
+import { NavPendingBody, NavStatus } from "./nav-pending";
 import { hidesTabBar, placeOf } from "./place-of";
 import { PlaceNav } from "./places";
 import { shellRoleState } from "./role-state";
@@ -129,12 +129,14 @@ function ShellBody({
                   onActionSlot={setActionSlot}
                 />
                 {/* 서버의 첫 그림에는 아직 동작이 붙지 않았다. 폭을 읽은 뒤 준비 상태를 낭독기에도 알린다. */}
-                <main
-                  aria-busy={wide === null}
-                  className="mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4 py-5"
-                >
-                  <ScreenTransition>{children}</ScreenTransition>
-                </main>
+                <NavPendingBody>
+                  <main
+                    aria-busy={wide === null}
+                    className="mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4 py-5"
+                  >
+                    <ScreenTransition>{children}</ScreenTransition>
+                  </main>
+                </NavPendingBody>
               </>
             )}
             <PlaceNav
@@ -203,7 +205,7 @@ export function AppShell({
 
   // 로그아웃한 뒤 뒤로 가기로 돌아온 문서는 브라우저가 bfcache 에서 그대로 꺼낼 수 있다. 브라우저마다 달라
   // 기대지 않고 세션을 확인해, 없거나 모르면 다시 읽는다. 다시 읽은 page 가 로그인 화면으로 보낸다.
-  // 세션이 있으면 다시 읽지 않아 쓰던 글과 스크롤이 남는다(docs/features/app-shell/design.md 의 「로그아웃」).
+  // 세션이 있으면 다시 읽지 않아 쓰던 글과 스크롤이 남는다(docs/features/chat/app-shell/design.md 의 「로그아웃」).
   useEffect(() => {
     if (!signedIn) return;
     const reloadRestored = (event: PageTransitionEvent) => {

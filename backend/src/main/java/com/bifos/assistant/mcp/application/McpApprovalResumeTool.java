@@ -9,7 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * 에이전트가 사람 화면에서 멈춘 승인한 작업을 같은 승인으로 이어 가는 MCP 도구다(docs/features/browser-cowork/spec.md 의 REQ8, REQ9).
+ * 에이전트가 사람 화면에서 멈춘 승인한 작업을 같은 승인으로 이어 가는 MCP 도구다(docs/features/browser/browser-cowork/spec.md 의 REQ8, REQ9).
  *
  * <p>인자가 없다. 이어 갈 승인은 호출한 실행의 대화에서만 고른다. 결과는 늘 오류가 아닌 글이다. Hermes 는 같은 서버의 오류 결과가 연속
  * 3회면 그 서버를 잠시 막으므로, 이어 갈 승인이 없다는 답이 이 서버의 다른 도구를 막지 않게 한다.

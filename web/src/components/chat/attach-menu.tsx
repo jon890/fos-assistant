@@ -19,7 +19,7 @@ import { ACCEPTED_TYPES } from "./composer-attachment-utils";
  * 입력창의 「＋」 메뉴다. 「사진」 은 사진을 고르는 창을, 「카메라」 는 사진을 찍는 화면을 연다.
  *
  * <p>「카메라」 는 굵은 포인터(`pointer: coarse`)에서만 그린다. PC 브라우저는 `capture` 를 무시하고 파일 고르기와 같은 창을
- * 열어 같은 항목이 둘이 된다(docs/features/single-chat-ui/spec.md 의 DECISION26). 찍은 사진은 고른 사진과 같은
+ * 열어 같은 항목이 둘이 된다(docs/features/chat/single-chat-ui/spec.md 의 DECISION26). 찍은 사진은 고른 사진과 같은
  * `onFiles` 로 붙는다.
  */
 export function AttachMenu({

@@ -43,12 +43,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 전문 에이전트의 스킬을 비서 대화에서 맡긴다(docs/features/assistant-hub/spec.md 의 REQ10, DECISION6, DECISION10, DECISION26, DECISION27).
+ * 전문 에이전트의 스킬을 비서 대화에서 맡긴다(docs/features/chat/assistant-hub/spec.md 의 REQ10, DECISION6, DECISION10, DECISION26, DECISION27).
  *
  * <p>{@code /} 목록에 보일 스킬을 주고, 고른 스킬을 대화 turn 없이 그 에이전트의 실행으로 맡긴다. 실행은 부모 없는 위임 실행이고 결과는 지금
  * 깨우기(ADR-040)가 결과 도착 줄과 비서 답으로 전한다. 예약 작업 지시의 {@code /에이전트 이름 · 스킬} 도 같은 실행을 쓴다. 맡길 수 있는
  * 에이전트는 {@code agent_list} 와 같은 기준(요청자가 쓸 수 있고 켜짐)에서 기본 비서를 뺀 것이다. 차례와 값은
- * {@code docs/features/assistant-hub/design.md} 의 「PR3」 이 갖는다.
+ * {@code docs/features/chat/assistant-hub/design.md} 의 「PR3」 이 갖는다.
  */
 @Slf4j
 @Service

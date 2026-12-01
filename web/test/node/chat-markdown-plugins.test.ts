@@ -1,4 +1,4 @@
-// 채팅 마크다운 플러그인의 판정이다. 기준은 docs/features/answer-quality/spec.md 의 REQ17부터 REQ19 다.
+// 채팅 마크다운 플러그인의 판정이다. 기준은 docs/features/chat/answer-quality/spec.md 의 REQ17부터 REQ19 다.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "../../node_modules/react/index.js";

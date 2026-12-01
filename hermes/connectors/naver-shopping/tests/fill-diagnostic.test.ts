@@ -36,7 +36,7 @@ afterEach(() => {
   forgetLeftTabs();
 });
 
-const TAB = { pollMs: 1, optionWaitMs: 30 };
+const TAB = { pollMs: 1, optionWaitMs: 30, apiWaitMs: 30 };
 
 const PLAIN_ARGS = {
   checkout: 1,
