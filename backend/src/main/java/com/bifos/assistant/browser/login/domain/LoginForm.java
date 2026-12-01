@@ -8,12 +8,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 판정 식({@code browser/login-form.js})이 읽은 탭 하나의 로그인 칸 모양이다. 칸의 값과 화면 글은 없다.
- *
- * @param url 식이 돈 최상위 주소
- * @param timeOrigin 그 문서가 열린 시각. 새로 열리면 바뀐다
- * @param newPassword 새 비밀번호 표시({@code autocomplete=new-password})가 있는 칸이 있는가
- * @param fields 보이는 글자 칸. 문서 차례다
+ * 판정 식({@code browser/login-form.js})이 읽은 탭 하나의 로그인 칸 모양이다. 칸의 값과 화면 글은 없다. {@code timeOrigin} 은 문서가 새로 열리면
+ * 바뀌고, {@code fields} 는 보이는 글자 칸을 문서 차례로 담는다.
  */
 public record LoginForm(String url, double timeOrigin, boolean newPassword, List<Field> fields) {
 
@@ -22,25 +18,13 @@ public record LoginForm(String url, double timeOrigin, boolean newPassword, List
     }
 
 
-    /**
-     * 칸 하나다.
-     *
-     * @param n 식이 매긴 차례 번호. 넣기와 비우기 명령이 같은 차례로 다시 찾는다
-     * @param kind {@code username}, {@code password}, {@code code}, {@code text}
-     * @param empty 값이 비었는가
-     * @param invalid {@code aria-invalid="true"} 인가
-     */
+    /** 칸 하나다. {@code n} 은 넣기와 비우기 명령이 같은 차례로 다시 찾는 번호, {@code kind} 는 username, password, code, text 다. */
     public record Field(int n, String kind, boolean empty, boolean invalid) {
     }
 
     /**
-     * 단계를 정할 때 쓰는 진행이다. 진행 기록이 없으면 {@link #FRESH} 다.
-     *
-     * @param loginHost 처음 판정한 탭의 최상위 호스트. 진행이 없으면 지금 호스트를 쓴다
-     * @param submitted 직전에 우리가 제출한 단계. 제출하지 않았으면 빈 값이다
-     * @param submittedOrigin 제출할 때 문서의 {@code timeOrigin}
-     * @param filled 직전 제출에서 넣은 칸 종류
-     * @param blocked 로그인 호스트가 로그인을 막는 사이트인가. 막으면 인증번호 단계가 없다
+     * 단계를 정할 때 쓰는 진행이다. 진행 기록이 없으면 {@link #FRESH} 다. {@code submitted} 는 직전에 우리가 제출한 단계, {@code submittedOrigin} 은
+     * 그때 문서의 {@code timeOrigin}, {@code filled} 는 넣은 칸 종류, {@code blocked} 는 로그인 호스트가 로그인을 막는 사이트인지다.
      */
     public record Progress(String loginHost, Optional<LoginStep> submitted, double submittedOrigin, Set<String> filled, boolean blocked) {
 

@@ -59,14 +59,7 @@ public class BrowserLoginDriver {
     private volatile Timing timing = Timing.DEFAULT;
 
 
-    /**
-     * 기다리는 시간이다.
-     *
-     * @param poll 판정을 되풀이하는 간격
-     * @param stable 단계가 바뀐 뒤 같은 화면이 이어져야 하는 시간
-     * @param settled {@link LoginStep#SETTLED} 가 이어져야 하는 시간
-     * @param limit 제출 뒤나 로그인 탭을 연 뒤 기다리는 상한
-     */
+    /** 판정 간격, 바뀐 화면이 이어져야 하는 시간({@code SETTLED} 은 따로), 제출 뒤나 탭을 연 뒤 기다리는 상한이다. */
     private record Timing(Duration poll, Duration stable, Duration settled, Duration limit) {
         static final Timing DEFAULT = new Timing(Duration.ofMillis(500), Duration.ofSeconds(1), Duration.ofSeconds(3), Duration.ofSeconds(15));
     }
@@ -78,11 +71,7 @@ public class BrowserLoginDriver {
     }
 
 
-    /**
-     * 그 탭을 판정 식으로 읽기만 한다. 값을 넣지 않는다. 브라우저가 꺼졌거나 탭이 없거나 읽지 못하면 빈 값이다.
-     *
-     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
-     */
+    /** 그 탭을 판정 식으로 읽기만 한다. 읽지 못하면 빈 값이고, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다. */
     public Optional<LoginForm> inspect(Long userId, String tab) {
         requireNotHeld(userId);
         return onTab(userId, tab, BrowserLoginDriver::read);
@@ -90,10 +79,8 @@ public class BrowserLoginDriver {
 
 
     /**
-     * 로그인 잠금을 잡고 멈춘 탭의 지금 주소로 새 로그인 탭을 연다. 캐시와 서비스 워커를 거치지 않고 새 문서를 받아 판정한다. 멈춘 탭이
-     * {@code https} 공개 주소가 아니거나 로그인을 막는 사이트면 열지 않고 빈 값이다.
-     *
-     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * 로그인 잠금을 잡고 멈춘 탭의 지금 주소로 새 로그인 탭을 연다. 캐시와 서비스 워커를 거치지 않는다. 멈춘 탭이 {@code https} 공개 주소가 아니거나
+     * 로그인을 막는 사이트면 빈 값이고, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다.
      */
     public Optional<LoginTab> open(Long userId, String stuckTab) {
         requireNotHeld(userId);
@@ -115,8 +102,7 @@ public class BrowserLoginDriver {
                 created = targets.create(browser.cdp(), "about:blank").id();
                 guard = loginHold.guard(userId, created);
                 LoginForm form = load(browser, created, url.get());
-                BrowserUsageHandle release = releasing(hold, guard);
-                return Optional.of(new LoginTab(created, form.host(), form, release));
+                return Optional.of(new LoginTab(created, form.host(), releasing(hold, guard)));
             } catch (RuntimeException ex) {
                 log.warn("login tab open failed kind={}", ex.getClass().getSimpleName());
                 closeQuietly(browser, created);
@@ -130,10 +116,7 @@ public class BrowserLoginDriver {
     /**
      * 로그인 탭의 칸에 값을 넣고 제출한 뒤 단계가 바뀔 때까지 기다린다. 판정한 단계의 카드 칸과 받은 칸이 다르거나, 넣기 직전의 탭이 로그인 호스트의
      * {@code https} 최상위가 아니거나, 로그인을 막는 사이트면 넣지 않고 지금 판정을 돌려준다. 제출한 문서가 남아 있으면 넣은 칸을 비운다. 넣고
-     * 결과를 기다리는 동안은 로그인 탭을 에이전트가 쥔 탭으로 두어 원격 화면의 사람 입력을 버린다.
-     *
-     * @param before 직전 판정에 쓴 진행
-     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * 결과를 기다리는 동안은 로그인 탭을 에이전트가 쥔 탭으로 두어 원격 화면의 사람 입력을 버린다. 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD} 다.
      */
     public Judged fill(Long userId, LoginTab tab, LoginForm.Progress before, LoginValues values) {
         requireNotHeld(userId);
@@ -152,7 +135,7 @@ public class BrowserLoginDriver {
             LoginForm.Progress progress = progress(userId, tab.loginHost(), before.submitted(), before.submittedOrigin(), before.filled());
             LoginStep step = form.step(progress);
             List<String> fields = form.cardFields(step);
-            if (!fillable(step) || fields.isEmpty() || !Set.copyOf(fields).equals(values.fields()) || !form.https()
+            if (fields.isEmpty() || !Set.copyOf(fields).equals(values.fields()) || !form.https()
                 || !form.host().equals(tab.loginHost()) || sites.loginForUser(userId).test(form.url()) || form.count("password") > 1) {
                 return new Judged(step, form, progress);
             }
@@ -197,9 +180,8 @@ public class BrowserLoginDriver {
 
 
     /**
-     * 로그인 탭의 넣은 칸을 비우고 닫는다. 실패해도 던지지 않는다. 잠금은 부르는 쪽이 {@link LoginTab#release()} 로 놓는다.
-     *
-     * @return 탭이 없어진 것을 확인했는가. 브라우저가 꺼졌으면 참이다. 거짓이면 부르는 쪽이 잠금을 쥔 채 다음 점검에서 다시 닫는다
+     * 로그인 탭의 넣은 칸을 비우고 닫은 뒤 탭이 없어진 것을 확인했는지 돌려준다(꺼진 브라우저는 참). 던지지 않는다. 잠금은 부르는 쪽이
+     * {@link LoginTab#release()} 로 놓는다.
      */
     public boolean close(Long userId, String tab, Set<String> clear) {
         Optional<RunningBrowser> running = tabs.running(userId);
@@ -224,11 +206,6 @@ public class BrowserLoginDriver {
                 return false;
             }
         }
-    }
-
-
-    private static boolean fillable(LoginStep step) {
-        return step == LoginStep.CREDENTIALS || step == LoginStep.WRONG || step == LoginStep.USERNAME || step == LoginStep.CODE;
     }
 
 

@@ -213,7 +213,6 @@ class BrowserLoginDriverTest {
         assertThat(loginHold.held(OWNER)).isTrue();
         assertThat(loginHold.guarded(OWNER)).containsExactly(tab.tab());
         assertThat(tab.loginHost()).isEqualTo("nid.naver.com");
-        assertThat(tab.form().step(LoginForm.Progress.FRESH)).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(cdp.sent).anyMatch(sent -> sent.method().equals("Network.setBypassServiceWorker") && sent.targetId().equals(tab.tab()));
 
         Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));

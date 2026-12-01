@@ -104,7 +104,7 @@ class BrowserLoginsTest {
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         logins = new BrowserLogins(driver, saved, clock);
-        tab = new LoginTab("LOGIN1", "nid.naver.com", form(LOGIN, 1, "username", "password"), released::incrementAndGet);
+        tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
         when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
