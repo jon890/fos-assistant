@@ -41,6 +41,7 @@ public class HandoffButtons {
     private final ConnectorConnectionRepository connections;
     private final BrowserLeftTabs tabs;
     private final ConversationNotices conversations;
+    private final HandoffLoginContinuation loginContinuation;
 
 
     /**
@@ -59,6 +60,10 @@ public class HandoffButtons {
         Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED
             : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : HandoffOutcome.DONE;
+        if (closed == HandoffOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
+            && loginContinuation.requiresServerResume(user, conversationId)) {
+            return loginContinuation.resume(user, conversationId, () -> handoffs.close(action, false, closed));
+        }
         if (!handoffs.close(action, false, closed)) {
             return HandoffCloseResult.ALREADY_CLOSED;
         }
