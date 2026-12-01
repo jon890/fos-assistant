@@ -371,6 +371,7 @@ public final class ChatDtos {
         Long id,
         Long memoryId,
         Long executionId,
+        Long answerExecutionId,
         String kind,
         String status,
         String title,
@@ -379,13 +380,14 @@ public final class ChatDtos {
         boolean externalRead,
         Instant createdAt,
         List<String> replacedTitles) {
-        static MemoryCaptureView from(CapturedMemory captured) {
+        static MemoryCaptureView from(CapturedMemory captured, Long answerExecutionId) {
             var capture = captured.capture();
             var memory = captured.memory();
             return new MemoryCaptureView(
                 capture.id(),
                 memory.id(),
                 capture.executionId(),
+                answerExecutionId,
                 capture.kind().name(),
                 memory.status().name(),
                 memory.title(),

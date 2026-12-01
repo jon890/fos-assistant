@@ -129,7 +129,7 @@ class McpDelegateWaitTest {
     void returnsResultAndMarksDeliveredWhenChildEndsWithinLimit() throws Exception {
         stub().willAnswer(McpDelegateWaitTest::completed);
         String root = McpCallSigner.newRoot();
-        turn(root);
+        AgentExecution parent = turn(root);
 
         JsonNode result = result(delegate(root, "운동화 찾아 줘"));
 
@@ -137,6 +137,7 @@ class McpDelegateWaitTest {
         assertThat(result.path("output").asString()).isEqualTo("맡은 일의 답: 운동화 찾아 줘");
         AgentExecution child = awaitFinished(result.path("execution_id").asLong());
         assertThat(child.resultDeliveredAt()).as("받아 간 결과는 깨우기가 다시 열지 않는다").isNotNull();
+        assertThat(child.resultReceivedByExecutionId()).isEqualTo(parent.id());
     }
 
 
