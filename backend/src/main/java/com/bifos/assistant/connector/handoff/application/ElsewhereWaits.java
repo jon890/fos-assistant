@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ElsewhereWaits {
 
-    /** 사람의 답을 기다리는 승인 줄의 상태다. */
+    /** 사람의 답을 기다리는 승인 줄의 상태다. 주인이 확인한 {@code UNKNOWN} 은 빼고 센다. */
     static final Set<ActionStatus> WAITING = EnumSet.of(ActionStatus.PENDING, ActionStatus.UNKNOWN);
 
     private final ConnectorHandoffRepository actions;
@@ -45,7 +45,8 @@ public class ElsewhereWaits {
         Map<Long, int[]> counts = new HashMap<>();
         for (WaitingRow row : actions.findWaitingElsewhere(user.id(), asked.id(), WAITING)) {
             int[] count = counts.computeIfAbsent(row.conversationId(), id -> new int[2]);
-            if (row.status() != null && WAITING.contains(row.status())) {
+            // 주인이 확인한 결과를 모르는 줄은 넘기기 때문에 읽혔어도 승인으로 세지 않는다.
+            if (row.status() != null && WAITING.contains(row.status()) && row.acknowledgedAt() == null) {
                 count[0]++;
             }
             if (row.openHandoff()) {

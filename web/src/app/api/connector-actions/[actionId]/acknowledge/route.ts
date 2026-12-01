@@ -1,0 +1,22 @@
+import {
+  connectorActionCall,
+  connectorActionResponse,
+  invalidConnectorActionRequest,
+  isActionId,
+} from "@/lib/connector-action-route";
+import type { ConnectorAction } from "@/lib/connector-action";
+
+type Context = { params: Promise<{ actionId: string }> };
+
+/** 결과를 모르는 줄을 확인했다고 적는다. 거절과 같은 응답 정제를 거친다. */
+export async function POST(_: Request, { params }: Context) {
+  const { actionId } = await params;
+  if (!isActionId(actionId)) return invalidConnectorActionRequest();
+  return connectorActionResponse(
+    await connectorActionCall<ConnectorAction>(
+      `/api/v1/connector-actions/${actionId}/acknowledge`,
+      "action",
+      { method: "POST" },
+    ),
+  );
+}

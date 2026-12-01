@@ -95,7 +95,8 @@ class ConnectorActionControllerTest {
         mvc.perform(get("/api/v1/chat/conversations/{id}/connector-actions", CONVERSATION))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(1))
-            .andExpect(jsonPath("$[0].length()").value(20))
+            .andExpect(jsonPath("$[0].length()").value(21))
+            .andExpect(jsonPath("$[0].acknowledgedAt").isEmpty())
             .andExpect(jsonPath("$[0].requestedBy").isEmpty())
             .andExpect(jsonPath("$[0].checkout").isEmpty())
             .andExpect(jsonPath("$[0].contentDraft").isEmpty())
@@ -266,6 +267,28 @@ class ConnectorActionControllerTest {
             .andExpect(jsonPath("$.actionId").value(ACTION.toString()))
             .andExpect(jsonPath("$.argLabels.text").value("내용"));
         mvc.perform(post("/api/v1/connector-actions/{id}/reject", foreign))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("CONNECTOR_ACTION_NOT_FOUND"));
+    }
+
+
+    @Test
+    @DisplayName("결과를 모르는 줄의 확인은 서비스가 돌려준 줄을 확인 시각과 함께 내고, 없는 줄은 404 CONNECTOR_ACTION_NOT_FOUND 다")
+    void acknowledgeReturnsActionOrNotFound() throws Exception {
+        UUID foreign = UUID.fromString("019a0000-0000-7000-8000-000000000003");
+        Instant at = Instant.parse("2026-12-01T00:00:00Z");
+        var unknown = new ConnectorActionView(ACTION, "demo-notes", "write_note", "메모 쓰기", ToolRisk.WRITE, ActionStatus.UNKNOWN,
+            "{}", null, null, Instant.parse("2026-10-01T00:00:00Z"), null, false, false, Map.of(), false, at);
+        when(service.acknowledge(MEMBER, ACTION)).thenReturn(unknown);
+        when(service.acknowledge(MEMBER, foreign))
+            .thenThrow(new ApiException(ErrorCode.CONNECTOR_ACTION_NOT_FOUND, "no such action"));
+
+        mvc.perform(post("/api/v1/connector-actions/{id}/acknowledge", ACTION))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.actionId").value(ACTION.toString()))
+            .andExpect(jsonPath("$.status").value("UNKNOWN"))
+            .andExpect(jsonPath("$.acknowledgedAt").exists());
+        mvc.perform(post("/api/v1/connector-actions/{id}/acknowledge", foreign))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("CONNECTOR_ACTION_NOT_FOUND"));
     }

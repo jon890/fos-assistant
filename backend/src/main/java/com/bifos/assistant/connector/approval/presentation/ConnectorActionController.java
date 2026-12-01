@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 승인 줄의 조회와 승인과 거절, 상시 허락의 조회와 거두기다(ADR-050).
+ * 승인 줄의 조회와 승인과 거절, 결과를 모르는 줄의 확인, 상시 허락의 조회와 거두기다(ADR-050).
  *
  * <p>누구의 줄인지는 로그인에서만 정한다. 남의 줄과 남의 허락은 없는 것과 같은 응답이고 관리자에게도 같다.
  */
@@ -118,6 +118,17 @@ public class ConnectorActionController {
         CurrentUser user = currentUser.require();
         var rejected = actions.reject(user, actionId);
         return ActionView.from(rejected, contentDraftJobs.summaryOf(user, actionId).orElse(null),
+            financialSummaries.summaryOf(user, actionId).orElse(null), limitChanges.summaryOf(user, actionId).orElse(null))
+            .withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null));
+    }
+
+
+    /** 결과를 모르는 줄을 확인했다고 적는다. 거절과 같은 응답이다. */
+    @PostMapping("/connector-actions/{actionId}/acknowledge")
+    public ActionView acknowledge(@PathVariable UUID actionId) {
+        CurrentUser user = currentUser.require();
+        var acknowledged = actions.acknowledge(user, actionId);
+        return ActionView.from(acknowledged, contentDraftJobs.summaryOf(user, actionId).orElse(null),
             financialSummaries.summaryOf(user, actionId).orElse(null), limitChanges.summaryOf(user, actionId).orElse(null))
             .withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null));
     }

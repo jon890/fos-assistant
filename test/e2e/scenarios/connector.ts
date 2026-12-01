@@ -7,7 +7,7 @@
  */
 import { call, expect, expectStatus, step, type Scenario } from "../harness.ts";
 import { DEMO_CONNECTOR, DEMO_TOKEN_BAD, DEMO_TOKEN_OK } from "../fake-hermes.ts";
-import type { BoundAgentView, ConnectionView } from "../connector-support.ts";
+import { dropAutoSpecialist, type BoundAgentView, type ConnectionView } from "../connector-support.ts";
 
 type FieldView = { key: string; hasOptions: boolean; secret: boolean; required: boolean };
 type ToolView = { name: string; title: string | null; risk: string; approval: string; grant: boolean };
@@ -87,7 +87,7 @@ export const connectorScenario: Scenario = {
       `거절 뒤에는 확인 호출만 있어야 한다: ${context.hermes.connectorRequests().slice(requestsBefore).join()}`,
     );
 
-    step("통과한 토큰으로 등록하면 READY 이고 붙은 에이전트가 없으며 대역은 확인과 보관 파일 쓰기만 받는다");
+    step("통과한 토큰으로 등록하면 READY 이고 「검사용 메모 담당」 전문 에이전트를 저절로 만들어 붙인다");
     const requestsAtRegister = context.hermes.connectorRequests().length;
     const registered = expectStatus(
       await call(context, CONNECTION, { method: "POST", token: context.tokens.dad, body: { values: { token: DEMO_TOKEN_OK } } }),
@@ -95,22 +95,41 @@ export const connectorScenario: Scenario = {
       "등록",
     );
     const connected = registered.json<ConnectionView & { agentCode?: unknown }>();
+    const made = connected.autoSpecialist;
     expect(
-      connected.status === "READY" && connected.bindings.length === 0 && !("agentCode" in connected),
-      `등록 응답이 붙은 에이전트 없는 READY 가 아니다\n${registered.body}`,
+      connected.status === "READY" && !("agentCode" in connected) && made?.status === "ATTACHED"
+        && made.agentName === `${DEMO_CONNECTOR.title} 담당` && typeof made.agentCode === "string",
+      `등록 응답이 전문 에이전트에 저절로 붙은 READY 가 아니다\n${registered.body}`,
+    );
+    expect(
+      connected.bindings.length === 1 && connected.bindings[0].agentCode === made!.agentCode,
+      `등록 응답의 바인딩이 저절로 만든 에이전트 하나가 아니다\n${registered.body}`,
     );
     expect(
       connected.secretPrefixes.token === DEMO_TOKEN_OK.slice(0, 4) && Object.keys(connected.values).length === 0,
       `등록한 칸 값이 다르다\n${registered.body}`,
     );
     expect(
-      context.hermes.connectorRequests().slice(requestsAtRegister).join(" | ") === "call list_scopes | vault put",
-      `등록 동안 확인과 보관 파일 쓰기 한 번만 받아야 한다: ${context.hermes.connectorRequests().slice(requestsAtRegister).join(" | ")}`,
+      context.hermes.connectorRequests().slice(requestsAtRegister).join(" | ").startsWith("call list_scopes | vault put"),
+      `등록은 확인과 보관 파일 쓰기로 시작해야 한다: ${context.hermes.connectorRequests().slice(requestsAtRegister).join(" | ")}`,
     );
-    expect(context.hermes.profiles().length === profilesBefore, "등록이 profile 을 만들었다");
+    expect(context.hermes.profiles().length === profilesBefore + 1, "저절로 만든 전문 에이전트의 profile 이 하나가 아니다");
+
+    step("저절로 만든 에이전트가 있으면 다시 확인해도 하나 더 만들지 않는다");
+    const again = expectStatus(await call(context, `${CONNECTION}/check`, { method: "POST", token: context.tokens.dad }), 200, "다시 확인")
+      .json<ConnectionView>();
+    expect(
+      again.autoSpecialist?.status === "SKIPPED" && again.autoSpecialist.reason === "ALREADY_BOUND" && again.bindings.length === 1,
+      `다시 확인이 에이전트를 또 만들었다: ${JSON.stringify(again)}`,
+    );
+    expect(context.hermes.profiles().length === profilesBefore + 1, "다시 확인이 profile 을 또 만들었다");
+
+    step("저절로 만든 에이전트를 지우면 연결은 붙은 곳 없는 READY 로 남는다");
+    await dropAutoSpecialist(context, context.tokens.dad, made!.agentCode!);
 
     step("값을 바꾸면 보관 파일을 한 번 다시 쓰고 선택 칸이 반영된다");
     const requestsAtReplace = context.hermes.connectorRequests().length;
+    const profilesAtReplace = context.hermes.profiles().length;
     const replaced = expectStatus(
       await call(context, CONNECTION, {
         method: "POST", token: context.tokens.dad, body: { values: { token: DEMO_TOKEN_OK, scope: "a" } },
@@ -120,13 +139,16 @@ export const connectorScenario: Scenario = {
     );
     const replacedView = replaced.json<ConnectionView>();
     expect(
-      replacedView.status === "READY" && replacedView.values.scope === "a" && replacedView.bindings.length === 0,
+      replacedView.status === "READY" && replacedView.values.scope === "a" && replacedView.autoSpecialist?.status === "ATTACHED",
       `값을 바꾼 응답이 다르다\n${replaced.body}`,
     );
     expect(
-      context.hermes.connectorRequests().slice(requestsAtReplace).join(" | ") === "call list_scopes | vault put",
-      `값 교체 동안 확인과 보관 파일 쓰기 한 번만 받아야 한다: ${context.hermes.connectorRequests().slice(requestsAtReplace).join(" | ")}`,
+      context.hermes.connectorRequests().slice(requestsAtReplace).join(" | ").startsWith("call list_scopes | vault put"),
+      `값 교체는 확인과 보관 파일 쓰기로 시작해야 한다: ${context.hermes.connectorRequests().slice(requestsAtReplace).join(" | ")}`,
     );
+    expect(context.hermes.profiles().length === profilesAtReplace + 1, "붙은 곳 없는 연결의 값 교체가 전문 에이전트를 만들지 않았다");
+    // 아래 확인과 해제는 붙은 곳 없는 연결을 본다. 다시 만든 에이전트를 지운다.
+    await dropAutoSpecialist(context, context.tokens.dad, replacedView.autoSpecialist!.agentCode!);
 
     step("연결을 확인하면 보관 파일의 값으로 확인 도구를 부르고 READY 이며 16자 이상인 비밀은 앞 4자만 보인다");
     const requestsAtCheck = context.hermes.connectorRequests().length;
@@ -134,9 +156,12 @@ export const connectorScenario: Scenario = {
     const ready = checked.json<ConnectionView>();
     expect(ready.status === "READY" && ready.checkedAt !== null, `READY 가 아니다\n${checked.body}`);
     expect(
-      context.hermes.connectorRequests().slice(requestsAtCheck).join(" | ") === "call list_scopes",
-      `붙은 에이전트가 없는 연결 확인은 확인 도구만 불러야 한다: ${context.hermes.connectorRequests().slice(requestsAtCheck).join(" | ")}`,
+      context.hermes.connectorRequests().slice(requestsAtCheck).join(" | ").startsWith("call list_scopes"),
+      `연결 확인은 확인 도구로 시작해야 한다: ${context.hermes.connectorRequests().slice(requestsAtCheck).join(" | ")}`,
     );
+    // 붙은 곳 없는 연결을 확인하면 그때도 전문 에이전트를 저절로 만든다. 아래 목록과 해제는 붙은 곳 없는 연결을 본다.
+    expect(ready.autoSpecialist?.status === "ATTACHED", `붙은 곳 없는 연결 확인이 전문 에이전트를 만들지 않았다\n${checked.body}`);
+    await dropAutoSpecialist(context, context.tokens.dad, ready.autoSpecialist!.agentCode!);
     expect(DEMO_TOKEN_OK.length >= 16, "검사용 토큰이 앞부분을 저장하는 길이보다 짧다");
     expect(ready.secretPrefixes.token === DEMO_TOKEN_OK.slice(0, 4), `비밀 앞부분이 다르다\n${checked.body}`);
     expect(ready.values.scope === "a" && ready.values.token === undefined, `칸 값이 다르다\n${checked.body}`);

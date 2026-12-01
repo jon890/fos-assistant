@@ -16,10 +16,11 @@ import java.util.UUID;
  * @param closedAt 넘기기를 닫은 시각. 열려 있으면 null
  * @param outcome 넘기기를 닫은 까닭. 열려 있거나 까닭을 적기 전에 닫았으면 null
  * @param errorCode 시스템이 거절한 승인 줄의 까닭. 그만두기가 거절했는지 본다
+ * @param acknowledgedAt 결과를 모르는 승인 줄을 주인이 확인한 시각. 확인한 줄은 카드에 그리지 않고 확인 필요로 세지 않는다
  */
 public record TaskActionRow(
     UUID publicId, Long originExecutionId, String connectorId, ActionStatus status, HandoffNeed need, Instant handoffAt,
-    Instant closedAt, HandoffOutcome outcome, String errorCode) {
+    Instant closedAt, HandoffOutcome outcome, String errorCode, Instant acknowledgedAt) {
 
     public boolean handoff() {
         return need != null;
@@ -39,13 +40,18 @@ public record TaskActionRow(
     /** 화면이 승인 카드로 보이는 승인 줄인가. 카드 안에 그리고 「맡긴 일 N건」 에서 따로 세지 않는다. */
     public boolean shownApproval() {
         return status == ActionStatus.PENDING || status == ActionStatus.EXECUTING || status == ActionStatus.WAITING
-            || status == ActionStatus.UNKNOWN;
+            || unacknowledgedUnknown();
     }
 
 
-    /** 사람이 해야 할 일이 남았는가. 열린 넘기기, 기다리는 승인, 결과를 모르는 승인이다. */
+    /** 사람이 해야 할 일이 남았는가. 열린 넘기기, 기다리는 승인, 아직 확인하지 않은 결과를 모르는 승인이다. */
     public boolean needsAction() {
-        return openHandoff() || status == ActionStatus.PENDING || status == ActionStatus.UNKNOWN;
+        return openHandoff() || status == ActionStatus.PENDING || unacknowledgedUnknown();
+    }
+
+
+    private boolean unacknowledgedUnknown() {
+        return status == ActionStatus.UNKNOWN && acknowledgedAt == null;
     }
 
 

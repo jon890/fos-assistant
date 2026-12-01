@@ -28,6 +28,7 @@ import java.util.UUID;
  * @param argLabels 지금 카탈로그가 선언한 표시 이름 중 가린 인자에 그대로 남은 원래 키의 이름. 실행 인자와 가림에는 쓰지 않는다
  * @param conversationGrantAllowed 승인하면서 이 대화에서 계속 허용할 수 있는 도구인가. 줄을 읽을 때의 카탈로그로
  * 본다(ADR-20261012 / conversation-grant)
+ * @param acknowledgedAt 결과를 모르는 줄을 주인이 확인한 시각. 확인하지 않았으면 null
  */
 public record ConnectorActionView(
     UUID actionId,
@@ -44,10 +45,20 @@ public record ConnectorActionView(
     boolean grantAllowed,
     boolean hiddenArgs,
     Map<String, String> argLabels,
-    boolean conversationGrantAllowed) {
+    boolean conversationGrantAllowed,
+    Instant acknowledgedAt) {
 
     public ConnectorActionView {
         argLabels = ConnectorArgumentLabels.visible(argLabels, argsJson);
+    }
+
+
+    /** 확인 시각을 모르는 기존 호출과 호환한다. */
+    public ConnectorActionView(UUID actionId, String connectorId, String toolName, String title, ToolRisk risk,
+        ActionStatus status, String argsJson, String resultText, String errorCode, Instant createdAt,
+        Instant expiresAt, boolean grantAllowed, boolean hiddenArgs, Map<String, String> argLabels, boolean conversationGrantAllowed) {
+        this(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
+            expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, null);
     }
 
 
@@ -117,7 +128,8 @@ public record ConnectorActionView(
             action.grantAllowed() && grantable,
             hiddenArgs,
             argLabels,
-            action.conversationGrantAllowed() && conversationGrantable);
+            action.conversationGrantAllowed() && conversationGrantable,
+            action.acknowledgedAt());
     }
 
 
