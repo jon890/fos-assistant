@@ -1,6 +1,6 @@
 # 네이버 쇼핑 플러그인
 
-사용자가 「내 브라우저」 에 로그인해 둔 네이버 계정으로 네이버 쇼핑 상품을 찾고 상품 정보를 읽으며, 승인한 상품 하나를 네이버 주문서까지 채우는 범용 플러그인의 개발 문서다.
+사용자가 「내 브라우저」 에 로그인해 둔 네이버 계정으로 네이버 쇼핑 상품과 지난 구매 내역을 찾고 상품 정보를 읽으며, 승인한 상품 하나를 네이버 주문서까지 채우는 범용 플러그인의 개발 문서다.
 
 covers: `hermes/connectors/naver-shopping/`
 
@@ -23,18 +23,19 @@ covers: `hermes/connectors/naver-shopping/`
 
 ## 도구와 정책
 
-MCP 서버 이름은 `naver-shopping` 이다. 모든 도구가 `attended_only` 다. 채우기만 `PURCHASE`(승인 `always`)이고 나머지는 `READ`, 승인 없음이다. 주문 확인만 `payment_context` 를 선언한다.
+MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의 모든 도구가 `attended_only` 다. 채우기만 `PURCHASE`(승인 `always`)이고 나머지는 `READ`, 승인 없음이다. 주문 확인만 `payment_context` 를 선언한다.
 
 | 도구 | 인자 | 결과 |
 | --- | --- | --- |
 | `check_shopping_login` | 없음 | `{browser: "connected", logged_in: true}`. 쿠키가 없으면 `NAVER_SHOPPING_LOGIN_REQUIRED`. 탭을 열지 않는다 |
 | `search_products` | `query`(한 줄 1자에서 100자), 선택 `sort`(`LOW_PRICE` 낮은 가격순, `HIGH_PRICE` 높은 가격순, `REVIEW` 리뷰 많은 순) | `{query, count, products: [{rank, title, price_krw, store, url, kind, naver_pay, ad}]}`. 정렬을 생략하면 네이버 랭킹순이다. 첫 페이지에 처음 실린 상품을 40개까지 읽는다 |
 | `get_product_detail` | `url`(2,048자까지) | 아래 「상품 정보」 |
+| `find_shopping_purchases` | 선택 `query`(한 줄 1자에서 100자) | `{query, first_page_only: true, count, purchases: [{title, store, quantity, amount_krw, paid_at, url, status}]}`. 아래 「지난 구매 내역」 |
 | `check_shopping_order` | 모델이 넣는 인자는 없다. fos-ctx 가 `_fos_payment` 를 넣는다 | `{status, message, final_amount_krw?, order?: {status, paid_amount_krw, ordered_at}}`. 아래 「주문 확인」 |
 | `prepare_checkout` | `{v: 1, tool: "fill_checkout", args: {url, options, quantity}}` | `{v: 1, executionArgs, summary}`. 모델이 아니라 대시보드의 준비 경로가 받는다. 아래 「주문서 준비와 채우기」 |
 | `fill_checkout` | 준비가 만든 `executionArgs` | `{status: "ORDER_SHEET_READY", finalAmountKrw, tab}` 이나 `{status: "UNKNOWN", tab}`. 모델 목록에 없고 승인한 실행만 부른다 |
 
-- **`attended_only`**: 먼저 살펴보기, 매일 깨우기, 사건 감지, 예약 작업과 그 트리가 맡긴 일의 결과 turn 은 이 도구를 부르지 못한다(`ATTENDED_ONLY`). 판정은 [플러그인 도구 정책](connector-policy.md)의 「도구 호출 판정」 이 갖는다. 연결 확인은 대시보드가 판정 없이 부르므로 막히지 않는다
+- **`attended_only`**: 먼저 살펴보기, 매일 깨우기, 사건 감지, 예약 작업과 그 트리가 맡긴 일의 결과 turn 은 이 도구를 부르지 못한다(`ATTENDED_ONLY`). 지난 구매 내역 찾기는 선언하지 않아 그 실행들에서도 부른다(사용자 결정 2026-12-01, spec DECISION38). 판정은 [플러그인 도구 정책](connector-policy.md)의 「도구 호출 판정」 이 갖는다. 연결 확인은 대시보드가 판정 없이 부르므로 막히지 않는다
 - **`READ` 로 둔 까닭**: 사용자가 만든 내용(글, 장바구니, 주문)을 바꾸지 않는다. 로그인한 브라우저로 검색하고 상품을 열면 네이버의 최근 검색어와 최근 본 상품에 남는다. 사람이 직접 검색할 때와 같은 기록이라 감수한다
 - **도구 이름과 설명**: 도구 검색이 영어 낱말로만 걸려 설명을 영어 요지 문장으로 시작한다. 확인 도구는 블로그의 `session_status` 와 겹치지 않게 지었다. 검사는 `hermes/tests/test_connectors_contract.py` 가 한다
 
@@ -79,6 +80,15 @@ MCP 서버 이름은 `naver-shopping` 이다. 모든 도구가 `attended_only` �
 - **여는 주소**: 상수 `https://pay.naver.com/pc/history` 하나의 첫 페이지다. 상태 JSON(`__NEXT_DATA__` 의 `PAYMENT_LIST`)에서 고정 식이 종류, 상품 번호, 시각, 상태 낱말, 금액 칸만 꺼낸다
 - **맞추기**: `ORDER` 항목 가운데 상품 번호가 같고 넘긴 시각 이후인 주문에서 금액 후보 하나가 최종 결제 금액과 같으면 `CONFIRMED`, 상품과 시각만 맞으면 `AMOUNT_MISMATCH`, 없으면 `NOT_FOUND` 다. 금액 칸과 시각 칸의 뜻은 실제 결제 전이라 가설이다
 - **결과에 싣는 것**: 상태 낱말, 금액 정수, 주문 시각, 고정 안내 글뿐이다. 이름, 주소, 상품명, 판매처, 주문 번호는 탭 밖으로 꺼내지 않는다
+
+## 지난 구매 내역
+
+「전에 산 ○○ 다시 사 줘」 에서 에이전트가 `find_shopping_purchases` 로 네이버페이 결제 내역의 지난 주문을 찾고, 그 상품 주소로 상품 정보 보기와 주문서 준비를 잇는다. 규칙과 실측은 [설계](naver-shopping/design.md)의 「PR5 지난 구매 내역(REQ15)」 이 갖는다.
+
+- **여는 주소**: 검색어가 있으면 `https://pay.naver.com/pc/history?keyword=<검색어>&page=1`, 없으면 결제 내역 주소다. 한 페이지(결제 15건까지)만 읽고 다음 페이지는 읽지 않는다. 화면 검색은 상품명과 판매처로 찾고 플러그인이 다시 거르지 않는다
+- **돌려주는 것**: 스마트스토어·브랜드스토어 주문(`ORDER`)만 화면 차례(최신순)로, 상품명, 판매처, 수량, 금액, 결제일, 상품 주소, 상태 코드. 주문번호, 받는 사람, 배송지, 결제 수단은 고정 식이 꺼내지 않는다. 결제 내역에는 옵션 칸이 없어 옵션은 사용자에게 묻는다
+- **비거나 모를 때**: 상품 주소가 스토어 주소가 아니면 `url` 이 `null` 이고, 수량과 금액을 읽지 못하면 `null` 이다. 금액은 주문 금액 칸, 없으면 상품 금액 칸이고 배송비가 드는지, `paid_at` 이 결제 시각인지는 가설이다. 0건이면 에이전트가 「첫 페이지에서 찾지 못했다」 고 말한다
+- **사람이 없는 실행**: 예약 작업과 먼저 살펴보기에서도 부른다. 그때 에이전트는 찾은 목록만 알리고 상세 읽기와 주문서 준비는 부르지 않으며, 상품명을 알림 제목에 옮기지 않는다. 로그인 풀림 같은 사람 화면은 그 실행의 대화에 넘기기 카드와 알림이 생기고, 사람이 「직접 할게요」 로 브라우저를 쥐었으면 탭을 열지 않고 `human_browser` 넘기기로 끝난다. 쥐지 않고 쓰는 중이면 새 탭이 잠깐 열렸다 닫힌다
 
 ## 주소 분류
 
@@ -156,7 +166,9 @@ fos-ctx 가 이 칸을 Control Plane 에 알리면 그 대화에 화면 넘기�
 4. `NAVER_SHOPPING_PAGE_CHANGED` 가 나오면 그 profile 의 MCP 표준 오류 기록에서 `naver_shopping_diagnostic` 줄에 적힌 `missing` 목록을 보고 `src/fields.ts` 의 칸 위치를 고친다. 기록을 읽는 방법은 `fos-home-infra` 가 갖는다
 5. 예약 작업 하나에 상품을 찾으라고 지시해 돌려 보고, 도구가 `ATTENDED_ONLY` 로 거절되는지 본다
 6. 「내 브라우저」 에서 네이버를 로그아웃한 뒤 상품을 찾아 달라고 한다. 대화에 「로그인해 주세요」 카드와 알림이 뜨는지, 「내 브라우저 열기」 가 로그인 화면 탭을 고른 채 여는지 본다. 로그인한 뒤 「다 했어요」 를 누르면 검색이 이어지고 카드가 사라지며 남긴 탭이 닫히는지 본다
-7. 쇼핑 담당에 「웹 검색」 을 켜고 옵션과 최저가, 정품 근거를 한 번에 요청한다. 추가 지시 없이 검색어 또는 정렬을 바꾸고 상세를 확인해 요청한 사이즈의 재고, 배송비 포함 금액, 정품 근거와 출처를 표로 답하는지 본다
+7. 대화에서 전에 산 상품 하나를 다시 사 달라고 한다(구매 내역의 값은 어디에도 적지 않는다). 에이전트가 지난 구매 내역 찾기로 그 주문을 찾아 상품명, 판매처, 결제일, 수량을 보이는지, 고른 주문의 상품 정보를 읽고 옵션을 묻는지, 사겠다고 하면 승인 카드로 이어지는지 본다. 결과에 주문번호와 배송지가 없는지 본다. `NAVER_SHOPPING_PAGE_CHANGED` 가 나오면 `find_shopping_purchases` 진단 줄의 `missing` 을 보고 `src/fields.ts` 의 `PURCHASE_HISTORY` 를 고친다
+8. 예약 작업 하나에 「지난달에 산 것을 정리해 줘」 같은 일을 지시해 돌려 보고, 지난 구매 내역 찾기가 거절되지 않고 결과를 남기는지 본다. 그 실행이 상품 정보 보기를 부르면 `ATTENDED_ONLY` 로 거절되는지 본다
+9. 쇼핑 담당에 「웹 검색」 을 켜고 옵션과 최저가, 정품 근거를 한 번에 요청한다. 추가 지시 없이 검색어 또는 정렬을 바꾸고 상세를 확인해 요청한 사이즈의 재고, 배송비 포함 금액, 정품 근거와 출처를 표로 답하는지 본다
 
 ### 주문서까지 가 보기
 
