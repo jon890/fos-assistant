@@ -7,3 +7,5 @@ covers: `docs/features/in-chat-login/spec.md`, `docs/features/in-chat-login/desi
 ## 요구
 
 아직 구현하지 않았다. 지금 로그인 넘기기와 옆 패널은 [사용자 브라우저](user-browser.md) 의 「대화 위 화면」, 로그인이 이어지는 방식은 같은 문서의 「로그인 유지」 가 갖는다.
+
+바뀔 예정: 막는 사이트 목록이 없어져 은행처럼 민감한 사이트도 로그인 카드로 로그인하고 저장하며, 비서가 민감하다고 본 사이트만 로그인 뒤 「저장할까요?」 를 묻는다. 「연결해 줘」 로만 뜬 카드는 로그인을 마쳐도 정해 둔 글 대신 「연결됐어요」 알림 줄을 남긴다. 저장한 로그인의 「지우기」 는 쿠키까지 지우는 「끊기」 하나로 합쳐 「외부 서비스 연결」 화면으로 옮긴다. 간편인증 로그인도 카드로 하고 본인 정보를 허락받아 저장해 다시 쓴다([대화로 하는 서비스 연결 스펙](chat-service-connection/spec.md) REQ2, REQ4, REQ8, REQ16, REQ17, DECISION53, DECISION82, DECISION86, 사용자 2026-12-01. 구조는 [설계](chat-service-connection/design.md) 의 「PR6 민감한 사이트의 로그인」, 「PR8 간편인증 카드」). 아직 구현하지 않았다.
