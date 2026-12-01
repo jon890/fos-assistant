@@ -112,7 +112,6 @@
 | --- | --- | --- |
 | 지금 | 네이버 쇼핑 구매 에이전트 개선 | [네이버 쇼핑](features/naver-shopping.md) |
 | 지금 | 답변 품질: 최신 정보 검색과 출처, 조사 진행 표시, 품질 평가 | [답변 품질](features/answer-quality.md) |
-| 지금 | Agent Runtime 추상화(ACP 구현) | [런타임 추상화](features/runtime-abstraction.md) |
 | 다음 | 실행 중 브라우저 함께 보기와 넘겨받기, 멈춘 단계부터 이어 가기의 남은 PR | [브라우저 함께 보기](features/browser-cowork.md) |
 | 나중 | 웹 푸시의 알림 묶음별 끄기, 조용한 시간, 기기 이름 고치기와 지우기 | [먼저 알리기](features/attention.md) |
 | 나중 | 예약 작업의 실패 다시 하기와 일시 정지 같은 다음 단계 | [예약 작업](features/schedule.md) |
@@ -126,7 +125,7 @@
   근거는 [ADR-003](../backend/docs/adr/ADR-003-memory-권한은-주입으로-강제한다.md) 에 있다.
 - **사람이 보지 않은 것을 기억에 남기지 않는다.**
   근거는 [ADR-012](../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 에 있다.
-- **비밀값을 데이터베이스에 넣지 않는다.** profile key 는 홈서버 파일에만 있다.
+- **비밀값을 데이터베이스에 원문으로 넣지 않는다.** 서버 비밀값은 KEK 로 감싸 `server_secret` 에 두고, KEK 는 홈서버 파일에 둔다. profile key 와 AI credential 은 아직 홈서버 파일과 Hermes 쪽에 있다([ADR-20261120 / server-secret](adr/ADR-20261120-server-secret.md), [`code-architecture.md`](code-architecture.md) 의 「비밀값을 두는 곳」).
 - **대화를 담는 별도의 작업 영역을 두지 않는다.** 그 자리는 에이전트가 갖는다.
   한 번 만들었다가 지웠다.
   근거는 [ADR-010](../backend/docs/adr/ADR-010-작업-영역을-제거하고-에이전트가-그-자리를-갖는다.md) 에 있다.
@@ -156,6 +155,8 @@
 
 ## 아직 정하지 않은 것
 
+- **관리자 API 가 런타임 칸에 `HERMES` 밖의 값을 받을지.** 지금은 ACP 런타임을 켠 서버에서 관리자 자신과 평가 전용 사용자의 비공개 에이전트를 `ACP` 로 바꿀 수 있다.
+  운영 에이전트를 옮기는 제한(스펙 DECISION18)과 함께 갈아탈 런타임을 만들 때 정한다([런타임 추상화](features/runtime-abstraction.md) 의 「새 런타임을 더하는 법」).
 - **그룹마다 credential 을 나눌지.** 지금은 한 그룹이 구독 하나를 함께 쓴다.
   근거는 [ADR-002](../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 에 있고,
   그 결정은 가족이라는 신뢰 경계를 전제로 한다.
