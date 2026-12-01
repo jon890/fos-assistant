@@ -72,18 +72,25 @@ public class ExecutionContextSourceWriter {
      * 안 되면 실행 번호만 경고로 남긴다.
      */
     public void append(Long executionId, ContextSourceRef ref) {
+        append(executionId, ref, null);
+    }
+
+
+    /** {@link #append(Long, ContextSourceRef)} 와 같고, 그 줄을 남긴 도구 호출의 id 를 함께 적는다. 모르면 null 이다. */
+    public void append(Long executionId, ContextSourceRef ref, String toolCallId) {
         TransactionTemplate transaction = new TransactionTemplate(transactionManager, NEW_TRANSACTION);
         for (int attempt = 1;; attempt++) {
             try {
                 transaction.executeWithoutResult(status -> {
                     Integer last = contextSources.lastPosition(executionId);
-                    contextSources.saveAndFlush(ExecutionContextSource.of(
+                    contextSources.saveAndFlush(ExecutionContextSource.read(
                         executionId,
                         last == null ? 0 : last + 1,
                         ref.source(),
                         ref.ref(),
                         ref.bodyMode(),
-                        ref.freshness()));
+                        ref.freshness(),
+                        toolCallId));
                 });
                 return;
             } catch (DataIntegrityViolationException ex) {

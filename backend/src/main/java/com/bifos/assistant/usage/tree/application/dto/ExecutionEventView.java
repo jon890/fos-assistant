@@ -18,6 +18,9 @@ import java.time.Instant;
  *
  * <p>{@code delegatedAgentName} 은 {@code agent_delegate} 도구 사건에만 넣는 맡은 에이전트의 이름이다. 모델이 준 인자가 아니라 그 호출이
  * 도는 동안 시작된 맡긴 실행의 에이전트에서 정한다. 찾지 못하면 null 이고 화면은 「다른 에이전트」 로 보인다.
+ *
+ * <p>{@code calledToolName} 은 중계 도구 {@code tool_call} 이 실제로 부른 도구의 등록 이름이다. plugin 의 도구 기록이 채운 값이고 모델의
+ * 인자가 아니다. 도구 이름 칸과 같은 정보라 누구에게나 보낸다. 이 줄의 {@code connector} 는 그 이름으로 찾은 것이다.
  */
 public record ExecutionEventView(
     int sequence,
@@ -37,7 +40,8 @@ public record ExecutionEventView(
     String delegatedAgentName,
     String errorType,
     String errorSummary,
-    String toolCallId) {
+    String toolCallId,
+    String calledToolName) {
 
     /**
      * 사건 한 줄을 보는 사람에게 맞춰 옮긴다.
@@ -88,6 +92,7 @@ public record ExecutionEventView(
             delegatedAgentName,
             internal ? event.errorType() : null,
             internal ? event.errorSummary() : null,
-            event.toolCallId());
+            event.toolCallId(),
+            event.calledToolName());
     }
 }
