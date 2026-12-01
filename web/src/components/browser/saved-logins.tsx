@@ -1,15 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -126,16 +118,16 @@ export function SavedLogins() {
         </Notice>
       ) : null}
       {confirming ? (
-        <DeleteSavedLoginDialog
-          item={confirming}
+        <DeleteBrowserDialog
+          title={`${confirming.siteName} 로그인을 지울까요?`}
+          description="아이디와 비밀번호를 지워요. 다음에 로그인이 끊기면 대화에서 다시 로그인해 주세요. 기록은 90일 동안 남아요."
           busy={pending === confirming.site}
           onCancel={() => setConfirming(null)}
-          onConfirm={async () => {
-            await change(confirming.site, () =>
+          onConfirm={() =>
+            void change(confirming.site, () =>
               deleteSavedLogin(confirming.site),
-            );
-            setConfirming(null);
-          }}
+            ).then(() => setConfirming(null))
+          }
         />
       ) : null}
     </section>
@@ -169,15 +161,9 @@ function SavedLoginItems({
             data-testid="saved-login"
             className="space-y-2 rounded-md border border-border p-3"
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{item.siteName}</span>
-              {item.siteName !== item.site ? (
-                <span className="text-sm text-muted-foreground">
-                  {item.site}
-                </span>
-              ) : null}
+            <SiteName site={item.site} siteName={item.siteName}>
               <Badge variant={status.variant}>{status.label}</Badge>
-            </div>
+            </SiteName>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
               <dt className="text-muted-foreground">아이디</dt>
               <dd className="break-all">{item.username || "-"}</dd>
@@ -229,14 +215,7 @@ function DeletedSavedLogins({
             data-testid="deleted-saved-login"
             className="space-y-2"
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{item.siteName}</span>
-              {item.siteName !== item.site ? (
-                <span className="text-sm text-muted-foreground">
-                  {item.site}
-                </span>
-              ) : null}
-            </div>
+            <SiteName site={item.site} siteName={item.siteName} />
             <EnabledSwitch
               site={item.site}
               siteName={item.siteName}
@@ -296,50 +275,23 @@ function RecentHistory({ history }: { history: SavedLoginHistory[] }) {
   );
 }
 
-function DeleteSavedLoginDialog({
-  item,
-  busy,
-  onCancel,
-  onConfirm,
+/** 이름표가 있으면 이름 옆에 사이트를 함께 보인다. */
+function SiteName({
+  site,
+  siteName,
+  children,
 }: {
-  item: SavedLoginItem;
-  busy: boolean;
-  onCancel(): void;
-  onConfirm(): void;
+  site: string;
+  siteName: string;
+  children?: React.ReactNode;
 }) {
   return (
-    <AlertDialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onCancel();
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            {item.siteName} 로그인을 지울까요?
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            아이디와 비밀번호를 지워요. 다음에 로그인이 끊기면 대화에서 다시
-            로그인해 주세요. 기록은 90일 동안 남아요.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel asChild>
-            <Button variant="outline" disabled={busy}>
-              취소
-            </Button>
-          </AlertDialogCancel>
-          <Button
-            variant="destructive"
-            loading={busy}
-            loadingText="지우는 중…"
-            onClick={onConfirm}
-          >
-            지우기
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="font-medium">{siteName}</span>
+      {siteName !== site ? (
+        <span className="text-sm text-muted-foreground">{site}</span>
+      ) : null}
+      {children}
+    </div>
   );
 }
