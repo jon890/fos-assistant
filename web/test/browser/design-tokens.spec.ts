@@ -1,7 +1,7 @@
-import type { Locator, Page, TestInfo } from "../../node_modules/@playwright/test/index.js";
+import type { Locator, Page } from "../../node_modules/@playwright/test/index.js";
 import { contrast, parseRgb } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import { seedArchived, waitForStartComposer } from "./helpers.ts";
 
 /** `globals.css` 가 두 밝기 모드에서 모두 값을 가져야 하는 색 토큰이다. 이름은 ADR-023 과 ADR-051 의 표를 따른다. */
 const TOKENS = [
@@ -61,10 +61,6 @@ async function readVariables(page: Page, names: string[]): Promise<Record<Theme,
   }, names);
 }
 
-async function openSidebar(page: Page, testInfo: TestInfo): Promise<void> {
-  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "사이드바 열기" }).click();
-}
-
 test("두 밝기 모드에서 새 색 토큰이 모두 값을 갖고 옛 이름은 남지 않는다", async ({ page }) => {
   await page.goto("/new");
   const values = await readVariables(page, [...TOKENS, ...RETIRED_TOKENS]);
@@ -77,13 +73,12 @@ test("두 밝기 모드에서 새 색 토큰이 모두 값을 갖고 옛 이름�
   }
 });
 
-test("흐린 바탕은 muted, 흐린 글자는 muted-foreground 로 그린다", async ({ page }, testInfo) => {
+test("흐린 바탕은 muted, 흐린 글자는 muted-foreground 로 그린다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("theme", "light"));
-  await page.goto("/new");
-  await openSidebar(page, testInfo);
+  await page.goto("/settings");
 
-  const sidebar = page.getByTestId("new-conversation-link").locator("xpath=..");
-  const displayName = page.locator('span[title="브라우저 테스트"]');
+  const sidebar = page.getByRole("navigation", { name: "설정 메뉴" });
+  const displayName = sidebar.getByText("계정", { exact: true });
   await expect(displayName).toBeVisible();
 
   const colors = await sidebar.evaluate((element, nameElement) => {
@@ -97,8 +92,8 @@ test("흐린 바탕은 muted, 흐린 글자는 muted-foreground 로 그린다", 
   }, await displayName.elementHandle());
 
   expect(colors.muted).not.toBe(colors.mutedForeground);
-  expect(parseRgb(colors.sidebarBackground), "사이드바 바탕").toEqual(parseRgb(colors.muted));
-  expect(parseRgb(colors.mutedText), "사이드바의 사용자 이름 글자").toEqual(parseRgb(colors.mutedForeground));
+  expect(parseRgb(colors.sidebarBackground), "설정 묶음 목록 바탕").toEqual(parseRgb(colors.muted));
+  expect(parseRgb(colors.mutedText), "설정 묶음 이름 글자").toEqual(parseRgb(colors.mutedForeground));
 });
 
 test("두 밝기 모드에서 destructive 가 그 위 글자와 화면 바탕 모두와 대비 4.5 이상이다", async ({ page }) => {
@@ -147,28 +142,23 @@ test("두 밝기 모드에서 글자와 선이 제 바탕과 기준 대비를 �
   }
 });
 
-test("밝음에서 사이드바 메뉴 글자가 사이드바 바탕과 대비 4.5 이상이다", async ({ page }, testInfo) => {
+test("밝음에서 탭 바와 옆 막대의 글자가 그 바탕과 대비 4.5 이상이다", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("theme", "light"));
-  await page.goto("/new");
-  await openSidebar(page, testInfo);
+  await page.goto("/");
 
-  // 좁은 폭은 서랍, 넓은 폭은 aside 가 사이드바다.
-  const sidebar =
-    testInfo.project.name === "mobile"
-      ? page.locator('[data-slot="sheet-content"][data-side="left"]')
-      : page.locator('aside[aria-label="사이드바"]');
-  const surface = sidebar.getByTestId("new-conversation-link").locator("xpath=..");
-  const links = sidebar.getByRole("navigation", { name: "주요 화면" }).getByRole("link");
+  // 좁은 폭은 아래 탭 바, 넓은 폭은 옆 막대다. 숨긴 쪽은 접근성 트리에 없다.
+  const surface = page.getByRole("navigation", { name: "주요 화면" });
+  const links = surface.getByRole("link");
   await expect(links.first()).toBeVisible();
 
   const background = await surface.evaluate((element) => getComputedStyle(element).backgroundColor);
-  expect(background, "사이드바 바탕이 칠해져 있어야 한다").not.toBe("rgba(0, 0, 0, 0)");
+  expect(background, "탭 바 바탕이 칠해져 있어야 한다").not.toBe("rgba(0, 0, 0, 0)");
   const texts = await links.evaluateAll((elements) =>
     elements.map((element) => ({ label: element.textContent ?? "", color: getComputedStyle(element).color })),
   );
-  expect(texts.length, "사이드바 메뉴 링크 수").toBeGreaterThan(0);
+  expect(texts.length, "탭 링크 수").toBeGreaterThan(0);
   for (const { label, color } of texts) {
-    expect(contrast(color, background), `「${label}」 글자 ${color} / 사이드바 바탕 ${background}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(color, background), `「${label}」 글자 ${color} / 탭 바탕 ${background}`).toBeGreaterThanOrEqual(4.5);
   }
 });
 
@@ -206,11 +196,9 @@ test("두 밝기 모드에서 대화 입력창의 테두리는 input 색이다",
 
 test("대화 지우기 확인 창의 지우기 단추는 destructive 바탕에 destructive-foreground 글자다", async ({ page }, testInfo) => {
   const title = `색 토큰 지우기 ${testInfo.project.name} ${Date.now()}`;
-  const created = await page.request.post("/api/chat", { data: { text: title, agentCode: "browser" } });
-  expect(created.ok()).toBeTruthy();
-  await page.goto("/new");
-  await openSidebar(page, testInfo);
-  const nav = page.getByRole("navigation", { name: "대화 목록" });
+  await seedArchived(title);
+  await page.goto("/settings/history");
+  const nav = page.getByRole("navigation", { name: "지난 대화" });
   await nav.getByRole("button", { name: `${title} 메뉴` }).click();
   await page.getByRole("menuitem", { name: "지우기" }).click();
   const confirm = page.getByRole("alertdialog", { name: "대화 지우기" }).getByRole("button", { name: "지우기" });
@@ -331,7 +319,7 @@ test("어두움 모드의 outline 단추는 테두리가 border 색이고 바탕
   expect(colors.background, "outline 단추 바탕은 투명해야 한다").toBe("rgba(0, 0, 0, 0)");
 });
 
-type BorderSide = "left" | "right";
+type BorderSide = "left" | "right" | "top";
 
 /**
  * 두 밝기 모드에서 그 요소의 한쪽 테두리 색과 `--border` 를 읽는다. 끝나면 처음 밝기로 돌려 둔다.
@@ -368,7 +356,7 @@ function expectBorderToken(colors: Awaited<ReturnType<typeof readBorder>>, name:
   }
 }
 
-test("두 밝기 모드에서 사이드바와 작업 과정 패널의 테두리는 border 색이다", async ({ page }, testInfo) => {
+test("두 밝기 모드에서 탭 바와 옆 막대, 작업 과정 패널의 테두리는 border 색이다", async ({ page }, testInfo) => {
   await page.goto("/new");
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill("테두리 색 검사");
@@ -385,12 +373,9 @@ test("두 밝기 모드에서 사이드바와 작업 과정 패널의 테두리�
   if (testInfo.project.name === "mobile") {
     await panel.getByRole("button", { name: "작업 과정 닫기" }).click();
     await expect(panel).toHaveCount(0);
-    await openSidebar(page, testInfo);
-    const drawer = page.locator('[data-slot="sheet-content"][data-side="left"]');
-    await expect(drawer).toBeVisible();
-    expectBorderToken(await readBorder(drawer, "right"), "사이드바 서랍");
+    expectBorderToken(await readBorder(page.getByRole("navigation", { name: "주요 화면" }), "top"), "아래 탭 바");
   } else {
-    expectBorderToken(await readBorder(page.locator('aside[aria-label="사이드바"]'), "right"), "사이드바");
+    expectBorderToken(await readBorder(page.getByRole("navigation", { name: "주요 화면" }), "right"), "옆 막대");
   }
 });
 

@@ -70,8 +70,10 @@ export const agentLifecycleScenario: Scenario = {
     expect(inDadList !== undefined, "그룹 공개 에이전트가 dad 의 목록에 없다");
     expect(!inDadList!.ownedByMe, "dad 가 kid 의 에이전트 주인으로 보인다");
 
-    step("지우면 둘 다의 목록에서 빠지고 그 대화에 보내면 AGENT_NOT_FOUND 다");
+    step("지우면 둘 다의 목록에서 빠지고 그 대화에 보내면 없는 것으로 거절한다");
     // test-support 대화 만들기가 잠시 둔 기본 비서는 지울 수 없다(PRIMARY_AGENT_PROTECTED). 지우기 전에 되돌린다.
+    // 되돌리기는 잠시 둔 기본 비서로 만든 기본 대화도 접는다. 그래서 그 대화로 보내면 대화가 먼저 없는 것으로 거절된다.
+    // 지운 에이전트의 남은 대화가 AGENT_NOT_FOUND 인 것은 Control Plane 테스트(ConversationMissingAgentTest)가 본다.
     await restorePrimaries(context);
     expectStatus(
       await call(context, `/agents/${created.code}`, { method: "DELETE", token: context.tokens.kid }),
@@ -94,7 +96,7 @@ export const agentLifecycleScenario: Scenario = {
       "지운 에이전트의 대화에 보내기",
     );
     expect(
-      rejected.json<{ code: string }>().code === "AGENT_NOT_FOUND",
+      rejected.json<{ code: string }>().code === "CONVERSATION_NOT_FOUND",
       `지운 에이전트의 오류 코드가 다르다: ${rejected.body}`,
     );
     expect(!context.hermes.profiles().includes(profile!), `지운 에이전트의 profile ${profile} 이 대시보드에 남았다`);

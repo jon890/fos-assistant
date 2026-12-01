@@ -290,12 +290,19 @@ class ChatServiceTest {
     }
 
 
+    /** dad 의 기본 대화 하나를 새로 둔다. 같은 사용자의 기본 대화는 번호가 큰 것을 쓰므로 앞 기본 대화와 섞이지 않는다. */
+    private Long freshRoom(CurrentUser user) {
+        Long agentId = agents.findByCode("dad").orElseThrow().id();
+        return conversations.save(Conversation.startedForRoom(user.id(), "", agentId, Instant.now())).id();
+    }
+
+
     @Test
     @DisplayName("대화 단계 저장은 TIER 와 단계가 함께 올 때만 받고 모드나 단계가 빠지면 거절한다")
     void chooseModelTierAcceptsOnlyTierModeWithTier() {
         CurrentUser dad = member("dad@example.com", "dad");
         Agent agent = agents.findByCode("dad").orElseThrow();
-        Conversation conversation = conversations.save(Conversation.startedBy(dad.id(), "대화", agent.id(), Instant.now()));
+        Conversation conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", agent.id(), Instant.now()));
 
         for (var invalid : List.of(
             new ModelTierSelection(null, ModelTier.INSTANT),
@@ -315,8 +322,8 @@ class ChatServiceTest {
     void choosingTierAlsoBecomesUserDefaultForNextNewConversation() {
         CurrentUser dad = member("dad@example.com", "dad");
         Agent agent = agents.findByCode("dad").orElseThrow();
-        Conversation first = conversations.save(Conversation.startedBy(dad.id(), "첫 대화", agent.id(), Instant.now()));
-        Conversation second = conversations.save(Conversation.startedBy(dad.id(), "다음 대화", agent.id(), Instant.now()));
+        Conversation first = conversations.save(Conversation.startedForRoom(dad.id(), "첫 대화", agent.id(), Instant.now()));
+        Conversation second = conversations.save(Conversation.startedForRoom(dad.id(), "다음 대화", agent.id(), Instant.now()));
 
         chat.chooseModelTier(dad, first.id(), ModelSelectionMode.TIER, ModelTier.HIGH);
 
@@ -339,7 +346,7 @@ class ChatServiceTest {
     void recordsFailedExecutionWhenStoredTierDefinitionIsMalformed() {
         CurrentUser dad = member("dad@example.com", "dad");
         Agent agent = agents.findByCode("dad").orElseThrow();
-        Conversation conversation = conversations.save(Conversation.startedBy(dad.id(), "대화", agent.id(), Instant.now()));
+        Conversation conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", agent.id(), Instant.now()));
         transactions.executeWithoutResult(status -> conversations.chooseModelTierIfActive(
             conversation.id(), dad.id(), ModelSelectionMode.TIER, ModelTier.INSTANT));
         groupSettings.save(GroupSetting.of(
@@ -465,9 +472,10 @@ class ChatServiceTest {
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         clock.set(Instant.parse("2026-11-18T03:00:00Z"));
 
-        ChatTurn first = chat.send(dad, null, "오늘 원달러 환율이 얼마야?", "dad");
+        ChatTurn first = chat.send(dad, freshRoom(dad), "오늘 원달러 환율이 얼마야?", "dad");
         clock.set(Instant.parse("2026-11-19T03:00:00Z"));
-        ChatTurn second = chat.send(dad, null, "오늘 원달러 환율이 얼마야?", "dad");
+        // 같은 기본 대화에 다음 날 보내면 날 바뀜 요약 run 이 먼저 돈다. 지침의 날짜만 보려고 새 기본 대화로 보낸다.
+        ChatTurn second = chat.send(dad, freshRoom(dad), "오늘 원달러 환율이 얼마야?", "dad");
 
         List<HermesRunCommand> received = stub().received();
         assertThat(received.get(0).instructions())
@@ -806,7 +814,9 @@ class ChatServiceTest {
     void showsHiddenConversationAgainWhenUserSendsQuestion() {
         CurrentUser dad = member("dad@example.com", "dad");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "m", "p", TokenUsage.empty()));
-        ChatTurn first = chat.send(dad, null, "안녕", "dad");
+        // 사람이 보낼 수 있는 보통 대화는 평가 전용 사용자의 것뿐이다. 보관함 목록 규칙은 같다.
+        transactions.executeWithoutResult(status -> users.markEvaluation(dad.id(), Instant.now()));
+        ChatTurn first = chat.send(dad, chat.startEmpty(dad, null).id(), "안녕", "dad");
         assertThat(conversationWriter.hideFromList(first.conversationId(), Instant.parse("2026-11-01T00:00:00Z")))
             .as("숨긴 대화 수")
             .isEqualTo(1);
@@ -891,7 +901,7 @@ class ChatServiceTest {
     void oldConversationWithoutRootSendsSessionChosenByHermesAndRecordsIt() {
         CurrentUser dad = member("dad@example.com", "dad");
         Long agentId = agents.findByCode("dad").orElseThrow().id();
-        Conversation legacy = conversations.save(Conversation.startedBy(dad.id(), "옛 대화", agentId, Instant.now()));
+        Conversation legacy = conversations.save(Conversation.startedForRoom(dad.id(), "옛 대화", agentId, Instant.now()));
         conversationWriter.touchSession(legacy.id(), "hermes-made-session", Instant.now());
         hermesEchoesSession();
 
@@ -1410,7 +1420,7 @@ class ChatServiceTest {
         skillsOf("dad", true, "shopping", "cooking:off");
         stub().willReturn(answered("run-1", "장보기 목록이에요"));
 
-        ChatTurn turn = chat.send(dad, null, "/shopping 이번 주", "dad");
+        ChatTurn turn = chat.send(dad, freshRoom(dad), "/shopping 이번 주", "dad");
 
         Conversation conversation = conversations.findById(turn.conversationId()).orElseThrow();
         assertThat(stub().received()).singleElement().satisfies(command -> {

@@ -153,7 +153,7 @@ class SteerSettleTest {
 
         dad = signedUp("dad@example.com", "dad");
         Agent chief = primaries.make(dad, agents.save(agent("dad", "비서", dad.id())));
-        conversation = conversations.save(Conversation.startedBy(dad.id(), "대화", chief.id(), Instant.now()));
+        conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
         stub().willReturn(result("completed", null));
         release = new CountDownLatch(1);
     }

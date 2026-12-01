@@ -145,7 +145,7 @@ class FailedExecutionUsageRoutesTest {
             AgentVisibility.PRIVATE,
             user.id());
         agent = primaries.make(user, agents.save(agent));
-        Conversation started = conversations.save(Conversation.startedBy(user.id(), "실패 사용량", agent.id(), Instant.now()));
+        Conversation started = conversations.save(Conversation.startedForRoom(user.id(), "실패 사용량", agent.id(), Instant.now()));
         // 요청한 모델과 실제로 돈 모델이 달라야 사용량과 비용이 실제 모델 기준임을 확인할 수 있다.
         // 요청 모델은 대화가 고른 칸이 정한다. 목록에 없어도 실행은 그 값으로 보낸다.
         HermesModelCatalog empty = new HermesModelCatalog(null, null, List.of());

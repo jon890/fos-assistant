@@ -506,9 +506,19 @@ test("통합 뒤에도 필수 검사 이름 9개를 한 번씩 유지하고, 전
   for (const name of ["backend", "web", "e2e", "unit", "hermes", "quality", "public-safe", "browser-mobile", "browser-desktop"]) {
     assert.equal(names.filter((candidate) => candidate === name).length, 1, name);
   }
-  // browser-failures 와 e2e-failures 는 성공한 PR 에서는 생략된다. backend 2개, browser 6개, 폭별 판정 2개다.
+  // browser-failures 와 e2e-failures 는 성공한 PR 에서, bun-audit 은 모든 PR 에서 생략된다. backend 2개, browser 6개, 폭별 판정 2개다.
   // hermes-tests 를 hermes-connectors 와 hermes-python 으로 나누어 전에는 19개였다.
-  assert.equal(jobs.size - 2 + (2 - 1) + (6 - 1) + (2 - 1), 20);
+  assert.equal(jobs.size - 3 + (2 - 1) + (6 - 1) + (2 - 1), 20);
+});
+
+test("bun-audit 은 정기 실행과 수동 실행에서만 돌고, bun.lock 이 있는 패키지마다 high 이상을 실패로 본다", () => {
+  const audit = workflowJobs().get("bun-audit") ?? assert.fail("bun-audit job 이 없다");
+  // PR CI 를 느리게 하지 않는다. needs 없이 이벤트 조건만 둔다.
+  assert.match(audit, /^ {4}if: github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\n/m);
+  assert.doesNotMatch(audit, /needs:/);
+  assert.match(audit, /bun-version-file: \.tool-versions/);
+  assert.match(audit, /git ls-files '\*bun\.lock'/);
+  assert.match(audit, /bun audit --audit-level=high/);
 });
 
 test("job 이 부르는 스크립트는 그 job 을 돌리는 규칙에 있다", () => {

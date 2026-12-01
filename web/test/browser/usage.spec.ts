@@ -2,7 +2,7 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { SignJWT } from "../../node_modules/jose/dist/webapi/index.js";
 import { expect, setSession, test } from "./fixtures.ts";
-import { clearPrimary, filledTierProvider, isolatedUser, readGroupModelTiers, saveGroupModelTiers, usePrimary } from "./helpers.ts";
+import { clearPrimary, filledTierProvider, isolatedUser, readGroupModelTiers, saveGroupModelTiers, usePrimary, resetRoom } from "./helpers.ts";
 import { CONTROL_PLANE_BASE_URL, JWT_SECRET, TEST_EMAIL } from "./settings.ts";
 
 async function controlPlaneToken(): Promise<string> {
@@ -383,6 +383,8 @@ test.describe("MEMBER 역할 사용자의 작업 과정", () => {
   test.beforeEach(async ({ context, page }, testInfo) => {
     await setSession(context, memberOf(testInfo.project.name));
     expect((await page.request.get("/api/me")).ok()).toBeTruthy();
+    // 검사마다 지운 에이전트의 기본 대화를 이어 쓰지 않게 새 기본 대화로 시작한다.
+    await resetRoom(memberOf(testInfo.project.name).email);
   });
 
   test.afterEach(async ({ context, page }, testInfo) => {
@@ -420,18 +422,26 @@ test.describe("MEMBER 역할 사용자의 작업 과정", () => {
     expect(sent.ok()).toBeTruthy();
     const { executionId } = (await sent.json()) as { executionId: number };
 
+    // 원본이 있는 `terminal` 도구의 트리를 미리 걸어 둔다. 답이 끝나며 저장 모드 블록이 트리를 먼저 읽을 수 있다.
+    await page.route("**/api/usage/executions/*/tree", (route) => route.fulfill({ json: terminalTreeFixture() }));
     // 대화에서 보내야 도구 사건이 실린 실행이 생긴다.
     await page.goto("/new");
     await page.getByRole("textbox", { name: "메시지" }).fill("사용량 가림 검사");
     await page.getByRole("button", { name: "보내기" }).click();
+    // 앞서 API 로 보낸 글과 같은 기본 대화에 답이 하나 더 붙는다. 두 답이 다 그려진 뒤 마지막 블록을 본다.
+    await expect(page.getByTestId("assistant-message")).toHaveCount(2, { timeout: 30_000 });
     const block = page.locator('[data-testid="activity-block"][data-mode="saved"]').last();
     await expect(block).toBeVisible({ timeout: 30_000 });
     // 가짜 도구는 줄에 그릴 원본이 없어 관리자에게도 원본 자리가 생기지 않는다.
     // 원본이 있는 `terminal` 도구의 트리로 바꿔야 역할에 따라 가리는지 드러난다.
-    await page.route("**/api/usage/executions/*/tree", (route) => route.fulfill({ json: terminalTreeFixture() }));
-    await block.getByTestId("activity-toggle").click();
-    // 도구 줄은 보이지만 도구 결과의 원본을 펼치는 자리는 없다.
-    await expect(block.locator('[data-tool="terminal"]')).toBeVisible();
+    // 답이 끝날 때 펼친 채 남을 수 있어, 접혀 있을 때만 누른다. 펼친 블록을 누르면 접힌다.
+    // 이력을 다시 읽어 답의 임시 번호가 진짜 번호로 바뀌면 블록이 새로 그려져 접힌다. 그때는 다시 펼친다.
+    const toggle = block.getByTestId("activity-toggle");
+    await expect(async () => {
+      if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+      // 도구 줄은 보이지만 도구 결과의 원본을 펼치는 자리는 없다.
+      await expect(block.locator('[data-tool="terminal"]')).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     await expect(page.getByTestId("activity-raw")).toHaveCount(0);
     await expect(block.getByText(RAW_RESULT)).toHaveCount(0);
     await page.unroute("**/api/usage/executions/*/tree");

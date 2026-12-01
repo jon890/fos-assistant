@@ -50,6 +50,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -404,7 +405,7 @@ class ModelSelectionTest {
     @Test
     @DisplayName("profile 의 기본 모델을 숨기면 모델을 싣지 않는 실행을 제출하지 않고 MODEL HIDDEN 으로 남기며 숨김을 비우면 다시 돈다")
     void rejectsDefaultRunWhileProfileDefaultModelIsHiddenAndRunsAgainAfterUnhiding() {
-        Long conversationId = chat.startEmpty(user, AGENT_CODE).id();
+        Long conversationId = freshRoom(user).id();
         stub().willReturn(succeeded("run-1", "sess-1"));
         visibility.save(admin(), List.of(new HiddenModels.Entry("example-provider", "example-model")));
         try {
@@ -450,7 +451,7 @@ class ModelSelectionTest {
 
     /** 빈 대화를 만들고 {@code choice} 를 가리키는 HIGH 칸을 고른다. 화면이 첫 메시지 전에 칸을 고를 때와 같은 상태다. */
     private Long conversationChoosing(ModelChoice choice) {
-        Conversation conversation = chat.startEmpty(user, AGENT_CODE);
+        Conversation conversation = freshRoom(user);
         ConversationTierChoice.defineAndChoose(
             settings, conversations, transactions, user.groupId(), user.id(), conversation.id(), ModelTier.HIGH, choice);
         return conversation.id();
@@ -471,5 +472,15 @@ class ModelSelectionTest {
     /** 숨김을 바꾸는 관리자다. 숨김은 그룹 설정이라 같은 그룹이면 된다. */
     private CurrentUser admin() {
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), UserRole.ADMIN);
+    }
+
+
+    /**
+     * 이 사용자의 기본 대화를 새로 하나 둔다. 사람이 보낼 수 있는 대화는 기본 대화뿐이고, 기본 대화는 번호가 가장 큰 것을 쓰므로
+     * 부를 때마다 앞 대화와 섞이지 않는 새 대화가 된다.
+     */
+    private Conversation freshRoom(CurrentUser user) {
+        Conversation room = chat.openRoom(user);
+        return conversations.save(Conversation.startedForRoom(user.id(), "", room.agentId(), Instant.now()));
     }
 }
