@@ -35,8 +35,9 @@ Hermes 에 설치하는 plugin 과 profile 틀, 커넥터(`hermes/`) 한 층의 
 | [ADR-20261101 / plugin-without-assistant-json](ADR-20261101-plugin-without-assistant-json.md) | `assistant.json` 이 없는 표준 플러그인도 받고, 그 도구는 모두 호출마다 사람이 승인한다 | Accepted. [ADR-20261026 / plugin-standard-format](ADR-20261026-plugin-standard-format.md) 의 기본값과 원격 MCP ADR 「옮기는 순서」 의 4단계를 정한다. 1단계(카탈로그와 판정)를 구현했다 |
 | [ADR-20261103 / connector-vault-key](ADR-20261103-connector-vault-key.md) | 커넥터 보관 파일은 Control Plane KEK 와 다른 key 로 대시보드 plugin 이 암호화한다 | Accepted. ADR-083 의 보관 파일을 평문으로 두던 것을 바꾼다. profile `.env` 사본은 스펙 REQ6, REQ7 의 다음 PR 이 없앤다 |
 | [ADR-20261118 / web-search-backend](ADR-20261118-web-search-backend.md) | 웹 검색 서비스는 값을 정하지 않고 Hermes 자동 선택을 유지하며 OpenAI 내장 검색은 쓰지 않는다 | Accepted |
-| [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) | 플러그인의 에이전트용 스킬은 붙이기로 설치하고, 실행기가 필요한 스킬은 운영이 셸 env 를 준 profile 에만 둔다 | Accepted. ADR-086 의 비밀 경계를 바꾸지 않고, 그 「감당할 것」 의 커리어 실행 공간을 쓴다 |
+| [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) | 플러그인의 에이전트용 스킬은 붙이기로 설치하고, 실행기가 필요한 스킬은 운영이 셸 env 를 준 profile 에만 둔다 | Accepted. ADR-086 의 비밀 경계를 바꾸지 않고, 그 「감당할 것」 의 커리어 실행 공간을 쓴다. 「실행기는 운영이 붙인다」 는 [ADR-20261201 / plugin-sandbox-mount](ADR-20261201-plugin-sandbox-mount.md) 가 대체한다 |
 | [ADR-20261121 / sandbox-default-policy](ADR-20261121-sandbox-default-policy.md) | 실행 공간 정책에 목록 밖 named profile 을 위한 기본 설정을 둔다 | Accepted. 운영이 켜면 목록 밖 named profile 도 공통 Docker 설정으로 격리한다 |
+| [ADR-20261201 / plugin-sandbox-mount](ADR-20261201-plugin-sandbox-mount.md) | 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 읽기 전용으로 붙이고 그 자리를 `CLAUDE_PLUGIN_ROOT` 로 준다 | Accepted. [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) 의 실행기 부분을 대체한다. 아직 구현하지 않았다 |
 
 ## 보관
 
