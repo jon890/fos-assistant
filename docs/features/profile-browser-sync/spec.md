@@ -1,7 +1,9 @@
 # 비서 웹에서 원티드·LinkedIn 프로필 반영: 커리어 플러그인과 「내 브라우저」 로 칸을 넣고 다시 읽는다
 
+확인: 2026-12-01
+
 옮긴 출처: fos-agents 의 `career-os/docs/features/profile-browser-sync/spec.md`(2026-11-20 확인). fos-agents 를 닫으며 이 저장소로 옮겼고, 원티드 부분은 지금 동작에 맞췄다. <!-- ref-ignore: 닫은 fos-agents 저장소의 옛 경로다 -->
-원티드 부분(REQ1 부터 REQ13, DECISION1 부터 DECISION24)은 2026-11-20 에 확인받았다. LinkedIn 부분(REQ14 부터, DECISION25 부터)의 열린 질문 Q1 부터 Q6 까지는 2026-12-01 에 사용자가 답해 결정 표(DECISION35 부터)로 옮겼다. Q1 답으로 새로 생긴 Q7 도 같은 날 사용자가 답해 DECISION44 로 옮겼다. 독립 검토자가 물은 세 가지(접힌 글, 체크 칸과 스위치의 상태, 기본 언어)와 PR 순서도 같은 날 사용자가 답해 DECISION60, DECISION41, DECISION49 로 옮겼다. 그 원칙에서 나온 확인 질문 셋도 같은 날 답해 DECISION61, DECISION63, DECISION64 로 옮겼다. 사용자가 LinkedIn 부분을 확인하면 제목 아래에 확인 줄을 다시 적는다.
+원티드 부분(REQ1 부터 REQ13, DECISION1 부터 DECISION24)은 2026-11-20 에 확인받았다. LinkedIn 부분(REQ14 부터, DECISION25 부터)의 열린 질문 Q1 부터 Q6 까지는 2026-12-01 에 사용자가 답해 결정 표(DECISION35 부터)로 옮겼다. Q1 답으로 새로 생긴 Q7 도 같은 날 사용자가 답해 DECISION44 로 옮겼다. 독립 검토자가 물은 세 가지(접힌 글, 체크 칸과 스위치의 상태, 기본 언어)와 PR 순서도 같은 날 사용자가 답해 DECISION60, DECISION41, DECISION49 로 옮겼다. 그 원칙에서 나온 확인 질문 셋도 같은 날 답해 DECISION61, DECISION63, DECISION64 로 옮겼다. LinkedIn 부분은 2026-12-01 에 사용자가 확인했다(보드 승인).
 
 ## 목표
 
