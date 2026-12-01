@@ -38,7 +38,7 @@ export type Screen = "blank" | "product" | "layer" | "sheet" | "login";
 export type ShopConfig = {
   /**
    * 화면 폭에 따라 상품 화면의 모양이 바뀐다(2026-12-01 실측의 꼴). 화면 크기를 걸지 않은 탭은 780px 이다.
-   * 1280px 보다 좁으면 좁은 모양이다. 화면 드롭다운이 없고, 「구매하기」 글이 맞지 않으며(`BUY_VISIBLE` 거짓), 열 드롭다운도 없다.
+   * 1280px 보다 좁으면 좁은 모양이다. 화면 드롭다운이 없고, 「구매하기」 글이 두 번 읽히고 열 드롭다운도 없다.
    */
   responsive?: boolean;
   /** 상품 화면이 따로 부르는 상품 요청의 응답 본문. 없으면 그 요청이 오지 않는다. */
@@ -416,7 +416,11 @@ export function startFakeShop(config: ShopConfig = {}) {
               ? {
                   width: tab.width ?? DEFAULT_WIDTH,
                   height: tab.height ?? DEFAULT_HEIGHT,
-                  layout: narrow ? "narrow" : "wide",
+                  layout: config.noBuyButton
+                    ? null
+                    : narrow
+                      ? "narrow"
+                      : "wide",
                 }
               : null,
           );
@@ -442,7 +446,7 @@ export function startFakeShop(config: ShopConfig = {}) {
           !config.noBuyButton && buyChecks > (config.buyButtonAfter ?? -1);
         if (source === BUY_VISIBLE) {
           buyChecks++;
-          return value(tab.screen === "product" && !narrow && buyDrawn());
+          return value(tab.screen === "product" && buyDrawn());
         }
         if (source === BUY_BOX_DRAWN) {
           buyChecks++;
