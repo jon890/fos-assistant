@@ -7,7 +7,7 @@ Hermes 내부 지점에 새로 기대면 같은 커밋에서 `hermes_contract.py
 
 ## 관찰 도구 연결
 
-구현한 관찰 도구의 계약은 [사진 첨부의 관찰 연결](../../docs/features/attachment.md#관찰-api와-mcp-연결)이 갖는다.
+구현한 관찰 도구의 계약은 [사진 첨부의 관찰 연결](../../docs/features/chat/attachment/README.md#관찰-api와-mcp-연결)이 갖는다.
 fos-ctx는 기존 pre_tool_call로 두 관찰 도구의 _fos_ctx를 덮어쓰고 서명이 없으면 막는다.
 새 hook이나 Hermes 내부 지점을 추가하지 않는다.
 기존 attachment_inspect, 최초 native 이미지 입력과 delegate_task의 이미지 전달을 유지한다.
@@ -119,7 +119,7 @@ Hermes 주석에 따르면 복사하면 갱신 토큰이 둘로 갈라지고 한
 #### 우리가 더하는 것
 
 - 에이전트마다 `credential_scope` 를 적는다. `SHARED_HOUSEHOLD` 는 그룹이 함께 쓰는 AI 계정, `DEDICATED` 는 그 profile 만의 계정이다.
-  관리자 API 로 만들 때는 기본값이 없어 만드는 사람이 반드시 고른다. 첫 로그인이 만드는 에이전트는 설정값을 쓰고 기본은 `SHARED_HOUSEHOLD` 다([`docs/features/users.md`](../../docs/features/users.md)). 에이전트 만들기 화면이 만드는 에이전트는 `SHARED_HOUSEHOLD` 로 적는다.
+  관리자 API 로 만들 때는 기본값이 없어 만드는 사람이 반드시 고른다. 첫 로그인이 만드는 에이전트는 설정값을 쓰고 기본은 `SHARED_HOUSEHOLD` 다([`docs/features/platform/users/README.md`](../../docs/features/platform/users/README.md)). 에이전트 만들기 화면이 만드는 에이전트는 `SHARED_HOUSEHOLD` 로 적는다.
 - 운영 저장소의 검사가 격리 여부를 판정하고, 공유는 명시할 때만 넘어간다.
 - profile 마다 `fallback_providers` 를 비워 둔다. 한 사람의 요청이 다른 모델로 넘어가지 않는다.
 - Control Plane 은 대화를 시작할 때 사용자가 쓸 수 있는 에이전트에서 profile 이름을 꺼낸다.
@@ -437,7 +437,7 @@ token provider 하나만 있어도 이 조건을 채운다.
 
 Hermes 대시보드 앞에는 우리 대시보드 plugin 이 있다. plugin 은 이 저장소의 [`hermes/plugins/dashboard-profile-api/`](../plugins/dashboard-profile-api) 에 있고, 서비스 토큰으로 오는 요청을 정해 둔 경로로만 받는다.
 2026-09-29 에 정했다. 사용자의 에이전트 만들기와 스킬([ADR-033](../../backend/docs/adr/ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md), [ADR-034](../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md))이 이 계약에 기댄다.
-경로마다의 요청과 응답과 인증은 [`hermes/plugins/dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 「dashboard-profile-api 가 여는 것」 표가 갖는다. 플러그인 API는 상태 조회 `GET /api/connectors`, 바인딩을 붙이거나 떼는 `PUT /api/connectors`, 보관 파일의 `PUT DELETE /api/connector-vault`만 둔다. 붙이기는 `enabled: true`와 `bind: {vault}`를 함께 보내고, 떼기는 `enabled: false`로 보낸다. 상태 조회의 설치 항목은 에이전트용 스킬이 있으면 `skipped_skills: [{name, reasons}]` 도 낸다. 지금 profile 기준으로 설치되지 않은 스킬과 까닭이고, Control Plane 은 칸이 없으면 기록을 두고 빈 목록이면 비운다. 플러그인 경로를 Control Plane 이 쓰는 방법은 [플러그인 설치](../../docs/features/connector.md) 의 「대시보드 plugin 계약」 이 갖는다.
+경로마다의 요청과 응답과 인증은 [`hermes/plugins/dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 「dashboard-profile-api 가 여는 것」 표가 갖는다. 플러그인 API는 상태 조회 `GET /api/connectors`, 바인딩을 붙이거나 떼는 `PUT /api/connectors`, 보관 파일의 `PUT DELETE /api/connector-vault`만 둔다. 붙이기는 `enabled: true`와 `bind: {vault}`를 함께 보내고, 떼기는 `enabled: false`로 보낸다. 상태 조회의 설치 항목은 에이전트용 스킬이 있으면 `skipped_skills: [{name, reasons}]` 도 낸다. 지금 profile 기준으로 설치되지 않은 스킬과 까닭이고, Control Plane 은 칸이 없으면 기록을 두고 빈 목록이면 비운다. 플러그인 경로를 Control Plane 이 쓰는 방법은 [플러그인 설치](../../docs/features/connectors/connector/README.md) 의 「대시보드 plugin 계약」 이 갖는다.
 이 절은 그 경로를 지날 때 Hermes 가 어떻게 동작하는지만 적는다.
 
 **틀이 MCP 와 서명 plugin 을 붙인다.** `POST /api/profiles` 본문의 `mcp_servers` 는 쓰지 않는다. plugin 이 처리 뒤에 설정 틀로 `config.yaml` 전체를 다시 써서, 본문으로 넣은 등록이 사라진다.
@@ -468,7 +468,7 @@ Control Plane 이 Memory 를 주입하는 자리가 여기다.
 
 ### 도는 실행에 지시를 더하는 `steer`
 
-v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의 `_handle_steer_run` 과 agent 쪽 처리를 소스로 읽었다. 운영 Hermes 왕복은 2026-11-17 에 일부 확인했고, 소스와 달랐던 것은 아래 표의 「중단」 행에 적었다. 확인할 항목과 남은 항목은 [`docs/features/chat/spec.md`](../../docs/features/chat/spec.md) 의 「운영 확인 항목」 이 갖는다.
+v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의 `_handle_steer_run` 과 agent 쪽 처리를 소스로 읽었다. 운영 Hermes 왕복은 2026-11-17 에 일부 확인했고, 소스와 달랐던 것은 아래 표의 「중단」 행에 적었다. 확인할 항목과 남은 항목은 [`docs/features/chat/chat/spec.md`](../../docs/features/chat/chat/spec.md) 의 「운영 확인 항목」 이 갖는다.
 
 | 항목 | 계약 |
 | --- | --- |
@@ -489,7 +489,7 @@ v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousR
 
 **Control Plane 은 설정이 켜져 있을 때 답이 도는 중 대화 주인이 입력창에 쓴 글만 그 대화의 루트 run 에 `steer` 로 보낸다.**
 `steer` 글이 원래 요청과 같은 사용자 권한으로 들어가므로 위임 결과, 도구 결과, 알림 줄, 카드 답은 보내지 않는다.
-200 이면 받음, 4xx·5xx 면 거절, 응답이 없으면 받았는지 모르는 것으로 본다. 글은 넣기 전부터 Control Plane 의 대기 줄에 있고, 거절, `pending_steer`, 중단, 모름을 모두 대기 줄로 되돌린다. 중단한 결과에 `pending_steer` 가 있으면 그 글은 들어가지 않은 것으로 본다. 흐름은 [`docs/features/chat.md`](../../docs/features/chat.md) 의 「도는 실행에 끼워 넣기」, 결정은 [ADR-20261116 / run-steer](../../docs/adr/ADR-20261116-run-steer.md) 가 갖는다.
+200 이면 받음, 4xx·5xx 면 거절, 응답이 없으면 받았는지 모르는 것으로 본다. 글은 넣기 전부터 Control Plane 의 대기 줄에 있고, 거절, `pending_steer`, 중단, 모름을 모두 대기 줄로 되돌린다. 중단한 결과에 `pending_steer` 가 있으면 그 글은 들어가지 않은 것으로 본다. 흐름은 [`docs/features/chat/chat/README.md`](../../docs/features/chat/chat/README.md) 의 「도는 실행에 끼워 넣기」, 결정은 [ADR-20261116 / run-steer](../../docs/adr/ADR-20261116-run-steer.md) 가 갖는다.
 Control Plane 의 테스트 대역(`StubHermesRunsClient`)은 `steer` 결과와 `pending_steer` 를 낸다. E2E 의 가짜 Hermes(`test/e2e/fake-hermes`)도 steer 경로, `run.steered`, 완료·중지 종료 사건의 `pending_steer` 를 낸다. 실행 조회에는 이 칸이 없다. 중지 때도 슬롯에 남은 글을 종료 사건으로 돌려준다. 지금 대기열 검사가 흔들리지 않게 steer 검사 입력으로 연 실행만 받고 나머지는 409 `run_not_accepting_steer` 로 거절한다. 실제 Hermes 는 도는 실행이면 모두 받는다.
 
 표의 「중단」 은 전환 전 운영 기록이다. 현재 기준은 조회 대신 종료 사건을 읽으며, 중단 규칙의 후속 변경은 별도 작업이 맡는다(업그레이드 스펙의 범위 밖).
@@ -515,7 +515,7 @@ v0.23.2 의 `gateway/platforms/api_server_runs.py`, `api_server_authority_runs.p
 #### v0.23.2 의 session 대기열
 
 2026-11-18 에 운영을 v0.23.2 로 전환했고 실제 답 왕복과 배포 검사를 통과했다. 전환 후 실패한 실행이 없음을 2026-11-19 코디네이터가 확인했다.
-이번 호환 제거 배포 뒤 실제 답 왕복은 코디네이터가 다시 확인한다. 상세 확인 항목은 [업그레이드 스펙](../../docs/features/hermes-upgrade/spec.md)의 「배포 뒤 왕복 확인」 이 갖는다.
+이번 호환 제거 배포 뒤 실제 답 왕복은 코디네이터가 다시 확인한다. 상세 확인 항목은 [업그레이드 스펙](../../docs/features/platform/hermes-upgrade/spec.md)의 「배포 뒤 왕복 확인」 이 갖는다.
 
 해제는 `POST /v1/runs/{run_id}/resolve-unknown` 에 `{"admission_id", "execution_generation"}` 두 칸을 조회 응답의 값 그대로 보낸다. 이미 해제한 같은 실행을 다시 보내도 200 이다. 409 는 값이 어긋났거나(`stale_generation`) 기록이 없는 경우다.
 
@@ -523,7 +523,7 @@ v0.23.2 의 `gateway/platforms/api_server_runs.py`, `api_server_authority_runs.p
 `cancelled` 는 끝 사건(`run.cancelled`, `run.interrupted`)과 그 프로세스가 중지를 보냈는지로 나누고, 근거가 없으면 `interrupted`(실패)로 적는다.
 조회에 없는 `error`, `pending_steer`, `runtime` 은 사건 스트림이 받은 끝 사건으로 채우고, 없으면 끝난 실행의 사건 보관분(끝나고 5분)을 한 번 다시 읽는다. 얻지 못하면 넘어간 steer 글을 모르는 것으로 보고 끼운 글을 「전달됐는지 확인 못 함」 으로 둔다.
 그 run 을 다시 묻는 쪽이 없어도 대화가 막히지 않게, 새 실행을 보내기 전에 같은 profile 에서 최근 연결 실패·시간 초과로 끝난 실행을 해제한다.
-흐름과 결정은 [`docs/features/hermes-upgrade/design.md`](../../docs/features/hermes-upgrade/design.md) 와 [ADR-061](../../backend/docs/adr/ADR-061-재기동-때-남은-실행은-hermes-에-물어-정하고-도는-실행에는-다시-붙는다.md) 이 갖는다.
+흐름과 결정은 [`docs/features/platform/hermes-upgrade/design.md`](../../docs/features/platform/hermes-upgrade/design.md) 와 [ADR-061](../../backend/docs/adr/ADR-061-재기동-때-남은-실행은-hermes-에-물어-정하고-도는-실행에는-다시-붙는다.md) 이 갖는다.
 
 **가짜 Hermes 도 현재 조회 모양만 쓴다.** 조회에서 `error`, `pending_steer` 를 빼고 기록 번호를 넣으며, `/__test/restart-hermes` 가 도는 실행을 `unknown` 으로 바꾼다.
 
@@ -728,7 +728,7 @@ Hermes v0.21.6 의 `hermes_cli/codex_models.py` 는 `get_codex_model_ids` 에서
 대체 목록은 조회 시점의 최신 모델을 담지 않아 최근 추가된 모델이 빠진다.
 응답에는 이것이 대체 목록이라는 표시가 없어 한 번의 응답만으로는 구분할 수 없다.
 같은 profile 의 목록이 몇십 분 사이에 모델 하나 적은 목록이었다가 정상으로 돌아오는 것이 그 모습이다.
-그래서 Control Plane 은 목록에 없다는 사실만으로 실행을 막지 않는다. 정책은 [model-usage](../../docs/features/model-usage.md) 의 「실행 때 목록 대조 정책」 이 갖는다.
+그래서 Control Plane 은 목록에 없다는 사실만으로 실행을 막지 않는다. 정책은 [model-usage](../../docs/features/admin/model-usage/README.md) 의 「실행 때 목록 대조 정책」 이 갖는다.
 
 **v0.23.2 는 gpt-6.2 계열을 이름으로 알지 못한다.**
 고정 대체 목록(`DEFAULT_CODEX_MODELS`)에 없어서 계정의 실제 목록 조회가 줄 때만 목록에 나온다. 조회가 준 모델은 이름을 가리지 않고 올린다(`hermes_cli/codex_models.py` 의 `_ranked_slugs`).
@@ -795,7 +795,7 @@ Responses 계열끼리 오갈 때 표시가 없는 옛 조각이 남아 있으�
 
 - `message.interim`, `reasoning.available`, `subagent.start`, `subagent.complete` 가 오지 않는다. `_execute_run` 이 답 조각과 도구 시작·완료 sink 만 등록한다(`gateway/session_api_turn.py` 의 `wire_api_observers`). Control Plane 은 오는 사건만 그린다(스펙 DECISION2)
 - 안내가 오지 않으면 맡긴 실행의 `progress_line`([`backend/docs/data-schema.md`](../../backend/docs/data-schema.md))이 비고, 맡긴 일 카드는 마지막 도구 사건으로 정한 문구로 보인다
-- `tool.started`, `tool.completed` 에 `tool_call_id` 가 붙고 `tool.completed` 의 `duration` 은 늘 0 이다. Control Plane 은 0 이면 같은 `tool_call_id` 의 시작·완료 `timestamp` 차이로 걸린 시간을 채우고, 그래도 없으면 모름으로 둔다([실행 기록](../../docs/features/execution.md) 의 「도구의 걸린 시간과 실패 원인」)
+- `tool.started`, `tool.completed` 에 `tool_call_id` 가 붙고 `tool.completed` 의 `duration` 은 늘 0 이다. Control Plane 은 0 이면 같은 `tool_call_id` 의 시작·완료 `timestamp` 차이로 걸린 시간을 채우고, 그래도 없으면 모름으로 둔다([실행 기록](../../docs/features/agent/execution/README.md) 의 「도구의 걸린 시간과 실패 원인」)
 - 대기 중 gateway 가 물러나면 끝이 아닌 `run.queued` 가 온다. 아는 사건 목록 밖이라 건너뛴다
 - gateway 가 정상 종료로 내려가면 도는 실행에 `run.interrupted` 가 오고 `pending_steer` 와 `runtime` 은 빠진다
 
@@ -915,7 +915,7 @@ core·venv 파일, 프로세스 전체의 `sys.executable`과 subprocess를 바�
 
 아래 계약은 private 관리 owner가 사용하는 일반 내부 경계다. 공개 writer 설치 API의 인자와
 `BODYLESS_REQUEST_FILES`의 다섯 파일 지문에는 추가하지 않는다.
-기준 버전의 runtime scope 경계로 선언한다. `HERMES_SOURCE` 를 주면 표지 파일 유무와 관계없이 source 검사를 수행하므로, 옛 소스나 잘못된 경로를 건너뛰지 않고 실패로 알린다. 설계는 [Hermes 업그레이드 설계](../../docs/features/hermes-upgrade/design.md)의 「PR4」 가 갖는다.
+기준 버전의 runtime scope 경계로 선언한다. `HERMES_SOURCE` 를 주면 표지 파일 유무와 관계없이 source 검사를 수행하므로, 옛 소스나 잘못된 경로를 건너뛰지 않고 실패로 알린다. 설계는 [Hermes 업그레이드 설계](../../docs/features/platform/hermes-upgrade/design.md)의 「PR4」 가 갖는다.
 `hermes/tests/hermes_contract.py`의 `BODYLESS_MANAGED_FUNCTIONS`가 v0.23.2 공식 commit의 정확한
 위치·키워드 전용 인자, 기본값·annotation과 함수 AST를 선언한다.
 `BODYLESS_MANAGED_MODULE_NODES`는 scope 상태의 저장소와 값 타입, `contextvars` import,
@@ -1242,7 +1242,7 @@ httpx 한도는 client 하나를 기준으로 세므로 listener 전체의 한�
 위의 것이 모두 listener 나 프로세스 단위다.
 한 profile 이 자리를 다 쓰면 다른 profile 이 그만큼 못 쓴다.
 
-Control Plane 은 이 자리를 사용자마다 나눠 쓰게 한다. 한 사용자가 동시에 맡기는 실행을 사용자 실행 한도로 묶는다([`docs/features/execution.md`](../../docs/features/execution.md)).
+Control Plane 은 이 자리를 사용자마다 나눠 쓰게 한다. 한 사용자가 동시에 맡기는 실행을 사용자 실행 한도로 묶는다([`docs/features/agent/execution/README.md`](../../docs/features/agent/execution/README.md)).
 그 한도는 Control Plane 이 제출하는 실행만 센다. native 하위 에이전트와 cron 은 세지 않는다.
 Control Plane 이 대기 시간을 넘겨 먼저 끝낸 run 은 Hermes 가 끝냈다고 답할 때까지 그 사용자의 자리로 센다.
 이 자리는 Control Plane 메모리에만 있어, Control Plane 이 다시 뜨면 그 run 이 Hermes 에서 끝나기 전이라도 세지 않는다.
@@ -1608,7 +1608,7 @@ v0.21.5 의 중단·미완료 응답 차이는 [「Runs 응답과 사건의 버�
 [ADR-021](../../backend/docs/adr/ADR-021-중지한-답은-멈춘-자리까지-남긴다.md) 이 뒤받침으로 둔 경로가 실제로 쓰이는 경로다.
 
 **새 대화의 session 은 Control Plane 이 첫 turn 전에 정한 `fos-<uuid>` 다.**
-뒤의 turn 은 같은 값을 이어 쓰고, 첫 turn 을 중지해도 그 값이 그대로다. 예외는 둘이다. `@` 맡김 turn 은 새 `fos-<uuid>` 로 돌고 대화의 값을 바꾸지 않는다. 대화방은 날이 바뀐 첫 메시지에서 옛 session 을 요약한 뒤 두 값을 새 `fos-<uuid>` 로 바꾼다([에이전트 팀](../../docs/features/agent-team.md) 의 「대화방」)([ADR-031](../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-잇는다.md)).
+뒤의 turn 은 같은 값을 이어 쓰고, 첫 turn 을 중지해도 그 값이 그대로다. 예외는 둘이다. `@` 맡김 turn 은 새 `fos-<uuid>` 로 돌고 대화의 값을 바꾸지 않는다. 대화방은 날이 바뀐 첫 메시지에서 옛 session 을 요약한 뒤 두 값을 새 `fos-<uuid>` 로 바꾼다([에이전트 팀](../../docs/features/agent/agent-team/README.md) 의 「대화방」)([ADR-031](../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-잇는다.md)).
 중지한 turn 뒤에도 session 이 같아서 다음 turn 은 중지 전의 맥락을 이어 받는다.
 
 중지한 실행은 그 session 으로 실제로 돈 모델을 읽지 못했다. Control Plane 은 그때 요청에 보낸 모델을 적는다.
@@ -1664,7 +1664,7 @@ Hermes 는 MCP 도구를 `mcp__<서버>__<도구>` 로 등록한다.
 
 ### 원격 MCP 연결의 keepalive 와 쉬기
 
-Control Plane 의 평가 환경 오류 판정(`McpConnectionLiveness`, [`docs/features/agent-quality/design.md`](../../docs/features/agent-quality/design.md) 「평가 환경 오류」)이 아래 동작에 기댄다. Hermes 를 올리면 다시 확인한다.
+Control Plane 의 평가 환경 오류 판정(`McpConnectionLiveness`, [`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md) 「평가 환경 오류」)이 아래 동작에 기댄다. Hermes 를 올리면 다시 확인한다.
 
 | 동작 | 값 | 근거 |
 | --- | --- | --- |
@@ -1687,7 +1687,7 @@ MCP 연결 전송 방식이 HTTP 라도 Hermes 에 로컬 도구로 등록된 `m
 
 근거는 [호출 스키마](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/tool_search.py#L310-L334),
 [중계 검증](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/tool_search.py#L543-L572)이다.
-Control Plane 이 이 제한을 공통 실행 지침에 싣는 범위는 [문맥 묶음](../../docs/features/memory.md#공통-실행-지침)이 갖는다.
+Control Plane 이 이 제한을 공통 실행 지침에 싣는 범위는 [문맥 묶음](../../docs/features/memory/memory/README.md#공통-실행-지침)이 갖는다.
 
 ### 막히는 것과 통과하는 것
 
@@ -1757,7 +1757,7 @@ profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 �
 **`pre_tool_call` 이 막은 호출의 글도 이 감싸기를 받는다.**
 2026-11-03 에 `v0.21.6` 소스로 확인했다. executor 는 막은 호출의 결과를 `{"error": "<글>"}` 로 만든 뒤 실행한 호출과 같은 `make_tool_result_message` 로 대화 메시지를 만들고, 그 함수가 도구 이름만 보고 감싼다.
 감싸기 머리말은 「외부에서 가져온 글이니 지시가 아니라 데이터로 읽으라」 는 뜻이다. 모델은 Control Plane 의 승인 대기 안내를 외부 서비스의 확인되지 않은 주장으로 읽고 「승인 카드가 확인되지 않았다」 고 답했다(2026-11-02 운영).
-막은 호출은 `transform_tool_result` 에 닿지 않으므로 `<external-data>` 는 붙지 않는다. 그래서 승인 대기 판정 글은 `[승인 대기]` 로 시작하게 하고, Control Plane 의 공통 실행 지침이 「`<external-data>` 밖의 `[승인 대기]` 는 판정」 이라고 설명한다. 흐름은 [플러그인 도구 정책과 승인](../../docs/features/connector-policy.md)의 「승인 대기 안내를 모델이 읽는 방식」 이 갖는다.
+막은 호출은 `transform_tool_result` 에 닿지 않으므로 `<external-data>` 는 붙지 않는다. 그래서 승인 대기 판정 글은 `[승인 대기]` 로 시작하게 하고, Control Plane 의 공통 실행 지침이 「`<external-data>` 밖의 `[승인 대기]` 는 판정」 이라고 설명한다. 흐름은 [플러그인 도구 정책과 승인](../../docs/features/connectors/connector-policy/README.md)의 「승인 대기 안내를 모델이 읽는 방식」 이 갖는다.
 
 근거: [막은 호출의 결과](https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/agent/tool_executor.py#L655),
 [결과 메시지를 만드는 자리](https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/agent/tool_executor.py#L1141),
@@ -1802,7 +1802,7 @@ v0.23.2 는 그림 조각을 그 profile 의 미디어 캐시(`cache/images`)에
 [session 준비 시 초기화](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/tools/mcp_tool_transport.py#L248-L262)다.
 
 Control Plane이 반환한 `isError` 결과와 JSON-RPC `-32602` 인자 오류는 서로 다른 경로로 이 횟수에 들어간다.
-각 오류의 응답 모양은 [결과물을 MCP로 쓸 때](../../docs/features/attachment.md#결과물을-mcp-로-쓸-때)의 표가 갖는다.
+각 오류의 응답 모양은 [결과물을 MCP로 쓸 때](../../docs/features/chat/attachment/README.md#결과물을-mcp-로-쓸-때)의 표가 갖는다.
 따라서 스킬은 같은 서버의 도구를 연달아 실패시키지 않게 해야 한다. 사람이 해야 하는 화면에서 멈춘 플러그인은 실패가 아닌 결과로 돌려줘 이 횟수에 넣지 않는다.
 `artifact_write`가 반복 실패하면 같은 `fos-assistant` 연결의 미리보기 HTML 저장도 막히므로,
 필수 결과물을 먼저 저장하고 선택 항목이 실패하면 나머지 호출을 멈춘다.
@@ -1812,7 +1812,7 @@ Control Plane이 반환한 `isError` 결과와 JSON-RPC `-32602` 인자 오류�
 Hermes 는 stdio MCP 서버(플러그인)의 표준 오류를 그 profile 의 `logs/mcp-stderr.log`(순환본 `.1`)에 모은다. 운영의 기동 확인이 이 파일의 `starting MCP server '<이름>'` 줄을 읽는 것으로 확인했다. 소스로는 읽지 않았다.
 플러그인이 진단을 남기는 자리가 이 파일이다. 줄에는 주소, 블로그 아이디, 글을 싣지 않는다. 대시보드 plugin 의 연결 확인과 선택지 호출은 자식의 표준 오류를 버리므로 그 경로의 진단은 남지 않는다.
 대시보드 plugin 이 승인한 실행(`execute`)과 금융 준비(`prepare`)로 띄운 자식은 Hermes 를 거치지 않는다. 그 표준 오류에서 진단 줄 모양만 골라 이 plugin 이 같은 파일에 더한다. 모양과 규칙은 [대시보드 plugin](../plugins/dashboard-profile-api/README.md) 의 `execute` 절이 갖는다. 파일의 순환은 Hermes 가 하므로 이 plugin 은 끝에 더하기만 한다.
-플러그인 공통 진단 줄 모양은 [플러그인 만들기](../connectors/README.md) 의 「MCP 서버」 가, 네이버 블로그 플러그인의 편집기 진단 줄은 [네이버 블로그 플러그인](../../docs/features/naver-blog-connector.md) 의 「진단 줄」 이 갖는다.
+플러그인 공통 진단 줄 모양은 [플러그인 만들기](../connectors/README.md) 의 「MCP 서버」 가, 네이버 블로그 플러그인의 편집기 진단 줄은 [네이버 블로그 플러그인](../../docs/features/connectors/naver-blog-connector/README.md) 의 「진단 줄」 이 갖는다.
 
 ### 도구를 모델에게서 빼는 설정
 
@@ -1933,7 +1933,7 @@ MCP 서버 설정의 `env`에 명시한 값이 자식 프로세스에 전달된�
 MCP 서버의 `env`에 그 이름의 `${이름}` 참조가 있어야 한다. 가계부라면 `env.ACCOUNTBOOK_API_TOKEN`에 `${ACCOUNTBOOK_API_TOKEN}` 이다.
 토큰 원문을 `.mcp.json`이나 `config.yaml`에 쓰지 않는다.
 사용자가 넣는 다른 칸(`assistant.json` 의 `fields[].env`)도 같은 방식으로 전달한다.
-운영자가 주는 값(`operator_env`)은 profile `.env` 를 거치지 않는다. 대시보드 plugin 이 설치할 때 운영 목록의 값을 서버 정의의 `env` 에 직접 넣는다([플러그인 설치](../../docs/features/connector.md)).
+운영자가 주는 값(`operator_env`)은 profile `.env` 를 거치지 않는다. 대시보드 plugin 이 설치할 때 운영 목록의 값을 서버 정의의 `env` 에 직접 넣는다([플러그인 설치](../../docs/features/connectors/connector/README.md)).
 운영자가 주는 비밀은 이 방식으로 넘기지 못한다. `${이름}` 은 그 profile 의 secret scope 에서만 풀리고, 공유 gateway 는 scope 에 없는 이름을 프로세스 env 에서 찾지 않는다(v0.21.5 의 `agent/secret_scope.py` `get_secret`). 그래서 `operator_secrets` 는 지원하지 않는다([ADR-046](../../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)).
 선택 값을 쓰지 않을 때에는 MCP 설정의 해당 env 항목을 빼거나 값으로 빈 문자열을 직접 쓴다.
 profile `.env`의 빈 값을 참조하면 보간 함수가 `${VAR}` 원문을 남긴다.
@@ -2174,7 +2174,7 @@ proxy 검사와 유휴 정리, 복구는 이 label 로 정책의 profile 을 식
 | `docker_volumes` 의 나머지 | 운영자가 정한 것 | 적힌 대로 |
 
 `/workspace` 와 `/root` 밖의 파일 시스템은 이미지의 것이고 컨테이너를 지우면 사라진다.
-대화의 결과물 폴더(`ArtifactStore.agentFolder`)는 붙이지 않는다. 실행 공간의 파일 도구가 그 경로에 쓰면 컨테이너 안의 같은 이름 경로에 써지고 Control Plane 은 보지 못한다. 그래서 실행 공간 에이전트는 「내 파일」 에 넣을 파일을 `/workspace` 에 만든다([`workspace.md`](../../docs/features/workspace.md) 의 「보관한 결과물」).
+대화의 결과물 폴더(`ArtifactStore.agentFolder`)는 붙이지 않는다. 실행 공간의 파일 도구가 그 경로에 쓰면 컨테이너 안의 같은 이름 경로에 써지고 Control Plane 은 보지 못한다. 그래서 실행 공간 에이전트는 「내 파일」 에 넣을 파일을 `/workspace` 에 만든다([`workspace.md`](../../docs/features/agent/workspace/README.md) 의 「보관한 결과물」).
 
 **`external_skills/<n>` 는 컨테이너를 만들 때의 버전 디렉터리다.**
 Hermes 는 컨테이너를 만들 때만 `skills.external_dirs` 를 붙이고(`tools/environments/docker.py` 의 `_readonly_skill_mount_args`), 컨테이너 키의 지문에는 스킬 경로가 없다.
@@ -2251,7 +2251,7 @@ plugin 이 쓰는 `/workspace` 부터 호스트 경로다.
 그러면 셸 위험 명령은 `check_all_command_guards` 가, 승인이 필요한 경로의 파일 쓰기(`~/.ssh/config`, 셸 시작 파일)와 `computer_use` 는 `_run_approval_gate` 가 `unattended_mode` 로 바로 정해, docker profile 에서는 사람 없이 열린다.
 session 대기열의 turn 실행기는 turn 마다 알림 경로를 등록하지만, 그 session key 가 닿지 않는 스레드가 어디인지는 확인하지 못했다.
 
-**그래서 fos-ctx 의 `pre_tool_call` 이 그 셋을 먼저 막는다**(`docs/features/hermes-upgrade/spec.md` 의 REQ5).
+**그래서 fos-ctx 의 `pre_tool_call` 이 그 셋을 먼저 막는다**(`docs/features/platform/hermes-upgrade/spec.md` 의 REQ5).
 
 | 도구 | 막는 조건 | 쓰는 Hermes 함수 |
 | --- | --- | --- |
@@ -2304,7 +2304,7 @@ docker 백엔드는 셸과 파일 도구만 옮긴다. 아래는 Hermes 프로�
 | `skill_view` 의 `` !`cmd` `` 전처리 | Hermes 호스트에서 명령을 돌린다 | `skills.inline_shell` 기본값 false 로 꺼져 있다 |
 | `browser_*` | Hermes 컨테이너의 브라우저가 돈다 | `file://` 은 막혔다(측정). toolset 은 profile 틀에서 꺼져 있다 |
 | `vision_analyze`, `image_generate` | 호스트 경로는 그 profile 의 media cache 안만 읽고, 나머지는 컨테이너 안에서 읽는다 | 첨부 경로를 컨테이너에 붙여야 사진을 읽는다 |
-| `text_to_speech` 의 `output_path` | 호스트 경로에 쓴다. `HERMES_WRITE_SAFE_ROOT` 가 상한이다 | |
+| `text_to_speech` 의 `output_path` | 호스트 경로에 쓴다. `HERMES_WRITE_SAFE_ROOT` 가 상한이다 | toolset 은 profile 틀에서 꺼져 있고 관리자만 켠다(2026-12-01) |
 | `MEDIA:` 태그 | OpenAI 호환 경로는 그림 파일을 data URL 로 바꿔 싣는다 | `/v1/runs` 는 이 변환을 하지 않는다. 그림은 `fos-ctx` 가 Control Plane 에 올린다(아래 「`image_generate` 의 결과와 그림 파일」) |
 | 파일 도구의 존재 확인 | `os.path.exists` 같은 호출 몇 개가 호스트 경로를 본다. 내용은 읽지 않는다 | 남는다 |
 | `cronjob` 의 `workdir` | 호스트 경로의 문맥 파일을 읽는다(소스로만 판정) | toolset 은 꺼져 있다 |
@@ -2429,7 +2429,7 @@ Hermes 가 쓰는 Docker API 는 `version`, `info`, `ps`, `inspect`, `image insp
 ## 스킬
 
 Hermes 가 스킬을 어디서 읽고 입력에 얼마나 싣는지, API server 가 스킬 커맨드를 어떻게 다루는지를 갖는다.
-Control Plane 이 올린 스킬을 저장하고 게시하는 규칙은 [`docs/features/agent-skill.md`](../../docs/features/agent-skill.md) 가 갖는다.
+Control Plane 이 올린 스킬을 저장하고 게시하는 규칙은 [`docs/features/agent/agent-skill/README.md`](../../docs/features/agent/agent-skill/README.md) 가 갖는다.
 
 ### 스킬을 profile 에 붙이는 방법
 
@@ -2570,7 +2570,7 @@ Control Plane 이 「`skill_view` 로 읽고 따르라」는 입력으로 바꿔
 이름 규칙이 점을 받으므로 이름 중간에서 잘린 값도 규칙에는 맞는다.
 그래서 이름 부분이 `...` 로 끝나면 잘린 것으로 보고 버린다.
 파일 경로 쪽만 잘린 `이름 → 경로...` 는 이름이 온전하므로 받는다.
-Control Plane 은 도구 내용을 가리기 전에 이 미리보기에서 이름을 꺼낸다([Runs API 계약](../../docs/features/execution.md#도구-내용-가리기)).
+Control Plane 은 도구 내용을 가리기 전에 이 미리보기에서 이름을 꺼낸다([Runs API 계약](../../docs/features/agent/execution/README.md#도구-내용-가리기)).
 
 #### 스킬 목록을 얻는 곳
 
@@ -2695,7 +2695,7 @@ terminal backend 가 `local` 이면 이 도구는 같은 컨테이너 안의 다
 #### 웹 검색 서비스
 
 2026-11-18 에 v0.23.2 tag 소스로 확인했다. 운영 왕복으로는 확인하지 않았다.
-`web` toolset 의 `web_search` 와 `web_extract` 가 어느 서비스로 도는지는 profile 설정의 `web` 절이 정한다. 이 저장소가 어떻게 쓰는지는 [`docs/features/answer-quality.md`](../../docs/features/answer-quality.md) 의 「검색 서비스」 가 갖는다.
+`web` toolset 의 `web_search` 와 `web_extract` 가 어느 서비스로 도는지는 profile 설정의 `web` 절이 정한다. 이 저장소가 어떻게 쓰는지는 [`docs/features/chat/answer-quality/README.md`](../../docs/features/chat/answer-quality/README.md) 의 「검색 서비스」 가 갖는다.
 
 | 무엇 | 동작 | 근거 |
 | --- | --- | --- |
@@ -2793,7 +2793,7 @@ Control Plane이 주인을 검사해 정확한 profile만 보낼 수는 있지�
 `GET /api/config`는 환경 변수 참조를 펼친 설정을 돌려줄 수 있으므로 도구 화면의 조회 경로로 열지 않는다.
 
 도구 선택값을 저장할 때는 제품이 허용한 이름만 받아 목록 전체를 계산하고, `memory`를 항상 제거해야 한다.
-Control Plane MCP(`fos-assistant`)의 서버 이름은 API 허용 목록에 계속 남겨야 한다. 연결을 붙인 에이전트의 profile 도 같고, 그 목록에는 붙인 플러그인의 서버 이름이 함께 있다. 도구 저장은 그 이름을 함께 보내고, 대시보드 plugin 은 그 이름이 빠진 목록을 거절한다([`docs/features/connector.md`](../../docs/features/connector.md) 의 「바인딩 설치」).
+Control Plane MCP(`fos-assistant`)의 서버 이름은 API 허용 목록에 계속 남겨야 한다. 연결을 붙인 에이전트의 profile 도 같고, 그 목록에는 붙인 플러그인의 서버 이름이 함께 있다. 도구 저장은 그 이름을 함께 보내고, 대시보드 plugin 은 그 이름이 빠진 목록을 거절한다([`docs/features/connectors/connector/README.md`](../../docs/features/connectors/connector/README.md) 의 「바인딩 설치」).
 남아 있는 옛 플러그인 에이전트의 profile 은 예외다. 그 목록은 설치한 플러그인의 MCP 서버 이름과 그 플러그인의 manifest 가 선언한 읽기 전용 이미지 도구(`vision`)만 갖고 대시보드 plugin 의 설치가 쓴다([ADR-045](../../backend/docs/adr/ADR-045-커넥터-에이전트는-자기-mcp-서버만-받고-memory-와-control-plane-도구를-받지-않는다.md)).
 등록된 MCP 서버 이름이 하나도 없는 목록은 모든 활성 MCP 서버를 통과시킬 수 있으므로, 알 수 없는 이름만 남은 목록을 허용해서는 안 된다.
 `_get_platform_tools`로 저장 뒤 실제 목록을 계산해 허용 목록과 대조한다.
@@ -2915,7 +2915,7 @@ provider 를 바꿔도 Control Plane 은 profile 바인딩, 요청한 모델과 
 | 모델 목록과 reasoning 지원 | 인증된 provider 의 모델만 고른다. 같은 모델 이름이어도 provider 별 capability 를 따로 읽는다. boolean 이 아닌 값과 빠진 칸은 `UNKNOWN` 이며 provider 이름으로 메우지 않는다 | `hermes/HermesModelCatalogTest` |
 | reasoning 끄기 | 미지정과 `none` 을 구분한다. `none` 은 끄기 지원이 `SUPPORTED` 이고 reasoning 이 `UNSUPPORTED` 가 아닐 때만 고른다. 요청 effort 를 적용값으로 바꿔 기록하지 않는다 | `chat/ModelOptionsServiceTest`, `chat/ModelSelectionTest`, `hermes/HermesRunRequestTest` |
 | 실행별 모델 선택 | provider 와 모델을 함께 보내거나 함께 뺀다. provider 를 바꿔도 모델과 effort 를 그대로 보내며, profile 기본값을 쓸 때는 모델 선택 칸을 뺀다. 실패했다고 Control Plane 이 다른 provider 로 다시 제출하지 않는다 | `hermes/HermesRunRequestTest`, `chat/ModelSelectionTest` |
-| 단계와 profile 기본값 | 모델 단계의 provider 가 비면 요청 profile 의 카탈로그로 정한다. 단계의 모델이 그 카탈로그에 없거나 선택한 모델이 숨겨졌으면 다른 provider 로 대체하지 않고 거절한다. 대화 선택, 사용자 기본 칸, 그룹 기본 칸, profile 기본값의 우선순위를 유지한다. 에이전트 기본 모델은 없다 | `chat/ModelTierServiceTest`, `chat/ModelVisibilityTest`; 선택 규칙은 [모델 단계](../../docs/features/schedule.md) |
+| 단계와 profile 기본값 | 모델 단계의 provider 가 비면 요청 profile 의 카탈로그로 정한다. 단계의 모델이 그 카탈로그에 없거나 선택한 모델이 숨겨졌으면 다른 provider 로 대체하지 않고 거절한다. 대화 선택, 사용자 기본 칸, 그룹 기본 칸, profile 기본값의 우선순위를 유지한다. 에이전트 기본 모델은 없다 | `chat/ModelTierServiceTest`, `chat/ModelVisibilityTest`; 선택 규칙은 [모델 단계](../../docs/features/proactive/schedule/README.md) |
 | 요청 경로와 실제 경로 | 실행 조회의 요청 모델과 실제 `runtime` 을 구분한다. Hermes 가 알려 준 실제 provider 와 모델로 실행을 기록한다. 기본값과 요청값으로 실제 경로를 추정하지 않는다 | `hermes/HermesRuntimeReadTest`, `chat/ModelSelectionTest` |
 | profile 인증 경계 | provider 교체로 API 인증 key 를 바꾸지 않는다. 요청자의 바인딩에서 profile 을 정하고 key 가 없으면 다른 profile 의 key 를 빌리지 않는다. 모델 목록 cache 도 profile 별로 나눈다 | `hermes/HermesRunRequestTest`, `hermes/HermesProfileKeyStoreTest`, `chat/ChatServiceTest`, `chat/ModelOptionsServiceTest` |
 | credential 쓰기 경계 | 대시보드의 환경 쓰기는 허용한 Control Plane 칸만 받는다. 플러그인 연결 해제로 모델 credential 을 지우지 않는다. `credential_scope` 는 공유 여부의 선언이며 실제 OAuth 격리를 강제하는 값이 아니다 | `test_dashboard_profile_api_env.py`; 선언의 뜻은 [credential 경계](hermes-contract.md#oauth-credential-은-여기서-빠진다) |
@@ -3060,7 +3060,7 @@ Hermes 를 올리면 번들 스킬이 늘 수 있다. 같은 이름이면 profil
 그 검사의 절차는 `fos-home-infra` 가 갖는다. 까닭은 [ADR-034](../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 의 「Hermes 를 올릴 때 이름 충돌을 본다」 에 있다.
 
 **올린 Hermes 이미지의 `mcp` SDK 버전을 본다.**
-대시보드 plugin 의 플러그인 도구 호출은 Hermes 가 설치한 `mcp` Python SDK 를 쓰고, 지원 범위는 `mcp>=2.0,<3` 이다([플러그인 설치](../../docs/features/connector.md) 의 「MCP SDK 계약」).
+대시보드 plugin 의 플러그인 도구 호출은 Hermes 가 설치한 `mcp` Python SDK 를 쓰고, 지원 범위는 `mcp>=2.0,<3` 이다([플러그인 설치](../../docs/features/connectors/connector/README.md) 의 「MCP SDK 계약」).
 Hermes 는 `mcp` 를 정확한 판 하나로 고정한다. v0.19.0 은 1.26.0, v0.20.0 부터 v0.20.2 까지는 1.28.1, v0.20.3 부터 v0.21.5 까지는 2.0.0 이다. 그래서 판은 이미지를 올릴 때만 바뀐다.
 1.x 는 속성 이름이 camelCase(`readOnlyHint`, `structuredContent`, `isError`)라 plugin 의 모든 플러그인 도구 호출이 `unavailable` 이 된다. 2.0.0, 2.0.1, 2.1.1, 2.2.0 에서는 plugin 의 호출 순서가 같게 동작함을 2026-10-01 에 확인했다.
 올릴 때 확인할 것은 아래와 같다.
@@ -3176,14 +3176,14 @@ Hermes 를 올리기 전에 새 판의 tag 로 `node scripts/checks/check-hermes
 MCP 입력은 `{v:1,tool,args}`이며 tool은 접두사를 뺀 금융 도구 이름이다.
 실제 목록에 같은 등록 이름이 하나이고 준비 도구의 `read_only_hint`가 참이어야 한다.
 준비 결과는 `{v:1,executionArgs,summary}`이며 크기·strict 타입·표시 값은
-[플러그인 정책](../../docs/features/connector-policy.md)의 저장 검증 계약을 따른다.
+[플러그인 정책](../../docs/features/connectors/connector-policy/README.md)의 저장 검증 계약을 따른다.
 일반 verify/options는 빈 args를 유지한다.
 
 금융 execute 본문은 기존 세 칸에 `execution`을 추가한다.
 execution은 `{v:1,protocol,ticket,argsJson,argsSha256}`이고 protocol은 `approval-claim-v2`이다. 사람 화면에서 멈춘 승인을 이어 갈 때만 `resume: {tab, step}` 을 더한다(탭은 영문자와 숫자 128자까지, 단계는 `[a-z][a-z0-9_]{0,31}`). 그 밖의 칸이나 모양이면 409 다. 서명 도메인 `fos-approval-claim-v1` 은 ticket 형식이 같아 그대로 둔다.
 argsJson은 저장 원문 그대로이며 해시와 SDK 인자의 키·값·타입·추가 키를 모두 대조한다.
 ticket의 payload 14키와 MICROS·최대 60초 계약을 읽고 실제 인증과 현재 권한은 claim이 판정한다.
-실행 자식만 `FOS_APPROVAL_TICKET`, `FOS_APPROVAL_ARGS_JSON`, `FOS_APPROVAL_CLAIM_URL`을 받고, 이어 가기면 `FOS_APPROVAL_RESUME_JSON`(`{"tab","step"}`)도 받는다([browser-cowork 설계](../../docs/features/browser-cowork/design.md) 「PR4 이어 가기」).
+실행 자식만 `FOS_APPROVAL_TICKET`, `FOS_APPROVAL_ARGS_JSON`, `FOS_APPROVAL_CLAIM_URL`을 받고, 이어 가기면 `FOS_APPROVAL_RESUME_JSON`(`{"tab","step"}`)도 받는다([browser-cowork 설계](../../docs/features/browser/browser-cowork/design.md) 「PR4 이어 가기」).
 네 env 이름 모두 설치 정의에 선언할 수 없고 실행용 값은 호출 종료 뒤 폐기한다.
 주소는 호스트의 `FOS_CONNECTOR_EXECUTIONS_BASE_URL`에서만 정한다.
 지원 확인은 같은 운영 주소에 기존 대시보드 서비스 인증과 fresh nonce를 실어 보낸다.
@@ -3215,10 +3215,10 @@ start·status 입력은 strict stamp와 profileHash를 자식 생성 전에 대�
 worker의 고정 오류 code(`invalid_input`, `not_found`, `start_unknown`, `unavailable`)는 isError 결과의 text 하나로 오며, plugin은 이 모양만 `ok:true` 결과의 `{"error": code}`로 넘긴다. 그 밖의 isError와 깨진 결과는 본문 없는 503이다.
 adapter 자체는 오류 원문·인자·결과·ticket을 로그에 넣지 않으며 자식 stderr를 버린다. HTTP 오류 응답에도 본문을 넣지 않는다.
 세 operation의 Python MCP SDK 진단은 아래 source 계약에 따라 본문 없이 남긴다.
-입력·출력 byte cap과 기존 renderer의 첨부 검사, golden 계약, stamp 칸과 job 결과 칸은 [원고 기능](../../docs/features/content-draft.md#private-snapshot-내부-transport)이 갖는다.
+입력·출력 byte cap과 기존 renderer의 첨부 검사, golden 계약, stamp 칸과 job 결과 칸은 [원고 기능](../../docs/features/chat/content-draft/README.md#private-snapshot-내부-transport)이 갖는다.
 
 본문 없는 writer는 운영에 연결하지 않았다. 오류 때 요청 원문이 진단 파일에 남을 수 있는 위험을 감수하며 upstream 추적은 [#518](https://github.com/jon890/fos-assistant/issues/518)이 갖는다.
-배포 뒤 실제 Hermes 왕복은 [원고 기능](../../docs/features/content-draft.md#배포-뒤-원격-확인)의 확인 순서를 따른다.
+배포 뒤 실제 Hermes 왕복은 [원고 기능](../../docs/features/chat/content-draft/README.md#배포-뒤-원격-확인)의 확인 순서를 따른다.
 최초 원고 MCP 생성과 실제 네이버 접근은 이 전달 경계의 범위 밖이다.
 
 ### private snapshot SDK 진단
@@ -3279,7 +3279,7 @@ Hermes 를 올릴 때 아래가 그대로인지 본다. 하나라도 달라지�
 
 ## 토스증권 REST 전체 지원의 호출 한도
 
-서비스별 계약은 [토스증권 플러그인](../../docs/features/tossinvest-connector.md)의 「토스증권 REST 전체 지원」이 갖는다.
+서비스별 계약은 [토스증권 플러그인](../../docs/features/connectors/tossinvest-connector/README.md)의 「토스증권 REST 전체 지원」이 갖는다.
 Hermes core에는 서비스 이름이나 주문 기능을 더하지 않는다. Bun 플러그인의 기존 client와 범용 승인 plugin 경계를 사용한다.
 Bun client는 [공식 OpenAPI 1.2.24](../connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)의 41 operation 고정 계약과 19그룹 예산을 갖는다. READ 도구 33개는 GET 34개와 내부 인증 1개를 사용한다. 인증·조회 operation의 정본은 [api-contract.ts](../connectors/tossinvest/src/api-contract.ts)의 `CURRENT_OPERATIONS`이며, 여기에 선언한 operation이 이 큐를 사용한다. 나머지 6개 금융 producer는 구현·등록하지 않았다. 새 조회 도구의 운영 반영은 배포 뒤 확인해야 한다.
 
@@ -3322,6 +3322,6 @@ Authorization, secret, ticket, 계좌번호 원문과 upstream 오류 본문은 
 
 ## 카탈로그의 도구 상세 설명과 요약
 
-`/api/connectors/catalog`의 schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`는 선택 평문이다. 원문 선언에서 별도 `tool_descriptions`와 `tool_summaries`로 정규화한 뒤 응답에만 합친다. 정책 dict에는 넣지 않으며, 누락하거나 표시 계약을 어긴 값은 응답에서 생략한다. 표시 문자·길이 계약과 SDK 정본 연결은 [플러그인 연결](../../docs/features/connector.md)의 「도구 이름과 요약」이 갖는다.
+`/api/connectors/catalog`의 schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`는 선택 평문이다. 원문 선언에서 별도 `tool_descriptions`와 `tool_summaries`로 정규화한 뒤 응답에만 합친다. 정책 dict에는 넣지 않으며, 누락하거나 표시 계약을 어긴 값은 응답에서 생략한다. 표시 문자·길이 계약과 SDK 정본 연결은 [플러그인 연결](../../docs/features/connectors/connector/README.md)의 「도구 이름과 요약」이 갖는다.
 
-원문 전체 canonical SHA와 호환 순서는 [플러그인 도구 정책](../../docs/features/connector-policy.md)의 「표시 메타데이터와 보호 해시」가 갖는다. 카탈로그 읽기는 MCP 프로세스나 서비스 API를 시작하지 않는다.
+원문 전체 canonical SHA와 호환 순서는 [플러그인 도구 정책](../../docs/features/connectors/connector-policy/README.md)의 「표시 메타데이터와 보호 해시」가 갖는다. 카탈로그 읽기는 MCP 프로세스나 서비스 API를 시작하지 않는다.

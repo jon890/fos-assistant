@@ -67,7 +67,7 @@ def _unseal_vault(vault: str, stored: dict, keys) -> dict:
     return {"v": 2, "connector": stored["connector"], "values": values}
 
 
-# OAuth 파일 안 글의 칸이다(docs/features/connector-oauth/design.md 의 「OAuth 파일」). `nonce` 는 대기 파일에만 있다.
+# OAuth 파일 안 글의 칸이다(docs/features/connectors/connector-oauth/design.md 의 「OAuth 파일」). `nonce` 는 대기 파일에만 있다.
 OAUTH_KEYS = frozenset({"provider", "refresh_token", "granted_scopes", "token_url"})
 
 

@@ -28,7 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
  * 매일 깨우기가 기억에서 꺼내는 「최근 일」 절의 권한 계약이다(ADR-20261101 / proactive-suggestion). 새 읽기 경로의 첫 계약이다.
  *
  * <p>깨우기는 {@code ProactiveCheckService.startScheduled} 를 직접 부르고, 대역 Hermes 가 받은 입력을 읽는다. 계약은
- * {@code docs/features/proactive.md} 의 「기억에서 꺼내는 것」 이 갖는다. 모든 값은 합성이다.
+ * {@code docs/features/proactive/proactive/README.md} 의 「기억에서 꺼내는 것」 이 갖는다. 모든 값은 합성이다.
  */
 @BackendIntegrationTest
 class WakeMemoryContractTest extends ProactiveTestSupport {

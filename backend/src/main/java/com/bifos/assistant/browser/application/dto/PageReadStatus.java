@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.application.dto;
 
-/** 탭 하나를 읽은 결과의 종류다(docs/features/agent-browser/design.md 의 「PR2 페이지 읽기」). */
+/** 탭 하나를 읽은 결과의 종류다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」). */
 public enum PageReadStatus {
     /** 읽었다. */
     OK,

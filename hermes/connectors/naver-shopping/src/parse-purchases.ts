@@ -1,5 +1,5 @@
 /**
- * 결제 내역의 항목을 구매 내역 결과로 바꾸는 순수 함수다. 규칙은 docs/features/naver-shopping/design.md 의
+ * 결제 내역의 항목을 구매 내역 결과로 바꾸는 순수 함수다. 규칙은 docs/features/connectors/naver-shopping/design.md 의
  * 「PR5 지난 구매 내역(REQ15)」 이 갖는다. 결과에는 상품명, 판매처, 수량, 금액, 결제일, 상품 주소, 상태 코드만 넣는다.
  */
 import { ORDER_SERVICE_TYPE } from "./fields.ts";

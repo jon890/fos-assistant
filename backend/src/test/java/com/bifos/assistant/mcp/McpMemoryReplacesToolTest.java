@@ -55,7 +55,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 실제 HTTP 경계에서 {@code memory_remember} 의 합치기({@code replaces})를 확인한다. 요구사항은 {@code docs/features/memory/spec.md} 의 REQ6
+ * 실제 HTTP 경계에서 {@code memory_remember} 의 합치기({@code replaces})를 확인한다. 요구사항은 {@code docs/features/memory/memory/spec.md} 의 REQ6
  * 이다.
  *
  * <p>합친 옛 기억은 조립, {@code memory_read}, 검색에서 빠지고 목록에는 남는다. 새 기억을 되돌리면 옛 기억이 다시 쓰인다.

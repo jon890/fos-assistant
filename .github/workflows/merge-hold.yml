@@ -1,7 +1,6 @@
 name: 머지 보류
 
-# PR 본문에 「머지 보류:」 줄이 있으면 실패한다. 브랜치 보호의 필수 검사로 걸어
-# 머지 큐뿐 아니라 GitHub 머지 버튼으로도 머지되지 않게 한다.
+# PR 본문에 「머지 보류:」 줄이 있으면 필수 검사 merge-hold 가 대기로 남는다.
 # 경로 필터 없이 모든 PR 에서 돈다. 본문을 고치면(edited) 다시 돈다.
 on:
   pull_request:
@@ -15,8 +14,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  merge-hold:
-    name: merge-hold
+  read-hold:
+    name: 머지 보류 줄 확인
+    outputs:
+      check-name: ${{ steps.read.outputs.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -24,7 +25,22 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: scripts/pr
-      - name: PR 본문의 머지 보류 줄 검사
+      - name: 보고할 검사 이름 결정
+        id: read
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: node scripts/pr/merge-hold.mjs
+        run: |
+          name="$(node scripts/pr/merge-hold.mjs)"
+          printf 'name=%s\n' "$name" >> "$GITHUB_OUTPUT"
+
+  merge-hold:
+    needs: read-hold
+    if: ${{ always() }}
+    name: ${{ needs.read-hold.outputs.check-name || 'merge-hold' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: 본문 판정이 완료됐는지 확인
+        env:
+          CHECK_NAME: ${{ needs.read-hold.outputs.check-name }}
+        run: test -n "$CHECK_NAME"

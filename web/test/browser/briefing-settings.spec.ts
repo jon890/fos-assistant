@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
-// 설정 「아침 브리핑」 이 켜짐과 시각을 보이고 바꾼 값을 저장한다(docs/features/single-chat-ui/spec.md 의 REQ11).
+// 설정 「아침 브리핑」 이 켜짐과 시각을 보이고 바꾼 값을 저장한다(docs/features/chat/single-chat-ui/spec.md 의 REQ11).
 // `/api/briefing` 은 route 로 대역한다. 일정 계산과 저장은 Control Plane 통합 테스트(BriefingSchedulesTest)가 본다.
 
 type Setting = {

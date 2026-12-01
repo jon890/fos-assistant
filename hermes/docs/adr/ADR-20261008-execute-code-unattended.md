@@ -59,7 +59,7 @@ ADR-086 의 실행 공간은 `/workspace` 부터 호스트 경로라서 격리�
 - 감당할 것:
   - **스크립트 안의 `subprocess` 는 셸 위험 명령 판정을 거치지 않는다.** `/workspace` 를 지우는 스크립트가 카드 없이 돈다. 같은 일은 셸의 `python3 <파일>` 로도 지금 승인 없이 된다. 닿는 범위는 그 사용자의 `/workspace`, 읽기 전용으로 붙인 경로, 인터넷과 실행 공간 망으로 셸과 같다.
   - 스크립트가 RPC 로 부르는 도구는 Hermes 로 돌아와 원래 판정을 다시 받는다.
-  - 스크립트가 읽은 글을 인터넷으로 보내는 길은 [커넥터 READ 데이터의 흐름](../../../docs/features/connector-policy.md) 의 RF-08 과 같은 통제 없음이다. 스크립트 안에서 커넥터 도구를 부르는 길(RF-08a)은 그대로 거절된다.
+  - 스크립트가 읽은 글을 인터넷으로 보내는 길은 [커넥터 READ 데이터의 흐름](../../../docs/features/connectors/connector-policy/README.md) 의 RF-08 과 같은 통제 없음이다. 스크립트 안에서 커넥터 도구를 부르는 길(RF-08a)은 그대로 거절된다.
   - **Hermes 가 API 경로에서 ask 문맥을 끄면 이 값이 셸 위험 명령과 커넥터 승인까지 연다.** v0.23.2 가 그렇게 바뀌었다. 아래 「v0.23.2 에서 바뀐 기대」 를 본다.
   - 이미 docker 인 profile 은 셸 계열 도구를 다시 저장해야 값이 들어간다. 반영은 운영이 한다.
 
@@ -67,7 +67,7 @@ ADR-086 의 실행 공간은 `/workspace` 부터 호스트 경로라서 격리�
 
 v0.23.2 는 `/v1/runs` 실행에 승인 알림 경로가 등록돼 있지 않으면 ask 문맥을 끈다. 그러면 셸 판정(`check_all_command_guards`)과 승인 관문(`_run_approval_gate`)이 `unattended_mode` 로 바로 정한다.
 그러면 이 결정이 쓰는 `approve` 가 셸 위험 명령, 승인이 필요한 경로의 파일 쓰기, `computer_use` 까지 사람 없이 연다.
-결정은 그대로 두고(`execute_code` 는 계속 연다), fos-ctx 의 `pre_tool_call` 이 그 셋을 먼저 막는다(`docs/features/hermes-upgrade/spec.md` 의 REQ5, DECISION8).
+결정은 그대로 두고(`execute_code` 는 계속 연다), fos-ctx 의 `pre_tool_call` 이 그 셋을 먼저 막는다(`docs/features/platform/hermes-upgrade/spec.md` 의 REQ5, DECISION8).
 
 | 조건 | `execute_code` | 셸 위험 명령 | 승인 경로 쓰기 | `computer_use` |
 | --- | --- | --- | --- | --- |

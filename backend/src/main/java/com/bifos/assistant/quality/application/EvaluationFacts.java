@@ -5,7 +5,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 평가 사용자의 요약 구역에 넣는 가상 사실이다(docs/features/agent-quality/spec.md 의 DECISION45).
+ * 평가 사용자의 요약 구역에 넣는 가상 사실이다(docs/features/admin/agent-quality/spec.md 의 DECISION45).
  *
  * <p>실제 사용자의 정보가 아니라 지어낸 값이다. 계획과 세금 문항이 사용자 사정을 반영하는지 보려고 둔다. 본문이 짧고 꺼내는 방식이 「검색」 이라 본문이 그대로 요약이
  * 되어 매 실행의 요약 구역에 든다. 날마다 바뀌지 않는 값만 둔다.

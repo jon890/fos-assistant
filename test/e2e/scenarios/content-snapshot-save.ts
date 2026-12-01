@@ -2,7 +2,7 @@
  * 원고 snapshot 의 preview, 저장 요청, 승인, job 조회를 실제 Control Plane 과 fake Hermes 의 private snapshot 경로로 왕복한다.
  *
  * <p>원고는 REST 로 만들고, MCP 는 붙잡아 둔 실행의 session 으로 서명해 부른다. 시작은 job 마다 한 번 이하여야 하고, 응답 유실·시작 전
- * 거절·재기동·재승인·재조회가 시작을 늘리지 않아야 한다. 계약은 `docs/features/content-draft.md` 의 「승인 snapshot과 저장 job」 이 갖는다.
+ * 거절·재기동·재승인·재조회가 시작을 늘리지 않아야 한다. 계약은 `docs/features/chat/content-draft/README.md` 의 「승인 snapshot과 저장 job」 이 갖는다.
  */
 import { call, expect, expectStatus, fail, seedConversation, step, upload, type Context, type Response, type Scenario } from "../harness.ts";
 import { callTool, contextFor, within, type ToolResult } from "../delegation-support.ts";

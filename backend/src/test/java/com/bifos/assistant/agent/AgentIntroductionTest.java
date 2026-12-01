@@ -10,7 +10,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 에이전트 소개의 판정이 스펙의 상한과 목록을 지키는지 본다(docs/features/agent-team/spec.md 의 REQ1). */
+/** 에이전트 소개의 판정이 스펙의 상한과 목록을 지키는지 본다(docs/features/agent/agent-team/spec.md 의 REQ1). */
 class AgentIntroductionTest {
 
     @Test

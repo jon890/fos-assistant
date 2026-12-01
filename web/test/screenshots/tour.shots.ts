@@ -6,6 +6,10 @@ import type { DemoScript } from "../../../test/e2e/fake-hermes.ts";
 import {
   expect,
   hermesBaseUrl,
+  PERSONA_AGENT_CODE,
+  PERSONA_EMPTY_AGENT_CODE,
+  PERSONA_GROUP_AGENT_CODE,
+  SWITCH_AGENT_CODE,
   setSession,
   test,
 } from "../browser/fixtures.ts";
@@ -14,10 +18,15 @@ import {
   JWT_SECRET,
   TEST_EMAIL,
 } from "../browser/settings.ts";
-import { pickAgent } from "../browser/helpers.ts";
+import { reloadMemoryListBySaving } from "../browser/memory-page.ts";
+import {
+  openTodo,
+  saveGroupModelTiers,
+  usePrimary,
+} from "../browser/helpers.ts";
 
 /**
- * README 의 「한눈에 보기」 에 싣는 화면을 찍는다.
+ * README 의 「한눈에 보기」 에 넣는 화면을 찍는다.
  *
  * <p>화면에 보이는 값은 모두 이 파일이 넣은 지어낸 데이터다. 사람 이름은 `Alex` 이고 대화는 주간 일정과 장보기
  * 같은 흔한 예시다. 답과 작업 과정은 가짜 Hermes 에 대본으로 넣어 실제 흐름으로 만들고, 실제 흐름으로 만들 수 없는
@@ -27,14 +36,33 @@ import { pickAgent } from "../browser/helpers.ts";
 const IMAGE_DIR = join(import.meta.dirname, "../../../docs/images");
 const USER = { email: TEST_EMAIL, name: "Alex" };
 
+/** 휴대폰 사진의 화면 크기다. 브라우저 검사의 mobile 프로젝트와 같다. */
+const PHONE = { width: 390, height: 844 };
+
+/**
+ * 그룹의 다섯 단계다. 브라우저 검사는 셋만 채우지만 사진에는 Instant 부터 Pro 까지 모두 보인다. 모델은 가짜 Hermes 의
+ * 모델 목록에 있는 것만 저장된다.
+ */
+const ALL_TIERS = [
+  ["INSTANT", "example-fast", "low"],
+  ["MEDIUM", "example-balanced", "medium"],
+  ["HIGH", "example-deep", "high"],
+  ["EXTRA_HIGH", "example-deep", "xhigh"],
+  ["PRO", "example-deep", "max"],
+].map(([tier, model, reasoningEffort]) => ({
+  tier,
+  provider: "openai-codex",
+  model,
+  reasoningEffort,
+}));
+
 /** 브라우저 검사가 심어 둔 에이전트다. 화면에 검사용 이름이 나오지 않게 끈다. */
 const SEEDED_AGENT_CODES = [
   "browser",
-  "browserflow",
-  "browserswitch",
-  "browserpersona",
-  "browserpersonagroup",
-  "browserpersonaempty",
+  SWITCH_AGENT_CODE,
+  PERSONA_AGENT_CODE,
+  PERSONA_GROUP_AGENT_CODE,
+  PERSONA_EMPTY_AGENT_CODE,
 ];
 
 const PLAN_QUESTION = "이번 주 일정 정리해 줘";
@@ -89,6 +117,16 @@ const FINISHED_QUESTION = "이번 주 일정을 표로 정리해 줘";
 const SHOPPING_QUESTION = "금요일 장보기 목록을 메모에 저장해 줘";
 const SHOPPING_ANSWER =
   "장보기 목록을 메모로 저장하려고 해요. 아래 내용을 확인하고 승인해 주세요.";
+
+const PHONE_QUESTION = "토요일 나들이는 어디가 좋을까?";
+const PHONE_ANSWER = [
+  "토요일은 맑고 낮 기온이 22도 안팎이라 걷기 좋아요.",
+  "",
+  "- **호수 공원**: 한 바퀴 40분, 돗자리를 펼 잔디밭이 넓어요.",
+  "- **수목원**: 입장 예약이 필요하고, 봄꽃 길이 지금 한창이에요.",
+  "",
+  "도시락을 챙긴다면 호수 공원이 더 편해요.",
+].join("\n");
 
 async function controlPlaneToken(): Promise<string> {
   return new SignJWT({ name: USER.name })
@@ -158,10 +196,13 @@ test.beforeEach(async ({ context }) => {
 
 test("데모 데이터를 넣는다", async ({ page }) => {
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
-  await disableSeededAgents();
   lifeAgent = await createAgent(page, "생활 비서");
   await createAgent(page, "여행 계획");
   await createAgent(page, "자료 조사");
+  // 대화는 기본 비서로만 열린다. 생활 비서를 기본 비서로 둔 뒤에 검사용 에이전트를 끈다.
+  await usePrimary(TEST_EMAIL, lifeAgent);
+  await disableSeededAgents();
+  await saveGroupModelTiers(page, ALL_TIERS, "MEDIUM");
 
   const delta = {
     event: "message.delta",
@@ -197,6 +238,7 @@ test("데모 데이터를 넣는다", async ({ page }) => {
       delta,
     ],
   });
+  await script({ input: PHONE_QUESTION, output: PHONE_ANSWER, events: [] });
   await script({
     input: SHOPPING_QUESTION,
     output: SHOPPING_ANSWER,
@@ -204,33 +246,32 @@ test("데모 데이터를 넣는다", async ({ page }) => {
   });
 });
 
-/** 새 대화 화면에서 에이전트와 단계를 고르고 글을 보낸다. */
+/** 기본 대화를 열고 글을 보낸다. 단계는 그룹 기본 단계(Medium)다. */
 async function send(page: Page, text: string): Promise<void> {
-  await page.goto("/new");
-  await pickAgent(page, "생활 비서");
-  await page.getByTestId("model-tier-medium").click();
-  await page.getByRole("textbox", { name: "메시지" }).fill(text);
+  await page.goto("/");
+  const composer = page.getByRole("textbox", { name: "메시지" });
+  await expect(composer).toBeEnabled({ timeout: 30_000 });
+  await composer.fill(text);
   await page.getByRole("button", { name: "보내기" }).click();
 }
 
-test("새 대화", async ({ page }) => {
-  await page.goto("/new");
-  await pickAgent(page, "생활 비서");
-  await page.getByTestId("model-tier-medium").click();
+test("기본 비서와의 대화", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("textbox", { name: "메시지" })).toBeEnabled({
+    timeout: 30_000,
+  });
+  // 추천 질문은 가짜 Hermes 가 답한다. 다 그려진 뒤에 단계 목록을 연다.
   await expect(
     page.getByRole("button", { name: PLAN_QUESTION, exact: true }),
   ).toBeVisible({ timeout: 20_000 });
-  await shot(page, "tour-01-new-conversation");
-  // 단계를 고르면 빈 대화가 하나 생긴다. 뒤의 화면 목록에 남지 않게 지운다.
-  const listed = (await (
-    await page.request.get("/api/chat/conversations")
-  ).json()) as { items: { id: string }[] };
-  for (const conversation of listed.items) {
-    const deleted = await page.request.delete(
-      `/api/chat/conversations/${conversation.id}`,
-    );
-    expect(deleted.ok()).toBeTruthy();
-  }
+  const picker = page.getByTestId("model-tier-picker");
+  await expect(picker).toBeEnabled();
+  await picker.click();
+  const list = page.getByTestId("model-tier-list");
+  await expect(list.getByRole("radio", { name: "Pro", exact: true })).toBeVisible();
+  await page.mouse.move(0, 0);
+  await shot(page, "tour-01-conversation");
+  await page.keyboard.press("Escape");
 });
 
 test("답을 만드는 중", async ({ page, hermes }) => {
@@ -302,7 +343,7 @@ test("플러그인 쓰기 승인 카드", async ({ page }) => {
   await page.goto(`/chat/${conversationId}`);
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
   // 승인 카드는 옆 패널의 「할 일」 탭에 있다.
-  await page.getByTestId("todo-summary").click();
+  await openTodo(page);
   await expect(page.getByTestId("approval-card")).toBeVisible();
   await shot(page, "tour-04-approval");
   await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -315,6 +356,12 @@ test("Memory", async ({ page }) => {
       title: "장보는 날",
       content: "장은 금요일 저녁에 본다.",
       alwaysInject: true,
+    },
+    {
+      scope: "USER",
+      title: "음식 취향",
+      content: "매운 음식을 잘 먹지 못한다.",
+      alwaysInject: false,
     },
   ]) {
     const saved = await page.request.post("/api/memories", { data: memory });
@@ -337,6 +384,12 @@ test("Memory", async ({ page }) => {
           content: "월요일 저녁 7시에 요가 수업을 듣는다.",
           alwaysInject: false,
           status: "PROPOSED",
+          proposedByExecutionId: 1,
+          sourceAgentName: "생활 비서",
+          sourceAgentDeleted: false,
+          omittedFromContext: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
         },
         {
           id: 9002,
@@ -346,25 +399,31 @@ test("Memory", async ({ page }) => {
           content: "걷기 좋은 공원과 수목원을 좋아한다.",
           alwaysInject: false,
           status: "PROPOSED",
+          proposedByExecutionId: 1,
+          sourceAgentName: "생활 비서",
+          sourceAgentDeleted: false,
+          omittedFromContext: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
         },
       ],
     });
   });
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto("/memory");
-  const form = page
-    .locator("form")
-    .filter({ has: page.getByRole("heading", { name: "새 기억" }) });
-  await form.getByLabel("범위").selectOption("USER");
-  await form.getByLabel("제목", { exact: true }).fill("음식 취향");
-  await form.getByLabel("내용").fill("매운 음식을 잘 먹지 못한다.");
-  await form.getByRole("button", { name: "저장" }).click();
-  const review = page.getByRole("heading", { name: "검토할 기억" });
-  await expect(review).toBeVisible();
-  // 새 기억 폼은 건너뛰고 제안과 받아들인 기억과 문서가 한 화면에 들어오게 한다.
-  await review.evaluate((heading) =>
-    heading.scrollIntoView({ block: "start" }),
-  );
+  // 첫 목록은 서버가 그려 route 로 바꿀 수 없다. 기억 하나를 다시 저장해 화면이 목록을 다시 읽게 하고 그 줄을 접는다.
+  await reloadMemoryListBySaving(page, "음식 취향");
+  const toggle = page.getByRole("button", { name: "음식 취향", exact: true });
+  if ((await toggle.getAttribute("aria-expanded")) === "true")
+    await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  // 제안 둘과 받아들인 기억 둘이 한 화면에 들어온다.
+  await expect(
+    page.getByRole("heading", { name: "나들이 취향", exact: true }),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(
+    page.getByRole("heading", { name: "음식 취향", exact: true }),
+  ).toBeVisible();
   await page.mouse.move(0, 0);
   await shot(page, "tour-05-memory");
   await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -398,11 +457,10 @@ test("문서와 영역", async ({ page }) => {
     expect(saved.ok()).toBeTruthy();
   }
   await page.goto("/memory");
-  const heading = page.getByRole("heading", { name: "문서", exact: true });
-  await expect(page.getByRole("heading", { name: "건강 메모" })).toBeVisible();
-  await heading.evaluate((element) =>
-    element.scrollIntoView({ block: "start" }),
-  );
+  await page.getByRole("tab", { name: "문서" }).click();
+  await expect(
+    page.getByRole("heading", { name: "건강 메모", exact: true }),
+  ).toBeVisible({ timeout: 20_000 });
   await page.mouse.move(0, 0);
   await shot(page, "tour-08-documents");
 });
@@ -422,7 +480,8 @@ test("에이전트 상세", async ({ page }) => {
         "- 외부 서비스에 무언가를 쓰기 전에는 내용을 먼저 보여 준다.",
       ].join("\n"),
     );
-  await page.getByRole("button", { name: "저장", exact: true }).click();
+  // 「먼저 살펴보기」 절에도 「저장」 단추가 있다. 성격 편집창 바로 아래의 첫 단추를 누른다.
+  await page.getByRole("button", { name: "저장", exact: true }).first().click();
   await page
     .getByRole("alertdialog", { name: "생활 비서의 성격을 저장할까요?" })
     .getByRole("button", { name: "저장" })
@@ -486,4 +545,70 @@ test("사용량과 비용", async ({ page }) => {
   await page.goto("/admin/usage");
   await expect(page.getByTestId("breakdown-table")).toContainText("생활 비서");
   await shot(page, "tour-07-usage");
+});
+
+test("휴대폰의 대화와 아래 탭 바", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await send(page, PHONE_QUESTION);
+  await expect(page.getByTestId("assistant-message").last()).toContainText(
+    "호수 공원이 더 편해요",
+    { timeout: 30_000 },
+  );
+  await expect(
+    page.getByRole("navigation", { name: "주요 화면" }),
+  ).toBeVisible();
+  await page.mouse.move(0, 0);
+  await shot(page, "tour-09-phone");
+});
+
+/** 가짜 Hermes 의 플러그인은 검사용 이름과 설명을 단다. 사진에는 데모 문구로 바꿔 보인다. */
+const DEMO_CONNECTORS: Record<string, { title: string; description: string }> =
+  {
+    "demo-notes": {
+      title: "메모",
+      description: "메모를 찾아 읽고, 승인한 메모만 새로 남겨요.",
+    },
+    "demo-agenda": {
+      title: "가족 일정",
+      description: "가족이 함께 쓰는 일정을 읽어요.",
+    },
+  };
+
+test("외부 서비스 연결", async ({ page }) => {
+  await page.route("**/api/connectors", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const connectors = (await response.json()) as { id: string }[];
+    await route.fulfill({
+      response,
+      json: connectors.map((connector) => ({
+        ...connector,
+        ...DEMO_CONNECTORS[connector.id],
+      })),
+    });
+  });
+  await page.goto("/connections");
+  await expect(
+    page.getByRole("heading", { name: "외부 서비스 연결" }),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("불러오는 중")).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  // 접힌 「자세히」 안의 글은 사진에 나오지 않는다. 보이는 글만 본다.
+  await expect(page.getByText("검사").filter({ visible: true })).toHaveCount(
+    0,
+  );
+  await shot(page, "tour-10-connections");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("사용 사례", async ({ page }) => {
+  await page.goto("/use-cases");
+  await expect(
+    page
+      .getByTestId("use-case-available")
+      .or(page.getByTestId("use-case-connectable"))
+      .first(),
+  ).toBeVisible({ timeout: 20_000 });
+  await page.mouse.move(0, 0);
+  await shot(page, "tour-11-use-cases");
 });

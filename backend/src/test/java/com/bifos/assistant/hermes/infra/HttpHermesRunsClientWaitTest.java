@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 실행 결과를 기다리는 한도가 기다림 종류를 따르는지 본다({@code docs/features/execution.md} 의 「실행 한도」).
+ * 실행 결과를 기다리는 한도가 기다림 종류를 따르는지 본다({@code docs/features/agent/execution/README.md} 의 「실행 한도」).
  *
  * <p>대역 서버는 실행 조회에 정한 횟수만큼 {@code running} 을 답한 뒤 {@code completed} 를 답한다. 조회 간격이 10ms 라 그 횟수가
  * 대화 한도(100ms)를 넘기고 긴 한도(5s) 안에 든다.

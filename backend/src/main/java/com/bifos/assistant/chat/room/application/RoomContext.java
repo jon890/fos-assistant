@@ -34,8 +34,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 /**
- * 대화방이 날짜를 넘으면 앞 맥락을 요약해 새 session 으로 잇는다(docs/features/agent-team/spec.md 의 REQ9). 규칙은
- * {@code docs/features/agent-team.md} 의 「대화방」 이 갖는다.
+ * 대화방이 날짜를 넘으면 앞 맥락을 요약해 새 session 으로 잇는다(docs/features/agent/agent-team/spec.md 의 REQ9). 규칙은
+ * {@code docs/features/agent/agent-team/README.md} 의 「대화방」 이 갖는다.
  *
  * <p>날짜 경계는 칸 없이 대화의 지금 루트 session 으로 돈 첫 실행의 시작 시각으로 판정한다. 요약이 성공하면 루트가 새 값이 되어
  * 다음 판정이 오늘이 되고, 실패하면 그대로라 다음 메시지에서 다시 요약한다. 압축 교체는 보낼 session 만 바꾸고 루트를 둔다.

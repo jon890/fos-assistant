@@ -362,7 +362,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
     }
 
 
-    /** 사람이 기다리지 않는 실행만 긴 한도를 쓴다. 어느 실행이 어느 쪽인지는 {@code docs/features/execution.md} 의 「실행 한도」 가 갖는다. */
+    /** 사람이 기다리지 않는 실행만 긴 한도를 쓴다. 어느 실행이 어느 쪽인지는 {@code docs/features/agent/execution/README.md} 의 「실행 한도」 가 갖는다. */
     private Duration timeoutFor(RunWait wait) {
         return wait == RunWait.BACKGROUND ? properties.backgroundRunTimeout() : properties.runTimeout();
     }

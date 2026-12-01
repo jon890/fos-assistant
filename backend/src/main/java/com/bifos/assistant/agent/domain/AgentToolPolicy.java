@@ -51,8 +51,10 @@ public final class AgentToolPolicy {
     public static final String PRODUCT_PAGE = "fos-product-page";
     private static final String WEB = "web";
 
-    private static final Set<String> OWNER_TOOLSETS = Set.of(WEB, "vision", "todo", "clarify", "skills", "tts", "delegation");
+    private static final Set<String> OWNER_TOOLSETS = Set.of(WEB, "vision", "todo", "clarify", "skills", "delegation");
+    // tts 는 출력 파일을 실행 공간 밖에서 Hermes 프로세스 권한으로 쓴다(docs/code-architecture.md 「경계 없음」 3).
     private static final Set<String> ADMIN_TOOLSETS = Set.of(
+        "tts",
         "terminal",
         "file",
         "code_execution",

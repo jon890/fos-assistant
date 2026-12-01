@@ -14,7 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 작업 과정에 보일 플러그인 도구의 이름을 카탈로그 캐시로 찾는다(docs/features/app-shell/design.md 「작업 과정의 이름」).
+ * 작업 과정에 보일 플러그인 도구의 이름을 카탈로그 캐시로 찾는다(docs/features/chat/app-shell/design.md 「작업 과정의 이름」).
  *
  * <p>등록 이름은 글자를 바꾸고 줄여 원래 이름을 되찾을 수 없다. 그래서 manifest 마다 선언한 도구의 등록 이름을 계산해 같은 값을
  * 찾는다. 선언에 없는 등록 이름도 서버 이름까지의 앞부분이 그 manifest 의 것이면 서비스 이름만 붙인다. 바인딩을 보지 않으므로

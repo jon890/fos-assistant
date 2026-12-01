@@ -19,7 +19,7 @@ const NOOP = () => {};
 
 /**
  * 옆 패널의 「내 브라우저」 탭이 에이전트가 쥔 탭을 보이는 화면이다. 처음 연 화면을 에이전트가 쥔 첫 탭으로 옮긴다. 동작은
- * `docs/features/user-browser.md` 의 「대화 위 화면」 이 갖는다.
+ * `docs/features/browser/user-browser/README.md` 의 「대화 위 화면」 이 갖는다.
  */
 export function AgentBrowser({
   nonce,
