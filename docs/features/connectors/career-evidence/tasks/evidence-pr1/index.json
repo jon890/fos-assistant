@@ -29,7 +29,7 @@
       "after": "운영이 옛 설정을 걷은 뒤"
     }
   ],
-  "status": "pending",
+  "status": "in_progress",
   "created_at": "2026-12-02",
   "spec": "docs/features/connectors/career-evidence/spec.md",
   "design": "docs/features/connectors/career-evidence/design.md",
@@ -44,7 +44,7 @@
     "REQ11"
   ],
   "total_phases": 3,
-  "current_phase": 1,
+  "current_phase": 2,
   "phases": [
     {
       "number": 1,

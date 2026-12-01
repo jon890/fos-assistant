@@ -41,7 +41,7 @@
 
 ### 3. `connectors/career/scripts/plugin-local/main.ts`, `executors.ts`
 
-실행기 `evidence` 를 더한다. 설명은 「근거 문서(PDF, DOCX, MD, TXT)를 읽을 Markdown 사본으로 바꾼다 (extract --input <파일> --out <파일>)」. `workspace` 설명에서 「프로젝트 근거 위치」 를 「근거 폴더」 로 바꾼다. `package` 설명에서 `check-sources` 를 지운다.
+실행기 `evidence` 를 더한다. PDF 라이브러리가 커서 `evidence` 분기에서만 `await import` 로 불러온다. 설명은 「근거 문서(PDF, DOCX, MD, TXT)를 읽을 Markdown 사본으로 바꾼다 (extract --input <파일> --out <파일>)」. `workspace` 설명에서 「프로젝트 근거 위치」 를 「근거 폴더」 로 바꾼다. `package` 설명에서 `check-sources` 를 지운다.
 
 ### 4. `package check-sources` 제거
 
@@ -57,6 +57,7 @@
 
 ### 7. 테스트
 
+- `connectors/career/scripts/evidence/test-documents.ts`(신규)가 테스트용 PDF, DOCX 를 만들고, 그 함수로 만든 `fixtures/sample-career.pdf`, `sample-career.docx` 를 번들 테스트가 경로로 읽는다.
 - `connectors/career/scripts/evidence/extract.test.ts`(신규): 테스트 안에서 만든 한 쪽 PDF(Helvetica 글 두 줄)와 `fflate.zipSync` 로 만든 DOCX(제목 스타일 문단, 일반 문단, 2×2 표)를 변환해 글과 Markdown 제목·표가 나오는지, MD 복사, `.docx` 이름의 일반 ZIP 거절(`EVIDENCE_UNSUPPORTED`), 글 없는 PDF 거절(`EVIDENCE_NO_TEXT`), 모르는 확장자 거절, 인자 빠짐 2 를 본다.
 - `workspace.test.ts`: `CAREER_EVIDENCE_DIR` 를 줘도 `evidenceDir` 가 `<root>/evidence` 인지로 바꾼다.
 - `application-package/cli.test.ts`: `check-sources` 테스트를 지우고 사용법에 `check-sources` 가 없는지 본다.
@@ -82,6 +83,9 @@ cd connectors/career/plugin && bun run build && bun test scripts/local-bundle.te
 | `connectors/career/scripts/plugin-local/executors.ts` | 수정 |
 | `connectors/career/scripts/evidence/extract.ts` | 신규 |
 | `connectors/career/scripts/evidence/extract.test.ts` | 신규 |
+| `connectors/career/scripts/evidence/test-documents.ts` | 신규 |
+| `connectors/career/scripts/evidence/fixtures/sample-career.pdf` | 신규 |
+| `connectors/career/scripts/evidence/fixtures/sample-career.docx` | 신규 |
 | `connectors/career/scripts/application-package/cli.ts` | 수정 |
 | `connectors/career/scripts/application-package/cli.test.ts` | 수정 |
 | `connectors/career/scripts/application-package/check_evidence_sources.ts` | 삭제 |
