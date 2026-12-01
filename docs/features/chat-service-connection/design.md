@@ -115,6 +115,7 @@
 3. 플러그인 연결이 `READY` 면 알림 줄 「○○ 은 이미 연결돼 있어요」 를 남기고 `already_connected` 로 끝낸다(스펙 DECISION14). 확인을 기다리거나 「다시 연결 필요」 면 카드를 띄운다(스펙 DECISION34)
 4. 플러그인 연결 카드는 Control Plane 동작 줄(`connector_id` 가 `fos-assistant`, 동작 `service_connect`)에 넘기기 `need: connection` 을 적는다. 대상 플러그인 번호는 그 줄의 `args_json` 에 둔다. 로그인 설계 PR5 의 연결 칸 카드 API 와 저장 경로, 「맡긴 일」 에서 빼는 판정은 플러그인 줄이면 `connector_id` 를, `service_connect` 줄이면 이 인자를 읽도록 바뀐다. 카드에 보일 칸과 단추, 저장 검사는 그대로다
 5. PR6 전에는 사이트 연결이 여기서 지금 막는 사이트 판정(`BrowserSiteBlocks.forUser`)을 본다. 로그인 설계의 「계정 로그인 화면」 묶음은 빼고, 나머지 막는 사이트면 알림 줄 「이 사이트는 비서가 쓰지 않아요」 를 남기고 `blocked_site` 로 끝낸다(스펙 「범위」). PR6 이 이 단계를 지운다
+   PR6 뒤에는 이 자리에서 주의 판정을 일반 브라우저 열기와 함께 쓴다. 열기 전에 포트 `BrowserCautionRequests.blocking` 을 불러, 그 등록 도메인에 `PENDING` 이나 그 트리의 `REJECTED` 인 주의 줄이 있으면 탭을 열지 않고 `caution_pending`, `caution_rejected` 로 끝낸다. 주의 카드가 승인돼 열어 둔 그 등록 도메인의 탭이 그 실행에 있으면 새로 열지 않고 그 탭을 쓴다. 비서가 연결할 사이트를 민감하다고 보면 `service_connect` 앞에 `browser_caution_request` 를 부르는 것은 지침이 정한다(스펙 REQ1)
 6. 사이트 연결은 PR1 의 판정으로 브라우저를 켜고, 그 실행의 탭으로 주소를 연다(`BrowserTabControl.open`). 새 탭은 그 실행의 마지막 탭(PR5)이 되어 브라우저 카드가 그 화면을 보인다
 7. 연 탭을 로그인 설계의 판정 식(`login-form.js`)으로 본다. `CREDENTIALS` 나 `USERNAME` 이면 같은 동작 줄에 `need: login` 과 그 탭을 적어 로그인 카드를 낸다. 아니면 `not_login_page` 와 탭 번호를 돌려준다. 모델은 그 탭을 읽고, 로그인 링크가 있으면 눌러 옮긴 뒤 `browser_login_request`(PR6, 그 전에는 다시 `service_connect`)를 부르거나 「이미 로그인돼 있는 것 같아요」 라고 답한다(스펙 DECISION14)
 
@@ -432,7 +433,7 @@ PR 차례는 스펙 「범위」 그대로다. PR1, PR4 는 다른 PR 을 기다
 
 | ID | 경계와 환경 | 무엇을 보는가 |
 | --- | --- | --- |
-| REQ1 | `ServiceConnectsTest`(새로 만든다), `McpServiceConnectToolTest`, `web/test/browser/service-connect.spec.ts`(넓은 화면과 360px) | 플러그인 번호, 맡는 사이트의 주소, 맡지 않는 사이트, 계정 제공자 주소가 각각 연결 칸 카드, 연결 칸 카드, 로그인 카드, 로그인 카드가 된다. 카드 이름은 카탈로그와 이름표에서 온다. 같은 대상의 거듭 부탁은 줄 하나이고 웹이 그 카드로 옮긴다. 끊은 뒤 다른 실행에서 다시 부탁하면 새 줄이 생긴다. `then` 을 바꾸면 해시도 바뀐다. PR6 전 막는 사이트는 알림 줄로 끝난다. 답에 `/connections` 링크가 없다 |
+| REQ1 | `ServiceConnectsTest`(새로 만든다), `McpServiceConnectToolTest`, `web/test/browser/service-connect.spec.ts`(넓은 화면과 360px) | 같은 사이트의 주의 카드가 기다리거나 거절된 동안 연결은 탭을 열지 않고, 승인된 뒤의 연결은 그 탭으로 로그인 카드를 낸다. 플러그인 번호, 맡는 사이트의 주소, 맡지 않는 사이트, 계정 제공자 주소가 각각 연결 칸 카드, 연결 칸 카드, 로그인 카드, 로그인 카드가 된다. 카드 이름은 카탈로그와 이름표에서 온다. 같은 대상의 거듭 부탁은 줄 하나이고 웹이 그 카드로 옮긴다. 끊은 뒤 다른 실행에서 다시 부탁하면 새 줄이 생긴다. `then` 을 바꾸면 해시도 바뀐다. PR6 전 막는 사이트는 알림 줄로 끝난다. 답에 `/connections` 링크가 없다 |
 | REQ2 | `ConnectorHandoffsTest`, `ServiceConnectsTest`, 가짜 Hermes 통합 테스트 | `then` 거짓은 알림 줄만, 참은 정해 둔 글로 잇는다. `READY` 는 카드 없이 「이미 연결돼 있어요」. 칸 없는 플러그인의 확인이 로그인으로 실패하면 로그인 카드가 이어 뜨고, 로그인 뒤 확인을 다시 불러 「연결됐어요」 가 남는다(스펙 DECISION76) |
 | REQ3 | `ConnectorCatalogDecoderTest`, 대시보드 plugin 테스트, `McpBrowserTabToolsTest` | 선언의 검사와 버리기, 맡는 사이트와 그 아래 호스트의 거절 세 가지(쓰지 않게 함, 연결됨, 연결 안 됨), 연결 안 됨에서 Control Plane 이 `then` 참인 카드를 직접 적음, 승인 없는 누르기의 `href` 판정, 탭 목록의 `plugin` 칸 |
 | REQ4 | `SavedLoginControllerTest`, `web/test/browser/connections.spec.ts` | 한 목록, 세 필터가 나누는 줄(저장한 로그인과 「다시 연결 필요」 는 「연결함」, 지운 기록은 「전체」 만)과 주소의 필터 값, 「끊기」 의 409 와 지우는 쿠키의 범위(등록 도메인, 아래 호스트, 서비스 도메인, 다른 사이트는 남음), 꺼진 브라우저의 지울 표시가 켠 직후 중계보다 먼저 처리된다 |
