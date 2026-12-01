@@ -47,8 +47,8 @@ test("gateway 입력은 Hermes 가 읽는 경로가 바뀔 때만 달라지고, 
   assert.equal(value.split(";").length, 2);
   assert.match(value, /^hermes\/plugins=[0-9a-f]{40};backend\/src\/main\/java\/com\/bifos\/assistant\/mcp=[0-9a-f]{40}$/);
 
-  // 문서와 그 밖의 backend 코드는 gateway 입력이 아니다.
-  const docs = commit("docs/a.md", "a\n");
+  // 목록 밖의 파일과 그 밖의 backend 코드는 gateway 입력이 아니다.
+  const docs = commit("notes/a.txt", "a\n");
   const other = commit("backend/src/main/java/com/bifos/assistant/chat/B.java", "b\n");
   assert.equal(gatewayInputs(dir, docs), value);
   assert.equal(gatewayInputs(dir, other), value);
