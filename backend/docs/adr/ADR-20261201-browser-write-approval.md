@@ -6,7 +6,6 @@
 - **areas**: `security`, `browser`
 - **현재 규칙의 원본**: [원티드·LinkedIn 프로필 반영 스펙](../../../docs/features/profile-browser-sync/spec.md) 의 REQ27 과 DECISION60 부터 DECISION64, [설계](../../../docs/features/profile-browser-sync/design.md) 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」. 구현한 뒤에는 [에이전트의 내 브라우저 조작](../../../docs/features/agent-browser.md) 의 「도구」 와 `backend/src/main/resources/browser/page-read.js`
 - [ADR-20261128 / agent-browser](../../../docs/adr/ADR-20261128-agent-browser.md) 의 「탭이나 화면을 바꾸는 동작은 늘 Control Plane 승인 카드로 한다」 와 [ADR-080](../../../docs/adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 「브라우저 예외」 를 일부 대체한다. 두 ADR 의 나머지(내장 도구, 요청자의 브라우저, 두 스위치, 사이트 이름만 남기는 기록)는 그대로다.
-- 아직 구현하지 않았다. 원티드·LinkedIn 프로필 반영의 두 번째 PR 이 구현한다. 그 전에는 지금처럼 탭 열기, 닫기, 모든 누르기가 카드를 받는다.
 - **결정**:
   - 범용 「내 브라우저」 도구가 승인 카드를 받는 것은 사이트에 저장되는 값을 바꾸는 쓰기 단계뿐이다. 글자 넣기, 고르기 칸 고르기, 체크 칸과 스위치를 바꾸는 누르기, 저장·제출 같은 단추 누르기가 쓰기다. 읽기, 접힌 글 펼치기, 다른 문서로 옮기는 링크 누르기, 탭 열기와 탭 닫기는 카드 없이 한다.
   - 쓰기가 아닌 누르기는 읽기 식이 요소의 성질로만 정한다. 다른 문서로 가는 `http`, `https` 링크와 `aria-expanded` 단추, `<summary>` 만 쓰기가 아니다. 켜고 끄는 요소, 선택지, 탭 모양 요소, 사람 몫 요소, 양식 제출 단추는 늘 쓰기다. 정할 수 없는 누르기는 쓰기로 본다. 판정에 사이트 이름이나 사이트 목록을 쓰지 않는다.
