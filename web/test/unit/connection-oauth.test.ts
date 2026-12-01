@@ -7,6 +7,7 @@ import {
   providerName,
   recallOAuthStart,
   rememberOAuthStart,
+  safeConnectionExtras,
   safeAuth,
   safeCompletion,
   safeRevoke,
@@ -92,17 +93,37 @@ test("시작 기억은 같은 플러그인의 15분 안 값만 되살리고 틀�
   const globals = globalThis as { window?: unknown };
   globals.window = { sessionStorage: storage };
   try {
-    rememberOAuthStart("career", { repo: "me/site" }, "browserswitch");
-    assert.deepEqual(recallOAuthStart("career"), { values: { repo: "me/site" }, agent: "browserswitch" });
+    rememberOAuthStart("career", { repo: "me/site" });
+    assert.deepEqual(recallOAuthStart("career"), { values: { repo: "me/site" } });
     assert.equal(recallOAuthStart("gmail"), null);
     store.set(
       "connector-oauth-start",
-      JSON.stringify({ id: "career", values: { "BAD KEY": "x", repo: 1 }, agent: "../x", at: Date.now() }),
+      JSON.stringify({ id: "career", values: { "BAD KEY": "x", repo: 1 }, at: Date.now() }),
     );
-    assert.deepEqual(recallOAuthStart("career"), { values: {}, agent: null });
-    store.set("connector-oauth-start", JSON.stringify({ id: "career", values: {}, agent: null, at: Date.now() - 16 * 60 * 1000 }));
+    assert.deepEqual(recallOAuthStart("career"), { values: {} });
+    store.set("connector-oauth-start", JSON.stringify({ id: "career", values: {}, at: Date.now() - 16 * 60 * 1000 }));
     assert.equal(recallOAuthStart("career"), null);
   } finally {
     delete globals.window;
   }
+});
+
+test("연결 응답의 저절로 붙이기 결과는 정한 모양만 옮기고, 틀리면 비운다", () => {
+  assert.deepEqual(
+    safeConnectionExtras({
+      autoSpecialist: { status: "ATTACHED", agentCode: "a-made", agentName: "Gmail 담당", reason: null, extra: "x" },
+    }).autoSpecialist,
+    { status: "ATTACHED", agentCode: "a-made", agentName: "Gmail 담당", reason: null },
+  );
+  assert.deepEqual(
+    safeConnectionExtras({ autoSpecialist: { status: "FAILED", reason: "AGENT_LIMIT_REACHED" } }).autoSpecialist,
+    { status: "FAILED", agentCode: null, agentName: null, reason: "AGENT_LIMIT_REACHED" },
+  );
+  assert.equal(safeConnectionExtras({ autoSpecialist: { status: "ATTACHED", agentCode: "../x" } }).autoSpecialist, null);
+  assert.equal(safeConnectionExtras({ autoSpecialist: { status: "DONE" } }).autoSpecialist, null);
+  assert.equal(safeConnectionExtras({}).autoSpecialist, null);
+  assert.equal(
+    safeConnectionExtras({ autoSpecialist: { status: "FAILED", reason: "<script>" } }).autoSpecialist?.reason,
+    null,
+  );
 });

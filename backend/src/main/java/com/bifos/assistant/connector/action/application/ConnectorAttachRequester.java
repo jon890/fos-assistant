@@ -3,10 +3,10 @@ package com.bifos.assistant.connector.action.application;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.domain.SpecialistIntroductions;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
@@ -128,8 +128,7 @@ class ConnectorAttachRequester implements ConnectorAttachRequests {
 
     /** 새 전문 에이전트의 이름이다. 연결 뒤 「전문 에이전트 만들기」 의 기본값(web 의 {@code specialistDraft})과 같다. */
     static String specialistName(String connectorTitle) {
-        String name = connectorTitle + " 담당";
-        return name.length() <= AgentIntroduction.MAX_NAME_CHARS ? name : name.substring(0, AgentIntroduction.MAX_NAME_CHARS);
+        return SpecialistIntroductions.name(connectorTitle);
     }
 
 

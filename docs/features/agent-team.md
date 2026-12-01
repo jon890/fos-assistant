@@ -2,7 +2,7 @@
 
 사용자가 에이전트를 이름표와 소개로 구분해 보고, 기본 비서와 전문 에이전트가 나눠 일하는 기능이다. 합의한 변경과 단계는 [스펙](agent-team/spec.md)과 [설계](agent-team/design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroduction.java`, `backend/src/main/java/com/bifos/assistant/agent/domain/type/AgentColor.java`, `backend/src/main/java/com/bifos/assistant/agent/application/AgentCapabilitiesReader.java`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorNameLookup.java`, `web/src/components/agent/agent-badge.tsx`, `web/src/components/agent/agent-introduction-section.tsx`, `web/src/lib/agent-badge.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationLines.java`, `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationLineNotifier.java`, `web/src/components/chat/delegation-lines.tsx`, `web/src/lib/delegation.ts`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/SpecialistAgentCreator.java`, `web/src/lib/specialist-agent.ts`, `web/src/components/agent/specialist-agent-form.tsx`, `web/src/components/agent/specialist-agent-offer.tsx`, `web/src/components/agent/specialist-agent-dialog.tsx`, `web/src/components/agent/connector-onboarding.tsx`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionLines.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionInputs.java`, `web/src/lib/mention.ts`, `backend/src/main/java/com/bifos/assistant/agent/application/PrimaryAgents.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomConversations.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomContext.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/RoomController.java`, `web/src/app/(home)/page.tsx`, `web/src/lib/room.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java`
+covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroduction.java`, `backend/src/main/java/com/bifos/assistant/agent/domain/type/AgentColor.java`, `backend/src/main/java/com/bifos/assistant/agent/application/AgentCapabilitiesReader.java`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorNameLookup.java`, `web/src/components/agent/agent-badge.tsx`, `web/src/components/agent/agent-introduction-section.tsx`, `web/src/lib/agent-badge.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationLines.java`, `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationLineNotifier.java`, `web/src/components/chat/delegation-lines.tsx`, `web/src/lib/delegation.ts`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/SpecialistAgentCreator.java`, `web/src/lib/specialist-agent.ts`, `web/src/components/agent/specialist-agent-form.tsx`, `web/src/components/agent/specialist-agent-offer.tsx`, `web/src/components/agent/specialist-agent-dialog.tsx`, `web/src/components/connector/connector-connected-notice.tsx`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionLines.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionInputs.java`, `web/src/lib/mention.ts`, `backend/src/main/java/com/bifos/assistant/agent/application/PrimaryAgents.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomConversations.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomContext.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/RoomController.java`, `web/src/app/(home)/page.tsx`, `web/src/lib/room.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java`
 
 ## 요구
 
@@ -51,7 +51,6 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 | 에이전트 상세 | 맨 위에 같은 안내와 지난 대화는 볼 수 있다는 글, 지울 수 있으면 「공개와 삭제」 에서 지우라는 글 |
 | 관리자 목록과 상세 | 「사용 중」 옆에 같은 글의 표시. 어느 플러그인인지는 보이지 않는다 |
 | `agent_list`, 지시문의 「맡길 수 있는 에이전트」 | 뺀다 |
-| 연결 뒤 에이전트 고르기 | 뺀다. 그 에이전트 상세에서 붙이러 왔을 때(`?agent=`)만 남긴다 |
 
 남은 바인딩의 플러그인 이름은 할 수 있는 일에 들지 않는다. 이름이 카탈로그에서 오기 때문이다. 상세의 「이 에이전트가 쓰는 연결」 은 그 연결을 쓸 수 없는 줄로 남겨 주인이 떼거나 해제하게 한다([플러그인 연결](connector.md) 의 「플러그인 연결 API」).
 
@@ -144,7 +143,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 
 | 자리 | 무엇을 하나 |
 | --- | --- |
-| 연결을 마친 화면 | 그 연결이 아직 어느 에이전트에도 붙지 않았으면 제안이 먼저 뜬다([플러그인 연결](connector.md) 의 「연결 뒤 전문 에이전트 제안」). 붙은 곳이 없으니 그 서비스가 붙은 전문 에이전트도 없다 |
+| 연결을 마친 뒤 | 그 연결이 어느 에이전트에도 붙지 않았으면 같은 기본값으로 저절로 만들어 붙인다(`createIfUnbound`). 만들지 못했거나 전문 에이전트가 없는 준비된 연결에는 연결 화면이 「다시 만들기」 나 만들기 제안을 보인다([플러그인 연결](connector.md) 의 「연결 뒤 전문 에이전트에 붙이기」) |
 | 에이전트 목록 | 「전문 에이전트 만들기」 가 준비된 내 연결을 고르게 하고 같은 만들기 화면을 연다. 만들면 그 에이전트 상세로 간다 |
 | 만들기 화면 | 이름 「{플러그인} 담당」, 소개 「{플러그인} 일을 맡아요」, 아이콘 🤖 를 미리 채운다. 그 연결이 붙은 다른 에이전트가 있으면 「「{이름}」에서는 떼고 맡기기만」 칸을 켜 둔다. 기본 비서는 이름이 「비서」 라 「「비서」에서는…」 으로 보인다. `single_binding` 플러그인은 칸을 켠 채 잠근다 |
 

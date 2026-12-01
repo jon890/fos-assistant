@@ -7,9 +7,11 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
+import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.SpecialistAgent;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.SpecialistIntroductions;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
@@ -20,6 +22,9 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,6 +38,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>자기 트랜잭션을 두지 않는다. 부르는 단계가 저마다 잠그고 커밋하고, profile 만들기와 설치는 트랜잭션 밖의 외부 호출이다.
  * 하나로 묶으면 외부 호출 동안 잠금을 쥔다.
+ *
+ * <p>연결을 마친 뒤 붙은 곳이 없으면 저절로 만드는 {@link #createIfUnbound} 도 여기 있다(docs/features/connector.md 의
+ * 「연결 뒤 전문 에이전트에 붙이기」).
  */
 @Slf4j
 @Service
@@ -46,6 +54,46 @@ public class SpecialistAgentCreator {
     private final ConnectorBindingRepository bindings;
     private final HermesConnectorClient connector;
     private final TransactionTemplate transactions;
+    /** 사용자와 플러그인마다 저절로 만들기를 한 줄로 세운다. Control Plane 한 대 전제다. */
+    private final ConcurrentMap<String, ReentrantLock> autoLocks = new ConcurrentHashMap<>();
+
+
+    /**
+     * 연결이 준비됐고 어느 에이전트에도 붙지 않았으면 「<서비스> 담당」 을 만들어 붙인다. 값 등록, 「연결 다시 확인」, 단추 연결의 돌아오기가
+     * 커밋한 뒤 컨트롤러가 부른다. 서비스 안에서 부르지 않는 것은 그 서비스를 직접 쓰는 다른 흐름이 에이전트를 만들지 않게 하려는 것이다.
+     *
+     * <p>같은 연결로 두 길이 거의 같이 불려도 둘이 생기지 않게 JVM 잠금 안에서 바인딩을 다시 읽고 만든다. 외부 호출 동안 DB 잠금을 쥐지
+     * 않는다. 승인 카드의 만들기와 화면의 「다시 만들기」 는 이 잠금 밖이라 드물게 둘이 생길 수 있고, 그때는 사용자가 하나를 지운다.
+     * 기본 비서에만 붙은 배포 전 연결도 건너뛴다. 실패해도 연결은 그대로이고 예외를 던지지 않는다.
+     */
+    public AutoSpecialistResult createIfUnbound(CurrentUser user, String connectorId) {
+        ReentrantLock lock = autoLocks.computeIfAbsent(user.id() + ":" + connectorId, key -> new ReentrantLock());
+        lock.lock();
+        try {
+            Boolean unbound = transactions.execute(status -> connections.findByUserIdAndConnectorId(user.id(), connectorId)
+                .filter(found -> found.status() == ConnectionStatus.READY && found.vaultStored())
+                .map(found -> bindings.findByConnectionId(found.id()).isEmpty())
+                .orElse(null));
+            if (unbound == null) {
+                return AutoSpecialistResult.skipped(AutoSpecialistResult.NOT_READY);
+            }
+            if (!unbound) {
+                return AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND);
+            }
+            ConnectorManifest manifest = ConnectorManifests.find(connector, connectorId).orElseThrow(ConnectorErrors::notFound);
+            String name = SpecialistIntroductions.name(manifest.title());
+            SpecialistAgent made = create(user, connectorId, SpecialistIntroductions.introduction(name, manifest.title()), false);
+            return AutoSpecialistResult.attached(made.agentCode(), made.agentName());
+        } catch (ApiException failure) {
+            log.warn("연결 뒤 전문 에이전트를 만들지 못했다 connector={} code={}", connectorId, failure.code());
+            return AutoSpecialistResult.failed(failure.code().name());
+        } catch (RuntimeException failure) {
+            log.warn("연결 뒤 전문 에이전트를 만들지 못했다 connector={} error={}", connectorId, failure.getClass().getSimpleName());
+            return AutoSpecialistResult.failed(ErrorCode.CONNECTOR_OPERATION_FAILED.name());
+        } finally {
+            lock.unlock();
+        }
+    }
 
 
     /**
