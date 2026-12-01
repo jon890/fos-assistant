@@ -22,14 +22,40 @@ function labelsFor(...paths: string[]): string[] {
   return out.split("\n").filter(Boolean);
 }
 
-test("hermes plugin 파일을 바꾸면 Hermes 연동과 보안 라벨이 붙는다", () => {
-  const labels = labelsFor("hermes/plugins/fos-ctx/__init__.py");
-  assert.ok(labels.includes("위험:Hermes연동"), `라벨: ${labels.join(",")}`);
-  assert.ok(labels.includes("위험:보안"), `라벨: ${labels.join(",")}`);
+test("hermes plugin 파일은 보안 라벨이 보고, 계약 테스트를 바꿀 때 Hermes 연동 라벨이 붙는다", () => {
+  assert.deepEqual(labelsFor("hermes/plugins/fos-ctx/__init__.py"), ["위험:보안"]);
+  assert.deepEqual(labelsFor("hermes/tests/test_hermes_runs_stream_contract.py"), ["위험:Hermes연동"]);
 });
 
-test("hermes 의 plugin 밖 파일은 Hermes 연동 라벨만 붙는다", () => {
-  assert.deepEqual(labelsFor("hermes/README.md"), ["위험:Hermes연동"]);
+test("Hermes 계약에 닿는 hermes 파일은 Hermes 연동 라벨만 붙는다", () => {
+  for (const path of [
+    "hermes/docs/hermes-contract.md",
+    "hermes/profile-template/config.yaml.template",
+    "hermes/runtime/bodyless_install.py",
+    "hermes/tests/hermes_contract.py",
+    "hermes/tests/test_tool_guard_contract.py",
+    "scripts/checks/check-hermes-contract.ts",
+    "backend/src/main/java/com/bifos/assistant/hermes/infra/X.java",
+    "backend/src/test/java/com/bifos/assistant/testsupport/HermesWire.java",
+  ]) {
+    assert.deepEqual(labelsFor(path), ["위험:Hermes연동"], path);
+  }
+});
+
+test("계약에 닿지 않는 hermes 문서와 플러그인(connector) 파일은 Hermes 연동 라벨이 붙지 않는다", () => {
+  for (const path of [
+    "hermes/README.md",
+    "hermes/AGENTS.md",
+    "hermes/docs/code-architecture.md",
+    "hermes/tests/test_connector_call.py",
+    "hermes/connectors/gmail/src/server.ts",
+    "hermes/connectors/naver-blog/README.md",
+    "hermes/skill-packages/x/SKILL.md",
+    "connectors/gmail/src/server.ts",
+    "connectors/career/plugin/src/github.ts",
+  ]) {
+    assert.deepEqual(labelsFor(path), [], path);
+  }
 });
 
 test("가짜 Hermes의 진입 파일과 분리 모듈은 Hermes 연동 라벨이 붙는다", () => {
@@ -39,14 +65,11 @@ test("가짜 Hermes의 진입 파일과 분리 모듈은 Hermes 연동 라벨이
   assert.deepEqual(labelsFor("test/e2e/fake-hermes-other.ts"), []);
 });
 
-test("Hermes 문서에서 옮겨 온 절을 가진 기능 문서는 Hermes 연동 라벨이 붙는다", () => {
-  assert.deepEqual(labelsFor("docs/features/platform/mcp/README.md"), ["위험:Hermes연동"]);
-});
-
-test("기능 폴더 아래 계획서는 최상위 tasks/ 처럼 라벨이 붙지 않는다", () => {
+test("기능 문서와 그 스펙, 설계, 계획서는 라벨이 붙지 않는다(기능 루프가 독립 verify 를 받는다)", () => {
   assert.deepEqual(labelsFor("tasks/plan1/phase-01.md"), []);
+  assert.deepEqual(labelsFor("docs/features/platform/mcp/README.md"), []);
+  assert.deepEqual(labelsFor("docs/features/platform/mcp/spec.md", "docs/features/platform/mcp/design.md"), []);
   assert.deepEqual(labelsFor("docs/features/platform/mcp/tasks/cancel-api/phase-01.md", "docs/features/platform/mcp/tasks/cancel-api/index.json"), []);
-  assert.deepEqual(labelsFor("docs/features/platform/mcp/spec.md"), ["위험:Hermes연동"]);
 });
 
 test("Hermes 절이 없는 backend 문서는 Hermes 연동 라벨이 붙지 않는다", () => {
@@ -80,7 +103,7 @@ test("금융이 아닌 커넥터에는 금융 위험 라벨이 붙지 않는다"
 });
 
 test("경로를 인자로 넘기면 표준 입력 대신 인자로 판정한다", () => {
-  const out = execFileSync(process.execPath, [SCRIPT, "web/src/app/page.tsx", "hermes/README.md"], {
+  const out = execFileSync(process.execPath, [SCRIPT, "web/src/app/page.tsx", "hermes/docs/hermes-contract.md"], {
     input: "backend/Dockerfile\n",
     encoding: "utf8",
   });

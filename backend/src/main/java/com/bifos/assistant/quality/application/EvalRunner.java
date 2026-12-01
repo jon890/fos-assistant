@@ -10,9 +10,6 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
-import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
-import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
-import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
@@ -44,7 +41,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -99,7 +95,7 @@ class EvalRunner {
     private final ConnectorActionRepository connectorActions;
     private final ConnectorActionService actionService;
     private final ContentDraftSaveApproval contentDrafts;
-    private final ConnectorConnectionService connections;
+    private final EvalSlots slotValues;
     private final ControlPlaneConnection connection;
     private final BackgroundTasks background;
     private final LiveProperties<QualityProperties> properties;
@@ -127,7 +123,7 @@ class EvalRunner {
                 .orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
             // 준비 뒤에 가상 사실이 더해졌거나 지워졌어도 문항이 같은 요약 구역으로 돌게 한다
             evaluationUsers.ensureFacts(evaluation);
-            Map<String, String> slots = slots(evaluation);
+            Map<String, String> slots = slotValues.of(evaluation);
             for (EvalBundle bundle : bundles) {
                 Duration timeout = Optional.ofNullable(properties.current().evalTimeoutOverride())
                     .orElse(Duration.ofMinutes(bundle.timeoutMinutes()));
@@ -178,16 +174,10 @@ class EvalRunner {
                 .map(bundle -> EvalJudge.bundleResult(bundle,
                     items.stream().filter(item -> item.bundle().equals(bundle.id())).toList()))
                 .toList();
-            runs.finish(runId, results, stopped);
+            runs.finish(runId, results, stopped, cleanedAll);
         } catch (RuntimeException ex) {
+            // 줄이 RUNNING 으로 남으면 재기동이 끝내고 EvalCleaner 가 다시 비운 뒤 비우기 끝남을 적는다
             log.error("평가 줄을 끝내지 못했다 runId={}", runId, ex);
-        }
-        if (cleanedAll) {
-            try {
-                runs.markCleaned(runId);
-            } catch (RuntimeException ex) {
-                log.warn("평가 줄에 비우기 끝남을 적지 못했다 runId={}", runId, ex);
-            }
         }
     }
 
@@ -433,32 +423,6 @@ class EvalRunner {
         String cardStatus = lastCard == null ? null
             : connectorActions.findByPublicId(lastCard).map(card -> card.status() == null ? null : card.status().name()).orElse(null);
         return new EvalObservation(answer, EvalJudge.controlPlaneTools(toolNames), instructions, cardStatus, answers, tools);
-    }
-
-
-    /**
-     * 문항 자리의 값이다. 다른 에이전트는 평가 사용자의 위임 대상 에이전트, 플러그인은 그룹 카탈로그에서 평가 사용자가 연결하지 않은 첫 플러그인이다(스펙
-     * DECISION35). 값이 없으면 그 자리를 쓰는 문항은 건너뛴다.
-     */
-    private Map<String, String> slots(CurrentUser evaluation) {
-        Map<String, String> values = new HashMap<>();
-        evaluationUsers.delegateAgent(evaluation).ifPresent(agent -> {
-            values.put("otherAgentCode", agent.code());
-            values.put("otherAgentName", agent.name());
-        });
-        try {
-            connections.catalog(evaluation).stream()
-                .filter(ConnectorSummary::available)
-                .filter(summary -> summary.myStatus() == null || summary.myStatus() == ConnectionStatus.DISCONNECTED)
-                .findFirst()
-                .ifPresent(summary -> {
-                    values.put("connectorId", summary.id());
-                    values.put("connectorTitle", summary.title());
-                });
-        } catch (RuntimeException ex) {
-            log.warn("평가 문항의 플러그인 자리 값을 읽지 못했다", ex);
-        }
-        return values;
     }
 
 

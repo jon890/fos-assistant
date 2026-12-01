@@ -114,10 +114,16 @@ public sealed interface TurnIntent {
      *
      * @param notice 사용자 메시지 앞에 대화에 남기는 알림 줄의 글
      * @param tier 작업이 고른 모델 단계. 이 turn 에만 쓰고 대화의 선택은 바꾸지 않는다. 고르지 않았으면 null 이다
+     * @param inputSuffix Hermes 입력 끝에만 붙이는 글. 질문으로 저장하지 않는다. 연결이 만든 작업의 실행 시각 두 줄이다. 없으면 null
      */
-    record Scheduled(String notice, ModelTier tier) implements TurnIntent {
+    record Scheduled(String notice, ModelTier tier, String inputSuffix) implements TurnIntent {
+        public Scheduled(String notice, ModelTier tier) {
+            this(notice, tier, null);
+        }
+
+
         public Scheduled(String notice) {
-            this(notice, null);
+            this(notice, null, null);
         }
     }
 

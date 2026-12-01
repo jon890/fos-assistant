@@ -36,7 +36,7 @@ final class ConnectorOrderSnapshot {
 
     /** 기존 일반 주문 검증을 이동하며 정규화 의미 보존도 함께 적용한다. */
     static void validate(JsonNode input, JsonNode args, JsonNode summary, JsonNode scope, String operation) {
-        keys(summary, SUMMARY);
+        ConnectorPreparedDisplay.summaryKeys(summary, SUMMARY);
         display(summary, false);
         require(summary.get("account").isString() && summary.get("account").stringValue().matches("[0-9]{4}"));
         equal(summary.get("operation"), JSON.valueToTree(operation));

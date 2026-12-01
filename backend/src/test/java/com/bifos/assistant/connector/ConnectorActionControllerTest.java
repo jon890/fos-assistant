@@ -95,7 +95,7 @@ class ConnectorActionControllerTest {
         mvc.perform(get("/api/v1/chat/conversations/{id}/connector-actions", CONVERSATION))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(1))
-            .andExpect(jsonPath("$[0].length()").value(21))
+            .andExpect(jsonPath("$[0].display").isEmpty())
             .andExpect(jsonPath("$[0].acknowledgedAt").isEmpty())
             .andExpect(jsonPath("$[0].requestedBy").isEmpty())
             .andExpect(jsonPath("$[0].checkout").isEmpty())
