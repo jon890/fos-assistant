@@ -23,6 +23,7 @@ REPO = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "hermes/tests"))
 import test_connector_conditional_sdk as sdk  # noqa: E402
 
+DOMESTIC_STOCK = dict(sdk.STOCK, market="KOSPI", currency="KRW")
 FINANCIAL_PREFIX = "/api/v1/conditional-orders"
 # 공식 거절 표에 있는 code 와 없는 code 다. 없는 code 는 같은 status 라도 UNKNOWN 이다.
 ERRORS = {"429": (429, "too-many-requests"), "500": (500, "internal"), "400": (400, "invalid-request"),
@@ -77,9 +78,10 @@ class Fixture(sdk.ConditionalSdkCase):
             if self.mode == "slow-prepare":
                 # Spring prepareClient 의 읽기 제한 2초를 넘긴다. 늦게 끝난 준비 결과는 받을 쪽이 없다.
                 time.sleep(2.5)
-            body = {"result": [dict(sdk.STOCK, symbol=symbol) for symbol in symbols]}
+            body = {"result": [dict(DOMESTIC_STOCK if symbol == "A000001" else sdk.STOCK, symbol=symbol)
+                               for symbol in symbols]}
         elif path == "/api/v1/prices":
-            body = {"result": [{"symbol": symbol, "timestamp": None, "lastPrice": "100", "currency": "USD"}
+            body = {"result": [{"symbol": symbol, "timestamp": None, "lastPrice": "100", "currency": "KRW" if symbol == "A000001" else "USD"}
                                for symbol in symbols]}
         elif handler.command == "GET" and path.startswith(FINANCIAL_PREFIX + "/"):
             if path.rsplit("/", 1)[1] == self.original["conditionalOrderId"]:

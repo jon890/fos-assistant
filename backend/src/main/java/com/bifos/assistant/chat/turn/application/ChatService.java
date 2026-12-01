@@ -235,6 +235,15 @@ public class ChatService {
     }
 
 
+    /** 기존 로그인 카드의 완료 단추가 그 대화의 맥락으로 작업을 잇는다. 대화 잠금은 부르는 쪽이 쥔다. */
+    public void runLoginContinuation(CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
+        String text = "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
+        Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
+        ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.Fresh(), onEvent, true, handle);
+        onEvent.accept(ChatTurnCompletion.eventOf(turn));
+    }
+
+
     /**
      * 쌓인 대기 메시지를 합쳐 사용자 메시지 하나로 turn 을 돌린다(ADR-048).
      *
