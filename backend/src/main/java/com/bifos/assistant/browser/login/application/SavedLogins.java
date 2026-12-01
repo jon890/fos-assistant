@@ -9,7 +9,6 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
@@ -69,17 +68,8 @@ public class SavedLogins {
 
 
     /**
-     * 로그인을 마친 값을 묻지 않고 저장한다. 아래를 모두 지날 때만 쓰고, 끝나면 넘겨받은 바이트를 지운다.
-     *
-     * <ol>
-     * <li>설정 값이 켜져 있고 데이터 key 를 쓸 수 있다. 아니면 {@link SaveOutcome#UNAVAILABLE}</li>
-     * <li>로그인 호스트가 사이트 아래이고 로그인을 막는 사이트가 아니다. 아니면 {@link SaveOutcome#BLOCKED}</li>
-     * <li>아이디와 비밀번호가 있고 상한 안이다. 아니면 {@link SaveOutcome#SKIPPED}</li>
-     * <li>그 사이트의 줄이 없거나 스위치가 켜져 있다. 아니면 {@link SaveOutcome#DISABLED}</li>
-     * </ol>
-     *
-     * <p>새 비밀번호 화면을 거친 흐름은 부르는 쪽이 이 메서드를 부르지 않는다. 같은 사이트의 줄이 있으면 값과 로그인 호스트를 바꾸고 쓸 수 있는
-     * 상태로 둔다(스펙 DECISION22).
+     * 로그인을 마친 값을 묻지 않고 저장하고, 끝나면 넘겨받은 바이트를 지운다. 판정 순서(설정과 key, 막는 사이트, 아이디, 스위치)는 설계의
+     * 「PR2 저장」 이 갖는다. 새 비밀번호 화면을 거친 흐름은 부르는 쪽이 부르지 않는다.
      *
      * @param site 로그인 화면의 등록 도메인
      * @param loginHost 로그인 화면의 최상위 호스트. 저장한 값은 이 호스트에만 넣는다
@@ -108,21 +98,6 @@ public class SavedLogins {
     }
 
 
-    /**
-     * 사용 기록에 사건 하나를 더한다. 그 사이트의 줄이 없으면 기록하지 않는다. 꺼낼 값이 없기 때문이다. 다시 로그인과 막은 꺼내기가 부른다.
-     *
-     * @param result 까닭. 까닭이 없는 사건은 비운다
-     */
-    public void record(Long userId, String site, SavedLoginEvent kind, SavedLoginReason result) {
-        Instant now = clock.instant();
-        retrying(() -> transactions.execute(status -> {
-            repository.findByUserIdAndSite(userId, lower(site))
-                .ifPresent(row -> row.replaceHistory(row.readHistory().add(kind, result, now)));
-            return null;
-        }));
-    }
-
-
     /** 그 사용자의 「저장한 로그인」 목록이다. 기능이 꺼져도 보인다. */
     public SavedLoginList list(Long userId) {
         Instant now = clock.instant();
@@ -139,12 +114,12 @@ public class SavedLogins {
                 row.status(),
                 blocked.test(url(row.loginHost())),
                 row.enabled(),
-                row.readHistory().pruned(now).days()))
+                history(row, now)))
             .toList();
         List<SavedLoginList.Deleted> deleted = rows.stream()
             .filter(row -> !row.hasValues())
             .map(row -> new SavedLoginList.Deleted(
-                row.site(), LoginSites.name(row.site()), row.enabled(), row.readHistory().pruned(now).days()))
+                row.site(), LoginSites.name(row.site()), row.enabled(), history(row, now)))
             .toList();
         return new SavedLoginList(available(), items, deleted);
     }
@@ -231,6 +206,15 @@ public class SavedLogins {
     private SealedText seal(BrowserSavedLogin row, String column, byte[] plain) {
         return cipher.sealBytes(row.userId(), aad(row, column), plain)
             .orElseThrow(() -> new IllegalStateException("data encryption is off"));
+    }
+
+
+    /** 목록에 보일 기록이다. 90일이 지난 항목은 정리 전이라도 빼고, 마지막 사건이 늦은 것부터다. */
+    private static List<SavedLoginList.History> history(BrowserSavedLogin row, Instant now) {
+        return row.readHistory().pruned(now).days().stream()
+            .map(day -> new SavedLoginList.History(
+                day.day(), day.kind().name(), day.result() == null ? null : day.result().code(), day.count(), day.lastAt()))
+            .toList();
     }
 
 

@@ -1,8 +1,7 @@
 package com.bifos.assistant.browser.login.presentation;
 
 import com.bifos.assistant.browser.login.application.SavedLogins;
-import com.bifos.assistant.browser.login.presentation.SavedLoginDtos.EnabledRequest;
-import com.bifos.assistant.browser.login.presentation.SavedLoginDtos.ListView;
+import com.bifos.assistant.browser.login.application.dto.SavedLoginList;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -31,28 +30,28 @@ public class SavedLoginController {
 
 
     @GetMapping
-    public ListView list() {
-        return ListView.of(savedLogins.list(currentUser.require().id()));
+    public SavedLoginList list() {
+        return savedLogins.list(currentUser.require().id());
     }
 
 
     /** 본문 {@code {enabled}} 로 그 사이트의 「저장과 자동 다시 로그인」 스위치를 바꾼다. */
     @PatchMapping("/{site}")
-    public ListView setEnabled(@PathVariable String site, @RequestBody(required = false) EnabledRequest body) {
+    public SavedLoginList setEnabled(@PathVariable String site, @RequestBody(required = false) SavedLoginSwitchRequest body) {
         Long userId = currentUser.require().id();
         if (body == null || body.enabled() == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "enabled is required");
         }
         savedLogins.setEnabled(userId, site, body.enabled());
-        return ListView.of(savedLogins.list(userId));
+        return savedLogins.list(userId);
     }
 
 
     /** 그 사이트의 아이디와 비밀번호를 지운다. 스위치와 기록은 남는다. */
     @DeleteMapping("/{site}")
-    public ListView delete(@PathVariable String site) {
+    public SavedLoginList delete(@PathVariable String site) {
         Long userId = currentUser.require().id();
         savedLogins.delete(userId, site);
-        return ListView.of(savedLogins.list(userId));
+        return savedLogins.list(userId);
     }
 }

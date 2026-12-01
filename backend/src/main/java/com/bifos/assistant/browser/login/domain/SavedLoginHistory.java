@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -20,7 +21,8 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>모양은 {@code {"days": [...], "attempts": [...]}} 다. {@code days} 는 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶는다.
  * 그래서 항목 수는 90일 × 종류와 까닭의 쌍 수를 넘지 못하고, 막은 꺼내기가 몰려도 그날 그 까닭의 수만 늘어 다른 기록을 밀어내지 않는다.
- * 개수로 자르지 않고 90일로만 자른다. {@code attempts} 는 최근 1시간에 실제로 다시 로그인을 시도한 시각이다.
+ * 개수로 자르지 않고 90일로만 자른다. {@code attempts} 는 최근 1시간에 실제로 다시 로그인을 시도한 시각이고 다시 로그인(PR3)이
+ * 더한다. 여기서는 읽고 쓰고 1시간이 지난 것을 뺀다.
  *
  * <p>아이디, 비밀번호, 대화와 실행 번호, 화면 글을 담지 않는다. 바꾸는 메서드는 새 값을 돌려준다.
  */
@@ -122,21 +124,6 @@ public final class SavedLoginHistory {
     }
 
 
-    /** 실제로 다시 로그인을 시도한 시각을 더한다. 상한 판정은 {@link #recentAttempts} 로 센다. */
-    public SavedLoginHistory withAttempt(Instant now) {
-        List<Instant> next = new ArrayList<>(attempts);
-        next.add(now);
-        return new SavedLoginHistory(days, next).pruned(now);
-    }
-
-
-    /** 지금부터 1시간 안의 시도 수다. */
-    public int recentAttempts(Instant now) {
-        Instant from = now.minus(ATTEMPT_WINDOW);
-        return (int)attempts.stream().filter(at -> at.isAfter(from)).count();
-    }
-
-
     /** 90일이 지난 항목과 1시간이 지난 시도를 뺀다. 날은 UTC 날짜로 센다. */
     public SavedLoginHistory pruned(Instant now) {
         LocalDate oldest = LocalDate.ofInstant(now.minus(KEEP), ZoneOffset.UTC);
@@ -191,12 +178,7 @@ public final class SavedLoginHistory {
 
 
     private static Optional<SavedLoginEvent> readKind(String name) {
-        for (SavedLoginEvent kind : SavedLoginEvent.values()) {
-            if (kind.name().equals(name)) {
-                return Optional.of(kind);
-            }
-        }
-        return Optional.empty();
+        return Arrays.stream(SavedLoginEvent.values()).filter(kind -> kind.name().equals(name)).findFirst();
     }
 
 

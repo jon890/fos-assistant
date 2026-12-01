@@ -12,7 +12,6 @@ import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
@@ -252,7 +251,7 @@ class SavedLoginsTest {
 
 
     @Test
-    @DisplayName("같은 사이트의 첫 저장 둘이 겹쳐도 한 줄이고, 기록 더하기와 지우기가 겹쳐도 어느 기록도 잃지 않는다")
+    @DisplayName("같은 사이트의 첫 저장 둘이 겹쳐도 한 줄이고, 스위치와 지우기가 겹쳐도 어느 변경도 잃지 않는다")
     void concurrentWritesKeepOneRow() throws Exception {
         Long owner = user();
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -269,9 +268,9 @@ class SavedLoginsTest {
             assertThat(repository.findByUserIdOrderBySiteAsc(owner)).hasSize(1);
 
             CyclicBarrier both = new CyclicBarrier(2);
-            Future<?> record = pool.submit(() -> {
+            Future<?> toggle = pool.submit(() -> {
                 both.await(5, TimeUnit.SECONDS);
-                savedLogins.record(owner, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
+                savedLogins.setEnabled(owner, "naver.com", false);
                 return null;
             });
             Future<?> delete = pool.submit(() -> {
@@ -279,14 +278,15 @@ class SavedLoginsTest {
                 savedLogins.delete(owner, "naver.com");
                 return null;
             });
-            record.get(10, TimeUnit.SECONDS);
+            toggle.get(10, TimeUnit.SECONDS);
             delete.get(10, TimeUnit.SECONDS);
         } finally {
             pool.shutdownNow();
         }
         BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow();
         assertThat(row.hasValues()).isFalse();
-        assertThat(kinds(row)).contains(SavedLoginEvent.FAILED, SavedLoginEvent.DELETED);
+        assertThat(row.enabled()).isFalse();
+        assertThat(kinds(row)).contains(SavedLoginEvent.SAVED, SavedLoginEvent.DELETED);
     }
 
 
@@ -321,20 +321,10 @@ class SavedLoginsTest {
 
 
     @Test
-    @DisplayName("기록은 줄이 있는 사이트에만 더하고, 정리는 90일이 지난 항목을 빼며 값도 기록도 없는 켜진 줄을 지운다")
+    @DisplayName("정리는 90일이 지난 항목을 빼고 값도 기록도 없는 켜진 줄을 지우며, 꺼진 줄과 값이 있는 줄은 남긴다")
     void recordsAndSweeps() {
         Long owner = user();
-        savedLogins.record(owner, "nowhere.example", SavedLoginEvent.BLOCKED, SavedLoginReason.UNRELATED_RUN);
-        assertThat(repository.findByUserIdOrderBySiteAsc(owner)).isEmpty();
-
         savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
-        savedLogins.record(owner, "naver.com", SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
-        savedLogins.record(owner, "naver.com", SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
-        BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow();
-        assertThat(row.readHistory().days())
-            .filteredOn(day -> day.kind() == SavedLoginEvent.BLOCKED)
-            .singleElement()
-            .satisfies(day -> assertThat(day.count()).isEqualTo(2));
 
         Instant old = clock.instant().minus(Duration.ofDays(120));
         String oldHistory = SavedLoginHistory.empty().add(SavedLoginEvent.SAVED, null, old).toJson();

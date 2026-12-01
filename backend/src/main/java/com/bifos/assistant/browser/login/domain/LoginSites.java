@@ -21,9 +21,7 @@ public final class LoginSites {
         "wanted.jobs", "원티드",
         "linkedin.com", "LinkedIn",
         "google.com", "Google",
-        "kakao.com", "카카오",
-        "coupang.com", "쿠팡",
-        "github.com", "GitHub");
+        "kakao.com", "카카오");
 
 
     /** 사이트를 부르는 이름이다. 이름표가 없으면 사이트 그대로다. */

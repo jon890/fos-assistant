@@ -1,8 +1,8 @@
 package com.bifos.assistant.browser.login.application.dto;
 
-import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -29,10 +29,19 @@ public record SavedLoginList(boolean available, List<Item> items, List<Deleted> 
         SavedLoginStatus status,
         boolean blocked,
         boolean enabled,
-        List<SavedLoginHistory.Day> history) {
+        List<History> history) {
     }
 
     /** 지운 줄 하나다. */
-    public record Deleted(String site, String siteName, boolean enabled, List<SavedLoginHistory.Day> history) {
+    public record Deleted(String site, String siteName, boolean enabled, List<History> history) {
+    }
+
+    /**
+     * 기록 한 항목이다. 같은 날 같은 종류와 까닭의 사건은 {@code count} 로 묶인다.
+     *
+     * @param kind {@code SavedLoginEvent} 의 이름
+     * @param result 고정 까닭 코드(소문자). 까닭이 없는 종류는 비어 있다
+     */
+    public record History(LocalDate day, String kind, String result, int count, Instant lastAt) {
     }
 }

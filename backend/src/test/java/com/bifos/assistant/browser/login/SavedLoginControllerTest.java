@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
+import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
@@ -95,7 +96,9 @@ class SavedLoginControllerTest {
         CurrentUser owner = user(UserRole.MEMBER);
         save(owner, "naver.com", "nid.naver.com", "kid-id");
         save(owner, "shop.example", "login.shop.example", "shop-id");
-        savedLogins.record(owner.id(), "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_UNSURE);
+        jdbc.update("UPDATE browser_saved_login SET history = ? WHERE user_id = ? AND site = 'naver.com'",
+            SavedLoginHistory.empty().add(SavedLoginEvent.FAILED, SavedLoginReason.WRONG_UNSURE, clock.instant()).toJson(),
+            owner.id());
         savedLogins.setEnabled(owner.id(), "shop.example", false);
         savedLogins.delete(owner.id(), "shop.example");
         signIn(owner);

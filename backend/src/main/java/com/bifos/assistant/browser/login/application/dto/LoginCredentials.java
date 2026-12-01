@@ -27,18 +27,6 @@ public record LoginCredentials(byte[] username, byte[] password) {
 
 
     @Override
-    public boolean equals(Object other) {
-        return this == other;
-    }
-
-
-    @Override
-    public int hashCode() {
-        return System.identityHashCode(this);
-    }
-
-
-    @Override
     public String toString() {
         return "LoginCredentials[값 숨김]";
     }
