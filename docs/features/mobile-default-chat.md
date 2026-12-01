@@ -6,7 +6,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/handoff/application
 
 ## 요구
 
-스펙의 PR1(넘기기를 그 카드로만 닫기), PR2(맡긴 일 카드와 「맡긴 일 N건」, 위쪽 안내), PR3(카드의 갱신 문구)를 모두 구현했다. 그 밖의 지금 동작은 [에이전트 팀](agent-team.md) 의 「대화방」, [사용자 브라우저](user-browser.md) 의 「대화 위 화면」, [지금 화면과 알림, 할 일](attention.md) 이 갖는다.
+스펙의 PR1(넘기기를 그 카드로만 닫기), PR2(맡긴 일 카드와 「맡긴 일 N건」, 위쪽 안내), PR3(카드의 갱신 문구)를 모두 구현했다. 그 가운데 입력창 위 「맡긴 일 N건」 과 위쪽 「확인할 일 N건」 안내는 [기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION45 가 위 막대의 한 줄로 바꿨고, 대화 목록과 새 대화 화면(스펙 DECISION7)은 같은 스펙의 DECISION1 이 없앴다. 그 밖의 지금 동작은 [에이전트 팀](agent-team.md) 의 「대화방」, [사용자 브라우저](user-browser.md) 의 「대화 위 화면」, [지금 화면과 알림, 할 일](attention.md) 이 갖는다.
 
 ### 넘기기 카드가 닫히는 때
 
@@ -39,4 +39,3 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/handoff/application
 - 같은 플러그인의 넘기기 알림 둘이 순서가 뒤바뀌어 오면 더 새 카드를 닫을 수 있다. 드물고 다음 넘기기가 다시 열어 PR1 이 받아들였다
 - 결과를 모르는(`UNKNOWN`) 승인에 맞는 옆 패널 문구를 쓴다. 지금은 다른 승인과 같은 「승인을 기다려요」 다
 - 긴 대화에서 카드 조회가 읽는 실행 범위에 하한을 둔다
-- 대화 목록과 새 대화 화면(스펙 DECISION7)은 [기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION1 이 없앨 예정이다
