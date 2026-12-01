@@ -25,7 +25,7 @@ public interface AttentionCandidates {
     List<AttentionCandidate> read(CurrentUser user, Instant now);
 
 
-    /** 상태 지문이다. 재료는 {@code docs/features/attention.md} 「후보와 trigger」 표의 「{@code stateKey} 의 재료」 칸이다. */
+    /** 상태 지문이다. 재료는 {@code docs/features/proactive/attention/README.md} 「후보와 trigger」 표의 「{@code stateKey} 의 재료」 칸이다. */
     static String stateKey(AttentionTrigger trigger, String material) {
         return Sha256.hex16(trigger.name() + "|" + material);
     }

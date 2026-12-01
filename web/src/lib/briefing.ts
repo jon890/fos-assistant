@@ -1,4 +1,4 @@
-/** 아침 브리핑 설정이다(docs/features/single-chat-ui/spec.md 의 REQ11). 시간대는 늘 Asia/Seoul 이다. */
+/** 아침 브리핑 설정이다(docs/features/chat/single-chat-ui/spec.md 의 REQ11). 시간대는 늘 Asia/Seoul 이다. */
 export type BriefingSetting = {
   enabled: boolean;
   /** `HH:mm` */

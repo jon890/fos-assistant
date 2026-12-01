@@ -73,7 +73,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 실제 HTTP 경계에서 「새 전문 에이전트를 만들어 붙이기」 승인 카드의 계약을 확인한다(스펙 service-concepts REQ15-REQ18, 비서 중심 대화 스펙
- * REQ9, DECISION25). 계약은 {@code docs/features/assistant-hub/design.md} 의 「PR3」 이 갖는다. 대화의 에이전트는 기본 비서다.
+ * REQ9, DECISION25). 계약은 {@code docs/features/chat/assistant-hub/design.md} 의 「PR3」 이 갖는다. 대화의 에이전트는 기본 비서다.
  *
  * <p>테스트 클래스에 트랜잭션을 두지 않는다. 승인한 붙이기는 승인 트랜잭션 밖에서 돌아야 한다. 대시보드의 커넥터, 스킬, 도구 목록
  * 경로만 대역이다.

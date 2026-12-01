@@ -11,7 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 같은 도구 호출의 사건 줄과 plugin 기록을 한 줄에 모으는 메모리 장부다(docs/features/run-trace/design.md 「짝짓기 장부」).
+ * 같은 도구 호출의 사건 줄과 plugin 기록을 한 줄에 모으는 메모리 장부다(docs/features/agent/run-trace/design.md 「짝짓기 장부」).
  *
  * <p>plugin 기록은 Hermes 사건 스트림과 다른 길로 와서 완료 사건보다 먼저 올 수도, 나중에 올 수도 있다. 먼저 오면 기다리는 기록에
  * 두었다가 완료 줄을 만들 때 꺼내고, 나중에 오면 저장된 줄의 번호를 돌려줘 그 줄을 고치게 한다. 모든 메서드가 이 객체의 잠금 안에서

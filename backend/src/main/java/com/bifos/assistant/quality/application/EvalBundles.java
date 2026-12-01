@@ -33,7 +33,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 평가 묶음 파일을 기동 때 모두 읽고 검사한다(docs/features/agent-quality/design.md 의 「묶음 파일」).
+ * 평가 묶음 파일을 기동 때 모두 읽고 검사한다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」).
  *
  * <p>틀린 파일이 하나라도 있으면 기동을 멈춘다. 운영에서 틀린 묶음이 조용히 빠지면 기능 확인이 돌지 않은 것을 모른다.
  */

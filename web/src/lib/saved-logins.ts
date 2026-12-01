@@ -1,5 +1,5 @@
 /**
- * 「저장한 로그인」 의 서버 라우트와 화면 문구다. 계약은 `docs/features/in-chat-login/design.md` 의 「PR2 목록 API」 가 갖는다.
+ * 「저장한 로그인」 의 서버 라우트와 화면 문구다. 계약은 `docs/features/browser/in-chat-login/design.md` 의 「PR2 목록 API」 가 갖는다.
  * 비밀번호는 응답에도 화면에도 없다.
  */
 

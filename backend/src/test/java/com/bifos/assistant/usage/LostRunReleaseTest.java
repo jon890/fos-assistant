@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 새 실행을 보내기 전에 Hermes 가 잃었을 수 있는 지난 실행만 넘기는지 본다(docs/features/hermes-upgrade/design.md). */
+/** 새 실행을 보내기 전에 Hermes 가 잃었을 수 있는 지난 실행만 넘기는지 본다(docs/features/platform/hermes-upgrade/design.md). */
 @BackendIntegrationTest
 class LostRunReleaseTest {
 

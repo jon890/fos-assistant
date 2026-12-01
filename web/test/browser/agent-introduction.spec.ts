@@ -3,7 +3,7 @@ import { openConversationWith, restorePrimaries } from "./helpers.ts";
 import type { BrowserContext, Page } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 에이전트의 소개와 이름표를 본다(docs/features/agent-team/spec.md 의 REQ1, REQ2).
+ * 에이전트의 소개와 이름표를 본다(docs/features/agent/agent-team/spec.md 의 REQ1, REQ2).
  *
  * <p>mobile 과 desktop 이 같은 Control Plane 을 함께 쓰므로 project 마다 다른 사용자로 만든다. 이 검사가 만든 에이전트는
  * 끝날 때마다 지운다.

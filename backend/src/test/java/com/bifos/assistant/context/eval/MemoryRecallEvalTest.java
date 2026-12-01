@@ -45,7 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 가상 가족 시험 세트를 {@link ContextAssembler} 로 조립해 Memory 회수를 측정한다. 방법과 지표는 {@code docs/features/memory.md} 의
+ * 가상 가족 시험 세트를 {@link ContextAssembler} 로 조립해 Memory 회수를 측정한다. 방법과 지표는 {@code docs/features/memory/memory/README.md} 의
  * 「합성 측정」 이 갖는다.
  *
  * <p>모델도 Hermes 대역도 부르지 않는다. 조립한 문맥 묶음에서 항목마다 상태를 읽어 판정한다. 실패 조건은 권한 경계 노출, 기준 파일보다 나빠진
@@ -167,7 +167,7 @@ class MemoryRecallEvalTest {
             return;
         }
         assertThat(MemoryEvalBaseline.load().violations(DATASET.version(), factsOnMetrics))
-            .as("합성 측정이 기준 파일보다 나빠졌다. 절차는 docs/features/memory.md 의 「기준 파일」")
+            .as("합성 측정이 기준 파일보다 나빠졌다. 절차는 docs/features/memory/memory/README.md 의 「기준 파일」")
             .isEmpty();
     }
 

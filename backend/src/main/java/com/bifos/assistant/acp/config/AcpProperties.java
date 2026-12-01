@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * Agent Client Protocol(ACP)로 붙이는 런타임의 설정이다(docs/features/runtime-abstraction/design.md 의 「ACP 구현」).
+ * Agent Client Protocol(ACP)로 붙이는 런타임의 설정이다(docs/features/platform/runtime-abstraction/design.md 의 「ACP 구현」).
  *
  * <p>런타임을 어디에 어떤 권한으로 띄우는지는 운영이 {@code command} 로 정한다. 값은 우리 환경의 것이라 이 저장소가 기본값을 두지 않는다.
  *

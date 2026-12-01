@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.application.dto;
 
 /**
- * 에이전트가 그 사용자의 「내 브라우저」 를 쓸 수 있는지의 판정이다(docs/features/agent-browser/design.md 의 「PR1 스위치」).
+ * 에이전트가 그 사용자의 「내 브라우저」 를 쓸 수 있는지의 판정이다(docs/features/browser/agent-browser/design.md 의 「PR1 스위치」).
  *
  * <p>앞에서부터 본다. 기능이 꺼졌으면 다른 칸을 보지 않는다.
  */

@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 「브라우저 탭 닫기」 와 「브라우저 탭 열기」 승인 카드를 띄운다(docs/features/agent-browser/design.md 의 「PR1 도구」).
+ * 「브라우저 탭 닫기」 와 「브라우저 탭 열기」 승인 카드를 띄운다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」).
  *
  * <p>닫기 카드는 탭마다 「제목 · 사이트」 한 줄을 보이고, 닫을 탭은 카드에 보이지 않는 실행 칸에 탭 번호와 주소 지문으로 둔다. 열기 카드는
  * 주소를 그대로 보이고, 그 주소가 카드 가림에 걸리면 사람이 다 보지 못하므로 카드를 띄우지 않는다. 화면 조작 카드(「PR3 화면 묶음 조작」)는

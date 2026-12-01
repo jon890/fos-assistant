@@ -63,7 +63,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 맡긴 일 카드의 그만두기를 본다(docs/features/single-chat-ui/design.md 의 「그만두기(PR4)」, spec REQ9).
+ * 맡긴 일 카드의 그만두기를 본다(docs/features/chat/single-chat-ui/design.md 의 「그만두기(PR4)」, spec REQ9).
  *
  * <p>멈추는 사례는 가짜 Hermes 로 실제 위임을 돌리고, 나머지 상태는 판정 경로가 남기는 모양의 줄을 직접 넣는다.
  */

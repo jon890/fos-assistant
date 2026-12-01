@@ -102,7 +102,7 @@ async def _connector_call_request(request, connector_id: str, listing=False):
     보관 파일의 키 가운데 지금 manifest 의 칸에 없는 것은 버린다. 칸을 뺀 플러그인의 옛 연결도 확인된다.
     `owner_browser` 는 선택이다. 요청자의 호출 표식을 실은 중계 주소이고, `owner_browser_env` 를 선언한 플러그인만 쓴다.
     `oauth` 는 선택이고 `vault` 와만 받는다. `current` 면 본 자리 보관 파일과 OAuth 파일의 통로 주소를, `pending` 이면 대기 보관 파일의
-    칸 값과 대기 OAuth 파일의 통로 주소를 넣는다. `pending` 은 본 자리 보관 파일이 없어도 된다(docs/features/connector-oauth/design.md).
+    칸 값과 대기 OAuth 파일의 통로 주소를 넣는다. `pending` 은 본 자리 보관 파일이 없어도 된다(docs/features/connectors/connector-oauth/design.md).
     """
     from starlette.responses import JSONResponse
     global _connector_calls

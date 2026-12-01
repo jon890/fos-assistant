@@ -20,7 +20,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 에이전트의 「내 브라우저」 조작을 켜고 끄는 두 스위치다(docs/features/agent-browser/design.md 의 「PR1 스위치」).
+ * 에이전트의 「내 브라우저」 조작을 켜고 끄는 두 스위치다(docs/features/browser/agent-browser/design.md 의 「PR1 스위치」).
  *
  * <p>사용자 스위치는 {@code user_browser.agent_control_at}, 관리자 전체 스위치는 {@code group_setting} 의
  * {@link GroupSetting#BROWSER_AGENT_CONTROL} 이다. 줄이 없으면 허용이다. 줄을 읽지 못하거나 버전이 다르면 관리자가 끈 것으로 본다. 끄려던 값을 잃고

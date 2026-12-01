@@ -4,7 +4,7 @@
 - Date: 2026-11-17
 - **decision-type**: `architecture`
 - **areas**: `operations`
-- **현재 규칙의 원본**: 설계 [`docs/features/dev-overview/design.md`](../../../docs/features/dev-overview/design.md) 의 「문서를 담는 자리」 와 「배포 순서」, 스펙 [`spec.md`](../../../docs/features/dev-overview/spec.md) 의 DECISION1, DECISION10, `web/Dockerfile`
+- **현재 규칙의 원본**: 설계 [`docs/features/admin/dev-overview/design.md`](../../../docs/features/admin/dev-overview/design.md) 의 「문서를 담는 자리」 와 「배포 순서」, 스펙 [`spec.md`](../../../docs/features/admin/dev-overview/spec.md) 의 DECISION1, DECISION10, `web/Dockerfile`
 - **결정**: 웹의 「개발 문서」 화면은 웹 이미지를 만든 커밋의 문서를 보인다. 운영 빌드가 저장소 root 를 추가 빌드 문맥 `repo` 로, 배포 커밋을 빌드 인자 `SOURCE_COMMIT` 으로 주고, `web/Dockerfile` 의 runner 단계가 루트와 모듈의 `docs/` 폴더만 복사한다. 화면은 실행 중에 그 폴더를 파일로 읽고, 목록에 든 문서만 연다.
 - **맥락**: 사용자는 설계 그림과 검토 문서를 저장소 `docs/` 하나에 두고 웹에서 읽기 전용으로 보기로 했다(스펙 DECISION1). 웹 이미지는 `web/` 폴더만 빌드 문맥으로 받아 `docs/` 가 빌드에 들어오지 않는다. Next.js `standalone` 출력은 코드가 import 하지 않는 파일을 담지 않는다. 운영 빌드는 배포 커밋으로 받은 전체 clone 에서 돌고 커밋 값을 안다.
 - **대안 기각**:

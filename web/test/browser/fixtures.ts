@@ -264,7 +264,7 @@ function connectorCall(
 /**
  * 그 사용자로 시험 플러그인을 등록하고 확인해 `READY` 로 만든다. 연결의 상태를 돌려준다.
  *
- * <p>연결을 마치면 Control Plane 이 「검사용 메모 담당」 전문 에이전트를 저절로 만들어 붙인다(docs/features/connector.md 의
+ * <p>연결을 마치면 Control Plane 이 「검사용 메모 담당」 전문 에이전트를 저절로 만들어 붙인다(docs/features/connectors/connector/README.md 의
  * 「연결 뒤 전문 에이전트에 붙이기」). 기본으로는 그 에이전트를 지워, 붙은 곳 없는 연결로 시작하는 검사의 준비를 그대로 둔다.
  * 그 에이전트가 필요하면 `keepAutoSpecialist` 를 켠다. 에이전트에 붙이는 것은 `bindDemoConnector` 가 한다.
  * 플러그인 호출에는 사용자별 동시 1개 제한이 있어 등록과 확인을 차례로 보낸다.
@@ -526,7 +526,7 @@ async function seedAgents(hermesBaseUrl: string): Promise<void> {
       );
     }
   }
-  // 새 대화는 기본 비서로만 열린다(docs/features/assistant-hub/spec.md 의 REQ4). 테스트 사용자는 허용 목록 없이 들어와
+  // 새 대화는 기본 비서로만 열린다(docs/features/chat/assistant-hub/spec.md 의 REQ4). 테스트 사용자는 허용 목록 없이 들어와
   // 기본 비서가 없으므로 「브라우저 비서」 를 기본 비서로 둔다.
   const primary = await fetch(
     `${CONTROL_PLANE_BASE_URL}/api/v1/test-support/primary-agent/browser`,

@@ -1,4 +1,4 @@
-// 「내 브라우저」 탭의 보이는 글과 누를 수 있는 요소를 읽는다(docs/features/agent-browser/design.md 의 「PR2 페이지 읽기」).
+// 「내 브라우저」 탭의 보이는 글과 누를 수 있는 요소를 읽는다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」).
 // CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 한 번 돌고 값을 돌려준다. 페이지 스크립트가 바꿔 끼운
 // 내장 함수를 쓰지 않는다. 화면을 바꾸지 않는다. 입력 칸의 값은 읽지 않는다. 편집기(contenteditable)의 글은 보이는 글이라 읽는다.
 // 사진을 찍기 전에도 이 식을 돌려 비밀 칸에 값이 있는지(secret_filled) 본다.

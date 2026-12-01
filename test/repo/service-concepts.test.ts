@@ -1,4 +1,4 @@
-// 서비스 개념 목록이 가리키는 화면 주소와 도구 이름이 실제로 있는지 본다(스펙 docs/features/service-concepts/spec.md DECISION18, REQ2).
+// 서비스 개념 목록이 가리키는 화면 주소와 도구 이름이 실제로 있는지 본다(스펙 docs/features/agent/service-concepts/spec.md DECISION18, REQ2).
 // 화면 이름이나 주소, 도구 이름을 바꾸는 PR 은 이 검사에 걸려 목록을 함께 고친다.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";

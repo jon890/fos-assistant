@@ -9,7 +9,7 @@ import {
 } from "../../src/lib/push-open.ts";
 import type { NotificationView } from "../../src/lib/notification.ts";
 
-// 푸시를 누르면 여는 `/n/<id>` 의 판단을 본다(docs/features/attention/spec.md 의 REQ6).
+// 푸시를 누르면 여는 `/n/<id>` 의 판단을 본다(docs/features/proactive/attention/spec.md 의 REQ6).
 
 const NOTIFICATION_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const CONVERSATION_ID = "11111111-2222-4333-8444-555555555555";

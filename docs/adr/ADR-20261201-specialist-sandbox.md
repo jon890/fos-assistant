@@ -4,7 +4,7 @@
 - Date: 2026-12-01
 - **decision-type**: `architecture`
 - **areas**: `security`, `connector`
-- **현재 규칙의 원본**: [커리어 근거 설계](../features/career-evidence/design.md) 의 「전문 에이전트의 셸」, [커리어 근거 스펙](../features/career-evidence/spec.md) DECISION35, DECISION39, DECISION40, [에이전트 팀](../features/agent-team.md) 의 「전문 에이전트 만들기」
+- **현재 규칙의 원본**: [커리어 근거 설계](../features/connectors/career-evidence/design.md) 의 「전문 에이전트의 셸」, [커리어 근거 스펙](../features/connectors/career-evidence/spec.md) DECISION35, DECISION39, DECISION40, [에이전트 팀](../features/agent/agent-team/README.md) 의 「전문 에이전트 만들기」
 - **결정**:
   - `assistant.json` 의 `agent_skills.sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있는 플러그인을 셸이 필요한 플러그인으로 본다. 새 manifest 칸을 두지 않는다. 기존 `sandbox_required`(실행 공간 정책이 적용되는 profile 에만 붙이기)와는 다른 뜻이다.
   - 그 플러그인의 전문 에이전트를 만들 때(연결 뒤 자동 만들기, 「다시 만들기」, 만들기 제안의 「만들기」) Control Plane 이 붙이기 전에 `terminal`, `file`, `code_execution` 을 실행 공간 필수로 켜 본다. 정책이 받지 않거나 쓰기가 실패하면 셸 없이 만든다. 이미 있는 에이전트의 도구는 바꾸지 않는다.

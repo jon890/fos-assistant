@@ -17,7 +17,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 저장한 로그인 한 줄의 사용 기록이다({@code browser_saved_login.history}, docs/features/in-chat-login/design.md 의 「PR2 사용 기록」).
+ * 저장한 로그인 한 줄의 사용 기록이다({@code browser_saved_login.history}, docs/features/browser/in-chat-login/design.md 의 「PR2 사용 기록」).
  *
  * <p>모양은 {@code {"days": [...], "attempts": [...]}} 다. {@code days} 는 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶는다.
  * 그래서 항목 수는 90일 × 종류와 까닭의 쌍 수를 넘지 못하고, 막은 꺼내기가 몰려도 그날 그 까닭의 수만 늘어 다른 기록을 밀어내지 않는다.

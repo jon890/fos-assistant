@@ -232,7 +232,7 @@ public class MemoryCaptureService {
 
     /**
      * 한 기억을 고친 기록 여럿을 한 번에 되돌린다. 가장 먼저 고치기 전의 판으로 돌리고 그 기록들을 모두 되돌린 것으로 적는다. 평가 전용 사용자의 평가 대화가 고친
-     * 것을 비울 때 쓴다(docs/features/agent-quality/design.md 의 「비우기」). 하나씩 되돌리면 앞 기록을 되돌릴 때 판이 맞지 않아 막힌다.
+     * 것을 비울 때 쓴다(docs/features/admin/agent-quality/design.md 의 「비우기」). 하나씩 되돌리면 앞 기록을 되돌릴 때 판이 맞지 않아 막힌다.
      *
      * @param captureIds 같은 기억을 고친({@code UPDATED}) 요청자의 기록
      * @throws ApiException 남의 기록이거나 없거나 다른 기억의 기록이면 MEMORY_NOT_FOUND, 돌아갈 판이 없거나 읽을 수 없으면 MEMORY_REVISION_CONFLICT

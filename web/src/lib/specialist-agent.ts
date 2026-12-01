@@ -4,7 +4,7 @@ import { connectionCall, type BoundAgent } from "./connection.ts";
 import { withParticle } from "./korean-particle.ts";
 
 /**
- * 전문 에이전트 만들기(마법사)의 화면 규칙이다(docs/features/agent-team/design.md 의 「PR3 마법사」).
+ * 전문 에이전트 만들기(마법사)의 화면 규칙이다(docs/features/agent/agent-team/design.md 의 「PR3 마법사」).
  * 제안을 띄울지, 미리 채울 값, 떼기 칸의 글과 잠금을 여기서 정한다.
  */
 

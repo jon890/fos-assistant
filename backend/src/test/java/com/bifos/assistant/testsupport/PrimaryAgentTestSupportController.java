@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * e2e 와 브라우저 검사에서 부르는 사람의 기본 비서를 정한다.
  *
- * <p>새 대화는 기본 비서로만 열리고(docs/features/assistant-hub/spec.md 의 REQ4), 기본 비서는 허용 목록이 그 사람에게 준
+ * <p>새 대화는 기본 비서로만 열리고(docs/features/chat/assistant-hub/spec.md 의 REQ4), 기본 비서는 허용 목록이 그 사람에게 준
  * profile 을 가리키는 에이전트다. 검사 사용자는 허용 목록 없이 토큰으로 들어오므로 기본 비서가 없다. 운영 경로로 사람을 더하면
  * Hermes profile 까지 새로 만들므로, 운영 코드에 문을 더하지 않고 여기서 허용 목록 줄만 바로 쓴다.
  *
@@ -173,7 +173,7 @@ public class PrimaryAgentTestSupportController {
 
 
     /**
-     * 기본 비서에 연결을 붙인다. 화면의 붙이기는 기본 비서를 거절하므로(docs/features/assistant-hub/spec.md 의 REQ9) 배포 전부터 비서에
+     * 기본 비서에 연결을 붙인다. 화면의 붙이기는 기본 비서를 거절하므로(docs/features/chat/assistant-hub/spec.md 의 REQ9) 배포 전부터 비서에
      * 붙은 연결을 흉내 내는 시나리오가 쓴다. 검사는 화면의 붙이기와 같고 기본 비서인지만 보지 않는다.
      */
     @PutMapping("/legacy-connections/{agentCode}/{connectorId}")

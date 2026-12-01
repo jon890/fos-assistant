@@ -4,7 +4,7 @@
 - Date: 2026-12-01
 - **decision-type**: `architecture`
 - **areas**: `security`, `operations`
-- **현재 규칙의 원본**: [커리어 근거 설계](../../../docs/features/career-evidence/design.md) 의 「플러그인 설치본 마운트」, [커리어 근거 스펙](../../../docs/features/career-evidence/spec.md) DECISION24, [`hermes/README.md`](../../README.md) 의 「셸 실행 공간」
+- **현재 규칙의 원본**: [커리어 근거 설계](../../../docs/features/connectors/career-evidence/design.md) 의 「플러그인 설치본 마운트」, [커리어 근거 스펙](../../../docs/features/connectors/career-evidence/spec.md) DECISION24, [`hermes/README.md`](../../README.md) 의 「셸 실행 공간」
 - **결정**:
   - 실행 공간 정책에 선택 키 `connector_root`(Docker 호스트에서 본 플러그인 묶음 루트)를, 대시보드에 그 디렉터리의 Hermes 쪽 경로를 둔다. 둘이 있으면 대시보드 plugin 이 `terminal:` 을 만들 때 그 profile 에 붙은 플러그인 가운데 `agent_skills.sandbox_env` 에 `CLAUDE_PLUGIN_ROOT` 를 선언한 것의 설치본을 Hermes 와 같은 경로에 읽기 전용으로 붙이고, `docker_env.CLAUDE_PLUGIN_ROOT` 를 그 경로로 둔다.
   - 이 값은 운영 정책 `profiles[*].env` 의 같은 이름보다 앞선다. 한 profile 에 선언한 플러그인이 둘 이상이면 마운트하지 않고 정책에서 온 같은 이름도 최종 셸 설정에서 뺀다.

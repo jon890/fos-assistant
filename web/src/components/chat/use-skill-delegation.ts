@@ -25,7 +25,7 @@ type Context = Pick<
   };
 
 /**
- * 비서 대화의 `/` 목록에서 전문 에이전트의 스킬을 맡긴다(docs/features/assistant-hub/spec.md 의 REQ10, DECISION26).
+ * 비서 대화의 `/` 목록에서 전문 에이전트의 스킬을 맡긴다(docs/features/chat/assistant-hub/spec.md 의 REQ10, DECISION26).
  *
  * <p>글이 목록의 「에이전트 · 스킬」 로 시작하면 보통 보내기와 대기 줄 대신 맡기기 API 로 보낸다. 대화 turn 을 열지 않으므로 답이 도는
  * 동안에도 바로 보낸다. 받아들여지면 입력창을 비우고, 답이 돌고 있지 않으면 이력을 다시 읽어 질문 아래 맡김 줄을 보인다. 답이 돌고

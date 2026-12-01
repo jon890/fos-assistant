@@ -35,7 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 제안, 곧 할 일의 {@code PROPOSED} 줄이 「내 차례」 카드의 제안 카드로 어떻게 보이는지 실제 DB 로 본다(ADR-20261101 /
- * proactive-suggestion). 규칙은 {@code docs/features/attention.md} 의 「후보와 trigger」 의 {@code FOLLOW_UP_PROPOSED} 줄이다. 모든
+ * proactive-suggestion). 규칙은 {@code docs/features/proactive/attention/README.md} 의 「후보와 trigger」 의 {@code FOLLOW_UP_PROPOSED} 줄이다. 모든
  * 값은 합성이다.
  */
 @BackendIntegrationTest

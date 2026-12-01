@@ -93,7 +93,7 @@ def _connector_server(manifest: dict) -> dict:
 
 
 def _connector_tool_map(state: dict, detached: dict | None = None) -> dict:
-    """소유 기록의 플러그인과 뗀 서버 기록으로 만든 이름 대응이다. 형식은 `docs/features/connector-policy.md` 의 「이름 대응」 이 갖는다.
+    """소유 기록의 플러그인과 뗀 서버 기록으로 만든 이름 대응이다. 형식은 `docs/features/connectors/connector-policy/README.md` 의 「이름 대응」 이 갖는다.
 
     바인딩 설치는 `isolated: false` 를 싣고 소유 기록의 모든 서버를 싣는다. manifest 를 읽지 못한 서버는 빈 `tools` 다.
     바인딩 항목의 서버 이름은 기록의 이름이다. 기록의 이름이나 실행 정의가 지금 manifest 와 다르면 그 서버도 빈 `tools` 다.

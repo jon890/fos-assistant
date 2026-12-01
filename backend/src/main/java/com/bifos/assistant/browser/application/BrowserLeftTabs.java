@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 플러그인이 사람에게 넘기며 남긴 탭을 본다. 화면 넘기기의 「다 했어요」 가 이어 가기 전에 그 탭이 아직 있는지 묻고, 같은 플러그인의 다음
- * 호출이 카드를 닫으면 그 탭을 닫는다({@code docs/features/mobile-default-chat/design.md} 의 「단추 닫기 API」, 「플러그인 성공으로 닫기」).
+ * 호출이 카드를 닫으면 그 탭을 닫는다({@code docs/features/chat/mobile-default-chat/design.md} 의 「단추 닫기 API」, 「플러그인 성공으로 닫기」).
  *
  * <p>브라우저를 켜지 않는다. 다시 켜진 브라우저에는 그때의 탭이 없다.
  */

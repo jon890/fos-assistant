@@ -29,7 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * 답변 품질 문항의 출처 링크를 열어 본다(docs/features/agent-quality/design.md 의 「판정」). GET 으로 열고 본문은 읽지 않는다.
+ * 답변 품질 문항의 출처 링크를 열어 본다(docs/features/admin/agent-quality/design.md 의 「판정」). GET 으로 열고 본문은 읽지 않는다.
  *
  * <p>공개 주소 읽기({@link PublicUrlReader})로 연다. 이름을 푼 IP 가 공개 IP 일 때만 그 IP 에 고정해 연결하고 넘겨주기마다 다시 본다. 금지 목록은 링크 사진
  * 받기와 같은 값이다. 홈서버 자신에게 되돌아오는 요청을 막는다. 검사에 걸려 열지 않은 주소는 「확인 못 함」 이고, 연결 실패와 시간 초과는 옛 평가처럼 닫힘이다.

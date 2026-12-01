@@ -19,7 +19,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
- * 사용자가 사이트 하나에 저장한 로그인 정보와 그 사용 기록이다(docs/features/in-chat-login/design.md 의 「PR2 저장 표」).
+ * 사용자가 사이트 하나에 저장한 로그인 정보와 그 사용 기록이다(docs/features/browser/in-chat-login/design.md 의 「PR2 저장 표」).
  *
  * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 가 갖는다. 아이디와 비밀번호는 암호문만 두고, 원문은 이 객체에도 없다. 지운 줄은 두
  * 암호문과 key 번호가 비고 스위치와 기록은 남는다.
