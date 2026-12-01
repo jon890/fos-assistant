@@ -35,7 +35,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 배포 뒤 확인이 쓰는 평가 전용 사용자를 준비하고 상태를 읽는다(docs/features/agent-quality/design.md 의 「평가 전용 사용자」).
+ * 배포 뒤 확인이 쓰는 평가 전용 사용자를 준비하고 상태를 읽는다(docs/features/admin/agent-quality/design.md 의 「평가 전용 사용자」).
  *
  * <p>준비는 다시 불러도 빠진 것만 채운다. 기본 비서의 도구(첫 로그인 기본 도구와 그림·사진 도구)는 기본 도구 대기 목록
  * ({@link AgentPendingToolsets})에 올려 행 잠금 안에서 실행 공간 안으로만 켠다. 첫 로그인의 기본 도구 켜기와 같은 목록을 따로

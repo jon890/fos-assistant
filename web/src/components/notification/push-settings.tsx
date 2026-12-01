@@ -29,7 +29,7 @@ function deniedNotice(help: DeniedHelp, appName: string): string {
 }
 
 /**
- * 「알림」 화면의 이 기기 상태와 내 기기 목록이다(docs/features/attention/spec.md 의 REQ1-REQ3).
+ * 「알림」 화면의 이 기기 상태와 내 기기 목록이다(docs/features/proactive/attention/spec.md 의 REQ1-REQ3).
  */
 export function PushSettings({
   appName,

@@ -9,7 +9,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * 어느 시각에 돌던 실행을 찾는다. plugin 의 실행 기록을 실행에 붙일 때 쓴다(docs/features/run-trace/design.md 「session 을 실행으로
+ * 어느 시각에 돌던 실행을 찾는다. plugin 의 실행 기록을 실행에 붙일 때 쓴다(docs/features/agent/run-trace/design.md 「session 을 실행으로
  * 푼다」).
  *
  * <p>{@link AgentExecutionRepository} 가 파일 길이 상한에 닿아 따로 둔다. 같은 엔티티를 읽기만 한다.

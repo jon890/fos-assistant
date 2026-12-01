@@ -11,7 +11,7 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 사용 기록 JSON 의 묶기와 자르기다(docs/features/in-chat-login/design.md 의 「PR2 사용 기록」). */
+/** 사용 기록 JSON 의 묶기와 자르기다(docs/features/browser/in-chat-login/design.md 의 「PR2 사용 기록」). */
 class SavedLoginHistoryTest {
 
     private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");

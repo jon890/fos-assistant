@@ -1,5 +1,5 @@
 /**
- * 탭과 설정에서 여는 화면의 제목과 한 줄 설명이다(docs/features/app-shell/design.md 의 「같은 머리 틀」).
+ * 탭과 설정에서 여는 화면의 제목과 한 줄 설명이다(docs/features/chat/app-shell/design.md 의 「같은 머리 틀」).
  *
  * <p>page 와 `loading.tsx` 가 같은 값을 읽어, 읽는 중에도 머리가 같은 글자로 보인다.
  */

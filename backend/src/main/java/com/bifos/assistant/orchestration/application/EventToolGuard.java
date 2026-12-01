@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>사람이 없는 실행(예약 작업, 먼저 살펴보기, 그 결과를 전하는 turn)의 그림 만들기도 여기서 막는다(ADR-20261119 /
  * image-gen-defaults). 실행을 찾지 못한 호출은 Control Plane 밖에서 연 session 이라 이 판정으로 막지 않는다.
  *
- * <p>순서는 {@code docs/features/proactive/design.md} 의 「사건 실행의 도구 판정」 이 갖는다. 자식 등록, 루트 session 에서 도는 실행,
+ * <p>순서는 {@code docs/features/proactive/proactive/design.md} 의 「사건 실행의 도구 판정」 이 갖는다. 자식 등록, 루트 session 에서 도는 실행,
  * 점검 대화, 그 profile 에서 도는 사건 살펴보기를 차례로 본다. 사건 실행은 점검 대화에서만 돌기 때문에, 도는 실행으로 풀린 보통 대화와
  * 점검 대화의 사용자 turn 은 그 실행의 판정을 따른다.
  *

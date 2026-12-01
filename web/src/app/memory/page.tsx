@@ -38,7 +38,7 @@ export default async function MemoryPage({
       </PageFrame>
     );
   const readAt = new Date().toISOString();
-  // 문서 탭과 정리 후보를 읽지 못해도 기억 목록은 그대로 그린다(docs/features/memory.md 의 화면 절).
+  // 문서 탭과 정리 후보를 읽지 못해도 기억 목록은 그대로 그린다(docs/features/memory/memory/README.md 의 화면 절).
   // 화면에는 빠진 것만 보이므로 무엇을 읽지 못했는지 서버 로그에 남긴다.
   for (const [path, read] of [
     ["/api/v1/memory-documents", documents],

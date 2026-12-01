@@ -21,7 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 아침 브리핑 발화 하나를 기본 대화의 살펴보기로 연다(ADR-20261130 / morning-briefing). 규칙은 {@code docs/features/proactive.md} 의
+ * 아침 브리핑 발화 하나를 기본 대화의 살펴보기로 연다(ADR-20261130 / morning-briefing). 규칙은 {@code docs/features/proactive/proactive/README.md} 의
  * 「아침 브리핑」 의 「발화」 가 갖는다.
  *
  * <p>{@code connector} 가 {@code proactive} 보다 위층이라 연결과 판정 plugin 은 여기서 보고 맡길 곳의 code 만 넘긴다. 기본 비서는 발화 때

@@ -4,8 +4,8 @@
 - Date: 2026-12-01
 - **decision-type**: `architecture`
 - **areas**: `security, browser`
-- **현재 규칙의 원본**: [`docs/code-architecture.md`](../code-architecture.md) 「비밀값을 두는 곳」, [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 「사용자 브라우저 표」 의 `browser_saved_login`, 설계 [`in-chat-login/design.md`](../features/in-chat-login/design.md) 의 「PR1 로그인 탭과 잠금」, 「PR2 저장 표」, 「PR2 사용 기록」
-- 스펙 [`in-chat-login/spec.md`](../features/in-chat-login/spec.md) 의 DECISION1, DECISION4, DECISION6, DECISION29, DECISION34, DECISION37 과 설계 DECISION5, DECISION8, DECISION9, DECISION20 을 옮긴다.
+- **현재 규칙의 원본**: [`docs/code-architecture.md`](../code-architecture.md) 「비밀값을 두는 곳」, [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 「사용자 브라우저 표」 의 `browser_saved_login`, 설계 [`in-chat-login/design.md`](../features/browser/in-chat-login/design.md) 의 「PR1 로그인 탭과 잠금」, 「PR2 저장 표」, 「PR2 사용 기록」
+- 스펙 [`in-chat-login/spec.md`](../features/browser/in-chat-login/spec.md) 의 DECISION1, DECISION4, DECISION6, DECISION29, DECISION34, DECISION37 과 설계 DECISION5, DECISION8, DECISION9, DECISION20 을 옮긴다.
 
 ### 결정
 

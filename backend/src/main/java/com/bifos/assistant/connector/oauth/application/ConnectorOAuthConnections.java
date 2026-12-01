@@ -52,7 +52,7 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
 
 
     /**
-     * 취소 범위는 {@code docs/features/connector-oauth/design.md} 의 「취소 범위」 가 갖는다. 공유 앱은 토큰 하나를 취소하면 그 앱의 허락
+     * 취소 범위는 {@code docs/features/connectors/connector-oauth/design.md} 의 「취소 범위」 가 갖는다. 공유 앱은 토큰 하나를 취소하면 그 앱의 허락
      * 전체가 사라져, 같은 사용자의 다른 연결이 그 앱을 쓰고 있으면 취소하지 않는다.
      */
     @Override

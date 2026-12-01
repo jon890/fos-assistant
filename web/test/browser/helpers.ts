@@ -127,7 +127,7 @@ export function todoEntry(page: Page): Locator {
   return page.getByTestId("todo-entry").filter({ visible: true });
 }
 
-/** 이름 아래의 맡긴 일 한 줄이다(docs/features/single-chat-ui/spec.md 의 REQ6). 보이는 것만 고른다 */
+/** 이름 아래의 맡긴 일 한 줄이다(docs/features/chat/single-chat-ui/spec.md 의 REQ6). 보이는 것만 고른다 */
 export function progressLine(page: Page): Locator {
   return page.getByTestId("task-progress").filter({ visible: true });
 }
@@ -144,7 +144,7 @@ export async function openTodo(page: Page) {
 }
 
 /**
- * 설정의 「계정」 묶음을 연다. 화면 밝기, 관리자 화면, 로그아웃이 이 묶음에 있다(docs/features/single-chat-ui/spec.md 의 REQ4).
+ * 설정의 「계정」 묶음을 연다. 화면 밝기, 관리자 화면, 로그아웃이 이 묶음에 있다(docs/features/chat/single-chat-ui/spec.md 의 REQ4).
  * 휴대폰은 묶음 목록이 `/settings` 에서만 보인다.
  */
 export async function openAccountMenu(page: Page, _testInfo?: TestInfo): Promise<Locator> {
@@ -184,7 +184,7 @@ async function testSupport(
 
 /**
  * 그 사용자의 기본 비서를 그 에이전트로 둔다. 검사 사용자는 허용 목록 없이 들어와 기본 비서가 없고, 새 대화는 기본 비서로만
- * 열린다(docs/features/assistant-hub/spec.md 의 REQ4).
+ * 열린다(docs/features/chat/assistant-hub/spec.md 의 REQ4).
  */
 export async function usePrimary(email: string, agentCode: string) {
   const response = await testSupport(email, "PUT", `primary-agent/${agentCode}`);
@@ -203,7 +203,7 @@ export async function clearPrimary(email: string) {
  */
 /**
  * 그 사용자의 기본 대화를 지운 것으로 적는다. 브라우저 검사는 사용자 하나를 함께 쓰고 대화는 기본 대화 하나라
- * (docs/features/single-chat-ui/spec.md 의 REQ1), 공통 fixture 가 검사마다 불러 앞 검사의 대화가 섞이지 않게 한다.
+ * (docs/features/chat/single-chat-ui/spec.md 의 REQ1), 공통 fixture 가 검사마다 불러 앞 검사의 대화가 섞이지 않게 한다.
  */
 export async function resetRoom(email = TEST_EMAIL) {
   const response = await testSupport(email, "DELETE", "chat/room");
@@ -221,7 +221,7 @@ export async function restorePrimaries() {
 
 /**
  * 그 사용자의 실행 하나를 그 에이전트가 돈 것으로 바꾼다. `@` 맡기기를 없애기 전에 남은 맡김과 같은 꼴을 만든다
- * (docs/features/assistant-hub/spec.md 의 REQ6).
+ * (docs/features/chat/assistant-hub/spec.md 의 REQ6).
  */
 export async function relabelExecution(
   email: string,
@@ -239,7 +239,7 @@ export async function relabelExecution(
 /**
  * 그 에이전트와의 빈 대화를 만들고 그 대화를 연다. test-support 경로가 그 에이전트를 그 사용자의 기본 비서로 잠시 둔다.
  *
- * <p>새 대화는 기본 비서로만 열리고 비서가 아닌 대화는 읽기 전용이라(docs/features/assistant-hub/spec.md 의 REQ4, REQ5) 다른
+ * <p>새 대화는 기본 비서로만 열리고 비서가 아닌 대화는 읽기 전용이라(docs/features/chat/assistant-hub/spec.md 의 REQ4, REQ5) 다른
  * 에이전트의 입력창을 보는 검사가 쓴다. 공통 fixture 가 검사가 끝나면 {@link restorePrimaries} 로 되돌린다.
  */
 export async function openConversationWith(
@@ -272,7 +272,7 @@ export async function seedConversation(
 
 /**
  * 그 에이전트와의 보관함 대화(기본 대화가 아닌 대화)를 그 제목으로 만들고 공개 식별자를 돌려준다. 사람이 보낼 수 있는 대화는 기본 대화
- * 하나라(docs/features/single-chat-ui/spec.md 의 REQ2) 화면에서 보관함 대화를 만들 길이 없다.
+ * 하나라(docs/features/chat/single-chat-ui/spec.md 의 REQ2) 화면에서 보관함 대화를 만들 길이 없다.
  */
 export async function seedArchived(
   title: string,

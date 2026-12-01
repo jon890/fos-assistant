@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /**
- * 배포 뒤 확인의 기능별 규칙 판정이다(docs/features/agent-quality/design.md 의 「기능별 문항과 판정」). 네트워크와 DB 를 쓰지 않는다.
+ * 배포 뒤 확인의 기능별 규칙 판정이다(docs/features/admin/agent-quality/design.md 의 「기능별 문항과 판정」). 네트워크와 DB 를 쓰지 않는다.
  *
  * <p>판정 모델을 쓰지 않는다. 기능이 동작했는지를 실행 사건, 결과물, 만들어진 데이터로만 본다.
  */

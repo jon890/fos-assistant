@@ -4,7 +4,7 @@ import com.bifos.assistant.quality.domain.type.CardAction;
 import java.util.List;
 
 /**
- * 평가 묶음 파일 하나다(docs/features/agent-quality/design.md 의 「묶음 파일」). 새 묶음은 파일을 더해 만들고 실행기를 고치지 않는다.
+ * 평가 묶음 파일 하나다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」). 새 묶음은 파일을 더해 만들고 실행기를 고치지 않는다.
  *
  * @param id 묶음 id. 파일 이름과 같다
  * @param title 화면에 보일 이름
@@ -76,7 +76,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
     }
 
     /**
-     * 규칙 판정의 기대다. 칸의 뜻은 docs/features/service-concepts/design.md 의 「평가 세트」 가 갖는다.
+     * 규칙 판정의 기대다. 칸의 뜻은 docs/features/agent/service-concepts/design.md 의 「평가 세트」 가 갖는다.
      *
      * @param cardStatus 마지막으로 누른 승인 줄이 이 상태여야 한다(예: {@code SUCCEEDED})
      * @param check 답변 품질 묶음의 문항이 보는 것({@code sources}, {@code date}, {@code none}, {@code photo-request}, {@code delegate}). 없으면

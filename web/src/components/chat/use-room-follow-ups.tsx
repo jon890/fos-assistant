@@ -22,7 +22,7 @@ function panelOrder(a: RoomFollowUp, b: RoomFollowUp): number {
 }
 
 /**
- * 기본 대화의 할 일과 제안을 읽어 답 아래 카드와 옆 패널 「할 일」 절을 만든다. 자리는 `docs/features/single-chat-ui/design.md` 의
+ * 기본 대화의 할 일과 제안을 읽어 답 아래 카드와 옆 패널 「할 일」 절을 만든다. 자리는 `docs/features/chat/single-chat-ui/design.md` 의
  * 「할 일과 알림의 새 자리(PR1)」 가 갖는다.
  *
  * <p>답 아래에는 그 답이 낸 줄을 그린다. 그 답이 지금 보이지 않으면(다시 생성으로 숨은 버전, 답이 없는 turn) 「할 일」 절에 그린다. 챙기는

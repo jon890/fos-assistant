@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 기본 비서와 늘 이어지는 대화방을 열고 읽는다(docs/features/agent-team/spec.md 의 REQ8).
+ * 기본 비서와 늘 이어지는 대화방을 열고 읽는다(docs/features/agent/agent-team/spec.md 의 REQ8).
  *
  * <p>대화 목록 API 는 대화방을 빼므로 사이드바와 첫 화면이 이 경로로 대화방을 따로 읽는다.
  */

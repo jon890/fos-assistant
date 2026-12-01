@@ -79,7 +79,7 @@ export function useScreenHold({
 /**
  * 화면 위 잠금 띠다. 에이전트가 쓰는 중이면 「직접 할게요」, 직접 하는 중이면 「돌려주기」, 승인한 작업 중이면 단추가 없다.
  * 보기 전용 화면을 누르거나 Esc 를 누르면 `confirm` 이 켜져 「직접 하시겠어요?」 를 묻는다. 동작은
- * `docs/features/browser-cowork/design.md` 의 「PR3 사람 잠금」 이 갖는다.
+ * `docs/features/browser/browser-cowork/design.md` 의 「PR3 사람 잠금」 이 갖는다.
  */
 export function ScreenHoldBand({
   band,

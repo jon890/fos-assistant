@@ -176,7 +176,7 @@ function useQualityChecks() {
 }
 
 /**
- * 관리자 「품질」 화면이다. 첫 칸은 배포 뒤 확인 기록(docs/features/agent-quality/spec.md 의 REQ4), 둘째 칸은 평가 기록(REQ9)이다.
+ * 관리자 「품질」 화면이다. 첫 칸은 배포 뒤 확인 기록(docs/features/admin/agent-quality/spec.md 의 REQ4), 둘째 칸은 평가 기록(REQ9)이다.
  *
  * <p>평가 사용자가 없으면 기록 대신 준비 칸만 보인다.
  */

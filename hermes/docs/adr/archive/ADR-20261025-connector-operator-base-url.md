@@ -20,7 +20,7 @@
 | 여전히 막는 것 | `operator_secrets`, 그 밖의 `operator_env`. 사용자의 자격 증명은 지금처럼 `fields` 로만 받는다 |
 | 허용 범위 | `hermes/tests/test_connectors_contract.py` 의 `OPERATOR_BASE_URL_ENV` 가 커넥터 id 와 env 이름을 함께 고정한다. 목록 밖이면 공통 검사가 실패한다 |
 | 값을 두는 곳 | 운영 목록. 이 저장소의 코드와 문서, 검사에는 실제 주소를 적지 않는다. 검사는 자리표시 주소를 쓴다 |
-| 첫 대상 | `financial-workbench`. [금융 워크벤치 커넥터](../../../../docs/features/financial-workbench.md) 가 갖는다 |
+| 첫 대상 | `financial-workbench`. [금융 워크벤치 커넥터](../../../../docs/features/connectors/financial-workbench/README.md) 가 갖는다 |
 
 ### 맥락
 

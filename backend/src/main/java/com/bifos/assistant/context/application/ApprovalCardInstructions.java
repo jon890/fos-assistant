@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
  * 모든 실행의 공통 지시문에 넣는 승인 카드 절이다. Control Plane 이 플러그인 도구 호출을 막고 돌려준 {@code [승인 대기]} 판정 글을 읽는 법을 말한다.
  *
  * <p>도구 호출 절 바로 뒤에 있던 글을 그대로 옮겼다. {@code ContextAssembler.java} 가 파일 길이 상한에 닿아 따로 둔다
- * ({@code docs/features/tool-fallback/design.md} 의 DECISION3).
+ * ({@code docs/features/agent/tool-fallback/design.md} 의 DECISION3).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ApprovalCardInstructions {

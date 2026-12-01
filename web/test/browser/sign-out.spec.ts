@@ -3,7 +3,7 @@ import { openAccountMenu } from "./helpers.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
-// 설정 「계정」 묶음의 로그아웃을 본다(docs/features/app-shell/spec.md 의 REQ6, docs/features/single-chat-ui/spec.md 의 REQ4). 세션은 테스트마다 자기 context 에만 있다.
+// 설정 「계정」 묶음의 로그아웃을 본다(docs/features/chat/app-shell/spec.md 의 REQ6, docs/features/chat/single-chat-ui/spec.md 의 REQ4). 세션은 테스트마다 자기 context 에만 있다.
 
 async function createConversation(page: Page, title: string): Promise<string> {
   const response = await page.request.post("/api/chat", { data: { text: title, agentCode: "browser" } });

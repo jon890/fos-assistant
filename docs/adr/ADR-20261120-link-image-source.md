@@ -4,7 +4,7 @@
 - Date: 2026-11-20
 - **decision-type**: `architecture`
 - **areas**: `security`
-- **현재 규칙의 원본**: 설계 [`docs/features/generated-image/design.md`](../features/generated-image/design.md) 의 「PR5」, 스펙 [`spec.md`](../features/generated-image/spec.md) 의 REQ20 부터 REQ23 까지, DECISION34 부터 DECISION38 까지, DECISION43 부터 DECISION46 까지(사용자 확인 2026-11-20), [`fos-ctx` README](../../hermes/plugins/fos-ctx/README.md) 의 「그림을 고칠 사진을 받는다」
+- **현재 규칙의 원본**: 설계 [`docs/features/chat/generated-image/design.md`](../features/chat/generated-image/design.md) 의 「PR5」, 스펙 [`spec.md`](../features/chat/generated-image/spec.md) 의 REQ20 부터 REQ23 까지, DECISION34 부터 DECISION38 까지, DECISION43 부터 DECISION46 까지(사용자 확인 2026-11-20), [`fos-ctx` README](../../hermes/plugins/fos-ctx/README.md) 의 「그림을 고칠 사진을 받는다」
 - [ADR-20261120 / image-source](ADR-20261120-image-source.md) 의 받기 길에 가리킴 하나를 더한다. 그 ADR 의 「가리킴이 아닌 값(주소)은 막는다」 는 그대로다. 주소는 `link:` 가리킴으로만 온다
 
 ### 결정

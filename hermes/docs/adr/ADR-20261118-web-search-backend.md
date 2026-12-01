@@ -4,7 +4,7 @@
 - Date: 2026-11-18
 - **decision-type**: `architecture`
 - **areas**: `operations`
-- **현재 규칙의 원본**: 스펙 [`docs/features/answer-quality/spec.md`](../../../docs/features/answer-quality/spec.md)(DECISION2, DECISION10), 기능 파일 [`docs/features/answer-quality.md`](../../../docs/features/answer-quality.md) 의 「검색 서비스」
+- **현재 규칙의 원본**: 스펙 [`docs/features/chat/answer-quality/spec.md`](../../../docs/features/chat/answer-quality/spec.md)(DECISION2, DECISION10), 기능 파일 [`docs/features/chat/answer-quality/README.md`](../../../docs/features/chat/answer-quality/README.md) 의 「검색 서비스」
 
 ### 결정
 
@@ -30,4 +30,4 @@
 
 - 얻는 것: 검색어와 횟수가 실행 사건에 남고, 출처 문항이 기준 쪽으로 가장 가깝다.
 - 감당할 것: 출처 문항이 기준(15)에 2문항 모자라 지침을 고쳐야 한다. 내장 검색이 안 붙은 까닭을 모르므로 Hermes 버전이 바뀌면 다시 잴 수 있다.
-- **확인 방법**: 답변 품질 평가를 지침이나 검색 서비스를 바꿀 때 다시 돌린다. 처음에는 `test/model-eval/answer/` 스크립트였고, 지금은 평가 묶음 `answer-quality` 다([answer-quality.md](../../../docs/features/answer-quality.md) 의 「답변 품질 평가」).
+- **확인 방법**: 답변 품질 평가를 지침이나 검색 서비스를 바꿀 때 다시 돌린다. 처음에는 `test/model-eval/answer/` 스크립트였고, 지금은 평가 묶음 `answer-quality` 다([answer-quality.md](../../../docs/features/chat/answer-quality/README.md) 의 「답변 품질 평가」).

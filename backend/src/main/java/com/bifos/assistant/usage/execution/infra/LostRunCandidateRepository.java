@@ -16,7 +16,7 @@ public interface LostRunCandidateRepository extends Repository<AgentExecution, L
     /**
      * 그 profile 의 실행 가운데 Hermes 가 잃었을 수 있는 run 번호를 최근에 끝난 순으로 읽는다.
      *
-     * <p>새 실행을 보내기 전에 잃은 실행을 해제하려고 쓴다(docs/features/hermes-upgrade/design.md 의 「잃은 실행 미리 풀기」).
+     * <p>새 실행을 보내기 전에 잃은 실행을 해제하려고 쓴다(docs/features/platform/hermes-upgrade/design.md 의 「잃은 실행 미리 풀기」).
      * {@code finished_at} 색인을 탄다.
      */
     @Query("""

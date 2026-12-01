@@ -29,7 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * Control Plane MCP 도구 {@code memory_remember} 의 정의와 처리다(ADR-20261007 / memory-remember). 계약은 {@code docs/features/memory.md} 의
+ * Control Plane MCP 도구 {@code memory_remember} 의 정의와 처리다(ADR-20261007 / memory-remember). 계약은 {@code docs/features/memory/memory/README.md} 의
  * 「에이전트가 기억을 남기는 길」 이 갖는다.
  */
 @Service
@@ -162,7 +162,7 @@ public class McpMemoryRemember {
      * @param memoryId 고칠 기존 항목 번호. 없으면 null
      * @param collection 둘 collection. 없으면 null
      * @param archivable 모델이 자동 보관을 허락했는가. 새 항목에만 적고 기존 항목을 고칠 때는 쓰지 않는다
-     * @param replaces 새 항목이 대신할 옛 항목 번호. 합치기가 아니면 빈 목록이다(docs/features/memory/spec.md 의 REQ6)
+     * @param replaces 새 항목이 대신할 옛 항목 번호. 합치기가 아니면 빈 목록이다(docs/features/memory/memory/spec.md 의 REQ6)
      */
     Map<String, Object> remember(
         McpCaller caller,
@@ -315,7 +315,7 @@ public class McpMemoryRemember {
 
 
     /**
-     * 합치기 결과를 결과 글 끝에 붙인다. 대신하지 못한 번호는 까닭 없이 번호만 알린다(docs/features/memory/spec.md 의 DECISION27). 합치기가 아니면 빈
+     * 합치기 결과를 결과 글 끝에 붙인다. 대신하지 못한 번호는 까닭 없이 번호만 알린다(docs/features/memory/memory/spec.md 의 DECISION27). 합치기가 아니면 빈
      * 글이다.
      */
     private static String replacedText(MemoryRememberResult remembered, String verb) {

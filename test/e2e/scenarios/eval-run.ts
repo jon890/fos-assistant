@@ -1,5 +1,5 @@
 /**
- * 묶음 평가를 가짜 Hermes 로 끝까지 돌린다(docs/features/agent-quality/design.md 의 「검증 전략」 REQ5, REQ15, REQ17).
+ * 묶음 평가를 가짜 Hermes 로 끝까지 돌린다(docs/features/admin/agent-quality/design.md 의 「검증 전략」 REQ5, REQ15, REQ17).
  *
  * <p>러너가 묶음 폴더를 `test/e2e/fixtures/quality-bundles/` 로 바꾼다. 실행기를 고치지 않고 그 폴더의 묶음이 돈다(REQ5).
  * 가짜 Hermes 는 첫 문항에만 링크가 든 답을 주므로 하나는 통과하고 하나는 실패한다. 통과한 대화는 바로 지워지고 실패한 대화는 남는다.

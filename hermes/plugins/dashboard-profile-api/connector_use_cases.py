@@ -1,7 +1,7 @@
 """`assistant.json` 의 `use_cases`(사용 사례 카드)를 읽는다.
 
 형식 규칙은 `hermes/connectors/README.md` 의 「사용 사례 선언」 이 갖는다. 틀린 사례는 그 사례만 빼고 경고 한 줄을 남긴다.
-사례 하나의 오타로 플러그인 전체가 카탈로그에서 빠지지 않게 하려는 것이다(`docs/features/single-chat-ui/design.md` 의 DECISION21).
+사례 하나의 오타로 플러그인 전체가 카탈로그에서 빠지지 않게 하려는 것이다(`docs/features/chat/single-chat-ui/design.md` 의 DECISION21).
 """
 
 import re

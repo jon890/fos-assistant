@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 전문 에이전트의 스킬을 맡길 때 대화를 정하고 질문을 남긴다(docs/features/assistant-hub/spec.md 의 REQ10, DECISION26).
+ * 전문 에이전트의 스킬을 맡길 때 대화를 정하고 질문을 남긴다(docs/features/chat/assistant-hub/spec.md 의 REQ10, DECISION26).
  *
  * <p>대화 turn 을 열지 않으므로 turn 잠금을 잡지 않는다. 답이 도는 동안에도 남긴다. 맡기기는 {@code orchestration} 이 하고, 이
  * 클래스는 그 앞뒤로 대화에 남는 글만 다룬다. {@code orchestration} 은 {@link ChatService} 를 부르지 못해 이 좁은 길을 둔다.
