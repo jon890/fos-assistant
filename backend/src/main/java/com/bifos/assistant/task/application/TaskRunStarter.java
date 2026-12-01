@@ -164,14 +164,15 @@ public class TaskRunStarter {
             turns.close(handle);
             return false;
         }
-        // 이번 발화의 시작 시각은 markRunning 이 적은 시각이다. 입력 끝의 두 줄은 Hermes 입력에만 넣는다.
-        String suffix = route == null ? null : routes.timeLines(
-            prepared.owner().id(), prepared.connector().connectorId(), prepared.taskId(), runId, now.truncatedTo(ChronoUnit.MICROS),
-            prepared.zone());
         try {
+            // 이번 발화의 시작 시각은 markRunning 이 적은 시각이다. 입력 끝의 두 줄은 Hermes 입력에만 넣는다.
+            // 직전 발화 조회가 실패해도 발화를 닫고 대화 잠금을 돌려주도록 이 try 안에서 읽는다.
+            String suffix = route == null ? null : routes.timeLines(
+                prepared.owner().id(), prepared.connector().connectorId(), prepared.taskId(), runId, now.truncatedTo(ChronoUnit.MICROS),
+                prepared.zone());
             backgroundTasks.start("task-run-" + runId, () -> runTurn(runId, prepared, handle, route, suffix));
         } catch (RuntimeException | Error ex) {
-            log.warn("예약 작업의 turn 스레드를 띄우지 못했다 taskRunId={}", runId, ex);
+            log.warn("예약 작업의 실행 시각을 읽지 못했거나 turn 스레드를 띄우지 못했다 taskRunId={}", runId, ex);
             finisher.finishSafely(runId, null, null, false, true);
             turns.close(handle);
             return false;

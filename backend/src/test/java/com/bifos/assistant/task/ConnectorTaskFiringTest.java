@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
@@ -17,6 +18,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingLookup;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
@@ -120,6 +122,10 @@ class ConnectorTaskFiringTest {
     @Autowired
     ConnectorBindingRepository bindings;
 
+    /** 공용 검사 설정이 감시 대역으로 바꾼 연결 조회다. 실행 시각 조회 실패를 끼운다. */
+    @Autowired
+    ConnectorBindingLookup lookup;
+
     @Autowired
     ChatMessageRepository messages;
 
@@ -208,6 +214,21 @@ class ConnectorTaskFiringTest {
         connect(Map.of("family", "a"), NOW.plusSeconds(260));
         fire(NOW.plusSeconds(300));
         assertThat(lastInputTo(specialist)).contains("직전 실행 시각: 2026-12-31T20:04:00+09:00");
+    }
+
+
+    @Test
+    @DisplayName("실행 시각을 읽다 실패해도 발화를 FAILED 로 닫고 대화 잠금을 돌려줘, 다음 발화가 기본 대화를 연다")
+    void timeLinesFailureClosesRunAndReleasesConversation() {
+        ConnectorConnection connection = connect(Map.of("family", "a"), NOW.minusSeconds(86_400));
+        bind(specialist, connection);
+        doThrow(new IllegalStateException("db down")).when(lookup).settingsChangedAt(owner.id(), BOOK);
+
+        TaskRun failed = fire(NOW);
+
+        assertThat(failed.status()).isEqualTo(TaskRunStatus.FAILED);
+        doCallRealMethod().when(lookup).settingsChangedAt(owner.id(), BOOK);
+        assertThat(fire(NOW.plusSeconds(60)).status()).isEqualTo(TaskRunStatus.SUCCEEDED);
     }
 
 
