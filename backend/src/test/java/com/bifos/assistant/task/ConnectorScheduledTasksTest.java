@@ -450,7 +450,7 @@ class ConnectorScheduledTasksTest {
 
 
     private Long primaryOf(CurrentUser user) {
-        return agents.findAll().stream().filter(agent -> agent.ownerUserId().equals(user.id())).findFirst().orElseThrow().id();
+        return agents.findAll().stream().filter(agent -> user.id().equals(agent.ownerUserId())).findFirst().orElseThrow().id();
     }
 
 
