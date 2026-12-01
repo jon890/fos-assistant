@@ -1,7 +1,7 @@
 -- 사용자가 사이트마다 저장한 로그인 정보와 그 사용 기록이다(docs/features/in-chat-login/design.md 의 「PR2 저장 표」).
 -- 아이디와 비밀번호는 주인의 데이터 key 로 감싼 암호문만 둔다. 칸의 뜻은 backend/docs/data-schema.md 가 갖는다.
 CREATE TABLE browser_saved_login (
-    id BIGINT NOT NULL AUTO_INCREMENT,
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '저장한 로그인 번호. AAD 에 들어가 암호문을 이 줄에 묶는다',
     user_id BIGINT NOT NULL COMMENT '주인 사용자. 사용자를 지우면 이 줄과 기록도 함께 지워진다',
     site VARCHAR(253) NOT NULL COMMENT '로그인 화면의 등록 도메인(소문자). 사용자마다 사이트 하나에 한 줄이다',
     login_host VARCHAR(253) NOT NULL COMMENT '저장할 때의 로그인 화면 호스트(소문자). 저장한 값은 이 호스트에만 넣는다',
