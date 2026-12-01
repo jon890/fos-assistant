@@ -10,6 +10,38 @@ async function send(page: Page, text: string) {
   await page.getByRole("button", { name: "보내기" }).click();
 }
 
+test("답을 기다릴 때 작업 과정 아래에 빈 스크롤 영역이 생기지 않는다", async ({ page, hermes }) => {
+  await hermes.holdNextRun();
+  try {
+    await send(page, LONG_ACTIVITY_PROBE);
+    await hermes.waitForHeldRun();
+
+    const block = page.locator('[data-testid="activity-block"][data-mode="live"]');
+    const toggle = block.getByTestId("activity-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(block.getByTestId("activity-item")).toHaveCount(31);
+
+    const measureExtraHeight = () => page.getByTestId("message-scroll").evaluate((element) => {
+      const { paddingTop, paddingBottom } = getComputedStyle(element);
+      const contentHeight = element.firstElementChild!.getBoundingClientRect().height;
+      const expectedHeight = Math.max(element.clientHeight, contentHeight + parseFloat(paddingTop) + parseFloat(paddingBottom));
+      return element.scrollHeight - expectedHeight;
+    });
+
+    await expect.poll(measureExtraHeight, { message: "접힌 작업 과정의 바깥 스크롤 높이" }).toBeLessThanOrEqual(1);
+
+    await toggle.click();
+    const scroll = block.getByTestId("activity-scroll");
+    await expect(scroll).toBeVisible();
+    await expect.poll(() => scroll.evaluate((element) => element.scrollHeight)).toBeGreaterThan(256);
+    await expect.poll(measureExtraHeight, { message: "펼친 작업 과정의 바깥 스크롤 높이" }).toBeLessThanOrEqual(1);
+  } finally {
+    await hermes.releaseLongActivity();
+    await hermes.releaseLongActivity();
+    await hermes.releaseHeldRun();
+  }
+});
+
 test("펼친 작업 과정 목록은 높이 안에서 스크롤하고 맨 아래에 있으면 따라가고 위로 올려 읽으면 따라가지 않는다", async ({ page, hermes }) => {
   await hermes.holdNextRun();
   let runReleased = false;
