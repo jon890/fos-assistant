@@ -102,7 +102,6 @@ public final class ConnectionDtos {
      *
      * @param icon 검증을 통과한 아이콘의 data URL. 없거나 틀렸으면 null
      * @param link 검증을 통과한 {@code https://} 링크. 없거나 틀렸으면 null
-     * @param ownerBrowserLoginUrl 사용자 브라우저에서 먼저 로그인할 {@code https://} 주소. 선언하지 않았으면 null
      * @param standardPlugin {@code assistant.json} 이 없는 표준 플러그인인가. 화면이 「모든 도구를 쓸 때마다 확인」 안내를 보인다
      * @param singleBinding 연결 하나를 에이전트 하나에만 붙이는가. 전문 에이전트 만들기 화면이 떼기 칸을 켠 채 잠근다
      */
@@ -117,7 +116,6 @@ public final class ConnectionDtos {
         String myStatus,
         boolean available,
         List<BoundAgentView> bindings,
-        String ownerBrowserLoginUrl,
         String readmeUrl,
         String linkKind,
         boolean standardPlugin,
@@ -136,7 +134,6 @@ public final class ConnectionDtos {
                 value.myStatus().name(),
                 value.available(),
                 value.bindings().stream().map(BoundAgentView::from).toList(),
-                value.ownerBrowserLoginUrl(),
                 value.appearance().readmeUrl(),
                 value.appearance().linkKind(),
                 value.standardPlugin(),

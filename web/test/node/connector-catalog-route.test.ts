@@ -25,7 +25,6 @@ function summary(change: Record<string, unknown> = {}) {
     myStatus: "DISCONNECTED",
     available: true,
     bindings: [],
-    ownerBrowserLoginUrl: null,
     readmeUrl: null,
     linkKind: "service",
     standardPlugin: false,
@@ -92,56 +91,23 @@ test("웹 카탈로그 라우트는 SVG와 PNG 아이콘, 링크를 유지하고
   ]);
 });
 
-test("웹 카탈로그 라우트는 HTTPS 로그인 안내 주소를 유지하고 선언하지 않은 칸은 버린다", async () => {
-  const loginUrl = "https://example.com/login?return_to=%2Fblog";
+test("웹 카탈로그 라우트는 로그인 안내 주소와 선언하지 않은 칸을 브라우저로 보내지 않는다", async () => {
+  // 로그인 안내는 연결 화면에서 지웠다. 옛 Control Plane 이 그 칸을 내도 옮기지 않는다.
   const response = await getCatalog([
     summary({
-      ownerBrowserLoginUrl: loginUrl,
+      ownerBrowserLoginUrl: "https://example.com/login?return_to=%2Fblog",
       secret: "옮기면 안 되는 값",
       undeclared: "선언하지 않은 값",
     }),
   ]);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), [
-    summary({ icon: null, link: null, ownerBrowserLoginUrl: loginUrl }),
+    summary({ icon: null, link: null }),
   ]);
 });
 
-test("로그인 안내 주소가 없거나 틀려도 카탈로그 행을 유지하고 주소만 null로 내려준다", async () => {
-  const invalidUrls: unknown[] = [
-    undefined,
-    null,
-    7,
-    true,
-    { url: LINK },
-    [LINK],
-    "",
-    "주소 아님",
-    "/login",
-    "http://example.com/login",
-    "javascript:alert(1)",
-    "data:text/html,login",
-    "https://user@example.com/login",
-    "https://:password@example.com/login",
-    "https://user:password@example.com/login",
-  ];
-  const response = await getCatalog([
-    ...invalidUrls.map((ownerBrowserLoginUrl) =>
-      summary({ icon: PNG, link: LINK, ownerBrowserLoginUrl }),
-    ),
-  ]);
-  assert.equal(response.status, 200);
-  assert.deepEqual(
-    await response.json(),
-    Array.from({ length: invalidUrls.length }, () =>
-      summary({ icon: PNG, link: LINK, ownerBrowserLoginUrl: null }),
-    ),
-  );
-});
-
-test("아이콘과 링크, 로그인 안내 주소가 없는 옛 카탈로그도 세 칸을 null로 내려준다", async () => {
+test("아이콘과 링크, README 칸이 없는 옛 카탈로그도 빈 값으로 내려준다", async () => {
   const legacy = summary();
-  Reflect.deleteProperty(legacy, "ownerBrowserLoginUrl");
   Reflect.deleteProperty(legacy, "readmeUrl");
   Reflect.deleteProperty(legacy, "linkKind");
   const response = await getCatalog([legacy]);
@@ -168,7 +134,7 @@ test("장식 칸이 틀려도 플러그인은 유지하고 해당 칸만 비운�
   ]);
 });
 
-test("두 링크는 독립적으로 정제하고 정책과 로그인 주소를 유지한다", async () => {
+test("두 링크는 독립적으로 정제하고 정책을 유지한다", async () => {
   const readmeUrl = "https://github.com/example/project/blob/main/README.md";
   const tools = [
     {
@@ -180,8 +146,7 @@ test("두 링크는 독립적으로 정제하고 정책과 로그인 주소를 �
       grant: true,
     },
   ];
-  const ownerBrowserLoginUrl = "https://example.com/login?return=%2Fhome";
-  const change = { tools, ownerBrowserLoginUrl };
+  const change = { tools };
   const invalid = [
     "http://example.com/",
     "https://user:pw@example.com/",
