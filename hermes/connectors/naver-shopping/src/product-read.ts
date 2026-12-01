@@ -1,12 +1,21 @@
 import {
-  BUY_VISIBLE,
+  BUY_BOX_DRAWN,
   OPEN_OPTION_LISTS,
+  PRODUCT_LAYOUT,
   PRODUCT_SCREEN_OPTIONS,
   PRODUCT_STATE,
 } from "./expressions.ts";
 import { ToolError } from "./errors.ts";
 import { MissingFields, parseStoreProduct } from "./parse-product.ts";
 import { parseScreenOptions, withScreenOptions } from "./screen-options.ts";
+import {
+  benefitsApi,
+  parseBenefits,
+  productApi,
+  productNumber,
+  withApiOptions,
+  type Benefits,
+} from "./store-api.ts";
 import type { Page } from "./tab.ts";
 import { parseJson, type Json } from "./values.ts";
 
@@ -23,12 +32,14 @@ function productValue(raw: unknown): Json {
 
 /**
  * 옵션을 읽지 못한 까닭의 고정 낱말. 진단 줄의 `missing` 에 넣는다(design.md 「준비 진단」). 화면 글은 담지 않는다.
+ * - `api_not_loaded`: 기다리는 동안 상품 요청의 응답을 받지 못했거나 그 응답에도 옵션이 없었다
  * - `screen_not_drawn`: 기다리는 동안 화면 드롭다운도 「구매하기」 도 그려지지 않았다
  * - `screen_values_empty`: 화면 드롭다운은 있는데 값이 빈 묶음이 있다(여러 단계 옵션의 다음 단계)
  * - `no_option_button`: 열 옵션 드롭다운 단추를 찾지 못했다
  * - `options_not_loaded`: 드롭다운을 열었는데 기다리는 동안 상태에 옵션이 들어오지 않았다
  */
 export type OptionsUnknownReason =
+  | "api_not_loaded"
   | "screen_not_drawn"
   | "screen_values_empty"
   | "no_option_button"
@@ -40,8 +51,11 @@ export type StoreRead = {
   product: NonNullable<ReturnType<typeof parseStoreProduct>>;
   /** 옵션을 상태가 아니라 화면 드롭다운에서 읽었다. 준비가 조합 대신 묶음별 값으로 맞춘다. */
   fromScreen?: true;
-  /** `options_unknown` 으로 끝난 까닭. 탭 없이 읽었거나 옵션을 읽었으면 없다. */
-  unknownReasons?: OptionsUnknownReason[];
+  /**
+   * `options_unknown` 으로 끝난 까닭과 화면 모양(`layoutWords`). 탭 없이 읽었거나 옵션을 읽었으면 없다.
+   * 진단 줄의 `missing` 에 그대로 넣는다.
+   */
+  unknownReasons?: string[];
 };
 
 /** 화면 식의 답에 필수 옵션 드롭다운이 하나라도 그려졌는가. 값이 비었어도 그려진 것이다. */
@@ -51,16 +65,58 @@ function screenDrawn(raw: Json) {
 }
 
 /**
+ * 진단 줄에 넣을 화면 모양과 크기(`layout_wide`, `layout_narrow`, `layout_unknown`, `viewport_<폭>x<높이>`). 읽지 못하면 빈 목록이다.
+ * 좁은 모양(1024px 이하)에는 옵션 드롭다운이 없어 옵션을 화면에서 읽지 못한다(2026-12-01 실측).
+ */
+export async function layoutWords(page: Page): Promise<string[]> {
+  const raw = (await page.evaluate(PRODUCT_LAYOUT)) as {
+    width?: unknown;
+    height?: unknown;
+    layout?: unknown;
+  } | null;
+  if (raw === null || typeof raw !== "object") return [];
+  const size = (value: unknown) =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+      ? value
+      : null;
+  const width = size(raw.width);
+  const height = size(raw.height);
+  return [
+    raw.layout === "wide" || raw.layout === "narrow"
+      ? `layout_${raw.layout}`
+      : "layout_unknown",
+    ...(width !== null && height !== null
+      ? [`viewport_${width}x${height}`]
+      : []),
+  ];
+}
+
+/**
  * 스마트스토어·브랜드스토어 상품을 읽는다. 상품이 없으면 `NAVER_SHOPPING_NOT_FOUND` 다.
- * 옵션이 있는데(`optionUsable`) 상태에 옵션이 없고 탭이 열려 있으면 먼저 누르지 않고 화면에 그려진 드롭다운(`PRODUCT_SCREEN_OPTIONS`,
- * 2026-11-29 브랜드스토어 실측)을 읽는다. 준비 상태가 된 직후에는 구매 상자가 아직 그려지지 않았을 수 있어(2026-11-16 실측: 1초쯤 늦다)
- * 화면 드롭다운이나 「구매하기」 가 보일 때까지 다시 묻는다(design.md 「화면 드롭다운 옵션」). 필수 옵션을 읽으면 그것으로 끝낸다.
- * 못 읽으면 옵션 드롭다운을 한 번만 열고(`OPEN_OPTION_LISTS`) 상태를 다시 묻는다(design.md 「옵션 드롭다운 열기(PR3c)」).
- * 그래도 없으면 `options_unknown` 이 붙은 그대로이고 까닭(`unknownReasons`)을 함께 준다.
+ * 옵션이 있는데(`optionUsable`) 상태에 옵션이 없고 탭이 열려 있으면 아래 차례로 읽는다. 앞에서 읽으면 거기서 끝낸다.
+ * 1. 상품 화면이 따로 부른 상품 요청의 응답(조합, 가격, 재고. 2026-12-01 실측). 탭이 받아 둔 것을 기다려 읽고 요청을 새로 보내지 않는다
+ * 2. 누르지 않고 화면에 그려진 드롭다운(`PRODUCT_SCREEN_OPTIONS`, 2026-11-29 브랜드스토어 실측). 준비 상태가 된 직후에는 구매 상자가
+ *    아직 그려지지 않았을 수 있어(2026-11-16 실측: 1초쯤 늦다) 화면 드롭다운이나 구매 단추(`BUY_BOX_DRAWN`)가 보일 때까지 다시 묻는다
+ * 3. 옵션 드롭다운을 한 번만 열고(`OPEN_OPTION_LISTS`) 상태를 다시 묻는다(design.md 「옵션 드롭다운 열기(PR3c)」)
+ * 그래도 없으면 `options_unknown` 이 붙은 그대로이고 까닭과 화면 모양(`unknownReasons`)을 함께 준다.
  * 값을 고르거나 다른 단추를 누르지 않고, 닫는 식도 부르지 않는다. 읽기 탭은 정상으로 끝나면 탭째 닫힌다.
  * 브라우저 연결이 끊기면 식이 던진 연결 오류(`NAVER_SHOPPING_BROWSER_UNREACHABLE`)가 그대로 나간다. 옵션을 모르는 것으로 바꾸지 않는다.
  */
 export async function readStore(
+  raw: unknown,
+  url: string,
+  page?: Page,
+): Promise<StoreRead> {
+  const read = await readOptions(raw, url, page);
+  if (read.unknownReasons && page)
+    return {
+      ...read,
+      unknownReasons: [...read.unknownReasons, ...(await layoutWords(page))],
+    };
+  return read;
+}
+
+async function readOptions(
   raw: unknown,
   url: string,
   page?: Page,
@@ -70,6 +126,15 @@ export async function readStore(
   if (product === null) throw new ToolError("NAVER_SHOPPING_NOT_FOUND");
   if (!product.options_unknown || !page) return { value, product };
   const reasons: OptionsUnknownReason[] = [];
+  const no = productNumber(url);
+  if (no !== null) {
+    const body = await page.response(productApi(no), page.apiWaitMs);
+    const merged = withApiOptions(value, parseJson(body));
+    const parsed = parseStoreProduct(merged, url);
+    if (parsed !== null && !parsed.options_unknown)
+      return { value: merged, product: parsed };
+  }
+  reasons.push("api_not_loaded");
   const drawnBy = Date.now() + Math.min(page.optionWaitMs, page.remaining());
   while (true) {
     const rawScreen = parseJson(await page.evaluate(PRODUCT_SCREEN_OPTIONS));
@@ -84,8 +149,8 @@ export async function readStore(
       reasons.push("screen_values_empty");
       break;
     }
-    // 「구매하기」 가 보이면 구매 상자를 그린 것이다. 화면 드롭다운이 없는 상품이라 드롭다운 열기로 넘어간다.
-    if ((await page.evaluate(BUY_VISIBLE)) === true) break;
+    // 구매 단추가 보이면 구매 상자를 그린 것이다. 화면 드롭다운이 없는 상품이라 드롭다운 열기로 넘어간다.
+    if ((await page.evaluate(BUY_BOX_DRAWN)) === true) break;
     if (Date.now() >= drawnBy) {
       reasons.push("screen_not_drawn");
       break;
@@ -116,4 +181,19 @@ export async function readStore(
       };
     await Bun.sleep(Math.min(OPTION_POLL_MS, Math.max(1, until - Date.now())));
   }
+}
+
+/**
+ * 상품 화면이 따로 부른 혜택 요청의 응답에서 적립 묶음을 읽는다(2026-12-01 실측). 탭이 받아 둔 것을 기다려 읽는다.
+ * 받지 못했거나 읽지 못하면 `null` 이다. 상품 상세만 부르고, 주문서 준비와 채우기는 부르지 않는다(금액에 적립을 넣지 않는다).
+ */
+export async function readBenefits(
+  url: string,
+  page: Page,
+): Promise<Benefits | null> {
+  const no = productNumber(url);
+  if (no === null) return null;
+  return parseBenefits(
+    parseJson(await page.response(benefitsApi(no), page.apiWaitMs)),
+  );
 }

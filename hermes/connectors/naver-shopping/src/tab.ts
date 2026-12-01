@@ -2,6 +2,7 @@ import { CdpSession, httpJson, wsUrlFor } from "./cdp.ts";
 import { classifyPage, humanStepError, naverHost } from "./classify.ts";
 import { ToolError } from "./errors.ts";
 import { GLOBAL_OBJECT, PAGE_PROBE, READY_STATE } from "./expressions.ts";
+import { isStoreApi } from "./store-api.ts";
 
 export type TabOptions = {
   /** 탭 열기부터 꺼내기까지의 전체 제한 시간. */
@@ -10,13 +11,39 @@ export type TabOptions = {
   pollMs?: number;
   /** 옵션 드롭다운을 연 뒤 옵션이 실리기를 기다리는 시간. */
   optionWaitMs?: number;
+  /** 상품 화면이 따로 부르는 요청의 응답(`Page.response`)을 기다리는 시간. */
+  apiWaitMs?: number;
   /** 새 탭 대신 붙을, 앞서 사람에게 넘기며 남긴 탭이다. 승인한 채우기를 이어 갈 때만 준다. 없으면 `NAVER_SHOPPING_TAB_GONE` 이다. */
   tab?: string;
+  /**
+   * 거짓이면 탭에 화면 크기(`VIEWPORT`)를 걸지 않는다. 주문서 채우기만 준다.
+   * 채우기의 「구매하기」 뒤 층과 주문서는 넓은 화면에서 재지 않아 그 동작을 바꾸지 않으려는 것이다.
+   */
+  wide?: boolean;
 };
+
+/**
+ * 플러그인이 여는 탭의 화면 크기. 일반적인 FHD 화면이다(사용자 결정 2026-12-01).
+ * 따로 정하지 않은 새 탭은 780px 폭이었고, 1024px 이하에서 상품 화면은 옵션 칸이 없는 좁은 모양이 된다(2026-12-01 실측).
+ * 「내 브라우저」 화면 공유는 플러그인이 쥔 탭에는 크기를 보내지 않는다(`BrowserScreenSession` 의 쥔 탭 처리).
+ */
+export const VIEWPORT = {
+  width: 1920,
+  height: 1080,
+  deviceScaleFactor: 1,
+  mobile: false,
+} as const;
+
+/** 받아 둔 응답 하나. 본문은 부를 때 `Network.getResponseBody` 로 받는다. */
+type Captured = { url: string; status: number; done: boolean };
+
+/** 응답 본문을 다시 묻는 간격. */
+const RESPONSE_POLL_MS = 50;
 
 const DEFAULT_TIMEOUT_MS = 45_000;
 const DEFAULT_POLL_MS = 250;
 const DEFAULT_OPTION_WAIT_MS = 5_000;
+const DEFAULT_API_WAIT_MS = 5_000;
 
 /**
  * 사람에게 넘기며 남긴 탭이다. 이 MCP 서버 프로세스의 메모리에만 있다.
@@ -51,6 +78,17 @@ export type Page = {
   remaining(): number;
   /** 옵션 드롭다운을 연 뒤 옵션이 실리기를 기다리는 시간. */
   readonly optionWaitMs: number;
+  /** 상품 화면이 따로 부르는 요청의 응답을 기다리는 시간. */
+  readonly apiWaitMs: number;
+  /**
+   * 이 탭이 받은 응답 가운데 `want` 가 고른 주소의 본문 글. 다 받은 것 가운데 마지막 것이다.
+   * `waitMs` 안에 오지 않거나 본문을 받지 못하면 `null` 이다. `watchResponses` 를 이동 전에 불러야 받는다.
+   */
+  response(want: (url: URL) => boolean, waitMs: number): Promise<string | null>;
+  /** 탭에 화면 크기(`VIEWPORT`)를 건다. 걸지 못해도 읽기는 잇고, 좁은 모양이면 옵션 진단이 화면 모양을 남긴다. */
+  setViewport(): Promise<void>;
+  /** 응답 받기를 켠다. `keepUrl` 이 고른 주소의 응답만 기억한다. */
+  watchResponses(keepUrl: (url: URL) => boolean): Promise<void>;
   /** 정상으로 끝나도 이 탭을 닫지 않는다. 주문서 탭처럼 사람에게 남길 때 부른다. */
   keep(): void;
   /** 그 탭을 주소로 옮긴다. 이동 응답의 망 오류 글이 있으면 `errorText` 로 준다. */
@@ -66,6 +104,7 @@ export async function attachPage(
   remaining: () => number,
   onKeep: () => void = () => {},
   optionWaitMs = DEFAULT_OPTION_WAIT_MS,
+  apiWaitMs = DEFAULT_API_WAIT_MS,
 ): Promise<Page> {
   const session = await CdpSession.connect(
     wsUrlFor(cdpUrl, target.webSocketDebuggerUrl),
@@ -90,9 +129,80 @@ export async function attachPage(
     );
     return result?.value;
   };
+  const captured = new Map<string, Captured>();
+  let keepUrl: (url: URL) => boolean = () => false;
+  session.onEvent("Network.responseReceived", (event) => {
+    const raw = event?.response?.url;
+    if (typeof event?.requestId !== "string" || typeof raw !== "string") return;
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      return;
+    }
+    if (!keepUrl(url)) return;
+    captured.set(event.requestId, {
+      url: raw,
+      status: Number(event.response.status),
+      done: false,
+    });
+  });
+  session.onEvent("Network.loadingFinished", (event) => {
+    const seen = captured.get(event?.requestId);
+    if (seen) seen.done = true;
+  });
+  session.onEvent("Network.loadingFailed", (event) => {
+    captured.delete(event?.requestId);
+  });
   return {
     id: target.id,
     evaluate,
+    async setViewport() {
+      try {
+        await session.send(
+          "Emulation.setDeviceMetricsOverride",
+          { ...VIEWPORT },
+          remaining(),
+        );
+      } catch (error) {
+        if (error instanceof ToolError && error.handoff) throw error;
+      }
+    },
+    async watchResponses(keep) {
+      keepUrl = keep;
+      await session.send("Network.enable", {}, remaining());
+    },
+    async response(want, waitMs) {
+      const until = Date.now() + Math.min(waitMs, remaining());
+      while (true) {
+        const found = [...captured]
+          .filter(
+            ([, seen]) =>
+              seen.done && seen.status === 200 && want(new URL(seen.url)),
+          )
+          .at(-1);
+        if (found) {
+          try {
+            const body = await session.send<{
+              body?: unknown;
+              base64Encoded?: unknown;
+            }>("Network.getResponseBody", { requestId: found[0] }, remaining());
+            if (typeof body?.body !== "string") return null;
+            return body.base64Encoded === true
+              ? Buffer.from(body.body, "base64").toString("utf8")
+              : body.body;
+          } catch (error) {
+            // 사람이 브라우저를 넘겨받았으면 그대로 넘긴다. 본문이 이미 버려진 응답은 받지 못한 것으로 본다.
+            if (error instanceof ToolError && error.handoff) throw error;
+            return null;
+          }
+        }
+        if (Date.now() >= until) return null;
+        await Bun.sleep(
+          Math.min(RESPONSE_POLL_MS, Math.max(1, until - Date.now())),
+        );
+      }
+    },
     async call(declaration, args) {
       // 함수 선언을 부를 대상은 페이지의 전역 객체다. 이동하면 객체 id 가 바뀌어 부를 때마다 새로 받는다.
       const global = await session.send<{ result?: { objectId?: unknown } }>(
@@ -118,6 +228,7 @@ export async function attachPage(
     navigate: (url) => session.send("Page.navigate", { url }, remaining()),
     remaining,
     optionWaitMs,
+    apiWaitMs,
     keep: onKeep,
     close: () => session.close(),
   };
@@ -182,7 +293,10 @@ export async function workInTab<T>(
         keepTab = true;
       },
       options.optionWaitMs,
+      options.apiWaitMs,
     );
+    if (options.wide !== false) await page.setViewport();
+    await page.watchResponses(isStoreApi);
     const nav = await page.navigate(url);
     // 이동 자체가 실패하면(망 오류) Chrome 오류 화면도 준비 상태가 된다. 화면 바뀜이 아니라 일시 장애로 답한다.
     if (nav?.errorText) throw new ToolError("NAVER_SHOPPING_UNAVAILABLE");
