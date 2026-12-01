@@ -12,7 +12,7 @@
 | 아침 브리핑 | `kind = BRIEFING` 줄의 시작 단계가 `BriefingTargets` 에서 맡길 전문 에이전트를 고르고 `ProactiveCheckService.startBriefing` 을 부른다. 무엇을 넣을지는 모델이 고르고, 답 전체가 `[SILENT]` 면 대화와 푸시를 남기지 않는다([기본 대화 하나 설계](../single-chat-ui/design.md) 의 「아침 브리핑(PR5)」) |
 | 플러그인 선언 | 대시보드 plugin 이 `assistant.json`(옛 이름 `connector.json`)을 검사해 카탈로그로 내고, backend 는 `ConnectorCatalogDecoder` 로 `ConnectorManifest` 를 읽는다. 둘 다 서비스 이름을 모른다(rule-65) |
 | 실행 밖 도구 호출 | 대시보드의 `POST /api/connectors/<id>/call` 은 확인 도구와 선택지 도구만 보관 파일이나 후보 값으로 한 번 부른다(`connector_manifest.py` 의 `call_tools`) |
-| 연결이 처음 준비될 때 | [기본 대화 하나 스펙](../single-chat-ui/spec.md) 의 PR2(#954, 아직 열림)가 값 등록, 「연결 다시 확인」, 단추 연결의 돌아오기 세 길이 커밋한 뒤 `ConnectorAutoSpecialist` 를 부르게 한다 |
+| 연결이 처음 준비될 때 | [기본 대화 하나 스펙](../single-chat-ui/spec.md) 의 PR2(#954, 머지됨)가 값 등록, 「연결 다시 확인」, 단추 연결의 돌아오기 세 길이 커밋한 뒤 `SpecialistAgentCreator.createIfUnbound` 를 부르게 한다 |
 | 연결 해제 | `ConnectorConnectionService.disconnect` 가 바인딩을 떼고 연결을 `DISCONNECTED` 로 둔다. 행은 남는다 |
 | 층 순서 | `connector` 가 `task` 보다 아래다(`TopLevelPackageOrder`). `connector` 가 `task` 를 부르려면 `connector` 에 port 를 두고 `task` 가 구현한다 |
 | 가계부 | fos-accountbook 의 `plugin/connector.json`(schema 2)이 조회와 기록, 예산 요약 도구를 선언한다. 목표 도구는 없다. 스킬은 `accountbook-api` 하나이고 월 리포트 절차와 계산 스크립트가 그 안에 있다 |
@@ -42,7 +42,7 @@
 | fos-accountbook | 목표 데이터와 API, 목표 도구와 브리핑 줄 도구, 스킬의 리뷰 절차, 두 선언(아래 「fos-accountbook 에 보낼 요구」) |
 
 Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않는다(spec DECISION7). 선언의 칸 이름과 뜻이 일반 플러그인 계약이고, 어느 플러그인이든 같은 칸으로 정기 작업과 브리핑 줄을 선언한다.
-새 테이블은 없다. `task` 에 컬럼 셋을 더한다.
+새 테이블은 없다. `task` 에 컬럼 셋을, `connector_connection` 에 `settings_changed_at` 하나를 더한다.
 
 ## 인터페이스와 데이터
 
@@ -85,6 +85,8 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 | `connector_task_key` | 그 선언의 `id` |
 | `connector_paused_at` | 연결 해제가 이 작업을 멈춘 시각(UTC). 다시 연결할 때 다시 켤 작업을 알아본다. 작업 상태를 사람이 바꾸면 비운다 |
 
+`connector_connection.settings_changed_at` 은 값을 등록할 때 칸 값이나 비밀 앞부분이 앞의 값과 달랐던 마지막 시각이다. 같은 값으로 다시 등록하거나 단추 연결을 다시 해 토큰만 바뀐 것은 적지 않는다. 아래 「발화」 의 직전 실행 시각이 이 시각을 경계로 쓴다(fos-accountbook 요청 R40).
+
 `(owner_user_id, connector_id, connector_task_key)` 에 유일 색인을 둔다. 두 칸이 비어 있는 사람의 작업은 걸리지 않는다. 지운 작업(`ARCHIVED`)도 줄이 남으므로 같은 선언으로 다시 만들지 않는다(spec DECISION12).
 마이그레이션 버전은 F1a 의 계획이 예약한다. 칸 설명은 [`backend/docs/data-schema.md`](../../../backend/docs/data-schema.md) 의 `task` 절에 그 PR 이 더한다.
 
@@ -94,7 +96,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 
 | 때 | 하는 일 |
 | --- | --- |
-| 연결이 `READY` 가 됐다(세 길이 커밋한 뒤, `ConnectorAutoSpecialist` 다음) | 선언마다 그 사용자의 줄을 찾는다. 없으면 만든다. `connector_paused_at` 이 있는 `PAUSED` 줄이면 `TaskService.resume` 처럼 다음 시각을 지금 뒤로 다시 계산해 켜고 칸을 비운다. 멈춘 동안의 시각을 놓친 발화로 세지 않는다. 사람이 멈춘 줄과 `ARCHIVED` 줄은 건드리지 않는다 |
+| 연결이 `READY` 가 됐다(세 길이 커밋한 뒤, `SpecialistAgentCreator.createIfUnbound` 다음) | 선언마다 그 사용자의 줄을 찾는다. 없으면 만든다. `connector_paused_at` 이 있는 `PAUSED` 줄이면 `TaskService.resume` 처럼 다음 시각을 지금 뒤로 다시 계산해 켜고 칸을 비운다. 멈춘 동안의 시각을 놓친 발화로 세지 않는다. 사람이 멈춘 줄과 `ARCHIVED` 줄은 건드리지 않는다 |
 | 만들 때의 값 | `kind = TURN`, `state = ACTIVE`, 선언의 `title`, `instruction`, `cron`, `time_zone = Asia/Seoul`, `missed_policy = SKIP`(spec DECISION14), `notify = ALWAYS`(spec DECISION13), `model_tier` 비움, `agent_id` 는 기본 비서. 다음 시각은 `TaskSchedule` 이 계산한다 |
 | 작업 수 상한에 닿았다 | 만들지 않는다. 이 작업도 상한에 센다(spec DECISION12). 상한은 `TaskService` 의 만들기처럼 사용자 행 잠금 안에서 센다. 사람이 같은 때 작업을 만들어도 상한을 넘지 않는다 |
 | 연결을 해제했다(해제가 커밋한 뒤) | 그 플러그인이 만든 `ACTIVE` 줄을 `PAUSED` 로 두고 `connector_paused_at` 을 적는다. 이미 만든 `QUEUED` 발화는 지금 멈추기처럼 `SKIPPED`(`PAUSED`)로 닫힌다 |
@@ -115,7 +117,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 | 맡을 에이전트 | 요청자가 주인이고 켜진 전문 에이전트 가운데 그 플러그인의 연결이 `READY` 바인딩으로 붙은 것이다. 지금의 맡기기 대상 목록(`SkillDelegations.delegable`) 안에서 고른다. 여럿이면 번호가 가장 작은 것이다 |
 | 전문 에이전트가 없다 | 그 연결이 기본 비서에만 `READY` 로 붙어 있으면(배포 전 연결) 기본 비서의 보통 turn 으로 `/<skill> <지시>` 를 돌린다. 지금 사람이 보낸 스킬 커맨드와 같은 길이다. 그 스킬이 기본 비서에 켜져 있지 않거나 어디에도 붙지 않았으면 `SKIPPED`(`AGENT_UNAVAILABLE`)와 지금 알림이다 |
 | 스킬 | 선언의 `skill` 이 그 에이전트에 켜져 있어야 한다. 아니면 지금 스킬 맡기기처럼 `FAILED` 다 |
-| 입력 | 작업의 지시(사람이 고쳤으면 고친 글) 뒤에 두 줄을 붙인다. 「이번 실행 시각: <이 발화가 시작한 시각(`started_at`)>」 과 「직전 실행 시각: <그 작업의 앞선 `SUCCEEDED` 발화의 `started_at`>」 또는 「직전 실행 시각: 없음」 이다. 시각은 작업 시간대의 ISO 8601 이다. 가계부 스킬은 리뷰의 모든 합계를 「이번 실행 시각」 당시의 값으로 내고(AB10), 차이 줄은 지난 리뷰가 본 달의 합계를 지금 값과 「직전 실행 시각」 당시 값으로 각각 내어 그 차이로 쓴다. 그래서 앞 리뷰가 본 숫자와 차이 줄의 기준이 같다. 예정 시각이나 도구를 부른 시각을 쓰면 그 사이 기록이 두 번 세진다. 지난 리뷰가 본 달은 직전 실행 시각에 spec DECISION14 의 규칙(15일 뒤면 그 달, 아니면 지난달)을 그대로 써서 구한다. 그 달이 이번에 리뷰할 달의 바로 앞 달일 때만 차이 줄을 쓴다. 12월 31일 리뷰는 직전 실행(11월 30일)이 본 11월의 차이를 쓰고, 11월 리뷰를 놓쳐 직전 실행이 10월 31일이면 쓰지 않는다(spec DECISION13, AB5, AB10). 이 줄은 연결이 만든 작업에만 붙이고 Hermes 입력에만 넣는다. 기본 대화에 저장하는 질문 글에는 넣지 않는다 |
+| 입력 | 작업의 지시(사람이 고쳤으면 고친 글) 뒤에 두 줄을 붙인다. 「이번 실행 시각: <이 발화가 시작한 시각(`started_at`)>」 과 「직전 실행 시각: <그 연결의 `settings_changed_at` 뒤에 시작한 그 작업의 앞선 `SUCCEEDED` 발화의 `started_at`>」 또는 「직전 실행 시각: 없음」 이다. 연결 설정(가족 선택 같은 칸 값)이 바뀐 뒤 첫 발화는 「없음」 이고 새 설정에서 한 번 성공한 뒤부터 그 시각을 넘긴다. 바꿀 때마다 경계가 옮겨지므로 A→B→A 로 되돌려도 「없음」 이다(fos-accountbook 요청 R40). 비서는 가족의 뜻을 모른 채 시각만 비교한다. 시각은 작업 시간대의 ISO 8601 이다. 가계부 스킬은 리뷰의 모든 합계를 「이번 실행 시각」 당시의 값으로 내고(AB10), 차이 줄은 지난 리뷰가 본 달의 합계를 지금 값과 「직전 실행 시각」 당시 값으로 각각 내어 그 차이로 쓴다. 그래서 앞 리뷰가 본 숫자와 차이 줄의 기준이 같다. 예정 시각이나 도구를 부른 시각을 쓰면 그 사이 기록이 두 번 세진다. 지난 리뷰가 본 달은 직전 실행 시각에 spec DECISION14 의 규칙(15일 뒤면 그 달, 아니면 지난달)을 그대로 써서 구한다. 그 달이 이번에 리뷰할 달의 바로 앞 달일 때만 차이 줄을 쓴다. 12월 31일 리뷰는 직전 실행(11월 30일)이 본 11월의 차이를 쓰고, 11월 리뷰를 놓쳐 직전 실행이 10월 31일이면 쓰지 않는다(spec DECISION13, AB5, AB10). 이 줄은 연결이 만든 작업에만 붙이고 Hermes 입력에만 넣는다. 기본 대화에 저장하는 질문 글에는 넣지 않는다 |
 | 잠금과 맡기기 | 전문 에이전트에게 맡길 때는 지금 `/에이전트 · 스킬` 발화처럼 대화 잠금만 잡는다(`openLockOnly`). 맡긴 실행 줄이 사용자 자리를 세므로 한 발화가 두 자리를 쓰지 않는다. `SkillDelegations` 에 에이전트와 스킬을 직접 받는 길(`runScheduledOn`)을 더하고, 이름으로 찾는 지금 길과 질문 저장, 실행, 결과 전달을 같이 쓴다. 기본 비서로 도는 두 경우는 지금 보통 발화처럼 `open` 이다 |
 
 에이전트를 이름으로 지시에 적지 않는다. 사용자가 전문 에이전트 이름을 바꾸거나 다시 만들어도 다음 말일 리뷰가 돌게 하려는 것이다.
@@ -177,7 +179,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 - **해제와 발화가 겹친다.** 멈추기는 지금 작업 줄 잠금 순서를 따른다. `RUNNING` 이 먼저면 그 발화는 끝까지 돌고, 맡은 실행의 도구 호출은 바인딩이 떨어져 실패한다
 - **만들기가 실패한다.** 연결은 이미 커밋돼 `READY` 그대로다. 로그를 남기고 다음 날의 만들기가 다시 시도한다
 - **브리핑 줄 도구가 느리다.** `call` 의 시간 제한까지 그 브리핑 시작이 늦어진다. 시작 단계는 트랜잭션 밖에서 부르므로 작업 줄 잠금을 쥐지 않는다. 다만 발화기가 `QUEUED` 줄을 차례로 열므로 그 사이 뒤의 발화도 밀린다. `call` 의 시간 제한 안에서 끝나므로 받아들인다
-- **리뷰 뒤 기록의 한계.** 차이는 두 시각 당시의 합계 차이라, 만든 기록과 고친 금액의 증감, 지운 기록이 모두 들어간다(AB10). 가계부가 고치기 전 금액이나 지운 시각을 남기지 않으면 그 몫은 정확하지 않으므로 A1 이 그 기록을 남긴다. 가족 선택 안내만 남긴 발화도 `SUCCEEDED` 라 그 시각이 기준이 된다. 그 발화 뒤 기록이 차이 줄에 들어가지만 그 달의 리뷰가 숫자를 보이지 않았으므로 해가 작다
+- **리뷰 뒤 기록의 한계.** 차이는 두 시각 당시의 합계 차이라, 만든 기록과 고친 금액의 증감, 지운 기록이 모두 들어간다(AB10). 가계부가 고치기 전 금액이나 지운 시각을 남기지 않으면 그 몫은 정확하지 않으므로 A1 이 그 기록을 남긴다. 가족 선택 안내만 남긴 발화도 `SUCCEEDED` 지만, 그 뒤 연결에서 가족을 고르면 칸 값이 바뀌어 다음 리뷰는 「직전 실행 시각: 없음」 을 받는다(R40). 그래서 숫자를 보이지 않은 발화가 차이 줄의 기준이 되지 않는다
 - **꼭 넣을 줄의 덧붙이기.** 모델이 줄을 고쳐 쓰면 원래 줄이 끝에 한 번 더 붙는다. 같은 뜻이 두 번 보일 수 있지만 빠지지 않는 쪽을 고른다(spec DECISION21)
 - **낡은 목표 카드.** 같은 사용자의 앞 카드는 `pending: "replace"` 가 닫는다. 남은 낡은 카드(다른 사람의 수정 뒤 승인)는 카드 인자의 목표 버전으로 가계부 API 가 거절하고, 위 「앞 카드 닫기」 의 `recheck` 흐름으로 간다
 
@@ -198,13 +200,14 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 
 ## PR 나눔
 
-spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한을 넘을 것으로 보여 셋으로 나눈다. 모든 PR 이 이 설계를 쓴다.
+spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한을 넘을 것으로 보여 F1a, F1b, F1c 로 나누고, F1a 의 묶음 쪽은 다시 F1a2 로 뺐다. 모든 PR 이 이 설계를 쓴다.
 
 | PR | 저장소 | 담는 것 | 시작 조건 | 요구사항 |
 | --- | --- | --- | --- | --- |
 | A1 | fos-accountbook | 월 목표 데이터와 API, 목표 대비 진행 계산, 시각 당시 합계, 연동 토큰 허용 목록(AB1-AB3, AB10) | 없음 | REQ3, REQ4 |
 | A2 | fos-accountbook | 목표 도구와 브리핑 줄 도구, 스킬의 월말 리뷰 절차, 월 리포트 D23·D5 변경, 두 선언, 가족 선택 안내(AB4-AB9) | A1 이 배포됐다 | REQ1-REQ5 의 내용 |
-| F1a | fos-assistant | 대시보드의 `scheduled_tasks` 검사와 노출, `task` 컬럼 셋, `ConnectionLifecycleListener` 와 `ConnectorScheduledTasks`, 매일 돌기, 연결이 만든 작업의 발화, 연결 응답의 `scheduledTasks`, 웹의 상한 안내와 「매달 말일」, 묶음의 `requires` 와 자리 값, `spending-review` 묶음 파일, [`docs/features/schedule.md`](../schedule.md) 와 [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) 의 선언 절 | #954 가 머지됐다 | REQ1 의 발화, REQ6 |
+| F1a | fos-assistant | 대시보드의 `scheduled_tasks` 검사와 노출, `task` 컬럼 셋, `ConnectionLifecycleListener` 와 `ConnectorScheduledTasks`, 매일 돌기, 연결이 만든 작업의 발화, 연결 응답의 `scheduledTasks`, 웹의 상한 안내와 「매달 말일」, [`docs/features/schedule.md`](../schedule.md) 와 [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) 의 선언 절. 직전 실행 시각의 설정 세대(R40)도 담는다 | #954 가 머지됐다 | REQ1 의 발화, REQ6 |
+| F1a2 | fos-assistant | 묶음의 `requires` 와 자리 값 `{declaredTaskInstruction}`, `spending-review` 묶음 파일. F1a 가 운영 코드 줄 상한의 80% 를 넘어 나눴다 | F1a 가 머지됐다 | REQ1 의 배포 뒤 확인 |
 | F1b | fos-assistant | 대시보드의 `briefing` 검사와 `call` 허용, `BriefingTargets` 의 줄 받기, 브리핑의 꼭 넣을 줄 구역과 덧붙이기, [`docs/features/proactive.md`](../proactive.md) 의 「아침 브리핑」 과 README 의 브리핑 줄 계약 | 없음 | REQ5 의 브리핑 쪽 |
 | F1c | fos-assistant | 도구 선언 `pending: "replace"` 의 검사와 앞 카드 닫기, [플러그인 도구 정책](../connector-policy.md) 의 선언 표 | 없음 | REQ3 의 앞 카드 닫기 |
 
@@ -212,20 +215,20 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 
 ## fos-accountbook 에 보낼 요구
 
-코디네이터가 fos-accountbook 메인 세션에 요청으로 보낸다. 번호는 spec 의 「fos-accountbook 에 필요한 것」 과 같다. 도구 이름은 제안이고 그 저장소가 정한다. 바꾸면 이 설계의 선언 예만 바꾸면 된다.
+코디네이터가 fos-accountbook 메인 세션에 요청으로 보낸다. 번호는 spec 의 「fos-accountbook 에 필요한 것」 과 같다. 도구 이름은 그 저장소가 정한 이름이다(fos-accountbook 요청 R41, 2026-12-01).
 
 | ID | 요구 | fos-assistant 와 맞출 것 |
 | --- | --- | --- |
 | AB1 | 월 목표 데이터. 가족, 달(`YYYY-MM`), 카테고리마다 목표 금액과 근거 한 줄, 확정한 사람과 시각, 그 달 목표의 버전 | 없음 |
 | AB2 | 월 목표 API. 한 달 목표 읽기와 통째 바꾸기. 바꾸기는 읽은 버전을 받아 그 사이 바뀌었으면 선언한 오류 코드로 거절한다. 연동 토큰 허용 목록에 둘 다 연다 | 거절 코드를 `errors` 에 복구 어휘 `recheck` 로 선언한다. fos-assistant 는 그 코드와 안내를 자동 turn 에 전한다(ADR-092) |
 | AB3 | 목표 대비 진행. 한 달의 카테고리마다 목표, 쓴 금액(예산 대상 지출만, spec DECISION19), 남은 금액, 비율, 80% 초과와 100% 초과 여부 | 없음 |
-| AB4 | 도구 셋. 목표 읽기(`READ`, `none`), 목표 저장(`WRITE`, `required`, `grant: false`, `conversation_grant` 는 선언하지 않음, `pending: "replace"`), 목표 대비 진행(`READ`, `none`) | `grant: false` 는 상시 허락을, `conversation_grant` 가 없으면 대화 허락을 닫아 호출마다 카드가 된다. `pending: "replace"` 는 F1c 가 정한다 |
-| AB5 | 스킬의 월말 리뷰 절차. 리뷰할 달(15일 뒤면 그 달, 아니면 지난달), 「마감 전」 표기, 평소 대비와 목표 제안(spec DECISION22)을 계산 스크립트로 내고, 목표가 있는 달은 목표 대비를 비교하고, 합계를 지시 끝의 「이번 실행 시각」 당시 값으로 내고, 「직전 실행 시각」 으로 구한 지난 리뷰의 달이 이번 리뷰할 달의 바로 앞 달일 때만 그 달 합계의 지금 값과 직전 실행 시각 당시 값의 차이로 차이 줄을 쓰고, 끝에 목표 저장 도구를 불러 카드를 띄운다. 일회성 확인(D18)과 고친 카드, 만료 안내(spec DECISION16)를 따른다 | 「이번 실행 시각: <ISO 8601>」, 「직전 실행 시각: <ISO 8601>」 또는 「직전 실행 시각: 없음」 두 줄의 꼴 |
+| AB4 | 도구 셋. 목표 읽기 `get_monthly_goals`(`READ`, `none`), 목표 저장 `update_monthly_goals`(`WRITE`, `required`, `grant: false`, `conversation_grant` 는 선언하지 않음, `pending: "replace"`), 목표 대비 진행 `get_goal_progress`(`READ`, `none`) | `grant: false` 는 상시 허락을, `conversation_grant` 가 없으면 대화 허락을 닫아 호출마다 카드가 된다. `pending: "replace"` 는 F1c 가 정한다 |
+| AB5 | 스킬의 월말 리뷰 절차. 리뷰할 달(15일 뒤면 그 달, 아니면 지난달), 「마감 전」 표기, 평소 대비와 목표 제안(spec DECISION22)을 계산 스크립트로 내고, 목표가 있는 달은 목표 대비를 비교하고, 합계를 지시 끝의 「이번 실행 시각」 당시 값으로 내고, 「직전 실행 시각」 으로 구한 지난 리뷰의 달이 이번 리뷰할 달의 바로 앞 달일 때만 그 달 합계의 지금 값과 직전 실행 시각 당시 값의 차이로 차이 줄을 쓰고, 끝에 목표 저장 도구를 불러 카드를 띄운다. 일회성 확인(D18)과 고친 카드, 만료 안내(spec DECISION16)를 따른다 | 「이번 실행 시각: <ISO 8601>」, 「직전 실행 시각: <ISO 8601>」 또는 「직전 실행 시각: 없음」 두 줄의 꼴. 직전 실행 시각은 연결 설정이 같은 성공 발화만이다(R40) |
 | AB6 | 월 리포트 D23 과 D5 의 변경(spec 「fos-accountbook 결정의 변경」) | 없음 |
-| AB7 | 브리핑 줄 도구. 인자 없이 오늘(Asia/Seoul) 이번 달 목표의 80% 를 넘은 항목을 모두 한 줄로 묶어 `{"lines": ["카페 목표의 81%, 1만 9천 원 남음 · 외식 목표의 104%, 8천 원 넘음"]}` 처럼 돌려준다. 넘은 항목이나 목표가 없으면 `{"lines": []}`. `READ`, 승인 `none` | 결과 모양, 플러그인당 3줄과 줄당 200자 |
-| AB8 | 두 선언. `scheduled_tasks: [{id: "month-end-review", title: "말일 지출 리뷰", instruction: "<리뷰 지시>", cron: "0 20 L * *", skill: "accountbook-api"}]`, `briefing: {tool: "<AB7 도구>"}` | 칸 이름과 검사(위 「정기 작업 선언」, 「브리핑 줄 선언」) |
+| AB7 | 브리핑 줄 도구 `get_briefing_lines`. 인자 없이 오늘(Asia/Seoul) 이번 달 목표의 80% 를 넘은 항목을 모두 한 줄로 묶어 `{"lines": ["카페 목표의 81%, 1만 9천 원 남음 · 외식 목표의 104%, 8천 원 넘음"]}` 처럼 돌려준다. 넘은 항목이나 목표가 없으면 `{"lines": []}`. `READ`, 승인 `none` | 결과 모양, 플러그인당 3줄과 줄당 200자 |
+| AB8 | 두 선언. `scheduled_tasks: [{id: "month-end-review", title: "말일 지출 리뷰", instruction: "<리뷰 지시>", cron: "0 20 L * *", skill: "accountbook-api"}]`, `briefing: {tool: "get_briefing_lines"}` | 칸 이름과 검사(위 「정기 작업 선언」, 「브리핑 줄 선언」) |
 | AB9 | 연결의 가족을 고르지 않았고 가족이 여럿이면 리뷰가 멈추지 않고 「연결에서 가족을 골라 주세요」 를 답한다. 브리핑 줄 도구는 빈 목록을 돌려준다 | 브리핑 줄 도구가 이 안내를 돌려주면 매일 아침 푸시가 된다(spec REQ5, DECISION20) |
-| AB10 | 시각 당시 합계. 한 달의 예산 대상 지출 합계를 주어진 시각 당시의 값으로 낸다. 그 시각 뒤에 만든 기록은 빼고, 그 뒤에 고친 기록은 고치기 전 금액으로, 그 뒤에 지운 기록은 넣어 센다. 그래서 두 시각의 합계 차이가 만든 것, 고친 금액의 증감, 지운 것을 모두 담는다. 고치기 전 금액과 지운 시각을 남기는 방법은 그 저장소가 정한다 | AB5 의 두 시각을 그대로 받는다 |
+| AB10 | 시각 당시 합계 `get_budget_total_as_of`. 한 달의 예산 대상 지출 합계를 주어진 시각 당시의 값으로 낸다. 그 시각 뒤에 만든 기록은 빼고, 그 뒤에 고친 기록은 고치기 전 금액으로, 그 뒤에 지운 기록은 넣어 센다. 그래서 두 시각의 합계 차이가 만든 것, 고친 금액의 증감, 지운 것을 모두 담는다. 고치기 전 금액과 지운 시각을 남기는 방법은 그 저장소가 정한다 | AB5 의 두 시각을 그대로 받는다 |
 
 ## 결정
 
