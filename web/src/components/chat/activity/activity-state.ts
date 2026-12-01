@@ -39,9 +39,8 @@ export type ActivityItem = {
   parent?: string;
   /** `agent_delegate` 도구 줄의 맡은 에이전트 이름이다. Control Plane 이 보낸 맡김 줄이나 실행 트리에서 받는다 */
   delegatedAgentName?: string;
-  /** 도구 줄의 Hermes 도구 호출 id 다. 실행 트리에서만 받는다. 기억 줄을 「참고한 기억」 과 잇는다 */
+  /** 실행 트리에서만 받는 도구 호출 id(병렬 줄 짝짓기, 기억 줄 연결)와 `tool_call` 이 실제로 부른 도구 이름(`shownToolName`)이다 */
   toolCallId?: string;
-  /** `tool_call` 줄이 실제로 부른 도구의 등록 이름이다. 실행 트리에서만 받는다. 있으면 줄의 문장을 이 이름으로 정한다(`shownToolName`) */
   calledToolName?: string;
 };
 
@@ -226,6 +225,9 @@ export function applyChatEvent(
   }
   if (event.type === "tool") {
     const name = event.toolName ?? "도구";
+    const pairKey = event.toolCallId ?? name;
+    if (event.phase === "completed")
+      return { ...state, items: finish(items, "tool", pairKey, event) };
     if (event.phase === "started")
       return {
         ...state,
@@ -239,13 +241,11 @@ export function applyChatEvent(
           outputTokens: null,
           durationMs: null,
           state: "running",
-          pairKey: name,
+          pairKey,
           delegatedAgentName: event.delegatedAgentName ?? undefined,
           toolCallId: event.toolCallId ?? undefined,
         }),
       };
-    if (event.phase === "completed")
-      return { ...state, items: finish(items, "tool", name, event) };
   }
   if (event.type === "subagent") {
     if (event.phase === "started")

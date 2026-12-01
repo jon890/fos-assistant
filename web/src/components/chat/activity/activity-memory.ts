@@ -29,6 +29,11 @@ export function memoryLines(
 ): MemoryLines {
   const byItem = new Map<string, MemoryUse[]>();
   const lines = items.filter((item) => isMemoryReadItem(item) && !item.parent);
+  // 같은 호출 id 가 두 줄 이상이면 어느 줄인지 모른다. 그런 id 로는 잇지 않는다
+  const seen = lines.map((line) => line.toolCallId);
+  const exact = (line: ActivityItem) =>
+    line.toolCallId !== undefined &&
+    seen.indexOf(line.toolCallId) === seen.lastIndexOf(line.toolCallId);
   const add = (key: string, use: MemoryUse) =>
     byItem.set(key, [...(byItem.get(key) ?? []), use]);
   const legacy: MemoryUse[] = [];
@@ -36,8 +41,7 @@ export function memoryLines(
   for (const use of uses) {
     const calls = use.toolCallIds ?? [];
     const matched = lines.filter(
-      (line) =>
-        line.toolCallId !== undefined && calls.includes(line.toolCallId),
+      (line) => exact(line) && calls.includes(line.toolCallId!),
     );
     // 호출 id 가 있는데 맞는 줄이 없으면 어느 줄인지 모른다. 다른 줄에 붙이지 않고 맨 끝에 모은다
     if (matched.length === 0) (calls.length === 0 ? legacy : orphans).push(use);

@@ -108,6 +108,29 @@ test("호출 id 가 맞지 않는 기억은 제목 없는 다른 기억 줄에 �
   assert.deepEqual(lines.orphans.map((entry) => entry.title), ["내 기억"]);
 });
 
+test("같은 호출 id 가 두 줄에 있으면 어느 줄인지 몰라 붙이지 않고 맨 끝에 모은다", () => {
+  const items = fromTree(tree([...call(1, MEMORY_READ, "0"), ...call(3, MEMORY_READ, "0")]));
+
+  const lines = memoryLines(items, [use(1, "하나", ["0"]), use(2, "둘", ["0"])]);
+  assert.equal(lines.byItem.size, 0);
+  assert.deepEqual(lines.orphans.map((entry) => entry.title), ["하나", "둘"]);
+});
+
+test("병렬로 돈 같은 이름의 중계 도구는 호출 id 로 짝지어 실제 도구 이름이 바뀌지 않는다", () => {
+  // 검색(A)과 기억 읽기(B)가 함께 시작하고 B 가 먼저 끝난다.
+  const items = fromTree(tree([
+    tool(1, "TOOL_STARTED", "tool_call", { toolCallId: "call-a" }),
+    tool(2, "TOOL_STARTED", "tool_call", { toolCallId: "call-b" }),
+    tool(3, "TOOL_COMPLETED", "tool_call", { toolCallId: "call-b", calledToolName: MEMORY_READ }),
+    tool(4, "TOOL_COMPLETED", "tool_call", { toolCallId: "call-a", calledToolName: "web_search" }),
+  ]));
+
+  assert.deepEqual(titles(items, [use(12, "딸 이름", ["call-b"])]), [
+    ["검색했어요", []],
+    ["기억을 떠올렸어요", ["딸 이름"]],
+  ]);
+});
+
 test("기억 줄이 하나도 없으면 붙일 곳 없는 기억으로 남긴다", () => {
   const items = fromTree(tree(call(1, "web_search", "call-a")));
 
