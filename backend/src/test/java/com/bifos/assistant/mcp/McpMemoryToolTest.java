@@ -201,6 +201,7 @@ class McpMemoryToolTest {
                 "browser_page_screenshot",
                 "browser_tab_close",
                 "browser_tab_open",
+                "browser_page_click",
                 "browser_page_act");
         JsonNode search = StreamSupport.stream(listed.path("result").path("tools").spliterator(), false)
             .filter(tool -> "memory_search".equals(tool.path("name").asString()))

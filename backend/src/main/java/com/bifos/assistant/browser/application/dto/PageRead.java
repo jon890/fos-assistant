@@ -61,7 +61,7 @@ public record PageRead(
     /**
      * 그 번호 요소가 승인 때와 같은지 볼 값이다. 번호, 종류, 이름, 사람만 할 판정, 켜고 끄는 요소면 켜짐 상태이고, 없으면 번호만이다. 꺼짐, 입력
      * 종류, 입력값은 넣지 않아 글자를 넣거나 그 때문에 단추가 켜져도 같다. 켜짐 상태를 넣어 승인한 뒤 사람이 스위치를 바꿨으면 다르다(profile-browser-sync
-     * 설계 DECISION14). 종류와 이름이 같은 요소가 화면에 여럿이면 앞 영역의 요소 수가 바뀔 때 이웃 요소가 그 번호로 밀려 와도 구분되지 않으므로,
+     * 설계 DECISION14). 켜짐 상태를 담지 않던 옛 카드의 켜고 끄는 대상은 달라 다시 승인받는다. 종류와 이름이 같은 요소가 화면에 여럿이면 앞 영역의 요소 수가 바뀔 때 이웃 요소가 그 번호로 밀려 와도 구분되지 않으므로,
      * 화면의 모든 요소의 같은 값을 더한다. 그 목록에는 켜짐 상태를 넣지 않아 앞 단계가 누른 체크 칸 하나로 멈추지 않는다.
      */
     public List<Object> identity(String ref) {
@@ -70,7 +70,10 @@ public record PageRead(
             return List.of(ref);
         }
         List<Object> row = new ArrayList<>(row(target.get()));
-        row.add(state(target.get()));
+        if (Boolean.TRUE.equals(target.get().get("toggle"))) {
+            // 켜고 끄는 대상만 켜짐 상태를 더한다. 다른 대상의 값은 그 전과 같아 배포 때 떠 있던 카드도 같은 화면이면 실행된다
+            row.add(state(target.get()));
+        }
         long same = elements.stream().filter(each -> sameName(each, target.get())).count();
         return same > 1 ? List.of(row, elements.stream().map(PageRead::row).toList()) : row;
     }

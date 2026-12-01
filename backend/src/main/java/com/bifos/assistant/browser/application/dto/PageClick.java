@@ -21,6 +21,8 @@ public record PageClick(Status status, String site) {
         /** 사람만 할 요소다. */
         HUMAN_ONLY,
         /** 쓰기일 수 있는 누르기라 카드를 받아야 한다. */
-        NEEDS_APPROVAL
+        NEEDS_APPROVAL,
+        /** 사람이 「직접 할게요」 로 브라우저를 가져가 누르지 않았거나 누르는 도중 멈췄다. */
+        TAKEN_OVER
     }
 }

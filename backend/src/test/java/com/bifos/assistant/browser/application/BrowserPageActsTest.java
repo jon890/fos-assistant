@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageClick;
+import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
@@ -454,6 +455,27 @@ class BrowserPageActsTest {
 
         assertThat(act(form, List.of(PageStep.type("e1", "안녕\n다음 줄")), false)).isEqualTo(new PageActResult(PageActStatus.EDITOR_CLEARED, 0));
         assertThat(cdp.sent("Input.insertText")).extracting(sent -> sent.params().get("text")).containsExactly("안녕");
+    }
+
+
+    @Test
+    @DisplayName("탭을 쥔 직후 사람이 「직접 할게요」 로 가져갔으면 옮기지도 누르지도 않는다")
+    void clickStopsWhenTakenOverAfterHolding() {
+        readValue = read("[{\"ref\":\"e1\",\"kind\":\"link\",\"label\":\"다음 쪽\",\"href\":\"https://booking.example.com/2\",\"free_click\":true}]");
+        when(holds.held(OWNER)).thenReturn(false, true);
+
+        assertThat(acts.click(OWNER, "T1", "e1").status()).isEqualTo(PageClick.Status.TAKEN_OVER);
+        assertThat(cdp.sent("Page.navigate")).isEmpty();
+        assertThat(commands()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("켜고 끄는 요소가 아닌 대상의 승인 값은 그 전과 같아 배포 때 떠 있던 카드도 같은 화면이면 실행된다")
+    void identityOfPlainTargetIsUnchanged() {
+        PageRead read = PageReadScript.parse(JSON.readTree(read(ELEMENTS)), "booking.example.com");
+
+        assertThat(read.identity("e2")).isEqualTo(List.of("e2", "button", "다음", false));
     }
 
 

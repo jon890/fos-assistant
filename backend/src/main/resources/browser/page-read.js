@@ -189,12 +189,13 @@
       return { ok: false, url: location.href };
     }
     if (command.op === "paragraph") {
-      // 편집기에 문단 나눔 하나를 넣는다. 키 사건 없이 beforeinput, input(insertParagraph)만 가므로 Enter 로 보내는 편집기도 보내지 않는다.
+      // 편집기에 문단 나눔 하나를 넣는다. 키 사건 없이 문단 나눔 입력 사건(insertParagraph)만 가므로 Enter 로 보내는 편집기도 보내지 않는다.
       // 앞 조각이 편집기에 남아 있지 않으면(보내기로 다룬 편집기가 글을 비웠다) 나누지 않는다
-      const kept = el.isContentEditable && el.contains(document.activeElement)
+      // 나눈 직후에도 같은 확인을 해, 문단 나눔을 보내기로 다룬 편집기면 다음 조각을 넣지 않는다
+      const kept = () => el.isConnected && el.isContentEditable && el.contains(document.activeElement)
         && (!command.after || (el.innerText || "").includes(command.after));
-      if (!kept) return { ok: false, cleared: true, url: location.href };
-      return { ok: document.execCommand("insertParagraph"), url: location.href };
+      if (!kept() || !document.execCommand("insertParagraph") || !kept()) return { ok: false, cleared: true, url: location.href };
+      return { ok: true, url: location.href };
     }
     el.scrollIntoView({ block: "center", inline: "nearest" });
     if (command.op === "select") {

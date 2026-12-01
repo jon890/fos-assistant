@@ -358,3 +358,20 @@ test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, 
   expect(await page.inputValue("#y")).toBe("b");
   expect(await page.evaluate(() => (window as unknown as { events: string[] }).events)).toEqual(["input", "change"]);
 });
+
+test("문단 나눔을 보내기로 다뤄 글을 비우는 편집기는 나눈 직후 알아채고 다음 조각을 넣지 않게 한다", async ({ page }) => {
+  // 문단 나눔 입력 사건을 보내기로 다뤄 글을 비우는 편집기다. execCommand 는 input 사건(insertParagraph)을 낸다
+  await page.setContent(`<div id="chat" contenteditable="true" aria-label="메시지"></div>`);
+  await page.evaluate(() => {
+    const chat = document.getElementById("chat")!;
+    chat.addEventListener("input", (event) => {
+      if ((event as InputEvent).inputType === "insertParagraph") chat.textContent = "";
+    });
+  });
+  const run = (op: string, extra: Record<string, string> = {}) =>
+    page.evaluate(SOURCE.replace("__COMMAND__", JSON.stringify({ ref: "e1", op, kind: "editor", label: "메시지", ...extra })));
+
+  expect(await run("focus")).toMatchObject({ ok: true });
+  await page.keyboard.insertText("첫 문단");
+  expect(await run("paragraph", { after: "첫 문단" })).toMatchObject({ ok: false, cleared: true });
+});

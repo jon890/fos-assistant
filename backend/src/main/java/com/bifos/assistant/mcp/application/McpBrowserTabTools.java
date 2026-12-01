@@ -270,6 +270,7 @@ public class McpBrowserTabTools {
                 "그 요소가 지금 화면에 없거나 읽는 사이 화면이 바뀌어 누르지 않았다."),
                 ToolFailureText.alternative(status, "browser_page_read 로 다시 읽고 그 ref 로 다시 부른다"));
             case BROWSER_STOPPED, UNKNOWN_TAB, BLOCKED_SITE -> readFailure(PageReadStatus.valueOf(click.status().name()));
+            case TAKEN_OVER -> humanHeld("누르지 않았다");
         };
     }
 

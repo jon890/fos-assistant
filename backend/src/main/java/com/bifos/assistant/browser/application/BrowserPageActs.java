@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -114,11 +115,18 @@ public class BrowserPageActs {
                 return new PageClick(PageClick.Status.BLOCKED_SITE, site);
             }
             PageClick.Status status;
+            AtomicBoolean taken = new AtomicBoolean();
             try (CdpConnection connection = connector.connect(browser.cdp(), page.get().id(), event -> {
             }, () -> {
             })) {
-                status = clickOn(connection, browser, page.get(), ref, readable);
-            } catch (CompletionException ex) {
+                status = clickOn(connection, browser, page.get(), ref, readable, () -> {
+                    taken.set(true);
+                    connection.close();
+                }, () -> taken.get() || holds.held(userId));
+            } catch (CompletionException | IllegalStateException ex) {
+                if (taken.get()) {
+                    return new PageClick(PageClick.Status.TAKEN_OVER, site);
+                }
                 throw new IllegalStateException("page click failed", ex);
             }
             browsers.touch(userId);
@@ -127,7 +135,12 @@ public class BrowserPageActs {
     }
 
 
-    private PageClick.Status clickOn(CdpConnection connection, RunningBrowser browser, CdpTarget page, String ref, Predicate<String> readable) {
+    /**
+     * 그 연결에서 요소 하나를 다룬다. 탭을 쥔 뒤 「직접 할게요」 회수 감시에 연결을 등록하고, 등록 직후와 다루기 직전에 잠금을 다시 본다. 사람이
+     * 가져갔으면 아무것도 하지 않고 {@link PageClick.Status#TAKEN_OVER} 다. 그 사이 가져가면 감시가 연결을 닫아 남은 명령이 가지 않는다.
+     */
+    private PageClick.Status clickOn(CdpConnection connection, RunningBrowser browser, CdpTarget page, String ref, Predicate<String> readable,
+        Runnable takeOver, BooleanSupplier takenOver) {
         long context = BrowserTabControl.isolatedContext(connection);
         PageRead read = BrowserTabControl.readOn(connection, context, page.url(), readable);
         if (read.status() != PageReadStatus.OK) {
@@ -143,7 +156,11 @@ public class BrowserPageActs {
         if (!Boolean.TRUE.equals(element.get().get("free_click"))) {
             return PageClick.Status.NEEDS_APPROVAL;
         }
-        try (BrowserUsageHandle held = agentTabs.hold(browser.browser().id(), page.id())) {
+        try (BrowserUsageHandle held = agentTabs.hold(browser.browser().id(), page.id());
+            BrowserUsageHandle watched = holds.watch(browser.browser().id(), takeOver)) {
+            if (takenOver.getAsBoolean()) {
+                return PageClick.Status.TAKEN_OVER;
+            }
             Object href = element.get().get(PageRead.HREF);
             if ("link".equals(element.get().get("kind"))) {
                 // 링크는 누르지 않는다. 목적지도 읽기와 같은 판정(공개 웹 주소, 막는 사이트)을 다시 지난다
