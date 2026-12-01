@@ -14,7 +14,7 @@ import { dirname, join, posix } from "node:path";
 import { AREA_DATA, FEATURES_DIR, REPO_ROOT, STATUSES, newPathOf, readFeatures, renderAreaIndex, renderRootIndex, statusOf } from "./feature-docs.ts";
 
 const SKIP = [/^backend\/src\/main\/resources\/db\/migration\//, /^scripts\/docs\/feature-areas\.json$/];
-const TEXT = /\.(?:md|ts|tsx|mts|mjs|js|cjs|java|kt|py|json|ya?ml|txt|sql|sh|toml|properties|html|css)$/;
+const TEXT = /\.(?:md|ts|tsx|mts|mjs|js|cjs|java|kt|kts|py|json|ya?ml|txt|sql|sh|toml|properties|html|css|template)$/;
 
 function git(...args: string[]): string {
   return execFileSync("git", args, { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });

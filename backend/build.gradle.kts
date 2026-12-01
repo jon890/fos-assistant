@@ -129,7 +129,7 @@ tasks.withType<Test>().configureEach {
     }
     // 검사 메서드의 순서를 바꿔 앞 검사가 남긴 상태를 찾을 때 준다. 예: -Pjunit.jupiter.testmethod.order.default=com.bifos.assistant.testsupport.ReversedMethodNameOrder
     providers.gradleProperty("junit.jupiter.testmethod.order.default").orNull?.let { systemProperty("junit.jupiter.testmethod.order.default", it) }
-    // 기억 합성 측정의 기준 파일을 다시 쓰는 속성이다. 절차는 docs/features/memory.md 의 「기준 파일」 이 갖는다.
+    // 기억 합성 측정의 기준 파일을 다시 쓰는 속성이다. 절차는 docs/features/memory/memory/README.md 의 「기준 파일」 이 갖는다.
     providers.gradleProperty("memoryEval.writeBaseline").orNull?.let { systemProperty("memoryEval.writeBaseline", it) }
     // 기준 파일만 바뀌어도 테스트가 옛 결과로 건너뛰지 않게 입력으로 둔다.
     // inputs.dir 은 디렉터리가 없으면 태스크 검증이 실패해 기준을 처음 만들 수 없다.
@@ -164,7 +164,7 @@ tasks.register<Test>("archTest") {
 
 /**
  * 합성 사례로 기억이 답에 반영되는지 모델로 판정한다. 설정 환경 변수가 없으면 그 검사를 건너뛰고 성공으로 끝난다.
- * 방법과 설정 이름은 docs/features/memory.md 의 「답 판정」 이 갖는다. CI 에서 돌리지 않는다.
+ * 방법과 설정 이름은 docs/features/memory/memory/README.md 의 「답 판정」 이 갖는다. CI 에서 돌리지 않는다.
  */
 tasks.register<Test>("memoryJudgeEval") {
     group = "verification"
