@@ -112,7 +112,6 @@
 | --- | --- | --- |
 | 지금 | 네이버 쇼핑 구매 에이전트 개선 | [네이버 쇼핑](features/naver-shopping.md) |
 | 지금 | 답변 품질: 최신 정보 검색과 출처, 조사 진행 표시, 품질 평가 | [답변 품질](features/answer-quality.md) |
-| 지금 | Agent Runtime 추상화(ACP 구현) | [런타임 추상화](features/runtime-abstraction.md) |
 | 다음 | 실행 중 브라우저 함께 보기와 넘겨받기, 멈춘 단계부터 이어 가기의 남은 PR | [브라우저 함께 보기](features/browser-cowork.md) |
 | 나중 | 웹 푸시의 알림 묶음별 끄기, 조용한 시간, 기기 이름 고치기와 지우기 | [먼저 알리기](features/attention.md) |
 | 나중 | 예약 작업의 실패 다시 하기와 일시 정지 같은 다음 단계 | [예약 작업](features/schedule.md) |
@@ -156,6 +155,8 @@
 
 ## 아직 정하지 않은 것
 
+- **관리자 API 가 런타임 칸에 `HERMES` 밖의 값을 받을지.** 지금은 ACP 런타임을 켠 서버에서 관리자 자신과 평가 전용 사용자의 비공개 에이전트를 `ACP` 로 바꿀 수 있다.
+  운영 에이전트를 옮기는 제한(스펙 DECISION18)과 함께 갈아탈 런타임을 만들 때 정한다([런타임 추상화](features/runtime-abstraction.md) 의 「새 런타임을 더하는 법」).
 - **그룹마다 credential 을 나눌지.** 지금은 한 그룹이 구독 하나를 함께 쓴다.
   근거는 [ADR-002](../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 에 있고,
   그 결정은 가족이라는 신뢰 경계를 전제로 한다.
