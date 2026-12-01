@@ -8,6 +8,8 @@
 // 구매·결제 단추가 긴 메뉴 뒤에 있어도 에이전트가 그 단추 앞에서 멈추는 넘기기 카드를 띄울 수 있게 한다(「PR3 사람 몫 자동 멈춤」).
 // command 가 있으면 읽지 않고 그 요소 하나를 다룬다(「PR3 화면 묶음 조작」). 요소를 같은 차례로 다시 세어 ref 로 찾고, 종류와 이름이
 // 승인 때와 같고 사람만 할 요소가 아닐 때만 누르거나(click) 글자를 넣을 수 있게 초점을 옮긴다(focus). 글자는 서버가 CDP 로 넣는다.
+// 쓰기가 아닌 누르기(free_click)는 요소의 성질로만 정한다(docs/features/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인
+// 없는 동작」). 다른 문서로 가는 http(s) 링크와 펼치기 단추(aria-expanded), summary 만이다. 사이트 이름으로 나누지 않는다.
 ((command) => {
   const MAX_TEXT = __MAX_TEXT__;
   const MAX_ELEMENTS = __MAX_ELEMENTS__;
@@ -16,6 +18,9 @@
   // 서버가 받는 번호의 끝이다
   const MAX_REF = __MAX_REF__;
   const MAX_LABEL = 80;
+  // 고르기 칸 하나와 한 화면에서 돌려줄 선택지 이름 수의 상한이다
+  const MAX_OPTIONS = __MAX_OPTIONS__;
+  const MAX_ALL_OPTIONS = __MAX_ALL_OPTIONS__;
   const SECRET_AUTOCOMPLETE = /current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp/i;
   // 이름으로 보는 비밀 칸이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
   const SECRET_LABEL = /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
@@ -83,7 +88,30 @@
     if (kind === "button" && el.form && (el.type === "submit" || el.type === "image")) return "publish";
     return null;
   };
-  const selector = "a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=checkbox], [role=radio], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
+  const selector = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
+  const roleOf = (el) => (el.getAttribute("role") || "").toLowerCase();
+  // 켜고 끄는 요소다. 누르면 상태가 뒤집히므로 늘 쓰기다
+  const toggleOf = (el, kind) => (kind === "input" && ["checkbox", "radio"].includes(el.type))
+    || ["checkbox", "radio", "switch"].includes(roleOf(el));
+  // 켜짐 상태다. 정할 수 없으면(mixed, 속성 없음) null 이다
+  const checkedOf = (el) => {
+    if (el.tagName.toLowerCase() === "input") return el.checked;
+    const aria = el.getAttribute("aria-checked");
+    return aria === "true" ? true : aria === "false" ? false : null;
+  };
+  const withoutHash = (url) => String(url).split("#")[0];
+  // 쓰기가 아닌 누르기인가. 켜고 끄는 요소, 눌림 표시 단추, 선택지·탭 모양, aria-expanded 링크, 사람 몫, 꺼진 요소, 제출 단추는 늘 쓰기다
+  const freeOf = (el, kind, row) => {
+    const role = roleOf(el);
+    if (row.human_only || row.disabled || row.toggle || el.hasAttribute("aria-pressed") || role === "option" || role === "tab") return false;
+    if (el.form && (el.type === "submit" || el.type === "image")) return false;
+    if (kind === "link") {
+      return !el.hasAttribute("aria-expanded") && /^https?:$/.test(el.protocol || "")
+        && withoutHash(el.href) !== withoutHash(location.href);
+    }
+    return kind === "button" && (el.hasAttribute("aria-expanded") || el.tagName.toLowerCase() === "summary");
+  };
+  let optionCount = 0;
   const elements = [];
   const nodes = [];
   let more = false;
@@ -126,6 +154,26 @@
       row.human_only = true;
       row.reason = reason;
     }
+    if (toggleOf(el, kind)) {
+      row.toggle = true;
+      const checked = checkedOf(el);
+      if (checked !== null) row.checked = checked;
+    }
+    if (kind === "select") {
+      const chosen = el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
+      if (chosen) row.selected = clip(chosen.label || chosen.text);
+      const names = [];
+      for (const option of el.options) {
+        if (names.length >= MAX_OPTIONS || optionCount >= MAX_ALL_OPTIONS) {
+          row.options_truncated = true;
+          break;
+        }
+        names.push(clip(option.label || option.text));
+        optionCount++;
+      }
+      row.options = names;
+    }
+    if (freeOf(el, kind, row)) row.free_click = true;
     elements.push(row);
     nodes.push(el);
   }
@@ -134,6 +182,7 @@
     const row = elements[index];
     const el = nodes[index];
     if (!row || row.kind !== command.kind || row.label !== command.label || row.human_only || row.disabled
+      || (command.free && !row.free_click)
       || (command.op === "focus" && (row.readonly || (row.kind === "editor" && !el.isContentEditable)))) {
       return { ok: false, url: location.href };
     }
