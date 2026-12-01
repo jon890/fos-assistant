@@ -4,7 +4,7 @@
 - Date: 2026-11-21
 - **decision-type**: `architecture`
 - **areas**: `security`
-- **현재 규칙의 원본**: 설계 [`docs/features/agent-found-image/design.md`](../features/agent-found-image/design.md), 스펙 [`spec.md`](../features/agent-found-image/spec.md) 의 REQ2, REQ3, DECISION4, DECISION5, DECISION18, DECISION19, DECISION25(사용자 확인 2026-11-21), [`fos-ctx` README](../../hermes/plugins/fos-ctx/README.md) 의 「찾은 주소를 알린다」
+- **현재 규칙의 원본**: 설계 [`docs/features/chat/agent-found-image/design.md`](../features/chat/agent-found-image/design.md), 스펙 [`spec.md`](../features/chat/agent-found-image/spec.md) 의 REQ2, REQ3, DECISION4, DECISION5, DECISION18, DECISION19, DECISION25(사용자 확인 2026-11-21), [`fos-ctx` README](../../hermes/plugins/fos-ctx/README.md) 의 「찾은 주소를 알린다」
 - 비서가 찾은 주소를 받지 않기로 한 [ADR-20261120 / link-image-source](ADR-20261120-link-image-source.md) 의 그 항목만 대체한다. 내부망 차단, 금지 목록, 받는 것, 남기는 것은 그 ADR 그대로다
 
 ### 결정

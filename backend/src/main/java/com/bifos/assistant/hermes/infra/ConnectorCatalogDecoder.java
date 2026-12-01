@@ -8,6 +8,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.hermes.application.dto.ConnectorSnapshotDeclaration;
 import com.bifos.assistant.hermes.application.dto.ConnectorUnknownErrors;
+import com.bifos.assistant.hermes.application.dto.ConnectorScheduledTask;
 import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
 import java.net.URI;
 import java.util.ArrayList;
@@ -67,7 +68,8 @@ final class ConnectorCatalogDecoder {
             readable && schema(schema) == SCHEMA_DECLARING ? defaultToolPolicy(item) : null,
             ConnectorEventWatch.read(item.get("event_watch")),
             oauth(item, fields, standard),
-            ConnectorUseCase.read(item.get("use_cases")));
+            ConnectorUseCase.read(item.get("use_cases")),
+            ConnectorScheduledTask.read(item.get("scheduled_tasks")));
     }
 
 

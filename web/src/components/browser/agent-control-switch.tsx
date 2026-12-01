@@ -13,7 +13,7 @@ import {
 
 /**
  * 「에이전트가 이 브라우저를 쓰게 하기」 스위치다. 처음에는 꺼져 있다. 켜면 에이전트가 탭을 보고, 사용자가 승인 카드로 승인한 동작만 한다.
- * 동작은 `docs/features/agent-browser/design.md` 의 「PR1 스위치」 가 갖는다.
+ * 동작은 `docs/features/browser/agent-browser/design.md` 의 「PR1 스위치」 가 갖는다.
  */
 export function AgentControlSwitch({
   control,

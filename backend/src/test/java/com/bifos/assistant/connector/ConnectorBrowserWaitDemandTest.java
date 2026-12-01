@@ -35,7 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 브라우저 자동 중지가 묻는 「사람을 기다리는가」 를 실제 판정 줄 쿼리로 본다. 뜻은 {@code docs/features/browser-cowork/spec.md} 의
+ * 브라우저 자동 중지가 묻는 「사람을 기다리는가」 를 실제 판정 줄 쿼리로 본다. 뜻은 {@code docs/features/browser/browser-cowork/spec.md} 의
  * REQ1 과 설계의 「PR1 사람을 기다리는 동안 브라우저 유지」 다.
  */
 @BackendIntegrationTest

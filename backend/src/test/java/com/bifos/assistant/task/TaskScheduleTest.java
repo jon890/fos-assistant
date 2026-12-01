@@ -18,7 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.scheduling.support.CronExpression;
 
-/** 예약 작업의 시각 계산을 본다. 규칙은 {@code docs/features/schedule.md} 의 「시각」 이다. */
+/** 예약 작업의 시각 계산을 본다. 규칙은 {@code docs/features/proactive/schedule/README.md} 의 「시각」 이다. */
 class TaskScheduleTest {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
@@ -33,6 +33,20 @@ class TaskScheduleTest {
         CronExpression cron = TaskSchedule.parseCron("0 9 1 * *");
 
         assertThat(TaskSchedule.nextAfter(cron, SEOUL, NOW)).isEqualTo(Instant.parse("2026-11-01T00:00:00Z"));
+    }
+
+
+    @Test
+    @DisplayName("말일 20시(0 20 L * *)는 말일이 아닌 날에 그 달 말일 20시(서울)이고, 윤년 2월은 29일이다")
+    void lastDayOfMonthAtEightPm() {
+        CronExpression cron = TaskSchedule.parseCron("0 20 L * *");
+
+        assertThat(TaskSchedule.nextAfter(cron, SEOUL, Instant.parse("2026-12-01T00:00:00Z")))
+            .isEqualTo(Instant.parse("2026-12-31T11:00:00Z"));
+        assertThat(TaskSchedule.nextAfter(cron, SEOUL, Instant.parse("2026-12-31T11:00:00Z")))
+            .isEqualTo(Instant.parse("2027-01-31T11:00:00Z"));
+        assertThat(TaskSchedule.nextAfter(cron, SEOUL, Instant.parse("2028-02-10T00:00:00Z")))
+            .isEqualTo(Instant.parse("2028-02-29T11:00:00Z"));
     }
 
 

@@ -6,7 +6,7 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 맡긴 일 카드와 입력창 위 「맡긴 일 N건」, 다시 열 때의 위쪽 안내, 카드의 한 줄을 본다(docs/features/mobile-default-chat/spec.md 의 REQ1,
+ * 맡긴 일 카드와 입력창 위 「맡긴 일 N건」, 다시 열 때의 위쪽 안내, 카드의 한 줄을 본다(docs/features/chat/mobile-default-chat/spec.md 의 REQ1,
  * REQ5-REQ8).
  * 카드 목록과 넘기기 읽기는 대역하고 대화와 답은 실제로 저장한다. 휴대폰 폭은 스펙대로 360px 로 줄여 본다.
  */

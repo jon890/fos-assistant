@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 사건 감지의 알림을 만든다(ADR-20261105 / event-watch). 무엇을 언제 알리는지는 {@code docs/features/proactive.md} 의 「사건 감지」 가,
+ * 사건 감지의 알림을 만든다(ADR-20261105 / event-watch). 무엇을 언제 알리는지는 {@code docs/features/proactive/proactive/README.md} 의 「사건 감지」 가,
  * 제목과 본문은 이 클래스가 갖는다.
  *
  * <p>알림은 원인의 상태 갱신과 한 트랜잭션이다. 바인딩 줄을 잠근 트랜잭션 안에서 상태를 쓰고 알림을 만든다. 제목과 본문에는 수와 원천 이름만

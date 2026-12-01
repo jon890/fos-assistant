@@ -562,7 +562,7 @@ class ProfileApiRouteTest(unittest.TestCase):
         (connector / ".mcp.json").write_text(json.dumps(mcp), encoding="utf-8")
 
     def declare_oauth(self, connector, server="demo", oauth=None):
-        """시험 플러그인 사본이 단추 연결(`oauth`)을 선언하게 한다(docs/features/connector-oauth/design.md 의 「선언」).
+        """시험 플러그인 사본이 단추 연결(`oauth`)을 선언하게 한다(docs/features/connectors/connector-oauth/design.md 의 「선언」).
 
         기본은 GitHub 선언이고 비밀 칸 `token` 을 단추로 채우며 통로 주소를 `DEMO_TOKEN_URL` 로 받는다.
         """

@@ -39,7 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>대상의 {@code unit} 마다 런타임 프로세스 하나를 띄워 표준 입출력으로 붙들고, 세션 번호로 turn 을 나눈다. {@code location} 은
  * 쓰지 않는다. 실행 번호는 여기서 만들고 메모리에만 둔다. Control Plane 이 다시 뜨면 도는 실행을 잃고 조회는 {@code NOT_FOUND}
- * 다. 계약과 런타임별 실측은 docs/features/runtime-abstraction/design.md 의 「ACP 구현」 이 갖는다.
+ * 다. 계약과 런타임별 실측은 docs/features/platform/runtime-abstraction/design.md 의 「ACP 구현」 이 갖는다.
  */
 @Slf4j
 @Component

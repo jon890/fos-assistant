@@ -45,7 +45,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 저장한 로그인의 저장 판정, 암호화, 기록을 실제 DB(H2)와 실제 데이터 key 로 본다. 근거는 docs/features/in-chat-login/design.md 의
+ * 저장한 로그인의 저장 판정, 암호화, 기록을 실제 DB(H2)와 실제 데이터 key 로 본다. 근거는 docs/features/browser/in-chat-login/design.md 의
  * 「PR2 저장 표」, 「PR2 저장」, 「PR2 사용 기록」 이다.
  */
 @BackendIntegrationTest

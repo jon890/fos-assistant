@@ -61,7 +61,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 실제 HTTP 경계에서 사용자가 직접 시킨 할 일을 바로 만들고 끝내는 계약을 확인한다(스펙 service-concepts REQ11, REQ12, REQ17, REQ18).
- * 계약은 {@code docs/features/service-concepts/design.md} 의 「PR3 할 일과 기억 도구」 가 갖는다.
+ * 계약은 {@code docs/features/agent/service-concepts/design.md} 의 「PR3 할 일과 기억 도구」 가 갖는다.
  */
 @BackendIntegrationTest
 class McpFollowUpDirectToolTest {

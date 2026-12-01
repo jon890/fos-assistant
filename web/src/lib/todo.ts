@@ -14,7 +14,7 @@ type TodoTurn = {
  *
  * <p>답 안의 카드와 같은 조건이다. 마지막으로 보이는 줄이 에이전트 답이고, 최신 버전을 보고 있고, 돌고 있는 turn 이
  * 없어야 한다. 저장 전 줄(문자열 번호)이 있으면 보내는 중이거나 막 끝난 답이라 없다고 본다. 한 답에 카드가 여럿이면
- * 마지막 것이다. 동작은 `docs/features/user-browser/design.md` 의 「묻는 카드」 가 갖는다.
+ * 마지막 것이다. 동작은 `docs/features/browser/user-browser/design.md` 의 「묻는 카드」 가 갖는다.
  */
 export function activeAsk(
   turns: readonly TodoTurn[],

@@ -6,7 +6,7 @@ import com.bifos.assistant.chat.turn.application.dto.DelegatedSkillCommand;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 「/에이전트 이름 · 스킬」 의 꼴이다(docs/features/assistant-hub/design.md 의 「PR3」 의 글 꼴). */
+/** 「/에이전트 이름 · 스킬」 의 꼴이다(docs/features/chat/assistant-hub/design.md 의 「PR3」 의 글 꼴). */
 class DelegatedSkillCommandTest {
 
     @Test

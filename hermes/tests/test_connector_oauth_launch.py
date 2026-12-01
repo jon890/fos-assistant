@@ -1,6 +1,6 @@
 """단추 연결 플러그인의 프로세스가 `token_env` 로 토큰 통로 주소를 받는지 검사한다.
 
-docs/features/connector-oauth/design.md 의 「실행기와 직접 실행」 이 근거다. 실행기는 실제 자식 프로세스로 띄우고,
+docs/features/connectors/connector-oauth/design.md 의 「실행기와 직접 실행」 이 근거다. 실행기는 실제 자식 프로세스로 띄우고,
 실제 서버 대신 받은 env 를 파일로 내는 스크립트를 둔다(`test_connector_launcher.py` 와 같은 방식).
 """
 

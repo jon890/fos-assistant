@@ -17,7 +17,7 @@ export type Frame = { data: string; width: number; height: number };
 
 /**
  * 브라우저의 잠금 상태다. `human` 은 사람이 「직접 할게요」 로 쥐었는가, `approved` 는 쥔 탭을 보는 동안 승인한 실행이 도는가다.
- * 뜻은 `docs/features/browser-cowork/design.md` 의 「PR3 사람 잠금」 이 갖는다.
+ * 뜻은 `docs/features/browser/browser-cowork/design.md` 의 「PR3 사람 잠금」 이 갖는다.
  */
 export type ScreenHold = { human: boolean; approved: boolean };
 
@@ -37,7 +37,7 @@ const CLOSED: Record<string, string> = {
 const LOST = "화면 연결이 끊겼어요. 다시 열어 주세요.";
 
 /**
- * 로그인 화면 SSE 의 수명과 입력 전송이다. 동작은 `docs/features/user-browser.md` 의 「로그인 화면」 이 갖는다.
+ * 로그인 화면 SSE 의 수명과 입력 전송이다. 동작은 `docs/features/browser/user-browser/README.md` 의 「로그인 화면」 이 갖는다.
  * 시작 주소는 첫 연결에만 쓴다. 다시 열 때는 지금 탭을 그대로 본다.
  */
 export function useScreenStream({

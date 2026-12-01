@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-09
+- 개정 2026-12-01: 기능 파일과 기능 폴더의 자리는 [ADR-20261201 / feature-areas](ADR-20261201-feature-areas.md) 가 대체한다. 기능 파일은 `docs/features/<영역>/<id>/README.md` 가 됐다. 아래 「결정」 의 자리와 이름 규칙, 「다섯 검사」 의 판정은 옛 배치의 기록이다. 기능 문서가 갖는 내용, `covers:`, 500줄 알림, 플러그인별 기능 문서의 예외는 그대로다.
 - [ADR-20261009 / docs-per-module](ADR-20261009-docs-per-module.md) 의 「결정」 표 중 모듈의 `prd.md` 와 `flow.md` 를 두는 부분과, 「대안 기각」 의 「`flow/` 처럼 디렉터리 아래에 주제별 파일을 둔다」 를 대체한다.
 - 「`features/` 아래에 하위 디렉터리를 두지 않는다」 에 기능 폴더 `docs/features/<id>/` 의 예외(스펙 `spec.md`, 설계 `design.md`, 계획 `tasks/<계획>/`)를 [ADR-20261102 / feature-loop](ADR-20261102-feature-loop.md) 가 더한다.
 

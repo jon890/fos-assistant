@@ -35,7 +35,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 사건 감지의 확인과 깨우기 계약이다(ADR-20261105 / event-watch). 요구사항은 {@code docs/features/proactive/spec.md} 의 REQ 다.
+ * 사건 감지의 확인과 깨우기 계약이다(ADR-20261105 / event-watch). 요구사항은 {@code docs/features/proactive/proactive/spec.md} 의 REQ 다.
  *
  * <p>준비와 대역은 {@link EventWatchTestSupport} 가 갖는다. 모든 값은 합성이다.
  */

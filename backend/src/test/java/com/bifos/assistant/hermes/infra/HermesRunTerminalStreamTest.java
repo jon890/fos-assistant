@@ -21,7 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Hermes v0.23.2 의 사건 모양을 받고, 끝 사건을 실행 조회 쪽에 넘기는지 본다(docs/features/hermes-upgrade/design.md). */
+/** Hermes v0.23.2 의 사건 모양을 받고, 끝 사건을 실행 조회 쪽에 넘기는지 본다(docs/features/platform/hermes-upgrade/design.md). */
 class HermesRunTerminalStreamTest {
 
     /** v0.23.2 session 대기열 경로의 합성 사건이다. 도구 사건에 tool_call_id 가 붙고 걸린 시간은 0 이다. */

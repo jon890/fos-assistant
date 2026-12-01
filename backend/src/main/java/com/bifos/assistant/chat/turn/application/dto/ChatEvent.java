@@ -368,7 +368,7 @@ public record ChatEvent(
 
 
     /**
-     * 대화의 turn 이 바로 맡긴 위임이 시작했거나 끝났다(docs/features/agent-team/design.md 의 「PR2 협업 보이기」). 대화 단위
+     * 대화의 turn 이 바로 맡긴 위임이 시작했거나 끝났다(docs/features/agent/agent-team/design.md 의 「PR2 협업 보이기」). 대화 단위
      * SSE 로만 간다. 화면은 {@code delegation.parentExecutionId} 의 답 아래 줄을 이 값으로 바꾼다. {@code executionId} 칸에는
      * 위임 실행 번호를 싣는다.
      */

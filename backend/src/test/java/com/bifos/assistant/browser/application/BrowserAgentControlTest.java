@@ -22,7 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/** 두 스위치의 판정과 저장을 실제 DB 에서 본다(docs/features/agent-browser/design.md 의 「PR1 스위치」). */
+/** 두 스위치의 판정과 저장을 실제 DB 에서 본다(docs/features/browser/agent-browser/design.md 의 「PR1 스위치」). */
 @BackendIntegrationTest
 class BrowserAgentControlTest {
 

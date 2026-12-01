@@ -1,0 +1,101 @@
+package com.bifos.assistant.task.application;
+
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.type.TaskRunReason;
+import com.bifos.assistant.task.domain.type.TaskRunStatus;
+import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.TaskRunRepository;
+import java.time.Clock;
+import java.time.Instant;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 예약 작업 발화의 결과를 적고 알린다. {@link TaskRunStarter} 가 연 turn 이 끝나거나 실패한 때 부른다. 규칙은
+ * {@code docs/features/proactive/schedule/README.md} 의 「시작」 이 갖는다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+class TaskRunFinisher {
+    private final TaskRunRepository runs;
+    private final TaskRepository tasks;
+    private final ChatMessageRepository messages;
+    private final TaskNotices notices;
+    private final TransactionTemplate transactions;
+    private final Clock clock;
+
+
+    /**
+     * 도는 줄의 결과를 적고 알린다. 적지 못해도 예외를 올리지 않는다. 그 줄은 {@code RUNNING} 으로 남아 다음 기동의 정리가
+     * 닫는다.
+     *
+     * <p>답 전체가 {@link #NOTHING_TO_REPORT} 면 「보고할 것 없음」 으로 닫는다. 기본 대화는 숨기지 않는다. 화면이 그 묶음을 한 줄로
+     * 접는다.
+     *
+     * @param answer turn 의 마지막 답 글. 실패했거나 답이 없으면 null
+     */
+    void finishSafely(Long runId, Long executionId, String answer, boolean cancelled, boolean failed) {
+        try {
+            transactions.executeWithoutResult(status -> {
+                TaskRun run = runs.findByIdForUpdate(runId).orElse(null);
+                if (run == null || run.status() != TaskRunStatus.RUNNING) {
+                    return;
+                }
+                Instant now = clock.instant();
+                Task task = tasks.findById(run.taskId()).orElseThrow();
+                if (failed) {
+                    run.fail(TaskRunReason.FAILED, executionId, now);
+                } else if (cancelled) {
+                    run.cancel(executionId, now);
+                } else if (answer != null && TaskRunStarter.NOTHING_TO_REPORT.equals(answer.strip())) {
+                    run.succeedQuietly(executionId, now);
+                } else {
+                    run.succeed(executionId, now);
+                }
+                notices.announce(task, run);
+            });
+        } catch (RuntimeException ex) {
+            log.warn("예약 작업의 발화 결과를 적지 못했다 taskRunId={}", runId, ex);
+        }
+    }
+
+
+    /** 그 대화의 가장 최근 알림 줄 번호다. 없으면 0 이다. */
+    Long latestSystemId(Long conversationId) {
+        return messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, MessageRole.SYSTEM, PageRequest.of(0, 1)).stream()
+            .map(ChatMessage::id).findFirst().orElse(0L);
+    }
+
+
+    /** {@code afterId} 뒤에 그 시작 알림 줄이 저장됐는가. 알림 줄 몇 개가 끼어들 수 있어 최근 몇 줄을 본다. */
+    boolean noticeSaved(Long conversationId, Long afterId, String notice) {
+        return messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, MessageRole.SYSTEM, PageRequest.of(0, 10)).stream()
+            .anyMatch(message -> message.id() > afterId && notice.equals(message.content()));
+    }
+
+
+    /**
+     * turn 이 실패한 줄을 닫는다. 기본 대화에 시작 알림 줄을 남기기 전에 실패했으면 대화를 지워 실패 알림이 작업을 가리키게 한다
+     * (single-chat-ui 설계 DECISION28).
+     */
+    void finishFailed(Long runId, boolean noticed, Long executionId) {
+        if (!noticed) {
+            try {
+                transactions.executeWithoutResult(status -> runs.findByIdForUpdate(runId)
+                    .filter(run -> run.status() == TaskRunStatus.RUNNING)
+                    .ifPresent(TaskRun::forgetConversation));
+            } catch (RuntimeException ex) {
+                log.warn("실패한 예약 발화의 대화를 지우지 못했다 taskRunId={}", runId, ex);
+            }
+        }
+        finishSafely(runId, executionId, null, false, true);
+    }
+}

@@ -14,7 +14,7 @@ final class McpRpc {
         "인자 형식이 올바르지 않습니다.", "도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
 
 
-    /** 모델이 받는 인자 오류다. 끝 줄이 있는 글만 받는다(docs/features/tool-fallback/spec.md 의 REQ3). */
+    /** 모델이 받는 인자 오류다. 끝 줄이 있는 글만 받는다(docs/features/agent/tool-fallback/spec.md 의 REQ3). */
     static Map<String, Object> invalidParams(JsonNode id, ToolFailureText reason) {
         Map<String, Object> body = base(id);
         body.put("error", Map.of("code", -32602, "message", "Invalid params", "data", reason.text()));

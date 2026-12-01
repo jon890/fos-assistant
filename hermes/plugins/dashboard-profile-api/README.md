@@ -6,7 +6,7 @@ Hermes 대시보드에 설치하는 plugin 이다. Control Plane 이 profile 과
 ## dashboard-profile-api 가 여는 것
 
 인증은 모두 `Authorization: Bearer <대시보드 서비스 토큰>` 이고 없거나 틀리면 401 이다.
-Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문서가 갖는다. 플러그인 경로는 [플러그인 설치](../../../docs/features/connector.md) 의 「대시보드 plugin 계약」 이, 에이전트 만들기는 [에이전트](../../../docs/features/agent-skill.md) 가 갖는다.
+Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문서가 갖는다. 플러그인 경로는 [플러그인 설치](../../../docs/features/connectors/connector/README.md) 의 「대시보드 plugin 계약」 이, 에이전트 만들기는 [에이전트](../../../docs/features/agent/agent-skill/README.md) 가 갖는다.
 
 | 요청 | 쓰임 | 본문이나 query | 성공 | 실패 |
 | --- | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | `GET /api/skills?profile=<p>` | 지정한 profile 의 스킬 목록을 읽는다 | query `profile` 하나 | 200 `[{name, description, category, enabled, usage, provenance, connector_id?, connector_title?}]`. 플러그인 출처는 그 profile 의 설치 소유 기록에 있는 스킬에만 붙는다. `enabled` 는 전역 `skills.disabled` 만 반영 | 400 query 누락, 둘 이상, `default`. 404 |
 | `PUT /api/skills/toggle` | 지정한 profile 의 스킬 하나를 켜고 끈다 | `{profile, name, enabled}` | 200 `{ok, name, enabled}` | 400, 404 |
 | `GET PUT /api/profiles/<이름>/soul` | 그 profile 의 SOUL.md 를 읽고 쓴다 | `PUT` 은 `{content}` | 200 | |
-| `GET /api/profiles/<이름>/model-defaults` | 그 profile 설정의 `provider`, `model`, `reasoningEffort` 세 값만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model, reasoningEffort}`. 없는 값은 `null`. 설정 전체와 비밀값은 반환하지 않는다. [모델 단계와 실행 기록](../../../docs/features/model-usage.md) 의 「profile 기본 강도」 를 따른다 | 400 이름 형식. 404 없는 profile. 503 설정을 읽지 못함 |
+| `GET /api/profiles/<이름>/model-defaults` | 그 profile 설정의 `provider`, `model`, `reasoningEffort` 세 값만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model, reasoningEffort}`. 없는 값은 `null`. 설정 전체와 비밀값은 반환하지 않는다. [모델 단계와 실행 기록](../../../docs/features/admin/model-usage/README.md) 의 「profile 기본 강도」 를 따른다 | 400 이름 형식. 404 없는 profile. 503 설정을 읽지 못함 |
 | `GET /api/profiles/<이름>/sessions/<session id>/provider` | 그 profile 의 자식 session 한 줄에서 provider 와 모델만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model}`. 아래 「자식 session 의 provider」 가 칸을 갖는다 | 400 이름이나 session 번호 형식. 404 없는 profile, 없는 session, 자식이 아닌 session. 503 저장소를 읽지 못함 |
 
 표의 「그 profile」 은 있고 `default` 가 아닌 이름이다.
@@ -78,7 +78,7 @@ API server 의 session 응답은 provider 를 주지 않는다. 그 값은 Herme
 `tools` 는 `{<이름>: {risk, approval, title, grant, outbound, conversation_grant, identifiers, description, arg_labels}}` 이고 `approval`, `grant`, `outbound`, `conversation_grant`, `identifiers` 는 기본값을 채운 값이다. 옛 대시보드 plugin 은 `conversation_grant` 를 내지 않고, Control Plane 은 없는 칸을 거짓으로 읽는다. `attended_only` 는 선언이 참일 때만 싣고, boolean 이 아닌 선언은 그 플러그인을 카탈로그에서 뺀다. `payment_context` 도 참일 때만 싣고, boolean 이 아니거나 `READ` 가 아닌 도구의 선언은 그 플러그인을 카탈로그에서 뺀다. `schema: 1` 은 `verify.tool` 과 `options.tool` 만 `READ` 로 담는다.
 `arg_labels`는 도구별 승인 인자 표시 이름이며 누락·불량 선언과 schema 1은 빈 객체다.
 정규화 manifest의 `tool_arg_labels`는 정책과 분리하고 카탈로그에서만 합친다. 설치 정책과 guard snapshot에는 넣지 않는다.
-검증과 원래 키 호환은 [승인 인자 표시 이름](../../../docs/features/connector-policy.md#승인-인자-표시-이름)이 갖는다.
+검증과 원래 키 호환은 [승인 인자 표시 이름](../../../docs/features/connectors/connector-policy/README.md#승인-인자-표시-이름)이 갖는다.
 `schema` 가 없는 응답은 `1` 로 읽는다. `operator_env` 의 이름과 값, `errors` 는 담지 않는다.
 `skills` 는 붙인 에이전트에 설치할 수 있는 스킬의 이름 목록이고 이름 순이다. `plugin.json` 의 스킬과 `assistant.json` 의 `agent_skills` 스킬을 합친다. 이름은 `SKILL.md` 앞머리의 `name` 이고, 없으면 디렉터리 이름이다. 본문은 담지 않는다.
 `agent_skills` 는 에이전트용 스킬이 있을 때만 응답에 넣는 `[{name, sandbox_env}]` 다. 옛 대시보드 plugin 은 내지 않는다. 설치 조건은 [플러그인 만들기](../../../connectors/README.md) 의 「에이전트용 스킬」 이 갖는다.
@@ -115,7 +115,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 **plugin 은 플러그인의 이름을 코드에 두지 않는다.**
 운영 목록의 plugin 디렉터리마다 `assistant.json` 을 읽어 카탈로그로 내고, 선택지와 확인 도구를 대신 부른다. `assistant.json` 이 없으면 옛 이름 `connector.json` 을 같은 규칙으로 읽고, 둘 다 있으면 그 플러그인을 카탈로그에서 뺀다([ADR-20261026 / plugin-standard-format](../../docs/adr/ADR-20261026-plugin-standard-format.md)).
 둘 다 없으면 표준 플러그인으로 읽는다. 아래 「`assistant.json` 이 없는 플러그인」 이 규칙을 갖는다.
-`assistant.json` 의 형식은 [플러그인 연결](../../../connectors/README.md) 의 「assistant.json」 이 소유한다. 플러그인 경로가 설치와 확인에서 뜻하는 것은 [플러그인 설치](../../../docs/features/connector.md) 의 「대시보드 plugin 계약」 이 소유한다. 근거는 [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 에 있다.
+`assistant.json` 의 형식은 [플러그인 연결](../../../connectors/README.md) 의 「assistant.json」 이 소유한다. 플러그인 경로가 설치와 확인에서 뜻하는 것은 [플러그인 설치](../../../docs/features/connectors/connector/README.md) 의 「대시보드 plugin 계약」 이 소유한다. 근거는 [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 에 있다.
 
 **운영 목록은 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` 로 받는다.** 플러그인 이름마다 값 하나를 둔 JSON object 다.
 
@@ -195,7 +195,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 - 자식의 표준 오류는 원문을 옮기지 않는다. 진단 줄 모양(`{"<이름>_diagnostic": {...}}` 한 칸짜리 JSON 으로 값이 낱말뿐인 것, 실행기의 `connector-launcher: <이유>`, `_` 로 이은 대문자 코드 한 낱말)만 골라 그 profile 의 MCP 표준 오류 로그(`logs/mcp-stderr.log`)에 더한다. 시간 초과로 끊겨도 그때까지 나온 줄을 남긴다. 로그 디렉터리가 없거나 링크면 남기지 않는다. 금융 준비(`prepare`)도 같다. 고르는 규칙은 `connector_child_log.py` 가 갖는다
 - 실행되지 않은 것이 분명한 실패는 `{ok: false}` 로, 시간 초과와 도구 호출을 보낸 뒤의 실패는 504 로 답한다. 504 는 실행됐는지 모른다는 뜻이다
 - 도구가 `errors` 표에서 `outcome_unknown` 인 코드로 실패해도 504 로 답한다. 본문은 `{detail, code}` 이고, 그 코드가 `retry_key` 를 선언했으면 `retry: {<retry_key>: <값>}` 을 더한다([ADR-20261013 / unknown-retry-key](../../../docs/adr/ADR-20261013-unknown-retry-key.md)). `call` 에서는 그 코드를 `unavailable` 로 돌려준다
-- 요청과 응답은 [플러그인 연결](../../../docs/features/connector-policy.md) 의 「플러그인 승인」 이 소유한다. 근거는 [ADR-050](../../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md) 에 있다
+- 요청과 응답은 [플러그인 연결](../../../docs/features/connectors/connector-policy/README.md) 의 「플러그인 승인」 이 소유한다. 근거는 [ADR-050](../../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md) 에 있다
 
 **`POST /api/connectors/<id>/events` 는 Control Plane 이 실행 밖에서 새 항목이 있는지만 보는 경로다([ADR-20261105 / event-watch](../../../docs/adr/ADR-20261105-event-watch.md)).**
 
@@ -226,7 +226,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 기존 바인딩 소유 기록이 있고, 현재 서버 설정이 이번 요청으로 만들 새 정의와 정확히 같으며, 기록과의 차이가 plugin이 관리하는 `tools.exclude`뿐인 경우다.
 이때 `restart_required: true`로 답한다. gateway가 옛 서버를 쥐고 있을 수 있기 때문이다.
 실행기 정의의 보관 파일 리비전(`FOS_ASSISTANT_CONNECTOR_VAULT_REVISION`)은 이 견줌에서 뺀다. 소유 기록 부재나 command, args, env, enabled, 다른 tools 설정의 차이는 계속 409다.
-연결 확인과 관리자 반영 완료의 재설치·재시작 대기 흐름은 [플러그인 설치](../../../docs/features/connector.md) 의 「바인딩의 반영 맞추기」 가 갖는다.
+연결 확인과 관리자 반영 완료의 재설치·재시작 대기 흐름은 [플러그인 설치](../../../docs/features/connectors/connector/README.md) 의 「바인딩의 반영 맞추기」 가 갖는다.
 **운영은 환경 변수를 먼저 준 뒤 plugin 을 올린다.**
 
 **플러그인은 바인딩으로만 붙인다.** 관리 표식이나 플러그인 표식이 있고, `platform_toolsets.api_server` 목록에 Control Plane MCP 가 있고, `fos-ctx` 가 켜진 profile 이 받는다. `enabled: true` 요청은 로컬 플러그인이면 실행기 정의를 쓰고 칸 값을 어디에도 복사하지 않는다. 원격 플러그인이면 보관 파일의 값을 profile `.env` 에 복사한다. 둘 다 서버 이름만 더한다. 다른 API 도구와 Control Plane MCP 등록은 그대로 두며, 스킬 디렉터리를 그 profile 의 `skills/` 로 복사한다. `SOUL.md` 는 읽지도 쓰지도 않는다.
@@ -277,7 +277,7 @@ plugin 이 올라올 때 보관 파일 이관 뒤에 옛 정의의 로컬 바인
 운영자가 그 profile 에 두고 plugin 은 쓰지 않는다. 표식만 있는 profile 은 바인딩 설치와 떼기, 상태 조회, probe, 바인딩 항목의 실행만 받는다. 소유 기록에 없는 플러그인의 떼기도 바인딩 떼기로 받아 `changed: false` 로 답한다. 플러그인 칸 key 의 `PUT /api/env` 는 400, `DELETE /api/env` 는 401 이다. 바인딩의 env 는 설치와 떼기가 쓰고 지운다.
 
 설치와 제거는 Hermes 등록 이름과 원래 도구 이름의 대응을 그 profile 의 `.fos-connector-tools.json` 에 다시 쓰고, 설치는 `approval: always` 인 도구를 서버 정의의 `tools.exclude` 에 넣고 profile 의 `fos-ctx` 를 묶음의 판으로 맞춘 뒤 파일이 바뀌었는지를 `plugin_updated` 로 답한다.
-`GET /api/connectors` 는 `policy_hook` 을 함께 낸다. `fos-ctx` 가 켜져 있고 묶음의 판과 같고 대응 파일의 모양(서버 목록, `connector`, `prefix`)이 지금 manifest 로 계산한 것과 맞을 때만 참이다. 서버 정의의 `tools.exclude` 와 대응 파일의 서버별 `tools` 가 어긋나면 그 플러그인 항목만 `configured` 가 거짓이며, 조건은 [플러그인 도구 정책](../../../docs/features/connector-policy.md) 의 「hook 이 켜져 있는지」 가 갖는다.
+`GET /api/connectors` 는 `policy_hook` 을 함께 낸다. `fos-ctx` 가 켜져 있고 묶음의 판과 같고 대응 파일의 모양(서버 목록, `connector`, `prefix`)이 지금 manifest 로 계산한 것과 맞을 때만 참이다. 서버 정의의 `tools.exclude` 와 대응 파일의 서버별 `tools` 가 어긋나면 그 플러그인 항목만 `configured` 가 거짓이며, 조건은 [플러그인 도구 정책](../../../docs/features/connectors/connector-policy/README.md) 의 「hook 이 켜져 있는지」 가 갖는다.
 
 **한 배포 동안 옛 소유 기록의 필드 모양·운영자 env 표현을 받는다**([ADR-041](../../../docs/adr/ADR-041-hermes-에-설치하는-plugin-과-profile-틀은-이-저장소가-소유한다.md)). 바인딩은 위 재설치 경로로 새 정의를 적용한다.
 
@@ -384,12 +384,12 @@ plugin 스킬은 `plugin:이름` 으로만 불려 겹치지 않는다.
 
 ## 도구 상세 설명과 요약
 
-schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`를 선택 평문으로 받는다. 설명은 `tool_descriptions`, 요약은 `tool_summaries`에 정책 dict와 분리하여 보관하고 카탈로그 응답에만 합친다. 불량 설명의 fallback과 전체 manifest SHA, 옛 엄격 reader와의 호환 순서는 [플러그인 도구 정책](../../../docs/features/connector-policy.md)의 「표시 메타데이터와 보호 해시」를 따른다. 표시 계약은 [플러그인 연결](../../../docs/features/connector.md)의 「도구 이름과 요약」이 갖는다.
+schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`를 선택 평문으로 받는다. 설명은 `tool_descriptions`, 요약은 `tool_summaries`에 정책 dict와 분리하여 보관하고 카탈로그 응답에만 합친다. 불량 설명의 fallback과 전체 manifest SHA, 옛 엄격 reader와의 호환 순서는 [플러그인 도구 정책](../../../docs/features/connectors/connector-policy/README.md)의 「표시 메타데이터와 보호 해시」를 따른다. 표시 계약은 [플러그인 연결](../../../docs/features/connectors/connector/README.md)의 「도구 이름과 요약」이 갖는다.
 
 ## 보관 파일 암호화와 실행기 설계
 
 보관 파일 암호화(2026-11-03 확인)의 기술 설계다. 기능 폴더의 설계 자리를 다음 변경에 넘기면서 이 plugin 이 지키는 계약이라 여기로 옮겼다.
-본문의 `REQ`, 「스펙 DECISION」 번호는 그때 스펙의 번호이고, 그 스펙은 git 이력의 `docs/features/connector/spec.md`(커밋 `d5a72ee4d`)에 있다. 장기 결정은 [ADR-20261103 / connector-vault-key](../../docs/adr/ADR-20261103-connector-vault-key.md) 가 갖는다.
+본문의 `REQ`, 「스펙 DECISION」 번호는 그때 스펙의 번호이고, 그 스펙은 git 이력의 `docs/features/connectors/connector/spec.md`(커밋 `d5a72ee4d`)에 있다. 장기 결정은 [ADR-20261103 / connector-vault-key](../../docs/adr/ADR-20261103-connector-vault-key.md) 가 갖는다.
 
 ### 책임과 경계
 
@@ -468,7 +468,7 @@ Control Plane 의 KEK 파일(`FileKeyEncryptionKeys`)과 같은 모양이다. �
 - `_write_vault` 의 소유 확인(같은 이름의 파일이 다른 플러그인의 것이면 409)은 **풀지 않고** 파일의 `connector` 만 읽는다. key 를 잃어 풀 수 없는 파일도 같은 플러그인의 새 값으로 덮어쓸 수 있어야 「다시 등록」 이 된다. Control Plane 은 같은 사용자의 같은 플러그인 연결에 같은 보관 파일 이름을 다시 쓴다.
 - 모양을 읽지 못하는 파일(JSON 이 아니거나 키가 다름)은 주인을 알 수 없다. 경고를 남기고 덮어쓴다. 보관 파일 이름은 연결마다 하나라 다른 플러그인과 부딪히지 않고, 막으면 그 연결은 다시 등록으로 고칠 수 없다.
 - 보관 파일 쓰기는 임시 파일을 `fsync` 한 뒤 바꿔 넣고 디렉터리도 `fsync` 한다. 이관이 모든 파일을 한 번에 다시 쓰므로 전원이 나가도 옛 파일이나 새 파일 가운데 하나가 남게 한다.
-- 「key 필수」 로 거절할 때는 기존 503 경로를 쓰되 로그에 「key 를 쓸 수 없어 보관 파일을 쓰지 않았다」 와 key 상태만 남긴다. Control Plane 은 503 을 쓰기 실패로 받아 연결을 `PENDING` 으로 남기고 `CONNECTOR_OPERATION_FAILED` 로 답한다(`ConnectorConnectionService` 의 보관 파일 단계, [`connector.md`](../../../docs/features/connector.md) 의 「연결의 등록, 확인, 해제」 표). 그래서 화면에 실패로 보인다.
+- 「key 필수」 로 거절할 때는 기존 503 경로를 쓰되 로그에 「key 를 쓸 수 없어 보관 파일을 쓰지 않았다」 와 key 상태만 남긴다. Control Plane 은 503 을 쓰기 실패로 받아 연결을 `PENDING` 으로 남기고 `CONNECTOR_OPERATION_FAILED` 로 답한다(`ConnectorConnectionService` 의 보관 파일 단계, [`connector.md`](../../../docs/features/connectors/connector/README.md) 의 「연결의 등록, 확인, 해제」 표). 그래서 화면에 실패로 보인다.
 
 ### 기동 이관(REQ3, DECISION3, DECISION5, DECISION7)
 

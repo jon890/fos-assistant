@@ -12,8 +12,8 @@ Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 
 | 문서 | 언제 보는지 |
 | --- | --- |
 | [`connectors/README.md`](README.md) | 플러그인을 만들 때, `assistant.json` 의 형식과 배포 묶음 계약 |
-| [`docs/features/connector.md`](../docs/features/connector.md) | 연결과 붙이기 흐름, 커리어 모듈의 배치 |
-| `docs/features/<id>-connector.md` | 플러그인 하나의 개발 내용 |
+| [`docs/features/connectors/connector/README.md`](../docs/features/connectors/connector/README.md) | 연결과 붙이기 흐름, 커리어 모듈의 배치 |
+| `docs/features/connectors/<id>-connector/` | 플러그인 하나의 개발 내용 |
 | [ADR-20261201 / connectors-root](../docs/adr/ADR-20261201-connectors-root.md) | 플러그인을 이 자리에 모은 까닭과 묶음 안 자리를 바꾸지 않는 까닭 |
 
 ## 변경 전에 고를 규칙

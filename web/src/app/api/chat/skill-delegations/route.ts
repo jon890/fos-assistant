@@ -9,7 +9,7 @@ type SkillDelegationResponse = {
   executionId: number;
 };
 
-/** `/` 목록에서 고른 전문 에이전트의 스킬을 맡긴다(docs/features/assistant-hub/spec.md 의 REQ10). 결과는 대화에 따로 온다. */
+/** `/` 목록에서 고른 전문 에이전트의 스킬을 맡긴다(docs/features/chat/assistant-hub/spec.md 의 REQ10). 결과는 대화에 따로 온다. */
 export async function POST(request: Request) {
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;

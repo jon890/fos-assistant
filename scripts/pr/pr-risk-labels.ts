@@ -44,16 +44,20 @@ export const RULES: Rule[] = [
   },
   {
     label: "위험:Hermes연동",
-    // 기능 폴더 아래 계획서는 최상위 tasks/ 처럼 라벨을 붙이지 않는다.
-    // 플러그인은 hermes/connectors 에서 connectors/ 로 옮겼다. 커리어 모듈은 옮기기 전에도 이 라벨 밖이었다.
-    skip: ["docs/features/*/tasks/*", "connectors/career/*"],
+    // Control Plane 과 Hermes 사이의 계약(요청·응답 모양, profile 설정, Hermes 내부 지점, 가짜 Hermes)이 바뀌는 곳만 본다.
+    // 기능 문서는 기능 루프가 독립 verify 를 받고, 플러그인(connector)의 코드·스킬·README 는 플러그인 자체 테스트가 지킨다.
+    // hermes/plugins/ 는 보안 라벨이 따로 본다.
     paths: [
       "backend/src/main/java/com/bifos/assistant/hermes/*",
+      "backend/src/test/java/com/bifos/assistant/testsupport/HermesWire.java",
       "test/e2e/fake-hermes.ts",
       "test/e2e/fake-hermes/*",
-      "docs/features/*",
-      "hermes/*",
-      "connectors/*",
+      "hermes/docs/hermes-contract.md",
+      "hermes/profile-template/*",
+      "hermes/runtime/*",
+      // 연동 기준 버전(hermes_contract.py 의 HERMES_VERSION)과 Hermes 소스에 대는 계약 테스트다.
+      "hermes/tests/*contract*",
+      "scripts/checks/check-hermes-contract.ts",
     ],
   },
   {

@@ -51,7 +51,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
- * 켜기, 끄기, 지우기의 순서와 동시 수, 실패 처리를 실제 DB 와 대역 proxy 로 본다. 규칙은 {@code docs/features/user-browser.md} 의
+ * 켜기, 끄기, 지우기의 순서와 동시 수, 실패 처리를 실제 DB 와 대역 proxy 로 본다. 규칙은 {@code docs/features/browser/user-browser/README.md} 의
  * 「상태 전이」 다.
  */
 @BackendIntegrationTest

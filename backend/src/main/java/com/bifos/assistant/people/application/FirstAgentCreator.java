@@ -56,7 +56,7 @@ public class FirstAgentCreator implements FirstSignInListener {
 
     /**
      * 그 사람의 profile 을 가리키는 에이전트를 하나 만든다. 이 에이전트가 기본 비서이고, 이름 「비서」 와 고정 소개로 만든다
-     * (docs/features/agent-team/spec.md 의 DECISION5).
+     * (docs/features/agent/agent-team/spec.md 의 DECISION5).
      *
      * <p>Hermes 를 부르지 않는다. 에이전트는 모델을 갖지 않고, 대화가 모델을 고르지 않으면 그 profile 의
      * 기본값으로 돈다(ADR-030).

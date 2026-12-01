@@ -44,7 +44,7 @@ Control Plane 은 그 결과로 부모 대화의 다음 답을 연다(fos-assist
 
 profile 디렉터리에 이름 대응 파일 `.fos-connector-tools.json` 이 있으면 그 profile 에서는 플러그인 MCP 도구 호출마다
 Control Plane 에 묻고 답대로 한다(fos-assistant ADR-049, ADR-083).
-계약의 정본은 fos-assistant `docs/features/connector-policy.md` 의 「도구 호출 판정」 이고, 이 파일은 그 계약을 그대로 따른다.
+계약의 정본은 fos-assistant `docs/features/connectors/connector-policy/README.md` 의 「도구 호출 판정」 이고, 이 파일은 그 계약을 그대로 따른다.
 
 대응 파일의 `isolated` 칸이 profile 의 방식을 정한다. 칸이 없으면 참으로 읽는다.
 
@@ -106,7 +106,7 @@ Control Plane 의 `tool-guard` 경로에 그 session 이 사건 실행 트리인
 ## 승인 관문으로 가는 동작
 
 Hermes 가 위험하다고 분류한 `terminal` 명령, Hermes 가 승인을 요구하는 경로의 `write_file`, `patch`, 모든 `computer_use`
-호출은 profile 과 session 에 상관없이 맨 먼저 막는다(fos-assistant `docs/features/hermes-upgrade/spec.md` 의 REQ5).
+호출은 profile 과 session 에 상관없이 맨 먼저 막는다(fos-assistant `docs/features/platform/hermes-upgrade/spec.md` 의 REQ5).
 Hermes v0.23 은 승인 알림 경로가 없는 실행에서 이 동작들을 `approvals.unattended_mode` 로 바로 정하고, docker
 profile 은 그 값이 `approve` 라 사람 없이 열린다. 판정은 Hermes 의 함수를 그대로 부르고 `approval_guard.py` 가 갖는다.
 

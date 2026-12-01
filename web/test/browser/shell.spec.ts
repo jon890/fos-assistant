@@ -2,7 +2,7 @@ import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { openTodo, seedArchived, todoEntry, waitForStartComposer } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
-// 화면 틀의 네 곳과 보관함을 본다(docs/features/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」).
+// 화면 틀의 네 곳과 보관함을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」).
 
 const PLACE_LABELS = ["대화", "사용 사례", "연결", "설정"];
 

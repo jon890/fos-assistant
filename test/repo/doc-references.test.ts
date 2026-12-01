@@ -97,7 +97,8 @@ function targetFiles(): string[] {
   for (const file of trackedWorktreeFiles(REPO_ROOT, [], true)) {
     if (PATH_FIXTURE_FILES.has(file)) continue;
     if (/(^|\/)docs\//.test(file) || file.startsWith("tasks/")) continue;
-    if (file.startsWith("backend/src/main/resources/db/migration/")) continue;
+    // 적용된 마이그레이션은 문서가 옮겨 가도 고치지 않는다. Java 마이그레이션도 같다.
+    if (file.startsWith("backend/src/main/resources/db/migration/") || file.startsWith("backend/src/main/java/db/migration/")) continue;
     const isCode = CODE_EXTENSIONS.some((extension) => file.endsWith(extension));
     const isOutsideDocsMarkdown = file.endsWith(".md");
     if (isCode || isOutsideDocsMarkdown) files.push(file);
@@ -133,10 +134,12 @@ export function duplicateHeadings(markdown: string): string[] {
   return [...counts].filter(([, count]) => count > 1).map(([heading]) => heading);
 }
 
+/** 기능 폴더의 지금 동작 문서다. 같은 헤딩이 되풀이되면 안 된다. */
+const FEATURE_README = /^docs\/features\/[^/]+\/[^/]+\/README\.md$/;
+
 /** 같은 헤딩이 되풀이되면 안 되는 문서 디렉터리다. 하위 디렉터리는 따로 적는다. */
 const UNIQUE_HEADING_DIRECTORIES = [
   "docs",
-  "docs/features",
   "backend/docs",
   "web/docs",
   "hermes/docs",
@@ -244,10 +247,11 @@ test("hermes 와 connectors 아래 디렉터리의 README.md 도 읽는다", () 
 
 test("한 문서 안에 같은 헤딩이 두 번 나오지 않는다", async () => {
   const problems: string[] = [];
+  const featureReadmes = trackedWorktreeFiles(REPO_ROOT, ["docs/features/*/*/README.md"]).filter((file) => FEATURE_README.test(file));
   for (const directory of UNIQUE_HEADING_DIRECTORIES) {
     const files = trackedWorktreeFiles(REPO_ROOT, [`${directory}/*.md`])
       .filter((file) => file.split("/").length === directory.split("/").length + 1);
-    for (const file of files) {
+    for (const file of directory === "docs" ? [...files, ...featureReadmes] : files) {
       const text = await readFile(join(REPO_ROOT, file), "utf8");
       for (const heading of duplicateHeadings(text)) {
         problems.push(`${file}  「${heading}」`);

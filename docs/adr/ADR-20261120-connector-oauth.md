@@ -4,7 +4,7 @@
 - Date: 2026-11-20
 - **decision-type**: `architecture`
 - **areas**: `security`
-- **현재 규칙의 원본**: [플러그인 계정 연결 단추 설계](../features/connector-oauth/design.md), [`hermes/connectors/README.md`](../../connectors/README.md) 의 「assistant.json」 과 「비밀값과 권한」
+- **현재 규칙의 원본**: [플러그인 계정 연결 단추 설계](../features/connectors/connector-oauth/design.md), [`hermes/connectors/README.md`](../../connectors/README.md) 의 「assistant.json」 과 「비밀값과 권한」
 - [ADR-043](../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 「서비스에 관한 것은 플러그인 선언만 갖는다」 를 OAuth 제공자에 한해 바꾼다. Control Plane 이 서비스 주소를 모른다는 것은 그대로다.
 
 ### 결정
@@ -24,7 +24,7 @@
 ### 맥락
 
 연결의 비밀 칸을 사람이 붙여 넣는 대신 「GitHub 으로 연결」 단추로 받기로 했다(사용자 2026-11-20). GitHub App 토큰은 8시간, Google 토큰은 1시간이면 만료다.
-칸 값은 플러그인 프로세스가 뜰 때 env 로 한 번 들어가고, 값을 바꾸면 바인딩이 재시작 대기가 된다([connector.md](../features/connector.md) 「보관 파일」). 만료 토큰을 이 길로 주면 몇 시간마다 끊기거나 재시작해야 한다.
+칸 값은 플러그인 프로세스가 뜰 때 env 로 한 번 들어가고, 값을 바꾸면 바인딩이 재시작 대기가 된다([connector.md](../features/connectors/connector/README.md) 「보관 파일」). 만료 토큰을 이 길로 주면 몇 시간마다 끊기거나 재시작해야 한다.
 갱신에는 OAuth 앱의 client secret 이 필요하다. 운영 비밀을 플러그인 프로세스에 넣는 길은 [ADR-046](../../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md) 이 막아 두었다.
 토큰 주소로 client secret 이 간다. 그 주소를 플러그인 선언이 정하면 선언을 쓴 쪽이 비밀이 갈 곳을 정한다. Google 앱은 여러 플러그인이 나눠 쓰기로 했다(사용자 2026-11-20).
 플러그인 프로세스에서 Control Plane 에 닿는 길은 브라우저 중계가 이미 쓴다([ADR-20261008 / browser-gateway-token](../../backend/docs/adr/ADR-20261008-browser-gateway-token.md)). 대시보드 plugin 에는 플러그인 프로세스가 부르는 길이 없다.

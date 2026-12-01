@@ -16,7 +16,7 @@ Next.js 서버 라우트가 세션에서 메일 주소를 꺼내 매 요청마�
 
 **위 그림은 요청이 나가는 쪽만 그린 것이다.**
 Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 다르다.
-그 두 방향은 [`docs/features/mcp.md`](features/mcp.md) 의 「두 방향의 인증」 절이 그림으로 갖는다.
+그 두 방향은 [`docs/features/platform/mcp/README.md`](features/platform/mcp/README.md) 의 「두 방향의 인증」 절이 그림으로 갖는다.
 
 ## Control Plane 과 플러그인이 맡는 것
 
@@ -70,8 +70,9 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 | --- | --- | --- | --- | --- | --- | --- |
 | 웹 → Control Plane | 사용자. 웹 서버 라우트가 세션에서 요청마다 짧은 수명 JWT 를 만든다 | 공용 서비스 | 데이터베이스와 사용자별 저장소. 사용자 본문은 사용자 key 로 암호화한다 | 사용자 | Control Plane 이 JWT 의 사용자로 대화, 첨부, 작업 공간, 브라우저를 고른다. 남의 것은 없는 것과 같은 404 다 | 합성 검사: `ConversationPublicIdTest`, `AttachmentServiceTest`, `WorkspaceControllerTest`, `WorkspaceServiceTest`, `UserBrowserScreenControllerTest`, `ChatAttachmentTurnTest` |
 | Control Plane → Hermes 실행 | profile. 그 profile 의 `API_SERVER_KEY` | Hermes gateway 한 프로세스. 모든 profile 이 같은 OS 계정이다 | Hermes 홈 전체. profile 경계는 Hermes 의 secret scope 와 설정 scope 가 정한다 | profile key | 요청자가 쓸 수 있는 에이전트에서만 profile 을 꺼낸다. Hermes 는 남의 접두, 남의 key, 남의 실행 번호를 404 나 401 로 거절한다 | 합성 검사: `AgentToolServiceAccessTest`, `AgentConnectionControllerTest`. Hermes 쪽은 소스·구성 확인([「profile 접두」](../hermes/docs/hermes-contract.md#profile-접두)) |
+| Control Plane → ACP 런타임(기본 꺼짐) | 에이전트 주인. 격리 단위가 주인마다 다르고, Hermes 가 아닌 런타임의 에이전트는 그룹에 공개하지 못한다 | **Control Plane 의 자식 프로세스.** 운영 설정의 명령이 띄우고, Control Plane 의 환경 변수는 물려주지 않는다 | **이 저장소가 막지 않는다.** 세션을 열 때 격리 단위마다 다른 작업 디렉터리를 알려 줄 뿐이고, 실제로 닿는 파일은 운영 설정의 띄우는 명령과 그 OS 격리가 정한다. 켜기 전에 Control Plane 의 비밀값 파일과 다른 격리 단위의 디렉터리에 닿지 않는지 확인하는 것이 배포 조건이다 | 그 격리 단위에 한 런타임 로그인 | **기능을 보류했다.** 설정으로 꺼져 있고 운영 에이전트는 모두 Hermes 다([런타임 추상화 설계](features/platform/runtime-abstraction/design.md) 의 「ACP 구현」 과 「배포 조건」) | 합성 검사: `AgentRuntimeTargetTest`(격리 단위가 주인마다 다름), `AgentLifecycleServiceTest`, `AgentAdminServiceTest`(그룹 공개 거절). 켤 때 운영 확인 필요: 배포 조건 |
 | Hermes → AI 모델 | **의도적으로 공유한다.** `SHARED_HOUSEHOLD` 에이전트는 그룹이 함께 쓰는 AI 계정이다. `DEDICATED` 만 그 profile 의 계정이다 | Hermes gateway | 해당 없음 | 그룹의 AI 계정이나 그 profile 의 계정 | 경계를 두지 않기로 했다([ADR-002](../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md)). 사용량은 Control Plane 실행 기록이 사용자별로 센다. 개인 연동 권한과 다른 줄이다 | 소스·구성 확인([「OAuth credential 은 여기서 빠진다」](../hermes/docs/hermes-contract.md#oauth-credential-은-여기서-빠진다)) |
-| Hermes → Control Plane MCP | profile 의 `agent_token` 과 루트 session 서명. 사용자는 실행 기록에서 정한다 | Hermes gateway | 해당 없음 | profile 토큰 | `McpCallerResolver` 가 origin 실행의 사용자로만 기억, 결과물, 파일 공간, 위임을 연다([MCP 요청자](features/mcp.md#mcp-요청자)) | 합성 검사: `McpPrincipalTest`, `McpAgentToolsTest`, `McpArtifactWriteToolTest`, `McpFileSpacePutToolTest`, `RunTraceEndpointTest` |
+| Hermes → Control Plane MCP | profile 의 `agent_token` 과 루트 session 서명. 사용자는 실행 기록에서 정한다 | Hermes gateway | 해당 없음 | profile 토큰 | `McpCallerResolver` 가 origin 실행의 사용자로만 기억, 결과물, 파일 공간, 위임을 연다([MCP 요청자](features/platform/mcp/README.md#mcp-요청자)) | 합성 검사: `McpPrincipalTest`, `McpAgentToolsTest`, `McpArtifactWriteToolTest`, `McpFileSpacePutToolTest`, `RunTraceEndpointTest` |
 | 셸과 파일 도구(실행 공간) | 실행 공간 정책이 받는 profile 과 그 주인. 목록에 적은 profile 과, `isolate_unlisted` 를 켜면 목록 밖 named profile 도 공통 설정으로 받는다 | 사용자나 profile 마다 docker 컨테이너. 컨테이너 안은 root 이고 capability 를 줄였다 | 그 주인의 `/workspace`, 그 주인의 첨부(읽기 전용), 그 profile 의 스킬과 media cache, 플러그인 출력(읽기 전용), 운영 정책이 정한 읽기 전용 마운트 | 없음. 컨테이너에 비밀 env 를 넣지 않는다. 예외는 운영 정책이 그 profile 에 붙인 token 파일이고, 그 셸은 그 token 의 권한을 모두 쓴다([「profile 별 적용」](../hermes/docs/hermes-contract.md#profile-별-적용)) | 대시보드 plugin 의 정책이 마운트를 정하고, 컨테이너 생성 본문을 검사하는 Docker proxy 가 bind 와 권한을 막는다. local 셸은 켜지 않고 `default` profile 은 거절한다([ADR-20261121 / sandbox-default-policy](../hermes/docs/adr/ADR-20261121-sandbox-default-policy.md)) | 합성 검사: `test_dashboard_profile_api_sandbox_attachments.py`, `test_dashboard_profile_api_sandbox_terminal.py`, `test_dashboard_profile_api_sandbox_policy.py`. 측정: [「측정 결과」](../hermes/docs/hermes-contract.md#측정-결과). 운영 확인 필요: Docker proxy 정책, 전용 망, 같은 LAN 으로 나가는 길의 방화벽 |
 | 로컬 플러그인 MCP 프로세스 | 연결의 주인. 실행기가 그 연결의 보관 파일을 풀어 그 프로세스 env 에만 넣는다 | **Hermes 의 자식 프로세스. Hermes 와 모든 사용자의 플러그인이 같은 OS 계정이다.** 실행 공간 밖이다 | **Hermes 컨테이너의 파일 전체** | 연결 주인의 자격증명 | 호출마다 fos-ctx 가 Control Plane 에 묻고, 연결 주인과 실행의 사용자가 다르면 막는다. **OS 권한 경계는 없다**(아래 「경계 없음」 1) | 합성 검사: `ConnectorPolicyEndpointTest`, `ConnectorGuardSupportTest`, `ConnectorActionExecutionTest`, `test_connector_launcher.py`, `test_fos_ctx.py` |
 | 원격 플러그인 | 연결의 주인. 붙인 에이전트 profile 의 `.env` 에 값을 복사한다 | Hermes gateway 가 직접 연결한다 | 해당 없음 | 연결 주인의 자격증명 | 위와 같은 호출 판정. **사본이 profile `.env` 에 있어 같은 OS 계정의 프로세스가 읽는다**(아래 「경계 없음」 1) | 소스·구성 확인([「플러그인 비밀값을 두는 곳」](#플러그인-비밀값을-두는-곳)) |
@@ -81,7 +82,8 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 
 ### 경계 없음
 
-강제 경계가 없는 실행 경로다. 고칠지, 그 기능을 보류할지는 따로 정한다.
+강제 경계가 없는 실행 경로다. 항목마다 처리를 정했거나 결정을 기다린다.
+가족 밖 사용자를 받거나 새 개인 연동을 열기 전에 모든 항목을 다시 본다.
 
 1. **로컬 플러그인 MCP 프로세스는 다른 사용자의 비밀과 같은 OS 계정에서 돈다.**
    위치는 Hermes 가 띄우는 stdio MCP 서버와 대시보드 plugin 의 보관 파일이다.
@@ -91,11 +93,16 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
    그 이름으로 부르는 Control Plane MCP 에는 「내 브라우저」 도구도 든다. 그 profile 에서 도는 실행이 있고 스위치를 켠 사용자의 탭 목록과 화면 내용(글과 사진)에 닿고, 닫기, 열기, 화면 조작은 그 사용자의 승인을 거친다.
    지금 막는 것은 이 저장소가 검토한 플러그인 코드뿐이다([ADR-20261008 / browser-gateway-token](../backend/docs/adr/ADR-20261008-browser-gateway-token.md) 의 「맥락」). 보관 key 와 보관 파일을 같은 계정이 읽는다는 것은 [ADR-20261103 / connector-vault-key](../hermes/docs/adr/ADR-20261103-connector-vault-key.md) 의 「결과」 가 적는다.
    호출 판정(연결 주인과 실행 사용자 비교)은 모델이 부르는 도구만 막고 프로세스 자체를 막지 않는다.
+   설계 중인 개인 Claude 구독([Claude 구독 스펙](features/admin/claude-subscription/spec.md) DECISION8)은 사용자의 구독 토큰을 profile 환경 파일에 두어 이 범위에 든다.
+   저장한 사이트 로그인과 간편인증은 아직 구현하지 않았고, 설계는 Control Plane 데이터베이스에 두어 이 범위 밖이다. 멈춘 탭에 남을 수 있는 플러그인 스크립트는 [로그인 설계](features/browser/in-chat-login/design.md) DECISION5 가 다룬다.
+   **처리: 사용자 결정 대기(2026-12-01).** 사용자별 플러그인 실행 단위로 나눌지, 그때까지 개인 자격증명을 Hermes 쪽 파일에 새로 두는 기능을 미룰지, 가족만 쓰는 동안 받아들일지를 정한다.
 2. **Hermes gateway 의 profile 경계는 한 프로세스 안의 scope 다.**
    모든 profile 의 설정과 `.env` 를 한 OS 계정이 읽는다. Hermes core 의 scope 처리에 결함이 있으면 다른 profile 의 값이 섞일 수 있고 OS 가 막지 않는다.
    Control Plane 을 모든 사용자가 함께 쓰는 것과 같은 이미지를 profile 마다 다시 쓰는 것은 이 문제가 아니다. 이 항목은 실행하는 프로세스의 OS 권한이 사용자마다 나뉘지 않는다는 것만 말한다.
+   **처리: 받아들인다(2026-12-01).** 고치려면 profile 마다 gateway 프로세스와 OS 계정을 나눠야 하고 Hermes core 의 동작이다. 가족 밖 사용자를 받을 때 다시 본다.
 3. **실행 공간 밖에서 Hermes 프로세스 권한으로 도는 도구 경로가 남아 있다.**
    파일 도구의 존재 확인과 `text_to_speech` 의 출력 경로 쓰기다. 상한은 Hermes 의 경로 검사뿐이고 OS 계정 경계는 없다. 목록과 지금 상태는 [「같은 프로세스에 남는 구멍」](../hermes/docs/hermes-contract.md#같은-프로세스에-남는-구멍) 이 갖는다.
+   **처리(2026-12-01).** `tts` 는 관리자만 켠다(`AgentToolPolicy`, `AgentToolPolicyTest`). 이미 켠 에이전트는 그대로 두고 주인은 끄거나 새로 켜지 못한다. 파일 도구의 존재 확인은 내용을 읽지 않고 `file` 이 관리자 등급이며 실행 공간이 있어야 켜져 받아들인다.
 
 ## 모델 판단을 구조로 정하는 범위
 
@@ -144,12 +151,12 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | 웹 푸시 VAPID 키와 연락처 | 서버 비밀값 `server_secret` 의 `vapid`. 비밀 키를 KEK 로 감싼 채로 두고 관리자 화면 「서버 비밀값」 에서 서버가 새로 만든다. 바꾸면 등록 기기를 모두 비운다 |
 | 브라우저 중계 서명 비밀 | 서버 비밀값 `server_secret` 의 `browser_gateway`. KEK 로 감싼 채로 두고 관리자 화면 「서버 비밀값」 에서 서버가 새로 만든다 |
 | 사이트 로그인 아이디와 비밀번호 | `browser_saved_login` 에 주인의 데이터 key 로 감싼 암호문만 둔다. KEK 를 쓸 수 없으면 저장하지 않는다. 비밀번호는 어느 웹 응답에도 없고, 주인의 「저장한 로그인」 목록만 아이디를 보인다([ADR-20261201 / saved-login](adr/ADR-20261201-saved-login.md)) |
-| 플러그인 OAuth 앱 client secret | 서버 비밀값 `server_secret` 의 `oauth_app:` 줄. 관리자가 넣는다. 줄 이름은 [플러그인 OAuth 연결 설계](features/connector-oauth/design.md) 의 「서버 비밀값 줄」 이 갖는다 |
+| 플러그인 OAuth 앱 client secret | 서버 비밀값 `server_secret` 의 `oauth_app:` 줄. 관리자가 넣는다. 줄 이름은 [플러그인 OAuth 연결 설계](features/connectors/connector-oauth/design.md) 의 「서버 비밀값 줄」 이 갖는다 |
 | 단추 연결 서명 비밀 | 서버 비밀값 `server_secret` 의 `connector_oauth_signing`. 처음 쓸 때 Control Plane 이 만든다(같은 「서버 비밀값 줄」) |
-| 사용자가 저장한 사이트 로그인의 아이디와 비밀번호 | 바뀔 예정: 주인의 데이터 key 로 감싼 암호문으로 데이터베이스에 두고, Control Plane 만 풀어 그 사용자의 브라우저에 넣는다. key 를 쓸 수 없으면 저장을 거절한다([로그인 정보 보관과 대화 안 로그인 스펙](features/in-chat-login/spec.md) REQ6, REQ7, 사용자 2026-11-30). 아직 구현하지 않았다 |
+| 사용자가 저장한 사이트 로그인의 아이디와 비밀번호 | 바뀔 예정: 주인의 데이터 key 로 감싼 암호문으로 데이터베이스에 두고, Control Plane 만 풀어 그 사용자의 브라우저에 넣는다. key 를 쓸 수 없으면 저장을 거절한다([로그인 정보 보관과 대화 안 로그인 스펙](features/browser/in-chat-login/spec.md) REQ6, REQ7, 사용자 2026-11-30). 아직 구현하지 않았다 |
 
 데이터베이스에는 어떤 비밀값도 원문으로 넣지 않는다.
-서버 비밀값은 `server_secret` 에 KEK 로 감싸 두고 관리자 화면에서 넣고 바꾼다. 옮길 값과 남길 값, 옮기는 순서는 [ADR-20261120 / server-secret](adr/ADR-20261120-server-secret.md) 과 [서버 비밀값 스펙](features/secret-store/spec.md) 이 갖는다.
+서버 비밀값은 `server_secret` 에 KEK 로 감싸 두고 관리자 화면에서 넣고 바꾼다. 옮길 값과 남길 값, 옮기는 순서는 [ADR-20261120 / server-secret](adr/ADR-20261120-server-secret.md) 과 [서버 비밀값 스펙](features/platform/secret-store/spec.md) 이 갖는다.
 `agent` 는 profile 이름과 주소만 적는다.
 profile key 와 AI credential 은 아직 홈서버 파일과 Hermes 쪽에 있다. 옮기는 일은 서버 비밀값 스펙의 PR2, PR3 이 한다.
 
@@ -158,7 +165,7 @@ profile key 와 AI credential 은 아직 홈서버 파일과 Hermes 쪽에 있�
 `connector_connection` 은 사용자, 플러그인, 상태, 칸 값, 마지막 확인 시각, 값을 보관 파일에 두었는지, 선언하지 않은 도구 수를 저장한다.
 에이전트에 붙인 것은 `agent_connector_binding` 이 바인딩마다 상태와 재시작 대기를 저장한다([`backend/docs/data-schema.md`](../backend/docs/data-schema.md)).
 비밀 칸은 원문과 해시를 저장하지 않고, 값이 충분히 길 때만 앞부분을 남긴다. 길이 기준과 저장 칸은 [`backend/docs/data-schema.md`](../backend/docs/data-schema.md) 의 「connector_connection」 이 갖는다.
-화면은 연결된 상태에서 앞부분이 없는 필수 비밀 칸을 「입력됨」 으로만 보인다. 앞부분이 없는 선택 비밀 칸은 입력 여부를 응답으로 알 수 없어 보이지 않는다. 단, 단추 연결이 대신하는 선택 칸은 직접 입력한 연결에서 「입력 안 함」 을 보인다([`docs/features/connector.md`](features/connector.md)).
+화면은 연결된 상태에서 앞부분이 없는 필수 비밀 칸을 「입력됨」 으로만 보인다. 앞부분이 없는 선택 비밀 칸은 입력 여부를 응답으로 알 수 없어 보이지 않는다. 단, 단추 연결이 대신하는 선택 칸은 직접 입력한 연결에서 「입력 안 함」 을 보인다([`docs/features/connectors/connector/README.md`](features/connectors/connector/README.md)).
 브라우저는 등록을 제출한 직후 비밀 칸 입력을 비우고 다시 표시하지 않는다. 선택지를 고르는 동안은 작성 중인 입력을 쓰고, 조회가 실패해도 입력을 비운다.
 요청 record 의 문자열 표현, 외부 오류, 로그와 응답에 비밀 원문을 남기지 않는다.
 `connector_action` 은 도구 호출마다의 판정과 승인 줄을 저장한다. 인자 원문은 승인 줄에만 두고 주인에게만 보인다. 관리자 목록과 로그에는 싣지 않는다.
@@ -171,7 +178,7 @@ profile key 와 AI credential 은 아직 홈서버 파일과 Hermes 쪽에 있�
 | 로컬 플러그인 MCP 프로세스의 env | 실행기가 띄울 때 보관 파일을 풀어 그 프로세스 env 에만 넣은 값. 서버 정의와 `.env` 에는 없다([보관 파일 암호화 설계](../hermes/plugins/dashboard-profile-api/README.md) 의 「PR2: 실행기와 사본 제거(REQ6, REQ7, REQ8)」) | 프로세스가 끝날 때 |
 | 원격 플러그인을 붙인 에이전트 profile 의 `.env` | 붙일 때 보관 파일에서 복사한 값. 서버 정의의 헤더는 `${이름}` 참조만 갖고 그 profile 의 secret scope 에서 풀린다. Hermes 가 프로세스 없이 직접 붙어 실행기를 끼울 자리가 없어 예외로 둔다 | 그 에이전트에서 뗄 때. 연결 해제는 붙은 바인딩을 모두 떼므로 함께 지워진다 |
 | 옮기지 못한 옛 로컬 바인딩의 `.env` | 배포 때 보관 파일을 풀지 못해 옛 방식으로 남긴 사본. 기동 로그의 「남은 사본」 수로 드러난다 | 다시 연결하거나 뗄 때 |
-| OAuth 파일 | 단추로 연결한 연결의 refresh token 과 토큰 통로 주소. 보관 파일 옆에 같은 key 로 암호화해 둔다. 실행기가 통로 주소만 그 프로세스 env 에 넣는다([ADR-20261120 / connector-oauth](adr/ADR-20261120-connector-oauth.md), [플러그인 OAuth 연결 설계](features/connector-oauth/design.md)) | 연결을 해제하거나 붙여 넣기로 바꿀 때 |
+| OAuth 파일 | 단추로 연결한 연결의 refresh token 과 토큰 통로 주소. 보관 파일 옆에 같은 key 로 암호화해 둔다. 실행기가 통로 주소만 그 프로세스 env 에 넣는다([ADR-20261120 / connector-oauth](adr/ADR-20261120-connector-oauth.md), [플러그인 OAuth 연결 설계](features/connectors/connector-oauth/design.md)) | 연결을 해제하거나 붙여 넣기로 바꿀 때 |
 | access token | 플러그인이 도구를 부를 때 토큰 통로에서 받는 값. Control Plane 메모리와 통로 응답에만 있다 | 만료되거나 연결을 해제할 때 |
 
 값을 바꾸면 보관 파일을 다시 쓰고 붙은 바인딩을 다시 설치한다. 로컬 바인딩은 정의의 보관 파일 리비전이, 원격 바인딩은 `.env` 사본이 바뀐다. 떠 있는 MCP 프로세스는 옛 값을 쥐고 있어 그 서버만 껐다 켜서 반영된다([ADR-20261120 / connector-auto-apply](adr/ADR-20261120-connector-auto-apply.md)).

@@ -6,7 +6,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * 대시보드 카탈로그가 내는 커넥터 하나의 선언이다(ADR-043).
  *
- * <p>계약은 {@code docs/features/connector.md} 의 「대시보드 plugin 계약」 이 갖는다.
+ * <p>계약은 {@code docs/features/connectors/connector/README.md} 의 「대시보드 plugin 계약」 이 갖는다.
  *
  * @param verifyTool 등록 전에 후보 값으로 부르는 확인 도구. 표준 플러그인(`schema: 3`)은 확인 도구가 없어 null
  * @param mcpServer 설치가 그 profile 에 더하는 MCP 서버 이름
@@ -25,7 +25,8 @@ import tools.jackson.databind.JsonNode;
  * plugin 이 이 칸을 내지 않으면 null 이며, 그때는 선언하지 않은 도구를 거절한다. {@code schema: 2} 에서만 뜻이 있다
  * @param eventWatch 사건 감지 선언(ADR-20261105 / event-watch). 선언하지 않았거나 옛 대시보드 plugin 이면 null
  * @param oauth 단추 연결 선언. 선언하지 않았거나 읽을 수 없으면 null
- * @param useCases 사용 사례 카드(docs/features/single-chat-ui/design.md 의 「사용 사례(PR1, PR2)」). 선언하지 않았거나 옛 대시보드 plugin 이면 빈 목록
+ * @param useCases 사용 사례 카드(docs/features/chat/single-chat-ui/design.md 의 「사용 사례(PR1, PR2)」). 선언하지 않았거나 옛 대시보드 plugin 이면 빈 목록
+ * @param scheduledTasks 정기 작업 선언(docs/features/proactive/spending-review/design.md 의 「정기 작업 선언」). 선언하지 않았거나 옛 대시보드 plugin 이면 빈 목록
  */
 public record ConnectorManifest(
     String id,
@@ -48,7 +49,8 @@ public record ConnectorManifest(
     String defaultToolPolicy,
     ConnectorEventWatch eventWatch,
     ConnectorOAuthDeclaration oauth,
-    List<ConnectorUseCase> useCases) {
+    List<ConnectorUseCase> useCases,
+    List<ConnectorScheduledTask> scheduledTasks) {
 
 
     /** 선언하지 않은 도구를 호출마다 묻는 {@link #defaultToolPolicy} 값이다. */
@@ -62,6 +64,20 @@ public record ConnectorManifest(
         skills = List.copyOf(skills);
         appearance = appearance == null ? ConnectorAppearance.NONE : appearance;
         useCases = useCases == null ? List.of() : List.copyOf(useCases);
+        scheduledTasks = scheduledTasks == null ? List.of() : List.copyOf(scheduledTasks);
+    }
+
+
+    /** 정기 작업을 모르는 기존 생성자다. 누락은 선언하지 않은 것이다. */
+    public ConnectorManifest(String id, String title, String description, List<ConnectorField> fields,
+        String verifyTool, String mcpServer, int schema,
+        List<ConnectorTool> tools, List<String> skills, ConnectorAppearance appearance, boolean singleBinding,
+        boolean ownerBrowser, String ownerBrowserLoginUrl, JsonNode executionGuard, String executionGuardManifestSha256,
+        ConnectorSnapshotDeclaration snapshot, ConnectorUnknownErrors unknownErrors, String defaultToolPolicy,
+        ConnectorEventWatch eventWatch, ConnectorOAuthDeclaration oauth, List<ConnectorUseCase> useCases) {
+        this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
+            appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
+            unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, List.of());
     }
 
 

@@ -1,7 +1,7 @@
 package com.bifos.assistant.memory.application.dto;
 
 /**
- * 한 그룹의 기억 조립 예산이다(docs/features/memory/spec.md 의 REQ4). 글자 수로 센다.
+ * 한 그룹의 기억 조립 예산이다(docs/features/memory/memory/spec.md 의 REQ4). 글자 수로 센다.
  *
  * <p>범위 검사는 관리자가 저장할 때만 한다({@code MemoryContextSettings}). 이 값 자체는 0 이상이면 받는다. 회수 측정이 요약 구역을 끈
  * 모드(요약 예산 0)와 짧은 상한을 쓰는 테스트가 같은 조립기로 돌게 하려는 것이다.

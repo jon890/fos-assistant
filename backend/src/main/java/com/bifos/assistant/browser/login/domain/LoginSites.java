@@ -7,7 +7,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 로그인 사이트의 이름표다(docs/features/in-chat-login/design.md 의 「PR1 사이트와 이름」, 스펙 DECISION40).
+ * 로그인 사이트의 이름표다(docs/features/browser/in-chat-login/design.md 의 「PR1 사이트와 이름」, 스펙 DECISION40).
  *
  * <p>사이트는 로그인 화면의 등록 도메인이다. 이름표가 있으면 그 이름을, 없으면 사이트를 그대로 부른다. 모델이 쓴 글로 정하지 않도록 이
  * 상수 표 하나에만 둔다. 플러그인 이름이 아니라 사이트 이름이다.

@@ -11,7 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 사용자 브라우저의 자동 중지가 묻는 「사람을 기다리는가」 를 판정 줄로 답한다. 뜻은 {@code docs/features/browser-cowork/spec.md}
+ * 사용자 브라우저의 자동 중지가 묻는 「사람을 기다리는가」 를 판정 줄로 답한다. 뜻은 {@code docs/features/browser/browser-cowork/spec.md}
  * 의 REQ1 과 설계의 「PR1 사람을 기다리는 동안 브라우저 유지」 가 갖는다.
  *
  * <p>카탈로그를 읽지 못했거나 카탈로그에 없는 플러그인의 기다리는 승인은 기다림으로 센다. 잘못 세어도 {@code wait-hold-timeout}
