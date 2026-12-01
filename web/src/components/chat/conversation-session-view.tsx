@@ -138,10 +138,12 @@ export function ConversationSessionView({
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
             room={room}
+            status={todo.status}
           />
         )}
         {room ? (
           <>
+            <TopBarSlot slot="status">{todo.status}</TopBarSlot>
             <TopBarSlot slot="subtitle">{todo.progress}</TopBarSlot>
             <TopBarSlot slot="actions">{todo.entry}</TopBarSlot>
           </>
@@ -271,7 +273,6 @@ export function ConversationSessionView({
               </div>
             </div>
           ) : null}
-          {todo.agentButton}
           <ConversationGrantList
             conversationId={conversationId}
             refreshKey={approvalRefresh}
