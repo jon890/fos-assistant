@@ -1,18 +1,20 @@
 # 지금 화면과 알림, 할 일
 
+상태: 구현됨
+
 사용자가 묻지 않아도 지금 볼 항목을 고르는 판정과, 할 일과 알림을 남기는 기능이다.
 
 covers: `backend/src/main/java/com/bifos/assistant/attention/`, `backend/src/main/java/com/bifos/assistant/followup/`, `backend/src/main/java/com/bifos/assistant/notification/`, `web/src/components/notification/`, `web/src/app/now/`, `web/src/app/notifications/`, `web/src/lib/notification-api.ts`
 
 ## 요구
 
-「지금 볼 것」 화면과 알림 목록은 없다. 할 일과 제안은 기본 대화의 카드와 옆 패널의 「할 일」 절, 새 알림은 기본 대화의 알림 줄로 보이고, 대화로 가는 알림은 모두 기본 대화를 연다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION7, DECISION43, DECISION47). 판정 층(`attention`)과 그 API 는 관리자 지표가 노출 사건을 읽어 남겨 두었고 부르는 화면은 없다([설계](single-chat-ui/design.md) DECISION25).
+「지금 볼 것」 화면과 알림 목록은 없다. 할 일과 제안은 기본 대화의 카드와 옆 패널의 「할 일」 절, 새 알림은 기본 대화의 알림 줄로 보이고, 대화로 가는 알림은 모두 기본 대화를 연다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION7, DECISION43, DECISION47). 판정 층(`attention`)과 그 API 는 관리자 지표가 노출 사건을 읽어 남겨 두었고 부르는 화면은 없다([설계](../../chat/single-chat-ui/design.md) DECISION25).
 
-- **지금 화면의 판정**은 요청자 자신의 Control Plane 기록에서 지금 볼 항목을 골라 정해진 카드에 모은다. 판정은 Hermes 를 부르지 않고 실행, 플러그인 호출, Memory 쓰기, 할 일 만들기를 시작하지 않는다. 기본값이 알리지 않음인 까닭은 [ADR-072](../adr/ADR-072-먼저-알리기의-기본값은-알리지-않음이고-control-plane-기록에서-정한-신호만-화면-안에-올린다.md), 원래 기록을 읽어 만든 view 인 까닭은 [ADR-074](../../web/docs/adr/archive/ADR-074-지금-화면은-원래-기록을-읽어-만든-view-이고-정해진-카드-넷만-그린다.md) 가 갖는다
+- **지금 화면의 판정**은 요청자 자신의 Control Plane 기록에서 지금 볼 항목을 골라 정해진 카드에 모은다. 판정은 Hermes 를 부르지 않고 실행, 플러그인 호출, Memory 쓰기, 할 일 만들기를 시작하지 않는다. 기본값이 알리지 않음인 까닭은 [ADR-072](../../../adr/ADR-072-먼저-알리기의-기본값은-알리지-않음이고-control-plane-기록에서-정한-신호만-화면-안에-올린다.md), 원래 기록을 읽어 만든 view 인 까닭은 [ADR-074](../../../../web/docs/adr/archive/ADR-074-지금-화면은-원래-기록을-읽어-만든-view-이고-정해진-카드-넷만-그린다.md) 가 갖는다
 - 항목마다 왜 보였는지를 정해진 문구로 보인다. 모델이 쓴 글로 이유를 만들지 않는다
 - 사용자는 항목을 숨기거나 미룬다. 제어는 원래 기록을 바꾸지 않는다
-- **할 일**은 에이전트가 제안하고 사람이 받아들인 것만 챙긴다. 무엇과 다른지와 결정은 [ADR-073](../adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md) 에 있다. 예외로 사용자가 직접 시킨 할 일은 바로 챙긴다(아래 「할 일」, [ADR-20261120 / agent-service-writes](../../backend/docs/adr/ADR-20261120-agent-service-writes.md))
-- **알림**은 `notification` 표의 줄이고 사용자 단위 SSE 로 어느 화면에든 온다. 근거와 서버 한 대 전제는 [ADR-070](../adr/ADR-070-알림은-control-plane-의-notification-표가-원장이고-웹은-사용자-단위-SSE-로-받는다.md) 이 갖는다. 대화 안에 끼우는 안내 줄(`SYSTEM` 메시지)은 「알림 줄」 이라 부르고 둘을 섞지 않는다
+- **할 일**은 에이전트가 제안하고 사람이 받아들인 것만 챙긴다. 무엇과 다른지와 결정은 [ADR-073](../../../adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md) 에 있다. 예외로 사용자가 직접 시킨 할 일은 바로 챙긴다(아래 「할 일」, [ADR-20261120 / agent-service-writes](../../../../backend/docs/adr/ADR-20261120-agent-service-writes.md))
+- **알림**은 `notification` 표의 줄이고 사용자 단위 SSE 로 어느 화면에든 온다. 근거와 서버 한 대 전제는 [ADR-070](../../../adr/ADR-070-알림은-control-plane-의-notification-표가-원장이고-웹은-사용자-단위-SSE-로-받는다.md) 이 갖는다. 대화 안에 끼우는 안내 줄(`SYSTEM` 메시지)은 「알림 줄」 이라 부르고 둘을 섞지 않는다
 - 충족은 아래 「지표(먼저 알리기와 지금 화면의 판정)」 로 관측한다
 
 ### 주소와 화면
@@ -33,8 +35,8 @@ covers: `backend/src/main/java/com/bifos/assistant/attention/`, `backend/src/mai
 | `continue` | 이어서 하기 | 「최근 대화가 없어요」 |
 | `reports` | 보고 | 「새 보고가 없어요」 |
 
-- 「맡긴 일」 칸은 대화를 가리지 않고 도는 위임과 최근 끝난 위임을 보인다. 대화 안의 맡긴 일 카드([채팅](chat.md) 의 「맡긴 일 카드」)는 그 대화의 맡긴 일을 그 답 아래에 보이는 따로 만든 view 다. 둘은 같은 실행 줄을 읽지만 서로의 수를 쓰지 않는다
-- 카드 순서는 서버가 정해 응답에 담는다([ADR-074](../../web/docs/adr/archive/ADR-074-지금-화면은-원래-기록을-읽어-만든-view-이고-정해진-카드-넷만-그린다.md) 의 3번. 화면을 지워 그 ADR 은 퇴역했다)
+- 「맡긴 일」 칸은 대화를 가리지 않고 도는 위임과 최근 끝난 위임을 보인다. 대화 안의 맡긴 일 카드([채팅](../../chat/chat/README.md) 의 「맡긴 일 카드」)는 그 대화의 맡긴 일을 그 답 아래에 보이는 따로 만든 view 다. 둘은 같은 실행 줄을 읽지만 서로의 수를 쓰지 않는다
+- 카드 순서는 서버가 정해 응답에 담는다([ADR-074](../../../../web/docs/adr/archive/ADR-074-지금-화면은-원래-기록을-읽어-만든-view-이고-정해진-카드-넷만-그린다.md) 의 3번. 화면을 지워 그 ADR 은 퇴역했다)
 - 건수(`nowCount`, `moreCount`)와 `status: UNAVAILABLE` 은 아래 「API(먼저 알리기와 지금 화면의 판정)」 가 정한다
 
 **보고 카드**는 매일 깨우기나 단추로 연 살펴보기의 보고를 원래 `proactive_check` 기록에서 읽는다.
@@ -78,7 +80,7 @@ covers: `backend/src/main/java/com/bifos/assistant/attention/`, `backend/src/mai
 | 항목 | 단추 |
 | --- | --- |
 | 실패한 turn | 「대화 열기」 |
-| 결과 전달 실패 | 「대화 열기」. 다시 전달은 그 대화의 알림 줄 아래 「결과 다시 전달」([`docs/features/agent-skill.md`](agent-skill.md) 의 「결과 다시 전달」)이 한다 |
+| 결과 전달 실패 | 「대화 열기」. 다시 전달은 그 대화의 알림 줄 아래 「결과 다시 전달」([`docs/features/agent/agent-skill/README.md`](../../agent/agent-skill/README.md) 의 「결과 다시 전달」)이 한다 |
 | 승인 대기 | 「대화에서 보기」 |
 | Memory 제안 | 「기억에서 보기」 |
 | 할 일 제안 | 「받아들이기」, 「거절」, 「고치기」 |
@@ -97,7 +99,7 @@ covers: `backend/src/main/java/com/bifos/assistant/attention/`, `backend/src/mai
 
 ### 화면(알림)
 
-- 알림 목록 화면은 없다. 새 알림은 기본 대화에 알림 줄로 남고, 기본 대화에 같은 일이 이미 보이는 종류(승인, 넘기기, 예약 작업 결과, 사건 감지 보고)는 줄을 적지 않는다. 규칙은 [기본 대화 하나 설계](single-chat-ui/design.md) 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다
+- 알림 목록 화면은 없다. 새 알림은 기본 대화에 알림 줄로 남고, 기본 대화에 같은 일이 이미 보이는 종류(승인, 넘기기, 예약 작업 결과, 사건 감지 보고)는 줄을 적지 않는다. 규칙은 [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다
 - 알림을 누르면 가는 곳(`notificationHref`)은 대화 쪽이면 모두 기본 대화(`/`)다. 승인 알림은 옆 패널의 「맡긴 일」 탭(`?todo=open`), 화면 넘기기 알림은 넘기기가 생긴 대화 번호를 붙인다(`?handoff=<대화 번호>`). 기본 대화의 넘기기면 「내 브라우저」 탭을, 보관함 대화의 넘기기면 그것이 보이는 「맡긴 일」 탭의 「다른 대화에서 기다리는 것」 을 연다. 번호가 없는 옛 주소(`?handoff=open`)는 기본 대화의 넘기기로 본다. `/` 가 기본 대화 주소로 넘길 때 그 두 값만 옮긴다
 - 사용자 단위 SSE 는 그대로 받고, 기본 대화의 맡긴 일 카드와 다른 대화에서 기다리는 것을 다시 읽는 신호로만 쓴다. 읽지 않은 수는 화면에 보이지 않는다
 
@@ -140,10 +142,10 @@ sequenceDiagram
 | `trigger` | 카드 | 원래 기록 | 후보 조건 | `NOW` 조건 | 해결된 상태 | `stateKey` 의 재료 | 확신도 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `EXECUTION_FAILED` | `failures` | 사용자가 보낸 대화 turn 의 루트 실행. 자동 turn 의 실패는 `DELIVERY_FAILED` 가 맡는다 | `FAILED` 이고 `finished_at` 이 `failure-window` 안 | 늘 | 같은 대화에 그 뒤 `SUCCEEDED` 루트 실행이 있다. 대화를 지웠다 | 그 대화의 마지막 실패 실행 번호 | `CONTROL_PLANE` |
-| `DELIVERY_FAILED` | `failures` | 결과 전달 묶음 `result_delivery`([ADR-075](../adr/ADR-075-결과-전달은-묶음과-시도로-남기고-사용자가-저장된-결과만-다시-전달한다.md)) | `FAILED` 이고 `updated_at` 이 `failure-window` 안. `DELIVERING` 은 시도가 도는 중이라 후보가 아니다 | 늘 | `DELIVERED`, `STOPPED`. 대화를 지웠다 | 묶음 번호와 `attempt_count`. 실패한 turn 과 합치면 그 실행 번호도 함께 | `CONTROL_PLANE` |
+| `DELIVERY_FAILED` | `failures` | 결과 전달 묶음 `result_delivery`([ADR-075](../../../adr/ADR-075-결과-전달은-묶음과-시도로-남기고-사용자가-저장된-결과만-다시-전달한다.md)) | `FAILED` 이고 `updated_at` 이 `failure-window` 안. `DELIVERING` 은 시도가 도는 중이라 후보가 아니다 | 늘 | `DELIVERED`, `STOPPED`. 대화를 지웠다 | 묶음 번호와 `attempt_count`. 실패한 turn 과 합치면 그 실행 번호도 함께 | `CONTROL_PLANE` |
 | `APPROVAL_PENDING` | `needs_me` | `connector_action` | `PENDING` 이고 `expires_at` 전. 요청자의 지우지 않은 대화에 속한다 | 늘 | 승인, 거절, 만료 | `status` | `CONTROL_PLANE` |
 | `MEMORY_PROPOSED` | `needs_me` | 주인의 `USER` Memory | `PROPOSED` | 아니다 | 받아들임, 거절 | `revision` | `MODEL_INFERRED` |
-| `MEMORY_SUPERSEDE_PROPOSED` | 없음 | 대체 제안 기능을 지워([ADR-20261102 / table-reduce-r2](../../backend/docs/adr/ADR-20261102-table-reduce-r2.md)) 후보를 내지 않는다. 이미 저장된 사건을 읽으려고 이름만 남긴다 | 없음 | 없음 | 없음 | 없음 | 없음 |
+| `MEMORY_SUPERSEDE_PROPOSED` | 없음 | 대체 제안 기능을 지워([ADR-20261102 / table-reduce-r2](../../../../backend/docs/adr/ADR-20261102-table-reduce-r2.md)) 후보를 내지 않는다. 이미 저장된 사건을 읽으려고 이름만 남긴다 | 없음 | 없음 | 없음 | 없음 | 없음 |
 | `FOLLOW_UP_PROPOSED` | `needs_me` | `follow_up`. 제안 카드이고 `SuggestionCandidates` 가 낸다 | `PROPOSED` 이고 `expires_at` 전 | 아니다 | 받아들임, 거절, 만료 | `updated_at` | `MODEL_INFERRED` |
 | `FOLLOW_UP_OPEN` | `needs_me` | `follow_up` | `OPEN` | 기한이 `due-soon` 안이거나 지났다. 또는 연결한 대화에 결과가 도착했다 | 끝냄, 그만둠 | `updated_at`, 기한 구간(없음, `DUE_SOON`, `OVERDUE`), 연결한 대화의 마지막 결과 전달 시각 | `USER_CONFIRMED` |
 | `DELEGATION_RUNNING` | `delegated` | 주인의 위임 실행 | `RUNNING`. 요청자의 지우지 않은 대화에 속한다 | 시작한 지 `long-running-after` 를 넘었다 | 끝남 | `status` | `CONTROL_PLANE` |
@@ -153,7 +155,7 @@ sequenceDiagram
 
 기간과 개수 이름은 `assistant.attention` 설정이고 기본값은 `application.yml` 과 `AttentionProperties` 가 갖는다.
 
-제안 카드는 「먼저 다룰 문제」(`PROBLEM_SURFACED`) 자리를 대신한다([ADR-20261101 / proactive-suggestion](../adr/ADR-20261101-proactive-suggestion.md)). 먼저 살펴보기의 제안과 대화 중 에이전트가 낸 할 일 제안이 모두 같은 `PROPOSED` 줄이다. 받아들이면 같은 줄이 `OPEN` 이 되어 `FOLLOW_UP_OPEN` 후보가 되고, 받아들임은 쓰기 승인이 아니다. `PROBLEM_SURFACED` 값은 옛 사건을 읽으려고 enum 에만 남고 후보를 내지 않는다.
+제안 카드는 「먼저 다룰 문제」(`PROBLEM_SURFACED`) 자리를 대신한다([ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md)). 먼저 살펴보기의 제안과 대화 중 에이전트가 낸 할 일 제안이 모두 같은 `PROPOSED` 줄이다. 받아들이면 같은 줄이 `OPEN` 이 되어 `FOLLOW_UP_OPEN` 후보가 되고, 받아들임은 쓰기 승인이 아니다. `PROBLEM_SURFACED` 값은 옛 사건을 읽으려고 enum 에만 남고 후보를 내지 않는다.
 
 **같은 대화에 실패한 turn 과 결과 전달 실패가 함께 있으면 한 항목으로 합친다.**
 `trigger` 는 둘 가운데 더 최근 쪽이고, `signals` 와 `sources` 는 둘을 함께 담는다.
@@ -172,7 +174,7 @@ sequenceDiagram
 연결한 대화를 지웠으면 그 할 일은 남고 `conversationId` 는 `null` 이며 결과 도착을 보지 않는다.
 
 `MEMORY_PROPOSED` 는 기억 메뉴의 제안 건수에 이미 센다. 지금 화면의 건수에는 세지 않는다.
-`MEMORY_SUPERSEDE_PROPOSED` 는 대체 제안을 지우기 전에 저장한 사건을 읽으려고 이름만 남겼다([`docs/features/memory.md`](memory.md) 의 「기억의 대체」).
+`MEMORY_SUPERSEDE_PROPOSED` 는 대체 제안을 지우기 전에 저장한 사건을 읽으려고 이름만 남겼다([`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「기억의 대체」).
 `DELIVERY_FAILED` 는 결과 전달 묶음의 상태를 읽기만 한다. 그 상태를 저장하고 다시 전달하는 일은 `chat` 의 `ResultDeliveryRecorder` 가 갖는다.
 
 ### 억제 신호
@@ -205,8 +207,8 @@ sequenceDiagram
 | `LONG_RUNNING` | 맡긴 일이 오래 돌고 있다 |
 
 「출처 이름」 은 `sources[].source` 의 글이다. 아래 표가 전부다.
-`EXECUTION_STATE` 와 `FOLLOW_UP` 은 [`docs/features/memory.md`](memory.md) 「참여하는 source」 의 이름이고, 나머지는 판정에만 쓰는 이름이다.
-`ref` 는 문맥 묶음의 참조와 같은 형식이다([`docs/features/memory.md`](memory.md) 의 「항목의 칸」).
+`EXECUTION_STATE` 와 `FOLLOW_UP` 은 [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 「참여하는 source」 의 이름이고, 나머지는 판정에만 쓰는 이름이다.
+`ref` 는 문맥 묶음의 참조와 같은 형식이다([`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「항목의 칸」).
 
 | `source` | `asOf` | 쓰는 trigger |
 | --- | --- | --- |
@@ -218,7 +220,7 @@ sequenceDiagram
 | `RESULT_DELIVERY` | 묶음의 `updated_at` | `DELIVERY_FAILED` |
 | `PROACTIVE_CHECK` | 살펴보기의 `finished_at` | `PROACTIVE_REPORT_TRIGGER` |
 
-응답에 실행의 오류 코드, 모델, 금액을 싣지 않는 까닭은 [ADR-063](../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 이 갖는다.
+응답에 실행의 오류 코드, 모델, 금액을 싣지 않는 까닭은 [ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 이 갖는다.
 
 ### 카드의 단추와 승인 경계
 
@@ -257,7 +259,7 @@ sequenceDiagram
 
 ### 저장
 
-표의 칸과 유일 제약은 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 「decision_feedback_event」 가 갖는다. 노출, 열기, 동작, 숨김, 미루기, 복원을 모두 이 표의 사건으로 남긴다([ADR-20261101 / proactive-suggestion](../adr/ADR-20261101-proactive-suggestion.md) 의 순서 5).
+표의 칸과 유일 제약은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「decision_feedback_event」 가 갖는다. 노출, 열기, 동작, 숨김, 미루기, 복원을 모두 이 표의 사건으로 남긴다([ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md) 의 순서 5).
 
 | 사건 | 종류 | 쓰기 계약 | 열쇠 |
 | --- | --- | --- | --- |
@@ -297,7 +299,7 @@ sequenceDiagram
 지금의 후보는 모두 판정할 때 읽은 기록이라 신선도가 늘 `FRESH` 다. 오래된 항목 비율은 결과 source 가 후보에 들어오기 전까지 0 이다.
 
 **아직 재지 않는 것**: 지금 화면을 본 뒤 같은 것을 찾으려고 대화나 검색으로 돌아간 비율이다. 화면 사이의 이동을 기록하는 길이 없다.
-첫 반응 시간은 [`docs/features/model-usage.md`](model-usage.md) 의 「첫 반응 시간」 이 갖는다.
+첫 반응 시간은 [`docs/features/admin/model-usage/README.md`](../../admin/model-usage/README.md) 의 「첫 반응 시간」 이 갖는다.
 
 ## 할 일
 
@@ -312,10 +314,10 @@ sequenceDiagram
 
 ### 제안 도구
 
-Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 트리에서도 이 도구를 받는다([ADR-085](../adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md)).
-**사용자가 직접 시킨 할 일만 바로 챙기는 `OPEN` 으로 만들고, 그 밖에는 `PROPOSED` 만 만든다**([ADR-20261120 / agent-service-writes](../../backend/docs/adr/ADR-20261120-agent-service-writes.md)). 바로 만드는 것은 모델이 `requested` 를 주었고, 사람이 보낸 메시지의 실행(그 대화가 바깥 글을 읽지 않음)이거나 예약 작업의 실행일 때다. 스스로 판단한 할 일, 먼저 살펴보기와 맡긴 실행, 바깥 글을 읽은 대화의 할 일은 관리자의 쓰기 도구 허용 설정과 관계없이 제안이다.
+Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 트리에서도 이 도구를 받는다([ADR-085](../../../adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md)).
+**사용자가 직접 시킨 할 일만 바로 챙기는 `OPEN` 으로 만들고, 그 밖에는 `PROPOSED` 만 만든다**([ADR-20261120 / agent-service-writes](../../../../backend/docs/adr/ADR-20261120-agent-service-writes.md)). 바로 만드는 것은 모델이 `requested` 를 주었고, 사람이 보낸 메시지의 실행(그 대화가 바깥 글을 읽지 않음)이거나 예약 작업의 실행일 때다. 스스로 판단한 할 일, 먼저 살펴보기와 맡긴 실행, 바깥 글을 읽은 대화의 할 일은 관리자의 쓰기 도구 허용 설정과 관계없이 제안이다.
 챙기는 할 일을 읽는 `follow_up_list` 와 끝내는 `follow_up_done` 도 같은 서버에 있다. 끝내기는 바로 만드는 조건과 같은 실행에서만 상태를 바꾼다.
-판정 자리는 [`docs/features/mcp.md`](mcp.md) 의 「Control Plane MCP」 가, 실행 출처의 판정과 대상 찾기는 [서비스 개념 설계](service-concepts/design.md) 의 「PR3 할 일과 기억 도구」 가, 도구 정의와 결과 글은 `McpToolCatalog`, `McpFollowUpTools`, `McpToolService.proposeFollowUp` 이, `due_at` 형식은 `FollowUpDueAt` 이 갖는다.
+판정 자리는 [`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md) 의 「Control Plane MCP」 가, 실행 출처의 판정과 대상 찾기는 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR3 할 일과 기억 도구」 가, 도구 정의와 결과 글은 `McpToolCatalog`, `McpFollowUpTools`, `McpToolService.proposeFollowUp` 이, `due_at` 형식은 `FollowUpDueAt` 이 갖는다.
 
 - **주인과 대화는 호출의 origin 실행에서 정한다.** `McpCallerResolver` 가 찾은 origin 실행의 `user_id` 가 주인이고 `conversation_id` 가 대화다. 인자로 받지 않는다. 대화가 없는 실행에서 부르면 거절한다
 - **fos-ctx 가 이 도구를 서명 필수로 안다.** `hermes/plugins/fos-ctx/hooks.py` 의 `REQUIRED_TOOLS` 에 넣는다
@@ -337,7 +339,7 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 
 「한 실행」 은 호출의 origin 실행이다. 그 실행이 부른 하위 에이전트의 호출도 함께 센다.
 두 상한은 세는 것과 저장하는 것 사이에 잠금을 두지 않는다. 같은 대화에서 나란히 제안하면 상한을 한두 개 넘을 수 있다.
-같은 제안이 동시에 두 번 오면 `(user_id, title_key, open_marker)` 유일 제약이 하나만 남긴다([`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 「follow_up」).
+같은 제안이 동시에 두 번 오면 `(user_id, title_key, open_marker)` 유일 제약이 하나만 남긴다([`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「follow_up」).
 점검 대화에서 창을 넘긴 제안은 상한에서만 빠지고 줄은 그대로 남아 「내 차례」 에서 받아들이거나 거절한다.
 
 ### API(할 일)
@@ -349,14 +351,14 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 - 직접 더할 때 고른 대화는 요청자의 지우지 않은 대화여야 한다. 아니면 404 다
 - 고칠 때 본문에 없는 칸은 그대로 둔다. 기한만 `null` 로 보내 지울 수 있다
 - 바꾼 제목의 `title_key` 가 같은 사용자의 다른 열린 할 일과 같으면 409 다
-- 기본 대화는 `GET /api/v1/chat/conversations/{id}/follow-ups` 로 그 사용자의 열린 할 일과 제안을 읽는다. 기본 대화의 답이 낸 줄에는 그 답의 루트 실행 번호를 붙인다. 기본 대화가 아닌 대화를 물으면 빈 목록이다. 경로는 `ConversationFollowUpController` 가, 화면의 자리는 [기본 대화 하나 설계](single-chat-ui/design.md) 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다
+- 기본 대화는 `GET /api/v1/chat/conversations/{id}/follow-ups` 로 그 사용자의 열린 할 일과 제안을 읽는다. 기본 대화의 답이 낸 줄에는 그 답의 루트 실행 번호를 붙인다. 기본 대화가 아닌 대화를 물으면 빈 목록이다. 경로는 `ConversationFollowUpController` 가, 화면의 자리는 [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다
 
 **제목을 로그, 실행 사건, 알림 줄에 남기지 않는다.** 제목은 모델이 쓴 글일 수 있어 화면은 평문으로 그린다(ADR-009).
-할 일을 대화의 `instructions` 에 싣지 않고([`docs/features/memory.md`](memory.md)), 할 일에서 Hermes 실행이나 플러그인 호출을 시작하지 않는다.
+할 일을 대화의 `instructions` 에 싣지 않고([`docs/features/memory/memory/README.md`](../../memory/memory/README.md)), 할 일에서 Hermes 실행이나 플러그인 호출을 시작하지 않는다.
 
 ## 알림
 
-사용자에게 대화 밖에서 알리는 일이다. 칸은 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 가, 보관 기간과 SSE 간격은 `NotificationProperties` 가 갖는다.
+사용자에게 대화 밖에서 알리는 일이다. 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 가, 보관 기간과 SSE 간격은 `NotificationProperties` 가 갖는다.
 
 ### 알림 종류
 
@@ -366,15 +368,15 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 | --- | --- | --- |
 | 플러그인 호출이 새 승인 줄을 만들었거나, 그 줄이 승인 기한 안에 답을 받지 못해 만료됐다 | 승인 줄의 주인 | 그 요청이 나온 대화 |
 | 정의 어긋남 점검이 다시 맞춘 바인딩에 관리자가 할 일이 남았다. 한 주기에 그룹마다 한 건이다 | 연결 주인 그룹의 차단되지 않은 관리자들 | 관리자 「연결 반영 확인」(`/admin/connections`) |
-| 예약 작업의 발화가 끝났다 | 작업 주인 | [예약 작업](schedule.md) 의 「알림(예약 작업)」 이 갖는다 |
-| 사건 감지가 연 살펴보기가 알릴 항목을 골랐다. 조용한 시간에 미룬 것은 아침에 한 건으로 묶는다 | 그 바인딩의 연결 주인 | 그 점검 대화. 언제 만들고 무엇을 싣는지는 [먼저 살펴보기](proactive.md) 의 「사건 감지」 가 갖는다 |
+| 예약 작업의 발화가 끝났다 | 작업 주인 | [예약 작업](../schedule/README.md) 의 「알림(예약 작업)」 이 갖는다 |
+| 사건 감지가 연 살펴보기가 알릴 항목을 골랐다. 조용한 시간에 미룬 것은 아침에 한 건으로 묶는다 | 그 바인딩의 연결 주인 | 그 점검 대화. 언제 만들고 무엇을 싣는지는 [먼저 살펴보기](../proactive/README.md) 의 「사건 감지」 가 갖는다 |
 | 사건 감지의 목록 조회가 연결 문제로 정한 횟수만큼 연달아 실패했다 | 그 바인딩의 연결 주인 | 외부 서비스 연결(`/connections`). 목록이라 공개 식별자가 없다 |
-| 단추로 만든 연결의 갱신을 서비스가 거절했다. 같은 끊김에 한 건이고 다시 연결하거나 해제하면 읽음이 된다 | 그 연결의 주인 | 외부 서비스 연결(`/connections`). 끊김의 판정은 [플러그인 OAuth 연결 설계](connector-oauth/design.md) 의 「끊김과 알림」 이 갖는다 |
+| 단추로 만든 연결의 갱신을 서비스가 거절했다. 같은 끊김에 한 건이고 다시 연결하거나 해제하면 읽음이 된다 | 그 연결의 주인 | 외부 서비스 연결(`/connections`). 끊김의 판정은 [플러그인 OAuth 연결 설계](../../connectors/connector-oauth/design.md) 의 「끊김과 알림」 이 갖는다 |
 | 서비스가 OAuth 앱 자격을 거절했다. 같은 앱의 읽지 않은 알림이 있으면 더 만들지 않고, 관리자가 그 앱 설정을 저장하면 읽음이 된다 | 연결 주인 그룹의 차단되지 않은 관리자들 | 관리자 「서버 비밀값」. 목록이라 공개 식별자가 없다 |
 | 관리자가 웹 푸시 VAPID 키를 새로 만들어 이 사용자의 등록 기기가 모두 해제됐다. 기기가 있던 사용자마다 한 건이고 푸시로는 보내지 않는다(`PUSH_DEVICES_RESET`) | 기기가 해제된 사용자 | 설정의 「알림」(`/settings/notifications`). 목록이라 공개 식별자가 없다. 서버 비밀값 스펙 REQ6 |
-| Control Plane 이 기본 비서에 스스로 켜려던 기본 도구(「그림 만들기」)를 켜지 못했다. 에이전트와 까닭마다 한 건이고 켜지면 읽음이 된다 | 비서 주인 그룹의 차단되지 않은 관리자들 | 갈 곳이 없다. 본문에 사용자와 까닭이 있다([비서가 만든 이미지](generated-image.md) 의 「기본 비서에 켜기」) |
+| Control Plane 이 기본 비서에 스스로 켜려던 기본 도구(「그림 만들기」)를 켜지 못했다. 에이전트와 까닭마다 한 건이고 켜지면 읽음이 된다 | 비서 주인 그룹의 차단되지 않은 관리자들 | 갈 곳이 없다. 본문에 사용자와 까닭이 있다([비서가 만든 이미지](../../chat/generated-image/README.md) 의 「기본 비서에 켜기」) |
 | 배포 뒤 확인(품질 묶음 평가)에서 통과하지 못한 기능이 있다(`QUALITY_CHECK_FAILED`). 본문은 실패한 기능 이름만 담는다 | 그 그룹의 차단되지 않은 관리자들 | 관리자 「품질」. 목록이라 공개 식별자가 없다 |
-| 아침 브리핑이 기본 대화에 답을 남겼고 Asia/Seoul 22시~07시 밖에 끝났다(`MORNING_BRIEFING`). 제목과 본문은 정한 글이고 모델 답을 넣지 않는다 | 브리핑 주인 | 기본 대화. 언제 만드는지는 [먼저 살펴보기](proactive.md) 의 「아침 브리핑」 이 갖는다 |
+| 아침 브리핑이 기본 대화에 답을 남겼고 Asia/Seoul 22시~07시 밖에 끝났다(`MORNING_BRIEFING`). 제목과 본문은 정한 글이고 모델 답을 넣지 않는다 | 브리핑 주인 | 기본 대화. 언제 만드는지는 [먼저 살펴보기](../proactive/README.md) 의 「아침 브리핑」 이 갖는다 |
 | 플러그인이나 화면 조작이 사람이 해야 하는 화면에서 멈춰 넘기기를 열었다(`HANDOFF_REQUESTED`). 대화 밖에서 돈 실행이면 알리지 않는다 | 그 실행의 주인 | 그 대화 |
 
 승인 알림의 본문은 승인 카드와 대화의 알림 줄이 쓰는 도구 제목과 같다. 도구의 원래 이름은 내부 값이라 쓰지 않는다.
@@ -389,9 +391,9 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 
 **알림과 그 원인은 한 트랜잭션이다.** 승인 줄의 저장과 만료 트랜잭션 안에서 알림을 만든다.
 그 트랜잭션이 끝난 뒤에 사용자 단위 SSE 로 알린다. 화면이 사건을 받고 다시 읽을 때 줄이 있어야 한다.
-정의 어긋남 점검의 알림만 원인과 한 트랜잭션이 아니다. 점검은 바인딩마다 커밋하고 한 주기의 끝에 알림을 따로 만든다. 알림을 만들지 못해도 다시 맞춘 바인딩은 관리자 목록에 보인다. 점검과 문구는 [플러그인 연결](connector.md) 이 갖는다.
+정의 어긋남 점검의 알림만 원인과 한 트랜잭션이 아니다. 점검은 바인딩마다 커밋하고 한 주기의 끝에 알림을 따로 만든다. 알림을 만들지 못해도 다시 맞춘 바인딩은 관리자 목록에 보인다. 점검과 문구는 [플러그인 연결](../../connectors/connector/README.md) 이 갖는다.
 
-아직 만들지 않은 종류는 [`docs/prd.md`](../prd.md) 의 「아직 만들지 않은 것」 이 갖는다.
+아직 만들지 않은 종류는 [`docs/prd.md`](../../../prd.md) 의 「아직 만들지 않은 것」 이 갖는다.
 
 #### 갈리는 지점(알림)
 
@@ -413,12 +415,12 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 
 ### 웹 푸시
 
-알림이 생기면 그 사용자가 등록한 브라우저 기기(휴대폰 홈 화면 앱, PC 브라우저)로도 같은 제목과 본문을 웹 푸시로 보낸다. 요구와 결정은 [웹 푸시 스펙](attention/spec.md), 구조는 [설계](attention/design.md), 선택 이유는 [ADR-20261120 / web-push](../adr/ADR-20261120-web-push.md) 가 갖는다.
+알림이 생기면 그 사용자가 등록한 브라우저 기기(휴대폰 홈 화면 앱, PC 브라우저)로도 같은 제목과 본문을 웹 푸시로 보낸다. 요구와 결정은 [웹 푸시 스펙](spec.md), 구조는 [설계](design.md), 선택 이유는 [ADR-20261120 / web-push](../../../adr/ADR-20261120-web-push.md) 가 갖는다.
 
 - 기기는 `app_user.push_devices` 에 있고 경로는 `PushController` 가 갖는다. 등록 주소는 허용한 푸시 서비스의 `https` 주소만 받는다
 - 같은 브라우저를 다른 사용자가 등록하면 그 기기는 마지막 사용자에게로 옮겨진다. 관리자가 접근을 끄면 그 사용자의 기기를 모두 지운다
 - 서버에 VAPID 키가 없으면 등록을 409 `PUSH_NOT_CONFIGURED` 로 거절한다
-- 키와 연락처는 서버 비밀값 `vapid` 에서 읽는다. 관리자가 화면에서 새로 만들거나 지우면 재기동 없이 바뀌고, 그때 모든 사용자의 등록 기기를 비운다. 등록 요청의 `publicKey` 가 지금 공개 키와 다르면 409 `PUSH_KEY_CHANGED` 로 거절한다([서버 비밀값 스펙](secret-store/spec.md) 의 REQ6, REQ7)
+- 키와 연락처는 서버 비밀값 `vapid` 에서 읽는다. 관리자가 화면에서 새로 만들거나 지우면 재기동 없이 바뀌고, 그때 모든 사용자의 등록 기기를 비운다. 등록 요청의 `publicKey` 가 지금 공개 키와 다르면 409 `PUSH_KEY_CHANGED` 로 거절한다([서버 비밀값 스펙](../../platform/secret-store/spec.md) 의 REQ6, REQ7)
 - 보내기는 알림을 저장한 트랜잭션이 커밋된 뒤 `PushDispatcher` 가 가상 스레드에서 한다. 알림을 만든 일은 기다리지 않고, 되돌아간 트랜잭션은 보내지 않는다. 서버에 키가 없으면 건너뛴다
 - 푸시 글은 제목, 본문, 여는 주소 `/n/<알림 공개 식별자>` 다. 보낼 때 주소 정책을 다시 보고, 같은 기기가 다른 사용자에게도 있으면 보내지 않는다
 - 사용자는 설정의 「알림」(`/settings/notifications`)에서 기기마다 「이 기기에서 알림 받기」 로 등록한다. 「이 기기」 는 브라우저 구독 주소의 해시가 서버 목록에 있는지로 정하고, 서버에서 지운 기기는 구독이 남아도 다시 등록하지 않는다. 아이폰과 iPad 의 브라우저 탭에서는 홈 화면에 추가하는 안내를 보인다

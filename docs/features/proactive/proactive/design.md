@@ -1,7 +1,7 @@
 # 사건 감지형 살펴보기 기술 설계
 
-스펙은 [spec.md](spec.md), 지금 동작은 [기능 파일](../proactive.md)이 갖는다.
-새 신뢰 경계(실행 밖의 메일 목록 조회)의 결정과 근거는 [ADR-20261105 / event-watch](../../adr/ADR-20261105-event-watch.md) 가 갖는다.
+스펙은 [spec.md](spec.md), 지금 동작은 [기능 파일](README.md)이 갖는다.
+새 신뢰 경계(실행 밖의 메일 목록 조회)의 결정과 근거는 [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 가 갖는다.
 
 ## 지금 구조
 
@@ -72,7 +72,7 @@
 
 ### 플러그인 선언 `event_watch`
 
-`assistant.json` 의 새 칸이다. 칸의 계약은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../hermes/plugins/dashboard-profile-api/README.md) 의 선언 표가 갖는다.
+`assistant.json` 의 새 칸이다. 칸의 계약은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 선언 표가 갖는다.
 
 | 칸 | 뜻 |
 | --- | --- |
@@ -113,14 +113,14 @@ JSON 컬럼이 아니라 `TEXT` 인 까닭은 H2 의 `JSON` 컬럼이 글 인자
 
 ### 사건 실행의 도구 판정
 
-Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같다). 그래서 켜 둔 도구를 시작 전에 보는 대신 호출마다 막는다. fos-ctx 의 `pre_tool_call` 은 `{"action": "block", "message"}` 로 호출 하나를 막을 수 있다([`hermes-contract.md`](../../../hermes/docs/hermes-contract.md) 의 「막히는 것과 통과하는 것」).
+Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같다). 그래서 켜 둔 도구를 시작 전에 보는 대신 호출마다 막는다. fos-ctx 의 `pre_tool_call` 은 `{"action": "block", "message"}` 로 호출 하나를 막을 수 있다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「막히는 것과 통과하는 것」).
 
 **안전 목록 밖의 도구만 묻는다.** 안전 목록은 `web_search`, `web_extract`, `vision_analyze`, `skills_list`, `skill_view`, `todo_list`, `tool_search`, `tool_describe` 다. 지금의 읽기 경계 toolset(`web`, `vision`, `todo`, `skills`)의 도구와 부작용 없는 도구 찾기다. `vision_analyze` 는 이미지가 원격 주소나 data URL 일 때만 안전 목록이다. 로컬 경로를 받으면 Hermes 쪽 다른 사용자의 사진을 읽을 수 있어 묻는다. 다음은 지금 길을 그대로 쓰고 이 질의를 하지 않는다.
 
 | 도구 | 지금 길 |
 | --- | --- |
 | 붙은 플러그인 서버의 도구 | `connector-policy`. 살펴보기 트리는 읽기 도구만 받는다 |
-| Control Plane MCP 도구 | `_fos_ctx` 서명. 살펴보기 트리의 경계는 `McpController` 와 `AgentDelegationService` 가 건다. `agent_delegate` 는 살펴보기 트리에서 `CHECK_TARGET` 으로 거절된다. 아침 브리핑 트리만 판정 plugin 이 있는 전문 에이전트에 맡긴다([먼저 살펴보기](../proactive.md) 의 「아침 브리핑」) |
+| Control Plane MCP 도구 | `_fos_ctx` 서명. 살펴보기 트리의 경계는 `McpController` 와 `AgentDelegationService` 가 건다. `agent_delegate` 는 살펴보기 트리에서 `CHECK_TARGET` 으로 거절된다. 아침 브리핑 트리만 판정 plugin 이 있는 전문 에이전트에 맡긴다([먼저 살펴보기](README.md) 의 「아침 브리핑」) |
 | 첨부 원본 도구 | `attachment-inspect` |
 | `skill_manage` | 늘 막는다 |
 
@@ -130,10 +130,10 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 
 **hook 이 막는 경우.** Control Plane 이 `allow` 로 답하지 않았다(404 만 예외, 아래 「실패와 일관성」 의 배포 순서), 주소나 토큰이 없다, tool_call_id 가 없다, 무엇이든 예외가 났다. 예외는 hook 안에서 잡아 정해 둔 글로 막는다. callback 예외도 Hermes 가 막지만 그때는 예외 본문 일부가 모델에게 간다. 새 Control Plane 은 이 경로에서 404 를 내지 않는다. 판정 중의 어떤 예외든 200 의 `block` 으로 답하고, 본문을 읽지 못하거나 서명이 틀리면 다른 거절과 같은 `TOOL_GUARD_REJECTED`(403)다.
 
-**session 없는 호출의 예외는 Hermes 업그레이드 PR3 에서 제거했다.** v0.21.6 은 코드 실행 안 호출에 `task_id` 만 넘겨 통과시켰지만, 현재 기준은 RPC 와 상주 kernel 모두 `session_id` 를 넘긴다. `tool_call_id` 는 비므로 fos-ctx 가 `code-exec:` 번호를 만들어 Control Plane 에 묻는다. 보통 대화는 통과하고 사건 실행 트리는 막힌다. 안전 목록 밖 호출에 session 이 없으면 막는다. 현재 계약은 [fos-ctx README](../../../hermes/plugins/fos-ctx/README.md) 가 갖는다.
+**session 없는 호출의 예외는 Hermes 업그레이드 PR3 에서 제거했다.** v0.21.6 은 코드 실행 안 호출에 `task_id` 만 넘겨 통과시켰지만, 현재 기준은 RPC 와 상주 kernel 모두 `session_id` 를 넘긴다. `tool_call_id` 는 비므로 fos-ctx 가 `code-exec:` 번호를 만들어 Control Plane 에 묻는다. 보통 대화는 통과하고 사건 실행 트리는 막힌다. 안전 목록 밖 호출에 session 이 없으면 막는다. 현재 계약은 [fos-ctx README](../../../../hermes/plugins/fos-ctx/README.md) 가 갖는다.
 
 **Control Plane 의 판정(`EventToolGuard.decide`).** 서명을 확인한 profile, 루트 session, session 으로 이 순서로 본다.
-1 과 2 에서 실행을 찾아 통과시키기 전에 한 가지를 더 본다. 도구가 `image_generate` 이고 그 실행의 트리 루트가 사람이 없는 실행이면 막는다. 규칙은 [비서가 만든 이미지](../generated-image.md) 의 「사람이 없는 실행」 이 갖는다.
+1 과 2 에서 실행을 찾아 통과시키기 전에 한 가지를 더 본다. 도구가 `image_generate` 이고 그 실행의 트리 루트가 사람이 없는 실행이면 막는다. 규칙은 [비서가 만든 이미지](../../chat/generated-image/README.md) 의 「사람이 없는 실행」 이 갖는다.
 
 1. session 의 자식 등록(`hermes_session_binding`)이 있으면 그 origin 실행의 트리 루트가 사건 살펴보기면 막고, 아니면 통과다. 등록의 루트가 서명한 루트와 다르면 막는다
 2. 등록이 없으면 루트 session 에서 그 profile 로 도는 실행을 찾는다. 하나면 그 트리 루트가 사건 살펴보기일 때 막고, 아니면 통과다. 실행 줄은 대화의 루트 session 을 적으므로 압축 교체된 session 도 여기서 풀린다. 둘 이상이면 막는다
@@ -198,7 +198,7 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 - **(PR3) 배포 순서는 지금처럼 plugin 먼저다.** 새 `fos-ctx` 가 옛 Control Plane 에 물으면 경로가 없어 404 다. 옛 Control Plane 은 사건 실행을 읽기 경계의 toolset 으로만 열므로 404 는 판정 전과 같게 통과시킨다(rule-66). 그다음 배포에서 이 예외를 뺀다. 그 밖의 실패는 막는다. 옛 대시보드는 `tool_guard` 를 내지 않아 새 Control Plane 이 사건 실행을 열지 않는다. 대시보드를 올린 뒤에는 연결 확인이 각 profile 의 `fos-ctx` 를 새 묶음으로 바꾸고 재시작 대기를 거친 뒤에야 `tool_guard` 가 참이 된다
 - **(PR3) 사건 실행에서 막힌 호출은 도구 오류 결과다.** run 을 실패로 바꾸지 않는다. 모델은 그 결과를 읽고 붙은 플러그인의 읽기 도구로 이어 간다. 도구 호출 상한(`max-tool-calls`)은 막힌 호출도 센다. 메인 에이전트의 성격 글이 셸을 쓰라고 해도 상한을 덜 쓰도록, 사건 실행 규칙(`EVENT_RULES`)이 쓸 수 있는 도구를 적는다
 - **(PR3) 판정 plugin 을 불러오지 못하면 막지 못한다.** 설치 파일이 묶음과 같아도 Hermes 가 plugin 을 import 하지 못하면 hook 없이 나간다. `tool_guard` 는 파일만 본다. 배포 뒤 확인 항목에 hook 로그를 넣는다
-- **(PR3) 옛 Control Plane 의 404 통과는 다음 배포에서 뺀다.** 이 PR 의 Control Plane 이 운영에 올라간 뒤의 다음 fos-ctx 변경에서 `tool_guard.py` 의 404 분기를 지운다. [ADR-20261105 / event-watch](../../adr/ADR-20261105-event-watch.md) 의 「다음 단계」 가 이 일을 갖는다
+- **(PR3) 옛 Control Plane 의 404 통과는 다음 배포에서 뺀다.** 이 PR 의 Control Plane 이 운영에 올라간 뒤의 다음 fos-ctx 변경에서 `tool_guard.py` 의 404 분기를 지운다. [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 「다음 단계」 가 이 일을 갖는다
 
 ## 검증 전략
 
@@ -242,7 +242,7 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 | DECISION10 | (PR2) 다시 연결 알림과 조용한 시간 | 조용한 시간에는 내지 않고, 07시 뒤 첫 실패 확인에서 낸다. 아침 묶음에 섞지 않는다 | 작성자 | 스펙 REQ6 이 조용한 시간에 생긴 알림을 미룬다. 실패가 07시 전에 풀리면 다시 연결할 일이 없어 알리지 않는다. 묶음은 「새 메일 N건」 꼴이라 종류가 다른 알림을 섞지 않는다(독립 검토) |
 | DECISION11 | (PR2) 알릴 것 없는 아침 묶음 | 아침 묶음은 알릴 수가 0 이면 만들지 않는다 | 작성자 | 「새 메일 N건 중 0건」 은 할 일이 없는 알림이다. 스펙 REQ5 의 「알릴 것이 없으면 알림이 없다」 와 같다 |
 | DECISION12 | (PR2) 화면의 시간대 입력 | 화면은 시간대를 매일 깨우기처럼 글 칸으로 받고 기본값을 `Asia/Seoul` 로 채운다 | 작성자 | 스펙 DECISION7. 브라우저 시간대를 몰래 쓰지 않아 저장된 값이 화면에 보인다 |
-| DECISION13 | (PR2) 입력 밖 발견 | 사건 실행에서 `topicKey` 가 입력 식별자가 아닌 발견을 `NOT_IN_EVENT` 의 「참고」 로 내린다 | 작성자 | 답의 「새로 알릴 것」 과 알림 수가 갈리지 않게 한다. 입력 밖 식별자는 알릴 항목으로 받지 않는다는 [ADR-20261105 / event-watch](../../adr/ADR-20261105-event-watch.md) 의 결정을 답에도 적용한다(독립 검토) |
+| DECISION13 | (PR2) 입력 밖 발견 | 사건 실행에서 `topicKey` 가 입력 식별자가 아닌 발견을 `NOT_IN_EVENT` 의 「참고」 로 내린다 | 작성자 | 답의 「새로 알릴 것」 과 알림 수가 갈리지 않게 한다. 입력 밖 식별자는 알릴 항목으로 받지 않는다는 [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 결정을 답에도 적용한다(독립 검토) |
 | DECISION14 | (PR3) 판정 자리 | 사건 실행의 위험 도구는 fos-ctx 의 `pre_tool_call` 이 Control Plane 에 물어 막는다 | 작성자 | 스펙 DECISION26. `subagent_start` hook 은 반환값을 버려 자식 생성을 막지 못하고, 실행마다 toolset 을 줄이는 칸은 Hermes 에 없다. `pre_tool_call` 의 `block` 은 이미 이미지 위임과 `skill_manage` 를 막는다 |
 | DECISION15 | (PR3) 묻는 범위 | 막을 목록이 아니라 안전 목록을 두고 그 밖을 모두 묻는다 | 작성자 | 스펙 DECISION28. 새 Hermes 도구가 판정 없이 열리지 않는다. 보통 대화의 호출마다 Control Plane 왕복이 하나 는다 |
 | DECISION16 | (PR3) session 없는 호출 | Hermes 업그레이드 PR3 에서 대체: 안전 목록 밖 호출은 막는다 | 작성자 | 이전 기준 v0.21.6 의 코드 실행에는 session 이 없어 통과시켰다. 현재 기준은 코드 실행도 session 을 주므로 그 예외를 제거했다 |

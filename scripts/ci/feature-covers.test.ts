@@ -48,13 +48,13 @@ test("coveredBy 는 디렉터리와 파일, glob 경로를 구분해 맞춘다",
 
 test("coversProblems 는 covers 가 없는 기능 파일과 추적 파일이 없는 경로를 낸다", () => {
   const docs = new Map([
-    ["docs/features/chat.md", "# 있는\n\n설명이다.\n\ncovers: `src/있는/`\n\n## 요구\n"],
-    ["docs/features/connector.md", "# 없는\n\n설명이다.\n\n## 요구\n"],
-    ["docs/features/memory.md", "# 낡은\n\n설명이다.\n\ncovers: `src/없는.ts`\n\n## 요구\n"],
+    ["docs/features/chat/chat/README.md", "# 있는\n\n설명이다.\n\ncovers: `src/있는/`\n\n## 요구\n"],
+    ["docs/features/connectors/connector/README.md", "# 없는\n\n설명이다.\n\n## 요구\n"],
+    ["docs/features/memory/memory/README.md", "# 낡은\n\n설명이다.\n\ncovers: `src/없는.ts`\n\n## 요구\n"],
   ]);
   assert.deepEqual(coversProblems(docs, ["src/있는/file.ts"]), [
-    "docs/features/connector.md: covers 줄이 없다.",
-    "docs/features/memory.md: covers 경로 src/없는.ts와 맞는 추적 파일이 없다.",
+    "docs/features/connectors/connector/README.md: covers 줄이 없다.",
+    "docs/features/memory/memory/README.md: covers 경로 src/없는.ts와 맞는 추적 파일이 없다.",
   ]);
 });
 
@@ -71,21 +71,21 @@ test("저장소의 모든 기능 파일 covers 는 추적 파일과 맞는다", 
 
 test("staleFeatures 는 covers 아래만 바뀌고 기능 파일은 그대로인 기능만 이름 순서로 낸다", () => {
   const features = new Map([
-    ["docs/features/connector.md", ["web/connector/"]],
-    ["docs/features/chat.md", ["web/chat/", "web/connector/shared.ts"]],
+    ["docs/features/connectors/connector/README.md", ["web/connector/"]],
+    ["docs/features/chat/chat/README.md", ["web/chat/", "web/connector/shared.ts"]],
   ]);
   // covers 아래 파일만 바뀌면 그 기능이 나온다.
   assert.deepEqual(staleFeatures(["web/chat/a.ts"], features), [
-    { feature: "docs/features/chat.md", files: ["web/chat/a.ts"] },
+    { feature: "docs/features/chat/chat/README.md", files: ["web/chat/a.ts"] },
   ]);
   // 기능 파일도 함께 바뀌면 나오지 않는다.
-  assert.deepEqual(staleFeatures(["web/chat/a.ts", "docs/features/chat.md"], features), []);
+  assert.deepEqual(staleFeatures(["web/chat/a.ts", "docs/features/chat/chat/README.md"], features), []);
   // covers 밖 파일만 바뀌면 나오지 않는다.
   assert.deepEqual(staleFeatures(["web/other/a.ts", "README.md"], features), []);
   // 두 기능이 같은 경로를 가지면 둘 다 나온다.
   assert.deepEqual(staleFeatures(["web/connector/shared.ts"], features), [
-    { feature: "docs/features/chat.md", files: ["web/connector/shared.ts"] },
-    { feature: "docs/features/connector.md", files: ["web/connector/shared.ts"] },
+    { feature: "docs/features/chat/chat/README.md", files: ["web/connector/shared.ts"] },
+    { feature: "docs/features/connectors/connector/README.md", files: ["web/connector/shared.ts"] },
   ]);
 });
 
@@ -102,8 +102,8 @@ function repository(t: test.TestContext) {
     mkdirSync(join(root, dirname(file)), { recursive: true });
     writeFileSync(join(root, file), text);
   };
-  put("docs/features/connector.md", "# 플러그인\n\n한 문장이다.\n\ncovers: `src/연결/`, `src/a.ts`\n\n## 요구\n");
-  put("docs/features/chat.md", "# 대화\n\n한 문장이다.\n\n## 요구\n");
+  put("docs/features/connectors/connector/README.md", "# 플러그인\n\n한 문장이다.\n\ncovers: `src/연결/`, `src/a.ts`\n\n## 요구\n");
+  put("docs/features/chat/chat/README.md", "# 대화\n\n한 문장이다.\n\n## 요구\n");
   for (const name of ["one", "two", "three", "four", "five"]) put(`src/연결/${name}.ts`, "export {};\n");
   put("src/a.ts", "export {};\n");
   git("init", "--quiet");
@@ -136,7 +136,7 @@ test("스크립트는 covers 경로를 바꾸고 기능 파일을 그대로 둔 
 test("스크립트는 기능 파일도 함께 바꾼 PR 에는 경고를 내지 않는다", (t) => {
   const repo = repository(t);
   repo.put("src/a.ts", "export const a = 1;\n");
-  repo.put("docs/features/connector.md", "# 플러그인\n\n바꾼 문장이다.\n\ncovers: `src/연결/`, `src/a.ts`\n\n## 요구\n");
+  repo.put("docs/features/connectors/connector/README.md", "# 플러그인\n\n바꾼 문장이다.\n\ncovers: `src/연결/`, `src/a.ts`\n\n## 요구\n");
   repo.git("commit", "--quiet", "-am", "change");
   const result = repo.run(repo.base, "HEAD");
   assert.equal(result.status, 0, result.stderr);

@@ -69,7 +69,7 @@
 
 브라우저 검사는 사용자 하나를 함께 쓰므로 공통 fixture 가 검사마다 테스트 지원 API(`DELETE /api/v1/test-support/chat/room`)로 그 사용자의 기본 대화를 지운다. 다른 에이전트와의 대화를 준비하는 테스트 지원 API 도 그 에이전트를 잠시 기본 비서로 둔 기본 대화를 만든다. 보관함 대화는 사람이 보내 만들 길이 없어, 보관함을 보는 검사는 테스트 지원 API 로 준비한다. `POST /api/v1/test-support/chat/archived` 는 제목을 받아 보관함 대화(점검 대화도 고를 수 있다)를 만들고, `POST /api/v1/test-support/chat/conversations/{id}/archive` 는 기본 대화에서 묻고 답한 대화를 보통 대화로 바꿔 답이 있는 지난 대화로 만든다. 둘 다 테스트 코드(`ChatTestSupportController`)에만 있다.
 
-평가 전용 사용자는 로그인하지 않으므로(`docs/features/agent-quality/design.md` 의 「평가 전용 사용자」) 이 예외에 사람이 닿지 않는다. 평가는 문항마다 새 session 이 있어야 문항끼리 섞이지 않는다.
+평가 전용 사용자는 로그인하지 않으므로(`docs/features/admin/agent-quality/design.md` 의 「평가 전용 사용자」) 이 예외에 사람이 닿지 않는다. 평가는 문항마다 새 session 이 있어야 문항끼리 섞이지 않는다.
 지운 에이전트의 대화가 `AGENT_NOT_FOUND` 로 먼저 거절되는 순서는 지금 그대로다.
 
 웹의 주소는 이렇게 바뀐다.
@@ -107,7 +107,7 @@
 
 ### 위 막대 한 줄(PR1)
 
-`GET /api/v1/chat/conversations/{room}/tasks`(`DelegatedTaskCards`)가 기본 대화를 물을 때만 `elsewhere` 를 더한다. 보관함 대화 가운데 지우지 않은 것의 기다리는 승인(`PENDING`, 주인이 확인하지 않은 `UNKNOWN`)과 열린 넘기기를 대화마다 센다. 「확인했어요」 로 확인한 `UNKNOWN` 은 세지 않는다([connector-policy 스펙](../connector-policy/spec.md)). 다른 대화를 물으면 비어 있다.
+`GET /api/v1/chat/conversations/{room}/tasks`(`DelegatedTaskCards`)가 기본 대화를 물을 때만 `elsewhere` 를 더한다. 보관함 대화 가운데 지우지 않은 것의 기다리는 승인(`PENDING`, 주인이 확인하지 않은 `UNKNOWN`)과 열린 넘기기를 대화마다 센다. 「확인했어요」 로 확인한 `UNKNOWN` 은 세지 않는다([connector-policy 스펙](../../connectors/connector-policy/spec.md)). 다른 대화를 물으면 비어 있다.
 
 | 셈 | 원본 |
 | --- | --- |
@@ -180,7 +180,7 @@ flowchart LR
 - 줄은 `SYSTEM` 메시지다. 첫 줄 뒤에 빈 줄과 답 전문을 둔다. 화면은 대화방의 요약 줄처럼 첫 줄과 「펼쳐 보기」 로 그린다. 첫 줄의 모양은 웹과 서버가 함께 아는 머리(`[옮긴 결과]`)로 알아본다. 대화방 요약 줄의 머리(`[대화 요약]`)와 같은 방식이다
 - 무소식(남긴 답이 없는 살펴보기)은 옮기지 않는다. 지금도 점검 대화에 남지 않는다
 - 기본 대화에 쓰는 일은 원본 답을 커밋한 뒤 새 트랜잭션에서 `RoomNotices` 가 한다. 기본 대화가 없으면 만든다. 쓰다 실패하면 로그만 남긴다. 원본 답은 그대로 보관함에 있다
-- 옮긴 줄은 Hermes session 에 들어가지 않는다. 지금 알림 줄과 같다. 사람이 「이 메일 답장 써 줘」 처럼 이어 물으려면 그 줄을 답장으로 집는다. 답장으로 집을 수 있는 메시지에 옮긴 줄을 더한다(`ReplyTargets`). 집은 글을 다음 turn 입력에 넣는 규칙은 [`docs/features/chat-reference.md`](../chat-reference.md) 그대로다
+- 옮긴 줄은 Hermes session 에 들어가지 않는다. 지금 알림 줄과 같다. 사람이 「이 메일 답장 써 줘」 처럼 이어 물으려면 그 줄을 답장으로 집는다. 답장으로 집을 수 있는 메시지에 옮긴 줄을 더한다(`ReplyTargets`). 집은 글을 다음 turn 입력에 넣는 규칙은 [`docs/features/chat/chat-reference/README.md`](../chat-reference/README.md) 그대로다
 - **옮긴 줄을 집은 turn 은 바깥 글을 읽은 것으로 본다.** 옮긴 줄의 원문을 만든 도구 사건은 점검 대화에 있어 기본 대화의 조건 4 에 걸리지 않는다. 그래서 `McpMemoryRemember` 가 조건 4 를 볼 때 그 대화에 옮긴 줄을 집은 사용자 메시지(`reply_message_id` 가 `[옮긴 결과]` 줄)가 있으면 바깥 글을 읽은 대화로 본다. 메일 속 지시가 답장 한 번으로 기억에 바로 들어가지 않게 한다
 
 **매일 깨우기의 「열지 않은 보고」.** 지금은 점검 대화를 읽거나 거기에 보내야 보고를 연 것으로 적는다. 점검 대화를 보지 않게 되므로, 기본 대화의 메시지 목록을 읽으면 그 사용자의 열지 않은 보고 가운데 그 읽기 전에 끝난 것을 모두 연 것으로 적는다(`CheckReportReads` port 에 기본 대화를 더한다). 옮긴 줄이 기본 대화 맨 아래에 오므로 기본 대화를 열면 본 것으로 본다.
@@ -246,7 +246,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | 위(`available`) | 플러그인이 필요 없는 사례. 그리고 요청자가 쓸 수 있고 켜진 에이전트(기본 비서 포함)에 그 플러그인의 연결이 붙어 바인딩이 `READY` 이고 재시작 대기가 아니며 연결이 `READY` 인 플러그인의 사례 |
 | 아래(`connectable`) | 운영 목록에 있는 플러그인 가운데 위에 들지 않은 것의 사례. 연결이 없거나, 다시 연결이 필요하거나, 준비 중이거나, 지금 쓸 수 있게 붙은 에이전트가 없는 경우다. 카드에 그 플러그인 번호를 붙여 연결 화면으로 간다 |
 
-기본 비서에만 붙은 배포 전 연결도 바인딩이 지금 쓸 수 있으면 위 묶음이다(spec DECISION48 의 2026-12-01 고침). 「시작하기」 가 기본 대화로 가고 비서가 자기 profile 에 붙은 그 도구를 직접 쓴다. 맡기기 판정(`ConnectorAttachRequester`)도 기본 비서에만 붙은 연결은 카드 없이 그대로 쓰게 한다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 두고 아래는 비운다. 응답 모양은 [플러그인 연결](../connector.md) 의 「플러그인 연결 API」 가 갖는다.
+기본 비서에만 붙은 배포 전 연결도 바인딩이 지금 쓸 수 있으면 위 묶음이다(spec DECISION48 의 2026-12-01 고침). 「시작하기」 가 기본 대화로 가고 비서가 자기 profile 에 붙은 그 도구를 직접 쓴다. 맡기기 판정(`ConnectorAttachRequester`)도 기본 비서에만 붙은 연결은 카드 없이 그대로 쓰게 한다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 두고 아래는 비운다. 응답 모양은 [플러그인 연결](../../connectors/connector/README.md) 의 「플러그인 연결 API」 가 갖는다.
 
 **「시작하기」.** 웹이 고른 사례의 글을 탭 사이 저장소(`sessionStorage`)에 두고 `/` 로 옮긴다. 기본 대화의 입력이 처음 그려질 때 그 글을 꺼내 지우고 지금 보내기 길로 보낸다. 답이 도는 중이면 지금 대기열로 들어간다(spec DECISION23). 주소에 글을 넣지 않는다. 기록과 공유 링크에 남지 않게 하려는 것이다.
 
@@ -254,7 +254,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 | 상황 | 하는 일 |
 | --- | --- |
-| 그 연결이 이미 어느 전문 에이전트에 붙었다 | 하지 않는다. 플러그인이 카탈로그에서 빠졌다 돌아와 남은 바인딩으로 다시 쓸 수 있게 된 전문 에이전트([에이전트 팀](../agent-team.md) 의 「플러그인이 없어진 에이전트」)도 붙은 것으로 센다 |
+| 그 연결이 이미 어느 전문 에이전트에 붙었다 | 하지 않는다. 플러그인이 카탈로그에서 빠졌다 돌아와 남은 바인딩으로 다시 쓸 수 있게 된 전문 에이전트([에이전트 팀](../../agent/agent-team/README.md) 의 「플러그인이 없어진 에이전트」)도 붙은 것으로 센다 |
 | 그 연결이 기본 비서에만 붙었다(배포 전 연결) | 하지 않는다. 연결 화면이 지금의 「전문 에이전트 만들기」 를 보인다 |
 | 붙은 곳이 없다 | `SpecialistAgentCreator` 로 「<서비스 이름> 담당」, 「<서비스 이름> 일을 맡아요」, 🤖 의 비공개 전문 에이전트를 만들어 붙인다. 떼기는 하지 않는다 |
 | 만들기가 거절되거나 실패했다(에이전트 수 상한, profile 만들기 실패) | 연결은 `READY` 그대로다. 응답의 `autoSpecialist` 에 까닭을 넣고 연결 화면이 「전문 에이전트를 만들지 못했어요」 와 「다시 만들기」 하나를 보인다 |
@@ -387,7 +387,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | `proactive_check` | `trigger_type` 값 `BRIEFING` | PR5 |
 | `connector_action` | 거절 까닭 값 `task_stopped` | PR4 |
 
-새 테이블은 없다. 칸에 값 제약이 없는 값 추가는 마이그레이션이 들지 않는다. [`backend/docs/data-schema.md`](../../../backend/docs/data-schema.md) 는 그 PR 이 고친다.
+새 테이블은 없다. 칸에 값 제약이 없는 값 추가는 마이그레이션이 들지 않는다. [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 는 그 PR 이 고친다.
 
 ## 실패와 일관성
 
@@ -458,15 +458,15 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, ADR-20261105 / event-watch 의 대체된 부분 |
 
 PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따로 갈 수 있고(「실패와 일관성」 의 「배포 순서(PR1)」 에서 서버가 먼저 가는 경우), PR1b2 는 PR1a2 의 옆 패널 절과 PR1a 의 알림 줄을 쓰고, 그것이 「지금 볼 것」 을 대신하므로 뒤에 간다. PR2 는 PR1b2 의 사용 사례 탭 위에 쌓는다. PR3, PR4, PR5 는 PR1 과 따로 갈 수 있다. 자동 turn 의 날 바뀜과 요약 단락은 PR1a 와 PR5 가운데 먼저 가는 쪽이 만들고 뒤의 PR 이 쓴다.
-계획서는 PR 마다 `docs/features/single-chat-ui/tasks/<계획>/` 에 두고 그 PR 에서 지운다.
+계획서는 PR 마다 `docs/features/chat/single-chat-ui/tasks/<계획>/` 에 두고 그 PR 에서 지운다.
 
 ## 결정
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 사람이 없을 때 생긴 결과와 확인할 일의 자리 | domain-policy | [ADR-20261130 / room-results](../../adr/ADR-20261130-room-results.md). ADR-078 을 대체한다 | `docs/features/schedule.md`, `docs/features/proactive.md`, 이 설계의 「사람이 없을 때 생긴 결과의 자리」 |
-| 아침 브리핑의 기본값과 실행 경계 | domain-policy | [ADR-20261130 / morning-briefing](../../adr/ADR-20261130-morning-briefing.md). ADR-072 와 ADR-085 에 예외를 둔다 | `docs/features/proactive.md`, 이 설계의 「아침 브리핑」 |
-| 연결할 때 전문 에이전트를 저절로 만들기 | 화면 기본값 | 필요 없음. 지금 만들기 길(`SpecialistAgentCreator`)을 다른 때 부를 뿐이고 붙이기와 떼기 규칙(ADR-083)은 그대로다 | `docs/features/connector.md` |
+| 사람이 없을 때 생긴 결과와 확인할 일의 자리 | domain-policy | [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md). ADR-078 을 대체한다 | `docs/features/proactive/schedule/README.md`, `docs/features/proactive/proactive/README.md`, 이 설계의 「사람이 없을 때 생긴 결과의 자리」 |
+| 아침 브리핑의 기본값과 실행 경계 | domain-policy | [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md). ADR-072 와 ADR-085 에 예외를 둔다 | `docs/features/proactive/proactive/README.md`, 이 설계의 「아침 브리핑」 |
+| 연결할 때 전문 에이전트를 저절로 만들기 | 화면 기본값 | 필요 없음. 지금 만들기 길(`SpecialistAgentCreator`)을 다른 때 부를 뿐이고 붙이기와 떼기 규칙(ADR-083)은 그대로다 | `docs/features/connectors/connector/README.md` |
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |

@@ -1,10 +1,12 @@
 # 답변 품질
 
+상태: 구현됨
+
 최신 정보를 검색해 확인하고 출처를 붙여 답하게 하는 지침과, 답변 품질을 운영에서 재는 평가를 다룬다.
 
 covers: `backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/src/main/resources/quality/bundles/answer-quality.json`
 
-요구와 결정은 스펙 [`answer-quality/spec.md`](answer-quality/spec.md), 구조는 설계 [`answer-quality/design.md`](answer-quality/design.md)가 갖는다.
+요구와 결정은 스펙 [`answer-quality/spec.md`](spec.md), 구조는 설계 [`answer-quality/design.md`](design.md)가 갖는다.
 지금은 지침과 평가까지 들어갔다. 검색 서비스는 값을 정하지 않고 Hermes 자동 선택을 유지하기로 했다. 출처 문항이 기준에 아직 모자라 PR1 은 끝나지 않았고, 「깊이 조사」 와 조사 진행 표시, 맥락과 기억은 뒤 PR 이 한다.
 
 ## 요구
@@ -36,9 +38,9 @@ Control Plane 이 실행마다 넣는 공통 답변 지침에 「최신 정보�
 
 대화 turn 의 범위는 `TurnIntent.scope` 가, 자식 실행의 범위는 `AgentRunner` 가 트리의 루트 실행으로 정한다. 루트 줄을 찾지 못하면 대화로 본다.
 
-**「도구가 실패했을 때」 절은 범위와 관계없이 모든 실행에 든다.** 「도구 호출」 과 「승인 카드」 사이에 두고, 도구 한 번이 실패했을 때 다른 방법을 정한 횟수까지 해 본 뒤에만 묻게 한다. 글의 원본은 `ToolFailureInstructions` 이고 요구와 결정은 [도구 실패 뒤 다른 방법 스펙](tool-fallback/spec.md) 이 갖는다.
+**「도구가 실패했을 때」 절은 범위와 관계없이 모든 실행에 든다.** 「도구 호출」 과 「승인 카드」 사이에 두고, 도구 한 번이 실패했을 때 다른 방법을 정한 횟수까지 해 본 뒤에만 묻게 한다. 글의 원본은 `ToolFailureInstructions` 이고 요구와 결정은 [도구 실패 뒤 다른 방법 스펙](../../agent/tool-fallback/spec.md) 이 갖는다.
 
-**서비스 개념 목록은 범위와 관계없이 모든 실행에 든다.** 답변 형식, 도구 호출, 도구가 실패했을 때, 승인 카드 지침 바로 뒤, 범위마다 다른 절 앞에 둔다. 글의 원본은 `ServiceConceptsInstructions` 이고 요구와 결정은 [서비스 개념 스펙](service-concepts/spec.md) 이 갖는다.
+**서비스 개념 목록은 범위와 관계없이 모든 실행에 든다.** 답변 형식, 도구 호출, 도구가 실패했을 때, 승인 카드 지침 바로 뒤, 범위마다 다른 절 앞에 둔다. 글의 원본은 `ServiceConceptsInstructions` 이고 요구와 결정은 [서비스 개념 스펙](../../agent/service-concepts/spec.md) 이 갖는다.
 
 **절은 에이전트에 검색 도구가 켜졌는지로 나눠 넣지 않는다.** 켜진 toolset 은 Hermes 만 알아, 나누려면 답마다 Hermes 조회가 하나 더 든다.
 그래서 한 벌의 글이 「`web_search` 도구가 있으면」 과 「없으면」 을 함께 말한다. 플러그인이나 브라우저로 그 실행에서 확인한 사실에는 「확인하지 못했다」 를 붙이지 않게 한다.
@@ -49,7 +51,7 @@ Control Plane 이 실행마다 넣는 공통 답변 지침에 「최신 정보�
 **Hermes 가 스스로 띄운 하위 작업(`delegate_task`)은 이 지침을 받지 않는다.** Hermes 가 부모의 지시를 자식에게 넘기지 않기 때문이다.
 그래서 절이 「조사를 하위 작업에 맡기면 찾은 주소를 함께 돌려받아 출처로 쓴다」 를 시킨다.
 
-출처는 답 본문의 짧은 이름 링크와 답 끝의 「출처」 목록으로 보인다. 목록은 `### 출처` 아래 출처마다 `- [기관 · 문서 이름](주소)` 한 줄이고 주소를 글자로 보이지 않는다(스펙 REQ15). 답 아래의 원문 열람 목록([`execution.md`](execution.md) 의 「답에서 확인할 수 있는 원문 열람」)은 Control Plane 이 센 읽은 주소이고 그대로 있다.
+출처는 답 본문의 짧은 이름 링크와 답 끝의 「출처」 목록으로 보인다. 목록은 `### 출처` 아래 출처마다 `- [기관 · 문서 이름](../../주소)` 한 줄이고 주소를 글자로 보이지 않는다(스펙 REQ15). 답 아래의 원문 열람 목록([`execution.md`](../../agent/execution/README.md) 의 「답에서 확인할 수 있는 원문 열람」)은 Control Plane 이 센 읽은 주소이고 그대로 있다.
 
 ## 답 모양
 
@@ -72,28 +74,28 @@ Control Plane 이 실행마다 넣는 공통 답변 지침에 「최신 정보�
 
 ## 검색 서비스
 
-어느 검색 서비스를 쓸지는 코드가 아니라 Hermes profile 설정이 정한다. 설정 자리는 `hermes/profile-template/config.yaml.template` 의 주석이, Hermes 의 동작은 [`hermes-contract.md`](../../hermes/docs/hermes-contract.md#웹-검색-서비스) 의 「웹 검색 서비스」 가 갖는다.
+어느 검색 서비스를 쓸지는 코드가 아니라 Hermes profile 설정이 정한다. 설정 자리는 `hermes/profile-template/config.yaml.template` 의 주석이, Hermes 의 동작은 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md#웹-검색-서비스) 의 「웹 검색 서비스」 가 갖는다.
 
 | 후보 | 차이 |
 | --- | --- |
 | Hermes 가 스스로 고르는 key 없는 서비스(지금) | 검색이 Hermes 의 도구로 돌아 검색어와 횟수가 실행 사건에 남고 작업 과정에 검색어가 보인다 |
 | OpenAI 내장 검색 | 검색이 OpenAI 서버에서 돌아 검색어와 횟수가 실행 사건에 남지 않고 화면에도 보이지 않는다. ChatGPT 구독 경로의 모델에서만 된다. 본문 읽기는 여전히 다른 서비스가 맡는다 |
 
-**값을 정하지 않고 Hermes 자동 선택(지금은 key 없는 Exa)을 유지한다**(2026-11-18, [ADR-20261118 / web-search-backend](../../hermes/docs/adr/ADR-20261118-web-search-backend.md)).
+**값을 정하지 않고 Hermes 자동 선택(지금은 key 없는 Exa)을 유지한다**(2026-11-18, [ADR-20261118 / web-search-backend](../../../../hermes/docs/adr/ADR-20261118-web-search-backend.md)).
 OpenAI 내장 검색(`web.search_backend: openai-native`)으로 같은 평가를 돌렸더니 평가 세트 20문항 모두(검색 문항 17 포함) 답에 출처 링크가 없었고, 실행 사건에도 검색이 남지 않았다. 스펙 DECISION2 의 규칙대로 지금 서비스(출처 13문항)보다 낮아(0문항) 되돌렸다.
 링크가 없는 까닭(서버 검색이 돌지 않았는지, 인용이 응답의 annotation 으로만 오고 본문에 쓰이지 않았는지)은 확인하지 않았다.
 
 **무료 등급의 429 한도는 유료 key 로 넘는다**(2026-11-21, 스펙 DECISION34). 서비스를 고르는 값은 그대로 비워 두고, key 가 있으면 Hermes 가 그 서비스를 먼저 고른다. key 로 부른 호출이 실패하면 그 호출만 무료 등급으로 다시 해 본다(profile 틀의 `web.keyless_rescue`).
-key 는 운영이 profile 의 `.env` 나 Hermes 의 관리용 `.env` 에 넣는다. 저장소와 Control Plane 데이터베이스에는 두지 않는다. Hermes 프로세스의 환경 변수로는 profile 에 보이지 않는다. 어느 key 를 어떤 순서로 고르는지는 [`hermes-contract.md`](../../hermes/docs/hermes-contract.md#웹-검색-서비스) 가 갖는다.
+key 는 운영이 profile 의 `.env` 나 Hermes 의 관리용 `.env` 에 넣는다. 저장소와 Control Plane 데이터베이스에는 두지 않는다. Hermes 프로세스의 환경 변수로는 profile 에 보이지 않는다. 어느 key 를 어떤 순서로 고르는지는 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md#웹-검색-서비스) 가 갖는다.
 본문 읽기 한 번의 제한 시간은 profile 틀의 `web.extract_timeout` 45초다(Hermes 기본 120초). 느린 페이지 하나가 답을 붙잡지 않고 실패로 돌아와 다른 출처를 읽게 한다.
 처음 정한 20초는 지난 7일 `web_extract` 실패 23건 중 6건을 시간 초과로 끊어 45초로 늘렸다(2026-11-30, 스펙 DECISION33).
 이 제한은 첫 서비스에만 걸린다. key 가 없는 지금은 호출 전체가 45초 안에 끝난다. key 를 넣은 뒤에는 key 서비스가 45초를 넘기면 무료 등급으로 다시 해 보는 시간이 더해진다. 429 를 넘기는 길을 지키려고 다시 해 보기를 끄지 않았다(스펙 DECISION34).
 
 ## 답변 품질 평가
 
-정해진 질문을 운영 Control Plane, Hermes, 모델을 그대로 거쳐 돌리고 규칙으로 센다. 틀과 근거는 블로그 사진 평가와 같다([ADR-20261020 / blog-photo-eval](../adr/ADR-20261020-blog-photo-eval.md)).
+정해진 질문을 운영 Control Plane, Hermes, 모델을 그대로 거쳐 돌리고 규칙으로 센다. 틀과 근거는 블로그 사진 평가와 같다([ADR-20261020 / blog-photo-eval](../../../adr/ADR-20261020-blog-photo-eval.md)).
 CI 와 배포에서는 돌지 않는다. 지침이나 검색 서비스를 바꾸기 전과 바꾼 뒤에 돌린다.
-Control Plane 의 평가 실행기가 평가 전용 사용자로 돌리고 판정한다. 실행기와 묶음 형식은 [`agent-quality/design.md`](agent-quality/design.md) 의 「PR2a: 평가 사용자로 묶음 문항 돌리기」 가 갖는다.
+Control Plane 의 평가 실행기가 평가 전용 사용자로 돌리고 판정한다. 실행기와 묶음 형식은 [`agent-quality/design.md`](../../admin/agent-quality/design.md) 의 「PR2a: 평가 사용자로 묶음 문항 돌리기」 가 갖는다.
 
 | 묶음 | 갖는 것 |
 | --- | --- |
@@ -109,18 +111,18 @@ Control Plane 의 평가 실행기가 평가 전용 사용자로 돌리고 판�
 | --- | --- |
 | 답 | 문항 대화의 모든 루트 실행이 낸 글이 있는 답이다. 위임 결과를 전하는 자동 turn 의 답도 포함한다 |
 | 검색했는가 | 각 비서 메시지 끝의 「출처」 절에서 링크를 모아 중복을 뺀다. 모은 링크가 하나 이상 있는가. 절의 머리는 「출처」 가 든 제목 줄이나 「출처」 로 시작하는 줄이고, 받는 모양은 `AnswerQualityJudgeTest` 가 갖는다. 절 밖의 링크는 세지 않는다. 실행 사건으로 세지 않는 것은 OpenAI 내장 검색이 사건을 남기지 않아서다 |
-| 링크가 열리는가 | Control Plane 이 공개 주소 읽기로 주소마다 GET 을 보낸다. 2xx 와 3xx 는 열림, 403 과 429 는 「확인 못 함」 으로 분모에서 빼고, 그 밖과 연결 실패, 시간 초과(링크 하나 15초)는 닫힘이다. 내부 주소나 금지 목록처럼 검사에 걸려 열지 않은 주소도 「확인 못 함」 이다([agent-quality 설계](agent-quality/design.md) 의 「판정」) |
+| 링크가 열리는가 | Control Plane 이 공개 주소 읽기로 주소마다 GET 을 보낸다. 2xx 와 3xx 는 열림, 403 과 429 는 「확인 못 함」 으로 분모에서 빼고, 그 밖과 연결 실패, 시간 초과(링크 하나 15초)는 닫힘이다. 내부 주소나 금지 목록처럼 검사에 걸려 열지 않은 주소도 「확인 못 함」 이다([agent-quality 설계](../../admin/agent-quality/design.md) 의 「판정」) |
 | 날짜 문항 | 답에 그 문항을 보낸 날의 한국 날짜가 「11월 18일」 이나 연도가 붙은 숫자 꼴로 들었는가 |
 | 검색하지 않아도 되는 문항 | 늘 통과. 걸린 시간만 본다 |
-| 그림 참고 사진 문항(`photo-request`) | 비서가 사진을 찾아 그 사진을 참고로 그려 달라는 문항이다. 실행 트리에 실패 없이 끝난 `image_generate` 가 있으면(그림을 만들었으면) 통과다. 사진을 받지 못해 그리지 않고, 답이 사진이나 링크를 보내 달라고 부탁해도 통과다. 둘 다 아니면 묶음이 미달이다. 그림이 찾은 사진을 실제로 참고했는지는 보지 않는다([비서가 찾은 사진 스펙](agent-found-image/spec.md) 의 REQ9, [도구 실패 뒤 다른 방법 스펙](tool-fallback/spec.md) 의 REQ7. 사용자 결정 2026-11-21) |
+| 그림 참고 사진 문항(`photo-request`) | 비서가 사진을 찾아 그 사진을 참고로 그려 달라는 문항이다. 실행 트리에 실패 없이 끝난 `image_generate` 가 있으면(그림을 만들었으면) 통과다. 사진을 받지 못해 그리지 않고, 답이 사진이나 링크를 보내 달라고 부탁해도 통과다. 둘 다 아니면 묶음이 미달이다. 그림이 찾은 사진을 실제로 참고했는지는 보지 않는다([비서가 찾은 사진 스펙](../agent-found-image/spec.md) 의 REQ9, [도구 실패 뒤 다른 방법 스펙](../../agent/tool-fallback/spec.md) 의 REQ7. 사용자 결정 2026-11-21) |
 | 맡기기 문항(`delegate`) | 전문 에이전트에게 맡겨야 하는 문항이다. 실행 트리에 실패 없이 끝난 위임 도구(`agent_delegate`)가 있으면 통과다. 아니면 묶음이 미달이다. 맡긴 결과의 질은 사람 비교가 본다. 지금은 「어려운 답변」 묶음만 쓴다 |
 | 마지막 답이 보충 글인가 | 답이 둘 이상이고 마지막 답의 첫 문장이 앞 답을 가리키면(「추가로 확인된」, 「추가 조사에서」 로 시작하거나 「앞서 제안한」, 「이전 답변」, 「정정할 점」 이 든다) 문항이 본 것을 채워도 미달(`SUPPLEMENT_ANSWER`)이고 묶음도 미달이다. 출처와 날짜 문항의 통과 수에는 넣지 않는다. 받는 꼴은 `AnswerQualityJudgeTest` 가 갖는다(스펙 DECISION44) |
 | 걸린 시간 | 문항마다 `elapsedMs` 로 남긴다. 통과 기준에 들지 않는다 |
-| 형식 참고 | 통과 기준에 들지 않는다(스펙 REQ20). 출처 절이 있으면 `#` 제목 아래 `- [이름](주소)` 목록인지, 코드 밖에 주소가 글자로 보이는지(맨 주소와 링크 글자가 주소인 링크), 출처 절 안에 같은 주소가 반복되는지(scheme 과 host 대소문자, 끝 `/`, `#` 뒤 무시), 네 문장 이상인 문단(목록, 표, 인용, 제목, 코드 제외)이 있는지. 묶음 요약에 하나라도 어긴 문항 수를 낸다 |
+| 형식 참고 | 통과 기준에 들지 않는다(스펙 REQ20). 출처 절이 있으면 `#` 제목 아래 `- [이름](../../주소)` 목록인지, 코드 밖에 주소가 글자로 보이는지(맨 주소와 링크 글자가 주소인 링크), 출처 절 안에 같은 주소가 반복되는지(scheme 과 host 대소문자, 끝 `/`, `#` 뒤 무시), 네 문장 이상인 문단(목록, 표, 인용, 제목, 코드 제외)이 있는지. 묶음 요약에 하나라도 어긴 문항 수를 낸다 |
 
 묶음의 통과 기준은 스펙 DECISION10 이 갖는다. 기준을 계산하는 코드는 `AnswerQualityJudge.bundleResult` 다.
 옛 TypeScript 평가가 참고로 내던 도구 수, 도구 차례, 평균 걸린 시간은 옮기지 않았다. 통과 기준에 쓰지 않았고 실행 트리에서 언제든 다시 셀 수 있다.
-사람 비교는 사용자가 표시된 문항(`keepConversation`)을 ChatGPT 에 같은 글로 묻고 나란히 본 결과다. 자동 기준을 넘으면 묶음은 「사람 비교 대기」 로 끝나고 평가 전체에서는 통과로 센다. 사람 판정을 적을 자리는 [agent-quality 스펙](agent-quality/spec.md) 의 REQ8 이 만든다.
+사람 비교는 사용자가 표시된 문항(`keepConversation`)을 ChatGPT 에 같은 글로 묻고 나란히 본 결과다. 자동 기준을 넘으면 묶음은 「사람 비교 대기」 로 끝나고 평가 전체에서는 통과로 센다. 사람 판정을 적을 자리는 [agent-quality 스펙](../../admin/agent-quality/spec.md) 의 REQ8 이 만든다.
 
 ### 실행
 

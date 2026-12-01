@@ -31,15 +31,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 연결 하나만 맡는 전문 에이전트를 한 요청으로 만든다(docs/features/agent-team/spec.md 의 REQ5, REQ6).
+ * 연결 하나만 맡는 전문 에이전트를 한 요청으로 만든다(docs/features/agent/agent-team/spec.md 의 REQ5, REQ6).
  *
  * <p>에이전트 만들기(소개 포함), 성격 틀 쓰기, 붙이기, 다른 에이전트에서 떼기를 차례로 부르고, 중간에 실패하면 역순으로 거둔다.
- * 순서와 까닭은 docs/features/agent-team/design.md 의 「PR3 마법사」 가 갖는다.
+ * 순서와 까닭은 docs/features/agent/agent-team/design.md 의 「PR3 마법사」 가 갖는다.
  *
  * <p>자기 트랜잭션을 두지 않는다. 부르는 단계가 저마다 잠그고 커밋하고, profile 만들기와 설치는 트랜잭션 밖의 외부 호출이다.
  * 하나로 묶으면 외부 호출 동안 잠금을 쥔다.
  *
- * <p>연결을 마친 뒤 붙은 곳이 없으면 저절로 만드는 {@link #createIfUnbound} 도 여기 있다(docs/features/connector.md 의
+ * <p>연결을 마친 뒤 붙은 곳이 없으면 저절로 만드는 {@link #createIfUnbound} 도 여기 있다(docs/features/connectors/connector/README.md 의
  * 「연결 뒤 전문 에이전트에 붙이기」).
  */
 @Slf4j

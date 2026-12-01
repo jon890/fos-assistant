@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 사건 감지의 알림 계약이다(ADR-20261105 / event-watch). 요구사항은 {@code docs/features/proactive/spec.md} 의 REQ5, REQ6, REQ11 이다.
+ * 사건 감지의 알림 계약이다(ADR-20261105 / event-watch). 요구사항은 {@code docs/features/proactive/proactive/spec.md} 의 REQ5, REQ6, REQ11 이다.
  *
  * <p>시계는 고정이다. 서울 시간대로 켠 바인딩에서 {@code 2026-11-02T00:00Z} 는 09시, {@code 14:00Z} 는 23시, {@code 22:05Z} 는 다음 날
  * 07시 5분이다. 모든 값은 합성이다.

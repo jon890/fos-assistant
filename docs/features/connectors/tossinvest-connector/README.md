@@ -1,13 +1,15 @@
 # 토스증권 플러그인
 
+상태: 구현됨
+
 사용자의 토스증권 계좌를 읽고 승인한 일반 주문을 넣는 플러그인의 개발 문서다.
 
 covers: `hermes/connectors/tossinvest/`
 
-코드는 [`hermes/connectors/tossinvest/`](../../hermes/connectors/tossinvest) 에 있다.
-이 문서는 도구와 정책, 보안, 연결 유지, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [토스증권 플러그인 README](../../hermes/connectors/tossinvest/README.md) 가 갖는다.
-결정은 [ADR-20261008 / tossinvest-connector](../../hermes/docs/adr/ADR-20261008-tossinvest-connector.md) 에 있다.
-플러그인 공통 계약은 [플러그인 연결](connector.md) 과 [플러그인 도구 정책](connector-policy.md) 이 갖는다.
+코드는 [`hermes/connectors/tossinvest/`](../../../../hermes/connectors/tossinvest) 에 있다.
+이 문서는 도구와 정책, 보안, 연결 유지, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [토스증권 플러그인 README](../../../../hermes/connectors/tossinvest/README.md) 가 갖는다.
+결정은 [ADR-20261008 / tossinvest-connector](../../../../hermes/docs/adr/ADR-20261008-tossinvest-connector.md) 에 있다.
+플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
 서비스는 [토스증권 공식 사이트](https://www.tossinvest.com/) 에 있다. API 설정 근거는 [토스증권 개발자 문서](https://developers.tossinvest.com/)다.
 
@@ -29,7 +31,7 @@ covers: `hermes/connectors/tossinvest/`
 | `single_binding` | 참 | 토스증권은 client 마다 유효한 토큰이 하나다. 두 에이전트에 붙이면 서로의 토큰을 무효로 만든다 |
 | `sandbox_required` | 참 | 키에 권한 범위가 없어 조회용 키로도 주문할 수 있다. 셸이 `.env` 를 읽는 profile 에 붙이지 않는다 |
 
-규칙은 [ADR-20261008 / connector-binding-guards](../adr/ADR-20261008-connector-binding-guards.md) 가 갖는다.
+규칙은 [ADR-20261008 / connector-binding-guards](../../../adr/ADR-20261008-connector-binding-guards.md) 가 갖는다.
 
 ## 도구와 정책
 
@@ -80,10 +82,10 @@ MCP 서버 이름은 `tossinvest` 다. 도구 36개 가운데 조회 33개와 �
 `args` 의 스키마는 그 두 도구의 strict 인자 스키마(`MODEL_SCHEMAS`)의 union 이다. 금액, 수량, 가격은 10진수 글이고 계좌 칸이 없다.
 계좌는 연결에서 고른 값으로만 정해진다. 모델이 넣은 계좌는 연결의 계좌와 같아도 받지 않는다. 받으면 scope 를 모델 인자와 대조하는 길이 하나 더 생기기 때문이다.
 Control Plane 의 정책 판정은 이 호출을 판정 전에 금융 준비로 넘겨 승인 줄을 만들고, 모델에게는 언제나 막힘으로 답한다.
-Hermes 는 막힌 호출의 글을 `{"error": ...}` 로 만들어 `<untrusted_tool_result>` 로 감싸 모델에게 준다. 승인 줄을 만든 답은 「[승인 대기] 오류가 아니다. 승인 카드를 만들었고 사용자의 승인을 기다린다」 로 시작해 모델이 주문 거절이나 외부 서비스의 확인되지 않은 주장으로 읽지 않게 한다. 표시의 뜻은 공통 실행 지침이 설명한다([플러그인 도구 정책과 승인](connector-policy.md)의 「승인 대기 안내를 모델이 읽는 방식」).
+Hermes 는 막힌 호출의 글을 `{"error": ...}` 로 만들어 `<untrusted_tool_result>` 로 감싸 모델에게 준다. 승인 줄을 만든 답은 「[승인 대기] 오류가 아니다. 승인 카드를 만들었고 사용자의 승인을 기다린다」 로 시작해 모델이 주문 거절이나 외부 서비스의 확인되지 않은 주장으로 읽지 않게 한다. 표시의 뜻은 공통 실행 지침이 설명한다([플러그인 도구 정책과 승인](../connector-policy/README.md)의 「승인 대기 안내를 모델이 읽는 방식」).
 글은 `ConnectorFinancialProducer.APPROVAL_PENDING_MESSAGE` 가 갖는다. 같은 호출이 다시 왔는데 그 승인 줄이 이미 승인 대기를 벗어났으면 승인 대기라고 말하지 않고 `APPROVAL_SETTLED_MESSAGE` 로 승인 카드와 주문 내역을 확인하라고 답한다. 대화 없는 실행이 만든 줄은 카드가 없어 표시 없는 `APPROVAL_WITHOUT_CONVERSATION_MESSAGE` 로 답한다.
 
-준비가 거절된 답은 `ConnectorFinancialIntake.rejectedMessage` 가 고른다. 이 함수가 고르는 거절 가운데서는 같은 의도 차단만 까닭을 밝힌다. 상한 거절은 「주문 상한」 의 답을 따로 쓴다([ADR-20261013 / financial-order-opening](../adr/ADR-20261013-financial-order-opening.md)).
+준비가 거절된 답은 `ConnectorFinancialIntake.rejectedMessage` 가 고른다. 이 함수가 고르는 거절 가운데서는 같은 의도 차단만 까닭을 밝힌다. 상한 거절은 「주문 상한」 의 답을 따로 쓴다([ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md)).
 
 | 거절 | 답 |
 | --- | --- |
@@ -96,7 +98,7 @@ Hermes 는 막힌 호출의 글을 `{"error": ...}` 로 만들어 `<untrusted_to
 옛 답은 어느 거절에나 「같은 주문의 승인 요청이 이미 있을 수 있다. 다시 부르지 말라」 고 했다. 그 글이 대화 기록에 남아, 원인이 고쳐진 뒤 같은 취소를 다시 요청해도 모델이 준비를 부르지 않았다(2026-11-02 운영).
 사용자가 승인 카드에서 승인하면 Control Plane 이 claim 을 한 번 소비하고 실행 도구를 부른다. 실행 도구는 모델 목록에 없다.
 실행 도구를 모델이 직접 부르면 거절하고, 살펴보기 트리 안의 준비 호출은 넘기지 않는다.
-근거는 [ADR-20261013 / financial-order-opening](../adr/ADR-20261013-financial-order-opening.md) 이 갖는다.
+근거는 [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 이 갖는다.
 
 ### 도구의 인자와 결과
 
@@ -148,7 +150,7 @@ get_order는 list_orders의 페이지와 별개로 주문 하나를 반환한다
 ### 시세와 캔들
 
 네 시세 도구의 `symbol`은 국내 종목 코드(`005930`, `0101N0`)나 미국 티커(`AAPL`, `BRK.B`) 한 개다. 계좌 헤더를 보내지 않는다. 조회 시점의 REST 응답을 읽으며 실시간 구독이나 자동 폴링은 하지 않는다.
-호가와 잔량, 체결가와 수량, 캔들의 OHLCV는 공식 필드의 decimal 문자열 그대로다. 미국 가격제한의 null과 빈 배열, 데이터 미제공 시 호가 시각의 null도 보존한다. 필드 정본은 [공식 fixture](../../hermes/connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)와 생성된 계약이다.
+호가와 잔량, 체결가와 수량, 캔들의 OHLCV는 공식 필드의 decimal 문자열 그대로다. 미국 가격제한의 null과 빈 배열, 데이터 미제공 시 호가 시각의 null도 보존한다. 필드 정본은 [공식 fixture](../../../../hermes/connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)와 생성된 계약이다.
 
 캔들의 `adjusted`는 기본 true이고 false도 query로 전달한다. `before`는 타임존이 있는 ISO 8601 시각이며 그 시각과 같거나 이전인 봉을 읽는다. 예를 들어 `2026-03-25T09:00:00+09:00`을 인자로 넣으면 플러그인이 `+`를 인코딩한다.
 다음 페이지는 `result.nextBefore`를 다음 호출의 `before`로 그대로 넣는다. 마지막 페이지는 null이다. 한 호출에서 다음 페이지를 자동으로 모으지 않는다.
@@ -256,7 +258,7 @@ SDK 설명과 manifest의 tools.description은 모든 도구에서 같은 평문
 ## 보안
 
 - **모델이 직접 부를 수 있는 돈이 움직이는 도구는 없다.** 모델은 준비 도구만 보고, 실행 도구 둘은 사람이 승인 카드에서 승인한 뒤 Control Plane 이 부른다. 그러나 키 자체는 주문할 수 있다. 키가 새면 허용 IP 에서 주문할 수 있다. 실행 공간도 같은 공인 IP 로 나가므로 허용 IP 는 셸에 샌 키를 막지 못한다. 그래서 `sandbox_required` 다.
-- 외부 글이 모델을 속였을 때 닿는 범위: 속은 모델이 할 수 있는 것은 주문 승인 요청을 만드는 것이다. 실행은 사람이 카드에서 계좌와 내용을 보고 승인한 한 건뿐이다. 살펴보기 트리 안에서는 승인 요청도 만들지 못한다. 읽은 계좌 데이터를 다른 도구(셸, 웹)로 내보내는 길은 [READ 데이터 흐름](connector-policy.md) 의 RF-08, RF-09 와 같다.
+- 외부 글이 모델을 속였을 때 닿는 범위: 속은 모델이 할 수 있는 것은 주문 승인 요청을 만드는 것이다. 실행은 사람이 카드에서 계좌와 내용을 보고 승인한 한 건뿐이다. 살펴보기 트리 안에서는 승인 요청도 만들지 못한다. 읽은 계좌 데이터를 다른 도구(셸, 웹)로 내보내는 길은 [READ 데이터 흐름](../connector-policy/README.md) 의 RF-08, RF-09 와 같다.
 - 보유와 잔고가 모델 공급자에게 간다(RF-20). 사용자가 받아들였다.
 - 토스증권 이용 약관은 시세의 제3자 제공을 금지한다. 모델 공급자 전송이 여기 드는지는 확인하지 못했다.
 
@@ -302,13 +304,13 @@ WTS 에서 허용 IP 를 고친 뒤 외부 서비스 연결 화면에서 연결 
 | 공개 진입점 연결 | 정책 판정이 준비 도구 호출을 producer 로, 승인 API 가 FINANCIAL 줄을 금융 승인으로 보낸다. 토스 서버와 manifest 가 준비 도구와 실행 도구 둘을 등록한다 | 있음. 준비 호출은 판정 전에 금융 준비로 넘기고, 공개 승인은 주인 확인 뒤 허락 입력을 거절하고 금융 승인으로 보낸다 |
 | 승인 카드 표시 | 승인 카드가 저장한 summary(종목, 방향, 수량, 가격, 정규화)를 보인다. 계좌는 summary 가 아니라 Control Plane 이 실제 전송 scope(`account_seq`)와 연결의 공개 칸, 허용 목록에서 만들어 보인다. 모델 인자만 보고 승인하게 두지 않는다 | 있음. 카드가 계좌 순번과 저장 요약을 보이고, 요약을 열지 못하면 승인 단추를 그리지 않는다 |
 
-카드의 계좌 순번은 사용자에게 익숙한 값이 아니다. 허용 목록에 그 순번을 적은 운영자와 연결 화면의 계좌 선택지로 대조한다. 근거는 [ADR-20261013 / financial-order-opening](../adr/ADR-20261013-financial-order-opening.md) 이 갖는다.
+카드의 계좌 순번은 사용자에게 익숙한 값이 아니다. 허용 목록에 그 순번을 적은 운영자와 연결 화면의 계좌 선택지로 대조한다. 근거는 [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 이 갖는다.
 
-지금 있는 준비, 승인, 실행, 확인의 경로와 네이버, Gmail 과의 차이, 개방 Go/No-Go 는 [플러그인별 준비, 승인, 실행, 확인](connector-policy.md#플러그인별-준비-승인-실행-확인)이 갖는다.
+지금 있는 준비, 승인, 실행, 확인의 경로와 네이버, Gmail 과의 차이, 개방 Go/No-Go 는 [플러그인별 준비, 승인, 실행, 확인](../connector-policy/README.md#플러그인별-준비-승인-실행-확인)이 갖는다.
 
 ### 주문 상한
 
-상한은 두 층이다. 결정과 근거는 [ADR-20261015 / financial-user-limits](../adr/ADR-20261015-financial-user-limits.md) 가 갖는다.
+상한은 두 층이다. 결정과 근거는 [ADR-20261015 / financial-user-limits](../../../adr/ADR-20261015-financial-user-limits.md) 가 갖는다.
 
 | 층 | 누가 정하나 | 어디에 있나 |
 | --- | --- | --- |
@@ -396,7 +398,7 @@ WTS 에서 허용 IP 를 고친 뒤 외부 서비스 연결 화면에서 연결 
 #### 실행 결과의 상태
 
 승인 줄의 상태는 도구 호출의 결과다. 실제 브로커 주문의 상태는 `list_orders` 나 토스증권 앱으로 따로 확인한다.
-판정은 claim 이 ticket 을 소비했는지(`consumed_at`)와 실행기의 응답으로 한다. 근거는 [ADR-20261012 / financial-unsent-proof](../adr/ADR-20261012-financial-unsent-proof.md) 가 갖는다.
+판정은 claim 이 ticket 을 소비했는지(`consumed_at`)와 실행기의 응답으로 한다. 근거는 [ADR-20261012 / financial-unsent-proof](../../../adr/ADR-20261012-financial-unsent-proof.md) 가 갖는다.
 
 | 실행기 응답 | claim 미소비 | claim 소비 |
 | --- | --- | --- |
@@ -414,7 +416,7 @@ key 파일 설정을 비우거나 허용 목록을 비우면 새 준비, 대기 
 설정과 key 는 기동 뒤 한 번 읽으므로 운영 값을 바꾼 뒤 Control Plane 을 재기동해야 반영된다. key 파일만 지우고 재기동하지 않으면 닫히지 않는다.
 허용 목록에서 그 항목을 빼면 그 사용자의 그 계좌만 닫히고 다른 항목은 그대로 열려 있다.
 이미 토스에 들어간 주문은 이 설정이 취소하지 않는다. 토스증권 앱에서 취소한다.
-금융 해시 key 를 바꾸면 이전 key 로 만든 PENDING, EXECUTING, UNKNOWN 이 남은 동안 관문이 닫힌다. key 를 바꾸기 전에 열린 금융 줄이 없는지 확인한다. 근거는 [ADR-20261013 / financial-digest-key-rotation](../../backend/docs/adr/ADR-20261013-financial-digest-key-rotation.md) 이 갖는다.
+금융 해시 key 를 바꾸면 이전 key 로 만든 PENDING, EXECUTING, UNKNOWN 이 남은 동안 관문이 닫힌다. key 를 바꾸기 전에 열린 금융 줄이 없는지 확인한다. 근거는 [ADR-20261013 / financial-digest-key-rotation](../../../../backend/docs/adr/ADR-20261013-financial-digest-key-rotation.md) 이 갖는다.
 닫는 방법은 `fos-home-infra` 가 갖는다.
 
 ## 토스증권 REST 전체 지원
@@ -470,8 +472,8 @@ schema 위반은 명확한 오류로 끝내며 누락을 null로 바꾸거나 �
 ### 공식 operation과 producer
 
 입력 parameter, 성공·오류 응답과 필드 제약의 정본은 [공식 OpenAPI JSON](https://openapi.tossinvest.com/openapi-docs/latest/openapi.json)이다.
-확인한 원문은 [1.2.24 fixture](../../hermes/connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)에 그대로 보존한다.
-[생성된 계약](../../hermes/connectors/tossinvest/src/api-contract.ts)은 이 fixture의 method/path, 입력, 응답과 schema를 사용한다.
+확인한 원문은 [1.2.24 fixture](../../../../hermes/connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)에 그대로 보존한다.
+[생성된 계약](../../../../hermes/connectors/tossinvest/src/api-contract.ts)은 이 fixture의 method/path, 입력, 응답과 schema를 사용한다.
 아래 표는 operationId와 MCP 도구, 권한·호출 한도 그룹, 현재 구현 상태만 연결한다. 단계는 구현 관심사의 구분이며 PR 개수가 아니다.
 
 | 공식 operationId | 도구 또는 인증 | 권한과 한도 그룹 | 현재 상태 | 단계 |
@@ -726,7 +728,7 @@ manifest `execution_guard.kinds` 가 도구를 `CONDITIONAL` 로 선언한 경�
 Spring 은 producer 와 승인·claim 재검증(`ConnectorExecutionCurrent`) 두 곳에서, Python 은 `_prepare_result` 에서 같은 대조를 한다.
 일반 주문은 기존 정규화 의미 보존 규칙을 유지하며 `ConnectorOrderSnapshot`이 검증한다.
 이 구현은 조건주문 도구에 금융 권한을 발급하지 않는다. noGrant와 `confirmHighValueOrder=false`를 유지한다.
-SDK 금융 전송과 claim 뒤 원주문 조회는 테스트 entry 에서 연결했다(아래 「조건주문 SDK 와 단일 전송」). 조건주문 도구의 실제 producer, 운영 등록과 개방은 아직 연결하지 않았다. 일반 주문의 생성과 취소는 [ADR-20261013 / financial-order-opening](../adr/ADR-20261013-financial-order-opening.md)이 열었다.
+SDK 금융 전송과 claim 뒤 원주문 조회는 테스트 entry 에서 연결했다(아래 「조건주문 SDK 와 단일 전송」). 조건주문 도구의 실제 producer, 운영 등록과 개방은 아직 연결하지 않았다. 일반 주문의 생성과 취소는 [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md)이 열었다.
 
 조건 summary는 정확히 다음 15개 키를 갖는다.
 `orderKind account operation conditionalOrderId symbol market currency type quantity orderType expireDate first second original normalization`.
@@ -780,7 +782,7 @@ userId/connectionId는 양의 정수의 10진 문자열이며 market은 실행 �
 다른 symbol·대상 ID·operation은 다른 키가 된다. UUID와 현재 원주문만 바꾸어 같은 의도를 우회하지 못하며 일반 주문 의도 키는 유지한다.
 실제 DB producer의 중복 의도 차단은 이 키 계산과 별도로 연결해야 한다.
 
-공통 [원문 vector](../../test/resources/conditional-snapshot-v1.json)는 model/execution/summary/scope를 정확한 UTF-8 문자열과 각각의 SHA로 보관한다.
+공통 [원문 vector](../../../../test/resources/conditional-snapshot-v1.json)는 model/execution/summary/scope를 정확한 UTF-8 문자열과 각각의 SHA로 보관한다.
 Python은 strict parser와 실제 prepare 소비를, Spring은 validate/capture와 실제 사용자 암호화·H2/MySQL 저장 후 open을 검사한다.
 Spring 원문 상한은 각각 16/16/8/2 KiB와 nesting5이며 중복 키와 trailing JSON을 거절한다. Python은 prepare 외피와 각 객체의 기존 byte·깊이 상한을 적용한다.
 공통 179개에서 Spring 원문 경계의 기대와 실제는 수용 47개·거절 132개다. Python의 실제 `_strict_json`과 `_prepare_result` 객체 소비는 수용 51개·거절 128개다.
@@ -809,7 +811,7 @@ CI의 `hermes` job과 `node scripts/checks/check-connectors.ts`가 새 테스트
 DESTRUCTIVE 차단은 유지한다.
 
 prepare는 계좌 끝 네 자리, 공식 StockInfo의 market·currency와 정정·취소의 원주문을 조회한다.
-실행 args와 summary는 [금융 저장 계약](connector-policy.md#표시-값과-실행-인자)을 따른다.
+실행 args와 summary는 [금융 저장 계약](../connector-policy/README.md#표시-값과-실행-인자)을 따른다.
 모델 예약 키를 거절하고 문자열 decimal 표기와 기본 DAY의 변경을 normalization에 기록한다.
 CREATE의 UUID는 여기서 한 번 생성한다. US 가격은 1달러 미만 소수 넷째 자리,
 1달러 이상 둘째 자리까지 받으며 값을 절삭하지 않는다. confirmHighValueOrder는 false만 받는다.
@@ -849,7 +851,7 @@ auth POST, 준비 GET, claim HTTP와 금융 POST·DELETE는 별도로 센다. �
 
 이 증거는 실제 SDK·claim 대역·mock 금융 목적지의 왕복이다. 대역의 protocol vector는 main의
 ClaimResponse·codec·claims·MVC 테스트와 직접 대조하지만 실제 서명 인증·DB 일회 소비는 검증하지 않는다.
-실제 DB/Spring claim→Python→SDK→mock 목적지 왕복은 [금융 snapshot producer 와 금융 승인](connector-policy.md#금융-snapshot-producer-와-금융-승인)가 검증한다.
+실제 DB/Spring claim→Python→SDK→mock 목적지 왕복은 [금융 snapshot producer 와 금융 승인](../connector-policy/README.md#금융-snapshot-producer-와-금융-승인)가 검증한다.
 일반 주문 DELETE는 0회다. DELETE transport의 합성 204 검사는 조건주문 등록의 근거가 아니다.
 
 ### 조건주문 SDK 와 단일 전송
@@ -895,7 +897,7 @@ ClaimResponse·codec·claims·MVC 테스트와 직접 대조하지만 실제 서
 - OTO first 완료·second 감시 원주문의 취소와 PROFIT_RATE 원주문의 STOP 정정도 한 번 왕복한다.
 - 승인한 조건 생성은 하루 합계에 들고, 정정은 원주문 금액을 빼지 않고 바뀐 뒤 금액을 더한다.
 - 금융 성공 뒤 결과 저장이 실패하면 EXECUTING 으로 남고, 다시 승인하거나 기동 정리가 돌아도 재전송하지 않는다. 정리는 소비한 claim 을 UNKNOWN 으로 둔다.
-- 금액 규칙은 [커넥터 정책](connector-policy.md)의 `ConnectorFinancialGate` 문단이 갖는다.
+- 금액 규칙은 [커넥터 정책](../connector-policy/README.md)의 `ConnectorFinancialGate` 문단이 갖는다.
 
 이 왕복이 조건주문으로 다시 확인하지 않은 것이다. 앞의 셋은 producer·승인·claim 이 주문 종류를 가리지 않는 같은 코드라 일반 주문 왕복(`FinancialConnectorProducerRoundTripTest`)이 지킨다.
 

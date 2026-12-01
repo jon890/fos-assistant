@@ -1,13 +1,15 @@
 # Agent Runtime 추상화
 
+상태: 일부 구현
+
 Control Plane 이 Hermes 를 부르는 실행 경계를 port 로 모으고, 다른 Agent Runtime 을 붙여 비교하는 기능이다.
 
 covers: `backend/src/main/java/com/bifos/assistant/runtime/`, `backend/src/main/java/com/bifos/assistant/acp/`, `backend/src/main/java/com/bifos/assistant/agent/application/AgentRuntimeSetting.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesAgentRuntime.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunEventKinds.java`, `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunOutcomes.java`
 
 실행 port 는 `runtime` 패키지의 중립 계약(`AgentRuntime`)이고 구현은 둘이다. Hermes 구현(`HermesAgentRuntime`)과 ACP 구현(`acp` 패키지, ZeroClaw 를 붙였다)이다. 실행을 부르는 곳은 `AgentRuntimes` 로 대상의 런타임 구현을 골라 부른다.
 에이전트마다 런타임을 갖고 기본은 Hermes 다. 관리자만 관리자 API 로 바꾸며, 관리자 자신이나 평가 전용 사용자가 주인인 비공개 에이전트만 바꿀 수 있다. ACP 런타임 전체는 서버 설정으로 켜고 기본은 꺼짐이다. 관리자 화면의 고르는 자리와 OpenClaw 는 아직 없다.
-ACP 구현의 계약, 2026-11-28 실측, 배포 조건은 [설계](runtime-abstraction/design.md)의 「ACP 구현」 이 갖는다. 요구와 결정은 스펙 [`runtime-abstraction/spec.md`](runtime-abstraction/spec.md) 가 갖는다.
-지금 실행이 Hermes 로 가는 흐름은 [실행 기록과 한도](execution.md)와 [Hermes 계약](../../hermes/docs/hermes-contract.md)이 갖는다.
+ACP 구현의 계약, 2026-11-28 실측, 배포 조건은 [설계](design.md)의 「ACP 구현」 이 갖는다. 요구와 결정은 스펙 [`runtime-abstraction/spec.md`](spec.md) 가 갖는다.
+지금 실행이 Hermes 로 가는 흐름은 [실행 기록과 한도](../../agent/execution/README.md)와 [Hermes 계약](../../../../hermes/docs/hermes-contract.md)이 갖는다.
 
 이 파일의 「조사」 와 「하네스 설계 원칙 비교」 는 스펙을 정하려고 읽은 것을 남긴 기록이다. 비교 결과(평가 숫자와 왕복 확인)는 구현 PR 이 이 파일에 추가한다.
 
@@ -19,7 +21,7 @@ port 가 무엇을 감싸야 하는지 정하려고 지금 기대는 곳을 모�
 | --- | --- | --- |
 | 실행 | turn 제출, 사건 스트림, 끝난 결과, 중지, 글 끼워 넣기, 실행 조회, 잃은 실행 해제, session 삭제, 실제로 돈 모델 읽기 | `AgentRuntime`. Hermes 구현은 `HermesAgentRuntime` 이고 그 안에서 `HermesRunsClient` 를 부른다 |
 | 지침과 기억 | 실행마다 `instructions` 에 공통 답변 지침과 요청자가 볼 수 있는 Memory 를 넣는다 | `RunCommand` |
-| Control Plane 도구 | Hermes 가 Control Plane MCP 서버를 부르고, `fos-ctx` plugin 이 실행 맥락을 서명해 요청자를 정한다([MCP 와 토큰](mcp.md)) | `hermes/plugins/fos-ctx/` |
+| Control Plane 도구 | Hermes 가 Control Plane MCP 서버를 부르고, `fos-ctx` plugin 이 실행 맥락을 서명해 요청자를 정한다([MCP 와 토큰](../mcp/README.md)) | `hermes/plugins/fos-ctx/` |
 | 플러그인과 승인 | 플러그인 설치와 바인딩, 보관 파일, 도구 호출 판정과 승인 카드 | `HermesConnectorClient`, `fos-ctx` hook |
 | 위임 | Control Plane 이 맡기는 위임과 Hermes 내장 하위 에이전트, 그 사용량 | `AgentRuntime`, 사건 스트림 |
 | profile | profile 생성과 삭제, 성격 글, 환경 값 | `HermesDashboardClient` |
@@ -37,7 +39,7 @@ Codex app-server 의 동작은 2026-11-21 에 공식 문서([app-server](https:/
 PR1 전(2026-11-21)의 모양이다. 지금 port 는 설계의 「인터페이스와 데이터」 가 갖는다.
 
 실행은 `HermesRunsClient` 하나에 모여 있고 부르는 곳은 대화 turn, 중지, 글 끼워 넣기, 재기동 복구, 위임, 사용량 정리, 대화 삭제다.
-실행 조회는 이미 Hermes 의 상태 문자열을 application 에 넘기지 않는다([Hermes 버전 올리기](hermes-upgrade.md) 의 「현재 실행 조회」). 끝난 결과의 상태 문자열은 application 이 읽어 취소인지 보고 실행 기록의 오류 코드로 저장한다. port 에는 그 밖에도 Hermes 에만 있는 것이 남아 있다.
+실행 조회는 이미 Hermes 의 상태 문자열을 application 에 넘기지 않는다([Hermes 버전 올리기](../hermes-upgrade/README.md) 의 「현재 실행 조회」). 끝난 결과의 상태 문자열은 application 이 읽어 취소인지 보고 실행 기록의 오류 코드로 저장한다. port 에는 그 밖에도 Hermes 에만 있는 것이 남아 있다.
 
 | PR1 전 port 에 남아 있던 Hermes 전용 | 어디 | 다른 런타임에서 |
 | --- | --- | --- |
@@ -65,8 +67,8 @@ Hermes 실행과 Codex app-server 가 짝이 맞는 곳은 이렇다.
 
 - **프로세스가 따로 떠 있어야 한다.** 기본 연결은 표준 입출력이고 WebSocket 은 공식 문서가 「실험 기능이고 지원하지 않는다」 고 적는다. Control Plane 과 Codex 사이에 프로세스를 띄우고 연결을 붙드는 중계가 필요하다. 유닉스 소켓 연결도 있다.
 - **사용자 격리는 프로세스와 `CODEX_HOME` 으로 한다.** 로그인, 설정, thread 기록이 `CODEX_HOME` 하나에 모인다. 2026-11-17 조사가 읽은 가이드는 인스턴스 하나로 여러 사용자를 받지 말라고 한다. Hermes 의 profile 에 해당하는 것이 「사용자마다 `CODEX_HOME` 과 프로세스」 다.
-- **Control Plane 도구를 부르는 요청자를 정하는 방법이 새로 필요하다.** 지금은 `fos-ctx` plugin 이 Hermes 안에서 실행 맥락을 서명한다([MCP 와 토큰](mcp.md)). Codex 에는 그 plugin 이 없다. 프로세스가 사용자마다 따로이므로 MCP 서버 설정에 그 사용자의 토큰을 넣는 길이 있지만, 어느 실행이 불렀는지까지 정하는 방법은 설계에서 확인해야 한다.
-- **셸과 파일 도구를 어떻게 둘지 정해야 한다.** Codex 는 코딩 하네스라 명령 실행과 파일 변경이 기본 도구다. 지금 셸과 파일 도구는 사용자별 Docker 실행 공간에서만 돈다([ADR-086](../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)). Codex 쪽에서 끄거나 승인으로 막지 않으면 이 경계가 깨진다.
+- **Control Plane 도구를 부르는 요청자를 정하는 방법이 새로 필요하다.** 지금은 `fos-ctx` plugin 이 Hermes 안에서 실행 맥락을 서명한다([MCP 와 토큰](../mcp/README.md)). Codex 에는 그 plugin 이 없다. 프로세스가 사용자마다 따로이므로 MCP 서버 설정에 그 사용자의 토큰을 넣는 길이 있지만, 어느 실행이 불렀는지까지 정하는 방법은 설계에서 확인해야 한다.
+- **셸과 파일 도구를 어떻게 둘지 정해야 한다.** Codex 는 코딩 하네스라 명령 실행과 파일 변경이 기본 도구다. 지금 셸과 파일 도구는 사용자별 Docker 실행 공간에서만 돈다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)). Codex 쪽에서 끄거나 승인으로 막지 않으면 이 경계가 깨진다.
 - **Codex 쪽에 없는 것**: 플러그인 설치와 보관 파일, 스킬 게시, toolset 설정, 예약 작업, 플러그인 사건. 모두 Hermes 대시보드 plugin 에 기대고 있어 옮기려면 각각 새로 만들어야 한다.
 - **버전 계약**: 스키마를 뽑는 명령이 있어 버전마다 계약 테스트를 만들 수 있다고 2026-11-17 조사가 적었다. 이번에 읽은 문서 범위에서는 그 명령을 확인하지 못했다.
 
@@ -95,7 +97,7 @@ Pydantic AI 와 Google ADK 는 이번에 읽지 못했다.
 ### DeepSeek Harness 와 Deep Agents 실측
 
 사용자가 2026-11-30 에 두 후보를 사전 조사하기로 정했다. 스펙의 비교 대상(DECISION3)은 그대로이고, 이 결과는 Hermes 를 바꿀지, 어느 후보를 더 붙일지 정할 때의 근거다.
-2026-11-30 에 이 Mac 에서 두 후보를 ACP 로 띄우고 ZeroClaw 와 OpenClaw 를 잰 항목([설계](runtime-abstraction/design.md)의 「실측 기록」)과 같은 항목을 쟀다.
+2026-11-30 에 이 Mac 에서 두 후보를 ACP 로 띄우고 ZeroClaw 와 OpenClaw 를 잰 항목([설계](design.md)의 「실측 기록」)과 같은 항목을 쟀다.
 모델은 둘 다 ChatGPT 구독의 gpt-6.2-sol 이고 reasoning effort 는 medium 이다(스펙 DECISION12). 로그인은 둘 다 기기 코드로 했다.
 측정 도구(ACP 클라이언트, Control Plane 도구 역할의 가짜 MCP 서버, Deep Agents 를 감싼 서비스)는 저장소 밖에 두었다. 저장소 검사가 Hermes 폴더 밖의 Python 파일을 막는다(`test/repo/script-runtime.test.ts`).
 「조건부」 는 표준 그대로는 안 되고 오른쪽 칸의 방법으로만 된다는 뜻이다.
@@ -165,7 +167,7 @@ Control Plane 이 ACP 로 말하는 구현 하나를 가지면 이 에이전트�
 ACP 에 모자란 것도 있다.
 
 - **확정된 연결은 표준 입출력뿐이다.** HTTP 와 WebSocket 연결은 2026-07 에 제안이 활성 단계가 됐고 기준 구현이 아직 없다. Codex app-server 와 마찬가지로 프로세스를 띄우는 중계가 필요하다.
-- **도는 turn 에 글을 끼워 넣는 표준이 없다.** 제안 단계다. 그동안은 지금 port 의 「끼워 넣기를 모르는 구현」 처럼 다음 turn 으로 넘겨야 한다([ADR-048](../adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md)).
+- **도는 turn 에 글을 끼워 넣는 표준이 없다.** 제안 단계다. 그동안은 지금 port 의 「끼워 넣기를 모르는 구현」 처럼 다음 turn 으로 넘겨야 한다([ADR-048](../../../adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md)).
 - **코딩 에이전트를 전제로 한다.** 세션에 작업 디렉터리가 꼭 있고 에이전트가 자기 셸과 파일 도구를 쓴다. 이 도구를 끄거나 격리하는 방법은 에이전트마다 다르다.
 - **어댑터를 거치면 그 런타임만의 기능이 빠진다.** Codex 의 `turn/steer` 와 검색어 사건이 ACP 어댑터로도 오는지 확인하지 못했다.
 
@@ -184,10 +186,10 @@ Codex app-server 의 로그인 방식은 넷이다(`account/login/start`).
 
 | 후보 | 얻는 것 | 치르는 것 |
 | --- | --- | --- |
-| Codex 가 `CODEX_HOME` 의 파일로 갖는다(기기 코드 로그인) | Hermes 의 구독 로그인 파일과 같은 취급이다. [서버 비밀값 스펙](secret-store/spec.md)이 그 파일을 「사람이 로그인해 런타임이 만드는 파일」 로 보고 파일에 남겼다. 갱신을 Codex 가 한다 | 토큰이 데이터베이스 밖 파일에 있다. 백업과 권한을 그 디렉터리 단위로 챙겨야 한다 |
+| Codex 가 `CODEX_HOME` 의 파일로 갖는다(기기 코드 로그인) | Hermes 의 구독 로그인 파일과 같은 취급이다. [서버 비밀값 스펙](../secret-store/spec.md)이 그 파일을 「사람이 로그인해 런타임이 만드는 파일」 로 보고 파일에 남겼다. 갱신을 Codex 가 한다 | 토큰이 데이터베이스 밖 파일에 있다. 백업과 권한을 그 디렉터리 단위로 챙겨야 한다 |
 | Control Plane 이 `server_secret` 에 감싸 두고 넣어 준다(밖에서 넣는 토큰) | 비밀값이 한곳에 모이고 `CODEX_HOME` 에 토큰이 남지 않는다 | 실험 기능에 기댄다. 로그인과 갱신 흐름을 Control Plane 이 직접 만들어야 하고, 그 흐름이 구독 로그인에 허용되는지 확인하지 못했다 |
 
-지금 Hermes 는 그룹이 구독 하나를 함께 쓴다([Hermes 계약](../../hermes/docs/hermes-contract.md#oauth-credential-은-여기서-빠진다)). 사용자마다 `CODEX_HOME` 을 나누면 같은 구독으로 사용자마다 따로 로그인하거나, 로그인 하나를 여러 `CODEX_HOME` 이 함께 쓰는 방법을 정해야 한다.
+지금 Hermes 는 그룹이 구독 하나를 함께 쓴다([Hermes 계약](../../../../hermes/docs/hermes-contract.md#oauth-credential-은-여기서-빠진다)). 사용자마다 `CODEX_HOME` 을 나누면 같은 구독으로 사용자마다 따로 로그인하거나, 로그인 하나를 여러 `CODEX_HOME` 이 함께 쓰는 방법을 정해야 한다.
 ChatGPT 구독 로그인을 가족용 서비스에 쓰는 것이 약관에 맞는지는 2026-11-17 조사에서도 확인하지 못했다.
 
 ## 일상생활 비서용 하네스 후보
@@ -208,7 +210,7 @@ ChatGPT 구독 로그인을 가족용 서비스에 쓰는 것이 약관에 맞�
 목록 글에 이름만 나온 것(PicoClaw, OpenHuman, Vellum, TrustClaw)은 읽지 못했다.
 
 읽은 범위에서 Hermes 와 같은 종류는 OpenClaw, ZeroClaw, nanobot 이다. 셋 모두 메신저 gateway, 기억, 예약, 도구 플러그인을 갖고 자기 머신에서 돈다.
-이 종류의 하네스는 기억, 예약, 채널, 사용자 구분을 스스로 갖는다. 우리 서비스에서는 그 몫을 Control Plane 이 가지므로([Memory 접근](memory.md), [예약 작업](schedule.md)) 지금 Hermes 에서 그러듯 하네스의 그 기능은 끄거나 쓰지 않고 실행 루프와 도구 호출만 쓴다.
+이 종류의 하네스는 기억, 예약, 채널, 사용자 구분을 스스로 갖는다. 우리 서비스에서는 그 몫을 Control Plane 이 가지므로([Memory 접근](../../memory/memory/README.md), [예약 작업](../../proactive/schedule/README.md)) 지금 Hermes 에서 그러듯 하네스의 그 기능은 끄거나 쓰지 않고 실행 루프와 도구 호출만 쓴다.
 세 후보 모두 한 사람이나 서로 믿는 사람들이 쓰는 것을 전제로 한다. 사용자마다 격리하려면 인스턴스를 사용자마다 띄워야 한다는 점이 Hermes 의 profile 과 다르다.
 OpenClaw 와 ZeroClaw 는 ACP 로 뜨므로 스펙이 정한 ACP 구현 하나로 붙일 수 있다. 사용자는 이 둘을 첫 비교 대상으로 정했다(스펙 DECISION3).
 
@@ -279,11 +281,11 @@ OpenClaw 의 ACP 다리 문서가 적은 한계는 설계에서 먼저 확인해
 
 | 비서에 필요한 것 | 지금 가진 곳 | 런타임에 남는 몫 |
 | --- | --- | --- |
-| 사용자마다 다른 기억과 그 권한 | Control Plane([Memory 접근](memory.md)) | 받은 요약을 지침으로 읽고 도구로 더 읽기 |
-| 예약 작업 | Control Plane([예약 작업](schedule.md)) | 정해진 시각에 받은 turn 을 돌리기 |
-| 전문 에이전트에게 맡기기 | Control Plane([에이전트 팀](agent-team.md)) | 맡기는 도구를 부르기 |
+| 사용자마다 다른 기억과 그 권한 | Control Plane([Memory 접근](../../memory/memory/README.md)) | 받은 요약을 지침으로 읽고 도구로 더 읽기 |
+| 예약 작업 | Control Plane([예약 작업](../../proactive/schedule/README.md)) | 정해진 시각에 받은 turn 을 돌리기 |
+| 전문 에이전트에게 맡기기 | Control Plane([에이전트 팀](../../agent/agent-team/README.md)) | 맡기는 도구를 부르기 |
 | 승인 카드 | Control Plane | 승인이 필요할 때 멈추고 묻기 |
-| 쇼핑 같은 플러그인 도구 | Hermes 에 설치하는 플러그인([플러그인 연결](connector.md)) | Hermes 에 묶여 있다. 다른 런타임에서는 쓰지 못한다 |
+| 쇼핑 같은 플러그인 도구 | Hermes 에 설치하는 플러그인([플러그인 연결](../../connectors/connector/README.md)) | Hermes 에 묶여 있다. 다른 런타임에서는 쓰지 못한다 |
 | 최신 정보 검색과 출처 | 런타임 | 검색 도구의 품질, 검색어를 사건으로 알려 주는지 |
 | 긴 대화에서 맥락 지키기 | 런타임 | 압축 방식 |
 | 사진 읽기 | 런타임과 모델 | 이미지 입력 |

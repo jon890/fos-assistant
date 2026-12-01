@@ -1,6 +1,6 @@
 # 서버 비밀값 기술 설계
 
-스펙: [`spec.md`](spec.md). 장기 결정은 [ADR-20261120 / server-secret](../../adr/ADR-20261120-server-secret.md) 이 갖는다.
+스펙: [`spec.md`](spec.md). 장기 결정은 [ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md) 이 갖는다.
 
 ## 요구사항 연결
 
@@ -69,7 +69,7 @@
 웹 푸시 등록 요청(#817 의 `/api/v1/push`)에 구독한 공개 키 칸을 더한다. #817 의 웹 화면(PR1b)이 아직 없어 이 칸을 처음부터 넣는다.
 
 **대시보드 plugin**(PR3, 토큰은 기존 대시보드 토큰): `GET`·`PUT /api/credential-pool/<공급자>`, `POST /api/credential-pool/<공급자>/<번호>/reset`, `DELETE /api/env/provider-keys`.
-`PUT` 은 버전 번호가 지금 것보다 작으면 거절한다. 응답과 로그에 key 원문을 넣지 않는다. 계약은 PR3 이 [`hermes-contract.md`](../../../hermes/docs/hermes-contract.md) 에 적는다.
+`PUT` 은 버전 번호가 지금 것보다 작으면 거절한다. 응답과 로그에 key 원문을 넣지 않는다. 계약은 PR3 이 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 에 적는다.
 
 ## 실패와 일관성
 
@@ -77,7 +77,7 @@
 - **다시 감싸기**: KEK 교체 때 값 칸만 바꾸는 갱신 쿼리를 써서 `updated_at` 과 바꾼 사람이 그대로다. 풀리지 않는 줄은 건너뛰고 수만 경고한다.
 - **쓰기와 캐시**: 커밋 뒤 새 값을 캐시에 넣고 세대 번호를 올린다. 커밋 전에 옛 줄을 읽은 스레드는 세대가 바뀌어 캐시에 넣지 못한다. 롤백되면 캐시와 세대가 그대로다.
 - **VAPID 바꾸기**: 줄과 기기 비우기가 전역 등록 잠금 안의 한 트랜잭션이다. 잠금을 놓은 뒤의 등록은 공개 키 확인으로 옛 키 구독을 거절한다. 해제 알림은 커밋 뒤 따로 만들고, 실패해도 키는 바뀐 채 경고만 남긴다. 커밋 직후 프로세스가 죽으면 그 사용자는 알림을 받지 못한다. 서버 한 대와 관리자 한 명 전제에서 받아들인다.
-- **중계 비밀 바꾸기**: 값이 커밋되면 옛 표식은 바로 무효다. 그 뒤 브라우저 플러그인 바인딩을 하나씩 다시 설치한다. 다시 설치는 값 교체와 같은 길을 타므로 대개 그 서버만 껐다 켜는 단계가 되고, 몇 분 안에 자동 반영되어 새 표식으로 돈다. 이미 공유 gateway 재시작을 기다리던 바인딩과 플러그인 파일이 바뀐 바인딩(`plugin_updated`)은 껐다 켜기를 고르지 않고 재시작 대기로 남아, gateway 가 다시 뜬 뒤 Control Plane 이 스스로 반영한다([ADR-20261120 / connector-auto-apply](../../adr/ADR-20261120-connector-auto-apply.md)). 그 사이 그 플러그인 호출은 실패한다(스펙 DECISION20). 하나가 실패해도 다음으로 간다. 대시보드 호출이 실패한 바인딩은 기존 바인딩 화면에 실패(`PENDING`)로 보인다. 시작 단계에서 막힌 바인딩(에이전트가 바쁨, 지워짐, 주인 접근 해제)은 상태를 남기지 않고 실패 수에만 든다. 화면은 실패 수를 보이고 다시 만들기를 안내한다.
+- **중계 비밀 바꾸기**: 값이 커밋되면 옛 표식은 바로 무효다. 그 뒤 브라우저 플러그인 바인딩을 하나씩 다시 설치한다. 다시 설치는 값 교체와 같은 길을 타므로 대개 그 서버만 껐다 켜는 단계가 되고, 몇 분 안에 자동 반영되어 새 표식으로 돈다. 이미 공유 gateway 재시작을 기다리던 바인딩과 플러그인 파일이 바뀐 바인딩(`plugin_updated`)은 껐다 켜기를 고르지 않고 재시작 대기로 남아, gateway 가 다시 뜬 뒤 Control Plane 이 스스로 반영한다([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md)). 그 사이 그 플러그인 호출은 실패한다(스펙 DECISION20). 하나가 실패해도 다음으로 간다. 대시보드 호출이 실패한 바인딩은 기존 바인딩 화면에 실패(`PENDING`)로 보인다. 시작 단계에서 막힌 바인딩(에이전트가 바쁨, 지워짐, 주인 접근 해제)은 상태를 남기지 않고 실패 수에만 든다. 화면은 실패 수를 보이고 다시 만들기를 안내한다.
 - **provider key 동기화**: Control Plane 이 원본이다. 공급자마다 JVM 잠금 안에서 최신 값을 읽어 보내므로 늦게 도착한 옛 목록이 새 목록을 덮지 않는다. plugin 도 버전 번호로 한 번 더 막는다. 같은 줄은 Hermes 상태를 지키므로 기동 때 다시 보내도 막힘 기억이 지워지지 않는다.
 - **Hermes 인증 파일**: 구독 로그인 갱신도 같은 파일에 쓰므로 plugin 은 파일을 직접 고쳐 쓰지 않고 Hermes 의 인증 저장 함수와 잠금을 거친다.
 - **가져오기**: 웹 서버가 요청을 받기 전에 돈다. 이름마다 줄이 있으면 건너뛰므로 여러 번 기동해도 한 번이다. 한 값이 실패하면 경고만 남기고 기동을 멈추지 않는다. 그 값을 쓰는 기능은 꺼진 채로 뜬다.
@@ -105,7 +105,7 @@
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
-| DECISION1 | 값을 감싸는 층 | 값 자체를 KEK 로 바로 감싼다. 서버용 데이터 key 층을 두지 않는다 | 작성자 | 값이 짧고 수가 적다. [ADR-20261008 / data-encryption](../../../backend/docs/adr/ADR-20261008-data-encryption.md) 이 이 방식을 기각한 까닭(사용자 한 명만 지울 수 없음, KEK 교체 때 모든 본문을 다시 씀)은 서버 비밀값에 해당하지 않는다 |
+| DECISION1 | 값을 감싸는 층 | 값 자체를 KEK 로 바로 감싼다. 서버용 데이터 key 층을 두지 않는다 | 작성자 | 값이 짧고 수가 적다. [ADR-20261008 / data-encryption](../../../../backend/docs/adr/ADR-20261008-data-encryption.md) 이 이 방식을 기각한 까닭(사용자 한 명만 지울 수 없음, KEK 교체 때 모든 본문을 다시 씀)은 서버 비밀값에 해당하지 않는다 |
 | DECISION2 | 저장 자리 | `crypto.domain` 인터페이스와 `crypto.infra` 구현. 하위 기능을 만들지 않는다 | 작성자 | 하위 기능은 정해진 큰 기능만 둔다(`backend/docs/code-architecture.md` 「패키지 배치 규칙」). infra 사용처가 부를 수 있는 층이 domain 이다 |
 | DECISION3 | 한 테이블에 모든 종류 | 이름 접두로 종류를 나누고 비밀 아닌 값은 `meta_json` 에 둔다 | 작성자 | 테이블을 하나만 더한다(스펙 DECISION5). 종류마다 칸을 두면 대부분 비어 있다 |
 | DECISION4 | 지운 값과 가져오기 표지 | 줄을 지우지 않고 값만 NULL 로 둔다. 쓰기는 NULL 줄을 비어 있음으로 본다 | 작성자 | 스펙 DECISION16 의 「다시 가져오지 않음」 을 칸 하나 없이 지킨다 |
@@ -118,6 +118,6 @@
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION1, 이 설계 DECISION1 | architecture | [ADR-20261120 / server-secret](../../adr/ADR-20261120-server-secret.md) | `AGENTS.md` 「지켜야 할 것」, `docs/code-architecture.md` 「비밀값을 두는 곳」 |
+| 스펙 DECISION1, 이 설계 DECISION1 | architecture | [ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md) | `AGENTS.md` 「지켜야 할 것」, `docs/code-architecture.md` 「비밀값을 두는 곳」 |
 | 이 설계 DECISION6 | architecture | PR3 이 `hermes/docs/adr/` 에 쓴다. Hermes 목록의 원문 사본을 받아들인 까닭을 남긴다 | `hermes/docs/hermes-contract.md` |
 | 이 설계 DECISION2-DECISION5, DECISION7, DECISION8 | 필요 없음 | 기존 모듈 경계와 관례를 따르는 내부 선택이다 | 이 설계 |

@@ -14,7 +14,7 @@
 | REQ6 | fos-ctx `tool_guard` 가 `session_id` 는 있고 `tool_call_id` 가 없는 호출에 판정 요청용 번호를 만들어 Control Plane 에 묻는다 |
 | REQ7 | `hermes_contract.py` 의 선언을 버전별 기대값으로 나누고, 테스트가 소스의 `pyproject.toml` 버전 계열(major.minor)로 기대값을 고른다. 본문 없는 요청 진단 두 묶음은 PR4 의 표지 파일로 v0.23 계열에서만 돈다 |
 | REQ8 | 대시보드 plugin 코드는 바꾸지 않는다. 계약의 지점 선언이 두 버전의 annotation 표기와 의존성 경고 함수 이름을 함께 받는다 |
-| REQ9 | PR1 이 ADR-061 과 계약 문서의 Runs 절을, PR2 가 [ADR-20261008 / execute-code-unattended](../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 와 승인 절을, PR3 이 버전 기준 절을 고친다 |
+| REQ9 | PR1 이 ADR-061 과 계약 문서의 Runs 절을, PR2 가 [ADR-20261008 / execute-code-unattended](../../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 와 승인 절을, PR3 이 버전 기준 절을 고친다 |
 | REQ10 | 코드 변경 없음. 스펙의 「적용 조건」 을 `fos-home-infra` 가 쓴다 |
 | REQ11 | 코드 변경 없음. 스펙의 「배포 뒤 왕복 확인」 을 코디네이터가 운영에서 본다 |
 | REQ12 | 코드 변경 없음. `check-hermes-contract.ts <tag>` 를 그대로 쓴다 |
@@ -118,7 +118,7 @@ v0.21.6 응답에서는 지금처럼 조회 응답만 읽는다.
 `pre_tool_call` 의 맨 앞(스킬 관리 차단 다음)에 위험 명령 판정을 둔다.
 `tool_name == "terminal"` 이고 `args["command"]` 가 문자열이면 `detect_dangerous_command(command)[0]` 이 참일 때 막는다. 글은 「이 명령은 위험 명령으로 분류돼 실행하지 않는다. 다시 부르지 말고 다른 방법을 찾는다.」 다.
 import 나 판정이 예외를 던지면 막는다(닫힌 쪽). `command_allowlist` 는 보지 않는다(스펙 DECISION18).
-`detect_dangerous_command` 는 새 내부 의존이다. `hermes_contract.py` 에 두 버전의 위치(`tools/approval_detection.py`)와 시그니처를 선언한다([rule-64](../../code-rules/rule-64.md)).
+`detect_dangerous_command` 는 새 내부 의존이다. `hermes_contract.py` 에 두 버전의 위치(`tools/approval_detection.py`)와 시그니처를 선언한다([rule-64](../../../code-rules/rule-64.md)).
 같은 hook 이 Hermes 의 승인 관문(`_run_approval_gate`)을 쓰는 나머지 두 동작도 막는다(스펙 DECISION8).
 
 | 도구 | 막는 조건 | Hermes 내부 지점 |
@@ -166,7 +166,7 @@ E2E 의 가짜 Hermes(`test/e2e/fake-hermes`)에 v0.23.2 모양을 켜는 설정
 - 해제는 멱등이다. 같은 실행을 turn 조회, 남은 원격 실행 기다리기, 재기동 정리, 미리 풀기가 함께 보면 모두 200 이거나 다시 조회해 해제를 확인한다. 실행 줄은 지금처럼 먼저 적은 쪽이 정한다.
 - 해제한 뒤 실행 줄을 적기 전에 Control Plane 이 내려가면, 다시 뜬 재기동 정리는 `cancelled` 를 읽는다. 종료 사건이 없고 중지 기록도 없으므로 `interrupted` 로 적는다. 실패로 적히므로 스펙과 맞다.
 - Hermes 가 오래 내려가 있어 도는 turn 이 상한에 걸리면 그 turn 은 지금처럼 시간 초과로 실패한다. 잃은 run 은 그 대화의 다음 제출 직전에 풀린다.
-- 배포 순서: PR1, PR2 는 v0.21.6 에서 지금 동작을 바꾸지 않는다(위험 명령 거절만 기다림이 사라지고, 미리 풀기는 v0.21.6 에서 `unknown` 이 없어 아무것도 하지 않는다). 운영 Hermes 를 올리기 전에 배포한다([rule-66](../../code-rules/rule-66.md)). PR3 이 v0.21.6 분기를 걷어 낸다.
+- 배포 순서: PR1, PR2 는 v0.21.6 에서 지금 동작을 바꾸지 않는다(위험 명령 거절만 기다림이 사라지고, 미리 풀기는 v0.21.6 에서 `unknown` 이 없어 아무것도 하지 않는다). 운영 Hermes 를 올리기 전에 배포한다([rule-66](../../../code-rules/rule-66.md)). PR3 이 v0.21.6 분기를 걷어 낸다.
 - 되돌리기: Control Plane 을 옛 버전으로 되돌리면 v0.23.2 의 `unknown` 을 도는 중으로 읽어 그 대화가 실행 한도까지 기다린다. 그래서 운영 Hermes 를 올린 뒤에는 PR1 을 되돌리지 않는다. `fos-home-infra` 의 되돌리기는 Hermes 이미지와 데이터를 함께 되돌린다.
 
 ## 검증 전략
@@ -249,8 +249,8 @@ writer 설치 경계(helper 시그니처와 code, lazy forward, 세 호출부, �
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION9, 이 문서 DECISION1 | 재기동 정리 | [ADR-061](../../../backend/docs/adr/ADR-061-재기동-때-남은-실행은-hermes-에-물어-정하고-도는-실행에는-다시-붙는다.md) 의 Hermes 답 표에 `unknown` 줄과 해제를 더한다(PR1) | ADR-061 |
-| 스펙 DECISION8, 이 문서 DECISION4 | 승인 경계 | [ADR-20261008 / execute-code-unattended](../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 에 셸 위험 명령을 fos-ctx 가 먼저 막는다는 줄을 더한다(PR2) | `hermes/docs/hermes-contract.md` 의 「`execute_code` 의 승인 판정」 |
+| 스펙 DECISION9, 이 문서 DECISION1 | 재기동 정리 | [ADR-061](../../../../backend/docs/adr/ADR-061-재기동-때-남은-실행은-hermes-에-물어-정하고-도는-실행에는-다시-붙는다.md) 의 Hermes 답 표에 `unknown` 줄과 해제를 더한다(PR1) | ADR-061 |
+| 스펙 DECISION8, 이 문서 DECISION4 | 승인 경계 | [ADR-20261008 / execute-code-unattended](../../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 에 셸 위험 명령을 fos-ctx 가 먼저 막는다는 줄을 더한다(PR2) | `hermes/docs/hermes-contract.md` 의 「`execute_code` 의 승인 판정」 |
 
 ## PR3: 기준 버전 전환 뒤 호환 제거
 

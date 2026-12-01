@@ -29,7 +29,7 @@ export const readTasks = (conversationId: string) =>
     `/api/chat/conversations/${conversationId}/tasks`,
   );
 
-/** 맡긴 일 카드 하나를 그만둔다. 답은 `TaskStop` 이다(`docs/features/single-chat-ui/design.md` 의 「그만두기(PR4)」). */
+/** 맡긴 일 카드 하나를 그만둔다. 답은 `TaskStop` 이다(`docs/features/chat/single-chat-ui/design.md` 의 「그만두기(PR4)」). */
 export const stopTask = (conversationId: string, taskId: number) =>
   callConnectorApi<TaskStop>(
     `/api/chat/conversations/${conversationId}/tasks/${taskId}/stop`,

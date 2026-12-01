@@ -1,5 +1,7 @@
 # 파일 공간 기능
 
+상태: 구현됨
+
 사용자가 비서가 내준 파일을 「내 파일」 에서 찾고, 에이전트의 실행 공간(「에이전트 작업 폴더」)에 있는 파일을 열어 보는 기능이다.
 `/files` 는 탭 없이 「내 파일」 이고, 작업 폴더는 그 머리의 링크로 들어가는 `/files/workspace` 다. 폴더나 파일을 가리키는 옛 `/files?path=…` 주소는 작업 폴더의 같은 자리로 넘어간다.
 
@@ -47,7 +49,7 @@ sequenceDiagram
 - HTML 미리보기는 결과물과 같은 격리로 스크립트 없이 뜬다.
 - 지우기는 확인 창을 거치고, 운영의 권한 도우미가 할 수 있을 때만 단추가 보인다.
 
-결정은 [ADR-20261009 / workspace-explorer](../adr/ADR-20261009-workspace-explorer.md), API 와 경로 규칙은 [`backend/docs/code-architecture.md`](../../backend/docs/code-architecture.md) 의 「실행 공간 파일」 이 갖는다.
+결정은 [ADR-20261009 / workspace-explorer](../../../adr/ADR-20261009-workspace-explorer.md), API 와 경로 규칙은 [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 「실행 공간 파일」 이 갖는다.
 
 ## 흐름
 
@@ -94,7 +96,7 @@ sequenceDiagram
 | `openable` 이 거짓 | 주소로 열 수 없는 이름이라 미리보기와 내려받기를 열지 않는다. 연 디렉터리의 경로가 그런 이름을 지나면 그 안의 파일도 같다 |
 | `truncated` | 다음 페이지가 있어 「다음 목록」을 누를 수 있다 |
 
-미리보기 종류는 화면이 확장자와 목록의 `size` 로 정하고, 상한과 형식은 [`backend/docs/code-architecture.md`](../../backend/docs/code-architecture.md) 의 「본문 머리글」 표와 같다.
+미리보기 종류는 화면이 확장자와 목록의 `size` 로 정하고, 상한과 형식은 [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 「본문 머리글」 표와 같다.
 글은 고정폭 글꼴로, CSV 와 TSV 는 표로, 사진은 `<img>` 로, HTML 은 결과물 패널과 같은 `sandbox` 의 iframe 으로 그린다. 그 밖과 상한을 넘는 것은 「미리보기가 없어요」 와 내려받기다.
 받은 글에 NUL 이 있으면 글 파일이 아니라고 보이고, 본문을 받지 못하면 내려받아 열라고 안내한다.
 CSV 와 TSV 의 줄 상한과 따옴표 처리는 `web/src/components/workspace/csv-table.tsx` 가 갖는다. 미리보기와 지우기의 분기는 `web/test/browser/workspace-files.spec.ts` 가 확인한다.
@@ -136,7 +138,7 @@ CSV 와 TSV 의 줄 상한과 따옴표 처리는 `web/src/components/workspace/
 
 ## 보관한 결과물
 
-대화의 결과물과 비서가 넣은 파일을 대화와 따로 암호화해 두고, `/files` 의 「내 파일」 에서 찾고 읽고 지우는 기능이다(#530 PR 1, PR 2, PR 3, [파일 공간 스펙](workspace/spec.md)). 화면에서는 「내 파일」, 코드와 이 문서에서는 보관함이라고 부른다. 결정은 [ADR-20261101 / artifact-vault](../adr/ADR-20261101-artifact-vault.md) 가 갖는다.
+대화의 결과물과 비서가 넣은 파일을 대화와 따로 암호화해 두고, `/files` 의 「내 파일」 에서 찾고 읽고 지우는 기능이다(#530 PR 1, PR 2, PR 3, [파일 공간 스펙](spec.md)). 화면에서는 「내 파일」, 코드와 이 문서에서는 보관함이라고 부른다. 결정은 [ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md) 가 갖는다.
 「에이전트 작업 폴더」(전의 「실행 공간」)는 에이전트 주인의 공간이고 「내 파일」 은 대화 요청자의 보관함이다. 둘은 저장소도 권한도 다르다.
 
 - 대화의 결과물 패널 머리에 「보관」 단추가 있다. 누르면 그 파일을 지금 내용으로 보관한다. HTML 이 부르는 사진과 스타일도 함께 묶어 보관한다
@@ -146,14 +148,14 @@ CSV 와 TSV 의 줄 상한과 따옴표 처리는 `web/src/components/workspace/
 - 본문은 사용자별 데이터 key 로 암호화해 둔다. 암호화를 쓸 수 없으면 평문으로 두지 않고 보관을 거절한다
 - 대화의 「보관」 단추와 자동 보관은 HTML, CSS, 사진(PNG, JPEG, GIF, WebP)을 보관한다. HTML 과 CSS 가 상대 주소로 부르는 파일은 한 묶음으로 넣고, 부르지 않는 파일은 넣지 않는다
 - 보관함이 받는 형식은 그보다 넓다. 표(CSV, TSV, XLSX)와 문서(PDF, MD, TXT, DOCX, PPTX)도 받는다. 이 형식은 바이트로 받은 파일 하나를 넣는 길(`ArtifactVaultService.keep`)로만 들어온다. MD, TXT, CSV, TSV 는 `text/plain` 으로 화면에서 열 수 있게 내주고, XLSX, DOCX, PPTX, PDF 는 내려받기로만 준다. 형식 표는 `VaultFileType` 이 갖고, 이진 형식은 파일 머리 바이트가 형식과 맞아야 받는다
-- 에이전트는 MCP 도구 `file_space_put` 으로 작업 폴더(`/workspace/` 로 시작하는 경로)나 그 대화의 결과물 폴더의 파일을 요청자의 보관함에 넣는다. 작업 폴더는 origin 실행의 에이전트가 쓰는 실행 공간이고, 넣은 파일의 주인은 대화 요청자다. 대화 폴더의 HTML, CSS, 사진은 「보관」 단추와 같이 묶음으로, 그 밖의 형식과 작업 폴더의 파일은 파일 하나로 넣는다. 도구의 인자와 실패 결과는 [`mcp.md`](mcp.md) 의 「파일 공간에 넣는 도구」 가 갖는다
+- 에이전트는 MCP 도구 `file_space_put` 으로 작업 폴더(`/workspace/` 로 시작하는 경로)나 그 대화의 결과물 폴더의 파일을 요청자의 보관함에 넣는다. 작업 폴더는 origin 실행의 에이전트가 쓰는 실행 공간이고, 넣은 파일의 주인은 대화 요청자다. 대화 폴더의 HTML, CSS, 사진은 「보관」 단추와 같이 묶음으로, 그 밖의 형식과 작업 폴더의 파일은 파일 하나로 넣는다. 도구의 인자와 실패 결과는 [`mcp.md`](../../platform/mcp/README.md) 의 「파일 공간에 넣는 도구」 가 갖는다
 - 결과물 폴더는 실행 공간에 붙어 있지 않다. 그래서 셸·파일 도구가 실행 공간에서 도는 에이전트에게는 실행 입력이 넣을 파일을 `/workspace/` 아래에 만들고 그 경로로 넣으라고 하고, 결과물 폴더의 HTML 은 `artifact_write` 로만 쓰라고 한다. 실행 공간인지는 turn 마다 Hermes 에서 켜진 도구를 읽어 정하고(`AgentToolService.runsInSandbox`), 읽지 못하면 실행 공간이 없는 쪽 규칙을 준다. 결과물 폴더 경로나 상대 경로로 불러 찾지 못하면 실패 글이 `/workspace/` 경로로 다시 부르라고 안내한다
 - 넣은 파일은 turn 이 끝날 때 그 답에 묶여 답 아래에 파일 줄(제목, 종류, 크기, 「내려받기」, 「내 파일에서 보기」)로 보인다. 메시지 응답에는 `kind` 가 `FILE` 인 항목으로 나간다. 같은 답에 같은 경로의 HTML 줄이 있으면 파일 줄을 겹쳐 보이지 않는다. 다시 넣어 이미 있다고 나오면 줄이 그 답으로 옮겨진다. 내 파일에서 지우면 줄은 「내 파일에서 지운 파일이에요」 로 남는다
 - 보관본은 제목과 한 줄 설명을 가질 수 있다. 넣기 도구가 준 값이나, `artifact_write` 가 HTML 에 받은 값을 쓴다. 목록은 제목이 있으면 파일 이름 대신 제목을, 그 아래 설명을 보인다. 주인의 데이터 key 로 암호화해 두고 목록 응답에 풀어 준다. 같은 대화에서 제목이 겹치면 뒤에 번호를 붙인다. 같은 파일을 고쳐 다시 보관하면 번호가 늘지 않는다
 - 외부 주소, `data:` 주소, 대화 폴더 밖 주소, 빠진 파일, 받지 않는 형식, 상한(파일 하나 25MiB, 묶음 100MiB, 1,000파일)을 넘는 묶음은 통째로 거절하고 안내만 보인다. 일부만 보관하지 않는다
 - 보관하는 사이에 원본이 지워지거나 바뀌면 보관을 거절한다. 다시 누르면 지금 내용으로 보관한다
 - 같은 대화·경로·본문을 다시 보관해도 한 건이다. 파일을 고친 뒤 보관하면 새 보관본이 생긴다
-- 비서가 만든 그림은 답에 묶일 때 자동 보관의 대상이 된다([`generated-image.md`](generated-image.md)). 목록의 그림 줄은 제목 앞에 작은 그림을 보이고 이름에서 확장자를 뗀다. 대화의 「내 파일에서 보기」 로 오면 주소의 `item` 이 가리킨 파일의 미리보기를 연 채 연다. 그 파일이 목록 첫 쪽에 없어도 번호로 읽어 연다
+- 비서가 만든 그림은 답에 묶일 때 자동 보관의 대상이 된다([`generated-image.md`](../../chat/generated-image/README.md)). 목록의 그림 줄은 제목 앞에 작은 그림을 보이고 이름에서 확장자를 뗀다. 대화의 「내 파일에서 보기」 로 오면 주소의 `item` 이 가리킨 파일의 미리보기를 연 채 연다. 그 파일이 목록 첫 쪽에 없어도 번호로 읽어 연다
 - 「내 파일」 은 넣은 차례의 최신순 한 목록이다. 「오늘」, 「이번 주」(월요일부터), 「이번 달」, 그 앞은 달마다 날짜 구분이 있고 기기의 시간대로 나눈다. 줄마다 작은 그림(그림이 아니면 종류 아이콘), 제목, 한 줄 설명, 나온 대화, 날짜, 크기, 「내려받기」, 「지우기」 가 보인다. 목록 끝이 보이면 다음 쪽(30줄)을 읽는다
 - 목록 위에서 종류(「전체」, 「그림」, 「문서」, 「표」)를 고르고 낱말로 찾는다. 낱말은 제목, 설명, 파일 경로, 대화 제목에서 대소문자를 가리지 않고 일부만 맞아도 찾는다. 제목과 대화 제목은 암호문이라 Control Plane 이 그 사용자의 보관본을 본문 없이 모두 읽고 메모리에서 필터링한 뒤 번호 역순으로 쪽을 나눈다. 본문은 찾지 않는다
 - 대화 이름을 누르면 그 대화의 파일만 남고 「대화 열기」 가 보인다. 대화를 지웠으면 「지운 대화」 로 보이고 누를 수 없으며 그 제목으로 찾지 못한다
@@ -162,7 +164,7 @@ CSV 와 TSV 의 줄 상한과 따옴표 처리는 `web/src/components/workspace/
 - 묶음은 한 줄이고 묶음 전체 크기가 보이며 zip 으로 내려받는다. 내려받는 이름은 제목이 있으면 제목에 원래 확장자(묶음은 `.zip`)를 붙인 것이고, 파일 이름에 쓸 수 없는 글자는 `_` 로 바꾼다
 - 지우기는 확인 창을 한 번 거친다. 지우면 그 줄이 목록에서 빠지고 용량 줄이 다시 읽힌다
 - 보관본을 지우면 본문은 바로 사라지고, 같은 보관본을 자동 보관이 다시 만들지 않도록 본문 없는 지우기 이력만 남는다. 직접 「보관」 을 누르면 다시 보관한다
-- 관리자가 정리를 예약한 사용자는 30일 뒤 사용자 정리가 보관본과 묶음 안 파일, 지우기 이력을 모두 지운 뒤 데이터 key 를 지운다. 다른 사용자의 보관본은 그대로다. 흐름은 [`users.md`](users.md) 의 「사용자 정리」 가 갖는다
+- 관리자가 정리를 예약한 사용자는 30일 뒤 사용자 정리가 보관본과 묶음 안 파일, 지우기 이력을 모두 지운 뒤 데이터 key 를 지운다. 다른 사용자의 보관본은 그대로다. 흐름은 [`users.md`](../../platform/users/README.md) 의 「사용자 정리」 가 갖는다
 
 ```mermaid
 sequenceDiagram
@@ -177,7 +179,7 @@ sequenceDiagram
     C-->>W: 풀어 낸 본문(스크립트 없는 머리글, nosniff, no-store)
 ```
 
-보관본은 `chat_artifact` 의 `vault_user_id` 가 채워진 행이다. 컬럼은 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 `chat_artifact` 절이 갖는다.
+보관본은 `chat_artifact` 의 `vault_user_id` 가 채워진 행이다. 컬럼은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `chat_artifact` 절이 갖는다.
 묶음은 뿌리 행과 그 뿌리를 `vault_bundle_id` 로 가리키는 행들이다.
 `McpFileSpacePutToolTest` 가 넣기 도구의 경로 판정, 그룹 공개 에이전트의 주인, 형식·크기·용량의 실패 결과, 되풀이, 먼저 살펴보기 규칙을 확인한다. `FileSpaceTurnTest` 가 답에 묶기와 `FILE` 항목, `artifact_write` 제목의 이동, 실행 입력의 단락을 본다. `SandboxFileSpaceTurnTest` 가 turn 이 실행 공간 여부에 따라 단락을 고르는 것을 본다. `WorkspaceSandboxFilesTest` 가 작업 폴더 읽기의 링크 규칙을 본다.
 `ArtifactVaultListTest` 가 목록의 쪽 나누기, 종류·낱말·대화 필터, 지운 대화, 용량 칸, 항목 하나 읽기, 글 형식의 화면 열기와 제목으로 만든 내려받기 이름을 확인한다. 화면은 `my-files.spec.ts`(브라우저)와 `my-files.test.ts`(날짜 구분) 가 본다.
@@ -211,7 +213,7 @@ sequenceDiagram
     Note over C: 재시작하면 RUNNING 을 PENDING 으로 되돌리고 PENDING 을 주기마다 훑는다
 ```
 
-작업 기록과 지우기 이력은 새 표 없이 `chat_artifact` 에 둔다. 칸은 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 `chat_artifact` 절이 갖는다.
+작업 기록과 지우기 이력은 새 표 없이 `chat_artifact` 에 둔다. 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `chat_artifact` 절이 갖는다.
 `ArtifactAutoVaultTest` 가 옛 스위치를 끈 사용자도 보관하는 것, 같은 완료가 두 번 와도 한 건, 재시작 뒤 이어서 끝내기, 지운 보관본을 다시 만들지 않기, 그룹 공개 에이전트에서 요청자에게만 보관, 실패 뒤 답과 원본 유지와 다시 보관을 확인한다. 복구로 끝난 turn 은 `RecoveredRunRecorderTest` 가 본다.
 
 이 기능이 아직 하지 않는 것은 아래와 같다.

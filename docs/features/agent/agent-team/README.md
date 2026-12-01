@@ -1,15 +1,17 @@
 # 에이전트 팀
 
-사용자가 에이전트를 이름표와 소개로 구분해 보고, 기본 비서와 전문 에이전트가 나눠 일하는 기능이다. 합의한 변경과 단계는 [스펙](agent-team/spec.md)과 [설계](agent-team/design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
+상태: 구현됨
+
+사용자가 에이전트를 이름표와 소개로 구분해 보고, 기본 비서와 전문 에이전트가 나눠 일하는 기능이다. 합의한 변경과 단계는 [스펙](spec.md)과 [설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
 covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroduction.java`, `backend/src/main/java/com/bifos/assistant/agent/domain/type/AgentColor.java`, `backend/src/main/java/com/bifos/assistant/agent/application/AgentCapabilitiesReader.java`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorNameLookup.java`, `web/src/components/agent/agent-badge.tsx`, `web/src/components/agent/agent-introduction-section.tsx`, `web/src/lib/agent-badge.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationLines.java`, `backend/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationLineNotifier.java`, `web/src/components/chat/delegation-lines.tsx`, `web/src/lib/delegation.ts`, `backend/src/main/java/com/bifos/assistant/connector/connection/application/SpecialistAgentCreator.java`, `web/src/lib/specialist-agent.ts`, `web/src/components/agent/specialist-agent-form.tsx`, `web/src/components/agent/specialist-agent-offer.tsx`, `web/src/components/agent/specialist-agent-dialog.tsx`, `web/src/components/connector/connector-connected-notice.tsx`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionLines.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/MentionInputs.java`, `web/src/lib/mention.ts`, `backend/src/main/java/com/bifos/assistant/agent/application/PrimaryAgents.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomConversations.java`, `backend/src/main/java/com/bifos/assistant/chat/room/application/RoomContext.java`, `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/RoomController.java`, `web/src/app/(home)/page.tsx`, `web/src/lib/room.ts`, `backend/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java`
 
 ## 요구
 
 - 에이전트마다 한 줄 소개, 아이콘, 색이 있다. 답, 대화 머리, 기본 대화의 시작 화면, 에이전트 목록이 같은 이름표를 그린다.
-- 위임 도구 `agent_list` 가 소개와 할 수 있는 일을 실어, 맡기는 에이전트가 그것을 보고 고른다([에이전트와 스킬](agent-skill.md) 의 「다른 에이전트에게 맡기기」).
+- 위임 도구 `agent_list` 가 소개와 할 수 있는 일을 실어, 맡기는 에이전트가 그것을 보고 고른다([에이전트와 스킬](../agent-skill/README.md) 의 「다른 에이전트에게 맡기기」).
 - 대화 turn 의 지시문에도 같은 값으로 맡길 수 있는 다른 에이전트를 넣어, `agent_list` 를 부르지 않아도 뗀 서비스의 일을 맡긴다. 아래 「비서에서 뗀 서비스 맡기기」.
-- 첫 로그인에 만든 에이전트가 그 사용자의 기본 비서이고 이름은 「비서」 다([사용자](users.md) 의 「첫 에이전트의 기본 도구」).
+- 첫 로그인에 만든 에이전트가 그 사용자의 기본 비서이고 이름은 「비서」 다([사용자](../../platform/users/README.md) 의 「첫 에이전트의 기본 도구」).
 - 서비스를 처음 연결하면 그 연결 하나만 맡는 전문 에이전트를 만들자고 제안하고, 받으면 한 번에 만든다. 에이전트 목록의 「전문 에이전트 만들기」 로도 만든다. 아래 「전문 에이전트 만들기」.
 - 대화의 turn 이 다른 에이전트에게 맡기면 그 답 아래에 맡긴 줄이 보이고, 결과 도착 줄과 위임 자식의 승인 카드에 맡은 에이전트의 이름표가 붙는다. 아래 「대화 안의 협업」.
 - `@` 로 바로 맡기는 길은 없앴고, 그 전에 남은 맡김의 줄과 답은 맡은 에이전트 이름표로 보인다. 대화의 에이전트는 다음 turn 에 그 주고받음을 받는다. 아래 「지난 `@` 맡김」.
@@ -52,7 +54,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 | 관리자 목록과 상세 | 「사용 중」 옆에 같은 글의 표시. 어느 플러그인인지는 보이지 않는다 |
 | `agent_list`, 지시문의 「맡길 수 있는 에이전트」 | 뺀다 |
 
-남은 바인딩의 플러그인 이름은 할 수 있는 일에 들지 않는다. 이름이 카탈로그에서 오기 때문이다. 상세의 「이 에이전트가 쓰는 연결」 은 그 연결을 쓸 수 없는 줄로 남겨 주인이 떼거나 해제하게 한다([플러그인 연결](connector.md) 의 「플러그인 연결 API」).
+남은 바인딩의 플러그인 이름은 할 수 있는 일에 들지 않는다. 이름이 카탈로그에서 오기 때문이다. 상세의 「이 에이전트가 쓰는 연결」 은 그 연결을 쓸 수 없는 줄로 남겨 주인이 떼거나 해제하게 한다([플러그인 연결](../../connectors/connector/README.md) 의 「플러그인 연결 API」).
 
 
 ## 대화 안의 협업
@@ -73,7 +75,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 
 ## Hermes 내장 위임 결과
 
-**대화 에이전트가 Hermes 안에서 맡긴 하위 작업(`delegate_task`)이 끝나면, 사용자가 다시 묻지 않아도 그 결과로 다음 답이 열린다.** 근거는 [ADR-20261117 / native-delegation-wake](../adr/ADR-20261117-native-delegation-wake.md), 구조는 [설계](agent-team/design.md) 의 「PR6 내장 위임 결과」 다.
+**대화 에이전트가 Hermes 안에서 맡긴 하위 작업(`delegate_task`)이 끝나면, 사용자가 다시 묻지 않아도 그 결과로 다음 답이 열린다.** 근거는 [ADR-20261117 / native-delegation-wake](../../../adr/ADR-20261117-native-delegation-wake.md), 구조는 [설계](design.md) 의 「PR6 내장 위임 결과」 다.
 
 | 경우 | 대화에 보이는 것 |
 | --- | --- |
@@ -82,7 +84,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 | 1시간 동안 소식 없음 | 답마다 알림 줄 하나. 늦게 끝나면 그때 결과 줄과 자동 답이 생긴다 |
 | 사용자가 중지한 답의 하위 작업 | 모두 끝나거나 1시간이 지나면 「중지한 답이 맡긴 하위 작업이 끝났어요」 알림 줄 하나. 자동 답은 없다 |
 
-중지한 답이 맡긴 하위 작업의 결과는 자동 답 대신 사용자의 다음 메시지 turn 입력에 한 번 들어간다([스펙](agent-team/spec.md) DECISION34).
+중지한 답이 맡긴 하위 작업의 결과는 자동 답 대신 사용자의 다음 메시지 turn 입력에 한 번 들어간다([스펙](spec.md) DECISION34).
 
 결과 줄의 이름표와 상태는 이력 API 의 `nativeResult` 가 주고, 자동 답이 도는 동안은 `system` 사건이 같은 칸을 넣는다. 새로 고치거나 결과를 다시 전달해도 같은 줄이 보인다.
 대화 turn 이 직접 맡긴 최상위 하위 작업만 대상이다. 지난 `@` 맡김 turn, 맡긴 에이전트의 실행, 먼저 살펴보기 대화는 열지 않는다.
@@ -91,8 +93,8 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 
 ## 지난 `@` 맡김
 
-**입력창의 `@` 로 다른 에이전트에게 바로 맡기는 길은 없앴다**([비서 중심 대화](assistant-hub.md) 의 「입구를 비서로 모으기」). 보내기 요청의 `delegateTo` 는 `VALIDATION_FAILED` 이고, 입력창의 `@` 는 목록을 띄우지 않는다. 다른 에이전트의 일은 비서가 맡긴다.
-그 전에 남은 맡김은 지금처럼 보이고 대화의 에이전트에게 전한다([ADR-20261112 / mention-delegation](../adr/ADR-20261112-mention-delegation.md)).
+**입력창의 `@` 로 다른 에이전트에게 바로 맡기는 길은 없앴다**([비서 중심 대화](../../chat/assistant-hub/README.md) 의 「입구를 비서로 모으기」). 보내기 요청의 `delegateTo` 는 `VALIDATION_FAILED` 이고, 입력창의 `@` 는 목록을 띄우지 않는다. 다른 에이전트의 일은 비서가 맡긴다.
+그 전에 남은 맡김은 지금처럼 보이고 대화의 에이전트에게 전한다([ADR-20261112 / mention-delegation](../../../adr/ADR-20261112-mention-delegation.md)).
 
 | 자리 | 무엇을 하나 |
 | --- | --- |
@@ -105,9 +107,9 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 
 ## 대화방
 
-사람이 없을 때 생긴 결과는 대화방에 모인다([ADR-20261130 / room-results](../adr/ADR-20261130-room-results.md)). 예약 작업은 대화방에서 돌고, 점검 대화와 지난 대화에 남은 사람 없는 turn 의 답은 옮긴 줄(`[옮긴 결과]`)로, 새 알림은 알림 줄(`chat_message.notification_id`)로 대화방에 남는다. 두 줄은 turn 잠금 없이 적는 `SYSTEM` 줄이라 Hermes session 에 들어가지 않고, 다시 만들기와 질문 찾기가 건너뛴다. 어느 알림을 줄로 남기는지는 [기본 대화 하나 설계](single-chat-ui/design.md) 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다.
+사람이 없을 때 생긴 결과는 대화방에 모인다([ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md)). 예약 작업은 대화방에서 돌고, 점검 대화와 지난 대화에 남은 사람 없는 turn 의 답은 옮긴 줄(`[옮긴 결과]`)로, 새 알림은 알림 줄(`chat_message.notification_id`)로 대화방에 남는다. 두 줄은 turn 잠금 없이 적는 `SYSTEM` 줄이라 Hermes session 에 들어가지 않고, 다시 만들기와 질문 찾기가 건너뛴다. 어느 알림을 줄로 남기는지는 [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다.
 
-사람이 이어 쓰는 대화는 대화방 하나다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION1). 바뀔 예정: 아침 브리핑 turn 도 대화방에서 날이 바뀐 첫 메시지 판정을 받는다. 아직 구현하지 않았다.
+사람이 이어 쓰는 대화는 대화방 하나다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION1). 바뀔 예정: 아침 브리핑 turn 도 대화방에서 날이 바뀐 첫 메시지 판정을 받는다. 아직 구현하지 않았다.
 
 **대화방은 `conversation.purpose = ROOM` 인 대화이고 사용자마다 지우지 않은 것 가운데 `id` 가 가장 큰 것 하나를 쓴다.** `RoomConversations` 가 사용자별 잠금 안에서 찾고 만든다.
 
@@ -115,21 +117,21 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 | --- | --- |
 | `/` | 서버가 `POST /api/v1/chat/conversations/room` 으로 대화방을 열고 `/chat/{id}` 로 넘긴다. 처음 열면 기본 비서의 빈 방을 만들고, 지난 대화를 옮기지 않는다. 기본 비서가 없으면(`AGENT_NOT_FOUND`) 다른 주소로 넘기지 않고 그 자리에서 「비서를 쓸 수 없어요」 안내와 잠긴 입력창을 그린다. `/new` 는 `/` 로 넘긴다 |
 | 탭 바와 옆 막대 | 「대화」 곳이 `/` 로 간다. 대화 목록 API 는 대화방을 빼므로 설정의 「지난 대화」 보관함에 대화방이 없다 |
-| 이름 바꾸기, 지우기 | 서버도 대화방이면 `VALIDATION_FAILED` 로 거절한다. 이름 바꾸기는 지난 대화도 거절한다([기본 대화 하나 스펙](single-chat-ui/spec.md) REQ2) |
+| 이름 바꾸기, 지우기 | 서버도 대화방이면 `VALIDATION_FAILED` 로 거절한다. 이름 바꾸기는 지난 대화도 거절한다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ2) |
 | 제목 | 고정 글 「대화방」. 첫 메시지가 제목을 채우지 않는다 |
 
 **기본 비서는 주인이 요청자이고 profile 이 요청자의 기본 profile(`allowed_person.hermes_profile`)인 에이전트다.** 칸을 두지 않는다(`PrimaryAgents`).
 에이전트 지우기는 profile 이 허용 목록의 누군가의 기본 profile 인 에이전트를 주인도 `ADMIN` 도 지우지 못하게 `PRIMARY_AGENT_PROTECTED` 로 거절한다. 그런 에이전트는 첫 로그인이 만든 것뿐이다. 끄기는 관리자 경로에만 있다. 사람을 허용 목록에서 지울 때의 정리는 이 판정을 타지 않는다.
 에이전트 목록 응답(`GET /api/v1/agents`)의 `primary` 가 그 에이전트가 요청자의 기본 비서인지 알려 주고, 상세 화면은 이 값이 참이면 「에이전트 지우기」 단추를 그리지 않고 「기본 비서는 지울 수 없어요.」 를 보인다.
 
-대화방은 지우지 않고 이어 쓰는 대화다. 그 대화에서 바깥 글을 읽는 도구나 맡기기, 맡긴 결과를 전하는 turn 이 한 번이라도 돌면 그 뒤의 기억은 바로 저장되지 않고 제안으로 남는다. [Memory](memory.md) 의 「바로 저장 판정」 조건 4·5 가 대화 전체를 보기 때문이다. 이 동작은 그대로 두기로 했다. 예약 작업 turn 은 조건 5 에서 빠지고, 옮긴 줄을 답장으로 집은 대화는 조건 4 에 걸린다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION52).
+대화방은 지우지 않고 이어 쓰는 대화다. 그 대화에서 바깥 글을 읽는 도구나 맡기기, 맡긴 결과를 전하는 turn 이 한 번이라도 돌면 그 뒤의 기억은 바로 저장되지 않고 제안으로 남는다. [Memory](../../memory/memory/README.md) 의 「바로 저장 판정」 조건 4·5 가 대화 전체를 보기 때문이다. 이 동작은 그대로 두기로 했다. 예약 작업 turn 은 조건 5 에서 빠지고, 옮긴 줄을 답장으로 집은 대화는 조건 4 에 걸린다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION52).
 
 ### 날이 바뀐 첫 메시지
 
 대화방에서 사용자가 보낸 turn 과 예약 turn 이 질문을 저장하기 전에 `RoomContext` 가 판정한다. 예약 turn 은 날을 넘겼으면 그 turn 입력에도 요약 단락을 붙인다. 다시 만들기와 자동 결과 전달은 판정하지 않는다.
 
 1. 대화의 지금 루트 session 으로 돈 루트 실행 가운데 가장 이른 `started_at` 의 Asia/Seoul 날짜가 오늘보다 앞이면 날을 넘었다. 실행이 없으면 넘지 않았다
-2. 넘었으면 대화의 에이전트와 대화가 고른 모델로 옛 보낼 session 에 요약 요청(첫 줄 `[대화 요약 요청]`)을 보낸다. 대화 밖 실행으로 남겨 그 대화의 `memory_remember` 바로 저장 판정([기억](memory.md) 의 「바로 저장 판정」 5)에 걸리지 않는다. 옛 루트에 성공한 실행이 없으면 앞 요약도 요청에 함께 넣는다
+2. 넘었으면 대화의 에이전트와 대화가 고른 모델로 옛 보낼 session 에 요약 요청(첫 줄 `[대화 요약 요청]`)을 보낸다. 대화 밖 실행으로 남겨 그 대화의 `memory_remember` 바로 저장 판정([기억](../../memory/memory/README.md) 의 「바로 저장 판정」 5)에 걸리지 않는다. 옛 루트에 성공한 실행이 없으면 앞 요약도 요청에 함께 넣는다
 3. 성공하면 알림 줄 「어제까지 이야기를 요약해 이어요」(빈 줄 뒤에 요약, 4,000자까지)을 질문 앞에 남기고 두 session 칸을 새 `fos-<uuid>` 로 바꾼다(`ConversationSessions.renew`). 화면은 첫 줄과 「요약 보기」 펼치기로 그린다
 4. 실패하면 아무것도 바꾸지 않고 옛 session 으로 turn 을 잇는다. 루트가 그대로라 다음 메시지가 다시 요약한다
 
@@ -143,7 +145,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 
 | 자리 | 무엇을 하나 |
 | --- | --- |
-| 연결을 마친 뒤 | 그 연결이 어느 에이전트에도 붙지 않았으면 같은 기본값으로 저절로 만들어 붙인다(`createIfUnbound`). 만들지 못했거나 전문 에이전트가 없는 준비된 연결에는 연결 화면이 「다시 만들기」 나 만들기 제안을 보인다([플러그인 연결](connector.md) 의 「연결 뒤 전문 에이전트에 붙이기」) |
+| 연결을 마친 뒤 | 그 연결이 어느 에이전트에도 붙지 않았으면 같은 기본값으로 저절로 만들어 붙인다(`createIfUnbound`). 만들지 못했거나 전문 에이전트가 없는 준비된 연결에는 연결 화면이 「다시 만들기」 나 만들기 제안을 보인다([플러그인 연결](../../connectors/connector/README.md) 의 「연결 뒤 전문 에이전트에 붙이기」) |
 | 에이전트 목록 | 「전문 에이전트 만들기」 가 준비된 내 연결을 고르게 하고 같은 만들기 화면을 연다. 만들면 그 에이전트 상세로 간다 |
 | 만들기 화면 | 이름 「{플러그인} 담당」, 소개 「{플러그인} 일을 맡아요」, 아이콘 🤖 를 미리 채운다. 그 연결이 붙은 다른 에이전트가 있으면 「「{이름}」에서는 떼고 맡기기만」 칸을 켜 둔다. 기본 비서는 이름이 「비서」 라 「「비서」에서는…」 으로 보인다. `single_binding` 플러그인은 칸을 켠 채 잠근다 |
 

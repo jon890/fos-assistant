@@ -6,9 +6,9 @@
 
 관리자가 서버 비밀값을 홈서버 파일을 고치지 않고 관리자 화면에서 넣고 바꾸며, 바꾼 값이 다시 배포하지 않아도 반영된다.
 
-지금 Control Plane 과 Hermes 의 비밀값은 홈서버 파일과 환경 변수에 있다([`code-architecture.md`](../../code-architecture.md) 의 「비밀값을 두는 곳」).
+지금 Control Plane 과 Hermes 의 비밀값은 홈서버 파일과 환경 변수에 있다([`code-architecture.md`](../../../code-architecture.md) 의 「비밀값을 두는 곳」).
 값을 넣거나 바꿀 때마다 홈서버에 들어가 파일을 만들고 컨테이너를 다시 띄워야 한다. 웹 푸시의 VAPID 비밀 키를 파일로 두려던 운영 변경은 머지 전에 홈서버 디렉터리부터 만들어야 했다.
-사용자 본문은 이미 KEK 로 감싼 데이터 key 로 암호화한다([ADR-20261008 / data-encryption](../../../backend/docs/adr/ADR-20261008-data-encryption.md)). 이 기능은 같은 KEK 로 서버 비밀값도 암호화해 데이터베이스에 둔다.
+사용자 본문은 이미 KEK 로 감싼 데이터 key 로 암호화한다([ADR-20261008 / data-encryption](../../../../backend/docs/adr/ADR-20261008-data-encryption.md)). 이 기능은 같은 KEK 로 서버 비밀값도 암호화해 데이터베이스에 둔다.
 
 ## 범위
 
@@ -29,7 +29,7 @@
 | 데이터베이스 비밀번호 | 데이터베이스를 열기 전에 필요하다 |
 | 웹과 Control Plane 이 나눠 가지는 HMAC 비밀값, 웹 로그인 비밀값 | 웹은 데이터베이스를 읽지 않고 이 값으로 Control Plane 을 부른다 |
 | Hermes 대시보드 토큰 | Control Plane 이 Hermes 로 값을 써 주는 통로 자체를 여는 값이다 |
-| 플러그인 보관 파일 key | Control Plane KEK 와 일부러 나눈 key 다([ADR-20261103 / connector-vault-key](../../../hermes/docs/adr/ADR-20261103-connector-vault-key.md)) |
+| 플러그인 보관 파일 key | Control Plane KEK 와 일부러 나눈 key 다([ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/ADR-20261103-connector-vault-key.md)) |
 | 금융 해시 key | 바꾸면 기존 해시가 모두 어긋나 바꿀 일이 없다 |
 | 구독 로그인(OAuth `auth.json`) | 사람이 브라우저로 로그인해 Hermes 가 만드는 파일이다 |
 
@@ -91,7 +91,7 @@ PR1 은 운영 코드 상한 때문에 #817 을 기다리는 선에서 PR1a 와 
 | DECISION7 | VAPID 키를 바꾸거나 지울 때 | 확인 창을 거친 뒤 모든 사용자의 등록 기기를 비운다 | 사용자 2026-11-20 | 키가 바뀌면 푸시 서비스가 403 을 답해 자동 정리가 기기를 지우지 않는다. 받는 줄 알았는데 안 오는 상태를 만들지 않는다 |
 | DECISION8 | 옛 값 옮기기 | 기동 때 데이터베이스에 없고 옛 설정에 있으면 한 번 가져온다. 옛 설정은 운영이 로그를 보고 지운다. provider key 는 화면에서 새로 넣는다. profile key 는 「N개(자동 관리)」 한 줄로만 보인다 | 사용자 2026-11-20 | provider key 의 원문은 Control Plane 이 Hermes 에서 읽을 길이 없다 |
 | DECISION9 | 바꾼 기록과 KEK | 마지막 변경만 줄에 두고 이름과 사람을 로그에 남긴다. 이력 테이블은 없다. KEK 교체는 기존 기동 작업이 `server_secret` 줄도 다시 감싼다. KEK 를 잃으면 다시 넣는다(VAPID 는 새로 만들고 기기 재등록, profile key 는 새로 만들어 Hermes 에 다시 씀, provider key 는 다시 넣기). KEK 가 없으면 저장을 거절한다 | 사용자 2026-11-20 | 관리자가 사실상 한 명이다. 원문 저장 금지를 지킨다 |
-| DECISION10 | provider key 를 Hermes 에 넘기는 방식 | Hermes 루트의 공급자별 credential 목록에 대시보드 plugin 으로 맞춰 넣는다. 넘어가기와 막힘 기억은 Hermes 가 한다. Hermes 가 그 목록을 `auth.json` 에 원문으로 저장해 Hermes 쪽에 원문 사본이 남는 것은 받아들인다(지금 `.env` 와 같은 수준) | 사용자 2026-11-20 | Hermes v0.23.2 `agent/credential_pool.py`, [`hermes-contract.md`](../../../hermes/docs/hermes-contract.md) 「한 provider 안에서 계정을 돌려 쓰는 것은 Hermes 가 한다」. core 는 고치지 않는다(ADR-001) |
+| DECISION10 | provider key 를 Hermes 에 넘기는 방식 | Hermes 루트의 공급자별 credential 목록에 대시보드 plugin 으로 맞춰 넣는다. 넘어가기와 막힘 기억은 Hermes 가 한다. Hermes 가 그 목록을 `auth.json` 에 원문으로 저장해 Hermes 쪽에 원문 사본이 남는 것은 받아들인다(지금 `.env` 와 같은 수준) | 사용자 2026-11-20 | Hermes v0.23.2 `agent/credential_pool.py`, [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 「한 provider 안에서 계정을 돌려 쓰는 것은 Hermes 가 한다」. core 는 고치지 않는다(ADR-001) |
 | DECISION11 | 넘어가는 때와 순서 | 구독 로그인 먼저, API key 는 화면 순서대로 뒤. 기본은 막힐 때까지 앞 key(Hermes `fill_first`), 화면에서 「차례로 나눠 쓰기」(`round_robin`)로 바꾼다. 무작위와 가장 덜 쓴 것은 보이지 않는다. 쉬는 시간은 Hermes 값(한도 초과 1시간, 인증 실패 5분)을 그대로 쓴다 | 사용자 2026-11-20 | 구독은 이미 낸 돈이라 먼저 쓰고 넘칠 때만 API key 비용이 든다 |
 | DECISION12 | key 별 상태 | 상태, 사용 횟수(대략), 마지막으로 막히거나 풀린 시각을 화면을 열 때 Hermes 에서 읽는다. 못 읽으면 그 칸만 「상태를 읽지 못했어요」. 막힌 key 에 「다시 쓰기」. 마지막 사용 시각은 Hermes 에 없어 보이지 않는다 | 사용자 2026-11-20(설계 뒤 고침) | 여러 key 를 넣는 까닭이 막힘 대비다. Hermes credential 줄에는 `request_count` 와 `last_status_at` 만 있다 |
 | DECISION14 | 두 관리자가 같은 값을 함께 바꿀 때 | 나중 저장이 이긴다. 줄의 마지막 변경 칸이 그 사람을 보인다 | 작성자 | 관리자가 사실상 한 명이고 값 하나가 한 줄이다 |
@@ -99,7 +99,7 @@ PR1 은 운영 코드 상한 때문에 #817 을 기다리는 선에서 PR1a 와 
 | DECISION16 | 옛 설정을 가져오는 횟수 | 값마다 한 번만 가져온다. 가져온 뒤 관리자가 화면에서 지운 값은 옛 설정이 남아 있어도 다시 가져오지 않는다 | 작성자 | 화면에서 지운 값이 재기동 때 되살아나면 「데이터베이스만 읽는다」 는 DECISION8 과 어긋난다 |
 | DECISION17 | VAPID 연락처(`subject`) | 비밀이 아니지만 키와 함께 둔다. 「새로 만들기」 때 연락처를 함께 받고 기본값은 만드는 관리자의 로그인 이메일(`mailto:`)이다. 연락처 환경 변수는 없앤다 | 작성자 | 웹 푸시는 키와 연락처가 모두 있어야 켜진다. 환경 변수로 남기면 홈서버 설정 없이 켜지지 않는다 |
 | DECISION18 | 「Hermes 에 반영되지 않았어요」 표시가 남는 때 | 실패를 저장해 두고, 「다시 시도」 나 기동 때 맞추기가 성공할 때까지 화면을 다시 열어도 그 공급자 줄에 보인다 | 작성자 | 응답에만 보이면 Hermes 가 옛 목록을 쓰는 것을 관리자가 모른다 |
-| DECISION20 | 중계 서명 비밀을 바꾸거나 지울 때 | 「새로 만들기」 로 서버가 만든다. 옛 비밀은 바로 무효다. 확인 창으로 재시작 전까지 끊긴다고 알린 뒤 붙은 바인딩을 모두 다시 설치하고 재시작 대기로 둔다. 연결 반영 자동화가 들어오면 그 대기는 자동으로 풀린다. 지우기는 중계를 끈다 | 사용자 2026-11-20(설계 뒤 고침) | 비밀을 바꾸면 표식이 모두 무효가 된다([ADR-20261008 / browser-gateway-token](../../../backend/docs/adr/ADR-20261008-browser-gateway-token.md)). 다시 설치한 바인딩은 plugin 이 재시작 필요를 답한다. 바꾸는 일은 주로 유출 대응이라 옛 비밀을 함께 받지 않는다 |
+| DECISION20 | 중계 서명 비밀을 바꾸거나 지울 때 | 「새로 만들기」 로 서버가 만든다. 옛 비밀은 바로 무효다. 확인 창으로 재시작 전까지 끊긴다고 알린 뒤 붙은 바인딩을 모두 다시 설치하고 재시작 대기로 둔다. 연결 반영 자동화가 들어오면 그 대기는 자동으로 풀린다. 지우기는 중계를 끈다 | 사용자 2026-11-20(설계 뒤 고침) | 비밀을 바꾸면 표식이 모두 무효가 된다([ADR-20261008 / browser-gateway-token](../../../../backend/docs/adr/ADR-20261008-browser-gateway-token.md)). 다시 설치한 바인딩은 plugin 이 재시작 필요를 답한다. 바꾸는 일은 주로 유출 대응이라 옛 비밀을 함께 받지 않는다 |
 | DECISION21 | 「차례로 나눠 쓰기」 와 구독 로그인 | 경고를 보이고 구독 로그인도 함께 돌린다. 기본 방식에서는 구독이 먼저다 | 사용자 2026-11-20 | Hermes 의 `round_robin` 은 목록 전체를 돌리고 구독만 빼는 방식이 없다(`agent/credential_pool_selection.py`). core 는 고치지 않는다 |
 | DECISION22 | profile `.env` 의 옛 provider key 줄 | PR3 이 처음 기동할 때 함께 쓰는 profile 에서 자동으로 지운다. 화면에 key 를 넣기 전 AI 호출이 막힐 수 있음을 사용자가 알고 골랐다 | 사용자 2026-11-20 | Hermes 가 `.env` key 를 목록에 자동으로 넣어 남기면 화면과 실제가 달라진다(`agent/credential_pool.py` 의 `_seed_from_env`) |
 | DECISION23 | VAPID 재생성으로 기기가 해제된 사용자에게 알리기 | 웹 안 알림 하나를 남긴다 | 사용자 2026-11-20 | 받는 줄 알았는데 안 오는 상태를 사용자도 알게 한다 |
@@ -115,8 +115,8 @@ PR1 은 운영 코드 상한 때문에 #817 을 기다리는 선에서 PR1a 와 
 | 규칙 | 바꿀 내용 | 결정 상태 | 제안자 | 확정 근거 | 외부 검토 |
 | --- | --- | --- | --- | --- | --- |
 | `AGENTS.md` 「지켜야 할 것」 의 비밀값 줄 | 「비밀값을 데이터베이스에 넣지 않는다. profile key 는 홈서버 파일에 둔다」 를 「비밀값을 데이터베이스에 원문으로 넣지 않는다. KEK 로 암호화해 둔다. KEK 는 홈서버 파일에 둔다」 로 바꾼다 | 확정 | 사용자 | 사용자 2026-11-20(DECISION1) | 해당 없음 |
-| [`code-architecture.md`](../../code-architecture.md) 「비밀값을 두는 곳」 | 표를 「범위」 의 두 표에 맞춘다. profile key 와 AI credential 을 「계속 홈서버 파일에 둔다」 는 문장을 PR2, PR3 이 들어올 때 고친다 | 확정 | 사용자 | 사용자 2026-11-20(DECISION2) | 해당 없음 |
-| [ADR-20261008 / data-encryption](../../../backend/docs/adr/ADR-20261008-data-encryption.md) 의 KEK 교체 | 기동 때 다시 감싸는 대상에 `server_secret` 줄을 더한다 | 확정 | 사용자 | 사용자 2026-11-20(DECISION9) | 해당 없음 |
+| [`code-architecture.md`](../../../code-architecture.md) 「비밀값을 두는 곳」 | 표를 「범위」 의 두 표에 맞춘다. profile key 와 AI credential 을 「계속 홈서버 파일에 둔다」 는 문장을 PR2, PR3 이 들어올 때 고친다 | 확정 | 사용자 | 사용자 2026-11-20(DECISION2) | 해당 없음 |
+| [ADR-20261008 / data-encryption](../../../../backend/docs/adr/ADR-20261008-data-encryption.md) 의 KEK 교체 | 기동 때 다시 감싸는 대상에 `server_secret` 줄을 더한다 | 확정 | 사용자 | 사용자 2026-11-20(DECISION9) | 해당 없음 |
 
 ## 결정 기록 연결
 

@@ -37,8 +37,8 @@
 | `backend` 의 `chat.artifact` | 받는 형식과 크기 검사, 암호화해 보관 행으로 넣기, 제목과 설명, 답에 묶기, 메시지 응답 |
 | `web` | 답 아래의 파일 줄, 보관함 목록의 제목 |
 
-**바이트는 Control Plane 이 읽는다.** 에이전트의 작업 폴더는 Hermes 프로세스가 아니라 사용자별 Docker 실행 공간 안에 있고([ADR-086](../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)), Control Plane 은 그 루트를 이미 읽기 전용으로 붙여 「실행 공간」 화면에 쓴다([ADR-20261009 / workspace-explorer](../../adr/ADR-20261009-workspace-explorer.md)).
-그래서 모델이 본문을 인자로 옮기지 않고, Hermes 플러그인도 고치지 않는다. 근거와 기각한 대안은 [ADR-20261119 / file-space-put](../../adr/ADR-20261119-file-space-put.md) 이 갖는다.
+**바이트는 Control Plane 이 읽는다.** 에이전트의 작업 폴더는 Hermes 프로세스가 아니라 사용자별 Docker 실행 공간 안에 있고([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)), Control Plane 은 그 루트를 이미 읽기 전용으로 붙여 「실행 공간」 화면에 쓴다([ADR-20261009 / workspace-explorer](../../../adr/ADR-20261009-workspace-explorer.md)).
+그래서 모델이 본문을 인자로 옮기지 않고, Hermes 플러그인도 고치지 않는다. 근거와 기각한 대안은 [ADR-20261119 / file-space-put](../../../adr/ADR-20261119-file-space-put.md) 이 갖는다.
 
 **의존 방향.** 최상위 패키지의 층 순서에서 `workspace` 는 `mcp` 위에 있다(`TopLevelPackageOrder`). `mcp` 는 `workspace` 를 부르지 못하므로 `mcp.application.port.SandboxFiles` 포트를 두고 `workspace` 가 구현한다. `mcp` 가 이미 쓰는 포트 방식과 같다.
 
@@ -95,7 +95,7 @@
 
 ### 데이터
 
-`chat_artifact` 에 칸 넷을 더한다. 새 표는 만들지 않는다. 칸의 정의는 마이그레이션과 [`data-schema.md`](../../../backend/docs/data-schema.md) 의 `chat_artifact` 절이 갖는다.
+`chat_artifact` 에 칸 넷을 더한다. 새 표는 만들지 않는다. 칸의 정의는 마이그레이션과 [`data-schema.md`](../../../../backend/docs/data-schema.md) 의 `chat_artifact` 절이 갖는다.
 
 | 칸 | 뜻 |
 | --- | --- |
@@ -190,7 +190,7 @@ REQ9~REQ18 을 설계한다. 저장 구조는 바꾸지 않는다. 마이그레�
 | `/files?path=…`, `/files?file=…` | 옛 「실행 공간」 주소다. 서버가 같은 인자로 `/files/workspace` 로 넘긴다 |
 | `/files/workspace` | 「에이전트 작업 폴더」. 머리에 「내 파일」 로 돌아가는 링크가 있다. 연 폴더와 미리 보는 파일은 지금처럼 `path`, `file` 인자다 |
 
-화면의 자리와 화면 머리의 틀은 [`app-shell` 스펙](../app-shell/spec.md)이 정한다. 파일 공간은 「설정」 의 「내 데이터」 묶음에 있고(그 스펙 DECISION9), `/files/workspace` 도 `/files` 아래라 설정 틀 안에서 「파일 공간」 이 골라진 채 보인다. 이 PR 은 화면 안쪽만 바꾼다.
+화면의 자리와 화면 머리의 틀은 [`app-shell` 스펙](../../chat/app-shell/spec.md)이 정한다. 파일 공간은 「설정」 의 「내 데이터」 묶음에 있고(그 스펙 DECISION9), `/files/workspace` 도 `/files` 아래라 설정 틀 안에서 「파일 공간」 이 골라진 채 보인다. 이 PR 은 화면 안쪽만 바꾼다.
 
 ### 목록 API
 
@@ -280,8 +280,8 @@ REQ9~REQ18 을 설계한다. 저장 구조는 바꾸지 않는다. 마이그레�
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
-| DECISION1 | 바이트를 옮기는 주체 | Control Plane 이 읽기 전용으로 붙인 실행 공간과 대화 폴더에서 읽는다 | 작성자 | 작업 폴더는 Docker 실행 공간 안이라 Hermes 플러그인이 닿지 않고, Control Plane 은 이미 그 루트를 붙여 쓴다. [ADR-20261119 / file-space-put](../../adr/ADR-20261119-file-space-put.md) |
-| DECISION2 | 도구의 자리 | Control Plane MCP 서버의 도구 하나 | 작성자 | Control Plane 이 여는 도구는 모두 그 서버에 둔다([`mcp.md`](../mcp.md)). profile 설정을 바꾸지 않고 MCP 가 붙은 에이전트가 모두 받는다(스펙 DECISION26) |
+| DECISION1 | 바이트를 옮기는 주체 | Control Plane 이 읽기 전용으로 붙인 실행 공간과 대화 폴더에서 읽는다 | 작성자 | 작업 폴더는 Docker 실행 공간 안이라 Hermes 플러그인이 닿지 않고, Control Plane 은 이미 그 루트를 붙여 쓴다. [ADR-20261119 / file-space-put](../../../adr/ADR-20261119-file-space-put.md) |
+| DECISION2 | 도구의 자리 | Control Plane MCP 서버의 도구 하나 | 작성자 | Control Plane 이 여는 도구는 모두 그 서버에 둔다([`mcp.md`](../../platform/mcp/README.md)). profile 설정을 바꾸지 않고 MCP 가 붙은 에이전트가 모두 받는다(스펙 DECISION26) |
 | DECISION3 | 대화 쪽 사본 | 두지 않는다. 답 아래 줄은 보관 행을 가리킨다 | 작성자 | 스펙 DECISION19 |
 | DECISION4 | 제목과 설명을 두는 곳 | `chat_artifact` 의 암호화한 JSON 칸 하나 | 작성자 | 새 표를 만들지 않는다(2026-11-01 사용자 결정). 제목은 대화 내용을 드러낼 수 있어 본문과 같은 key 로 암호화한다 |
 | DECISION5 | `artifact_write` 의 제목을 두는 곳 | 답에 묶이지 않은 결과물 행 | 작성자 | 이미지 기능이 그림 행을 올릴 때 만들고 turn 끝에 묶는 것과 같은 모양이다. 메모리에만 두면 재시작에 사라진다 |

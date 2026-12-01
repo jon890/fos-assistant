@@ -117,7 +117,7 @@ test("예외 목록의 파일이 있다", () => {
 });
 
 test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파일은 실패한다", () => {
-  for (const file of ["docs/prd.md", "docs/code-architecture.md", "backend/docs/data-schema.md", "web/docs/code-architecture.md", "docs/privacy.md", "docs/adr/INDEX.md", "backend/docs/adr/archive/ADR-006-x.md", "docs/features/agent-skill.md", "docs/features/chat.md", "docs/features/gmail-connector.md", "docs/features/tossinvest-connector.md"]) {
+  for (const file of ["docs/prd.md", "docs/code-architecture.md", "backend/docs/data-schema.md", "web/docs/code-architecture.md", "docs/privacy.md", "docs/adr/INDEX.md", "backend/docs/adr/archive/ADR-006-x.md", "docs/features/agent/agent-skill/README.md", "docs/features/chat/chat/README.md", "docs/features/connectors/gmail-connector/README.md", "docs/features/connectors/tossinvest-connector/README.md"]) {
     assert.equal(problemOf(file), undefined, file);
   }
   for (const file of ["backend/docs/flow.md", "web/docs/flow.md", "web/docs/prd.md", "docs/flow.md", "docs/data-schema.md", "docs/connectors.md", "backend/docs/memory.md", "web/docs/frontend/chat.md", "docs/features/x/y.md", "backend/docs/features/x.md", "docs/features/Chat.md", "docs/features/no-such-service-connector.md", "notes.md", ".claude/notes.md", "hermes/plugins/x/NOTES.md"]) {
@@ -127,15 +127,15 @@ test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파�
 
 test("기능 폴더는 같은 이름의 기능 파일이 있는 <id>/ 의 스펙, 설계, 계획 파일만 허용한다", () => {
   for (const file of [
-    "docs/features/chat/spec.md",
-    "docs/features/gmail-connector/spec.md",
-    "docs/features/agent-skill/spec.md",
-    "docs/features/chat/design.md",
-    "docs/features/chat/tasks/cancel-api/index.json",
-    "docs/features/chat/tasks/cancel-api/phase-01.md",
-    "docs/features/chat/tasks/cancel-api/verification-plan.md",
-    "docs/features/chat/tasks/cancel-api/remote-verification.md",
-    "docs/features/chat/tasks/plan313-test-slimming/phase-12.md",
+    "docs/features/chat/chat/spec.md",
+    "docs/features/connectors/gmail-connector/spec.md",
+    "docs/features/agent/agent-skill/spec.md",
+    "docs/features/chat/chat/design.md",
+    "docs/features/chat/chat/tasks/cancel-api/index.json",
+    "docs/features/chat/chat/tasks/cancel-api/phase-01.md",
+    "docs/features/chat/chat/tasks/cancel-api/verification-plan.md",
+    "docs/features/chat/chat/tasks/cancel-api/remote-verification.md",
+    "docs/features/chat/chat/tasks/plan313-test-slimming/phase-12.md",
   ]) {
     assert.equal(problemOf(file), undefined, file);
   }
@@ -150,20 +150,20 @@ test("기능 폴더는 같은 이름의 기능 파일이 있는 <id>/ 의 스펙
     "docs/features/chat/sub/design.md",
     "docs/features/Chat/spec.md",
     "docs/features/x/y.md",
-    "docs/features/chat/tasks/phase-01.md",
-    "docs/features/chat/tasks/index.json",
-    "docs/features/chat/tasks/cancel-api/notes.md",
-    "docs/features/chat/tasks/verification-plan.md",
+    "docs/features/chat/chat/tasks/phase-01.md",
+    "docs/features/chat/chat/tasks/index.json",
+    "docs/features/chat/chat/tasks/cancel-api/notes.md",
+    "docs/features/chat/chat/tasks/verification-plan.md",
     "docs/features/chat/remote-verification.md",
-    "docs/features/chat/tasks/remote-verification.md",
-    "docs/features/chat/tasks/cancel-api/Remote-Verification.md",
-    "docs/features/chat/tasks/cancel-api/sub/remote-verification.md",
+    "docs/features/chat/chat/tasks/remote-verification.md",
+    "docs/features/chat/chat/tasks/cancel-api/Remote-Verification.md",
+    "docs/features/chat/chat/tasks/cancel-api/sub/remote-verification.md",
     "docs/features/no-such-feature/tasks/cancel-api/remote-verification.md",
-    "docs/features/chat/tasks/cancel-api/Verification-Plan.md",
-    "docs/features/chat/tasks/cancel-api/phase-1.md",
-    "docs/features/chat/tasks/cancel-api/Phase-01.md",
-    "docs/features/chat/tasks/cancel-api/sub/phase-01.md",
-    "docs/features/chat/tasks/Cancel_Api/phase-01.md",
+    "docs/features/chat/chat/tasks/cancel-api/Verification-Plan.md",
+    "docs/features/chat/chat/tasks/cancel-api/phase-1.md",
+    "docs/features/chat/chat/tasks/cancel-api/Phase-01.md",
+    "docs/features/chat/chat/tasks/cancel-api/sub/phase-01.md",
+    "docs/features/chat/chat/tasks/Cancel_Api/phase-01.md",
     "docs/contracts/run.md",
     "backend/docs/features/chat/spec.md",
     "backend/docs/features/chat/design.md",

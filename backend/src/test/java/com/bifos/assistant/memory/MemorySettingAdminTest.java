@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 관리자가 그룹의 기억 요약 구역 예산과 기억 전체 상한을 읽고 바꾸는 API 를 확인한다(docs/features/memory/spec.md 의 REQ4). */
+/** 관리자가 그룹의 기억 요약 구역 예산과 기억 전체 상한을 읽고 바꾸는 API 를 확인한다(docs/features/memory/memory/spec.md 의 REQ4). */
 @BackendIntegrationTest
 class MemorySettingAdminTest {
 

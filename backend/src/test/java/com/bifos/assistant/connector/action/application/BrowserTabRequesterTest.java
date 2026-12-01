@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 닫기 카드의 한 줄이 페이지 제목으로 위조되지 않는지 본다(docs/features/agent-browser/design.md 의 「PR1 도구」). */
+/** 닫기 카드의 한 줄이 페이지 제목으로 위조되지 않는지 본다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」). */
 class BrowserTabRequesterTest {
 
     @Test

@@ -50,9 +50,9 @@ public enum ErrorCode {
     AGENT_DISABLED(HttpStatus.CONFLICT),
     /** 다른 요청이 같은 에이전트 설정을 바꾸고 있어 잠금 대기 시간이 지났다. */
     AGENT_BUSY(HttpStatus.CONFLICT),
-    /** 기본 비서는 지울 수 없다(docs/features/agent-team/spec.md 의 DECISION24). */
+    /** 기본 비서는 지울 수 없다(docs/features/agent/agent-team/spec.md 의 DECISION24). */
     PRIMARY_AGENT_PROTECTED(HttpStatus.CONFLICT),
-    /** 기본 비서에는 연결을 붙이지 않는다. 연결은 전문 에이전트가 맡는다(docs/features/assistant-hub/spec.md 의 REQ9). */
+    /** 기본 비서에는 연결을 붙이지 않는다. 연결은 전문 에이전트가 맡는다(docs/features/chat/assistant-hub/spec.md 의 REQ9). */
     PRIMARY_AGENT_NO_CONNECTIONS(HttpStatus.CONFLICT),
     /** 셸이나 파일, 다른 사람의 대화에 닿는 toolset은 그룹 에이전트에 둘 수 없다. */
     AGENT_TOOLS_REQUIRE_PRIVATE(HttpStatus.CONFLICT),
@@ -78,7 +78,7 @@ public enum ErrorCode {
     AGENT_SKILL_REQUESTS_SECRETS(HttpStatus.CONFLICT),
     /**
      * 에이전트의 런타임을 Hermes 가 아닌 것으로 두지 못한다. 관리자 자신이나 평가 전용 사용자가 주인인 비공개 에이전트가 아니거나, 그
-     * 런타임이 서버 설정에서 꺼져 있다(docs/features/runtime-abstraction/spec.md DECISION14, DECISION18). 값은 바뀌지 않았다.
+     * 런타임이 서버 설정에서 꺼져 있다(docs/features/platform/runtime-abstraction/spec.md DECISION14, DECISION18). 값은 바뀌지 않았다.
      */
     AGENT_RUNTIME_NOT_ALLOWED(HttpStatus.CONFLICT),
     /** 요청자가 만들 수 있는 에이전트 수를 이미 채웠다. 지운 에이전트는 세지 않는다. */
@@ -360,7 +360,7 @@ public enum ErrorCode {
     BROWSER_HUMAN_HELD(HttpStatus.LOCKED),
     /** 브라우저를 쓰는 승인한 실행이 도는 중이라 사람이 넘겨받지 못한다. 실행이 끝나면 다시 할 수 있다. */
     BROWSER_APPROVAL_RUNNING(HttpStatus.CONFLICT),
-    /** 관리자가 그룹 전체의 에이전트 브라우저 조작을 꺼 두어 사용자가 켜지 못한다(docs/features/agent-browser/design.md). */
+    /** 관리자가 그룹 전체의 에이전트 브라우저 조작을 꺼 두어 사용자가 켜지 못한다(docs/features/browser/agent-browser/design.md). */
     BROWSER_AGENT_CONTROL_OFF(HttpStatus.CONFLICT),
     /** 관리자가 더하려는 막는 사이트가 호스트 이름이 아니거나 상한을 넘는다. 아무것도 바꾸지 않았다. */
     BROWSER_BLOCKED_SITE_INVALID(HttpStatus.BAD_REQUEST),

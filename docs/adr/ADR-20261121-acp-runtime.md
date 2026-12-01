@@ -4,7 +4,7 @@
 - Date: 2026-11-21
 - **decision-type**: `architecture`
 - **areas**: `security, operations`
-- **현재 규칙의 원본**: 스펙 [`runtime-abstraction/spec.md`](../features/runtime-abstraction/spec.md), 설계 [`runtime-abstraction/design.md`](../features/runtime-abstraction/design.md), 조사 [`runtime-abstraction.md`](../features/runtime-abstraction.md)
+- **현재 규칙의 원본**: 스펙 [`runtime-abstraction/spec.md`](../features/platform/runtime-abstraction/spec.md), 설계 [`runtime-abstraction/design.md`](../features/platform/runtime-abstraction/design.md), 조사 [`runtime-abstraction.md`](../features/platform/runtime-abstraction/README.md)
 - [ADR-001](ADR-001-hermes를-런타임으로-두고-core를-고치지-않는다.md) 은 그대로다. Hermes 가 기본 런타임이고 core 를 고치지 않는다. 이 ADR 은 그 옆에 다른 런타임을 붙이는 경계를 정한다.
 - [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 과 [ADR-20261120 / no-local-shell](ADR-20261120-no-local-shell.md) 은 Hermes profile 에 그대로 적용한다. Hermes 가 아닌 런타임의 명령 실행은 이 ADR 의 「명령 실행」 행을 따른다.
 

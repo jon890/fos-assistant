@@ -1,4 +1,4 @@
-"""`assistant.json` 의 `oauth` 선언을 카탈로그에 내는 규칙을 검사한다(docs/features/connector-oauth/spec.md REQ1)."""
+"""`assistant.json` 의 `oauth` 선언을 카탈로그에 내는 규칙을 검사한다(docs/features/connectors/connector-oauth/spec.md REQ1)."""
 
 import json
 import logging

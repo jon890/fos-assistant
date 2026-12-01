@@ -40,7 +40,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * {@code @} 맡기기를 없앤 뒤의 동작을 본다(docs/features/assistant-hub/spec.md 의 REQ6).
+ * {@code @} 맡기기를 없앤 뒤의 동작을 본다(docs/features/chat/assistant-hub/spec.md 의 REQ6).
  *
  * <p>보내기의 {@code delegateTo} 는 거절하고, 그 전에 남은 맡김은 지금처럼 대화에 보이고 대화 에이전트의 다음 turn 에 한 번 들어간다.
  * 지난 맡김은 이제 API 로 만들 수 없어 대화의 실행 줄 하나를 다른 에이전트의 것으로 바꿔 흉내 낸다. 대화의 에이전트가 아닌 루트

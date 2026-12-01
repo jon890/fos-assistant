@@ -17,5 +17,5 @@ profile, 플러그인, 스킬, toolset, 모델 목록처럼 Hermes 에만 있는
 
 ## 이 저장소의 사례
 
-[runtime-abstraction.md](../features/runtime-abstraction.md)에서 확인한다.
+[runtime-abstraction.md](../features/platform/runtime-abstraction/README.md)에서 확인한다.
 대화 turn, 위임, 재기동 복구는 `AgentRuntimes` 로 고른 구현을 부른다.

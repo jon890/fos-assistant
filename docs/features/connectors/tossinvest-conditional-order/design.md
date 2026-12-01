@@ -52,7 +52,7 @@
 | `web/` | 서비스를 모르는 표시 블록 카드, 상한 표시와 상한 절 삭제 | PR2, PR3a, PR3b, PR4 |
 | fos-ctx plugin | 서명 도구 목록에서 상한 도구 두 개를 뺀다 | PR3a |
 
-판정의 원본은 그대로다. 어느 summary 검증을 쓸지는 manifest `execution_guard.kinds` 가 정하고, prepare 가 낸 summary 가 정하지 못한다([토스증권 플러그인](../tossinvest-connector.md) 의 「조건주문 snapshot 소비 계약」).
+판정의 원본은 그대로다. 어느 summary 검증을 쓸지는 manifest `execution_guard.kinds` 가 정하고, prepare 가 낸 summary 가 정하지 못한다([토스증권 플러그인](../tossinvest-connector/README.md) 의 「조건주문 snapshot 소비 계약」).
 
 ## 인터페이스와 데이터
 
@@ -125,7 +125,7 @@ claim 의 `expectedTotalKrw` 조건 안에 있는 `requireScope` 는 남긴다. 
 | 웹 | `limit-change-summary.tsx`, `connector/financial-limits.tsx`, `connector/connector-limit-sections.tsx`, `app/api/financial-limits/` 두 route, `lib/financial-limits.ts`, `lib/financial-limits-route.ts`, `lib/decimal.ts`(상한 계산만 썼다) | `financial-summary.tsx` 의 `LimitStatusView`, `orderValue`, `exceededLimit`, 상한 변경 갈래, `connector-connection-panel.tsx`, `connector-action.ts`, `connector-action-route.ts`, `connector-action-error.ts`, `approval-grouping.ts`, `tool-kind.ts`, `tool-label.ts`, `activity-icon.tsx` |
 | Hermes | | fos-ctx `hooks.py` 와 `__init__.py` 의 서명 도구 목록, 토스 스킬의 「주문 상한」 절과 상한 문장 |
 
-ArchUnit 기준 파일에서 지운 클래스의 줄도 지운다. 기준 갱신은 [rule-45](../../code-rules/rule-45.md) 를 따른다.
+ArchUnit 기준 파일에서 지운 클래스의 줄도 지운다. 기준 갱신은 [rule-45](../../../code-rules/rule-45.md) 를 따른다.
 
 **설정.** 운영 최대치 다섯 키를 설정 record 와 `application.yml` 에서 지운다. 운영 환경에 그 환경 변수가 남아도 읽는 곳이 없어 동작에 영향이 없다. 운영 값의 정리는 `fos-home-infra` 가 한다.
 관리자 화면에는 상한 칸이 없다(확인). 관리자 쪽으로 지울 것은 없다.
@@ -145,7 +145,7 @@ ArchUnit 기준 파일에서 지운 클래스의 줄도 지운다. 기준 갱신
 ### 토스 거절 이유 전달
 
 지금은 송신 뒤 공식 거절을 모두 `TOSSINVEST_INVALID_INPUT` 하나로 돌려준다. 모델 입력 오류와 토스의 거절이 같은 코드라 에이전트가 이유를 알 수 없다.
-[ADR-092](../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md) 는 실패 줄에 외부 글을 넣지 않기로 했다. spec DECISION28 은 토스의 설명을 외부 글로 감싸 넣기로 했으므로 이 경로를 넓힌다.
+[ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md) 는 실패 줄에 외부 글을 넣지 않기로 했다. spec DECISION28 은 토스의 설명을 외부 글로 감싸 넣기로 했으므로 이 경로를 넓힌다.
 
 | 자리 | 바뀌는 것 |
 | --- | --- |
@@ -154,7 +154,7 @@ ArchUnit 기준 파일에서 지운 클래스의 줄도 지운다. 기준 갱신
 | 대시보드 plugin | `connector_policy.py` 의 `errors` 검증이 실패 객체와 결과 모름 객체의 `upstream` 을 받는다. 카탈로그 투영(`connector_manifest.py`)이 `upstream` 을 선언한 코드 목록을 Control Plane 에 넘긴다. 실행 경로는 선언한 코드의 실패 답과 504 답에만 `upstream` 을 옮긴다 |
 | Control Plane | `ConnectorErrorDetail` 과 `ConnectorUnknownDetail` 이 `upstream` 을 다시 검증하고, 카탈로그에 `upstream` 을 선언하지 않은 코드면 버린다(Python 하나에만 기대지 않는다). 금융 실행은 일반 승인과 길이 달라 따로 고친다. 지금 `ConnectorFinancialApproval.run` 은 결과 모름 예외를 받으면 결과를 null 로 두고 `ConnectorFinancialOutcome.settle` 은 `result_text` 없이 `UNKNOWN` 만 적는다. 결과 모름의 상세를 받아 선언(`ConnectorUnknownErrors`)과 대조해 그 줄에 저장하게 바꾼다. `ConnectorActionResultSource` 가 오류 코드 줄 뒤에 그 값을 `ExternalData.wrap` 으로 감싸 넣는다 |
 
-`result_text` 는 지금처럼 승인 줄 API 응답에도 나간다([ADR-092](../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md) 가 받아들인 것). 그 사용자 자신의 주문에 토스가 준 글이라 빼지 않는다. 화면은 이 칸을 그리지 않는다.
+`result_text` 는 지금처럼 승인 줄 API 응답에도 나간다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md) 가 받아들인 것). 그 사용자 자신의 주문에 토스가 준 글이라 빼지 않는다. 화면은 이 칸을 그리지 않는다.
 
 `upstream` 의 형식은 양쪽이 같은 규칙으로 본다. 넘으면 그 칸만 버리고 오류 코드는 남긴다.
 
@@ -215,7 +215,7 @@ Control Plane 에는 이미 토스 주문의 모양을 아는 코드가 있다. 
 - Java 쪽 토스 전용 코드만 650줄쯤이다. 옮기면 플러그인 쪽 계약, Python 검증기, 저장 검증 테스트를 함께 바꿔야 해서, 이 기능의 PR 에 넣으면 운영 코드 줄 상한에 닿거나 넘는다
 
 그래서 이번 기능은 이 코드에 꼭 필요한 것만 더한다. `display` 키 하나, 실행 원문의 동의 참, 만료일 기본값의 정규화 기록이다.
-나중에 따로 정리한다. 플러그인이 의도 키의 재료와 검증을 내고 Control Plane 은 공통 모양과 서명만 보는 계약으로 바꾸는 리팩터링이다. 그때 [ADR-20261010 / financial-execution-guard](../../adr/ADR-20261010-financial-execution-guard.md) 의 두 번 검증을 다시 정하는 ADR 을 함께 쓴다. 표시 블록이 없는 옛 일반 주문 줄이 끝나면(승인 기한 24시간) `FinancialActionSummary` 와 `FinancialSummaryView` 는 그 정리 전에 먼저 지울 수 있다.
+나중에 따로 정리한다. 플러그인이 의도 키의 재료와 검증을 내고 Control Plane 은 공통 모양과 서명만 보는 계약으로 바꾸는 리팩터링이다. 그때 [ADR-20261010 / financial-execution-guard](../../../adr/ADR-20261010-financial-execution-guard.md) 의 두 번 검증을 다시 정하는 ADR 을 함께 쓴다. 표시 블록이 없는 옛 일반 주문 줄이 끝나면(승인 기한 24시간) `FinancialActionSummary` 와 `FinancialSummaryView` 는 그 정리 전에 먼저 지울 수 있다.
 
 ## 실패와 일관성
 
@@ -223,12 +223,12 @@ Control Plane 에는 이미 토스 주문의 모양을 아는 코드가 있다. 
 | --- | --- |
 | PR3a, PR3b 배포 중 대기 중인 일반 주문 카드 | 상한 판정만 사라진다. 승인과 claim 은 그대로 key 파일과 계좌를 본다. 표시 블록이 없는 옛 줄은 지금 카드로 그린다 |
 | PR3a 배포 때 남은 상한 변경 카드 | 마이그레이션 1번이 기한을 당겨 승인도 만료로 끝난다. 알림은 만료 작업이 닫는다 |
-| PR3a 를 되돌릴 때 | 컬럼을 지웠으므로 옛 서버로 되돌리려면 옛 스키마도 되돌려야 한다. 구매 상한 제거([ADR-20261121 / purchase-approval](../../adr/ADR-20261121-purchase-approval.md))와 같은 비용이다 |
+| PR3a 를 되돌릴 때 | 컬럼을 지웠으므로 옛 서버로 되돌리려면 옛 스키마도 되돌려야 한다. 구매 상한 제거([ADR-20261121 / purchase-approval](../../../adr/ADR-20261121-purchase-approval.md))와 같은 비용이다 |
 | 표시 블록과 동의 선언의 배포 순서 | 플러그인이 `display` 나 `consent_args` 를 내기 전에 Control Plane 과 대시보드 plugin 이 그 칸을 받아야 한다. 받기 전에 내면 토스 준비가 모두 거절되어 주문이 닫힌다. PR2 는 운영에 조건주문 준비가 없어 안전하다. PR3b 는 Control Plane 을 먼저 배포하고 플러그인을 올린다. 배포 전에 저장된 일반 주문 줄을 여는 테스트를 둔다 |
-| 오류 선언의 새 칸 `upstream` | 옛 대시보드 plugin 은 모르는 칸이 있는 `errors` 항목을 거절해 토스 플러그인을 카탈로그에서 뺀다. 대시보드 plugin 과 플러그인은 지금처럼 한 배포로 올린다([ADR-092](../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md) 의 같은 제약). 옛 Control Plane 은 `upstream` 을 읽지 않고 코드만 전한다 |
+| 오류 선언의 새 칸 `upstream` | 옛 대시보드 plugin 은 모르는 칸이 있는 `errors` 항목을 거절해 토스 플러그인을 카탈로그에서 뺀다. 대시보드 plugin 과 플러그인은 지금처럼 한 배포로 올린다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md) 의 같은 제약). 옛 Control Plane 은 `upstream` 을 읽지 않고 코드만 전한다 |
 | 외부 글이 지시로 읽힘 | 토스의 설명은 결과 turn 입력에서 `<external-data>` 안에만 둔다. 길이와 칸 수를 묶는다. 카드와 알림에는 그리지 않는다 |
 | 기본 만료일과 같은 의도 | 기본 만료일은 의도 키에 든다. KST 자정을 사이에 두고 같은 부탁을 두 번 하면 다른 의도가 되어 카드가 둘 생길 수 있다. 둘 다 승인하면 토스가 같은 그룹 조건주문(OCO, OTO)은 `duplicate-conditional-order` 로 거절한다. SINGLE 은 둘 다 걸릴 수 있고, 사용자가 두 카드를 각각 승인해야만 그렇게 된다 |
-| PR4 의 manifest 변경 | 보호 선언의 해시가 바뀐다. 바인딩이 새 선언을 받기 전에는 준비가 거절된다. 연결 자동 반영([ADR-20261120 / connector-auto-apply](../../adr/ADR-20261120-connector-auto-apply.md))이 맞추지 못하면 첫 실제 확인 전에 연결을 다시 동기화한다 |
+| PR4 의 manifest 변경 | 보호 선언의 해시가 바뀐다. 바인딩이 새 선언을 받기 전에는 준비가 거절된다. 연결 자동 반영([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md))이 맞추지 못하면 첫 실제 확인 전에 연결을 다시 동기화한다 |
 | 조건주문 정정 | 서버에 도구가 없고, 준비 도구의 `tool` 목록에 없고, 운영 선언에 없다. 선언이 없으면 준비 가로채기와 승인, claim 의 선언 대조가 막는다. 셋 중 하나만 남아도 송신은 없다 |
 | 같은 조건주문의 동시 요청 | 기존 같은 의도 차단(`ConnectorFinancialConflicts`)과 사용자 잠금이 그대로 막는다. 의도 키는 이미 조건주문 경로가 있다 |
 | 결과 모름 | 지금처럼 다시 보내지 않고 ticket 도 다시 내지 않는다. 같은 의도의 새 준비를 막는다. 토스의 code 와 설명은 전한다(spec DECISION30) |
@@ -271,26 +271,26 @@ ADR 은 그 결정을 지키는 코드와 한 PR 에 넣는다. 이 설계 PR �
 
 | PR | ADR | 내용 |
 | --- | --- | --- |
-| PR2 | [ADR-20261013 / financial-order-opening](../../adr/ADR-20261013-financial-order-opening.md) 의 개정 절 | 승인 카드가 보일 내용은 플러그인이 표시 블록으로 만들고, Control Plane 은 서비스를 모른 채 모양과 `ref` 행을 실행 원문에 대조하고 실행 scope 를 붙여 보인다. 「승인 카드는 저장한 summary 와 실행 scope 의 계좌를 보인다」 절의 뜻이 바뀌므로 그 절이 이 개정을 가리키게 한다 |
-| PR3a | 새 `docs/adr/ADR-20261201-financial-no-limits.md`(domain-policy) | 주문 금액 상한 두 층을 없애고 금액의 동의는 카드와 토스의 고액 동의가 맡는다. PR3b 가 같은 ADR 에 고액 동의를 거절 뒤 새 카드로 받는 선택, `consent_args` 로 동의가 카드에 보이게 하는 검사, 버린 대안을 절로 더한다. [ADR-20261015 / financial-user-limits](../../adr/ADR-20261015-financial-user-limits.md) 전체를 대체해 `archive/` 로 옮긴다. [ADR-20261013 / financial-order-opening](../../adr/ADR-20261013-financial-order-opening.md) 에서 상한을 여는 조건으로 둔 문장, 금액 주문을 USD 상한하고만 비교하는 결정 절, 가격 없는 주문을 닫는 규칙을 대체 부분으로 적는다. [ADR-20261121 / purchase-approval](../../adr/ADR-20261121-purchase-approval.md) 에서 금융 주문에 상한 ADR 을 적용한다는 문장을 새 ADR 로 가리킨다 |
-| PR3b | 새 `docs/adr/ADR-20261201-connector-upstream-rejection.md`(architecture, areas security) | 승인한 실행이 외부 서비스에서 거절되면 선언한 플러그인만 그 code 와 설명을 외부 글로 감싸 에이전트에 전한다. [ADR-092](../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md) 에서 실패 줄의 글을 `<external-data>` 로 넣지 않는다는 칸과, 세부 값에 짧은 글을 허용하는 대안의 기각을 대체 부분으로 적는다. ADR-092 표의 「`outcome_unknown` 은 복구 어휘와 세부를 쓸 수 없다」 행과 `ConnectorUnknownDetail` 머리 주석의 보장 문구도 대체 범위에 넣는다. 결과 모름 경로의 [ADR-20261013 / unknown-retry-key](../../adr/ADR-20261013-unknown-retry-key.md) 에도 같은 칸과 `retry_key` 를 선택으로 바꾸는 것을 적는다 |
-| PR4 | [ADR-20261013 / financial-order-opening](../../adr/ADR-20261013-financial-order-opening.md) 의 개정 절 | 조건주문의 만들기와 취소를 같은 준비 도구로 연다. 열 동작은 플러그인 선언이 정하고 준비, 승인, claim 이 그 선언과 대조한다는 것으로 가로채기 조건을 바꾼다. 정정은 열지 않고 조건주문만 닫는 장치는 두지 않는다(spec DECISION22). 결과 절에서 정정과 조건주문 쓰기를 열지 않는다고 적은 문장이 이 개정 절을 가리키게 한다 |
+| PR2 | [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 의 개정 절 | 승인 카드가 보일 내용은 플러그인이 표시 블록으로 만들고, Control Plane 은 서비스를 모른 채 모양과 `ref` 행을 실행 원문에 대조하고 실행 scope 를 붙여 보인다. 「승인 카드는 저장한 summary 와 실행 scope 의 계좌를 보인다」 절의 뜻이 바뀌므로 그 절이 이 개정을 가리키게 한다 |
+| PR3a | 새 `docs/adr/ADR-20261201-financial-no-limits.md`(domain-policy) | 주문 금액 상한 두 층을 없애고 금액의 동의는 카드와 토스의 고액 동의가 맡는다. PR3b 가 같은 ADR 에 고액 동의를 거절 뒤 새 카드로 받는 선택, `consent_args` 로 동의가 카드에 보이게 하는 검사, 버린 대안을 절로 더한다. [ADR-20261015 / financial-user-limits](../../../adr/ADR-20261015-financial-user-limits.md) 전체를 대체해 `archive/` 로 옮긴다. [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 에서 상한을 여는 조건으로 둔 문장, 금액 주문을 USD 상한하고만 비교하는 결정 절, 가격 없는 주문을 닫는 규칙을 대체 부분으로 적는다. [ADR-20261121 / purchase-approval](../../../adr/ADR-20261121-purchase-approval.md) 에서 금융 주문에 상한 ADR 을 적용한다는 문장을 새 ADR 로 가리킨다 |
+| PR3b | 새 `docs/adr/ADR-20261201-connector-upstream-rejection.md`(architecture, areas security) | 승인한 실행이 외부 서비스에서 거절되면 선언한 플러그인만 그 code 와 설명을 외부 글로 감싸 에이전트에 전한다. [ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md) 에서 실패 줄의 글을 `<external-data>` 로 넣지 않는다는 칸과, 세부 값에 짧은 글을 허용하는 대안의 기각을 대체 부분으로 적는다. ADR-092 표의 「`outcome_unknown` 은 복구 어휘와 세부를 쓸 수 없다」 행과 `ConnectorUnknownDetail` 머리 주석의 보장 문구도 대체 범위에 넣는다. 결과 모름 경로의 [ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md) 에도 같은 칸과 `retry_key` 를 선택으로 바꾸는 것을 적는다 |
+| PR4 | [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 의 개정 절 | 조건주문의 만들기와 취소를 같은 준비 도구로 연다. 열 동작은 플러그인 선언이 정하고 준비, 승인, claim 이 그 선언과 대조한다는 것으로 가로채기 조건을 바꾼다. 정정은 열지 않고 조건주문만 닫는 장치는 두지 않는다(spec DECISION22). 결과 절에서 정정과 조건주문 쓰기를 열지 않는다고 적은 문장이 이 개정 절을 가리키게 한다 |
 
 스펙 「다른 스펙의 결정 변경」 의 나머지 문서는 아래 PR 이 고친다.
 
 | PR | 문서 |
 | --- | --- |
-| PR3a | [플러그인 도구 정책](../connector-policy.md) 의 `ConnectorFinancialGate` 문단과 보존 표, [토스증권 플러그인](../tossinvest-connector.md) 의 상한 행과 「주문 상한」 절, 첫 실제 호출 절차와 되돌리기의 상한 문장, [`mcp.md`](../mcp.md) 의 상한 도구 행, `backend/docs/data-schema.md` 의 상한 컬럼, fos-ctx README, 토스 스킬, 플러그인 README 의 상한 문장 |
-| PR3b | 토스증권 플러그인 문서 「오류」 의 원문 문장과 새 코드, [`prd.md`](../../prd.md) 의 고액 확인 문장, 토스 스킬의 거절 이유와 동의 흐름 |
-| PR4 | 기능 파일 [`tossinvest-conditional-order.md`](../tossinvest-conditional-order.md), 토스증권 플러그인 문서의 조건주문 문장과 의도 키 표기, `prd.md` 의 「조건주문 쓰기는 아직 열지 않았다」, 플러그인 README, 루트 `README.md` 와 `README.ko.md` |
+| PR3a | [플러그인 도구 정책](../connector-policy/README.md) 의 `ConnectorFinancialGate` 문단과 보존 표, [토스증권 플러그인](../tossinvest-connector/README.md) 의 상한 행과 「주문 상한」 절, 첫 실제 호출 절차와 되돌리기의 상한 문장, [`mcp.md`](../../platform/mcp/README.md) 의 상한 도구 행, `backend/docs/data-schema.md` 의 상한 컬럼, fos-ctx README, 토스 스킬, 플러그인 README 의 상한 문장 |
+| PR3b | 토스증권 플러그인 문서 「오류」 의 원문 문장과 새 코드, [`prd.md`](../../../prd.md) 의 고액 확인 문장, 토스 스킬의 거절 이유와 동의 흐름 |
+| PR4 | 기능 파일 [`tossinvest-conditional-order.md`](README.md), 토스증권 플러그인 문서의 조건주문 문장과 의도 키 표기, `prd.md` 의 「조건주문 쓰기는 아직 열지 않았다」, 플러그인 README, 루트 `README.md` 와 `README.ko.md` |
 
 ## 결정
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 상한 제거와 고액 동의(이 설계의 DECISION1, DECISION3, DECISION5) | domain-policy | PR3a 와 PR3b 의 `ADR-20261201-financial-no-limits` | `ConnectorFinancialGate`, [플러그인 도구 정책](../connector-policy.md) |
+| 상한 제거와 고액 동의(이 설계의 DECISION1, DECISION3, DECISION5) | domain-policy | PR3a 와 PR3b 의 `ADR-20261201-financial-no-limits` | `ConnectorFinancialGate`, [플러그인 도구 정책](../connector-policy/README.md) |
 | 외부 거절 이유 전달(이 설계의 DECISION2) | architecture | PR3b 의 `ADR-20261201-connector-upstream-rejection` | `ConnectorErrorDetail`, `ConnectorActionResultSource` |
-| 조건주문 개방과 서비스 경계(이 설계의 DECISION4, DECISION12) | architecture | PR4 의 [ADR-20261013 / financial-order-opening](../../adr/ADR-20261013-financial-order-opening.md) 개정 절 | `assistant.json` 의 `execution_guard`, `ConnectorFinancialIntake` |
+| 조건주문 개방과 서비스 경계(이 설계의 DECISION4, DECISION12) | architecture | PR4 의 [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 개정 절 | `assistant.json` 의 `execution_guard`, `ConnectorFinancialIntake` |
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
@@ -303,7 +303,7 @@ ADR 은 그 결정을 지키는 코드와 한 PR 에 넣는다. 이 설계 PR �
 | DECISION7 | 만료일 기본값을 넣는 곳 | 플러그인 준비가 KST 오늘부터 1년을 넣고 normalization 에 남긴다 | 작성자 | spec DECISION32. 모델이 날짜를 계산하면 윤년과 날짜 경계에서 틀릴 수 있고, 준비에는 이미 같은 상한 계산이 있다. 카드가 날짜를 보인다 |
 | DECISION8 | 공식 명세 버전 | 조건주문 거절 목록만 1.2.31 로 맞춘다. fixture 와 REST 전수 검사는 1.2.24 로 둔다 | 작성자 | 1.2.31 이 더한 REST operation 둘은 이 기능 범위 밖이다. 거절 목록은 operation 별 코드라 fixture 없이도 테스트한다 |
 | DECISION9 | 대화 품질 묶음 문항 | 더하지 않는다. 첫 실제 확인에 대화 안에서 끝나는 두 단계를 더한다 | 작성자 | spec DECISION27. 평가 전용 사용자에게 토스 연결이 없어 문항이 그 길을 타지 않는다 |
-| DECISION10 | ADR 을 바꾸는 PR | 이 설계 PR 은 ADR 을 바꾸지 않는다. PR3a 와 PR3b 가 새 ADR 하나씩, PR4 가 [ADR-20261013 / financial-order-opening](../../adr/ADR-20261013-financial-order-opening.md) 개정 절을 넣는다 | 작성자 | ADR 은 그 결정을 지키는 코드와 한 PR 에 둔다(`AGENTS.md` 「머지는 PR 로 한다」). 미리 바꾸면 ADR 이 지금 코드와 어긋난다(rule-53) |
+| DECISION10 | ADR 을 바꾸는 PR | 이 설계 PR 은 ADR 을 바꾸지 않는다. PR3a 와 PR3b 가 새 ADR 하나씩, PR4 가 [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 개정 절을 넣는다 | 작성자 | ADR 은 그 결정을 지키는 코드와 한 PR 에 둔다(`AGENTS.md` 「머지는 PR 로 한다」). 미리 바꾸면 ADR 이 지금 코드와 어긋난다(rule-53) |
 | DECISION11 | 스펙 PR3 의 단위 | PR3a(상한 제거)와 PR3b(일반 주문의 거절 이유와 고액 동의)로 나눠 차례로 머지한다 | 작성자 | 합친 운영 코드 어림이 1,100~1,400줄로 상한(1,500)에 가깝다. 스펙의 PR3 범위와 PR 순서는 바뀌지 않고 둘 다 PR4 전에 머지한다(`AGENTS.md` 「머지는 PR 로 한다」 의 단계별 PR) |
 | DECISION12 | 승인 카드에 보일 토스 내용을 만드는 곳 | 플러그인 준비가 표시 블록 `display`(제목, 행, 경고)를 summary 에 넣고, Control Plane 과 웹은 서비스를 모른 채 그린다. 공통 검사가 모양, `ref` 행과 실행 원문의 일치, `consent_args` 의 동의 경고를 본다. 조건주문(PR2)부터 쓰고 일반 주문은 PR3b 가 옮긴다 | 작성자 | 사용자 방향 2026-12-01. Control Plane 에 조건주문 전용 요약 DTO 와 웹 전용 카드를 두면 토스 칸 이름이 Control Plane 과 웹에 퍼진다. `ref` 대조가 지금 summary 검증이 잡던 표시 실수를 서비스를 모른 채 계속 잡는다 |
 | DECISION13 | 이미 Control Plane 에 있는 토스 전용 검증 | 이번에 옮기지 않는다. 꼭 필요한 것(`display` 키, 동의 참, 만료일 기본값 기록)만 더하고 나중에 플러그인 계약으로 옮기는 리팩터링을 따로 한다 | 작성자 | 「옮기지 않는 토스 전용 코드」. 두 번째 검사와 의도 키를 바꾸면 배포 때 열린 금융 줄의 검증과 같은 주문 차단이 어긋날 수 있고, PR 줄 상한을 넘는다 |

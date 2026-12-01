@@ -13,7 +13,7 @@
 | REQ5 | 보내기 단추 조건은 지금 그대로(글이 있어야 함)다. 집은 것은 대화 화면 상태라 대화를 옮기거나 새로 고치면 사라진다(DECISION20) |
 | REQ6 | `chat_message` 에 집은 것을 가리키는 세 칸을 더하고, 이력의 `MessageView` 에 `reply` 를 더해 상자를 그린다. 상자를 누르면 그 메시지 자리로 스크롤하고 잠시 강조한다. 이전 버전이면 버전 넘기기를 그 버전으로 바꾼다(DECISION19) |
 | REQ7 | `ChatTurnRunner` 가 질문 줄의 답장 칸을 읽어 실행 입력 글 앞에 「사용자가 집은 메시지」 구역을 넣고, 집은 그림과 사진을 실행 입력 이미지에 더한다 |
-| REQ8 | 집은 구역에 그 그림의 가리킴(`attachment:<번호>`, `generated:<제목>`)을 적는다. 그림 도구의 받기 경로([ADR-20261120 / image-source](../../adr/ADR-20261120-image-source.md))는 같은 대화의 것을 이미 받으므로 바꾸지 않는다 |
+| REQ8 | 집은 구역에 그 그림의 가리킴(`attachment:<번호>`, `generated:<제목>`)을 적는다. 그림 도구의 받기 경로([ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md))는 같은 대화의 것을 이미 받으므로 바꾸지 않는다 |
 | REQ9 | 보낼 때 Control Plane 이 집은 것을 검사한다. 그림 파일이 지워졌거나 보관 기간이 지났으면 `REPLY_SOURCE_UNAVAILABLE`(409)로 거절하고 메시지를 저장하지 않는다. 화면은 이 코드와 `MESSAGE_NOT_FOUND` 둘 다 「원래 메시지를 찾을 수 없어요. 다시 집어 주세요」 를 보이고 글과 칩을 입력창에 남긴다. 사용자가 칩을 닫고 다시 집는다 |
 | REQ13 | 상자의 작은 그림은 그 그림의 지금 상태(지워짐, 보관 기간 지남)를 따라 그림 스펙 REQ9 의 표시를 쓴다. 같은 대화 안에서는 원래 메시지를 하나씩 지우는 길이 없어 글은 늘 있다 |
 | REQ14 | 집은 것의 메시지는 요청 대화(`access.requireOwn` 를 통과한 대화)에 있어야 한다. 다른 대화나 다른 사용자의 번호는 `MESSAGE_NOT_FOUND` 로 같은 응답을 준다 |
@@ -26,14 +26,14 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `chat.reply` | 집은 것의 검사(`ReplyTargets`)와 실행 입력 구역(`ReplyInput`). `chat.turn.application` 이 클래스 상한(rule-75)에 닿아 있어 새 하위 기능으로 둔다([ADR-20261015 / package-layout](../../../backend/docs/adr/ADR-20261015-package-layout.md)) |
+| `chat.reply` | 집은 것의 검사(`ReplyTargets`)와 실행 입력 구역(`ReplyInput`). `chat.turn.application` 이 클래스 상한(rule-75)에 닿아 있어 새 하위 기능으로 둔다([ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md)) |
 | `chat.turn` | 보내기 요청의 `reply` 를 받아 `chat.reply` 로 검사하고, 질문 줄에 칸을 적고, 실행 입력에 구역을 넣는다. 다시 만들기도 같은 길이다 |
 | `chat.conversation` | `ChatMessage` 의 세 칸과 이력 질의. 새 질의는 없다 |
 | `chat.attachment` | 이번 메시지의 사진, 집은 사진, 집은 그림 바이트를 한 `data:` 예산(`MAX_ENCODED_BYTES`)과 같은 디코딩 제한으로 넣는 메서드를 `AttachmentImages` 에 더한다. 지금의 `photos` 를 두 번 부르면 예산이 두 배가 되고 디코딩 제한을 비켜 간다. 줄이기는 패키지 안의 `AgentImageResizer` 를 쓴다 |
 | `chat.artifact` | 그림 행 번호로 원본 바이트를 읽는 함수 하나를 더한다(`GeneratedImageService.readByTitle` 과 같은 읽기). 줄이지 않는다 |
 | `web` 대화 화면 | 단추, 길게 누르기 메뉴, 칩, 상자, 스크롤 |
 
-Hermes 와 `fos-ctx` 는 바꾸지 않는다. 실행 입력의 글과 이미지 칸은 지금 형태 그대로 쓴다([`hermes-contract.md`](../../../hermes/docs/hermes-contract.md) 의 `input` 표).
+Hermes 와 `fos-ctx` 는 바꾸지 않는다. 실행 입력의 글과 이미지 칸은 지금 형태 그대로 쓴다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 `input` 표).
 
 ## 인터페이스와 데이터
 
@@ -117,7 +117,7 @@ Hermes 와 `fos-ctx` 는 바꾸지 않는다. 실행 입력의 글과 이미지 
 ## PR2 에 남긴 자리
 
 - 첫 보내기(`conversationId` 없음)의 `reply` 를 열고, 원래 대화가 요청자 것인지 Control Plane 이 확인한다
-- 다른 대화의 글은 지울 수 있으므로 상자 글의 사본 칸이 더 필요하다. 본문과 같이 대화 주인의 데이터 key 로 암호화하고, AAD 에 줄 번호와 칸 이름을 넣으며 옆에 `_key_id` 칸을 둔다([`data-schema.md`](../../../backend/docs/data-schema.md) 의 「chat_message」). 그림과 사진은 새 대화의 첨부 사본(`chat_attachment.source_artifact_id` 의 선례)으로 만든다
+- 다른 대화의 글은 지울 수 있으므로 상자 글의 사본 칸이 더 필요하다. 본문과 같이 대화 주인의 데이터 key 로 암호화하고, AAD 에 줄 번호와 칸 이름을 넣으며 옆에 `_key_id` 칸을 둔다([`data-schema.md`](../../../../backend/docs/data-schema.md) 의 「chat_message」). 그림과 사진은 새 대화의 첨부 사본(`chat_attachment.source_artifact_id` 의 선례)으로 만든다
 - `reply_message_id` 가 다른 대화의 줄을 가리키게 되므로 이력이 대화 공개 식별자를 함께 내야 상자가 그 대화를 연다
 
 ## 결정
@@ -132,10 +132,10 @@ Hermes 와 `fos-ctx` 는 바꾸지 않는다. 실행 입력의 글과 이미지 
 | DECISION6 | 상자의 글 | 서버가 앞 두 줄을 잘라 이력에 넣는다 | 작성자 | 집은 메시지가 화면에 아직 읽히지 않았을 수 있고, PR2 의 다른 대화 상자도 같은 칸을 쓴다 |
 | DECISION7 | 인용 전문의 상한 | 20,000자 | 작성자 | Hermes 요청 본문 10MB 안에 이미지 예산 7MB 와 함께 들어가고, 보내는 글 상한의 두 배 넘게 둔다 |
 | DECISION8 | 답장과 `@` 맡김 | 함께 보내지 않는다. 나중에 고른 것이 남는다 | 작성자 | 맡김은 사진을 받지 않아 그림이 조용히 빠진다 |
-| DECISION9 | 이미지 예산 | 이번 메시지 사진, 집은 사진과 그림이 한 예산을 나눠 쓴다. 모두 같은 긴 변 단계로 줄이므로 집은 그림이 더해지면 이번 사진도 한 단계 작아질 수 있다. 예산이 넘칠 때 담는 순서는 이번 메시지 사진이 먼저다. 그림 원본은 줄일 차례에 한 장씩 읽는다 | 작성자 | 사진 첨부의 예산 근거([ADR-20261009 / native-image-input](../../../backend/docs/adr/ADR-20261009-native-image-input.md))를 그대로 쓴다 |
+| DECISION9 | 이미지 예산 | 이번 메시지 사진, 집은 사진과 그림이 한 예산을 나눠 쓴다. 모두 같은 긴 변 단계로 줄이므로 집은 그림이 더해지면 이번 사진도 한 단계 작아질 수 있다. 예산이 넘칠 때 담는 순서는 이번 메시지 사진이 먼저다. 그림 원본은 줄일 차례에 한 장씩 읽는다 | 작성자 | 사진 첨부의 예산 근거([ADR-20261009 / native-image-input](../../../../backend/docs/adr/ADR-20261009-native-image-input.md))를 그대로 쓴다 |
 
 ## 결정 기록 연결
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1~DECISION9 | implementation | 필요 없음. 기존 표에 칸을 더하고 기존 입력 길을 쓴다. 되돌리기 쉽다 | 이 설계와 [`data-schema.md`](../../../backend/docs/data-schema.md) 의 「chat_message」 |
+| DECISION1~DECISION9 | implementation | 필요 없음. 기존 표에 칸을 더하고 기존 입력 길을 쓴다. 되돌리기 쉽다 | 이 설계와 [`data-schema.md`](../../../../backend/docs/data-schema.md) 의 「chat_message」 |

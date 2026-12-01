@@ -203,7 +203,7 @@ export function AppShell({
 
   // 로그아웃한 뒤 뒤로 가기로 돌아온 문서는 브라우저가 bfcache 에서 그대로 꺼낼 수 있다. 브라우저마다 달라
   // 기대지 않고 세션을 확인해, 없거나 모르면 다시 읽는다. 다시 읽은 page 가 로그인 화면으로 보낸다.
-  // 세션이 있으면 다시 읽지 않아 쓰던 글과 스크롤이 남는다(docs/features/app-shell/design.md 의 「로그아웃」).
+  // 세션이 있으면 다시 읽지 않아 쓰던 글과 스크롤이 남는다(docs/features/chat/app-shell/design.md 의 「로그아웃」).
   useEffect(() => {
     if (!signedIn) return;
     const reloadRestored = (event: PageTransitionEvent) => {

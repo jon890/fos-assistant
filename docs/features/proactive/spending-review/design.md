@@ -1,7 +1,7 @@
 # 월말 지출 리뷰와 절감 목표 기술 설계
 
-스펙은 [spec.md](spec.md), 지금 동작은 [기능 파일](../spending-review.md)이 갖는다.
-플러그인이 선언한 정기 작업과 브리핑의 꼭 넣을 줄이라는 새 경계의 결정과 근거는 [ADR-20261130 / plugin-routines](../../adr/ADR-20261130-plugin-routines.md) 가 갖는다.
+스펙은 [spec.md](spec.md), 지금 동작은 [기능 파일](README.md)이 갖는다.
+플러그인이 선언한 정기 작업과 브리핑의 꼭 넣을 줄이라는 새 경계의 결정과 근거는 [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 가 갖는다.
 
 ## 지금 구조
 
@@ -9,10 +9,10 @@
 | --- | --- |
 | 예약 작업 | `task`(`kind = TURN`)의 발화기와 `TaskRunStarter` 가 기본 대화에서 기본 비서의 turn 을 돌린다. 지시가 `/<에이전트 이름> · <스킬>` 로 시작하면 대화 turn 없이 그 에이전트에게 스킬로 맡기고(`SkillDelegations.runScheduled`), 결과는 깨우기가 비서 답으로 전한다. 에이전트는 발화 때 이름으로 찾는다 |
 | 작업 수 상한 | `TaskService` 가 사용자의 `TURN` 작업 가운데 `ARCHIVED` 가 아닌 것을 세어 `assistant.task.max-per-user`(10)에 닿으면 `TASK_LIMIT_REACHED` 로 거절한다 |
-| 아침 브리핑 | `kind = BRIEFING` 줄의 시작 단계가 `BriefingTargets` 에서 맡길 전문 에이전트를 고르고 `ProactiveCheckService.startBriefing` 을 부른다. 무엇을 넣을지는 모델이 고르고, 답 전체가 `[SILENT]` 면 대화와 푸시를 남기지 않는다([기본 대화 하나 설계](../single-chat-ui/design.md) 의 「아침 브리핑(PR5)」) |
+| 아침 브리핑 | `kind = BRIEFING` 줄의 시작 단계가 `BriefingTargets` 에서 맡길 전문 에이전트를 고르고 `ProactiveCheckService.startBriefing` 을 부른다. 무엇을 넣을지는 모델이 고르고, 답 전체가 `[SILENT]` 면 대화와 푸시를 남기지 않는다([기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 「아침 브리핑(PR5)」) |
 | 플러그인 선언 | 대시보드 plugin 이 `assistant.json`(옛 이름 `connector.json`)을 검사해 카탈로그로 내고, backend 는 `ConnectorCatalogDecoder` 로 `ConnectorManifest` 를 읽는다. 둘 다 서비스 이름을 모른다(rule-65) |
 | 실행 밖 도구 호출 | 대시보드의 `POST /api/connectors/<id>/call` 은 확인 도구와 선택지 도구만 보관 파일이나 후보 값으로 한 번 부른다(`connector_manifest.py` 의 `call_tools`) |
-| 연결이 처음 준비될 때 | [기본 대화 하나 스펙](../single-chat-ui/spec.md) 의 PR2(#954, 아직 열림)가 값 등록, 「연결 다시 확인」, 단추 연결의 돌아오기 세 길이 커밋한 뒤 `ConnectorAutoSpecialist` 를 부르게 한다 |
+| 연결이 처음 준비될 때 | [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) 의 PR2(#954, 아직 열림)가 값 등록, 「연결 다시 확인」, 단추 연결의 돌아오기 세 길이 커밋한 뒤 `ConnectorAutoSpecialist` 를 부르게 한다 |
 | 연결 해제 | `ConnectorConnectionService.disconnect` 가 바인딩을 떼고 연결을 `DISCONNECTED` 로 둔다. 행은 남는다 |
 | 층 순서 | `connector` 가 `task` 보다 아래다(`TopLevelPackageOrder`). `connector` 가 `task` 를 부르려면 `connector` 에 port 를 두고 `task` 가 구현한다 |
 | 가계부 | fos-accountbook 의 `plugin/connector.json`(schema 2)이 조회와 기록, 예산 요약 도구를 선언한다. 목표 도구는 없다. 스킬은 `accountbook-api` 하나이고 월 리포트 절차와 계산 스크립트가 그 안에 있다 |
@@ -66,7 +66,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 `assistant.json` 의 `briefing` 객체 `{tool}` 이다. `tool` 은 `tools` 에 `READ`, 승인 `none` 으로 선언한 도구여야 한다. 아니면 선언을 빼고 경고를 남긴다. 사건 감지의 `event_watch.tool` 과 같은 검사다. `schema: 1` 플러그인은 도구 정책을 저절로 채우므로 `briefing` 을 받지 않는다.
 `call` 은 지금 확인 도구와 선택지 도구만 받는다. 여기에 `briefing.tool` 을 더한다. 인자는 없다. 도구는 오늘 날짜(Asia/Seoul)를 스스로 정한다. 단추 연결 플러그인이면 확인 호출처럼 `oauth: current` 를 함께 보낸다.
 
-**브리핑 줄은 플러그인이 사용자의 데이터로 만든 글만 담는다.** 메일 제목이나 본문처럼 바깥 사람이 쓴 글을 옮기지 않는다. 이 길은 답에 그대로 붙으므로, 바깥 글을 옮기면 사건 감지가 막은 「실행 밖 경로가 바깥 글을 갖는다」 가 된다([ADR-20261105 / event-watch](../../adr/ADR-20261105-event-watch.md) 의 대안 기각). 이 계약은 선언 형식의 원본 [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) 에 F1b 가 적는다.
+**브리핑 줄은 플러그인이 사용자의 데이터로 만든 글만 담는다.** 메일 제목이나 본문처럼 바깥 사람이 쓴 글을 옮기지 않는다. 이 길은 답에 그대로 붙으므로, 바깥 글을 옮기면 사건 감지가 막은 「실행 밖 경로가 바깥 글을 갖는다」 가 된다([ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 대안 기각). 이 계약은 선언 형식의 원본 [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 에 F1b 가 적는다.
 
 도구 결과는 `{"lines": ["..."]}` 다. Control Plane 이 다시 검사한다.
 
@@ -86,7 +86,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 | `connector_paused_at` | 연결 해제가 이 작업을 멈춘 시각(UTC). 다시 연결할 때 다시 켤 작업을 알아본다. 작업 상태를 사람이 바꾸면 비운다 |
 
 `(owner_user_id, connector_id, connector_task_key)` 에 유일 색인을 둔다. 두 칸이 비어 있는 사람의 작업은 걸리지 않는다. 지운 작업(`ARCHIVED`)도 줄이 남으므로 같은 선언으로 다시 만들지 않는다(spec DECISION12).
-마이그레이션 버전은 F1a 의 계획이 예약한다. 칸 설명은 [`backend/docs/data-schema.md`](../../../backend/docs/data-schema.md) 의 `task` 절에 그 PR 이 더한다.
+마이그레이션 버전은 F1a 의 계획이 예약한다. 칸 설명은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `task` 절에 그 PR 이 더한다.
 
 ### 연결이 만든 작업의 수명
 
@@ -132,7 +132,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 
 줄은 플러그인이 사용자의 연결 값으로 만든 글이다. 바깥 사람이 쓴 글이 아니지만 카테고리 이름처럼 가족이 입력한 글이 섞이므로 지시가 아니라 자료로 감싼다.
 브리핑을 끈 사용자는 브리핑 줄이 `PAUSED` 라 도구를 부르지 않는다. 목표가 없거나, 넘은 항목이 없거나, 가족을 고르지 않아 목표를 읽지 못하면 도구가 빈 목록을 돌려주고, 다른 고를 것도 없으면 지금처럼 남기지 않는다(spec REQ5, DECISION20).
-이 규칙은 아침 브리핑의 「고를 것이 없으면 남기지 않는다」 와 「무엇을 넣을지 모델이 고른다」 에 예외를 둔다. [ADR-20261130 / morning-briefing](../../adr/ADR-20261130-morning-briefing.md) 머리에 「꼭 넣을 줄 예외」 를 적었다. 지금 동작 문서 [`docs/features/proactive.md`](../proactive.md) 의 「아침 브리핑」 은 F1b 가 고친다.
+이 규칙은 아침 브리핑의 「고를 것이 없으면 남기지 않는다」 와 「무엇을 넣을지 모델이 고른다」 에 예외를 둔다. [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 머리에 「꼭 넣을 줄 예외」 를 적었다. 지금 동작 문서 [`docs/features/proactive/proactive/README.md`](../proactive/README.md) 의 「아침 브리핑」 은 F1b 가 고친다.
 
 ### 앞 카드 닫기
 
@@ -145,7 +145,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 | 다른 사용자의 카드 | 건드리지 않는다. 가족의 다른 사람이 띄운 카드는 그 사람의 것이다. 낡은 카드는 버전 확인이 막는다 |
 
 잠그는 순서는 지금 승인 줄 만들기와 같이 사용자 행 다음 승인 줄이다. 고친 카드를 띄우면 앞 카드가 닫히므로(spec DECISION16) 일회성 지출이 섞인 앞 카드를 늦게 승인해 잘못된 목표가 저장되는 일이 없다.
-이 칸은 도구 정책이라 [플러그인 도구 정책](../connector-policy.md) 의 선언 표와 [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) 에 F1c 가 적는다.
+이 칸은 도구 정책이라 [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 선언 표와 [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 에 F1c 가 적는다.
 
 **그 사이 목표가 바뀐 카드.** 사용자가 승인하면 가계부 API 가 선언한 코드(복구 어휘 `recheck`)로 거절한다(AB2). 지금 승인 결과처럼 그 대화의 자동 turn 이 결과를 받고, `recheck` 안내대로 「그 사이 목표가 바뀌었어요」 와 지금 목표를 알린 뒤 다시 제안할지 묻는다. 사용자가 받으면 기본 비서가 가계부 전문 에이전트에게 다시 맡겨 새 카드를 띄운다. 자동 turn 은 기본 대화의 기본 비서가 돌리므로, 바로 다시 맡기는 범용 흐름을 새로 두지 않고 지금 `recheck` 의 「묻는다」 를 쓴다(spec DECISION16, 사용자 2026-11-30).
 
@@ -204,9 +204,9 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 | --- | --- | --- | --- | --- |
 | A1 | fos-accountbook | 월 목표 데이터와 API, 목표 대비 진행 계산, 시각 당시 합계, 연동 토큰 허용 목록(AB1-AB3, AB10) | 없음 | REQ3, REQ4 |
 | A2 | fos-accountbook | 목표 도구와 브리핑 줄 도구, 스킬의 월말 리뷰 절차, 월 리포트 D23·D5 변경, 두 선언, 가족 선택 안내(AB4-AB9) | A1 이 배포됐다 | REQ1-REQ5 의 내용 |
-| F1a | fos-assistant | 대시보드의 `scheduled_tasks` 검사와 노출, `task` 컬럼 셋, `ConnectionLifecycleListener` 와 `ConnectorScheduledTasks`, 매일 돌기, 연결이 만든 작업의 발화, 연결 응답의 `scheduledTasks`, 웹의 상한 안내와 「매달 말일」, 묶음의 `requires` 와 자리 값, `spending-review` 묶음 파일, [`docs/features/schedule.md`](../schedule.md) 와 [`hermes/connectors/README.md`](../../../hermes/connectors/README.md) 의 선언 절 | #954 가 머지됐다 | REQ1 의 발화, REQ6 |
-| F1b | fos-assistant | 대시보드의 `briefing` 검사와 `call` 허용, `BriefingTargets` 의 줄 받기, 브리핑의 꼭 넣을 줄 구역과 덧붙이기, [`docs/features/proactive.md`](../proactive.md) 의 「아침 브리핑」 과 README 의 브리핑 줄 계약 | 없음 | REQ5 의 브리핑 쪽 |
-| F1c | fos-assistant | 도구 선언 `pending: "replace"` 의 검사와 앞 카드 닫기, [플러그인 도구 정책](../connector-policy.md) 의 선언 표 | 없음 | REQ3 의 앞 카드 닫기 |
+| F1a | fos-assistant | 대시보드의 `scheduled_tasks` 검사와 노출, `task` 컬럼 셋, `ConnectionLifecycleListener` 와 `ConnectorScheduledTasks`, 매일 돌기, 연결이 만든 작업의 발화, 연결 응답의 `scheduledTasks`, 웹의 상한 안내와 「매달 말일」, 묶음의 `requires` 와 자리 값, `spending-review` 묶음 파일, [`docs/features/proactive/schedule/README.md`](../schedule/README.md) 와 [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 의 선언 절 | #954 가 머지됐다 | REQ1 의 발화, REQ6 |
+| F1b | fos-assistant | 대시보드의 `briefing` 검사와 `call` 허용, `BriefingTargets` 의 줄 받기, 브리핑의 꼭 넣을 줄 구역과 덧붙이기, [`docs/features/proactive/proactive/README.md`](../proactive/README.md) 의 「아침 브리핑」 과 README 의 브리핑 줄 계약 | 없음 | REQ5 의 브리핑 쪽 |
+| F1c | fos-assistant | 도구 선언 `pending: "replace"` 의 검사와 앞 카드 닫기, [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 선언 표 | 없음 | REQ3 의 앞 카드 닫기 |
 
 세 PR 은 서로 기다리지 않는다. 합친 줄 수가 상한 안이면 합쳐 올려도 된다. fos-accountbook A2 의 저장 도구 선언(`pending`)은 F1c 가 배포된 뒤에 받는다. 그 전의 대시보드는 모르는 칸을 어떻게 읽는지 F1c 가 확인해 그 PR 에 적는다.
 
@@ -231,7 +231,7 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 정기 작업 선언, 바인딩으로 맡기기, 꼭 넣을 줄의 길과 강제, 앞 카드 닫기 선언(아래 DECISION1, DECISION3, DECISION5, DECISION7, DECISION11) | architecture | [ADR-20261130 / plugin-routines](../../adr/ADR-20261130-plugin-routines.md). 플러그인 선언이 사용자의 예약 작업을 만들고, Control Plane 이 실행 밖에서 플러그인 글을 받아 답에 넣는 새 경계다 | 이 설계의 「인터페이스와 데이터」 |
+| 정기 작업 선언, 바인딩으로 맡기기, 꼭 넣을 줄의 길과 강제, 앞 카드 닫기 선언(아래 DECISION1, DECISION3, DECISION5, DECISION7, DECISION11) | architecture | [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md). 플러그인 선언이 사용자의 예약 작업을 만들고, Control Plane 이 실행 밖에서 플러그인 글을 받아 답에 넣는 새 경계다 | 이 설계의 「인터페이스와 데이터」 |
 | 나머지 | 해당 없음 | 기존 관례(사용 사례 선언, 바인딩 port, 지금 예약 작업 규칙)를 따르는 내부 선택이다 | 이 설계 |
 
 | ID | 결정 | 답 | 누가 | 근거 |
@@ -244,7 +244,7 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 | DECISION6 | 이미 연결한 사용자와 선언 변경 | 기동 직후 한 번과 매일 한 번 빠진 작업만 만든다 | 작성자 | 플러그인 선언은 Control Plane 배포 없이 바뀐다. 줄이 없을 때만 만들고 다시 켜지 않으므로 사람이 멈추거나 지운 작업을 되돌리지 않는다 |
 | DECISION7 | 꼭 넣을 줄을 지키는 자리 | 지시로 넣게 하고, 답에 그대로 없는 줄은 Control Plane 이 덧붙이며, `[SILENT]` 면 그 줄을 답으로 쓴다 | 작성자 | 지시만으로는 모델이 빠뜨리거나 `[SILENT]` 로 답할 수 있다. spec DECISION21 의 「그 줄 하나로 브리핑 답과 푸시가 생긴다」 를 코드가 지킨다 |
 | DECISION8 | 연결 수명의 의존 방향 | `connector` 의 port `ConnectionLifecycleListener` 를 `task` 가 구현한다 | 작성자 | `connector` 가 `task` 보다 아래층이다. `user` 의 `FirstSignInListener` 를 `task` 가 구현한 것과 같다 |
-| DECISION9 | 목표 저장의 승인 | 저장 도구를 `required` 와 `grant: false` 로 선언하고 `conversation_grant` 는 선언하지 않게 요구한다 | 작성자 | 상시 허락이나 대화 허락이 열리면 그 뒤 같은 대화의 예약 turn 이 사람 확인 없이 저장한다(대화 허락은 `grant: false` 여도 열린다, [플러그인 도구 정책](../connector-policy.md) 의 「대화 허락」). spec DECISION9, DECISION15 를 선언으로 지킨다 |
+| DECISION9 | 목표 저장의 승인 | 저장 도구를 `required` 와 `grant: false` 로 선언하고 `conversation_grant` 는 선언하지 않게 요구한다 | 작성자 | 상시 허락이나 대화 허락이 열리면 그 뒤 같은 대화의 예약 turn 이 사람 확인 없이 저장한다(대화 허락은 `grant: false` 여도 열린다, [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 「대화 허락」). spec DECISION9, DECISION15 를 선언으로 지킨다 |
 | DECISION10 | F1 나눔 | F1a(정기 작업), F1b(브리핑 줄), F1c(앞 카드 닫기)로 나눈다 | 작성자 | 셋은 서로 기다리지 않고, 합치면 운영 코드가 PR 하나의 상한을 넘을 것으로 보인다 |
 | DECISION11 | 고친 카드를 띄울 때 앞 카드 | 도구 선언 `pending: "replace"` 가 있으면 같은 사용자의 같은 연결, 같은 도구의 앞 `PENDING` 카드를 새 카드를 만드는 트랜잭션에서 닫는다 | 작성자 | spec DECISION16 의 「앞 카드는 거절로 닫는다」 를 지킬 길이 지금 없다. 모델이나 스킬은 이미 띄운 카드를 닫지 못한다. 선언으로 두면 Control Plane 은 도구의 뜻을 모른 채 범용 규칙만 갖는다. 같은 도구를 여러 번 부르는 것이 정상인 도구(지출 기록)는 선언하지 않아 그대로다 |
 | DECISION12 | 기본 비서에만 붙은 배포 전 연결 | 리뷰는 기본 비서의 `/<skill>` 커맨드로 돌리고, 브리핑 줄은 기본 비서의 바인딩으로도 받는다 | 작성자 | 맡기기 대상 목록과 브리핑 맡길 곳이 기본 비서를 빼므로 이 사용자들은 리뷰도 줄도 받지 못한다. #954 도 이 연결에 전문 에이전트를 만들지 않는다. 사람이 보낸 스킬 커맨드와 같은 길이라 새 경로가 없다 |

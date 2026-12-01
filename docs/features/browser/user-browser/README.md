@@ -1,5 +1,7 @@
 # 사용자 브라우저 기능
 
+상태: 구현됨
+
 사용자마다 하나씩 두는 브라우저를 띄우고 로그인 화면과 중계를 제공하는 기능이다.
 
 covers: `backend/src/main/java/com/bifos/assistant/browser/`, `web/src/components/browser/`, `web/src/app/browser/`, `web/src/app/admin/browsers/`, `web/src/lib/browser-api.ts`, `web/src/components/chat/handoff-browser.tsx`, `web/src/components/chat/todo-panel.tsx`, `web/src/components/chat/use-conversation-handoffs.tsx`, `web/src/components/chat/use-conversation-todo.tsx`
@@ -10,10 +12,10 @@ covers: `backend/src/main/java/com/bifos/assistant/browser/`, `web/src/component
 - 로그인 세션은 그 사용자의 프로필 디렉터리에만 남는다. 데이터베이스와 응답, 로그에는 남기지 않는다.
 - 플러그인은 브라우저 주소를 받지 않는다. 바인딩이 준 중계 주소로만 그 바인딩 주인의 브라우저에 닿는다.
 - 관리자는 관리자 영역의 「브라우저」(`/admin/browsers`)에서 모든 사용자 브라우저의 상태와 오류 코드를 보고 끄거나 지운다. `/browser` 는 내 브라우저만 보이고 오류 코드를 그리지 않는다.
-- 사용자가 「에이전트가 이 브라우저를 쓰게 하기」 를 켠 동안 Control Plane 내장 도구가 그 사용자의 탭을 보고 화면을 읽으며, 승인 카드로 승인한 탭만 열고 닫고 승인한 화면 조작만 한다. 스위치와 도구는 [에이전트의 내 브라우저 조작](agent-browser.md) 이 갖는다.
+- 사용자가 「에이전트가 이 브라우저를 쓰게 하기」 를 켠 동안 Control Plane 내장 도구가 그 사용자의 탭을 보고 화면을 읽으며, 승인 카드로 승인한 탭만 열고 닫고 승인한 화면 조작만 한다. 스위치와 도구는 [에이전트의 내 브라우저 조작](../agent-browser/README.md) 이 갖는다.
 - 기능이 꺼져 있으면 상태 읽기만 되고 쓰기는 503 이다.
 
-결정과 근거는 [ADR-20261007 / user-browser](../adr/ADR-20261007-user-browser.md) 가 갖는다.
+결정과 근거는 [ADR-20261007 / user-browser](../../../adr/ADR-20261007-user-browser.md) 가 갖는다.
 
 ## 흐름
 
@@ -41,7 +43,7 @@ sequenceDiagram
 
 ## 사용자 브라우저
 
-표의 칸과 제약은 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 가 갖는다.
+표의 칸과 제약은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다.
 proxy 의 정책과 이미지, 망, 프로필 디렉터리의 위치는 운영 값이라 `fos-home-infra` 가 갖는다.
 
 ### 상태 전이
@@ -52,7 +54,7 @@ proxy 의 정책과 이미지, 망, 프로필 디렉터리의 위치는 운영 �
 | 켜기 | `STOPPED`, `FAILED` | `RUNNING`. 실패하면 컨테이너를 지우고 `FAILED`. `FAILED` 줄에 번호가 남은 컨테이너를 지우지 못하면 `BROWSER_STOP_FAILED` 로 거절하고 `FAILED` 그대로다 |
 | 끄기 | `RUNNING`, `FAILED` | `STOPPED`. proxy 호출이 실패하면 `FAILED` 와 `stop_failed` |
 | 지우기 | `STOPPED`, `RUNNING`, `FAILED` | 줄 없음. 끈 줄을 그 버전으로 지운 뒤 프로필을 지운다. 그 사이 다른 전이가 줄을 바꿨으면 `BROWSER_BUSY` 이고 줄과 프로필이 남는다 |
-| 자동 중지 | `RUNNING` | `STOPPED`. 유휴 시간이 지났고 쓰는 중인 핸들(`BrowserUsage`)이 없을 때다. 멈추기 직전에 줄을 다시 읽어 아직 유휴인지 본다. 그 사용자가 사람을 기다리면(이번 켜기 뒤에 생긴 대화의 열린 화면 넘기기, 「내 브라우저」 를 쓰는 플러그인의 기다리는 승인) 유휴 시간을 `idle-timeout` 대신 `wait-hold-timeout` 으로 본다. 기다림은 `connector` 가 포트 `BrowserWaitDemand` 로 답하고, 묻다 실패하면 그 줄을 끄지 않는다([browser-cowork 스펙](browser-cowork/spec.md) 의 REQ1) |
+| 자동 중지 | `RUNNING` | `STOPPED`. 유휴 시간이 지났고 쓰는 중인 핸들(`BrowserUsage`)이 없을 때다. 멈추기 직전에 줄을 다시 읽어 아직 유휴인지 본다. 그 사용자가 사람을 기다리면(이번 켜기 뒤에 생긴 대화의 열린 화면 넘기기, 「내 브라우저」 를 쓰는 플러그인의 기다리는 승인) 유휴 시간을 `idle-timeout` 대신 `wait-hold-timeout` 으로 본다. 기다림은 `connector` 가 포트 `BrowserWaitDemand` 로 답하고, 묻다 실패하면 그 줄을 끄지 않는다([browser-cowork 스펙](../browser-cowork/spec.md) 의 REQ1) |
 | 사용자 끄기 | `RUNNING`, `FAILED` | `STOPPED`. 관리자가 허용 목록에서 사용자를 끈 것이 커밋된 뒤 돈다. 프로필과 줄은 남긴다 |
 | 직접 할게요(사람 잠금) | `RUNNING` | 그대로 `RUNNING` 이고 `human_held_at` 을 적는다. 브라우저를 쓰는 금융·구매 승인 줄이 실행 중이면 `BROWSER_APPROVAL_RUNNING`(409)이다. 「돌려주기」, 끄기, 상태 맞추기, 그 사용자의 화면이 모두 닫힌 뒤 `idle-timeout` 이 지나면 비운다. 잠긴 동안 자동 중지는 사람을 기다리는 것으로 본다. 아래 「사람 잠금」 |
 
@@ -90,7 +92,7 @@ Chrome 은 정상 종료에서도 잠금을 남기고, 잠금에 앞 컨테이�
 이미지, 망, 자원, 프로필 루트는 proxy 정책이 강제한다. Control Plane 은 같은 값을 운영 설정으로 받아 생성 요청에 싣는다.
 켜져 있는데 기본값이 없는 값이 비어 있으면 기동을 멈춘다. 중계는 예외라서, 중계 주소나 서명 비밀이 비면 중계만 꺼지고 기동한다.
 중계 주소의 형식 검사는 `BrowserProperties` 가 갖는다.
-서명 비밀은 설정이 아니라 서버 비밀값 `browser_gateway` 에 있고 관리자 화면의 「서버 비밀값」 에서 서버가 새로 만든다([ADR-20261120 / server-secret](../adr/ADR-20261120-server-secret.md)). 옛 설정 `gateway-secret` 은 그 줄이 없을 때 기동하며 한 번 가져오는 데만 쓴다.
+서명 비밀은 설정이 아니라 서버 비밀값 `browser_gateway` 에 있고 관리자 화면의 「서버 비밀값」 에서 서버가 새로 만든다([ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md)). 옛 설정 `gateway-secret` 은 그 줄이 없을 때 기동하며 한 번 가져오는 데만 쓴다.
 
 Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작은 제어 요청의 본문을 버퍼링해 실제 바이트 수를 `Content-Length` 로 보낸다.
 
@@ -110,7 +112,7 @@ Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작
 
 ### 로그인 유지
 
-바뀔 예정: 사람이 대화의 로그인 카드로 로그인하면 묻지 않고 저장하고, 끊긴 로그인은 저장한 값으로 Control Plane 이 다시 한다. Chrome 의 비밀번호 저장은 끄고, 「내 브라우저」 를 지워도 저장한 로그인은 남는다. Control Plane 은 값을 자기가 새로 연 로그인 탭에만 넣고, 넣는 동안 중계는 그 브라우저의 연결을 닫고 새 요청을 기다리게 한다([로그인 정보 보관과 대화 안 로그인 스펙](in-chat-login/spec.md) REQ3, REQ4, REQ11, REQ13, DECISION10, DECISION34, DECISION38, 사용자 2026-11-30. 구조는 [설계](in-chat-login/design.md) 의 「PR1 로그인 탭과 잠금」). 아직 구현하지 않았다.
+바뀔 예정: 사람이 대화의 로그인 카드로 로그인하면 묻지 않고 저장하고, 끊긴 로그인은 저장한 값으로 Control Plane 이 다시 한다. Chrome 의 비밀번호 저장은 끄고, 「내 브라우저」 를 지워도 저장한 로그인은 남는다. Control Plane 은 값을 자기가 새로 연 로그인 탭에만 넣고, 넣는 동안 중계는 그 브라우저의 연결을 닫고 새 요청을 기다리게 한다([로그인 정보 보관과 대화 안 로그인 스펙](../in-chat-login/spec.md) REQ3, REQ4, REQ11, REQ13, DECISION10, DECISION34, DECISION38, 사용자 2026-11-30. 구조는 [설계](../in-chat-login/design.md) 의 「PR1 로그인 탭과 잠금」). 아직 구현하지 않았다.
 
 끌 때 컨테이너를 지우므로 로그인은 프로필 디렉터리에 남은 것만 다음 기동으로 이어진다.
 프로필을 만들거나 켤 때 `Default/Preferences` 가 없으면 「이전 세션 이어서 열기」 설정을 주인만 읽는 권한으로 써 둔다. 정상 종료한 뒤 다음 기동에서 세션 쿠키도 돌아오게 하려는 것이다. 끄기는 SIGTERM 뒤 기다리므로 정상 종료다.
@@ -155,11 +157,11 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 
 중계로 열린 탭 연결(`devtools/page/<탭>`)이 붙은 탭, 중계의 `/json/new` 가 만든 지 30초 안이고 아직 연결이 붙지 않은 탭, 그런 탭이 연 탭(`openerId`), 승인한 화면 조작이 도는 동안의 탭(`BrowserPageActs` 가 `BrowserAgentTabs.hold` 로 쥔다)을 에이전트가 쥔 탭으로 본다. 브라우저 수준 연결(쿠키 읽기)은 탭을 쥐지 않는다. 화면 넘기기로 남긴 탭은 연결이 닫혀 쥐지 않는다.
 상태는 `BrowserAgentTabs` 가 JVM 메모리에 둔다. 연 탭은 화면이 처음 보는 탭이 있고 쥔 탭이 있을 때만 브라우저 수준 CDP 의 탭 목록 명령(getTargets)으로 읽는다.
-판정과 값의 근거는 [browser-cowork 설계](browser-cowork/design.md) 의 「PR2 에이전트가 쥔 탭」 이 갖는다. 사람이 브라우저를 넘겨받으면 그 브라우저의 쥔 탭 기록을 지운다.
+판정과 값의 근거는 [browser-cowork 설계](../browser-cowork/design.md) 의 「PR2 에이전트가 쥔 탭」 이 갖는다. 사람이 브라우저를 넘겨받으면 그 브라우저의 쥔 탭 기록을 지운다.
 
 #### 사람 잠금
 
-사람이 「직접 할게요」 로 브라우저를 쥔 동안 중계는 에이전트의 모든 요청을 거절한다(아래 「받는 것」). 결정은 [ADR-20261116 / browser-lock](../adr/ADR-20261116-browser-lock.md), 상세는 [browser-cowork 설계](browser-cowork/design.md) 의 「PR3 사람 잠금」 이 갖는다.
+사람이 「직접 할게요」 로 브라우저를 쥔 동안 중계는 에이전트의 모든 요청을 거절한다(아래 「받는 것」). 결정은 [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md), 상세는 [browser-cowork 설계](../browser-cowork/design.md) 의 「PR3 사람 잠금」 이 갖는다.
 
 - 잠금은 `user_browser.human_held_at` 이고 `BrowserHumanHold` 가 조건부 갱신으로만 쓴다. 넘겨받는 순간 열린 중계 연결을 close code 4423 으로 닫는다.
 - 잠긴 동안 「내 브라우저」 를 쓰는 플러그인의 승인은 쓰지 않고 `CONNECTOR_BROWSER_HELD`(409)로 거절한다. 줄은 기다림 그대로다.
@@ -185,15 +187,15 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 
 ### 대화 위 화면
 
-바뀔 예정: 로그인 넘기기는 옆 패널 대신 그 답 아래 대화 흐름에 「○○ 로그인이 필요해요」 카드로 뜨고, 보고 있는 대화면 저절로 펼쳐 우리 아이디·비밀번호 칸을 보인다. 「맡긴 일 N건」 에는 세지 않는다. 사람이 넣은 값은 Control Plane 이 사이트 칸에 넣어 제출하고, 칸을 알아보지 못하는 화면만 그 카드 자리(휴대폰은 전체 화면)에 원격 화면을 연다. 그 뒤 PR 에서 나머지 넘기기도 대화 안 카드와 그 자리의 화면으로 옮긴다([로그인 정보 보관과 대화 안 로그인 스펙](in-chat-login/spec.md) REQ1, REQ2, REQ16, DECISION35, DECISION36, DECISION41, 사용자 2026-11-30. 구조는 [설계](in-chat-login/design.md) 의 「PR1 카드 API」 와 「PR1 카드의 자리(웹)」). 아직 구현하지 않았다.
+바뀔 예정: 로그인 넘기기는 옆 패널 대신 그 답 아래 대화 흐름에 「○○ 로그인이 필요해요」 카드로 뜨고, 보고 있는 대화면 저절로 펼쳐 우리 아이디·비밀번호 칸을 보인다. 「맡긴 일 N건」 에는 세지 않는다. 사람이 넣은 값은 Control Plane 이 사이트 칸에 넣어 제출하고, 칸을 알아보지 못하는 화면만 그 카드 자리(휴대폰은 전체 화면)에 원격 화면을 연다. 그 뒤 PR 에서 나머지 넘기기도 대화 안 카드와 그 자리의 화면으로 옮긴다([로그인 정보 보관과 대화 안 로그인 스펙](../in-chat-login/spec.md) REQ1, REQ2, REQ16, DECISION35, DECISION36, DECISION41, 사용자 2026-11-30. 구조는 [설계](../in-chat-login/design.md) 의 「PR1 카드 API」 와 「PR1 카드의 자리(웹)」). 아직 구현하지 않았다.
 
-플러그인이 사람이 해야 하는 화면에서 멈춰 대화에 화면 넘기기 카드가 생기면([ADR-20261111 / connector-handoff](../adr/ADR-20261111-connector-handoff.md)), 사람은 대화를 떠나지 않고 옆 패널에서 그 탭을 다룬다.
-옆 패널은 「맡긴 일」 과 「내 브라우저」 두 탭이다. 「맡긴 일」 에는 그 대화의 묻는 카드, 진행 중·확인 필요인 맡긴 일 카드, 어느 맡긴 일에도 딸리지 않은 넘기기와 승인 카드가 이 차례로 모이고, 위 막대(넓은 화면은 대화 머리 줄)에는 맡긴 일 한 줄과 「할 일」 단추만 남는다. 맡긴 일 카드는 그 일을 맡긴 답 아래에도 있고, 카드에 딸린 넘기기와 승인은 그 카드 안에 보인다([휴대폰 기본 대화 설계](mobile-default-chat/design.md) 의 「맡긴 일 카드의 상태 모델」).
-결정은 [ADR-20261112 / handoff-drawer](../../web/docs/adr/ADR-20261112-handoff-drawer.md) 와 [ADR-20261113 / todo-tab](../../web/docs/adr/ADR-20261113-todo-tab.md), 요구와 결정 표는 [스펙](user-browser/spec.md), 구조는 [설계](user-browser/design.md)가 갖는다.
+플러그인이 사람이 해야 하는 화면에서 멈춰 대화에 화면 넘기기 카드가 생기면([ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md)), 사람은 대화를 떠나지 않고 옆 패널에서 그 탭을 다룬다.
+옆 패널은 「맡긴 일」 과 「내 브라우저」 두 탭이다. 「맡긴 일」 에는 그 대화의 묻는 카드, 진행 중·확인 필요인 맡긴 일 카드, 어느 맡긴 일에도 딸리지 않은 넘기기와 승인 카드가 이 차례로 모이고, 위 막대(넓은 화면은 대화 머리 줄)에는 맡긴 일 한 줄과 「할 일」 단추만 남는다. 맡긴 일 카드는 그 일을 맡긴 답 아래에도 있고, 카드에 딸린 넘기기와 승인은 그 카드 안에 보인다([휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「맡긴 일 카드의 상태 모델」).
+결정은 [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/ADR-20261112-handoff-drawer.md) 와 [ADR-20261113 / todo-tab](../../../../web/docs/adr/ADR-20261113-todo-tab.md), 요구와 결정 표는 [스펙](spec.md), 구조는 [설계](design.md)가 갖는다.
 
 | 경우 | 화면 |
 | --- | --- |
-| 「할 일」 단추, 위 막대 한 줄 | 옆 패널의 「맡긴 일」 탭을 연다. 한 줄은 셀 것이 1건이고 그것이 이 대화의 카드면 그 카드 자리로 간다([기본 대화 하나](single-chat-ui.md) 의 「위 막대 한 줄」). 작업 과정·결과물과 같은 자리다. 1024px 이상은 대화 옆에 붙어 입력창을 함께 쓰고, 좁으면 전체 폭 시트로 덮는다. 한 줄은 맡긴 일 하나를 한 건으로 세고, 카드에 딸리지 않은 묻는 카드, 넘기기, 승인을 확인 필요로 한 건씩 더한다(승인은 줄마다 한 건) |
+| 「할 일」 단추, 위 막대 한 줄 | 옆 패널의 「맡긴 일」 탭을 연다. 한 줄은 셀 것이 1건이고 그것이 이 대화의 카드면 그 카드 자리로 간다([기본 대화 하나](../../chat/single-chat-ui/README.md) 의 「위 막대 한 줄」). 작업 과정·결과물과 같은 자리다. 1024px 이상은 대화 옆에 붙어 입력창을 함께 쓰고, 좁으면 전체 폭 시트로 덮는다. 한 줄은 맡긴 일 하나를 한 건으로 세고, 카드에 딸리지 않은 묻는 카드, 넘기기, 승인을 확인 필요로 한 건씩 더한다(승인은 줄마다 한 건) |
 | 탭의 맡긴 일 카드에서 「이 카드로 가기」 | 패널을 닫고 대화 안의 그 카드 자리로 간다 |
 | 「맡긴 일」 탭이나 맡긴 일 카드의 넘기기 카드에서 「내 브라우저 열기」 | 같은 패널의 「내 브라우저」 탭에 그 카드의 탭을 띄운다. 화면 안의 입력과 도구 줄은 `/browser` 와 같다. 넘기기를 고르기 전에는 「내 브라우저」 탭을 누를 수 없다 |
 | 보고 있는 대화에 새 넘기기가 생긴다 | 「내 브라우저」 탭이 저절로 열린다. 대화를 처음 열거나 새로 고쳤을 때 이미 있던 카드는 열지 않는다. 처음 성공한 목록 읽기의 번호를 기준으로 판정해 서버와 기기의 시계를 비교하지 않는다 |
@@ -201,7 +203,7 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 | 화면 넘기기 알림을 누른다 | `/?handoff=<넘기기가 생긴 대화 번호>` 로 기본 대화에 간다. 그 번호가 기본 대화면 가장 최근 넘기기의 「내 브라우저」 탭을, 보관함 대화면 승인 알림처럼 「맡긴 일」 탭을 열고 주소에서 표시를 지운다. 열 것이 없으면 대화만 연다 |
 | 승인 알림을 누른다 | `/?todo=open` 으로 기본 대화에 가서, 그 대화의 승인 줄과 「다른 대화에서 기다리는 것」 을 모두 읽은 뒤 「맡긴 일」 탭에 보일 것이 있으면 열고 주소에서 표시를 지운다. 없으면 대화만 연다 |
 | 탭을 옮긴다 | 보이는 탭만 그린다. 「내 브라우저」 로 돌아오면 화면을 다시 열어 넘긴 탭으로 옮기고 주소 기준도 다시 잡는다 |
-| 「다 했어요」, 「그만할래요」(카드와 「내 브라우저」 탭) | 패널을 닫고 그 카드 하나를 닫기 API 로 닫는다. 처음 닫은 요청일 때만 정해 둔 글을 보낸다. 다른 창이 먼저 닫았거나, 「다 했어요」 인데 남긴 탭이나 연결이 없어 이어 갈 수 없으면 보내지 않고, 이어 갈 수 없을 때는 대화에 알림 줄이 남는다. 결제 넘기기는 「결제했어요」 와 「사지 않을래요」 두 단추다([네이버 쇼핑 설계](naver-shopping/design.md)의 「결제 카드의 두 단추」, [휴대폰 기본 대화 설계](mobile-default-chat/design.md) 의 「단추 닫기 API」) |
+| 「다 했어요」, 「그만할래요」(카드와 「내 브라우저」 탭) | 패널을 닫고 그 카드 하나를 닫기 API 로 닫는다. 처음 닫은 요청일 때만 정해 둔 글을 보낸다. 다른 창이 먼저 닫았거나, 「다 했어요」 인데 남긴 탭이나 연결이 없어 이어 갈 수 없으면 보내지 않고, 이어 갈 수 없을 때는 대화에 알림 줄이 남는다. 결제 넘기기는 「결제했어요」 와 「사지 않을래요」 두 단추다([네이버 쇼핑 설계](../../connectors/naver-shopping/design.md)의 「결제 카드의 두 단추」, [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「단추 닫기 API」) |
 | 넘긴 탭의 주소가 바뀐다(`#` 뒤만 다른 것은 제외), 넘긴 탭이 닫힌다 | 「내 브라우저」 탭 아래에 「화면이 바뀌었어요. 다 마치셨나요?」 를 보인다. 저절로 보내지 않는다. 「아직이에요」 는 그때 주소를 새 기준으로 삼는다. 기준은 탭을 열고 받은 첫 탭 목록의 주소이고, 넘긴 탭이 처음부터 없으면 묻지 않는다 |
 | 보이던 넘기기가 닫힌다(카드의 단추, 같은 플러그인의 다음 호출이 넘기기 없이 끝나거나 새 넘기기를 냄). 사람이 다른 질문을 보내거나 「돌려주기」 를 눌러도 닫히지 않는다 | 「내 브라우저」 탭이면 패널도 닫힌다. 「맡긴 일」 탭이면 기억만 지운다. 다른 옆 패널은 건드리지 않는다 |
 | 「맡긴 일」 탭을 보는 중에 카드가 모두 사라진다 | 패널을 닫는다 |
@@ -211,7 +213,7 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 | 「에이전트 화면 보기」 | 옆 패널의 「내 브라우저」 탭에 화면을 열고 첫 탭 목록에서 에이전트가 쥔 첫 탭으로 한 번 옮긴다. 쥔 탭이 아직 없으면 처음 보일 때 옮긴다. 다시 누르면 화면을 새로 만들어 다시 옮긴다. 새 넘기기가 생기면 지금처럼 그 넘기기의 화면으로 바뀐다 |
 | 도구가 끝난다 | 단추가 사라지고 열린 패널은 남는다. 화면의 띠는 쥔 탭을 놓은 뒤 다음 탭 목록에서 사라진다 |
 
-묻는 카드는 답 안에도 그대로 있고([채팅](chat.md) 의 「질문 카드가 갈리는 지점」), 「맡긴 일」 탭에는 지금 누를 수 있는 카드 하나만 더 보인다. 묻는 카드로는 패널을 저절로 열지 않는다.
+묻는 카드는 답 안에도 그대로 있고([채팅](../../chat/chat/README.md) 의 「질문 카드가 갈리는 지점」), 「맡긴 일」 탭에는 지금 누를 수 있는 카드 하나만 더 보인다. 묻는 카드로는 패널을 저절로 열지 않는다.
 
 `web/test/browser/handoff-card.spec.ts`, `web/test/browser/todo-panel.spec.ts`, `web/test/browser/task-card.spec.ts`, `web/test/unit/handoff.test.ts`, `web/test/unit/todo.test.ts`, `web/test/unit/task-card.test.ts` 가 확인한다.
 
@@ -223,14 +225,14 @@ Control Plane 은 브라우저의 CDP 에 컨테이너 IP 로 닿고 `Origin` �
 
 ### 중계
 
-결정은 [ADR-20261007 / user-browser](../adr/ADR-20261007-user-browser.md) 의 「중계」 와 [ADR-20261008 / browser-gateway-token](../../backend/docs/adr/ADR-20261008-browser-gateway-token.md) 이 갖는다.
+결정은 [ADR-20261007 / user-browser](../../../adr/ADR-20261007-user-browser.md) 의 「중계」 와 [ADR-20261008 / browser-gateway-token](../../../../backend/docs/adr/ADR-20261008-browser-gateway-token.md) 이 갖는다.
 바인딩 설치와 확인 도구 호출이 `<gateway-base-url>/<접근 표식>` 을 플러그인의 env 에 넣고, 플러그인은 그 주소를 Chrome 의 CDP 주소처럼 부른다.
 
 #### 접근 표식
 
-표식의 모양, 서명할 글, 만료는 [ADR-20261008 / browser-gateway-token](../../backend/docs/adr/ADR-20261008-browser-gateway-token.md) 의 「결정」 이, 형식 검사와 비교는 `BrowserGatewayTokens` 가 갖는다.
+표식의 모양, 서명할 글, 만료는 [ADR-20261008 / browser-gateway-token](../../../../backend/docs/adr/ADR-20261008-browser-gateway-token.md) 의 「결정」 이, 형식 검사와 비교는 `BrowserGatewayTokens` 가 갖는다.
 같은 바인딩은 늘 같은 표식을 받는다. 그래서 다시 설치해도 서버 정의가 바뀌지 않는다.
-서명 비밀을 새로 만들면 옛 표식은 바로 무효다. Control Plane 이 브라우저를 쓰는 플러그인의 바인딩을 모두 다시 설치한다([서버 비밀값 스펙](secret-store/spec.md) 의 REQ18). 그 바인딩은 대개 그 서버만 껐다 켜서 몇 분 안에 자동 반영된다. 이미 공유 gateway 재시작을 기다리던 바인딩과 플러그인 파일이 바뀐 바인딩은 재시작 대기로 남아 gateway 가 다시 뜬 뒤 스스로 반영된다([ADR-20261120 / connector-auto-apply](../adr/ADR-20261120-connector-auto-apply.md)).
+서명 비밀을 새로 만들면 옛 표식은 바로 무효다. Control Plane 이 브라우저를 쓰는 플러그인의 바인딩을 모두 다시 설치한다([서버 비밀값 스펙](../../platform/secret-store/spec.md) 의 REQ18). 그 바인딩은 대개 그 서버만 껐다 켜서 몇 분 안에 자동 반영된다. 이미 공유 gateway 재시작을 기다리던 바인딩과 플러그인 파일이 바뀐 바인딩은 재시작 대기로 남아 gateway 가 다시 뜬 뒤 스스로 반영된다([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md)).
 
 #### 받는 것
 
@@ -247,7 +249,7 @@ Control Plane 은 브라우저의 CDP 에 컨테이너 IP 로 닿고 `Origin` �
 5. 사람이 브라우저를 쥐고 있으면 브라우저를 켜지 않고 423 이다(WebSocket 은 아래)
 6. 주인의 브라우저가 없으면 만들고 꺼져 있으면 켠다. 다른 전이가 진행 중이면 `start-timeout` 까지 다시 본다
 7. 동시 수가 찼으면 503, 켜지 못했으면 502, 기다려도 `RUNNING` 이 되지 않으면 503 이다
-8. 활동을 기록하고 Chrome 에 넘긴다. Chrome 이 닿지 않거나 200 이 아닌 답을 주면 502 다. 단 `json/close/<탭>` 은 그 탭을 가리키는 열린 넘기기 카드나 살아 있는 이어 가기 표식이 있으면 넘기지 않고 409 다(판정하지 못해도 409). 사람이 풀고 있는 탭을 다른 호출이 닫지 않게 한다([browser-cowork 설계](browser-cowork/design.md) 「PR4 열린 넘기기의 탭 지키기」)
+8. 활동을 기록하고 Chrome 에 넘긴다. Chrome 이 닿지 않거나 200 이 아닌 답을 주면 502 다. 단 `json/close/<탭>` 은 그 탭을 가리키는 열린 넘기기 카드나 살아 있는 이어 가기 표식이 있으면 넘기지 않고 409 다(판정하지 못해도 409). 사람이 풀고 있는 탭을 다른 호출이 닫지 않게 한다([browser-cowork 설계](../browser-cowork/design.md) 「PR4 열린 넘기기의 탭 지키기」)
 
 오류 응답의 본문은 비운다. 플러그인은 상태 코드만 본다.
 Chrome 에는 `BrowserRuntime#cdpAddress` 가 준 IP 주소로 `Origin` 없이 보낸다. `Host` 가 IP 라 Chrome 의 `Host` 검사를 지난다.
@@ -275,4 +277,4 @@ Chrome 에는 `BrowserRuntime#cdpAddress` 가 준 IP 주소로 `Origin` 없이 �
 | 승인한 실행 | 싣지 않는다. 대시보드가 설치한 서버 정의의 값을 쓴다 |
 
 중계가 꺼졌으면 빈 값을 싣는다. 설치는 막지 않고, 플러그인이 브라우저에 닿지 못한다고 답해 연결 확인이 실패로 보인다.
-요청 본문의 칸과 대시보드가 값을 넣는 규칙은 [플러그인 설치](connector.md) 의 「바인딩 설치」 와 [`hermes/README.md`](../../hermes/README.md) 의 플러그인 경로가 갖는다.
+요청 본문의 칸과 대시보드가 값을 넣는 규칙은 [플러그인 설치](../../connectors/connector/README.md) 의 「바인딩 설치」 와 [`hermes/README.md`](../../../../hermes/README.md) 의 플러그인 경로가 갖는다.

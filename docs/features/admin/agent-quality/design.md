@@ -131,7 +131,7 @@ sequenceDiagram
 
 1. 문항은 별도 작업(`BackgroundTasks`)에서 `send` 로 보낸다. 실행기 스레드는 그 기능의 끝남 조건을 1초 남짓 간격으로 본다.
 2. 끝남 조건은 기능마다 다르다. 보통은 `send` 가 돌아온 것이다. 위임은 `send` 가 돌아오고, 자식 실행이 끝났고, 대화에 전할 결과(루트가 바로 맡긴 자식의 `SUCCEEDED`·`FAILED`)에 모두 전했다는 표시가 있고, 도는 전달 묶음(`ChatService.deliveryStates` 의 `DELIVERING`)이 없고, 대화에 도는 turn(`TurnCancellation.markOf`)이 없을 때다(`DeployCheckObserver.delegationSettled`).
-   결과는 두 길로 전해진다. 상한 안에 끝난 맡김은 `agent_delegate` 의 도구 응답이 전하고 전했다는 표시만 남긴다. 묶음도 자동 답도 없다([ADR-20261121 / delegate-wait](../../../backend/docs/adr/ADR-20261121-delegate-wait.md)). 상한을 넘긴 맡김은 자동 답의 묶음이 전한다. 묶음이 끝나기만 기다리면 앞의 길에서 마감까지 돈다.
+   결과는 두 길로 전해진다. 상한 안에 끝난 맡김은 `agent_delegate` 의 도구 응답이 전하고 전했다는 표시만 남긴다. 묶음도 자동 답도 없다([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md)). 상한을 넘긴 맡김은 자동 답의 묶음이 전한다. 묶음이 끝나기만 기다리면 앞의 길에서 마감까지 돈다.
    판정의 「전해짐」 도 같다. 묶음이 `DELIVERED` 이거나, 성공한 자식에 전했다는 표시가 있고 그 자식이 어느 묶음에도 들지 않았으면(도구 응답으로 전함) 전해진 것이다.
 3. 10분이 지나면 도는 turn 의 실행 번호를 `TurnCancellation.markOf(conversationId)` 로 읽어 `ChatService.stop` 을 부르고, 도는 위임 자식은 `AgentDelegationService` 의 중지로 멈춘다. 그 기능을 `TIMED_OUT` 으로 적는다.
 4. `send` 가 `HERMES_RUN_TIMEOUT` 으로 끝나면(Hermes 기다림 상한 `hermes.run-timeout`) 원격 run 이 남아 있을 수 있다. 그 기능을 `TIMED_OUT`(까닭 `HERMES_TIMEOUT`)으로 적는다. turn 잠금은 이미 풀려 `ChatService.stop` 으로 멈출 수 없고, 남은 원격 run 은 기존 잃은 run 정리(`LostRunRelease`)가 다음 제출 때 푼다.
@@ -161,7 +161,7 @@ sequenceDiagram
 
 ### 실패 알림
 
-새 `NotificationKind.QUALITY_CHECK_FAILED`. 받는 사람은 기존 관리자 알림 관례(`DEFAULT_TOOLS_PENDING` 등)와 같이 그룹의 차단되지 않은 `ADMIN` 이다. `target_type` 은 새 값 `ADMIN_QUALITY` 이고 목록 화면을 가리키는 종류라 `target_public_id` 를 비운다. 그래서 `NotificationTargetType.list()`, data-schema 의 `notification` 절(목록 화면 종류 목록), 웹의 알림 이동 대상, `docs/features/attention.md` 의 알림 종류 표를 같은 PR 에서 고친다. `source_public_id` 는 `quality_run.public_id` 다. `quality_run` 을 `FAILED` 로 바꾸는 트랜잭션에서 알림을 함께 만든다(알림과 그 원인은 한 트랜잭션). 본문은 실패한 기능 이름만 담는다. 다음 확인이 통과하면 앞 실패 알림을 `resolve` 로 읽음 처리하지 않는다. 실패 기록은 사람이 보고 지운다.
+새 `NotificationKind.QUALITY_CHECK_FAILED`. 받는 사람은 기존 관리자 알림 관례(`DEFAULT_TOOLS_PENDING` 등)와 같이 그룹의 차단되지 않은 `ADMIN` 이다. `target_type` 은 새 값 `ADMIN_QUALITY` 이고 목록 화면을 가리키는 종류라 `target_public_id` 를 비운다. 그래서 `NotificationTargetType.list()`, data-schema 의 `notification` 절(목록 화면 종류 목록), 웹의 알림 이동 대상, `docs/features/proactive/attention/README.md` 의 알림 종류 표를 같은 PR 에서 고친다. `source_public_id` 는 `quality_run.public_id` 다. `quality_run` 을 `FAILED` 로 바꾸는 트랜잭션에서 알림을 함께 만든다(알림과 그 원인은 한 트랜잭션). 본문은 실패한 기능 이름만 담는다. 다음 확인이 통과하면 앞 실패 알림을 `resolve` 로 읽음 처리하지 않는다. 실패 기록은 사람이 보고 지운다.
 
 ### 화면
 
@@ -261,7 +261,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 2. `GET /api/v1/admin/quality/checks/{publicId}` 를 1분마다 부르고, `status` 가 `PASSED` 나 `FAILED` 가 되면 멈춘다. 기다리는 상한은 기능 수에 10분을 곱하고 10분을 더한 값이다. 넘거나 Control Plane 이 응답하지 않으면 실패로 본다.
 3. `FAILED` 나 실패로 본 경우 파이프라인 알림을 보낸다. 되돌리기는 하지 않는다.
 4. 평가 전용 사용자의 Hermes profile 은 Control Plane 이 만든다. 운영 저장소는 profile 을 따로 만들지 않는다.
-5. 평가 사용자를 준비하기 전에 그 profile 을 실행 공간 정책과 첨부(`vision`) 정책에 등록한다. 그림 만들기와 사진 조회 도구는 등록된 profile 에서만 켜진다([ADR-20261119 / image-gen-defaults](../../adr/ADR-20261119-image-gen-defaults.md), ADR-091). 공유 gateway 를 다시 띄우는 배포 단계가 그 profile 도 포함하는지 확인한다.
+5. 평가 사용자를 준비하기 전에 그 profile 을 실행 공간 정책과 첨부(`vision`) 정책에 등록한다. 그림 만들기와 사진 조회 도구는 등록된 profile 에서만 켜진다([ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md), ADR-091). 공유 gateway 를 다시 띄우는 배포 단계가 그 profile 도 포함하는지 확인한다.
 
 ## PR2a: 평가 사용자로 묶음 문항 돌리기
 
@@ -327,7 +327,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 ### 판정
 
 `test/model-eval/concepts/score.ts` 와 `test/model-eval/answer/score.ts` 의 판정을 Java 의 순수 함수로 옮긴다. 답변 품질은 사진 요청 판정(`photo-request`)과 답 형식 검사(`formatCheck`)까지 옮긴다. 사람 비교 결과를 받는 `--compare` 는 옮기지 않는다. 통과 판정에 쓰지 않는 속도 참고 값(걸린 시간 평균, 도구 수, 도구 차례)도 옮기지 않았다. 화면과 정리 PR 이 속도 참고 값을 옮기지 않기로 확정했다. 통과 기준에 쓰지 않았고 실행 트리에서 다시 셀 수 있다. 문항마다 `elapsedMs` 는 남긴다. 사람 판정을 적을 자리는 PR2b(REQ8)가 만들고, 그때까지 답변 품질 묶음은 규칙 기준을 넘으면 지금처럼 「사람 비교 대기」 로 보인다. 옮긴 판정은 같은 입력에 같은 결과를 내는지 옛 테스트의 사례를 그대로 단위 테스트로 옮겨 본다(REQ6).
-출처 링크 열어 보기는 GET 으로 열고 본문은 읽지 않는다. `shared` 로 꺼낸 공개 주소 읽기를 쓴다. 호스트를 풀어 공개 IP 일 때만 그 IP 에 고정해 연결하고, 넘겨주기(redirect)마다 다시 본다. 이름 풀이를 바꿔치기해 내부 주소로 가는 것을 막는다. 링크 사진 받기와 같은 금지 목록을 쓰고, https 와 http 의 기본 포트만 연다. 검사에 걸려 열지 않은 주소(내부 주소, 금지 목록, 다른 포트, 금지 목록이 비어 모두 막힘)는 「확인 못 함」 이고 비율에서 뺀다. 연결 실패, 풀리지 않는 이름, 시간 초과(링크 하나 15초)는 옛 판정(`docs/features/answer-quality.md` 의 「세는 규칙」)처럼 닫힘이다. 연결·읽기 제한 시간과 넘겨주기 상한(기본 5회)은 링크 사진 받기 설정을 함께 쓴다. 옛 스크립트는 넘겨주기를 20회까지 따라갔고 사이트 하나에 15초를 기다렸으므로, 느린 사이트와 넘겨주기가 긴 주소는 옛 결과보다 닫힘이 늘 수 있다. IP 글자 호스트와 한글 도메인은 주소 검사에 걸려 확인 못 함이다. 답은 문항의 모든 루트 실행의 글이 있는 답이고, 사진 요청과 맡기기는 모든 루트 트리의 끝난 도구 사건으로 본다. 옛 score 는 마지막 사용자 turn 의 트리만 봤지만 답변 품질 문항은 한 차례라 위임 결과를 전하는 자동 turn 의 사건이 더해질 뿐이다.
+출처 링크 열어 보기는 GET 으로 열고 본문은 읽지 않는다. `shared` 로 꺼낸 공개 주소 읽기를 쓴다. 호스트를 풀어 공개 IP 일 때만 그 IP 에 고정해 연결하고, 넘겨주기(redirect)마다 다시 본다. 이름 풀이를 바꿔치기해 내부 주소로 가는 것을 막는다. 링크 사진 받기와 같은 금지 목록을 쓰고, https 와 http 의 기본 포트만 연다. 검사에 걸려 열지 않은 주소(내부 주소, 금지 목록, 다른 포트, 금지 목록이 비어 모두 막힘)는 「확인 못 함」 이고 비율에서 뺀다. 연결 실패, 풀리지 않는 이름, 시간 초과(링크 하나 15초)는 옛 판정(`docs/features/chat/answer-quality/README.md` 의 「세는 규칙」)처럼 닫힘이다. 연결·읽기 제한 시간과 넘겨주기 상한(기본 5회)은 링크 사진 받기 설정을 함께 쓴다. 옛 스크립트는 넘겨주기를 20회까지 따라갔고 사이트 하나에 15초를 기다렸으므로, 느린 사이트와 넘겨주기가 긴 주소는 옛 결과보다 닫힘이 늘 수 있다. IP 글자 호스트와 한글 도메인은 주소 검사에 걸려 확인 못 함이다. 답은 문항의 모든 루트 실행의 글이 있는 답이고, 사진 요청과 맡기기는 모든 루트 트리의 끝난 도구 사건으로 본다. 옛 score 는 마지막 사용자 turn 의 트리만 봤지만 답변 품질 문항은 한 차례라 위임 결과를 전하는 자동 turn 의 사건이 더해질 뿐이다.
 `instructionIncludes` 는 답이 링크한 예약 작업의 지시문을 `TaskService` 로 읽어 본다.
 
 ### 저장: `quality_run` 의 `EVAL`
@@ -383,7 +383,7 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 - 기능 PR 은 `quality/bundles/` 에 자기 기능 묶음 파일을 더하거나 문항을 더한다. 묶음 id 는 기능 폴더 id 를 쓴다.
 - 배포 뒤 코디네이터가 `scripts/dev/run-eval.ts --bundle <id>` 로 돌린다. 스크립트는 관리자 API 로 시작하고 끝날 때까지 기다린 뒤 묶음 결과와 문항 결과 표를 낸다. 종료 코드는 0 통과, 1 미달, 2 실행 오류다. 토큰과 주소는 환경 변수로만 받고 출력하지 않는다.
 - 루트 `AGENTS.md` 의 「Hermes 연동을 바꿨으면 배포 뒤 왕복시켜 본다」 를 「기능 묶음을 돌려 본다」 로 고치고, 묶음으로 못 하는 확인만 사람 계정으로 한다는 예외를 적는다(스펙 REQ18).
-- 서비스 개념 스펙 REQ6, DECISION33 과 설계 「평가 세트」, `docs/features/answer-quality.md` 의 실행 방법을 이 길로 고친다.
+- 서비스 개념 스펙 REQ6, DECISION33 과 설계 「평가 세트」, `docs/features/chat/answer-quality/README.md` 의 실행 방법을 이 길로 고친다.
 
 ### 실패와 일관성
 

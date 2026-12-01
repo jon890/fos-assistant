@@ -35,7 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 답 판정 하네스를 실제 모델로 돌린다. {@code ./gradlew memoryJudgeEval} 만 이 검사를 돌리고 설정이 없으면 건너뛴다. 방법은
- * {@code docs/features/memory.md} 의 「답 판정」 이 갖는다.
+ * {@code docs/features/memory/memory/README.md} 의 「답 판정」 이 갖는다.
  *
  * <p>품질 단언은 두지 않는다. 판정 모델과 예산을 사용자가 정하고 사람 대조로 판정기를 확인하기 전에는 숫자를 게이트로 쓰지 않는다.
  */

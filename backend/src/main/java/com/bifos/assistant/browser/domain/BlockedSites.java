@@ -9,7 +9,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 에이전트가 보지도 열지도 않는 사이트의 기본 목록이다(docs/features/agent-browser/design.md 의 「PR2 막는 사이트」).
+ * 에이전트가 보지도 열지도 않는 사이트의 기본 목록이다(docs/features/browser/agent-browser/design.md 의 「PR2 막는 사이트」).
  *
  * <p>항목과 같은 호스트와 그 아래 호스트를 막는다. 돈이 오가거나(은행, 카드, 증권, 간편결제), 본인 인증으로 민원을 내거나(정부 누리집),
  * 계정과 비밀번호를 바꾸는 화면이다. 그 사이트에서 에이전트가 할 일이 없고, 화면 글이 모델에 들어가는 것만으로 위험하다. 관리자가 그룹마다 더하는

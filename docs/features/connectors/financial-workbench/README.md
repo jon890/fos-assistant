@@ -1,12 +1,14 @@
 # 금융 워크벤치 플러그인
 
+상태: 구현됨
+
 사용자의 금융 온톨로지 워크벤치를 조회하고, 체결을 기록하고, 해석을 제안으로 올리는 플러그인을 이 저장소가 받는 방식이다.
 
 covers: `hermes/tests/fixtures/valuation-ontology/`, `hermes/tests/test_connector_workbench_plugin.py`
 
 플러그인은 워크벤치 저장소 [`jon890/fos-graphrag`](https://github.com/jon890/fos-graphrag) 의 `plugin/`(이름 `valuation-ontology`, 화면 제목 「금융 워크벤치」)이다.
 도구는 그 저장소의 서버가 연 원격 MCP(`/mcp`)에 있고, 도구의 입력과 결과, 오류는 그 저장소 API 계약 문서의 「원격 MCP」 절이 갖는다.
-이 저장소는 그 플러그인을 원격 MCP 플러그인으로 받는다. 받는 규칙은 [ADR-20261026 / remote-mcp-plugin](../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md) 이 갖고, 플러그인 공통 계약은 [플러그인 연결](connector.md) 과 [플러그인 도구 정책](connector-policy.md) 이 갖는다.
+이 저장소는 그 플러그인을 원격 MCP 플러그인으로 받는다. 받는 규칙은 [ADR-20261026 / remote-mcp-plugin](../../../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md) 이 갖고, 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 이 문서는 등록 칸과 운영 값, 도구 정책과 그 까닭, 오류, 보안, 실제 계정으로 확인할 것을 갖는다.
 
 **도구 정책은 워크벤치 저장소의 `plugin/assistant.json` 이 선언한다.** `.mcp.json` 에는 헤더가 없어 선언 없이 받으면 토큰 칸이 생기지 않고, 헤더를 `.mcp.json` 에 넣으면 Claude Code 와 Codex 의 OAuth 사용자가 깨진다(사용자 결정 2026-11-02).
@@ -78,7 +80,7 @@ MCP 서버 이름은 `valuation-ontology` 다. 조회 도구는 서버에서 `re
 
 ## 오류
 
-원격 서버는 도구 오류를 `isError` 결과의 `{code, message, details}` 로 돌려준다. 대시보드는 이 모양에서 `assistant.json` 의 `errors` 에 선언한 코드와 정수 세부만 넘기고 `message` 는 버린다([플러그인 연결](connector.md) 의 「대시보드 plugin 계약」).
+원격 서버는 도구 오류를 `isError` 결과의 `{code, message, details}` 로 돌려준다. 대시보드는 이 모양에서 `assistant.json` 의 `errors` 에 선언한 코드와 정수 세부만 넘기고 `message` 는 버린다([플러그인 연결](../connector/README.md) 의 「대시보드 plugin 계약」).
 워크벤치의 선언은 세부(`details`)를 넘기지 않는다. 항목 번호와 `retryAfterSeconds` 같은 세부는 승인한 실행에서는 에이전트에 가지 않는다.
 대화 허락이나 상시 허락으로 바로 실행한 호출은 Hermes 가 결과 글을 그대로 모델에 주므로 `message` 와 세부가 보인다.
 그래서 승인한 `propose_ontology_change` 가 `ONTOLOGY_INVALID` 로 실패하면 에이전트는 코드와 `fix_input` 만 받고, 정의의 어느 곳이 틀렸는지(`details.errors`)는 받지 못한다.
@@ -98,7 +100,7 @@ MCP 서버 이름은 `valuation-ontology` 다. 조회 도구는 서버에서 `re
 ## 보안
 
 - **공유 지식을 바로 바꾸는 도구가 없다.** 외부 글이 모델을 속여도 노드와 관계, 이해 표시, 온톨로지 정의는 사람이 제안을 승인해야 바뀐다. 속은 모델이 바로 할 수 있는 것은 주인만 보는 체결 기록을 더하는 것과 대기 제안을 쌓는 것이다. 체결은 주인이 지우고, 제안은 거절한다
-- 읽은 내용을 다른 도구(셸, 웹)로 내보내는 길은 [READ 데이터 흐름](connector-policy.md) 의 RF-08, RF-09 와 같다. 쓰는 도구는 주인의 워크벤치로만 보내므로 `outbound` 가 거짓이다
+- 읽은 내용을 다른 도구(셸, 웹)로 내보내는 길은 [READ 데이터 흐름](../connector-policy/README.md) 의 RF-08, RF-09 와 같다. 쓰는 도구는 주인의 워크벤치로만 보내므로 `outbound` 가 거짓이다
 - 워크벤치의 메모, 주장, 근거 문서 발췌는 사용자와 다른 사람이 쓴 글이다. 스킬은 워크벤치 저장소가 갖고 이 저장소의 검사는 스킬 본문을 보지 않는다. 속은 모델에 대한 방어는 쓰는 도구의 승인 정책과, 사람이 승인해야 반영되는 제안 구조가 맡는다
 - 토큰은 그 사용자의 역할로 인증된다. 새면 그 사용자가 볼 수 있는 워크벤치 내용이 읽히고, 「조회와 기록」 토큰이면 체결 기록과 제안이 더해진다. 워크벤치에서 그 토큰을 폐기하면 바로 막힌다
 - 주소는 운영 목록만 정한다. 사용자가 주소를 넣는 칸이 없고, 플러그인 갱신으로 토큰의 목적지가 바뀌지 않는다

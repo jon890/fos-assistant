@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
-/** Hermes 실행 한도 두 값의 기본값과 관계를 고정한다(docs/features/execution.md 의 「실행 한도」). */
+/** Hermes 실행 한도 두 값의 기본값과 관계를 고정한다(docs/features/agent/execution/README.md 의 「실행 한도」). */
 class HermesPropertiesTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()

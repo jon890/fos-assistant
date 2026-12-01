@@ -1,10 +1,12 @@
 # 에이전트 품질
 
+상태: 일부 구현
+
 비서가 운영에서 실제로 동작하는지와 답 내용이 좋은지를 사람 손 없이 확인하는 기능이다. 배포 뒤 기능별 자동 확인, 기준 답과 비교하는 정기 평가, 답에 대한 좋다·나쁘다 반응과 관리자 품질 화면을 다룬다.
 
 covers: `backend/src/main/java/com/bifos/assistant/quality/`, `backend/src/main/java/com/bifos/assistant/admin/quality/`, `backend/src/main/resources/quality/bundles/`, `web/src/app/admin/quality/`, `web/src/app/api/admin/quality/`, `web/src/components/admin/quality-checks.tsx`, `web/src/components/admin/quality-check-row.tsx`, `web/src/components/admin/quality-evals.tsx`, `web/src/components/admin/quality-eval-row.tsx`, `web/src/components/admin/quality-eval-start.tsx`, `web/src/components/admin/quality-eval-conversation.tsx`, `scripts/dev/run-eval.ts`
 
-요구와 결정은 스펙 [`agent-quality/spec.md`](agent-quality/spec.md), 구조는 설계 [`agent-quality/design.md`](agent-quality/design.md)가 갖는다.
+요구와 결정은 스펙 [`agent-quality/spec.md`](spec.md), 구조는 설계 [`agent-quality/design.md`](design.md)가 갖는다.
 지금은 배포 뒤 확인(평가 전용 사용자, 확인 기록 표 `quality_run`, 기능별 실행기와 규칙 판정, 품질 화면 첫 칸)과 묶음 평가(묶음 파일, 평가 실행기, 품질 화면 둘째 칸의 평가 기록과 「지금 돌리기」, 남긴 대화 보기, `scripts/dev/run-eval.ts`)까지 들어갔다. 주 1회 정기 평가와 사람 비교 판정, 피드백이 뒤에 들어온다.
 
 ## 평가 전용 사용자
@@ -21,4 +23,4 @@ covers: `backend/src/main/java/com/bifos/assistant/quality/`, `backend/src/main/
 
 평가 묶음은 `backend/src/main/resources/quality/bundles/` 의 파일 하나씩이고, 평가 실행기가 평가 전용 사용자로 문항마다 새 대화를 열어 돌린다. 관리자 「품질」 화면 둘째 칸의 「지금 돌리기」 나 `scripts/dev/run-eval.ts --bundle <id>`(관리자 토큰)로 시작한다. 결과는 묶음별, 문항별로 남고, 실패 문항과 사람 비교 문항의 대화는 30일 동안 「대화 보기」 로 읽는다. 묶음 파일 형식과 흐름, 비우기는 설계의 「PR2a: 평가 사용자로 묶음 문항 돌리기」 가 갖는다.
 
-묶음마다 세는 규칙은 그 기능 파일이 갖는다. 답변 품질과 어려운 답변 묶음은 [`answer-quality.md`](answer-quality.md) 의 「답변 품질 평가」, 서비스 개념 묶음은 [`service-concepts.md`](service-concepts.md) 의 「평가 세트」 다.
+묶음마다 세는 규칙은 그 기능 파일이 갖는다. 답변 품질과 어려운 답변 묶음은 [`answer-quality.md`](../../chat/answer-quality/README.md) 의 「답변 품질 평가」, 서비스 개념 묶음은 [`service-concepts.md`](../../agent/service-concepts/README.md) 의 「평가 세트」 다.

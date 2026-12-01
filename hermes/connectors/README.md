@@ -1,12 +1,12 @@
 # 플러그인 만들기
 
 이 저장소가 갖는 범용 플러그인을 만드는 방법과 `assistant.json` 의 형식을 갖는다.
-플러그인을 연결하고 붙이는 흐름은 [`docs/features/connector.md`](../../docs/features/connector.md), 승인은 [`docs/features/connector-policy.md`](../../docs/features/connector-policy.md) 의 「플러그인 승인」 이 갖는다.
+플러그인을 연결하고 붙이는 흐름은 [`docs/features/connectors/connector/README.md`](../../docs/features/connectors/connector/README.md), 승인은 [`docs/features/connectors/connector-policy/README.md`](../../docs/features/connectors/connector-policy/README.md) 의 「플러그인 승인」 이 갖는다.
 
 이 저장소가 유지보수하는 범용 플러그인을 만들고 PR 로 올리는 방법이다.
 어떤 플러그인을 여기 두는지와 그 근거는 [ADR-064](../docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) 가 갖는다.
-`assistant.json` 의 형식은 이 파일의 「assistant.json」 이, 위험도와 승인은 [플러그인 도구 정책](../../docs/features/connector-policy.md) 이 갖는다.
-따라 할 본보기는 [`hermes/connectors/gmail/`](gmail) 이고, 개발 문서는 [Gmail 플러그인](../../docs/features/gmail-connector.md), 사용자 안내는 [Gmail README](gmail/README.md) 다.
+`assistant.json` 의 형식은 이 파일의 「assistant.json」 이, 위험도와 승인은 [플러그인 도구 정책](../../docs/features/connectors/connector-policy/README.md) 이 갖는다.
+따라 할 본보기는 [`hermes/connectors/gmail/`](gmail) 이고, 개발 문서는 [Gmail 플러그인](../../docs/features/connectors/gmail-connector/README.md), 사용자 안내는 [Gmail README](gmail/README.md) 다.
 
 ## 여기 두는 플러그인
 
@@ -48,7 +48,7 @@ hermes/connectors/<id>/
 
 - `schema: 2` 로 쓰고, MCP 서버가 내는 도구를 `tools` 에 빠짐없이 선언한다. `default_tool_policy: ask` 가 아니면 선언과 서버의 도구 목록이 정확히 같아야 한다
 - 도구마다 위험도를 고르고 그 까닭을 플러그인 개발 문서의 표에 적는다
-- 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인과 같이 호출마다 승인을 받는다. 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../../docs/features/connector-policy.md) 의 「일부 도구만 선언하기」)
+- 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인과 같이 호출마다 승인을 받는다. 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../../docs/features/connectors/connector-policy/README.md) 의 「일부 도구만 선언하기」)
 
 | 도구가 하는 일 | 선언 |
 | --- | --- |
@@ -67,7 +67,7 @@ hermes/connectors/<id>/
 - 사람이나 주소를 받는 인자는 카드의 글과 실제 값이 다르게 읽히지 않는 모양만 받는다. 표시 이름, 인코딩된 낱말, 보이지 않는 문자를 거절한다
 - 승인한 인자 그대로 실행한다. 서버가 받는 사람이나 내용을 다른 곳에서 읽어 바꾸지 않는다
 - **32자 이상의 id 를 받는 쓰는 도구는 그 인자를 `identifiers` 에 적는다.** 승인 카드는 긴 영숫자 덩어리를 비밀값으로 보고 가리고, 상시 허락을 닫은 도구는 가려진 글이 있으면 승인할 수 없다. 사람이 읽고 고르는 대상(메일, 라벨, 필터)을 가리키는 맨 위 인자만 적는다. key 나 토큰, 본문을 받는 인자는 적지 않는다([ADR-089](../../docs/adr/ADR-089-커넥터는-식별자-인자를-선언하고-승인-카드는-그-값을-길이로-가리지-않는다.md))
-- **결제를 사람에게 넘긴 뒤 주문을 확인하는 조회 도구는 `"payment_context": true` 를 적는다.** 판정이 허용할 때 Control Plane 이 그 대화의 마지막 결제 넘기기 맥락(넘긴 시각, 최종 결제 금액, 승인한 예상 합계, 상품 주소)을 싣고, fos-ctx 가 인자 `_fos_payment` 로 넣는다. 모델이 시각이나 금액을 정하지 못하게 하려는 것이다. 입력 스키마에 `_fos_payment` 를 선택 칸으로 두고 정확한 모양으로 읽는다. `READ` 도구에만 적는다([플러그인 도구 정책](../../docs/features/connector-policy.md)의 「도구 호출 판정」)
+- **결제를 사람에게 넘긴 뒤 주문을 확인하는 조회 도구는 `"payment_context": true` 를 적는다.** 판정이 허용할 때 Control Plane 이 그 대화의 마지막 결제 넘기기 맥락(넘긴 시각, 최종 결제 금액, 승인한 예상 합계, 상품 주소)을 싣고, fos-ctx 가 인자 `_fos_payment` 로 넣는다. 모델이 시각이나 금액을 정하지 못하게 하려는 것이다. 입력 스키마에 `_fos_payment` 를 선택 칸으로 두고 정확한 모양으로 읽는다. `READ` 도구에만 적는다([플러그인 도구 정책](../../docs/features/connectors/connector-policy/README.md)의 「도구 호출 판정」)
 - **사람이 그 자리에서 보는 대화에서만 써야 하는 도구는 `"attended_only": true` 를 적는다.** 예약 작업과 먼저 살펴보기처럼 사람이 없는 실행이 부르면 Control Plane 이 거절한다. 위험도와 상관없이 적을 수 있고 확인 도구에도 적을 수 있다. 연결 확인은 판정 없이 돈다. 사용자 브라우저로 화면을 여는 도구처럼 사람이 없을 때 반복해 돌면 안 되는 도구가 쓴다([ADR-20261110 / naver-shopping-connector](../../docs/adr/ADR-20261110-naver-shopping-connector.md))
 - **도구 이름은 영어 낱말 둘 이상의 snake_case 로 짓고, 새 플러그인의 `description` 은 도구 이름의 낱말을 담은 영어 요지 한 문장으로 시작한다.** Hermes 의 도구 검색이 한국어를 색인하지 않는다. 다른 플러그인과 같은 도구 이름을 쓰지 않는다. `hermes/tests/test_connectors_contract.py` 가 본다
 - 필터처럼 다시 만들 수 있는 설정을 지우는 도구는 `WRITE`, `"grant": false`, `"outbound": false` 로 선언하고 `conversation_grant` 는 적지 않는다. 지울 설정을 조회한 뒤 대화 허락 없이 매번 승인받는다
@@ -79,7 +79,7 @@ hermes/connectors/<id>/
 
 계정 입력칸의 `label`과 승인 카드 인자 이름은 별개다.
 도구마다 선택적인 `arg_labels`로 원래 인자 키에 표시 이름을 붙인다.
-[승인 인자 표시 이름](../../docs/features/connector-policy.md#승인-인자-표시-이름)이 검증과 호환 규칙을 갖는다.
+[승인 인자 표시 이름](../../docs/features/connectors/connector-policy/README.md#승인-인자-표시-이름)이 검증과 호환 규칙을 갖는다.
 Gmail의 WRITE 도구와 네이버 블로그의 `read_draft`, `save_draft`, `overwrite_draft`가 선언한다.
 표시 이름을 선언한 도구는 실제 MCP 입력 스키마의 모든 키를 덮으며 공통 계약 검사가 둘을 대조한다.
 정규화에서 버려진 불량 metadata도 이 저장소의 선언 검사에서는 실패다.
@@ -136,7 +136,7 @@ Gmail의 WRITE 도구와 네이버 블로그의 `read_draft`, `save_draft`, `ove
 - 중계가 준 WebSocket 주소는 경로만 꺼내 받은 주소의 호스트에 붙인다. 두 주소의 호스트가 다를 수 있다
 - 주소와 표식을 결과와 로그와 오류 글에 싣지 않는다
 - 사용자가 먼저 로그인할 곳이 있으면 `owner_browser_login_url` 에 `https://` 주소로 적는다. 화면이 안내에 쓴다
-- 로그인, 캡차, 기기 인증, 봇 탐지, 예상 밖 화면처럼 사람이 해야 하는 화면을 만나면 아무것도 누르지 않고 그 탭을 남긴 채 `isError` 없는 결과로 끝내고, 결과에 `status: "HUMAN_ACTION_REQUIRED"`, 끝나지 않았다는 안내 `message`, `handoff: {code, need, tab}` 을 싣는다. 오류로 돌려주면 Hermes 가 연속 3회 실패로 세어 그 서버를 60초 막는다. fos-ctx 가 그 칸을 Control Plane 에 알려 대화에 화면 넘기기 카드가 뜬다. `code` 는 `errors` 에 선언한 코드다. 모양은 [네이버 쇼핑 설계](../../docs/features/naver-shopping/design.md)의 「플러그인 결과(공통 계약)」, 어휘는 [ADR-20261111 / connector-handoff](../../docs/adr/ADR-20261111-connector-handoff.md) 의 「결정」 이 갖는다. 다음 호출에서 남긴 탭을 닫는다. 사람이 「직접 할게요」 로 브라우저를 쥔 동안 중계는 HTTP 창구를 423 으로, WebSocket 을 close code 4423 으로 거절한다. 그 신호는 `<플러그인>_BROWSER_IN_USE` 와 `handoff: {code, need: "human_browser", tab?}` 로 끝낸다. 탭을 만들기 전에 거절됐으면 `tab` 이 없고, 붙어 있던 탭은 닫지 않고 남긴다([ADR-20261116 / browser-lock](../../docs/adr/ADR-20261116-browser-lock.md))
+- 로그인, 캡차, 기기 인증, 봇 탐지, 예상 밖 화면처럼 사람이 해야 하는 화면을 만나면 아무것도 누르지 않고 그 탭을 남긴 채 `isError` 없는 결과로 끝내고, 결과에 `status: "HUMAN_ACTION_REQUIRED"`, 끝나지 않았다는 안내 `message`, `handoff: {code, need, tab}` 을 싣는다. 오류로 돌려주면 Hermes 가 연속 3회 실패로 세어 그 서버를 60초 막는다. fos-ctx 가 그 칸을 Control Plane 에 알려 대화에 화면 넘기기 카드가 뜬다. `code` 는 `errors` 에 선언한 코드다. 모양은 [네이버 쇼핑 설계](../../docs/features/connectors/naver-shopping/design.md)의 「플러그인 결과(공통 계약)」, 어휘는 [ADR-20261111 / connector-handoff](../../docs/adr/ADR-20261111-connector-handoff.md) 의 「결정」 이 갖는다. 다음 호출에서 남긴 탭을 닫는다. 사람이 「직접 할게요」 로 브라우저를 쥔 동안 중계는 HTTP 창구를 423 으로, WebSocket 을 close code 4423 으로 거절한다. 그 신호는 `<플러그인>_BROWSER_IN_USE` 와 `handoff: {code, need: "human_browser", tab?}` 로 끝낸다. 탭을 만들기 전에 거절됐으면 `tab` 이 없고, 붙어 있던 탭은 닫지 않고 남긴다([ADR-20261116 / browser-lock](../../docs/adr/ADR-20261116-browser-lock.md))
 
 ### MCP 서버
 
@@ -149,7 +149,7 @@ Gmail의 WRITE 도구와 네이버 블로그의 `read_draft`, `save_draft`, `ove
 - 외부에서 온 글을 결과에 담을 때 길이를 자른다
 - **표준 출력에 쓰지 않는다.** stdio MCP 의 프로토콜 통로다. `test/repo/connector-stdout.test.ts` 가 `src/` 의 console 표준 출력 메서드(`console.log` 등)와 `process.stdout`, `Bun.stdout` 을 막는다
 - **모델에게는 선언된 오류 코드만 돌려주고, 까닭은 표준 오류에 진단 줄 하나로 남긴다.** 모양은 `{"<id>_diagnostic":{"tool":"<도구>","stage":"<단계>",...}}` 한 칸짜리 JSON 이고, 값은 소문자 낱말(`[a-z0-9_.]`, 60자까지), 낱말 목록, null 뿐이다. 대시보드 plugin 이 승인한 실행의 표준 오류에서 이 모양만 profile 로그로 옮기기 때문이다(`hermes/plugins/dashboard-profile-api/connector_child_log.py`). Hermes 가 띄운 서버의 표준 오류는 그대로 남으므로, 승인한 실행에서 나오지 않는 줄은 이 제한을 받지 않는다. 네이버 블로그 읽기 도구의 편집기 진단 줄(한국어 문구와 안쪽 객체)이 그렇다
-  - 선언하지 않은 예외로 끝난 도구는 `stage: "unknown"` 과 소문자 예외 종류(`error_class`)를 남긴다. 예외 메시지는 남기지 않는다. 네이버 쇼핑은 다른 진단 줄과 같이 이 값을 `code` 칸에 둔다([네이버 쇼핑 설계](../../docs/features/naver-shopping/design.md) 의 「채우기 진단」)
+  - 선언하지 않은 예외로 끝난 도구는 `stage: "unknown"` 과 소문자 예외 종류(`error_class`)를 남긴다. 예외 메시지는 남기지 않는다. 네이버 쇼핑은 다른 진단 줄과 같이 이 값을 `code` 칸에 둔다([네이버 쇼핑 설계](../../docs/features/connectors/naver-shopping/design.md) 의 「채우기 진단」)
   - 잠시 뒤 다시 할 실패처럼 코드 하나에 까닭이 여럿인 실패는 단계(`token`, `api`), HTTP 상태 숫자(`status`), 까닭 낱말(`reason`)을 남긴다. 응답 본문, 주소, 자격 증명, 사용자 글은 남기지 않는다
   - 서버 시작 실패는 고정 코드 줄(`<ID>_MCP_START_FAILED`) 뒤에 `tool: "server"`, `stage: "start"` 진단 줄을 더한다
 
@@ -164,7 +164,7 @@ Hermes 는 스킬을 읽을 때 그 칸의 이름으로 profile 의 값과 파�
 
 #### 에이전트용 스킬
 
-Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 스킬은 `assistant.json` 의 `agent_skills` 로 선언한다([ADR-20261120 / plugin-agent-skills](../docs/adr/ADR-20261120-plugin-agent-skills.md)). 요구와 결정은 [에이전트용 스킬 스펙](../../docs/features/agent-skill/spec.md) 이 갖는다.
+Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 스킬은 `assistant.json` 의 `agent_skills` 로 선언한다([ADR-20261120 / plugin-agent-skills](../docs/adr/ADR-20261120-plugin-agent-skills.md)). 요구와 결정은 [에이전트용 스킬 스펙](../../docs/features/agent/agent-skill/spec.md) 이 갖는다.
 
 ```json
 "agent_skills": {
@@ -204,7 +204,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 - 도구 목록. `assistant.json` 의 `title` 과 `summary` 를 `| title | summary |` 줄로 그대로 옮긴다
 - 문제가 생겼을 때. 만료와 철회, 다시 연결하기
 
-개발 내용은 플러그인마다 `docs/features/<id>-connector.md` 기능 파일에 적는다. 본보기는 [Gmail 플러그인](../../docs/features/gmail-connector.md) 다.
+개발 내용은 플러그인마다 `docs/features/<id>-connector.md` 기능 파일에 적는다. 본보기는 [Gmail 플러그인](../../docs/features/connectors/gmail-connector/README.md) 다.
 
 - 등록 칸과 도구 표. 도구마다 위험도, 승인, 상시 허락, 그 까닭
 - 인자와 결과, 오류 코드
@@ -374,11 +374,11 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | 칸 | 뜻 |
 | --- | --- |
 | `default_tool_policy` | 선택. `deny`(기본값)나 `ask`. `schema: 2` 에서만 선언한다 |
-| `schema` | `1` 이나 `2`. `2` 는 [플러그인 도구 정책](../../docs/features/connector-policy.md) 의 「도구 정책」 이 적은 `tools` 를 선언한다 |
+| `schema` | `1` 이나 `2`. `2` 는 [플러그인 도구 정책](../../docs/features/connectors/connector-policy/README.md) 의 「도구 정책」 이 적은 `tools` 를 선언한다 |
 | `tools.<이름>.arg_labels` | 선택. 도구별 승인 인자의 표시 이름 객체다. 누락·불량 metadata는 빈 객체로 읽고 원래 키로 표시한다 |
 | `id` | 플러그인 번호. `^[a-z0-9][a-z0-9-]{0,63}$`. 운영 목록의 이름과 같아야 한다 |
 | `title`, `description` | 화면에 그대로 보인다 |
-| `tools.<이름>.title`, `tools.<이름>.summary` | 화면에 보일 한글 도구 이름과 「~해요」체 한두 문장의 요약. 모든 도구에 둔다. 화면은 도구 이름을 보이지 않는다. 쓰는 법은 [플러그인 연결](../../docs/features/connector.md) 의 「도구 이름과 요약」 이 갖는다 |
+| `tools.<이름>.title`, `tools.<이름>.summary` | 화면에 보일 한글 도구 이름과 「~해요」체 한두 문장의 요약. 모든 도구에 둔다. 화면은 도구 이름을 보이지 않는다. 쓰는 법은 [플러그인 연결](../../docs/features/connectors/connector/README.md) 의 「도구 이름과 요약」 이 갖는다 |
 | `tools.<이름>.description` | 모델이 읽는 설명. 화면에 보이지 않는다 |
 | `icon` | 선택. 플러그인 카드의 아이콘 파일. plugin 디렉터리 기준 상대 경로이고 `.svg` 나 `.png` 다. 아래 「아이콘과 링크」 가 규칙을 갖는다 |
 | `link` | 선택. 서비스의 공식 사이트나 프로젝트 GitHub의 HTTPS 주소 |
@@ -411,7 +411,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 
 ### 사용 사례 선언
 
-`use_cases` 는 이 플러그인을 연결하면 맡길 수 있는 일의 카드 배열이다. 사용 사례 탭이 그 플러그인이 지금 쓸 수 있게 붙은 에이전트(기본 비서 포함)가 있으면 위 묶음에, 없으면 아래 묶음에 보인다. 나누는 기준은 [기본 대화 하나 설계](../../docs/features/single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」 가 갖는다.
+`use_cases` 는 이 플러그인을 연결하면 맡길 수 있는 일의 카드 배열이다. 사용 사례 탭이 그 플러그인이 지금 쓸 수 있게 붙은 에이전트(기본 비서 포함)가 있으면 위 묶음에, 없으면 아래 묶음에 보인다. 나누는 기준은 [기본 대화 하나 설계](../../docs/features/chat/single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」 가 갖는다.
 
 | 칸 | 뜻과 검사 |
 | --- | --- |
@@ -486,4 +486,4 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 - 선택지와 확인 도구의 `call` 은 공통 어휘만 준다
 - 이 형식을 모르는 옛 대시보드 plugin 은 객체 항목이 있는 플러그인을 카탈로그에서 뺀다. plugin 과 플러그인을 함께 배포한다
 
-사용자별 호출 제한에 걸린 요청은 공통 어휘가 아니라 `CONNECTOR_RATE_LIMITED`(429) 로 끝난다. [플러그인 도구 정책](../../docs/features/connector-policy.md) 의 「사용자별 호출 제한」 이 갖는다.
+사용자별 호출 제한에 걸린 요청은 공통 어휘가 아니라 `CONNECTOR_RATE_LIMITED`(429) 로 끝난다. [플러그인 도구 정책](../../docs/features/connectors/connector-policy/README.md) 의 「사용자별 호출 제한」 이 갖는다.

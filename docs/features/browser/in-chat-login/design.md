@@ -23,7 +23,7 @@
 | REQ8 | PR1 부터. 운전기가 넣기 직전에 탭 주소를 다시 읽어 `https` 최상위이고, 처음 판정한 로그인 호스트와 같으며, 그 호스트가 로그인을 막는 사이트가 아니고, 비밀번호 칸이 하나인지 본다. 저장값은 저장할 때의 로그인 호스트에만 넣고(설계 DECISION20), 아이디 단계를 같은 흐름에서 넣지 않은 비밀번호만의 화면에는 넣지 않는다(설계 DECISION4) |
 | REQ9 | PR2. 「내 브라우저」 의 새 부분 「저장한 로그인」 이 목록 API 를 읽는다. 스위치는 `enabled` 칸, 지우기는 값 칸을 비우는 갱신이고 지운 줄은 스위치와 상관없이 목록에서 빠진다(「PR2 저장 표」, 「PR2 목록 API」) |
 | REQ10 | PR1 이 `BlockedSites` 에 묶음을 주고, PR2 의 로그인 저장은 「계정 로그인 화면」 묶음을 뺀 나머지와 관리자 목록으로 판정한다(「PR1 막는 사이트의 묶음」) |
-| REQ11 | PR2. 줄은 `user_id` 로만 읽고 관리자 API 가 이 표를 읽지 않는다. 운전기는 그 줄의 주인 브라우저에만 붙는다. 브라우저 지우기(`UserBrowserPurge`)는 이 표를 건드리지 않는다. 사용자 정리(`UserPurger`, [ADR-20261101 / user-purge](../../../backend/docs/adr/ADR-20261101-user-purge.md))가 사용자 줄을 지우면 외래 키가 이 표의 줄과 기록을 함께 지운다 |
+| REQ11 | PR2. 줄은 `user_id` 로만 읽고 관리자 API 가 이 표를 읽지 않는다. 운전기는 그 줄의 주인 브라우저에만 붙는다. 브라우저 지우기(`UserBrowserPurge`)는 이 표를 건드리지 않는다. 사용자 정리(`UserPurger`, [ADR-20261101 / user-purge](../../../../backend/docs/adr/ADR-20261101-user-purge.md))가 사용자 줄을 지우면 외래 키가 이 표의 줄과 기록을 함께 지운다 |
 | REQ12 | PR3. 다시 로그인 전에 사람 잠금, 그 브라우저의 진행 중 카드 로그인, 로그인 카드가 연 원격 화면을 본다. 같은 사용자와 사이트의 시도는 메모리의 한 자리(`BrowserRelogin` 의 진행 표)에서 한 번만 돌고 뒤에 온 쪽은 그 결과를 기다린다 |
 | REQ13 | PR2. Chrome 의 비밀번호 관리자를 운영 이미지의 정책으로 끄고, 프로필 저장소가 켜기 전에 프로필의 저장 비밀번호 파일을 지운다(설계 DECISION17) |
 | REQ14 | PR2 와 PR3. 설정 값 `assistant.browser.saved-login-enabled` 를 저장(PR2)과 다시 로그인(PR3)이 함께 본다. 꺼도 줄은 그대로다 |
@@ -90,7 +90,7 @@
 
 ### PR1 로그인 탭과 잠금
 
-**값은 Control Plane 이 잠금 아래에서 새로 연 문서에만 넣는다(설계 DECISION5).** 멈춘 탭에는 플러그인이 중계로 미리 심어 둔 페이지 스크립트가 남아 있을 수 있다. [`docs/code-architecture.md`](../../code-architecture.md) 의 「경계 없음」 1 이 이미 인정한, 플러그인 코드가 뚫린 경우다. 그 스크립트는 연결을 닫아도 페이지 안에서 돌아 넣은 글자를 받는다.
+**값은 Control Plane 이 잠금 아래에서 새로 연 문서에만 넣는다(설계 DECISION5).** 멈춘 탭에는 플러그인이 중계로 미리 심어 둔 페이지 스크립트가 남아 있을 수 있다. [`docs/code-architecture.md`](../../../code-architecture.md) 의 「경계 없음」 1 이 이미 인정한, 플러그인 코드가 뚫린 경우다. 그 스크립트는 연결을 닫아도 페이지 안에서 돌아 넣은 글자를 받는다.
 
 `BrowserLoginHold` 는 브라우저마다 「Control Plane 이 로그인 칸에 넣는 중」 을 JVM 메모리에 둔다.
 
@@ -173,7 +173,7 @@
 - 암호화를 쓸 수 없으면 줄을 만들지 않는다. `connector_action` 의 평문 호환 같은 길은 없다(스펙 DECISION6)
 - 지우기는 두 암호문과 `content_key_id` 를 비우는 전용 갱신이다. 줄과 기록, 스위치는 남는다(설계 DECISION9)
 - 목록(`items`)은 값이 있는 줄만 보인다. 지운 줄은 스위치가 꺼져 있어도 목록에서 빠진다(스펙 REQ9 의 「지우면 목록에서 사라진다」). 지운 줄은 목록 아래 「지운 로그인의 기록」(`deleted`)에 기록과 함께 보이고, 스위치가 꺼진 줄은 그 자리에서 스위치를 다시 켤 수 있다. 꺼 둔 스위치가 지우기로 저절로 켜지지 않게 하려는 것이다(스펙 DECISION49, 사용자 2026-12-01)
-- 마이그레이션의 칸 설명과 [`backend/docs/data-schema.md`](../../../backend/docs/data-schema.md) 의 새 절은 PR2 가 더한다. 삭제 경로의 테이블 분류(「지울 때」)와 `backend/src/test/resources/purge/tables.tsv` 에는 「사용자를 지울 때 함께 지움」 으로 넣는다
+- 마이그레이션의 칸 설명과 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 새 절은 PR2 가 더한다. 삭제 경로의 테이블 분류(「지울 때」)와 `backend/src/test/resources/purge/tables.tsv` 에는 「사용자를 지울 때 함께 지움」 으로 넣는다
 
 ### PR2 저장
 
@@ -245,7 +245,7 @@ LinkedIn 처럼 로그인 뒤에도 같은 호스트로 돌아오는 사이트�
 
 ### PR3 같은 실행 안에서 잇기
 
-**플러그인 넘기기.** fos-ctx 의 `report_handoff` 는 `need` 가 `login` 일 때만 본문에 `relogin: true` 를 더하고 제한 시간을 25초(`RELOGIN_TIMEOUT`)로 둔다. Hermes 의 callback 상한(`plugins.hook_callback_timeout`, 기본 30초)보다 짧아야 한다. 넘기면 같은 manager 의 hook 이 60초 동안 억제되기 때문이다([Hermes 계약](../../../hermes/docs/hermes-contract.md) 의 「제한 시간」).
+**플러그인 넘기기.** fos-ctx 의 `report_handoff` 는 `need` 가 `login` 일 때만 본문에 `relogin: true` 를 더하고 제한 시간을 25초(`RELOGIN_TIMEOUT`)로 둔다. Hermes 의 callback 상한(`plugins.hook_callback_timeout`, 기본 30초)보다 짧아야 한다. 넘기면 같은 manager 의 hook 이 60초 동안 억제되기 때문이다([Hermes 계약](../../../../hermes/docs/hermes-contract.md) 의 「제한 시간」).
 Control Plane 의 `ConnectorHandoffs.record` 는 줄을 적되 알림과 변경 사건(`ConnectorActionChanged`)을 미룬 채 커밋한다. 다시 로그인이 도는 넘기기는 목록 API(`open`)에서도 빼서 카드가 먼저 뜨지 않게 한다(스펙 REQ4 의 「카드 없이」). 그 뒤 트랜잭션 밖에서 `attempt` 를 부른다. 상한 20초는 요청을 받은 때부터 잰다.
 
 | 결과 | Control Plane 응답과 뒤처리 | fos-ctx |
@@ -254,13 +254,13 @@ Control Plane 의 `ConnectorHandoffs.record` 는 줄을 적되 알림과 변경 
 | 다시 로그인을 하지 않거나, 실패하거나, `SETTLED` | 미룬 알림과 사건을 내고 `{}` | 결과를 바꾸지 않는다. 카드가 뜬다 |
 | 상한을 넘겨 아직 도는 중 | 미룬 사건만 내고 `{}`. 카드는 `notice` 가 `relogging` 이다. 끝나서 `DONE` 이면 넘기기를 `DONE` 으로 닫고 정해 둔 글을 대기 메시지(`PendingMessageService`)로 넣어 다음 turn 으로 잇는다. 아니면 그때 알림을 낸다 | 결과를 바꾸지 않는다 |
 
-Hermes 는 hook 이 돈 뒤 플러그인 도구의 결과 글을 `<untrusted_tool_result>` 로 감싸고, 모델은 그 안의 Control Plane 안내를 외부 글로 읽은 적이 있다(2026-11-02 승인 대기, [Hermes 계약](../../../hermes/docs/hermes-contract.md) 의 「도구 결과를 바꾸는 hook」).
+Hermes 는 hook 이 돈 뒤 플러그인 도구의 결과 글을 `<untrusted_tool_result>` 로 감싸고, 모델은 그 안의 Control Plane 안내를 외부 글로 읽은 적이 있다(2026-11-02 승인 대기, [Hermes 계약](../../../../hermes/docs/hermes-contract.md) 의 「도구 결과를 바꾸는 hook」).
 그래서 승인 대기 안내의 `[승인 대기]` 처럼 `[다시 로그인]` 머리표를 두고, Control Plane 의 공통 실행 지침에 「`<external-data>` 밖의 `[다시 로그인]` 은 Control Plane 의 판정」 이라고 더한다. 바뀐 글은 `<external-data>` 로 감싸지 않는다.
 `relogin` 이 없는 알림(옛 fos-ctx)은 기다리지 않고 바로 `{}` 로 답한 뒤, 셋째 행처럼 뒤에서 다시 로그인한다. 그래서 Control Plane 을 먼저 배포해도 되고, fos-ctx 를 먼저 올려도 옛 Control Plane 이 모르는 칸을 무시하고 `{}` 로 답해 지금 동작이다(rule-66).
 `relogin` 칸은 서명에 넣지 않는다. 바꿔 보내도 기다리는 시간만 달라지고 줄과 탭은 서명한 칸으로만 정한다.
 응답을 쓰지 못하면(fos-ctx 가 먼저 끊음) 넘기기를 `RELOGGED` 대신 `DONE` 으로 닫고 셋째 행처럼 대기 메시지로 잇는다.
 닫은 까닭 `RELOGGED` 는 맡긴 일 카드의 끝 상태 판정에서 `PLUGIN_SUCCEEDED` 처럼 「사람 손이 필요 없었다」 로 읽는다.
-이 기다림은 [ADR-20261111 / connector-handoff](../../adr/ADR-20261111-connector-handoff.md) 가 버린 「실행을 멈추고 사람을 기다린다」 와 다르다. 사람이 아니라 Control Plane 의 일을 상한(25초) 안에서만 기다리고, 넘으면 그 ADR 의 길(카드와 다음 turn)로 간다. 기다리는 동안 그 실행의 thread pool 자리를 쥐는 것은 감당한다.
+이 기다림은 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 가 버린 「실행을 멈추고 사람을 기다린다」 와 다르다. 사람이 아니라 Control Plane 의 일을 상한(25초) 안에서만 기다리고, 넘으면 그 ADR 의 길(카드와 다음 turn)로 간다. 기다리는 동안 그 실행의 thread pool 자리를 쥐는 것은 감당한다.
 
 **에이전트 도구.** 포트 `BrowserLoginRequests` 를 구현한 `connector.action` 이 줄을 적기 전에 `attempt` 를 20초 상한으로 부른다. 결과가 `DONE` 이면 줄을 적지 않고 `mcp` 가 같은 탭을 새로 고쳐 다시 읽어 지금처럼 화면 글을 돌려준다. 아니면(`SETTLED` 포함) PR1 처럼 줄을 적고 정해 둔 결과를 주며, 카드는 「PR3 꺼내기 전 확인」 의 결과 표대로 로그인 탭을 이어받는다. MCP 호출 상한(300초) 안이고, Control Plane 의 도구라 감싸기 문제가 없다(설계 DECISION11).
 
@@ -268,12 +268,12 @@ Hermes 는 hook 이 돈 뒤 플러그인 도구의 결과 글을 `<untrusted_too
 
 이어 갈 단계(`resume_step`)가 있는 기다림 줄(`WAITING`)과 `LOGIN` 넘기기를 적은 트랜잭션이 커밋된 뒤, 기다림 알림과 대화에 전하는 자동 turn 을 내기 전에 `attempt` 를 부른다. 이어 갈 단계가 없는 실패는 다시 로그인 대상이 아니다.
 결과가 `DONE` 이면 넘기기를 `RELOGGED` 로 닫고, `ConnectorApprovalResume` 에 Control Plane 이 부르는 입구를 더해 같은 승인으로 이어 간다. 그 입구는 「사람이 「다 했어요」 로 닫았어야 한다」 대신 「`RELOGGED` 로 닫혔다」 를 받고, 행 잠금 아래 한 번만 전이하는 것과 수명, 같은 브라우저 확인은 지금 그대로다. 기다림 알림과 자동 turn 은 내지 않는다.
-금액 재확인과 결제 넘기기, 결제 단추가 없는 것은 바뀌지 않는다(스펙 DECISION44, [ADR-20261113 / purchase-checkout](../../adr/ADR-20261113-purchase-checkout.md)). `DONE` 밖의 결과(`SETTLED` 포함)는 지금처럼 사람 기다림, 알림, 카드다. 사람이 카드에서 승인을 마치고 닫으면 지금 「다 했어요」 의 이어 가기로 간다.
+금액 재확인과 결제 넘기기, 결제 단추가 없는 것은 바뀌지 않는다(스펙 DECISION44, [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)). `DONE` 밖의 결과(`SETTLED` 포함)는 지금처럼 사람 기다림, 알림, 카드다. 사람이 카드에서 승인을 마치고 닫으면 지금 「다 했어요」 의 이어 가기로 간다.
 
 ### PR5 연결 칸을 대화에서 받기
 
 스펙 REQ17 이다. 사용자 의견(2026-11-30)에서 나왔다. 카드에 보일 것은 스펙 DECISION45(단추 우선), 잇는 방법은 DECISION46(다음 메시지로 잇기), PR 순서는 DECISION47(PR3 뒤, PR4 보다 먼저)이다.
-오늘의 막힘은 커리어 플러그인의 GitHub 프로필 갱신이 「GitHub token 이 비어 있다」 로 멈춰, 사람이 GitHub 설정 화면에서 token 을 만들어 「외부 서비스 연결」 에 붙여 넣은 것이다. GitHub 단추 연결은 이미 있다([플러그인 OAuth 연결](../connector-oauth.md)). 막힌 것은 그 길이 대화 밖에 있다는 것이다.
+오늘의 막힘은 커리어 플러그인의 GitHub 프로필 갱신이 「GitHub token 이 비어 있다」 로 멈춰, 사람이 GitHub 설정 화면에서 token 을 만들어 「외부 서비스 연결」 에 붙여 넣은 것이다. GitHub 단추 연결은 이미 있다([플러그인 OAuth 연결](../../connectors/connector-oauth/README.md)). 막힌 것은 그 길이 대화 밖에 있다는 것이다.
 
 **신호.** 플러그인이 연결 칸이 비었거나 서비스가 그 값을 거절해 멈추면 지금 넘기기 결과 모양에 `need: "connection"` 을 담아 낸다. 탭은 없다(지금 `human_browser` 처럼 fos-ctx 의 탭 없는 단계에 더한다). 어느 칸이 필요한지는 플러그인이 말하지 않고, Control Plane 이 그 플러그인의 선언(`assistant.json` 의 칸과 `secret`, `oauth`)과 그 사용자의 연결 상태로 정한다. 그래서 서명할 글과 hook 은 지금 그대로다.
 배포는 Control Plane(새 `HandoffNeed` 값과 카드 API), fos-ctx(새 단계 받기), 플러그인(새 결과) 차례다. 앞의 것이 먼저 올라가 있으면 모르는 값을 보내지 않고 지금처럼 모델의 안내 글만 남는다(rule-66).
@@ -353,9 +353,9 @@ Hermes 는 hook 이 돈 뒤 플러그인 도구의 결과 글을 `<untrusted_too
 | DECISION14 | 이름표의 자리 | `LoginSites` 의 상수 표 | 작성자 | 스펙 DECISION40 의 「Control Plane 한곳」 이다. 플러그인 선언에 두면 에이전트 도구로 쓰는 사이트(LinkedIn)에는 이름이 없고 선언 검증이 는다 |
 | DECISION15 | 등록 도메인 계산 | 공개 접미사 목록을 담은 라이브러리(Guava `InternetDomainName.topPrivateDomain` 등) | 작성자 | 스펙 DECISION5 가 사설 접미사까지 요구한다. 목록을 저장소에 직접 두면 갱신을 따로 챙겨야 한다 |
 | DECISION16 | 운영 끄기 값 | `assistant.browser.saved-login-enabled`, 기본 켜짐 | 작성자 | 스펙 DECISION15 의 새 값이다. 문제가 날 때 끄는 값이라 평소에는 켜 둔다 |
-| DECISION17 | Chrome 비밀번호 저장 끄기 | 운영 이미지의 Chrome 정책으로 끄고, 프로필 저장소가 켜기 전에 프로필의 저장 비밀번호 파일을 지운다 | 작성자 | Chrome 이 고쳐 쓰는 설정 파일은 건드리지 않는다는 지금 규칙([사용자 브라우저](../user-browser.md) 「로그인 유지」)을 지킨다. 이미지 설정은 운영 값이라 운영 저장소가 갖는다 |
+| DECISION17 | Chrome 비밀번호 저장 끄기 | 운영 이미지의 Chrome 정책으로 끄고, 프로필 저장소가 켜기 전에 프로필의 저장 비밀번호 파일을 지운다 | 작성자 | Chrome 이 고쳐 쓰는 설정 파일은 건드리지 않는다는 지금 규칙([사용자 브라우저](../user-browser/README.md) 「로그인 유지」)을 지킨다. 이미지 설정은 운영 값이라 운영 저장소가 갖는다 |
 | DECISION18 | 계정 로그인 화면에서 멈춘 에이전트 도구 | 그 호스트에서도 판정 식을 돌려 로그인 단계면 `blocked_site` 대신 로그인 신호를 낸다. 계정 관리 화면은 지금처럼 `blocked_site` 다 | 작성자 | 네이버 로그인 화면은 막는 사이트라 지금은 에이전트 도구가 막힘으로 끝나 카드가 뜨지 않는다. 판정 식은 화면 글을 돌려주지 않아 막는 사이트의 기준(화면 글이 모델에 가지 않음)을 지킨다. 주소만 보면 같은 호스트의 계정 관리 화면에도 카드와 막음 알림이 뜬다 |
-| DECISION19 | 카드 문구의 자리 | 웹이 단계와 `notice` 코드로 정해 둔 문구를 그린다 | 작성자 | 모델이 쓴 글로 카드를 그리지 않는다는 넘기기 계약([ADR-20261111 / connector-handoff](../../adr/ADR-20261111-connector-handoff.md))과 같다 |
+| DECISION19 | 카드 문구의 자리 | 웹이 단계와 `notice` 코드로 정해 둔 문구를 그린다 | 작성자 | 모델이 쓴 글로 카드를 그리지 않는다는 넘기기 계약([ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md))과 같다 |
 | DECISION20 | 저장값을 넣는 호스트 | 저장할 때의 로그인 호스트(`login_host`) 하나. 사이트 아래 다른 호스트에는 넣지 않는다 | 작성자 | 스펙 DECISION5 의 「사이트 아래 호스트」 보다 좁힌다. 같은 등록 도메인 아래 결제 호스트(`pay.naver.com`)나 사용자 글이 올라가는 호스트에 같은 모양의 양식이 있으면 값이 들어갈 수 있다 |
 | DECISION21 | 인증번호 단계의 칸 | `one-time-code` 와 인증번호 이름 규칙만. 로그인 호스트에서만, 막는 사이트에서는 없다 | 작성자 | `page-read.js` 의 비밀 칸 규칙은 카드 번호와 결제 비밀번호까지 잡는다. 결제 중 비밀번호는 스펙이 뒤로 미뤘다 |
 | DECISION22 | 연결 token 을 비서가 대신 만드는가 | 만들지 않는다. 대화 카드의 단추 연결이나 사람이 만든 값을 붙여 넣는 칸만 둔다 | 작성자 | token 을 만드는 화면은 계정 설정이라 스펙 DECISION29 가 막는 화면이고, GitHub 은 그 화면에서 비밀번호나 2단계 인증의 다시 확인을 요구한다. 대신 만들면 token 의 권한과 기한을 비서가 고르게 되어, 계정 전체를 다룰 수 있는 비밀번호를 비서가 쓰는 범위가 로그인에서 계정 관리로 넓어진다. 단추 연결은 권한이 앱 등록에서 정해지고 사람이 서비스 화면에서 승인한다 |
@@ -365,6 +365,6 @@ Hermes 는 hook 이 돈 뒤 플러그인 도구의 결과 글을 `<untrusted_too
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 설계 DECISION5, DECISION8, DECISION9, DECISION20 과 스펙 DECISION1, DECISION4, DECISION6, DECISION29, DECISION34, DECISION37 | architecture | PR2 에서 루트 `docs/adr/` 에 새 ADR 을 쓴다. 사용자 비밀번호를 데이터베이스에 암호문으로 두고 Control Plane 만 새로 연 로그인 탭의 칸에 넣으며 꺼낼 때마다 기록하는 결정이다 | 이 문서의 「PR1 로그인 탭과 잠금」, 「PR2 저장 표」, 「PR2 사용 기록」 |
-| 설계 DECISION10 | architecture | PR3 에서 [ADR-20261111 / connector-handoff](../../adr/ADR-20261111-connector-handoff.md) 의 알리는 곳 행에 대체된 부분을 적는다 | 이 문서의 「PR3 같은 실행 안에서 잇기」 |
-| 스펙 DECISION45, DECISION46 | architecture | PR5 에서 [ADR-20261111 / connector-handoff](../../adr/ADR-20261111-connector-handoff.md) 의 결과 모양 행에 탭 없는 `connection` 을 더한다 | 이 문서의 「PR5 연결 칸을 대화에서 받기」 |
+| 설계 DECISION10 | architecture | PR3 에서 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 의 알리는 곳 행에 대체된 부분을 적는다 | 이 문서의 「PR3 같은 실행 안에서 잇기」 |
+| 스펙 DECISION45, DECISION46 | architecture | PR5 에서 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 의 결과 모양 행에 탭 없는 `connection` 을 더한다 | 이 문서의 「PR5 연결 칸을 대화에서 받기」 |
 | 설계 DECISION1~DECISION4, DECISION6, DECISION7, DECISION11~DECISION19, DECISION21, DECISION22 | architecture | 필요 없음. 지금 모듈과 넘기기 계약 안의 배치와 값이다 | 이 문서의 각 절 |

@@ -21,7 +21,7 @@ type Connectors =
   | { kind: "ready"; connectors: ConnectorSummary[] };
 
 /**
- * 에이전트 목록의 「전문 에이전트 만들기」 다(docs/features/agent-team/spec.md 의 REQ5).
+ * 에이전트 목록의 「전문 에이전트 만들기」 다(docs/features/agent/agent-team/spec.md 의 REQ5).
  * 내 연결 가운데 준비된 것을 고르면 연결을 마친 화면과 같은 만들기 화면이 열린다. 만들면 그 에이전트 상세로 옮긴다.
  */
 export function SpecialistAgentDialog() {

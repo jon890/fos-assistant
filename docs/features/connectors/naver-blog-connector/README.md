@@ -1,13 +1,15 @@
 # 네이버 블로그 플러그인
 
+상태: 구현됨
+
 사용자가 「내 브라우저」 에 로그인해 둔 네이버 계정의 임시저장 글을 읽고 고치며, 블로그 글을 임시저장하는 범용 플러그인의 개발 문서다.
 
 covers: `hermes/connectors/naver-blog/`, `test/model-eval/blog/`, `test/model-eval/control-plane.ts`
 
-코드는 [`hermes/connectors/naver-blog/`](../../hermes/connectors/naver-blog) 에 있다.
-이 문서는 도구와 정책, 초안의 모양, 임시저장 글 읽기와 덮어쓰기, 보안, 설정 안내, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [네이버 블로그 플러그인 README](../../hermes/connectors/naver-blog/README.md) 가 갖는다.
-결정과 근거는 [ADR-20261007 / naver-blog-connector](../adr/ADR-20261007-naver-blog-connector.md), [ADR-20261009 / naver-blog-primitives](../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md), [ADR-20261009 / naver-blog-overwrite](../../hermes/docs/adr/ADR-20261009-naver-blog-overwrite.md) 에 있다.
-플러그인 공통 계약은 [플러그인 연결](connector.md) 과 [플러그인 도구 정책](connector-policy.md) 이 갖는다.
+코드는 [`hermes/connectors/naver-blog/`](../../../../hermes/connectors/naver-blog) 에 있다.
+이 문서는 도구와 정책, 초안의 모양, 임시저장 글 읽기와 덮어쓰기, 보안, 설정 안내, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [네이버 블로그 플러그인 README](../../../../hermes/connectors/naver-blog/README.md) 가 갖는다.
+결정과 근거는 [ADR-20261007 / naver-blog-connector](../../../adr/ADR-20261007-naver-blog-connector.md), [ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md), [ADR-20261009 / naver-blog-overwrite](../../../../hermes/docs/adr/ADR-20261009-naver-blog-overwrite.md) 에 있다.
+플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
 **발행하지 않는다.** 글은 임시저장 상태로 남고, 공개는 사용자가 네이버에서 직접 한다.
 
@@ -24,10 +26,10 @@ covers: `hermes/connectors/naver-blog/`, `test/model-eval/blog/`, `test/model-ev
 
 | env | 선언 | 값 |
 | --- | --- | --- |
-| `NAVER_BLOG_ATTACHMENT_DIR` | `owner_attachments_env` | 바인딩 설치가 그 에이전트 주인의 첨부 디렉터리를 넣는다([ADR-20261007 / connector-owner-attachments](../adr/ADR-20261007-connector-owner-attachments.md)) |
-| `NAVER_BLOG_BROWSER_URL` | `owner_browser_env` | 주인의 「내 브라우저」 로 가는 Control Plane 중계 주소다. 바인딩 설치는 그 바인딩의 표식 주소를, 확인 도구 호출은 요청자의 호출 표식 주소를 넣는다. 중계가 꺼졌으면 빈 값이다([ADR-20261008 / browser-gateway-token](../../backend/docs/adr/ADR-20261008-browser-gateway-token.md)) |
+| `NAVER_BLOG_ATTACHMENT_DIR` | `owner_attachments_env` | 바인딩 설치가 그 에이전트 주인의 첨부 디렉터리를 넣는다([ADR-20261007 / connector-owner-attachments](../../../adr/ADR-20261007-connector-owner-attachments.md)) |
+| `NAVER_BLOG_BROWSER_URL` | `owner_browser_env` | 주인의 「내 브라우저」 로 가는 Control Plane 중계 주소다. 바인딩 설치는 그 바인딩의 표식 주소를, 확인 도구 호출은 요청자의 호출 표식 주소를 넣는다. 중계가 꺼졌으면 빈 값이다([ADR-20261008 / browser-gateway-token](../../../../backend/docs/adr/ADR-20261008-browser-gateway-token.md)) |
 
-플러그인은 중계 주소를 Chrome 의 CDP 주소처럼 부른다. 중계 계약은 [사용자 브라우저](user-browser.md) 의 「중계」 가 갖는다.
+플러그인은 중계 주소를 Chrome 의 CDP 주소처럼 부른다. 중계 계약은 [사용자 브라우저](../../browser/user-browser/README.md) 의 「중계」 가 갖는다.
 `assistant.json` 의 `owner_browser_login_url` 은 네이버 로그인 화면 주소다. 외부 서비스 연결 화면은 이 주소로 로그인 링크를 그리지 않는다.
 확인 도구는 `session_status` 다. 등록과 연결 확인 때 요청자의 「내 브라우저」 에 중계로 붙어 네이버 로그인 쿠키가 있는지 보고, 있으면 저장한다.
 
@@ -55,7 +57,7 @@ MCP 서버 이름은 `naver-blog` 다.
 - 상시 허락을 닫지 않은 까닭이 하나 더 있다. 사진 디렉터리 경로에 사용자 디렉터리 키(64자리 16진수)가 들어 승인 카드가 그 자리를 가린다. 상시 허락을 닫은 도구는 가려진 인자가 있으면 승인할 수 없다
 - 발행 도구는 없다. 공개는 블로그 주인의 이름으로 나가므로 사람이 네이버에서 직접 한다
 - 덮어쓰기는 사용자가 쓴 글을 바꾼다. 원래 글을 사본으로 남기지만 매번 사람이 바뀌는 내용을 보게 상시 허락을 닫는다(`"grant": false`). 인자에 가려지는 사진 디렉터리가 없어 승인할 수 있다
-- 글 읽기와 덮어쓰기는 「이 대화에서 계속 허용」 을 받는다(`"conversation_grant": true`). 한 대화에서 글을 다듬으며 여러 번 읽고 고치는데 매번 카드를 누르면 사람이 내용을 읽지 않고 누르게 된다. 두 도구 모두 계정 밖으로 나가지 않고, 덮어쓰기는 고치기 전에 원래 글을 사본으로 남긴다. 허락은 그 대화의 그 에이전트에서 24시간까지만 통한다([ADR-20261012 / conversation-grant](../adr/ADR-20261012-conversation-grant.md))
+- 글 읽기와 덮어쓰기는 「이 대화에서 계속 허용」 을 받는다(`"conversation_grant": true`). 한 대화에서 글을 다듬으며 여러 번 읽고 고치는데 매번 카드를 누르면 사람이 내용을 읽지 않고 누르게 된다. 두 도구 모두 계정 밖으로 나가지 않고, 덮어쓰기는 고치기 전에 원래 글을 사본으로 남긴다. 허락은 그 대화의 그 에이전트에서 24시간까지만 통한다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md))
 - 임시저장은 상시 허락을 열어 두었으므로 대화 허락을 따로 선언하지 않는다
 - 글을 지우는 도구는 없다
 - 32자 이상의 id 를 받는 쓰는 도구가 없어 `identifiers` 선언은 없다
@@ -95,7 +97,7 @@ MCP 서버 이름은 `naver-blog` 다.
 ## 임시저장 글 읽기
 
 두 도구 모두 그 블로그의 글쓰기 화면을 새 탭에 열고, 끝나면 그 탭만 닫는다. 같은 블로그에 살아 있는 저장 작업이 있으면 탭을 열지 않고 `NAVER_BLOG_BUSY` 다. 읽기는 잠금을 잡지 않는다.
-한 번의 읽기는 2분이 지나면 멈춘다. 근거와 실측한 편집기 동작은 [ADR-20261009 / naver-blog-primitives](../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md) 가 갖는다.
+한 번의 읽기는 2분이 지나면 멈춘다. 근거와 실측한 편집기 동작은 [ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md) 가 갖는다.
 
 「작성 중인 글이 있습니다」 알림은 닫지 않는다. `list_drafts` 는 그 알림이 있어도 읽고, `read_draft` 는 글을 불러오지 않고 `NAVER_BLOG_EDITOR_IN_USE` 로 멈춘다.
 알림이 없어도 새 탭의 편집기 제목이나 글 문단에 글자가 있거나, 사진처럼 글이 아닌 구성요소가 있거나, 문서 번호가 목록에 있는 글 번호이면 같은 코드로 멈춘다. 모르는 구성요소 종류는 편집기 모양 오류로 처리한다.
@@ -118,9 +120,9 @@ MCP 서버 이름은 `naver-blog` 다.
 
 ### 화면 넘기기
 
-읽기 도구(`list_drafts`, `list_categories`, `read_draft`)의 글쓰기 탭이 로그인 화면(캡차, 기기 인증 포함)으로 넘어가면 그 탭을 남기고 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code": "NAVER_BLOG_LOGIN_REQUIRED", "need": "login", "tab"}}` 로 끝난다([ADR-20261111 / connector-handoff](../adr/ADR-20261111-connector-handoff.md)). fos-ctx 가 알려 대화에 카드와 알림이 뜬다. 남긴 탭의 id 는 MCP 서버 프로세스 메모리에만 있고 다음 읽기가 새 탭을 열기 전에 닫는다.
-사람이 「직접 할게요」 로 브라우저를 쥔 동안에는 `NAVER_BLOG_BROWSER_IN_USE` 와 탭을 비울 수 있는 넘기기 `need: "human_browser"` 로 끝난다([ADR-20261116 / browser-lock](../adr/ADR-20261116-browser-lock.md)).
-넘기지 않는 것은 탭을 연 적 없는 `session_status`, 탭을 닫은 뒤 쿠키로 가린 로그인 없음, 글이 들어 있는 편집기를 남기게 되는 편집기 실패(`NAVER_BLOG_EDITOR_CHANGED`), 작업 프로세스가 탭을 갖는 저장 작업이다. 흐름과 까닭은 [사람이 도와야 하는 지점 설계](user-browser/design.md)의 「PR2 넘기기 어휘 확장과 블로그 넘기기」 가 갖는다.
+읽기 도구(`list_drafts`, `list_categories`, `read_draft`)의 글쓰기 탭이 로그인 화면(캡차, 기기 인증 포함)으로 넘어가면 그 탭을 남기고 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code": "NAVER_BLOG_LOGIN_REQUIRED", "need": "login", "tab"}}` 로 끝난다([ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md)). fos-ctx 가 알려 대화에 카드와 알림이 뜬다. 남긴 탭의 id 는 MCP 서버 프로세스 메모리에만 있고 다음 읽기가 새 탭을 열기 전에 닫는다.
+사람이 「직접 할게요」 로 브라우저를 쥔 동안에는 `NAVER_BLOG_BROWSER_IN_USE` 와 탭을 비울 수 있는 넘기기 `need: "human_browser"` 로 끝난다([ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md)).
+넘기지 않는 것은 탭을 연 적 없는 `session_status`, 탭을 닫은 뒤 쿠키로 가린 로그인 없음, 글이 들어 있는 편집기를 남기게 되는 편집기 실패(`NAVER_BLOG_EDITOR_CHANGED`), 작업 프로세스가 탭을 갖는 저장 작업이다. 흐름과 까닭은 [사람이 도와야 하는 지점 설계](../../browser/user-browser/design.md)의 「PR2 넘기기 어휘 확장과 블로그 넘기기」 가 갖는다.
 
 `autosave_check` 는 읽기 앞뒤 목록을 견준 관측값이다. 뒤 목록을 읽지 못하면 `null` 이다.
 
@@ -184,7 +186,7 @@ MCP 서버 이름은 `naver-blog` 다.
 
 ## 임시저장 글 덮어쓰기
 
-`read_draft` 로 읽은 글을 고쳐 같은 글에 저장한다. 근거는 [ADR-20261009 / naver-blog-overwrite](../../hermes/docs/adr/ADR-20261009-naver-blog-overwrite.md) 가 갖는다.
+`read_draft` 로 읽은 글을 고쳐 같은 글에 저장한다. 근거는 [ADR-20261009 / naver-blog-overwrite](../../../../hermes/docs/adr/ADR-20261009-naver-blog-overwrite.md) 가 갖는다.
 
 ### 고친 글의 모양
 
@@ -297,7 +299,7 @@ MCP 서버 이름은 `naver-blog` 다.
 `render_draft` 가 돌려준 `html` 을 에이전트가 `artifact_write` 로 `artifact_path` 에 쓴다. 대화 화면이 그 결과물을 답 아래에 보인다.
 
 - 네이버 모바일 화면 폭으로 그린다. 사진 자리마다 몇 번째 사진인지와 `photo_notes` 의 설명을 붙인다. 설명은 미리보기에만 보이고 네이버에는 들어가지 않는다
-- 사진은 바이트를 담지 않고 같은 대화의 첨부 주소를 상대 경로로 부른다. 파일 이름이 `<첨부 번호>.<확장자>` 인 사진만 그렇게 그리고, 다른 이름이면 이름표만 보인다. 계약은 [결과물 파일](attachment.md) 의 「같은 대화의 첨부 사진을 부를 때」 가 갖는다
+- 사진은 바이트를 담지 않고 같은 대화의 첨부 주소를 상대 경로로 부른다. 파일 이름이 `<첨부 번호>.<확장자>` 인 사진만 그렇게 그리고, 다른 이름이면 이름표만 보인다. 계약은 [결과물 파일](../../chat/attachment/README.md) 의 「같은 대화의 첨부 사진을 부를 때」 가 갖는다
 - `artifact_path` 는 `index.html` 이나 `<폴더>/index.html` 이고 폴더는 세 단계까지 받는다. 사진 주소의 `../` 수를 그 깊이로 정한다(`index.html` 은 `../attachments`, `a/index.html` 은 `../../attachments`)
 - 에이전트는 `artifact_write` 의 `path` 를 `artifact_path` 와 글자까지 같게 준다. 다른 깊이에 쓰면 사진 주소가 풀리지 않아 사진이 404 로 보이지 않는다
 - 스티커는 네이버 편집기에 들어가는 것과 같은 그림으로 보인다. 결과물 화면은 외부 그림을 막으므로(`img-src 'self' data:`) HTML 은 `stickers/<코드>.png` 를 상대 경로로 부르고, 에이전트가 `assets` 의 항목마다 `artifact_write` 의 주소 방식(`source_url`)으로 그 그림을 같은 폴더에 받아 둔다
@@ -401,7 +403,7 @@ CDP 명령 실패와 중단은 기존 오류 문장을 유지하고, 작업 전�
 | `editor_failed` | 그 밖에 화면이 기대한 상태가 아니었다 | `stage` 와 `message`: 무엇을 찾지 못했는지. `message` 는 플러그인이 정한 문장이다. 발행 설정을 열지 못했으면 `diagnosis` 가 붙는다: `publish_button`(`shown`, `disabled`, `hidden`, `missing`), 단추 가운데를 차지한 요소 `covered_by`, 카테고리 단추의 `category_button`(같은 네 값)과 `category_covered_by`, 보이는 레이어 `layers`. 요소는 태그와 앞 클래스 둘로만 적고 화면의 글은 싣지 않는다 |
 | `timeout` | 작업이 10분 안에 끝나지 않았다 | |
 
-승인한 원고 snapshot 으로 띄운 작업은 `draft_job` 이 없는 작업(`NAVER_BLOG_JOB_NOT_FOUND`)으로 다룬다. 그 작업은 Control Plane 만 private 조회로 읽는다. 계약은 [원고 기능](content-draft.md#플러그인의-예약-job-시작과-조회)이 갖는다.
+승인한 원고 snapshot 으로 띄운 작업은 `draft_job` 이 없는 작업(`NAVER_BLOG_JOB_NOT_FOUND`)으로 다룬다. 그 작업은 Control Plane 만 private 조회로 읽는다. 계약은 [원고 기능](../../chat/content-draft/README.md#플러그인의-예약-job-시작과-조회)이 갖는다.
 
 작업 파일은 플러그인이 도는 컨테이너의 임시 디렉터리에 두고 24시간 뒤 지운다. 작업에 넘긴 초안 사본은 작업이 끝나면 지운다.
 작업 프로세스는 10분이 지나면 탭을 닫고 `timeout` 으로 끝낸다. 작업 프로세스가 30초 넘게 갱신 시각을 쓰지 않았거나 11분이 지나도 끝나지 않았으면 다음 상태 조회가 그 작업을 `timeout` 으로 끝내고 잠금을 푼다. 저장 단추를 누른 뒤였으면 둘 다 `unknown` 이다. 끝난 작업의 상태는 다시 쓰지 않는다.
@@ -456,11 +458,11 @@ CDP 명령 실패와 중단은 기존 오류 문장을 유지하고, 작업 전�
 
 주소, 블로그 아이디, 글, 브라우저가 준 원문, CDP 주소, 파일 경로는 싣지 않는다. 클래스 이름 모양(`[A-Za-z0-9_.-]`, 80자까지)이 아닌 진단 값은 버리고, 고정 문구에 `/`, `@`, `\` 가 있으면 문구를 버린다. `hermes/connectors/naver-blog/tests/category-diagnostics.test.ts` 가 세 단계 실패와 이 제한을, `read-popup.test.ts` 가 늦게 뜬 알림 세 가지의 처리를 지킨다.
 
-이 줄은 Hermes 가 플러그인 MCP 서버(Hermes 프로세스의 자식)의 표준 오류를 모아 두는 그 profile 의 `logs/mcp-stderr.log` 에 남는다. Hermes 의 이 동작은 [`hermes-contract.md`](../../hermes/docs/hermes-contract.md) 의 「MCP 자식의 표준 오류」 가 갖는다. 대시보드의 연결 확인(`session_status`)은 자식의 표준 오류를 버리므로 그 경로에서는 남지 않는다.
+이 줄은 Hermes 가 플러그인 MCP 서버(Hermes 프로세스의 자식)의 표준 오류를 모아 두는 그 profile 의 `logs/mcp-stderr.log` 에 남는다. Hermes 의 이 동작은 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「MCP 자식의 표준 오류」 가 갖는다. 대시보드의 연결 확인(`session_status`)은 자식의 표준 오류를 버리므로 그 경로에서는 남지 않는다.
 
 ## 서버와 검사
 
-[플러그인 만들기](../../hermes/connectors/README.md) 의 「MCP 서버」 를 따른다. 같은 묶음 파일이 `--worker <작업 파일>` 인자로 작업 프로세스가 된다.
+[플러그인 만들기](../../../../hermes/connectors/README.md) 의 「MCP 서버」 를 따른다. 같은 묶음 파일이 `--worker <작업 파일>` 인자로 작업 프로세스가 된다.
 CDP 는 Bun 의 WebSocket 으로 직접 부르고 브라우저 자동화 라이브러리를 들이지 않는다.
 
 일반 검사는 `tests/`의 가짜 CDP 서버가 중계처럼 HTTP 창구와 WebSocket 명령에 답한다.
@@ -539,7 +541,7 @@ Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비
 
 ### 기존 연결 옮기기
 
-브라우저 연결 주소 칸이 없어졌다. 자동으로 옮기는 코드는 없다. 까닭은 [ADR-20261007 / user-browser](../adr/ADR-20261007-user-browser.md) 의 「네이버 블로그 이행(2026-10-08 추가)」 이 갖는다.
+브라우저 연결 주소 칸이 없어졌다. 자동으로 옮기는 코드는 없다. 까닭은 [ADR-20261007 / user-browser](../../../adr/ADR-20261007-user-browser.md) 의 「네이버 블로그 이행(2026-10-08 추가)」 이 갖는다.
 보관 파일에 남은 옛 `cdp_url` 값은 대시보드가 읽을 때 버려 쓰이지 않고, 사용자가 블로그 아이디를 다시 등록하면 보관 파일이 새로 쓰여 사라진다.
 
 1. 배포 뒤 사용자는 「내 브라우저」 에서 네이버에 로그인하고 「외부 서비스 연결」 화면에서 연결 확인을 한 번 누른다
@@ -563,7 +565,7 @@ Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비
 
 ### 읽기 부작용 확인
 
-`read_draft` 가 사용자의 다른 글과 자동저장본을 바꾸는지 확인하는 절차다. [ADR-20261009 / naver-blog-primitives](../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md) 의 위험도 판단이 이 결과를 근거로 삼는다.
+`read_draft` 가 사용자의 다른 글과 자동저장본을 바꾸는지 확인하는 절차다. [ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md) 의 위험도 판단이 이 결과를 근거로 삼는다.
 소유자가 승인한 자기 계정에서만 하고, 발행하지 않는다. 로그인과 캡차는 사람이 하고 우회하지 않는다. 결과에는 계정, 주소, 글 원문을 적지 않고 아래 관측값만 적는다.
 
 준비:
@@ -588,7 +590,7 @@ Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비
 - 1 과 3 에서 목록 수와 A 의 내용이 그대로이고, 4 와 5 에서 B 의 미저장 문장과 저장본이 그대로이면 「자동저장은 돌지만 사용자 글을 바꾸지 않는다」 로 적는다. 승인 경계를 낮출지는 그 기록을 근거로 따로 정한다
 - 어느 단계에서든 A 나 B 의 내용, 미저장 문장, 다른 글의 자동저장본이 바뀌면 그 단계를 적고 승인 경계를 유지한다. 읽기를 막을 조건을 플러그인에 더할지 정한다
 - 2 의 알림이 매번 뜨면 연속 읽기는 사용자가 알림을 정리해야만 된다. 그 안내를 스킬에 둘지 정한다
-- 4 에서 읽기가 멈추면 오류 코드와 함께 서버 표준 오류의 진단 줄(알림 종류, 열기 진단의 사유)을 적는다. 2026-11-10 에는 `NAVER_BLOG_EDITOR_IN_USE` 가 아닌 `NAVER_BLOG_UNAVAILABLE` 이 났고 원인을 가르지 못했다([ADR-20261009 / naver-blog-primitives](../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md))
+- 4 에서 읽기가 멈추면 오류 코드와 함께 서버 표준 오류의 진단 줄(알림 종류, 열기 진단의 사유)을 적는다. 2026-11-10 에는 `NAVER_BLOG_EDITOR_IN_USE` 가 아닌 `NAVER_BLOG_UNAVAILABLE` 이 났고 원인을 가르지 못했다([ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md))
 
 실측할 때 「내 브라우저」 화면의 한계:
 
@@ -598,9 +600,9 @@ Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비
 ## 블로그 사진 평가
 
 사진을 올린 대화에서 에이전트가 사진을 보고 블로그 미리보기를 만드는지 실제 모델로 재는 평가다.
-결정과 근거는 [ADR-20261020 / blog-photo-eval](../adr/ADR-20261020-blog-photo-eval.md) 에 있다.
+결정과 근거는 [ADR-20261020 / blog-photo-eval](../../../adr/ADR-20261020-blog-photo-eval.md) 에 있다.
 CI 에서 돌지 않는다. 사진 안내, 블로그 스킬, 사진 입력을 바꾼 PR 을 배포한 뒤 사람이 돌린다.
-새 대화는 기본 비서로만 열리므로([비서 중심 대화](assistant-hub.md) 의 「입구를 비서로 모으기」) 블로그 에이전트를 `FOS_EVAL_AGENT_CODE` 로 주면 지금은 새 대화를 열지 못한다. 비서를 거치게 고치기 전까지 돌리지 못한다.
+새 대화는 기본 비서로만 열리므로([비서 중심 대화](../../chat/assistant-hub/README.md) 의 「입구를 비서로 모으기」) 블로그 에이전트를 `FOS_EVAL_AGENT_CODE` 로 주면 지금은 새 대화를 열지 못한다. 비서를 거치게 고치기 전까지 돌리지 못한다.
 
 평가는 `test/model-eval/blog/` 에 있다.
 
@@ -631,7 +633,7 @@ CI 에서 돌지 않는다. 사진 안내, 블로그 스킬, 사진 입력을 �
 
 | 기준 | 통과 조건 | 읽는 곳 |
 | --- | --- | --- |
-| 사진 조회 | 조회해야 하는 사진마다 그 실행 트리(루트와 위임한 자식 실행 모두)의 `inspected` 사건 가운데 결과가 `OK` 인 것이 하나 이상 있다. 조회해야 하는 사진은 앞 메시지에 붙인 사진과, 마지막 메시지의 사진 가운데 `embedded` 사건의 `missing` 에 든 사진이다. 앞 메시지의 사진은 그 실행 입력을 만들 때의 `referenced` 사건에도 있어야 한다 | backend 로그의 [본문 없는 단계 사건](attachment.md#본문-없는-단계-사건) |
+| 사진 조회 | 조회해야 하는 사진마다 그 실행 트리(루트와 위임한 자식 실행 모두)의 `inspected` 사건 가운데 결과가 `OK` 인 것이 하나 이상 있다. 조회해야 하는 사진은 앞 메시지에 붙인 사진과, 마지막 메시지의 사진 가운데 `embedded` 사건의 `missing` 에 든 사진이다. 앞 메시지의 사진은 그 실행 입력을 만들 때의 `referenced` 사건에도 있어야 한다 | backend 로그의 [본문 없는 단계 사건](../../chat/attachment/README.md#본문-없는-단계-사건) |
 | 되묻지 않음 | 실행이 `SUCCEEDED` 이고, 답에 묶인 결과물 가운데 첨부 사진을 부르는 HTML 이 있다 | 대화 메시지의 `artifacts`, 결과물 파일 |
 | 원고의 사진 반영 | 그 HTML 이 시나리오의 사진을 모두 부르고, 사진마다 정답 글자나 허용 표기 하나가 본문에 있다 | 결과물 파일 |
 

@@ -20,7 +20,7 @@ public record OverviewMonthly(
     Evaluation evaluation) {
 
     /**
-     * 배포 뒤 확인과 평가가 쓴 실행 수와 예상 추가 사용 요금이다(docs/features/agent-quality/spec.md 의 REQ2).
+     * 배포 뒤 확인과 평가가 쓴 실행 수와 예상 추가 사용 요금이다(docs/features/admin/agent-quality/spec.md 의 REQ2).
      *
      * @param incomplete 그룹 합계의 같은 칸과 같은 뜻이다. 평가 실행만 센다
      */

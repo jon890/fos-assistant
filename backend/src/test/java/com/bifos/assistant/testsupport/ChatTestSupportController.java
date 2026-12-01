@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 브라우저와 e2e 검사가 대화를 준비하게 돕는다.
  *
  * <p>대화 번호는 주소와 API 에 나오지 않아 브라우저 검사가 얻을 길이 없다. 사람이 보낼 수 있는 대화는 기본 대화 하나라
- * (docs/features/single-chat-ui/spec.md 의 REQ2) 다른 에이전트의 실행을 보는 검사는 그 에이전트를 잠시 기본 비서로 두고 그 에이전트의
+ * (docs/features/chat/single-chat-ui/spec.md 의 REQ2) 다른 에이전트의 실행을 보는 검사는 그 에이전트를 잠시 기본 비서로 두고 그 에이전트의
  * 기본 대화를 여기서 만든다. 검사가 끝나면 {@link PrimaryAgentTestSupportController#restore} 로 되돌린다.
  *
  * <p>브라우저 검사는 사용자 하나를 함께 쓰므로, 검사마다 {@link #resetRoom} 으로 앞 검사의 기본 대화를 지워 새 기본 대화로 시작한다.
@@ -136,7 +136,7 @@ public class ChatTestSupportController {
 
     /**
      * 부르는 사람의 실행 하나를 그 에이전트가 돈 것으로 바꾼다. {@code @} 맡기기를 없애기 전에 남은 맡김과 같은 꼴을 만든다
-     * (docs/features/assistant-hub/spec.md 의 REQ6). 대화의 에이전트가 아닌 루트 실행이 맡김이다.
+     * (docs/features/chat/assistant-hub/spec.md 의 REQ6). 대화의 에이전트가 아닌 루트 실행이 맡김이다.
      */
     @PutMapping("/executions/{executionId}/agent/{agentCode}")
     @Transactional

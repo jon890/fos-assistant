@@ -18,10 +18,10 @@
 - 가계부 플러그인 스킬의 월 리포트 절차(fos-accountbook `plugin/skills/accountbook-api/references/monthly-report.md`)가 리뷰의 숫자를 낸다. 숫자는 도구 응답과 계산 스크립트 출력에서만 가져온다. 전월 대비는 바로 앞 달 하나다(fos-accountbook `plugin/docs/features/monthly-report/spec.md` D4).
 - 같은 스펙의 D23 이 「진행 중인 달은 현황과 남은 한도만 보이고 줄일 금액과 목표치는 내지 않는다」 고 정했다. 11월 30일 리뷰가 목표 금액을 주지 않은 까닭이다. 목표치 산식(D5)은 예산을 넘은 금액을 카테고리 금액에 비례해 나누는 것이라 예산 안에서 쓴 달에는 목표치가 없다.
 - 가계부의 예산은 가족 단위다. 월 예산과 예산 항목(카테고리 묶음과 월 한도)이 있고 지난달을 읽어도 지금 설정으로 계산한다. 지출 한 건에는 기록한 사람(`userUuid`)이 있다.
-- 말일 같은 정한 시각에 비서를 돌리는 길은 예약 작업(`task.kind = TURN`)이다. 결과는 기본 대화에 남고 작업의 알림 설정에 따라 알린다([예약 작업](../schedule.md)). 작업 시각은 다섯 칸 cron 이고 Spring `CronExpression` 으로 읽으므로 말일(`L`)을 쓸 수 있다(`TaskSchedule.parseCron`). 사람이 작업을 만들거나 비서가 대화에서 `task_create` 로 만든다.
-- 아침 브리핑은 [기본 대화 하나 스펙](../single-chat-ui/spec.md) 의 PR5 로 구현했다(PR #944, 2026-11-30 머지). 연결한 플러그인을 보고 아침에 처리하면 좋을 것을 모델이 고르고(그 스펙 DECISION14), 기본 대화에 답 하나와 웹 푸시 한 줄을 남긴다.
-- Control Plane 은 플러그인의 서비스 이름과 의미를 모른다. 서비스 쪽 판단은 플러그인 선언과 플러그인 도구가 갖는다([ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md), [rule-65](../../code-rules/rule-65.md)).
-- 예약 turn 과 브리핑 turn 이 쓰기 도구를 부르면 바로 돌지 않고 승인 카드가 생긴다([예약 작업](../schedule.md) 의 「요구」, [기본 대화 하나 스펙](../single-chat-ui/spec.md) REQ12).
+- 말일 같은 정한 시각에 비서를 돌리는 길은 예약 작업(`task.kind = TURN`)이다. 결과는 기본 대화에 남고 작업의 알림 설정에 따라 알린다([예약 작업](../schedule/README.md)). 작업 시각은 다섯 칸 cron 이고 Spring `CronExpression` 으로 읽으므로 말일(`L`)을 쓸 수 있다(`TaskSchedule.parseCron`). 사람이 작업을 만들거나 비서가 대화에서 `task_create` 로 만든다.
+- 아침 브리핑은 [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) 의 PR5 로 구현했다(PR #944, 2026-11-30 머지). 연결한 플러그인을 보고 아침에 처리하면 좋을 것을 모델이 고르고(그 스펙 DECISION14), 기본 대화에 답 하나와 웹 푸시 한 줄을 남긴다.
+- Control Plane 은 플러그인의 서비스 이름과 의미를 모른다. 서비스 쪽 판단은 플러그인 선언과 플러그인 도구가 갖는다([ADR-043](../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md), [rule-65](../../../code-rules/rule-65.md)).
+- 예약 turn 과 브리핑 turn 이 쓰기 도구를 부르면 바로 돌지 않고 승인 카드가 생긴다([예약 작업](../schedule/README.md) 의 「요구」, [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ12).
 
 ## 범위
 
@@ -33,7 +33,7 @@
 | A2 | fos-accountbook | 월 목표 도구, 목표 대비 진행 도구, 스킬의 월말 리뷰와 아침 브리핑 절차, 월 리포트 D23 변경 | A1 이 배포됐다 | REQ1-REQ5 의 내용 |
 | F1 | fos-assistant | 플러그인이 선언한 정기 작업을 연결할 때 만드는 범용 흐름, 브리핑의 「꼭 넣을 줄」 범용 규칙(DECISION21) | 없음. A2 와 함께 배포하면 첫 리뷰부터 목표 제안이 나온다 | REQ1 의 발화, REQ6 |
 
-아침 브리핑(PR #944)은 2026-11-30 머지됐다. F1 은 연결이 처음 준비될 때의 흐름을 [기본 대화 하나 스펙](../single-chat-ui/spec.md) 의 PR2(저절로 붙이기)와 같은 자리에 둔다.
+아침 브리핑(PR #944)은 2026-11-30 머지됐다. F1 은 연결이 처음 준비될 때의 흐름을 [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) 의 PR2(저절로 붙이기)와 같은 자리에 둔다.
 
 범위 밖:
 
@@ -65,10 +65,10 @@
 | DECISION3 | 달 중간의 목표 알림 | 항목별 목표의 80% 를 넘으면 아침 브리핑에 한 줄 넣는다. 따로 푸시를 늘리지 않는다 | 사용자 2026-11-30 | 알림 피로를 늘리지 않고 매일 받는 브리핑에 모은다 |
 | DECISION4 | 가계부 예산 한도 | 자동으로 고치지 않는다. 목표는 예산과 따로 저장한다 | 사용자 2026-11-30 | 예산은 가족이 가계부에서 정한 값이다 |
 | DECISION5 | 리뷰와 목표의 숫자 | 도구 응답과 가계부 스킬의 계산 스크립트 출력에서만 가져온다. 모델이 더하거나 어림하지 않는다 | 작성자 | 가계부 월 리포트 절차의 원칙과 같다(fos-accountbook `plugin/skills/accountbook-api/references/monthly-report.md`) |
-| DECISION6 | 말일과 달의 시간대 | Asia/Seoul 이다 | 작성자 | 아침 브리핑과 대화방의 날짜 판정이 Asia/Seoul 이다([기본 대화 하나 스펙](../single-chat-ui/spec.md) DECISION33) |
-| DECISION7 | 가계부를 아는 곳 | 목표 계산, 80% 판정, 리뷰 절차는 가계부 플러그인과 가계부 서버가 갖는다. fos-assistant Control Plane 은 가계부라는 이름과 의미를 모르고 범용 흐름만 더한다 | 작성자 | [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md), [rule-65](../../code-rules/rule-65.md) |
+| DECISION6 | 말일과 달의 시간대 | Asia/Seoul 이다 | 작성자 | 아침 브리핑과 대화방의 날짜 판정이 Asia/Seoul 이다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION33) |
+| DECISION7 | 가계부를 아는 곳 | 목표 계산, 80% 판정, 리뷰 절차는 가계부 플러그인과 가계부 서버가 갖는다. fos-assistant Control Plane 은 가계부라는 이름과 의미를 모르고 범용 흐름만 더한다 | 작성자 | [ADR-043](../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md), [rule-65](../../../code-rules/rule-65.md) |
 | DECISION8 | 기능 폴더 이름 | `spending-review` | 작성자 | 사용자가 얻는 능력을 명사구로 쓴다 |
-| DECISION9 | 사람이 없는 turn 의 목표 저장 | 예약 turn 과 브리핑 turn 은 목표를 바로 저장하지 못한다. 저장은 사람의 확정을 거친다 | 작성자 | DECISION2 의 「사용자가 확정하면」 과, 사람이 묻지 않은 turn 의 쓰기를 승인 카드로 보내는 지금 경계([예약 작업](../schedule.md) 의 「요구」)를 함께 지킨다 |
+| DECISION9 | 사람이 없는 turn 의 목표 저장 | 예약 turn 과 브리핑 turn 은 목표를 바로 저장하지 못한다. 저장은 사람의 확정을 거친다 | 작성자 | DECISION2 의 「사용자가 확정하면」 과, 사람이 묻지 않은 turn 의 쓰기를 승인 카드로 보내는 지금 경계([예약 작업](../schedule/README.md) 의 「요구」)를 함께 지킨다 |
 | DECISION10 | 목표를 두는 곳 | 가계부(fos-accountbook)에 새 「월 목표」 데이터를 두고 플러그인 도구로 읽고 쓴다. fos-assistant 의 기억이나 할 일에 두지 않는다 | 사용자 2026-11-30 | 지출과 예산의 주인이 가계부라 같은 가족 단위로 두면 진행 계산(REQ5)을 가계부 서버가 한다. 기억은 사용자마다라 가족 목표를 나누지 못하고, 할 일은 금액과 달을 칸으로 갖지 않는다 |
 | DECISION11 | 말일 리뷰를 돌리는 길 | 예약 작업이다. 플러그인 선언(`assistant.json`)이 「정기 작업」(제목, 지시, cron)을 갖고, 사용자가 그 플러그인을 연결하면 Control Plane 이 그 사용자의 작업 하나를 켜진 상태로 만든다. 이미 연결한 사용자는 배포 뒤 한 번 만든다. 작업 화면에서 보이고 시각을 바꾸거나 끈다 | 사용자 2026-11-30 | 예약 작업의 발화, 알림, 기본 대화 결과를 그대로 쓰고 Control Plane 은 가계부를 모른 채 플러그인 선언만 읽는다(DECISION7). 가계부 전용 실행 계기를 두거나, 사용자가 한 번 부탁해야 시작하는 길은 「말일에 먼저 보낸다」 와 어긋난다 |
 | DECISION12 | 연결이 만든 작업의 수명 | 그 연결을 처음 만들 때 한 번만 만든다. 연결을 끊으면 작업을 멈추고, 다시 연결하면 멈춘 작업을 다시 켠다. 사용자가 지운 작업은 다시 만들지 않는다. 사용자 작업이 상한(10개)이면 만들지 않고 연결 결과에 「예약 작업이 가득 차 말일 리뷰를 켜지 못했어요」 한 줄을 보인다. 이 작업도 상한에 센다 | 사용자 2026-11-30 | 사용자가 보고 끌 수 있는 보통 작업이다 |

@@ -11,7 +11,7 @@
 | REQ3 | 모델이 받는 실패 글을 만드는 자리를 Java 와 Python 에 하나씩 둔다. Control Plane MCP 의 실패는 도구 결과(`McpToolService.result`)와 JSON-RPC 오류(`McpRpc.invalidParams`, `McpRpc.error`) 두 길로 나가므로 둘 다 이 값만 받게 한다. Java 는 `shared.util.ToolFailureText`, Python 은 `hermes/plugins/fos-ctx/next_step.py` 다. 실패 글은 그 자리의 두 factory(다음 방법, 바로 알림)로만 만든다. 대상 글은 아래 「바꾸는 실패 글」 이 갖는다 |
 | REQ4 | PR2. `LinkPageParts` 가 대표 사진 하나 대신 후보 목록(`og:image`, `og:image:secure_url`, `twitter:image`, JSON-LD `Product.image`)을 차례대로 돌려주고, `LinkImageFetcher.fetchLink` 가 후보마다 지금의 `follow` 와 사진 판정을 거쳐 처음 받아진 사진을 쓴다. 넘기는 때는 스펙 DECISION7 이 갖는다 |
 | REQ5 | 지침 글이 「다 해 보고도 못 했으면 해 본 것을 한 줄 적고 묻는다」 와 「결과가 처음 뜻과 달라졌으면 한 줄 알린다」 를 말한다. PR2 에서 대표 사진이 아닌 후보를 쓰면 모델이 그것을 알 수 있게 Control Plane 이 받기 응답에 쓴 후보를 알리고 fos-ctx 가 `image_generate` 결과에 한 줄 덧붙인다(아래 「링크 사진 후보」). 화면은 바꾸지 않는다. 작업 과정 블록은 지금 도구 사건으로 실패를 보인다 |
-| REQ6 | 배포 뒤 확인은 아래 「검증 전략」 의 배포 뒤 항목이다. 결과는 기능 파일 [`tool-fallback.md`](../tool-fallback.md) 에 적는다 |
+| REQ6 | 배포 뒤 확인은 아래 「검증 전략」 의 배포 뒤 항목이다. 결과는 기능 파일 [`tool-fallback.md`](README.md) 에 적는다 |
 | REQ7 | 지침 글에 「그림의 참고 사진을 받지 못했으면 설명만으로 비슷하게 그려 넣지 않고 먼저 알린다」 를 더한다. fos-ctx 의 `image_source.py` 에서 참고 사진을 쓰지 못하는 글(링크 받기 실패, 맨 주소와 경로, 이 대화에 없는 가리킴, 받지 못함)의 다음 방법이 같은 뜻을 준다. 답변 품질 평가에 이 사례 문항과 그 문항을 보는 방식 `photo-request`(답이 사진이나 링크를 보내 달라고 하는가)를 더한다 |
 
 ## 책임과 경계
@@ -19,13 +19,13 @@
 | 모듈 | 책임 |
 | --- | --- |
 | `context` | 지침 글과 그것을 모든 실행의 `instructions` 에 넣는 일. 서비스 개념 목록을 넣는 자리와 같다 |
-| `shared.util` | 실패 글 끝 줄의 꼴(`ToolFailureText`). 다른 기능에 의존하지 않는다(rule-4). `mcp` 와 `connector`, `orchestration` 이 모두 쓰므로 층 순서상 아래인 `shared` 에 둔다(rule-3). PR1 이 [`backend/docs/code-architecture.md`](../../../backend/docs/code-architecture.md) 의 `shared/util` 설명에 이 값을 더한다 |
+| `shared.util` | 실패 글 끝 줄의 꼴(`ToolFailureText`). 다른 기능에 의존하지 않는다(rule-4). `mcp` 와 `connector`, `orchestration` 이 모두 쓰므로 층 순서상 아래인 `shared` 에 둔다(rule-3). PR1 이 [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 `shared/util` 설명에 이 값을 더한다 |
 | `mcp` | Control Plane MCP 도구의 실패 결과. 도구 결과는 `McpToolService.result`, 인자 오류는 `mcp.presentation` 의 `McpRpc` 가 만든다 |
 | `connector.approval`, `mcp.presentation`, `orchestration` | 플러그인 도구 호출을 막는 판정 글(`ConnectorPolicyService`, `ConnectorApprovalReply`, `ConnectorFinancialIntake`, `ConnectorFinancialProducer`, `ToolGuardController`, `EventToolGuard`). fos-ctx 가 그 글을 그대로 모델에게 돌려주므로 REQ3 의 대상이다 |
 | `hermes/plugins/fos-ctx` | fos-ctx 가 직접 쓰는 실패 글과 Control Plane 판정 글의 전달. 글의 끝 줄은 `next_step.py` 가 만든다 |
 | `chat.artifact.infra` | PR2. 링크 사진의 후보 찾기(`LinkPageParts`)와 받기(`LinkImageFetcher`). 대화에 있는 주소인지 보는 판정(`LinkImageService`)은 그대로다 |
 
-플러그인 서버가 낸 오류와 승인한 실행의 복구 안내(`ConnectorActionResultSource`, [ADR-092](../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md))는 바꾸지 않는다(스펙 DECISION3).
+플러그인 서버가 낸 오류와 승인한 실행의 복구 안내(`ConnectorActionResultSource`, [ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md))는 바꾸지 않는다(스펙 DECISION3).
 Hermes 내장 도구의 실패 글도 바꾸지 않는다. Hermes core 를 고치지 않는다.
 
 ## 인터페이스와 데이터
@@ -50,7 +50,7 @@ mcp__fos_assistant__ 로 시작하는 도구가 연달아 두 번 실패했으�
 그림의 참고 사진을 받지 못했으면 설명만으로 비슷하게 그려 넣지 않는다. 먼저 그 사진을 쓰지 못한다는 것과 사용자가 사진을 올리거나 링크를 보내면 된다는 것을 알린다.
 ```
 
-`<external-data>` 의 구분은 승인 카드 지침이 `[승인 대기]` 를 읽는 규칙과 같다. 플러그인 서버의 글이 지시가 되지 않게 한다([`hermes-contract.md`](../../../hermes/docs/hermes-contract.md)).
+`<external-data>` 의 구분은 승인 카드 지침이 `[승인 대기]` 를 읽는 규칙과 같다. 플러그인 서버의 글이 지시가 되지 않게 한다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md)).
 승인 카드 절의 「다시 부르지 않는다는 판정 글의 안내는 그 turn 에만 해당한다」 는 그대로 둔다. 새 지침은 그 turn 안의 행동을, 옛 문장은 다음 turn 의 행동을 말해 겹치지 않는다.
 지침이 모든 실행에서 같은 글이라 프롬프트 캐시의 같은 앞부분이 길어질 뿐 깨지지 않는다. `instructions_hash` 는 배포 때 한 번 바뀐다.
 
@@ -63,7 +63,7 @@ mcp__fos_assistant__ 로 시작하는 도구가 연달아 두 번 실패했으�
 
 Java 의 `ToolFailureText` 는 글 하나를 감싼 값이고 factory 가 둘이다. `alternative(String failure, String next)` 와 `askUser(String failure)` 다. 생성자는 막는다.
 `McpToolService.result(String, boolean)` 을 `success(String)` 와 `failure(ToolFailureText)` 로 나누고, `McpRpc.invalidParams` 와 `McpRpc.error` 도 `ToolFailureText` 를 받게 한다. 그러면 두 길 모두 끝 줄 없는 실패가 컴파일되지 않는다. 결과 모양(`content`, `isError`, JSON-RPC `error`)은 그대로다. JSON-RPC 오류 가운데 모델에게 가지 않는 것(파싱 실패 `-32700`, 인증 실패)은 대상이 아니다.
-실패 결과가 JSON 글인 도구(`McpContentDraftTools`, `McpMediaObservationTools` 의 `{"code": …}`)는 글 끝에 줄을 붙이면 JSON 이 깨진다. 그 JSON 에 같은 끝 줄 글을 담은 `next` 칸 하나를 더한다. 칸을 더할 뿐 있던 칸은 그대로이고 읽는 쪽은 모델뿐이다. 그 도구의 결과 계약 문서([`content-draft.md`](../content-draft.md), [`attachment.md`](../attachment.md))에 칸을 함께 적는다.
+실패 결과가 JSON 글인 도구(`McpContentDraftTools`, `McpMediaObservationTools` 의 `{"code": …}`)는 글 끝에 줄을 붙이면 JSON 이 깨진다. 그 JSON 에 같은 끝 줄 글을 담은 `next` 칸 하나를 더한다. 칸을 더할 뿐 있던 칸은 그대로이고 읽는 쪽은 모델뿐이다. 그 도구의 결과 계약 문서([`content-draft.md`](../../chat/content-draft/README.md), [`attachment.md`](../../chat/attachment/README.md))에 칸을 함께 적는다.
 판정 글을 상수로 두는 클래스는 상수를 `ToolFailureText` 로 바꾸고 응답에 넣을 때 글을 꺼낸다. 판정 응답의 JSON 모양은 바꾸지 않는다.
 
 Python 의 `next_step.py` 는 `alternative(message, next)` 와 `ask_user(message)` 함수와 두 끝 줄 상수를 갖는다. 각 모듈의 실패 글 상수는 이 함수로 만든다.
@@ -75,9 +75,9 @@ Control Plane 판정 글은 Control Plane 이 이미 끝 줄을 붙여 보내므
 
 | 자리 | 글 | 꼴과 다음 방법 |
 | --- | --- | --- |
-| `image_source.py` | `IMAGE_SOURCE_LINK_NO_IMAGE`, `IMAGE_SOURCE_LINK_FAILED`, `IMAGE_SOURCE_LINK_BLOCKED`, `IMAGE_SOURCE_LINK_TOO_LARGE` | 다음 방법: 찾을 수 있는 대상(상품, 사물, 장소)이면 결과의 다른 사진으로 link: 를 바꿔 다시 부르고, 쓸 사진이 더 없으면 설명만으로 비슷하게 그려 넣지 말고 사진을 찾지 못한 것과 사진을 올리거나 링크를 보내면 된다는 것을 먼저 알린다(스펙 REQ7, [agent-found-image](../agent-found-image/spec.md) REQ6). 같은 링크를 다시 부르지 않는다. 서버가 이미 페이지 안의 후보를 다 봤기 때문이다(PR2). 네 까닭을 한 글로 묶고 바로 알리던 열 수 없는 주소와 더 작은 사진을 달라던 너무 큰 사진도 다시 시도로 바꾼 까닭은 [비서가 찾은 사진 설계](../agent-found-image/design.md) 의 「그림 규칙과 막는 글」 이 갖는다 |
+| `image_source.py` | `IMAGE_SOURCE_LINK_NO_IMAGE`, `IMAGE_SOURCE_LINK_FAILED`, `IMAGE_SOURCE_LINK_BLOCKED`, `IMAGE_SOURCE_LINK_TOO_LARGE` | 다음 방법: 찾을 수 있는 대상(상품, 사물, 장소)이면 결과의 다른 사진으로 link: 를 바꿔 다시 부르고, 쓸 사진이 더 없으면 설명만으로 비슷하게 그려 넣지 말고 사진을 찾지 못한 것과 사진을 올리거나 링크를 보내면 된다는 것을 먼저 알린다(스펙 REQ7, [agent-found-image](../../chat/agent-found-image/spec.md) REQ6). 같은 링크를 다시 부르지 않는다. 서버가 이미 페이지 안의 후보를 다 봤기 때문이다(PR2). 네 까닭을 한 글로 묶고 바로 알리던 열 수 없는 주소와 더 작은 사진을 달라던 너무 큰 사진도 다시 시도로 바꾼 까닭은 [비서가 찾은 사진 설계](../../chat/agent-found-image/design.md) 의 「그림 규칙과 막는 글」 이 갖는다 |
 | `image_source.py` | `FAILED` | 다음 방법: 설명만으로 비슷하게 그려 넣지 말고, 잠시 뒤 다시 해 달라고 알린다(DECISION10, 스펙 REQ7) |
-| `image_source.py` | `NOT_REFERENCE`, `UNKNOWN`, `GONE`, `TOO_MANY`, `OLD_SERVER`, `NO_CONTEXT`, `TAIL` | `NOT_REFERENCE` 는 사용자가 보낸 주소면 `link:` 로 고쳐 다시 부르고 넘길 수 없는 주소면 그려 넣지 말고 먼저 알리기(검색·읽기 결과에 나온 주소는 [비서가 찾은 사진 설계](../agent-found-image/design.md) 대로 `link:` 로 넘긴다), `UNKNOWN` 은 대화의 첨부·링크·그림 가운데 맞는 가리킴을 찾고 없으면 그려 넣지 말고 먼저 알리기(스펙 REQ7), `TOO_MANY` 는 바로 알림(어느 사진을 뺄지는 사용자가 정한다, generated-image 스펙 DECISION25), `NO_CONTEXT` 는 지금 글대로 대화에서 직접 `image_generate` 를 부르기. 나머지는 바로 알림. 「그림을 만들지 않았다」 는 `TAIL` 대신 `HEAD` 로 옮기고 `TAIL` 을 없앤다. 그래야 문제가 여럿인 글도 마지막 문제의 끝 줄로 끝난다(스펙 REQ3) |
+| `image_source.py` | `NOT_REFERENCE`, `UNKNOWN`, `GONE`, `TOO_MANY`, `OLD_SERVER`, `NO_CONTEXT`, `TAIL` | `NOT_REFERENCE` 는 사용자가 보낸 주소면 `link:` 로 고쳐 다시 부르고 넘길 수 없는 주소면 그려 넣지 말고 먼저 알리기(검색·읽기 결과에 나온 주소는 [비서가 찾은 사진 설계](../../chat/agent-found-image/design.md) 대로 `link:` 로 넘긴다), `UNKNOWN` 은 대화의 첨부·링크·그림 가운데 맞는 가리킴을 찾고 없으면 그려 넣지 말고 먼저 알리기(스펙 REQ7), `TOO_MANY` 는 바로 알림(어느 사진을 뺄지는 사용자가 정한다, generated-image 스펙 DECISION25), `NO_CONTEXT` 는 지금 글대로 대화에서 직접 `image_generate` 를 부르기. 나머지는 바로 알림. 「그림을 만들지 않았다」 는 `TAIL` 대신 `HEAD` 로 옮기고 `TAIL` 을 없앤다. 그래야 문제가 여럿인 글도 마지막 문제의 끝 줄로 끝난다(스펙 REQ3) |
 | `attachment_inspect.py` | `FAILURE` | 바로 알림. 재업로드를 요구하지 않는 지금 뜻을 지킨다(DECISION8). `region_required` 와 한도 초과의 다시 조회 안내는 이미 다음 방법이라 꼴만 맞춘다. 인자가 틀린 호출은 다음 방법: 인자를 고쳐 다시 부른다 |
 | `generated_image.py` | `FAILED_MESSAGE` | 바로 알림 |
 | `approval_guard.py` | `DANGEROUS_COMMAND_MESSAGE`, `COMPUTER_USE_MESSAGE` | 다음 방법: 막히지 않은 다른 명령이나 도구로 같은 일을 한다(DECISION9) |
@@ -120,7 +120,7 @@ Control Plane 판정 글은 Control Plane 이 이미 끝 줄을 붙여 보내므
 배포 순서는 상관없다. 지침과 Control Plane 글, fos-ctx 글이 서로의 모양에 기대지 않는다. 한쪽만 배포된 동안에는 끝 줄이 없는 글이 일부 남을 뿐 동작은 지금과 같다.
 fos-ctx 는 Hermes plugin 이라 profile 에 설치를 다시 해야 바뀐다. 그 절차는 운영 저장소가 갖는다.
 
-PR2 는 [ADR-20261120 / link-image-source](../../adr/ADR-20261120-link-image-source.md) 의 결정 표에서 받는 것 행과, 그 ADR 이 현재 규칙의 원본으로 가리키는 문서를 함께 고친다. [generated-image 설계](../generated-image/design.md) 의 DECISION20(meta 만 찾는다, 작성자 결정)과 받기 표, [generated-image 스펙](../generated-image/spec.md) 의 REQ20 설명, [fos-ctx README](../../../hermes/plugins/fos-ctx/README.md) 의 「그림을 고칠 사진을 받는다」 다. JSON-LD 를 읽는 것은 이 스펙 DECISION1 의 사용자 결정이다. 받을 수 있는 주소, 내부망 차단, 금지 목록, IP 고정은 후보마다 그대로 거친다.
+PR2 는 [ADR-20261120 / link-image-source](../../../adr/ADR-20261120-link-image-source.md) 의 결정 표에서 받는 것 행과, 그 ADR 이 현재 규칙의 원본으로 가리키는 문서를 함께 고친다. [generated-image 설계](../../chat/generated-image/design.md) 의 DECISION20(meta 만 찾는다, 작성자 결정)과 받기 표, [generated-image 스펙](../../chat/generated-image/spec.md) 의 REQ20 설명, [fos-ctx README](../../../../hermes/plugins/fos-ctx/README.md) 의 「그림을 고칠 사진을 받는다」 다. JSON-LD 를 읽는 것은 이 스펙 DECISION1 의 사용자 결정이다. 받을 수 있는 주소, 내부망 차단, 금지 목록, IP 고정은 후보마다 그대로 거친다.
 PR2 는 같은 `fetchLink` 를 고치는 「종류를 잘못 적은 사진도 머리 바이트로 판정」 작업이 main 에 들어간 뒤 시작한다. 사진 판정은 그 작업의 판정을 후보마다 쓴다.
 
 ## 검증 전략
@@ -153,6 +153,6 @@ PR2 는 같은 `fetchLink` 를 고치는 「종류를 잘못 적은 사진도 �
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION1 | architecture | 새 ADR 은 필요 없다. PR2 가 [ADR-20261120 / link-image-source](../../adr/ADR-20261120-link-image-source.md) 의 결정 표에서 받는 것 행을 고친다. 보안 경계는 바뀌지 않는다 | `LinkPageParts`, `LinkImageFetcher` |
+| 스펙 DECISION1 | architecture | 새 ADR 은 필요 없다. PR2 가 [ADR-20261120 / link-image-source](../../../adr/ADR-20261120-link-image-source.md) 의 결정 표에서 받는 것 행을 고친다. 보안 경계는 바뀌지 않는다 | `LinkPageParts`, `LinkImageFetcher` |
 | 스펙 DECISION2, DECISION9, DECISION10 | prompt-policy | 필요 없다. 되돌리기 쉬운 지침 글이고 원본이 한 곳이다 | `ToolFailureInstructions.SECTION` |
 | DECISION1 | code-structure | 필요 없다. 기존 관례(`shared.util` 의 공용 값)를 따른다 | `ToolFailureText`, `next_step.py` |

@@ -1,0 +1,12 @@
+# 관리와 품질, 사용량
+
+<!-- scripts/docs/move-features.ts 가 만든다. 고치지 말고 기능 README 를 고친 뒤 그 스크립트를 돌린다. -->
+
+상태 칸은 기능 README 맨 위 `상태:` 줄을 옮긴 것이다. 값의 뜻은 [ADR-20261201 / feature-areas](../../adr/ADR-20261201-feature-areas.md) 가 갖는다.
+
+| 기능 | 상태 | 스펙과 설계 |
+| --- | --- | --- |
+| [관리자 영역](admin-area/README.md) | 일부 구현 | [스펙](admin-area/spec.md), [설계](admin-area/design.md) |
+| [에이전트 품질](agent-quality/README.md) | 일부 구현 | [스펙](agent-quality/spec.md), [설계](agent-quality/design.md) |
+| [개발 현황](dev-overview/README.md) | 구현됨 | [스펙](dev-overview/spec.md), [설계](dev-overview/design.md) |
+| [모델과 사용량](model-usage/README.md) | 구현됨 | [스펙](model-usage/spec.md), [설계](model-usage/design.md) |

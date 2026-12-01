@@ -30,15 +30,15 @@
 | `web/Dockerfile` | 추가 빌드 문맥에서 문서 폴더를 runner 단계로 복사하고 `SOURCE_COMMIT` 을 받는다 |
 | 운영 배포(`fos-home-infra`) | web 빌드에 저장소 root 를 추가 빌드 문맥 `repo` 로, 배포 커밋 40자리를 빌드 인자 `SOURCE_COMMIT` 으로 준다. 이 저장소 밖의 작업이다 |
 
-브라우저는 Control Plane 을 부르지 않으므로 [rule-55](../../code-rules/rule-55.md) 의 API 경로가 늘지 않는다. 문서 읽기는 서버 컴포넌트에서만 한다.
+브라우저는 Control Plane 을 부르지 않으므로 [rule-55](../../../code-rules/rule-55.md) 의 API 경로가 늘지 않는다. 문서 읽기는 서버 컴포넌트에서만 한다.
 함께 고치는 문서:
 
 - `web/docs/code-architecture.md`: 화면 목록에 `/dev-docs`, 사이드바 그림과 아이콘 표에 「개발 문서」, 「고급」 의 정의. `main-nav.tsx` 의 `ADVANCED_LINKS` 주석도 같은 정의로 고친다
-- `docs/features/dev-overview.md`: 지금 동작하는 것(화면, 목록 규칙, 이미지에 담는 방식)
+- `docs/features/admin/dev-overview/README.md`: 지금 동작하는 것(화면, 목록 규칙, 이미지에 담는 방식)
 - `docs/prd.md`: 「로드맵」 절과 범위 표의 한 줄
 - `web/test/browser/web-server.ts`: 브라우저 테스트 서버에 `DEV_DOCS_ROOT` 를 넘긴다
 
-채팅의 `Markdown`(`web/src/components/chat/markdown.tsx`)은 링크를 모두 새 탭으로 보내므로 그대로 쓰지 않는다. mermaid 블록은 2026-11-20 부터 두 부품이 함께 쓴다([`answer-quality/spec.md`](../answer-quality/spec.md) 의 REQ19). 표, 목록, 코드 블록의 모양은 같은 class 를 쓴다. 공통 부분을 나누는 리팩터링은 이 PR 에서 하지 않는다.
+채팅의 `Markdown`(`web/src/components/chat/markdown.tsx`)은 링크를 모두 새 탭으로 보내므로 그대로 쓰지 않는다. mermaid 블록은 2026-11-20 부터 두 부품이 함께 쓴다([`answer-quality/spec.md`](../../chat/answer-quality/spec.md) 의 REQ19). 표, 목록, 코드 블록의 모양은 같은 class 를 쓴다. 공통 부분을 나누는 리팩터링은 이 PR 에서 하지 않는다.
 
 ## 인터페이스와 데이터
 
@@ -79,7 +79,7 @@ Next.js `standalone` 출력은 코드가 import 하지 않는 파일을 담지 �
 ### mermaid
 
 - `mermaid` 패키지를 web 의존성에 더하고 mermaid 블록이 있는 문서에서만 동적 import 한다. 다른 화면의 번들은 늘지 않는다.
-- `mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default", look: "handDrawn" })`. 블록 머리(`---\nconfig: ...\n---`)의 설정이 이 기본값을 덮지만 `securityLevel` 은 mermaid 가 문서 설정으로 바꾸지 못하게 막는다. `strict` 는 라벨의 HTML 을 정리해 위험한 태그를 빼고(`<br/>` 같은 줄바꿈은 남는다) 클릭 동작을 막는다([rule-57](../../code-rules/rule-57.md) 의 경계와 같다).
+- `mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default", look: "handDrawn" })`. 블록 머리(`---\nconfig: ...\n---`)의 설정이 이 기본값을 덮지만 `securityLevel` 은 mermaid 가 문서 설정으로 바꾸지 못하게 막는다. `strict` 는 라벨의 HTML 을 정리해 위험한 태그를 빼고(`<br/>` 같은 줄바꿈은 남는다) 클릭 동작을 막는다([rule-57](../../../code-rules/rule-57.md) 의 경계와 같다).
 - 손그림은 mermaid 가 지원하는 그림 종류(flowchart, state 등)에만 듣는다. 지금 문서의 그림은 대부분 sequence 라 기본 모양으로 그려진다(스펙 REQ5).
 - 그림은 흰 바탕 상자 안에 그린다. 어두운 테마에서도 같은 바탕이다(스펙 DECISION16).
 - 블록마다 고유 id 로 `render` 를 부른다. 실패하면 mermaid 가 `body` 에 남긴 임시 요소를 지우고 그 블록만 원문 코드 블록과 오류 문구로 바꾼다.
@@ -116,7 +116,7 @@ Next.js `standalone` 출력은 코드가 import 하지 않는 파일을 담지 �
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
-| DECISION1 | 문서를 이미지에 담는 방법 | 운영 빌드가 저장소 root 를 추가 빌드 문맥 `repo` 로 주고, Dockerfile runner 단계가 네 `docs` 폴더만 복사한다. 실행 중 `fs` 로 읽는다 | 작성자 | build context 를 저장소 root 로 바꾸면 운영 빌드와 Dockerfile 의 모든 `COPY` 를 바꿔야 한다. 빌드 결과에 import 로 넣으면 서버 번들이 문서 크기만큼 커진다. [ADR-20261117 / dev-docs-image](../../../web/docs/adr/ADR-20261117-dev-docs-image.md) |
+| DECISION1 | 문서를 이미지에 담는 방법 | 운영 빌드가 저장소 root 를 추가 빌드 문맥 `repo` 로 주고, Dockerfile runner 단계가 네 `docs` 폴더만 복사한다. 실행 중 `fs` 로 읽는다 | 작성자 | build context 를 저장소 root 로 바꾸면 운영 빌드와 Dockerfile 의 모든 `COPY` 를 바꿔야 한다. 빌드 결과에 import 로 넣으면 서버 번들이 문서 크기만큼 커진다. [ADR-20261117 / dev-docs-image](../../../../web/docs/adr/ADR-20261117-dev-docs-image.md) |
 | DECISION2 | 커밋 값 | 빌드 인자 `SOURCE_COMMIT`(플러그인 이미지가 이미 쓰는 이름). 없으면 「커밋 정보 없음」 과 `main` 링크 | 작성자 | 운영 쪽 변경이 가장 작다. 로컬과 CI 빌드는 커밋을 받지 않는다 |
 | DECISION3 | 본문을 그리는 부품 | 채팅 `Markdown` 을 고치지 않고 개발 문서용 부품을 따로 둔다 | 작성자 | 채팅은 모든 링크를 새 탭으로 보내고 흐르는 답의 흐림 효과가 있다. 바꾸면 채팅 화면이 함께 바뀐다 |
 | DECISION4 | mermaid 를 그리는 곳 | 브라우저에서 늦게 불러 그린다 | 작성자 | 서버에서 SVG 로 그리려면 헤드리스 브라우저가 필요하다. 메모리 여유가 적은 호스트에 맞지 않는다 |
@@ -126,4 +126,4 @@ Next.js `standalone` 출력은 코드가 import 하지 않는 파일을 담지 �
 
 | 결정 | 종류 | ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1 | architecture | [ADR-20261117 / dev-docs-image](../../../web/docs/adr/ADR-20261117-dev-docs-image.md) | `web/Dockerfile`, 이 설계의 「문서를 담는 자리」 |
+| DECISION1 | architecture | [ADR-20261117 / dev-docs-image](../../../../web/docs/adr/ADR-20261117-dev-docs-image.md) | `web/Dockerfile`, 이 설계의 「문서를 담는 자리」 |

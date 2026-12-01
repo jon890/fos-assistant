@@ -10,7 +10,7 @@
 ## 범위
 
 이번 범위는 지금 「재시작 대기」(`restart_required`, `plugin_updated`)가 되는 바인딩이다.
-지금 동작과 남은 수동 단계는 [플러그인 연결](../connector.md) 의 「바인딩의 반영 맞추기」, 「관리자 다시 확인」, 「재시작」 과 [ADR-20261007 / connector-live-reload](../../adr/ADR-20261007-connector-live-reload.md) 가 갖는다.
+지금 동작과 남은 수동 단계는 [플러그인 연결](README.md) 의 「바인딩의 반영 맞추기」, 「관리자 다시 확인」, 「재시작」 과 [ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md) 가 갖는다.
 
 | 재시작 대기가 되는 까닭 | 이번 변경 뒤 |
 | --- | --- |
@@ -45,7 +45,7 @@
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
-| DECISION1 | 공유 gateway 재시작을 알아채는 방법의 제약 | Hermes core 를 고치지 않고 우리 plugin(대시보드 plugin 이나 `fos-ctx`)이 남기거나 읽는 기동 표식만 쓴다. 구체 방법은 기술 설계가 정한다 | 작성자 | AGENTS.md 「지켜야 할 것」, ADR-001. 대시보드와 gateway 는 같은 컨테이너의 다른 프로세스이고 gateway 상태를 읽는 공개 경로가 없다([ADR-20261007 / connector-live-reload](../../adr/ADR-20261007-connector-live-reload.md) 맥락) |
+| DECISION1 | 공유 gateway 재시작을 알아채는 방법의 제약 | Hermes core 를 고치지 않고 우리 plugin(대시보드 plugin 이나 `fos-ctx`)이 남기거나 읽는 기동 표식만 쓴다. 구체 방법은 기술 설계가 정한다 | 작성자 | AGENTS.md 「지켜야 할 것」, ADR-001. 대시보드와 gateway 는 같은 컨테이너의 다른 프로세스이고 gateway 상태를 읽는 공개 경로가 없다([ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md) 맥락) |
 | DECISION2 | 재시작을 알아채지 못할 때 | 바인딩을 재시작 대기로 두고 지금처럼 관리자가 다시 확인할 수 있게 한다. 짐작으로 `READY` 를 만들지 않는다 | 작성자 | `READY` 는 도구 허용 조건이다. 잘못 올리면 옛 값의 프로세스로 실행된다 |
 | DECISION3 | 껐다 켜기로 반영하는 범위 | 값과 정의가 바뀐 설치, 뗀 기록에 남은 이름을 다시 붙인 설치 모두 그 profile 의 그 서버만 한 주기 껐다 켠다. 재시작이 필요한 경우는 `fos-ctx` plugin 파일 변경 하나만 남는다 | 사용자 2026-11-20 | 배포로 gateway 가 재시작된 뒤 정의 어긋남 점검이 재설치하면 재시작 감지만으로는 다시 대기가 된다(2026-11-20 네이버 블로그 사례). 껐다 켜는 2~3분은 지금의 재시작 대기보다 짧다 |
 | DECISION4 | 껐다 켜는 동안의 도구 | 바인딩은 `PENDING` 이라 그 플러그인의 도구를 쓰지 못한다. 같은 profile 의 다른 서버와 다른 profile 은 그대로 쓴다 | 작성자 | 지금도 재시작 대기 동안 `PENDING` 이다. 도구 허용 조건을 바꾸지 않는다 |

@@ -1,15 +1,17 @@
 # 네이버 쇼핑 플러그인
 
+상태: 구현됨
+
 사용자가 「내 브라우저」 에 로그인해 둔 네이버 계정으로 네이버 쇼핑 상품과 지난 구매 내역을 찾고 상품 정보를 읽으며, 승인한 상품 하나를 네이버 주문서까지 채우는 범용 플러그인의 개발 문서다.
 
 covers: `hermes/connectors/naver-shopping/`
 
-코드는 [`hermes/connectors/naver-shopping/`](../../hermes/connectors/naver-shopping) 에 있다. 사용자 안내는 [네이버 쇼핑 플러그인 README](../../hermes/connectors/naver-shopping/README.md) 가 갖는다.
-요구와 결정은 스펙 [`naver-shopping/spec.md`](naver-shopping/spec.md), 구조는 설계 [`naver-shopping/design.md`](naver-shopping/design.md), 결정의 근거는 [ADR-20261110 / naver-shopping-connector](../adr/ADR-20261110-naver-shopping-connector.md) 가 갖는다.
-플러그인 공통 계약은 [플러그인 연결](connector.md) 과 [플러그인 도구 정책](connector-policy.md), 브라우저와 중계는 [사용자 브라우저](user-browser.md) 가 갖는다.
+코드는 [`hermes/connectors/naver-shopping/`](../../../../hermes/connectors/naver-shopping) 에 있다. 사용자 안내는 [네이버 쇼핑 플러그인 README](../../../../hermes/connectors/naver-shopping/README.md) 가 갖는다.
+요구와 결정은 스펙 [`naver-shopping/spec.md`](spec.md), 구조는 설계 [`naver-shopping/design.md`](design.md), 결정의 근거는 [ADR-20261110 / naver-shopping-connector](../../../adr/ADR-20261110-naver-shopping-connector.md) 가 갖는다.
+플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md), 브라우저와 중계는 [사용자 브라우저](../../browser/user-browser/README.md) 가 갖는다.
 
 **결제 단추를 누르지 않는다.** 주문서까지 채우고 결제 화면을 사람에게 넘긴다. 장바구니에 담지 않는다. 사람이 결제했다고 하면 네이버페이 결제 내역에서 주문을 확인만 한다(REQ14). 취소·반품 도구는 없다.
-구매 경계(승인 카드, 결제 직전 금액 재확인)의 근거는 [ADR-20261113 / purchase-checkout](../adr/ADR-20261113-purchase-checkout.md) 가 갖는다.
+구매 경계(승인 카드, 결제 직전 금액 재확인)의 근거는 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 가 갖는다.
 
 ## 등록 칸
 
@@ -35,7 +37,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 | `prepare_checkout` | `{v: 1, tool: "fill_checkout", args: {url, options, quantity}}` | `{v: 1, executionArgs, summary}`. 모델이 아니라 대시보드의 준비 경로가 받는다. 아래 「주문서 준비와 채우기」 |
 | `fill_checkout` | 준비가 만든 `executionArgs` | `{status: "ORDER_SHEET_READY", finalAmountKrw, tab}` 이나 `{status: "UNKNOWN", tab}`. 모델 목록에 없고 승인한 실행만 부른다 |
 
-- **`attended_only`**: 먼저 살펴보기, 매일 깨우기, 사건 감지, 예약 작업과 그 트리가 맡긴 일의 결과 turn 은 이 도구를 부르지 못한다(`ATTENDED_ONLY`). 지난 구매 내역 찾기는 선언하지 않아 그 실행들에서도 부른다(사용자 결정 2026-12-01, spec DECISION38). 판정은 [플러그인 도구 정책](connector-policy.md)의 「도구 호출 판정」 이 갖는다. 연결 확인은 대시보드가 판정 없이 부르므로 막히지 않는다
+- **`attended_only`**: 먼저 살펴보기, 매일 깨우기, 사건 감지, 예약 작업과 그 트리가 맡긴 일의 결과 turn 은 이 도구를 부르지 못한다(`ATTENDED_ONLY`). 지난 구매 내역 찾기는 선언하지 않아 그 실행들에서도 부른다(사용자 결정 2026-12-01, spec DECISION38). 판정은 [플러그인 도구 정책](../connector-policy/README.md)의 「도구 호출 판정」 이 갖는다. 연결 확인은 대시보드가 판정 없이 부르므로 막히지 않는다
 - **`READ` 로 둔 까닭**: 사용자가 만든 내용(글, 장바구니, 주문)을 바꾸지 않는다. 로그인한 브라우저로 검색하고 상품을 열면 네이버의 최근 검색어와 최근 본 상품에 남는다. 사람이 직접 검색할 때와 같은 기록이라 감수한다
 - **도구 이름과 설명**: 도구 검색이 영어 낱말로만 걸려 설명을 영어 요지 문장으로 시작한다. 확인 도구는 블로그의 `session_status` 와 겹치지 않게 지었다. 검사는 `hermes/tests/test_connectors_contract.py` 가 한다
 
@@ -43,7 +45,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 
 쇼핑 담당은 한 요청에서 검색을 5번까지 하고, 전체 검색에서 고른 상위 후보를 5개까지 상세로 읽는다. 요청한 옵션·사이즈의 재고와 배송비 포함 금액을 확인하면 조사를 마친다. 한도에 닿아도 확인하지 못한 항목은 답변에 표시한다. 정품과 판매처 신뢰는 웹 검색으로 공식 판매처나 유통 근거를 조사하고, 답변의 첫 판단 뒤에 「항목 | 확인 내용 | 평가」 표로 근거를 보인다.
 
-이미 만든 담당과 새 담당 모두 에이전트 상세의 「도구」 에서 「웹 검색」 을 켠다. 스위치를 바꾸면 자동으로 저장되고 다음 실행부터 적용된다. 운영 담당의 스위치는 배포 뒤 코디네이터가 켠다. [에이전트 도구](agent-skill.md#에이전트-도구)
+이미 만든 담당과 새 담당 모두 에이전트 상세의 「도구」 에서 「웹 검색」 을 켠다. 스위치를 바꾸면 자동으로 저장되고 다음 실행부터 적용된다. 운영 담당의 스위치는 배포 뒤 코디네이터가 켠다. [에이전트 도구](../../agent/agent-skill/README.md#에이전트-도구)
 
 ### 상품 정보
 
@@ -62,19 +64,19 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 
 ## 주문서 준비와 채우기
 
-`execution_guard` 는 `{protocol: "approval-claim-v2", prepare_tool: "prepare_checkout", scope_fields: [], operations: {fill_checkout: "CREATE"}, kinds: {fill_checkout: "CHECKOUT"}}` 다. 준비·승인·ticket·claim 은 금융 승인의 틀을 그대로 쓰고, 승인 카드와 결과 판정은 Control Plane 이 한다. 칸과 판정 표는 [설계](naver-shopping/design.md)의 「PR3 승인 카드와 주문서(REQ9~REQ13)」 가 갖는다.
+`execution_guard` 는 `{protocol: "approval-claim-v2", prepare_tool: "prepare_checkout", scope_fields: [], operations: {fill_checkout: "CREATE"}, kinds: {fill_checkout: "CHECKOUT"}}` 다. 준비·승인·ticket·claim 은 금융 승인의 틀을 그대로 쓰고, 승인 카드와 결과 판정은 Control Plane 이 한다. 칸과 판정 표는 [설계](design.md)의 「PR3 승인 카드와 주문서(REQ9~REQ13)」 가 갖는다.
 
 - **준비**: 상품 화면을 새로 읽어 옵션 글을 상태의 조합 하나로 맞추고 상품 금액((판매가 + 옵션 추가 금액) × 수량), 무료 조건을 반영한 기본 배송비, 예상 합계를 계산한다. 표준옵션 상품은 묶음마다 값 하나로 맞추고 추가 금액을 0 으로 본다(승인보다 큰 주문서 금액은 결과 판정이 넘기지 않는다). 필수 옵션 묶음마다 값이 하나뿐이면 옵션 글 없이도 그 값으로 맞춘다. 쿠폰과 포인트는 넣지 않는다. 사람이 해야 하는 화면은 넘기기가 아니라 그 코드의 오류로 끝내고 탭을 남긴다. 대시보드의 준비 경로가 넘기기 결과를 받지 않기 때문이다
 - **채우기**: 원문·ticket 대조 → 상품 탭 → 가격 다시 계산(승인보다 크면 claim 없이 거절) → 「구매하기」 단추가 보일 때까지 대기(안 보이면 claim 없이 거절) → claim → 「구매하기」 → 상품 구매 층에서 옵션·수량 → 「바로구매」 → 주문서(같은 탭이나 새 탭)에서 최종 결제 금액을 읽는다. 주문서 탭을 남기고 금액과 탭을 낸다
 - **결제 단추를 누르는 코드 경로가 없다.** 누르는 식은 스마트스토어·브랜드스토어 주소에서만 누른다. 주문서 탭에서는 준비 상태, 화면 분류, 금액 읽기만 부른다. 결제 단추 선택자는 소스에 없고 검사(`tests/checkout-guard.test.ts`)의 금지 목록에만 있다
 - **금액**: 주문서의 「총 주문금액」 과 결제수단 절 머리의 금액이 같을 때만 최종 금액이다. 이름, 주소, 전화번호 같은 화면 글은 결과와 로그에 싣지 않는다
-- **사람 화면에서 멈출 때**: claim 전에 로그인, 보안 확인, 기기 인증, 예상 밖 화면을 만나거나 로그인 쿠키가 없으면(그 탭을 로그인 화면으로 옮긴다) 탭을 남기고 넘기기 결과에 `resume: {step: "product"}` 를 더한다. Control Plane 은 승인을 끝내지 않고 사람을 기다리며, 사람이 풀고 메시지를 보낸 뒤 에이전트가 `approval_resume` 을 부르면 같은 승인으로 그 탭에서 상품 화면부터 한 번 더 채운다. 탭이 없으면 `NAVER_SHOPPING_TAB_GONE` 이다([browser-cowork 설계](browser-cowork/design.md) 「PR4 이어 가기」)
+- **사람 화면에서 멈출 때**: claim 전에 로그인, 보안 확인, 기기 인증, 예상 밖 화면을 만나거나 로그인 쿠키가 없으면(그 탭을 로그인 화면으로 옮긴다) 탭을 남기고 넘기기 결과에 `resume: {step: "product"}` 를 더한다. Control Plane 은 승인을 끝내지 않고 사람을 기다리며, 사람이 풀고 메시지를 보낸 뒤 에이전트가 `approval_resume` 을 부르면 같은 승인으로 그 탭에서 상품 화면부터 한 번 더 채운다. 탭이 없으면 `NAVER_SHOPPING_TAB_GONE` 이다([browser-cowork 설계](../../browser/browser-cowork/design.md) 「PR4 이어 가기」)
 - **결과를 모를 때**: 「바로구매」 를 보낸 뒤(층이 확인되기 전의 「구매하기」 뒤 포함) 주문서나 금액을 확인하지 못하면 오류가 아니라 `{status: "UNKNOWN", tab}` 이다. 다시 보내지 않는다. Control Plane 이 그 승인을 `UNKNOWN` 으로 끝내고 탭 확인 카드를 띄운다
 - 주문서 화면은 2026-11-13, 표준옵션 상품의 층(옵션 radio 칩)은 2026-11-17 실측이다. 조합형 옵션 상품의 층과 수량 칸은 아직 재지 않았다. 칸 위치는 `src/fields.ts` 에 있다
 
 ## 주문 확인
 
-결제 넘기기 카드의 「결제했어요」 뒤에 에이전트가 `check_shopping_order` 를 부른다. 「사지 않을래요」 면 부르지 않는다. 규칙과 가설은 [설계](naver-shopping/design.md)의 「PR4 주문 확인(REQ14)」 이 갖는다.
+결제 넘기기 카드의 「결제했어요」 뒤에 에이전트가 `check_shopping_order` 를 부른다. 「사지 않을래요」 면 부르지 않는다. 규칙과 가설은 [설계](design.md)의 「PR4 주문 확인(REQ14)」 이 갖는다.
 
 - **넘긴 시각과 금액은 모델이 주지 않는다**: 선언 `payment_context` 를 보고 Control Plane 이 판정 응답에 그 대화의 마지막 결제 넘기기 맥락(넘긴 시각, 최종 결제 금액, 승인한 예상 합계, 상품 주소)을 싣고, fos-ctx 가 인자 `_fos_payment` 로 넣는다. 모델이 같은 인자를 보내면 지운다. 맥락이 없으면 화면을 열지 않고 `NO_PAYMENT_HANDOFF` 다
 - **여는 주소**: 상수 `https://pay.naver.com/pc/history` 하나의 첫 페이지다. 상태 JSON(`__NEXT_DATA__` 의 `PAYMENT_LIST`)에서 고정 식이 종류, 상품 번호, 시각, 상태 낱말, 금액 칸만 꺼낸다
@@ -83,7 +85,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 
 ## 지난 구매 내역
 
-「전에 산 ○○ 다시 사 줘」 에서 에이전트가 `find_shopping_purchases` 로 네이버페이 결제 내역의 지난 주문을 찾고, 그 상품 주소로 상품 정보 보기와 주문서 준비를 잇는다. 규칙과 실측은 [설계](naver-shopping/design.md)의 「PR5 지난 구매 내역(REQ15)」 이 갖는다.
+「전에 산 ○○ 다시 사 줘」 에서 에이전트가 `find_shopping_purchases` 로 네이버페이 결제 내역의 지난 주문을 찾고, 그 상품 주소로 상품 정보 보기와 주문서 준비를 잇는다. 규칙과 실측은 [설계](design.md)의 「PR5 지난 구매 내역(REQ15)」 이 갖는다.
 
 - **여는 주소**: 검색어가 있으면 `https://pay.naver.com/pc/history?keyword=<검색어>&page=1`, 없으면 결제 내역 주소다. 한 페이지(결제 15건까지)만 읽고 다음 페이지는 읽지 않는다. 화면 검색은 상품명과 판매처로 찾고 플러그인은 그 결과를 그대로 쓴다
 - **돌려주는 것**: 스마트스토어·브랜드스토어 주문(`ORDER`)만 화면 차례(최신순)로, 상품명, 판매처, 수량, 금액, 결제일, 상품 주소, 상태 코드. 주문번호, 받는 사람, 배송지, 결제 수단은 고정 식이 꺼내지 않는다. 결제 내역에는 옵션 칸이 없어 옵션은 사용자에게 묻는다
@@ -101,7 +103,7 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 
 표는 `src/urls.ts` 가 갖는다.
 
-`naver.me` 짧은 주소는 분류하기 전에 브라우저 없이 `Location` 만 읽어 풀고, 푼 주소를 위 표로 분류한다. 풀지 못하면 `external` 이다. 근거는 [설계](naver-shopping/design.md)의 「주소 분류(PR1)」 가 갖는다.
+`naver.me` 짧은 주소는 분류하기 전에 브라우저 없이 `Location` 만 읽어 풀고, 푼 주소를 위 표로 분류한다. 풀지 못하면 `external` 이다. 근거는 [설계](design.md)의 「주소 분류(PR1)」 가 갖는다.
 
 ## 화면 읽기
 
@@ -145,9 +147,9 @@ MCP 서버 이름은 `naver-shopping` 이다. 지난 구매 내역 찾기 밖의
 
 ## 화면 넘기기
 
-로그인, 캡차, 기기 인증, 예상 밖 화면은 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code", "need", "tab"}}` 로 끝난다. Hermes 가 같은 서버의 `isError` 결과를 연속 3회 세면 60초 동안 서버를 막아, 사람이 보안 확인을 풀고 돌아와도 다음 호출이 거절되기 때문이다. `code` 는 위 오류 표의 서버 코드이고 `need` 는 `login`, `captcha`, `device_check`, `unexpected_page`, `human_browser` 가운데 하나이고 `tab` 은 남긴 탭의 id 다. `human_browser` 는 탭을 비울 수 있다([ADR-20261116 / browser-lock](../adr/ADR-20261116-browser-lock.md)).
-fos-ctx 가 이 칸을 Control Plane 에 알리면 그 대화에 화면 넘기기 카드와 알림이 생긴다. 카드의 「내 브라우저 열기」 가 그 탭을 대화 위 옆 패널에 띄우고([사용자 브라우저](user-browser.md) 의 「대화 위 화면」), 「다 했어요」 가 그 카드를 닫고 다음 메시지를 보내 에이전트가 멈춘 도구를 다시 부른다. 「그만할래요」 는 그 카드를 닫고 그만둔다는 글을 보낸다. 같은 대화에서 다른 질문을 보내도 카드는 남는다. 입력창으로 답했으면 쇼핑 도구의 다음 호출이 넘기기 없이 끝날 때 닫힌다. 규칙은 [휴대폰 기본 대화 설계](mobile-default-chat/design.md) 의 「넘기기의 상태」 가 갖는다.
-남긴 탭의 id 는 MCP 서버 프로세스 메모리에만 있고 다음 탭 열기가 닫는다. 카드가 열려 있거나 그 탭에서 이어 가기를 기다리는 동안은 중계가 닫기를 거절하고, 플러그인은 그 실패를 무시한다. 결과 모양과 흐름은 [설계](naver-shopping/design.md)의 「PR2 화면 넘기기(REQ7, REQ8)」, 예상 밖 화면은 [사람이 도와야 하는 지점 설계](user-browser/design.md)의 「PR2 넘기기 어휘 확장과 블로그 넘기기」 가 갖는다.
+로그인, 캡차, 기기 인증, 예상 밖 화면은 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code", "need", "tab"}}` 로 끝난다. Hermes 가 같은 서버의 `isError` 결과를 연속 3회 세면 60초 동안 서버를 막아, 사람이 보안 확인을 풀고 돌아와도 다음 호출이 거절되기 때문이다. `code` 는 위 오류 표의 서버 코드이고 `need` 는 `login`, `captcha`, `device_check`, `unexpected_page`, `human_browser` 가운데 하나이고 `tab` 은 남긴 탭의 id 다. `human_browser` 는 탭을 비울 수 있다([ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md)).
+fos-ctx 가 이 칸을 Control Plane 에 알리면 그 대화에 화면 넘기기 카드와 알림이 생긴다. 카드의 「내 브라우저 열기」 가 그 탭을 대화 위 옆 패널에 띄우고([사용자 브라우저](../../browser/user-browser/README.md) 의 「대화 위 화면」), 「다 했어요」 가 그 카드를 닫고 다음 메시지를 보내 에이전트가 멈춘 도구를 다시 부른다. 「그만할래요」 는 그 카드를 닫고 그만둔다는 글을 보낸다. 같은 대화에서 다른 질문을 보내도 카드는 남는다. 입력창으로 답했으면 쇼핑 도구의 다음 호출이 넘기기 없이 끝날 때 닫힌다. 규칙은 [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「넘기기의 상태」 가 갖는다.
+남긴 탭의 id 는 MCP 서버 프로세스 메모리에만 있고 다음 탭 열기가 닫는다. 카드가 열려 있거나 그 탭에서 이어 가기를 기다리는 동안은 중계가 닫기를 거절하고, 플러그인은 그 실패를 무시한다. 결과 모양과 흐름은 [설계](design.md)의 「PR2 화면 넘기기(REQ7, REQ8)」, 예상 밖 화면은 [사람이 도와야 하는 지점 설계](../../browser/user-browser/design.md)의 「PR2 넘기기 어휘 확장과 블로그 넘기기」 가 갖는다.
 
 ## 보안
 

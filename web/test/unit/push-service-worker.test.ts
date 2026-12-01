@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 
-// 서비스 워커의 글 해석과 창 고르기를 본다(docs/features/attention/spec.md 의 REQ5, REQ6).
+// 서비스 워커의 글 해석과 창 고르기를 본다(docs/features/proactive/attention/spec.md 의 REQ5, REQ6).
 
 type Payload = { title: string; body: string; url: string; tag?: string };
 type FakeClient = { url: string; visibilityState: string };

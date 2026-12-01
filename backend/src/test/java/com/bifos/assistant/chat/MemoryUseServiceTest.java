@@ -36,7 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 대화의 답마다 그 실행이 {@code memory_read} 로 본문을 읽은 기억을 지금 볼 수 있는 것만 내는지 확인한다. 계약은 {@code docs/features/memory.md} 의
+ * 대화의 답마다 그 실행이 {@code memory_read} 로 본문을 읽은 기억을 지금 볼 수 있는 것만 내는지 확인한다. 계약은 {@code docs/features/memory/memory/README.md} 의
  * 「답마다 참고한 기억」 이 갖는다(ADR-20261008 / memory-facts).
  */
 @BackendIntegrationTest

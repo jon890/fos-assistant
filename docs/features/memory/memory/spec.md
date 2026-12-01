@@ -27,7 +27,7 @@
 - 그룹(`GROUP`) 기억. 지금처럼 관리자가 항상 넣기(`ALWAYS`)를 켜거나 제목만 보인다
 - 문서(`DOCUMENT`)와 출처 원문(`SOURCE`). 문서는 지금처럼 제목만 보이고 `memory_read` 로 읽는다. 상세만 있는 기억과 같은 자리다
 - 질문과 관련된 기억 구역(최대 3건, 1,500자)의 값. 그대로 둔다
-- 비서가 기억 전체를 한 장으로 다시 쓰는 요약. [ADR-20261008 / memory-facts](../../adr/ADR-20261008-memory-facts.md) 가 기각한 그대로다. 요약은 기억마다 한 줄이고 고친 이력에 남는다
+- 비서가 기억 전체를 한 장으로 다시 쓰는 요약. [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 가 기각한 그대로다. 요약은 기억마다 한 줄이고 고친 이력에 남는다
 - 사용자마다 다른 예산. 예산은 그룹에 하나다
 
 PR 은 네 개다. PR1 은 크기 때문에 둘로 나눴다(코디네이터 2026-11-20, 저장소 PR 크기 규칙).
@@ -64,16 +64,16 @@ PR1a 만 배포돼도 비서는 요약으로 동작하고, 사용자는 대화�
 스펙이 정한 제약만 적는다.
 
 - 테이블을 늘리지 않는다. 요약 줄은 `memory` 와 `memory_revision` 의 칸, 예산과 상한, 하루 제안 수와 모델 단계는 `group_setting` 의 새 키, 요약 제안은 `decision_feedback_event` 의 정비 사건이다
-- 정비 루프의 요약 제안은 [ADR-20261015 / memory-maintenance](../../adr/ADR-20261015-memory-maintenance.md) 에서 LLM 이 기억을 고쳐 쓰지 않기로 한 결정을 바꾼다. PR3 이 그 ADR 을 갱신한다
-- 요약 구역은 [ADR-20261008 / memory-facts](../../adr/ADR-20261008-memory-facts.md) 의 개인 사실 구역(대상, 예산 2,000자)을 바꾼다. PR1 이 그 ADR 을 갱신하고 `AGENTS.md` 용어 표의 「개인 사실 구역」 을 「요약 구역」 으로 바꾼다
-- 요약 제안 평가는 실제 모델을 거친다. 답변 품질 평가([`answer-quality.md`](../answer-quality.md))와 같은 틀로 코디네이터가 운영에서 돌리고, 저장소에는 평가 세트와 채점 기준, 결과 수치만 둔다
+- 정비 루프의 요약 제안은 [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 에서 LLM 이 기억을 고쳐 쓰지 않기로 한 결정을 바꾼다. PR3 이 그 ADR 을 갱신한다
+- 요약 구역은 [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 의 개인 사실 구역(대상, 예산 2,000자)을 바꾼다. PR1 이 그 ADR 을 갱신하고 `AGENTS.md` 용어 표의 「개인 사실 구역」 을 「요약 구역」 으로 바꾼다
+- 요약 제안 평가는 실제 모델을 거친다. 답변 품질 평가([`answer-quality.md`](../../chat/answer-quality/README.md))와 같은 틀로 코디네이터가 운영에서 돌리고, 저장소에는 평가 세트와 채점 기준, 결과 수치만 둔다
 - 지금 기억의 합치기(20개를 12~14개로)는 배포 뒤 사용자가 대화에서 시킨다. 코드로 일괄 합치지 않는다
 
 ## 결정
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
-| DECISION1 | 요약 층의 모양 | 주제마다 한 줄. 줄마다 상세로 가는 번호가 있고 사람이 줄 단위로 확인하고 고친다 | 사용자 2026-11-20 | 한 장짜리 요약은 다시 쓸 때마다 사실이 빠지거나 바뀐다([ADR-20261008 / memory-facts](../../adr/ADR-20261008-memory-facts.md) 의 기각) |
+| DECISION1 | 요약 층의 모양 | 주제마다 한 줄. 줄마다 상세로 가는 번호가 있고 사람이 줄 단위로 확인하고 고친다 | 사용자 2026-11-20 | 한 장짜리 요약은 다시 쓸 때마다 사실이 빠지거나 바뀐다([ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 의 기각) |
 | DECISION2 | 요약과 상세를 묶는 방식 | 기억 하나가 요약 한 줄과 상세를 함께 가진다. 줄의 번호가 그 기억 번호다 | 사용자 2026-11-20 | 고친 이력, collection 권한, 「틀림」, 되돌리기가 지금처럼 기억 하나 단위로 맞고 끊긴 번호가 생기지 않는다 |
 | DECISION3 | 진행 중 기억(지원 현황, 여행 예약) | 요약 줄 없이 상세에만 둔다. 비서가 검색으로 찾는다. 자동 보관 허락을 켠다 | 사용자 2026-11-20 | 금방 바뀌는 사실이 매 실행에 들어가지 않게 한다 |
 | DECISION4 | 요약 구역 예산과 전체 상한의 자리 | 설정 파일이 아니라 그룹 설정 줄의 새 키. 관리자가 `/admin/memory` 에서 바꾼다. 기본 4,000자와 10,000자 | 사용자 2026-11-20 | 예산을 꾸준히 늘려 쓰려면 배포 없이 바꿔야 한다. 모델 화면과 도구 화면이 같은 방식을 쓴다 |
@@ -113,8 +113,8 @@ PR1a 만 배포돼도 비서는 요약으로 동작하고, 사용자는 대화�
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION2, DECISION4 | 기억 조립 | [ADR-20261008 / memory-facts](../../adr/ADR-20261008-memory-facts.md) 갱신(PR1a) | [`docs/features/memory.md`](../memory.md) 의 「요약 구역」 과 「기억 예산 설정」(PR1a 가 옛 개인 사실 구역을 고쳐 썼다) |
-| DECISION9, DECISION11 | 정비 루프 | [ADR-20261015 / memory-maintenance](../../adr/ADR-20261015-memory-maintenance.md) 갱신(PR3) | [`docs/features/memory.md`](../memory.md) 의 「정비 루프」 |
+| DECISION2, DECISION4 | 기억 조립 | [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 갱신(PR1a) | [`docs/features/memory/memory/README.md`](README.md) 의 「요약 구역」 과 「기억 예산 설정」(PR1a 가 옛 개인 사실 구역을 고쳐 썼다) |
+| DECISION9, DECISION11 | 정비 루프 | [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 갱신(PR3) | [`docs/features/memory/memory/README.md`](README.md) 의 「정비 루프」 |
 
 ## 미결정
 

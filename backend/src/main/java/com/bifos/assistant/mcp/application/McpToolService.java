@@ -55,7 +55,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class McpToolService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final ToolFailureText INVALID_CONTEXT = ToolFailureText.askUser("호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.");
-    /** 서버 쪽 실패의 다음 방법이다. 같은 호출을 다시 부르지 않는다(docs/features/tool-fallback/spec.md 의 DECISION10). */
+    /** 서버 쪽 실패의 다음 방법이다. 같은 호출을 다시 부르지 않는다(docs/features/agent/tool-fallback/spec.md 의 DECISION10). */
     static final String SERVER_FAILURE_NEXT = "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다";
     private static final Set<String> SAFE_ARTIFACT_FAILURE_MESSAGES = Set.of(
         "this conversation does not exist",
@@ -176,7 +176,7 @@ public class McpToolService {
                     log.warn(
                         "artifact source rejected userId={} executionId={} errorCode={} reason={}",
                         user.id(), caller.executionId(), ex.code(), rejected.reason());
-                    // 막힌 호스트를 다른 길로 열지 않고 허용된 다른 호스트를 쓰게 한다(docs/features/tool-fallback/spec.md 의 DECISION9).
+                    // 막힌 호스트를 다른 길로 열지 않고 허용된 다른 호스트를 쓰게 한다(docs/features/agent/tool-fallback/spec.md 의 DECISION9).
                     return failure("allowed_host".equals(rejected.reason())
                         ? ToolFailureText.alternative(
                             "source_url의 호스트가 허용되지 않았습니다. 제공받은 주소는 글자 그대로 전달하세요.",
@@ -210,8 +210,8 @@ public class McpToolService {
 
     /**
      * 요청자가 쓸 수 있는 에이전트를 JSON 배열로 돌려준다. {@code code}, {@code name} 에 더해 소개와 할 수 있는 일을 비어 있지 않을 때만
-     * 싣는다(docs/features/agent-team/spec.md 의 REQ2). 매 위임 판단에 실리므로 빈 칸을 빼 글을 줄인다. profile, 주소, 모델, 공개
-     * 범위는 싣지 않는다. 플러그인이 없어진 에이전트는 맡겨도 할 수 있는 일이 없으므로 뺀다(docs/features/agent-team.md
+     * 싣는다(docs/features/agent/agent-team/spec.md 의 REQ2). 매 위임 판단에 실리므로 빈 칸을 빼 글을 줄인다. profile, 주소, 모델, 공개
+     * 범위는 싣지 않는다. 플러그인이 없어진 에이전트는 맡겨도 할 수 있는 일이 없으므로 뺀다(docs/features/agent/agent-team/README.md
      * 「플러그인이 없어진 에이전트」).
      */
     public Map<String, Object> listAgents(McpCaller caller) {
@@ -470,7 +470,7 @@ public class McpToolService {
     }
 
 
-    /** 끝 줄이 있는 실패 글만 받는다(docs/features/tool-fallback/spec.md 의 REQ3). */
+    /** 끝 줄이 있는 실패 글만 받는다(docs/features/agent/tool-fallback/spec.md 의 REQ3). */
     static Map<String, Object> failure(ToolFailureText failure) {
         return toolResult(failure.text(), true);
     }

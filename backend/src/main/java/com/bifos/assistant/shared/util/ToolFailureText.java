@@ -1,7 +1,7 @@
 package com.bifos.assistant.shared.util;
 
 /**
- * 모델에게 돌려주는 도구 실패 글이다. 글은 끝 줄 하나로 끝난다(docs/features/tool-fallback/spec.md 의 REQ3).
+ * 모델에게 돌려주는 도구 실패 글이다. 글은 끝 줄 하나로 끝난다(docs/features/agent/tool-fallback/spec.md 의 REQ3).
  *
  * <p>모델이 해 볼 다른 길이 있으면 {@link #alternative} 로 「다음 방법: …」 을, 사용자가 정하거나 손을 써야 하는 실패면 {@link #askUser} 로
  * 「사용자에게 바로 알린다.」 를 붙인다. 실패 결과를 만드는 함수가 이 값만 받게 해서 끝 줄 없는 실패 글이 컴파일되지 않게 한다. fos-ctx 의

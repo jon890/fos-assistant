@@ -12,7 +12,7 @@ ACP 로 무엇이 되는지는 2026-11-28 에 두 런타임을 실제로 띄워 
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 새 최상위 패키지 `runtime` 에 중립 port `AgentRuntime` 과 그 타입을 두고, 실행을 부르는 모든 곳이 `AgentRuntimes`(런타임 고르기)를 거쳐 부른다. Hermes 구현은 지금의 HTTP 구현과 사건 스트림을 감싼 어댑터다. 「인터페이스와 데이터」 가 계약을 갖는다 |
-| REQ2 | [기능 파일](../runtime-abstraction.md)의 「하네스 설계 원칙 비교」 를 PR1 이 함께 올린다. 코드 없음 |
+| REQ2 | [기능 파일](README.md)의 「하네스 설계 원칙 비교」 를 PR1 이 함께 올린다. 코드 없음 |
 | REQ3 | PR2. `agent` 에 런타임 컬럼을 더하고(스펙 DECISION15) `Agent.runtimeTarget()` 이 그 값으로 대상을 만든다. 관리자 에이전트 수정 요청(`PATCH /api/v1/admin/agents/{code}`)이 런타임 이름을 받고, `agent.application` 의 `AgentRuntimeSetting` 이 스펙 DECISION18 의 주인 검사와 DECISION14 의 「꺼 둔 런타임은 고르지 못한다」 를 본다. 사용자 응답에는 런타임을 넣지 않는다. 관리자 화면의 고르는 자리는 PR3 이 더한다(DECISION17) |
 | REQ4 | PR2. `AgentRuntime` 의 ACP 구현(`acp` 패키지의 `AcpAgentRuntime`)이 제출, 사건, 결과를 맡고 PR1 의 port 계약 테스트를 통과한다. 실행 기록의 런타임 컬럼은 `RuntimeTarget.kind` 로 채운다. 모델과 토큰은 DECISION14, 세션 이어 가기와 「이어받지 못했다」 알림 줄은 「세션 번호」 를 따른다 |
 | REQ5 | PR2. 지침과 기억은 지금처럼 `RunCommand.instructions` 로 온다. ACP 구현이 그 글을 메시지 앞에 붙여 보낸다(DECISION11) |
@@ -258,5 +258,5 @@ Control Plane 의 환경 변수는 물려주지 않는다. 비밀값이 들어 �
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION3, DECISION8, DECISION10, DECISION16, DECISION17, DECISION22, DECISION25, 이 설계 DECISION1, DECISION9, DECISION10, DECISION20 | architecture | [ADR-20261121 / acp-runtime](../../adr/ADR-20261121-acp-runtime.md) | 스펙, 이 설계 |
+| 스펙 DECISION3, DECISION8, DECISION10, DECISION16, DECISION17, DECISION22, DECISION25, 이 설계 DECISION1, DECISION9, DECISION10, DECISION20 | architecture | [ADR-20261121 / acp-runtime](../../../adr/ADR-20261121-acp-runtime.md) | 스펙, 이 설계 |
 | 이 설계 DECISION2-DECISION8, DECISION11-DECISION19, DECISION21 | 필요 없음 | 위 ADR 의 경계 안에서 기존 층 규칙을 따르는 내부 선택이다 | 이 설계 |

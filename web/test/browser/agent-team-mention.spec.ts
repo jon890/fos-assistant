@@ -3,7 +3,7 @@ import { clearPrimary, relabelExecution, usePrimary } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * `@` 맡기기를 없앤 뒤의 대화를 본다(docs/features/assistant-hub/spec.md 의 REQ6).
+ * `@` 맡기기를 없앤 뒤의 대화를 본다(docs/features/chat/assistant-hub/spec.md 의 REQ6).
  *
  * <p>입력창의 `@` 는 목록을 띄우지 않고, 그 전에 남은 맡김은 맡긴 줄과 맡은 에이전트 이름표의 답으로 지금처럼 보인다. 지난 맡김은
  * 이제 화면으로 만들 수 없어, 대화의 실행 하나를 test-support 경로로 다른 에이전트의 것으로 바꿔 흉내 낸다. 사용자는 검사마다

@@ -15,7 +15,7 @@ import {
 /**
  * 평가 전용 사용자를 준비하는 칸이다. 사용자가 없으면 profile 이름을 받아 처음 만들고, 빠진 것이 있으면 같은 profile 로 다시 채운다.
  *
- * <p>profile 은 운영이 실행 공간과 사진 정책에 먼저 등록해 둔 이름이다(docs/features/agent-quality/design.md 의 「운영 저장소에 넘길 요청」).
+ * <p>profile 은 운영이 실행 공간과 사진 정책에 먼저 등록해 둔 이름이다(docs/features/admin/agent-quality/design.md 의 「운영 저장소에 넘길 요청」).
  */
 export function EvaluationUserPanel({
   status,

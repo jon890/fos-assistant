@@ -1,5 +1,7 @@
 # 예약 작업 기능
 
+상태: 구현됨
+
 정한 시각에 사용자의 권한으로 에이전트를 돌리는 기능이다.
 
 covers: `backend/src/main/java/com/bifos/assistant/task/`, `backend/src/main/java/com/bifos/assistant/chat/**/ScheduledTurn*`, `web/src/components/task/`, `web/src/app/tasks/`, `web/src/lib/task-api.ts`
@@ -12,18 +14,18 @@ covers: `backend/src/main/java/com/bifos/assistant/task/`, `backend/src/main/jav
 - 사용자당 작업 수, 최소 간격, 하루 발화 수를 제한한다.
 - 하지 않는 것은 아래 「다음 단계」 가 갖는다.
 
-바뀔 예정: 가계부를 연결한 사용자에게 말일 저녁마다 그 달 지출 리뷰가 기본 대화에 남는다([월말 지출 리뷰 스펙](spending-review/spec.md) DECISION1, 사용자 2026-11-30). 플러그인이 선언한 정기 작업을 연결이 처음 준비될 때 그 사용자의 보통 예약 작업으로 만든다(그 스펙 DECISION11, DECISION12, [설계](spending-review/design.md) 의 「연결이 만든 작업의 수명」). 아직 구현하지 않았다.
+바뀔 예정: 가계부를 연결한 사용자에게 말일 저녁마다 그 달 지출 리뷰가 기본 대화에 남는다([월말 지출 리뷰 스펙](../spending-review/spec.md) DECISION1, 사용자 2026-11-30). 플러그인이 선언한 정기 작업을 연결이 처음 준비될 때 그 사용자의 보통 예약 작업으로 만든다(그 스펙 DECISION11, DECISION12, [설계](../spending-review/design.md) 의 「연결이 만든 작업의 수명」). 아직 구현하지 않았다.
 
-예약 작업은 작업의 대화 방식과 상관없이 기본 대화에서 돌고 결과를 거기에 남긴다. 실행마다 새 대화를 열지 않는다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION44, [ADR-20261130 / room-results](../adr/ADR-20261130-room-results.md), 사용자 2026-11-30). 대화 방식 칸(`conversation_mode`, `task.conversation_id`, `conversation.task_id`)은 옛 작업 대화의 목록 묶음이 읽으므로 남기고 새로 쓰지 않는다.
+예약 작업은 작업의 대화 방식과 상관없이 기본 대화에서 돌고 결과를 거기에 남긴다. 실행마다 새 대화를 열지 않는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION44, [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md), 사용자 2026-11-30). 대화 방식 칸(`conversation_mode`, `task.conversation_id`, `conversation.task_id`)은 옛 작업 대화의 목록 묶음이 읽으므로 남기고 새로 쓰지 않는다.
 
-근거는 [ADR-076](../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md), [ADR-077](../../backend/docs/adr/ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md), [ADR-20261130 / room-results](../adr/ADR-20261130-room-results.md)(대체된 [ADR-078](../adr/archive/ADR-078-예약-작업의-결과는-실행마다-새-대화가-기본이고-목록은-작업으로-묶는다.md)), [ADR-079](../../backend/docs/adr/ADR-079-예약-작업은-사용자당-10개-최소-간격-15분-하루-48번으로-제한한다.md) 이다.
-Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더한 근거는 [ADR-20261008 / cron-to-task](../adr/ADR-20261008-cron-to-task.md) 다.
-일정의 본체 컬럼 저장과 작업 기준 발화 잠금은 [ADR-20261016 / task-schedule-columns](../../backend/docs/adr/ADR-20261016-task-schedule-columns.md)가 정한다.
-칸은 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 가 갖는다.
+근거는 [ADR-076](../../../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md), [ADR-077](../../../../backend/docs/adr/ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md), [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md)(대체된 [ADR-078](../../../adr/archive/ADR-078-예약-작업의-결과는-실행마다-새-대화가-기본이고-목록은-작업으로-묶는다.md)), [ADR-079](../../../../backend/docs/adr/ADR-079-예약-작업은-사용자당-10개-최소-간격-15분-하루-48번으로-제한한다.md) 이다.
+Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더한 근거는 [ADR-20261008 / cron-to-task](../../../adr/ADR-20261008-cron-to-task.md) 다.
+일정의 본체 컬럼 저장과 작업 기준 발화 잠금은 [ADR-20261016 / task-schedule-columns](../../../../backend/docs/adr/ADR-20261016-task-schedule-columns.md)가 정한다.
+칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다.
 
 **이 문서의 일반 예약 작업은 `task.kind = TURN` 이다.**
 매일 깨우기는 같은 발화 표를 쓰는 `CHECK` 이고, 사용자당 작업 수 상한과 일반 목록에서 뺀다.
-설정과 실행 경계는 [`docs/features/proactive.md`](proactive.md)의 「매일 깨우기」가 갖는다.
+설정과 실행 경계는 [`docs/features/proactive/proactive/README.md`](../proactive/README.md)의 「매일 깨우기」가 갖는다.
 `CHECK` 는 작업 지시문과 대화 방식 대신 사용자별 점검 대화에서 `ProactiveCheckService.start(SCHEDULED)` 를 부른다.
 
 ### 화면(예약 작업)
@@ -32,7 +34,7 @@ Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더
 설정의 「대화」 묶음에 「예약 작업」 이 있고, `/tasks` 는 설정 틀 안에서 열린다.
 
 - 시각 고르기의 「매일」, 「매주」, 「매달」, 「한 번」 은 화면이 5필드 cron 이나 `ONCE` 로 바꿔 보낸다. 서버는 cron 만 안다
-- 에이전트를 고르는 칸이 없다. 작업은 기본 비서로 돈다([비서 중심 대화](assistant-hub.md) 의 「입구를 비서로 모으기」)
+- 에이전트를 고르는 칸이 없다. 작업은 기본 비서로 돈다([비서 중심 대화](../../chat/assistant-hub/README.md) 의 「입구를 비서로 모으기」)
 - 실행 줄의 까닭이 `NOTHING_TO_REPORT` 면 조용히 끝냈다는 문구를 보인다
 
 설정의 「지난 대화」 보관함은 `taskId` 가 있는 옛 작업 대화를 날짜 묶음에서 빼고, 맨 위 「예약 작업」 묶음 아래 작업 이름마다 접힌 줄 하나로 모은다. 새 발화는 작업 대화를 만들지 않는다.
@@ -70,7 +72,7 @@ sequenceDiagram
 - 에이전트는 만들거나 고칠 때 요청자의 기본 비서(`PrimaryAgents`)로 정한다. 요청 본문의 `agentCode` 는 읽지 않는다. 기본 비서가 없으면 `AGENT_NOT_FOUND`, 주인이 대화를 시작할 수 없으면(`AgentService.requireStartable`) 그 오류다
 - 멈추기와 다시 켜기는 에이전트를 바꾸지 않는다. 그래서 배포 전에 전문 에이전트로 만든 작업은 고치기 전까지 그 에이전트로 돈다
 - 지시는 발화마다 사용자 메시지로 들어간다. `/이름` 으로 시작하면 사람이 보낸 메시지처럼 그 작업 에이전트의 스킬 커맨드로 돈다. 그 에이전트에 켜진 스킬이 아니면 그 발화는 `FAILED` 로 닫힌다
-- 지시가 `/<에이전트 이름> · <스킬>` 로 시작하면 발화 때 대화 turn 없이 그 에이전트에게 그 스킬로 맡기고, 그 실행으로 발화를 닫는다. 에이전트가 없거나 스킬이 켜져 있지 않으면 `FAILED` 다. 결과는 깨우기가 비서 답으로 전한다([비서 중심 대화](assistant-hub.md) 의 「스킬 맡기기」). 작업 화면의 지시 칸 아래에 두 꼴의 안내가 있다
+- 지시가 `/<에이전트 이름> · <스킬>` 로 시작하면 발화 때 대화 turn 없이 그 에이전트에게 그 스킬로 맡기고, 그 실행으로 발화를 닫는다. 에이전트가 없거나 스킬이 켜져 있지 않으면 `FAILED` 다. 결과는 깨우기가 비서 답으로 전한다([비서 중심 대화](../../chat/assistant-hub/README.md) 의 「스킬 맡기기」). 작업 화면의 지시 칸 아래에 두 꼴의 안내가 있다
 - 만들거나 고칠 때 지시가 `/이름` 으로 시작하면 그 이름이 기본 비서의 켜진 스킬인지 저장 전에 본다. `/에이전트 이름 · 스킬` 꼴은 보지 않는다. 아니면 저장하지 않고 `SKILL_COMMAND_UNKNOWN`(도구는 `unknown_skill`)이다. 전문 에이전트에만 있던 스킬을 부르는 작업은 시각만 고쳐도 비서로 바뀌어 다음 발화가 실패하기 때문이다
 
 | 상태 | 뜻 | 바꾸는 것 |
@@ -83,7 +85,7 @@ sequenceDiagram
 작업을 고칠 때는 작업 수 상한을 보지 않고, 시각이 바뀌었을 때만 시각을 다시 검사한다. 그래서 이미 발화한 `ONCE` 작업도 이름과 지시를 고칠 수 있다.
 발화는 작업의 에이전트가 아니라 기본 대화의 에이전트(기본 비서)로 돈다. 배포 전에 전문 에이전트로 만든 작업도, 그 전문 에이전트를 지운 작업도 기본 비서로 돈다. 지시가 그 전문 에이전트의 `/스킬` 이면 그 발화는 `FAILED` 다. 옛 작업 대화는 그대로 남는다.
 
-에이전트도 대화에서 요청자의 작업을 만들고 고치고 멈추고 다시 켠다(`task_` 로 시작하는 Control Plane MCP 도구). 검사와 에이전트를 정하는 규칙은 이 절과 같다. 맡긴 실행이 부른 도구도 맡은 에이전트가 아니라 기본 비서로 만든다. 도구로 만든 작업도 대화를 적지 않고 결과는 기본 대화에 남는다. 하루 발화 수를 넘는 cron 은 에이전트 도구가 만들 때 거절한다. 지우기는 승인 카드를 띄우고 사용자가 승인해야 지운다. 기본값과 대상 찾기는 [서비스 개념 설계](service-concepts/design.md) 의 「PR2 예약 작업 도구」 가 갖는다.
+에이전트도 대화에서 요청자의 작업을 만들고 고치고 멈추고 다시 켠다(`task_` 로 시작하는 Control Plane MCP 도구). 검사와 에이전트를 정하는 규칙은 이 절과 같다. 맡긴 실행이 부른 도구도 맡은 에이전트가 아니라 기본 비서로 만든다. 도구로 만든 작업도 대화를 적지 않고 결과는 기본 대화에 남는다. 하루 발화 수를 넘는 cron 은 에이전트 도구가 만들 때 거절한다. 지우기는 승인 카드를 띄우고 사용자가 승인해야 지운다. 기본값과 대상 찾기는 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR2 예약 작업 도구」 가 갖는다.
 
 #### 시각
 
@@ -95,7 +97,7 @@ sequenceDiagram
 
 #### 모델 단계
 
-작업마다 어느 칸(`INSTANT`, `MEDIUM`, `HIGH`, `EXTRA_HIGH`, `PRO`)으로 돌지 정한다. 칸의 뜻은 [모델 단계와 실행 기록](model-usage.md) 이 갖는다.
+작업마다 어느 칸(`INSTANT`, `MEDIUM`, `HIGH`, `EXTRA_HIGH`, `PRO`)으로 돌지 정한다. 칸의 뜻은 [모델 단계와 실행 기록](../../admin/model-usage/README.md) 이 갖는다.
 작업 화면의 선택지는 관리자가 채운 칸에 그 칸의 모델과 강도를 함께 보인다. 비운 칸과 「기본값」 은 이름만 보인다. 「기본값」 은 발화할 때 정해져 만들 때의 모델과 달라질 수 있어서다. 단계 목록을 읽지 못하면 칸 이름만 보이고 저장은 그대로 된다.
 
 | 작업의 `model_tier` | 예약 turn 의 모델 |
@@ -103,7 +105,7 @@ sequenceDiagram
 | 비어 있다 | 기본 대화의 모델 선택대로 돈다. 선택이 없으면 사용자 기본 칸, 그룹 기본 칸 순서로 돌고 둘 다 없으면 요청에 모델을 싣지 않는다 |
 | 값이 있다 | 그 turn 만 그 단계로 돈다(`ModelTierService.resolveForTurn`) |
 
-기본 대화의 모델 선택은 예약 turn 이 바꾸지 않는다. 사람이 고른 모델이 예약 turn 마다 바뀌지 않게 하려는 것이다([기본 대화 하나 설계](single-chat-ui/design.md) DECISION27).
+기본 대화의 모델 선택은 예약 turn 이 바꾸지 않는다. 사람이 고른 모델이 예약 turn 마다 바뀌지 않게 하려는 것이다([기본 대화 하나 설계](../../chat/single-chat-ui/design.md) DECISION27).
 단계 정의가 비어 있으면 그 단계는 요청에 모델을 싣지 않아 Hermes profile 의 값으로 돈다. 작업을 저장할 때 단계 정의를 확인하지 않는다.
 그 단계의 모델을 그 에이전트가 제공하지 않거나 그룹이 숨겼으면 Hermes 에 보내기 전에 거절되고, 발화는 `FAILED`(`FAILED`)로 끝나 `TASK_FAILED` 를 알린다.
 
@@ -118,7 +120,7 @@ sequenceDiagram
 | 예정 시각이 지난 지 `assistant.task.missed-grace` 안이다 | 그 시각으로 `QUEUED` 를 만든다 |
 | 그보다 늦었고 놓친 발화가 `RUN_ONCE` 다 | 지금 앞의 예정 시각 가운데 가장 늦은 것 하나로 `QUEUED` 를 만든다 |
 | 그보다 늦었고 `SKIP` 이다 | 그 시각으로 `SKIPPED`(`MISSED`)를 하나 남긴다. 알리지 않는다 |
-| 그 사용자의 24시간 안 발화와 모델을 부른 사건 실행([먼저 살펴보기](proactive.md) 의 「사건 감지」)을 합친 수가 `assistant.task.max-runs-per-day` 에 닿았다 | `SKIPPED`(`DAILY_LIMIT`)로 남기고 알린다 |
+| 그 사용자의 24시간 안 발화와 모델을 부른 사건 실행([먼저 살펴보기](../proactive/README.md) 의 「사건 감지」)을 합친 수가 `assistant.task.max-runs-per-day` 에 닿았다 | `SKIPPED`(`DAILY_LIMIT`)로 남기고 알린다 |
 | 같은 `(task_id, scheduled_for)` 줄이 이미 있다 | 새로 만들지 않는다. `next_fire_at` 만 옮긴다 |
 
 어느 경우든 같은 트랜잭션에서 `next_fire_at` 을 지금 뒤의 첫 예정 시각으로 옮긴다. `ONCE` 는 비운다.
@@ -143,7 +145,7 @@ sequenceDiagram
 잠그는 순서는 늘 `task_run` 다음 `task` 다. 교착을 막기 위해서다.
 
 turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`DelegationWakeService.runAutoTurn`).
-먼저 기본 대화의 「날이 바뀐 첫 메시지」 판정을 받는다([에이전트 팀](agent-team.md) 의 「대화방」). 날을 넘었으면 앞 이야기를 요약하고 session 을 바꾼 뒤, 그 turn 입력 앞에도 요약 단락을 붙인다. 새 session 의 첫 성공이 예약 turn 이어도 요약이 Hermes 에 들어가게 하려는 것이다.
+먼저 기본 대화의 「날이 바뀐 첫 메시지」 판정을 받는다([에이전트 팀](../../agent/agent-team/README.md) 의 「대화방」). 날을 넘었으면 앞 이야기를 요약하고 session 을 바꾼 뒤, 그 turn 입력 앞에도 요약 단락을 붙인다. 새 session 의 첫 성공이 예약 turn 이어도 요약이 Hermes 에 들어가게 하려는 것이다.
 그다음 「예약 작업 「이름」 을 시작했어요」 알림 줄(`SYSTEM`)을 남기고 지시를 사용자 메시지로 저장하고, 대화의 자동 turn 수를 0 으로 돌린다. 지시 뒤에는 사용자가 화면에 없을 수 있다는 안내를 붙인다.
 
 | turn 이 끝난 모양 | `task_run` | 알림 |
@@ -153,7 +155,7 @@ turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`
 | 사용자가 중지했다 | `CANCELLED`, 루트 실행 번호 | 없음 |
 | 예외로 끝났다 | `FAILED`(`FAILED`). 실행 줄을 만든 뒤면 그 루트 실행 번호도 적는다 | `NEVER` 가 아니면 `TASK_FAILED` |
 
-쓰기 도구를 불러 승인을 기다리는 turn 도 답을 마치면 `SUCCEEDED` 다. 승인은 [플러그인 도구 정책](connector-policy.md) 의 「승인이 필요한 호출」 그대로 따로 살고, [알림](attention.md) 의 `APPROVAL_REQUESTED` 가 사람을 부른다.
+쓰기 도구를 불러 승인을 기다리는 turn 도 답을 마치면 `SUCCEEDED` 다. 승인은 [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 「승인이 필요한 호출」 그대로 따로 살고, [알림](../attention/README.md) 의 `APPROVAL_REQUESTED` 가 사람을 부른다.
 
 #### 보고할 것 없음
 
@@ -171,14 +173,14 @@ turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`
 
 `RUNNING` 으로 남은 `task_run` 은 `FAILED`(`INTERRUPTED`)로 닫고 `NEVER` 가 아니면 `TASK_FAILED` 를 알린다. 다시 돌리지 않는다. 쓰기가 두 번 일어날 수 있다.
 발화기는 이 정리가 끝난 뒤에야 돈다. 그 전에 연 줄을 정리가 닫지 않게 하기 위해서다.
-그 turn 의 실행 줄은 [대기열과 중지](chat.md) 의 「기동할 때 남은 실행 정리」 가 따로 정한다. 답이 대화에 늦게 남을 수 있다.
+그 turn 의 실행 줄은 [대기열과 중지](../../chat/chat/README.md) 의 「기동할 때 남은 실행 정리」 가 따로 정한다. 답이 대화에 늦게 남을 수 있다.
 `QUEUED` 줄은 그대로 두고 다음 tick 이 연다.
 
 ### 알림(예약 작업)
 
-[알림](attention.md) 의 종류에 `TASK_SUCCEEDED`, `TASK_FAILED`, `TASK_SKIPPED` 셋을 더한다. 받는 사람은 작업 주인이다.
+[알림](../attention/README.md) 의 종류에 `TASK_SUCCEEDED`, `TASK_FAILED`, `TASK_SKIPPED` 셋을 더한다. 받는 사람은 작업 주인이다.
 제목과 까닭 한 줄, 누르면 가는 곳은 `TaskNotices` 가 갖는다.
-`TASK_FAILED` 는 발화가 기본 대화에 시작 알림 줄을 남겼으면 그 대화로, 남기기 전에 실패했으면(지시의 스킬을 모름) 그 작업으로 간다. 남기기 전에 실패한 발화는 대화 칸을 비운다([기본 대화 하나 설계](single-chat-ui/design.md) DECISION28). `TASK_SKIPPED` 는 그 작업으로 간다.
+`TASK_FAILED` 는 발화가 기본 대화에 시작 알림 줄을 남겼으면 그 대화로, 남기기 전에 실패했으면(지시의 스킬을 모름) 그 작업으로 간다. 남기기 전에 실패한 발화는 대화 칸을 비운다([기본 대화 하나 설계](../../chat/single-chat-ui/design.md) DECISION28). `TASK_SKIPPED` 는 그 작업으로 간다.
 
 알림 설정이 `ON_FAILURE` 면 `TASK_FAILED` 와 `TASK_SKIPPED` 만, `NEVER` 면 아무것도 만들지 않는다. 알림은 `task_run` 의 상태를 바꾸는 트랜잭션 안에서 만든다.
 까닭 한 줄은 화면 문구다. 오류 코드와 내부 원인은 넣지 않는다. 까닭이 없는 `reason` 은 알리지 않는다.

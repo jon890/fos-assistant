@@ -565,7 +565,7 @@ test("플러그인 문서의 API 경로는 그 플러그인 소스의 문자열�
   assert.equal(connectorOf("hermes/connectors/guide/src/client.ts"), "hermes/connectors/guide");
   assert.equal(connectorOf("hermes/connectors/README.md"), undefined);
   assert.equal(connectorOf("docs/features/guide-connector.md"), "hermes/connectors/guide");
-  assert.equal(connectorOf("docs/features/connector.md"), undefined);
+  assert.equal(connectorOf("docs/features/connectors/connector/README.md"), undefined);
   const routes = stringRoutes('request("/api/v1/accounts"); request(`/api/v1/stocks/${code}/price?x=1`);');
   assert.equal(matchesRoute("GET /api/v1/stocks/005930/price", routes), true);
   assert.equal(matchesRoute("GET /api/v1/orders", routes), false);
@@ -578,12 +578,12 @@ test("YAML 은 들여쓰기로 펼치고 목록과 블록 문자열 안은 키�
 
 test("검사 대상은 docs 바로 아래 문서와 코드 옆 README 이고 ADR 과 tasks 는 뺀다", () => {
   assert.equal(isTargetDocument("backend/docs/flow.md"), true);
-  assert.equal(isTargetDocument("docs/features/chat.md"), true);
+  assert.equal(isTargetDocument("docs/features/chat/chat/README.md"), true);
   assert.equal(isTargetDocument("hermes/plugins/fos-ctx/README.md"), true);
   assert.equal(isTargetDocument("README.md"), false);
   assert.equal(isTargetDocument("backend/docs/adr/INDEX.md"), false);
   assert.equal(isTargetDocument("tasks/README.md"), false);
-  assert.equal(isTargetDocument("docs/features/chat/spec.md"), false);
-  assert.equal(isTargetDocument("docs/features/chat/design.md"), false);
-  assert.equal(isTargetDocument("docs/features/chat/tasks/plan1/phase-01.md"), false);
+  assert.equal(isTargetDocument("docs/features/chat/chat/spec.md"), false);
+  assert.equal(isTargetDocument("docs/features/chat/chat/design.md"), false);
+  assert.equal(isTargetDocument("docs/features/chat/chat/tasks/plan1/phase-01.md"), false);
 });

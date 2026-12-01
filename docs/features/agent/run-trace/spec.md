@@ -9,8 +9,8 @@
 
 지금은 아래와 같다(2026-11-24).
 
-- 실행 줄에는 실행 한 번의 토큰 합계와 네 시각만 남는다([`backend/docs/data-schema.md`](../../../backend/docs/data-schema.md) 의 「agent_execution」). 합계는 Hermes 가 끝난 실행에만 주므로, 시간 제한에 걸려 끝난 실행은 토큰이 비어 있다
-- 모델을 몇 번 불렀는지, 한 번에 얼마나 걸렸는지는 어디에도 없다. Runs API 의 `usage` 는 합계뿐이고 사건 스트림에도 모델 호출 사건이 없다([`hermes-contract.md`](../../../hermes/docs/hermes-contract.md) 의 「plugin hook」, 「실행 이벤트가 실제로 오는 형태」)
+- 실행 줄에는 실행 한 번의 토큰 합계와 네 시각만 남는다([`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「agent_execution」). 합계는 Hermes 가 끝난 실행에만 주므로, 시간 제한에 걸려 끝난 실행은 토큰이 비어 있다
+- 모델을 몇 번 불렀는지, 한 번에 얼마나 걸렸는지는 어디에도 없다. Runs API 의 `usage` 는 합계뿐이고 사건 스트림에도 모델 호출 사건이 없다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「plugin hook」, 「실행 이벤트가 실제로 오는 형태」)
 - 실행 상세의 도구 줄이 모두 0ms 로 보인다. Hermes v0.23.2 의 실행 대기열 경로는 `tool.completed` 의 `duration` 을 늘 0 으로 보내고(같은 문서), 화면은 값이 없을 때도 0 으로 그린다(`web/src/components/execution/execution-event-row.tsx`)
 - 실패한 도구는 실패했다는 것만 남는다. v0.23.2 의 완료 사건에는 결과 `preview` 가 없어 오류 내용이 오지 않는다(상류 `gateway/platforms/api_server_runs.py`)
 - Hermes 내장 하위 에이전트(`delegate_task`)가 쓴 도구와 코드 실행(`execute_code`) 안에서 부른 도구는 실행 기록에 줄이 없다. v0.23.2 의 실행 대기열 경로는 하위 에이전트 사건을 보내지 않고(`hermes-contract.md` 의 같은 절), 코드 실행 안의 호출은 사건 없이 도구를 바로 부른다(상류 `tools/code_execution_rpc.py`)
@@ -49,7 +49,7 @@ PR1 은 운영 코드가 PR 크기 상한의 80% 를 넘어 저장소 규칙(AGE
 - 사용자 화면에 오류 종류를 보이는 것. 사용자는 지금처럼 실패 표시만 본다(DECISION17)
 - 모델에 보낸 글과 받은 글, 시스템 프롬프트를 남기는 것(DECISION1)
 - 성공한 도구의 결과를 남기는 것(DECISION2)
-- 사용자에게 모델 호출 기록을 보이는 것, 관리자가 남의 실행 상세를 여는 것(DECISION3, [`admin-area/spec.md`](../admin-area/spec.md) DECISION10)
+- 사용자에게 모델 호출 기록을 보이는 것, 관리자가 남의 실행 상세를 여는 것(DECISION3, [`admin-area/spec.md`](../../admin/admin-area/spec.md) DECISION10)
 - 이 기능이 생기기 전의 실행을 다시 계산하는 것. 옛 실행의 도구 시간은 「모름」 이고 모델 호출 기록은 없다(DECISION7)
 - 모델 호출마다의 토큰을 사용량 합계와 금액에 더하는 것. 합계와 금액은 지금처럼 실행 줄의 값으로 낸다(DECISION8)
 - Hermes core 를 고치는 것

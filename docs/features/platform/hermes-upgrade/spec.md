@@ -37,7 +37,7 @@ v0.23.2 소스를 계약 테스트에 넣으면 `test_hermes_contract.py` 6건, 
 
 ## 범위
 
-PR 나눔은 DECISION1 을 따른다. 모든 호환 PR 은 v0.21.6 과 v0.23.2 에서 함께 동작해야 한다([rule-66](../../code-rules/rule-66.md)). 운영 Hermes 를 올리기 전에 머지하고 배포한다.
+PR 나눔은 DECISION1 을 따른다. 모든 호환 PR 은 v0.21.6 과 v0.23.2 에서 함께 동작해야 한다([rule-66](../../../code-rules/rule-66.md)). 운영 Hermes 를 올리기 전에 머지하고 배포한다.
 PR4 는 운영에 연결하지 않은 addon 만 고치므로 v0.23.2 에서만 맞으면 된다.
 
 | 순서 | 담는 것 | 요구사항 |
@@ -56,7 +56,7 @@ PR4 는 운영에 연결하지 않은 addon 만 고치므로 v0.23.2 에서만 �
 - steer 계약 표의 「중단」 줄. `steer-cancel-pending` 작업이 고친다
 - v0.23.2 의 새 기능(Bot Chat, Desktop, room 등)을 쓰는 일
 - Hermes 내장 위임(`delegate_task`) 결과로 부모 대화의 다음 답을 자동으로 여는 일. 두 버전 모두 완료가 새 run 으로 오지 않아 업그레이드로 고쳐지지 않는다. 별도 기능으로 만든다(DECISION19). 이 스펙은 사실 표에 두 버전의 차이만 남긴다
-- `Idempotency-Key` 를 보내는 일([ADR-061](../../../backend/docs/adr/ADR-061-재기동-때-남은-실행은-hermes-에-물어-정하고-도는-실행에는-다시-붙는다.md) 이 기각한 그대로다)
+- `Idempotency-Key` 를 보내는 일([ADR-061](../../../../backend/docs/adr/ADR-061-재기동-때-남은-실행은-hermes-에-물어-정하고-도는-실행에는-다시-붙는다.md) 이 기각한 그대로다)
 
 ## 요구사항과 인수 조건
 
@@ -70,10 +70,10 @@ PR4 는 운영에 연결하지 않은 addon 만 고치므로 v0.23.2 에서만 �
 | REQ6 | 코드 실행 안의 도구 호출도 Control Plane 에 묻는다 | `session_id` 가 있는 코드 실행 안의 안전 목록 밖 호출을 fos-ctx 가 Control Plane 의 도구 판정에 묻는다(사용자 2026-11-17). 보통 대화에서는 통과하고 사건 실행 트리에서는 막힌다. 묻지 못하거나 답이 쓸 수 없으면 막는다. `session_id` 가 없는 v0.21.6 의 호출은 지금처럼 통과한다 |
 | REQ7 | 계약 테스트가 두 버전에서 통과한다 | `node scripts/checks/check-hermes-contract.ts` 가 고정 버전 v0.21.6 과 `v0.23.2` 인자에서 모두 0 으로 끝난다. 본문 없는 요청 진단의 두 묶음은 REQ13 이 맡고, 기준 버전이 v0.21.6 인 동안 v0.21.6 에서만 통과하면 된다. 새 내장 도구 세 개는 계약의 도구 목록에 있고 안전 목록 밖이다 |
 | REQ8 | 대시보드 plugin 이 v0.23.2 에서 뜨고 지금 경로가 그대로 답한다 | v0.23.2 소스로 돌린 대시보드 plugin 테스트가 통과하고, plugin 이 기대는 내부 지점(토큰 인증, 도구 설정, plugin 의존성 경고)이 계약 테스트를 통과한다. `PyYAML` 과 `cryptography` 가 이미지에 있는지는 REQ10 의 적용 조건이다 |
-| REQ9 | 계약 문서와 ADR 이 새 동작을 적는다 | ADR-061 의 Hermes 답 표에 `queued`, `unknown` 과 해제가 있다. 계약 문서의 Runs API, 실행 조회 기간, 사건 형태, 내장 승인, `execute_code` 승인 판정 절이 v0.23.2 를 적는다. [ADR-20261008 / execute-code-unattended](../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 가 REQ5 로 바뀐 기대를 적는다 |
+| REQ9 | 계약 문서와 ADR 이 새 동작을 적는다 | ADR-061 의 Hermes 답 표에 `queued`, `unknown` 과 해제가 있다. 계약 문서의 Runs API, 실행 조회 기간, 사건 형태, 내장 승인, `execute_code` 승인 판정 절이 v0.23.2 를 적는다. [ADR-20261008 / execute-code-unattended](../../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 가 REQ5 로 바뀐 기대를 적는다 |
 | REQ10 | 운영 적용 전에 확인할 것이 정해져 있다 | 아래 「적용 조건」 이 모두 확인된 뒤에만 `fos-home-infra` 가 운영에 적용한다 |
 | REQ11 | 적용한 뒤 운영에서 왕복시켜 본다 | 아래 「배포 뒤 왕복 확인」 을 코디네이터가 운영에서 확인하고 결과만 남긴다. 하나라도 어긋나면 기준 버전을 올리지 않고 스펙이나 설계로 돌아간다 |
-| REQ13 | 본문 없는 요청 진단 addon 이 v0.23.2 의 scope 경계에서 지금과 같은 보장을 지킨다(사용자 2026-11-17) | addon 의 설치 API(`install_bodyless_writer(*, resolver, fingerprints)`)와 writer 인자는 그대로다. 관리 bootstrap 이 기대는 내부 경계를 v0.23.2 의 runtime scope(`hermes_scope` 의 scope 상태, `agent.runtime_scope.bind_profile_scope`)로 다시 정해 계약 문서의 「관리 bootstrap의 추가 내부 의존」 표와 `BODYLESS_MANAGED_FUNCTIONS` 를 고친다. v0.23.2 의 `set_secret_scope` 는 옛 방식으로 남은 함수이고 scope 가 이미 묶여 있으면 거절하거나 scope 를 옮기므로 기대하지 않는다. 분리 실행으로 profile 마다 문맥이 섞이지 않고 token 으로 이전 문맥이 돌아오는지, 다른 profile 의 문맥에서 writer 가 거절하는지 확인한다. `check-hermes-contract.ts v0.23.2` 에서 두 묶음이 통과한다. 운영 연결은 하지 않는다([ADR-20261012 / bodyless-request-diagnostics](../../../hermes/docs/adr/ADR-20261012-bodyless-request-diagnostics.md) 그대로) |
+| REQ13 | 본문 없는 요청 진단 addon 이 v0.23.2 의 scope 경계에서 지금과 같은 보장을 지킨다(사용자 2026-11-17) | addon 의 설치 API(`install_bodyless_writer(*, resolver, fingerprints)`)와 writer 인자는 그대로다. 관리 bootstrap 이 기대는 내부 경계를 v0.23.2 의 runtime scope(`hermes_scope` 의 scope 상태, `agent.runtime_scope.bind_profile_scope`)로 다시 정해 계약 문서의 「관리 bootstrap의 추가 내부 의존」 표와 `BODYLESS_MANAGED_FUNCTIONS` 를 고친다. v0.23.2 의 `set_secret_scope` 는 옛 방식으로 남은 함수이고 scope 가 이미 묶여 있으면 거절하거나 scope 를 옮기므로 기대하지 않는다. 분리 실행으로 profile 마다 문맥이 섞이지 않고 token 으로 이전 문맥이 돌아오는지, 다른 profile 의 문맥에서 writer 가 거절하는지 확인한다. `check-hermes-contract.ts v0.23.2` 에서 두 묶음이 통과한다. 운영 연결은 하지 않는다([ADR-20261012 / bodyless-request-diagnostics](../../../../hermes/docs/adr/ADR-20261012-bodyless-request-diagnostics.md) 그대로) |
 | REQ12 | 새 패치가 나오면 계약 테스트만 다시 돌려 옮긴다 | 적용 전 v0.23.x 패치가 나오면 그 tag 로 `check-hermes-contract.ts` 를 돌려 실패가 없을 때 목표를 그 패치로 바꾼다. 실패가 있으면 이 스펙의 해당 요구사항으로 돌아간다(사용자 2026-11-17) |
 
 ### 적용 조건
@@ -108,7 +108,7 @@ PR4 는 운영에 연결하지 않은 addon 만 고치므로 v0.23.2 에서만 �
 | --- | --- | --- | --- | --- |
 | DECISION1 | PR 나눔과 첫 PR 의 범위 | 「범위」 표의 네 단계. PR1(스펙·설계와 Control Plane 호환), PR2(fos-ctx·대시보드 plugin·두 버전 계약 테스트), fos-home-infra 적용, PR3(기준 버전 올리기와 옛 호환 걷어 내기) | 사용자 2026-11-17 | PR 마다 관심사가 하나이고 backend 와 hermes 가 서로 기다리지 않으며 둘 다 운영 적용 전에 배포된다 |
 | DECISION2 | v0.23.2 에서 오지 않는 사건(`message.interim`, `reasoning.available`, `subagent.*`)의 처리 | 오는 사건만 그린다. 운영 왕복에서 실제로 오지 않는지 확인해 계약 문서에 적고, 메울지는 뒤에 따로 정한다 | 사용자 2026-11-17 | 답과 기록은 잃지 않고 중간 안내, native 자식 표시, steer 말풍선의 자식 안내만 줄어든다 |
-| DECISION3 | 종료 사건을 받지 못해 `pending_steer` 를 모를 때 | 그 turn 에 끼운 글을 「전달됐는지 확인 못 함」 으로 두고 멈춘 대기 줄로 되돌려 사용자가 고른다. 종료 사건이나 중지로 돌아온 `pending_steer` 는 지금 규칙(「다음 차례로 넘어감」, 중지면 「전달 안 됨」)을 그대로 쓴다. 실패 사유는 종료 사건이 없으면 일반 실패 문구로 적는다(작성자) | 사용자 2026-11-17 | 글을 잃지 않고 두 번 보내지 않으며 [steer 스펙](../chat/spec.md)의 화면과 규칙을 그대로 쓴다 |
+| DECISION3 | 종료 사건을 받지 못해 `pending_steer` 를 모를 때 | 그 turn 에 끼운 글을 「전달됐는지 확인 못 함」 으로 두고 멈춘 대기 줄로 되돌려 사용자가 고른다. 종료 사건이나 중지로 돌아온 `pending_steer` 는 지금 규칙(「다음 차례로 넘어감」, 중지면 「전달 안 됨」)을 그대로 쓴다. 실패 사유는 종료 사건이 없으면 일반 실패 문구로 적는다(작성자) | 사용자 2026-11-17 | 글을 잃지 않고 두 번 보내지 않으며 [steer 스펙](../../chat/chat/spec.md)의 화면과 규칙을 그대로 쓴다 |
 | DECISION4 | `queued` 실행을 화면에 보이는 방식 | 지금처럼 「답을 만드는 중」 으로 보인다. 화면 변경은 없다 | 사용자 2026-11-17 | Control Plane 이 대화마다 turn 을 하나씩 보내고 `unknown` 을 바로 해제해 `queued` 는 짧다. 방 요약처럼 같은 session 을 쓰는 부가 실행과 겹치면 그만큼 기다린다. 길게 남는 경우가 운영 왕복에서 보이면 따로 정한다 |
 | DECISION5 | 본문 없는 요청 진단 addon 의 v0.23.2 계약 | v0.23.2 의 새 scope 경계로 addon 과 계약을 다시 설계한다(REQ13) | 사용자 2026-11-17 | 작성자 권장(이번 범위에서 빼기)과 다른 선택이다 |
 | DECISION14 | REQ13 을 둘 PR | 호환 PR 과 따로 둔 PR4 로 하고 PR3 보다 먼저 머지한다. PR1, PR2 와 나란히 진행할 수 있다 | 사용자 2026-11-17 | 사용자가 제안을 요청했다(2026-11-17). addon 은 운영에 연결하지 않아 운영 적용을 막지 않지만, 기준 버전을 올리는 PR3 의 CI 를 막으므로 그 전에 끝나야 한다. 관심사가 호환 PR 과 달라 섞으면 PR 크기 상한을 넘는다 |
@@ -120,19 +120,19 @@ PR4 는 운영에 연결하지 않은 addon 만 고치므로 v0.23.2 에서만 �
 | DECISION11 | 코드 실행 안 도구 호출 | Control Plane 에 묻는 쪽으로 둔다. `tool_call_id` 가 없으므로 fos-ctx 가 판정 요청용 값을 만든다 | 사용자 2026-11-17 (방법은 작성자) | Control Plane 의 판정(`EventToolGuard`)은 session 으로 정하고 `tool_call_id` 는 서명에만 쓴다 |
 | DECISION12 | 운영 적용 전 리허설 | 복제 데이터로 리허설한다 | 사용자 2026-11-17 | `fos-home-infra` 의 일 |
 | DECISION15 | Hermes 가 다시 뜨는 동안 도는 turn 이 받는 조회 연결 실패 | 지금처럼 그 turn 을 바로 실패로 적는다(실패 코드도 지금 그대로). Hermes 쪽 실행의 해제는 남은 원격 실행을 기다리는 경로(`holdUntilRemoteEnds`)와 재기동 정리가 `unknown` 을 볼 때 한다 | 작성자 | 사용자에게 보이는 실패 시점과 문구를 바꾸지 않는다. 대기열이 막히는 것은 해제로 풀린다 |
-| DECISION16 | 해제한 turn 과 `pending_steer` 없는 `run.interrupted` 로 끝난 turn 에 끼운 steer 글 | DECISION3 처럼 「전달됐는지 확인 못 함」 으로 두고 멈춘 대기 줄로 되돌린다. 사용자가 중지를 누른 turn 이 해제로 끝나면 결과는 지금 중지와 같게 「중지됨」 으로 보인다 | 작성자 | 끊긴 실행은 글이 들어갔는지 알 수 없다. [steer 스펙](../chat/spec.md)의 DECISION14(404 로 실행을 잃었을 때)와 같은 규칙이다. 중지는 사용자가 이미 고른 결과다 |
+| DECISION16 | 해제한 turn 과 `pending_steer` 없는 `run.interrupted` 로 끝난 turn 에 끼운 steer 글 | DECISION3 처럼 「전달됐는지 확인 못 함」 으로 두고 멈춘 대기 줄로 되돌린다. 사용자가 중지를 누른 turn 이 해제로 끝나면 결과는 지금 중지와 같게 「중지됨」 으로 보인다 | 작성자 | 끊긴 실행은 글이 들어갔는지 알 수 없다. [steer 스펙](../../chat/chat/spec.md)의 DECISION14(404 로 실행을 잃었을 때)와 같은 규칙이다. 중지는 사용자가 이미 고른 결과다 |
 | DECISION17 | 해제 대상 | Control Plane 이 보낸 모든 실행(대화 turn, 위임, 흐름, 방 요약, 추천 질문 같은 부가 실행) | 작성자 | DECISION9 가 Control Plane 의 자동 해제를 정했다. 방 요약은 대화와 같은 session 을 쓰므로(`RoomContext`) 빼면 그 대화가 멈춘다 |
 | DECISION18 | REQ5 의 위험 명령 범위 | Hermes 의 위험 패턴 분류에 걸리는 명령은 모두 막는다. `command_allowlist` 의 영구 허용은 보지 않는다 | 작성자 | 우리 profile 은 허용 목록을 쓰지 않는다. 그 값은 프로세스 전역이고 import 때 한 번 읽어 profile 별로 맞지 않는다(계약 문서 「같은 부류의 계약 둘」). Control Plane 이 승인 카드에 답하지 않아 「항상 허용」 으로 쌓인 항목도 없다 |
 | DECISION19 | 내장 위임 결과로 다음 답을 자동으로 여는 기능의 자리 | 업그레이드 스펙에 넣지 않고 별도 기능으로 만든다. v0.23.2 의 `delegation.gateway_mode: inline` 으로 대신하지도 않는다 | 사용자 2026-11-17 | 지금 운영(v0.21.6)에서 재현되는 문제라 업그레이드를 기다릴 까닭이 없고, 자식 완료를 알아채는 길(`subagent_stop` hook)이 두 버전에 같다 |
-| DECISION13 | 새 내장 도구 세 개의 판정 | 안전 목록 밖에 둔다 | 작성자 | 안전 목록은 읽기 전용 도구만 담는다([사건 실행 설계](../proactive/design.md)) |
+| DECISION13 | 새 내장 도구 세 개의 판정 | 안전 목록 밖에 둔다 | 작성자 | 안전 목록은 읽기 전용 도구만 담는다([사건 실행 설계](../../proactive/proactive/design.md)) |
 
 ## 도메인 규칙 변경
 
-도메인 규칙 변경 없음: 실행 상태의 뜻([ADR-011](../../../backend/docs/adr/ADR-011-실행은-시작할-때-기록하고-끝날-때-갱신한다.md))과 대기 줄 규칙(ADR-048)을 그대로 쓴다. 재기동 정리 표는 ADR-061 에 행을 더한다.
+도메인 규칙 변경 없음: 실행 상태의 뜻([ADR-011](../../../../backend/docs/adr/ADR-011-실행은-시작할-때-기록하고-끝날-때-갱신한다.md))과 대기 줄 규칙(ADR-048)을 그대로 쓴다. 재기동 정리 표는 ADR-061 에 행을 더한다.
 
 ## 결정 기록 연결
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | DECISION9 | 재기동 정리 정책 | ADR-061 을 고친다 | ADR-061 |
-| DECISION8 | 승인 경계 | [ADR-20261008 / execute-code-unattended](../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 를 고친다 | `hermes/docs/hermes-contract.md` 의 「`execute_code` 의 승인 판정」 |
+| DECISION8 | 승인 경계 | [ADR-20261008 / execute-code-unattended](../../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 를 고친다 | `hermes/docs/hermes-contract.md` 의 「`execute_code` 의 승인 판정」 |

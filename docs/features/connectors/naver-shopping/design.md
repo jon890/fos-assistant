@@ -14,8 +14,8 @@
 | REQ5 | PR1 | `hermes/tests/test_connectors_contract.py` 에 도구 이름 모양, 설명 첫 문장의 영어 요지, 플러그인 사이 도구 이름 중복 검사를 더한다 |
 | REQ6 | PR1 | 도구 선언에 범용 칸 `attended_only` 를 더한다. turn 을 열 때 실행 줄에 「사람이 없는 실행」 표식을 남기고, Control Plane 의 도구 판정이 그 트리의 호출을 거절한다 |
 | REQ7 | PR2 | 플러그인 결과의 `handoff` 칸을 fos-ctx `transform_tool_result` hook 이 Control Plane 에 알리고, 판정 줄에 적은 넘기기로 웹이 카드를 그린다. 알림은 `HANDOFF_REQUESTED`. 아래 「PR2 화면 넘기기」 |
-| REQ8 | PR2 | 「다 했어요」 가 정해 둔 글을 다음 메시지로 보내고, 사람이 보낸 turn 의 시작이 열린 넘기기를 닫는다. 플러그인은 다음 호출에서 남긴 탭을 닫는다. 닫는 때는 [휴대폰 기본 대화 설계](../mobile-default-chat/design.md) 의 「넘기기의 상태」 가 바꿨다(2026-11-28) |
-| REQ9 | PR3a | 사용자 결정 2026-11-21 로 없앰. [ADR-20261121 / purchase-approval](../../adr/ADR-20261121-purchase-approval.md) |
+| REQ8 | PR2 | 「다 했어요」 가 정해 둔 글을 다음 메시지로 보내고, 사람이 보낸 turn 의 시작이 열린 넘기기를 닫는다. 플러그인은 다음 호출에서 남긴 탭을 닫는다. 닫는 때는 [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「넘기기의 상태」 가 바꿨다(2026-11-28) |
+| REQ9 | PR3a | 사용자 결정 2026-11-21 로 없앰. [ADR-20261121 / purchase-approval](../../../adr/ADR-20261121-purchase-approval.md) |
 | REQ10 | PR3b, PR3c | 금융 준비 틀에 주문서 종류(`CHECKOUT`)를 더한 서버 요약 카드. 아래 「PR3 승인 카드와 주문서」 |
 | REQ11 | PR3c | 승인 뒤 ticket 을 한 번 소비하고 주문서까지 가는 `fill_checkout`. 결제 단추 경로가 없다 |
 | REQ12 | PR3b, PR3c | 주문서 최종 금액을 결과 판정이 승인한 예상 합계에 견주고 `payment` 넘기기를 적는다 |
@@ -32,7 +32,7 @@
 | Control Plane `chat` 모듈의 turn 열기 | 실행 줄을 만들 때 그 turn 이 사람이 없는 실행인지 표식을 남긴다 | PR1 |
 | Control Plane `usage` 모듈의 실행 줄 | 표식 컬럼 하나(`agent_execution`)를 갖는다. 새 테이블은 없다 | PR1 |
 | Control Plane `connector` 모듈의 도구 판정 | 트리 루트의 표식을 읽어 `attended_only` 도구를 거절한다. 판정 함수는 지금처럼 `ToolPolicyDecision.decide` 하나다. `task` 모듈을 읽지 않는다 | PR1 |
-| 사용자 브라우저(`browser` 모듈)와 중계 | 플러그인은 기존 중계 주소로만 닿는다([사용자 브라우저](../user-browser.md)). 화면 세션이 확인 창을 보이고 사람이 고르게 한다 | PR2 |
+| 사용자 브라우저(`browser` 모듈)와 중계 | 플러그인은 기존 중계 주소로만 닿는다([사용자 브라우저](../../browser/user-browser/README.md)). 화면 세션이 확인 창을 보이고 사람이 고르게 한다 | PR2 |
 | fos-ctx `transform_tool_result` | 플러그인 결과의 `handoff` 칸을 Control Plane 에 알린다. 서비스 이름을 모른다 | PR2 |
 | Control Plane `connector.handoff` | 넘기기를 판정 줄에 적고 알림, 카드 목록, 닫기(2026-11-28 부터 카드 단추와 같은 플러그인의 다음 호출) | PR2 |
 | 쇼핑 스킬 `skills/naver-shopping/SKILL.md` | 「전에 산 ○○」 요청에서 구매 내역 도구를 먼저 부르고 상세 읽기와 주문서 준비로 잇는 순서 | PR5 |
@@ -52,7 +52,7 @@ connector 가 `task` 의 저장소를 읽지 않는 까닭은 `task` 가 이미 
 | `.gitignore`, `hermes/connectors/.dockerignore` | 생성 entry `dist/naver-shopping-mcp.js` 와 블로그와 같은 무시 줄 |
 | `.github/CODEOWNERS` | `/hermes/connectors/naver-shopping/` 와 `tests/` 줄 |
 | `hermes/README.md` | 플러그인 표의 한 줄 |
-| `docs/features/naver-shopping.md` | 플러그인 개발 문서. `covers:` 가 플러그인 디렉터리를 가리킨다 |
+| `docs/features/connectors/naver-shopping/README.md` | 플러그인 개발 문서. `covers:` 가 플러그인 디렉터리를 가리킨다 |
 | `hermes/connectors/naver-shopping/README.md` | 사용자 안내와 「도구 목록」 표(계약 검사가 title, summary 줄을 대조한다) |
 
 플러그인 코드는 네이버 블로그 플러그인과 나누지 않는다. CDP 연결 부분(`cdp.ts`)을 같은 모양으로 새로 둔다.
@@ -70,7 +70,7 @@ connector 가 `task` 의 저장소를 읽지 않는 까닭은 `task` 가 이미 
 | 도구 | 위험도 | `attended_only` | 인자 | 결과 |
 | --- | --- | --- | --- | --- |
 | `check_shopping_login` | `READ` | 참 | 없음 | `{browser: "connected", logged_in: true}`. 쿠키가 없으면 `NAVER_SHOPPING_LOGIN_REQUIRED` |
-| `search_products` | `READ` | 참 | `query`(1~100자, 한 줄), 선택 `sort`(값은 [기능 문서](../naver-shopping.md#도구와-정책)) | `{query, count, products: [...]}` |
+| `search_products` | `READ` | 참 | `query`(1~100자, 한 줄), 선택 `sort`(값은 [기능 문서](README.md#도구와-정책)) | `{query, count, products: [...]}` |
 | `get_product_detail` | `READ` | 참 | `url`(검색 결과의 상품 주소, 2,048자까지) | 종류별 결과(아래) |
 
 확인 도구도 `attended_only` 다. 에이전트에게도 MCP 도구로 보여 예약 작업이 부르면 꺼진 브라우저를 켠다. 연결 확인은 도구 판정을 거치지 않는 대시보드 직접 호출이라 칸이 있어도 막히지 않는다.
@@ -202,7 +202,7 @@ Hermes v0.21.6 의 도구 검색은 등록 이름(`mcp__naver_shopping__search_p
 | 이름 중복 | 이 저장소의 플러그인 사이에 같은 도구 이름이 없다 | 모든 플러그인. 지금 중복이 없다. 플러그인 하나를 보는 `check_connector` 밖에 디렉터리 목록을 받는 교차 검사 함수를 따로 둔다 |
 
 기존 세 플러그인을 예외로 두는 까닭은 플러그인마다 다르다.
-토스증권은 `execution_guard` 가 있어 설명을 바꾸면 manifest SHA 가 바뀌고 열린 금융 ticket 과 승인이 무효가 된다([플러그인 도구 정책](../connector-policy.md)의 「표시 메타데이터와 보호 해시」).
+토스증권은 `execution_guard` 가 있어 설명을 바꾸면 manifest SHA 가 바뀌고 열린 금융 ticket 과 승인이 무효가 된다([플러그인 도구 정책](../connector-policy/README.md)의 「표시 메타데이터와 보호 해시」).
 Gmail 과 네이버 블로그는 SHA 문제는 없지만, 설명은 모델이 도구를 고르는 지시문이라 바꾸면 그 플러그인의 동작 확인(블로그의 모델 평가 등)을 다시 돌아야 한다. 이 PR 의 관심사가 아니다.
 예외 목록은 늘리지 않는다는 주석과 함께 검사 파일에 두고, 기존 플러그인의 설명을 고치는 PR 에서 목록에서 뺀다.
 이름 중복을 막는 까닭은 도구 검색이 서버 이름 없이 도구 낱말로 걸릴 때 두 플러그인의 같은 이름이 함께 나와 모델이 엉뚱한 서버를 고르기 때문이다. 확인 도구 이름을 블로그의 `session_status` 와 다르게 지은 것도 그래서다.
@@ -290,7 +290,7 @@ sequenceDiagram
 2. 바인딩 profile 의 fos-ctx `transform_tool_result` hook 이 플러그인 서버 도구의 결과에서 그 칸을 찾으면 Control Plane 에 서명해 알린다. 결과 글은 바꾸지 않고 지금처럼 `<external-data>` 로 감싼다
 3. Control Plane 은 같은 호출의 판정 줄을 dedupe key 로 찾아 넘기기를 적고, 대화가 있는 줄이면 알림(`HANDOFF_REQUESTED`) 한 건을 만든다. 실행은 멈추지 않는다. 모델은 사람이 해야 하는 화면에서 멈췄다는 결과를 받고 turn 을 마친다(spec DECISION11)
 4. 웹은 대화의 열린 넘기기를 옆 패널 「맡긴 일」 탭의 카드로 그린다. 카드의 종류와 탭은 이 줄에서만 온다. 모델이 쓴 글로 그리지 않는다
-5. 「다 했어요」 와 「그만할래요」 는 닫기 API 로 그 카드 하나를 닫고, 처음 닫은 때만 정해 둔 글을 그 대화의 다음 메시지로 보낸다. 입력창에 직접 답하면 그 플러그인의 다음 호출이 넘기기 없이 끝날 때 Control Plane 이 닫는다. 사람이 보낸 turn 은 닫지 않는다(2026-11-28 바꿈, [휴대폰 기본 대화 설계](../mobile-default-chat/design.md) 의 「넘기기의 상태」)
+5. 「다 했어요」 와 「그만할래요」 는 닫기 API 로 그 카드 하나를 닫고, 처음 닫은 때만 정해 둔 글을 그 대화의 다음 메시지로 보낸다. 입력창에 직접 답하면 그 플러그인의 다음 호출이 넘기기 없이 끝날 때 Control Plane 이 닫는다. 사람이 보낸 turn 은 닫지 않는다(2026-11-28 바꿈, [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「넘기기의 상태」)
 6. 에이전트가 멈춘 도구를 다시 부르면 플러그인이 앞서 남긴 탭을 먼저 닫는다. 카드가 아직 열려 있어 중계가 거절했으면 카드를 닫는 Control Plane 이 그 탭을 닫는다. 아직 같은 화면이면 새 탭을 남기고 새 카드가 앞선 카드를 대신한다(REQ8)
 
 ### 넘기기 어휘
@@ -301,7 +301,7 @@ sequenceDiagram
 | `captcha` | 「내 브라우저」 에서 보안 확인을 풀어 주세요 | 「내 브라우저」 에서 보안 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. |
 | `device_check` | 「내 브라우저」 에서 기기 인증을 해 주세요 | 「내 브라우저」 에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. |
 
-봇 탐지(`bot_check`)와 예상 밖 화면(`unexpected_page`)은 [사람이 도와야 하는 지점 설계](../user-browser/design.md)의 「PR2 넘기기 어휘 확장과 블로그 넘기기」 가 더했다. 이 플러그인은 `NAVER_SHOPPING_PAGE_CHANGED` 를 `unexpected_page` 로 넘긴다.
+봇 탐지(`bot_check`)와 예상 밖 화면(`unexpected_page`)은 [사람이 도와야 하는 지점 설계](../../browser/user-browser/design.md)의 「PR2 넘기기 어휘 확장과 블로그 넘기기」 가 더했다. 이 플러그인은 `NAVER_SHOPPING_PAGE_CHANGED` 를 `unexpected_page` 로 넘긴다.
 
 결제(`payment`)와 탭 확인(`tab_check`, spec DECISION33)은 금액과 승인 줄이 함께 보여야 해서 PR3 가 어휘와 카드 칸을 더한다(아래 「넘기기 어휘 더하기」). 어휘 표는 Control Plane 의 `HandoffNeed` 와 웹의 `handoff.ts` 가 같이 갖고, 모르는 값은 Control Plane 이 받지 않는다.
 카드에는 플러그인 이름(카탈로그의 `title`)을 함께 보인다.
@@ -341,20 +341,20 @@ sequenceDiagram
 | `POST /internal/hermes/connector-handoff` | profile 토큰 인증과 서명 확인. dedupe key(`ConnectorActionKey`)로 판정 줄을 찾고, 그 줄이 hook 에 통과로 답한(`passed`) 같은 등록 이름의 줄이 아니면 거절한다. 이미 넘기기가 적힌 줄은 바꾸지 않고 200 이다(hook 이 다시 보내도 알림은 한 건) |
 | `connector_action` 의 새 칸 | `handoff_need`, `handoff_tab`, `handoff_at`, `handoff_closed_at`. 새 테이블은 없다(spec 「테이블을 늘리지 않는다」) |
 | 알림 | `HANDOFF_REQUESTED`. 제목은 카드 제목, 본문은 플러그인 이름, 갈 곳은 그 대화, 원인은 그 판정 줄의 공개 번호다. 대화가 없는 줄(대화 밖 실행)은 넘기기를 적되 알림과 카드가 없다 |
-| 닫기 | (2026-11-28 대체됨. 지금 규칙은 [휴대폰 기본 대화 설계](../mobile-default-chat/design.md) 의 「넘기기의 상태」 가 갖고, 아래 사건은 지웠다) `chat` 의 turn 시작(`ChatTurnLifecycle.begin`)이 `ConversationTurnStarted` 사건을 낸다. 사건은 사람이 보낸 turn 인지(`byUser`)를 싣고, 결과 전달 같은 자동 turn 은 거짓이다. `connector.handoff` 가 `byUser` 일 때만 커밋 뒤 그 대화의 열린 넘기기에 `handoff_closed_at` 을 적고 그 알림을 `resolve` 한다. `chat` 은 `connector` 를 모른다(지금 `connector` 가 `chat` 을 import 해 반대 방향은 순환이다) |
+| 닫기 | (2026-11-28 대체됨. 지금 규칙은 [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「넘기기의 상태」 가 갖고, 아래 사건은 지웠다) `chat` 의 turn 시작(`ChatTurnLifecycle.begin`)이 `ConversationTurnStarted` 사건을 낸다. 사건은 사람이 보낸 turn 인지(`byUser`)를 싣고, 결과 전달 같은 자동 turn 은 거짓이다. `connector.handoff` 가 `byUser` 일 때만 커밋 뒤 그 대화의 열린 넘기기에 `handoff_closed_at` 을 적고 그 알림을 `resolve` 한다. `chat` 은 `connector` 를 모른다(지금 `connector` 가 `chat` 을 import 해 반대 방향은 순환이다) |
 | `GET /api/v1/chat/conversations/{id}/handoffs` | 주인의 대화의 열린 넘기기. `{handoffId, connectorId, connectorTitle, need, tab, createdAt}` 목록, 최신 것부터 |
 
 사람이 없는 실행(예약 작업, 먼저 살펴보기)도 넘기기를 적을 수 있다. `attended_only` 도구는 그 실행에서 이미 거절되므로 쇼핑에서는 생기지 않는다. 다른 플러그인이 그런 실행에서 넘기면 그 대화에 카드와 알림이 생긴다.
 
 ### 「내 브라우저 열기」
 
-대화 위 옆 패널에 그 탭을 띄운다. 처음에는 `/browser?tab=<id>` 를 새 창으로 열었고 [ADR-20261112 / handoff-drawer](../../../web/docs/adr/ADR-20261112-handoff-drawer.md) 가 패널로 바꿨다. 패널의 동작은 [사용자 브라우저](../user-browser.md) 의 「대화 위 화면」 이 갖고, 새 창은 패널의 「새 창으로 열기」 로 남는다.
+대화 위 옆 패널에 그 탭을 띄운다. 처음에는 `/browser?tab=<id>` 를 새 창으로 열었고 [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/ADR-20261112-handoff-drawer.md) 가 패널로 바꿨다. 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 「대화 위 화면」 이 갖고, 새 창은 패널의 「새 창으로 열기」 로 남는다.
 화면이 처음 받은 `tabs` 사건에 그 탭이 있으면 웹이 화면 입력 `tab` 을 한 번 보내 그 탭으로 옮긴다. 없으면(사람이 닫았거나 브라우저를 껐다 켬) 지금 탭에 머문다. 새 서버 경로는 없다.
 
 ### 남긴 탭 정리와 최종 호스트
 
 - 플러그인은 사람에게 넘기며 남긴 탭의 id 를 MCP 서버 프로세스 메모리에 둔다. 다음에 탭을 여는 도구가 돌면 새 탭을 열기 전에 남긴 탭을 모두 닫고 목록을 비운다. 다음 호출은 「다 했어요」 뒤의 새 turn 에서 오므로 사람이 그 탭에서 하던 일은 끝났다고 본다. 프로세스가 다시 뜨면 목록이 사라지고 그 탭은 사람이 닫을 때까지 남는다(PR1 과 같은 감수)
-- 탭이 준비된 뒤 화면 분류 전에 최종 주소의 호스트가 네이버(`naver.com` 과 그 하위)가 아니면 읽지 않고 `NAVER_SHOPPING_PAGE_CHANGED` 로 끝낸다. 처음에는 그 탭을 닫았고, 지금은 그 탭을 남긴 `unexpected_page` 넘기기다([사람이 도와야 하는 지점 설계](../user-browser/design.md)의 「PR2 넘기기 어휘 확장과 블로그 넘기기」)
+- 탭이 준비된 뒤 화면 분류 전에 최종 주소의 호스트가 네이버(`naver.com` 과 그 하위)가 아니면 읽지 않고 `NAVER_SHOPPING_PAGE_CHANGED` 로 끝낸다. 처음에는 그 탭을 닫았고, 지금은 그 탭을 남긴 `unexpected_page` 넘기기다([사람이 도와야 하는 지점 설계](../../browser/user-browser/design.md)의 「PR2 넘기기 어휘 확장과 블로그 넘기기」)
 
 ### 확인 창(#702)
 
@@ -457,7 +457,7 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 승인하면 금융 승인이 지금처럼 ticket 을 발급하고 `executeApproved` 를 한 번 부른다. 다시 보내지 않는다. 플러그인의 `fill_checkout` 은 이 순서로 돈다.
 
 1. 실행 원문과 ticket 의 인자 해시를 대조한다(토스 플러그인의 `execution-guard.ts` 와 같은 검사. 코드는 나누지 않는다)
-2. 빈 탭을 열어 상품 주소로 간다. 이어 가기면(env `FOS_APPROVAL_RESUME_JSON`) 빈 탭 대신 앞서 남긴 탭에 붙어 상품 주소로 간다. 화면 분류가 사람이 해야 하는 화면이면 탭을 남기고 그 넘기기 결과에 `resume: {step: "product"}` 를 더해 끝난다. 로그인 쿠키가 없으면 그 탭을 로그인 화면으로 옮겨 같은 결과로 끝난다(2026-11-17 더함, [browser-cowork 설계](../browser-cowork/design.md) 「PR4 이어 가기」)
+2. 빈 탭을 열어 상품 주소로 간다. 이어 가기면(env `FOS_APPROVAL_RESUME_JSON`) 빈 탭 대신 앞서 남긴 탭에 붙어 상품 주소로 간다. 화면 분류가 사람이 해야 하는 화면이면 탭을 남기고 그 넘기기 결과에 `resume: {step: "product"}` 를 더해 끝난다. 로그인 쿠키가 없으면 그 탭을 로그인 화면으로 옮겨 같은 결과로 끝난다(2026-11-17 더함, [browser-cowork 설계](../../browser/browser-cowork/design.md) 「PR4 이어 가기」)
 3. 상품 상태를 다시 읽어(옵션이 있으면 드롭다운을 한 번 연다) 판매가와 배송비로 다시 계산한 예상 합계가 원문의 `expectedTotalKrw` 보다 크거나 고른 조합이 품절이면 claim 없이 `NAVER_SHOPPING_PRICE_CHANGED` 나 `NAVER_SHOPPING_SOLD_OUT` 으로 끝내고 탭을 닫는다
 4. 상품 화면의 「구매하기」 단추가 보일 때까지 기다린다(2026-11-16 실측: 준비 상태가 된 뒤 1초쯤 늦게 그린다. 가격 읽기와 claim 은 그 전에 끝나 claim 만 쓰고 누르지 못했다). 제한 시간 안에 보이지 않으면 claim 없이 `NAVER_SHOPPING_CHECKOUT_FAILED` 로 끝내고 탭을 닫는다. ticket 을 쓰지 않으려는 것이다
 5. claim 으로 ticket 을 한 번 소비한다. 거절되면 `NAVER_SHOPPING_CLAIM_REJECTED` 로 끝내고 탭을 닫는다. 구매하기를 누르지 않는다
@@ -502,7 +502,7 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 | 경우 | 플러그인 결과 | 승인 줄 | 넘기기 |
 | --- | --- | --- | --- |
 | 주문서까지 갔다 | `ORDER_SHEET_READY`, 최종 금액, 탭 | 아래 「결과 판정」 | 아래 「결과 판정」 |
-| claim 전에 사람이 해야 하는 화면 | `HUMAN_ACTION_REQUIRED` 와 `handoff`(PR2 계약), `resume: {step: "product"}` | `WAITING`(사람 기다림, [browser-cowork 설계](../browser-cowork/design.md) 「PR4 이어 가기」) | 그 종류(`login` 등) |
+| claim 전에 사람이 해야 하는 화면 | `HUMAN_ACTION_REQUIRED` 와 `handoff`(PR2 계약), `resume: {step: "product"}` | `WAITING`(사람 기다림, [browser-cowork 설계](../../browser/browser-cowork/design.md) 「PR4 이어 가기」) | 그 종류(`login` 등) |
 | 이어 갈 탭이 없다 | 선언된 오류 `NAVER_SHOPPING_TAB_GONE` | `FAILED` | 없음 |
 | claim 전 실패(가격 오름, 품절, 구매하기 단추가 안 그려짐, claim 거절) | 선언된 오류 | `FAILED` | 없음. 탭을 닫는다 |
 | claim 뒤 바로구매 전에 멈춤(구매하기 단추가 사라짐, 층의 옵션이나 수량을 못 맞춤) | 선언된 오류(`NAVER_SHOPPING_CHECKOUT_FAILED`. 전체 제한 시간을 넘겼으면 `NAVER_SHOPPING_UNAVAILABLE`) | `FAILED` | 없음. 탭을 닫는다 |
@@ -533,10 +533,10 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 끝 줄의 `code` 는 돌려주기 전의 원래 오류 코드를 소문자로 바꾼 것(`naver_shopping_browser_unreachable`)이다. 선언하지 않은 예외는 예외 종류 이름만 소문자로 싣는다(`typeerror`). 오류 없이 `UNKNOWN` 으로 끝나면 까닭 낱말(`not_seen`, `sheet_without_layer`, `sheet_not_seen`, `amount_unread`)이다. `sheet_without_layer` 는 주문서가 열렸어도 금액을 읽지 않고 끝나므로 `buy.unknown` 에 붙는다.
 `tab` 단계에서 전체 제한 시간을 넘기면 `workInTab` 이 바꾼 `naver_shopping_unavailable` 이 남는다. 사람이 해야 하는 화면에서 멈춘 넘기기도 결과는 오류가 아니지만 진단 줄은 `<단계>.failed` 와 그 코드(`naver_shopping_login_required` 등)로 남는다.
 `claim` 단계에서 ticket 소비가 거절되면 끝 줄 앞에 거절 단계 줄 하나를 더 남긴다. `stage` 는 `claim.expired`(ticket 만료), `claim.transport`(claim 창구에 닿지 못함, `code` 는 예외 종류), `claim.status`(200 이 아님, `code` 는 `http_<상태>`), `claim.response`(응답 모양이 틀림, `code` 는 `mismatch` 나 예외 종류) 가운데 하나다.
-선언하지 않은 예외로 끝나면 끝 줄 뒤에 도구 공통 guard 가 `stage: "unknown"` 줄을 하나 더 남긴다. 이 줄과 서버 시작 실패의 `start` 줄은 [플러그인 만들기](../../../hermes/connectors/README.md) 의 「MCP 서버」 가 정한 공통 줄이다.
+선언하지 않은 예외로 끝나면 끝 줄 뒤에 도구 공통 guard 가 `stage: "unknown"` 줄을 하나 더 남긴다. 이 줄과 서버 시작 실패의 `start` 줄은 [플러그인 만들기](../../../../hermes/connectors/README.md) 의 「MCP 서버」 가 정한 공통 줄이다.
 예외 메시지, 주소, 화면 글, 옵션 글, ticket 은 싣지 않는다. 마지막 관문은 다른 진단 줄과 같은 낱말 검사(`DIAGNOSTIC_WORD`)다.
 
-승인한 채우기는 Hermes 가 아니라 대시보드 plugin 의 실행 경로가 띄운 자식에서 돈다. 그 경로는 자식의 표준 오류에서 진단 줄 모양만 골라 그 profile 의 MCP 표준 오류 기록에 더한다([대시보드 plugin](../../../hermes/plugins/dashboard-profile-api/README.md) 의 `execute` 절). 모델이 부르는 도구의 진단 줄과 같은 기록이다. 기록을 읽는 방법은 `fos-home-infra` 가 갖는다.
+승인한 채우기는 Hermes 가 아니라 대시보드 plugin 의 실행 경로가 띄운 자식에서 돈다. 그 경로는 자식의 표준 오류에서 진단 줄 모양만 골라 그 profile 의 MCP 표준 오류 기록에 더한다([대시보드 plugin](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 `execute` 절). 모델이 부르는 도구의 진단 줄과 같은 기록이다. 기록을 읽는 방법은 `fos-home-infra` 가 갖는다.
 
 진단 줄이 하나도 없으면 플러그인의 도구 처리기까지 오지 않은 것이다(그 profile 의 로그 디렉터리가 없으면 대시보드가 남기지 않으므로 예외다). 이때는 승인 줄과 함께 본다. 도구가 낸 오류는 모두 선언한 코드라 승인 줄의 `result_text` 에 그 코드가 봉인돼 남는다. 오류 어휘가 `unavailable` 인데 `result_text` 가 비었으면 코드 없는 답이다. 대시보드가 400·401·404·409 로 거절했거나, 도구를 부르기 전에 멈췄거나, MCP SDK 가 입력 검증으로 거절한 경우다. claim 을 소비한 뒤의 코드 없는 `unavailable` 은 `UNKNOWN` 으로 끝나므로, 이 모양이면 claim 도 소비하지 않았다.
 
@@ -700,7 +700,7 @@ sequenceDiagram
 | fos-ctx `connector_policy.py` | `allow` 답에 `payment_context` 가 모양대로 있으면 `{"action": "modify", "args": {"_fos_payment": <맥락>}}` 를 돌려준다. 칸이 없거나 모양이 틀렸는데 모델 인자에 `_fos_payment` 가 있으면 `null` 로 덮는다. 둘 다 아니면 지금처럼 통과(None)다 |
 | 플러그인 | `_fos_payment` 를 정확한 키와 타입으로 읽는다. 없거나 틀리면 화면을 열지 않고 `NO_PAYMENT_HANDOFF` 결과다 |
 
-`action=modify` 의 `args` 는 모델 인자에 덮어 합쳐진다. `_fos_ctx` 를 넣는 지금의 hook 과 같은 동작이다([`hermes/docs/hermes-contract.md`](../../../hermes/docs/hermes-contract.md)).
+`action=modify` 의 `args` 는 모델 인자에 덮어 합쳐진다. `_fos_ctx` 를 넣는 지금의 hook 과 같은 동작이다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md)).
 
 맥락 `payment_context` 의 모양이다. 금액은 원 단위 JSON 정수다.
 
@@ -797,7 +797,7 @@ sequenceDiagram
 | 「사지 않을래요」 | 결제하지 않고 그만둘게요. 주문 확인은 하지 않아도 돼요. |
 
 - 옆 패널의 「내 브라우저」 탭(`handoff-browser.tsx`)도 결제 카드면 같은 두 단추를 보인다. 탭 주소가 바뀌어 끝났는지 묻는 줄도 「결제했어요」, 「사지 않을래요」, 「아직이에요」 다
-- 단추 글과 보내는 글은 웹 `handoff.ts` 가 갖는다. 어느 단추든 닫기 API 로 그 카드를 닫고, 처음 닫은 때만 글을 보낸다(「결제했어요」 는 `DONE`, 「사지 않을래요」 는 `STOP`, 2026-11-28 바꿈, [휴대폰 기본 대화 설계](../mobile-default-chat/design.md) 의 「단추 닫기 API」)
+- 단추 글과 보내는 글은 웹 `handoff.ts` 가 갖는다. 어느 단추든 닫기 API 로 그 카드를 닫고, 처음 닫은 때만 글을 보낸다(「결제했어요」 는 `DONE`, 「사지 않을래요」 는 `STOP`, 2026-11-28 바꿈, [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「단추 닫기 API」)
 
 ### 실패와 일관성
 
@@ -854,7 +854,7 @@ sequenceDiagram
 
 - 검색어 검사는 `search_products` 의 `checkQuery` 를 그대로 쓴다. 상한 100자가 화면 검색 칸의 상한과 같다
 - 이름은 영어 낱말 셋이고 설명은 영어 요지 문장으로 시작한다(REQ5). 다른 플러그인과 겹치지 않는다
-- 서버 버전을 올린다. 새 도구가 생겨 manifest 가 바뀌므로 배포 뒤 바인딩의 반영 예정이 지금의 흐름으로 다시 맞춰진다([ADR-20261007 / connector-live-reload](../../adr/ADR-20261007-connector-live-reload.md))
+- 서버 버전을 올린다. 새 도구가 생겨 manifest 가 바뀌므로 배포 뒤 바인딩의 반영 예정이 지금의 흐름으로 다시 맞춰진다([ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md))
 
 ### 화면을 읽는 식
 
@@ -892,9 +892,9 @@ sequenceDiagram
 
 | 상황 | 처리 | 근거 |
 | --- | --- | --- |
-| 예약 작업, 먼저 살펴보기, 매일 깨우기가 부른다 | 허용한다. 선언에 `attended_only` 가 없고 `READ` 이며 승인이 없다 | spec DECISION38. 판정 순서는 [플러그인 도구 정책](../connector-policy.md) 이 갖는다 |
+| 예약 작업, 먼저 살펴보기, 매일 깨우기가 부른다 | 허용한다. 선언에 `attended_only` 가 없고 `READ` 이며 승인이 없다 | spec DECISION38. 판정 순서는 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다 |
 | 로그인 풀림, 캡차, 기기 인증, 예상 밖 화면 | 사람이 연 대화와 같은 넘기기 결과다. 그 turn 의 대화에 카드가 뜨고 「지금 볼 것」 에 알림이 생긴다 | spec DECISION43. 사람이 없는 실행도 대화의 turn 으로 돌아 `ConnectorHandoffs.record` 가 그 대화로 알린다 |
-| 사람이 「직접 할게요」 로 브라우저를 쥐었다 | 중계가 거절해 탭을 열지 않고 `human_browser` 넘기기로 끝난다 | spec DECISION44, [ADR-20261116 / browser-lock](../../adr/ADR-20261116-browser-lock.md) |
+| 사람이 「직접 할게요」 로 브라우저를 쥐었다 | 중계가 거절해 탭을 열지 않고 `human_browser` 넘기기로 끝난다 | spec DECISION44, [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) |
 | 사람이 쥐지 않고 쓰는 중이다 | 새 탭 하나를 열어 읽고 닫는다. 앞서 넘긴 탭은 카드가 열려 있는 동안 중계가 닫기를 거절해 남는다 | spec DECISION44, 위 「남긴 탭 정리와 최종 호스트」 |
 
 ### 스킬
@@ -935,16 +935,16 @@ sequenceDiagram
 | DECISION11 | 화면 넘기기의 결과 전달 경로 | (c) fos-ctx `transform_tool_result` hook 이 플러그인 결과의 `handoff` 칸을 서명해 Control Plane 에 알린다 | 작성자 | 모델과 플러그인에 기대지 않는다. (a) 답 끝 태그는 모델이 빠뜨리면 카드가 뜨지 않아 REQ7 을 보장하지 못한다. (b) 플러그인이 직접 알리려면 중계 밖의 운영 주소와 인증이 플러그인에 들어가 `operator_env` 금지(ADR-064)와 부딪친다. hook 은 이미 같은 토큰과 서명으로 판정을 묻고 있다. hook 이 실패하면 카드가 없지만 모델은 결과의 안내 글로 안내한다 |
 | DECISION12 | 넘기기 칸의 선언 | `assistant.json` 에 선언하지 않고 플러그인 결과에만 싣는다. Control Plane 은 어휘와 모양, 같은 호출의 판정 줄만 본다 | 작성자 | 결과를 만드는 것은 플러그인 소스다. 선언에 두면 대시보드 검증과 카탈로그 전달을 함께 늘려야 한다. 플러그인이 틀린 `need` 를 내면 받지 않아 카드가 없을 뿐이다 |
 | DECISION13 | 넘기기를 둘 자리 | 같은 호출의 판정 줄(`connector_action`)에 칸 넷 | 작성자 | 테이블을 늘리지 않는다. 판정 줄이 이미 사용자, 에이전트, 대화, 실행, 플러그인을 갖고 dedupe key 로 hook 의 호출과 하나로 맞는다 |
-| DECISION14 | 카드를 닫는 때 | 그 대화에서 사람이 보낸 다음 turn 이 시작될 때(결과 전달 같은 자동 turn 은 제외, 2026-11-12). 사건으로 알려 `chat` 이 `connector` 를 모르게 한다. **2026-11-28 대체됨: [휴대폰 기본 대화 설계](../mobile-default-chat/design.md) 의 「넘기기의 상태」** | 작성자 | spec DECISION24. `connector` 가 이미 `chat` 을 import 해 직접 부르면 순환이다 |
+| DECISION14 | 카드를 닫는 때 | 그 대화에서 사람이 보낸 다음 turn 이 시작될 때(결과 전달 같은 자동 turn 은 제외, 2026-11-12). 사건으로 알려 `chat` 이 `connector` 를 모르게 한다. **2026-11-28 대체됨: [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「넘기기의 상태」** | 작성자 | spec DECISION24. `connector` 가 이미 `chat` 을 import 해 직접 부르면 순환이다 |
 | DECISION15 | 남긴 탭을 닫는 때 | 플러그인의 다음 탭 열기 도구가 새 탭을 열기 전에 | 작성자 | 다음 호출은 새 turn 에서 오므로 사람의 일은 끝났다. 탭 id 를 Control Plane 에 묻지 않아 플러그인이 중계 밖에 닿지 않는다 |
-| DECISION16 | 「내 브라우저 열기」 | 새 창으로 `/browser?tab=` 을 열고 웹이 첫 `tabs` 사건에서 그 탭으로 옮긴다. 새 창 부분은 [ADR-20261112 / handoff-drawer](../../../web/docs/adr/ADR-20261112-handoff-drawer.md) 가 대화 위 옆 패널로 대체했다 | 작성자 | 대화 화면을 떠나지 않는다. 화면 중계에 탭 고르기 입력이 이미 있어 서버 경로가 늘지 않는다 |
+| DECISION16 | 「내 브라우저 열기」 | 새 창으로 `/browser?tab=` 을 열고 웹이 첫 `tabs` 사건에서 그 탭으로 옮긴다. 새 창 부분은 [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/ADR-20261112-handoff-drawer.md) 가 대화 위 옆 패널로 대체했다 | 작성자 | 대화 화면을 떠나지 않는다. 화면 중계에 탭 고르기 입력이 이미 있어 서버 경로가 늘지 않는다 |
 | DECISION17 | 확인 창(#702) | 플러그인이 읽는 탭은 닫기로 넘기고, 그 밖의 탭은 화면이 창을 보이고 사람이 고른다 | 사용자 2026-11-10(방향을 정함, 나눔은 작성자) | 읽는 탭은 사람이 보지 않고, 넘긴 탭은 사람의 탭이다. 플러그인이 넘긴 탭의 창을 누르지 않는다 |
 | DECISION18 | 주문서 승인의 틀 | 금융 보호 선언(`execution_guard`)과 준비·승인·ticket·claim 을 그대로 쓰고 종류 `CHECKOUT` 을 더한다 | 작성자 | 서버가 만든 요약 카드, 승인 때와 실행 직전의 다시 판정, 한 번 실행, 결과 불명의 `UNKNOWN` 이 이미 그 틀에 있다. 새 길을 두면 같은 보호를 두 벌 만든다 |
 | DECISION19 | 채우기 도구의 위험도 | 새 위험도 `PURCHASE` | 사용자 2026-11-13 | 토스 하루 합계와 연결 화면의 금융 주문 상한 칸은 `FINANCIAL` 줄만 쓴다 |
 | DECISION20 | 결제 직전 다시 판정의 자리 | 플러그인이 최종 금액을 결과로 내고 Control Plane 의 결과 판정이 승인한 예상 합계에 견준다 | 작성자 | Control Plane 은 승인 때 저장한 예상 합계를 쓴다 |
 | DECISION21 | 옵션 드롭다운을 닫는 식 | 두지 않는다. 읽기 탭은 정상으로 끝나면 탭째 닫는다 | 작성자 | 닫기 식을 더하면 누르기 식이 둘이 된다. 연 상태는 탭과 함께 사라진다 |
 | DECISION22 | 주문서 준비의 개방 조건 | 플러그인을 붙이고 금융 관문의 keyed hash key 를 읽을 수 있으면 열린다. 계좌 허용 목록과 운영 스위치는 없다 | 사용자 2026-11-21(처음 결정 2026-11-13) | 사용자가 주문서 준비를 매번 승인하고 결제도 직접 한다 |
-| DECISION23 | 결정 기록 | [ADR-20261113 / purchase-checkout](../../adr/ADR-20261113-purchase-checkout.md) 과 [ADR-20261121 / purchase-approval](../../adr/ADR-20261121-purchase-approval.md). 승인 카드, 결제 직전 금액 비교, 위험도 `PURCHASE`, 개방 조건, 옵션 드롭다운 열기 예외를 다룬다 | 작성자 | backend, hermes, 웹에 걸쳐 루트에 둔다 |
+| DECISION23 | 결정 기록 | [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 과 [ADR-20261121 / purchase-approval](../../../adr/ADR-20261121-purchase-approval.md). 승인 카드, 결제 직전 금액 비교, 위험도 `PURCHASE`, 개방 조건, 옵션 드롭다운 열기 예외를 다룬다 | 작성자 | backend, hermes, 웹에 걸쳐 루트에 둔다 |
 | DECISION24 | 주문 확인에 넘긴 시각과 금액을 주는 길 | 도구 선언 `payment_context` 를 보고 Control Plane 이 판정 응답에 그 대화의 마지막 결제 넘기기 맥락을 싣고, fos-ctx 가 `action=modify` 로 인자 `_fos_payment` 에 넣는다 | 작성자 | 모델 인자로 받으면 지어낸 시각으로 예전 주문을 맞출 수 있다(spec DECISION27). 플러그인은 Control Plane 에 닿지 못한다(ADR-064). 판정과 hook 은 이미 같은 호출마다 오가므로 새 경로가 없다 |
 | DECISION25 | 맥락을 찾지 못했을 때 | 판정은 허용 그대로이고 플러그인이 `NO_PAYMENT_HANDOFF` 로 답한다 | 작성자 | 판정 줄의 통과 여부와 hook 의 답을 어긋나게 두지 않는다. 화면을 열지 않으므로 잃는 것이 없다 |
 | DECISION26 | 결제 금액과 주문 시각 칸 | 금액 후보 둘 가운데 하나가 최종 금액과 같으면 맞다고 보고, `date` 가 넘긴 시각 이후인 주문만 본다. 칸의 뜻은 둘 다 가설이다 | 작성자 | 실제 결제가 없어 재지 못했다(2026-11-16). 둘 다 다르면 맞다고 하지 않고 금액이 다르다고 알려 거짓 확인은 없다. 사람이 결제한 뒤 진단 줄로 맞춘다 |

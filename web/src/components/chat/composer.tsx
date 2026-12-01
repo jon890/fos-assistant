@@ -171,7 +171,7 @@ export function Composer(props: Props) {
       ) : null}
 
       {/* 입력창은 두 줄이다. 위 줄은 글 칸, 아래 줄은 왼쪽에 「＋」 와 모델 단계, 오른쪽에 중지와 보내기다
-          (docs/features/app-shell/spec.md 의 REQ8). 입력창 밖에 따로 떠 있는 줄을 두지 않는다. */}
+          (docs/features/chat/app-shell/spec.md 의 REQ8). 입력창 밖에 따로 떠 있는 줄을 두지 않는다. */}
       <div
         data-testid="composer-shell"
         className={cn(

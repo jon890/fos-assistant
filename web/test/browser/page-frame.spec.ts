@@ -1,7 +1,7 @@
 import { expect, PERSONA_AGENT_CODE, setSession, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
-// 탭과 설정에서 여는 화면이 같은 머리 틀과 같은 안내를 쓰는지 본다(docs/features/app-shell/spec.md 의 REQ19, REQ20).
+// 탭과 설정에서 여는 화면이 같은 머리 틀과 같은 안내를 쓰는지 본다(docs/features/chat/app-shell/spec.md 의 REQ19, REQ20).
 
 /** 대상 화면이다. 「외부 서비스 연결」 은 「연결」 곳, 나머지는 설정 틀에서 보인다. */
 const SCREENS = [

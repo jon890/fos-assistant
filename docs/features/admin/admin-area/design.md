@@ -17,9 +17,9 @@
 
 ## 책임과 경계
 
-- **web `admin-shell.tsx`** 가 관리자 메뉴의 목록, 골라진 줄 판단, 서랍을 갖는다. 메뉴 목록을 다른 파일에 나누지 않는다. 지금도 이 파일이 목록의 원본이다([`web/docs/code-architecture.md`](../../../web/docs/code-architecture.md) 의 「관리자 영역의 틀」).
+- **web `admin-shell.tsx`** 가 관리자 메뉴의 목록, 골라진 줄 판단, 서랍을 갖는다. 메뉴 목록을 다른 파일에 나누지 않는다. 지금도 이 파일이 목록의 원본이다([`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) 의 「관리자 영역의 틀」).
 - **web 요약 부품**(`components/admin/` 아래)이 카드 둘의 읽기와 다시 읽기를 갖는다. `AdminWorkspaceList` 의 「읽기, 실패면 안내와 다시 읽기」 모양을 따른다.
-- **backend `admin.usage`** 가 두 엔드포인트와 그룹 범위를 정한다. `admin` 은 기능의 `application` 과 `application.dto` 만 부른다([`backend/docs/code-architecture.md`](../../../backend/docs/code-architecture.md) 의 `ADMIN_USES_ONLY_FEATURE_APPLICATION`). 새 하위 기능을 만들지 않고 기존 `admin.usage` 에 `application` 을 더한다. 두 카드 모두 사용량 기록을 읽는 화면이기 때문이다.
+- **backend `admin.usage`** 가 두 엔드포인트와 그룹 범위를 정한다. `admin` 은 기능의 `application` 과 `application.dto` 만 부른다([`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 `ADMIN_USES_ONLY_FEATURE_APPLICATION`). 새 하위 기능을 만들지 않고 기존 `admin.usage` 에 `application` 을 더한다. 두 카드 모두 사용량 기록을 읽는 화면이기 때문이다.
 - **`usage`** 가 실패의 정의와 질의, 월 합계 계산을 갖는다. 그룹이라는 개념은 모르고 사용자 번호 목록만 받는다. 그룹의 사용자를 고르는 일은 `user` 가 한다.
 - **`user`** 가 그룹의 사용자 번호와 이름을 낸다. `UserDisplayNameService` 에 그룹 사용자의 번호와 이름을 한 번에 내는 메서드를 더한다.
 
@@ -92,4 +92,4 @@
 
 ## 결정 기록 연결
 
-없음: 되돌리기 어려운 장기 결정이 없다. 남의 실행을 열지 않는 규칙은 기존 실행 상세 API 의 권한과 [ADR-063](../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 을 그대로 따른다.
+없음: 되돌리기 어려운 장기 결정이 없다. 남의 실행을 열지 않는 규칙은 기존 실행 상세 API 의 권한과 [ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 을 그대로 따른다.

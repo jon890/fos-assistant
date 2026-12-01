@@ -17,7 +17,7 @@ const ROOT = join(import.meta.dirname, "../..");
  * 단추 연결의 OAuth 제공자 표, 에이전트가 보지 않을 사이트의 기본 목록만 예외다.
  * 푸시 호스트는 플러그인이 아니라 브라우저가 정한 보낼 곳이고, 목록이 없으면 서버가 사용자가 준 주소로 요청을 보내는 길이 열린다.
  * 제공자 표는 플러그인 선언이 로그인과 토큰 주소를 정하지 못하게 하려고 대시보드 plugin 이 갖는다(ADR-20261120 connector-oauth).
- * 막는 사이트 목록은 플러그인의 동작이 아니라 범용 브라우저 도구가 지키는 경계다(docs/features/agent-browser/design.md 의 「PR2 막는 사이트」).
+ * 막는 사이트 목록은 플러그인의 동작이 아니라 범용 브라우저 도구가 지키는 경계다(docs/features/browser/agent-browser/design.md 의 「PR2 막는 사이트」).
  */
 const EXCLUDED = new Set([
   "backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java",

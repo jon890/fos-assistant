@@ -9,13 +9,13 @@
 
 지금은 아래와 같다.
 
-- 기본 비서만 실행 공간이 있을 때 `terminal`, `file`, `code_execution` 을 켜고 시작한다([ADR-20261008 / default-toolsets](../../adr/ADR-20261008-default-toolsets.md)).
-- 셸 계열은 관리자 등급이라 관리자만 켜고 끈다(`AgentToolPolicy`, [ADR-029](../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md)).
+- 기본 비서만 실행 공간이 있을 때 `terminal`, `file`, `code_execution` 을 켜고 시작한다([ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md)).
+- 셸 계열은 관리자 등급이라 관리자만 켜고 끈다(`AgentToolPolicy`, [ADR-029](../../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md)).
 - 사용자가 만든 에이전트와 역할 profile 은 셸이 꺼진 틀로 만든다(`hermes/profile-template/config.yaml.template`, `AgentLifecycleService`).
-- 실행 공간 정책은 profile 이름마다 한 줄씩 등록하는 목록이다. 관리자 화면의 도구 저장은 목록에 없는 profile 에서 셸을 local 로 켠다(`hermes/plugins/dashboard-profile-api/toolconfig.py`). 그 셸은 다른 profile 의 `.env`, 플러그인 값 파일, 전체 첨부에 닿는다([ADR-086](../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)).
+- 실행 공간 정책은 profile 이름마다 한 줄씩 등록하는 목록이다. 관리자 화면의 도구 저장은 목록에 없는 profile 에서 셸을 local 로 켠다(`hermes/plugins/dashboard-profile-api/toolconfig.py`). 그 셸은 다른 profile 의 `.env`, 플러그인 값 파일, 전체 첨부에 닿는다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)).
 - 그룹 공개 에이전트에는 셸 계열을 켜지 못한다. 실행 공간이 주인 기준이라 그룹 사용자가 주인의 `/workspace` 를 함께 쓰기 때문이다.
 - 셸 계열이 켜진 에이전트는 주인을 바꾸지 못한다(`AGENT_OWNER_CHANGE_REQUIRES_SHELL_OFF`).
-- 사람이 없는 실행(먼저 살펴보기, 매일 깨우기, 사건 실행)은 셸, 파일, 코드 실행 호출을 막는다([ADR-082](../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md), [ADR-20261105 / event-watch](../../adr/ADR-20261105-event-watch.md)). 매일 깨우기는 격리 스위치(`isolated-execution-enabled`)로도 막혀 있다([ADR-085](../../adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md)).
+- 사람이 없는 실행(먼저 살펴보기, 매일 깨우기, 사건 실행)은 셸, 파일, 코드 실행 호출을 막는다([ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md), [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md)). 매일 깨우기는 격리 스위치(`isolated-execution-enabled`)로도 막혀 있다([ADR-085](../../../adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md)).
 
 ## 범위
 
@@ -27,7 +27,7 @@
 - 사진 계열(`vision`, `image_gen`, `video_gen`)의 등급. 지금 규칙을 그대로 둔다
 - 밖으로 나가는 망의 제한. 지금처럼 열어 두고 기록한다(ADR-086)
 - 비밀값을 요청하는 옛 스킬이 있는 에이전트의 셸 금지(DECISION8)
-- fos-ctx 가 막는 셸 위험 명령, 승인 경로 쓰기, `computer_use`([ADR-20261008 / execute-code-unattended](../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md)). 셸 자체가 아니라 승인할 사람이 없는 위험 동작을 막는 장치라 그대로 둔다
+- fos-ctx 가 막는 셸 위험 명령, 승인 경로 쓰기, `computer_use`([ADR-20261008 / execute-code-unattended](../../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md)). 셸 자체가 아니라 승인할 사람이 없는 위험 동작을 막는 장치라 그대로 둔다
 - 사건 실행의 위임 도구 차단. 셸 계열만 푼다
 - 같은 사용자의 에이전트끼리 `/workspace` 를 함께 쓰는 것, 컨테이너 수 상한, 디스크 한도. 지금 운영 방식을 그대로 둔다
 
@@ -60,7 +60,7 @@
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
 | DECISION1 | 셸을 local 로 켜는 길 | 없앤다. 첫 PR 로 막는다 | 사용자 2026-11-20 | 코디네이터 점검의 빈틈 보고 |
-| DECISION2 | 스펙 자리 | 새 기능 폴더 `docs/features/agent-tools/` | 작성자 | `agent-skill/spec.md` 는 플러그인 스킬 설치 스펙이 쓴다. 실행 공간과 도구는 오래 남을 주제라 기능 파일을 따로 둔다 |
+| DECISION2 | 스펙 자리 | 새 기능 폴더 `docs/features/agent/agent-tools/` | 작성자 | `agent-skill/spec.md` 는 플러그인 스킬 설치 스펙이 쓴다. 실행 공간과 도구는 오래 남을 주제라 기능 파일을 따로 둔다 |
 | DECISION6 | 터미널 기본의 적용 범위와 끄는 사람 | 기본 비서, 사용자가 만든 에이전트, 역할 profile 이 셸 계열을 켠 채 만들어진다. 셸 계열을 주인 등급으로 내려 주인이 화면에서 켜고 끈다. 관리자 확인 창은 없앤다 | 사용자 2026-11-20 | 격리된 실행 공간 안이라 셸이 닿는 것은 그 사용자의 파일뿐이다 |
 | DECISION3 | 정책 목록에 없는 profile | 정책에 기본 실행 공간 한 줄을 둔다. 목록에 없는 profile 도 기본 설정(사용자 디렉터리, 기본 망, 자원 상한, 더 붙이는 경로 없음)으로 격리한다. 특별한 마운트와 망이 필요한 profile 만 따로 등록한다. 운영 정책 변경은 설계에서 운영 요청 범위로 정리한다 | 사용자 2026-11-20 | profile 마다 운영 손을 거치지 않고 터미널 기본이 지켜진다 |
 | DECISION4 | 그룹 공개 에이전트의 셸 | 그룹 공개면 실행 공간을 에이전트 전용(`a<에이전트 번호>`)으로 쓴다. 주인의 개인 파일은 보이지 않고 그 에이전트를 쓰는 그룹 사용자끼리 공간을 함께 쓴다. 그 공간에는 사용자별 사진 첨부를 붙이지 않는다 | 사용자 2026-11-20 | Hermes 의 셸 설정은 profile 단위라 요청자마다 나누려면 core 를 고쳐야 한다(ADR-001) |
@@ -76,7 +76,7 @@
 | DECISION12 | 남겨 두는 안전장치 | fos-ctx 의 셸 위험 명령, 승인 경로 쓰기, `computer_use` 차단과 사건 실행의 위임 도구 차단은 그대로 둔다 | 작성자 | 셸을 쓰지 못하게 하는 제한이 아니라 승인할 사람이 없는 위험 동작을 막는 장치다. 사용자 요청은 셸 사용의 제한을 빼는 것이다 |
 | DECISION13 | 화면 문구 | 셸 계열의 관리자 확인 창과 관리자 등급 표시를 없앤다. 연결 붙이기 확인 창의 셸 위험 문구에서 「격리하지 않은 profile」 경우를 뺀다. 스크립트 스킬 올리기의 「셸을 켜 주세요」 는 주인이 직접 켜는 말로 둔다 | 작성자 | DECISION1, DECISION6 이 정한 동작을 그대로 옮긴 문구다(`web/src/lib/agent-connection.ts`, `agent-tools-section.tsx`, `skill-package-upload.tsx`) |
 | DECISION14 | 사진 계열이 켜진 에이전트 | 주인 바꾸기의 실행 공간 다시 쓰기(DECISION9)는 사진 계열을 포함한 실행 공간 도구 전체에 적용한다. 그룹 공개 금지는 사진 계열에 그대로 둔다 | 작성자 | 사진 계열도 같은 실행 공간 설정을 쓴다(`AgentToolPolicy.SANDBOX_TOOLSETS`). 에이전트 전용 공간에는 사진 첨부를 붙이지 않아(DECISION4) 그룹 공개에서 사진 도구가 동작하지 않는다. 사진 계열의 규칙은 「범위」 에서 범위 밖이다 |
-| DECISION15 | 만들 때 실행 공간을 준비하지 못할 때 | 셸 계열 없이 만들고 경고 로그를 남긴다. 만들기는 실패시키지 않는다. 주인이 화면에서 다시 켠다 | 작성자 | 기본 도구 쓰기 실패의 지금 규칙([ADR-20261008 / default-toolsets](../../adr/ADR-20261008-default-toolsets.md))과 같다. DECISION3 의 기본 줄이 있으면 정책이 없거나 틀릴 때만 생긴다 |
+| DECISION15 | 만들 때 실행 공간을 준비하지 못할 때 | 셸 계열 없이 만들고 경고 로그를 남긴다. 만들기는 실패시키지 않는다. 주인이 화면에서 다시 켠다 | 작성자 | 기본 도구 쓰기 실패의 지금 규칙([ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md))과 같다. DECISION3 의 기본 줄이 있으면 정책이 없거나 틀릴 때만 생긴다 |
 | DECISION16 | 주인 없는 에이전트(역할 profile 일부) | 셸 계열을 켜고 끄는 사람은 `ADMIN` 이다. 실행 공간은 지금처럼 `a<에이전트 번호>` 다 | 작성자 | 주인 등급 도구는 주인과 `ADMIN` 이 켠다(ADR-029). 주인이 없으면 `ADMIN` 만 남는다. `a<에이전트 번호>` 는 그룹 공개의 에이전트 전용 공간과 같은 뜻이다 |
 
 ## 도메인 규칙 변경
@@ -87,6 +87,6 @@
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1, DECISION3, DECISION4, DECISION9 | 보안 경계 | [ADR-086](../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 을 대체하는 새 ADR. 사진 첨부를 붙이지 않는 공간은 [ADR-091](../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md) 도 고친다 | `hermes/README.md` 의 「셸 실행 공간」 |
-| DECISION6, DECISION10 | 도구 등급 | [ADR-029](../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 의 등급 표와 그룹 공개 금지, [ADR-20261008 / default-toolsets](../../adr/ADR-20261008-default-toolsets.md) 의 기본 비서에만 켜는 규칙 | `AgentToolPolicy` |
-| DECISION5, DECISION7 | 사람이 없는 실행 | [ADR-082](../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md), [ADR-085](../../adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md), [ADR-20261105 / event-watch](../../adr/ADR-20261105-event-watch.md) 의 셸 계열 차단 | [`proactive.md`](../proactive.md) |
+| DECISION1, DECISION3, DECISION4, DECISION9 | 보안 경계 | [ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 을 대체하는 새 ADR. 사진 첨부를 붙이지 않는 공간은 [ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md) 도 고친다 | `hermes/README.md` 의 「셸 실행 공간」 |
+| DECISION6, DECISION10 | 도구 등급 | [ADR-029](../../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 의 등급 표와 그룹 공개 금지, [ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md) 의 기본 비서에만 켜는 규칙 | `AgentToolPolicy` |
+| DECISION5, DECISION7 | 사람이 없는 실행 | [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md), [ADR-085](../../../adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md), [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 셸 계열 차단 | [`proactive.md`](../../proactive/proactive/README.md) |

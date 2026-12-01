@@ -81,7 +81,7 @@ DB 의 `uk_execution_event_seq` 와 실행마다 메모리에 있는 사건 번�
 
 ### plugin 에서 Control Plane 으로
 
-주소, 인증, 본문의 칸, 서명할 글, 답의 계약은 [`hermes/plugins/fos-ctx/README.md`](../../../hermes/plugins/fos-ctx/README.md) 의 「도구 기록을 보낸다」 가 원본이다. 주소는 `FOS_CTX_POLICY_URL` 에서 만들어 운영 값을 새로 두지 않고, 인증과 서명은 다른 내부 경로와 같은 MCP 토큰과 HMAC 이다(DECISION1). 여기에는 설계 판단만 적는다.
+주소, 인증, 본문의 칸, 서명할 글, 답의 계약은 [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md) 의 「도구 기록을 보낸다」 가 원본이다. 주소는 `FOS_CTX_POLICY_URL` 에서 만들어 운영 값을 새로 두지 않고, 인증과 서명은 다른 내부 경로와 같은 MCP 토큰과 HMAC 이다(DECISION1). 여기에는 설계 판단만 적는다.
 
 `error_type` 은 hook 이 준 값이다. 다만 Hermes 는 결과로 판정한 실패를 모두 `tool_error` 로 넘기므로, 그때는 plugin 이 결과의 오류 코드 칸만 읽어 바꾼다. 읽는 칸과 모양은 plugin README 가 갖는다. 결과의 다른 글은 보내지 않는다.
 `error_message` 는 실패한 기록에만 넣고 plugin 이 가림 규칙의 입력 상한보다 한 글자 긴 65,537자까지 자른다(스펙 DECISION13). Control Plane 은 상한을 넘은 글을 `[긴 도구 내용 가림]` 으로 통째로 가린다. 앞부분만 잘라 가리면 잘린 끝의 비밀값 조각이 토큰 모양 검사를 피할 수 있어서다. 인자, 결과, 미들웨어 이력은 넣지 않는다.
@@ -99,7 +99,7 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다(multiplex). 보내
 | `error_summary VARCHAR(255) NULL` | 가린 뒤 200자로 자른 오류 글. 오류 글을 남기지 않는 도구는 가린 까닭을 적는다. 대화를 지우면 비운다 |
 
 색인은 더하지 않는다. PR1 은 장부의 사건 번호로 줄을 고치고 `tool_call_id` 로 찾지 않는다.
-원본 스키마는 [`backend/docs/data-schema.md`](../../../backend/docs/data-schema.md) 의 「execution_event」 다.
+원본 스키마는 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「execution_event」 다.
 
 ### 응답
 
@@ -143,4 +143,4 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다(multiplex). 보내
 | DECISION7 | 오류를 옮길 줄 | 사건의 실패 표시가 참인 완료 줄만 | 작성자 | hook 과 사건은 실패를 다르게 판정할 수 있다. 화면이 실패 표시와 오류 종류를 함께 보이므로 둘이 어긋나지 않게 한다 |
 | DECISION8 | 실행 트리의 시작·완료 짝짓기 | 응답에 `toolCallId` 를 넣고 화면이 그것으로 짝짓는다. 없으면 지금처럼 이름 순서 | 작성자 | 걸린 시간이 실제 값으로 바뀌면 같은 이름의 병렬 도구가 바뀐 짝으로 보이는 것이 드러난다 |
 
-장기 결정은 남기지 않는다. 플러그인 내부 경로 계약은 [`hermes/plugins/fos-ctx/README.md`](../../../hermes/plugins/fos-ctx/README.md) 가 원본이고, 이 경로는 기존 계약과 같은 모양을 더한 것이다.
+장기 결정은 남기지 않는다. 플러그인 내부 경로 계약은 [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md) 가 원본이고, 이 경로는 기존 계약과 같은 모양을 더한 것이다.

@@ -43,11 +43,11 @@
 | `backend` 의 `chat.artifact` | 그림 형식과 크기 검사, 이름 정하기, 파일 쓰기, 행 만들기, 답에 묶기, 지시문 암호화, 보관본 찾기 |
 | `web` | 답 안의 그림, 크게 보기, 지시문 접힌 칸, 보관 상태와 단추, 보관함의 작은 그림 |
 
-**그림을 옮기는 주체는 fos-ctx 다.** `image_generate` 는 Hermes 프로세스 안에서 돌고 그림을 그 profile 의 캐시 폴더에 쓴다. Control Plane 은 그 폴더를 읽지 못하고, `/v1/runs` 는 `MEDIA:` 를 그림으로 바꾸지 않는다([`hermes-contract.md`](../../../hermes/docs/hermes-contract.md) 의 「같은 프로세스에 남는 구멍」). 운영 테스트에서 모델이 `artifact_write` 로 옮기려다 실패한 까닭은 그 도구가 그림을 HTTPS 주소로만 받고 바이트를 받지 않아서다.
-근거와 기각한 대안은 [ADR-20261119 / generated-image](../../adr/ADR-20261119-generated-image.md) 가 갖는다.
+**그림을 옮기는 주체는 fos-ctx 다.** `image_generate` 는 Hermes 프로세스 안에서 돌고 그림을 그 profile 의 캐시 폴더에 쓴다. Control Plane 은 그 폴더를 읽지 못하고, `/v1/runs` 는 `MEDIA:` 를 그림으로 바꾸지 않는다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「같은 프로세스에 남는 구멍」). 운영 테스트에서 모델이 `artifact_write` 로 옮기려다 실패한 까닭은 그 도구가 그림을 HTTPS 주소로만 받고 바이트를 받지 않아서다.
+근거와 기각한 대안은 [ADR-20261119 / generated-image](../../../adr/ADR-20261119-generated-image.md) 가 갖는다.
 
 **Hermes core 는 고치지 않는다.** fos-ctx 가 이미 쓰는 `pre_tool_call` 의 인자 병합과 `transform_tool_result` 만 쓰고 Hermes 의 이름을 새로 import 하지 않는다.
-대신 Hermes 의 동작 셋에 새로 기댄다. `image_generate` 결과의 `success` 값과 `image` 값, 그림을 쓰는 캐시 폴더, 내장 도구에도 `modify` 의 `args` 가 원래 인자를 덮는다는 것이다. 이 셋을 [`hermes-contract.md`](../../../hermes/docs/hermes-contract.md) 에 적고 `hermes/tests` 의 계약 검사에 넣어, Hermes 를 올릴 때 다시 확인하게 한다.
+대신 Hermes 의 동작 셋에 새로 기댄다. `image_generate` 결과의 `success` 값과 `image` 값, 그림을 쓰는 캐시 폴더, 내장 도구에도 `modify` 의 `args` 가 원래 인자를 덮는다는 것이다. 이 셋을 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 에 적고 `hermes/tests` 의 계약 검사에 넣어, Hermes 를 올릴 때 다시 확인하게 한다.
 
 **요청 본문이 사용자나 대화를 정하지 못한다.** 올리기 요청에는 대화 식별자가 없다. Control Plane 이 서명한 session 에서 origin 실행을 찾고 그 실행의 사용자와 대화를 쓴다. 다른 에이전트에게 맡긴 실행과 Hermes 내장 위임의 자식도 같은 길로 부모 대화에 닿는다.
 
@@ -97,22 +97,22 @@
 
 **이 경로는 404 를 내지 않는다.** fos-ctx 가 404 를 이 경로가 없는 옛 Control Plane 으로 읽고 결과를 바꾸지 않기 때문이다. 저장 중의 `*_NOT_FOUND` 예외는 500 으로 바꿔 답한다. 도구 판정 경로와 같은 규칙이다.
 
-형식은 확장자가 아니라 파일 머리 바이트로 정한다. 상한은 `assistant.artifact.generated-image-max-bytes`(기본 20MiB)다. 보관함의 파일 하나 상한과는 별개다(스펙 DECISION20). 보관함의 상한은 [ADR-20261119 / file-space-put](../../adr/ADR-20261119-file-space-put.md) 이 25MiB 로 올렸다.
+형식은 확장자가 아니라 파일 머리 바이트로 정한다. 상한은 `assistant.artifact.generated-image-max-bytes`(기본 20MiB)다. 보관함의 파일 하나 상한과는 별개다(스펙 DECISION20). 보관함의 상한은 [ADR-20261119 / file-space-put](../../../adr/ADR-20261119-file-space-put.md) 이 25MiB 로 올렸다.
 
 ### 저장
 
 - 파일은 대화 결과물 폴더의 `generated/<제목>.<확장자>` 다
 - 제목은 글자와 숫자, 공백, `-`, `_`, `(`, `)`, `,` 만 남긴다. 주소에서 방화벽이 거절하는 `%` 와 `;`, 경로 글자, 제어 문자가 빠진다. 앞뒤의 공백과 점을 떼고 code point 60개로 자른다. 남는 것이 없으면 만든 날짜와 시각이다
 - 겹침은 그 대화의 그림 행(지워진 것 포함)에서 확장자를 뗀 이름으로 본다. 행이 없어도 그 경로에 파일이 이미 있으면 겹친 것으로 본다. 에이전트가 파일 도구로 써 둔 파일을 덮어쓰지 않는다. 같은 이름이 있으면 `<제목> 2`, `<제목> 3` 을 차례로 본다. 보관 기간 정리 뒤에도 경로를 다시 쓰지 않으므로 지워진 그림의 보관본을 경로로 찾을 수 있다. 이름 정하기부터 행 만들기까지 대화마다 한 번에 하나만 돈다
-- `chat_artifact` 에 행을 만든다. `message_id` 는 비워 두고 turn 이 끝날 때 채운다. 새 칸은 지시문 암호문 `generation_prompt`, 그 key 번호 `generation_prompt_key_id`, 되풀이 요청을 한 건으로 만드는 `generation_call_key`(session, `tool_call_id`, 그림 SHA-256 을 묶은 SHA-256, 유일) 셋이다. 새 표는 만들지 않는다. 칸의 정의는 마이그레이션과 [`data-schema.md`](../../../backend/docs/data-schema.md) 가 갖는다
-- 지시문은 대화 주인의 데이터 key 로 암호화한다([ADR-20261008 / data-encryption](../../../backend/docs/adr/ADR-20261008-data-encryption.md)). 암호화를 쓸 수 없는 설치는 메시지 본문과 같이 평문으로 둔다
+- `chat_artifact` 에 행을 만든다. `message_id` 는 비워 두고 turn 이 끝날 때 채운다. 새 칸은 지시문 암호문 `generation_prompt`, 그 key 번호 `generation_prompt_key_id`, 되풀이 요청을 한 건으로 만드는 `generation_call_key`(session, `tool_call_id`, 그림 SHA-256 을 묶은 SHA-256, 유일) 셋이다. 새 표는 만들지 않는다. 칸의 정의는 마이그레이션과 [`data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다
+- 지시문은 대화 주인의 데이터 key 로 암호화한다([ADR-20261008 / data-encryption](../../../../backend/docs/adr/ADR-20261008-data-encryption.md)). 암호화를 쓸 수 없는 설치는 메시지 본문과 같이 평문으로 둔다
 - 그림 행인지는 `generation_call_key` 가 있는지로 가린다. HTML 이 부르는 사진은 지금처럼 행이 없다
 
 ### 답에 묶기와 보관
 
 `ArtifactService.recordTurn` 이 HTML 을 묶는 자리에서, 그 대화에서 `message_id` 가 비었고 보관 사본이 아니며 지워지지 않은 그림 행 모두에 답 메시지 번호를 적는다. turn 시작 시각으로 자르지 않는다.
 
-- 다른 에이전트에게 맡긴 실행은 부모 turn 이 끝난 뒤에 돌 수 있다([`agent-skill.md`](../agent-skill.md) 의 「다른 에이전트에게 맡기기」). 그 그림은 결과를 전하는 다음 turn 의 답에 묶인다. Hermes 내장 위임의 자식도 부모 turn 뒤에 돌 수 있어 같다. 부모 turn 안에서 끝난 자식의 그림은 그 답에 묶인다
+- 다른 에이전트에게 맡긴 실행은 부모 turn 이 끝난 뒤에 돌 수 있다([`agent-skill.md`](../../agent/agent-skill/README.md) 의 「다른 에이전트에게 맡기기」). 그 그림은 결과를 전하는 다음 turn 의 답에 묶인다. Hermes 내장 위임의 자식도 부모 turn 뒤에 돌 수 있어 같다. 부모 turn 안에서 끝난 자식의 그림은 그 답에 묶인다
 - 답 메시지가 없는 turn 의 그림은 그 대화의 다음 답에 묶인다. 한도를 쓰고 만든 그림이 보이지 않은 채 사라지지 않는다
 자동 보관은 고치지 않는다. 답에 묶인 행을 차례에 두는 기존 쿼리가 그림 행도 잡고, 보관 서비스는 사진 한 장을 이미 받는다.
 
@@ -141,7 +141,7 @@
 Hermes 는 모델에게 그림의 호스트 경로를 돌려주고 모델은 그것을 `MEDIA:<경로>` 나 경로 그대로 답에 적는다. 그 경로는 홈서버의 디렉터리 구조다.
 fos-ctx 가 결과를 바꾸기 전에 저장된 답과 hook 이 건너뛰어진 답에는 그 글자가 남는다.
 
-- Control Plane 은 메시지 응답과 보내기 응답에서 답 글의 `MEDIA:` 태그와 Hermes 이미지 캐시 폴더의 경로를 뺀다. `MediaPathMask` 가 맡는다. 저장된 글은 고치지 않는다([ADR-027](../../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md))
+- Control Plane 은 메시지 응답과 보내기 응답에서 답 글의 `MEDIA:` 태그와 Hermes 이미지 캐시 폴더의 경로를 뺀다. `MediaPathMask` 가 맡는다. 저장된 글은 고치지 않는다([ADR-027](../../../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md))
 - 화면은 흐르는 답을 그릴 때 같은 규칙으로 뺀다. 답이 흐르는 동안의 글은 Control Plane 의 사건을 조각으로 받아 서버에서 한 번에 가릴 수 없다
 - 옛 답의 그림은 Hermes 의 캐시에만 있어 다시 보이게 하지 않는다. 경로 글자만 사라진다
 - 태그는 낱말의 일부(`SOCIAL_MEDIA:`)가 아니고 뒤가 경로이거나 비었을 때만 잡는다. 캐시 경로는 웹 주소의 일부가 아닐 때만 잡는다. 공백이 든 폴더 이름의 경로는 공백 앞까지만 잡는다
@@ -156,7 +156,7 @@ fos-ctx 가 결과를 바꾸기 전에 저장된 답과 hook 이 건너뛰어진
 
 ## PR2: 기본 비서에 켜기와 자동 설정, 사람이 없는 실행
 
-근거와 기각한 대안은 [ADR-20261119 / image-gen-defaults](../../adr/ADR-20261119-image-gen-defaults.md) 가 갖는다.
+근거와 기각한 대안은 [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md) 가 갖는다.
 
 ### 책임
 
@@ -183,7 +183,7 @@ Control Plane 이 스스로 하는 일은 앞의 둘을 일으키는 도구 저�
 
 ### 이미지 서비스 넣기
 
-`PUT /api/config` 본문에 `ensure_image_service`(참 거짓)를 더한다. 계약은 [대시보드 plugin README](../../../hermes/plugins/dashboard-profile-api/README.md) 가 갖는다.
+`PUT /api/config` 본문에 `ensure_image_service`(참 거짓)를 더한다. 계약은 [대시보드 plugin README](../../../../hermes/plugins/dashboard-profile-api/README.md) 가 갖는다.
 
 - 참이면 `platform_toolsets.api_server` 에 `image_gen` 이 있어야 한다. 없으면 400 이다
 - 저장된 설정의 `image_gen.provider` 가 비었을 때만 서비스를 넣는다. `image_gen` 의 다른 키와 이미 있는 서비스는 그대로 둔다(스펙 DECISION30)
@@ -242,13 +242,13 @@ Control Plane 이 스스로 하는 일은 앞의 둘을 일으키는 도구 저�
 
 ## PR3: 지금 대화의 사진과 그림을 바탕으로 고치기
 
-근거와 기각한 대안은 [ADR-20261120 / image-source](../../adr/ADR-20261120-image-source.md) 가 갖는다.
+근거와 기각한 대안은 [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md) 가 갖는다.
 
 ### Hermes 가 받는 것
 
 Hermes v0.23.2 의 `image_generate` 는 바탕 한 장 `image_url` 과 참고 목록 `reference_image_urls` 를 받는다. 이미지 서비스(openai-codex)는 둘을 이은 앞의 16장까지 `images/edits` 로 보내고 넘는 것은 말없이 버린다.
 값은 주소, data URL, 파일 경로 가운데 하나다. 실행 공간이 있는 profile 은 파일 경로를 그 profile 의 media cache(Hermes 홈의 `cache/` 아래) 안에서만 호스트에서 읽고, 나머지는 실행 공간 안에서 읽는다.
-**실행 공간에는 그 사용자의 모든 대화의 사진이 붙어 있다**([ADR-091](../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)). 경로를 그대로 두면 다른 대화의 사진을 쓸 수 있어 REQ16 을 지키지 못한다.
+**실행 공간에는 그 사용자의 모든 대화의 사진이 붙어 있다**([ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)). 경로를 그대로 두면 다른 대화의 사진을 쓸 수 있어 REQ16 을 지키지 못한다.
 
 ### 책임
 
@@ -293,7 +293,7 @@ Hermes v0.23.2 의 `image_generate` 는 바탕 한 장 `image_url` 과 참고 �
 | `IMAGE_SOURCE_GONE` | 지웠거나 보관 기간이 지나 쓸 수 없다. 사용자에게 바로 알린다 |
 | 그 밖의 답, 제한 시간 | 사진을 받지 못했다. 다음 방법: 설명만으로 비슷하게 그려 넣지 말고 잠시 뒤 다시 해 달라고 알린다 |
 
-모든 막는 글은 「그림을 만들지 않았다」 로 시작하고(스펙 DECISION32), 가리킴마다 까닭 줄과 그 끝 줄(다음 방법이나 바로 알림)을 둔다. 고칠 수 있는 가리킴(틀린 꼴, 이 대화에 없는 가리킴)은 맞는 가리킴으로 다시 부르고, 그럴 수 없으면 설명만으로 비슷하게 그려 넣지 않고 어느 사진을 왜 쓸 수 없는지와 사용자가 사진이나 링크를 보내면 된다는 것을 먼저 알린다([도구 실패 뒤 다른 방법 스펙](../tool-fallback/spec.md) 의 REQ3, REQ7).
+모든 막는 글은 「그림을 만들지 않았다」 로 시작하고(스펙 DECISION32), 가리킴마다 까닭 줄과 그 끝 줄(다음 방법이나 바로 알림)을 둔다. 고칠 수 있는 가리킴(틀린 꼴, 이 대화에 없는 가리킴)은 맞는 가리킴으로 다시 부르고, 그럴 수 없으면 설명만으로 비슷하게 그려 넣지 않고 어느 사진을 왜 쓸 수 없는지와 사용자가 사진이나 링크를 보내면 된다는 것을 먼저 알린다([도구 실패 뒤 다른 방법 스펙](../../agent/tool-fallback/spec.md) 의 REQ3, REQ7).
 404 는 이 경로가 없는 옛 Control Plane 이다. 고치기를 아직 쓸 수 없다고 막는다. 가리킴 없이 경로를 받던 동작으로 돌아가지 않는다. 그 동작이 다른 대화의 사진을 읽을 수 있기 때문이다.
 
 ### 받기 경로
@@ -335,11 +335,11 @@ Hermes v0.23.2 의 `image_generate` 는 바탕 한 장 `image_url` 과 참고 �
 
 ## PR4: 만든 그림을 블로그 원고에 넣기
 
-근거와 기각한 대안은 [ADR-20261120 / generated-image-draft](../../adr/ADR-20261120-generated-image-draft.md) 가 갖는다.
+근거와 기각한 대안은 [ADR-20261120 / generated-image-draft](../../../adr/ADR-20261120-generated-image-draft.md) 가 갖는다.
 
 ### 원고가 사진을 쓰는 길
 
-원고의 사진 자리는 사진 첨부(`chat_attachment`) 번호만 가리킨다. 그 번호로 아래가 모두 돈다([`content-draft.md`](../content-draft.md)).
+원고의 사진 자리는 사진 첨부(`chat_attachment`) 번호만 가리킨다. 그 번호로 아래가 모두 돈다([`content-draft.md`](../content-draft/README.md)).
 
 | 단계 | 사진을 쓰는 방법 |
 | --- | --- |
@@ -403,7 +403,7 @@ Hermes v0.23.2 의 `image_generate` 는 바탕 한 장 `image_url` 과 참고 �
 
 ## PR5: 사용자가 보낸 링크의 사진
 
-근거와 기각한 대안은 [ADR-20261120 / link-image-source](../../adr/ADR-20261120-link-image-source.md) 가 갖는다. PR3 의 받기 길(가리킴, fos-ctx 의 hook, 받기 경로)을 그대로 쓰고 가리킴 하나를 더한다.
+근거와 기각한 대안은 [ADR-20261120 / link-image-source](../../../adr/ADR-20261120-link-image-source.md) 가 갖는다. PR3 의 받기 길(가리킴, fos-ctx 의 hook, 받기 경로)을 그대로 쓰고 가리킴 하나를 더한다.
 
 ### 책임
 
@@ -461,7 +461,7 @@ PR3 의 `POST /internal/hermes/image-source` 에 오류 코드를 더한다. 200
 | 20MiB 초과 | 422 `IMAGE_SOURCE_LINK_TOO_LARGE` | 사진이 너무 크다 |
 | 연결 실패, 200 이 아닌 답(대표 사진 주소의 403 포함), 제한 시간, 동시 받기 초과 | 502 `IMAGE_SOURCE_LINK_FAILED` | 링크를 열지 못했다. 쇼핑몰이 막았을 수 있다. 다음 방법: 다른 방법이 없으니 해 본 것을 알리고 사진을 직접 올려 달라고 묻는다 |
 
-막는 글의 줄마다 끝 줄(다음 방법이나 바로 알림)이 붙는다([도구 실패 뒤 다른 방법 스펙](../tool-fallback/spec.md) 의 REQ3). 로그에는 호스트와 까닭만 남기고 경로와 쿼리는 남기지 않는다.
+막는 글의 줄마다 끝 줄(다음 방법이나 바로 알림)이 붙는다([도구 실패 뒤 다른 방법 스펙](../../agent/tool-fallback/spec.md) 의 REQ3). 로그에는 호스트와 까닭만 남기고 경로와 쿼리는 남기지 않는다.
 
 ### 쓴 링크를 그림에 남기기
 
@@ -515,7 +515,7 @@ PR3 의 `POST /internal/hermes/image-source` 에 오류 코드를 더한다. 200
 - `aspect_ratio` 는 늘 적는다. 사용자가 말했거나 쓰임새로 분명하면(프로필은 얼굴 위주 `square`, 블로그 대표 사진은 `landscape`) 그것을 따른다. 아니면 사람이나 동물 여럿, 풍경, 물건 여럿은 `landscape`, 한 사람이나 동물 하나, 물건 하나는 `square` 다. 얼굴 위주로 정한 때가 아니면 사람은 머리부터 발까지 들어오고 얼굴이 잘 보이게 지시문에 적는다(스펙 REQ26, DECISION47, DECISION51)
 - 올린 사진이나 만든 그림을 바탕으로 고칠 때는 인물 수와 사람별 줄을 적지 않고 바탕에 없는 사람을 더할 때만 그 사람의 줄을 적는다. 비율은 바탕 사진에 가까운 것을 고른다(스펙 DECISION49). 만든 그림을 바탕으로 고치는 것도 원래 모습을 지키는 고치기라 같은 규칙을 쓴다
 
-**비율을 빼면 가로가 된다.** 한 사람의 정사각을 지키려면 모델이 늘 적어야 한다. 비율 값과 기본값은 [`hermes-contract.md`](../../../hermes/docs/hermes-contract.md) 의 「`image_generate` 의 결과와 그림 파일」 이 갖는다.
+**비율을 빼면 가로가 된다.** 한 사람의 정사각을 지키려면 모델이 늘 적어야 한다. 비율 값과 기본값은 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「`image_generate` 의 결과와 그림 파일」 이 갖는다.
 
 ### 앞 그림의 링크
 
@@ -627,24 +627,24 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
-| DECISION1 | 그림을 Control Plane 으로 옮기는 길 | fos-ctx 의 결과 hook 이 내부 경로로 올린다 | 작성자 | [ADR-20261119 / generated-image](../../adr/ADR-20261119-generated-image.md) |
+| DECISION1 | 그림을 Control Plane 으로 옮기는 길 | fos-ctx 의 결과 hook 이 내부 경로로 올린다 | 작성자 | [ADR-20261119 / generated-image](../../../adr/ADR-20261119-generated-image.md) |
 | DECISION2 | 제목을 받는 방법 | 지시문 첫 줄의 `제목:` 줄을 fos-ctx 가 뗀다 | 작성자 | `image_generate` 의 인자는 Hermes 가 정해 제목 칸을 더할 수 없다. 떼지 않으면 이미지 서비스가 그 글자를 그림에 그릴 수 있다 |
 | DECISION3 | 제목과 지시문을 두는 곳 | 제목은 파일 이름, 지시문은 `chat_artifact` 의 암호화한 새 칸 | 작성자 | 새 표를 만들지 않는다(사용자 결정 2026-11-01). 파일 이름이 제목이면 보관함과 내려받기가 고칠 것 없이 제목을 쓴다 |
 | DECISION4 | 그림 지침을 주는 자리 | 매 turn 붙이는 결과물 폴더 단락 | 작성자 | 그 단락이 이미 「이미지는 `source_url`」 을 안내해 함께 고쳐야 한다. Control Plane 은 그 에이전트에 `image_gen` 이 켜졌는지 저장하지 않아 켜진 에이전트에만 붙일 수 없다 |
 | DECISION5 | 올리기 상한 | 20MiB, 설정 값 | 작성자 | 보관함 상한(당시 5MiB)보다 큰 원본도 대화에는 보여야 한다. 측정한 한 장은 약 2.4MiB 였다(「검증 전략」) |
 | DECISION6 | 답 글에 남은 Hermes 쪽 경로 | 저장된 답은 고치지 않고, 내보낼 때 `MEDIA:` 태그와 Hermes 이미지 캐시 경로를 뺀다. 메시지 응답과 화면의 흐르는 답 모두에 적용한다. 이 PR 배포 전에 저장된 옛 답에도 같다 | 사용자 2026-11-19 | 운영에서 답에 홈서버의 내부 경로가 보였고 가려 달라는 요청이 있었다. 경로는 먼저 모델에게 가는 결과에서 빼고, 이 가리기는 그 뒤에 남는 경우를 막는다 |
-| DECISION7 | 실행 공간 준비 가운데 Control Plane 이 하는 범위 | 도구 저장을 되풀이해 디렉터리와 `terminal:` 쓰기를 일으키는 데까지다. 정책 등록은 운영에 남기고 관리자 알림으로 알린다 | 작성자 | [ADR-20261119 / image-gen-defaults](../../adr/ADR-20261119-image-gen-defaults.md). 정책은 대시보드 프로세스의 환경 값이다 |
+| DECISION7 | 실행 공간 준비 가운데 Control Plane 이 하는 범위 | 도구 저장을 되풀이해 디렉터리와 `terminal:` 쓰기를 일으키는 데까지다. 정책 등록은 운영에 남기고 관리자 알림으로 알린다 | 작성자 | [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md). 정책은 대시보드 프로세스의 환경 값이다 |
 | DECISION8 | 기다리는 상태를 두는 곳 | `agent` 의 새 칸 하나 | 작성자 | 새 표를 만들지 않는다(사용자 결정 2026-11-01). 재시작 뒤에도 남아야 한다 |
 | DECISION9 | 이미지 서비스 값을 갖는 곳 | 대시보드 plugin. Control Plane 은 넣으라는 표시만 보낸다 | 작성자 | 서비스가 하나다(스펙 DECISION5). 값이 두 곳에 생기지 않는다 |
 | DECISION10 | 사람이 없는 실행을 막는 자리 | 이미 있는 도구 판정 경로 | 작성자 | fos-ctx 가 `image_generate` 를 이미 묻고 요청에 도구 이름이 있다. plugin 을 바꾸지 않는다 |
-| DECISION11 | 바탕 사진을 이미지 도구에 넘기는 길 | 모델은 가리킴만 적고 fos-ctx 가 Control Plane 에서 받아 media cache 사본 경로로 바꾼다 | 작성자 | [ADR-20261120 / image-source](../../adr/ADR-20261120-image-source.md). 실행 공간의 경로를 그대로 두면 다른 대화의 사진을 쓸 수 있다 |
+| DECISION11 | 바탕 사진을 이미지 도구에 넘기는 길 | 모델은 가리킴만 적고 fos-ctx 가 Control Plane 에서 받아 media cache 사본 경로로 바꾼다 | 작성자 | [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md). 실행 공간의 경로를 그대로 두면 다른 대화의 사진을 쓸 수 있다 |
 | DECISION12 | 사본을 넘기는 모양 | data URL 이 아니라 파일 경로 | 작성자 | 고친 인자는 Hermes 의 도구 사건과 결과 hook 에 그대로 간다. 수 MB 의 base64 가 실행 사건으로 Control Plane 까지 흐르지 않게 한다 |
 | DECISION13 | 사진을 가리키는 번호 | 도구 인자는 첨부 번호(`attachment_id`), 지시문과 답은 대화 안의 순번 | 작성자 | 모델은 매 turn 사진 참조 목록에서 둘을 함께 받는다. 첨부 번호는 원본 조회 도구가 이미 쓰는 값이고 사람이 보는 글에는 순번을 쓴다(스펙 DECISION28) |
 | DECISION14 | 옛 Control Plane(404)에서 | 가리킴이 든 호출을 막는다 | 작성자 | 경로를 받던 동작으로 돌아가면 다른 대화의 사진을 읽을 수 있다. 막아도 가리킴 없는 그림 만들기는 그대로다 |
-| DECISION15 | 그림을 원고에 넣는 길 | 원고에 넣을 때 그 그림의 사진 첨부 사본을 같은 대화에 만든다 | 작성자 | [ADR-20261120 / generated-image-draft](../../adr/ADR-20261120-generated-image-draft.md). 원고의 사진 판정, 두 지문, worker 의 사진 폴더 규칙을 바꾸지 않는다 |
+| DECISION15 | 그림을 원고에 넣는 길 | 원고에 넣을 때 그 그림의 사진 첨부 사본을 같은 대화에 만든다 | 작성자 | [ADR-20261120 / generated-image-draft](../../../adr/ADR-20261120-generated-image-draft.md). 원고의 사진 판정, 두 지문, worker 의 사진 폴더 규칙을 바꾸지 않는다 |
 | DECISION16 | 사본을 만드는 때 | 모델이 부르는 도구 `content_draft_image` 가 만든다 | 작성자 | 초안 미리보기(`render_draft`)가 원고 저장보다 먼저 돌아 파일 이름이 그때 필요하다. 원고 저장의 `assetId` 에 제목을 받으면 미리보기에서 그림을 보이지 못한다 |
 | DECISION17 | 사본을 사진 목록에서 빼는 방법 | `chat_attachment` 의 새 칸 `source_artifact_id` 하나와 비운 `message_id` | 작성자 | 새 표를 만들지 않는다(사용자 결정 2026-11-01). 메시지에 묶지 않으면 사진 순번과 화면, 사진 참조 목록이 이미 빼므로 고칠 곳이 적다 |
-| DECISION18 | 링크 사진을 넘기는 길 | PR3 의 받기 경로에 `link:` 가리킴을 더하고 Control Plane 이 받는다 | 작성자 | [ADR-20261120 / link-image-source](../../adr/ADR-20261120-link-image-source.md). 링크가 대화에 있는지는 메시지를 가진 Control Plane 만 판정한다 |
+| DECISION18 | 링크 사진을 넘기는 길 | PR3 의 받기 경로에 `link:` 가리킴을 더하고 Control Plane 이 받는다 | 작성자 | [ADR-20261120 / link-image-source](../../../adr/ADR-20261120-link-image-source.md). 링크가 대화에 있는지는 메시지를 가진 Control Plane 만 판정한다 |
 | DECISION19 | 바깥 주소의 받기 | 기존 `ArtifactSourceFetcher` 의 DNS 고정 전송과 공개 IP 판정을 같이 쓰고 허용 주소 목록만 뺀 새 받기 객체. 실행기와 상한은 따로 갖는다 | 작성자 | 내부망 차단을 두 벌로 만들지 않는다. 허용 목록은 스티커 받기의 규칙으로 남긴다 |
 | DECISION20 | 대표 사진을 찾는 방법 | HTML 앞 2MiB 에서 `og:image`, `og:image:secure_url`, `twitter:image` 의 meta 만 찾는다. HTML 파서 의존성을 더하지 않는다 | 작성자 | 공유용 대표 사진(스펙 DECISION35)은 meta 하나다. 페이지 전체를 해석할 까닭이 없다 |
 | DECISION21 | 쓴 링크를 두는 곳 | `chat_artifact` 의 새 칸 둘(링크와 그 key 번호), 지시문과 같은 방식으로 암호화 | 작성자 | 새 표를 만들지 않는다(사용자 결정 2026-11-01). 링크는 사용자 메시지에서 온 글이라 메시지와 같이 암호화한다. 지시문 글에 섞으면 REQ5 의 「이미지 도구에 넘긴 지시문과 같은 글」 이 깨진다 |
@@ -663,13 +663,13 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1, DECISION2 | architecture | [ADR-20261119 / generated-image](../../adr/ADR-20261119-generated-image.md) | 이 설계, [`fos-ctx` README](../../../hermes/plugins/fos-ctx/README.md) |
+| DECISION1, DECISION2 | architecture | [ADR-20261119 / generated-image](../../../adr/ADR-20261119-generated-image.md) | 이 설계, [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) |
 | DECISION3, DECISION4, DECISION5, DECISION6 | architecture | 필요 없음. 기존 결정(ADR-027, 새 표 금지)을 따르는 선택이다 | 이 설계 |
-| DECISION7, DECISION8, DECISION9, DECISION10 | architecture | [ADR-20261119 / image-gen-defaults](../../adr/ADR-20261119-image-gen-defaults.md) | 이 설계의 「PR2」, [`agent-skill.md`](../agent-skill.md) 의 「에이전트 도구」 |
-| DECISION11, DECISION12, DECISION14 | architecture | [ADR-20261120 / image-source](../../adr/ADR-20261120-image-source.md) | 이 설계의 「PR3」, [`fos-ctx` README](../../../hermes/plugins/fos-ctx/README.md) |
-| DECISION18, DECISION19, DECISION23 | architecture | [ADR-20261120 / link-image-source](../../adr/ADR-20261120-link-image-source.md) | 이 설계의 「PR5」, [`fos-ctx` README](../../../hermes/plugins/fos-ctx/README.md) |
+| DECISION7, DECISION8, DECISION9, DECISION10 | architecture | [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md) | 이 설계의 「PR2」, [`agent-skill.md`](../../agent/agent-skill/README.md) 의 「에이전트 도구」 |
+| DECISION11, DECISION12, DECISION14 | architecture | [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md) | 이 설계의 「PR3」, [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) |
+| DECISION18, DECISION19, DECISION23 | architecture | [ADR-20261120 / link-image-source](../../../adr/ADR-20261120-link-image-source.md) | 이 설계의 「PR5」, [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) |
 | DECISION20, DECISION21, DECISION22, DECISION24, DECISION25 | architecture | 필요 없음. 기존 결정(새 표 금지, 데이터 암호화)을 따르는 선택이다 | 이 설계의 「PR5」 |
-| DECISION13 | architecture | 필요 없음. 기존 첨부 번호와 순번 규칙([`attachment.md`](../attachment.md))을 따른다 | 이 설계의 「PR3」 |
-| DECISION15, DECISION16, DECISION17 | architecture | [ADR-20261120 / generated-image-draft](../../adr/ADR-20261120-generated-image-draft.md) | 이 설계의 「PR4」, [`content-draft.md`](../content-draft.md) |
+| DECISION13 | architecture | 필요 없음. 기존 첨부 번호와 순번 규칙([`attachment.md`](../attachment/README.md))을 따른다 | 이 설계의 「PR3」 |
+| DECISION15, DECISION16, DECISION17 | architecture | [ADR-20261120 / generated-image-draft](../../../adr/ADR-20261120-generated-image-draft.md) | 이 설계의 「PR4」, [`content-draft.md`](../content-draft/README.md) |
 | DECISION26, DECISION27, DECISION28 | architecture | 필요 없음. 실행 입력 단락(DECISION4)과 링크 확인(DECISION18)을 그대로 쓰는 선택이다 | 이 설계의 「PR6」 |
 | DECISION29, DECISION30, DECISION31 | architecture | 필요 없음. 기존 대화 단위 SSE(`delegation`, `steer`)와 결과물 파일 경로를 그대로 쓰는 선택이다 | 이 설계의 「PR7」 |

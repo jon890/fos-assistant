@@ -1,23 +1,25 @@
 # 모델과 사용량
 
+상태: 구현됨
+
 대화마다 모델과 단계를 고르고, 실행이 쓴 토큰과 사용량을 기록해 보이는 기능이다.
 
 covers: `backend/src/main/java/com/bifos/assistant/model/`, `backend/src/main/java/com/bifos/assistant/usage/`, `backend/src/main/java/com/bifos/assistant/chat/**/Model*`, `web/src/components/usage/`, `web/src/app/admin/usage/`, `web/src/lib/usage-api.ts`, `web/src/lib/provider-label.ts`, `web/src/components/chat/model-picker.tsx`, `web/src/components/admin/group-tier-settings.tsx`, `web/src/components/chat/use-composer-model.ts`, `web/src/lib/chat-api.ts`
 
 ## 요구
 
-- 입력창의 모델 단추를 누르면 칸을 고르는 세로 목록이 열린다. Instant, Medium, High, Extra High, Pro 가운데 관리자가 채운 칸만 보이고, 줄마다 그 칸의 모델과 강도가 함께 보인다([ADR-20261119 / tier-model-names](../adr/ADR-20261119-tier-model-names.md)). 사용자는 칸 하나만 고른다. provider 와 모델, effort 를 직접 고르는 길은 없다. 에이전트는 모델을 갖지 않는다([ADR-20261101 / model-setting](../adr/ADR-20261101-model-setting.md)).
+- 입력창의 모델 단추를 누르면 칸을 고르는 세로 목록이 열린다. Instant, Medium, High, Extra High, Pro 가운데 관리자가 채운 칸만 보이고, 줄마다 그 칸의 모델과 강도가 함께 보인다([ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md)). 사용자는 칸 하나만 고른다. provider 와 모델, effort 를 직접 고르는 길은 없다. 에이전트는 모델을 갖지 않는다([ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md)).
 - 고른 칸은 그 대화에 남고 그 사용자의 기본 칸도 된다. 다음 새 대화는 그 칸에서 시작한다. 따로 정하는 「내 기본값」 설정은 없다.
-- 고르지 않은 대화는 「모델 선택」 의 순서로 정한다. 에이전트는 모델을 갖지 않고 모든 에이전트가 그룹 설정을 따른다. 그룹의 칸 정의와 모델 숨김은 Control Plane DB 가 갖는다([ADR-20261101 / model-setting](../adr/ADR-20261101-model-setting.md), [ADR-054](../../backend/docs/adr/ADR-054-에이전트-기본-모델과-모델-숨김은-control-plane-db-가-갖는다.md)).
+- 고르지 않은 대화는 「모델 선택」 의 순서로 정한다. 에이전트는 모델을 갖지 않고 모든 에이전트가 그룹 설정을 따른다. 그룹의 칸 정의와 모델 숨김은 Control Plane DB 가 갖는다([ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md), [ADR-054](../../../../backend/docs/adr/ADR-054-에이전트-기본-모델과-모델-숨김은-control-plane-db-가-갖는다.md)).
 - 실행 줄마다 고른 단계, 요청한 effort, 실제로 돈 provider 와 모델, 토큰, 금액, 네 시각을 남긴다. native 하위 에이전트의 사용량도 합계에 더한다.
-- 실행 줄은 사람이 없는 실행(예약 작업, 먼저 살펴보기, 그 트리의 결과를 전하는 turn)인지도 남긴다. 사용량 계산에는 쓰지 않고 플러그인 도구 판정이 읽는다. 뜻은 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 「agent_execution」 이 갖는다.
+- 실행 줄은 사람이 없는 실행(예약 작업, 먼저 살펴보기, 그 트리의 결과를 전하는 turn)인지도 남긴다. 사용량 계산에는 쓰지 않고 플러그인 도구 판정이 읽는다. 뜻은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「agent_execution」 이 갖는다.
 - 관리자는 첫 반응 시간을 제품 지표로 본다.
 
 **금액과 모델과 토큰은 관리자 영역에만 그린다.**
 사용자 결정(2026-11-20)에 따라 사용자 사용량 화면(`/usage`)과 설정의 사용량 항목은 없앤다. 옛 주소는 404다. 실행 기록과 집계는 계속 남기고 관리자 영역에서만 본다.
 **화면만 가리지 않는다. Control Plane 이 `MEMBER` 역할에게는 그 값을 응답에서 뺀다.**
-빼는 값의 표는 [`docs/features/chat.md`](chat.md) 의 「역할에 따라 응답에서 빼는 값」 절이 갖는다.
-`ADMIN` 은 일반 화면에서도 응답으로는 그 값을 받는다. 일반 화면이 그리지 않을 뿐이다([ADR-063](../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md)).
+빼는 값의 표는 [`docs/features/chat/chat/README.md`](../../chat/chat/README.md) 의 「역할에 따라 응답에서 빼는 값」 절이 갖는다.
+`ADMIN` 은 일반 화면에서도 응답으로는 그 값을 받는다. 일반 화면이 그리지 않을 뿐이다([ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md)).
 
 ### 비용을 미확인으로 남기는 조건
 
@@ -81,15 +83,15 @@ sequenceDiagram
 
 **「설정 차이」 는 지금 한 번도 그려지지 않는다.**
 `runtime_fingerprint` 를 채우는 경로가 없어 지문 축이 늘 빈 목록이기 때문이다.
-값이 들어오기 시작할 때 고칠 곳이 없도록 먼저 만들어 둔 것이다. 그 칸을 비워 두는 까닭은 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 「agent_execution」 절이 갖는다.
+값이 들어오기 시작할 때 고칠 곳이 없도록 먼저 만들어 둔 것이다. 그 칸을 비워 두는 까닭은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「agent_execution」 절이 갖는다.
 
 두 금액은 금액을 확인한 실행과 하위 에이전트만 합친 값이다. 화면은 하위 에이전트를 「도우미」 라고 부른다.
 「금액을 확인하지 못한 도우미」 칸은 `ADMIN` 에게만 그리고, 세는 규칙은 「합계와 완전성」 에 있다.
-「먼저 알리기」 절의 세는 규칙은 [`docs/features/attention.md`](attention.md) 의 「지표(먼저 알리기와 지금 화면의 판정)」 에 있다.
+「먼저 알리기」 절의 세는 규칙은 [`docs/features/proactive/attention/README.md`](../../proactive/attention/README.md) 의 「지표(먼저 알리기와 지금 화면의 판정)」 에 있다.
 
 ## 모델을 고를 때
 
-**단계를 고르는 곳에는 역할과 상관없이 칸마다 모델 이름과 강도를 보인다.** 입력창의 모델 선택과 예약 작업 화면의 모델 단계가 그곳이다. 강도는 저장된 값(`medium`, `xhigh` 등)을 그대로 보이고 provider 는 보이지 않는다. 닫힌 모델 단추는 칸 이름만 보인다. 그 밖의 사용자 화면에는 모델 이름이 없다. 결정은 [ADR-20261119 / tier-model-names](../adr/ADR-20261119-tier-model-names.md) 가 갖는다.
+**단계를 고르는 곳에는 역할과 상관없이 칸마다 모델 이름과 강도를 보인다.** 입력창의 모델 선택과 예약 작업 화면의 모델 단계가 그곳이다. 강도는 저장된 값(`medium`, `xhigh` 등)을 그대로 보이고 provider 는 보이지 않는다. 닫힌 모델 단추는 칸 이름만 보인다. 그 밖의 사용자 화면에는 모델 이름이 없다. 결정은 [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md) 가 갖는다.
 보이는 강도는 관리자가 정한 값이다. Hermes 가 모델에 맞춰 강도를 낮춰 보내면 실제와 다를 수 있고, 실제 값은 관리자 영역의 실행 기록에 남는다.
 
 관리자 화면은 provider id 원문 대신 Hermes 목록이 준 표시 이름을 쓰고, 목록이 없는 화면은 `web/src/lib/provider-label.ts` 의 `providerLabel()` 이 준 이름을 쓴다.
@@ -125,7 +127,7 @@ sequenceDiagram
 관리자 영역의 「그룹 모델 설정」(`/admin/models`)은 두 가지를 정한다.
 「그룹 기본 단계」 는 이 그룹 사용자가 단계를 고른 적이 없을 때 도는 단계다. 사용자가 입력창에서 고른 단계가 그 사용자의 기본 단계가 되어 그것이 먼저다.
 「단계별 모델」 은 각 칸을 골랐을 때 실제로 도는 모델과 강도다.
-칸은 ChatGPT 의 Thinking 슬라이더 칸을 그대로 옮긴 `Instant`, `Medium`, `High`, `Extra High`, `Pro` 의 다섯이고 이 차례다. 칸 이름은 옮기지 않는다([ADR-20261101 / model-setting](../adr/ADR-20261101-model-setting.md)).
+칸은 ChatGPT 의 Thinking 슬라이더 칸을 그대로 옮긴 `Instant`, `Medium`, `High`, `Extra High`, `Pro` 의 다섯이고 이 차례다. 칸 이름은 옮기지 않는다([ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md)).
 비워 둔 칸은 사용자가 고르는 목록에 보이지 않는다. 이관 전에 그 칸을 고른 대화가 있으면 요청에 모델을 싣지 않아 Hermes profile 의 값으로 돈다.
 그룹 관리자만 그룹 단계 정의와 그룹 기본값을 저장한다. 사용자의 기본 단계는 대화에서 단계를 고를 때만 바뀐다.
 단계의 모델을 바꾸면 기존 대화와 예약 작업도 다음 실행부터 새 모델로 돈다. 대화와 작업은 모델이 아니라 단계만 저장한다.
@@ -166,7 +168,7 @@ sequenceDiagram
 - 다시 읽어도 저장 전에 고친 단계 선택과 숨김 체크는 지우지 않는다. 다시 읽은 뒤의 조회가 실패하면 보이던 선택지를 그대로 둔다
 - 다시 읽은 뒤에도 새 모델이 없으면 그 계정의 목록이 아직 그 모델을 주지 않는 것이다
 
-모델 설정은 그룹 하나로 모았다. 결정은 [ADR-20261101 / model-setting](../adr/ADR-20261101-model-setting.md) 이 갖는다.
+모델 설정은 그룹 하나로 모았다. 결정은 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 이 갖는다.
 
 ### 모델 선택
 
@@ -211,7 +213,7 @@ Control Plane 은 목록을 profile 마다 10분 들고 있어서, 대체 목록
 Hermes 가 실제로 쓴 provider 와 모델은 실행 완료 시 결과로 갱신한다. 단계 이름은 사용자가 고른 값이라 그대로 남는다.
 그래서 칸 이름을 바꾸기 전의 실행 기록은 지난 이름(`FAST`, `BALANCED`, `DEEP`)을 갖고, 실행 기록과 사용량 화면은 그 이름도 빠르게, 균형, 깊게로 그린다.
 직접 대화와 Control Plane 위임 실행은 같은 단계 해석을 쓴다.
-예약 작업에 단계를 정하면 발화가 그 대화를 `TIER` 로 만든다. 규칙은 [예약 작업](schedule.md) 의 「모델 단계」 가 갖는다.
+예약 작업에 단계를 정하면 발화가 그 대화를 `TIER` 로 만든다. 규칙은 [예약 작업](../../proactive/schedule/README.md) 의 「모델 단계」 가 갖는다.
 
 환경 변수로 주던 단계 초기값과 기동 이관기는 제거했다.
 신규 설치나 칸 정의가 없는 그룹은 다섯 칸 모두 비어 있고, 빈 칸은 요청에 모델을 싣지 않아 Hermes profile 의 기본값으로 실행한다.
@@ -279,7 +281,7 @@ profile 에도 강도 설정이 없으면 실제 강도를 모르므로 출처�
 
 부모 실행이 끝나면 `SUBAGENT_STARTED` 가 남은 child session 마다 재조회 작업 줄을 하나 만들고 session 을 조회한다.
 완료 사건이 부모 스트림으로 이미 왔어도 조회한다. 사건에는 cache 구분과 provider 가 없기 때문이다.
-이 줄이 native 자식 한 명의 사용량 원장이다. 근거는 [ADR-062](../../backend/docs/adr/ADR-062-native-하위-에이전트-사용량은-재조회-작업-줄을-원장으로-넓혀-합계에-더한다.md) 에 있다.
+이 줄이 native 자식 한 명의 사용량 원장이다. 근거는 [ADR-062](../../../../backend/docs/adr/ADR-062-native-하위-에이전트-사용량은-재조회-작업-줄을-원장으로-넓혀-합계에-더한다.md) 에 있다.
 사건의 토큰은 자식 표시용이다. 합계에는 작업 줄의 값만 더한다.
 
 재조회 작업은 DB 에 저장해 서버 재기동 뒤에도 이어 간다. 간격과 기한, 동시 조회 수는 `SubagentUsageJob` 과 `SubagentUsageReconciler` 가 갖는다.
@@ -316,8 +318,8 @@ backoff 진입, 작업 만료, provider 를 기다리는 기한, 완료 사건�
 
 종료를 확인한 자식은 작업 줄에 provider, 모델, 일반 입력, cache read, cache write, 출력 토큰을 따로 적고 `DONE` 으로 바꾼다.
 provider 는 session 응답의 `provider`, 없으면 `billing_provider` 에서 읽는다.
-둘 다 없으면 대시보드 plugin 의 `GET /api/profiles/<이름>/sessions/<session id>/provider` 를 부른다([ADR-067](../../backend/docs/adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md)).
-경로의 계약은 [`hermes/plugins/dashboard-profile-api/README.md`](../../hermes/plugins/dashboard-profile-api/README.md) 의 「자식 session 의 provider」 가 갖는다.
+둘 다 없으면 대시보드 plugin 의 `GET /api/profiles/<이름>/sessions/<session id>/provider` 를 부른다([ADR-067](../../../../backend/docs/adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md)).
+경로의 계약은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「자식 session 의 provider」 가 갖는다.
 
 | 대시보드의 답 | 원장 줄 |
 | --- | --- |
@@ -329,7 +331,7 @@ provider 는 session 응답의 `provider`, 없으면 `billing_provider` 에서 �
 | 5xx 이거나 닿지 못했거나 200 의 본문이 JSON 객체가 아니다 | 자식이 끝난 뒤 짧은 기간(`SubagentUsageReconciler` 의 `PROVIDER_RETRY_WINDOW`) 안이면 줄을 `WAITING` 으로 두고 다음 조회 때 다시 부른다. 지났으면 provider 를 비운다 |
 
 **부모 실행의 provider 나 자식 모델 이름으로 provider 를 추정하지 않는다.** session 응답에 provider 가 있으면 대시보드를 부르지 않는다.
-v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md)). 그래서 지금 native 자식의 provider 는 모두 대시보드에서 온다.
+v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md)). 그래서 지금 native 자식의 provider 는 모두 대시보드에서 온다.
 
 금액은 그 provider 와 모델을 가격표에서 찾아 환산하고 가격표 버전을 함께 적는다.
 입력은 일반 입력, cache read, cache write 를 합친 값으로 부모 실행의 입력 정의와 맞춘다. cache read 는 cache 단가로, cache write 는 입력 단가로 센다.
@@ -353,7 +355,7 @@ v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/hermes
 
 `pricedSubagents` 는 금액이 있는 `DONE` 줄의 수다.
 실행 트리는 시작 사건에 `subagentUsageStatus` 를 합쳐 반환한다. 완료 사건이 있으면 `RECORDED`, 만료 작업이면 `UNCONFIRMED`, 그 밖의 작업이면 `WAITING` 이다.
-종료된 session 을 다시 조회해도 값이 같다는 실측은 [`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md#자식-session-으로-결과와-토큰을-보완한다) 에 있다.
+종료된 session 을 다시 조회해도 값이 같다는 실측은 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md#자식-session-으로-결과와-토큰을-보완한다) 에 있다.
 
 ### 표시와 검증
 
@@ -378,7 +380,7 @@ v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/hermes
 | 지표 | 계산 | 무엇이 늘리는가 |
 | --- | --- | --- |
 | 첫 반응 시간 | `first_delta_at` − `request_received_at` | 아래 둘의 합 |
-| 제출까지 | `submitted_at` − `request_received_at` | Control Plane 이 문맥을 조립하고 실행 줄을 만드는 시간. 문맥 묶음([`docs/features/memory.md`](memory.md))이 여기에 든다 |
+| 제출까지 | `submitted_at` − `request_received_at` | Control Plane 이 문맥을 조립하고 실행 줄을 만드는 시간. 문맥 묶음([`docs/features/memory/memory/README.md`](../../memory/memory/README.md))이 여기에 든다 |
 | 첫 조각까지 | `first_delta_at` − `submitted_at` | Hermes 와 모델이 첫 조각을 내는 시간 |
 
 - **세는 실행은 사용자가 보낸 대화 turn 의 루트 실행이다.** `conversation_id` 가 있고 `parent_execution_id` 가 비어 있으며, 그 답 메시지보다 앞선 메시지 가운데 `ASSISTANT` 가 아닌 가장 최근 메시지의 `role` 이 `USER` 인 실행이다. 다시 생성도 든다. 자동 turn 은 그 메시지가 `SYSTEM` 이라 빠진다. 자동 turn 은 요청 대신 내부 trigger 시각을 쓰기 때문이다
@@ -387,5 +389,5 @@ v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/hermes
 - 집계는 사용량 분해와 같이 요청한 관리자 자신의 실행만 센다
 - 시각이 비어 있는 실행은 세지 않는다. 0 으로 채우지 않는다. 한 번에 받는 경로는 첫 반응 시간과 첫 조각까지에 들지 않는다
 - 날짜(`Asia/Seoul`)와 모델 단계별로 건수, 중앙값, 90번째 백분위를 낸다
-- 관리자 사용량 화면 `/admin/usage` 의 「첫 반응 시간」 절에만 보인다. 경로는 `LatencyAdminController` 가 갖는다. 네 시각처럼 관리자 영역의 값이다([ADR-063](../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md))
+- 관리자 사용량 화면 `/admin/usage` 의 「첫 반응 시간」 절에만 보인다. 경로는 `LatencyAdminController` 가 갖는다. 네 시각처럼 관리자 영역의 값이다([ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md))
 - 브라우저가 그리는 시간은 측정하지 않는다. 화면의 체감과 위 값의 차이는 네트워크와 그리기 시간이다

@@ -2,7 +2,7 @@
 
 확인: 2026-12-01
 
-구현을 마친 변경의 기록이며 지금 동작은 기능 파일 [`connector-policy.md`](../connector-policy.md) 가 갖는다.
+구현을 마친 변경의 기록이며 지금 동작은 기능 파일 [`connector-policy.md`](README.md) 가 갖는다.
 
 ## 목표
 
@@ -53,7 +53,7 @@
 
 ## 도메인 규칙 변경
 
-도메인 규칙 변경 없음: 결과를 모르는 줄을 다시 보내지 않는 규칙([ADR-050](../../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md))과 같은 의도 차단([ADR-20261012 / financial-unsent-proof](../../adr/ADR-20261012-financial-unsent-proof.md))을 그대로 둔다. 바뀌는 것은 기다림 셈과 카드뿐이다.
+도메인 규칙 변경 없음: 결과를 모르는 줄을 다시 보내지 않는 규칙([ADR-050](../../../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md))과 같은 의도 차단([ADR-20261012 / financial-unsent-proof](../../../adr/ADR-20261012-financial-unsent-proof.md))을 그대로 둔다. 바뀌는 것은 기다림 셈과 카드뿐이다.
 
 ## 기술 설계
 
@@ -79,7 +79,7 @@
 
 ### 인터페이스와 데이터
 
-- 마이그레이션 `V<UTC 시각>__connector_action_acknowledged_at.sql`: `connector_action` 에 `acknowledged_at DATETIME(6) NULL` 하나를 더한다. 승인 줄과 1:1 인 값이라 칸으로 둔다([`data-schema.md`](../../../backend/docs/data-schema.md) 의 「테이블을 추가하는 기준」). 옛 줄은 NULL 이라 지금처럼 기다림으로 센다. DML 은 없다.
+- 마이그레이션 `V<UTC 시각>__connector_action_acknowledged_at.sql`: `connector_action` 에 `acknowledged_at DATETIME(6) NULL` 하나를 더한다. 승인 줄과 1:1 인 값이라 칸으로 둔다([`data-schema.md`](../../../../backend/docs/data-schema.md) 의 「테이블을 추가하는 기준」). 옛 줄은 NULL 이라 지금처럼 기다림으로 센다. DML 은 없다.
 - 상태 전이는 바뀌지 않는다. `UNKNOWN` 은 지금처럼 끝 상태이고, 확인은 그 위에 시각만 적는다.
 - API: `POST /api/v1/connector-actions/{actionId}/acknowledge`, 본문 없음. 응답은 승인 줄 하나(`acknowledgedAt` 포함). 오류는 기존 코드를 쓴다.
 

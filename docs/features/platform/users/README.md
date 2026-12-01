@@ -1,5 +1,7 @@
 # 사용자와 로그인
 
+상태: 구현됨
+
 관리자가 사용자를 더하고 끄며, 사용자가 로그인하고 그 활동이 기록되는 기능이다.
 
 covers: `backend/src/main/java/com/bifos/assistant/user/`, `backend/src/main/java/com/bifos/assistant/people/`, `web/src/app/signin/`, `web/src/app/signout/`, `web/src/app/admin/people/`, `web/src/lib/control-plane.ts`
@@ -12,9 +14,9 @@ covers: `backend/src/main/java/com/bifos/assistant/user/`, `backend/src/main/jav
 - 관리자가 사용자를 끄면 그 사용자의 다음 요청부터 막히고, 다시 켜면 다음 요청부터 통과한다.
 - 관리자의 사용자 목록은 마지막 로그인과 마지막 대화 시각을 보인다. 값이 없으면 「기록 없음」 이다.
 - 사람을 더하는 화면과 API 는 `ADMIN` 만 연다. `MEMBER` 역할 사용자는 둘 다 보지 못한다.
-- 배포 뒤 확인에 쓰는 평가 전용 사용자는 로그인하지 않고, 관리자 사용자 목록에 「평가용」 으로 보인다. 만들고 숨기는 방법은 [`agent-quality.md`](agent-quality.md) 가 갖는다.
+- 배포 뒤 확인에 쓰는 평가 전용 사용자는 로그인하지 않고, 관리자 사용자 목록에 「평가용」 으로 보인다. 만들고 숨기는 방법은 [`agent-quality.md`](../../admin/agent-quality/README.md) 가 갖는다.
 
-profile 을 사람마다 나누는 근거는 [ADR-002](../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md), Control Plane 이 Hermes 를 고치는 호출을 하게 된 근거는 [ADR-018](../../backend/docs/adr/ADR-018-사람을-더하는-것을-control-plane-이-끝낸다.md) 에 있다.
+profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md), Control Plane 이 Hermes 를 고치는 호출을 하게 된 근거는 [ADR-018](../../../../backend/docs/adr/ADR-018-사람을-더하는-것을-control-plane-이-끝낸다.md) 에 있다.
 
 ## 흐름
 
@@ -45,11 +47,11 @@ sequenceDiagram
 ## 관리자 영역
 
 **관리자도 일반 화면에서는 `MEMBER` 역할 사용자와 같은 것을 본다.** 관리자 전용 표시와 관리 동작은 `/admin` 아래에만 있다.
-근거는 [ADR-063](../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 이 갖는다.
-틀과 입구, 돌아가는 길은 [`web/docs/code-architecture.md`](../../web/docs/code-architecture.md) 의 「관리자 입구」 와 「관리자 영역의 틀」 절이 갖는다.
+근거는 [ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 이 갖는다.
+틀과 입구, 돌아가는 길은 [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) 의 「관리자 입구」 와 「관리자 영역의 틀」 절이 갖는다.
 
 메뉴는 세 묶음이다. 「살펴보기」 는 요약과 사용량과 비용, 「비서 설정」 은 에이전트와 모델과 도구, 「사용자와 자원」 은 사용자와 외부 서비스 연결과 브라우저와 파일 공간과 서버 비밀값이다. 아래 표는 그 순서다.
-요구와 결정은 [`admin-area/spec.md`](admin-area/spec.md) 가 갖는다.
+요구와 결정은 [`admin-area/spec.md`](../../admin/admin-area/spec.md) 가 갖는다.
 
 | 메뉴 | 경로 | 담는 것 | 일반 화면에서 옮겨 온 것 |
 | --- | --- | --- | --- |
@@ -59,10 +61,10 @@ sequenceDiagram
 | 모델 | `/admin/models` | 그룹 모델 설정(단계별 모델, 그룹 기본 단계), 모델 숨김 | 대화 입력창 모델 선택기 안의 「그룹 모델 설정」 |
 | 도구 | `/admin/tools` | 그룹의 화면에 보일 도구, 켜진 에이전트 수와 관리 화면 링크 | 없음 |
 | 사용자 | `/admin/people` | 사용자 추가, 사용 중지와 다시 허용, 마지막 로그인과 마지막 대화 시각 | 일반 화면의 「사용자 관리」 링크 |
-| 외부 서비스 연결 | `/admin/connections` | 자동 반영이 실패했거나 24시간 넘게 남은 바인딩의 「다시 확인」. 재시작은 운영 정기 작업이 한다([플러그인 연결](connector.md)) | `/connections` 아래의 관리자 패널 |
+| 외부 서비스 연결 | `/admin/connections` | 자동 반영이 실패했거나 24시간 넘게 남은 바인딩의 「다시 확인」. 재시작은 운영 정기 작업이 한다([플러그인 연결](../../connectors/connector/README.md)) | `/connections` 아래의 관리자 패널 |
 | 브라우저 | `/admin/browsers` | 모든 사용자 브라우저의 상태와 오류 코드, 끄기와 지우기 | 없음. `/browser` 는 내 브라우저만 보이고 오류 코드를 그리지 않는다 |
 | 파일 공간 | `/admin/workspaces` | 실행 공간마다 용량과 항목 수 | 없음. `/files` 는 내 공간만 보이고 관리자도 남의 공간을 열지 못한다 |
-| 서버 비밀값 | `/admin/secrets` | 서버 비밀값마다 입력됨 여부, 앞부분, 마지막 변경과 새로 만들기, 지우기. 원문은 보이지 않는다([`secret-store.md`](secret-store.md)) | 없음 |
+| 서버 비밀값 | `/admin/secrets` | 서버 비밀값마다 입력됨 여부, 앞부분, 마지막 변경과 새로 만들기, 지우기. 원문은 보이지 않는다([`secret-store.md`](../secret-store/README.md)) | 없음 |
 
 대화 화면도 같다. 작업 과정의 「원본 보기」, 모델이 바뀌었다는 표시, 오류 코드는 일반 화면에 그리지 않는다.
 실패한 실행의 원인은 `/admin/usage` 의 실행 기록에서 그 실행을 열어 본다.
@@ -88,7 +90,7 @@ sequenceDiagram
 
 ## 사용자 정리
 
-관리자가 끈 사용자의 데이터를 실제로 지우는 기능이다. 결정은 [ADR-20261101 / user-purge](../../backend/docs/adr/ADR-20261101-user-purge.md) 가 갖는다.
+관리자가 끈 사용자의 데이터를 실제로 지우는 기능이다. 결정은 [ADR-20261101 / user-purge](../../../../backend/docs/adr/ADR-20261101-user-purge.md) 가 갖는다.
 끄기만으로는 아무것도 지우지 않는다. 관리자가 따로 「정리 예약」 을 걸고 30일이 지나야 지운다. 30일 안에 다시 켜면 예약이 취소된다.
 
 - 지운다: 대화와 본문, 보관본(묶음 자식과 지우기 이력 포함), 개인 기억, 할 일, 예약 작업, 알림, 커넥터 연결, 브라우저, 비공개 에이전트, 데이터 key, 사용자 줄
@@ -147,7 +149,7 @@ sequenceDiagram
 그래서 다른 사이트가 이 주소로 보내도 켜져 있는 사용자는 로그아웃되지 않는다.
 
 이미 열린 대화 스트림은 끝날 때까지 이어진다.
-서버 쪽 판정은 아래 「사용자를 껐을 때」, 근거는 [ADR-059](../adr/ADR-059-꺼진-사용자는-control-plane-이-요청마다-막고-웹이-세션을-끊는다.md) 에 있다.
+서버 쪽 판정은 아래 「사용자를 껐을 때」, 근거는 [ADR-059](../../../adr/ADR-059-꺼진-사용자는-control-plane-이-요청마다-막고-웹이-세션을-끊는다.md) 에 있다.
 
 ## 사용자를 더할 때
 
@@ -155,23 +157,23 @@ sequenceDiagram
 `hermes` 는 부르는 방법만 알고 순서를 모른다.
 검사: `ArchitectureRules.HERMES_DOES_NOT_DEPEND_ON_PEOPLE`
 
-`clone_from` 을 쓰지 않는다. 까닭은 [ADR-018](../../backend/docs/adr/ADR-018-사람을-더하는-것을-control-plane-이-끝낸다.md) 의 「`clone_from` 을 쓰지 않는다」 가 갖는다.
+`clone_from` 을 쓰지 않는다. 까닭은 [ADR-018](../../../../backend/docs/adr/ADR-018-사람을-더하는-것을-control-plane-이-끝낸다.md) 의 「`clone_from` 을 쓰지 않는다」 가 갖는다.
 profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 서명 plugin 도 함께 붙는다.
 
 ### 첫 에이전트의 과금 설정
 
 첫 로그인에 만드는 에이전트의 `cost_mode` 와 `credential_scope` 를 설정에서 읽는다. 키와 기본값은 `PeopleProperties` 가 갖는다.
-두 값이 사람마다 다르지 않은 근거는 [ADR-002](../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 에 있다.
+두 값이 사람마다 다르지 않은 근거는 [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 에 있다.
 설정 이름은 `assistant.people.*` 그대로이고 `PeopleProperties` 는 `agent.config` 가 갖는다. `agent` 가 `people` 을 import 하지 않게 하려는 것이다(ADR-068).
 에이전트는 실행에 쓸 모델을 갖지 않으므로, 첫 로그인에 에이전트를 만들 때도 Hermes 에서 모델을 읽지 않는다.
 
 ### 첫 에이전트의 기본 도구
 
 첫 로그인에 만든 에이전트에 `assistant.people.default-toolsets` 의 도구를 켠다.
-이 에이전트가 그 사용자의 기본 비서이고, 이름 「비서」 와 고정 소개(`AgentIntroduction.PRIMARY_DESCRIPTION`)로 만든다. 사용자 표시 이름을 쓰면 답 이름표에 사람 이름이 뜨기 때문이다([에이전트 팀](agent-team/spec.md) 의 DECISION5).
+이 에이전트가 그 사용자의 기본 비서이고, 이름 「비서」 와 고정 소개(`AgentIntroduction.PRIMARY_DESCRIPTION`)로 만든다. 사용자 표시 이름을 쓰면 답 이름표에 사람 이름이 뜨기 때문이다([에이전트 팀](../../agent/agent-team/spec.md) 의 DECISION5).
 주인 등급이거나 실행 공간에서만 도는 도구가 아니면 기동하지 않는다.
-결정과 감당할 것은 [ADR-20261008 / default-toolsets](../adr/ADR-20261008-default-toolsets.md) 가 갖는다.
-기본 도구 가운데 `image_gen` 은 켜지 못했을 때 Control Plane 이 기억해 두고 스스로 다시 켠다([ADR-20261119 / image-gen-defaults](../adr/ADR-20261119-image-gen-defaults.md)).
+결정과 감당할 것은 [ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md) 가 갖는다.
+기본 도구 가운데 `image_gen` 은 켜지 못했을 때 Control Plane 이 기억해 두고 스스로 다시 켠다([ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md)).
 
 `FirstAgentCreator` 가 첫 로그인의 트랜잭션이 커밋된 뒤 백그라운드 작업으로 `AgentDefaultToolsets` 를 부른다. 첫 요청은 Hermes 호출을 기다리지 않는다.
 실행 공간 주인 키 `u<사용자 번호>` 가 이때 처음 생기므로 profile 을 만들 때 켜지 않는다. 로그인이 되돌려지면 부르지 않는다.
@@ -184,7 +186,7 @@ profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 �
 | 설정이 빈 목록이다 | Hermes 를 부르지 않는다 |
 | 기본 도구가 이미 다 켜져 있다 | 쓰지 않는다 |
 | 실행 공간 정책이 profile 에 적용되지 않는다(`default` profile 이거나, 목록에 없고 `isolate_unlisted` 가 꺼져 있다) | plugin 이 409 `sandbox_unavailable` 로 거절하면 셸·파일·사진 도구를 빼고 다시 쓴다. 경고 로그를 남긴다. `image_gen` 은 기다리는 목록에 남아 관리자에게 알림이 가고, 운영이 정책에 등록하거나 `isolate_unlisted` 를 켜면 Control Plane 이 5분 안에 스스로 켠다. 나머지 셸·파일 도구는 관리자가 에이전트 도구 화면에서 켠다 |
-| 정책이 적용되지 않는데 셸 계열이 이미 켜져 있다 | 쓰지 않는다. plugin 이 정책 밖 셸 저장을 거절한다. 경고 로그를 남긴다. 그 셸은 Control Plane 의 기동 작업이 끈다([ADR-20261120 / no-local-shell](../adr/ADR-20261120-no-local-shell.md)) |
+| 정책이 적용되지 않는데 셸 계열이 이미 켜져 있다 | 쓰지 않는다. plugin 이 정책 밖 셸 저장을 거절한다. 경고 로그를 남긴다. 그 셸은 Control Plane 의 기동 작업이 끈다([ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)) |
 | Hermes 가 답하지 않거나 다른 오류로 거절한다 | 경고 로그만 남긴다. 로그인은 그대로 끝난다 |
 | 옛 plugin 이 `require_sandbox` 를 몰라 400 으로 거절한다 | 같다. 아무 도구도 켜지 않는다. plugin 을 먼저 배포한다 |
 
@@ -255,7 +257,7 @@ Hermes 쪽을 먼저 지우고 우리 표를 나중에 지운다. 반대로 하�
 `ACCESS_REVOKED` 는 이 판정만 내는 코드다. 세션이 없을 때 웹이 만드는 `UNAUTHENTICATED` 와 달라, 웹이 세션을 지울지 이 코드로 판단한다.
 
 `/mcp` 와 `/internal/hermes/` 아래 경로, `/internal/browser-gateway/` 아래 경로, 두 로그인 경로는 이 필터를 지나지 않는다.
-브라우저 중계의 허용 목록 확인은 중계가 직접 한다([`docs/features/user-browser.md`](user-browser.md) 의 「중계」).
+브라우저 중계의 허용 목록 확인은 중계가 직접 한다([`docs/features/browser/user-browser/README.md`](../../browser/user-browser/README.md) 의 「중계」).
 #### 아무도 없을 때
 
 허용 목록이 비면 아무도 로그인하지 못한다.

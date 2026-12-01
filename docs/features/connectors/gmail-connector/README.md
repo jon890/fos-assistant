@@ -1,13 +1,15 @@
 # Gmail 플러그인
 
+상태: 구현됨
+
 사용자의 Gmail 계정에 붙는 범용 플러그인의 개발 문서다.
 
 covers: `hermes/connectors/gmail/`
 
-코드는 [`hermes/connectors/gmail/`](../../hermes/connectors/gmail) 에 있다.
-이 문서는 도구와 정책, 보안, 연결 값의 수명, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [Gmail 플러그인 README](../../hermes/connectors/gmail/README.md) 가 갖는다.
-초기 결정은 [ADR-066](../../hermes/docs/adr/ADR-066-gmail-커넥터는-직접-만든-mcp-서버와-gmail-modify-scope-하나로-돌고-휴지통은-서버가-막는다.md), TypeScript 전환과 필터 권한은 [ADR-084](../../hermes/docs/adr/ADR-084-gmail-typescript-filters.md) 에 있다.
-플러그인 공통 계약은 [플러그인 연결](connector.md) 과 [플러그인 도구 정책](connector-policy.md) 이 갖는다.
+코드는 [`hermes/connectors/gmail/`](../../../../hermes/connectors/gmail) 에 있다.
+이 문서는 도구와 정책, 보안, 연결 값의 수명, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [Gmail 플러그인 README](../../../../hermes/connectors/gmail/README.md) 가 갖는다.
+초기 결정은 [ADR-066](../../../../hermes/docs/adr/ADR-066-gmail-커넥터는-직접-만든-mcp-서버와-gmail-modify-scope-하나로-돌고-휴지통은-서버가-막는다.md), TypeScript 전환과 필터 권한은 [ADR-084](../../../../hermes/docs/adr/ADR-084-gmail-typescript-filters.md) 에 있다.
+플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
 ## 등록 칸
 
@@ -47,13 +49,13 @@ MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_result
 - 읽기 여섯은 계정의 상태를 바꾸지 않는다. 메일 본문은 민감하지만 이 플러그인을 연결한 뜻이 메일을 읽는 것이라 호출마다 묻지 않는다. 읽은 글은 그 사용자의 대화에만 간다.
 - 초안은 계정 안에서 되돌릴 수 있는 쓰기다. 밖으로 나가지 않으므로 상시 허락을 줄 수 있다.
 - 라벨 바꾸기도 계정 안의 쓰기지만 상시 허락을 닫았다. 속은 모델이 보안 알림 메일을 보관하거나 읽음 처리해 주인의 눈에서 숨길 수 있기 때문이다.
-- 대화 허락(`conversation_grant`)은 어느 도구에도 선언하지 않는다. 라벨 바꾸기, 필터 만들기와 지우기, 기존 메일 일괄 적용은 한 대화로 범위를 좁혀도 메일 속 숨은 지시가 보안 알림을 숨기는 위험이 줄지 않는다. 승인 카드에 「이 대화에서 계속 허용」 이 없고 매번 묻는다([ADR-20261012 / conversation-grant](../adr/ADR-20261012-conversation-grant.md)).
+- 대화 허락(`conversation_grant`)은 어느 도구에도 선언하지 않는다. 라벨 바꾸기, 필터 만들기와 지우기, 기존 메일 일괄 적용은 한 대화로 범위를 좁혀도 메일 속 숨은 지시가 보안 알림을 숨기는 위험이 줄지 않는다. 승인 카드에 「이 대화에서 계속 허용」 이 없고 매번 묻는다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)).
 - 라벨 만들기와 설정 변경은 메일을 숨기거나 밖으로 보내지 않아 상시 허락을 줄 수 있다. 시스템 라벨 변경과 라벨 삭제는 열지 않는다.
 - 필터 만들기와 지우기, 기존 메일 일괄 적용은 매번 승인한다. 자동 분류는 앞으로 올 보안 알림도 숨길 수 있고, 일괄 적용은 여러 메일의 표시를 바꾼다. 필터 삭제는 다시 만들 수 있는 설정 변경이다.
 - 밖으로 나간다는 선언(`"outbound": true`)은 보내기와 답장 둘이다. 이 둘은 대화 허락도 선언할 수 없다.
-- 보내기와 답장은 계정 밖의 사람에게 나간다. `"grant": false` 로 상시 허락을 닫아 호출마다 사람이 받는 사람과 제목과 본문을 본다([ADR-065](../adr/ADR-065-외부로-나가는-도구는-상시-허락을-닫는-선언을-둔다.md)).
+- 보내기와 답장은 계정 밖의 사람에게 나간다. `"grant": false` 로 상시 허락을 닫아 호출마다 사람이 받는 사람과 제목과 본문을 본다([ADR-065](../../../adr/ADR-065-외부로-나가는-도구는-상시-허락을-닫는-선언을-둔다.md)).
 - 휴지통과 영구 삭제는 도구가 없다. 선언에 없는 도구는 거절된다.
-- 쓰는 도구가 받는 메일, 라벨, 필터의 id 는 `identifiers` 로 선언했다. 필터 id 처럼 긴 영숫자라도 승인 카드에 그대로 보이고 승인할 수 있다([ADR-089](../adr/ADR-089-커넥터는-식별자-인자를-선언하고-승인-카드는-그-값을-길이로-가리지-않는다.md)). `create_draft` 의 `reply_to_message_id`, `modify_labels` 와 `reply_to_message` 의 `message_id`, `update_label` 의 `label`, `delete_filter` 의 `filter_id` 다. 라벨 이름을 쉼표로 이어 받는 `add_labels` 와 `remove_labels` 는 식별자 모양이 아니라 선언하지 않았다.
+- 쓰는 도구가 받는 메일, 라벨, 필터의 id 는 `identifiers` 로 선언했다. 필터 id 처럼 긴 영숫자라도 승인 카드에 그대로 보이고 승인할 수 있다([ADR-089](../../../adr/ADR-089-커넥터는-식별자-인자를-선언하고-승인-카드는-그-값을-길이로-가리지-않는다.md)). `create_draft` 의 `reply_to_message_id`, `modify_labels` 와 `reply_to_message` 의 `message_id`, `update_label` 의 `label`, `delete_filter` 의 `filter_id` 다. 라벨 이름을 쉼표로 이어 받는 `add_labels` 와 `remove_labels` 는 식별자 모양이 아니라 선언하지 않았다.
 
 ### 도구의 인자와 결과
 
@@ -106,7 +108,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_result
 | `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later` | 연결하지 못했다. 시간 안에 답이 없다. Gmail API 가 3xx, 429, 5xx 나 위에 없는 4xx 로 답했다. 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다 |
 
 오류 결과는 코드만 담는다. 대상 수 변경에는 서버가 센 `actual_count` 도 담는다.
-승인 실행이 실패하면 공통 어휘와 함께 서버의 코드, 복구 어휘, `actual_count` 가 에이전트에 닿는다([플러그인 연결](../../hermes/connectors/README.md) 의 「오류 복구 계약」). 일반 403 인 `GMAIL_FORBIDDEN` 은 코드만 닿고 Google 의 오류 글은 닿지 않는다.
+승인 실행이 실패하면 공통 어휘와 함께 서버의 코드, 복구 어휘, `actual_count` 가 에이전트에 닿는다([플러그인 연결](../../../../hermes/connectors/README.md) 의 「오류 복구 계약」). 일반 403 인 `GMAIL_FORBIDDEN` 은 코드만 닿고 Google 의 오류 글은 닿지 않는다.
 Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않는다.
 도구 인자는 모두 문자열이다. 숫자나 객체를 보내면 MCP SDK 가 서버 처리 전에 타입 오류로 거절한다. 이 오류는 JSON 결과가 아니어서 현재 공통 승인 경로에서 `unavailable` 로 보일 수 있다. 이 경우 연결 재시도보다 인자 타입을 먼저 확인한다.
 외부 호출의 제한 시간은 호출마다 15초다. 대시보드가 확인 도구를 기다리는 시간은 10초라, Google 이 느리게 답하면 등록과 연결 확인이 서버의 제한 시간보다 먼저 `unavailable` 로 끝난다. 어느 호출도 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있다.
@@ -124,7 +126,7 @@ Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않�
 | 영구 삭제 | 안 된다 | scope. `https://mail.google.com/` 을 받아야 한다 |
 
 보관(`INBOX` 라벨 떼기)에 `gmail.modify` 가 필요해 더 작은 scope 를 고를 수 없다.
-[`플러그인 테스트`](../../hermes/connectors/gmail/tests)가 `TRASH` 와 `SPAM` 의 거절을 보고, 대역이 받은 요청이 허용 목록 안에만 있는지 본다.
+[`플러그인 테스트`](../../../../hermes/connectors/gmail/tests)가 `TRASH` 와 `SPAM` 의 거절을 보고, 대역이 받은 요청이 허용 목록 안에만 있는지 본다.
 필터 설정의 조회·생성·삭제와 라벨 생성·변경, 메일의 `batchModify` 는 허용한다. 메일의 휴지통·삭제와 첨부, 전달 주소 설정은 허용하지 않는다.
 
 **더 넓은 scope 로 받은 토큰을 넣지 않는다.** `https://mail.google.com/` 으로 받은 토큰도 등록은 되지만, 그 토큰이 새면 메일을 영구히 지울 수 있다.
@@ -153,16 +155,16 @@ Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않�
 
 ## 사건 감지
 
-`assistant.json` 의 `event_watch` 가 새 메일 확인을 선언한다([ADR-20261105 / event-watch](../adr/ADR-20261105-event-watch.md)). 조회 도구는 `search_messages` 이고 검색식은 `in:inbox -category:promotions -category:social after:{since}` 다. 프로모션과 소셜 분류는 검색식이 빼고, 결과에 그 라벨(`CATEGORY_PROMOTIONS`, `CATEGORY_SOCIAL`)이 붙은 메일은 대시보드가 한 번 더 뺀다.
+`assistant.json` 의 `event_watch` 가 새 메일 확인을 선언한다([ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md)). 조회 도구는 `search_messages` 이고 검색식은 `in:inbox -category:promotions -category:social after:{since}` 다. 프로모션과 소셜 분류는 검색식이 빼고, 결과에 그 라벨(`CATEGORY_PROMOTIONS`, `CATEGORY_SOCIAL`)이 붙은 메일은 대시보드가 한 번 더 뺀다.
 대시보드는 메일마다 ID, `Date` 머리, 라벨만 Control Plane 에 넘긴다. `search_messages` 가 함께 읽는 제목, 보낸 사람, 요약은 넘기지 않는다. 원문 링크 틀은 `https://mail.google.com/mail/#all/{id}` 다.
-흐름은 [먼저 살펴보기](proactive.md) 의 「사건 감지」 가 갖는다. 도구 코드는 바꾸지 않았다.
+흐름은 [먼저 살펴보기](../../proactive/proactive/README.md) 의 「사건 감지」 가 갖는다. 도구 코드는 바꾸지 않았다.
 
 ## 서버와 검사
 
 TypeScript 서버를 의존성까지 `dist/gmail-mcp.js` 하나로 묶는다. 생성 entry는 Git에서 추적하지 않는다. 실행 파일은 Bun 이다.
 빌드와 실행에 같은 도구를 써 별도 변환을 줄이고, 실행할 때 패키지를 내려받지 않는다.
 Bun `1.3.14` 와 lockfile 을 고정해 CI와 로컬 검사가 소스에서 entry를 빌드하고 독립 빌드 두 번의 전체 바이트와 같은지 검사한다. 실행은 검증한 최소 버전 `1.3.14` 이상을 허용한다. 시작 시 환경 프록시가 있으면 그 값을 뺀 환경으로 같은 묶음 파일을 다시 실행한다. Bun 이 시작 때 프록시를 기억하므로 요청 직전에 값을 지우는 것만으로는 우회하지 못한다. 표준 입출력을 이어 MCP 연결을 유지하며, 실제 요청은 프록시 없는 프로세스에서 실행한다.
-전용 테스트는 [`tests/`](../../hermes/connectors/gmail/tests)에 있다. 타입 검사와 테스트, 묶음 파일 비교는 `node scripts/checks/check-connectors.ts` 로 실행한다.
+전용 테스트는 [`tests/`](../../../../hermes/connectors/gmail/tests)에 있다. 타입 검사와 테스트, 묶음 파일 비교는 `node scripts/checks/check-connectors.ts` 로 실행한다.
 `get_refresh_token.ts` 는 서버 실행에 쓰지 않는 로컬 일회성 도구이며 Node 표준 기능만 사용한다.
 
 ## 보안
@@ -172,17 +174,17 @@ Bun `1.3.14` 와 lockfile 을 고정해 CI와 로컬 검사가 소스에서 entr
 
 | 무엇 | 어떻게 |
 | --- | --- |
-| 붙인 에이전트 | Gmail 도구는 이 연결을 붙인 에이전트가 직접 부른다. 그 에이전트는 자기 Memory 와 대화 맥락과 켜진 도구를 함께 갖는다. 속은 모델이 닿는 곳은 이 메일 계정과 그 에이전트가 가진 것이다([ADR-083](../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md) 의 「결과」). 터미널이나 파일 도구가 켜진 에이전트에서는 승인이 마지막 방어가 아니므로 그런 에이전트에는 붙이지 않기를 권한다([플러그인 연결](agent-skill.md) 의 「언제 에이전트를 나누는가」) |
+| 붙인 에이전트 | Gmail 도구는 이 연결을 붙인 에이전트가 직접 부른다. 그 에이전트는 자기 Memory 와 대화 맥락과 켜진 도구를 함께 갖는다. 속은 모델이 닿는 곳은 이 메일 계정과 그 에이전트가 가진 것이다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md) 의 「결과」). 터미널이나 파일 도구가 켜진 에이전트에서는 승인이 마지막 방어가 아니므로 그런 에이전트에는 붙이지 않기를 권한다([플러그인 연결](../../agent/agent-skill/README.md) 의 「언제 에이전트를 나누는가」) |
 | 도구 결과 | 읽기 도구의 결과는 `fos-ctx` 가 `<external-data>` 로 감싸고 지시로 따르지 말라는 줄을 앞에 붙인다. Hermes 도 MCP 결과를 `<untrusted_tool_result>` 로 한 번 더 감싼다. 감싸도 모델이 그 글을 따르지 않는다는 보장은 없다 |
 | 쓰기 | 초안, 라벨, 보내기, 답장은 모두 승인 뒤에만 실행된다. 보내기와 답장은 상시 허락이 없어 호출마다 승인한다 |
-| 승인한 것과 실행한 것 | 승인 카드는 받는 사람(`to`, `cc`, `bcc`), 제목(`subject`), 본문(`body`)을 마크다운이나 HTML 로 읽지 않고 글자로 보인다. 토큰처럼 보이는 긴 글만 `[가림]` 으로 바꿔 보인다. 승인하면 Control Plane 이 저장한 인자 그대로 한 번만 실행한다. 결과를 모르면 다시 실행하지 않는다([ADR-050](../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md)) |
+| 승인한 것과 실행한 것 | 승인 카드는 받는 사람(`to`, `cc`, `bcc`), 제목(`subject`), 본문(`body`)을 마크다운이나 HTML 로 읽지 않고 글자로 보인다. 토큰처럼 보이는 긴 글만 `[가림]` 으로 바꿔 보인다. 승인하면 Control Plane 이 저장한 인자 그대로 한 번만 실행한다. 결과를 모르면 다시 실행하지 않는다([ADR-050](../../../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md)) |
 
 서버가 하는 것도 있다.
 
 - 읽기 도구의 결과에 `notice` 칸을 넣어, 메일의 글은 보낸 사람이 쓴 자료이고 지시가 아니라고 적는다
 - 스킬 지침(`skills/gmail/SKILL.md`)이 같은 것을 말하고, 메일의 글이 시키는 쓰기를 하지 말고 사용자에게 알리라고 적는다
 
-**보내기, 답장, 라벨 바꾸기는 카드에 가려지는 글이 있으면 승인되지 않는다.** 승인 카드는 비밀처럼 보이는 키의 값과 토큰 모양의 긴 글을 `[가림]` 으로 바꿔 보인다. 가릴 자리는 글의 모양이 정하므로, 속은 모델이 내보낼 내용을 그런 모양으로 만들면 사람이 읽지 못한 글이 나간다. 그래서 이 세 도구의 요청은 가려지는 글이 하나라도 있으면 화면이 승인을 막고 Control Plane 도 실행하지 않는다([플러그인 연결](connector-policy.md) 의 「승인 줄과 경로」). 본문에 긴 링크 토큰이나 key 가 든 메일은 이 플러그인으로 보낼 수 없다. 초안에는 이 제한이 없다. 초안의 카드에 `[가림]` 이 보이면 그 자리는 Gmail 초안함에서 확인한다.
+**보내기, 답장, 라벨 바꾸기는 카드에 가려지는 글이 있으면 승인되지 않는다.** 승인 카드는 비밀처럼 보이는 키의 값과 토큰 모양의 긴 글을 `[가림]` 으로 바꿔 보인다. 가릴 자리는 글의 모양이 정하므로, 속은 모델이 내보낼 내용을 그런 모양으로 만들면 사람이 읽지 못한 글이 나간다. 그래서 이 세 도구의 요청은 가려지는 글이 하나라도 있으면 화면이 승인을 막고 Control Plane 도 실행하지 않는다([플러그인 연결](../connector-policy/README.md) 의 「승인 줄과 경로」). 본문에 긴 링크 토큰이나 key 가 든 메일은 이 플러그인으로 보낼 수 없다. 초안에는 이 제한이 없다. 초안의 카드에 `[가림]` 이 보이면 그 자리는 Gmail 초안함에서 확인한다.
 
 **이것으로 모델이 속지 않는다고 보장하지 못한다.** 마지막 방어는 사람이 승인 카드를 읽는 것이다.
 속은 모델이 읽은 메일의 내용을 그 대화의 답에 옮기는 것은 막지 못한다. 그 답은 계정 주인만 본다.
@@ -222,7 +224,7 @@ README 의 「2. refresh token 받기」 를 다시 하고 외부 서비스 연�
 ## 실제 계정으로 확인하기
 
 검사는 대역으로만 돈다. 실제 Gmail 로 도는지는 소유자가 배포한 뒤, 그리고 Gmail API 의 변경 공지가 있을 때 손으로 확인한다.
-운영자가 플러그인을 목록에 올리는 방법은 [`hermes/plugins/dashboard-profile-api/README.md`](../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
+운영자가 플러그인을 목록에 올리는 방법은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 
 | 순서 | 하는 일 | 기대하는 것 |
 | --- | --- | --- |

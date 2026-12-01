@@ -1,16 +1,18 @@
 # 사진 참조를 고정한 원고와 단계별 검증
 
+상태: 구현됨
+
 covers: `backend/src/main/java/com/bifos/assistant/chat/**/ContentDraft*`, `backend/src/main/java/com/bifos/assistant/connector/**/ContentDraft*`, `hermes/connectors/naver-blog/src/content-draft.ts`, `hermes/connectors/naver-blog/src/content-compiler.ts`, `hermes/connectors/naver-blog/src/content-snapshot*.ts`, `test/support/media-pipeline-evidence.ts`, `test/support/media-pipeline-evidence.test.ts`
 
 typed 원고와 호출자가 검증한 원본 참조를 기존 `DraftInput`으로 변환한다.
 compiler는 파일이나 외부 서비스를 읽지 않으며 기존 `render_draft/save_draft`의 자유 형식 입력을 바꾸지 않는다.
-관찰 저장과 REST·MCP 연결은 [사진 첨부 계약](attachment.md#관찰-api와-mcp-연결)에 따라 구현되었다.
+관찰 저장과 REST·MCP 연결은 [사진 첨부 계약](../attachment/README.md#관찰-api와-mcp-연결)에 따라 구현되었다.
 순수 compiler와 합성 판정, Control Plane의 원고 revision 저장 REST가 구현되어 있다. MCP 도구·실행 사건 가림·fos-ctx 서명 필수 목록도 구현되어 있다.
 원고 revision의 불변 preview snapshot 서비스와 최소 참조 표, 승인 요청·jobId 예약·worker 허가·시작 전송·private 상태 조회가 구현되어 있다. preview·저장 요청 MCP 도구와 조회 REST, 승인 카드 화면도 구현되어 있다.
 
 ## 정적 canonical 계약
 
-필드와 타입, 문자열 형식, 길이와 개수의 상한은 [`content-draft.ts`](../../hermes/connectors/naver-blog/src/content-draft.ts)의 schema 정의를 따른다.
+필드와 타입, 문자열 형식, 길이와 개수의 상한은 [`content-draft.ts`](../../../../hermes/connectors/naver-blog/src/content-draft.ts)의 schema 정의를 따른다.
 문자열 길이는 Unicode code point로 센다.
 
 | 대상 | 정의 위치 |
@@ -39,7 +41,7 @@ paragraph 또는 caption이 기존 사진·스티커·지도·기존 구성요�
 
 ### 순수 compiler와 포트
 
-[`content-compiler.ts`](../../hermes/connectors/naver-blog/src/content-compiler.ts)의 `compileContentDraft`는 순수 함수다.
+[`content-compiler.ts`](../../../../hermes/connectors/naver-blog/src/content-compiler.ts)의 `compileContentDraft`는 순수 함수다.
 FS, DB, HTTP, 날짜, random, Java 타입을 import하지 않는다.
 권한과 원본 지문, observationRef가 같은 asset의 관찰인지 검증하는 일은 호출자가 끝낸다.
 컴파일러는 missing asset, 상이한 photoDir, 중복 asset 정의와 `.small.jpg` 이름을 거절한다.
@@ -106,7 +108,7 @@ Python MCP SDK의 compile·start·status 진단은 `connector_diagnostics.py`가
 scope 안에서는 msg, args, 예외, stack과 formatter의 cached message를 제거해 고정 문자열만 남긴다.
 logger 이름, ERROR/WARNING 등급과 record 수, 정상 RPC 결과는 유지하며 scope 밖 로그는 바꾸지 않는다.
 지원 source와 필터 상태를 확인하지 못하면 자식 생성 전 고정 unavailable 503으로 끝난다.
-정확한 SDK source 계약과 갱신 절차는 [Hermes 계약](../../hermes/docs/hermes-contract.md#private-snapshot-sdk-진단)이 갖는다.
+정확한 SDK source 계약과 갱신 절차는 [Hermes 계약](../../../../hermes/docs/hermes-contract.md#private-snapshot-sdk-진단)이 갖는다.
 framework, 기존 gateway task, trajectory와 session 저장, 공개 A1 request_dump writer는 이 보호의 범위 밖이다.
 renderer는 기존 첨부 검사에 사용하며 생성한 HTML은 저장하거나 반환하지 않는다.
 
@@ -217,8 +219,8 @@ Java의 네 compile slot과 dashboard의 기존 공유 네 호출 slot을 모두
 
 ## 승인 snapshot과 저장 job
 
-#396·#398의 새 글 임시저장을 기존 승인 줄과 서버가 예약한 worker jobId로 잇는다. 결정 근거는 [ADR-20261011 / content-snapshot-job](../adr/ADR-20261011-content-snapshot-job.md)이다.
-토스 주문, Gmail 보내기와 견준 준비, 승인, 실행, 확인의 요약과 실사용 Go/No-Go 는 [플러그인별 준비, 승인, 실행, 확인](connector-policy.md#플러그인별-준비-승인-실행-확인)이 갖는다.
+#396·#398의 새 글 임시저장을 기존 승인 줄과 서버가 예약한 worker jobId로 잇는다. 결정 근거는 [ADR-20261011 / content-snapshot-job](../../../adr/ADR-20261011-content-snapshot-job.md)이다.
+토스 주문, Gmail 보내기와 견준 준비, 승인, 실행, 확인의 요약과 실사용 Go/No-Go 는 [플러그인별 준비, 승인, 실행, 확인](../../connectors/connector-policy/README.md#플러그인별-준비-승인-실행-확인)이 갖는다.
 승인 요청·jobId 예약·worker 허가·보관 상태 조회는 Control Plane에 구현되어 있다.
 worker 시작 전송과 private 상태 조회, MCP 도구와 REST·화면 연결이 구현되어 있다. catalog가 시작을 선언하지 않는 동안 승인은 실행 없이 거절한다.
 
@@ -395,7 +397,7 @@ runner는 최종 Dockerfile(`test.Dockerfile`에 runner가 덧붙인 줄), `pack
 
 ### 단계별 증거
 
-`PipelineEvidenceV1`의 사건 정의와 입력 검사는 [판정기](../../test/support/media-pipeline-evidence.ts)가 갖는다.
+`PipelineEvidenceV1`의 사건 정의와 입력 검사는 [판정기](../../../../test/support/media-pipeline-evidence.ts)가 갖는다.
 전달된 ID, 실제 픽셀에서 회수한 ID, 원고에 포함한 ID를 따로 집계한다.
 중복 사건과 다른 사진의 표식, 허용하지 않은 ID는 거절한다.
 일부 사진만 포함한 원고는 포함·빠진 ID를 표시하며 전체 사진을 사용했다고 판정하지 않는다.
@@ -523,7 +525,7 @@ args, time과 nonce는 서명하지 않으며 현재 tool_call_id 중복 검사�
 | CONTENT_DRAFT_GONE·CONTENT_DRAFT_UNAVAILABLE와 다른 domain 오류 | isError=true, text JSON의 code와 `next` |
 | 서명·현재 맥락 오류 | 기존 MCP_CALL_CONTEXT_INVALID 고정 결과, 본문·revision 없음 |
 
-`next` 는 「다음 방법: …」 이나 「사용자에게 바로 알린다.」 한 줄이다. 다음 방법이 있는 것은 충돌(다시 읽고 고치기), 중복 사진, 모르는 그림 제목, 내부 오류다. 기준은 [도구 실패 뒤 다른 방법 설계](tool-fallback/design.md) 의 「바꾸는 실패 글」 이다.
+`next` 는 「다음 방법: …」 이나 「사용자에게 바로 알린다.」 한 줄이다. 다음 방법이 있는 것은 충돌(다시 읽고 고치기), 중복 사진, 모르는 그림 제목, 내부 오류다. 기준은 [도구 실패 뒤 다른 방법 설계](../../agent/tool-fallback/design.md) 의 「바꾸는 실패 글」 이다.
 
 예외 message와 cause를 결과로 보내거나 파싱하지 않으며 본문·revision을 로그 message에 넣지 않는다.
 catalog 등록 순서는 record_media_observation 뒤, memory_remember 앞에 write, read다.
@@ -549,7 +551,7 @@ subagent goal의 본문 보호 확대는 이 작업의 범위 밖이다.
 사본 행은 `source_artifact_id` 에 그림 행 번호가 있고 `message_id` 가 비어 있다. 위 「권한·원본·관찰 검사」 의 「보낸 첨부」 조건은 「보낸 첨부이거나 원고용 사본」 으로 읽는다. 나머지 조건은 같다.
 사본은 사진 순번, preview 의 빠진 사진, 보내지 않은 사진 수에 들지 않는다. snapshot 입력의 `ordinal` 은 보낸 사진 뒤에 첨부 번호 순서로 잇는다.
 같은 그림의 쓸 수 있는 사본이 있으면 다시 만들지 않는다. 그림 파일이 지워졌으면 사본이 있어도 거절하고, 이미 넣은 원고는 사본 번호로 남는다. 그림 파일이 보관 기간 정리로 지워졌으면 `IMAGE_SOURCE_GONE`, 그 제목이 없으면 `IMAGE_SOURCE_UNKNOWN` 이고 두 결과 모두 고정 안내 `message` 를 함께 준다.
-사전·사후 guard 와 오류 변환은 원고 도구와 같다. 설계와 근거는 [비서가 만든 이미지 설계](generated-image/design.md) 의 「PR4: 만든 그림을 블로그 원고에 넣기」 와 [ADR-20261120 / generated-image-draft](../adr/ADR-20261120-generated-image-draft.md) 가 갖는다.
+사전·사후 guard 와 오류 변환은 원고 도구와 같다. 설계와 근거는 [비서가 만든 이미지 설계](../generated-image/design.md) 의 「PR4: 만든 그림을 블로그 원고에 넣기」 와 [ADR-20261120 / generated-image-draft](../../../adr/ADR-20261120-generated-image-draft.md) 가 갖는다.
 
 ### 첫 MCP 생성의 재시도 식별
 

@@ -11,8 +11,8 @@ const running = (files: string[]) => JOBS.filter((job) => classify(files)[job].r
 
 test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", () => {
   const docs = [
-    "docs/adr/INDEX.md", "docs/features/connector.md", "tasks/plan1/phase-01.md",
-    "docs/features/chat/spec.md", "docs/features/chat/design.md", "docs/features/chat/tasks/plan1/phase-01.md", "docs/features/chat/tasks/plan1/index.json", ".claude/skills/other/SKILL.md",
+    "docs/adr/INDEX.md", "docs/features/connectors/connector/README.md", "tasks/plan1/phase-01.md",
+    "docs/features/chat/chat/spec.md", "docs/features/chat/chat/design.md", "docs/features/chat/chat/tasks/plan1/phase-01.md", "docs/features/chat/chat/tasks/plan1/index.json", ".claude/skills/other/SKILL.md",
     "AGENTS.md", "README.ko.md", "backend/docs/data-schema.md", "backend/AGENTS.md", "web/docs/code-architecture.md",
     "web/AGENTS.md", ".github/workflows/code-review-prompt.txt", ".github/workflows/pr-size.yml", "scripts/pr/pr-size.mjs",
     "scripts/dev/check-local.ts", "test/repo/doc-files.test.ts",
@@ -302,7 +302,7 @@ test("모델 지시문을 만드는 파일을 바꾸면 E2E 만 라벨 없이 �
   for (const file of [
     "backend/src/main/java/com/bifos/assistant/context/application/ContextSelection.java",
     "backend/src/test/java/com/bifos/assistant/context/application/ContextAssemblerTest.java",
-    "test/e2e/fake-hermes/other.ts", "docs/features/memory.md",
+    "test/e2e/fake-hermes/other.ts", "docs/features/memory/memory/README.md",
   ]) assert.equal(touchesGuide([file]), false, file);
   assert.equal(touchesGuide([]), false);
   // keep 에 없는 느린 job 은 그대로 건너뛰고, 판정에서 돌지 않는 job 은 keep 에 들어도 돌지 않는다.

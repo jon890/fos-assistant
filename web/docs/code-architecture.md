@@ -11,55 +11,55 @@
 | --- | --- |
 | `/` | 기본 대화를 열어 `/chat/{id}` 로 넘긴다. 기본 비서가 없으면 그 자리에서 안내와 잠긴 입력창. 알림이 붙인 `?todo=open`, `?handoff=<대화 번호 또는 open>` 은 넘길 주소에 옮긴다 |
 | `/settings` | 「설정」. 묶음 목록과, 넓은 화면에서 처음 골라진 「에이전트」 화면. 아래 「설정 틀」 |
-| `/settings/notifications` | 설정의 「알림」. 이 기기에서 웹 푸시를 받을지와 내 기기 목록([`docs/features/attention.md`](../../docs/features/attention.md) 의 「웹 푸시」) |
-| `/settings/briefing` | 설정의 「아침 브리핑」. 켜짐과 시각(한국 시간)을 바꾼다([`docs/features/proactive.md`](../../docs/features/proactive.md) 의 「아침 브리핑」) |
+| `/settings/notifications` | 설정의 「알림」. 이 기기에서 웹 푸시를 받을지와 내 기기 목록([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md) 의 「웹 푸시」) |
+| `/settings/briefing` | 설정의 「아침 브리핑」. 켜짐과 시각(한국 시간)을 바꾼다([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md) 의 「아침 브리핑」) |
 | `/n/{id}` | 푸시를 누르면 여는 주소. 알림을 읽음으로 바꾸고 그 알림이 가리키는 곳으로 넘긴다. 화면을 그리지 않는다 |
-| `/now` | 전의 「지금 볼 것」 주소. `/` 로 넘긴다([`docs/features/attention.md`](../../docs/features/attention.md) 의 「주소와 화면」) |
+| `/now` | 전의 「지금 볼 것」 주소. `/` 로 넘긴다([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md) 의 「주소와 화면」) |
 | `/chat/{id}` | 대화 하나. `{id}` 는 대화의 공개 식별자 |
 | `/c/{번호}` | 옛 주소. 주인이면 `/chat/{id}` 로, 없거나 남의 대화면 `/` 로 넘긴다. 그 밖의 실패는 오류 화면이다 |
 | `/signin` | 로그인 |
 | `/privacy` | 데이터 보관 안내. 로그인 없이 열리며 로그인 화면에서 안내 링크로 간다. [`docs/privacy.md`](../../docs/privacy.md)의 대화 보관·암호화 한계·모델 제공사 전달·삭제와 연결 해제 안내를 다섯 절로 요약한다. 공개 화면 틀을 쓰며 로그인 없는 렌더는 Control Plane을 부르지 않는다. 로그인한 사용자가 열면 설정 틀 안에 보이고 로그인 안내와 「로그인 화면으로」 를 그리지 않는다 |
-| `/memory` | 에이전트가 남긴 기억의 검토와 고치기, 개인 문서. 구성은 [`docs/features/memory.md`](../../docs/features/memory.md) |
+| `/memory` | 에이전트가 남긴 기억의 검토와 고치기, 개인 문서. 구성은 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) |
 | `/new` | 전의 새 대화 주소. `/` 로 넘긴다 |
-| `/use-cases` | 「사용 사례」 곳. 지금 맡길 사례와 연결하면 맡길 사례의 카드([`docs/features/single-chat-ui.md`](../../docs/features/single-chat-ui.md) 의 「사용 사례 탭」) |
-| `/settings/history` | 설정의 「지난 대화」 보관함. 기본 대화를 뺀 대화를 읽기만 하고 지우기만 한다([`docs/features/chat.md`](../../docs/features/chat.md) 의 「지난 대화 보관함」) |
+| `/use-cases` | 「사용 사례」 곳. 지금 맡길 사례와 연결하면 맡길 사례의 카드([`docs/features/chat/single-chat-ui/README.md`](../../docs/features/chat/single-chat-ui/README.md) 의 「사용 사례 탭」) |
+| `/settings/history` | 설정의 「지난 대화」 보관함. 기본 대화를 뺀 대화를 읽기만 하고 지우기만 한다([`docs/features/chat/chat/README.md`](../../docs/features/chat/chat/README.md) 의 「지난 대화 보관함」) |
 | `/executions/{id}` | 실행 하나의 도구와 하위 에이전트 실행 트리 |
 | `/agents` | 내가 쓸 수 있는 에이전트 목록과 「새 에이전트」. `?new=1` 이면 「새 에이전트」 창이 열린 채로 보이고, 뒤로 가기나 새로 고침에 다시 열리지 않게 주소에서 `new=1` 을 지운다 |
 | `/agents/{code}` | 에이전트 하나의 설정. 성격, 도구, 스킬, 먼저 살펴보기와 매일 깨우기. 주인과 `ADMIN` 에게 공개와 삭제 |
 | `/agents/{code}/skills/new` | 새 스킬. 주인과 `ADMIN` |
 | `/agents/{code}/skills/{name}` | 올린 스킬 편집. 주인과 `ADMIN` |
-| `/connections` | 「연결」 곳의 「외부 서비스 연결」. 플러그인 카드 목록. [`docs/features/connector.md`](../../docs/features/connector.md) 의 「연결 뒤 전문 에이전트에 붙이기」 를 따른다. 카드마다 아이콘, 이름, 연결 상태, 설명, 링크, 도구 수와 위험도별 수, 붙인 에이전트 수를 보인다([ADR-20261008 / connector-card](../../docs/adr/ADR-20261008-connector-card.md)) |
+| `/connections` | 「연결」 곳의 「외부 서비스 연결」. 플러그인 카드 목록. [`docs/features/connectors/connector/README.md`](../../docs/features/connectors/connector/README.md) 의 「연결 뒤 전문 에이전트에 붙이기」 를 따른다. 카드마다 아이콘, 이름, 연결 상태, 설명, 링크, 도구 수와 위험도별 수, 붙인 에이전트 수를 보인다([ADR-20261008 / connector-card](../../docs/adr/ADR-20261008-connector-card.md)) |
 | `/connections/{id}` | 플러그인 하나의 외부 서비스 연결 화면. 머리에 아이콘, 이름, 설명, 링크를 보이고, 계정을 연결하고, 이 연결을 붙인 에이전트를 보인다 |
-| `/connections/oauth/callback` | 단추 연결의 서비스 화면에서 돌아오는 주소. 결과를 그 연결 화면으로 넘긴다([`docs/features/connector-oauth/design.md`](../../docs/features/connector-oauth/design.md) 의 「웹 화면」) |
+| `/connections/oauth/callback` | 단추 연결의 서비스 화면에서 돌아오는 주소. 결과를 그 연결 화면으로 넘긴다([`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md) 의 「웹 화면」) |
 | `/connections/accountbook` | 옛 주소. `/connections/{id}` 로 넘긴다 |
-| `/browser` | 내 브라우저. 만들기, 켜기, 끄기, 지우기와 자동 중지 안내, 켜져 있거나 꺼져 있을 때 로그인 화면(「화면 열기」). `?url=` 은 화면을 열 때 갈 시작 주소이고 `http`, `https` 가 아니면 무시한다. 설정의 「연결」 묶음과 `/connections` 위쪽의 「내 브라우저」 링크로 간다. 원격 화면이 폭과 높이를 다 쓰므로 휴대폰의 아래 탭 바를 숨긴다([`docs/features/user-browser.md`](../../docs/features/user-browser.md)) |
-| `/files` | 파일 공간. 「내 파일」 목록을 먼저 보이고 「에이전트 작업 폴더」 는 링크로 들어간다. 옛 실행 공간 주소(`?path=`, `?file=`)는 `/files/workspace` 의 같은 자리로 넘긴다. 설정의 「내 데이터」 묶음에서 간다. [`docs/features/workspace.md`](../../docs/features/workspace.md) 의 「파일 공간」 |
+| `/browser` | 내 브라우저. 만들기, 켜기, 끄기, 지우기와 자동 중지 안내, 켜져 있거나 꺼져 있을 때 로그인 화면(「화면 열기」). `?url=` 은 화면을 열 때 갈 시작 주소이고 `http`, `https` 가 아니면 무시한다. 설정의 「연결」 묶음과 `/connections` 위쪽의 「내 브라우저」 링크로 간다. 원격 화면이 폭과 높이를 다 쓰므로 휴대폰의 아래 탭 바를 숨긴다([`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md)) |
+| `/files` | 파일 공간. 「내 파일」 목록을 먼저 보이고 「에이전트 작업 폴더」 는 링크로 들어간다. 옛 실행 공간 주소(`?path=`, `?file=`)는 `/files/workspace` 의 같은 자리로 넘긴다. 설정의 「내 데이터」 묶음에서 간다. [`docs/features/agent/workspace/README.md`](../../docs/features/agent/workspace/README.md) 의 「파일 공간」 |
 | `/files/workspace` | 에이전트 작업 폴더. 내 에이전트들이 함께 쓰는 실행 공간의 목록, 미리보기, 내려받기, 지우기. `?path=` 는 연 디렉터리이고 `?file=` 은 미리 보는 파일이다 |
-| `/dev-docs` | 개발 문서. 로그인한 모든 사용자. 배포 커밋의 로드맵(`docs/prd.md` 의 「로드맵」)과 문서 목록. 설정의 「도움말」 묶음에서 간다([`docs/features/dev-overview.md`](../../docs/features/dev-overview.md)) |
+| `/dev-docs` | 개발 문서. 로그인한 모든 사용자. 배포 커밋의 로드맵(`docs/prd.md` 의 「로드맵」)과 문서 목록. 설정의 「도움말」 묶음에서 간다([`docs/features/admin/dev-overview/README.md`](../../docs/features/admin/dev-overview/README.md)) |
 | `/dev-docs/{저장소 경로}` | 개발 문서 하나. 목록에 든 문서만 열고 나머지는 404 다 |
-| `/tasks` | 내 예약 작업 목록과 「새 작업」([`docs/features/schedule.md`](../../docs/features/schedule.md) 의 「화면(예약 작업)」) |
+| `/tasks` | 내 예약 작업 목록과 「새 작업」([`docs/features/proactive/schedule/README.md`](../../docs/features/proactive/schedule/README.md) 의 「화면(예약 작업)」) |
 | `/tasks/new` | 예약 작업 만들기 |
 | `/tasks/{id}` | 예약 작업 하나. 고치기, 멈추기와 다시 켜기, 지우기, 최근 실행 |
-| `/notifications` | 전의 알림 화면 주소. `/` 로 넘긴다([`docs/features/attention.md`](../../docs/features/attention.md) 의 「화면(알림)」) |
-| `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘. 카드마다 따로 읽는다([`docs/features/admin-area.md`](../../docs/features/admin-area.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
-| `/admin/quality` | 품질. 첫 칸은 배포 뒤 확인 기록이다. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. 「확인 시작」, 「다시 확인」. 둘째 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리로 잇는다. 「지금 돌리기」 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 평가 사용자가 없거나 덜 준비됐으면 「평가 사용자 준비」 칸을 보인다([`docs/features/agent-quality/design.md`](../../docs/features/agent-quality/design.md)) |
+| `/notifications` | 전의 알림 화면 주소. `/` 로 넘긴다([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md) 의 「화면(알림)」) |
+| `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
+| `/admin/quality` | 품질. 첫 칸은 배포 뒤 확인 기록이다. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. 「확인 시작」, 「다시 확인」. 둘째 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리로 잇는다. 「지금 돌리기」 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 평가 사용자가 없거나 덜 준비됐으면 「평가 사용자 준비」 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
 | `/admin/people` | 사용자 관리 |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「기억 영역」, 「관리」 절이 더해진다 |
 | `/admin/models` | 그룹 모델 설정과 모델 숨김 |
 | `/admin/tools` | 그룹의 화면에 보일 도구와 도구마다 켜진 에이전트 수 |
 | `/admin/usage` | 금액, 모델, 토큰이 보이는 사용량 |
-| `/admin/executions/{id}` | 실제 모델과 토큰, 금액, 시각 구간, 오류 코드, 도구 원본, 실은 문맥 항목의 참조가 보이는 실행 하나. 참조의 뜻은 [`docs/features/memory.md`](../../docs/features/memory.md) 의 「로그와 저장」 이 갖는다 |
-| `/admin/connections` | 자동 반영이 실패했거나 24시간 넘게 남은 바인딩의 「다시 확인」([`docs/features/connector.md`](../../docs/features/connector.md)) |
+| `/admin/executions/{id}` | 실제 모델과 토큰, 금액, 시각 구간, 오류 코드, 도구 원본, 실은 문맥 항목의 참조가 보이는 실행 하나. 참조의 뜻은 [`docs/features/memory/memory/README.md`](../../docs/features/memory/memory/README.md) 의 「로그와 저장」 이 갖는다 |
+| `/admin/connections` | 자동 반영이 실패했거나 24시간 넘게 남은 바인딩의 「다시 확인」([`docs/features/connectors/connector/README.md`](../../docs/features/connectors/connector/README.md)) |
 | `/admin/browsers` | 모든 사용자 브라우저의 사용자 이름, 상태, 마지막 사용 시각, 오류 코드와 끄기, 지우기 |
-| `/admin/secrets` | 서버 비밀값. 브라우저 중계 서명 비밀의 입력됨 여부, 앞부분, 마지막으로 바꾼 사람과 시각, 새로 만들기와 지우기. 값이 있을 때 다시 만들면 바인딩 다시 설치 확인 창을 거친다. KEK 가 없으면 단추를 끄고 안내한다. 단추 연결의 OAuth 앱 줄과 서명 비밀 줄도 둔다. 원문은 그리지 않는다([`docs/features/secret-store.md`](../../docs/features/secret-store.md), [`docs/features/connector-oauth/design.md`](../../docs/features/connector-oauth/design.md)) |
+| `/admin/secrets` | 서버 비밀값. 브라우저 중계 서명 비밀의 입력됨 여부, 앞부분, 마지막으로 바꾼 사람과 시각, 새로 만들기와 지우기. 값이 있을 때 다시 만들면 바인딩 다시 설치 확인 창을 거친다. KEK 가 없으면 단추를 끄고 안내한다. 단추 연결의 OAuth 앱 줄과 서명 비밀 줄도 둔다. 원문은 그리지 않는다([`docs/features/platform/secret-store/README.md`](../../docs/features/platform/secret-store/README.md), [`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md)) |
 | `/admin/workspaces` | 실행 공간마다 주인, 용량, 항목 수와 일부만 셌는지. 주인은 사용자 이름이거나 「에이전트 · <이름>」 이고 이름이 없으면 「알 수 없음」 이다. 일부만 센 공간에 「일부만 셈」 배지. 루트가 없으면 「파일 공간을 쓸 수 없어요」, 공간이 없으면 「아직 실행 공간이 없어요」, 실패는 「불러오지 못했어요」 와 다시 읽기. 관리자 영역이지만 오류 코드와 파일 이름은 그리지 않는다 |
 
 `/admin` 아래는 `ADMIN` 만 연다.
 
 ## 화면 틀
 
-위쪽 가로 메뉴를 두지 않는다. 네 곳(대화, 사용 사례, 연결, 설정)을 휴대폰(`md` 미만)은 아래 탭 바, 넓은 화면은 왼쪽 옆 막대로 보인다([`docs/features/single-chat-ui/spec.md`](../../docs/features/single-chat-ui/spec.md) 의 REQ3, DECISION4, DECISION34).
+위쪽 가로 메뉴를 두지 않는다. 네 곳(대화, 사용 사례, 연결, 설정)을 휴대폰(`md` 미만)은 아래 탭 바, 넓은 화면은 왼쪽 옆 막대로 보인다([`docs/features/chat/single-chat-ui/spec.md`](../../docs/features/chat/single-chat-ui/spec.md) 의 REQ3, DECISION4, DECISION34).
 화면 높이를 채우고 그 안에서 메시지 영역만 스크롤한다. 입력창은 늘 아래(휴대폰은 탭 바 바로 위)에 붙어 있다.
 
 ```
@@ -136,7 +136,7 @@
 
 ### 화면 머리 틀과 세 안내
 
-탭과 설정에서 여는 화면은 `components/ui/page-frame.tsx` 의 `PageFrame` 하나로 감싼다. 대상 화면과 문구는 [`docs/features/app-shell/design.md`](../../docs/features/app-shell/design.md) 의 「같은 머리 틀」 이 갖는다.
+탭과 설정에서 여는 화면은 `components/ui/page-frame.tsx` 의 `PageFrame` 하나로 감싼다. 대상 화면과 문구는 [`docs/features/chat/app-shell/design.md`](../../docs/features/chat/app-shell/design.md) 의 「같은 머리 틀」 이 갖는다.
 
 - **화면이 폭 클래스와 `h1` 을 따로 갖지 않는다.** `PageFrame` 이 바깥 폭, 뒤로 가기(상세 화면), 제목과 한 줄 설명, 오른쪽 주 단추, 본문 자리를 그린다. 폭을 고르는 prop 은 없다. 화면마다 폭을 고르면 화면을 옮길 때 내용이 좌우로 튄다.
 - 목록 화면의 제목과 설명은 `lib/page-head.ts` 가 갖고 page 와 `loading.tsx` 가 같은 값을 읽는다.
@@ -175,7 +175,7 @@
 └────────────────────────────┘
 ```
 
-메뉴는 「살펴보기」, 「비서 설정」, 「사용자와 자원」 세 묶음이고 묶음 제목은 누를 수 없다. 묶음과 순서는 [`docs/features/users.md`](../../docs/features/users.md) 「관리자 영역」 의 표와 같고, 목록은 `components/shell/admin-shell.tsx` 가 갖는다.
+메뉴는 「살펴보기」, 「비서 설정」, 「사용자와 자원」 세 묶음이고 묶음 제목은 누를 수 없다. 묶음과 순서는 [`docs/features/platform/users/README.md`](../../docs/features/platform/users/README.md) 「관리자 영역」 의 표와 같고, 목록은 `components/shell/admin-shell.tsx` 가 갖는다.
 「요약」 줄은 `/admin` 과 주소가 같을 때만 골라진다. 좁은 화면의 서랍은 줄을 고르거나 바깥을 누르거나 `Esc` 로 닫힌다.
 
 머리의 「관리자」 는 배지다. 색과 부품은 일반 화면과 같은 토큰을 쓴다.
@@ -185,7 +185,7 @@
 **「사용 화면으로 돌아가기」 는 기본 대화(`/`)로 간다.**
 
 `MEMBER` 역할 사용자가 `/admin` 아래의 주소를 열면 `/` 로 넘긴다. 역할을 읽지 못했으면 넘기지 않고 읽지 못했다는 안내를 보인다.
-화면 목록과 일반 화면에서 옮겨 온 것은 [`docs/features/users.md`](../../docs/features/users.md) 의 「관리자 영역」 절이 갖는다.
+화면 목록과 일반 화면에서 옮겨 온 것은 [`docs/features/platform/users/README.md`](../../docs/features/platform/users/README.md) 의 「관리자 영역」 절이 갖는다.
 
 | 너비 | 네 곳 | 작업 과정 패널 |
 | --- | --- | --- |

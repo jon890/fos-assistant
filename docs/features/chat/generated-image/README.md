@@ -1,10 +1,12 @@
 # 비서가 만든 이미지
 
+상태: 구현됨
+
 사용자가 대화로 부탁한 그림을 비서가 만들어 답 안에 보이고 「내 파일」 에 남기는 기능이다.
 
 covers: `backend/src/main/java/com/bifos/assistant/agent/**/AgentPendingToolsets*`, `backend/src/main/java/com/bifos/assistant/agent/**/PendingToolsetOutcome*`, `hermes/plugins/dashboard-profile-api/image_service.py`, `backend/src/main/java/com/bifos/assistant/chat/**/GeneratedImage*`, `backend/src/main/java/com/bifos/assistant/chat/**/MediaPathMask*`, `backend/src/main/java/com/bifos/assistant/mcp/**/GeneratedImage*`, `backend/src/main/java/com/bifos/assistant/mcp/**/ImageSource*`, `backend/src/main/java/com/bifos/assistant/chat/**/DraftImageCopies*`, `hermes/plugins/fos-ctx/generated_image.py`, `hermes/plugins/fos-ctx/image_source.py`, `web/src/components/chat/artifact/generated-images.tsx`, `web/src/lib/media-path.ts`
 
-요구와 결정은 스펙 [`generated-image/spec.md`](generated-image/spec.md), 구조는 설계 [`generated-image/design.md`](generated-image/design.md), 결정의 근거는 [ADR-20261119 / generated-image](../adr/ADR-20261119-generated-image.md), [ADR-20261119 / image-gen-defaults](../adr/ADR-20261119-image-gen-defaults.md), [ADR-20261120 / image-source](../adr/ADR-20261120-image-source.md), [ADR-20261120 / generated-image-draft](../adr/ADR-20261120-generated-image-draft.md) 가 갖는다.
+요구와 결정은 스펙 [`generated-image/spec.md`](spec.md), 구조는 설계 [`generated-image/design.md`](design.md), 결정의 근거는 [ADR-20261119 / generated-image](../../../adr/ADR-20261119-generated-image.md), [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md), [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md), [ADR-20261120 / generated-image-draft](../../../adr/ADR-20261120-generated-image-draft.md) 가 갖는다.
 
 모든 사용자의 기본 비서에 「그림 만들기」 가 켜지고, 만든 그림이 답 안에 보이고 보관함에 남는다. 지금 대화의 사진과 그림을 바탕으로 고치고, 만든 그림을 블로그 원고의 사진 자리에 넣는다.
 
@@ -48,9 +50,9 @@ sequenceDiagram
     W->>C: 기존 결과물 파일 주소로 그림을 받는다
 ```
 
-fos-ctx 가 올리는 계약은 [`fos-ctx` README](../../hermes/plugins/fos-ctx/README.md) 의 「만든 그림을 올린다」, Hermes 의 그림 결과와 캐시 폴더는 [`hermes-contract.md`](../../hermes/docs/hermes-contract.md) 의 「`image_generate` 의 결과와 그림 파일」 이 갖는다.
+fos-ctx 가 올리는 계약은 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 「만든 그림을 올린다」, Hermes 의 그림 결과와 캐시 폴더는 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「`image_generate` 의 결과와 그림 파일」 이 갖는다.
 저장 규칙(제목 정리와 번호, 되풀이 요청, 답에 묶기)과 실패 처리는 설계의 「인터페이스와 데이터」, 「실패와 일관성」 이 갖는다.
-행의 칸은 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 「chat_artifact」 가 갖는다.
+행의 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「chat_artifact」 가 갖는다.
 
 ## 기본 비서에 켜기
 
@@ -58,13 +60,13 @@ fos-ctx 가 올리는 계약은 [`fos-ctx` README](../../hermes/plugins/fos-ctx/
 
 | 때 | 어떻게 되나 |
 | --- | --- |
-| 새 사용자가 처음 로그인한다 | 기본 도구와 함께 켠다. 흐름은 [`users.md`](users.md) 의 「첫 에이전트의 기본 도구」 가 갖는다 |
+| 새 사용자가 처음 로그인한다 | 기본 도구와 함께 켠다. 흐름은 [`users.md`](../../platform/users/README.md) 의 「첫 에이전트의 기본 도구」 가 갖는다 |
 | 이 기능을 배포한다 | 이미 있던 기본 비서를 한 번 켠다. 배포 뒤 5분 안에 켜진다 |
 | 켜는 저장 | 대시보드 plugin 이 같은 쓰기에서 그 profile 에 이미지 서비스 설정을 넣는다. 이미 있는 설정은 그대로 둔다. 넣지 못하면 도구도 켜지지 않는다 |
 | 그 사용자의 실행 공간이 준비되지 않았다 | 켜지 못한 채 기다리고 관리자에게 사용자와 까닭을 알린다. 운영이 실행 공간 정책에 등록하면 다음 차례(5분 간격)에 스스로 켜고 알림을 읽음으로 바꾼다. 그동안 대화는 그대로 된다 |
 | 관리자가 끈다 | 꺼진 채 남는다. 배포와 재시작이 다시 켜지 않는다 |
 
-기다리는 목록과 켜 보는 순서, 알림은 설계의 「PR2」 가, 도구 저장의 실패는 [`agent-skill.md`](agent-skill.md) 의 「에이전트 도구를 고를 때」 가 갖는다.
+기다리는 목록과 켜 보는 순서, 알림은 설계의 「PR2」 가, 도구 저장의 실패는 [`agent-skill.md`](../../agent/agent-skill/README.md) 의 「에이전트 도구를 고를 때」 가 갖는다.
 
 ## 사람이 없는 실행
 
@@ -113,7 +115,7 @@ sequenceDiagram
 | 파일 경로, 인터넷 주소, data URL | 가리킴만 쓰라고 막는다. 넘길 수 없는 주소면 설명만으로 비슷하게 그려 넣지 않고 사진이나 링크를 보내 달라고 먼저 알리게 한다. 실행 공간에는 그 사용자의 모든 대화의 사진이 붙어 있어 경로를 받으면 다른 대화의 사진을 쓸 수 있다 |
 | 합쳐 16장을 넘는다 | 막고 어느 사진을 뺄지 사용자에게 묻게 한다. 이미지 서비스가 받는 장수다 |
 
-고친 그림은 새 그림이라 위 흐름대로 답에 보이고 보관된다. 받기 경로의 계약은 [`fos-ctx` README](../../hermes/plugins/fos-ctx/README.md) 의 「그림을 고칠 사진을 받는다」, Hermes 가 두 인자를 받는 모양은 [`hermes-contract.md`](../../hermes/docs/hermes-contract.md) 의 「`image_generate` 의 결과와 그림 파일」, 실패 처리는 설계의 「PR3」 이 갖는다.
+고친 그림은 새 그림이라 위 흐름대로 답에 보이고 보관된다. 받기 경로의 계약은 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 「그림을 고칠 사진을 받는다」, Hermes 가 두 인자를 받는 모양은 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「`image_generate` 의 결과와 그림 파일」, 실패 처리는 설계의 「PR3」 이 갖는다.
 
 ## 블로그 원고에 넣기
 
@@ -127,7 +129,7 @@ sequenceDiagram
 | 보관 기간 정리로 그림 파일이 지워졌다 | 넣지 못하고 비서가 까닭을 알린다. 원고는 바뀌지 않는다 |
 | 이미 넣은 그림의 파일이 지워졌다 | 원고는 사본을 보므로 그대로다. 사본은 올린 사진의 보관 기간을 따른다 |
 
-도구의 계약은 [`content-draft.md`](content-draft.md) 의 「만든 그림을 원고에 넣기」, 사본을 두는 방법과 실패 처리는 설계의 「PR4」 가 갖는다.
+도구의 계약은 [`content-draft.md`](../content-draft/README.md) 의 「만든 그림을 원고에 넣기」, 사본을 두는 방법과 실패 처리는 설계의 「PR4」 가 갖는다.
 
 ## 그림 지시문 틀
 
@@ -164,7 +166,7 @@ sequenceDiagram
 | 대화 쪽 원본이 보관 기간 정리로 지워졌다 | 그림 대신 제목과 안내가 보인다. 보관본이 있으면 「내 파일에서 보기」 가 그 보관본을 펼친 채 「내 파일」 을 연다. 지시문은 남는다 |
 | 이미지 도구가 실패했다 | 그림 자리가 없다. 비서가 답 글로 까닭을 알린다 |
 
-「내 파일」 목록의 그림 줄은 [`workspace.md`](workspace.md) 의 「보관한 결과물」 이 갖는다.
+「내 파일」 목록의 그림 줄은 [`workspace.md`](../../agent/workspace/README.md) 의 「보관한 결과물」 이 갖는다.
 
 ## 답 글의 경로 가리기
 

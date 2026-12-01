@@ -1,8 +1,8 @@
 # 연결 반영 자동화 기술 설계
 
 스펙: [`spec.md`](spec.md).
-되돌리기 어려운 결정과 근거는 [ADR-20261120 / connector-auto-apply](../../adr/ADR-20261120-connector-auto-apply.md) 가 갖는다.
-지금 동작은 [플러그인 연결](../connector.md) 의 「설치와 실패 처리」 와 [ADR-20261007 / connector-live-reload](../../adr/ADR-20261007-connector-live-reload.md) 가 갖는다.
+되돌리기 어려운 결정과 근거는 [ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md) 가 갖는다.
+지금 동작은 [플러그인 연결](README.md) 의 「설치와 실패 처리」 와 [ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md) 가 갖는다.
 
 스펙 DECISION9 대로 PR 셋으로 구현한다. 각 PR 이 그 단계의 설계 변경과 구현을 함께 담는다.
 
@@ -21,7 +21,7 @@
 - `ConnectorBindingApplier` 가 30초마다 `apply_due_at` 이 지난 바인딩을 반영 맞추기 하고, 10분마다 `READY` 바인딩의 정의 어긋남을 점검한다. 재시작 대기 바인딩은 관리자 반영 완료(`confirmApplied`, `afterRestart=true`)만 `READY` 로 만든다(PR2 의 재시작 감지 전).
 - 진행 중인 실행은 두 곳에 있다. 실행 기록 `agent_execution` 의 `RUNNING` 줄(`profile_name` 을 갖는다)과, `UserExecutionLimiter` 가 메모리에 쥔 turn 자리와 원격 종료 확인 자리다. 원격 종료 확인 자리는 실행 줄을 끝냈지만 Hermes 의 run 이 끝났는지 아직 모를 때다.
 - 대시보드와 공유 gateway 는 같은 컨테이너의 다른 프로세스다. Hermes 의 `gateway.status.get_running_pid(pid_path, cleanup_stale=False)` 가 gateway pid 를 정리 없이 읽고, 대시보드 자신의 gateway 상태 화면이 그렇게 부른다(v0.23.2 의 `hermes_cli/web_server_gateway.py`). 인자 없이 부르면 낡은 pid 파일과 잠금 파일을 지우는 정리를 할 수 있다.
-- gateway 의 MCP 설정 맞추기는 `enabled: false` 인 이름을 그 profile 의 그 서버만 끊는다(v0.23.2 의 `tools/mcp_tool_discovery.py`, [ADR-20261007 / connector-live-reload](../../adr/ADR-20261007-connector-live-reload.md) 의 실측).
+- gateway 의 MCP 설정 맞추기는 `enabled: false` 인 이름을 그 profile 의 그 서버만 끊는다(v0.23.2 의 `tools/mcp_tool_discovery.py`, [ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md) 의 실측).
 
 ## 요구사항 연결
 
@@ -41,7 +41,7 @@
 ## 책임과 경계
 
 - **대시보드 plugin 은 profile 파일을 바꾸는 일과 gateway 상태를 읽는 일만 한다.** 언제 끄고 켤지, 언제 재시작이 끝났다고 볼지는 Control Plane 이 정한다. 실행 기록과 바인딩 상태, 예약 작업이 모두 Control Plane 에 있기 때문이다.
-- **공유 gateway 재시작은 운영 정기 작업이 한다.** Control Plane 과 plugin 에 재시작 권한을 주지 않는다. 사용자 요청에서 재시작하지 않는다는 지금 원칙([플러그인 연결](../connector.md) 의 「재시작」)을 지키고, 재시작 수단(s6)은 운영이 소유한다.
+- **공유 gateway 재시작은 운영 정기 작업이 한다.** Control Plane 과 plugin 에 재시작 권한을 주지 않는다. 사용자 요청에서 재시작하지 않는다는 지금 원칙([플러그인 연결](README.md) 의 「재시작」)을 지키고, 재시작 수단(s6)은 운영이 소유한다.
 - Hermes core 는 바꾸지 않는다. plugin 이 새로 기대는 Hermes 내부 지점(`gateway.status.get_running_pid`)은 `hermes/tests/hermes_contract.py` 에 선언해 Hermes 를 올릴 때 계약 테스트가 확인하게 한다(ADR-088).
 - Control Plane 안의 배치는 지금 그대로다. 단계 전이는 `ConnectorBinding` 이, 예약 작업은 `ConnectorBindingApplier` 가, 설치 보내기와 결과 적용은 `ConnectorInstallAttempts` 와 `ConnectorBindingInstalls` 가 맡는다. 운영 조회는 `connector.connection` 의 presentation 에 둔다.
 - 「바쁜가」 는 `usage.execution` 의 `UserExecutionLimiter.used(userId)` 가 답한다. connector 가 usage 를 쓰는 방향은 지금도 있다.
@@ -79,7 +79,7 @@
 
 ### Control Plane: 바인딩 칸과 단계
 
-`agent_connector_binding` 에 칸을 더한다. 새 테이블을 만들지 않는다. 칸의 뜻은 [`backend/docs/data-schema.md`](../../../backend/docs/data-schema.md) 에 PR 마다 적는다.
+`agent_connector_binding` 에 칸을 더한다. 새 테이블을 만들지 않는다. 칸의 뜻은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 에 PR 마다 적는다.
 
 | 칸 | PR | 뜻 |
 | --- | --- | --- |
@@ -230,5 +230,5 @@ MySQL 의 새 칸은 PR CI 의 `backend-mysql` 이 확인한다.
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION3, 설계 DECISION1 부터 DECISION4 | architecture | [ADR-20261120 / connector-auto-apply](../../adr/ADR-20261120-connector-auto-apply.md). [ADR-20261007 / connector-live-reload](../../adr/ADR-20261007-connector-live-reload.md) 의 값 교체 재시작 대기와 ADR-083 의 「반영」 행을 개정한다 | 이 설계, [플러그인 연결](../connector.md) 의 「바인딩의 반영 맞추기」, `hermes/plugins/dashboard-profile-api/README.md` |
+| 스펙 DECISION3, 설계 DECISION1 부터 DECISION4 | architecture | [ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md). [ADR-20261007 / connector-live-reload](../../../adr/ADR-20261007-connector-live-reload.md) 의 값 교체 재시작 대기와 ADR-083 의 「반영」 행을 개정한다 | 이 설계, [플러그인 연결](README.md) 의 「바인딩의 반영 맞추기」, `hermes/plugins/dashboard-profile-api/README.md` |
 | 스펙 DECISION5, 설계 DECISION6 | architecture, areas: operations | 같은 ADR | 운영 정기 작업은 `fos-home-infra` |

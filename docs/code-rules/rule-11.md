@@ -15,5 +15,5 @@ Client 접미사와 호출 타입 선택은 검사 코드가 갖는다.
 
 ## 이 저장소의 사례
 
-[agent-skill.md](../../docs/features/agent-skill.md)에서 확인한다.
+[agent-skill.md](../features/agent/agent-skill/README.md)에서 확인한다.
 다른 에이전트에게 맡기는 MCP 호출은 실행 흐름을 거쳐 Hermes에 전달한다.

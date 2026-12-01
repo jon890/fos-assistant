@@ -11,10 +11,10 @@
 
 ## 지금 동작
 
-- 붙이기는 `plugin.json` 의 `skills` 디렉터리(없으면 `./skills`)에 있는 스킬을 그 profile 의 `skills/` 로 복사한다. `SKILL.md`, `references/`, `templates/` 만 복사한다(`hermes/plugins/dashboard-profile-api/connector_skills.py`, [플러그인 연결](../connector.md) 의 「바인딩 설치」).
-  fos-career 는 이 칸이 `connector-skills/` 를 가리키고, Claude Code 전용 스킬은 `skills/` 에 둔다. 일반 에이전트용 디렉터리 `agent-skills/` 는 비어 있다(당시 fos-agents 의 커리어 ADR 이 정했다. 옮겨 둔 원문은 [ADR-139](../../../hermes/docs/adr/archive/ADR-139-plugin-의-대화용-스킬과-claude-code-전용-스킬을-디렉터리로-나눈다.md), [ADR-141](../../../hermes/docs/adr/ADR-141-일반-에이전트가-읽는-스킬은-plugin-의-agent-skills-에-두고-따로-올린다.md)).
-- 실행 공간에는 assistant 가 profile 의 비밀값을 넘기지 않는다(`sandbox.py` 의 `_sandbox_terminal`, [ADR-086](../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)).
-  운영 정책은 profile 마다 비밀이 아닌 경로와 URL 의 `env`, 읽기 전용 마운트, 망을 줄 수 있다([`hermes/README.md`](../../../hermes/README.md) 의 「셸 실행 공간」).
+- 붙이기는 `plugin.json` 의 `skills` 디렉터리(없으면 `./skills`)에 있는 스킬을 그 profile 의 `skills/` 로 복사한다. `SKILL.md`, `references/`, `templates/` 만 복사한다(`hermes/plugins/dashboard-profile-api/connector_skills.py`, [플러그인 연결](../../connectors/connector/README.md) 의 「바인딩 설치」).
+  fos-career 는 이 칸이 `connector-skills/` 를 가리키고, Claude Code 전용 스킬은 `skills/` 에 둔다. 일반 에이전트용 디렉터리 `agent-skills/` 는 비어 있다(당시 fos-agents 의 커리어 ADR 이 정했다. 옮겨 둔 원문은 [ADR-139](../../../../hermes/docs/adr/archive/ADR-139-plugin-의-대화용-스킬과-claude-code-전용-스킬을-디렉터리로-나눈다.md), [ADR-141](../../../../hermes/docs/adr/ADR-141-일반-에이전트가-읽는-스킬은-plugin-의-agent-skills-에-두고-따로-올린다.md)).
+- 실행 공간에는 assistant 가 profile 의 비밀값을 넘기지 않는다(`sandbox.py` 의 `_sandbox_terminal`, [ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)).
+  운영 정책은 profile 마다 비밀이 아닌 경로와 URL 의 `env`, 읽기 전용 마운트, 망을 줄 수 있다([`hermes/README.md`](../../../../hermes/README.md) 의 「셸 실행 공간」).
   운영은 커리어 역할 profile 의 실행 공간에만 플러그인 폴더, `CLAUDE_PLUGIN_ROOT` 같은 env, token 파일, 커리어 Backend 로 가는 망을 준다. 그 셸이 token 을 읽을 수 있다는 위험은 ADR-086 의 「감당할 것」 에 적혀 있다.
 - 플러그인 스킬은 스킬마다 파일 20개, 파일마다 10만 자까지이고 설명 길이 한도는 없다(`connector_schema.py`).
 - Hermes 는 스킬 본문의 `${CLAUDE_PLUGIN_ROOT}` 를 바꾸지 않는다. 본문의 `bun --no-env-file "${CLAUDE_PLUGIN_ROOT}/dist/career-local.js"` 는 셸이 실행 공간의 env 로 푼다.
@@ -27,7 +27,7 @@
 사용자 위임에 따른 권장안(2026-11-21)으로 플러그인이 설치한 스킬도 입력창의 `/` 목록에 보인다.
 에이전트 설정의 「스킬」에는 플러그인 이름과 함께 읽기 전용으로 보인다.
 운영 확인에서 설치된 스킬을 직접 입력하면 실행됐지만 `/` 목록에서 찾을 수 없었다.
-표시 조건은 [에이전트와 스킬](../agent-skill.md#스킬-커맨드)이 갖는다.
+표시 조건은 [에이전트와 스킬](README.md#스킬-커맨드)이 갖는다.
 
 범위 밖:
 - 원티드·LinkedIn 반영 도구. fos-agents 쪽 별도 스펙이 맡는다.
@@ -83,4 +83,4 @@ PR1 은 REQ1 부터 REQ7 까지, PR2 는 REQ8 과 REQ9 다(DECISION6).
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION2 | 플러그인 manifest 계약과 실행 공간 경계 | technical-design 이 `hermes/docs/adr/` 에 새 ADR 이 필요한지 정한다. ADR-086 의 비밀 경계는 바꾸지 않는다 | `hermes/connectors/README.md` 의 「스킬」, [플러그인 연결](../connector.md) 의 「바인딩 설치」 |
+| DECISION2 | 플러그인 manifest 계약과 실행 공간 경계 | technical-design 이 `hermes/docs/adr/` 에 새 ADR 이 필요한지 정한다. ADR-086 의 비밀 경계는 바꾸지 않는다 | `hermes/connectors/README.md` 의 「스킬」, [플러그인 연결](../../connectors/connector/README.md) 의 「바인딩 설치」 |

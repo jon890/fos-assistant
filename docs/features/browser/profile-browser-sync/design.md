@@ -11,7 +11,7 @@
 | 세 번째 PR | 「세 번째 PR」 로 시작하는 절. LinkedIn 반영 지침이다 | 커리어 플러그인의 에이전트 스킬과 플러그인 설명뿐이다 |
 
 LinkedIn 은 커리어 플러그인 도구를 두지 않고 범용 「내 브라우저」 조작과 스킬 지침으로 반영한다(스펙 DECISION35). 그래서 원티드 절의 CDP client 와 실행 규칙은 원티드에만 쓴다.
-같은 범용 조작을 [대화로 하는 서비스 연결 스펙](../chat-service-connection/spec.md) 도 바꾼다. 경계와 순서는 아래 「다른 기능과의 순서」 가 갖는다.
+같은 범용 조작을 [대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) 도 바꾼다. 경계와 순서는 아래 「다른 기능과의 순서」 가 갖는다.
 
 ## 요구사항 연결
 
@@ -21,7 +21,7 @@ LinkedIn 은 커리어 플러그인 도구를 두지 않고 범용 「내 브라
 | REQ2 | 비교와 표는 비서가 한다. 도구는 비교에 쓸 지금 값과 칸 이름을 준다. 스킬 `career-connector` 에 「원고와 비교해 다른 칸만 표로」 순서를 둔다 |
 | REQ3 | WRITE 도구 `update_wanted_resume` 를 `risk: WRITE`, `approval: required`, `outbound: true`, `grant: false` 로 선언한다. 대화 허락은 선언하지 않는다. 승인 인자 16KB 상한은 Control Plane 이 승인 전에 막으므로, 「16KB 를 넘을 변경은 칸을 나눠 부른다」 를 도구 설명에 둔다. 플러그인의 16,000바이트 검사는 실행 단계의 보조 검사다 |
 | REQ4 | 실행은 칸마다 「서버 값 다시 읽기, 지문 대조, 화면 칸 확인, 넣기, 서버 값 다시 읽기, 글자 대조」 를 한 칸씩 한다. 글 칸은 API 로, 기간 칸은 편집 화면을 새로 열어 다시 읽는다 |
-| REQ5 | 실행 결과는 `isError` 없는 결과의 `results[]` 에 칸마다 `inserted`, `failed`, `not_inserted` 와 이유를 담는다. 첫 실패나 지문 불일치에서 루프를 끝낸다. 실행의 멈춤은 모두 `status: "stopped"` 이고 오류로 내지 않는다. 예외는 아무 칸도 건드리기 전의 `CAREER_BROWSER_UNREACHABLE` 과 `CAREER_WANTED_RESUME_NOT_FOUND` 둘뿐이다. 승인한 실행의 오류는 선언한 코드만 에이전트에게 가서 칸별 결과가 사라진다([ADR-092](../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md)) |
+| REQ5 | 실행 결과는 `isError` 없는 결과의 `results[]` 에 칸마다 `inserted`, `failed`, `not_inserted` 와 이유를 담는다. 첫 실패나 지문 불일치에서 루프를 끝낸다. 실행의 멈춤은 모두 `status: "stopped"` 이고 오류로 내지 않는다. 예외는 아무 칸도 건드리기 전의 `CAREER_BROWSER_UNREACHABLE` 과 `CAREER_WANTED_RESUME_NOT_FOUND` 둘뿐이다. 승인한 실행의 오류는 선언한 코드만 에이전트에게 가서 칸별 결과가 사라진다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md)) |
 | REQ6 | 읽기 도구는 원티드 탭이 로그인·보안 확인 화면이거나 목록 API 가 401, 403 이면 `isError` 없는 넘기기 결과(`need: "login"`)를 돌려주고 탭을 남긴다. 쓰기 도구는 같은 화면에서 넘기기 모양을 내지 않고 `status: "stopped"` 와 칸별 결과(남은 칸 `not_inserted`, 이유 `login_required`)를 돌려준다. 도구 설명이 「`get_wanted_resume` 을 다시 불러 카드를 띄운다」 를 시킨다(스펙 DECISION24) |
 | REQ7 | 넣기 전에 칸을 찾지 못하거나 화면 칸 값이 서버 값과 다르면 그 칸을 `not_inserted`(`page_changed`)로 적고 멈춘다. 넣는 도중 화면이 기대와 다르면 `failed`(`page_changed`)다. 읽기 도구는 같은 경우 `CAREER_WANTED_PAGE_CHANGED` 오류를 내고 멈춘 단계 `stage` 를 함께 낸다. 도구 설명이 대안(화면에서 직접 고치기)을 안내한다 |
 | REQ8 | 원고는 작업 폴더의 `wanted.md` 파일이다. 스킬이 반영 뒤 「넣은 칸만 원고에 반영」 을 시키고, 고치기는 파일 도구로 한다 |
@@ -57,7 +57,7 @@ LinkedIn 은 커리어 플러그인 도구를 두지 않고 범용 「내 브라
 | `wanted/tools.ts` | 두 도구의 흐름. 탭 열기와 닫기, 로그인 판정, 실행 루프와 시간 제한, 결과 모양, 멈춘 단계 `stage` |
 | `tools.ts`, `../assistant.json` | 도구 등록과 선언. `CareerTools.call` 에 두 도구가 있다 |
 
-데이터는 원티드 서버가 갖는다. 플러그인은 아무것도 저장하지 않는다. 읽기 도구가 넘기기로 남긴 탭 번호만 프로세스 메모리에 두고 같은 프로세스의 다음 호출이 닫는다([ADR-20261111 / connector-handoff](../../adr/ADR-20261111-connector-handoff.md) 의 남긴 탭 규칙). 쓰기 도구는 승인한 실행이 대화와 다른 프로세스에서 돌아 그 메모리를 나누지 못하므로 탭을 남기지 않고 늘 닫는다.
+데이터는 원티드 서버가 갖는다. 플러그인은 아무것도 저장하지 않는다. 읽기 도구가 넘기기로 남긴 탭 번호만 프로세스 메모리에 두고 같은 프로세스의 다음 호출이 닫는다([ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 의 남긴 탭 규칙). 쓰기 도구는 승인한 실행이 대화와 다른 프로세스에서 돌아 그 메모리를 나누지 못하므로 탭을 남기지 않고 늘 닫는다.
 의존 방향은 `wanted/tools.ts → wanted/page.ts, wanted/fields.ts, browser/cdp.ts` 다. LinkedIn 은 이 CDP client 를 쓰지 않는다(스펙 DECISION35).
 CDP client 는 네이버 블로그 플러그인의 것과 같은 계약(중계 경로, `Origin` 없음, 프록시 env 지우기, 사람 잠금 신호)으로 따로 쓴 것이다.
 
@@ -80,7 +80,7 @@ CDP client 는 네이버 블로그 플러그인의 것과 같은 계약(중계 �
 
 코드를 고치지 않는다. 커리어 플러그인의 에이전트 스킬 `connectors/career/plugin/agent-skills/career-connector/SKILL.md` 와 `connectors/career/plugin/assistant.json` 의 `description` 만 고친다(스펙 DECISION35).
 LinkedIn 화면을 아는 것은 그 스킬의 글뿐이다. 편집 화면 주소, 소개 문단을 `\n\n` 으로 넣는 요령, 「저장」 과 인맥 알림 스위치의 처리가 모두 그 스킬에 있다.
-두 번째 PR 의 Control Plane 코드와 `page-read.js` 에는 사이트 이름과 사이트별 분기를 넣지 않는다. 판정은 요소의 성질(링크, `aria-expanded`, 체크 칸, 고르기 칸)로만 한다([ADR-20261129 / plugin-safety-boundary](../../adr/ADR-20261129-plugin-safety-boundary.md), 사용자 방향 2026-12-01 「backend 는 에이전트를 쓰고 관리하는 추상 영역, 구체 기능은 플러그인」).
+두 번째 PR 의 Control Plane 코드와 `page-read.js` 에는 사이트 이름과 사이트별 분기를 넣지 않는다. 판정은 요소의 성질(링크, `aria-expanded`, 체크 칸, 고르기 칸)로만 한다([ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md), 사용자 방향 2026-12-01 「backend 는 에이전트를 쓰고 관리하는 추상 영역, 구체 기능은 플러그인」).
 로그인은 Control Plane 의 대화 안 로그인이 맡고, 스킬은 로그인 화면에서 멈추기만 한다(스펙 DECISION28).
 LinkedIn 반영은 커리어 플러그인이 붙은 전문 에이전트(커리어 담당)가 한다. 기본 비서는 그 에이전트에게 맡기고, 카드 결과의 자동 turn 을 받으면 같은 에이전트에게 이어 맡긴다(DECISION18).
 
@@ -88,9 +88,9 @@ LinkedIn 반영은 커리어 플러그인이 붙은 전문 에이전트(커리�
 
 ### 선언(`assistant.json`)
 
-- `owner_browser_env: "CAREER_BROWSER_URL"`. 비서 웹 설치가 값을 준다. 설치본 선언 `.mcp.json` 에는 `"CAREER_BROWSER_URL": "${CAREER_BROWSER_URL}"` 로 넣는다. 서버 env 와 선언이 맞지 않는 플러그인은 카탈로그에서 빠진다([플러그인 만들기](../../../hermes/connectors/README.md)). 노트북 Claude Code 는 변수가 없어도 서버를 띄우고 `${CAREER_BROWSER_URL}` 글자를 그대로 넘긴다(2026-11-20 실측). 서버는 `${` 로 시작하는 값을 없는 값으로 보아 두 도구가 `CAREER_BROWSER_UNREACHABLE` 로 끝난다.
+- `owner_browser_env: "CAREER_BROWSER_URL"`. 비서 웹 설치가 값을 준다. 설치본 선언 `.mcp.json` 에는 `"CAREER_BROWSER_URL": "${CAREER_BROWSER_URL}"` 로 넣는다. 서버 env 와 선언이 맞지 않는 플러그인은 카탈로그에서 빠진다([플러그인 만들기](../../../../hermes/connectors/README.md)). 노트북 Claude Code 는 변수가 없어도 서버를 띄우고 `${CAREER_BROWSER_URL}` 글자를 그대로 넘긴다(2026-11-20 실측). 서버는 `${` 로 시작하는 값을 없는 값으로 보아 두 도구가 `CAREER_BROWSER_UNREACHABLE` 로 끝난다.
 - `owner_browser_login_url: "https://www.wanted.co.kr/cv/list"`. 로그인돼 있지 않으면 원티드가 로그인 화면으로 보낸다. 로그인 화면 주소를 직접 적지 않아 원티드가 로그인 주소를 바꿔도 링크가 깨지지 않는다(스펙 DECISION10).
-- 오류 코드와 공통 어휘의 원본 표는 [플러그인 연결](../connector.md) 의 「커리어 플러그인 오류 코드」 다. 이 기능이 더한 코드는 `CAREER_BROWSER_UNREACHABLE`, `CAREER_BROWSER_IN_USE`, `CAREER_WANTED_LOGIN_REQUIRED`, `CAREER_WANTED_PAGE_CHANGED`, `CAREER_WANTED_RESUME_NOT_FOUND` 다.
+- 오류 코드와 공통 어휘의 원본 표는 [플러그인 연결](../../connectors/connector/README.md) 의 「커리어 플러그인 오류 코드」 다. 이 기능이 더한 코드는 `CAREER_BROWSER_UNREACHABLE`, `CAREER_BROWSER_IN_USE`, `CAREER_WANTED_LOGIN_REQUIRED`, `CAREER_WANTED_PAGE_CHANGED`, `CAREER_WANTED_RESUME_NOT_FOUND` 다.
 
 ### 칸 id
 
@@ -147,7 +147,7 @@ flowchart TD
 - 글 칸 넣기는 `execCommand('insertText')` 뒤 React `onBlur` 를 직접 부른다.
 - 기간 넣기는 상자가 프로젝트 제목 칸을 하나만 담는지 확인한 뒤 연도, 월, 「확인」 을 누른다. 확인은 편집 화면을 다시 열어 그 프로젝트의 기간 단추 글(`YYYY.MM`)을 읽는다. 원티드 API 의 기간 키 이름은 문서에 없어서 쓰지 않는다.
 - 칸은 늦어도 시작 뒤 45초 안에 시작하고, 화면을 다시 여는 기간 칸은 30초 안에 시작한다. 탭 안 식 하나는 10초 제한이고, 실행 전체는 55초 마감이라 각 단계는 남은 시간까지만 기다린다. 마감을 넘기면 넣던 칸은 `failed`(`time_limit`), 남은 칸은 `not_inserted`(`time_limit`)다.
-- 실행 시간 제한의 근거: 대시보드가 승인한 호출을 60초 기다린다([플러그인 만들기](../../../hermes/connectors/README.md)). 넘으면 비서는 다시 읽어 남은 칸을 새로 승인받는다. 칸 하나가 몇 초라 보통은 한 번에 끝난다.
+- 실행 시간 제한의 근거: 대시보드가 승인한 호출을 60초 기다린다([플러그인 만들기](../../../../hermes/connectors/README.md)). 넘으면 비서는 다시 읽어 남은 칸을 새로 승인받는다. 칸 하나가 몇 초라 보통은 한 번에 끝난다.
 - 편집 화면은 load 사건 뒤 칸이 그려질 때까지 기다린다. 목록 API 가 원티드 이력서를 하나도 주지 않으면 화면이 바뀐 것으로 본다(`stage: list_items`).
 - 쓰기 도구의 탭은 끝나면 늘 닫는다. 읽기 도구는 넘기기를 낼 때만 탭을 남긴다.
 - 사람이 실행 중에 브라우저를 가져가면(WebSocket close 4423) 넣던 칸은 `failed`(`browser_taken`), 남은 칸은 `not_inserted` 다. 쓰기 승인은 사람 잠금 중에 받지 않지만, 실행이 시작된 뒤의 회수는 막지 않는다([함께 보기 설계](../browser-cowork/design.md)).
@@ -255,7 +255,7 @@ flowchart TD
 | 깨우기 설정(`assistant.delegation-wake.enabled`)이 켜져 있다 | 끄면 지금 동작으로 돌아간다(스펙 DECISION48) |
 
 - 줄만 보는 조건(도구, 상태, 넘기기, 오류 코드)은 도메인 `ControlPlaneActions` 가, 트리와 깨우기 설정은 애플리케이션 층 `ConnectorActionDetails` 가 본다. 판정은 `ConnectorActionDetails` 의 두 목록이 함께 쓴다. `undeliveredResults` 와 `resultsFor` 는 Control Plane 줄 가운데 이어 가는 줄만 더하고, `undeliveredClosures` 는 이어 가는 줄을 뺀다. 한 줄은 두 목록 가운데 하나에만 든다.
-- `ConnectorActionListener` 는 이어 가는 줄이 끝나면 플러그인 줄처럼 깨우기를 부른다. 그 뒤의 잠금, 전했다는 표시, 알림 줄 저장은 [플러그인 정책](../connector-policy.md) 의 「플러그인 승인」 그대로다.
+- `ConnectorActionListener` 는 이어 가는 줄이 끝나면 플러그인 줄처럼 깨우기를 부른다. 그 뒤의 잠금, 전했다는 표시, 알림 줄 저장은 [플러그인 정책](../../connectors/connector-policy/README.md) 의 「플러그인 승인」 그대로다.
 - 알림 줄은 지금 Control Plane 줄이 남기던 결과 글(「조작 3개를 했어요」 같은)을 그대로 쓴다. 모델 입력은 동작 이름, 상태, 오류 코드, 그 결과 글이다. 결과 글은 Control Plane 이 정한 글이라 `FAILED` 여도 넣는다. 화면 글과 넣은 글은 결과 글에 없다(스펙 DECISION46).
 - 그 카드를 요청한 실행의 에이전트가 대화의 에이전트와 다르면 모델 입력에 「요청한 에이전트: 그 이름」 과 「그 일을 이어 가려면 그 에이전트에게 이 결과를 넘겨 이어서 맡긴다」 한 줄을 더한다(DECISION18). 맡은 에이전트가 이어 갈 상태(무엇을 승인받았고 무엇이 남았는지)는 그 에이전트의 지침이 작업 폴더 같은 자기 자리에 남긴다. Control Plane 은 일의 내용을 모른다.
 
@@ -336,7 +336,7 @@ flowchart TD
 - 쓰기의 원자성은 없다. 원티드는 칸을 벗어날 때 바로 저장된다. 그래서 칸 단위로 확인하고 첫 실패에서 멈춘다(스펙 DECISION5).
 - 경쟁: 승인과 실행 사이에 다른 곳에서 고친 값은 지문으로 잡는다. 같은 칸을 동시에 고치는 두 실행은 막지 않는다. 한 사람이 쓰는 기능이고, 두 번째 실행은 첫 실행이 바꾼 값 때문에 지문이 달라 멈춘다.
 - 재시도: 도구는 자동으로 다시 보내지 않는다. 실행 결과가 오지 않으면 비서는 `get_wanted_resume` 으로 다시 읽어 확인한다.
-- 원티드 화면이나 API 가 바뀌면 읽기는 `stage` 를 남기고 멈춘다. 화면 탐색을 범용 읽기로 옮기는 일은 [ADR-20261129 / plugin-safety-boundary](../../adr/ADR-20261129-plugin-safety-boundary.md) 의 「옮길 순서의 방향」 을 따라 따로 한다.
+- 원티드 화면이나 API 가 바뀌면 읽기는 `stage` 를 남기고 멈춘다. 화면 탐색을 범용 읽기로 옮기는 일은 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 의 「옮길 순서의 방향」 을 따라 따로 한다.
 
 ### 두 번째 PR 의 실패와 일관성
 
@@ -354,7 +354,7 @@ flowchart TD
 
 ## 다른 기능과의 순서
 
-[대화로 하는 서비스 연결 스펙](../chat-service-connection/spec.md)(확인 2026-12-01)도 범용 「내 브라우저」 조작을 바꾼다. 두 기능은 같은 파일(`page-read.js`, `McpBrowserTabTools`, `McpBrowserActPlan`, `ControlPlaneActions`, 기능 파일 `agent-browser.md`)을 고친다. 아래처럼 나눈다.
+[대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md)(확인 2026-12-01)도 범용 「내 브라우저」 조작을 바꾼다. 두 기능은 같은 파일(`page-read.js`, `McpBrowserTabTools`, `McpBrowserActPlan`, `ControlPlaneActions`, 기능 파일 `agent-browser.md`)을 고친다. 아래처럼 나눈다.
 
 | 무엇 | 이 기능 | 서비스 연결 기능 |
 | --- | --- | --- |
@@ -381,14 +381,14 @@ flowchart TD
 
 ## 함께 고칠 문서
 
-두 번째 PR 이 구현과 함께 고친다. 지금 동작을 적은 문서가 구현과 어긋나지 않게 하려는 것이다([rule-53](../../code-rules/rule-53.md)).
+두 번째 PR 이 구현과 함께 고친다. 지금 동작을 적은 문서가 구현과 어긋나지 않게 하려는 것이다([rule-53](../../../code-rules/rule-53.md)).
 
-- [에이전트의 내 브라우저 조작](../agent-browser.md) 의 「도구」, 「사람 몫 자동 멈춤」, 「뒤에 할 것」 과 그 [스펙](../agent-browser/spec.md) 의 REQ3, REQ4, REQ6, DECISION1, DECISION8, DECISION10, DECISION13, [설계](../agent-browser/design.md) 의 「PR1 도구」 와 「PR3 화면 묶음 조작」(스펙의 「다른 스펙의 결정 변경」 표)
-- [플러그인 정책](../connector-policy.md) 의 「플러그인 승인」 의 Control Plane 동작 줄과 연속 상한 문장
-- [서비스 개념 스펙](../service-concepts/spec.md) DECISION21 의 「Control Plane 동작의 결과는 알림 줄로만」 에 브라우저 승인 카드 예외
+- [에이전트의 내 브라우저 조작](../agent-browser/README.md) 의 「도구」, 「사람 몫 자동 멈춤」, 「뒤에 할 것」 과 그 [스펙](../agent-browser/spec.md) 의 REQ3, REQ4, REQ6, DECISION1, DECISION8, DECISION10, DECISION13, [설계](../agent-browser/design.md) 의 「PR1 도구」 와 「PR3 화면 묶음 조작」(스펙의 「다른 스펙의 결정 변경」 표)
+- [플러그인 정책](../../connectors/connector-policy/README.md) 의 「플러그인 승인」 의 Control Plane 동작 줄과 연속 상한 문장
+- [서비스 개념 스펙](../../agent/service-concepts/spec.md) DECISION21 의 「Control Plane 동작의 결과는 알림 줄로만」 에 브라우저 승인 카드 예외
 - `ControlPlaneApprovals`, `ControlPlaneActions`, `BrowserPageActRunner` 의 클래스 주석에 있는 「승인 결과는 알림 줄로만 남고 에이전트를 깨우지 않는다」
 
-세 번째 PR 은 [기능 파일](../profile-browser-sync.md) 의 LinkedIn 절을 지금 동작으로 고친다.
+세 번째 PR 은 [기능 파일](README.md) 의 LinkedIn 절을 지금 동작으로 고친다.
 
 ## 구현 전 화면 확인
 
@@ -445,7 +445,7 @@ flowchart TD
 | DECISION15 | 이어 갈지 정하는 자리 | 결과를 전할 때 승인 줄의 도구, 상태, 넘기기, 오류 코드, 트리, 깨우기 설정으로 정한다. 새 칸을 두지 않는다 | 작성자 | 판정에 쓰는 값이 모두 줄과 실행 트리에 이미 있다. 요청 때 표시를 적어 두면 깨우기 설정을 끈 것을 반영하지 못한다. 플러그인 도구의 사람 없는 실행 판정(`SessionOwnerResolver.unattendedTree`)과 같은 자리를 쓴다 |
 | DECISION16 | 연속 상한을 새로 세는 때(스펙 DECISION47) | 이어 가는 카드를 사람이 승인하는 트랜잭션에서 자동 turn 수를 0 으로 돌린다 | 작성자 | 자동 turn 을 열기 전에 상한을 보므로 결과를 전할 때 돌리면 이미 늦다. 사람이 승인한 순간이 사용자 메시지와 같은 사람의 행동이다 |
 | DECISION17 | 화면 조작 실패의 오류 코드 | 까닭마다 코드를 적는다 | 작성자 | `FAILED` 결과의 모델 입력은 오류 코드를 받는다. 이어 간 비서가 「화면이 달라 하지 않음」 과 「브라우저가 꺼짐」 을 구분해야 다시 읽을지 사용자에게 물을지 정한다. 「직접 할게요」 는 코드로만 이어 가기에서 뺄 수 있다 |
-| DECISION18 | 위임 자식이 띄운 카드의 결과 | 자동 turn 은 지금처럼 대화의 에이전트가 받고, 모델 입력에 요청한 에이전트의 이름을 넣어 그 에이전트에게 이어 맡기게 한다 | 작성자 | 자동 turn 을 자식 에이전트의 session 으로 보내는 길은 없고 새로 만들면 위임 결과 전달([ADR-040](../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md))을 바꾼다. LinkedIn 은 커리어 담당이 하고 기본 비서가 결과를 받으므로, 누구의 일인지 입력에 있어야 이어 맡긴다. 플러그인 도구의 결과 입력은 바꾸지 않는다 |
+| DECISION18 | 위임 자식이 띄운 카드의 결과 | 자동 turn 은 지금처럼 대화의 에이전트가 받고, 모델 입력에 요청한 에이전트의 이름을 넣어 그 에이전트에게 이어 맡기게 한다 | 작성자 | 자동 turn 을 자식 에이전트의 session 으로 보내는 길은 없고 새로 만들면 위임 결과 전달([ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md))을 바꾼다. LinkedIn 은 커리어 담당이 하고 기본 비서가 결과를 받으므로, 누구의 일인지 입력에 있어야 이어 맡긴다. 플러그인 도구의 결과 입력은 바꾸지 않는다 |
 | DECISION19 | LinkedIn 지침의 자리 | `career-connector` 에 절 하나를 더한다. 새 스킬을 만들지 않는다 | 작성자 | 원고 파일, 공개 범위, 승인 규칙을 같은 스킬이 이미 갖는다. 스킬을 나누면 원고 고치기 절차가 두 곳에 생긴다 |
 | DECISION20 | LinkedIn 의 대조에 쓰는 화면 | 프로필 화면과 프로젝트 목록 화면의 보이는 글로 대조한다. 편집 화면의 입력 칸 값은 읽지 않는다 | 작성자 | 범용 읽기는 입력 칸의 값을 읽지 않는다(스펙 REQ14). 저장한 값이 서버에서 다시 그려진 화면이라 저장됐는지 확인하는 데도 맞다 |
 | DECISION21 | LinkedIn 의 「저장」 이 사람 몫일 때 | 지침은 「저장」 을 마지막 단계로 두고 도구의 안내를 따르게 한다. 지금은 넘기기 카드, 서비스 연결 스펙의 사람 몫 단추 PR 뒤에는 칸을 넣는 카드와 「저장」 하나만 담은 카드 두 장이다 | 작성자 | 서비스 연결 스펙이 원티드·LinkedIn 스펙 DECISION37 을 「사람 몫 단추도 그 단추만 담은 카드를 승인하면 비서가 누른다」 로 바꿨다(그 스펙 DECISION56). 지침이 도구의 거절 안내를 따르면 어느 PR 이 먼저 나가도 지침을 다시 고치지 않는다 |
@@ -462,7 +462,7 @@ flowchart TD
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 비서 웹의 사이트 반영은 MCP 서버가 「내 브라우저」 중계로 한다 | architecture | 옮기기 전 fos-agents 의 ADR-145 가 남겼고 이 저장소로는 옮기지 않았다. 지금 방향은 [ADR-20261129 / plugin-safety-boundary](../../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다. 그 ADR 은 화면 탐색을 범용 도구로 옮기고 플러그인에는 안전 경계만 두기로 했다 | 이 설계와 `connectors/career/plugin/src/wanted/` |
-| 스펙 DECISION60 부터 DECISION64, 이 설계의 DECISION7 부터 DECISION11 | architecture | 새 ADR [ADR-20261201 / browser-write-approval](../../../backend/docs/adr/ADR-20261201-browser-write-approval.md). [ADR-20261128 / agent-browser](../../adr/ADR-20261128-agent-browser.md) 이 정한 「탭이나 화면을 바꾸는 동작은 늘 승인 카드로 한다」 와 [ADR-080](../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 에 둔 브라우저 예외를 일부 대체하고, 두 ADR 의 「대체된 부분」 에 적는다 | 이 설계의 「두 번째 PR 쓰기 판정과 승인 없는 동작」, 구현한 뒤에는 [에이전트의 내 브라우저 조작](../agent-browser.md) 의 「도구」 |
-| 스펙 DECISION44, DECISION47, 이 설계의 DECISION15, DECISION16 | architecture | 새 ADR [ADR-20261201 / browser-approval-wake](../../../backend/docs/adr/ADR-20261201-browser-approval-wake.md). [ADR-040](../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 결정 표의 연속 상한 행을 일부 대체하고 그 ADR 의 「대체된 부분」 에 적는다 | 이 설계의 「두 번째 PR 승인한 카드로 이어 가기」, 구현한 뒤에는 [플러그인 정책](../connector-policy.md) 의 「플러그인 승인」 |
-| DECISION12 부터 DECISION14, DECISION17 부터 DECISION25 | 필요 없음 | 범용 조작의 동작 방법과 지침의 자리라 이 설계와 기능 파일이 갖는다. 되돌릴 때 데이터나 외부 계약을 바꾸지 않는다 | 이 설계, 구현한 뒤에는 [에이전트의 내 브라우저 조작](../agent-browser.md) 과 [기능 파일](../profile-browser-sync.md) |
+| 비서 웹의 사이트 반영은 MCP 서버가 「내 브라우저」 중계로 한다 | architecture | 옮기기 전 fos-agents 의 ADR-145 가 남겼고 이 저장소로는 옮기지 않았다. 지금 방향은 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다. 그 ADR 은 화면 탐색을 범용 도구로 옮기고 플러그인에는 안전 경계만 두기로 했다 | 이 설계와 `connectors/career/plugin/src/wanted/` |
+| 스펙 DECISION60 부터 DECISION64, 이 설계의 DECISION7 부터 DECISION11 | architecture | 새 ADR [ADR-20261201 / browser-write-approval](../../../../backend/docs/adr/ADR-20261201-browser-write-approval.md). [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 이 정한 「탭이나 화면을 바꾸는 동작은 늘 승인 카드로 한다」 와 [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 에 둔 브라우저 예외를 일부 대체하고, 두 ADR 의 「대체된 부분」 에 적는다 | 이 설계의 「두 번째 PR 쓰기 판정과 승인 없는 동작」, 구현한 뒤에는 [에이전트의 내 브라우저 조작](../agent-browser/README.md) 의 「도구」 |
+| 스펙 DECISION44, DECISION47, 이 설계의 DECISION15, DECISION16 | architecture | 새 ADR [ADR-20261201 / browser-approval-wake](../../../../backend/docs/adr/ADR-20261201-browser-approval-wake.md). [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 결정 표의 연속 상한 행을 일부 대체하고 그 ADR 의 「대체된 부분」 에 적는다 | 이 설계의 「두 번째 PR 승인한 카드로 이어 가기」, 구현한 뒤에는 [플러그인 정책](../../connectors/connector-policy/README.md) 의 「플러그인 승인」 |
+| DECISION12 부터 DECISION14, DECISION17 부터 DECISION25 | 필요 없음 | 범용 조작의 동작 방법과 지침의 자리라 이 설계와 기능 파일이 갖는다. 되돌릴 때 데이터나 외부 계약을 바꾸지 않는다 | 이 설계, 구현한 뒤에는 [에이전트의 내 브라우저 조작](../agent-browser/README.md) 과 [기능 파일](README.md) |

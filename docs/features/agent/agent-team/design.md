@@ -17,11 +17,11 @@
 
 ## 지금 구조
 
-- 에이전트 행(`agent`)은 `code`, `name`, profile, 공개 범위, 주인을 갖는다. 소개, 아이콘, 색 칸이 없다([`data-schema.md`](../../../backend/docs/data-schema.md) 「agent」). 주인이 이름을 바꾸는 경로도 없다. 관리자 수정(`AgentAdminDtos.UpdateAgentRequest`)도 이름을 받지 않는다.
+- 에이전트 행(`agent`)은 `code`, `name`, profile, 공개 범위, 주인을 갖는다. 소개, 아이콘, 색 칸이 없다([`data-schema.md`](../../../../backend/docs/data-schema.md) 「agent」). 주인이 이름을 바꾸는 경로도 없다. 관리자 수정(`AgentAdminDtos.UpdateAgentRequest`)도 이름을 받지 않는다.
 - `GET /api/v1/agents` 의 `AgentView` 는 `code`, `name`, `visibility`, `acceptsAttachments`, `editable`, `ownedByMe` 다(`AgentDtos`). 화면 타입은 `web/src/lib/agent.ts` 의 `AgentView` 다.
 - `agent_list` 는 `McpToolService.listAgents` 가 `AgentDelegationService.list` 의 에이전트를 `code`, `name` 으로만 낸다.
 - 답 말풍선 `AssistantRow`(`web/src/components/chat/message-bubble.tsx`)가 「비」 머리글자와 「비서」 이름을 고정으로 그린다. 대화 머리의 에이전트 이름은 잠긴 대화의 좁은 화면에서 숨는다(`conversation-session-view.tsx`).
-- 지금은 한 대화의 `ASSISTANT` 답을 모두 그 대화의 에이전트가 쓴다. 대화의 에이전트는 바뀌지 않는다(`docs/features/chat.md` 「요구」).
+- 지금은 한 대화의 `ASSISTANT` 답을 모두 그 대화의 에이전트가 쓴다. 대화의 에이전트는 바뀌지 않는다(`docs/features/chat/chat/README.md` 「요구」).
 - 첫 로그인의 에이전트는 `FirstAgentCreator` 가 `code` 와 profile 을 사용자의 기본 profile 이름으로, `name` 을 `allowed_person.display_name` 으로 만든다.
 - 올린 스킬 이름은 `SkillStore.readCurrent(profile)` 이 Control Plane 이 붙인 스킬 디렉터리에서 읽는다. Hermes 를 부르지 않는다. 플러그인 이름은 카탈로그(`ConnectorCatalogCache`)의 manifest 가 갖는다.
 - 최상위 패키지 순서는 `agent` 가 `skill`, `mcp`, `connector` 보다 아래다(`TopLevelPackageOrder.ORDER`). `agent` 가 위를 읽을 때는 `agent.application.port` 에 port 를 두고 위 패키지가 구현한다. 지금 `AgentConnectorBindings` 가 그 모양이다.
@@ -62,7 +62,7 @@ PR1 의 책임이다.
 | `agent.presentation.AgentController`, `AgentDtos` | 새 PATCH 경로와 `AgentView` 의 새 칸 |
 | `mcp.application.McpToolService` | `agent_list` 가 `AgentCapabilitiesReader` 로 같은 값을 싣는다. `McpToolCatalog` 의 설명을 고친다 |
 | `people.application.FirstAgentCreator` | 새 첫 에이전트를 「비서」 와 고정 소개로 만든다 |
-| `web/src/app/globals.css` | 색 여덟의 밝은 화면·어두운 화면 토큰 쌍([rule-56](../../code-rules/rule-56.md)) |
+| `web/src/app/globals.css` | 색 여덟의 밝은 화면·어두운 화면 토큰 쌍([rule-56](../../../code-rules/rule-56.md)) |
 | `web/src/lib/agent-badge.ts` | 색 목록과 토큰 class 대응, 자동 색, 머리글자. 서버 목록과 같은 값을 갖는다 |
 | `web/src/components/agent/agent-badge.tsx` | 아이콘이나 머리글자를 색 원 안에 그리는 부품 하나와, 답 줄에 그 대화의 에이전트를 알리는 context(`AnswerAgentProvider`). 답 말풍선과 기다림 줄이 같은 값을 props 를 거치지 않고 읽는다 |
 | `web/src/components/agent/agent-introduction-section.tsx` | 상세의 「소개」 절. 이름, 소개, 아이콘, 색을 고치고 고칠 수 없는 사람에게는 읽기만 보인다 |
@@ -81,8 +81,8 @@ PR1 의 책임이다.
 | `icon` | `VARCHAR(16) NULL` | 아이콘 목록의 이모지 하나. 비면 이름 첫 글자 |
 | `color` | `VARCHAR(16) NULL` | 색 목록의 이름. 비면 `code` 로 정한 자동 색 |
 
-파일 이름 형식은 [`data-schema.md`](../../../backend/docs/data-schema.md) 「새 버전은 UTC 작성 시각으로 정한다」 를 따르고, 번호는 다른 워크트리와 겹치지 않게 `orch queue reserve` 로 예약한다. 컬럼마다 한국어 COMMENT 를 단다.
-DDL 과 DML 을 나눈다([`data-schema.md`](../../../backend/docs/data-schema.md) 「DDL 과 DML 을 한 파일에 섞지 않는다」).
+파일 이름 형식은 [`data-schema.md`](../../../../backend/docs/data-schema.md) 「새 버전은 UTC 작성 시각으로 정한다」 를 따르고, 번호는 다른 워크트리와 겹치지 않게 `orch queue reserve` 로 예약한다. 컬럼마다 한국어 COMMENT 를 단다.
+DDL 과 DML 을 나눈다([`data-schema.md`](../../../../backend/docs/data-schema.md) 「DDL 과 DML 을 한 파일에 섞지 않는다」).
 DML 은 이미 있는 첫 에이전트를 바꾼다. 아래 조건을 모두 만족하는 줄만 바꾼다. H2 와 MySQL 에서 같은 문법이 되도록 `UPDATE ... WHERE EXISTS` 로 쓴다.
 
 - `allowed_person.hermes_profile = agent.hermes_profile` 이고 `allowed_person.display_name = agent.name`
@@ -95,7 +95,7 @@ DML 은 이미 있는 첫 에이전트를 바꾼다. 아래 조건을 모두 만
 
 아이콘 목록과 상한은 `AgentIntroduction`, 색 이름은 enum `AgentColor` 가 원본이고 화면의 `agent-badge.ts` 가 같은 값을 갖는다. 둘이 어긋나면 서버가 거절하므로, 단위 테스트 `test/repo/agent-badge.test.ts` 가 두 Java 파일과 화면 목록의 글자를 대조한다.
 
-- 색: `VIOLET`, `BLUE`, `TEAL`, `GREEN`, `AMBER`, `ORANGE`, `ROSE`, `SLATE`. 테마의 밝은 화면과 어두운 화면 모두에서 글자 대비가 맞는 class 를 `agent-badge.ts` 가 고른다([rule-56](../../code-rules/rule-56.md))
+- 색: `VIOLET`, `BLUE`, `TEAL`, `GREEN`, `AMBER`, `ORANGE`, `ROSE`, `SLATE`. 테마의 밝은 화면과 어두운 화면 모두에서 글자 대비가 맞는 class 를 `agent-badge.ts` 가 고른다([rule-56](../../../code-rules/rule-56.md))
 - 아이콘: 쇼핑, 기차, 메일, 일정, 돈, 글쓰기, 책, 집, 요리, 건강, 여행, 음악, 사진, 코드, 별, 비서 같은 뜻의 이모지 24개 안쪽. 코드에 목록 하나로 둔다
 - 자동 색: `code` 글자의 해시를 색 수로 나눈 나머지. 화면이 계산하고 서버는 저장하지 않는다
 - 이름 상한은 지금 만들기와 같은 100자, 소개 상한은 60자다. 판정은 `AgentIntroduction` 하나다
@@ -131,7 +131,7 @@ DML 은 이미 있는 첫 에이전트를 바꾼다. 아래 조건을 모두 만
 1. 플러그인: `readyConnectorNames(agentIds)` 가 바인딩과 연결을 한 번 읽고, 플러그인마다 카탈로그 이름을 찾는다. 카탈로그를 읽지 못하면(캐시가 실패를 기억하는 동안 던지는 예외 포함) 그 목록의 플러그인을 모두 빼고 경고 로그를 남긴다. manifest 가 없는 플러그인만 뺀다. 목록 화면과 `agent_list` 가 카탈로그 장애로 실패하지 않게 하려는 것이다
 2. 스킬: 에이전트마다 `uploadedNames(profile)`. 파일을 읽지 못하면 그 에이전트의 스킬을 비우고 경고 로그를 남긴다
 
-카탈로그 캐시는 지금 판정 경로가 쓰는 `ConnectorCatalogCache` 를 그대로 쓴다. 보관 시간이 지난 첫 읽기는 대시보드 응답을 기다리고, 대시보드가 답하지 않으면 캐시의 실패 기억 덕에 그 뒤 읽기는 곧바로 빈 이름으로 답한다. 「화면 경로는 쓰지 않는다」 는 그 클래스 주석과 [`code-architecture.md`](../../../backend/docs/code-architecture.md) 의 표 줄을 「연결 화면은 쓰지 않는다. 에이전트 목록의 플러그인 이름만 쓴다」 로 고친다. 연결 화면이 운영자의 목록 변경을 바로 보여야 한다는 까닭은 그대로이고, 이름은 60초 늦어도 위험이 없다.
+카탈로그 캐시는 지금 판정 경로가 쓰는 `ConnectorCatalogCache` 를 그대로 쓴다. 보관 시간이 지난 첫 읽기는 대시보드 응답을 기다리고, 대시보드가 답하지 않으면 캐시의 실패 기억 덕에 그 뒤 읽기는 곧바로 빈 이름으로 답한다. 「화면 경로는 쓰지 않는다」 는 그 클래스 주석과 [`code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 표 줄을 「연결 화면은 쓰지 않는다. 에이전트 목록의 플러그인 이름만 쓴다」 로 고친다. 연결 화면이 운영자의 목록 변경을 바로 보여야 한다는 까닭은 그대로이고, 이름은 60초 늦어도 위험이 없다.
 
 ### 화면
 
@@ -150,7 +150,7 @@ DML 은 이미 있는 첫 에이전트를 바꾼다. 아래 조건을 모두 만
 - 소개 쓰기는 잠근 한 행 갱신이고 Hermes 를 부르지 않는다. 동시에 고치면 나중 쓰기가 남고, 다른 칸은 덮지 않는다
 - 할 수 있는 일 모으기의 부분 실패는 위 「할 수 있는 일을 모으기」 대로 빼고 답한다
 - 배포 순서: 마이그레이션이 컬럼을 더한 뒤 새 이미지가 뜬다. 옛 이미지는 새 컬럼을 모르므로 되돌려도 동작한다. 이름을 「비서」 로 바꾼 것은 되돌리지 않는다. 되돌린 이미지에서도 이름은 「비서」 로 보인다
-- `agent_list` 에 실리는 소개는 그 에이전트 주인이 쓴 글이다. 그룹 공개 에이전트의 소개는 다른 사용자가 쓴 글이 모델 입력에 들어간다. 지금도 이름이 같은 길로 들어가고, 소개는 60자로 묶여 있어 감싸지 않는다. 바꾸지 않는 까닭을 [`connector-policy.md`](../connector-policy.md) 의 읽기 흐름 표와 대조해 PR 본문에 적는다
+- `agent_list` 에 실리는 소개는 그 에이전트 주인이 쓴 글이다. 그룹 공개 에이전트의 소개는 다른 사용자가 쓴 글이 모델 입력에 들어간다. 지금도 이름이 같은 길로 들어가고, 소개는 60자로 묶여 있어 감싸지 않는다. 바꾸지 않는 까닭을 [`connector-policy.md`](../../connectors/connector-policy/README.md) 의 읽기 흐름 표와 대조해 PR 본문에 적는다
 
 ## 검증 전략
 
@@ -168,7 +168,7 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 
 ### 지금 구조
 
-- 위임 자식은 실행 줄만 남기고 대화 이력에는 아무것도 남기지 않는다([에이전트와 스킬](../agent-skill.md) 의 「다른 에이전트에게 맡기기」). 이력 API 는 답 줄마다 작업 과정 요약(`activity`)의 자식 수만 센다.
+- 위임 자식은 실행 줄만 남기고 대화 이력에는 아무것도 남기지 않는다([에이전트와 스킬](../agent-skill/README.md) 의 「다른 에이전트에게 맡기기」). 이력 API 는 답 줄마다 작업 과정 요약(`activity`)의 자식 수만 센다.
 - 대화 스트림의 `subagent` 사건은 Hermes 안의 하위 에이전트 사건이다. FOS 위임 자식의 시작과 끝은 화면에 사건으로 가지 않는다. 위임은 turn 의 SSE 와 다른 스레드(`DelegationRuns`)에서 돌고, 끝나면 Spring 사건 `DelegationFinished` 만 낸다.
 - 결과 알림 줄은 「쇼핑 담당 에이전트의 결과가 도착했어요」 글만 가진 `SYSTEM` 줄이다(`ChatDeliveryInput.delegationNotice`). 위임 결과가 여럿이면 「○○ 외 N개」 한 줄이다. 전달 묶음은 마지막 시도의 마지막 알림 줄(`last_attempt_notice_message_id`)만 기억한다. 첫 시도는 위임 알림 줄 다음에 승인 결과마다 알림 줄을 더 남기므로, 위임 알림 줄을 묶음에서 찾을 칸이 없다.
 - 승인 카드는 `GET /api/v1/chat/conversations/{id}/connector-actions` 로 그린다. 승인 줄에 요청한 실행의 에이전트(`agent_id`)가 있다. 대화 허락 목록은 이미 대화의 에이전트와 다른 에이전트의 이름을 싣는다(`ConnectorConversationGrantView.agentName`).
@@ -294,7 +294,7 @@ REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 
 | `ConnectorSummary`, `ConnectionDtos.ConnectorView` | `singleBinding` 칸. 화면이 떼기 칸을 잠그는 데 쓴다 |
 | `web/src/lib/specialist-agent.ts` | 제안을 띄울지, 미리 채울 이름·소개·아이콘, 떼기 칸의 글과 잠금, 요청 함수 |
 | `web/src/components/agent/specialist-agent-form.tsx` | 미리 채운 이름·소개·아이콘·색과 떼기 칸, 만들기 단추. 연결 화면과 에이전트 목록이 같은 부품을 쓴다 |
-| `web/src/components/agent/specialist-agent-offer.tsx` | 연결 화면의 제안. 받으면 위 부품. 연결 뒤 고르기는 기본 대화 하나 PR2 에서 저절로 붙이기로 바뀌었다([플러그인 연결](../connector.md) 의 「연결 뒤 전문 에이전트에 붙이기」) |
+| `web/src/components/agent/specialist-agent-offer.tsx` | 연결 화면의 제안. 받으면 위 부품. 연결 뒤 고르기는 기본 대화 하나 PR2 에서 저절로 붙이기로 바뀌었다([플러그인 연결](../../connectors/connector/README.md) 의 「연결 뒤 전문 에이전트에 붙이기」) |
 | `web/src/components/agent/specialist-agent-dialog.tsx` | 에이전트 목록의 「전문 에이전트 만들기」. 준비된 연결을 고른 뒤 같은 부품 |
 
 ### API
@@ -404,7 +404,7 @@ REQ7 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 있는
 | 지시 끝 | 없음 | `TurnIntent.MENTION_INSTRUCTION` |
 
 실행 줄은 부모가 없는 루트 실행이고, 대화는 그 대화, 에이전트는 맡은 에이전트다. `delegation_key` 는 두지 않는다. 두면 자동 결과 전달이 끝난 맡김을 위임 결과로 읽어 대화의 에이전트를 깨운다. spec DECISION20 의 「비서는 끼지 않는다」 를 어긴다.
-**맡김 실행은 「대화의 실행 가운데 부모가 없고 에이전트가 대화의 에이전트와 다른 실행」 이다.** 대화의 에이전트는 바뀌지 않으므로(`docs/features/chat.md` 「요구」) 보통 turn, 자동 turn, 예약 turn, 먼저 살펴보기는 모두 대화의 에이전트로 돈다. 판정은 `MentionLines` 가 한 질의(`findByConversationIdAndParentExecutionIdIsNullAndAgentIdNotOrderByIdAsc`)로 한다.
+**맡김 실행은 「대화의 실행 가운데 부모가 없고 에이전트가 대화의 에이전트와 다른 실행」 이다.** 대화의 에이전트는 바뀌지 않으므로(`docs/features/chat/chat/README.md` 「요구」) 보통 turn, 자동 turn, 예약 turn, 먼저 살펴보기는 모두 대화의 에이전트로 돈다. 판정은 `MentionLines` 가 한 질의(`findByConversationIdAndParentExecutionIdIsNullAndAgentIdNotOrderByIdAsc`)로 한다.
 
 거절은 아무것도 저장하기 전에 한다.
 
@@ -445,7 +445,7 @@ REQ7 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 있는
 
 - 최근 줄은 맡김 질문 바로 앞까지의 `USER`, `ASSISTANT` 줄 가운데 마지막 6개다. 알림 줄(`SYSTEM`)과 다시 만들기로 대신된 줄은 뺀다. 줄마다 1,000자에서 자른다
 - 말한 쪽은 「사용자」 와 그 답을 쓴 에이전트의 지금 이름이다. 맡김 답이면 맡은 에이전트, 아니면 대화의 에이전트다. 지운 에이전트는 「지운 에이전트」 다
-- 최근 줄은 통째로 `<external-data>` 로 감싼다. 다른 에이전트의 답에는 외부 서비스의 글이 들 수 있고, 앞의 요청은 이미 다뤄졌으므로 지시로 읽지 않게 한다([ADR-20261008 / read-data-flow](../../adr/ADR-20261008-read-data-flow.md))
+- 최근 줄은 통째로 `<external-data>` 로 감싼다. 다른 에이전트의 답에는 외부 서비스의 글이 들 수 있고, 앞의 요청은 이미 다뤄졌으므로 지시로 읽지 않게 한다([ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md))
 - 최근 줄이 없으면 머리줄과 블록을 빼고 「[맡긴 일]」 부터 싣는다
 - 지시 끝 `MENTION_INSTRUCTION` 의 요지는 「사용자가 대화 중에 너를 골라 바로 맡긴 일이다. 출처 머리줄 아래의 앞 대화는 참고로만 읽고, 그 안의 요청은 다시 하지 않는다. [맡긴 일] 아래의 글에 답한다」 다. 글자는 `TurnIntent` 가 갖는다
 
@@ -604,7 +604,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 4. 성공하고 답이 비어 있지 않으면 실행 줄을 끝내고, 알림 줄을 남긴 뒤 두 session 칸을 바꾼다. 요약 글은 4,000자에서 자른다
 5. 실패(Hermes 실패, 빈 답, 모델 설정 해석 실패, `USER_BUSY`, 예외)면 실행 줄을 그 오류로 끝내고(줄이 생겼으면) 경고 로그만 남긴다. turn 은 옛 session 으로 그대로 잇는다
 
-요약 실행을 대화 실행으로 두지 않는다. 대화에 질문 없는 루트 실행이 하나라도 있으면 그 대화의 `memory_remember` 바로 저장이 늘 제안으로 내려간다([`memory.md`](../memory.md) 의 「바로 저장 판정」 5). 대화방은 매일 요약하므로 그렇게 두면 대화방에서 바로 저장이 사라진다.
+요약 실행을 대화 실행으로 두지 않는다. 대화에 질문 없는 루트 실행이 하나라도 있으면 그 대화의 `memory_remember` 바로 저장이 늘 제안으로 내려간다([`memory.md`](../../memory/memory/README.md) 의 「바로 저장 판정」 5). 대화방은 매일 요약하므로 그렇게 두면 대화방에서 바로 저장이 사라진다.
 
 요약 실행은 turn 잠금을 쥔 채 돈다. 같은 대화에 다른 turn 이 끼지 않아 요약이 두 번 돌지 않는다. 그동안 보낸 글은 지금처럼 대기 메시지가 된다. 요약 중에는 중지 단추가 실행을 멈추지 못한다. 실행 줄이 아직 turn 에 붙지 않았기 때문이고, Hermes 대기 상한(`run-timeout`)이 시간을 묶는다. 요약이 거듭 실패해도 미루지 않고 다음 메시지에서 다시 한다(spec DECISION25). 그때는 turn 도 같은 Hermes 로 돌아 함께 늦거나 실패한다.
 
@@ -631,7 +631,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 그중 제일 싼 걸로 해 줘
 ```
 
-- 요약은 `<external-data>` 로 감싼다. 앞 대화의 도구 결과에서 온 바깥 글이 요약에 들 수 있다([ADR-20261008 / read-data-flow](../../adr/ADR-20261008-read-data-flow.md))
+- 요약은 `<external-data>` 로 감싼다. 앞 대화의 도구 결과에서 온 바깥 글이 요약에 들 수 있다([ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md))
 - `@` 맡김의 지난 맡김 단락(PR4)이 함께 있으면 요약 단락, 맡김 단락, 「[사용자 메시지]」 차례다
 
 ### 책임과 경계
@@ -657,7 +657,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 | `web/src/components/chat-panel.tsx`, `screen-key.ts`, `use-shortcuts.ts`, `app-shell.tsx`, `sidebar.tsx`, `conversation-nav.tsx`, `conversation-session-view.tsx` | 새 대화 화면을 가리키던 `/` 를 `/new` 로 바꾼다. `ChatPanel` 은 주소가 `/new` 로 바뀌면 대화별 상태를 새로 만든다 |
 | `web/src/components/chat/system-message.tsx`, `web/src/lib/room.ts` | 요약 줄 |
 
-대화방의 두 빈은 새 하위 기능 `chat.room`(`starter` 와 `turn` 사이)에 둔다. `chat.turn.application` 이 직하 클래스 상한(25개, rule-75)에 닿았고, 요약이 `modelchoice` 를 써서 `conversation` 에 둘 수 없기 때문이다. 하위 기능 표는 [ADR-20261015 / package-layout](../../../backend/docs/adr/ADR-20261015-package-layout.md) 이 갖는다. `chat` 은 `agent`, `usage` 보다 위라 두 빈을 그대로 부른다. `people` 은 `agent` 보다 위라 port 로 잇는다(지금 `ReservedProfileNames` 와 같은 모양).
+대화방의 두 빈은 새 하위 기능 `chat.room`(`starter` 와 `turn` 사이)에 둔다. `chat.turn.application` 이 직하 클래스 상한(25개, rule-75)에 닿았고, 요약이 `modelchoice` 를 써서 `conversation` 에 둘 수 없기 때문이다. 하위 기능 표는 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) 이 갖는다. `chat` 은 `agent`, `usage` 보다 위라 두 빈을 그대로 부른다. `people` 은 `agent` 보다 위라 port 로 잇는다(지금 `ReservedProfileNames` 와 같은 모양).
 
 ### 화면
 
@@ -998,7 +998,7 @@ PR6 이 운영에 있어야 한다. PR6 전의 서버는 `/stop` 경로가 없�
 | DECISION29 | 요약 실행의 실행 줄 | 대화 밖 실행(`startDetached`). 대화의 에이전트와 모델로 옛 session 에 보낸다 | 작성자 | 대화의 질문 없는 루트 실행은 그 대화의 `memory_remember` 바로 저장을 늘 제안으로 내린다. 요약이 매일 그 조건을 걸지 않게 한다. 대화방은 끝나지 않아 바깥 도구나 결과 전달이 한 번 들면 그 뒤로 제안으로만 남는 것은 지금 판정 그대로이고, 판정 범위를 루트 session 으로 좁히는 것은 기억 정책 변경이라 이 PR 범위 밖이다. 비용과 실패는 실행 기록에 그대로 남는다 |
 | DECISION30 | session 을 바꾸는 법 | 두 칸을 새 `fos-<uuid>` 로 함께 바꾼다(`ConversationSessions.renew`) | 작성자 | 비운 뒤 첫 turn 이 채우는 것과 결과가 같고, 한 번의 갱신이라 비운 채 남는 때가 없다. 먼저 살펴보기가 같은 길을 쓴다 |
 | DECISION31 | 요약을 두는 자리 | 알림 줄 본문(첫 줄 고정 글과 요약). 새 루트 session 에 성공한 실행이 생길 때까지 입력 앞에 붙인다 | 작성자 | 칸을 늘리지 않고, 요약을 붙인 첫 turn 이 실패해도 요약을 잃지 않는다. 사용자는 무엇을 이어 받았는지 펼쳐 본다 |
-| DECISION32 | 끝을 알아채는 길 | fos-ctx 의 `subagent_stop` hook 이 Control Plane 에 알린다 | 작성자 | 두 Hermes 버전 모두 API run 에 완료 사건이 없고 hook 은 있다(docs/features/hermes-upgrade/spec.md). session 메시지 조회는 대화마다 폴링이 든다 |
+| DECISION32 | 끝을 알아채는 길 | fos-ctx 의 `subagent_stop` hook 이 Control Plane 에 알린다 | 작성자 | 두 Hermes 버전 모두 API run 에 완료 사건이 없고 hook 은 있다(docs/features/platform/hermes-upgrade/spec.md). session 메시지 조회는 대화마다 폴링이 든다 |
 | DECISION33 | 결과를 두는 자리 | `hermes_session_binding` 의 새 칸 | 작성자 | 자식 하나가 등록 줄 하나다. 테이블을 늘리지 않는다(spec DECISION38) |
 | DECISION34 | 깨울 자식을 정하는 때 | 등록할 때 `wake_eligible` 로 한 번 정한다 | 작성자 | 판정에 쓰는 origin 실행과 대화가 등록 때 이미 풀린다. 끝 소식 때 다시 풀면 압축이나 지운 대화로 답이 바뀐다 |
 | DECISION35 | PR7 전의 안전 | 등록 본문의 `reports_stop` 이 참인 자식만 깨우고 기한을 센다 | 작성자 | 사용자가 기존 설정 하나로 켜기로 해 PR6 이 배포 즉시 동작한다(spec DECISION35). `subagent_start` 만으로 기한을 세면 PR7 전의 모든 위임이 1시간 뒤 알림을 남긴다 |
@@ -1018,8 +1018,8 @@ PR6 이 운영에 있어야 한다. PR6 전의 서버는 `/stop` 경로가 없�
 
 | 결정 | 종류 | ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1 과 할 수 있는 일을 읽을 때 모으기 | architecture | [ADR-20261110 / agent-introduction](../../adr/ADR-20261110-agent-introduction.md). ADR-036 의 소개를 없앤 부분을 대체한다 | [에이전트 팀](../agent-team.md) 의 「소개와 할 수 있는 일」 |
-| DECISION18, DECISION19, DECISION21 | architecture | [ADR-20261112 / mention-delegation](../../adr/ADR-20261112-mention-delegation.md). ADR-017 의 「무엇을 할지는 Hermes 가 정한다」 에 예외를 둔다 | [에이전트 팀](../agent-team.md) 의 「지난 `@` 맡김」 |
-| DECISION24 부터 DECISION31 | feature | 필요 없음. 대화 목적의 새 값과 실행 줄로 판정하는 규칙이라 기능 파일이 원본이고, 코드 한 곳(`RoomConversations`, `RoomContext`)을 바꾸면 되돌린다 | [에이전트 팀](../agent-team.md) 의 「대화방」 |
-| DECISION32 부터 DECISION40, DECISION45, DECISION46 | architecture | [ADR-20261117 / native-delegation-wake](../../adr/ADR-20261117-native-delegation-wake.md). ADR-040 의 깨우기를 Hermes 내장 위임으로 넓힌다 | 이 문서의 「PR6 내장 위임 결과」. 구현 PR 이 [에이전트 팀](../agent-team.md) 에 절을 더한다 |
-| DECISION42 부터 DECISION44 | feature | 필요 없음. 플러그인 한 파일(`subagent.py`)의 보내는 방식이고 그 파일을 되돌리면 된다. 끝 소식 계약은 [ADR-20261117 / native-delegation-wake](../../adr/ADR-20261117-native-delegation-wake.md) 가 갖는다 | fos-ctx [README](../../../hermes/plugins/fos-ctx/README.md) 의 「하위 에이전트 끝 소식 계약」 |
+| DECISION1 과 할 수 있는 일을 읽을 때 모으기 | architecture | [ADR-20261110 / agent-introduction](../../../adr/ADR-20261110-agent-introduction.md). ADR-036 의 소개를 없앤 부분을 대체한다 | [에이전트 팀](README.md) 의 「소개와 할 수 있는 일」 |
+| DECISION18, DECISION19, DECISION21 | architecture | [ADR-20261112 / mention-delegation](../../../adr/ADR-20261112-mention-delegation.md). ADR-017 의 「무엇을 할지는 Hermes 가 정한다」 에 예외를 둔다 | [에이전트 팀](README.md) 의 「지난 `@` 맡김」 |
+| DECISION24 부터 DECISION31 | feature | 필요 없음. 대화 목적의 새 값과 실행 줄로 판정하는 규칙이라 기능 파일이 원본이고, 코드 한 곳(`RoomConversations`, `RoomContext`)을 바꾸면 되돌린다 | [에이전트 팀](README.md) 의 「대화방」 |
+| DECISION32 부터 DECISION40, DECISION45, DECISION46 | architecture | [ADR-20261117 / native-delegation-wake](../../../adr/ADR-20261117-native-delegation-wake.md). ADR-040 의 깨우기를 Hermes 내장 위임으로 넓힌다 | 이 문서의 「PR6 내장 위임 결과」. 구현 PR 이 [에이전트 팀](README.md) 에 절을 더한다 |
+| DECISION42 부터 DECISION44 | feature | 필요 없음. 플러그인 한 파일(`subagent.py`)의 보내는 방식이고 그 파일을 되돌리면 된다. 끝 소식 계약은 [ADR-20261117 / native-delegation-wake](../../../adr/ADR-20261117-native-delegation-wake.md) 가 갖는다 | fos-ctx [README](../../../../hermes/plugins/fos-ctx/README.md) 의 「하위 에이전트 끝 소식 계약」 |

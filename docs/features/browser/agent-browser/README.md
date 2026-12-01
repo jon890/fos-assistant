@@ -1,8 +1,10 @@
 # 에이전트의 내 브라우저 조작
 
-사용자가 로그인한 「내 브라우저」 에서 에이전트가 탭을 정리하고 화면을 읽으며, 승인받은 화면에서 양식과 글 초안을 채우는 기능이다. 요구와 결정은 [스펙](agent-browser/spec.md), 모듈 경계와 단계별 설계는 [설계](agent-browser/design.md), 결정의 근거는 [ADR-20261128 / agent-browser](../adr/ADR-20261128-agent-browser.md) 가 갖는다. 플러그인이 화면 탐색을 이 도구에 넘기고 안전 경계만 맡는 방향은 [ADR-20261129 / plugin-safety-boundary](../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다.
+상태: 구현됨
 
-covers: `docs/features/agent-browser/spec.md`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java`, `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/port/BrowserTabRequests.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRequester.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRunners.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabCloseRunner.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabOpenRunner.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserPageActRunner.java`, `backend/src/main/java/com/bifos/assistant/browser/application/BrowserPageActs.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java`, `backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java`, `backend/src/main/java/com/bifos/assistant/browser/application/BrowserSiteBlocks.java`, `backend/src/main/java/com/bifos/assistant/runtime/application/BrowserToolSites.java`, `backend/src/main/resources/browser/page-read.js`
+사용자가 로그인한 「내 브라우저」 에서 에이전트가 탭을 정리하고 화면을 읽으며, 승인받은 화면에서 양식과 글 초안을 채우는 기능이다. 요구와 결정은 [스펙](spec.md), 모듈 경계와 단계별 설계는 [설계](design.md), 결정의 근거는 [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 가 갖는다. 플러그인이 화면 탐색을 이 도구에 넘기고 안전 경계만 맡는 방향은 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다.
+
+covers: `docs/features/browser/agent-browser/spec.md`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java`, `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/port/BrowserTabRequests.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRequester.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRunners.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabCloseRunner.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabOpenRunner.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserPageActRunner.java`, `backend/src/main/java/com/bifos/assistant/browser/application/BrowserPageActs.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java`, `backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java`, `backend/src/main/java/com/bifos/assistant/browser/application/BrowserSiteBlocks.java`, `backend/src/main/java/com/bifos/assistant/runtime/application/BrowserToolSites.java`, `backend/src/main/resources/browser/page-read.js`
 
 구현 순서는 스펙의 DECISION12 가 정한다. 이 파일은 지금 동작하는 것만 적는다.
 
@@ -14,9 +16,9 @@ covers: `docs/features/agent-browser/spec.md`, `backend/src/main/java/com/bifos/
 
 ## 도구
 
-바뀔 예정: 사람이 연 대화의 흐름에서 띄운 화면 조작 카드를 승인하면 알림 줄과 함께 자동 turn 이 열려 에이전트가 결과를 받아 이어 간다. 먼저 살펴보기, 매일 깨우기, 예약 작업이 띄운 카드는 지금처럼 알림 줄만 남는다([원티드·LinkedIn 프로필 반영 스펙](profile-browser-sync/spec.md) REQ26, DECISION44, 사용자 2026-12-01). 아직 구현하지 않았다.
+바뀔 예정: 사람이 연 대화의 흐름에서 띄운 화면 조작 카드를 승인하면 알림 줄과 함께 자동 turn 이 열려 에이전트가 결과를 받아 이어 간다. 먼저 살펴보기, 매일 깨우기, 예약 작업이 띄운 카드는 지금처럼 알림 줄만 남는다([원티드·LinkedIn 프로필 반영 스펙](../profile-browser-sync/spec.md) REQ26, DECISION44, 사용자 2026-12-01). 아직 구현하지 않았다.
 
-바뀔 예정: 승인 카드는 사이트의 데이터를 바꾸는 쓰기 단계에만 받는다. 접힌 글 펼치기와 다른 화면으로 옮기는 누르기, 탭 열기와 탭 닫기는 카드 없이 하고, 사람 몫 요소와 쓰기인지 정할 수 없는 누르기는 지금처럼 카드를 받는다. 막는 사이트와 다른 작업이 쥔 탭은 지금처럼 건드리지 않는다. 화면 읽기는 체크 칸과 스위치의 켜짐 상태, 고르기 칸에서 고른 선택지 이름을 함께 돌려주고, 편집기의 문단 나눔은 글을 보내지 않는 방식으로 넣는다([원티드·LinkedIn 프로필 반영 스펙](profile-browser-sync/spec.md) REQ27, DECISION60, DECISION63, 사용자 2026-12-01). 아직 구현하지 않았다.
+바뀔 예정: 승인 카드는 사이트의 데이터를 바꾸는 쓰기 단계에만 받는다. 접힌 글 펼치기와 다른 화면으로 옮기는 누르기, 탭 열기와 탭 닫기는 카드 없이 하고, 사람 몫 요소와 쓰기인지 정할 수 없는 누르기는 지금처럼 카드를 받는다. 막는 사이트와 다른 작업이 쥔 탭은 지금처럼 건드리지 않는다. 화면 읽기는 체크 칸과 스위치의 켜짐 상태, 고르기 칸에서 고른 선택지 이름을 함께 돌려주고, 편집기의 문단 나눔은 글을 보내지 않는 방식으로 넣는다([원티드·LinkedIn 프로필 반영 스펙](../profile-browser-sync/spec.md) REQ27, DECISION60, DECISION63, 사용자 2026-12-01). 아직 구현하지 않았다.
 
 | 도구 | 하는 일 |
 | --- | --- |
@@ -30,14 +32,14 @@ covers: `docs/features/agent-browser/spec.md`, `backend/src/main/java/com/bifos/
 - 브라우저는 늘 요청자의 것이다. 도구는 사용자나 브라우저를 인자로 받지 않는다.
 - 승인 결과는 대화의 알림 줄로 남고 에이전트를 다시 깨우지 않는다. 결과 글에는 닫은 수와 건너뛴 수만 있고 탭 제목과 주소는 없다.
 - 「직접 할게요」 로 사람이 쥔 동안은 승인해도 실행하지 않는다.
-- 은행·카드, 증권·간편결제, 결제대행, 정부 본인 인증, 계정·비밀번호 화면은 막는 사이트다. 그 탭은 목록에 없고 읽거나 찍거나 닫거나 누르지 않으며, 그 주소는 열지 않는다. 목록은 [설계](agent-browser/design.md) 의 「PR2 막는 사이트」 가 가리킨다.
+- 은행·카드, 증권·간편결제, 결제대행, 정부 본인 인증, 계정·비밀번호 화면은 막는 사이트다. 그 탭은 목록에 없고 읽거나 찍거나 닫거나 누르지 않으며, 그 주소는 열지 않는다. 목록은 [설계](design.md) 의 「PR2 막는 사이트」 가 가리킨다.
 - 관리자는 「브라우저」(`/admin/browsers`)의 「에이전트가 보지 않는 사이트」 에서 그룹의 막는 사이트를 더하고 지운다. 더한 사이트와 그 아래 호스트도 기본 목록과 똑같이 막는다. 목록을 읽지 못하면 모든 사이트를 막는다.
 - 먼저 살펴보기는 쓰기 설정과 관계없이 브라우저 도구(`McpBrowserTabCalls.NAMES`)를 받는다. 바꾸는 동작은 카드로만 한다. 카드는 그 대화의 「맡긴 일」 탭에 남아 사람이 볼 때까지 아무것도 하지 않는다.
 - 실행 기록과 관리자 원문 보기에는 브라우저 도구의 인자와 결과를 남기지 않는다. 도구 줄과 실행 기록에는 그 호출이 다룬 사이트 이름(호스트)만 보인다. 전체 주소, 화면 글, 넣은 글, 사진은 남지 않는다.
 
 ## 사람 몫 자동 멈춤
 
-바뀔 예정: 로그인 화면의 아이디와 비밀번호는 에이전트 도구가 넣지 않는 것은 그대로이고, 사람이 대화 카드에 넣은 값과 저장한 값을 Control Plane 이 도구 밖에서 넣는다. 읽은 화면이 비밀번호 칸이 있는 로그인 화면이거나 그 실행의 탭이 계정 로그인 화면(`nid.naver.com` 등)에서 멈추면 화면 글 대신 로그인 넘기기를 낸다. 막는 사이트에서는 로그인을 저장하지 않되, 계정 로그인 화면은 통합 계정까지 저장한다. 막는 사이트를 도구가 보지 않는 판정은 그대로다([로그인 정보 보관과 대화 안 로그인 스펙](in-chat-login/spec.md) REQ1, REQ7, REQ10, DECISION29, DECISION30, 사용자 2026-11-30. 구조는 [설계](in-chat-login/design.md) 의 「PR1 에이전트 도구의 로그인 신호」 와 「PR1 막는 사이트의 묶음」). 아직 구현하지 않았다.
+바뀔 예정: 로그인 화면의 아이디와 비밀번호는 에이전트 도구가 넣지 않는 것은 그대로이고, 사람이 대화 카드에 넣은 값과 저장한 값을 Control Plane 이 도구 밖에서 넣는다. 읽은 화면이 비밀번호 칸이 있는 로그인 화면이거나 그 실행의 탭이 계정 로그인 화면(`nid.naver.com` 등)에서 멈추면 화면 글 대신 로그인 넘기기를 낸다. 막는 사이트에서는 로그인을 저장하지 않되, 계정 로그인 화면은 통합 계정까지 저장한다. 막는 사이트를 도구가 보지 않는 판정은 그대로다([로그인 정보 보관과 대화 안 로그인 스펙](../in-chat-login/spec.md) REQ1, REQ7, REQ10, DECISION29, DECISION30, 사용자 2026-11-30. 구조는 [설계](../in-chat-login/design.md) 의 「PR1 에이전트 도구의 로그인 신호」 와 「PR1 막는 사이트의 묶음」). 아직 구현하지 않았다.
 
 - 비밀번호·인증번호·카드 칸(종류나 이름으로 판정한다)에 글자를 넣는 단계는 카드 없이 거절한다. 에이전트는 사용자에게 직접 채워 달라고 알린다.
 - 결제·주문·게시·전송·제출·삭제·탈퇴처럼 보이는 단추와 링크는 마지막 단계로만 받는다. 카드에 「누르지 않고 멈춰서 넘겨 드려요」 가 보이고, 앞 단계를 마친 뒤 그 단추는 누르지 않고 대화에 「마지막 단계를 직접 해 주세요」 넘기기 카드와 알림을 띄운다. 그 탭은 카드가 닫힐 때까지 에이전트의 목록에서 빠진다.
@@ -52,8 +54,8 @@ covers: `docs/features/agent-browser/spec.md`, `backend/src/main/java/com/bifos/
   - 스위치를 켜고 대화에서 탭 목록을 물어 실제 탭과 같은지, 탭 하나를 닫는 카드를 승인하면 그 탭만 닫히는지 본다
   - 로그인한 페이지 하나를 읽어 글과 요소가 오는지, 막는 사이트의 탭이 목록에 없는지 본다
   - 공개 신청 양식 하나에 승인받은 글자 넣기를 해 값이 들어가는지, 쇼핑 사이트의 결제 단추를 마지막 단계로 둔 카드를 승인하면 단추를 누르지 않고 넘기기 카드가 뜨는지 본다
-  - 화면 사진을 한 번 찍어 모델이 사진 내용을 답하고 실행 기록에 사진이나 `MEDIA:` 경로가 없는지 본다. 결제창이 끼워진 화면에서는 사진이 거절되는지도 본다. 다른 프로세스에서 도는 끼워진 화면은 frame 목록에 나오지 않을 수 있다([설계](agent-browser/design.md) 의 「PR4 화면 사진」)
+  - 화면 사진을 한 번 찍어 모델이 사진 내용을 답하고 실행 기록에 사진이나 `MEDIA:` 경로가 없는지 본다. 결제창이 끼워진 화면에서는 사진이 거절되는지도 본다. 다른 프로세스에서 도는 끼워진 화면은 frame 목록에 나오지 않을 수 있다([설계](design.md) 의 「PR4 화면 사진」)
   - 관리자 화면에서 사이트 하나를 더한 뒤 그 사이트를 여는 요청이 카드 없이 막히는지, 도구 줄과 실행 기록에 호스트 이름만 보이는지 본다
 - 2026-11-30 운영 확인에서 네이버 첫 화면의 `browser_page_read` 가 오류로 끝났다. 원인은 확인 중이다.
 - 고르기 칸(`select`)의 값은 고르지 않는다. 화면 조작은 누르기와 글자 넣기만 한다.
-- 네이버 쇼핑과 커리어 플러그인의 화면 탐색을 이 도구로 옮기는 일은 각 플러그인의 기능 작업으로 따로 한다. 순서는 [ADR-20261129 / plugin-safety-boundary](../adr/ADR-20261129-plugin-safety-boundary.md) 의 「옮길 순서의 방향」 이 갖는다.
+- 네이버 쇼핑과 커리어 플러그인의 화면 탐색을 이 도구로 옮기는 일은 각 플러그인의 기능 작업으로 따로 한다. 순서는 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 의 「옮길 순서의 방향」 이 갖는다.

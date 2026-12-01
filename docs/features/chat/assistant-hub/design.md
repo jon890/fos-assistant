@@ -49,7 +49,7 @@
 - 관측 상태: 제출 전에 관측을 시작한다(`beginEventObservation`). 결과가 스트림보다 먼저 끝났을 때의 수집 범위는 아래 「실패와 일관성」에서 정한다.
 - 사건마다 `DelegatedRunActivity(conversationId, rootExecutionId, executionId, event)` Spring 사건을 낸다. `chat` 의 리스너는 대화 단위 SSE(`ConversationEventHub`)로 `delegation_activity` 사건을 publish 만 한다. 보는 사람마다의 가리기는 구독 쪽 `ChatEvent.forViewer` 가 하므로, 그 메서드에 `delegation_activity` 의 도구 칸 가리기(`ToolDetailPolicy`)와 내부 값 빼기를 더한다. 칸은 자식 실행 번호, 맡은 에이전트 이름표, 도구 사건 하나(대화 스트림의 `tool` 사건과 같은 칸)다.
 - 웹: 도는 답의 작업 과정 상태에 자식 실행 번호를 열쇠로 「도우미」 줄을 만들고 그 아래에 도구 줄을 넣는다. 끝난 뒤나 새로 고친 뒤는 지금처럼 트리(`fromTree`)가 같은 줄을 만든다. `fromTree` 는 이미 자식 노드의 사건을 도우미 줄과 도구 줄로 그린다.
-- 맡겨 둔 도우미: 답이 끝날 때 아직 도는 맡긴 실행의 도우미 줄은 지금 규칙대로면 「결과를 받지 못함」 이 되고 접힌 줄이 「끝까지 하지 못했어요」 로 바뀐다. 맡긴 실행(자식 실행 번호를 열쇠로 둔 줄)은 새 상태 「맡겨 둠」 으로 남기고 답의 실패 판정에서 뺀다. 트리(`fromTree`)도 위임 키가 있는 도는 자식을 같은 상태로 그린다. 문장은 「끝나면 이어서 알려 드려요」 이고 `docs/features/execution.md` 의 하위 에이전트 상태 표에 더한다.
+- 맡겨 둔 도우미: 답이 끝날 때 아직 도는 맡긴 실행의 도우미 줄은 지금 규칙대로면 「결과를 받지 못함」 이 되고 접힌 줄이 「끝까지 하지 못했어요」 로 바뀐다. 맡긴 실행(자식 실행 번호를 열쇠로 둔 줄)은 새 상태 「맡겨 둠」 으로 남기고 답의 실패 판정에서 뺀다. 트리(`fromTree`)도 위임 키가 있는 도는 자식을 같은 상태로 그린다. 문장은 「끝나면 이어서 알려 드려요」 이고 `docs/features/agent/execution/README.md` 의 하위 에이전트 상태 표에 더한다.
 - 새 표와 칸은 없다. 사건은 기존 `execution_event` 에 자식 실행 번호로 쌓인다.
 
 ### PR2 입구를 비서로 모으기
@@ -63,7 +63,7 @@
   - 대기 메시지 넣기와 끼우기, 바로 보내기: `PendingMessageController` 가 본다. 이미 쌓인 대기 줄의 실행과 취소는 막지 않는다.
   - 대화 응답(`ConversationView`)에 `writable` 을 더한다. 목록, 한 줄 읽기, 이름 바꾸기, 모델 단계 고르기, 대화방(`RoomController`, 늘 참)이 모두 낸다.
   - 자동 결과 전달 turn, 예약 turn, 먼저 살펴보기는 막지 않는다. 그 대화에 맡겨 둔 일의 결과와 그 에이전트의 예약 작업 결과는 지금처럼 쌓인다.
-- **`@` 맡기기**: 보내기 요청의 `delegateTo` 가 있으면 `VALIDATION_FAILED` 다. `TurnIntent.Mention` 과 `ChatTurnRouting.routeMention` 을 지운다. 지난 맡김을 그리는 `MentionLines` 와 다음 turn 입력에 넣는 `MentionInputs` 는 남긴다. [ADR-20261112 / mention-delegation](../../adr/ADR-20261112-mention-delegation.md) 은 새로 맡기는 부분만 대체되어 파일은 옮기지 않고 그 머리와 목록에 적는다(일부만 대체된 ADR 은 옮기지 않는다는 `docs/adr/INDEX.md` 규칙).
+- **`@` 맡기기**: 보내기 요청의 `delegateTo` 가 있으면 `VALIDATION_FAILED` 다. `TurnIntent.Mention` 과 `ChatTurnRouting.routeMention` 을 지운다. 지난 맡김을 그리는 `MentionLines` 와 다음 turn 입력에 넣는 `MentionInputs` 는 남긴다. [ADR-20261112 / mention-delegation](../../../adr/ADR-20261112-mention-delegation.md) 은 새로 맡기는 부분만 대체되어 파일은 옮기지 않고 그 머리와 목록에 적는다(일부만 대체된 ADR 은 옮기지 않는다는 `docs/adr/INDEX.md` 규칙).
 - **예약 작업**(뒤 PR): `TaskService` 의 만들기와 고치기가 에이전트를 요청자의 기본 비서(`PrimaryAgents`)로 정한다. 기본 비서가 없으면 `AGENT_NOT_FOUND`, 꺼졌으면 `AGENT_DISABLED` 다. 작업 입력(`TaskInput`, 화면 요청 `TaskRequest`)의 `agentCode` 칸을 지운다. 옛 화면이 보내도 JSON 의 모르는 칸이라 버린다. 화면 API 와 `task_` 도구(`TaskAgentRequests`)와 배포 뒤 확인이 모두 이 길을 쓴다. 멈추기·다시 켜기는 에이전트를 바꾸지 않는다(DECISION23). 고쳐 비서로 바뀐 `SINGLE` 작업은 발화 때 대화의 에이전트가 작업의 에이전트와 다르면 새 대화를 여는 지금 규칙(`TaskRunStarter`)으로 새 비서 대화에 쌓인다. 지시 맨 앞의 `/이름` 은 지금처럼 그 작업의 에이전트(비서)의 스킬로 읽는다. 만들거나 고칠 때 그 이름이 기본 비서의 켜진 스킬이 아니면 저장하지 않고 `SKILL_COMMAND_UNKNOWN` 이다(`SkillCommandCatalog`). 전문 에이전트에만 있던 스킬을 부르는 작업은 시각만 고쳐도 비서로 바뀌어 다음 발화가 실패하기 때문이다. 「에이전트 · 스킬」 꼴은 PR3(REQ10, DECISION27)이다.
 - **지시문**: `ServiceConceptsInstructions` 의 에이전트 고르기 줄을 「대화의 에이전트는 바뀌지 않고 그 에이전트의 일은 내가 맡겨 처리한다, 링크를 붙이지 않는다」 로 바꾼다. `DelegationTargetsInstructions` 머리에 「사용자가 아래 에이전트의 이름을 말하며 맡기라고 하면 그 에이전트에게 맡긴다」 를 더한다. 평가 세트(`test/model-eval/concepts/questions.json`)의 바꾸기 문항은 링크가 없는 답을 기대하고, 이름으로 맡기는 문항은 `agent_delegate` 를 기대한다.
 - **테스트 준비**: 기본 비서는 허용 목록 줄로만 찾는데 테스트 사용자는 그 줄 없이 만든다. backend 통합 테스트는 `testsupport.TestPrimaryAgents` 로 대화할 에이전트를 그 사용자의 기본 비서로 두고 검사마다 지운다. e2e 와 브라우저 테스트는 test-support API(`/api/v1/test-support/primary-agent`, `/api/v1/test-support/chat/conversations`)로 기본 비서를 정하거나 다른 에이전트와의 지난 대화를 만든다. 다른 에이전트의 실행 자체를 보는 시나리오는 test-support 로 그 에이전트와 대화를 만든다. 지난 대화가 읽기 전용이 된 뒤로는 대화를 만들 때 그 에이전트를 잠시 기본 비서로 두고(`PrimaryAgentTestSupportController.useTemporarily`), e2e 는 시나리오마다, 브라우저 테스트는 검사마다 `/api/v1/test-support/primary-agent/restore` 로 되돌린다. 기본 비서는 지울 수 없으므로(409) 검사가 만든 에이전트를 지우기 전에도 되돌린다. 바꾸기 전의 값은 test-support 가 메모리에만 들고 있어, e2e 가 Control Plane 을 다시 띄울 때는 그 값을 읽어 두었다가 다시 넣는다(`/api/v1/test-support/primary-agent/originals`). 한 profile 은 한 사람의 기본 비서만 될 수 있어(`allowed_person` 의 profile 유일 제약) 같은 GROUP 에이전트로 두 사람이 보내는 시나리오는 차례로 보낸다. 기본 비서에는 화면에서 연결을 붙이지 않으므로(PR3), e2e 의 붙이기 도우미는 붙이기 전에 기본 비서를 되돌리고, 비서에 붙은 연결이 필요한 시나리오는 배포 전부터 붙은 연결을 흉내 내는 `/api/v1/test-support/primary-agent/legacy-connections` 로 붙인다.
@@ -82,9 +82,9 @@
 - **글 꼴**: `/` 다음에 에이전트 이름, 공백과 가운뎃점(`·`)과 공백, 스킬 이름이 오고, 그 뒤는 공백이나 끝이다. 이름에는 줄바꿈과 가운뎃점이 없다. 기본 비서의 `/이름` 보다 먼저 본다. `/abc · x` 를 `abc` 스킬로 읽지 않게 하기 위해서다.
 ## 실패와 일관성
 
-- 기다리는 동안 사용자가 중지하면 지금 중지가 루트 turn 에 붙은 자식을 멈춘다(`docs/features/chat.md` 「중지」). `awaitEnded` 는 자식이 끝나면 풀리고, 결과는 `CANCELLED` 로 돌아간다. turn 은 중지로 끝난다.
+- 기다리는 동안 사용자가 중지하면 지금 중지가 루트 turn 에 붙은 자식을 멈춘다(`docs/features/chat/chat/README.md` 「중지」). `awaitEnded` 는 자식이 끝나면 풀리고, 결과는 `CANCELLED` 로 돌아간다. turn 은 중지로 끝난다.
 - 자식이 끝난 순간 `DelegationFinished` 로 깨우기가 돌아도, 부모 turn 이 대화 잠금을 쥐고 있어 열지 않고 turn 이 닫힐 때 다시 본다. 그 전에 도구가 `markResultDelivered` 를 적으므로 같은 결과로 자동 답이 생기지 않는다. 도구가 적기 전에 서버가 내려가면 기동 훑기가 지금처럼 자동 답을 연다. 결과를 잃지 않는다.
-- 기다리는 동안 MCP 요청 스레드 하나를 쥔다. Hermes 의 MCP 도구 호출 제한은 기본 300초이고 우리 profile 틀은 바꾸지 않는다([`hermes/docs/hermes-contract.md`](../../../hermes/docs/hermes-contract.md) 「제한 시간은 우리가 정하지만 상한은 있다」). 2분은 그 안이다. 동시 기다림의 수는 루트당 동시 위임 한도와 전체 한도가 묶는다.
+- 기다리는 동안 MCP 요청 스레드 하나를 쥔다. Hermes 의 MCP 도구 호출 제한은 기본 300초이고 우리 profile 틀은 바꾸지 않는다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 「제한 시간은 우리가 정하지만 상한은 있다」). 2분은 그 안이다. 동시 기다림의 수는 루트당 동시 위임 한도와 전체 한도가 묶는다.
 - **같은 profile 의 호출이 멈춘다.** Hermes 는 profile 마다 Control Plane MCP 연결 하나를 잠금(`_rpc_lock`)으로 묶어 호출을 하나씩 보낸다. 기다리는 동안 같은 사용자의 비서로 도는 다른 실행의 Control Plane 도구 호출이 멈추고, 기다림이 줄을 서면 뒤 호출이 300초 제한에 걸릴 수 있다. 사용자가 이 위험을 받아들였다(스펙 DECISION28). 맡은 실행이 같은 profile 이면 그 실행이 끝날 수 없으므로 `DelegationWaiter` 가 기다리지 않는다.
 - 자식 결과는 `awaitCompletion` 이 정하며 부모는 사건 스트림과 별개로 결과를 받는다. 성공을 먼저 적으면 기존 스트림을 최대 1초 더 읽는다. 같은 실행에서 호출 번호로 시작 줄 하나가 짝지어지는 도구 완료를 한 번만 저장하고 대화에 알린다. 끝 사건까지 받고 시작과 완료가 짝을 이루면 관측 완료로 적는다. 스트림이 끊겼거나 마저 받지 못하면 실행 기록에 관측 불완전으로 남긴다.
 - 배포 순서: PR1 은 Control Plane 과 웹만 바꾼다. 웹이 먼저 떠도 `delegation_activity` 를 받지 않을 뿐이고, Control Plane 이 먼저 떠도 웹이 모르는 사건을 버린다.
@@ -114,8 +114,8 @@
 | --- | --- | --- | --- | --- |
 | DECISION1 | 기다리는 자리 | `agent_delegate` 도구 안에서 Control Plane 이 기다린다. 모델에게 `agent_status` 의 `wait_seconds` 를 부르게 하지 않는다 | 작성자 | 모델이 부르지 않으면 답이 나뉜다. 기다림을 정해진 동작으로 둬야 스펙 REQ1 이 늘 성립한다 |
 | DECISION2 | 예산을 두는 곳 | 루트 실행별 메모리 맵 | 작성자 | 표를 늘리지 않는다. 루트 잠금과 중지 표시도 서버 하나를 전제로 메모리에 있다 |
-| DECISION3 | 자식 사건의 실시간 중계 | 새 SSE 사건 `delegation_activity` 를 대화 단위 SSE 로 보낸다. 웹이 트리를 주기적으로 읽지 않는다 | 작성자 | 도는 답은 흘러온 사건으로 그리는 지금 규칙(`docs/features/execution.md` 「작업 과정 패널」)과 맞다. 맡긴 줄도 같은 길(`DelegationLineNotifier`)로 간다 |
-| DECISION4 | 장기 결정 기록 | [ADR-20261121 / delegate-wait](../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 를 남기고 ADR-017 「`agent_delegate` 는 기다리지 않는다」 와 ADR-040 「부모는 맡긴 뒤 기다리지 않는다」 를 대화 turn 에서 대체한다 | 작성자 | 되돌리면 도구 계약과 결과 전달 규칙을 함께 바꿔야 한다 |
+| DECISION3 | 자식 사건의 실시간 중계 | 새 SSE 사건 `delegation_activity` 를 대화 단위 SSE 로 보낸다. 웹이 트리를 주기적으로 읽지 않는다 | 작성자 | 도는 답은 흘러온 사건으로 그리는 지금 규칙(`docs/features/agent/execution/README.md` 「작업 과정 패널」)과 맞다. 맡긴 줄도 같은 길(`DelegationLineNotifier`)로 간다 |
+| DECISION4 | 장기 결정 기록 | [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 를 남기고 ADR-017 「`agent_delegate` 는 기다리지 않는다」 와 ADR-040 「부모는 맡긴 뒤 기다리지 않는다」 를 대화 turn 에서 대체한다 | 작성자 | 되돌리면 도구 계약과 결과 전달 규칙을 함께 바꿔야 한다 |
 | DECISION5 | PR2 나눔 | 앞 PR 은 REQ4, REQ6, REQ8, 뒤 PR 은 REQ5, REQ7 | 작성자 | 계획의 운영 코드 추정이 상한을 넘었다. 새 대화와 `@` 는 서버와 화면이 함께 바뀌어야 끊기지 않고, 읽기 전용과 예약 작업은 앞 PR 없이도 서로 독립이다 |
 | DECISION6 | 스킬 맡기기 실행의 부모 | 부모 없는 실행(지난 `@` 맡김과 같은 모양)에 위임 키를 적는다. 대화 turn 을 열거나 가짜 루트 실행을 만들지 않는다 | 작성자 | 스펙의 「나 → 커리어에게 맡김」 줄을 `MentionLines` 가 이미 그린다. 결과 전달은 위임 키로 고르는 지금 조회에 부모 없는 실행만 더하면 된다. 가짜 루트는 실행 기록과 사용량에 빈 실행을 남긴다 |
 | DECISION7 | 스킬 맡기기를 보내는 API | 보내기(`/chat/messages`)에 칸을 더하지 않고 새 API 를 둔다 | 작성자 | 보내기는 turn 을 여는 길이고 응답이 답이다. 이 길은 turn 을 열지 않고 `orchestration` 이 갖는다. `chat` 은 `orchestration` 을 부를 수 없다(층 순서) |
@@ -126,4 +126,4 @@
 
 | 결정 | 종류 | ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1, DECISION2 | architecture | [ADR-20261121 / delegate-wait](../../../backend/docs/adr/ADR-20261121-delegate-wait.md) | `AgentDelegationService`, `DelegationProperties`, `docs/features/agent-skill.md` 「다른 에이전트에게 맡기기」 |
+| DECISION1, DECISION2 | architecture | [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) | `AgentDelegationService`, `DelegationProperties`, `docs/features/agent/agent-skill/README.md` 「다른 에이전트에게 맡기기」 |

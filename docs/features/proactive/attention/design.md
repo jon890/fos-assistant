@@ -1,6 +1,6 @@
 # 휴대폰과 PC 로 받는 알림(웹 푸시) 기술 설계
 
-스펙: [`spec.md`](spec.md)(확인 2026-11-20). 선택 이유와 기각한 대안은 [ADR-20261120 / web-push](../../adr/ADR-20261120-web-push.md) 가 갖는다.
+스펙: [`spec.md`](spec.md)(확인 2026-11-20). 선택 이유와 기각한 대안은 [ADR-20261120 / web-push](../../../adr/ADR-20261120-web-push.md) 가 갖는다.
 
 ## 요구사항 연결
 
@@ -22,7 +22,7 @@
 
 ## 책임과 경계
 
-**Control Plane 의 기존 기능 `notification` 안에 `Push` 로 시작하는 클래스를 둔다.** 하위 기능은 `application` 직하 클래스가 많은 기능에만 둔다는 배치 규칙([ADR-20261015 / package-layout](../../../backend/docs/adr/ADR-20261015-package-layout.md))에 따라 `notification.push` 를 따로 만들지 않는다.
+**Control Plane 의 기존 기능 `notification` 안에 `Push` 로 시작하는 클래스를 둔다.** 하위 기능은 `application` 직하 클래스가 많은 기능에만 둔다는 배치 규칙([ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md))에 따라 `notification.push` 를 따로 만들지 않는다.
 `NotificationService` 는 푸시를 부르지 않는다. 알림을 저장할 때 `NotificationCreated` 응용 사건(`application.dto`, 알림 번호, 사용자 번호, 종류, 제목, 본문, 공개 식별자, 만든 시각)을 내고, `PushDispatcher` 가 `@TransactionalEventListener(AFTER_COMMIT)` 로 받는다.
 되돌아간 트랜잭션은 사건을 내지 않으므로 「알림과 그 원인은 한 트랜잭션」(ADR-070) 이 그대로다.
 
@@ -55,7 +55,7 @@ Hermes 는 이 기능에 닿지 않는다.
 - **`AppUser` 엔티티는 두 칸을 넣기와 고치기에서 뺀다.** 주문 상한 컬럼 관례대로 `PushDeviceRepository`(`Repository<AppUser, Long>`)의 전용 쿼리로만 읽고 쓴다. 쓰는 쪽은 같은 트랜잭션에서 그 사용자 줄을 먼저 잠그고 다시 읽는다. 이 칸만 바꾸는 쓰기는 일반 감사 `updated_at` 을 바꾸지 않는다. 백그라운드의 410 정리가 사용자의 마지막 변경 시각을 바꾸지 않게 하려는 것이다
 - `push_devices` 의 `auth` 와 주소는 운영 조회 계정에 주지 않는다. 「운영 조회 계정의 계약」 표에 이 칸을 더한다
 - 모르는 버전이거나 깨진 JSON 은 기기 없음으로 보지 않고 오류로 올린다. 없음으로 보면 다음 쓰기가 기기를 지운다
-- 근거와 관례는 [`backend/docs/data-schema.md`](../../../backend/docs/data-schema.md) 의 `app_user` 절에 「푸시 기기와 설정 컬럼」 으로 적는다
+- 근거와 관례는 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user` 절에 「푸시 기기와 설정 컬럼」 으로 적는다
 
 ### Control Plane API
 
@@ -112,7 +112,7 @@ Hermes 는 이 기능에 닿지 않는다.
 ### 설정
 
 `assistant.push` 의 `allowed-endpoint-hosts`, `connect-timeout`(5s), `request-timeout`(10s), `retry-delays`(1s, 4s), `retry-after-max`(30s), `max-devices`(10) 이다.
-VAPID 키와 연락처는 설정이 아니라 서버 비밀값 `vapid` 에 있다. `notification.infra.VapidKeys` 가 부를 때마다 읽고, 값이 없거나 한 쌍이 아니면 푸시를 끈 채 돈다. 관리자 화면의 만들기와 지우기는 [서버 비밀값 설계](../secret-store/design.md) 의 REQ6, REQ7 이 갖는다.
+VAPID 키와 연락처는 설정이 아니라 서버 비밀값 `vapid` 에 있다. `notification.infra.VapidKeys` 가 부를 때마다 읽고, 값이 없거나 한 쌍이 아니면 푸시를 끈 채 돈다. 관리자 화면의 만들기와 지우기는 [서버 비밀값 설계](../../platform/secret-store/design.md) 의 REQ6, REQ7 이 갖는다.
 
 ### 웹
 
@@ -120,14 +120,14 @@ VAPID 키와 연락처는 설정이 아니라 서버 비밀값 `vapid` 에 있�
 | --- | --- | --- |
 | `web/src/app/manifest.ts`, `app-icon/[size]/route.ts`, `apple-icon.tsx` | 요청마다 앱 이름으로 manifest(`display: standalone`, `start_url: /`)와 첫 글자 아이콘(192, 512, 180)을 만든다 | PR1 |
 | `web/public/sw.js` | `push` 에서 글을 시스템 알림으로 띄우고, `notificationclick` 에서 열린 창이 있으면 앞으로 가져와 `url` 로 옮기고 없으면 새로 연다. 글 해석과 창 고르기는 같은 파일의 작은 함수로 둬 node 테스트가 읽는다 | PR1 |
-| `web/src/app/settings/notifications/page.tsx` 와 부품, `web/src/components/shell/settings-area.ts` | 설정 묶음 「알림」. `SETTINGS_GROUPS` 에 묶음을 더하고, `/settings/...` 아래면 늘 「에이전트」 를 고르던 `selectedSettingsHref` 를 `/settings` 자체만 「에이전트」 로 고치게 바꾼다. [화면 틀 스펙](../app-shell/spec.md) 의 묶음 설명도 함께 고친다. PR1 은 이 기기 상태와 기기 목록, PR2 는 기기 이름 고치기와 지우기, 묶음 스위치, 조용한 시간 | PR1, PR2 |
+| `web/src/app/settings/notifications/page.tsx` 와 부품, `web/src/components/shell/settings-area.ts` | 설정 묶음 「알림」. `SETTINGS_GROUPS` 에 묶음을 더하고, `/settings/...` 아래면 늘 「에이전트」 를 고르던 `selectedSettingsHref` 를 `/settings` 자체만 「에이전트」 로 고치게 바꾼다. [화면 틀 스펙](../../chat/app-shell/spec.md) 의 묶음 설명도 함께 고친다. PR1 은 이 기기 상태와 기기 목록, PR2 는 기기 이름 고치기와 지우기, 묶음 스위치, 조용한 시간 | PR1, PR2 |
 | `web/src/lib/push.ts` | 지원과 허락 상태, iOS 판정, 기기 이름, 구독 만들기와 끊기, 주소 해시 | PR1 |
 | `web/src/app/api/push/**` | Control Plane 으로 넘기는 경로 | PR1, PR2 |
 | `web/src/app/n/[notificationId]/page.tsx` | 서버에서 읽음 표시를 부르고 `notificationHref` 로 `redirect`. 갈 곳이 없거나 읽기가 404 면 알림 목록(「지금 볼 것」 의 알림 탭 `/now?tab=notifications`. 전의 주소 `/notifications` 의 넘김을 거치지 않고 바로 연다). 로그인이 없으면 `/signin?next=` 로 보낸다 | PR1 |
 | `web/src/app/signin/page.tsx` | `next` 를 받아 `redirectTo` 로 넘긴다. 디코딩한 값이 `/` 로 시작하고 `//`, `\`, 제어 문자가 없는 같은 사이트 경로만 받고 아니면 `/`. Auth.js 의 `redirectTo` 가 다른 출처를 거르는지도 테스트로 본다 | PR1 |
 | 이름 메뉴의 로그아웃 | 서비스 워커 구독이 있으면 해제 API 와 `unsubscribe()` 를 2초 안에서 기다린 뒤 지금처럼 `/signout` 을 부른다. 실패해도 로그아웃은 막지 않는다 | PR1 |
 
-옛 `/notifications` 주소는 [화면 틀 PR4](../app-shell/spec.md) 대로 「지금 볼 것」 의 알림 탭(`/now?tab=notifications`)으로 넘긴다. 푸시가 여는 주소는 `/n/<id>` 다.
+옛 `/notifications` 주소는 [화면 틀 PR4](../../chat/app-shell/spec.md) 대로 「지금 볼 것」 의 알림 탭(`/now?tab=notifications`)으로 넘긴다. 푸시가 여는 주소는 `/n/<id>` 다.
 
 ## 실패와 일관성
 
@@ -164,7 +164,7 @@ VAPID 키와 연락처는 설정이 아니라 서버 비밀값 `vapid` 에 있�
 | DECISION7 | 누르면 여는 주소 | `/n/<id>` 서버 화면이 읽음과 넘김을 한다 | 작성자 | 서비스 워커는 세션 쿠키로 API 를 부를 수 있지만 로그인이 풀린 경우를 처리하지 못한다. 로그인 뒤 돌아오기를 한곳에 둔다 |
 | DECISION8 | 키 값 암호화 | 하지 않는다 | 작성자 | VAPID 비밀 키 없이 보낼 수 없다. 암호화하면 보낼 때마다 데이터 key 를 풀어야 한다 |
 | DECISION9 | 운영 키 자리 | 공개 키와 연락처는 환경 변수, 비밀 키는 환경 변수가 가리키는 파일. 실제 자리는 운영 저장소 | 작성자 | 스펙 DECISION16 |
-| DECISION10 | 패키지 자리 | 기존 `notification` 기능 안의 `Push*` 클래스 | 작성자 | 하위 기능 배치 규칙([ADR-20261015 / package-layout](../../../backend/docs/adr/ADR-20261015-package-layout.md)). `notification` 은 하위 기능을 둘 만큼 크지 않다 |
+| DECISION10 | 패키지 자리 | 기존 `notification` 기능 안의 `Push*` 클래스 | 작성자 | 하위 기능 배치 규칙([ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md)). `notification` 은 하위 기능을 둘 만큼 크지 않다 |
 | DECISION11 | 동시 등록 | 프로세스 안 잠금으로 등록을 하나씩 돌리고 보낼 때 겹침을 다시 본다 | 작성자 | 잠그지 않은 `LIKE` 의 경합(독립 검토). 서버 한 대 전제 |
 | DECISION12 | 접근을 끈 사용자 | `UserAccessRevoked` 를 받아 기기 칸을 비운다 | 작성자 | 스펙 REQ9. 정리 예약 전까지 줄이 남아 있어도 푸시가 가지 않는다 |
 
@@ -172,4 +172,4 @@ VAPID 키와 연락처는 설정이 아니라 서버 비밀값 `vapid` 에 있�
 
 | 결정 | 종류 | ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION4·DECISION5·DECISION16, 이 설계 DECISION1·DECISION3·DECISION4 | architecture | [ADR-20261120 / web-push](../../adr/ADR-20261120-web-push.md) | 이 설계, `PushProperties`, `data-schema.md` |
+| 스펙 DECISION4·DECISION5·DECISION16, 이 설계 DECISION1·DECISION3·DECISION4 | architecture | [ADR-20261120 / web-push](../../../adr/ADR-20261120-web-push.md) | 이 설계, `PushProperties`, `data-schema.md` |

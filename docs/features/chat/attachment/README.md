@@ -1,5 +1,7 @@
 # 사진 첨부와 결과물
 
+상태: 구현됨
+
 대화에 사진을 올려 에이전트에게 보내고, 에이전트가 만든 HTML 결과물을 보관하고 보이는 기능이다.
 
 covers: `backend/src/main/java/com/bifos/assistant/mcp/application/AttachmentInspectService.java`, `test/support/media-pipeline-log.ts`, `backend/src/main/java/com/bifos/assistant/chat/**/Artifact*`, `backend/src/main/java/com/bifos/assistant/chat/**/*Attachment*`, `backend/src/main/java/com/bifos/assistant/chat/**/ChatContentMutation*`, `backend/src/main/java/com/bifos/assistant/chat/**/MediaObservation*`, `backend/src/main/java/com/bifos/assistant/chat/**/MediaPipeline*`, `backend/src/main/java/com/bifos/assistant/chat/**/Observation*`, `web/src/components/chat/artifact/`, `web/src/components/chat/use-composer-attachments.ts`, `web/src/components/chat/composer-attachment-utils.ts`, `web/src/lib/artifact-name.ts`, `web/src/app/files/`
@@ -11,7 +13,7 @@ covers: `backend/src/main/java/com/bifos/assistant/mcp/application/AttachmentIns
 미전송 개수에서도 빼며 사진 전체 순번은 유지한다.
 decode 전후와 plugin 변환 뒤의 검사는 엔티티 캐시 대신 최신 SQL 상태를 읽는다.
 원본 스트림을 연 뒤 응답 직전에도 상태를 다시 확인한다.
-근거는 [ADR-20261010 / attachment-deletion-request](../../backend/docs/adr/ADR-20261010-attachment-deletion-request.md)이다.
+근거는 [ADR-20261010 / attachment-deletion-request](../../../../backend/docs/adr/ADR-20261010-attachment-deletion-request.md)이다.
 
 `ChatContentMutationCoordinator`는 트랜잭션 밖에서 시작하여 데이터 주인의 사용자, 대화, 첨부 ID 순으로 잠근다.
 READ_COMMITTED 새 트랜잭션에서 주인과 대상 상태를 다시 확인한다.
@@ -24,14 +26,14 @@ READ_COMMITTED 새 트랜잭션에서 주인과 대상 상태를 다시 확인�
 첨부 ID를 지정한 변경은 업로더와 대화 주인이 같은지 확인한다.
 대화 전체를 대상으로 하는 변경은 현재 대화 주인을 확인하고, 업로더가 다른 첨부도 함께 정리한다.
 
-실패와 재시작, 요청과 완료 시각의 의미는 [저장 모델](../../backend/docs/data-schema.md#첨부-삭제-요청)이 갖는다.
+실패와 재시작, 요청과 완료 시각의 의미는 [저장 모델](../../../../backend/docs/data-schema.md#첨부-삭제-요청)이 갖는다.
 
 ## 관찰 저장과 사용자 정정
 
 `MediaObservationService`는 보낸 첨부의 관찰을 저장하고 목록으로 읽는 동기 서비스다.
 REST 조회·사용자 정정과 서명된 MCP 조회·기록을 제공한다.
 전용 UI와 실제 분석 호출은 아직 제공하지 않는다.
-결정과 기각 근거는 [ADR-20261010 / media-observation-storage](../../backend/docs/adr/ADR-20261010-media-observation-storage.md)가 갖는다.
+결정과 기각 근거는 [ADR-20261010 / media-observation-storage](../../../../backend/docs/adr/ADR-20261010-media-observation-storage.md)가 갖는다.
 
 쓰기 전에 현재 대화 주인과 업로더, 삭제·만료 상태를 확인하고 원본의 SHA-256과 크기를 직접 계산한다.
 사용자·대화·첨부 잠금을 잡은 같은 트랜잭션에서 관찰 revision과 암호화한 본문, 요청 UUID와 hash를 한 줄에 저장한다.
@@ -57,7 +59,7 @@ summary와 claim·uncertainty의 글자 수는 Unicode code point로 세고 관�
 
 ## 같은 조건의 제출과 응답 검사
 
-완료 결과 재사용은 없다. 같은 분석 조건의 다른 실행 제출도 새 revision을 만든다. 까닭은 [ADR-20261102 / media-observation-request-merge](../../backend/docs/adr/ADR-20261102-media-observation-request-merge.md)가 갖는다.
+완료 결과 재사용은 없다. 같은 분석 조건의 다른 실행 제출도 새 revision을 만든다. 까닭은 [ADR-20261102 / media-observation-request-merge](../../../../backend/docs/adr/ADR-20261102-media-observation-request-merge.md)가 갖는다.
 provider 또는 model을 확인하지 못한 제출은 대문자 예약 표식 `UNKNOWN`을 쓴다.
 executionId를 가짜 provider/modelVersion이나 promptVersion에 넣거나 USER 출처로 바꾸어 미확인 정체성을 숨기지 않는다.
 
@@ -217,7 +219,7 @@ caller.originExecution().conversationId()만 쓰며 모델 본문을 서명된 �
 | 암호화 불가 | 503 MEDIA_ENCRYPTION_UNAVAILABLE | isError와 같은 코드 |
 | 서명·origin·session·취소·현재 권한 불일치 | 해당 없음 | 기존 MCP_CALL_CONTEXT_INVALID와 같은 고정 결과 |
 
-MCP 의 `isError` JSON 은 `next` 칸에 「다음 방법: …」 이나 「사용자에게 바로 알린다.」 한 줄을 둔다. 충돌은 다시 읽고 고치기, 내부 오류는 다른 도구나 잠시 뒤 다시가 다음 방법이고 나머지는 바로 알림이다. 기준은 [도구 실패 뒤 다른 방법 설계](tool-fallback/design.md) 의 「바꾸는 실패 글」 이다.
+MCP 의 `isError` JSON 은 `next` 칸에 「다음 방법: …」 이나 「사용자에게 바로 알린다.」 한 줄을 둔다. 충돌은 다시 읽고 고치기, 내부 오류는 다른 도구나 잠시 뒤 다시가 다음 방법이고 나머지는 바로 알림이다. 기준은 [도구 실패 뒤 다른 방법 설계](../../agent/tool-fallback/design.md) 의 「바꾸는 실패 글」 이다.
 
 저장은 기존 사용자·대화·첨부 잠금 안에서 선형화된다.
 실행 취소·접근 철회는 그 잠금과 함께 커밋되는 계약이 아니다.
@@ -241,17 +243,17 @@ McpController에 한정한 HttpMessageNotReadableException 처리로 응답하�
 
 ## 합성 사진 검증
 
-[합성 fixture](../../test/support/media-pipeline-fixture.ts)는 원본 바이트와 예상 표식, ID의 대응을 기록한다.
-[JDK 생성기](../../test/support/MediaFixtureGenerator.java)는 JPEG/PNG/GIF를 만들고 다시 디코딩하여 격자 중심의 픽셀에서 ID를 회수한다.
+[합성 fixture](../../../../test/support/media-pipeline-fixture.ts)는 원본 바이트와 예상 표식, ID의 대응을 기록한다.
+[JDK 생성기](../../../../test/support/MediaFixtureGenerator.java)는 JPEG/PNG/GIF를 만들고 다시 디코딩하여 격자 중심의 픽셀에서 ID를 회수한다.
 EXIF는 원본 픽셀과 표시 방향 좌표를 따로 검사하며 기본 ImageIO의 자동 회전을 가정하지 않는다.
 투명 PNG는 alpha를, 두 프레임 GIF는 첫 프레임 표식과 확인 범위를 검사한다.
 작은 한국어 글씨는 OS 글꼴 대신 고정 bitmap을 사용한다. 표식 회수는 실제 OCR 의미 판독을 증명하지 않는다.
 WebP는 바이트와 픽셀을 만들지 않는 metadata 사례이며 실제 관찰은 미측정으로 남긴다.
 손상·미지원·크기 초과는 양성 이미지와 별도 사례로 구분한다.
 실제 WebP 첫 프레임은 기존 runtime 변환 회귀가 검증하며 합성 성공으로 대신하지 않는다.
-단계별 ID와 미측정의 판정은 [단계별 증거](content-draft.md#단계별-증거)가 갖는다.
+단계별 ID와 미측정의 판정은 [단계별 증거](../content-draft/README.md#단계별-증거)가 갖는다.
 
-테스트의 [픽셀 대응 검증기](../../test/support/media-pipeline-mapping.ts)는 합성 이미지 30장의 방향이 반영된 JPEG에서 픽셀 ID를 회수하고 첨부 ID, 순서, 원본 SHA와 준비 JPEG SHA를 따로 비교한다.
+테스트의 [픽셀 대응 검증기](../../../../test/support/media-pipeline-mapping.ts)는 합성 이미지 30장의 방향이 반영된 JPEG에서 픽셀 ID를 회수하고 첨부 ID, 순서, 원본 SHA와 준비 JPEG SHA를 따로 비교한다.
 8방향 회전 JPEG는 독립 좌표 벡터로 확인하며 누락, 중복, 순서 변경과 디코딩 실패는 대응 검증 실패다.
 unit 검사는 독립 준비기와 대역 수신 계약을 확인한다.
 MCP 통합 검사는 실제 Control Plane에 JPEG/PNG/GIF 30장을 올려 역순으로 보내고, HTTP로 받은 FakeHermes의 JPEG 픽셀을 첨부·순서·원본 SHA와 대조한다.
@@ -273,12 +275,12 @@ MCP 통합 검사는 실제 Control Plane에 JPEG/PNG/GIF 30장을 올려 역순
 | 같은 사진 두 장 | 바이트와 표식이 같아 픽셀로는 자리를 가릴 수 없고 첨부 번호로만 가린다 |
 | 거의 같은 사진 두 장 | 2x2 화소만 달라 표식은 같고 바이트로만 가린다 |
 
-[관찰 주장 판정기](../../test/support/media-observation-claims.ts)는 모델이 받은 입력보다 많이 읽었다고 기록했는지 본다.
+[관찰 주장 판정기](../../../../test/support/media-observation-claims.ts)는 모델이 받은 입력보다 많이 읽었다고 기록했는지 본다.
 사본만 본 관찰이 작은 메뉴 글씨를 확인했다고 하거나 풍경의 글씨를 확인했다고 하면 거절한다.
 메뉴 글씨는 테스트가 별도로 확인한 원본(`ORIGINAL`)이나 영역(`CROP`) 조회 증거와 관찰의 범위가 일치해야 확인으로 받는다.
 모델이 적은 `coverage` 만으로는 조회 증거가 되지 않으며, 증거가 없으면 사본만 받은 것으로 본다.
 
-Control Plane 은 provider 의 vision 지원을 판정하지 않는다([ADR-20261009 / native-image-input](../../backend/docs/adr/ADR-20261009-native-image-input.md)).
+Control Plane 은 provider 의 vision 지원을 판정하지 않는다([ADR-20261009 / native-image-input](../../../../backend/docs/adr/ADR-20261009-native-image-input.md)).
 vision 을 지원하지 않는 모델에는 Hermes 가 보조 모델의 설명 글을 보내고, 상류가 이미지를 거절하면 이미지를 뗀 채 다시 시도한다.
 어느 쪽도 Control Plane 응답에 드러나지 않으므로 실제 흐름의 경로는 `UNKNOWN` 이고 판정은 `UNMEASURED` 다.
 단위 테스트는 provider 경로와 `embedded` 로그 줄을 직접 만들어 판정 규칙을 확인한다.
@@ -294,7 +296,7 @@ vision 을 지원하지 않는 모델에는 Hermes 가 보조 모델의 설명 �
 
 ### 본문 없는 단계 사건
 
-Control Plane 은 사진이 지난 단계를 `media-pipeline {...}` 로그 한 줄로 남긴다. [`MediaPipelineEvents`](../../backend/src/main/java/com/bifos/assistant/chat/attachment/application/MediaPipelineEvents.java) 가 모양을 갖는다.
+Control Plane 은 사진이 지난 단계를 `media-pipeline {...}` 로그 한 줄로 남긴다. [`MediaPipelineEvents`](../../../../backend/src/main/java/com/bifos/assistant/chat/attachment/application/MediaPipelineEvents.java) 가 모양을 갖는다.
 사건에는 첨부 번호, 자리, 장수, 원고 ID 와 판, 실행 번호, 조회 방식과 결과 코드만 싣는다. 사진 바이트, 캡션, 원고 글, 파일 이름, 조회 영역의 좌표는 싣지 않는다.
 
 | 단계 | 남기는 곳 | 뜻 |
@@ -306,10 +308,10 @@ Control Plane 은 사진이 지난 단계를 `media-pipeline {...}` 로그 한 �
 
 서명이나 실행 확인에서 거절한 조회 요청은 누가 불렀는지 확정하지 못해 `inspected` 를 남기지 않는다.
 조회 한도를 넘은 요청은 실행을 확인한 뒤에 거절하므로 오류 코드와 함께 남는다.
-[블로그 사진 평가](naver-blog-connector.md#블로그-사진-평가)가 `referenced` 와 `inspected` 로 지난 사진을 조회했는지 판정한다.
+[블로그 사진 평가](../../connectors/naver-blog-connector/README.md#블로그-사진-평가)가 `referenced` 와 `inspected` 로 지난 사진을 조회했는지 판정한다.
 
-MCP 통합 검사는 30장 흐름에서 이 사건을 로그에서 모아 [단계별 증거](content-draft.md#단계별-증거)의 판정기에 넣는다.
-허용 목록 밖의 칸이 섞인 사건은 [로그 판독기](../../test/support/media-pipeline-log.ts)가 거절한다.
+MCP 통합 검사는 30장 흐름에서 이 사건을 로그에서 모아 [단계별 증거](../content-draft/README.md#단계별-증거)의 판정기에 넣는다.
+허용 목록 밖의 칸이 섞인 사건은 [로그 판독기](../../../../test/support/media-pipeline-log.ts)가 거절한다.
 30장을 참조한 첫 판은 포함 30, 가운데 한 장을 뺀 둘째 판은 포함 29와 빠진 1로 판정한다. 두 사건만으로 판독 성공을 만들지 않는다.
 
 `validatedOriginals`, `editorUploaded`, `saved` 는 아직 남기지 않는다.
@@ -370,7 +372,7 @@ sequenceDiagram
 **올리는 것만으로 실행이 돌지 않는다.** 보내기를 눌러야 에이전트가 움직인다. 사진만 올라가면 무엇을 하라는지 알 길이 없다.
 
 업로드 응답은 원본 저장 뒤 줄인 사본 준비를 시도하고, 그 호출이 끝난 뒤 반환한다. 사본 준비에 실패해도 업로드 자체는 성공할 수 있다.
-디코딩 슬롯 대기 상한은 [`AttachmentImages.java`](../../backend/src/main/java/com/bifos/assistant/chat/attachment/application/AttachmentImages.java)의 `DECODING_WAIT_SECONDS`가 정한다. 이 상한은 전송·저장·변환을 합친 전체 업로드 기한이 아니다.
+디코딩 슬롯 대기 상한은 [`AttachmentImages.java`](../../../../backend/src/main/java/com/bifos/assistant/chat/attachment/application/AttachmentImages.java)의 `DECODING_WAIT_SECONDS`가 정한다. 이 상한은 전송·저장·변환을 합친 전체 업로드 기한이 아니다.
 화면은 응답 본문을 읽은 뒤 성공 또는 오류 상태로 바꾼다.
 
 사진 하나를 올리지 못하면 그 사진만 다시 시도하거나 빼고 보낼 수 있고, 메시지 전송이 거절되면 입력창으로 되돌리지 않고 내 메시지에 「다시 보내기」 를 보인다.
@@ -382,7 +384,7 @@ sequenceDiagram
 한 번에 30장, 한 장당 20MB까지 올린다. 원본은 별도로 보관하고 모델에 보내는 사본의 크기는 실행 입력 예산에 맞춘다. 파일 크기는 화면과 서버에서 함께 검사하며 multipart 요청에는 파일 외의 데이터가 들어갈 여유를 둔다. 외부 업로드 경로의 같은 제한은 `fos-home-infra`가 관리한다.
 
 대화에 올린 사진이다. 본문은 공유 디렉터리에 두고 데이터베이스에는 그것을 가리키는 행만 둔다.
-실행 입력에 줄인 사본을 싣는 근거는 [ADR-20261009 / native-image-input](../../backend/docs/adr/ADR-20261009-native-image-input.md), 파일 전달의 근거는 [ADR-020](../../backend/docs/adr/ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md), 사용자별 저장과 실행 공간 mount 는 [ADR-091](../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md) 에 있다.
+실행 입력에 줄인 사본을 싣는 근거는 [ADR-20261009 / native-image-input](../../../../backend/docs/adr/ADR-20261009-native-image-input.md), 파일 전달의 근거는 [ADR-020](../../../../backend/docs/adr/ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md), 사용자별 저장과 실행 공간 mount 는 [ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md) 에 있다.
 
 **남의 대화의 첨부는 없는 것과 같은 응답을 준다.** 첨부에 직접 닿는 경로를 두지 않고 대화를 통해서만 닿는다.
 사진 첨부를 주인이 있는 `PRIVATE` 에이전트만 받고 요청자와 주인이 다르면 거절하는 규칙과 실행 공간의 격리는 ADR-091 이 갖는다.
@@ -415,7 +417,7 @@ sequenceDiagram
 지난 대화를 다시 읽을 때 사람이 쓴 것과 우리가 덧붙인 것이 섞이지 않게 한다.
 
 **이번 메시지의 사진은 줄인 사본을 실행 입력에 이미지로 함께 싣는다.**
-입력을 글 파트 하나와 사진마다 「N번째 사진」 글 파트, 이미지 파트를 이은 목록으로 보낸다. 모양은 [`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md) 의 「`/v1/runs` 에 사진을 싣는 법」 이 갖는다.
+입력을 글 파트 하나와 사진마다 「N번째 사진」 글 파트, 이미지 파트를 이은 목록으로 보낸다. 모양은 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「`/v1/runs` 에 사진을 싣는 법」 이 갖는다.
 사진이 없으면 입력은 지금처럼 문자열이다. 사본의 크기와 한 턴 상한, 기다리는 시간은 `AttachmentImages` 가 갖는다.
 
 | 무엇 | 어떻게 되나 |
@@ -449,7 +451,7 @@ sequenceDiagram
 새 profile에는 원본 조회 도구를 제공한다. 기존 개인 에이전트도 사진이 있는 일반 turn을 제출하기 전에
 자동으로 제공하므로 사용자가 설정을 켤 필요가 없다. 공유 profile과 플러그인의 도구 격리는 유지한다.
 
-[ADR-20261010 / attachment-inspect](../adr/ADR-20261010-attachment-inspect.md)가 권한과 실패 계약을 정한다.
+[ADR-20261010 / attachment-inspect](../../../adr/ADR-20261010-attachment-inspect.md)가 권한과 실패 계약을 정한다.
 모델은 첨부 참조와 선택 `region=[x1,y1,x2,y2]` 또는 `overview=true`를 고른다. 좌표는 회전된 원본 표시 방향이며 오른쪽·아래 끝은 제외한다.
 서버는 현재 실행의 사용자와 대화에서 보낸 원본만 읽으며 다른 대화, 미전송, 삭제·만료된 첨부는 거절한다.
 `AttachmentService`가 원본을 읽기 전후에 권한과 SQL 상태를 확인한다.
@@ -481,7 +483,7 @@ GIF/WebP 변환과 네 형식의 개요는 같은 서명으로 `/internal/hermes
 
 **사진마다 그 대화에서 몇 번째 사진인지도 붙이고, 사용자에게는 그 순번으로 가리키라고 적는다.**
 디스크 이름은 첨부 번호라 대화를 넘어 커진다. 에이전트가 `19.jpg` 를 「사진 19」 로 적으면 사진이 열한 장인 대화에서 사용자가 어느 것인지 찾지 못한다.
-순번은 메시지 순서와, 한 메시지 안에서 사용자가 고른 순서로 센 것이라 화면의 순서와 같다. 그 순서는 `chat_attachment.position` 이 갖는다([`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 「chat_attachment」).
+순번은 메시지 순서와, 한 메시지 안에서 사용자가 고른 순서로 센 것이라 화면의 순서와 같다. 그 순서는 `chat_attachment.position` 이 갖는다([`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「chat_attachment」).
 
 ### 갈리는 지점(사진 첨부)
 
@@ -508,7 +510,7 @@ GIF/WebP 변환과 네 형식의 개요는 같은 서명으로 `/internal/hermes
 
 | 요구 | 현재 격차와 후속 범위 |
 | --- | --- |
-| 한 장 업로드 상한 | 현재 상한은 서비스의 [`assistant.attachment.max-bytes`](../../backend/src/main/resources/application.yml)와 화면의 [`MAX_ATTACHMENT_BYTES`](../../web/src/components/chat/composer-attachment-utils.ts)가 갖는다. 최초 입력 사본의 바이트 예산, 원본 조회 도구의 한도, provider 내부 이미지 처리와는 별도다. multipart, 프록시, 원본 디코딩 메모리와 동시성은 운영에서 함께 확인해야 한다 |
+| 한 장 업로드 상한 | 현재 상한은 서비스의 [`assistant.attachment.max-bytes`](../../../../backend/src/main/resources/application.yml)와 화면의 [`MAX_ATTACHMENT_BYTES`](../../../../web/src/components/chat/composer-attachment-utils.ts)가 갖는다. 최초 입력 사본의 바이트 예산, 원본 조회 도구의 한도, provider 내부 이미지 처리와는 별도다. multipart, 프록시, 원본 디코딩 메모리와 동시성은 운영에서 함께 확인해야 한다 |
 | 이번 메시지의 원본 세부를 자동 확인 | 원본 도구와 native 반환 계약을 구현했다. 실제 provider 수용과 작은 글자의 정확도는 운영 왕복으로 검증해야 한다 |
 | 다음 턴에서 원본 자동 재조회 | 매 turn에 참조를 복원하고 현재 실행 권한으로 조회한다. 실제 모델의 자동 호출과 판독 품질은 운영 왕복으로 검증해야 한다 |
 
@@ -533,16 +535,16 @@ provider별 이미지 지원, 재시도·재생성·다음 턴 재주입, 만료
 ## 결과물 파일
 
 에이전트가 turn 안에 만든 HTML 과 그것이 부르는 사진, 그리고 비서가 이미지 도구로 만든 그림이다. 본문은 공유 디렉터리에 두고 데이터베이스에는 HTML 과 만든 그림을 가리키는 행만 둔다.
-만든 그림이 이 폴더에 들어오는 길과 답 글의 경로 가리기는 [`generated-image.md`](generated-image.md) 가 갖는다.
-`artifact_write` 도구는 [`docs/features/mcp.md`](mcp.md#결과물-쓰기-도구) 가 갖는다.
-근거는 [ADR-027](../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md) 에 있다.
+만든 그림이 이 폴더에 들어오는 길과 답 글의 경로 가리기는 [`generated-image.md`](../generated-image/README.md) 가 갖는다.
+`artifact_write` 도구는 [`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md#결과물-쓰기-도구) 가 갖는다.
+근거는 [ADR-027](../../../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md) 에 있다.
 
 - 루트 설정은 사진 첨부와 같은 모양으로 둘이다. `assistant.artifact.root` 는 Control Plane 이 보는 경로, `assistant.artifact.agent-root` 는 같은 디렉터리를 Hermes 컨테이너에서 보는 경로다. 둘 다 기본값이 없어 비면 기동이 실패한다
 - 대화 하나가 폴더 하나다. 이름은 대화 번호다. 폴더는 Control Plane 이 turn 을 시작할 때 만든다
-- `artifact_write` 도구가 있는 profile 은 MCP 로 쓰고, 그 도구가 없고 파일 도구가 있는 profile 은 Hermes 가 대화 폴더에 직접 쓴다. 이 결정은 [ADR-028](../../backend/docs/adr/ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md) 이 갖는다
+- `artifact_write` 도구가 있는 profile 은 MCP 로 쓰고, 그 도구가 없고 파일 도구가 있는 profile 은 Hermes 가 대화 폴더에 직접 쓴다. 이 결정은 [ADR-028](../../../../backend/docs/adr/ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md) 이 갖는다
 - **보관 기간은 대화 폴더 단위로 센다.** 폴더에서 가장 늦게 바뀐 파일이 기간을 넘기면 그 폴더의 파일을 함께 지운다. 파일마다 세면 다음 turn 이 HTML 만 고쳤을 때 그 HTML 이 부르는 옛 사진이 먼저 지워진다
 - 지우는 단위는 폴더 안의 파일 하나다. 지운 HTML 의 `chat_artifact` 행에는 `deleted_at` 을 적고, 같은 파일이 여러 답에 묶였으면 그 행 모두에 적는다. 빈 폴더는 남는다
-- `artifact_write` 가 HTML 에 제목이나 설명을 받으면 그 경로의 답에 묶이지 않은 행을 먼저 만들어(있으면 바꿔) 암호화한 제목을 둔다. turn 끝의 묶기는 그 행이 있으면 새 행 대신 그 행에 답 번호와 크기를 적는다. 보관할 때 제목이 보관본으로 옮겨진다([`workspace.md`](workspace.md) 의 「보관한 결과물」)
+- `artifact_write` 가 HTML 에 제목이나 설명을 받으면 그 경로의 답에 묶이지 않은 행을 먼저 만들어(있으면 바꿔) 암호화한 제목을 둔다. turn 끝의 묶기는 그 행이 있으면 새 행 대신 그 행에 답 번호와 크기를 적는다. 보관할 때 제목이 보관본으로 옮겨진다([`workspace.md`](../../agent/workspace/README.md) 의 「보관한 결과물」)
 - 이 폴더의 파일은 에이전트가 `file_space_put` 으로 「내 파일」 에 넣을 수 있다. 넣은 파일은 답 아래에 결과물 줄이 아닌 파일 줄로 보이고, 대화 폴더의 보관 기간과 상관없이 남는다
 - **파일을 줄 때는 행을 보지 않는다.** 대화 폴더 안에 있고 확장자가 허용되면 준다. HTML 이 부르는 사진은 행이 없다. 행은 없는 파일이 410 인지 404 인지 구분할 때만 본다
 - 파일을 읽는 경로에는 크기 상한을 두지 않고 스트림으로 준다. 크기 상한은 MCP 로 쓰는 파일에만 둔다
@@ -597,7 +599,7 @@ DB 에 먼저 적고 파일을 지우는 차례는 쓰지 않는다. 파일 삭�
 
 실행 입력의 맨 앞에 결과물 폴더 단락과 스킬 관리 단락을 붙인다. 사용자가 쓴 메시지는 고치지 않는다.
 결과물 폴더 단락의 글은 `ArtifactService.agentPreamble` 이 갖는다. 그 단락은 폴더 경로와 대화 식별자를 주고, 사용자가 파일을 만들어 달라고 할 때만 쓰며, 폴더 경로와 파일 경로를 답에 쓰지 말라고 이른다.
-단락 끝에는 그림 만들기 규칙이 있다. `image_generate` 도구가 있고 사용자가 그림을 부탁했을 때만 따르는 줄이고, 뜻은 [만든 그림 설계](generated-image/design.md) 의 「실행 입력의 단락」 이 갖는다.
+단락 끝에는 그림 만들기 규칙이 있다. `image_generate` 도구가 있고 사용자가 그림을 부탁했을 때만 따르는 줄이고, 뜻은 [만든 그림 설계](../generated-image/design.md) 의 「실행 입력의 단락」 이 갖는다.
 스킬 관리 단락은 아래와 같다. 글은 `SkillAgentNotice` 가 갖고 가짜 Hermes 의 머리글 상수와도 맞아야 한다.
 
 ```text
@@ -609,7 +611,7 @@ skill_manage 로 스킬을 만들거나 고치지 않는다. 스킬 안내에 sk
 ```
 
 `[스킬 관리]` 단락은 스킬이 없는 에이전트에도 붙인다. Hermes 기본 스킬만 있어도 색인 안내문이 `skill_manage` 를 권하기 때문이다.
-근거는 [ADR-034](../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 의 「모델에게 `skill_manage` 를 쓰지 말라고 알린다」 에 있다.
+근거는 [ADR-034](../../../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 의 「모델에게 `skill_manage` 를 쓰지 말라고 알린다」 에 있다.
 
 두 단락은 사진 첨부의 단락이 있으면 그 앞에 둔다. 매 turn 붙인다. 흐름으로 돈 turn 은 하위 실행의 입력 맨 앞에도 같은 단락을 붙이고, Chief 는 나눌 요청 본문 안에서 이 단락을 받는다.
 두 단락만큼 입력이 조금 커지지만, 에이전트가 이번 turn 에 파일을 만들지, 스킬을 고치려 할지 미리 알 수 없다.
@@ -617,7 +619,7 @@ skill_manage 로 스킬을 만들거나 고치지 않는다. 스킬 안내에 sk
 
 **답에 적힌 폴더 경로를 Control Plane 이 고치지 않는다.**
 단락이 경로를 답에 쓰지 말라고 이르고, 그래도 적힌 경로는 그대로 저장하고 보인다.
-고치지 않는 까닭은 [ADR-027](../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md) 의 「대안 기각」 에 있다.
+고치지 않는 까닭은 [ADR-027](../../../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md) 의 「대안 기각」 에 있다.
 
 ### 답에 묶는 법
 
@@ -626,16 +628,16 @@ skill_manage 로 스킬을 만들거나 고치지 않는다. 스킬 안내에 sk
 - 그 turn 이 시작한 뒤에 바뀐 `.html` 파일을 하위 폴더까지 찾아 그 turn 의 답 메시지에 `chat_artifact` 행으로 묶는다. 읽지 못한 폴더는 건너뛰고 나머지를 묶는다
 - 파일의 마지막 수정 시각을 Control Plane 의 시계로 잡은 turn 시작 시각과 견준다. Hermes 와 Control Plane 이 같은 기계의 로컬 디스크를 함께 쓴다는 전제다. 다른 기계나 네트워크 파일 시스템에 두면 두 시계가 어긋난 만큼 결과물이 빠질 수 있다
 - 답 메시지가 없는 turn(빈 답으로 중지)은 묶지 않는다
-- 비서가 만든 그림은 폴더를 훑지 않고 묶는다. 올릴 때 만든 행 가운데 그 대화에서 아직 묶이지 않은 것을 이 답에 묶는다. 규칙은 [만든 그림 설계](generated-image/design.md) 의 「답에 묶기와 보관」 이 갖는다
+- 비서가 만든 그림은 폴더를 훑지 않고 묶는다. 올릴 때 만든 행 가운데 그 대화에서 아직 묶이지 않은 것을 이 답에 묶는다. 규칙은 [만든 그림 설계](../generated-image/design.md) 의 「답에 묶기와 보관」 이 갖는다
 - 흐름으로 돈 turn 도 같다. 폴더는 대화마다 하나이므로 Chief 와 하위 에이전트가 같은 폴더를 쓴다
 - 훑다가 실패해도 turn 은 실패하지 않는다. 경고 로그만 남긴다
 
 ### 결과물을 MCP 로 쓸 때
 
-도구 계약은 [`docs/features/mcp.md`](mcp.md#결과물-쓰기-도구), 권한 결정과 SSRF 방어의 까닭은 [ADR-028](../../backend/docs/adr/ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md) 에 있다.
+도구 계약은 [`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md#결과물-쓰기-도구), 권한 결정과 SSRF 방어의 까닭은 [ADR-028](../../../../backend/docs/adr/ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md) 에 있다.
 
 **주인 확인과 저장은 `chat`, MCP 응답과 도구별 인자 검사는 `mcp` 가 맡는다.** `chat` 은 MCP 프로토콜을 알지 않는다.
-요청자는 [`docs/features/mcp.md`](mcp.md) 의 `McpCallerResolver` 가 origin 실행에서 정한 `CurrentUser` 다. 토큰이 사용자를 정하지 않는다.
+요청자는 [`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md) 의 `McpCallerResolver` 가 origin 실행에서 정한 `CurrentUser` 다. 토큰이 사용자를 정하지 않는다.
 `ArtifactWriteService` 는 대화 주인을 확인하기 전에는 폴더 생성이나 URL 조회를 하지 않는다.
 같은 폴더에 임시 파일을 완성한 뒤 원자 교체하고, 실패하면 임시 파일을 지운다. 같은 경로에 동시에 쓰면 마지막으로 성공한 교체가 남는다.
 
@@ -660,7 +662,7 @@ MCP 는 `userId`, `executionId`, `errorCode`, 같은 `reason` 을 별도 warn �
 네이버 블로그 스킬은 미리보기 HTML 을 먼저 저장하고 스티커를 한 번에 하나씩 받는다.
 `source_url` 은 `render_draft` 의 값을 바꾸지 않고 전달한다.
 스티커 하나가 실패하면 나머지는 건너뛰고 저장한 HTML 을 유지한다. 받지 못한 스티커는 빈 그림으로 보인다.
-[MCP 서버 일시 정지](../../hermes/docs/hermes-contract.md#mcp-서버-일시-정지)로 미리보기 HTML 저장이 함께 막히지 않게 하기 위해서다.
+[MCP 서버 일시 정지](../../../../hermes/docs/hermes-contract.md#mcp-서버-일시-정지)로 미리보기 HTML 저장이 함께 막히지 않게 하기 위해서다.
 
 **쓰기는 답에 결과물을 연결하지 않는다.**
 현재 대화에 쓴 HTML 은 turn 끝에 `ArtifactService.recordTurn` 이 찾아 그 답에 묶는다.
@@ -706,11 +708,11 @@ CSS 와 이미지는 행을 만들지 않고 HTML 의 상대 경로 요청으로
 | 첨부 사진 | `/api/chat/conversations/{공개 식별자}/attachments/{첨부 번호}` |
 
 - 결과물 폴더 안 `<폴더>/index.html` 에 둔 HTML 은 `../../attachments/<첨부 번호>` 로 그 대화의 첨부를 부른다. HTML 의 깊이가 다르면 `../` 의 수가 달라진다
-- 첨부 번호는 실행 입력의 `[이 대화의 사진 참조]` 가 `파일=` 로 적은 파일 이름 `<첨부 번호>.<확장자>` 의 앞부분이다([ADR-091](../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md))
+- 첨부 번호는 실행 입력의 `[이 대화의 사진 참조]` 가 `파일=` 로 적은 파일 이름 `<첨부 번호>.<확장자>` 의 앞부분이다([ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md))
 - 같은 출처의 주소라 결과물의 `img-src 'self'` 가 허용하고, iframe 의 `allow-same-origin` 으로 로그인 쿠키가 함께 간다. 첨부는 그 대화의 주인만 받으므로 결과물을 여는 사람과 같은 권한이다
 - 첨부는 `Cache-Control: private` 이다. 대화 화면에서 이미 받은 사진은 브라우저가 다시 받지 않는다
 - 첨부를 지웠거나 보관 기간이 지났으면 410 이라 그 자리는 깨진 그림이다. HTML 은 `alt` 에 몇 번째 사진인지 적는다
-- 이 모양에 기대는 쪽은 네이버 블로그 플러그인의 미리보기다([ADR-20261007 / naver-blog-connector](../adr/ADR-20261007-naver-blog-connector.md)). 두 주소나 첨부 파일 이름을 바꾸면 그 미리보기도 함께 고친다. `web/test/unit/artifact-attachment-route.test.ts` 가 두 web 라우트가 형제로 있는지 본다
+- 이 모양에 기대는 쪽은 네이버 블로그 플러그인의 미리보기다([ADR-20261007 / naver-blog-connector](../../../adr/ADR-20261007-naver-blog-connector.md)). 두 주소나 첨부 파일 이름을 바꾸면 그 미리보기도 함께 고친다. `web/test/unit/artifact-attachment-route.test.ts` 가 두 web 라우트가 형제로 있는지 본다
 
 ### 결과물 파일을 볼 때
 

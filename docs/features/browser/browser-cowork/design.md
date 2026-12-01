@@ -105,7 +105,7 @@ held(탭) = 열린 연결 수 > 0
 
 - **카탈로그**: `ConnectorSummary` 와 그 응답 `ConnectorView` 에 `ownerBrowser`(manifest 가 `owner_browser_env` 를 선언했는가)를 더한다. 웹은 위 조건의 앞쪽(도는 MCP 도구나 `EXECUTING` 줄)이 생길 때만 카탈로그를 한 번 읽고 그 화면 동안 기억한다. 대화를 열기만 하면 요청이 늘지 않는다. 읽지 못하면 단추를 보이지 않고 다음 도구 단계에서 다시 읽는다.
 - **도구 이름**: 사건의 도구 이름은 `mcp__<서버>__<도구>` 다. 웹은 마지막 `__` 뒤의 끝 이름(`tool-label.ts` 의 `bareName` 과 같은 규칙)을 카탈로그의 `ownerBrowser` 플러그인 도구 이름과 맞춘다. 서버 이름은 연결마다 달라 카탈로그에 없다. 다른 플러그인과 끝 이름이 겹치면 단추가 더 보일 뿐 잠금에는 영향이 없다(잠금은 `browser` 가 판정한다).
-- **다른 창**: 보내지 않은 창은 도는 turn 의 실행 트리를 읽어 도는 도구 줄을 만든다(`docs/features/chat.md` 의 「다른 창에서 답하는 중일 때」). 그래서 다른 창에서도 같은 단추가 보인다. 승인 줄은 승인 사건마다 다시 읽는 지금 목록을 쓴다.
+- **다른 창**: 보내지 않은 창은 도는 turn 의 실행 트리를 읽어 도는 도구 줄을 만든다(`docs/features/chat/chat/README.md` 의 「다른 창에서 답하는 중일 때」). 그래서 다른 창에서도 같은 단추가 보인다. 승인 줄은 승인 사건마다 다시 읽는 지금 목록을 쓴다.
 - **원고 저장 승인 줄**: 저장 확인까지 최대 15분 `EXECUTING` 으로 남아 브라우저를 쓰지 않는 동안에도 실행 중으로 보이므로 단추 판정에서 뺀다(`contentDraft` 가 있는 줄). 「뒤 PR 의 경계」 의 승인 중 회수 막기와 같은 까닭이다.
 - **첫 탭**(spec DECISION15): Chrome 의 `/json/list` 는 마지막으로 활동한 탭부터 준다. 그래서 `agent` 가 참인 첫 탭이 에이전트가 지금 일하는 탭이다. 쥔 탭이 아직 없으면(도구가 브라우저에 닿기 전) 지금 탭에 머물고, 그 뒤 에이전트가 새 탭을 열면 지금 탭이 사람 탭이라 따라가지 않는다. 그래서 첫 목록에 쥔 탭이 없으면 다음 목록에서 처음 보인 쥔 탭으로 한 번 옮긴다.
 - **패널**: 옆 패널 목표에 에이전트 보기(`{ kind: "agent-browser" }`)를 더한다. 「맡긴 일」·「내 브라우저」 탭 머리는 그대로이고 「내 브라우저」 탭이 화면을 그린다. 넘기기 카드가 패널을 여는 규칙은 지금과 같아 새 넘기기가 생기면 그 넘기기의 화면으로 바뀐다. 단추를 다시 누르면 화면을 새로 만들어 다시 에이전트 탭으로 옮긴다. 도구가 끝나도 패널은 남는다(spec DECISION16). 휴대폰은 지금 패널 규칙대로 전체 폭 시트다(spec DECISION17).
@@ -230,7 +230,7 @@ PR4 는 위 「PR4 이어 가기」 와 「PR4 열린 넘기기의 탭 지키기
 
 - **표식 자리**: 그 승인 줄(`connector_action`)이다. 기존 넘기기 칸에 더해 사람 기다림 상태, 처음 멈춘 시각, 플러그인이 낸 단계 표식을 둔다. 새 테이블을 만들지 않는다.
 - **플러그인 계약**: 승인한 실행의 결과가 넘기기와 함께 이어 갈 단계와 탭을 낸다. Control Plane 은 단계의 뜻을 모르고 그대로 돌려준다.
-- **이어 가기**: 에이전트가 부르는 도구가 그 대화의 살아 있는 표식을 골라, Control Plane 이 같은 승인으로 실행을 한 번 더 보낸다. 실행 ticket 의 단일 소비를 「멈출 때마다 한 번」 으로 넓히는 방식은 PR4 가 [ADR-20261113 / purchase-checkout](../../adr/ADR-20261113-purchase-checkout.md) 과 함께 정한다.
+- **이어 가기**: 에이전트가 부르는 도구가 그 대화의 살아 있는 표식을 골라, Control Plane 이 같은 승인으로 실행을 한 번 더 보낸다. 실행 ticket 의 단일 소비를 「멈출 때마다 한 번」 으로 넓히는 방식은 PR4 가 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 과 함께 정한다.
 - **열린 넘기기의 탭 지키기**: 중계가 열린 넘기기나 살아 있는 표식이 가리키는 탭의 `/json/close` 를 거절한다. 플러그인은 남긴 탭 닫기의 실패를 무시한다. 열린 넘기기는 `connector` 가 알므로 `browser` 에 포트를 하나 더 둔다. 플러그인이 잊은 그 탭은 브라우저가 꺼질 때 사라진다.
 
 ## 실패와 일관성
@@ -316,16 +316,16 @@ PR3 은 플러그인 결과와 fos-ctx 알림을 바꾼다. 배포 뒤 실계정
 | DECISION28 | 이어 가기를 받는 때(PR4) | 넘기기 카드가 닫힌 뒤, 즉 멈춘 뒤 사람이 그 대화에 메시지를 보낸 뒤 | 작성자 | spec DECISION27 의 「다음 사람 메시지」 를 서버가 확인한다. 멈춤을 전하는 자동 turn 에서 모델이 곧바로 이어 가며 같은 화면을 되풀이하지 않는다 |
 | DECISION29 | 탭과 단계를 플러그인에 건네는 길(PR4) | 대시보드 execute 본문의 `execution.resume` 과 env `FOS_APPROVAL_RESUME_JSON` | 작성자 | 실행 원문과 ticket 의 해시는 바꾸지 않는다. 대시보드가 모양을 다시 보고 다른 권한 env 와 같이 서버를 만들 때 지운다 |
 | DECISION30 | 쇼핑 채우기의 claim 전 로그인 확인(PR4) | 로그인 쿠키가 없으면 그 탭을 로그인 화면으로 옮기고 `login` 으로 멈춘다 | 작성자 | 로그아웃 상태의 「구매하기」 는 로그인 화면으로 가 claim 만 쓰고 결과를 모른다. 이어 갈 수 있는 자리(claim 전)에서 멈추게 한다. 쿠키가 있는데 만료된 경우는 지금처럼 결과를 모르는 것이다 |
-| DECISION31 | 이어 가기 직전 상한의 날짜(PR4) | 사용자 결정 2026-11-21 로 없앰. [ADR-20261121 / purchase-approval](../../adr/ADR-20261121-purchase-approval.md) | 사용자 2026-11-21 | 같은 승인으로 주문서 채우기를 이어 간다 |
+| DECISION31 | 이어 가기 직전 상한의 날짜(PR4) | 사용자 결정 2026-11-21 로 없앰. [ADR-20261121 / purchase-approval](../../../adr/ADR-20261121-purchase-approval.md) | 사용자 2026-11-21 | 같은 승인으로 주문서 채우기를 이어 간다 |
 | DECISION32 | 지킬 탭 닫기의 응답(PR4) | 빈 409. 판정하지 못하면 닫지 않는다 | 작성자 | 플러그인은 닫기 실패를 무시한다. 남은 탭은 브라우저가 꺼질 때 사라지고, 사람이 풀던 화면이 사라지는 쪽보다 낫다 |
 
 ## 결정 기록 연결
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| spec DECISION10, 이 설계의 DECISION1~DECISION4 | operations | PR1 에서 [ADR-20261007 / user-browser](../../adr/ADR-20261007-user-browser.md) 결정 표의 「자동 중지」 행을 고친다 | `docs/features/user-browser.md` 의 「상태 전이」, `application.yml` 의 `assistant.browser` |
+| spec DECISION10, 이 설계의 DECISION1~DECISION4 | operations | PR1 에서 [ADR-20261007 / user-browser](../../../adr/ADR-20261007-user-browser.md) 결정 표의 「자동 중지」 행을 고친다 | `docs/features/browser/user-browser/README.md` 의 「상태 전이」, `application.yml` 의 `assistant.browser` |
 | 이 설계의 DECISION5~DECISION7 | architecture | 필요 없음. 기존 승인 오류 코드 관례를 따르는 내부 선택이다 | `ConnectorApprovalBrowser`, `connector-action-error.ts` |
-| 이 설계의 DECISION8~DECISION10, DECISION18, DECISION19 | architecture | [ADR-20261116 / browser-lock](../../adr/ADR-20261116-browser-lock.md) | 이 문서의 「PR2 에이전트가 쥔 탭」, 「PR3 사람 잠금」, 「PR3 회수 중 에이전트 도구와 넘기기」 |
+| 이 설계의 DECISION8~DECISION10, DECISION18, DECISION19 | architecture | [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) | 이 문서의 「PR2 에이전트가 쥔 탭」, 「PR3 사람 잠금」, 「PR3 회수 중 에이전트 도구와 넘기기」 |
 | 이 설계의 DECISION20~DECISION24 | architecture | 필요 없음. 잠금 ADR 안의 값과 화면 자리의 선택이다 | 이 문서의 「PR3 사람 잠금」 |
-| 이 설계의 DECISION25~DECISION32 | domain-policy, architecture | [ADR-20261113 / purchase-checkout](../../adr/ADR-20261113-purchase-checkout.md) 결정 표의 사람 기다림, 결과 불명 행과 [ADR-20261111 / connector-handoff](../../adr/ADR-20261111-connector-handoff.md) 결정 표의 남긴 탭 행 | 이 문서의 「PR4 이어 가기」, 「PR4 열린 넘기기의 탭 지키기」 |
+| 이 설계의 DECISION25~DECISION32 | domain-policy, architecture | [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 결정 표의 사람 기다림, 결과 불명 행과 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 결정 표의 남긴 탭 행 | 이 문서의 「PR4 이어 가기」, 「PR4 열린 넘기기의 탭 지키기」 |
 | 이 설계의 DECISION13~DECISION17 | architecture | 필요 없음. 쥔 탭 판정 안의 값과 방법이고, 같은 ADR 이 PR3 에서 쥔 탭의 정의를 함께 남긴다 | 이 문서의 「PR2 에이전트가 쥔 탭」, 「PR2 에이전트 화면 보기」 |

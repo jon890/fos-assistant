@@ -3,7 +3,7 @@ import { join, posix } from "node:path";
 import { devDocsRoot } from "./source.ts";
 
 /**
- * 「개발 문서」 의 목록이다. 묶음과 순서는 docs/features/dev-overview/spec.md 의 DECISION4, DECISION12 가 정한다.
+ * 「개발 문서」 의 목록이다. 묶음과 순서는 docs/features/admin/dev-overview/spec.md 의 DECISION4, DECISION12 가 정한다.
  *
  * 목록에 든 경로만 화면이 연다(REQ9). 본문은 메모리에 두지 않고 목록만 둔다.
  */

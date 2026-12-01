@@ -14,7 +14,7 @@ import java.time.Instant;
  * 있다.
  *
  * <p>{@code connector} 는 플러그인 도구 사건에만 싣는 서비스 이름과 도구 제목이다. 플러그인 선언에 있는 공개 정보라 누구에게나
- * 싣는다(docs/features/app-shell/design.md 「작업 과정의 이름」).
+ * 싣는다(docs/features/chat/app-shell/design.md 「작업 과정의 이름」).
  *
  * <p>{@code delegatedAgentName} 은 {@code agent_delegate} 도구 사건에만 넣는 맡은 에이전트의 이름이다. 모델이 준 인자가 아니라 그 호출이
  * 도는 동안 시작된 맡긴 실행의 에이전트에서 정한다. 찾지 못하면 null 이고 화면은 「다른 에이전트」 로 보인다.
@@ -47,7 +47,7 @@ public record ExecutionEventView(
      *
      * <p>{@code model} 과 토큰, 실패한 도구의 오류 종류와 요약은 {@link InternalValuePolicy} 가 허락할 때만 싣는다(스펙
      * run-trace REQ3). {@code toolCallId} 는 Hermes 가 붙인 불투명한 번호라 누구에게나 싣는다. 화면이 같은 이름의 병렬 도구를 바른
-     * 짝으로 묶는 데만 쓴다(docs/features/run-trace/design.md DECISION8).
+     * 짝으로 묶는 데만 쓴다(docs/features/agent/run-trace/design.md DECISION8).
      */
     public static ExecutionEventView from(ExecutionEvent event, CurrentUser viewer) {
         return from(event, viewer, null);

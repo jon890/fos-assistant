@@ -1,5 +1,7 @@
 # 기억
 
+상태: 구현됨
+
 에이전트가 실행할 때 받는 사용자의 기억을 남기고 고르고 보이는 기능이다.
 
 covers: `backend/src/main/java/com/bifos/assistant/memory/`, `web/src/components/memory/`, `web/src/app/memory/`, `web/src/components/chat/memory-*`, `web/src/components/chat/use-memory-*`, `web/src/lib/memory-api.ts`, `web/src/lib/memory-capture-api.ts`, `web/src/lib/memory-use-api.ts`, `hermes/plugins/fos-ctx/`
@@ -7,7 +9,7 @@ covers: `backend/src/main/java/com/bifos/assistant/memory/`, `web/src/components
 ## 기억 검색의 구현 계약
 
 `memory_search`는 색인 예산에서 빠진 항목도 현재 실행의 권한으로 제목과 본문에서 찾아 관련도 순으로 낸다. 결과 번호로 기존 `memory_read`를 불러 본문을 읽는다.
-점수는 매 turn 의 「질문과 관련된 기억」 구역과 같은 것을 쓴다(아래 「범위와 조립」). 근거와 페이지 방식의 까닭은 [ADR-20261015 / memory-hybrid-selection](../../backend/docs/adr/ADR-20261015-memory-hybrid-selection.md) 이 갖는다.
+점수는 매 turn 의 「질문과 관련된 기억」 구역과 같은 것을 쓴다(아래 「범위와 조립」). 근거와 페이지 방식의 까닭은 [ADR-20261015 / memory-hybrid-selection](../../../../backend/docs/adr/ADR-20261015-memory-hybrid-selection.md) 이 갖는다.
 
 - 기존 MCP 서버가 읽기 전용 `memory_search(query, limit?, cursor?)`를 받는다. `query`는 앞뒤 공백을 뺀 1자부터 200자까지, `limit`는 기본 10, 1부터 50까지이고 `cursor`는 앞 결과의 `nextCursor` 문자열이다. 모르는 인자와 잘못된 타입, 선택 인자의 null, 읽을 수 없는 커서, 다른 질문에 쓴 커서는 기존 MCP의 `-32602`로 거절한다.
 - 키워드 점수는 제목과 본문을 음절 bi-gram 으로 쪼갠 BM25 다. 기억 글은 낱말의 글자 하나하나도 토큰으로 더해, 한 글자로 묻는 질문(「약」)도 그 글자를 담은 낱말(「혈압약」)을 찾는다. 풀지 못한 항목은 후보에서 뺀다. 의미 점수는 임베딩을 켰을 때만 더한다(아래 「질문과 관련된 기억 구역」). `%`, `_`, 역슬래시는 검색 문법이 아니라 낱말을 가르는 글자다. 이 글자만 있는 질문은 빈 결과다.
@@ -56,12 +58,12 @@ sequenceDiagram
 
 ## 요구
 
-- Memory 는 에이전트가 실행할 때 `instructions` 로 받는 사실이다. 단일 소스는 Control Plane 데이터베이스이고 Hermes 의 내장 memory 는 쓰지 않는다. 권한은 주입으로 강제한다([ADR-003](../../backend/docs/adr/ADR-003-memory-권한은-주입으로-강제한다.md))
-- 범위는 `USER` 와 `GROUP` 둘뿐이고, 실리는 것은 사람이 받아들인 항목뿐이다([ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md)). 예외는 사용자가 직접 말한 사실이다(아래 「에이전트가 기억을 남기는 길」)
-- 실행에는 층을 나눠 싣는다([ADR-015](../../backend/docs/adr/ADR-015-memory-는-층을-나눠-싣는다.md)). 색인 층의 본문은 에이전트가 `memory_read` 로 읽는다
-- 에이전트는 허용된 collection 의 Memory 만 받는다([ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md))
-- 모든 기억의 제목과 본문은 저장할 때 주인 데이터 key 로 암호화한다([ADR-20261103 / memory-encryption](../../backend/docs/adr/ADR-20261103-memory-encryption.md))
-- 사람이 `/memory` 에서 기억을 검토하고 고치고 지우며, 문서는 화면에서 직접 쓴다([ADR-057](../adr/ADR-057-문서는-사람이-화면에서-직접-쓰고-고친다.md))
+- Memory 는 에이전트가 실행할 때 `instructions` 로 받는 사실이다. 단일 소스는 Control Plane 데이터베이스이고 Hermes 의 내장 memory 는 쓰지 않는다. 권한은 주입으로 강제한다([ADR-003](../../../../backend/docs/adr/ADR-003-memory-권한은-주입으로-강제한다.md))
+- 범위는 `USER` 와 `GROUP` 둘뿐이고, 실리는 것은 사람이 받아들인 항목뿐이다([ADR-012](../../../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md)). 예외는 사용자가 직접 말한 사실이다(아래 「에이전트가 기억을 남기는 길」)
+- 실행에는 층을 나눠 싣는다([ADR-015](../../../../backend/docs/adr/ADR-015-memory-는-층을-나눠-싣는다.md)). 색인 층의 본문은 에이전트가 `memory_read` 로 읽는다
+- 에이전트는 허용된 collection 의 Memory 만 받는다([ADR-053](../../../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md))
+- 모든 기억의 제목과 본문은 저장할 때 주인 데이터 key 로 암호화한다([ADR-20261103 / memory-encryption](../../../../backend/docs/adr/ADR-20261103-memory-encryption.md))
+- 사람이 `/memory` 에서 기억을 검토하고 고치고 지우며, 문서는 화면에서 직접 쓴다([ADR-057](../../../adr/ADR-057-문서는-사람이-화면에서-직접-쓰고-고친다.md))
 - 답마다 그 답을 만든 실행이 본문을 받은 기억을 보인다
 - 충족은 아래 「Memory 회수 측정」 으로 관측한다
 
@@ -70,7 +72,7 @@ sequenceDiagram
 아래는 아직 만들지 않았다. 스키마와 판정은 이미 받을 수 있게 되어 있다.
 
 - collection 탭, 문서의 판 이력 화면, 출처 표시
-- 신원 항목의 들이기. 암호화와 문서 읽기 경계와 `identity` 권한을 운영에서 확인한 뒤에 연다. 조건은 [ADR-058](../adr/archive/ADR-058-기존-개인-지식-저장소는-주인이-검토한-묶음을-화면에서-올려-들여온다.md) 이 정했다
+- 신원 항목의 들이기. 암호화와 문서 읽기 경계와 `identity` 권한을 운영에서 확인한 뒤에 연다. 조건은 [ADR-058](../../../adr/archive/ADR-058-기존-개인-지식-저장소는-주인이-검토한-묶음을-화면에서-올려-들여온다.md) 이 정했다
 - `always_inject` 칸 제거
 
 #### 자동 기억 2단계
@@ -80,10 +82,10 @@ sequenceDiagram
 
 | 단계 | 내용 | 결정 |
 | --- | --- | --- |
-| 0 | 측정 세 층과 악화 금지 게이트, 실행 기록의 선택 근거 컬럼(아래 「Memory 회수 측정」). 서버의 임베딩 지연은 운영 저장소가 재고 결과 수치만 여기 적는다 | [ADR-20261015 / memory-eval-gate](../../backend/docs/adr/ADR-20261015-memory-eval-gate.md) |
-| 1 | 임베딩 서비스와 질문 기반 하이브리드 선별(한국어 키워드와 의미, RRF). 그때의 개인 사실 구역(지금의 요약 구역)은 그대로였다 | [ADR-20261015 / memory-hybrid-selection](../../backend/docs/adr/ADR-20261015-memory-hybrid-selection.md) |
-| 2 | `memory_link` 의 연결과 대체, 외부 글을 읽은 저장의 출처 기록. 연결 기능은 지웠고 대체만 `memory.superseded_by_memory_id` 로 남았다(아래 「기억의 대체」) | [ADR-20261015 / memory-link](../adr/ADR-20261015-memory-link.md), [ADR-20261102 / table-reduce-r2](../../backend/docs/adr/ADR-20261102-table-reduce-r2.md) |
-| 3 | 「참고한 기억」 의 「관련 없음」, 「틀림」 단추, 자동 보관 허락 표시(`archivable`), 정비 루프의 제안 모드. 모두 만들었다(아래 「참고한 기억의 단추」, 「도구 계약(Memory)」, 「정비 루프」, 「기억 화면」). 제안 모드는 후보와 근거만 기록하고 기억을 바꾸지 않는다 | [ADR-20261015 / memory-maintenance](../adr/ADR-20261015-memory-maintenance.md) |
+| 0 | 측정 세 층과 악화 금지 게이트, 실행 기록의 선택 근거 컬럼(아래 「Memory 회수 측정」). 서버의 임베딩 지연은 운영 저장소가 재고 결과 수치만 여기 적는다 | [ADR-20261015 / memory-eval-gate](../../../../backend/docs/adr/ADR-20261015-memory-eval-gate.md) |
+| 1 | 임베딩 서비스와 질문 기반 하이브리드 선별(한국어 키워드와 의미, RRF). 그때의 개인 사실 구역(지금의 요약 구역)은 그대로였다 | [ADR-20261015 / memory-hybrid-selection](../../../../backend/docs/adr/ADR-20261015-memory-hybrid-selection.md) |
+| 2 | `memory_link` 의 연결과 대체, 외부 글을 읽은 저장의 출처 기록. 연결 기능은 지웠고 대체만 `memory.superseded_by_memory_id` 로 남았다(아래 「기억의 대체」) | [ADR-20261015 / memory-link](../../../adr/ADR-20261015-memory-link.md), [ADR-20261102 / table-reduce-r2](../../../../backend/docs/adr/ADR-20261102-table-reduce-r2.md) |
+| 3 | 「참고한 기억」 의 「관련 없음」, 「틀림」 단추, 자동 보관 허락 표시(`archivable`), 정비 루프의 제안 모드. 모두 만들었다(아래 「참고한 기억의 단추」, 「도구 계약(Memory)」, 「정비 루프」, 「기억 화면」). 제안 모드는 후보와 근거만 기록하고 기억을 바꾸지 않는다 | [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) |
 | 4 | 정비의 자동 전환과 먼저 살펴보기 연결 | 같은 ADR |
 
 단계 1 의 운영 임베딩 실측(2026-10-16, BGE-M3 int8 ONNX, 1024토큰 상한)이다. 결과 수치만 적고 재는 방법은 운영 저장소가 갖는다.
@@ -101,7 +103,7 @@ sequenceDiagram
 `/memory` 의 「기억」 탭은 「검토할 기억」(`PROPOSED`)과 「알고 있는 것」(`ACCEPTED`)을, 「문서」 탭은 문서를 보인다. 문서를 읽지 못하면 탭 없이 기억 목록만 보인다.
 
 - **목록의 줄은 제목과 짧은 표시만 보인다.** 본문은 줄을 눌러 그 자리에서 펼칠 때만 보이고 한 번에 한 줄만 열린다. 휴대폰과 데스크톱이 같은 동작을 하도록 옆 패널이나 주소 이동을 쓰지 않는다
-- 「고치기」 와 「지우기」 는 고칠 수 있는 사람(개인 기억은 주인, 그룹 기억은 `ADMIN`)에게만 보인다. 대화에서 에이전트에게 지워 달라고 하면 같은 권한으로 승인 카드가 뜬다([서비스 개념 설계](service-concepts/design.md) 의 「PR3 할 일과 기억 도구」)
+- 「고치기」 와 「지우기」 는 고칠 수 있는 사람(개인 기억은 주인, 그룹 기억은 `ADMIN`)에게만 보인다. 대화에서 에이전트에게 지워 달라고 하면 같은 권한으로 승인 카드가 뜬다([서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR3 할 일과 기억 도구」)
 - 풀지 못한 기억(`unreadable`)은 펼쳐도 「이 기억은 지금 읽지 못해요.」 만 보이고 「고치기」 가 없다
 - 에이전트가 남긴 줄은 남긴 에이전트를 보인다. 이름을 보일지는 서버가 정한다(아래 「범위와 조립」)
 - 줄에 「자동 보관 허락」 표시(`archivable`)를 보이고, 고칠 수 있는 사람이 「고치기」 에서 켜고 끈다. 목록에서 `PATCH /api/v1/memories/{id}` 의 선택 칸 `archivable` 로 보낸다. 없으면 지금 값을 그대로 둔다
@@ -114,7 +116,7 @@ sequenceDiagram
 
 ### 참고한 기억
 
-답을 만든 실행이 `memory_read` 로 깊게 읽은 기억을 그 답의 작업 과정 블록 안에 「참고한 기억」 절로 둔다. 요약 구역 등 조립이 넣은 기억은 보이지 않고, 깊게 읽은 기억이 없는 답에는 이 절이 없다(사용자 결정 2026-11-21, [`memory/spec.md`](memory/spec.md) DECISION31). 답 아래에는 따로 그리지 않고, 작업 과정 블록의 접힌 머리 줄에도 개수나 강조를 더하지 않는다. 무엇을 모으는지는 아래 「답마다 참고한 기억」 이 갖는다.
+답을 만든 실행이 `memory_read` 로 깊게 읽은 기억을 그 답의 작업 과정 블록 안에 「참고한 기억」 절로 둔다. 요약 구역 등 조립이 넣은 기억은 보이지 않고, 깊게 읽은 기억이 없는 답에는 이 절이 없다(사용자 결정 2026-11-21, [`memory/spec.md`](spec.md) DECISION31). 답 아래에는 따로 그리지 않고, 작업 과정 블록의 접힌 머리 줄에도 개수나 강조를 더하지 않는다. 무엇을 모으는지는 아래 「답마다 참고한 기억」 이 갖는다.
 
 - 「기억했어요」 줄과 같은 때에 다시 읽는다. 읽지 못하면 앞 목록을 그대로 두고 대화를 막지 않는다
 - 저장된 작업 과정(`ActivityBlock` 의 저장 모드)을 펼치면 끝에 항목마다 제목과 그룹 기억 표시를 보이고, 「기억 화면에서 고치기」 링크를 둔다. 제목은 평문으로만 그린다(ADR-009). 코드는 `components/chat/activity/activity-references.tsx` 가 갖는다
@@ -123,7 +125,7 @@ sequenceDiagram
 - 새로 읽힌 기억 목록은 맨 아래 따라가기가 보는 글의 변화에 든다. 블록은 접혀 있으면 높이가 변하지 않지만, 진행 중 블록을 펼친 채 끝난 답은 펼친 채로 저장되어 절이 들어오면 높이가 늘기 때문이다
 - 화면에서 빠져도 자료는 그대로 쌓인다. 이 화면은 `memory-uses` 응답만 읽고, 기억 평가와 운영 지표는 `execution_context_source` 와 `memory_revision` 등 표를 직접 센다
 
-「쓴」 이 아니라 「참고한」 이다. 실렸어도 답에 쓰지 않은 항목이 섞인다([ADR-20261008 / memory-facts](../adr/ADR-20261008-memory-facts.md)).
+「쓴」 이 아니라 「참고한」 이다. 실렸어도 답에 쓰지 않은 항목이 섞인다([ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md)).
 
 ## 흐름
 
@@ -153,7 +155,7 @@ sequenceDiagram
     C-->>W: 답 아래 「기억했어요」 나 제안 카드, 작업 과정 안의 「참고한 기억」
 ```
 
-요청 본문에는 항목 번호만 있고 사용자가 없다. 사용자는 서명한 `_fos_ctx` 로 찾은 origin 실행에서 정한다([`docs/features/mcp.md`](mcp.md) 의 「요구」).
+요청 본문에는 항목 번호만 있고 사용자가 없다. 사용자는 서명한 `_fos_ctx` 로 찾은 origin 실행에서 정한다([`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md) 의 「요구」).
 모델이 만든 JSON 에 사용자를 넣게 하면 모델이 남의 Memory 를 읽을 수 있기 때문이다.
 
 ## Memory
@@ -168,24 +170,24 @@ sequenceDiagram
 - **색인 층에 쓸 자리를 먼저 떼어 둔다.** 몫은 `assistant.context.index-budget-ratio` 다. 색인에서 빠진 허용 항목도 `memory_search` 로 찾고 `memory_read` 로 읽을 수 있다
 - 질문이 있는 조립은 요약 구역 뒤에 아래 「질문과 관련된 기억 구역」 을 넣고, 색인은 관련도가 있는 항목을 점수 순으로, 그 뒤에 나머지를 번호 순으로 넣는다. 질문이 없는 조립은 색인을 번호 순으로만 넣는다
 - 빠진 항목 수는 실행의 `context_omitted_items` 에 남기고 `/memory` 목록의 그 항목에 표시를 단다. 대화 화면에는 끼우지 않는다. 목록의 표시는 `assembleForOwner` 가 collection 을 거르지 않고 조립한 결과로 정한다
-- 공통 답변 지침과 Memory 를 합친 글자 수와 지문을 실행의 `context_chars` 와 `instructions_hash` 에 남긴다. 대화 실행의 공통 지침에는 「최신 정보와 출처」 절이 함께 든다([`answer-quality.md`](answer-quality.md)). turn 전용 지시와 오늘 날짜 줄은 뺀다. Memory 가 없어도 공통 지침의 길이와 지문이 남으므로 Memory 주입 여부는 지문만으로 판단하지 않는다
+- 공통 답변 지침과 Memory 를 합친 글자 수와 지문을 실행의 `context_chars` 와 `instructions_hash` 에 남긴다. 대화 실행의 공통 지침에는 「최신 정보와 출처」 절이 함께 든다([`answer-quality.md`](../../chat/answer-quality/README.md)). turn 전용 지시와 오늘 날짜 줄은 뺀다. Memory 가 없어도 공통 지침의 길이와 지문이 남으므로 Memory 주입 여부는 지문만으로 판단하지 않는다
 - 본문이나 요약, `retrieval` 을 고치면 고치기 전의 값을 `memory_revision` 에 남기고 버전 번호를 올린다. 지울 때도 마지막 값을 남긴다
 - Memory 목록은 에이전트가 남긴 줄에 남긴 에이전트를 함께 낸다. 이름은 요청자가 그 에이전트를 읽을 수 있을 때만 싣고, 지운 에이전트는 `sourceAgentDeleted` 만 낸다. 볼 수 없는 비공개 에이전트의 이름이 목록으로 새지 않게 하려는 것이다. 판정은 `MemorySources` 가 갖는다
 - 기존 개인 지식에서 들인 항목의 출처 칸(`source_type=brain`, `source_ref`, `source_date`)은 출처 기록으로 보존한다
 
-**제목과 본문**은 모두 `memory` 와 `memory_revision` 에 주인 데이터 key 의 암호문으로 저장한다([ADR-20261103 / memory-encryption](../../backend/docs/adr/ADR-20261103-memory-encryption.md)). `USER` 는 주인 사용자의 key, `GROUP` 은 그 그룹의 key 다. 엔티티의 `title()`, `content()` 가 처음 부를 때 푼다(`MemoryTexts`).
+**제목과 본문**은 모두 `memory` 와 `memory_revision` 에 주인 데이터 key 의 암호문으로 저장한다([ADR-20261103 / memory-encryption](../../../../backend/docs/adr/ADR-20261103-memory-encryption.md)). `USER` 는 주인 사용자의 key, `GROUP` 은 그 그룹의 key 다. 엔티티의 `title()`, `content()` 가 처음 부를 때 푼다(`MemoryTexts`).
 
 - 새 기억은 빈 글로 넣어 번호를 얻고 같은 트랜잭션에서 암호문으로 고친다. 넣기 전에 주인 key 를 쓸 수 있는지 본다
 - KEK 가 없는 설치는 평문으로 저장한다. KEK 가 있는데 주인 key 를 풀지 못하면 저장과 수정을 `MEMORY_ENCRYPTION_UNAVAILABLE` 로 거절한다. 평문으로 내려 저장하지 않는다
 - 풀지 못한 줄은 목록에 「읽지 못함」 으로 보이고(`unreadable`) 실행, 검색, 임베딩에 쓰지 않는다. 고치지 못하고 지울 수 있다
-- 기동할 때 `MemoryTextMigration` 이 데이터 key 로 옮기지 않은 평문 줄을 줄마다 쓰기 잠금으로 다시 읽어 옮기고, 같은 트랜잭션에서 다시 풀어 평문 해시를 비교한다. 실패한 줄은 번호만 로그에 남기고 기동은 잇는다. [ADR-055](../../backend/docs/adr/archive/ADR-055-민감-memory-본문은-저장할-때-암호화하고-key-는-환경-변수로-받는다.md) 의 옛 key 는 읽지 않는다
+- 기동할 때 `MemoryTextMigration` 이 데이터 key 로 옮기지 않은 평문 줄을 줄마다 쓰기 잠금으로 다시 읽어 옮기고, 같은 트랜잭션에서 다시 풀어 평문 해시를 비교한다. 실패한 줄은 번호만 로그에 남기고 기동은 잇는다. [ADR-055](../../../../backend/docs/adr/archive/ADR-055-민감-memory-본문은-저장할-때-암호화하고-key-는-환경-변수로-받는다.md) 의 옛 key 는 읽지 않는다
 - 같은 글이 같은 값이어야 하는 칸(제안 중복 키, 임베딩 지문)은 주인 key 에서 뽑은 HMAC 이다(`MemoryTexts`). 평문의 SHA-256 을 DB 에 두지 않는다. 기동 이관이 SHA-256 이던 값을 HMAC 으로 바꾼다. 지금 글과 맞는 임베딩 지문은 그 자리에서 바꾸고 맞지 않는 지문은 벡터째 비운다. KEK 가 없는 설치는 SHA-256 을 쓴다
 - 제목과 본문은 질의로 찾지 않는다. 검색 후보와 임베딩 원천은 엔티티를 읽어 앱에서 푼다
 
 #### 요약 구역
 
 기억마다 둔 요약 한 줄을 매 실행에 넣는 구역이다(코드 `MEMORY_FACTS`). 상세(본문)는 넣지 않고, 모델이 줄의 번호로 `memory_read` 를 불러 읽는다.
-스펙은 [기억 요약과 상세 두 층](memory/spec.md), 처음 근거는 [ADR-20261008 / memory-facts](../adr/ADR-20261008-memory-facts.md) 에 있다.
+스펙은 [기억 요약과 상세 두 층](spec.md), 처음 근거는 [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 에 있다.
 
 - 요약은 `memory.summary` 칸이고 `USER` 범위의 `MEMORY` 만 가진다. 한 줄 200자까지다(`Memory.SUMMARY_MAX`). 비서는 `memory_remember` 의 `summary` 로 쓰고 고친다(아래 「도구 계약(Memory)」)
 - 후보는 색인 층에 오를 항목(`MemoryService.indexedFor`, 꺼내는 방식 `SEARCH`) 가운데 범위 `USER`, 종류 `MEMORY` 이고 풀리며 요약이 빈 글이 아닌 것이다. `ALWAYS` 항목은 항상 층에 본문이 들어가고, `ARCHIVE` 항목은 요약이 있어도 넣지 않는다
@@ -214,7 +216,7 @@ sequenceDiagram
 #### 질문과 관련된 기억 구역
 
 사용자 질문과 관련도가 높은 몇 건을 본문까지 싣는 구역이다(`MEMORY_SEARCH`). 모델이 `memory_search` 를 부르지 않아도 본문에만 있는 사실이 실린다.
-근거는 [ADR-20261015 / memory-hybrid-selection](../../backend/docs/adr/ADR-20261015-memory-hybrid-selection.md) 에 있다.
+근거는 [ADR-20261015 / memory-hybrid-selection](../../../../backend/docs/adr/ADR-20261015-memory-hybrid-selection.md) 에 있다.
 
 - 질문은 사용자가 보낸 turn(`TurnIntent.Fresh`, `TurnIntent.Regenerate`)의 글과 위임받은 실행의 작업 글이다. 예약 작업, 위임 결과 전달, 먼저 살펴보기 turn 과 그 트리 아래의 위임 실행은 질문 없이 조립한다
 - 후보는 색인 후보 전체다. 요약 구역에 든 항목도 후보라 질문과 맞으면 상세가 이 구역에 든다. 키워드 순위와 의미 순위를 RRF(k=60, `assistant.memory.relevance.rrf-k`)로 합친다(`search-hybrid-v1`). 임베딩을 끄거나 질문 임베딩이 `assistant.memory.embedding.query-timeout` 안에 오지 않거나 실패하면 키워드 점수만 쓴다(`search-keyword-v1`). 어느 규칙으로 골랐는지는 선택 근거의 `selector` 에 남는다
@@ -228,7 +230,7 @@ sequenceDiagram
 
 #### 에이전트의 실행에 보이는 항목
 
-판정은 두 조건이다. 하나라도 지나지 못한 항목은 그 실행에 없는 항목이다. 기억에는 민감 구분이 없다([ADR-20261103 / memory-sensitivity-removal](../adr/ADR-20261103-memory-sensitivity-removal.md)). 에이전트마다 받을 기억은 collection 으로 나눈다.
+판정은 두 조건이다. 하나라도 지나지 못한 항목은 그 실행에 없는 항목이다. 기억에는 민감 구분이 없다([ADR-20261103 / memory-sensitivity-removal](../../../adr/ADR-20261103-memory-sensitivity-removal.md)). 에이전트마다 받을 기억은 collection 으로 나눈다.
 
 | 조건 | 무엇을 본다 |
 | --- | --- |
@@ -242,9 +244,9 @@ sequenceDiagram
 
 #### 관리자가 에이전트의 collection 을 바꿀 때
 
-`ADMIN` 이 관리자 영역의 에이전트 상세에서 받는 collection 을 바꾼다. 자동으로 붙이지 않는다. 근거는 [ADR-20261008 / agent-memory-grants-admin](../adr/ADR-20261008-agent-memory-grants-admin.md) 에 있다.
+`ADMIN` 이 관리자 영역의 에이전트 상세에서 받는 collection 을 바꾼다. 자동으로 붙이지 않는다. 근거는 [ADR-20261008 / agent-memory-grants-admin](../../../adr/ADR-20261008-agent-memory-grants-admin.md) 에 있다.
 경로와 응답 칸은 `AgentMemorySettingController` 와 `MemoryAdminDtos` 가 갖는다. `PUT` 의 본문은 받을 collection 전체이고, 빈 목록이면 모두 뗀다.
-그룹의 collection 목록은 `group_setting` 의 `MEMORY_COLLECTIONS` 줄이 갖고, 줄이 없는 그룹은 코드의 기본 목록을 쓴다. 이 목록을 바꾸는 화면은 아직 없다([data-schema](../../backend/docs/data-schema.md) 「group_setting」).
+그룹의 collection 목록은 `group_setting` 의 `MEMORY_COLLECTIONS` 줄이 갖고, 줄이 없는 그룹은 코드의 기본 목록을 쓴다. 이 목록을 바꾸는 화면은 아직 없다([data-schema](../../../../backend/docs/data-schema.md) 「group_setting」).
 수는 주인이 있으면 주인의 `USER` 항목과 그룹의 `GROUP` 항목을, 없으면 그룹 항목만 센다(`countedFor`).
 
 | 갈리는 지점 | 응답 |
@@ -266,7 +268,7 @@ sequenceDiagram
 
 `memory_read` 가 본문을 내 주면 그 호출의 origin 실행의 `execution_context_source` 마지막 줄 뒤에 `source=MEMORY_READ` 줄을 하나 덧붙인다(`ExecutionContextSourceWriter.append`). 읽지 못한 호출은 남기지 않는다. 답마다 참고한 기억이 이 줄을 읽는다.
 
-- 실행 사건에서 번호를 읽지 않는 까닭은 Hermes 의 `tool.started` 사건이 이 도구의 `id` 인자를 싣지 않기 때문이다([`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md) 의 「붙은 플러그인 서버의 도구 사건」)
+- 실행 사건에서 번호를 읽지 않는 까닭은 Hermes 의 `tool.started` 사건이 이 도구의 `id` 인자를 싣지 않기 때문이다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「붙은 플러그인 서버의 도구 사건」)
 - 저장은 새 트랜잭션에서 하고 실패해도 도구 결과를 바꾸지 않는다. 순서 번호가 부딪치면 한 번 다시 시도하고, 그래도 실패하면 실행 번호만 경고 로그로 남긴다. 관측용 기록이기 때문이다
 - 이 줄은 조립 결과가 아니라 실행 뒤의 기록이다. `context_chars` 와 `instructions_hash`, `context_omitted_items` 에 들지 않는다
 
@@ -289,7 +291,7 @@ sequenceDiagram
 
 ### 기억의 대체
 
-한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id`(NULL 허용, 대신한 새 항목의 번호)에 둔다. 근거는 [ADR-20261102 / table-reduce-r2](../../backend/docs/adr/ADR-20261102-table-reduce-r2.md) 의 기억 연결 묶음(D4)이다. 처음 연결 기능을 만든 [ADR-20261015 / memory-link](../adr/ADR-20261015-memory-link.md) 의 `RELATED` 연결, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 지웠다. 테이블은 `backend/docs/data-schema.md` 의 「memory 의 대체 칸」 이 갖는다.
+한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id`(NULL 허용, 대신한 새 항목의 번호)에 둔다. 근거는 [ADR-20261102 / table-reduce-r2](../../../../backend/docs/adr/ADR-20261102-table-reduce-r2.md) 의 기억 연결 묶음(D4)이다. 처음 연결 기능을 만든 [ADR-20261015 / memory-link](../../../adr/ADR-20261015-memory-link.md) 의 `RELATED` 연결, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 지웠다. 테이블은 `backend/docs/data-schema.md` 의 「memory 의 대체 칸」 이 갖는다.
 
 - 「대체됨」 은 `memory` 의 상태가 아니라 이 칸이 차 있는지로만 판정한다. 칸이 찬 항목은 조립의 모든 층과 `memory_search`, `memory_read`, 임베딩 대상, 「참고한 기억」, 먼저 살펴보기 입력에서 빠진다. 사람이 보는 목록(`GET /api/v1/memories`)에는 남는다
 - 엔티티는 이 칸을 읽기만 하고 쓰지 않는다. 칸을 채우는 경로는 `memory_remember` 의 합치기(`replaces`) 하나다. 아래 「합치기」 가 갖는다. 그 전에는 옛 `memory_link` 의 효력 있는 `SUPERSEDES` 줄을 옮기는 마이그레이션(처음 이관과 DROP 직전 재이관)이 채웠을 뿐이다(처음 옮길 때 운영 행 수는 0 이었다)
@@ -305,7 +307,7 @@ sequenceDiagram
 에이전트는 Control Plane MCP 도구 `memory_remember` 로 사람에 관한 오래 쓰일 사실을 남긴다.
 바로 저장(`ACCEPTED`)할지 제안(`PROPOSED`)으로 둘지는 Control Plane 이 실행의 출처로 정한다.
 답변 뒤 별도 모델 호출로 사실을 추출하던 자동 제안기와 그 설정은 제거했다.
-결정과 프롬프트 주입을 막는 근거는 [ADR-20261007 / memory-remember](../adr/ADR-20261007-memory-remember.md) 에, `evidence` 를 판정에서 빼고 부정이 뒤집힌 글과 민감해 보이는 글과 오래된 대화를 제안으로 내리는 근거는 [ADR-20261008 / memory-remember-guard](../adr/ADR-20261008-memory-remember-guard.md) 에 있다.
+결정과 프롬프트 주입을 막는 근거는 [ADR-20261007 / memory-remember](../../../adr/ADR-20261007-memory-remember.md) 에, `evidence` 를 판정에서 빼고 부정이 뒤집힌 글과 민감해 보이는 글과 오래된 대화를 제안으로 내리는 근거는 [ADR-20261008 / memory-remember-guard](../../../adr/ADR-20261008-memory-remember-guard.md) 에 있다.
 
 #### 도구 계약(Memory)
 
@@ -317,7 +319,7 @@ sequenceDiagram
 - `summary` 는 요약 구역에 들 한 줄 요약이고 200자까지다. 새 항목이면 주지 않을 때 요약이 없다. `memory_id` 로 바로 고칠 때 주지 않으면 지금 요약을 두고, 빈 글이면 지운다. 본문과 요약이 모두 같으면 「이미 안다」 다. 고치기 제안으로 내려가면 요약을 두지 않아, 받아들인 새 항목은 요약이 없고 요약 구역에서 빠진다. 결과 글도 그렇게 알린다. 같은 제목과 본문의 기존 항목은 요약이 달라도 같은 사실로 본다
 - `replaces` 는 새 항목이 대신할 옛 항목 번호 1~10개다. 아래 「합치기」 가 갖는다. `memory_id` 와 함께 주거나 빈 배열, 중복, 정수가 아닌 값이면 `-32602` 다(`McpDtos.MemoryRememberArguments.validReplaces`)
 - `sensitive` 가 참이면 늘 제안이다. 저장하는 값이 아니고 바로 저장을 막는 데만 쓴다
-- `archivable` 은 자동 보관 허락 표시(`memory.archivable`)이고 기본은 거짓이다. 모델이 기간이 있는 상태나 지난 일이라고 판단할 때만 참으로 준다. 새 항목을 만들 때만 적고, `memory_id` 로 기존 항목을 고칠 때와 같은 제안이 이미 있을 때는 그 항목의 값을 바꾸지 않는다. 정비 루프가 이 값을 읽는다([ADR-20261015 / memory-maintenance](../adr/ADR-20261015-memory-maintenance.md))
+- `archivable` 은 자동 보관 허락 표시(`memory.archivable`)이고 기본은 거짓이다. 모델이 기간이 있는 상태나 지난 일이라고 판단할 때만 참으로 준다. 새 항목을 만들 때만 적고, `memory_id` 로 기존 항목을 고칠 때와 같은 제안이 이미 있을 때는 그 항목의 값을 바꾸지 않는다. 정비 루프가 이 값을 읽는다([ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md))
 - 새 항목의 꺼내는 방식은 `SEARCH` 로 고정한다. `ALWAYS` 는 사람이 `/memory` 에서 켠다. 바로 고치기는 그 항목의 꺼내는 방식을 그대로 두고, 고치기 제안은 아래 「바로 저장 판정」 의 규칙을 따른다
 - 먼저 살펴보기 트리에서는 받지 않는다
 - **fos-ctx 가 이 도구를 서명 필수로 안다.**
@@ -342,8 +344,8 @@ sequenceDiagram
 | 1 | origin 실행이 루트 실행이다 | `agent_execution` |
 | 2 | 그 실행이 사람이 보낸 turn 이다. 새 질문과 다시 생성, `@` 맡김만 해당한다 | `agent_execution.question_message_id` 와 그 사용자의 `USER` 메시지 |
 | 3 | 부정 표지가 질문 원문과 본문에 함께 있거나 함께 없다. 요약이 빈 글이 아니면 요약도 같다 | `chat_message.content`, 인자 `content`, `summary` |
-| 4 | 그 대화의 어느 실행에도 안쪽 도구 밖의 `TOOL_STARTED` 사건이나 `SUBAGENT_STARTED` 사건이 없다. 기본 대화의 옮긴 줄(`[옮긴 결과]`)을 답장으로 집은 사용자 메시지도 없다. 그 줄의 원문을 만든 도구 사건은 다른 대화에 있다([기본 대화 하나 설계](single-chat-ui/design.md) DECISION3). 기본 대화는 지금 Hermes session 이 시작된 뒤(첫 루트 실행과 그 질문 가운데 이른 시각)의 실행과 메시지만 본다. 날이 바뀌면 새 session 이라 앞 session 의 도구 결과가 이력으로 이어지지 않는다(사용자 2026-11-30) | `execution_event`, `chat_message.reply_message_id` 가 가리키는 줄, 기본 대화는 `conversation.hermes_root_session_id` 의 첫 실행 시각 |
-| 5 | 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행이 없다. 맡긴 일의 결과를 전하는 turn 과 질문 메시지가 없는 실행이 여기 걸린다. 예약 작업 turn(`task_run.execution_id` 가 가리키는 실행)과 아침 브리핑의 루트 실행(`proactive_check.trigger_type = BRIEFING` 의 `root_execution_id`)은 세지 않는다. 바깥 글을 읽었으면 조건 4 가 건다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION50·52, [ADR-20261130 / morning-briefing](../adr/ADR-20261130-morning-briefing.md), 사용자 2026-11-30). 예약 turn 판정은 `mcp` 의 port `UnaskedRootRuns` 를 `task` 가 구현한다 | `agent_execution` 의 `question_message_id`, `task_run.execution_id`, `proactive_check.root_execution_id` |
+| 4 | 그 대화의 어느 실행에도 안쪽 도구 밖의 `TOOL_STARTED` 사건이나 `SUBAGENT_STARTED` 사건이 없다. 기본 대화의 옮긴 줄(`[옮긴 결과]`)을 답장으로 집은 사용자 메시지도 없다. 그 줄의 원문을 만든 도구 사건은 다른 대화에 있다([기본 대화 하나 설계](../../chat/single-chat-ui/design.md) DECISION3). 기본 대화는 지금 Hermes session 이 시작된 뒤(첫 루트 실행과 그 질문 가운데 이른 시각)의 실행과 메시지만 본다. 날이 바뀌면 새 session 이라 앞 session 의 도구 결과가 이력으로 이어지지 않는다(사용자 2026-11-30) | `execution_event`, `chat_message.reply_message_id` 가 가리키는 줄, 기본 대화는 `conversation.hermes_root_session_id` 의 첫 실행 시각 |
+| 5 | 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행이 없다. 맡긴 일의 결과를 전하는 turn 과 질문 메시지가 없는 실행이 여기 걸린다. 예약 작업 turn(`task_run.execution_id` 가 가리키는 실행)과 아침 브리핑의 루트 실행(`proactive_check.trigger_type = BRIEFING` 의 `root_execution_id`)은 세지 않는다. 바깥 글을 읽었으면 조건 4 가 건다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION50·52, [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md), 사용자 2026-11-30). 예약 turn 판정은 `mcp` 의 port `UnaskedRootRuns` 를 `task` 가 구현한다 | `agent_execution` 의 `question_message_id`, `task_run.execution_id`, `proactive_check.root_execution_id` |
 | 6 | 민감하지 않다 | 인자 `sensitive` |
 | 7 | 제목과 본문, 요약에 민감해 보이는 글이 없다 | 인자 `title`, `content`, `summary` |
 
@@ -367,7 +369,7 @@ sequenceDiagram
 
 #### 합치기
 
-사용자가 기억 정리를 부탁하면 모델이 같은 주제의 기억을 합친 새 항목을 남기고 옛 번호를 `replaces` 로 준다(스펙 [`memory/spec.md`](memory/spec.md) 의 REQ6). 판정과 쓰기는 `MemoryReplacements` 가 갖는다.
+사용자가 기억 정리를 부탁하면 모델이 같은 주제의 기억을 합친 새 항목을 남기고 옛 번호를 `replaces` 로 준다(스펙 [`memory/spec.md`](spec.md) 의 REQ6). 판정과 쓰기는 `MemoryReplacements` 가 갖는다.
 
 - 대신할 수 있는 옛 항목은 요청자의 `USER` 범위 `MEMORY` 이고 `ACCEPTED` 이고 풀리며 대체되지 않았고 그 에이전트가 받는 collection 에 있고 새 항목 자신이 아닌 것이다. 나머지 번호는 건너뛰고 새 항목은 저장한다. 결과 글은 까닭 없이 「대신하지 못함: 번호」 만 알린다
 - 바로 저장이면 같은 트랜잭션에서 옛 항목의 칸을 채운다. 쓰기는 조건부 네이티브 UPDATE 하나라 남의 줄을 잠그지 않는다. 풀리는지는 SQL 이 볼 수 없어 먼저 읽어 제외한다
@@ -395,7 +397,7 @@ sequenceDiagram
 
 ### 답마다 참고한 기억
 
-대화의 답 아래에 그 답을 만든 실행이 `memory_read` 로 본문을 읽은 기억을 모은다. 근거는 [ADR-20261008 / memory-facts](../adr/ADR-20261008-memory-facts.md) 에 있고, 화면(작업 과정 안의 절)은 위 「참고한 기억」 이 갖는다.
+대화의 답 아래에 그 답을 만든 실행이 `memory_read` 로 본문을 읽은 기억을 모은다. 근거는 [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 에 있고, 화면(작업 과정 안의 절)은 위 「참고한 기억」 이 갖는다.
 경로와 응답 칸은 `MemoryUseController` 가 갖는다.
 
 - 재료는 답 실행의 `execution_context_source` 가운데 본문을 낸 `MEMORY_READ` 줄(`body_mode=INLINE`)뿐이다. 조립이 넣은 `MEMORY_ALWAYS`, `MEMORY_FACTS`, `MEMORY_SEARCH`, `MEMORY_LINK` 줄은 넣지 않는다. 요약 구역에 모든 기억의 요약이 들어가 답마다 같은 목록이 길게 나열되기 때문이다(사용자 결정 2026-11-21). 그 줄들은 지금처럼 남고 기억 평가와 운영 지표가 읽는다
@@ -408,7 +410,7 @@ sequenceDiagram
 
 #### 참고한 기억의 단추
 
-「참고한 기억」 의 항목 단추는 판단 피드백 사건 하나만 남긴다. 기억의 제목, 본문, 판, 상태, 주입은 바뀌지 않는다. 근거는 [ADR-20261015 / memory-maintenance](../adr/ADR-20261015-memory-maintenance.md) 에 있고, 경로와 요청 칸은 `MemoryUseController` 가 갖는다.
+「참고한 기억」 의 항목 단추는 판단 피드백 사건 하나만 남긴다. 기억의 제목, 본문, 판, 상태, 주입은 바뀌지 않는다. 근거는 [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 에 있고, 경로와 요청 칸은 `MemoryUseController` 가 갖는다.
 
 | 단추 | 사건 종류 |
 | --- | --- |
@@ -422,7 +424,7 @@ sequenceDiagram
 
 ## 정비 루프
 
-하루에 한 번 도는 정비 작업(`MemoryMaintenanceJob`)이 정해진 규칙으로 정비 후보를 만든다. 처음 4주는 **제안 모드**라 후보와 근거만 `decision_feedback_event` 의 정비 사건으로 남기고, 기억의 제목, 본문, 판, 상태, `retrieval`, `archivable` 과 대체 칸을 바꾸지 않는다. LLM 이 기억을 고쳐 쓰지 않는다. 근거는 [ADR-20261015 / memory-maintenance](../adr/ADR-20261015-memory-maintenance.md) 에 있다.
+하루에 한 번 도는 정비 작업(`MemoryMaintenanceJob`)이 정해진 규칙으로 정비 후보를 만든다. 처음 4주는 **제안 모드**라 후보와 근거만 `decision_feedback_event` 의 정비 사건으로 남기고, 기억의 제목, 본문, 판, 상태, `retrieval`, `archivable` 과 대체 칸을 바꾸지 않는다. LLM 이 기억을 고쳐 쓰지 않는다. 근거는 [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 에 있다.
 
 ### 사건
 
@@ -470,7 +472,7 @@ sequenceDiagram
 ## 문맥 묶음
 
 Control Plane 이 여러 기록에서 모은 문맥의 항목 모델, source 마다의 판정, Hermes 에 넘기는 형식, 로그와 저장 규칙을 갖는다.
-결정은 [ADR-071](../../backend/docs/adr/ADR-071-여러-출처의-문맥은-항목마다-출처와-권한과-신선도를-지닌-묶음으로-조립한다.md) 에 있다. Memory 의 층과 예산과 `memory_read` 는 위 「Memory」 가 갖고, 이 절은 그 위에 얹는 항목 모델만 갖는다.
+결정은 [ADR-071](../../../../backend/docs/adr/ADR-071-여러-출처의-문맥은-항목마다-출처와-권한과-신선도를-지닌-묶음으로-조립한다.md) 에 있다. Memory 의 층과 예산과 `memory_read` 는 위 「Memory」 가 갖고, 이 절은 그 위에 얹는 항목 모델만 갖는다.
 
 ### 항목의 칸
 
@@ -500,17 +502,17 @@ Control Plane 이 여러 기록에서 모은 문맥의 항목 모델, source 마
 **묶음은 source 의 기존 판정을 통과한 것만 받는다.** 판정을 다시 하거나 넓히지 않고, 항목을 합치거나 요약하지 않는다. 그래서 `USER` 와 `GROUP` 이 한 항목으로 섞이지 않는다.
 **`SENSITIVE` 본문은 `instructions` 에 싣지 않는다.** 결과 항목은 `input` 에만 싣고, `EXTERNAL` 은 `ExternalData.wrap` 하나로 감싼다.
 
-**`EXECUTION_STATE` 와 `FOLLOW_UP` 은 대화 turn 에 싣지 않는다.** 지금 화면이 「왜 보였는가」 의 `sources` 에 이 `source` 이름과 `ref` 형식을 쓸 뿐이다. 대화마다 실으면 할 일이 지식처럼 쓰여 새 Memory 층이 된다([ADR-073](../adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md)).
+**`EXECUTION_STATE` 와 `FOLLOW_UP` 은 대화 turn 에 싣지 않는다.** 지금 화면이 「왜 보였는가」 의 `sources` 에 이 `source` 이름과 `ref` 형식을 쓸 뿐이다. 대화마다 실으면 할 일이 지식처럼 쓰여 새 Memory 층이 된다([ADR-073](../../../adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md)).
 
 **플러그인의 실시간 데이터는 source 가 아니다.** Control Plane 은 플러그인을 직접 부르지 않는다.
-일정 같은 플러그인 데이터는 연결을 붙인 에이전트가 turn 안에서 직접 부른 도구의 결과로 들어오고, 묶음을 거치지 않고 `fos-ctx` 가 `<external-data>` 로 감싼다([`hermes/plugins/fos-ctx/README.md`](../../hermes/plugins/fos-ctx/README.md)).
+일정 같은 플러그인 데이터는 연결을 붙인 에이전트가 turn 안에서 직접 부른 도구의 결과로 들어오고, 묶음을 거치지 않고 `fos-ctx` 가 `<external-data>` 로 감싼다([`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md)).
 일정 플러그인이 생기면 그 결과를 읽는 source 를 이 표에 더한다.
 
 연결을 붙인 에이전트도 보통 에이전트와 같은 묶음을 받는다.
 
 ### Hermes 에 넘기는 형식
 
-Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md)).
+Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md)).
 
 **Memory 항목의 글은 바꾸지 않는다.** 머리말이 이미 출처를 말하고, 색인의 `[번호]` 가 `memory_read` 의 입력이자 참조다. 그래서 Memory 를 묶음으로 옮겨도 충돌 표시가 붙는 경우를 빼면 `instructions_hash` 가 바뀌지 않는다.
 **결과 항목에는 출처 머리줄을 붙인다.** 자동 turn 과 사용자가 다시 전달하는 turn(`ChatService.retryDelivery`)이 같은 형식을 쓰고, 머리줄의 칸과 안내는 `ResultHeader` 가 갖는다. 도구의 원래 이름과 승인 줄의 공개 식별자는 싣지 않는다.
@@ -520,7 +522,7 @@ Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/herme
 
 `ContextAssembler.withResponseInstructions` 는 Memory 예산 밖에 답변 형식과 도구 호출 지침을 더한다.
 대화, Control Plane 이 시작한 자식 실행, 먼저 살펴보기에 같은 도구 호출 지침을 보내고, 새 profile 과 기존 profile 모두 다음 실행부터 받는다.
-로컬 MCP 도구는 같은 서버의 읽기 도구라도 각각 호출하도록 안내한다. Hermes 의 단건 제한과 원격 도구 구분은 [도구 hook 과 승인](../../hermes/docs/hermes-contract.md#tool_call-의-단건-제한)이 갖는다.
+로컬 MCP 도구는 같은 서버의 읽기 도구라도 각각 호출하도록 안내한다. Hermes 의 단건 제한과 원격 도구 구분은 [도구 hook 과 승인](../../../../hermes/docs/hermes-contract.md#tool_call-의-단건-제한)이 갖는다.
 
 이 안내는 서버의 권한 검사를 바꾸지 않는다. Hermes 의 네이티브 `delegate_task` 자식은 부모의 실행 지침을 자동 상속하지 않아 이 안내의 적용을 보장하지 않는다. 근거는 [자식 agent 생성](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/delegate_tool.py#L202-L249)이다.
 
@@ -545,8 +547,8 @@ Control Plane 이 구조로 알 수 있는 충돌만 `conflictsWith` 에 적는�
 
 - **로그에는 사용자 번호, 실행 번호, 항목의 `source` 와 `ref`, 개수, 글자 수만 낸다.** 제목과 본문은 내지 않는다
 - **묶음의 원문은 저장하지 않는다.** 실행 기록에는 `context_chars`, `context_omitted_items`, `instructions_hash` 를 남긴다
-- **실행마다 실은 항목의 참조를 남긴다.** `execution_context_source` 표다([`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 「execution_context_source」). 제목과 본문은 남기지 않는다
-- **도구 사건에 Memory 본문을 남기지 않는다.** Hermes 의 `tool.completed` 사건은 결과를 싣지 않는다([`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md) 의 「실행 이벤트가 실제로 오는 형태」). Hermes 가 뒤에 `result` 를 싣기 시작해도 `memory_read` 사건의 `detail` 은 `tool.started` 의 `preview` 만 쓴다
+- **실행마다 실은 항목의 참조를 남긴다.** `execution_context_source` 표다([`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「execution_context_source」). 제목과 본문은 남기지 않는다
+- **도구 사건에 Memory 본문을 남기지 않는다.** Hermes 의 `tool.completed` 사건은 결과를 싣지 않는다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「실행 이벤트가 실제로 오는 형태」). Hermes 가 뒤에 `result` 를 싣기 시작해도 `memory_read` 사건의 `detail` 은 `tool.started` 의 `preview` 만 쓴다
 
 ### 합성 시나리오
 
@@ -560,7 +562,7 @@ Control Plane 이 구조로 알 수 있는 충돌만 `conflictsWith` 에 적는�
 ## Memory 회수 측정
 
 Memory 를 바꿀 때마다 「다음 대화에서 알고 있는가」 와 「틀리거나 남의 사실을 싣지 않는가」 를 숫자로 보는 측정 도구다.
-층은 조립 측정, 답 판정, 운영 집계 셋이고 근거는 [ADR-20261015 / memory-eval-gate](../../backend/docs/adr/ADR-20261015-memory-eval-gate.md) 에 있다.
+층은 조립 측정, 답 판정, 운영 집계 셋이고 근거는 [ADR-20261015 / memory-eval-gate](../../../../backend/docs/adr/ADR-20261015-memory-eval-gate.md) 에 있다.
 측정에 쓰는 글은 모두 지어낸 것이다. 실제 가족 대화와 기억은 어느 층에도 넣지 않는다.
 
 **합성 측정의 숫자는 모델 답의 오기억률이 아니다.** 모델 없이 조립한 글만 보고, 실린 글에 틀린 사실이 있으면 모델이 그것을 쓸 수 있다는 「노출」 을 센다. 보고서 첫 줄과 이 문서가 그렇게 밝힌다.

@@ -1,6 +1,6 @@
 # 기억 요약과 상세 두 층 기술 설계
 
-스펙: [`spec.md`](spec.md)(확인 2026-11-20). 지금 동작은 [기능 파일](../memory.md)이 갖고, 이 설계는 바뀌는 곳만 적는다.
+스펙: [`spec.md`](spec.md)(확인 2026-11-20). 지금 동작은 [기능 파일](README.md)이 갖고, 이 설계는 바뀌는 곳만 적는다.
 PR1 은 크기 때문에 PR1a(REQ1 부터 REQ5, REQ7, REQ8)와 PR1b(REQ6)로 나눴다. 이 문서의 「PR1」 절은 둘을 함께 적고, `memory_capture.replaced_memory_ids` 칸과 합치기 지침, 대화의 기록 줄은 PR1b 가 만든다.
 PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3 의 절은 그 PR 을 시작할 때 다시 대조하고 고친다.
 
@@ -152,7 +152,7 @@ PR3 을 시작할 때 이 절을 자세히 쓴다. 지금 정한 것만 적는�
 - 후보는 요약이 있는 기억 가운데, 마지막으로 요약이 바뀐 revision 보다 뒤에 본문이 바뀐 revision 이 있는 것이다. revision 기록에서 계산하므로 칸을 더하지 않는다
 - 문장은 Hermes 실행 한 번으로 만든다. 입력은 그 기억의 상세와 지금 요약만이고 도구를 주지 않는다. 결과는 200자 이하 한 줄인지 검사하고 아니면 문장 없는 후보로 남긴다
 - 받아들이면 `memory_remember` 와 같은 수정 경로로 요약만 바꾸고, 후보를 만든 revision 과 지금 revision 이 다르면 거절한다(스펙 DECISION20)
-- 실제 모델 평가는 [`answer-quality.md`](../answer-quality.md) 의 답변 품질 평가와 같은 틀로 코디네이터가 운영에서 돌린다
+- 실제 모델 평가는 [`answer-quality.md`](../../chat/answer-quality/README.md) 의 답변 품질 평가와 같은 틀로 코디네이터가 운영에서 돌린다
 
 ## 실패와 일관성
 
@@ -187,7 +187,7 @@ MySQL 의 새 칸은 PR CI 의 `backend-mysql` 로 확인한다.
 | DECISION4 | 넘친 요약의 기록 | 색인 항목의 선택 근거 이름 `summary-over-budget` | 작성자 | 기존 실행 기록 칸으로 남기고, 빠진 항목 수의 뜻(색인에서도 빠짐)을 바꾸지 않는다 |
 | DECISION5 | 제안 상태 합치기의 대신할 번호 | `memory_capture.replaced_memory_ids` 에 두고 받아들일 때 다시 판정 | 작성자 | 제안 카드가 받아들일 때까지 아무것도 바꾸지 않는다. 받아들이는 트랜잭션이 기록을 이미 읽는다 |
 | DECISION6 | 설정 파일의 기억 예산 값 | `max-chars`, `facts-max-chars`, `facts-item-max-chars` 를 지운다 | 작성자 | 같은 값의 원본이 둘이면 어느 쪽이 쓰이는지 헷갈린다(스펙 DECISION4) |
-| DECISION7 | 요약 제안 문장의 저장 | 정비 사건 `detail` 에 주인 key 로 암호화 | 작성자 | 기억 글을 평문으로 두지 않는다는 결정([ADR-20261103 / memory-encryption](../../../backend/docs/adr/ADR-20261103-memory-encryption.md))을 따른다 |
+| DECISION7 | 요약 제안 문장의 저장 | 정비 사건 `detail` 에 주인 key 로 암호화 | 작성자 | 기억 글을 평문으로 두지 않는다는 결정([ADR-20261103 / memory-encryption](../../../../backend/docs/adr/ADR-20261103-memory-encryption.md))을 따른다 |
 | DECISION8 | PR2 전 화면 경로의 요약 | 만들 때와 본문을 고칠 때 이관 규칙(짧은 승인된 개인 사실은 본문, 아니면 빈 글)으로 정한다. 고칠 때는 비서가 쓴 요약도 덮는다. 제안에는 요약을 두지 않는다 | 작성자 | 대체 리뷰(2026-11-20) 반영. 화면에서 고친 사실이 옛 요약으로 남거나 화면으로 만든 짧은 사실이 요약 구역에서 빠지는 회귀를 막고, 사용자가 보지 못한 요약이 제안 수락으로 들어가지 않게 한다 |
 | DECISION9 | 대체 칸 쓰기 | 조건부 네이티브 UPDATE 하나. 엔티티 매핑은 읽기 전용 그대로 | 작성자 | 남의 줄을 잠그지 않고 경쟁과 낡은 엔티티 flush 가 칸을 되살리지 않는다 |
 | DECISION10 | 요약 예산의 저장 검사 | 스펙 범위에 더해 요약 ≤ 전체 - 색인 몫 | 작성자 | 색인 몫을 먼저 떼어 두는 조립 순서 때문에 그보다 큰 값은 실제로 담기지 않는다 |
@@ -197,6 +197,6 @@ MySQL 의 새 칸은 PR CI 의 `backend-mysql` 로 확인한다.
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 요약 구역(스펙 DECISION2, DECISION4) | 기억 조립 | [ADR-20261008 / memory-facts](../../adr/ADR-20261008-memory-facts.md) 를 PR1 에서 갱신한다 | [`docs/features/memory.md`](../memory.md) 「요약 구역」 |
-| 정비 루프의 LLM 제안(스펙 DECISION9) | 정비 정책 | [ADR-20261015 / memory-maintenance](../../adr/ADR-20261015-memory-maintenance.md) 를 PR3 에서 갱신한다 | [`docs/features/memory.md`](../memory.md) 「정비 루프」 |
+| 요약 구역(스펙 DECISION2, DECISION4) | 기억 조립 | [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 를 PR1 에서 갱신한다 | [`docs/features/memory/memory/README.md`](README.md) 「요약 구역」 |
+| 정비 루프의 LLM 제안(스펙 DECISION9) | 정비 정책 | [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 를 PR3 에서 갱신한다 | [`docs/features/memory/memory/README.md`](README.md) 「정비 루프」 |
 | 설계 DECISION1~7 | 내부 구조 | 필요 없음. 되돌리기 쉬운 배치이고 이 설계와 기능 파일이 원본이다 | 이 문서 |

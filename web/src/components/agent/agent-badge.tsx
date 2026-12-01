@@ -52,7 +52,7 @@ const AnswerAgentContext = createContext<AgentIdentity>(DEFAULT_ANSWER_AGENT);
 
 /**
  * 그 대화의 답을 쓰는 에이전트를 답 줄에 알린다. 지금은 한 대화의 답을 모두 그 대화의 에이전트가 쓴다
- * (docs/features/agent-team/design.md 의 DECISION5). 답 말풍선과 기다림 줄이 같은 값을 읽도록 props 대신 context 로 둔다.
+ * (docs/features/agent/agent-team/design.md 의 DECISION5). 답 말풍선과 기다림 줄이 같은 값을 읽도록 props 대신 context 로 둔다.
  */
 export const AnswerAgentProvider = AnswerAgentContext.Provider;
 

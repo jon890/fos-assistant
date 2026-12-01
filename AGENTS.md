@@ -271,4 +271,4 @@ Codex 배지를 달지 못하는 리뷰어는 지적 첫 줄을 등급 표시로
 
 묶음 문항으로 할 수 없는 확인만 사람 계정으로 실제 실행을 한 번 왕복시켜 보고, 그 까닭을 PR 본문에 적는다.
 사람이 직접 계정을 연결해야 하는 플러그인, 실제 브라우저나 기기에서만 보이는 동작이 여기에 든다. Hermes 와 주고받는 것을 바꿨는데 묶음 문항이 그 길을 타지 않을 때도 같다.
-묶음 파일 형식과 판정은 [`docs/features/agent-quality/design.md`](docs/features/agent-quality/design.md) 의 「묶음 파일」 과 「판정」 이 갖는다.
+묶음 파일 형식과 판정은 [`docs/features/admin/agent-quality/design.md`](docs/features/admin/agent-quality/design.md) 의 「묶음 파일」 과 「판정」 이 갖는다.

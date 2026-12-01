@@ -1,8 +1,10 @@
 # 먼저 살펴보기 기능
 
+상태: 구현됨
+
 사용자가 묻지 않아도 에이전트가 기억 위에서 목표와 최근 일을 살피고, 챙길 것이 있으면 제안 카드로 보이는 기능이다.
 
-설계와 옮기는 순서는 [ADR-20261101 / proactive-suggestion](../adr/ADR-20261101-proactive-suggestion.md) 이 갖는다.
+설계와 옮기는 순서는 [ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md) 이 갖는다.
 가치 평가와 행동 정책, 자동 실행 동의, 매일 루프는 코드와 화면에서 지웠다. 그 테이블은 지웠다.
 
 covers: `backend/src/main/java/com/bifos/assistant/proactive/`, `backend/src/main/java/com/bifos/assistant/task/`, `web/src/components/agent/agent-proactive-*`, `web/src/app/admin/agents/[code]/`, `web/src/lib/proactive-check.ts`
@@ -12,7 +14,7 @@ covers: `backend/src/main/java/com/bifos/assistant/proactive/`, `backend/src/mai
 사용자가 모든 기록을 직접 훑은 뒤 묻는 대신, 비서가 지금 봐야 할 것만 골라 보인다.
 목적은 정보를 줄이는 것이 아니라 주의를 지키는 것이다. 그래서 먼저 알리기의 기본값은 알리지 않음이다.
 
-아침 브리핑만 예외다. 새 사용자와 기존 사용자 모두 기본으로 켜고 매일 오전 7시에 기본 대화에 남긴다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION13, DECISION40, [ADR-20261130 / morning-briefing](../adr/ADR-20261130-morning-briefing.md), 사용자 2026-11-29, 2026-11-30). 아래 「아침 브리핑」 이 규칙을 갖는다.
+아침 브리핑만 예외다. 새 사용자와 기존 사용자 모두 기본으로 켜고 매일 오전 7시에 기본 대화에 남긴다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION13, DECISION40, [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md), 사용자 2026-11-29, 2026-11-30). 아래 「아침 브리핑」 이 규칙을 갖는다.
 
 - 사용자는 에이전트 상세의 단추로 살펴보기를 시작하거나, 매일 깨우기를 켜서 정한 시각에 돌린다. 매일 깨우기는 기본 꺼짐이다.
 - 결과는 그 사용자와 에이전트의 점검 대화 하나에만 남는다. 아침 브리핑은 기본 대화에 남는다. 같은 에이전트를 쓰는 다른 사용자의 점검 대화와 살펴보기는 따로다.
@@ -34,8 +36,8 @@ covers: `backend/src/main/java/com/bifos/assistant/proactive/`, `backend/src/mai
 | 기억에서 꺼내기 | 구현했다. 모든 살펴보기의 입력에 싣는다 |
 | 읽기만 하며 살펴보기 | 지금의 읽기 경계를 쓴다. 쓰기 허용을 켠 에이전트도 쓰기는 승인 카드로만 간다 |
 | 제안 저장 | 구현했다. 결과 블록의 `suggestions` 를 `follow_up` 의 `PROPOSED` 줄로 저장한다. 깨우기 지시(`ProactiveCheckInstructions.COMMON_RULES`)가 이 배열을 알린다. 아래 「제안 저장」 이다 |
-| 제안 카드 | 구현했다. 「내 차례」 의 「먼저 다룰 문제」 자리를 제안 카드가 대신한다. `SuggestionCandidates` 가 만료되지 않은 `PROPOSED` 줄을 낸다([attention.md](attention.md) 의 「후보와 trigger」) |
-| 반응을 신호로 | 아직 만들지 않았다. 지금은 판단 피드백 사건이다. 지금 화면의 노출, 열기, 숨김, 미루기, 복원은 이 반응 기록에 남는다([attention.md](attention.md) 의 「저장」). 반응을 기억 정비의 신호로 읽는 일은 아직 없다 |
+| 제안 카드 | 구현했다. 「내 차례」 의 「먼저 다룰 문제」 자리를 제안 카드가 대신한다. `SuggestionCandidates` 가 만료되지 않은 `PROPOSED` 줄을 낸다([attention.md](../attention/README.md) 의 「후보와 trigger」) |
+| 반응을 신호로 | 아직 만들지 않았다. 지금은 판단 피드백 사건이다. 지금 화면의 노출, 열기, 숨김, 미루기, 복원은 이 반응 기록에 남는다([attention.md](../attention/README.md) 의 「저장」). 반응을 기억 정비의 신호로 읽는 일은 아직 없다 |
 
 바뀌지 않아야 하는 경계는 판단 로직이 아니라 계약 테스트가 지킨다.
 
@@ -75,7 +77,7 @@ covers: `backend/src/main/java/com/bifos/assistant/proactive/`, `backend/src/mai
 
 ### 옛 발견과 문제 후보 옮기기
 
-옮기는 순서 4 는 끝났다. 기동 때 한 번 돌던 이관(`LegacySuggestionBackfill`)이 사용자에게 보였던 「새로 알릴 것」 발견과 받아들인 문제 후보를 제안 줄로 옮겼고, 마지막 실행의 로그가 실패 0건임을 확인한 뒤 이관 코드와 옛 표(`proactive_check_finding`, `proactive_check_problem`)를 지웠다([설계](proactive/design.md)).
+옮기는 순서 4 는 끝났다. 기동 때 한 번 돌던 이관(`LegacySuggestionBackfill`)이 사용자에게 보였던 「새로 알릴 것」 발견과 받아들인 문제 후보를 제안 줄로 옮겼고, 마지막 실행의 로그가 실패 0건임을 확인한 뒤 이관 코드와 옛 표(`proactive_check_finding`, `proactive_check_problem`)를 지웠다([설계](design.md)).
 
 - 옮긴 줄의 사용자, 대화, 실행은 옛 줄과 같다. 옛 분류 원문은 본문의 `legacy` 자유 필드에만 두고 암호화했다. 이 값으로 지금의 실행을 판정하지 않는다
 - 옮긴 줄의 `dedupe_key` 는 `legacy:<옛 테이블>:<옛 번호>` 다. 대화를 지우면 다른 제안 줄과 같이 본문과 함께 지운다
@@ -132,9 +134,9 @@ sequenceDiagram
 
 ## 먼저 살펴보기
 
-결정은 [ADR-080](../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 과 [ADR-081](../../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md) 에, 저장 모델은 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 에 있다.
+결정은 [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 과 [ADR-081](../../../../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md) 에, 저장 모델은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 에 있다.
 한 번의 실행이 `proactive_check` 이고, 그 결과가 남는 점검 대화는 `conversation.purpose = CHECK` 다.
-분야 지침 스킬은 쓰지 않는다. 무엇을 살펴볼지는 모델이 입력의 맥락과 Control Plane 지시로 고른다. 옛 `proactive-check` 스킬은 2026-11-05 에 요구하지 않기로 했다([ADR-080](../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 분야 지침 개정).
+분야 지침 스킬은 쓰지 않는다. 무엇을 살펴볼지는 모델이 입력의 맥락과 Control Plane 지시로 고른다. 옛 `proactive-check` 스킬은 2026-11-05 에 요구하지 않기로 했다([ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 분야 지침 개정).
 발견과 문제 후보는 따로 저장하지 않는다. 다음 살펴보기가 쓸 것은 보고(`report_json`)에 담는다. 살펴보기 트리는 루트가 살펴보기 turn 인 실행 트리다.
 
 ### 진입점
@@ -154,7 +156,7 @@ sequenceDiagram
 
 #### 매일 깨우기
 
-기본 꺼짐, 일정 저장, 사용자 대화 자리 예비, 놓친 발화, 열지 않은 보고의 건너뛰기, 조용한 시간은 [ADR-085](../adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md)가 갖는다.
+기본 꺼짐, 일정 저장, 사용자 대화 자리 예비, 놓친 발화, 열지 않은 보고의 건너뛰기, 조용한 시간은 [ADR-085](../../../adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md)가 갖는다.
 
 **저장된 일정 조회와 끄기는 Hermes 가용성과 분리한다.**
 준비 상태를 확인하지 못하면 조회는 저장된 값을 그대로 주되 `schedulingAvailable = false`, `blockers = [READINESS_UNKNOWN]` 로 실행 가능으로 취급하지 않는다.
@@ -163,7 +165,7 @@ sequenceDiagram
 
 발화 직전에 요청자의 권한, 에이전트 사용 가능 여부, 켜진 도구와 격리 준비를 다시 검사한다.
 `terminal`, `file`, `code_execution` 도구가 켜져 있고 `assistant.proactive-check.isolated-execution-enabled` 가 거짓이면 켜기 저장과 발화를 거절한다. 관리자 쓰기 도구 허용만으로 통과하지 못한다.
-이 설정은 전역이다. [ADR-086](../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)의 실행 공간을 셸 계열 도구가 켜진 profile 모두에 운영에서 확인한 뒤에만 켜고, 일부만 격리했으면 기본값 `false` 를 유지한다. 절차는 `fos-home-infra` 가 갖는다.
+이 설정은 전역이다. [ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)의 실행 공간을 셸 계열 도구가 켜진 profile 모두에 운영에서 확인한 뒤에만 켜고, 일부만 격리했으면 기본값 `false` 를 유지한다. 절차는 `fos-home-infra` 가 갖는다.
 
 예약 실행에서 검사를 통과한 새 발견, 질문, 출처 장애가 모두 없으면 모델이 `FINDINGS` 로 답했어도 무소식으로 다룬다.
 대화 답과 무소식 알림 줄, 보고를 남기지 않는다. 그래서 이미 알린 발견의 되풀이가 다음 날 깨우기를 `UNREAD_REPORT` 로 막지 않는다. 같은 블록의 제안은 저장한다.
@@ -172,14 +174,14 @@ sequenceDiagram
 
 #### 사건 감지
 
-붙인 플러그인에 새 항목이 생기면 에이전트가 스스로 살펴본다. 첫 원천은 Gmail 새 메일이다. 결정은 [ADR-20261105 / event-watch](../adr/ADR-20261105-event-watch.md), 요구사항과 설계는 [스펙](proactive/spec.md) 과 [설계](proactive/design.md) 가 갖는다.
+붙인 플러그인에 새 항목이 생기면 에이전트가 스스로 살펴본다. 첫 원천은 Gmail 새 메일이다. 결정은 [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md), 요구사항과 설계는 [스펙](spec.md) 과 [설계](design.md) 가 갖는다.
 기본은 꺼짐이고 사용자가 에이전트 상세의 「새 항목 살펴보기」 소절에서 켠다. 실제 Gmail 로 한 번 왕복하는 운영 확인은 배포 뒤에 한다.
 
 - **확인은 모델 없이 돈다.** `EventWatchPoller` 가 `assistant.event-watch.check-cron`(기본 15분)마다 사건 감지를 켠 바인딩을 차례로 본다. 대시보드 plugin 의 `events` 경로가 그 profile 의 연결 값으로 플러그인의 `event_watch` 조회 도구를 부르고 식별자, 받은 시각, 라벨만 돌려준다. 새 항목이 없으면 살펴보기 줄과 실행 줄을 만들지 않고 바인딩 줄의 상태만 덮어쓴다
 - **같은 항목으로 두 번 깨우지 않는다.** 확인 지점은 결과를 다 쓴 마지막 조회를 시작한 Control Plane 의 시각이다. 다음 조회는 지점보다 `overlap`(30분) 앞부터 받고, 그 구간에서 이미 본 식별자를 뺀다. 메일의 `Date` 머리는 보낸 사람이 쓰는 값이라 지점으로 쓰지 않는다. 처음 켜면 지점은 켠 시각이다
 - **새 항목이 있으면 `EVENT` 살펴보기 하나를 연다.** 사용자의 메인 에이전트에서 돈다. 입력의 「새 사건」 절에 원천 이름, 새 항목 수, 식별자와 원문 링크를 `<external-data>` 로 싣는다(20개까지). 지시는 사건 실행 규칙(`ProactiveCheckInstructions.EVENT_RULES`)을 더하고, 쓸 수 있는 도구를 적는다. 알릴 항목은 결과 블록의 `findings` 한 칸씩이고 `topicKey` 가 항목 식별자다. 지점과 이미 본 식별자는 살펴보기 줄과 같은 트랜잭션에서 옮긴다
 - **사건 실행은 늘 읽기 경계다.** 에이전트의 쓰기 허용과 상관없이 `writes_allowed` 를 거짓으로 적는다. 준비 판정(`ProactiveCheckReadiness.checkEvent`)은 설정 꺼짐만 보고 켜 둔 toolset 으로 막지 않는다
-- **사건 실행 트리의 위험한 도구 호출은 막는다.** fos-ctx 의 `pre_tool_call` 이 안전 목록(`web`, `vision`, `todo`, `skills` 의 읽기 도구와 도구 찾기) 밖의 도구 호출마다 Control Plane 의 `POST /internal/hermes/tool-guard` 에 묻는다. `EventToolGuard` 가 자식 등록, 루트에서 도는 실행, 점검 대화, 그 profile 에서 도는 사건 살펴보기 순으로 보고 사건 실행 트리이거나 풀지 못하면 막는다. 위임, 셸·프로세스, 파일, 코드 실행, 원격 연결(`manage_connections`), 로컬 경로의 사진 읽기가 막힌다. 보통 대화에서는 같은 도구가 그대로 돈다. 순서와 예외는 [설계](proactive/design.md) 의 「사건 실행의 도구 판정」 과 [`fos-ctx` README](../../hermes/plugins/fos-ctx/README.md) 의 「도구 판정」 이 갖는다
+- **사건 실행 트리의 위험한 도구 호출은 막는다.** fos-ctx 의 `pre_tool_call` 이 안전 목록(`web`, `vision`, `todo`, `skills` 의 읽기 도구와 도구 찾기) 밖의 도구 호출마다 Control Plane 의 `POST /internal/hermes/tool-guard` 에 묻는다. `EventToolGuard` 가 자식 등록, 루트에서 도는 실행, 점검 대화, 그 profile 에서 도는 사건 살펴보기 순으로 보고 사건 실행 트리이거나 풀지 못하면 막는다. 위임, 셸·프로세스, 파일, 코드 실행, 원격 연결(`manage_connections`), 로컬 경로의 사진 읽기가 막힌다. 보통 대화에서는 같은 도구가 그대로 돈다. 순서와 예외는 [설계](design.md) 의 「사건 실행의 도구 판정」 과 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 「도구 판정」 이 갖는다
 - **판정 plugin 이 없거나 gateway 가 옛 판을 쥐었을 수 있으면 깨우지 않는다.** 깨울 때마다 그 바인딩의 설치 상태를 읽어 `tool_guard` 와 `policy_hook` 을 요구하고, 그 에이전트의 바인딩 가운데 gateway 재시작을 기다리는 것이 없어야 한다. 아니면 `BLOCKED` 로 적고 지점을 둔다
 - **바쁘거나 막히면 지점을 옮기지 않는다.** 사용자나 점검 대화에 도는 turn 이 있으면 `BUSY`, 바인딩·연결·에이전트·도구 조건이 맞지 않으면 `BLOCKED` 로 적고 다음 확인에서 같은 항목을 다시 받는다. 읽지 않은 보고로는 건너뛰지 않는다. 점검 대화가 없으면 만든다
 - **하루 상한이 둘이다.** 바인딩마다 그 시간대의 하루에 `max-runs-per-day`(12) 번까지 깨운다. 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`)은 예약 작업의 발화와 사건 실행을 함께 센다. 상한에 닿으면 조회하지 않고 지점을 둔다. 모델 없이 끝난 확인은 어느 상한에도 들지 않는다
@@ -188,11 +190,11 @@ sequenceDiagram
 - **알릴 항목이 있으면 실행마다 알림 한 건이다.** 알릴 항목은 「새로 알릴 것」 으로 남은 발견 가운데 `topicKey` 가 입력 식별자인 것이다. 입력 밖 식별자의 발견은 `NOT_IN_EVENT` 의 「참고」 로 내린다. 알림 `EVENT_CHECK_REPORTED` 는 「새 메일 N건 중 M건 확인이 필요해요」 와 원천 이름만 싣고 메일 제목을 넣지 않으며, 누르면 점검 대화로 간다. 질문이나 출처 장애만 있는 실행은 답을 남기되 알리지 않는다. 답을 저장한 뒤 알림을 만들기 전에 서버가 내려가면 그 실행의 알림은 없다
 - **조용한 시간(켤 때 저장한 시간대의 22시~07시)에는 살펴보되 알림을 미룬다.** 바인딩 상태의 `deferred` 에 실행 수, 새 항목 수, 알릴 수를 더하고, 07시 뒤 첫 확인에서 알릴 수가 있으면 「밤사이 새 메일 N건 중 M건 확인이 필요해요」 한 건을 낸다. 실행 중에 사건 감지를 껐으면 미룰 자리가 없어 바로 알린다. 미룬 알림이 있는 채로 끄면 상태를 지우기 전에 같은 트랜잭션에서 그 묶음을 낸다
 - **연결 문제의 연속 실패가 `failure-threshold`(4, 한 시간)에 닿으면 「Gmail 다시 연결이 필요해요」 알림 `EVENT_WATCH_FAILED` 를 한 번 낸다.** 누르면 외부 서비스 연결로 간다. 조용한 시간에는 내지 않고 07시 뒤에도 실패가 이어지면 그때 낸다. 목록을 받으면 실패 수와 알림 표시를 비워, 다시 닿으면 한 번 더 낸다
-- **켜기는 그 에이전트에 붙은 내 연결에서만 한다.** `GET`·`PUT /api/v1/agents/{code}/event-watches[/{connectorId}]`(`EventWatchController`)다. 켜려면 대화를 시작할 수 있고, 사건 실행의 준비 판정을 통과하고, 그 profile 에 판정 plugin 이 있고(없으면 `TOOL_GUARD_MISSING`), 연결과 바인딩이 `READY` 이고, 조회 도구가 `READ`·승인 `none` 이고, 같은 연결의 다른 에이전트가 켜지 않았어야 한다. 막히면 `PROACTIVE_CHECK_UNAVAILABLE` 이고 조회가 까닭(`EventWatchBlocker`)을 싣는다. 끄기는 읽기 권한만 보고 Hermes 를 부르지 않는다. 계약은 [설계](proactive/design.md) 의 「Control Plane API(PR2)」 가 갖는다
+- **켜기는 그 에이전트에 붙은 내 연결에서만 한다.** `GET`·`PUT /api/v1/agents/{code}/event-watches[/{connectorId}]`(`EventWatchController`)다. 켜려면 대화를 시작할 수 있고, 사건 실행의 준비 판정을 통과하고, 그 profile 에 판정 plugin 이 있고(없으면 `TOOL_GUARD_MISSING`), 연결과 바인딩이 `READY` 이고, 조회 도구가 `READ`·승인 `none` 이고, 같은 연결의 다른 에이전트가 켜지 않았어야 한다. 막히면 `PROACTIVE_CHECK_UNAVAILABLE` 이고 조회가 까닭(`EventWatchBlocker`)을 싣는다. 끄기는 읽기 권한만 보고 Hermes 를 부르지 않는다. 계약은 [설계](design.md) 의 「Control Plane API(PR2)」 가 갖는다
 
 #### 아침 브리핑
 
-사용자의 연결한 서비스를 보고 아침에 처리하면 좋을 것을 모델이 골라 기본 대화에 남긴다. 결정은 [ADR-20261130 / morning-briefing](../adr/ADR-20261130-morning-briefing.md), 요구와 설계는 [기본 대화 하나 스펙](single-chat-ui/spec.md) 의 REQ11, REQ12 와 [설계](single-chat-ui/design.md) 의 「아침 브리핑(PR5)」 이 갖는다.
+사용자의 연결한 서비스를 보고 아침에 처리하면 좋을 것을 모델이 골라 기본 대화에 남긴다. 결정은 [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md), 요구와 설계는 [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) 의 REQ11, REQ12 와 [설계](../../chat/single-chat-ui/design.md) 의 「아침 브리핑(PR5)」 이 갖는다.
 
 - **일정은 사용자마다 `task` 줄 하나다(`kind = BRIEFING`).** 기본은 켜짐 07:00(Asia/Seoul), 놓친 시각은 `SKIP` 이다. 생성 열 `briefing_owner_user_id` 의 유일 색인이 사용자마다 하나를 지킨다. `BriefingSchedules.ensure` 가 첫 로그인(커밋 뒤 백그라운드)과 Control Plane 기동 직후에(`assistant.task.briefing-auto-create`) 줄이 없는 사용자에게만 만든다. 평가 전용 사용자, 허용 목록에서 꺼진 사용자, 기본 비서가 없는 사용자는 만들지 않는다. 끈 줄(`PAUSED`)은 다시 켜지 않는다. 설정은 `GET`·`PUT /api/v1/briefing`(`enabled`, `time` 은 `HH:mm`)과 설정의 「아침 브리핑」 화면이다. 예약 작업 목록과 작업 수 상한에 들지 않는다
 - **하루 발화 상한에 들지 않는다.** 브리핑 발화는 상한 판정을 받지 않고, 예약 작업과 사건 실행의 하루 셈에서도 빠진다
@@ -202,7 +204,7 @@ sequenceDiagram
 - **경계.** `writes_allowed` 를 참으로 적어 플러그인 쓰기는 승인 카드가 되고 `DESTRUCTIVE`·`FINANCIAL` 은 거절이다. 승인 카드 없이 바로 바꾸는 Control Plane 도구(`task_create`, `task_update`, `task_set_state`, `follow_up_done`)는 받지 않는다(`ProactiveCheck.directWritesAllowed`). 안전 목록 밖의 도구는 사건 실행처럼 `EventToolGuard` 가 막는다. 브리핑 루트와 맡은 전문 에이전트의 session 이 같은 트리로 풀린다. 브리핑 트리에서만 살펴보기 트리의 맡기기 거절을 푼다. 맡을 에이전트가 요청자가 주인인 기본 비서가 아닌 에이전트이고 그 profile 에 판정 plugin 과 정책 hook 이 있어야 한다(`ProactiveCheckGuard.briefingDelegateAllowed`). 맡긴 결과는 `agent_status` 의 `wait_seconds` 로 기다린다
 - **상한이 없다.** 살펴보기의 시간, 도구 호출, 맡기기 상한을 받지 않는다. 사람이 없는 실행의 Hermes 시간 한도와 사용자 동시 실행 한도, 루트당 동시 위임 한도만 걸린다(spec DECISION39)
 - **결과.** 앞뒤 공백을 뗀 답이 `[SILENT]` 이거나 비면 대화와 알림을 남기지 않는다. 아니면 `ASSISTANT` 답 하나다. 답 조각은 흘리지 않는다. 처음 답을 남긴 브리핑 뒤에는 「아침 브리핑은 설정의 「아침 브리핑」 에서 시각을 바꾸거나 끌 수 있어요」 알림 줄을 하나 더 남긴다. 답을 남긴 시각이 Asia/Seoul 22시~07시 전이 아니면 알림 `MORNING_BRIEFING`(「아침 브리핑」, 「오늘 아침 브리핑이 도착했어요」, 갈 곳은 기본 대화)을 만들고 웹 푸시가 따라간다. 미뤘다가 보내지 않는다. 브리핑 트리가 조용한 시간에 만든 승인 알림도 만들지 않는다(`CheckNotificationPolicy`). 실패와 중지는 알림 줄 하나다
-- **기억 판정.** 바로 저장 판정의 조건 5 가 브리핑 루트 실행을 세지 않는다. 바깥 글 판정(조건 4)은 브리핑을 빼지 않아, 브리핑이 메일을 읽은 날은 그날 기억이 제안 카드다. 기본 대화의 조건 4 는 지금 session 만 보므로 다음 날은 다시 바로 저장된다([기억](memory.md) 의 「바로 저장 판정」)
+- **기억 판정.** 바로 저장 판정의 조건 5 가 브리핑 루트 실행을 세지 않는다. 바깥 글 판정(조건 4)은 브리핑을 빼지 않아, 브리핑이 메일을 읽은 날은 그날 기억이 제안 카드다. 기본 대화의 조건 4 는 지금 session 만 보므로 다음 날은 다시 바로 저장된다([기억](../../memory/memory/README.md) 의 「바로 저장 판정」)
 
 ### 시작 전 점검
 
@@ -211,7 +213,7 @@ sequenceDiagram
 사진이 있는 일반 turn에서 자동 추가하는 내부 `fos-attachments`도 읽기 전용과 쓰기 허용 모두 받는다.
 이 도구는 현재 실행의 같은 대화에서 보낸 사진만 읽으며 사용자 설정에 노출하지 않는다.
 원본 도구 때문에 살펴보기 준비 상태가 막히지 않게 한다.
-권한과 조회 한도는 [원본 사진 조회](attachment.md)의 계약을 따른다.
+권한과 조회 한도는 [원본 사진 조회](../../chat/attachment/README.md)의 계약을 따른다.
 까닭 코드의 뜻은 `CheckBlockerCode` 가, 허용 판정은 `ProactiveCheckReadiness` 가 갖는다. 허용 목록에서 뺀 까닭은 아래다.
 
 | 빠진 toolset | 까닭 |
@@ -222,15 +224,15 @@ sequenceDiagram
 | 관리자 등급 toolset 전부 | 셸, 파일, 브라우저, 일정, 외부 메시지는 쓰기나 외부 연락이 된다 |
 | Control Plane MCP 가 아니고 그 에이전트에 붙지 않은 MCP 서버 | 무엇을 하는지 Control Plane 이 판정하지 못한다 |
 
-붙은 플러그인 MCP 서버는 쓰기 허용과 상관없이 받는다([ADR-083](../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)). 붙은 서버 이름은 점검마다 바인딩에서 읽는다.
-쓰기 도구를 허용했을 때 넓어지는 목록은 [ADR-082](../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md)가 갖는다.
+붙은 플러그인 MCP 서버는 쓰기 허용과 상관없이 받는다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)). 붙은 서버 이름은 점검마다 바인딩에서 읽는다.
+쓰기 도구를 허용했을 때 넓어지는 목록은 [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md)가 갖는다.
 허용은 `agent.proactive_check_writes_allowed` 로 보고 시작할 때 `proactive_check.writes_allowed` 에 옮겨 적는다. 그 살펴보기의 경계는 옮겨 적은 값이 정한다.
 
 ### 점검 대화
 
-살펴보기는 지금처럼 점검 대화에서 돌고, 남긴 답은 기본 대화에 옮긴 줄로도 보인다(아래 「대화에 남는 것」). 기본 대화를 읽으면 열지 않은 보고를 연 것으로 적는다([ADR-20261130 / room-results](../adr/ADR-20261130-room-results.md), 사용자 2026-11-30).
+살펴보기는 지금처럼 점검 대화에서 돌고, 남긴 답은 기본 대화에 옮긴 줄로도 보인다(아래 「대화에 남는 것」). 기본 대화를 읽으면 열지 않은 보고를 연 것으로 적는다([ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md), 사용자 2026-11-30).
 
-점검 대화는 읽기만 한다. 사람이 보내는 요청은 `VALIDATION_FAILED` 이고, 대화 머리 줄의 「지금 살펴보기」 단추는 없다([기본 대화 하나 스펙](single-chat-ui/spec.md) DECISION47). 살펴보기를 바로 시작하는 단추는 에이전트 상세에 있다.
+점검 대화는 읽기만 한다. 사람이 보내는 요청은 `VALIDATION_FAILED` 이고, 대화 머리 줄의 「지금 살펴보기」 단추는 없다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION47). 살펴보기를 바로 시작하는 단추는 에이전트 상세에 있다.
 
 - 찾기와 만들기는 사용자와 에이전트마다 JVM 잠금 하나 안에서 한다. 단추를 두 번 눌러도 대화가 둘 생기지 않는다. 서버 한 대 전제다.
 - 자동 실행은 점검 대화가 없으면 만들지 않고 `PROACTIVE_CHECK_UNAVAILABLE` 로 거절한다. 사용자가 지운 대화를 빈 채로 되살리지 않기 위해서다.
@@ -245,7 +247,7 @@ sequenceDiagram
 - 두 절은 `digest-window` 안의 것을 각각 `digest-max-items` 줄까지 최근 것부터 싣는다. 상태와 반응의 낱말은 `ProactiveCheckInput` 이 갖는다
 
 모델이 쓴 글(제목, 주제 키, 문제 키)은 `<external-data>` 로 감싼다. 다른 대화의 내용은 싣지 않는다.
-까닭은 ADR-080, [ADR-093](../../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md), [ADR-20261101 / proactive-suggestion](../adr/ADR-20261101-proactive-suggestion.md) 의 「발견과 문제 후보 테이블을 지운다」 가 갖는다.
+까닭은 ADR-080, [ADR-093](../../../../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md), [ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md) 의 「발견과 문제 후보 테이블을 지운다」 가 갖는다.
 그 위에 모든 살펴보기에 같은 지시가 붙는다. 글은 `ProactiveCheckInstructions` 가 갖는다.
 경계 줄은 쓰기 허용이 고른다. 모든 살펴보기는 필요한 도구를 직접 부르고 다른 에이전트에 맡기지 말라는 같은 지시를 받는다.
 
@@ -262,7 +264,7 @@ sequenceDiagram
 | 답이 비었거나, 블록이 없거나 읽지 못했다 | `SYSTEM` 알림 줄. 다시 눌러 달라고 안내한다 |
 | 상한이나 사용자 중지로 멈췄다, 실패했다 | `SYSTEM` 알림 줄. 까닭마다 글이 다르다 |
 
-**남긴 `ASSISTANT` 답은 기본 대화에 옮긴 줄로도 남는다.** 살펴보기가 끝나고 답이 커밋된 뒤 `RoomNotices.transfer` 가 새 트랜잭션에서 기본 대화에 `SYSTEM` 줄 하나를 적는다. 첫 줄은 `[옮긴 결과]` 머리 뒤에 계기마다 「「Gmail 담당」 이 새 메일을 살펴봤어요」(`EVENT`), 「「커리어 담당」 의 매일 살펴보기예요」(`SCHEDULED`), 「「커리어 담당」 의 살펴보기 결과예요」(`MANUAL`)이고, 빈 줄 뒤에 답 전문이 온다. 알림 줄로 끝난 살펴보기와 무소식은 옮기지 않는다. 쓰지 못하면 로그만 남기고 답은 점검 대화에 그대로 있다. 옮긴 줄은 Hermes session 에 들어가지 않는다. 이어 물으려면 사람이 그 줄을 답장으로 집는다([기본 대화 하나 설계](single-chat-ui/design.md) 의 「사람이 없을 때 생긴 결과의 자리(PR1)」).
+**남긴 `ASSISTANT` 답은 기본 대화에 옮긴 줄로도 남는다.** 살펴보기가 끝나고 답이 커밋된 뒤 `RoomNotices.transfer` 가 새 트랜잭션에서 기본 대화에 `SYSTEM` 줄 하나를 적는다. 첫 줄은 `[옮긴 결과]` 머리 뒤에 계기마다 「「Gmail 담당」 이 새 메일을 살펴봤어요」(`EVENT`), 「「커리어 담당」 의 매일 살펴보기예요」(`SCHEDULED`), 「「커리어 담당」 의 살펴보기 결과예요」(`MANUAL`)이고, 빈 줄 뒤에 답 전문이 온다. 알림 줄로 끝난 살펴보기와 무소식은 옮기지 않는다. 쓰지 못하면 로그만 남기고 답은 점검 대화에 그대로 있다. 옮긴 줄은 Hermes session 에 들어가지 않는다. 이어 물으려면 사람이 그 줄을 답장으로 집는다([기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 「사람이 없을 때 생긴 결과의 자리(PR1)」).
 
 **답 조각은 화면으로 흘리지 않는다.** 모델의 답은 결과 블록의 JSON 이 섞인 글이라 그대로 보이면 읽을 수 없다. 도구와 하위 에이전트 사건은 흘린다.
 멈춘 살펴보기는 그때까지의 답을 남기지 않는다. 검사하지 않은 글이 대화에 남지 않게 하기 위해서다.
@@ -300,9 +302,9 @@ turn 이 어떻게 끝나든 잠금을 풀기 전에 `ProactiveCheckService` 가
 
 **서버가 다시 뜨면 남은 살펴보기를 닫는다.**
 `ProactiveCheckRecovery` 가 `RUNNING` 줄을 `FAILED`, `INTERRUPTED` 로 적고 그 트리의 위임 결과를 전했다고 적는다. 대화에는 알림 줄을 남기지 않는다.
-이 복구는 기동 정리([`docs/features/chat.md`](chat.md) 의 「기동할 때 남은 실행 정리」)보다 먼저 돈다. 그래야 기동 정리가 끝낸 위임 자식이 점검 대화에 읽기 경계 밖의 자동 turn 을 열지 않는다.
+이 복구는 기동 정리([`docs/features/chat/chat/README.md`](../../chat/chat/README.md) 의 「기동할 때 남은 실행 정리」)보다 먼저 돈다. 그래야 기동 정리가 끝낸 위임 자식이 점검 대화에 읽기 경계 밖의 자동 turn 을 열지 않는다.
 기동 정리가 다시 붙어 끝낸 살펴보기 turn 의 답은 검사하지 않은 글이라 남기지 않고 알림 줄 하나만 남긴다.
-기동 때는 이 서버가 돌리는 위임이 없으므로 run 번호가 있는 자식에 Hermes 중지를 보낸다. 다시 붙는 루트 turn 은 멈추지 않으며 기동 정리가 사람이 없는 루트에 쓰는 상한(`hermes.background-run-timeout`)까지 돌 수 있다([`docs/features/execution.md`](execution.md) 의 「실행 한도」).
+기동 때는 이 서버가 돌리는 위임이 없으므로 run 번호가 있는 자식에 Hermes 중지를 보낸다. 다시 붙는 루트 turn 은 멈추지 않으며 기동 정리가 사람이 없는 루트에 쓰는 상한(`hermes.background-run-timeout`)까지 돌 수 있다([`docs/features/agent/execution/README.md`](../../agent/execution/README.md) 의 「실행 한도」).
 
 ### 비용과 효과
 
@@ -328,7 +330,7 @@ turn 이 어떻게 끝나든 잠금을 풀기 전에 `ProactiveCheckService` 가
 
 ### 문제 후보
 
-결정은 [ADR-093](../../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md) 에 있다. 칸과 상한은 「결과 계약」 과 같이 `ProactiveCheckInstructions.COMMON_RULES` 와 `CheckResultBlock` 이 갖는다.
+결정은 [ADR-093](../../../../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md) 에 있다. 칸과 상한은 「결과 계약」 과 같이 `ProactiveCheckInstructions.COMMON_RULES` 와 `CheckResultBlock` 이 갖는다.
 `problemKey` 는 앞뒤 공백을 지우고 소문자로 맞춰 비교한다. 검사 순서와 버린 까닭은 ADR-093 의 까닭 표와 `ProblemJudgement` 가 갖는다.
 살펴보기는 문제 후보를 따로 저장하지 않는다. 받아들인 후보의 문제 키만 보고에 담아 다음 살펴보기의 `DUPLICATE` 판정과 입력에 쓴다. 가치 평가나 행동 정책을 잇지 않는다.
 
@@ -351,19 +353,19 @@ turn 이 어떻게 끝나든 잠금을 풀기 전에 `ProactiveCheckService` 가
 - `task.loop_enabled`, `task.snoozed_until` 컬럼. 매일 루프 설정이 쓰던 값이고 읽는 곳이 없다
 - 저장된 enum 값 `FeedbackSubjectType.AUTONOMY_DECISION`. 옛 `AUTONOMY` 계기의 살펴보기 줄과 그 enum 값은 지웠다
 
-옛 결정은 [ADR-20261008 / daily-loop](../adr/archive/ADR-20261008-daily-loop.md)에 이력으로 남아 있고, 대체한 결정은 [ADR-20261101 / proactive-suggestion](../adr/ADR-20261101-proactive-suggestion.md)이다.
+옛 결정은 [ADR-20261008 / daily-loop](../../../adr/archive/ADR-20261008-daily-loop.md)에 이력으로 남아 있고, 대체한 결정은 [ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md)이다.
 
 ## 판단 피드백
 
 사용자에게 보인 제안에 사용자가 어떻게 반응했고 실행이 어떻게 끝났는지를 남긴다.
-결정은 [ADR-20261007 / decision-feedback](../../backend/docs/adr/ADR-20261007-decision-feedback.md)에, 저장 모델은 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 에 있다.
+결정은 [ADR-20261007 / decision-feedback](../../../../backend/docs/adr/ADR-20261007-decision-feedback.md)에, 저장 모델은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 에 있다.
 이 기록은 개인화 모델이 아니다. Memory, 할 일의 억제 규칙, 지금 화면의 판정을 바꾸지 않는다.
 사건은 `origin_execution_id` 가 살펴보기의 `root_execution_id` 와 같은지로 상황에 이어진다. 살펴보기 번호를 직접 담던 `source_check_id` 칸은 읽는 곳이 없어 지웠다.
 
 ### 사건
 
 사건 종류는 `FeedbackEventType` 이 갖는다. 실제 화면과 API 흐름에 있는 것만 두는 까닭은 ADR 이 갖는다.
-「참고한 기억」 의 단추 사건은 [`docs/features/memory.md`](memory.md) 의 「참고한 기억의 단추」 가 갖는다. 기억 내용을 바꾸지 않고 반응 읽기에도 들지 않는다.
+「참고한 기억」 의 단추 사건은 [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「참고한 기억의 단추」 가 갖는다. 기억 내용을 바꾸지 않고 반응 읽기에도 들지 않는다.
 각 도메인 서비스가 동작을 마친 자리에서 `DecisionFeedbackRecorder.record` 를 부른다. `feedback` 은 부르는 쪽을 모른다.
 무응답은 사건이 아니라 `SURFACED` 뒤에 사용자 사건이 없다는 사실로 읽는다. 승인 줄의 만료, 결과를 모르는 실행, 보고 열기도 사건이 아니다.
 사용자가 직접 더한 할 일과 사람이 고르는 지금 화면의 `FOLLOW_UP_OPEN` 항목은 제안이 아니라 사건을 남기지 않는다.

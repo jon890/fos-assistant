@@ -50,7 +50,7 @@
 | 에이전트를 관리하는 사람이 스킬을 올리고 고치고 지운다 | 올린 스킬을 다음 대화부터 에이전트가 알고 따른다. 그 사이에 홈서버를 만지지 않는다 |
 | 가진 스킬을 참고 파일과 스크립트까지 zip 묶음 하나로 올리고, 잘못 올렸으면 이전 버전으로 되돌린다 | 올리기 전에 파일 목록과 바뀌는 파일을 보고, 실행 공간이 있는 에이전트는 다음 대화부터 묶음의 스크립트를 실행 공간에서 돌린다. 실행 공간이 없는 에이전트에는 스크립트가 든 묶음이 까닭과 함께 거절된다 |
 | 대화창에서 `/스킬 이름` 으로 스킬을 바로 부른다 | 입력창에 `/` 를 치면 그 에이전트의 스킬이 보이고, 부른 스킬은 기록으로 남고 관리자 사용량 화면에서 확인한다 |
-| 대화마다 모델 단추의 목록에서 Instant, Medium, High, Extra High, Pro 가운데 관리자가 채운 칸을 고른다. 칸마다 그 칸의 모델과 강도가 함께 보인다. 고른 칸은 다음 새 대화에도 남는다. 고르지 않은 대화에 적용하는 순서는 [모델 단계와 실행 기록](features/model-usage.md) 의 「모델 선택」 이 정한다 | 다음 답부터 선택이 적용되고 실행 기록에 고른 단계와 실제 모델, 토큰, 시간이 보인다 |
+| 대화마다 모델 단추의 목록에서 Instant, Medium, High, Extra High, Pro 가운데 관리자가 채운 칸을 고른다. 칸마다 그 칸의 모델과 강도가 함께 보인다. 고른 칸은 다음 새 대화에도 남는다. 고르지 않은 대화에 적용하는 순서는 [모델 단계와 실행 기록](features/admin/model-usage/README.md) 의 「모델 선택」 이 정한다 | 다음 답부터 선택이 적용되고 실행 기록에 고른 단계와 실제 모델, 토큰, 시간이 보인다 |
 | 자기 에이전트의 성격을 자기가 화면에서 쓰고 고친다 | 화면에서 성격을 고치면 그다음 대화부터 그 성격으로 답한다. 그 사이에 홈서버를 만지지 않는다 |
 | 실행할 profile 을 요청자의 바인딩에서만 꺼낸다 | 요청 본문에 남의 profile 을 적어도 그것으로 돌지 않는다 |
 | 기억을 사람이 승인한 것만 남긴다 | 에이전트의 제안은 `PROPOSED` 로 저장되고, 사람이 받아들이기 전에는 대화에 실리지 않는다 |
@@ -77,11 +77,11 @@
 | 승인을 기다리는 요청과 만료된 요청을 어느 화면에서든 안다 | 다른 화면에 있거나 앱을 닫아도 웹 푸시가 오고, 누르면 기본 대화의 옆 패널에서 승인 카드가 열린다. 승인 대기는 기본 대화 위 막대의 「확인할 일 N건」 에 든다 |
 | 에이전트가 사용자의 맥락을 보고 먼저 제안이나 질문을 내거나 침묵한다. 분야는 그 에이전트의 지침으로 더한다 | 에이전트 화면에서 「지금 살펴보기」 를 누르면 점검 대화에 원문 주소와 확인 시각과 중요한 이유가 붙은 발견이나 질문이 남고, 없으면 새로 알릴 것이 없다는 한 줄만 남는다. 그 실행은 쓰기와 외부 연락을 하지 못한다. 사용자는 스킬을 부르지 않는다 |
 | 맡긴 일의 결과를 부모 에이전트가 정리하지 못해도 결과를 잃지 않는다 | 결과 정리가 실패하거나 중지되거나 서버가 다시 떠도 그 알림 줄 아래에 「결과 다시 전달」 이 보이고, 누르면 저장된 결과로 답이 생긴다. 맡긴 일과 승인한 동작은 다시 실행되지 않는다 |
-| 지금 봐야 할 것만 화면 안에서 먼저 알린다([ADR-072](adr/ADR-072-먼저-알리기의-기본값은-알리지-않음이고-control-plane-기록에서-정한-신호만-화면-안에-올린다.md)) | 기본 대화 위 막대의 한 줄이 확인할 일과 진행 중인 맡긴 일을 세고, 볼 할 일이 있으면 「할 일」 단추에 점이 붙는다. 그 밖의 신호는 기본 대화의 카드와 알림 줄로만 보인다([지금 화면과 알림, 할 일](features/attention.md)) |
+| 지금 봐야 할 것만 화면 안에서 먼저 알린다([ADR-072](adr/ADR-072-먼저-알리기의-기본값은-알리지-않음이고-control-plane-기록에서-정한-신호만-화면-안에-올린다.md)) | 기본 대화 위 막대의 한 줄이 확인할 일과 진행 중인 맡긴 일을 세고, 볼 할 일이 있으면 「할 일」 단추에 점이 붙는다. 그 밖의 신호는 기본 대화의 카드와 알림 줄로만 보인다([지금 화면과 알림, 할 일](features/proactive/attention/README.md)) |
 | 대화에서 나온 할 일을 에이전트가 제안하고 사람이 받아들인 것만 챙긴다([ADR-073](adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md)) | 에이전트가 제안한 할 일은 받아들이기 전까지 건수에 들지 않는다. 같은 제안이 같은 대화에서 되풀이되지 않는다. 할 일이 실행을 시작하지 않는다 |
 | 여러 기록에서 모은 문맥이 출처와 권한과 신선도를 잃지 않는다([ADR-071](../backend/docs/adr/ADR-071-여러-출처의-문맥은-항목마다-출처와-권한과-신선도를-지닌-묶음으로-조립한다.md)) | 오래된 결과를 다시 전하면 모델 입력에 끝난 시각과 「오래됨」 이 붙는다. 민감 항목의 본문은 지시문에 실리지 않는다. 실행마다 실은 기록의 참조가 남고 본문은 남지 않는다 |
-| 첫 반응 시간을 제품 지표로 본다 | 관리자 사용량 화면에서 사용자 turn 의 첫 반응 시간과 제출까지의 시간을 날짜와 모델 단계별 중앙값과 90번째 백분위로 본다([모델 단계와 실행 기록](features/model-usage.md) 의 「첫 반응 시간」) |
-| 이 저장소의 개발 문서와 로드맵을 웹에서 읽기 전용으로 본다([개발 현황](features/dev-overview.md)) | 설정의 「개발 문서」 에서 배포 커밋의 문서 목록과 로드맵이 보이고 mermaid 그림이 그려진다. 고치기는 PR 로 한다 |
+| 첫 반응 시간을 제품 지표로 본다 | 관리자 사용량 화면에서 사용자 turn 의 첫 반응 시간과 제출까지의 시간을 날짜와 모델 단계별 중앙값과 90번째 백분위로 본다([모델 단계와 실행 기록](features/admin/model-usage/README.md) 의 「첫 반응 시간」) |
+| 이 저장소의 개발 문서와 로드맵을 웹에서 읽기 전용으로 본다([개발 현황](features/admin/dev-overview/README.md)) | 설정의 「개발 문서」 에서 배포 커밋의 문서 목록과 로드맵이 보이고 mermaid 그림이 그려진다. 고치기는 PR 로 한다 |
 
 각 줄의 근거는 [`adr/INDEX.md`](adr/INDEX.md) 에 있다.
 실제로 그렇게 도는지는 [`AGENTS.md`](../AGENTS.md) 의 「확인」 절이 적은 검사가 판정한다.
@@ -92,30 +92,30 @@
 연결 전, 해제 후, 뗀 뒤에는 그 에이전트가 플러그인 도구를 부르지 못해야 한다.
 플러그인을 하나 더 붙이는 일은 plugin 에 `assistant.json` 을 두고 운영 목록에 한 줄을 더하는 것으로 끝나고, Control Plane 과 웹을 고치지 않는다.
 누구나 자기 계정으로 쓸 수 있는 서비스의 플러그인은 이 저장소의 `hermes/connectors/` 에 두고 기여를 받는다([ADR-064](../hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)).
-화면과 상태 계약은 [플러그인 연결](features/connector.md)이 갖는다.
+화면과 상태 계약은 [플러그인 연결](features/connectors/connector/README.md)이 갖는다.
 
 ### 토스증권 REST 확장
 
 연결한 계좌로 공식 REST 조회와 일반주문·조건주문을 사용한다. WebSocket은 포함하지 않는다.
 조회는 공식 필드와 페이지를 보존하고 계좌번호는 마스킹한다. 금융 동작은 저장한 실행 내용과 전체 전략을 사용자가 매번 승인한다.
 고액 확인은 서버가 계산한 금액을 사용자가 명시적으로 확인할 때만 허용한다. 조건주문은 외부 서비스가 미래에 자동 주문을 만들 수 있음을 표시한다.
-완료는 [플러그인 연결](features/connector.md)의 공식 41개 REST operation이 실제 도구 또는 내부 인증에 연결되고 권한·필드·페이지·오류 시험을 통과한 상태다.
-일반 주문의 생성과 취소는 승인 카드에서 한 건씩 실행되게 열었다([ADR-20261013 / financial-order-opening](adr/ADR-20261013-financial-order-opening.md)). 일반 주문 정정과 조건주문 쓰기는 아직 열지 않았다. 지금 도구와 operation 은 [토스증권 플러그인](features/tossinvest-connector.md)가 갖는다. 금융은 승인 시점 가격·환율·전략 기준을 해시에 묶어 실행 자식에서 재검사한다.
+완료는 [플러그인 연결](features/connectors/connector/README.md)의 공식 41개 REST operation이 실제 도구 또는 내부 인증에 연결되고 권한·필드·페이지·오류 시험을 통과한 상태다.
+일반 주문의 생성과 취소는 승인 카드에서 한 건씩 실행되게 열었다([ADR-20261013 / financial-order-opening](adr/ADR-20261013-financial-order-opening.md)). 일반 주문 정정과 조건주문 쓰기는 아직 열지 않았다. 지금 도구와 operation 은 [토스증권 플러그인](features/connectors/tossinvest-connector/README.md)가 갖는다. 금융은 승인 시점 가격·환율·전략 기준을 해시에 묶어 실행 자식에서 재검사한다.
 
 ## 로드맵
 
 큰 작업 한 줄씩 지금, 다음, 나중으로 둔다. 기능 안의 세부 미구현은 아래 「아직 만들지 않은 것」 이 갖는다.
 「개발 문서」 화면의 첫 화면이 이 절을 그대로 보인다.
-코디네이터가 큰 작업이 끝나거나 새로 생길 때 이 표를 PR 로 갱신한다([개발 현황](features/dev-overview.md)).
+코디네이터가 큰 작업이 끝나거나 새로 생길 때 이 표를 PR 로 갱신한다([개발 현황](features/admin/dev-overview/README.md)).
 
 | 단계 | 무엇 | 문서 |
 | --- | --- | --- |
-| 지금 | 네이버 쇼핑 구매 에이전트 개선 | [네이버 쇼핑](features/naver-shopping.md) |
-| 지금 | 답변 품질: 최신 정보 검색과 출처, 조사 진행 표시, 품질 평가 | [답변 품질](features/answer-quality.md) |
-| 지금 | Agent Runtime 추상화(ACP 구현) | [런타임 추상화](features/runtime-abstraction.md) |
-| 다음 | 실행 중 브라우저 함께 보기와 넘겨받기, 멈춘 단계부터 이어 가기의 남은 PR | [브라우저 함께 보기](features/browser-cowork.md) |
-| 나중 | 웹 푸시의 알림 묶음별 끄기, 조용한 시간, 기기 이름 고치기와 지우기 | [먼저 알리기](features/attention.md) |
-| 나중 | 예약 작업의 실패 다시 하기와 일시 정지 같은 다음 단계 | [예약 작업](features/schedule.md) |
+| 지금 | 네이버 쇼핑 구매 에이전트 개선 | [네이버 쇼핑](features/connectors/naver-shopping/README.md) |
+| 지금 | 답변 품질: 최신 정보 검색과 출처, 조사 진행 표시, 품질 평가 | [답변 품질](features/chat/answer-quality/README.md) |
+| 지금 | Agent Runtime 추상화(ACP 구현) | [런타임 추상화](features/platform/runtime-abstraction/README.md) |
+| 다음 | 실행 중 브라우저 함께 보기와 넘겨받기, 멈춘 단계부터 이어 가기의 남은 PR | [브라우저 함께 보기](features/browser/browser-cowork/README.md) |
+| 나중 | 웹 푸시의 알림 묶음별 끄기, 조용한 시간, 기기 이름 고치기와 지우기 | [먼저 알리기](features/proactive/attention/README.md) |
+| 나중 | 예약 작업의 실패 다시 하기와 일시 정지 같은 다음 단계 | [예약 작업](features/proactive/schedule/README.md) |
 
 ## 범위 밖
 
@@ -174,12 +174,12 @@
   지금은 origin 실행이나 그 루트 실행이 `CANCELLED` 인 하위 에이전트의 Control Plane MCP 호출만 거절한다([ADR-037](../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)).
   루트와 origin 사이의 중간 실행만 중지된 경우는 보지 않는다.
   멈출 수 있는 길은 profile 플러그인 쪽에 있고, 부모 run 이 끝난 뒤의 자식은 그 길로도 멈추지 못한다([`hermes/docs/hermes-contract.md`](../hermes/docs/hermes-contract.md#native-하위-에이전트를-멈추는-길))
-- 여러 Control Plane 이 함께 세는 사용자 실행 한도. 지금은 한 프로세스 안의 사용자 잠금으로 세고 만든다([`docs/features/execution.md`](features/execution.md) 의 「서버 한 대 전제」)
+- 여러 Control Plane 이 함께 세는 사용자 실행 한도. 지금은 한 프로세스 안의 사용자 잠금으로 세고 만든다([`docs/features/agent/execution/README.md`](features/agent/execution/README.md) 의 「서버 한 대 전제」)
 - Hermes native 하위 에이전트와 cron 을 사용자 실행 한도에 넣는 것. Control Plane 이 제출하지 않아 세지 못한다
 - GitHub 가져오기([ADR-20261009 / skill-package](adr/ADR-20261009-skill-package.md))
 - `connector_action` 줄의 보관 기한과 정리. 지금은 도구 호출마다 남긴 줄을 지우지 않는다
-- 붙여 넣기로 연결한 플러그인에 다시 인증이 필요하다는 알림. 연결 상태에 재인증 상태가 없고, 토큰이 거절된 것을 연결 상태로 옮기는 지점도 없다. 그 상태를 정한 뒤 알림 종류를 더한다([`docs/features/attention.md`](features/attention.md))
-- 예약 작업의 실패 다시 하기와 일시 정지, 도구 미리 허락, 작업 제안. 목록과 넣지 않기로 한 것은 [`docs/features/schedule.md`](features/schedule.md) 의 「다음 단계」 가 갖는다
-- 웹 푸시의 알림 묶음별 끄기, 조용한 시간, 기기 이름 고치기와 지우기. 기기 등록과 보내기는 있고 지금은 모든 알림이 등록한 기기로 간다([`docs/features/attention.md`](features/attention.md) 의 「웹 푸시」)
+- 붙여 넣기로 연결한 플러그인에 다시 인증이 필요하다는 알림. 연결 상태에 재인증 상태가 없고, 토큰이 거절된 것을 연결 상태로 옮기는 지점도 없다. 그 상태를 정한 뒤 알림 종류를 더한다([`docs/features/proactive/attention/README.md`](features/proactive/attention/README.md))
+- 예약 작업의 실패 다시 하기와 일시 정지, 도구 미리 허락, 작업 제안. 목록과 넣지 않기로 한 것은 [`docs/features/proactive/schedule/README.md`](features/proactive/schedule/README.md) 의 「다음 단계」 가 갖는다
+- 웹 푸시의 알림 묶음별 끄기, 조용한 시간, 기기 이름 고치기와 지우기. 기기 등록과 보내기는 있고 지금은 모든 알림이 등록한 기기로 간다([`docs/features/proactive/attention/README.md`](features/proactive/attention/README.md) 의 「웹 푸시」)
 - 먼저 살펴보기의 목표별 변화 판정. 외부 변화를 Control Plane 이 알지 못해 `NO_CHANGE` 로 모델을 건너뛰지 않는다. 남은 것은 [ADR-080](adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 「다음 단계」 가 갖는다
 - 플러그인 plugin 이 일반 에이전트용 `proactive-check` 스킬을 선언하는 manifest 칸. 지금은 그 스킬을 에이전트에 따로 둔다
