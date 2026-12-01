@@ -178,16 +178,10 @@ class EvalRunner {
                 .map(bundle -> EvalJudge.bundleResult(bundle,
                     items.stream().filter(item -> item.bundle().equals(bundle.id())).toList()))
                 .toList();
-            runs.finish(runId, results, stopped);
+            runs.finish(runId, results, stopped, cleanedAll);
         } catch (RuntimeException ex) {
+            // 줄이 RUNNING 으로 남으면 재기동이 끝내고 EvalCleaner 가 다시 비운 뒤 비우기 끝남을 적는다
             log.error("평가 줄을 끝내지 못했다 runId={}", runId, ex);
-        }
-        if (cleanedAll) {
-            try {
-                runs.markCleaned(runId);
-            } catch (RuntimeException ex) {
-                log.warn("평가 줄에 비우기 끝남을 적지 못했다 runId={}", runId, ex);
-            }
         }
     }
 
