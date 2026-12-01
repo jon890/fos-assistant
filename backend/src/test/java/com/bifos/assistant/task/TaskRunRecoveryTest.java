@@ -1,7 +1,5 @@
 package com.bifos.assistant.task;
 
-import com.bifos.assistant.task.application.TaskZoneRealigner;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -74,7 +72,7 @@ class TaskRunRecoveryTest {
     TaskRunRecovery recovery;
 
     @Autowired
-    TaskZoneRealigner realigner;
+    ServiceTimeProperties serviceTime;
 
     @Autowired
     TaskFiring firing;
@@ -166,7 +164,7 @@ class TaskRunRecoveryTest {
         pausedTask.pause();
         tasks.save(pausedTask);
         TaskRun waiting = runs.save(TaskRun.queued(paused.task().id(), paused.ownerId(), SCHEDULED, NOW));
-        TaskRunRecovery fresh = new TaskRunRecovery(runs, tasks, notices, checks, transactions, fixedClock(), realigner);
+        TaskRunRecovery fresh = new TaskRunRecovery(runs, tasks, notices, checks, transactions, fixedClock(), serviceTime);
         TaskDispatcher dispatcher = new TaskDispatcher(firing, starter, fresh, fixedClock());
 
         dispatcher.runScheduled();
@@ -203,7 +201,7 @@ class TaskRunRecoveryTest {
 
         firing.fireDue(NOW);
         assertThat(runsOf(cron)).isEmpty();
-        TaskRunRecovery fresh = new TaskRunRecovery(runs, tasks, notices, checks, transactions, fixedClock(), realigner);
+        TaskRunRecovery fresh = new TaskRunRecovery(runs, tasks, notices, checks, transactions, fixedClock(), serviceTime);
         fresh.onReady();
         assertThat(tasks.findIdsOutsideZone(SEOUL.getId())).doesNotContain(cron.id(), once.id());
         fresh.onReady();
@@ -234,9 +232,8 @@ class TaskRunRecoveryTest {
         TaskRepository broken = mock(TaskRepository.class);
         when(broken.findIdsOutsideZone(SEOUL.getId())).thenReturn(List.of(legacyCron.id(), once.id()));
         when(broken.findByIdForUpdate(any())).thenThrow(new IllegalStateException("lock failed"));
-        TaskZoneRealigner failing = new TaskZoneRealigner(broken, transactions, new ServiceTimeProperties(SEOUL.getId()));
 
-        TaskRunRecovery fresh = new TaskRunRecovery(runs, tasks, notices, checks, transactions, fixedClock(), failing);
+        TaskRunRecovery fresh = new TaskRunRecovery(runs, broken, notices, checks, transactions, fixedClock(), serviceTime);
         fresh.onReady();
         firing.fireDue(NOW);
 
@@ -253,7 +250,7 @@ class TaskRunRecoveryTest {
     void marksFinishedEvenWhenRecoveryFails() {
         TaskRunRepository broken = mock(TaskRunRepository.class);
         when(broken.findByStatusOrderByScheduledForAscIdAsc(any())).thenThrow(new IllegalStateException("db down"));
-        TaskRunRecovery failing = new TaskRunRecovery(broken, tasks, notices, checks, transactions, fixedClock(), realigner);
+        TaskRunRecovery failing = new TaskRunRecovery(broken, tasks, notices, checks, transactions, fixedClock(), serviceTime);
 
         failing.onReady();
 
