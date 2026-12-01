@@ -92,5 +92,9 @@
     "TOSSINVEST_RATE_LIMITED": { "category": "unavailable", "recovery": "retry_later" },
     "TOSSINVEST_NETWORK": { "category": "unavailable", "recovery": "retry_later" },
     "TOSSINVEST_UNAVAILABLE": { "category": "unavailable", "recovery": "retry_later" }
-  }
+  },
+  "use_cases": [
+    {"id": "holdings-today", "title": "오늘 내 보유 종목 보기", "prompt": "토스증권 보유 종목의 오늘 등락과 평가 손익을 표로 정리해 줘", "description": "보유 종목의 오늘 움직임을 정리해요"},
+    {"id": "stock-check", "title": "관심 종목 살펴보기", "prompt": "삼성전자의 현재가와 최근 한 달 가격 흐름, 투자자별 매매를 정리해 줘", "description": "시세와 흐름을 모아서 봐요"}
+  ]
 }

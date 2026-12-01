@@ -172,6 +172,9 @@ function safeAction(value: unknown): ConnectorAction {
     checkout: item.checkout == null ? null : safeCheckout(item.checkout),
     requestedBy:
       item.requestedBy == null ? null : safeAgentLabel(item.requestedBy),
+    // 확인 시각은 단추를 숨길지만 정한다. 모양이 틀려도 카드를 버리지 않고 확인하지 않은 것으로 본다.
+    acknowledgedAt:
+      typeof item.acknowledgedAt === "string" ? item.acknowledgedAt : null,
   };
 }
 

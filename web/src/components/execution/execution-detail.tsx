@@ -206,7 +206,7 @@ export function ExecutionDetail({
           ? "/admin/quality"
           : isAdmin
             ? "/admin/usage"
-            : "/now",
+            : "/",
       );
   }, [state.kind, router, isAdmin, source]);
 

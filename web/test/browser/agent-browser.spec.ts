@@ -24,7 +24,6 @@ const CATALOG = [
     myStatus: "READY",
     available: true,
     bindings: [],
-    ownerBrowserLoginUrl: null,
     standardPlugin: false,
     singleBinding: false,
     ownerBrowser: true,

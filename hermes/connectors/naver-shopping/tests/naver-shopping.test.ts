@@ -180,15 +180,18 @@ test("화면 넘기기가 아닌 실패는 그대로 isError 결과다", async (
   });
 });
 
-test("선언은 입력 칸이 없고 모든 도구가 사람이 연 대화에서만 돌며 채우기만 구매 위험도다", () => {
+test("선언은 입력 칸이 없고 구매 내역 찾기 밖의 도구는 사람이 연 대화에서만 돌며 채우기만 구매 위험도다", () => {
   expect(manifest.fields).toEqual([]);
   const tools = manifest.tools as Record<
     string,
     { attended_only?: boolean; risk: string; approval?: string }
   >;
-  expect(
-    Object.values(tools).every((tool) => tool.attended_only === true),
-  ).toBe(true);
+  // 구매 내역 찾기만 사람이 없는 실행에서도 부른다(spec DECISION38). 승인도 없다.
+  for (const [name, tool] of Object.entries(tools))
+    expect(tool.attended_only).toBe(
+      name === "find_shopping_purchases" ? undefined : true,
+    );
+  expect(tools.find_shopping_purchases!.approval).toBeUndefined();
   for (const [name, tool] of Object.entries(tools))
     expect(tool.risk).toBe(name === "fill_checkout" ? "PURCHASE" : "READ");
   expect(tools.fill_checkout!.approval).toBe("always");

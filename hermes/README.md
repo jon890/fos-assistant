@@ -1,6 +1,6 @@
 # Hermes 쪽 코드
 
-Hermes 에 설치하는 plugin 과 profile 틀, 범용 플러그인다. 이 파일은 설치 묶음과 운영 값, 검사를 갖는다.
+Hermes 에 설치하는 plugin 과 profile 틀, 범용 플러그인이다. 이 파일은 설치 묶음과 운영 값, 검사를 갖는다.
 모듈의 규칙과 문서는 [`hermes/AGENTS.md`](AGENTS.md) 가 가리킨다.
 
 ## 설치 묶음
@@ -8,12 +8,15 @@ Hermes 에 설치하는 plugin 과 profile 틀, 범용 플러그인다. 이 파�
 ```bash
 # cwd: 저장소 root
 hermes/bundle.sh --out <디렉터리> --mcp-url <Control Plane MCP 주소>
+# 공개 CI 가 배포 묶음 이미지에 넣을 때. 주소 자리를 채우지 않는다
+hermes/bundle.sh --out <디렉터리> --keep-placeholder
 ```
 
 `--out` 은 없거나 비어 있는 디렉터리여야 하고, `--mcp-url` 은 `http://` 나 `https://` 로 시작해야 한다.
 묶음은 Hermes 의 `plugins/dashboard-profile-api/` 자리에 그대로 들어갈 모양이다.
 plugin 디렉터리의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `default-config.yaml.template`, 틀의 `plugins.enabled` 가 켜는 profile plugin 을 담은 `profile-plugins/<이름>/`, 관리 bootstrap용 `runtime/*.py`를 담는다.
 틀의 MCP 주소 자리는 `__FOS_ASSISTANT_MCP_URL__` 이다. 주소를 주지 않거나 자리가 남으면 묶음을 만들지 않고 실패한다.
+`--keep-placeholder` 는 그 자리를 그대로 남긴 묶음을 만든다. 운영 값을 공개 CI 에 넘기지 않으려는 것이고, 설치하는 쪽이 주소를 채운 뒤 설치한다. `--mcp-url` 과 함께 쓰면 실패한다.
 묶음을 Hermes 에 넣고 대시보드를 다시 띄우는 것은 운영 저장소가 한다.
 디렉터리 배치와 배포 순서는 [`hermes/docs/code-architecture.md`](docs/code-architecture.md) 의 「디렉터리 배치와 배포 순서」 가 갖는다.
 
@@ -30,7 +33,7 @@ upstream 에 공식 설정이 생길 때 다시 본다. 까닭과 재검토 조�
 
 | 값 | 받는 곳 | 모양과 없을 때의 동작 |
 | --- | --- | --- |
-| Control Plane MCP 주소 | `bundle.sh --mcp-url` | 묶음을 만들 때 틀에 채운다 |
+| Control Plane MCP 주소 | `bundle.sh --mcp-url` | 묶음을 만들 때 틀에 채운다. `--keep-placeholder` 로 만든 묶음은 설치하는 쪽이 채운다 |
 | 플러그인 목록 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` | 값의 모양은 [`hermes/plugins/dashboard-profile-api/README.md`](plugins/dashboard-profile-api/README.md) 의 「플러그인」 에 있다. 이 목록에 있고 `assistant.json` 검증을 통과한 것만 카탈로그에 나온다. 비었거나 읽지 못하면 플러그인이 하나도 없는 것으로 본다 |
 | 플러그인 실행 파일 기본값 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_COMMAND` | 절대 경로다. 목록 항목에 `command` 가 없을 때 쓴다 |
 | 대시보드 서비스 토큰 | 환경 변수 `HERMES_DASHBOARD_PROFILE_API_SECRET` | |
@@ -145,7 +148,7 @@ docker `terminal:` 을 쓰는 같은 설정 쓰기에서 `approvals.unattended_m
 판정 경로는 [실행 공간](docs/hermes-contract.md) 의 「`execute_code` 의 승인 판정」, 결정은 [ADR-20261008 / execute-code-unattended](docs/adr/ADR-20261008-execute-code-unattended.md) 가 갖는다.
 
 **기존 Hermes 예약 작업은 Control Plane 예약 작업으로 이관을 마쳤다.**
-예약 작업과 매일 깨우기는 각각의 에이전트 profile을 쓴다.
+예약 작업은 기본 비서의 profile 로 돌고, 매일 깨우기는 그 에이전트의 profile 을 쓴다.
 `cronjob` 도구 차단은 유지하며, 쓰이지 않는 예약 설정 키는 profile 틀에서 제거했다.
 키를 제거한 소스 근거는 [Hermes 예약 작업](docs/hermes-contract.md#hermes-예약-작업)이 갖는다.
 적용과 확인, profile 별 실제 값은 `fos-home-infra` 가 갖는다.
@@ -165,21 +168,21 @@ Hermes 모듈은 가짜로 끼우므로 Hermes 를 설치하지 않아도 돈다
 
 Python 3.14 와 PyYAML 과 `mcp` SDK, 플러그인을 실행할 Bun 이 있어야 한다. Hermes 이미지와 같은 버전이다.
 검사는 `mcp==2.0.0` 으로 돌고 plugin 의 지원 범위는 `mcp>=2.0,<3` 이다. SDK 계약은 [플러그인 설치](../docs/features/connector.md) 의 「MCP SDK 계약」 이 갖는다.
-플러그인 도구 호출 검사는 `tests/fixtures/demo-connector/` 의 시험 플러그인을 자식 프로세스로 띄운다.
-`tests/test_connectors_contract.py` 는 `connectors/` 아래 플러그인을 모두 찾아 계약을 본다. 플러그인 전용 시험은 각 플러그인의 `tests/` 에 있다.
-타입 검사와 전용 시험, 묶음 파일 비교는 저장소 루트의 `bash scripts/checks/check-connectors.sh` 로 돌린다.
+플러그인 도구 호출 검사는 `tests/fixtures/demo-connector/` 의 테스트 플러그인을 자식 프로세스로 띄운다.
+`tests/test_connectors_contract.py` 는 `connectors/` 아래 플러그인을 모두 찾아 계약을 본다. 플러그인 전용 테스트는 각 플러그인의 `tests/` 에 있다.
+타입 검사와 전용 테스트, 묶음 파일 비교는 저장소 루트의 `node scripts/checks/check-connectors.ts` 로 돌린다.
 
 `dashboard-profile-api` 가 기대는 Hermes 내부 지점은 `tests/hermes_contract.py` 가 한곳에 선언한다([ADR-088](docs/adr/ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-시험으로-확인한다.md)).
-이 절 첫 명령의 시험은 plugin 이 쓰는 Hermes 이름이 모두 선언에 있는지만 본다.
-선언한 지점이 실제 Hermes 소스에 그대로인지는 아래 명령이 본다. CI 의 hermes job 이 계약의 판으로 돌린다.
-상류 저장소에서 tag 하나를 받으므로 네트워크가 필요하다. 계약의 판이면 tag 가 `HERMES_COMMIT` 을 가리키는지도 본다.
+이 절 첫 명령의 테스트는 plugin 이 쓰는 Hermes 이름이 모두 선언에 있는지만 본다.
+선언한 지점이 실제 Hermes 소스에 그대로인지는 아래 명령이 본다. CI 의 hermes job 이 계약의 기준 버전으로 돌린다.
+상류 저장소에서 tag 하나를 받으므로 네트워크가 필요하다. 기준 버전이면 tag 가 `HERMES_COMMIT` 을 가리키는지도 본다.
 
 ```bash
 # cwd: 저장소 root
 # 인자가 없으면 hermes_contract.py 의 HERMES_VERSION tag 를 상류에서 받는다
-scripts/checks/check-hermes-contract.sh
-# 올릴 판의 tag 나, 이미 받아 둔 Hermes 소스 디렉터리를 준다
-scripts/checks/check-hermes-contract.sh <tag 또는 디렉터리>
+node scripts/checks/check-hermes-contract.ts
+# 올릴 버전의 tag 나, 이미 받아 둔 Hermes 소스 디렉터리를 준다
+node scripts/checks/check-hermes-contract.ts <tag 또는 디렉터리>
 ```
 
 소스는 import 하지 않고 구문만 읽으므로 Hermes 의 의존성이 필요 없다. 실패한 항목이 Hermes 를 올리면 깨질 곳이다.

@@ -231,24 +231,19 @@ function restoredValues(id: string, returned: boolean): Record<string, string> {
 export function useOAuthNotices(
   id: string,
   oauthResult: { outcome: OAuthOutcome; reason: string | null } | null,
-  agent: string | null,
 ) {
   const [returned, setReturned] = useState(oauthResult);
   // 돌아온 화면이면 단추를 누를 때 넣었던 비밀 아닌 칸 값을 되살린다.
   const [restored] = useState(() => restoredValues(id, oauthResult !== null));
   const [revoke, setRevoke] = useState<ConnectionOAuthRevoke | null>(null);
   useEffect(() => {
-    // 결과 검색어만 지우고 에이전트 번호는 남긴다.
+    // 결과 검색어를 지운다.
     if (oauthResult)
-      window.history.replaceState(
-        null,
-        "",
-        `/connections/${id}${agent ? `?agent=${agent}` : ""}`,
-      );
-  }, [id, oauthResult, agent]);
-  /** 서비스 화면에 가기 전에 비밀 아닌 칸 값과 시작한 에이전트를 이 탭에 둔다. */
+      window.history.replaceState(null, "", `/connections/${id}`);
+  }, [id, oauthResult]);
+  /** 서비스 화면에 가기 전에 비밀 아닌 칸 값을 이 탭에 둔다. */
   const remember = (fields: ConnectorField[], values: Record<string, string>) =>
-    rememberOAuthStart(id, nonSecret(fields, values), agent);
+    rememberOAuthStart(id, nonSecret(fields, values));
   return { returned, setReturned, revoke, setRevoke, restored, remember };
 }
 

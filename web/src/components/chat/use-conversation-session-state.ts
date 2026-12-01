@@ -71,10 +71,6 @@ export function useConversationSessionState({
   >({});
   const [error, setError] = useState<string | null>(null);
   const [turnError, setTurnError] = useState<string | null>(null);
-  /** 점검 대화의 「지금 살펴보기」 요청을 보내고 응답을 기다리는 중이다 */
-  const [checkStarting, setCheckStarting] = useState(false);
-  /** 「지금 살펴보기」 가 거절된 까닭이다. 다음에 누르면 지운다 */
-  const [checkError, setCheckError] = useState<string | null>(null);
   /** 「결과 다시 전달」 요청을 보내고 끝나기를 기다리는 중이다. 알림 줄의 단추를 막는다 */
   const [deliveryRetrying, setDeliveryRetrying] = useState(false);
   /** 보낸 스킬 커맨드의 이름이 이 에이전트에 없었다. 입력창 아래에 알리고 다음 보내기를 시작하면 지운다 */
@@ -185,10 +181,6 @@ export function useConversationSessionState({
     setError,
     turnError,
     setTurnError,
-    checkStarting,
-    setCheckStarting,
-    checkError,
-    setCheckError,
     deliveryRetrying,
     setDeliveryRetrying,
     unknownSkill,

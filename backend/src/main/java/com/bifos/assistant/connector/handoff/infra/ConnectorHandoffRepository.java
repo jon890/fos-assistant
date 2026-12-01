@@ -70,7 +70,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     /** 그 사용자의 그 대화에서 넘기기나 승인이 있었던 줄이다. 맡긴 일 카드가 읽는다. 본문 칸은 읽지 않는다. */
     @Query("select new com.bifos.assistant.connector.handoff.domain.TaskActionRow("
         + " a.publicId, a.originExecutionId, a.connectorId, a.status, a.handoff.need, a.handoff.at, a.handoff.closedAt,"
-        + " a.handoff.outcome, a.errorCode)"
+        + " a.handoff.outcome, a.errorCode, a.acknowledgedAt)"
         + " from ConnectorAction a"
         + " where a.userId = :userId and a.conversationId = :conversationId"
         + " and (a.handoff.need is not null or a.status is not null)"
@@ -79,14 +79,14 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
 
 
     /**
-     * 그 사용자의 다른 대화에서 사람을 기다리는 줄이다. 답을 기다리는 승인 줄이거나 닫히지 않은 넘기기다. 기본 대화의 옆 패널이 대화마다 센다. 본문 칸은
-     * 읽지 않는다.
+     * 그 사용자의 다른 대화에서 사람을 기다리는 줄이다. 답을 기다리는 승인 줄(주인이 확인한 줄은 빼고)이거나 닫히지 않은 넘기기다. 기본 대화의 옆 패널이 대화마다
+     * 센다. 본문 칸은 읽지 않는다.
      */
     @Query("select new com.bifos.assistant.connector.handoff.domain.WaitingRow("
-        + " a.conversationId, a.status, a.handoff.need, a.handoff.closedAt)"
+        + " a.conversationId, a.status, a.handoff.need, a.handoff.closedAt, a.acknowledgedAt)"
         + " from ConnectorAction a"
         + " where a.userId = :userId and a.conversationId is not null and a.conversationId <> :excluded"
-        + " and (a.status in :waiting or (a.handoff.need is not null and a.handoff.closedAt is null))")
+        + " and ((a.status in :waiting and a.acknowledgedAt is null) or (a.handoff.need is not null and a.handoff.closedAt is null))")
     List<WaitingRow> findWaitingElsewhere(
         @Param("userId") Long userId, @Param("excluded") Long excluded, @Param("waiting") Collection<ActionStatus> waiting);
 

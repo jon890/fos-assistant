@@ -157,6 +157,11 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         Long conversationId, Long userId, ActionStatus status);
 
 
+    /** 그 대화에서 그 상태이고 주인이 아직 확인하지 않은 줄이다. 확인하지 않은 {@code UNKNOWN} 을 늘 카드로 그리려고 읽는다. */
+    List<ConnectorAction> findByConversationIdAndUserIdAndStatusAndAcknowledgedAtIsNullOrderByIdAsc(
+        Long conversationId, Long userId, ActionStatus status);
+
+
     /** 그 상태가 아닌 승인 줄이다. 승인 줄이 아닌 판정 줄은 상태가 비어 있어 걸리지 않는다. */
     List<ConnectorAction> findTop20ByConversationIdAndUserIdAndStatusNotOrderByIdDesc(
         Long conversationId, Long userId, ActionStatus status);
@@ -236,6 +241,25 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             where a.publicId in :publicIds and a.resultDeliveredAt is null
             """)
     int markDelivered(@Param("publicIds") Collection<UUID> publicIds, @Param("now") Instant now);
+
+
+    /**
+     * 결과를 모르는 줄에 주인이 확인한 시각을 적는다. 상태는 {@code UNKNOWN} 그대로다(docs/features/connector-policy/spec.md 의 DECISION2). 이미 적힌
+     * 시각은 덮지 않는다.
+     *
+     * @return 적은 줄 수. 이미 확인했거나 {@code UNKNOWN} 이 아니면 0
+     */
+    default int acknowledge(Long id, Instant now) {
+        return acknowledgeWhen(id, ActionStatus.UNKNOWN, now);
+    }
+
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update ConnectorAction a set a.acknowledgedAt = :now
+            where a.id = :id and a.status = :unknown and a.acknowledgedAt is null
+            """)
+    int acknowledgeWhen(@Param("id") Long id, @Param("unknown") ActionStatus unknown, @Param("now") Instant now);
 
 
     /** 지운 에이전트를 정리할 때 그 에이전트를 가리키는 줄의 에이전트를 비운다. 승인 이력이므로 줄은 남긴다. 바뀐 행 수를 돌려준다. */

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { ATTENTION_CHANGED_EVENT } from "@/lib/attention-api";
+import { ATTENTION_CHANGED_EVENT } from "@/lib/follow-up-api";
 import { readRoomFollowUps, type RoomFollowUp } from "@/lib/follow-up-api";
 import { FollowUpCard } from "./follow-up-card";
 import { FollowUpDialog } from "./follow-up-dialog";

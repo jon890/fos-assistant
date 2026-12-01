@@ -213,10 +213,10 @@ public class ChatController {
     }
 
 
+    /** 빈 대화 만들기는 새 대화 대신 요청자의 기본 대화를 돌려준다(single-chat-ui spec REQ1). 본문의 에이전트 코드는 읽지 않는다. */
     @PostMapping("/conversations")
     public StartConversationResponse start(@RequestBody StartConversationRequest request) {
-        return new StartConversationResponse(
-            chat.startEmpty(currentUser.require(), request.agentCode()).publicId());
+        return new StartConversationResponse(chat.openRoom(currentUser.require()).publicId());
     }
 
 
@@ -258,7 +258,7 @@ public class ChatController {
     public ConversationView rename(
         @PathVariable UUID conversationId, @Valid @RequestBody RenameConversationRequest request) {
         CurrentUser user = currentUser.require();
-        Conversation renamed = chat.rename(user, access.requireOwnId(user, conversationId), request.title());
+        Conversation renamed = chat.rename(user, access.requireOwnId(user, conversationId));
         return viewOf(renamed);
     }
 

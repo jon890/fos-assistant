@@ -308,8 +308,10 @@ class ChatRegenerateTest {
     @DisplayName("지운 대화에서는 다시 생성을 거절한다")
     void rejectsRegenerationInDeletedConversation() {
         CurrentUser dad = member("dad@example.com", "dad");
+        // 지울 수 있고 보낼 수도 있는 대화는 평가 전용 사용자의 보통 대화뿐이다.
+        transactions.executeWithoutResult(status -> users.markEvaluation(dad.id(), Instant.now()));
         stub().willReturn(result("first", "첫 답"));
-        Long conversationId = chat.send(dad, null, "질문", "dad").conversationId();
+        Long conversationId = chat.send(dad, chat.startEmpty(dad, null).id(), "질문", "dad").conversationId();
         chat.delete(dad, conversationId);
 
         assertThatThrownBy(() -> chat.regenerate(dad, conversationId, event -> {

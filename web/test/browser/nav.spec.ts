@@ -2,15 +2,13 @@ import { parseRgb } from "./color.ts";
 import { expect, setSession, test } from "./fixtures.ts";
 import { openAccountMenu } from "./helpers.ts";
 
-test("역할에 맞는 메뉴와 로그인한 사람의 이름을 보인다", async ({ context, page }, testInfo) => {
-  await page.goto("/new");
-  await expect(page.getByRole("link", { name: "에이전트 관리" })).toHaveCount(0);
-  await openAccountMenu(page, testInfo);
-  const menu = page.getByRole("menu");
-  await expect(menu.getByText("브라우저 테스트", { exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem")).toHaveText(["설정", "관리자 화면", "로그아웃"]);
-  await expect(menu.getByRole("menuitemradio")).toHaveText(["밝게", "어둡게", "기기 설정"]);
+test("설정의 「계정」 묶음은 역할에 맞는 줄과 로그인한 사람의 이름을 보인다", async ({ context, page }) => {
+  let group = await openAccountMenu(page);
+  await expect(group.getByText("브라우저 테스트", { exact: true })).toBeVisible();
+  await expect(group.getByRole("radio")).toHaveCount(3);
+  await expect(group.getByText("밝게", { exact: true })).toBeVisible();
   await expect(page.getByTestId("admin-entry")).toHaveAttribute("href", "/admin");
+  await expect(group.getByRole("button", { name: "로그아웃" })).toBeVisible();
 
   await setSession(context, { email: "member@example.com", name: "가족 사용자" });
   const me = await page.request.get("/api/me");
@@ -20,39 +18,25 @@ test("역할에 맞는 메뉴와 로그인한 사람의 이름을 보인다", as
     displayName: "가족 사용자",
     role: "MEMBER",
   });
-  await page.goto("/new");
-  await openAccountMenu(page, testInfo);
-  await expect(page.getByRole("menu").getByText("가족 사용자", { exact: true })).toBeVisible();
-  await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["설정", "로그아웃"]);
+  group = await openAccountMenu(page);
+  await expect(group.getByText("가족 사용자", { exact: true })).toBeVisible();
   await expect(page.getByTestId("admin-entry")).toHaveCount(0);
+  await expect(group.getByRole("button", { name: "로그아웃" })).toBeVisible();
 });
 
-test("머리의 이름을 한 번만 읽고 좁은 화면에서도 한 줄을 유지한다", async ({ page }, testInfo) => {
-  await page.goto("/new");
+test("좁은 화면 위 막대는 한 줄이고 서랍 단추와 새 대화 단추가 없다", async ({ page }, testInfo) => {
+  await page.goto("/");
   await expect(page).toHaveTitle("검사용 비서");
-
-  // 모바일 머리줄과 넓은 화면의 사이드바에서 홈 이름을 한 번만 읽는다.
-  const home = page.getByRole("link", { name: "검사용 비서 홈", exact: true });
-  await expect(home).toHaveCount(1);
-  await expect(home).toHaveAttribute("href", "/");
-  // 좁은 폭의 서랍은 닫혀 있으면 그리지 않는다. 열어서 본다.
-  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "사이드바 열기" }).click();
-  // 앱 이름은 검사용 서버가 실행할 때 준 값이다.
-  await expect(home).toHaveCount(1);
-  await expect(home).toHaveText("검사용 비서");
-
-  if (testInfo.project.name === "mobile") {
-    await page.getByRole("button", { name: "사이드바 닫기" }).click();
-    // 서랍을 닫으면 머리줄의 홈 링크가 다시 낭독기에 드러난다.
-    await expect(home).toHaveCount(1);
-    const header = page.locator("header");
-    await expect(header.getByRole("link", { name: "검사용 비서 홈", exact: true })).toBeVisible();
-    await expect(header).toHaveCSS("flex-wrap", "nowrap");
-    const headerBox = await header.boundingBox();
-    expect(headerBox).not.toBeNull();
-    expect(headerBox?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(56);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  }
+  await expect(page.getByRole("button", { name: "사이드바 열기" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "새 대화" })).toHaveCount(0);
+  if (testInfo.project.name !== "mobile") return;
+  const header = page.locator("header").first();
+  await expect(header).toBeVisible();
+  await expect(header).toHaveCSS("flex-wrap", "nowrap");
+  const headerBox = await header.boundingBox();
+  expect(headerBox).not.toBeNull();
+  expect(headerBox?.height ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(64);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test("로그인 화면은 메뉴 없이 가운데 카드와 브랜드 단추만 보인다", async ({ context, page }) => {

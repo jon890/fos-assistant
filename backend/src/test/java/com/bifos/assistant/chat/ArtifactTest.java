@@ -248,7 +248,7 @@ class ArtifactTest {
     @Test
     @DisplayName("스트림 turn 이 도는 사이 쓴 HTML 하나만 답에 묶이고 사진과 CSS 는 묶이지 않는다")
     void bindsOnlyOneHtmlWrittenDuringStreamTurnNotImagesOrCss() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         stub().beforeAwait(() -> {
             writeDuringTurn(conversation.id(), "a/index.html", HTML);
             writeDuringTurn(conversation.id(), "a/photo.png", "png");
@@ -272,7 +272,7 @@ class ArtifactTest {
     @Test
     @DisplayName("스트림이 아닌 보내기로 돈 turn 이 쓴 파일도 그 답에 묶인다")
     void bindsFilesWrittenByNonStreamSendToItsReply() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         stub().beforeAwait(() -> writeDuringTurn(conversation.id(), "a/index.html", HTML));
 
         HttpResponse<String> sent = post(
@@ -289,7 +289,7 @@ class ArtifactTest {
     @Test
     @DisplayName("Hermes 로 간 입력은 결과물 폴더 단락으로 시작하고 사용자가 쓴 글로 끝난다")
     void hermesInputStartsWithOutputFolderParagraphAndEndsWithUserText() {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
 
         chat.send(dad, conversation.id(), "안녕", null);
 
@@ -312,7 +312,7 @@ class ArtifactTest {
     @Test
     @DisplayName("만든 그림이 있는 대화의 입력에는 파일이 남은 그림의 제목이 새것부터 들어간다")
     void preambleListsLiveGeneratedImageTitles() {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         generatedImages.save(conversation.id(), dad.id(), "call-key-" + UUID.randomUUID(), "수채화 고양이", "지시문", png(31));
         generatedImages.save(conversation.id(), dad.id(), "call-key-" + UUID.randomUUID(), "지난 그림", "지시문", png(32));
         generatedImages.save(conversation.id(), dad.id(), "call-key-" + UUID.randomUUID(), "새 신발", "지시문", png(33));
@@ -331,7 +331,7 @@ class ArtifactTest {
     @Test
     @DisplayName("그림 제목 줄에는 그림이 참고한 링크가 제목 뒤에 붙고, 2,048자를 넘는 링크, 풀지 못한 링크, 파일이 지워진 그림의 링크는 빠진다")
     void preambleListsSourceLinksOfLiveGeneratedImages() {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         String edgeLink = "https://shop.example.com/" + "b".repeat(2048 - "https://shop.example.com/".length());
         String longLink = edgeLink + "c";
         generatedImages.save(
@@ -369,7 +369,7 @@ class ArtifactTest {
     @Test
     @DisplayName("Hermes 로 간 입력에 스킬 관리 단락이 들어 있다")
     void hermesInputContainsSkillManagementParagraph() {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
 
         chat.send(dad, conversation.id(), "안녕", null);
 
@@ -385,7 +385,7 @@ class ArtifactTest {
     @Test
     @DisplayName("turn 이 시작하기 전에 있던 HTML 은 묶이지 않는다")
     void doesNotBindHtmlThatExistedBeforeTurnStarted() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "old.html", HTML, Instant.now().minus(Duration.ofMinutes(5)));
         stub().beforeAwait(() -> writeDuringTurn(conversation.id(), "new.html", HTML));
 
@@ -400,7 +400,7 @@ class ArtifactTest {
     @Test
     @DisplayName("같은 파일을 다음 turn 이 다시 고치면 두 답에 각각 한 행이 생긴다")
     void editingSameFileInNextTurnCreatesOneRowPerReply() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         stub().beforeAwait(() -> writeDuringTurn(conversation.id(), "a/index.html", HTML));
 
         chat.send(dad, conversation.id(), "만들어 줘", null);
@@ -417,7 +417,7 @@ class ArtifactTest {
     @Test
     @DisplayName("답 메시지가 없는 turn 은 폴더에 HTML 이 있어도 묶지 않는다")
     void doesNotBindHtmlForTurnWithoutReplyMessage() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "a/index.html", HTML, Instant.now());
 
         artifactService.recordTurn(conversation.id(), null, Instant.now().minus(Duration.ofMinutes(1)));
@@ -429,7 +429,7 @@ class ArtifactTest {
     @Test
     @DisplayName("HTML 은 200 이고 스크립트를 막는 머리글이 붙는다")
     void servesHtmlWith200AndScriptBlockingHeaders() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "a/index.html", HTML, Instant.now());
 
         HttpResponse<String> response = file(conversation, "a/index.html");
@@ -446,7 +446,7 @@ class ArtifactTest {
     @Test
     @DisplayName("한국어 폴더 이름의 파일도 준다")
     void servesFilesInKoreanFolderName() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "초안/index.html", HTML, Instant.now());
 
         HttpResponse<String> response = file(conversation, "초안/index.html");
@@ -459,7 +459,7 @@ class ArtifactTest {
     @Test
     @DisplayName("행이 없는 사진도 폴더 안에 있으면 준다")
     void servesImageWithoutRowIfInsideFolder() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "a/photo.png", "png", Instant.now());
 
         HttpResponse<String> response = file(conversation, "a/photo.png");
@@ -473,7 +473,7 @@ class ArtifactTest {
     @Test
     @DisplayName("받지 않는 확장자는 파일이 있어도 ARTIFACT NOT FOUND 다")
     void unacceptedExtensionIsArtifactNotFoundEvenIfFileExists() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "a/x.svg", "<svg><script>alert(1)</script></svg>", Instant.now());
 
         HttpResponse<String> response = file(conversation, "a/x.svg");
@@ -486,7 +486,7 @@ class ArtifactTest {
     @Test
     @DisplayName("경로에 상위 폴더를 섞으면 폴더 밖 파일을 주지 않는다")
     void doesNotServeFilesOutsideFolderForPathWithParentSegments() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         store.ensureFolder(conversation.id());
         Path outside = root.resolve("other").resolve("a.html");
         Files.createDirectories(outside.getParent());
@@ -505,7 +505,7 @@ class ArtifactTest {
     @Test
     @DisplayName("상위 폴더를 가리키는 상대 경로를 직접 풀면 빈 값이다")
     void resolvingRelativePathToParentDirectlyIsEmpty() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         store.ensureFolder(conversation.id());
         Path outside = root.resolve("other").resolve("a.html");
         Files.createDirectories(outside.getParent());
@@ -518,7 +518,7 @@ class ArtifactTest {
     @Test
     @DisplayName("폴더 밖을 가리키는 심볼릭 링크는 ARTIFACT NOT FOUND 다")
     void symlinkPointingOutsideFolderIsArtifactNotFound() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         Path outside = root.resolve("other").resolve("secret.html");
         Files.createDirectories(outside.getParent());
         Files.writeString(outside, "SECRET");
@@ -537,9 +537,9 @@ class ArtifactTest {
     @Test
     @DisplayName("대화 폴더 자체가 다른 대화의 폴더를 가리키는 링크면 ARTIFACT NOT FOUND 다")
     void conversationFolderLinkingToOtherConversationIsArtifactNotFound() throws Exception {
-        Conversation other = chat.startEmpty(dad, "dad");
+        Conversation other = freshRoom(dad);
         writeAt(other.id(), "a/index.html", "SECRET", Instant.now());
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         Path folder = root.resolve(String.valueOf(conversation.id()));
         if (Files.exists(folder, LinkOption.NOFOLLOW_LINKS)) {
             Files.delete(folder);
@@ -557,7 +557,7 @@ class ArtifactTest {
     @Test
     @DisplayName("허용된 이름의 링크가 폴더 안의 사진을 가리키면 실제 파일의 형식으로 준다")
     void linkWithAllowedNameToImageInFolderServesRealFileType() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "a/b.png", "png", Instant.now());
         Path folder = root.resolve(String.valueOf(conversation.id())).resolve("a");
         Files.createSymbolicLink(folder.resolve("a.html"), folder.resolve("b.png"));
@@ -572,10 +572,10 @@ class ArtifactTest {
     @Test
     @DisplayName("읽지 못하는 하위 폴더가 있어도 나머지 HTML 은 찾고 오래된 파일은 지운다")
     void findsOtherHtmlAndDeletesOldFilesDespiteUnreadableSubfolder() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         Instant startedAt = Instant.now().minus(Duration.ofMinutes(1));
         writeAt(conversation.id(), "ok.html", HTML, Instant.now());
-        Conversation stale = chat.startEmpty(dad, "dad");
+        Conversation stale = freshRoom(dad);
         writeAt(stale.id(), "old/old.html", HTML, Instant.now().minus(Duration.ofDays(40)));
         writeAt(conversation.id(), "locked/hidden.html", HTML, Instant.now());
         Path locked = root.resolve(String.valueOf(conversation.id())).resolve("locked");
@@ -602,7 +602,7 @@ class ArtifactTest {
     @Test
     @DisplayName("폴더에 최근에 바뀐 파일이 있으면 그 폴더의 오래된 사진도 지우지 않는다")
     void keepsOldImagesInFolderWithRecentlyChangedFile() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "a/photo.png", "png", Instant.now().minus(Duration.ofDays(40)));
         writeAt(conversation.id(), "a/index.html", HTML, Instant.now());
 
@@ -621,7 +621,7 @@ class ArtifactTest {
     void otherUsersConversationFileIsConversationNotFound() throws Exception {
         CurrentUser kid = member("artifact-kid@example.com");
         agentOf(kid, "kid");
-        Conversation theirs = chat.startEmpty(kid, "kid");
+        Conversation theirs = freshRoom(kid);
         writeAt(theirs.id(), "a/index.html", HTML, Instant.now());
 
         HttpResponse<String> response = file(theirs, "a/index.html");
@@ -635,7 +635,7 @@ class ArtifactTest {
     @Test
     @DisplayName("파일 응답에는 약한 ETag 와 Last Modified 가 붙는다")
     void fileResponseCarriesWeakEtagAndLastModified() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "a/index.html", HTML, Instant.now());
 
         HttpResponse<String> response = file(conversation, "a/index.html");
@@ -649,7 +649,7 @@ class ArtifactTest {
     @Test
     @DisplayName("받은 ETag 로 다시 물으면 본문 없이 304 이고 보호 머리글이 그대로다")
     void revalidatingWithEtagReturns304WithoutBodyKeepingProtectiveHeaders() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "a/index.html", HTML, Instant.now());
         String etag = header(file(conversation, "a/index.html"), "ETag");
 
@@ -667,7 +667,7 @@ class ArtifactTest {
     @Test
     @DisplayName("받은 Last Modified 로 다시 물으면 304 다")
     void revalidatingWithLastModifiedReturns304() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "a/index.html", HTML, Instant.now());
         String modified = header(file(conversation, "a/index.html"), "Last-Modified");
 
@@ -681,7 +681,7 @@ class ArtifactTest {
     @Test
     @DisplayName("파일이 바뀐 뒤 옛 ETag 로 물으면 200 과 새 본문이다")
     void oldEtagAfterFileChangeReturns200WithNewBody() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         Instant first = Instant.now().minus(Duration.ofMinutes(5));
         writeAt(conversation.id(), "a/index.html", HTML, first);
         String oldEtag = header(file(conversation, "a/index.html"), "ETag");
@@ -698,7 +698,7 @@ class ArtifactTest {
     @Test
     @DisplayName("If None Match 가 있으면 If Modified Since 는 보지 않는다")
     void ignoresIfModifiedSinceWhenIfNoneMatchPresent() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "a/index.html", HTML, Instant.now().minus(Duration.ofMinutes(5)));
         String future = DateTimeFormatter.RFC_1123_DATE_TIME.format(
             ZonedDateTime.now(ZoneOffset.UTC).plusDays(1));
@@ -713,7 +713,7 @@ class ArtifactTest {
     @Test
     @DisplayName("다른 사용자가 맞는 ETag 를 보내도 CONVERSATION NOT FOUND 다")
     void otherUserWithMatchingEtagIsConversationNotFound() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         writeAt(conversation.id(), "a/index.html", HTML, Instant.now());
         String etag = header(file(conversation, "a/index.html"), "ETag");
         CurrentUser kid = member("artifact-kid@example.com");
@@ -729,7 +729,7 @@ class ArtifactTest {
     @Test
     @DisplayName("보관 기간이 지나 지운 HTML 은 행에 지운 시각이 남고 410 이다")
     void expiredDeletedHtmlRecordsDeletionTimeAndReturns410() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         stub().beforeAwait(() -> writeDuringTurn(conversation.id(), "a/index.html", HTML));
         chat.send(dad, conversation.id(), "만들어 줘", null);
         Path html = root.resolve(String.valueOf(conversation.id())).resolve("a").resolve("index.html");
@@ -753,7 +753,7 @@ class ArtifactTest {
     @Test
     @DisplayName("지운 뒤 지운 표시가 실패해도 같은 정리의 대조가 행에 지운 시각을 적는다")
     void reconcileMarksRowWhenFirstMarkFailsInSameRun() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         stub().beforeAwait(() -> writeDuringTurn(conversation.id(), "a/index.html", HTML));
         chat.send(dad, conversation.id(), "만들어 줘", null);
         Path html = htmlPath(conversation, "a/index.html");
@@ -778,7 +778,7 @@ class ArtifactTest {
     @Test
     @DisplayName("대화 폴더째 없으면 루트가 정상이 아닌 것으로 보고 행에 지운 시각을 적지 않는다")
     void reconcileLeavesRowsWhenConversationFolderIsMissing() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         stub().beforeAwait(() -> writeDuringTurn(conversation.id(), "a/index.html", HTML));
         chat.send(dad, conversation.id(), "만들어 줘", null);
         Path folder = root.resolve(String.valueOf(conversation.id()));
@@ -797,7 +797,7 @@ class ArtifactTest {
     @Test
     @DisplayName("파일이 없는데 행이 살아 있으면 정리가 행에 지운 시각을 적고 410 이다")
     void reconcileMarksRowWhoseFileIsAlreadyGone() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         stub().beforeAwait(() -> writeDuringTurn(conversation.id(), "a/index.html", HTML));
         chat.send(dad, conversation.id(), "만들어 줘", null);
         Files.delete(htmlPath(conversation, "a/index.html"));
@@ -816,7 +816,7 @@ class ArtifactTest {
     @Test
     @DisplayName("지운 표시는 기간 시작 전에 만든 행에만 적고 같은 경로의 새 행은 비워 둔다")
     void reconcileMarksOnlyRowsCreatedBeforeCutoff() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         List<ChatArtifact> rows = twoRowsOnSamePath(conversation);
         Files.delete(htmlPath(conversation, "a/index.html"));
         Instant now = nowPlacingCutoffAfter(rows.get(0));
@@ -836,7 +836,7 @@ class ArtifactTest {
     @Test
     @DisplayName("같은 경로에 파일이 있으면 정리가 어느 행에도 지운 시각을 적지 않는다")
     void reconcileLeavesRowsWhenFileStillExists() throws Exception {
-        Conversation conversation = chat.startEmpty(dad, "dad");
+        Conversation conversation = freshRoom(dad);
         List<ChatArtifact> rows = twoRowsOnSamePath(conversation);
         Path html = htmlPath(conversation, "a/index.html");
         Instant now = nowPlacingCutoffAfter(rows.get(0));
@@ -859,10 +859,10 @@ class ArtifactTest {
     @Test
     @DisplayName("대조의 한 건이 실패해도 나머지를 맞추고 다음 정리가 실패한 행을 맞춘다")
     void reconcileContinuesAfterOneFailureAndRetriesNextRun() throws Exception {
-        Conversation first = chat.startEmpty(dad, "dad");
+        Conversation first = freshRoom(dad);
         stub().beforeAwait(() -> writeDuringTurn(first.id(), "a/index.html", HTML));
         chat.send(dad, first.id(), "만들어 줘", null);
-        Conversation second = chat.startEmpty(dad, "dad");
+        Conversation second = freshRoom(dad);
         stub().beforeAwait(() -> writeDuringTurn(second.id(), "b/index.html", HTML));
         chat.send(dad, second.id(), "만들어 줘", null);
         Files.delete(htmlPath(first, "a/index.html"));
@@ -1138,5 +1138,15 @@ class ArtifactTest {
         byte[] magic = {(byte)0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
         System.arraycopy(magic, 0, bytes, 0, magic.length);
         return bytes;
+    }
+
+
+    /**
+     * 이 사용자의 기본 대화를 새로 하나 둔다. 사람이 보낼 수 있는 대화는 기본 대화뿐이고, 기본 대화는 번호가 가장 큰 것을 쓰므로
+     * 부를 때마다 앞 대화와 섞이지 않는 새 대화가 된다.
+     */
+    private Conversation freshRoom(CurrentUser user) {
+        Conversation room = chat.openRoom(user);
+        return conversations.save(Conversation.startedForRoom(user.id(), "", room.agentId(), Instant.now()));
     }
 }

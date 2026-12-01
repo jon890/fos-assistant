@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.fos-agents.career-os.agent-usage</string>
+  <string>com.fos-assistant.career.agent-usage</string>
   <key>ProgramArguments</key>
   <array>
     <string>{{BUN_PATH}}</string>

@@ -153,11 +153,11 @@ public class ConnectorConnectionService {
                 connection == null ? ConnectionStatus.DISCONNECTED : connection.status(),
                 true,
                 connection == null ? List.of() : bindingService.boundAgents(connection),
-                manifest.ownerBrowserLoginUrl(),
                 manifest.schema() == ConnectorToolPolicies.STANDARD_SCHEMA,
                 manifest.singleBinding(),
                 manifest.ownerBrowser(),
-                ConnectorOAuthSummary.from(manifest.oauth(), manifest.oauth() != null && oauth.ready(manifest))));
+                ConnectorOAuthSummary.from(manifest.oauth(), manifest.oauth() != null && oauth.ready(manifest)),
+                manifest.useCases()));
         }
         mine.values().stream()
             .filter(connection -> connection.status() != ConnectionStatus.DISCONNECTED)

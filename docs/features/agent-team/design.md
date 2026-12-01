@@ -294,8 +294,7 @@ REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 
 | `ConnectorSummary`, `ConnectionDtos.ConnectorView` | `singleBinding` 칸. 화면이 떼기 칸을 잠그는 데 쓴다 |
 | `web/src/lib/specialist-agent.ts` | 제안을 띄울지, 미리 채울 이름·소개·아이콘, 떼기 칸의 글과 잠금, 요청 함수 |
 | `web/src/components/agent/specialist-agent-form.tsx` | 미리 채운 이름·소개·아이콘·색과 떼기 칸, 만들기 단추. 연결 화면과 에이전트 목록이 같은 부품을 쓴다 |
-| `web/src/components/agent/specialist-agent-offer.tsx` | 연결 화면의 제안. 받으면 위 부품, 거절하면 지금의 고르기 |
-| `web/src/components/agent/connector-onboarding.tsx` | 연결 화면 맨 위 영역. 제안을 띄울 때면 제안을, 아니면 지금의 고르기(`ConnectorAgentChooser`)를 그린다. 패널은 이 부품 하나만 부른다 |
+| `web/src/components/agent/specialist-agent-offer.tsx` | 연결 화면의 제안. 받으면 위 부품. 연결 뒤 고르기는 기본 대화 하나 PR2 에서 저절로 붙이기로 바뀌었다([플러그인 연결](../connector.md) 의 「연결 뒤 전문 에이전트에 붙이기」) |
 | `web/src/components/agent/specialist-agent-dialog.tsx` | 에이전트 목록의 「전문 에이전트 만들기」. 준비된 연결을 고른 뒤 같은 부품 |
 
 ### API

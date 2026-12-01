@@ -148,6 +148,28 @@ class DelegatedTaskCardsTest {
 
 
     @Test
+    @DisplayName("결과를 모르는 승인은 확인하기 전에는 카드 안에 확인 필요로 보이고, 주인이 확인하면 카드에서 빠져 마지막 실행의 상태로 끝난다")
+    void acknowledgedUnknownLeavesCard() {
+        // 30초를 넘긴 맡김이라 확인 필요가 풀려도 끝난 카드가 남는다.
+        AgentExecution root = root(NOW.minusSeconds(90), NOW.minusSeconds(80), ExecutionStatus.SUCCEEDED);
+        AgentExecution shopping = delegation(root, NOW.minusSeconds(90), NOW.minusSeconds(20), ExecutionStatus.SUCCEEDED);
+        UUID unknown = action(shopping, "UNKNOWN", null, null, null);
+
+        assertThat(tasks.cards(user(), conversation.id()).cards()).singleElement().satisfies(card -> {
+            assertThat(card.state()).isEqualTo(TaskCardState.NEEDS_ACTION);
+            assertThat(card.approvalIds()).containsExactly(unknown);
+        });
+
+        jdbc.update("UPDATE connector_action SET acknowledged_at = ? WHERE origin_execution_id = ?", Timestamp.from(NOW), shopping.id());
+
+        assertThat(tasks.cards(user(), conversation.id()).cards()).singleElement().satisfies(card -> {
+            assertThat(card.state()).isEqualTo(TaskCardState.SUCCEEDED);
+            assertThat(card.approvalIds()).isEmpty();
+        });
+    }
+
+
+    @Test
     @DisplayName("비서가 플러그인을 바로 불러 멈추면 그 turn 의 카드가 하나 생기고, 비서 자신의 승인만 있는 turn 은 카드가 없다")
     void rootCardOnlyForHandoff() {
         AgentExecution login = root(NOW.minusSeconds(60), NOW.minusSeconds(55), ExecutionStatus.SUCCEEDED);

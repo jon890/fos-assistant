@@ -39,7 +39,7 @@ Hermes 에 설치하는 묶음과 그때 받는 값은 [`hermes/README.md`](../h
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Backend | 데이터베이스 접속 값 |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_SECRET` | Web | Google OAuth 클라이언트와 NextAuth 세션 암호화 key |
 | `CONTROL_PLANE_BASE_URL` | Web | Control Plane 주소 |
-| `APP_NAME` | Web | 사이드바 머리, 로그인 화면, 브라우저 제목에 보일 앱 이름. 웹 서버가 실행할 때 읽으므로 이미지를 다시 빌드하지 않고 바꾼다. 비우면 `fos-assistant` |
+| `APP_NAME` | Web | 화면 제목이 없을 때의 휴대폰 위 막대, 로그인 화면, 브라우저 제목에 보일 앱 이름. 웹 서버가 실행할 때 읽으므로 이미지를 다시 빌드하지 않고 바꾼다. 비우면 `fos-assistant` |
 | `ASSISTANT_DATA_ENCRYPTION_KEK_FILE` | Backend | 대화 본문과 기억의 제목·본문을 암호화하는 데이터 key 를 감싸는 KEK 목록 파일. 한 줄에 `<id>:<base64 32바이트>`. 데이터베이스 백업과 다른 자리에 두고 소유자만 읽게 한다. 잃으면 암호화한 대화와 기억을 되찾지 못한다. 비우면 새 대화와 기억을 평문으로 저장한다 |
 | `ASSISTANT_DATA_ENCRYPTION_ACTIVE_KEK_ID` | Backend | 새 데이터 key 를 감쌀 KEK 의 id. KEK 를 바꿀 때 파일에 새 key 를 더하고 이 값을 바꿔 기동한다 |
 | `ASSISTANT_DATA_ENCRYPTION_REQUIRED` | Backend | `true` 면 KEK 가 없을 때 기동하지 않는다. 기본 `false` |
@@ -50,7 +50,8 @@ Hermes 에 설치하는 묶음과 그때 받는 값은 [`hermes/README.md`](../h
 | `HERMES_DASHBOARD_TOKEN` | Backend | 그 대시보드가 기계에게 여는 경로에 보낼 토큰 |
 | `CONNECTOR_OPS_TOKEN` | Backend | 운영 정기 작업이 공유 gateway 재시작 조회(`GET /internal/ops/connector-restart`)에 보낼 토큰. 비우면 조회를 늘 거절한다 |
 | `HERMES_SHARED_LISTENER_BASE_URL` | Backend | profile 접두를 붙여 부르는 공유 listener 주소 |
-| `ASSISTANT_PRICING_CATALOG` | Backend | models.dev 가격표를 복사해 둔 파일. 없으면 비용을 비워 둔다 |
+| `ASSISTANT_PRICING_CATALOG` | Backend | models.dev 가격표 파일. Control Plane 이 하루 한 번 받아 바꾸므로 그 디렉터리를 쓸 수 있게 붙인다. 비우면 받지 않고 비용을 비워 둔다 |
+| `ASSISTANT_PRICING_SYNC_CRON` | Backend | 가격표를 받을 때가 됐는지 보는 주기. 기본은 한 시간마다다. `-` 면 기동할 때의 받기까지 끈다 |
 | `ASSISTANT_ATTACHMENT_ROOT` | Backend | 대화에 올린 사진을 두는 디렉터리. Control Plane 이 쓴다. 비면 기동이 실패한다. 디렉터리가 미리 있어야 하며, 없으면 도구 저장, 플러그인 설치, 스킬 게시가 409 다 |
 | `ASSISTANT_ATTACHMENT_AGENT_ROOT` | Backend | 같은 디렉터리를 Hermes 컨테이너에서 보는 경로. 실행 입력에 적는다. 비면 기동이 실패한다 |
 | `ASSISTANT_ARTIFACT_ROOT` | Backend | 에이전트가 만든 결과물 파일을 두는 디렉터리. Control Plane 이 읽고 오래된 것을 지운다. 비면 기동이 실패한다 |

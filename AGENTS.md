@@ -35,11 +35,11 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | 에이전트 실행이 부모와 자식으로 이어진 흐름 | **실행 트리**, 줄여서 **트리** | 실행 나무, 나무 |
 | 그 트리의 맨 위 실행 | **루트 실행**, 줄여서 **루트** | 뿌리 |
 | 사용자가 해야 하거나 끝나기를 기다리는 일 한 줄 | **할 일**, 코드는 `follow_up` | 추적 목표, 챙길 일 |
-| #161 의 Living View | **지금 화면**, 주소는 `/now` | Living View |
-| `notification` 표의 줄. 「지금 볼 것」 의 「알림」 탭과 「지금 볼 것」 의 점에 보이는 것 | **알림** | 알림 줄 |
+| #161 의 Living View. 지금 볼 항목을 고르는 판정(`attention`)이고, 그리던 화면(`/now`)은 지웠다 | **지금 화면의 판정** | Living View |
+| `notification` 표의 줄. 웹 푸시로 가고, 기본 대화에는 알림 줄로 남는다 | **알림** | 알림 줄 |
 | 대화 안에 끼우는 안내 줄(`SYSTEM` 메시지) | **알림 줄** | |
 | 에이전트에게 쥐어 주는 도구 묶음. 플러그인 root 의 `assistant.json` 이 assistant 쪽 정보를 선언한다 | **플러그인**, 코드는 `connector` | 커넥터, 커넥터 에이전트 |
-| 사용자가 플러그인 하나에 계정을 연결한 것 | **연결**, 코드는 `connector_connection`. 그 화면(`/connections`)과 메뉴는 「외부 서비스 연결」 | 화면 이름으로 「연결」 |
+| 사용자가 플러그인 하나에 계정을 연결한 것 | **연결**, 코드는 `connector_connection`. 그 화면(`/connections`)의 제목은 「외부 서비스 연결」, 아래 탭 바와 옆 막대의 곳 이름은 「연결」 | 화면 제목으로 「연결」 |
 | 에이전트에 연결을 붙인 것 | **바인딩**, 화면에서는 「붙이기」, 코드는 `agent_connector_binding` | |
 | 매 실행에 기억마다 요약 한 줄을 넣는 구역. 옛 이름은 개인 사실 구역이다 | **요약 구역**, 코드는 `MEMORY_FACTS` | 프로필 구역, 사용자 프로필 |
 
@@ -110,18 +110,18 @@ key 값 자체를 적지 않는 것은 당연하고, **그것이 어디 있고 �
 | --- | --- | --- |
 | 계획 | 범위와 검증 기준을 정해 `docs/` 와 계획서 자리(`tasks/` 나 `docs/features/<id>/tasks/`)에 남긴다 | 구현자가 이 대화 없이 읽고 실행할 수 있다 |
 | 구현 | 워크트리 하나에서 브랜치 하나로 만들고 PR 로 머지한다 | 「머지는 PR 로 한다」 의 순서로 PR 이 머지됐다 |
-| 정리 | 그 작업이 만든 것을 모두 지운다 | `scripts/dev/finish-task.sh` 가 0 으로 끝났고, 위임한 세션을 끝냈다. 저장소 밖 도구 `orch`(fos-skills 플러그인의 orch 스킬)로 돌린 작업은 그 `orch queue finish <PR>` 의 `FINISH-DONE` 과 상주 루프의 `cleanup-sweep` 이 `finish-task.sh` 를 갈음한다. 절차는 그 스킬이 갖는다 |
+| 정리 | 그 작업이 만든 것을 모두 지운다 | 저장소 밖 도구 `orch`(fos-skills 플러그인의 orch 스킬)의 정리가 끝났고, 위임한 세션을 끝냈다 |
 
 - 한 작업은 PR 하나로 끝나는 크기로 자른다. 구현이 여러 PR 로 나뉘면 PR 마다 작업 하나로 보고 각각 정리한다.
 - 정리는 머지 직후에 한다. 다음 작업을 시작하기 전에 끝낸다.
-- 무엇을 어떤 순서로 지우는지는 `scripts/dev/finish-task.sh` 의 머리말이 갖는다.
-- 워크트리의 `.omc/` 에 남길 조사 기록이 있으면 정리 전에 옮긴다. 스크립트는 `.omc/` 가 비어 있지 않으면 멈춘다.
-- 위임한 에이전트 세션은 스크립트가 끝낼 수 없다. 띄운 쪽이 회신을 받은 뒤 끝낸다.
-- 머지하지 않고 접는 작업은 PR 을 닫고 까닭을 남긴 뒤 워크트리와 브랜치를 직접 지운다. 스크립트는 머지된 PR 만 정리한다.
+- 머지와 그 뒤 정리는 orch 가 한다. 머지 큐 `orch queue merge` 가 머지하고, `orch queue finish <PR>` 이 그 PR 을 마무리하며, `orch cleanup sweep --apply` 가 머지된 워크트리와 브랜치, 멈춘 임시 컨테이너를 지운다. 무엇을 어떤 순서로 지우는지는 orch 스킬이 갖는다.
+- 정리는 워크트리의 `.omc/` 도 함께 지우고 멈추지 않는다. 남길 조사 기록은 머지 전에 `docs/` 나 저장소 밖 세션 임시 폴더로 옮긴다.
+- 위임한 에이전트 세션은 띄운 쪽이 회신을 받은 뒤 끝낸다.
+- 머지하지 않고 접는 작업은 PR 을 닫고 까닭을 남긴 뒤 워크트리와 브랜치를 직접 지운다.
 
 ```bash
 # cwd: 저장소 root
-scripts/dev/finish-task.sh "$BRANCH"
+orch cleanup sweep --repo "$(pwd)" --apply
 ```
 
 ## tasks 는 구현 문서만 담는다
@@ -156,14 +156,14 @@ scripts/dev/finish-task.sh "$BRANCH"
 
 ### 로컬 검사와 PR
 
-push 전에 `scripts/dev/check-local.sh --fast` 로 빠른 검사만 돌리고 PR 을 연다.
+push 전에 `node scripts/dev/check-local.ts --fast` 로 빠른 검사만 돌리고 PR 을 연다.
 무거운 검사는 PR CI 가 돌리므로 로컬에서 기다리지 않는다.
 공개 정보 검사는 추적 파일의 지금 내용만 보므로, 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 어느 단계를 돌리고 무엇을 CI 에 넘기는지는 그 스크립트의 머리말이 갖는다.
 
 ```bash
 # cwd: 저장소 root
-scripts/dev/check-local.sh --fast
+node scripts/dev/check-local.ts --fast
 ```
 
 PR CI 는 느린 검사(브라우저 shard 와 E2E)를 기본으로 건너뛰고 하루 한 번 정기 실행이 돌린다. 경로가 정한 PR 은 라벨 없이도 돌고, 그 목록은 [ADR-20261012 / ci-path-filter](docs/adr/ADR-20261012-ci-path-filter.md) 와 `ci-paths.mjs` 가 갖는다. 목록에 없어도 화면 흐름을 크게 바꾸는 등 빈틈이면 작성자가 `검사:전체` 라벨을 붙인다. 다음 push 부터 PR 에서도 돈다.
@@ -173,7 +173,7 @@ PR CI 는 느린 검사(브라우저 shard 와 E2E)를 기본으로 건너뛰고
 ## 머지는 PR 로 한다
 
 한 PR은 관심사 하나만 담는다. 리팩터링은 이동만 하는 커밋과 동작을 바꾸는 커밋을 나눈다.
-운영 코드의 변경 줄 상한과 계산은 `scripts/pr/pr-size.mjs` 가 갖는다. 넘으면 설계와 구현을 함께 담은 단계별 PR로 나눈다. 스크립트가 경계 후보를 보이고, `check-local.sh --fast` 도 크기를 잰다.
+운영 코드의 변경 줄 상한과 계산은 `scripts/pr/pr-size.mjs` 가 갖는다. 넘으면 설계와 구현을 함께 담은 단계별 PR로 나눈다. 스크립트가 경계 후보를 보이고, `check-local.ts --fast` 도 크기를 잰다.
 구현 중에는 Claude Code hook(`.claude/settings.json`)이 commit 마다 크기를 재서 상한의 80% 이상이면 에이전트에게 알린다. 그 안내를 받으면 남은 phase 를 이 PR 에 넣지 않고 계획서 deferred 와 PR 본문 「남은 범위」 로 미룬다. 판정과 안내 문구는 `scripts/pr/pr-size-hook.mjs` 가 갖는다.
 `규모:예외` 라벨은 사람이나 코디네이터만 붙인다. 구현 워커는 스스로 붙이지 않는다.
 
@@ -183,7 +183,7 @@ PR 은 처음부터 Ready 로 연다(`--draft` 를 쓰지 않는다). main 에 �
 한 PR 이 너무 커지면 구현을 단계별 PR 로 나누되, 각 PR 이 그 단계의 계획과 구현을 함께 담는다.
 
 Ready 로 열면 PR CI 가 돌고, 검증을 기다리지 않고 Codex 리뷰가 함께 시작된다. CI 가 통과하면 아래 검증을 받는다. main 은 충돌이 났거나 머지 큐·코디네이터가 요청할 때만 합친다. 머지 직전 최신화는 큐가 한다. 별도 리뷰 에이전트는 띄우지 않는다.
-독립 verify(대화를 모르는 하위 에이전트)는 기능 루프를 쓴 PR(확인받은 스펙이 있는 PR)과 위험 라벨이 하나라도 붙은 PR 만 받는다. 작성자는 PR 을 열기 전에 변경 파일을 `scripts/pr/pr-risk-labels.sh` 에 넘겨 나온 위험 라벨을 붙인다. 위험 라벨은 머지 규칙을 바꾸지 않는다. 근거와 버린 대안은 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 의 4절이 갖는다(사용자 결정 2026-11-02, 2026-11-03, 2026-11-30). 독립 verify 를 받는 PR 은 본문 맨 위에 `머지 보류: 독립 verify 대기` 줄을 넣고 연다. 머지 큐와 자동 머지는 이 줄이 있으면 머지하지 않고, verify 를 통과하면 작성자가 그 줄을 지운다. 그 밖의 PR 은 구현한 세션이 verify 절차(인수 조건 대조, 검사 재실행, diff 읽기)를 스스로 하고 PR 본문에 「같은 세션 검증」 이라고 적는다.
+독립 verify(대화를 모르는 하위 에이전트)는 기능 루프를 쓴 PR(확인받은 스펙이 있는 PR)과 위험 라벨이 하나라도 붙은 PR 만 받는다. 작성자는 PR 을 열기 전에 변경 파일을 `node scripts/pr/pr-risk-labels.ts` 에 인자나 표준 입력으로 넘겨 나온 위험 라벨을 붙인다. 위험 라벨은 머지 규칙을 바꾸지 않는다. 근거와 버린 대안은 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 의 4절이 갖는다(사용자 결정 2026-11-02, 2026-11-03, 2026-11-30). 독립 verify 를 받는 PR 은 본문 맨 위에 `머지 보류: 독립 verify 대기` 줄을 넣고 연다. 머지 큐와 자동 머지는 이 줄이 있으면 머지하지 않는다. 이 줄이 있으면 필수 검사 `merge-hold`(`scripts/pr/merge-hold.mjs`)가 실패해 GitHub 버튼으로도 머지되지 않는다. verify 를 통과하면 작성자가 그 줄을 지운다. 그 밖의 PR 은 구현한 세션이 verify 절차(인수 조건 대조, 검사 재실행, diff 읽기)를 스스로 하고 PR 본문에 「같은 세션 검증」 이라고 적는다.
 인수 조건이 없는 PR(저장소 규칙만 바꾸는 PR 등)은 사람이나 코디네이터가 머지 전에 diff 를 읽는다.
 Codex 는 스스로 리뷰를 시작하지 않는다. Ready 로 열면 상주 루프가 곧 `@codex review` 를 요청하고 Codex 가 CI 와 함께 리뷰한다. 루프 밖에서 연 PR 은 작성자가 그 댓글을 한 번 단다. 리뷰 반영 뒤에는 다시 부르지 않는다. 순서와 근거는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 가 갖는다.
 **리뷰는 등급과 상관없이 모든 지적에 답하고 한 번 반영한다.** 고친 뒤 `/review` 로 리뷰를 다시 돌리지 않는다.
@@ -191,11 +191,11 @@ verify 뒤 리뷰 반영이나 main 합치기로 코드가 바뀌면 verify 전�
 등급별 처리는 이렇다. P0, P1, P2 는 머지 전에 고친다. P3 은 고치거나, 고치지 않는 까닭을 스레드에 회신한다. 답한 스레드는 resolve 한다.
 리뷰 기준은 아래 「Code Review Rules」를 따른다.
 
-머지 직전에 필수 검사가 통과해야 한다. 최신 main 을 포함한 head 의 통과가 기본이고, 아래 조건이면 직전 CI 결과를 쓴다. 브랜치 보호의 `strict` 는 켜지 않았으므로 확인은 `scripts/pr/merge-ready.sh <PR>` 가 한다.
+머지 직전에 필수 검사가 통과해야 한다. 최신 main 을 포함한 head 의 통과가 기본이고, 아래 조건이면 직전 CI 결과를 쓴다. 브랜치 보호의 `strict` 는 켜지 않았으므로 확인은 `node scripts/pr/merge-ready.mjs <PR>` 가 한다.
 CI 뒤 main 에 들어온 커밋이 이 PR 과 같은 파일을 고치지 않았고, 빌드와 의존성 파일, `test/repo/`, CI 판정 파일을 건드리지 않았고, 마이그레이션 같은 한 묶음의 파일을 PR 과 main 이 둘 다 바꾸지 않았으면 다시 합치지 않는다. 판정과 경로 목록은 그 스크립트가 갖는다.
 필수가 아닌 `claude-review` 만 실패한 `UNSTABLE` 은 머지할 수 있다. 스크립트가 출력한 `head:` 의 해시로 고정해 `--match-head-commit` 으로 머지하고, 이력을 한 줄로 합치지 않는다.
 머지한 뒤에는 위 「작업 단위」 의 정리를 한다.
-GitHub Actions 장애로 CI 가 돌지 못하면 머지 전에 인자 없이 `scripts/dev/check-local.sh` 를 돌려 전체 통과를 확인한다.
+GitHub Actions 장애로 CI 가 돌지 못하면 머지 전에 인자 없이 `node scripts/dev/check-local.ts` 를 돌려 전체 통과를 확인한다.
 
 ## Code Review Rules
 

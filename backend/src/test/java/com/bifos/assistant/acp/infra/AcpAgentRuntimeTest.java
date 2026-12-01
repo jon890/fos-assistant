@@ -2,7 +2,9 @@ package com.bifos.assistant.acp.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
+import ch.qos.logback.classic.Level;
 import com.bifos.assistant.acp.config.AcpProperties;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
@@ -19,6 +21,8 @@ import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.FakeAcpAgent;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -384,10 +388,31 @@ class AcpAgentRuntimeTest {
 
 
     @Test
+    @DisplayName("보내지 못한 실행은 런타임이 쓴 오류 글을 뺀 원인을 ApiException 에 잇고 로그에도 종류와 코드만 남긴다")
+    void keepsCauseAndLogsOnlyKindOfSubmitFailure() {
+        agent.failOnStart(true);
+
+        try (AcpObservationLogs logs = new AcpObservationLogs(AcpAgentRuntime.class)) {
+            Throwable thrown = catchThrowable(() -> runtime.submit(command(DAD, "질문", null, null)));
+
+            assertThat(thrown).isInstanceOf(ApiException.class).cause().isInstanceOf(AcpRedactedFailure.class)
+                .hasMessage(AcpException.class.getName() + " code=-32603");
+            StringWriter printed = new StringWriter();
+            thrown.printStackTrace(new PrintWriter(printed));
+            assertThat(printed.toString()).contains("AcpConnection.dispatch").doesNotContain("not ready");
+
+            assertThat(logs.messages(Level.WARN)).singleElement().asString()
+                .contains("cause=AcpException(code=-32603)")
+                .doesNotContain("not ready");
+        }
+    }
+
+
+    @Test
     @DisplayName("띄우는 명령이 없는 런타임에 보내면 HERMES RUN FAILED 를 던진다")
     void failsSubmitWhenProcessCannotStart() {
         AcpAgentRuntime unconfigured = new AcpAgentRuntime(
-            new AcpProperties(true, null, null, null, Map.of()), new ProcessAcpLauncher(),
+            new AcpProperties(true, null, null, null, Map.of()), new ProcessAcpLauncher(new VirtualThreadBackgroundTasks()),
             new VirtualThreadBackgroundTasks(), JsonMapper.builder().build());
 
         assertThatThrownBy(() -> unconfigured.submit(command(DAD, "질문", null, null)))

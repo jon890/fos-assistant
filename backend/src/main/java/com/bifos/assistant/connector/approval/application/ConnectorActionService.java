@@ -306,6 +306,12 @@ public class ConnectorActionService {
     }
 
 
+    /** 결과를 모르는 줄을 주인이 확인했다고 적는다. 상태와 안전 규칙은 바꾸지 않고 기다림 셈에서만 빠진다. */
+    public ConnectorActionView acknowledge(CurrentUser user, UUID actionId) {
+        return approval.acknowledge(user, actionId);
+    }
+
+
     /**
      * 내 상시 허락 가운데 유효한 것이다.
      *

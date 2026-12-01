@@ -2,10 +2,33 @@
 
 PC 와 휴대폰 모두 기본 대화 하나로 일을 맡기고, 휴대폰은 아래 탭 바(대화, 사용 사례, 연결, 설정)로 오가는 기능이다. 합의한 변경과 단계는 [스펙](single-chat-ui/spec.md)과 [설계](single-chat-ui/design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `web/src/components/shell/mobile-top-bar.tsx`, `web/src/components/shell/main-nav.tsx`
+covers: `web/src/components/shell/places.tsx`, `web/src/components/shell/place-of.ts`, `web/src/components/shell/mobile-top-bar.tsx`, `web/src/components/shell/chat-chrome.tsx`, `web/src/components/shell/use-keyboard-open.ts`, `web/src/components/shell/history-list.tsx`, `web/src/components/shell/settings-account.tsx`, `web/src/components/use-cases/use-case-list.tsx`, `web/src/lib/use-cases.ts`, `web/src/lib/todo.ts`
 
 ## 요구
 
-아직 구현하지 않았다. 지금의 대화 목록과 화면 틀은 [화면 틀과 메뉴 배치](app-shell.md), 대화방은 [에이전트 팀](agent-team.md) 의 「대화방」, 맡긴 일 카드는 [휴대폰의 기본 대화와 맡긴 일 카드](mobile-default-chat.md) 가 갖는다.
+- 대화는 기본 대화(대화방) 하나다. 대화 목록, 「새 대화」, 대화 검색, 새 대화 단축키가 없다. `/new`, `/now`, `/notifications` 는 `/` 로 넘기고 `/` 가 기본 대화를 연다. 서버 판정은 [대화와 대기열](chat.md) 의 「이어 쓸 수 없는 대화」 가 갖는다
+- 휴대폰(`md` 미만)은 아래 탭 바, 넓은 화면은 왼쪽 옆 막대에 같은 네 곳을 같은 순서로 둔다. 화면 틀의 규칙은 [`web/docs/code-architecture.md`](../../web/docs/code-architecture.md) 의 「화면 틀」 이 갖는다
+- 설정에 「대화」 묶음(지난 대화, 예약 작업, 기억)과 「계정」 묶음(화면 밝기, `ADMIN` 만 관리자 화면, 로그아웃)이 있다. 지난 대화 보관함은 [대화와 대기열](chat.md) 의 「지난 대화 보관함」 이 갖는다
+- 맡긴 일의 진행 중과 확인 필요는 휴대폰 위 막대(넓은 화면은 대화 머리 줄)의 이름 아래 한 줄로 센다. 오른쪽 끝 「할 일」 단추가 옆 패널을 연다. 휴대폰의 기본 대화에는 머리 줄이 없다. 아래 「위 막대 한 줄」
+- 사용 사례 탭은 지금 맡길 수 있는 사례를 위에, 연결하면 맡길 수 있는 사례를 아래에 둔다. 기본 비서에만 붙은 연결의 사례도 위에 있다. 아래 「사용 사례 탭」
+- 「지금 볼 것」 화면과 알림 목록은 없다. 할 일과 알림의 자리는 [지금 화면과 알림, 할 일](attention.md) 이 갖는다
 
 바뀔 예정: 가계부 월 목표가 있는 사용자의 아침 브리핑에는 달 중간에 목표의 80% 를 넘은 항목이 한 줄로 들어간다. 판정과 문장은 가계부 플러그인이 갖고, 그 줄은 모델이 고르지 않아도 늘 들어가며 브리핑의 푸시는 늘지 않는다([월말 지출 리뷰 스펙](spending-review/spec.md) DECISION3, DECISION21, [설계](spending-review/design.md) 의 「브리핑의 꼭 넣을 줄」, 사용자 2026-11-30). 아직 구현하지 않았다.
+
+## 위 막대 한 줄
+
+| 보이는 글 | 언제 | 누르면 |
+| --- | --- | --- |
+| 「확인할 일 N건」 | 확인 필요인 맡긴 일 카드와, 카드에 딸리지 않은 묻는 카드·넘기기·승인, 다른 대화에서 기다리는 승인·넘기기가 하나 이상이다 | 1건이고 그것이 이 대화의 카드면 그 카드 자리로 간다. 그 밖에는 옆 패널의 「맡긴 일」 탭 |
+| 「맡긴 일 N건 진행 중」 | 확인 필요가 없고 진행 중인 카드가 하나 이상이다 | 1건이면 그 카드 자리, 2건 이상이면 옆 패널 |
+| 없음 | 둘 다 없다 | |
+
+셈은 `lib/todo.ts` 의 `progressLine` 이 한다. 할 일과 제안은 세지 않는다(spec DECISION45). 「할 일」 단추는 옆 패널 「할 일」 절에 볼 줄이 있으면 점을 붙인다(사용자 결정 2026-11-30).
+같은 줄과 단추를 휴대폰 위 막대와 넓은 화면 머리 줄에 함께 그리고 CSS 가 한쪽을 숨긴다. 위 막대 자리는 화면 틀이 갖고 대화 화면이 그 자리에 그린다(`chat-chrome.tsx`).
+
+## 사용 사례 탭
+
+`/use-cases` 는 Control Plane 의 사용 사례 묶음 API(PR2 가 만든다)가 주는 두 묶음(`available`, `connectable`)을 카드로 보인다. 카드는 제목, 한 줄 설명, 플러그인 이름이다. Control Plane 에 이 API 가 아직 없으면(404) 두 묶음을 비우고 빈 상태를 보인다. 묶음 판정과 사례 선언은 [설계](single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」 가 갖는다.
+
+- 위 카드의 「시작하기」 는 사례의 글을 탭 사이 저장소에 두고 `/` 로 옮긴다. 기본 대화가 이력을 다 읽은 뒤 그 글을 꺼내 지우고 보낸다. 답이 도는 중이면 대기열에 들어간다. 주소에는 글을 넣지 않는다
+- 아래 카드의 「연결하기」 는 그 플러그인의 연결 화면(`/connections/{id}`)으로 간다

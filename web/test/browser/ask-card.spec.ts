@@ -1,5 +1,6 @@
 import { ASK_CARD_PROBE } from "../../../test/e2e/fake-hermes.ts";
 import { conversationIdOf, expect, test } from "./fixtures.ts";
+import { progressLine, todoEntry } from "./helpers.ts";
 
 test("답 끝의 질문을 카드로 그리고 고른 답을 다음 메시지로 보낸다", async ({
   page,
@@ -208,9 +209,9 @@ test("마지막 답의 묻는 카드는 「할 일」 탭에도 보이고 거기
 
   // 묻는 카드로는 패널을 저절로 열지 않는다. 입력창 위 한 줄로 연다.
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  const summary = page.getByTestId("todo-summary");
-  await expect(summary).toHaveText("맡긴 일 1건");
-  await summary.click();
+  const summary = progressLine(page);
+  await expect(summary).toHaveText("확인할 일 1건");
+  await todoEntry(page).click();
   const tab = page.getByTestId("todo-tab-todo");
   const card = tab.getByTestId("ask-card");
   await expect(card).toBeVisible();
