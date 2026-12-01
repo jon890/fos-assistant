@@ -261,7 +261,12 @@ test("브랜드스토어 상품 주소는 조회 글을 떼고 싣고, 상품명
 test("검색 결과가 없으면 빈 목록이다", async () => {
   expect(
     await findPurchases(ENV, "없는낱말", history(nextData([])).deps),
-  ).toEqual({ query: "없는낱말", first_page_only: true, count: 0, purchases: [] });
+  ).toEqual({
+    query: "없는낱말",
+    first_page_only: true,
+    count: 0,
+    purchases: [],
+  });
 });
 
 test("결제 목록 칸이 없거나 주문을 하나도 읽지 못하면 PAGE_CHANGED 이고 진단 줄에 칸 이름만 남긴다", async () => {

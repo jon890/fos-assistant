@@ -79,11 +79,15 @@ export function createServer(env: Env = process.env, deps?: ServerDeps) {
     PURCHASES_TOOL,
     {
       description: manifest.tools.find_shopping_purchases.description,
-      inputSchema: { query: z.string().max(QUERY_MAX * 2).optional() },
+      inputSchema: {
+        query: z
+          .string()
+          .max(QUERY_MAX * 2)
+          .optional(),
+      },
       annotations: { readOnlyHint: true },
     },
-    ({ query }) =>
-      guard(PURCHASES_TOOL, () => findPurchases(env, query, deps)),
+    ({ query }) => guard(PURCHASES_TOOL, () => findPurchases(env, query, deps)),
   );
   server.registerTool(
     "prepare_checkout",
