@@ -5,6 +5,7 @@ import {
   collectFailures,
   collectJobFailures,
   githubApi,
+  runJobsPath,
   latestJobs,
   publicError,
   HANDLING,
@@ -234,4 +235,72 @@ test("API 의 모든 페이지를 읽고 HTTP 실패를 성공으로 처리하�
     async () => new Response("failure", { status: 403 }),
   );
   await assert.rejects(() => failed("GET", "jobs"), /403/);
+});
+
+test("작업 목록은 마지막 시도만 작은 쪽으로 나눠 읽는다", () => {
+  const path = runJobsPath("owner/repo", "7");
+  const query = new URL(`https://api.github.com/${path}`).searchParams;
+  assert.equal(query.get("filter"), "latest");
+  assert.ok(Number(query.get("per_page")) <= 50);
+});
+
+test("GET 의 5xx 는 다시 시도하고 쓰기 요청과 4xx 는 다시 보내지 않는다", async () => {
+  const waits: number[] = [];
+  const wait = async (ms: number) => {
+    waits.push(ms);
+  };
+  let calls = 0;
+  const flaky = githubApi(
+    "test-token",
+    async () => {
+      calls += 1;
+      if (calls <= 2) return new Response("bad gateway", { status: 502 });
+      return new Response(JSON.stringify({ jobs: [{ name: "a" }] }), {
+        headers:
+          calls === 3
+            ? { link: '<https://api.github.com/next>; rel="next"' }
+            : {},
+      });
+    },
+    wait,
+  );
+  assert.equal((await flaky("GET", "jobs")).length, 2);
+  assert.equal(calls, 4);
+  assert.equal(waits.length, 2);
+
+  let down = 0;
+  const alwaysDown = githubApi(
+    "test-token",
+    async () => {
+      down += 1;
+      return new Response("bad gateway", { status: 502 });
+    },
+    wait,
+  );
+  await assert.rejects(() => alwaysDown("GET", "jobs"), /502/);
+  assert.equal(down, 4);
+
+  let posts = 0;
+  const post = githubApi(
+    "test-token",
+    async () => {
+      posts += 1;
+      return new Response("bad gateway", { status: 502 });
+    },
+    wait,
+  );
+  await assert.rejects(() => post("POST", "issues", {}), /502/);
+  assert.equal(posts, 1);
+
+  let forbidden = 0;
+  const denied = githubApi(
+    "test-token",
+    async () => {
+      forbidden += 1;
+      return new Response("failure", { status: 403 });
+    },
+    wait,
+  );
+  await assert.rejects(() => denied("GET", "jobs"), /403/);
+  assert.equal(forbidden, 1);
 });
