@@ -22,7 +22,6 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.application.dto.FeedbackEntry;
@@ -102,7 +101,7 @@ public class ConnectorPolicyService {
     private final DecisionFeedbackRecorder feedback;
     private final TransactionTemplate transactions;
     private final Clock clock;
-    private final ConnectorActionBodies bodies;
+    private final ConnectorApprovalRows approvalRows;
     private final ConnectorFinancialIntake financial;
     private final ConnectorPaymentContexts paymentContexts;
 
@@ -123,7 +122,7 @@ public class ConnectorPolicyService {
         ProactiveCheckGuard checkGuard,
         CheckNotificationPolicy checkNotifications,
         DecisionFeedbackRecorder feedback,
-        ConnectorActionBodies bodies,
+        ConnectorApprovalRows approvalRows,
         ConnectorFinancialIntake financial,
         ConnectorPaymentContexts paymentContexts,
         PlatformTransactionManager transactionManager) {
@@ -140,7 +139,7 @@ public class ConnectorPolicyService {
             checkGuard,
             checkNotifications,
             feedback,
-            bodies,
+            approvalRows,
             financial,
             paymentContexts,
             transactionManager,
@@ -161,7 +160,7 @@ public class ConnectorPolicyService {
         ProactiveCheckGuard checkGuard,
         CheckNotificationPolicy checkNotifications,
         DecisionFeedbackRecorder feedback,
-        ConnectorActionBodies bodies,
+        ConnectorApprovalRows approvalRows,
         ConnectorFinancialIntake financial,
         ConnectorPaymentContexts paymentContexts,
         PlatformTransactionManager transactionManager,
@@ -177,7 +176,7 @@ public class ConnectorPolicyService {
         this.checkGuard = checkGuard;
         this.checkNotifications = checkNotifications;
         this.feedback = feedback;
-        this.bodies = bodies;
+        this.approvalRows = approvalRows;
         this.financial = financial;
         this.paymentContexts = paymentContexts;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -312,10 +311,10 @@ public class ConnectorPolicyService {
         }
         try {
             ConnectorAction saved = transactions.execute(status -> {
-                ConnectorAction stored = actions.saveAndFlush(action);
-                if (needsApproval) {
-                    bodies.sealArgs(stored, argsJson);
-                }
+                // 승인 줄은 인자 원문을 봉인해 저장하고, 앞 카드를 닫는 도구면 같은 트랜잭션에서 앞 카드를 닫는다.
+                ConnectorAction stored = needsApproval
+                    ? approvalRows.storePending(action, argsJson, declared, now)
+                    : actions.saveAndFlush(action);
                 // 알림은 승인 줄과 한 트랜잭션이다. 알림 저장이 실패하면 승인 줄도 남지 않는다(ADR-070).
                 if (needsApproval && stored.conversationId() != null && checkNotifications.allows(origin, now)) {
                     signals.notifyRequested(stored, ConnectorActionView.titleOf(declared));

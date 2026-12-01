@@ -67,6 +67,9 @@ public class ConnectorAction {
     /** 상시 허락을 닫은 도구의 인자에 화면에서 가려지는 글이 있어 실행하지 않고 끝낸 줄의 {@code errorCode} 다(ADR-065). */
     public static final String HIDDEN_ARGS = "hidden_args";
 
+    /** {@code "pending": "replace"} 를 선언한 도구의 새 승인 줄이 생겨 닫은 앞선 승인 대기 줄의 {@code errorCode} 다. */
+    public static final String REPLACED = "replaced";
+
     public static final String UNREADABLE_ARGS = "읽을 수 없는 인자입니다.";
     public static final String UNREADABLE_RESULT = "읽을 수 없는 결과입니다.";
     public static final String BODY_ERASED = "본문 삭제됨";
