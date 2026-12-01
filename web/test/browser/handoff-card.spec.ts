@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
-import { openTodo, progressLine, todoEntry } from "./helpers.ts";
+import { openTodo, progressLine, routeHandoffEvents, todoEntry } from "./helpers.ts";
 import type {
   Page,
   Route,
@@ -50,36 +50,6 @@ async function routeHandoffs(
     `**/api/chat/conversations/${conversationId}/handoffs`,
     (route: Route) => route.fulfill({ json: current() }),
   );
-}
-
-/**
- * 대화 단위 SSE 를 붙잡아 두고, `bump` 를 부르면 기다리던 연결에 승인 사건 하나를 보내 카드 목록을 다시 읽게 한다.
- * 넘기기를 적거나 닫을 때 Control Plane 이 보내는 사건과 같다. 응답이 끝나면 화면이 몇 초 뒤 다시 잇는다.
- */
-async function routeEvents(page: Page, conversationId: string) {
-  const waiting: (() => void)[] = [];
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/events`,
-    async (route: Route) => {
-      await new Promise<void>((resolve) => waiting.push(resolve));
-      await route.fulfill({
-        status: 200,
-        headers: {
-          "Content-Type": "text/event-stream; charset=utf-8",
-          "Cache-Control": "no-cache",
-        },
-        body: `data: ${JSON.stringify({ type: "approval", conversationId, detail: HANDOFF.handoffId })}\n\n`,
-      });
-    },
-  );
-  return {
-    bump: async () => {
-      await expect
-        .poll(() => waiting.length, { timeout: 15_000 })
-        .toBeGreaterThan(0);
-      waiting.shift()!();
-    },
-  };
 }
 
 /** 카드 닫기를 대역한다. 받은 본문을 모으고 `result` 가 주는 답을 돌려준다. */
@@ -285,7 +255,7 @@ test("보고 있는 대화에 새 넘기기가 생기면 패널이 저절로 열
   const conversationId = await createConversation(page);
   let open: unknown[] = [HANDOFF];
   await routeHandoffs(page, conversationId, () => open);
-  const events = await routeEvents(page, conversationId);
+  const events = await routeHandoffEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
   const panel = page.getByTestId("handoff-panel");
@@ -323,7 +293,7 @@ test("새 넘기기 패널은 작업 과정 패널 자리를 갈아 쓰고, 넘�
   const conversationId = await createConversation(page);
   let open: unknown[] = [];
   await routeHandoffs(page, conversationId, () => open);
-  const events = await routeEvents(page, conversationId);
+  const events = await routeHandoffEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
   const block = page
     .locator('[data-testid="activity-block"][data-mode="saved"]')

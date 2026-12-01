@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { fakeScreen, FRAME } from "./fake-screen.ts";
+import { routeHandoffEvents } from "./helpers.ts";
 
 const ID = "0190f5b4-0000-7000-8000-0000000000aa";
 const TAB = "ABC123";
@@ -38,14 +39,14 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
     return route.fulfill({ json: { result: "CONTINUE" } });
   });
 
-  await page.goto(`/chat/${conversationId}?handoff=login`);
+  await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
   const row = page.getByTestId("assistant-message").last();
   const card = row.getByTestId("login-card");
   await expect(card).toContainText("로그인이 필요해요");
   await expect(card).toContainText("네이버 쇼핑");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(page.getByTestId("task-progress")).toHaveCount(0);
-  await expect(page).not.toHaveURL(/handoff=login/);
+  await expect(page).not.toHaveURL(/handoff=/);
   await card.getByRole("button", { name: "화면 보기" }).click();
 
   const screen = card.getByTestId("login-card-screen");
@@ -106,4 +107,49 @@ test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 남는다
   await expect(
     page.getByTestId("assistant-message").last().getByTestId("login-card"),
   ).toHaveCount(0);
+});
+
+test("보던 중 생긴 로그인 카드로 이동하고, 같은 알림을 다시 열어도 이동한다", async ({
+  page,
+}) => {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { conversationId, executionId } = await created.json();
+  let open = false;
+  await page.addInitScript(() => {
+    const scroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (options) {
+      if (this instanceof HTMLElement && this.dataset.testid === "login-card") {
+        this.dataset.scrolls = String(Number(this.dataset.scrolls ?? 0) + 1);
+      }
+      scroll.call(this, options);
+    };
+  });
+  const events = await routeHandoffEvents(page, conversationId);
+  const endpoint = `**/api/chat/conversations/${conversationId}/handoffs`;
+  await page.route(endpoint, (route) =>
+    route.fulfill({ json: open ? [{ ...HANDOFF, originExecutionId: executionId }] : [] }),
+  );
+  const loaded = page.waitForResponse(endpoint);
+  await page.goto(`/chat/${conversationId}`);
+  const firstRead = await loaded;
+  await firstRead.finished();
+  await expect(page.getByTestId("assistant-message").last()).toBeVisible();
+
+  open = true;
+  await events.bump();
+  const card = page.getByTestId("login-card");
+  await expect(card).toHaveAttribute("data-scrolls", "1");
+
+  for (const count of [2, 3]) {
+    await page.evaluate((id) => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("handoff", id);
+      window.history.pushState(null, "", url);
+    }, conversationId);
+    await expect(card).toHaveAttribute("data-scrolls", String(count));
+    await expect(page).not.toHaveURL(/handoff=/);
+  }
 });

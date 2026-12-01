@@ -140,6 +140,7 @@ export function useConversationTodo({
     submit,
     attached: attachedHandoffs,
     shownAnswers,
+    writable: conversation?.writable !== false,
   });
   const agentButton = useAgentBrowserButton({
     activity,
@@ -295,6 +296,7 @@ export function useConversationTodo({
       (card) => card.answerExecutionId === executionId,
     );
     const followUpCards = followUps.forAnswer(executionId);
+    if (mine.length === 0 && followUpCards.length === 0) return null;
 
     return [
       ...mine.map((card) => (

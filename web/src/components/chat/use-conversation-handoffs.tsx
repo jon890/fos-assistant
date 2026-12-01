@@ -18,11 +18,7 @@ import {
   type HandoffAction,
 } from "@/lib/handoff";
 import { closeHandoff, readHandoffs } from "@/lib/handoff-api";
-import {
-  HANDOFF_ENTRY_LOGIN,
-  HANDOFF_ENTRY_PARAM,
-  handoffEntry,
-} from "@/lib/notification";
+import { HANDOFF_ENTRY_PARAM, handoffEntry } from "@/lib/notification";
 import type { SidePanelTarget } from "./conversation-session-types";
 import { HandoffList } from "./handoff-list";
 import { HandoffBrowser } from "./handoff-browser";
@@ -56,6 +52,7 @@ export function useConversationHandoffs({
   submit,
   attached,
   shownAnswers,
+  writable,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -66,6 +63,7 @@ export function useConversationHandoffs({
   /** 맡긴 일 카드 안에 그리는 넘기기다. 「할 일」 탭의 따로 선 카드와 수에서 뺀다 */
   attached: ReadonlySet<string>;
   shownAnswers: ReadonlySet<number>;
+  writable: boolean;
 }) {
   const [loginScreen, setLoginScreen] = useState<string | null>(null);
   const [loginError, setLoginError] = useState<{
@@ -119,7 +117,7 @@ export function useConversationHandoffs({
         seen.current?.conversationId === conversationId ? seen.current : null;
       // 처음 성공한 읽기의 카드는 이미 있던 것이라 열지 않는다. 그 뒤에 처음 보인 것 가운데 가장 최근 것을 연다.
       const fresh = known ? newHandoffs(known.ids, shown)[0] : undefined;
-      if (fresh?.need === "LOGIN") setLoginJump(fresh.handoffId);
+      if (writable && fresh?.need === "LOGIN") setLoginJump(fresh.handoffId);
       else if (fresh) open(fresh);
       seen.current = {
         conversationId,
@@ -144,7 +142,7 @@ export function useConversationHandoffs({
     return () => {
       stale = true;
     };
-  }, [conversationId, refreshKey, open, setPanelTarget]);
+  }, [conversationId, refreshKey, open, setPanelTarget, writable]);
 
   const current =
     loaded !== null && loaded.conversationId === conversationId ? loaded : null;
@@ -153,10 +151,7 @@ export function useConversationHandoffs({
     (handoff) => !hiddenIds.has(handoff.handoffId),
   );
   const ready = current?.ok === true;
-  const latest =
-    searchParams.get(HANDOFF_ENTRY_PARAM) === HANDOFF_ENTRY_LOGIN
-      ? shown.find((handoff) => handoff.need === "LOGIN")
-      : shown[0];
+  const latest = shown[0];
 
   // 알림에서 들어왔다. 같은 대화를 보는 중에 눌러도 검색어가 바뀌어 여기로 온다. 성공한 읽기가 있을 때 처리한다.
   useEffect(() => {
@@ -213,7 +208,9 @@ export function useConversationHandoffs({
     panelTarget?.kind === "todo" ? panelTarget.handoff : null;
   const others = shown.filter((handoff) => handoff.need !== "LOGIN");
   const loose = others.filter((handoff) => !attached.has(handoff.handoffId));
-  const logins = shown.filter((handoff) => handoff.need === "LOGIN");
+  const logins = writable
+    ? shown.filter((handoff) => handoff.need === "LOGIN")
+    : [];
   const loginCards = logins.map((handoff) => ({
     executionId: handoff.originExecutionId,
     card: conversationId ? (

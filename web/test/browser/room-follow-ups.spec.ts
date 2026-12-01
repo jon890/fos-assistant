@@ -1,5 +1,6 @@
 import { CONVERSATION_URL, expect, setSession, test } from "./fixtures.ts";
 import { openTodo, progressLine, todoEntry } from "./helpers.ts";
+import { fakeScreen } from "./fake-screen.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import type {
   Page,
@@ -445,4 +446,53 @@ test("「다른 대화에서 기다리는 것」 의 결과를 모르는 원고 
   await expect.poll(() => acknowledged.length).toBe(1);
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
   await expect(other.getByTestId("handoff-card")).toHaveCount(1);
+});
+
+test("보관함의 로그인 알림은 기본 대화의 카드를 열고 완료와 그만두기를 원래 대화로 보낸다", async ({
+  page,
+}, testInfo) => {
+  const roomId = await openRoom(page, testInfo);
+  const fake = await fakeScreen(page);
+  const first = { ...OTHER_HANDOFF, need: "LOGIN" };
+  const second = { ...first, handoffId: "0190f5b4-0000-7000-8000-0000000000cd" };
+  let waiting = [first, second];
+  await page.route(`**/api/chat/conversations/${roomId}/tasks`, (route) =>
+    route.fulfill({
+      json: {
+        cards: [],
+        recheckAt: null,
+        elsewhere: waiting.length
+          ? [{ conversationId: OTHER, title: "지난 쇼핑", approvals: 0, handoffs: waiting.length }]
+          : [],
+      },
+    }),
+  );
+  await page.route(`**/api/chat/conversations/${OTHER}/connector-actions`, (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route(`**/api/chat/conversations/${OTHER}/handoffs`, (route) =>
+    route.fulfill({ json: waiting }),
+  );
+  const closes: unknown[] = [];
+  await page.route(`**/api/chat/conversations/${OTHER}/handoffs/*/close`, (route) => {
+    const { outcome } = route.request().postDataJSON();
+    closes.push(outcome);
+    const id = new URL(route.request().url()).pathname.split("/").at(-2);
+    waiting = waiting.filter((item) => item.handoffId !== id);
+    return route.fulfill({ json: { result: outcome === "DONE" ? "RESUMED" : "STOPPED" } });
+  });
+
+  await page.goto(`/?handoff=${OTHER}`);
+  await expect(page).toHaveURL(`/chat/${roomId}`);
+  const cards = page.getByTestId("todo-elsewhere").getByTestId("login-card");
+  await expect(cards).toHaveCount(2);
+  await expect(page.getByTestId("message-scroll").getByTestId("login-card")).toHaveCount(0);
+  await cards.first().getByRole("button", { name: "화면 보기" }).click();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await cards.first().getByRole("button", { name: "다 했어요" }).click();
+  await expect(cards).toHaveCount(1);
+  await cards.first().getByRole("button", { name: "그만할래요" }).click();
+  await expect(cards).toHaveCount(0);
+  expect(closes).toEqual(["DONE", "STOP"]);
+  await expect(page.getByTestId("user-message")).toHaveCount(0);
 });

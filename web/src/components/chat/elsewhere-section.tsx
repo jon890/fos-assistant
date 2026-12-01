@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Notice } from "@/components/ui/notice";
-import type { Handoff } from "@/lib/handoff";
+import type { Handoff, HandoffOutcome } from "@/lib/handoff";
 import { closeHandoff, readHandoffs } from "@/lib/handoff-api";
 import type { ElsewhereWaiting } from "@/lib/task-card";
 import { useApprovalList } from "./approval-list";
 import { HandoffCard } from "./handoff-list";
+import { LoginCard } from "./login-card";
 
 const NONE = () => undefined;
 
@@ -15,7 +16,7 @@ const NONE = () => undefined;
  * 기본 대화의 옆 패널 「다른 대화에서 기다리는 것」 절이다. 맡긴 일 카드 응답의 `elsewhere` 대화마다 제목과 그 대화의 승인 카드, 넘기기 카드를
  * 그린다. 동작은 `docs/features/single-chat-ui/design.md` 의 「위 막대 한 줄(PR1)」 아래 옆 패널 표가 갖는다.
  *
- * <p>승인과 거절은 그 대화의 승인 API 를 그대로 부른다. 넘기기는 「그만할래요」 만 두고 닫기 API 를 `STOP` 으로 부르며 글을 보내지 않는다.
+ * <p>승인과 거절은 그 대화의 승인 API 를 그대로 부른다. 로그인은 서버가 원래 대화에서 이어 간다. 나머지 넘기기는 「그만할래요」 만 둔다.
  * 승인, 거절, 닫기가 성공하면 `onChanged` 로 기본 대화의 카드 목록을 다시 읽어 수와 절을 맞춘다. 보관함 대화의 새 승인은 패널을 저절로 열지 않는다.
  */
 export function ElsewhereSection({
@@ -72,30 +73,42 @@ function ElsewhereConversation({
   });
   const [handoffs, setHandoffs] = useState<Handoff[]>([]);
   const [reloads, setReloads] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ id: string; message: string } | null>(
+    null,
+  );
+  const [loginScreen, setLoginScreen] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     let stale = false;
     void readHandoffs(line.conversationId).then((result) => {
-      if (!stale && result.ok)
-        setHandoffs(result.data.filter((handoff) => handoff.need !== "LOGIN"));
+      if (!stale && result.ok) setHandoffs(result.data);
     });
     return () => {
       stale = true;
     };
   }, [line.conversationId, refreshKey, reloads, counted.reads]);
 
-  async function stop(handoff: Handoff) {
+  async function close(handoff: Handoff, outcome: HandoffOutcome) {
+    if (closing) return;
+    setClosing(true);
     setError(null);
     const result = await closeHandoff(
       line.conversationId,
       handoff.handoffId,
-      "STOP",
+      outcome,
     );
+    setClosing(false);
     if (!result.ok) {
-      setError(result.message);
+      setError({ id: handoff.handoffId, message: result.message });
       return;
     }
+    setHandoffs((current) =>
+      current.filter((item) => item.handoffId !== handoff.handoffId),
+    );
+    setLoginScreen((current) =>
+      current === handoff.handoffId ? null : current,
+    );
     setReloads((count) => count + 1);
     onChanged();
   }
@@ -113,14 +126,33 @@ function ElsewhereConversation({
         {line.title}
       </Link>
       {approvals.view}
-      {handoffs.map((handoff) => (
-        <HandoffCard
-          key={handoff.handoffId}
-          handoff={handoff}
-          onStop={() => void stop(handoff)}
-        />
-      ))}
-      {error ? <Notice variant="error">{error}</Notice> : null}
+      {handoffs.map((handoff) =>
+        handoff.need === "LOGIN" ? (
+          <LoginCard
+            key={handoff.handoffId}
+            handoff={handoff}
+            conversationId={line.conversationId}
+            screenOpen={loginScreen === handoff.handoffId}
+            error={error?.id === handoff.handoffId ? error.message : undefined}
+            onScreenChange={(open) =>
+              setLoginScreen(open ? handoff.handoffId : null)
+            }
+            onDone={(_, action) => void close(handoff, action.outcome)}
+          />
+        ) : (
+          <HandoffCard
+            key={handoff.handoffId}
+            handoff={handoff}
+            onStop={() => void close(handoff, "STOP")}
+          />
+        ),
+      )}
+      {error &&
+      handoffs.some(
+        (handoff) => handoff.handoffId === error.id && handoff.need !== "LOGIN",
+      ) ? (
+        <Notice variant="error">{error.message}</Notice>
+      ) : null}
     </div>
   );
 }

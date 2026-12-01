@@ -24,8 +24,8 @@ export function LoginCard({
 }: {
   conversationId: string;
   handoff: Handoff;
-  jump: boolean;
-  jumpFromNotice: boolean;
+  jump?: boolean;
+  jumpFromNotice?: boolean;
   screenOpen: boolean;
   error?: string;
   onScreenChange: (open: boolean) => void;

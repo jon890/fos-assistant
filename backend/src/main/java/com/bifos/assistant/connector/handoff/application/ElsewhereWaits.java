@@ -4,7 +4,6 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.turn.application.OwnConversations;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.dto.ElsewhereWaiting;
 import com.bifos.assistant.connector.handoff.domain.WaitingRow;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -47,7 +46,7 @@ public class ElsewhereWaits {
         for (WaitingRow row : actions.findWaitingElsewhere(user.id(), asked.id(), WAITING)) {
             // 주인이 확인한 결과를 모르는 줄은 넘기기 때문에 읽혔어도 승인으로 세지 않는다.
             boolean approval = row.status() != null && WAITING.contains(row.status()) && row.acknowledgedAt() == null;
-            boolean handoff = row.openHandoff() && row.need() != HandoffNeed.LOGIN;
+            boolean handoff = row.openHandoff();
             if (approval || handoff) {
                 int[] count = counts.computeIfAbsent(row.conversationId(), id -> new int[2]);
                 count[0] += approval ? 1 : 0;

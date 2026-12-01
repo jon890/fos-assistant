@@ -33,7 +33,7 @@ test("화면 넘기기 알림은 넘기기가 생긴 대화 번호를 붙여 기
   assert.equal(notificationHref(view({ kind: "HANDOFF_REQUESTED", targetId: "../x" })), "/?handoff=open");
 });
 
-test("로그인 알림은 로그인이 멈춘 대화의 카드로 연다", () => {
+test("알림 제목과 무관하게 기본 대화에서 넘기기 진입 값으로 처리한다", () => {
   assert.equal(
     notificationHref(
       view({
@@ -41,9 +41,8 @@ test("로그인 알림은 로그인이 멈춘 대화의 카드로 연다", () =>
         title: "「내 브라우저」에서 로그인해 주세요",
       }),
     ),
-    `/chat/${CONVERSATION_ID}?handoff=login`,
+    `/?handoff=${CONVERSATION_ID}`,
   );
-  assert.equal(handoffEntry("login", CONVERSATION_ID), "here");
 });
 
 test("기본 대화로 넘길 때는 탭을 여는 두 값만 옮긴다", () => {
