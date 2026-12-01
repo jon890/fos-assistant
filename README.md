@@ -13,26 +13,28 @@ The product name is not final. For now it is called `fos-assistant`.
 
 The screens are in Korean, the only UI language for now.
 Everything shown is made-up demo data: the pictures are taken by a script against the same local stack the browser tests use, never from a real deployment.
-These pictures show the screens from before the redesign. Today there is one conversation with the default assistant, a bottom tab bar or a side bar, and the Instant to Pro tiers instead of the fast, balanced, and deep buttons.
+**Talk to your assistant.** There is one conversation, with your default assistant. A side bar on wide screens and a bottom tab bar on phones move between four places: conversation, use cases, connections, and settings. Type or tap a suggested question, and pick a model tier from Instant to Pro.
 
-**Talk to your assistant.** Pick a tier, and type or tap a suggested question. The picture is the old new-conversation screen.
-
-![New conversation screen with three agent cards, the fast, balanced and deep tier buttons, and four suggested questions](docs/images/tour-01-new-conversation.png)
+![First conversation screen with the four places in the side bar, the five tiers from Instant to Pro opened above the composer, and four suggested questions](docs/images/tour-01-conversation.png)
 
 **Watch the work.** While an answer is being made, each tool call and each helper agent gets a line of its own.
 
 ![A running answer with one line per step: memory read, web search, two helper agents, and a web page being read](docs/images/tour-02-working.png)
 
-**Approve before anything is written.** A plugin call that writes to an outside service waits on a card that shows exactly what will be sent.
+**Approve before anything is written.** A plugin call that writes to an outside service waits on a card that shows exactly what will be sent. The card sits in the delegated work tab of the side panel.
 
-![Approval card for a plugin write, showing the title and body of the note with approve and reject buttons](docs/images/tour-04-approval.png)
+![Approval card for a plugin write in the side panel's delegated work tab, showing the title and body of the note with approve and reject buttons](docs/images/tour-04-approval.png)
 
 **Decide what is remembered.** A fact you state yourself in a conversation that has not read outside text is remembered right away, and you can edit or undo it under the answer. Any other memory an agent leaves stays a proposal and is used in later conversations only after you accept it.
 
-![Memory screen with two proposed memories waiting for accept or reject, above the accepted group and personal memories](docs/images/tour-05-memory.png)
+![Memory screen inside settings with two memories proposed by the home assistant waiting for review, above the accepted personal and group memories](docs/images/tour-05-memory.png)
 
 <details>
-<summary>More screens: run tree, documents, agent settings, usage and cost</summary>
+<summary>More screens: phone, run tree, documents, agent settings, external service connections, use cases, usage and cost</summary>
+
+**Phone.** On a phone the four places sit in a bottom tab bar.
+
+![Phone conversation screen with a question about a weekend outing and the assistant's answer, above the bottom tab bar](docs/images/tour-09-phone.png)
 
 **Run tree.** Open a finished answer to see what it did, step by step, in a side panel.
 
@@ -40,11 +42,19 @@ These pictures show the screens from before the redesign. Today there is one con
 
 **Documents and collections.** Longer notes live in collections. Every document is encrypted at rest.
 
-![Document form with a collection selector, and two saved documents, one marked sensitive](docs/images/tour-08-documents.png)
+![Documents tab of the memory screen with two documents, in the health and home collections](docs/images/tour-08-documents.png)
 
-**Agent settings.** Write the agent's persona and switch its tools on and off.
+**Agent settings.** Write the agent's persona and introduction.
 
-![Agent detail screen with a persona text area and a list of tool switches](docs/images/tour-06-agent.png)
+![Agent detail screen with a persona text area and, below it, an introduction section with the name and a one-line introduction](docs/images/tour-06-agent.png)
+
+**External service connections.** Connect an account of a service you use, one plugin at a time.
+
+![Connections screen with two available services, notes and family calendar, each with a connect button](docs/images/tour-10-connections.png)
+
+**Use cases.** See what you can hand off right now as cards, and pick one to hand it to the assistant.
+
+![Use cases screen with cards such as a weekly weather summary, a dinner menu, and a weekend outing plan, each with a start button](docs/images/tour-11-use-cases.png)
 
 **Usage and cost.** An administrator sees runs per agent, with subscription runs converted to API prices.
 
@@ -52,8 +62,8 @@ These pictures show the screens from before the redesign. Today there is one con
 
 </details>
 
-The script that takes the pictures is `web/test/screenshots/tour.shots.ts` (`pnpm screenshots` in `web/`). It has not been updated for the redesign yet, so it cannot take them again for now.
-The external service connections screen and the scheduled tasks screen are not in this tour yet.
+The script that takes the pictures is `web/test/screenshots/tour.shots.ts` (`pnpm screenshots` in `web/`).
+The scheduled tasks screen is not in this tour yet.
 
 ## Why this exists
 
