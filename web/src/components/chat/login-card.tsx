@@ -3,15 +3,38 @@
 import { useEffect, useRef, useState } from "react";
 import { BrowserScreen } from "@/components/browser/browser-screen";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
 import {
   handoffActions,
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
+import { loginCardText, type LoginField } from "@/lib/handoff-login";
+import { useLoginCard } from "./use-login-card";
 
 const noop = () => {};
 
+const FIELD_LABEL: Record<LoginField, string> = {
+  username: "아이디",
+  password: "비밀번호",
+  code: "인증번호",
+};
+
+const FIELD_INPUT: Record<
+  LoginField,
+  { type: string; autoComplete: string; inputMode?: "numeric" }
+> = {
+  username: { type: "text", autoComplete: "username" },
+  password: { type: "password", autoComplete: "current-password" },
+  code: { type: "text", autoComplete: "one-time-code", inputMode: "numeric" },
+};
+
+/**
+ * 답 아래의 로그인 카드다. 카드의 칸에 넣은 값은 Control Plane 이 사이트 로그인 칸에 넣어 제출하고, 2단계 인증은 같은 카드의 다음 칸으로
+ * 받는다. 칸을 알아보지 못하는 화면만 그 자리에 원격 화면을 연다. 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 가 갖는다.
+ */
 export function LoginCard({
   conversationId,
   handoff,
@@ -34,6 +57,13 @@ export function LoginCard({
   const card = useRef<HTMLElement>(null);
   const [screenKey, setScreenKey] = useState(0);
   const [done, stop] = handoffActions("LOGIN");
+  const login = useLoginCard(
+    conversationId,
+    handoff.handoffId,
+    () => onDone(handoff, done),
+    () => onScreenChange(true),
+  );
+  const { state } = login;
   const close = () => onScreenChange(false);
 
   useEffect(() => {
@@ -44,6 +74,12 @@ export function LoginCard({
     if (jumpFromNotice) card.current?.scrollIntoView({ block: "nearest" });
   }, [jumpFromNotice]);
 
+  const title = state?.siteName
+    ? `${state.siteName} 로그인이 필요해요`
+    : "로그인이 필요해요";
+  const text = state ? loginCardText(state) : null;
+  const shown = error ?? login.failure;
+
   return (
     <section
       ref={card}
@@ -51,12 +87,17 @@ export function LoginCard({
       className="mt-2 space-y-2 rounded-lg border border-border bg-card p-3 text-card-foreground"
     >
       <div>
-        <h3 className="text-sm font-semibold">로그인이 필요해요</h3>
+        <h3 className="text-sm font-semibold">{title}</h3>
         <p className="text-xs text-muted-foreground">
           {handoff.connectorTitle}
         </p>
       </div>
-      {!screenOpen && error ? <Notice variant="error">{error}</Notice> : null}
+      {!screenOpen && shown ? <Notice variant="error">{shown}</Notice> : null}
+      {text && !screenOpen ? (
+        <p data-testid="login-card-text" className="text-sm">
+          {text}
+        </p>
+      ) : null}
       {screenOpen ? (
         <div
           data-testid="login-card-screen"
@@ -65,13 +106,13 @@ export function LoginCard({
           <BrowserScreen
             key={screenKey}
             startUrl={null}
-            startTab={handoff.tab}
+            startTab={state?.tab ?? handoff.tab}
             conversationId={conversationId}
             onOpen={noop}
             onClose={close}
             onReopen={() => setScreenKey((value) => value + 1)}
           />
-          {error ? <Notice variant="error">{error}</Notice> : null}
+          {shown ? <Notice variant="error">{shown}</Notice> : null}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => onDone(handoff, done)}>
               {done.label}
@@ -85,20 +126,92 @@ export function LoginCard({
             </Button>
           </div>
         </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => onScreenChange(true)}>
-            화면 보기
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onDone(handoff, stop)}
-          >
-            {stop.label}
-          </Button>
-        </div>
+      ) : state?.step === "DONE" ? null : (
+        <LoginForm
+          handoffId={handoff.handoffId}
+          login={login}
+          stopLabel={stop.label}
+          onFinished={() => onDone(handoff, done)}
+          onScreen={() => onScreenChange(true)}
+          onStop={() => onDone(handoff, stop)}
+        />
       )}
     </section>
+  );
+}
+
+/** 단계에 맞는 칸과 단추다. 칸이 없으면 「화면 보기」 가 기본 단추다. */
+function LoginForm({
+  handoffId,
+  login,
+  stopLabel,
+  onFinished,
+  onScreen,
+  onStop,
+}: {
+  handoffId: string;
+  login: ReturnType<typeof useLoginCard>;
+  stopLabel: string;
+  onFinished: () => void;
+  onScreen: () => void;
+  onStop: () => void;
+}) {
+  const fields = login.state?.fields ?? [];
+  const { settled, sending } = login;
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void login.submit();
+      }}
+    >
+      {fields.map((field) => (
+        <div key={field} className="space-y-1">
+          <Label htmlFor={`${handoffId}-${field}`}>{FIELD_LABEL[field]}</Label>
+          <Input
+            id={`${handoffId}-${field}`}
+            name={field}
+            {...FIELD_INPUT[field]}
+            value={login.values[field] ?? ""}
+            disabled={sending}
+            onChange={(event) =>
+              login.setValues((current) => ({
+                ...current,
+                [field]: event.target.value,
+              }))
+            }
+          />
+        </div>
+      ))}
+      {sending ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          로그인하는 중이에요
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {fields.length > 0 ? (
+          <Button size="sm" type="submit" disabled={!login.ready || sending}>
+            로그인
+          </Button>
+        ) : null}
+        {settled ? (
+          <Button size="sm" type="button" onClick={onFinished}>
+            로그인을 마쳤어요
+          </Button>
+        ) : null}
+        <Button
+          size="sm"
+          type="button"
+          variant={fields.length > 0 || settled ? "outline" : "default"}
+          onClick={onScreen}
+        >
+          화면 보기
+        </Button>
+        <Button size="sm" type="button" variant="ghost" onClick={onStop}>
+          {stopLabel}
+        </Button>
+      </div>
+    </form>
   );
 }

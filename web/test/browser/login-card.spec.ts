@@ -161,3 +161,140 @@ test("보던 중 생긴 로그인 카드로 이동하고, 같은 알림을 다�
     await expect(page).not.toHaveURL(/handoff=/);
   }
 });
+
+const STATE = {
+  site: "naver.com",
+  siteName: "네이버",
+  step: "CREDENTIALS",
+  fields: ["username", "password"],
+  notice: null,
+  tab: TAB,
+};
+
+/** 대화와 열린 로그인 카드를 준비하고, 칸 API 는 `answers` 차례대로 답한다. 받은 본문과 닫기 요청을 돌려준다. */
+async function cardWithLogin(
+  page: import("@playwright/test").Page,
+  first: object,
+  answers: object[],
+) {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { conversationId, executionId } = await created.json();
+  let open = true;
+  const posts: unknown[] = [];
+  const closes: unknown[] = [];
+  let current = first;
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) =>
+      route.fulfill({
+        json: open ? [{ ...HANDOFF, originExecutionId: executionId }] : [],
+      }),
+  );
+  await page.route(`**/handoffs/${ID}/login`, (route) => {
+    if (route.request().method() === "POST") {
+      posts.push(route.request().postDataJSON());
+      current = answers.shift() ?? current;
+    }
+    return route.fulfill({ json: current });
+  });
+  await page.route(`**/handoffs/${ID}/close`, (route) => {
+    closes.push(route.request().postDataJSON());
+    open = false;
+    return route.fulfill({ json: { result: "CONTINUE" } });
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("assistant-message").last().getByTestId("login-card");
+  await expect(card).toContainText("네이버 로그인이 필요해요");
+  return { card, posts, closes };
+}
+
+test("카드의 아이디·비밀번호 뒤 인증번호를 넣으면 저장 안내를 보이고 카드를 닫아 이어 간다", async ({
+  page,
+}) => {
+  const { card, posts, closes } = await cardWithLogin(page, STATE, [
+    { ...STATE, step: "CODE", fields: ["code"] },
+    { ...STATE, step: "DONE", fields: [], notice: "saved", tab: null },
+  ]);
+
+  await expect(card.getByLabel("아이디")).toHaveAttribute("autocomplete", "username");
+  await expect(card.getByLabel("비밀번호")).toHaveAttribute("type", "password");
+  await card.getByLabel("아이디").fill("fos-test-user");
+  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
+  await card.getByRole("button", { name: "로그인" }).click();
+
+  await expect(card).toContainText("문자로 받은 인증번호를 넣어 주세요");
+  await expect(card.getByLabel("비밀번호")).toHaveCount(0);
+  await expect(card.getByLabel("인증번호")).toHaveAttribute("autocomplete", "one-time-code");
+  await card.getByLabel("인증번호").fill("123456");
+  await card.getByRole("button", { name: "로그인" }).click();
+
+  await expect(card).toContainText("로그인 정보를 저장했어요");
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  expect(posts).toEqual([
+    { username: "fos-test-user", password: "fos-test-secret-Wb1" },
+    { code: "123456" },
+  ]);
+  expect(closes).toEqual([{ outcome: "DONE" }]);
+});
+
+test("틀린 비밀번호면 안내와 칸이 다시 보이고 비밀번호 칸은 비어 있다", async ({ page }) => {
+  const { card } = await cardWithLogin(page, STATE, [
+    { ...STATE, step: "WRONG", notice: "wrong" },
+  ]);
+
+  await card.getByLabel("아이디").fill("fos-test-user");
+  await card.getByLabel("비밀번호").fill("nope");
+  await card.getByRole("button", { name: "로그인" }).click();
+
+  await expect(card).toContainText("아이디나 비밀번호가 맞지 않아요");
+  await expect(card.getByLabel("비밀번호")).toHaveValue("");
+  await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
+});
+
+test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카드를 닫고 이어 간다", async ({
+  page,
+}) => {
+  const settled = await cardWithLogin(page, STATE, [
+    { ...STATE, step: "SETTLED", fields: [] },
+  ]);
+  await settled.card.getByLabel("아이디").fill("fos-test-user");
+  await settled.card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
+  await settled.card.getByRole("button", { name: "로그인" }).click();
+
+  await expect(settled.card).toContainText("휴대폰에서 승인해 주세요");
+  await settled.card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  expect(settled.closes).toEqual([{ outcome: "DONE" }]);
+});
+
+test("제출 뒤 칸을 알아보지 못하는 화면이면 로그인 탭으로 그 자리에 화면이 열린다", async ({ page }) => {
+  const fake = await fakeScreen(page);
+  const { card } = await cardWithLogin(page, STATE, [
+    { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN1" },
+  ]);
+  await card.getByLabel("아이디").fill("fos-test-user");
+  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
+  await card.getByRole("button", { name: "로그인" }).click();
+
+  await expect(card.getByTestId("login-card-screen")).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await fake.push([
+    ["frame", { data: FRAME, width: 400, height: 600 }],
+    ["tabs", [{ id: "LOGIN1", title: "로그인", url: "https://example.com/login", active: false }]],
+  ]);
+  await expect.poll(() => fake.inputs).toContainEqual({ type: "tab", id: "LOGIN1" });
+});
+
+test("휴대폰 승인을 5분 넘게 기다리면 그 자리에 화면을 연다", async ({ page }) => {
+  await page.clock.install();
+  await fakeScreen(page);
+  const { card } = await cardWithLogin(page, { ...STATE, step: "SETTLED", fields: [] }, []);
+  await expect(card).toContainText("휴대폰에서 승인해 주세요");
+
+  await page.clock.runFor(5 * 60_000 + 2_000);
+
+  await expect(card.getByTestId("login-card-screen")).toBeVisible();
+});
