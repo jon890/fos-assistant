@@ -420,6 +420,48 @@ test("prepare 는 KR 소수 수량과 OTO first 체결 원주문의 취소를 �
       ),
     ).toBe(false);
     expect(cancel.summary.first.status).toBe("ORDERED");
+    expect(cancel.summary.display.rows).toContainEqual({
+      label: "조건 1 상태",
+      value: "주문됨",
+    });
+    expect(cancel.summary.display.rows).toContainEqual({ label: "만료일", value: "없음" });
+    expect(cancel.summary.display.notices.map((notice) => notice.text)).toEqual([
+      "취소하면 토스가 이 조건을 더 감시하지 않아요",
+      "이미 나간 주문은 이 취소로 함께 취소되지 않을 수 있어요. 주문 내역에서 따로 확인해 주세요",
+    ]);
+    // Python json.dumps 의 기본 separator 공백을 포함한 UTF-8 크기다.
+    const bytes = (value: unknown): number => {
+      if (Array.isArray(value)) return 2 + value.map(bytes).reduce((sum, size) => sum + size, 0) + 2 * Math.max(0, value.length - 1);
+      if (value !== null && typeof value === "object") {
+        const entries = Object.entries(value);
+        return 2 + entries.reduce((sum, [key, item]) => sum + bytes(key) + 2 + bytes(item), 0) + 2 * Math.max(0, entries.length - 1);
+      }
+      return Buffer.byteLength(JSON.stringify(value));
+    };
+    expect(bytes(cancel.summary.display)).toBeLessThanOrEqual(4096);
+    expect(bytes(cancel.summary)).toBeLessThanOrEqual(8192);
+  } finally {
+    fake.stop();
+  }
+});
+
+test("수익률 기준 원주문의 취소는 원문 수익률을 표시한다", async () => {
+  const { fake, env } = setup("cancel_conditional_order");
+  try {
+    fake.on("GET", "/api/v1/conditional-orders/cond-1", {
+      result: originals.modify_conditional_order,
+    });
+    const result = await prepareConditionalTrade(
+      new Tossinvest({ apiBase: fake.url, env }),
+      "cancel_conditional_order",
+      { conditionalOrderId: "cond-1" },
+    );
+    expect(result.summary.display.rows).toContainEqual({
+      label: "조건 1 목표 수익률 (%)",
+      value: "10.5",
+      ref: "expected_conditional_order.first.targetProfitRate",
+    });
+    expect(result.summary.display.notices).toHaveLength(1);
   } finally {
     fake.stop();
   }

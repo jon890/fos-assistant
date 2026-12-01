@@ -1,0 +1,39 @@
+{
+  "name": "prepared-display",
+  "description": "플러그인이 만든 조건주문 표시 블록을 승인 카드에 표시한다",
+  "pr_scope": "조건주문 생성·취소 표시 블록과 공통 검사, 승인 줄 응답, 웹 카드를 구현한다.",
+  "deferred": [
+    {
+      "what": "고액 동의 검사",
+      "why": "경고와 동의 인자의 일치는 별도 범위다",
+      "after": "PR3b"
+    },
+    {
+      "what": "조건주문 도구 개방",
+      "why": "승인 카드가 먼저 배포되어야 한다",
+      "after": "PR4"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-01",
+  "spec": "docs/features/tossinvest-conditional-order/spec.md",
+  "design": "docs/features/tossinvest-conditional-order/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ2",
+    "REQ3"
+  ],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ3"
+      ]
+    }
+  ]
+}

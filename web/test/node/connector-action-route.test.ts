@@ -107,6 +107,9 @@ async function callRoute(
   dependencies["@/lib/checkout-summary-route"] = await load(
     "../../src/lib/checkout-summary-route.ts",
   );
+  dependencies["@/lib/prepared-display-route"] = await load(
+    "../../src/lib/prepared-display-route.ts",
+  );
   dependencies["@/lib/connector-action-route"] = await load(
     "../../src/lib/connector-action-route.ts",
   );
@@ -595,4 +598,24 @@ test("상한 변경 요약은 계약의 칸만 옮기고 모양이 틀리면 그
   assert.equal(body[1].limitChange.available, false);
   assert.equal(body[1].limitChange.requested, "");
   assert.equal(body[2].limitChange, null);
+});
+
+
+test("표시 블록과 실행 범위를 승인 목록으로 옮기고 잘못된 블록은 닫는다", async () => {
+  const display = {
+    available: true,
+    title: "조건주문 만들기",
+    scope: [{ label: "계좌", value: "7" }],
+    rows: [{ label: "감시가 (USD)", value: "100" }],
+    notices: [{ tone: "warning", text: "조건에 닿으면 주문해요" }],
+  };
+  const { response } = await callRoute("list", [
+    { ...item({}), risk: "FINANCIAL", display: { ...display, secret: "버릴 칸" } },
+    { ...item({}), risk: "FINANCIAL", display: { ...display, scope: [] } },
+    { ...item({}), risk: "FINANCIAL" },
+  ]);
+  const body = await response.json();
+  assert.deepEqual(body[0].display, display);
+  assert.equal(body[1].display.available, false);
+  assert.equal(body[2].display, null);
 });
