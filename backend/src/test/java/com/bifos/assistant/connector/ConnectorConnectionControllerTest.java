@@ -1,11 +1,15 @@
 package com.bifos.assistant.connector;
 
 import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
+import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
+import com.bifos.assistant.connector.connection.application.dto.ScheduledTaskState;
+import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -75,8 +79,10 @@ class ConnectorConnectionControllerTest {
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final ConnectorBindingAlerts alerts = mock(ConnectorBindingAlerts.class);
     private final SpecialistAgentCreator specialists = mock(SpecialistAgentCreator.class);
+    private final ConnectionLifecycleListener lifecycle = mock(ConnectionLifecycleListener.class);
+    private final ScheduledTaskStates scheduledTasks = mock(ScheduledTaskStates.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-        new ConnectorConnectionController(service, specialists, currentUser),
+        new ConnectorConnectionController(service, specialists, List.of(lifecycle), scheduledTasks, currentUser),
         new ConnectorConnectionAdminController(service, currentUser, alerts),
         new AdminAgentConnectionController(bindingService, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
@@ -234,6 +240,27 @@ class ConnectorConnectionControllerTest {
         mvc.perform(get("/api/v1/connections/" + DEMO))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.autoSpecialist").isEmpty());
+        // 준비된 등록과 확인은 붙이기 다음에 연결 준비를 알린다. 읽기는 알리지 않는다(ADR-20261130 / plugin-routines)
+        verify(lifecycle, times(2)).ready(MEMBER, DEMO);
+    }
+
+
+    @Test
+    @DisplayName("연결 응답은 그 플러그인이 선언한 정기 작업의 상태를 읽을 때 계산해 담고, 선언이 없으면 빈 목록이다")
+    void connectionCarriesScheduledTaskStates() throws Exception {
+        when(service.read(MEMBER, DEMO)).thenReturn(snapshot(ConnectionStatus.READY));
+        when(scheduledTasks.of(MEMBER, DEMO)).thenReturn(List.of(
+            new ScheduledTaskState("month-end-review", "말일 지출 리뷰", ScheduledTaskState.LIMIT_REACHED)))
+            .thenReturn(List.of());
+
+        mvc.perform(get("/api/v1/connections/" + DEMO))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.scheduledTasks[0].key").value("month-end-review"))
+            .andExpect(jsonPath("$.scheduledTasks[0].title").value("말일 지출 리뷰"))
+            .andExpect(jsonPath("$.scheduledTasks[0].state").value("LIMIT_REACHED"));
+        mvc.perform(get("/api/v1/connections/" + DEMO))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.scheduledTasks").isEmpty());
     }
 
 
@@ -341,6 +368,9 @@ class ConnectorConnectionControllerTest {
 
         verify(service).check(MEMBER, DEMO);
         verify(service).disconnect(MEMBER, DEMO);
+        // 준비되지 않은 확인은 알리지 않고, 해제는 커밋 뒤 해제를 알린다
+        verify(lifecycle, never()).ready(any(), any());
+        verify(lifecycle).disconnected(MEMBER, DEMO);
     }
 
 

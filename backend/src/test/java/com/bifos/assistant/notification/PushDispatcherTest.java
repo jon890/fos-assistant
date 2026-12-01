@@ -53,7 +53,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 알림이 커밋되면 그 사용자의 기기로 웹 푸시를 보내는지 본다(ADR-20261120 / web-push).
  *
  * <p>보내기는 {@link RecordingWebPushClient} 가 네트워크 없이 받는다. 기기 키는 검사 안에서 만든 P-256 키 쌍이라 받은 본문을 풀어 볼 수
- * 있다. 계약은 {@code docs/features/attention/design.md} 의 「보내기」 다.
+ * 있다. 계약은 {@code docs/features/proactive/attention/design.md} 의 「보내기」 다.
  */
 @BackendIntegrationTest
 @ExtendWith(OutputCaptureExtension.class)

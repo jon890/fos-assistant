@@ -15,7 +15,7 @@ import type { MentionDelegation } from "@/lib/mention";
 
 /**
  * 답 본문 아래의 맡긴 줄이다. 「(이름표) 비서 → 쇼핑 담당에게 맡김 · 진행 중」. 맡긴 자리는 저장되지 않으므로 늘 본문 아래에
- * 두어 새로 고쳐도 같은 자리다(docs/features/agent-team/design.md 의 DECISION13).
+ * 두어 새로 고쳐도 같은 자리다(docs/features/agent/agent-team/design.md 의 DECISION13).
  */
 export function DelegationLines({ lines }: { lines: DelegationLine[] }) {
   const from = useAnswerAgent();
@@ -54,7 +54,7 @@ export function DelegationLines({ lines }: { lines: DelegationLine[] }) {
 
 /**
  * `@` 로 맡긴 질문 아래의 줄이다. 「(이름표) 나 → 쇼핑 담당에게 맡김 · 진행 중」. 맡긴 줄과 같은 크기다
- * (docs/features/agent-team/design.md 의 「PR4 @ 멘션」).
+ * (docs/features/agent/agent-team/design.md 의 「PR4 @ 멘션」).
  */
 export function MentionLine({ line }: { line: MentionDelegation }) {
   const agent = labelIdentity(line.agent);

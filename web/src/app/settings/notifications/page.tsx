@@ -7,7 +7,7 @@ import { appName } from "@/lib/app-name";
 export const metadata: Metadata = { title: "알림" };
 
 /**
- * 설정의 「알림」 화면이다(docs/features/attention/spec.md 의 REQ1-REQ3). 이 기기에서 웹 푸시를 받을지 정하고 내 기기를 본다.
+ * 설정의 「알림」 화면이다(docs/features/proactive/attention/spec.md 의 REQ1-REQ3). 이 기기에서 웹 푸시를 받을지 정하고 내 기기를 본다.
  */
 export default async function NotificationSettingsPage() {
   const session = await auth();

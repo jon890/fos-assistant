@@ -1,6 +1,6 @@
 ## ADR-074: 지금 화면은 원래 기록을 읽어 만든 view 이고 정해진 카드 다섯만 그린다
 
-- **status**: `retired`. 2026-11-30 [기본 대화 하나 스펙](../../../../docs/features/single-chat-ui/spec.md) DECISION7, DECISION43 으로 「지금 볼 것」 화면(`/now`)을 지웠다. 할 일과 제안은 기본 대화의 카드와 옆 패널, 새 알림은 기본 대화의 알림 줄이 맡는다. 판정 API 와 반응 기록은 관리자 지표가 읽어 남았고, 그 계약은 [`docs/features/attention.md`](../../../../docs/features/attention.md) 가 갖는다
+- **status**: `retired`. 2026-11-30 [기본 대화 하나 스펙](../../../../docs/features/chat/single-chat-ui/spec.md) DECISION7, DECISION43 으로 「지금 볼 것」 화면(`/now`)을 지웠다. 할 일과 제안은 기본 대화의 카드와 옆 패널, 새 알림은 기본 대화의 알림 줄이 맡는다. 판정 API 와 반응 기록은 관리자 지표가 읽어 남았고, 그 계약은 [`docs/features/proactive/attention/README.md`](../../../../docs/features/proactive/attention/README.md) 가 갖는다
 - **결정**: #161 의 Living View 를 **지금 화면**이라 부른다. 주소는 `/now` 이고 사이드바 최상단 「새 대화」 단추 바로 아래의 「지금 볼 것」 링크로 들어간다.
   홈 `/` 은 새 대화 화면 그대로 두고, 「확인할 것 N건」 한 줄만 더한다. 그 한 줄은 홈을 그린 뒤에 채운다.
 
@@ -39,7 +39,7 @@
     - 홈의 첫 반응 시간이 지금과 같다.
     - 지금 화면을 지워도 원래 기록과 다른 화면이 그대로다.
   - 감당할 것:
-    - 화면을 열 때마다 여러 기록을 읽는다. 항목 수와 기간에 상한을 둔다([`docs/features/attention.md`](../../../../docs/features/attention.md)).
+    - 화면을 열 때마다 여러 기록을 읽는다. 항목 수와 기간에 상한을 둔다([`docs/features/proactive/attention/README.md`](../../../../docs/features/proactive/attention/README.md)).
     - 카드를 더하려면 코드와 이 결정을 고쳐야 한다. 오늘과 다음, 비용 이상, 중요 맥락이 그 후보다.
     - 고정이 없어 사용자가 원하는 항목을 늘 위에 두지 못한다.
-- **적용 범위**: 화면의 배치와 폭별 동작, 문구는 [`docs/features/attention.md`](../../../../docs/features/attention.md), 응답과 판정은 [`docs/features/attention.md`](../../../../docs/features/attention.md) 가 갖는다.
+- **적용 범위**: 화면의 배치와 폭별 동작, 문구는 [`docs/features/proactive/attention/README.md`](../../../../docs/features/proactive/attention/README.md), 응답과 판정은 [`docs/features/proactive/attention/README.md`](../../../../docs/features/proactive/attention/README.md) 가 갖는다.

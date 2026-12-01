@@ -21,7 +21,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /**
- * 배포 뒤 확인을 시작하고 읽는다(docs/features/agent-quality/design.md 의 「관리자 API」). 관리자인지는 부르는 쪽이 먼저 확인한다.
+ * 배포 뒤 확인을 시작하고 읽는다(docs/features/admin/agent-quality/design.md 의 「관리자 API」). 관리자인지는 부르는 쪽이 먼저 확인한다.
  *
  * <p>그룹에 도는 확인은 하나다. 도는 확인이 있으면 새로 만들지 않고 그 줄을 돌려준다. 같은 배포에서 두 번 불러도 하나다.
  */

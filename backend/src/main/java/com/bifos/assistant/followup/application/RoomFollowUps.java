@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 기본 대화가 보일 할 일과 제안이다. 자리는 {@code docs/features/single-chat-ui/design.md} 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다.
+ * 기본 대화가 보일 할 일과 제안이다. 자리는 {@code docs/features/chat/single-chat-ui/design.md} 의 「할 일과 알림의 새 자리(PR1)」 가 갖는다.
  *
  * <p>그 사용자의 열린 할 일과 제안을 모두 주고, 기본 대화의 답이 낸 줄에는 그 답의 실행 번호를 붙인다. 기본 대화가 아닌 대화를 물으면 비어 있다. 보관함
  * 대화의 옆 패널에는 이 절이 없다.

@@ -16,7 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 첫 에이전트의 이름을 「비서」 로 바꾸는 마이그레이션을 본다(docs/features/agent-team/spec.md 의 DECISION5).
+ * 첫 에이전트의 이름을 「비서」 로 바꾸는 마이그레이션을 본다(docs/features/agent/agent-team/spec.md 의 DECISION5).
  *
  * <p>테스트 DB 는 엔티티로 스키마를 만들므로 운영과 같은 Flyway 스키마를 여기서 따로 만든다.
  */

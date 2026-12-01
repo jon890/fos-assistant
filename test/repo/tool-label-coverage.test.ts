@@ -1,5 +1,5 @@
 /**
- * 비서가 받을 수 있는 도구마다 작업 과정의 한국어 이름과 종류가 있는지 본다(docs/features/app-shell/spec.md REQ14).
+ * 비서가 받을 수 있는 도구마다 작업 과정의 한국어 이름과 종류가 있는지 본다(docs/features/chat/app-shell/spec.md REQ14).
  *
  * <p>도구 이름은 도구를 등록하는 곳에서 읽는다.
  * - Control Plane MCP 도구: `McpToolCatalog.tools()` 와 그것이 부르는 정의 메서드

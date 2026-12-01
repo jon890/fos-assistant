@@ -22,7 +22,7 @@ export function awaitingAcknowledge(
 }
 
 /**
- * 결과를 모르는 승인 카드의 「확인했어요」 단추다. 동작은 `docs/features/connector-policy.md` 의 「화면」 이 갖는다.
+ * 결과를 모르는 승인 카드의 「확인했어요」 단추다. 동작은 `docs/features/connectors/connector-policy/README.md` 의 「화면」 이 갖는다.
  *
  * <p>누르면 확인 요청을 보내고 성공하면 바뀐 줄을 `onChanged` 에 넘긴다. 상태는 `UNKNOWN` 그대로이고 확인 시각만 찬다.
  * 실패하면 오류를 보이고 `null` 을 넘겨 목록을 다시 읽게 한다. `notice` 가 있으면 단추 위에 경고로 보인다.

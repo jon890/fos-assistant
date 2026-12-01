@@ -1,5 +1,5 @@
 /**
- * 답 안 브라우저 카드의 상태와 대화의 상태 줄을 정하는 순수 함수다. 판정은 `docs/features/chat-service-connection/design.md` 의
+ * 답 안 브라우저 카드의 상태와 대화의 상태 줄을 정하는 순수 함수다. 판정은 `docs/features/connectors/chat-service-connection/design.md` 의
  * 「PR5 브라우저 카드」, 「PR5 상태 줄」 이 갖는다. 이 파일은 상대 import 만 쓴다. 단위 테스트가 `node --test` 로 직접 불러서다.
  */
 import { bareName } from "./tool-label.ts";

@@ -27,7 +27,7 @@ type ToolUse = {
 
 /**
  * 답 안 브라우저 카드와 대화의 상태 줄을 만든다. 판정은 `@/lib/status-line` 이, 카탈로그는 판정에 플러그인 도구가 있을 때 한 번만 읽는다.
- * 동작은 `docs/features/chat-service-connection/design.md` 의 「PR5 브라우저 카드」, 「PR5 상태 줄」 이 갖는다.
+ * 동작은 `docs/features/connectors/chat-service-connection/design.md` 의 「PR5 브라우저 카드」, 「PR5 상태 줄」 이 갖는다.
  */
 export function useBrowserCards({
   conversationId,

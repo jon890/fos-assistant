@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 답 안 브라우저 카드의 탭과 그림이다(docs/features/chat-service-connection/design.md 의 「PR5 브라우저 카드」).
+ * 답 안 브라우저 카드의 탭과 그림이다(docs/features/connectors/chat-service-connection/design.md 의 「PR5 브라우저 카드」).
  *
  * <p>대화의 주인이고 그 실행이 그 대화의 것일 때만 답한다. 그림은 저장하지 않는 응답이다({@code no-store}).
  */

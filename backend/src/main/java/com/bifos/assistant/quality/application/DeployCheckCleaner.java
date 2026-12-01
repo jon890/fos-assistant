@@ -36,7 +36,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 배포 뒤 확인이 평가 전용 사용자에게 만든 것을 지운다(docs/features/agent-quality/design.md 의 「기능별 문항과 판정」).
+ * 배포 뒤 확인이 평가 전용 사용자에게 만든 것을 지운다(docs/features/admin/agent-quality/design.md 의 「기능별 문항과 판정」).
  *
  * <p>통과한 기능의 대화와 만든 것은 바로, 실패한 기능의 것은 보관 기간 뒤 하루 한 번 지운다. 실행 기록 줄은 지우지 않는다(rule-49).
  * 지우다 실패해도 확인 결과는 바꾸지 않고 경고 로그만 남긴다. 하루 정리가 다시 지운다.

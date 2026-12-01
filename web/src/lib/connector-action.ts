@@ -1,3 +1,4 @@
+import type { PreparedDisplay } from "@/lib/prepared-display";
 import type { AgentLabel } from "@/lib/delegation";
 import type { ToolRisk } from "@/lib/connection";
 import { connectorActionErrorMessage } from "./connector-action-error.ts";
@@ -73,6 +74,7 @@ export type ConnectorAction = {
   limitChange: LimitChangeSummary | null;
   /** 주문서 준비 줄(구매)의 카드 요약이다. 그 줄이 아니거나 옛 서버면 없거나 null 이다. */
   checkout?: CheckoutSummary | null;
+  display?: PreparedDisplay | null;
   /** 대화의 에이전트와 다른 에이전트가 요청한 줄이면 그 이름표다. 승인과 거절 응답과 옛 서버는 싣지 않는다 */
   requestedBy?: AgentLabel | null;
   /** 결과를 모르는 줄을 주인이 확인한 시각이다. 확인하지 않았거나 옛 서버면 없거나 null 이다 */

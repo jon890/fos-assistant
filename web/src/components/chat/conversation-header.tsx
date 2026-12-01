@@ -25,7 +25,7 @@ type Props = {
 
 /**
  * 메시지가 있는 대화와 기본 대화의 머리 줄이다. 그 대화의 이름표와 이름, 이름 아래 맡긴 일 한 줄, 오른쪽 끝 「할 일」 단추를 둔다
- * (docs/features/app-shell/spec.md 의 REQ10, single-chat-ui design 「위 막대 한 줄」). 대화의 에이전트는 바뀌지 않는다.
+ * (docs/features/chat/app-shell/spec.md 의 REQ10, single-chat-ui design 「위 막대 한 줄」). 대화의 에이전트는 바뀌지 않는다.
  */
 export function ConversationHeader({
   answerAgent,

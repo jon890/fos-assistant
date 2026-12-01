@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.presentation;
 
 import com.bifos.assistant.agent.application.dto.AgentLabel;
+import com.bifos.assistant.connector.approval.application.dto.PreparedActionDisplay;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftActionSummary;
 import com.bifos.assistant.connector.approval.application.dto.ConnectorConversationGrantView;
@@ -17,7 +18,7 @@ import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 승인 줄과 상시 허락 경로의 요청과 응답 모양이다. 계약은 {@code docs/features/connector-policy.md} 의 「플러그인 승인」 이 갖는다. */
+/** 승인 줄과 상시 허락 경로의 요청과 응답 모양이다. 계약은 {@code docs/features/connectors/connector-policy/README.md} 의 「플러그인 승인」 이 갖는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ConnectorActionDtos {
 
@@ -62,6 +63,7 @@ public final class ConnectorActionDtos {
         AgentLabel requestedBy,
         CheckoutActionSummary checkout,
         Instant acknowledgedAt,
+        PreparedActionDisplay display,
         Long rootExecutionId) {
 
         public static ActionView from(ConnectorActionView action) {
@@ -109,8 +111,7 @@ public final class ConnectorActionDtos {
                 limitChange,
                 requestedBy,
                 null,
-                action.acknowledgedAt(),
-                null);
+                action.acknowledgedAt(), null, null);
         }
 
 
@@ -118,7 +119,14 @@ public final class ConnectorActionDtos {
         public ActionView withCheckout(CheckoutActionSummary summary) {
             return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
                 expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, limitChange,
-                requestedBy, summary, acknowledgedAt, rootExecutionId);
+                requestedBy, summary, acknowledgedAt, display, rootExecutionId);
+        }
+
+
+        public ActionView withDisplay(PreparedActionDisplay summary) {
+            return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
+                expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, limitChange,
+                requestedBy, checkout, acknowledgedAt, summary, rootExecutionId);
         }
 
 
@@ -126,7 +134,7 @@ public final class ConnectorActionDtos {
         public ActionView withRoot(Long root) {
             return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
                 expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, limitChange,
-                requestedBy, checkout, acknowledgedAt, root);
+                requestedBy, checkout, acknowledgedAt, display, root);
         }
     }
 

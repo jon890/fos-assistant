@@ -6,7 +6,7 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 대화 안에 맡긴 줄, 결과 도착 줄, 승인 카드의 요청 에이전트가 보이는지 본다(docs/features/agent-team/spec.md 의 REQ3, REQ4).
+ * 대화 안에 맡긴 줄, 결과 도착 줄, 승인 카드의 요청 에이전트가 보이는지 본다(docs/features/agent/agent-team/spec.md 의 REQ3, REQ4).
  *
  * <p>위임은 가짜 Hermes 가 만들지 않으므로 이력과 대화 단위 SSE 를 대역한다. 칸의 모양은 `ChatDtos.MessageView` 와 같다.
  */

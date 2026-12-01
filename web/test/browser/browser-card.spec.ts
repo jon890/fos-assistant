@@ -5,7 +5,7 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 답 안 브라우저 카드와 상태 줄을 본다(docs/features/chat-service-connection/spec.md 의 REQ9, REQ10, REQ11).
+ * 답 안 브라우저 카드와 상태 줄을 본다(docs/features/connectors/chat-service-connection/spec.md 의 REQ9, REQ10, REQ11).
  *
  * <p>저장된 답의 작업 과정에 브라우저 도구를 넣고, 카드 탭과 그림 응답, 열린 넘기기를 route 로 바꿔 상태를 만든다. 그림 요청은 횟수만 센다.
  */

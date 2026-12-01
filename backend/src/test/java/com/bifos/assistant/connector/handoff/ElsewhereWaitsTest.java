@@ -32,7 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 기본 대화의 맡긴 일 카드 응답에 붙는 다른 대화의 기다리는 것을 본다(docs/features/single-chat-ui/design.md 의 「위 막대 한 줄(PR1)」).
+ * 기본 대화의 맡긴 일 카드 응답에 붙는 다른 대화의 기다리는 것을 본다(docs/features/chat/single-chat-ui/design.md 의 「위 막대 한 줄(PR1)」).
  * 판정 줄은 각 경로가 남기는 모양으로 직접 넣는다.
  */
 @BackendIntegrationTest

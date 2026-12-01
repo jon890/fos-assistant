@@ -230,7 +230,7 @@ export const memoryScenario: Scenario = {
     }
 
     step("같은 사용자와 같은 에이전트가 받는 Memory 구역은 항상 층 본문과 색인이 정해진 모양 그대로다");
-    // 화면으로 만든 짧은 개인 사실은 본문이 요약이라 요약 구역에 들고, 긴 본문은 색인에 제목만 있다(docs/features/memory.md 의 「요약 구역」).
+    // 화면으로 만든 짧은 개인 사실은 본문이 요약이라 요약 구역에 들고, 긴 본문은 색인에 제목만 있다(docs/features/memory/memory/README.md 의 「요약 구역」).
     const groupAlways = expectStatus(
       await call(context, "/memories", {
         method: "POST",

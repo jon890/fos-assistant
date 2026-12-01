@@ -9,7 +9,7 @@ import {
   statusLine,
 } from "../../src/lib/status-line.ts";
 
-// 브라우저 카드와 상태 줄의 판정이다(docs/features/chat-service-connection/design.md 의 「PR5 브라우저 카드」, 「PR5 상태 줄」).
+// 브라우저 카드와 상태 줄의 판정이다(docs/features/connectors/chat-service-connection/design.md 의 「PR5 브라우저 카드」, 「PR5 상태 줄」).
 
 const catalog = browserCatalog([
   { ownerBrowser: true, tools: [{ name: "product_search" }] },

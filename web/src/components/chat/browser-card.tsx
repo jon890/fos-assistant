@@ -18,7 +18,7 @@ const noop = () => {};
 
 /**
  * 답 안의 브라우저 카드다. 그 답의 실행이 다룬 마지막 탭의 작은 그림과 상태 한 줄을 보인다. 동작은
- * `docs/features/chat-service-connection/design.md` 의 「PR5 브라우저 카드」 가 갖는다.
+ * `docs/features/connectors/chat-service-connection/design.md` 의 「PR5 브라우저 카드」 가 갖는다.
  *
  * <p>그림은 카드가 화면에 보이고 끝나지 않았을 때만 2초마다 받는다. 끝나면 그림을 버린다. 그림 자리는 그림이 있든 없든 높이가 같다.
  * 누르면 그 탭을 원격 화면으로 카드 자리(좁은 화면은 전체 화면)에 연다.

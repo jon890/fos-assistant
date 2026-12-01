@@ -1,9 +1,10 @@
 // 코드 규칙: rule-53. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { AREA_DATA, FEATURES_DIR, STATUSES, readFeatures, renderAreaIndex, renderRootIndex } from "../../scripts/docs/feature-docs.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
 
@@ -13,17 +14,37 @@ const ROOT_NAMES = new Set(["prd.md", "code-architecture.md"]);
 /** 모듈(`backend/`, `web/`, `hermes/`)의 `docs/` 바로 아래에 둘 수 있는 이름이다. 규칙은 ADR-20261009 / docs-per-module 이 정한다. */
 const MODULE_NAMES = new Set(["code-architecture.md", "data-schema.md"]);
 
-/** 루트 `docs/features/` 아래 기능 문서의 이름이다. 규칙은 ADR-20261009 / feature-docs 가 정한다. */
-const FEATURE_DOC = /^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
-
-/** 플러그인 하나의 개발 내용을 갖는 기능 파일이다. 「절로 더한다」 의 예외이고 ADR-20261009 / feature-docs 가 정한다. */
-const CONNECTOR_DOC = /^([a-z0-9]+(?:-[a-z0-9]+)*)-connector\.md$/;
+/** 기능 폴더 하나의 이름이다. 소문자 영문과 숫자, 하이픈이다. */
+const FEATURE_ID = "[a-z0-9]+(?:-[a-z0-9]+)*";
 
 /**
- * 기능 폴더 `docs/features/<id>/` 안에 둘 수 있는 파일이다. 같은 이름의 기능 파일이 있어야 한다.
- * 스펙 `spec.md`, 기술 설계 `design.md`, 계획 `tasks/<계획>/index.json` 과 `phase-NN.md`, `verification-plan.md`, `remote-verification.md` 다. 규칙은 ADR-20261102 / feature-loop 가 정한다.
+ * 기능 폴더 `docs/features/<영역>/<id>/` 안에 둘 수 있는 파일이다.
+ * 지금 동작 `README.md`, 스펙 `spec.md`, 기술 설계 `design.md`, 계획 `tasks/<계획>/index.json` 과 `phase-NN.md`, `verification-plan.md`, `remote-verification.md` 다.
+ * 규칙은 ADR-20261201 / feature-areas 가 정한다.
  */
-const FEATURE_FOLDER_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:spec\.md|design\.md|tasks\/[a-z0-9]+(?:-[a-z0-9]+)*\/(?:index\.json|verification-plan\.md|remote-verification\.md|phase-\d{2}\.md))$/;
+// 기능 id `tasks` 는 막는다. 이동 스크립트가 영역 이름과 같은 기능의 옛 계획 폴더(`docs/features/chat/tasks/`)로 읽는다.
+const FEATURE_FOLDER_FILE = new RegExp(`^([a-z0-9]+)/(?!tasks/)(${FEATURE_ID})/(?:README\\.md|spec\\.md|design\\.md|tasks/${FEATURE_ID}/(?:index\\.json|verification-plan\\.md|remote-verification\\.md|phase-\\d{2}\\.md))$`);
+
+/** 플러그인 하나의 개발 내용을 갖는 기능 폴더다. ADR-20261009 / feature-docs 의 예외이고 같은 이름의 플러그인 디렉터리가 있어야 한다. */
+const CONNECTOR_ID = /^([a-z0-9]+(?:-[a-z0-9]+)*)-connector$/;
+
+/** `docs/features/` 아래 파일 하나의 문제다. `name` 은 `docs/features/` 뒤의 경로다. */
+function featureProblemOf(name: string): string | undefined {
+  if (name === "README.md") return undefined;
+  if (!name.includes("/")) {
+    return /\.md$/.test(name) ? "옛 꼴의 기능 파일이다. docs/features/<영역>/<id>/README.md 로 옮긴다(node scripts/docs/move-features.ts)" : "docs/features/ 바로 아래에는 README.md 와 영역 폴더만 둔다";
+  }
+  const area = name.split("/")[0];
+  if (!(area in AREA_DATA.areas)) return "docs/features/ 아래 폴더는 scripts/docs/feature-areas.json 의 영역만 둔다. 옛 기능 폴더면 node scripts/docs/move-features.ts 로 옮긴다";
+  if (name === `${area}/README.md`) return undefined;
+  const match = FEATURE_FOLDER_FILE.exec(name);
+  if (!match) return "기능 폴더 <영역>/<id>/ 에는 README.md, spec.md, design.md, tasks/<계획>/index.json, phase-NN.md, verification-plan.md, remote-verification.md 만 둔다";
+  const connector = CONNECTOR_ID.exec(match[2])?.[1];
+  if (connector && !existsSync(join(REPO_ROOT, "hermes/connectors", connector))) {
+    return "플러그인별 기능 폴더는 같은 이름의 hermes/connectors/<id>/ 가 있어야 한다";
+  }
+  return undefined;
+}
 
 /** 정해진 이름 밖에 두는 문서와 그 까닭이다. 까닭이 없으면 더하지 않는다. */
 export const EXCEPTIONS: Record<string, string> = {
@@ -60,20 +81,7 @@ export function problemOf(file: string): string | undefined {
     if (rest.startsWith("images/")) return undefined;
     // rule-53: 규칙 번호와 목록의 대응은 rule-index.test.ts가 확인한다.
     if (!inDocs[1] && /^code-rules\/(?:INDEX|rule-[1-9]\d*)\.md$/.test(rest)) return undefined;
-    if (!inDocs[1] && rest.startsWith("features/")) {
-      const name = rest.slice("features/".length);
-      const folder = FEATURE_FOLDER_FILE.exec(name)?.[1];
-      if (folder) {
-        return existsSync(join(REPO_ROOT, "docs/features", `${folder}.md`)) ? undefined : "기능 폴더는 같은 이름의 기능 파일 docs/features/<id>.md 가 있어야 한다";
-      }
-      if (name.includes("/")) return "docs/features/ 아래 하위 디렉터리에는 <id>/spec.md, <id>/design.md, <id>/tasks/<계획>/index.json, phase-NN.md, verification-plan.md, remote-verification.md 만 둔다";
-      if (!FEATURE_DOC.test(name)) return "docs/features/ 아래에는 소문자 영문과 숫자, 하이픈 이름의 .md 만 둔다";
-      const connector = CONNECTOR_DOC.exec(name)?.[1];
-      if (connector && !existsSync(join(REPO_ROOT, "hermes/connectors", connector))) {
-        return "플러그인별 기능 파일은 같은 이름의 hermes/connectors/<id>/ 가 있어야 한다";
-      }
-      return undefined;
-    }
+    if (!inDocs[1] && rest.startsWith("features/")) return featureProblemOf(rest.slice("features/".length));
     if (rest.includes("/")) return "docs 아래에 하위 디렉터리를 두지 않는다";
     if ((inDocs[1] ? MODULE_NAMES : ROOT_NAMES).has(rest) || file in EXCEPTIONS) return undefined;
     return "정해진 이름이 아니다. 기능은 docs/features/ 의 기능 파일이나 그 절로 더한다";
@@ -117,58 +125,77 @@ test("예외 목록의 파일이 있다", () => {
 });
 
 test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파일은 실패한다", () => {
-  for (const file of ["docs/prd.md", "docs/code-architecture.md", "backend/docs/data-schema.md", "web/docs/code-architecture.md", "docs/privacy.md", "docs/adr/INDEX.md", "backend/docs/adr/archive/ADR-006-x.md", "docs/features/agent-skill.md", "docs/features/chat.md", "docs/features/gmail-connector.md", "docs/features/tossinvest-connector.md"]) {
+  for (const file of ["docs/prd.md", "docs/code-architecture.md", "backend/docs/data-schema.md", "web/docs/code-architecture.md", "docs/privacy.md", "docs/adr/INDEX.md", "backend/docs/adr/archive/ADR-006-x.md"]) {
     assert.equal(problemOf(file), undefined, file);
   }
-  for (const file of ["backend/docs/flow.md", "web/docs/flow.md", "web/docs/prd.md", "docs/flow.md", "docs/data-schema.md", "docs/connectors.md", "backend/docs/memory.md", "web/docs/frontend/chat.md", "docs/features/x/y.md", "backend/docs/features/x.md", "docs/features/Chat.md", "docs/features/no-such-service-connector.md", "notes.md", ".claude/notes.md", "hermes/plugins/x/NOTES.md"]) {
+  for (const file of ["backend/docs/flow.md", "web/docs/flow.md", "web/docs/prd.md", "docs/flow.md", "docs/data-schema.md", "docs/connectors.md", "backend/docs/memory.md", "web/docs/frontend/chat.md", "backend/docs/features/x.md", "notes.md", ".claude/notes.md", "hermes/plugins/x/NOTES.md"]) {
     assert.notEqual(problemOf(file), undefined, file);
   }
 });
 
-test("기능 폴더는 같은 이름의 기능 파일이 있는 <id>/ 의 스펙, 설계, 계획 파일만 허용한다", () => {
+test("기능 문서는 영역 폴더 아래 기능 폴더의 README, 스펙, 설계, 계획 파일만 허용한다", () => {
   for (const file of [
-    "docs/features/chat/spec.md",
-    "docs/features/gmail-connector/spec.md",
-    "docs/features/agent-skill/spec.md",
-    "docs/features/chat/design.md",
-    "docs/features/chat/tasks/cancel-api/index.json",
-    "docs/features/chat/tasks/cancel-api/phase-01.md",
-    "docs/features/chat/tasks/cancel-api/verification-plan.md",
-    "docs/features/chat/tasks/cancel-api/remote-verification.md",
-    "docs/features/chat/tasks/plan313-test-slimming/phase-12.md",
+    "docs/features/README.md",
+    "docs/features/chat/README.md",
+    "docs/features/chat/chat/README.md",
+    "docs/features/chat/new-thing/README.md",
+    "docs/features/chat/chat/spec.md",
+    "docs/features/chat/chat/design.md",
+    "docs/features/connectors/gmail-connector/README.md",
+    "docs/features/chat/chat/tasks/cancel-api/index.json",
+    "docs/features/chat/chat/tasks/cancel-api/phase-01.md",
+    "docs/features/chat/chat/tasks/cancel-api/verification-plan.md",
+    "docs/features/chat/chat/tasks/cancel-api/remote-verification.md",
+    "docs/features/chat/chat/tasks/plan313-test-slimming/phase-12.md",
   ]) {
     assert.equal(problemOf(file), undefined, file);
   }
   for (const file of [
-    "docs/features/no-such-feature/spec.md",
-    "docs/features/no-such-feature/design.md",
-    "docs/features/no-such-feature/tasks/cancel-api/phase-01.md",
-    "docs/features/chat/SPEC.md",
-    "docs/features/chat/DESIGN.md",
+    // 옛 꼴은 다시 생기면 실패한다.
+    "docs/features/chat.md",
+    "docs/features/agent-skill.md",
+    "docs/features/agent-skill/spec.md",
+    "docs/features/agent-skill/tasks/cancel-api/phase-01.md",
+    "docs/features/notes.txt",
+    "docs/features/no-such-area/x/README.md",
+    "docs/features/connectors/no-such-service-connector/README.md",
     "docs/features/chat/notes.md",
-    "docs/features/chat/sub/spec.md",
-    "docs/features/chat/sub/design.md",
-    "docs/features/Chat/spec.md",
-    "docs/features/x/y.md",
-    "docs/features/chat/tasks/phase-01.md",
-    "docs/features/chat/tasks/index.json",
-    "docs/features/chat/tasks/cancel-api/notes.md",
-    "docs/features/chat/tasks/verification-plan.md",
-    "docs/features/chat/remote-verification.md",
-    "docs/features/chat/tasks/remote-verification.md",
-    "docs/features/chat/tasks/cancel-api/Remote-Verification.md",
-    "docs/features/chat/tasks/cancel-api/sub/remote-verification.md",
-    "docs/features/no-such-feature/tasks/cancel-api/remote-verification.md",
-    "docs/features/chat/tasks/cancel-api/Verification-Plan.md",
-    "docs/features/chat/tasks/cancel-api/phase-1.md",
-    "docs/features/chat/tasks/cancel-api/Phase-01.md",
-    "docs/features/chat/tasks/cancel-api/sub/phase-01.md",
-    "docs/features/chat/tasks/Cancel_Api/phase-01.md",
+    "docs/features/chat/chat/SPEC.md",
+    "docs/features/chat/chat/notes.md",
+    "docs/features/chat/Chat/spec.md",
+    "docs/features/chat/chat/sub/spec.md",
+    "docs/features/chat/chat/tasks/phase-01.md",
+    "docs/features/chat/chat/tasks/index.json",
+    "docs/features/chat/chat/tasks/cancel-api/notes.md",
+    "docs/features/chat/chat/remote-verification.md",
+    "docs/features/chat/chat/tasks/cancel-api/Phase-01.md",
+    "docs/features/chat/chat/tasks/cancel-api/phase-1.md",
+    "docs/features/chat/chat/tasks/Cancel_Api/phase-01.md",
+    "docs/features/chat/x/y/README.md",
+    "docs/features/agent/tasks/README.md",
     "docs/contracts/run.md",
-    "backend/docs/features/chat/spec.md",
-    "backend/docs/features/chat/design.md",
+    "backend/docs/features/chat/chat/spec.md",
   ]) {
     assert.notEqual(problemOf(file), undefined, file);
+  }
+});
+
+test("기능 폴더마다 README 가 있고 맨 위에 진행 상태 줄이 있다", () => {
+  const problems = readFeatures().flatMap((entry) => {
+    const where = `${FEATURES_DIR}/${entry.area}/${entry.id}/README.md`;
+    if (!existsSync(join(REPO_ROOT, where))) return [`${where}: 기능 폴더에 README.md 가 없다`];
+    return entry.status ? [] : [`${where}: 제목 다음 첫 줄이 「상태: ${STATUSES.join(" | ")}」 가 아니다`];
+  });
+  assert.deepEqual(problems, []);
+});
+
+test("기능 목록과 영역 목록 파일은 기능 README 에서 만든 내용과 같다", () => {
+  // 상태의 원본은 기능 README 다. 목록이 어긋나면 node scripts/docs/move-features.ts 로 다시 만든다.
+  const entries = readFeatures();
+  const read = (file: string) => (existsSync(join(REPO_ROOT, file)) ? readFileSync(join(REPO_ROOT, file), "utf8") : "");
+  assert.equal(read(`${FEATURES_DIR}/README.md`), renderRootIndex(entries));
+  for (const area of Object.keys(AREA_DATA.areas)) {
+    assert.equal(read(`${FEATURES_DIR}/${area}/README.md`), renderAreaIndex(area, entries), area);
   }
 });
 

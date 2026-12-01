@@ -62,7 +62,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
- * 대화 안의 맡긴 줄과 결과 도착 줄, 승인 카드의 요청 에이전트를 본다(docs/features/agent-team/spec.md 의 REQ3, REQ4).
+ * 대화 안의 맡긴 줄과 결과 도착 줄, 승인 카드의 요청 에이전트를 본다(docs/features/agent/agent-team/spec.md 의 REQ3, REQ4).
  *
  * <p>결과 도착 줄은 실제 자동 turn 이 남긴 알림 줄과 묶음으로 본다. 자동 turn 은 가상 스레드에서 돌아 끝날 때까지 기다린다.
  */

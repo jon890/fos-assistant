@@ -40,7 +40,7 @@ public class McpMemoryForgetTool {
     }
 
 
-    /** 기억 지우기를 청하지 못한 까닭마다 모델이 해 볼 다음 방법이다(docs/features/tool-fallback/design.md 의 「바꾸는 실패 글」). */
+    /** 기억 지우기를 청하지 못한 까닭마다 모델이 해 볼 다음 방법이다(docs/features/agent/tool-fallback/design.md 의 「바꾸는 실패 글」). */
     static ToolFailureText nextFor(String status) {
         return switch (status) {
             case "not_found" -> ToolFailureText.alternative(status, "memory_search 로 지울 기억의 번호를 찾아 다시 부르고, 없으면 사용자에게 되묻는다");

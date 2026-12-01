@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 브라우저 카드가 묻는 두 가지를 답한다(docs/features/chat-service-connection/design.md 의 「PR5 브라우저 카드」). 루트 실행의 트리가 띄운
+ * 브라우저 카드가 묻는 두 가지를 답한다(docs/features/connectors/chat-service-connection/design.md 의 「PR5 브라우저 카드」). 루트 실행의 트리가 띄운
  * 열린 사람 카드가 있는지, 플러그인이 쥔 탭이 어느 루트 실행의 것인지다.
  */
 @Component

@@ -41,7 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 배포 뒤 확인 한 줄({@code quality_run})의 쓰기를 맡는다. 쓰기마다 짧은 트랜잭션 하나다.
  *
  * <p>실행기는 Hermes 를 기다리는 동안 트랜잭션을 쥐지 않는다. 기능이 끝날 때마다 {@link #record} 로 결과를 더해, 도중에 서버가 다시
- * 떠도 실패한 기능의 대화 번호가 남는다(docs/features/agent-quality/design.md 의 「실행기 구현 메모」).
+ * 떠도 실패한 기능의 대화 번호가 남는다(docs/features/admin/agent-quality/design.md 의 「실행기 구현 메모」).
  */
 @Slf4j
 @Component

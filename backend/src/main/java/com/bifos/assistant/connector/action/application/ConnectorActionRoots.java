@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 사람 카드(승인, 넘기기)를 띄운 실행 트리의 루트 번호다. 하위 실행이 띄운 카드도 웹이 루트 실행의 답에 맞추게 한다
- * (docs/features/chat-service-connection/design.md 의 「PR5 브라우저 카드」).
+ * (docs/features/connectors/chat-service-connection/design.md 의 「PR5 브라우저 카드」).
  */
 @Service
 @RequiredArgsConstructor

@@ -10,7 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * turn 이 닫히면 그 실행 트리의 브라우저 카드 탭을 끝난 것으로 알린다(docs/features/chat-service-connection/design.md 의 「PR5 브라우저
+ * turn 이 닫히면 그 실행 트리의 브라우저 카드 탭을 끝난 것으로 알린다(docs/features/connectors/chat-service-connection/design.md 의 「PR5 브라우저
  * 카드」). 열린 사람 카드가 없으면 {@link BrowserRunTabs} 가 바로 지운다.
  */
 @Slf4j

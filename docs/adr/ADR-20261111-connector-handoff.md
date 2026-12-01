@@ -4,7 +4,7 @@
 - Date: 2026-11-11
 - **decision-type**: `architecture`
 - **areas**: `security, operations`
-- **현재 규칙의 원본**: 설계 [`docs/features/naver-shopping/design.md`](../features/naver-shopping/design.md) 의 「PR2 화면 넘기기(REQ7, REQ8)」, 스펙 [`spec.md`](../features/naver-shopping/spec.md) 의 REQ7, REQ8(사용자 확인 2026-11-10)
+- **현재 규칙의 원본**: 설계 [`docs/features/connectors/naver-shopping/design.md`](../features/connectors/naver-shopping/design.md) 의 「PR2 화면 넘기기(REQ7, REQ8)」, 스펙 [`spec.md`](../features/connectors/naver-shopping/spec.md) 의 REQ7, REQ8(사용자 확인 2026-11-10)
 - [ADR-026](ADR-026-에이전트가-물을-것은-답-끝의-태그로-두고-화면이-카드로-그린다.md) 의 묻는 카드처럼 실행은 기다리지 않고, 카드는 다음 메시지를 보내는 단추다. [ADR-070](ADR-070-알림은-control-plane-의-notification-표가-원장이고-웹은-사용자-단위-SSE-로-받는다.md) 의 `notification` 에 종류 하나를 더한다
 
 ### 결정
@@ -15,14 +15,14 @@
 
 | 항목 | 정한 것 |
 | --- | --- |
-| 결과 모양 | `isError` 없는 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code", "need", "tab"}}`. `need` 는 `login`, `captcha`, `device_check`, `bot_check`(봇 탐지), `unexpected_page`(예상 밖 화면, 2026-11-12 더함, [사람이 도와야 하는 지점 설계](../features/user-browser/design.md) 의 「PR2 넘기기 어휘 확장과 블로그 넘기기」). 사람이 「직접 할게요」 로 브라우저를 쥔 동안의 `human_browser`(탭 `tab` 을 비울 수 있다)는 [ADR-20261116 / browser-lock](ADR-20261116-browser-lock.md) 이 더했다. 결제(`payment`)와 탭 확인(`tab_check`)은 플러그인 결과로 받지 않고 주문서 채우기의 결과 판정이 직접 적는다([ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md), 2026-11-13 더함). 에이전트의 화면 조작이 사람만 할 단추 앞에서 멈춘 것(`human_step`)도 플러그인 결과로 받지 않고 화면 조작 승인 줄에 Control Plane 이 직접 적는다([에이전트 브라우저 설계](../features/agent-browser/design.md) 의 「PR3 사람 몫 자동 멈춤」, 2026-11-29 더함). `status` 와 `message`(끝나지 않았고 결과가 없다, 사람이 풀 때까지 다시 부르지 않는다)가 모델이 성공으로 읽지 않게 한다. 옛 모양 `{"error": {"code", "handoff": {"need", "tab"}}}` 는 fos-ctx 가 받기만 하고 플러그인은 내지 않는다 |
+| 결과 모양 | `isError` 없는 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code", "need", "tab"}}`. `need` 는 `login`, `captcha`, `device_check`, `bot_check`(봇 탐지), `unexpected_page`(예상 밖 화면, 2026-11-12 더함, [사람이 도와야 하는 지점 설계](../features/browser/user-browser/design.md) 의 「PR2 넘기기 어휘 확장과 블로그 넘기기」). 사람이 「직접 할게요」 로 브라우저를 쥔 동안의 `human_browser`(탭 `tab` 을 비울 수 있다)는 [ADR-20261116 / browser-lock](ADR-20261116-browser-lock.md) 이 더했다. 결제(`payment`)와 탭 확인(`tab_check`)은 플러그인 결과로 받지 않고 주문서 채우기의 결과 판정이 직접 적는다([ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md), 2026-11-13 더함). 에이전트의 화면 조작이 사람만 할 단추 앞에서 멈춘 것(`human_step`)도 플러그인 결과로 받지 않고 화면 조작 승인 줄에 Control Plane 이 직접 적는다([에이전트 브라우저 설계](../features/browser/agent-browser/design.md) 의 「PR3 사람 몫 자동 멈춤」, 2026-11-29 더함). `status` 와 `message`(끝나지 않았고 결과가 없다, 사람이 풀 때까지 다시 부르지 않는다)가 모델이 성공으로 읽지 않게 한다. 옛 모양 `{"error": {"code", "handoff": {"need", "tab"}}}` 는 fos-ctx 가 받기만 하고 플러그인은 내지 않는다 |
 | 알리는 곳 | `/internal/hermes/connector-handoff`. 판정 경로와 같은 profile 토큰과 서명 key. 서명할 글은 `v1-connector-handoff` 와 호출 네 칸(`hermes_tool`, `root_session_id`, `session_id`, `tool_call_id`), `code`, `need`, `tab` |
 | 받는 쪽 | 같은 호출의 판정 줄(`connector_action`)을 dedupe key 로 찾아, hook 에 통과로 답한 같은 등록 이름의 줄에만 넘기기 칸 넷을 비어 있을 때 한 번 적는다. 처음 적을 때 알림 `HANDOFF_REQUESTED` 한 건 |
 | 카드 | 웹이 그 대화의 열린 넘기기를 입력창 위에 그린다. 종류와 탭은 판정 줄에서만 온다. 「내 브라우저 열기」 는 그 탭을 고른 채 새 창을 열고, 「다 했어요」 는 정해 둔 글을 다음 메시지로 보낸다 |
 | 닫기 | (2026-11-28 대체됨, 아래 「대체된 부분」) 그 대화에서 사람이 보낸 turn(사용자의 다음 메시지, 「다 했어요」, 다시 생성)이 시작되면 `chat` 이 낸 사건(`byUser`)으로 `connector.handoff` 가 열린 넘기기를 닫고 그 알림을 읽음으로 바꾼다. 맡긴 일의 결과를 전하는 자동 turn, 예약 작업, 먼저 살펴보기, 사용자가 눌러 결과를 다시 전달하는 turn 은 닫지 않는다(2026-11-12) |
-| 남긴 탭 | 플러그인이 MCP 서버 프로세스 메모리에 두고 다음 탭 열기가 닫는다. 카드가 열려 있거나 그 탭에서 이어 가기를 기다리는 동안은 브라우저 중계가 그 탭 닫기를 409 로 거절한다. 플러그인은 그 실패를 무시하고 목록에서 잊는다([browser-cowork spec](../features/browser-cowork/spec.md) REQ11, DECISION28, 2026-11-17 고침) |
+| 남긴 탭 | 플러그인이 MCP 서버 프로세스 메모리에 두고 다음 탭 열기가 닫는다. 카드가 열려 있거나 그 탭에서 이어 가기를 기다리는 동안은 브라우저 중계가 그 탭 닫기를 409 로 거절한다. 플러그인은 그 실패를 무시하고 목록에서 잊는다([browser-cowork spec](../features/browser/browser-cowork/spec.md) REQ11, DECISION28, 2026-11-17 고침) |
 
-- **대체된 부분**: 「닫기」 행과 「감당할 것」 의 「카드를 닫는 기준이 「사람이 보낸 다음 turn」 이라」 는 [휴대폰 기본 대화 설계](../features/mobile-default-chat/design.md) 의 「넘기기의 상태」 가 대체했다(2026-11-28). 카드는 그 카드의 단추나 같은 플러그인의 다음 호출이 닫고, 사람이 보낸 turn 은 닫지 않는다. 「카드」 행의 「「다 했어요」 는 정해 둔 글을 다음 메시지로 보낸다」 도 닫기 API 가 처음 닫은 때만 보내는 것으로 바뀌었다.
+- **대체된 부분**: 「닫기」 행과 「감당할 것」 의 「카드를 닫는 기준이 「사람이 보낸 다음 turn」 이라」 는 [휴대폰 기본 대화 설계](../features/chat/mobile-default-chat/design.md) 의 「넘기기의 상태」 가 대체했다(2026-11-28). 카드는 그 카드의 단추나 같은 플러그인의 다음 호출이 닫고, 사람이 보낸 turn 은 닫지 않는다. 「카드」 행의 「「다 했어요」 는 정해 둔 글을 다음 메시지로 보낸다」 도 닫기 API 가 처음 닫은 때만 보내는 것으로 바뀌었다.
 - **대체된 부분**: 「카드」 행의 「「내 브라우저 열기」 는 그 탭을 고른 채 새 창을 열고」 는 [ADR-20261112 / handoff-drawer](../../web/docs/adr/ADR-20261112-handoff-drawer.md) 가 대체했다. 카드는 대화 위 옆 패널에 「내 브라우저」 를 띄운다.
 
 **「내 브라우저」 화면은 사이트의 확인 창을 보이고 사람이 고르게 한다(#702).** 플러그인이 읽는 탭의 창은 지금처럼 플러그인이 닫기로 넘긴다.

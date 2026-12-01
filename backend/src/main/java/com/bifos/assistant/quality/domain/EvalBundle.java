@@ -4,7 +4,7 @@ import com.bifos.assistant.quality.domain.type.CardAction;
 import java.util.List;
 
 /**
- * 평가 묶음 파일 하나다(docs/features/agent-quality/design.md 의 「묶음 파일」). 새 묶음은 파일을 더해 만들고 실행기를 고치지 않는다.
+ * 평가 묶음 파일 하나다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」). 새 묶음은 파일을 더해 만들고 실행기를 고치지 않는다.
  *
  * @param id 묶음 id. 파일 이름과 같다
  * @param title 화면에 보일 이름
@@ -51,15 +51,29 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      *
      * @param tag 결과 보기에서 묶는 이름(옛 서비스 개념 평가의 개념). 판정에는 쓰지 않는다
      * @param keepConversation 통과해도 대화를 보관 기간만큼 남긴다
+     * @param requires 이 문항이 돌 조건. 평가 사용자에게 그 선언을 가진 준비된 연결이 없으면 「건너뜀」 이다. 없으면 null
      */
-    public record EvalQuestion(String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation) {
+    public record EvalQuestion(String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation, EvalRequires requires) {
 
         public EvalQuestion {
             turns = turns == null ? List.of() : List.copyOf(turns);
             expect = expect == null ? EvalExpect.NONE : expect;
         }
+
+
+        public EvalQuestion(String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation) {
+            this(id, tag, turns, expect, keepConversation, null);
+        }
     }
 
+
+    /**
+     * 문항이 돌 조건이다(docs/features/proactive/spending-review/design.md 의 「묶음 문항」). 묶음 파일은 서비스 이름을 적지 못하므로 플러그인 선언 이름으로 고른다.
+     *
+     * @param declaration 선언 이름. 지금은 {@code scheduled_tasks} 하나다
+     */
+    public record EvalRequires(String declaration) {
+    }
 
     /**
      * 문항의 한 차례다.
@@ -76,7 +90,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
     }
 
     /**
-     * 규칙 판정의 기대다. 칸의 뜻은 docs/features/service-concepts/design.md 의 「평가 세트」 가 갖는다.
+     * 규칙 판정의 기대다. 칸의 뜻은 docs/features/agent/service-concepts/design.md 의 「평가 세트」 가 갖는다.
      *
      * @param cardStatus 마지막으로 누른 승인 줄이 이 상태여야 한다(예: {@code SUCCEEDED})
      * @param check 답변 품질 묶음의 문항이 보는 것({@code sources}, {@code date}, {@code none}, {@code photo-request}, {@code delegate}). 없으면

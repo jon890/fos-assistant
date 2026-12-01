@@ -142,7 +142,7 @@ public class McpMediaObservationTools {
     }
 
 
-    /** 사진 관찰 도구의 JSON 실패마다 모델이 해 볼 다음 방법이다(docs/features/tool-fallback/design.md 의 「바꾸는 실패 글」). */
+    /** 사진 관찰 도구의 JSON 실패마다 모델이 해 볼 다음 방법이다(docs/features/agent/tool-fallback/design.md 의 「바꾸는 실패 글」). */
     static ToolFailureText nextFor(ErrorCode code) {
         return switch (code) {
             case MEDIA_OBSERVATION_CONFLICT -> ToolFailureText.alternative(code.name(), "currentRevision 으로 다시 읽고 고쳐 부른다");

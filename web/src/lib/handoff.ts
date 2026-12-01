@@ -1,7 +1,7 @@
 /**
  * 사람이 해야 하는 단계다. Control Plane 의 `HandoffNeed` 와 같은 목록이다. `PAYMENT` 와 `TAB_CHECK` 는 플러그인이 아니라 주문서 채우기의
  * 결과 판정이 적는다(`docs/adr/ADR-20261113-purchase-checkout.md`). `HUMAN_STEP` 은 에이전트의 화면 조작이 사람만 할 단추 앞에서 멈춘
- * 것이다(`docs/features/agent-browser/design.md`).
+ * 것이다(`docs/features/browser/agent-browser/design.md`).
  */
 export type HandoffNeed =
   | "LOGIN"
@@ -45,7 +45,7 @@ export type Handoff = {
 
 /**
  * 「돌려주기」 가 그 대화의 열린 넘기기가 있을 때 보내는 글이다. `HUMAN_BROWSER` 카드의 「다 했어요」 와 같다.
- * 동작은 `docs/features/browser-cowork/design.md` 의 「PR3 사람 잠금」 이 갖는다.
+ * 동작은 `docs/features/browser/browser-cowork/design.md` 의 「PR3 사람 잠금」 이 갖는다.
  */
 export const HUMAN_BROWSER_DONE =
   "「내 브라우저」를 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.";
@@ -98,7 +98,7 @@ export const HANDOFF_TEXT: Record<
 
 /**
  * 카드의 단추가 서버에 알리는 것이다. `DONE` 은 마쳤으니 이어 가라는 것이고 `STOP` 은 그만둔다는 것이다. 동작은
- * `docs/features/mobile-default-chat/design.md` 의 「단추 닫기 API」 가 갖는다.
+ * `docs/features/chat/mobile-default-chat/design.md` 의 「단추 닫기 API」 가 갖는다.
  */
 export type HandoffOutcome = "DONE" | "STOP";
 
@@ -128,7 +128,7 @@ export type HandoffAction = {
 /**
  * 카드와 옆 패널이 보일 단추다. 결제 카드는 「결제했어요」 와 「사지 않을래요」 이고(사용자 결정 2026-11-16), 다른 카드는 「다 했어요」 와
  * 「그만할래요」 다(mobile-default-chat spec DECISION3, DECISION14). 결제하지 않고 탭만 닫아도 「결제를 마쳤어요」 를 보내던 것을 막는다.
- * 동작은 `docs/features/user-browser.md` 의 「대화 위 화면」 이 갖는다.
+ * 동작은 `docs/features/browser/user-browser/README.md` 의 「대화 위 화면」 이 갖는다.
  */
 export function handoffActions(need: HandoffNeed): HandoffAction[] {
   if (need === "PAYMENT")
@@ -228,7 +228,7 @@ function won(value: unknown): number | null {
 
 /**
  * 패널이 넘긴 탭의 주소를 보는 상태다. `waiting` 은 첫 탭 목록을 기다리고, `watching` 은 기준 주소와 비교하며, `off` 는
- * 넘긴 탭이 처음부터 없어 묻지 않는다. 동작은 `docs/features/user-browser/design.md` 의 「주소 변화 판정」 이 갖는다.
+ * 넘긴 탭이 처음부터 없어 묻지 않는다. 동작은 `docs/features/browser/user-browser/design.md` 의 「주소 변화 판정」 이 갖는다.
  */
 export type HandoffWatch =
   { phase: "waiting" } | { phase: "watching"; base: string } | { phase: "off" };

@@ -101,7 +101,7 @@ PR 하나가 한 걸음이다. 테이블에 데이터가 있다는 까닭만으�
 
 #### 발견과 문제 후보 테이블을 지운다
 
-2026-11-05 에 [스펙](../features/proactive/spec.md)으로 정했다. 설계는 [`docs/features/proactive/design.md`](../features/proactive/design.md) 가 갖는다.
+2026-11-05 에 [스펙](../features/proactive/proactive/spec.md)으로 정했다. 설계는 [`docs/features/proactive/proactive/design.md`](../features/proactive/proactive/design.md) 가 갖는다.
 
 - `proactive_check` 는 남긴다. 쓰기 허용 경계, 복구, 보고 카드가 매번 읽는 상태 원장이라 옮기면 보안 경계를 다시 짜야 한다
 - `proactive_check_finding`, `proactive_check_problem` 은 지운다. 그 쓰임은 다음 입력, 되풀이 판정, 점검 대화의 발견 반응 단추였다. 제안과 반응은 제안 줄 한 곳에서만 받는다

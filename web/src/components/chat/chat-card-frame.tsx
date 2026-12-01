@@ -5,7 +5,7 @@ import { cn } from "cn";
 
 /**
  * 답 아래 카드가 함께 쓰는 틀이다. 머리(사이트나 서비스 이름과 상태 한 줄), 내용 자리, 단추 자리를 갖는다.
- * 로그인 카드, 넘기기 카드, 브라우저 카드가 이 틀을 쓴다(docs/features/chat-service-connection/design.md 의 「PR5 카드 틀과 이름」).
+ * 로그인 카드, 넘기기 카드, 브라우저 카드가 이 틀을 쓴다(docs/features/connectors/chat-service-connection/design.md 의 「PR5 카드 틀과 이름」).
  */
 export const ChatCardFrame = forwardRef<
   HTMLElement,

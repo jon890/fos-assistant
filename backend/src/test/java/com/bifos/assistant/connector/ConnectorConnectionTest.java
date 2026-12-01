@@ -55,6 +55,25 @@ class ConnectorConnectionTest {
 
 
     @Test
+    @DisplayName("칸 값이나 비밀 앞부분이 바뀐 등록만 설정을 바꾼 시각을 적고, 같은 값의 다시 등록과 확인은 그대로 둔다(R40)")
+    void settingsChangeOnlyWhenValuesDiffer() {
+        Instant third = Instant.parse("2026-01-03T00:00:00Z");
+        ConnectorConnection connection = ConnectorConnection.pending(1L, "demo-notes", CREATED);
+        connection.connected(FIELDS, LATER);
+        assertThat(connection.settingsChangedAt()).isEqualTo(LATER);
+
+        connection.connected(FIELDS, LATER.plusSeconds(1));
+        connection.ready(third);
+        assertThat(connection.settingsChangedAt()).isEqualTo(LATER);
+
+        connection.connected(new ConnectionFields(Map.of("scope", "b"), FIELDS.secretPrefixes()), LATER.plusSeconds(2));
+        assertThat(connection.settingsChangedAt()).isEqualTo(third.plusNanos(1000));
+        connection.connected(new ConnectionFields(Map.of("scope", "b"), Map.of("token", "other_ok")), third.plusSeconds(5));
+        assertThat(connection.settingsChangedAt()).isEqualTo(third.plusSeconds(5));
+    }
+
+
+    @Test
     @DisplayName("해제하면 칸 값과 비밀 앞부분과 보관 파일 표시를 비운다")
     void disconnectClearsFieldsAndVault() {
         ConnectorConnection connection = ConnectorConnection.pending(1L, "demo-notes", CREATED);

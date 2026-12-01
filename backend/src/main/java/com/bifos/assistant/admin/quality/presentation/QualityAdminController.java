@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 배포 뒤 확인을 시작하고 읽는 자리와, 확인이 쓰는 평가 전용 사용자를 준비하는 자리다(docs/features/agent-quality/design.md 의
+ * 배포 뒤 확인을 시작하고 읽는 자리와, 확인이 쓰는 평가 전용 사용자를 준비하는 자리다(docs/features/admin/agent-quality/design.md 의
  * 「관리자 API」).
  *
  * <p>{@code ADMIN} 만 부른다. 배포 파이프라인도 관리자 토큰으로 부른다. 준비는 다시 불러도 빠진 것만 채운다.

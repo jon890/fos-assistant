@@ -4,13 +4,13 @@
 - Date: 2026-11-20
 - **decision-type**: `architecture`
 - **areas**: `operations`
-- **현재 규칙의 원본**: [연결 반영 자동화 설계](../features/connector/design.md), [플러그인 연결](../features/connector.md) 의 「바인딩의 반영 맞추기」, [`dashboard-profile-api/README.md`](../../hermes/plugins/dashboard-profile-api/README.md) 의 플러그인 절
+- **현재 규칙의 원본**: [연결 반영 자동화 설계](../features/connectors/connector/design.md), [플러그인 연결](../features/connectors/connector/README.md) 의 「바인딩의 반영 맞추기」, [`dashboard-profile-api/README.md`](../../hermes/plugins/dashboard-profile-api/README.md) 의 플러그인 절
 - **결정**:
   - 이미 있던 서버의 정의나 값이 바뀐 설치와 뗀 이름을 다시 붙인 설치는 공유 gateway 를 재시작하지 않는다. Control Plane 이 그 profile 의 실행이 비기를 최대 10분 기다린 뒤 대시보드 plugin 에 설정의 그 서버 항목만 `enabled: false` 로 쓰게 하고(소유 기록은 그대로 둔다), 두 맞추기 주기 뒤 다시 켜게 한다. 다시 켠 설치는 [ADR-20261007 / connector-live-reload](ADR-20261007-connector-live-reload.md) 의 반영 예정 확인이 맡는다.
   - `fos-ctx` plugin 파일이 바뀐 설치만 재시작을 기다린다. 대시보드 plugin 이 Hermes 의 `gateway.status` 로 gateway 프로세스의 시작 시각을 답하고, Control Plane 이 그 시각보다 앞서 대기가 된 바인딩을 스스로 반영 맞추기 한다.
   - 공유 gateway 재시작은 운영 정기 작업이 한다. Control Plane 은 재시작 대기 수와 진행 중 실행 수를 서비스 토큰 조회로 답할 뿐 재시작하지 않는다.
   - 관리자 반영 완료는 자동 반영이 실패했을 때 쓰는 비상 수단으로 남는다.
-- **맥락**: 재시작 대기 바인딩은 관리자가 gateway 를 재시작하고 반영 완료를 눌러야 `READY` 가 됐다. 운영은 배포 때 이미 gateway 를 재시작하지만 Control Plane 은 그것을 알 길이 없었고, 배포 뒤 정의 어긋남 점검이 다시 설치하면 재시작 뒤에 새 대기가 생겼다. 2026-11-20 에 기본 비서의 네이버 블로그 바인딩이 그렇게 남아 사용자가 직접 확인을 눌렀다. 사용자는 사람이 확인하지 않아도 끝나기를 원했다(스펙 [`spec.md`](../features/connector/spec.md), 확인 2026-11-20).
+- **맥락**: 재시작 대기 바인딩은 관리자가 gateway 를 재시작하고 반영 완료를 눌러야 `READY` 가 됐다. 운영은 배포 때 이미 gateway 를 재시작하지만 Control Plane 은 그것을 알 길이 없었고, 배포 뒤 정의 어긋남 점검이 다시 설치하면 재시작 뒤에 새 대기가 생겼다. 2026-11-20 에 기본 비서의 네이버 블로그 바인딩이 그렇게 남아 사용자가 직접 확인을 눌렀다. 사용자는 사람이 확인하지 않아도 끝나기를 원했다(스펙 [`spec.md`](../features/connectors/connector/spec.md), 확인 2026-11-20).
   [ADR-20261007 / connector-live-reload](ADR-20261007-connector-live-reload.md) 의 실측에서 `enabled: false` 로 한 주기 끄고 되돌리면 값 교체가 재시작 없이 반영됐고 그 커넥터만 2분에서 3분 멈췄다. 그때는 토큰 교체가 드물어 채택하지 않았지만, 실행기 정의의 보관 파일 리비전 때문에 로컬 플러그인의 값 교체와 manifest 변경 뒤 재설치가 모두 정의 변경이 되어 흔해졌다.
 - **대안 기각**:
   - 재시작 감지만 쓰고 껐다 켜기를 쓰지 않는다: 배포 재시작 뒤의 재설치가 다시 대기를 만들어 재시작이 한 번 더 필요하다

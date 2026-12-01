@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 브라우저 카드가 보일 탭과 그 탭의 작은 그림이다(docs/features/chat-service-connection/design.md 의 「PR5 브라우저 카드」, 설계 DECISION4).
+ * 브라우저 카드가 보일 탭과 그 탭의 작은 그림이다(docs/features/connectors/chat-service-connection/design.md 의 「PR5 브라우저 카드」, 설계 DECISION4).
  *
  * <p>주인이 자기 브라우저를 보는 것이라 화면 사진 도구의 칸 규칙을 적용하지 않는다. 그림은 저장하지 않고 로그에 남기지 않는다. 꺼진 브라우저는 켜지
  * 않는다. 대화와 실행의 주인 확인은 부르는 쪽이 한다.

@@ -7,7 +7,7 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 기본 비서와 늘 이어지는 대화방을 본다(docs/features/agent-team/spec.md 의 REQ8).
+ * 기본 비서와 늘 이어지는 대화방을 본다(docs/features/agent/agent-team/spec.md 의 REQ8).
  *
  * <p>기본 비서는 허용 목록의 사람이 처음 들어올 때 생기므로 관리자가 사람을 더한 뒤 그 사람으로 들어온다. 더한 사람은 지워지지 않아
  * 검사와 폭마다 다른 이메일과 profile 을 쓴다. 날짜별 요약(REQ9)의 판정과 저장은 시계를 옮겨야 해 backend 통합 테스트가 보고,

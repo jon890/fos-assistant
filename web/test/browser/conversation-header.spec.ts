@@ -8,7 +8,7 @@ import {
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 기본 대화에서 기본 비서의 이름을 그리지 않는 것을 본다(docs/features/chat-service-connection/spec.md 의 REQ13).
+ * 기본 대화에서 기본 비서의 이름을 그리지 않는 것을 본다(docs/features/connectors/chat-service-connection/spec.md 의 REQ13).
  *
  * <p>기본 대화의 머리 줄, 기본 비서의 답, 맡김 줄의 앞 이름이 빠지고, 다른 에이전트의 답과 보관함 대화는 그대로다. 지난 `@` 맡김은
  * 화면으로 만들 수 없어 실행 하나를 test-support 경로로 다른 에이전트의 것으로 바꾼다.

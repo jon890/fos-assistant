@@ -182,7 +182,7 @@ export function expectStatus(
 }
 
 /**
- * 부르는 사람의 기본 비서를 그 에이전트로 둔다. 새 대화는 기본 비서로만 열린다(docs/features/assistant-hub/spec.md 의 REQ4).
+ * 부르는 사람의 기본 비서를 그 에이전트로 둔다. 새 대화는 기본 비서로만 열린다(docs/features/chat/assistant-hub/spec.md 의 REQ4).
  *
  * <p>검사 사용자는 허용 목록 없이 토큰으로 들어와 기본 비서가 없다. 테스트 전용 API 로 허용 목록 줄을 쓴다.
  */
@@ -197,7 +197,7 @@ export async function usePrimary(context: Context, token: string, agentCode: str
 /**
  * 그 에이전트와의 빈 대화를 만들고 공개 식별자를 돌려준다. 그 에이전트를 부르는 사람의 기본 비서로 잠시 둔다.
  *
- * <p>새 대화는 기본 비서로만 열리고 비서가 아닌 대화는 읽기 전용이라(docs/features/assistant-hub/spec.md 의 REQ4, REQ5) 다른
+ * <p>새 대화는 기본 비서로만 열리고 비서가 아닌 대화는 읽기 전용이라(docs/features/chat/assistant-hub/spec.md 의 REQ4, REQ5) 다른
  * 에이전트의 실행을 보는 시나리오가 쓴다. 러너가 시나리오마다 {@link restorePrimaries} 로 되돌린다.
  */
 export async function seedConversation(context: Context, token: string, agentCode: string): Promise<string> {

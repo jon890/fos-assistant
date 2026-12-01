@@ -29,7 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 기억 운영 집계 쿼리({@code memory-eval/ops-metrics.sql})가 지표마다 세야 할 줄만 세는지 합성 줄로 확인한다. 지표의 뜻은
- * {@code docs/features/memory.md} 의 「운영 집계」 가 갖는다.
+ * {@code docs/features/memory/memory/README.md} 의 「운영 집계」 가 갖는다.
  *
  * <p>같은 데이터베이스를 쓰는 다른 검사가 남긴 줄이 있을 수 있어, 줄을 넣기 전과 뒤에 쿼리를 돌려 그 차이로 견준다. 넣는 줄은 이 검사만 쓰는 큰
  * 번호를 쓰고 끝나면 지운다.

@@ -29,11 +29,17 @@ test("본문 중간의 일반 문장과 빈 본문은 통과한다", () => {
   assert.equal(findHold(undefined), null);
 });
 
-test("스크립트는 보류 줄이 있으면 1, 없으면 0 으로 끝난다", () => {
+test("필수 검사 이름은 보류 줄이 없을 때만 출력한다", () => {
   const run = (body: string) =>
     spawnSync(process.execPath, [SCRIPT], { env: { ...process.env, PR_BODY: body }, encoding: "utf8" });
-  const held = run("머지 보류: 독립 verify 대기");
-  assert.equal(held.status, 1);
-  assert.match(held.stdout, /독립 verify 대기/);
-  assert.equal(run("## 배경\n머지 보류는 없다").status, 0);
+
+  for (const body of ["머지 보류: 독립 verify 대기", "머지 보류:"]) {
+    const held = run(body);
+    assert.equal(held.status, 0);
+    assert.equal(held.stdout.trim(), "merge-hold (독립 검증 대기)");
+  }
+
+  const released = run("## 배경\n머지 보류는 없다");
+  assert.equal(released.status, 0);
+  assert.equal(released.stdout.trim(), "merge-hold");
 });

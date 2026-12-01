@@ -4,7 +4,7 @@
 - Date: 2026-11-20
 - **decision-type**: `architecture`
 - **areas**: `security`
-- **현재 규칙의 원본**: 스펙 [`docs/features/agent-tools/spec.md`](../features/agent-tools/spec.md) 의 REQ1, DECISION1, DECISION17(사용자 확인 2026-11-20), 설계 [`design.md`](../features/agent-tools/design.md) 의 「PR1」, [`hermes/README.md`](../../hermes/README.md) 의 「셸 실행 공간」
+- **현재 규칙의 원본**: 스펙 [`docs/features/agent/agent-tools/spec.md`](../features/agent/agent-tools/spec.md) 의 REQ1, DECISION1, DECISION17(사용자 확인 2026-11-20), 설계 [`design.md`](../features/agent/agent-tools/design.md) 의 「PR1」, [`hermes/README.md`](../../hermes/README.md) 의 「셸 실행 공간」
 - [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 「정책에 없는 profile 은 도구 저장을 허용하고 local 로 둔다」 를 대체한다. [ADR-20261008 / default-toolsets](ADR-20261008-default-toolsets.md) 의 「사람의 저장은 local 로 켠다」 전제와 [ADR-20261008 / execute-code-unattended](../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 의 「local 로 되돌릴 때 승인 키를 지운다」 경로도 없어진다. 실행 공간의 모양, 정책이 없을 때의 거절, 비밀 요청 스킬 검사는 그대로다
 
 ### 결정

@@ -379,6 +379,11 @@ public class ConnectorActionDetails {
 
     /** 읽지 못했거나 카탈로그에 없으면 빈 값이다. 예외 메시지에는 원격 응답이 섞일 수 있어 종류만 남긴다. */
     public Optional<ConnectorManifest> readManifest(String connectorId) {
+        return readManifest(catalog, connectorId);
+    }
+
+
+    public static Optional<ConnectorManifest> readManifest(ConnectorCatalogCache catalog, String connectorId) {
         try {
             return catalog.find(connectorId);
         } catch (RuntimeException ex) {

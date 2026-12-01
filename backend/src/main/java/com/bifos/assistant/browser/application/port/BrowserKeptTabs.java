@@ -3,7 +3,7 @@ package com.bifos.assistant.browser.application.port;
 import java.time.Instant;
 
 /**
- * 중계가 닫지 않을 탭인지 답한다. 사람이 풀고 있거나 이어 가기를 기다리는 탭이다(docs/features/browser-cowork/spec.md 의 REQ9,
+ * 중계가 닫지 않을 탭인지 답한다. 사람이 풀고 있거나 이어 가기를 기다리는 탭이다(docs/features/browser/browser-cowork/spec.md 의 REQ9,
  * REQ11). 넘기기와 사람 기다림은 {@code connector} 가 갖고 {@code browser} 가 그보다 아래라 이 인터페이스를 두고 {@code connector}
  * 가 구현한다.
  */

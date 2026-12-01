@@ -22,7 +22,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 대신할 수 있는 옛 기억의 판정을 본다(docs/features/memory/spec.md 의 REQ6). 저장소는 흉내 낸다. */
+/** 대신할 수 있는 옛 기억의 판정을 본다(docs/features/memory/memory/spec.md 의 REQ6). 저장소는 흉내 낸다. */
 class MemoryReplacementsTest {
 
     private static final CurrentUser DAD = new CurrentUser(1L, "dad@example.com", "아빠", 10L, UserRole.ADMIN);

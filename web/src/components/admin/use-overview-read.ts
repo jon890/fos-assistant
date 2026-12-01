@@ -9,7 +9,7 @@ export type OverviewRead<T> =
 /**
  * 요약 카드 하나가 자기 값을 읽고 다시 읽는다.
  *
- * <p>카드마다 따로 부른다. 한 카드가 실패해도 다른 카드의 상태는 그대로다(`docs/features/admin-area/spec.md` 의 REQ6).
+ * <p>카드마다 따로 부른다. 한 카드가 실패해도 다른 카드의 상태는 그대로다(`docs/features/admin/admin-area/spec.md` 의 REQ6).
  */
 export function useOverviewRead<T>(
   read: () => Promise<T | null>,

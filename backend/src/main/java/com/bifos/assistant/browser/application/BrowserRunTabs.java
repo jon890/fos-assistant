@@ -11,7 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 루트 실행마다 마지막으로 다룬 탭 하나를 JVM 메모리에 둔다. 판정은 {@code docs/features/chat-service-connection/design.md} 의 「PR5
+ * 루트 실행마다 마지막으로 다룬 탭 하나를 JVM 메모리에 둔다. 판정은 {@code docs/features/connectors/chat-service-connection/design.md} 의 「PR5
  * 브라우저 카드」 와 설계 DECISION3 이다.
  *
  * <p>실행이 끝났을 때 그 트리가 띄운 열린 사람 카드가 없으면 바로 지운다. 있으면 남기고, 읽을 때 카드가 모두 닫혔으면 지운다. 끝난 루트는 최근

@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
  * 단추 연결의 상태 값과 토큰 통로 표식을 서명하고 확인한다(ADR-20261120 / connector-oauth).
  *
  * <p>서명 비밀은 서버 비밀값 {@value #SECRET_NAME} 줄이고 처음 쓸 때 만든다. 표식과 상태 값의 모양은
- * {@code docs/features/connector-oauth/design.md} 의 「Control Plane API」 가 갖는다. 비밀과 서명은 로그와 예외 메시지에 쓰지 않는다.
+ * {@code docs/features/connectors/connector-oauth/design.md} 의 「Control Plane API」 가 갖는다. 비밀과 서명은 로그와 예외 메시지에 쓰지 않는다.
  */
 @Component
 @RequiredArgsConstructor

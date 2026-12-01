@@ -2,7 +2,7 @@ import Link from "next/link";
 import { MessageSquare, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-/** 보관함 대화의 입력창 자리에 보이는 안내다(docs/features/single-chat-ui/spec.md 의 REQ2) */
+/** 보관함 대화의 입력창 자리에 보이는 안내다(docs/features/chat/single-chat-ui/spec.md 의 REQ2) */
 export const READ_ONLY_NOTICE =
   "이 대화는 더 이어 쓸 수 없어요. 비서에게 이어서 물어보세요";
 
