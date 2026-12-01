@@ -1,7 +1,7 @@
 {
   "name": "login-driver",
   "description": "대화 카드의 아이디·비밀번호·인증번호를 Control Plane 이 새 로그인 탭의 칸에 넣어 제출하고, 끝나면 묻지 않고 저장한다",
-  "pr_scope": "로그인 화면 판정 식과 운전기, 넘기기별 진행 기록, 로그인 잠금, 카드 API 와 카드의 칸을 만들고 로그인이 끝나면 SavedLogins.save 로 저장한다.",
+  "pr_scope": "로그인 화면 판정 식과 운전기, 넘기기별 진행 기록, 로그인 잠금, 카드 API 와 카드의 칸을 만들고 로그인이 끝나면 SavedLogins.save 로 저장한다. 운영 코드 상한 때문에 phase 1~4(서버 쪽)와 phase 5(카드의 칸과 웹 서버 라우트)를 두 PR 로 낸다(코디네이터 결정 2026-12-02).",
   "deferred": [
     {
       "what": "에이전트 브라우저 도구가 로그인 화면을 만나면 포트 BrowserLoginRequests 로 LOGIN 넘기기를 적고, 계정 로그인 화면 묶음 호스트에서 blocked_site 대신 로그인 신호를 낸다(설계 「PR1 에이전트 도구의 로그인 신호」, DECISION18)",
@@ -24,14 +24,60 @@
   "spec": "docs/features/browser/in-chat-login/spec.md",
   "design": "docs/features/browser/in-chat-login/design.md",
   "verification_plan": "verification-plan.md",
-  "requirements": ["REQ2", "REQ3", "REQ7", "REQ8"],
+  "requirements": [
+    "REQ2",
+    "REQ3",
+    "REQ7",
+    "REQ8"
+  ],
   "total_phases": 5,
-  "current_phase": 1,
+  "current_phase": 5,
   "phases": [
-    {"number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ2", "REQ8"]},
-    {"number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ7"]},
-    {"number": 3, "file": "phase-03.md", "execution_profile": "standard", "requirements": ["REQ2", "REQ7", "REQ8"]},
-    {"number": 4, "file": "phase-04.md", "execution_profile": "standard", "requirements": ["REQ2", "REQ3", "REQ7"]},
-    {"number": 5, "file": "phase-05.md", "execution_profile": "standard", "requirements": ["REQ2", "REQ7"]}
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ7"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ7",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ3",
+        "REQ7"
+      ]
+    },
+    {
+      "number": 5,
+      "file": "phase-05.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ7"
+      ]
+    }
   ]
 }
