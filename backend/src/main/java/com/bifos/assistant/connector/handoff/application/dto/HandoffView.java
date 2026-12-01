@@ -11,7 +11,7 @@ import java.util.UUID;
  * @param connectorTitle 카탈로그의 플러그인 이름. 읽지 못하면 플러그인 번호
  * @param tab 플러그인이 남긴 「내 브라우저」 탭의 CDP target id. 응답을 잃은 탭 확인이면 null
  * @param finalAmountKrw 결제 넘기기({@code PAYMENT})에서 확인한 최종 결제 금액. 다른 단계면 null
- * @param originExecutionId 로그인 카드가 달릴 답의 실행 번호. 그 밖의 넘기기면 null
+ * @param originExecutionId 그 넘기기를 띄운 실행 트리의 루트 번호. 카드가 달릴 답의 실행 번호다. 찾지 못하면 null
  * @param expectedTotalKrw 결제 넘기기에서 승인한 예상 합계. 다른 단계면 null
  */
 public record HandoffView(

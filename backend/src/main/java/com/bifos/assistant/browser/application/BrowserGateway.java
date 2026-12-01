@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.port.BrowserGrantOwners;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
+import com.bifos.assistant.browser.application.port.BrowserRunOrigins;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.BrowserGrant;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
@@ -34,6 +35,8 @@ public class BrowserGateway {
     private final BrowserAgentTabs agentTabs;
     private final BrowserHumanHold holds;
     private final BrowserKeptTabs keptTabs;
+    private final BrowserRunOrigins runOrigins;
+    private final BrowserRunTabs runTabs;
 
 
     /**
@@ -76,11 +79,25 @@ public class BrowserGateway {
 
     /**
      * 중계 연결이 그 탭에 붙어 있는 동안 에이전트가 그 탭을 쥔다. 브라우저 수준 연결({@code browser})은 탭을 쥐지 않아 아무것도 하지 않는
-     * 핸들이다.
+     * 핸들이다. 탭을 쥐면 그 플러그인 호출의 루트 실행을 찾아 브라우저 카드의 탭으로 적는다(chat-service-connection 설계의 「PR5 브라우저 카드」).
      */
     public BrowserUsageHandle holdTab(GatewayTarget target, String kind, String targetId) {
-        return "page".equals(kind) ? agentTabs.hold(target.browserId(), targetId) : () -> {
-        };
+        if (!"page".equals(kind)) {
+            return () -> {
+            };
+        }
+        recordRunTab(target, targetId);
+        return agentTabs.hold(target.browserId(), targetId);
+    }
+
+
+    /** 루트를 찾지 못하면 적지 않는다. 틀린 답에 그림을 붙이지 않는 쪽이다. */
+    private void recordRunTab(GatewayTarget target, String targetId) {
+        try {
+            runOrigins.root(target.userId()).ifPresent(root -> runTabs.record(root, target.browserId(), targetId, null));
+        } catch (RuntimeException ex) {
+            log.debug("browser run origin lookup failed kind={}", ex.getClass().getSimpleName());
+        }
     }
 
 

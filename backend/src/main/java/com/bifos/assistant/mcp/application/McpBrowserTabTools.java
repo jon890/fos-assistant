@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.browser.application.BrowserRunFrames;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -88,6 +89,7 @@ public class McpBrowserTabTools {
     private final BrowserTabRequests requests;
     private final BrowserSiteBlocks sites;
     private final BrowserToolSites toolSites;
+    private final BrowserRunFrames runFrames;
 
 
     /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 브라우저가 꺼져 있으면 켜지 않고 빈 목록이다. */
@@ -223,7 +225,18 @@ public class McpBrowserTabTools {
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
+        recordRunTab(caller, tabId, read.site());
         return read;
+    }
+
+
+    /** 그 호출의 루트 실행이 이 탭을 다뤘다고 브라우저 카드에 적는다. 적지 못해도 도구 결과는 그대로 준다. */
+    private void recordRunTab(McpCaller caller, String tabId, String site) {
+        try {
+            runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, site);
+        } catch (RuntimeException ex) {
+            log.debug("browser run tab record failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+        }
     }
 
 

@@ -253,7 +253,7 @@ public class TurnCancellation {
         // 성공으로 끝난 것이며, 이미 끝난 turn 과 구분해야 한다.
         handle.firstStop.complete(handle.cancelled.get() && !handle.finished.get());
         if (removed) {
-            notifyClosed(new TurnClosed(handle.conversationId, handle.stopped.get()));
+            notifyClosed(new TurnClosed(handle.conversationId, handle.stopped.get(), handle.executionId));
         }
     }
 

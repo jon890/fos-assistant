@@ -5,9 +5,12 @@ import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.browser.application.BrowserRunFrames;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
@@ -36,6 +39,7 @@ class McpBrowserPageReadTest {
     private final AgentExecution execution = mock(AgentExecution.class);
     private final McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
     private final BrowserToolSites sites = new BrowserToolSites();
+    private final BrowserRunFrames runFrames = mock(BrowserRunFrames.class);
     private McpBrowserTabTools tools;
 
 
@@ -43,7 +47,23 @@ class McpBrowserPageReadTest {
     void setUp() {
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
         when(execution.id()).thenReturn(31L);
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites);
+        when(execution.treeRootId()).thenReturn(30L);
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, runFrames);
+    }
+
+
+    @Test
+    @DisplayName("읽은 탭을 그 호출의 루트 실행이 다룬 탭으로 브라우저 카드에 적고, 읽지 못한 탭은 적지 않는다")
+    void recordsReadTabForRootExecution() {
+        when(tabs.read(7L, "A1")).thenReturn(new PageRead(PageReadStatus.OK, "mail.example.com", "받은 편지함", "", false, List.of(),
+            false, "S1"));
+        when(tabs.read(7L, "B1")).thenReturn(PageRead.failed(PageReadStatus.UNKNOWN_TAB));
+
+        tools.read(caller, "A1");
+        tools.read(caller, "B1");
+
+        verify(runFrames).record(7L, 30L, "A1", "mail.example.com");
+        verifyNoMoreInteractions(runFrames);
     }
 
 

@@ -92,6 +92,10 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     List<AgentExecution> findByStatus(ExecutionStatus status);
 
 
+    /** 그 사용자의 그 상태인 실행이다. 브라우저 카드가 플러그인 탭의 루트를 찾을 때 도는 실행을 읽는다. */
+    List<AgentExecution> findByUserIdAndStatus(Long userId, ExecutionStatus status);
+
+
     /** 사용자 에이전트와 대화에 묶이지 않은 시스템 실행이다. 기동 때 원격 종료를 확인한다. */
     List<AgentExecution> findByAgentIdIsNullAndConversationIdIsNullAndStatus(ExecutionStatus status);
 

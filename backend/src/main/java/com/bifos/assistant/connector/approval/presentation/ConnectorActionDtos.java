@@ -38,6 +38,7 @@ public final class ConnectorActionDtos {
      * @param requestedBy 대화의 에이전트와 다른 에이전트가 요청한 줄이면 그 에이전트의 이름표. 아니거나 대화를 모르는 응답(승인과
      * 거절)이면 null
      * @param acknowledgedAt 결과를 모르는 줄을 주인이 확인한 시각. 확인하지 않았으면 null
+     * @param rootExecutionId 그 줄을 띄운 실행 트리의 루트 번호. 대화 목록에서만 싣고 그 밖의 응답은 null
      */
     public record ActionView(
         UUID actionId,
@@ -60,7 +61,8 @@ public final class ConnectorActionDtos {
         FinancialLimitChangeSummary limitChange,
         AgentLabel requestedBy,
         CheckoutActionSummary checkout,
-        Instant acknowledgedAt) {
+        Instant acknowledgedAt,
+        Long rootExecutionId) {
 
         public static ActionView from(ConnectorActionView action) {
             return from(action, null);
@@ -107,7 +109,8 @@ public final class ConnectorActionDtos {
                 limitChange,
                 requestedBy,
                 null,
-                action.acknowledgedAt());
+                action.acknowledgedAt(),
+                null);
         }
 
 
@@ -115,7 +118,15 @@ public final class ConnectorActionDtos {
         public ActionView withCheckout(CheckoutActionSummary summary) {
             return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
                 expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, limitChange,
-                requestedBy, summary, acknowledgedAt);
+                requestedBy, summary, acknowledgedAt, rootExecutionId);
+        }
+
+
+        /** 그 줄을 띄운 실행 트리의 루트 번호를 붙인다. 웹이 카드를 그 답에 맞춘다. */
+        public ActionView withRoot(Long root) {
+            return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
+                expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, limitChange,
+                requestedBy, checkout, acknowledgedAt, root);
         }
     }
 
