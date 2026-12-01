@@ -150,7 +150,7 @@ def validate_conditional_prepare(payload, original_args, operation, scope):
     """실제 prepare 소비자에서 호출하며 금융 실행 권한을 만들지 않는다."""
     from .connector_guard_validation import _same_json
     args, summary = payload['executionArgs'], payload['summary']
-    _keys(summary, SUMMARY)
+    _keys(summary, SUMMARY, {"display"})
     _keys(scope, {'account_seq'})
     _require(summary['orderKind'] == 'CONDITIONAL' and summary['operation'] == operation
              and isinstance(summary['account'], str) and re.fullmatch(r'[0-9]{4}', summary['account']))
