@@ -79,7 +79,7 @@ Claude 구독에만 해당하는 것(토큰 형식과 환경 변수 이름, prov
 
 - [모델과 사용량](../model-usage.md) 의 모델 선택: 사용자가 범주와 단계를 고르고, 관리자가 범주마다 단계표를 정한다. 범주를 쓸 수 없는 대화와 대화 없는 실행의 범주도 이 스펙대로 바뀐다(DECISION25, DECISION27, DECISION28, DECISION36)
 - [예약 작업](../schedule.md) 의 모델 단계: 작업은 지금처럼 단계만 갖고 그룹 기본 범주로 돈다(DECISION28)
-- [서버 비밀값 스펙](../secret-store/spec.md) 의 「구독 로그인」 을 데이터베이스로 옮기지 않는 규칙: 그룹이 함께 쓰는 로그인에만 남고, 사용자의 Claude 구독 토큰은 주인의 데이터 key 로 감싸 데이터베이스에 둔다(DECISION1, DECISION3)
+- [서버 비밀값 스펙](../secret-store/spec.md) 의 구독 로그인을 데이터베이스로 옮기지 않는 규칙: 그룹이 함께 쓰는 로그인에만 남고, 사용자의 Claude 구독 토큰은 주인의 데이터 key 로 감싸 데이터베이스에 둔다(DECISION1, DECISION3)
 - AI 계정을 그룹이 함께 쓰는 규칙: 함께 쓰는 것이 기본이고, 관리자가 켠 개인 구독 범주에서 자기 구독을 쓰는 예외가 생긴다(DECISION21)
 - [Hermes 계약](../../../hermes/docs/hermes-contract.md) 의 하위 에이전트 모델: v0.23.2 는 위임 설정이 비면 부모의 provider 와 모델을 이어받는다(DECISION12)
 
