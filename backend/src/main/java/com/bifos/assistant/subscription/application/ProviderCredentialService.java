@@ -100,7 +100,7 @@ public class ProviderCredentialService {
             sealed = cipher.seal(KeyOwner.user(user.id()), aad(user.id(), provider), token)
                 .orElseThrow(() -> new IllegalStateException("encryption is off"));
         } catch (IllegalStateException ex) {
-            log.warn("개인 구독 토큰을 감싸지 못해 저장하지 않는다 user={} provider={}", user.id(), provider);
+            log.warn("개인 구독 토큰을 감싸지 못해 저장하지 않는다 user={} provider={} kind={}", user.id(), provider, ex.getClass().getSimpleName());
             throw new ApiException(ErrorCode.SUBSCRIPTION_TOKEN_UNSTORABLE, "the token cannot be sealed now");
         }
         ProviderCredential credential = ProviderCredential.saved(
