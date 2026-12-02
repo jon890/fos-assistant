@@ -18,6 +18,7 @@
     "agent-skill": "agent",
     "agent-team": "agent",
     "agent-tools": "agent",
+    "delegated-work": "agent",
     "execution": "agent",
     "run-trace": "agent",
     "service-concepts": "agent",
