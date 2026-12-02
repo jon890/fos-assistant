@@ -10,6 +10,7 @@ const NODE_TEST_READ_FILES = [
   "src/components/chat/activity/activity-memory.ts",
   "src/components/chat/activity/activity-state.ts",
   "src/components/chat/markdown-plugins.ts",
+  "src/components/chat/row-memo.ts",
   "src/components/chat/skill-command.ts",
   "src/components/chat/visible-turns.ts",
   "src/lib/connection-oauth.ts",
