@@ -369,6 +369,28 @@ test(".git 없는 context의 extra도 소비 시 git 목록과 대조해 거절�
   );
 });
 
+test.each([".env", "connector-vault/c1.json", "vault-key.txt"])(
+  "git 추적 여부와 관계없이 비밀 파일 경로를 묶지 않는다: %s",
+  async (name) => {
+    const f = await fixture();
+    await buildPackage(f.root, f.output, f.commit);
+    const installed = join(f.output, "hermes/connectors/sample", name);
+    await mkdir(join(installed, ".."), { recursive: true });
+    await writeFile(installed, "test only");
+    await expect(verifyPackage(f.root, f.output, f.commit)).rejects.toThrow(
+      "BUNDLE_PRIVATE_PATH",
+    );
+    await rm(f.output, { recursive: true });
+    await rename(join(f.root, ".git"), join(f.work, "git"));
+    const source = join(f.connector, name);
+    await mkdir(join(source, ".."), { recursive: true });
+    await writeFile(source, "test only");
+    await expect(buildPackage(f.root, f.output, f.commit)).rejects.toThrow(
+      "BUNDLE_PRIVATE_PATH",
+    );
+  },
+);
+
 test("build가 같은 경로의 출력을 덮어쓰지 않는다", async () => {
   const f = await fixture();
   await buildPackage(f.root, f.output, f.commit);

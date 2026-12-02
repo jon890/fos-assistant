@@ -108,11 +108,30 @@ def _skills_with_index_marker(skills_config) -> dict | None:
     return {**skills_config, "disabled": names}
 
 
+def _binding_terminal(profile_dir: pathlib.Path, config: dict, owner: str | None, bound, enabled: bool) -> dict:
+    from .sandbox import SandboxAttachmentError, _sandbox_policy, _sandbox_profile_settings, _sandbox_terminal
+
+    terminal = config.get("terminal")
+    if owner is None or not isinstance(terminal, dict) or terminal.get("backend") != "docker":
+        return config
+    policy = _sandbox_policy()
+    profile = profile_dir.name
+    if policy is None or _sandbox_profile_settings(policy, profile) is None:
+        return config
+    try:
+        return {**config, "terminal": _sandbox_terminal(policy, profile, owner, bound=bound)}
+    except SandboxAttachmentError:
+        if enabled:
+            raise
+        # 첨부를 확인할 수 없어도 바인딩과 연결 값은 제거한다. 다음 셸 저장에서 설치본이 빠진다.
+        return config
+
+
 def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool,
                            vault: str | None = None, values: dict | None = None,
                            owner_attachments: str | None = None, owner_output: str | None = None,
                            owner_browser: str | None = None, guard: dict | None = None, revision: str | None = None,
-                           cycle_off: bool = False) -> dict:
+                           cycle_off: bool = False, *, sandbox_owner: str | None = None) -> dict:
     """일반 에이전트의 profile 에 플러그인을 붙이거나 뗀다. 실패하면 같은 요청 안에서 이 요청이 쓴 파일만 되돌린다.
 
     붙이기는 로컬 플러그인이면 실행기 정의(보관 파일 리비전 `revision`)를 쓰고 `.env` 의 칸 줄을 지운다. 원격이면 값을 `.env` 에 쓴다.
@@ -287,6 +306,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         elif off:
             marks.pop(plugin)
         restart = restart and not keep_off and not off
+        saved = _binding_terminal(profile_dir, saved, sandbox_owner, {*state, plugin}, enabled=True)
         # 붙이기 응답은 빠진 에이전트용 스킬(`skipped_skills`)을 함께 낸다. 떼기는 그 칸이 없다(ADR-20261120 plugin-agent-skills).
         skills, skipped_field = _bind_skill_names(profile_dir, saved, manifest, previous_skills, owned is None)
         state[plugin] = {"server": server, "allowlist_added": True, "mcp_server": name,
@@ -317,6 +337,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         kept = [line for line in env_lines if _env_line_key(line) not in field_env]
         new_env = "".join(kept).encode("utf-8") if originals[env_path] is not None else None
         state.pop(plugin)
+        saved = _binding_terminal(profile_dir, saved, sandbox_owner, state, enabled=False)
         detached[plugin] = name
         skills, skipped_field = [], {}
         desired = {}

@@ -158,7 +158,7 @@ class DashboardFailureLogTest(VaultKeyTest):
 
     def test_config_check_and_write_failures_log_kind_without_yaml(self):
         body = self.file_body()
-        with patch_plugin(self.plugin, "_bound_servers", side_effect=RuntimeError(SECRET)), \
+        with patch_plugin(self.plugin, "_bound_connectors", side_effect=RuntimeError(SECRET)), \
                 collected_logs() as lines:
             self.assertEqual(self.request("/api/config", "PUT", token="valid", body=body), 500)
         self.assert_kind(lines, r"profile 설정을 검증하지 못했다: RuntimeError@toolconfig\.py:\d+")

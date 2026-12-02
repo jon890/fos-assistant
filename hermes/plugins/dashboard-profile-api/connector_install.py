@@ -117,8 +117,7 @@ async def _connector_request(request):
         body = await _json_object(request)
         bind = body.get("bind") if isinstance(body, dict) else None
         # 운영 목록에 없는 이름은 끄기만 받는다. 소유 기록이 있으면 설치를 끄고, 없으면 바꾸지 않고 성공이다.
-        # `sandbox_owner`는 사용자 첨부를 읽는 바인딩의 주인이다(ADR-20261007 connector-owner-attachments).
-        # 바인딩 설치는 API 도구 목록의 내장 toolset 을 바꾸지 않는다. 그 값으로 주인의 첨부 디렉터리만 정한다.
+        # `sandbox_owner` 는 첨부 디렉터리와 기존 docker 셸의 설치본 마운트를 정하는 실행 공간 주인이다.
         # `owner_browser` 는 그 바인딩의 브라우저 중계 주소다. 선언한 플러그인의 바인딩 설치만 쓴다(ADR-20261008 browser-gateway-token).
         if (body is None
                 or not {"profile", "plugin", "enabled"} <= set(body)
@@ -268,7 +267,7 @@ async def _connector_request(request):
             result = await asyncio.to_thread(_connector_bind_config, profile_dir, body["plugin"], True,
                                              body["bind"]["vault"], values, owner_attachments, owner_output,
                                              body.get("owner_browser"), body["bind"].get("guard"), revision,
-                                             cycle_off=body["bind"].get("cycle") == "off")
+                                             cycle_off=body["bind"].get("cycle") == "off", sandbox_owner=owner)
             if manifest.get("execution_guard") is not None:
                 installed = _connector_state(json.loads((profile_dir / CONNECTOR_STATE).read_text(encoding="utf-8")))
                 support = await asyncio.to_thread(_guard_support, profile, manifest, installed.get(body["plugin"]))
@@ -278,7 +277,8 @@ async def _connector_request(request):
             return JSONResponse({**response, **result}, status_code=200)
         if not body["enabled"]:
             stage = "bind"
-            result = await asyncio.to_thread(_connector_bind_config, profile_dir, body["plugin"], False)
+            result = await asyncio.to_thread(_connector_bind_config, profile_dir, body["plugin"], False,
+                                             sandbox_owner=owner)
             return JSONResponse({**response, **result}, status_code=200)
     except SandboxAttachmentError:
         return _sandbox_unavailable()

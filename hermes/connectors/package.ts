@@ -55,6 +55,22 @@ function safePath(name: string) {
   );
 }
 
+function bundlePath(name: string) {
+  safePath(name);
+  // 연결 보관 디렉터리, 환경 파일과 key 파일은 셸에 붙일 배포 묶음에 두지 않는다.
+  requireValue(
+    name
+      .split("/")
+      .every(
+        (part) =>
+          !/^(?:\.env(?:\..*)?|connector-vault|(?:connector-)?vault[-_.]keys?(?:\..*)?|.*\.(?:key|pem))$/i.test(
+            part,
+          ),
+      ),
+    "BUNDLE_PRIVATE_PATH",
+  );
+}
+
 function hash(bytes: Uint8Array) {
   return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 }
@@ -99,7 +115,7 @@ async function walk(
   async function visit(prefix: string) {
     for (const name of (await readdir(join(root, prefix))).sort()) {
       const item = prefix ? `${prefix}/${name}` : name;
-      safePath(item);
+      bundlePath(item);
       if (skip.has(item)) continue;
       const stat = await lstat(join(root, item));
       requireValue(!stat.isSymbolicLink(), "BUNDLE_SYMLINK");
@@ -230,7 +246,7 @@ function inventory(dir: string): Map<string, Mode> {
       stage === "0" && (mode === "100644" || mode === "100755"),
       "UNSUPPORTED_GIT_MODE",
     );
-    safePath(name);
+    bundlePath(name);
     requireValue(!name.startsWith("node_modules/"), "TRACKED_NODE_MODULES");
     result.set(name, mode === "100755" ? "0755" : "0644");
   }
