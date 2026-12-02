@@ -55,7 +55,7 @@ public class TaskFiring {
      * @return 새로 만든 발화 줄 수. 건너뛴 줄도 센다
      */
     public int fireDue(Instant now) {
-        List<Long> due = tasks.findDueIds(now, TaskState.ACTIVE, serviceTime.zone().getId());
+        List<Long> due = tasks.findDueIds(now, TaskState.ACTIVE);
         int created = 0;
         for (Long taskId : due) {
             try {
@@ -86,9 +86,6 @@ public class TaskFiring {
             return false;
         }
         ZoneId zone = serviceTime.zone();
-        if (task.type() == TriggerType.CRON && !zone.getId().equals(task.timeZone())) {
-            return false;
-        }
         CronExpression cron = task.type() == TriggerType.CRON ? TaskSchedule.parseCron(task.cronExpr()) : null;
         Instant scheduled = task.nextFireAt();
         boolean late = scheduled.plus(properties.missedGrace()).isBefore(now);

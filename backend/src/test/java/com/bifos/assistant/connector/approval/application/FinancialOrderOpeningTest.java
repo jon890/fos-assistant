@@ -42,7 +42,6 @@ import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -198,7 +197,7 @@ class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
                 var run = runs.findAll().stream().filter(row -> session.equals(row.hermesSessionId())).findFirst().orElseThrow();
                 var task = Task.create(user.id(), run.agentId(), "매일 주문", "주문해 줘", ConversationMode.NEW_PER_RUN,
                     NotifyPolicy.NEVER);
-                task.reschedule(TriggerType.CRON, "0 9 * * *", null, ZoneId.of("Asia/Seoul"), now);
+                task.reschedule(TriggerType.CRON, "0 9 * * *", null, now);
                 task.changeMissedPolicy(MissedPolicy.RUN_ONCE);
                 tasks.save(task);
                 var taskRun = TaskRun.queued(task.id(), user.id(), now, now);
