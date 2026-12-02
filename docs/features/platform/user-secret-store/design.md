@@ -12,6 +12,7 @@
 - `vault_stored` 가 참이면 대시보드가 지금처럼 보관 파일을 읽고, 거짓이고 암호문이 있으면 Control Plane 이 값을 본문에 넣는다(`ConnectorConnection.valuesInBody`). 칸 없는 플러그인도 빈 값을 감싸 두어 바인딩을 붙일 수 있는지를 한 규칙으로 본다
 - "위임 제한 시간 설정" 은 내장 위임 기한(`NativeDelegationSweep.DEADLINE`, 1시간)으로 읽는다
 - 옮기기는 암호문이 이미 있으면 그것을 원본으로 보고 받은 값과 비교하지 않은 채 지우기와 정의 바꾸기만 한다. 다르면 옮기기 전에 다시 등록해 Hermes 쪽 파일이 낡은 것이기 때문이다. 대조는 이번 주기에 감싸 쓴 값에만 한다
+- 옮기기는 지우기와 정의 바꾸기를 마친 뒤 주인 잠금 안에서 바인딩을 다시 읽는다. 그 사이 붙은 로컬 바인딩이 있으면 그 profile 까지 넣어 정의 바꾸기를 다시 하고(세 번까지, 넘으면 다음 주기) 그 뒤에 `vault_stored` 를 거짓으로 둔다. 바인딩 붙이기도 같은 잠금을 쓰므로 완료 뒤 붙는 바인딩은 값 받기 방식으로 설치된다
 - 옮기기 전에 다시 등록한 연결은 `vault_stored` 가 거짓이 되어 옮기기 대상에서 빠지므로, 남은 옛 보관 파일과 사본은 해제하거나 PR2 의 대상 다시 열기가 돌 때 지워진다. 그동안 값은 암호문 칸에서만 나간다
 - 값 표식, 값 받기, 실행 밖 호출의 값 찾기, 옮기기는 새 하위 기능 `connector.secret` 에 둔다. `connector.connection.application` 과 `connector.approval.application` 이 클래스 상한에 닿아 있었다([ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md)). 실행 밖 호출의 값은 대시보드 클라이언트가 `hermes.application.port.ConnectorRequestValuesSource` 로 바인딩마다 찾는다
 
@@ -219,7 +220,7 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대�
 2. 이미 암호문이 있으면 풀어 받은 값과 비교만 한다. `none` 인데 암호문이 있으면 앞 주기가 파일을 지운 뒤 멈춘 것이라 3 으로 간다. 암호문이 없으면 감싸 쓰고, 같은 트랜잭션 안에서 다시 읽어 풀어 받은 값과 같은지 본다. 다르면 되돌린다
 3. 커밋한 뒤 대시보드 `POST /api/connector-secrets/purge` 에 `{vault, connector, values_url, profiles}` 를 보낸다. 대시보드는 쓰기 전에 설정 백업을 남기고, 이 순서로 쓴다. 그 profile 들의 그 플러그인 stdio 바인딩을 새 실행기 정의로 바꾸고 이름 대응에 `credential: true` 를 쓴다. 그다음 `.env` 의 그 칸 줄을 지우고, 마지막에 보관 파일과 대기 파일을 지운다. 앞에서 멈추면 파일이 남고 다음 주기가 다시 한다. PR3 전까지 원격 바인딩의 사본은 두고, PR2 전까지 OAuth 파일도 둔다. 답은 profile 마다 정의를 바꿨는지(`restart_required`)다
 4. 정의를 바꾼 바인딩은 지금 재설치와 같이 재시작 대기로 둔다. 같은 이름의 정의를 바꾸면 gateway 재시작 전까지 옛 연결이 남기 때문이다([설정 저장과 gateway 연결 확인](../../../../hermes/docs/hermes-contract.md#설정-저장과-gateway-연결-확인)). 그동안 판정이 그 바인딩의 호출을 지금처럼 "관리자의 반영을 기다리라" 로 막아, 옛 프로세스에 표식이 가지 않는다. 바인딩 어긋남 맞추기(`ConnectorBindingApplier`)는 재시작 대기인 바인딩을 다시 설치하지 않는 지금 규칙 그대로다
-5. purge 가 성공하면 `vault_stored` 를 거짓으로 바꾼다. 실패하면 참으로 두어 다음 주기가 2 의 비교부터 다시 한다
+5. purge 가 성공하면 주인 행을 잠근 채 바인딩을 다시 읽어, 1 뒤에 붙은 로컬 바인딩이 없을 때 `vault_stored` 를 거짓으로 바꾼다. 있으면 그 profile 까지 넣어 3 을 다시 한다. 실패하면 참으로 두어 다음 주기가 2 의 비교부터 다시 한다
 6. `none`(암호문도 없음), `unreadable`, 2 의 대조 실패면 연결을 `PENDING` 과 "다시 연결 필요" 로 두고 파일은 지우지 않는다(스펙 DECISION18). 판정이 `READY` 가 아닌 연결의 호출을 막으므로 남은 파일과 옛 정의로 값이 나가지 않는다. 다음 주기에 옮겨지면 표시를 지우고 `READY` 로 돌린다(스펙 DECISION19)
 
 주기마다 `연결 값 옮기기: 옮김 N, 이미 옮김 N, 대조 실패 N, 남음 N, 건너뜀 N, 지운 파일 N, 정의 바꿈 N` 한 줄을 남긴다. 플러그인 id 와 수만 쓴다.

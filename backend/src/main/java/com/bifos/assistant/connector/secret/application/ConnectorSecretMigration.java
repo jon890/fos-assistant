@@ -55,6 +55,9 @@ public class ConnectorSecretMigration {
     private final Clock clock;
     private final AtomicBoolean running = new AtomicBoolean();
 
+    /** 옮기는 사이 바인딩이 붙으면 정의 바꾸기를 다시 하는 최대 횟수다. 넘으면 다음 주기에 다시 한다. */
+    private static final int PURGE_ROUNDS = 3;
+
 
     /** 연결 하나의 결과다. */
     private enum Outcome {
@@ -163,8 +166,7 @@ public class ConnectorSecretMigration {
      * @param files 지운 파일 수와 정의를 바꾼 profile 수를 더해 간다
      */
     private Outcome migrate(ConnectorConnection connection, ConnectorManifest manifest, int[] files) {
-        List<String> profiles = transactions.execute(status -> bindings.findByConnectionId(connection.id()).stream()
-            .map(binding -> binding.agent().hermesProfile()).distinct().sorted().toList());
+        List<String> profiles = transactions.execute(status -> profiles(connection.id()));
         final Exported exported;
         try {
             exported = dashboard.export(connection.vault(), manifest.id(), profiles);
@@ -189,11 +191,21 @@ public class ConnectorSecretMigration {
             transactions.executeWithoutResult(status -> markReconnect(connection.id(), connection.userId()));
             return Outcome.MISMATCH;
         }
-        if (!purge(connection, manifest, profiles, files)) {
-            return Outcome.SKIPPED;
+        // 옮기는 사이 붙은 바인딩은 처음 목록에 없어 보관 파일 방식으로 설치됐다. 완료 전에 다시 읽어 그 profile 까지 정의를 바꾼다.
+        List<String> covered = profiles;
+        for (int round = 0; round < PURGE_ROUNDS; round++) {
+            if (!purge(connection, manifest, covered, files)) {
+                return Outcome.SKIPPED;
+            }
+            List<String> purged = covered;
+            List<String> current = transactions.execute(status -> finish(connection.id(), connection.userId(), manifest, purged));
+            if (current == null || current.isEmpty()) {
+                return sealed.get();
+            }
+            covered = current;
         }
-        transactions.executeWithoutResult(status -> finish(connection.id(), connection.userId()));
-        return sealed.get();
+        log.warn("연결 값 옮기기: {} 에 바인딩이 계속 붙어 다음 주기에 다시 한다", manifest.id());
+        return Outcome.SKIPPED;
     }
 
 
@@ -275,17 +287,43 @@ public class ConnectorSecretMigration {
     }
 
 
-    /** 지우기까지 마쳤다. 옮기기가 둔 "다시 연결 필요" 였으면 표시를 지우고 쓸 수 있는 연결로 돌린다(스펙 DECISION19). */
-    private void finish(long connectionId, long userId) {
+    /**
+     * 지우기까지 마쳤다. 옮기기가 둔 "다시 연결 필요" 였으면 표시를 지우고 쓸 수 있는 연결로 돌린다(스펙 DECISION19).
+     *
+     * <p>주인 행을 잠근 채 바인딩을 다시 읽는다. 바인딩 붙이기도 같은 잠금을 쓰므로, 여기서 완료한 뒤 붙는 바인딩은 값 받기 방식으로 설치된다.
+     * 로컬 플러그인에 정의를 바꾸지 않은 profile 이 생겼으면 완료하지 않는다. 원격 플러그인은 설치 때 값을 사본으로 받아 두므로 다시 볼 것이 없다.
+     *
+     * @param purged 정의를 바꾼 profile
+     * @return 완료했거나 그 사이 해제됐으면 빈 목록, 아니면 정의를 다시 바꿀 지금의 profile 전체
+     */
+    private List<String> finish(long connectionId, long userId, ConnectorManifest manifest, List<String> purged) {
         bindingService.lockOwner(userId);
-        connections.findById(connectionId).filter(found -> found.status() != ConnectionStatus.DISCONNECTED).ifPresent(connection -> {
-            connection.vaultMigrated();
-            if (!connection.fields().auth().usesOAuth() && connection.fields().auth().reconnectRequired()) {
-                connection.reconnectResolved();
-                connection.ready(clock.instant());
+        Optional<ConnectorConnection> found = connections.findById(connectionId)
+            .filter(current -> current.status() != ConnectionStatus.DISCONNECTED);
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        if (!manifest.remote()) {
+            List<String> current = profiles(connectionId);
+            if (!purged.containsAll(current)) {
+                return current;
             }
-            connections.save(connection);
-        });
+        }
+        ConnectorConnection connection = found.get();
+        connection.vaultMigrated();
+        if (!connection.fields().auth().usesOAuth() && connection.fields().auth().reconnectRequired()) {
+            connection.reconnectResolved();
+            connection.ready(clock.instant());
+        }
+        connections.save(connection);
+        return List.of();
+    }
+
+
+    /** 그 연결이 붙은 profile 을 이름 순으로 읽는다. 트랜잭션 안에서 부른다. */
+    private List<String> profiles(long connectionId) {
+        return bindings.findByConnectionId(connectionId).stream()
+            .map(binding -> binding.agent().hermesProfile()).distinct().sorted().toList();
     }
 
 

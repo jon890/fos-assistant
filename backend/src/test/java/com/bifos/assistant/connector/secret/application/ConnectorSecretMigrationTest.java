@@ -41,6 +41,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -204,6 +205,33 @@ class ConnectorSecretMigrationTest {
         assertThat(secrets.open(kept)).contains(Map.of("token", "synthetic-newer-value-02"));
         assertThat(kept.fields().auth().reconnectRequired()).isFalse();
         verify(dashboard).purge(connection.vault(), LOCAL, VALUES_URL, List.of());
+    }
+
+
+    @Test
+    @DisplayName("옮기는 사이 붙은 바인딩은 완료 전에 다시 읽어 그 profile 까지 정의를 바꾼 뒤 끝낸다")
+    void bindingAddedDuringMigrationIsRedefinedBeforeFinishing() {
+        ConnectorConnection connection = legacyConnection(user(), LOCAL);
+        Agent first = agent(connection.userId());
+        bind(first, connection);
+        Agent late = agent(connection.userId());
+        List<String> both = Stream.of(first.hermesProfile(), late.hermesProfile()).sorted().toList();
+        when(dashboard.export(connection.vault(), LOCAL, List.of(first.hermesProfile())))
+            .thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, List.of(first.hermesProfile()))).thenAnswer(invocation -> {
+            bind(late, connection);
+            return List.of(new Purged(first.hermesProfile(), true));
+        });
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, both))
+            .thenReturn(List.of(new Purged(first.hermesProfile(), false), new Purged(late.hermesProfile(), true)));
+
+        SecretMigrationCounts counts = migration.runOnce();
+
+        assertThat(counts.moved()).isEqualTo(1);
+        assertThat(counts.remaining()).isZero();
+        verify(dashboard).purge(connection.vault(), LOCAL, VALUES_URL, both);
+        assertThat(connections.findById(connection.id()).orElseThrow().vaultStored()).isFalse();
+        assertThat(bindings.findByConnectionId(connection.id())).allSatisfy(binding -> assertThat(binding.restartRequired()).isTrue());
     }
 
 
