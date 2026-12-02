@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -39,6 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 「PR1 에이전트 도구의 로그인 신호」). 승인 카드가 아니라 통과한 줄에 넘기기만 적어, 웹은 플러그인의 {@code need: login} 과 같은 로그인 카드를 그린다.
  * 넘기기 칸은 화면 조작의 사람 몫 멈춤처럼 같은 트랜잭션이 직접 적는다.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 class BrowserLoginRequester implements BrowserLoginRequests {
@@ -79,7 +81,12 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         }
         Relogin result = relogin.attempt(user.id(), tabId, originExecutionId);
         if (result.done()) {
-            conversations.post(origin.conversationId(), "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
+            try {
+                conversations.post(origin.conversationId(), "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
+            } catch (RuntimeException ex) {
+                // 알림 줄을 남기지 못해도 다시 로그인은 끝났다. 같은 탭을 다시 읽게 한다
+                log.warn("relogin notice failed kind={}", ex.getClass().getSimpleName());
+            }
             relogin.reload(user.id(), tabId);
             return RELOGGED;
         }

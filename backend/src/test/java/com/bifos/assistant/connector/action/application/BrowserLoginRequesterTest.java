@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -145,5 +146,19 @@ class BrowserLoginRequesterTest {
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.CLOSED);
 
         verify(relogin, never()).attempt(anyLong(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("성공 알림 줄을 남기지 못해도 탭을 새로 고치고 relogged 를 돌려준다")
+    void noticeFailureKeepsRelogged() {
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))
+            .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null));
+        doThrow(new IllegalStateException("db")).when(conversations).post(anyLong(), anyString());
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.RELOGGED);
+
+        verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(actions, never()).saveAndFlush(any());
     }
 }
