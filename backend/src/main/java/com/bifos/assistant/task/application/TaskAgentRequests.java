@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
@@ -50,6 +51,7 @@ import org.springframework.stereotype.Component;
 public class TaskAgentRequests implements TaskRequests {
     /** 하루 발화 수를 셀 앞날이다. 요일 주기 하나를 다 본다. */
     private static final Duration DAILY_LIMIT_HORIZON = Duration.ofDays(8);
+    private final ServiceTimeProperties serviceTime;
     private final TaskService tasks;
     private final TaskAgentLookup lookup;
     private final AgentExecutionRepository executions;
@@ -80,7 +82,7 @@ public class TaskAgentRequests implements TaskRequests {
             return done("exists", user, same.get());
         }
         try {
-            ScheduleInput schedule = schedule(input.cron(), input.fireAt(), properties.defaultZone());
+            ScheduleInput schedule = schedule(input.cron(), input.fireAt(), serviceTime.zone());
             Optional<TaskToolResult> tooMany = dailyLimit(schedule);
             if (tooMany.isPresent()) {
                 return tooMany.get();
@@ -106,7 +108,7 @@ public class TaskAgentRequests implements TaskRequests {
             Task task = current.task();
             ScheduleInput schedule = changes.cron() == null && changes.fireAt() == null
                 ? stored(task)
-                : schedule(changes.cron(), changes.fireAt(), task.zone());
+                : schedule(changes.cron(), changes.fireAt(), serviceTime.zone());
             if (changes.cron() != null || changes.fireAt() != null) {
                 Optional<TaskToolResult> tooMany = dailyLimit(schedule);
                 if (tooMany.isPresent()) {
@@ -207,9 +209,9 @@ public class TaskAgentRequests implements TaskRequests {
     }
 
 
-    private static ScheduleInput stored(Task task) {
-        LocalDateTime fireAt = task.fireAt() == null ? null : LocalDateTime.ofInstant(task.fireAt(), task.zone());
-        return new ScheduleInput(task.type(), task.cronExpr(), fireAt, task.timeZone());
+    private ScheduleInput stored(Task task) {
+        LocalDateTime fireAt = task.fireAt() == null ? null : LocalDateTime.ofInstant(task.fireAt(), serviceTime.zone());
+        return new ScheduleInput(task.type(), task.cronExpr(), fireAt, serviceTime.zone().getId());
     }
 
 
@@ -227,7 +229,7 @@ public class TaskAgentRequests implements TaskRequests {
         } catch (ApiException ex) {
             return Optional.empty();
         }
-        ZoneId zone = ZoneId.of(schedule.timeZone());
+        ZoneId zone = serviceTime.zone();
         Instant now = clock.instant();
         // 최소 간격보다 촘촘한 식은 한도가 아니라 시각 오류로 알린다. 화면과 같은 까닭이다.
         TaskSchedule.requireMinInterval(cron, zone, now, properties.minInterval());
