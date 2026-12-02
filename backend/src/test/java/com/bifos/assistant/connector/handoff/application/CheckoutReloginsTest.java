@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.handoff.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
@@ -82,7 +83,7 @@ class CheckoutReloginsTest {
 
 
     private void stop() throws InterruptedException {
-        checkout.onStopped(new CheckoutLoginStopped(ACTION));
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, true));
         tasks.awaitIdle(Duration.ofSeconds(5));
     }
 
@@ -108,9 +109,21 @@ class CheckoutReloginsTest {
         var order = inOrder(notices, resumes);
         order.verify(notices).post(CONVERSATION, "저장한 로그인으로 네이버에 다시 로그인했어요.");
         order.verify(resumes).resumeRelogged(OWNER, ACTION);
-        verify(handoffs, never()).announce(any());
+        verify(handoffs, never()).announceCheckout(any(), anyBoolean());
         verify(logins, never()).adopt(any(), any(), any());
         assertThat(relogins.running(ACTION)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("이어 가기 도구가 이미 전한 기다림은 카드로 넘길 때 다시 전하지 않는다")
+    void toolDeliveredWaitingIsNotRedelivered() throws InterruptedException {
+        when(relogin.possible(OWNER)).thenReturn(false);
+
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, false));
+        tasks.awaitIdle(Duration.ofSeconds(5));
+
+        verify(handoffs).announceCheckout(action, false);
     }
 
 
@@ -123,7 +136,7 @@ class CheckoutReloginsTest {
             return done();
         });
 
-        checkout.onStopped(new CheckoutLoginStopped(ACTION));
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, true));
 
         assertThat(relogins.running(ACTION)).isTrue();
         release.countDown();
@@ -140,7 +153,7 @@ class CheckoutReloginsTest {
 
         stop();
 
-        verify(handoffs).announce(action);
+        verify(handoffs).announceCheckout(action, true);
     }
 
 
@@ -152,7 +165,7 @@ class CheckoutReloginsTest {
 
         stop();
 
-        verify(handoffs, never()).announce(any());
+        verify(handoffs, never()).announceCheckout(any(), anyBoolean());
     }
 
 
@@ -166,7 +179,7 @@ class CheckoutReloginsTest {
         stop();
 
         verify(logins).adopt(ACTION, OWNER, settled);
-        verify(handoffs).announce(action);
+        verify(handoffs).announceCheckout(action, true);
         verify(resumes, never()).resumeRelogged(any(), any());
         verify(notices, never()).post(anyLong(), anyString());
         assertThat(relogins.running(ACTION)).isFalse();
@@ -182,7 +195,7 @@ class CheckoutReloginsTest {
         stop();
 
         verify(alerts).blocked(OWNER, blocked);
-        verify(handoffs).announce(action);
+        verify(handoffs).announceCheckout(action, true);
         verify(resumes, never()).resumeRelogged(any(), any());
     }
 
@@ -195,7 +208,7 @@ class CheckoutReloginsTest {
         stop();
 
         verify(relogin, never()).attempt(anyLong(), anyString(), any());
-        verify(handoffs).announce(action);
+        verify(handoffs).announceCheckout(action, true);
         assertThat(relogins.running(ACTION)).isFalse();
     }
 
@@ -212,7 +225,7 @@ class CheckoutReloginsTest {
 
         verify(relogin).discard(OWNER, wrong);
         verify(logins, never()).adopt(any(), any(), any());
-        verify(handoffs, never()).announce(any());
+        verify(handoffs, never()).announceCheckout(any(), anyBoolean());
         verify(resumes, never()).resumeRelogged(any(), any());
     }
 
@@ -225,7 +238,7 @@ class CheckoutReloginsTest {
 
         stop();
 
-        verify(handoffs).announce(action);
+        verify(handoffs).announceCheckout(action, true);
         assertThat(relogins.running(ACTION)).isFalse();
     }
 }

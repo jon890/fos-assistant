@@ -273,6 +273,15 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
+     * 결과를 다시 자동 turn 으로 전하게 전한 표시를 비운다. 다시 로그인하는 동안 기다림을 전하지 않으려고 둔 표시를 카드로 넘기거나 기다림을 끝낼 때 쓴다
+     * (docs/features/browser/in-chat-login/design.md 의 「PR3 승인한 주문서 채우기」). 부르는 쪽의 트랜잭션 안에서 엔티티를 바꾼 뒤에 부른다.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ConnectorAction a set a.resultDeliveredAt = null where a.id = :id")
+    int reopenDelivery(@Param("id") Long id);
+
+
+    /**
      * 결과를 모르는 줄에 주인이 확인한 시각을 적는다. 상태는 {@code UNKNOWN} 그대로다(docs/features/connectors/connector-policy/spec.md 의 DECISION2). 이미 적힌
      * 시각은 덮지 않는다.
      *

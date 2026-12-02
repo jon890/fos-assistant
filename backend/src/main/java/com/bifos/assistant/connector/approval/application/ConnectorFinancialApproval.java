@@ -178,7 +178,15 @@ class ConnectorFinancialApproval {
                 if (toolDelivers && action.resultDeliveredAt() == null) {
                     action.markDelivered(clock.instant());
                 }
-                if (!deferred) {
+                if (deferred) {
+                    // 이어 갈 단계가 있는 로그인 멈춤이다. 저장한 로그인으로 다시 로그인한 뒤 이어 가거나 알린다(in-chat-login 설계 「PR3 승인한 주문서 채우기」).
+                    // 그동안 다른 turn 이 끝나도 자동 turn 이 기다림을 전하지 않게 전한 것으로 둔다
+                    boolean redeliver = action.resultDeliveredAt() == null;
+                    if (redeliver) {
+                        action.markDelivered(clock.instant());
+                    }
+                    events.publishEvent(new CheckoutLoginStopped(action.publicId(), redeliver));
+                } else {
                     new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
                 }
             }
@@ -197,10 +205,7 @@ class ConnectorFinancialApproval {
         Optional<HandoffNeed> need = ConnectorCheckoutOutcome.settle(action, row, executed, expectedTotalKrw, bodies, clock.instant());
         boolean relogin = need.filter(HandoffNeed.LOGIN::equals).isPresent() && action.status() == ActionStatus.WAITING
             && action.conversationId() != null;
-        if (relogin) {
-            // 이어 갈 단계가 있는 로그인 멈춤이다. 저장한 로그인으로 다시 로그인한 뒤 이어 가거나 알린다(in-chat-login 설계 「PR3 승인한 주문서 채우기」)
-            events.publishEvent(new CheckoutLoginStopped(action.publicId()));
-        } else {
+        if (!relogin) {
             need.ifPresent(found -> notifyHandoff(action, found, connectorTitle));
         }
         if (action.status() == ActionStatus.SUCCEEDED) {

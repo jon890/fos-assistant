@@ -52,24 +52,24 @@ public class CheckoutRelogins {
         UUID key = event.actionId();
         relogins.track(key);
         try {
-            tasks.start("checkout-relogin-" + key, () -> run(key));
+            tasks.start("checkout-relogin-" + key, () -> run(key, event.redeliver()));
         } catch (RuntimeException ex) {
             log.warn("checkout relogin start failed kind={}", ex.getClass().getSimpleName());
             relogins.untrack(key);
-            fallback(key);
+            fallback(key, event.redeliver());
         }
     }
 
 
     /** 다시 로그인하고 결과대로 이어 가거나 카드에 넘긴다. 던지지 않는다. */
-    void run(UUID key) {
+    void run(UUID key, boolean redeliver) {
         Optional<ConnectorAction> found;
         try {
             found = waiting(key);
         } catch (RuntimeException ex) {
             log.warn("checkout relogin read failed kind={}", ex.getClass().getSimpleName());
             relogins.untrack(key);
-            fallback(key);
+            fallback(key, redeliver);
             return;
         }
         if (found.isEmpty()) {
@@ -79,14 +79,14 @@ public class CheckoutRelogins {
         ConnectorAction action = found.get();
         if (!possible(action)) {
             // 쓸 수 있는 저장한 로그인이 없다. 미룬 알림과 사건을 바로 낸다
-            announce(action);
+            announce(action, redeliver);
             return;
         }
         Relogin result = Relogin.skipped("");
         try {
             result = relogin.attempt(action.userId(), action.handoff().tab(), action.originExecutionId());
         } finally {
-            settle(action, result);
+            settle(action, result, redeliver);
         }
     }
 
@@ -95,7 +95,7 @@ public class CheckoutRelogins {
      * 결과 표대로 이어 가거나 카드에 넘긴다. 그사이 기다림이 끝났거나 넘기기가 닫혔으면 남은 로그인 탭만 닫는다. 이어 가는 실행이 끝날 때까지 카드는
      * {@code relogging} 안내를 보인다.
      */
-    private void settle(ConnectorAction action, Relogin result) {
+    private void settle(ConnectorAction action, Relogin result, boolean redeliver) {
         UUID key = action.publicId();
         boolean handed = false;
         try {
@@ -110,21 +110,21 @@ public class CheckoutRelogins {
                 post(action, "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
                 if (resumes.resumeRelogged(action.userId(), key) == ReloggedResume.KEPT) {
                     // 사람이 브라우저를 쓰고 있거나 플러그인 상태를 읽지 못해 이어 가지 않았다. 카드로 사람이 「다 했어요」 를 눌러 잇게 한다
-                    waiting(key).ifPresent(this::announce);
+                    waiting(key).ifPresent(found -> announce(found, redeliver));
                 }
                 return;
             }
             handed = true;
             logins.adopt(key, action.userId(), result);
             alerts.blocked(action.userId(), result);
-            announce(current.get());
+            announce(current.get(), redeliver);
         } catch (RuntimeException ex) {
             log.warn("checkout relogin settle failed kind={}", ex.getClass().getSimpleName());
             if (!handed) {
                 // 카드에 넘기지 못한 로그인 탭과 로그인 잠금을 남기지 않는다
                 relogin.discard(action.userId(), result);
             }
-            fallback(key);
+            fallback(key, redeliver);
         } finally {
             relogins.untrack(key);
         }
@@ -132,9 +132,9 @@ public class CheckoutRelogins {
 
 
     /** 결과를 처리하다 실패했다. 아직 기다리면 사람이 카드로 이어 가게 알린다. 던지지 않는다. */
-    private void fallback(UUID key) {
+    private void fallback(UUID key, boolean redeliver) {
         try {
-            waiting(key).ifPresent(this::announce);
+            waiting(key).ifPresent(found -> announce(found, redeliver));
         } catch (RuntimeException ex) {
             log.warn("checkout relogin fallback failed kind={}", ex.getClass().getSimpleName());
         }
@@ -159,10 +159,10 @@ public class CheckoutRelogins {
     }
 
 
-    /** 미뤘던 넘기기 알림과 변경 사건을 낸다. 사건이 카드를 다시 읽게 하고 기다림을 자동 turn 으로 전한다. 카드가 안내 대신 칸을 보이게 진행 표시를 먼저 지운다. */
-    private void announce(ConnectorAction action) {
+    /** 미뤘던 넘기기 알림과 변경 사건을 낸다. 사건이 카드를 다시 읽게 하고, 다시 로그인 동안 둔 전달 표시를 비워 기다림을 자동 turn 으로 전한다. 카드가 안내 대신 칸을 보이게 진행 표시를 먼저 지운다. */
+    private void announce(ConnectorAction action, boolean redeliver) {
         relogins.untrack(action.publicId());
-        handoffs.announce(action);
+        handoffs.announceCheckout(action, redeliver);
     }
 
 

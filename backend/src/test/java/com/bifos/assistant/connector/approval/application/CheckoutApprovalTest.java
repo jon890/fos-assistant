@@ -257,6 +257,8 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         var answer = prepare(UUID.randomUUID().toString());
         fill = execution -> CallResult.success(resumable("login"));
         assertThat(publicApproval.approve(user, answer.actionId(), null, false).status()).isEqualTo(ActionStatus.WAITING);
+        // 쓸 수 있는 저장한 로그인이 없어 요청 밖 작업이 미룬 알림과 자동 turn 을 낸다
+        idle();
         var action = action(answer);
         assertThat(action.waiting().since()).isEqualTo(clock.instant());
         assertThat(action.waiting().step()).isEqualTo("product");
@@ -318,6 +320,15 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         assertThat(handoffNotifications()).as("미룬 알림을 한 번만 낸다").isEqualTo(1L);
         assertThat(onlyHandoff(answer).need()).isEqualTo(HandoffNeed.LOGIN);
         assertThat(action(answer).status()).isEqualTo(ActionStatus.WAITING);
+        assertThat(results.undelivered(action(answer).conversationId())).as("카드로 넘기며 기다림을 자동 turn 으로 전한다").hasSize(1);
+
+        // 다시 로그인하는 동안의 모습이다. 전한 것으로 두어 다른 turn 이 끝나도 자동 turn 이 기다림을 전하지 않는다
+        jdbc.update("update connector_action set result_delivered_at = ? where id = ?", Timestamp.from(clock.instant()), action(answer).id());
+        assertThat(results.undelivered(action(answer).conversationId())).isEmpty();
+        handoffs.announceCheckout(action(answer), false);
+        assertThat(results.undelivered(action(answer).conversationId())).as("도구가 이미 전한 줄은 다시 전하지 않는다").isEmpty();
+        handoffs.announceCheckout(action(answer), true);
+        assertThat(results.undelivered(action(answer).conversationId())).hasSize(1);
     }
 
 

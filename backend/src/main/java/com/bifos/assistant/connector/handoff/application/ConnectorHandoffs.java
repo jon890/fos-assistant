@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -73,6 +74,7 @@ public class ConnectorHandoffs {
     private final Clock clock;
     private final ConnectorActionRoots actionRoots;
     private final BrowserLogins logins;
+    private final ConnectorActionRepository actionRows;
 
 
     /**
@@ -136,8 +138,25 @@ public class ConnectorHandoffs {
             action.publicId())) {
             return false;
         }
+        if (action.status() == ActionStatus.WAITING) {
+            // 주문서 채우기의 기다림은 다시 로그인 동안 전한 것으로 두었다. 이어 가기 도구가 이미 전한 줄이면 한 번 더 전해지지만 빠지는 것보다 낫다
+            actionRows.reopenDelivery(action.id());
+        }
         afterCommit(action);
         return true;
+    }
+
+
+    /**
+     * 다시 로그인하며 미룬 주문서 채우기의 로그인 넘기기 알림과 변경 사건을 낸다. {@code redeliver} 면 다시 로그인 동안 둔 전달 표시를 비워 기다림을 자동 turn
+     * 으로 전하게 한다.
+     */
+    @Transactional
+    public void announceCheckout(ConnectorAction action, boolean redeliver) {
+        if (redeliver) {
+            actionRows.reopenDelivery(action.id());
+        }
+        announce(action, HandoffNeed.LOGIN);
     }
 
 
