@@ -36,6 +36,20 @@ class ConnectorUseCasesTest(ConnectorGateCase):
                 self.assertEqual(len(body), 1)
                 self.assertEqual([found["id"] for found in body[0]["use_cases"]], ["case-1", "case-2"])
 
+    def test_category_and_icon_names_reach_the_catalog(self):
+        """범주와 아이콘 이름은 그대로 나온다. 화면이 모르는 이름도 형식만 맞으면 받는다."""
+        self.declare([case(1, category="mail", icon="inbox"), case(2, category="future-kind", icon="x" * 40)])
+        found = self.catalog()[0]["use_cases"]
+        self.assertEqual([(item["category"], item["icon"]) for item in found], [("mail", "inbox"), ("future-kind", "x" * 40)])
+
+    def test_wrong_category_or_icon_leaves_the_case_out(self):
+        """범주나 아이콘이 문자열이 아니거나 이름 형식이 아니면 그 사례만 빠진다."""
+        for changed in ({"category": "Mail"}, {"category": ""}, {"category": None}, {"icon": 3},
+                        {"icon": "cloud sun"}, {"icon": "x" * 41}):
+            with self.subTest(changed=changed):
+                self.declare([case(1), case(3, **changed), case(2)])
+                self.assertEqual([found["id"] for found in self.catalog()[0]["use_cases"]], ["case-1", "case-2"])
+
     def test_boundary_lengths_are_accepted(self):
         """제목 40자, 글 300자, 설명 80자는 받는다."""
         self.declare([case(1, title="가" * 40, prompt="가" * 300, description="가" * 80)])

@@ -10,7 +10,9 @@ from .common import logger
 
 USE_CASE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 USE_CASE_MAX = 8
-USE_CASE_KEYS = frozenset({"id", "title", "prompt", "description"})
+USE_CASE_KEYS = frozenset({"id", "title", "prompt", "description", "category", "icon"})
+# 범주와 아이콘은 이름만 본다. 어느 이름을 알아보는지는 화면이 정하고, 모르는 이름은 화면이 「그 밖」 과 기본 아이콘으로 보인다.
+USE_CASE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 # 칸마다 앞뒤 빈칸을 뺀 글자 수의 상한이다. 필수 칸은 비어 있으면 안 된다.
 USE_CASE_LIMITS = {"title": 40, "prompt": 300, "description": 80}
 
@@ -42,6 +44,12 @@ def _use_case(item) -> dict:
     description = _text(item, "description", False)
     if description is not None:
         result["description"] = description
+    for key in ("category", "icon"):
+        if key not in item:
+            continue
+        if not isinstance(item[key], str) or not USE_CASE_NAME_RE.match(item[key]):
+            raise ValueError("%s 가 올바르지 않다" % key)
+        result[key] = item[key]
     return result
 
 
