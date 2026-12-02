@@ -233,19 +233,21 @@ const HELPERS = `const visible = ${VISIBLE}; const byLabel = ${BUTTON_BY_LABEL};
  */
 export const OPEN_OPTION_LISTS = `(() => { try { ${ON_STORE} ${HELPERS} const area = [...document.querySelectorAll(${JSON.stringify(BUY_AREA.optionButton)})].filter(visible); if (area.length > 0) { area[0].click(); return true; } const selector = ${JSON.stringify(PRODUCT_OPTION_BUTTON)}; const all = [...document.querySelectorAll(selector)].filter(visible); let b = all.length === 1 ? all[0] : null; if (!b && all.length > 1) { const buy = byLabel(${JSON.stringify(PURCHASE_LAYER.buyLabel)}); for (let a = buy?.parentElement; a && a !== document.body; a = a.parentElement) { const inside = [...a.querySelectorAll(selector)].filter(visible); if (inside.length === 0) continue; if (inside.length === 1) b = inside[0]; break; } } if (!b) return false; b.click(); return true; } catch { return false; } })()`;
 
+// 채우기의 대기와 클릭이 같은 화면 요소를 찾는다.
+const BUY_BUTTON = `[...document.querySelectorAll(${JSON.stringify(BUY_AREA.wide)}), ...document.querySelectorAll(${JSON.stringify(BUY_AREA.narrow)})].find(visible)`;
+
 /** 상품 화면의 「구매하기」 를 누른다. 같은 화면에 상품 구매 층이 뜬다(2026-11-13 실측). 장바구니는 누르지 않는다. */
-export const PRESS_BUY = `(() => { try { ${ON_STORE} ${HELPERS} const b = byLabel(${JSON.stringify(PURCHASE_LAYER.buyLabel)}); if (!b) return false; b.click(); return true; } catch { return false; } })()`;
+export const PRESS_BUY = `(() => { try { ${ON_STORE} const visible = ${VISIBLE}; const b = ${BUY_BUTTON}; if (!b) return false; b.click(); return true; } catch { return false; } })()`;
 
 /**
  * 상품 화면에 보이는 「구매하기」 단추가 있는가. 누르지 않는다. 화면이 단추를 그리기를 기다릴 때 쓴다(2026-11-16 실측: 준비 상태 뒤 1초쯤 늦게 그린다).
- * 채우기가 claim 전에, 상품 읽기가 옵션 드롭다운을 열기 전에 부른다.
+ * 채우기가 claim 전에 부른다.
  */
-export const BUY_VISIBLE = `(() => { try { ${ON_STORE} ${HELPERS} return byLabel(${JSON.stringify(PURCHASE_LAYER.buyLabel)}) !== null; } catch { return false; } })()`;
+export const BUY_VISIBLE = `(() => { try { ${ON_STORE} const visible = ${VISIBLE}; return Boolean(${BUY_BUTTON}); } catch { return false; } })()`;
 
 /**
  * 상품 읽기가 구매 상자를 그렸는지 본다. 누르지 않는다. 글이 아니라 구매 단추의 `data-shp-area-id`(`BUY_AREA`)로 찾고,
  * 없으면 「구매하기」 글로 찾는다. 좁은 모양의 단추 글은 「구매하기구매하기」 로 읽혀 글로는 놓친다(2026-12-01 실측).
- * 채우기는 이 식을 쓰지 않고 `BUY_VISIBLE` 을 그대로 쓴다.
  */
 export const BUY_BOX_DRAWN = `(() => { try { ${ON_STORE} ${HELPERS} return [...document.querySelectorAll(${JSON.stringify(`${BUY_AREA.wide}, ${BUY_AREA.narrow}`)})].some(visible) || byLabel(${JSON.stringify(PURCHASE_LAYER.buyLabel)}) !== null; } catch { return false; } })()`;
 

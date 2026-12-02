@@ -12,6 +12,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
@@ -35,6 +36,9 @@ class BrowserAgentControlTest {
     GroupSettingStore settings;
 
     @Autowired
+    AppUserRepository users;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -46,23 +50,26 @@ class BrowserAgentControlTest {
 
     @BeforeEach
     void setUp() {
+        jdbc.update("INSERT INTO app_user (id, email, display_name, group_id, role, created_at) VALUES (?, ?, ?, ?, 'MEMBER', CURRENT_TIMESTAMP)",
+            MEMBER.id(), MEMBER.email(), "아이", MEMBER.groupId());
         clean();
         when(browsers.enabled()).thenReturn(true);
-        control = new BrowserAgentControl(browsers, repository, settings, Clock.systemUTC(), transactions);
+        control = new BrowserAgentControl(browsers, users, settings, Clock.systemUTC(), transactions);
     }
 
 
     @AfterEach
     void tearDown() {
+        jdbc.update("DELETE FROM app_user WHERE id = ?", MEMBER.id());
         clean();
     }
 
 
     @Test
-    @DisplayName("기능, 관리자, 브라우저, 사용자 스위치 순서로 판정한다")
+    @DisplayName("기능, 관리자, 사용자 스위치 순서로 판정한다")
     void decidesInOrder() {
-        assertThat(control.status(MEMBER)).isEqualTo(AgentControlStatus.NO_BROWSER);
-        repository.saveAndFlush(UserBrowser.create(MEMBER.id(), "p301", Instant.now()));
+        assertThat(control.status(MEMBER)).isEqualTo(AgentControlStatus.ALLOWED);
+        control.setUser(MEMBER, false);
         assertThat(control.status(MEMBER)).isEqualTo(AgentControlStatus.USER_OFF);
 
         control.setUser(MEMBER, true);
@@ -77,16 +84,16 @@ class BrowserAgentControlTest {
 
 
     @Test
-    @DisplayName("상태 전이가 오래된 엔티티를 저장해도 켜 둔 스위치가 되돌아가지 않는다")
+    @DisplayName("브라우저를 삭제하거나 오래된 사용자 엔티티를 저장해도 끈 값은 남는다")
     void entitySaveDoesNotResetSwitch() {
         UserBrowser saved = repository.saveAndFlush(UserBrowser.create(MEMBER.id(), "p301", Instant.now()));
-        UserBrowser loaded = repository.findById(saved.id()).orElseThrow();
-        control.setUser(MEMBER, true);
+        var loaded = users.findById(MEMBER.id()).orElseThrow();
+        control.setUser(MEMBER, false);
 
-        loaded.beginStart(Instant.now());
-        repository.saveAndFlush(loaded);
+        users.saveAndFlush(loaded);
+        repository.deleteById(saved.id());
 
-        assertThat(control.userEnabled(MEMBER.id())).isTrue();
+        assertThat(control.userEnabled(MEMBER.id())).isFalse();
     }
 
 
