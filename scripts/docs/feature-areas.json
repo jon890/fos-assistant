@@ -50,6 +50,7 @@
     "gmail-connector": "connectors",
     "naver-blog-connector": "connectors",
     "plugin-version": "connectors",
+    "purchase-flow": "connectors",
     "naver-shopping": "connectors",
     "tossinvest-conditional-order": "connectors",
     "tossinvest-connector": "connectors",
