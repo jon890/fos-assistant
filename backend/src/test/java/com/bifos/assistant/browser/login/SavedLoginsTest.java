@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.application.UserBrowserPurge;
+import com.bifos.assistant.browser.login.application.SavedLoginAccessLog;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
@@ -29,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -82,6 +84,9 @@ class SavedLoginsTest {
 
     @Autowired
     UserBrowserPurge browserPurge;
+
+    @Autowired
+    SavedLoginAccessLog accessLog;
 
     private final List<Long> userIds = new ArrayList<>();
 
@@ -194,9 +199,9 @@ class SavedLoginsTest {
     void refusesWithoutEncryptionOrSetting() {
         Long owner = user();
         SavedLogins off = new SavedLogins(
-            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions));
+            new SavedLoginProperties(false), cipher, repository, siteBlocks, clock, new TransactionTemplate(transactions), accessLog);
         SavedLogins noKek = new SavedLogins(
-            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions));
+            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), accessLog);
 
         assertThat(off.available()).isFalse();
         assertThat(off.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
@@ -213,7 +218,7 @@ class SavedLoginsTest {
     void keyFailureLeavesNoRowAndListStillWorks() {
         Long owner = user();
         SavedLogins brokenKey = new SavedLogins(
-            new SavedLoginProperties(true), new BrokenKeyCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions));
+            new SavedLoginProperties(true), new BrokenKeyCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), accessLog);
         assertThat(brokenKey.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
             .isEqualTo(SaveOutcome.UNAVAILABLE);
         assertThat(repository.findByUserIdOrderBySiteAsc(owner)).isEmpty();
@@ -221,7 +226,7 @@ class SavedLoginsTest {
         savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
         savedLogins.save(owner, "wanted.jobs", "id.wanted.jobs", credentials(USERNAME, PASSWORD));
         SavedLogins noKek = new SavedLogins(
-            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions));
+            new SavedLoginProperties(true), new DisabledCipher(), repository, siteBlocks, clock, new TransactionTemplate(transactions), accessLog);
         SavedLoginList list = noKek.list(owner);
         assertThat(list.available()).isFalse();
         assertThat(list.items()).extracting(SavedLoginList.Item::username).containsOnly("");
@@ -357,7 +362,7 @@ class SavedLoginsTest {
             assertThat(target.loginHost()).isEqualTo("nid.naver.com");
             assertThat(target.recentAttempts()).isZero();
         });
-        LoginCredentials opened = savedLogins.open(owner, "naver.com").orElseThrow();
+        LoginCredentials opened = savedLogins.open(owner, "naver.com", 7L, Set.of("username", "password")).orElseThrow();
         assertThat(new String(opened.password(), StandardCharsets.UTF_8)).isEqualTo(PASSWORD);
         assertThat(new String(opened.username(), StandardCharsets.UTF_8)).isEqualTo(USERNAME);
 
@@ -436,6 +441,123 @@ class SavedLoginsTest {
 
 
     /** KEK 는 있지만 데이터 key 를 풀지 못하는 설치다. 실제 {@code DataKeyService} 처럼 예외를 던진다. */
+    @Test
+    @DisplayName("값을 풀기 전에 접근 사건이 남고, 그 단계가 쓰는 칸만 풀며, 결과가 같은 사건에 붙는다. 기록에 값과 암호문이 없다")
+    void recordsEachAccessBeforeOpening() {
+        Long owner = user();
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+
+        LoginCredentials first = savedLogins.open(owner, "naver.com", 11L, Set.of("username")).orElseThrow();
+        assertThat(new String(first.username(), StandardCharsets.UTF_8)).isEqualTo(USERNAME);
+        assertThat(first.password()).isEmpty();
+        LoginCredentials second = savedLogins.open(owner, "naver.com", 11L, Set.of("password")).orElseThrow();
+        assertThat(second.username()).isEmpty();
+        assertThat(new String(second.password(), StandardCharsets.UTF_8)).isEqualTo(PASSWORD);
+        savedLogins.list(owner);
+
+        BrowserSavedLogin row = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow();
+        assertThat(row.readHistory().accesses()).satisfiesExactly(
+            access -> {
+                assertThat(access.purpose()).isEqualTo("relogin");
+                assertThat(access.fields()).containsExactly("username");
+                assertThat(access.execution()).isEqualTo(11L);
+                assertThat(access.result()).isEqualTo("ok");
+            },
+            access -> assertThat(access.fields()).containsExactly("password"),
+            access -> {
+                assertThat(access.purpose()).isEqualTo("owner_view");
+                assertThat(access.execution()).isNull();
+                assertThat(access.result()).isEqualTo("ok");
+            });
+        assertThat(row.history()).doesNotContain(USERNAME).doesNotContain(PASSWORD)
+            .doesNotContain(row.usernameSealed());
+    }
+
+
+    @Test
+    @DisplayName("부르는 쪽 트랜잭션이 되돌아가도 접근 사건은 남는다")
+    void accessSurvivesCallerRollback() {
+        Long owner = user();
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            savedLogins.open(owner, "naver.com", null, Set.of("username", "password")).orElseThrow().wipe();
+            status.setRollbackOnly();
+        });
+
+        assertThat(repository.findByUserIdAndSite(owner, "naver.com").orElseThrow().readHistory().accesses()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("접근 사건을 남기지 못하면 값을 풀지 않고, 목록의 아이디도 빈 값이다")
+    void refusesToOpenWhenAccessCannotBeRecorded() {
+        Long owner = user();
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+        CountingCipher counting = new CountingCipher(cipher);
+        SavedLoginAccessLog failing = new SavedLoginAccessLog(repository, clock, transactions) {
+            @Override
+            public Optional<String> begin(Long rowId, String purpose, List<String> fields, Long executionId) {
+                return Optional.empty();
+            }
+        };
+        SavedLogins refusing = new SavedLogins(
+            new SavedLoginProperties(true), counting, repository, siteBlocks, clock, new TransactionTemplate(transactions), failing);
+
+        assertThat(refusing.open(owner, "naver.com", 3L, Set.of("username", "password"))).isEmpty();
+        assertThat(refusing.list(owner).items()).extracting(SavedLoginList.Item::username).containsOnly("");
+        assertThat(counting.opened).isZero();
+    }
+
+
+    @Test
+    @DisplayName("값이 없고 스위치가 켜진 줄이라도 접근 기록이 있으면 정리가 지우지 않는다")
+    void sweepKeepsRowsWithAccesses() {
+        Long owner = user();
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+        savedLogins.delete(owner, "naver.com");
+        // 90일이 지나 사건 기록은 모두 빠지고 꺼내기 항목만 남은 줄이다
+        SavedLoginHistory.Access access = new SavedLoginHistory.Access(
+            "access-1", clock.instant(), "relogin", List.of("username"), null, "ok", clock.instant());
+        jdbc.update("UPDATE browser_saved_login SET history = ? WHERE user_id = ?", SavedLoginHistory.empty().access(access).toJson(), owner);
+
+        savedLogins.sweep();
+
+        assertThat(repository.findByUserIdAndSite(owner, "naver.com")).isPresent();
+    }
+
+
+    /** 복호화 횟수를 세는 대역이다. 접근을 남기지 못하면 한 번도 불리지 않아야 한다. */
+    private static final class CountingCipher implements BinaryCipher {
+        private final BinaryCipher inner;
+        private int opened;
+
+
+        CountingCipher(BinaryCipher inner) {
+            this.inner = inner;
+        }
+
+
+        @Override
+        public boolean enabled() {
+            return inner.enabled();
+        }
+
+
+        @Override
+        public Optional<SealedText> sealBytes(Long userId, String aad, byte[] plain) {
+            return inner.sealBytes(userId, aad, plain);
+        }
+
+
+        @Override
+        public Optional<byte[]> openBytes(Long keyId, Long userId, String aad, String sealed) {
+            opened++;
+            return inner.openBytes(keyId, userId, aad, sealed);
+        }
+    }
+
+
     private static final class BrokenKeyCipher implements BinaryCipher {
 
         @Override

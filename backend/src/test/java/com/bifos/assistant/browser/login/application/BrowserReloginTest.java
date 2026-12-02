@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -96,7 +97,7 @@ class BrowserReloginTest {
         tab = new LoginTab("LOGIN", "nid.naver.com", released::incrementAndGet);
         when(saved.available()).thenReturn(true);
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0)));
-        when(saved.open(OWNER, "naver.com")).thenAnswer(ignored -> Optional.of(new LoginCredentials(
+        when(saved.open(eq(OWNER), eq("naver.com"), any(), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
         Predicate<String> none = url -> false;
         when(sites.loginForUser(OWNER)).thenReturn(none);
@@ -182,6 +183,10 @@ class BrowserReloginTest {
 
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
         assertThat(filled).containsExactly("username=" + USER, "password=" + SECRET);
+        // 값을 푸는 단계마다 그 단계의 칸만 실행 번호와 함께 꺼낸다(꺼내기 기록은 SavedLogins 가 남긴다)
+        var order = inOrder(saved);
+        order.verify(saved).open(OWNER, "naver.com", 11L, Set.of("username"));
+        order.verify(saved).open(OWNER, "naver.com", 11L, Set.of("password"));
 
         filled.clear();
         when(driver.judge(eq(OWNER), eq(tab), any())).thenAnswer(call -> new Judged(LoginStep.CREDENTIALS, form(LOGIN_URL, 1, "password"),
@@ -318,7 +323,7 @@ class BrowserReloginTest {
 
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.BLOCKED);
         assertThat(result.alert()).isTrue();
-        verify(saved, never()).open(any(), any());
+        verify(saved, never()).open(any(), any(), any(), any());
         verify(driver, never()).fill(any(), any(), any(), any());
         verify(logins).dispose(OWNER, moved);
     }

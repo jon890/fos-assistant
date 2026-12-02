@@ -146,12 +146,12 @@ public class BrowserRelogin {
             origins.put(originKey, now);
         }
         savedLogins.markAttempt(userId, site);
-        return drive(userId, tab, site, target.loginHost());
+        return drive(userId, tab, site, target.loginHost(), origin);
     }
 
 
     /** 새 로그인 탭을 열어 저장한 값을 넣고 결과 표대로 기록한다. */
-    private Relogin drive(Long userId, String tab, String site, String loginHost) {
+    private Relogin drive(Long userId, String tab, String site, String loginHost, Long origin) {
         Optional<LoginTab> opened = driver.open(userId, tab);
         if (opened.isEmpty()) {
             record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
@@ -166,7 +166,7 @@ public class BrowserRelogin {
         }
         Judged last;
         try {
-            last = fillAll(userId, loginTab, site);
+            last = fillAll(userId, loginTab, site, origin);
         } catch (RuntimeException ex) {
             log.warn("relogin fill failed site={} kind={}", site, ex.getClass().getSimpleName());
             close(userId, loginTab);
@@ -191,7 +191,7 @@ public class BrowserRelogin {
      * 단계가 아이디나 아이디·비밀번호면 넣고 제출하기를 되풀이한다. 비밀번호만 받는 화면에는 같은 시도에서 아이디를 넣었을 때만 넣는다(설계 DECISION4).
      * 값은 넣을 때마다 풀고 바로 지운다.
      */
-    private Judged fillAll(Long userId, LoginTab loginTab, String site) {
+    private Judged fillAll(Long userId, LoginTab loginTab, String site, Long origin) {
         LoginForm.Progress progress = driver.progress(userId, loginTab.loginHost(), Optional.empty(), 0, Set.of());
         Judged judged = driver.judge(userId, loginTab, progress);
         boolean usernameFilled = false;
@@ -206,7 +206,8 @@ public class BrowserRelogin {
             if (!fillable) {
                 break;
             }
-            Optional<LoginCredentials> credentials = savedLogins.open(userId, site);
+            // 그 단계가 쓰는 칸만 푼다. 푸는 단계마다 접근 사건이 먼저 남는다(chat-service-connection 설계 「PR2 저장한 로그인 꺼내기 기록」)
+            Optional<LoginCredentials> credentials = savedLogins.open(userId, site, origin, Set.copyOf(fields));
             if (credentials.isEmpty()) {
                 break;
             }

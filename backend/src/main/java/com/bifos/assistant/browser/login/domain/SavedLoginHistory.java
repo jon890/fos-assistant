@@ -24,7 +24,10 @@ import tools.jackson.databind.json.JsonMapper;
  * 개수로 자르지 않고 90일로만 자른다. {@code attempts} 는 최근 1시간에 실제로 다시 로그인을 시도한 시각이고 다시 로그인(PR3)이
  * 더한다({@link #attempt}). 1시간이 지난 것은 뺀다.
  *
- * <p>아이디, 비밀번호, 대화와 실행 번호, 화면 글을 담지 않는다. 바꾸는 메서드는 새 값을 돌려준다.
+ * <p>{@code accesses} 는 값을 푸는 시도 하나하나다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 저장한 로그인 꺼내기 기록」).
+ * 풀기 직전에 먼저 남기고 결과는 같은 항목에 붙인다. 공통 작업 기록으로 옮기기 전까지 기간 정리({@link #pruned})에서 빼지 않는다.
+ *
+ * <p>아이디, 비밀번호, 암호문, 대화 번호, 화면 글을 담지 않는다. 실행 번호는 꺼내기 항목에만 있다. 바꾸는 메서드는 새 값을 돌려준다.
  */
 public final class SavedLoginHistory {
 
@@ -36,6 +39,7 @@ public final class SavedLoginHistory {
 
     private final List<Day> days;
     private final List<Instant> attempts;
+    private final List<Access> accesses;
 
 
     /**
@@ -61,22 +65,47 @@ public final class SavedLoginHistory {
         }
     }
 
+    /**
+     * 값을 푸는 시도 하나다.
+     *
+     * @param id 접근 식별자. 공통 작업 기록으로 옮길 때 중복을 가린다
+     * @param at 풀기 직전 시각
+     * @param purpose 목적. {@code relogin}(다시 로그인에 넣기)이나 {@code owner_view}(주인에게 아이디 보이기)
+     * @param fields 풀려는 칸. {@code username}, {@code password}
+     * @param execution 다시 로그인을 부른 실행 번호. 없으면 null
+     * @param result 결과. {@code ok}, {@code failed}, 아직 모르면 null
+     * @param resultAt 결과를 붙인 시각. 없으면 null
+     */
+    public record Access(String id, Instant at, String purpose, List<String> fields, Long execution, String result, Instant resultAt) {
+
+        public Access {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(purpose, "purpose");
+            fields = List.copyOf(fields);
+        }
+    }
+
     /** 저장하는 JSON 의 모양이다. 칸 이름이 저장되므로 바꾸지 않는다. */
-    private record Stored(List<StoredDay> days, List<String> attempts) {
+    private record Stored(List<StoredDay> days, List<String> attempts, List<StoredAccess> accesses) {
+    }
+
+    private record StoredAccess(String id, String at, String purpose, List<String> fields, Long execution, String result, String resultAt) {
     }
 
     private record StoredDay(String day, String kind, String result, int count, String lastAt) {
     }
 
 
-    private SavedLoginHistory(List<Day> days, List<Instant> attempts) {
+    private SavedLoginHistory(List<Day> days, List<Instant> attempts, List<Access> accesses) {
         this.days = List.copyOf(days);
         this.attempts = List.copyOf(attempts);
+        this.accesses = List.copyOf(accesses);
     }
 
 
     public static SavedLoginHistory empty() {
-        return new SavedLoginHistory(List.of(), List.of());
+        return new SavedLoginHistory(List.of(), List.of(), List.of());
     }
 
 
@@ -99,7 +128,11 @@ public final class SavedLoginHistory {
         for (String at : Optional.ofNullable(stored.attempts()).orElse(List.of())) {
             readInstant(at).ifPresent(attempts::add);
         }
-        return new SavedLoginHistory(days, attempts);
+        List<Access> accesses = new ArrayList<>();
+        for (StoredAccess item : Optional.ofNullable(stored.accesses()).orElse(List.of())) {
+            readAccess(item).ifPresent(accesses::add);
+        }
+        return new SavedLoginHistory(days, attempts, accesses);
     }
 
 
@@ -120,7 +153,7 @@ public final class SavedLoginHistory {
         if (!merged) {
             next.add(new Day(day, kind, result, 1, now));
         }
-        return new SavedLoginHistory(next, attempts).pruned(now);
+        return new SavedLoginHistory(next, attempts, accesses).pruned(now);
     }
 
 
@@ -128,7 +161,30 @@ public final class SavedLoginHistory {
     public SavedLoginHistory attempt(Instant now) {
         List<Instant> next = new ArrayList<>(attempts);
         next.add(now);
-        return new SavedLoginHistory(days, next).pruned(now);
+        return new SavedLoginHistory(days, next, accesses).pruned(now);
+    }
+
+
+    /** 값을 풀기 직전의 접근을 더한다. */
+    public SavedLoginHistory access(Access access) {
+        List<Access> next = new ArrayList<>(accesses);
+        next.add(access);
+        return new SavedLoginHistory(days, attempts, next);
+    }
+
+
+    /** 그 접근에 결과를 붙인다. 없는 접근이면 그대로다. */
+    public SavedLoginHistory settle(String accessId, String result, Instant at) {
+        List<Access> next = accesses.stream()
+            .map(item -> item.id().equals(accessId) ? new Access(item.id(), item.at(), item.purpose(), item.fields(), item.execution(), result, at) : item)
+            .toList();
+        return new SavedLoginHistory(days, attempts, next);
+    }
+
+
+    /** 값을 푼 시도다. 남긴 순서대로다. */
+    public List<Access> accesses() {
+        return accesses;
     }
 
 
@@ -138,18 +194,18 @@ public final class SavedLoginHistory {
     }
 
 
-    /** 90일이 지난 항목과 1시간이 지난 시도를 뺀다. 날은 UTC 날짜로 센다. */
+    /** 90일이 지난 항목과 1시간이 지난 시도를 뺀다. 날은 UTC 날짜로 센다. 꺼내기 항목은 공통 작업 기록으로 옮기기 전까지 남긴다. */
     public SavedLoginHistory pruned(Instant now) {
         LocalDate oldest = LocalDate.ofInstant(now.minus(KEEP), ZoneOffset.UTC);
         Instant attemptFrom = now.minus(ATTEMPT_WINDOW);
         List<Day> keptDays = days.stream().filter(item -> !item.day().isBefore(oldest)).toList();
         List<Instant> keptAttempts = attempts.stream().filter(at -> at.isAfter(attemptFrom)).toList();
-        return new SavedLoginHistory(keptDays, keptAttempts);
+        return new SavedLoginHistory(keptDays, keptAttempts, accesses);
     }
 
 
     public boolean isEmpty() {
-        return days.isEmpty() && attempts.isEmpty();
+        return days.isEmpty() && attempts.isEmpty() && accesses.isEmpty();
     }
 
 
@@ -169,7 +225,11 @@ public final class SavedLoginHistory {
                 item.lastAt().toString()))
             .toList();
         List<String> storedAttempts = attempts.stream().map(Instant::toString).toList();
-        return JSON.writeValueAsString(new Stored(storedDays, storedAttempts));
+        List<StoredAccess> storedAccesses = accesses.stream()
+            .map(item -> new StoredAccess(item.id(), item.at().toString(), item.purpose(), item.fields(), item.execution(), item.result(),
+                item.resultAt() == null ? null : item.resultAt().toString()))
+            .toList();
+        return JSON.writeValueAsString(new Stored(storedDays, storedAttempts, storedAccesses));
     }
 
 
@@ -188,6 +248,19 @@ public final class SavedLoginHistory {
         } catch (DateTimeParseException e) {
             return Optional.empty();
         }
+    }
+
+
+    private static Optional<Access> readAccess(StoredAccess item) {
+        if (item == null || item.id() == null || item.purpose() == null) {
+            return Optional.empty();
+        }
+        Optional<Instant> at = readInstant(item.at());
+        if (at.isEmpty()) {
+            return Optional.empty();
+        }
+        List<String> fields = Optional.ofNullable(item.fields()).orElse(List.of()).stream().filter(Objects::nonNull).toList();
+        return Optional.of(new Access(item.id(), at.get(), item.purpose(), fields, item.execution(), item.result(), readInstant(item.resultAt()).orElse(null)));
     }
 
 

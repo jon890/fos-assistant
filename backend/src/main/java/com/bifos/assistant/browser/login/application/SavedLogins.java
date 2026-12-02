@@ -25,9 +25,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -54,6 +56,11 @@ public class SavedLogins {
     static final int MAX_VALUE_BYTES = 512;
     private static final String USERNAME = "username_sealed";
     private static final String PASSWORD = "password_sealed";
+    /** 다시 로그인이 풀 칸의 이름이다. 판정 식의 카드 칸 이름과 같다. */
+    public static final String FIELD_USERNAME = "username";
+    public static final String FIELD_PASSWORD = "password";
+    private static final String PURPOSE_RELOGIN = "relogin";
+    private static final String PURPOSE_OWNER_VIEW = "owner_view";
     /** 경합에서 다시 해 볼 횟수다. */
     private static final int TRIES = 2;
 
@@ -63,6 +70,7 @@ public class SavedLogins {
     private final BrowserSiteBlocks siteBlocks;
     private final Clock clock;
     private final TransactionTemplate transactions;
+    private final SavedLoginAccessLog accessLog;
 
 
     /** 저장과 다시 로그인을 할 수 있는가. 설정 값이 켜져 있고 KEK 를 쓸 수 있어야 한다(스펙 DECISION24). */
@@ -124,20 +132,38 @@ public class SavedLogins {
     }
 
 
-    /** 다시 로그인에 넣을 아이디와 비밀번호를 바이트로 푼다. 풀지 못하면 빈 값이다. 받은 쪽이 넣은 뒤 바로 지운다. */
-    public Optional<LoginCredentials> open(Long userId, String site) {
-        Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, lower(site)).filter(BrowserSavedLogin::hasValues);
-        if (found.isEmpty()) {
+    /**
+     * 다시 로그인에 넣을 칸만 바이트로 푼다. 풀기 직전에 접근 사건을 별도 트랜잭션으로 먼저 남기고, 남기지 못하면 풀지 않는다(chat-service-connection
+     * 설계 「PR2 저장한 로그인 꺼내기 기록」). 푼 결과는 같은 사건에 붙인다. 풀지 않은 칸은 빈 바이트다. 풀지 못하면 빈 값이다. 받은 쪽이 넣은 뒤 바로 지운다.
+     *
+     * @param executionId 다시 로그인을 부른 실행 번호. 없으면 null
+     * @param fields 풀 칸. {@code username}, {@code password}
+     */
+    public Optional<LoginCredentials> open(Long userId, String site, Long executionId, Set<String> fields) {
+        Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, lower(site))
+            .filter(row -> row.hasValues() && row.enabled() && row.status() == SavedLoginStatus.READY);
+        boolean wantsUsername = fields.contains(FIELD_USERNAME);
+        boolean wantsPassword = fields.contains(FIELD_PASSWORD);
+        if (found.isEmpty() || !wantsUsername && !wantsPassword) {
             return Optional.empty();
         }
         BrowserSavedLogin row = found.get();
-        Optional<byte[]> username = cipher.openBytes(row.contentKeyId(), userId, aad(row, USERNAME), row.usernameSealed());
-        Optional<byte[]> password = cipher.openBytes(row.contentKeyId(), userId, aad(row, PASSWORD), row.passwordSealed());
+        List<String> opening = Stream.of(FIELD_USERNAME, FIELD_PASSWORD).filter(fields::contains).toList();
+        Optional<String> access = accessLog.begin(row.id(), PURPOSE_RELOGIN, opening, executionId);
+        if (access.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<byte[]> username = wantsUsername ? cipher.openBytes(row.contentKeyId(), userId, aad(row, USERNAME), row.usernameSealed())
+            : Optional.of(new byte[0]);
+        Optional<byte[]> password = wantsPassword ? cipher.openBytes(row.contentKeyId(), userId, aad(row, PASSWORD), row.passwordSealed())
+            : Optional.of(new byte[0]);
         if (username.isEmpty() || password.isEmpty()) {
             username.ifPresent(value -> Arrays.fill(value, (byte)0));
             password.ifPresent(value -> Arrays.fill(value, (byte)0));
+            accessLog.settle(row.id(), access.get(), false);
             return Optional.empty();
         }
+        accessLog.settle(row.id(), access.get(), true);
         return Optional.of(new LoginCredentials(username.get(), password.get()));
     }
 
@@ -287,11 +313,16 @@ public class SavedLogins {
     }
 
 
-    /** 목록에 보일 아이디다. 풀지 못하면 빈 글이다. */
+    /** 목록에 보일 아이디다. 풀기 전에 접근 사건을 남기고, 남기지 못하거나 풀지 못하면 빈 글이다. */
     private String username(BrowserSavedLogin row) {
-        return cipher.openBytes(row.contentKeyId(), row.userId(), aad(row, USERNAME), row.usernameSealed())
-            .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
-            .orElse("");
+        Optional<String> access = accessLog.begin(row.id(), PURPOSE_OWNER_VIEW, List.of(FIELD_USERNAME), null);
+        if (access.isEmpty()) {
+            return "";
+        }
+        Optional<String> opened = cipher.openBytes(row.contentKeyId(), row.userId(), aad(row, USERNAME), row.usernameSealed())
+            .map(bytes -> new String(bytes, StandardCharsets.UTF_8));
+        accessLog.settle(row.id(), access.get(), opened.isPresent());
+        return opened.orElse("");
     }
 
 
