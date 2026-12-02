@@ -350,6 +350,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
         assertThat(results.undelivered(action(answer).conversationId())).singleElement()
             .satisfies(result -> assertThat(result.input()).contains(ConnectorCheckoutOutcome.RESUME_ENDED));
+        assertThat(action(answer).handoff().closedAt()).isNotNull();
     }
 
 
@@ -390,6 +391,9 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         assertThat(handoffNotifications()).as("끝난 승인에는 로그인 알림을 내지 않는다").isZero();
         assertThat(results.undelivered(waiting.conversationId())).singleElement()
             .satisfies(result -> assertThat(result.input()).contains(ConnectorCheckoutOutcome.RESUME_ENDED));
+        assertThat(action(answer).handoff().outcome()).as("넘기기를 닫아 다음 기동에서 다시 고르지 않는다").isEqualTo(HandoffOutcome.UNAVAILABLE);
+        assertThat(handoffRows.findOpenBefore(HandoffNeed.LOGIN, clock.instant().plusSeconds(1)))
+            .noneMatch(found -> found.publicId().equals(answer.actionId()));
     }
 
 

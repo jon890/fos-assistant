@@ -140,8 +140,7 @@ public class ConnectorHandoffs {
             return false;
         }
         if (action.waiting() != null && action.status() == ActionStatus.FAILED) {
-            actionRows.reopenDelivery(action.id());
-            afterCommit(action);
+            redeliverEnded(action);
             return true;
         }
         notifications.notify(action.userId(), NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(),
@@ -169,11 +168,17 @@ public class ConnectorHandoffs {
     }
 
 
-    /** 다시 로그인하는 사이 일정이 끝낸 주문서 채우기의 결과를 자동 turn 으로 전하게 전달 표시를 비우고 변경 사건을 낸다. */
+    /**
+     * 다시 로그인하는 사이 일정이 끝낸 주문서 채우기의 결과를 자동 turn 으로 전하게 전달 표시를 비우고, 열린 채 남은 로그인 넘기기를 닫는다. 넘기기를 닫아야
+     * 다음 기동 점검이 같은 줄을 다시 골라 같은 결과를 또 전하지 않는다. 승인이 끝나 이어 가지 않으므로 닫은 까닭은 {@code UNAVAILABLE} 이다.
+     */
     @Transactional
     public void redeliverEnded(ConnectorAction action) {
         actionRows.reopenDelivery(action.id());
-        afterCommit(action);
+        if (!close(action, false, HandoffOutcome.UNAVAILABLE)) {
+            // 닫기가 변경 사건을 내므로 이미 닫혀 있을 때만 따로 낸다
+            afterCommit(action);
+        }
     }
 
 
