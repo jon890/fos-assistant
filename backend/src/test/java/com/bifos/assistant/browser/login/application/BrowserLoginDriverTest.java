@@ -295,6 +295,34 @@ class BrowserLoginDriverTest {
 
 
     @Test
+    @DisplayName("제출 감지는 같은 이름의 격리 공간에만 바인딩을 열고 새 문서마다 식을 걸며, 그 바인딩의 값만 넘기고 멈추면 연결을 닫는다")
+    void watchesSubmitInIsolatedWorld() {
+        LoginTab tab = open();
+        List<String> got = new ArrayList<>();
+
+        Runnable stop = driver.watch(OWNER, tab, values -> {
+            got.add(new String(values.get("username").orElseThrow(), StandardCharsets.UTF_8) + "/"
+                + new String(values.get("password").orElseThrow(), StandardCharsets.UTF_8));
+            values.wipe();
+        });
+        cdp.event(tab.tab(), "Runtime.bindingCalled", "{\"name\":\"other\",\"payload\":\"{}\"}");
+        cdp.event(tab.tab(), "Runtime.bindingCalled", "{\"name\":\"fosLoginSubmit\",\"payload\":\"not json\"}");
+        cdp.event(tab.tab(), "Runtime.bindingCalled",
+            "{\"name\":\"fosLoginSubmit\",\"payload\":\"{\\\"username\\\":\\\"" + USER + "\\\",\\\"password\\\":\\\"" + SECRET + "\\\"}\"}");
+        stop.run();
+
+        assertThat(cdp.sent("Runtime.addBinding")).singleElement().satisfies(sent -> assertThat(sent.params())
+            .containsEntry("name", "fosLoginSubmit").containsEntry("executionContextName", "fos-login-watch"));
+        assertThat(cdp.sent("Page.addScriptToEvaluateOnNewDocument")).singleElement().satisfies(sent -> {
+            assertThat(sent.params()).containsEntry("worldName", "fos-login-watch");
+            assertThat(String.valueOf(sent.params().get("source"))).contains("\"op\":\"watch\"");
+        });
+        assertThat(got).containsExactly(USER + "/" + SECRET);
+        assertThat(cdp.closedByUs(tab.tab())).isTrue();
+    }
+
+
+    @Test
     @DisplayName("2단계 인증 칸이 뜨면 CODE 이고 인증번호를 넣어 끝낸다")
     void codeStep() {
         onSubmit = page -> page("https://nid.naver.com/2fa", "code");

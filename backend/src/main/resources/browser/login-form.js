@@ -4,6 +4,7 @@
 // 칸 번호(n)는 보이는 글자 칸의 문서 차례다. command 가 있으면 읽은 뒤 같은 차례로 칸을 다시 찾아 종류가 같을 때만 다룬다.
 // 초점 주기(focus)와 그 칸 양식의 제출 단추 가운데 좌표 찾기(submit), 칸 비우기(clear)다. 글자는 서버가 CDP 로 넣는다.
 // 초점을 주면 문서에 우리가 넣은 표시(data-fos-login)를 남기고 marked 로 돌려준다. Control Plane 이 다시 뜬 뒤 남은 로그인 탭을 찾는 데 쓴다.
+// watch 는 원격 화면의 제출 감지를 건다. 값을 돌려주지 않고 바인딩으로만 보낸다.
 ((command) => {
   const TEXT_TYPES = ["", "text", "email", "tel", "number", "password", "search", "url"];
   const USERNAME_AUTOCOMPLETE = /(^|\s)(username|email|webauthn)(\s|$)/i;
@@ -31,42 +32,75 @@
       el.id,
     ].filter(Boolean).join(" ").slice(0, 300);
   };
-  const inputs = Array.from(document.querySelectorAll("input")).filter(
-    (el) => TEXT_TYPES.includes((el.getAttribute("type") || "").toLowerCase()) && !el.readOnly && visible(el),
-  );
-  const kinds = inputs.map((el) => {
-    const type = (el.getAttribute("type") || "").toLowerCase();
-    const autocomplete = el.getAttribute("autocomplete") || "";
-    const name = nameOf(el);
-    if (type === "password") return "password";
-    if (CODE_AUTOCOMPLETE.test(autocomplete) || (CODE_NAME.test(name) && !NOT_CODE_NAME.test(name))) return "code";
-    if (type === "email" || USERNAME_AUTOCOMPLETE.test(autocomplete) || USERNAME_NAME.test(name)) return "username";
-    return "text";
-  });
-  // 아이디 표시가 없으면 첫 비밀번호 칸 앞의 가장 가까운 글자 칸을 아이디 칸으로 본다
-  const firstPassword = kinds.indexOf("password");
-  if (firstPassword > 0 && !kinds.includes("username")) {
-    for (let i = firstPassword - 1; i >= 0; i--) {
-      if (kinds[i] === "text") {
-        kinds[i] = "username";
-        break;
+  const MARK = "data-fos-login";
+  // 원격 화면으로 사람이 로그인할 때의 제출 감지다(설계 「PR2 저장」 의 원격 화면 예외). 양식 제출, 단추 누르기, 칸에서 Enter 를 볼 때마다 칸을
+  // 다시 읽어, 판정 표의 CREDENTIALS 조건(비밀번호 칸 하나, 새 비밀번호 표시 없음, 아이디 칸은 없거나 하나, 다른 글자 칸 없음)에 맞을 때만 아이디와
+  // 비밀번호 값을 같은 격리 공간에만 연 바인딩으로 보낸다. 페이지 스크립트는 그 바인딩을 부르지 못한다.
+  const watch = (binding, scan) => {
+    if (typeof window[binding] !== "function") return { ok: false };
+    if (window.__fosLoginWatch) return { ok: true };
+    window.__fosLoginWatch = true;
+    const send = () => {
+      const { inputs, kinds, state } = scan();
+      const count = (kind) => kinds.filter((each) => each === kind).length;
+      if (state.newPassword || count("password") !== 1 || count("code") > 0 || count("text") > 0 || count("username") > 1) return;
+      const password = inputs[kinds.indexOf("password")].value;
+      const user = kinds.indexOf("username");
+      if (password) window[binding](JSON.stringify({ username: user >= 0 ? inputs[user].value : "", password }));
+    };
+    document.addEventListener("submit", send, true);
+    document.addEventListener(
+      "click",
+      (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (target && target.closest("button, input[type=submit], input[type=image], [role=button]")) send();
+      },
+      true,
+    );
+    document.addEventListener("keydown", (event) => event.key === "Enter" && event.target instanceof HTMLInputElement && send(), true);
+    return { ok: true };
+  };
+  // 보이는 글자 칸과 그 종류, 돌려줄 상태다. 제출 감지는 누를 때마다 다시 읽는다
+  const scan = () => {
+    const inputs = Array.from(document.querySelectorAll("input")).filter(
+      (el) => TEXT_TYPES.includes((el.getAttribute("type") || "").toLowerCase()) && !el.readOnly && visible(el),
+    );
+    const kinds = inputs.map((el) => {
+      const type = (el.getAttribute("type") || "").toLowerCase();
+      const autocomplete = el.getAttribute("autocomplete") || "";
+      const name = nameOf(el);
+      if (type === "password") return "password";
+      if (CODE_AUTOCOMPLETE.test(autocomplete) || (CODE_NAME.test(name) && !NOT_CODE_NAME.test(name))) return "code";
+      if (type === "email" || USERNAME_AUTOCOMPLETE.test(autocomplete) || USERNAME_NAME.test(name)) return "username";
+      return "text";
+    });
+    // 아이디 표시가 없으면 첫 비밀번호 칸 앞의 가장 가까운 글자 칸을 아이디 칸으로 본다
+    const firstPassword = kinds.indexOf("password");
+    if (firstPassword > 0 && !kinds.includes("username")) {
+      for (let i = firstPassword - 1; i >= 0; i--) {
+        if (kinds[i] === "text") {
+          kinds[i] = "username";
+          break;
+        }
       }
     }
-  }
-  const MARK = "data-fos-login";
-  const state = {
-    url: location.href,
-    marked: document.documentElement.hasAttribute(MARK),
-    top: window === window.top,
-    timeOrigin: performance.timeOrigin,
-    newPassword: inputs.some((el) => /new-password/i.test(el.getAttribute("autocomplete") || "")),
-    fields: inputs.map((el, n) => ({
-      n,
-      kind: kinds[n],
-      empty: el.value === "",
-      invalid: el.getAttribute("aria-invalid") === "true",
-    })),
+    const state = {
+      url: location.href,
+      marked: document.documentElement.hasAttribute(MARK),
+      top: window === window.top,
+      timeOrigin: performance.timeOrigin,
+      newPassword: inputs.some((el) => /new-password/i.test(el.getAttribute("autocomplete") || "")),
+      fields: inputs.map((el, n) => ({
+        n,
+        kind: kinds[n],
+        empty: el.value === "",
+        invalid: el.getAttribute("aria-invalid") === "true",
+      })),
+    };
+    return { inputs, kinds, state };
   };
+  if (command && command.op === "watch") return watch(command.binding, scan);
+  const { inputs, kinds, state } = scan();
   if (!command) return state;
   const find = (n, kind) => (Number.isInteger(n) && inputs[n] && (!kind || kinds[n] === kind) ? inputs[n] : null);
   if (command.op === "focus") {

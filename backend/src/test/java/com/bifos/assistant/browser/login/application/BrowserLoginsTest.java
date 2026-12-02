@@ -42,6 +42,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -414,5 +416,75 @@ class BrowserLoginsTest {
         assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(state.tab()).isEqualTo(STUCK);
         verify(driver, never()).fill(anyLong(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("원격 화면을 열면 새 로그인 탭에 제출 감지를 걸고, 받은 값이 있고 로그인 칸이 사라졌으면 「다 했어요」 에 저장한 뒤 감지를 멈춘다")
+    void screenCapturesSubmitAndSaves() {
+        UUID key = UUID.randomUUID();
+        AtomicReference<Consumer<LoginValues>> watcher = new AtomicReference<>();
+        AtomicInteger stopped = new AtomicInteger();
+        when(driver.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            watcher.set(call.getArgument(2));
+            return (Runnable)stopped::incrementAndGet;
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+
+        LoginCardState screen = logins.screen(OWNER, key, STUCK);
+        watcher.get().accept(values("username", "first-user", "password", "first-pass"));
+        watcher.get().accept(values("username", USER, "password", SECRET));
+        LoginCardState done = logins.done(OWNER, key);
+
+        assertThat(screen.tab()).isEqualTo("LOGIN1");
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(done.notice()).isEqualTo("saved");
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        assertThat(stopped).hasValue(1);
+        assertThat(released).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("값을 받지 못한 채 끝나면 reenter 로 아이디·비밀번호 칸을 돌려주고, 다시 받은 값은 사이트에 넣지 않고 바로 저장한다")
+    void reenterSavesWithoutFilling() {
+        UUID key = UUID.randomUUID();
+        when(driver.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        when(saved.available()).thenReturn(true);
+        logins.screen(OWNER, key, STUCK);
+
+        LoginCardState asked = logins.done(OWNER, key);
+        LoginCardState stored = logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET));
+
+        assertThat(asked).isEqualTo(new LoginCardState("naver.com", "네이버", LoginStep.DONE, List.of("username", "password"), "reenter", null));
+        assertThat(stored.notice()).isEqualTo("saved");
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        verify(driver, never()).fill(anyLong(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("로그인 칸이 남은 화면에서 「다 했어요」 를 누르거나 저장할 수 없으면 받은 값을 저장하지 않고 다시 묻지도 않는다")
+    void doneWithoutSaving() {
+        UUID key = UUID.randomUUID();
+        AtomicReference<Consumer<LoginValues>> watcher = new AtomicReference<>();
+        when(driver.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            watcher.set(call.getArgument(2));
+            return (Runnable)() -> {
+            };
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 3, "username", "password"), LoginForm.Progress.FRESH));
+        logins.screen(OWNER, key, STUCK);
+        watcher.get().accept(values("username", USER, "password", "wrong"));
+
+        LoginCardState stillLogin = logins.done(OWNER, key);
+
+        assertThat(stillLogin.fields()).isEmpty();
+        assertThat(stillLogin.notice()).isNull();
+        assertThat(savedValues).isEmpty();
+        // 감지를 걸지 않은 카드는 서버에 남길 것이 없다
+        assertThat(logins.done(OWNER, UUID.randomUUID()).step()).isEqualTo(LoginStep.DONE);
     }
 }
