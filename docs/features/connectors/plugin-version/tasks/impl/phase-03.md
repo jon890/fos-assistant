@@ -26,6 +26,7 @@ base 와 비교해 설치되는 파일이 바뀐 저장소 플러그인의 버�
 - 대상: `hermes/connectors/<id>/` 아래에 `.claude-plugin/plugin.json` 이 있는 폴더, 그리고 커리어(root `connectors/career/plugin/`, 더하는 범위 `connectors/career/` 아래 `plugin/` 밖).
 - 설치되는 파일: 플러그인 root 의 파일 가운데 `tests/` 아래, `*.test.ts`, root 의 `README.md`, `CHANGELOG.md`, `ICON-SOURCE.md`, `.gitignore` 가 아닌 것. 커리어의 `plugin/` 밖 파일은 `*.test.ts`, `tests/` 아래, `.md` 만 뺀다.
 - base 의 정의(`git show <기준>:<root>/.claude-plugin/plugin.json`)나 그 `version`, base 의 `<root>/CHANGELOG.md` 가 없으면 비교하지 않는다(첫 기록 예외).
+- 버전은 세 자리 숫자로 비교한다. base 에 버전이 있는데 지금 정의 파일에 version 이 없거나 꼴이 틀리면 실패한다.
 - 지금 버전이 base 보다 낮으면 실패, 설치되는 파일이 바뀌었는데 같으면 실패. 문구: "`<플러그인 이름>` 의 설치되는 파일이 바뀌었는데 버전이 그대로다. `.claude-plugin/plugin.json` 의 version 을 올리고 `CHANGELOG.md` 에 그 버전의 항목을 쓴다" 와 바뀐 파일 몇 개.
 - 판정은 export 한 순수 함수(`checkPluginVersions({ changed, readBase, readCurrent })` 처럼 git 없이 부를 수 있는 꼴)에 두고, 파일 끝에서 git 을 읽어 부른다.
 
@@ -36,6 +37,7 @@ base 와 비교해 설치되는 파일이 바뀐 저장소 플러그인의 버�
 ### 3. CI 와 로컬 검사
 
 - `.github/workflows/ci.yml` 의 `unit` job 에 `if: github.event_name == 'pull_request'` 단계 "플러그인 버전 올림 검사", env `PLUGIN_BASE: ${{ github.event.pull_request.base.sha }}`, `node scripts/checks/check-plugin-versions.ts "$PLUGIN_BASE"`.
+- `test/e2e/financial/test_local_check.ts` 의 가짜 스크립트 목록에 `check-plugin-versions` 를 더한다. 임시 checkout 에 없는 스크립트를 실행하면 그 회귀 테스트가 깨진다.
 - `scripts/dev/check-local.ts` 의 `--fast` 에 `step("plugin-versions", script("scripts/checks/check-plugin-versions.ts", "origin/main"))`.
 
 ## 검증
@@ -54,3 +56,4 @@ node --test test/e2e/financial/test_local_check.ts
 | `scripts/checks/plugin-versions.test.ts` | 신규 |
 | `.github/workflows/ci.yml` | 수정 |
 | `scripts/dev/check-local.ts` | 수정 |
+| `test/e2e/financial/test_local_check.ts` | 수정 |
