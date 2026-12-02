@@ -1,5 +1,8 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.usage.execution.application.TurnSlot;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageContents;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
@@ -162,6 +165,22 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
      *
      * @throws RuntimeException 처음 던진 것. {@link Error} 이면 그대로 던진다. 그 뒤에 던진 것은 suppressed 로 붙는다
      */
+    /** 남은 turn 의 사용자 자리를 돌려주고 대화와 실행 열쇠를 비운다. 닫기 리스너는 부르지 않는다. 다음 turn 을 열 수 있어서다. */
+    @SuppressWarnings("unchecked")
+    private static void clearTurns(TurnCancellation turns) {
+        for (String field : List.of("byConversation", "byExecution")) {
+            Map<Long, TurnHandle> handles = (Map<Long, TurnHandle>)ReflectionTestUtils.getField(turns, field);
+            handles.values().forEach(handle -> {
+                TurnSlot slot = (TurnSlot)ReflectionTestUtils.getField(handle, "slot");
+                if (slot != null) {
+                    slot.release();
+                }
+            });
+            handles.clear();
+        }
+    }
+
+
     private static void reset(ApplicationContext context) {
         List<Throwable> failures = new ArrayList<>();
         attempt(failures, () -> overridables(context).forEach(OverridableLiveProperties::reset));
@@ -196,6 +215,9 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         attempt(failures, () -> context.getBean(FakeLinkImageWeb.class).reset());
         // 기본 비서를 정하려고 만든 허용 목록 줄은 검사마다 지운다. 남으면 다음 검사의 같은 메일 사용자에게 기본 비서가 생긴다.
         attempt(failures, () -> context.getBean(TestPrimaryAgents.class).reset());
+        // 검사는 대화 줄을 실제로 지워 H2 가 그 번호를 다시 쓸 수 있다. 앞 검사의 turn 이 메모리에 남으면 같은 번호를 받은 새 대화가 바쁘다고
+        // 거절된다. 운영은 대화를 지운 것으로만 적어 번호를 다시 쓰지 않는다. 남은 turn 의 자리를 돌려주고 비운다.
+        attempt(failures, () -> context.getBeanProvider(TurnCancellation.class).ifAvailable(IntegrationTestIsolation::clearTurns));
         attempt(failures, () -> context.getBean(EchoCdpRelayConnector.class).reset());
         attempt(
             failures,

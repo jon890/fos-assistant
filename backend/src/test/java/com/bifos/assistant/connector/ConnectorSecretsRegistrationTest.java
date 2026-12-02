@@ -110,7 +110,7 @@ class ConnectorSecretsRegistrationTest {
             .thenReturn(new InstallResult(false, false));
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class), isNull(), anyBoolean(),
             any(BindValues.class))).thenReturn(new InstallResult(false, false));
-        when(connector.unbindConnector(anyString(), anyString())).thenReturn(new InstallResult(false, false));
+        when(connector.unbindConnector(anyString(), anyString(), nullable(String.class))).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
@@ -226,7 +226,7 @@ class ConnectorSecretsRegistrationTest {
     private static ConnectorManifest manifest(String id, String server, String transport) {
         return new ConnectorManifest(
             id, "검사용", "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)), "list_scopes", server, 1,
-            List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null, transport);
+            List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false, transport);
     }
 
 

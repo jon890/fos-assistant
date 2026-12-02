@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { AutoSpecialist, BoundAgent } from "../../src/lib/connection.ts";
 import {
+  NO_SHELL_MESSAGE,
   boundReadiness,
   connectedNotice,
+  specialistLimits,
+  startReady,
 } from "../../src/lib/connector-onboarding.ts";
 
 function bound(agentCode: string, overrides: Partial<BoundAgent> = {}): BoundAgent {
@@ -38,7 +41,12 @@ test("새로 붙였으면 그 에이전트를 붙였다고 알리고 사용 시�
       bindings: [bound("made", { status: "PENDING" })],
       justConnected: true,
     }),
-    { kind: "attached", agentName: "made 이름", readiness: "몇 분 안에 자동으로 반영돼요." },
+    {
+      kind: "attached",
+      agentName: "made 이름",
+      readiness: "몇 분 안에 자동으로 반영돼요.",
+      binding: bound("made", { status: "PENDING" }),
+    },
   );
 });
 
@@ -54,7 +62,7 @@ test("막 연결했고 쓰는 전문 에이전트가 있으면 그 에이전트�
   const bindings = [bound("chief"), bound("shop")];
   assert.deepEqual(
     connectedNotice({ ...READY, autoSpecialist: null, bindings, justConnected: true }),
-    { kind: "using", agentName: "shop 이름", readiness: "바로 쓸 수 있어요." },
+    { kind: "using", agentName: "shop 이름", readiness: "바로 쓸 수 있어요.", binding: bound("shop") },
   );
   assert.equal(connectedNotice({ ...READY, autoSpecialist: null, bindings }), null);
 });
@@ -92,4 +100,39 @@ test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
     }),
     "반영하지 못했어요. 관리자에게 알렸어요.",
   );
+});
+
+test("시작 단추는 바로 쓸 수 있고 실행 공간 까닭으로 빠진 스킬이 없을 때만 누를 수 있다", () => {
+  const ready = { status: "READY" as const, restartRequired: false, applyFailed: false };
+  assert.equal(startReady(ready), true);
+  assert.equal(startReady({ ...ready, status: "PENDING" }), false);
+  assert.equal(startReady({ ...ready, status: null }), false);
+  assert.equal(startReady({ ...ready, restartRequired: true }), false);
+  assert.equal(startReady({ ...ready, applyFailed: true }), false);
+  for (const reason of ["terminal_off", "sandbox_unregistered", "sandbox_env_missing"])
+    assert.equal(startReady({ ...ready, skippedSkills: [{ name: "a", reasons: [reason] }] }), false, reason);
+  // 이름 겹침만으로 빠진 스킬은 실행 공간 까닭이 아니다.
+  assert.equal(startReady({ ...ready, skippedSkills: [{ name: "a", reasons: ["name_taken"] }] }), true);
+});
+
+test("셸이 켜졌으면 경고를, 꺼졌는데 스킬이 빠졌으면 셸 없음 안내를, 켜졌는데 빠졌으면 빠진 스킬 문구를 보인다", () => {
+  const missing = [
+    { name: "a", reasons: ["sandbox_env_missing"] },
+    { name: "b", reasons: ["sandbox_env_missing"] },
+  ];
+  assert.deepEqual(specialistLimits({ skipped: [], terminalOn: true }), { shellWarning: true, messages: [] });
+  assert.deepEqual(specialistLimits({ skipped: [], terminalOn: false }), { shellWarning: false, messages: [] });
+  assert.deepEqual(specialistLimits({ skipped: missing, terminalOn: false }), {
+    shellWarning: false,
+    messages: [NO_SHELL_MESSAGE],
+  });
+  const on = specialistLimits({ skipped: missing, terminalOn: true });
+  assert.equal(on.shellWarning, true);
+  assert.equal(on.messages.length, 1, "같은 문구는 한 번만 보인다");
+  assert.notEqual(on.messages[0], NO_SHELL_MESSAGE);
+  // 도구 상태를 읽지 못했으면 셸을 짐작하지 않고 빠진 스킬 문구만 보인다.
+  assert.deepEqual(specialistLimits({ skipped: missing, terminalOn: null }), {
+    shellWarning: false,
+    messages: on.messages,
+  });
 });

@@ -4,7 +4,10 @@ import { useCallback, useEffect, useRef } from "react";
 import type { Props } from "./composer-types";
 import type { ComposerState } from "./use-composer-state";
 import type { ComposerAttachments } from "./use-composer-attachments";
-import type { OutgoingMessage } from "./composer-attachment-utils";
+import {
+  isDocumentName,
+  type OutgoingMessage,
+} from "./composer-attachment-utils";
 
 type Context = ComposerState &
   Pick<
@@ -93,6 +96,10 @@ export function useComposerOutgoing({
       const attachments = message.items.map((item) => ({
         id: item.attachmentId!,
         originalName: item.file.name,
+        // 화면이 사진과 문서 칩을 나눈다. 저장한 형식은 서버가 정하므로 문서는 확장자로 짐작한 값이면 된다
+        contentType: isDocumentName(item.file.name)
+          ? "application/octet-stream"
+          : item.file.type,
         byteSize: item.file.size,
         visible: true,
         expiresAt: "",

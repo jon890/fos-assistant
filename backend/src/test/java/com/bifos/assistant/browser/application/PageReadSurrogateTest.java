@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
@@ -105,7 +106,7 @@ class PageReadSurrogateTest {
         when(control.status(user())).thenReturn(AgentControlStatus.ALLOWED);
         when(tabs.read(7L, "A1")).thenReturn(read);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
-            new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), new BrowserToolSites(), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null), mock(BrowserLoginSignal.class));
+            new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null), mock(BrowserLoginSignal.class));
     }
 
 

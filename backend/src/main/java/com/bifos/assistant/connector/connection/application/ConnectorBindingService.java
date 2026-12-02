@@ -381,7 +381,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         Agent agent = binding.agent();
         String profile = agent.hermesProfile();
         String connectorId = binding.connection().connectorId();
-        connector.unbindConnector(profile, connectorId);
+        connector.unbindConnector(profile, connectorId, agent.sandboxOwner());
         bindings.delete(binding);
     }
 

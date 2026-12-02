@@ -89,7 +89,7 @@ jobs:
       - name: 커넥터 묶음 빌드
         run: |
           mkdir -p "$RUNNER_TEMP/release-bundle"
-          docker buildx build --file hermes/connectors/Dockerfile --target bundle \
+          docker buildx build --file connectors/Dockerfile --target bundle \
             --build-arg "SOURCE_COMMIT=$GITHUB_SHA" \
             --output "type=local,dest=$RUNNER_TEMP/release-bundle" .
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7

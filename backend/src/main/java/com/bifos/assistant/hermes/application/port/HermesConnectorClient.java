@@ -352,12 +352,12 @@ public interface HermesConnectorClient {
 
 
     /**
-     * 그 profile 에 붙인 커넥터를 뗀다. 요청은 옛 설치를 끄는 것과 같다. 대시보드가 소유 기록의 방식으로 떼는 법을 고른다.
+     * 그 profile 에 붙인 커넥터를 뗀다. 실행 공간 주인을 보내 대시보드가 docker 셸의 마운트도 갱신할 수 있게 한다.
      *
      * @throws ConnectorInstallConflict 대시보드가 409 로 답했을 때
      * @throws ConnectorProfileRejected 대시보드가 401 로 답했을 때
      */
-    InstallResult unbindConnector(String profile, String connectorId);
+    InstallResult unbindConnector(String profile, String connectorId, String sandboxOwner);
 
 
     /** 그 profile 의 설치 상태다. 대시보드의 목록에 그 커넥터가 없으면 설치되지 않은 것으로 돌려준다. */

@@ -41,6 +41,7 @@ public class HttpHermesEventFeedClient implements HermesEventFeedClient {
     /** 대시보드가 돌려주는 식별자 모양과 같다. */
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final int MAX_LABELS = 50;
     private static final int MAX_LABEL_LENGTH = 64;
 
@@ -93,16 +94,16 @@ public class HttpHermesEventFeedClient implements HermesEventFeedClient {
     }
 
 
-    /** {@code {ok: true, items, truncated}} 나 {@code {ok: false, error}} 를 읽는다. 모양이 틀린 항목 하나는 버린다. */
     /** 요청 본문이다. 그 바인딩의 연결 값이 있으면 함께 넣는다(docs/features/platform/user-secret-store/design.md). */
     private ObjectNode request(String connectorId, String profile, Instant since) {
-        ObjectNode body = JsonMapper.builder().build().createObjectNode()
+        ObjectNode body = JSON.createObjectNode()
             .put("profile", profile).put("since", Math.max(0, since.getEpochSecond()));
         HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
         return body;
     }
 
 
+    /** {@code {ok: true, items, truncated}} 나 {@code {ok: false, error}} 를 읽는다. 모양이 틀린 항목 하나는 버린다. */
     static ConnectorEventListing read(JsonNode body) {
         JsonNode ok = body == null ? null : body.get("ok");
         if (ok == null || !ok.isBoolean()) {

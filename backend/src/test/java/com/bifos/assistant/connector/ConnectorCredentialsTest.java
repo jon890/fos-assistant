@@ -77,12 +77,12 @@ class ConnectorCredentialsTest {
     private static final ConnectorManifest DEMO_MANIFEST = new ConnectorManifest(
         DEMO, "검사용 메모", "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)),
         "list_scopes", "demo", 2, List.of(new ConnectorTool("list_scopes", "READ", "none", null, null)), List.of(), null, false, false,
-        null, null, null, null, null, null, null, null, List.of(), List.of(), null, ConnectorManifest.TRANSPORT_LOCAL);
+        null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false, ConnectorManifest.TRANSPORT_LOCAL);
     /** 칸이 없는 플러그인이다. 표식 없이 지금처럼 통과한다. */
     private static final ConnectorManifest PLAIN_MANIFEST = new ConnectorManifest(
         PLAIN, "칸 없는 메모", "", List.of(), "read_plain", "plain", 2,
         List.of(new ConnectorTool("read_plain", "READ", "none", null, null)), List.of(), null, false, false, null, null, null, null,
-        null, null, null, null, List.of(), List.of(), null, ConnectorManifest.TRANSPORT_LOCAL);
+        null, null, null, null, List.of(), List.of(), null, null, false, ConnectorManifest.TRANSPORT_LOCAL);
 
     @LocalServerPort
     int port;

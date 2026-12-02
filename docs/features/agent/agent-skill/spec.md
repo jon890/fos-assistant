@@ -83,4 +83,4 @@ PR1 은 REQ1 부터 REQ7 까지, PR2 는 REQ8 과 REQ9 다(DECISION6).
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION2 | 플러그인 manifest 계약과 실행 공간 경계 | technical-design 이 `hermes/docs/adr/` 에 새 ADR 이 필요한지 정한다. ADR-086 의 비밀 경계는 바꾸지 않는다 | `hermes/connectors/README.md` 의 「스킬」, [플러그인 연결](../../connectors/connector/README.md) 의 「바인딩 설치」 |
+| DECISION2 | 플러그인 manifest 계약과 실행 공간 경계 | technical-design 이 `hermes/docs/adr/` 에 새 ADR 이 필요한지 정한다. ADR-086 의 비밀 경계는 바꾸지 않는다 | `connectors/README.md` 의 「스킬」, [플러그인 연결](../../connectors/connector/README.md) 의 「바인딩 설치」 |

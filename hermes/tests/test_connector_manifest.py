@@ -917,7 +917,7 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
 
     def test_toss_stock_tools_are_read_without_approval_or_grant(self):
         """실제 종목 참조 선언을 카탈로그 reader로 읽어 READ/none을 확인한다."""
-        declared = json.loads((ROOT / "connectors/tossinvest/assistant.json").read_text())
+        declared = json.loads((ROOT.parent / "connectors/tossinvest/assistant.json").read_text())
         names = {"get_stocks", "list_stocks", "get_stock_warnings"}
         tools = {"list_scopes": {"risk": "READ"}, **{name: declared["tools"][name] for name in names}}
         self.rewrite("connector.json", lambda value: value.update(schema=2, tools=tools))
@@ -930,7 +930,7 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
 
     def test_toss_read_union_preserves_descriptions_and_read_policy(self):
         """조회 합집합 33개와 브리핑 줄 도구를 실제 reader로 읽어 설명을 보존하고, 금융 셋은 주문 준비와 주문, 취소만 둔다."""
-        declared = json.loads((ROOT / "connectors/tossinvest/assistant.json").read_text())
+        declared = json.loads((ROOT.parent / "connectors/tossinvest/assistant.json").read_text())
         trading = {"prepare_trade": "READ", "create_order": "FINANCIAL", "cancel_order": "FINANCIAL"}
         names = {
             "list_accounts", "get_quotes", "get_holdings", "get_buying_power", "list_orders",

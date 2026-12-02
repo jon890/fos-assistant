@@ -473,6 +473,17 @@ test("보관함의 로그인 알림은 기본 대화의 카드를 열고 완료�
   await page.route(`**/api/chat/conversations/${OTHER}/handoffs`, (route) =>
     route.fulfill({ json: waiting }),
   );
+  // 화면 준비가 실패하면 카드는 화면을 열지 않는다. 서버가 감지 없이 멈춘 탭을 돌려주고, 마치면 저장할 것이 없는 흐름으로 준다
+  await page.route(`**/api/chat/conversations/${OTHER}/handoffs/*/login/screen`, (route) =>
+    route.fulfill({
+      json: { site: "", siteName: "", step: "UNKNOWN", fields: [], notice: null, tab: "LOGIN1" },
+    }),
+  );
+  await page.route(`**/api/chat/conversations/${OTHER}/handoffs/*/login/done`, (route) =>
+    route.fulfill({
+      json: { site: "", siteName: "", step: "DONE", fields: [], notice: null, tab: null },
+    }),
+  );
   const closes: unknown[] = [];
   await page.route(`**/api/chat/conversations/${OTHER}/handoffs/*/close`, (route) => {
     const { outcome } = route.request().postDataJSON();

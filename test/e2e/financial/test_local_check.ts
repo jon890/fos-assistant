@@ -82,7 +82,7 @@ test("전체 검사는 backend와 E2E 전에 커넥터를 설치한다", () => {
   const f = fixture();
   try {
     const { commands } = f.check("--skip-browser");
-    const install = commands.indexOf(`bun install --frozen-lockfile --cwd ${join(f.root, "hermes/connectors/tossinvest")}`);
+    const install = commands.indexOf(`bun install --frozen-lockfile --cwd ${join(f.root, "connectors/tossinvest")}`);
     assert.ok(install >= 0 && install < commands.indexOf("gradlew test"));
     assert.ok(install < commands.findIndex(command => command.includes("test/e2e/run.ts")));
   } finally { f.close(); }

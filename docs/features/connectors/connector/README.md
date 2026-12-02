@@ -4,7 +4,7 @@
 
 사용자가 플러그인에 계정을 연결하고 그 연결을 에이전트에 붙이는 기능이다.
 
-covers: `connectors/career/`, `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/components/connector/`, `web/src/app/connections/`, `web/src/app/admin/connections/`, `hermes/connectors/`, `hermes/plugins/dashboard-profile-api/`
+covers: `connectors/`, `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/components/connector/`, `web/src/app/connections/`, `web/src/app/admin/connections/`, `hermes/plugins/dashboard-profile-api/`
 
 ## 도구 이름과 요약
 
@@ -43,7 +43,7 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 - 붙이고 떼는 사람은 그 에이전트의 주인이고 자기 연결만 붙인다. 관리자도 남의 에이전트에 붙이거나 떼지 못하고 「다시 확인」 만 누른다
 - 어떤 플러그인이 있고 무엇을 입력받는지는 plugin 의 `assistant.json` 이 선언하고, Control Plane 은 서비스 이름과 주소를 모른다([ADR-043](../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md))
 - 임의 plugin 을 설치하는 화면은 없다. 연결할 수 있는 플러그인은 운영자가 대시보드 plugin 에 준 목록뿐이다
-- 이 저장소가 갖는 범용 플러그인은 `hermes/connectors/` 에 있다([ADR-064](../../../../hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)). 만드는 방법과 칸은 [플러그인 만들기](../../../../hermes/connectors/README.md) 가, 도구 목록은 플러그인마다의 `assistant.json` 이 갖는다. 플러그인 하나의 개발 내용은 [Gmail 플러그인](../gmail-connector/README.md), [토스증권 플러그인](../tossinvest-connector/README.md) 처럼 `<id>-connector.md` 가 갖는다
+- 이 저장소가 갖는 범용 플러그인은 `connectors/` 에 있다([ADR-064](../../../../hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)). 만드는 방법과 칸은 [플러그인 만들기](../../../../connectors/README.md) 가, 도구 목록은 플러그인마다의 `assistant.json` 이 갖는다. 플러그인 하나의 개발 내용은 [Gmail 플러그인](../gmail-connector/README.md), [토스증권 플러그인](../tossinvest-connector/README.md) 처럼 `<id>-connector.md` 가 갖는다
 
 충족은 두 상태로 관측한다.
 
@@ -147,6 +147,8 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 | 기본 비서가 아닌 바인딩이 없다(붙은 곳이 없거나 기본 비서뿐) | 「이 서비스만 맡는 전문 에이전트를 만들까요?」 제안(`components/agent/specialist-agent-offer.tsx`). 「만들기」 는 미리 채운 만들기 화면을 열고 기본 비서에 붙어 있으면 「「비서」에서는 떼고 맡기기만」 칸을 켜 둔다. 「나중에」 는 닫는다 |
 
 - 기본 비서는 `/api/agents` 의 `primary` 로 안다. 읽지 못하면 모든 바인딩을 전문 에이전트로 본다
+- 붙인 전문 에이전트를 알리는 안내(붙였어요, 쓰고 있어요, 다시 만들기와 만들기 제안의 결과)에는 `components/connector/specialist-start.tsx` 가 셸 안내와 시작 단추를 더한다. 셸이 필요한 플러그인(`needsShell`)이면 그 에이전트의 도구(`/api/agents/{code}/tools`)를 한 번 읽어 `terminal` 이 켜졌을 때 도구 확인 창과 같은 셸 경고를 보인다. 바인딩에 빠진 스킬이 있으면 셸이 꺼졌을 때 "이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요", 켜졌을 때 빠진 스킬 문구를 보인다
+- 시작 단추는 플러그인이 고른 시작 사례(`startUseCase`)의 제목이다. 안내가 보이는 동안 계속 그리고, 바인딩이 `READY` 이고 재시작 대기와 반영 실패가 없으며 실행 공간 까닭(`terminal_off`, `sandbox_unregistered`, `sandbox_env_missing`)으로 빠진 스킬이 없을 때만 누를 수 있다. 누르면 사용 사례 탭의 "시작하기" 와 같이 글을 넘기기 자리에 넣고 기본 대화로 간다
 - 붙인 바인딩이 `PENDING` 이고 재시작 대기가 아니면 `web/src/lib/binding-poll.ts` 의 간격으로 연결을 다시 읽어 서버가 `READY` 로 바꾸면 새로 고치지 않아도 사용 시점 안내가 「바로 쓸 수 있어요.」 로 바뀐다. 목록에서 `PENDING` 이 없어지거나 상한에 닿으면 멈춘다
 - 다른 에이전트에도 쓰려면 그 에이전트 상세의 「이 에이전트가 쓰는 연결」 에서 붙인다. 연결 화면과 목록은 `?agent=` 를 읽지 않는다
 
@@ -487,7 +489,7 @@ Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의
 - `bind.cycle` 은 `"off"` 만 받는다. 답의 `cycle_available`, `cycle_off` 가 없는 옛 응답은 거짓으로 읽는다([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md)). 뜻은 위 「껐다 켜기」 와 plugin README 가 갖는다
 - `call` 은 `options.tool` 과 `verify.tool` 만 받고 디스크에 쓰지 않는다. 칸 값은 본문의 `values` 나 보관 파일 가운데 정확히 하나에서 온다
 - `call` 과 `tools` 의 시간 제한과 동시 한도는 `CONNECTOR_CALL_TIMEOUT_SECONDS`, `CONNECTOR_CALL_LIMIT` 이다. 넘거나 차 있으면 기다리지 않고 `unavailable` 이다
-- 카탈로그의 `icon`, `link`, `readme_url`은 Control Plane이 [플러그인 만들기](../../../../hermes/connectors/README.md)의 「아이콘과 링크」 규칙으로 다시 검사하고, 어긋난 칸만 null로 읽는다
+- 카탈로그의 `icon`, `link`, `readme_url`은 Control Plane이 [플러그인 만들기](../../../../connectors/README.md)의 「아이콘과 링크」 규칙으로 다시 검사하고, 어긋난 칸만 null로 읽는다
 - Control Plane은 웹에 `readmeUrl`, `linkKind`를 전달한다. 옛 응답의 README 주소는 null이고, `link_kind`가 없거나 `project`가 아니면 `service`로 읽는다. 목록 카드와 상세 머리는 `link`를 「공식 사이트」 또는 「프로젝트 GitHub」로, `readmeUrl`을 「플러그인 README」로 표시하고 각각 새 탭으로 연다. 두 링크와 카드의 도구 수·위험도별 수는 「자세히」 로 접어 두고 펼쳐야 보인다. 에이전트 화면의 연결 줄에 있는 도구 수도 같다
 - 카탈로그의 `single_binding` 이 없으면 거짓으로 읽고, boolean 이 아니면 카탈로그 읽기를 실패로 다룬다
 - 카탈로그의 `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 없거나 모양이 틀리면 어느 코드도 받지 않는 것으로 읽고 플러그인은 카탈로그에 남긴다([ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md))
@@ -533,8 +535,8 @@ ChatGPT 이식형 묶음의 root `plugin.json`, `mcp.json`, `skills/` 도 읽는
 
 보관 파일의 키 가운데 지금 칸 선언에 없는 것은 버린다. 칸을 뺀 플러그인의 연결도 연결 확인으로 다시 설치되게 하려는 것이다. 남은 값이 칸 선언과 맞지 않으면 400 이다.
 
-Control Plane 은 바인딩 설치 요청에 그 에이전트의 `sandbox_owner` 를 늘 싣는다. 재설치도 같다.
-보내기 전에 그 주인의 첨부 디렉터리를 최선 노력으로 만들고, 만들지 못해도 요청을 보낸다. 첨부를 선언하지 않은 플러그인의 붙이기가 첨부 루트 문제로 막히지 않게 하려는 것이다.
+Control Plane 은 바인딩을 붙이거나 뗄 때 그 에이전트의 `sandbox_owner` 를 보낸다. 대시보드는 그 값으로 기존 docker 셸의 플러그인 설치본 마운트를 갱신한다.
+보내기 전에 그 주인의 첨부 디렉터리를 최선 노력으로 만들고, 만들지 못해도 요청을 보낸다. 첨부나 새 셸 마운트가 필요한 붙이기는 첨부 경로 검사를 통과해야 한다. 일반 플러그인은 첨부 검사에 실패해도 기존 셸 설정으로 붙일 수 있다.
 manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는다.
 
 | 선언 | 넣는 값 | 갈리는 지점 |
@@ -590,6 +592,8 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - 에이전트의 연결 목록은 그 에이전트의 주인만 읽는다. 해제한 연결은 빠지고, 붙일 수 없는 까닭은 `blockedReason` 이 `AgentConnectionsView` 의 값으로 준다
 - 바인딩마다 재시작 대기가 있다. 연결 상태 응답의 `bindings[]` 와 관리자 목록이 바인딩 상태와 재시작 대기를 함께 낸다
 - 카탈로그의 한 줄은 `singleBinding` 으로 연결 하나를 에이전트 하나에만 붙이는지 알린다. 전문 에이전트 만들기 화면이 떼기 칸을 잠그는 데 쓴다
+- 카탈로그의 한 줄은 `startUseCase`(`{id, title, prompt}`, 고르지 않았으면 null)로 연결 완료 안내의 시작 단추를, `needsShell` 로 셸이 필요한 플러그인인지 알린다. 카탈로그에서 빠진 연결은 null 과 거짓이다
+- `bindings[]` 의 줄마다 `skippedSkills`(`{name, reasons}`)가 그 에이전트에 설치하지 못한 에이전트용 스킬과 까닭이다. 에이전트의 연결 목록과 같은 꼴이다
 - 단추 연결을 선언한 플러그인의 카탈로그는 `oauth` 에 제공자, 단추가 대신하는 칸, 제공자의 설정 주소를 낸다. `ready` 는 그 플러그인의 OAuth 앱 값이 모두 있고 토큰 통로 주소를 만들 수 있을 때 참이다. 수동 연결에 쓰는 입력 칸은 같이 준다
 - 연결 상태 응답의 `auth` 는 연결 방식(`method`: `oauth` 나 `manual`), 제공자, 다시 연결 필요(`reconnectRequired`)를 준다
 - `POST /api/v1/connections/{id}/specialist` 는 그 연결만 맡는 전문 에이전트를 만든다. 칸과 순서는 [에이전트 팀](../../agent/agent-team/README.md) 의 「전문 에이전트 만들기」 가 갖는다
@@ -630,11 +634,11 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 
 ## 커리어 플러그인 이전 설계
 
-커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 서비스 전용 모듈 `connectors/career/`에 둔다. `plugin/`은 설치 단위이고 `scripts/`는 로컬 실행기와 사용량 수집기의 소스를 갖는다. 현재 이 모듈에는 MCP 서버와 도구(GitHub 프로필, 원티드 이력서, 「내 브라우저」 중계), 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(`connectors/career/plugin/scripts/agent-skills.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `scripts/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `config/`, 공개 질문 은행은 `public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/scripts/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다. `scripts/` 는 의존성과 잠금 파일을 따로 가진 패키지다. 빌드한 두 실행 파일과 설치본 선언은 옮기기 전 설치본과 바이트 단위로 같고, 스킬은 금지어에 걸린 한 낱말만 고쳤다.
+커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 범용 플러그인과 같은 `connectors/` 아래의 서비스 전용 모듈 `connectors/career/`에 둔다. `plugin/`은 설치 단위이고 `scripts/`는 로컬 실행기와 사용량 수집기의 소스를 갖는다. 현재 이 모듈에는 MCP 서버와 도구(GitHub 프로필, 원티드 이력서, 「내 브라우저」 중계), 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(`connectors/career/plugin/scripts/agent-skills.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `scripts/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `config/`, 공개 질문 은행은 `public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/scripts/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다. `scripts/` 는 의존성과 잠금 파일을 따로 가진 패키지다. 빌드한 두 실행 파일과 설치본 선언은 옮기기 전 설치본과 바이트 단위로 같고, 스킬은 금지어에 걸린 한 낱말만 고쳤다.
 
 설치본은 `plugin/` 의 추적 파일과 빌드한 `dist/` 다. 기존 ID `fos-career`, 버전 `0.14.1`, MCP 서버, 에이전트 스킬, 로컬 실행기 번들 `dist/career-local.js` 가 들어 있다. 기존 `connector.json`은 같은 내용의 `assistant.json`으로 옮겼고, MCP 서버가 도구 설명을 이 파일에서 읽는다. `plugin/scripts/build.ts` 가 Bun과 패키지 전용 잠금 파일로 두 실행 파일을 빌드한다. 로컬 실행기 번들은 `scripts/` 패키지의 의존성으로 만들므로 그 패키지를 먼저 설치한다. CI는 변경 경로에 맞춰 두 패키지의 테스트와 타입 검사를 실행한다. MCP 실행 파일만으로 서버가 뜨는지, 로컬 실행기 번들이 저장소 밖에서 도는지, 스킬이 적은 실행기 명령이 번들 사용법에 있는지는 플러그인 테스트가 확인한다.
 
-`dist/` 는 Git 에서 추적하지 않으므로 저장소 checkout 에는 실행 파일이 없다. 설치본은 다른 플러그인과 같은 커넥터 배포 묶음에 들어간다. 묶음 빌더 `hermes/connectors/package.ts` 가 `plugin/` 을 바깥 플러그인으로 받아 `connectors/career/plugin/scripts/build.ts` 의 `distBuilds` 로 두 실행 파일을 빌드하고, 묶음 안 자리는 다른 플러그인과 같은 `hermes/connectors/<id>/` 이고, `<id>` 는 `assistant.json` 의 id 인 `fos-career` 다. 묶음 이미지는 `plugin/` 과 `scripts/` 의 의존성을 이 순서로 먼저 설치한다. 묶음과 그 Docker 빌드의 계약은 [플러그인 만들기의 배포 묶음](../../../../hermes/connectors/README.md#배포-묶음)이 갖는다. CI 의 묶음 검사(`scripts/ci/check-connector-package.ts`)는 묶음에 설치 선언, 스킬, 실행 파일이 들어갔는지와 묶음 안 MCP 실행 파일만으로 서버가 뜨고 선언한 도구를 내는지 본다.
+`dist/` 는 Git 에서 추적하지 않으므로 저장소 checkout 에는 실행 파일이 없다. 설치본은 다른 플러그인과 같은 커넥터 배포 묶음에 들어간다. 묶음 빌더 `connectors/package.ts` 가 `plugin/` 을 바깥 플러그인으로 받아 `connectors/career/plugin/scripts/build.ts` 의 `distBuilds` 로 두 실행 파일을 빌드하고, 묶음 안 자리는 다른 플러그인과 같은 `hermes/connectors/<id>/` 이고(저장소의 `connectors/` 로 옮기기 전 자리를 운영 배포가 그대로 읽는다), `<id>` 는 `assistant.json` 의 id 인 `fos-career` 다. 묶음 이미지는 `plugin/` 과 `scripts/` 의 의존성을 이 순서로 먼저 설치한다. 묶음과 그 Docker 빌드의 계약은 [플러그인 만들기의 배포 묶음](../../../../connectors/README.md#배포-묶음)이 갖는다. CI 의 묶음 검사(`scripts/ci/check-connector-package.ts`)는 묶음에 설치 선언, 스킬, 실행 파일이 들어갔는지와 묶음 안 MCP 실행 파일만으로 서버가 뜨고 선언한 도구를 내는지 본다. <!-- ref-ignore: 묶음 안 자리이고 저장소 경로가 아니다 -->
 
 경력 근거는 에이전트 스킬 `career-evidence` 가 그 사용자의 작업 폴더 `evidence/` 에 받아 두고, 실행기 `evidence extract` 가 PDF 와 DOCX 를 읽을 사본으로 바꾼다. 운영이 근거 폴더를 붙이거나 정하지 않는다. 커리어 스킬이 셸에 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나이고 작업 폴더는 기본 자리 `/workspace/career` 를 쓴다. 자세한 동작은 [커리어 근거 문서](../career-evidence/README.md)가 갖는다.
 
@@ -646,12 +650,11 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 
 | 오류 코드 | 조건 | 공통 어휘 |
 | --- | --- | --- |
-| `CAREER_CONFIG` | 프로필 저장소 이름(`CAREER_GITHUB_PROFILE_REPO`)이 없거나 모양이 틀림 | |
 | `CAREER_INVALID_RESPONSE` | GitHub 이나 토큰 통로의 응답에서 필요한 구조를 읽지 못함 | `unavailable` |
 | `CAREER_INVALID_INPUT` | 도구 입력 검증 실패 | `invalid_input` |
 | `CAREER_GITHUB_NOT_CONFIGURED` | GitHub token 도 토큰 통로 주소도 없음, 토큰 통로 주소가 HTTP 나 HTTPS 주소가 아님, 또는 토큰 통로가 404 로 답함(연결이 없거나 해제됨) | `credential_rejected` |
 | `CAREER_GITHUB_UNAUTHORIZED` | GitHub 가 401 로 답함, 또는 토큰 통로가 401(주소의 표식이 틀림)이나 409(다시 연결해야 함)로 답함. `assistant.json` 은 recovery `reconnect` 를 함께 선언한다 | `credential_rejected` |
-| `CAREER_GITHUB_FORBIDDEN` | GitHub 가 401, 409, 422, 429 를 뺀 4xx 로 답함. 주로 403 과 404 이며 token 에 그 저장소의 권한이 없거나 저장소 이름이 틀리다 | `forbidden` |
+| `CAREER_GITHUB_FORBIDDEN` | GitHub 가 401, 409, 422, 429 를 뺀 4xx 로 답함. 주로 403 과 404 이며 연결한 계정의 프로필 저장소(`<계정>/<계정>`)가 없거나 token 에 그 저장소의 권한이 없다. 프로필 저장소 요청에서 나면 오류의 `repo` 가 그 저장소 이름이다 | `forbidden` |
 | `CAREER_GITHUB_CONFLICT` | branch 를 옮기는 마지막 요청에서만 GitHub 가 409 나 422 로 답함. 그 사이 다른 커밋이 올라왔다 | `unavailable` |
 | `CAREER_GITHUB_STALE_REVIEW` | 실행할 때의 기본 branch 나 그 끝 커밋이 `expectedBranch`, `expectedHead` 와 다름. 검토한 뒤 저장소가 바뀌었고 GitHub 에 아무것도 쓰지 않았다 | `invalid_input` |
 | `CAREER_GITHUB_PUBLISH_UNKNOWN` | branch 를 옮기는 마지막 요청에서 연결이나 시간 초과로 실패했거나 GitHub 가 5xx 로 답했고, branch 를 다시 읽어도 시도한 커밋인지 확인하지 못함. 다시 읽은 branch 가 그 커밋이면 성공으로 돌려준다. 다른 커밋이어도 그 위에 다른 커밋이 올라왔을 수 있어 미게시로 단정하지 않는다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 | `outcome_unknown` |

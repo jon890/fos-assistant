@@ -321,7 +321,7 @@ from .toolconfig import (
     SKILL_ROOT_ENV,
     SKILL_TREE_LIMIT,
     SKILL_VERSION_RE,
-    _bound_servers,
+    _bound_connectors,
     _check_config_update,
     _operator_skill_dirs,
     _restore_config,

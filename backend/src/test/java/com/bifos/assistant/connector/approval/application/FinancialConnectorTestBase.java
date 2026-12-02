@@ -159,8 +159,8 @@ abstract class FinancialConnectorTestBase {
 
     @BeforeEach
     void setupProducer() throws Exception {
-        if (!Files.isDirectory(Path.of("../hermes/connectors/tossinvest/node_modules"))) {
-            throw new IllegalStateException("tossinvest 의존성이 없다. bun install --frozen-lockfile --cwd hermes/connectors/tossinvest 를 먼저 돌린다.");
+        if (!Files.isDirectory(Path.of("../connectors/tossinvest/node_modules"))) {
+            throw new IllegalStateException("tossinvest 의존성이 없다. bun install --frozen-lockfile --cwd connectors/tossinvest 를 먼저 돌린다.");
         }
         now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         clock.set(now);

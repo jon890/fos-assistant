@@ -25,6 +25,11 @@ const MESSAGES: Record<string, string> = {
     "이 모델은 지금 쓸 수 없어요. 다른 모델을 골라 다시 보내 주세요.",
   MODEL_HIDDEN:
     "이 모델은 지금 쓸 수 없어요. 입력창의 설정에서 다른 모델을 골라 주세요.",
+  // 범주 이름은 provider 선언이 갖는다. 오류 코드만으로는 어느 범주인지 몰라 이름 없이 쓴다.
+  MODEL_CATEGORY_UNAVAILABLE:
+    "구독 토큰을 넣거나 입력창에서 다른 범주를 골라 주세요.",
+  MODEL_PROVIDER_UNREADABLE:
+    "실행을 마치지 못했어요. 잠시 뒤 다시 보내 주세요.",
   EXECUTION_NOT_RUNNING: "이미 끝난 답이에요.",
   STREAM_INTERRUPTED:
     "응답 연결이 끊겼어요. 실행은 계속될 수 있으니 잠시 뒤 대화 이력을 다시 확인해 주세요.",

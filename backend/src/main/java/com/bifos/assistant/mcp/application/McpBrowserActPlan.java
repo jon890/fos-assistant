@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
@@ -9,6 +10,7 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -24,9 +26,27 @@ import tools.jackson.databind.json.JsonMapper;
 final class McpBrowserActPlan {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final Map<PageReadStatus, String> READ_FAILURES = Map.of(
+        PageReadStatus.BROWSER_STOPPED, "브라우저가 꺼져 있다. 켜지 않았다.",
+        PageReadStatus.UNKNOWN_TAB, "지금 목록에 없는 탭이다. 다른 작업이 쓰는 탭일 수 있다.",
+        PageReadStatus.BLOCKED_SITE, "관리자가 막은 사이트이거나 공개 웹 주소가 아니어서 읽지 않았다. 사용자가 직접 본다.",
+        PageReadStatus.PAGE_CHANGED, "읽는 사이 탭이 다른 페이지로 갔다. 읽은 것을 버렸다.",
+        PageReadStatus.SECRET_VISIBLE, "인증번호·카드 칸에 값이 보이거나, 관리자가 막은 사이트나 공개 웹 주소를 확인할 수 없는 화면이 끼워져 있어 사진을 찍지 않았다.",
+        PageReadStatus.TOO_LARGE, "화면 사진이 너무 커서 버렸다. browser_page_read 로 글을 읽는다.");
     /** 글자를 넣을 수 있는 입력 칸 종류다. 고르기·파일 칸과 체크 칸은 누르기로 다룬다. */
     private static final Set<String> TEXT_INPUTS = Set.of("text", "search", "email", "tel", "url", "number");
     private static final Set<String> TEXT_KINDS = Set.of("textarea", "editor");
+
+
+    /** 읽기 실패와 같은 까닭(꺼짐, 없는 탭, 막는 사이트 같은)의 도구 결과다. */
+    static Map<String, Object> readFailure(PageReadStatus read) {
+        String status = read.name().toLowerCase(Locale.ROOT);
+        return McpToolService.jsonFailure(Map.of("status", status, "message", READ_FAILURES.get(read)),
+            read == PageReadStatus.BLOCKED_SITE ? ToolFailureText.askUser(status)
+                : read == PageReadStatus.SECRET_VISIBLE || read == PageReadStatus.TOO_LARGE
+                    ? ToolFailureText.alternative(status, "사진을 다시 찍지 않고 browser_page_read 로 글을 읽는다")
+                    : ToolFailureText.alternative(status, "browser_tabs 로 목록을 다시 읽고 그 tab_id 로 다시 부른다"));
+    }
 
 
     /**

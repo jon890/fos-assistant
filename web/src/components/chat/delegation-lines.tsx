@@ -2,6 +2,7 @@
 
 import { AgentBadge, useAnswerAgent } from "@/components/agent/agent-badge";
 import { cn } from "cn";
+import { useAnswerNameHidden } from "./assistant-row";
 import {
   delegationStatusLabel,
   labelIdentity,
@@ -18,6 +19,8 @@ import type { MentionDelegation } from "@/lib/mention";
  */
 export function DelegationLines({ lines }: { lines: DelegationLine[] }) {
   const from = useAnswerAgent();
+  // 기본 비서가 맡긴 줄은 앞 이름 없이 「○○ 담당에게 맡김」 이다(chat-service-connection spec REQ13)
+  const fromHidden = useAnswerNameHidden();
   if (lines.length === 0) return null;
   return (
     <ul className="mt-2 flex flex-col gap-1">
@@ -32,7 +35,8 @@ export function DelegationLines({ lines }: { lines: DelegationLine[] }) {
           >
             <AgentBadge agent={agent} size="sm" />
             <span className="min-w-0 truncate">
-              {from.name} → {agent.name}에게 맡김
+              {fromHidden ? "" : `${from.name} → `}
+              {agent.name}에게 맡김
             </span>
             <span aria-hidden="true">·</span>
             <span

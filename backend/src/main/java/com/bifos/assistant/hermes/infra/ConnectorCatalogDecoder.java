@@ -71,7 +71,45 @@ final class ConnectorCatalogDecoder {
             ConnectorUseCase.read(item.get("use_cases")),
             ConnectorScheduledTask.read(item.get("scheduled_tasks")),
             readable && schema(schema) == SCHEMA_DECLARING ? briefing(item.get("briefing")) : null,
+            startUseCase(item),
+            needsShell(item.get("agent_skills")),
             transport(item));
+    }
+
+
+    /** {@code start_use_case} 가 가리키는 사례다. 대시보드가 검사했지만 같은 항목의 사례에서 다시 찾고, 없으면 null 이다. */
+    private static ConnectorUseCase startUseCase(JsonNode item) {
+        String id = text(item, "start_use_case");
+        if (id == null) {
+            return null;
+        }
+        return ConnectorUseCase.read(item.get("use_cases")).stream()
+            .filter(found -> found.id().equals(id))
+            .findFirst()
+            .orElse(null);
+    }
+
+
+    /**
+     * 에이전트용 스킬 가운데 셸 env 를 요구하는 것이 있는가(ADR-20261201 / specialist-sandbox). 모양이 틀리면 거짓이고 카탈로그의
+     * 나머지는 그대로 읽는다.
+     */
+    private static boolean needsShell(JsonNode agentSkills) {
+        if (agentSkills == null || !agentSkills.isArray()) {
+            return false;
+        }
+        for (JsonNode skill : agentSkills) {
+            JsonNode env = skill.isObject() ? skill.get("sandbox_env") : null;
+            if (env == null || !env.isArray()) {
+                continue;
+            }
+            for (JsonNode name : env) {
+                if (name.isString() && !name.asString().isBlank()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
 
@@ -198,7 +236,7 @@ final class ConnectorCatalogDecoder {
     }
 
 
-    /** manifest 에서 생략할 수 있는 칸의 기본값은 {@code hermes/connectors/README.md} 의 「assistant.json」 과 같다. */
+    /** manifest 에서 생략할 수 있는 칸의 기본값은 {@code connectors/README.md} 의 「assistant.json」 과 같다. */
     private static ConnectorField field(JsonNode field) {
         String key = requiredText(field, "key");
         String label = text(field, "label");
