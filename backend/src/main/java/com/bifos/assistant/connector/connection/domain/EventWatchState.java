@@ -4,7 +4,6 @@ import com.bifos.assistant.connector.connection.domain.type.EventWatchResult;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import tools.jackson.core.JacksonException;
@@ -17,21 +16,19 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>확인마다 줄을 쌓지 않고 이 값 하나를 덮어쓴다. 칸의 뜻은 {@code backend/docs/data-schema.md} 의 「agent_connector_binding」 이
  * 갖는다.
  *
- * @param timeZone 켤 때 받은 IANA 시간대. 하루와 조용한 시간을 이 시간대로 센다
  * @param checkpoint 확인 지점. 결과를 다 쓴 마지막 조회를 시작한 Control Plane 의 시각이다. 메일의 {@code Date} 머리가 아니다
  * @param seen 겹침 구간에서 이미 본 식별자와 처음 본 시각
  * @param lastCheckedAt 마지막으로 확인한 시각
  * @param lastResult 마지막 확인의 결과
  * @param lastNewCount 마지막 확인에서 센 새 항목 수
  * @param failures 연결 문제로 연달아 실패한 수
- * @param day {@code runs} 를 센 날. {@code timeZone} 의 날짜다
+ * @param day {@code runs} 를 센 날. 서비스 시간대의 날짜다
  * @param runs 그날 연 사건 실행 수
  * @param enabledAt 켠 시각. 겹쳐 받더라도 이 시각 앞은 받지 않아 켜기 전에 온 메일로 깨우지 않는다
  * @param failureNotified 이번 연속 실패에 다시 연결 알림을 냈는가. 목록을 받으면 실패 수와 함께 비운다
  * @param deferred 조용한 시간에 미룬 알림. 없으면 null 이다
  */
 public record EventWatchState(
-    String timeZone,
     Instant checkpoint,
     List<Seen> seen,
     Instant lastCheckedAt,
@@ -79,13 +76,8 @@ public record EventWatchState(
 
 
     /** 켤 때의 상태다. 지점은 켠 시각이라 켜기 전에 온 메일로 깨우지 않는다. */
-    public static EventWatchState fresh(ZoneId zone, Instant now) {
-        return new EventWatchState(zone.getId(), micros(now), List.of(), null, null, 0, 0, null, 0, micros(now), false, null);
-    }
-
-
-    public ZoneId zone() {
-        return ZoneId.of(timeZone);
+    public static EventWatchState fresh(Instant now) {
+        return new EventWatchState(micros(now), List.of(), null, null, 0, 0, null, 0, micros(now), false, null);
     }
 
 
@@ -104,28 +96,28 @@ public record EventWatchState(
 
     /** 지점과 이미 본 식별자를 그대로 두고 마지막 결과만 적는다. */
     public EventWatchState checked(Instant now, EventWatchResult result, int newCount) {
-        return new EventWatchState(timeZone, checkpoint, seen, micros(now), result, newCount, failures, day, runs, enabledAt,
+        return new EventWatchState(checkpoint, seen, micros(now), result, newCount, failures, day, runs, enabledAt,
             failureNotified, deferred);
     }
 
 
     /** 목록을 받았다. 연결 실패 수와 다시 연결 알림 표시를 비운다. 지점은 옮기지 않는다. */
     public EventWatchState reachable() {
-        return new EventWatchState(timeZone, checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, 0, day, runs, enabledAt,
+        return new EventWatchState(checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, 0, day, runs, enabledAt,
             false, deferred);
     }
 
 
     /** 목록을 받지 못했다. 연결 문제({@code connectionProblem})일 때만 연속 실패 수를 늘린다. 지점은 옮기지 않는다. */
     public EventWatchState failed(Instant now, boolean connectionProblem) {
-        return new EventWatchState(timeZone, checkpoint, seen, micros(now), EventWatchResult.FAILED, 0,
+        return new EventWatchState(checkpoint, seen, micros(now), EventWatchResult.FAILED, 0,
             connectionProblem ? failures + 1 : failures, day, runs, enabledAt, failureNotified, deferred);
     }
 
 
     /** 이번 연속 실패에 다시 연결 알림을 냈다고 적는다. */
     public EventWatchState failureNoticed() {
-        return new EventWatchState(timeZone, checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, failures, day, runs,
+        return new EventWatchState(checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, failures, day, runs,
             enabledAt, true, deferred);
     }
 
@@ -136,22 +128,15 @@ public record EventWatchState(
             ? new Deferred(1, newCount, notifyCount, conversationId, sourceTitle, noun)
             : new Deferred(deferred.runs() + 1, deferred.newCount() + newCount, deferred.notifyCount() + notifyCount,
                 conversationId, sourceTitle, noun);
-        return new EventWatchState(timeZone, checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, failures, day, runs,
+        return new EventWatchState(checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, failures, day, runs,
             enabledAt, failureNotified, next);
     }
 
 
     /** 미룬 알림을 비운다. 아침 알림을 낸 뒤 부른다. */
     public EventWatchState withoutDeferred() {
-        return new EventWatchState(timeZone, checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, failures, day, runs,
+        return new EventWatchState(checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, failures, day, runs,
             enabledAt, failureNotified, null);
-    }
-
-
-    /** 시간대만 바꾼다. 이미 켠 바인딩을 다시 켤 때 지점과 셈을 그대로 둔다. */
-    public EventWatchState inZone(ZoneId zone) {
-        return new EventWatchState(zone.getId(), checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, failures, day, runs,
-            enabledAt, failureNotified, deferred);
     }
 
 
@@ -164,7 +149,7 @@ public record EventWatchState(
      */
     public EventWatchState consumed(Instant queriedAt, List<Seen> nowSeen, boolean woke, LocalDate today) {
         int todayRuns = runsOn(today) + (woke ? 1 : 0);
-        return new EventWatchState(timeZone, micros(queriedAt), nowSeen, lastCheckedAt, lastResult, lastNewCount, failures,
+        return new EventWatchState(micros(queriedAt), nowSeen, lastCheckedAt, lastResult, lastNewCount, failures,
             today, todayRuns, enabledAt, failureNotified, deferred);
     }
 

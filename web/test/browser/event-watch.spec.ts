@@ -50,11 +50,10 @@ async function stubWatches(page: Page, listed: Watch[]) {
   await page.route(`**${LIST_PATH}/*`, async (route: Route) => {
     const body = route.request().postDataJSON() as {
       enabled: boolean;
-      timezone: string;
     };
     saved.push(body);
     await route.fulfill({
-      json: watch({ enabled: body.enabled, timezone: body.timezone }),
+      json: watch({ enabled: body.enabled }),
     });
   });
   return saved;
@@ -82,7 +81,7 @@ test("지원하는 연결이 없으면 안내 한 줄을 보이고, 붙지 않�
   expect(await malformed.json()).toMatchObject({ code: "VALIDATION_FAILED" });
 });
 
-test("꺼진 연결을 켜고 저장하면 시간대와 함께 보내고 켜짐을 보인다", async ({
+test("꺼진 연결을 켜고 저장하면 사용 여부를 보내고 켜짐을 보인다", async ({
   page,
 }) => {
   const saved = await stubWatches(page, [watch()]);
@@ -93,9 +92,7 @@ test("꺼진 연결을 켜고 저장하면 시간대와 함께 보내고 켜짐�
     name: "검사용 메일 새 메일 살펴보기",
   });
   await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await expect(item.getByLabel("시간대", { exact: true })).toHaveValue(
-    "Asia/Seoul",
-  );
+  await expect(item.getByLabel("시간대", { exact: true })).toHaveCount(0);
 
   await toggle.click();
   await clickAndWaitForResponse(
@@ -105,7 +102,7 @@ test("꺼진 연결을 켜고 저장하면 시간대와 함께 보내고 켜짐�
     /\/api\/agents\/browser\/event-watches\/demo-mail$/,
   );
 
-  expect(saved).toEqual([{ enabled: true, timezone: "Asia/Seoul" }]);
+  expect(saved).toEqual([{ enabled: true }]);
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await expect(item).toContainText("아직 확인하지 않았어요");
 });

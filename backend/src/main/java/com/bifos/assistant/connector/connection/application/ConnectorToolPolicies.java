@@ -179,6 +179,7 @@ public final class ConnectorToolPolicies {
             required ? Set.copyOf(tool.identifiers()) : Set.of(),
             conversationGrantable,
             tool.attendedOnly(),
-            tool.paymentContext());
+            tool.paymentContext(),
+            required && tool.replacesPending());
     }
 }

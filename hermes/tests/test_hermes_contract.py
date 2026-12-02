@@ -755,12 +755,12 @@ class HermesSourceTest(unittest.TestCase):
                             "Hermes 의 승인 파일 쓰기 판정이 %s 를 쓰지 않는다. %s" % (points[key][1], revisit))
 
     def test_session_store(self):
-        paths = [node for node in ast.walk(self.tree(self.root / contract.SESSION_DB_MODULE))
-                 if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)
-                 and isinstance(node.right, ast.Constant) and node.right.value == contract.SESSION_DB_FILE
-                 and isinstance(node.left, ast.Call) and isinstance(node.left.func, ast.Name)
-                 and node.left.func.id == contract.SESSION_DB_HOME]
-        self.assertTrue(paths, "session 저장소가 %s() / %r 가 아니다" % (contract.SESSION_DB_HOME, contract.SESSION_DB_FILE))
+        relative, function, home_key = contract.SESSION_DB_PATH
+        tree = self.tree(self.root / relative)
+        builder = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == function)
+        self.assertIn(f'Path(scope.{home_key}) / {contract.SESSION_DB_FILE!r}',
+                      {ast.unparse(node.value) for node in ast.walk(builder) if isinstance(node, ast.Return)},
+                      "session 저장소가 profile scope 의 홈 아래에 있지 않다")
         value, relative = contract.SUBAGENT_SOURCE
         platforms = {keyword.value.value for keyword in ast.walk(self.tree(self.root / relative))
                      if isinstance(keyword, ast.keyword) and keyword.arg == "platform"
@@ -768,10 +768,8 @@ class HermesSourceTest(unittest.TestCase):
         self.assertTrue(value in platforms, "위임 도구가 자식에게 platform=%r 를 넘기지 않는다" % value)
 
         statements = {table: [] for table in contract.SESSION_COLUMNS}
-        for path in sorted(self.root.glob("hermes_state*.py")):
-            for node in ast.walk(self.tree(path)):
-                if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
-                    continue
+        for node in ast.walk(self.tree(self.root / contract.SESSION_DB_SCHEMA)):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 for table in statements:
                     statements[table].extend(_create_table(node.value, table))
         for table, columns in contract.SESSION_COLUMNS.items():
