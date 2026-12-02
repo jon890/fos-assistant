@@ -284,6 +284,8 @@ public class ConnectorSecretMigration {
         Instant now = clock.instant();
         for (ConnectorBinding binding : bindings.findByConnectionId(connectionId)) {
             if (profiles.contains(binding.agent().hermesProfile())) {
+                // 대기 전에 보낸 설치와 확인의 응답이 READY 로 이 대기를 지우지 않게 진행 중인 시도를 버린다(rule-68).
+                binding.consumeInstall(binding.installAttemptId());
                 binding.installed(true, now);
                 bindings.save(binding);
             }

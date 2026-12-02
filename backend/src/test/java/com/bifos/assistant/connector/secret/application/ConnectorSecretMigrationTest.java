@@ -266,6 +266,29 @@ class ConnectorSecretMigrationTest {
 
 
     @Test
+    @DisplayName("재시작 대기로 둘 때 옮기기 전에 시작한 설치 시도를 버려, 늦게 온 응답이 대기를 지우지 못한다")
+    void restartWaitDiscardsInstallAttemptStartedBeforePurge() {
+        ConnectorConnection connection = legacyConnection(user(), LOCAL);
+        Agent agent = agent(connection.userId());
+        ConnectorBinding binding = ConnectorBinding.pending(agent, connection, "demo", NOW);
+        UUID inFlight = UUID.randomUUID();
+        binding.beginInstall(inFlight, NOW);
+        bindings.save(binding);
+        List<String> profiles = List.of(agent.hermesProfile());
+        when(dashboard.export(connection.vault(), LOCAL, profiles)).thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, profiles)).thenReturn(List.of(new Purged(agent.hermesProfile(), true)));
+
+        assertThat(migration.runOnce().moved()).isEqualTo(1);
+
+        assertThat(bindings.findByConnectionId(connection.id())).singleElement().satisfies(waiting -> {
+            assertThat(waiting.restartRequired()).isTrue();
+            assertThat(waiting.installAttemptId()).isNull();
+            assertThat(waiting.consumeInstall(inFlight)).isFalse();
+        });
+    }
+
+
+    @Test
     @DisplayName("원격 플러그인 연결은 정의를 바꾸지 않고 대조한 뒤 보관 파일만 지운다")
     void remoteConnectionDeletesOnlyTheVault() {
         ConnectorConnection connection = legacyConnection(user(), REMOTE);
