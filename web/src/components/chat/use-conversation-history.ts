@@ -5,7 +5,6 @@ import { useRef } from "react";
 import { emptyActivity } from "./activity/activity-state";
 import type { Turn } from "./message-bubble";
 import { createConversation, fetchRunningTurn } from "@/lib/chat-api";
-import { rangeOf } from "@/lib/message-pages";
 import { applyMessagePage, readMessagePage } from "./use-message-pages";
 import { foldVersions } from "@/lib/message-versions";
 import {
@@ -37,6 +36,7 @@ type Context = Pick<
   | "setTurns"
   | "turnsRef"
   | "setPages"
+  | "tailLow"
   | "refresh"
   | "setExpandedOnDone"
   | "liveExpandedRef"
@@ -61,6 +61,7 @@ export function useConversationHistory({
   setTurns,
   turnsRef,
   setPages,
+  tailLow,
   refresh,
   setExpandedOnDone,
   liveExpandedRef,
@@ -71,8 +72,6 @@ export function useConversationHistory({
   agentCode,
 }: Context) {
   const creatingConversation = useRef<Promise<string | null> | null>(null);
-  /** 마지막 끝부분 조회가 받은 가장 작은 단위 번호다. 그보다 앞의 줄은 끝부분을 다시 읽어도 바뀌지 않는다 */
-  const tailLow = useRef<number | null>(null);
 
   function assignConversationId(id: string) {
     if (disposed.current) return;
@@ -275,8 +274,11 @@ export function useConversationHistory({
   async function refreshMessages(id: string, version: number): Promise<Turn[]> {
     const page = await readMessagePage(id, null);
     if (selectionVersion.current !== version) return page.messages;
-    tailLow.current = rangeOf(page.messages)?.low ?? null;
-    return applyMessagePage({ setTurns, turnsRef, setPages }, page, null);
+    return applyMessagePage(
+      { setTurns, turnsRef, setPages, tailLow },
+      page,
+      null,
+    );
   }
 
   /**
@@ -287,7 +289,7 @@ export function useConversationHistory({
     if (tailLow.current !== null && messageId >= tailLow.current) return;
     const page = await readMessagePage(id, { around: messageId });
     if (selectionVersion.current !== version) return;
-    applyMessagePage({ setTurns, turnsRef, setPages }, page, {
+    applyMessagePage({ setTurns, turnsRef, setPages, tailLow }, page, {
       around: messageId,
     });
   }

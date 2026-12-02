@@ -9,6 +9,7 @@ import {
   mergeRanges,
   mergeTurns,
   pageEdges,
+  rangeOf,
   type EdgeCursor,
   type MessagePage,
   type PageCursor,
@@ -48,7 +49,7 @@ export async function readMessagePage(
 
 type Context = Pick<
   ConversationSessionState,
-  "setTurns" | "turnsRef" | "setPages"
+  "setTurns" | "turnsRef" | "setPages" | "tailLow"
 >;
 
 /**
@@ -57,11 +58,12 @@ type Context = Pick<
  * <p>상태 갱신은 함수형으로 하고, 돌려주는 줄은 마지막으로 그린 줄에 합친 값이다. 호출자는 끝부분만 본다.
  */
 export function applyMessagePage(
-  { setTurns, turnsRef, setPages }: Context,
+  { setTurns, turnsRef, setPages, tailLow }: Context,
   page: MessagePage<Turn>,
   cursor: PageCursor,
 ): Turn[] {
   const latest = cursor === null;
+  if (latest) tailLow.current = rangeOf(page.messages)?.low ?? null;
   const saved = turnsRef.current.flatMap((turn) =>
     typeof turn.id === "number" ? [turn.id] : [],
   );

@@ -97,6 +97,9 @@ export function MessageList({
     latestView &&
     !sending &&
     !outgoing;
+  // 끝부분 신호다. 앞선 기록을 붙이거나 구간을 채워도, 그 답에 늦게 온 기억 사용도 「새 메시지」 를 켜지 않는다(chat-paging 스펙 REQ6).
+  const tail = tailTurns(turns);
+  const tailIds = new Set(tail.map((turn) => turn.executionId));
   // 기억 기록은 turn 이 끝난 뒤 따로 읽혀 답 아래에 들어오므로 맨 아래 따라가기도 그 줄을 본다. 참고한 기억은 작업 과정 안에 있지만, 진행 중 블록을 펼친 채 끝난 답은 펼친 채로 저장되어 높이가 늘 수 있으므로 같이 본다. 펼침 상태는 넣지 않는다.
   const capturesVersion = memoryCaptures
     .filter((capture) => tailIds.has(capture.executionId))
@@ -106,9 +109,6 @@ export function MessageList({
     .filter((use) => tailIds.has(use.executionId))
     .map((use) => `${use.executionId}:${use.memoryId}`)
     .join(",");
-  // 끝부분 신호다. 앞선 기록을 붙이거나 구간을 채워도, 그 답에 늦게 온 기억 사용도 「새 메시지」 를 켜지 않는다(chat-paging 스펙 REQ6).
-  const tail = tailTurns(turns);
-  const tailIds = new Set(tail.map((turn) => turn.executionId));
   const tailVersion = `${tail.map((turn) => `${turn.id}:${turn.content.length}`).join("|")}:${sending}:${activity?.items.length}:${turnError}:${capturesVersion}:${usesVersion}:${outgoing?.items.map((item) => `${item.key}:${item.status}`).join("|")}:${liveDelegations.map((line) => `${line.executionId}:${line.status}`).join("|")}:${liveImages.length}:${tasksVersion}`;
   const pendingImages = unboundLiveImages(liveImages, turns);
   const hasLiveActivity = activity !== null && activity.items.length > 0;

@@ -30,6 +30,8 @@ export function useConversationSessionState({
   const turnsRef = useRef<Turn[]>([]);
   /** 나눠 받은 대화 기록의 범위와 맨 위 앞에 더 있는지다(chat-paging 설계 「웹 상태」) */
   const [pages, setPages] = useState<PageState>(EMPTY_PAGES);
+  /** 마지막 최근 30개 조회가 받은 가장 작은 단위 번호다. 그보다 앞의 줄은 끝부분을 다시 읽어도 바뀌지 않는다 */
+  const tailLow = useRef<number | null>(null);
   /** 그린 뒤 스크롤해 강조할 메시지 번호다. 받지 않은 줄을 연 뒤에도 목록이 그린 다음에 옮긴다 */
   const [jumpTarget, setJumpTarget] = useState<number | null>(null);
   const conversationIdRef = useRef<string | null>(initialConversationId);
@@ -160,6 +162,7 @@ export function useConversationSessionState({
     turnsRef,
     pages,
     setPages,
+    tailLow,
     jumpTarget,
     setJumpTarget,
     conversationIdRef,
