@@ -3,6 +3,7 @@
 // 돌려주는 것은 최상위 주소, 문서가 열린 시각(performance.timeOrigin), 보이는 칸의 종류와 빈 칸인지, aria-invalid 표시, 새 비밀번호 표시다.
 // 칸 번호(n)는 보이는 글자 칸의 문서 차례다. command 가 있으면 읽은 뒤 같은 차례로 칸을 다시 찾아 종류가 같을 때만 다룬다.
 // 초점 주기(focus)와 그 칸 양식의 제출 단추 가운데 좌표 찾기(submit), 칸 비우기(clear)다. 글자는 서버가 CDP 로 넣는다.
+// 초점을 주면 문서에 우리가 넣은 표시(data-fos-login)를 남기고 marked 로 돌려준다. Control Plane 이 다시 뜬 뒤 남은 로그인 탭을 찾는 데 쓴다.
 ((command) => {
   const TEXT_TYPES = ["", "text", "email", "tel", "number", "password", "search", "url"];
   const USERNAME_AUTOCOMPLETE = /(^|\s)(username|email|webauthn)(\s|$)/i;
@@ -52,8 +53,10 @@
       }
     }
   }
+  const MARK = "data-fos-login";
   const state = {
     url: location.href,
+    marked: document.documentElement.hasAttribute(MARK),
     top: window === window.top,
     timeOrigin: performance.timeOrigin,
     newPassword: inputs.some((el) => /new-password/i.test(el.getAttribute("autocomplete") || "")),
@@ -69,6 +72,7 @@
   if (command.op === "focus") {
     const el = find(command.n, command.kind);
     if (!el) return { ...state, ok: false };
+    document.documentElement.setAttribute(MARK, "");
     el.scrollIntoView({ block: "center" });
     el.focus();
     // 이미 있던 글은 고른 채로 두어 넣는 글자가 바꾸게 한다

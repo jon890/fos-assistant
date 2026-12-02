@@ -79,6 +79,8 @@ class BrowserLoginDriverTest {
         final List<String> values;
         final boolean invalid;
         int focused = -1;
+        /** 판정 식이 칸에 초점을 주며 남긴 우리가 넣은 표시다. */
+        boolean marked;
 
 
         Page(String url, double origin, List<String> kinds, boolean invalid) {
@@ -96,12 +98,18 @@ class BrowserLoginDriverTest {
     }
 
 
-    @BeforeEach
-    void setUp() {
+    private static BrowserTabControl runningTabs() {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-02T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        return tabs;
+    }
+
+
+    @BeforeEach
+    void setUp() {
+        BrowserTabControl tabs = runningTabs();
         when(sites.loginForUser(anyLong())).thenReturn(url -> url.contains("bank.example"));
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, loginHold, sites, new BrowserUsage(), agentTabs);
@@ -155,6 +163,7 @@ class BrowserLoginDriverTest {
         state.put("top", true);
         state.put("timeOrigin", page == null ? 1.0 : page.origin);
         state.put("newPassword", false);
+        state.put("marked", page != null && page.marked);
         List<Map<String, Object>> fields = new ArrayList<>();
         for (int i = 0; page != null && i < page.kinds.size(); i++) {
             fields.add(Map.of("n", i, "kind", page.kinds.get(i), "empty", page.values.get(i).isEmpty(), "invalid", page.invalid));
@@ -165,7 +174,10 @@ class BrowserLoginDriverTest {
             Map<?, ?> parsed = JSON.readValue(command, HashMap.class);
             state.put("ok", true);
             switch (String.valueOf(parsed.get("op"))) {
-                case "focus" -> page.focused = (Integer)parsed.get("n");
+                case "focus" -> {
+                    page.focused = (Integer)parsed.get("n");
+                    page.marked = true;
+                }
                 case "submit" -> {
                     state.put("enter", false);
                     state.put("x", 10);
@@ -262,6 +274,23 @@ class BrowserLoginDriverTest {
         assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(judged.form()).isNotNull();
         assertThat(pages.get(tab.tab()).values).containsOnly("");
+    }
+
+
+    @Test
+    @DisplayName("다시 뜬 뒤 점검은 우리가 칸에 넣은 표시가 남은 로그인 탭만 닫고, 잠금이 지키는 탭과 멈춘 탭은 두며 꺼진 브라우저는 건너뛴다")
+    void sweepClosesOnlyMarkedTabs() {
+        driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(200));
+        LoginTab tab = open();
+        driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+
+        assertThat(driver.closeLeftLoginTabs(OWNER)).isZero();
+
+        // 다시 뜬 Control Plane 은 잠금을 모른다
+        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, humans, new BrowserLoginHold(), sites, new BrowserUsage(), agentTabs);
+        assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
+        assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
+        assertThat(restarted.closeLeftLoginTabs(99L)).isZero();
     }
 
 

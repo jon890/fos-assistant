@@ -87,6 +87,16 @@ final class LoginFormScript {
     }
 
 
+    /** 판정 식의 답에 우리가 칸에 넣은 표시가 있는가. 읽지 못하면 거짓이다. */
+    static boolean marked(JsonNode result) {
+        try {
+            return value(result).path("marked").asBoolean(false);
+        } catch (IllegalStateException ex) {
+            return false;
+        }
+    }
+
+
     /** 명령 식의 답 값이다. */
     static JsonNode value(JsonNode result) {
         if (result == null || result.has("exceptionDetails") || !result.path("result").path("value").isObject()) {

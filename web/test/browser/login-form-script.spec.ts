@@ -68,11 +68,13 @@ test("숨은 칸과 읽기 전용 칸은 세지 않는다", async ({ page }) => 
   expect(state.fields.map((field) => field.kind)).toEqual(["username", "password"]);
 });
 
-test("초점 명령은 종류가 같은 칸에만 초점을 주고 이미 있던 글을 고른다", async ({ page }) => {
+test("초점 명령은 종류가 같은 칸에만 초점을 주고 이미 있던 글을 고르며, 우리가 넣은 표시를 남긴다", async ({ page }) => {
   await page.setContent(`<input type="email" value="old"><input type="password">`);
 
+  expect(await page.evaluate(read())).toMatchObject({ marked: false });
   expect(await page.evaluate(command({ op: "focus", n: 0, kind: "password" }))).toMatchObject({ ok: false });
   expect(await page.evaluate(command({ op: "focus", n: 0, kind: "username" }))).toMatchObject({ ok: true });
+  expect(await page.evaluate(read())).toMatchObject({ marked: true });
   await page.keyboard.insertText("new");
   expect(await page.locator("input[type=email]").inputValue()).toBe("new");
 });
