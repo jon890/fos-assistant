@@ -3,6 +3,7 @@ import type {
   Page,
   Route,
 } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 /**
  * 답 안 브라우저 카드와 상태 줄을 본다(docs/features/connectors/chat-service-connection/spec.md 의 REQ9, REQ10, REQ11).
@@ -38,13 +39,13 @@ async function routeBrowsingAnswers(
   browsing: number[],
 ) {
   await page.route(
-    `**/api/chat/conversations/${conversationId}/messages`,
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
     async (route: Route) => {
       const response = await route.fetch();
-      const turns = (await response.json()) as Turn[];
+      const turns = (await response.json()).messages as Turn[];
       await route.fulfill({
         response,
-        json: turns.map((turn) =>
+        json: asPage(turns.map((turn) =>
           turn.role === "ASSISTANT" &&
           browsing.includes(turn.executionId as number)
             ? {
@@ -63,7 +64,7 @@ async function routeBrowsingAnswers(
                 },
               }
             : turn,
-        ),
+        )),
       });
     },
   );
