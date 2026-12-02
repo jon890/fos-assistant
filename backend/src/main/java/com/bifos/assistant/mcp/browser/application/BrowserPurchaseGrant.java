@@ -96,7 +96,7 @@ public class BrowserPurchaseGrant {
             if (step.action() == PageStep.Action.CLICK && grant.avoidLabels().stream().anyMatch(label::contains)) {
                 return refuse("purchase_avoided", (i + 1) + "번째 단계는 구매에서 누르지 않는 단추다(예: 장바구니).");
             }
-            if (step.action() == PageStep.Action.SELECT && grant.optionLabels().stream().noneMatch(step.option()::contains)) {
+            if (step.action() == PageStep.Action.SELECT && grant.optionLabels().stream().noneMatch(label -> approvedOption(step.option(), label))) {
                 return refuse("purchase_option", (i + 1) + "번째 단계는 승인한 옵션이 아니다.");
             }
             if (step.typing() && !step.text().strip().equals(String.valueOf(grant.quantity()))) {
@@ -104,6 +104,15 @@ public class BrowserPurchaseGrant {
             }
         }
         return new PurchaseGrantDecision(true, null, allowHuman);
+    }
+
+
+    /**
+     * 고를 선택지가 승인한 옵션 값인가. 이름이 같거나 그 뒤에 추가 금액 표시(「 (」 나 「(」)만 붙은 것이다. 「L」 을 승인했으면 「XL」 은 아니다.
+     * 플러그인 채우기의 층 옵션 고르기와 같은 규칙이다.
+     */
+    static boolean approvedOption(String option, String label) {
+        return option.equals(label) || option.startsWith(label + " (") || option.startsWith(label + "(");
     }
 
 

@@ -55,6 +55,8 @@ class BrowserPurchaseGrantTest {
         assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.select("e2", "흰색 (+1,000원)")))))
             .isEqualTo("purchase_option");
         assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.type("e3", "3"))))).isEqualTo("purchase_quantity");
+        assertThat(BrowserPurchaseGrant.approvedOption("XL", "L")).as("부분 글자로는 맞지 않는다").isFalse();
+        assertThat(BrowserPurchaseGrant.approvedOption("L (+1,000원)", "L")).isTrue();
         assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e5"))))).isEqualTo("purchase_avoided");
         assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e6"))))).isEqualTo("purchase_human_only");
         assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e4"), PageStep.click("e1")))))

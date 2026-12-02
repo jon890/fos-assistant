@@ -19,6 +19,7 @@ import {
   READY_STATE,
   SET_QUANTITY,
 } from "../src/expressions.ts";
+import { compare, hasOption } from "../src/fill-split.ts";
 import { createServer } from "../src/server.ts";
 import { BROWSER_URL_ENV } from "../src/session.ts";
 import { forgetLeftTabs, readInTab, workInTab } from "../src/tab.ts";
@@ -1121,4 +1122,21 @@ test("sheet 에서 남긴 탭이 사라졌으면 TAB_GONE 이다", async () => {
   shop = startFakeShop({ product: PLAIN_PRODUCT });
   const gone = await fillAgain(PLAIN_ARGS, sheetOf("TAB9"));
   expect(gone.body).toEqual({ error: { code: "NAVER_SHOPPING_TAB_GONE" } });
+});
+
+test("주문서 옵션 글은 승인한 옵션 값을 낱말 경계로 품어야 맞고, L 을 승인했는데 XL 이면 다르다", () => {
+  expect(hasOption("색상: 검정 / 사이즈: L", "L")).toBe(true);
+  expect(hasOption("색상: 검정 / 사이즈: XL", "L")).toBe(false);
+  expect(hasOption("블랙 L(+1,000원)", "블랙 L")).toBe(true);
+  const input = {
+    ...PLAIN_ARGS,
+    checkout: 1 as const,
+    optionLabels: ["검정", "L"],
+  };
+  expect(
+    compare([{ product: "123", options: "검정 / XL", quantity: 1 }], input),
+  ).toBe("mismatch");
+  expect(
+    compare([{ product: "123", options: "검정 / L", quantity: 1 }], input),
+  ).toEqual({ product: true, options: true, quantity: true });
 });

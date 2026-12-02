@@ -143,7 +143,7 @@ function productId(url: string) {
 
 /**
  * 주문 상품 줄을 승인과 맞춰 본다. 줄이 둘 이상이면 한 상품 주문이 아니라 다르다. 읽은 칸이 다르면 `mismatch`, 같거나 읽지 못했으면
- * 칸마다 확인했는지다. 옵션 글은 승인한 옵션 값 글을 모두 품어야 같다. 승인한 옵션이 없으면 맞춰 볼 것이 없어 확인한 것으로 본다.
+ * 칸마다 확인했는지다. 옵션 글은 승인한 옵션 값 글을 모두 낱말 경계로 품어야 같다(`hasOption`). 승인한 옵션이 없으면 맞춰 볼 것이 없어 확인한 것으로 본다.
  */
 export function compare(
   rows: unknown,
@@ -171,7 +171,7 @@ export function compare(
   if (quantity !== null && quantity !== input.quantity) return "mismatch";
   if (
     options !== null &&
-    !input.optionLabels.every((label) => options.includes(label))
+    !input.optionLabels.every((label) => hasOption(options, label))
   )
     return "mismatch";
   return {
@@ -179,4 +179,28 @@ export function compare(
     options: input.optionLabels.length === 0 || options !== null,
     quantity: quantity !== null,
   };
+}
+
+/** 낱말을 나누는 글자. 주문서 옵션 글의 「색상: 검정 / 사이즈: L」 같은 구분이다. */
+const OPTION_EDGE = /[\s/,:|·()]/;
+
+/**
+ * 주문서 옵션 글에 승인한 옵션 값이 낱말 경계로 들어 있는가. 「L」 을 승인했으면 「XL」 은 맞지 않는다.
+ * 경계는 글의 처음과 끝, 빈칸과 구분 글자다.
+ */
+export function hasOption(text: string, label: string) {
+  for (
+    let at = text.indexOf(label);
+    at >= 0;
+    at = text.indexOf(label, at + 1)
+  ) {
+    const before = at === 0 ? "" : text[at - 1]!;
+    const after = text[at + label.length] ?? "";
+    if (
+      (!before || OPTION_EDGE.test(before)) &&
+      (!after || OPTION_EDGE.test(after))
+    )
+      return true;
+  }
+  return false;
 }
