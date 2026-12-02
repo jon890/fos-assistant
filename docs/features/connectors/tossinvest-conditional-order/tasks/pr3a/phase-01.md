@@ -48,6 +48,7 @@ node scripts/dev/check-local.ts --fast
 
 | 파일 | 변경 |
 |---|---|
+| `backend/config/archunit/store/03c78fb9-ab27-4aa6-8de1-224e26cb04e0` | 수정 |
 | `backend/config/archunit/store/ffe253aa-6883-4964-ad70-f23d5ccb9164` | 수정 |
 | `backend/docs/data-schema.md` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/purge/application/ConversationPurger.java` | 수정 |
