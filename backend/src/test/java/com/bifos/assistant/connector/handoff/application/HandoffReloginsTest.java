@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -164,13 +165,15 @@ class HandoffReloginsTest {
 
 
     @Test
-    @DisplayName("쓸 수 있는 저장한 로그인이 없으면 시도하지 않고 바로 카드와 알림을 낸다")
+    @DisplayName("쓸 수 있는 저장한 로그인이 없거나 확인하지 못하면 시도하지 않고 바로 카드와 알림을 낸다")
     void noSavedLoginAnnouncesNow() {
-        when(relogin.possible(OWNER)).thenReturn(false);
+        when(relogin.possible(OWNER)).thenReturn(false).thenThrow(new IllegalStateException("db"));
 
         assertThat(relogins.run(action, true, Instant.now())).isFalse();
+        // 확인하다 실패해도 미룬 알림과 카드를 낸다
+        assertThat(relogins.run(action, true, Instant.now())).isFalse();
 
-        verify(handoffs).announce(action);
+        verify(handoffs, times(2)).announce(action);
         verify(relogin, never()).attempt(anyLong(), anyString(), any());
         assertThat(relogins.running(HANDOFF)).isFalse();
     }

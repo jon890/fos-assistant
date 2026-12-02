@@ -1,0 +1,149 @@
+package com.bifos.assistant.connector.action.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.BrowserRelogin;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 에이전트 도구가 로그인 화면을 만나면 넘기기 줄을 적기 전에 저장한 로그인으로 다시 로그인하는지 본다(docs/features/browser/in-chat-login/design.md 의
+ * 「PR3 같은 실행 안에서 이어 가기」 의 에이전트 도구, 설계 DECISION11). 다시 로그인과 저장소는 대역이다.
+ */
+@DisplayName("에이전트 도구의 로그인 요청과 다시 로그인")
+class BrowserLoginRequesterTest {
+
+    private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
+    private static final Long ORIGIN = 31L;
+    private static final Long CONVERSATION = 40L;
+
+    private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
+    private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
+    private final NotificationService notifications = mock(NotificationService.class);
+    private final ConversationNotices conversations = mock(ConversationNotices.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final BrowserRelogin relogin = mock(BrowserRelogin.class);
+    private final BrowserLogins logins = mock(BrowserLogins.class);
+    private final SavedLoginAlerts alerts = mock(SavedLoginAlerts.class);
+    private final TransactionTemplate transactions = mock(TransactionTemplate.class);
+    private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, notifications, conversations, events,
+        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions);
+    private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
+
+
+    @BeforeEach
+    @SuppressWarnings("unchecked")
+    void setUp() {
+        AgentExecution origin = mock(AgentExecution.class);
+        when(origin.id()).thenReturn(ORIGIN);
+        when(origin.conversationId()).thenReturn(CONVERSATION);
+        when(origin.agentId()).thenReturn(3L);
+        when(executions.findById(ORIGIN)).thenReturn(Optional.of(origin));
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.empty());
+        when(conversations.publicIdOf(CONVERSATION)).thenReturn(Optional.of(UUID.randomUUID()));
+        when(actions.saveAndFlush(any(ConnectorAction.class))).thenAnswer(call -> {
+            saved.set(call.getArgument(0));
+            return call.getArgument(0);
+        });
+        when(transactions.execute(any())).thenAnswer(call -> ((TransactionCallback<Object>)call.getArgument(0)).doInTransaction(
+            mock(TransactionStatus.class)));
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인을 마치면 줄을 적지 않고 알림 줄을 남긴 뒤 탭을 새로 고치고 relogged 를 돌려준다")
+    void reloggedWritesNoRow() {
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))
+            .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null));
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.RELOGGED);
+
+        verify(conversations).post(CONVERSATION, "저장한 로그인으로 LinkedIn에 다시 로그인했어요.");
+        verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(actions, never()).saveAndFlush(any());
+        verify(logins, never()).adopt(any(), anyLong(), any());
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인이 끝나지 않으면 로그인 넘기기 줄을 적고 카드가 남은 로그인 탭을 이어받는다")
+    void failedWritesRowAndAdoptsTab() {
+        Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "linkedin.com", LoginStep.SETTLED, null,
+            new LoginTab("LOGIN", "www.linkedin.com", () -> {
+            }));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(settled);
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        ConnectorAction row = saved.get();
+        assertThat(row.handoff().need()).isEqualTo(HandoffNeed.LOGIN);
+        assertThat(row.handoff().tab()).isEqualTo("TAB1");
+        verify(alerts).blocked(OWNER.id(), settled);
+        verify(logins).adopt(eq(row.publicId()), eq(OWNER.id()), eq(settled));
+        verify(conversations, never()).post(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("줄을 적지 못하면 남은 로그인 탭을 닫고 예외를 그대로 낸다")
+    void writeFailureDiscardsTab() {
+        Relogin wrong = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.WRONG_PASSWORD, false, "linkedin.com", LoginStep.WRONG, null,
+            new LoginTab("LOGIN", "www.linkedin.com", () -> {
+            }));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(wrong);
+        when(actions.saveAndFlush(any(ConnectorAction.class))).thenThrow(new IllegalStateException("duplicate"));
+
+        assertThatThrownBy(() -> requester.requestLogin(OWNER, ORIGIN, "TAB1")).isInstanceOf(IllegalStateException.class);
+
+        verify(relogin).discard(OWNER.id(), wrong);
+        verify(logins, never()).adopt(any(), anyLong(), any());
+    }
+
+
+    @Test
+    @DisplayName("같은 실행과 탭의 줄이 이미 있으면 다시 로그인하지 않는다")
+    void existingRowSkipsRelogin() {
+        ConnectorAction existing = mock(ConnectorAction.class);
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(existing));
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.CLOSED);
+
+        verify(relogin, never()).attempt(anyLong(), anyString(), any());
+    }
+}
