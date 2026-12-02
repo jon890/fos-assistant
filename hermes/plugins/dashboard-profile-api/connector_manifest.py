@@ -37,7 +37,8 @@ from .connector_policy import (
 )
 
 from .connector_manifest_io import (_connector_roots, _connector_command, _read_assistant_json, _read_connector_json,
-                                    _read_mcp_definition, _read_plugin_manifest)
+                                    _read_mcp_definition, _read_plugin_manifest, _read_plugin_manifests)
+from .connector_release import _plugin_version, _read_changes
 
 from .connector_schema import (
     BIND_MODE,
@@ -108,7 +109,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         raise ValueError("플러그인 이름이 올바르지 않다")
     if root.resolve() != root:
         raise ValueError("connector 경로에 심볼릭 링크가 있다")
-    plugin = _read_plugin_manifest(root)
+    manifests = _read_plugin_manifests(root)
+    plugin = manifests[0]
     if plugin.get("name") != connector_id:
         raise ValueError("플러그인 manifest 의 이름이 운영 목록과 다르다")
 
@@ -132,6 +134,11 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     link = _appearance_or_none(connector_id, "link", lambda: _connector_link(declared.get("link")))
     readme_url = _appearance_or_none(connector_id, "readme_url", lambda: _connector_link(declared.get("readme_url")))
     link_kind = "project" if declared.get("link_kind") == "project" else "service"
+    # 버전과 바뀐 점, 기록 주소도 카드 칸이다. 틀리면 그 칸만 비운다(docs/features/connectors/plugin-version/design.md).
+    version = _appearance_or_none(connector_id, "version", lambda: _plugin_version(manifests))
+    changes = _appearance_or_none(connector_id, "changes", lambda: _read_changes(root, version))
+    changelog_url = _appearance_or_none(connector_id, "changelog_url",
+                                        lambda: _connector_link(declared.get("changelog_url")))
     fields = _connector_fields(declared.get("fields"))
     # 표준 플러그인에는 확인 도구가 없다. 연결 확인은 그 서버가 낸 도구 목록으로 한다.
     verify = None if standard else declared.get("verify")
@@ -268,6 +275,9 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "link": link,
         "readme_url": readme_url,
         "link_kind": link_kind,
+        "version": version,
+        "changes": changes,
+        "changelog_url": changelog_url,
         "fields": fields,
         "verify": None if standard else {"tool": verify["tool"]},
         "mcp_server": mcp_server,
@@ -371,6 +381,8 @@ def _connector_catalog_response(include_standard: bool = False):
           **({"use_cases": manifest["use_cases"]} if manifest.get("use_cases") else {}),
           # 정기 작업도 있을 때만 넣는다. 옛 Control Plane 은 읽지 않는다(rule-66).
           **({"scheduled_tasks": manifest["scheduled_tasks"]} if manifest.get("scheduled_tasks") else {}),
+          # 버전과 바뀐 점, 기록 주소는 있을 때만 넣는다. 옛 Control Plane 은 읽지 않는다(rule-66).
+          **{key: manifest[key] for key in ("version", "changes", "changelog_url") if manifest.get(key) is not None},
           **({"snapshot": manifest["snapshot"]} if manifest.get("snapshot") is not None else {}),
           **({"event_watch": {key: manifest["event_watch"][key] for key in ("tool", "noun", "link")}} if manifest.get("event_watch") else {}),
           **{key: manifest[key] for key in ("execution_guard", "execution_guard_manifest_sha256") if manifest[key] is not None},
