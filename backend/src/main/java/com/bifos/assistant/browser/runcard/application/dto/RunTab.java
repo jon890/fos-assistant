@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.application.dto;
+package com.bifos.assistant.browser.runcard.application.dto;
 
 import java.time.Instant;
 

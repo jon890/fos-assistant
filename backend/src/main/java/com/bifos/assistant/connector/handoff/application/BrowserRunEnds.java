@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
-import com.bifos.assistant.browser.application.BrowserRunTabs;
+import com.bifos.assistant.browser.runcard.application.BrowserRunTabs;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.TurnClosed;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;

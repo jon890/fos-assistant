@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.application.port;
+package com.bifos.assistant.browser.runcard.application.port;
 
 import java.util.Optional;
 

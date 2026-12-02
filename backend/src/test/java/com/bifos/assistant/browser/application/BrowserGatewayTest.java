@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.runcard.application.BrowserRunTabs;
 import java.util.List;
 import java.util.ArrayList;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -65,6 +66,7 @@ class BrowserGatewayTest {
     private final List<Instant> keptSince = new ArrayList<>();
     private final Map<Long, Long> runRoots = new HashMap<>();
     private final BrowserRunTabs runTabs = new BrowserRunTabs(root -> false, Clock.systemUTC());
+    private final BrowserLoginHold loginHold = new BrowserLoginHold();
 
 
     @BeforeEach
@@ -176,6 +178,33 @@ class BrowserGatewayTest {
 
         assertThat(closed.get()).isEqualTo(1);
         verify(handle).close();
+    }
+
+
+    @Test
+    @DisplayName("Control Plane 이 로그인 칸에 넣는 동안 열린 중계는 닫히고 새 중계는 BROWSER_LOGIN_BUSY 이며 놓으면 다시 열린다")
+    void loginHoldClosesRelaysAndRefusesNewOnes() {
+        BrowserGatewayTokens tokens = tokens(BASE, SECRET);
+        BrowserGateway gateway = gateway(tokens);
+        GatewayTarget target = new GatewayTarget(OWNER, BROWSER_ID, CDP);
+        AtomicInteger closed = new AtomicInteger();
+        AtomicInteger otherClosed = new AtomicInteger();
+        gateway.watchLogin(target, closed::incrementAndGet);
+        gateway.watchLogin(new GatewayTarget(OTHER_OWNER, OTHER_BROWSER_ID, OTHER_CDP), otherClosed::incrementAndGet);
+
+        BrowserUsageHandle held = loginHold.hold(OWNER, BROWSER_ID);
+
+        assertThat(closed.get()).isEqualTo(1);
+        assertThat(otherClosed.get()).isZero();
+        assertCode(() -> gateway.open(token(tokens.bindingAddress(BINDING_ID).orElseThrow())), ErrorCode.BROWSER_LOGIN_BUSY);
+        AtomicInteger late = new AtomicInteger();
+        gateway.watchLogin(target, late::incrementAndGet);
+        assertThat(late.get()).isEqualTo(1);
+        verify(browsers, never()).ensureRunning(OWNER);
+
+        held.close();
+
+        assertThat(gateway.open(token(tokens.bindingAddress(BINDING_ID).orElseThrow())).userId()).isEqualTo(OWNER);
     }
 
 
@@ -307,7 +336,7 @@ class BrowserGatewayTest {
                     throw new IllegalStateException("db");
                 }
                 return keptTabs.contains(tab);
-            }, userId -> Optional.ofNullable(runRoots.get(userId)), runTabs);
+            }, userId -> Optional.ofNullable(runRoots.get(userId)), runTabs, loginHold);
     }
 
 

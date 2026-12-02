@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.application.port;
+package com.bifos.assistant.browser.runcard.application.port;
 
 /**
  * 루트 실행이 띄운 사람 카드(로그인, 넘기기, 승인)가 열려 있는지 본다. 브라우저 카드가 실행이 끝난 뒤에도 그림을 보일지 정할 때 읽는다.

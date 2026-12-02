@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
-import com.bifos.assistant.browser.application.port.BrowserRunCards;
-import com.bifos.assistant.browser.application.port.BrowserRunOrigins;
+import com.bifos.assistant.browser.runcard.application.port.BrowserRunCards;
+import com.bifos.assistant.browser.runcard.application.port.BrowserRunOrigins;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;

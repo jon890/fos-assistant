@@ -1,7 +1,7 @@
-package com.bifos.assistant.browser.application;
+package com.bifos.assistant.browser.runcard.application;
 
-import com.bifos.assistant.browser.application.dto.RunTab;
-import com.bifos.assistant.browser.application.port.BrowserRunCards;
+import com.bifos.assistant.browser.runcard.application.dto.RunTab;
+import com.bifos.assistant.browser.runcard.application.port.BrowserRunCards;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.Map;

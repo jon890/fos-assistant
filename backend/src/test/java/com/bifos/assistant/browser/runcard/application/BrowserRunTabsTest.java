@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.application;
+package com.bifos.assistant.browser.runcard.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
