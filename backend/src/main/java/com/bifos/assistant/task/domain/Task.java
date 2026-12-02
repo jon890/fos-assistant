@@ -21,7 +21,6 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
@@ -154,10 +153,6 @@ public class Task extends AuditedEntity {
     @Column(name = "fire_at")
     private Instant fireAt;
 
-    /** IANA 시간대 이름이다. */
-    @Column(name = "time_zone", nullable = false, length = 64)
-    private String timeZone;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "missed_policy", nullable = false, length = 20)
     private MissedPolicy missedPolicy;
@@ -190,12 +185,10 @@ public class Task extends AuditedEntity {
      * @param fireAt {@code ONCE} 일 때만 쓴다
      * @param nextFireAt 새 시각으로 계산한 다음 예정 시각. 없으면 null
      */
-    public void reschedule(
-        TriggerType type, String cronExpr, Instant fireAt, ZoneId zone, Instant nextFireAt) {
+    public void reschedule(TriggerType type, String cronExpr, Instant fireAt, Instant nextFireAt) {
         this.type = Objects.requireNonNull(type, "type");
         this.cronExpr = type == TriggerType.CRON ? cronExpr : null;
         this.fireAt = type == TriggerType.ONCE ? micros(fireAt) : null;
-        this.timeZone = Objects.requireNonNull(zone, "zone").getId();
         this.nextFireAt = micros(nextFireAt);
     }
 
@@ -203,13 +196,6 @@ public class Task extends AuditedEntity {
     /** 놓친 발화를 어떻게 다룰지 바꾼다. 시각은 그대로다. */
     public void changeMissedPolicy(MissedPolicy missed) {
         this.missedPolicy = Objects.requireNonNull(missed, "missed");
-    }
-
-
-    /** 서비스 시간대와 그 기준으로 정한 다음 예정 시각을 함께 저장한다. */
-    public void alignZone(ZoneId zone, Instant nextFireAt) {
-        this.timeZone = zone.getId();
-        moveNext(nextFireAt);
     }
 
 

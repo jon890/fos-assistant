@@ -8,7 +8,7 @@ import java.util.Map;
  *
  * @param available 허용 목록에 이 사용자의 계좌가 있는가. 거짓이면 상한을 바꿀 수 없다
  * @param limits 다섯 종류의 상한
- * @param spentToday 통화(KRW, USD)마다 KST 오늘 승인한 주문 금액의 합
+ * @param spentToday 통화(KRW, USD)마다 서비스 시간대의 오늘 승인한 주문 금액의 합
  * @param remainingToday 통화마다 하루 합계 상한에서 오늘 쓴 금액을 뺀 값. 0 보다 작지 않다
  */
 public record FinancialLimitsView(

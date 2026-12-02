@@ -1,3 +1,4 @@
+import { formatServiceCalendarDay } from "@/lib/service-time";
 import { Card } from "@/components/ui/card";
 import { recordedTierLabel } from "@/lib/model-tiers";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -45,16 +46,10 @@ function stat(value: LatencyStat): string {
 
 /**
  * 응답의 날짜(`2026-10-03`)를 「10월 3일」 로 그린다.
- * 시간대에 따라 하루가 밀리지 않게 날짜 조각을 직접 끊어 만든다.
+ * 서버가 묶은 날짜를 그대로 표시한다.
  */
 function dayLabel(date: string): string {
-  const parts = date.split("-").map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return date;
-  const [year, month, day] = parts;
-  return new Intl.DateTimeFormat("ko-KR", {
-    month: "long",
-    day: "numeric",
-  }).format(new Date(year, month - 1, day));
+  return formatServiceCalendarDay(date);
 }
 
 function tierLabel(tier: LatencyRow["modelTier"]): string {
