@@ -147,6 +147,20 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         self.install(token="demo_bad_0123456789")
         self.assertEqual(self.events(), (200, {"ok": False, "error": "credential_rejected"}))
 
+    def test_request_values_replace_the_profile_values(self):
+        """새 Control Plane 이 본문에 넣은 `values` 로 조회한다. 값은 응답과 로그에 없다. 본문이 없으면 지금처럼 profile 값이다."""
+        self.install(token="demo_bad_0123456789")
+        with call_base.collected_logs() as logs:
+            status, body = self.events({"profile": PROFILE, "since": SINCE, "values": {"token": call_base.OK_TOKEN}})
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["ok"], body)
+        self.assertFalse([line for line in logs if call_base.OK_TOKEN in line])
+        self.assertEqual(self.events(), (200, {"ok": False, "error": "credential_rejected"}))
+        bad = {"profile": PROFILE, "since": SINCE, "values": {"token": "a\nb"}}
+        self.assertEqual(self.events(bad), (200, {"ok": False, "error": "unavailable"}))
+        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "oauth_token_url": "https://a"}),
+                         (200, {"ok": False, "error": "unavailable"}))
+
     def test_rejects_requests_outside_the_contract(self):
         """선언이 없거나, 본문이 계약 밖이거나, 설치하지 않은 profile 이거나, 토큰이 없으면 도구를 부르지 않는다."""
         self.install()
