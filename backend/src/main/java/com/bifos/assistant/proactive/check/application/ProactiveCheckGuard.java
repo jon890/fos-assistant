@@ -68,7 +68,8 @@ public class ProactiveCheckGuard {
     public boolean briefingDelegateAllowed(AgentExecution origin, Agent target) {
         Optional<ProactiveCheck> check = checkOf(origin);
         if (check.isEmpty() || check.get().trigger() != CheckTrigger.BRIEFING || check.get().agentId().equals(target.id())
-            || !Objects.equals(target.ownerUserId(), check.get().userId())) {
+            || !Objects.equals(target.ownerUserId(), check.get().userId())
+            || (check.get().delegateAgentIds() != null && !check.get().delegateAgentIds().contains(target.id()))) {
             return false;
         }
         try {

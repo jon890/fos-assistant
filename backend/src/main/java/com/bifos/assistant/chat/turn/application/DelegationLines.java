@@ -5,22 +5,29 @@ import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.delivery.application.dto.DelegationTurn;
+import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 대화 안에 보이는 맡긴 줄과 결과 도착 줄을 읽는다(docs/features/agent/agent-team/design.md 의 「PR2 협업 보이기」).
@@ -34,6 +41,7 @@ public class DelegationLines {
     private final AgentExecutionRepository executions;
     private final ResultDeliveryRecorder deliveries;
     private final AgentService agents;
+    private final ChatMessageRepository messages;
 
 
     /**
@@ -93,6 +101,69 @@ public class DelegationLines {
             }
         });
         return lines;
+    }
+
+
+    /** 기억을 남긴 실행마다 카드를 그릴 답의 실행 번호를 찾는다. 주인 확인은 부르는 쪽이 마친다. */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> answerExecutionIds(CurrentUser user, Long conversationId, Collection<Long> executionIds) {
+        if (executionIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, DelegationTurn> deliveryTurns = deliveries.delegationTurns(conversationId);
+        Map<Long, AgentExecution> found = new HashMap<>();
+        Set<Long> visited = new HashSet<>();
+        List<Long> batch = executionIds.stream().distinct().toList();
+        while (!batch.isEmpty()) {
+            visited.addAll(batch);
+            List<AgentExecution> owned = executions.findAllById(batch).stream()
+                .filter(execution -> user.id().equals(execution.userId())
+                    && conversationId.equals(execution.conversationId()))
+                .toList();
+            owned.forEach(execution -> found.put(execution.id(), execution));
+            batch = owned.stream().map(AgentExecution::resultReceivedByExecutionId)
+                .filter(Objects::nonNull)
+                .filter(id -> !visited.contains(id))
+                .distinct()
+                .toList();
+        }
+        Set<Long> savedAnswers = Set.copyOf(messages.findAssistantExecutionIds(conversationId));
+        Map<Long, Long> answers = new HashMap<>();
+        for (Long id : executionIds) {
+            Long answer = answerOf(id, found, deliveryTurns, savedAnswers);
+            if (answer != null) {
+                answers.put(id, answer);
+            }
+        }
+        return answers;
+    }
+
+
+    private static Long answerOf(
+        Long id, Map<Long, AgentExecution> found, Map<Long, DelegationTurn> deliveryTurns,
+        Set<Long> savedAnswers) {
+        Set<Long> path = new HashSet<>();
+        Long answer = null;
+        for (Long current = id; current != null && path.add(current);) {
+            AgentExecution execution = found.get(current);
+            if (execution == null) {
+                break;
+            }
+            DelegationTurn delivery = deliveryTurns.get(current);
+            if (delivery != null && delivery.status() == DeliveryAttemptStatus.SUCCEEDED) {
+                return delivery.executionId();
+            }
+            // 도구로 받은 쪽에서 답을 찾을 수 있으면 진행 중인 전달보다 앞선다.
+            if (delivery != null && delivery.status() == DeliveryAttemptStatus.RUNNING) {
+                answer = delivery.executionId();
+            } else if (savedAnswers.contains(current) || (execution.parentExecutionId() == null
+                && execution.delegationKey() == null
+                && (current.equals(id) || execution.status() == ExecutionStatus.RUNNING))) {
+                answer = current;
+            }
+            current = execution.resultReceivedByExecutionId();
+        }
+        return answer;
     }
 
 

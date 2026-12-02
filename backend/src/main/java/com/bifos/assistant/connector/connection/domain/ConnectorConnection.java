@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import org.hibernate.annotations.ColumnDefault;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -56,6 +57,10 @@ public class ConnectorConnection extends CreatedAtEntity {
     /** JSON 텍스트 열이다. {@code ConnectionFieldsConverter} 가 자동으로 읽고 쓴다. */
     @Column(nullable = false, length = FIELDS_LENGTH)
     private ConnectionFields fields;
+
+    @ColumnDefault("true")
+    @Column(name = "briefing_enabled", nullable = false, insertable = false, updatable = false)
+    private boolean briefingEnabled = true;
 
     @Column(name = "checked_at")
     private Instant checkedAt;

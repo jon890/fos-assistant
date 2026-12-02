@@ -2,16 +2,30 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
-import com.bifos.assistant.agent.application.port.AgentConnectorNames;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Guide;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Line;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.PluginLines;
+import com.bifos.assistant.connector.briefing.application.BriefingConnections;
+import com.bifos.assistant.connector.briefing.application.dto.BoundConnection;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Delegate;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiPredicate;
@@ -19,6 +33,7 @@ import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 아침 브리핑 발화 하나를 기본 대화의 살펴보기로 연다(ADR-20261130 / morning-briefing). 규칙은 {@code docs/features/proactive/proactive/README.md} 의
@@ -38,9 +53,12 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class BriefingTargets {
 
+    private static final int MAX_CHARS = 2_000;
+    private static final Pattern NEWLINES = Pattern.compile("\\R+");
+
     private final PrimaryAgents primaryAgents;
     private final AgentService agents;
-    private final AgentConnectorNames connectorNames;
+    private final BriefingConnections connections;
     private final HermesConnectorClient installs;
     private final ProactiveCheckService proactiveChecks;
 
@@ -61,13 +79,26 @@ class BriefingTargets {
             skip.accept(TaskRunReason.BLOCKED);
             return false;
         }
-        List<String> delegates = delegates(owner, primary.get());
-        if (delegates.isEmpty()) {
+        List<BoundConnection> bindings = connections.targets(owner.id());
+        Set<Long> enabledAgentIds = bindings.stream()
+            .filter(binding -> binding.connection().briefingEnabled())
+            .flatMap(binding -> binding.agentIds().stream())
+            .collect(Collectors.toSet());
+        List<Delegate> delegates = delegates(owner, primary.get(), enabledAgentIds);
+        if (delegates.isEmpty() && !enabledAgentIds.contains(primary.get().id())) {
             skip.accept(TaskRunReason.NO_CONNECTIONS);
             return false;
         }
         try {
-            proactiveChecks.startBriefing(owner, primary.get().code(), delegates, check -> {
+            if (!proactiveChecks.briefingRoomAvailable(owner)) {
+                return false;
+            }
+            BriefingContext context = context(bindings, primary.get().id(), delegates);
+            if (delegates.isEmpty() && context.lines().isEmpty()) {
+                skip.accept(TaskRunReason.NO_CONNECTIONS);
+                return false;
+            }
+            proactiveChecks.startBriefing(owner, primary.get().code(), delegates, context, check -> {
                 if (!link.test(check.id(), check.conversationId())) {
                     throw new IllegalStateException("morning briefing could not link its task run");
                 }
@@ -85,19 +116,13 @@ class BriefingTargets {
 
 
     /** 요청자가 주인이고 켜진 전문 에이전트 가운데 준비된 연결이 붙었고 판정 plugin 이 있는 것의 code 다. code 순이다. */
-    private List<String> delegates(CurrentUser owner, Agent primary) {
-        List<Agent> own = agents.readableBy(owner).stream()
+    private List<Delegate> delegates(CurrentUser owner, Agent primary, Set<Long> enabledAgentIds) {
+        return agents.readableBy(owner).stream()
             .filter(agent -> !Objects.equals(agent.id(), primary.id()))
             .filter(agent -> Objects.equals(agent.ownerUserId(), owner.id()))
-            .toList();
-        if (own.isEmpty()) {
-            return List.of();
-        }
-        Map<Long, List<String>> connected = connectorNames.readyConnectorNames(own.stream().map(Agent::id).toList());
-        return own.stream()
-            .filter(agent -> !connected.getOrDefault(agent.id(), List.of()).isEmpty())
+            .filter(agent -> enabledAgentIds.contains(agent.id()))
             .filter(this::guarded)
-            .map(Agent::code)
+            .map(agent -> new Delegate(agent.id(), agent.code()))
             .toList();
     }
 
@@ -109,6 +134,106 @@ class BriefingTargets {
         } catch (RuntimeException ex) {
             log.warn("아침 브리핑의 판정 plugin 을 읽지 못했다 agentId={}", agent.id(), ex);
             return false;
+        }
+    }
+
+
+    private BriefingContext context(List<BoundConnection> bindings, Long primaryId, List<Delegate> delegates) {
+        Map<String, ConnectorManifest> catalog = connections.catalog().orElseGet(Map::of);
+        List<PluginLines> lines = new ArrayList<>();
+        List<Guide> guides = new ArrayList<>();
+        List<String> excluded = new ArrayList<>();
+        for (BoundConnection binding : bindings) {
+            ConnectorConnection connection = binding.connection();
+            ConnectorManifest manifest = catalog.get(connection.connectorId());
+            if (!connection.briefingEnabled()) {
+                excluded.add(manifest == null ? connection.connectorId() : manifest.title());
+                continue;
+            }
+            if (manifest == null || manifest.briefing() == null) {
+                continue;
+            }
+            List<String> codes = delegates.stream().filter(delegate -> binding.agentIds().contains(delegate.id()))
+                .map(Delegate::code).toList();
+            if (codes.isEmpty() && !binding.agentIds().contains(primaryId)) {
+                continue;
+            }
+            if (manifest.briefing().instruction() != null) {
+                guides.add(new Guide(manifest.title(), codes, manifest.briefing().instruction()));
+            }
+            if (manifest.briefing().tool() != null) {
+                List<Line> result = lines(connection, manifest);
+                if (!result.isEmpty()) {
+                    lines.add(new PluginLines(manifest.title(), codes, result));
+                }
+            }
+        }
+        return new BriefingContext(lines, guides, excluded);
+    }
+
+
+    private List<Line> lines(ConnectorConnection connection, ConnectorManifest manifest) {
+        try {
+            CallResult call = connections.call(connection, manifest);
+            if (!call.ok()) {
+                log.warn("아침 브리핑 줄을 읽지 못했다 connectorId={} reason={}", manifest.id(), call.error());
+                return List.of();
+            }
+            return readLines(call.result());
+        } catch (InvalidLines ex) {
+            log.warn("아침 브리핑 줄을 읽지 못했다 connectorId={} reason={}", manifest.id(), ex.getMessage());
+            return List.of();
+        } catch (RuntimeException ex) {
+            log.warn("아침 브리핑 줄을 읽지 못했다 connectorId={} reason={}", manifest.id(), DashboardCallFailed.describe(ex));
+            return List.of();
+        }
+    }
+
+
+    static List<Line> readLines(JsonNode result) {
+        JsonNode rows = result == null ? null : result.get("lines");
+        if (rows == null || !rows.isArray()) {
+            throw new InvalidLines("invalid_lines");
+        }
+        List<Line> lines = new ArrayList<>();
+        int chars = 0;
+        for (JsonNode row : rows) {
+            Line line = line(row);
+            if (line.text().isEmpty()) {
+                continue;
+            }
+            chars += line.text().codePointCount(0, line.text().length());
+            if (chars > MAX_CHARS) {
+                throw new InvalidLines("too_long");
+            }
+            lines.add(line);
+        }
+        return List.copyOf(lines);
+    }
+
+
+    private static Line line(JsonNode row) {
+        if (row.isString()) {
+            return new Line(normalize(row.asString()), false);
+        }
+        JsonNode text = row.get("text");
+        JsonNode reference = row.get("reference");
+        if (!row.isObject() || text == null || !text.isString()
+            || (reference != null && !reference.isBoolean()) || row.size() > (reference == null ? 1 : 2)) {
+            throw new InvalidLines("invalid_line");
+        }
+        return new Line(normalize(text.asString()), reference != null && reference.asBoolean());
+    }
+
+
+    private static String normalize(String text) {
+        return NEWLINES.matcher(text.strip()).replaceAll(" ");
+    }
+
+
+    private static final class InvalidLines extends RuntimeException {
+        InvalidLines(String reason) {
+            super(reason);
         }
     }
 }

@@ -15,6 +15,11 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
+import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
+import com.bifos.assistant.chat.turn.application.DelegationLines;
+import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
@@ -71,6 +76,15 @@ import org.springframework.context.ApplicationEventPublisher;
 class DelegationLinesTest {
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
+
+    @Autowired
+    DelegationLines lines;
+
+    @Autowired
+    ResultDeliveryRecorder deliveryRecorder;
+
+    @Autowired
+    ExecutionDeliveryWriter deliveryWriter;
 
     @Autowired
     ChatService chat;
@@ -152,6 +166,63 @@ class DelegationLinesTest {
         awaitIdle();
         cleanups.reversed().forEach(Runnable::run);
         cleanups.clear();
+    }
+
+
+    @Test
+    @DisplayName("손자 결과를 받은 줄을 따라가고 답 없이 실패한 수신자는 바꿀 수 있다")
+    void resolvesReceiversAcrossBranchesAndFailedTurns() {
+        AgentExecution child = executions.save(execution(root, shopper, ExecutionStatus.SUCCEEDED, "child"));
+        AgentExecution grandchild = executions.save(execution(child, shopper, ExecutionStatus.SUCCEEDED, "grandchild"));
+        AgentExecution otherBranch = executions.save(execution(root, shopper, ExecutionStatus.SUCCEEDED, "other"));
+        AgentExecution failed = executions.save(execution(null, chief, ExecutionStatus.FAILED, null));
+        AgentExecution later = executions.save(execution(null, chief, ExecutionStatus.RUNNING, null));
+        Instant now = Instant.now();
+
+        deliveryWriter.markResultReceived(grandchild.id(), otherBranch.id(), now);
+        assertThat(answerOf(grandchild)).isEmpty();
+        deliveryWriter.markResultReceived(grandchild.id(), failed.id(), now);
+        assertThat(answerOf(grandchild)).isEmpty();
+        messages.save(ChatMessage.fromAssistant(conversation.id(), "받은 결과", root.id(), now));
+        deliveryWriter.markResultReceived(grandchild.id(), root.id(), now);
+        deliveryWriter.markResultReceived(grandchild.id(), later.id(), now);
+        deliveryWriter.markResultReceived(child.id(), root.id(), now);
+        executions.save(grandchild);
+
+        assertThat(answerOf(grandchild)).containsEntry(grandchild.id(), root.id());
+        assertThat(answerOf(child)).containsEntry(child.id(), root.id());
+    }
+
+
+    @Test
+    @DisplayName("스킬 맡김의 카드에는 성공한 전달 답이 우선하고 실패하면 도구로 받은 답을 쓴다")
+    void prefersCompletedDeliveryThenToolReceiverThenRunningDelivery() {
+        AgentExecution slash = executions.save(execution(null, shopper, ExecutionStatus.SUCCEEDED, "slash"));
+        AgentExecution auto = executions.save(execution(null, chief, ExecutionStatus.RUNNING, null));
+        Instant now = Instant.now();
+        assertThat(answerOf(slash)).isEmpty();
+        var attempt = deliveryRecorder.open(conversation.id(),
+            List.of(new DeliveryItemRef(ResultDeliveryRecorder.DELEGATION_SOURCE, slash.id().toString())), null, now);
+        deliveryRecorder.attachExecution(attempt, auto.id());
+        assertThat(answerOf(slash)).containsEntry(slash.id(), auto.id());
+
+        deliveryRecorder.finish(attempt, DeliveryAttemptStatus.FAILED, "TEST_FAILURE");
+        assertThat(answerOf(slash)).isEmpty();
+        messages.save(ChatMessage.fromAssistant(conversation.id(), "직접 받은 결과", root.id(), now));
+        deliveryWriter.markResultReceived(slash.id(), root.id(), now);
+        var retry = deliveryRecorder.claimRetry(attempt.deliveryId(), null, now);
+        AgentExecution delivered = executions.save(execution(null, chief, ExecutionStatus.SUCCEEDED, null));
+        deliveryRecorder.attachExecution(retry, delivered.id());
+        assertThat(answerOf(slash)).containsEntry(slash.id(), root.id());
+
+        messages.save(ChatMessage.fromAssistant(conversation.id(), "다시 전한 결과", delivered.id(), now));
+        deliveryRecorder.finish(retry, DeliveryAttemptStatus.SUCCEEDED, null);
+        assertThat(answerOf(slash)).containsEntry(slash.id(), delivered.id());
+    }
+
+
+    private Map<Long, Long> answerOf(AgentExecution execution) {
+        return lines.answerExecutionIds(dad, conversation.id(), List.of(execution.id()));
     }
 
 
