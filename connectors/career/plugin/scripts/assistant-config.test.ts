@@ -117,6 +117,18 @@ test("운영자 비밀값과 사진 도구 묶음을 선언하지 않는다", ()
     expect(Object.hasOwn(manifest, key)).toBe(false);
 });
 
+test("연결 완료 안내의 시작 단추는 사용 사례 가운데 하나를 고르고 그 사례는 대시보드의 사례 상한 안에 있다", () => {
+  const cases = manifest.use_cases as { id: string; title: string; prompt: string; description?: string }[];
+  expect(cases.length).toBeGreaterThan(0);
+  expect(cases.map((item) => item.id)).toContain(manifest.start_use_case);
+  for (const item of cases) {
+    expect(item.id).toMatch(/^[a-z0-9][a-z0-9-]{0,63}$/);
+    expect(item.title.trim().length).toBeLessThanOrEqual(40);
+    expect(item.prompt.trim().length).toBeLessThanOrEqual(300);
+    expect((item.description ?? "").trim().length).toBeLessThanOrEqual(80);
+  }
+});
+
 test("plugin.json 과 package.json 의 version 이 같다", () => {
   expect(read(".claude-plugin/plugin.json").version).toBe(read("package.json").version);
 });

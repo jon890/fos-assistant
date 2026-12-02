@@ -71,3 +71,17 @@ def _use_cases(connector_id: str, declared) -> list[dict]:
                        connector_id, USE_CASE_MAX, USE_CASE_MAX)
         accepted = accepted[:USE_CASE_MAX]
     return accepted
+
+
+def _start_use_case(connector_id: str, declared, use_cases: list[dict]) -> str | None:
+    """`start_use_case` 가 고른 사례의 `id` 다. 선언하지 않았으면 None 이다.
+
+    연결 완료 안내의 시작 단추가 그 사례의 제목과 글을 쓴다(`docs/features/connectors/career-evidence/design.md` 의 「시작 단추」).
+    문자열이 아니거나 검사를 통과한 사례의 `id` 가 아니면 이 칸만 버리고 경고 한 줄을 남긴다.
+    """
+    if declared is None:
+        return None
+    if isinstance(declared, str) and any(case["id"] == declared for case in use_cases):
+        return declared
+    logger.warning("dashboard-profile-api: 플러그인 %r 의 start_use_case 가 사례의 id 가 아니라 쓰지 않는다", connector_id)
+    return None
