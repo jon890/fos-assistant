@@ -44,7 +44,7 @@
 | web | 화면 틀, 설정 묶음, 보관함, 위 막대 한 줄, 맡긴 일 패널, 할 일 카드, 사용 사례 탭, 입력창, 카드 「⋯」, 원격 화면, 브리핑 설정 |
 | `hermes` 플러그인 | (PR2) 각 플러그인의 `assistant.json` 에 `use_cases` 를 더한다. 도구 코드는 바꾸지 않는다 |
 
-층 순서는 `TopLevelPackageOrder.ORDER` 가 갖는다(rule-3, ADR-068). 아래층에서 위로 `notification`, `chat`, `proactive`, `orchestration`, `mcp`, `connector`, `task` 차례이고 위층만 아래층을 부른다. 그래서 이렇게 잇는다.
+층 순서는 `TopLevelPackageOrder.ORDER` 가 갖는다(rule-3, [ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)). 아래층에서 위로 `notification`, `chat`, `proactive`, `orchestration`, `mcp`, `connector`, `task` 차례이고 위층만 아래층을 부른다. 그래서 이렇게 연결한다.
 
 - `proactive.check` 와 `chat.nextturn` 이 `chat.room.RoomNotices` 를 직접 부른다. `chat` 이 `proactive` 의 사건을 듣지 않는다
 - `chat.room` 은 아래층인 `notification` 의 사건을 듣는다
@@ -95,7 +95,7 @@
 | 설정 | `/settings` | 설정 틀의 나머지 주소와 보관함 대화(`/chat/` 아래의 기본 대화가 아닌 것) |
 
 - 휴대폰(`md` 미만)은 아래 탭 바, 넓은 화면은 왼쪽 옆 막대다. 넓이는 CSS 로만 나눈다. 사이드바, 서랍, 이름 줄, 사이드바 접기와 그 저장 값을 지운다.
-- 탭 바를 숨기는 곳은 spec DECISION19 그대로다. 키보드는 글 칸에 초점이 있고 `visualViewport` 높이가 창보다 120px 넘게 줄었을 때로 본다(`use-keyboard-open.ts`). 옆 패널 시트는 문서 끝에 그려져 탭 바의 상태로 알 수 없으므로 `globals.css` 가 시트가 있는 동안(`body:has([data-slot="sheet-content"])`) 탭 바를 숨긴다. 경로가 `/browser` 면 숨긴다(DECISION33).
+- 탭 바를 숨기는 곳은 spec DECISION19 그대로다. 키보드가 올라오면 숨기지 않고 키보드 바로 위에 붙인다. 키보드는 글 칸에 초점이 있고 `visualViewport` 높이가 창보다 120px 넘게 줄었을 때로 보고, 그동안 `globals.css` 가 body 를 보이는 화면의 높이와 위치(`offsetTop`)에 고정한다(`use-keyboard-viewport.ts`). 아이폰 Safari 가 `interactive-widget` 을 따르지 않아 창이 줄지 않기 때문이다. 옆 패널 시트는 문서 끝에 그려져 탭 바의 상태로 알 수 없으므로 `globals.css` 가 시트가 있는 동안(`body:has([data-slot="sheet-content"])`) 탭 바를 숨긴다. 경로가 `/browser` 면 숨긴다(DECISION33).
 - 설정 틀은 옆 막대 오른쪽에 지금처럼 묶음 목록과 본문을 둔다. 「외부 서비스 연결」 은 「연결」 곳이 되어 설정 묶음에서 빠진다. 「내 브라우저」 는 설정에 남는다.
 - 설정 묶음(`settings-area.ts`)에 「대화」 묶음(「지난 대화」, 「예약 작업」, 「기억」, PR5 의 「아침 브리핑」)과 「계정」 묶음(「화면 밝기」 라디오 셋, `ADMIN` 만 「관리자 화면」, 「로그아웃」)을 더한다. 「화면 밝기」 와 「로그아웃」 은 주소가 없는 줄이라 묶음 목록 안에서 바로 동작한다. 역할을 읽지 못했을 때의 규칙(web/docs/code-architecture.md 「관리자 입구」)은 「계정」 묶음으로 옮긴다.
 - 「대화로」 와 「사용 화면으로 돌아가기」 는 늘 `/` 로 간다. 마지막 대화를 기억할 까닭이 없어, 그 값을 `sessionStorage` 에 적던 `back-to-chat.ts` 는 지웠다.
@@ -347,7 +347,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 | 자리 | 브리핑 트리 |
 | --- | --- |
-| 시작 전 toolset 점검 | 하지 않는다. 기본 비서는 셸과 위임 toolset 을 켜 두므로 막으면 돌지 못한다. 사건 감지와 같은 까닭이다(ADR-20261105 / event-watch 의 개정) |
+| 시작 전 toolset 점검 | 하지 않는다. 기본 비서는 셸과 위임 toolset 을 켜 두므로 막으면 돌지 못한다. 사건 감지와 같은 까닭이다([ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 개정) |
 | 안전 목록 밖의 도구 | fos-ctx 의 `pre_tool_call` 이 묻고 `EventToolGuard` 가 막는다. 사건 실행 트리를 찾는 순서에 「기본 대화에서 도는 `BRIEFING` 살펴보기」 를 더한다. 지금 그 판정은 사건 실행이 점검 대화에서만 돈다고 보므로, 루트 session 의 실행이 기본 대화의 `BRIEFING` 살펴보기 turn 인지도 본다. 맡은 전문 에이전트의 session 은 첫 단계(등록된 자식)에서 같은 트리로 풀려 같이 막힌다. 그래서 전문 에이전트가 셸이나 브라우저 조작 도구를 가졌어도 브리핑 트리에서는 부르지 못한다 |
 | 맡기기 | 지금 살펴보기 트리는 맡기기를 모두 거절한다(`AgentDelegationService` 의 `CHECK_TARGET`). ADR-083 이 「다른 에이전트는 셸이나 브라우저를 가질 수 있어 읽기 경계 밖」 이라 막은 것이다. 브리핑 계기에서만 이 거절을 푼다. 맡길 때마다 맡을 에이전트가 요청자가 주인인 기본 비서가 아닌 에이전트이고 그 profile 에 판정 plugin 이 있는지 다시 읽는다(`ProactiveCheckGuard.briefingDelegateAllowed`). 발화 때 고른 목록을 저장할 칸을 두지 않기 위해서다. 위 줄의 tool-guard 가 그 에이전트의 위험한 도구를 막으므로 ADR-083 의 까닭이 브리핑 트리에서는 풀린다. 맡기기 수 상한은 두지 않는다(DECISION14) |
 | 맡긴 결과 받기 | 살펴보기 트리는 맡긴 결과를 기다리지 않고(`DelegationWaiter` 가 `NOT_WAITED`), 끝날 때 트리의 결과를 전했다고 적는다. 그래서 브리핑 지시가 맡긴 뒤 `agent_status` 의 기다리기로 결과를 받은 다음 답을 쓰라고 한다. 루트가 먼저 끝나면 남은 결과는 버려진다 |
@@ -428,7 +428,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | --- | --- |
 | REQ1 | 브라우저 테스트(넓은 화면, 360px): 목록·「새 대화」·검색이 없고 단축키가 아무것도 열지 않는다. `/new` 는 기본 대화로 간다. 기본 비서 없는 사용자의 `/` 가 안내와 잠긴 입력창. Control Plane 통합 테스트(실제 HTTP): 대화 없이 보낸 글과 빈 대화 만들기가 기본 대화를 쓰고 새 대화를 만들지 않는다. 스킬 맡기기도 같다 |
 | REQ2 | 통합 테스트: 기본 비서와의 `CHAT` 대화와 점검 대화의 보내기, 대기 메시지, 다시 생성이 `VALIDATION_FAILED`. 평가 전용 사용자의 `CHAT` 은 보낼 수 있다. 이름 바꾸기는 모두 거절. 브라우저 테스트: 보관함의 최근 순서, 제목 찾기, 「지우기」 만 있는 메뉴, 읽기 전용 안내와 「대화로」 |
-| REQ3 | 브라우저 테스트: 360px 의 네 탭과 고른 탭, 키보드·시트·`/browser` 에서 숨김, 「대화」 로 돌아오면 맨 아래. 넓은 화면의 옆 막대와 고른 곳. Node 테스트: 곳 배열의 주소 판정 |
+| REQ3 | 브라우저 테스트: 360px 의 네 탭과 고른 탭, 키보드 위에 붙는 탭 바와 입력창, 시트와 `/browser` 에서 숨김, "대화" 로 돌아오면 맨 아래. 넓은 화면의 옆 막대와 고른 곳. Node 테스트: 곳 배열의 주소 판정 |
 | REQ4 | 브라우저 테스트: 설정 묶음의 줄과 `ADMIN` 만의 「관리자 화면」, `/tasks`·`/memory` 가 설정 틀, `/now`·`/notifications` 가 기본 대화로. 할 일 제안 카드가 그 답 아래에 있고 받아들이면 「할 일」 절로 간다. Node 테스트: `notificationHref` 의 대화 쪽 갈 곳이 `/`, 푸시 열기의 갈 곳 없음이 `/`. 통합 테스트: 알림 종류마다 기본 대화의 알림 줄을 적거나 적지 않고, 줄의 응답에 갈 곳이 붙는다 |
 | REQ5 | (PR1b2) Node 테스트: 응답 모양 읽기(`use-cases.test.ts`). 브라우저 테스트: 탭의 머리와 빈 상태. (PR2) 통합 테스트: 플러그인이 필요 없는 사례가 위 묶음에 있다. 대시보드 plugin 테스트: `use_cases` 검사와 카탈로그 노출, 어긋난 사례만 빠진다. Control Plane 통합 테스트: 위·아래 묶음(전문 에이전트에 붙음, 기본 비서에만 붙음과 그 반영 대기, 끊김, 연결 없음). 저절로 붙이기의 네 상황과 같은 연결로 두 번 불러도 에이전트가 하나. 브라우저 테스트: 「시작하기」 가 대화 탭에서 보낸 메시지로 보이고 도는 답이 있으면 대기열, 아래 카드가 연결 화면, 연결을 마치면 고르기 없이 붙었다는 안내 |
 | REQ6 | 통합 테스트(`DelegatedTaskCardsTest`): 기본 대화를 물으면 보관함의 기다리는 승인과 넘기기를 세고 다른 대화를 물으면 비어 있다. 브라우저 테스트: 진행 중 한 건과 두 건, 확인 필요로 바뀌는 글, 누르면 가는 곳, 입력창 위와 위쪽 안내가 없음, 넓은 화면의 머리 줄. 「다른 대화에서 기다리는 것」 의 승인과 「그만할래요」(글을 보내지 않음) |
@@ -455,7 +455,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | PR2 | 사용 사례 선언과 묶음 API, 플러그인이 필요 없는 사례(`general.json`), 저절로 붙이기, 에이전트 상세의 연결 입구 지우기, 품질 묶음 | `connector.md`(연결 뒤 전문 에이전트에 붙이기, API), `agent-team.md`(전문 에이전트 만들기), `assistant-hub.md`, `web/docs/code-architecture.md`, `hermes/connectors/README.md` 와 플러그인 README, 대시보드 plugin README, `backend/docs/code-architecture.md`(`usecase`) |
 | PR3 | 「＋」 메뉴 | `app-shell.md`(입력창) |
 | PR4 | 카드 「⋯」 와 그만두기, 붙여넣기와 확대 | `mobile-default-chat.md`(카드), `user-browser.md`, `backend/docs/data-schema.md` |
-| PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, ADR-20261105 / event-watch 의 대체된 부분 |
+| PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 대체된 부분 |
 
 PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따로 갈 수 있고(「실패와 일관성」 의 「배포 순서(PR1)」 에서 서버가 먼저 가는 경우), PR1b2 는 PR1a2 의 옆 패널 절과 PR1a 의 알림 줄을 쓰고, 그것이 「지금 볼 것」 을 대신하므로 뒤에 간다. PR2 는 PR1b2 의 사용 사례 탭 위에 쌓는다. PR3, PR4, PR5 는 PR1 과 따로 갈 수 있다. 자동 turn 의 날 바뀜과 요약 단락은 PR1a 와 PR5 가운데 먼저 가는 쪽이 만들고 뒤의 PR 이 쓴다.
 계획서는 PR 마다 `docs/features/chat/single-chat-ui/tasks/<계획>/` 에 두고 그 PR 에서 지운다.
@@ -502,7 +502,7 @@ PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따
 | DECISION30 | 브리핑의 맡기기 | 브리핑 계기에서만 살펴보기 트리의 맡기기 거절을 풀고, 판정 plugin 을 확인한 전문 에이전트로 한정한다. 결과는 `agent_status` 로 기다린다 | 작성자 | 기본 비서에는 연결이 없어 맡기지 않으면 아무것도 읽지 못한다. ADR-083 이 막은 까닭(맡은 에이전트의 셸과 브라우저)은 브리핑 트리 전체에 걸리는 tool-guard 가 막는다 |
 | DECISION31 | 보관함 대화의 대기 줄 | 보내지 않고 멈춘다 | 작성자 | 이어 쓸 수 없게 된 대화에 사람이 쌓아 둔 글이 사람 몰래 돌지 않게 한다. 취소는 지금처럼 된다 |
 | DECISION32 | 이어 쓰기 판정의 기준 | 목적이 대화방인지만 본다 | 작성자 | 기본 profile 이 바뀌어 대화방의 에이전트가 기본 비서가 아니게 되면, 에이전트까지 보는 판정은 새 대화 길이 없는 사용자를 가둔다 |
-| DECISION33 | 탭 바를 숨기는 판정 | 키보드는 글 칸 초점과 `visualViewport` 가 120px 넘게 준 것을 함께 본다. 시트는 CSS 의 `:has()` 로 본다 | 작성자 | 하드웨어 키보드를 쓰는 태블릿에서 초점만으로 숨기면 탭 바가 까닭 없이 사라진다. 시트는 Radix 가 문서 끝에 그려 화면 틀이 열림을 알 수 없다 |
+| DECISION33 | 탭 바를 숨기는 판정과 키보드 위 배치 | 키보드는 글 칸 초점과 `visualViewport` 가 120px 넘게 준 것을 함께 보고, 그동안 body 를 보이는 화면에 `position: fixed` 로 맞춘다(2026-12-02 개정, 숨기던 것을 키보드 위에 붙이는 것으로 바꿈). 시트는 CSS 의 `:has()` 로 본다 | 작성자 | 하드웨어 키보드를 쓰는 태블릿에서 초점만으로 판정하면 화면 틀이 까닭 없이 바뀐다. 아이폰 Safari 는 `interactive-widget` 도 `env(keyboard-inset-height)` 도 따르지 않아 `visualViewport` 값으로만 맞출 수 있다. 값은 CSS 변수로 두어 React 가 다시 그리지 않으므로 입력창이 초점을 잃지 않는다. 시트는 Radix 가 문서 끝에 그려 화면 틀이 열림을 알 수 없다 |
 | DECISION34 | 비어 있는 기본 대화 | 시작 화면을 보이고 넓은 화면의 머리 줄은 남긴다 | 작성자 | 처음 들어온 사용자에게 인사와 추천 질문을 보인다. 머리 줄을 지우면 넓은 화면에서 「할 일」 단추가 없어져 다른 대화에서 기다리는 승인에 닿지 못한다 |
 | DECISION35 | 위 막대 자리를 채우는 방법 | 화면 틀이 자리를 열고 대화 화면이 portal 로 그린다 | 작성자 | 셈과 패널 열기는 대화 화면의 상태다. 틀로 상태를 올리면 대화 화면이 그릴 때마다 틀이 다시 그린다 |
 | DECISION36 | 「할 일」 단추의 자리 | 위 막대(휴대폰)와 대화 머리 줄(넓은 화면)의 오른쪽 끝 아이콘 단추. 옆 패널을 열고 볼 할 일이 있으면 점 | 사용자 2026-11-30 | spec DECISION53. PR1b2 가 구현한다 |

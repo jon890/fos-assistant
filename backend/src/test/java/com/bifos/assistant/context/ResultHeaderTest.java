@@ -1,5 +1,6 @@
 package com.bifos.assistant.context;
 
+import java.time.ZoneId;
 import com.bifos.assistant.context.application.ResultHeader;
 import com.bifos.assistant.context.application.dto.ContextFreshness;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,7 +52,7 @@ class ResultHeaderTest {
             List.of("에이전트: 조사원", "실행 번호: 412", "상태: SUCCEEDED"),
             finished,
             ContextFreshness.FRESH,
-            SIX_HOURS);
+            SIX_HOURS, ZoneId.of("Asia/Seoul"));
 
         assertThat(header).isEqualTo("[출처: 맡긴 일, 에이전트: 조사원, 실행 번호: 412, 상태: SUCCEEDED, 끝난 시각: 2026-10-03 14:05]");
     }
@@ -67,7 +68,7 @@ class ResultHeaderTest {
             List.of("동작: 초안 만들기", "상태: SUCCEEDED"),
             executed,
             ResultHeader.freshnessOf(executed, NOW, SIX_HOURS),
-            SIX_HOURS);
+            SIX_HOURS, ZoneId.of("Asia/Seoul"));
 
         assertThat(header)
             .isEqualTo("[출처: 승인한 동작, 동작: 초안 만들기, 상태: SUCCEEDED, 끝난 시각: 2026-10-03 08:07, 신선도: 오래됨]\n"
@@ -86,7 +87,7 @@ class ResultHeaderTest {
             List.of("동작: 초안 만들기", "상태: SUCCEEDED"),
             executed,
             ResultHeader.freshnessOf(executed, NOW, ninetyMinutes),
-            ninetyMinutes);
+            ninetyMinutes, ZoneId.of("Asia/Seoul"));
 
         assertThat(header)
             .isEqualTo("[출처: 승인한 동작, 동작: 초안 만들기, 상태: SUCCEEDED, 끝난 시각: 2026-10-03 15:30, 신선도: 오래됨]\n"
@@ -102,7 +103,7 @@ class ResultHeaderTest {
             List.of("동작: 초안 만들기", "상태: UNKNOWN"),
             null,
             ResultHeader.freshnessOf(null, NOW, SIX_HOURS),
-            SIX_HOURS);
+            SIX_HOURS, ZoneId.of("Asia/Seoul"));
 
         assertThat(header).isEqualTo("[출처: 승인한 동작, 동작: 초안 만들기, 상태: UNKNOWN, 끝난 시각: 모름]");
     }

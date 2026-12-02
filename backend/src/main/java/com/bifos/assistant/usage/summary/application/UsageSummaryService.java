@@ -4,6 +4,7 @@ import com.bifos.assistant.usage.summary.application.dto.BreakdownLine;
 import com.bifos.assistant.usage.summary.application.dto.MonthlyUsageSummary;
 import com.bifos.assistant.usage.execution.domain.CostByAgent;
 import com.bifos.assistant.usage.execution.domain.CostByDay;
+import com.bifos.assistant.usage.execution.domain.DailyCostRow;
 import com.bifos.assistant.usage.execution.domain.CostByFingerprint;
 import com.bifos.assistant.usage.execution.domain.CostByModel;
 import com.bifos.assistant.usage.execution.domain.MonthlyCostDetail;
@@ -23,6 +24,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -214,8 +216,16 @@ public class UsageSummaryService {
     public List<BreakdownLine<CostByDay>> byDay(Long userId, Instant from, Instant to, ZoneId zone) {
         Map<LocalDate, ChildSum> children = childSums(
             userId, from, to, row -> row.parentStartedAt().atZone(zone).toLocalDate());
+        Map<LocalDate, List<DailyCostRow>> rowsByDay = new LinkedHashMap<>();
+        for (DailyCostRow row : executions.findDailyCostRows(userId, from, to)) {
+            LocalDate day = row.startedAt().atZone(zone).toLocalDate();
+            rowsByDay.computeIfAbsent(day, ignored -> new ArrayList<>()).add(row);
+        }
+        List<CostByDay> dailyCosts = rowsByDay.entrySet().stream()
+            .map(entry -> dailyCost(entry.getKey(), entry.getValue()))
+            .toList();
         return merge(
-            executions.sumByDayBetween(userId, from, to),
+            dailyCosts,
             children,
             CostByDay::day,
             (cost, child) -> new CostByDay(
@@ -228,6 +238,28 @@ public class UsageSummaryService {
                 cost.avgContextChars(),
                 cost.firstSeenAt(),
                 cost.lastSeenAt()));
+    }
+
+
+    private static CostByDay dailyCost(LocalDate day, List<DailyCostRow> rows) {
+        var context = rows.stream().map(DailyCostRow::contextChars).filter(Objects::nonNull)
+            .mapToLong(Long::longValue).summaryStatistics();
+        return new CostByDay(
+            day,
+            (long)rows.size(),
+            sumOrNull(rows, DailyCostRow::estimatedMicros),
+            sumOrNull(rows, DailyCostRow::actualMicros),
+            sumOrNull(rows, DailyCostRow::inputTokens),
+            sumOrNull(rows, DailyCostRow::outputTokens),
+            context.getCount() == 0 ? null : context.getAverage(),
+            rows.getFirst().startedAt(),
+            rows.getLast().startedAt());
+    }
+
+
+    private static Long sumOrNull(List<DailyCostRow> rows, Function<DailyCostRow, Long> value) {
+        var values = rows.stream().map(value).filter(Objects::nonNull).mapToLong(Long::longValue).summaryStatistics();
+        return values.getCount() == 0 ? null : values.getSum();
     }
 
 

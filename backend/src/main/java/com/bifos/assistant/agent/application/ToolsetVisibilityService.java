@@ -16,8 +16,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 그룹이 숨긴 toolset 목록을 {@code group_setting} 의 {@code TOOLSET} 줄 하나로 읽고 쓴다(ADR-20261102 /
- * table-reduce-r2). 숨기거나 다시 보여도 Hermes의 활성 도구는 바꾸지 않는다.
+ * 그룹이 숨긴 toolset 목록을 {@code group_setting} 의 {@code TOOLSET} 줄 하나로 읽고 쓴다(ADR-20261202 /
+ * table-drop-steps). 숨기거나 다시 보여도 Hermes의 활성 도구는 바꾸지 않는다.
  *
  * <p>JSON 은 {@code {"version":1,"hidden":["이름", ...]}} 이고 이름은 이름 순에 중복이 없다. 줄이 없으면 숨김이
  * 없다. 읽을 때 모르는 버전이거나 형식이 깨졌으면 숨김이 없는 것으로 보지 않고 오류로 올린다. 없는 것으로 보면 관리자가

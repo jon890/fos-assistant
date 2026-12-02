@@ -19,7 +19,7 @@ import lombok.NoArgsConstructor;
 public final class ResultHeader {
 
     /** 모델이 사용자에게 말할 시각이라 가족이 사는 곳의 시각으로 적는다. */
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("Asia/Seoul"));
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     /** 끝난 시각이 비어 있을 때 머리줄에 적는 글이다. */
     private static final String UNKNOWN_TIME = "모름";
@@ -48,10 +48,10 @@ public final class ResultHeader {
      * @param asOf 결과가 끝난 시각. 비어 있으면 「모름」 이다
      */
     public static String render(
-        String sourceLabel, List<String> fields, Instant asOf, ContextFreshness freshness, Duration staleAfter) {
+        String sourceLabel, List<String> fields, Instant asOf, ContextFreshness freshness, Duration staleAfter, ZoneId zone) {
         StringBuilder header = new StringBuilder("[출처: ").append(sourceLabel);
         fields.forEach(field -> header.append(", ").append(field));
-        header.append(", 끝난 시각: ").append(asOf == null ? UNKNOWN_TIME : TIME.format(asOf));
+        header.append(", 끝난 시각: ").append(asOf == null ? UNKNOWN_TIME : TIME.withZone(zone).format(asOf));
         if (freshness != ContextFreshness.STALE) {
             return header.append(']').toString();
         }

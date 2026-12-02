@@ -12,7 +12,6 @@ import java.util.List;
 public record ProactiveSchedule(
     boolean enabled,
     String time,
-    String timeZone,
     Instant nextRunAt,
     LastCheck lastCheck,
     boolean schedulingAvailable,
