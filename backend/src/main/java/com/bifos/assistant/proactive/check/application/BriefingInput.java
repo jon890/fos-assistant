@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class BriefingInput {
 
-    static String sections(BriefingContext context, LocalDate yesterday) {
+    static String sections(BriefingContext context, LocalDate yesterday, String zoneName) {
         StringBuilder input = new StringBuilder();
         if (!context.lines().isEmpty()) {
             StringBuilder lines = new StringBuilder("플러그인 브리핑 줄");
@@ -21,7 +21,7 @@ final class BriefingInput {
                     lines.append("\n- ").append(line.reference() ? "[참고] " : "").append(line.text());
                 }
             }
-            input.append("\n\n어제: ").append(yesterday).append(" (Asia/Seoul)")
+            input.append("\n\n어제: ").append(yesterday).append(" (").append(zoneName).append(')')
                 .append("\n\n").append(ExternalData.wrap(lines.toString()));
         }
         if (!context.guides().isEmpty()) {

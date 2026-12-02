@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.financial.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -383,7 +384,7 @@ class ConnectorFinancialGateTest {
             eq(Instant.parse("2026-10-12T15:00:00Z")))).thenReturn(today);
         var live = LiveProperties.fixed(ConnectorFinancialProperties.class, properties);
         var digest = new FinancialDigest(live);
-        var limits = new FinancialOrderLimits(live, rows, actions, contents, cipher, digest);
+        var limits = new FinancialOrderLimits(live, rows, actions, contents, cipher, digest, new ServiceTimeProperties("Asia/Seoul"));
         return new ConnectorFinancialGate(live, contents, digest, users, limits);
     }
 

@@ -1,10 +1,11 @@
+import { serviceLocalDateTime, serviceWallTimeToIso } from "./service-time.ts";
 /**
  * 지금 화면이 읽는 `GET /api/v1/attention` 응답의 모양과, 그 응답을 화면 글로 바꾸는 순수 함수다.
  *
  * <p>칸은 Control Plane 의 `AttentionDtos` 가 정한다. 문구는 `docs/features/proactive/attention/README.md` 의 「카드」 와 「이유 문구」 표 그대로다.
  * 이유 문구를 서버가 보내지 않고 여기서 정하는 것은 모델이 쓴 글로 이유를 만들지 않기 위해서다.
  *
- * <p>단위 테스트가 `node --test` 로 직접 읽으므로 다른 모듈을 import 하지 않는다.
+ * <p>단위 테스트가 `node --test` 로 직접 읽으므로 상대 경로로 import 한다.
  */
 
 export type AttentionCardKey =
@@ -279,12 +280,6 @@ export function nowIndicator(
   return null;
 }
 
-/**
- * 가족이 사는 시간대(`Asia/Seoul`)와 UTC 의 차이다. 한국은 일광 절약 시간이 없어 고정으로 더하고 뺀다.
- * 브라우저의 시간대를 따르지 않는다. 같은 화면이 어느 기기에서도 같은 기한을 보내게 하려는 것이다.
- */
-const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000;
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -295,14 +290,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function snoozeUntil(kind: "tomorrow" | "week", now: Date): string {
   if (kind === "week")
     return new Date(now.getTime() + 7 * DAY_MS).toISOString();
-  const seoul = new Date(now.getTime() + SEOUL_OFFSET_MS);
+  const wall = new Date(serviceLocalDateTime(now) + "Z");
   const nextMorning = Date.UTC(
-    seoul.getUTCFullYear(),
-    seoul.getUTCMonth(),
-    seoul.getUTCDate() + 1,
+    wall.getUTCFullYear(),
+    wall.getUTCMonth(),
+    wall.getUTCDate() + 1,
     9,
   );
-  return new Date(nextMorning - SEOUL_OFFSET_MS).toISOString();
+  return serviceWallTimeToIso(nextMorning);
 }
 
 const SEOUL_INPUT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
@@ -328,7 +323,7 @@ export function seoulInputToIso(value: string): string | null {
   ) {
     return null;
   }
-  return new Date(wall - SEOUL_OFFSET_MS).toISOString();
+  return serviceWallTimeToIso(wall);
 }
 
 /**
@@ -340,7 +335,7 @@ export function isoToSeoulInput(iso: string | null): string {
   if (iso === null) return "";
   const time = new Date(iso).getTime();
   if (Number.isNaN(time)) return "";
-  return new Date(time + SEOUL_OFFSET_MS).toISOString().slice(0, 16);
+  return serviceLocalDateTime(new Date(time)).slice(0, 16);
 }
 
 export type ItemAction = {

@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.MemorySummaryRows;
@@ -407,7 +408,7 @@ class ChatServiceTest {
             // Memory 가 없어도 묻는 형식 안내는 늘 붙는다.
             assertThat(command.instructions())
                 .contains("GFM", "| --- | --- |")
-                .endsWith(AskFormat.GUIDE + "\n\n" + new TurnDate(clock).line());
+                .endsWith(AskFormat.GUIDE + "\n\n" + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line());
             // 새 대화도 Control Plane 이 정한 session 으로 첫 turn 을 보낸다.
             assertThat(command.sessionId()).startsWith("fos-");
         });
@@ -457,7 +458,7 @@ class ChatServiceTest {
         ChatTurn turn = chat.send(dad, null, "저녁 메뉴", "dad");
 
         String instructions = stub().received().getFirst().instructions();
-        String turnOnly = "\n\n" + AskFormat.GUIDE + "\n\n" + new TurnDate(clock).line();
+        String turnOnly = "\n\n" + AskFormat.GUIDE + "\n\n" + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line();
         assertThat(instructions).contains("국수는 맵지 않게 먹는다").endsWith(turnOnly);
         // 실행 기록은 공통 지침과 Memory를 세고, turn 전용 지침은 제외한다.
         assertThat(executions.findById(turn.executionId()).orElseThrow().contextChars())

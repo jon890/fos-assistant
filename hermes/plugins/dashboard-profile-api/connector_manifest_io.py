@@ -66,11 +66,16 @@ def _read_connector_json(root: pathlib.Path, relative: str):
 
 
 def _read_plugin_manifest(root: pathlib.Path) -> dict:
-    """Claude Code, 이식형, Codex manifest 순으로 있는 것을 읽는다.
+    """Claude Code, 이식형, Codex manifest 순으로 있는 것을 읽어 앞선 것을 돌려준다.
 
-    여럿 있으면 이름이 같아야 하고 앞선 것을 쓴다. 스킬 목록은 합치지 않는다.
+    여럿 있으면 이름이 같아야 한다. 스킬 목록은 합치지 않는다.
     합치면 Claude Code 나 Codex 에서 보이는 스킬과 assistant 가 설치하는 스킬이 달라진다.
     """
+    return _read_plugin_manifests(root)[0]
+
+
+def _read_plugin_manifests(root: pathlib.Path) -> list[dict]:
+    """있는 manifest 를 Claude Code, 이식형, Codex 순으로 모두 읽는다. 버전은 이 순서로 찾는다."""
     # 없는 파일과 링크를 가른다. 링크는 `_read_connector_json` 이 거절한다.
     present = [relative for relative in (".claude-plugin/plugin.json", "plugin.json", ".codex-plugin/plugin.json")
                if os.path.lexists(root / relative)]
@@ -81,7 +86,7 @@ def _read_plugin_manifest(root: pathlib.Path) -> dict:
         raise ValueError("플러그인 manifest 는 객체여야 한다")
     if any(manifest.get("name") != manifests[0].get("name") for manifest in manifests[1:]):
         raise ValueError("플러그인 manifest 의 이름이 다르다")
-    return manifests[0]
+    return manifests
 
 
 def _read_assistant_json(root: pathlib.Path):
