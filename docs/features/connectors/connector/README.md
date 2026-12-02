@@ -647,12 +647,11 @@ Control Plane DB 에는 비밀이 아닌 칸 값과 비밀 칸의 앞부분만 �
 
 | 오류 코드 | 조건 | 공통 어휘 |
 | --- | --- | --- |
-| `CAREER_CONFIG` | 프로필 저장소 이름(`CAREER_GITHUB_PROFILE_REPO`)이 없거나 모양이 틀림 | |
 | `CAREER_INVALID_RESPONSE` | GitHub 이나 토큰 통로의 응답에서 필요한 구조를 읽지 못함 | `unavailable` |
 | `CAREER_INVALID_INPUT` | 도구 입력 검증 실패 | `invalid_input` |
 | `CAREER_GITHUB_NOT_CONFIGURED` | GitHub token 도 토큰 통로 주소도 없음, 토큰 통로 주소가 HTTP 나 HTTPS 주소가 아님, 또는 토큰 통로가 404 로 답함(연결이 없거나 해제됨) | `credential_rejected` |
 | `CAREER_GITHUB_UNAUTHORIZED` | GitHub 가 401 로 답함, 또는 토큰 통로가 401(주소의 표식이 틀림)이나 409(다시 연결해야 함)로 답함. `assistant.json` 은 recovery `reconnect` 를 함께 선언한다 | `credential_rejected` |
-| `CAREER_GITHUB_FORBIDDEN` | GitHub 가 401, 409, 422, 429 를 뺀 4xx 로 답함. 주로 403 과 404 이며 token 에 그 저장소의 권한이 없거나 저장소 이름이 틀리다 | `forbidden` |
+| `CAREER_GITHUB_FORBIDDEN` | GitHub 가 401, 409, 422, 429 를 뺀 4xx 로 답함. 주로 403 과 404 이며 연결한 계정의 프로필 저장소(`<계정>/<계정>`)가 없거나 token 에 그 저장소의 권한이 없다. 프로필 저장소 요청에서 나면 오류의 `repo` 가 그 저장소 이름이다 | `forbidden` |
 | `CAREER_GITHUB_CONFLICT` | branch 를 옮기는 마지막 요청에서만 GitHub 가 409 나 422 로 답함. 그 사이 다른 커밋이 올라왔다 | `unavailable` |
 | `CAREER_GITHUB_STALE_REVIEW` | 실행할 때의 기본 branch 나 그 끝 커밋이 `expectedBranch`, `expectedHead` 와 다름. 검토한 뒤 저장소가 바뀌었고 GitHub 에 아무것도 쓰지 않았다 | `invalid_input` |
 | `CAREER_GITHUB_PUBLISH_UNKNOWN` | branch 를 옮기는 마지막 요청에서 연결이나 시간 초과로 실패했거나 GitHub 가 5xx 로 답했고, branch 를 다시 읽어도 시도한 커밋인지 확인하지 못함. 다시 읽은 branch 가 그 커밋이면 성공으로 돌려준다. 다른 커밋이어도 그 위에 다른 커밋이 올라왔을 수 있어 미게시로 단정하지 않는다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 | `outcome_unknown` |

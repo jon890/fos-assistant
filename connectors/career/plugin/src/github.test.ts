@@ -2,8 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { CareerError, type FetchLike } from "./errors.ts";
 import { GithubProfileRepo } from "./github.ts";
 
-const repo = "octo-example/octo-example";
+// 저장소는 token 의 계정 이름으로 정한다. 운영 설정으로 받지 않는다.
+const login = "octo-example";
+const repo = `${login}/${login}`;
 const token = "g".repeat(40);
+const userUrl = "https://api.github.com/user";
 const base = `https://api.github.com/repos/${repo}`;
 
 type Call = { method: string; url: string; init: RequestInit | undefined; body: any };
@@ -11,7 +14,7 @@ type Route = (call: Call) => Response | undefined;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-function harness(routes: Record<string, Route | Response>) {
+function harness(routes: Record<string, Route | Response>, user: Route | Response = () => json({ login })) {
   const calls: Call[] = [];
   const fetchImpl: FetchLike = async (input, init) => {
     const call = {
@@ -22,12 +25,12 @@ function harness(routes: Record<string, Route | Response>) {
     };
     calls.push(call);
     const key = `${call.method} ${call.url}`;
-    const route = routes[key];
+    const route = key === `GET ${userUrl}` ? user : routes[key];
     const response = typeof route === "function" ? route(call) : route;
     if (!response) throw new Error(`unexpected request ${key}`);
     return response;
   };
-  return { calls, github: new GithubProfileRepo({ token, repo }, fetchImpl) };
+  return { calls, github: new GithubProfileRepo({ token }, fetchImpl) };
 }
 
 // 검토한 커밋과 다른 사람이 뒤에 올린 커밋을 구분하는 가상 SHA다.
@@ -36,6 +39,7 @@ const headB = "b".repeat(40);
 const reviewed = { branch: "main", head: headA };
 
 const step = {
+  user: `GET ${userUrl}`,
   repo: `GET ${base}`,
   ref: `GET ${base}/git/ref/heads/main`,
   commit: `GET ${base}/git/commits/${headA}`,
@@ -114,6 +118,7 @@ describe("read", () => {
     });
     expect(await github.read()).toEqual({ repo, branch: "main", head: headA, readme: "# A\n" });
     expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      step.user,
       step.repo,
       step.ref,
       `GET ${base}/contents/README.md?ref=${headA}`,
@@ -141,6 +146,7 @@ describe("commitProfile", () => {
     const result = await github.commitProfile(files, message, reviewed);
     expect(result).toEqual({ changed: true, commitSha: "new-commit-sha", branch: "main" });
     expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      step.user,
       step.repo,
       step.ref,
       step.commit,
@@ -149,13 +155,13 @@ describe("commitProfile", () => {
       step.newCommit,
       step.move,
     ]);
-    expect(calls[3]!.body).toEqual({ content: files, encoding: "utf-8" });
-    expect(calls[4]!.body).toEqual({
+    expect(calls[4]!.body).toEqual({ content: files, encoding: "utf-8" });
+    expect(calls[5]!.body).toEqual({
       base_tree: "base-tree-sha",
       tree: [{ path: "README.md", mode: "100644", type: "blob", sha: "readme-blob" }],
     });
-    expect(calls[5]!.body).toEqual({ message, tree: "new-tree-sha", parents: [headA] });
-    expect(calls[6]!.body).toEqual({ sha: "new-commit-sha", force: false });
+    expect(calls[6]!.body).toEqual({ message, tree: "new-tree-sha", parents: [headA] });
+    expect(calls[7]!.body).toEqual({ sha: "new-commit-sha", force: false });
     expectGithubOnly(calls);
   });
 
@@ -163,7 +169,7 @@ describe("commitProfile", () => {
     const { calls, github } = harness(commitRoutes("base-tree-sha"));
     const result = await github.commitProfile(files, message, reviewed);
     expect(result).toEqual({ changed: false, commitSha: headA, branch: "main" });
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(6);
     expect(calls.some((call) => call.method === "PATCH")).toBe(false);
   });
 
@@ -172,7 +178,7 @@ describe("commitProfile", () => {
     routes[step.ref] = () => json({ object: { sha: headB } });
     const { calls, github } = harness(routes);
     expect(await codeOf(github.commitProfile(files, message, reviewed))).toBe("CAREER_GITHUB_STALE_REVIEW");
-    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([step.repo, step.ref]);
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([step.user, step.repo, step.ref]);
     expect(calls.filter((call) => call.method !== "GET")).toHaveLength(0);
   });
 
@@ -182,7 +188,7 @@ describe("commitProfile", () => {
     const { calls, github } = harness(routes);
     expect(await codeOf(github.commitProfile(files, message, reviewed))).toBe("CAREER_GITHUB_STALE_REVIEW");
     // 검토 대상이 달라 새 브랜치는 조회도 하지 않는다.
-    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([step.repo]);
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([step.user, step.repo]);
   });
 
   test("기준이 어긋난 같은 요청을 다시 실행해도 최신 head 로 옮겨 쓰지 않는다", async () => {
@@ -246,7 +252,7 @@ describe("commitProfile", () => {
     const fetchImpl: FetchLike = async () => {
       throw new Error(`timeout ${token}`);
     };
-    const github = new GithubProfileRepo({ token, repo }, fetchImpl);
+    const github = new GithubProfileRepo({ token }, fetchImpl);
     expect(await codeOf(github.commitProfile(files, message, reviewed))).toBe("CAREER_GITHUB_UNAVAILABLE");
   });
 
@@ -333,9 +339,69 @@ describe("commitProfile", () => {
   });
 });
 
-test("check 는 저장소 조회 하나만 보낸다", async () => {
+test("check 는 계정 조회와 저장소 조회 하나씩만 보낸다", async () => {
   const { calls, github } = harness({ [step.repo]: json({ default_branch: "main" }) });
   await github.check();
-  expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([step.repo]);
+  expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([step.user, step.repo]);
   expectGithubOnly(calls);
+});
+
+describe("연결한 계정의 프로필 저장소", () => {
+  test("token 의 계정 이름으로 <login>/<login> 저장소를 쓰고, 계정이 다르면 다른 저장소를 쓴다", async () => {
+    for (const name of ["user-one", "User-Two"]) {
+      const own = `https://api.github.com/repos/${name}/${name}`;
+      const { calls, github } = harness(
+        {
+          [`GET ${own}`]: json({ default_branch: "main" }),
+          [`GET ${own}/git/ref/heads/main`]: json({ object: { sha: headA } }),
+          [`GET ${own}/contents/README.md?ref=${headA}`]: json({ message: "Not Found" }, 404),
+        },
+        () => json({ login: name }),
+      );
+      expect(await github.read()).toEqual({ repo: `${name}/${name}`, branch: "main", head: headA, readme: null });
+      expect(calls.every((call) => call.url === userUrl || call.url.startsWith(own))).toBe(true);
+    }
+  });
+
+  test("계정 조회는 한 도구 호출에 한 번이고 다음 호출에서 다시 읽는다", async () => {
+    const { calls, github } = harness(commitRoutes());
+    await github.commitProfile(files, message, reviewed);
+    await github.check();
+    expect(calls.filter((call) => call.url === userUrl)).toHaveLength(2);
+  });
+
+  test("저장소가 없거나 권한 밖이면 만들지 않고 CAREER_GITHUB_FORBIDDEN 에 저장소 이름을 붙인다", async () => {
+    for (const status of [403, 404]) {
+      const { calls, github } = harness({ [step.repo]: json({ message: "Not Found" }, status) });
+      const error = (await github.read().catch((e: unknown) => e)) as CareerError;
+      expect(error.code).toBe("CAREER_GITHUB_FORBIDDEN");
+      expect(error.details).toEqual({ repo });
+      // 저장소를 만드는 요청(POST /user/repos)을 보내지 않는다.
+      expect(calls.filter((call) => call.method !== "GET")).toHaveLength(0);
+    }
+  });
+
+  const userFailures = [
+    [401, "CAREER_GITHUB_UNAUTHORIZED"],
+    [403, "CAREER_GITHUB_FORBIDDEN"],
+    [502, "CAREER_GITHUB_UNAVAILABLE"],
+  ] as const;
+  for (const [status, code] of userFailures) {
+    test(`계정 조회가 ${status} 면 ${code} 이고 저장소를 부르지 않는다`, async () => {
+      const { calls, github } = harness({}, () => json({ message: `denied ${token}` }, status));
+      const error = (await github.check().catch((e: unknown) => e)) as CareerError;
+      expect(error.code).toBe(code);
+      expect(error.details).toBeUndefined();
+      expect(error.message).not.toContain(token);
+      expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([step.user]);
+    });
+  }
+
+  test("계정 이름이 GitHub 계정 모양이 아니면 CAREER_INVALID_RESPONSE 이고 저장소를 부르지 않는다", async () => {
+    for (const body of [{}, { login: "" }, { login: "../other" }, { login: "a/b" }, { login: "x".repeat(40) }]) {
+      const { calls, github } = harness({}, () => json(body));
+      expect(await codeOf(github.check())).toBe("CAREER_INVALID_RESPONSE");
+      expect(calls).toHaveLength(1);
+    }
+  });
 });

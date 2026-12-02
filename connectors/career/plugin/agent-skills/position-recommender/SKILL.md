@@ -62,6 +62,7 @@ description: 공고 추천, 포지션 추천, 채용공고 분석 요청에 쓴�
 처리할 수 없는 항목은 [실패 처리](references/failures.md)의 코드와 행동을 따른다.
 
 공고를 분석할 때는 실행 디렉터리의 `candidate-context.json` 에 담긴 `position-preferences` 와 `application-state` 본문으로 현재 역할 기준과 이직 우선순위를 확인한다.
+실행기는 기술 직무를 넓게 모은다. 그 사용자가 찾는 직무인지는 판정 기준의 RULE-ROLE-FIT 대로 역할 선호로 고른다.
 구체적인 경력 근거는 근거 목록(`<evidenceDir>/index.md`)과 읽을 사본(`readable/`)에서 읽기 전용으로 확인한다.
 목록이 없거나 비었으면 근거가 없다고 밝히고 추측하지 않는다.
 닫힘 여부와 개인 제외 조건은 모델이 추측하지 않는다.
