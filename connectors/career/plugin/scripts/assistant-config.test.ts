@@ -30,7 +30,8 @@ test("도구는 GitHub, 원티드, 연결 확인뿐이고 커리어 Backend 의 
   expect(manifest.fields.map((field: { key: string }) => field.key)).toEqual(["github_token"]);
   // 필수 칸이 없다. GitHub 을 연결하지 않아도 플러그인을 붙일 수 있다.
   expect(manifest.fields.filter((field: { required?: boolean }) => field.required !== false)).toEqual([]);
-  expect(manifest.operator_env).toEqual(["CAREER_GITHUB_PROFILE_REPO"]);
+  // 프로필 저장소는 연결한 token 의 계정으로 정해 운영 값이 없다.
+  expect("operator_env" in manifest).toBe(false);
   for (const file of ["assistant.json", ".mcp.json", ".claude-plugin/plugin.json"])
     expect({ file, hit: /CAREER_BACKEND|Backend/.test(readFileSync(join(import.meta.dir, "..", file), "utf8")) }).toEqual({
       file,
@@ -41,7 +42,7 @@ test("도구는 GitHub, 원티드, 연결 확인뿐이고 커리어 Backend 의 
 test("확인 도구는 승인 없는 READ 정책이고 서버가 readOnlyHint 로 표시하며 GitHub 연결 없이도 성공한다", async () => {
   expect(manifest.verify.tool).toBe("check_connection");
   expect(manifest.tools[manifest.verify.tool]).toMatchObject({ risk: "READ", approval: "none" });
-  const server = createServer({ CAREER_GITHUB_PROFILE_REPO: "example-user/example-user" });
+  const server = createServer({});
   const client = new Client({ name: "assistant-config-test", version: "1.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   try {
@@ -87,10 +88,9 @@ const errorCategories = Object.fromEntries(
   ]),
 );
 
-test(".mcp.json 서버 env 는 fields[].env, operator_env, owner_browser_env, oauth.token_env 의 합과 같다", () => {
+test(".mcp.json 서버 env 는 fields[].env, owner_browser_env, oauth.token_env 의 합과 같다", () => {
   const expected = [
     ...manifest.fields.map((f: { env: string }) => f.env),
-    ...manifest.operator_env,
     manifest.owner_browser_env,
     manifest.oauth.token_env,
   ].sort();
@@ -199,6 +199,6 @@ test("oauth 선언은 GitHub 단추로 선택 비밀 칸 github_token 을 채우
     const field = manifest.fields.find((f: { key: string }) => f.key === key);
     expect(field).toMatchObject({ secret: true, required: false });
   }
-  const others = [...manifest.fields.map((f: { env: string }) => f.env), ...manifest.operator_env, manifest.owner_browser_env];
+  const others = [...manifest.fields.map((f: { env: string }) => f.env), manifest.owner_browser_env];
   expect(others).not.toContain(manifest.oauth.token_env);
 });

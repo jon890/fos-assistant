@@ -55,13 +55,13 @@
       "risk": "READ",
       "approval": "none",
       "title": "연결 확인",
-      "description": "GitHub token 이나 GitHub 단추 연결이 있으면 지정된 프로필 저장소에 접근할 수 있는지 확인합니다. 입력 인자는 없습니다. GitHub 저장소 정보만 읽으며 저장하거나 프로필을 갱신하지 않습니다. 성공하면 github: ok 또는 not_configured 를 텍스트 JSON 과 structuredContent 로 반환합니다. GitHub 연결이 없어도 not_configured 로 성공합니다. 인증 거절, 권한 부족, 통신 실패나 잘못된 응답은 해당 CAREER 오류로 반환합니다. token 과 개인 프로필 본문은 결과에 넣지 않으며 READ 도구로 승인 없이 호출합니다."
+      "description": "GitHub token 이나 GitHub 단추 연결이 있으면 연결한 계정의 프로필 저장소(계정 이름과 같은 이름의 저장소)에 접근할 수 있는지 확인합니다. 입력 인자는 없습니다. GitHub 저장소 정보만 읽으며 저장하거나 프로필을 갱신하지 않습니다. 성공하면 github: ok 또는 not_configured 를 텍스트 JSON 과 structuredContent 로 반환합니다. GitHub 연결이 없어도 not_configured 로 성공합니다. 인증 거절, 권한 부족, 통신 실패나 잘못된 응답은 해당 CAREER 오류로 반환합니다. 저장소가 없거나 권한 밖이면 CAREER_GITHUB_FORBIDDEN 이고 details 의 repo 가 그 저장소 이름이며, 저장소를 대신 만들지 않고 사용자에게 GitHub 에서 그 이름의 저장소를 만들거나 token 권한을 확인하라고 안내합니다. token 과 개인 프로필 본문은 결과에 넣지 않으며 READ 도구로 승인 없이 호출합니다."
     },
     "get_github_profile": {
       "risk": "READ",
       "approval": "none",
       "title": "GitHub 프로필 읽기",
-      "description": "설정된 GitHub 프로필 저장소 한 개의 현재 내용을 읽습니다. 입력 인자는 없고 GitHub 연결이 필요합니다. repo, 기본 branch, 그 branch 의 head, 같은 head 의 README.md 본문인 readme 를 반환합니다. README 가 없으면 readme 는 null 입니다. 연결이 없으면 CAREER_GITHUB_NOT_CONFIGURED, 인증이나 권한 부족, 통신과 응답 실패는 해당 CAREER 오류입니다. 개인 프로필 본문이 포함될 수 있으며 token 은 반환하지 않습니다. 파일이나 branch 를 변경하지 않는 READ 도구로 승인 없이 호출합니다. 갱신할 때는 이 결과의 branch 와 head 를 변경안에 함께 넣어 별도 승인받습니다."
+      "description": "연결한 GitHub 계정의 프로필 저장소(계정 이름과 같은 이름의 저장소) 한 개의 현재 내용을 읽습니다. 입력 인자는 없고 GitHub 연결이 필요합니다. repo, 기본 branch, 그 branch 의 head, 같은 head 의 README.md 본문인 readme 를 반환합니다. README 가 없으면 readme 는 null 입니다. 연결이 없으면 CAREER_GITHUB_NOT_CONFIGURED, 인증이나 권한 부족, 통신과 응답 실패는 해당 CAREER 오류입니다. 저장소가 없거나 권한 밖이면 CAREER_GITHUB_FORBIDDEN 이고 details 의 repo 가 그 저장소 이름이며, 저장소를 대신 만들지 않고 사용자에게 GitHub 에서 그 이름의 저장소를 만들거나 token 권한을 확인하라고 안내합니다. 개인 프로필 본문이 포함될 수 있으며 token 은 반환하지 않습니다. 파일이나 branch 를 변경하지 않는 READ 도구로 승인 없이 호출합니다. 갱신할 때는 이 결과의 branch 와 head 를 변경안에 함께 넣어 별도 승인받습니다."
     },
     "update_github_profile": {
       "risk": "WRITE",
@@ -69,7 +69,7 @@
       "outbound": true,
       "grant": false,
       "title": "GitHub 프로필 갱신",
-      "description": "설정된 GitHub 프로필 저장소의 README.md 한 파일을 한 커밋으로 갱신합니다. 필수 readme 는 공백뿐인 값을 제외한 UTF-8 65536바이트 이하의 전체 README, expectedBranch 와 expectedHead 는 get_github_profile 이 반환한 branch 와 40자리 소문자 16진수 head 입니다. 선택 인자와 기본값은 없으며 GitHub 연결이 필요합니다. 사용량 차트와 Tokens 배지는 다루지 않고 달 목록이나 SVG 를 받지 않습니다. 검토한 branch 나 head 가 바뀌면 CAREER_GITHUB_STALE_REVIEW 로 쓰기 전에 중단합니다. 실행 중 경합은 CAREER_GITHUB_CONFLICT 가 될 수 있습니다. 결과는 changed, commitSha, branch 이고 내용이 같으면 changed: false 입니다. 개인 경력이 외부 저장소에 게시되므로 전체 변경안을 보여 주고 승인받는 WRITE 도구입니다. branch 를 옮기는 마지막 요청의 응답을 잃으면 branch 를 한 번 다시 읽어 시도한 커밋이면 성공으로 돌려주고, 확인하지 못하면 CAREER_GITHUB_PUBLISH_UNKNOWN 으로 게시 여부를 모른다고 알립니다. 자동 재전송이나 강제 push 를 하지 않으며, 그 밖의 실패 뒤에는 get_github_profile 로 저장소를 다시 읽어 결과를 확인합니다. 지원서나 메일을 보내지는 않습니다. 변경안은 작업 폴더의 프로필 원고 파일에서 만들므로 셸 실행 공간이 없는 에이전트에서는 부르지 않습니다."
+      "description": "연결한 GitHub 계정의 프로필 저장소의 README.md 한 파일을 한 커밋으로 갱신합니다. 필수 readme 는 공백뿐인 값을 제외한 UTF-8 65536바이트 이하의 전체 README, expectedBranch 와 expectedHead 는 get_github_profile 이 반환한 branch 와 40자리 소문자 16진수 head 입니다. 선택 인자와 기본값은 없으며 GitHub 연결이 필요합니다. 사용량 차트와 Tokens 배지는 다루지 않고 달 목록이나 SVG 를 받지 않습니다. 검토한 branch 나 head 가 바뀌면 CAREER_GITHUB_STALE_REVIEW 로 쓰기 전에 중단합니다. 실행 중 경합은 CAREER_GITHUB_CONFLICT 가 될 수 있습니다. 결과는 changed, commitSha, branch 이고 내용이 같으면 changed: false 입니다. 개인 경력이 외부 저장소에 게시되므로 전체 변경안을 보여 주고 승인받는 WRITE 도구입니다. branch 를 옮기는 마지막 요청의 응답을 잃으면 branch 를 한 번 다시 읽어 시도한 커밋이면 성공으로 돌려주고, 확인하지 못하면 CAREER_GITHUB_PUBLISH_UNKNOWN 으로 게시 여부를 모른다고 알립니다. 자동 재전송이나 강제 push 를 하지 않으며, 그 밖의 실패 뒤에는 get_github_profile 로 저장소를 다시 읽어 결과를 확인합니다. 지원서나 메일을 보내지는 않습니다. 변경안은 작업 폴더의 프로필 원고 파일에서 만들므로 셸 실행 공간이 없는 에이전트에서는 부르지 않습니다."
     },
     "get_wanted_resume": {
       "risk": "READ",
@@ -87,7 +87,6 @@
     }
   },
   "default_tool_policy": "deny",
-  "operator_env": ["CAREER_GITHUB_PROFILE_REPO"],
   "errors": {
     "CAREER_INVALID_RESPONSE": "unavailable",
     "CAREER_INVALID_INPUT": "invalid_input",
