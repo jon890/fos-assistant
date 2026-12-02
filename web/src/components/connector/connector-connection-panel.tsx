@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BoundAgents } from "@/components/connector/connector-bound-agents";
 import { ConnectorConnectedNotice } from "@/components/connector/connector-connected-notice";
-import { ManualReconnectNotice } from "@/components/connector/manual-reconnect-notice";
 import { ScheduledTaskNotice } from "@/components/connector/scheduled-task-notice";
 import { ConnectorHeading } from "@/components/connector/connector-identity";
 import { ConnectorChanges } from "@/components/connector/connector-changes";
@@ -350,7 +349,6 @@ export function ConnectorConnectionPanel({
             busy={busy || !canStart}
             onRetry={() => void connectWithOAuth()}
           />
-          <ManualReconnectNotice auth={auth} />
           {!available ? (
             <Notice variant="info" role="status">
               지금은 쓸 수 없어요. 연결을 해제할 수만 있어요.
