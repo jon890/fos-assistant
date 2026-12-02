@@ -186,6 +186,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 - 조건이 바뀌면 설치 상태 판정이 어긋남으로 보고 Control Plane 의 정의 어긋남 점검이 다시 설치해 맞춘다
 - 처음 붙일 때 그 에이전트의 다른 스킬과 이름이 겹치면 붙이지 못한다. 붙인 뒤 생긴 겹침(올린 스킬, 모델이 만든 스킬)은 그 에이전트용 스킬만 뺀다
 - 빠진 스킬과 까닭(`terminal_off`, `sandbox_unregistered`, `sandbox_env_missing`, `name_taken`)은 붙이기 응답의 `skipped_skills` 로 나온다
+- `sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인이다. Control Plane 이 그 플러그인의 전문 에이전트를 만들 때 붙이기 전에 셸, 파일, 코드 실행 도구를 실행 공간 필수로 켜 보고, 정책이 받지 않으면 셸 없이 만든다([ADR-20261201 / specialist-sandbox](../docs/adr/ADR-20261201-specialist-sandbox.md))
 
 스킬 파일의 크기와 개수 상한은 `connector_schema.py`가 갖고, 카탈로그가 상한과 경로·앞머리 조건을 확인한다. 바인딩은 스킬 파일을 복사하고 에이전트의 성격은 바꾸지 않는다.
 도구를 언제 쓰는지와 함께 아래를 적는다.
@@ -448,6 +449,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `sandbox_required` | 선택 boolean. 참이면 실행 공간 정책이 적용되는 profile 에만 붙는다. 없으면 거짓이다. 키에 권한 범위가 없어 셸이 읽으면 안 되는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md)) |
 | `event_watch` | 선택. 사건 감지 선언이다. Control Plane 이 모델 없이 새 항목이 있는지 볼 때 대시보드의 `POST /api/connectors/<id>/events` 가 이 선언대로 조회 도구를 부른다. 칸과 검증은 아래 「사건 감지 선언」 이 갖는다([ADR-20261105 / event-watch](../docs/adr/ADR-20261105-event-watch.md)) |
 | `use_cases` | 선택. 사용 사례 탭의 「이런 일을 맡길 수 있어요」 카드 목록이다. 칸과 검사는 아래 「사용 사례 선언」 이 갖는다 |
+| `start_use_case` | 선택. `use_cases` 의 `id` 하나다. 연결 완료 안내가 그 사례의 제목으로 시작 단추를 그리고, 누르면 사례의 글을 기본 대화에 보낸다. 문자열이 아니거나 검사를 통과한 사례의 `id` 가 아니면 이 칸만 버리고 경고 로그를 남긴다 |
 | `operator_secrets` | 운영자가 주는 비밀의 env 이름 목록. 지금은 지원하지 않는다. 비어 있지 않으면 그 플러그인을 카탈로그에 내지 않는다([ADR-046](../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)) |
 | `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github` 나 `google` 이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 칸 key 목록이다. 대개 `"secret": true` 칸이고, Gmail 의 `client_id` 처럼 공유 앱 값으로 대신하는 비밀 아닌 칸도 된다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 받지 않는다([ADR-20261120 / connector-oauth](../docs/adr/ADR-20261120-connector-oauth.md)) |
 | `errors` | 도구 오류 코드를 공통 어휘로 바꾸는 표. 키는 `^[A-Z][A-Z0-9_]{0,63}$` 이다. 값은 공통 어휘 글이거나 아래 「오류 복구 계약」 의 객체다. 표에 없는 코드는 `unavailable` 이다. `outcome_unknown` 은 쓰기를 보냈는데 됐는지 모른다는 뜻이다 |
@@ -472,7 +474,8 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 - 다른 칸이 있거나 위 검사에 어긋난 사례는 그 사례만 빼고 경고 로그를 남긴다. 플러그인은 카탈로그에 남는다
 - 글은 사람이 보내는 말투로 쓰고, 그 플러그인의 도구로 바로 할 수 있는 일만 둔다. 되돌리기 어려운 쓰기(금융 주문 같은 것)는 두지 않는다
 - `assistant.json` 이 없는 표준 플러그인은 사례를 선언하지 못한다
-- 이 저장소의 플러그인은 사례를 하나 이상 둔다. `test_connectors_contract.py` 가 본다
+- 이 저장소의 플러그인은 사례를 하나 이상 둔다. `test_connectors_contract.py` 가 보고, 고른 `start_use_case` 가 검사를 통과하는지도 본다
+- `start_use_case` 로 고른 사례는 연결 완료 안내의 시작 단추가 된다. 그 에이전트가 바로 쓸 수 있고 실행 공간 까닭으로 빠진 스킬이 없을 때만 누를 수 있다([커리어 근거 설계](../docs/features/connectors/career-evidence/design.md) 의 "시작 단추" 절)
 
 ### 정기 작업 선언
 

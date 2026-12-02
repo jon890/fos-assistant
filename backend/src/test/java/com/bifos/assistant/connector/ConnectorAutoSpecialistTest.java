@@ -3,7 +3,10 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -95,6 +98,12 @@ class ConnectorAutoSpecialistTest {
         true,
         false,
         null);
+    private static final String SHELL = "demo-shell";
+    /** 에이전트용 스킬이 셸 env 를 요구하는 플러그인이다(ADR-20261201 / specialist-sandbox). */
+    private static final ConnectorManifest SHELL_MANIFEST = new ConnectorManifest(
+        SHELL, "셸 메모", "", DEMO_MANIFEST.fields(), "list_scopes", "shell", 2, DEMO_MANIFEST.tools(), List.of(),
+        ConnectorAppearance.NONE, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null,
+        null, true);
     @Autowired
     SpecialistAgentCreator specialists;
 
@@ -145,7 +154,7 @@ class ConnectorAutoSpecialistTest {
 
     @BeforeEach
     void setUp() {
-        when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, SINGLE_MANIFEST));
+        when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, SINGLE_MANIFEST, SHELL_MANIFEST));
         when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
@@ -189,6 +198,22 @@ class ConnectorAutoSpecialistTest {
         assertThat(made.icon()).isEqualTo("🤖");
         assertThat(made.visibility()).isEqualTo(AgentVisibility.PRIVATE);
         assertThat(made.ownerUserId()).isEqualTo(owner.id());
+        assertThat(bindingsOf(made)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("셸이 필요한 플러그인이면 처음 연결의 자동 만들기도 붙이기 전에 셸을 켠다")
+    void autoCreateEnablesShellForShellPlugin() {
+        CurrentUser owner = member();
+        connect(owner, SHELL);
+
+        AutoSpecialistResult result = specialists.createIfUnbound(owner, SHELL);
+
+        assertThat(result.status()).isEqualTo(Status.ATTACHED);
+        Agent made = agents.findByCode(result.agentCode()).orElseThrow();
+        verify(toolsets).writeApiServerInSandbox(
+            eq(made.hermesProfile()), argThat(list -> list.contains("terminal")), nullable(String.class));
         assertThat(bindingsOf(made)).hasSize(1);
     }
 

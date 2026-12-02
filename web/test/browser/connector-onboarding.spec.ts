@@ -402,3 +402,144 @@ test("붙인 뒤 서버가 반영을 마치면 새로 고치지 않아도 사용
   await page.clock.runFor(BINDING_POLL_MS * 3);
   expect(reads).toBe(settled);
 });
+
+const START = { id: "memo-start", title: "메모 시작하기", prompt: "메모 정리를 시작하고 싶어요" };
+const SHELL_WARNING = "이 에이전트에 명령 실행, 파일, 코드 실행 도구가 켜져 있어요.";
+
+/**
+ * 검사용 플러그인을 셸이 필요하고 시작 사례가 있는 플러그인처럼 보이게 한다(career-evidence 설계 「시작 단추」, 「전문 에이전트의 셸」).
+ * 검사용 플러그인은 두 선언이 없어 연결 요약, 내 연결의 바인딩, 에이전트 도구 응답만 바꾼다. 바인딩 상태는 `state` 를 바꿔 다음 읽기에 반영한다.
+ */
+async function shapeShellPlugin(
+  page: Page,
+  state: {
+    startUseCase: typeof START | null;
+    status: string;
+    terminalOn: boolean;
+    skipped: { name: string; reasons: string[] }[];
+  },
+) {
+  await page.route("**/api/connectors", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const items = (await response.json()) as { id: string }[];
+    return route.fulfill({
+      response,
+      json: items.map((item) =>
+        item.id === "demo-notes"
+          ? { ...item, startUseCase: state.startUseCase, needsShell: true }
+          : item,
+      ),
+    });
+  });
+  await page.route(`**${CONNECTOR_PATH}`, async (route) => {
+    const method = route.request().method();
+    if (method !== "GET" && method !== "POST") return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.json()) as { bindings: object[] };
+    return route.fulfill({
+      response,
+      json: {
+        ...body,
+        bindings: body.bindings.map((binding) => ({
+          ...binding,
+          status: state.status,
+          restartRequired: false,
+          applyFailed: false,
+          skippedSkills: state.skipped,
+        })),
+      },
+    });
+  });
+  await page.route("**/api/agents/*/tools", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const view = (await response.json()) as {
+      toolsets: { name: string; enabled: boolean }[];
+    };
+    return route.fulfill({
+      response,
+      json: {
+        ...view,
+        toolsets: view.toolsets.map((tool) =>
+          tool.name === "terminal" ? { ...tool, enabled: state.terminalOn } : tool,
+        ),
+        shellOrFileEnabled: state.terminalOn,
+      },
+    });
+  });
+}
+
+test("셸이 필요한 플러그인의 시작 단추는 준비 전에 누를 수 없고, 준비되면 눌러 기본 대화에 글을 보내며 셸 경고를 보인다", async ({
+  page,
+}) => {
+  const state = { startUseCase: START, status: "PENDING", terminalOn: true, skipped: [] };
+  await shapeShellPlugin(page, state);
+  await page.goto("/connections/demo-notes");
+  await connect(page);
+
+  const start = notice(page).getByRole("button", { name: START.title });
+  await expect(start).toBeDisabled();
+  await expect(notice(page)).toContainText(SHELL_WARNING);
+
+  // 단추 연결로 돌아온 화면처럼 자동 만들기 결과 없이 다시 연다. 같은 안내가 보인다.
+  state.status = "READY";
+  await page.goto("/connections/demo-notes?oauth=CONNECTED");
+  await expect(notice(page)).toContainText(SHELL_WARNING);
+  await expect(start).toBeEnabled();
+  // 기본 대화가 준비되면 글을 꺼내 보내고, 이 검사 사용자처럼 기본 비서가 없으면 글이 넘기기 자리에 남는다. 어느 쪽이든 글이 기본 대화로 넘어갔다.
+  let sent = false;
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname.startsWith("/api/chat") &&
+      (request.postData() ?? "").includes(START.prompt)
+    )
+      sent = true;
+  });
+  await start.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect
+    .poll(
+      async () =>
+        sent ||
+        (await page.evaluate(
+          () => sessionStorage.getItem("use-case-prompt"),
+        )) === START.prompt,
+    )
+    .toBe(true);
+});
+
+test("셸이 꺼진 채 스킬이 빠졌으면 셸 없음 안내를, 켜졌는데 빠졌으면 빠진 스킬 안내를 보이고 단추는 누를 수 없다", async ({
+  page,
+}) => {
+  const state = {
+    startUseCase: START,
+    status: "READY",
+    terminalOn: false,
+    skipped: [{ name: "memo-skill", reasons: ["sandbox_env_missing"] }],
+  };
+  await shapeShellPlugin(page, state);
+  await page.goto("/connections/demo-notes");
+  await connect(page);
+
+  await expect(notice(page)).toContainText("이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요.");
+  await expect(notice(page)).not.toContainText(SHELL_WARNING);
+  await expect(notice(page).getByRole("button", { name: START.title })).toBeDisabled();
+
+  state.terminalOn = true;
+  await page.goto("/connections/demo-notes?oauth=CONNECTED");
+  await expect(notice(page)).toContainText(SHELL_WARNING);
+  await expect(notice(page)).toContainText("이 스킬을 돌릴 실행 환경이 없어요");
+  await expect(notice(page)).not.toContainText("셸이 없어 일부 기능");
+  await expect(notice(page).getByRole("button", { name: START.title })).toBeDisabled();
+});
+
+test("시작 사례를 고르지 않은 플러그인의 안내에는 시작 단추가 없다", async ({ page }) => {
+  await shapeShellPlugin(page, { startUseCase: null, status: "READY", terminalOn: false, skipped: [] });
+  await page.goto("/connections/demo-notes");
+  await connect(page);
+
+  await expect(notice(page)).toContainText(`「${SPECIALIST}」에 붙였어요.`);
+  await expect(notice(page).getByTestId("specialist-start")).toHaveCount(0);
+});
