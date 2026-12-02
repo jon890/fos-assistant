@@ -15,8 +15,12 @@ export type ChatPurpose = "CHAT" | "CHECK" | "ROOM" | null;
 
 type ChatChrome = {
   setPurpose: Dispatch<SetStateAction<ChatPurpose>>;
-  /** 휴대폰 위 막대의 이름 아래 자리와 오른쪽 끝 자리다. 위 막대가 없는 틀이면 null 이다 */
-  slots: { subtitle: HTMLElement | null; actions: HTMLElement | null };
+  /** 휴대폰 위 막대의 이름 아래 자리와 오른쪽 끝 자리, 앱 이름 대신 보일 상태 줄 자리다. 위 막대가 없는 틀이면 null 이다 */
+  slots: {
+    subtitle: HTMLElement | null;
+    actions: HTMLElement | null;
+    status?: HTMLElement | null;
+  };
 };
 
 const ChatChromeContext = createContext<ChatChrome | null>(null);
@@ -41,7 +45,7 @@ export function TopBarSlot({
   slot,
   children,
 }: {
-  slot: "subtitle" | "actions";
+  slot: "subtitle" | "actions" | "status";
   children: ReactNode;
 }) {
   const target = useContext(ChatChromeContext)?.slots[slot] ?? null;

@@ -14,7 +14,8 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | [`docs/code-rules/INDEX.md`](docs/code-rules/INDEX.md) | 코드 규칙의 고정 번호, 까닭과 예외, 연결한 검사 |
 | [`backend/AGENTS.md`](backend/AGENTS.md) | Control Plane 을 고칠 때 |
 | [`web/AGENTS.md`](web/AGENTS.md) | 화면을 고칠 때 |
-| [`hermes/AGENTS.md`](hermes/AGENTS.md) | Hermes 에 설치하는 plugin 과 profile 틀, 플러그인 선언을 고칠 때 |
+| [`hermes/AGENTS.md`](hermes/AGENTS.md) | Hermes 에 설치하는 plugin 과 profile 틀을 고칠 때 |
+| [`connectors/AGENTS.md`](connectors/AGENTS.md) | 플러그인과 그 선언 `assistant.json`, 배포 묶음을 고칠 때 |
 
 새 주제는 새 파일 대신 기능 README 의 절로 더한다. 기능 하나는 영역 폴더 아래 기능 폴더 `docs/features/<영역>/<id>/` 하나이고, 지금 동작은 `README.md`, 스펙은 `spec.md`, 설계는 `design.md`, 계획은 `tasks/<계획>/` 에 둔다. README 맨 위 `상태:` 줄이 진행 상태이고 영역 목록은 `node scripts/docs/move-features.ts` 가 만든다.
 기능 README, 스펙, 설계가 각각 무엇을 갖는지는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md)가, 영역과 기능 폴더의 자리는 [ADR-20261201 / feature-areas](docs/adr/ADR-20261201-feature-areas.md)가, 그 밖의 문서 자리와 예외는 [ADR-20261009 / feature-docs](docs/adr/ADR-20261009-feature-docs.md)와 [ADR-20261009 / docs-per-module](docs/adr/ADR-20261009-docs-per-module.md)가 갖는다. `test/repo/doc-files.test.ts`가 지킨다.
@@ -166,7 +167,7 @@ push 전에 `node scripts/dev/check-local.ts --fast` 로 빠른 검사만 돌리
 node scripts/dev/check-local.ts --fast
 ```
 
-PR CI 는 느린 검사(브라우저 shard 와 E2E)를 기본으로 건너뛰고 하루 한 번 정기 실행이 돌린다. 경로가 정한 PR 은 라벨 없이도 돌고, 그 목록은 [ADR-20261012 / ci-path-filter](docs/adr/ADR-20261012-ci-path-filter.md) 와 `ci-paths.mjs` 가 갖는다. 목록에 없어도 화면 흐름을 크게 바꾸는 등 빈틈이면 작성자가 `검사:전체` 라벨을 붙인다. 다음 push 부터 PR 에서도 돈다.
+PR CI 는 느린 검사(브라우저 shard 와 E2E)를 기본으로 건너뛰고 하루 한 번 정기 실행이 돌린다. 경로가 정한 PR 은 라벨 없이도 돌고, 그 목록은 [ADR-20261202 / ci-job-selection](docs/adr/ADR-20261202-ci-job-selection.md) 와 `ci-paths.mjs` 가 갖는다. 목록에 없어도 화면 흐름을 크게 바꾸는 등 빈틈이면 작성자가 `검사:전체` 라벨을 붙인다. 다음 push 부터 PR 에서도 돈다.
 
 공개 정보 검사의 값 목록은 repository secret `PUBLIC_REPO_DENYLIST` 다. `fos-home-infra` 의 목록이 바뀌면 secret 도 다시 넣는다.
 

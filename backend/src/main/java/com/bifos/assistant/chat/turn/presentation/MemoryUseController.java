@@ -1,5 +1,9 @@
 package com.bifos.assistant.chat.turn.presentation;
 
+import com.bifos.assistant.chat.conversation.application.dto.MemoryUse;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.ApiException;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.MemoryUseService;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.MemoryUseReactionRequest;
@@ -32,12 +36,24 @@ public class MemoryUseController {
     private final ConversationAccess conversations;
     private final CurrentUserProvider currentUser;
 
+    /** 한 번에 물을 수 있는 실행 번호 수다. */
+    static final int MAX_EXECUTION_IDS = 100;
 
-    /** 주소의 번호는 대화의 공개 식별자다. 주인의 대화가 아니면 다른 대화 경로와 같은 응답이다. */
+
+    /**
+     * 주소의 번호는 대화의 공개 식별자다. 주인의 대화가 아니면 다른 대화 경로와 같은 응답이다.
+     *
+     * @param executionIds 쉼표로 나눈 실행 번호. 그 대화 답 줄의 실행만 남긴다. 없으면 대화 전체다(chat-paging 설계 「기억 사용」)
+     */
     @GetMapping("/chat/conversations/{conversationId}/memory-uses")
-    public List<MemoryUseView> list(@PathVariable UUID conversationId) {
+    public List<MemoryUseView> list(@PathVariable UUID conversationId, @RequestParam(required = false) List<Long> executionIds) {
         CurrentUser user = currentUser.require();
-        return uses.usesOf(user, conversations.requireOwnId(user, conversationId)).stream()
+        Long number = conversations.requireOwnId(user, conversationId);
+        if (executionIds != null && executionIds.size() > MAX_EXECUTION_IDS) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "ask at most " + MAX_EXECUTION_IDS + " executions at once");
+        }
+        List<MemoryUse> found = executionIds == null ? uses.usesOf(user, number) : uses.usesOf(user, number, executionIds);
+        return found.stream()
             .map(MemoryUseView::from)
             .toList();
     }

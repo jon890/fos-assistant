@@ -47,13 +47,13 @@ test("로그인 뒤 `/` 가 기본 비서의 대화방을 열고 「대화」 �
   const roomId = new URL(roomUrl).pathname.split("/").at(-1);
   // 배포 뒤 처음 열면 빈 방이다.
   await expect(page.getByTestId("user-message")).toHaveCount(0);
-  // 대화방은 메시지가 없어도 넓은 화면 머리 줄에 기본 비서의 이름표가 있다(app-shell 스펙의 REQ10). 휴대폰은 위 막대가 이름을 보인다.
+  // 대화방은 넓은 화면 머리 줄에 기본 비서의 이름표 대신 상태 줄 자리를 둔다(chat-service-connection spec REQ13). 휴대폰은 위 막대가 앱 이름을 보인다.
   if (testInfo.project.name === "mobile")
     await expect(page.getByRole("banner").getByTestId("top-bar-title")).not.toHaveText("검사용 비서");
-  else
-    await expect(
-      page.getByRole("main").getByTestId("agent-badge").first(),
-    ).toBeVisible();
+  else {
+    await expect(page.getByTestId("conversation-status")).toHaveCount(1);
+    await expect(page.getByRole("main").getByTestId("agent-badge")).toHaveCount(0);
+  }
 
   const composer = page.getByRole("textbox", { name: "메시지" });
   await composer.fill("대화방에 처음 보내는 글");

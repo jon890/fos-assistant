@@ -1,4 +1,4 @@
-"""`hermes/connectors/` 아래의 모든 플러그인이 `hermes/connectors/README.md` 「공통 검사」 를 지키는지 본다(ADR-064).
+"""`connectors/` 아래의 모든 플러그인이 `connectors/README.md` 「공통 검사」 를 지키는지 본다(ADR-064).
 
 플러그인 목록을 코드에 적지 않는다. 디렉터리를 찾아 돌므로 플러그인을 더하면 검사 대상이 된다.
 서버는 자식으로 띄우되 `initialize` 와 `tools/list` 만 부른다. 외부 서비스를 부르지 않는다.
@@ -17,7 +17,7 @@ import unittest
 import test_connector_manifest as base
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-CONNECTORS = REPO / "hermes/connectors"
+CONNECTORS = REPO / "connectors"
 SECRET_WORDS = ("TOKEN", "SECRET", "PASSWORD", "KEY")
 ALLOWED_IMPORTS = {"mcp", "mcp_types", "anyio"}
 SERVER_TIMEOUT_SECONDS = 30
@@ -39,7 +39,10 @@ ENGLISH_LEAD_EXEMPT = frozenset({"gmail", "naver-blog", "tossinvest"})
 
 
 def connector_dirs(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
-    return sorted(p for p in connectors.iterdir() if p.is_dir() and not p.name.startswith("."))
+    """바로 아래 플러그인 디렉터리다. 안에 `plugin/assistant.json` 을 둔 서비스 전용 모듈(커리어)은 이 계약 밖이다."""
+    return sorted(p for p in connectors.iterdir()
+                  if p.is_dir() and not p.name.startswith(".")
+                  and ((p / "assistant.json").exists() or not (p / "plugin/assistant.json").is_file()))
 
 
 def read_json(path: pathlib.Path):
@@ -193,6 +196,17 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
         if SVG_NAMESPACE not in icon_text:
             problems.append("아이콘 SVG 가 %s 를 선언하지 않았다: %s" % (SVG_NAMESPACE, name))
 
+    # 틀린 브리핑 선언은 대시보드가 경고만 남기고 빼므로, 선언했는데 카탈로그에 그대로 남지 않으면 위반으로 센다
+    # (docs/features/proactive/briefing-lines/design.md 의 「브리핑 선언」).
+    briefing = declared.get("briefing")
+    if briefing is not None and loaded is not None:
+        expected = {key: value.strip() if key == "instruction" and isinstance(value, str) else value
+                    for key, value in briefing.items()} if isinstance(briefing, dict) else briefing
+        if loaded.get("briefing") != expected:
+            problems.append("briefing 선언이 검증을 통과하지 못했다: %s" % name)
+        elif "tool" in expected and expected["tool"] not in loaded["call_tools"]:
+            problems.append("briefing 도구를 호출 허용 목록에 넣지 않았다: %s" % name)
+
     # 이 저장소의 플러그인은 사용 사례를 갖추고, 선언한 사례는 모두 검사를 통과한다(single-chat-ui 설계 「사용 사례(PR1, PR2)」).
     declared_cases = declared.get("use_cases")
     if not declared_cases:
@@ -284,11 +298,11 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
     if not any(skills_dir.glob("*/SKILL.md")):
         problems.append("스킬이 없다: %s" % skills_dir)
 
-    for needed in ("hermes/connectors/%s/tests/%s.test.ts" % (name, name), "hermes/connectors/%s/README.md" % name):
+    for needed in ("connectors/%s/tests/%s.test.ts" % (name, name), "connectors/%s/README.md" % name):
         if not (repo / needed).is_file():
             problems.append("파일이 없다: %s" % needed)
     owners = repo / ".github/CODEOWNERS"
-    prefix = "/hermes/connectors/%s/" % name
+    prefix = "/connectors/%s/" % name
     lines = owners.read_text(encoding="utf-8").splitlines() if owners.is_file() else []
     if not any(len(parts) >= 2 and parts[0].startswith(prefix) for parts in (line.split() for line in lines)):
         problems.append("CODEOWNERS 에 %s 소유자 줄이 없다" % prefix)
@@ -316,7 +330,7 @@ class ConnectorsContractTest(base.ConnectorGateCase):
             root = CONNECTORS / name
             with self.subTest(connector=name):
                 loaded = self.plugin._load_connector(name, {"root": root, "command": sys.executable, "env": {}})
-                self.assertEqual(loaded["readme_url"], "https://github.com/jon890/fos-assistant/blob/main/hermes/connectors/%s/README.md" % name)
+                self.assertEqual(loaded["readme_url"], "https://github.com/jon890/fos-assistant/blob/main/connectors/%s/README.md" % name)
                 self.assertTrue((root / "README.md").is_file())
                 self.assertEqual(loaded["link_kind"], "service")
                 self.assertEqual(loaded["link"], read_json(root / "assistant.json")["link"])
@@ -573,6 +587,11 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
             path = root / "icon.svg"
             path.write_text(path.read_text(encoding="utf-8").replace(" " + SVG_NAMESPACE, ""), encoding="utf-8")
         self.assert_reported(self.broken_copy(change), "아이콘 SVG 가 %s 를 선언하지 않았다: gmail" % SVG_NAMESPACE)
+
+    def test_briefing_dropped_by_the_catalog_is_reported(self):
+        """대시보드가 경고만 남기고 빼는 브리핑 선언도 위반으로 센다. 승인 없는 읽기가 아닌 도구는 줄 도구가 되지 못한다."""
+        problems = self.broken_copy(self.edit_declaration(lambda v: v.update(briefing={"tool": "send_message"})))
+        self.assert_reported(problems, "briefing 선언이 검증을 통과하지 못했다: gmail")
 
     def test_write_tool_without_outbound_is_reported(self):
         problems = self.broken_copy(self.edit_declaration(lambda v: v["tools"]["create_draft"].pop("outbound")))

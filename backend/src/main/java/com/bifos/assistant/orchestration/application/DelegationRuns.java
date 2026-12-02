@@ -188,6 +188,7 @@ final class DelegationRuns {
         String task,
         DelegationKey delegationKey,
         ModelTier tier,
+        boolean unattended,
         Consumer<AgentExecution> onRowCreated,
         Handoff handoff) {
         RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget());
@@ -200,6 +201,7 @@ final class DelegationRuns {
                 task,
                 delegationKey,
                 tier,
+                unattended,
                 execution -> {
                     delegation.bindExecution(execution.id());
                     running.put(execution.id(), delegation);

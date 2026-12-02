@@ -1,6 +1,7 @@
 ## ADR-20261010 / financial-execution-guard: 금융 실행 내용은 승인 이력에 묶어 불변으로 저장한다
 
 - **status**: `accepted`
+- **대체된 부분**: "적용 범위" 의 "이 결정은 해당 경로를 열지 않는다" 는 [ADR-20261013 / financial-order-opening](ADR-20261013-financial-order-opening.md) 이 일반 주문의 생성과 취소에 한해 개정했다. 그 경로는 지금 열려 있다.
 - Date: 2026-10-10
 
 ### 결정

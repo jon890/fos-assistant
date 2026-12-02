@@ -33,7 +33,6 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -165,7 +164,7 @@ class TaskControllerTest {
 
 
     @Test
-    @DisplayName("런던에서 만든 한 번 실행은 서울 시각으로 보이고 제목을 고쳐도 실행 순간이 같다")
+    @DisplayName("서울 정각이 아닌 순간에 저장된 한 번 실행은 서울 시각으로 보이고 제목을 고쳐도 실행 순간이 같다")
     void onceScheduleViewUsesServiceZone() throws Exception {
         Map<String, Object> schedule = Map.of("type", "ONCE", "fireAt", "2099-11-01T09:00", "timeZone", "Asia/Seoul");
 
@@ -174,7 +173,7 @@ class TaskControllerTest {
         UUID id = UUID.fromString(view.path("id").asString());
         var legacy = tasks.findByPublicIdAndOwnerUserIdAndKind(id, currentUser.require().id(), TaskKind.TURN).orElseThrow();
         Instant moment = Instant.parse("2099-11-01T07:00:00Z");
-        legacy.reschedule(TriggerType.ONCE, null, moment, ZoneId.of("Europe/London"), moment);
+        legacy.reschedule(TriggerType.ONCE, null, moment, moment);
         tasks.saveAndFlush(legacy);
 
         JsonNode stored = body(mvc.perform(get("/api/v1/tasks/{id}", id)).andReturn().getResponse(), 200);

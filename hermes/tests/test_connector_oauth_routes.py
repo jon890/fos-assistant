@@ -171,6 +171,31 @@ class ConnectorOAuthRoutesTest(VaultKeyTest):
         self.assertFalse((self.hermes_root / "connector-vault/c1.oauth").exists())
         self.assertTrue((self.hermes_root / "connector-vault/c1.oauth.pending").exists())
 
+    def test_values_in_request_flow_keeps_values_out_of_files(self):
+        """새 Control Plane 의 begin 과 commit(`values_in_request`)은 대기 보관 파일과 본 보관 파일을 쓰지 않고 OAuth 파일만 옮긴다."""
+        self.fake.responses[("POST", "/github/token")] = (200, {"access_token": ACCESS, "refresh_token": REFRESH})
+        vault_dir = self.hermes_root / "connector-vault"
+        (vault_dir / "c9.pending").parent.mkdir(exist_ok=True)
+        status, body = self.oauth("begin", vault="c9", connector=DEMO, values_in_request=True)
+        self.assertEqual(status, 200, body)
+        nonce = body["nonce"]
+        self.assertFalse((vault_dir / "c9.pending").exists())
+        self.assertEqual(self.exchange(nonce, vault="c9")[0], 200)
+        status, _ = self.oauth("commit", vault="c9", nonce=nonce, token_url=TOKEN_URL, values_in_request=True)
+        self.assertEqual(status, 200)
+        self.assertFalse((vault_dir / "c9.json").exists())
+        self.assertFalse((vault_dir / "c9.pending").exists())
+        self.assertFalse((vault_dir / "c9.oauth.pending").exists())
+        stored = self.store._read_oauth("c9")
+        self.assertEqual((stored["refresh_token"], stored["token_url"]), (REFRESH, TOKEN_URL))
+
+    def test_values_in_request_takes_only_true(self):
+        """`values_in_request` 는 true 만 받고, 그 begin 은 `values` 를 함께 받지 않는다."""
+        self.assertEqual(self.oauth("begin", vault="c9", connector=DEMO, values_in_request=False)[0], 400)
+        self.assertEqual(self.oauth("begin", vault="c9", connector=DEMO, values_in_request=True, values={})[0], 400)
+        self.assertEqual(self.oauth("commit", vault="c9", nonce="n", token_url=TOKEN_URL,
+                                    values_in_request="yes")[0], 400)
+
     def test_exchange_without_refresh_token_is_an_app_problem(self):
         """refresh token 없는 응답은 `app_rejected` 이고 대기 OAuth 파일에 토큰이 없다."""
         self.fake.responses[("POST", "/github/token")] = (200, {"access_token": ACCESS, "token_type": "bearer"})

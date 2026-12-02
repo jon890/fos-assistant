@@ -136,6 +136,16 @@ public final class ChatDtos {
     }
 
     /**
+     * 나눠 받은 대화 기록의 한 범위다(chat-paging 설계 「인터페이스와 데이터」).
+     *
+     * @param messages 번호 오름차순의 메시지. 단위와 그 앞 버전, 경계 묶음의 시작 줄을 담는다
+     * @param hasOlder 이 범위보다 앞선 기록이 더 있다
+     * @param hasNewer 이 범위보다 뒤의 기록이 더 있다
+     */
+    public record MessagePageView(List<MessageView> messages, boolean hasOlder, boolean hasNewer) {
+    }
+
+    /**
      * 보낸 답장 위에 그리는 상자다(스펙 chat-reference REQ6, REQ13).
      *
      * @param messageId 집은 메시지 줄. 화면이 그 자리로 스크롤한다
@@ -339,7 +349,10 @@ public final class ChatDtos {
     public record RenameConversationRequest(@NotNull String title) {
     }
 
-    public record ChooseModelTierRequest(@NotNull ModelSelectionMode mode, ModelTier tier) {
+    /**
+     * @param category 고를 범주. 빈 글이면 공용 범주다. 없으면(범주를 모르는 옛 화면) 지금 범주를 그대로 두고 단계만 바꾼다
+     */
+    public record ChooseModelTierRequest(@NotNull ModelSelectionMode mode, ModelTier tier, @Size(max = 64) String category) {
     }
 
     /**

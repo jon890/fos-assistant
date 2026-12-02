@@ -383,7 +383,7 @@ async function expectChosenTierCarriesOver(page: Page): Promise<void> {
   await chooseAndWait(page, target);
   await expect(page).toHaveURL(CONVERSATION_URL);
   await expect(trigger(page)).toHaveText(target);
-  expect(bodies).toEqual([{ mode: "TIER", tier: "HIGH" }]);
+  expect(bodies).toEqual([{ mode: "TIER", tier: "HIGH", category: "" }]);
 
   await page.reload();
   await expect(trigger(page)).toHaveText(target);
@@ -414,6 +414,7 @@ test("방향키로 칸을 옮기면 옮긴 칸이 저장된다", async ({ page }
   expect(response.request().postDataJSON()).toEqual({
     mode: "TIER",
     tier: "INSTANT",
+    category: "",
   });
   await expect(stop(page, "Instant")).toBeChecked();
   await expect(trigger(page)).toHaveText("Instant");

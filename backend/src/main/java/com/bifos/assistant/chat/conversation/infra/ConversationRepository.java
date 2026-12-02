@@ -252,16 +252,24 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
     int fillTitleIfBlank(@Param("id") Long id, @Param("title") String title, @Param("titleKeyId") Long titleKeyId);
 
 
+    /** 대화가 고른 범주와 단계를 한 쌍으로 바꾼다. 범주가 null 이면 공용 범주다. 단계는 공용 범주에서만 null 일 수 있다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update Conversation c set c.modelSelectionMode = :mode, c.modelTier = :tier
+            update Conversation c set c.modelSelectionMode = :mode, c.modelTier = :tier, c.modelCategory = :category
              where c.id = :id and c.userId = :userId and c.deletedAt is null
             """)
-    int chooseModelTierIfActive(
+    int chooseModelIfActive(
         @Param("id") Long id,
         @Param("userId") Long userId,
         @Param("mode") ModelSelectionMode mode,
-        @Param("tier") ModelTier tier);
+        @Param("tier") ModelTier tier,
+        @Param("category") String category);
+
+
+    /** 범주를 바꾸는 저장이 대화 줄을 잠그고 다시 읽는다. 같은 대화의 두 저장이 차례로 돈다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Conversation c where c.id = :id and c.userId = :userId and c.deletedAt is null")
+    Optional<Conversation> findActiveForUpdate(@Param("id") Long id, @Param("userId") Long userId);
 
 
     /**

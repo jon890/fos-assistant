@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -141,7 +142,7 @@ class MentionDelegationTest {
         Long mentionId = history.getLast().executionId();
         jdbc.update("update agent_execution set agent_id = ? where id = ?", shopper.id(), mentionId);
 
-        MentionMarks marks = chat.mentionMarks(dad, conversationId);
+        MentionMarks marks = chat.mentionMarks(dad, conversationId, chat.history(dad, conversationId, MessageCursor.ALL).messages());
         AgentLabel label = AgentLabel.of(shopper);
         assertThat(marks.questions())
             .containsOnlyKeys(question.id())

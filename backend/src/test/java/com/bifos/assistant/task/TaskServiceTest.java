@@ -122,7 +122,6 @@ class TaskServiceTest {
         assertThat(stored.createdAt()).isEqualTo(NOW.truncatedTo(ChronoUnit.MICROS));
         assertThat(trigger.type()).isEqualTo(TriggerType.CRON);
         assertThat(trigger.cronExpr()).isEqualTo("0 9 1 * *");
-        assertThat(trigger.timeZone()).isEqualTo("Asia/Seoul");
         assertThat(trigger.missedPolicy()).isEqualTo(MissedPolicy.RUN_ONCE);
         assertThat(trigger.nextFireAt()).isEqualTo(Instant.parse("2026-11-01T00:00:00Z"));
         assertThat(trigger.createdAt()).isEqualTo(created.task().createdAt());

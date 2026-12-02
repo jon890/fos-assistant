@@ -233,7 +233,7 @@ class UserBrowserControllerTest {
 
         mvc.perform(get("/api/v1/admin/browsers/blocked-sites"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.defaults[0]").value("kbstar.com"))
+            .andExpect(jsonPath("$.defaults").isEmpty())
             .andExpect(jsonPath("$.sites.length()").value(0))
             .andExpect(jsonPath("$.readable").value(true));
         mvc.perform(put("/api/v1/admin/browsers/blocked-sites").contentType(MediaType.APPLICATION_JSON)

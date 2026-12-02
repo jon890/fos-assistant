@@ -17,4 +17,10 @@ public record GroupModelCatalog(List<HermesModelCatalog.Provider> providers, Lis
         return providers.stream()
             .anyMatch(row -> row.slug().equals(provider) && row.models().contains(model));
     }
+
+
+    /** 그 칸들 가운데 목록에 없는 provider 와 모델을 가리키는 칸이다. 받은 차례다. */
+    public List<ModelTierOptions.Tier> missing(List<ModelTierOptions.Tier> tiers) {
+        return tiers.stream().filter(tier -> !offers(tier.provider(), tier.model())).toList();
+    }
 }

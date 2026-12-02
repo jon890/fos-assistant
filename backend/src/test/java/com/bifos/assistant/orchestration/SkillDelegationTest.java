@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
@@ -198,8 +199,8 @@ class SkillDelegationTest {
         ChatMessage question = messages.findByConversationIdOrderByIdAsc(conversationId).getLast();
         assertThat(question.role()).isEqualTo(MessageRole.USER);
         assertThat(question.content()).isEqualTo(TEXT);
-        awaitTrue(() -> chat.mentionMarks(dad, conversationId).questions().containsKey(question.id()), "질문 아래 맡김 줄");
-        DelegationLine line = chat.mentionMarks(dad, conversationId).questions().get(question.id());
+        awaitTrue(() -> chat.mentionMarks(dad, conversationId, chat.history(dad, conversationId, MessageCursor.ALL).messages()).questions().containsKey(question.id()), "질문 아래 맡김 줄");
+        DelegationLine line = chat.mentionMarks(dad, conversationId, chat.history(dad, conversationId, MessageCursor.ALL).messages()).questions().get(question.id());
         assertThat(line.executionId()).isEqualTo(started.executionId());
         assertThat(line.agent().name()).isEqualTo("커리어");
 

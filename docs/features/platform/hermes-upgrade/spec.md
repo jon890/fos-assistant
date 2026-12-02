@@ -45,7 +45,7 @@ PR4 는 운영에 연결하지 않은 addon 만 고치므로 v0.23.2 에서만 �
 | PR1 | 이 스펙과 설계, Control Plane 의 실행 클라이언트·재기동 정리·가짜 Hermes 호환, ADR-061 갱신 | REQ1, REQ2, REQ3, REQ4, REQ9 의 backend 부분 |
 | PR2 | fos-ctx 의 셸 위험 명령 거절과 코드 실행 안 호출 판정, 대시보드 plugin 호환, 계약 테스트를 두 버전에서 통과하게 고치기 | REQ5, REQ6, REQ7, REQ8, REQ12 |
 | fos-home-infra | 이미지 준비, 복제 데이터 리허설, 운영 적용 | REQ10 |
-| PR4 | 본문 없는 요청 진단 addon 과 계약을 v0.23.2 의 scope 경계로 다시 설계한다(DECISION14). PR1, PR2 와 나란히 진행하고 PR3 전에 머지한다 | REQ13 |
+| PR4 | 본문 없는 요청 진단 addon 과 계약을 v0.23.2 의 scope 경계로 다시 설계한다(DECISION14). PR1, PR2 와 나란히 진행하고 PR3 전에 머지한다 | REQ13 개정(2026-12-02, 사용자): 폐기. 운영에 붙이지 않은 본문 없는 요청 진단 addon 과 계약 검사를 지웠다([ADR-20261012 / bodyless-request-diagnostics](../../../../hermes/docs/adr/archive/ADR-20261012-bodyless-request-diagnostics.md)). |
 | PR3 | 운영 적용과 왕복 확인 뒤 기준 버전을 v0.23.2 로 바꾸고 계약 문서를 고친다. v0.21.6 에만 필요한 호환을 걷어 낸다 | REQ9, REQ11 |
 
 범위 밖:
@@ -73,7 +73,7 @@ PR4 는 운영에 연결하지 않은 addon 만 고치므로 v0.23.2 에서만 �
 | REQ9 | 계약 문서와 ADR 이 새 동작을 적는다 | ADR-061 의 Hermes 답 표에 `queued`, `unknown` 과 해제가 있다. 계약 문서의 Runs API, 실행 조회 기간, 사건 형태, 내장 승인, `execute_code` 승인 판정 절이 v0.23.2 를 적는다. [ADR-20261008 / execute-code-unattended](../../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 가 REQ5 로 바뀐 기대를 적는다 |
 | REQ10 | 운영 적용 전에 확인할 것이 정해져 있다 | 아래 「적용 조건」 이 모두 확인된 뒤에만 `fos-home-infra` 가 운영에 적용한다 |
 | REQ11 | 적용한 뒤 운영에서 왕복시켜 본다 | 아래 「배포 뒤 왕복 확인」 을 코디네이터가 운영에서 확인하고 결과만 남긴다. 하나라도 어긋나면 기준 버전을 올리지 않고 스펙이나 설계로 돌아간다 |
-| REQ13 | 본문 없는 요청 진단 addon 이 v0.23.2 의 scope 경계에서 지금과 같은 보장을 지킨다(사용자 2026-11-17) | addon 의 설치 API(`install_bodyless_writer(*, resolver, fingerprints)`)와 writer 인자는 그대로다. 관리 bootstrap 이 기대는 내부 경계를 v0.23.2 의 runtime scope(`hermes_scope` 의 scope 상태, `agent.runtime_scope.bind_profile_scope`)로 다시 정해 계약 문서의 「관리 bootstrap의 추가 내부 의존」 표와 `BODYLESS_MANAGED_FUNCTIONS` 를 고친다. v0.23.2 의 `set_secret_scope` 는 옛 방식으로 남은 함수이고 scope 가 이미 묶여 있으면 거절하거나 scope 를 옮기므로 기대하지 않는다. 분리 실행으로 profile 마다 문맥이 섞이지 않고 token 으로 이전 문맥이 돌아오는지, 다른 profile 의 문맥에서 writer 가 거절하는지 확인한다. `check-hermes-contract.ts v0.23.2` 에서 두 묶음이 통과한다. 운영 연결은 하지 않는다([ADR-20261012 / bodyless-request-diagnostics](../../../../hermes/docs/adr/ADR-20261012-bodyless-request-diagnostics.md) 그대로) |
+| REQ13 | 본문 없는 요청 진단 addon 이 v0.23.2 의 scope 경계에서 지금과 같은 보장을 지킨다(사용자 2026-11-17) | addon 의 설치 API(`install_bodyless_writer(*, resolver, fingerprints)`)와 writer 인자는 그대로다. 관리 bootstrap 이 기대는 내부 경계를 v0.23.2 의 runtime scope(`hermes_scope` 의 scope 상태, `agent.runtime_scope.bind_profile_scope`)로 다시 정해 계약 문서의 "관리 bootstrap의 추가 내부 의존" 표와 `BODYLESS_MANAGED_FUNCTIONS` 를 고친다. v0.23.2 의 `set_secret_scope` 는 옛 방식으로 남은 함수이고 scope 가 이미 묶여 있으면 거절하거나 scope 를 옮기므로 기대하지 않는다. 분리 실행으로 profile 마다 문맥이 섞이지 않고 token 으로 이전 문맥이 돌아오는지, 다른 profile 의 문맥에서 writer 가 거절하는지 확인한다. `check-hermes-contract.ts v0.23.2` 에서 두 묶음이 통과한다. 운영 연결은 하지 않는다([ADR-20261012 / bodyless-request-diagnostics](../../../../hermes/docs/adr/archive/ADR-20261012-bodyless-request-diagnostics.md) 그대로) 개정(2026-12-02, 사용자): 폐기. 운영에 붙이지 않은 본문 없는 요청 진단 addon 과 계약 검사를 지웠다([ADR-20261012 / bodyless-request-diagnostics](../../../../hermes/docs/adr/archive/ADR-20261012-bodyless-request-diagnostics.md)). |
 | REQ12 | 새 패치가 나오면 계약 테스트만 다시 돌려 옮긴다 | 적용 전 v0.23.x 패치가 나오면 그 tag 로 `check-hermes-contract.ts` 를 돌려 실패가 없을 때 목표를 그 패치로 바꾼다. 실패가 있으면 이 스펙의 해당 요구사항으로 돌아간다(사용자 2026-11-17) |
 
 ### 적용 조건
@@ -83,7 +83,7 @@ PR4 는 운영에 연결하지 않은 addon 만 고치므로 v0.23.2 에서만 �
 - PR1, PR2 가 머지되고 운영 Control Plane 과 profile 의 plugin 에 배포됐다
 - 목표 tag 로 계약 테스트가 통과한다(REQ7, REQ12)
 - 이미지에 대시보드 plugin 의 `PyYAML`, 보관 파일의 `cryptography`, MCP SDK 2.3.0 이 있다
-- 관리 bootstrap 과 cron wrapper 의 지문을 새 소스로 다시 확인했다. `fos-home-infra` 의 본문 없는 요청 진단 관리 bootstrap 은 공개 `install_bodyless_writer` 와 옛 scope 함수(`set_secret_scope`, `current_secret_scope_home`, `set_hermes_home_override`)를 쓰는 비활성 prototype 이고, 운영 기동 경로는 그것을 부르지 않는다(2026-11-17 그 저장소의 코드로 확인). 그래서 운영 적용을 막지 않는다. 활성화하려면 REQ13 뒤 그쪽 prototype 과 봉인한 manifest 를 새 경계로 고쳐야 한다
+- 관리 bootstrap 과 cron wrapper 의 지문을 새 소스로 다시 확인했다. `fos-home-infra` 의 본문 없는 요청 진단 관리 bootstrap 은 공개 `install_bodyless_writer` 와 옛 scope 함수(`set_secret_scope`, `current_secret_scope_home`, `set_hermes_home_override`)를 쓰는 비활성 prototype 이고, 운영 기동 경로는 그것을 부르지 않는다(2026-11-17 그 저장소의 코드로 확인). 그래서 운영 적용을 막지 않는다. 활성화하려면 REQ13 뒤 그쪽 prototype 과 봉인한 manifest 를 새 경계로 고쳐야 한다 개정(2026-12-02, 사용자): 폐기. 운영에 붙이지 않은 본문 없는 요청 진단 addon 과 계약 검사를 지웠다([ADR-20261012 / bodyless-request-diagnostics](../../../../hermes/docs/adr/archive/ADR-20261012-bodyless-request-diagnostics.md)).
 - 복제 데이터로 리허설해 config migration 과 session DB schema 33 이 오르고, 아래 왕복 확인의 실행, 재기동, 위임 항목이 통과했다(사용자 2026-11-17)
 - 모든 profile 의 설정과 session 저장소를 백업했고, 되돌리기는 이미지와 데이터를 함께 되돌린다
 
@@ -110,7 +110,7 @@ PR4 는 운영에 연결하지 않은 addon 만 고치므로 v0.23.2 에서만 �
 | DECISION2 | v0.23.2 에서 오지 않는 사건(`message.interim`, `reasoning.available`, `subagent.*`)의 처리 | 오는 사건만 그린다. 운영 왕복에서 실제로 오지 않는지 확인해 계약 문서에 적고, 메울지는 뒤에 따로 정한다 | 사용자 2026-11-17 | 답과 기록은 잃지 않고 중간 안내, native 자식 표시, steer 말풍선의 자식 안내만 줄어든다 |
 | DECISION3 | 종료 사건을 받지 못해 `pending_steer` 를 모를 때 | 그 turn 에 끼운 글을 「전달됐는지 확인 못 함」 으로 두고 멈춘 대기 줄로 되돌려 사용자가 고른다. 종료 사건이나 중지로 돌아온 `pending_steer` 는 지금 규칙(「다음 차례로 넘어감」, 중지면 「전달 안 됨」)을 그대로 쓴다. 실패 사유는 종료 사건이 없으면 일반 실패 문구로 적는다(작성자) | 사용자 2026-11-17 | 글을 잃지 않고 두 번 보내지 않으며 [steer 스펙](../../chat/chat/spec.md)의 화면과 규칙을 그대로 쓴다 |
 | DECISION4 | `queued` 실행을 화면에 보이는 방식 | 지금처럼 「답을 만드는 중」 으로 보인다. 화면 변경은 없다 | 사용자 2026-11-17 | Control Plane 이 대화마다 turn 을 하나씩 보내고 `unknown` 을 바로 해제해 `queued` 는 짧다. 방 요약처럼 같은 session 을 쓰는 부가 실행과 겹치면 그만큼 기다린다. 길게 남는 경우가 운영 왕복에서 보이면 따로 정한다 |
-| DECISION5 | 본문 없는 요청 진단 addon 의 v0.23.2 계약 | v0.23.2 의 새 scope 경계로 addon 과 계약을 다시 설계한다(REQ13) | 사용자 2026-11-17 | 작성자 권장(이번 범위에서 빼기)과 다른 선택이다 |
+| DECISION5 | 본문 없는 요청 진단 addon 의 v0.23.2 계약 | v0.23.2 의 새 scope 경계로 addon 과 계약을 다시 설계한다(REQ13) | 사용자 2026-11-17 | 작성자 권장(이번 범위에서 빼기)과 다른 선택이다 개정(2026-12-02, 사용자): 폐기. 운영에 붙이지 않은 본문 없는 요청 진단 addon 과 계약 검사를 지웠다([ADR-20261012 / bodyless-request-diagnostics](../../../../hermes/docs/adr/archive/ADR-20261012-bodyless-request-diagnostics.md)). |
 | DECISION14 | REQ13 을 둘 PR | 호환 PR 과 따로 둔 PR4 로 하고 PR3 보다 먼저 머지한다. PR1, PR2 와 나란히 진행할 수 있다 | 사용자 2026-11-17 | 사용자가 제안을 요청했다(2026-11-17). addon 은 운영에 연결하지 않아 운영 적용을 막지 않지만, 기준 버전을 올리는 PR3 의 CI 를 막으므로 그 전에 끝나야 한다. 관심사가 호환 PR 과 달라 섞으면 PR 크기 상한을 넘는다 |
 | DECISION6 | 목표 버전과 적용 시점 | v0.23.2. 적용은 지켜본 뒤 하고, 새 패치는 계약 테스트만 다시 돌려 옮긴다 | 사용자 2026-11-17 | 코디네이터 지시서 |
 | DECISION7 | 승인 판정 변화에 대한 배포 조건 | 알림 경로가 없는 실행을 소스로 확인하기 전까지 셸 위험 명령을 거절로 좁혀 배포한다 | 사용자 2026-11-17 | 보안 경계는 닫힌 쪽 |

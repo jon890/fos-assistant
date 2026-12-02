@@ -1,5 +1,8 @@
 package com.bifos.assistant.task;
 
+import com.bifos.assistant.chat.conversation.application.MessagePages;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
@@ -34,7 +37,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
-import java.time.ZoneOffset;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.infra.TaskRepository;
@@ -61,6 +63,12 @@ import org.springframework.beans.factory.annotation.Autowired;
  */
 @BackendIntegrationTest
 class ConversationTaskLabelTest {
+
+    @Autowired
+    ResultDeliveryRecorder resultDeliveries;
+
+    @Autowired
+    MessagePages messagePages;
 
     private static final Instant BASE = Instant.parse("2026-10-04T00:00:00Z");
 
@@ -115,17 +123,7 @@ class ConversationTaskLabelTest {
         CurrentUserProvider provider = mock(CurrentUserProvider.class);
         when(provider.require()).thenReturn(owner);
         controller = new ChatController(
-            chat,
-            provider,
-            new UserDisplayNameService(users),
-            agentService,
-            access,
-            new ChatEventStreams(Duration.ofSeconds(20)),
-            mock(ModelTierService.class),
-            taskLabels,
-            mock(SourceReadSummaries.class),
-            new AutoTurnNoticeStatuses(List.of()),
-            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry, mock(NotificationService.class));
+            chat, provider, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), taskLabels, conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
     }
 
 
@@ -151,7 +149,7 @@ class ConversationTaskLabelTest {
         assertLabel(controller.conversation(fromTask.publicId()), task);
         assertNoLabel(controller.conversation(plain.publicId()));
         assertLabel(controller.chooseModelTier(
-            fromTask.publicId(), new ChooseModelTierRequest(ModelSelectionMode.TIER, ModelTier.MEDIUM)), task);
+            fromTask.publicId(), new ChooseModelTierRequest(ModelSelectionMode.TIER, ModelTier.MEDIUM, null)), task);
     }
 
 
@@ -171,7 +169,7 @@ class ConversationTaskLabelTest {
     private Task task(String title) {
         Task task = Task.create(
             owner.id(), agent.id(), title, "정리해 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
-        task.reschedule(TriggerType.ONCE, null, Instant.EPOCH, ZoneOffset.UTC, null);
+        task.reschedule(TriggerType.ONCE, null, Instant.EPOCH, null);
         task.changeMissedPolicy(MissedPolicy.SKIP);
         return tasks.save(task);
     }

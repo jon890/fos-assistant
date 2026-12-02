@@ -58,6 +58,21 @@ public sealed interface TurnIntent {
 
 
     /**
+     * 대화가 고른 범주와 단계로 도는 turn 인가. 사용자가 보낸 질문, 다시 만들기, 사람이 연 트리의 결과를 전하는 turn 이다. 예약 작업과 먼저
+     * 살펴보기, 사람이 없는 트리의 결과를 전하는 turn 은 공용 범주로 돈다(Claude 구독 설계 DECISION15).
+     */
+    static boolean followsConversationModel(TurnIntent intent) {
+        return switch (intent) {
+            case Fresh ignored -> true;
+            case Regenerate ignored -> true;
+            case DelegationResults results -> !results.fromUnattended();
+            case Scheduled ignored -> false;
+            case ProactiveCheck ignored -> false;
+        };
+    }
+
+
+    /**
      * @param pendingIds 이 turn 이 합쳐 보내는 대기 메시지들. 사용자가 바로 보낸 turn 은 비어 있다
      * @param carriedMessageIds 그 가운데 이미 대화에 보인 steer 말풍선의 메시지 번호. 새 사용자 메시지를 만들지 않고 그 말풍선을 「다음 차례로
      * 넘어감」 으로 바꾼다(ADR-20261116 / run-steer)

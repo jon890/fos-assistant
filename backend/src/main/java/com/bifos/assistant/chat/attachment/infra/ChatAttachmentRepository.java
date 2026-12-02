@@ -51,6 +51,10 @@ public interface ChatAttachmentRepository extends JpaRepository<ChatAttachment, 
     List<ChatAttachment> findByConversationIdOrderByMessageIdAscPositionAsc(Long conversationId);
 
 
+    /** 그 대화의 그 메시지들에 묶인 첨부를 메시지와 자리 순으로 읽는다. 지워진 것도 담는다. */
+    List<ChatAttachment> findByConversationIdAndMessageIdInOrderByMessageIdAscPositionAsc(Long conversationId, Collection<Long> messageIds);
+
+
     /** 그 대화에서 그림 행 하나로 만든 원고용 사본들. 새것부터다(ADR-20261120 / generated-image-draft). */
     List<ChatAttachment> findByConversationIdAndSourceArtifactIdOrderByIdDesc(Long conversationId, Long sourceArtifactId);
 

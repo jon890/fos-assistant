@@ -247,7 +247,7 @@ class ContentDraftJobLoopbackTest extends ContentDraftJobFixture {
 
         FixtureProcess() throws Exception {
             var builder = new ProcessBuilder("bun", "--no-env-file", "tests/content-snapshot-loopback-runner.ts")
-                .directory(Path.of("../hermes/connectors/naver-blog").toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
+                .directory(Path.of("../connectors/naver-blog").toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
             String executablePath = builder.environment().get("PATH");
             builder.environment().clear();
             builder.environment().put("PATH", executablePath);
