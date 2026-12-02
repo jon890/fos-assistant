@@ -31,7 +31,8 @@ public class BrowserLoginSignal {
 
 
     /**
-     * 그 탭이 로그인 화면이면 도구 결과다. 아니면 빈 값이다. 그룹이 막은 사이트는 읽기가 실패해 보지 않는다. 읽은 화면은 비밀 칸이 있거나, 글 없는 사진이거나,
+     * 그 탭이 로그인 화면이면 도구 결과다. 아니면 빈 값이다. 저장한 로그인으로 다시 로그인했으면 {@link LoginSignal#RELOGGED} 이고 부르는 쪽이 같은 탭을 다시
+     * 읽는다. 그룹이 막은 사이트는 읽기가 실패해 보지 않는다. 읽은 화면은 비밀 칸이 있거나, 글 없는 사진이거나,
      * 계정 로그인 호스트일 때만 판정 식을 돌린다.
      */
     public Optional<LoginSignal> check(McpCaller caller, String tabId, PageRead read) {
@@ -45,6 +46,9 @@ public class BrowserLoginSignal {
         if (status.isEmpty()) {
             // 같은 실행과 탭의 호출이 겹쳐 줄의 유일 제약에 걸렸을 수 있다. 다시 읽으면 앞 호출이 적은 줄을 본다
             status = request(caller, tabId);
+        }
+        if (BrowserLoginRequests.RELOGGED.equals(status)) {
+            return Optional.of(LoginSignal.RELOGGED);
         }
         if (BrowserLoginRequests.REQUESTED.equals(status)) {
             return Optional.of(new LoginSignal(Map.of("status", STATUS, "message",

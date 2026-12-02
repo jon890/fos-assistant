@@ -18,6 +18,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
+import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
@@ -216,7 +217,12 @@ public class McpBrowserTabTools {
             failure.putAll(unavailable());
             return null;
         }
-        Optional<Map<String, Object>> login = loginSignal.check(caller, tabId, read).map(McpBrowserActPlan::login);
+        Optional<LoginSignal> signal = loginSignal.check(caller, tabId, read);
+        if (signal.filter(LoginSignal::relogged).isPresent()) {
+            // 저장한 로그인으로 다시 로그인하고 탭을 새로 고쳤다. 같은 탭을 한 번 더 읽는다(in-chat-login 설계 DECISION11)
+            return readPage(caller, tabId, failure, screenshot);
+        }
+        Optional<Map<String, Object>> login = signal.map(McpBrowserActPlan::login);
         if (login.isPresent() || read.status() != PageReadStatus.OK) {
             failure.putAll(login.orElseGet(() -> McpBrowserActPlan.readFailure(read.status())));
             return null;

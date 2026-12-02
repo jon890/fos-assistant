@@ -1,0 +1,221 @@
+package com.bifos.assistant.connector.handoff.application;
+
+import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.BrowserRelogin;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+/**
+ * 플러그인이 로그인 화면에서 멈춰 낸 넘기기를 저장한 로그인으로 다시 로그인해 같은 실행 안에서 이어 간다(docs/features/browser/in-chat-login/design.md 의
+ * 「PR3 같은 실행 안에서 이어 가기」, 스펙 REQ4).
+ *
+ * <p>fos-ctx 가 기다리면 요청을 받은 때부터 {@link #LIMIT} 안에서 결과를 기다리고, 그동안 넘기기를 목록 API 에서 빼 카드가 먼저 뜨지 않게 한다. 상한을
+ * 넘기거나 기다리지 않는 알림(옛 fos-ctx)이면 카드를 띄우되 {@code relogging} 안내를 보이고, 뒤에서 끝나면 넘기기를 닫고 정해 둔 글을 대기 메시지로 넣거나
+ * 미룬 알림을 낸다. 트랜잭션 밖에서 부른다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class HandoffRelogins {
+
+    /** Control Plane 이 요청을 받은 때부터 다시 로그인 결과를 기다리는 상한이다. fos-ctx 의 25초보다 짧다(설계 DECISION10). */
+    static final Duration LIMIT = Duration.ofSeconds(20);
+    /** 다시 로그인한 뒤 모델이 받는 글이다. 공통 실행 지침의 「다시 로그인」 절이 이 머리표를 Control Plane 의 판정으로 읽게 한다. */
+    public static final String RELOGGED_MESSAGE = "[다시 로그인] 저장한 로그인으로 다시 로그인했다. 같은 도구를 같은 인자로 한 번 더 부른다.";
+
+    private final ConnectorHandoffRepository actions;
+    private final ConnectorHandoffs handoffs;
+    private final BrowserRelogin relogin;
+    private final BrowserLogins logins;
+    private final SavedLoginAlerts alerts;
+    private final ConversationNotices notices;
+    private final PendingMessageService pending;
+    private final HandoffLoginContinuation continuation;
+    private final AppUserRepository users;
+    private final BackgroundTasks tasks;
+    private final Clock clock;
+    /** 결과를 기다리는 동안 목록 API 에서 뺄 넘기기다. */
+    private final Set<UUID> hidden = ConcurrentHashMap.newKeySet();
+    /** 다시 로그인이 도는 넘기기다. 카드 상태가 {@code relogging} 이다. */
+    private final Set<UUID> running = ConcurrentHashMap.newKeySet();
+
+
+    /** 한 번의 다시 로그인을 요청 쪽과 뒤에서 도는 쪽이 나눠 맡는 자리다. {@link #waiting} 이 참인 동안 결과는 요청 쪽이 처리한다. */
+    private static final class Run {
+        boolean waiting;
+        Relogin result;
+    }
+
+
+    /**
+     * 알림을 미룬 로그인 넘기기를 다시 로그인한다.
+     *
+     * @param wait fos-ctx 가 응답을 기다리는가. 거짓(옛 fos-ctx)이면 바로 돌아가고 뒤에서 한다
+     * @param receivedAt 알림 요청을 받은 때. 상한은 이때부터 잰다
+     * @return 상한 안에 다시 로그인을 마쳐 같은 실행이 이어 가면 참
+     */
+    public boolean run(ConnectorAction action, boolean wait, Instant receivedAt) {
+        UUID key = action.publicId();
+        if (!relogin.possible(action.userId())) {
+            // 쓸 수 있는 저장한 로그인이 없다. 기다리지 않고 지금처럼 카드를 띄운다
+            handoffs.announce(action);
+            return false;
+        }
+        running.add(key);
+        if (wait) {
+            hidden.add(key);
+        }
+        Run run = new Run();
+        run.waiting = wait;
+        try {
+            tasks.start("handoff-relogin-" + key, () -> attempt(action, run));
+        } catch (RuntimeException ex) {
+            log.warn("handoff relogin start failed kind={}", ex.getClass().getSimpleName());
+            settle(action, Relogin.skipped(""), false);
+            return false;
+        }
+        if (!wait) {
+            handoffs.changed(action);
+            return false;
+        }
+        Relogin got = await(run, receivedAt.plus(LIMIT));
+        if (got != null) {
+            return settle(action, got, true);
+        }
+        hidden.remove(key);
+        // 상한을 넘겼다. 카드가 relogging 안내로 뜨고, 끝나면 뒤에서 닫거나 알린다
+        handoffs.changed(action);
+        return false;
+    }
+
+
+    /** 결과를 기다리는 동안 목록 API 에서 뺄 넘기기인가. */
+    public boolean hidden(UUID handoffId) {
+        return hidden.contains(handoffId);
+    }
+
+
+    /** 그 넘기기의 다시 로그인이 도는 중인가. */
+    public boolean running(UUID handoffId) {
+        return running.contains(handoffId);
+    }
+
+
+    private void attempt(ConnectorAction action, Run run) {
+        Relogin result = Relogin.skipped("");
+        try {
+            result = relogin.attempt(action.userId(), action.handoff().tab(), action.originExecutionId());
+        } finally {
+            boolean mine;
+            synchronized (run) {
+                run.result = result;
+                mine = !run.waiting;
+                run.notifyAll();
+            }
+            if (mine) {
+                settle(action, result, false);
+            }
+        }
+    }
+
+
+    /** 마감까지 결과를 기다린다. 넘기면 null 이고, 그 뒤 결과는 뒤에서 도는 쪽이 처리한다. */
+    private Relogin await(Run run, Instant deadline) {
+        synchronized (run) {
+            try {
+                long left;
+                while (run.result == null && (left = Duration.between(clock.instant(), deadline).toMillis()) > 0) {
+                    run.wait(left);
+                }
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            } finally {
+                run.waiting = false;
+            }
+            return run.result;
+        }
+    }
+
+
+    /**
+     * 결과 표대로 넘기기를 닫거나 카드를 띄운다(설계 「PR3 같은 실행 안에서 이어 가기」 의 표). 그사이 넘기기가 닫혔으면 남은 로그인 탭만 닫는다.
+     *
+     * @param sync 요청 안에서 끝나 fos-ctx 가 결과를 바꾸는가
+     * @return 같은 실행이 이어 가면 참
+     */
+    private boolean settle(ConnectorAction action, Relogin result, boolean sync) {
+        UUID key = action.publicId();
+        try {
+            hidden.remove(key);
+            Optional<ConnectorAction> current = actions.findByPublicId(key)
+                .filter(found -> found.handoff() != null && found.handoff().closedAt() == null);
+            if (current.isEmpty()) {
+                relogin.discard(action.userId(), result);
+                return false;
+            }
+            if (result.done()) {
+                return relogged(current.get(), result, sync);
+            }
+            logins.adopt(key, action.userId(), result);
+            alerts.blocked(action.userId(), result);
+            handoffs.announce(current.get());
+            return false;
+        } catch (RuntimeException ex) {
+            log.warn("handoff relogin settle failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        } finally {
+            running.remove(key);
+        }
+    }
+
+
+    /** 다시 로그인을 마쳤다. 넘기기를 닫고 알림 줄을 남기며, 뒤에서 끝났으면 대기 메시지로 다음 turn 을 연다. */
+    private boolean relogged(ConnectorAction action, Relogin result, boolean sync) {
+        if (!handoffs.close(action, false, sync ? HandoffOutcome.RELOGGED : HandoffOutcome.DONE)) {
+            return false;
+        }
+        notices.post(action.conversationId(), "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
+        if (!sync) {
+            continueLater(action);
+        }
+        return sync;
+    }
+
+
+    /** 뒤에서 다시 로그인을 마쳤다. 정해 둔 글을 대기 메시지로 넣어 다음 turn 에서 같은 도구를 다시 부르게 한다. 읽기 전용 대화면 서버가 이어 간다. */
+    private void continueLater(ConnectorAction action) {
+        Optional<CurrentUser> owner = users.findById(action.userId())
+            .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()));
+        if (owner.isEmpty()) {
+            return;
+        }
+        try {
+            if (continuation.requiresServerResume(owner.get(), action.conversationId())) {
+                continuation.resume(owner.get(), action.conversationId(), () -> true);
+                return;
+            }
+            pending.enqueue(owner.get(), action.conversationId(), RELOGGED_MESSAGE);
+        } catch (RuntimeException ex) {
+            log.warn("handoff relogin continuation failed kind={}", ex.getClass().getSimpleName());
+        }
+    }
+}

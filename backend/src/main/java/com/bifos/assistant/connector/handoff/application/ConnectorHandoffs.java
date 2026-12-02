@@ -79,10 +79,14 @@ public class ConnectorHandoffs {
      * <p>판정 줄이 없거나, hook 에 통과로 답한 줄이 아니거나, 등록 이름이 다르면 거절한다. 판정을 지난 호출의 결과만
      * 넘기기가 될 수 있다.
      *
+     * <p>대화에서 처음 적은 로그인 넘기기는 알림과 변경 사건을 미루고 돌려준다. 부르는 쪽이 다시 로그인한 뒤 {@link #announce} 로 낸다
+     * (in-chat-login 설계 「PR3 같은 실행 안에서 이어 가기」).
+     *
      * @param profileName 요청을 인증한 profile
+     * @return 알림을 미룬 로그인 넘기기. 없으면 빈 값이다
      */
     @Transactional
-    public void record(String profileName, ConnectorHandoffRequest request) {
+    public Optional<ConnectorAction> record(String profileName, ConnectorHandoffRequest request) {
         String key = ConnectorActionKey.of(
             profileName, request.rootSessionId(), request.sessionId(), request.toolCallId()).value();
         ConnectorAction action = handoffs.findByDedupeKey(key)
@@ -91,21 +95,43 @@ public class ConnectorHandoffs {
             throw ConnectorHandoffRequest.reject("통과한 같은 도구의 판정 줄이 아니다");
         }
         if (handoffs.record(action.id(), request.need(), request.tab(), clock.instant()) == 0) {
-            return;
+            return Optional.empty();
         }
         if (action.conversationId() == null) {
             // 대화 밖에서 돈 실행이다. 넘기기는 적되 눌러 갈 곳이 없어 알리지 않는다.
-            return;
+            return Optional.empty();
         }
         handoffs.findOpenOfConnector(action.userId(), action.conversationId(), action.connectorId()).stream()
             .filter(earlier -> !earlier.id().equals(action.id()) && plugin(earlier))
             .forEach(earlier -> close(earlier, true, HandoffOutcome.SUPERSEDED));
+        if (request.need() == HandoffNeed.LOGIN) {
+            return handoffs.findByDedupeKey(key);
+        }
+        announce(action, request.need());
+        return Optional.empty();
+    }
+
+
+    /** 미뤘던 로그인 넘기기의 알림과 변경 사건을 낸다. 부르는 쪽의 트랜잭션이 있으면 그 안에서, 없으면 새로 돈다. */
+    @Transactional
+    public void announce(ConnectorAction action) {
+        announce(action, HandoffNeed.LOGIN);
+    }
+
+
+    /** 카드가 뜨게 변경 사건만 낸다. 다시 로그인이 상한을 넘겨 도는 동안 쓴다. */
+    public void changed(ConnectorAction action) {
+        afterCommit(action);
+    }
+
+
+    private void announce(ConnectorAction action, HandoffNeed need) {
         conversations.publicIdOf(action.conversationId())
-            .filter(conversation -> !watchingHold(action.userId(), request.need(), conversation))
+            .filter(conversation -> !watchingHold(action.userId(), need, conversation))
             .ifPresent(conversation -> notifications.notify(
                 action.userId(),
                 NotificationKind.HANDOFF_REQUESTED,
-                request.need().title(),
+                need.title(),
                 "「" + titleOf(action.connectorId()) + "」",
                 new NotificationTarget(NotificationTargetType.CONVERSATION, conversation),
                 action.publicId()));

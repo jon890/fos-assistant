@@ -111,6 +111,13 @@ public class SavedLogins {
     }
 
 
+    /** 다시 로그인에 쓸 수 있는 줄이 하나라도 있는가. 없으면 부르는 쪽이 기다리지 않고 바로 카드를 띄운다. */
+    public boolean anyReady(Long userId) {
+        return available() && repository.findByUserIdOrderBySiteAsc(userId).stream()
+            .anyMatch(row -> row.hasValues() && row.enabled() && row.status() == SavedLoginStatus.READY);
+    }
+
+
     /** 그 사이트의 줄이 있는가. 줄이 없는 사이트의 막은 꺼내기는 기록하지 않는다. */
     public boolean exists(Long userId, String site) {
         return repository.findByUserIdAndSite(userId, lower(site)).isPresent();

@@ -60,6 +60,12 @@ public class BrowserRelogin {
     private final Map<String, Instant> origins = new ConcurrentHashMap<>();
 
 
+    /** 다시 로그인을 해 볼 수 있는 사용자인가. 기능이 꺼졌거나 쓸 수 있는 저장한 로그인이 없으면 거짓이다. DB 만 본다. */
+    public boolean possible(Long userId) {
+        return savedLogins.anyReady(userId);
+    }
+
+
     /**
      * 그 탭의 로그인을 저장한 값으로 다시 한다. 같은 사용자와 사이트의 시도가 돌고 있으면 새로 돌지 않고 그 결과를 기다린다. 결과의 {@code tab} 이
      * 있으면 부르는 쪽이 {@link BrowserLogins#adopt} 로 카드에 넘기거나 {@link #discard} 로 닫는다. 던지지 않는다.
@@ -217,6 +223,16 @@ public class BrowserRelogin {
             return other.join().withoutTab();
         } catch (CompletionException ex) {
             return Relogin.skipped(site);
+        }
+    }
+
+
+    /** 다시 로그인한 뒤 멈춘 탭을 새로 고친다. 에이전트 도구가 같은 탭을 다시 읽기 전에 쓴다. 던지지 않는다. */
+    public void reload(Long userId, String tab) {
+        try {
+            driver.reload(userId, tab);
+        } catch (RuntimeException ex) {
+            log.warn("relogin reload failed kind={}", ex.getClass().getSimpleName());
         }
     }
 

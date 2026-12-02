@@ -7,10 +7,20 @@ import java.util.Map;
  *
  * @param body 결과의 {@code status} 와 {@code message}
  * @param requested 대화에 로그인 카드를 띄웠는가. 거짓이면 실패 결과로 사람에게 직접 로그인해 달라고 알리게 한다
+ * @param relogged 저장한 로그인으로 다시 로그인하고 탭을 새로 고쳤는가. 참이면 결과 대신 같은 탭을 다시 읽는다
  */
-public record LoginSignal(Map<String, String> body, boolean requested) {
+public record LoginSignal(Map<String, String> body, boolean requested, boolean relogged) {
+
+
+    /** 다시 로그인했다는 신호다. */
+    public static final LoginSignal RELOGGED = new LoginSignal(Map.of(), false, true);
 
     public LoginSignal {
         body = Map.copyOf(body);
+    }
+
+
+    public LoginSignal(Map<String, String> body, boolean requested) {
+        this(body, requested, false);
     }
 }
