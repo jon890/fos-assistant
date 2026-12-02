@@ -260,6 +260,7 @@ public final class McpDtos {
      * @param collection 둘 collection. 없거나 {@code null} 이면 null
      * @param sensitive 민감한 내용인가. 없거나 {@code null} 이면 null
      * @param archivable 자동 보관을 허락하는가. 없거나 {@code null} 이면 null
+     * @param proposeOnly 바로 저장할 수 있어도 제안으로 남기는가
      * @param replaces 새 기억이 대신할 옛 기억 번호. 없거나 {@code null} 이면 빈 목록
      */
     public record MemoryRememberArguments(
@@ -270,6 +271,7 @@ public final class McpDtos {
         String collection,
         Boolean sensitive,
         Boolean archivable,
+        boolean proposeOnly,
         String summary,
         List<Long> replaces) {
 
@@ -277,9 +279,9 @@ public final class McpDtos {
         /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. */
         static final int REPLACES_MAX = 10;
 
-        /** 받는 인자 이름이다. 사용자와 범위, 바로 저장할지를 정하는 인자는 없다. */
+        /** 받는 인자 이름이다. 사용자와 범위, 바로 저장 권한을 높이는 인자는 없다. */
         static final Set<String> FIELDS = Set.of(
-            "title", "content", "evidence", "memory_id", "collection", "sensitive", "archivable", "summary", "replaces");
+            "title", "content", "evidence", "memory_id", "collection", "sensitive", "archivable", "propose_only", "summary", "replaces");
 
         /** JSON 의 snake_case 이름을 Java record 의 이름으로 바꾼다. {@code null} 값은 없는 것으로 본다. */
         static MemoryRememberArguments from(JsonNode arguments) {
@@ -294,6 +296,7 @@ public final class McpDtos {
                 optionalText(arguments, "collection"),
                 sensitive == null || sensitive.isNull() ? null : sensitive.booleanValue(),
                 archivable == null || archivable.isNull() ? null : archivable.booleanValue(),
+                arguments.path("propose_only").asBoolean(false),
                 optionalText(arguments, "summary"),
                 replaces(arguments.get("replaces")));
         }

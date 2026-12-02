@@ -1,3 +1,10 @@
+export type BriefingConnector = {
+  connectorId: string;
+  title: string;
+  lineSummary: string | null;
+  enabled: boolean;
+};
+
 /** 아침 브리핑 설정이다(docs/features/chat/single-chat-ui/spec.md 의 REQ11). 서비스 시간대를 따른다. */
 export type BriefingSetting = {
   enabled: boolean;
@@ -5,6 +12,7 @@ export type BriefingSetting = {
   time: string;
   /** 다음 브리핑 시각. 꺼졌으면 `null` 이다 */
   nextFireAt: string | null;
+  connectors: BriefingConnector[] | null;
 };
 
 export function fetchBriefing(): Promise<Response> {
@@ -18,5 +26,16 @@ export function saveBriefing(
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
+  });
+}
+
+export function saveBriefingConnector(
+  connectorId: string,
+  enabled: boolean,
+): Promise<Response> {
+  return fetch(`/api/briefing/connectors/${encodeURIComponent(connectorId)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
   });
 }

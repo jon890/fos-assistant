@@ -55,9 +55,14 @@ class DelegationTargetsInstructions {
      * <p>더한 구역도 실행 기록의 문맥 길이에 든다. 공통 지침처럼 이 turn 의 모델이 받는 지시문이기 때문이다.
      */
     AssembledContext appendTo(AssembledContext context, CurrentUser user, Long agentId) {
+        return appendTo(context, user, agentId, null);
+    }
+
+
+    AssembledContext appendTo(AssembledContext context, CurrentUser user, Long agentId, List<String> codes) {
         String section;
         try {
-            section = section(user, agentId);
+            section = section(user, agentId, codes);
         } catch (RuntimeException ex) {
             log.warn("delegation targets skipped agentId={} reason={}", agentId, ex.getClass().getSimpleName());
             return context;
@@ -73,8 +78,14 @@ class DelegationTargetsInstructions {
 
     /** 맡길 곳이 없으면 null 이다. 플러그인이 없어진 에이전트는 맡겨도 할 수 있는 일이 없으므로 뺀다. */
     String section(CurrentUser user, Long agentId) {
+        return section(user, agentId, null);
+    }
+
+
+    private String section(CurrentUser user, Long agentId, List<String> codes) {
         List<Agent> readable = agents.readableBy(user).stream()
             .filter(agent -> !Objects.equals(agent.id(), agentId))
+            .filter(agent -> codes == null || codes.contains(agent.code()))
             .toList();
         if (readable.isEmpty()) {
             return null;
@@ -91,7 +102,7 @@ class DelegationTargetsInstructions {
         for (Agent agent : others) {
             text.append('\n').append(line(agent, capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE)));
         }
-        if (others.size() < all.size()) {
+        if (codes == null && others.size() < all.size()) {
             text.append('\n').append(TRUNCATED);
         }
         return text.toString();

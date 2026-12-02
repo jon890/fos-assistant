@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { cn } from "cn";
 import { revealedTime } from "./variants";
 import { ArtifactList, AttachmentGallery } from "./message-media";
@@ -32,8 +33,15 @@ import { replyTargetOf, type ReplyTarget } from "@/lib/reply";
 import { ReplyPreview } from "./reply-box";
 import { useReplyMenu } from "./reply-menu";
 import type { MemoryUse } from "@/lib/memory-use-api";
+import { sameRowProps } from "./row-memo";
 
-export function MessageBubble({
+/**
+ * 메시지 한 줄이다. 긴 대화에서 답을 받는 동안 목록이 자주 다시 그려지므로, 넘겨받은 값이 그대로면 이 줄은 다시 그리지 않는다.
+ * 비교 방법은 `sameRowProps` 가 갖는다. 함수 값은 목록이 같은 참조로 넘긴다.
+ */
+export const MessageBubble = memo(MessageBubbleRow, sameRowProps);
+
+function MessageBubbleRow({
   turn,
   conversationId,
   onOpenSaved,
