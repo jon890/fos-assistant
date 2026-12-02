@@ -69,7 +69,7 @@ describe("근거 원본 목록의 문서 계약", () => {
   });
 
   /**
-   * ADR-136 이 공통 프로필을 fos-assistant Memory 에서 CLI 로 읽는다고 정한다. 경로를 요구하면 조회 방식과 검사기가 묶인다.
+   * ADR-20261202 / application-profile-source 가 공통 프로필의 원본을 fos-assistant 기억 하나로 정한다. 경로를 요구하면 조회 방식과 검사기가 묶인다.
    */
   test("지원서 공통 프로필의 경로를 요구하지 않는다", () => {
     const paths = EVIDENCE_SOURCES.flatMap((source) => source.paths);
