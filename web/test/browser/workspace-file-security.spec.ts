@@ -108,14 +108,16 @@ async function rawGet(
 }
 
 /**
- * 압축하지 않은 응답의 `Content-Length` 는 실제로 받은 바이트 수와 같아야 한다.
+ * 압축하지 않은 응답은 본문이 모두 오고, `Content-Length` 가 있으면 실제로 받은 바이트 수와 같아야 한다.
  * `rawGet` 은 `Accept-Encoding` 을 보내지 않으므로 웹 서버가 본문을 압축하지 않는다.
+ * Next 는 흘려보내는 본문을 chunked 로 보내며 Control Plane 의 길이를 옮기지 않는다(CI 실측). 길이가 빠진 것은 틀린 길이가 아니다.
  */
 function expectHonestLength(raw: RawResponse, expected: string) {
   expect(raw.status).toBe(200);
   expect(raw.headers["content-encoding"]).toBeUndefined();
   expect(raw.body).toBe(expected);
-  expect(Number(raw.headers["content-length"])).toBe(raw.bytes.byteLength);
+  const length = raw.headers["content-length"];
+  if (length !== undefined) expect(Number(length)).toBe(raw.bytes.byteLength);
 }
 
 /**
