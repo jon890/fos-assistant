@@ -447,8 +447,8 @@ test("빌드한 production stdio bundle의 계좌·시세 도구가 실제 HTTP 
     );
     for (const entry of listed)
       expect(entry.description).toBe(manifest.tools[entry.name].description);
-    // READ 33개와 주문 준비 READ 하나, 실행 FINANCIAL 둘이다.
-    expect(listed).toHaveLength(36);
+    // READ 33개와 주문 준비 READ 하나, 브리핑 줄 READ 하나, 실행 FINANCIAL 둘이다.
+    expect(listed).toHaveLength(37);
     expect(
       listed
         .filter((item) => !item.annotations?.readOnlyHint)

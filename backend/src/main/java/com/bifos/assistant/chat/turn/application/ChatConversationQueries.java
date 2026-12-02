@@ -8,6 +8,9 @@ import com.bifos.assistant.chat.turn.application.port.CheckReportReads;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.conversation.application.MessagePages;
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
+import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationCursor;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationPage;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
@@ -16,7 +19,6 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
-import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
@@ -52,7 +54,7 @@ import org.springframework.stereotype.Component;
 class ChatConversationQueries {
     private final ConversationRepository conversations;
     private final ConversationAccess access;
-    private final ChatMessageRepository messages;
+    private final MessagePages pages;
     private final ExecutionRecorder executions;
     private final ExecutionEventRepository executionEvents;
     private final AgentExecutionRepository executionRepository;
@@ -225,9 +227,9 @@ class ChatConversationQueries {
      * <p>메시지마다 묻지 않고 한 번에 읽는다. 지워진 첨부도 담아 지난 대화에 자리를 남긴다. 부르는
      * 순서에 기대지 않도록 여기서도 대화 주인을 확인한다.
      */
-    Map<Long, List<ChatAttachment>> attachmentsByMessage(CurrentUser user, Long conversationId) {
+    Map<Long, List<ChatAttachment>> attachmentsByMessage(CurrentUser user, Long conversationId, List<Long> messageIds) {
         Conversation conversation = access.requireOwn(user, conversationId);
-        return attachments.allOf(conversation.id()).stream()
+        return attachments.ofMessages(conversation.id(), messageIds).stream()
             .filter(it -> it.messageId() != null)
             .collect(Collectors.groupingBy(ChatAttachment::messageId));
     }
@@ -246,11 +248,16 @@ class ChatConversationQueries {
     }
 
 
-    /** 주인을 확인하고 메시지를 읽는다. 점검 대화면 그 대화의 열지 않은 보고를 연 것으로 적는다. */
-    List<ChatMessage> history(CurrentUser user, Long conversationId) {
+    /**
+     * 주인을 확인하고 커서가 가리키는 범위의 메시지를 읽는다. 커서 없이 대화를 연 요청이고 점검 대화면 그 대화의 열지 않은 보고를 연 것으로 적는다.
+     * 앞선 기록을 더 받는 요청은 대화를 새로 연 것이 아니라 적지 않는다(chat-paging 설계 「책임과 경계」).
+     */
+    MessageSlice history(CurrentUser user, Long conversationId, MessageCursor cursor) {
         Conversation conversation = access.requireOwn(user, conversationId);
-        markCheckReportsRead(user, conversation);
-        return messages.findByConversationIdOrderByIdAsc(conversation.id());
+        if (cursor.opensConversation()) {
+            markCheckReportsRead(user, conversation);
+        }
+        return pages.read(conversation.id(), cursor);
     }
 
 

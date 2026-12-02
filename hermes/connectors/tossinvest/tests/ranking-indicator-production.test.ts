@@ -96,11 +96,14 @@ test("production stdio 도구 합집합의 설명·READ 정책과 신규 GET 4�
         listed
           .map((entry) => entry.name)
           .filter(
-            (name) => !financial.includes(name) && name !== "prepare_trade",
+            (name) =>
+              !financial.includes(name) &&
+              name !== "prepare_trade" &&
+              name !== "get_briefing_lines",
           ),
       ),
     ).toEqual(new Set(readToolNames));
-    expect(listed).toHaveLength(36);
+    expect(listed).toHaveLength(37);
     for (const entry of listed) {
       const read = !financial.includes(entry.name);
       expect(entry.description).toBeTruthy();
