@@ -1,0 +1,20 @@
+{
+  "name": "approval-card",
+  "description": "대화 안 로그인 PR6: 휴대폰 앱 승인을 기다리는 카드에 화면의 안내, 남은 시간, 승인 패널 단추를 보이고 시간이 지나면 다시 요청한다",
+  "pr_scope": "로그인 카드의 SETTLED 단계에 승인 화면 읽기(login-screen.js), 카드 단추 누르기(action), 다시 요청(retry), 진행 기록 수명 나누기와 웹 승인 카드를 더하고 5분 자동 원격 화면을 없앤다.",
+  "deferred": [],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/browser/in-chat-login/spec.md",
+  "design": "docs/features/browser/in-chat-login/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": ["REQ18", "REQ19"],
+  "total_phases": 4,
+  "current_phase": 1,
+  "phases": [
+    {"number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ18"]},
+    {"number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ18", "REQ19"]},
+    {"number": 3, "file": "phase-03.md", "execution_profile": "standard", "requirements": ["REQ18", "REQ19"]},
+    {"number": 4, "file": "phase-04.md", "execution_profile": "standard", "requirements": ["REQ18", "REQ19"]}
+  ]
+}
