@@ -31,3 +31,15 @@ export function providerLabel(
   if (!provider?.trim()) return null;
   return knownProviderLabel(provider) ?? "다른 제공사";
 }
+
+/**
+ * 관리자 「모델」 화면의 공용 범주 이름이다. 관리자가 정한 이름이 있으면 그것이다. 없으면 채운 첫 칸의 provider
+ * 표시 이름이고, 그 칸이 provider 를 비운 옛 정의이거나 표가 모두 비었으면 「기본 모델」 이다(Claude 구독 스펙 REQ16).
+ */
+export function sharedCategoryName(
+  sharedName: string | null | undefined,
+  nameSource: string | null | undefined,
+): string {
+  if (sharedName?.trim()) return sharedName;
+  return providerLabel(nameSource) ?? "기본 모델";
+}

@@ -446,7 +446,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `event_watch` | 선택. 사건 감지 선언이다. Control Plane 이 모델 없이 새 항목이 있는지 볼 때 대시보드의 `POST /api/connectors/<id>/events` 가 이 선언대로 조회 도구를 부른다. 칸과 검증은 아래 「사건 감지 선언」 이 갖는다([ADR-20261105 / event-watch](../../docs/adr/ADR-20261105-event-watch.md)) |
 | `use_cases` | 선택. 사용 사례 탭의 「이런 일을 맡길 수 있어요」 카드 목록이다. 칸과 검사는 아래 「사용 사례 선언」 이 갖는다 |
 | `operator_secrets` | 운영자가 주는 비밀의 env 이름 목록. 지금은 지원하지 않는다. 비어 있지 않으면 그 플러그인을 카탈로그에 내지 않는다([ADR-046](../../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)) |
-| `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github` 나 `google` 이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 `"secret": true` 칸 key 목록이다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 받지 않는다([ADR-20261120 / connector-oauth](../../docs/adr/ADR-20261120-connector-oauth.md)) |
+| `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github` 나 `google` 이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 칸 key 목록이다. 대개 `"secret": true` 칸이고, Gmail 의 `client_id` 처럼 공유 앱 값으로 대신하는 비밀 아닌 칸도 된다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 받지 않는다([ADR-20261120 / connector-oauth](../../docs/adr/ADR-20261120-connector-oauth.md)) |
 | `errors` | 도구 오류 코드를 공통 어휘로 바꾸는 표. 키는 `^[A-Z][A-Z0-9_]{0,63}$` 이다. 값은 공통 어휘 글이거나 아래 「오류 복구 계약」 의 객체다. 표에 없는 코드는 `unavailable` 이다. `outcome_unknown` 은 쓰기를 보냈는데 됐는지 모른다는 뜻이다 |
 
 - `options.tool` 과 `verify.tool` 은 `.mcp.json` 서버의 도구 가운데 `readOnlyHint: true` 인 것만 된다. 대시보드가 도구를 부를 때 `tools/list` 로 확인한다. manifest 를 읽을 때는 도구 이름의 형식만 본다. 카탈로그는 요청마다 읽으므로 읽을 때마다 MCP 서버를 띄우지 않는다
@@ -487,6 +487,15 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 - 다른 칸이 있거나 위 검사에 어긋난 항목은 그 항목만 빼고 경고 로그를 남긴다. 플러그인은 카탈로그에 남는다
 - 발화의 입력 끝에는 Control Plane 이 「이번 실행 시각: <ISO 8601>」 과 「직전 실행 시각: <ISO 8601>」 또는 「직전 실행 시각: 없음」 두 줄을 붙인다. 직전 실행 시각은 같은 연결 설정에서 성공한 발화만 쓴다. 칸 값이나 비밀 값이 앞과 달라진 등록, 그리고 해제 뒤 다시 연결한 뒤의 첫 발화는 「없음」 이다. 같은 값으로 다시 등록하거나 단추 연결로 토큰만 바뀐 것은 설정이 바뀐 것으로 보지 않는다
 - `assistant.json` 이 없는 표준 플러그인은 정기 작업을 선언하지 못한다
+
+### 브리핑 선언
+
+`schema: 2`의 `assistant.json`에 `briefing: {tool?, instruction?}`을 쓴다. 두 칸 중 하나 이상을 쓴다. 형식이나 정책이 어긋나면 대시보드가 이 선언만 빼고 경고를 남긴다.
+
+- `tool`은 `tools`에 `READ`, 승인 `none`으로 선언한다. `tools/list`가 `readOnlyHint: true`를 내야 하며 인자 없이 호출된다.
+- `instruction`은 플러그인이 정한 고정 안내다. 앞뒤 공백을 뗀 500자까지이며 사용자 데이터와 바깥 글을 담지 않는다.
+- 도구는 `{"lines": ["새 소식", {"text": "기준 날짜가 적힌 소식", "reference": true}]}` 꼴로 돌려준다. `reference`는 기본이 거짓이다. 줄마다 앞뒤 공백과 줄바꿈을 정리하고 남은 글이 한 플러그인에서 2,000자를 넘거나 모양이 틀리면 그 플러그인의 줄을 버린다.
+- 줄은 사용자의 데이터로 플러그인이 만든 글이다. 메일 제목이나 뉴스 본문처럼 바깥 사람이 쓴 글을 옮기지 않는다. 참고 줄에는 기준 날짜를 직접 적는다.
 
 ### 사건 감지 선언
 

@@ -83,6 +83,7 @@ from .connector_agent_skills import _catalog_agent_skills, _plugin_and_agent_ski
 from .connector_skills import _connector_skills, _skill_name
 from .connector_scheduled_tasks import _scheduled_tasks
 from .connector_use_cases import _use_cases
+from .connector_briefing import _briefing
 
 
 def _appearance_or_none(connector_id: str, name: str, read):
@@ -262,6 +263,12 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         env.update({name: "" for name in owner_env})
         snapshot = _snapshot_manifest(declared, server, tools, set(server["env"]) | set(entry["env"]))
         definition = {"command": command, "args": args, "env": env, "enabled": True}
+    briefing = None
+    if "briefing" in declared:
+        briefing = _appearance_or_none(connector_id, "briefing", lambda: _briefing(declared, tools))
+    call_tools = option_tools if standard else {verify["tool"]} | option_tools
+    if briefing and "tool" in briefing:
+        call_tools.add(briefing["tool"])
     # 늘 승인이 필요한 도구는 모델에 등록하지 않는다. 도구 이름에는 glob 글자가 없어 그 이름만 빠진다.
     excluded = sorted(name for name, policy in tools.items() if policy["approval"] == "always")
     if excluded:
@@ -297,7 +304,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         **_connector_binding_flags(declared),
         "skills": installed_skills, "agent_skills": agent_skills,
         # 대시보드가 `call` 로 부를 수 있는 도구다. 도구 정책인 `tools` 와 뜻이 다르다.
-        "call_tools": frozenset(option_tools if standard else {verify["tool"]} | option_tools),
+        "call_tools": frozenset(call_tools),
+        "briefing": briefing,
         "tools": tools,
         "default_tool_policy": default_tool_policy,
         "snapshot": snapshot,
@@ -378,6 +386,7 @@ def _connector_catalog_response(include_standard: bool = False):
           **({"oauth": _catalog_oauth(manifest["oauth"])} if manifest.get("oauth") is not None else {}),
           **({"default_tool_policy": "ask"} if manifest["default_tool_policy"] == "ask" else {}),
           # 사례가 있을 때만 넣는다. 이 칸을 모르는 옛 Control Plane 은 읽지 않는다(rule-66).
+          **({"briefing": manifest["briefing"]} if manifest.get("briefing") else {}),
           **({"use_cases": manifest["use_cases"]} if manifest.get("use_cases") else {}),
           # 정기 작업도 있을 때만 넣는다. 옛 Control Plane 은 읽지 않는다(rule-66).
           **({"scheduled_tasks": manifest["scheduled_tasks"]} if manifest.get("scheduled_tasks") else {}),

@@ -14,5 +14,5 @@ export function findHold(body) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  console.log(findHold(process.env.PR_BODY) === null ? "merge-hold" : "merge-hold (독립 검증 대기)");
+  console.log(findHold(process.env.PR_BODY) === null ? "merge-hold" : "merge-hold (머지 보류 중)");
 }

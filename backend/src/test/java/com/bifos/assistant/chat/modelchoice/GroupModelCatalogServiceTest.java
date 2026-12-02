@@ -28,12 +28,14 @@ import com.bifos.assistant.hermes.application.dto.HermesModelCatalog.Provider;
 import com.bifos.assistant.hermes.application.dto.ReasoningCapability;
 import com.bifos.assistant.hermes.infra.HermesModelClient;
 import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,6 +53,7 @@ class GroupModelCatalogServiceTest {
     private final AgentRepository agentRepository = mock(AgentRepository.class);
     private final ModelVisibilityService visibility = mock(ModelVisibilityService.class);
     private final List<Agent> agents = new ArrayList<>();
+    private final ModelProviderDeclarations declarations = mock(ModelProviderDeclarations.class);
 
     private GroupModelCatalogService service;
 
@@ -62,7 +65,7 @@ class GroupModelCatalogServiceTest {
         AgentService agentService = new AgentService(agentRepository);
         ModelOptionsService options = new ModelOptionsService(
             hermes, visibility, Duration.ofMinutes(10));
-        service = new GroupModelCatalogService(agentService, options);
+        service = new GroupModelCatalogService(agentService, options, declarations);
     }
 
 
@@ -104,6 +107,22 @@ class GroupModelCatalogServiceTest {
         assertThat(catalog.providers().getFirst().name()).isEqualTo("openai-codex 이름");
         assertThat(catalog.providers().getFirst().models()).containsExactly("b", "a");
         assertThat(catalog.reasoningEfforts()).isEqualTo(ModelChoice.REASONING_EFFORTS);
+    }
+
+
+    @Test
+    @DisplayName("공용 목록에서 provider 선언의 개인 구독 provider 만 빼고 Anthropic 직접 호출은 남긴다")
+    void dropsPersonalSubscriptionProvidersOnly() {
+        agentOf("dad", "dad-profile");
+        catalogOf("dad-profile",
+            provider("openai-codex", "a"), provider("claude-subscription", "sonnet"), provider("anthropic", "claude-x"));
+        when(declarations.personalProviders()).thenReturn(Set.of("claude-subscription"));
+
+        GroupModelCatalog catalog = service.catalogFor(GROUP_ID);
+
+        assertThat(catalog.providers()).extracting(Provider::slug).containsExactly("openai-codex", "anthropic");
+        assertThat(catalog.offers("anthropic", "claude-x")).isTrue();
+        assertThat(service.hideCandidates().providers()).extracting(Provider::slug).contains("claude-subscription");
     }
 
 
