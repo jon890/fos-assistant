@@ -17,7 +17,6 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -119,17 +118,18 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("조용한 시간은 켤 때 저장한 시간대로 가린다. UTC 로 켠 바인딩은 서울 23시에 곧바로 알린다 (REQ6)")
-    void quietHoursFollowStoredZone() throws InterruptedException {
-        watches.enable(user.id(), agent.id(), CONNECTOR, ZoneOffset.UTC, clock.instant());
+    @DisplayName("옛 상태가 UTC 를 담고 있어도 서울 23시에는 알림을 미룬다 (REQ6)")
+    void quietHoursIgnoreStoredZone() throws InterruptedException {
+        jdbc.update("UPDATE agent_connector_binding SET event_watch_state = ? WHERE id = ?",
+            state().toJson().replaceFirst("\\{", "{\"timeZone\":\"UTC\","), binding.id());
         clock.set(SEOUL_NIGHT);
         listing("m1");
         stub().willAnswer(command -> answer(eventFinding("m1")));
 
         wakeOnce();
 
-        assertThat(notices()).extracting(row -> row.get("TITLE")).containsExactly("새 메모 1건 중 1건 확인이 필요해요");
-        assertThat(state().deferred()).isNull();
+        assertThat(notices()).isEmpty();
+        assertThat(state().deferred()).isNotNull();
     }
 
 

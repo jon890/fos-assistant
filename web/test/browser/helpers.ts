@@ -134,7 +134,7 @@ export function progressLine(page: Page): Locator {
 
 /**
  * 「할 일」 단추를 눌러 옆 패널의 「맡긴 일」 탭을 연다. 승인 카드와 넘기기 카드는 그 탭에만 있다.
- * 이미 열려 있으면 그대로 둔다(새 승인이 저절로 연 경우).
+ * 이미 열려 있으면 그대로 둔다.
  */
 export async function openTodo(page: Page) {
   const tab = page.getByTestId("todo-tab-todo");

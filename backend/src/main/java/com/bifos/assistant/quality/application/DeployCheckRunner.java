@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
@@ -35,7 +36,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -66,8 +66,7 @@ class DeployCheckRunner {
     private static final Set<TaskRunStatus> TASK_RUN_ENDED = Set.of(
         TaskRunStatus.SUCCEEDED, TaskRunStatus.FAILED, TaskRunStatus.CANCELLED, TaskRunStatus.SKIPPED);
 
-    private static final ZoneId TASK_ZONE = ZoneId.of("Asia/Seoul");
-
+    private final ServiceTimeProperties serviceTime;
     private final DeployCheckRuns runs;
     private final DeployCheckJudge judge;
     private final DeployCheckObserver observer;
@@ -271,11 +270,11 @@ class DeployCheckRunner {
         Agent primary = evaluationUsers.primaryAgent(evaluation)
             .orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
         // ONCE 는 지금보다 뒤여야 한다. 분 단위로 자른 뒤 2분을 더해 늘 1분 넘게 뒤가 되게 한다.
-        LocalDateTime fireAt = LocalDateTime.now(clock.withZone(TASK_ZONE)).truncatedTo(ChronoUnit.MINUTES).plusMinutes(2);
+        LocalDateTime fireAt = LocalDateTime.now(clock.withZone(serviceTime.zone())).truncatedTo(ChronoUnit.MINUTES).plusMinutes(2);
         TaskDetail created = tasks.create(evaluation, new TaskInput(
             DeployCheckItems.TASK_TITLE,
             DeployCheckItems.TASK_INSTRUCTION,
-            new ScheduleInput(TriggerType.ONCE, null, fireAt, TASK_ZONE.getId()),
+            new ScheduleInput(TriggerType.ONCE, null, fireAt, serviceTime.zone().getId()),
             ConversationMode.NEW_PER_RUN,
             null,
             NotifyPolicy.NEVER,
