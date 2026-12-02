@@ -502,3 +502,32 @@ test("남은 시간이 지난 뒤 「다시 요청」 의 응답이 남은 시�
   await expect(card.getByRole("button", { name: "로그인을 마쳤어요" })).toBeVisible();
   await expect(card.getByTestId("login-approval-remaining")).toHaveCount(0);
 });
+
+test("단추를 보내기 전에 시작한 상태 읽기가 늦게 와도 단추 응답의 새 단계를 덮지 않는다", async ({ page }) => {
+  await page.clock.install();
+  const { card } = await cardWithLogin(page, { ...SETTLED, approval: APPROVAL }, []);
+  let releaseRead = () => {};
+  const lateRead = new Promise<void>((resolve) => (releaseRead = resolve));
+  let reads = 0;
+  await page.route(`**/handoffs/${ID}/login`, async (route) => {
+    reads += 1;
+    // 단추를 누르기 전에 시작한 읽기를 붙잡았다가 단추 응답 뒤에 옛 승인 화면으로 답한다
+    await lateRead;
+    return route.fulfill({ json: { ...SETTLED, approval: APPROVAL } });
+  });
+  await page.route(`**/handoffs/${ID}/login/action`, (route) =>
+    route.fulfill({ json: { ...STATE, step: "CODE", fields: ["code"] } }),
+  );
+  await page.clock.runFor(2_000);
+  await expect.poll(() => reads).toBe(1);
+
+  await card.getByRole("button", { name: "다른 방법으로 인증" }).click();
+  await expect(card.getByLabel("인증번호")).toBeVisible();
+  // 붙잡았던 읽기의 응답이 화면에 닿을 때까지 기다린다
+  const late = page.waitForResponse(`**/handoffs/${ID}/login`);
+  releaseRead();
+  await late;
+
+  await expect(card.getByLabel("인증번호")).toBeVisible();
+  await expect(card.getByTestId("login-approval")).toHaveCount(0);
+});
