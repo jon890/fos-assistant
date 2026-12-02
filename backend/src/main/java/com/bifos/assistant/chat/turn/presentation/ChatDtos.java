@@ -339,7 +339,10 @@ public final class ChatDtos {
     public record RenameConversationRequest(@NotNull String title) {
     }
 
-    public record ChooseModelTierRequest(@NotNull ModelSelectionMode mode, ModelTier tier) {
+    /**
+     * @param category 고를 범주. 빈 글이면 공용 범주다. 없으면(범주를 모르는 옛 화면) 지금 범주를 그대로 두고 단계만 바꾼다
+     */
+    public record ChooseModelTierRequest(@NotNull ModelSelectionMode mode, ModelTier tier, @Size(max = 64) String category) {
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -99,6 +100,8 @@ class AgentRunnerConnectorContextTest {
         when(started.id()).thenReturn(3L);
         when(completed.id()).thenReturn(3L);
         when(modelTiers.resolve(any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(modelTiers.resolveDelegated(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(modelTiers.resolveAutomatic(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
         when(executions.start(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
             .thenReturn(started);
         when(executions.complete(any(), any(), any(), any())).thenReturn(completed);
@@ -129,6 +132,7 @@ class AgentRunnerConnectorContextTest {
                 DelegationProperties.class,
                 new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 100, Duration.ofSeconds(20), Duration.ZERO))),
             modelTiers,
+            mock(ModelCategoryAvailability.class),
             Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC),
             mock(UserExecutionLimiter.class),
             proactiveChecks,

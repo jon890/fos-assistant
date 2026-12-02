@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
@@ -106,6 +107,8 @@ class AgentRunnerSubmitFailureTest {
         when(failed.id()).thenReturn(3L);
         when(failed.status()).thenReturn(ExecutionStatus.FAILED);
         when(modelTiers.resolve(any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(modelTiers.resolveDelegated(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(modelTiers.resolveAutomatic(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
         when(executions.start(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
             .thenReturn(started);
         when(executions.fail(any(), anyString())).thenReturn(failed);
@@ -131,6 +134,7 @@ class AgentRunnerSubmitFailureTest {
                 DelegationProperties.class,
                 new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 100, Duration.ofSeconds(20), Duration.ZERO))),
             modelTiers,
+            mock(ModelCategoryAvailability.class),
             Clock.systemUTC(),
             limiter,
             mock(ProactiveCheckRepository.class),

@@ -262,19 +262,22 @@ public class ChatController {
     }
 
 
+    /** 고를 수 있는 단계와 범주다. 대화를 주면 그 대화가 고른 범주와 그 대화에서만 남는 「쓸 수 없음」 범주를 함께 낸다. */
     @GetMapping("/model-tiers")
-    public ModelTierOptions modelTiers(@RequestParam String agentCode) {
+    public ModelTierOptions modelTiers(@RequestParam String agentCode, @RequestParam(required = false) UUID conversationId) {
         CurrentUser user = currentUser.require();
-        return modelTiers.optionsFor(user, agents.requireStartable(user, agentCode));
+        Agent agent = agents.requireStartable(user, agentCode);
+        return modelTiers.optionsFor(user, agent, conversationId == null ? null : access.requireOwn(user, conversationId));
     }
 
 
-    /** 대화가 고른 칸을 저장하고, 그 칸을 요청자의 다음 새 대화에도 남긴다. 바뀐 대화 한 줄을 돌려준다. */
+    /** 대화가 고른 범주와 칸을 저장하고, 그 쌍을 요청자의 다음 새 대화에도 남긴다. 바뀐 대화 한 줄을 돌려준다. */
     @PutMapping("/conversations/{conversationId}/model-tier")
     public ConversationView chooseModelTier(
         @PathVariable UUID conversationId, @Valid @RequestBody ChooseModelTierRequest request) {
         CurrentUser user = currentUser.require();
-        Conversation chosen = chat.chooseModelTier(user, access.requireOwnId(user, conversationId), request.mode(), request.tier());
+        Conversation chosen = chat.chooseModelTier(
+            user, access.requireOwnId(user, conversationId), request.mode(), request.tier(), request.category());
         return viewOf(chosen);
     }
 

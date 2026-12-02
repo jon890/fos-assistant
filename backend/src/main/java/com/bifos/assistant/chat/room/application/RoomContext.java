@@ -161,7 +161,7 @@ public class RoomContext {
      * 옛 session 에 요약 요청을 보내고 답을 돌려준다. 실패하면 비어 있다.
      *
      * <p>대화 밖 실행으로 남긴다. 대화에 질문 없는 루트 실행이 생기면 그 대화의 {@code memory_remember} 바로 저장이 늘 제안으로
-     * 내려가기 때문이다. 대화의 에이전트와 대화가 고른 모델로 돈다.
+     * 내려가기 때문이다. 대화의 에이전트와 대화가 고른 단계로 돌고 범주는 늘 공용이다(Claude 구독 스펙 REQ18).
      */
     private Optional<String> summarize(
         CurrentUser user, Agent agent, Conversation conversation, Optional<String> previous) {
@@ -172,7 +172,7 @@ public class RoomContext {
             ResolvedModelTier resolved;
             RuntimeException resolveFailure = null;
             try {
-                resolved = modelTiers.resolve(user, conversation, agent);
+                resolved = modelTiers.resolveAutomatic(user, conversation, agent, null);
             } catch (RuntimeException ex) {
                 resolveFailure = ex;
                 resolved = new ResolvedModelTier(ModelChoice.defaults(), null);

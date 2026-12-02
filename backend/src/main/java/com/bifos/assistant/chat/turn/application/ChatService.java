@@ -456,11 +456,15 @@ public class ChatService {
     }
 
 
-    /** 대화가 고른 칸을 저장하고 같은 트랜잭션에서 요청자의 기본 칸도 그 칸으로 바꾼다. */
+    /**
+     * 대화가 고른 범주와 칸을 저장하고 같은 트랜잭션에서 요청자의 기본 범주와 칸도 그 쌍으로 바꾼다.
+     *
+     * @param category 빈 글이면 공용 범주, null 이면 지금 범주를 그대로 둔다
+     */
     @Transactional
     public Conversation chooseModelTier(
-        CurrentUser user, Long conversationId, ModelSelectionMode mode, ModelTier tier) {
-        return chatConversationManagement.chooseModelTier(user, conversationId, mode, tier);
+        CurrentUser user, Long conversationId, ModelSelectionMode mode, ModelTier tier, String category) {
+        return chatConversationManagement.chooseModelTier(user, conversationId, mode, tier, category);
     }
 
 

@@ -1,0 +1,335 @@
+package com.bifos.assistant.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
+import com.bifos.assistant.chat.modelchoice.application.GroupModelCatalogService;
+import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
+import com.bifos.assistant.chat.modelchoice.application.ModelCategoryChoices;
+import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
+import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryUse;
+import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelCategoryKind;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 범주와 단계의 실행 해석, 범주 목록, 범주 고르기의 저장 규칙을 확인한다(Claude 구독 스펙 REQ5, REQ14, REQ17, REQ18). */
+class ModelCategoryResolutionTest {
+
+    private static final CurrentUser USER = new CurrentUser(1L, "member@example.com", "사용자", 10L, UserRole.MEMBER);
+
+    private static final String PERSONAL = "personal-sub";
+
+    private static final String PERSONAL_PROVIDER = "personal-provider";
+
+    private static final ModelOptions SHARED_OPTIONS = new ModelOptions(
+        "shared-provider",
+        "shared-fast",
+        List.of(new HermesModelCatalog.Provider("shared-provider", "공용", List.of("shared-fast", "shared-deep"), Map.of())),
+        List.of());
+
+    private final FakeModelSettingStore store = new FakeModelSettingStore();
+
+    private final AppUserRepository users = mock(AppUserRepository.class);
+
+    private final ModelOptionsService options = mock(ModelOptionsService.class);
+
+    private final ModelCategoryAvailability availability = mock(ModelCategoryAvailability.class);
+
+    private final ModelCategoryChoices choices = new ModelCategoryChoices(availability);
+
+    private final Agent agent = mock(Agent.class);
+
+    private ModelTierService service;
+
+
+    @BeforeEach
+    void setUp() {
+        ModelVisibilityService visibility = mock(ModelVisibilityService.class);
+        when(visibility.hiddenFor(any())).thenReturn(HiddenModels.none());
+        service = new ModelTierService(
+            store, users, options, visibility, mock(GroupModelCatalogService.class), availability, choices, Clock.systemUTC());
+        when(options.optionsForAgent(any(), any())).thenReturn(SHARED_OPTIONS);
+        when(availability.declaration(PERSONAL)).thenReturn(Optional.of(declaration()));
+        when(users.findById(1L)).thenReturn(Optional.empty());
+        store.setting(setting(
+            stops(stop(ModelTier.INSTANT, "shared-provider", "shared-fast"), stop(ModelTier.HIGH, "shared-provider", "shared-deep")),
+            stops(stop(ModelTier.MEDIUM, null, "personal-mid"), stop(ModelTier.PRO, null, "personal-top")),
+            ModelTier.MEDIUM));
+    }
+
+
+    @Test
+    @DisplayName("개인 구독 범주를 고른 대화는 선언의 provider 와 그 범주 단계의 모델로 돈다")
+    void personalCategoryUsesDeclaredProvider() {
+        use(CategoryUse.USABLE);
+
+        ResolvedModelTier resolved = service.resolve(USER, chosen(PERSONAL, ModelTier.PRO), agent);
+
+        assertThat(resolved.choice()).isEqualTo(ModelChoice.of(PERSONAL_PROVIDER, "personal-top", "high"));
+        assertThat(resolved.tier()).isEqualTo(ModelTier.PRO);
+        assertThat(resolved.category()).isEqualTo(PERSONAL);
+    }
+
+
+    @Test
+    @DisplayName("개인 구독 범주에서 비운 단계를 고른 대화는 그 범주의 기본 단계로 돈다")
+    void emptyPersonalTierFallsBackToCategoryDefault() {
+        use(CategoryUse.USABLE);
+
+        ResolvedModelTier resolved = service.resolve(USER, chosen(PERSONAL, ModelTier.HIGH), agent);
+
+        assertThat(resolved.choice().model()).isEqualTo("personal-mid");
+        assertThat(resolved.tier()).isEqualTo(ModelTier.MEDIUM);
+    }
+
+
+    @Test
+    @DisplayName("공용 범주에서 비운 단계를 고른 대화는 지금처럼 요청에 모델을 싣지 않는다")
+    void emptySharedTierSendsNoModel() {
+        ResolvedModelTier resolved = service.resolve(USER, chosen(null, ModelTier.PRO), agent);
+
+        assertThat(resolved.choice()).isEqualTo(ModelChoice.defaults());
+        assertThat(resolved.category()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("대화가 고른 범주의 토큰이 없으면 MODEL_CATEGORY_UNAVAILABLE 로 거절한다")
+    void chosenCategoryWithoutCredentialFails() {
+        use(CategoryUse.NO_CREDENTIAL);
+
+        assertThatThrownBy(() -> service.resolve(USER, chosen(PERSONAL, ModelTier.MEDIUM), agent))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MODEL_CATEGORY_UNAVAILABLE));
+    }
+
+
+    @Test
+    @DisplayName("대화가 고른 범주의 선언을 한 번도 읽지 못했으면 공용으로 돌리지 않고 거절한다")
+    void unreadableDeclarationsFail() {
+        use(CategoryUse.UNREADABLE);
+
+        assertThatThrownBy(() -> service.resolve(USER, chosen(PERSONAL, ModelTier.MEDIUM), agent))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MODEL_PROVIDER_UNREADABLE));
+    }
+
+
+    @Test
+    @DisplayName("관리자가 끈 범주를 고른 대화는 같은 단계의 공용 모델로 돈다")
+    void offeredNoLongerRunsShared() {
+        use(CategoryUse.NOT_OFFERED);
+
+        ResolvedModelTier resolved = service.resolve(USER, chosen(PERSONAL, ModelTier.HIGH), agent);
+
+        assertThat(resolved.choice()).isEqualTo(ModelChoice.of("shared-provider", "shared-deep", "high"));
+        assertThat(resolved.category()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("대화가 고른 범주는 profile 목록에 아직 인증됨이 아니어도 그대로 보낸다")
+    void chosenButNotAuthenticatedStillSends() {
+        use(CategoryUse.NOT_AUTHENTICATED);
+
+        assertThat(service.resolve(USER, chosen(PERSONAL, ModelTier.MEDIUM), agent).category()).isEqualTo(PERSONAL);
+    }
+
+
+    @Test
+    @DisplayName("사용자 기본에서 온 범주를 쓸 수 없으면 실패하지 않고 공용 범주로 시작한다")
+    void userDefaultCategoryFallsBackToShared() {
+        userDefault(PERSONAL, ModelTier.INSTANT);
+        use(CategoryUse.NO_CREDENTIAL);
+
+        ResolvedModelTier resolved = service.resolve(USER, mock(Conversation.class), agent);
+
+        assertThat(resolved.choice()).isEqualTo(ModelChoice.of("shared-provider", "shared-fast", "high"));
+    }
+
+
+    @Test
+    @DisplayName("자동 turn 은 대화가 개인 구독 범주를 골랐어도 공용 범주로 돈다")
+    void automaticTurnsUseShared() {
+        use(CategoryUse.USABLE);
+        Conversation conversation = chosen(PERSONAL, ModelTier.INSTANT);
+
+        assertThat(service.resolveAutomatic(USER, conversation, agent, null).choice().provider()).isEqualTo("shared-provider");
+        assertThat(service.resolveAutomatic(USER, conversation, agent, ModelTier.HIGH).choice().model()).isEqualTo("shared-deep");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 실행은 부모의 범주를 따르고 맡은 에이전트에서 쓸 수 없으면 공용 범주로 돈다")
+    void delegatedRunsFollowParentOrFallBack() {
+        Agent other = mock(Agent.class);
+        when(availability.judge(any(), eq(agent), any(), eq(PERSONAL))).thenReturn(CategoryUse.USABLE);
+        when(availability.judge(any(), eq(other), any(), eq(PERSONAL))).thenReturn(CategoryUse.NOT_OFFERED);
+        Conversation conversation = chosen(null, ModelTier.INSTANT);
+        CategoryChoice parent = new CategoryChoice(PERSONAL, ModelTier.PRO);
+
+        assertThat(service.resolveDelegated(USER, conversation, agent, parent).choice().provider()).isEqualTo(PERSONAL_PROVIDER);
+        assertThat(service.resolveDelegated(USER, conversation, other, parent).choice())
+            .isEqualTo(ModelChoice.of("shared-provider", "shared-fast", "high"));
+    }
+
+
+    @Test
+    @DisplayName("토큰을 지운 대화의 목록에만 쓸 수 없는 범주가 고른 상태로 남는다")
+    void unavailableCategoryStaysOnlyInItsConversation() {
+        use(CategoryUse.NO_CREDENTIAL);
+
+        ModelTierOptions chosenList = service.optionsFor(USER, agent, chosen(PERSONAL, ModelTier.MEDIUM));
+        ModelTierOptions freshList = service.optionsFor(USER, agent, null);
+
+        assertThat(chosenList.categories()).extracting(ModelTierOptions.Category::id, ModelTierOptions.Category::available)
+            .containsExactly(tuple(null, true), tuple(PERSONAL, false));
+        assertThat(chosenList.selectedCategory()).isEqualTo(PERSONAL);
+        assertThat(freshList.categories()).extracting(ModelTierOptions.Category::kind).containsExactly(ModelCategoryKind.SHARED);
+        assertThat(freshList.selectedCategory()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("쓸 수 있는 개인 구독 범주는 채운 단계와 기본 단계를 함께 낸다")
+    void usableCategoryListsFilledTiers() {
+        use(CategoryUse.USABLE);
+        userDefault(PERSONAL, null);
+
+        ModelTierOptions listed = service.optionsFor(USER, agent, null);
+
+        ModelTierOptions.Category personal = listed.categories().get(1);
+        assertThat(personal.name()).isEqualTo("구독");
+        assertThat(personal.defaultTier()).isEqualTo(ModelTier.MEDIUM);
+        assertThat(personal.tiers()).extracting(ModelTierOptions.Tier::tier).containsExactly(ModelTier.MEDIUM, ModelTier.PRO);
+        assertThat(personal.tiers()).extracting(ModelTierOptions.Tier::provider).containsOnlyNulls();
+        assertThat(listed.selectedCategory()).isEqualTo(PERSONAL);
+    }
+
+
+    @Test
+    @DisplayName("범주를 바꾸면 채운 단계는 이어 쓰고 빈 단계는 그 범주의 기본 단계로 바꾼다")
+    void switchingKeepsOrDefaultsTier() {
+        use(CategoryUse.USABLE);
+        ModelSetting setting = store.current();
+
+        assertThat(choices.choose(USER, agent, setting, chosen(null, ModelTier.PRO), true, PERSONAL, ModelTier.PRO))
+            .isEqualTo(new CategoryChoice(PERSONAL, ModelTier.PRO));
+        assertThat(choices.choose(USER, agent, setting, chosen(null, ModelTier.HIGH), true, PERSONAL, ModelTier.HIGH))
+            .isEqualTo(new CategoryChoice(PERSONAL, ModelTier.MEDIUM));
+        assertThat(choices.choose(USER, agent, setting, chosen(PERSONAL, ModelTier.MEDIUM), true, null, ModelTier.MEDIUM))
+            .isEqualTo(new CategoryChoice(null, ModelTier.INSTANT));
+    }
+
+
+    @Test
+    @DisplayName("공용 단계표가 모두 비었으면 범주만 바꾸고 단계를 비운다")
+    void switchingToEmptySharedClearsTier() {
+        store.setting(setting(stops(), stops(stop(ModelTier.MEDIUM, null, "personal-mid")), null));
+        use(CategoryUse.NO_CREDENTIAL);
+
+        assertThat(choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), true, null, ModelTier.MEDIUM))
+            .isEqualTo(new CategoryChoice(null, null));
+    }
+
+
+    @Test
+    @DisplayName("쓸 수 없는 범주로 바꾸거나 다시 고르는 요청은 거절한다")
+    void unavailableCategoryIsRejected() {
+        use(CategoryUse.NO_CREDENTIAL);
+
+        assertThatThrownBy(() -> choices.choose(USER, agent, store.current(), chosen(null, ModelTier.INSTANT), true, PERSONAL, ModelTier.INSTANT))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        assertThatThrownBy(() -> choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), true, PERSONAL, ModelTier.PRO))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+    }
+
+
+    @Test
+    @DisplayName("범주 없는 옛 요청은 지금 범주를 그대로 두고 단계만 바꾼다")
+    void legacyBodyKeepsCategory() {
+        use(CategoryUse.USABLE);
+
+        assertThat(choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), false, null, ModelTier.PRO))
+            .isEqualTo(new CategoryChoice(PERSONAL, ModelTier.PRO));
+        assertThatThrownBy(() -> choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), false, null, ModelTier.HIGH))
+            .isInstanceOf(ApiException.class);
+    }
+
+
+    private void use(CategoryUse use) {
+        when(availability.judge(any(), any(), any(), eq(PERSONAL))).thenReturn(use);
+    }
+
+
+    private void userDefault(String category, ModelTier tier) {
+        AppUser stored = mock(AppUser.class);
+        when(stored.modelDefaultCategory()).thenReturn(category);
+        when(stored.modelDefaultTier()).thenReturn(tier == null ? null : tier.name());
+        when(users.findById(1L)).thenReturn(Optional.of(stored));
+    }
+
+
+    private static Conversation chosen(String category, ModelTier tier) {
+        Conversation conversation = mock(Conversation.class);
+        when(conversation.modelSelectionMode()).thenReturn(ModelSelectionMode.TIER);
+        when(conversation.modelCategory()).thenReturn(category);
+        when(conversation.modelTier()).thenReturn(tier);
+        return conversation;
+    }
+
+
+    private static ModelProviderDeclaration declaration() {
+        return new ModelProviderDeclaration(
+            PERSONAL, "구독", "구독 이름", PERSONAL_PROVIDER, List.of(), List.of(), true);
+    }
+
+
+    private static ModelSetting setting(List<ModelSetting.Stop> shared, List<ModelSetting.Stop> personal, ModelTier defaultTier) {
+        return new ModelSetting(shared, defaultTier, HiddenModels.none(), null,
+            Map.of(PERSONAL, new ModelSetting.PersonalCategory(true, personal)));
+    }
+
+
+    private static ModelSetting.Stop stop(ModelTier tier, String provider, String model) {
+        return new ModelSetting.Stop(tier, provider, model, "high");
+    }
+
+
+    /** 준 칸만 채우고 나머지는 비운 다섯 칸이다. */
+    private static List<ModelSetting.Stop> stops(ModelSetting.Stop... filled) {
+        return Arrays.stream(ModelTier.values())
+            .map(tier -> Arrays.stream(filled).filter(it -> it.tier() == tier).findFirst().orElse(ModelSetting.Stop.empty(tier)))
+            .toList();
+    }
+}

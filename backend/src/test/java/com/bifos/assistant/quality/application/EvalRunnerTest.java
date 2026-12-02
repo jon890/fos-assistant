@@ -280,7 +280,7 @@ class EvalRunnerTest {
 
         verify(chat).chooseTierForTask(CONVERSATION, ModelTier.HIGH);
         // 사람 화면의 단계 고르기는 사용자 기본 단계까지 바꾼다. 평가는 그 길을 쓰지 않는다.
-        verify(chat, never()).chooseModelTier(any(), any(), any(), any());
+        verify(chat, never()).chooseModelTier(any(), any(), any(), any(), any());
     }
 
 

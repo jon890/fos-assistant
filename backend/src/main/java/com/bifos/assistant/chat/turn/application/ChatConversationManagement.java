@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.modelchoice.application.ModelCategoryChoices;
+import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.room.application.RoomConversations;
@@ -31,6 +34,8 @@ class ChatConversationManagement {
     private final ConversationAccess access;
     private final AgentService agents;
     private final ModelTierService modelTiers;
+    private final ModelCategoryChoices categoryChoices;
+    private final ModelSettingStore modelSettings;
     private final Clock clock;
     private final PendingMessageStore pendingMessages;
     private final FoundLinks foundLinks;
@@ -56,23 +61,34 @@ class ChatConversationManagement {
 
 
     /**
-     * 대화가 고른 칸을 저장하고 그 칸을 요청자의 기본 칸으로도 남긴다. 칸을 고르는 모드만 받는다.
+     * 대화가 고른 범주와 칸을 저장하고 그 쌍을 요청자의 기본값으로도 남긴다. 칸을 고르는 모드만 받는다.
      *
-     * <p>ChatGPT 가 고른 thinking 시간을 다음 대화에 남기듯, 고른 칸이 다음 새 대화의 처음 위치가 된다
-     * (ADR-20261101 / model-setting 의 「기본 칸」). 부르는 쪽({@code ChatService})의 트랜잭션 안에서 함께 바꾼다.
+     * <p>ChatGPT 가 고른 thinking 시간을 다음 대화에 남기듯, 고른 쌍이 다음 새 대화의 처음 위치가 된다
+     * (ADR-20261101 / model-setting 의 「기본 칸」). 부르는 쪽({@code ChatService})의 트랜잭션 안에서 대화 줄을 잠그고 함께 바꾼다.
+     * 범주를 바꾸면 바꾼 범주에서 이어 쓸 칸을 그 자리에서 정한다(Claude 구독 설계 「범주 고르기」).
+     *
+     * @param category 빈 글이면 공용 범주, null 이면 지금 범주를 그대로 두고 칸만 바꾼다
      */
-    Conversation chooseModelTier(CurrentUser user, Long conversationId, ModelSelectionMode mode, ModelTier tier) {
-        Conversation conversation = access.requireOwn(user, conversationId);
-        if (mode != ModelSelectionMode.TIER || tier == null) {
+    Conversation chooseModelTier(
+        CurrentUser user, Long conversationId, ModelSelectionMode mode, ModelTier tier, String category) {
+        access.requireOwn(user, conversationId);
+        if (mode != ModelSelectionMode.TIER) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "invalid model tier selection");
         }
+        Conversation conversation = conversations.findActiveForUpdate(conversationId, user.id())
+            .orElseThrow(() -> new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist"));
         Agent agent = agents.requireStartable(
             user, agents.requireById(conversation.agentId()).code());
-        modelTiers.resolveTier(user, tier, agent);
-        if (conversations.chooseModelTierIfActive(conversationId, user.id(), mode, tier) == 0) {
+        String target = category == null || category.isBlank() ? null : category.strip();
+        CategoryChoice choice = categoryChoices.choose(
+            user, agent, modelSettings.read(user.groupId()), conversation, category != null, target, tier);
+        if (choice.category() == null && choice.tier() != null) {
+            modelTiers.resolveTier(user, choice.tier(), agent);
+        }
+        if (conversations.chooseModelIfActive(conversationId, user.id(), mode, choice.tier(), choice.category()) == 0) {
             throw new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist");
         }
-        modelTiers.saveUserDefault(user, tier);
+        modelTiers.saveUserDefault(user, choice);
         return access.requireOwn(user, conversationId);
     }
 

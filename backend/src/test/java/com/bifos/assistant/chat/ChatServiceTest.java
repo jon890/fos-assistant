@@ -307,7 +307,7 @@ class ChatServiceTest {
         for (var invalid : List.of(
             new ModelTierSelection(null, ModelTier.INSTANT),
             new ModelTierSelection(ModelSelectionMode.TIER, null))) {
-            assertThatThrownBy(() -> chat.chooseModelTier(dad, conversation.id(), invalid.mode(), invalid.tier()))
+            assertThatThrownBy(() -> chat.chooseModelTier(dad, conversation.id(), invalid.mode(), invalid.tier(), null))
                 .as("%s", invalid)
                 .isInstanceOfSatisfying(
                     ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
@@ -325,7 +325,7 @@ class ChatServiceTest {
         Conversation first = conversations.save(Conversation.startedForRoom(dad.id(), "첫 대화", agent.id(), Instant.now()));
         Conversation second = conversations.save(Conversation.startedForRoom(dad.id(), "다음 대화", agent.id(), Instant.now()));
 
-        chat.chooseModelTier(dad, first.id(), ModelSelectionMode.TIER, ModelTier.HIGH);
+        chat.chooseModelTier(dad, first.id(), ModelSelectionMode.TIER, ModelTier.HIGH, null);
 
         assertThat(users.findById(dad.id()).orElseThrow().modelDefaultTier()).isEqualTo(ModelTier.HIGH.name());
         assertThat(conversations.findById(second.id()).orElseThrow().modelSelectionMode())
@@ -347,8 +347,8 @@ class ChatServiceTest {
         CurrentUser dad = member("dad@example.com", "dad");
         Agent agent = agents.findByCode("dad").orElseThrow();
         Conversation conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", agent.id(), Instant.now()));
-        transactions.executeWithoutResult(status -> conversations.chooseModelTierIfActive(
-            conversation.id(), dad.id(), ModelSelectionMode.TIER, ModelTier.INSTANT));
+        transactions.executeWithoutResult(status -> conversations.chooseModelIfActive(
+            conversation.id(), dad.id(), ModelSelectionMode.TIER, ModelTier.INSTANT, null));
         groupSettings.save(GroupSetting.of(
             dad.groupId(), GroupSetting.MODEL, "{\"version\":99}", Instant.parse("2026-11-01T00:00:00Z")));
 
