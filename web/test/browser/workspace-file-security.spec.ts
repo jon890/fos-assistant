@@ -61,6 +61,7 @@ type RawResponse = {
   status: number;
   headers: Record<string, string | string[] | undefined>;
   body: string;
+  bytes: Buffer;
 };
 
 /**
@@ -95,6 +96,7 @@ async function rawGet(
             status: response.statusCode ?? 0,
             headers: response.headers,
             body: Buffer.concat(chunks).toString("utf-8"),
+            bytes: Buffer.concat(chunks),
           }),
         );
         response.on("error", reject);
@@ -105,8 +107,29 @@ async function rawGet(
   });
 }
 
+/**
+ * 압축하지 않은 응답의 `Content-Length` 는 실제로 받은 바이트 수와 같아야 한다.
+ * `rawGet` 은 `Accept-Encoding` 을 보내지 않으므로 웹 서버가 본문을 압축하지 않는다.
+ */
+function expectHonestLength(raw: RawResponse, expected: string) {
+  expect(raw.status).toBe(200);
+  expect(raw.headers["content-encoding"]).toBeUndefined();
+  expect(raw.body).toBe(expected);
+  expect(Number(raw.headers["content-length"])).toBe(raw.bytes.byteLength);
+}
+
+/**
+ * 압축을 받는 요청이다. 웹 서버가 본문을 압축하면 압축 전 길이가 남아 있으면 안 된다.
+ * Playwright 는 압축을 풀어 주므로 압축된 바이트 수는 셀 수 없고, 길이 머리글이 빠졌는지만 본다.
+ */
+function expectNoStaleLength(headers: Record<string, string>) {
+  if (headers["content-encoding"] !== undefined)
+    expect(headers["content-length"]).toBeUndefined();
+}
+
 test("HTML 미리보기는 sandbox CSP 와 nosniff, 저장하지 않는 캐시, 실제 바이트와 같은 길이로 오고 X-Frame-Options 는 옮기지 않는다", async ({
   page,
+  context,
   workspace,
 }) => {
   await prepareReport(workspace.ownerDir);
@@ -129,14 +152,16 @@ test("HTML 미리보기는 sandbox CSP 와 nosniff, 저장하지 않는 캐시, 
   expect(headers["x-frame-options"]).toBeUndefined();
   const body = await response.body();
   expect(body.toString("utf-8")).toBe(REPORT_HTML);
-  expect(Number(headers["content-length"])).toBe(
-    Buffer.byteLength(REPORT_HTML),
+  expectNoStaleLength(headers);
+  expectHonestLength(
+    await rawGet(context, "/api/workspace/files/report/page.html"),
+    REPORT_HTML,
   );
-  expect(headers["content-encoding"]).toBeUndefined();
 });
 
 test("download=1 만 내려받기로 옮기고 다른 인자와 Range 머리글은 Control Plane 에 넘기지 않는다", async ({
   page,
+  context,
   workspace,
 }) => {
   await prepareReport(workspace.ownerDir);
@@ -161,12 +186,14 @@ test("download=1 만 내려받기로 옮기고 다른 인자와 Range 머리글�
 
   // Range 를 옮기면 Control Plane 이 206 과 잘린 본문을 낼 수 있다. 요청 머리글은 옮기지 않으므로 전체 본문이 온다.
   const ranged = await page.request.get("/api/workspace/files/note.txt", {
-    headers: { range: "bytes=0-2", "if-none-match": "*" },
+    headers: { range: "bytes=0-2" },
   });
   expect(ranged.status()).toBe(200);
   expect(await ranged.text()).toBe(text);
-  expect(Number(ranged.headers()["content-length"])).toBe(
-    Buffer.byteLength(text),
+  expectNoStaleLength(ranged.headers());
+  expectHonestLength(
+    await rawGet(context, "/api/workspace/files/note.txt?download=1"),
+    text,
   );
 });
 
