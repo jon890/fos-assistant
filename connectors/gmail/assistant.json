@@ -2,7 +2,7 @@
   "schema": 2,
   "id": "gmail",
   "title": "Gmail",
-  "description": "Gmail 의 메일과 라벨, 필터를 읽습니다. 사용자가 승인하면 초안을 만들고 메일과 답장을 보내며, 라벨과 필터를 만들거나 바꿉니다. 메일을 지우지 않습니다.",
+  "description": "Gmail 의 메일과 라벨, 필터를 읽습니다. 사용자가 승인하면 초안을 만들고 메일과 답장을 보내며, 라벨을 만들거나 바꾸고 필터를 만들거나 지웁니다. 메일을 지우지 않습니다.",
   "icon": "icon.svg",
   "link": "https://mail.google.com/",
   "readme_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/gmail/README.md",
