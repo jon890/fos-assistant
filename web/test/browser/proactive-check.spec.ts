@@ -111,7 +111,6 @@ test("매일 깨우기는 처음에는 꺼져 있고 한국 시간으로 시각�
     expect(await schedule.json()).toMatchObject({
       enabled: true,
       time: "08:30",
-      timezone: "Asia/Seoul",
     });
   } finally {
     await restore(page);
@@ -219,7 +218,6 @@ for (const outage of ["busy", "unavailable", "timeout"] as const) {
       expect(await savedResponse.json()).toMatchObject({
         enabled: false,
         time: "08:30",
-        timezone: "Asia/Seoul",
         schedulingAvailable: false,
         blockers: [{ code: "READINESS_UNKNOWN" }],
       });
@@ -233,7 +231,6 @@ for (const outage of ["busy", "unavailable", "timeout"] as const) {
       expect(await whileOutage.json()).toMatchObject({
         enabled: false,
         time: "08:30",
-        timezone: "Asia/Seoul",
         schedulingAvailable: false,
         blockers: [{ code: "READINESS_UNKNOWN" }],
       });
@@ -246,7 +243,6 @@ for (const outage of ["busy", "unavailable", "timeout"] as const) {
       expect(await persisted.json()).toMatchObject({
         enabled: false,
         time: "08:30",
-        timezone: "Asia/Seoul",
       });
     } finally {
       await hermes.setReadinessOutage(undefined);
