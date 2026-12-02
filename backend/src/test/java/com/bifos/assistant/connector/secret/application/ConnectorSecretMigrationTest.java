@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.secret.application;
 
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -86,6 +88,9 @@ class ConnectorSecretMigrationTest {
 
     @Autowired
     HermesConnectorClient connector;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
 
     @BeforeEach
@@ -185,6 +190,24 @@ class ConnectorSecretMigrationTest {
 
 
     @Test
+    @DisplayName("옮기기 전에 다시 등록해 암호문이 이미 있으면 낡은 보관 파일 값과 다르더라도 암호문을 두고 Hermes 쪽만 지운다")
+    void existingSealedValuesWinOverStaleVault() {
+        ConnectorConnection connection = legacyConnection(user(), LOCAL);
+        secretsInTransaction(connection, Map.of("token", "synthetic-newer-value-02"));
+        when(dashboard.export(connection.vault(), LOCAL, List.of())).thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
+
+        SecretMigrationCounts counts = migration.runOnce();
+
+        assertThat(counts.already()).isEqualTo(1);
+        assertThat(counts.mismatch()).isZero();
+        ConnectorConnection kept = connections.findById(connection.id()).orElseThrow();
+        assertThat(secrets.open(kept)).contains(Map.of("token", "synthetic-newer-value-02"));
+        assertThat(kept.fields().auth().reconnectRequired()).isFalse();
+        verify(dashboard).purge(connection.vault(), LOCAL, VALUES_URL, List.of());
+    }
+
+
+    @Test
     @DisplayName("원격 플러그인 연결은 정의를 바꾸지 않고 대조한 뒤 보관 파일만 지운다")
     void remoteConnectionDeletesOnlyTheVault() {
         ConnectorConnection connection = legacyConnection(user(), REMOTE);
@@ -196,6 +219,11 @@ class ConnectorSecretMigrationTest {
         assertThat(counts).isEqualTo(new SecretMigrationCounts(1, 0, 0, 0, 0, 1, 0));
         verify(connector).deleteVault(connection.vault());
         verify(dashboard, never()).purge(eq(connection.vault()), anyString(), anyString(), anyList());
+    }
+
+
+    private void secretsInTransaction(ConnectorConnection connection, Map<String, String> values) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> secrets.seal(connection, values));
     }
 
 

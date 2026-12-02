@@ -1,5 +1,11 @@
 package com.bifos.assistant.connector;
 
+import org.springframework.test.util.ReflectionTestUtils;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.crypto.domain.OwnedTextCipher;
+import static org.mockito.Mockito.mock;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -220,6 +226,42 @@ class ConnectorSecretsRegistrationTest {
             assertThat(values.toString()).doesNotContain(TOKEN);
         });
         assertThat(requestValues.forBinding("no-such-profile", DEMO)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("KEK 를 쓸 수 없으면 확인 도구를 부르기 전에 SECRET_STORE_UNAVAILABLE 로 끝나고 연결 줄을 만들지 않는다")
+    void unavailableKeyRefusesRegistrationBeforeVerifying() {
+        CurrentUser user = user();
+        OwnedTextCipher disabled = mock(OwnedTextCipher.class);
+        when(disabled.enabled()).thenReturn(false);
+        Object original = ReflectionTestUtils.getField(service, "secrets");
+        ReflectionTestUtils.setField(service, "secrets", new ConnectorSecretStore(disabled, connections));
+        try {
+            assertThatThrownBy(() -> service.register(user, DEMO, Map.of("token", TOKEN))).isInstanceOfSatisfying(
+                ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.SECRET_STORE_UNAVAILABLE));
+        } finally {
+            ReflectionTestUtils.setField(service, "secrets", original);
+        }
+
+        assertThat(connections.findByUserIdAndConnectorId(user.id(), DEMO)).isEmpty();
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
+        verify(connector, never()).putVault(anyString(), anyString(), anyMap());
+    }
+
+
+    @Test
+    @DisplayName("오래된 엔티티를 저장해도 전용 update 로 쓴 암호문을 덮지 않는다")
+    void staleEntitySaveKeepsSealedValues() {
+        CurrentUser user = user();
+        service.register(user, DEMO, Map.of("token", TOKEN));
+        ConnectorConnection stale = stored(user, DEMO);
+        service.register(user, DEMO, Map.of("token", NEW_TOKEN));
+
+        stale.recordUndeclaredTools(3);
+        connections.save(stale);
+
+        assertThat(secrets.open(stored(user, DEMO))).contains(Map.of("token", NEW_TOKEN));
     }
 
 

@@ -200,7 +200,7 @@ public class ConnectorSecretMigration {
     /**
      * 주인 행을 잠그고 값을 감싸 쓴 뒤 다시 풀어 대조한다. 대조가 틀리면 되돌린다.
      *
-     * @return 감싸 썼으면 {@link Outcome#MOVED}, 이미 있던 암호문과 맞으면 {@link Outcome#ALREADY}, 옮길 값이 없거나 틀리면
+     * @return 감싸 썼으면 {@link Outcome#MOVED}, 암호문이 이미 있으면 {@link Outcome#ALREADY}, 옮길 값이 없거나 대조가 틀리면
      * {@link Outcome#MISMATCH}. 그 사이 해제됐으면 빈 값이다
      */
     private Optional<Outcome> seal(long connectionId, long userId, Exported exported) {
@@ -211,15 +211,12 @@ public class ConnectorSecretMigration {
             return Optional.empty();
         }
         Optional<Map<String, String>> existing = secrets.open(current.get());
-        boolean carried = exported.source() == Source.VAULT || exported.source() == Source.ENV;
         if (existing.isPresent()) {
-            // 앞 주기가 파일을 지운 뒤 멈췄으면 받은 값이 없다. 남은 지우기와 정의 바꾸기만 한다.
-            if (exported.source() == Source.NONE || (carried && existing.get().equals(exported.values()))) {
-                return Optional.of(Outcome.ALREADY);
-            }
-            return Optional.of(Outcome.MISMATCH);
+            // 암호문이 이미 있으면 그것이 원본이다. 확인 도구를 통과한 등록이나 앞 주기의 대조가 쓴 값이다. 받은 값이 다르면 옮기기 전에 다시
+            // 등록해 Hermes 쪽 파일이 낡은 것이고, 앞 주기가 파일을 지운 뒤 멈췄으면 받은 값이 없다. 어느 쪽이든 남은 지우기와 정의 바꾸기만 한다.
+            return Optional.of(Outcome.ALREADY);
         }
-        if (!carried) {
+        if (exported.source() != Source.VAULT && exported.source() != Source.ENV) {
             return Optional.of(Outcome.MISMATCH);
         }
         secrets.seal(current.get(), exported.values());

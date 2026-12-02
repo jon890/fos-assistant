@@ -11,6 +11,8 @@
 - 원격 플러그인 연결은 purge 를 부르지 않는다(대시보드가 원격을 거절한다). 대조한 뒤 해제와 같은 `DELETE /api/connector-vault` 로 보관 파일만 지우고 `vault_stored` 를 거짓으로 둔다. 원격 사본은 PR3 이 다시 연다
 - `vault_stored` 가 참이면 대시보드가 지금처럼 보관 파일을 읽고, 거짓이고 암호문이 있으면 Control Plane 이 값을 본문에 넣는다(`ConnectorConnection.valuesInBody`). 칸 없는 플러그인도 빈 값을 감싸 두어 바인딩을 붙일 수 있는지를 한 규칙으로 본다
 - "위임 제한 시간 설정" 은 내장 위임 기한(`NativeDelegationSweep.DEADLINE`, 1시간)으로 읽는다
+- 옮기기는 암호문이 이미 있으면 그것을 원본으로 보고 받은 값과 비교하지 않은 채 지우기와 정의 바꾸기만 한다. 다르면 옮기기 전에 다시 등록해 Hermes 쪽 파일이 낡은 것이기 때문이다. 대조는 이번 주기에 감싸 쓴 값에만 한다
+- 옮기기 전에 다시 등록한 연결은 `vault_stored` 가 거짓이 되어 옮기기 대상에서 빠지므로, 남은 옛 보관 파일과 사본은 해제하거나 PR2 의 대상 다시 열기가 돌 때 지워진다. 그동안 값은 암호문 칸에서만 나간다
 - 값 표식, 값 받기, 실행 밖 호출의 값 찾기, 옮기기는 새 하위 기능 `connector.secret` 에 둔다. `connector.connection.application` 과 `connector.approval.application` 이 클래스 상한에 닿아 있었다([ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md)). 실행 밖 호출의 값은 대시보드 클라이언트가 `hermes.application.port.ConnectorRequestValuesSource` 로 바인딩마다 찾는다
 
 ## 요구사항 연결
