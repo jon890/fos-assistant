@@ -11,5 +11,5 @@
 | [Agent Runtime 추상화](runtime-abstraction/README.md) | 구현됨 | [스펙](runtime-abstraction/spec.md), [설계](runtime-abstraction/design.md) |
 | [서버 비밀값](secret-store/README.md) | 일부 구현 | [스펙](secret-store/spec.md), [설계](secret-store/design.md) |
 | [서비스 시간대](service-timezone/README.md) | 일부 구현 | [스펙](service-timezone/spec.md), [설계](service-timezone/design.md) |
-| [사용자 비밀값 보관](user-secret-store/README.md) | 스펙만 | [스펙](user-secret-store/spec.md) |
+| [사용자 비밀값 보관](user-secret-store/README.md) | 설계까지 | [스펙](user-secret-store/spec.md), [설계](user-secret-store/design.md) |
 | [사용자와 로그인](users/README.md) | 구현됨 | 없음 |
