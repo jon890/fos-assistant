@@ -4,7 +4,7 @@
 
 PC 와 휴대폰 모두 기본 대화 하나로 일을 맡기고, 휴대폰은 아래 탭 바(대화, 사용 사례, 연결, 설정)로 오가는 기능이다. 합의한 변경과 단계는 [스펙](spec.md)과 [설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `web/src/components/shell/places.tsx`, `web/src/components/shell/place-of.ts`, `web/src/components/shell/mobile-top-bar.tsx`, `web/src/components/shell/chat-chrome.tsx`, `web/src/components/shell/use-keyboard-viewport.ts`, `web/src/components/shell/history-list.tsx`, `web/src/components/shell/settings-account.tsx`, `web/src/components/use-cases/use-case-list.tsx`, `web/src/lib/use-cases.ts`, `web/src/lib/todo.ts`
+covers: `web/src/components/shell/places.tsx`, `web/src/components/shell/place-of.ts`, `web/src/components/shell/mobile-top-bar.tsx`, `web/src/components/shell/chat-chrome.tsx`, `web/src/components/shell/use-keyboard-viewport.ts`, `web/src/components/shell/history-list.tsx`, `web/src/components/shell/settings-account.tsx`, `web/src/components/use-cases/use-case-list.tsx`, `web/src/components/use-cases/use-case-look.tsx`, `web/src/lib/use-cases.ts`, `web/src/lib/todo.ts`
 
 ## 요구
 
@@ -34,7 +34,8 @@ covers: `web/src/components/shell/places.tsx`, `web/src/components/shell/place-o
 
 ## 사용 사례 탭
 
-`/use-cases` 는 Control Plane 의 사용 사례 묶음 API(PR2 가 만든다)가 주는 두 묶음(`available`, `connectable`)을 카드로 보인다. 카드는 제목, 한 줄 설명, 플러그인 이름이다. Control Plane 에 이 API 가 아직 없으면(404) 두 묶음을 비우고 빈 상태를 보인다. 묶음 판정과 사례 선언은 [설계](design.md) 의 「사용 사례(PR1, PR2)」 가 갖는다.
+`/use-cases` 는 Control Plane 의 사용 사례 묶음 API 가 주는 두 묶음(`available`, `connectable`)을 카드로 보인다. 카드는 범주 색의 사례 아이콘, 제목, 한 줄 설명, 플러그인 이름이고, 아래 묶음은 플러그인 이름 대신 "<플러그인> 연결 필요" 를 보인다. 묶음 머리에 카드 수가 있다. Control Plane 에 이 API 가 아직 없으면(404) 두 묶음을 비우고 빈 상태를 보인다. 묶음 판정과 사례 선언은 [설계](design.md) 의 "사용 사례(PR1, PR2)" 가 갖는다.
 
 - 위 카드의 「시작하기」 는 사례의 글을 탭 사이 저장소에 두고 `/` 로 옮긴다. 기본 대화가 이력을 다 읽은 뒤 그 글을 꺼내 지우고 보낸다. 답이 도는 중이면 대기열에 들어간다. 주소에는 글을 넣지 않는다
 - 아래 카드의 「연결하기」 는 그 플러그인의 연결 화면(`/connections/{id}`)으로 간다
+- 맨 위 가로 범주 칩("전체" 와 카드가 있는 범주)을 누르면 두 묶음에 그 범주의 카드만 남는다. 처음은 "전체" 다. 범주와 아이콘은 사례 선언의 `category`, `icon` 에서 오고, 범주 목록과 아이콘 이름은 `lib/use-cases.ts` 가 갖는다. 모르는 범주는 "그 밖", 모르는 아이콘은 기본 아이콘이다([설계](design.md) 의 "범주 칩과 아이콘")

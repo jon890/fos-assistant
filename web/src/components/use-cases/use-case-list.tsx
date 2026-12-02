@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -11,12 +12,18 @@ import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
 import { PAGE_HEADS } from "@/lib/page-head";
 import { fetchUseCases } from "@/lib/use-case-api";
 import {
+  ALL_CATEGORIES,
+  USE_CASE_CATEGORIES,
   USE_CASE_PROMPT_KEY,
-  safeUseCases,
   caseKey,
+  inCategory,
+  safeUseCases,
+  shownCategories,
+  type CategoryFilter,
   type UseCaseCard,
   type UseCases,
 } from "@/lib/use-cases";
+import { CardIcon, CategoryIcon } from "./use-case-look";
 
 async function readUseCases(): Promise<UseCases | string> {
   try {
@@ -28,7 +35,14 @@ async function readUseCases(): Promise<UseCases | string> {
   }
 }
 
-function CardBody({ card }: { card: UseCaseCard }) {
+/** 아래 묶음의 카드는 플러그인 이름 대신 「<플러그인> 연결 필요」 를 보인다 */
+function CardBody({
+  card,
+  connectable,
+}: {
+  card: UseCaseCard;
+  connectable: boolean;
+}) {
   return (
     <div className="min-w-0 flex-1">
       <p className="font-medium break-words">{card.title}</p>
@@ -37,21 +51,91 @@ function CardBody({ card }: { card: UseCaseCard }) {
       ) : null}
       {card.connectorTitle ? (
         <p className="mt-1 text-xs text-muted-foreground">
-          {card.connectorTitle}
+          {connectable
+            ? `${card.connectorTitle} 연결 필요`
+            : card.connectorTitle}
         </p>
       ) : null}
     </div>
   );
 }
 
+function categoryLabel(filter: CategoryFilter): string {
+  if (filter === ALL_CATEGORIES) return "전체";
+  return (
+    USE_CASE_CATEGORIES.find((category) => category.id === filter)?.label ??
+    filter
+  );
+}
+
+/** 맨 위 가로 칩이다. 칸이 모자라면 옆으로 밀어 본다 */
+function CategoryChips({
+  categories,
+  selected,
+  onSelect,
+}: {
+  categories: CategoryFilter[];
+  selected: CategoryFilter;
+  onSelect(filter: CategoryFilter): void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="범주"
+      className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+    >
+      {categories.map((filter) => (
+        <button
+          key={filter}
+          type="button"
+          aria-pressed={filter === selected}
+          data-testid="use-case-category"
+          onClick={() => onSelect(filter)}
+          className={cn(
+            "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm",
+            filter === selected
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-border bg-card hover:bg-muted",
+          )}
+        >
+          <CategoryIcon filter={filter} />
+          {categoryLabel(filter)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SectionHead({
+  id,
+  label,
+  count,
+}: {
+  id: string;
+  label: string;
+  count: number;
+}) {
+  return (
+    <h2
+      id={id}
+      className="mb-2 flex items-baseline gap-2 text-sm font-medium text-muted-foreground"
+    >
+      {label}
+      <span className="text-xs font-normal">{count}</span>
+    </h2>
+  );
+}
+
 /**
  * 사용 사례 탭이다(single-chat-ui spec REQ5). 위 묶음의 「시작하기」 는 그 글을 기본 대화에서 보내고, 아래 묶음은 그 플러그인의
- * 연결 화면으로 간다. 글은 주소에 넣지 않고 탭 사이 저장소로 넘긴다(design DECISION20).
+ * 연결 화면으로 간다. 글은 주소에 넣지 않고 탭 사이 저장소로 넘긴다(design DECISION20). 맨 위 범주 칩으로 두 묶음을 함께 거르고 처음은
+ * 「전체」 다(spec DECISION55).
  */
 export function UseCaseList() {
   const router = useRouter();
   const [cases, setCases] = useState<UseCases | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<CategoryFilter>(ALL_CATEGORIES);
 
   const load = useCallback(() => {
     void readUseCases().then((result) => {
@@ -77,6 +161,13 @@ export function UseCaseList() {
     cases !== null &&
     cases.available.length === 0 &&
     cases.connectable.length === 0;
+  const categories = cases === null ? [] : shownCategories(cases);
+  // 다시 읽은 뒤 고른 범주의 카드가 없어졌으면 「전체」 로 본다.
+  const selected =
+    filter !== ALL_CATEGORIES && categories.includes(filter)
+      ? filter
+      : ALL_CATEGORIES;
+  const shown = cases === null ? null : inCategory(cases, selected);
 
   return (
     <PageFrame {...PAGE_HEADS.useCases}>
@@ -98,22 +189,29 @@ export function UseCaseList() {
         />
       ) : (
         <div className="flex flex-col gap-6">
-          {cases.available.length > 0 ? (
+          {categories.length > 1 ? (
+            <CategoryChips
+              categories={[ALL_CATEGORIES, ...categories]}
+              selected={selected}
+              onSelect={setFilter}
+            />
+          ) : null}
+          {shown && shown.available.length > 0 ? (
             <section aria-labelledby="use-cases-available">
-              <h2
+              <SectionHead
                 id="use-cases-available"
-                className="mb-2 text-sm font-medium text-muted-foreground"
-              >
-                지금 맡길 수 있어요
-              </h2>
+                label="지금 맡길 수 있어요"
+                count={shown.available.length}
+              />
               <ul className="grid gap-2 sm:grid-cols-2">
-                {cases.available.map((card) => (
+                {shown.available.map((card) => (
                   <li
                     key={caseKey(card)}
                     data-testid="use-case-available"
-                    className="flex items-start gap-3 rounded-md border border-border p-3"
+                    className="flex items-center gap-3 rounded-md border border-border p-3"
                   >
-                    <CardBody card={card} />
+                    <CardIcon card={card} />
+                    <CardBody card={card} connectable={false} />
                     <Button
                       size="sm"
                       className="shrink-0"
@@ -126,22 +224,22 @@ export function UseCaseList() {
               </ul>
             </section>
           ) : null}
-          {cases.connectable.length > 0 ? (
+          {shown && shown.connectable.length > 0 ? (
             <section aria-labelledby="use-cases-connectable">
-              <h2
+              <SectionHead
                 id="use-cases-connectable"
-                className="mb-2 text-sm font-medium text-muted-foreground"
-              >
-                연결하면 맡길 수 있어요
-              </h2>
+                label="연결하면 맡길 수 있어요"
+                count={shown.connectable.length}
+              />
               <ul className="grid gap-2 sm:grid-cols-2">
-                {cases.connectable.map((card) => (
+                {shown.connectable.map((card) => (
                   <li
                     key={caseKey(card)}
                     data-testid="use-case-connectable"
-                    className="flex items-start gap-3 rounded-md border border-border p-3"
+                    className="flex items-center gap-3 rounded-md border border-border p-3"
                   >
-                    <CardBody card={card} />
+                    <CardIcon card={card} />
+                    <CardBody card={card} connectable />
                     <Link
                       href={`/connections/${card.connectorId}`}
                       className={buttonVariants({
