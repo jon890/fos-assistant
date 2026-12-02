@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionResult;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -160,6 +161,9 @@ public class ConnectorActionListener {
         }
         if (ConnectorAction.NOT_EXECUTABLE.equals(closure.errorCode())) {
             return name + " 요청을 지금은 실행할 수 없어 취소했어요. 외부 서비스 연결에서 연결을 확인해 주세요";
+        }
+        if (ConnectorApprovalRows.REPLACED.equals(closure.errorCode())) {
+            return "새 요청이 와서 앞선 " + name + " 요청을 취소했어요";
         }
         if (ConnectorAction.HIDDEN_ARGS.equals(closure.errorCode())) {
             return name + " 요청에 화면에 가려지는 내용이 있어 취소했어요. 에이전트에게 그 부분을 빼거나 다시 쓰게 해 주세요";
