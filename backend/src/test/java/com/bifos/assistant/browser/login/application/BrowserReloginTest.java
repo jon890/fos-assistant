@@ -91,7 +91,7 @@ class BrowserReloginTest {
 
     @BeforeEach
     void setUp() {
-        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins,
+        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins, new SavedLoginFill(saved, driver, sites),
             Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
         tab = new LoginTab("LOGIN", "nid.naver.com", released::incrementAndGet);
         when(saved.available()).thenReturn(true);

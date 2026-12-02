@@ -33,17 +33,16 @@ import org.springframework.stereotype.Service;
 /**
  * 넘기기마다 하나인 카드 로그인의 진행 기록이다(docs/features/browser/in-chat-login/design.md 의 「PR1 카드 API」, 설계 DECISION7).
  *
- * <p>기록은 JVM 메모리에 두고 넘기기 공개 번호가 열쇠다. 로그인 호스트와 사이트, 사람이 넣은 아이디와 비밀번호, 로그인 탭과 그 잠금을 갖는다.
- * 값은 로그인이 끝나 저장한 때, 카드가 닫힌 때, 만든 지 10분 가운데 먼저 오는 때 지운다. 로그인이 끝나면 묻지 않고
- * {@link SavedLogins#save} 로 저장한다(스펙 REQ3). 같은 넘기기에 요청이 겹치면 뒤의 것은 {@code BROWSER_LOGIN_BUSY} 다. 부르는 쪽이 주인과
- * 넘기기를 확인한 뒤 트랜잭션 밖에서 부른다.
+ * <p>기록은 JVM 메모리에 두고 넘기기 공개 번호가 열쇠다. 값은 저장한 때, 카드가 닫힌 때, 받은 지 10분 가운데 먼저 오는 때 지우고, 로그인 탭과
+ * 잠금은 마지막 카드 요청부터 10분에 닫는다(설계 DECISION25). 끝나면 묻지 않고 {@link SavedLogins#save} 로 저장한다(스펙 REQ3). 겹친 요청은
+ * {@code BROWSER_LOGIN_BUSY} 다. 부르는 쪽이 주인과 넘기기를 확인한 뒤 트랜잭션 밖에서 부른다.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class BrowserLogins {
 
-    /** 진행 기록을 두는 시간이다. 지나면 값을 지우고 로그인 탭을 닫는다. */
+    /** 받은 값과 마지막 요청 뒤 로그인 탭을 두는 시간이다. */
     static final Duration LIFETIME = Duration.ofMinutes(10);
     private static final Set<String> ALL_FIELDS = Set.of("username", "password", "code");
 
@@ -96,11 +95,7 @@ public class BrowserLogins {
     }
 
 
-    /**
-     * 받은 값을 사이트 칸에 넣고 제출한 뒤 다음 단계를 돌려준다. 처음이면 로그인 잠금을 잡고 새 로그인 탭을 연다. 받은 값은 끝나면 지운다.
-     *
-     * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
-     */
+    /** 받은 값을 칸에 넣고 제출한 뒤 다음 단계를 돌려주고 값을 지운다. 처음이면 새 로그인 탭을 연다. 겹치거나 사람이 쥐고 있으면 {@link ApiException} 이다. */
     public LoginCardState submit(Long userId, UUID key, String stuckTab, LoginValues values) {
         try {
             // 카드가 닫힌 뒤 늦게 온 요청이면 다시 만든 기록을 빼고 새 로그인 탭을 열지 않는다
@@ -354,8 +349,14 @@ public class BrowserLogins {
     }
 
 
+    /** 주인의 진행 기록이다. 승인 카드의 단추와 다시 요청({@link LoginApprovals})이 잠근 뒤 쓴다. */
+    Optional<LoginEntry> entry(Long userId, UUID key) {
+        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId));
+    }
+
+
     /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. */
-    private void finish(LoginEntry entry) {
+    void finish(LoginEntry entry) {
         entry.finished = true;
         SaveOutcome outcome = SaveOutcome.UNAVAILABLE;
         try {

@@ -85,6 +85,20 @@ final class LoginScreenScript {
     }
 
 
+    /** 누르기 식의 답이다. {@code ok} 이면 {@code x}, {@code y} 가 누를 좌표다. */
+    record Pressed(ApprovalScreen screen, boolean ok, double x, double y) {
+    }
+
+
+    /** 누르기 식의 답을 읽는다. 좌표가 없으면 누르지 않는다. */
+    static Pressed pressed(JsonNode result) {
+        ApprovalScreen screen = parse(result);
+        JsonNode value = LoginFormScript.value(result);
+        boolean ok = value.path("ok").asBoolean(false) && value.path("x").isNumber() && value.path("y").isNumber();
+        return new Pressed(screen, ok, value.path("x").asDouble(), value.path("y").asDouble());
+    }
+
+
     private static String cut(String text, int length) {
         String trimmed = text.strip();
         return trimmed.length() <= length ? trimmed : trimmed.substring(0, length);

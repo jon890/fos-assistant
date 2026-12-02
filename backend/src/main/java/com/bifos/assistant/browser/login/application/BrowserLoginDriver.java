@@ -120,10 +120,38 @@ public class BrowserLoginDriver {
      */
     public Judged fill(Long userId, LoginTab tab, LoginForm.Progress before, LoginValues values) {
         requireNotHeld(userId);
-        BrowserUsageHandle held = tabs.running(userId).map(browser -> agentTabs.hold(browser.browser().id(), tab.tab())).orElse(() -> {
-        });
-        try (held) {
+        try (BrowserUsageHandle ignored = agentHold(userId, tab.tab())) {
             return fillHeld(userId, tab, before, values);
+        }
+    }
+
+
+    /** 그 탭을 에이전트가 쥔 탭으로 두어 원격 화면의 사람 입력을 버린다. 브라우저가 꺼졌으면 아무것도 하지 않는다. */
+    BrowserUsageHandle agentHold(Long userId, String tab) {
+        return tabs.running(userId).map(browser -> agentTabs.hold(browser.browser().id(), tab)).orElse(() -> {
+        });
+    }
+
+
+    /** 카드 단추를 누른 뒤 판정이 바뀌어 그대로 이어질 때까지(상한 안에서) 기다린다. 읽지 못하면 {@link LoginStep#UNKNOWN} 이다. */
+    Judged settle(Long userId, LoginTab tab, LoginForm.Progress progress) {
+        return onTab(userId, tab.tab(), connection -> await(connection, progress, Double.NaN))
+            .orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, progress));
+    }
+
+
+    /** 로그인 탭을 처음 주소로 캐시와 서비스 워커 없이 다시 연다. 처음 주소를 모르거나 열지 못하면 거짓이다. */
+    boolean reopen(Long userId, LoginTab tab) {
+        Optional<RunningBrowser> running = tabs.running(userId);
+        if (tab.startUrl() == null || running.isEmpty()) {
+            return false;
+        }
+        try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
+            load(running.get(), tab.tab(), tab.startUrl());
+            return true;
+        } catch (RuntimeException ex) {
+            log.warn("login tab reopen failed kind={}", ex.getClass().getSimpleName());
+            return false;
         }
     }
 

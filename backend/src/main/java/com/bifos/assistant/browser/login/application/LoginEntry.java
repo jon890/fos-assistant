@@ -52,6 +52,8 @@ final class LoginEntry {
     boolean approvalSeen;
     /** 승인 시간이 지나 로그인 화면으로 돌아왔다. 카드는 시간 지남만 보인다. */
     boolean expiredBack;
+    /** 사람이 마지막으로 다시 요청한 때다. 10초 안에 다시 오면 아무것도 하지 않는다. */
+    Instant retriedAt;
     /** 카드에 보인 승인 화면 문서의 {@code timeOrigin} 이다. */
     double approvalOrigin;
     /** 카드에 보인 단추 번호와 그 단추다. 누를 때까지 단추 글만 둔다. */

@@ -72,13 +72,13 @@
 - `backend/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginScreenTest.java` 신규(`FakeCdp`): `timeOrigin` 이 다르거나, 글이 다르거나, 승인 화면이 아니거나, `ok` 가 거짓(덮인 단추)이거나, 지키지 않는 탭이면 `Input.dispatchMouseEvent` 를 보내지 않음. 모두 맞으면 그 좌표로 두 번 보냄. 사람 잠금이면 `BROWSER_HUMAN_HELD`.
 - `backend/src/test/java/com/bifos/assistant/browser/login/application/SavedLoginFillTest.java` 신규: `card` 가 `markAttempt` 를 부르지 않고 `DONE` 에 `USED` 를 기록함. 다른 로그인 호스트면 넣지 않고 `BLOCKED` 기록. 저장값이 없으면 빈 값.
 - `backend/src/test/java/com/bifos/assistant/browser/login/application/BrowserReloginTest.java` 수정: 생성자에 실제 `SavedLoginFill` 을 넣어 기존 사례가 그대로 지난다.
-- `backend/src/test/java/com/bifos/assistant/connector/handoff/ConnectorHandoffEndpointTest.java` 수정: `login/action` 의 본문이 없거나 번호 모양이 다르면 400 `VALIDATION_FAILED` 이고 `HandoffLogins` 를 부르지 않는다.
+- `backend/src/test/java/com/bifos/assistant/connector/handoff/presentation/ConnectorHandoffLoginControllerTest.java` 신규: `login/action` 의 본문이 없거나 번호 모양이 다르면 `VALIDATION_FAILED` 이고 `HandoffLogins` 를 부르지 않는다. 사용자 경로의 HTTP 테스트가 따로 없어 컨트롤러를 대역으로 직접 부른다. 전체 컨텍스트가 새 빈의 생성자 주입으로 뜨는지는 `ConnectorHandoffEndpointTest` 가 본다.
 - `backend/src/test/java/com/bifos/assistant/connector/handoff/application/HandoffLoginsTest.java` 수정: 생성자 인자, 남의 넘기기는 `CONVERSATION_NOT_FOUND`, 다시 로그인 중 카드 자리를 못 잡으면 `BROWSER_LOGIN_BUSY`.
 
 ## 검증
 
 ```bash
-cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*LoginApprovalsTest' --tests '*BrowserLoginScreenTest' --tests '*SavedLoginFillTest' --tests '*BrowserReloginTest' --tests '*BrowserLoginsTest' --tests '*BrowserLoginDriverTest' --tests '*HandoffLoginsTest' --tests '*HandoffReloginsTest' --tests '*CheckoutReloginsTest' --tests '*ConnectorHandoffEndpointTest' --tests '*BrowserLoginRequesterTest' --tests '*LeftLoginTabSweepTest' --tests '*ArchitectureRules*'
+cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*LoginApprovalsTest' --tests '*BrowserLoginScreenTest' --tests '*SavedLoginFillTest' --tests '*BrowserReloginTest' --tests '*BrowserLoginsTest' --tests '*BrowserLoginDriverTest' --tests '*HandoffLoginsTest' --tests '*HandoffReloginsTest' --tests '*CheckoutReloginsTest' --tests '*ConnectorHandoffEndpointTest' --tests '*ConnectorHandoffLoginControllerTest' --tests '*BrowserLoginRequesterTest' --tests '*LeftLoginTabSweepTest' --tests '*ArchitectureRules*'
 cd backend && ./gradlew checkstyleMain checkstyleTest spotlessCheck
 node scripts/checks/check-file-length.mjs
 ```
@@ -103,4 +103,4 @@ node scripts/checks/check-file-length.mjs
 | `backend/src/test/java/com/bifos/assistant/browser/login/application/SavedLoginFillTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/browser/login/application/BrowserReloginTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/connector/handoff/application/HandoffLoginsTest.java` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/connector/handoff/ConnectorHandoffEndpointTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/connector/handoff/presentation/ConnectorHandoffLoginControllerTest.java` | 신규 |
