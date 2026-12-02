@@ -128,23 +128,38 @@ function unwrap(nodes: XmlNode[]): XmlNode[] {
   });
 }
 
-function tableToMarkdown(table: XmlNode): string {
-  const rows = unwrap(childrenOf(table))
+/** 표의 줄마다 칸 글의 목록이다. 칸 안의 표(중첩 표)는 그 칸의 글로 펼친다. */
+function tableRows(table: XmlNode): string[][] {
+  return unwrap(childrenOf(table))
     .filter((child) => nameOf(child) === "w:tr")
     .map((row) =>
       unwrap(childrenOf(row))
         .filter((cell) => nameOf(cell) === "w:tc")
-        .map((cell) =>
-          unwrap(childrenOf(cell))
-            .filter((child) => nameOf(child) === "w:p")
-            .map(paragraphToMarkdown)
-            .filter(Boolean)
-            .join(" ")
-            .replaceAll("|", "\\|")
-            .replaceAll("\n", " "),
-        ),
+        .map((cell) => cellText(cell)),
     )
     .filter((cells) => cells.length > 0);
+}
+
+/**
+ * 칸 하나의 글이다. 문단은 공백으로, 칸 안의 표는 칸을 「 / 」, 줄을 「; 」 로 이어 한 줄로 만든다.
+ * Markdown 표 칸에는 표를 넣을 수 없어 글만 남긴다. 빼면 그 안의 경력이 사본에서 사라진다.
+ */
+function cellText(cell: XmlNode): string {
+  return unwrap(childrenOf(cell))
+    .map((child) => {
+      const name = nameOf(child);
+      if (name === "w:p") return paragraphToMarkdown(child);
+      if (name === "w:tbl") return tableRows(child).map((cells) => cells.filter(Boolean).join(" / ")).filter(Boolean).join("; ");
+      return "";
+    })
+    .filter(Boolean)
+    .join(" ")
+    .replaceAll("|", "\\|")
+    .replaceAll("\n", " ");
+}
+
+function tableToMarkdown(table: XmlNode): string {
+  const rows = tableRows(table);
   if (rows.length === 0) return "";
   const width = Math.max(...rows.map((cells) => cells.length));
   const line = (cells: string[]) => `| ${Array.from({ length: width }, (_, index) => cells[index] ?? "").join(" | ")} |`;

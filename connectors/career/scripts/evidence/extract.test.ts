@@ -78,6 +78,15 @@ describe("evidence extract", () => {
       expect(markdown, text).toContain(text);
   });
 
+  test("DOCX 표 칸 안의 중첩 표 글을 그 칸에 펼쳐 넣는다", async () => {
+    // 경력 표의 칸 안에 프로젝트 표를 두는 이력서가 있다. 빼면 그 칸이 비고 변환은 성공으로 끝난다.
+    const nested = table([["주문 API", "캐시 도입"], ["배송 알림", "중복 제거"]]);
+    const outer = `<w:tbl><w:tr><w:tc>${paragraph("회사")}</w:tc><w:tc>${paragraph("프로젝트")}</w:tc></w:tr><w:tr><w:tc>${paragraph("한빛가상물류")}</w:tc><w:tc>${paragraph("주요 일")}${nested}</w:tc></w:tr></w:tbl>`;
+    const { code, out } = await extract(write("nested.docx", makeDocx([outer])));
+    expect(code).toBe(0);
+    expect(readFileSync(out, "utf8")).toContain("| 한빛가상물류 | 주요 일 주문 API / 캐시 도입; 배송 알림 / 중복 제거 |");
+  });
+
   test("MD 와 TXT 는 그대로 복사한다", async () => {
     const text = "# 경력\n\n원문 그대로 둔다. 「따옴표」 와 줄바꿈\n";
     for (const name of ["career.md", "career.txt"]) {
