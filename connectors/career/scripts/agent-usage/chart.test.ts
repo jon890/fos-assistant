@@ -45,6 +45,22 @@ describe("renderUsageChart", () => {
     expect(() => renderUsageChart([{ month: "2031-01", claudeTenths: 0, codexTenths: 0 }])).toThrow(RangeError);
   });
 
+  test("기록 없음 달은 막대 없이 글자로 그리고, 모든 달이 기록 없음이면 던진다", () => {
+    const svg = renderUsageChart([
+      { month: "2031-01", claudeTenths: 10, codexTenths: 5, agentHours: 120.4 },
+      { month: "2031-02", missing: true },
+    ]);
+    expect(svg).toContain(">기록 없음</text>");
+    expect(svg).toContain(">2031.02</text>");
+    expect(svg).toContain(">120h</text>");
+    expect([...svg.matchAll(/<rect x="[^"]+" y="[^"]+" width="94.6"/g)]).toHaveLength(2);
+    expect(() => renderUsageChart([{ month: "2031-01", missing: true }])).toThrow(RangeError);
+  });
+
+  test("에이전트 시간이 없으면 시간 글자를 넣지 않는다", () => {
+    expect(renderUsageChart(bars([["2031-01", 1.0, 0.5]]))).not.toMatch(/>\d+h</);
+  });
+
   test("달별 합계 글자의 합이 전체 합계 표기와 같다", () => {
     const input = bars([["2031-01", 0.4, 2.0], ["2031-02", 3.1, 0.9], ["2031-03", 7.7, 7.7]]);
     const svg = renderUsageChart(input);
