@@ -1,0 +1,32 @@
+{
+  "name": "pr2",
+  "description": "예약 작업의 시간대 컬럼과 PR1 의 이행 장치(옛 작업 정리기, 발화기의 옛 일정 검사)를 지운다",
+  "pr_scope": "새 마이그레이션으로 task.time_zone 을 지우고, Task 의 timeZone 필드와 정리기, 발화 후보 조건을 지운다. PR1 검증이 남긴 P3 두 건을 고친다.",
+  "deferred": [
+    {
+      "what": "PR3: 클래스마다 둔 Asia/Seoul 상수와 고정 9시간을 서비스 시간대 설정으로 모으고 응답의 호환용 시간대 칸을 지운다(REQ5, REQ6, REQ7)",
+      "why": "스펙 DECISION9 가 PR 을 셋으로 나눴다",
+      "after": "PR1 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-02",
+  "spec": "docs/features/platform/service-timezone/spec.md",
+  "design": "docs/features/platform/service-timezone/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": [
+    "REQ8"
+  ],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ8"
+      ]
+    }
+  ]
+}
