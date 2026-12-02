@@ -101,28 +101,48 @@ test("없는 대화 주소는 「대화로」 링크를 보인다", async ({ pag
   );
 });
 
-test.describe("휴대폰 탭 바를 숨기는 곳", () => {
+test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "탭 바는 휴대폰에만 있다");
   });
 
-  test("입력창을 눌러 키보드가 올라오면 탭 바가 사라지고 내리면 돌아온다", async ({ page }) => {
+  test("입력창을 눌러 키보드가 올라오면 탭 바가 키보드 바로 위에, 입력창이 그 위에 붙고 내리면 돌아온다", async ({ page }) => {
     await page.goto("/");
     await waitForStartComposer(page);
     await expect(places(page)).toBeVisible();
-    // 검사 브라우저에는 화면 키보드가 없다. 키보드가 올라온 것처럼 보이는 화면(visualViewport)의 높이를 줄인다.
-    await page.evaluate(() => {
-      const viewport = window.visualViewport!;
-      Object.defineProperty(viewport, "height", { configurable: true, get: () => window.innerHeight - 300 });
-    });
-    await page.getByRole("textbox", { name: "메시지" }).focus();
+    const textbox = page.getByRole("textbox", { name: "메시지" });
+    // 검사 브라우저에는 화면 키보드가 없다. 아이폰처럼 창은 그대로 두고 보이는 화면(visualViewport)의 높이만 줄인다.
+    const KEYBOARD = 300;
+    await page.evaluate((keyboard) => {
+      Object.defineProperty(window.visualViewport!, "height", {
+        configurable: true,
+        get: () => window.innerHeight - keyboard,
+      });
+    }, KEYBOARD);
+    await textbox.focus();
+    // 입력창이 다시 만들어지지 않는지 보려고 표시를 단다.
+    await textbox.evaluate((element) => element.setAttribute("data-same-input", ""));
     await page.evaluate(() => window.visualViewport!.dispatchEvent(new Event("resize")));
-    await expect(places(page)).toBeHidden();
+    await expect(page.locator("html")).toHaveAttribute("data-keyboard", "open");
+    const visibleBottom = page.viewportSize()!.height - KEYBOARD;
+    await expect(places(page)).toBeVisible();
+    // 동작 줄이기 설정의 검사 브라우저는 모든 속성을 100ms 동안 옮기므로 자리가 맞을 때까지 기다린다.
+    const tabBottom = async () => {
+      const box = (await places(page).boundingBox())!;
+      return box.y + box.height;
+    };
+    await expect.poll(async () => Math.abs((await tabBottom()) - visibleBottom)).toBeLessThan(2);
+    const tabs = (await places(page).boundingBox())!;
+    const input = (await textbox.boundingBox())!;
+    expect(input.y + input.height).toBeLessThanOrEqual(tabs.y);
+    await expect(textbox).toBeFocused();
+    await expect(textbox).toHaveAttribute("data-same-input", "");
     await page.evaluate(() => {
       Object.defineProperty(window.visualViewport!, "height", { configurable: true, get: () => window.innerHeight });
       window.visualViewport!.dispatchEvent(new Event("resize"));
     });
-    await expect(places(page)).toBeVisible();
+    await expect(page.locator("html")).not.toHaveAttribute("data-keyboard", "open");
+    await expect.poll(tabBottom).toBeGreaterThan(page.viewportSize()!.height - 2);
   });
 
   test("옆 패널 시트가 덮는 동안과 내 브라우저 화면에서는 탭 바가 없다", async ({ page }) => {
