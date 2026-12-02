@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
@@ -42,7 +43,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -52,13 +52,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 class ConnectorActionApproval {
     private static final String NOT_PENDING_MESSAGE = "this connector action is not waiting for approval";
-
-    /**
-     * 「오늘」 의 끝을 정하는 시간대다. 가족이 사는 곳의 날짜로 끝나야 하므로 서버 시간대에 기대지 않는다.
-     *
-     * <p>{@code UsageController} 의 달 경계와 같은 값이다. 그룹마다 시간대를 두게 되면 둘을 함께 고친다.
-     */
-    static final ZoneId HOUSEHOLD_ZONE = ZoneId.of("Asia/Seoul");
 
     /** 대화 허락의 상한이다. 오래 이어지는 대화에서 사용자가 잊은 허락이 남지 않게 한다(ADR-20261012 / conversation-grant). */
     static final Duration CONVERSATION_GRANT_TTL = Duration.ofHours(24);
@@ -77,6 +70,7 @@ class ConnectorActionApproval {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final ConnectorActionBodies bodies;
+    private final ServiceTimeProperties serviceTime;
 
 
     ConnectorActionApproval(
@@ -93,7 +87,8 @@ class ConnectorActionApproval {
         ConnectorActionSignals signals,
         TransactionTemplate transactions,
         ConnectorActionBodies bodies,
-        Clock clock) {
+        Clock clock,
+        ServiceTimeProperties serviceTime) {
         this.actions = actions;
         this.grants = grants;
         this.conversationGrants = conversationGrants;
@@ -108,6 +103,7 @@ class ConnectorActionApproval {
         this.transactions = transactions;
         this.clock = clock;
         this.bodies = bodies;
+        this.serviceTime = serviceTime;
     }
 
 
@@ -258,7 +254,7 @@ class ConnectorActionApproval {
             if (decision.get().approval() != ToolApproval.REQUIRED || !grantable(manifest, action, readOnlyMarked)) {
                 throw grantNotAllowed();
             }
-            action.grantTool(grant.expiresAt(now, HOUSEHOLD_ZONE));
+            action.grantTool(grant.expiresAt(now, serviceTime.zone()));
         }
         if (conversationGrant) {
             // 상시 허락과 같이 지금 정책으로 다시 본다. 그 사이 선언이 밖으로 나가는 도구로 바뀌었으면 주지 않는다.

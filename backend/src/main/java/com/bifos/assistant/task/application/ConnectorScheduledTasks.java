@@ -157,7 +157,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
 
 
     /** 매일 한 번 돈다. 플러그인 선언은 Control Plane 배포 없이 바뀌므로 이미 연결한 사용자의 빠진 작업을 다음 날 만든다. */
-    @Scheduled(cron = "${assistant.task.connector-task-sweep-cron}", zone = "Asia/Seoul")
+    @Scheduled(cron = "${assistant.task.connector-task-sweep-cron}", zone = "${assistant.service-time.zone}")
     public void scheduledSweep() {
         sweep();
     }

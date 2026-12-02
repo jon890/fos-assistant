@@ -16,6 +16,7 @@ import {
 import { readJsonBody } from "@/lib/json-body";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { safeConnectionExtras, safeOAuth } from "@/lib/connection-oauth";
+import { safeRelease } from "@/lib/connection-release";
 
 /** Control Plane 의 오류 본문을 브라우저에 그대로 전달하지 않는다. 표에 없는 코드는 연결 실패로 바꾼다. */
 export function connectionResponse<T>(result: ControlPlaneResult<T>) {
@@ -216,6 +217,7 @@ function safeSummary(value: unknown) {
     singleBinding: item.singleBinding === true,
     ownerBrowser: item.ownerBrowser === true,
     oauth: safeOAuth(item.oauth),
+    ...safeRelease(item),
   };
 }
 

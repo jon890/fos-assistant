@@ -28,7 +28,7 @@ import {
   ShellAccountContext,
   useAppName,
 } from "./shell-account";
-import { useKeyboardOpen } from "./use-keyboard-open";
+import { useKeyboardViewport } from "./use-keyboard-viewport";
 import { NotificationsProvider } from "@/components/notification/notifications-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/components/ui/use-media-query";
@@ -83,7 +83,7 @@ function ShellBody({
   const [purpose, setPurpose] = useState<ChatPurpose>(null);
   const [subtitleSlot, setSubtitleSlot] = useState<HTMLElement | null>(null);
   const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
-  const keyboardOpen = useKeyboardOpen();
+  useKeyboardViewport();
   // 첫 그림에서 폭을 모르면(null) 준비 중으로 알린다. 배치는 CSS 가 나눈다.
   const wide = useMediaQuery("(min-width: 768px)");
   const chrome = useMemo(
@@ -142,7 +142,7 @@ function ShellBody({
             <PlaceNav
               variant="tabs"
               current={place}
-              hidden={keyboardOpen || hidesTabBar(pathname)}
+              hidden={hidesTabBar(pathname)}
             />
           </div>
         </div>

@@ -7,6 +7,7 @@ import {
   connectorAppearanceLinkHref,
   toolRiskCounts,
 } from "../../src/lib/connection.ts";
+import { formatChangeDate } from "../../src/lib/connection-release.ts";
 
 const SVG =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=";
@@ -115,4 +116,10 @@ test("표시 링크는 HTTPS ASCII 모양과 500자 상한을 두 주소에 적�
   ]) {
     assert.equal(connectorAppearanceLinkHref(bad), null, String(bad));
   }
+});
+
+test("바뀐 점의 날짜는 시간대와 상관없이 그 날짜로 보인다", () => {
+  assert.equal(formatChangeDate("2026-12-02"), "2026. 12. 2.");
+  assert.equal(formatChangeDate("2026-01-01"), "2026. 1. 1.");
+  assert.equal(formatChangeDate("날짜 아님"), "날짜 아님");
 });

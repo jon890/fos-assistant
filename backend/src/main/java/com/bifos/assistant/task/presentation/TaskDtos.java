@@ -54,7 +54,6 @@ public final class TaskDtos {
     public record ProactiveScheduleView(
         boolean enabled,
         String time,
-        String timezone,
         Instant nextRunAt,
         LastCheckView lastCheck,
         boolean schedulingAvailable,
@@ -64,7 +63,6 @@ public final class TaskDtos {
             return new ProactiveScheduleView(
                 schedule.enabled(),
                 schedule.time(),
-                schedule.timeZone(),
                 schedule.nextRunAt(),
                 schedule.lastCheck() == null ? null : LastCheckView.from(schedule.lastCheck()),
                 schedule.schedulingAvailable(),
@@ -92,7 +90,6 @@ public final class TaskDtos {
         boolean enabled,
         boolean available,
         List<ProactiveBlockerView> blockers,
-        String timezone,
         Instant lastCheckedAt,
         String lastResult,
         int lastNewCount,
@@ -107,7 +104,6 @@ public final class TaskDtos {
                 view.enabled(),
                 view.available(),
                 view.blockers().stream().map(each -> new ProactiveBlockerView(each.code(), each.toolsets())).toList(),
-                view.timeZone(),
                 view.lastCheckedAt(),
                 view.lastResult() == null ? null : view.lastResult().name(),
                 view.lastNewCount(),

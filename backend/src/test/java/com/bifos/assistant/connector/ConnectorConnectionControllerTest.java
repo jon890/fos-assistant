@@ -43,6 +43,8 @@ import com.bifos.assistant.connector.connection.presentation.ConnectionDtos;
 import com.bifos.assistant.admin.connector.presentation.ConnectorConnectionAdminController;
 import com.bifos.assistant.connector.connection.presentation.ConnectorConnectionController;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
+import com.bifos.assistant.hermes.application.dto.ConnectorChange;
+import com.bifos.assistant.hermes.application.dto.ConnectorRelease;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -106,7 +108,9 @@ class ConnectorConnectionControllerTest {
                 DEMO,
                 "검사용 메모",
                 "검사에서만 쓰는 커넥터입니다.",
-                new ConnectorAppearance(ICON, LINK, "https://example.com/README.md", "project"),
+                new ConnectorAppearance(ICON, LINK, "https://example.com/README.md", "project", new ConnectorRelease(
+                    "0.2.0", List.of(new ConnectorChange("0.2.0", "2026-12-02", List.of("메모를 고칠 수 있어요"))),
+                    "https://example.com/CHANGELOG.md")),
                 List.of(
                     new ConnectorFieldSummary("token", "토큰", "", true, true, "^demo_.+$", false, false),
                     new ConnectorFieldSummary("scope", "범위", "", false, false, null, true, true)),
@@ -126,6 +130,12 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$[0].readmeUrl").value("https://example.com/README.md"))
             .andExpect(jsonPath("$[0].linkKind").value("project"))
             .andExpect(jsonPath("$[0].readme_url").doesNotExist())
+            .andExpect(jsonPath("$[0].version").value("0.2.0"))
+            .andExpect(jsonPath("$[0].changes[0].version").value("0.2.0"))
+            .andExpect(jsonPath("$[0].changes[0].date").value("2026-12-02"))
+            .andExpect(jsonPath("$[0].changes[0].items[0]").value("메모를 고칠 수 있어요"))
+            .andExpect(jsonPath("$[0].changelogUrl").value("https://example.com/CHANGELOG.md"))
+            .andExpect(jsonPath("$[0].changelog_url").doesNotExist())
             .andExpect(jsonPath("$[0].myStatus").value("PENDING"))
             .andExpect(jsonPath("$[0].available").value(true))
             .andExpect(jsonPath("$[0].ownerBrowser").value(false))
@@ -186,6 +196,8 @@ class ConnectorConnectionControllerTest {
             .andReturn();
         // 응답은 null 칸을 빼지 않는다. 화면이 칸이 있는 null 을 받는지 본다.
         assertThat(result.getResponse().getContentAsString()).contains("\"icon\":null", "\"link\":null", "\"readmeUrl\":null", "\"linkKind\":\"service\"");
+        // 운영 목록에서 빠진 연결은 버전과 바뀐 점을 보이지 않는다(플러그인 버전 스펙 REQ7).
+        assertThat(result.getResponse().getContentAsString()).contains("\"version\":null", "\"changes\":null", "\"changelogUrl\":null");
     }
 
 

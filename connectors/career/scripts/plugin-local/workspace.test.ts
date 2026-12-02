@@ -18,12 +18,15 @@ describe("resolvePluginWorkspace", () => {
     });
   });
 
-  test("CAREER_EVIDENCE_DIR 가 있으면 그 경로를 프로젝트 근거 위치로 쓴다", () => {
-    expect(resolvePluginWorkspace({ CAREER_EVIDENCE_DIR: " /data/evidence " }).evidenceDir).toBe("/data/evidence");
+  test("근거 폴더는 늘 작업 폴더 아래 evidence 다", () => {
+    expect(resolvePluginWorkspace({ CAREER_WORKSPACE_ROOT: "/data/career" }).evidenceDir).toBe("/data/career/evidence");
   });
 
-  test("CAREER_EVIDENCE_DIR 가 없으면 작업 폴더 아래 evidence 를 쓴다", () => {
-    expect(resolvePluginWorkspace({ CAREER_WORKSPACE_ROOT: "/data/career" }).evidenceDir).toBe("/data/career/evidence");
+  test("옛 설정 CAREER_EVIDENCE_DIR 이 남아 있어도 근거 폴더를 바꾸지 않는다", () => {
+    // 운영이 옛 설정을 걷기 전에도 옛 근거를 쓰지 않는다(스펙 DECISION33).
+    expect(resolvePluginWorkspace({ CAREER_WORKSPACE_ROOT: "/data/career", CAREER_EVIDENCE_DIR: "/data/evidence" }).evidenceDir).toBe(
+      "/data/career/evidence",
+    );
   });
 
   test("지운 동기화 설정은 결과를 바꾸지 않는다", () => {
@@ -35,7 +38,7 @@ describe("resolvePluginWorkspace", () => {
 });
 
 describe("runPluginWorkspace", () => {
-  test("paths 는 작업 폴더와 프로젝트 근거 위치를 내고 동기화 모드를 내지 않는다", () => {
+  test("paths 는 작업 폴더와 근거 폴더를 내고 동기화 모드를 내지 않는다", () => {
     expect(runPluginWorkspace(["paths", "--json"], { CAREER_WORKSPACE_ROOT: "/data/career" })).toEqual({
       schemaVersion: 1,
       action: "paths",
