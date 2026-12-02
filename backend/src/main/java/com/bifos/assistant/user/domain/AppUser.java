@@ -48,6 +48,12 @@ public class AppUser extends AuditedEntity {
     @Accessors(fluent = true)
     private String modelDefaultTier;
 
+    /** 사용자가 마지막으로 고른 모델 범주다. 비면 공용 범주다. 기본 단계와 짝으로 전용 갱신만 바꾼다. */
+    @Column(name = "model_default_category", length = 64)
+    @Getter
+    @Accessors(fluent = true)
+    private String modelDefaultCategory;
+
     /** 비서의 브라우저 사용을 끈 시각이다. 전용 갱신으로만 바꾼다. */
     @Column(name = "browser_agent_off_at", insertable = false, updatable = false)
     private Instant browserAgentOffAt;

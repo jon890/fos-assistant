@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.runtime.domain.RunWait;
@@ -107,6 +108,8 @@ class AgentRunnerSubmitFailureTest {
         when(failed.id()).thenReturn(3L);
         when(failed.status()).thenReturn(ExecutionStatus.FAILED);
         when(modelTiers.resolve(any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(modelTiers.resolveDelegated(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(modelTiers.resolveAutomatic(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
         when(executions.start(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
             .thenReturn(started);
         when(executions.fail(any(), anyString())).thenReturn(failed);
@@ -132,6 +135,7 @@ class AgentRunnerSubmitFailureTest {
                 DelegationProperties.class,
                 new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 100, Duration.ofSeconds(20), Duration.ZERO))),
             modelTiers,
+            mock(ModelCategoryAvailability.class),
             Clock.systemUTC(),
             limiter,
             mock(ProactiveCheckRepository.class),
@@ -218,8 +222,9 @@ class AgentRunnerSubmitFailureTest {
     @Test
     @DisplayName("단계 모델이 catalog에 없으면 chief 실행을 FAILED로 남기고 Hermes에 제출하지 않는다")
     void recordsFailedChiefWhenModelTierCannotBeResolved() {
-        when(modelTiers.resolve(any(), any(), any()))
-            .thenThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "the selected model is unavailable"));
+        ApiException unavailable = new ApiException(ErrorCode.VALIDATION_FAILED, "the selected model is unavailable");
+        when(modelTiers.resolveDelegated(any(), any(), any(), any())).thenThrow(unavailable);
+        when(modelTiers.resolveAutomatic(any(), any(), any(), any())).thenThrow(unavailable);
 
         AgentRun run = run();
 
