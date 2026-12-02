@@ -16,7 +16,12 @@ export type LoginStep =
 export type LoginField = "username" | "password" | "code";
 
 export type LoginNotice =
-  "wrong" | "saved" | "save_unavailable" | "save_skipped" | "reenter";
+  | "wrong"
+  | "saved"
+  | "save_unavailable"
+  | "save_skipped"
+  | "reenter"
+  | "relogging";
 
 export type LoginCardState = {
   site: string;
@@ -44,6 +49,7 @@ const NOTICES: readonly LoginNotice[] = [
   "save_unavailable",
   "save_skipped",
   "reenter",
+  "relogging",
 ];
 
 /** 칸 API 아래의 본문 없는 동작이다. 카드 자리에 원격 화면을 열거나(`screen`) 원격 화면에서 로그인을 마쳤다고 알린다(`done`). */
@@ -98,6 +104,8 @@ export function loginErrorMessage(code: string): string {
 
 /** 단계와 직전 결과로 카드에 보일 안내다. 모델이 쓴 글로 그리지 않는다(설계 DECISION19). */
 export function loginCardText(state: LoginCardState): string | null {
+  if (state.notice === "relogging")
+    return "저장한 로그인 정보로 다시 로그인하고 있어요. 잠시만 기다려 주세요.";
   if (state.notice === "reenter")
     return "로그인 정보를 저장하려면 방금 넣은 아이디와 비밀번호를 한 번 더 넣어 주세요.";
   if (state.notice === "wrong" || state.step === "WRONG")
