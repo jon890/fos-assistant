@@ -1,43 +1,17 @@
 import { NextResponse } from "next/server";
-import { errorResponse } from "@/lib/api-response";
 import { callControlPlane, forwardControlPlane } from "@/lib/control-plane";
 import { isActionId } from "@/lib/connector-action-route";
 import { isConversationId } from "@/lib/conversation-id";
-import {
-  LOGIN_BODY_LIMIT,
-  loginErrorMessage,
-  safeLoginCardState,
-} from "@/lib/handoff-login";
+import { LOGIN_BODY_LIMIT, safeLoginCardState } from "@/lib/handoff-login";
+import { loginFailure, loginPath } from "@/lib/handoff-login-route";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 
 type Context = {
   params: Promise<{ conversationId: string; handoffId: string }>;
 };
 
-/** 브라우저에 그대로 넘기는 오류 코드다. */
-const PASSED_CODES = new Set([
-  "BROWSER_LOGIN_BUSY",
-  "BROWSER_HUMAN_HELD",
-  "CONVERSATION_NOT_FOUND",
-  "VALIDATION_FAILED",
-  "UNAUTHENTICATED",
-]);
-
-function failed(code: string, status: number) {
-  const passed = PASSED_CODES.has(code) ? code : "INTERNAL_ERROR";
-  return errorResponse(
-    passed,
-    loginErrorMessage(passed),
-    passed === "INTERNAL_ERROR" ? 502 : status,
-  );
-}
-
 function invalid() {
-  return failed("VALIDATION_FAILED", 400);
-}
-
-function path(conversationId: string, handoffId: string) {
-  return `/api/v1/chat/conversations/${conversationId}/handoffs/${handoffId}/login`;
+  return loginFailure("VALIDATION_FAILED", 400);
 }
 
 /**
@@ -51,15 +25,15 @@ export async function GET(request: Request, { params }: Context) {
     return invalid();
   try {
     const result = await callControlPlane<unknown>(
-      path(conversationId, handoffId),
+      loginPath(conversationId, handoffId),
     );
-    if (!result.ok) return failed(result.code, result.status);
+    if (!result.ok) return loginFailure(result.code, result.status);
     const state = safeLoginCardState(result.data);
     return state === null
-      ? failed("INTERNAL_ERROR", 502)
+      ? loginFailure("INTERNAL_ERROR", 502)
       : NextResponse.json(state);
   } catch {
-    return failed("INTERNAL_ERROR", 502);
+    return loginFailure("INTERNAL_ERROR", 502);
   }
 }
 
@@ -105,7 +79,7 @@ export async function POST(request: Request, { params }: Context) {
   if (body === null || body.byteLength === 0) return invalid();
   try {
     const forwarded = await forwardControlPlane(
-      path(conversationId, handoffId),
+      loginPath(conversationId, handoffId),
       {
         method: "POST",
         contentType: "application/json",
@@ -117,7 +91,7 @@ export async function POST(request: Request, { params }: Context) {
         }),
       },
     );
-    if (!forwarded.ok) return failed(forwarded.code, forwarded.status);
+    if (!forwarded.ok) return loginFailure(forwarded.code, forwarded.status);
     const response = forwarded.response;
     const data: unknown = await response.json().catch(() => null);
     if (!response.ok) {
@@ -125,14 +99,14 @@ export async function POST(request: Request, { params }: Context) {
         typeof data === "object" && data !== null && "code" in data
           ? String((data as { code: unknown }).code)
           : "INTERNAL_ERROR";
-      return failed(code, response.status);
+      return loginFailure(code, response.status);
     }
     const state = safeLoginCardState(data);
     return state === null
-      ? failed("INTERNAL_ERROR", 502)
+      ? loginFailure("INTERNAL_ERROR", 502)
       : NextResponse.json(state);
   } catch {
-    return failed("INTERNAL_ERROR", 502);
+    return loginFailure("INTERNAL_ERROR", 502);
   } finally {
     body.fill(0);
   }

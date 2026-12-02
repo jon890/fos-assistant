@@ -14,6 +14,11 @@ import { runWorker } from "../src/worker.ts";
  */
 export function recordingRunDraft(jobFile: string): typeof runDraft {
   return async (env, blocks, input, onStage, _signal, _options, guard) => {
+    // 종료 상태를 읽는 테스트가 이 기록도 함께 볼 수 있도록 작업을 시작할 때 남긴다.
+    await appendFile(
+      `${jobFile}.env-after`,
+      JSON.stringify(Object.keys(process.env).sort()) + "\n",
+    );
     await onStage("open");
     await onStage("photos");
     const images = blocks.filter((block) => block.type === "image");
@@ -43,10 +48,6 @@ if (import.meta.main) {
       JSON.stringify(Object.keys(process.env).sort()) + "\n",
     );
     await runWorker(jobFile, { runDraft: recordingRunDraft(jobFile) });
-    await appendFile(
-      `${jobFile}.env-after`,
-      JSON.stringify(Object.keys(process.env).sort()) + "\n",
-    );
   }
   process.exit(0);
 }

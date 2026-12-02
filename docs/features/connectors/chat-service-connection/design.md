@@ -42,7 +42,7 @@
 사용자 원칙(2026-12-01)은 「Control Plane 은 에이전트를 쓰고 관리하는 추상 영역, 구체 기능은 플러그인」 이다.
 그래서 Control Plane 과 범용 브라우저 코드에는 사이트 이름과 서비스 전용 지식을 두지 않는다.
 맡는 사이트와 결제 화면은 플러그인 선언이 갖고, 민감한 사이트와 간편인증 화면의 판단은 비서 지침이 갖는다.
-지금 남은 예외인 `BlockedSites` 목록은 PR6 이 지운다. 로그인 설계의 이름표(`LoginSites`)는 사이트 이름이 Control Plane 에 남는 하나뿐인 자리다. 스펙 DECISION40 이 이름을, DECISION64 가 「끊기」 의 쿠키 범위(서비스 도메인)를 이 표 한곳에 두기로 정했다. 막거나 허용하는 판정에는 쓰지 않는다. rule-65 의 예외 목록에 이 표가 들었는지 PR3 이 확인하고 없으면 더한다.
+브라우저 도구의 기본 목록은 2026-12-02 에 없앴다. [브라우저 결정 기록](../../../adr/ADR-20261128-agent-browser.md) PR6 에서 로그인을 막는 전용 목록과 관리자 목록을 없애는 별도 설계를 다룬다. 로그인 설계의 이름표(`LoginSites`)는 사이트 이름이 Control Plane 에 남는 하나뿐인 자리다. 스펙 DECISION40 이 이름을, DECISION64 가 "끊기" 의 쿠키 범위(서비스 도메인)를 이 표 한곳에 두기로 정했다. 막거나 허용하는 판정에는 쓰지 않는다. rule-65 의 예외 목록에 이 표가 들었는지 PR3 이 확인하고 없으면 더한다.
 
 층 순서(`TopLevelPackageOrder`)는 `hermes` < `browser` < `chat` < `mcp` < `connector` 다.
 `mcp` 는 카탈로그(`hermes`)를 바로 읽지만, 관리자 정책과 연결 상태, 승인 줄은 `connector` 가 가져 포트로 부른다. 지금 `BrowserTabRequests` 와 같은 모양이다.
@@ -232,7 +232,7 @@ PR2 의 연결 칸 카드는 카탈로그의 `oauth.ready` 로 단추를 고르�
 
 | 지우는 것 | 남기는 것 |
 | --- | --- |
-| `BlockedSites.DEFAULTS`, `blocked`, `site`, `SITE` 와 `BrowserSiteBlocks`, 관리자 「에이전트가 보지 않는 사이트」 화면과 API, 오류 코드 `BROWSER_BLOCKED_SITE_INVALID` | 주소 파서 `host()` 는 새 클래스 `WebHosts` 로 옮긴다. 내부 주소 판정(`BrowserTabControl.requireWebAddress`)과 도구 줄의 사이트 이름이 쓴다(스펙 DECISION80) |
+| `BlockedSites` 의 `blocked`, `site`, `SITE` 와 `BrowserSiteBlocks`, 관리자 "에이전트가 보지 않는 사이트" 화면과 API, 오류 코드 `BROWSER_BLOCKED_SITE_INVALID` | 주소 파서 `host()` 는 새 클래스 `WebHosts` 로 옮긴다. 내부 주소 판정(`BrowserTabControl.requireWebAddress`)과 도구 줄의 사이트 이름이 쓴다(스펙 DECISION80) |
 | 그룹 설정 `BROWSER_BLOCKED_SITES` 의 줄. DML 마이그레이션 하나가 지운다 | 링크 요소의 `blocked` 판정은 내부 주소만 본다 |
 | 로그인 설계의 묶음과 `loginBlocked`, 저장한 로그인의 `blocked` 칸과 「막힌 사이트」 상태, 기록 까닭 `site_blocked`, 판정 식의 「계정 로그인 화면 묶음에서만 `USERNAME`」 조건 | 비밀번호 칸 둘과 새 비밀번호 표시를 넣지도 저장하지도 않는 것 |
 | 탭 목록, 읽기, 사진, 조작, 닫기의 막는 사이트 거절과 결과 `blocked_site` | 그 자리의 내부 주소 거절. 결과 글은 「공개 웹이 아닌 주소라 열지 않았어요」 |
@@ -429,7 +429,7 @@ PR 차례는 스펙 「범위」 그대로다. PR1, PR4 는 다른 PR 을 기다
 - **쿠키 지우기 표시.** 「켜질 때 지울 쿠키」 는 켠 뒤 중계를 열기 전에 지운다. 지우기가 실패하면 표시를 남기고 그 브라우저의 중계와 에이전트 도구를 열지 않은 채 브라우저를 끈다. 지우지 못한 로그인을 비서가 쓰게 두지 않는다
 - **연결 동작 줄의 `then` 표시.** 같은 줄을 두 실행이 거듭 고쳐도 참으로만 바뀐다. 갱신은 그 줄의 행 잠금 아래에서 한다
 - **결제 카드.** `confirm_payment` 는 승인 줄 하나에 한 번만 돈다(지금 승인 실행 규칙). 금액을 다시 읽어 다르면 누르지 않고 `amount_changed` 로 끝난다. 누른 뒤 결과를 모르면 지금 `UNKNOWN` 처리와 같다
-- **배포 순서.** PR1 은 마이그레이션(컬럼 더하기) 뒤 코드, 그 뒤 옛 컬럼 지우기다. PR2 와 PR7 은 대시보드 plugin 이 먼저다. 옛 plugin 은 새 칸을 내지 않아 지금 동작이다. PR6 은 그룹 설정 줄을 지우므로 되돌리면 관리자 목록이 비어 있다. 되돌릴 때 기본 목록은 코드와 함께 돌아온다
+- **배포 순서.** PR1 은 마이그레이션(컬럼 더하기) 뒤 코드, 그 뒤 옛 컬럼 지우기다. PR2 와 PR7 은 대시보드 plugin 이 먼저다. 옛 plugin 은 새 칸을 내지 않아 지금 동작이다. PR6 은 그룹 설정 줄을 지우므로 되돌리면 관리자 목록이 비어 있다
 - **되돌리기.** PR7 의 결제 카드는 운영 끄기 값을 두지 않는다. 문제가 나면 관리자가 네이버 쇼핑 플러그인을 끄거나 PR 을 되돌린다. PR8 의 저장은 로그인 설계의 운영 끄기 값(`assistant.browser.saved-login-enabled`)이 함께 끈다
 
 ## 검증 전략
