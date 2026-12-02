@@ -4,7 +4,7 @@
 
 연결한 플러그인마다 아침 브리핑에 그 서비스의 소식 한 줄을 낼 수 있게 하고, 사용자가 플러그인마다 브리핑에 넣을지 켜고 끄는 공통 장치다. 합의한 변경과 단계는 [스펙](spec.md)과 [기술 설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `backend/src/main/java/com/bifos/assistant/task/application/BriefingTargets.java`, `hermes/connectors/tossinvest/src/briefing-tools.ts`
+covers: `backend/src/main/java/com/bifos/assistant/task/application/BriefingTargets.java`, `hermes/connectors/tossinvest/src/briefing-tools.ts`, `hermes/connectors/tossinvest/src/briefing-orders.ts`, `hermes/connectors/tossinvest/src/briefing-common.ts`
 
 ## 요구
 
