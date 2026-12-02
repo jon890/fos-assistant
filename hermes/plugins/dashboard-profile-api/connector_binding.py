@@ -36,7 +36,7 @@ from .connector_schema import (
 
 from .connector_binding_write import _write_binding_files
 from .connector_cycle import CONNECTOR_CYCLE, _cycle_bytes, _cycle_elapsed, _cycle_marks, _cycle_now, _server_off
-from .sandbox_connector_mount import _requires_plugin_root
+from .sandbox_connector_mount import _requires_plugin_root, _sandbox_binding_terminal
 from .connector_state import (
     CONNECTOR_DETACHED,
     CONNECTOR_TOOL_MAP,
@@ -107,25 +107,6 @@ def _skills_with_index_marker(skills_config) -> dict | None:
     names = [item for item in names if not (isinstance(item, str) and item.startswith(SKILL_INDEX_MARKER_PREFIX))]
     names.append("%s%d" % (SKILL_INDEX_MARKER_PREFIX, time.time_ns()))
     return {**skills_config, "disabled": names}
-
-
-def _binding_terminal(profile_dir: pathlib.Path, config: dict, owner: str | None, bound, *, requires_plugin_root: bool = False) -> dict:
-    from .sandbox import SandboxAttachmentError, _sandbox_policy, _sandbox_profile_settings, _sandbox_terminal
-
-    terminal = config.get("terminal")
-    if owner is None or not isinstance(terminal, dict) or terminal.get("backend") != "docker":
-        return config
-    policy = _sandbox_policy()
-    profile = profile_dir.name
-    if policy is None or _sandbox_profile_settings(policy, profile) is None:
-        return config
-    try:
-        return {**config, "terminal": _sandbox_terminal(policy, profile, owner, bound=bound)}
-    except SandboxAttachmentError:
-        if requires_plugin_root and policy.get("connector_root") is not None:
-            raise
-        # 첨부 검사에 실패하면 기존 셸을 유지한다. 일반 플러그인의 붙이기와 떼기는 계속한다.
-        return config
 
 
 def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool,
@@ -310,7 +291,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         elif off:
             marks.pop(plugin)
         restart = restart and not keep_off and not off
-        saved = _binding_terminal(profile_dir, saved, sandbox_owner, {*state, plugin},
+        saved = _sandbox_binding_terminal(profile_dir, saved, sandbox_owner, {*state, plugin},
                                   requires_plugin_root=_requires_plugin_root(manifest))
         # 붙이기 응답은 빠진 에이전트용 스킬(`skipped_skills`)을 함께 낸다. 떼기는 그 칸이 없다(ADR-20261120 plugin-agent-skills).
         skills, skipped_field = _bind_skill_names(profile_dir, saved, manifest, previous_skills, owned is None)
@@ -342,7 +323,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         kept = [line for line in env_lines if _env_line_key(line) not in field_env]
         new_env = "".join(kept).encode("utf-8") if originals[env_path] is not None else None
         state.pop(plugin)
-        saved = _binding_terminal(profile_dir, saved, sandbox_owner, state)
+        saved = _sandbox_binding_terminal(profile_dir, saved, sandbox_owner, state)
         detached[plugin] = name
         skills, skipped_field = [], {}
         desired = {}

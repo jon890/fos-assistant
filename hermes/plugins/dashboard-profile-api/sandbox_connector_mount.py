@@ -104,3 +104,22 @@ def _sandbox_connector_settings(policy: dict, settings: dict, bound) -> tuple[li
         target = env[PLUGIN_ROOT_ENV]
         mounts = [item for item in mounts if item.split(":")[1] != target] + [mount]
     return mounts, env
+
+
+def _sandbox_binding_terminal(profile_dir: pathlib.Path, config: dict, owner: str | None, bound, *, requires_plugin_root: bool = False) -> dict:
+    from .sandbox import SandboxAttachmentError, _sandbox_policy, _sandbox_profile_settings, _sandbox_terminal
+
+    terminal = config.get("terminal")
+    if owner is None or not isinstance(terminal, dict) or terminal.get("backend") != "docker":
+        return config
+    policy = _sandbox_policy()
+    profile = profile_dir.name
+    if policy is None or _sandbox_profile_settings(policy, profile) is None:
+        return config
+    try:
+        return {**config, "terminal": _sandbox_terminal(policy, profile, owner, bound=bound)}
+    except SandboxAttachmentError:
+        if requires_plugin_root and policy.get("connector_root") is not None:
+            raise
+        # 첨부 검사에 실패하면 기존 셸을 유지한다. 일반 플러그인의 붙이기와 떼기는 계속한다.
+        return config
