@@ -83,6 +83,9 @@ class Relay:
         self.own_count = 0
         self.initialize = None
         self.stopping = set()
+        # 처리 스레드가 큐에서 꺼내 값 받기나 다시 띄우기를 하는 중인 요청과, 그동안 온 취소다. 취소된 요청은 자식에 넘기지 않는다.
+        self.handling = None
+        self.cancelled = False
 
     # 자식
 
@@ -209,6 +212,10 @@ class Relay:
                               and _key(item[0]["id"]) == _key(target)]
                     for item in queued:
                         self.inbox.remove(item)
+                    if not queued and self.handling is not None and self.handling == _key(target):
+                        # 아직 자식에 넘기지 않은 처리 중 요청이다. 자식은 모르는 요청이라 취소를 보내지 않는다.
+                        self.cancelled = True
+                        continue
                     if not queued:
                         # 자식에 넘긴 요청의 취소다. MCP 서버는 취소한 요청에 답하지 않으므로 기다리는 목록에서 뺀다.
                         # 남기면 다음 다시 띄우기가 오지 않을 답을 기다리다 `busy` 로 끝난다.
@@ -233,12 +240,17 @@ class Relay:
                 if not self.inbox:
                     return
                 message, line = self.inbox.popleft()
+                self.handling = _key(message["id"]) if message is not None and _is_request(message) else None
+                self.cancelled = False
             try:
                 self.handle(message, line)
             except Exception as error:
                 sys.stderr.write("connector-launcher: relay_%s\n" % re.sub(r"[^A-Za-z_]", "", type(error).__name__))
                 if message is not None and _is_request(message):
                     self.reply_error(message["id"], "relay_failed")
+            finally:
+                with self.cond:
+                    self.handling = None
 
     def handle(self, message, line: bytes) -> None:
         if message is None:
@@ -265,22 +277,32 @@ class Relay:
                     return
                 env = self.child_env(values, token_url)
                 fingerprint = self.fingerprint_of(env)
-                if fingerprint != self.fingerprint and not self.restart(env, fingerprint):
-                    self.reply_error(message["id"], "busy")
+                failure = self.restart(env, fingerprint) if fingerprint != self.fingerprint else None
+                if failure is not None:
+                    self.reply_error(message["id"], failure)
                     return
         if "id" in message and method is not None:
             with self.cond:
+                if self.cancelled:
+                    # 값 받기나 다시 띄우기를 기다리는 동안 취소됐다. 취소한 요청에는 답하지 않는다.
+                    self.handling = None
+                    return
                 self.pending[_key(message["id"])] = method
+                self.handling = None
         self.send(line)
 
-    def restart(self, env: dict, fingerprint: str) -> bool:
-        """진행 중 요청이 끝나기를 기다려 자식을 새 env 로 다시 띄운다. 기다림이 넘치면 거짓이고 자식은 그대로다."""
+    def restart(self, env: dict, fingerprint: str) -> str | None:
+        """진행 중 요청이 끝나기를 기다려 자식을 새 env 로 다시 띄운다. 성공이면 None, 실패면 까닭 낱말이다.
+
+        기다림이 넘치면 `busy` 이고 자식은 그대로다. 새 자식이 `initialize` 에 성공으로 답하지 않으면 `restart_failed` 이고,
+        지문을 비워 다음 호출이 다시 띄우게 한다.
+        """
         deadline = time.monotonic() + DRAIN_TIMEOUT_SECONDS
         with self.cond:
             while self.pending:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    return False
+                    return "busy"
                 self.cond.wait(remaining)
             old = self.child
             self.generation += 1
@@ -293,7 +315,7 @@ class Relay:
             sys.stderr.write("connector-launcher: exec_failed\n")
             sys.stderr.flush()
             os._exit(78)
-        self.fingerprint = fingerprint
+        self.fingerprint = None
         if self.initialize is not None:
             with self.cond:
                 self.own_count += 1
@@ -305,9 +327,12 @@ class Relay:
             with self.cond:
                 while self.own.get(key) is None and time.monotonic() < deadline:
                     self.cond.wait(deadline - time.monotonic())
-                self.own.pop(key, None)
+                answer = self.own.pop(key, None)
+            if not isinstance(answer, dict) or not isinstance(answer.get("result"), dict):
+                return "restart_failed"
             self.send(_encode({"jsonrpc": "2.0", "method": "notifications/initialized"}))
-        return True
+        self.fingerprint = fingerprint
+        return None
 
     def run(self) -> int:
         self.start_child(self.child_env({}, ""))

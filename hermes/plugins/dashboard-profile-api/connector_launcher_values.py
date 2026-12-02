@@ -17,6 +17,7 @@ DEFAULT_NEXT = "사용자에게 연결 화면에서 연결을 확인해 달라�
 NEXT_STEPS = {
     "reconnect_required": "사용자에게 연결 화면에서 이 연결을 다시 연결해 달라고 알린다",
     "busy": "잠시 뒤 다시 부른다",
+    "restart_failed": "잠시 뒤 다시 부른다",
 }
 
 

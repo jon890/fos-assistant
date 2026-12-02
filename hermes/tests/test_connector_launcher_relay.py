@@ -39,7 +39,9 @@ class ValuesServer:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 owner.requests.append(body)
-                status, answer = owner.answers.get(body.get("ticket"), (401, {"error": "ticket"}))
+                status, answer, *delay = owner.answers.get(body.get("ticket"), (401, {"error": "ticket"}))
+                if delay:
+                    time.sleep(delay[0])
                 raw = json.dumps(answer).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -275,6 +277,36 @@ class RelayTest(unittest.TestCase):
         self.assertNotIn("isError", result)
         self.assertEqual(payload["env"]["DEMO_TOKEN"], OTHER_SECRET)
         self.assertLess(time.monotonic() - started, DRAIN_LIMIT)
+
+    def test_call_cancelled_while_fetching_values_is_not_forwarded(self):
+        """값을 받는 동안 취소된 호출은 자식에 넘기지 않고 답하지 않는다. 취소도 자식에 보내지 않는다."""
+        self.values.answers[TICKET] = (200, {"values": {"token": SECRET}}, 1.5)
+        calls = self.tmp / "calls"
+        launched = self.launch(extra={"RELAY_TEST_CALLS": str(calls)})
+        launched.next_id += 1
+        cancelled = launched.next_id
+        launched.send({"jsonrpc": "2.0", "id": cancelled, "method": "tools/call",
+                       "params": {"name": "read", "arguments": {"_fos_credential": TICKET}}})
+        deadline = time.monotonic() + 10
+        while not self.values.requests and time.monotonic() < deadline:
+            time.sleep(0.02)
+        launched.send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": cancelled}})
+        # 뒤따른 요청에 답이 오면 앞 호출의 처리가 끝난 것이다.
+        self.assertIn("result", launched.request("tools/list"))
+        self.assertNotIn(str(cancelled), calls.read_text().split() if calls.exists() else [])
+        while not launched.lines.empty():
+            self.assertNotEqual(launched.lines.get_nowait().get("id"), cancelled)
+
+    def test_failed_initialize_of_restarted_child_fails_the_call_and_retries(self):
+        """다시 띄운 자식이 `initialize` 에 성공으로 답하지 않으면 그 호출은 `restart_failed` 이고, 다음 호출이 다시 띄운다."""
+        self.values.answers[TICKET] = (200, {"values": {"token": SECRET}})
+        launched = self.launch(extra={"RELAY_TEST_INIT_FAIL": "1"})
+        _, result, text = self.call(launched, {"_fos_credential": TICKET})
+        self.assertTrue(result["isError"])
+        self.assertIn("(restart_failed)", text)
+        self.assertEqual(len(self.started()), 2)
+        self.call(launched, {"_fos_credential": TICKET})
+        self.assertEqual(len(self.started()), 3)
 
     def test_child_exit_ends_launcher_with_same_code(self):
         """자식이 스스로 끝나면 실행기도 같은 종료 코드로 끝난다. Hermes 가 다시 띄운다."""
