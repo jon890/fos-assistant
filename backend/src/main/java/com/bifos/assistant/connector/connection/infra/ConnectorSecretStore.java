@@ -46,7 +46,7 @@ public class ConnectorSecretStore {
 
 
     /**
-     * 값을 감싸 그 연결 줄에 쓴다. 저장한 뒤에만 부른다.
+     * 값을 감싸 그 연결 줄에 쓰고, 넘긴 엔티티도 새 암호문을 보게 한다. 저장한 뒤에만 부른다.
      *
      * @throws ApiException {@link ErrorCode#SECRET_STORE_UNAVAILABLE}. KEK 가 없거나 데이터 key 를 풀지 못했다
      */
@@ -62,12 +62,14 @@ public class ConnectorSecretStore {
         }
         SealedText text = sealed.orElseThrow(ConnectorSecretStore::unavailable);
         connections.writeSecrets(connection.id(), text.content(), text.keyId());
+        connection.secretsWritten(text.content(), text.keyId());
     }
 
 
     /** 해제할 때 두 칸을 비운다. */
     public void clear(ConnectorConnection connection) {
         connections.clearSecrets(connection.id());
+        connection.secretsWritten(null, null);
     }
 
 

@@ -167,6 +167,26 @@ class ConnectorSecretsRegistrationTest {
 
 
     @Test
+    @DisplayName("아직 옮기지 않은 연결을 다시 등록하면 첫 암호문을 쓴 그 자리에서 붙은 바인딩을 값 받기 주소로 다시 설치한다")
+    void reregisteringLegacyConnectionReinstallsWithValuesUrl() {
+        CurrentUser user = user();
+        service.register(user, DEMO, Map.of("token", TOKEN));
+        long id = stored(user, DEMO).id();
+        jdbc.update("UPDATE connector_connection SET secrets_sealed = NULL, secrets_key_id = NULL, vault_stored = TRUE WHERE id = ?", id);
+        Agent agent = agent(user);
+        readyBinding(agent, stored(user, DEMO), "demo");
+
+        service.register(user, DEMO, Map.of("token", NEW_TOKEN));
+
+        assertThat(secrets.open(stored(user, DEMO))).contains(Map.of("token", NEW_TOKEN));
+        assertThat(stored(user, DEMO).vaultStored()).isFalse();
+        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), isNull(), isNull(),
+            eq(false), eq(new BindValues(VALUES_URL, null)));
+        verify(connector, never()).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), nullable(String.class));
+    }
+
+
+    @Test
     @DisplayName("원격 플러그인의 바인딩은 푼 값을 설치 본문에 넣는다")
     void remoteBindingCarriesValues() {
         CurrentUser user = user();

@@ -171,6 +171,16 @@ public class ConnectorConnection extends CreatedAtEntity {
     }
 
 
+    /**
+     * 전용 update 로 암호문 칸을 바꾼 뒤 같은 트랜잭션의 이 엔티티도 그 상태를 보게 한다. 두 칸은 쓰지 않는 칸이라 저장해도 DB 에 쓰지 않는다.
+     * 맞추지 않으면 첫 암호문을 쓴 등록이 이어서 준비하는 재설치가 암호문 없음으로 보고 옛 보관 파일로 설치한다.
+     */
+    public void secretsWritten(String sealed, Long keyId) {
+        this.secretsSealed = sealed;
+        this.secretsKeyId = keyId;
+    }
+
+
     /** 옮기기가 Hermes 쪽 값을 대조하고 지웠다. 남은 값이 없다. */
     public void vaultMigrated() {
         this.vaultStored = false;
