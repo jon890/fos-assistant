@@ -50,7 +50,6 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.user.domain.AppUser;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -111,7 +110,7 @@ final class JpaAuditingEntityFixtures {
             connection.id(), binding.id(), BUSINESS, BUSINESS, "f".repeat(64), 1, "audit", "f".repeat(64), "f".repeat(64), "f".repeat(64), BUSINESS.plusSeconds(60)));
         add(entityManager, rows, MemoryCapture.of(memory.id(), user.id(), conversation.id(), execution.id(), MemoryCaptureKind.CREATED, 1, null, false));
         Task task = Task.check(user.id(), agent.id(), "예약");
-        task.reschedule(TriggerType.ONCE, null, BUSINESS.plusSeconds(60), ZoneOffset.UTC, BUSINESS.plusSeconds(60));
+        task.reschedule(TriggerType.ONCE, null, BUSINESS.plusSeconds(60), BUSINESS.plusSeconds(60));
         task.changeMissedPolicy(MissedPolicy.SKIP);
         add(entityManager, rows, task);
         return new Fixture(List.copyOf(rows), user, agent, conversation, connection, binding, memory, execution);

@@ -1073,7 +1073,7 @@ action을 지우면 실행 내용도 지운다.
 - `owner_user_id` 는 누구의 권한으로 도는가이고 바뀌지 않는다. `agent_id` 는 주인이 고칠 수 있다
 - `title_key_id` 와 `instruction_key_id` 가 비어 있으면 그 칸은 평문이다. 있으면 그 데이터 key 의 암호문이고 AAD 는 `task:<id>:title:user:<owner_user_id>` 와 `task:<id>:instruction:user:<owner_user_id>` 다. 외래 키를 두지 않는다. `title` 은 암호문이 들어가도록 `VARCHAR(512)` 이고 글자 수 상한(100자)은 평문에 대해 지킨다. 읽는 곳은 `Task.title()` 과 `Task.instruction()` 이다
 - `kind` 가 `CHECK` 인 줄은 매일 깨우기이고 `instruction` 과 `model_tier` 를 비운다
-- `kind` 가 `BRIEFING` 인 줄은 사용자의 아침 브리핑이다. `instruction` 과 `model_tier` 를 비우고 `notify` 는 `NEVER`, `time_zone` 은 서비스 시간대, `missed_policy` 는 `SKIP` 이다. `agent_id` 는 만들 때의 기본 비서이고 발화 때 기본 비서를 다시 찾는다. 하루 발화 수에 세지 않는다([ADR-20261130 / morning-briefing](../../docs/adr/ADR-20261130-morning-briefing.md))
+- `kind` 가 `BRIEFING` 인 줄은 사용자의 아침 브리핑이다. `instruction` 과 `model_tier` 를 비우고 `notify` 는 `NEVER`, `missed_policy` 는 `SKIP` 이다. `agent_id` 는 만들 때의 기본 비서이고 발화 때 기본 비서를 다시 찾는다. 하루 발화 수에 세지 않는다([ADR-20261130 / morning-briefing](../../docs/adr/ADR-20261130-morning-briefing.md))
 - `loop_enabled` 와 `snoozed_until` 은 `CHECK` 줄만 쓰던 매일 루프의 동의와 쉬기 끝 시각(UTC)이다. 매일 루프를 지워 읽는 곳이 없고 값만 남는다. 동의는 일정의 켜짐(`state`)과 다른 동의라 따로 둔다. 기본은 동의 없음이고 쉬기는 비어 있으면 쉬지 않는다
 - `conversation_id` 는 `SINGLE` 일 때 결과를 쌓는 대화다. 첫 발화가 만들기 전에는 비어 있고, `NEW_PER_RUN` 은 늘 비어 있다
 - `model_tier` 가 비면 발화가 대화의 모델 선택을 건드리지 않는다
@@ -1086,7 +1086,7 @@ action을 지우면 실행 내용도 지운다.
 
 일정은 작업 하나의 현재값이므로 같은 `task` 줄에 둔다. `trigger_type`은 `CRON` 또는 `ONCE`다.
 `cron_expr`은 반복 일정에서만 채우고, `fire_at`은 한 번 실행하는 일정에서만 채운다.
-`time_zone` 은 서비스 시간대로 맞춘 작업인지 판정하는 IANA 이름이다. 새 작업과 정리를 마친 작업에 서비스 시간대 이름을 쓴다. `missed_policy` 는 놓친 발화 처리 방식이다.
+작업은 시간대를 갖지 않는다. 일정은 서비스 시간대(`assistant.service-time.zone`)로 해석한다. `missed_policy` 는 놓친 발화 처리 방식이다.
 `fire_at`과 `next_fire_at`은 UTC이고, 한 번 발화한 `ONCE`는 `next_fire_at`이 비어 있다.
 `last_fired_at`은 마지막으로 처리한 예정 시각이다. 일정 수정과 발화는 같은 작업 줄을 잠그고 처리한다.
 `(state, next_fire_at, id)` 색인으로 발화할 작업을 찾는다.

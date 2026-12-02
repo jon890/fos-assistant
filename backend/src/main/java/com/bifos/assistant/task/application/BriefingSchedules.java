@@ -49,8 +49,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class BriefingSchedules implements FirstSignInListener {
 
-    /** 브리핑 시각의 시간대다. 대화방의 날짜 판정과 같다(spec DECISION33). */
-
     static final String DEFAULT_TIME = "07:00";
     static final String TITLE = "아침 브리핑";
 
@@ -187,7 +185,7 @@ public class BriefingSchedules implements FirstSignInListener {
 
     private void schedule(Task task, LocalTime time, Instant now) {
         String cron = ProactiveScheduleService.cron(time);
-        task.reschedule(TriggerType.CRON, cron, null, serviceTime.zone(), TaskSchedule.nextAfter(TaskSchedule.parseCron(cron), serviceTime.zone(), now));
+        task.reschedule(TriggerType.CRON, cron, null, TaskSchedule.nextAfter(TaskSchedule.parseCron(cron), serviceTime.zone(), now));
     }
 
 

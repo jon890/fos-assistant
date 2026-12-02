@@ -44,7 +44,6 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -132,7 +131,6 @@ class TaskAgentRequestsTest {
         assertThat(task.modelTier()).isNull();
         assertThat(task.conversationMode()).isEqualTo(ConversationMode.NEW_PER_RUN);
         assertThat(task.conversationId()).isNull();
-        assertThat(task.timeZone()).isEqualTo("Asia/Seoul");
         assertThat(task.notifyPolicy()).isEqualTo(NotifyPolicy.ALWAYS);
         assertThat(summary.get("link")).isEqualTo("/tasks/" + task.publicId());
         assertThat(summary.get("next_run")).isEqualTo("2026-11-21 07:00 (Asia/Seoul)");
@@ -240,7 +238,7 @@ class TaskAgentRequestsTest {
         requests.create(other, rootOf(other, otherAgent, conversationOf(other, otherAgent)).id(), input("남의 작업", "0 7 * * *", null));
         UUID othersTask = only(other).publicId();
         Task check = Task.check(owner.id(), agent.id(), "매일 깨우기");
-        check.reschedule(TriggerType.CRON, "0 8 * * *", null, ZoneId.of("Asia/Seoul"), null);
+        check.reschedule(TriggerType.CRON, "0 8 * * *", null, null);
         check.changeMissedPolicy(MissedPolicy.SKIP);
         tasks.save(check);
 
