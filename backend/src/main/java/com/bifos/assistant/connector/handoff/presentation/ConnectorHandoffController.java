@@ -54,6 +54,8 @@ public class ConnectorHandoffController {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 로그인 카드 본문의 바이트 상한이다. 웹 서버 라우트의 상한과 같다. */
     static final int MAX_LOGIN_BODY = 4096;
+    /** 승인 카드 단추 본문의 바이트 상한이다. 웹 서버 라우트의 상한과 같다. */
+    static final int MAX_ACTION_BODY = 1024;
 
     private final ConnectorHandoffs handoffs;
     private final HandoffButtons buttons;
@@ -174,10 +176,21 @@ public class ConnectorHandoffController {
     }
 
 
-    /** 승인 카드의 단추를 누른다. 본문 {@code action} 은 카드 응답이 준 번호이고, 서버가 같은 문서의 같은 단추인지 다시 본 뒤 누른다. */
+    /**
+     * 승인 카드의 단추를 누른다. 본문 {@code action} 은 카드 응답이 준 번호이고, 서버가 같은 문서의 같은 단추인지 다시 본 뒤 누른다. 본문은 1KB 까지만
+     * 받는다(in-chat-login 설계 「PR6 카드 단추와 누르기」).
+     */
     @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/action")
-    public LoginCardState loginAction(
-        @PathVariable UUID conversationId, @PathVariable UUID handoffId, @RequestBody(required = false) LoginActionRequest request) {
+    public LoginCardState loginAction(@PathVariable UUID conversationId, @PathVariable UUID handoffId, @RequestBody(required = false) byte[] body) {
+        LoginActionRequest request = null;
+        if (body != null && body.length <= MAX_ACTION_BODY) {
+            try {
+                request = JSON.readValue(body, LoginActionRequest.class);
+            } catch (JacksonException ex) {
+                // 모양이 틀린 본문은 아래에서 거절한다
+                request = null;
+            }
+        }
         if (request == null || !request.valid()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "login action is invalid");
         }

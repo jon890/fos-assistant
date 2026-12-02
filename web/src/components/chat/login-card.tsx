@@ -230,6 +230,8 @@ function LoginForm({
           remainingSeconds={login.remainingSeconds}
           expired={expired}
           busy={sending}
+          onAction={login.pressApproval}
+          onRetry={login.retryApproval}
         />
       ) : null}
       {sending ? (

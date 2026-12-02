@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  LOGIN_STEPS,
   loginCardText,
   loginErrorMessage,
   safeLoginCardState,
@@ -102,4 +103,8 @@ test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
     /저장한 로그인 정보로 다시 로그인하고 있어요/,
   );
   assert.equal(loginErrorMessage("SOMETHING"), loginErrorMessage("INTERNAL_ERROR"));
+});
+
+test("칸 API 아래 동작은 원격 화면, 마치기, 승인 카드 단추, 다시 요청이다", () => {
+  assert.deepEqual([...LOGIN_STEPS], ["screen", "done", "action", "retry"]);
 });
