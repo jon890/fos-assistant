@@ -1,8 +1,10 @@
 # 서비스 시간대
 
-상태: 스펙만
+상태: 설계까지
 
-서비스 전체가 시각을 `Asia/Seoul` 하나로 해석하게 하는 기능이다. 합의한 변경과 단계는 [스펙](spec.md)이 갖고, 이 파일은 지금 동작하는 것만 적는다.
+서비스 전체가 시각을 `Asia/Seoul` 하나로 해석하게 하는 기능이다. 합의한 변경과 단계는 [스펙](spec.md), 구조와 PR 나눔은 [설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
+
+진행: 스펙 확인, 기술 설계 작성(2026-12-01). 구현 PR1~PR3 은 아직이다.
 
 covers: `web/src/components/task/task-form.tsx`, `web/src/components/agent/agent-proactive-schedule-section.tsx`, `web/src/components/agent/agent-event-watch-section.tsx`, `backend/src/main/java/com/bifos/assistant/task/application/ProactiveQuietHours.java`
 

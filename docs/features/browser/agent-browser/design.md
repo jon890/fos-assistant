@@ -46,6 +46,8 @@
 
 ### PR1 스위치
 
+아래는 첫 배포 설계다. 사용자 스위치의 저장 위치, 기본값, 판정은 [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md#pr1-브라우저-준비)에서 개정했다.
+
 - `user_browser.agent_control_at DATETIME(6) NULL`. 켠 시각이고 비어 있으면 꺼짐이다. 엔티티는 이 칸을 넣기와 고치기에서 빼고 전용 `UPDATE` 로만 쓴다(`human_held_at` 과 같다). 그래서 낙관적 잠금 버전을 올리지 않고, 오래된 엔티티 저장이 스위치를 되돌리지 않는다.
   브라우저를 지우면 줄과 함께 사라져 꺼진다. 브라우저가 없는 사용자는 켤 수 없다.
 - `group_setting` 의 키 `BROWSER_AGENT_CONTROL`, 값 `{"version":1,"enabled":false}`. 줄이 없으면 허용이고, 읽지 못하거나 버전이 다르면 끈 것으로 본다.
