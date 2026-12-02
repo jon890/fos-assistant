@@ -1,13 +1,23 @@
 # 커리어 근거 문서
 
-상태: 설계까지
+상태: 일부 구현
+
+상태: 구현 중
 
 커리어 플러그인이 사용자마다 그 사람이 직접 준 경력 근거(이력서, 경력기술서 같은 문서)를 받아 그 사용자의 커리어 작업 폴더에 두고, 지원 준비와 이력서, 공고 추천이 그 근거로 판단하게 하는 기능이다. 합의한 변경과 단계는 [스펙](spec.md), 구조와 PR 나눔은 [설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `connectors/career/plugin/agent-skills/application-package-writer/references/evidence-source-freshness.md`, `connectors/career/scripts/application-package/check_evidence_sources.ts`, `connectors/career/scripts/plugin-local/workspace.ts`
+covers: `connectors/career/plugin/agent-skills/career-evidence/SKILL.md`, `connectors/career/scripts/evidence/extract.ts`, `connectors/career/scripts/plugin-local/workspace.ts`
 
 ## 요구
 
-아직 구현하지 않았다. 스펙 확인과 기술 설계까지 마쳤다(2026-12-01).
-지금 커리어 스킬은 운영이 실행 공간에 읽기 전용으로 붙인 근거 폴더를 환경 변수 `CAREER_EVIDENCE_DIR` 로 읽고, 지원 준비를 시작할 때 그 폴더가 원격 git 저장소보다 뒤처졌는지 검사한다.
-커리어 플러그인의 지금 구성은 [플러그인 연결](../connector/README.md) 의 「커리어 플러그인 이전 설계」 가 갖는다.
+설계의 PR1(커리어 근거 방식)까지 구현했다. 대화 문서 첨부와 붙여 넣은 글의 원문 전달, 플러그인 설치본 마운트, 시작 단추, GitHub 프로필 저장소 자동 결정, 공고 직무 필터는 아직이다.
+
+- 근거 폴더는 늘 `<작업 폴더>/evidence` 다. 실행기 `workspace paths` 가 `evidenceDir` 로 낸다. 옛 설정 `CAREER_EVIDENCE_DIR` 은 읽지 않고, git 최신 검사(`package check-sources`)는 없다.
+- 에이전트 스킬 `career-evidence` 가 근거 받기(붙여 넣은 글, 공개 웹 문서와 공개 GitHub 저장소 링크, 대화에 올린 문서 파일 경로), 목록, 새 버전, 지우기, 링크 근거 다시 받기를 시킨다. 원본은 `originals/`, 읽을 사본은 `readable/`, 대신한 이전 버전은 `previous/`, 목록은 `index.md` 다.
+- 실행기 `evidence extract --input <파일> --out <파일>` 이 PDF, DOCX 를 읽을 Markdown 사본으로 바꾸고 MD, TXT 는 복사한다. 형식은 확장자로 정하고 본문 머리로 확인한다. 글이 없는 PDF 는 `EVIDENCE_NO_TEXT` 로 거절한다.
+- 같은 스킬의 「청한 일에 필요한 정보」 표를 지원 준비, 이력서, 공고 추천, 면접 연습 스킬이 시작할 때 읽는다. 지원 준비와 이력서는 근거, 공고 추천은 「커리어: 역할 선호」, 면접 연습은 「커리어: 현재 경력」 과 「커리어: 지원 상태」 가 필요하다. 없으면 시작 단계로 안내하고, 공고 추천은 지원 상태 없이도 돈다.
+- 시작 단계는 찾는 직무, 보고 싶은 공고와 회사, 경력 근거를 묻고, 동의한 맥락 문서만 기억에 남기며 회사는 공고 추천의 회사 선호에 넣는다.
+- 커리어 스킬이 셸에 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나다. 대시보드 plugin 의 정책 env 허용 목록은 그대로다.
+- 사용자는 「에이전트 작업 폴더」 화면에서 근거 파일을 보고 지운다. 지운 파일이 목록에 남으면 스킬이 다음에 목록을 읽을 때 뺀다.
+
+품질 묶음 `career-evidence` 가 근거 없음, 링크 근거 받기, 새 버전, 시작 단계, 지우기를 대화로 본다.
