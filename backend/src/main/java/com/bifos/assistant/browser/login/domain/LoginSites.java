@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.domain;
 
 import com.google.common.net.InternetDomainName;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -23,6 +24,18 @@ public final class LoginSites {
         "linkedin.com", "LinkedIn",
         "google.com", "Google",
         "kakao.com", "카카오");
+
+    /**
+     * 로그인 화면과 계정 관리 화면이 한 호스트에 함께 있는 계정 로그인 호스트다(설계 「PR1 막는 사이트의 묶음」, DECISION18). 로그인 정보를 저장하는
+     * 판정에서도 막는 목록에서 뺀 호스트다.
+     */
+    static final List<String> ACCOUNT_LOGIN = List.of("nid.naver.com", "accounts.google.com", "accounts.kakao.com", "appleid.apple.com");
+
+
+    /** 그 호스트가 계정 로그인 호스트이거나 그 아래 호스트인가. */
+    public static boolean accountLogin(String host) {
+        return ACCOUNT_LOGIN.stream().anyMatch(site -> belongs(host, site));
+    }
 
 
     /** 사이트를 부르는 이름이다. 이름표가 없으면 사이트 그대로다. */

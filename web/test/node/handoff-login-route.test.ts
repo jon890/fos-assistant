@@ -21,8 +21,10 @@ const STATE = {
 
 type Forwarded = { path: string; body: string };
 
-/** 실제 로그인 라우트를 실행한다. Control Plane 호출만 바꾸고 넘긴 경로와 본문을 `forwarded` 에 남긴다. */
-async function route(answer: Response, forwarded: Forwarded[]) {
+/**
+ * 실제 로그인 라우트를 실행한다. Control Plane 호출만 바꾸고 넘긴 경로와 본문을 `forwarded` 에 남긴다. `file` 은 로그인 경로 아래 라우트 파일이다.
+ */
+async function route(answer: Response, forwarded: Forwarded[], file = "route.ts") {
   const webRequire = createRequire(new URL("../../package.json", import.meta.url));
   const dependencies: Record<string, unknown> = {};
   async function load(relative: string) {
@@ -44,6 +46,9 @@ async function route(answer: Response, forwarded: Forwarded[]) {
   }
   dependencies["@/lib/api-response"] = await load("../../src/lib/api-response.ts");
   dependencies["@/lib/same-origin"] = await load("../../src/lib/same-origin.ts");
+  dependencies["./api-response.ts"] = dependencies["@/lib/api-response"];
+  dependencies["./handoff-login.ts"] = handoffLogin;
+  dependencies["@/lib/handoff-login-route"] = await load("../../src/lib/handoff-login-route.ts");
   Object.assign(dependencies, {
     "@/lib/control-plane": {
       forwardControlPlane: async (
@@ -53,7 +58,10 @@ async function route(answer: Response, forwarded: Forwarded[]) {
         forwarded.push({ path, body: await new Response(init.body).text() });
         return { ok: true, response: answer };
       },
-      callControlPlane: async () => ({ ok: true, status: 200, data: STATE }),
+      callControlPlane: async (path: string, init?: { method?: string }) => {
+        forwarded.push({ path, body: init?.method ?? "GET" });
+        return { ok: true, status: 200, data: STATE };
+      },
     },
     "@/lib/connector-action-route": {
       isActionId: (value: string) => /^[0-9a-f-]{36}$/.test(value),
@@ -62,7 +70,7 @@ async function route(answer: Response, forwarded: Forwarded[]) {
     "@/lib/handoff-login": handoffLogin,
   });
   return (await load(
-    "../../src/app/api/chat/conversations/[conversationId]/handoffs/[handoffId]/login/route.ts",
+    `../../src/app/api/chat/conversations/[conversationId]/handoffs/[handoffId]/login/${file}`,
   )) as {
     POST: (request: Request, context: unknown) => Promise<Response>;
   };
@@ -132,4 +140,29 @@ test("로그인 라우트는 Control Plane 의 오류 코드를 정해 둔 문�
     context,
   );
   assert.equal(broken.status, 502);
+});
+
+
+test("화면 열기와 마치기 라우트는 정해 둔 동작만 본문 없이 넘기고 다른 출처는 막는다", async () => {
+  const forwarded: Forwarded[] = [];
+  const { POST } = await route(Response.json(STATE), forwarded, "[step]/route.ts");
+  const at = (step: string) => ({
+    params: Promise.resolve({ conversationId: CONVERSATION, handoffId: HANDOFF, step }),
+  });
+
+  const screen = await POST(post(""), at("screen"));
+  const done = await POST(post(""), at("done"));
+  const unknown = await POST(post(""), at("fill"));
+  const cross = await POST(post("", { origin: "https://evil.example" }), at("screen"));
+
+  assert.equal(screen.status, 200);
+  assert.deepEqual(await screen.json(), STATE);
+  assert.equal(done.status, 200);
+  assert.equal(unknown.status, 400);
+  assert.equal(cross.status, 403);
+  const base = `/api/v1/chat/conversations/${CONVERSATION}/handoffs/${HANDOFF}/login`;
+  assert.deepEqual(forwarded, [
+    { path: `${base}/screen`, body: "POST" },
+    { path: `${base}/done`, body: "POST" },
+  ]);
 });
