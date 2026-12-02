@@ -21,6 +21,7 @@ import {
   saveAiSubscriptionToken,
   type AiSubscription,
 } from "@/lib/ai-subscription";
+import { SERVICE_TIME_ZONE } from "@/lib/service-time";
 
 type ErrorPayload = { code?: string; message?: string };
 
@@ -32,7 +33,7 @@ const STATE_LABELS = {
 
 const SAVED_DAY = new Intl.DateTimeFormat("ko-KR", {
   dateStyle: "long",
-  timeZone: "Asia/Seoul",
+  timeZone: SERVICE_TIME_ZONE,
 });
 
 async function errorOf(response: Response): Promise<ErrorPayload> {
