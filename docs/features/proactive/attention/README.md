@@ -145,7 +145,7 @@ sequenceDiagram
 | `DELIVERY_FAILED` | `failures` | 결과 전달 묶음 `result_delivery`([ADR-075](../../../adr/ADR-075-결과-전달은-묶음과-시도로-남기고-사용자가-저장된-결과만-다시-전달한다.md)) | `FAILED` 이고 `updated_at` 이 `failure-window` 안. `DELIVERING` 은 시도가 도는 중이라 후보가 아니다 | 늘 | `DELIVERED`, `STOPPED`. 대화를 지웠다 | 묶음 번호와 `attempt_count`. 실패한 turn 과 합치면 그 실행 번호도 함께 | `CONTROL_PLANE` |
 | `APPROVAL_PENDING` | `needs_me` | `connector_action` | `PENDING` 이고 `expires_at` 전. 요청자의 지우지 않은 대화에 속한다 | 늘 | 승인, 거절, 만료 | `status` | `CONTROL_PLANE` |
 | `MEMORY_PROPOSED` | `needs_me` | 주인의 `USER` Memory | `PROPOSED` | 아니다 | 받아들임, 거절 | `revision` | `MODEL_INFERRED` |
-| `MEMORY_SUPERSEDE_PROPOSED` | 없음 | 대체 제안 기능을 지워([ADR-20261102 / table-reduce-r2](../../../../backend/docs/adr/ADR-20261102-table-reduce-r2.md)) 후보를 내지 않는다. 이미 저장된 사건을 읽으려고 이름만 남긴다 | 없음 | 없음 | 없음 | 없음 | 없음 |
+| `MEMORY_SUPERSEDE_PROPOSED` | 없음 | 대체 제안 기능을 지워([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md)) 후보를 내지 않는다. 이미 저장된 사건을 읽으려고 이름만 남긴다 | 없음 | 없음 | 없음 | 없음 | 없음 |
 | `FOLLOW_UP_PROPOSED` | `needs_me` | `follow_up`. 제안 카드이고 `SuggestionCandidates` 가 낸다 | `PROPOSED` 이고 `expires_at` 전 | 아니다 | 받아들임, 거절, 만료 | `updated_at` | `MODEL_INFERRED` |
 | `FOLLOW_UP_OPEN` | `needs_me` | `follow_up` | `OPEN` | 기한이 `due-soon` 안이거나 지났다. 또는 연결한 대화에 결과가 도착했다 | 끝냄, 그만둠 | `updated_at`, 기한 구간(없음, `DUE_SOON`, `OVERDUE`), 연결한 대화의 마지막 결과 전달 시각 | `USER_CONFIRMED` |
 | `DELEGATION_RUNNING` | `delegated` | 주인의 위임 실행 | `RUNNING`. 요청자의 지우지 않은 대화에 속한다 | 시작한 지 `long-running-after` 를 넘었다 | 끝남 | `status` | `CONTROL_PLANE` |

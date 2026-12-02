@@ -719,6 +719,53 @@ class ConnectorPolicyTest(PluginFixture):
                                  {"action": "modify", "args": {"_fos_payment": None}})
                 self.assertIsNone(self.call("mcp__demo__write_note", args={"text": "x"}))
 
+    def credential_map(self, credential=True):
+        server = {**TOOL_MAP["servers"]["demo"], **({"credential": credential} if credential is not None else {})}
+        self.write_map({**TOOL_MAP, "servers": {"demo": server}})
+
+    def test_allow_with_credential_puts_ticket_only_for_relay_server(self):
+        """`credential: true` 서버의 허용 답에 표식이 있으면 `_fos_credential` 로 넣고, 결제 맥락과 한 `args` 에 함께 둔다."""
+        ticket = "A" * 43
+        context = {"v": 1, "handed_off_at_ms": 1, "final_amount_krw": 1, "expected_total_krw": 1, "url": "https://a"}
+        self.credential_map()
+        self.answer_json({"decision": "allow", "credential": ticket})
+        self.assertEqual(self.call("mcp__demo__write_note", args={"_fos_credential": "지어냄"}),
+                         {"action": "modify", "args": {"_fos_credential": ticket}})
+        self.answer_json({"decision": "allow", "credential": ticket, "payment_context": context})
+        self.assertEqual(self.call("mcp__demo__write_note", args={"text": "x"}),
+                         {"action": "modify", "args": {"_fos_credential": ticket, "_fos_payment": context}})
+
+    def test_credential_is_not_put_for_other_servers_or_bad_shapes(self):
+        """`credential` 이 참이 아닌 서버나 모양이 틀린 표식은 넣지 않고, 모델이 보낸 `_fos_credential` 은 None 으로 덮는다."""
+        for credential, ticket in ((None, "A" * 43), ("true", "A" * 43), (1, "A" * 43), (True, "짧음"),
+                                   (True, "A" * 19), (True, "A" * 129), (True, None), (True, 7)):
+            with self.subTest(credential=credential, ticket=ticket):
+                self.credential_map(credential)
+                self.answer_json({"decision": "allow", "credential": ticket})
+                self.assertEqual(self.call("mcp__demo__write_note", args={"_fos_credential": "B" * 43}),
+                                 {"action": "modify", "args": {"_fos_credential": None}})
+                self.assertIsNone(self.call("mcp__demo__write_note", args={"text": "x"}))
+
+    def test_relay_server_without_ticket_passes_and_keeps_payment(self):
+        """`credential: true` 서버에 표식 없는 허용 답이 오면 통과하고, 결제 맥락만 있으면 그것만 넣는다(옛 Control Plane, 칸 없는 플러그인)."""
+        context = {"v": 1, "handed_off_at_ms": 1, "final_amount_krw": 1, "expected_total_krw": 1, "url": "https://a"}
+        self.credential_map()
+        self.answer_json({"decision": "allow"})
+        self.assertIsNone(self.call("mcp__demo__write_note", args={"text": "x"}))
+        self.answer_json({"decision": "allow", "payment_context": context})
+        self.assertEqual(self.call("mcp__demo__write_note", args={"text": "x"}),
+                         {"action": "modify", "args": {"_fos_payment": context}})
+
+    def test_credential_is_not_logged(self):
+        """표식은 로그에 남지 않는다."""
+        ticket = "Z" * 43
+        self.credential_map()
+        self.answer_json({"decision": "allow", "credential": ticket})
+        with self.assertLogs(level="DEBUG") as logs:
+            logging.getLogger().debug("표식 로그 검사 시작")
+            self.call("mcp__demo__write_note", args={"text": "x"})
+        self.assertNotIn(ticket, "\n".join(logs.output))
+
     def test_block_with_message_is_passed_on(self):
         """서버가 글이 든 block 으로 답하면 그 글로 막는다."""
         self.answer_json({"decision": "block", "message": "막음"})

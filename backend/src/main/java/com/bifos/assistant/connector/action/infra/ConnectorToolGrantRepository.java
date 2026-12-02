@@ -10,7 +10,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * 상시 허락을 준 승인 줄을 허락으로 읽고 거둔다(ADR-050, ADR-20261102 / table-reduce-r2). 허락의 번호는 그 승인 줄의 번호다.
+ * 상시 허락을 준 승인 줄을 허락으로 읽고 거둔다(ADR-050, ADR-20261202 / table-drop-steps). 허락의 번호는 그 승인 줄의 번호다.
  *
  * <p>유효한 허락은 범위가 {@code TOOL} 이고 거두지 않았고 기간이 남은 줄이다. 거두기는 허락 칸만 바꾸는 갱신으로 한다. 같은 줄을
  * 다른 트랜잭션이 엔티티로 고쳐도 그 갱신이 허락 칸을 덮어쓰지 않는다({@code ConnectorAction} 의 {@code @DynamicUpdate}).

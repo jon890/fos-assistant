@@ -38,7 +38,7 @@ public final class MemoryQueries {
      * 에이전트의 실행에 실을 수 있는 항목이다.
      *
      * <p>볼 수 있는 항목 가운데 승인됐고, 출처 원문이 아니며, 대체되지 않았고, 꺼내는 방식이 맞는 것만 고른다. 대체됐다는 것은
-     * {@code superseded_by_memory_id} 가 채워졌다는 뜻이다(ADR-20261102 / table-reduce-r2). {@code collections} 가
+     * {@code superseded_by_memory_id} 가 채워졌다는 뜻이다(ADR-20261202 / table-drop-steps). {@code collections} 가
      * null 이면 collection 을 거르지 않는다. 사용자가 자기 목록을 볼 때 쓴다.
      *
      * @param collections 에이전트가 받는 collection. null 이면 거르지 않는다

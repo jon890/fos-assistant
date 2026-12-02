@@ -14,7 +14,7 @@ test("parseCovers 는 제목과 첫 절 사이의 covers 줄에서 경로를 순
     "",
     "사용자가 플러그인에 계정을 연결하는 기능이다.",
     "",
-    "covers: `backend/connector/`, `web/src/components/connector/`, `hermes/connectors/**/Art*`",
+    "covers: `backend/connector/`, `web/src/components/connector/`, `connectors/**/Art*`",
     "",
     "## 요구",
     "",
@@ -23,7 +23,7 @@ test("parseCovers 는 제목과 첫 절 사이의 covers 줄에서 경로를 순
   assert.deepEqual(parseCovers(markdown), [
     "backend/connector/",
     "web/src/components/connector/",
-    "hermes/connectors/**/Art*",
+    "connectors/**/Art*",
   ]);
 });
 

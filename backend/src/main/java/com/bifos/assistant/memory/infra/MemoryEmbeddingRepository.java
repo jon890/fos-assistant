@@ -13,8 +13,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 /**
- * 기억 항목 줄의 벡터 칸({@code embedding_model}, {@code embedding_fingerprint}, {@code embedding_vector})을 읽고 쓴다(ADR-20261102 /
- * table-reduce-r2). 엔티티는 이 칸을 매핑하지 않아 native 쿼리로 다룬다. 세 칸은 함께 채우고 함께 비운다.
+ * 기억 항목 줄의 벡터 칸({@code embedding_model}, {@code embedding_fingerprint}, {@code embedding_vector})을 읽고 쓴다(ADR-20261202 /
+ * table-drop-steps). 엔티티는 이 칸을 매핑하지 않아 native 쿼리로 다룬다. 세 칸은 함께 채우고 함께 비운다.
  *
  * <p>{@link MemoryRepository} 가 이 인터페이스를 이어받아 Spring Data 가 쿼리를 만든다. 같은 엔티티에 저장소를 둘 두면 엔티티로 저장소를 찾는
  * Spring Data 의 조회가 어느 쪽을 낼지 정해지지 않아, 벡터 쿼리만 이 이름으로 나눠 주입받는다.
