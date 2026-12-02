@@ -32,7 +32,6 @@ export type EventWatch = {
   /** 막는 까닭이 없어 지금 켤 수 있다. */
   available: boolean;
   blockers: EventWatchBlocker[];
-  timezone: string;
   lastCheckedAt: string | null;
   lastResult: EventWatchResult | null;
   lastNewCount: number;
@@ -48,7 +47,7 @@ export function fetchEventWatches(code: string): Promise<Response> {
 export function saveEventWatch(
   code: string,
   connectorId: string,
-  input: { enabled: boolean; timezone: string },
+  input: { enabled: boolean },
 ): Promise<Response> {
   return fetch(`/api/agents/${code}/event-watches/${connectorId}`, {
     method: "PUT",

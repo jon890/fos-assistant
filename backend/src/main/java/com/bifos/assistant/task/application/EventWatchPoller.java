@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.connector.connection.application.ConnectorEventWatches;
 import com.bifos.assistant.connector.connection.domain.EventWatchState;
@@ -59,6 +60,7 @@ public class EventWatchPoller {
     /** 연속 실패로 세는 연결 문제다. 동시 호출 한도나 Hermes 장애의 {@code unavailable} 은 다시 연결할 일이 아니라 세지 않는다. */
     private static final Set<ConnectorCallError> CONNECTION_PROBLEMS = Set.of(ConnectorCallError.CREDENTIAL_REJECTED, ConnectorCallError.FORBIDDEN);
 
+    private final ServiceTimeProperties serviceTime;
     private final ConnectorEventWatches watches;
     private final EventWatchNotices notices;
     private final HermesEventFeedClient feed;
@@ -127,7 +129,7 @@ public class EventWatchPoller {
             update(target.bindingId(), current -> current.checked(now, EventWatchResult.BLOCKED, 0));
             return;
         }
-        LocalDate today = now.atZone(state.zone()).toLocalDate();
+        LocalDate today = now.atZone(serviceTime.zone()).toLocalDate();
         if (state.runsOn(today) >= properties.maxRunsPerDay() || userDailyLimitReached(owner.get(), now)) {
             update(target.bindingId(), current -> current.checked(now, EventWatchResult.DAILY_LIMIT, 0));
             return;

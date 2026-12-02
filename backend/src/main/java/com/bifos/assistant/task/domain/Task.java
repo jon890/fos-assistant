@@ -206,6 +206,13 @@ public class Task extends AuditedEntity {
     }
 
 
+    /** 서비스 시간대와 그 기준으로 정한 다음 예정 시각을 함께 저장한다. */
+    public void alignZone(ZoneId zone, Instant nextFireAt) {
+        this.timeZone = zone.getId();
+        moveNext(nextFireAt);
+    }
+
+
     /** 다음 예정 시각만 다시 정한다. 다시 켤 때 쓴다. 없으면 null 이다. */
     public void moveNext(Instant nextFireAt) {
         this.nextFireAt = micros(nextFireAt);
@@ -296,12 +303,6 @@ public class Task extends AuditedEntity {
         this.titleKeyId = null;
         this.storedInstruction = instruction;
         this.instructionKeyId = null;
-    }
-
-
-    /** 저장된 시간대 이름을 읽은 값이다. */
-    public ZoneId zone() {
-        return ZoneId.of(timeZone);
     }
 
 

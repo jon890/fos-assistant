@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
@@ -23,10 +24,8 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.config.ProactiveScheduleProperties;
 import com.bifos.assistant.task.application.ProactiveScheduleService;
-import com.bifos.assistant.task.config.TaskProperties;
 import com.bifos.assistant.task.infra.TaskRepository;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -129,6 +128,17 @@ class ProactiveScheduleServiceTest {
     }
 
 
+    @Test
+    @DisplayName("옛 화면이 다른 시간대를 보내면 매일 깨우기를 바꾸지 않는다")
+    void rejectsLegacyZone() {
+        assertThatThrownBy(() -> service(true).update(user, "career", false, "09:00", "Europe/London"))
+            .isInstanceOfSatisfying(ApiException.class,
+                error -> assertThat(error.code()).isEqualTo(ErrorCode.TASK_SCHEDULE_INVALID));
+
+        verifyNoInteractions(tasks);
+    }
+
+
     private ProactiveScheduleService service(boolean isolatedExecutionEnabled) {
         return new ProactiveScheduleService(
             agents,
@@ -137,16 +147,7 @@ class ProactiveScheduleServiceTest {
             new ProactiveScheduleProperties(isolatedExecutionEnabled),
             tasks,
             checks,
-            new TaskProperties(
-                "-",
-                Duration.ofMinutes(2),
-                Duration.ofMinutes(10),
-                10,
-                Duration.ofMinutes(15),
-                48,
-                ZoneOffset.UTC.getId(),
-                true,
-                "-"),
+            new ServiceTimeProperties("Asia/Seoul"),
             Clock.fixed(Instant.parse("2026-10-05T00:00:00Z"), ZoneOffset.UTC));
     }
 }

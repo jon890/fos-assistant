@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | REQ1 | PR1 | 작업 폼, 매일 깨우기 소절, 새 항목 살펴보기 소절에서 시간대 입력과 상태를 지운다. 작업 폼의 시각 칸과 cron 칸, 매일 깨우기의 시각 칸 아래에 `SERVICE_TIME_ZONE_LABEL`(「한국 시간」) 안내를 둔다. 새 항목 살펴보기는 시각 칸이 없어 안내를 두지 않는다. 세 화면의 「다음 실행」, 「다음 브리핑」, 「마지막 확인」 을 그리는 `task-list.tsx` 의 `formatDateTime` 과 `format.ts` 의 `formatWhen` 이 브라우저 시간대 대신 서비스 시간대로 그린다 |
 | REQ2 | PR1 | `TaskService`, `ProactiveScheduleService`, `BriefingSchedules`, `TaskFiring`, `TaskAgentRequests`, `TaskAgentLookup`, `EventWatchService`, `EventWatchPoller`, `DeployCheckRunner` 가 `ServiceTimeProperties.zone()` 으로 다음 실행과 하루를 계산한다. 발화기는 PR1 에서 옛 반복 일정을 거르는 데에도 저장된 시간대를 확인한다 |
-| REQ3 | PR1 | 기동 정리(`TaskRunRecovery`)가 발화기를 열기 전에 부르는 `TaskZoneRealigner` 가 시간대가 서비스 시간대와 다른 작업을 서울 기준으로 맞춘다(「옛 작업 정리」). 한 번 실행 작업은 순간(`fire_at`)을 바꾸지 않고, 응답의 `fireAt` 을 서비스 시간대로 바꿔 보여 준다. 고치기의 같은 시각 비교(`TaskService.sameSchedule`)에서 시간대를 뺀다. 새 항목 살펴보기는 상태의 시간대를 읽지 않아 다음 확인부터 서울 날짜로 센다 |
+| REQ3 | PR1 | 기동 정리(`TaskRunRecovery`)가 발화기를 열기 전에 시간대가 서비스 시간대와 다른 작업을 서울 기준으로 맞춘다(「옛 작업 정리」). 한 번 실행 작업은 순간(`fire_at`)을 바꾸지 않고, 응답의 `fireAt` 을 서비스 시간대로 바꿔 보여 준다. 고치기의 같은 시각 비교(`TaskService.sameSchedule`)에서 시간대를 뺀다. 새 항목 살펴보기는 상태의 시간대를 읽지 않아 다음 확인부터 서울 날짜로 센다 |
 | REQ4 | PR1 | `ProactiveQuietHours` 가 시간대를 인자로 받지 않고 서비스 시간대로만 판정한다. 매일 깨우기(작업의 시간대), 새 항목 살펴보기(상태의 시간대), 아침 브리핑(`BriefingSchedules.ZONE`)이 같은 판정을 쓴다. 푸시 기기의 `timeZone` 은 판정에 쓰지 않는다 |
 | REQ5 | PR3 | 서버는 `assistant.service-time.zone` 하나, 화면은 `web/src/lib/service-time.ts` 하나만 값을 적는다. 남은 상수와 고정 9시간 차이를 그 둘을 읽게 바꾸고, 저장소 테스트가 다른 자리에 값이 다시 생기지 않게 막는다 |
 | REQ6 | PR3 | 상수를 바꾸는 자리마다 결과가 같다. 사용량 날짜별 합계는 질의의 고정 9시간 대신 서버가 서비스 시간대로 날짜를 묶는다. 기존 테스트가 기대값을 고치지 않고 통과하는 것으로 확인한다 |
@@ -63,13 +63,13 @@ PR3 에서 응답의 호환용 칸을 지운 뒤에도 서버는 요청 본문�
 
 | 자리 | PR1 | PR2 |
 | --- | --- | --- |
-| `task.time_zone` | 옛 일정의 정리 여부를 판정할 때 쓴다. 새 줄에는 서비스 시간대 이름을 쓴다. 기존 반복 작업의 시간대는 예정 시각을 서비스 시간대 기준으로 계산해 저장하는 쓰기에서만 바꾼다. 정리기가 멈추거나 보관한 작업을 처리할 때는 아래 표를 따른다 | 새 마이그레이션(`ALTER TABLE task DROP COLUMN time_zone`)으로 지우고 엔티티 필드, `Task.zone()`, `Task.timeZone()`, 발화기의 옛 일정 검사도 지운다. 버전은 구현 worker 가 예약한다 |
+| `task.time_zone` | 옛 일정의 정리 여부를 판정할 때 쓴다. 새 줄에는 서비스 시간대 이름을 쓴다. 기존 반복 작업의 시간대는 예정 시각을 서비스 시간대 기준으로 계산해 저장하는 쓰기에서만 바꾼다. 정리기가 멈추거나 보관한 작업을 처리할 때는 아래 표를 따른다 | 새 마이그레이션(`ALTER TABLE task DROP COLUMN time_zone`)으로 지우고 엔티티 필드, `Task.timeZone()`, 발화기의 옛 일정 검사도 지운다. 버전은 구현 worker 가 예약한다 |
 | `agent_connector_binding.event_watch_state` 의 `timeZone` | record 칸과 `inZone()` 을 지운다. 다시 켜기는 상태를 그대로 둔다 | 할 일 없다(스펙 DECISION12) |
 | `push_devices` 의 기기 `timeZone` | 바뀌지 않는다. 표시용이다(스펙 DECISION3) | |
 
 ### 옛 작업 정리(PR1)
 
-`TaskZoneRealigner` 는 기동 정리(`TaskRunRecovery.onReady`)가 끊긴 발화를 닫은 뒤, 발화기를 여는 `finished` 를 켜기 전에 부른다. `time_zone` 이 서비스 시간대와 다른 작업의 id 를 읽고, 작업마다 새 트랜잭션에서 줄을 잠근 뒤 아래를 한다.
+`TaskRunRecovery.onReady` 는 끊긴 발화를 닫은 뒤, 발화기를 열기 전에 옛 일정을 맞춘다. `time_zone` 이 서비스 시간대와 다른 작업의 id 를 읽고, 작업마다 새 트랜잭션에서 줄을 잠근 뒤 아래를 한다.
 
 | 작업 | 하는 일 |
 | --- | --- |
