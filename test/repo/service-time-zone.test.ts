@@ -26,7 +26,7 @@ test("서비스 시간대를 서버 설정과 화면 공통 모듈에서만 정�
     let contents = read(file);
     if (file === serverConfig) contents = contents.replace(`zone: ${serverZone}`, "");
     if (file === webConfig) contents = contents.replace(`SERVICE_TIME_ZONE = "${webZone}"`, "");
-    return contents.includes(serverZone) || /Asia\/Seoul|\bKST\b|\b9\s+hours?\b|\b9\s*\*\s*60\b|\+09:00/.test(contents);
+    return contents.includes(serverZone) || /Asia\/Seoul|\bKST\b|\b9\s+hours?\b|\b9\s*\*\s*60\b|\+09:00|\b(?:ofHours|plusHours|minusHours)\(\s*9\s*\)/.test(contents);
   });
 
   assert.deepEqual(violations, []);

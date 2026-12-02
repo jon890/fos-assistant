@@ -114,7 +114,7 @@ public class ConnectorFinancialGate {
      *
      * <p>모양이 틀린 주문은 지금처럼 이유 없이 닫고, 상한에 걸린 주문만 {@link FinancialLimitExceeded} 로 걸린 상한을 밝힌다.
      *
-     * @param now 하루 합계를 셀 서비스 시간대의 날짜의 시각. 준비와 승인은 지금 시각을, claim 은 그 주문의 승인 시각을 준다
+     * @param now 서비스 시간대에서 하루 합계의 날짜를 정할 시각. 준비와 승인은 지금 시각을, claim 은 그 주문의 승인 시각을 준다
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireWithinLimits(Long userId, Long ownActionId, String executionArgsJson, Instant now) {

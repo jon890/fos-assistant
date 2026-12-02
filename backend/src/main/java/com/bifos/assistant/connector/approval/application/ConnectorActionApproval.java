@@ -53,12 +53,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ConnectorActionApproval {
     private static final String NOT_PENDING_MESSAGE = "this connector action is not waiting for approval";
 
-    /**
-     * 「오늘」 의 끝을 정하는 시간대다. 가족이 사는 곳의 날짜로 끝나야 하므로 서버 시간대에 기대지 않는다.
-     *
-     * <p>{@code UsageController} 의 달 경계와 같은 값이다. 그룹마다 시간대를 두게 되면 둘을 함께 고친다.
-     */
-
     /** 대화 허락의 상한이다. 오래 이어지는 대화에서 사용자가 잊은 허락이 남지 않게 한다(ADR-20261012 / conversation-grant). */
     static final Duration CONVERSATION_GRANT_TTL = Duration.ofHours(24);
 

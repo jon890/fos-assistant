@@ -137,6 +137,18 @@ class UsageBreakdownTest {
     @Test
     @DisplayName("날짜 축도 가족이 사는 곳의 달력으로 하루를 끊는다")
     void dateAxisCutsDayByCalendarOfWhereFamilyLives() {
+        // 한국 시각으로는 9월 16일 오전 8시다. 세계 표준시로 끊으면 9월 15일이 된다.
+        save(career, Instant.parse("2026-09-15T23:00:00Z"), 10_000L, 100L, null);
+
+        List<BreakdownRow> rows = controller.breakdown("day", MONTH).rows();
+
+        assertThat(rows).extracting(BreakdownRow::key).containsExactly("2026-09-16");
+    }
+
+
+    @Test
+    @DisplayName("서울 자정 직전과 직후의 실행을 다른 날로 묶는다")
+    void dateAxisSplitsAtServiceMidnight() {
         save(career, Instant.parse("2026-09-15T14:59:59Z"), 10_000L, 100L, null);
         save(career, Instant.parse("2026-09-15T15:00:00Z"), 20_000L, 100L, null);
 

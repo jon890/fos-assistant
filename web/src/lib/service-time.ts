@@ -17,7 +17,7 @@ export function serviceLocalDateTime(date: Date): string {
   return serviceClock.format(date).replace(" ", "T");
 }
 
-/** UTC 값에 담은 벽시계 날짜와 시각을 서비스 시간대의 순간으로 바꾼다. */
+/** UTC 값에 담은 벽시계 날짜와 시각을 바꾼다. 전환이 없는 고정 오프셋 구간을 전제로 한다. */
 export function serviceWallTimeToIso(wall: number): string {
   const rendered = Date.parse(serviceLocalDateTime(new Date(wall)) + "Z");
   return new Date(wall - (rendered - wall)).toISOString();

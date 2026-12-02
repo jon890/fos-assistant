@@ -25,8 +25,6 @@ public final class FollowUpDueAt {
     private static final int MIN_YEAR = 1;
     private static final int MAX_YEAR = 9999;
 
-    /** 시간대가 없을 때 읽는 시간대다. 날짜만 주면 그날 이 시각까지로 본다. */
-
     private static final LocalTime END_OF_DAY = LocalTime.of(23, 59);
 
 
@@ -51,7 +49,7 @@ public final class FollowUpDueAt {
 
 
     /**
-     * 제안 도구의 기한이다. 날짜만이면 그날 23시 59분, 시간대가 없으면 서비스 시간대 이다.
+     * 제안 도구의 기한이다. 날짜만이면 그날 23시 59분, 시간대가 없으면 서비스 시간대이다.
      *
      * <p>날짜, 시간대가 붙은 시각, 시간대가 없는 시각의 차례로 읽고 처음 읽힌 것을 쓴다. 연도가 범위 밖이면 읽지 못한 것으로 본다.
      *
