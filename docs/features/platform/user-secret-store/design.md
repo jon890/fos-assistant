@@ -266,7 +266,7 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대�
 | 응답 | SSE 를 그대로 흘려보낸다. `Mcp-Session-Id` 는 그대로 오간다. redirect 는 따라가지 않는다 |
 | 마지막 목록으로 답한 연결의 session | 중계가 `initialize` 를 대신 답했으면 원격 서버에 session 이 없다. 그 연결의 `tools/call` 은 중계가 헤더 값을 넣은 `initialize` 와 `notifications/initialized` 를 먼저 보내 원격 session 을 따로 열고, 그 session 으로 호출을 보낸 뒤 `DELETE` 로 닫는다. 이 연결의 `GET`(서버 알림 스트림)에는 405 로 답한다 |
 | 바인딩 설치 | 정의의 `url` 을 중계 주소로, 헤더를 비우고 `strict_redirect_headers` 를 참으로 둔다. `.env` 에 사본을 쓰지 않는다 |
-| 옮기기 | purge 가 원격 바인딩을 중계 정의로 바꾸고 `.env` 사본을 지운다. 값은 PR1 옮기기가 보관 파일에서 이미 옮겼고, 없으면 export 가 사본에서 준다 |
+| 옮기기 | purge 가 원격 바인딩을 중계 정의로 바꾸고 `.env` 사본을 지운다. 값은 PR1 옮기기가 보관 파일에서 이미 옮겼고, 없으면 export 가 사본에서 준다. 원격 연결은 purge 전에 중계가 값을 넣은 실행 밖 확인으로 원격 서버에 붙어 `initialize` 결과와 `tools/list` 결과를 `relay_tools` 에 먼저 쓴다. 이 확인이 실패하면 그 연결은 purge 하지 않고 옛 정의와 사본으로 둔 채 다음 주기에 다시 한다. 이미 연결된 가치투자 온톨로지 연결이 사용자의 "연결 다시 확인" 없이 이어지게 하려는 것이다 |
 
 **토큰 없이 목록을 내지 못하는 원격 서버.** 가치투자 온톨로지 서버는 `initialize` 부터 401 로 답한다. Claude Code 와 Codex 가 그 401 로 OAuth 로그인을 시작하므로 서버는 고치지 않고 위 "마지막 목록" 으로 답한다(DECISION11).
 원격 서버에 도구가 새로 생기거나 바뀌면 사용자가 연결 화면에서 "연결 다시 확인" 을 눌러야 에이전트에 보인다. 값은 주인의 도구 호출에만 나간다는 수준은 서버를 고치는 쪽과 같다.
