@@ -193,6 +193,17 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
         if SVG_NAMESPACE not in icon_text:
             problems.append("아이콘 SVG 가 %s 를 선언하지 않았다: %s" % (SVG_NAMESPACE, name))
 
+    # 틀린 브리핑 선언은 대시보드가 경고만 남기고 빼므로, 선언했는데 카탈로그에 그대로 남지 않으면 위반으로 센다
+    # (docs/features/proactive/briefing-lines/design.md 의 「브리핑 선언」).
+    briefing = declared.get("briefing")
+    if briefing is not None and loaded is not None:
+        expected = {key: value.strip() if key == "instruction" and isinstance(value, str) else value
+                    for key, value in briefing.items()} if isinstance(briefing, dict) else briefing
+        if loaded.get("briefing") != expected:
+            problems.append("briefing 선언이 검증을 통과하지 못했다: %s" % name)
+        elif "tool" in expected and expected["tool"] not in loaded["call_tools"]:
+            problems.append("briefing 도구를 호출 허용 목록에 넣지 않았다: %s" % name)
+
     # 이 저장소의 플러그인은 사용 사례를 갖추고, 선언한 사례는 모두 검사를 통과한다(single-chat-ui 설계 「사용 사례(PR1, PR2)」).
     declared_cases = declared.get("use_cases")
     if not declared_cases:
@@ -569,6 +580,11 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
             path = root / "icon.svg"
             path.write_text(path.read_text(encoding="utf-8").replace(" " + SVG_NAMESPACE, ""), encoding="utf-8")
         self.assert_reported(self.broken_copy(change), "아이콘 SVG 가 %s 를 선언하지 않았다: gmail" % SVG_NAMESPACE)
+
+    def test_briefing_dropped_by_the_catalog_is_reported(self):
+        """대시보드가 경고만 남기고 빼는 브리핑 선언도 위반으로 센다. 승인 없는 읽기가 아닌 도구는 줄 도구가 되지 못한다."""
+        problems = self.broken_copy(self.edit_declaration(lambda v: v.update(briefing={"tool": "send_message"})))
+        self.assert_reported(problems, "briefing 선언이 검증을 통과하지 못했다: gmail")
 
     def test_write_tool_without_outbound_is_reported(self):
         problems = self.broken_copy(self.edit_declaration(lambda v: v["tools"]["create_draft"].pop("outbound")))
