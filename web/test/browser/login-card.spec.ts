@@ -327,7 +327,7 @@ test("휴대폰 승인을 5분 넘게 기다려도 원격 화면을 저절로 �
   await expect(card.getByRole("button", { name: "로그인을 마쳤어요" })).toBeVisible();
 });
 
-test("승인 화면이면 안내 글을 글자 그대로, 남은 시간을 1초마다 줄여 보이고 화면의 단추를 카드 단추로 보인다", async ({ page }) => {
+test("승인 화면이면 안내 글을 글자 그대로, 남은 시간을 1초마다 줄여 보이고 누를 수 없는 화면 단추는 그리지 않는다", async ({ page }) => {
   await page.clock.install();
   const { card } = await cardWithLogin(page, { ...SETTLED, approval: APPROVAL }, []);
   const approval = card.getByTestId("login-approval");
@@ -335,14 +335,15 @@ test("승인 화면이면 안내 글을 글자 그대로, 남은 시간을 1초�
   await expect(approval).toContainText("카카오톡 메시지를 확인해 주세요. <b>굵게</b> **별표**");
   await expect(approval.locator("b")).toHaveCount(0);
   await expect(card.getByTestId("login-approval-remaining")).toHaveText("남은 시간 4:59");
-  await expect(approval.getByRole("button", { name: "다른 방법으로 인증" })).toBeVisible();
+  // 카드 단추를 누르는 요청은 다음 PR 이 붙인다. 그때까지 누를 수 없는 단추를 보이지 않는다
+  await expect(approval.getByRole("button")).toHaveCount(0);
   await expect(card.getByRole("button", { name: "로그인을 마쳤어요" })).toBeVisible();
 
   await page.clock.runFor(1_000);
   await expect(card.getByTestId("login-approval-remaining")).toHaveText("남은 시간 4:58");
 });
 
-test("남은 시간이 0 이 되면 「시간이 지났어요」 와 「다시 요청」 을 보이고 「로그인을 마쳤어요」 는 숨긴다", async ({ page }) => {
+test("남은 시간이 0 이 되면 「시간이 지났어요」 를 보이고 「로그인을 마쳤어요」 는 숨긴다", async ({ page }) => {
   await page.clock.install();
   const { card } = await cardWithLogin(page, { ...SETTLED, approval: { ...APPROVAL, remaining: 2 } }, []);
   await expect(card.getByTestId("login-approval-remaining")).toHaveText("남은 시간 0:02");
@@ -354,7 +355,7 @@ test("남은 시간이 0 이 되면 「시간이 지났어요」 와 「다시 �
   await page.clock.runFor(3_000);
 
   await expect(card).toContainText("시간이 지났어요");
-  await expect(card.getByRole("button", { name: "다시 요청" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "다시 요청" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "로그인을 마쳤어요" })).toHaveCount(0);
   await expect(card.getByTestId("login-card-text")).toHaveCount(0);
   await expect(card.getByRole("button", { name: "화면 보기" })).toBeVisible();
