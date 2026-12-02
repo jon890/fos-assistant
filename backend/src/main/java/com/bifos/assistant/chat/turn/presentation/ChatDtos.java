@@ -342,13 +342,6 @@ public final class ChatDtos {
     public record ChooseModelTierRequest(@NotNull ModelSelectionMode mode, ModelTier tier) {
     }
 
-    public record ModelTierDefinitionRequest(ModelTier tier, String provider, String model, String reasoningEffort) {
-    }
-
-    public record UpdateGroupModelTiersRequest(
-        @NotNull List<@NotNull ModelTierDefinitionRequest> tiers, ModelTier defaultTier) {
-    }
-
     /**
      * 새 대화 화면이 받는 추천 질문이다.
      * @param prompts 추천 질문. 보이는 차례대로다. {@code READY} 가 아니면 빈 목록
@@ -371,6 +364,7 @@ public final class ChatDtos {
         Long id,
         Long memoryId,
         Long executionId,
+        Long answerExecutionId,
         String kind,
         String status,
         String title,
@@ -379,13 +373,14 @@ public final class ChatDtos {
         boolean externalRead,
         Instant createdAt,
         List<String> replacedTitles) {
-        static MemoryCaptureView from(CapturedMemory captured) {
+        static MemoryCaptureView from(CapturedMemory captured, Long answerExecutionId) {
             var capture = captured.capture();
             var memory = captured.memory();
             return new MemoryCaptureView(
                 capture.id(),
                 memory.id(),
                 capture.executionId(),
+                answerExecutionId,
                 capture.kind().name(),
                 memory.status().name(),
                 memory.title(),

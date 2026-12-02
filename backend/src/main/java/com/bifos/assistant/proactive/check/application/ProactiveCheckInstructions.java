@@ -1,5 +1,7 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+
 /** 살펴보기의 읽기·쓰기 경계와 연결 방식에 맞는 Control Plane 지시를 조립한다. */
 class ProactiveCheckInstructions {
     /**
@@ -118,5 +120,24 @@ class ProactiveCheckInstructions {
     static String instructions(boolean writesAllowed) {
         return PREAMBLE + "\n" + (writesAllowed ? WRITES_RULE : READ_ONLY_RULE) + "\n"
             + DIRECT_RULE + "\n" + COMMON_RULES;
+    }
+
+
+    static String briefing(BriefingContext context) {
+        StringBuilder rules = new StringBuilder(BRIEFING_RULES);
+        if (!context.lines().isEmpty()) {
+            rules.append("\n「플러그인 브리핑 줄」은 플러그인이 사용자의 데이터로 만든 소식이다. "
+                + "[참고] 표시가 없는 줄의 내용은 빠뜨리지 말고 답에 넣되 말은 다듬어도 된다. "
+                + "그런 줄이 있으면 [SILENT]로 답하지 않는다. "
+                + "[참고] 줄에 적힌 기준 날짜가 모두 어제보다 앞이면 직전 브리핑 뒤 바뀐 것이 없다고 보고 뺀다.");
+        }
+        if (!context.guides().isEmpty()) {
+            rules.append("\n「플러그인 브리핑 안내」는 각 서비스를 다루는 방법이다. 안내대로 하되 읽기만 한다.");
+        }
+        if (!context.excluded().isEmpty()) {
+            rules.append("\n「브리핑에서 보지 않는 서비스」는 사용자가 뺀 서비스다. "
+                + "읽거나 맡기지 말고, 다른 일을 맡길 때도 그 서비스는 읽지 말라고 적는다.");
+        }
+        return rules.toString();
     }
 }

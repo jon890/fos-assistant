@@ -123,6 +123,12 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     Optional<AgentExecution> findByDelegationKey(String delegationKey);
 
 
+    /** 비어 있거나, 대화 turn 이 위임 수신자나 답 없이 끝난 수신자를 대신하는 경우 기록한다. */
+    @Modifying
+    @Query(value = ExecutionResultReceiptSql.RECORD_RECEIVER, nativeQuery = true)
+    int recordResultReceiver(@Param("id") Long id, @Param("receiverId") Long receiverId);
+
+
     /**
      * 한 루트 아래에서 그 상태인 위임 실행의 수다. 위임 동시 한도를 셀 때 쓴다.
      *
@@ -145,13 +151,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     long countRunningOutsideTurns(@Param("userId") Long userId, @Param("status") ExecutionStatus status);
 
 
-    /**
-     * 이 실행의 결과를 부모에게 전했다고 적는다. 이미 적혀 있으면 바꾸지 않고 0 을 돌려준다.
-     *
-     * <p>한 실행의 결과는 한 번만 전한다. 먼저 적은 쪽의 시각이 남는다.
-     *
-     * <p>트랜잭션은 {@code ExecutionDeliveryWriter} 가 연다.
-     */
+    /** 이 실행의 결과를 전한 첫 시각을 적는다. 바뀐 줄 수를 돌려준다. */
     @Modifying
     @Query("update AgentExecution e set e.resultDeliveredAt = :at where e.id = :id and e.resultDeliveredAt is null")
     int markResultDelivered(@Param("id") Long id, @Param("at") Instant at);
@@ -163,7 +163,6 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
      * <p>상태는 보지 않는다. 아직 도는 줄도 적어, 나중에 끝나도 부모 대화를 깨우지 않는다. 먼저 살펴보기가 끝날 때 쓴다(ADR-080).
      * 이미 적힌 줄은 먼저 적은 시각을 그대로 둔다.
      *
-     * <p>트랜잭션은 {@code ExecutionDeliveryWriter} 가 연다.
      */
     @Modifying
     @Query("""
