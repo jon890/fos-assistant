@@ -233,13 +233,15 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | `title` | 카드 제목. 「이번 주 받은 메일 정리」 | 필수, 40자까지 |
 | `prompt` | 「시작하기」 가 보내는 글 | 필수, 300자까지 |
 | `description` | 카드의 한 줄 설명 | 선택, 80자까지 |
+| `category` | 범주 이름. "메일" 은 `mail` | 선택, `^[a-z0-9][a-z0-9-]{0,39}$` |
+| `icon` | 카드 아이콘 이름. lucide 아이콘 이름이다. "답장할 메일 골라내기" 는 `inbox` | 선택, `category` 와 같은 형식 |
 
-한 플러그인에 8개까지다. 검사는 대시보드 plugin 의 선언 읽기(`connector_manifest.py`)가 하고, 어긋난 사례는 그 사례만 빼고 경고를 남긴다. 선언 전체를 거절하지 않는다. 카탈로그 응답에는 통과한 사례가 하나 이상일 때만 `use_cases` 를 넣고 Control Plane 의 `ConnectorCatalogDecoder` 가 읽는다(`connectors/README.md` 의 「사용 사례 선언」). 옛 대시보드는 칸이 없어 빈 목록으로 읽고, 옛 Control Plane 은 모르는 칸을 읽지 않으므로 배포 순서가 자유롭다.
+한 플러그인에 8개까지다. 검사는 대시보드 plugin 의 선언 읽기(`connector_manifest.py`)가 하고, 어긋난 사례는 그 사례만 빼고 경고를 남긴다. 선언 전체를 거절하지 않는다. 카탈로그 응답에는 통과한 사례가 하나 이상일 때만 `use_cases` 를 넣고 Control Plane 의 `ConnectorCatalogDecoder` 가 읽는다(`connectors/README.md` 의 "사용 사례 선언"). 옛 대시보드는 칸이 없어 빈 목록으로 읽고, 옛 Control Plane 은 모르는 칸을 읽지 않으므로 배포 순서가 자유롭다. 범주와 아이콘(spec DECISION55)은 형식만 보고, 어느 이름을 알아보는지는 화면이 정한다. 옛 대시보드는 두 칸을 모르는 칸으로 보고 그 사례를 빼므로 대시보드 plugin 을 플러그인 선언보다 먼저 배포한다. 까닭은 "실패와 일관성" 의 "배포 순서, 범주와 아이콘" 이 갖는다.
 `assistant.json` 이 없는 표준 플러그인(`connector_manifest.py` 의 표준 항목)은 사례를 선언하지 못한다. 그런 플러그인의 사례가 필요해지면 선언 파일을 두는 일부터 한다.
 
 **플러그인이 필요 없는 사례**는 Control Plane 의 자원 파일(`backend/src/main/resources/use-cases/general.json`) 하나에 같은 모양으로 둔다(PR2). 읽지 못하거나 틀리면 기동이 멈춘다. 관리자 편집은 없다(spec DECISION36). 사용 사례 API 의 서버 쪽(`usecase` 패키지 전체)은 PR2 가 만들고 PR1b2 의 화면은 그 응답을 읽기만 한다(코디네이터 나눔 2026-11-30).
 
-**묶음.** `GET /api/v1/use-cases` 가 요청자의 위·아래 묶음을 준다(PR2). 응답은 `{available: Card[], connectable: Card[]}` 이고 `Card = {connectorId, connectorTitle, id, title, prompt, description}` 다. 플러그인이 필요 없는 사례는 `connectorId` 와 `connectorTitle` 이 null 이다. 웹(PR1b2)은 이 모양으로 화면을 먼저 만들고, Control Plane 이 아직 이 경로를 갖지 않으면(404) 두 묶음을 비워 빈 상태를 보인다. 모양이 틀린 카드와 플러그인 번호가 없는 아래 카드는 버린다(`lib/use-cases.ts`).
+**묶음.** `GET /api/v1/use-cases` 가 요청자의 위와 아래 묶음을 준다(PR2). 응답은 `{available: Card[], connectable: Card[]}` 이고 `Card = {connectorId, connectorTitle, id, title, prompt, description, category, icon}` 다. 선언하지 않은 `category` 와 `icon` 은 null 이다. 플러그인이 필요 없는 사례는 `connectorId` 와 `connectorTitle` 이 null 이다. 웹(PR1b2)은 이 모양으로 화면을 먼저 만들고, Control Plane 이 아직 이 경로를 갖지 않으면(404) 두 묶음을 비워 빈 상태를 보인다. 모양이 틀린 카드와 플러그인 번호가 없는 아래 카드는 버린다(`lib/use-cases.ts`).
 
 | 묶음 | 드는 사례 |
 | --- | --- |
@@ -247,6 +249,8 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | 아래(`connectable`) | 운영 목록에 있는 플러그인 가운데 위에 들지 않은 것의 사례. 연결이 없거나, 다시 연결이 필요하거나, 준비 중이거나, 지금 쓸 수 있게 붙은 에이전트가 없는 경우다. 카드에 그 플러그인 번호를 붙여 연결 화면으로 간다 |
 
 기본 비서에만 붙은 배포 전 연결도 바인딩이 지금 쓸 수 있으면 위 묶음이다(spec DECISION48 의 2026-12-01 고침). 「시작하기」 가 기본 대화로 가고 비서가 자기 profile 에 붙은 그 도구를 직접 쓴다. 맡기기 판정(`ConnectorAttachRequester`)도 기본 비서에만 붙은 연결은 카드 없이 그대로 쓰게 한다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 두고 아래는 비운다. 응답 모양은 [플러그인 연결](../../connectors/connector/README.md) 의 「플러그인 연결 API」 가 갖는다.
+
+**범주 칩과 아이콘(spec DECISION55).** 범주 목록과 칩의 순서, 선언에 쓸 수 있는 아이콘 이름은 `web/src/lib/use-cases.ts` 가 갖고, 이름마다 그릴 lucide 아이콘과 범주 색(에이전트 이름표의 테마 토큰)은 `components/use-cases/use-case-look.tsx` 가 갖는다. Control Plane 과 대시보드 plugin 은 이름의 형식만 본다(DECISION40). 칩은 두 묶음 어디에든 카드가 있는 범주만 보이고, 범주가 하나뿐이면 칩 줄을 그리지 않는다. 칩을 누르면 두 묶음에 그 범주의 카드만 남기고 묶음 머리에 남은 카드 수를 보인다. 다시 읽어 고른 범주의 카드가 없어지면 "전체" 로 본다. 이 저장소의 선언이 화면이 아는 이름만 쓰는지는 `test/repo/use-case-looks.test.ts` 가 본다.
 
 **「시작하기」.** 웹이 고른 사례의 글을 탭 사이 저장소(`sessionStorage`)에 두고 `/` 로 옮긴다. 기본 대화의 입력이 처음 그려질 때 그 글을 꺼내 지우고 지금 보내기 길로 보낸다. 답이 도는 중이면 지금 대기열로 들어간다(spec DECISION23). 주소에 글을 넣지 않는다. 기록과 공유 링크에 남지 않게 하려는 것이다.
 
@@ -411,6 +415,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 - **브리핑 시각 바꾸기와 발화가 겹친다.** 지금 작업 고치기와 같이 작업 줄 잠금으로 순서를 정한다
 - **판정 plugin 이 없는 profile.** 브리핑은 돌지 않는다(`BLOCKED`). 이런 사용자는 기본으로 켜도 브리핑을 받지 못한다. 운영의 profile 에 fos-ctx 가 깔렸는지는 배포 전 확인 항목이다
 - **배포 순서(PR2).** 대시보드 plugin 과 Control Plane 은 어느 쪽이 먼저여도 된다. 위 「선언」 의 호환이다. 저절로 붙이기는 Control Plane 만의 동작이다
+- **배포 순서, 범주와 아이콘.** 대시보드 plugin 을 플러그인 선언(배포 묶음)보다 먼저 배포한다. 옛 대시보드는 `category` 와 `icon` 을 모르는 칸으로 보고 그 사례를 빼므로, 선언이 먼저 가면 그 사이 플러그인 사례가 탭에서 사라진다. Control Plane 과 웹은 순서가 자유롭다. 옛 Control Plane 은 두 칸을 읽지 않아 웹이 모두 "그 밖" 과 기본 아이콘으로 보이고, 옛 웹은 두 칸을 읽지 않는다
 - **배포 순서(PR5).** Control Plane 이 `BRIEFING` 을 알아야 fos-ctx 의 tool-guard 질의가 브리핑 트리를 막는다. fos-ctx 는 바뀌지 않는다
 
 ### 남는 위험
@@ -430,7 +435,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | REQ2 | 통합 테스트: 기본 비서와의 `CHAT` 대화와 점검 대화의 보내기, 대기 메시지, 다시 생성이 `VALIDATION_FAILED`. 평가 전용 사용자의 `CHAT` 은 보낼 수 있다. 이름 바꾸기는 모두 거절. 브라우저 테스트: 보관함의 최근 순서, 제목 찾기, 「지우기」 만 있는 메뉴, 읽기 전용 안내와 「대화로」 |
 | REQ3 | 브라우저 테스트: 360px 의 네 탭과 고른 탭, 키보드 위에 붙는 탭 바와 입력창, 시트와 `/browser` 에서 숨김, "대화" 로 돌아오면 맨 아래. 넓은 화면의 옆 막대와 고른 곳. Node 테스트: 곳 배열의 주소 판정 |
 | REQ4 | 브라우저 테스트: 설정 묶음의 줄과 `ADMIN` 만의 「관리자 화면」, `/tasks`·`/memory` 가 설정 틀, `/now`·`/notifications` 가 기본 대화로. 할 일 제안 카드가 그 답 아래에 있고 받아들이면 「할 일」 절로 간다. Node 테스트: `notificationHref` 의 대화 쪽 갈 곳이 `/`, 푸시 열기의 갈 곳 없음이 `/`. 통합 테스트: 알림 종류마다 기본 대화의 알림 줄을 적거나 적지 않고, 줄의 응답에 갈 곳이 붙는다 |
-| REQ5 | (PR1b2) Node 테스트: 응답 모양 읽기(`use-cases.test.ts`). 브라우저 테스트: 탭의 머리와 빈 상태. (PR2) 통합 테스트: 플러그인이 필요 없는 사례가 위 묶음에 있다. 대시보드 plugin 테스트: `use_cases` 검사와 카탈로그 노출, 어긋난 사례만 빠진다. Control Plane 통합 테스트: 위·아래 묶음(전문 에이전트에 붙음, 기본 비서에만 붙음과 그 반영 대기, 끊김, 연결 없음). 저절로 붙이기의 네 상황과 같은 연결로 두 번 불러도 에이전트가 하나. 브라우저 테스트: 「시작하기」 가 대화 탭에서 보낸 메시지로 보이고 도는 답이 있으면 대기열, 아래 카드가 연결 화면, 연결을 마치면 고르기 없이 붙었다는 안내 |
+| REQ5 | (범주 칩) Node 테스트: 범주와 아이콘 읽기, 모르는 이름, 칩 범주, 거르기(`use-cases.test.ts`). 저장소 테스트: 선언이 화면이 아는 이름을 씀(`use-case-looks.test.ts`). 대시보드 plugin 테스트: 두 칸의 형식. 브라우저 테스트(`use-cases.spec.ts`, 360px 와 넓은 화면): 칩으로 거르기와 아이콘. (PR1b2) Node 테스트: 응답 모양 읽기(`use-cases.test.ts`). 브라우저 테스트: 탭의 머리와 빈 상태. (PR2) 통합 테스트: 플러그인이 필요 없는 사례가 위 묶음에 있다. 대시보드 plugin 테스트: `use_cases` 검사와 카탈로그 노출, 어긋난 사례만 빠진다. Control Plane 통합 테스트: 위와 아래 묶음(전문 에이전트에 붙음, 기본 비서에만 붙음과 그 반영 대기, 끊김, 연결 없음). 저절로 붙이기의 네 상황과 같은 연결로 두 번 불러도 에이전트가 하나. 브라우저 테스트: "시작하기" 가 대화 탭에서 보낸 메시지로 보이고 도는 답이 있으면 대기열, 아래 카드가 연결 화면, 연결을 마치면 고르기 없이 붙었다는 안내 |
 | REQ6 | 통합 테스트(`DelegatedTaskCardsTest`): 기본 대화를 물으면 보관함의 기다리는 승인과 넘기기를 세고 다른 대화를 물으면 비어 있다. 브라우저 테스트: 진행 중 한 건과 두 건, 확인 필요로 바뀌는 글, 누르면 가는 곳, 입력창 위와 위쪽 안내가 없음, 넓은 화면의 머리 줄. 「다른 대화에서 기다리는 것」 의 승인과 「그만할래요」(글을 보내지 않음) |
 | REQ7 | 브라우저 테스트(360px, 넓은 화면): 메뉴 항목과 카메라 입력의 `capture`, 굵은 포인터에서만. REQ8 은 범위 밖이라 테스트가 없다 |
 | REQ9 | 통합 테스트: 진행 중 맡김의 그만두기가 실행을 멈추고 결과 전달 대상에서 빠져 자동 답이 없다. `PENDING` 승인은 `REJECTED`(`task_stopped`), `EXECUTING` 이 있으면 `APPROVED_RUNNING` 이고 아무것도 바뀌지 않는다. 두 요청을 함께 보내면 하나만 `STOPPED`. 끝난 카드는 `ALREADY_ENDED`. 같은 turn 이 둘을 맡긴 뒤 하나를 그만두면 다른 하나는 그대로 돌고 결과 답이 온다. 손자 실행도 멈춘다. 루트 카드의 그만두기는 그 turn 을 멈추지 않는다. 남의 대화와 다른 대화의 카드는 `CONVERSATION_NOT_FOUND`. 브라우저 테스트: 「⋯」 의 항목이 상태마다 다르고 확인 창, 「그만뒀어요」, 「이미 끝났어요」, 「승인한 작업을 마무리하는 중이에요」 |
@@ -509,3 +514,4 @@ PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따
 | DECISION37 | 저절로 붙이기를 부르는 자리 | 등록과 「연결 다시 확인」, 단추 연결 돌아오기의 컨트롤러가 서비스가 커밋한 뒤 `SpecialistAgentCreator.createIfUnbound` 를 부른다. 서비스(`ConnectorConnectionService`, `ConnectorOAuthFlows`) 안에서 부르지 않는다 | 작성자 | 그 서비스를 직접 부르는 다른 흐름과 테스트가 에이전트를 만들지 않는다. `connection.application` 직하가 클래스 수 상한에 닿아 따로 클래스를 두지 않고 만들기를 갖는 `SpecialistAgentCreator` 에 둔다 |
 | DECISION38 | 에이전트 상세에서 온 연결(spec DECISION54) | 연결 화면과 목록은 `?agent=` 를 읽지 않고, 에이전트 상세의 「외부 서비스 연결하기」 와 `connector_list` 링크의 에이전트 번호를 지운다 | 사용자 2026-11-30 | 연결 뒤 붙는 곳이 저절로 붙이기 하나로 정해진다 |
 | DECISION39 | 연결 화면의 안내를 정하는 때 | 막 연결했는지와 상관없이 준비된 연결마다 정한다. 기본 비서가 아닌 바인딩이 없으면(바인딩이 없거나 기본 비서뿐) 전문 에이전트 만들기 제안을 보인다 | 작성자 | 배포 전 연결, 사용자가 뗀 연결, 만들기 실패를 닫은 연결이 막다른 화면이 되지 않는다(spec DECISION24) |
+| DECISION40 | 범주와 아이콘 이름을 알아보는 곳 | 화면 하나(`lib/use-cases.ts`)가 목록을 갖고, Control Plane 과 대시보드 plugin 은 이름의 형식만 본다. 모르는 이름은 화면이 "그 밖" 과 기본 아이콘으로 보인다 | 작성자 | spec DECISION55 가 목록과 색을 화면이 정한다고 했다. 서버가 목록을 함께 가지면 범주 하나를 더할 때 세 모듈을 같이 배포해야 한다. 오타는 저장소 테스트가 잡는다 |
