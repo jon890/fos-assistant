@@ -296,9 +296,12 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | 문항 칸 | 뜻 |
 | --- | --- |
 | `id` | 묶음 안에서 유일 |
+| `tag` | 문항을 분류하는 이름. 빈 문자열은 받을 수 없다 |
 | `turns[]` | 차례. 각 차례는 `text`(보낼 글), 선택 `attachment`(리소스 사진 이름), 선택 `card`(`approve`, `reject`, `leave`), 선택 `newConversation`(참이면 이 차례부터 새 대화로 보낸다. 첫 차례에는 뜻이 없다. 스펙 DECISION46) |
 | `expect` | 규칙 판정. 서비스 개념의 기대(`tools`, `noTools`, `links`, `linkPrefixes`, `noLinkPrefixes`, `includes`, `absent`, `instructionIncludes`)와 답변 품질의 `check`(`sources`, `date`, `none`, `photo-request`, `delegate`), 카드 결과 `cardStatus`(예: `SUCCEEDED`) |
 | `keepConversation` | 통과해도 대화를 30일 남긴다. 답변 품질의 사람 비교 문항(스펙 DECISION38) |
+
+묶음 파일을 바꾸면 `backend/` 에서 `./gradlew test --tests '*EvalBundlesTest'` 를 실행한다. 이 테스트는 운영 리소스에 있는 모든 묶음을 읽는다.
 
 옛 `questions.json` 의 문항은 `messages` 를 `turns` 로 바꿔 그대로 옮긴다. 「답변 품질」 묶음은 `timeoutMinutes` 15, `pass` `answer-quality` 이고, 「서비스 개념」 묶음은 `ratio` 0.85 다.
 「어려운 답변」 묶음(`answer-hard`)은 여러 단계 조사, 조건이 많은 계획, 변화 추적, 모호한 질문, 맡기기, 긴 답 구조를 고루 묻는다(사용자 결정 2026-11-24). `pass` 는 `answer-quality` 이고 문항마다 `check` 를 적는다. 출처, 링크, 형식은 답변 품질과 같은 규칙으로, 맡기기 문항은 위임했는지(`delegate`)로, 모호한 질문은 `none` 으로 본다. 조사와 위임이 길어 `timeoutMinutes` 는 20 이다. 정답 글자를 심지 않고 모든 문항을 사람 비교로 ChatGPT 와 나란히 보므로 모든 문항이 대화를 남긴다. 맡기기 문항은 `{otherAgentName}` 자리를 써서 평가 사용자의 위임 대상 에이전트에게 맡긴다.

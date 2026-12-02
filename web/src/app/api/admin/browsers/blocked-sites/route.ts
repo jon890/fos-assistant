@@ -4,7 +4,7 @@ import { readJsonBody } from "@/lib/json-body";
 import { errorResponse } from "@/lib/api-response";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 
-/** 관리자. 에이전트가 보지 않는 사이트의 기본 목록과 그룹이 더한 목록이다. 권한은 Control Plane 이 확인한다. */
+/** 관리자. 그룹에서 에이전트가 보지 않는 사이트 목록이다. 권한은 Control Plane 이 확인한다. */
 export async function GET() {
   const result = await callControlPlane("/api/v1/admin/browsers/blocked-sites");
   return result.ok

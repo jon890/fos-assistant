@@ -85,7 +85,7 @@ public class ProactiveScheduleService {
         if (task == null) {
             task = Task.check(user.id(), agent.id(), CHECK_TITLE);
         }
-        task.reschedule(TriggerType.CRON, cron, null, zone, next);
+        task.reschedule(TriggerType.CRON, cron, null, next);
         task.changeMissedPolicy(MissedPolicy.SKIP);
         if (enabled) {
             task.changeCheckEnabled(true);

@@ -105,7 +105,7 @@ public class TaskService {
             task.presetConversation(conversationId);
         }
         MissedPolicy missed = missedOf(input);
-        task.reschedule(schedule.type(), schedule.cron(), schedule.fireAt(), schedule.zone(), schedule.next());
+        task.reschedule(schedule.type(), schedule.cron(), schedule.fireAt(), schedule.next());
         task.changeMissedPolicy(missed);
         return new TaskDetail(tasks.save(task), agent);
     }
@@ -129,8 +129,7 @@ public class TaskService {
         task.chooseModelTier(input.modelTier());
         if (!sameSchedule(task, input.schedule())) {
             Schedule schedule = validated(input.schedule(), now);
-            task.reschedule(
-                schedule.type(), schedule.cron(), schedule.fireAt(), schedule.zone(), schedule.next());
+            task.reschedule(schedule.type(), schedule.cron(), schedule.fireAt(), schedule.next());
         }
         MissedPolicy missed = missedOf(input);
         if (task.missedPolicy() != missed) {
@@ -160,7 +159,7 @@ public class TaskService {
         Instant now = clock.instant();
         Task task = requireTaskForUpdate(user, taskId);
         if (task.resume()) {
-            task.alignZone(serviceTime.zone(), nextOf(task, now));
+            task.moveNext(nextOf(task, now));
         }
         return detailOf(task);
     }
