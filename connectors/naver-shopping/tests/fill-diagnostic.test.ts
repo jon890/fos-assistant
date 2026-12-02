@@ -303,6 +303,9 @@ test("구매 단추 대기 실패에 화면 모양과 크기를 남긴다", asyn
     missing: ["layout_unknown", "viewport_780x900"],
     at: expect.stringMatching(RUN_TIME),
     run: runOf(ticket),
+    options: "0",
+    quantity: "1",
+    product: expect.stringMatching(/^[0-9a-f]{16}$/),
   });
 });
 
@@ -367,6 +370,10 @@ for (const [name, config, args, reason, shape] of [
     expect(end.stage).toBe("layer.failed");
     expect(end.code).toBe("naver_shopping_checkout_failed");
     expect(end.reason).toBe(reason);
+    // 입력의 모양만 남는다. 옵션 글과 주소는 남지 않는다.
+    expect(end.options).toBe(String(args.optionLabels.length));
+    expect(end.quantity).toBe(String(args.quantity));
+    expect(end.product).toMatch(/^[0-9a-f]{16}$/);
     expect(end.missing).toContain("scope_layer");
     expect(end.missing).toContain(shape);
     expect(

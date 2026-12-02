@@ -7,6 +7,7 @@
  * 선언된 오류로 돌려주면 주문서가 열렸을 수 있는 승인도 `FAILED` 로 끝나 열린 탭을 확인하는 카드가 뜨지 않는다.
  * 단계마다 진단 줄을 남긴다(design.md 「채우기 진단」). 단계와 오류 이름을 남기고, 구매 단추 대기 실패에는 화면 모양과 크기도 남긴다.
  */
+import { createHash } from "node:crypto";
 import manifest from "../assistant.json";
 import { readResume, verifyApproval, type Authority } from "./approval.ts";
 import {
@@ -98,12 +99,15 @@ export function runTime(at: Date) {
 /**
  * 지금 단계와 끝 줄을 남겼는지. 단계에 들어갈 때 `<단계>` 줄을, 끝날 때 `<단계>.failed`·`<단계>.unknown`·`done` 줄 하나를 남긴다.
  * 안쪽에서 `NAVER_SHOPPING_CHECKOUT_FAILED` 로 바꾸기 전의 오류 이름을 남기려고 끝 줄은 바꾸는 자리에서 먼저 쓴다.
- * 모든 줄에 실행을 시작한 시각(`at`)을, 승인 대조 뒤에는 실행 연결 키(`run`, Control Plane 실행 줄의 `ticket_id`)를 싣는다.
+ * 모든 줄에 실행을 시작한 시각(`at`)을, 승인 대조 뒤에는 실행 연결 키(`run`, Control Plane 실행 줄의 `ticket_id`)를 넣는다.
+ * 끝 줄에는 입력의 모양(`options`, `quantity`, `product`)도 넣는다. 운영은 실행 인자를 복호화하지 않으므로 이 줄로 어느 갈래였는지 본다.
  * 같은 profile 기록에 여러 실행의 줄이 섞여도 승인 줄과 바로 대조하려는 것이다.
  */
 class FillTrace {
   stage: FillStage = "approval";
   run: string | undefined;
+  /** 끝 줄에만 넣는 입력의 모양. 옵션 글 수, 수량, 상품 주소 해시 앞 16자리다. 옵션 글과 주소는 넣지 않는다. */
+  input: { options: string; quantity: string; product: string } | undefined;
   private readonly at = runTime(new Date());
   private ended = false;
 
@@ -131,7 +135,10 @@ class FillTrace {
       stage,
       reasons,
       error === undefined ? reason : diagnosticCode(error),
-      this.context(error instanceof StepFailed ? error.reason : undefined),
+      {
+        ...this.context(error instanceof StepFailed ? error.reason : undefined),
+        ...this.input,
+      },
     );
   }
 }
@@ -168,6 +175,14 @@ export async function fillCheckout(
     trace.run = verified.run;
     const resume = readResume(authority);
     checkFill(input);
+    trace.input = {
+      options: String(input.optionLabels.length),
+      quantity: String(input.quantity),
+      product: createHash("sha256")
+        .update(input.url, "utf8")
+        .digest("hex")
+        .slice(0, 16),
+    };
     const claim = async () => {
       claimed = true;
       await verified();

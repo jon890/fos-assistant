@@ -534,7 +534,8 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 `tab` 단계에서 전체 제한 시간을 넘기면 `workInTab` 이 바꾼 `naver_shopping_unavailable` 이 남는다. 사람이 해야 하는 화면에서 멈춘 넘기기도 결과는 오류가 아니지만 진단 줄은 `<단계>.failed` 와 그 코드(`naver_shopping_login_required` 등)로 남는다.
 `claim` 단계에서 ticket 소비가 거절되면 끝 줄 앞에 거절 단계 줄 하나를 더 남긴다. `stage` 는 `claim.expired`(ticket 만료), `claim.transport`(claim 창구에 닿지 못함, `code` 는 예외 종류), `claim.status`(200 이 아님, `code` 는 `http_<상태>`), `claim.response`(응답 모양이 틀림, `code` 는 `mismatch` 나 예외 종류) 가운데 하나다.
 채우기의 모든 줄에는 실행을 시작한 시각 `at`(UTC `yyyymmdd.hhmmss`)이 붙고, 승인 대조를 지난 뒤의 줄과 claim 거절 줄에는 실행 연결 키 `run` 이 붙는다. `run` 은 ticket 의 발급 식별자에서 `-` 를 뺀 32자리 소문자 16진수이고, Control Plane 실행 줄의 `ticket_id` 를 16진수로 읽은 값과 같다. 같은 profile 기록에 여러 실행이 섞여도 승인 줄과 바로 맞춰 보려는 것이다. 발급 식별자는 권한이 아니라서 남겨도 되고, ticket 원문은 남기지 않는다.
-`layer` 단계의 끝 줄에는 멈춘 지점 `reason` 과 층의 모양이 붙는다. 모양은 `missing` 에 든다.
+끝 줄에는 입력의 모양도 붙는다. `options` 는 옵션 글 수, `quantity` 는 수량, `product` 는 상품 주소 SHA-256 의 앞 16자리다. 운영은 실행 인자를 복호화하지 않으므로(사용자 결정 2026-12-03) 이 칸으로 옵션이 있던 실행인지, 같은 상품인지를 본다. 옵션 글과 주소는 남기지 않는다.
+`layer` 단계의 끝 줄에는 멈춘 지점 `reason` 과 층의 모양이 붙는다. 모양은 `missing` 에 든다. 이때 칸이 10개라 대시보드 plugin 이 받는 칸 수의 상한과 같다. 칸을 더하려면 그 상한을 먼저 본다.
 
 | `reason` | 뜻 |
 | --- | --- |
