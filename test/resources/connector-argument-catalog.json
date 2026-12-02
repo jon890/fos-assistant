@@ -51,6 +51,22 @@
     "unknown_errors": {
       "GMAIL_SEND_UNKNOWN": null
     },
+    "oauth": {
+      "provider": "google",
+      "scopes": [
+        "https://www.googleapis.com/auth/gmail.modify",
+        "https://www.googleapis.com/auth/gmail.settings.basic"
+      ],
+      "fields": [
+        "client_id",
+        "client_secret",
+        "refresh_token"
+      ],
+      "token_env": "GMAIL_OAUTH_TOKEN_URL",
+      "app_scope": "shared",
+      "settings_url": "https://myaccount.google.com/permissions",
+      "install_settings_url": null
+    },
     "use_cases": [
       {
         "id": "reply-needed",
