@@ -9,7 +9,7 @@ import {
 
 /**
  * 단추 연결(OAuth) 선언이다. `ready` 면 관리자가 앱을 설정해 단추를 쓸 수 있다.
- * `fields` 는 단추가 대신 채우는 비밀 칸의 key 이고 「직접 입력」 아래 접어 둔다.
+ * `fields` 는 단추가 대신 채우는 칸의 key 이고 「직접 입력」 아래 접어 둔다.
  */
 export type ConnectorOAuth = {
   provider: string;

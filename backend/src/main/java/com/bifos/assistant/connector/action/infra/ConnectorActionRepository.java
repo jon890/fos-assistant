@@ -362,7 +362,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         Pageable page);
 
 
-    /** 금융 하루 상한이 KST 하루 안에 승인으로 넘어간 금융 줄을 읽는다. 호출자가 상태로 다시 거른다. */
+    /** 금융 하루 상한이 서비스 시간대의 하루 안에 승인으로 넘어간 금융 줄을 읽는다. 호출자가 상태로 다시 거른다. */
     List<ConnectorAction> findByUserIdAndRiskAndDecidedAtGreaterThanEqual(Long userId, ToolRisk risk, Instant from);
 
 

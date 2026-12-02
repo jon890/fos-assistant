@@ -47,13 +47,17 @@ BODIES = {
     "begin": ({"vault", "connector", "values"}, set()),
     "exchange": ({"vault", "connector", "nonce", "client_id", "client_secret", "code", "redirect_uri", "token_url"},
                  {"code_verifier"}),
-    "commit": ({"vault", "nonce", "token_url"}, set()),
+    "commit": ({"vault", "nonce", "token_url"}, {"values_in_request"}),
     "discard": ({"vault", "connector", "nonce", "client_id", "client_secret"}, {"access_token"}),
     "refresh": ({"vault", "connector", "client_id", "client_secret"}, set()),
     "revoke": ({"vault", "connector", "client_id", "client_secret"}, {"access_token"}),
     "token-url": ({"vault", "token_url"}, set()),
 }
 URL_KEYS = frozenset({"redirect_uri", "token_url"})
+# 새 Control Plane 이 begin 과 commit 에 넣는 표시다. 칸 값을 대기 보관 파일에 두지 않고 Control Plane 이 확인 호출 본문에 넣는다
+# (docs/features/platform/user-secret-store/design.md 의 「등록과 해제」). 옛 갈래는 PR2 가 지운다.
+VALUES_IN_REQUEST = "values_in_request"
+BEGIN_IN_REQUEST = ({"vault", "connector", VALUES_IN_REQUEST}, set())
 
 
 def _text(value) -> bool:
@@ -63,11 +67,16 @@ def _text(value) -> bool:
 
 def _body_problem(action: str, body) -> str | None:
     """본문 모양이 틀렸으면 까닭이고, 맞으면 None 이다."""
-    required, optional = BODIES[action]
+    required, optional = (BEGIN_IN_REQUEST if action == "begin" and isinstance(body, dict) and VALUES_IN_REQUEST in body
+                          else BODIES[action])
     if body is None or not required <= set(body) <= required | optional:
         return "%s 만 필요하다" % ", ".join(sorted(required))
     for key, value in body.items():
         if key == "values":
+            continue
+        if key == VALUES_IN_REQUEST:
+            if value is not True:
+                return "%s 는 true 만 받는다" % key
             continue
         if key in ("access_token", "code_verifier", "code_challenge", "app_slug") and value in (None, ""):
             continue
@@ -306,6 +315,11 @@ async def _connector_oauth_request(request, action: str, write_lock: asyncio.Loc
                 return _rejected("mode 와 app_slug, code_challenge 가 그 제공자와 맞지 않는다")
             return JSONResponse({"url": url}, status_code=200)
         vault = body["vault"]
+        if action == "begin" and VALUES_IN_REQUEST in body:
+            # 칸 값은 Control Plane 이 들고 있다가 확인 호출 본문에 넣는다. 대기 보관 파일을 쓰지 않는다.
+            async with vault_lock(vault):
+                nonce = await asyncio.to_thread(_begin, vault, body["connector"], None, manifest["oauth"]["provider"])
+            return JSONResponse({"nonce": nonce}, status_code=200)
         if action == "begin":
             # 단추로 채우는 칸은 받지 않는다. 받으면 단추 연결의 보관 파일에 붙여 넣은 토큰이 남는다(스펙 REQ9).
             button = set(manifest["oauth"]["fields"])
@@ -320,7 +334,8 @@ async def _connector_oauth_request(request, action: str, write_lock: asyncio.Loc
         if action == "commit":
             # 본 보관 파일을 쓰므로 보관 파일 잠금 다음 전역 잠금을 잡는다. 서비스를 부르지 않아 짧다.
             async with vault_lock(vault), write_lock:
-                await asyncio.to_thread(_commit, vault, body["nonce"], body["token_url"])
+                await asyncio.to_thread(_commit, vault, body["nonce"], body["token_url"],
+                                        body.get(VALUES_IN_REQUEST) is True)
             _log("commit", vault, "ok")
             return JSONResponse({"ok": True}, status_code=200)
         async with vault_lock(vault):

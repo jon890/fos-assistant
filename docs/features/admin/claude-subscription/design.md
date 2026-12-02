@@ -161,7 +161,7 @@ v1 을 읽으면 `shared.tiers` 로 옮기고 `shared.name` 은 `null`, `persona
 
 ### 범주 고르기
 
-`PUT /api/v1/chat/conversations/{id}/model-tier` 본문에 `category`(빈 값이면 공용)를 더한다. 옛 화면이 보내는 본문(범주 없음)은 지금 범주를 그대로 두고 단계만 바꾼다. 그래서 웹과 backend 의 배포 차례가 바뀌어도 범주가 지워지지 않는다.
+`PUT /api/v1/chat/conversations/{id}/model-tier` 본문에 `category`(빈 값이면 공용)를 더한다. 옛 화면이 보내는 본문(범주 없음)은 대화에 저장된 범주를 그대로 두고 단계만 바꾼다. 그래서 웹과 backend 의 배포 차례가 바뀌어도 범주가 지워지지 않는다. 저장된 범주를 지금 쓸 수 없으면(관리자가 끈 뒤 등) 그 요청은 `VALIDATION_FAILED` 다. 옛 화면은 개인 구독 범주를 고를 수 없어 이 경우는 새 화면이 고른 대화에만 생긴다.
 
 범주를 바꾸는 요청의 저장 규칙이다. 한 트랜잭션에서 대화 줄을 잠그고 대화와 사용자 기본을 함께 쓴다.
 

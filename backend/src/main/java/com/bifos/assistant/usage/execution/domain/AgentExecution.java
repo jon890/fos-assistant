@@ -218,7 +218,7 @@ public class AgentExecution {
     @Column(insertable = false, updatable = false)
     private Long resultReceivedByExecutionId;
 
-    /** 사람이 보낸 turn 의 질문 메시지 번호다. 조건부 UPDATE 로만 채우고 비운다(ADR-20261102 / table-reduce-r2). */
+    /** 사람이 보낸 turn 의 질문 메시지 번호다. 조건부 UPDATE 로만 채우고 비운다(ADR-20261202 / table-drop-steps). */
     @Column(name = "question_message_id", updatable = false)
     private Long questionMessageId;
 

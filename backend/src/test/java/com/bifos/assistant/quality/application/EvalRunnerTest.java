@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.mockito.Mockito.doAnswer;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
 import com.bifos.assistant.quality.domain.EvalResult.AnswerScore;
@@ -105,7 +106,7 @@ class EvalRunnerTest {
             "classpath:quality/bundles/", Duration.ofSeconds(5));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, linkOpener, driver, evaluationUsers, users, chat, mock(AttachmentService.class),
             tasks, connectorActions, actionService, contentDrafts, new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class)), connection, mock(BackgroundTasks.class),
-            LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC());
+            LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
         AppUser evaluation = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
         when(users.findById(7L)).thenReturn(Optional.of(evaluation));
         Agent primary = mock(Agent.class);
@@ -280,7 +281,7 @@ class EvalRunnerTest {
 
         verify(chat).chooseTierForTask(CONVERSATION, ModelTier.HIGH);
         // 사람 화면의 단계 고르기는 사용자 기본 단계까지 바꾼다. 평가는 그 길을 쓰지 않는다.
-        verify(chat, never()).chooseModelTier(any(), any(), any(), any());
+        verify(chat, never()).chooseModelTier(any(), any(), any(), any(), any());
     }
 
 

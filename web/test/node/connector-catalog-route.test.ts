@@ -6,6 +6,7 @@ import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 import { toolText } from "../../src/lib/connector-tool-text.ts";
 import * as connection from "../../src/lib/connection.ts";
+import * as connectionRelease from "../../src/lib/connection-release.ts";
 import * as connectionOAuth from "../../src/lib/connection-oauth.ts";
 import { AGENT_CODE_PATTERN } from "../../src/lib/agent.ts";
 
@@ -31,6 +32,9 @@ function summary(change: Record<string, unknown> = {}) {
     singleBinding: false,
     ownerBrowser: false,
     oauth: null,
+    version: null,
+    changes: null,
+    changelogUrl: null,
     ...change,
   };
 }
@@ -48,6 +52,7 @@ async function getCatalog(items: unknown[]): Promise<Response> {
       },
     },
     "@/lib/connection": connection,
+    "@/lib/connection-release": connectionRelease,
     "@/lib/connection-oauth": connectionOAuth,
     "@/lib/connector-tool-text": { toolText },
     "@/lib/agent": { AGENT_CODE_PATTERN },
@@ -338,4 +343,36 @@ test("단추 연결 선언의 모양이 틀리면 그 칸만 null 로 두고 플
     const [item] = (await response.json()) as { oauth: unknown }[];
     assert.equal(item.oauth, null);
   }
+});
+
+test("버전과 바뀐 점, 기록 주소를 옮기고 모양이 틀린 칸만 null 로 둔다", async () => {
+  const changes = [
+    { version: "0.2.0", date: "2026-12-02", items: ["둘", "**굵게**"] },
+    { version: "0.1.0", date: "2026-12-01", items: ["하나"] },
+  ];
+  const changelogUrl = "https://example.com/demo/CHANGELOG.md";
+  const response = await getCatalog([
+    summary({ version: "0.2.0", changes, changelogUrl, extra: "버림" }),
+    summary({ version: "0.2.0", changes: [...changes, changes[0], changes[1]] }),
+    summary({ version: "0.2.0", changes: [{ ...changes[0], items: Array(11).fill("줄") }] }),
+    summary({ version: "0.2.0", changes: [{ ...changes[0], items: [1] }] }),
+    summary({ version: "0.2.0", changes: "글", changelogUrl: "http://example.com/x" }),
+    summary({ version: 2, changes }),
+  ]);
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as Record<string, unknown>[];
+  assert.deepEqual(
+    body.map(({ version, changes: found, changelogUrl: url }) => ({ version, changes: found, changelogUrl: url })),
+    [
+      { version: "0.2.0", changes, changelogUrl },
+      { version: "0.2.0", changes: null, changelogUrl: null },
+      { version: "0.2.0", changes: null, changelogUrl: null },
+      { version: "0.2.0", changes: null, changelogUrl: null },
+      { version: "0.2.0", changes: null, changelogUrl: null },
+      // 버전이 없으면 바뀐 점도 그리지 않는다.
+      { version: null, changes: null, changelogUrl: null },
+    ],
+  );
+  assert.equal(body.length, 6);
+  assert.equal("extra" in body[0], false);
 });

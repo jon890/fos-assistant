@@ -19,8 +19,6 @@ const LIST_URL = `${HOST}/page-data/ko/jobs/page-data.json`;
 
 // 한국 근무 공고만 남긴다. LINE은 도쿄·타이베이·상하이 공고를 같은 목록에 섞어 둔다.
 const KOREA_CITIES = new Set(["Bundang", "Seoul", "Gwacheon"]);
-// Strapi job_fields 중 서버·플랫폼 계열만 본다. Client-side, Design 등은 제외한다.
-const SERVER_FIELDS = /server|backend|back-end|platform|infra|data engineer|machine learning|ai/i;
 
 interface StrapiNamed {
   id?: number;
@@ -70,12 +68,12 @@ function closesAtFor(job: StrapiJob): string {
   return end.slice(0, 10);
 }
 
-export function isKoreaEngineeringServerJob(job: StrapiJob): boolean {
+/** 한국 근무 정규직 Engineering 공고 가운데 기술 직무를 남긴다. 분야(job_fields)는 공통 직무 필터만 본다. */
+export function isKoreaEngineeringJob(job: StrapiJob): boolean {
   if (!job.publish || !job.is_public) return false;
   if (!names(job.employment_type).some((type) => /full-time/i.test(type))) return false;
   if (!names(job.job_unit).some((unit) => /engineering/i.test(unit))) return false;
   if (!names(job.cities).some((city) => KOREA_CITIES.has(city))) return false;
-  if (!names(job.job_fields).some((field) => SERVER_FIELDS.test(field))) return false;
 
   const title = job.title || job.title_en || "";
   const fullText = `${title} ${names(job.job_fields).join(" ")}`;
@@ -210,7 +208,7 @@ export const lineCareersAdapter: SourceAdapter = {
     const allJobs = (listing.data.result?.data?.allStrapiJobs?.edges ?? []).map(
       (edge) => edge.node,
     );
-    const candidates = allJobs.filter(isKoreaEngineeringServerJob);
+    const candidates = allJobs.filter(isKoreaEngineeringJob);
 
     const postings: Posting[] = [];
     let failedCount = 0;

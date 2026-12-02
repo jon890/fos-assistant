@@ -14,13 +14,14 @@ description: 공고 추천, 포지션 추천, 채용공고 분석 요청에 쓴�
 `${CLAUDE_PLUGIN_ROOT}` 와 아래 환경 변수는 실행 공간이 넘긴 값을 셸이 푼다. 명령을 셸에 그대로 넘기고 경로를 짐작해 바꿔 쓰지 않는다.
 `${CLAUDE_PLUGIN_ROOT}` 는 이름과 달리 이 실행 공간에 붙은 플러그인 폴더일 뿐이고, 실행 환경을 가리키지 않는다.
 절차는 이 문서와 이 스킬의 `references/` 가 전부다. 플러그인 폴더의 다른 파일에서 절차를 찾지 않는다.
+아래에서 이름으로 가리킨 `career-evidence` 스킬의 문서만 예외다. `skill_view` 에 그 스킬 이름을 주어 읽는다.
 실행 공간의 파일은 `read_file`, `write_file`, `patch` 같은 파일 도구로 읽고 쓴다.
 스킬 파일은 고치지 않는다. `skill_manage` 같은 스킬 편집 도구를 부르지 않고, 절차가 막히면 막힌 곳을 알린다.
 이 문서와 `references/` 에서는 그 명령을 `<CAREER_LOCAL>` 로 적는다.
 데이터는 커리어 작업 폴더의 `state/career.sqlite` 에 있다. 작업 폴더는 `CAREER_WORKSPACE_ROOT` 이고 없으면 `/workspace/career` 다.
 커리어 Backend 주소와 token 은 쓰지 않는다.
 공시 조회에 쓰는 `CAREER_DART_API_KEY`(또는 `CAREER_DART_API_KEY_FILE`)는 선택이다.
-시작할 때 `<CAREER_LOCAL> workspace paths --json` 으로 `evidenceDir` 를 확인한다.
+시작할 때 `<CAREER_LOCAL> workspace paths --json` 으로 근거 폴더 `evidenceDir` 를 확인한다.
 
 실행기는 의존성을 포함한 배포 번들이므로 실행 환경에서 `bun install` 이나 `bun run build` 를 하지 않는다.
 예약 실행 중에는 저장소의 코드, 템플릿과 스킬을 수정하지 않는다.
@@ -29,7 +30,7 @@ description: 공고 추천, 포지션 추천, 채용공고 분석 요청에 쓴�
 
 ## 순서
 
-1. 맥락 문서를 기억에서 작업 폴더로 옮긴다(「시작 전: 맥락 문서」). 문서가 하나라도 없으면 여기서 끝낸다.
+1. 맥락 문서를 기억에서 작업 폴더로 옮긴다(「시작 전: 맥락 문서」). 「커리어: 역할 선호」 가 없으면 여기서 끝낸다.
 2. `position collect` 로 공고를 모은다(「실행」).
 3. 회사 판정 큐가 있으면 판정하고 `commit-company-tiers` 로 반영한다(「실행」).
 4. 공고 분석 큐를 분석하고 `commit-analyses` 로 반영한다(「판단 근거」, 「실행」).
@@ -61,18 +62,21 @@ description: 공고 추천, 포지션 추천, 채용공고 분석 요청에 쓴�
 처리할 수 없는 항목은 [실패 처리](references/failures.md)의 코드와 행동을 따른다.
 
 공고를 분석할 때는 실행 디렉터리의 `candidate-context.json` 에 담긴 `position-preferences` 와 `application-state` 본문으로 현재 역할 기준과 이직 우선순위를 확인한다.
-구체적인 프로젝트 근거는 `evidenceDir` 에서 읽기 전용으로 확인한다.
-디렉터리가 없거나 비었으면 근거가 없다고 밝히고 추측하지 않는다.
+실행기는 기술 직무를 넓게 모은다. 그 사용자가 찾는 직무인지는 판정 기준의 RULE-ROLE-FIT 대로 역할 선호로 고른다.
+구체적인 경력 근거는 근거 목록(`<evidenceDir>/index.md`)과 읽을 사본(`readable/`)에서 읽기 전용으로 확인한다.
+목록이 없거나 비었으면 근거가 없다고 밝히고 추측하지 않는다.
 닫힘 여부와 개인 제외 조건은 모델이 추측하지 않는다.
 
 ## 시작 전: 맥락 문서
+
+`skill_view` 로 `career-evidence` 스킬을 읽고, 그 「청한 일에 필요한 정보」 표에서 공고 추천 줄을 본다. 공고 추천에 필요한 정보는 「커리어: 역할 선호」 하나다.
 
 실행기는 후보자 맥락 문서를 작업 폴더의 `context/` 에서만 읽는다. 그래서 `collect` 전에 아래를 먼저 한다.
 
 1. 기억에서 제목이 「커리어: 역할 선호」(`position-preferences`)와 「커리어: 지원 상태」(`application-state`)인 문서를 `memory_search` 로 찾아 `memory_read` 로 읽는다.
    제목이 정확히 같은 기억만 맥락 문서다. 제목이 다르면 내용이 비슷해도 맥락 문서로 쓰지 않고, 다른 기억을 모아 본문을 지어내지 않는다.
-2. 읽은 본문을 고치거나 줄이지 않고 `<작업 폴더>/context/position-preferences.md`, `<작업 폴더>/context/application-state.md` 에 쓴다.
-3. 문서가 하나라도 없으면 실행기를 부르지 않는다. 어느 제목이 없는지 알리고, `career-connector` 스킬의 「맥락 문서 읽고 고치기」 로 그 제목의 문서를 기억에 먼저 남긴 뒤 다시 하자고 안내하고 끝낸다.
+2. 읽은 본문을 고치거나 줄이지 않고 `<작업 폴더>/context/position-preferences.md` 에 쓴다. 「커리어: 지원 상태」 가 있으면 `<작업 폴더>/context/application-state.md` 에도 쓰고, 없으면 그 파일을 지운다. 없는 지원 상태는 공고 추천을 막지 않는다.
+3. 「커리어: 역할 선호」 가 없으면 실행기를 부르지 않는다. 역할 선호가 없다고 알리고, `career-evidence` 스킬의 「시작 단계」 로 찾는 직무를 먼저 정해 기억에 남긴 뒤 다시 하자고 안내하고 끝낸다.
 4. 같은 제목의 기억이 둘 이상이면 고르지 않는다. 실행기를 부르지 않고 어느 제목이 겹쳤는지 알린 뒤 끝낸다.
 
 `context/` 의 파일은 실행기에 넘기는 사본이고 원본은 기억이다. 기억 화면에서 고친 내용은 다음 실행에서 이 단계가 다시 옮겨 쓴다.

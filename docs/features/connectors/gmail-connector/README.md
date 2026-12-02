@@ -4,10 +4,10 @@
 
 사용자의 Gmail 계정에 붙는 범용 플러그인의 개발 문서다.
 
-covers: `hermes/connectors/gmail/`
+covers: `connectors/gmail/`
 
-코드는 [`hermes/connectors/gmail/`](../../../../hermes/connectors/gmail) 에 있다.
-이 문서는 도구와 정책, 보안, 연결 값의 수명, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [Gmail 플러그인 README](../../../../hermes/connectors/gmail/README.md) 가 갖는다.
+코드는 [`connectors/gmail/`](../../../../connectors/gmail) 에 있다.
+이 문서는 도구와 정책, 보안, 연결 값의 수명, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [Gmail 플러그인 README](../../../../connectors/gmail/README.md) 가 갖는다.
 초기 결정은 [ADR-066](../../../../hermes/docs/adr/ADR-066-gmail-커넥터는-직접-만든-mcp-서버와-gmail-modify-scope-하나로-돌고-휴지통은-서버가-막는다.md), TypeScript 전환과 필터 권한은 [ADR-084](../../../../hermes/docs/adr/ADR-084-gmail-typescript-filters.md) 에 있다.
 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
@@ -19,8 +19,19 @@ covers: `hermes/connectors/gmail/`
 | `client_secret` | `GMAIL_OAUTH_CLIENT_SECRET` | 그렇다 | 그 client 의 secret |
 | `refresh_token` | `GMAIL_OAUTH_REFRESH_TOKEN` | 그렇다 | 그 client 로 받은 자기 계정의 refresh token |
 
-셋 다 필수다. 운영자가 주는 값(`operator_env`)은 없다.
+붙여 넣어 연결하면 셋 다 필수다. 운영자가 주는 값(`operator_env`)은 없다.
 확인 도구는 `get_profile` 이다. 등록할 때 세 값으로 계정 주소를 읽어 보고, 읽히면 저장한다.
+
+### 단추 연결
+
+선언의 `oauth` 가 Google 단추(`gmail.modify`, `gmail.settings.basic` 두 scope)로 세 칸을 모두 대신한다. 공유 Google 앱의 client ID 와 secret 은 관리자 「서버 비밀값」 의 Google 앱 줄이 갖고, 연결 화면의 세 칸은 「직접 입력」 아래 접힌다. 흐름과 토큰 갱신, 해제 때 취소는 [플러그인 계정 연결 단추 설계](../connector-oauth/design.md) 가 갖는다.
+
+| env | 무엇 |
+| --- | --- |
+| `GMAIL_OAUTH_TOKEN_URL` | 토큰 통로 주소. 실행기가 단추 연결이면 OAuth 파일에서 읽어 넣고, 붙여 넣은 연결이면 빈 값이다 |
+
+`GMAIL_OAUTH_TOKEN_URL` 이 있으면 서버는 도구를 부를 때마다 그 주소에서 access token 을 받고, 세 칸과 Google 토큰 주소는 쓰지 않는다. 받은 토큰은 어디에도 두지 않는다. 비어 있으면 지금처럼 세 칸으로 스스로 갱신한다.
+붙여 넣은 기존 연결은 그대로 돈다. `oauth` 선언이 실행기 정의의 인자를 바꾸므로, 배포 뒤 정의 어긋남 점검이 그 바인딩을 한 번 다시 설치한다.
 
 ## 도구와 정책
 
@@ -93,22 +104,22 @@ MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_result
 - 읽기 도구 셋(`search_messages`, `get_message`, `get_thread`)의 결과에는 `notice` 칸이 더 붙는다. 아래 「보안」 이 갖는다
 - 결과의 `labels` 는 Gmail 의 라벨 번호다. 시스템 라벨은 번호가 이름과 같고, 사용자 라벨의 이름은 `list_labels` 로 찾는다
 - `message_id`, `thread_id`, `reply_to_message_id` 는 영문자, 숫자, `_`, `-` 로 된 64자까지의 글만 받는다. 아니면 Gmail 을 부르지 않고 `GMAIL_INVALID_INPUT` 이다
-- 도구는 프로세스 안의 상태에 기대지 않는다. access token 은 그 프로세스가 필요할 때 refresh token 으로 받는다
+- 도구는 프로세스 안의 상태에 기대지 않는다. access token 은 그 프로세스가 필요할 때 토큰 통로나 refresh token 으로 받는다
 
 ### 오류
 
 | 서버가 내는 코드 | 공통 어휘 | 복구 어휘 | 언제 |
 | --- | --- | --- | --- |
-| `GMAIL_UNAUTHORIZED` | `credential_rejected` | `reconnect` | 토큰 endpoint 가 `invalid_grant` 나 `invalid_client` 로 답했다. Gmail API 가 401 로 답했다. 세 값 가운데 하나가 비었다 |
+| `GMAIL_UNAUTHORIZED` | `credential_rejected` | `reconnect` | 토큰 endpoint 가 `invalid_grant` 나 `invalid_client` 로 답했다. 토큰 통로가 401, 404, 409 로 답했다(표식이 틀림, 연결 없음, 다시 연결 필요). Gmail API 가 401 로 답했다. 통로 주소 없이 세 값 가운데 하나가 비었다 |
 | `GMAIL_FORBIDDEN` | `forbidden` | | Gmail API 가 403 으로 답했다. scope 가 모자라거나 프로젝트에서 Gmail API 를 켜지 않았다 |
 | `GMAIL_FILTER_SCOPE_REQUIRED` | `forbidden` | `reconnect` | 필터 API 가 403 으로 답했다. 두 scope 로 토큰을 다시 받아 연결 값을 바꾼다 |
 | `GMAIL_TARGET_COUNT_CHANGED` | `invalid_input` | `recheck`, 세부 `actual_count` | 승인한 수와 검색한 수가 다르다. 변경하지 않고 `actual_count` 를 알린다 |
 | `GMAIL_INVALID_INPUT` | `invalid_input` | `fix_input` | 인자가 비었거나 모양이 틀리다. 막은 라벨을 더하려 했다. Gmail API 가 400 이나 404 로 답했다 |
 | `GMAIL_SEND_UNKNOWN` | `outcome_unknown` | | 보내기나 답장의 보내는 요청(`messages/send`)을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 메일이 나갔는지 모른다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 |
-| `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later` | 연결하지 못했다. 시간 안에 답이 없다. Gmail API 가 3xx, 429, 5xx 나 위에 없는 4xx 로 답했다. 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다 |
+| `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later` | 연결하지 못했다. 시간 안에 답이 없다. Gmail API 가 3xx, 429, 5xx 나 위에 없는 4xx 로 답했다. 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다. 토큰 통로가 503 이나 그 밖의 실패로 답했거나 토큰 없는 본문을 줬다 |
 
 오류 결과는 코드만 담는다. 대상 수 변경에는 서버가 센 `actual_count` 도 담는다.
-승인 실행이 실패하면 공통 어휘와 함께 서버의 코드, 복구 어휘, `actual_count` 가 에이전트에 닿는다([플러그인 연결](../../../../hermes/connectors/README.md) 의 「오류 복구 계약」). 일반 403 인 `GMAIL_FORBIDDEN` 은 코드만 닿고 Google 의 오류 글은 닿지 않는다.
+승인 실행이 실패하면 공통 어휘와 함께 서버의 코드, 복구 어휘, `actual_count` 가 에이전트에 닿는다([플러그인 연결](../../../../connectors/README.md) 의 「오류 복구 계약」). 일반 403 인 `GMAIL_FORBIDDEN` 은 코드만 닿고 Google 의 오류 글은 닿지 않는다.
 Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않는다.
 도구 인자는 모두 문자열이다. 숫자나 객체를 보내면 MCP SDK 가 서버 처리 전에 타입 오류로 거절한다. 이 오류는 JSON 결과가 아니어서 현재 공통 승인 경로에서 `unavailable` 로 보일 수 있다. 이 경우 연결 재시도보다 인자 타입을 먼저 확인한다.
 외부 호출의 제한 시간은 호출마다 15초다. 대시보드가 확인 도구를 기다리는 시간은 10초라, Google 이 느리게 답하면 등록과 연결 확인이 서버의 제한 시간보다 먼저 `unavailable` 로 끝난다. 어느 호출도 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있다.
@@ -126,7 +137,7 @@ Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않�
 | 영구 삭제 | 안 된다 | scope. `https://mail.google.com/` 을 받아야 한다 |
 
 보관(`INBOX` 라벨 떼기)에 `gmail.modify` 가 필요해 더 작은 scope 를 고를 수 없다.
-[`플러그인 테스트`](../../../../hermes/connectors/gmail/tests)가 `TRASH` 와 `SPAM` 의 거절을 보고, 대역이 받은 요청이 허용 목록 안에만 있는지 본다.
+[`플러그인 테스트`](../../../../connectors/gmail/tests)가 `TRASH` 와 `SPAM` 의 거절을 보고, 대역이 받은 요청이 허용 목록 안에만 있는지 본다.
 필터 설정의 조회·생성·삭제와 라벨 생성·변경, 메일의 `batchModify` 는 허용한다. 메일의 휴지통·삭제와 첨부, 전달 주소 설정은 허용하지 않는다.
 
 **더 넓은 scope 로 받은 토큰을 넣지 않는다.** `https://mail.google.com/` 으로 받은 토큰도 등록은 되지만, 그 토큰이 새면 메일을 영구히 지울 수 있다.
@@ -164,7 +175,7 @@ Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않�
 TypeScript 서버를 의존성까지 `dist/gmail-mcp.js` 하나로 묶는다. 생성 entry는 Git에서 추적하지 않는다. 실행 파일은 Bun 이다.
 빌드와 실행에 같은 도구를 써 별도 변환을 줄이고, 실행할 때 패키지를 내려받지 않는다.
 Bun `1.3.14` 와 lockfile 을 고정해 CI와 로컬 검사가 소스에서 entry를 빌드하고 독립 빌드 두 번의 전체 바이트와 같은지 검사한다. 실행은 검증한 최소 버전 `1.3.14` 이상을 허용한다. 시작 시 환경 프록시가 있으면 그 값을 뺀 환경으로 같은 묶음 파일을 다시 실행한다. Bun 이 시작 때 프록시를 기억하므로 요청 직전에 값을 지우는 것만으로는 우회하지 못한다. 표준 입출력을 이어 MCP 연결을 유지하며, 실제 요청은 프록시 없는 프로세스에서 실행한다.
-전용 테스트는 [`tests/`](../../../../hermes/connectors/gmail/tests)에 있다. 타입 검사와 테스트, 묶음 파일 비교는 `node scripts/checks/check-connectors.ts` 로 실행한다.
+전용 테스트는 [`tests/`](../../../../connectors/gmail/tests)에 있다. 타입 검사와 테스트, 묶음 파일 비교는 `node scripts/checks/check-connectors.ts` 로 실행한다.
 `get_refresh_token.ts` 는 서버 실행에 쓰지 않는 로컬 일회성 도구이며 Node 표준 기능만 사용한다.
 
 ## 보안

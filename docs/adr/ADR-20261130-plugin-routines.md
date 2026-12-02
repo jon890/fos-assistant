@@ -16,7 +16,7 @@
   - Control Plane 은 플러그인의 서비스 이름과 의미를 모른다([ADR-043](../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md), rule-65). 그래서 가계부 전용 계기 대신 어느 플러그인이든 쓰는 선언이 필요하다. 사용 사례(`use_cases`)를 플러그인 선언에 둔 결정과 같은 방향이다.
   - 아침 브리핑은 무엇을 넣을지와 어느 전문 에이전트에게 맡길지를 모델이 고른다([ADR-20261130 / morning-briefing](ADR-20261130-morning-briefing.md)). 지시만으로는 그날 가계부를 읽는다는 보장이 없다.
   - 대시보드의 `call` 은 이미 보관 파일 값으로 플러그인 도구를 한 번 부르는 실행 밖의 길이다. 지금은 확인 도구와 선택지 도구만 받는다.
-  - [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) 는 「`call` 로 조회 도구를 불러 메일 제목과 요약이 Control Plane 에 온다」 를 기각했다. 바깥 사람이 쓴 글이 실행 밖 경로로 오기 때문이다. 브리핑 줄은 플러그인이 사용자의 데이터로 만든 글만 담고 바깥 글을 옮기지 않는다는 계약으로 그 기각과 갈라선다. 계약은 선언 형식의 원본 [`hermes/connectors/README.md`](../../hermes/connectors/README.md) 에 둔다.
+  - [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) 는 「`call` 로 조회 도구를 불러 메일 제목과 요약이 Control Plane 에 온다」 를 기각했다. 바깥 사람이 쓴 글이 실행 밖 경로로 오기 때문이다. 브리핑 줄은 플러그인이 사용자의 데이터로 만든 글만 담고 바깥 글을 옮기지 않는다는 계약으로 그 기각과 갈라선다. 계약은 선언 형식의 원본 [`hermes/connectors/README.md`](../../connectors/README.md) 에 둔다.
   - 스킬이나 모델은 이미 띄운 승인 카드를 닫지 못한다. 고친 카드를 띄워도 앞 카드가 남으면 늦게 누른 앞 카드가 잘못된 목표를 저장한다.
 - **대안 기각**:
   - **가계부 전용 실행 계기를 Control Plane 에 둔다**: Control Plane 이 서비스를 알게 된다(rule-65).

@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
@@ -11,6 +11,8 @@ import com.bifos.assistant.chat.artifact.application.dto.ArtifactWriteRequest;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactWriteResult;
 import com.bifos.assistant.chat.artifact.application.ArtifactWriteService;
 import com.bifos.assistant.chat.artifact.domain.ArtifactSourceRejectedException;
+import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
+import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.followup.application.FollowUpDueAt;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
@@ -91,6 +93,7 @@ public class McpToolService {
     private final QueryEmbedder queryEmbedder;
     private final ArtifactWriteService artifacts;
     private final AgentDelegationService delegations;
+    private final SentTextAttachments sentTexts;
     private final DelegationWaiter waiter;
     private final AgentCapabilitiesReader capabilitiesReader;
     private final ExecutionDeliveryWriter deliveryWriter;
@@ -104,6 +107,7 @@ public class McpToolService {
     private final McpMemoryRemember memoryRemember;
     private final McpToolCatalog catalog;
     private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
 
 
     public List<Map<String, Object>> tools() {
@@ -270,22 +274,22 @@ public class McpToolService {
 
 
     /**
-     * 다른 에이전트의 실행을 시작하고 번호를 JSON 글로 돌려준다. 대화 turn 의 루트가 맡기면 {@link DelegationWaiter} 가 상한까지 결과를
-     * 기다려 끝난 결과를 함께 돌려준다(ADR-20261121 / delegate-wait).
-     * <p>부모는 요청자를 정한 origin 실행이다. 같은 호출을 알아보는 키는 그 실행의 profile 과 서명한 {@code _fos_ctx} 의 세
-     * 값으로 만든다(ADR-032 「{@code delegation_key}」). 거절하면 정해 둔 코드와 한국어 한 줄만 싣는다.
+     * 다른 에이전트의 실행을 시작하고 번호를 JSON 글로 돌려준다. 대화 turn 의 루트가 맡기면 {@link DelegationWaiter} 가 상한까지 결과를 기다려 끝난 결과를 함께 돌려준다(ADR-20261121 / delegate-wait). 부모는 요청자를 정한 origin 실행이다. 같은 호출을 알아보는 키는 그 실행의 profile 과 서명한 {@code _fos_ctx} 의 세 값으로 만든다(ADR-032 「{@code delegation_key}」). 거절하면 정해 둔 코드와 한국어 한 줄만 싣는다. {@code withUserMessage} 의 판정과 거절은 {@link SentTextAttachments#handOver} 가 갖는다.
      */
-    public Map<String, Object> delegate(McpCaller caller, String agentCode, String task) {
+    public Map<String, Object> delegate(McpCaller caller, String agentCode, String task, boolean withUserMessage) {
         AgentExecution origin = caller.originExecution();
-        McpCallContext context = caller.context();
-        DelegationKey key = DelegationKey.of(
-            origin.profileName(), context.rootSessionId(), context.sessionId(), context.toolCallId());
-        DelegationResult delegated = delegations.delegate(caller.user(), origin, key, agentCode, task);
+        SentTextHandover sent = withUserMessage
+            ? sentTexts.handOver(caller.user().id(), origin.conversationId(), origin.treeRootId(), agentCode, SERVER_FAILURE_NEXT)
+            : SentTextHandover.passed("");
+        if (!sent.accepted()) {
+            return jsonFailure(failureBody(sent.code(), sent.message()), ToolFailureText.alternative(sent.message(), sent.next()));
+        }
+        DelegationKey key = DelegationKey.of(origin.profileName(), caller.context().rootSessionId(), caller.context().sessionId(), caller.context().toolCallId());
+        DelegationResult delegated = delegations.delegate(caller.user(), origin, key, agentCode, sent.prefix() + task);
         if (!delegated.accepted()) {
             Failure failure = delegated.failure();
             return jsonFailure(failureBody(failure.name(), delegationFailureMessage(failure)), delegationFailure(failure));
         }
-        // 대화 turn 의 맡김은 정한 시간까지 기다려 결과를 함께 돌려준다(ADR-20261121 / delegate-wait)
         DelegationWait waited = waiter.await(origin, delegated.executionId());
         if (waited.deliverable()) {
             markDeliveredIfFinished(waited.execution(), origin);
@@ -322,16 +326,12 @@ public class McpToolService {
         if (length < 1 || length > FollowUpService.TITLE_MAX) {
             return failure(ToolFailureText.alternative("title 은 1자부터 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
         }
-        Instant due = null;
-        if (dueAt != null) {
-            Optional<Instant> parsed = FollowUpDueAt.parseLenient(dueAt);
-            if (parsed.isEmpty()) {
-                return failure(DUE_AT_FORMAT);
-            }
-            due = parsed.get();
+        Optional<Instant> due = dueAt == null ? Optional.empty() : FollowUpDueAt.parseLenient(dueAt, serviceTime.zone());
+        if (dueAt != null && due.isEmpty()) {
+            return failure(DUE_AT_FORMAT);
         }
         boolean direct = requested && followUpTools.userDirected(caller);
-        FollowUpProposalOutcome outcome = followUpTools.save(caller, stripped, due, waiting, direct);
+        FollowUpProposalOutcome outcome = followUpTools.save(caller, stripped, due.orElse(null), waiting, direct);
         return switch (outcome) {
             case OPENED -> success("할 일로 적었다. 바로 챙긴다. 답에 /now 링크를 붙인다.");
             case CREATED -> success("할 일로 제안했다. 사용자가 지금 화면에서 받아들이면 챙긴다.");

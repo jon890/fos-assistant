@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.room.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationSessions;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -25,7 +26,6 @@ import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Optional;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
@@ -66,8 +66,6 @@ public class RoomContext {
     /** 요약 줄을 찾을 때 읽는 최근 알림 줄의 수다. 요약 줄은 session 을 바꾸기 바로 전에 남아 이 안에 있다. */
     private static final int NOTICE_LOOKBACK = 20;
 
-    private static final ZoneId HOUSEHOLD_ZONE = ZoneId.of("Asia/Seoul");
-
     private static final String SUMMARY_FAILED = "ROOM_SUMMARY_FAILED";
 
     private final ConversationSessionExecutions executionRows;
@@ -79,6 +77,7 @@ public class RoomContext {
     private final LostRunRelease lostRunRelease;
     private final UserExecutionLimiter limiter;
     private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
 
 
     /**
@@ -141,7 +140,7 @@ public class RoomContext {
     }
 
 
-    /** 지금 루트 session 으로 돈 첫 실행이 오늘(Asia/Seoul)보다 앞 날짜인가. 실행이 없으면 넘지 않았다. */
+    /** 지금 루트 session 으로 돈 첫 실행이 오늘(서비스 시간대)보다 앞 날짜인가. 실행이 없으면 넘지 않았다. */
     private boolean crossedDay(Conversation conversation) {
         String root = conversation.hermesRootSessionId();
         if (root == null || conversation.hermesSessionId() == null) {
@@ -152,8 +151,8 @@ public class RoomContext {
     }
 
 
-    private static LocalDate dateOf(Instant at) {
-        return at.atZone(HOUSEHOLD_ZONE).toLocalDate();
+    private LocalDate dateOf(Instant at) {
+        return at.atZone(serviceTime.zone()).toLocalDate();
     }
 
 
@@ -161,7 +160,7 @@ public class RoomContext {
      * 옛 session 에 요약 요청을 보내고 답을 돌려준다. 실패하면 비어 있다.
      *
      * <p>대화 밖 실행으로 남긴다. 대화에 질문 없는 루트 실행이 생기면 그 대화의 {@code memory_remember} 바로 저장이 늘 제안으로
-     * 내려가기 때문이다. 대화의 에이전트와 대화가 고른 모델로 돈다.
+     * 내려가기 때문이다. 대화의 에이전트와 대화가 고른 단계로 돌고 범주는 늘 공용이다(Claude 구독 스펙 REQ18).
      */
     private Optional<String> summarize(
         CurrentUser user, Agent agent, Conversation conversation, Optional<String> previous) {
@@ -172,7 +171,7 @@ public class RoomContext {
             ResolvedModelTier resolved;
             RuntimeException resolveFailure = null;
             try {
-                resolved = modelTiers.resolve(user, conversation, agent);
+                resolved = modelTiers.resolveAutomatic(user, conversation, agent, null);
             } catch (RuntimeException ex) {
                 resolveFailure = ex;
                 resolved = new ResolvedModelTier(ModelChoice.defaults(), null);

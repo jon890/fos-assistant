@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -165,7 +166,7 @@ class ConversationManageTest {
         chat.delete(dad, turn.conversationId());
 
         assertThat(chat.conversationsOf(dad, null, 100).items()).isEmpty();
-        notFound(() -> chat.history(dad, turn.conversationId()));
+        notFound(() -> chat.history(dad, turn.conversationId(), MessageCursor.ALL).messages());
         notFound(() -> chat.send(dad, turn.conversationId(), "이어 보내기", "manage-dad"));
         assertThat(executions.findById(turn.executionId())).isPresent();
     }

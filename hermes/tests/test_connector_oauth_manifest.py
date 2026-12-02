@@ -3,6 +3,7 @@
 import json
 import logging
 import pathlib
+import sys
 import unittest
 
 from test_connector_manifest import ConnectorGateCase
@@ -45,6 +46,21 @@ class ConnectorOAuthManifestTest(ConnectorGateCase):
         self.assertEqual((oauth["scopes"], oauth["app_scope"], oauth["install_settings_url"]),
                          (scopes, "shared", None))
 
+    def test_non_secret_field_can_be_replaced_by_the_button(self):
+        """공유 Google 앱의 client ID 처럼 비밀 아닌 칸도 단추가 대신할 수 있다."""
+        self.declare({**GITHUB, "fields": ["token", "scope"]})
+        self.assertEqual(self.catalog()[0]["oauth"]["fields"], ["token", "scope"])
+
+    def test_bundled_gmail_declares_google_with_both_scopes(self):
+        """저장소의 Gmail 플러그인은 Google 단추로 세 칸을 대신하고 두 scope 를 요청한다(스펙 REQ10)."""
+        root = pathlib.Path(__file__).resolve().parents[2] / "connectors" / "gmail"
+        loaded = self.plugin._load_connector("gmail", {"root": root, "command": sys.executable, "env": {}})
+        oauth = loaded["oauth"]
+        self.assertEqual((oauth["provider"], oauth["token_env"]), ("google", "GMAIL_OAUTH_TOKEN_URL"))
+        self.assertEqual(oauth["scopes"], ["https://www.googleapis.com/auth/gmail.modify",
+                                           "https://www.googleapis.com/auth/gmail.settings.basic"])
+        self.assertEqual(oauth["fields"], ["client_id", "client_secret", "refresh_token"])
+
     def test_wrong_declaration_drops_only_oauth(self):
         """틀린 선언은 플러그인을 남기고 `oauth` 칸만 빼며 경고 로그를 남긴다."""
         cases = (
@@ -52,7 +68,7 @@ class ConnectorOAuthManifestTest(ConnectorGateCase):
             ("google without scopes", {"provider": "google", "scopes": [], "fields": ["token"],
                                        "token_env": TOKEN_URL_ENV}),
             ("github with scopes", {**GITHUB, "scopes": ["repo"]}),
-            ("non secret field", {**GITHUB, "fields": ["scope"]}),
+            ("undeclared field", {**GITHUB, "fields": ["missing"]}),
             ("empty fields", {**GITHUB, "fields": []}),
             ("unknown key", {**GITHUB, "authorize_url": "https://example.test"}),
         )

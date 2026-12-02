@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { cn } from "cn";
 import { revealedTime } from "./variants";
 import { ArtifactList, AttachmentGallery } from "./message-media";
@@ -32,8 +33,15 @@ import { replyTargetOf, type ReplyTarget } from "@/lib/reply";
 import { ReplyPreview } from "./reply-box";
 import { useReplyMenu } from "./reply-menu";
 import type { MemoryUse } from "@/lib/memory-use-api";
+import { sameRowProps } from "./row-memo";
 
-export function MessageBubble({
+/**
+ * 메시지 한 줄이다. 긴 대화에서 답을 받는 동안 목록이 자주 다시 그려지므로, 넘겨받은 값이 그대로면 이 줄은 다시 그리지 않는다.
+ * 비교 방법은 `sameRowProps` 가 갖는다. 함수 값은 목록이 같은 참조로 넘긴다.
+ */
+export const MessageBubble = memo(MessageBubbleRow, sameRowProps);
+
+function MessageBubbleRow({
   turn,
   conversationId,
   onOpenSaved,
@@ -57,6 +65,7 @@ export function MessageBubble({
   deliveryRetrying = false,
   delegations = [],
   answerAgent,
+  room = false,
   onReply,
   onJump,
 }: {
@@ -94,6 +103,8 @@ export function MessageBubble({
   delegations?: DelegationLine[];
   /** 이 답을 쓴 에이전트가 대화의 에이전트가 아니면 그 에이전트다. `@` 로 맡긴 답이 그렇다 */
   answerAgent?: AgentIdentity;
+  /** 기본 대화의 답이다. 기본 비서의 답이면 이름을 그리지 않는다 */
+  room?: boolean;
   /** 메시지나 그 안의 사진, 그림을 집는다. 저장된 사용자 메시지와 답에만 준다(스펙 chat-reference REQ1) */
   onReply?(target: ReplyTarget): void;
   /** 보낸 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6) */
@@ -229,6 +240,7 @@ export function MessageBubble({
       data-testid="assistant-message"
       data-message-id={turn.id}
       agent={answerAgent}
+      room={room}
       className="rounded-lg focus-visible:outline-2 focus-visible:outline-ring data-[highlight=true]:bg-muted"
       tabIndex={0}
       header={

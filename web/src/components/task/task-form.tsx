@@ -20,6 +20,7 @@ import { SERVICE_TIME_ZONE_LABEL } from "@/lib/service-time";
 import { createTask, updateTask } from "@/lib/task-api";
 import {
   choiceOf,
+  hasSeconds,
   scheduleRequestOf,
   WEEKDAY_LABELS,
   type MissedPolicy,
@@ -311,7 +312,7 @@ export function TaskForm({
           <Input
             id="task-time"
             aria-describedby="task-time-zone-note"
-            step={kind === "once" ? 1 : undefined}
+            step={kind === "once" && hasSeconds(time) ? 1 : undefined}
             type="time"
             required
             value={time}

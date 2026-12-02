@@ -68,7 +68,7 @@ class HttpContentDraftSnapshotClientTest {
     void setUp() throws Exception {
         logs.start();
         ((Logger)LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME)).addAppender(logs);
-        golden = json.readTree(Path.of("../hermes/connectors/naver-blog/tests/fixtures/content-snapshot-v1.json").toFile());
+        golden = json.readTree(Path.of("../connectors/naver-blog/tests/fixtures/content-snapshot-v1.json").toFile());
         response.set(json.writeValueAsBytes(answer()));
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         executor = Executors.newVirtualThreadPerTaskExecutor();

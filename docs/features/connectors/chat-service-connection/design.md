@@ -42,7 +42,7 @@
 사용자 원칙(2026-12-01)은 「Control Plane 은 에이전트를 쓰고 관리하는 추상 영역, 구체 기능은 플러그인」 이다.
 그래서 Control Plane 과 범용 브라우저 코드에는 사이트 이름과 서비스 전용 지식을 두지 않는다.
 맡는 사이트와 결제 화면은 플러그인 선언이 갖고, 민감한 사이트와 간편인증 화면의 판단은 비서 지침이 갖는다.
-지금 남은 예외인 `BlockedSites` 목록은 PR6 이 지운다. 로그인 설계의 이름표(`LoginSites`)는 사이트 이름이 Control Plane 에 남는 하나뿐인 자리다. 스펙 DECISION40 이 이름을, DECISION64 가 「끊기」 의 쿠키 범위(서비스 도메인)를 이 표 한곳에 두기로 정했다. 막거나 허용하는 판정에는 쓰지 않는다. rule-65 의 예외 목록에 이 표가 들었는지 PR3 이 확인하고 없으면 더한다.
+브라우저 도구의 기본 목록은 2026-12-02 에 없앴다. [브라우저 결정 기록](../../../adr/ADR-20261128-agent-browser.md) PR6 에서 로그인을 막는 전용 목록과 관리자 목록을 없애는 별도 설계를 다룬다. 로그인 설계의 이름표(`LoginSites`)는 사이트 이름이 Control Plane 에 남는 하나뿐인 자리다. 스펙 DECISION40 이 이름을, DECISION64 가 "끊기" 의 쿠키 범위(서비스 도메인)를 이 표 한곳에 두기로 정했다. 막거나 허용하는 판정에는 쓰지 않는다. rule-65 의 예외 목록에 이 표가 들었는지 PR3 이 확인하고 없으면 더한다.
 
 층 순서(`TopLevelPackageOrder`)는 `hermes` < `browser` < `chat` < `mcp` < `connector` 다.
 `mcp` 는 카탈로그(`hermes`)를 바로 읽지만, 관리자 정책과 연결 상태, 승인 줄은 `connector` 가 가져 포트로 부른다. 지금 `BrowserTabRequests` 와 같은 모양이다.
@@ -147,7 +147,7 @@
 
 ### PR3 연결 관리 화면
 
-`/connections` 의 한 목록은 웹이 두 API 를 합쳐 그린다. 연결 목록(`GET /api/v1/connectors`)은 지금처럼 연결한 플러그인과 연결할 수 있는 플러그인을, 저장한 로그인 목록(로그인 설계 PR2 의 `GET /api/v1/browser/saved-logins`)은 `items` 만 쓴다. 서비스 이름 순으로 섞는다.
+`/connections` 의 한 목록은 웹이 두 API 를 합쳐 그린다. 연결 목록(`GET /api/v1/connectors`)은 지금처럼 연결한 플러그인과 연결할 수 있는 플러그인을, 저장한 로그인 목록(로그인 설계 PR2 의 `GET /api/v1/browser/saved-logins`)은 `items` 만 쓴다. 필터를 통과한 플러그인은 [안정 플러그인과 실험 플러그인 설계](../connector-tiers/design.md) 의 "PR2 연결 화면" 대로 등급 구역으로 나누고 구역 안은 서비스 이름 순이다. 저장한 로그인은 등급 구역 뒤에 서비스 이름 순으로 둔다. 안정 플러그인과 실험 플러그인 설계의 PR2 가 먼저 머지됐으면 이 PR 이 필터와 등급 구역을 합친다.
 「지운 로그인의 기록」 은 같은 응답의 `deleted` 로 목록 아래에 둔다.
 필터(스펙 DECISION94, DECISION95)는 웹만 바꾼다. 연결 목록 응답에는 연결한 플러그인과 연결할 수 있는 플러그인이 이미 함께 있고(연결 상태 칸), 웹이 그 칸과 저장한 로그인 목록으로 나눈다. 필터 값은 주소의 `filter`(`connected`, `not_connected`, 없으면 전체)이고 모르는 값은 전체로 읽는다. `/browser` 의 「저장한 로그인」 부분은 지운다(스펙 DECISION17).
 「연결하기」 와 사용 사례 탭 아래 카드는 대화 탭으로 옮기면서 「○○ 연결해 줘」 를 보낸 메시지로 보낸다. 지금 사용 사례의 「시작하기」 와 같은 함수를 쓴다(스펙 DECISION16).
@@ -232,7 +232,7 @@ PR2 의 연결 칸 카드는 카탈로그의 `oauth.ready` 로 단추를 고르�
 
 | 지우는 것 | 남기는 것 |
 | --- | --- |
-| `BlockedSites.DEFAULTS`, `blocked`, `site`, `SITE` 와 `BrowserSiteBlocks`, 관리자 「에이전트가 보지 않는 사이트」 화면과 API, 오류 코드 `BROWSER_BLOCKED_SITE_INVALID` | 주소 파서 `host()` 는 새 클래스 `WebHosts` 로 옮긴다. 내부 주소 판정(`BrowserTabControl.requireWebAddress`)과 도구 줄의 사이트 이름이 쓴다(스펙 DECISION80) |
+| `BlockedSites` 의 `blocked`, `site`, `SITE` 와 `BrowserSiteBlocks`, 관리자 "에이전트가 보지 않는 사이트" 화면과 API, 오류 코드 `BROWSER_BLOCKED_SITE_INVALID` | 주소 파서 `host()` 는 새 클래스 `WebHosts` 로 옮긴다. 내부 주소 판정(`BrowserTabControl.requireWebAddress`)과 도구 줄의 사이트 이름이 쓴다(스펙 DECISION80) |
 | 그룹 설정 `BROWSER_BLOCKED_SITES` 의 줄. DML 마이그레이션 하나가 지운다 | 링크 요소의 `blocked` 판정은 내부 주소만 본다 |
 | 로그인 설계의 묶음과 `loginBlocked`, 저장한 로그인의 `blocked` 칸과 「막힌 사이트」 상태, 기록 까닭 `site_blocked`, 판정 식의 「계정 로그인 화면 묶음에서만 `USERNAME`」 조건 | 비밀번호 칸 둘과 새 비밀번호 표시를 넣지도 저장하지도 않는 것 |
 | 탭 목록, 읽기, 사진, 조작, 닫기의 막는 사이트 거절과 결과 `blocked_site` | 그 자리의 내부 주소 거절. 결과 글은 「공개 웹이 아닌 주소라 열지 않았어요」 |
@@ -296,6 +296,8 @@ PR2 의 사이트 연결에서 첫 화면이 로그인이 아니면 모델이 �
 - 주의 글은 비서 지침이 갖고 코드는 붙이지 않는다(스펙 DECISION83)
 
 ### PR7 네이버 쇼핑 결제 카드
+
+**대체됨**: 이 절은 [대화로 하는 쇼핑 구매 설계](../purchase-flow/design.md) 의 "PR4 단추 한 번" 이 대신한다(그 스펙 DECISION3, DECISION7). 네이버 쇼핑 결제는 판매처 단추 한 번으로 승인하고 결제 카드 없이 플러그인이 누른다. 이 기능의 PR7 은 범용 사람 몫 단추와 "PR7 플러그인 결제 화면" 만 담는다. 아래는 당시 설계다.
 
 지금은 주문서 채우기(`PURCHASE` 승인)가 금액 비교를 통과하면 결제 넘기기(`PAYMENT`)를 적는다. 이를 결제 카드로 바꾼다(스펙 DECISION73).
 
@@ -429,7 +431,7 @@ PR 차례는 스펙 「범위」 그대로다. PR1, PR4 는 다른 PR 을 기다
 - **쿠키 지우기 표시.** 「켜질 때 지울 쿠키」 는 켠 뒤 중계를 열기 전에 지운다. 지우기가 실패하면 표시를 남기고 그 브라우저의 중계와 에이전트 도구를 열지 않은 채 브라우저를 끈다. 지우지 못한 로그인을 비서가 쓰게 두지 않는다
 - **연결 동작 줄의 `then` 표시.** 같은 줄을 두 실행이 거듭 고쳐도 참으로만 바뀐다. 갱신은 그 줄의 행 잠금 아래에서 한다
 - **결제 카드.** `confirm_payment` 는 승인 줄 하나에 한 번만 돈다(지금 승인 실행 규칙). 금액을 다시 읽어 다르면 누르지 않고 `amount_changed` 로 끝난다. 누른 뒤 결과를 모르면 지금 `UNKNOWN` 처리와 같다
-- **배포 순서.** PR1 은 마이그레이션(컬럼 더하기) 뒤 코드, 그 뒤 옛 컬럼 지우기다. PR2 와 PR7 은 대시보드 plugin 이 먼저다. 옛 plugin 은 새 칸을 내지 않아 지금 동작이다. PR6 은 그룹 설정 줄을 지우므로 되돌리면 관리자 목록이 비어 있다. 되돌릴 때 기본 목록은 코드와 함께 돌아온다
+- **배포 순서.** PR1 은 마이그레이션(컬럼 더하기) 뒤 코드, 그 뒤 옛 컬럼 지우기다. PR2 와 PR7 은 대시보드 plugin 이 먼저다. 옛 plugin 은 새 칸을 내지 않아 지금 동작이다. PR6 은 그룹 설정 줄을 지우므로 되돌리면 관리자 목록이 비어 있다
 - **되돌리기.** PR7 의 결제 카드는 운영 끄기 값을 두지 않는다. 문제가 나면 관리자가 네이버 쇼핑 플러그인을 끄거나 PR 을 되돌린다. PR8 의 저장은 로그인 설계의 운영 끄기 값(`assistant.browser.saved-login-enabled`)이 함께 끈다
 
 ## 검증 전략
@@ -439,7 +441,7 @@ PR 차례는 스펙 「범위」 그대로다. PR1, PR4 는 다른 PR 을 기다
 | REQ1 | `ServiceConnectsTest`(새로 만든다), `McpServiceConnectToolTest`, `web/test/browser/service-connect.spec.ts`(넓은 화면과 360px) | 같은 사이트의 주의 카드가 기다리거나 거절된 동안 연결은 탭을 열지 않고, 승인된 뒤의 연결은 그 탭으로 로그인 카드를 낸다. 플러그인 번호, 맡는 사이트의 주소, 맡지 않는 사이트, 계정 제공자 주소가 각각 연결 칸 카드, 연결 칸 카드, 로그인 카드, 로그인 카드가 된다. 카드 이름은 카탈로그와 이름표에서 온다. 같은 대상의 거듭 부탁은 줄 하나이고 웹이 그 카드로 옮긴다. 끊은 뒤 다른 실행에서 다시 부탁하면 새 줄이 생긴다. `then` 을 바꾸면 해시도 바뀐다. PR6 전 막는 사이트는 알림 줄로 끝난다. 답에 `/connections` 링크가 없다 |
 | REQ2 | `ConnectorHandoffsTest`, `ServiceConnectsTest`, 가짜 Hermes 통합 테스트 | `then` 거짓은 알림 줄만, 참은 정해 둔 글로 잇는다. `READY` 는 카드 없이 「이미 연결돼 있어요」. 칸 없는 플러그인의 확인이 로그인으로 실패하면 로그인 카드가 이어 뜨고, 로그인 뒤 확인을 다시 불러 「연결됐어요」 가 남는다(스펙 DECISION76) |
 | REQ3 | `ConnectorCatalogDecoderTest`, 대시보드 plugin 테스트, `McpBrowserTabToolsTest` | 선언의 검사와 버리기, 맡는 사이트와 그 아래 호스트의 거절 세 가지(쓰지 않게 함, 연결됨, 연결 안 됨), 연결 안 됨에서 Control Plane 이 `then` 참인 카드를 직접 적음, 승인 없는 누르기의 `href` 판정, 탭 목록의 `plugin` 칸 |
-| REQ4 | `SavedLoginControllerTest`, `web/test/browser/connections.spec.ts` | 한 목록, 세 필터가 나누는 줄(저장한 로그인과 「다시 연결 필요」 는 「연결함」, 지운 기록은 「전체」 만)과 주소의 필터 값, 「끊기」 의 409 와 지우는 쿠키의 범위(등록 도메인, 아래 호스트, 서비스 도메인, 다른 사이트는 남음), 꺼진 브라우저의 지울 표시가 켠 직후 중계보다 먼저 처리된다 |
+| REQ4 | `SavedLoginControllerTest`, `web/test/browser/connections.spec.ts` | 한 목록, 세 필터가 나누는 줄(저장한 로그인과 "다시 연결 필요" 는 "연결함", 지운 기록은 "전체" 만)과 주소의 필터 값, "끊기" 의 409 와 지우는 쿠키의 범위(등록 도메인, 아래 호스트, 서비스 도메인, 다른 사이트는 남음), 꺼진 브라우저의 지울 표시가 켠 직후 중계보다 먼저 처리된다. 안정 플러그인과 실험 플러그인 설계의 PR2 와 합치는 쪽 PR 의 웹 테스트가 필터를 통과한 플러그인의 등급 구역과 저장한 로그인이 그 뒤에 오는 것을 본다 |
 | REQ5 | 그 설계의 검증 그대로 | |
 | REQ6 | `BrowserAgentControlTest`, `UserBrowserServiceTest`, `McpBrowserTabToolsTest` | 새 컬럼 판정, 지웠다 다시 만들어도 끈 값 유지, 켜는 트리와 켜지 않는 트리, 세 안내 줄이 한 실행에 한 번 |
 | REQ7 | `BrowserCautionGrantsTest`(새로 만든다), `ControlPlaneApprovalsTest`, `McpBrowserTabToolsTest`, `web/test/browser/approval-card.spec.ts` | 목록 없이 은행 모양 합성 사이트가 열리고 읽힌다. 주의 요청 뒤 승인 전 읽기와 같은 도메인 열기는 `caution_pending` 이고 Control Plane 을 다시 띄워도 그대로다. 거절 뒤에는 그 트리에서 `caution_rejected` 다. 승인한 탭이 다른 사이트로 갔다 오면(기록을 바꾸는 이동 `location.replace` 포함) 다시 묻고, 이동 관측 연결을 끊으면 승인이 사라진다. 승인 뒤 같은 사이트는 읽히고 다른 사이트로 갔다 오면 다시 묻는다. 주의 승인 탭의 쓰기 카드에 주의가 저절로 켜진다. 사람이 없는 실행이 남긴 열기 주의 카드는 나중에 승인해도 탭만 열고 자동 turn 을 열지 않는다(스펙 DECISION75) |

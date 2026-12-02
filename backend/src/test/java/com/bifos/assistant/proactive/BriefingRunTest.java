@@ -38,6 +38,7 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.task.presentation.BriefingController;
 import com.bifos.assistant.task.application.BriefingSchedules;
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.domain.Task;
@@ -50,6 +51,7 @@ import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.nio.ByteBuffer;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -72,6 +74,7 @@ class BriefingRunTest extends EventWatchTestSupport {
 
     /** Asia/Seoul 2026-11-03 07:00 이다. */
     private static final Instant SEVEN = Instant.parse("2026-11-02T22:00:00Z");
+    private static final String SECOND = "agenda-notes";
     private static final String BRIEFING = "좋은 아침이에요. 오늘 10시 회의 전에 답장할 메일이 하나 있어요.";
 
     @Autowired
@@ -144,7 +147,8 @@ class BriefingRunTest extends EventWatchTestSupport {
                     assertThat(UuidBytes.uuid((byte[])row.get("TARGET_PUBLIC_ID"))).as("누르면 기본 대화").isEqualTo(room.publicId());
                 });
         HermesRunCommand sent = stub().received().getLast();
-        assertThat(sent.input()).contains(agent.code()).doesNotContain(primary.code() + ",");
+        assertThat(sent.input()).contains("지금 시각: 2026-11-03T07:00 (Asia/Seoul)", agent.code())
+            .doesNotContain(primary.code() + ",");
         assertThat(sent.instructions()).contains("아침 브리핑", "# 맡길 수 있는 에이전트").doesNotContain("<fos-check-result>");
         ProactiveCheck check = checks.findById(finished.proactiveCheckId()).orElseThrow();
         assertThat(check.trigger()).isEqualTo(CheckTrigger.BRIEFING);
@@ -232,6 +236,43 @@ class BriefingRunTest extends EventWatchTestSupport {
         assertThat(messages.findByConversationIdOrderByIdAsc(rooms.find(user.id()).orElseThrow().id()))
             .filteredOn(message -> message.role() == MessageRole.ASSISTANT)
             .extracting(ChatMessage::content).containsExactly(BRIEFING);
+    }
+
+
+    @Test
+    @DisplayName("다른 서비스가 켜진 날 끈 서비스의 안내는 입력에 없고 보지 않는 서비스로 적히며, 다시 켜면 안내가 들어간다")
+    void disabledConnectionGuideLeavesInput() throws InterruptedException {
+        lineTool("{\"lines\":[]}");
+        ConnectorConnection second = ConnectorConnection.pending(user.id(), SECOND, SEVEN);
+        second.ready(SEVEN);
+        connections.save(second);
+        ConnectorBinding secondBinding = ConnectorBinding.pending(primary, second, "agenda", SEVEN);
+        secondBinding.installed(false, SEVEN);
+        secondBinding.ready(SEVEN);
+        bindings.save(secondBinding);
+        var secondManifest = new ConnectorManifest(SECOND, "일정", "", List.of(), "agenda_lines", "agenda", 2,
+            List.of(new ConnectorTool("agenda_lines", "READ", "none", null, null)),
+            List.of(), ConnectorAppearance.NONE, false, false, null, null, null, null,
+            ConnectorUnknownErrors.NONE, null, null, null, List.of(), List.of(),
+            new ConnectorManifest.Briefing("agenda_lines", null));
+        var catalog = new ArrayList<>(connector.readCatalog());
+        catalog.add(secondManifest);
+        when(connector.readCatalog()).thenReturn(catalog);
+        when(connector.callWithVault(SECOND, "agenda_lines", second.vault(), null))
+            .thenReturn(CallResult.success(JsonMapper.builder().build().readTree("{\"lines\":[\"오늘 10시 회의\"]}")));
+        answerWith(BRIEFING);
+        briefings.updateConnector(user.id(), CONNECTOR, false);
+
+        fire(SEVEN);
+
+        assertThat(stub().received().getLast().input()).contains("오늘 10시 회의", "브리핑에서 보지 않는 서비스: 메모")
+            .doesNotContain("새 소식을 읽는다.", "플러그인 브리핑 안내");
+        briefings.updateConnector(user.id(), CONNECTOR, true);
+
+        fire(SEVEN.plusSeconds(86_400));
+
+        assertThat(stub().received().getLast().input()).contains("플러그인 브리핑 안내", "새 소식을 읽는다.")
+            .doesNotContain("브리핑에서 보지 않는 서비스");
     }
 
 

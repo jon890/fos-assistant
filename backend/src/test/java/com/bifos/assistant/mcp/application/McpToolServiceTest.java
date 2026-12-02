@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,6 +22,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactWriteRequest;
 import com.bifos.assistant.chat.artifact.application.ArtifactWriteService;
+import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.port.EmbeddingUnavailableException;
 import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
@@ -63,6 +65,7 @@ class McpToolServiceTest {
         QueryEmbedder.disabled(),
         artifacts,
         mock(AgentDelegationService.class),
+        mock(SentTextAttachments.class),
         mock(DelegationWaiter.class),
         mock(AgentCapabilitiesReader.class),
         mock(ExecutionDeliveryWriter.class),
@@ -73,7 +76,7 @@ class McpToolServiceTest {
         mock(McpFollowUpTools.class),
         mock(McpMemoryRemember.class),
         mock(McpToolCatalog.class),
-        Clock.systemUTC());
+        Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
     private final AgentExecution parent = mock(AgentExecution.class);
     private McpCaller caller;
     private ListAppender<ILoggingEvent> logs;
@@ -149,10 +152,10 @@ class McpToolServiceTest {
         McpCaller caller = mock(McpCaller.class);
         when(caller.user()).thenReturn(user);
         McpToolService service = new McpToolService(
-            memories, QueryEmbedder.disabled(), artifacts, delegations, mock(DelegationWaiter.class), capabilities,
+            memories, QueryEmbedder.disabled(), artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
-            mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC());
+            mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
 
         String text = resultText(service.listAgents(caller));
 
@@ -177,10 +180,10 @@ class McpToolServiceTest {
         McpCaller caller = mock(McpCaller.class);
         when(caller.user()).thenReturn(user);
         McpToolService service = new McpToolService(
-            memories, QueryEmbedder.disabled(), artifacts, delegations, mock(DelegationWaiter.class), capabilities,
+            memories, QueryEmbedder.disabled(), artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
-            mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC());
+            mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
 
         String text = resultText(service.listAgents(caller));
 
@@ -211,6 +214,7 @@ class McpToolServiceTest {
             embedder,
             artifacts,
             mock(AgentDelegationService.class),
+            mock(SentTextAttachments.class),
             mock(DelegationWaiter.class),
             mock(AgentCapabilitiesReader.class),
             mock(ExecutionDeliveryWriter.class),
@@ -221,7 +225,7 @@ class McpToolServiceTest {
             mock(McpFollowUpTools.class),
             mock(McpMemoryRemember.class),
             mock(McpToolCatalog.class),
-            Clock.systemUTC());
+            Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
     }
 
 

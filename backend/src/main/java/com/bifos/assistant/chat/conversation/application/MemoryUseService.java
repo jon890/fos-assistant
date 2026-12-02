@@ -18,6 +18,7 @@ import com.bifos.assistant.usage.execution.application.dto.ExecutionMemoryRef;
 import com.bifos.assistant.usage.execution.application.ExecutionMemoryRefs;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +50,24 @@ public class MemoryUseService {
     /** 답 실행 번호 오름차순으로, 한 실행 안에서는 읽은 순서로 낸다. */
     @Transactional(readOnly = true)
     public List<MemoryUse> usesOf(CurrentUser user, Long conversationId) {
-        List<Long> executionIds = messages.findAssistantExecutionIds(conversationId);
+        return usesAmong(user, messages.findAssistantExecutionIds(conversationId));
+    }
+
+
+    /**
+     * {@link #usesOf(CurrentUser, Long)} 를 그 실행들로 좁힌다. 그 대화 답 줄의 실행이 아닌 번호는 뺀다. 나눠 받은 이력이 받은 답의 실행만 묻는다
+     * (chat-paging 스펙 REQ7).
+     */
+    @Transactional(readOnly = true)
+    public List<MemoryUse> usesOf(CurrentUser user, Long conversationId, Collection<Long> executionIds) {
+        return executionIds.isEmpty() ? List.of() : usesAmong(user, messages.findAssistantExecutionIdsAmong(conversationId, executionIds));
+    }
+
+
+    private List<MemoryUse> usesAmong(CurrentUser user, List<Long> executionIds) {
+        if (executionIds.isEmpty()) {
+            return List.of();
+        }
         List<ExecutionMemoryRef> found = refs.readOf(executionIds);
         if (found.isEmpty()) {
             return List.of();

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { SUBPROCESS_TEST_TIMEOUT_MS } from "../lib/test-timeouts.ts";
 import { runPackageCommand } from "./cli.ts";
 
 const directories: string[] = [];
@@ -160,53 +159,11 @@ describe("package question-schema", () => {
 });
 
 describe("package check-sources", () => {
-  test("CAREER_EVIDENCE_DIR 가 없으면 unavailable 로 1 을 낸다", async () => {
-    expect(await runPackageCommand(["check-sources", "--no-fetch"], {})).toBe(1);
-    const result = JSON.parse(logged.join("\n"));
-    expect(result.passed).toBe(false);
-    expect(result.sources[0].status).toBe("unavailable");
-    expect(result.sources[0].detail).toContain("CAREER_EVIDENCE_DIR");
+  // git 최신 검사는 지웠다. 근거는 career-evidence 스킬이 작업 폴더에 받는다.
+  test("지운 check-sources 는 모르는 하위 명령으로 2 로 끝난다", async () => {
+    expect(await runPackageCommand(["check-sources", "--no-fetch"], {})).toBe(2);
+    expect(errored.join("\n")).not.toContain("  check-sources");
   });
-
-  test("모르는 옵션은 2 로 끝난다", async () => {
-    expect(await runPackageCommand(["check-sources", "--fetch-all"], {})).toBe(2);
-    expect(logged).toEqual([]);
-  });
-
-  // `--no-fetch` 를 읽는 자리가 바뀌면 뜻이 조용히 뒤집힌다. 같은 저장소에서 두 경로를 대조한다.
-  test("--no-fetch 는 원격을 받지 않고, 빼면 원격을 받는다", async () => {
-    const workspace = temporaryDirectory();
-    const origin = join(workspace, "origin");
-    mkdirSync(origin);
-    const git = (directory: string, args: string[]) => {
-      const result = Bun.spawnSync(["git", "-c", "commit.gpgsign=false", "-C", directory, ...args], {
-        stdout: "pipe",
-        stderr: "pipe",
-        env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" },
-      });
-      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
-      return result.stdout.toString().trim();
-    };
-    const commit = (name: string) => {
-      writeFileSync(join(origin, name), name);
-      git(origin, ["add", name]);
-      git(origin, ["commit", "-m", name]);
-    };
-    git(origin, ["init", "--quiet", "--initial-branch", "main"]);
-    commit("first.md");
-    const clone = join(workspace, "clone");
-    git(workspace, ["clone", "--quiet", origin, clone]);
-    mkdirSync(join(clone, "task"));
-    commit("second.md");
-    const environment = { CAREER_EVIDENCE_DIR: join(clone, "task") };
-
-    expect(await runPackageCommand(["check-sources", "--no-fetch"], environment)).toBe(0);
-    expect(JSON.parse(logged.join("\n")).sources[0].status).toBe("up_to_date");
-
-    logged.length = 0;
-    expect(await runPackageCommand(["check-sources"], environment)).toBe(1);
-    expect(JSON.parse(logged.join("\n")).sources[0]).toMatchObject({ status: "behind", behindCommits: 1 });
-  }, SUBPROCESS_TEST_TIMEOUT_MS);
 });
 
 describe("package report", () => {
@@ -310,7 +267,8 @@ describe("package 사용법", () => {
     expect(await runPackageCommand(["nope"], {})).toBe(2);
     const output = errored.join("\n");
     expect(output).toContain("모르는 하위 명령입니다: nope");
-    for (const command of ["check-sources", "validate", "render", "question-schema", "report"]) expect(output).toContain(command);
+    for (const command of ["validate", "render", "question-schema", "report"]) expect(output).toContain(command);
+    expect(output).not.toContain("check-sources");
   });
 
   test("하위 명령이 없으면 2 로 끝난다", async () => {

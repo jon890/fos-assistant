@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { createWriteStream } from "node:fs";
+import { createWriteStream, readFileSync } from "node:fs";
 import {
   chmod,
   mkdir,
@@ -9,7 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { encode } from "../../node_modules/next-auth/jwt.js";
 import { SignJWT } from "../../node_modules/jose/dist/webapi/index.js";
 import playwright, {
@@ -611,6 +611,20 @@ async function seedBrowserToolsets(hermesBaseUrl: string): Promise<void> {
   }
 }
 
+// CI 는 한 job 에서 만든 smokeBundle 폴더를 CONTROL_PLANE_SMOKE_BUNDLE 로 넘겨 Gradle 없이 띄운다.
+// shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다. 로컬은 그대로 smokeRun 을 부른다.
+function controlPlaneCommand(): [string, string[]] {
+  const bundle = process.env.CONTROL_PLANE_SMOKE_BUNDLE;
+  if (!bundle) return ["./gradlew", ["--no-daemon", "--quiet", "smokeRun"]];
+  const root = resolve(bundle);
+  const classpath = readFileSync(join(root, "classpath.txt"), "utf8")
+    .split("\n")
+    .filter((entry) => entry !== "")
+    .map((entry) => join(root, entry))
+    .join(delimiter);
+  return ["java", ["-cp", classpath, "com.bifos.assistant.AssistantApplication"]];
+}
+
 function startControlPlane(
   keyDir: string,
   dashboardBaseUrl: string,
@@ -621,7 +635,8 @@ function startControlPlane(
   workspaceRoot: string,
 ): ChildProcess {
   const log = createWriteStream(logPath);
-  const app = spawn("./gradlew", ["--no-daemon", "--quiet", "smokeRun"], {
+  const [command, args] = controlPlaneCommand();
+  const app = spawn(command, args, {
     cwd: join(ROOT, "backend"),
     env: {
       ...process.env,

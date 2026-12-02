@@ -320,7 +320,7 @@ public class MediaObservationService {
         access.requireOwn(user, conversationId);
         var row = attachments
             .findByIdAndConversationId(attachmentId, conversationId)
-            .filter(attachment -> user.id().equals(attachment.uploadedByUserId()))
+            .filter(attachment -> user.id().equals(attachment.uploadedByUserId()) && attachment.isPhoto())
             .orElseThrow(MediaObservationService::notFound);
         if (!readable(user, conversationId, attachmentId) || !row.expiresAt().isAfter(clock.instant())) {
             throw gone();
@@ -338,7 +338,7 @@ public class MediaObservationService {
 
     private List<ChatAttachment> sent(Long conversationId) {
         return attachments.findByConversationIdOrderByMessageIdAscPositionAsc(conversationId).stream()
-            .filter(row -> row.messageId() != null)
+            .filter(row -> row.messageId() != null && row.isPhoto())
             .toList();
     }
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive;
 
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -367,7 +368,7 @@ class ProactiveCheckStartTest {
             clock.instant().minusSeconds(60));
         checks.save(report);
 
-        chat.history(owner, rooms.findOrCreate(owner).id());
+        chat.history(owner, rooms.findOrCreate(owner).id(), MessageCursor.ALL).messages();
 
         assertThat(checks.findById(report.id()).orElseThrow().reportOpenedAt()).as("기본 대화를 읽어 연 보고").isNotNull();
         UUID returned = service.start(owner, agent.code(), CheckTrigger.SCHEDULED);

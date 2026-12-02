@@ -113,9 +113,10 @@ final class ConnectorCatalogDecoder {
             throw new IllegalStateException("제공자의 앱 범위와 app_scope 가 맞지 않는다");
         }
         List<String> keys = names(declared.get("fields"));
-        List<String> secretKeys = fields.stream().filter(ConnectorField::secret).map(ConnectorField::key).toList();
-        if (keys.isEmpty() || new HashSet<>(keys).size() != keys.size() || !secretKeys.containsAll(keys)) {
-            throw new IllegalStateException("fields 는 겹치지 않는 비밀 칸 목록이어야 한다");
+        // 공유 Google 앱의 client ID 처럼 단추가 대신하는 칸이 비밀이 아닐 수 있어 선언한 칸이면 받는다.
+        List<String> declaredKeys = fields.stream().map(ConnectorField::key).toList();
+        if (keys.isEmpty() || new HashSet<>(keys).size() != keys.size() || !declaredKeys.containsAll(keys)) {
+            throw new IllegalStateException("fields 는 겹치지 않는 선언 칸 목록이어야 한다");
         }
         String settings = https(text(declared, "settings_url"));
         JsonNode install = declared.get("install_settings_url");
@@ -189,7 +190,7 @@ final class ConnectorCatalogDecoder {
     }
 
 
-    /** manifest 에서 생략할 수 있는 칸의 기본값은 {@code hermes/connectors/README.md} 의 「assistant.json」 과 같다. */
+    /** manifest 에서 생략할 수 있는 칸의 기본값은 {@code connectors/README.md} 의 「assistant.json」 과 같다. */
     private static ConnectorField field(JsonNode field) {
         String key = requiredText(field, "key");
         String label = text(field, "label");
