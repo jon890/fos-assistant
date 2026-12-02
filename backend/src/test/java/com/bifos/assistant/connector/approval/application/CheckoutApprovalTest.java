@@ -30,8 +30,10 @@ import com.bifos.assistant.hermes.application.dto.ConnectorTool;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +80,8 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     ConnectorBrowserKeptTabs keptTabs;
     @Autowired
     UserBrowserRepository browserRows;
+    @Autowired
+    TrackingBackgroundTasks tasks;
     JsonNode base;
     long expected;
     /** 채우기 대역이 할 일이다. 실행 원문을 받아 결과를 돌려준다. */
@@ -298,6 +302,93 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("로그인에서 멈추면 넘기기 알림을 다시 로그인 뒤로 미루고, 쓸 수 있는 저장한 로그인이 없으면 바로 낸다")
+    void loginStopDefersAnnouncement() {
+        browserRunning();
+        var answer = prepare(UUID.randomUUID().toString());
+        fill = execution -> CallResult.success(resumable("login"));
+
+        assertThat(publicApproval.approve(user, answer.actionId(), null, false).status()).isEqualTo(ActionStatus.WAITING);
+        idle();
+
+        assertThat(handoffNotifications()).as("미룬 알림을 한 번만 낸다").isEqualTo(1L);
+        assertThat(onlyHandoff(answer).need()).isEqualTo(HandoffNeed.LOGIN);
+        assertThat(action(answer).status()).isEqualTo(ActionStatus.WAITING);
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인을 마친 기다림은 로그인 넘기기를 RELOGGED 로 닫고 같은 승인으로 이어 가 결제를 넘기며 결과는 자동 turn 으로 간다")
+    void reloggedResumeFillsOnce() {
+        browserRunning();
+        var answer = prepare(UUID.randomUUID().toString());
+        fill = execution -> CallResult.success(resumable("login"));
+        publicApproval.approve(user, answer.actionId(), null, false);
+        idle();
+        String firstTicket = sent.ticket();
+        fill = claimThen(sheet(expected));
+
+        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ConnectorApprovalResume.Relogged.STARTED);
+
+        assertThat(fills.get()).isEqualTo(2);
+        assertThat(sent.resume()).isEqualTo(new ConnectorApprovedExecution.Resume(TAB, "product"));
+        assertThat(sent.ticket()).isNotEqualTo(firstTicket);
+        var done = action(answer);
+        assertThat(done.status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(done.handoff().need()).isEqualTo(HandoffNeed.PAYMENT);
+        assertThat(jdbc.queryForObject("select count(*) from notification where user_id = ? and kind = ? and read_at is null", Long.class,
+            user.id(), NotificationKind.HANDOFF_REQUESTED.name())).as("로그인 알림은 읽음이 되고 결제 알림만 남는다").isEqualTo(1L);
+        assertThat(results.undelivered(done.conversationId())).as("기다리는 도구가 없어 결과를 자동 turn 으로 전한다")
+            .singleElement().satisfies(result -> assertThat(result.input()).contains("상태: SUCCEEDED"));
+        assertThat(claims()).isEqualTo(1L);
+        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).as("멈출 때마다 한 번이다")
+            .isEqualTo(ConnectorApprovalResume.Relogged.KEPT);
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인을 마쳤어도 사람이 이미 넘기기를 닫았거나 브라우저를 쥐고 있으면 이어 가지 않는다")
+    void reloggedResumeNeedsOpenLoginHandoff() {
+        browserRunning();
+        var answer = prepare(UUID.randomUUID().toString());
+        fill = execution -> CallResult.success(resumable("login"));
+        publicApproval.approve(user, answer.actionId(), null, false);
+        idle();
+        jdbc.update("update user_browser set human_held_at = ? where user_id = ?", Timestamp.from(clock.instant()), user.id());
+
+        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ConnectorApprovalResume.Relogged.KEPT);
+        assertThat(action(answer).status()).isEqualTo(ActionStatus.WAITING);
+
+        jdbc.update("update user_browser set human_held_at = null where user_id = ?", user.id());
+        handoffs.close(action(answer), false, HandoffOutcome.DONE);
+        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ConnectorApprovalResume.Relogged.KEPT);
+        assertThat(resumes.resumeRelogged(user.id() + 1_000_000, answer.actionId())).as("남의 줄은 이어 가지 않는다")
+            .isEqualTo(ConnectorApprovalResume.Relogged.KEPT);
+        assertThat(fills.get()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인을 마쳤을 때 수명이 다했으면 이어 가지 않고 끝내며 끝낸 결과를 자동 turn 으로 전한다")
+    void reloggedResumeEndsExpired() {
+        browserRunning();
+        var answer = prepare(UUID.randomUUID().toString());
+        fill = execution -> CallResult.success(resumable("login"));
+        publicApproval.approve(user, answer.actionId(), null, false);
+        idle();
+        clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
+
+        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ConnectorApprovalResume.Relogged.ENDED);
+
+        var ended = action(answer);
+        assertThat(ended.status()).isEqualTo(ActionStatus.FAILED);
+        assertThat(ended.errorCode()).isEqualTo(ConnectorCheckoutOutcome.RESUME_ENDED);
+        assertThat(ended.resultDeliveredAt()).isNull();
+        assertThat(fills.get()).isEqualTo(1);
+    }
+
+
+    @Test
     @DisplayName("이어 가다 다시 멈추면 다시 사람 기다림이고 처음 멈춘 때부터의 수명은 늘지 않는다")
     void stopAgainKeepsLifetime() {
         browserRunning();
@@ -512,6 +603,23 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
             .filter(view -> view.handoffId().equals(answer.actionId())).toList();
         assertThat(open).hasSize(1);
         return open.getFirst();
+    }
+
+
+    /** 미룬 알림과 다시 로그인을 맡은 요청 밖 작업이 끝나기를 기다린다. */
+    private void idle() {
+        try {
+            tasks.awaitIdle(Duration.ofSeconds(5));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+    }
+
+
+    private long handoffNotifications() {
+        return jdbc.queryForObject("select count(*) from notification where user_id = ? and kind = ?", Long.class, user.id(),
+            NotificationKind.HANDOFF_REQUESTED.name());
     }
 
 

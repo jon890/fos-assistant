@@ -1,0 +1,176 @@
+package com.bifos.assistant.connector.handoff.application;
+
+import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.BrowserRelogin;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
+import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopped;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+/**
+ * 승인한 주문서 채우기가 로그인 화면에서 멈추면 저장한 로그인으로 다시 로그인하고, 마치면 같은 승인으로 이어 간다(docs/features/browser/in-chat-login/design.md
+ * 의 「PR3 승인한 주문서 채우기」, 스펙 REQ5, DECISION44).
+ *
+ * <p>기다림 줄과 {@code LOGIN} 넘기기를 커밋한 뒤 넘기기 알림과 자동 turn 을 미룬 채 뒤에서 다시 로그인한다. 그동안 카드는 {@code relogging} 안내를
+ * 보인다. 결과가 {@code DONE} 이면 알림 줄을 남기고 {@link ConnectorApprovalResume#resumeRelogged} 로 이어 간다. 그 밖의 결과({@code SETTLED} 포함)는
+ * 카드가 로그인 탭을 이어받고 미룬 알림과 사건을 내 지금처럼 사람을 기다린다. 금액 재확인과 결제 넘기기는 이어 간 실행의 결과 판정이 지금처럼 한다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class CheckoutRelogins {
+
+    private final ConnectorHandoffRepository actions;
+    private final ConnectorHandoffs handoffs;
+    private final HandoffRelogins relogins;
+    private final BrowserRelogin relogin;
+    private final BrowserLogins logins;
+    private final SavedLoginAlerts alerts;
+    private final ConversationNotices notices;
+    private final ConnectorApprovalResume resumes;
+    private final BackgroundTasks tasks;
+
+
+    /** 기다림 줄을 커밋한 뒤 뒤에서 다시 로그인한다. 카드가 먼저 읽어도 안내가 보이게 띄우기 전에 진행 중으로 둔다. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onStopped(CheckoutLoginStopped event) {
+        UUID key = event.actionId();
+        relogins.track(key);
+        try {
+            tasks.start("checkout-relogin-" + key, () -> run(key));
+        } catch (RuntimeException ex) {
+            log.warn("checkout relogin start failed kind={}", ex.getClass().getSimpleName());
+            relogins.untrack(key);
+            fallback(key);
+        }
+    }
+
+
+    /** 다시 로그인하고 결과대로 이어 가거나 카드에 넘긴다. 던지지 않는다. */
+    void run(UUID key) {
+        Optional<ConnectorAction> found;
+        try {
+            found = waiting(key);
+        } catch (RuntimeException ex) {
+            log.warn("checkout relogin read failed kind={}", ex.getClass().getSimpleName());
+            relogins.untrack(key);
+            fallback(key);
+            return;
+        }
+        if (found.isEmpty()) {
+            relogins.untrack(key);
+            return;
+        }
+        ConnectorAction action = found.get();
+        if (!possible(action)) {
+            // 쓸 수 있는 저장한 로그인이 없다. 미룬 알림과 사건을 바로 낸다
+            announce(action);
+            return;
+        }
+        Relogin result = Relogin.skipped("");
+        try {
+            result = relogin.attempt(action.userId(), action.handoff().tab(), action.originExecutionId());
+        } finally {
+            settle(action, result);
+        }
+    }
+
+
+    /**
+     * 결과 표대로 이어 가거나 카드에 넘긴다. 그사이 기다림이 끝났거나 넘기기가 닫혔으면 남은 로그인 탭만 닫는다. 이어 가는 실행이 끝날 때까지 카드는
+     * {@code relogging} 안내를 보인다.
+     */
+    private void settle(ConnectorAction action, Relogin result) {
+        UUID key = action.publicId();
+        boolean handed = false;
+        try {
+            Optional<ConnectorAction> current = waiting(key);
+            if (current.isEmpty()) {
+                handed = true;
+                relogin.discard(action.userId(), result);
+                return;
+            }
+            if (result.done()) {
+                handed = true;
+                post(action, "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
+                if (resumes.resumeRelogged(action.userId(), key) == ConnectorApprovalResume.Relogged.KEPT) {
+                    // 사람이 브라우저를 쓰고 있거나 플러그인 상태를 읽지 못해 이어 가지 않았다. 카드로 사람이 「다 했어요」 를 눌러 잇게 한다
+                    waiting(key).ifPresent(this::announce);
+                }
+                return;
+            }
+            handed = true;
+            logins.adopt(key, action.userId(), result);
+            alerts.blocked(action.userId(), result);
+            announce(current.get());
+        } catch (RuntimeException ex) {
+            log.warn("checkout relogin settle failed kind={}", ex.getClass().getSimpleName());
+            if (!handed) {
+                // 카드에 넘기지 못한 로그인 탭과 로그인 잠금을 남기지 않는다
+                relogin.discard(action.userId(), result);
+            }
+            fallback(key);
+        } finally {
+            relogins.untrack(key);
+        }
+    }
+
+
+    /** 결과를 처리하다 실패했다. 아직 기다리면 사람이 카드로 이어 가게 알린다. 던지지 않는다. */
+    private void fallback(UUID key) {
+        try {
+            waiting(key).ifPresent(this::announce);
+        } catch (RuntimeException ex) {
+            log.warn("checkout relogin fallback failed kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 아직 기다리고 로그인 넘기기가 열린 줄이다. */
+    private Optional<ConnectorAction> waiting(UUID key) {
+        return actions.findByPublicId(key)
+            .filter(found -> found.status() == ActionStatus.WAITING && found.handoff() != null
+                && found.handoff().need() == HandoffNeed.LOGIN && found.handoff().closedAt() == null);
+    }
+
+
+    private boolean possible(ConnectorAction action) {
+        try {
+            return relogin.possible(action.userId());
+        } catch (RuntimeException ex) {
+            log.warn("checkout relogin check failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
+    /** 미뤘던 넘기기 알림과 변경 사건을 낸다. 사건이 카드를 다시 읽게 하고 기다림을 자동 turn 으로 전한다. 카드가 안내 대신 칸을 보이게 진행 표시를 먼저 지운다. */
+    private void announce(ConnectorAction action) {
+        relogins.untrack(action.publicId());
+        handoffs.announce(action);
+    }
+
+
+    /** 성공 알림 줄을 남긴다. 남기지 못해도 이어 가기는 한다. */
+    private void post(ConnectorAction action, String notice) {
+        try {
+            notices.post(action.conversationId(), notice);
+        } catch (RuntimeException ex) {
+            log.warn("checkout relogin notice failed kind={}", ex.getClass().getSimpleName());
+        }
+    }
+}

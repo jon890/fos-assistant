@@ -6,6 +6,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.FinancialLimitKind;
 import com.bifos.assistant.connector.action.domain.type.GrantScope;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.shared.util.Sha256;
@@ -333,6 +334,17 @@ public class ConnectorAction {
     }
 
 
+    /**
+     * 열린 넘기기를 닫는다. Control Plane 이 저장한 로그인으로 다시 로그인한 주문서 채우기를 같은 승인으로 이어 갈 때 잠근 줄에서 쓴다(in-chat-login 설계
+     * 「PR3 승인한 주문서 채우기」). 이미 닫혔으면 바꾸지 않는다.
+     */
+    public void closeHandoff(HandoffOutcome why, Instant now) {
+        if (handoff != null && handoff.need() != null && handoff.closedAt() == null) {
+            handoff = handoff.closed(why, now);
+        }
+    }
+
+
     /** 사람 화면에서 멈췄다. 승인을 끝내지 않고 기다린다. {@code expiresAt} 은 처음 멈춘 때부터 {@code life} 뒤로 표식이 끝나는 시각이다. */
     public void awaitHuman(String step, Duration life, Instant now) {
         require(ActionStatus.EXECUTING);
@@ -375,6 +387,12 @@ public class ConnectorAction {
     /** 결과나 거절, 만료를 대화에 전했다. */
     public void markDelivered(Instant now) {
         this.resultDeliveredAt = now;
+    }
+
+
+    /** 전한 결과 뒤에 새 결과가 생긴다. Control Plane 이 이어 간 실행은 기다리는 도구가 없어 그 결과를 자동 turn 으로 다시 전한다. */
+    public void awaitDelivery() {
+        this.resultDeliveredAt = null;
     }
 
 

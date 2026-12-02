@@ -17,7 +17,8 @@ import lombok.experimental.Accessors;
  * {@code handoff_*} 칸으로 저장하고, 넘기지 않은 줄은 칸이 모두 비어 있다(판정 줄의 {@code handoff} 가 null).
  *
  * <p>플러그인 알림이 낸 넘기기는 {@code ConnectorHandoffRepository} 의 조건부 갱신으로 쓰고, 금융 승인의 결과 판정이 낸 결제와 탭 확인은
- * 잠근 승인 줄에 {@link ConnectorAction#handOff} 로 쓴다. 뜻은 {@code backend/docs/data-schema.md} 의
+ * 잠근 승인 줄에 {@link ConnectorAction#handOff} 로 쓴다. 다시 로그인을 마친 주문서 채우기의 로그인 넘기기는 잠근 승인 줄에서
+ * {@link ConnectorAction#closeHandoff} 로 닫는다. 뜻은 {@code backend/docs/data-schema.md} 의
  * 「connector_action」 이 갖는다.
  */
 @Embeddable
@@ -57,5 +58,14 @@ public class ActionHandoff {
     /** 결과 판정이 적는 열린 넘기기다. 탭은 응답을 잃은 탭 확인이면 null 이다. */
     public static ActionHandoff open(HandoffNeed need, String tab, Instant at) {
         return new ActionHandoff(need, tab, at);
+    }
+
+
+    /** 같은 넘기기를 닫은 값이다. */
+    ActionHandoff closed(HandoffOutcome why, Instant now) {
+        ActionHandoff closed = new ActionHandoff(need, tab, at);
+        closed.closedAt = now;
+        closed.outcome = why;
+        return closed;
     }
 }

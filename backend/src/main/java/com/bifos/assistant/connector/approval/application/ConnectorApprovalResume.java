@@ -10,6 +10,8 @@ import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -26,6 +28,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -51,11 +54,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>그 대화의 {@code WAITING} 줄 하나만 고른다. 사람이 카드의 「다 했어요」 로 넘기기를 닫았어야 하고(이 도구는 플러그인 호출이 아니라 플러그인 성공이 닫지 않는다), 수명과 같은 브라우저인지 다시 본다.
  * 이어 가는 전이({@code WAITING} 에서 {@code EXECUTING})를 행 잠금 아래에서 한 번만 하므로 멈출 때마다 한
  * 번이다. 실행은 처음 승인과 같은 {@link ConnectorFinancialApproval#run} 이고 ticket 을 새로 낸다.
+ *
+ * <p>로그인 화면에서 멈춘 기다림은 Control Plane 이 저장한 로그인으로 다시 로그인한 뒤 {@link #resumeRelogged} 로 같은 승인을 이어 간다
+ * (docs/features/browser/in-chat-login/design.md 의 「PR3 승인한 주문서 채우기」).
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class ConnectorApprovalResume implements ApprovalResumes {
+public class ConnectorApprovalResume implements ApprovalResumes {
     // 이어 가지 못한 글은 승인이나 사람 손이 필요해 바로 알림으로 끝난다(docs/features/agent/tool-fallback/spec.md 의 REQ2, REQ3). RUNNING 은 실패가 아니다.
     static final String NONE = ToolFailureText.askUser("이 대화에 이어 갈 승인이 없다. 승인이 이미 끝났거나 이어 갈 수 있는 시간이 지났다."
         + " 사용자가 여전히 원하면 처음처럼 준비해 새 승인을 받는다.").text();
@@ -87,6 +93,17 @@ class ConnectorApprovalResume implements ApprovalResumes {
     private final Clock clock;
 
 
+    /** {@link #resumeRelogged} 의 결과다. */
+    public enum Relogged {
+        /** 같은 승인으로 이어 가기를 보냈다. 결과는 자동 turn 으로 전한다. */
+        STARTED,
+        /** 수명이 다했거나 브라우저가 꺼졌거나 연결이 바뀌어 기다림을 끝냈다. 끝낸 결과는 자동 turn 으로 전한다. */
+        ENDED,
+        /** 이어 가지 않았고 기다림은 그대로다. 넘기기가 아직 열려 있으면 부르는 쪽이 카드와 알림을 낸다. */
+        KEPT
+    }
+
+
     @Override
     public String resume(CurrentUser user, Long conversationId) {
         require(!TransactionSynchronizationManager.isActualTransactionActive());
@@ -112,13 +129,7 @@ class ConnectorApprovalResume implements ApprovalResumes {
         }
         Prepared prepared;
         try {
-            var context = current.readContext(actionId);
-            var catalog = current.readCatalog(context);
-            var manifest = ConnectorManifests.find(hermes, context.connectorId()).orElseThrow(ConnectorFinancialProducer::rejected);
-            require(catalog.guard().equals(guard.read(manifest)));
-            ConnectorFinancialProducer.verified(hermes, manifest, context.profile(), context.bindingId(), context.connectionId(),
-                context.connectionUpdatedAt());
-            prepared = new Prepared(context, catalog, manifest);
+            prepared = prepare(actionId);
         } catch (RuntimeException ex) {
             log.warn("이어 가기 맥락 확인 실패 actionId={} kind={}", actionId, ex.getClass().getSimpleName());
             if (temporary(ex)) {
@@ -130,7 +141,7 @@ class ConnectorApprovalResume implements ApprovalResumes {
         }
         Optional<Started> started;
         try {
-            started = new TransactionTemplate(transactionManager).execute(status -> begin(user, conversationId, actionId, prepared));
+            started = new TransactionTemplate(transactionManager).execute(status -> begin(user, conversationId, actionId, prepared, false));
         } catch (RuntimeException ex) {
             // 잠근 줄의 snapshot 이나 관문이 같은 승인을 다시 실행하지 못하게 한다. 롤백된 줄을 따로 끝낸다.
             log.warn("이어 가기 확인 실패 actionId={} kind={}", actionId, ex.getClass().getSimpleName());
@@ -139,8 +150,73 @@ class ConnectorApprovalResume implements ApprovalResumes {
         if (started.isEmpty()) {
             return render(user, conversationId, actionId, RUNNING);
         }
-        approval.run(user, actionId, prepared.context(), prepared.manifest(), started.get().snapshot(), started.get().resume());
+        approval.run(user, actionId, prepared.context(), prepared.manifest(), started.get().snapshot(), started.get().resume(), true);
         return render(user, conversationId, actionId, SENT);
+    }
+
+
+    /**
+     * 저장한 로그인으로 다시 로그인을 마친 기다림을 같은 승인으로 이어 간다(in-chat-login 설계 「PR3 승인한 주문서 채우기」). 「사람이 「다 했어요」 로
+     * 닫았어야 한다」 대신 열린 {@code LOGIN} 넘기기를 잠근 줄에서 {@code RELOGGED} 로 닫으며 이어 간다. 수명, 같은 브라우저, 사람 잠금, 연결 확인과
+     * 행 잠금 아래 한 번만 전이하는 것은 사람의 이어 가기와 같다. 기다리는 도구가 없으므로 결과는 자동 turn 으로 전한다. 트랜잭션 밖에서 부른다.
+     */
+    public Relogged resumeRelogged(Long userId, UUID actionId) {
+        require(!TransactionSynchronizationManager.isActualTransactionActive());
+        Optional<ConnectorAction> found = actions.findByPublicId(actionId)
+            .filter(action -> action.status() == ActionStatus.WAITING && Objects.equals(action.userId(), userId) && openLogin(action));
+        Optional<CurrentUser> owner = users.findById(userId)
+            .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()));
+        if (found.isEmpty() || owner.isEmpty()) {
+            return Relogged.KEPT;
+        }
+        ConnectorAction waiting = found.get();
+        Long conversationId = waiting.conversationId();
+        if (!waiting.expiresAt().isAfter(clock.instant()) || !browsers.runningSince(userId, waiting.waiting().since())) {
+            return endLocked(userId, actionId, clock.instant(), false) ? Relogged.ENDED : Relogged.KEPT;
+        }
+        if (browsers.held(userId)) {
+            return Relogged.KEPT;
+        }
+        Prepared prepared;
+        try {
+            prepared = prepare(waiting.publicId());
+        } catch (RuntimeException ex) {
+            log.warn("다시 로그인 뒤 이어 가기 맥락 확인 실패 actionId={} kind={}", actionId, ex.getClass().getSimpleName());
+            if (temporary(ex)) {
+                return Relogged.KEPT;
+            }
+            return endLocked(userId, actionId, clock.instant(), false) ? Relogged.ENDED : Relogged.KEPT;
+        }
+        Optional<Started> started;
+        try {
+            started = new TransactionTemplate(transactionManager).execute(status -> begin(owner.get(), conversationId, actionId, prepared, true));
+        } catch (RuntimeException ex) {
+            log.warn("다시 로그인 뒤 이어 가기 확인 실패 actionId={} kind={}", actionId, ex.getClass().getSimpleName());
+            return endLocked(userId, actionId, clock.instant(), false) ? Relogged.ENDED : Relogged.KEPT;
+        }
+        if (started.isEmpty()) {
+            return Relogged.KEPT;
+        }
+        approval.run(owner.get(), actionId, prepared.context(), prepared.manifest(), started.get().snapshot(), started.get().resume(), false);
+        return Relogged.STARTED;
+    }
+
+
+    /** 사람이 아직 닫지 않은 로그인 넘기기인가. */
+    private static boolean openLogin(ConnectorAction action) {
+        return action.handoff() != null && action.handoff().need() == HandoffNeed.LOGIN && action.handoff().closedAt() == null;
+    }
+
+
+    /** 같은 승인으로 실행할 수 있는지 연결과 선언을 다시 본다. 대시보드 호출이 실패하거나 바뀌었으면 던진다. */
+    private Prepared prepare(UUID actionId) {
+        var context = current.readContext(actionId);
+        var catalog = current.readCatalog(context);
+        var manifest = ConnectorManifests.find(hermes, context.connectorId()).orElseThrow(ConnectorFinancialProducer::rejected);
+        require(catalog.guard().equals(guard.read(manifest)));
+        ConnectorFinancialProducer.verified(hermes, manifest, context.profile(), context.bindingId(), context.connectionId(),
+            context.connectionUpdatedAt());
+        return new Prepared(context, catalog, manifest);
     }
 
 
@@ -156,14 +232,19 @@ class ConnectorApprovalResume implements ApprovalResumes {
     }
 
 
-    /** 잠근 줄을 다시 보고 이어 간다. 줄이 바뀌었으면 빈 값이다. */
-    private Optional<Started> begin(CurrentUser user, Long conversationId, UUID actionId, Prepared prepared) {
+    /**
+     * 잠근 줄을 다시 보고 이어 간다. 줄이 바뀌었으면 빈 값이다.
+     *
+     * @param relogged Control Plane 이 다시 로그인을 마쳤다. 사람이 닫은 넘기기 대신 열린 로그인 넘기기를 {@code RELOGGED} 로 닫고, 새 결과를 자동
+     * turn 으로 전하게 한다
+     */
+    private Optional<Started> begin(CurrentUser user, Long conversationId, UUID actionId, Prepared prepared, boolean relogged) {
         users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
         var action = actions.findByPublicIdForUpdate(actionId).orElseThrow(ConnectorActionDetails::notFound);
         Instant now = clock.instant();
+        boolean handoffReady = relogged ? openLogin(action) : action.handoff() != null && action.handoff().closedAt() != null;
         if (action.status() != ActionStatus.WAITING || !Objects.equals(action.userId(), user.id())
-            || !Objects.equals(action.conversationId(), conversationId) || !action.expiresAt().isAfter(now)
-            || action.handoff() == null || action.handoff().closedAt() == null) {
+            || !Objects.equals(action.conversationId(), conversationId) || !action.expiresAt().isAfter(now) || !handoffReady) {
             return Optional.empty();
         }
         var row = contents.findByActionIdForUpdate(action.id()).orElseThrow(ConnectorFinancialProducer::rejected);
@@ -172,7 +253,15 @@ class ConnectorApprovalResume implements ApprovalResumes {
         gate.requireOpen();
         require(checked.expectedTotalKrw().isPresent());
         var resume = new ConnectorApprovedExecution.Resume(action.handoff().tab(), action.waiting().step());
+        if (relogged) {
+            action.closeHandoff(HandoffOutcome.RELOGGED, now);
+            action.awaitDelivery();
+        }
         action.resume(now);
+        if (relogged) {
+            // 알림 갱신은 영속성 맥락을 비우므로 줄을 바꾼 뒤에 부른다. 그 전에 바꾼 것은 먼저 내보낸다
+            notifications.resolve(user.id(), NotificationKind.HANDOFF_REQUESTED, actionId);
+        }
         return Optional.of(new Started(checked, resume));
     }
 
@@ -189,7 +278,7 @@ class ConnectorApprovalResume implements ApprovalResumes {
             try {
                 boolean stale = !candidate.expiresAt().isAfter(now)
                     || !browsers.runningSince(candidate.userId(), candidate.waiting().since());
-                if (stale && endLocked(candidate.userId(), candidate.publicId(), now)) {
+                if (stale && endLocked(candidate.userId(), candidate.publicId(), now, true)) {
                     ended++;
                 }
             } catch (RuntimeException ex) {
@@ -202,20 +291,24 @@ class ConnectorApprovalResume implements ApprovalResumes {
 
     /** 그 줄이 아직 기다림이면 끝내고 모델에게 줄 글을 돌려준다. */
     private String ended(CurrentUser user, Long conversationId, UUID actionId) {
-        endLocked(user.id(), actionId, clock.instant());
+        endLocked(user.id(), actionId, clock.instant(), true);
         return render(user, conversationId, actionId, ENDED);
     }
 
 
-    /** 사용자와 줄을 잠그고 아직 기다림이면 끝낸다. 그 사이 이어 갔거나 끝났으면 건드리지 않는다. */
-    private boolean endLocked(Long userId, UUID actionId, Instant now) {
+    /**
+     * 사용자와 줄을 잠그고 아직 기다림이면 끝낸다. 그 사이 이어 갔거나 끝났으면 건드리지 않는다.
+     *
+     * @param delivered 모델이 이미 멈춤을 전해 받았거나 이 도구의 결과로 받는다. 거짓이면 끝낸 결과를 자동 turn 으로 전한다
+     */
+    private boolean endLocked(Long userId, UUID actionId, Instant now, boolean delivered) {
         return Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow(ConnectorActionDetails::notFound);
             return actions.findByPublicIdForUpdate(actionId)
                 .filter(action -> action.status() == ActionStatus.WAITING)
                 .map(action -> {
                     ConnectorCheckoutOutcome.endWaiting(action, bodies, now);
-                    settled(action, now);
+                    settled(action, now, delivered);
                     return true;
                 })
                 .orElse(false);
@@ -224,8 +317,8 @@ class ConnectorApprovalResume implements ApprovalResumes {
 
 
     /** 이어 가기에서 끝낸 줄은 이 도구의 결과로 모델에게 가므로 자동 turn 으로 다시 전하지 않는다. 카드는 사건으로 다시 읽는다. */
-    private void settled(ConnectorAction action, Instant now) {
-        if (action.resultDeliveredAt() == null) {
+    private void settled(ConnectorAction action, Instant now, boolean delivered) {
+        if (delivered && action.resultDeliveredAt() == null) {
             action.markDelivered(now);
         }
         new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
