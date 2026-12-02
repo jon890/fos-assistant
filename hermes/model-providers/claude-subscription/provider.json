@@ -9,7 +9,14 @@
     "env": "CLAUDE_CODE_OAUTH_TOKEN",
     "pattern": "^sk-ant-oat01-[A-Za-z0-9_-]{20,}$",
     "lifetimeDays": 365,
-    "noticeBeforeDays": 30
+    "noticeBeforeDays": 30,
+    "guide": {
+      "howTo": "자기 PC 에서 Claude Code 를 설치하고 claude setup-token 을 돌리면 1년 동안 쓰는 토큰이 나와요. 그 토큰을 여기에 붙여 넣어 주세요.",
+      "notices": [
+        "입력창에서 Claude 를 고른 대화가 이 구독 한도를 써요.",
+        "Claude 계정 설정에서 초과 사용(extra usage)을 꺼 두세요. 켜 두면 한도를 넘는 첫 요청 하나에 요금이 붙을 수 있어요."
+      ]
+    }
   },
   "pluginSettings": {},
   "models": [
