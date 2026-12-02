@@ -223,10 +223,7 @@ public class McpBrowserTabTools {
             failure.putAll(unavailable());
             return null;
         }
-        // 로그인 화면이면 화면 글 대신 로그인 카드를 띄운 결과를 준다(in-chat-login 설계의 「PR1 에이전트 도구의 로그인 신호」)
-        Optional<Map<String, Object>> login = loginSignal.check(caller, tabId, read).map(signal -> signal.requested()
-            ? McpToolService.success(JSON.writeValueAsString(signal.body()))
-            : McpToolService.jsonFailure(signal.body(), ToolFailureText.askUser(BrowserLoginSignal.STATUS)));
+        Optional<Map<String, Object>> login = loginSignal.check(caller, tabId, read).map(McpBrowserActPlan::login);
         if (login.isPresent() || read.status() != PageReadStatus.OK) {
             failure.putAll(login.orElseGet(() -> readFailure(read.status())));
             return null;
