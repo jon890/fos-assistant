@@ -224,7 +224,7 @@ public class HandoffRelogins {
                 handoffs.announce(action);
                 return false;
             }
-            notices.post(action.conversationId(), notice);
+            post(action, notice);
             return false;
         }
         if (owner.isPresent() && !enqueue(owner.get(), action)) {
@@ -235,8 +235,18 @@ public class HandoffRelogins {
         if (!handoffs.close(action, false, sync ? HandoffOutcome.RELOGGED : HandoffOutcome.DONE)) {
             return false;
         }
-        notices.post(action.conversationId(), notice);
+        post(action, notice);
         return sync;
+    }
+
+
+    /** 성공 알림 줄을 남긴다. 남기지 못해도 이미 닫은 넘기기의 결과(relogged)는 바꾸지 않는다. */
+    private void post(ConnectorAction action, String notice) {
+        try {
+            notices.post(action.conversationId(), notice);
+        } catch (RuntimeException ex) {
+            log.warn("handoff relogin notice failed kind={}", ex.getClass().getSimpleName());
+        }
     }
 
 

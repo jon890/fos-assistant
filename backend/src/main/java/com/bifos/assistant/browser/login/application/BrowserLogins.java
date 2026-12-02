@@ -271,6 +271,11 @@ public class BrowserLogins {
         entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
         if (closed.containsKey(key) || entries.putIfAbsent(key, entry) != null) {
             close(entry, ALL_FIELDS);
+            return;
+        }
+        // 등록하는 사이 카드가 닫혔을 수 있다. 닫기가 이 기록을 보지 못하고 지나갔으면 여기서 회수한다
+        if (closed.containsKey(key) && entries.remove(key, entry)) {
+            close(entry, ALL_FIELDS);
         }
     }
 
