@@ -588,6 +588,8 @@ Control Plane DB 에는 비밀이 아닌 칸 값과 비밀 칸의 앞부분만 �
 - 에이전트의 연결 목록은 그 에이전트의 주인만 읽는다. 해제한 연결은 빠지고, 붙일 수 없는 까닭은 `blockedReason` 이 `AgentConnectionsView` 의 값으로 준다
 - 바인딩마다 재시작 대기가 있다. 연결 상태 응답의 `bindings[]` 와 관리자 목록이 바인딩 상태와 재시작 대기를 함께 낸다
 - 카탈로그의 한 줄은 `singleBinding` 으로 연결 하나를 에이전트 하나에만 붙이는지 알린다. 전문 에이전트 만들기 화면이 떼기 칸을 잠그는 데 쓴다
+- 카탈로그의 한 줄은 `startUseCase`(`{id, title, prompt}`, 고르지 않았으면 null)로 연결 완료 안내의 시작 단추를, `needsShell` 로 셸이 필요한 플러그인인지 알린다. 카탈로그에서 빠진 연결은 null 과 거짓이다
+- `bindings[]` 의 줄마다 `skippedSkills`(`{name, reasons}`)가 그 에이전트에 설치하지 못한 에이전트용 스킬과 까닭이다. 에이전트의 연결 목록과 같은 꼴이다
 - 단추 연결을 선언한 플러그인의 카탈로그는 `oauth` 에 제공자, 단추가 대신하는 칸, 제공자의 설정 주소를 낸다. `ready` 는 그 플러그인의 OAuth 앱 값이 모두 있고 토큰 통로 주소를 만들 수 있을 때 참이다. 수동 연결에 쓰는 입력 칸은 같이 준다
 - 연결 상태 응답의 `auth` 는 연결 방식(`method`: `oauth` 나 `manual`), 제공자, 다시 연결 필요(`reconnectRequired`)를 준다
 - `POST /api/v1/connections/{id}/specialist` 는 그 연결만 맡는 전문 에이전트를 만든다. 칸과 순서는 [에이전트 팀](../../agent/agent-team/README.md) 의 「전문 에이전트 만들기」 가 갖는다

@@ -117,11 +117,11 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 - 새 manifest 칸을 두지 않는다. `agent_skills.sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인으로 본다. 카탈로그가 이미 `agent_skills[].sandbox_env` 를 내므로(`_catalog_agent_skills`) Control Plane 의 카탈로그 해석(`ConnectorCatalogDecoder`)이 그 값을 읽어 `ConnectorManifest` 에 둔다. 기존 칸 `sandbox_required`(실행 공간 정책이 적용되는 profile 에만 붙이기)와는 뜻이 달라 쓰지 않는다.
 - `SpecialistAgentCreator.create` 의 순서는 「만들기, 성격 틀, 셸 켜기, 붙이기, 떼기」 다. 셸 켜기는 `AgentDefaultToolsets` 와 같은 쓰기(`require_sandbox: true`)로 `terminal`, `file`, `code_execution` 을 켠다. 409 면 켜지 않고 이어 간다. 그 밖의 실패도 셸 없이 이어 간다.
-- 처음 연결의 자동 만들기, 「다시 만들기」, 만들기 제안의 「만들기」 가 모두 `create` 를 지나므로 같은 규칙이다(스펙 DECISION40). 이미 있는 에이전트의 도구는 건드리지 않는다.
+- 처음 연결의 자동 만들기, "다시 만들기", 만들기 제안의 "만들기", 대화의 승인 카드(`ConnectorAttachRunner`)가 모두 `create` 를 지나므로 같은 규칙이다(스펙 DECISION40). 이미 있는 에이전트의 도구는 건드리지 않는다. `create` 는 셸을 실제로 켰는지 돌려주고, 승인 카드는 켰을 때만 결과 줄에 켠 도구를 덧붙인다.
 - 새 응답 칸을 두지 않는다. 화면은 저장된 상태에서 안내를 정한다. 단추 연결로 돌아왔거나 화면을 다시 열어 자동 만들기 결과가 없어도 같은 안내가 보이게 하려는 것이다.
 - 셸 경고는 전문 에이전트의 실제 도구 상태로 정한다. 그 에이전트의 켜진 도구에 `terminal` 이 있으면 셸 확인 창과 같은 경고를 보인다. 셸이 켜져도 env 가 모자라 스킬이 빠질 수 있으므로(`sandbox_env_missing`) 빠진 스킬로 셸 여부를 짐작하지 않는다.
 - 기능 제한은 바인딩의 빠진 스킬(`skippedSkills`)로 안내한다. 셸이 꺼졌으면 「이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요」, 셸은 켜졌는데 스킬이 빠졌으면 지금의 `skippedSkillMessages` 문구를 보인다.
-- 연결 화면의 응답에 그 전문 에이전트의 도구 상태와 바인딩의 `skippedSkills` 가 없으면 연결 요약에 더한다.
+- 바인딩의 `skippedSkills` 와 셸이 필요한 플러그인인지(`needsShell`)는 연결 응답에 더한다. 전문 에이전트의 도구 상태는 연결 응답에 넣지 않고 화면이 이미 있는 에이전트 도구 조회(`GET /api/v1/agents/{code}/tools`)로 한 번 읽는다. 연결 화면은 반영을 기다리며 연결을 다시 읽으므로, 연결 응답에 넣으면 그때마다 바인딩 수만큼 Hermes 를 부른다.
 
 ### 시작 단추
 
