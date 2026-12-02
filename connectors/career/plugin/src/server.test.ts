@@ -5,7 +5,6 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CareerError } from "./errors.ts";
 import { createServer } from "./server.ts";
 import manifest from "../assistant.json";
 
@@ -18,23 +17,12 @@ function expectManifestDescriptions(tools: Array<{ name: string; description?: s
   );
 }
 
-const env = {
-  CAREER_GITHUB_PROFILE_REPO: "example-user/example-user",
-};
+// 운영 값 없이 뜬다. 프로필 저장소는 연결한 token 의 계정으로 정한다.
+const env: Record<string, string> = {};
+const githubUser = () => new Response(JSON.stringify({ login: "example-user" }));
 const neverFetch = async () => {
   throw new Error("요청을 보내면 안 됩니다.");
 };
-
-function expectConfigError(build: () => unknown) {
-  try {
-    build();
-  } catch (error) {
-    expect(error).toBeInstanceOf(CareerError);
-    expect((error as CareerError).code).toBe("CAREER_CONFIG");
-    return;
-  }
-  throw new Error("expected CAREER_CONFIG");
-}
 
 test("MCP 서버가 알리는 version 이 package.json 의 version 과 같다", async () => {
   const { version } = JSON.parse(
@@ -97,10 +85,16 @@ test("커리어 Backend 주소와 token 없이 시작하고, 받아도 읽지 �
   expect(source).not.toContain("CAREER_BACKEND");
 });
 
-test("프로필 저장소 이름이 없거나 치환되지 않았거나 모양이 틀리면 CAREER_CONFIG 로 시작하지 않는다", () => {
-  expectConfigError(() => createServer({}));
-  expectConfigError(() => createServer({ CAREER_GITHUB_PROFILE_REPO: "${UNSET}" }));
-  expectConfigError(() => createServer({ CAREER_GITHUB_PROFILE_REPO: "example-user" }));
+test("옛 운영 값 CAREER_GITHUB_PROFILE_REPO 가 남아 있어도 읽지 않고 token 계정의 프로필 저장소를 쓴다", async () => {
+  const { result, seen } = await callGithubTool(
+    { CAREER_GITHUB_PROFILE_REPO: "someone-else/someone-else", CAREER_GITHUB_TOKEN: pastedGithubToken },
+    tokenJson,
+  );
+  expect(result.structuredContent).toEqual({ github: "ok" });
+  expect(seen.map(({ url }) => url)).toEqual([
+    "https://api.github.com/user",
+    "https://api.github.com/repos/example-user/example-user",
+  ]);
 });
 
 test("GitHub token 이 치환되지 않은 변수 참조여도 서버가 만들어진다", () => {
@@ -202,6 +196,7 @@ async function callGithubTool(
     const url = String(input);
     seen.push({ url, authorization: new Headers(init?.headers).get("Authorization") });
     if (url === channelUrl) return channel();
+    if (url === "https://api.github.com/user") return githubUser();
     if (url.startsWith("https://api.github.com/")) return new Response(JSON.stringify({ default_branch: "main" }));
     return new Response(JSON.stringify({ documents: [] }));
   });
@@ -246,6 +241,7 @@ test("도구를 부를 때마다 통로에서 token 을 다시 받는다", async
     }
     if (url.startsWith("https://api.github.com/")) {
       expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${`${issued}`.repeat(40)}`);
+      if (url === "https://api.github.com/user") return githubUser();
       return new Response(JSON.stringify({ default_branch: "main" }));
     }
     return new Response(JSON.stringify({ documents: [] }));
@@ -337,6 +333,7 @@ test("GitHub 도구 한 번에 통로를 한 번만 부르고 그 호출의 GitH
       return new Response(JSON.stringify({ access_token: channelGithubToken }));
     }
     authorizations.push(new Headers(init?.headers).get("Authorization"));
+    if (url === "https://api.github.com/user") return githubUser();
     if (url === "https://api.github.com/repos/example-user/example-user")
       return new Response(JSON.stringify({ default_branch: "main" }));
     if (url.endsWith("/git/ref/heads/main")) return new Response(JSON.stringify({ object: { sha: "a".repeat(40) } }));
@@ -351,7 +348,8 @@ test("GitHub 도구 한 번에 통로를 한 번만 부르고 그 호출의 GitH
     const result = await client.callTool({ name: "get_github_profile", arguments: {} });
     expect(result.isError).not.toBe(true);
     expect(issued).toBe(1);
-    expect(authorizations.length).toBe(3);
+    // 계정 조회, 저장소, ref, README 네 요청이 같은 token 을 쓴다.
+    expect(authorizations.length).toBe(4);
     for (const authorization of authorizations) expect(authorization).toBe(`Bearer ${channelGithubToken}`);
     expect(JSON.stringify(result)).not.toContain(channelGithubToken);
   } finally {
