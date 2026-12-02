@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 function measurement(month: string, claudeTokens = 1000): MonthlyMeasurement {
-  return { month, claudeTokens, codexTokens: 2000, claudeCostUsd: 1.5, codexCostUsd: 2.5, sessions: 3, unpricedTokens: 0 };
+  return { month, claudeTokens, codexTokens: 2000, claudeCostUsd: 1.5, codexCostUsd: 2.5, sessions: 3, unpricedTokens: 0, agentHours: 120.5, wallHours: 40.2 };
 }
 
 describe("resolveUsageFilePath", () => {
@@ -65,6 +65,16 @@ describe("createUsageFileStore", () => {
     const store = createUsageFileStore(file);
     expect(await store.putMeasured(measurement("2026-02"), "2026-03-03", { replaceNote: "다른 기기 합계를 더했다" })).toEqual({ created: true, replaced: false });
     expect(readUsageFile(file)[0]).toMatchObject({ month: "2026-02", note: "다른 기기 합계를 더했다" });
+  });
+
+  test("에이전트 시간을 재기 전에 쓴 기록도 읽고, 그 달의 시간은 비어 있다", () => {
+    const file = usageFile();
+    mkdirSync(dirname(file), { recursive: true });
+    const { agentHours: _agent, wallHours: _wall, ...old } = measurement("2026-02");
+    writeFileSync(file, JSON.stringify({ schemaVersion: 1, snapshots: [{ ...old, measuredOn: "2026-03-01", source: "MEASURED" }] }));
+    const [snapshot] = readUsageFile(file);
+    expect(snapshot?.month).toBe("2026-02");
+    expect(snapshot?.agentHours).toBeUndefined();
   });
 
   test("깨진 JSON, 모르는 꼴, 겹친 달은 던지고 파일을 건드리지 않는다", async () => {
