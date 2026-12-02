@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { renderToStaticMarkup } from "../../node_modules/react-dom/server.js";
 import * as connection from "../../src/lib/connection.ts";
 import * as connectionOAuth from "../../src/lib/connection-oauth.ts";
+import * as connectionStart from "../../src/lib/connection-start.ts";
 import { toolText } from "../../src/lib/connector-tool-text.ts";
 import ts from "../../node_modules/typescript/lib/typescript.js";
 
@@ -46,6 +47,7 @@ async function load(): Promise<ToolsModule> {
   const dependencies: Record<string, unknown> = {
     "@/lib/connection": connection,
     "@/lib/connection-oauth": connectionOAuth,
+    "@/lib/connection-start": connectionStart,
     "@/lib/connector-tool-text": { toolText },
     "@/components/ui/badge": {
       Badge: ({ children }: { children: React.ReactNode }) => children,

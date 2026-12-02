@@ -16,6 +16,7 @@ import {
 import { readJsonBody } from "@/lib/json-body";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { safeConnectionExtras, safeOAuth } from "@/lib/connection-oauth";
+import { safeSkippedSkills, safeStartFields } from "@/lib/connection-start";
 import { safeRelease } from "@/lib/connection-release";
 
 /** Control Plane 의 오류 본문을 브라우저에 그대로 전달하지 않는다. 표에 없는 코드는 연결 실패로 바꾼다. */
@@ -186,26 +187,6 @@ function safeBindings(value: unknown) {
   });
 }
 
-/** 설치하지 못한 에이전트용 스킬 목록이다. 옛 Control Plane 은 내지 않아 빈 목록이다. */
-function safeSkippedSkills(value: unknown) {
-  return list(value ?? []).map((entry) => {
-    const skipped = record(entry);
-    return {
-      name: text(skipped.name),
-      reasons: list(skipped.reasons).map(text),
-    };
-  });
-}
-
-/** 시작 단추의 사례다. 없거나 제목과 글 가운데 하나라도 비면 단추를 그리지 않도록 null 이다. */
-function safeStartUseCase(value: unknown) {
-  if (value === null || value === undefined) return null;
-  const item = record(value);
-  const title = typeof item.title === "string" ? item.title.trim() : "";
-  const prompt = typeof item.prompt === "string" ? item.prompt.trim() : "";
-  return title && prompt ? { title, prompt } : null;
-}
-
 function stringMap(value: unknown): Record<string, string> {
   if (value === null || value === undefined) return {};
   const source = record(value);
@@ -238,8 +219,7 @@ function safeSummary(value: unknown) {
     singleBinding: item.singleBinding === true,
     ownerBrowser: item.ownerBrowser === true,
     oauth: safeOAuth(item.oauth),
-    startUseCase: safeStartUseCase(item.startUseCase),
-    needsShell: item.needsShell === true,
+    ...safeStartFields(item),
     ...safeRelease(item),
   };
 }

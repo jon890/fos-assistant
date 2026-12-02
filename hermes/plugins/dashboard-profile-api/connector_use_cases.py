@@ -85,3 +85,11 @@ def _start_use_case(connector_id: str, declared, use_cases: list[dict]) -> str |
         return declared
     logger.warning("dashboard-profile-api: 플러그인 %r 의 start_use_case 가 사례의 id 가 아니라 쓰지 않는다", connector_id)
     return None
+
+
+def _declared_use_cases(connector_id: str, declared: dict | None) -> tuple[list[dict], str | None]:
+    """사례와 시작 사례다. 선언 파일이 없는 표준 플러그인(`declared` 가 None)은 둘 다 두지 못한다."""
+    if declared is None:
+        return [], None
+    cases = _use_cases(connector_id, declared.get("use_cases"))
+    return cases, _start_use_case(connector_id, declared.get("start_use_case"), cases)

@@ -71,6 +71,12 @@ cd backend && ./gradlew test --tests 'com.bifos.assistant.quality.*'
 |---|---|
 | `web/src/lib/connection.ts` | 수정 |
 | `web/src/lib/connection-route.ts` | 수정 |
+| `web/src/lib/connection-start.ts` | 신규 (시작 사례와 빠진 스킬 파싱, `connection-route.ts` 의 길이 상한 400줄) |
+| `web/test/node/agent-connection-route.test.ts` | 수정 (의존 지도) |
+| `web/test/node/connector-action-route.test.ts` | 수정 (의존 지도) |
+| `web/test/node/connector-oauth-route.test.ts` | 수정 (의존 지도) |
+| `web/test/node/connector-tools.test.ts` | 수정 (의존 지도) |
+| `web/test/node/financial-limits-route.test.ts` | 수정 (의존 지도) |
 | `web/src/lib/connector-onboarding.ts` | 수정 |
 | `web/src/components/connector/specialist-start.tsx` | 신규 |
 | `web/src/components/connector/connector-connected-notice.tsx` | 수정 |
