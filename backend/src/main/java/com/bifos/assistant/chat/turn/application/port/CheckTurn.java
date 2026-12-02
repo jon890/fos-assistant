@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.turn.application.port;
 
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
+import java.util.List;
 
 /**
  * 먼저 살펴보기 turn 하나에서 살펴보기만의 일을 맡는 port 다(ADR-080).
@@ -58,6 +59,12 @@ public interface CheckTurn {
     /** 지시문 끝에 맡길 수 있는 에이전트 구역을 넣을지다. 다른 에이전트에 맡기는 아침 브리핑만 참이다. */
     default boolean delegates() {
         return false;
+    }
+
+
+    /** 브리핑을 시작할 때 고른 맡길 곳이다. */
+    default List<String> delegateCodes() {
+        return List.of();
     }
 
 

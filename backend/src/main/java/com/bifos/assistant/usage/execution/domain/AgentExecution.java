@@ -210,15 +210,13 @@ public class AgentExecution {
     @Column(name = "reasoning_defaults_checked_at")
     private Instant reasoningDefaultsCheckedAt;
 
-    /**
-     * 이 실행의 끝난 결과를 부모 대화에 전한 시각이다. 전하지 않았으면 비어 있다.
-     *
-     * <p>부모가 {@code agent_status} 나 {@code agent_stop} 으로 결과를 직접 받았을 때도 적는다. 한 실행의 결과는
-     * 한 번만 전하므로 {@code AgentExecutionRepository#markResultDelivered} 가 비어 있을 때만 채운다.
-     */
-    // 엔티티 저장이 이 칸을 메모리의 옛 값으로 덮지 않게 한다. 도는 위임 자식에 적은 표시가 그 자식이 끝날 때 지워지면 안 된다.
+    /** 위임 결과를 전한 첫 시각이다. 엔티티 저장이 전달 표시를 덮지 않게 저장소에서만 갱신한다. */
     @Column(name = "result_delivered_at", updatable = false)
     private Instant resultDeliveredAt;
+
+    /** 이 위임 결과를 도구로 받은 실행 번호다. 저장소의 조건부 update 로만 쓴다. */
+    @Column(insertable = false, updatable = false)
+    private Long resultReceivedByExecutionId;
 
     /** 사람이 보낸 turn 의 질문 메시지 번호다. 조건부 UPDATE 로만 채우고 비운다(ADR-20261202 / table-drop-steps). */
     @Column(name = "question_message_id", updatable = false)

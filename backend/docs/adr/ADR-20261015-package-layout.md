@@ -35,7 +35,7 @@
 | 기능 | 하위 기능(아래에서 위로) |
 | --- | --- |
 | `chat` | `conversation`, `delivery`, `modelchoice`, `attachment`, `artifact`, `contentdraft`, `reply`, `starter`, `room`, `turn`, `nextturn`, `recovery`, `purge` |
-| `connector` | `connection`, `action`, `financial`, `contentdraft`, `approval`, `handoff` |
+| `connector` | `connection`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `approval`, `handoff` |
 | `proactive` | `check` |
 | `usage` | `pricing`, `execution`, `subagent`, `tree`, `summary` |
 | `skill` | `usage`, `library`, `upload` |
@@ -58,6 +58,7 @@
 | `chat.recovery` | 재기동 뒤 남은 실행의 정리 |
 | `chat.purge` | 지운 대화의 지연 정리 |
 | `connector.connection` | 커넥터 카탈로그, 사용자별 연결, 바인딩, 설치와 확인, 도구 정책 값 |
+| `connector.briefing` | 아침 브리핑이 볼 사용자 연결과 바인딩, 연결별 켜짐 설정, 줄 도구 호출 |
 | `connector.action` | 도구 호출 한 줄과 허락 기록, 판정 결과 값 |
 | `connector.financial` | 금융 준비, 주문 상한, 실행 보증(claim, ticket, guard) |
 | `connector.contentdraft` | 원고 작업의 시작과 저장 승인 |
