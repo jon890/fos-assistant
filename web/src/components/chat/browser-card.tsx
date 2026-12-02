@@ -29,6 +29,8 @@ export function BrowserCard({
   state,
   name,
   lastTool,
+  screenOpen,
+  onScreenChange,
   onGivenBack,
 }: {
   conversationId: string;
@@ -38,6 +40,12 @@ export function BrowserCard({
   name: string | null;
   /** 그 답의 마지막 브라우저 도구 이름이다 */
   lastTool: string | null;
+  /**
+   * 카드 자리에 원격 화면을 열었는가. 답이 흐르기 시작해 대기 줄이 답 줄로 바뀌면 카드가 새로 만들어지므로, 열림은 부르는 쪽이 실행 번호로
+   * 들고 있다(rule-69)
+   */
+  screenOpen: boolean;
+  onScreenChange(open: boolean): void;
   /** 원격 화면에서 「돌려주기」 를 누른 뒤 부른다 */
   onGivenBack?: () => void;
 }) {
@@ -45,7 +53,6 @@ export function BrowserCard({
   const [visible, setVisible] = useState(false);
   const [tab, setTab] = useState<BrowserCardTab | null>(null);
   const [frame, setFrame] = useState<string | null>(null);
-  const [screenOpen, setScreenOpen] = useState(false);
   const [screenKey, setScreenKey] = useState(0);
   const done = state === "done";
 
@@ -126,7 +133,7 @@ export function BrowserCard({
               startTab={tab.tabId}
               conversationId={conversationId}
               onOpen={noop}
-              onClose={() => setScreenOpen(false)}
+              onClose={() => onScreenChange(false)}
               onReopen={() => setScreenKey((value) => value + 1)}
               onGivenBack={onGivenBack}
             />
@@ -137,7 +144,7 @@ export function BrowserCard({
             data-testid="browser-card-frame"
             disabled={!canOpen}
             aria-label={`${title} 화면 크게 보기`}
-            onClick={() => setScreenOpen(true)}
+            onClick={() => onScreenChange(true)}
             className="flex aspect-video w-full max-w-sm items-center justify-center overflow-hidden rounded-md border border-border bg-muted"
           >
             {frame ? (

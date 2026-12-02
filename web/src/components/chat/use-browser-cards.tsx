@@ -54,6 +54,8 @@ export function useBrowserCards({
   onGivenBack?: () => void;
 }) {
   const [catalog, setCatalog] = useState<BrowserCatalog | null>(null);
+  // 원격 화면을 연 카드의 실행 번호다. 카드가 다시 만들어져도 열린 화면을 지킨다.
+  const [openScreen, setOpenScreen] = useState<number | null>(null);
   const live = sending ? liveExecutionId : null;
 
   const usesOf = (executionId: number): ToolUse[] => {
@@ -146,6 +148,8 @@ export function useBrowserCards({
           waitsOf(executionId),
           actingOf(executionId),
         )}
+        screenOpen={openScreen === executionId}
+        onScreenChange={(open) => setOpenScreen(open ? executionId : null)}
         onGivenBack={onGivenBack}
         name={named?.site ?? named?.service ?? null}
         lastTool={last.name}
@@ -194,6 +198,6 @@ export function useBrowserCards({
   return {
     cardFor,
     status,
-    version: `${catalog === null}:${key}:${handoffs.length}:${approvals.length}`,
+    version: `${catalog === null}:${key}:${handoffs.length}:${approvals.length}:${openScreen}`,
   };
 }
