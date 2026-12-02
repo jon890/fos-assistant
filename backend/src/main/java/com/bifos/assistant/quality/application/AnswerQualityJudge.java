@@ -64,7 +64,6 @@ final class AnswerQualityJudge {
     /** 출처 문항 열일곱 가운데 통과해야 하는 수의 비율이다(15/17). 문항 수가 바뀌어도 같은 비율로 올림한다. */
     private static final double SOURCE_PASS_RATIO = 15.0 / 17.0;
     private static final double OPEN_LINK_RATIO = 0.9;
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final String IMAGE_TOOL = "image_generate";
     /** 위임 도구의 Hermes 쪽 이름이다. Control Plane MCP 도구는 이 접두어를 단다. */
     private static final String DELEGATE_TOOL = "mcp__fos_assistant__agent_delegate";
@@ -131,12 +130,12 @@ final class AnswerQualityJudge {
      * @param links 출처 링크마다 열어 본 결과. 없으면 닫힘이다
      * @param tools 실행 트리 전체의 끝난 도구 사건
      */
-    static AnswerScore score(String check, List<String> answers, Instant startedAt, Map<String, LinkState> links, List<ToolObservation> tools) {
+    static AnswerScore score(String check, List<String> answers, Instant startedAt, Map<String, LinkState> links, List<ToolObservation> tools, ZoneId zone) {
         List<String> urls = sourceLinks(answers);
         List<LinkState> states = urls.stream().map(url -> links.getOrDefault(url, LinkState.CLOSED)).toList();
         boolean passed = switch (check) {
             case NONE -> true;
-            case DATE -> answers.stream().anyMatch(text -> mentionsDate(text, startedAt));
+            case DATE -> answers.stream().anyMatch(text -> mentionsDate(text, startedAt, zone));
             case PHOTO_REQUEST -> drewImage(tools) || answers.stream().anyMatch(AnswerQualityJudge::asksForPhoto);
             case DELEGATE -> delegated(tools);
             default -> !urls.isEmpty();
@@ -281,8 +280,8 @@ final class AnswerQualityJudge {
      * 그 시각의 한국 날짜가 답에 들었는가. 「11월 18일」 과 연도가 붙은 「2026-11-18」, 「2026.11.18」, 「2026/11/18」 꼴을 받는다. 연도 없는 「11/18」 은
      * 버전 번호나 범위와 헷갈려 받지 않는다.
      */
-    static boolean mentionsDate(String answer, Instant at) {
-        LocalDate day = at.atZone(SEOUL).toLocalDate();
+    static boolean mentionsDate(String answer, Instant at, ZoneId zone) {
+        LocalDate day = at.atZone(zone).toLocalDate();
         int month = day.getMonthValue();
         int date = day.getDayOfMonth();
         return Pattern.compile("(?<!\\d)0?" + month + S + "*월" + S + "*0?" + date + S + "*일").matcher(answer).find()

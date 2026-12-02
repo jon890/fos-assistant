@@ -14,18 +14,11 @@ hermes/bundle.sh --out <디렉터리> --keep-placeholder
 
 `--out` 은 없거나 비어 있는 디렉터리여야 하고, `--mcp-url` 은 `http://` 나 `https://` 로 시작해야 한다.
 묶음은 Hermes 의 `plugins/dashboard-profile-api/` 자리에 그대로 들어갈 모양이다.
-plugin 디렉터리의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `default-config.yaml.template`, 틀의 `plugins.enabled` 가 켜는 profile plugin 을 담은 `profile-plugins/<이름>/`, 관리 bootstrap용 `runtime/*.py`를 담는다.
+plugin 디렉터리의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `default-config.yaml.template`, 틀의 `plugins.enabled` 가 켜는 profile plugin 을 담은 `profile-plugins/<이름>/` 를 담는다.
 틀의 MCP 주소 자리는 `__FOS_ASSISTANT_MCP_URL__` 이다. 주소를 주지 않거나 자리가 남으면 묶음을 만들지 않고 실패한다.
 `--keep-placeholder` 는 그 자리를 그대로 남긴 묶음을 만든다. 운영 값을 공개 CI 에 넘기지 않으려는 것이고, 설치하는 쪽이 주소를 채운 뒤 설치한다. `--mcp-url` 과 함께 쓰면 실패한다.
 묶음을 Hermes 에 넣고 대시보드를 다시 띄우는 것은 운영 저장소가 한다.
 디렉터리 배치와 배포 순서는 [`hermes/docs/code-architecture.md`](docs/code-architecture.md) 의 「디렉터리 배치와 배포 순서」 가 갖는다.
-
-`runtime/`은 PluginManager가 선택 등록하는 plugin이 아니다. 설계는 이 묶음을 별도 관리 import 경로에 두고,
-검증한 bootstrap에서 `from runtime import install_bodyless_writer`로 명시 설치하는 것이다.
-다만 2026-10-13 에 운영 gateway 에는 연결하지 않기로 했다. 요청 진단이 본문을 남기는 위험을 감수하고,
-upstream 에 공식 설정이 생길 때 다시 본다. 까닭과 재검토 조건은 [ADR-20261012 / bodyless-request-diagnostics](docs/adr/ADR-20261012-bodyless-request-diagnostics.md) 가 갖는다.
-묶음에 들어 있다는 사실만으로 보호가 설치되지는 않는다. API와 resolver·release manifest 계약은
-[본문 없는 요청 진단](docs/hermes-contract.md#본문-없는-요청-진단)이 갖는다.
 
 ## 운영 값
 
@@ -170,7 +163,7 @@ Hermes 모듈은 가짜로 끼우므로 Hermes 를 설치하지 않아도 돈다
 Python 3.14 와 PyYAML 과 `mcp` SDK, 플러그인을 실행할 Bun 이 있어야 한다. Hermes 이미지와 같은 버전이다.
 검사는 `mcp==2.0.0` 으로 돌고 plugin 의 지원 범위는 `mcp>=2.0,<3` 이다. SDK 계약은 [플러그인 설치](../docs/features/connectors/connector/README.md) 의 「MCP SDK 계약」 이 갖는다.
 플러그인 도구 호출 검사는 `tests/fixtures/demo-connector/` 의 테스트 플러그인을 자식 프로세스로 띄운다.
-`tests/test_connectors_contract.py` 는 `connectors/` 아래 플러그인을 모두 찾아 계약을 본다. 플러그인 전용 테스트는 각 플러그인의 `tests/` 에 있다.
+`tests/test_connectors_contract.py` 는 저장소 루트 `connectors/` 아래 플러그인을 모두 찾아 계약을 본다. 플러그인 전용 테스트는 각 플러그인의 `tests/` 에 있다.
 타입 검사와 전용 테스트, 묶음 파일 비교는 저장소 루트의 `node scripts/checks/check-connectors.ts` 로 돌린다.
 
 `dashboard-profile-api` 가 기대는 Hermes 내부 지점은 `tests/hermes_contract.py` 가 한곳에 선언한다([ADR-088](docs/adr/ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-시험으로-확인한다.md)).
@@ -187,4 +180,4 @@ node scripts/checks/check-hermes-contract.ts <tag 또는 디렉터리>
 ```
 
 소스는 import 하지 않고 구문만 읽으므로 Hermes 의 의존성이 필요 없다. 실패한 항목이 Hermes 를 올리면 깨질 곳이다.
-본문 없는 요청 진단도 기준 버전 v0.23.2 의 소스로 검사한다. `HERMES_SOURCE` 를 주면 옛 소스나 없는 경로를 건너뛰지 않고 실패로 알린다.
+`HERMES_SOURCE` 를 주면 옛 소스나 없는 경로를 건너뛰지 않고 실패로 알린다.

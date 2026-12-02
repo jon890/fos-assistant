@@ -28,7 +28,7 @@ import {
   ShellAccountContext,
   useAppName,
 } from "./shell-account";
-import { useKeyboardOpen } from "./use-keyboard-open";
+import { useKeyboardViewport } from "./use-keyboard-viewport";
 import { NotificationsProvider } from "@/components/notification/notifications-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/components/ui/use-media-query";
@@ -83,15 +83,20 @@ function ShellBody({
   const [purpose, setPurpose] = useState<ChatPurpose>(null);
   const [subtitleSlot, setSubtitleSlot] = useState<HTMLElement | null>(null);
   const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
-  const keyboardOpen = useKeyboardOpen();
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
+  useKeyboardViewport();
   // 첫 그림에서 폭을 모르면(null) 준비 중으로 알린다. 배치는 CSS 가 나눈다.
   const wide = useMediaQuery("(min-width: 768px)");
   const chrome = useMemo(
     () => ({
       setPurpose,
-      slots: { subtitle: subtitleSlot, actions: actionSlot },
+      slots: {
+        subtitle: subtitleSlot,
+        actions: actionSlot,
+        status: statusSlot,
+      },
     }),
-    [subtitleSlot, actionSlot],
+    [subtitleSlot, actionSlot, statusSlot],
   );
 
   if (!signedIn) {
@@ -127,6 +132,7 @@ function ShellBody({
                   archived={onChat && purpose !== null && purpose !== "ROOM"}
                   onSubtitleSlot={setSubtitleSlot}
                   onActionSlot={setActionSlot}
+                  onStatusSlot={setStatusSlot}
                 />
                 {/* 서버의 첫 그림에는 아직 동작이 붙지 않았다. 폭을 읽은 뒤 준비 상태를 낭독기에도 알린다. */}
                 <NavPendingBody>
@@ -142,7 +148,7 @@ function ShellBody({
             <PlaceNav
               variant="tabs"
               current={place}
-              hidden={keyboardOpen || hidesTabBar(pathname)}
+              hidden={hidesTabBar(pathname)}
             />
           </div>
         </div>

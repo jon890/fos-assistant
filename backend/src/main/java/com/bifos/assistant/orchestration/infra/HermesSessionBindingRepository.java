@@ -176,6 +176,13 @@ public interface HermesSessionBindingRepository extends JpaRepository<HermesSess
     List<HermesSessionBinding> findNoticedInConversation(@Param("conversationId") Long conversationId);
 
 
+    /** {@link #findNoticedInConversation} 를 그 알림 줄들로 좁힌다. 나눠 받은 이력이 받은 줄만 묻는다. */
+    @Query(value = "select b.* from hermes_session_binding b join agent_execution e on e.id = b.origin_execution_id"
+        + " where e.conversation_id = :conversationId and b.notice_message_id in (:noticeIds) and b.result_status is not null",
+        nativeQuery = true)
+    List<HermesSessionBinding> findNoticedAmong(@Param("conversationId") Long conversationId, @Param("noticeIds") Collection<Long> noticeIds);
+
+
     /** 그 대화 실행을 origin 으로 둔 줄의 맡긴 일과 결과 글과 key 를 비운다. 대화를 정리할 때 부른다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "update hermes_session_binding set goal_preview = null, result_text = null, result_key_id = null"

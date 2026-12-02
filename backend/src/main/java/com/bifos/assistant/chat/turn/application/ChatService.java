@@ -14,6 +14,8 @@ import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationSessions;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationPage;
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
+import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
@@ -362,15 +364,15 @@ public class ChatService {
      *
      * @param conversationId 주인인 것을 이미 확인한 대화의 번호
      */
-    public Map<Long, List<DelegationLine>> deliveredResults(CurrentUser user, Long conversationId) {
-        return delegationLines.byResultNotice(user, conversationId);
+    public Map<Long, List<DelegationLine>> deliveredResults(CurrentUser user, Long conversationId, List<Long> noticeIds) {
+        return delegationLines.byResultNotice(user, conversationId, noticeIds);
     }
 
 
     /** 이력의 질문 줄과 답 줄에 붙일 {@code @} 맡김 값이다. 주인을 확인한 대화 번호로 부른다. */
     @Transactional(readOnly = true)
-    public MentionMarks mentionMarks(CurrentUser user, Long conversationId) {
-        return mentionLines.marks(access.requireOwn(user, conversationId));
+    public MentionMarks mentionMarks(CurrentUser user, Long conversationId, List<ChatMessage> lines) {
+        return mentionLines.marks(access.requireOwn(user, conversationId), lines);
     }
 
 
@@ -399,8 +401,8 @@ public class ChatService {
      * <p>메시지마다 묻지 않고 한 번에 읽는다. 지워진 첨부도 담아 지난 대화에 자리를 남긴다. 부르는
      * 순서에 기대지 않도록 여기서도 대화 주인을 확인한다.
      */
-    public Map<Long, List<ChatAttachment>> attachmentsByMessage(CurrentUser user, Long conversationId) {
-        return chatConversationQueries.attachmentsByMessage(user, conversationId);
+    public Map<Long, List<ChatAttachment>> attachmentsByMessage(CurrentUser user, Long conversationId, List<Long> messageIds) {
+        return chatConversationQueries.attachmentsByMessage(user, conversationId, messageIds);
     }
 
 
@@ -414,9 +416,9 @@ public class ChatService {
     }
 
 
-    /** 주인을 확인하고 메시지를 읽는다. 점검 대화면 그 대화의 열지 않은 보고를 연 것으로 적는다. */
-    public List<ChatMessage> history(CurrentUser user, Long conversationId) {
-        return chatConversationQueries.history(user, conversationId);
+    /** 주인을 확인하고 커서의 범위를 읽는다. 대화를 연 요청이고 점검 대화면 그 대화의 열지 않은 보고를 연 것으로 적는다. */
+    public MessageSlice history(CurrentUser user, Long conversationId, MessageCursor cursor) {
+        return chatConversationQueries.history(user, conversationId, cursor);
     }
 
 

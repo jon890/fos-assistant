@@ -20,7 +20,7 @@ function fixture() {
   }
   put("scripts/dev/check-local.ts", readFileSync(join(repo, "scripts/dev/check-local.ts"), "utf8"));
   for (const name of inputs) put(name, "baseline");
-  for (const name of ["check-public-safe", "quality", "check-mysql-migration", "check-connectors"]) put(`scripts/checks/${name}.ts`, "process.exit(0);\n");
+  for (const name of ["check-public-safe", "quality", "check-mysql-migration", "check-connectors", "check-plugin-versions"]) put(`scripts/checks/${name}.ts`, "process.exit(0);\n");
   function git(...args: string[]) {
     const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
@@ -82,7 +82,7 @@ test("전체 검사는 backend와 E2E 전에 커넥터를 설치한다", () => {
   const f = fixture();
   try {
     const { commands } = f.check("--skip-browser");
-    const install = commands.indexOf(`bun install --frozen-lockfile --cwd ${join(f.root, "hermes/connectors/tossinvest")}`);
+    const install = commands.indexOf(`bun install --frozen-lockfile --cwd ${join(f.root, "connectors/tossinvest")}`);
     assert.ok(install >= 0 && install < commands.indexOf("gradlew test"));
     assert.ok(install < commands.findIndex(command => command.includes("test/e2e/run.ts")));
   } finally { f.close(); }

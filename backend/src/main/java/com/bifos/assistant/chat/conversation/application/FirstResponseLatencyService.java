@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.conversation.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.application.port.ScheduledTurnExecutions;
 import com.bifos.assistant.chat.conversation.application.dto.LatencyRow;
 import com.bifos.assistant.chat.conversation.application.dto.LatencyStat;
@@ -13,7 +14,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -36,13 +36,13 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class FirstResponseLatencyService {
 
-    private static final ZoneId HOUSEHOLD_ZONE = ZoneId.of("Asia/Seoul");
     private static final int MIN_DAYS = 1;
     private static final int MAX_DAYS = 90;
 
     private final ChatMessageRepository messages;
     private final ScheduledTurnExecutions scheduledTurns;
     private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
 
 
     /**
@@ -65,7 +65,7 @@ public class FirstResponseLatencyService {
             .collect(Collectors.groupingBy(
                 timing -> new Group(
                     timing.requestReceivedAt()
-                        .atZone(HOUSEHOLD_ZONE)
+                        .atZone(serviceTime.zone())
                         .toLocalDate(),
                     timing.modelTier()),
                 Collectors.toList()));

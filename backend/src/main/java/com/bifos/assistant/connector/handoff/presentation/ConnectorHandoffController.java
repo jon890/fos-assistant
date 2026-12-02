@@ -10,6 +10,7 @@ import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.ElsewhereWaits;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
+import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
@@ -21,6 +22,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -54,11 +57,13 @@ public class ConnectorHandoffController {
     private final ConnectorHandoffs handoffs;
     private final HandoffButtons buttons;
     private final HandoffLogins logins;
+    private final HandoffRelogins relogins;
     private final DelegatedTaskCards tasks;
     private final DelegatedTaskStop stops;
     private final ElsewhereWaits elsewhere;
     private final ConversationAccess conversations;
     private final CurrentUserProvider currentUser;
+    private final Clock clock;
 
 
     @PostMapping("/internal/hermes/connector-handoff")
@@ -67,8 +72,14 @@ public class ConnectorHandoffController {
         if (!(principal instanceof McpPrincipal mcp)) {
             throw ConnectorHandoffRequest.reject("MCP 토큰으로 인증한 요청이 아니다");
         }
-        handoffs.record(mcp.profileName(), ConnectorHandoffRequest.verify(read(body), mcp.tokenHash()));
-        return Map.of();
+        Instant received = clock.instant();
+        JsonNode node = read(body);
+        // relogin 칸은 서명하지 않는다. 바꿔 보내도 기다리는 시간만 달라진다(in-chat-login 설계 「PR3 같은 실행 안에서 이어 가기」)
+        boolean wait = node.path("relogin").asBoolean(false);
+        return handoffs.record(mcp.profileName(), ConnectorHandoffRequest.verify(node, mcp.tokenHash()))
+            .filter(action -> relogins.run(action, wait, received))
+            .<Map<String, Object>>map(action -> Map.of("relogged", true))
+            .orElseGet(Map::of);
     }
 
 
@@ -76,7 +87,10 @@ public class ConnectorHandoffController {
     @GetMapping("/api/v1/chat/conversations/{conversationId}/handoffs")
     public List<HandoffView> open(@PathVariable UUID conversationId) {
         CurrentUser user = currentUser.require();
-        return handoffs.open(user, conversations.requireOwnId(user, conversationId));
+        // 다시 로그인 결과를 기다리는 동안은 카드를 띄우지 않는다(스펙 REQ4 의 카드 없이)
+        return handoffs.open(user, conversations.requireOwnId(user, conversationId)).stream()
+            .filter(view -> !relogins.hidden(view.handoffId()))
+            .toList();
     }
 
 
@@ -140,6 +154,22 @@ public class ConnectorHandoffController {
             throw ex;
         }
         return logins.submit(user, conversation, handoffId, values);
+    }
+
+
+    /** 로그인 카드 자리에 원격 화면을 연다. 돌려준 {@code tab} 을 화면으로 열고, 그 탭에서 사람이 제출한 아이디와 비밀번호를 저장 후보로 받는다. */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen")
+    public LoginCardState loginScreen(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
+        CurrentUser user = currentUser.require();
+        return logins.screen(user, conversations.requireOwnId(user, conversationId), handoffId);
+    }
+
+
+    /** 원격 화면에서 로그인을 마쳤다. 끝이면 카드를 닫고, 값을 받지 못했으면 {@code reenter} 로 다시 넣을 칸을 돌려준다. */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/done")
+    public LoginCardState loginDone(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
+        CurrentUser user = currentUser.require();
+        return logins.done(user, conversations.requireOwnId(user, conversationId), handoffId);
     }
 
 

@@ -1,14 +1,9 @@
 package com.bifos.assistant.chat.turn.presentation;
 
-import com.bifos.assistant.chat.turn.application.dto.NativeResultView;
-import com.bifos.assistant.chat.delivery.application.AutoTurnNoticeStatuses;
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.chat.turn.application.dto.SteerView;
-import com.bifos.assistant.chat.turn.application.dto.ActivitySummary;
 import com.bifos.assistant.chat.turn.application.ChatService;
-import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
-import com.bifos.assistant.chat.turn.application.dto.MentionMarks;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
@@ -16,30 +11,16 @@ import com.bifos.assistant.chat.conversation.application.dto.ConversationPage;
 import com.bifos.assistant.chat.conversation.application.port.ConversationTaskLabels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
-import com.bifos.assistant.chat.conversation.application.SourceReadSummaries;
-import com.bifos.assistant.chat.conversation.application.dto.SourceReadSummary;
-import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
 import com.bifos.assistant.chat.conversation.application.dto.TaskLabel;
-import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
-import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
-import com.bifos.assistant.chat.artifact.application.dto.GeneratedImageDetail;
-import com.bifos.assistant.chat.artifact.application.dto.PutFileDetail;
-import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
-import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
-import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
-import com.bifos.assistant.chat.turn.presentation.ChatDtos.ArtifactView;
-import com.bifos.assistant.chat.turn.application.dto.RoomNoticeLink;
-import com.bifos.assistant.notification.application.NotificationService;
-import com.bifos.assistant.chat.turn.presentation.ChatDtos.AttachmentView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ChooseModelTierRequest;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationPageView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationRefView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationView;
-import com.bifos.assistant.chat.turn.presentation.ChatDtos.DeliveryView;
+import com.bifos.assistant.chat.turn.presentation.ChatDtos.MessagePageView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.MessageView;
+import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.RenameConversationRequest;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.RunningTurnView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.SendMessageRequest;
@@ -51,18 +32,14 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
-import com.bifos.assistant.user.application.UserDisplayNameService;
 import jakarta.validation.Valid;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -87,50 +64,35 @@ public class ChatController {
 
     private final ChatService chat;
     private final CurrentUserProvider currentUser;
-    private final UserDisplayNameService userNames;
     private final AgentService agents;
     private final ConversationAccess access;
     private final ChatEventStreams streams;
     private final ModelTierService modelTiers;
     private final List<ConversationTaskLabels> taskLabels;
-    private final SourceReadSummaries sourceReads;
-    private final AutoTurnNoticeStatuses noticeStatuses;
-    private final GeneratedImageService generatedImages;
-    private final ArtifactPutFiles putFiles;
     private final ConversationEntry entry;
-    private final NotificationService notifications;
+    private final MessageHistoryViews views;
 
 
     @Autowired
     public ChatController(
         ChatService chat,
         CurrentUserProvider currentUser,
-        UserDisplayNameService userNames,
         AgentService agents,
         ConversationAccess access,
         ChatEventStreams streams,
         ModelTierService modelTiers,
         List<ConversationTaskLabels> taskLabels,
-        SourceReadSummaries sourceReads,
-        AutoTurnNoticeStatuses noticeStatuses,
-        GeneratedImageService generatedImages,
-        ArtifactPutFiles putFiles,
         ConversationEntry entry,
-        NotificationService notifications) {
+        MessageHistoryViews views) {
         this.chat = chat;
         this.currentUser = currentUser;
-        this.userNames = userNames;
         this.agents = agents;
         this.access = access;
         this.streams = streams;
         this.modelTiers = modelTiers;
         this.taskLabels = taskLabels;
-        this.sourceReads = sourceReads;
-        this.noticeStatuses = noticeStatuses;
-        this.generatedImages = generatedImages;
-        this.putFiles = putFiles;
         this.entry = entry;
-        this.notifications = notifications;
+        this.views = views;
     }
 
 
@@ -337,91 +299,48 @@ public class ChatController {
     }
 
 
+    /** 대화의 저장된 기록 전체다. 나눠 받기 전의 웹이 쓴다. 웹이 나눠 받는 조회로 옮긴 뒤 지운다(chat-paging 설계 「남는 것」). */
     @GetMapping("/conversations/{conversationId}/messages")
     public List<MessageView> messages(@PathVariable UUID conversationId) {
         CurrentUser user = currentUser.require();
         Long number = access.requireOwnId(user, conversationId);
-        String senderName = userNames.find(user.id());
-        List<ChatMessage> history = chat.history(user, number);
-        Set<Long> withChildren = chat.executionIdsHavingChildren(history);
-        Map<Long, String> switched = chat.switchedLabels(user, history);
-        Map<Long, ActivitySummary> activity = chat.activitySummaries(history);
-        Map<Long, ExecutionStatus> statuses = chat.statuses(history);
-        Map<Long, List<ChatAttachment>> attached = chat.attachmentsByMessage(user, number);
-        Map<Long, List<ChatArtifact>> produced = chat.artifactsByMessage(history);
-        Map<Long, GeneratedImageDetail> images = generatedImages.details(user.id(), number, produced.values());
-        Map<Long, List<PutFileDetail>> put = putFiles.byMessage(history.stream().map(ChatMessage::id).toList());
-        Map<Long, DeliveryState> deliveries = chat.deliveryStates(number);
-        Map<Long, SourceReadSummary> sourceReadByMessage = sourceReads.of(history);
-        Map<Long, List<DelegationLine>> delegations = chat.delegationsByAnswer(history);
-        Map<Long, List<DelegationLine>> deliveredResults = chat.deliveredResults(user, number);
-        MentionMarks mentions = chat.mentionMarks(user, number);
-        Map<Long, String> nativeStatuses = noticeStatuses.byNotice(number);
-        Map<Long, ChatMessage> byId = history.stream().collect(Collectors.toMap(ChatMessage::id, it -> it));
-        Map<Long, RoomNoticeLink> links = noticeLinks(user, history);
-        return history.stream()
-            .map(it -> new MessageView(
-                it.id(),
-                it.role().name(),
-                // 답에 남은 Hermes 쪽 그림 경로는 내보낼 때 가린다. 사용자가 쓴 글은 그대로 둔다.
-                it.role() == MessageRole.ASSISTANT ? MediaPathMask.strip(it.content()) : it.content(),
-                it.senderUserId() == null ? null : senderName,
-                it.executionId(),
-                // 사용자 메시지는 실행 번호가 없다. 빈 번호로 묶음을 묻지 않는다.
-                it.executionId() != null && withChildren.contains(it.executionId()),
-                it.executionId() == null ? null : switched.get(it.executionId()),
-                it.replacesMessageId(),
-                it.createdAt(),
-                attached.getOrDefault(it.id(), List.of()).stream()
-                    .map(AttachmentView::from)
-                    .toList(),
-                Stream.concat(
-                    produced.getOrDefault(it.id(), List.of()).stream()
-                        .map(artifact -> ArtifactView.from(artifact, images.get(artifact.id()))),
-                    put.getOrDefault(it.id(), List.of()).stream().map(ArtifactView::from))
-                    .toList(),
-                it.executionId() == null ? null : activity.get(it.executionId()),
-                it.executionId() == null || statuses.get(it.executionId()) == null
-                    ? null
-                    : statuses.get(it.executionId()).name(),
-                deliveryOf(it, deliveries),
-                it.role() == MessageRole.ASSISTANT ? sourceReadByMessage.get(it.id()) : null,
-                it.role() == MessageRole.ASSISTANT && it.executionId() != null
-                    ? delegations.getOrDefault(it.executionId(), List.of())
-                    : List.of(),
-                it.role() == MessageRole.SYSTEM ? deliveredResults.getOrDefault(it.id(), List.of()) : List.of(),
-                it.role() == MessageRole.ASSISTANT && it.executionId() != null
-                    ? mentions.answers().get(it.executionId())
-                    : null,
-                it.role() == MessageRole.USER ? mentions.questions().get(it.id()) : null,
-                SteerView.of(it),
-                it.role() == MessageRole.SYSTEM ? NativeResultView.of(nativeStatuses.get(it.id())) : null,
-                ReplyViews.of(it, byId, attached, produced),
-                // 알림이 보관 기간으로 지워져도 알림 줄임은 남긴다. 화면이 끼어든 줄로 알아보고 링크만 그리지 않는다
-                it.notificationId() == null ? null : links.getOrDefault(it.notificationId(), RoomNoticeLink.GONE)))
-            .toList();
+        return views.of(user, number, chat.history(user, number, MessageCursor.ALL).messages());
     }
 
 
-    /** 알림 줄마다 그 알림의 종류와 갈 곳이다. 알림이 보관 기간으로 지워졌거나 남의 것이면 빠져 글만 보인다. */
-    private Map<Long, RoomNoticeLink> noticeLinks(CurrentUser user, List<ChatMessage> history) {
-        Set<Long> ids = history.stream().map(ChatMessage::notificationId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, RoomNoticeLink> links = new HashMap<>();
-        notifications.byIds(ids).values().stream()
-            .filter(notification -> notification.userId().equals(user.id()))
-            .forEach(notification -> links.put(notification.id(), RoomNoticeLink.of(notification)));
-        return links;
+    /**
+     * 대화 기록을 단위 30개씩 나눠 준다(chat-paging 스펙 REQ1, REQ2). 인자가 없으면 최근 30개다. 인자는 많아야 하나다.
+     *
+     * <p>대화 주인 확인이 먼저고, 커서 번호가 그 대화의 메시지가 아니면 {@code MESSAGE_NOT_FOUND} 다.
+     */
+    @GetMapping("/conversations/{conversationId}/messages/page")
+    public MessagePageView page(
+        @PathVariable UUID conversationId,
+        @RequestParam(required = false) Long before,
+        @RequestParam(required = false) Long after,
+        @RequestParam(required = false) Long around,
+        @RequestParam(required = false) Long aroundExecution) {
+        CurrentUser user = currentUser.require();
+        Long number = access.requireOwnId(user, conversationId);
+        MessageCursor cursor = cursorOf(before, after, around, aroundExecution);
+        MessageSlice slice = chat.history(user, number, cursor);
+        return new MessagePageView(views.of(user, number, slice.messages()), slice.hasOlder(), slice.hasNewer());
     }
 
 
-    /** 알림 줄이 아니거나 그 줄을 마지막 알림 줄로 가진 묶음이 없으면 null 이다. */
-    private static DeliveryView deliveryOf(ChatMessage message, Map<Long, DeliveryState> deliveries) {
-        if (message.role() != MessageRole.SYSTEM) {
-            return null;
+    private static MessageCursor cursorOf(Long before, Long after, Long around, Long aroundExecution) {
+        if (Stream.of(before, after, around, aroundExecution).filter(Objects::nonNull).count() > 1) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "use at most one of before, after, around and aroundExecution");
         }
-        DeliveryState state = deliveries.get(message.id());
-        return state == null
-            ? null
-            : new DeliveryView(state.deliveryId(), state.status().name());
+        if (before != null) {
+            return MessageCursor.before(before);
+        }
+        if (after != null) {
+            return MessageCursor.after(after);
+        }
+        if (around != null) {
+            return MessageCursor.around(around);
+        }
+        return aroundExecution == null ? MessageCursor.LATEST : MessageCursor.aroundExecution(aroundExecution);
     }
 }

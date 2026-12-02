@@ -1,0 +1,26 @@
+# connectors
+
+플러그인이다. 서비스마다의 도구와 스킬, 그 사이트를 다루는 법, 안전 경계 선언(`assistant.json`)을 갖는다.
+Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 동작은 여기에만 둔다. 나누는 기준은 [`docs/code-architecture.md`](../docs/code-architecture.md) 의 「Control Plane 과 플러그인이 맡는 것」 이 갖는다.
+
+| 자리 | 무엇 |
+| --- | --- |
+| `<id>/` | 범용 플러그인 하나. 디렉터리 이름이 `assistant.json` 의 `id` 다 |
+| `career/` | 서비스 전용 모듈. 설치 단위는 `plugin/` 이고 노트북 실행기 소스와 설정을 함께 둔다 |
+| `package.ts`, `Dockerfile` | 플러그인을 모아 Hermes 에 설치할 배포 묶음을 만든다 |
+
+| 문서 | 언제 보는지 |
+| --- | --- |
+| [`connectors/README.md`](README.md) | 플러그인을 만들 때, `assistant.json` 의 형식과 배포 묶음 계약 |
+| [`docs/features/connectors/connector/README.md`](../docs/features/connectors/connector/README.md) | 연결과 붙이기 흐름, 커리어 모듈의 배치 |
+| `docs/features/connectors/<id>-connector/` | 플러그인 하나의 개발 내용 |
+| [ADR-20261201 / connectors-root](../docs/adr/ADR-20261201-connectors-root.md) | 플러그인을 이 자리에 모은 까닭과 묶음 안 자리를 바꾸지 않는 까닭 |
+
+## 변경 전에 고를 규칙
+
+| 변경 대상 | 규칙 |
+| --- | --- |
+| 서비스별 동작을 둘 곳 | [rule-65](../docs/code-rules/rule-65.md) |
+| 운영 값과 공개 정보 | [rule-46](../docs/code-rules/rule-46.md), [rule-67](../docs/code-rules/rule-67.md) |
+
+플러그인 검사는 저장소 root 에서 `node scripts/checks/check-connectors.ts` 로 돌린다. 묶음과 공통 검사는 `README.md` 의 「배포 묶음」 과 「공통 검사」 가 갖는다.

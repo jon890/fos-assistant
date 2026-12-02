@@ -13,7 +13,7 @@ import { trackedWorktreeFiles } from "./worktree-files.ts";
 const ROOT = join(import.meta.dirname, "../..");
 
 /** MCP 서버 운영 코드의 자리. 플러그인 디렉터리마다 `src/` 가 서버 코드다. */
-const SOURCE_DIRS = [/^hermes\/connectors\/[^/]+\/src\//, /^connectors\/career\/plugin\/src\//];
+const SOURCE_DIRS = [/^connectors\/[^/]+\/src\//, /^connectors\/career\/plugin\/src\//];
 
 // console 의 표준 출력 메서드, Node 와 Bun 의 표준 출력 객체다. `console.error`·`console.warn` 은 표준 오류라 넘긴다.
 // 여러 줄로 나뉜 `console\n.log(` 도 잡도록 파일 전체에서 찾는다.
@@ -36,7 +36,7 @@ export function findStdoutWrites(files: readonly string[], read: (file: string) 
 }
 
 test("플러그인 MCP 서버 운영 코드는 표준 출력에 쓰지 않는다", () => {
-  const files = trackedWorktreeFiles(ROOT, ["hermes/connectors", "connectors/career/plugin/src"]);
+  const files = trackedWorktreeFiles(ROOT, ["connectors"]);
   assert.ok(files.some((file) => SOURCE_DIRS[0]!.test(file)), "플러그인 src 를 찾지 못했다");
   assert.deepEqual(
     findStdoutWrites(files, (file) => readFileSync(join(ROOT, file), "utf8")),
@@ -46,20 +46,20 @@ test("플러그인 MCP 서버 운영 코드는 표준 출력에 쓰지 않는다
 
 test("검사는 console 의 표준 출력 메서드와 process.stdout, Bun.stdout 을 잡고 테스트 파일과 표준 오류는 넘긴다", () => {
   const sources: Record<string, string> = {
-    "hermes/connectors/sample/src/server.ts": 'process.stderr.write("ok\\n");\nconsole.log("x");',
-    "hermes/connectors/sample/src/tools.ts": "process.stdout.write(x);",
-    "hermes/connectors/sample/src/tools.test.ts": 'console.log("test only");',
+    "connectors/sample/src/server.ts": 'process.stderr.write("ok\\n");\nconsole.log("x");',
+    "connectors/sample/src/tools.ts": "process.stdout.write(x);",
+    "connectors/sample/src/tools.test.ts": 'console.log("test only");',
     "connectors/career/plugin/src/errors.ts": 'console.info("x");',
-    "hermes/connectors/sample/scripts/build.ts": 'console.log("build");',
-    "hermes/connectors/sample/src/split.mts": 'const a = 1;\nconsole\n  .count("x");',
-    "hermes/connectors/sample/src/bun.ts": "await Bun.write(Bun.stdout, x);",
-    "hermes/connectors/sample/src/ok.ts": 'console.error("stderr"); console.warn("stderr");',
+    "connectors/sample/scripts/build.ts": 'console.log("build");',
+    "connectors/sample/src/split.mts": 'const a = 1;\nconsole\n  .count("x");',
+    "connectors/sample/src/bun.ts": "await Bun.write(Bun.stdout, x);",
+    "connectors/sample/src/ok.ts": 'console.error("stderr"); console.warn("stderr");',
   };
   assert.deepEqual(findStdoutWrites(Object.keys(sources), (file) => sources[file]!), [
-    "hermes/connectors/sample/src/server.ts:2",
-    "hermes/connectors/sample/src/tools.ts:1",
+    "connectors/sample/src/server.ts:2",
+    "connectors/sample/src/tools.ts:1",
     "connectors/career/plugin/src/errors.ts:1",
-    "hermes/connectors/sample/src/split.mts:2",
-    "hermes/connectors/sample/src/bun.ts:1",
+    "connectors/sample/src/split.mts:2",
+    "connectors/sample/src/bun.ts:1",
   ]);
 });

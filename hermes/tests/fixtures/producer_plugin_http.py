@@ -36,9 +36,9 @@ def real_bun():
 
 class Fixture(ConnectorExecuteTest):
     def setUp(self):
-        if not (REPO / "hermes/connectors/tossinvest/node_modules").is_dir():
+        if not (REPO / "connectors/tossinvest/node_modules").is_dir():
             raise RuntimeError("tossinvest 의존성이 없다. "
-                               "bun install --frozen-lockfile --cwd hermes/connectors/tossinvest 를 먼저 돌린다.")
+                               "bun install --frozen-lockfile --cwd connectors/tossinvest 를 먼저 돌린다.")
         self.temporary = tempfile.TemporaryDirectory(prefix="fos-producer-")
         self.base = pathlib.Path(self.temporary.name).resolve()
         self.addCleanup(self.temporary.cleanup)
@@ -46,7 +46,7 @@ class Fixture(ConnectorExecuteTest):
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.addCleanup(self.stop_trade)
         self.destination = self.counter()["url"]
-        generated = subprocess.run(["bun", str(REPO / "hermes/connectors/tossinvest/tests/fixtures/trading-entry.ts"),
+        generated = subprocess.run(["bun", str(REPO / "connectors/tossinvest/tests/fixtures/trading-entry.ts"),
                                     "--generate", self.destination], capture_output=True, text=True, check=True)
         self.connector_root = pathlib.Path(generated.stdout.strip()).resolve()
         self.addCleanup(shutil.rmtree, self.connector_root)

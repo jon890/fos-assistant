@@ -1,6 +1,13 @@
 "use client";
 
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -17,9 +24,13 @@ import { MemoryCaptureList } from "./memory-capture-list";
 import { memoryCapturesForAnswer } from "./memory-captures-for-answer";
 import { visibleTurns } from "./visible-turns";
 import { isSteerTurn } from "./steer";
-import { jumpToMessage } from "./use-reply-target";
+import { jumpToMessage, nearBottom } from "./use-reply-target";
 import { GeneratedImages } from "./artifact/generated-images";
 import { unboundLiveImages, withLiveImages } from "./artifact/live-images";
+import { sameRowProps, useStableHandler } from "./row-memo";
+
+/** 답마다 그리는 기억 기록 줄이다. 기록이 그대로면 답을 받는 동안 다시 그리지 않는다 */
+const AnswerMemoryCaptures = memo(MemoryCaptureList, sameRowProps);
 
 export function MessageList({
   turns,
@@ -49,6 +60,7 @@ export function MessageList({
   liveDelegations = [],
   liveImages = [],
   liveExecutionId = null,
+  room = false,
   onReply,
   renderTasks,
   looseLogins,
@@ -71,7 +83,20 @@ export function MessageList({
       turn.id.startsWith("assistant-") &&
       turn.content,
   );
-  const { visible, latestView } = visibleTurns(turns, selectedVersions);
+  const { visible, latestView } = useMemo(
+    () => visibleTurns(turns, selectedVersions),
+    [turns, selectedVersions],
+  );
+  // 메시지 줄은 넘겨받은 값이 그대로면 다시 그리지 않는다(`MessageBubble`). 부모가 매번 새로 만드는 함수도 같은 참조로 넘긴다.
+  const openSaved = useStableHandler(onOpenSaved)!;
+  const changeVersion = useStableHandler(onVersionChange)!;
+  const regenerateLatest = useStableHandler(onRegenerate);
+  const answerLatest = useStableHandler(onAnswer);
+  const openArtifact = useStableHandler(onOpenArtifact);
+  const retryDelivery = useStableHandler(onRetryDelivery);
+  const reply = useStableHandler(onReply);
+  const capturesChanged = useStableHandler(onMemoryCapturesChanged);
+  const lastRegularId = visible.findLast((line) => !line.interjected)?.turn.id;
   const pendingLabel = pendingAnswerLabel(visible.map(({ turn }) => turn));
   const lastVisible = visible.at(-1)?.turn;
   // 맡긴 질문은 맡긴 일 줄에서 상태를 보인다. steer 말풍선도 다시 시도할 질문에서 뺀다.
@@ -132,10 +157,11 @@ export function MessageList({
     return () => observer.disconnect();
   }, [loading, sending, streamedAnswer]);
   // 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6, DECISION19).
-  const jumpTo = (messageId: number) =>
+  const jumpTo = useStableHandler((messageId: number) =>
     jumpToMessage(messageId, turns, onVersionChange, contentRef.current, () => {
       shouldFollow.current = false;
-    });
+    }),
+  );
   const scrollToBottom = () => {
     const element = scrollRef.current;
     if (!element) return;
@@ -154,10 +180,7 @@ export function MessageList({
         ref={scrollRef}
         data-testid="message-scroll"
         onScroll={(event) => {
-          const element = event.currentTarget;
-          shouldFollow.current =
-            element.scrollHeight - element.scrollTop - element.clientHeight <=
-            100;
+          shouldFollow.current = nearBottom(event.currentTarget);
           if (shouldFollow.current) setHasNewMessage(false);
         }}
         // relative 가 없으면 안쪽의 sr-only(absolute) 기준 상자가 스크롤 상자 바깥이 되어 바깥 main 의 스크롤 높이를 늘린다.
@@ -184,16 +207,14 @@ export function MessageList({
                   const pendingAssistant =
                     typeof turn.id === "string" &&
                     turn.id.startsWith("assistant-");
-                  const isLastRegular =
-                    visible.findLast((line) => !line.interjected)?.turn.id ===
-                    turn.id;
+                  const isLastRegular = lastRegularId === turn.id;
                   const nextTurn = visible[index + 1]?.turn;
                   return (
                     <Fragment key={turn.id}>
                       <MessageBubble
                         turn={turn}
                         conversationId={conversationId}
-                        onOpenSaved={onOpenSaved}
+                        onOpenSaved={openSaved}
                         initialActivityExpanded={
                           turn.executionId === expandedOnDone?.executionId &&
                           (expandedOnDone?.expanded ?? false)
@@ -202,7 +223,8 @@ export function MessageList({
                         streaming={pendingAssistant && sending}
                         userVersion={userVersion}
                         answerVersion={answerVersion}
-                        onVersionChange={onVersionChange}
+                        onVersionChange={changeVersion}
+                        room={room}
                         answerAgent={answerAgentOf(
                           turn,
                           pendingAssistant ? pendingLabel : null,
@@ -216,13 +238,13 @@ export function MessageList({
                           latestView &&
                           !sending
                         }
-                        onRegenerate={onRegenerate}
+                        onRegenerate={regenerateLatest}
                         onAnswer={
                           isLastRegular &&
                           turn.role === "ASSISTANT" &&
                           latestView &&
                           !sending
-                            ? onAnswer
+                            ? answerLatest
                             : undefined
                         }
                         nextUserMessage={
@@ -232,9 +254,9 @@ export function MessageList({
                             ? nextTurn.content
                             : undefined
                         }
-                        onOpenArtifact={onOpenArtifact}
+                        onOpenArtifact={openArtifact}
                         skillCommandChip={skillCommandChips}
-                        onRetryDelivery={onRetryDelivery}
+                        onRetryDelivery={retryDelivery}
                         deliveryRetrying={deliveryRetrying}
                         memoryUses={memoryUses.filter(
                           (use) => use.executionId === turn.executionId,
@@ -250,7 +272,7 @@ export function MessageList({
                               )
                             : undefined
                         }
-                        onReply={onReply}
+                        onReply={reply}
                         onJump={jumpTo}
                         liveImages={
                           pendingAssistant && sending
@@ -281,13 +303,13 @@ export function MessageList({
                         : null}
                       {turn.role === "ASSISTANT" &&
                       typeof turn.executionId === "number" &&
-                      onMemoryCapturesChanged ? (
-                        <MemoryCaptureList
+                      capturesChanged ? (
+                        <AnswerMemoryCaptures
                           captures={memoryCapturesForAnswer(
                             memoryCaptures,
                             turn.executionId,
                           )}
-                          onChanged={onMemoryCapturesChanged}
+                          onChanged={capturesChanged}
                         />
                       ) : null}
                       {isLastRegular && hasNoAnswer ? (
@@ -316,6 +338,7 @@ export function MessageList({
               {pendingActivity || waiting ? (
                 <AssistantRow
                   data-testid="pending-assistant"
+                  room={room}
                   agent={answerAgentOf({}, pendingLabel)}
                   className="animate-message-assistant"
                 >

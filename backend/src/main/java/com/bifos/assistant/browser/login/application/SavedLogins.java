@@ -4,11 +4,14 @@ import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginList;
+import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
@@ -17,6 +20,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -95,6 +99,71 @@ public class SavedLogins {
         } finally {
             credentials.wipe();
         }
+    }
+
+
+    /** 다시 로그인에 쓸 수 있는 줄이다. 값이 있고 스위치가 켜져 있고 {@code READY} 여야 한다(설계 「PR3 꺼내기 전 확인」 의 2). 값은 풀지 않는다. */
+    public Optional<SavedLoginTarget> target(Long userId, String site) {
+        Instant now = clock.instant();
+        return repository.findByUserIdAndSite(userId, lower(site))
+            .filter(row -> row.hasValues() && row.enabled() && row.status() == SavedLoginStatus.READY)
+            .map(row -> new SavedLoginTarget(row.loginHost(), row.readHistory().recentAttempts(now)));
+    }
+
+
+    /** 다시 로그인에 쓸 수 있는 줄이 하나라도 있는가. 없으면 부르는 쪽이 기다리지 않고 바로 카드를 띄운다. */
+    public boolean anyReady(Long userId) {
+        return available() && repository.findByUserIdOrderBySiteAsc(userId).stream()
+            .anyMatch(row -> row.hasValues() && row.enabled() && row.status() == SavedLoginStatus.READY);
+    }
+
+
+    /** 그 사이트의 줄이 있는가. 줄이 없는 사이트의 막은 꺼내기는 기록하지 않는다. */
+    public boolean exists(Long userId, String site) {
+        return repository.findByUserIdAndSite(userId, lower(site)).isPresent();
+    }
+
+
+    /** 다시 로그인에 넣을 아이디와 비밀번호를 바이트로 푼다. 풀지 못하면 빈 값이다. 받은 쪽이 넣은 뒤 바로 지운다. */
+    public Optional<LoginCredentials> open(Long userId, String site) {
+        Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, lower(site)).filter(BrowserSavedLogin::hasValues);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        BrowserSavedLogin row = found.get();
+        Optional<byte[]> username = cipher.openBytes(row.contentKeyId(), userId, aad(row, USERNAME), row.usernameSealed());
+        Optional<byte[]> password = cipher.openBytes(row.contentKeyId(), userId, aad(row, PASSWORD), row.passwordSealed());
+        if (username.isEmpty() || password.isEmpty()) {
+            username.ifPresent(value -> Arrays.fill(value, (byte)0));
+            password.ifPresent(value -> Arrays.fill(value, (byte)0));
+            return Optional.empty();
+        }
+        return Optional.of(new LoginCredentials(username.get(), password.get()));
+    }
+
+
+    /** 실제로 운전기를 돌리기 전에 시도 시각을 더한다. 상한 판정이 이것만 센다(설계 DECISION12). 줄이 없으면 하지 않는다. */
+    public void markAttempt(Long userId, String site) {
+        Instant now = clock.instant();
+        edit(userId, site, row -> row.replaceHistory(row.readHistory().attempt(now)));
+    }
+
+
+    /**
+     * 다시 로그인의 사건을 기록한다. {@code USED} 면 마지막 사용 시각을, 확실히 틀린 비밀번호({@code wrong_password})면 상태를 {@code RECHECK} 로
+     * 바꾼다(설계 「PR3 꺼내기 전 확인」 의 결과 표). 줄이 없으면 하지 않는다.
+     */
+    public void record(Long userId, String site, SavedLoginEvent kind, SavedLoginReason reason) {
+        Instant now = clock.instant();
+        edit(userId, site, row -> {
+            row.replaceHistory(row.readHistory().add(kind, reason, now));
+            if (kind == SavedLoginEvent.USED) {
+                row.markUsed(now);
+            }
+            if (reason == SavedLoginReason.WRONG_PASSWORD) {
+                row.markRecheck();
+            }
+        });
     }
 
 
@@ -231,6 +300,15 @@ public class SavedLogins {
             BrowserSavedLogin row = repository.findByUserIdAndSite(userId, lower(site))
                 .orElseThrow(() -> new ApiException(ErrorCode.SAVED_LOGIN_NOT_FOUND, "saved login not found"));
             edit.accept(row);
+            return null;
+        }));
+    }
+
+
+    /** 줄이 있으면 바꾼다. 없으면 아무것도 하지 않는다. */
+    private void edit(Long userId, String site, Consumer<BrowserSavedLogin> work) {
+        retrying(() -> transactions.execute(status -> {
+            repository.findByUserIdAndSite(userId, lower(site)).ifPresent(work);
             return null;
         }));
     }

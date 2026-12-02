@@ -2,7 +2,7 @@
 
 상태: 스펙만
 
-covers: `hermes/tests/fixtures/valuation-ontology/assistant.json`, `hermes/connectors/tossinvest/assistant.json`
+covers: `hermes/tests/fixtures/valuation-ontology/assistant.json`, `connectors/tossinvest/assistant.json`
 
 주문 제안에서 근거를 보여주는 흐름은 구현 전이다. 범위와 인수 조건은 [스펙](spec.md)이 갖는다.
 

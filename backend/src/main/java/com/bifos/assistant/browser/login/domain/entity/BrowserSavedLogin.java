@@ -117,6 +117,18 @@ public class BrowserSavedLogin {
     }
 
 
+    /** 저장한 값으로 다시 로그인했다. */
+    public void markUsed(Instant now) {
+        this.lastUsedAt = now;
+    }
+
+
+    /** 비밀번호가 틀렸다는 화면이 확실히 나왔다. 사람이 다시 로그인해 저장할 때까지 다시 로그인에 쓰지 않는다. */
+    public void markRecheck() {
+        this.status = SavedLoginStatus.RECHECK;
+    }
+
+
     public void changeEnabled(boolean enabled) {
         this.enabled = enabled;
     }

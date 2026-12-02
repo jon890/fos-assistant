@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doCallRealMethod;
@@ -100,8 +101,8 @@ class UsageControllerTest {
                 CredentialScope.SHARED_HOUSEHOLD,
                 AgentVisibility.PRIVATE,
                 USER_ID)));
-        controller = new UsageController(rootExecutions, currentUser, agentService, trees, skillUsage, summaries);
-        breakdownController = new UsageBreakdownAdminController(currentUser, summaries);
+        controller = new UsageController(rootExecutions, currentUser, agentService, trees, skillUsage, summaries, new ServiceTimeProperties("Asia/Seoul"));
+        breakdownController = new UsageBreakdownAdminController(currentUser, summaries, new ServiceTimeProperties("Asia/Seoul"));
         // 대역이어도 관리자 확인은 실제 판정을 탄다. 그래야 MEMBER 역할의 거절을 볼 수 있다.
         doCallRealMethod().when(currentUser).requireAdmin();
         signInAs(UserRole.ADMIN);

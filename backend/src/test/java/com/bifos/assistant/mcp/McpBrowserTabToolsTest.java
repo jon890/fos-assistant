@@ -221,20 +221,19 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("열기는 카드 없이 바로 열고 새 탭 번호를 돌려준다. 내부 주소와 막는 사이트는 열지 않는다")
+    @DisplayName("공개 계정 주소는 카드 없이 열고 새 탭 번호를 돌려준다. 내부 주소는 열지 않는다")
     void opensWithoutCard() throws Exception {
         turnOn(dad);
 
         assertThat(text(call("browser_tab_open", url("http://192.168.0.1/admin")))).contains("invalid_url");
         assertThat(text(call("browser_tab_open", url("file:///etc/passwd")))).contains("invalid_url");
-        assertThat(text(call("browser_tab_open", url("https://accounts.google.com/")))).contains("blocked_site");
         assertThat(cdp.created).isEmpty();
 
-        JsonNode opened = call("browser_tab_open", url("https://www.example.com/reserve"));
+        JsonNode opened = call("browser_tab_open", url("https://accounts.google.com/"));
 
         assertThat(isError(opened)).as(text(opened)).isFalse();
-        assertThat(text(opened)).contains("\"status\":\"ok\"", "\"tab_id\"", "\"site\":\"www.example.com\"");
-        assertThat(cdp.created).containsExactly("https://www.example.com/reserve");
+        assertThat(text(opened)).contains("\"status\":\"ok\"", "\"tab_id\"", "\"site\":\"accounts.google.com\"");
+        assertThat(cdp.created).containsExactly("https://accounts.google.com/");
         assertThat(actions.findAll()).isEmpty();
     }
 
@@ -295,18 +294,16 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 막는 사이트, 쥔 탭, 사람 잠금, 스위치 꺼짐은 누르지도 옮기지도 않고 카드도 띄우지 않는다")
-    void refusesWriteClicksAndBlockedTabs() throws Exception {
+    @DisplayName("쓰기일 수 있는 요소와 사람 몫 요소는 바로 누르지 않고, 없는 탭과 스위치가 꺼진 브라우저도 조작하지 않는다")
+    void refusesWriteClicks() throws Exception {
         control.setUser(current(dad), false);
         assertThat(text(call("browser_page_click", click("TAB1", "e1")))).contains("user_off");
         turnOn(dad);
         cdp.pageRead = FREE;
-        cdp.pages.add(new CdpTarget("BANK1", "인터넷 뱅킹", "https://obank.kbstar.com/quics"));
 
         assertThat(text(call("browser_page_click", click("TAB1", "e3")))).contains("needs_approval", "browser_page_act");
         assertThat(text(call("browser_page_click", click("TAB1", "e4")))).contains("human_only");
         assertThat(text(call("browser_page_click", click("TAB1", "e9")))).contains("unknown_element");
-        assertThat(text(call("browser_page_click", click("BANK1", "e1")))).contains("blocked_site").doesNotContain("kbstar");
         assertThat(text(call("browser_page_click", click("NOPE", "e1")))).contains("unknown_tab");
         assertThat(call("browser_page_click", tabId("TAB1")).has("error")).isTrue();
         control.setUser(current(dad), false);
@@ -349,17 +346,25 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("읽기는 스위치가 꺼졌으면 까닭을, 막는 사이트와 목록에 없는 탭은 붙지 않고 거절을 돌려준다. 막는 사이트는 목록에도 없고 열기 카드도 없다")
-    void readAndBlockedSites() throws Exception {
+    @DisplayName("관리자가 막지 않은 은행 탭은 목록에 보이고 글과 사진을 승인 없이 읽는다")
+    void readsAndPhotographsFinancialPage() throws Exception {
         control.setUser(current(dad), false);
         cdp.pages.add(new CdpTarget("BANK1", "인터넷 뱅킹", "https://obank.kbstar.com/quics"));
         assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("user_off").doesNotContain("받은 편지함");
         turnOn(dad);
 
-        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1").doesNotContain("BANK1", "인터넷 뱅킹");
+        cdp.pageRead = """
+            {"result":{"value":{"url":"https://obank.kbstar.com/quics","title":"인터넷 뱅킹","text":"계좌 내역","elements":[],
+            "secret_filled":false,"frames":[],"frames_truncated":false}}}
+            """;
+        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1", "BANK1", "인터넷 뱅킹");
         JsonNode bank = call("browser_page_read", tabId("BANK1"));
-        assertThat(isError(bank)).isTrue();
-        assertThat(text(bank)).contains("blocked_site").doesNotContain("인터넷 뱅킹", "kbstar");
+        assertThat(isError(bank)).isFalse();
+        assertThat(text(bank)).contains("계좌 내역");
+        JsonNode shot = call("browser_page_screenshot", tabId("BANK1"));
+        assertThat(isError(shot)).isFalse();
+        assertThat(shot.path("result").path("content").get(1).path("mimeType").asString()).isEqualTo("image/jpeg");
+        assertThat(actions.findAll()).isEmpty();
         assertThat(text(call("browser_page_read", tabId("NOPE")))).contains("unknown_tab");
         assertThat(call("browser_page_read", json.createObjectNode()).has("error")).isTrue();
         assertThat(call("browser_page_read", tabId("TAB1").put("x", 1)).has("error")).isTrue();
@@ -379,6 +384,7 @@ class McpBrowserTabToolsTest {
             assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1").doesNotContain("TAB2", "오늘의 뉴스");
             assertThat(text(call("browser_page_read", tabId("TAB2")))).contains("blocked_site");
             assertThat(text(call("browser_page_screenshot", tabId("TAB2")))).contains("blocked_site");
+            assertThat(text(call("browser_page_click", click("TAB2", "e1")))).contains("blocked_site");
             assertThat(text(call("browser_tab_open", url("https://m.news.example.com/")))).contains("blocked_site");
             assertThat(actions.findAll()).isEmpty();
 
@@ -450,6 +456,60 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("읽은 탭이 비밀번호 칸이 있는 로그인 화면이면 화면 글 대신 로그인 카드를 띄우고, 카드가 그 탭을 지켜 다시 읽지 못하며 줄과 알림은 하나이고 「다 했어요」 로 이어 간다")
+    void loginPageRaisesLoginCard() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://www.linkedin.com/login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"비밀번호\",\"human_only\":true,\"reason\":\"secret\"}");
+        cdp.loginForm = form("https://www.linkedin.com/login", "username", "password");
+
+        JsonNode first = call("browser_page_read", tabId("TAB1"));
+        JsonNode again = call("browser_page_read", tabId("TAB1"));
+
+        assertThat(isError(first)).as(text(first)).isFalse();
+        assertThat(text(first)).contains("login_required", "로그인 카드").doesNotContain("화면 본문");
+        assertThat(text(again)).contains("unknown_tab").doesNotContain("화면 본문");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN);
+            assertThat(open.tab()).isEqualTo("TAB1");
+            assertThat(open.connectorTitle()).isEqualTo("에이전트의 브라우저 조작");
+            assertThat(open.originExecutionId()).isEqualTo(run.id());
+        });
+        ConnectorAction card = actions.findAll().getFirst();
+        assertThat(card.status()).isNull();
+        String requested = "SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED' AND source_public_id = ?";
+        assertThat(jdbc.queryForObject(requested, Integer.class, card.publicId())).isEqualTo(1);
+
+        // 연결 없이 Control Plane 이 낸 줄이라 연결이 끊겼다고 막지 않는다. 이 대화는 읽기 전용이라 서버가 이어 간다
+        assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
+            .isIn(HandoffCloseResult.CONTINUE, HandoffCloseResult.RESUMED);
+    }
+
+
+    @Test
+    @DisplayName("이메일 칸 하나뿐인 화면은 그대로 읽고, 계정 로그인 호스트의 아이디 단계는 카드를 띄우며, 같은 호스트의 계정 관리 화면은 그대로 읽는다")
+    void loginSignalOnlyForLoginSteps() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://news.example.com/today", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"인증번호\",\"human_only\":true,\"reason\":\"secret\"}");
+        cdp.loginForm = form("https://news.example.com/today", "username");
+        assertThat(text(call("browser_page_read", tabId("TAB2")))).contains("\"status\":\"ok\"").doesNotContain("login_required");
+
+        cdp.pages.add(new CdpTarget("NID1", "네이버 : 로그인", "https://nid.naver.com/nidlogin.login"));
+        cdp.loginForm = form("https://nid.naver.com/user2/help/myInfo", "password", "password");
+        assertThat(text(call("browser_page_read", tabId("NID1")))).contains("\"status\":\"ok\"").doesNotContain("login_required");
+        assertThat(actions.findAll()).isEmpty();
+
+        // 아이디만 받는 화면은 비밀 칸이 없어도 계정 로그인 호스트라 판정 식을 돌린다
+        cdp.pageRead = page("https://nid.naver.com/nidlogin.login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"아이디\"}");
+        cdp.loginForm = form("https://nid.naver.com/nidlogin.login", "username");
+        JsonNode login = call("browser_page_read", tabId("NID1"));
+
+        assertThat(text(login)).contains("login_required");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement()
+            .satisfies(open -> assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN));
+    }
+
+
+    @Test
     @DisplayName("구매 단추 하나만 눌러 달라고 하면 카드는 누를 단계 없이 멈출 곳만 보이고, 승인하면 그 단추를 누르지 않고 넘기기 카드를 띄운다")
     void purchaseButtonEndsInHandoffCard() throws Exception {
         turnOn(dad);
@@ -503,6 +563,17 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @Test
+    @DisplayName("읽기, 누르기, 화면 조작 도구는 민감한 화면 조작을 설명하고 승인 카드를 쓰도록 안내한다")
+    void descriptionsRequireSensitiveActionApproval() {
+        var tools = List.of(McpBrowserTabTools.READ, McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT);
+        assertThat(browserTools.definitions()).filteredOn(tool -> tools.contains(tool.get("name"))).hasSize(tools.size())
+            .allSatisfy(tool -> assertThat(String.valueOf(tool.get("description")))
+                .contains("무엇을 왜 하려는지", "사용자에게 설명하고 browser_page_act 로 화면 조작 승인 카드를 띄운다",
+                    "free_click 이 참이어도", "정해진 결제 승인 절차 없이 결제 단추를 누르지 않는다", "읽기만 할 때는 승인 없이 한다"));
+    }
+
+
     private ObjectNode act(String tab, String ref, String action, String value) {
         ObjectNode arguments = json.createObjectNode().put("tab_id", tab);
         ObjectNode step = arguments.putArray("steps").addObject().put("ref", ref).put("action", action);
@@ -515,6 +586,22 @@ class McpBrowserTabToolsTest {
 
     private ObjectNode click(String tab, String ref) {
         return json.createObjectNode().put("tab_id", tab).put("ref", ref);
+    }
+
+
+    /** 읽기 식의 답이다. 요소 하나와 정해 둔 본문을 둔다. */
+    private static String page(String url, String element) {
+        return "{\"result\":{\"value\":{\"url\":\"" + url + "\",\"title\":\"화면\",\"text\":\"화면 본문\",\"elements\":[" + element + "]}}}";
+    }
+
+
+    /** 로그인 판정 식의 답이다. 칸은 모두 비어 있다. */
+    private static String form(String url, String... kinds) {
+        StringBuilder fields = new StringBuilder();
+        for (int n = 0; n < kinds.length; n++) {
+            fields.append(n == 0 ? "" : ",").append("{\"n\":").append(n).append(",\"kind\":\"").append(kinds[n]).append("\",\"empty\":true}");
+        }
+        return "{\"result\":{\"value\":{\"url\":\"" + url + "\",\"top\":true,\"timeOrigin\":1.5,\"newPassword\":false,\"fields\":[" + fields + "]}}}";
     }
 
 

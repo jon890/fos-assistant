@@ -518,7 +518,7 @@ export class PositionsRepository {
    * 제외 규칙 행 전부를 잠근다.
    *
    * `PUT` 이 규칙을 통째로 바꾸므로 잠글 단위가 실행 하나가 아니라 이 table 전체다.
-   * ADR-122 에 따라 transaction 을 열고 값을 바꾸기 전에 먼저 부른다.
+   * ADR-20261202 / career-query-unit-writes 에 따라 transaction 을 열고 값을 바꾸기 전에 먼저 부른다.
    * 멱등 키가 다른 두 `PUT` 이 동시에 와도 뒤의 것이 앞의 것을 기다린다.
    *
    * SQLite 에서는 쓰기 transaction 이 파일 전체를 잠그므로 이 조회는 잠금 없이 읽기만 한다.

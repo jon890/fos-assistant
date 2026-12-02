@@ -25,7 +25,7 @@ import { resolvePluginWorkspace, runPluginWorkspace, WORKSPACE_USAGE } from "./w
 type Executor = (typeof PLUGIN_LOCAL_EXECUTORS)[number];
 
 const descriptions: Record<Executor, string> = {
-  workspace: "작업 폴더와 프로젝트 근거 위치를 알려 준다 (paths) --json",
+  workspace: "작업 폴더와 근거 폴더를 알려 준다 (paths) --json",
   interview: "작업 폴더의 복습 상태로 면접 질문을 고르고 연습 결과와 개인 질문을 기록한다 (select | progress | record | personal list | personal add | personal disable)",
   "interview-sources": "면접 질문 출처를 검증하거나 후보를 모은다",
   study: "아침 공부 주제를 수집, 선별하고 리포트를 만든다",
@@ -33,7 +33,8 @@ const descriptions: Record<Executor, string> = {
   "study-sources": "공부 자료 출처를 조회하거나 바꾼다",
   position: "공고를 모아 판정과 분석을 반영하고 리포트를 만든다 (collect | commit-company-tiers | commit-analyses | finalize | cleanup) --run <dir>. 설정은 configure-policy | configure-companies | exclusions",
   resume: "이력서 HTML·PDF 변환, 주장 원장과 검증 완료 주장, 제출 묶음을 다룬다 (export | check-html | validate-ledger | assess-reuse | search-claims | promote-claims | build-bundle | validate-bundle)",
-  package: "지원 패키지의 근거 원본, 제출 문서, 검토 화면, 면접 질문 파일을 다루고 결과 사본을 reports/ 에 만든다 (check-sources | validate | render | question-schema | report)",
+  package: "지원 패키지의 근거 원본, 제출 문서, 검토 화면, 면접 질문 파일을 다루고 결과 사본을 reports/ 에 만든다 (validate | render | question-schema | report)",
+  evidence: "근거 문서(PDF, DOCX, MD, TXT)를 읽을 Markdown 사본으로 바꾼다 (extract --input <파일> --out <파일>)",
 };
 
 /**
@@ -139,6 +140,11 @@ export async function runPluginLocal(argv: string[]): Promise<number> {
       return runResume(rest);
     case "package":
       return runPackageCommand(rest, process.env);
+    case "evidence": {
+      // PDF 변환 라이브러리는 크다. 다른 실행기가 시작할 때 읽지 않게 이 명령에서만 불러온다.
+      const { runEvidenceCommand } = await import("../evidence/extract.ts");
+      return runEvidenceCommand(rest);
+    }
   }
 }
 

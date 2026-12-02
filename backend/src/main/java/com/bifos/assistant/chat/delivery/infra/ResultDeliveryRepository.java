@@ -27,6 +27,14 @@ public interface ResultDeliveryRepository extends JpaRepository<ResultDelivery, 
     List<ResultDelivery> findByConversationId(Long conversationId);
 
 
+    /** 그 대화에서 마지막 시도의 마지막 알림 줄이 그 번호들 가운데 있는 묶음이다. */
+    List<ResultDelivery> findByConversationIdAndLastAttemptNoticeMessageIdIn(Long conversationId, Collection<Long> noticeIds);
+
+
+    /** 그 대화에서 위임 결과 알림 줄이 그 번호들 가운데 있는 묶음이다. */
+    List<ResultDelivery> findByConversationIdAndDelegationNoticeMessageIdIn(Long conversationId, Collection<Long> noticeIds);
+
+
     /**
      * 묶음이 그 상태들 가운데 하나일 때만 {@code DELIVERING} 으로 바꾸고 시도 수를 하나 늘려, 마지막 시도 칸을 도는 중인 새
      * 시도로 덮는다. 바뀐 행 수를 돌려준다.

@@ -10,7 +10,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 
 /**
  * 테스트에서 허락을 준 승인 줄을 바로 넣고 읽는다. 허락은 그 허락을 준 {@code connector_action} 줄의 {@code grant_*} 칸이다
- * (ADR-20261102 / table-reduce-r2).
+ * (ADR-20261202 / table-drop-steps).
  *
  * <p>승인 흐름을 거치지 않고 허락만 있는 상태를 만들 때 쓴다. 넣는 줄은 끝난 승인 줄(`SUCCEEDED`)이다.
  */

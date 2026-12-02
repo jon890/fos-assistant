@@ -72,10 +72,6 @@ export function useTodoPanelControl({
 
   return (tab: TodoTab) =>
     setPanelTarget((previous) => {
-      if (previous?.kind === "agent-browser")
-        return tab === "todo"
-          ? { kind: "todo", tab: "todo", handoff: null }
-          : previous;
       if (previous?.kind !== "todo") return previous;
       if (tab === "browser")
         return previous.handoff

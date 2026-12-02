@@ -37,7 +37,6 @@ import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -132,7 +131,6 @@ class ConnectorScheduledTasksTest {
             assertThat(task.title()).isEqualTo("말일 지출 리뷰");
             assertThat(task.instruction()).isEqualTo("지출을 리뷰한다");
             assertThat(task.cronExpr()).isEqualTo("0 20 L * *");
-            assertThat(task.timeZone()).isEqualTo("Asia/Seoul");
             assertThat(task.missedPolicy()).isEqualTo(MissedPolicy.SKIP);
             assertThat(task.notifyPolicy()).isEqualTo(NotifyPolicy.ALWAYS);
             assertThat(task.modelTier()).isNull();
@@ -443,7 +441,7 @@ class ConnectorScheduledTasksTest {
 
     private void humanTask(CurrentUser user, String title) {
         Task task = Task.create(user.id(), primaryOf(user), title, "지시", ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
-        task.reschedule(TriggerType.CRON, "0 9 * * *", null, ZoneId.of("Asia/Seoul"), Instant.parse("2026-12-01T00:00:00Z"));
+        task.reschedule(TriggerType.CRON, "0 9 * * *", null, Instant.parse("2026-12-01T00:00:00Z"));
         task.changeMissedPolicy(MissedPolicy.SKIP);
         tasks.save(task);
     }

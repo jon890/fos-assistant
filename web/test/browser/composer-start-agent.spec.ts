@@ -53,7 +53,7 @@ test("입력창 아래 줄에 사진 단추와 모델 단계와 보내기가 테
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("비어 있는 기본 대화는 넓은 화면 머리 줄이나 휴대폰 위 막대에 비서 이름을 보이고 고르는 목록이 없다", async ({ page }, testInfo) => {
+test("비어 있는 기본 대화는 휴대폰 위 막대에 앱 이름을 보이고 넓은 화면 머리 줄에는 비서 이름이 없으며 고르는 목록이 없다", async ({ page }, testInfo) => {
   await narrowOnMobile(page, testInfo);
   await page.goto("/");
   await waitForStartComposer(page);
@@ -63,12 +63,14 @@ test("비어 있는 기본 대화는 넓은 화면 머리 줄이나 휴대폰 �
     // 휴대폰의 기본 대화에는 머리 줄이 없다.
     await expect(page.getByRole("main").getByTestId("agent-badge")).toBeHidden();
   } else {
-    await expect(page.getByRole("main").getByTitle("브라우저 비서")).toBeVisible();
+    // 기본 대화의 머리 줄은 기본 비서의 이름표와 이름을 그리지 않는다(chat-service-connection spec REQ13).
+    await expect(page.getByTestId("conversation-status")).toBeAttached();
+    await expect(page.getByRole("main").getByTitle("브라우저 비서")).toBeHidden();
   }
   await expect(page.getByRole("menuitemradio")).toHaveCount(0);
 });
 
-test("새 대화에서 보내면 기본 비서의 대화가 시작되고 머리 줄에 비서 이름이 보인다", async ({ page }, testInfo) => {
+test("새 대화에서 보내면 기본 비서의 대화가 시작되고 넓은 화면 머리 줄에 비서 이름표가 없다", async ({ page }, testInfo) => {
   await narrowOnMobile(page, testInfo);
   await page.goto("/new");
   await waitForStartComposer(page);
@@ -78,12 +80,12 @@ test("새 대화에서 보내면 기본 비서의 대화가 시작되고 머리 
   await expect(page).toHaveURL(CONVERSATION_URL);
   await expect(page.getByTestId("assistant-message").last()).toBeVisible({ timeout: 30_000 });
 
-  // 메시지가 있는 대화는 머리 줄에 그 대화의 이름표만 있고 목록을 여는 단추가 없다(app-shell 스펙의 REQ10).
+  // 메시지가 있는 기본 대화는 머리 줄에 이름표도 목록을 여는 단추도 없다(app-shell 스펙의 REQ10, chat-service-connection 스펙의 REQ13).
   if (testInfo.project.name === "mobile") {
     await expect(page.getByRole("banner").getByTestId("top-bar-title")).toHaveText("브라우저 비서");
   } else {
-    await expect(page.getByRole("main").getByTitle("브라우저 비서")).toBeVisible();
-    await page.getByRole("main").getByTestId("agent-badge").first().click();
+    await expect(page.getByRole("main").getByTitle("브라우저 비서")).toBeHidden();
+    await expect(page.getByRole("main").getByTestId("agent-badge")).toBeHidden();
     await expect(page.getByRole("menuitemradio")).toHaveCount(0);
   }
 });

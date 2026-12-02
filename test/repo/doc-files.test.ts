@@ -40,8 +40,8 @@ function featureProblemOf(name: string): string | undefined {
   const match = FEATURE_FOLDER_FILE.exec(name);
   if (!match) return "기능 폴더 <영역>/<id>/ 에는 README.md, spec.md, design.md, tasks/<계획>/index.json, phase-NN.md, verification-plan.md, remote-verification.md 만 둔다";
   const connector = CONNECTOR_ID.exec(match[2])?.[1];
-  if (connector && !existsSync(join(REPO_ROOT, "hermes/connectors", connector))) {
-    return "플러그인별 기능 폴더는 같은 이름의 hermes/connectors/<id>/ 가 있어야 한다";
+  if (connector && !existsSync(join(REPO_ROOT, "connectors", connector))) {
+    return "플러그인별 기능 폴더는 같은 이름의 connectors/<id>/ 가 있어야 한다";
   }
   return undefined;
 }
@@ -60,10 +60,13 @@ const OUTSIDE_DOCS = [
   /^(?:.+\/)?(?:AGENTS|CLAUDE)\.md$/,
   /\/skills\/(?:.+\/)?SKILL\.md$/,
   /^hermes\/skill-packages\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
-  /^hermes\/connectors\/[^/]+\/ICON-SOURCE\.md$/,
+  /^connectors\/[^/]+\/ICON-SOURCE\.md$/,
   // 서비스 전용 플러그인의 에이전트 스킬은 대시보드 plugin 이 SKILL.md 와 references, templates 를 복사해 스킬이 읽는다.
   /^connectors\/[^/]+\/plugin\/agent-skills\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
   /^connectors\/[^/]+\/plugin\/ICON-SOURCE\.md$/,
+  // 플러그인의 바뀐 점이다. 대시보드 plugin 이 읽어 연결 화면에 보인다(docs/features/connectors/plugin-version/spec.md).
+  /^connectors\/[^/]+\/CHANGELOG\.md$/,
+  /^connectors\/[^/]+\/plugin\/CHANGELOG\.md$/,
   /^tasks\//,
   /^\.claude\/spec-overlay\.md$/,
   // plan 스킬은 저장소의 파일 길이 기준을 이 파일에서 읽는다.
@@ -200,7 +203,7 @@ test("기능 목록과 영역 목록 파일은 기능 README 에서 만든 내�
 });
 
 test("코드 옆 README 와 스킬, 계획서는 docs 밖에 둘 수 있다", () => {
-  for (const file of [".claude/spec-overlay.md", ".claude/plan-overlay.md", ".claude/verify-overlay.md", "README.md", "README.ko.md", "hermes/plugins/fos-ctx/README.md", "hermes/AGENTS.md", "hermes/connectors/gmail/skills/mail/SKILL.md", "hermes/skill-packages/x/SKILL.md", "hermes/skill-packages/x/references/y.md", "tasks/plan1-x/phase-01.md"]) {
+  for (const file of [".claude/spec-overlay.md", ".claude/plan-overlay.md", ".claude/verify-overlay.md", "README.md", "README.ko.md", "hermes/plugins/fos-ctx/README.md", "hermes/AGENTS.md", "connectors/gmail/skills/mail/SKILL.md", "hermes/skill-packages/x/SKILL.md", "hermes/skill-packages/x/references/y.md", "tasks/plan1-x/phase-01.md"]) {
     assert.equal(problemOf(file), undefined, file);
   }
 });

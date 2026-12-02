@@ -1,5 +1,5 @@
 import { CONVERSATION_URL, expect, setSession, test } from "./fixtures.ts";
-import { openConversationWith, restorePrimaries } from "./helpers.ts";
+import { archiveConversation, openConversationWith, restorePrimaries } from "./helpers.ts";
 import type { BrowserContext, Page } from "../../node_modules/@playwright/test/index.js";
 
 /**
@@ -74,12 +74,17 @@ test("주인이 소개, 아이콘, 색을 저장하면 목록과 대화의 이�
 
   // 그 에이전트와의 대화에서 답 줄에 그 이름표가 보인다. 좁은 화면에서도 보인다. 새 대화는 기본 비서로만 열리므로 지난 대화로
   // 연다(스펙 assistant-hub REQ4).
-  await openConversationWith(page, code, ownerOf(testInfo.project.name).email);
+  const email = ownerOf(testInfo.project.name).email;
+  const conversationId = await openConversationWith(page, code, email);
   await page.getByRole("textbox", { name: "메시지" }).fill("운동화 찾아줘");
   await page.getByRole("button", { name: "보내기" }).click();
   await expect(page).toHaveURL(CONVERSATION_URL);
   const answer = page.getByTestId("assistant-message").last();
   await expect(answer).toContainText("운동화 찾아줘", { timeout: 30_000 });
+  // 기본 대화는 대화의 에이전트 이름을 그리지 않는다(chat-service-connection spec REQ13). 보관함 대화로 옮겨 이름표를 본다.
+  await expect(answer.getByTestId("answer-agent-name")).toHaveCount(0);
+  await archiveConversation(conversationId, email);
+  await page.reload();
   await expect(answer.getByTestId("answer-agent-name")).toHaveText("쇼핑 담당");
   await expect(answer.getByTestId("agent-badge")).toHaveText("🛍️");
   await expect(answer.getByTestId("agent-badge")).toBeVisible();

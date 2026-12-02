@@ -40,7 +40,7 @@ test("main 에서만 도는 이미지 게시 workflow 와 묶음 조립은 무�
 });
 
 test("플러그인 README 는 존재 여부를 확인하는 hermes 검사만 돌린다", () => {
-  assert.deepEqual(running(["hermes/connectors/naver-blog/README.md"]), ["hermes"]);
+  assert.deepEqual(running(["connectors/naver-blog/README.md"]), ["hermes"]);
   assert.deepEqual(running([".github/CODEOWNERS"]), ["hermes"]);
 });
 
@@ -50,8 +50,11 @@ test("모듈 코드는 그 모듈과 그것을 띄우는 job 을 돌린다", () 
   assert.deepEqual(running(["connectors/career/plugin/src/github.ts"]), ["hermes"]);
   assert.deepEqual(running(["connectors/career/scripts/plugin-local/main.ts"]), ["hermes"]);
   assert.deepEqual(running(["connectors/career/scripts/agent-usage/agent_usage.py"]), ["hermes"]);
-  assert.deepEqual(running(["hermes/connectors/gmail/server.py"]), ["backend", "e2e", "hermes", "quality"]);
-  assert.deepEqual(running(["hermes/connectors/gmail/skills/gmail/SKILL.md"]), ["backend", "e2e", "hermes", "quality"]);
+  assert.deepEqual(running(["connectors/gmail/server.py"]), ["backend", "e2e", "hermes", "quality"]);
+  assert.deepEqual(running(["connectors/gmail/skills/gmail/SKILL.md"]), ["backend", "e2e", "hermes", "quality"]);
+  assert.deepEqual(running(["connectors/package.ts"]), ["backend", "e2e", "hermes", "quality"]);
+  assert.deepEqual(running(["connectors/Dockerfile"]), ["backend", "e2e", "hermes", "quality"]);
+  assert.deepEqual(running(["connectors/career/plugin/agent-skills/career/SKILL.md"]), ["hermes"]);
   assert.deepEqual(running(["hermes/docs/hermes-contract.md"]), ["hermes"]);
   assert.deepEqual(running(["web/test/node/a.test.ts"]), ["web"]);
   assert.deepEqual(running(["web/test/unit/a.test.ts"]), ["web"]);
@@ -74,13 +77,13 @@ test("브라우저 서버가 쓰는 테스트 지원 API 와 리소스는 브라
 });
 
 test("플러그인 카드가 읽는 manifest 와 아이콘 변경도 브라우저 검사를 돌린다", () => {
-  for (const file of ["hermes/connectors/gmail/assistant.json", "hermes/connectors/naver-blog/icon.svg"]) {
+  for (const file of ["connectors/gmail/assistant.json", "connectors/naver-blog/icon.svg"]) {
     assert.deepEqual(running([file]), ["backend", "browser", "e2e", "hermes", "quality"], file);
   }
 });
 
 test("모듈 안의 설정과 의존 목록도 모듈 코드로 본다", () => {
-  for (const file of ["web/package.json", "web/pnpm-lock.yaml", "web/Dockerfile", "backend/build.gradle.kts", "hermes/connectors/naver-blog/bun.lock"]) {
+  for (const file of ["web/package.json", "web/pnpm-lock.yaml", "web/Dockerfile", "backend/build.gradle.kts", "connectors/naver-blog/bun.lock"]) {
     assert.ok(running([file]).length >= 4, file);
   }
 });
@@ -372,7 +375,7 @@ function workflowJobs(): Map<string, string> {
 // 한 판정이 job 여럿을 묶으면 works 에 모두 적는다.
 const GATED = [
   { flag: "backend", works: ["backend-tests"], gate: "backend" },
-  { flag: "browser", works: ["browser"], gate: "browser-required" },
+  { flag: "browser", works: ["browser-backend", "browser"], gate: "browser-required" },
   { flag: "e2e", works: ["e2e-tests"], gate: "e2e" },
   { flag: "hermes", works: ["hermes-connectors", "hermes-python"], gate: "hermes" },
 ];
@@ -382,7 +385,8 @@ test("무거운 job 은 자기 판정 값으로만 돌고, 필수 검사 job 은
   for (const { flag, works, gate: gateJob } of GATED) {
     for (const work of works) {
       const workBody = jobs.get(work) ?? assert.fail(`${work} job 이 없다`);
-      assert.match(workBody, /^ {4}needs: changes\n {4}if: needs\.changes\.outputs\.([a-z0-9]+) == 'true'\n/m, work);
+      // 같은 판정의 앞 job 결과를 받아 쓰는 job(browser 가 browser-backend 의 묶음을 받는다)은 그 job 도 needs 에 둔다.
+      assert.match(workBody, /^ {4}needs: (changes|\[changes, [a-z0-9, -]+\])\n {4}if: needs\.changes\.outputs\.([a-z0-9]+) == 'true'\n/m, work);
       assert.equal(/needs\.changes\.outputs\.([a-z0-9]+) == 'true'/.exec(workBody)?.[1], flag, work);
     }
 
@@ -503,7 +507,7 @@ test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 �
   }
 });
 
-test("통합 뒤에도 필수 검사 이름 9개를 한 번씩 유지하고, 전체 검사 job 은 browser-pure 를 더해 21개다", () => {
+test("통합 뒤에도 필수 검사 이름 9개를 한 번씩 유지하고, 전체 검사 job 은 browser-pure 와 browser-backend 를 더해 22개다", () => {
   const jobs = workflowJobs();
   const names = [...jobs.values()].flatMap((body) => {
     const name = /^ {4}name: (.+)$/m.exec(body)?.[1];
@@ -514,8 +518,8 @@ test("통합 뒤에도 필수 검사 이름 9개를 한 번씩 유지하고, 전
     assert.equal(names.filter((candidate) => candidate === name).length, 1, name);
   }
   // browser-failures 와 e2e-failures 는 성공한 PR 에서, bun-audit 은 모든 PR 에서 생략된다. backend 2개, browser 6개, 폭별 판정 2개다.
-  // hermes-tests 를 hermes-connectors 와 hermes-python 으로 나누어 20개가 됐고, browser-pure 를 더해 21개다.
-  assert.equal(jobs.size - 3 + (2 - 1) + (6 - 1) + (2 - 1), 21);
+  // hermes-tests 를 hermes-connectors 와 hermes-python 으로 나누어 20개가 됐고, browser-pure 를 더해 21개, shard 가 나눠 쓰는 browser-backend 를 더해 22개다.
+  assert.equal(jobs.size - 3 + (2 - 1) + (6 - 1) + (2 - 1), 22);
 });
 
 test("서버 없는 브라우저 spec 은 자기 판정 값으로 돌고 Control Plane 없이 test:browser:pure 만 부른다", () => {

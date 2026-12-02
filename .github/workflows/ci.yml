@@ -115,11 +115,11 @@ jobs:
           bun-version-file: .tool-versions
       - name: 원고 snapshot 합성 fixture 준비
         run: |
-          bun install --cwd hermes/connectors/naver-blog --frozen-lockfile
-          bun run --cwd hermes/connectors/naver-blog build
+          bun install --cwd connectors/naver-blog --frozen-lockfile
+          bun run --cwd connectors/naver-blog build
       # 금융 producer 왕복 검사가 tossinvest 테스트 원본을 생성하고 금융 SDK를 bundle한다.
       - name: 금융 producer 왕복 fixture 의존성
-        run: bun install --cwd hermes/connectors/tossinvest --frozen-lockfile
+        run: bun install --cwd connectors/tossinvest --frozen-lockfile
       # ContentDraftJobLoopbackTest 의 합성 runner 가 첫 검사에서 Chrome image 를 빌드한다(66~76초). 그 image 의 태그는
       # 최종 Dockerfile(test.Dockerfile 에 runner 가 줄을 덧붙인 것), package.json, bun.lock 의 hash 다. 캐시 키는
       # 이 입력 파일들에 runner 파일을 더한 hash 라서 태그보다 넓게 바뀐다.
@@ -130,7 +130,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/loopback-image.tar
-          key: loopback-image-${{ runner.os }}-${{ hashFiles('hermes/connectors/naver-blog/scripts/test.Dockerfile', 'hermes/connectors/naver-blog/tests/content-snapshot-loopback-runner.ts', 'hermes/connectors/naver-blog/package.json', 'hermes/connectors/naver-blog/bun.lock') }}
+          key: loopback-image-${{ runner.os }}-${{ hashFiles('connectors/naver-blog/scripts/test.Dockerfile', 'connectors/naver-blog/tests/content-snapshot-loopback-runner.ts', 'connectors/naver-blog/package.json', 'connectors/naver-blog/bun.lock') }}
       - name: 합성 loopback image 복원
         if: matrix.suite == 'unit' && steps.loopback-image.outputs.cache-hit == 'true'
         run: docker load --input "${{ runner.temp }}/loopback-image.tar"
@@ -231,10 +231,43 @@ jobs:
           JOB_RESULT: ${{ needs.quality.outputs.web-result }}
         run: node scripts/ci/ci-paths.mjs gate
 
+  # Control Plane 을 한 번만 빌드해 shard 에 나눠 준다. shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다.
+  browser-backend:
+    name: browser-backend
+    needs: changes
+    if: needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: smokeRun classpath 묶음 빌드
+        working-directory: backend
+        run: ./gradlew --quiet smokeBundle
+      # 파일 수천 개를 하나씩 올리지 않게 한 파일로 묶는다.
+      - name: 묶음 압축
+        run: tar -cf "$RUNNER_TEMP/smoke-bundle.tar" -C backend/build smoke-bundle
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          # 실패한 shard 만 다시 돌리면 이 job 은 다시 돌지 않으므로 attempt 를 이름에 넣지 않는다. 이 job 을 다시 돌리면 덮어쓴다.
+          name: smoke-bundle
+          path: ${{ runner.temp }}/smoke-bundle.tar
+          if-no-files-found: error
+          overwrite: true
+          # 하루 지난 실행에서 실패한 shard 만 다시 돌려도 받을 수 있게 사흘 둔다.
+          retention-days: 3
+
   browser:
     name: browser-${{ matrix.project }}-shard-${{ matrix.shard }}
     # runner 마다 웹, Control Plane, H2 메모리 DB 를 새로 띄운다. job 안에서는 직렬로 돈다.
-    needs: changes
+    # Control Plane 은 browser-backend 가 만든 묶음을 받아 Gradle 없이 띄운다(web/test/browser/fixtures.ts).
+    needs: [changes, browser-backend]
     if: needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -257,7 +290,15 @@ jobs:
         with:
           distribution: temurin
           java-version-file: .tool-versions
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: smoke-bundle
+          path: ${{ runner.temp }}
+      - name: Control Plane 묶음 풀기
+        working-directory: .
+        run: |
+          tar -xf "$RUNNER_TEMP/smoke-bundle.tar" -C "$RUNNER_TEMP"
+          echo "CONTROL_PLANE_SMOKE_BUNDLE=$RUNNER_TEMP/smoke-bundle" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
         with:
           package_json_file: web/package.json
@@ -339,7 +380,7 @@ jobs:
 
   browser-required:
     name: browser-${{ matrix.project }}
-    needs: [changes, browser]
+    needs: [changes, browser-backend, browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -362,7 +403,7 @@ jobs:
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           SHOULD_RUN: ${{ needs.changes.outputs.browser }}
-          JOB_RESULT: ${{ needs.browser.result }}
+          JOB_RESULT: ${{ needs.browser-backend.result != 'success' && needs.browser-backend.result || needs.browser.result }}
         run: node scripts/ci/ci-paths.mjs gate
       - name: 폭별 shard 결과 판정
         if: needs.changes.outputs.browser == 'true'
@@ -531,6 +572,12 @@ jobs:
           # PR 은 main 의 base, push 는 직전 main, 정기 실행은 현재 main 과 비교한다.
           MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: node scripts/checks/check-migration-versions.mjs "$MIGRATION_BASE"
+      # 설치되는 파일을 바꾼 저장소 플러그인이 버전을 올렸는지 PR 의 base 와 비교한다(connectors/README.md 의 「버전과 바뀐 점」).
+      - name: 플러그인 버전 올림 검사
+        if: github.event_name == 'pull_request'
+        env:
+          PLUGIN_BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/checks/check-plugin-versions.ts "$PLUGIN_BASE"
       - name: 기능 문서 covers 검사
         if: github.event_name == 'pull_request'
         env:
@@ -631,7 +678,7 @@ jobs:
       # 커넥터 묶음 검사가 남긴 것을 썼지만, job 을 나눈 뒤에는 새 checkout 에서 직접 만든다.
       - name: Python 테스트가 쓰는 커넥터 의존성과 entry 준비
         run: |
-          for connector in hermes/connectors/*/; do
+          for connector in connectors/*/; do
             [ -f "$connector/assistant.json" ] || continue
             bun install --cwd "$connector" --frozen-lockfile
             bun run --cwd "$connector" build

@@ -106,7 +106,7 @@ public class EventWatchService {
             }
             return new EventWatchView(connectorId, connectorId, "", false, false,
                 List.of(EventWatchBlocker.of(CheckBlockerCode.READINESS_UNKNOWN.name())),
-                serviceTime.zone().getId(), null, null, 0, false, false);
+                null, null, 0, false, false);
         }
     }
 
@@ -148,7 +148,6 @@ public class EventWatchService {
             binding.enabled(),
             blockers.isEmpty(),
             blockers,
-            serviceTime.zone().getId(),
             state == null ? null : state.lastCheckedAt(),
             state == null ? null : state.lastResult(),
             state == null ? 0 : state.lastNewCount(),

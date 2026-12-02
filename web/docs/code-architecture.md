@@ -97,7 +97,9 @@
 
 판정은 `components/shell/place-of.ts` 가 한다. 기본 대화에서 「대화」 를 다시 누르면 옮기지 않고 메시지를 맨 아래로 내린다(spec DECISION20). `/` 로 옮기면 서버가 같은 대화로 다시 넘겨 화면을 새로 읽기 때문이다.
 
-**아래 탭 바를 숨기는 곳.** 글 칸에 초점이 있고 보이는 화면(`visualViewport`)이 창보다 120px 넘게 줄었을 때(키보드), 옆 패널 시트가 화면을 덮는 동안, `/browser` 에서 숨긴다(spec DECISION19). 키보드 판정은 `use-keyboard-open.ts`, 시트는 `globals.css` 의 `body:has([data-slot="sheet-content"])` 규칙이 갖는다.
+**아래 탭 바를 숨기는 곳.** 옆 패널 시트가 화면을 덮는 동안과 `/browser` 에서 숨긴다(spec DECISION19). 시트는 `globals.css` 의 `body:has([data-slot="sheet-content"])` 규칙이 갖는다.
+
+**키보드가 올라온 동안.** 글 칸에 초점이 있고 보이는 화면(`visualViewport`)이 창보다 120px 넘게 줄었으면 body 를 보이는 화면의 높이와 위치에 고정한다. 아이폰 Safari 는 키보드가 올라와도 창이 줄지 않아, 이렇게 해야 탭 바가 키보드 바로 위에, 입력창이 그 위에 온다. 창이 함께 주는 안드로이드 Chrome 은 조건이 맞지 않아 `interactive-widget=resizes-content` 로 같은 배치가 된다. 판정과 값은 `use-keyboard-viewport.ts`, 고정은 `globals.css` 의 `html[data-keyboard="open"]` 규칙이 갖는다.
 
 **좁은 화면 위 막대는 한 줄이다.** 서랍 단추와 「새 대화」 는 없다. 제목은 화면이 정한 이름(기본 대화면 기본 비서 이름)이고 없으면 앱 이름이다. 기본 대화는 이름 아래에 맡긴 일 한 줄, 오른쪽 끝에 「할 일」 단추를 이 막대에 그리고, 대화 머리 줄은 휴대폰에서 숨긴다. 보관함 대화는 왼쪽에 「지난 대화」 로 돌아가는 단추가 있다. 위 막대의 자리는 화면 틀이 갖고 대화 화면이 그 자리에 그린다(`chat-chrome.tsx`).
 

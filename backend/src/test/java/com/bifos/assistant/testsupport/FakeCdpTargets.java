@@ -40,6 +40,8 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
     public final List<String> commands = new CopyOnWriteArrayList<>();
     /** 읽기 식의 {@code Runtime.evaluate} 답(JSON 글)이다. */
     public volatile String pageRead;
+    /** 로그인 판정 식({@code browser/login-form.js})의 답이다. 없으면 읽기 식과 같은 {@link #pageRead} 다. */
+    public volatile String loginForm;
 
 
     @Override
@@ -85,8 +87,8 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
                 String answer = switch (method) {
                     case "Page.getFrameTree" -> "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}";
                     case "Page.createIsolatedWorld" -> "{\"executionContextId\":7}";
-                    case "Runtime.evaluate" -> String.valueOf(params.get("expression")).contains("\"op\":")
-                        ? "{\"result\":{\"value\":{\"ok\":true}}}" : pageRead == null ? "{}" : pageRead;
+                    case "Runtime.evaluate" -> expression.contains("\"op\":") ? "{\"result\":{\"value\":{\"ok\":true}}}"
+                        : loginForm != null && expression.contains("USERNAME_AUTOCOMPLETE") ? loginForm : pageRead == null ? "{}" : pageRead;
                     case "Page.captureScreenshot" -> "{\"data\":\"/9j/AAA=\"}";
                     case "Input.insertText" -> {
                         inserted.add(String.valueOf(params.get("text")));
@@ -120,5 +122,6 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
         inserted.clear();
         commands.clear();
         pageRead = null;
+        loginForm = null;
     }
 }
