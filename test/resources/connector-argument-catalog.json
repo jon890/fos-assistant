@@ -43,6 +43,7 @@
     },
     "mcp_server": "gmail",
     "owner_browser": false,
+    "transport": "stdio",
     "owner_browser_login_url": null,
     "single_binding": false,
     "skills": [
@@ -391,6 +392,7 @@
     },
     "mcp_server": "naver-blog",
     "owner_browser": true,
+    "transport": "stdio",
     "owner_browser_login_url": "https://nid.naver.com/nidlogin.login",
     "single_binding": false,
     "skills": [
