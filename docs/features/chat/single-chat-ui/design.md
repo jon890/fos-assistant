@@ -44,7 +44,7 @@
 | web | 화면 틀, 설정 묶음, 보관함, 위 막대 한 줄, 맡긴 일 패널, 할 일 카드, 사용 사례 탭, 입력창, 카드 「⋯」, 원격 화면, 브리핑 설정 |
 | `hermes` 플러그인 | (PR2) 각 플러그인의 `assistant.json` 에 `use_cases` 를 더한다. 도구 코드는 바꾸지 않는다 |
 
-층 순서는 `TopLevelPackageOrder.ORDER` 가 갖는다(rule-3, ADR-068). 아래층에서 위로 `notification`, `chat`, `proactive`, `orchestration`, `mcp`, `connector`, `task` 차례이고 위층만 아래층을 부른다. 그래서 이렇게 잇는다.
+층 순서는 `TopLevelPackageOrder.ORDER` 가 갖는다(rule-3, [ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)). 아래층에서 위로 `notification`, `chat`, `proactive`, `orchestration`, `mcp`, `connector`, `task` 차례이고 위층만 아래층을 부른다. 그래서 이렇게 연결한다.
 
 - `proactive.check` 와 `chat.nextturn` 이 `chat.room.RoomNotices` 를 직접 부른다. `chat` 이 `proactive` 의 사건을 듣지 않는다
 - `chat.room` 은 아래층인 `notification` 의 사건을 듣는다
@@ -347,7 +347,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 | 자리 | 브리핑 트리 |
 | --- | --- |
-| 시작 전 toolset 점검 | 하지 않는다. 기본 비서는 셸과 위임 toolset 을 켜 두므로 막으면 돌지 못한다. 사건 감지와 같은 까닭이다(ADR-20261105 / event-watch 의 개정) |
+| 시작 전 toolset 점검 | 하지 않는다. 기본 비서는 셸과 위임 toolset 을 켜 두므로 막으면 돌지 못한다. 사건 감지와 같은 까닭이다([ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 개정) |
 | 안전 목록 밖의 도구 | fos-ctx 의 `pre_tool_call` 이 묻고 `EventToolGuard` 가 막는다. 사건 실행 트리를 찾는 순서에 「기본 대화에서 도는 `BRIEFING` 살펴보기」 를 더한다. 지금 그 판정은 사건 실행이 점검 대화에서만 돈다고 보므로, 루트 session 의 실행이 기본 대화의 `BRIEFING` 살펴보기 turn 인지도 본다. 맡은 전문 에이전트의 session 은 첫 단계(등록된 자식)에서 같은 트리로 풀려 같이 막힌다. 그래서 전문 에이전트가 셸이나 브라우저 조작 도구를 가졌어도 브리핑 트리에서는 부르지 못한다 |
 | 맡기기 | 지금 살펴보기 트리는 맡기기를 모두 거절한다(`AgentDelegationService` 의 `CHECK_TARGET`). ADR-083 이 「다른 에이전트는 셸이나 브라우저를 가질 수 있어 읽기 경계 밖」 이라 막은 것이다. 브리핑 계기에서만 이 거절을 푼다. 맡길 때마다 맡을 에이전트가 요청자가 주인인 기본 비서가 아닌 에이전트이고 그 profile 에 판정 plugin 이 있는지 다시 읽는다(`ProactiveCheckGuard.briefingDelegateAllowed`). 발화 때 고른 목록을 저장할 칸을 두지 않기 위해서다. 위 줄의 tool-guard 가 그 에이전트의 위험한 도구를 막으므로 ADR-083 의 까닭이 브리핑 트리에서는 풀린다. 맡기기 수 상한은 두지 않는다(DECISION14) |
 | 맡긴 결과 받기 | 살펴보기 트리는 맡긴 결과를 기다리지 않고(`DelegationWaiter` 가 `NOT_WAITED`), 끝날 때 트리의 결과를 전했다고 적는다. 그래서 브리핑 지시가 맡긴 뒤 `agent_status` 의 기다리기로 결과를 받은 다음 답을 쓰라고 한다. 루트가 먼저 끝나면 남은 결과는 버려진다 |
@@ -455,7 +455,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | PR2 | 사용 사례 선언과 묶음 API, 플러그인이 필요 없는 사례(`general.json`), 저절로 붙이기, 에이전트 상세의 연결 입구 지우기, 품질 묶음 | `connector.md`(연결 뒤 전문 에이전트에 붙이기, API), `agent-team.md`(전문 에이전트 만들기), `assistant-hub.md`, `web/docs/code-architecture.md`, `connectors/README.md` 와 플러그인 README, 대시보드 plugin README, `backend/docs/code-architecture.md`(`usecase`) |
 | PR3 | 「＋」 메뉴 | `app-shell.md`(입력창) |
 | PR4 | 카드 「⋯」 와 그만두기, 붙여넣기와 확대 | `mobile-default-chat.md`(카드), `user-browser.md`, `backend/docs/data-schema.md` |
-| PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, ADR-20261105 / event-watch 의 대체된 부분 |
+| PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 대체된 부분 |
 
 PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따로 갈 수 있고(「실패와 일관성」 의 「배포 순서(PR1)」 에서 서버가 먼저 가는 경우), PR1b2 는 PR1a2 의 옆 패널 절과 PR1a 의 알림 줄을 쓰고, 그것이 「지금 볼 것」 을 대신하므로 뒤에 간다. PR2 는 PR1b2 의 사용 사례 탭 위에 쌓는다. PR3, PR4, PR5 는 PR1 과 따로 갈 수 있다. 자동 turn 의 날 바뀜과 요약 단락은 PR1a 와 PR5 가운데 먼저 가는 쪽이 만들고 뒤의 PR 이 쓴다.
 계획서는 PR 마다 `docs/features/chat/single-chat-ui/tasks/<계획>/` 에 두고 그 PR 에서 지운다.

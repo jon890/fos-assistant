@@ -20,7 +20,7 @@ const CONTRACT_TESTS = [
   "test_hermes_runs_stream_contract.py",
   // 사건 실행의 도구 판정이 기대는 내장 도구 목록과 코드 실행 안의 session 전달 지점이다(ADR-20261105 / event-watch).
   "test_tool_guard_contract.py",
-  // 사진 원본을 native 이미지로 넘기는 경로(도구 등록, 결과 변환, 실패 판정, 사건 필드)와 core 의 Pillow 고정이다(ADR-20261010 / attachment-inspect).
+  // 사진 원본을 native 이미지로 넘기는 경로(도구 등록, 결과 변환, 실패 판정, 사건 필드)와 core 의 Pillow 고정이다(ADR-20261202 / attachment-inspect-tool).
   "test_attachment_native_contract.py",
   // 만든 그림 올리기가 기대는 그림 결과의 모양과 캐시 폴더, hook 의 인자 처리다(ADR-20261119 / generated-image).
   "test_generated_image_contract.py",

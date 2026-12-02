@@ -4,7 +4,7 @@
 //   node scripts/ci/ci-paths.mjs changes  바뀐 파일로 job 마다 true/false 를 GITHUB_OUTPUT 에 쓴다
 //   node scripts/ci/ci-paths.mjs gate     CHANGES_RESULT, SHOULD_RUN, JOB_RESULT 로 필수 검사의 통과를 정한다
 //
-// 규칙과 까닭은 docs/adr/ADR-20261012-ci-path-filter.md 가 갖는다.
+// 규칙과 까닭은 docs/adr/ADR-20261202-ci-job-selection.md 가 갖는다.
 // 어느 규칙에도 맞지 않는 파일은 모든 job 을 돌린다. 새 디렉터리나 설정 파일이 검사를 건너뛰게 두지 않는다.
 // CI 의 changes job 은 의존을 설치하지 않으므로 Node 내장 모듈만 쓴다.
 import { execFileSync } from "node:child_process";
@@ -139,7 +139,7 @@ export function gate({ changes, run, result }) {
 /**
  * PR 판정에서 느린 검사를 뺀다. 전체 검사 라벨이 붙었으면 그대로 둔다.
  * keep 에 든 느린 job 은 라벨이 없어도 판정대로 돌린다.
- * 화면 회귀는 정기 실행이 하루 안에 잡는다. 결정과 까닭은 ADR-20261012-ci-path-filter 가 갖는다.
+ * 화면 회귀는 정기 실행이 하루 안에 잡는다. 결정과 까닭은 ADR-20261202-ci-job-selection 이 갖는다.
  */
 export function withoutSlow(result, full, keep = []) {
   if (full) return result;

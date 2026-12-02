@@ -92,7 +92,7 @@ final class MemoryEvalFixture {
 
     /**
      * 사례의 Memory 를 새로 넣는다. {@code supersedes} 가 참이면 {@code supersedes} 마다 옛 항목의 {@code superseded_by_memory_id} 에 새 항목을
-     * 적는다. 거짓이면 대체가 없는 구조다(ADR-20261102 / table-reduce-r2).
+     * 적는다. 거짓이면 대체가 없는 구조다(ADR-20261202 / table-drop-steps).
      */
     Map<String, Long> seed(Case each, boolean supersedes) {
         memories.deleteAll();

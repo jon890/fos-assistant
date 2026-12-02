@@ -1,10 +1,11 @@
 ## ADR-20261015 / memory-link: 기억 사이의 연결은 링크 표에 두고, 옛 값은 지우지 않고 「대체함」 링크로 주입에서 뺀다
 
-- **status**: `accepted` 연결 테이블과 `RELATED`, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 [ADR-20261102 / table-reduce-r2](../../backend/docs/adr/ADR-20261102-table-reduce-r2.md) 의 D4 가 지웠다. 대체는 `memory.superseded_by_memory_id` 로 남는다.
+- **status**: `superseded` 연결 테이블과 `RELATED`, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 [ADR-20261102 / table-reduce-r2](../../../backend/docs/adr/archive/ADR-20261102-table-reduce-r2.md) 의 D4 가 지웠다. 대체는 `memory.superseded_by_memory_id` 로 남는다.
+- **대체된 부분**: 결정 전체를 [ADR-20261202 / memory-supersede](../ADR-20261202-memory-supersede.md) 가 대체했다(2026-12-02 ADR 정리). 오래 남길 결정과 기각한 대안만 그 ADR 로 옮겼다. 원본의 나머지 내용은 당시의 맥락과 작업 기록이다.
 - Date: 2026-10-15
-- #310 의 처음 계획에 있던 `fact_kind` 로 값을 가르는 대체와, 저장할 때 ADD/UPDATE/NOOP 를 고르는 대체를 이 결정이 대신한다. 변하는 정도의 분류는 두지 않고, 정비 루프의 안전 규칙에 필요한 값 하나만 [ADR-20261015 / memory-maintenance](ADR-20261015-memory-maintenance.md) 가 둔다.
+- #310 의 처음 계획에 있던 `fact_kind` 로 값을 구분하는 대체와, 저장할 때 ADD/UPDATE/NOOP 를 고르는 대체를 이 결정이 대신한다. 변하는 정도의 분류는 두지 않고, 정비 루프의 안전 규칙에 필요한 값 하나만 [ADR-20261015 / memory-maintenance](../ADR-20261015-memory-maintenance.md) 가 둔다.
 - 2026-10-16 사용자 결정(판단의 분류를 테이블 컬럼이나 enum 으로 굳히지 않는다, #310 댓글)에 따라 링크 종류는 Control Plane 이 다르게 동작해야 하는 둘만 둔다.
-- [ADR-20261008 / memory-facts](ADR-20261008-memory-facts.md) 의 「같은 사실의 옛 값과 새 값이 함께 실릴 수 있다. 값 대체는 #310 의 2단계가 다룬다」 를 이 결정이 푼다.
+- [ADR-20261008 / memory-facts](../ADR-20261008-memory-facts.md) 의 "같은 사실의 옛 값과 새 값이 함께 실릴 수 있다. 값 대체는 #310 의 2단계가 다룬다" 를 이 결정이 푼다.
 - 구현은 #310 2단계의 단계 2 다. 이 ADR 이 머지될 때는 아직 만들지 않았다.
 
 ### 결정
@@ -20,7 +21,7 @@
 
 - 줄마다 누가 만들었는지(`AUTO`, `AGENT`, `HUMAN`)와 상태(`PROPOSED`, `ACTIVE`, `REVOKED`)를 둔다. 끊을 때 지우지 않고 `REVOKED` 로 바꾼다
 - 양 끝은 `ACCEPTED` 항목이어야 한다. `PROPOSED` 항목과 링크를 맺으면 승인되지 않은 글이 주입 경로에 간접으로 들어온다
-- `USER` 항목과 `GROUP` 항목 사이, 주인이 다른 `USER` 항목 사이에는 맺지 않는다. 두 범위가 한 항목처럼 섞이지 않는다는 [ADR-071](../../backend/docs/adr/ADR-071-여러-출처의-문맥은-항목마다-출처와-권한과-신선도를-지닌-묶음으로-조립한다.md) 의 원칙을 지킨다
+- `USER` 항목과 `GROUP` 항목 사이, 주인이 다른 `USER` 항목 사이에는 맺지 않는다. 두 범위가 한 항목처럼 섞이지 않는다는 [ADR-071](../../../backend/docs/adr/ADR-071-여러-출처의-문맥은-항목마다-출처와-권한과-신선도를-지닌-묶음으로-조립한다.md) 의 원칙을 지킨다
 
 **대체는 지우지 않고 표시한다. 「대체됨」 은 `memory` 의 상태가 아니라 `ACTIVE` 인 `SUPERSEDES` 링크로만 판정한다.**
 대체된 항목은 조립의 모든 층과 `memory_search`, `memory_read` 에서 빠진다. `/memory` 에는 「대체됨」 으로 보이고 판 기록은 그대로 남는다.
@@ -115,7 +116,7 @@
 ### 개정(2026-11-03, 사용자 결정 D4)
 
 잘 쓰지 않는 연결 기능을 줄이려고 위 결정의 대부분을 걷어 냈다. 운영에서 `memory_link` 는 `RELATED`·`ACTIVE` 한 줄뿐이었고 `SUPERSEDES` 는 0 줄이었다.
-근거와 진행은 [ADR-20261102 / table-reduce-r2](../../backend/docs/adr/ADR-20261102-table-reduce-r2.md) 의 기억 연결 묶음(D4)이 갖는다.
+근거와 진행은 [ADR-20261102 / table-reduce-r2](../../../backend/docs/adr/archive/ADR-20261102-table-reduce-r2.md) 의 기억 연결 묶음(D4)이 갖는다.
 
 | 위 결정 | 지금 |
 | --- | --- |

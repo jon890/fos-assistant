@@ -4,7 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 /**
- * 기억 항목 줄의 {@code embedding_*} 칸에 저장한 벡터다(ADR-20261015 / memory-hybrid-selection, ADR-20261102 / table-reduce-r2).
+ * 기억 항목 줄의 {@code embedding_*} 칸에 저장한 벡터다(ADR-20261015 / memory-hybrid-selection, ADR-20261202 / table-drop-steps).
  *
  * <p>벡터는 float 을 little-endian 4바이트씩 이어 저장한다. {@code textFingerprint} 는 모델 이름과 임베딩한 글을 주인 key 로 낸
  * HMAC 이다({@link com.bifos.assistant.memory.application.MemoryTexts#embeddingFingerprint}). 항목의
