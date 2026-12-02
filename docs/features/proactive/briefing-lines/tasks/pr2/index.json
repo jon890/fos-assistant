@@ -1,0 +1,28 @@
+{
+  "name": "pr2",
+  "description": "토스증권 플러그인의 브리핑 줄 도구와 보유 종목 뉴스 안내",
+  "pr_scope": "토스증권 플러그인에 브리핑 줄 도구 get_briefing_lines 와 briefing 선언(도구, 뉴스 안내 글)을 더하고 테스트로 지킨다.",
+  "deferred": [],
+  "status": "in_progress",
+  "created_at": "2026-12-02",
+  "spec": "docs/features/proactive/briefing-lines/spec.md",
+  "design": "docs/features/proactive/briefing-lines/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": [
+    "REQ8",
+    "REQ9"
+  ],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ8",
+        "REQ9"
+      ]
+    }
+  ]
+}
