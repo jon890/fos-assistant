@@ -873,11 +873,12 @@ class TaskRunStarterTest {
         starter.startQueued(NOW);
         Long conversationId = awaitFinished(first).conversationId();
         new TransactionTemplate(transactionManager)
-            .executeWithoutResult(status -> assertThat(conversations.chooseModelTierIfActive(
+            .executeWithoutResult(status -> assertThat(conversations.chooseModelIfActive(
                 conversationId,
                 fixture.owner().id(),
                 ModelSelectionMode.TIER,
-                ModelTier.INSTANT))
+                ModelTier.INSTANT,
+                null))
                     .as("사용자가 고른 칸")
                     .isEqualTo(1));
 

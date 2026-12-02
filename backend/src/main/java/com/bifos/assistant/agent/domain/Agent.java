@@ -259,6 +259,12 @@ public class Agent extends AuditedEntity {
     }
 
 
+    /** 이 사용자가 올린 첨부를 이 에이전트에게 줄 수 있다. 그 사용자가 주인인 비공개 에이전트만이다(ADR-091). */
+    public boolean acceptsAttachmentsFrom(Long userId) {
+        return acceptsAttachments() && ownerUserId.equals(userId);
+    }
+
+
     /**
      * Hermes 가 셸·파일·사진 도구를 돌릴 격리 실행 공간의 주인 키다(ADR-091).
      *

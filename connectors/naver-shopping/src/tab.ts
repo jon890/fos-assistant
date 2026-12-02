@@ -3,6 +3,7 @@ import { classifyPage, humanStepError, naverHost } from "./classify.ts";
 import { ToolError } from "./errors.ts";
 import { GLOBAL_OBJECT, PAGE_PROBE, READY_STATE } from "./expressions.ts";
 import { watchResponses } from "./responses.ts";
+import { isCatalogSellersApi } from "./catalog-api.ts";
 import { isStoreApi } from "./store-api.ts";
 
 export type TabOptions = {
@@ -234,7 +235,10 @@ export async function workInTab<T>(
       options.apiWaitMs,
     );
     if (options.wide !== false) await page.setViewport();
-    await page.watchResponses(isStoreApi);
+    // 상품 화면의 상품, 혜택 요청과 가격비교 화면의 판매처 목록 요청만 받아 둔다.
+    await page.watchResponses(
+      (address) => isStoreApi(address) || isCatalogSellersApi(address),
+    );
     const nav = await page.navigate(url);
     // 이동 자체가 실패하면(망 오류) Chrome 오류 화면도 준비 상태가 된다. 화면 바뀜이 아니라 일시 장애로 답한다.
     if (nav?.errorText) throw new ToolError("NAVER_SHOPPING_UNAVAILABLE");
