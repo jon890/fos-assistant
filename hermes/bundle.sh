@@ -14,6 +14,7 @@
 #     default-config.yaml.template     profile-template/config.yaml.template 에 MCP 주소를 채운 것(--keep-placeholder 면 자리 표시 그대로)
 #     profile-plugins/<이름>/          틀의 plugins.enabled 가 켜는 plugin
 #     runtime/*.py                    관리 bootstrap이 별도로 import 하는 일반 addon
+#     model-providers/<id>/provider.json  hermes/model-providers/ 그대로. provider 선언이다
 #
 # 묶음을 Hermes 에 넣고 대시보드를 다시 띄우는 것은 운영 저장소가 한다. 근거는 ADR-041 이 갖는다.
 set -euo pipefail
@@ -108,6 +109,9 @@ cp -- "$DASHBOARD_PLUGIN/"*.py "$DASHBOARD_PLUGIN/plugin.yaml" "$OUT/"
 cp -- "$DASHBOARD_PLUGIN/connector_diagnostics_source.json" "$OUT/"
 mkdir -- "$OUT/runtime"
 cp -- "$SCRIPT_DIR/runtime/"*.py "$OUT/runtime/"
+if [[ -d "$SCRIPT_DIR/model-providers" ]]; then
+  cp -R -- "$SCRIPT_DIR/model-providers" "$OUT/model-providers"
+fi
 
 # 주소를 글자 그대로 넣는다. sed 의 구분자와 특수 글자를 피하려고 Python 으로 바꾼다.
 python3 - "$TEMPLATE" "$OUT/default-config.yaml.template" "$PLACEHOLDER" "$MCP_URL" <<'PY' \

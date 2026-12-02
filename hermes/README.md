@@ -41,6 +41,7 @@ upstream 에 공식 설정이 생길 때 다시 본다. 까닭과 재검토 조�
 | 실행기에 넘기는 key 파일 위치 | 바인딩 설치가 대시보드의 `FOS_ASSISTANT_CONNECTOR_VAULT_KEY_FILE` 값과 보관 파일 디렉터리를 로컬 플러그인의 서버 정의 env 에 넣는다 | gateway 의 MCP 자식이 그 경로로 key 파일과 보관 파일을 읽는다. 대시보드와 gateway 가 같은 파일 시스템과 계정에서 돌아야 한다. key 파일 자리를 바꾸면 상태 조회가 그 바인딩들을 「설치 안 됨」 으로 답하므로 연결 확인으로 다시 설치하고 gateway 를 재시작한다 |
 | 「key 필수」 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_VAULT_KEY_REQUIRED` | `true` 면 key 를 쓸 수 없을 때 보관 파일 쓰기를 503 으로 거절한다. 비우거나 `false` 면 평문으로 쓰고 경고한다. 그 밖의 값은 켠 것으로 본다. 운영은 켠다 |
 | 스킬 루트 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_SKILL_AGENT_ROOT` | |
+| provider 플러그인 원본 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT` | 절대 경로다. 그 아래에 provider 선언의 `plugin` 이름으로 된 폴더가 있으면 `GET /api/model-providers` 가 그 선언을 `installable` 로 답한다. 없거나 절대 경로가 아니면 모든 선언이 설치할 수 없음이다 |
 | 셸 실행 공간 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_SANDBOX` | 값의 모양은 아래 「셸 실행 공간」 에 있다. 없거나 읽지 못하면 `terminal`, `file`, `code_execution`, `vision`, `image_gen`, `video_gen` 을 켜는 도구 저장을 409 로 거절한다 |
 | 플러그인 정책을 물을 주소 | gateway 프로세스의 환경 변수 `FOS_CTX_POLICY_URL` | Control Plane 의 `/internal/hermes/connector-policy` 다. 없으면 `fos-ctx` 가 플러그인을 설치한 profile 의 플러그인 도구를 모두 막는다. 도구 판정 주소(`/internal/hermes/tool-guard`)도 이 값의 마지막 조각을 바꿔 만든다. 없으면 안전 목록 밖의 도구가 모든 profile 에서 막힌다 |
 | 자식 session 을 등록할 주소 | gateway 프로세스의 환경 변수 `FOS_CTX_SUBAGENT_URL` | 없으면 등록하지 않는다. 등록이 없는 자식의 호출은 Control Plane 이 거절한다 |

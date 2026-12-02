@@ -69,7 +69,15 @@ final class ConnectorCatalogDecoder {
             ConnectorEventWatch.read(item.get("event_watch")),
             oauth(item, fields, standard),
             ConnectorUseCase.read(item.get("use_cases")),
-            ConnectorScheduledTask.read(item.get("scheduled_tasks")));
+            ConnectorScheduledTask.read(item.get("scheduled_tasks")),
+            readable && schema(schema) == SCHEMA_DECLARING ? briefing(item.get("briefing")) : null);
+    }
+
+
+    private static ConnectorManifest.Briefing briefing(JsonNode declared) {
+        String tool = text(declared, "tool");
+        String instruction = text(declared, "instruction");
+        return tool == null && instruction == null ? null : new ConnectorManifest.Briefing(tool, instruction);
     }
 
 

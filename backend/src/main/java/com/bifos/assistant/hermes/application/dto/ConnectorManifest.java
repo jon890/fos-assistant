@@ -50,11 +50,17 @@ public record ConnectorManifest(
     ConnectorEventWatch eventWatch,
     ConnectorOAuthDeclaration oauth,
     List<ConnectorUseCase> useCases,
-    List<ConnectorScheduledTask> scheduledTasks) {
+    List<ConnectorScheduledTask> scheduledTasks,
+    Briefing briefing) {
+
+    /** 브리핑에 줄이나 안내를 주는 선언이다. */
+    public record Briefing(String tool, String instruction) {
+    }
 
 
     /** 선언하지 않은 도구를 호출마다 묻는 {@link #defaultToolPolicy} 값이다. */
     public static final String DEFAULT_TOOL_POLICY_ASK = "ask";
+
 
     public ConnectorManifest {
         description = description == null ? "" : description;
@@ -65,6 +71,20 @@ public record ConnectorManifest(
         appearance = appearance == null ? ConnectorAppearance.NONE : appearance;
         useCases = useCases == null ? List.of() : List.copyOf(useCases);
         scheduledTasks = scheduledTasks == null ? List.of() : List.copyOf(scheduledTasks);
+    }
+
+
+    /** 브리핑 선언을 모르는 기존 생성자다. */
+    public ConnectorManifest(String id, String title, String description, List<ConnectorField> fields,
+        String verifyTool, String mcpServer, int schema,
+        List<ConnectorTool> tools, List<String> skills, ConnectorAppearance appearance, boolean singleBinding,
+        boolean ownerBrowser, String ownerBrowserLoginUrl, JsonNode executionGuard, String executionGuardManifestSha256,
+        ConnectorSnapshotDeclaration snapshot, ConnectorUnknownErrors unknownErrors, String defaultToolPolicy,
+        ConnectorEventWatch eventWatch, ConnectorOAuthDeclaration oauth, List<ConnectorUseCase> useCases,
+        List<ConnectorScheduledTask> scheduledTasks) {
+        this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
+            appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
+            unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, null);
     }
 
 

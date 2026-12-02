@@ -1,11 +1,14 @@
 package com.bifos.assistant.chat.turn.presentation;
 
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.turn.application.DelegationLines;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.MemoryCaptureView;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
+import com.bifos.assistant.memory.application.dto.CapturedMemory;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MemoryCaptureController {
     private final MemoryCaptureService captures;
     private final ConversationAccess conversations;
+    private final DelegationLines delegations;
     private final CurrentUserProvider currentUser;
 
 
@@ -32,8 +36,13 @@ public class MemoryCaptureController {
     @GetMapping("/chat/conversations/{conversationId}/memory-captures")
     public List<MemoryCaptureView> list(@PathVariable UUID conversationId) {
         CurrentUser user = currentUser.require();
-        return captures.capturesOf(user, conversations.requireOwnId(user, conversationId)).stream()
-            .map(MemoryCaptureView::from)
+        Long ownId = conversations.requireOwnId(user, conversationId);
+        List<CapturedMemory> recorded = captures.capturesOf(user, ownId);
+        Map<Long, Long> answers = delegations.answerExecutionIds(
+            user, ownId, recorded.stream().map(entry -> entry.capture().executionId()).toList());
+        return recorded.stream()
+            .filter(entry -> answers.containsKey(entry.capture().executionId()))
+            .map(entry -> MemoryCaptureView.from(entry, answers.get(entry.capture().executionId())))
             .toList();
     }
 

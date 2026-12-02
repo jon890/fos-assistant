@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.connection.infra;
 
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.BriefingBinding;
+import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +20,21 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
 
 
     List<ConnectorConnection> findByUserIdIn(List<Long> userIds);
+
+
+    List<ConnectorConnection> findByUserIdAndStatus(Long userId, ConnectionStatus status);
+
+
+    @Query("select new com.bifos.assistant.connector.connection.domain.BriefingBinding(c, b.agent.id)"
+        + " from ConnectorConnection c left join ConnectorBinding b on b.connection = c and b.status = :bindingStatus"
+        + " where c.userId = :userId and c.status = :status order by c.id, b.id")
+    List<BriefingBinding> findBriefingBindings(@Param("userId") long userId, @Param("status") ConnectionStatus status,
+        @Param("bindingStatus") BindingStatus bindingStatus);
+
+
+    @Modifying
+    @Query("update ConnectorConnection c set c.briefingEnabled = :enabled where c.userId = :userId and c.connectorId = :connectorId")
+    int updateBriefingEnabled(@Param("userId") Long userId, @Param("connectorId") String connectorId, @Param("enabled") boolean enabled);
 
 
     /** 그 상태의 연결이다. 단추 연결의 예약 갱신이 쓸 수 있는 연결을 훑을 때 쓴다. */
