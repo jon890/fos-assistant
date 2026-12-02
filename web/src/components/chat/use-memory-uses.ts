@@ -36,25 +36,40 @@ export function useMemoryUses(
     latest.current = { executionIds, conversationId };
   });
 
+  /** 실행 번호마다 마지막으로 보낸 요청의 차례다. 늦게 온 앞 요청의 응답이 뒤 요청의 결과를 덮지 않게 한다(rule-68) */
+  const turnOf = useRef(new Map<number, number>());
   const ask = useCallback((id: string, ids: number[]) => {
     for (const chunk of executionIdChunks(ids)) {
+      const sent = new Map(
+        chunk.map((executionId) => {
+          const turn = (turnOf.current.get(executionId) ?? 0) + 1;
+          turnOf.current.set(executionId, turn);
+          return [executionId, turn] as const;
+        }),
+      );
       void readMemoryUses(id, chunk).then((result) => {
         if (latest.current.conversationId !== id) return;
+        // 이 요청 뒤에 다시 물은 실행은 뒤 요청의 응답에 맡긴다.
+        const current = chunk.filter(
+          (executionId) =>
+            turnOf.current.get(executionId) === sent.get(executionId),
+        );
+        if (current.length === 0) return;
         if (!result.ok) {
           // 읽지 못한 실행은 다음에 다시 묻게 물은 목록에서 뺀다.
           if (asked.current.conversationId === id)
-            for (const executionId of chunk)
+            for (const executionId of current)
               asked.current.ids.delete(executionId);
           return;
         }
-        const replaced = new Set(chunk);
+        const replaced = new Set(current);
         setLoaded((previous) => ({
           conversationId: id,
           uses: [
             ...(previous?.conversationId === id
               ? previous.uses.filter((use) => !replaced.has(use.executionId))
               : []),
-            ...result.data,
+            ...result.data.filter((use) => replaced.has(use.executionId)),
           ],
         }));
       });
