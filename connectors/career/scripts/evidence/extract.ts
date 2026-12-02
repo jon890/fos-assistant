@@ -94,7 +94,8 @@ function textOf(node: XmlNode): string {
   if (name === "w:br" || name === "w:cr") return "\n";
   if (name === "w:t") return childrenOf(node).map(textOf).join("");
   // 지운 글과 각주 참조는 읽을 사본에 넣지 않는다.
-  if (name === "w:del" || name === "w:delText" || name === "w:instrText") return "";
+  // 콘텐츠 컨트롤의 설정(`w:sdtPr`)은 글이 아니다.
+  if (name === "w:del" || name === "w:delText" || name === "w:instrText" || name === "w:sdtPr") return "";
   return childrenOf(node).map(textOf).join("");
 }
 
@@ -114,14 +115,27 @@ function paragraphToMarkdown(paragraph: XmlNode): string {
   return text;
 }
 
+/**
+ * 콘텐츠 컨트롤(`w:sdt` 의 `w:sdtContent`)과 사용자 XML(`w:customXml`)로 감싼 요소를 풀어 같은 층의 요소로 낸다.
+ * 서식 파일로 만든 이력서는 본문, 표의 줄과 칸을 이렇게 감싸는 일이 많다. 풀지 않으면 그 안의 경력이 사본에서 빠진다.
+ */
+function unwrap(nodes: XmlNode[]): XmlNode[] {
+  return nodes.flatMap((node) => {
+    const name = nameOf(node);
+    if (name === "w:sdt") return unwrap(childrenOf(find(childrenOf(node), "w:sdtContent") ?? {}));
+    if (name === "w:customXml") return unwrap(childrenOf(node));
+    return [node];
+  });
+}
+
 function tableToMarkdown(table: XmlNode): string {
-  const rows = childrenOf(table)
+  const rows = unwrap(childrenOf(table))
     .filter((child) => nameOf(child) === "w:tr")
     .map((row) =>
-      childrenOf(row)
+      unwrap(childrenOf(row))
         .filter((cell) => nameOf(cell) === "w:tc")
         .map((cell) =>
-          childrenOf(cell)
+          unwrap(childrenOf(cell))
             .filter((child) => nameOf(child) === "w:p")
             .map(paragraphToMarkdown)
             .filter(Boolean)
@@ -150,7 +164,7 @@ function docxToMarkdown(bytes: Uint8Array): string {
   const parser = new XMLParser({ preserveOrder: true, ignoreAttributes: false, trimValues: false, processEntities: true, parseTagValue: false });
   const root = parser.parse(new TextDecoder().decode(xml)) as XmlNode[];
   const body = childrenOf(find(childrenOf(find(root, "w:document") ?? {}), "w:body") ?? {});
-  const blocks = body
+  const blocks = unwrap(body)
     .map((node) => (nameOf(node) === "w:p" ? paragraphToMarkdown(node) : nameOf(node) === "w:tbl" ? tableToMarkdown(node) : ""))
     .filter((block) => block !== "");
   if (blocks.length === 0) throw new EvidenceExtractError("EVIDENCE_NO_TEXT", "DOCX 에 글이 없다");

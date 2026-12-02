@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { detectFormat, EvidenceExtractError, runEvidenceCommand } from "./extract.ts";
-import { makeDocx, makePdf, makePlainZip, paragraph, SAMPLE_DOCX_BLOCKS, SAMPLE_PDF_LINES } from "./test-documents.ts";
+import { makeDocx, makePdf, makePlainZip, paragraph, SAMPLE_DOCX_BLOCKS, SAMPLE_PDF_LINES, table } from "./test-documents.ts";
 
 let directory: string;
 let errors: string[];
@@ -59,6 +59,23 @@ describe("evidence extract", () => {
     const { code, out } = await extract(write("numbers.docx", makeDocx([paragraph("2021.10"), paragraph("007"), paragraph("1e3"), paragraph("1.50")])));
     expect(code).toBe(0);
     expect(readFileSync(out, "utf8")).toBe("2021.10\n\n007\n\n1e3\n\n1.50\n");
+  });
+
+  test("DOCX 콘텐츠 컨트롤 안의 문단, 표, 칸과 문단 안 컨트롤의 글도 사본에 넣는다", async () => {
+    // 서식 파일로 만든 이력서는 본문을 콘텐츠 컨트롤로 감싼다. 빠뜨리면 제목만 남은 사본이 성공으로 끝난다.
+    const control = (inner: string) => `<w:sdt><w:sdtPr><w:alias w:val="경력"/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+    const blocks = [
+      paragraph("경력기술서", "Title"),
+      control(paragraph("컨트롤 안 문단") + table([["기간", "역할"]])),
+      `<w:tbl>${control('<w:tr><w:tc><w:p><w:r><w:t>줄 컨트롤</w:t></w:r></w:p></w:tc></w:tr>')}<w:tr>${control('<w:tc><w:p><w:r><w:t>칸 컨트롤</w:t></w:r></w:p></w:tc>')}</w:tr></w:tbl>`,
+      `<w:p><w:r><w:t xml:space="preserve">앞 </w:t></w:r>${control('<w:r><w:t>문단 안 컨트롤</w:t></w:r>')}</w:p>`,
+      `<w:customXml>${paragraph("사용자 XML 안 문단")}</w:customXml>`,
+    ];
+    const { code, out } = await extract(write("controls.docx", makeDocx(blocks)));
+    expect(code).toBe(0);
+    const markdown = readFileSync(out, "utf8");
+    for (const text of ["# 경력기술서", "컨트롤 안 문단", "| 기간 | 역할 |", "| 줄 컨트롤 |", "| 칸 컨트롤 |", "앞 문단 안 컨트롤", "사용자 XML 안 문단"])
+      expect(markdown, text).toContain(text);
   });
 
   test("MD 와 TXT 는 그대로 복사한다", async () => {
