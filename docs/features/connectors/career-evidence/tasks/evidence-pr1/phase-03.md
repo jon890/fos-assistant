@@ -22,7 +22,7 @@
 
 ### 1. 가상 경력 문서 두 버전
 
-`connectors/career/scripts/evidence/fixtures/sample-career-v1.md`, `sample-career-v2.md`(신규). 실제 사람과 회사가 아닌 가상의 백엔드 개발자 경력 문서다. v2 는 같은 문서의 새 버전(프로젝트 하나 추가)이다. 두 문서에 문항이 찾을 낱말(가상 회사 이름)을 둔다.
+`connectors/career/scripts/evidence/fixtures/sample-career-v1.txt`, `sample-career-v2.txt`(신규). 실제 사람과 회사가 아닌 가상의 백엔드 개발자 경력 문서다. v2 는 같은 문서의 새 버전(프로젝트 하나 추가)이다. 두 문서에 문항이 찾을 낱말(가상 회사 이름)을 둔다.
 
 ### 2. `backend/src/main/resources/quality/bundles/career-evidence.json` (신규)
 
@@ -48,7 +48,7 @@ cd backend && ./gradlew test --tests 'com.bifos.assistant.quality.application.Ev
 
 | 파일 | 변경 |
 |---|---|
-| `connectors/career/scripts/evidence/fixtures/sample-career-v1.md` | 신규 |
-| `connectors/career/scripts/evidence/fixtures/sample-career-v2.md` | 신규 |
+| `connectors/career/scripts/evidence/fixtures/sample-career-v1.txt` | 신규 |
+| `connectors/career/scripts/evidence/fixtures/sample-career-v2.txt` | 신규 |
 | `backend/src/main/resources/quality/bundles/career-evidence.json` | 신규 |
 | `test/repo/quality-bundles.test.ts` | 수정 |
