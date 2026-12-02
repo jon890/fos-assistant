@@ -1,7 +1,7 @@
 import { useCallback, useInsertionEffect, useRef } from "react";
 
 /**
- * 메시지 줄의 `memo` 비교다. 목록이 그릴 때마다 새로 만드는 배열(그 답의 기억, 맡긴 줄)과 객체(판 자리, turn 복사본)는 한
+ * 메시지 줄의 `memo` 비교다. 목록이 그릴 때마다 새로 만드는 배열(그 답의 기억, 맡긴 줄)과 객체(버전 자리, turn 복사본)는 한
  * 단계 안의 값이 같으면 같은 것으로 본다. React 요소와 함수는 같은 참조여야 한다.
  */
 export function sameRowProps<T extends object>(previous: T, next: T): boolean {
