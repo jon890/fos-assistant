@@ -18,3 +18,5 @@ covers: `backend/src/main/java/com/bifos/assistant/task/application/TaskSchedule
 - 사용자가 대화에서 지출 리뷰를 부탁하면 같은 월말 리뷰 절차로 답한다.
 
 배포 뒤 확인은 기능 묶음 `spending-review`(`backend/src/main/resources/quality/bundles/spending-review.json`)다. 평가 사용자에게 정기 작업을 선언한 연결이 있으면 그 선언 지시로 대화를 열어 전문 에이전트에게 맡기는지 본다. 그런 연결이 없으면 문항을 건너뛴다.
+
+완료 증거(2026-12-02, 운영 배포 `345497702`): `spending-review` 묶음 평가는 문항 1개가 건너뜀이라 돌린 문항이 0개였고, 분모가 0이라 결과가 실패로 나왔다. 평가 사용자에게 가계부 연결이 없어서다. 가계부 플러그인 선언에 `scheduled_tasks` 가 있는 것은 확인했다. 평가 사용자에게 가계부 연결을 준비해 다시 평가할지는 남은 일이다.
