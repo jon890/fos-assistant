@@ -2,6 +2,10 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.connector.briefing.application.BriefingConnections;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorTool;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
@@ -22,7 +26,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +61,7 @@ public class BriefingSchedules implements FirstSignInListener {
     static final String DEFAULT_TIME = "07:00";
     static final String TITLE = "아침 브리핑";
 
+    private final BriefingConnections connections;
     private final TaskRepository tasks;
     private final AppUserRepository users;
     private final SignInRevocation revocation;
@@ -204,5 +211,29 @@ public class BriefingSchedules implements FirstSignInListener {
 
     private static ApiException unavailable() {
         return new ApiException(ErrorCode.AGENT_NOT_FOUND, "this user has no primary assistant for the morning briefing");
+    }
+
+
+    public void updateConnector(long userId, String connectorId, boolean enabled) {
+        connections.update(userId, connectorId, enabled);
+    }
+
+
+    public BriefingSetting withConnectors(long userId, BriefingSetting schedule) {
+        List<BriefingSetting.Connector> rows = connections.catalog().map(catalog -> connections.ready(userId).stream()
+            .filter(connection -> catalog.containsKey(connection.connectorId()))
+            .map(connection -> row(connection, catalog.get(connection.connectorId())))
+            .sorted(Comparator.comparing(BriefingSetting.Connector::title).thenComparing(BriefingSetting.Connector::connectorId))
+            .toList()).orElse(null);
+        return new BriefingSetting(schedule.enabled(), schedule.time(), schedule.timezone(), schedule.nextFireAt(), rows);
+    }
+
+
+    private static BriefingSetting.Connector row(ConnectorConnection connection, ConnectorManifest manifest) {
+        String tool = manifest.briefing() == null ? null : manifest.briefing().tool();
+        String summary = manifest.tools().stream()
+            .filter(each -> each.name().equals(tool))
+            .findFirst().map(ConnectorTool::summary).orElse(null);
+        return new BriefingSetting.Connector(manifest.id(), manifest.title(), summary, connection.briefingEnabled());
     }
 }

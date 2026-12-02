@@ -1,5 +1,8 @@
-package com.bifos.assistant.connector.connection.application;
+package com.bifos.assistant.connector.briefing.application;
 
+import com.bifos.assistant.connector.briefing.application.dto.BoundConnection;
+import com.bifos.assistant.connector.connection.application.ConnectorVerifier;
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.domain.BriefingBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
@@ -7,10 +10,14 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.VaultAccess;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +31,17 @@ public class BriefingConnections {
 
     private final ConnectorConnectionRepository connections;
     private final ConnectorVerifier verifier;
+    private final HermesConnectorClient dashboard;
+
+
+    public Optional<Map<String, ConnectorManifest>> catalog() {
+        try {
+            return Optional.of(ConnectorManifests.read(dashboard).stream()
+                .collect(Collectors.toUnmodifiableMap(ConnectorManifest::id, Function.identity(), (first, ignored) -> first)));
+        } catch (ApiException ex) {
+            return Optional.empty();
+        }
+    }
 
 
     public List<ConnectorConnection> ready(long userId) {
@@ -45,17 +63,13 @@ public class BriefingConnections {
     public void update(long userId, String connectorId, boolean enabled) {
         if (connections.updateBriefingEnabled(userId, connectorId, enabled) == 0
             && connections.findByUserIdAndConnectorId(userId, connectorId).isEmpty()) {
-            throw ConnectorErrors.notFound();
+            throw new ApiException(ErrorCode.CONNECTOR_NOT_FOUND, "no such connector");
         }
     }
 
 
     public CallResult call(ConnectorConnection connection, ConnectorManifest manifest) {
-        VaultAccess oauth = connection.fields().auth().usesOAuth() ? VaultAccess.CURRENT : null;
-        return verifier.callVault(connection.userId(), manifest, manifest.briefing().tool(), connection.vault(), oauth);
+        return verifier.briefing(connection, manifest);
     }
 
-
-    public record BoundConnection(ConnectorConnection connection, List<Long> agentIds) {
-    }
 }

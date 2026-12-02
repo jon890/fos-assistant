@@ -217,19 +217,7 @@ public class ProactiveCheckService {
         }
         ProactiveCheck check = null;
         try {
-            // 그 에이전트의 쓰기 허용 값을 지금 옮겨 적는다. 이 살펴보기의 경계는 옮겨 적은 값이 정한다(ADR-082).
-            // 사건 실행은 외부인이 보낸 항목이 깨우므로 쓰기 허용과 상관없이 읽기 경계다(ADR-20261105 / event-watch).
-            ProactiveCheck started = ProactiveCheck.started(
-                user.id(),
-                agent.id(),
-                conversation.id(),
-                trigger,
-                trigger == CheckTrigger.BRIEFING || trigger != CheckTrigger.EVENT && agent.proactiveCheckWritesAllowed(),
-                clock.instant());
-            if (trigger == CheckTrigger.BRIEFING) {
-                started.recordBriefingDelegates(delegates.stream().map(Delegate::id).toList());
-            }
-            check = saveLinked(started, beforeRun);
+            check = saveLinked(startedCheck(user, agent, conversation.id(), trigger, delegates), beforeRun);
             // 기본 대화의 session 은 사람의 turn 과 함께 쓰므로 살펴보기 수로 바꾸지 않는다. 하루 단위 요약이 바꾼다.
             boolean renew = trigger != CheckTrigger.BRIEFING && renewsSession(conversation);
             ProactiveCheckRun run = new ProactiveCheckRun(user, agent.id(), check, renew, event, delegates.stream().map(Delegate::code).toList(), briefing, deps());
@@ -252,6 +240,18 @@ public class ProactiveCheckService {
             throw ex;
         }
         return conversation.publicId();
+    }
+
+
+    private ProactiveCheck startedCheck(CurrentUser user, Agent agent, Long conversationId, CheckTrigger trigger,
+        List<Delegate> delegates) {
+        // 시작할 때 옮긴 값이 실행의 경계를 정한다. 사건 감지는 항상 읽기로 돌고 브리핑의 쓰기는 승인 카드로 간다.
+        boolean writesAllowed = trigger == CheckTrigger.BRIEFING || trigger != CheckTrigger.EVENT && agent.proactiveCheckWritesAllowed();
+        ProactiveCheck check = ProactiveCheck.started(user.id(), agent.id(), conversationId, trigger, writesAllowed, clock.instant());
+        if (trigger == CheckTrigger.BRIEFING) {
+            check.recordBriefingDelegates(delegates.stream().map(Delegate::id).toList());
+        }
+        return check;
     }
 
 

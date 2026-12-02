@@ -15,7 +15,7 @@ class BriefingLinesTest {
     @Test
     @DisplayName("줄의 줄바꿈과 공백을 정리하고 참고 표지만 옮긴다")
     void normalizesLines() {
-        assertThat(BriefingLines.read(JSON.readTree("""
+        assertThat(BriefingTargets.readLines(JSON.readTree("""
             {"lines":["  ","  새 소식\\n둘째 문장  ",{"text":" 어제 소식 ","reference":true},{"text":"새 항목"}]}
             """))).containsExactly(new Line("새 소식 둘째 문장", false), new Line("어제 소식", true), new Line("새 항목", false));
     }
@@ -27,7 +27,7 @@ class BriefingLinesTest {
         for (String data : new String[] {"{}", "{\"lines\":null}", "{\"lines\":[\"소식\",5]}",
             "{\"lines\":[{\"text\":\"소식\",\"reference\":\"true\"}]}",
             "{\"lines\":[{\"text\":\"소식\",\"extra\":true}]}"}) {
-            assertThatThrownBy(() -> BriefingLines.read(JSON.readTree(data))).isInstanceOf(BriefingLines.Invalid.class);
+            assertThatThrownBy(() -> BriefingTargets.readLines(JSON.readTree(data))).isInstanceOf(RuntimeException.class);
         }
     }
 
@@ -38,8 +38,8 @@ class BriefingLinesTest {
         String thousand = "가".repeat(1_000);
         var result = JSON.createObjectNode();
         var lines = result.putArray("lines").add(thousand).add(" " + thousand + " ");
-        assertThat(BriefingLines.read(result)).hasSize(2);
+        assertThat(BriefingTargets.readLines(result)).hasSize(2);
         lines.add("나");
-        assertThatThrownBy(() -> BriefingLines.read(result)).hasMessage("too_long");
+        assertThatThrownBy(() -> BriefingTargets.readLines(result)).hasMessage("too_long");
     }
 }

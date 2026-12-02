@@ -38,7 +38,6 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.task.presentation.BriefingController;
 import com.bifos.assistant.task.application.BriefingSchedules;
-import com.bifos.assistant.task.application.BriefingServices;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.domain.Task;
@@ -80,9 +79,6 @@ class BriefingRunTest extends EventWatchTestSupport {
 
     @Autowired
     TaskRunStarter starter;
-
-    @Autowired
-    BriefingServices services;
 
     @Autowired
     TaskRunRepository runs;
@@ -220,13 +216,13 @@ class BriefingRunTest extends EventWatchTestSupport {
     @DisplayName("서비스를 모두 끄면 줄을 부르지 않고 다시 켜면 브리핑한다")
     void disabledConnectionDoesNotContribute() throws InterruptedException {
         var connection = lineTool("{\"lines\":[\"새 소식\"]}");
-        services.update(user.id(), CONNECTOR, false);
+        briefings.updateConnector(user.id(), CONNECTOR, false);
 
         TaskRun skipped = fire(SEVEN);
 
         assertThat(skipped.reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
         verify(connector, never()).callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null);
-        services.update(user.id(), CONNECTOR, true);
+        briefings.updateConnector(user.id(), CONNECTOR, true);
         answerWith(BRIEFING);
         TaskRun finished = fire(SEVEN.plusSeconds(86_400));
 
@@ -246,7 +242,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         briefings.update(user, false, "07:00");
         var currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(user);
-        var mvc = MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, services))
+        var mvc = MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
 
         mvc.perform(get("/api/v1/briefing")).andExpect(status().isOk())

@@ -3,7 +3,6 @@ package com.bifos.assistant.task.presentation;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.task.application.BriefingSchedules;
-import com.bifos.assistant.task.application.BriefingServices;
 import com.bifos.assistant.task.application.dto.BriefingSetting;
 import com.bifos.assistant.task.presentation.TaskDtos.BriefingRequest;
 import com.bifos.assistant.task.presentation.TaskDtos.BriefingConnectorRequest;
@@ -24,27 +23,26 @@ public class BriefingController {
 
     private final CurrentUserProvider currentUser;
     private final BriefingSchedules briefings;
-    private final BriefingServices services;
 
 
     @GetMapping
     public BriefingSetting get() {
         CurrentUser user = currentUser.require();
-        return services.withConnectors(user.id(), briefings.get(user));
+        return briefings.withConnectors(user.id(), briefings.get(user));
     }
 
 
     @PutMapping
     public BriefingSetting update(@Valid @RequestBody BriefingRequest request) {
         CurrentUser user = currentUser.require();
-        return services.withConnectors(user.id(), briefings.update(user, request.enabled(), request.time()));
+        return briefings.withConnectors(user.id(), briefings.update(user, request.enabled(), request.time()));
     }
 
 
     @PutMapping("/connectors/{connectorId}")
     public BriefingSetting updateConnector(@PathVariable String connectorId, @Valid @RequestBody BriefingConnectorRequest request) {
         CurrentUser user = currentUser.require();
-        services.update(user.id(), connectorId, request.enabled());
-        return services.withConnectors(user.id(), briefings.get(user));
+        briefings.updateConnector(user.id(), connectorId, request.enabled());
+        return briefings.withConnectors(user.id(), briefings.get(user));
     }
 }

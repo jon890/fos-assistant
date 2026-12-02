@@ -32,11 +32,6 @@ async function errorOf(response: Response, fallback: string): Promise<string> {
  */
 export function BriefingSettings() {
   const [setting, setSetting] = useState<BriefingSetting | null>(null);
-  const [connectors, setConnectors] = useState<BriefingConnector[] | null>(
-    null,
-  );
-  const [savingConnectors, setSavingConnectors] = useState<string[]>([]);
-  const [connectorError, setConnectorError] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(true);
   const [time, setTime] = useState("07:00");
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +50,6 @@ export function BriefingSettings() {
       .then((loaded) => {
         if (cancelled) return;
         setSetting(loaded);
-        setConnectors(loaded.connectors ?? null);
         setEnabled(loaded.enabled);
         setTime(loaded.time);
       })
@@ -87,7 +81,11 @@ export function BriefingSettings() {
         return;
       }
       const next = (await response.json()) as BriefingSetting;
-      setSetting(next);
+      setSetting((current) =>
+        current === null
+          ? current
+          : { ...next, connectors: current.connectors },
+      );
       setEnabled(next.enabled);
       setTime(next.time);
       setSaved(true);
@@ -97,49 +95,6 @@ export function BriefingSettings() {
       );
     } finally {
       setSaving(false);
-    }
-  }
-
-  function setConnectorEnabled(connectorId: string, enabled: boolean) {
-    setConnectors(
-      (current) =>
-        current?.map((row) =>
-          row.connectorId === connectorId ? { ...row, enabled } : row,
-        ) ?? null,
-    );
-  }
-
-  async function toggleConnector(
-    connector: BriefingConnector,
-    enabled: boolean,
-  ) {
-    const { connectorId } = connector;
-    setSavingConnectors((current) => [...current, connectorId]);
-    setConnectorError(null);
-    setConnectorEnabled(connectorId, enabled);
-    try {
-      const response = await saveBriefingConnector(connectorId, enabled);
-      if (!response.ok) {
-        throw new Error(
-          await errorOf(response, "서비스 설정을 저장하지 못했어요."),
-        );
-      }
-      const next = (await response.json()) as BriefingSetting;
-      const saved = next.connectors?.find(
-        (row) => row.connectorId === connectorId,
-      );
-      setConnectorEnabled(connectorId, saved?.enabled ?? enabled);
-    } catch (caught) {
-      setConnectorEnabled(connectorId, connector.enabled);
-      setConnectorError(
-        caught instanceof Error
-          ? caught.message
-          : "서비스 설정을 저장하지 못했어요.",
-      );
-    } finally {
-      setSavingConnectors((current) =>
-        current.filter((id) => id !== connectorId),
-      );
     }
   }
 
@@ -208,58 +163,115 @@ export function BriefingSettings() {
         </form>
       )}
       {setting !== null ? (
-        <section className="mt-6 space-y-3">
-          <h2 className="font-semibold">브리핑에 넣을 서비스</h2>
-          {connectorError ? (
-            <Notice variant="error" role="alert">
-              {connectorError}
-            </Notice>
-          ) : null}
-          {connectors === null ? (
-            <p className="text-sm text-muted-foreground">
-              서비스 목록을 읽지 못했어요
-            </p>
-          ) : connectors.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              연결한 서비스가 없어요.{" "}
-              <Link className="underline" href="/connections">
-                외부 서비스 연결
-              </Link>
-            </p>
-          ) : (
-            <ul className="space-y-3">
-              {connectors.map((connector) => {
-                const id = `briefing-connector-${connector.connectorId}`;
-                return (
-                  <li
-                    key={connector.connectorId}
-                    className="flex items-center justify-between gap-4"
-                  >
-                    <div>
-                      <Label htmlFor={id}>{connector.title}</Label>
-                      {connector.lineSummary ? (
-                        <p className="text-sm text-muted-foreground">
-                          {connector.lineSummary}
-                        </p>
-                      ) : null}
-                    </div>
-                    <Switch
-                      id={id}
-                      checked={connector.enabled}
-                      disabled={savingConnectors.includes(
-                        connector.connectorId,
-                      )}
-                      onCheckedChange={(checked) =>
-                        void toggleConnector(connector, checked)
-                      }
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+        <BriefingConnectorSettings
+          initialConnectors={setting.connectors ?? null}
+        />
       ) : null}
     </div>
+  );
+}
+
+function BriefingConnectorSettings({
+  initialConnectors,
+}: {
+  initialConnectors: BriefingConnector[] | null;
+}) {
+  const [connectors, setConnectors] = useState(initialConnectors);
+  const [savingConnectors, setSavingConnectors] = useState<string[]>([]);
+  const [connectorError, setConnectorError] = useState<string | null>(null);
+
+  function setConnectorEnabled(connectorId: string, enabled: boolean) {
+    setConnectors(
+      (current) =>
+        current?.map((row) =>
+          row.connectorId === connectorId ? { ...row, enabled } : row,
+        ) ?? null,
+    );
+  }
+
+  async function toggleConnector(
+    connector: BriefingConnector,
+    enabled: boolean,
+  ) {
+    const { connectorId } = connector;
+    setSavingConnectors((current) => [...current, connectorId]);
+    setConnectorError(null);
+    setConnectorEnabled(connectorId, enabled);
+    try {
+      const response = await saveBriefingConnector(connectorId, enabled);
+      if (!response.ok) {
+        throw new Error(
+          await errorOf(response, "서비스 설정을 저장하지 못했어요."),
+        );
+      }
+      const next = (await response.json()) as BriefingSetting;
+      const saved = next.connectors?.find(
+        (row) => row.connectorId === connectorId,
+      );
+      setConnectorEnabled(connectorId, saved?.enabled ?? enabled);
+    } catch (caught) {
+      setConnectorEnabled(connectorId, connector.enabled);
+      setConnectorError(
+        caught instanceof Error
+          ? caught.message
+          : "서비스 설정을 저장하지 못했어요.",
+      );
+    } finally {
+      setSavingConnectors((current) =>
+        current.filter((id) => id !== connectorId),
+      );
+    }
+  }
+
+  return (
+    <section className="mt-6 space-y-3">
+      <h2 className="font-semibold">브리핑에 넣을 서비스</h2>
+      {connectorError ? (
+        <Notice variant="error" role="alert">
+          {connectorError}
+        </Notice>
+      ) : null}
+      {connectors === null ? (
+        <p className="text-sm text-muted-foreground">
+          서비스 목록을 읽지 못했어요
+        </p>
+      ) : connectors.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          연결한 서비스가 없어요.{" "}
+          <Link className="underline" href="/connections">
+            외부 서비스 연결
+          </Link>
+        </p>
+      ) : (
+        <ul className="space-y-3">
+          {connectors.map((connector) => {
+            const id = `briefing-connector-${connector.connectorId}`;
+            return (
+              <li
+                key={connector.connectorId}
+                className="flex items-center justify-between gap-4"
+              >
+                <div>
+                  <Label htmlFor={id}>{connector.title}</Label>
+                  {connector.lineSummary ? (
+                    <p className="text-sm text-muted-foreground">
+                      {connector.lineSummary}
+                    </p>
+                  ) : null}
+                </div>
+                <Switch
+                  id={id}
+                  checked={connector.enabled}
+                  disabled={savingConnectors.includes(connector.connectorId)}
+                  onCheckedChange={(checked) =>
+                    void toggleConnector(connector, checked)
+                  }
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
