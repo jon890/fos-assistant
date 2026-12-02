@@ -143,7 +143,8 @@ public class ConnectorActionListener {
 
     /** 사용자가 거절한 것과 시스템이 실행하지 않고 끝낸 것을 다른 글로 알린다. */
     private static String closureNotice(ConnectorActionResult closure) {
-        // 실행한 줄이 여기 오는 것은 Control Plane 동작의 줄뿐이다. 동작이 남긴 결과 글이 알림 줄이다.
+        // 실행한 줄이 여기 오는 것은 이어 가지 않는 Control Plane 동작의 줄뿐이다. 동작이 남긴 결과 글이 알림 줄이다.
+        // 이어 가는 「내 브라우저」 승인 카드의 줄은 자동 turn 으로 간다(ConnectorActionResultSource)
         if ((closure.status() == ActionStatus.SUCCEEDED || closure.status() == ActionStatus.FAILED) && closure.resultText() != null) {
             return closure.resultText();
         }

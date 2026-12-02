@@ -70,6 +70,7 @@ class BrowserPageActRunnerTest {
         assertThat(changed.succeeded()).isFalse();
         assertThat(changed.handoffTab()).isNull();
         assertThat(changed.message()).contains("화면이");
+        assertThat(changed.errorCode()).isEqualTo("screen_changed");
 
         when(control.status(USER)).thenReturn(AgentControlStatus.USER_OFF);
         BrowserPageActs untouched = mock(BrowserPageActs.class);
@@ -79,7 +80,7 @@ class BrowserPageActRunnerTest {
 
 
     @Test
-    @DisplayName("사람이 「직접 할게요」 로 쥐고 있으면 돌려준 뒤 다시 하라고 실패로 끝내고, 스위치가 꺼졌으면 그 글로 끝낸다")
+    @DisplayName("사람이 「직접 할게요」 로 쥐고 있으면 human_held, 스위치가 꺼졌으면 switched_off 오류 코드와 그 글로 끝낸다")
     void failsWhileHumanHolds() {
         when(acts.act(anyLong(), anyString(), anyString(), any(), anyBoolean()))
             .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
@@ -88,8 +89,11 @@ class BrowserPageActRunnerTest {
 
         assertThat(held.succeeded()).isFalse();
         assertThat(held.message()).isEqualTo(BrowserTabRunners.HELD);
+        assertThat(held.errorCode()).isEqualTo("human_held");
         when(control.status(USER)).thenReturn(AgentControlStatus.ADMIN_OFF);
-        assertThat(runner.run(USER, ARGS).message()).isEqualTo(BrowserTabRunners.SWITCHED_OFF);
+        ControlPlaneActionOutcome off = runner.run(USER, ARGS);
+        assertThat(off.message()).isEqualTo(BrowserTabRunners.SWITCHED_OFF);
+        assertThat(off.errorCode()).isEqualTo("switched_off");
     }
 
 
@@ -113,6 +117,22 @@ class BrowserPageActRunnerTest {
 
         assertThat(cleared.succeeded()).isFalse();
         assertThat(cleared.message()).contains("글이 비어").doesNotContain("홍길동");
+    }
+
+
+    @Test
+    @DisplayName("실패는 까닭마다 오류 코드를 적고, 문단을 나누는 사이 글이 빈 결과는 editor_cleared 다")
+    void failuresCarryErrorCodes() {
+        for (var pair : List.of(List.of(PageActStatus.BROWSER_STOPPED, "browser_stopped"), List.of(PageActStatus.UNKNOWN_TAB, "unknown_tab"),
+            List.of(PageActStatus.BLOCKED_SITE, "blocked_site"), List.of(PageActStatus.TAKEN_OVER, "taken_over"),
+            List.of(PageActStatus.EDITOR_CLEARED, "editor_cleared"))) {
+            when(acts.act(anyLong(), anyString(), anyString(), any(), anyBoolean())).thenReturn(new PageActResult((PageActStatus)pair.get(0), 0));
+
+            ControlPlaneActionOutcome outcome = runner.run(USER, ARGS);
+
+            assertThat(outcome.succeeded()).isFalse();
+            assertThat(outcome.errorCode()).isEqualTo(pair.get(1));
+        }
     }
 
 

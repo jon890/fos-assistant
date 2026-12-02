@@ -1,7 +1,7 @@
 ## ADR-20261130 / morning-briefing: 아침 브리핑은 기본으로 켜고 기본 대화에서 도는 살펴보기 계기 하나로 둔다
 
 - **status**: `accepted`
-- **꼭 넣을 줄 예외(2026-11-30)**: 아래 「무엇을 넣을지 모델이 고른다」 와 「고를 것이 없으면 대화와 푸시를 남기지 않는다」 에 예외를 둔다. 플러그인이 브리핑 줄 도구로 돌려준 줄은 모델이 고르지 않아도 답에 들어가고, 다른 고를 것이 없어도 그 줄로 답과 푸시가 생긴다. 결정은 [ADR-20261130 / plugin-routines](ADR-20261130-plugin-routines.md) 가 갖는다
+- **꼭 넣을 줄 예외(2026-11-30, 2026-12-01 개정)**: 아래 「무엇을 넣을지 모델이 고른다」 와 「고를 것이 없으면 대화와 푸시를 남기지 않는다」 에 예외를 둔다. 플러그인이 브리핑 줄 도구로 돌려준 줄은 모델이 말을 다듬어 답에 넣고, 답이 비었거나 `[SILENT]` 면 참고 줄이 아닌 줄로 답과 푸시를 만든다. 참고 줄만 있으면 지금처럼 남기지 않는다. 사용자가 「아침 브리핑」 화면에서 끈 플러그인은 브리핑이 보지 않고, 켜 둔 서비스 안에서는 지금처럼 모델이 고른다. 결정은 [ADR-20261130 / plugin-routines](ADR-20261130-plugin-routines.md) 의 「브리핑 줄 개정」 과 [브리핑 줄 스펙](../features/proactive/briefing-lines/spec.md) DECISION17, DECISION19, DECISION21 이 갖는다
 - Date: 2026-11-30
 - **decision-type**: `domain-policy`
 - **areas**: `proactive`, `security`, `memory`, `notification`

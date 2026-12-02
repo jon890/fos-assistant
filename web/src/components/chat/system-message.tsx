@@ -33,7 +33,13 @@ export function SystemMessage({
   const agent = useAnswerAgent();
   const summary = roomSummaryOf(turn.content);
   const transfer = roomTransferOf(turn.content);
-  const noticeHref = turn.notice ? notificationHref(turn.notice) : null;
+  const browserSettingsLink = " [내 브라우저 설정](/browser)";
+  const hasBrowserSettingsLink = turn.content.endsWith(browserSettingsLink);
+  const noticeHref = hasBrowserSettingsLink
+    ? "/browser"
+    : turn.notice
+      ? notificationHref(turn.notice)
+      : null;
   const delivery =
     turn.delivery?.status === "FAILED" || turn.delivery?.status === "STOPPED"
       ? turn.delivery
@@ -93,7 +99,9 @@ export function SystemMessage({
         </details>
       ) : (
         <p className="min-w-0 max-w-full whitespace-pre-wrap break-words text-center text-xs text-muted-foreground">
-          {turn.content}
+          {hasBrowserSettingsLink
+            ? turn.content.slice(0, -browserSettingsLink.length)
+            : turn.content}
           {noticeHref ? (
             <>
               {" "}
@@ -103,7 +111,7 @@ export function SystemMessage({
                 data-testid="room-notice-link"
                 className="underline underline-offset-2"
               >
-                열기
+                {hasBrowserSettingsLink ? "내 브라우저 설정" : "열기"}
               </Link>
             </>
           ) : null}
