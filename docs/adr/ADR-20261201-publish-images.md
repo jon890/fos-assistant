@@ -24,14 +24,14 @@
 
    | 경로 | 내용 |
    | --- | --- |
-   | `/bundle/` | 커넥터 묶음과 그 `manifest.json`. `hermes/connectors/Dockerfile` 의 `bundle` 단계를 같은 commit 으로 빌드해 꺼낸다 |
+   | `/bundle/` | 커넥터 묶음과 그 `manifest.json`. `connectors/Dockerfile` 의 `bundle` 단계를 같은 commit 으로 빌드해 꺼낸다 |
    | `/hermes-bundle/` | `hermes/bundle.sh --keep-placeholder` 의 결과. MCP 주소 자리 표시가 그대로 남아 있다 |
    | `/migrations/sql/` | `backend/src/main/resources/db/migration` 의 파일 그대로 |
    | `/migrations/java/` | `backend/src/main/java/db/migration` 의 파일 그대로 |
    | `/schema/data-schema.md` | `backend/docs/data-schema.md` |
    | `/release.json` | `commit`(40자리), `backend_digest`, `web_digest`(`sha256:...`), `gateway_inputs`(문자열) |
 
-6. **gateway 입력 해시.** `gateway_inputs` 는 `release-bundle.ts` 의 `GATEWAY_INPUT_PATHS` 마다 그 commit 의 git tree id 를 `경로=tree id` 로 적고 `;` 로 이어 붙인 문자열이다. 운영 쪽은 지난 배포의 값과 다를 때만 gateway 를 다시 띄운다. 운영 서버가 소스 diff 로 하던 판정을 옮겨 온 것이고, 이 목록이 그 판정의 원본이다. 플러그인을 `hermes/connectors/` 에서 루트 `connectors/` 로 옮기는 동안 두 자리를 모두 넣고, commit 에 없는 경로는 건너뛴다.
+6. **gateway 입력 해시.** `gateway_inputs` 는 `release-bundle.ts` 의 `GATEWAY_INPUT_PATHS` 마다 그 commit 의 git tree id 를 `경로=tree id` 로 적고 `;` 로 이어 붙인 문자열이다. 운영 쪽은 지난 배포의 값과 다를 때만 gateway 를 다시 띄운다. 운영 서버가 소스 diff 로 하던 판정을 옮겨 온 것이고, 이 목록이 그 판정의 원본이다. 플러그인 자리는 루트 `connectors/` 다([ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md)). commit 에 없는 경로는 건너뛴다.
 7. **운영 값은 CI 에 넘기지 않는다.** 이 저장소는 공개 저장소다. MCP 주소는 묶음에 자리 표시로만 두고, 운영 쪽 설치 단계가 채운다. 그래서 `hermes/bundle.sh` 에 `--keep-placeholder` 를 두었다.
 
 ### 계약을 바꾸는 순서

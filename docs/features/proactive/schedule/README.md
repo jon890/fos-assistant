@@ -89,7 +89,7 @@ sequenceDiagram
 
 #### 연결이 만든 작업
 
-플러그인이 `assistant.json` 의 `scheduled_tasks` 로 정기 작업을 선언하면(선언 형식은 [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 의 「정기 작업 선언」), 사용자가 그 플러그인을 연결할 때 이 작업이 저절로 생긴다. 사용자는 보통 작업처럼 보고 고치고 멈추고 지운다. 규칙의 원본은 [월말 지출 리뷰 설계](../spending-review/design.md) 의 「연결이 만든 작업의 수명」 과 「발화」 이고, 결정은 [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 가 갖는다.
+플러그인이 `assistant.json` 의 `scheduled_tasks` 로 정기 작업을 선언하면(선언 형식은 [`connectors/README.md`](../../../../connectors/README.md) 의 「정기 작업 선언」), 사용자가 그 플러그인을 연결할 때 이 작업이 저절로 생긴다. 사용자는 보통 작업처럼 보고 고치고 멈추고 지운다. 규칙의 원본은 [월말 지출 리뷰 설계](../spending-review/design.md) 의 「연결이 만든 작업의 수명」 과 「발화」 이고, 결정은 [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 가 갖는다.
 
 - 연결이 `READY` 가 되면 선언마다 줄을 하나 만든다(서비스 시간대, `SKIP`, 늘 알림). 작업 수 상한에 닿으면 만들지 않고 연결 화면이 「예약 작업이 가득 차 「<제목>」 을 켜지 못했어요」 를 보인다. 이 작업도 상한에 센다
 - 연결을 해제하면 켜진 줄을 멈추고, 다시 연결하면 지금 뒤 다음 시각으로 다시 켠다. 사람이 멈추거나 지운 줄은 건드리지 않는다. 지운 선언은 다시 만들지 않는다. 늦게 온 해제나 준비 알림은 사용자 행을 잠근 뒤 지금 연결 상태를 다시 보고, 그 상태와 맞을 때만 멈추거나 만들거나 켠다. 반복 간격이 최소 간격보다 짧은 선언은 만들지 않는다

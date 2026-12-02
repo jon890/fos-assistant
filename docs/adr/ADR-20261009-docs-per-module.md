@@ -4,6 +4,7 @@
 - Date: 2026-10-09
 - 개정 2026-12-01: 기능 문서와 기능 폴더는 `docs/features/<영역>/<id>/` 에 둔다([ADR-20261201 / feature-areas](ADR-20261201-feature-areas.md)). 「결정」 표의 `docs/features/<id>/` 줄은 옛 자리의 기록이다.
 - [ADR-20261009 / adr-per-module](ADR-20261009-adr-per-module.md) 이 ADR 의 자리를 정한 것을 문서 전체로 넓힌다.
+- 개정 2026-12-01: 플러그인 모듈 루트 `connectors/` 를 더한다. 이 모듈은 `docs/` 를 두지 않고 입구 `AGENTS.md` 와 코드 옆 `README.md` 만 둔다. 근거는 [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) 가 갖는다. 예외 표의 「`hermes/connectors/` 의 README」 는 `connectors/` 의 README 로 읽는다.
 
 ### 결정
 

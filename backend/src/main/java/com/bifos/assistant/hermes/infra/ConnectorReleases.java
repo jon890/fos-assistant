@@ -15,7 +15,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * 카탈로그 항목의 {@code version}, {@code changes}, {@code changelog_url} 을 다시 검증해 읽는다.
  *
- * <p>규칙의 원본은 {@code hermes/connectors/README.md} 의 「버전과 바뀐 점」 이고, 대시보드 plugin 의
+ * <p>규칙의 원본은 {@code connectors/README.md} 의 「버전과 바뀐 점」 이고, 대시보드 plugin 의
  * {@code connector_release.py} 와 같은 입력에 같은 답을 낸다. 한쪽을 바꾸면 다른 쪽도 바꾼다. 틀린 칸은 그 칸만 null 로 두고
  * 어떤 입력에도 예외를 밖으로 던지지 않는다.
  */
