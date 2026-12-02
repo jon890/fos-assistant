@@ -19,9 +19,9 @@ from dataclasses import dataclass
 
 
 # 연동 기준 Hermes 버전이다. 상류 저장소의 tag 이름이다. CI 가 이 버전의 소스로 계약을 확인한다.
-HERMES_VERSION = "v0.23.2"
+HERMES_VERSION = "v0.23.5"
 # 그 tag 가 가리키는 commit 이다. 상류가 tag 를 옮기면 확인이 실패한다.
-HERMES_COMMIT = "ae2a81ccc00e9b7c06301523e5bb09608397149c"
+HERMES_COMMIT = "a428f5344f777ccafe389c79d5b09384abef1437"
 HERMES_REPOSITORY = "https://github.com/NousResearch/hermes-agent"
 
 # plugin 이 import 하는 최상위 이름 중 Hermes 의 것이다. 이 이름으로 시작하는 import 는 모두 아래 표에 있어야 한다.
@@ -123,7 +123,7 @@ NATIVE_ATTACHMENT_REGISTRATION = ("hermes_cli/plugins_context.py", "register_too
                                    Call(keywords=("name", "toolset", "schema", "handler")))
 NATIVE_ATTACHMENT_FUNCTIONS = {
     "tools/registry.py": ("_normalize_handler_result",),
-    "agent/tool_dispatch_helpers.py": ("_is_multimodal_tool_result", "_is_text_part", "_multimodal_text_summary"),
+    "session_rules/turns.py": ("_is_multimodal_tool_result", "_is_text_part", "_multimodal_text_summary"),
     "agent/vision_message_prep.py": ("_is_image_part", "_provider_model_key", "_tool_result_content_for_active_model"),
     "agent/codex_responses_adapter.py": ("_nonblank", "_nonempty_str", "_as_list", "_part_type", "_text_type_for",
         "_iter_content_parts", "_input_image_part", "_chat_content_to_responses_parts", "_split_responses_tool_id",
@@ -401,10 +401,10 @@ PER_REQUEST_IMPORT = ("hermes_cli/web_server.py", "hermes_cli.dashboard_auth.tok
 STATE_FLAG = ("token_authenticated", ("hermes_cli/dashboard_auth/middleware.py", "hermes_cli/web_server.py"))
 
 # 자식 session 의 provider 를 읽는 표와 칸이다(ADR-067). profile 디렉터리 아래 `SESSION_DB_FILE` 에 있다.
-# Hermes 는 `SESSION_DB_MODULE` 에서 `<SESSION_DB_HOME>() / SESSION_DB_FILE` 로 그 경로를 만든다.
+# Hermes 는 profile scope 의 홈에서 경로를 만들고 SQLite 모듈에서 표를 선언한다.
 SESSION_DB_FILE = "state.db"
-SESSION_DB_MODULE = "hermes_state.py"
-SESSION_DB_HOME = "get_hermes_home"
+SESSION_DB_PATH = ("persistence_assembly.py", "_state_db", "hermes_home_key")
+SESSION_DB_SCHEMA = "persistence/sqlite/_schema_ddl.py"
 SESSION_COLUMNS = {
     "sessions": ("id", "source", "parent_session_id", "model", "billing_provider"),
     "session_model_usage": ("session_id", "model", "billing_provider", "task"),
@@ -450,7 +450,7 @@ STDOUT_LOG_QUIET_SOURCES = {
     "tools.website_policy": "tools/website_policy.py",
     "plugins.web": "plugins/web/_common.py",
     "hermes_plugins.web": "plugins/web/_common.py",
-    "hermes_state": "hermes_state_search.py",
+    "hermes_state": "persistence/sqlite/conversation/_store/search.py",
 }
 # hook 이름 목록과, 제한 시간 worker 로 옮기지 않고 부르는 스레드에서 도는 hook 의 목록이다.
 # `subagent_stop` 이 worker 로 옮겨지면 끝 소식과 부모 session 의 결과 줄 순서가 바뀔 수 있다. 설계의 「깨우는 때」 를 다시 본다.

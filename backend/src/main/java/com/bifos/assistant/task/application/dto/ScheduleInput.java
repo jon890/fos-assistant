@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
  *
  * @param cron {@code CRON} 일 때 5필드 cron
  * @param fireAt {@code ONCE} 일 때 시간대 없는 날짜와 시각
- * @param timeZone IANA 시간대 이름. 비면 기본 시간대다
+ * @param timeZone 옛 화면이 보내는 시간대. 비었거나 서비스 시간대와 같으면 받는다
  */
 public record ScheduleInput(TriggerType type, String cron, LocalDateTime fireAt, String timeZone) {
 }

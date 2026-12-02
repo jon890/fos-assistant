@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.task.config.TaskProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -69,6 +70,7 @@ public class TaskRunStarter {
     /** 답 전체가 이 표시면 그 발화는 알릴 것 없이 끝난다. 앞뒤 공백만 무시하고 대소문자는 가린다. */
     static final String NOTHING_TO_REPORT = "[SILENT]";
 
+    private final ServiceTimeProperties serviceTime;
     private final TaskRunRepository runs;
     private final TaskRepository tasks;
     private final AppUserRepository users;
@@ -218,12 +220,12 @@ public class TaskRunStarter {
             return null;
         }
         if (briefing) {
-            return new Prepared(owner, null, task.kind(), null, task.title(), null, task.modelTier(), null, task.id(), task.zone());
+            return new Prepared(owner, null, task.kind(), null, task.title(), null, task.modelTier(), null, task.id(), serviceTime.zone());
         }
         Long conversationId = room.map(conversation -> conversationFor(run, conversation)).orElse(null);
         return new Prepared(
             owner, agent.get().code(), task.kind(), conversationId, task.title(), task.instruction(), task.modelTier(),
-            task.connectorOrigin(), task.id(), task.zone());
+            task.connectorOrigin(), task.id(), serviceTime.zone());
     }
 
 
