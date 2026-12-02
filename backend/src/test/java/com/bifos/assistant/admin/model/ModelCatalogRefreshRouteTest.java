@@ -9,7 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.admin.model.presentation.ModelAdminController;
 import com.bifos.assistant.chat.modelchoice.application.GroupModelCatalogService;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.GroupModelSettingService;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
 import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -36,7 +36,7 @@ class ModelCatalogRefreshRouteTest {
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ModelAdminController(
         new CurrentUserProvider(),
         mock(ModelVisibilityService.class),
-        mock(ModelTierService.class),
+        mock(GroupModelSettingService.class),
         groupCatalog))
         .setControllerAdvice(new GlobalExceptionHandler())
         .build();

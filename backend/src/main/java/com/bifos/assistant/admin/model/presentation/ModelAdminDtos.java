@@ -1,10 +1,13 @@
 package com.bifos.assistant.admin.model.presentation;
 
+import com.bifos.assistant.chat.modelchoice.application.GroupModelSettingService;
 import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ReasoningCapability;
+import com.bifos.assistant.model.domain.type.ModelTier;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
@@ -110,6 +113,35 @@ public final class ModelAdminDtos {
                 provider.models(),
                 Collections.unmodifiableMap(reasoning),
                 Collections.unmodifiableMap(reasoningCapable));
+        }
+    }
+
+    public record ModelTierDefinitionRequest(ModelTier tier, String provider, String model, String reasoningEffort) {
+
+        ModelTierOptions.Tier toTier() {
+            return new ModelTierOptions.Tier(tier, null, provider, model, reasoningEffort);
+        }
+    }
+
+    /**
+     * 그룹의 범주별 단계표 저장 요청이다.
+     *
+     * @param tiers 공용 범주의 칸 다섯
+     * @param sharedName 공용 범주 이름. null 이면 그대로 두고 빈 글이면 지운다
+     * @param personal 선언 id 마다 개인 구독 범주. null 이면 모두 그대로 둔다
+     */
+    public record UpdateGroupModelTiersRequest(
+        @NotNull List<@NotNull ModelTierDefinitionRequest> tiers,
+        ModelTier defaultTier,
+        String sharedName,
+        Map<String, @NotNull @Valid PersonalCategoryRequest> personal) {
+    }
+
+    public record PersonalCategoryRequest(boolean enabled, @NotNull List<@NotNull ModelTierDefinitionRequest> tiers) {
+
+        GroupModelSettingService.PersonalCategoryInput toInput() {
+            return new GroupModelSettingService.PersonalCategoryInput(
+                enabled, tiers.stream().map(ModelTierDefinitionRequest::toTier).toList());
         }
     }
 }

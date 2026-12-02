@@ -53,13 +53,18 @@
 
 `catalogFor(groupId, refresh)` 가 `intersect` 결과에서 `ModelProviderDeclarations.personalProviders()` 에 든 slug 를 뺀다. 클래스 Javadoc 에 까닭 한 문장.
 
-### 5. `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatDtos.java` 수정
+### 5. 그룹 저장 경로를 `admin` 으로 옮긴다
 
-`UpdateGroupModelTiersRequest` 에 `String sharedName`, `Map<String, PersonalCategoryRequest> personal` 을 더한다(둘 다 nullable). `PersonalCategoryRequest(boolean enabled, @NotNull List<@NotNull ModelTierDefinitionRequest> tiers)`.
+`ChatController` 는 생성자를 직접 둔 클래스라 의존을 하나 더하면 생성자를 부르는 테스트 열 곳이 함께 바뀐다. 관리자 전용 저장이기도 해서(rule-84) 경로 `PUT /api/v1/chat/model-tiers/group` 은 그대로 두고 처리기를 `admin` 의 새 컨트롤러로 옮긴다.
 
-### 6. `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatController.java` 수정
+- `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatController.java`, `ChatDtos.java`: `updateGroupModelTiers` 와 `UpdateGroupModelTiersRequest`, `ModelTierDefinitionRequest` 를 지운다
+- `backend/src/main/java/com/bifos/assistant/admin/model/presentation/ModelAdminDtos.java`: 위 두 record 를 옮기고 `String sharedName`, `Map<String, PersonalCategoryRequest> personal`(둘 다 nullable)을 더한다. `PersonalCategoryRequest(boolean enabled, @NotNull List<@NotNull ModelTierDefinitionRequest> tiers)`
+- `backend/src/main/java/com/bifos/assistant/admin/model/presentation/GroupModelTierController.java` 신규: `@RequestMapping("/api/v1/chat")` 의 `PUT /model-tiers/group` 이 `GroupModelSettingService.save` 를 부른다. 새 칸이 null 이면 null 로 넘긴다
 
-`updateGroupModelTiers` 가 `GroupModelSettingService.save` 를 부른다. 새 칸이 null 이면 그대로 null 로 넘긴다.
+### 6. 그 경로를 쓰는 테스트
+
+- `backend/src/test/java/com/bifos/assistant/chat/ModelTierRequestValidationTest.java`: standalone 구성에 `GroupModelTierController` 를 더해 그룹 저장의 400 검사가 그대로 돈다
+- `backend/src/test/java/com/bifos/assistant/admin/model/ModelCatalogRefreshRouteTest.java`: `ModelAdminController` 생성자의 `ModelTierService` 를 `GroupModelSettingService` 로 바꾼다
 
 ### 7. `backend/src/main/java/com/bifos/assistant/admin/model/presentation/ModelAdminController.java` 수정
 
@@ -82,7 +87,8 @@
   - `sharedName` 을 `OpenAI` 로 저장하면 읽기에 그대로 나온다. 빈 글로 저장하고 개인 구독 범주를 끄고 비우면 JSON 이 v1 이다
   - `sharedName`, `personal` 이 null 인 저장은 저장된 이름과 범주를 지우지 않는다
 - `backend/src/test/java/com/bifos/assistant/chat/modelchoice/GroupModelCatalogServiceTest.java` 수정: 선언의 `hermesProvider` 는 그룹 목록에서 빠지고, `anthropic` 같은 다른 provider 는 남는다
-- `backend/src/test/java/com/bifos/assistant/chat/ModelTierPersistenceTest.java` 수정: 선언 mock(`HermesModelProviderClient`, `BackendIntegrationTest` 의 `@MockitoBean`)이 `claude-subscription` 선언 하나를 답하고 그룹 목록 mock(`HermesModelClient`, `ModelSelectionTest` 처럼 정한다)이 `anthropic` 모델을 답하게 두고, 선언이 있지만 개인 구독을 켜지 않은 그룹에서 Anthropic 직접 호출 모델을 공용 단계로 저장하고 다시 읽으면 같고, 저장된 JSON 이 v1 이다(REQ1)
+- `GroupModelSettingServiceTest` 에 REQ1 사례를 둔다: 선언이 있지만 개인 구독을 켜지 않은 그룹에서 Anthropic 직접 호출 모델을 공용 단계로 저장하고 다시 읽으면 같고 옛 모양(v1)이다. 그룹 목록은 mock 으로 정한다
+- `backend/src/test/java/com/bifos/assistant/chat/ModelTierPersistenceTest.java` 수정: 실제 저장소에서 공용 이름과 개인 구독 범주를 `update` 로 저장하면 v2 한 줄로 남고 다시 읽으면 같으며, 둘을 지우면 v1 로 돌아간다
 
 ## 검증
 
@@ -101,6 +107,10 @@ cd backend && ./gradlew archTest
 | `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/GroupModelCatalogService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatDtos.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatController.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/admin/model/presentation/ModelAdminDtos.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/admin/model/presentation/GroupModelTierController.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/chat/ModelTierRequestValidationTest.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/admin/model/ModelCatalogRefreshRouteTest.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/admin/model/presentation/ModelAdminController.java` | 수정 |
 | `backend/docs/data-schema.md` | 수정 |
 | `docs/features/admin/model-usage/README.md` | 수정 |
