@@ -32,6 +32,8 @@ function summary(change: Record<string, unknown> = {}) {
     singleBinding: false,
     ownerBrowser: false,
     oauth: null,
+    startUseCase: null,
+    needsShell: false,
     version: null,
     changes: null,
     changelogUrl: null,
@@ -303,6 +305,45 @@ test("웹 카탈로그 라우트는 ownerBrowser 표시를 참일 때만 옮기�
       (item: { ownerBrowser: boolean }) => item.ownerBrowser,
     ),
     [true, false, false],
+  );
+});
+
+test("시작 사례는 제목과 글만 옮기고, 비었거나 없으면 null 이며 셸 필요 표시는 참일 때만 옮긴다", async () => {
+  const response = await getCatalog([
+    summary({
+      startUseCase: { id: "start", title: " 시작하기 ", prompt: "시작해 줘", extra: "x" },
+      needsShell: true,
+    }),
+    summary({ startUseCase: { id: "start", title: "", prompt: "시작해 줘" }, needsShell: "true" }),
+    summary({ startUseCase: undefined, needsShell: undefined }),
+  ]);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(
+    body.map((item: { startUseCase: unknown; needsShell: boolean }) => [item.startUseCase, item.needsShell]),
+    [
+      [{ title: "시작하기", prompt: "시작해 줘" }, true],
+      [null, false],
+      [null, false],
+    ],
+  );
+});
+
+test("붙은 에이전트 줄은 빠진 스킬을 옮기고 옛 응답은 빈 목록으로 읽는다", async () => {
+  const binding = { agentCode: "a-made", agentName: "담당", status: "READY", restartRequired: false, applyFailed: false };
+  const response = await getCatalog([
+    summary({
+      bindings: [
+        { ...binding, skippedSkills: [{ name: "memo", reasons: ["sandbox_env_missing"], extra: 1 }] },
+        binding,
+      ],
+    }),
+  ]);
+  assert.equal(response.status, 200);
+  const [item] = await response.json();
+  assert.deepEqual(
+    item.bindings.map((entry: { skippedSkills: unknown }) => entry.skippedSkills),
+    [[{ name: "memo", reasons: ["sandbox_env_missing"] }], []],
   );
 });
 

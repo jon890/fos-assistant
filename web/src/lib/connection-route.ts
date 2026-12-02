@@ -181,8 +181,29 @@ function safeBindings(value: unknown) {
       restartRequired: bool(item.restartRequired),
       // 옛 Control Plane 은 이 칸을 내지 않는다. 없으면 실패가 아니다.
       applyFailed: bool(item.applyFailed ?? false),
+      skippedSkills: safeSkippedSkills(item.skippedSkills),
     };
   });
+}
+
+/** 설치하지 못한 에이전트용 스킬 목록이다. 옛 Control Plane 은 내지 않아 빈 목록이다. */
+function safeSkippedSkills(value: unknown) {
+  return list(value ?? []).map((entry) => {
+    const skipped = record(entry);
+    return {
+      name: text(skipped.name),
+      reasons: list(skipped.reasons).map(text),
+    };
+  });
+}
+
+/** 시작 단추의 사례다. 없거나 제목과 글 가운데 하나라도 비면 단추를 그리지 않도록 null 이다. */
+function safeStartUseCase(value: unknown) {
+  if (value === null || value === undefined) return null;
+  const item = record(value);
+  const title = typeof item.title === "string" ? item.title.trim() : "";
+  const prompt = typeof item.prompt === "string" ? item.prompt.trim() : "";
+  return title && prompt ? { title, prompt } : null;
 }
 
 function stringMap(value: unknown): Record<string, string> {
@@ -217,6 +238,8 @@ function safeSummary(value: unknown) {
     singleBinding: item.singleBinding === true,
     ownerBrowser: item.ownerBrowser === true,
     oauth: safeOAuth(item.oauth),
+    startUseCase: safeStartUseCase(item.startUseCase),
+    needsShell: item.needsShell === true,
     ...safeRelease(item),
   };
 }
@@ -366,13 +389,7 @@ function safeAgentConnection(value: unknown) {
     toolCount: count(item.toolCount),
     skills: list(item.skills ?? []).map(text),
     // 옛 Control Plane 은 이 칸을 내지 않는다. 없으면 빈 목록이다.
-    skippedSkills: list(item.skippedSkills ?? []).map((entry) => {
-      const skipped = record(entry);
-      return {
-        name: text(skipped.name),
-        reasons: list(skipped.reasons).map(text),
-      };
-    }),
+    skippedSkills: safeSkippedSkills(item.skippedSkills),
   };
 }
 

@@ -60,8 +60,8 @@
 ## 검증
 
 ```bash
-cd web && npm run typecheck && npm run lint && node --test test/unit/connector-onboarding.test.ts test/node/connector-catalog-route.test.ts
-cd web && npx playwright test --config test/browser/playwright.config.ts test/browser/connector-onboarding.spec.ts
+cd web && pnpm typecheck && pnpm lint && node --test test/unit/connector-onboarding.test.ts test/node/connector-catalog-route.test.ts
+cd web && pnpm test:browser connector-onboarding
 cd backend && ./gradlew test --tests 'com.bifos.assistant.quality.*'
 ```
 
@@ -82,3 +82,5 @@ cd backend && ./gradlew test --tests 'com.bifos.assistant.quality.*'
 | `web/test/node/connector-catalog-route.test.ts` | 수정 |
 | `web/test/browser/connector-onboarding.spec.ts` | 수정 |
 | `backend/src/main/resources/quality/bundles/career-evidence.json` | 수정 |
+| `docs/features/connectors/connector/README.md` | 수정 (화면의 셸 안내와 시작 단추) |
+| `docs/features/connectors/career-evidence/README.md` | 수정 (지금 동작) |

@@ -10,7 +10,7 @@ covers: `connectors/career/plugin/agent-skills/career-evidence/SKILL.md`, `conne
 
 ## 요구
 
-설계의 PR1(커리어 근거 방식)까지 구현했다. 대화 문서 첨부와 붙여 넣은 글의 원문 전달, 플러그인 설치본 마운트, 시작 단추, GitHub 프로필 저장소 자동 결정, 공고 직무 필터는 아직이다.
+설계의 PR1(커리어 근거 방식)과 PR4(시작 단추와 전문 에이전트 셸)를 구현했다. 대화 문서 첨부와 붙여 넣은 글의 원문 전달, 플러그인 설치본 마운트, GitHub 프로필 저장소 자동 결정, 공고 직무 필터는 아직이다.
 
 - 근거 폴더는 늘 `<작업 폴더>/evidence` 다. 실행기 `workspace paths` 가 `evidenceDir` 로 낸다. 옛 설정 `CAREER_EVIDENCE_DIR` 은 읽지 않고, git 최신 검사(`package check-sources`)는 없다.
 - 에이전트 스킬 `career-evidence` 가 근거 받기(붙여 넣은 글, 공개 웹 문서와 공개 GitHub 저장소 링크, 대화에 올린 문서 파일 경로), 목록, 새 버전, 지우기, 링크 근거 다시 받기를 시킨다. 원본은 `originals/`, 읽을 사본은 `readable/`, 대신한 이전 버전은 `previous/`, 목록은 `index.md` 다.
@@ -20,4 +20,6 @@ covers: `connectors/career/plugin/agent-skills/career-evidence/SKILL.md`, `conne
 - 커리어 스킬이 셸에 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나다. 대시보드 plugin 의 정책 env 허용 목록은 그대로다.
 - 사용자는 「에이전트 작업 폴더」 화면에서 근거 파일을 보고 지운다. 지운 파일이 목록에 남으면 스킬이 다음에 목록을 읽을 때 뺀다.
 
-품질 묶음 `career-evidence` 가 근거 없음, 링크 근거 받기, 새 버전, 시작 단계, 지우기를 대화로 본다.
+- 커리어를 연결하면 연결 완료 안내에 "커리어 시작하기" 단추가 보이고, 전문 에이전트가 바로 쓸 수 있을 때 누르면 시작 단계를 청하는 글이 기본 대화로 간다. 커리어처럼 셸이 필요한 플러그인의 전문 에이전트는 만들 때 셸, 파일, 코드 실행 도구를 켜 보고, 정책이 받지 않으면 셸 없이 만든다. 화면과 응답은 [플러그인 연결](../connector/README.md) 의 "연결 뒤 전문 에이전트에 붙이기", 만드는 순서는 [에이전트 팀](../../agent/agent-team/README.md) 의 "전문 에이전트 만들기" 가 갖는다.
+
+품질 묶음 `career-evidence` 가 근거 없음, 링크 근거 받기, 새 버전, 시작 단추의 글, 시작 단계, 지우기를 대화로 본다.
