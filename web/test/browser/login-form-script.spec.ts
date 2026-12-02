@@ -140,6 +140,8 @@ test("제출 감지는 같은 이름의 격리 공간에서만 바인딩을 부�
     returnByValue: true,
   });
   expect(armed.result.value).toEqual({ ok: true });
+  // 원격 화면의 로그인 탭에도 기동 뒤 점검이 찾을 표시가 남는다
+  expect(await page.evaluate(read())).toMatchObject({ marked: true });
 
   expect(await page.evaluate(() => typeof (window as unknown as Record<string, unknown>).fosLoginSubmit)).toBe("undefined");
   await page.getByRole("button", { name: "로그인" }).click();

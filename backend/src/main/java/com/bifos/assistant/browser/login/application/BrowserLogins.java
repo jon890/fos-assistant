@@ -130,6 +130,10 @@ public class BrowserLogins {
             if (entry.finished || entry.tab == null) {
                 return entry.finished ? state(entry, null) : fresh(userId, stuckTab);
             }
+            if (entry.reenter) {
+                // 다시 넣어 달라는 동안은 화면을 다시 판정하지 않고 같은 칸을 돌려준다. 카드를 새로 그려도 칸이 남는다
+                return reenter(entry);
+            }
             Judged judged = driver.judge(userId, entry.tab, entry.progress);
             // 승인을 기다리는 사이 새 비밀번호 화면을 거쳤으면 끝나도 저장하지 않는다
             entry.newPassword |= judged.form() != null && judged.form().newPassword();
@@ -274,10 +278,16 @@ public class BrowserLogins {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of(), null, null);
             }
             entry.reenter = true;
-            return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of("username", "password"), "reenter", null);
+            return reenter(entry);
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /** 원격 화면으로 끝난 로그인의 아이디와 비밀번호를 다시 받는 카드다. */
+    private static LoginCardState reenter(Entry entry) {
+        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of("username", "password"), "reenter", null);
     }
 
 

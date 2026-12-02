@@ -353,6 +353,9 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   });
   await page.route(`**/handoffs/${ID}/login/done`, (route) => {
     steps.push("done");
+    // 처음 한 번은 통신이 실패한다. 받은 값을 잃지 않게 카드와 화면이 남아 다시 누를 수 있다
+    if (steps.filter((step) => step === "done").length === 1)
+      return route.fulfill({ status: 502, json: { code: "INTERNAL_ERROR", message: "" } });
     return route.fulfill({
       json: { ...STATE, step: "DONE", fields: ["username", "password"], notice: "reenter", tab: null },
     });
@@ -368,6 +371,9 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   ]);
   await expect.poll(() => fake.inputs).toContainEqual({ type: "tab", id: "LOGIN9" });
   await screen.getByRole("button", { name: "다 했어요" }).click();
+  await expect(screen).toContainText("로그인하지 못했어요");
+  expect(closes).toEqual([]);
+  await screen.getByRole("button", { name: "다 했어요" }).click();
 
   await expect(screen).toHaveCount(0);
   await expect(card).toContainText("한 번 더 넣어 주세요");
@@ -378,7 +384,7 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
 
   await expect(card).toContainText("로그인 정보를 저장했어요");
   await expect(page.getByTestId("login-card")).toHaveCount(0);
-  expect(steps).toEqual(["screen", "done"]);
+  expect(steps).toEqual(["screen", "done", "done"]);
   expect(posts).toEqual([{ username: "fos-test-user", password: "fos-test-secret-Wb1" }]);
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });

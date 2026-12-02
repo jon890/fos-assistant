@@ -457,12 +457,16 @@ class BrowserLoginsTest {
         logins.screen(OWNER, key, STUCK);
 
         LoginCardState asked = logins.done(OWNER, key);
+        // 카드를 새로 그려 다시 읽어도 같은 칸이 남는다
+        LoginCardState again = logins.view(OWNER, key, STUCK);
         LoginCardState stored = logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET));
 
         assertThat(asked).isEqualTo(new LoginCardState("naver.com", "네이버", LoginStep.DONE, List.of("username", "password"), "reenter", null));
+        assertThat(again).isEqualTo(asked);
         assertThat(stored.notice()).isEqualTo("saved");
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
         verify(driver, never()).fill(anyLong(), any(), any(), any());
+        verify(driver).judge(eq(OWNER), eq(tab), any());
     }
 
 

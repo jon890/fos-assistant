@@ -41,6 +41,10 @@
     if (typeof window[binding] !== "function" || window !== window.top) return { ok: false };
     if (window.__fosLoginWatch) return { ok: true };
     window.__fosLoginWatch = true;
+    // 사람이 원격 화면으로 넣는 칸에도 우리가 넣은 표시를 남겨, Control Plane 이 다시 뜬 뒤 점검이 이 로그인 탭을 닫게 한다
+    const mark = () => document.documentElement && document.documentElement.setAttribute(MARK, "");
+    mark();
+    document.addEventListener("input", mark, true);
     const send = () => {
       const { inputs, kinds, state } = scan();
       const count = (kind) => kinds.filter((each) => each === kind).length;

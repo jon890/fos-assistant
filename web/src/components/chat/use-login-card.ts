@@ -142,13 +142,19 @@ export function useLoginCard(
   }
 
   /**
-   * 원격 화면의 「다 했어요」 다. 저장할 것이 있거나 다시 넣어 달라면 화면을 닫고 카드에 그 결과를 보이며, 아니면 카드를 닫는다.
+   * 원격 화면의 「다 했어요」 다. 저장할 것이 있거나 다시 넣어 달라면 화면을 닫고 카드에 그 결과를 보이며, 아니면 카드를 닫는다. 요청이
+   * 실패하면 받은 값을 잃지 않게 화면과 카드를 두고 오류를 보여 다시 누르게 한다.
    */
   async function finishScreen(closeScreen: () => void) {
     setSending(true);
+    setFailure(null);
     const result = await callLoginStep(conversationId, handoffId, "done");
     setSending(false);
-    if (result.ok && result.state.notice !== null) {
+    if (!result.ok) {
+      setFailure(result.message);
+      return;
+    }
+    if (result.state.notice !== null) {
       closeScreen();
       accept(result.state, false);
       return;
