@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -244,5 +245,17 @@ class HandoffReloginsTest {
         verify(handoffs, never()).close(any(), anyBoolean(), any());
         verify(handoffs).announce(action);
         verify(notices, never()).post(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("성공 알림 줄을 남기지 못해도 넘기기를 닫았으면 relogged 로 답한다")
+    void noticeFailureKeepsRelogged() {
+        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
+        doThrow(new IllegalStateException("db")).when(notices).post(anyLong(), anyString());
+
+        assertThat(relogins.run(action, true, Instant.now())).isTrue();
+
+        verify(handoffs).close(action, false, HandoffOutcome.RELOGGED);
     }
 }

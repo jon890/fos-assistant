@@ -19,9 +19,12 @@ import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.LogCapture;
@@ -607,6 +610,20 @@ class BrowserLoginsTest {
         verify(driver).close(eq(OWNER), eq("LOGIN1"), eq(Set.of("username", "password", "code")));
 
         logins.expire();
+        assertThat(released).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("이미 닫힌 카드에는 다시 로그인이 남긴 로그인 탭을 넘기지 않고 닫는다")
+    void adoptAfterCloseClosesTab() {
+        UUID key = UUID.randomUUID();
+        logins.end(key, false);
+
+        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED,
+            LoginForm.Progress.FRESH, tab));
+
+        verify(driver).close(eq(OWNER), eq("LOGIN1"), eq(Set.of("username", "password", "code")));
         assertThat(released).hasValue(1);
     }
 }
