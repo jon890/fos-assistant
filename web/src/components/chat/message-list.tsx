@@ -14,6 +14,7 @@ import { ActivityBlock } from "./activity/activity-block";
 import { WaitingIndicator } from "./waiting-indicator";
 import { OutgoingMessageView } from "./outgoing-message";
 import { MemoryCaptureList } from "./memory-capture-list";
+import { memoryCapturesForAnswer } from "./memory-captures-for-answer";
 import { visibleTurns } from "./visible-turns";
 import { isSteerTurn } from "./steer";
 import { jumpToMessage } from "./use-reply-target";
@@ -282,9 +283,9 @@ export function MessageList({
                       typeof turn.executionId === "number" &&
                       onMemoryCapturesChanged ? (
                         <MemoryCaptureList
-                          captures={memoryCaptures.filter(
-                            (capture) =>
-                              capture.executionId === turn.executionId,
+                          captures={memoryCapturesForAnswer(
+                            memoryCaptures,
+                            turn.executionId,
                           )}
                           onChanged={onMemoryCapturesChanged}
                         />
