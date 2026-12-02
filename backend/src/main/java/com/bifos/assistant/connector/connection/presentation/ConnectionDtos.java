@@ -19,6 +19,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary
 import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
 import com.bifos.assistant.connector.connection.application.dto.SpecialistAgent;
 import com.bifos.assistant.hermes.application.dto.ConnectorChange;
+import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
@@ -90,12 +91,17 @@ public final class ConnectionDtos {
      *
      * @param restartRequired 그 에이전트의 profile 이 공유 gateway 재시작을 기다린다
      * @param applyFailed 자동 반영이 실패했다
+     * @param skippedSkills 이 에이전트에 설치하지 못한 에이전트용 스킬과 까닭 낱말. {@link AgentConnectionResponse} 와 같은 꼴이다
      */
     public record BoundAgentView(
-        String agentCode, String agentName, String status, boolean restartRequired, boolean applyFailed) {
+        String agentCode, String agentName, String status, boolean restartRequired, boolean applyFailed,
+        List<SkippedSkillResponse> skippedSkills) {
         static BoundAgentView from(BoundAgentSummary value) {
             return new BoundAgentView(
-                value.agentCode(), value.agentName(), value.status().name(), value.restartRequired(), value.applyFailed());
+                value.agentCode(), value.agentName(), value.status().name(), value.restartRequired(), value.applyFailed(),
+                value.skippedSkills().stream()
+                    .map(skipped -> new SkippedSkillResponse(skipped.name(), skipped.reasons()))
+                    .toList());
         }
     }
 
@@ -109,6 +115,8 @@ public final class ConnectionDtos {
      * @param version 운영에 설치된 플러그인 버전. 없거나 틀렸거나 운영 목록에서 빠진 연결이면 null
      * @param changes 새것부터 최근 1~3개 버전의 바뀐 점. 없으면 null
      * @param changelogUrl 전체 변경 기록의 {@code https://} 주소. 없으면 null
+     * @param startUseCase 연결 완료 안내의 시작 단추가 쓰는 사례. 고르지 않았으면 null
+     * @param needsShell 셸이 필요한 플러그인인가. 연결 완료 안내가 전문 에이전트의 셸 상태를 읽는다
      */
     public record ConnectorView(
         String id,
@@ -129,7 +137,9 @@ public final class ConnectionDtos {
         ConnectorOAuthSummary oauth,
         String version,
         List<ConnectorChange> changes,
-        String changelogUrl) {
+        String changelogUrl,
+        StartUseCaseView startUseCase,
+        boolean needsShell) {
         static ConnectorView from(ConnectorSummary value) {
             return new ConnectorView(
                 value.id(),
@@ -150,7 +160,16 @@ public final class ConnectionDtos {
                 value.oauth(),
                 value.appearance().release().version(),
                 value.appearance().release().changes(),
-                value.appearance().release().changelogUrl());
+                value.appearance().release().changelogUrl(),
+                StartUseCaseView.from(value.startUseCase()),
+                value.needsShell());
+        }
+    }
+
+    /** 시작 단추의 사례다. 누르면 화면이 {@code prompt} 를 기본 대화에 보낸다. */
+    public record StartUseCaseView(String id, String title, String prompt) {
+        static StartUseCaseView from(ConnectorUseCase value) {
+            return value == null ? null : new StartUseCaseView(value.id(), value.title(), value.prompt());
         }
     }
 

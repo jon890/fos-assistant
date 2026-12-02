@@ -213,6 +213,10 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
         problems.append("use_cases 를 선언하지 않았다: %s" % name)
     elif loaded is not None and len(loaded["use_cases"]) != len(declared_cases):
         problems.append("use_cases 가운데 검사를 통과하지 못한 사례가 있다: %s" % name)
+    # 시작 단추의 사례를 골랐으면 그 선택도 검사를 통과한다(career-evidence 설계 「시작 단추」).
+    if declared.get("start_use_case") is not None and loaded is not None \
+            and loaded["start_use_case"] != declared["start_use_case"]:
+        problems.append("start_use_case 가 검사를 통과하지 못했다: %s" % name)
 
     tools = declared.get("tools", {})
     problems.extend(closed_risk_problems(declared))

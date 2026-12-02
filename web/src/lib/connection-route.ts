@@ -16,6 +16,7 @@ import {
 import { readJsonBody } from "@/lib/json-body";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { safeConnectionExtras, safeOAuth } from "@/lib/connection-oauth";
+import { safeSkippedSkills, safeStartFields } from "@/lib/connection-start";
 import { safeRelease } from "@/lib/connection-release";
 
 /** Control Plane 의 오류 본문을 브라우저에 그대로 전달하지 않는다. 표에 없는 코드는 연결 실패로 바꾼다. */
@@ -181,6 +182,7 @@ function safeBindings(value: unknown) {
       restartRequired: bool(item.restartRequired),
       // 옛 Control Plane 은 이 칸을 내지 않는다. 없으면 실패가 아니다.
       applyFailed: bool(item.applyFailed ?? false),
+      skippedSkills: safeSkippedSkills(item.skippedSkills),
     };
   });
 }
@@ -217,6 +219,7 @@ function safeSummary(value: unknown) {
     singleBinding: item.singleBinding === true,
     ownerBrowser: item.ownerBrowser === true,
     oauth: safeOAuth(item.oauth),
+    ...safeStartFields(item),
     ...safeRelease(item),
   };
 }
@@ -366,13 +369,7 @@ function safeAgentConnection(value: unknown) {
     toolCount: count(item.toolCount),
     skills: list(item.skills ?? []).map(text),
     // 옛 Control Plane 은 이 칸을 내지 않는다. 없으면 빈 목록이다.
-    skippedSkills: list(item.skippedSkills ?? []).map((entry) => {
-      const skipped = record(entry);
-      return {
-        name: text(skipped.name),
-        reasons: list(skipped.reasons).map(text),
-      };
-    }),
+    skippedSkills: safeSkippedSkills(item.skippedSkills),
   };
 }
 

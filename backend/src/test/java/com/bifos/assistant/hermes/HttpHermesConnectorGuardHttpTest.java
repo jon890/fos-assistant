@@ -218,6 +218,38 @@ class HttpHermesConnectorGuardHttpTest {
 
 
     @Test
+    @DisplayName("승인 실행의 unavailable 은 실행 전 거절과 선언된 오류와 응답 유실을 진단 줄로 나누고 본문과 ticket 은 남기지 않는다")
+    void executeFailureLogsStatusAndDeclaredCode(CapturedOutput output) throws Exception {
+        var execution = execution();
+        status = 409;
+        answer = "{\"detail\":\"secret-detail\"}";
+        assertThat(client.executeApproved("test-profile", "demo", "tool", execution).error())
+            .isEqualTo(ConnectorCallError.UNAVAILABLE);
+        assertThat(output.getOut()).contains("커넥터 실행 HTTP 가 실행 전에 거절됐다 connector=demo status=409 reason=rejected");
+
+        status = 200;
+        answer = "{\"ok\":false,\"error\":\"unavailable\",\"code\":\"NAVER_SHOPPING_CHECKOUT_FAILED\",\"recovery\":\"retry_later\"}";
+        assertThat(client.executeApproved("test-profile", "demo", "tool", execution).detail().code())
+            .isEqualTo("NAVER_SHOPPING_CHECKOUT_FAILED");
+        assertThat(output.getOut())
+            .contains("커넥터 실행이 실패로 끝났다 connector=demo error=unavailable code=NAVER_SHOPPING_CHECKOUT_FAILED");
+
+        answer = "{\"ok\":false,\"error\":\"unavailable\"}";
+        assertThat(client.executeApproved("test-profile", "demo", "tool", execution).detail()).isNull();
+        assertThat(output.getOut()).contains("커넥터 실행이 실패로 끝났다 connector=demo error=unavailable code=-");
+
+        status = 504;
+        answer = "{\"detail\":\"secret-detail\"}";
+        assertThatThrownBy(() -> client.executeApproved("test-profile", "demo", "tool", execution))
+            .isInstanceOf(ConnectorExecutionUnknown.class);
+        assertThat(output.getOut())
+            .contains("커넥터 실행 HTTP 가 결과를 모른다 connector=demo status=504 reason=timeout_or_after_send");
+        assertThat(output.getOut()).doesNotContain("secret-detail").doesNotContain(execution.ticket());
+        assertThat(calls.get()).isEqualTo(4);
+    }
+
+
+    @Test
     @DisplayName("실제 준비 HTTP가 멈춰도 2초 제한 뒤 실패하고 요청은 한 번이다")
     void prepareTimeoutHasNoRetry() throws Exception {
         blocked = true;
