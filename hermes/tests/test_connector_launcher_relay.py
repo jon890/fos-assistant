@@ -23,6 +23,8 @@ SECRET = "relay-secret-value-1234"
 OTHER_SECRET = "relay-secret-value-5678"
 TOKEN_URL = "http://127.0.0.1:9/k-token"
 TICKET = "T" * 43
+# 다시 띄우기가 진행 중 요청을 기다리는 시간(30초)보다 짧아야 취소가 기다림을 풀었다고 본다.
+DRAIN_LIMIT = 15
 
 
 class ValuesServer:
@@ -252,6 +254,25 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(probe["method"], "sampling/createMessage")
         launched.send({"jsonrpc": "2.0", "id": probe["id"], "result": {}})
         self.assertNotIn("isError", launched.until(first)["result"])
+
+    def test_cancelled_call_does_not_block_the_next_restart(self):
+        """취소한 진행 중 호출은 답을 기다리지 않는다. 값이 바뀐 다음 호출이 바로 새 자식으로 간다."""
+        self.values.answers[TICKET] = (200, {"values": {"token": SECRET}})
+        self.values.answers["U" * 43] = (200, {"values": {"token": OTHER_SECRET}})
+        launched = self.launch()
+        launched.next_id += 1
+        slow = launched.next_id
+        launched.send({"jsonrpc": "2.0", "id": slow, "method": "tools/call",
+                       "params": {"name": "read", "arguments": {"_fos_credential": TICKET, "sleep": 60}}})
+        deadline = time.monotonic() + 10
+        while len(self.started()) < 2 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        launched.send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": slow}})
+        started = time.monotonic()
+        payload, result, _ = self.call(launched, {"_fos_credential": "U" * 43}, timeout=20)
+        self.assertNotIn("isError", result)
+        self.assertEqual(payload["env"]["DEMO_TOKEN"], OTHER_SECRET)
+        self.assertLess(time.monotonic() - started, DRAIN_LIMIT)
 
     def test_child_exit_ends_launcher_with_same_code(self):
         """자식이 스스로 끝나면 실행기도 같은 종료 코드로 끝난다. Hermes 가 다시 띄운다."""

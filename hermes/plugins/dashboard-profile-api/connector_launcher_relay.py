@@ -155,6 +155,7 @@ class Relay:
         child.wait()
         with self.cond:
             intentional = child in self.stopping
+            self.stopping.discard(child)
         if not intentional:
             # Hermes 가 다시 띄운다. 자식과 같은 종료 코드로 끝난다.
             code = child.returncode
@@ -208,6 +209,11 @@ class Relay:
                               and _key(item[0]["id"]) == _key(target)]
                     for item in queued:
                         self.inbox.remove(item)
+                    if not queued:
+                        # 자식에 넘긴 요청의 취소다. MCP 서버는 취소한 요청에 답하지 않으므로 기다리는 목록에서 뺀다.
+                        # 남기면 다음 다시 띄우기가 오지 않을 답을 기다리다 `busy` 로 끝난다.
+                        self.pending.pop(_key(target), None)
+                        self.cond.notify_all()
                 if queued:
                     continue
                 self.send(line)
@@ -280,7 +286,13 @@ class Relay:
             self.generation += 1
             self.pending.clear()
         self.stop_child(old)
-        self.start_child(env)
+        try:
+            self.start_child(env)
+        except OSError:
+            # 새 자식을 띄우지 못했다. 끝난 옛 자식에 계속 보내지 않게 실행기를 끝내 Hermes 가 다시 띄우게 한다.
+            sys.stderr.write("connector-launcher: exec_failed\n")
+            sys.stderr.flush()
+            os._exit(78)
         self.fingerprint = fingerprint
         if self.initialize is not None:
             with self.cond:
