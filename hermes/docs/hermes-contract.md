@@ -1674,7 +1674,7 @@ Control Plane이 반환한 `isError` 결과와 JSON-RPC `-32602` 인자 오류�
 Hermes 는 stdio MCP 서버(플러그인)의 표준 오류를 그 profile 의 `logs/mcp-stderr.log`(순환본 `.1`)에 모은다. 운영의 기동 확인이 이 파일의 `starting MCP server '<이름>'` 줄을 읽는 것으로 확인했다. 소스로는 읽지 않았다.
 플러그인이 진단을 남기는 자리가 이 파일이다. 줄에는 주소, 블로그 아이디, 글을 싣지 않는다. 대시보드 plugin 의 연결 확인과 선택지 호출은 자식의 표준 오류를 버리므로 그 경로의 진단은 남지 않는다.
 대시보드 plugin 이 승인한 실행(`execute`)과 금융 준비(`prepare`)로 띄운 자식은 Hermes 를 거치지 않는다. 그 표준 오류에서 진단 줄 모양만 골라 이 plugin 이 같은 파일에 더한다. 모양과 규칙은 [대시보드 plugin](../plugins/dashboard-profile-api/README.md) 의 `execute` 절이 갖는다. 파일의 순환은 Hermes 가 하므로 이 plugin 은 끝에 더하기만 한다.
-플러그인 공통 진단 줄 모양은 [플러그인 만들기](../connectors/README.md) 의 「MCP 서버」 가, 네이버 블로그 플러그인의 편집기 진단 줄은 [네이버 블로그 플러그인](../../docs/features/connectors/naver-blog-connector/README.md) 의 「진단 줄」 이 갖는다.
+플러그인 공통 진단 줄 모양은 [플러그인 만들기](../../connectors/README.md) 의 「MCP 서버」 가, 네이버 블로그 플러그인의 편집기 진단 줄은 [네이버 블로그 플러그인](../../docs/features/connectors/naver-blog-connector/README.md) 의 「진단 줄」 이 갖는다.
 
 ### 도구를 모델에게서 빼는 설정
 
@@ -3149,7 +3149,7 @@ Hermes 를 올릴 때 아래가 그대로인지 본다. 하나라도 달라지�
 
 서비스별 계약은 [토스증권 플러그인](../../docs/features/connectors/tossinvest-connector/README.md)의 「토스증권 REST 전체 지원」이 갖는다.
 Hermes core에는 서비스 이름이나 주문 기능을 더하지 않는다. Bun 플러그인의 기존 client와 범용 승인 plugin 경계를 사용한다.
-Bun client는 [공식 OpenAPI 1.2.24](../connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)의 41 operation 고정 계약과 19그룹 예산을 갖는다. READ 도구 33개는 GET 34개와 내부 인증 1개를 사용한다. 인증·조회 operation의 정본은 [api-contract.ts](../connectors/tossinvest/src/api-contract.ts)의 `CURRENT_OPERATIONS`이며, 여기에 선언한 operation이 이 큐를 사용한다. 나머지 6개 금융 producer는 구현·등록하지 않았다. 새 조회 도구의 운영 반영은 배포 뒤 확인해야 한다.
+Bun client는 [공식 OpenAPI 1.2.24](../../connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)의 41 operation 고정 계약과 19그룹 예산을 갖는다. READ 도구 33개는 GET 34개와 내부 인증 1개를 사용한다. 인증·조회 operation의 정본은 [api-contract.ts](../../connectors/tossinvest/src/api-contract.ts)의 `CURRENT_OPERATIONS`이며, 여기에 선언한 operation이 이 큐를 사용한다. 나머지 6개 금융 producer는 구현·등록하지 않았다. 새 조회 도구의 운영 반영은 배포 뒤 확인해야 한다.
 
 ### 그룹별 예산
 

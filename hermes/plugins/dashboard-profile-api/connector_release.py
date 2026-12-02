@@ -1,7 +1,7 @@
 """플러그인의 버전과 최근 바뀐 점을 읽는다(docs/features/connectors/plugin-version/design.md).
 
 버전은 정의 파일의 `version` 칸, 바뀐 점은 플러그인 root 의 `CHANGELOG.md` 다.
-변경 기록의 꼴은 `hermes/connectors/README.md` 의 「버전과 바뀐 점」 이 소유한다.
+변경 기록의 꼴은 `connectors/README.md` 의 「버전과 바뀐 점」 이 소유한다.
 같은 규칙을 Control Plane 의 `ConnectorReleases` 가 다시 본다. 한쪽을 바꾸면 다른 쪽도 바꾼다.
 """
 

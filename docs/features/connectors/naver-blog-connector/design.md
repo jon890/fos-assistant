@@ -24,7 +24,7 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 
 | 자리 | PR | 갖는 것 |
 | --- | --- | --- |
-| `hermes/connectors/naver-blog/` | PR1 | 공개 글 목록 도구, `assistant.json` 의 도구 선언, `naver-blog-style` 스킬, `naver-blog` 스킬의 기억 찾기 문단, README 의 사용 안내 |
+| `connectors/naver-blog/` | PR1 | 공개 글 목록 도구, `assistant.json` 의 도구 선언, `naver-blog-style` 스킬, `naver-blog` 스킬의 기억 찾기 문단, README 의 사용 안내 |
 | `mcp`(`McpMemoryRemember`, `McpDtos.MemoryRememberArguments`, `McpController`, `McpToolService`) | PR2 | `propose_only` 인자의 모양 검사와 판정, 끝난 위임 결과를 돌려줄 때 받은 실행 적기 |
 | `usage.execution`(`AgentExecution`, `AgentExecutionRepository`) | PR2 | 컬럼 `result_received_by_execution_id` 와 「비어 있을 때만 적는」 조건부 갱신 |
 | `chat.delivery`(`ResultDeliveryRecorder`) | PR2 | 그 대화의 위임 실행 번호마다 결과를 전한 마지막 시도의 turn 실행 번호를 읽는 질의 |

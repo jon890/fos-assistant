@@ -30,7 +30,7 @@ const sameKeys = (value: unknown, keys: readonly string[]): value is Json =>
   && Object.keys(value).length === keys.length && keys.every((key) => key in value);
 
 /**
- * `hermes/connectors/naver-blog/src/content-compiler.ts` 의 `compileContentDraft` 와 같은 결과를 만든다.
+ * `connectors/naver-blog/src/content-compiler.ts` 의 `compileContentDraft` 와 같은 결과를 만든다.
  *
  * <p>그 파일은 zod 를 쓰고 E2E 는 의존성 설치 없이 돌므로 import 하지 않고 tuple 과 해시 계산만 옮긴다. 입력 검사는 Control Plane
  * 이 먼저 했고, Control Plane 이 응답 전체를 다시 계산해 대조하므로 어긋나면 preview 가 실패한다.

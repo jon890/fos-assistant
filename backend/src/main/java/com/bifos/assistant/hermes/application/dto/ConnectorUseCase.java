@@ -5,7 +5,7 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 플러그인이 선언한 사용 사례 카드 하나다. 칸과 상한은 {@code hermes/connectors/README.md} 의 「사용 사례 선언」 이 갖고, 대시보드 plugin 이
+ * 플러그인이 선언한 사용 사례 카드 하나다. 칸과 상한은 {@code connectors/README.md} 의 「사용 사례 선언」 이 갖고, 대시보드 plugin 이
  * 검사한 뒤 카탈로그에 낸다.
  *
  * @param id 플러그인 안에서 유일한 번호

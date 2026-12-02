@@ -19,7 +19,7 @@
 스펙을 쓸 때 대조한 사실 가운데 설계가 기대는 것이다.
 
 - 플러그인마다 브리핑에 넣을지 정하는 설정은 없다. 비슷한 선례는 에이전트 상세의 「새 항목 살펴보기」(사건 감지) 스위치로, 에이전트에 붙은 연결마다 켜고 끈다(기본 꺼짐).
-- 토스증권 플러그인은 보유 종목을 `get_holdings` 로 읽는다. 토스 API 의 보유 종목 개요(`HoldingsOverview`)는 연결한 계좌 하나(연결의 "계좌" 칸, 헤더 `X-Tossinvest-Account`)의 총 매입금액, 평가금액, 손익, 전일 대비 손익(`dailyProfitLoss`, 금액과 비율)을 주고, 합계 금액은 원화(`krw`, 국내 종목만의 합)와 달러(`usd`, 미국 종목만의 합이고 없을 수 있음)를 따로 주고 통화 사이를 더하지 않는다. 전일 대비 비율만 전체 자산을 원화로 환산한 기준이다. 종목마다(`HoldingsItem`) 이름, 통화(`KRW`, `USD`), 평가금액, 손익, 전일 대비 손익이 그 종목의 통화로 있다. 개요에는 기준 날짜 칸이 없다(`hermes/connectors/tossinvest/src/api-contract-generated.ts`, `account-tools.ts`).
+- 토스증권 플러그인은 보유 종목을 `get_holdings` 로 읽는다. 토스 API 의 보유 종목 개요(`HoldingsOverview`)는 연결한 계좌 하나(연결의 "계좌" 칸, 헤더 `X-Tossinvest-Account`)의 총 매입금액, 평가금액, 손익, 전일 대비 손익(`dailyProfitLoss`, 금액과 비율)을 주고, 합계 금액은 원화(`krw`, 국내 종목만의 합)와 달러(`usd`, 미국 종목만의 합이고 없을 수 있음)를 따로 주고 통화 사이를 더하지 않는다. 전일 대비 비율만 전체 자산을 원화로 환산한 기준이다. 종목마다(`HoldingsItem`) 이름, 통화(`KRW`, `USD`), 평가금액, 손익, 전일 대비 손익이 그 종목의 통화로 있다. 개요에는 기준 날짜 칸이 없다(`connectors/tossinvest/src/api-contract-generated.ts`, `account-tools.ts`).
 - 토스증권 플러그인은 조건주문을 목록과 상세로 읽는다(`list_conditional_orders`, `get_conditional_order`, 승인 `none`). 조건주문 상세에는 발동 시각 칸이 없고, 발동으로 나간 주문 번호(`triggeredOrderId`)를 주문 상세(`get_order`)로 읽으면 주문 시각(`orderedAt`)과 체결 시각(`execution.filledAt`)이 나온다(같은 파일, `conditional-body.ts`).
 - 브리핑 트리에서 웹 검색과 웹 페이지 읽기(`web_search`, `web_extract`)는 fos-ctx 의 안전 목록이라 막히지 않는다([`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 「도구 판정」). 다만 그 도구가 있으려면 실행하는 profile 에 `web` toolset 이 켜져 있어야 하고, 운영의 기본 비서와 토스증권 전문 에이전트에 켜져 있는지는 이 저장소에서 확인하지 못한다. 바깥 글을 읽은 날은 기본 대화의 기억이 제안 카드로 남는다([기억](../../memory/memory/README.md) 의 「바로 저장 판정」 조건 4).
 
@@ -32,7 +32,7 @@
 | REQ3 | 컬럼 기본값이 참이라 새 연결 행과 배포 전 행이 켜짐이다. 해제는 행을 지우지 않고 다시 연결은 같은 행을 다시 쓰므로 끈 값이 남는다 |
 | REQ4 | 줄 받기의 모든 실패를 그 플러그인의 줄 없음으로 다루고 로그를 남긴다. 빈 줄 목록이면 입력과 지시가 지금과 같다. 아래 「줄 도구의 결과」, 「실패와 일관성」 |
 | REQ5 | 꺼진 브리핑은 `PAUSED` 라 발화가 없고 `BriefingTargets` 가 불리지 않는다. 플러그인별 켜짐은 브리핑 줄과 다른 행에 있어 브리핑 켜짐과 따로 읽고 바꾼다 |
-| REQ6 | 줄은 실행 객체(`ProactiveCheckRun`)가 쥐고 저장하지 않는다. 플러그인 하나의 줄 글자 수 합이 2,000자를 넘으면 그 플러그인의 줄을 버린다. 바깥 글 금지와 참고 줄의 기준 날짜 계약은 PR1 이 `hermes/connectors/README.md` 에 새로 두는 브리핑 선언 절이 갖는다 |
+| REQ6 | 줄은 실행 객체(`ProactiveCheckRun`)가 쥐고 저장하지 않는다. 플러그인 하나의 줄 글자 수 합이 2,000자를 넘으면 그 플러그인의 줄을 버린다. 바깥 글 금지와 참고 줄의 기준 날짜 계약은 PR1 이 `connectors/README.md` 에 새로 두는 브리핑 선언 절이 갖는다 |
 | REQ7 | 목록과 켜짐 쓰기는 요청자의 `user_id` 로만 찾고 바꾼다. 발화도 브리핑 줄 주인의 연결만 읽는다 |
 | REQ8 | 토스증권 플러그인에 줄 도구 하나를 더하고 `briefing` 을 선언한다. 아래 「토스증권의 줄 도구와 안내(PR2)」. 대역에 오래전에 만든 조건주문이 방금 발동한 사례와 같은 시간대에 사람이 넣은 주문을 넣는다 |
 | REQ9 | 플러그인이 `briefing.instruction` 으로 브리핑 안내 글을 선언하고, Control Plane 이 켜진 대상 플러그인의 안내를 그 플러그인 제목과 함께 입력에 넣는다. 토스증권은 이 안내로 보유 종목 뉴스를 찾아 요약하게 한다. Control Plane 코드와 지시에는 서비스 이름이 없다 |
@@ -47,7 +47,7 @@
 | `task`(backend) | `BriefingTargets` 가 대상 연결을 고르고 줄 도구를 부르고 결과를 검사해 브리핑 문맥을 만든다. `BriefingController` 가 목록과 켜짐 API 를 낸다 |
 | `proactive`(backend) | `BriefingContext` 타입, 브리핑의 맡길 곳 기록(`proactive_check.delegate_agent_ids`)과 그 기록으로 하는 맡기기 판정, 기본 대화가 바쁜지의 읽기 확인(`startBriefing` 이 쓰는 대화와 자리 판정을 열지 않고 본다), 입력 구역과 지시 줄, 답이 비었을 때의 대체 답 |
 | web | 「아침 브리핑」 화면의 플러그인 목록과 스위치 |
-| 토스증권 플러그인(`hermes/connectors/tossinvest`, PR2) | 줄 도구, `briefing` 선언, 뉴스 안내 글 |
+| 토스증권 플러그인(`connectors/tossinvest`, PR2) | 줄 도구, `briefing` 선언, 뉴스 안내 글 |
 
 Control Plane 과 대시보드 plugin 은 서비스 이름을 갖지 않는다(rule-65). 선언 칸 이름과 뜻이 일반 플러그인 계약이다.
 새 테이블은 없다. 연결에는 `briefing_enabled`를, 살펴보기에는 `delegate_agent_ids`를 더한다. 두 컬럼의 뜻은 [데이터 스키마](../../../../backend/docs/data-schema.md)에 적는다.
@@ -88,7 +88,7 @@ backend 가 다시 검사한다. 줄 수와 줄 길이의 상한은 없다(spec 
 | 모양이 틀림 | `lines` 가 없거나 배열이 아니거나, 항목이 글도 위 객체도 아니면 그 플러그인의 줄을 모두 버리고 로그를 남긴다 |
 | 실패 | `call` 의 `ok: false`, 예외, 시간 초과, 동시 한도의 `unavailable` 은 그 플러그인의 줄 없음이다. 로그에 플러그인 id 와 까닭 낱말만 남기고 줄 글은 남기지 않는다 |
 
-참고 줄은 스스로 기준 날짜를 적는다(spec DECISION23). 이 계약과 바깥 글 금지는 플러그인이 지킬 계약이라 [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 에 PR1 이 브리핑 선언 절을 새로 두고 적는다. Control Plane 은 내용을 검사하지 못한다.
+참고 줄은 스스로 기준 날짜를 적는다(spec DECISION23). 이 계약과 바깥 글 금지는 플러그인이 지킬 계약이라 [`connectors/README.md`](../../../../connectors/README.md) 에 PR1 이 브리핑 선언 절을 새로 두고 적는다. Control Plane 은 내용을 검사하지 못한다.
 
 ### 플러그인별 켜짐
 
@@ -258,7 +258,7 @@ PR1 은 운영 코드가 대시보드(선언 검사), backend(컬럼, API, 발�
 
 ## 다른 문서의 결정 변경
 
-스펙의 결정에 따라 바뀌는 문서다. 계획과 결정 문서(다른 스펙과 설계, ADR)는 이 설계 PR 이 고쳤고, 지금 동작 문서([먼저 살펴보기](../proactive/README.md), `hermes/connectors/README.md`)는 PR1 이 고친다.
+스펙의 결정에 따라 바뀌는 문서다. 계획과 결정 문서(다른 스펙과 설계, ADR)는 이 설계 PR 이 고쳤고, 지금 동작 문서([먼저 살펴보기](../proactive/README.md), `connectors/README.md`)는 PR1 이 고친다.
 
 | 문서 | 바꿀 내용 | 근거 |
 | --- | --- | --- |
@@ -272,7 +272,7 @@ PR1 은 운영 코드가 대시보드(선언 검사), backend(컬럼, API, 발�
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 꼭 넣을 줄의 덧붙이기를 없애고 참고 줄과 플러그인별 켜짐을 더한다(spec DECISION17, DECISION19, DECISION21) | domain-policy | 새 ADR 을 만들지 않는다. [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 와 [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 머리에 개정 줄을 달았다 | 이 설계와 [먼저 살펴보기](../proactive/README.md) 의 「아침 브리핑」(PR1 이 고친다) |
-| 브리핑 안내 선언(DECISION2) | architecture | 새 ADR 을 만들지 않는다. 플러그인 선언으로 브리핑에 넣을 것을 주는 같은 경계의 칸 하나라 plugin-routines 의 개정 줄에 함께 적었다 | 이 설계의 「브리핑 선언」, PR1 뒤 `hermes/connectors/README.md` |
+| 브리핑 안내 선언(DECISION2) | architecture | 새 ADR 을 만들지 않는다. 플러그인 선언으로 브리핑에 넣을 것을 주는 같은 경계의 칸 하나라 plugin-routines 의 개정 줄에 함께 적었다 | 이 설계의 「브리핑 선언」, PR1 뒤 `connectors/README.md` |
 | 나머지 | 해당 없음 | 기존 관례(사건 감지의 연결 컬럼과 조건부 쓰기, 사용 사례 선언 검사, `ConnectorVerifier` 의 보관 파일 호출)를 따르는 내부 선택이다 | 이 설계 |
 
 | ID | 결정 | 답 | 누가 | 근거 |
