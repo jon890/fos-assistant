@@ -23,6 +23,24 @@ export type LoginNotice =
   | "reenter"
   | "relogging";
 
+/** 승인 카드의 단추다. `id` 는 그 문서와 단추에 묶인 번호이고, 누르면 서버가 같은 문서의 같은 단추를 누른다. */
+export type LoginApprovalAction = {
+  id: string;
+  label: string;
+  resend: boolean;
+};
+
+/**
+ * 휴대폰 앱 승인 화면에서 서버가 읽은 안내, 남은 초, 단추다. 사이트 화면의 글이라 글자 그대로 그린다. 계약은
+ * `docs/features/browser/in-chat-login/design.md` 의 「PR6 승인 화면 읽기」 가 갖는다.
+ */
+export type LoginApproval = {
+  guide: string[];
+  remaining: number | null;
+  expired: boolean;
+  actions: LoginApprovalAction[];
+};
+
 export type LoginCardState = {
   site: string;
   siteName: string;
@@ -31,7 +49,12 @@ export type LoginCardState = {
   notice: LoginNotice | null;
   /** 원격 화면으로 열 탭이다. 로그인 탭이 있으면 그 탭, 없으면 멈춘 탭이다. */
   tab: string | null;
+  /** 승인 화면이면 그 안내와 단추, 아니면 `null` 이다. */
+  approval: LoginApproval | null;
 };
+
+/** 승인 카드 단추 번호의 모양이다. */
+export const LOGIN_ACTION_ID_PATTERN = /^[0-9a-f]{8,64}$/;
 
 const STEPS: readonly LoginStep[] = [
   "CREDENTIALS",
@@ -59,6 +82,52 @@ export type LoginStepCall = (typeof LOGIN_STEPS)[number];
 /** 웹 서버 라우트가 받는 본문의 바이트 상한이다. Control Plane 의 상한과 같다. */
 export const LOGIN_BODY_LIMIT = 4096;
 
+const isText = (value: unknown, max: number): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= max;
+
+/** 승인 칸의 모양을 본다. 없으면 `null`, 계약 밖이면 `undefined` 다. */
+function safeApproval(value: unknown): LoginApproval | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "object") return undefined;
+  const row = value as Record<string, unknown>;
+  const { guide, actions } = row;
+  const remaining = row.remaining ?? null;
+  if (
+    !Array.isArray(guide) ||
+    guide.length > 3 ||
+    !guide.every((line) => isText(line, 100)) ||
+    (remaining !== null &&
+      (!Number.isInteger(remaining) ||
+        (remaining as number) < 0 ||
+        (remaining as number) > 1800)) ||
+    typeof row.expired !== "boolean" ||
+    !Array.isArray(actions) ||
+    actions.length > 4 ||
+    !actions.every(
+      (action) =>
+        typeof action === "object" &&
+        action !== null &&
+        typeof action.id === "string" &&
+        LOGIN_ACTION_ID_PATTERN.test(action.id) &&
+        isText(action.label, 30) &&
+        typeof action.resend === "boolean",
+    )
+  )
+    return undefined;
+  return {
+    guide: guide as string[],
+    remaining: remaining as number | null,
+    expired: row.expired,
+    actions: (actions as LoginApprovalAction[]).map(
+      ({ id, label, resend }) => ({
+        id,
+        label,
+        resend,
+      }),
+    ),
+  };
+}
+
 /** 응답의 모양을 보고 계약 안이면 그 값을, 아니면 `null` 을 돌려준다. */
 export function safeLoginCardState(value: unknown): LoginCardState | null {
   if (typeof value !== "object" || value === null) return null;
@@ -66,7 +135,9 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const fields = row.fields;
   const tab = row.tab ?? null;
   const notice = row.notice ?? null;
+  const approval = safeApproval(row.approval);
   if (
+    approval === undefined ||
     typeof row.site !== "string" ||
     typeof row.siteName !== "string" ||
     !STEPS.includes(row.step as LoginStep) ||
@@ -84,6 +155,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     fields: fields as LoginField[],
     notice: notice as LoginNotice | null,
     tab: tab as string | null,
+    approval,
   };
 }
 
