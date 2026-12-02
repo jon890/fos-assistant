@@ -47,7 +47,7 @@
 | `sheet` | 비서가 `approval_resume` 을 부를 때 | ticket 대조(claim 은 다시 쓰지 않는다), 그 탭이나 그 탭이 연 새 탭이 주문서인지, 주문서의 상품 번호, 옵션 글, 수량, 최종 결제 금액 읽기 | 맞으면 `{status: "ORDER_SHEET_READY", finalAmountKrw, tab}`, 주문서가 아니면 `{status: "NOT_SHEET", tab}`, 상품이나 옵션, 수량이 다르면 `{status: "SHEET_MISMATCH", tab}` |
 
 - 단계는 지금 이어 가기의 `resume.step` 으로 받는다. `ActionWaiting.step` 에 `agent` 를 두고, 플러그인은 `readResume` 으로 `sheet` 를 받는다. 단계 칸은 문자열이라 단계 때문에 바뀌는 스키마는 없다.
-- "구매하기" 와 "바로구매" 를 누르는 식(`PRESS_BUY`, `PRESS_BUY_NOW`, `chooseInLayer`)과 구매 단추 대기는 지운다. 로그인 화면에서 멈추는 지금 동작(claim 전, `resume: {step: "product"}`)은 그대로다.
+- "구매하기" 와 "바로구매" 를 누르는 식(`PRESS_BUY`, `PRESS_BUY_NOW`, `chooseInLayer`)과 구매 단추 대기는 PR1 에서는 단계 없는 옛 요청을 위해 남기고, 그다음 배포에서 지운다(아래 "배포 순서와 호환"). 로그인 화면에서 멈추는 지금 동작(claim 전, `resume: {step: "product"}`)은 그대로다.
 - 주문서의 옵션 글과 수량 칸은 아직 재지 않았다(기능 파일 "주문서 준비와 채우기" 의 실측 줄). 구현 PR 이 실제 주문서를 읽기 전용으로 재서 `src/fields.ts` 에 둔다. 읽지 못하면 `SHEET_MISMATCH` 가 아니라 아래 "읽지 못한 칸" 으로 다룬다.
 
 **읽지 못한 칸.** 금액은 지금처럼 읽지 못하면 결과를 모르는 것(`UNKNOWN`)이다. 옵션 글이나 수량만 읽지 못하면 PR1 은 결제 넘기기 카드에 "옵션과 수량은 주문서에서 확인해 주세요" 를 더해 넘긴다. 결제는 사람이 하므로 사람이 화면에서 본다. PR4 는 결제 단추를 누르지 않고 같은 넘기기로 사람에게 결제를 맡긴다. 이 갈래의 값은 플러그인 결과 `checked: {options: false}` 같은 칸으로 받는다. 칸 이름은 구현 계획에서 정한다.
@@ -167,7 +167,7 @@
 - **수명.** 비서를 기다리는 줄도 처음 멈춘 때부터 30분(`WAITING_LIFE`)이다. 넘으면 지금처럼 `RESUME_ENDED` 로 끝내고 허락도 함께 끝난다. 하루 합계가 없어 승인이 오래 남아도 다른 구매를 막지 않는다.
 - **비서가 엉뚱한 탭을 쥘 때.** 허락은 그 줄의 탭 하나뿐이다. 다른 탭이나 다른 상품 화면의 조작은 지금처럼 카드를 띄운다.
 - **카드 값이 낡을 때.** 승인 금액은 단추 금액이다. `start` 의 가격 재확인과 `sheet` 의 최종 금액 비교가 1원이라도 큰 값을 막는다(스펙 DECISION12, DECISION15).
-- **배포 순서.** PR1 은 대시보드 plugin(새 선언 칸)과 플러그인이 먼저, Control Plane 이 뒤다. 옛 Control Plane 은 `NAVIGATE` 를 모르는 결과로 보아 `UNKNOWN` 과 탭 확인으로 끝난다. 사람은 탭에서 마저 할 수 있다. PR3 은 마이그레이션(테이블 만들기) 뒤 코드다. PR4 의 `wait` 인자는 Control Plane 만 바뀐다.
+- **배포 순서와 호환([rule-66](../../../code-rules/rule-66.md)).** PR1 의 나눈 흐름은 새 Control Plane 이 요청에 단계를 적었을 때만 돈다. 새 Control Plane 은 첫 호출에도 이어 가기 칸에 `resume: {step: "start"}` 를 넣고, 플러그인은 단계가 `start` 나 `sheet` 일 때만 나눈 흐름을 쓴다. 단계가 없는 옛 요청에는 지금의 한 번에 채우기(`fillOnPage`)를 그대로 돌려 `ORDER_SHEET_READY` 나 `UNKNOWN` 을 낸다. 그래서 어느 쪽이 먼저 배포돼도 지금 구매가 끊기지 않는다. 옛 채우기 코드는 PR1 이 배포된 다음 배포에서 지운다. 대시보드 plugin(새 선언 칸)은 다른 둘보다 먼저 나간다. PR3 은 마이그레이션(테이블 만들기) 뒤 코드다. PR4 의 `wait` 인자는 Control Plane 만 바뀐다.
 - **되돌리기.** PR4 의 결제 누르기는 운영 끄기 값을 두지 않는다. 문제가 나면 관리자가 네이버 쇼핑 플러그인을 끄거나 PR 을 되돌린다. 서비스 연결 설계의 PR7 과 같은 판단이다.
 
 ## 검증 전략
