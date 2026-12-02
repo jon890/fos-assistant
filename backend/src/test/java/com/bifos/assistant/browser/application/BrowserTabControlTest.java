@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.dto.TabCloseResult;
 import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
@@ -68,6 +69,7 @@ class BrowserTabControlTest {
     private final UserBrowserService browsers = mock(UserBrowserService.class);
     private final BrowserRuntime runtime = mock(BrowserRuntime.class);
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserLoginHold loginHold = new BrowserLoginHold();
     private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final BrowserSiteBlocks siteBlocks = new BrowserSiteBlocks(groupSettings, users);
@@ -88,7 +90,7 @@ class BrowserTabControlTest {
         when(browsers.ensureRunning(OWNER)).thenReturn(new BrowserEndpoint(11L, OWNER_CDP));
         agentTabs = new BrowserAgentTabs(ownerCdp, Clock.systemUTC());
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
-            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), siteBlocks);
+            (userId, tab, since) -> kept.contains(tab), holds, new BrowserUsage(), siteBlocks, loginHold);
     }
 
 
@@ -123,6 +125,22 @@ class BrowserTabControlTest {
 
         assertThat(result).isEqualTo(new TabCloseResult(1, 2));
         assertThat(ownerCdp.closed).containsExactly("A3");
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드가 지키는 로그인 탭은 지키는 동안 목록과 읽기에 없고 닫지 않으며, 놓으면 다시 보인다")
+    void hidesGuardedLoginTab() {
+        BrowserUsageHandle guard = loginHold.guard(OWNER, "A1");
+
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A2");
+        assertThat(control.read(OWNER, "A1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.close(OWNER, List.of(new TabRef("A1", BrowserTabControl.urlHash("https://mail.example.com/inbox")))))
+            .isEqualTo(new TabCloseResult(0, 1));
+
+        guard.close();
+
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2");
     }
 
 
@@ -206,7 +224,7 @@ class BrowserTabControlTest {
         control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
             (userId, tab, since) -> {
                 throw new IllegalStateException("down");
-            }, holds, new BrowserUsage(), siteBlocks);
+            }, holds, new BrowserUsage(), siteBlocks, loginHold);
 
         assertThat(control.list(OWNER).tabs()).isEmpty();
     }
