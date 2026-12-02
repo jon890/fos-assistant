@@ -288,7 +288,7 @@ public class BrowserTabControl {
     }
 
 
-    Optional<RunningBrowser> running(Long userId) {
+    public Optional<RunningBrowser> running(Long userId) {
         return repository.findByUserId(userId)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
             .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp)));

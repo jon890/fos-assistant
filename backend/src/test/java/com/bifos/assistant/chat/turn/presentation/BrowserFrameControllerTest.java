@@ -8,14 +8,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.application.BrowserRunFrames;
-import com.bifos.assistant.browser.application.dto.RunCard;
+import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
+import com.bifos.assistant.browser.runcard.application.dto.RunCard;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Optional;
@@ -36,7 +37,8 @@ class BrowserFrameControllerTest {
     private final ConversationAccess conversations = mock(ConversationAccess.class);
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final BrowserRunFrames frames = mock(BrowserRunFrames.class);
-    private final BrowserFrameController controller = new BrowserFrameController(currentUser, conversations, executions, frames);
+    private final BrowserFrameController controller = new BrowserFrameController(currentUser, conversations,
+        new ExecutionAgentQuery(executions), frames);
 
 
     @BeforeEach

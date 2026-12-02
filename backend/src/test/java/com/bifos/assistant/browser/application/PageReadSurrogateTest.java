@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;

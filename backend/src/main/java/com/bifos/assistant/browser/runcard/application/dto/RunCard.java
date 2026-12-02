@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.application.dto;
+package com.bifos.assistant.browser.runcard.application.dto;
 
 /**
  * 브라우저 카드의 탭이다.

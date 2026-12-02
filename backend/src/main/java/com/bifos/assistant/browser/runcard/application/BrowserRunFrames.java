@@ -1,6 +1,10 @@
-package com.bifos.assistant.browser.application;
+package com.bifos.assistant.browser.runcard.application;
 
-import com.bifos.assistant.browser.application.dto.RunCard;
+import com.bifos.assistant.browser.application.BrowserRunTabs;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.BrowserUsage;
+
+import com.bifos.assistant.browser.runcard.application.dto.RunCard;
 import com.bifos.assistant.browser.application.dto.RunTab;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;

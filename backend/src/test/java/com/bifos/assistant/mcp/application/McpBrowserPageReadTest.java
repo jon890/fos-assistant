@@ -7,7 +7,7 @@ import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.browser.application.BrowserRunFrames;
+import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.browser.application.BrowserSiteBlocks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.inOrder;

@@ -1,13 +1,12 @@
 package com.bifos.assistant.chat.turn.presentation;
 
-import com.bifos.assistant.browser.application.BrowserRunFrames;
+import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -30,7 +29,7 @@ public class BrowserFrameController {
 
     private final CurrentUserProvider currentUser;
     private final ConversationAccess conversations;
-    private final AgentExecutionRepository executions;
+    private final ExecutionAgentQuery executions;
     private final BrowserRunFrames frames;
 
 
@@ -60,9 +59,7 @@ public class BrowserFrameController {
     /** 주인의 대화에 속한 그 실행의 트리 루트 번호다. 남의 실행과 다른 대화의 실행은 대화가 없는 것과 같은 응답이다. */
     private Long requireRoot(CurrentUser user, UUID conversationId, Long executionId) {
         Long conversation = conversations.requireOwnId(user, conversationId);
-        return executions.findById(executionId)
-            .filter(execution -> conversation.equals(execution.conversationId()) && user.id().equals(execution.userId()))
-            .map(AgentExecution::treeRootId)
+        return executions.treeRootIn(user.id(), conversation, executionId)
             .orElseThrow(() -> new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist"));
     }
 }
