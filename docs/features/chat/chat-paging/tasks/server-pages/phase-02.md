@@ -73,7 +73,6 @@ cd backend && ./gradlew qualityCheck
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/MessageHistoryViews.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatController.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatDtos.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/chat/conversation/application/MessagePages.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/conversation/application/MemoryUseService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/MemoryUseController.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/chat/paging/MessagePageApiTest.java` | 신규 |
@@ -82,5 +81,4 @@ cd backend && ./gradlew qualityCheck
 | `docs/features/chat/chat/README.md` | 수정 |
 | `docs/features/chat/chat-paging/README.md` | 수정 |
 | `docs/features/chat/chat-paging/spec.md` | 수정 |
-| `docs/features/README.md` | 수정 |
 | `docs/features/chat/README.md` | 수정 |

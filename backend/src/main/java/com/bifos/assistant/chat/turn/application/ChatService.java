@@ -364,15 +364,15 @@ public class ChatService {
      *
      * @param conversationId 주인인 것을 이미 확인한 대화의 번호
      */
-    public Map<Long, List<DelegationLine>> deliveredResults(CurrentUser user, Long conversationId) {
-        return delegationLines.byResultNotice(user, conversationId);
+    public Map<Long, List<DelegationLine>> deliveredResults(CurrentUser user, Long conversationId, List<Long> noticeIds) {
+        return delegationLines.byResultNotice(user, conversationId, noticeIds);
     }
 
 
     /** 이력의 질문 줄과 답 줄에 붙일 {@code @} 맡김 값이다. 주인을 확인한 대화 번호로 부른다. */
     @Transactional(readOnly = true)
-    public MentionMarks mentionMarks(CurrentUser user, Long conversationId) {
-        return mentionLines.marks(access.requireOwn(user, conversationId));
+    public MentionMarks mentionMarks(CurrentUser user, Long conversationId, List<ChatMessage> lines) {
+        return mentionLines.marks(access.requireOwn(user, conversationId), lines);
     }
 
 
@@ -401,8 +401,8 @@ public class ChatService {
      * <p>메시지마다 묻지 않고 한 번에 읽는다. 지워진 첨부도 담아 지난 대화에 자리를 남긴다. 부르는
      * 순서에 기대지 않도록 여기서도 대화 주인을 확인한다.
      */
-    public Map<Long, List<ChatAttachment>> attachmentsByMessage(CurrentUser user, Long conversationId) {
-        return chatConversationQueries.attachmentsByMessage(user, conversationId);
+    public Map<Long, List<ChatAttachment>> attachmentsByMessage(CurrentUser user, Long conversationId, List<Long> messageIds) {
+        return chatConversationQueries.attachmentsByMessage(user, conversationId, messageIds);
     }
 
 

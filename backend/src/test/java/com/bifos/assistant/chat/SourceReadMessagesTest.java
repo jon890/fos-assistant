@@ -1,5 +1,9 @@
 package com.bifos.assistant.chat;
 
+import static org.mockito.ArgumentMatchers.eq;
+import com.bifos.assistant.chat.conversation.application.MessagePages;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -48,17 +52,7 @@ class SourceReadMessagesTest {
     private final CurrentUser user = new CurrentUser(1L, "user@example.com", "사용자", 1L, UserRole.MEMBER);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final ChatController controller = new ChatController(
-        chat,
-        currentUser,
-        mock(UserDisplayNameService.class),
-        null,
-        access,
-        new ChatEventStreams(Duration.ofSeconds(1)),
-        mock(ModelTierService.class),
-        List.of(),
-        sourceReads,
-        new AutoTurnNoticeStatuses(List.of()),
-        mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(ConversationEntry.class), mock(NotificationService.class));
+        chat, currentUser, null, access, new ChatEventStreams(Duration.ofSeconds(1)), mock(ModelTierService.class), List.of(), mock(ConversationEntry.class), new MessageHistoryViews(chat, mock(UserDisplayNameService.class), sourceReads, new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), mock(ResultDeliveryRecorder.class), mock(MessagePages.class)));
 
 
     @Test
@@ -78,10 +72,9 @@ class SourceReadMessagesTest {
         when(chat.switchedLabels(any(), any())).thenReturn(Map.of());
         when(chat.activitySummaries(any())).thenReturn(Map.of());
         when(chat.statuses(any())).thenReturn(Map.of());
-        when(chat.attachmentsByMessage(user, 4L)).thenReturn(Map.of());
+        when(chat.attachmentsByMessage(eq(user), eq(4L), any())).thenReturn(Map.of());
         when(chat.artifactsByMessage(any())).thenReturn(Map.of());
-        when(chat.deliveryStates(4L)).thenReturn(Map.of());
-        when(chat.mentionMarks(user, 4L)).thenReturn(MentionMarks.NONE);
+        when(chat.mentionMarks(eq(user), eq(4L), any())).thenReturn(MentionMarks.NONE);
         SourceReadSummary missing = new SourceReadSummary(0, List.of(), 0, false, List.of());
         when(sourceReads.of(List.of(userMessage, assistant, system))).thenReturn(Map.of(11L, missing));
 

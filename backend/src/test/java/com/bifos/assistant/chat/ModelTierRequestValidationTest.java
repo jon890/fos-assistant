@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.conversation.application.MessagePages;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
@@ -31,9 +34,7 @@ class ModelTierRequestValidationTest {
     private final ChatService chat = mock(ChatService.class);
     private final ModelTierService tiers = mock(ModelTierService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(
-        chat, null, null, null, null, null, tiers, List.of(), mock(SourceReadSummaries.class),
-        new AutoTurnNoticeStatuses(List.of()),
-        mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(ConversationEntry.class), mock(NotificationService.class)))
+        chat, null, null, null, null, tiers, List.of(), mock(ConversationEntry.class), new MessageHistoryViews(chat, null, mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), mock(ResultDeliveryRecorder.class), mock(MessagePages.class))))
         .setControllerAdvice(new GlobalExceptionHandler())
         .build();
 

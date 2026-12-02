@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.conversation.application.MessagePages;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
@@ -60,6 +63,12 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @BackendIntegrationTest
 class NativeResultHistoryTest {
+
+    @Autowired
+    ResultDeliveryRecorder resultDeliveries;
+
+    @Autowired
+    MessagePages messagePages;
     private static final String PROFILE = "native-history";
     private static final String EMAIL = "native-history@example.com";
 
@@ -205,16 +214,6 @@ class NativeResultHistoryTest {
 
     private ChatController controller() {
         return new ChatController(
-            chat,
-            currentUser,
-            userNames,
-            agentService,
-            access,
-            new ChatEventStreams(Duration.ofSeconds(1)),
-            mock(ModelTierService.class),
-            List.of(),
-            mock(SourceReadSummaries.class),
-            noticeStatuses,
-            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry, mock(NotificationService.class));
+            chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(1)), mock(ModelTierService.class), List.of(), conversationEntry, new MessageHistoryViews(chat, userNames, mock(SourceReadSummaries.class), noticeStatuses, mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
     }
 }

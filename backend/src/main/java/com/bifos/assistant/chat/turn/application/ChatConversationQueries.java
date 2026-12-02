@@ -227,9 +227,9 @@ class ChatConversationQueries {
      * <p>메시지마다 묻지 않고 한 번에 읽는다. 지워진 첨부도 담아 지난 대화에 자리를 남긴다. 부르는
      * 순서에 기대지 않도록 여기서도 대화 주인을 확인한다.
      */
-    Map<Long, List<ChatAttachment>> attachmentsByMessage(CurrentUser user, Long conversationId) {
+    Map<Long, List<ChatAttachment>> attachmentsByMessage(CurrentUser user, Long conversationId, List<Long> messageIds) {
         Conversation conversation = access.requireOwn(user, conversationId);
-        return attachments.allOf(conversation.id()).stream()
+        return attachments.ofMessages(conversation.id(), messageIds).stream()
             .filter(it -> it.messageId() != null)
             .collect(Collectors.groupingBy(ChatAttachment::messageId));
     }

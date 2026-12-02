@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.delivery.application.port;
 
+import java.util.Collection;
 import java.util.Map;
 
 /**
@@ -14,4 +15,8 @@ public interface AutoTurnNoticeLabels {
      * 그 대화의 알림 줄 번호마다 결과 상태 이름({@code SUCCEEDED}, {@code FAILED})이다. 주인 확인은 부르는 쪽이 마친 대화 번호로 부른다.
      */
     Map<Long, String> statusesByNotice(Long conversationId);
+
+
+    /** {@link #statusesByNotice(Long)} 를 그 알림 줄들로 좁힌다. 나눠 받은 이력이 받은 줄만 묻는다. 목록은 비어 있지 않다. */
+    Map<Long, String> statusesByNotice(Long conversationId, Collection<Long> noticeIds);
 }

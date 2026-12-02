@@ -204,7 +204,7 @@ class DelegationLinesTest {
         ResultDelivery delivery = deliveries.findByConversationId(conversation.id()).getFirst();
         assertThat(delivery.delegationNoticeMessageId()).isEqualTo(notice.id());
 
-        Map<Long, List<DelegationLine>> results = chat.deliveredResults(dad, conversation.id());
+        Map<Long, List<DelegationLine>> results = chat.deliveredResults(dad, conversation.id(), List.of(notice.id()));
         assertThat(results).containsOnlyKeys(notice.id());
         assertThat(results.get(notice.id()))
             .extracting(DelegationLine::executionId, DelegationLine::status, line -> line.agent().name())
@@ -243,7 +243,7 @@ class DelegationLinesTest {
             notice.id(),
             Instant.now()));
 
-        assertThat(chat.deliveredResults(dad, conversation.id())).isEmpty();
+        assertThat(chat.deliveredResults(dad, conversation.id(), List.of(notice.id()))).isEmpty();
     }
 
 
