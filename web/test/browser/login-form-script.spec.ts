@@ -104,3 +104,54 @@ test("비우기 명령은 그 종류의 칸만 비우고 입력 사건을 낸다
   expect(await page.locator("input[type=email]").inputValue()).toBe("fos-test-user");
   expect(await page.evaluate(() => (window as unknown as { inputs: number }).inputs)).toBe(1);
 });
+
+test("제출 감지는 같은 이름의 격리 공간에서만 바인딩을 부르고, 화면을 옮겨도 다시 걸리며 로그인 양식만 값을 보낸다", async ({ page }) => {
+  const pages: Record<string, string> = {
+    "/login": `<form><input type="email" value="fos-test-user"><input type="password" value="fos-test-secret-1"><button type="button">로그인</button></form>`,
+    "/change": `<form><input type="password" value="old"><input type="password" value="new"><button type="button">바꾸기</button></form>`,
+    "/again": `<input name="login" value="fos-test-user-2"><input type="password" value="fos-test-secret-2"><span role="button">로그인</span>`,
+  };
+  await page.route("https://login.example.test/**", (route) =>
+    route.fulfill({ contentType: "text/html; charset=utf-8", body: pages[new URL(route.request().url()).pathname] ?? "" }),
+  );
+  // 이미 열린 로그인 화면에 화면을 연다. 운전기와 같은 순서로 지금 문서와 새 문서에 감지를 건다
+  await page.goto("https://login.example.test/login");
+  const cdp = await page.context().newCDPSession(page);
+  const got: string[] = [];
+  cdp.on("Runtime.bindingCalled", (event) => {
+    if (event.name === "fosLoginSubmit") got.push(event.payload);
+  });
+  // Page 를 켜야 새 문서마다 격리 공간에 식이 걸린다
+  await cdp.send("Runtime.enable");
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.addBinding", { name: "fosLoginSubmit", executionContextName: "fos-login-watch" });
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: command({ op: "watch", binding: "fosLoginSubmit" }),
+    worldName: "fos-login-watch",
+  });
+  const { frameTree } = await cdp.send("Page.getFrameTree");
+  const { executionContextId } = await cdp.send("Page.createIsolatedWorld", {
+    frameId: frameTree.frame.id,
+    worldName: "fos-login-watch",
+  });
+  const armed = await cdp.send("Runtime.evaluate", {
+    expression: command({ op: "watch", binding: "fosLoginSubmit" }),
+    contextId: executionContextId,
+    returnByValue: true,
+  });
+  expect(armed.result.value).toEqual({ ok: true });
+
+  expect(await page.evaluate(() => typeof (window as unknown as Record<string, unknown>).fosLoginSubmit)).toBe("undefined");
+  await page.getByRole("button", { name: "로그인" }).click();
+  await page.goto("https://login.example.test/change");
+  await page.getByRole("button", { name: "바꾸기" }).click();
+  await page.goto("https://login.example.test/again");
+  await page.locator("input[type=password]").press("Enter");
+
+  await expect
+    .poll(() => got.map((payload) => JSON.parse(payload) as unknown))
+    .toEqual([
+      { username: "fos-test-user", password: "fos-test-secret-1" },
+      { username: "fos-test-user-2", password: "fos-test-secret-2" },
+    ]);
+});

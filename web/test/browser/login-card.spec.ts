@@ -38,6 +38,13 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
     open = false;
     return route.fulfill({ json: { result: "CONTINUE" } });
   });
+  // 로그인 탭을 열 수 없는 화면이라 서버가 멈춘 탭을 돌려주고, 제출 감지가 없어 마치면 저장할 것이 없다
+  await page.route(`**/handoffs/${ID}/login/screen`, (route) =>
+    route.fulfill({ json: { site: "", siteName: "", step: "UNKNOWN", fields: [], notice: null, tab: TAB } }),
+  );
+  await page.route(`**/handoffs/${ID}/login/done`, (route) =>
+    route.fulfill({ json: { site: "", siteName: "", step: "DONE", fields: [], notice: null, tab: null } }),
+  );
 
   await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
   const row = page.getByTestId("assistant-message").last();
@@ -332,4 +339,46 @@ test("끝난 뒤 저절로 닫기가 실패하면 「다 했어요」 로 다시
 
   await expect(page.getByTestId("login-card")).toHaveCount(0);
   expect(attempts).toBe(2);
+});
+
+test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 넣을 칸을 보이고, 넣은 값은 저장만 하고 카드를 닫는다", async ({ page }) => {
+  const fake = await fakeScreen(page);
+  const { card, posts, closes } = await cardWithLogin(page, { ...STATE, step: "UNKNOWN", fields: [] }, [
+    { ...STATE, step: "DONE", fields: [], notice: "saved", tab: null },
+  ]);
+  const steps: string[] = [];
+  await page.route(`**/handoffs/${ID}/login/screen`, (route) => {
+    steps.push("screen");
+    return route.fulfill({ json: { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN9" } });
+  });
+  await page.route(`**/handoffs/${ID}/login/done`, (route) => {
+    steps.push("done");
+    return route.fulfill({
+      json: { ...STATE, step: "DONE", fields: ["username", "password"], notice: "reenter", tab: null },
+    });
+  });
+
+  await card.getByRole("button", { name: "화면 보기" }).click();
+  const screen = card.getByTestId("login-card-screen");
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await fake.push([
+    ["frame", { data: FRAME, width: 400, height: 600 }],
+    ["tabs", [{ id: "LOGIN9", title: "로그인", url: "https://example.com/login", active: false }]],
+  ]);
+  await expect.poll(() => fake.inputs).toContainEqual({ type: "tab", id: "LOGIN9" });
+  await screen.getByRole("button", { name: "다 했어요" }).click();
+
+  await expect(screen).toHaveCount(0);
+  await expect(card).toContainText("한 번 더 넣어 주세요");
+  await expect(card.getByRole("button", { name: "화면 보기" })).toHaveCount(0);
+  await card.getByLabel("아이디").fill("fos-test-user");
+  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
+  await card.getByRole("button", { name: "저장", exact: true }).click();
+
+  await expect(card).toContainText("로그인 정보를 저장했어요");
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  expect(steps).toEqual(["screen", "done"]);
+  expect(posts).toEqual([{ username: "fos-test-user", password: "fos-test-secret-Wb1" }]);
+  expect(closes).toEqual([{ outcome: "DONE" }]);
 });

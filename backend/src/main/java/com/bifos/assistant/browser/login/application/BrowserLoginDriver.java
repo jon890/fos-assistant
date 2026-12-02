@@ -229,7 +229,9 @@ public class BrowserLoginDriver {
         try {
             connection = connector.connect(running.get().cdp(), tab.tab(), event -> submitted(event, onSubmit), () -> {
             });
+            // Page 를 켜야 새 문서마다 격리 공간에 감지 식이 걸린다(실제 Chromium 에서 확인)
             connection.send("Runtime.enable", Map.of()).join();
+            connection.send("Page.enable", Map.of()).join();
             connection.send("Runtime.addBinding", Map.of("name", LoginFormScript.BINDING, "executionContextName", WATCH_WORLD)).join();
             connection.send("Page.addScriptToEvaluateOnNewDocument", Map.of("source", LoginFormScript.WATCH, "worldName", WATCH_WORLD)).join();
             // 지금 문서에도 건다

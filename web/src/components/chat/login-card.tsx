@@ -113,7 +113,7 @@ export function LoginCard({
           <BrowserScreen
             key={screenKey}
             startUrl={null}
-            startTab={state?.tab ?? handoff.tab}
+            startTab={login.screenTab ?? state?.tab ?? handoff.tab}
             conversationId={conversationId}
             onOpen={noop}
             onClose={close}
@@ -121,7 +121,11 @@ export function LoginCard({
           />
           {shown ? <Notice variant="error">{shown}</Notice> : null}
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => onDone(handoff, done)}>
+            <Button
+              size="sm"
+              disabled={login.sending}
+              onClick={() => void login.finishScreen(close)}
+            >
               {done.label}
             </Button>
             <Button
@@ -133,7 +137,7 @@ export function LoginCard({
             </Button>
           </div>
         </div>
-      ) : state?.step === "DONE" ? (
+      ) : state?.step === "DONE" && !login.reenter ? (
         // 끝난 뒤 저절로 닫기가 실패했을 때만 다시 누를 단추를 둔다
         shown ? (
           <div className="flex flex-wrap gap-2">
@@ -168,7 +172,7 @@ export function LoginCard({
           login={login}
           stopLabel={stop.label}
           onFinished={() => onDone(handoff, done)}
-          onScreen={() => onScreenChange(true)}
+          onScreen={login.openScreen}
           onStop={() => onDone(handoff, stop)}
         />
       )}
@@ -193,7 +197,7 @@ function LoginForm({
   onStop: () => void;
 }) {
   const fields = login.state?.fields ?? [];
-  const { settled, sending } = login;
+  const { settled, sending, reenter } = login;
   return (
     <form
       className="space-y-2"
@@ -222,13 +226,19 @@ function LoginForm({
       ))}
       {sending ? (
         <p className="text-sm text-muted-foreground" role="status">
-          로그인하는 중이에요
+          {reenter ? "저장하는 중이에요" : "로그인하는 중이에요"}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
         {fields.length > 0 ? (
           <Button size="sm" type="submit" disabled={!login.ready || sending}>
-            로그인
+            {reenter ? "저장" : "로그인"}
+          </Button>
+        ) : null}
+        {reenter ? (
+          // 원격 화면으로 로그인을 마쳤다. 저장하지 않고 맡긴 일을 이어 간다
+          <Button size="sm" type="button" variant="ghost" onClick={onFinished}>
+            저장 안 함
           </Button>
         ) : null}
         {settled ? (
@@ -236,17 +246,21 @@ function LoginForm({
             로그인을 마쳤어요
           </Button>
         ) : null}
-        <Button
-          size="sm"
-          type="button"
-          variant={fields.length > 0 || settled ? "outline" : "default"}
-          onClick={onScreen}
-        >
-          화면 보기
-        </Button>
-        <Button size="sm" type="button" variant="ghost" onClick={onStop}>
-          {stopLabel}
-        </Button>
+        {reenter ? null : (
+          <>
+            <Button
+              size="sm"
+              type="button"
+              variant={fields.length > 0 || settled ? "outline" : "default"}
+              onClick={onScreen}
+            >
+              화면 보기
+            </Button>
+            <Button size="sm" type="button" variant="ghost" onClick={onStop}>
+              {stopLabel}
+            </Button>
+          </>
+        )}
       </div>
     </form>
   );
