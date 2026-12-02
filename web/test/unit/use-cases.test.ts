@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { safeUseCases, caseKey } from "../../src/lib/use-cases.ts";
+import {
+  ALL_CATEGORIES,
+  caseKey,
+  categoryOf,
+  iconOf,
+  inCategory,
+  safeUseCases,
+  shownCategories,
+  type UseCaseCard,
+} from "../../src/lib/use-cases.ts";
 
 test("모양이 틀린 카드와 연결할 플러그인이 없는 아래 카드는 버린다", () => {
   const parsed = safeUseCases({
@@ -42,14 +51,73 @@ test("응답이 비었거나 객체가 아니면 두 묶음이 비어 있다", (
 });
 
 test("열쇠는 플러그인과 사례 번호를 함께 쓴다", () => {
-  const card = {
-    connectorId: null,
-    connectorTitle: null,
-    id: "plan-day",
+  const card = sample("plan-day", null, null);
+  assert.equal(caseKey(card), "general:plan-day");
+  assert.equal(caseKey({ ...card, connectorId: "3" }), "3:plan-day");
+});
+
+function sample(
+  id: string,
+  category: string | null,
+  icon: string | null,
+  connectorId: string | null = null,
+): UseCaseCard {
+  return {
+    connectorId,
+    connectorTitle: connectorId === null ? null : "플러그인",
+    id,
     title: "t",
     prompt: "p",
     description: null,
+    category,
+    icon,
   };
-  assert.equal(caseKey(card), "general:plan-day");
-  assert.equal(caseKey({ ...card, connectorId: "3" }), "3:plan-day");
+}
+
+test("범주와 아이콘 칸을 읽고, 없거나 문자열이 아니면 null 이다", () => {
+  const parsed = safeUseCases({
+    available: [
+      { id: "a", title: "t", prompt: "p", category: "mail", icon: "inbox" },
+      { id: "b", title: "t", prompt: "p", category: 3, icon: "" },
+    ],
+  });
+  assert.deepEqual(
+    parsed.available.map((card) => [card.category, card.icon]),
+    [
+      ["mail", "inbox"],
+      [null, null],
+    ],
+  );
+});
+
+test("모르는 범주는 「그 밖」, 모르는 아이콘은 기본 아이콘(null)으로 읽는다", () => {
+  assert.equal(categoryOf(sample("a", "money", null)), "money");
+  assert.equal(categoryOf(sample("a", "future-kind", null)), "other");
+  assert.equal(categoryOf(sample("a", null, null)), "other");
+  assert.equal(iconOf(sample("a", null, "cloud-sun")), "cloud-sun");
+  assert.equal(iconOf(sample("a", null, "rocket")), null);
+  assert.equal(iconOf(sample("a", null, null)), null);
+});
+
+test("칩은 카드가 있는 범주만 정한 순서대로, 거르기는 두 묶음에 함께 쓴다", () => {
+  const cases = {
+    available: [
+      sample("weather", "daily", "cloud-sun"),
+      sample("odd", "unknown", null),
+      sample("reply", "mail", "inbox", "1"),
+    ],
+    connectable: [sample("stock", "money", "trending-up", "2")],
+  };
+  assert.deepEqual(shownCategories(cases), ["daily", "mail", "money", "other"]);
+  assert.equal(inCategory(cases, ALL_CATEGORIES), cases);
+  const money = inCategory(cases, "money");
+  assert.deepEqual(money.available, []);
+  assert.deepEqual(
+    money.connectable.map((card) => card.id),
+    ["stock"],
+  );
+  assert.deepEqual(
+    inCategory(cases, "other").available.map((card) => card.id),
+    ["odd"],
+  );
 });
