@@ -43,12 +43,13 @@ fos-ctx 가 판정 허용 답의 `credential` 을 이름 대응에 `credential: 
 - `credential: true` 서버의 허용 답에 표식이 있으면 `modify` 의 `args` 에 그 표식이 있다. 결제 맥락과 함께 오면 둘 다 있다
 - `credential` 이 없는 서버는 답에 표식이 있어도 넣지 않고, 모델이 보낸 `_fos_credential` 은 `None` 으로 덮는다
 - 모양이 틀린 표식은 넣지 않는다
+- `credential: true` 서버에 표식 없는 허용 답이 오고 모델도 그 인자를 보내지 않으면 통과(None)이고, 결제 맥락만 있으면 그것만 넣는다
 - 로그 출력에 표식이 없다
 
 ### 4. 계약 선언과 검사
 
-- `hermes/tests/hermes_contract.py` 에 `CONNECTOR_CREDENTIAL_POINTS` 를 더한다. 위 컨텍스트의 다섯 자리를 `(파일, 글)` 로 적는다.
-- `hermes/tests/test_connector_credential_contract.py` 신규: Hermes 없이 도는 검사는 fos-ctx 의 `CREDENTIAL_ARG` 와 실행기 중계가 떼는 인자 이름이 같은지 본다. `HERMES_SOURCE` 가 있으면 다섯 자리의 글이 그 파일에 있는지, `_pre_dispatch_guards(` 가 `_execute_tool(` 보다 앞인지 본다.
+- `hermes/tests/hermes_contract.py` 에 `CONNECTOR_CREDENTIAL_POINTS` 를 더한다. 위 컨텍스트의 여섯 자리를 `(파일, 글)` 로 적는다.
+- `hermes/tests/test_connector_credential_contract.py` 신규: Hermes 없이 도는 검사는 fos-ctx 의 `CREDENTIAL_ARG` 와 실행기 중계가 떼는 인자 이름이 같은지 본다. `HERMES_SOURCE` 가 있으면 여섯 자리의 글이 그 파일에 있는지 보고, `handle_function_call` 함수 본문 안에서 `_pre_dispatch_guards(` 호출이 `_execute_tool(` 호출보다 앞인지 AST 로 본다.
 - `scripts/checks/check-hermes-contract.ts` 의 `CONTRACT_TESTS` 에 새 파일을 더한다.
 - `hermes/docs/hermes-contract.md` 의 "plugin hook" 절에 `modify` 가 MCP 인자와 `tool_call` 중계의 안쪽 인자에 합쳐진다는 것과 닫힌 스키마 거절을 적는다.
 

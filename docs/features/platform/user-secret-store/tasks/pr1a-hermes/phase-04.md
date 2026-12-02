@@ -23,6 +23,7 @@ Control Plane 이 실행 밖에서 부르는 대시보드 경로가 본문의 `v
 
 - 본문 `values` 는 칸 key 로 받은 문자열 사전이다. 모르는 key 는 버리고(옛 manifest 의 칸이 남은 연결), 문자열이 아니거나 CR, LF, NUL 이 있으면 실행하지 않는다. 없는 칸은 빈 값이다. 확인 도구 `call` 은 지금처럼 모르는 key 와 형식을 엄격히 본다.
 - `oauth_token_url` 은 `values` 와 함께, `oauth` 를 선언한 플러그인에만 받는다. 빈 글이나 http(s) 주소다. 옛 `vault` 와 `oauth` 모양과 섞지 않는다.
+- 단추 연결의 대기 중 확인(설계의 `call` 의 `oauth: pending`)은 `{"tool", "values", "oauth_token_url": <exchange 에 보낸 대기 표식 주소>}` 다. Control Plane 은 `exchange` 본문의 `token_url` 로 그 주소를 이미 안다. 이 모양을 README 에 적어 PR1b 와 맞춘다.
 - 중계 정의 바인딩에 본문 `values` 가 없으면 실행하지 않는다(`unavailable`). 값을 읽을 곳이 없다.
 - 응답과 로그에 값을 넣지 않는다. 기존 경고 줄은 예외 종류만 쓴다.
 
@@ -51,8 +52,9 @@ Control Plane 이 실행 밖에서 부르는 대시보드 경로가 본문의 `v
 - `hermes/tests/test_connector_call.py`: `values` 와 `oauth_token_url` 로 부르면 자식 env 의 통로 env 가 그 주소다. `vault` 와 `oauth_token_url` 은 400 이다.
 - `hermes/tests/test_connector_execute.py`: 보관 파일 없이 중계 정의 바인딩(`launcher_support.relay_entry`)에 본문 `values` 로 실행하면 자식 env 가 그 값이다. 본문 없으면 `unavailable`. 옛 보관 파일 정의는 본문 없이 지금처럼 돈다.
 - `hermes/tests/test_connector_events.py`, `hermes/tests/test_connector_snapshot.py`: 본문 `values` 가 자식 env 에 간다. 본문 없는 옛 요청은 지금 결과와 같다.
-- `hermes/tests/test_connector_conditional_validation.py` 나 금융 준비 테스트(`test_connector_execute.py` 의 prepare 사례): 본문 `values` 가 있으면 scope 칸이 비었을 때 `scope` 단계로 멈추고, 값이 있으면 보관 파일 없이 통과한다.
-- `hermes/tests/test_connector_oauth_routes.py`: `values_in_request` 의 begin 은 대기 보관 파일을 쓰지 않고, commit 은 보관 파일을 쓰지 않는다. 옛 begin, commit 은 지금 그대로다.
+- `hermes/tests/test_connector_guard_transport.py`(금융 준비와 승인 실행): 본문 `values` 가 있으면 scope 칸이 비었을 때 `scope` 단계로 멈추고, 값이 있으면 보관 파일 없이 통과한다.
+- `hermes/tests/test_connector_oauth_routes.py`: `values_in_request` 의 begin 은 대기 보관 파일을 쓰지 않고, commit 은 보관 파일을 쓰지 않는다. begin(`values_in_request`), exchange, 대기 확인 `call`(values 와 대기 표식 주소), commit(`values_in_request`)을 한 번에 지나는 사례를 둔다. 옛 begin, commit 은 지금 그대로다.
+- `hermes/tests/test_connector_standard_plugin.py`: `tools` 경로가 본문 `values` 와 `oauth_token_url` 로 붙는다.
 - 사례마다 응답 본문과 로그 출력에 합성 값이 없다(REQ8).
 
 ### 5. `hermes/plugins/dashboard-profile-api/README.md`
@@ -62,7 +64,7 @@ Control Plane 이 부르는 경로 표나 해당 절에 `values`, `oauth_token_u
 ## 검증
 
 ```bash
-cd hermes/tests && python3 -m unittest test_connector_call test_connector_execute test_connector_events test_connector_snapshot test_connector_oauth_routes test_connector_oauth_flow test_connector_standard_plugin test_connector_conditional_validation
+cd hermes/tests && python3 -m unittest test_connector_call test_connector_execute test_connector_events test_connector_snapshot test_connector_oauth_routes test_connector_oauth_flow test_connector_standard_plugin test_connector_conditional_validation test_connector_guard_transport
 ```
 
 ## 변경 파일
@@ -81,4 +83,6 @@ cd hermes/tests && python3 -m unittest test_connector_call test_connector_execut
 | `hermes/tests/test_connector_events.py` | 수정 |
 | `hermes/tests/test_connector_snapshot.py` | 수정 |
 | `hermes/tests/test_connector_oauth_routes.py` | 수정 |
+| `hermes/tests/test_connector_guard_transport.py` | 수정 |
+| `hermes/tests/test_connector_standard_plugin.py` | 수정 |
 | `hermes/plugins/dashboard-profile-api/README.md` | 수정 |

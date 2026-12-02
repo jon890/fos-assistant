@@ -22,10 +22,13 @@ Control Plane 의 옮기기 작업이 부를 `POST /api/connector-secrets/export
 ## 의도 메모
 
 - export 응답 `{"source": "vault" | "env" | "none" | "unreadable", "values": {...}}`. `values` 는 `vault`, `env` 일 때만 있다. 보관 파일이 다른 플러그인의 것이거나 풀리지 않으면 `unreadable` 이다. 보관 파일이 없으면 요청의 profile 가운데 그 플러그인의 옛 정의 바인딩을 가진 것의 `.env` 를 읽는다. 사본은 `_vault_values` 로 필수 칸이 모두 있어야 하고 profile 마다 값이 다르면 `unreadable` 이다. 사본도 없으면 `none` 이다.
-- purge 는 profile 하나라도 바꾸지 못하면(운영자가 바꾼 정의, 심볼릭 링크) 409 로 답하고 보관 파일을 지우지 않는다. 다음 주기에 다시 한다. 원격 바인딩은 건너뛴다(PR3 전까지 사본을 둔다). OAuth 파일은 두고(PR2), 보관 파일과 대기 보관 파일만 지운다.
+- purge 는 모든 profile 을 먼저 검사하고, 하나라도 바꾸지 못하면(운영자가 바꾼 정의, 심볼릭 링크) 아무것도 쓰지 않고 409 로 답한다. 보관 파일을 지우지 않고 다음 주기에 다시 한다.
+- 요청을 받을 때 그 연결의 보관 파일이나 `.env` 사본이 남아 있었으면, 이미 중계 정의인 바인딩도 `restart_required: true` 로 답한다. 앞 주기가 정의를 바꾼 뒤 파일 지우기 전에 멈췄으면 그 재시작 대기를 다음 주기가 다시 알려야 하기 때문이다.
+- export 와 purge 는 소유 기록의 `vault` 가 요청의 `vault` 와 같은 바인딩만 다룬다. 다른 연결의 사본을 이 연결의 값으로 읽거나 다른 연결의 정의를 바꾸지 않는다.
+- 보관 파일 key 를 잠깐 쓸 수 없으면(`VaultKeyUnavailable`) export 는 503 으로 답한다. Control Plane 은 대시보드에 닿지 못한 것과 같이 그 연결을 이번 주기에만 건너뛴다(설계 "배포 때 옮기기" 1번). 풀기 실패와 모양 오류만 `unreadable` 이다. 원격 바인딩은 건너뛴다(PR3 전까지 사본을 둔다). OAuth 파일은 두고(PR2), 보관 파일과 대기 보관 파일만 지운다.
 - purge 응답 `{"ok": true, "profiles": [{"profile", "restart_required"}]}`. 정의를 바꿨으면 `restart_required` 가 참이다.
 - 요청 검사: `vault` 는 `VAULT_ID_RE`, `connector` 는 운영 목록의 id, `profiles` 는 중복 없는 profile 이름 목록(32개 이하), `values_url` 은 phase 02 의 `_values_url_ok`. 없는 profile 은 건너뛴다.
-- 응답과 로그에 값, profile 이름, 경로를 넣지 않는다. 로그는 플러그인 id 와 수, 예외 종류만 쓴다.
+- 응답에 값과 경로를 넣지 않는다. 로그에는 값, profile 이름, 경로를 넣지 않고 플러그인 id 와 수, 예외 종류만 쓴다.
 
 ## 작업 항목
 
@@ -37,7 +40,7 @@ Control Plane 의 옮기기 작업이 부를 `POST /api/connector-secrets/export
 
 ### 2. `routes.py`
 
-`OAUTH_PREFIX` 갈래 옆에 `SECRETS_PREFIX` 갈래를 더한다. 서비스 토큰이 없으면 401 이다. 경로 목록 계약(`hermes_contract` 의 감싼 경로 선언)에 새 경로가 들어가야 하면 같이 고친다.
+`OAUTH_PREFIX` 갈래 옆에 `SECRETS_PREFIX` 갈래를 더한다. 서비스 토큰이 없으면 401 이다. `hermes_contract.OWN_ROUTES` 에 `POST /api/connector-secrets/export` 와 `purge` 를 더한다.
 
 ### 3. `hermes/tests/test_connector_secrets.py` 신규
 
@@ -45,7 +48,10 @@ Control Plane 의 옮기기 작업이 부를 `POST /api/connector-secrets/export
 - 보관 파일 없이 옛 정의와 `.env` 사본만 있으면 `env` 와 값을 준다. 두 profile 의 사본 값이 다르면 `unreadable`, 필수 칸이 빠졌으면 `unreadable`, 아무것도 없으면 `none` 이다
 - purge 뒤 그 profile 의 정의가 중계 정의, 이름 대응에 `credential: true`, `.env` 에 칸 줄 없음, 보관 파일과 대기 보관 파일 없음, 백업 디렉터리에 `config.yaml` 이 있고 백업과 설정 파일 어디에도 합성 값이 없다. `restart_required` 가 참이다(REQ1, REQ5)
 - 같은 purge 를 다시 보내면 바꾸는 것이 없고 `restart_required` 가 거짓이다
-- 운영자가 바꾼 정의가 있는 profile 이 섞이면 409 이고 보관 파일이 남는다
+- 운영자가 바꾼 정의가 있는 profile 이 섞이면 409 이고 어느 profile 의 정의도 바뀌지 않으며 보관 파일이 남는다
+- 정의만 바뀌고 보관 파일이 남은 상태에서 purge 를 다시 보내면 `restart_required` 가 참이다
+- 소유 기록의 `vault` 가 다른 바인딩은 export 가 읽지 않고 purge 가 바꾸지 않는다
+- key 를 쓸 수 없으면 export 가 503 이다
 - 원격 바인딩은 정의와 `.env` 사본을 그대로 둔다
 - 서비스 토큰이 없으면 401 이다
 - 응답과 로그 출력에 합성 값이 없다(REQ8)
@@ -70,6 +76,7 @@ node scripts/dev/check-local.ts --fast
 |---|---|
 | `hermes/plugins/dashboard-profile-api/connector_secrets.py` | 신규 |
 | `hermes/plugins/dashboard-profile-api/routes.py` | 수정 (경로 갈래) |
+| `hermes/tests/hermes_contract.py` | 수정 (OWN_ROUTES) |
 | `hermes/tests/test_connector_secrets.py` | 신규 |
 | `hermes/plugins/dashboard-profile-api/README.md` | 수정 |
 | `hermes/connectors/README.md` | 수정 (비밀값과 권한) |
