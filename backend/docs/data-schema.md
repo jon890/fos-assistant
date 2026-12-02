@@ -383,6 +383,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 설정 성격의 그룹 데이터는 새 테이블 대신 여기에 새 키로 둔다. 결정과 컬럼의 뜻은 [ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md) 의 「데이터 모델」 이 갖는다.
 
 `MODEL` 은 그룹의 모델 설정이다. 칸 다섯의 provider, 모델, effort 와 그룹 기본 칸, 숨김 목록을 버전 번호와 함께 담는다. 읽고 쓰는 일은 `ModelSettingStore` 가 한다.
+버전 2 는 범주를 담는다([ADR-20261201 / personal-subscription](../../docs/adr/ADR-20261201-personal-subscription.md)). 공용 범주는 `shared.name`(관리자가 정한 이름, 없으면 null)과 `shared.tiers`(버전 1 의 `tiers` 와 같은 칸 다섯)이고, 개인 구독 범주는 `personal.<선언 id>` 마다 `enabled` 와 칸 다섯이다. 개인 구독 범주의 칸은 provider 를 비우고 모델과 effort 만 둔다. 버전 1 은 공용 범주 하나로 읽고, 공용 이름도 개인 구독 범주도 없는 설정은 버전 1 로 쓴다. 옛 코드가 모르는 버전을 오류로 올리므로 되돌릴 길을 남기려는 것이다.
 
 - 줄이 없는 그룹은 다섯 칸이 모두 비었고 숨김도 없다
 - 칸의 provider 가 비면 요청한 에이전트 profile 의 provider 로, 세 값이 모두 비면 요청에 모델을 싣지 않아 profile 의 값으로 돈다. 선택 순서는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/README.md) 이 정한다
@@ -650,6 +651,8 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 **`result_delivered_at` 은 위임 실행의 끝난 결과를 부모에게 전한 시각이다.** 비어 있고 `SUCCEEDED` 나 `FAILED` 인 위임 실행이 부모 대화를 깨울 대상이다([ADR-040](adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)).
 부모가 번호를 모르는 결과를 다시 전하지 않으려고, 제출 전에 끝나 `SUBMIT_FAILED` 를 돌려줄 때도 적는다. 먼저 살펴보기가 끝나면 그 트리의 위임 줄에 도는 중이어도 적는다([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md) 의 「끝날 때」).
 저장소의 조건부 update 로만 채우고 엔티티 저장에서는 빠진다(`updatable = false`).
+
+**`result_received_by_execution_id` 는 위임 결과를 도구로 받은 실행 번호다.** 외래 키 없이 두고, 조건부 UPDATE 로만 적는다. 받은 실행이 비어 있으면 채운다. 대화 turn 이 결과를 받았을 때 앞 수신자가 위임 실행이거나 답 없이 끝난 turn 이면 바꾼다. 대화의 기억 기록이 붙을 답을 고를 때 읽는다.
 
 **`progress_line` 은 맡긴 실행의 마지막 중간 안내(`message.interim`) 한 줄이다.** 줄바꿈과 겹친 공백을 하나로 줄이고 평문 200자나 UTF-8 700바이트에서 자른다. 바이트 상한은 암호문이 칸에 들게 한다. 맡긴 일 카드가 진행 중이거나 확인 필요일 때 그 한 줄로 보인다. Hermes v0.23.2 의 `/v1/runs` 에서 안내가 오지 않으면 칸이 비고, 카드는 마지막 도구 사건으로 정한 문구로 보인다([`docs/features/chat/mobile-default-chat/design.md`](../../docs/features/chat/mobile-default-chat/design.md) 의 「갱신 문구(PR3)」).
 실행이 도는 동안(`status = 'RUNNING'`)에만 조건부 update 로 덮어 적고, 끝난 뒤에는 바꾸지 않는다. 엔티티는 `insertable = false, updatable = false` 로만 매핑해 다른 흐름의 엔티티 저장이 이 값을 덮지 않는다. 읽고 쓰는 곳은 `ExecutionProgress` 다.

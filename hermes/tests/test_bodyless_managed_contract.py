@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 import hermes_contract as contract
-from bodyless_source import SKIP_REASON, bodyless_source
+from bodyless_source import requires_bodyless_source
 import test_bodyless_requests  # noqa: F401  addon 경로를 sys.path 에 둔다
 from runtime.bodyless_requests import make_writer
 
@@ -131,7 +131,7 @@ class ActualScope:
                 state.terminal)
 
 
-@unittest.skipUnless(bodyless_source(), SKIP_REASON)
+@requires_bodyless_source
 class ManagedSourceTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(os.environ["HERMES_SOURCE"])

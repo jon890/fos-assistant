@@ -1,0 +1,23 @@
+{
+  "id": "claude-subscription",
+  "version": 1,
+  "categoryName": "Claude",
+  "providerLabel": "Claude 구독",
+  "hermesProvider": "claude-subscription",
+  "plugin": "claude-subscription",
+  "credential": {
+    "env": "CLAUDE_CODE_OAUTH_TOKEN",
+    "pattern": "^sk-ant-oat01-[A-Za-z0-9_-]{20,}$",
+    "lifetimeDays": 365,
+    "noticeBeforeDays": 30
+  },
+  "pluginSettings": {},
+  "models": [
+    {"id": "haiku", "label": "Haiku", "efforts": ["low", "medium", "high"]},
+    {"id": "sonnet", "label": "Sonnet", "efforts": ["low", "medium", "high", "max"]},
+    {"id": "opus", "label": "Opus", "efforts": ["low", "medium", "high", "max"]}
+  ],
+  "pricing": {"provider": "anthropic", "stripSuffixes": ["[1m]"]},
+  "tokenReaders": ["anthropic"],
+  "failures": []
+}
