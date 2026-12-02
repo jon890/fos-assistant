@@ -53,6 +53,8 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import java.time.Duration;
 import java.time.Instant;
+import com.bifos.assistant.connector.connection.domain.SkippedSkill;
+import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,7 +76,9 @@ class ConnectorConnectionControllerTest {
     private static final Instant SHOWN = Instant.parse("2026-10-01T00:00:00Z");
     private static final String ICON = "data:image/svg+xml;base64,PHN2Zy8+";
     private static final String LINK = "https://notes.example.test/";
-    private static final List<BoundAgentSummary> BINDINGS = List.of(new BoundAgentSummary(AGENT, "비서", BindingStatus.PENDING, true, true));
+    private static final List<BoundAgentSummary> BINDINGS = List.of(new BoundAgentSummary(
+        AGENT, "비서", BindingStatus.PENDING, true, true,
+        List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing")))));
 
     private final ConnectorConnectionService service = mock(ConnectorConnectionService.class);
     private final ConnectorBindingService bindingService = mock(ConnectorBindingService.class);
@@ -119,7 +123,10 @@ class ConnectorConnectionControllerTest {
                 ConnectionStatus.PENDING,
                 true,
                 BINDINGS, false, false, false,
-                new ConnectorOAuthSummary("github", false, List.of("token"), "https://accounts.example.test/settings", null))));
+                new ConnectorOAuthSummary("github", false, List.of("token"), "https://accounts.example.test/settings", null),
+                List.of(new ConnectorUseCase("start", "시작하기", "메모를 시작해 줘", "설명")),
+                new ConnectorUseCase("start", "시작하기", "메모를 시작해 줘", "설명"),
+                true)));
 
         MvcResult result = mvc.perform(get("/api/v1/connectors"))
             .andExpect(status().isOk())
@@ -162,6 +169,13 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$[0].bindings[0].status").value("PENDING"))
             .andExpect(jsonPath("$[0].bindings[0].restartRequired").value(true))
             .andExpect(jsonPath("$[0].bindings[0].applyFailed").value(true))
+            .andExpect(jsonPath("$[0].bindings[0].skippedSkills[0].name").value("memo-skill"))
+            .andExpect(jsonPath("$[0].bindings[0].skippedSkills[0].reasons[0]").value("sandbox_env_missing"))
+            .andExpect(jsonPath("$[0].startUseCase.id").value("start"))
+            .andExpect(jsonPath("$[0].startUseCase.title").value("시작하기"))
+            .andExpect(jsonPath("$[0].startUseCase.prompt").value("메모를 시작해 줘"))
+            .andExpect(jsonPath("$[0].startUseCase.description").doesNotExist())
+            .andExpect(jsonPath("$[0].needsShell").value(true))
             .andExpect(jsonPath("$[0].fields[0].env").doesNotExist())
             .andExpect(jsonPath("$[0].fields[1].options").doesNotExist())
             .andReturn();
@@ -198,6 +212,7 @@ class ConnectorConnectionControllerTest {
         assertThat(result.getResponse().getContentAsString()).contains("\"icon\":null", "\"link\":null", "\"readmeUrl\":null", "\"linkKind\":\"service\"");
         // 운영 목록에서 빠진 연결은 버전과 바뀐 점을 보이지 않는다(플러그인 버전 스펙 REQ7).
         assertThat(result.getResponse().getContentAsString()).contains("\"version\":null", "\"changes\":null", "\"changelogUrl\":null");
+        assertThat(result.getResponse().getContentAsString()).contains("\"startUseCase\":null", "\"needsShell\":false");
     }
 
 
@@ -217,6 +232,7 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$.bindings[0].agentCode").value(AGENT))
             .andExpect(jsonPath("$.bindings[0].status").value("PENDING"))
             .andExpect(jsonPath("$.bindings[0].restartRequired").value(true))
+            .andExpect(jsonPath("$.bindings[0].skippedSkills[0].name").value("memo-skill"))
             .andExpect(jsonPath("$.agentCode").doesNotExist())
             .andExpect(jsonPath("$.restartRequired").doesNotExist())
             .andReturn();
