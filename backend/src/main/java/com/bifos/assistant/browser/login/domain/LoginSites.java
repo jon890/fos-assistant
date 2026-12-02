@@ -25,7 +25,6 @@ public final class LoginSites {
         "google.com", "Google",
         "kakao.com", "카카오");
 
-
     /**
      * 로그인 화면과 계정 관리 화면이 한 호스트에 함께 있는 계정 로그인 호스트다(설계 「PR1 막는 사이트의 묶음」, DECISION18). 로그인 정보를 저장하는
      * 판정에서도 막는 목록에서 뺀 호스트다.
