@@ -603,7 +603,7 @@ export const exclusionsRequestSchema = z
  * 회사 근거 한 건의 계약이다.
  *
  * 아래 스키마가 칸과 `sourceType` 의 값을 정한다.
- * 수집기가 모아 보내고 모델은 이 근거만 읽고 세 축을 판정한다. ADR-123 을 따른다.
+ * 수집기가 모아 보내고 모델은 이 근거만 읽고 세 축을 판정한다. ADR-20261202 / career-exclusion-source 를 따른다.
  */
 export const companyEvidenceSourceTypeSchema = z.enum([
   "dart-employment",

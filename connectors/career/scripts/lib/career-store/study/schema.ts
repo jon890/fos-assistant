@@ -118,7 +118,7 @@ export type StudyCandidatePage = {
   recentStudyTopicKeys: string[];
   nextCursor: string | null;
   historyVersion: number;
-  /** `learning-interests:v{version}`. 추천 저장 요청이 이 값을 그대로 돌려보낸다. ADR-131 을 따른다. */
+  /** `learning-interests:sha256:<hex>`. 추천 저장 요청이 이 값을 그대로 돌려보낸다. ADR-20261202 / career-context-basis 를 따른다. */
   candidateContextVersion: string;
   /** 추천 판단에 쓰는 학습 관심사 문서. `candidateContextVersion` 과 같은 시점의 본문이다. */
   learningInterests: { version: string; body: string };

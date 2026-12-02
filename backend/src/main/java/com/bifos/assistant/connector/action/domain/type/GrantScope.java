@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.action.domain.type;
 
 /**
- * 승인 줄이 승인하면서 함께 준 허락의 범위다(ADR-20261102 / table-reduce-r2). 한 승인은 둘 가운데 하나만 준다.
+ * 승인 줄이 승인하면서 함께 준 허락의 범위다(ADR-20261202 / table-drop-steps). 한 승인은 둘 가운데 하나만 준다.
  *
  * <p>저장하는 글자 그대로다. 값을 바꾸면 마이그레이션과 {@code data-schema.md} 를 함께 고친다.
  */

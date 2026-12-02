@@ -2,13 +2,14 @@
 
 > fos-agents 저장소 career-os 의 ADR-136 에서 2026-12-01 에 옮겼다(원본 저장소는 삭제됨). 본문은 옮기기 전 그대로이고, 본문의 ADR 번호는 career-os 의 번호다. 함께 옮긴 ADR 만 링크로 남기고 나머지 링크는 글로 바꿨다.
 
-- **status**: `accepted`
+- **status**: `superseded`
 - **결정**:
   - 지원서 공통 프로필의 원본은 fos-assistant Memory 의 `identity` collection 에 있는 민감 문서 `career-application-profile` 이다. private brain 에 두지 않는다.
   - career-os 는 그 문서를 `scripts/application-profile/read_application_profile.ts` 로 읽는다. fos-assistant 의 서비스 읽기 API 를 서비스 토큰으로 부른다.
   - 연결값은 `career-os/.env` 의 `FOS_ASSISTANT_URL` 과 `FOS_ASSISTANT_SERVICE_TOKEN` 이다. collection 과 문서 키는 코드에 고정하고 설정으로 바꾸지 않는다.
   - CLI 는 본문을 저장소 밖 파일에만 쓴다. 표준 출력과 오류 메시지에는 본문과 토큰을 싣지 않는다.
   - career-os 는 공통 프로필을 쓰지 않는다. 새로 확인한 사실은 사용자에게 fos-assistant 웹 화면에서 고치라고 안내한다.
+- **대체된 부분**: 결정 전체를 [ADR-20261202 / application-profile-source](../ADR-20261202-application-profile-source.md) 가 대체했다(2026-12-02 ADR 정리). 오래 남길 결정과 기각한 대안만 그 ADR 로 옮겼다. 원본의 나머지 내용은 당시의 맥락과 작업 기록이다.
 - **대체된 부분**: ADR-132의 「private brain 에는 지원서 공통 프로필만 남긴다」 조항을 대체한다. 후보자 맥락 문서에 관한 나머지 결정은 그대로다.
   ADR-103의 `application-form.json` 공통 프로필 스냅샷을 private brain 에서 복사한다는 조항도 대체한다. 스냅샷을 복사하고 출처와 확인일을 남기는 결정은 그대로다.
 - **맥락**:

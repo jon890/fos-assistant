@@ -25,7 +25,7 @@ export interface StudyLibraryCandidateFilters {
 export interface StudyLibraryCandidateMeta {
   historyVersion: number;
   candidateContextVersion: string;
-  /** 공부 추천 기준이 되는 관심사 문서. `candidateContextVersion` 은 이 문서의 버전에서 계산된다. ADR-131 을 따른다. */
+  /** 공부 추천 기준이 되는 관심사 문서. `candidateContextVersion` 은 이 문서 본문에서 계산된다. ADR-20261202 / career-context-basis 를 따른다. */
   learningInterests: { version: string; body: string };
   filters: {
     sourceKey?: string;

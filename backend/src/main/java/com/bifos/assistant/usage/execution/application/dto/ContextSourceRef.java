@@ -3,7 +3,7 @@ package com.bifos.assistant.usage.execution.application.dto;
 /**
  * 실행 하나에 실은 문맥 항목의 참조다. 실행 기록에 넘기고 실행 트리 응답에 싣는다.
  *
- * <p>{@code usage} 는 {@code context} 를 쓰지 못해(ADR-068) 문맥 묶음의 이름을 문자열로 받는다. 제목과 본문은 담지 않는다.
+ * <p>{@code usage} 는 {@code context} 를 쓰지 못해(ADR-20261202 / package-layer-direction) 문맥 묶음의 이름을 문자열로 받는다. 제목과 본문은 담지 않는다.
  *
  * <p>선택 근거는 그 항목을 어떤 규칙이 몇 번째로 골랐는지다(ADR-20261015 / memory-eval-gate). 사용 신호(읽혔는가, 고쳐졌는가)는 실행 뒤에
  * 오므로 담지 않는다.
