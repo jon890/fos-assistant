@@ -171,3 +171,15 @@ test("새 플러그인은 비교하지 않는다", () => {
     assert.equal(repo.check().code, 0);
   });
 });
+
+test("설치되는 파일을 플러그인 밖으로 옮겨도 그 플러그인의 버전 올림을 요구한다", () => {
+  withRepository(RECORDED, (repo) => {
+    // 내용이 같은 파일을 옮기면 git 은 이름 바꿈으로 읽는다. 옛 경로도 바뀐 파일로 세야 한다.
+    repo.write("shared/server.ts", "export {};\n");
+    repo.remove(`${MAIL}/src/server.ts`);
+    repo.commit();
+    const result = repo.check();
+    assert.equal(result.code, 1);
+    assert.match(result.output, /mail 의 설치되는 파일이 바뀌었는데 버전이 그대로다/);
+  });
+});

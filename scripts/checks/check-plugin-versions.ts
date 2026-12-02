@@ -120,7 +120,7 @@ function git(cwd: string, args: string[]): string {
 export function run(cwd: string, base: string): string[] {
   const point = git(cwd, ["merge-base", base, "HEAD"]).trim();
   const changed = [
-    ...git(cwd, ["diff", "--name-only", "-z", point]).split("\0"),
+    ...git(cwd, ["diff", "--name-only", "--no-renames", "-z", point]).split("\0"),
     ...git(cwd, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0"),
   ].filter(Boolean);
   const readBase = (path: string) => {
