@@ -31,7 +31,6 @@ test("Hermes 계약에 닿는 hermes 파일은 Hermes 연동 라벨만 붙는다
   for (const path of [
     "hermes/docs/hermes-contract.md",
     "hermes/profile-template/config.yaml.template",
-    "hermes/runtime/bodyless_install.py",
     "hermes/tests/hermes_contract.py",
     "hermes/tests/test_tool_guard_contract.py",
     "scripts/checks/check-hermes-contract.ts",

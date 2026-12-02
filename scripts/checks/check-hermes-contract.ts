@@ -28,8 +28,6 @@ const CONTRACT_TESTS = [
   "test_mcp_image_result_contract.py",
   // 찾은 주소 알리기가 기대는 두 웹 도구의 결과 모양과 결과 hook 이 받는 글이다(ADR-20261121 / found-link-image-source).
   "test_found_links_contract.py",
-  "test_bodyless_request_contract.py",
-  "test_bodyless_managed*_contract.py",
 ];
 
 class Exit extends Error {
