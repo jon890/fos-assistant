@@ -129,7 +129,7 @@ public class ConnectorHandoffs {
         List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id());
         Map<Long, Long> roots = actionRoots.ofExecutions(open.stream().map(ConnectorAction::originExecutionId).toList());
         return open.stream()
-            .map(action -> view(action, roots.get(action.originExecutionId())))
+            .map(action -> view(action, roots.getOrDefault(action.originExecutionId(), action.originExecutionId())))
             .toList();
     }
 

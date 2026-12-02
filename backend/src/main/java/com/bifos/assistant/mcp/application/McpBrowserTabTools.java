@@ -264,6 +264,9 @@ public class McpBrowserTabTools {
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
         }
+        if (click.status() == PageClick.Status.CLICKED) {
+            recordRunTab(caller, tabId, click.site());
+        }
         String status = click.status().name().toLowerCase(Locale.ROOT);
         return switch (click.status()) {
             case CLICKED -> McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "site", click.site(),
@@ -345,6 +348,7 @@ public class McpBrowserTabTools {
             if (opened.isEmpty()) {
                 return readFailure(PageReadStatus.BROWSER_STOPPED);
             }
+            recordRunTab(caller, opened.get(), site);
             return McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "tab_id", opened.get(), "site", site)));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {

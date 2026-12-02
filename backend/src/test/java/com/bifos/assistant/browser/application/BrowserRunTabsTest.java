@@ -82,6 +82,6 @@ class BrowserRunTabsTest {
 
         assertThat(runTabs.size()).isEqualTo(BrowserRunTabs.MAX_ENTRIES);
         assertThat(runTabs.find(1L)).isEmpty();
-        assertThat(runTabs.find((long) BrowserRunTabs.MAX_ENTRIES + 1)).isPresent();
+        assertThat(runTabs.find((long)BrowserRunTabs.MAX_ENTRIES + 1)).isPresent();
     }
 }
