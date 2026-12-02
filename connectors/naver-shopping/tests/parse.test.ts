@@ -491,7 +491,11 @@ const SELLERS_BODY = {
     },
     { mallName: "가격 없음", productUrl: "https://www.example-mall.com/p/14" },
     { price: 100, productUrl: "https://www.example-mall.com/p/15" },
-    { mallName: "주소 거절", price: 100, productUrl: "http://www.example-mall.com/p/16" },
+    {
+      mallName: "주소 거절",
+      price: 100,
+      productUrl: "http://www.example-mall.com/p/16",
+    },
   ],
 };
 
@@ -528,7 +532,9 @@ test("판매처 응답의 꼴이 다르면 판매처를 지어내지 않고 빈 
   expect(parseSellers(null)).toEqual([]);
   expect(parseSellers("x")).toEqual([]);
   expect(parseSellers({ items: SELLERS_BODY.products })).toEqual([]);
-  expect(parseSellers({ result: { products: [{ mallName: "a" }] } })).toEqual([]);
+  expect(parseSellers({ result: { products: [{ mallName: "a" }] } })).toEqual(
+    [],
+  );
 });
 
 test("판매처는 40곳까지만 낸다", () => {
@@ -542,13 +548,37 @@ test("판매처는 40곳까지만 낸다", () => {
 
 test("판매처 요청은 가격비교 호스트의 그 묶음 번호만 고른다", () => {
   const want = catalogSellersApi("1000");
-  expect(want(new URL("https://search.shopping.naver.com/api/catalog/1000/products?page=1"))).toBe(true);
-  expect(want(new URL("https://search.shopping.naver.com/api/v1/catalogs?nvMid=1000"))).toBe(true);
-  expect(want(new URL("https://search.shopping.naver.com/api/catalog/2000/products"))).toBe(false);
-  expect(want(new URL("https://evil.example.com/api/catalog/1000/products"))).toBe(false);
-  expect(want(new URL("http://search.shopping.naver.com/api/catalog/1000/products"))).toBe(false);
-  expect(want(new URL("https://search.shopping.naver.com/catalog/1000"))).toBe(false);
-  expect(isCatalogSellersApi(new URL("https://search.shopping.naver.com/api/catalog/7/products"))).toBe(true);
+  expect(
+    want(
+      new URL(
+        "https://search.shopping.naver.com/api/catalog/1000/products?page=1",
+      ),
+    ),
+  ).toBe(true);
+  expect(
+    want(
+      new URL("https://search.shopping.naver.com/api/v1/catalogs?nvMid=1000"),
+    ),
+  ).toBe(true);
+  expect(
+    want(
+      new URL("https://search.shopping.naver.com/api/catalog/2000/products"),
+    ),
+  ).toBe(false);
+  expect(
+    want(new URL("https://evil.example.com/api/catalog/1000/products")),
+  ).toBe(false);
+  expect(
+    want(new URL("http://search.shopping.naver.com/api/catalog/1000/products")),
+  ).toBe(false);
+  expect(want(new URL("https://search.shopping.naver.com/catalog/1000"))).toBe(
+    false,
+  );
+  expect(
+    isCatalogSellersApi(
+      new URL("https://search.shopping.naver.com/api/catalog/7/products"),
+    ),
+  ).toBe(true);
 });
 
 test("판매처를 읽으면 offers_unknown 없이 sellers 를 싣고, 사진은 https 주소일 때만 싣는다", () => {
@@ -562,7 +592,9 @@ test("판매처를 읽으면 offers_unknown 없이 sellers 를 싣고, 사진은
   const parsed = parseCatalog(state, CATALOG_URL, sellers);
   expect(parsed.sellers).toEqual(sellers);
   expect(parsed).not.toHaveProperty("offers_unknown");
-  expect(parsed.image_url).toBe("https://shopping-phinf.pstatic.net/synthetic.jpg");
+  expect(parsed.image_url).toBe(
+    "https://shopping-phinf.pstatic.net/synthetic.jpg",
+  );
   expect(
     parseCatalog({ ...state, imageUrl: "http://a.example/x.jpg" }, CATALOG_URL),
   ).not.toHaveProperty("image_url");
@@ -583,7 +615,9 @@ test("스토어 상품의 사진은 https 주소일 때만 싣는다", () => {
     "https://shop-phinf.pstatic.net/a.jpg",
   );
   expect(product("javascript:alert(1)")).not.toHaveProperty("image_url");
-  expect(product("http://shop-phinf.pstatic.net/a.jpg")).not.toHaveProperty("image_url");
+  expect(product("http://shop-phinf.pstatic.net/a.jpg")).not.toHaveProperty(
+    "image_url",
+  );
   expect(product(undefined)).not.toHaveProperty("image_url");
   expect(imageUrl("https://user:pw@a.example/x.jpg")).toBeNull();
 });

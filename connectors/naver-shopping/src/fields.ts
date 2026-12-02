@@ -107,14 +107,23 @@ export const CATALOG_SELLERS_API = {
   /** 경로에 번호가 없으면 이 조회 칸의 번호를 본다. */
   idParams: ["nvMid", "catalogId"],
   /** 응답에서 판매처 배열까지의 경로 후보. */
-  list: [["products"], ["result", "products"], ["data", "products"], ["productList"]],
+  list: [
+    ["products"],
+    ["result", "products"],
+    ["data", "products"],
+    ["productList"],
+  ],
   item: {
     store: ["mallName", ["mallInfo", "name"]],
     price: ["price", "pcPrice", "lowPrice"],
     shippingFee: ["deliveryFee", ["deliveryInfo", "deliveryFee"]],
     url: ["productUrl", "pcProductUrl", "mallProductUrl"],
     /** 「오늘 도착」 같은 배송 표시 글. */
-    deliveryBadge: ["deliveryBadge", ["deliveryInfo", "badge"], "arrivalGuaranteeText"],
+    deliveryBadge: [
+      "deliveryBadge",
+      ["deliveryInfo", "badge"],
+      "arrivalGuaranteeText",
+    ],
   },
 };
 

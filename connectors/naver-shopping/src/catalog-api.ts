@@ -26,7 +26,10 @@ export type Seller = {
 
 /** 응답 주소가 가리키는 묶음 번호. 경로에 없으면 조회 칸(`idParams`)을 본다. 판매처 요청이 아니면 `null`. */
 function sellersApiId(url: URL): string | null {
-  if (url.protocol !== "https:" || !CATALOG_HOSTS.has(url.hostname.toLowerCase()))
+  if (
+    url.protocol !== "https:" ||
+    !CATALOG_HOSTS.has(url.hostname.toLowerCase())
+  )
     return null;
   const matched = CATALOG_SELLERS_API.path.exec(url.pathname);
   if (!matched) return null;
