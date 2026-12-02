@@ -16,7 +16,7 @@ export type LoginStep =
 export type LoginField = "username" | "password" | "code";
 
 export type LoginNotice =
-  "wrong" | "saved" | "save_unavailable" | "save_skipped";
+  "wrong" | "saved" | "save_unavailable" | "save_skipped" | "reenter";
 
 export type LoginCardState = {
   site: string;
@@ -43,7 +43,12 @@ const NOTICES: readonly LoginNotice[] = [
   "saved",
   "save_unavailable",
   "save_skipped",
+  "reenter",
 ];
+
+/** 칸 API 아래의 본문 없는 동작이다. 카드 자리에 원격 화면을 열거나(`screen`) 원격 화면에서 로그인을 마쳤다고 알린다(`done`). */
+export const LOGIN_STEPS = ["screen", "done"] as const;
+export type LoginStepCall = (typeof LOGIN_STEPS)[number];
 
 /** 웹 서버 라우트가 받는 본문의 바이트 상한이다. Control Plane 의 상한과 같다. */
 export const LOGIN_BODY_LIMIT = 4096;
@@ -93,6 +98,8 @@ export function loginErrorMessage(code: string): string {
 
 /** 단계와 직전 결과로 카드에 보일 안내다. 모델이 쓴 글로 그리지 않는다(설계 DECISION19). */
 export function loginCardText(state: LoginCardState): string | null {
+  if (state.notice === "reenter")
+    return "로그인 정보를 저장하려면 방금 넣은 아이디와 비밀번호를 한 번 더 넣어 주세요.";
   if (state.notice === "wrong" || state.step === "WRONG")
     return "아이디나 비밀번호가 맞지 않아요.";
   if (state.step === "DONE") {
@@ -113,23 +120,42 @@ export type LoginCallResult =
   | { ok: false; code: string; message: string };
 
 /** 로그인 카드의 상태를 읽거나(`values` 없음) 값을 넣어 제출한다. 오류 문구는 코드로 정한다. */
-export async function callLoginCard(
+export function callLoginCard(
   conversationId: string,
   handoffId: string,
   values?: Partial<Record<LoginField, string>>,
 ): Promise<LoginCallResult> {
+  return loginRequest(
+    `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/login`,
+    values === undefined
+      ? { cache: "no-store" }
+      : {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(values),
+          cache: "no-store",
+        },
+  );
+}
+
+/** 카드 자리에 원격 화면을 열거나 원격 화면에서 로그인을 마쳤다고 알린다. 돌려준 상태의 `tab` 이 화면으로 열 탭이다. */
+export function callLoginStep(
+  conversationId: string,
+  handoffId: string,
+  step: LoginStepCall,
+): Promise<LoginCallResult> {
+  return loginRequest(
+    `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/login/${step}`,
+    { method: "POST", cache: "no-store" },
+  );
+}
+
+async function loginRequest(
+  url: string,
+  init: RequestInit,
+): Promise<LoginCallResult> {
   try {
-    const response = await fetch(
-      `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/login`,
-      values === undefined
-        ? { cache: "no-store" }
-        : {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(values),
-            cache: "no-store",
-          },
-    );
+    const response = await fetch(url, init);
     const body: unknown = await response.json().catch(() => null);
     const state = response.ok ? safeLoginCardState(body) : null;
     if (state) return { ok: true, state };

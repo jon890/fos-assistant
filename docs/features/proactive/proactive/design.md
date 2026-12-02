@@ -156,7 +156,7 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 | `PUT /api/v1/agents/{code}/event-watches/{connectorId}` | 본문 `{enabled}`. 켜기는 대화를 시작할 수 있어야 하고(`requireStartable`), 끄기는 읽기 권한만 본다 |
 
 막는 까닭은 `{code, toolsets}` 꼴이다. 사건 실행의 준비 판정(`checkEvent`)이 낸 까닭(PR2 까지 `DISABLED`, `TOOLSETS_NOT_ALLOWED`, `ISOLATED_EXECUTION_REQUIRED`. PR3 부터 `DISABLED` 만)에 연결 쪽 까닭 `EVENT_TOOL_NOT_ALLOWED`, `CONNECTION_NOT_READY`, `EVENT_WATCH_ELSEWHERE`, (PR3) `TOOL_GUARD_MISSING` 을 더한다. 연결 쪽 까닭은 `proactive` 가 모르는 뜻이라 `CheckBlockerCode` 에 넣지 않고 `task` 의 값(`EventWatchBlocker`)으로 둔다. 분야 지침 스킬(`SKILL_MISSING`)은 보지 않는다. 매일 깨우기의 `ProactiveScheduleService.blockers` 를 쓰지 않는 까닭은 그것이 `readiness.check`(스킬과 쓰기 허용 목록)를 거치기 때문이다. 조회에서 Hermes 를 읽지 못하면 매일 깨우기 조회처럼 `READINESS_UNKNOWN` 하나로 바꿔 켤 수 없다고 보이고, 끄기는 그대로 받는다. 켜기는 Hermes 실패를 그대로 올린다. 준비 판정은 트랜잭션 밖에서 하고 그 뒤에 `ConnectorEventWatches.enable` 의 트랜잭션을 연다. 잠그는 동안 Hermes 를 부르지 않는다.
-켜기를 거절하면 `PROACTIVE_CHECK_UNAVAILABLE`, 그 에이전트에 요청자의 그 연결이 붙어 있지 않으면 `CONNECTOR_NOT_FOUND` 다. 매일 깨우기와 새 항목 살펴보기는 옛 요청의 `timezone` 이 비었거나 서비스 시간대와 같으면 받는다. 다른 값은 `TASK_SCHEDULE_INVALID`(400)로 거절한다. 응답의 `timezone` 은 옛 화면을 위해 서비스 시간대 이름으로 남긴다.
+켜기를 거절하면 `PROACTIVE_CHECK_UNAVAILABLE`, 그 에이전트에 요청자의 그 연결이 붙어 있지 않으면 `CONNECTOR_NOT_FOUND` 다. 매일 깨우기와 새 항목 살펴보기는 옛 요청의 `timezone` 이 비었거나 서비스 시간대와 같으면 받는다. 다른 값은 `TASK_SCHEDULE_INVALID`(400)로 거절한다. 응답에서는 `timezone` 을 빼고 다음 실행 시각을 순간으로 보낸다.
 `dailyLimitReached` 는 서비스 시간대의 오늘 사건 실행 수가 바인딩 상한에 닿았거나 오늘 마지막 확인이 `DAILY_LIMIT` 이면 참이다. 사용자 하루 상한에 닿은 날도 보이기 위해서다. `failing` 은 연속 실패 수가 `failure-threshold` 이상이면 참이다.
 
 ### 알림과 상태(PR2)

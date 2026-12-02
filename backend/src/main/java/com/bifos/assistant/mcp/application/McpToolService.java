@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
@@ -104,6 +105,7 @@ public class McpToolService {
     private final McpMemoryRemember memoryRemember;
     private final McpToolCatalog catalog;
     private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
 
 
     public List<Map<String, Object>> tools() {
@@ -322,16 +324,12 @@ public class McpToolService {
         if (length < 1 || length > FollowUpService.TITLE_MAX) {
             return failure(ToolFailureText.alternative("title 은 1자부터 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
         }
-        Instant due = null;
-        if (dueAt != null) {
-            Optional<Instant> parsed = FollowUpDueAt.parseLenient(dueAt);
-            if (parsed.isEmpty()) {
-                return failure(DUE_AT_FORMAT);
-            }
-            due = parsed.get();
+        Optional<Instant> due = dueAt == null ? Optional.empty() : FollowUpDueAt.parseLenient(dueAt, serviceTime.zone());
+        if (dueAt != null && due.isEmpty()) {
+            return failure(DUE_AT_FORMAT);
         }
         boolean direct = requested && followUpTools.userDirected(caller);
-        FollowUpProposalOutcome outcome = followUpTools.save(caller, stripped, due, waiting, direct);
+        FollowUpProposalOutcome outcome = followUpTools.save(caller, stripped, due.orElse(null), waiting, direct);
         return switch (outcome) {
             case OPENED -> success("할 일로 적었다. 바로 챙긴다. 답에 /now 링크를 붙인다.");
             case CREATED -> success("할 일로 제안했다. 사용자가 지금 화면에서 받아들이면 챙긴다.");

@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doCallRealMethod;
@@ -79,7 +80,7 @@ class FirstResponseLatencyTest {
 
     @BeforeEach
     void setUp() {
-        FirstResponseLatencyService service = new FirstResponseLatencyService(messages, scheduledTurns, Clock.fixed(NOW, ZoneOffset.UTC));
+        FirstResponseLatencyService service = new FirstResponseLatencyService(messages, scheduledTurns, Clock.fixed(NOW, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul"));
         controller = new LatencyAdminController(currentUser, service);
         when(currentUser.require()).thenReturn(admin(UserRole.ADMIN));
         // 관리자 확인은 대역이 아니라 실제 판정을 탄다.
