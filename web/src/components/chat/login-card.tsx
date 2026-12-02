@@ -126,7 +126,23 @@ export function LoginCard({
             </Button>
           </div>
         </div>
-      ) : state?.step === "DONE" ? null : (
+      ) : state?.step === "DONE" ? (
+        // 끝난 뒤 저절로 닫기가 실패했을 때만 다시 누를 단추를 둔다
+        shown ? (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => onDone(handoff, done)}>
+              {done.label}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => onDone(handoff, stop)}
+            >
+              {stop.label}
+            </Button>
+          </div>
+        ) : null
+      ) : (
         <LoginForm
           handoffId={handoff.handoffId}
           login={login}

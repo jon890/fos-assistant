@@ -298,3 +298,32 @@ test("휴대폰 승인을 5분 넘게 기다리면 그 자리에 화면을 연�
 
   await expect(card.getByTestId("login-card-screen")).toBeVisible();
 });
+
+test("끝난 뒤 저절로 닫기가 실패하면 「다 했어요」 로 다시 닫을 수 있다", async ({ page }) => {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  let open = true;
+  let attempts = 0;
+  await page.route(`**/api/chat/conversations/${conversationId}/handoffs`, (route) =>
+    route.fulfill({ json: open ? [{ ...HANDOFF, originExecutionId: executionId }] : [] }),
+  );
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    route.fulfill({ json: { ...STATE, step: "DONE", fields: [], notice: "saved", tab: null } }),
+  );
+  await page.route(`**/handoffs/${ID}/close`, (route) => {
+    attempts++;
+    if (attempts === 1) return route.fulfill({ status: 502, json: { code: "INTERNAL_ERROR", message: "" } });
+    open = false;
+    return route.fulfill({ json: { result: "CONTINUE" } });
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("assistant-message").last().getByTestId("login-card");
+  await expect(card).toContainText("로그인 정보를 저장했어요");
+
+  await card.getByRole("button", { name: "다 했어요" }).click();
+
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  expect(attempts).toBe(2);
+});
