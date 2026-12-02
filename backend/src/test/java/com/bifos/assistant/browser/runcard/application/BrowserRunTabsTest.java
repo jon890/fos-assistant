@@ -44,6 +44,21 @@ class BrowserRunTabsTest {
 
 
     @Test
+    @DisplayName("열린 사람 카드 때문에 남긴 끝난 루트는 승인한 플러그인 호출이 새 탭을 적을 수 있고, 여전히 끝난 항목이다")
+    void updatesKeptEndedRun() {
+        runTabs.record(10L, 1L, "T1", "a.example.com");
+        waiting.add(10L);
+        runTabs.runEnded(10L);
+
+        runTabs.record(10L, 1L, "T2", null);
+        assertThat(runTabs.find(10L)).hasValueSatisfying(tab -> assertThat(tab.tabId()).isEqualTo("T2"));
+
+        waiting.remove(10L);
+        assertThat(runTabs.find(10L)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("열린 사람 카드가 있으면 실행이 끝나도 남기고, 카드가 모두 닫힌 뒤 읽으면 지운다")
     void keepsEndedRunWhileCardsOpen() {
         runTabs.record(10L, 1L, "T1", "a.example.com");

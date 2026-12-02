@@ -45,7 +45,7 @@ public record ActivityUse(String kind, String toolName, ConnectorToolName connec
             }
             for (ExecutionEvent event : events) {
                 ActivityUse use = event.eventType().isTool()
-                    ? new ActivityUse(TOOL, event.toolName(), null, siteOf(event))
+                    ? new ActivityUse(TOOL, nameOf(event), null, siteOf(event))
                     : event.eventType() == ExecutionEventType.SUBAGENT_STARTED ? subagent() : null;
                 if (use != null) {
                     marks.add(new Mark(event.occurredAt(), execution.id(), event.sequence(), use));
@@ -59,18 +59,31 @@ public record ActivityUse(String kind, String toolName, ConnectorToolName connec
         for (Mark mark : marks) {
             String key = mark.use().kind() + ":" + mark.use().toolName();
             ActivityUse first = distinct.putIfAbsent(key, mark.use());
-            if (first != null && mark.use().site() != null) {
-                // 차례는 처음 쓴 때로 두고, 사이트는 마지막으로 다룬 것으로 바꾼다.
-                distinct.put(key, new ActivityUse(first.kind(), first.toolName(), first.connector(), mark.use().site()));
+            if (mark.use().site() != null) {
+                // 차례는 처음 쓴 때로 두고, 사이트는 답 전체에서 마지막으로 다룬 것 하나만 그 도구 줄에 둔다.
+                distinct.replaceAll((k, use) -> use.site() == null ? use : use.withSite(null));
+                ActivityUse base = first == null ? mark.use() : first;
+                distinct.put(key, base.withSite(mark.use().site()));
             }
         }
         return List.copyOf(distinct.values());
     }
 
 
+    /** 다리 도구({@code tool_call}) 줄은 plugin 기록이 본 실제 도구 이름이다. 진행 중 작업 과정과 같은 이름이다. */
+    private static String nameOf(ExecutionEvent event) {
+        return event.calledToolName() != null ? event.calledToolName() : event.toolName();
+    }
+
+
     /** 그 도구 사건이 적은 사이트 이름이다. 「내 브라우저」 도구의 끝 사건만 {@code detail} 에 사이트를 둔다. */
     private static String siteOf(ExecutionEvent event) {
-        return WithheldToolContent.browser(event.toolName()) && event.detail() != null && !event.detail().isBlank() ? event.detail() : null;
+        return WithheldToolContent.browser(nameOf(event)) && event.detail() != null && !event.detail().isBlank() ? event.detail() : null;
+    }
+
+
+    private ActivityUse withSite(String value) {
+        return new ActivityUse(kind, toolName, connector, value);
     }
 
 

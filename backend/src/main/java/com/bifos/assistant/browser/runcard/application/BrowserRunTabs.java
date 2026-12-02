@@ -44,17 +44,21 @@ public class BrowserRunTabs {
     };
 
 
-    /** 그 루트 실행이 그 탭을 다뤘다. 번호가 비었거나 이미 끝난 루트면 적지 않는다. */
+    /**
+     * 그 루트 실행이 그 탭을 다뤘다. 번호가 비었으면 적지 않는다. 끝난 루트는 열린 사람 카드 때문에 남긴 항목이 있을 때만 바꾼다. 답이 끝난 뒤
+     * 승인한 플러그인 호출이 새 탭을 쥔 경우다. 지운 루트는 다시 적지 않는다.
+     */
     public void record(Long rootExecutionId, Long browserId, String tabId, String site) {
         if (rootExecutionId == null || browserId == null || tabId == null || tabId.isBlank()) {
             return;
         }
         synchronized (entries) {
-            if (ended.containsKey(rootExecutionId)) {
+            boolean finished = ended.containsKey(rootExecutionId);
+            if (finished && !entries.containsKey(rootExecutionId)) {
                 return;
             }
             entries.remove(rootExecutionId);
-            entries.put(rootExecutionId, new Entry(new RunTab(browserId, tabId, blankToNull(site), clock.instant()), false));
+            entries.put(rootExecutionId, new Entry(new RunTab(browserId, tabId, blankToNull(site), clock.instant()), finished));
         }
     }
 

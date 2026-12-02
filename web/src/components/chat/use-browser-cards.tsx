@@ -115,13 +115,15 @@ export function useBrowserCards({
       .map((): HumanWait => "approval"),
   ];
 
-  // 답이 끝난 뒤 승인한 화면 조작이 도는 동안은 카드가 일하는 중이다.
+  // 답이 끝난 뒤 승인한 화면 조작이나 브라우저를 쓰는 플러그인 호출이 도는 동안은 카드가 일하는 중이다.
   const actingOf = (executionId: number) =>
     approvals.some(
       (action) =>
         action.rootExecutionId === executionId &&
         action.status === "EXECUTING" &&
-        action.toolName === "browser_page_act",
+        (action.toolName === "browser_page_act" ||
+          (action.toolName !== null &&
+            (catalog?.tools.has(action.toolName) ?? false))),
     );
 
   const browserUses = (executionId: number) =>

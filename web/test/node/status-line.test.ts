@@ -57,4 +57,6 @@ test("도는 동안 브라우저 도구를 썼으면 도구 사이에도 「웹 
   assert.equal(statusLine({ running: true, waits: [], acting: false, browsing: true }), "browsing");
   assert.equal(statusLine({ running: false, waits: [], acting: false, browsing: true }), null);
   assert.equal(statusLine({ running: true, waits: [], acting: false, browsing: false }), null);
+  // 브라우저를 쓰지 않은 답은 사람을 기다려도 상태 줄이 없다
+  assert.equal(statusLine({ running: false, waits: ["approval"], acting: false, browsing: false }), null);
 });

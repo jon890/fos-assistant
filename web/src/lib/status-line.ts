@@ -82,8 +82,8 @@ export const STATUS_TEXT: Record<StatusKey, string> = {
 };
 
 /**
- * 마지막 답의 상태 줄이다. 사람을 기다리는 쪽이 먼저다. 실행이 도는 동안 브라우저 도구를 한 번이라도 썼으면 도구 사이에도
- * 「웹 둘러보는 중」 을 둔다. 셀 것이 없으면 null 이다.
+ * 마지막 답의 상태 줄이다. 브라우저 도구를 쓰지 않은 답에는 없다(spec REQ10). 사람을 기다리는 쪽이 먼저다. 실행이 도는 동안
+ * 브라우저 도구를 한 번이라도 썼으면 도구 사이에도 「웹 둘러보는 중」 을 둔다. 셀 것이 없으면 null 이다.
  */
 export function statusLine({
   running,
@@ -100,11 +100,12 @@ export function statusLine({
   /** 마지막 답이 브라우저 도구를 썼는가 */
   browsing: boolean;
 }): StatusKey | null {
+  if (!browsing) return null;
   if (waits.includes("login")) return "login";
   if (waits.includes("approval")) return "approval";
   if (waits.includes("human")) return "human";
   if (acting) return "typing";
-  if (running && browsing) return "browsing";
+  if (running) return "browsing";
   return null;
 }
 
