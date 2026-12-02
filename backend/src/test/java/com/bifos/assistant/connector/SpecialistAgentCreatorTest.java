@@ -402,6 +402,7 @@ class SpecialistAgentCreatorTest {
             eq(profile), argThat(list -> list.containsAll(List.of("terminal", "file", "code_execution"))), nullable(String.class));
         order.verify(connector).bindConnector(eq(profile), anyString(), anyString(), anyString(), nullable(String.class));
         assertThat(made.connection().bound()).isTrue();
+        assertThat(made.shellEnabled()).as("셸을 실제로 켰다").isTrue();
     }
 
 
@@ -419,6 +420,7 @@ class SpecialistAgentCreatorTest {
 
             Agent stored = agents.findByCode(made.agentCode()).orElseThrow();
             assertThat(made.connection().bound()).as(failure.getClass().getSimpleName()).isTrue();
+            assertThat(made.shellEnabled()).as("셸 없이 만들었다 " + failure.getClass().getSimpleName()).isFalse();
             assertThat(bindingsOf(stored)).hasSize(1);
             verify(toolsets, never()).writeApiServer(
                 eq(stored.hermesProfile()), argThat(list -> list.contains("terminal")), any());
@@ -435,6 +437,7 @@ class SpecialistAgentCreatorTest {
         SpecialistAgent made = creator.create(owner, DEMO, INTRODUCTION, false);
 
         String profile = agents.findByCode(made.agentCode()).orElseThrow().hermesProfile();
+        assertThat(made.shellEnabled()).isFalse();
         verify(toolsets, never()).writeApiServerInSandbox(eq(profile), anyList(), any());
         verify(toolsets, never()).writeApiServer(eq(profile), argThat(list -> list.contains("terminal")), any());
     }
