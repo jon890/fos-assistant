@@ -5,6 +5,7 @@ import type {
   Route,
   TestInfo,
 } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 /**
  * 기본 비서와 늘 이어지는 대화방을 본다(docs/features/agent/agent-team/spec.md 의 REQ8).
@@ -90,13 +91,13 @@ test("대화방의 요약 알림 줄은 첫 줄과 「요약 보기」 로 보�
 
   // 날짜 경계는 서버 시계로 정해 화면 검사에서 만들 수 없다. 이력 응답 끝에 서버가 남기는 모양의 요약 줄을 더한다.
   await page.route(
-    `**/api/chat/conversations/${roomId}/messages`,
+    `**/api/chat/conversations/${roomId}/messages/page*`,
     async (route: Route) => {
       const response = await route.fetch();
-      const turns = (await response.json()) as Record<string, unknown>[];
+      const turns = (await response.json()).messages as Record<string, unknown>[];
       await route.fulfill({
         response,
-        json: [
+        json: asPage([
           ...turns,
           {
             ...turns[0],
@@ -109,7 +110,7 @@ test("대화방의 요약 알림 줄은 첫 줄과 「요약 보기」 로 보�
             delegations: [],
             deliveredResults: [],
           },
-        ],
+        ]),
       });
     },
   );

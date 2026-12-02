@@ -2,6 +2,7 @@ import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { seedArchived, waitForStartComposer } from "./helpers.ts";
 import { ARTIFACT_PROBE, ARTIFACT_SAME_NAME_PROBE } from "../../../test/e2e/fake-hermes.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 /** 새 대화에서 결과물을 만드는 글을 보내고, 답 아래 결과물 줄이 뜰 때까지 기다린다. */
 async function sendProbe(page: Page, text: string = ARTIFACT_PROBE, count = 1) {
@@ -181,12 +182,12 @@ test("비서가 내 파일에 넣은 파일은 답 아래에 제목과 내려받
     title: "11월 가계부",
     ...extra,
   });
-  await page.route(`**/api/chat/conversations/${conversationId}/messages`, async (route) => {
+  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route) => {
     const response = await route.fetch();
-    const messages = (await response.json()) as { role: string; artifacts: unknown[] }[];
+    const messages = (await response.json()).messages as { role: string; artifacts: unknown[] }[];
     const answer = messages.findLast((message) => message.role === "ASSISTANT");
     if (answer) answer.artifacts = [file({}), file({ path: "", vaultItemId: 32, deleted: true, title: null })];
-    await route.fulfill({ response, json: messages });
+    await route.fulfill({ response, json: asPage(messages) });
   });
   await page.goto(`/chat/${conversationId}`);
 

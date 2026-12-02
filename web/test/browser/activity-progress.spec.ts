@@ -2,6 +2,7 @@ import { expect, hermesBaseUrl, test } from "./fixtures.ts";
 import { waitForStartComposer } from "./helpers.ts";
 import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 // 작업 과정 표시(docs/features/chat/app-shell/spec.md REQ11, REQ13-REQ15)를 가짜 Hermes 의 도구 사건으로 본다.
 
@@ -208,11 +209,11 @@ test("끝까지 하지 못한 답은 다시 열어도 접힌 줄이 「끝까지
   ).toBeVisible({ timeout: 30_000 });
 
   // 실패한 turn 을 저장된 이력으로 다시 연 경우를 만든다.
-  await page.route("**/api/chat/conversations/*/messages", async (route) => {
+  await page.route("**/api/chat/conversations/*/messages/page*", async (route) => {
     const response = await route.fetch();
-    const turns = (await response.json()) as { role: string; status?: string }[];
+    const turns = (await response.json()).messages as { role: string; status?: string }[];
     for (const turn of turns) if (turn.role === "ASSISTANT") turn.status = "FAILED";
-    await route.fulfill({ response, json: turns });
+    await route.fulfill({ response, json: asPage(turns) });
   });
   await page.reload();
   await expect(
