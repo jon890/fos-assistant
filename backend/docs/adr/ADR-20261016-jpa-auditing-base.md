@@ -39,7 +39,7 @@ rollback한 행과 변경은 DB에 남지 않는다. 기존 행의 생성 시각
 `C`는 순수 저장 생성 시각만 base로 옮기고, `C+U`는 순수 저장 생성·변경 시각을 모두 옮긴다.
 `제외`는 createdAt 자체가 업무 시각이므로 어느 base도 상속하지 않는다.
 판정 결과는 생성 전용 25개, 생성·변경 8개, 제외 13개이며 auditing 대상은 33개다.
-기존 46개에서 ServiceToken과 FinancialLimitChange는 삭제됐고 MemoryEmbedding이 추가됐다. 기억 단계 2가 MemoryLink를 더했다. `MemoryCollection`은 표를 `group_setting`의 `MEMORY_COLLECTIONS` 줄로 옮기며 엔티티를 지워 표에서 뺐다([ADR-20261102 / table-reduce-r2](ADR-20261102-table-reduce-r2.md)). `MemoryEmbedding`도 벡터를 `memory`의 `embedding_*` 칸으로 옮기며 엔티티를 지워 표에서 뺐다. `MemoryLink`도 기억 연결을 지우고 대체만 `memory`의 `superseded_by_memory_id` 칸으로 남기며 엔티티를 지워 표에서 뺐다.
+기존 46개에서 ServiceToken과 FinancialLimitChange는 삭제됐고 MemoryEmbedding이 추가됐다. 기억 단계 2가 MemoryLink를 더했다. `MemoryCollection`은 표를 `group_setting`의 `MEMORY_COLLECTIONS` 줄로 옮기며 엔티티를 지워 표에서 뺐다([ADR-20261102 / table-reduce-r2](archive/ADR-20261102-table-reduce-r2.md)). `MemoryEmbedding`도 벡터를 `memory`의 `embedding_*` 칸으로 옮기며 엔티티를 지워 표에서 뺐다. `MemoryLink`도 기억 연결을 지우고 대체만 `memory`의 `superseded_by_memory_id` 칸으로 남기며 엔티티를 지워 표에서 뺐다.
 변경 시각이 없던 엔티티에 새 updated_at을 추가하는 대상은 Agent/AppUser/AllowedPerson 세 개뿐이다.
 「없음」은 UPDATE bulk가 없다는 뜻이며 DELETE bulk는 callback 대상이 아니다.
 
@@ -139,7 +139,7 @@ native SQL과 JPQL bulk는 listener를 거치지 않는다.
 | `ContentDraftSnapshotRepository`의 job claim 갱신 | 기존 claim 시각과 조건을 보존한다 |
 | `ContentDraftRepository`, `ContentDraftRevisionRepository` | 현재 revision·만료·파기 상태를 조건부 갱신한다. 생성 C는 보존한다 |
 | `ChatAttachmentRepository` | 삭제 요청·삭제 시각만 갱신한다 |
-| `ConnectorToolGrantRepository`, `ConnectorConversationGrantRepository` | 승인 줄의 `grant_revoked_at` 만 bulk 로 갱신한다([ADR-20261102 / table-reduce-r2](ADR-20261102-table-reduce-r2.md)) |
+| `ConnectorToolGrantRepository`, `ConnectorConversationGrantRepository` | 승인 줄의 `grant_revoked_at` 만 bulk 로 갱신한다([ADR-20261102 / table-reduce-r2](archive/ADR-20261102-table-reduce-r2.md)) |
 | `AgentTokenRepository` | 토큰의 사용·폐기 시각을 명시적으로 갱신한다. C만 가진 불변 생성 기록에 U를 더하지 않는다 |
 | `NotificationRepository`의 읽음 갱신 | readAt만 갱신하고 생성 C는 보존한다 |
 

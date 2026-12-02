@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.memory.application.MemoryTexts;
@@ -978,7 +979,7 @@ class ChatServiceTest {
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "m", "p", TokenUsage.empty()));
         ChatTurn dadTurn = chat.send(dad, null, "비밀 얘기", "dad");
 
-        assertThatThrownBy(() -> chat.history(mom, dadTurn.conversationId()))
+        assertThatThrownBy(() -> chat.history(mom, dadTurn.conversationId(), MessageCursor.ALL).messages())
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND);
@@ -1098,7 +1099,7 @@ class ChatServiceTest {
             .extracting(ChatEvent::phase)
             .containsExactly("started", "completed");
         var summary = chat.activitySummaries(chat.history(
-            dad, access.requireOwnId(dad, relayed.getLast().conversationId())))
+            dad, access.requireOwnId(dad, relayed.getLast().conversationId()), MessageCursor.ALL).messages())
             .get(executionId);
         assertThat(summary.toolCount()).isEqualTo(1);
         assertThat(summary.subagentCount()).isEqualTo(1);
@@ -1143,7 +1144,7 @@ class ChatServiceTest {
             .startedAt(root.startedAt())
             .build());
 
-        assertThat(chat.activitySummaries(chat.history(dad, turn.conversationId())))
+        assertThat(chat.activitySummaries(chat.history(dad, turn.conversationId(), MessageCursor.ALL).messages()))
             .isEmpty();
     }
 
@@ -1312,7 +1313,7 @@ class ChatServiceTest {
             .detail("example-provider/example-model-small")
             .occurredAt(Instant.now())
             .build());
-        List<ChatMessage> history = chat.history(dad, turn.conversationId());
+        List<ChatMessage> history = chat.history(dad, turn.conversationId(), MessageCursor.ALL).messages();
         CurrentUser asAdmin = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), UserRole.ADMIN);
 
         assertThat(chat.switchedLabels(dad, history)).isEmpty();
