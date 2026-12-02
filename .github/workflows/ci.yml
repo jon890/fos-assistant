@@ -260,7 +260,8 @@ jobs:
           path: ${{ runner.temp }}/smoke-bundle.tar
           if-no-files-found: error
           overwrite: true
-          retention-days: 1
+          # 하루 지난 실행에서 실패한 shard 만 다시 돌려도 받을 수 있게 사흘 둔다.
+          retention-days: 3
 
   browser:
     name: browser-${{ matrix.project }}-shard-${{ matrix.shard }}
