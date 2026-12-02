@@ -34,12 +34,16 @@ import org.springframework.stereotype.Component;
 @Component
 public class AttachmentStore {
 
-    /** 받는 형식과 그 확장자. 이 밖의 형식은 받지 않는다. */
+    /** 받는 형식과 그 확장자. 이 밖의 형식은 받지 않는다. 문서 형식은 {@code AttachmentDocuments} 가 확장자와 본문으로 정한다. */
     private static final Map<String, String> EXTENSIONS = Map.of(
         "image/jpeg", "jpg",
         "image/png", "png",
         "image/gif", "gif",
-        "image/webp", "webp");
+        "image/webp", "webp",
+        "application/pdf", "pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx",
+        "text/markdown", "md",
+        "text/plain", "txt");
 
     private final Path root;
 

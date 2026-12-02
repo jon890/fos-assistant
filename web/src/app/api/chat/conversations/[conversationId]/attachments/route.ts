@@ -6,7 +6,7 @@ type RouteContext = {
   params: Promise<{ conversationId: string }>;
 };
 
-/** 사진을 올린다. multipart 본문을 읽어 다시 만들지 않고 그대로 흘려보낸다. */
+/** 사진이나 문서를 올린다. multipart 본문을 읽어 다시 만들지 않고 그대로 흘려보낸다. */
 export async function POST(request: Request, context: RouteContext) {
   const { conversationId } = await context.params;
   if (!isConversationId(conversationId)) {
@@ -20,6 +20,6 @@ export async function POST(request: Request, context: RouteContext) {
   return forwardMultipart(
     `/api/v1/chat/conversations/${conversationId}/attachments`,
     request,
-    "사진이 너무 커요.",
+    "파일이 너무 커요.",
   );
 }

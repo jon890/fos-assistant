@@ -15,7 +15,10 @@ function badId() {
   );
 }
 
-/** 사진 본문을 그대로 흘려보낸다. 지워졌으면 Control Plane 이 410 을 준다. */
+/**
+ * 사진이나 문서 본문을 그대로 흘려보낸다. 지워졌으면 Control Plane 이 410 을 준다. 문서는 Control Plane 이 단 내려받기 머리
+ * (`Content-Disposition`, `X-Content-Type-Options`)를 그대로 넘긴다.
+ */
 export async function GET(_request: Request, context: RouteContext) {
   const { conversationId, attachmentId } = await context.params;
   if (!isConversationId(conversationId) || !/^\d+$/.test(attachmentId))
@@ -38,14 +41,16 @@ export async function GET(_request: Request, context: RouteContext) {
     return NextResponse.json(payload, { status: upstream.status });
   }
 
-  return new Response(upstream.body, {
-    status: upstream.status,
-    headers: {
-      "Content-Type":
-        upstream.headers.get("content-type") ?? "application/octet-stream",
-      "Cache-Control": upstream.headers.get("cache-control") ?? "private",
-    },
-  });
+  const headers: Record<string, string> = {
+    "Content-Type":
+      upstream.headers.get("content-type") ?? "application/octet-stream",
+    "Cache-Control": upstream.headers.get("cache-control") ?? "private",
+  };
+  for (const name of ["content-disposition", "x-content-type-options"]) {
+    const value = upstream.headers.get(name);
+    if (value) headers[name] = value;
+  }
+  return new Response(upstream.body, { status: upstream.status, headers });
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
