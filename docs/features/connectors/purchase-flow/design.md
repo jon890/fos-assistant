@@ -79,7 +79,7 @@
 2. 허락이 있으면 카드 대신 방금 읽은 화면의 지문으로 `BrowserPageActs.act` 를 바로 부른다. 새 인자 `allowHuman` 은 마지막 단계가 허락이 받은 사람 몫 단추일 때만 참이다
 3. `BrowserPageActs` 는 `allowHuman` 이 참이면 마지막 단계의 사람 몫 요소를 판정 식 명령 `op: click` 에 `allow_human: true` 를 주어 누른다. 판정 식은 그 표시가 있을 때만 `human_only` 요소를 누르고, `secret` 칸은 표시가 있어도 넣지 않는다. 직전에 다시 읽어 같은 요소일 때만 누르는 지금 규칙은 그대로다
 
-이 실행 길은 [서비스 연결 설계](../chat-service-connection/design.md) 의 "PR7 사람 몫 단추" 가 적은 `allow_human` 과 같은 것이다. 먼저 나가는 이 PR1 이 만들고, 그 PR7 은 카드로 승인한 단계에 같은 인자를 쓴다. 두 PR 의 순서와 상관없이 판정 식과 `BrowserPageActs` 의 인자는 하나다.
+이 PR1 에서 구매에 허락한 단추를 누르는 `allow_human` 을 도입한다. [서비스 연결 설계](../chat-service-connection/design.md#pr7-화면-조작과-작업-기록)의 범용 조작에서 만난 결제는 사람에게 넘긴다.
 
 **선언.** 플러그인 `assistant.json` 의 `execution_guard` 에 `navigation: {checkout_pages, avoid_labels}` 를 더한다. `checkout_pages` 는 허락을 두지 않을 주문서 주소이고, [서비스 연결 설계](../chat-service-connection/design.md) 의 "PR7 플러그인 결제 화면" 이 정한 `https://` 주소 앞부분 목록과 같은 값이고, PR1 이 먼저 만들면 그 PR7 은 이 칸을 쓴다. `avoid_labels` 는 단추 이름 낱말 목록이다. 대시보드 plugin 은 모양만 검사한다.
 
@@ -97,7 +97,7 @@
 - `store` 와 `catalog` 결과에 `image_url` 을 더한다. 상태 JSON 의 대표 사진 칸이고 `https` 주소일 때만 낸다.
 - 이 읽기는 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 의 "화면 탐색" 이 아니라 화면이 받은 데이터 응답을 읽는 지금 읽기 도구의 넓힘이다. 선택자를 더하지 않는다. 카드의 단추 금액은 이 값이 아니라 PR3 의 판매처별 상품 화면 다시 읽기에서 온다.
 
-**지난 구매의 옵션.** 지난 구매 내역 찾기는 옵션을 주지 않는다. 코드로 더하지 않고 스킬이 정한다. 비서는 상품명에서 옵션을 짐작하고, 사이트 기본 목록을 없앤 작업(브랜치 `jon890/unblock-sites`)이 배포된 뒤에는 필요할 때 `browser_page_read` 로 그 주문의 결제 상세를 읽어 옵션 글을 짐작할 수 있다. 어느 쪽이든 그 값은 카드의 미리 고른 값일 뿐이고 사용자가 카드에서 바꾼다(스펙 DECISION20). 결제 상세 화면의 칸을 플러그인 코드로 맞추지 않는다(ADR-20261129).
+**지난 구매의 옵션.** 지난 구매 내역 찾기는 옵션을 주지 않는다. 코드로 더하지 않고 스킬이 정한다. 비서는 상품명에서 옵션을 짐작하고, 사이트 기본 목록을 없앤 작업(브랜치 `jon890/unblock-sites`)이 배포된 뒤에는 필요할 때 `browser_page_read` 로 그 주문의 결제 상세를 읽어 옵션 글을 짐작할 수 있다. 어느 쪽이든 그 값은 카드의 미리 고른 값일 뿐이고 사용자가 카드에서 바꾼다(스펙 DECISION20). 결제 상세 화면의 칸을 플러그인 코드로 맞추지 않는다. [플러그인 안전 경계](../../../adr/ADR-20261129-plugin-safety-boundary.md)
 
 ### PR3 상품 고르기 카드
 
@@ -150,7 +150,7 @@
 
 - 승인 카드와 결제 카드는 생기지 않는다. 승인은 `choose` 의 사용자 행동이고, 승인 줄의 `approved_at` 은 고른 시각이다.
 - 결제 단추 식은 주문서 탭에서 `sheet` 단계의 확인을 모두 통과한 뒤 한 번만 부른다. 지금 `tests/checkout-guard.test.ts` 의 "결제 선택자는 소스에 없다" 는 "결제 식은 `sheet` 의 확인 뒤 한 곳에서만 부른다" 로 바뀐다.
-- 네이버 쇼핑 구매는 모두 상품 고르기 카드로 연다(스펙 DECISION9). 선언의 `prepare_checkout` 은 모델 도구 목록에서 빼고 Control Plane 만 부른다. 이 길은 서비스 연결 설계가 PR7 에 둔 도구 정책 `control_plane_only` 와 같은 값이고, 이 PR4 가 먼저 만든다.
+- 네이버 쇼핑 구매는 모두 상품 고르기 카드로 연다(스펙 DECISION9). 선언의 `prepare_checkout` 은 모델 도구 목록에서 빼고 Control Plane 만 부른다. 허용 범위는 이 PR4 에서 도입하는 `control_plane_only` 정책으로 판정한다.
 
 ### PR5 진행 표시
 
@@ -168,7 +168,7 @@
 - **비서가 엉뚱한 탭을 쥘 때.** 허락은 그 줄의 탭 하나뿐이다. 다른 탭이나 다른 상품 화면의 조작은 지금처럼 카드를 띄운다.
 - **카드 값이 낡을 때.** 승인 금액은 단추 금액이다. `start` 의 가격 재확인과 `sheet` 의 최종 금액 비교가 1원이라도 큰 값을 막는다(스펙 DECISION12, DECISION15).
 - **배포 순서와 호환([rule-66](../../../code-rules/rule-66.md)).** PR1 의 나눈 흐름은 새 Control Plane 이 요청에 단계를 적었을 때만 돈다. 새 Control Plane 은 첫 호출에도 이어 가기 칸에 `resume: {step: "start"}` 를 넣고, 플러그인은 단계가 `start` 나 `sheet` 일 때만 나눈 흐름을 쓴다. 단계가 없는 옛 요청에는 지금의 한 번에 채우기(`fillOnPage`)를 그대로 돌려 `ORDER_SHEET_READY` 나 `UNKNOWN` 을 낸다. 그래서 어느 쪽이 먼저 배포돼도 지금 구매가 끊기지 않는다. 옛 채우기 코드는 PR1 이 배포된 다음 배포에서 지운다. 대시보드 plugin(새 선언 칸)은 다른 둘보다 먼저 나간다. PR3 은 마이그레이션(테이블 만들기) 뒤 코드다. PR4 의 `wait` 인자는 Control Plane 만 바뀐다.
-- **되돌리기.** PR4 의 결제 누르기는 운영 끄기 값을 두지 않는다. 문제가 나면 관리자가 네이버 쇼핑 플러그인을 끄거나 PR 을 되돌린다. 서비스 연결 설계의 PR7 과 같은 판단이다.
+- **되돌리기.** PR4 의 결제 누르기는 운영 끄기 값을 두지 않는다. 문제가 나면 관리자가 네이버 쇼핑 플러그인을 끄거나 PR 을 되돌린다.
 
 ## 검증 전략
 
@@ -206,7 +206,7 @@ PR4 는 사이트 기본 목록을 없앤 작업과 상관없다. PR2 의 "지�
 | PR1 | `data-schema.md` 의 `connector_action.handoff_note`, [네이버 쇼핑 기능 파일](../naver-shopping/README.md) 의 "주문서 준비와 채우기", [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md) 의 "도구"(구매 탭 허락), [함께 보기 설계](../../browser/browser-cowork/design.md) 의 "PR4 이어 가기" 에 비서 기다림 한 줄, 플러그인 선언 문서(`hermes/plugins/dashboard-profile-api/README.md`) 의 `execution_guard.navigation` |
 | PR2 | 네이버 쇼핑 기능 파일의 "쇼핑 담당의 탐색", "상품 정보", [네이버 쇼핑 스펙](../naver-shopping/spec.md) DECISION34 행에 이 스펙 DECISION13 이 바꿨다는 개정 줄 |
 | PR3 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `product_offer`, 플러그인 선언 문서의 `offer_tool`, [대화와 대기열](../../chat/chat/README.md) 의 카드 목록 |
-| PR4 | 네이버 쇼핑 기능 파일 머리의 "결제 단추를 누르지 않는다" 와 "주문 확인", [플러그인 도구 정책](../connector-policy/README.md) 의 `PURCHASE` 줄과 `payment_context`, 새 도구 정책 값 `control_plane_only`(모델 호출을 거절하고 Control Plane 만 부름)의 정의, 대시보드 plugin 선언 문서의 같은 값, [서비스 연결 스펙](../chat-service-connection/spec.md) REQ14, REQ15 의 네이버 쇼핑 결제 카드 부분에 이 스펙이 대신한다는 개정 줄, [에이전트 스킬](../../agent/agent-skill/README.md) 의 `agent_delegate` |
+| PR4 | 네이버 쇼핑 기능 파일 머리의 "결제 단추를 누르지 않는다" 와 "주문 확인", [플러그인 도구 정책](../connector-policy/README.md) 의 `PURCHASE` 줄과 `payment_context`, 새 도구 정책 값 `control_plane_only`(모델 호출을 거절하고 Control Plane 만 부름)의 정의, 대시보드 plugin 선언 문서의 같은 값, [에이전트 스킬](../../agent/agent-skill/README.md) 의 `agent_delegate` |
 | PR5 | [휴대폰 기본 대화](../../chat/mobile-default-chat/README.md) 의 맡긴 일 카드, `data-schema.md` 의 `agent_execution.task_title`, 에이전트 스킬 문서의 `agent_delegate` |
 
 [서비스 연결 설계](../chat-service-connection/design.md) 의 "PR7 네이버 쇼핑 결제 카드" 는 이 설계 PR 에서 "이 설계의 PR4 가 대신한다" 로 바꿨다. 그 PR7 은 범용 사람 몫 단추와 `checkout_pages` 를 쓰는 거절만 남는다.
@@ -223,7 +223,7 @@ PR4 는 사이트 기본 목록을 없앤 작업과 상관없다. PR2 의 "지�
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
 | DECISION1 | 승인 뒤 비서가 길을 찾는 동안 카드를 띄우지 않는 방법 | 승인 줄이 비서를 기다리는 동안 그 줄의 탭에 한해 조작을 바로 돌리는 "구매 탭 허락". 저장하지 않고 판정마다 승인 줄을 읽는다 | 작성자 | 스펙 DECISION11 이 승인이 길 찾기를 덮게 했다. 승인 줄이 이미 탭과 수명을 가져 새 저장이 없다 |
-| DECISION2 | 승인과 다른 옵션을 막는 자리 | 고르기 칸과 수량 글자는 조작 때 막고, 누르기로 고르는 옵션은 플러그인이 주문서의 상품, 옵션, 수량을 읽어 막는다 | 작성자 | 옵션 칩은 코드가 값을 알 수 없다. 웹 글에 속은 비서도 주문서에서 멈추게 하는 것이 안전 경계다(ADR-20261129). 스펙 REQ7 의 "다른 옵션을 고르려 하면 막힌다" 를 이 자리에 맞게 고쳤다. 작성자 정정이고 결제로 가지 않는다는 안전은 같다 |
+| DECISION2 | 승인과 다른 옵션을 막는 자리 | 고르기 칸과 수량 글자는 조작 때 막고, 누르기로 고르는 옵션은 플러그인이 주문서의 상품, 옵션, 수량을 읽어 막는다 | 작성자 | 옵션 칩은 코드가 값을 알 수 없다. 웹 글에 속은 비서도 주문서에서 멈추게 하는 것이 안전 경계다. [플러그인 안전 경계](../../../adr/ADR-20261129-plugin-safety-boundary.md) 스펙 REQ7 의 "다른 옵션을 고르려 하면 막힌다" 를 이 자리에 맞게 고쳤다. 작성자 정정이고 결제로 가지 않는다는 안전은 같다 |
 | DECISION3 | 주문서의 옵션과 수량을 읽지 못할 때 | PR1 은 결제 넘기기에 확인 안내를 더하고, PR4 는 결제 단추를 누르지 않고 사람에게 결제를 넘긴다 | 작성자 | 주문서 칸은 아직 재지 않았다. 비서가 결제를 누르는 길만 닫히는 쪽으로 틀리게 한다 |
 | DECISION4 | 채우기 단계 사이의 상태 | 지금 `WAITING` 과 `ActionWaiting.step` 에 새 값 `agent` | 작성자 | 사람 기다림과 같은 이어 가기 틀(행 잠금 전이, 새 ticket, 30분)을 쓴다. `ActionStatus` 에 새 값을 두면 컬럼 COMMENT 와 상태를 읽는 곳을 모두 고쳐야 한다. 단계 칸은 플러그인이 정하는 자유 문자열이라 마이그레이션이 없다 |
 | DECISION5 | 상품 고르기 카드의 저장 | 새 테이블 `product_offer` | 작성자 | 카드는 승인 줄보다 먼저 생기고 승인 없이 끝날 수 있어 수명이 다르다. 승인 줄에 두면 준비 원문 대조가 고르기 전에는 정해지지 않는다 |
@@ -231,7 +231,7 @@ PR4 는 사이트 기본 목록을 없앤 작업과 상관없다. PR2 의 "지�
 | DECISION7 | 판매처마다 옵션이 다를 때의 칸(스펙 DECISION20) | 묶음 이름과 값 이름으로 합친 칸 하나. 고른 값이 없거나 품절인 판매처의 단추는 꺼진다 | 작성자 | 스펙 REQ3 의 "그 판매처에 없는 옵션이면 그 단추는 눌리지 않는다" 를 그대로 그린다 |
 | DECISION8 | 옵션을 읽지 못한 판매처 | 단추 없이 가격과 링크만 | 작성자 | 옵션 없이 승인하면 주문서 확인이 맞춰 볼 값이 없다. 바로 살 수 없는 판매처와 같은 꼴로 둔다 |
 | DECISION9 | 카드의 판매처 단추 수 | 8곳까지 | 작성자 | 화면 한 장의 모양 한도다. 비교는 글로 한다(스펙 DECISION1) |
-| DECISION10 | 지난 구매의 옵션 | 플러그인 코드로 읽지 않는다. 스킬이 상품명으로 짐작하고, 사이트 기본 목록이 없어진 뒤에는 필요하면 결제 상세를 범용 읽기로 본다. 값은 미리 고른 값일 뿐이다 | 작성자 | 사용자가 카드에서 고른다(스펙 DECISION20). 결제 상세 화면의 칸을 코드로 맞추면 ADR-20261129 와 어긋난다 |
+| DECISION10 | 지난 구매의 옵션 | 플러그인 코드로 읽지 않는다. 스킬이 상품명으로 짐작하고, 사이트 기본 목록이 없어진 뒤에는 필요하면 결제 상세를 범용 읽기로 본다. 값은 미리 고른 값일 뿐이다 | 작성자 | 사용자가 카드에서 고른다(스펙 DECISION20). 결제 상세 화면의 칸을 코드로 맞추면 [플러그인 안전 경계](../../../adr/ADR-20261129-plugin-safety-boundary.md)와 어긋난다 |
 | DECISION11 | 판매처 단추 뒤 바로 답을 끝내는 방법 | `agent_delegate` 에 선택 인자 `wait`. 기본은 지금 동작 | 작성자 | 스펙 DECISION17 은 늘 맡긴 일로 넘긴다. 맡긴 일 카드와 결과 전달을 그대로 쓴다. `@` 맡김 길은 비서 중심 대화가 없앴다 |
 | DECISION12 | 판매처 단추 뒤 준비와 승인을 여는 때 | 쇼핑 담당의 첫 `approval_resume` 이 준비, 승인, 시작을 한 번에 한다 | 작성자 | 고르기 요청을 플러그인 호출로 묶지 않아 단추가 바로 반응한다. 시작 결과가 바로 그 담당의 도구 결과로 가 경합이 없다 |
 | DECISION13 | 모델의 `prepare_checkout` 호출 | PR4 부터 막고 상품 고르기 카드로 안내한다 | 작성자 | 스펙 DECISION9 는 모든 네이버 쇼핑 구매를 그 카드로 승인한다 |

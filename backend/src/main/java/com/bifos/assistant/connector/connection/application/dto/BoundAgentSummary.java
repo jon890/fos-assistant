@@ -1,20 +1,37 @@
 package com.bifos.assistant.connector.connection.application.dto;
 
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.SkippedSkill;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
+import java.util.List;
 
 /**
  * 연결이 붙은 에이전트 하나와 그 바인딩의 상태다. 외부 서비스 연결 화면이 「이 연결을 쓰는 에이전트」 로 보인다.
  *
  * @param restartRequired 그 에이전트의 profile 이 공유 gateway 재시작을 기다린다
  * @param applyFailed 자동 반영이 실패했다(스펙 DECISION10)
+ * @param skippedSkills 마지막으로 성공한 설치가 이 에이전트에 설치하지 못한 에이전트용 스킬과 까닭. 연결 완료 안내의 기능 제한 안내와
+ * 시작 단추가 쓴다(docs/features/connectors/career-evidence/design.md 의 「전문 에이전트의 셸」)
  */
 public record BoundAgentSummary(
-    String agentCode, String agentName, BindingStatus status, boolean restartRequired, boolean applyFailed) {
+    String agentCode, String agentName, BindingStatus status, boolean restartRequired, boolean applyFailed,
+    List<SkippedSkill> skippedSkills) {
+
+    public BoundAgentSummary {
+        skippedSkills = skippedSkills == null ? List.of() : List.copyOf(skippedSkills);
+    }
+
+
+    /** 빠진 스킬을 모르는 줄이다. */
+    public BoundAgentSummary(
+        String agentCode, String agentName, BindingStatus status, boolean restartRequired, boolean applyFailed) {
+        this(agentCode, agentName, status, restartRequired, applyFailed, List.of());
+    }
+
 
     public static BoundAgentSummary from(ConnectorBinding binding) {
         return new BoundAgentSummary(
             binding.agent().code(), binding.agent().name(), binding.status(), binding.restartRequired(),
-            binding.applyFailedAt() != null);
+            binding.applyFailedAt() != null, binding.skippedSkills());
     }
 }
