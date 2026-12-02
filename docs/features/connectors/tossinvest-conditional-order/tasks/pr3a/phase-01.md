@@ -126,6 +126,7 @@ node scripts/dev/check-local.ts --fast
 | `docs/adr/ADR-20261121-purchase-approval.md` | 수정 |
 | `docs/adr/ADR-20261201-financial-no-limits.md` | 신규 |
 | `docs/adr/INDEX.md` | 수정 |
+| `docs/code-rules/rule-65.md` | 수정 |
 | `docs/adr/archive/ADR-20261015-financial-user-limits.md` | 신규 |
 | `docs/features/connectors/connector-policy/README.md` | 수정 |
 | `docs/features/connectors/naver-shopping/spec.md` | 수정 |
@@ -140,6 +141,7 @@ node scripts/dev/check-local.ts --fast
 | `hermes/plugins/fos-ctx/__init__.py` | 수정 |
 | `hermes/plugins/fos-ctx/hooks.py` | 수정 |
 | `hermes/tests/test_fos_ctx.py` | 수정 |
+| `test/repo/connector-neutral.test.ts` | 수정 |
 | `web/src/app/api/financial-limits/[name]/route.ts` | 삭제 |
 | `web/src/app/api/financial-limits/route.ts` | 삭제 |
 | `web/src/components/chat/activity/activity-icon.tsx` | 수정 |
