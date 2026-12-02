@@ -29,7 +29,6 @@ Hermes 에 설치하는 plugin 과 profile 틀, 커넥터(`hermes/`) 한 층의 
 | [ADR-20261009 / naver-blog-primitives](ADR-20261009-naver-blog-primitives.md) | 네이버 블로그 커넥터는 임시저장 글을 읽는 기본 도구를 갖고, 글을 어떻게 쓸지는 모델과 Memory 가 정한다 | Accepted. [ADR-20261007 / naver-blog-connector](../../../docs/adr/ADR-20261007-naver-blog-connector.md) 에 읽기 도구를 더하고, 문체를 비공개 스킬로 둔다는 부분을 Memory 로 바꾼다 |
 | [ADR-20261011 / connector-source-build](ADR-20261011-connector-source-build.md) | 커넥터 실행 파일은 소스로 빌드하고 Git 으로 추적하지 않는다 | Accepted. ADR-084 의 실행 파일 커밋과 대조 검사를 부분 대체한다 |
 | [ADR-20261011 / content-snapshot-compiler](ADR-20261011-content-snapshot-compiler.md) | 원고 compiler는 별도 private process로 호출한다 | Accepted |
-| [ADR-20261012 / bodyless-request-diagnostics](ADR-20261012-bodyless-request-diagnostics.md) | 관리 bootstrap이 요청 진단 writer를 본문 없는 writer로 교체한다 | Accepted, 운영 미연결(2026-10-13). ADR-001의 관리 entrypoint 내부 교체 예외와 일반 writer 계약을 정하고, 운영 연결은 upstream 공식 설정이 생길 때까지 보류한다 |
 | [ADR-20261026 / plugin-standard-format](ADR-20261026-plugin-standard-format.md) | 플러그인은 Claude Code·Codex 플러그인 형식을 그대로 읽고, assistant 전용 정보는 `assistant.json` 하나에 덧붙인다 | Accepted. ADR-043 의 선언 파일 이름과 manifest 읽기 규칙을 바꾼다. `assistant.json` 이 없는 플러그인의 기본값은 [ADR-20261101 / plugin-without-assistant-json](ADR-20261101-plugin-without-assistant-json.md) 이 정한다 |
 | [ADR-20261026 / remote-mcp-plugin](ADR-20261026-remote-mcp-plugin.md) | 원격 MCP 플러그인은 운영자가 믿은 주소에만 붙고, 사용자의 토큰은 헤더로만 간다 | Accepted. 옮기는 순서의 1, 2, 4단계를 구현했다. 2단계(금융 워크벤치 전환)로 [ADR-20261025 / connector-operator-base-url](archive/ADR-20261025-connector-operator-base-url.md) 을 대체했다 |
 | [ADR-20261101 / plugin-without-assistant-json](ADR-20261101-plugin-without-assistant-json.md) | `assistant.json` 이 없는 표준 플러그인도 받고, 그 도구는 모두 호출마다 사람이 승인한다 | Accepted. [ADR-20261026 / plugin-standard-format](ADR-20261026-plugin-standard-format.md) 의 기본값과 원격 MCP ADR 「옮기는 순서」 의 4단계를 정한다. 1단계(카탈로그와 판정)를 구현했다 |
@@ -46,5 +45,6 @@ Hermes 에 설치하는 plugin 과 profile 틀, 커넥터(`hermes/`) 한 층의 
 | 식별자 | 제목 | 상태 |
 | --- | --- | --- |
 | [ADR-139](archive/ADR-139-plugin-의-대화용-스킬과-claude-code-전용-스킬을-디렉터리로-나눈다.md) | plugin 의 대화용 스킬과 Claude Code 전용 스킬을 디렉터리로 나눈다 | Superseded (career-os ADR-147, 옮기지 않음). fos-agents career-os 에서 옮겼다 |
+| [ADR-20261012 / bodyless-request-diagnostics](archive/ADR-20261012-bodyless-request-diagnostics.md) | 관리 bootstrap이 요청 진단 writer를 본문 없는 writer로 교체한다 | Retired. 운영에 연결하지 않은 addon 과 계약 검사를 지웠다(사용자 결정 2026-12-02). 공식 설정 추적은 #518 이 한다 |
 | [ADR-20261025 / connector-operator-base-url](archive/ADR-20261025-connector-operator-base-url.md) | 공개 오픈소스 서비스의 커넥터는 운영자가 띄운 그 서비스의 기준 주소 하나만 운영 값으로 받는다 | Superseded ([ADR-20261026 / remote-mcp-plugin](ADR-20261026-remote-mcp-plugin.md)) |
 | [ADR-20261110 / korail-ktx-connector](archive/ADR-20261110-korail-ktx-connector.md) | 코레일 KTX 는 내 브라우저의 코레일 화면을 고정 단계로 눌러 한 번 조회하고, 약관 위험은 사용자가 감수한다 | Retired. 코레일의 매크로 탐지로 플러그인을 제거했다(사용자 결정 2026-11-29) |
