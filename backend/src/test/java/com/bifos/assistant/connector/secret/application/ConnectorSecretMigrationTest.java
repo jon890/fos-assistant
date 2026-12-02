@@ -1,0 +1,236 @@
+package com.bifos.assistant.connector.secret.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
+import com.bifos.assistant.connector.secret.application.dto.SecretMigrationCounts;
+import com.bifos.assistant.connector.connection.domain.ConnectionFields;
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient;
+import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.Exported;
+import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.Purged;
+import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.Source;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+
+/**
+ * 배포 때 옮기기를 대시보드 대역으로 본다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」, 스펙 REQ5).
+ *
+ * <p>보관 파일, 옛 사본, 풀 수 없는 파일, 원격 바인딩, 닿지 못한 대시보드, 지우기 전에 멈춘 주기를 차례로 본다. 다시 돌리면 바뀌는 것이 없어야 한다.
+ */
+@BackendIntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
+@OverrideProperties("assistant.browser.gateway-base-url=http://cp.example.test/internal/browser-gateway")
+class ConnectorSecretMigrationTest {
+    private static final Instant NOW = Instant.parse("2026-10-01T00:00:00Z");
+    private static final String VALUES_URL = "http://cp.example.test/internal/connector-values";
+    private static final String LOCAL = "demo-notes";
+    private static final String REMOTE = "remote-notes";
+    private static final String SECRET = "synthetic-vault-value-01";
+
+    @Autowired
+    ConnectorSecretMigration migration;
+
+    @Autowired
+    ConnectorSecretStore secrets;
+
+    @Autowired
+    ConnectorConnectionRepository connections;
+
+    @Autowired
+    ConnectorBindingRepository bindings;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    HermesConnectorSecretsClient dashboard;
+
+    @Autowired
+    HermesConnectorClient connector;
+
+
+    @BeforeEach
+    void setUp() {
+        reset(dashboard);
+        when(connector.readCatalog()).thenReturn(List.of(
+            manifest(LOCAL, ConnectorManifest.TRANSPORT_LOCAL), manifest(REMOTE, ConnectorManifest.TRANSPORT_REMOTE)));
+        when(dashboard.purge(anyString(), anyString(), anyString(), anyList())).thenReturn(List.of());
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        bindings.deleteAll();
+        connections.deleteAll();
+        agents.deleteAll();
+        users.deleteAll();
+    }
+
+
+    @Test
+    @DisplayName("보관 파일의 값을 감싸 쓰고 대조한 뒤 지우게 하고, 정의를 바꾼 바인딩은 재시작 대기이며 다시 돌리면 바뀌는 것이 없다")
+    void vaultValuesMoveOnceAndBindingWaitsForRestart(CapturedOutput output) {
+        ConnectorConnection connection = legacyConnection(user(), LOCAL);
+        Agent agent = agent(connection.userId());
+        bind(agent, connection);
+        when(dashboard.export(connection.vault(), LOCAL, List.of(agent.hermesProfile())))
+            .thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, List.of(agent.hermesProfile())))
+            .thenReturn(List.of(new Purged(agent.hermesProfile(), true)));
+
+        SecretMigrationCounts first = migration.runOnce();
+        SecretMigrationCounts second = migration.runOnce();
+
+        assertThat(first).isEqualTo(new SecretMigrationCounts(1, 0, 0, 0, 0, 1, 1));
+        assertThat(second).isEqualTo(new SecretMigrationCounts(0, 0, 0, 0, 0, 0, 0));
+        ConnectorConnection moved = connections.findById(connection.id()).orElseThrow();
+        assertThat(moved.vaultStored()).isFalse();
+        assertThat(secrets.open(moved)).contains(Map.of("token", SECRET));
+        assertThat(bindings.findByConnectionId(connection.id())).singleElement()
+            .satisfies(binding -> assertThat(binding.restartRequired()).isTrue());
+        assertThat(output.getOut()).contains("연결 값 옮기기: 옮김 1, 이미 옮김 0, 대조 실패 0, 남음 0, 건너뜀 0, 지운 파일 1, 정의 바꿈 1")
+            .contains("gateway 재시작이 필요하다").doesNotContain(SECRET);
+    }
+
+
+    @Test
+    @DisplayName("풀 수 없는 파일과 옮길 값이 없는 연결은 다시 연결 필요로 두고 지우지 않으며, 다음 주기에 옮겨지면 READY 로 돌아온다")
+    void unreadableConnectionWaitsForReconnectAndRecovers() {
+        ConnectorConnection connection = legacyConnection(user(), LOCAL);
+        when(dashboard.export(connection.vault(), LOCAL, List.of())).thenReturn(new Exported(Source.UNREADABLE, null));
+
+        SecretMigrationCounts failed = migration.runOnce();
+
+        assertThat(failed.mismatch()).isEqualTo(1);
+        assertThat(failed.remaining()).isEqualTo(1);
+        ConnectorConnection waiting = connections.findById(connection.id()).orElseThrow();
+        assertThat(waiting.status()).isEqualTo(ConnectionStatus.PENDING);
+        assertThat(waiting.fields().auth().reconnectRequired()).isTrue();
+        assertThat(waiting.vaultStored()).isTrue();
+        verify(dashboard, never()).purge(anyString(), anyString(), anyString(), anyList());
+
+        when(dashboard.export(connection.vault(), LOCAL, List.of())).thenReturn(new Exported(Source.ENV, Map.of("token", SECRET)));
+        SecretMigrationCounts recovered = migration.runOnce();
+
+        assertThat(recovered.moved()).isEqualTo(1);
+        ConnectorConnection ready = connections.findById(connection.id()).orElseThrow();
+        assertThat(ready.status()).isEqualTo(ConnectionStatus.READY);
+        assertThat(ready.fields().auth().reconnectRequired()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("대시보드에 닿지 못하거나 지우기가 실패한 주기는 남기고, 다음 주기가 이미 쓴 암호문과 대조한 뒤 지우기부터 다시 한다")
+    void unreachableAndFailedPurgeAreRetried() {
+        ConnectorConnection connection = legacyConnection(user(), LOCAL);
+        when(dashboard.export(connection.vault(), LOCAL, List.of())).thenThrow(DashboardCallFailed.emptyBody());
+
+        assertThat(migration.runOnce().skipped()).isEqualTo(1);
+
+        reset(dashboard);
+        when(dashboard.export(connection.vault(), LOCAL, List.of())).thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
+        when(dashboard.purge(anyString(), anyString(), anyString(), anyList())).thenThrow(DashboardCallFailed.emptyBody());
+        SecretMigrationCounts purgeFailed = migration.runOnce();
+        assertThat(purgeFailed.remaining()).isEqualTo(1);
+        assertThat(connections.findById(connection.id()).orElseThrow().vaultStored()).isTrue();
+
+        reset(dashboard);
+        when(dashboard.export(connection.vault(), LOCAL, List.of())).thenReturn(new Exported(Source.NONE, null));
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, List.of())).thenReturn(List.of());
+        SecretMigrationCounts resumed = migration.runOnce();
+
+        assertThat(resumed.already()).isEqualTo(1);
+        assertThat(resumed.remaining()).isZero();
+        assertThat(connections.findById(connection.id()).orElseThrow().vaultStored()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("원격 플러그인 연결은 정의를 바꾸지 않고 대조한 뒤 보관 파일만 지운다")
+    void remoteConnectionDeletesOnlyTheVault() {
+        ConnectorConnection connection = legacyConnection(user(), REMOTE);
+        when(dashboard.export(connection.vault(), REMOTE, List.of())).thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
+        when(connector.deleteVault(connection.vault())).thenReturn(true);
+
+        SecretMigrationCounts counts = migration.runOnce();
+
+        assertThat(counts).isEqualTo(new SecretMigrationCounts(1, 0, 0, 0, 0, 1, 0));
+        verify(connector).deleteVault(connection.vault());
+        verify(dashboard, never()).purge(eq(connection.vault()), anyString(), anyString(), anyList());
+    }
+
+
+    private static ConnectorManifest manifest(String id, String transport) {
+        return new ConnectorManifest(
+            id, "검사용", "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)), "list_scopes", "demo",
+            1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null,
+            transport);
+    }
+
+
+    /** 이 변경 전에 보관 파일에 값을 둔 READY 연결이다. */
+    private ConnectorConnection legacyConnection(AppUser owner, String connectorId) {
+        ConnectorConnection connection = ConnectorConnection.pending(owner.id(), connectorId, NOW);
+        connection.connected(ConnectionFields.empty(), NOW);
+        return connections.save(connection);
+    }
+
+
+    private void bind(Agent agent, ConnectorConnection connection) {
+        ConnectorBinding binding = ConnectorBinding.pending(agent, connection, "demo", NOW);
+        binding.ready(NOW);
+        bindings.save(binding);
+    }
+
+
+    private Agent agent(Long ownerId) {
+        String code = "migrate-" + UUID.randomUUID().toString().substring(0, 12);
+        return agents.save(Agent.of(code, code, "profile-" + code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, ownerId));
+    }
+
+
+    private AppUser user() {
+        String suffix = UUID.randomUUID().toString();
+        return users.save(AppUser.of("migrate-" + suffix + "@example.com", suffix, 1L, UserRole.MEMBER));
+    }
+}
