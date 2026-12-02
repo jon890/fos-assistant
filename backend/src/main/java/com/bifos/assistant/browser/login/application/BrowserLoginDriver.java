@@ -102,7 +102,7 @@ public class BrowserLoginDriver {
                 created = targets.create(browser.cdp(), "about:blank").id();
                 guard = loginHold.guard(userId, created);
                 LoginForm form = load(browser, created, url.get());
-                return Optional.of(new LoginTab(created, form.host(), releasing(hold, guard)));
+                return Optional.of(new LoginTab(created, form.host(), releasing(hold, guard), url.get()));
             } catch (RuntimeException ex) {
                 log.warn("login tab open failed kind={}", ex.getClass().getSimpleName());
                 closeQuietly(browser, created);
@@ -368,7 +368,7 @@ public class BrowserLoginDriver {
 
 
     /** 그 탭에 붙어 일을 한다. 브라우저가 꺼졌거나 탭이 없으면 빈 값이다. */
-    private <T> Optional<T> onTab(Long userId, String tab, Function<CdpConnection, T> work) {
+    <T> Optional<T> onTab(Long userId, String tab, Function<CdpConnection, T> work) {
         Optional<RunningBrowser> running = tabs.running(userId);
         if (running.isEmpty()) {
             return Optional.empty();
@@ -389,7 +389,7 @@ public class BrowserLoginDriver {
     }
 
 
-    private static long isolatedContext(CdpConnection connection) {
+    static long isolatedContext(CdpConnection connection) {
         String frame = connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame").path("id").asString("");
         long context = connection.send("Page.createIsolatedWorld", Map.of("frameId", frame, "worldName", WORLD)).join().path("executionContextId").asLong(0);
         if (frame.isEmpty() || context == 0) {
@@ -399,7 +399,7 @@ public class BrowserLoginDriver {
     }
 
 
-    private static JsonNode evaluate(CdpConnection connection, long context, String expression) {
+    static JsonNode evaluate(CdpConnection connection, long context, String expression) {
         return connection.send("Runtime.evaluate", Map.of("expression", expression, "returnByValue", true, "contextId", context)).join();
     }
 
