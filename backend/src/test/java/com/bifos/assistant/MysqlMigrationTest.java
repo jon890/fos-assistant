@@ -95,6 +95,17 @@ class MysqlMigrationTest {
 
 
     @Test
+    @DisplayName("예약 작업 표에서 작업마다 두던 시간대 컬럼을 제거한다")
+    void removesTaskTimeZoneColumn() {
+        // Hibernate validate는 남은 여분 컬럼을 거절하지 않으므로 DROP 결과를 직접 확인한다.
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = 'task' AND column_name = 'time_zone'
+                """, Long.class)).isZero();
+    }
+
+
+    @Test
     @DisplayName("옛 커넥터 에이전트 컬럼과 연결의 제약을 제거하고 바인딩 제약은 유지한다")
     void removesLegacyConnectorColumnsAndConstraints() {
         assertThat(jdbc.queryForList("""

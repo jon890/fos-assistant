@@ -14,20 +14,21 @@ class LoginPagesTest {
     @Test
     @DisplayName("비밀번호 칸이 하나인 로그인 화면은 신호를 내고, 이메일 칸 하나뿐인 보통 화면과 비밀번호 칸 둘인 화면은 내지 않는다")
     void credentialsOnly() {
-        assertThat(LoginPages.asks(form("https://www.linkedin.com/login", "username", "password"), false)).isTrue();
-        assertThat(LoginPages.asks(form("https://www.linkedin.com/login", "password"), false)).isTrue();
-        assertThat(LoginPages.asks(form("https://news.example.com/", "username"), false)).isFalse();
-        assertThat(LoginPages.asks(form("https://www.example.com/join", "username", "password", "password"), false)).isFalse();
+        assertThat(LoginPages.asks(form("https://www.linkedin.com/login", "username", "password"))).isTrue();
+        assertThat(LoginPages.asks(form("https://www.linkedin.com/login", "password"))).isTrue();
+        assertThat(LoginPages.asks(form("https://news.example.com/", "username"))).isFalse();
+        assertThat(LoginPages.asks(form("https://www.example.com/join", "username", "password", "password"))).isFalse();
     }
 
 
     @Test
-    @DisplayName("막는 사이트는 계정 로그인 화면 묶음의 아이디 단계와 비밀번호 단계만 신호를 내고, 은행 로그인과 계정 관리 화면은 내지 않는다")
-    void blockedSitesOnlyAccountLogin() {
-        assertThat(LoginPages.asks(form("https://accounts.google.com/signin", "username"), true)).isTrue();
-        assertThat(LoginPages.asks(form("https://nid.naver.com/nidlogin.login", "username", "password"), true)).isTrue();
-        assertThat(LoginPages.asks(form("https://nid.naver.com/user2/help/myInfo", "password", "password"), true)).isFalse();
-        assertThat(LoginPages.asks(form("https://obank.kbstar.com/login", "username", "password"), true)).isFalse();
+    @DisplayName("계정 로그인 호스트는 아이디만 받는 단계도 신호를 내고, 같은 호스트의 계정 관리 화면은 내지 않는다")
+    void accountLoginHosts() {
+        assertThat(LoginPages.asks(form("https://accounts.google.com/signin", "username"))).isTrue();
+        assertThat(LoginPages.asks(form("https://nid.naver.com/nidlogin.login", "username", "password"))).isTrue();
+        assertThat(LoginPages.asks(form("https://nid.naver.com/user2/help/myInfo", "password", "password"))).isFalse();
+        assertThat(LoginPages.accountLogin("ACCOUNTS.KAKAO.COM")).isTrue();
+        assertThat(LoginPages.accountLogin("kakao.com")).isFalse();
     }
 
 

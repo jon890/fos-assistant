@@ -66,11 +66,12 @@ def _normalize_oauth(declared_oauth, fields: list[dict], taken_env: set, remote:
             raise ValueError("oauth.scopes 는 비지 않은 scope 목록이다")
     elif scopes is not None:
         raise ValueError("이 제공자는 oauth.scopes 를 받지 않는다")
-    secret_keys = {field["key"] for field in fields if field.get("secret") is True}
+    # 비밀 아닌 칸도 받는다. 공유 Google 앱의 client ID 처럼 단추가 대신하는 칸이 비밀이 아닐 수 있다.
+    declared_keys = {field["key"] for field in fields}
     keys = declared_oauth.get("fields")
     if (not isinstance(keys, list) or not keys or any(not isinstance(key, str) for key in keys)
-            or len(set(keys)) != len(keys) or set(keys) - secret_keys):
-        raise ValueError("oauth.fields 는 비밀 칸 key 의 비지 않은 목록이다")
+            or len(set(keys)) != len(keys) or set(keys) - declared_keys):
+        raise ValueError("oauth.fields 는 선언한 칸 key 의 비지 않은 목록이다")
     token_env = declared_oauth.get("token_env")
     if (not isinstance(token_env, str) or not ENV_NAME_RE.match(token_env) or token_env in taken_env
             or token_env in BASE_ENV_KEYS or token_env.startswith(_LAUNCHER_PREFIX)):

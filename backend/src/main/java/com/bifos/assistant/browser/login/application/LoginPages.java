@@ -1,8 +1,9 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.domain.BlockedSites;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -16,17 +17,15 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class LoginPages {
 
+    /** 계정 로그인 호스트다(in-chat-login 설계 「PR1 막는 사이트의 묶음」). 로그인 정보를 저장하는 판정에서도 막는 목록에서 뺀 호스트다. */
+    static final List<String> ACCOUNT_LOGIN = List.of("nid.naver.com", "accounts.google.com", "accounts.kakao.com", "appleid.apple.com");
     private final BrowserLoginDriver driver;
 
 
-    /**
-     * 그 탭이 로그인 카드를 낼 화면인가. 읽지 못하면 거짓이다. 던지지 않는다.
-     *
-     * @param blockedSite 에이전트 도구가 읽지 않는 사이트라 읽기가 막혔는가. 그때는 「계정 로그인 화면」 묶음의 호스트만 본다
-     */
-    public boolean asksLogin(Long userId, String tab, boolean blockedSite) {
+    /** 그 탭이 로그인 카드를 낼 화면인가. 읽지 못하면 거짓이다. 던지지 않는다. */
+    public boolean asksLogin(Long userId, String tab) {
         try {
-            return driver.inspect(userId, tab).filter(form -> asks(form, blockedSite)).isPresent();
+            return driver.inspect(userId, tab).filter(LoginPages::asks).isPresent();
         } catch (RuntimeException ex) {
             log.debug("login page check failed kind={}", ex.getClass().getSimpleName());
             return false;
@@ -35,15 +34,18 @@ public class LoginPages {
 
 
     /**
-     * 판정 식의 단계가 {@code CREDENTIALS} 이거나, 「계정 로그인 화면」 묶음의 호스트에서 {@code USERNAME} 이다. 이메일 칸 하나뿐인 보통 화면은 로그인으로
-     * 보지 않는다. 막는 사이트는 그 묶음의 호스트만 신호를 내고, 같은 호스트의 계정 관리 화면은 단계가 {@code UNKNOWN} 이라 지금처럼 막힌다.
+     * 판정 식의 단계가 {@code CREDENTIALS} 이거나, 계정 로그인 호스트에서 {@code USERNAME} 이다. 이메일 칸 하나뿐인 보통 화면은 로그인으로 보지
+     * 않는다. 같은 호스트의 계정 관리 화면은 단계가 {@code UNKNOWN} 이라 신호를 내지 않는다.
      */
-    static boolean asks(LoginForm form, boolean blockedSite) {
-        boolean account = BlockedSites.accountLogin(form.url());
-        if (blockedSite && !account) {
-            return false;
-        }
+    static boolean asks(LoginForm form) {
         LoginStep step = form.step(LoginForm.Progress.FRESH);
-        return step == LoginStep.CREDENTIALS || account && step == LoginStep.USERNAME;
+        return step == LoginStep.CREDENTIALS || step == LoginStep.USERNAME && accountLogin(form.host());
+    }
+
+
+    /** 로그인 화면과 계정 관리 화면이 한 호스트에 함께 있는 계정 로그인 호스트인가. 아이디를 먼저 받는 화면도 로그인 화면으로 본다(설계 DECISION18). */
+    public static boolean accountLogin(String host) {
+        String lower = host == null ? "" : host.toLowerCase(Locale.ROOT);
+        return ACCOUNT_LOGIN.stream().anyMatch(site -> lower.equals(site) || lower.endsWith("." + site));
     }
 }

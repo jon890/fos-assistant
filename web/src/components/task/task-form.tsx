@@ -16,9 +16,11 @@ import {
   tierModelLine,
   type ModelTierCode,
 } from "@/lib/model-tiers";
+import { SERVICE_TIME_ZONE_LABEL } from "@/lib/service-time";
 import { createTask, updateTask } from "@/lib/task-api";
 import {
   choiceOf,
+  hasSeconds,
   scheduleRequestOf,
   WEEKDAY_LABELS,
   type MissedPolicy,
@@ -29,7 +31,6 @@ import {
   type TaskView,
 } from "@/lib/task";
 
-const DEFAULT_TIME_ZONE = "Asia/Seoul";
 const INSTRUCTION_MAX = 8000;
 const MONTH_DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
 
@@ -95,9 +96,6 @@ export function TaskForm({
   const [cron, setCron] = useState(
     initial?.kind === "cron" ? initial.cron : "",
   );
-  const [timeZone, setTimeZone] = useState(
-    task?.schedule.timeZone ?? DEFAULT_TIME_ZONE,
-  );
   const [missedPolicy, setMissedPolicy] = useState<MissedPolicy>(
     task?.missedPolicy ?? "RUN_ONCE",
   );
@@ -161,7 +159,15 @@ export function TaskForm({
     const body: TaskRequest = {
       title: title.trim(),
       instruction,
-      schedule: scheduleRequestOf(choice(), timeZone.trim()),
+      schedule: scheduleRequestOf(
+        kind === "once" &&
+          initial?.kind === "once" &&
+          initial.date === date &&
+          initial.time === time &&
+          task?.schedule.fireAt
+          ? { kind, date, time: task.schedule.fireAt.slice(11) }
+          : choice(),
+      ),
       missedPolicy,
       notify,
       modelTier: modelTier === "" ? null : modelTier,
@@ -290,32 +296,33 @@ export function TaskForm({
         <Field id="task-cron" label="cron 식">
           <Input
             id="task-cron"
+            aria-describedby="task-cron-zone"
             required
             maxLength={100}
             placeholder="0 9 * * 1"
             value={cron}
             onChange={(event) => setCron(event.target.value)}
           />
+          <p id="task-cron-zone" className="text-xs text-muted-foreground">
+            {SERVICE_TIME_ZONE_LABEL} 기준
+          </p>
         </Field>
       ) : (
         <Field id="task-time" label="시각(시:분)">
           <Input
             id="task-time"
+            aria-describedby="task-time-zone-note"
+            step={kind === "once" && hasSeconds(time) ? 1 : undefined}
             type="time"
             required
             value={time}
             onChange={(event) => setTime(event.target.value)}
           />
+          <p id="task-time-zone-note" className="text-xs text-muted-foreground">
+            {SERVICE_TIME_ZONE_LABEL} 기준
+          </p>
         </Field>
       )}
-      <Field id="task-time-zone" label="시간대">
-        <Input
-          id="task-time-zone"
-          required
-          value={timeZone}
-          onChange={(event) => setTimeZone(event.target.value)}
-        />
-      </Field>
       <Field id="task-missed-policy" label="놓친 실행">
         <NativeSelect
           id="task-missed-policy"

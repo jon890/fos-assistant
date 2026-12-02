@@ -31,15 +31,14 @@ public class BrowserLoginSignal {
 
 
     /**
-     * 그 탭이 로그인 화면이면 도구 결과다. 아니면 빈 값이다. 읽기가 막는 사이트로 끝났으면 「계정 로그인 화면」 묶음의 호스트만 본다. 읽은 화면은
-     * 비밀 칸이 있거나 글 없는 사진일 때만 판정 식을 돌린다.
+     * 그 탭이 로그인 화면이면 도구 결과다. 아니면 빈 값이다. 그룹이 막은 사이트는 읽기가 실패해 보지 않는다. 읽은 화면은 비밀 칸이 있거나, 글 없는 사진이거나,
+     * 계정 로그인 호스트일 때만 판정 식을 돌린다.
      */
     public Optional<LoginSignal> check(McpCaller caller, String tabId, PageRead read) {
-        boolean blocked = read.status() == PageReadStatus.BLOCKED_SITE;
-        if (!blocked && (read.status() != PageReadStatus.OK || !mayAsk(read))) {
+        if (read.status() != PageReadStatus.OK || !mayAsk(read)) {
             return Optional.empty();
         }
-        if (!pages.asksLogin(caller.user().id(), tabId, blocked)) {
+        if (!pages.asksLogin(caller.user().id(), tabId)) {
             return Optional.empty();
         }
         String status = request(caller, tabId);
@@ -69,8 +68,9 @@ public class BrowserLoginSignal {
     }
 
 
-    /** 로그인 칸이 있을 수 있는 화면인가. 읽은 요소에 비밀 칸이 있거나, 요소 없이 찍은 사진이다. */
+    /** 로그인 칸이 있을 수 있는 화면인가. 읽은 요소에 비밀 칸이 있거나, 요소 없이 찍은 사진이거나, 아이디를 먼저 받는 계정 로그인 호스트다. */
     private static boolean mayAsk(PageRead read) {
-        return !read.image().isEmpty() || read.elements().stream().anyMatch(element -> "secret".equals(element.get("reason")));
+        return !read.image().isEmpty() || LoginPages.accountLogin(read.site())
+            || read.elements().stream().anyMatch(element -> "secret".equals(element.get("reason")));
     }
 }

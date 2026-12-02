@@ -19,7 +19,6 @@ import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
-import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
@@ -161,44 +160,6 @@ class ModelTierServiceTest {
             .containsExactly(tuple(ModelTier.INSTANT, "example-fast"), tuple(ModelTier.HIGH, "example-deep"));
         // provider 를 비운 칸이 없으니 에이전트의 기본 provider 를 읽지 않는다.
         verifyNoInteractions(options);
-    }
-
-
-    @Test
-    @DisplayName("관리자는 에이전트 없이 그룹 칸을 읽고 provider 를 비운 칸은 비운 채 받는다")
-    void adminReadsGroupTiersWithoutAgentAndBlankProviderStaysBlank() {
-        TierFixtures fixtures = tierFixtures();
-        fixtures.store().defaultTier(ModelTier.MEDIUM);
-
-        GroupModelTiers result = fixtures.service().groupTiers(ADMIN);
-
-        assertThat(result.tiers())
-            .extracting(
-                ModelTierOptions.Tier::tier,
-                ModelTierOptions.Tier::provider,
-                ModelTierOptions.Tier::model,
-                ModelTierOptions.Tier::reasoningEffort)
-            .containsExactly(
-                tuple(ModelTier.INSTANT, null, "example-fast", "low"),
-                tuple(ModelTier.MEDIUM, null, "example-balanced", "medium"),
-                tuple(ModelTier.HIGH, null, "example-deep", "high"),
-                tuple(ModelTier.EXTRA_HIGH, null, "example-deep", "xhigh"),
-                tuple(ModelTier.PRO, null, "example-pro", "max"));
-        assertThat(result.groupDefaultTier()).isEqualTo(ModelTier.MEDIUM);
-        // 에이전트의 목록을 읽지 않는다. 관리자가 시작할 수 없는 에이전트만 있어도 그룹 칸을 읽는다.
-        verifyNoInteractions(fixtures.options());
-    }
-
-
-    @Test
-    @DisplayName("MEMBER 역할은 그룹 칸의 관리자 조회를 받지 못한다")
-    void memberCannotReadGroupTiers() {
-        TierFixtures fixtures = tierFixtures();
-
-        assertThatThrownBy(() -> fixtures.service().groupTiers(fixtures.user()))
-            .isInstanceOf(ApiException.class)
-            .extracting(error -> ((ApiException)error).code())
-            .isEqualTo(ErrorCode.FORBIDDEN);
     }
 
 

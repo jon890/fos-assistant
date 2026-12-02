@@ -37,7 +37,8 @@ from .connector_policy import (
 )
 
 from .connector_manifest_io import (_connector_roots, _connector_command, _read_assistant_json, _read_connector_json,
-                                    _read_mcp_definition, _read_plugin_manifest)
+                                    _read_mcp_definition, _read_plugin_manifest, _read_plugin_manifests)
+from .connector_release import RELEASE_FIELDS, _release_fields
 
 from .connector_schema import (
     BIND_MODE,
@@ -82,6 +83,7 @@ from .connector_agent_skills import _catalog_agent_skills, _plugin_and_agent_ski
 from .connector_skills import _connector_skills, _skill_name
 from .connector_scheduled_tasks import _scheduled_tasks
 from .connector_use_cases import _use_cases
+from .connector_briefing import _briefing
 
 
 def _appearance_or_none(connector_id: str, name: str, read):
@@ -108,7 +110,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         raise ValueError("플러그인 이름이 올바르지 않다")
     if root.resolve() != root:
         raise ValueError("connector 경로에 심볼릭 링크가 있다")
-    plugin = _read_plugin_manifest(root)
+    manifests = _read_plugin_manifests(root)
+    plugin = manifests[0]
     if plugin.get("name") != connector_id:
         raise ValueError("플러그인 manifest 의 이름이 운영 목록과 다르다")
 
@@ -132,6 +135,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     link = _appearance_or_none(connector_id, "link", lambda: _connector_link(declared.get("link")))
     readme_url = _appearance_or_none(connector_id, "readme_url", lambda: _connector_link(declared.get("readme_url")))
     link_kind = "project" if declared.get("link_kind") == "project" else "service"
+    release = _release_fields(lambda name, read: _appearance_or_none(connector_id, name, read), manifests, root, declared)
     fields = _connector_fields(declared.get("fields"))
     # 표준 플러그인에는 확인 도구가 없다. 연결 확인은 그 서버가 낸 도구 목록으로 한다.
     verify = None if standard else declared.get("verify")
@@ -255,6 +259,12 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         env.update({name: "" for name in owner_env})
         snapshot = _snapshot_manifest(declared, server, tools, set(server["env"]) | set(entry["env"]))
         definition = {"command": command, "args": args, "env": env, "enabled": True}
+    briefing = None
+    if "briefing" in declared:
+        briefing = _appearance_or_none(connector_id, "briefing", lambda: _briefing(declared, tools))
+    call_tools = option_tools if standard else {verify["tool"]} | option_tools
+    if briefing and "tool" in briefing:
+        call_tools.add(briefing["tool"])
     # 늘 승인이 필요한 도구는 모델에 등록하지 않는다. 도구 이름에는 glob 글자가 없어 그 이름만 빠진다.
     excluded = sorted(name for name, policy in tools.items() if policy["approval"] == "always")
     if excluded:
@@ -268,6 +278,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "link": link,
         "readme_url": readme_url,
         "link_kind": link_kind,
+        **release,
         "fields": fields,
         "verify": None if standard else {"tool": verify["tool"]},
         "mcp_server": mcp_server,
@@ -287,7 +298,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         **_connector_binding_flags(declared),
         "skills": installed_skills, "agent_skills": agent_skills,
         # 대시보드가 `call` 로 부를 수 있는 도구다. 도구 정책인 `tools` 와 뜻이 다르다.
-        "call_tools": frozenset(option_tools if standard else {verify["tool"]} | option_tools),
+        "call_tools": frozenset(call_tools),
+        "briefing": briefing,
         "tools": tools,
         "default_tool_policy": default_tool_policy,
         "snapshot": snapshot,
@@ -368,9 +380,11 @@ def _connector_catalog_response(include_standard: bool = False):
           **({"oauth": _catalog_oauth(manifest["oauth"])} if manifest.get("oauth") is not None else {}),
           **({"default_tool_policy": "ask"} if manifest["default_tool_policy"] == "ask" else {}),
           # 사례가 있을 때만 넣는다. 이 칸을 모르는 옛 Control Plane 은 읽지 않는다(rule-66).
+          **({"briefing": manifest["briefing"]} if manifest.get("briefing") else {}),
           **({"use_cases": manifest["use_cases"]} if manifest.get("use_cases") else {}),
           # 정기 작업도 있을 때만 넣는다. 옛 Control Plane 은 읽지 않는다(rule-66).
           **({"scheduled_tasks": manifest["scheduled_tasks"]} if manifest.get("scheduled_tasks") else {}),
+          **{key: manifest[key] for key in RELEASE_FIELDS if manifest.get(key) is not None},
           **({"snapshot": manifest["snapshot"]} if manifest.get("snapshot") is not None else {}),
           **({"event_watch": {key: manifest["event_watch"][key] for key in ("tool", "noun", "link")}} if manifest.get("event_watch") else {}),
           **{key: manifest[key] for key in ("execution_guard", "execution_guard_manifest_sha256") if manifest[key] is not None},

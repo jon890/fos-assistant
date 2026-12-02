@@ -82,11 +82,11 @@
 
 ### PR1 막는 사이트의 묶음
 
-`BlockedSites.DEFAULTS` 의 항목에 묶음을 준다(은행·카드, 증권·간편결제, 결제대행, 정부, 계정 로그인 화면, 계정 설정과 비밀번호 관리자).
-「계정 로그인 화면」 묶음은 `nid.naver.com`, `accounts.google.com`, `accounts.kakao.com`, `appleid.apple.com` 이다. 이 호스트에는 로그인 화면과 계정 관리 화면이 함께 있어, 로그인인지는 주소가 아니라 판정 식의 단계로 본다.
-에이전트 도구의 판정(`blocked`)은 지금처럼 모든 묶음을 본다. 화면 글을 모델에 주지 않는 것은 그대로다.
-로그인에 넣고 저장하는 판정(`BlockedSites.loginBlocked`)은 「계정 로그인 화면」 묶음을 빼고, 관리자가 더한 목록(`BrowserSiteBlocks`)은 넣는다(스펙 DECISION29). 판정은 넣는 순간의 최상위 호스트로 한다.
-계정 설정(`myaccount.google.com`, `account.apple.com`, `account.microsoft.com`)과 비밀번호 관리자는 남은 묶음에 있어 넣지도 저장하지도 않는다. 같은 호스트 안의 비밀번호 바꾸기 화면은 `UNKNOWN`(비밀번호 칸 둘이나 새 비밀번호 표시)이고, 다시 확인 화면은 설계 DECISION4 가 막는다.
+로그인 정보 저장과 자동 입력은 로그인 전용 목록(`BlockedSites.loginBlocked`)과 관리자 목록(`BrowserSiteBlocks`)을 본다. 로그인 전용 목록에는 은행과 카드, 증권과 간편결제, 결제대행, 정부 본인 인증, 계정 설정과 비밀번호 관리자가 있다. 계정 로그인 호스트(`nid.naver.com`, `accounts.google.com`, `accounts.kakao.com`, `appleid.apple.com`)는 이 목록에서 제외한다(스펙 DECISION29). 판정은 넣는 순간의 최상위 호스트로 한다.
+
+계정 설정(`myaccount.google.com`, `account.apple.com`, `account.microsoft.com`)과 비밀번호 관리자에서는 저장과 자동 입력을 막는다. 같은 호스트에서 비밀번호 칸이 둘이거나 새 비밀번호 표시가 있으면 `UNKNOWN` 으로 판정한다. 비밀번호를 다시 확인하는 화면은 설계 DECISION4 에 따라 막는다.
+
+2026-12-02 에 브라우저 도구에서 기본 목록을 없앴다. 로그인 정보 저장과 자동 입력에 적용하는 사이트 판정은 이전과 같다. [브라우저 결정 기록](../../../adr/ADR-20261128-agent-browser.md)
 
 ### PR1 로그인 탭과 잠금
 
@@ -140,7 +140,7 @@
 읽기(`browser_page_read`), 화면 조작, 사진이 이번 MCP 호출이 가리킨 탭에서 아래를 만나면 화면 글 대신 정해 둔 결과를 모델에 주고, 포트 `BrowserLoginRequests` 로 `LOGIN` 넘기기 줄을 요청한다.
 
 - 판정 식의 단계가 `CREDENTIALS` 다. 이메일 칸 하나뿐인 보통 화면이 로그인으로 잡히지 않게 `USERNAME` 으로는 내지 않는다
-- 탭이 「계정 로그인 화면」 묶음의 호스트이고 판정 식의 단계가 `CREDENTIALS` 나 `USERNAME` 이다. 지금은 `blocked_site` 로 끝나는 자리다. 같은 호스트의 계정 관리 화면은 단계가 `UNKNOWN` 이라 지금처럼 `blocked_site` 다(설계 DECISION18)
+- 탭이 계정 로그인 호스트(`nid.naver.com`, `accounts.google.com`, `accounts.kakao.com`, `appleid.apple.com`)이고 판정 식의 단계가 `USERNAME` 이다. 같은 호스트의 계정 관리 화면은 단계가 `UNKNOWN` 이라 신호를 내지 않고 그대로 읽는다(설계 DECISION18). 2026-12-02 에 도구의 기본 막는 목록이 없어져 이 호스트도 읽히므로, 읽은 화면에 비밀 칸이 없어도 이 호스트면 판정 식을 돌린다. 그룹이 막은 사이트는 읽기가 막혀 신호를 내지 않는다
 
 줄은 `connector_id` 가 `fos-assistant` 이고 동작 이름이 `browser_login` 인 Control Plane 동작 줄이다. `dedupe_key` 는 동작, 사용자, origin 실행, 탭의 SHA-256 이라 같은 실행이 같은 탭에서 다시 만나도 한 줄이다. 넘기기 칸은 지금 `HUMAN_STEP` 처럼 같은 트랜잭션이 직접 적고, 처음 적을 때 알림 `HANDOFF_REQUESTED` 한 건이다.
 모델이 받는 글은 플러그인 넘기기의 `HUMAN_ACTION_REQUIRED` 와 같은 뜻이다. 사람이 로그인할 때까지 같은 탭을 다시 읽지 말라고 한다.

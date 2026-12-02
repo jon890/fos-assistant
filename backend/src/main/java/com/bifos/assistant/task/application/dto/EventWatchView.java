@@ -10,7 +10,6 @@ import java.util.List;
  * @param title 플러그인 제목
  * @param noun 항목 이름. 예: 「메일」
  * @param available 지금 켤 수 있다. 막는 까닭이 없다
- * @param timeZone 켰으면 저장한 시간대, 아니면 기본 시간대
  * @param lastCheckedAt 마지막 확인 시각. 켜고 아직 확인하지 않았으면 null
  * @param lastResult 마지막 확인의 결과
  * @param dailyLimitReached 오늘 그 시간대의 사건 실행 상한에 닿았다
@@ -23,7 +22,6 @@ public record EventWatchView(
     boolean enabled,
     boolean available,
     List<EventWatchBlocker> blockers,
-    String timeZone,
     Instant lastCheckedAt,
     EventWatchResult lastResult,
     int lastNewCount,

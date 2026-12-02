@@ -1,4 +1,5 @@
 import type { ScheduledTaskState } from "@/lib/connection-scheduled-tasks";
+import type { ConnectorRelease } from "@/lib/connection-release";
 import type {
   ConnectionAuth,
   ConnectionOAuthRevoke,
@@ -87,7 +88,7 @@ export type ConnectorSummary = {
   ownerBrowser?: boolean;
   /** 단추 연결(OAuth)을 선언한 플러그인만 있다. 옛 Control Plane 과 선언하지 않은 플러그인은 null 이다. */
   oauth?: ConnectorOAuth | null;
-};
+} & Partial<ConnectorRelease>;
 
 export type ConnectorOption = { value: string; label: string };
 

@@ -1,7 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -39,17 +38,18 @@ class BrowserLoginSignalTest {
     @BeforeEach
     void setUp() {
         when(execution.id()).thenReturn(31L);
-        when(pages.asksLogin(anyLong(), anyString(), anyBoolean())).thenReturn(true);
+        when(pages.asksLogin(anyLong(), anyString())).thenReturn(true);
     }
 
 
     @Test
-    @DisplayName("비밀 칸이 없는 화면과 다른 까닭의 읽기 실패는 판정 식을 돌리지 않는다")
+    @DisplayName("비밀 칸이 없는 화면과 그룹이 막은 사이트를 포함한 읽기 실패는 판정 식을 돌리지 않는다")
     void skipsPagesWithoutSecretFields() {
         assertThat(signal.check(caller, "T1", read(Map.of("ref", "e1", "kind", "button", "label", "더 보기")))).isEmpty();
         assertThat(signal.check(caller, "T1", PageRead.failed(PageReadStatus.UNKNOWN_TAB))).isEmpty();
+        assertThat(signal.check(caller, "T1", PageRead.failed(PageReadStatus.BLOCKED_SITE))).isEmpty();
 
-        verify(pages, never()).asksLogin(anyLong(), anyString(), anyBoolean());
+        verify(pages, never()).asksLogin(anyLong(), anyString());
     }
 
 
@@ -67,10 +67,10 @@ class BrowserLoginSignalTest {
         assertThat(String.valueOf(signal.check(caller, "T1", secret).orElseThrow())).contains("이미 닫혔", "「내 브라우저」에서 로그인");
 
         when(requests.requestLogin(user, 31L, "T1")).thenThrow(new IllegalStateException("db"));
-        LoginSignal failed = signal.check(caller, "T1", PageRead.failed(PageReadStatus.BLOCKED_SITE)).orElseThrow();
+        LoginSignal failed = signal.check(caller, "T1", secret).orElseThrow();
         assertThat(failed.requested()).isFalse();
         assertThat(failed.body().get("message")).contains("띄우지 못했다");
-        verify(pages).asksLogin(7L, "T1", true);
+
     }
 
 
@@ -79,7 +79,9 @@ class BrowserLoginSignalTest {
     void retriesOnceWhenRequestsRace() {
         when(requests.requestLogin(user, 31L, "T1")).thenThrow(new IllegalStateException("duplicate")).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        assertThat(signal.check(caller, "T1", PageRead.failed(PageReadStatus.BLOCKED_SITE)).orElseThrow().requested()).isTrue();
+        PageRead google = new PageRead(PageReadStatus.OK, "accounts.google.com", "로그인", "", false,
+            List.of(Map.of("ref", "e1", "kind", "input", "label", "이메일")), false, "S1");
+        assertThat(signal.check(caller, "T1", google).orElseThrow().requested()).isTrue();
     }
 
 

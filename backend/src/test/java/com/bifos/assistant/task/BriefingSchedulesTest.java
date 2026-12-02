@@ -32,7 +32,6 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -107,7 +106,6 @@ class BriefingSchedulesTest {
         assertThat(rows).singleElement().satisfies(task -> {
             assertThat(task.state()).isEqualTo(TaskState.ACTIVE);
             assertThat(task.cronExpr()).isEqualTo("0 7 * * *");
-            assertThat(task.timeZone()).isEqualTo("Asia/Seoul");
             assertThat(task.nextFireAt()).isEqualTo(Instant.parse("2026-11-30T22:00:00Z"));
         });
         BriefingSetting setting = briefings.get(owner);
@@ -160,7 +158,7 @@ class BriefingSchedulesTest {
     void briefingIgnoresDailyLimit() {
         Task briefing = briefings.ensure(owner.id()).orElseThrow();
         Task turn = Task.create(owner.id(), briefing.agentId(), "다른 작업", "알린다", ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
-        turn.reschedule(TriggerType.CRON, "0 9 * * *", null, ZoneId.of("Asia/Seoul"), Instant.parse("2026-12-01T00:00:00Z"));
+        turn.reschedule(TriggerType.CRON, "0 9 * * *", null, Instant.parse("2026-12-01T00:00:00Z"));
         turn.changeMissedPolicy(MissedPolicy.SKIP);
         Task other = tasks.save(turn);
         for (int i = 0; i < 48; i++) {

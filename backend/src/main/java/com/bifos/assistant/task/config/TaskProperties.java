@@ -1,8 +1,6 @@
 package com.bifos.assistant.task.config;
 
-import java.time.DateTimeException;
 import java.time.Duration;
-import java.time.ZoneId;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
@@ -16,9 +14,8 @@ import org.springframework.validation.annotation.Validated;
  * @param maxPerUser 사용자당 보관하지 않은 작업 수. 1 이상
  * @param minInterval 반복 시각의 최소 간격
  * @param maxRunsPerDay 사용자당 24시간 안의 발화 수. 1 이상
- * @param defaultTimeZone 시간대를 비운 작업의 시간대
  * @param briefingAutoCreate 첫 로그인과 기동 직후에 아침 브리핑 줄이 없는 사용자에게 만들어 주는가. 검사는 끄고 그 메서드를 직접 부른다
- * @param connectorTaskSweepCron 플러그인이 선언한 정기 작업 가운데 빠진 것을 만드는 매일 돌기의 시각(Asia/Seoul). {@code -} 이면 기동 직후에도 돌지 않는다
+ * @param connectorTaskSweepCron 플러그인이 선언한 정기 작업 가운데 빠진 것을 만드는 매일 돌기의 시각(서비스 시간대). {@code -} 이면 기동 직후에도 돌지 않는다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.task")
@@ -29,7 +26,6 @@ public record TaskProperties(
     @DefaultValue("10") int maxPerUser,
     @DefaultValue("15m") Duration minInterval,
     @DefaultValue("48") int maxRunsPerDay,
-    @DefaultValue("Asia/Seoul") String defaultTimeZone,
     @DefaultValue("true") boolean briefingAutoCreate,
     @DefaultValue("0 0 4 * * *") String connectorTaskSweepCron) {
 
@@ -40,26 +36,12 @@ public record TaskProperties(
         requirePositive("min-interval", minInterval);
         requireAtLeastOne("max-per-user", maxPerUser);
         requireAtLeastOne("max-runs-per-day", maxRunsPerDay);
-        if (defaultTimeZone == null || defaultTimeZone.isBlank()) {
-            throw new IllegalStateException("assistant.task.default-time-zone must not be blank");
-        }
-        try {
-            ZoneId.of(defaultTimeZone);
-        } catch (DateTimeException e) {
-            throw new IllegalStateException(
-                "assistant.task.default-time-zone is not a time zone: " + defaultTimeZone, e);
-        }
     }
 
 
     /** 플러그인 정기 작업의 매일 돌기가 켜졌는가. */
     public boolean connectorTaskSweepEnabled() {
         return connectorTaskSweepCron != null && !"-".equals(connectorTaskSweepCron.strip());
-    }
-
-
-    public ZoneId defaultZone() {
-        return ZoneId.of(defaultTimeZone);
     }
 
 
