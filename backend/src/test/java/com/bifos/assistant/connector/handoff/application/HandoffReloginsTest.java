@@ -194,4 +194,21 @@ class HandoffReloginsTest {
         verify(logins, never()).adopt(any(), any(), any());
         verify(handoffs, never()).announce(any());
     }
+
+
+    @Test
+    @DisplayName("결과를 처리하다 예외가 나면 카드에 넘기지 못한 로그인 탭을 닫는다")
+    void settleFailureDiscardsTab() {
+        Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED, null,
+            new LoginTab("LOGIN", "nid.naver.com", () -> {
+            }));
+        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(settled);
+        when(actions.findByPublicId(HANDOFF)).thenThrow(new IllegalStateException("db"));
+
+        assertThat(relogins.run(action, true, Instant.now())).isFalse();
+
+        verify(relogin).discard(OWNER, settled);
+        verify(logins, never()).adopt(any(), any(), any());
+        assertThat(relogins.running(HANDOFF)).isFalse();
+    }
 }
