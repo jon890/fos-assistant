@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 결과 전달의 묶음과 시도를 적는 자리다(ADR-075). 전달 기록을 쓰는 곳은 이 클래스 하나다.
  *
  * <p>묶음 줄 하나가 항목({@code items_json})과 마지막 시도({@code last_attempt_*})를 함께 갖는다
- * (ADR-20261102 / table-reduce-r2). 묶음과 시도의 상태는 늘 한 update 에서 바꾼다.
+ * (ADR-20261202 / table-drop-steps). 묶음과 시도의 상태는 늘 한 update 에서 바꾼다.
  *
  * <p>{@code items_json} 의 모양은 버전 1 의 {@code {"version":1,"items":[{"source":..,"resultKey":..}]}} 이고 항목은 넣은
  * 순서다. 옛 항목 표에서 옮긴 마이그레이션 {@code V20261102074312__ResultDeliveryItemsAttemptBackfill} 도 같은 모양을

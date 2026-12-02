@@ -75,13 +75,14 @@ test("manifest 도구 선언은 MCP 서버 도구와 정확히 같다", async ()
   );
 });
 
-test("도구 여덟을 선언하고 불러오기와 임시저장과 덮어쓰기는 계정 안 쓰기다", async () => {
+test("공개 글 목록은 읽기이고 불러오기와 임시저장과 덮어쓰기는 계정 안 쓰기다", async () => {
   const tools = await listTools();
 
   expect(tools.map((tool) => tool.name).sort()).toEqual([
     "draft_job",
     "list_categories",
     "list_drafts",
+    "list_public_posts",
     "overwrite_draft",
     "read_draft",
     "render_draft",
@@ -90,6 +91,20 @@ test("도구 여덟을 선언하고 불러오기와 임시저장과 덮어쓰기
   ]);
   expect(manifest.tools.list_drafts).toMatchObject({ risk: "READ" });
   expect(manifest.tools.list_categories).toMatchObject({ risk: "READ" });
+  expect(manifest.tools.list_public_posts).toMatchObject({ risk: "READ" });
+  expect(manifest.tools.list_public_posts).not.toHaveProperty("approval");
+  expect(
+    tools.find((tool) => tool.name === "list_public_posts")?.annotations
+      ?.readOnlyHint,
+  ).toBe(true);
+  expect(manifest.errors).toMatchObject({
+    NAVER_BLOG_RSS_NOT_FOUND: { category: "unavailable", recovery: "recheck" },
+    NAVER_BLOG_RSS_INVALID: { category: "unavailable", recovery: "recheck" },
+    NAVER_BLOG_RSS_TIMEOUT: {
+      category: "unavailable",
+      recovery: "retry_later",
+    },
+  });
   expect(manifest.tools.read_draft).toMatchObject({
     risk: "WRITE",
     approval: "required",

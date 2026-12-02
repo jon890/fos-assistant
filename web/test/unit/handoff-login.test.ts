@@ -18,6 +18,7 @@ const STATE: LoginCardState = {
 
 test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받는다", () => {
   assert.deepEqual(safeLoginCardState(STATE), STATE);
+  assert.equal(safeLoginCardState({ ...STATE, step: "DONE", notice: "reenter" })?.notice, "reenter");
   assert.deepEqual(safeLoginCardState({ ...STATE, tab: null, notice: "saved" }), {
     ...STATE,
     tab: null,
@@ -56,6 +57,10 @@ test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
   assert.equal(
     loginCardText({ ...STATE, step: "DONE", notice: "save_unavailable" }),
     "지금은 로그인 정보를 저장할 수 없어요.",
+  );
+  assert.match(
+    loginCardText({ ...STATE, step: "DONE", notice: "reenter" }) ?? "",
+    /한 번 더 넣어 주세요/,
   );
   assert.equal(loginErrorMessage("SOMETHING"), loginErrorMessage("INTERNAL_ERROR"));
 });

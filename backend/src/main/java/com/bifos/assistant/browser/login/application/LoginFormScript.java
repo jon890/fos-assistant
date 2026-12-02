@@ -41,6 +41,12 @@ final class LoginFormScript {
     }
 
 
+    /** 제출 감지가 값을 보내는 바인딩 이름이다. 감지를 건 격리 공간에만 연다. */
+    static final String BINDING = "fosLoginSubmit";
+    /** 제출 감지를 거는 식이다. 새 문서마다 다시 돈다. */
+    static final String WATCH = command(Map.of("op", "watch", "binding", BINDING));
+
+
     /** 칸 하나에 초점을 주고 이미 있던 글을 고르는 식이다. 종류가 다르면 아무것도 하지 않는다. */
     static String focus(int n, String kind) {
         return command(Map.of("op", "focus", "n", n, "kind", kind));
@@ -84,6 +90,16 @@ final class LoginFormScript {
             fields.add(new LoginForm.Field(row.path("n").asInt(), kind, row.path("empty").asBoolean(false), row.path("invalid").asBoolean(false)));
         }
         return new LoginForm(value.path("url").asString(""), value.path("timeOrigin").asDouble(), value.path("newPassword").asBoolean(false), fields);
+    }
+
+
+    /** 판정 식의 답에 우리가 칸에 넣은 표시가 있는가. 읽지 못하면 거짓이다. */
+    static boolean marked(JsonNode result) {
+        try {
+            return value(result).path("marked").asBoolean(false);
+        } catch (IllegalStateException ex) {
+            return false;
+        }
     }
 
 

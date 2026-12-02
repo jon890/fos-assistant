@@ -14,6 +14,7 @@ import {
 } from "./draft.ts";
 import { listCategories, renderChecked } from "./categories.ts";
 import { listDrafts, readDraft } from "./drafts.ts";
+import { registerPublicPosts, type PublicPostsFetch } from "./public-posts.ts";
 import { DRAFT_ID_PATTERN } from "./editor/drafts.ts";
 import type { OverwriteInput } from "./editor/overwrite.ts";
 import { guard, logStartFailure, ToolError } from "./errors.ts";
@@ -77,12 +78,14 @@ export type ServerDeps = {
   startWaitMs: number;
   /** `save_draft` 와 `overwrite_draft` 가 작업을 띄우기 전에 브라우저와 로그인을 확인하는 함수. */
   checkSession: typeof sessionStatus;
+  fetchPublicPosts: PublicPostsFetch;
 };
 
 const DEFAULT_SERVER_DEPS: ServerDeps = {
   workerEntry: process.argv[1] ?? "",
   startWaitMs: 5_000,
   checkSession: sessionStatus,
+  fetchPublicPosts: (url, init) => fetch(url, init),
 };
 
 /**
@@ -243,6 +246,7 @@ export function createServer(
     },
     () => guard("list_categories", () => listCategories(env)),
   );
+  registerPublicPosts(server, env, deps.fetchPublicPosts);
   server.registerTool(
     "read_draft",
     {

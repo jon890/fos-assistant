@@ -456,6 +456,60 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("읽은 탭이 비밀번호 칸이 있는 로그인 화면이면 화면 글 대신 로그인 카드를 띄우고, 카드가 그 탭을 지켜 다시 읽지 못하며 줄과 알림은 하나이고 「다 했어요」 로 이어 간다")
+    void loginPageRaisesLoginCard() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://www.linkedin.com/login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"비밀번호\",\"human_only\":true,\"reason\":\"secret\"}");
+        cdp.loginForm = form("https://www.linkedin.com/login", "username", "password");
+
+        JsonNode first = call("browser_page_read", tabId("TAB1"));
+        JsonNode again = call("browser_page_read", tabId("TAB1"));
+
+        assertThat(isError(first)).as(text(first)).isFalse();
+        assertThat(text(first)).contains("login_required", "로그인 카드").doesNotContain("화면 본문");
+        assertThat(text(again)).contains("unknown_tab").doesNotContain("화면 본문");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN);
+            assertThat(open.tab()).isEqualTo("TAB1");
+            assertThat(open.connectorTitle()).isEqualTo("에이전트의 브라우저 조작");
+            assertThat(open.originExecutionId()).isEqualTo(run.id());
+        });
+        ConnectorAction card = actions.findAll().getFirst();
+        assertThat(card.status()).isNull();
+        String requested = "SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED' AND source_public_id = ?";
+        assertThat(jdbc.queryForObject(requested, Integer.class, card.publicId())).isEqualTo(1);
+
+        // 연결 없이 Control Plane 이 낸 줄이라 연결이 끊겼다고 막지 않는다. 이 대화는 읽기 전용이라 서버가 이어 간다
+        assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
+            .isIn(HandoffCloseResult.CONTINUE, HandoffCloseResult.RESUMED);
+    }
+
+
+    @Test
+    @DisplayName("이메일 칸 하나뿐인 화면은 그대로 읽고, 계정 로그인 호스트의 아이디 단계는 카드를 띄우며, 같은 호스트의 계정 관리 화면은 그대로 읽는다")
+    void loginSignalOnlyForLoginSteps() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://news.example.com/today", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"인증번호\",\"human_only\":true,\"reason\":\"secret\"}");
+        cdp.loginForm = form("https://news.example.com/today", "username");
+        assertThat(text(call("browser_page_read", tabId("TAB2")))).contains("\"status\":\"ok\"").doesNotContain("login_required");
+
+        cdp.pages.add(new CdpTarget("NID1", "네이버 : 로그인", "https://nid.naver.com/nidlogin.login"));
+        cdp.loginForm = form("https://nid.naver.com/user2/help/myInfo", "password", "password");
+        assertThat(text(call("browser_page_read", tabId("NID1")))).contains("\"status\":\"ok\"").doesNotContain("login_required");
+        assertThat(actions.findAll()).isEmpty();
+
+        // 아이디만 받는 화면은 비밀 칸이 없어도 계정 로그인 호스트라 판정 식을 돌린다
+        cdp.pageRead = page("https://nid.naver.com/nidlogin.login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"아이디\"}");
+        cdp.loginForm = form("https://nid.naver.com/nidlogin.login", "username");
+        JsonNode login = call("browser_page_read", tabId("NID1"));
+
+        assertThat(text(login)).contains("login_required");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement()
+            .satisfies(open -> assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN));
+    }
+
+
+    @Test
     @DisplayName("구매 단추 하나만 눌러 달라고 하면 카드는 누를 단계 없이 멈출 곳만 보이고, 승인하면 그 단추를 누르지 않고 넘기기 카드를 띄운다")
     void purchaseButtonEndsInHandoffCard() throws Exception {
         turnOn(dad);
@@ -532,6 +586,22 @@ class McpBrowserTabToolsTest {
 
     private ObjectNode click(String tab, String ref) {
         return json.createObjectNode().put("tab_id", tab).put("ref", ref);
+    }
+
+
+    /** 읽기 식의 답이다. 요소 하나와 정해 둔 본문을 둔다. */
+    private static String page(String url, String element) {
+        return "{\"result\":{\"value\":{\"url\":\"" + url + "\",\"title\":\"화면\",\"text\":\"화면 본문\",\"elements\":[" + element + "]}}}";
+    }
+
+
+    /** 로그인 판정 식의 답이다. 칸은 모두 비어 있다. */
+    private static String form(String url, String... kinds) {
+        StringBuilder fields = new StringBuilder();
+        for (int n = 0; n < kinds.length; n++) {
+            fields.append(n == 0 ? "" : ",").append("{\"n\":").append(n).append(",\"kind\":\"").append(kinds[n]).append("\",\"empty\":true}");
+        }
+        return "{\"result\":{\"value\":{\"url\":\"" + url + "\",\"top\":true,\"timeOrigin\":1.5,\"newPassword\":false,\"fields\":[" + fields + "]}}}";
     }
 
 
