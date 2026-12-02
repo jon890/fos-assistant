@@ -3,7 +3,7 @@ import { postingFromTossApiJob } from "./adapters/toss.ts";
 import { parseDaangnJob } from "./adapters/daangn-careers.ts";
 import { isKoreaEngineeringJob } from "./adapters/line-careers.ts";
 import { postingFromWantedDetail } from "./adapters/wanted.ts";
-import { parseWoowahanRecruit } from "./adapters/woowahan-careers.ts";
+import { parseWoowahanRecruit, woowahanListCandidates } from "./adapters/woowahan-careers.ts";
 import { buildPostingCandidatePool } from "./candidate_pool.ts";
 import type { Posting } from "./types.ts";
 import { createPostingEligibilityPolicy } from "./validator.ts";
@@ -283,4 +283,16 @@ test("LINE 어댑터는 서버 분야가 아닌 기술 직무도 공통 직무 �
   expect(isKoreaEngineeringJob(job("QA Engineer", "QA"))).toBe(true);
   expect(isKoreaEngineeringJob(job("Product Designer", "Design"))).toBe(false);
   expect(isKoreaEngineeringJob(job("Frontend Engineer", "Client-side", "Business"))).toBe(false);
+});
+
+test("우아한형제들 목록은 서버 제목이 아닌 기술 공고도 상세 조회 후보로 남긴다", () => {
+  const names = ["iOS 개발자", "QA 엔지니어", "프로덕트 오너", "브랜드 마케터", "서버 개발자"];
+  const kept = woowahanListCandidates(names.map((recruitName) => ({ recruitName })));
+  expect(kept.map((item) => item.recruitName)).toEqual(["iOS 개발자", "QA 엔지니어", "프로덕트 오너", "서버 개발자"]);
+  const item = parseWoowahanRecruit(
+    { recruitSeq: 1, recruitNumber: "synthetic-ios", recruitName: "iOS 개발자" },
+    "<h2>주요 업무</h2><p>배달 앱의 주문 화면을 개발합니다.</p>",
+  );
+  expect(item).not.toBeNull();
+  expect(policy.evaluate(item!, now)).toEqual({ eligible: true });
 });
