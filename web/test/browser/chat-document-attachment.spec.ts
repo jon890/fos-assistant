@@ -39,6 +39,18 @@ test("셸이나 파일 도구가 없는 에이전트는 문서 고르기를 막�
     "문서를 읽을 수 없어요",
   );
   await expect(page.getByTestId("document-input")).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  // 사진 고르기 창에서 모든 파일로 문서를 골라도 올리기 전에 막는다
+  await page
+    .getByTestId("attachment-input")
+    .setInputFiles([
+      { name: "이력서.pdf", mimeType: "application/pdf", buffer: PDF },
+    ]);
+  await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
+  await expect(page.getByTestId("attachment-notice")).toContainText(
+    "문서 1개는 올리지 못했어요",
+  );
 });
 
 test("문서를 고르면 파일 이름 칩으로 붙고, 보낸 메시지에는 펼치지 않고 내려받기 칩으로 보인다", async ({

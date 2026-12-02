@@ -31,7 +31,15 @@ type Context = Pick<
   | "setPickNotice"
 > &
   Pick<Props, "running"> &
-  Pick<ComposerModel, "ensureConversationId">;
+  Pick<ComposerModel, "ensureConversationId"> & {
+    /** 대화 에이전트가 문서를 읽을 수 있는가. 모르면 null 이고 그때는 막지 않는다 */
+    readsDocuments: boolean | null;
+  };
+
+/** 실패 문구에 쓸 첨부의 종류다 */
+function kindOf(file: File): string {
+  return isDocumentName(file.name) ? "문서" : "사진";
+}
 
 export function useComposerAttachments({
   itemsRef,
@@ -45,6 +53,7 @@ export function useComposerAttachments({
   setPickNotice,
   running,
   ensureConversationId,
+  readsDocuments,
 }: Context) {
   useLayoutEffect(() => {
     itemsRef.current = items;
@@ -171,7 +180,7 @@ export function useComposerAttachments({
           status: "error",
           errorMessage: describeError(
             payload.code ?? "INTERNAL_ERROR",
-            payload.message ?? "사진을 올리지 못했어요.",
+            payload.message ?? `${kindOf(file)}을 올리지 못했어요.`,
           ),
         });
         return;
@@ -183,7 +192,7 @@ export function useComposerAttachments({
       finalizeRemovalIfRequested(key, targetConversationId, null);
       updateItem(key, {
         status: "error",
-        errorMessage: "사진을 올리지 못했어요. 다시 시도해 주세요.",
+        errorMessage: `${kindOf(file)}을 올리지 못했어요. 다시 시도해 주세요.`,
       });
     }
   }
@@ -194,12 +203,18 @@ export function useComposerAttachments({
     event.target.value = "";
     if (files.length === 0) return;
 
-    // 문서는 확장자로, 사진은 형식으로 받는다. 서버도 같은 기준으로 다시 확인한다
+    // 문서는 확장자로, 사진은 형식으로 받는다. 서버도 같은 기준으로 다시 확인한다.
+    // 문서를 읽지 못하는 에이전트면 사진 고르기 창에서 고른 문서도 올리기 전에 막는다
+    const blockedDocuments =
+      readsDocuments === false
+        ? files.filter((file) => isDocumentName(file.name)).length
+        : 0;
     const acceptable = (file: File) =>
-      isDocumentName(file.name) || ACCEPTED_TYPES.includes(file.type);
-    const rejectedFormatCount = files.filter(
-      (file) => !acceptable(file),
-    ).length;
+      isDocumentName(file.name)
+        ? readsDocuments !== false
+        : ACCEPTED_TYPES.includes(file.type);
+    const rejectedFormatCount =
+      files.filter((file) => !acceptable(file)).length - blockedDocuments;
     const accepted = files.filter(acceptable);
     // 상한은 한 번에 고를 때만 센다. 이미 붙은 첨부를 빼고 남은 자리만큼만 올린다.
     const remainingSlots = Math.max(
@@ -212,6 +227,11 @@ export function useComposerAttachments({
     const toUpload = capped.filter((file) => file.size <= MAX_ATTACHMENT_BYTES);
 
     const notices: string[] = [];
+    if (blockedDocuments > 0) {
+      notices.push(
+        `이 에이전트는 셸이나 파일 도구가 없어 문서를 읽을 수 없어요. 문서 ${blockedDocuments}개는 올리지 못했어요.`,
+      );
+    }
     if (rejectedFormatCount > 0) {
       notices.push(
         `사진과 PDF, DOCX, MD, TXT 문서만 올릴 수 있어요. ${rejectedFormatCount}개는 올리지 못했어요.`,

@@ -61,6 +61,7 @@ export function Composer(props: Props) {
     ...state,
     ...props,
     ...composerModel,
+    readsDocuments,
   });
   const { handleFiles, removeItem } = composerAttachments;
   const { trySend } = useComposerOutgoing({
