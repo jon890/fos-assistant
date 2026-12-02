@@ -14,7 +14,7 @@ covers: `backend/src/main/java/com/bifos/assistant/task/`, `backend/src/main/jav
 - 사용자당 작업 수, 최소 간격, 하루 발화 수를 제한한다.
 - 하지 않는 것은 아래 「다음 단계」 가 갖는다.
 
-가계부를 연결한 사용자에게 말일 저녁마다 그 달 지출 리뷰를 남기는 길은 아래 「연결이 만든 작업」 이 갖는다([월말 지출 리뷰 스펙](../spending-review/spec.md) DECISION1, DECISION11, DECISION12, 사용자 2026-11-30). 가계부의 선언(fos-accountbook A2)이 아직 없어 지금은 생기는 작업이 없다.
+가계부를 연결한 사용자에게 말일 저녁마다 그 달 지출 리뷰를 남기는 길은 아래 "연결이 만든 작업" 이 갖는다([월말 지출 리뷰 스펙](../spending-review/spec.md) DECISION1, DECISION11, DECISION12, 사용자 2026-11-30). 가계부 플러그인이 "말일 지출 리뷰"(`0 20 L * *`)를 선언해, 가계부를 연결한 사용자에게 그 작업이 생긴다.
 
 예약 작업은 작업의 대화 방식과 상관없이 기본 대화에서 돌고 결과를 거기에 남긴다. 실행마다 새 대화를 열지 않는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION44, [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md), 사용자 2026-11-30). 대화 방식 칸(`conversation_mode`, `task.conversation_id`, `conversation.task_id`)은 옛 작업 대화의 목록 묶음이 읽으므로 남기고 새로 쓰지 않는다.
 
