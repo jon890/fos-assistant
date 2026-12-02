@@ -15,7 +15,7 @@ covers: `web/src/components/shell/places.tsx`, `web/src/components/shell/place-o
 - 사용 사례 탭은 지금 맡길 수 있는 사례를 위에, 연결하면 맡길 수 있는 사례를 아래에 둔다. 기본 비서에만 붙은 연결의 사례도 위에 있다. 아래 「사용 사례 탭」
 - 「지금 볼 것」 화면과 알림 목록은 없다. 할 일과 알림의 자리는 [지금 화면과 알림, 할 일](../../proactive/attention/README.md) 이 갖는다
 
-바뀔 예정: 가계부 월 목표가 있는 사용자의 아침 브리핑에는 달 중간에 목표의 80% 를 넘은 항목이 한 줄로 들어간다. 판정과 문장은 가계부 플러그인이 갖고, 그 줄은 모델이 고르지 않아도 늘 들어가며 브리핑의 푸시는 늘지 않는다([월말 지출 리뷰 스펙](../../proactive/spending-review/spec.md) DECISION3, DECISION21, [설계](../../proactive/spending-review/design.md) 의 「브리핑의 꼭 넣을 줄」, 사용자 2026-11-30). 아직 구현하지 않았다.
+가계부 월 목표가 있는 사용자의 아침 브리핑에는 달 중간에 목표의 80% 를 넘은 항목이 한 줄로 들어간다. 판정과 문장은 가계부 플러그인이 갖고, 사용자가 "아침 브리핑" 화면에서 가계부를 켜 둔 동안 그 줄로 답과 푸시가 생긴다([월말 지출 리뷰](../../proactive/spending-review/README.md), [브리핑 줄](../../proactive/briefing-lines/README.md)).
 
 ## 위 막대 한 줄
 

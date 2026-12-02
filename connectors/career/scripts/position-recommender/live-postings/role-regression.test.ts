@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { postingFromTossApiJob } from "./adapters/toss.ts";
 import { parseDaangnJob } from "./adapters/daangn-careers.ts";
+import { isKoreaEngineeringJob } from "./adapters/line-careers.ts";
 import { postingFromWantedDetail } from "./adapters/wanted.ts";
-import { parseWoowahanRecruit } from "./adapters/woowahan-careers.ts";
+import { parseWoowahanRecruit, woowahanListCandidates } from "./adapters/woowahan-careers.ts";
 import { buildPostingCandidatePool } from "./candidate_pool.ts";
 import type { Posting } from "./types.ts";
 import { createPostingEligibilityPolicy } from "./validator.ts";
@@ -82,56 +83,72 @@ for (const [company, title, mainTasks] of [
   });
 }
 
+// 설계 REQ7: 개발 조직의 기술 직무는 AI 업무가 없어도, PM·PO·기획·리드·연구직이어도, 제목만으로 직무를 몰라도 후보로 남긴다.
 for (const [title, mainTasks] of [
   ["SRE", "서비스 지표와 장애 대응 체계를 운영한다."],
-  ["SRE", "엔드포인트 보안 Agent 개발과 운영을 맡는다."],
-  ["DevOps Engineer", "Prometheus Agent Runtime을 운영한다."],
-  ["DevOps Engineer", "모니터링 에이전트 플랫폼을 구축한다."],
-  ["Data-Scientist (LLM)", "사용자 데이터로 LLM 모델을 학습시킨다."],
   ["DevOps Engineer", "빌드와 릴리스 워크플로를 자동화한다."],
   ["Infra Service Engineer", "서버와 스토리지를 증설한다."],
-  ["백엔드 엔지니어", "AI 개발 도구를 활용해 정산 API를 개발한다."],
-  ["백엔드 엔지니어", "AI Agent를 활용한 개발 문화에서 결제 API를 운영한다."],
-  ["백엔드 엔지니어", "AI 서비스를 적극 활용하는 문화에서 주문 API를 개발한다."],
   ["백엔드 엔지니어 (광고)", "광고 입찰 API와 메모리를 최적화한다."],
+  ["Backend Engineer", "AI 코딩 도구와 GitHub Copilot을 활용해 결제 API를 개발한다."],
+  ["Frontend Engineer", "웹 결제 화면을 만든다."],
+  ["iOS Developer", "앱의 주문 흐름을 개발한다."],
+  ["Android 개발자", "모바일 앱을 개발한다."],
+  ["QA Engineer", "결제 기능의 테스트 자동화를 맡는다."],
+  ["QA", ""],
+  ["보안 엔지니어", "클라우드 보안 정책을 운영한다."],
+  ["Data Engineer", "데이터 파이프라인을 운영한다."],
   ["Data Scientist", "LLM으로 사용자 데이터를 분석한다."],
+  ["데이터 분석가", "서비스 지표를 분석한다."],
   ["AI Model Research Engineer", "LLM 모델 학습 기법을 연구한다."],
-  ["Research Engineer, LLM Serving", "LLM 서빙에 맞는 모델 구조를 연구한다."],
+  ["Research Scientist", "추천 모델을 연구한다."],
+  ["연구원", "음성 인식 모델을 연구한다."],
+  ["Technical Product Manager", "결제 플랫폼의 로드맵을 정한다."],
+  ["PO (커머스)", "주문 서비스의 우선순위를 정한다."],
+  ["서비스 기획자", "앱 기능을 기획한다."],
+  ["Engineering Manager", "백엔드 조직을 이끈다."],
+  ["Tech Lead", "서버 아키텍처를 이끈다."],
+  ["팀장 (플랫폼)", "플랫폼 개발 조직을 이끈다."],
+  ["임베디드 SW 개발자", "차량 제어기 펌웨어를 개발한다."],
+  ["게임 클라이언트 프로그래머", "Unity 로 클라이언트를 개발한다."],
+  ["Builder", "결제 서버를 개발하고 운영한다."],
+  ["토스페이먼츠 합류 제안", ""],
+]) {
+  test(`${title} 공고가 공통 직무 필터를 통과한다 (${mainTasks || "업무 칸 없음"})`, () => {
+    expect(policy.evaluate(posting({ title, mainTasks }), now)).toEqual({ eligible: true });
+  });
+}
+
+// 알려진 비기술 직무는 본문에 기술 낱말이 있어도 제외한다.
+for (const [title, mainTasks] of [
   ["Category MD", "상품 추천 시스템 개발 조직과 협업한다."],
   ["Executive Assistant", "임원 일정과 회의를 관리한다."],
-  ["SRE (Monitoring Agent)", "서버에 설치된 수집 agent와 memory 사용량을 모니터링한다."],
-  ["Backend Engineer", "AI 코딩 도구와 GitHub Copilot을 활용해 결제 API를 개발한다."],
+  ["Product Designer", "앱 화면을 디자인한다."],
+  ["B2B 영업 매니저", "개발사 고객사를 발굴한다."],
+  ["Sales Manager", "SaaS 플랫폼을 판매한다."],
+  ["퍼포먼스 마케터", "데이터 기반 광고를 운영한다."],
+  ["Marketing Manager", "개발자 커뮤니티 캠페인을 운영한다."],
+  ["경영지원 담당자", "개발 조직의 비용을 관리한다."],
+  ["Recruiter (Tech)", "개발자 채용을 맡는다."],
+  ["법무 담당", "서비스 약관을 검토한다."],
+  ["고객상담 매니저", "앱 문의에 답한다."],
 ]) {
-  test(`${title} 공고를 공통 직무 필터에서 제외한다 (${mainTasks})`, () => {
+  test(`${title} 공고를 공통 직무 필터에서 제외한다`, () => {
     expect(policy.evaluate(posting({ title, mainTasks }), now).rejectionCode).toBe(
       "not_target_role",
     );
   });
 }
 
-test("자격과 우대에만 AI 신호가 있으면 제외한다", () => {
-  const item = posting({
-    mainTasks: "광고 송출 API를 운영한다.",
-    requirements: "AI 코딩 도구 사용 경험",
-    preferred: "Coding Agent 활용 경험과 LLM API 사용 경험",
-  });
-  // 자격과 우대가 구조화돼 있어도 두 칸의 AI 근거를 업무로 넘기지 않는다.
+test("제목만으로 모르는 공고라도 업무에 기술 직무 신호가 없으면 제외한다", () => {
+  const item = posting({ title: "물류센터 매니저", mainTasks: "입고와 출고 일정을 관리한다." });
   expect(policy.evaluate(item, now).rejectionCode).toBe("not_target_role");
+});
 
-  for (const heading of [
-    "[우대사항]",
-    "자격 요건:",
-    "Preferred Qualifications",
-    "Preferred Skills:",
-    "우대:",
-    "Nice to have",
-    "Bonus points",
-    "이런 경험이 있으면 좋아요",
-    "Preferred:",
-  ]) {
-    const mainTasks = `${item.mainTasks} ${heading} LLM API와 RAG 사용 경험`;
-    expect(policy.evaluate({ ...item, mainTasks }, now).rejectionCode).toBe("not_target_role");
-  }
+test("업무 칸의 지원 조건에만 기술 낱말이 있으면 업무 신호로 보지 않는다", () => {
+  const mainTasks = "입고와 출고 일정을 관리한다. 우대사항: 데이터 분석 경험";
+  expect(policy.evaluate(posting({ title: "물류센터 매니저", mainTasks }), now).rejectionCode).toBe(
+    "not_target_role",
+  );
 });
 
 test("당근 어댑터에서 업무 헤더 앞의 LLM 서빙 설명을 후보풀까지 보존한다", () => {
@@ -158,7 +175,7 @@ test("당근 어댑터에서 업무 헤더 앞의 LLM 서빙 설명을 후보풀
   expect(result.pool.candidates).toHaveLength(1);
 });
 
-test("당근 어댑터에서 업무 구분이 없어도 우대 문구는 주요 업무에서 제외한다", () => {
+test("당근 어댑터에서 AI 업무가 없는 백엔드 공고도 후보로 남긴다", () => {
   const item = parseDaangnJob({
     id: 2,
     title: "백엔드 엔지니어",
@@ -166,7 +183,7 @@ test("당근 어댑터에서 업무 구분이 없어도 우대 문구는 주요 
     content: "<p>광고 송출 API를 운영합니다.</p><h2>우대 사항</h2><p>LLM 서비스 개발 경험</p>",
   });
   expect(item).not.toBeNull();
-  expect(policy.evaluate(item!, now).rejectionCode).toBe("not_target_role");
+  expect(policy.evaluate(item!, now)).toEqual({ eligible: true });
 });
 
 test("분류 전에 마감과 비정규 고용을 확인한다", () => {
@@ -185,15 +202,30 @@ test("분류 전에 마감과 비정규 고용을 확인한다", () => {
   );
 });
 
-test("일반 서버 업무는 어댑터 수집 뒤 공통 직무 필터에서 제외한다", () => {
+test("일반 서버 업무도 어댑터 수집 뒤 공통 직무 필터를 통과한다", () => {
   for (const title of ["Server(배차시스템)", "Software Engineer, Search"]) {
     const item = parseWoowahanRecruit(
       { recruitSeq: 1, recruitNumber: "synthetic-1", recruitName: title },
       "서버 API 개발 및 운영",
     );
     expect(item).not.toBeNull();
-    expect(policy.evaluate(item!, now).rejectionCode).toBe("not_target_role");
+    expect(policy.evaluate(item!, now)).toEqual({ eligible: true });
   }
+});
+
+test("토스 어댑터는 리드 공고를 빼지 않고 비기술 제목은 뺀다", () => {
+  const lead = postingFromTossApiJob(
+    {},
+    { id: 2, title: "Server Tech Lead", company_name: "가상서비스", content: "주요 업무 결제 서버 설계를 이끈다." },
+    true,
+  );
+  expect(lead.posting).toBeDefined();
+  const sales = postingFromTossApiJob(
+    {},
+    { id: 3, title: "Sales Manager", company_name: "가상서비스", content: "주요 업무 결제 플랫폼을 판매한다." },
+    true,
+  );
+  expect(sales.reject).toBe("not_target_title");
 });
 
 test("토스 어댑터에서도 일반 제목과 소개에 적힌 AI 업무를 통과시킨다", () => {
@@ -231,6 +263,35 @@ test("원티드 상세의 소개에서 AI 업무를 읽는다", () => {
     },
     "broad",
     true,
+  );
+  expect(item).not.toBeNull();
+  expect(policy.evaluate(item!, now)).toEqual({ eligible: true });
+});
+
+test("LINE 어댑터는 서버 분야가 아닌 기술 직무도 공통 직무 필터로 넘긴다", () => {
+  const job = (title: string, field: string, unit = "Engineering") => ({
+    strapiId: 1,
+    title,
+    publish: true,
+    is_public: true,
+    employment_type: [{ name: "Full-time" }],
+    job_unit: [{ name: unit }],
+    job_fields: [{ name: field }],
+    cities: [{ name: "Bundang" }],
+  });
+  expect(isKoreaEngineeringJob(job("Frontend Engineer", "Client-side"))).toBe(true);
+  expect(isKoreaEngineeringJob(job("QA Engineer", "QA"))).toBe(true);
+  expect(isKoreaEngineeringJob(job("Product Designer", "Design"))).toBe(false);
+  expect(isKoreaEngineeringJob(job("Frontend Engineer", "Client-side", "Business"))).toBe(false);
+});
+
+test("우아한형제들 목록은 서버 제목이 아닌 기술 공고도 상세 조회 후보로 남긴다", () => {
+  const names = ["iOS 개발자", "QA 엔지니어", "프로덕트 오너", "브랜드 마케터", "서버 개발자"];
+  const kept = woowahanListCandidates(names.map((recruitName) => ({ recruitName })));
+  expect(kept.map((item) => item.recruitName)).toEqual(["iOS 개발자", "QA 엔지니어", "프로덕트 오너", "서버 개발자"]);
+  const item = parseWoowahanRecruit(
+    { recruitSeq: 1, recruitNumber: "synthetic-ios", recruitName: "iOS 개발자" },
+    "<h2>주요 업무</h2><p>배달 앱의 주문 화면을 개발합니다.</p>",
   );
   expect(item).not.toBeNull();
   expect(policy.evaluate(item!, now)).toEqual({ eligible: true });

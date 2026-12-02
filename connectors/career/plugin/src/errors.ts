@@ -8,13 +8,13 @@ export function configuredValue(value: string | undefined): string | undefined {
 
 // 사용자에게는 정해진 문구만 보여 주고 서비스 응답 본문과 토큰은 숨긴다.
 const messages = {
-  CAREER_CONFIG: "프로필 저장소 설정을 확인해 주세요.",
   CAREER_INVALID_RESPONSE:
     "응답 형식을 확인할 수 없습니다. 요청을 반복하지 말고 GitHub 프로필을 다시 읽어 확인해 주세요.",
   CAREER_INVALID_INPUT: "도구 입력을 확인해 주세요.",
   CAREER_GITHUB_NOT_CONFIGURED: "GitHub 연결이 없거나 설정이 틀렸습니다. 연결 설정에서 GitHub token 을 넣거나 GitHub 단추로 연결해 주세요.",
   CAREER_GITHUB_UNAUTHORIZED: "GitHub token 이 거절됐거나 다시 연결해야 합니다. 연결 설정에서 GitHub token 을 다시 넣거나 GitHub 단추로 다시 연결해 주세요.",
-  CAREER_GITHUB_FORBIDDEN: "GitHub token 에 프로필 저장소 권한이 없거나 저장소 이름이 틀립니다.",
+  CAREER_GITHUB_FORBIDDEN:
+    "연결한 GitHub 계정의 프로필 저장소(계정 이름과 같은 이름의 저장소)가 없거나 token 에 그 저장소 권한이 없습니다. GitHub 에서 저장소를 만들거나 token 권한을 확인해 주세요.",
   CAREER_GITHUB_CONFLICT: "그 사이 프로필 저장소에 다른 커밋이 올라왔습니다. 다시 읽은 뒤 갱신해 주세요.",
   CAREER_GITHUB_STALE_REVIEW:
     "검토한 뒤 프로필 저장소의 기본 branch 나 최신 커밋이 바뀌어 아무것도 쓰지 않았습니다. GitHub 프로필을 다시 읽고 변경안을 맞춘 뒤 새로 승인받아 주세요.",
