@@ -16,7 +16,7 @@
 | REQ1 | PR1. 플러그인의 `need: login` 넘기기는 지금 판정 줄(`connector_action`)에 그대로 적힌다. 에이전트 브라우저 도구는 읽은 탭이 로그인 화면이면 Control Plane 동작 줄(`connector_id` 가 `fos-assistant`)에 `LOGIN` 넘기기를 적는다(「PR1 에이전트 도구의 로그인 신호」). 웹은 `need` 가 `LOGIN` 인 넘기기를 옆 패널 대신 그 실행의 답 아래에 로그인 카드로 그리고, 보고 있는 대화면 펼친다. 사이트와 이름은 Control Plane 이 탭 주소로 정해 카드 응답에 넣는다(「PR1 사이트와 이름」) |
 | REQ2 | PR1. `browser.login` 의 운전기(`BrowserLoginDriver`)가 고정 식 `login-form.js` 로 단계를 판정하고, 카드 API 가 받은 값을 Control Plane 이 새로 연 로그인 탭의 칸에 CDP 글자 넣기로 넣어 제출한 뒤 다음 단계를 돌려준다(「PR1 로그인 화면 판정」, 「PR1 로그인 탭과 잠금」, 「PR1 카드 API」). 칸을 알아보지 못하는 단계면 웹이 그 카드 자리에 지금 화면 부품을 연다 |
 | REQ3 | PR2. 카드 로그인이 끝 단계에 닿으면 진행 기록(`BrowserLogins`)의 값을 `SavedLogins.save` 에 넘긴다. 원격 화면으로 끝낸 사이트는 제출할 때 받은 값을 쓰고, 없으면 카드가 다시 넣는 칸을 보인다(「PR2 저장」) |
-| REQ4 | PR3. `BrowserRelogin.attempt` 가 저장한 값으로 같은 운전기를 돌린다. 플러그인 넘기기는 fos-ctx 가 알림의 응답을 기다려 결과를 바꾸고, 에이전트 도구는 MCP 도구 안에서 다시 로그인한 뒤 다시 읽는다(「PR3 같은 실행 안에서 잇기」). 시간 상한을 넘으면 대기 메시지로 잇는다 |
+| REQ4 | PR3. `BrowserRelogin.attempt` 가 저장한 값으로 같은 운전기를 돌린다. 플러그인 넘기기는 fos-ctx 가 알림의 응답을 기다려 결과를 바꾸고, 에이전트 도구는 MCP 도구 안에서 다시 로그인한 뒤 다시 읽는다("PR3 같은 실행 안에서 이어 가기"). 시간 상한을 넘으면 대기 메시지로 잇는다 |
 | REQ5 | PR3. 운전기의 결과가 `DONE` 이 아니면(휴대폰 승인을 기다리는 `SETTLED` 포함) 그 넘기기를 카드로 알리고, 카드는 운전기가 쓰던 로그인 탭을 이어받아 단계를 보인다. 틀린 비밀번호가 확실할 때만 줄의 상태를 `RECHECK` 로 바꾼다. 상한은 실제 시도만 센다. 승인한 주문서 채우기는 기다림 줄을 적은 뒤 다시 로그인하고, 성공하면 같은 승인의 이어 가기를 Control Plane 이 부른다(「PR3 승인한 주문서 채우기」) |
 | REQ6 | PR2. `browser_saved_login` 의 아이디와 비밀번호 칸을 주인의 데이터 key 와 그 바이트 입구 `BinaryCipher` 로 감싼다. key 를 쓸 수 없으면 저장하지 않는다(「PR2 저장 표」) |
 | REQ7 | PR1 부터. 값은 웹 서버 라우트에서 운전기까지 바이트로만 가고, CDP `Input.insertText` 인자 밖에서 읽지 않는다. 값은 잠금 아래 Control Plane 이 연 새 문서에만 넣고, 성공 밖의 모든 끝에서 칸을 비운 뒤 잠금을 푼다. 넣는 동안 플러그인의 중계 연결은 그 브라우저 전체에서 닫고, 에이전트 도구에는 로그인 탭을 가린다(「PR1 로그인 탭과 잠금」). 합성 비밀값 검사가 로그, 응답, 기록, Hermes 요청을 본다(「검증 전략」) |
@@ -244,7 +244,7 @@
 카드가 이어받은 뒤 판정이 `DONE` 이 되면 카드가 저절로 닫히고, 사람이 「로그인을 마쳤어요」 를 누르면 같은 길로 닫힌다. 그때 PR1 처럼 닫기 API 가 정해 둔 글을 다음 메시지로 보내 에이전트가 도구를 다시 부른다. 승인을 확인하기 전에는 다시 로그인 완료로 닫지 않고 도구도 다시 부르지 않는다.
 LinkedIn 처럼 로그인 뒤에도 같은 호스트로 돌아오는 사이트는 다시 로그인이 성공해도 `SETTLED` 라 카드가 뜨고, 사람이 「로그인을 마쳤어요」 를 한 번 눌러야 이어진다. 화면 글 없이는 성공과 승인 대기를 구분할 수 없어, 사용자가 이 카드 한 번을 감수하기로 정했다(스펙 DECISION48, 사용자 2026-12-01, 설계 DECISION3).
 
-### PR3 같은 실행 안에서 잇기
+### PR3 같은 실행 안에서 이어 가기
 
 **플러그인 넘기기.** fos-ctx 의 `report_handoff` 는 `need` 가 `login` 일 때만 본문에 `relogin: true` 를 더하고 제한 시간을 25초(`RELOGIN_TIMEOUT`)로 둔다. Hermes 의 callback 상한(`plugins.hook_callback_timeout`, 기본 30초)보다 짧아야 한다. 넘기면 같은 manager 의 hook 이 60초 동안 억제되기 때문이다([Hermes 계약](../../../../hermes/docs/hermes-contract.md) 의 「제한 시간」).
 Control Plane 의 `ConnectorHandoffs.record` 는 줄을 적되 알림과 변경 사건(`ConnectorActionChanged`)을 미룬 채 커밋한다. 결과를 기다리는 동안(상한 안)만 그 넘기기를 목록 API(`open`)에서 빼서 카드가 먼저 뜨지 않게 한다(스펙 REQ4 의 "카드 없이"). 그 뒤 트랜잭션 밖에서 `attempt` 를 부른다. 상한 20초는 요청을 받은 때부터 잰다. 그 사용자에게 쓸 수 있는 저장한 로그인이 하나도 없으면 기다리지 않고 바로 알림과 카드를 낸다.
@@ -307,7 +307,7 @@ fos-ctx 가 먼저 끊어 응답을 쓰지 못한 것은 Control Plane 이 알�
 - **로그인 잠금의 만료.** 진행 기록을 만든 지 10분이 지나면 로그인 탭을 닫은 뒤 중계를 연다. 탭 닫기에 실패하고 아직 탭이 있는지는 확인할 수 없다면 중계를 계속 막고 다음 점검에서 다시 닫는다
 - **사이트가 CDP 로 다루는 브라우저의 로그인을 막으면**(Google 이 그럴 수 있다, 측정해 보지 않았다) 운전기의 제출 뒤 단계가 `UNKNOWN` 이라 원격 화면으로 간다
 - **로그인한 뒤 사이트 화면에 보이는 이름과 이메일**은 지금처럼 에이전트 도구의 읽기에 나올 수 있다. 스펙 REQ7 이 막는 것은 저장값과 카드에 넣은 값이 다니는 길이고, 로그인한 화면의 글은 지금 동작이다
-- **배포 순서.** PR1 은 웹과 Control Plane 을 함께 낸다. 옛 웹은 `LOGIN` 넘기기를 지금 옆 패널로 그리므로 Control Plane 을 먼저 올려도 동작한다. PR2 는 마이그레이션을 먼저 적용한다. PR3 은 위 「PR3 같은 실행 안에서 잇기」 의 순서와 무관하다
+- **배포 순서.** PR1 은 웹과 Control Plane 을 함께 낸다. 옛 웹은 `LOGIN` 넘기기를 지금 옆 패널로 그리므로 Control Plane 을 먼저 올려도 동작한다. PR2 는 마이그레이션을 먼저 적용한다. PR3 은 위 "PR3 같은 실행 안에서 이어 가기" 의 순서와 무관하다
 - **되돌리기.** 설정 값을 끄면 저장과 다시 로그인이 멈추고 줄은 남는다(스펙 REQ14). PR2 의 테이블은 되돌릴 때 지우지 않는다
 
 ## 검증 전략
@@ -366,6 +366,6 @@ fos-ctx 가 먼저 끊어 응답을 쓰지 못한 것은 Control Plane 이 알�
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 설계 DECISION5, DECISION8, DECISION9, DECISION20 과 스펙 DECISION1, DECISION4, DECISION6, DECISION29, DECISION34, DECISION37 | architecture | PR2 에서 루트 `docs/adr/` 에 새 ADR 을 쓴다. 사용자 비밀번호를 데이터베이스에 암호문으로 두고 Control Plane 만 새로 연 로그인 탭의 칸에 넣으며 꺼낼 때마다 기록하는 결정이다 | 이 문서의 「PR1 로그인 탭과 잠금」, 「PR2 저장 표」, 「PR2 사용 기록」 |
-| 설계 DECISION10 | architecture | PR3 에서 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 의 알리는 곳 행에 대체된 부분을 적는다 | 이 문서의 「PR3 같은 실행 안에서 잇기」 |
+| 설계 DECISION10 | architecture | PR3 에서 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 의 알리는 곳 행에 대체된 부분을 적는다 | 이 문서의 "PR3 같은 실행 안에서 이어 가기" |
 | 스펙 DECISION45, DECISION46 | architecture | PR5 에서 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 의 결과 모양 행에 탭 없는 `connection` 을 더한다 | 이 문서의 「PR5 연결 칸을 대화에서 받기」 |
 | 설계 DECISION1~DECISION4, DECISION6, DECISION7, DECISION11~DECISION19, DECISION21, DECISION22 | architecture | 필요 없음. 지금 모듈과 넘기기 계약 안의 배치와 값이다 | 이 문서의 각 절 |
