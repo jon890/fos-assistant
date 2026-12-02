@@ -111,8 +111,14 @@ public class CheckoutRelogins {
                 handed = true;
                 post(action, "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
                 if (resumes.resumeRelogged(action.userId(), key) == ReloggedResume.KEPT) {
-                    // 사람이 브라우저를 쓰고 있거나 플러그인 상태를 읽지 못해 이어 가지 않았다. 카드로 사람이 「다 했어요」 를 눌러 잇게 한다
-                    waiting(key).ifPresent(found -> announce(found, redeliver));
+                    // 사람이 브라우저를 쓰고 있거나 플러그인 상태를 읽지 못해 이어 가지 않았다. 카드로 사람이 "다 했어요" 를 눌러 이어 가게 한다.
+                    // 위 조회와 이어 가기 사이에 일정이 기다림을 끝냈으면 끝낸 결과를 다시 전한다
+                    Optional<ConnectorAction> kept = waiting(key);
+                    if (kept.isPresent()) {
+                        announce(kept.get(), redeliver);
+                    } else {
+                        endedMeanwhile(key, redeliver);
+                    }
                 }
                 return;
             }

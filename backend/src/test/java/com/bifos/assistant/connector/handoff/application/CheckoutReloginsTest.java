@@ -254,6 +254,24 @@ class CheckoutReloginsTest {
 
 
     @Test
+    @DisplayName("이어 가기 직전에 일정이 기다림을 끝내 이어 가지 못했으면 끝낸 결과를 다시 전한다")
+    void endedBeforeResumeRedelivers() throws InterruptedException {
+        ConnectorAction ended = mock(ConnectorAction.class);
+        when(ended.status()).thenReturn(ActionStatus.FAILED);
+        when(ended.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
+        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
+        when(resumes.resumeRelogged(OWNER, ACTION)).thenReturn(ReloggedResume.KEPT);
+        when(actions.findByPublicId(ACTION)).thenReturn(Optional.of(action), Optional.of(action), Optional.of(ended));
+
+        stop();
+
+        verify(handoffs).redeliverEnded(ended);
+        verify(handoffs, never()).announceCheckout(any(), anyBoolean());
+        assertThat(relogins.running(ACTION)).isFalse();
+    }
+
+
+    @Test
     @DisplayName("이어 가다 예외가 나도 기다림이 남았으면 카드와 알림을 낸다")
     void resumeFailureAnnounces() throws InterruptedException {
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
