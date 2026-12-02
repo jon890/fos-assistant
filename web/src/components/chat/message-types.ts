@@ -10,10 +10,12 @@ import type { AnswerReveal } from "./answer-reveal";
 import type { ReplyView } from "@/lib/reply";
 import type { NotificationView } from "@/lib/notification";
 
-/** 대화에 붙은 사진 한 장이다. `ChatDtos.AttachmentView` 를 그대로 받는다 */
+/** 대화에 붙은 사진 한 장이나 문서 하나다. `ChatDtos.AttachmentView` 를 그대로 받는다 */
 export type MessageAttachment = {
   id: number;
   originalName: string;
+  /** 저장한 형식. `image/` 로 시작하면 사진, 아니면 문서다. 옛 응답에는 없고 그때는 사진이다 */
+  contentType?: string;
   byteSize: number;
   visible: boolean;
   expiresAt: string;
