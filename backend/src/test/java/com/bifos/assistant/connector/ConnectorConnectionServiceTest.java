@@ -28,6 +28,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorBindingServ
 import com.bifos.assistant.connector.connection.application.ConnectorCallLimiter;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorVerifier;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.config.ConnectorProperties;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
@@ -99,6 +100,9 @@ import tools.jackson.databind.json.JsonMapper;
 @BackendIntegrationTest
 @ExtendWith(OutputCaptureExtension.class)
 class ConnectorConnectionServiceTest {
+    @Autowired
+    private ConnectorSecretStore secretStore;
+
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final Instant NOW = Instant.parse("2026-10-01T00:00:00Z");
     private static final String DEMO = "demo-notes";
@@ -1270,9 +1274,9 @@ class ConnectorConnectionServiceTest {
                 new ConnectorProperties(maxConcurrentCalls, callsPerMinute),
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC)),
             approvals,
-            new ConnectorVerifier(connector, tokens),
+            new ConnectorVerifier(connector, tokens, secretStore, Mockito.mock(ConnectionOAuth.class)),
             Mockito.mock(ConnectionOAuth.class),
-            Clock.systemUTC());
+            secretStore, Clock.systemUTC());
     }
 
 

@@ -65,9 +65,23 @@ public class ConnectorConnection extends CreatedAtEntity {
     @Column(name = "checked_at")
     private Instant checkedAt;
 
-    /** 연결의 칸 값을 대시보드 plugin 의 보관 파일에 둔 적이 있다. 옛 연결은 연결 확인이 값을 옮길 때 참이 된다(ADR-083). */
+    /**
+     * Hermes 쪽(보관 파일)에 옮길 연결 값이 남아 있을 수 있다. 옮기기가 대조하고 지우기까지 마치면 거짓이 된다
+     * (docs/features/platform/user-secret-store/design.md 의 「값 보관」).
+     */
     @Column(name = "vault_stored", nullable = false)
     private boolean vaultStored;
+
+    /**
+     * 연결 값 JSON 을 주인의 데이터 key 로 감싼 암호문이다. 읽기만 한다. 쓰기는 {@code ConnectorConnectionRepository} 의 전용
+     * update 가 한다. 다른 경로가 오래된 엔티티를 저장해 새 암호문을 덮지 않게 하려는 것이다.
+     */
+    @Column(name = "secrets_sealed", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String secretsSealed;
+
+    /** {@link #secretsSealed} 를 감싼 데이터 key 번호다. 읽기만 한다. */
+    @Column(name = "secrets_key_id", insertable = false, updatable = false)
+    private Long secretsKeyId;
 
     /** 마지막 확인에서 MCP 서버가 낸 도구 가운데 manifest 가 선언하지 않은 수다. 그 도구의 호출은 거절된다. */
     @Column(name = "undeclared_tools", nullable = false)
@@ -119,7 +133,8 @@ public class ConnectorConnection extends CreatedAtEntity {
     /**
      * 보관 파일의 이름이다. 연결 번호 앞에 {@code c} 를 붙인다. 저장한 뒤에만 부른다.
      *
-     * <p>형식은 {@code docs/features/connectors/connector/README.md} 의 「보관 파일」 이 갖는다.
+     * <p>형식은 {@code docs/features/connectors/connector/README.md} 의 「연결 값을 두는 곳」 이 가리키는 대시보드 plugin 계약이 갖는다. 값 받기의
+     * 연결 이름({@code connection})도 같은 글이다.
      */
     public String vault() {
         return vaultOf(id);
@@ -129,6 +144,36 @@ public class ConnectorConnection extends CreatedAtEntity {
     /** 연결 번호로 보관 파일의 이름을 만든다. 엔티티를 읽지 않는 정리 경로가 쓴다. */
     public static String vaultOf(Long connectionId) {
         return "c" + connectionId;
+    }
+
+
+    /** 바인딩에 붙일 값이 있는가. 암호문이 있거나, 아직 옮기지 않은 보관 파일이 있다. */
+    public boolean valuesStored() {
+        return secretsSealed != null || legacyVault();
+    }
+
+
+    /**
+     * 아직 옮기지 않은 보관 파일의 값을 쓸 수 있는가. 보관 파일이 남았고, 옮기기가 "다시 연결 필요" 로 둔 직접 입력 연결이 아니다. 옮기지 못한
+     * 연결의 남은 파일로는 값을 내주지 않는다(스펙 DECISION18). 단추 연결의 다시 연결 필요는 갱신 거절의 표시라 여기서 보지 않는다.
+     */
+    public boolean legacyVault() {
+        return vaultStored && (fields.auth().usesOAuth() || !fields.auth().reconnectRequired());
+    }
+
+
+    /**
+     * 값을 요청 본문으로 보내는 연결인가. 암호문이 있고 Hermes 쪽 보관 파일을 다 옮겼다. 거짓이면 대시보드가 지금처럼 보관 파일을 읽는다
+     * (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
+     */
+    public boolean valuesInBody() {
+        return secretsSealed != null && !vaultStored;
+    }
+
+
+    /** 옮기기가 Hermes 쪽 값을 대조하고 지웠다. 남은 값이 없다. */
+    public void vaultMigrated() {
+        this.vaultStored = false;
     }
 
 
@@ -142,12 +187,21 @@ public class ConnectorConnection extends CreatedAtEntity {
      * 것은 설정이 바뀐 것이 아니다. 해제하면 값을 비우므로 해제 뒤 다시 연결은 늘 바뀐 것이다.
      */
     public void connected(ConnectionFields fields, Instant now) {
+        connected(fields, now, true);
+    }
+
+
+    /**
+     * {@link #connected(ConnectionFields, Instant)} 와 같다. 값을 암호문 칸에 썼으면 {@code vaultStored} 가 거짓이다. 보관 파일에 쓸 값이
+     * 남지 않았기 때문이다.
+     */
+    public void connected(ConnectionFields fields, Instant now, boolean vaultStored) {
         now = nextRevision(now);
         if (!fields.values().equals(this.fields.values()) || !fields.secretPrefixes().equals(this.fields.secretPrefixes())) {
             this.settingsChangedAt = now;
         }
         this.fields = fields;
-        this.vaultStored = true;
+        this.vaultStored = vaultStored;
         this.undeclaredTools = 0;
         this.listedTools = null;
         this.status = ConnectionStatus.READY;
@@ -173,7 +227,8 @@ public class ConnectorConnection extends CreatedAtEntity {
 
 
     /**
-     * 서비스가 단추 연결의 갱신을 거절했다. 다시 연결할 때까지 준비 안 됨으로 두고 표시를 남긴다. 단추 연결에서만 부른다.
+     * 다시 연결할 때까지 준비 안 됨으로 두고 표시를 남긴다. 서비스가 단추 연결의 갱신을 거절했거나, 옮기기가 Hermes 쪽 값을 옮기지
+     * 못했을 때다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
      */
     public void reconnectRequired(Instant now) {
         now = nextRevision(now);

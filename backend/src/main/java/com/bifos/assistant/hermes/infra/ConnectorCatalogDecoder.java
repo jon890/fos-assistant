@@ -70,7 +70,15 @@ final class ConnectorCatalogDecoder {
             oauth(item, fields, standard),
             ConnectorUseCase.read(item.get("use_cases")),
             ConnectorScheduledTask.read(item.get("scheduled_tasks")),
-            readable && schema(schema) == SCHEMA_DECLARING ? briefing(item.get("briefing")) : null);
+            readable && schema(schema) == SCHEMA_DECLARING ? briefing(item.get("briefing")) : null,
+            transport(item));
+    }
+
+
+    /** 아는 방식만 읽는다. 칸이 없거나 모르는 값이면 null 이라 방식을 모르는 것으로 둔다. */
+    private static String transport(JsonNode item) {
+        String value = text(item, "transport");
+        return ConnectorManifest.TRANSPORT_LOCAL.equals(value) || ConnectorManifest.TRANSPORT_REMOTE.equals(value) ? value : null;
     }
 
 

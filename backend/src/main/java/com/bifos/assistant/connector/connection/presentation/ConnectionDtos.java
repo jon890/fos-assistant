@@ -245,18 +245,34 @@ public final class ConnectionDtos {
      * @param message {@code block} 일 때 모델에게 보일 글. {@code allow} 이면 빈 글이다
      * @param actionId 승인 요청 번호. 승인 요청을 만들지 않았으면 null
      * @param paymentContext 허용한 호출에 hook 이 도구 인자 {@code _fos_payment} 로 넣을 결제 넘기기 맥락. 없으면 칸이 없다
+     * @param credential 허용한 호출에 hook 이 도구 인자 {@code _fos_credential} 로 넣을 일회용 값 표식
+     * (docs/features/platform/user-secret-store/design.md 의 「값 표식」). 없으면 칸이 없다
      */
     public record ConnectorPolicyResponse(
         String decision,
         String message,
         @JsonProperty("action_id") String actionId,
-        @JsonProperty("payment_context") @JsonInclude(JsonInclude.Include.NON_NULL) PaymentContextBody paymentContext) {
+        @JsonProperty("payment_context") @JsonInclude(JsonInclude.Include.NON_NULL) PaymentContextBody paymentContext,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String credential) {
         public static ConnectorPolicyResponse from(ConnectorPolicyAnswer value) {
+            return from(value, null);
+        }
+
+
+        /** 허용 답에 일회용 값 표식을 더한다. 허용이 아니면 표식을 넣지 않는다. 표식은 문자열 표현에 넣지 않는다. */
+        public static ConnectorPolicyResponse from(ConnectorPolicyAnswer value, String credential) {
             return new ConnectorPolicyResponse(
                 value.allowed() ? "allow" : "block",
                 value.message(),
                 value.actionId() == null ? null : value.actionId().toString(),
-                value.paymentContext() == null ? null : PaymentContextBody.from(value.paymentContext()));
+                value.paymentContext() == null ? null : PaymentContextBody.from(value.paymentContext()),
+                value.allowed() ? credential : null);
+        }
+
+
+        @Override
+        public String toString() {
+            return "ConnectorPolicyResponse[decision=" + decision + "]";
         }
     }
 

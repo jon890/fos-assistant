@@ -2,6 +2,7 @@ package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorEventListing;
+import com.bifos.assistant.hermes.application.port.ConnectorRequestValuesSource;
 import com.bifos.assistant.hermes.application.port.HermesEventFeedClient;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import java.time.Duration;
@@ -9,15 +10,18 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 대시보드 plugin 의 {@code POST /api/connectors/<id>/events} 를 부른다(ADR-20261105 / event-watch).
@@ -43,15 +47,25 @@ public class HttpHermesEventFeedClient implements HermesEventFeedClient {
     private final RestClient client;
     private final String baseUrl;
     private final String token;
+    /** 본문에 넣을 연결 값을 찾는다. 없으면 값 없이 보낸다. */
+    private final ObjectProvider<ConnectorRequestValuesSource> requestValues;
 
 
+    /** 연결 값을 넣지 않는 클라이언트다. 응답 읽기만 보는 테스트가 쓴다. */
     public HttpHermesEventFeedClient(HermesProperties properties) {
+        this(properties, null);
+    }
+
+
+    @Autowired
+    public HttpHermesEventFeedClient(HermesProperties properties, ObjectProvider<ConnectorRequestValuesSource> requestValues) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.connectTimeout());
         factory.setReadTimeout(READ_TIMEOUT);
         this.client = RestClient.builder().requestFactory(factory).build();
         this.baseUrl = properties.dashboardBaseUrl().replaceAll("/$", "");
         this.token = properties.dashboardToken();
+        this.requestValues = requestValues;
     }
 
 
@@ -63,7 +77,7 @@ public class HttpHermesEventFeedClient implements HermesEventFeedClient {
                 .uri(baseUrl + "/api/connectors/{id}/events", connectorId)
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("profile", profile, "since", Math.max(0, since.getEpochSecond())))
+                .body(request(connectorId, profile, since))
                 .retrieve()
                 .body(JsonNode.class);
         } catch (RestClientException ex) {
@@ -80,6 +94,15 @@ public class HttpHermesEventFeedClient implements HermesEventFeedClient {
 
 
     /** {@code {ok: true, items, truncated}} 나 {@code {ok: false, error}} 를 읽는다. 모양이 틀린 항목 하나는 버린다. */
+    /** 요청 본문이다. 그 바인딩의 연결 값이 있으면 함께 넣는다(docs/features/platform/user-secret-store/design.md). */
+    private ObjectNode request(String connectorId, String profile, Instant since) {
+        ObjectNode body = JsonMapper.builder().build().createObjectNode()
+            .put("profile", profile).put("since", Math.max(0, since.getEpochSecond()));
+        HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
+        return body;
+    }
+
+
     static ConnectorEventListing read(JsonNode body) {
         JsonNode ok = body == null ? null : body.get("ok");
         if (ok == null || !ok.isBoolean()) {

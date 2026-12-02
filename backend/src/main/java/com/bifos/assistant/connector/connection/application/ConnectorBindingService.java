@@ -204,7 +204,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         }
         ConnectorConnection connection = connections
             .findByUserIdAndConnectorId(user.id(), connectorId)
-            .filter(found -> found.status() == ConnectionStatus.READY && found.vaultStored())
+            .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
             .orElseThrow(() -> new ApiException(ErrorCode.CONNECTOR_NOT_CONNECTED, "connect this connector first"));
         Optional<ConnectorBinding> existing = bindings.findByAgentIdAndConnectionId(agent.id(), connection.id());
         if (existing.isPresent()) {
