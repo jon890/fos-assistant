@@ -100,7 +100,7 @@ const DAY_MS = 24 * HOUR_MS;
  * `now` 를 기준으로 한 상대 시각이다. 7일이 넘으면 「9월 20일」 처럼 날짜로 적는다.
  *
  * <p>`now` 를 받는 것은 서버에서 그린 글과 브라우저에서 다시 그린 글이 같아야 하기 때문이다.
- * 앞날짜는 「방금」 으로 둔다. 날짜는 `Asia/Seoul` 로 적는다.
+ * 앞날짜는 「방금」 으로 둔다. 날짜는 서비스 시간대로 적는다.
  */
 export function formatRelative(value: string, now: Date): string {
   const date = new Date(value);
@@ -112,18 +112,18 @@ export function formatRelative(value: string, now: Date): string {
   if (elapsed < DAY_MS) return `${Math.floor(elapsed / HOUR_MS)}시간 전`;
   if (elapsed < 7 * DAY_MS) return `${Math.floor(elapsed / DAY_MS)}일 전`;
   return new Intl.DateTimeFormat("ko-KR", {
-    timeZone: "Asia/Seoul",
+    timeZone: SERVICE_TIME_ZONE,
     month: "long",
     day: "numeric",
   }).format(date);
 }
 
-/** 마우스를 올렸을 때 보이는 전체 시각이다. `Asia/Seoul` 로 적는다. */
+/** 마우스를 올렸을 때 보이는 전체 시각이다. 서비스 시간대로 적는다. */
 export function formatFullTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
   return new Intl.DateTimeFormat("ko-KR", {
-    timeZone: "Asia/Seoul",
+    timeZone: SERVICE_TIME_ZONE,
     year: "numeric",
     month: "long",
     day: "numeric",
