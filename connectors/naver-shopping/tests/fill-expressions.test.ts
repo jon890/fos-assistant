@@ -372,6 +372,25 @@ test("층을 찾으면 a[role=button] 드롭다운도 문서 차례로 세고 �
   expect(run(LAYER_OPTION_FORM, loose)).toEqual({ radios: 0, lists: 0 });
 });
 
+test("aria-controls 없이 펼친 a[role=button] 드롭다운은 층 안에서 값을 고른다", () => {
+  // 누른 뒤 aria-expanded 가 참이 되지만 값 목록을 가리키지 않고 같은 묶음 안에 그리는 꼴.
+  const opened = el({
+    matches: [
+      PURCHASE_LAYER.layerOptionButtons,
+      PURCHASE_LAYER.roleOptionButton,
+      PURCHASE_LAYER.layerOpenedOptionButtons,
+    ],
+  });
+  const value = el({ matches: [PURCHASE_LAYER.optionItem], text: "M" });
+  const outside = el({ matches: [PURCHASE_LAYER.optionItem], text: "M" });
+  const layer = el({ matches: [], children: [opened, value] });
+  const buyNow = el({ matches: [BUTTONS], text: "바로구매", layer });
+  expect(
+    run(CHOOSE_OPTION, { host: STORE, elements: [buyNow, outside] }, ["M"]),
+  ).toBe("ok");
+  expect([value.clicked, outside.clicked]).toEqual([1, 0]);
+});
+
 test("층 모양 식은 층을 찾았는지와 옵션 묶음, 두 꼴 드롭다운, 수량 칸 수, 바로구매 상태를 누르지 않고 센다", () => {
   const roleList = el({
     matches: [

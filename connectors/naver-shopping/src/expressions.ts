@@ -309,11 +309,12 @@ export const OPEN_LAYER_OPTION = `function (index) { try { ${ON_STORE} ${HELPERS
 
 /**
  * 열린 목록에서 글이 `label` 과 같은 값 하나를 고른다. 같은 것이 없으면 `label` 뒤에 「 (」 나 「(」 가 이어지는 것(추가 금액 표시)만 본다.
- * 목록은 층 안에서 펼친 드롭다운 단추의 `aria-controls` 가 가리키는 요소 안에서 찾는다. 그 단추가 없으면 층 안에서 먼저 찾고,
+ * 목록은 층 안에서 펼친 드롭다운 단추의 `aria-controls` 가 가리키는 요소 안에서 찾고, 가리키는 요소가 없으면 `missing` 이다.
+ * 그 단추가 없거나 `aria-controls` 없이 값을 묶음 안에 그리는 드롭다운이면 층 안에서 먼저 찾고,
  * 층 안에 값이 없거나 층을 찾지 못했을 때만 문서 전체를 본다. `a[role=button]` 드롭다운은 값 목록을 묶음 안에 처음부터 둔다(2026-11-29 실측).
  * 층 밖 상품 화면의 드롭다운 값을 고르지 않게 하려는 것이다. `ok`, `missing`, `ambiguous`, `disabled` 가운데 하나를 준다.
  */
-export const CHOOSE_OPTION = `function (label) { try { ${ON_STORE} ${HELPERS} const scope = layerScope(); const opened = scope.querySelector(layerLists(scope, true)); const listId = opened?.getAttribute("aria-controls"); const root = listId ? document.getElementById(listId) : null; if (opened && !root) return "missing"; const pick = (r) => [...r.querySelectorAll(${JSON.stringify(PURCHASE_LAYER.optionItem)})].filter(visible); let items = pick(root ?? scope); if (!root && scope !== document && items.length === 0) items = pick(document); const norm = (e) => (e.textContent ?? "").replace(/\\s+/g, " ").trim(); let hits = items.filter((e) => norm(e) === label); if (hits.length === 0) hits = items.filter((e) => norm(e).startsWith(label + " (") || norm(e).startsWith(label + "(")); if (hits.length === 0) return "missing"; if (hits.length > 1) return "ambiguous"; if (hits[0].getAttribute("aria-disabled") === "true") return "disabled"; hits[0].click(); return "ok"; } catch { return "missing"; } }`;
+export const CHOOSE_OPTION = `function (label) { try { ${ON_STORE} ${HELPERS} const scope = layerScope(); const opened = scope.querySelector(layerLists(scope, true)); const listId = opened?.getAttribute("aria-controls"); const root = listId ? document.getElementById(listId) : null; if (listId && !root) return "missing"; const pick = (r) => [...r.querySelectorAll(${JSON.stringify(PURCHASE_LAYER.optionItem)})].filter(visible); let items = pick(root ?? scope); if (!root && scope !== document && items.length === 0) items = pick(document); const norm = (e) => (e.textContent ?? "").replace(/\\s+/g, " ").trim(); let hits = items.filter((e) => norm(e) === label); if (hits.length === 0) hits = items.filter((e) => norm(e).startsWith(label + " (") || norm(e).startsWith(label + "(")); if (hits.length === 0) return "missing"; if (hits.length > 1) return "ambiguous"; if (hits[0].getAttribute("aria-disabled") === "true") return "disabled"; hits[0].click(); return "ok"; } catch { return "missing"; } }`;
 
 /**
  * 층 안의 수량 칸 하나에 `quantity` 를 넣고 지금 값을 준다. 같으면 넣지 않고 읽기만 한다.
