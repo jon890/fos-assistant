@@ -531,6 +531,12 @@ jobs:
           # PR 은 main 의 base, push 는 직전 main, 정기 실행은 현재 main 과 비교한다.
           MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: node scripts/checks/check-migration-versions.mjs "$MIGRATION_BASE"
+      # 설치되는 파일을 바꾼 저장소 플러그인이 버전을 올렸는지 PR 의 base 와 비교한다(hermes/connectors/README.md 의 「버전과 바뀐 점」).
+      - name: 플러그인 버전 올림 검사
+        if: github.event_name == 'pull_request'
+        env:
+          PLUGIN_BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/checks/check-plugin-versions.ts "$PLUGIN_BASE"
       - name: 기능 문서 covers 검사
         if: github.event_name == 'pull_request'
         env:
