@@ -40,6 +40,14 @@ export type AgentConnectionsList = {
  */
 export const SHELL_OR_FILE_TOOLSETS = ["terminal", "file", "code_execution"];
 
+/** 도구 확인 창이 셸, 파일, 코드 실행 도구를 켤 때 보이는 설명이다. 연결 완료 안내의 셸 경고도 같은 문구를 쓴다. */
+export const SHELL_TOOL_RISK_MESSAGE =
+  "안전하게 분리되지 않은 에이전트는 다른 사용자의 파일과 서버 설정에 접근할 수 있어요. 분리된 에이전트도 허용된 파일과 서비스를 이용하고 파일이나 읽은 내용을 인터넷으로 보낼 수 있어요.";
+
+/** 연결이 붙은 에이전트에 셸이나 파일 도구를 켤 때 덧붙이는 위험이다. */
+export const CONNECTION_RISK_MESSAGE =
+  "안전하게 분리되지 않은 에이전트는 연결 정보를 읽고 승인 없이 서비스를 이용할 수 있어요. 분리된 에이전트도 읽은 내용을 인터넷으로 보낼 수 있어요.";
+
 export function hasShellOrFileTool(enabled: readonly string[]): boolean {
   return enabled.some((name) => SHELL_OR_FILE_TOOLSETS.includes(name));
 }

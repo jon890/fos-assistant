@@ -1,5 +1,7 @@
 """`assistant.json` 의 `use_cases` 를 검사해 카탈로그에 내는 규칙을 본다(`connectors/README.md` 「사용 사례 선언」)."""
 
+import logging
+
 from test_connector_manifest import ConnectorGateCase
 
 
@@ -78,3 +80,36 @@ class ConnectorUseCasesTest(ConnectorGateCase):
         body = self.catalog()
         self.assertNotIn("use_cases", body[0])
         self.assertEqual(self.plugin._connector_manifest("demo-notes")["use_cases"], [])
+
+
+class ConnectorStartUseCaseTest(ConnectorGateCase):
+    """`start_use_case` 는 사례의 id 하나를 고르고, 틀리면 그 칸만 버린다(career-evidence 설계 「시작 단추」)."""
+
+    def declare(self, **changed):
+        self.rewrite("connector.json", lambda value: value.update(use_cases=[case(1), case(2)], **changed))
+
+    def test_declared_case_id_reaches_the_catalog(self):
+        """사례가 있는 id 는 카탈로그에 그 id 로 나온다."""
+        self.declare(start_use_case="case-2")
+        self.assertEqual(self.catalog()[0]["start_use_case"], "case-2")
+
+    def test_wrong_value_drops_only_the_field(self):
+        """없는 id, 빠진 사례의 id, 문자열이 아닌 값은 칸만 빠지고 경고가 남으며 플러그인과 사례는 남는다."""
+        # 준비가 로그를 꺼 둔다. 경고를 읽는 동안만 켠다.
+        logging.disable(logging.NOTSET)
+        self.addCleanup(logging.disable, logging.CRITICAL)
+        for value in ("case-9", "Upper", 2, ["case-1"], {"id": "case-1"}):
+            with self.subTest(value=value):
+                self.declare(start_use_case=value)
+                with self.assertLogs(self.plugin.logger, level="WARNING") as logs:
+                    body = self.catalog()
+                self.assertEqual(len(body), 1)
+                self.assertNotIn("start_use_case", body[0])
+                self.assertEqual(len(body[0]["use_cases"]), 2)
+                self.assertTrue(any("start_use_case" in line for line in logs.output))
+
+    def test_without_declaration_there_is_no_field(self):
+        """선언하지 않으면 칸이 없다. 옛 칸 모양을 그대로 둔다."""
+        self.declare()
+        self.assertNotIn("start_use_case", self.catalog()[0])
+        self.assertIsNone(self.plugin._connector_manifest("demo-notes")["start_use_case"])
