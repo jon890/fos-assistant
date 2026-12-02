@@ -49,77 +49,77 @@ test("범주 칩으로 범주를 고르면 두 묶음이 함께 좁혀지고 카
   page,
 }, testInfo) => {
   const width = page.viewportSize()!.width;
-    await page.route("**/api/use-cases", (route) =>
-      route.fulfill({ json: BOARD }),
-    );
-    await page.goto("/use-cases");
+  await page.route("**/api/use-cases", (route) =>
+    route.fulfill({ json: BOARD }),
+  );
+  await page.goto("/use-cases");
 
-    const chips = page
-      .getByRole("group", { name: "범주" })
-      .getByTestId("use-case-category");
-    // 카드가 있는 범주만 정한 순서대로, 모르는 범주는 「그 밖」 이다.
-    await expect(chips).toHaveText([
-      "전체",
-      "일상",
-      "메일",
-      "글쓰기",
-      "돈·투자",
-      "그 밖",
-    ]);
-    await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
-    const available = page.getByTestId("use-case-available");
-    const connectable = page.getByTestId("use-case-connectable");
-    await expect(available).toHaveCount(4);
-    await expect(connectable).toHaveCount(2);
-    await expect(
-      page.getByRole("heading", { name: "지금 맡길 수 있어요 4" }),
-    ).toBeVisible();
-    await expect(connectable.first()).toContainText("토스증권 연결 필요");
+  const chips = page
+    .getByRole("group", { name: "범주" })
+    .getByTestId("use-case-category");
+  // 카드가 있는 범주만 정한 순서대로, 모르는 범주는 「그 밖」 이다.
+  await expect(chips).toHaveText([
+    "전체",
+    "일상",
+    "메일",
+    "글쓰기",
+    "돈·투자",
+    "그 밖",
+  ]);
+  await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
+  const available = page.getByTestId("use-case-available");
+  const connectable = page.getByTestId("use-case-connectable");
+  await expect(available).toHaveCount(4);
+  await expect(connectable).toHaveCount(2);
+  await expect(
+    page.getByRole("heading", { name: "지금 맡길 수 있어요 4" }),
+  ).toBeVisible();
+  await expect(connectable.first()).toContainText("토스증권 연결 필요");
 
-    const icons = available.getByTestId("use-case-icon");
-    await expect(icons.nth(0)).toHaveAttribute("data-icon", "cloud-sun");
-    await expect(icons.nth(1)).toHaveAttribute("data-category", "mail");
-    // 모르는 범주와 아이콘은 「그 밖」 과 기본 아이콘이다.
-    await expect(icons.nth(3)).toHaveAttribute("data-category", "other");
-    await expect(icons.nth(3)).toHaveAttribute("data-icon", "default");
-    await expect(available.locator("svg").first()).toBeVisible();
-    // 칩 줄이 넘쳐도 화면 전체가 옆으로 밀리지 않는다.
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(width);
-    await page.screenshot({
-      path: testInfo.outputPath(`use-cases-all-${width}.png`),
-      fullPage: true,
-      animations: "disabled",
-    });
+  const icons = available.getByTestId("use-case-icon");
+  await expect(icons.nth(0)).toHaveAttribute("data-icon", "cloud-sun");
+  await expect(icons.nth(1)).toHaveAttribute("data-category", "mail");
+  // 모르는 범주와 아이콘은 「그 밖」 과 기본 아이콘이다.
+  await expect(icons.nth(3)).toHaveAttribute("data-category", "other");
+  await expect(icons.nth(3)).toHaveAttribute("data-icon", "default");
+  await expect(available.locator("svg").first()).toBeVisible();
+  // 칩 줄이 넘쳐도 화면 전체가 옆으로 밀리지 않는다.
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(width);
+  await page.screenshot({
+    path: testInfo.outputPath(`use-cases-all-${width}.png`),
+    fullPage: true,
+    animations: "disabled",
+  });
 
-    await chips.filter({ hasText: "글쓰기" }).click();
-    await expect(chips.filter({ hasText: "글쓰기" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(available).toHaveText([/보낼 글 다듬기/]);
-    await expect(connectable).toHaveText([/임시저장 글 둘러보기/]);
-    await expect(
-      page.getByRole("heading", { name: "연결하면 맡길 수 있어요 1" }),
-    ).toBeVisible();
-    await page.screenshot({
-      path: testInfo.outputPath(`use-cases-writing-${width}.png`),
-      fullPage: true,
-      animations: "disabled",
-    });
+  await chips.filter({ hasText: "글쓰기" }).click();
+  await expect(chips.filter({ hasText: "글쓰기" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(available).toHaveText([/보낼 글 다듬기/]);
+  await expect(connectable).toHaveText([/임시저장 글 둘러보기/]);
+  await expect(
+    page.getByRole("heading", { name: "연결하면 맡길 수 있어요 1" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath(`use-cases-writing-${width}.png`),
+    fullPage: true,
+    animations: "disabled",
+  });
 
-    // 한 묶음에만 있는 범주는 다른 묶음의 머리를 그리지 않는다.
-    await chips.filter({ hasText: "돈·투자" }).click();
-    await expect(available).toHaveCount(0);
-    await expect(
-      page.getByRole("heading", { name: /지금 맡길 수 있어요/ }),
-    ).toHaveCount(0);
-    await expect(connectable).toHaveText([/오늘 내 보유 종목 보기/]);
+  // 한 묶음에만 있는 범주는 다른 묶음의 머리를 그리지 않는다.
+  await chips.filter({ hasText: "돈·투자" }).click();
+  await expect(available).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: /지금 맡길 수 있어요/ }),
+  ).toHaveCount(0);
+  await expect(connectable).toHaveText([/오늘 내 보유 종목 보기/]);
 
-    await chips.filter({ hasText: "전체" }).click();
-    await expect(available).toHaveCount(4);
-    await expect(connectable).toHaveCount(2);
+  await chips.filter({ hasText: "전체" }).click();
+  await expect(available).toHaveCount(4);
+  await expect(connectable).toHaveCount(2);
 });
 
 test("범주가 하나뿐이면 칩 줄을 그리지 않는다", async ({ page }) => {

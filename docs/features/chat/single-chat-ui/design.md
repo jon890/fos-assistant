@@ -250,7 +250,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 기본 비서에만 붙은 배포 전 연결도 바인딩이 지금 쓸 수 있으면 위 묶음이다(spec DECISION48 의 2026-12-01 고침). 「시작하기」 가 기본 대화로 가고 비서가 자기 profile 에 붙은 그 도구를 직접 쓴다. 맡기기 판정(`ConnectorAttachRequester`)도 기본 비서에만 붙은 연결은 카드 없이 그대로 쓰게 한다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 두고 아래는 비운다. 응답 모양은 [플러그인 연결](../../connectors/connector/README.md) 의 「플러그인 연결 API」 가 갖는다.
 
-**범주 칩과 아이콘(spec DECISION55).** 범주 목록과 칩의 순서, 선언에 쓸 수 있는 아이콘 이름은 `web/src/lib/use-cases.ts` 가 갖고, 이름마다 그릴 lucide 아이콘과 범주 색(에이전트 이름표의 테마 토큰)은 `components/use-cases/use-case-look.tsx` 가 갖는다. Control Plane 과 대시보드 plugin 은 이름의 형식만 본다(DECISION40). 칩은 두 묶음 어디에든 카드가 있는 범주만 보이고, 범주가 하나뿐이면 칩 줄을 그리지 않는다. 칩을 누르면 두 묶음에 그 범주의 카드만 남기고 묶음 머리에 남은 카드 수를 보인다. 다시 읽어 고른 범주의 카드가 없어지면 "전체" 로 본다. 이 저장소의 선언이 화면이 아는 이름만 쓰는지는 `test/repo/use-case-looks.test.ts` 가 본다.
+**범주 칩과 아이콘(spec DECISION55).** 범주 목록과 칩의 순서, 선언에 쓸 수 있는 아이콘 이름은 `web/src/lib/use-cases.ts` 가 갖고, 이름마다 그릴 lucide 아이콘과 범주 색(에이전트 이름표의 테마 토큰)은 `components/use-cases/use-case-look.tsx` 가 갖는다. Control Plane 과 대시보드 plugin 은 이름의 형식만 본다(DECISION40). 칩은 두 묶음 어디에든 카드가 있는 범주만 보이고, 범주가 하나뿐이면 칩 줄을 그리지 않는다. 칩을 누르면 두 묶음에 그 범주의 카드만 남기고 묶음 머리에 남은 카드 수를 보인다. 아래 묶음 카드는 플러그인 이름 대신 "<플러그인> 연결 필요" 를 보인다. 다시 읽어 고른 범주의 카드가 없어지면 "전체" 로 본다. 이 저장소의 선언이 화면이 아는 이름만 쓰는지는 `test/repo/use-case-looks.test.ts` 가 본다.
 
 **「시작하기」.** 웹이 고른 사례의 글을 탭 사이 저장소(`sessionStorage`)에 두고 `/` 로 옮긴다. 기본 대화의 입력이 처음 그려질 때 그 글을 꺼내 지우고 지금 보내기 길로 보낸다. 답이 도는 중이면 지금 대기열로 들어간다(spec DECISION23). 주소에 글을 넣지 않는다. 기록과 공유 링크에 남지 않게 하려는 것이다.
 
