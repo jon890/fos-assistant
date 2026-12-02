@@ -51,4 +51,4 @@ covers: `docs/features/connectors/chat-service-connection/spec.md`
 | 「화면에 입력하는 중」 | 그 답이 띄운 화면 조작(`browser_page_act`) 승인 줄이 실행 중이다 |
 | 「웹 둘러보는 중」 | 실행이 돌고 그 답이 브라우저 도구를 썼다. 도구 사이에도 남는다 |
 
-판정은 `web/src/lib/status-line.ts` 가 갖는다. `web/test/node/status-line.test.ts`, `web/test/browser/browser-card.spec.ts`, `web/test/browser/conversation-header.spec.ts`, `backend/src/test/java/com/bifos/assistant/browser/application/BrowserRunTabsTest.java`, `backend/src/test/java/com/bifos/assistant/chat/turn/presentation/BrowserFrameControllerTest.java` 가 지킨다.
+판정은 `web/src/lib/status-line.ts` 가 갖는다. `web/test/node/status-line.test.ts`, `web/test/browser/browser-card.spec.ts`, `web/test/browser/conversation-header.spec.ts`, `backend/src/test/java/com/bifos/assistant/browser/runcard/application/BrowserRunTabsTest.java`, `backend/src/test/java/com/bifos/assistant/chat/turn/presentation/BrowserFrameControllerTest.java` 가 지킨다.
