@@ -14,6 +14,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -22,6 +23,7 @@ import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskKind;
+import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
@@ -31,6 +33,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -95,7 +98,7 @@ class TaskControllerTest {
             CredentialScope.SHARED_HOUSEHOLD,
             AgentVisibility.PRIVATE,
             user.id())));
-        mvc = MockMvcBuilders.standaloneSetup(new TaskController(currentUser, service))
+        mvc = MockMvcBuilders.standaloneSetup(new TaskController(new ServiceTimeProperties("Asia/Seoul"), currentUser, service))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }
@@ -104,6 +107,18 @@ class TaskControllerTest {
     @AfterEach
     void tearDown() {
         clean();
+    }
+
+
+    @Test
+    @DisplayName("옛 화면이 다른 시간대를 보내면 예약을 만들지 않는다")
+    void rejectsLegacyZone() throws Exception {
+        Map<String, Object> schedule = Map.of("type", "ONCE", "fireAt", "2099-12-05T07:00", "timeZone", "Europe/London");
+
+        JsonNode error = body(send(post("/api/v1/tasks"), request("옛 작업", schedule)), 400);
+
+        assertThat(error.path("code").asString()).isEqualTo("TASK_SCHEDULE_INVALID");
+        assertThat(error.path("message").asString()).isEqualTo("화면을 새로 고친 뒤 다시 저장해 주세요");
     }
 
 
@@ -120,7 +135,7 @@ class TaskControllerTest {
         assertThat(view.path("state").asString()).isEqualTo("ACTIVE");
         assertThat(view.path("schedule").path("type").asString()).isEqualTo("CRON");
         assertThat(view.path("schedule").path("cron").asString()).isEqualTo("0 9 1 * *");
-        assertThat(view.path("schedule").path("timeZone").asString()).isEqualTo("Asia/Seoul");
+        assertThat(view.path("schedule").has("timeZone")).isFalse();
         assertThat(view.path("schedule").path("fireAt").isNull())
             .as("CRON 의 fireAt: %s", view)
             .isTrue();
@@ -150,16 +165,27 @@ class TaskControllerTest {
 
 
     @Test
-    @DisplayName("한 번 도는 작업의 fireAt 은 그 작업의 시간대로 바꾼 시간대 없는 시각이다")
-    void onceScheduleViewUsesTaskZone() throws Exception {
+    @DisplayName("런던에서 만든 한 번 실행은 서울 시각으로 보이고 제목을 고쳐도 실행 순간이 같다")
+    void onceScheduleViewUsesServiceZone() throws Exception {
         Map<String, Object> schedule = Map.of("type", "ONCE", "fireAt", "2099-11-01T09:00", "timeZone", "Asia/Seoul");
 
         JsonNode view = body(send(post("/api/v1/tasks"), request("한 번", schedule)), 200);
 
+        UUID id = UUID.fromString(view.path("id").asString());
+        var legacy = tasks.findByPublicIdAndOwnerUserIdAndKind(id, currentUser.require().id(), TaskKind.TURN).orElseThrow();
+        Instant moment = Instant.parse("2099-11-01T07:00:00Z");
+        legacy.reschedule(TriggerType.ONCE, null, moment, ZoneId.of("Europe/London"), moment);
+        tasks.saveAndFlush(legacy);
+
+        JsonNode stored = body(mvc.perform(get("/api/v1/tasks/{id}", id)).andReturn().getResponse(), 200);
+        assertThat(stored.path("schedule").path("fireAt").asString()).startsWith("2099-11-01T16:00");
+        view = body(send(put("/api/v1/tasks/{id}", id), request("고친 제목",
+            Map.of("type", "ONCE", "fireAt", stored.path("schedule").path("fireAt").asString()))), 200);
+
         assertThat(view.path("schedule").path("type").asString()).isEqualTo("ONCE");
-        assertThat(view.path("schedule").path("fireAt").asString()).startsWith("2099-11-01T09:00");
+        assertThat(view.path("schedule").path("fireAt").asString()).startsWith("2099-11-01T16:00");
         assertThat(view.path("schedule").path("cron").isNull()).isTrue();
-        assertThat(Instant.parse(view.path("nextFireAt").asString())).isEqualTo(Instant.parse("2099-11-01T00:00:00Z"));
+        assertThat(Instant.parse(view.path("nextFireAt").asString())).isEqualTo(moment);
     }
 
 

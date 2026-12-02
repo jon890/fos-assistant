@@ -15,7 +15,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -34,6 +33,7 @@ public class EventWatchNotices {
 
     static final String FAILED_BODY = "외부 서비스 연결에서 다시 연결해 주세요";
 
+    private final ProactiveQuietHours quietHours;
     private final ConnectorEventWatches watches;
     private final NotificationService notifications;
     private final ConversationPublicIdLookup conversations;
@@ -41,9 +41,9 @@ public class EventWatchNotices {
 
 
     /**
-     * 답을 남기고 끝난 사건 실행을 알린다. 그 시간대의 조용한 시간이면 미뤄 두고, 아니면 알릴 항목이 있을 때 한 건을 만든다.
+     * 답을 남기고 끝난 사건 실행을 알린다. 서비스 시간대의 조용한 시간이면 미뤄 두고, 아니면 알릴 항목이 있을 때 한 건을 만든다.
      *
-     * <p>살펴보기의 끝 정리 스레드에서 동기로 불리고 새 트랜잭션을 연다. 그 사이 바인딩을 껐으면 미룰 자리와 시간대가 없어 알릴 항목이 있으면 바로
+     * <p>살펴보기의 끝 정리 스레드에서 동기로 불리고 새 트랜잭션을 연다. 그 사이 바인딩을 껐으면 미룰 자리가 없어 알릴 항목이 있으면 바로
      * 알린다. 사용자가 볼 답은 이미 대화에 있다.
      */
     @EventListener
@@ -51,11 +51,11 @@ public class EventWatchNotices {
         EventBatch batch = ended.batch();
         transactions.executeWithoutResult(status -> {
             Optional<EventWatchState> state = watches.update(batch.sourceId(),
-                current -> ProactiveQuietHours.quiet(current.zone(), ended.endedAt())
+                current -> quietHours.quiet(ended.endedAt())
                     ? current.defer(batch.newCount(), ended.notifyCount(), ended.conversationId(), batch.sourceTitle(),
                         batch.noun())
                     : current);
-            boolean deferred = state.map(current -> ProactiveQuietHours.quiet(current.zone(), ended.endedAt())).orElse(false);
+            boolean deferred = state.isPresent() && quietHours.quiet(ended.endedAt());
             if (deferred || ended.notifyCount() <= 0) {
                 return;
             }
@@ -74,7 +74,7 @@ public class EventWatchNotices {
      * 이름은 미룰 때 적어 둔 것을 쓴다.
      */
     public void flushDeferred(Long bindingId, Long userId, Instant now) {
-        flush(bindingId, userId, current -> ProactiveQuietHours.quiet(current.zone(), now));
+        flush(bindingId, userId, quietHours.quiet(now));
     }
 
 
@@ -83,15 +83,15 @@ public class EventWatchNotices {
      * 부른다.
      */
     public void flushBeforeDisable(Long bindingId, Long userId) {
-        flush(bindingId, userId, current -> false);
+        flush(bindingId, userId, false);
     }
 
 
     /** 미룬 알림을 비우고 알릴 항목이 있었으면 한 건으로 낸다. {@code hold} 가 참이면 그대로 둔다. */
-    private void flush(Long bindingId, Long userId, Predicate<EventWatchState> hold) {
+    private void flush(Long bindingId, Long userId, boolean hold) {
         AtomicReference<EventWatchState.Deferred> flushed = new AtomicReference<>();
         watches.update(bindingId, current -> {
-            if (current.deferred() == null || hold.test(current)) {
+            if (current.deferred() == null || hold) {
                 return current;
             }
             flushed.set(current.deferred());
@@ -119,7 +119,7 @@ public class EventWatchNotices {
     public void failed(Long bindingId, Long userId, String sourceTitle, int threshold, Instant now) {
         AtomicBoolean reached = new AtomicBoolean();
         watches.update(bindingId, current -> {
-            if (current.failures() < threshold || current.failureNotified() || ProactiveQuietHours.quiet(current.zone(), now)) {
+            if (current.failures() < threshold || current.failureNotified() || quietHours.quiet(now)) {
                 return current;
             }
             reached.set(true);
