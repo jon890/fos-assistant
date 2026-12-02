@@ -23,6 +23,7 @@ import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutio
 import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
@@ -83,6 +84,8 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     UserBrowserRepository browserRows;
     @Autowired
     TrackingBackgroundTasks tasks;
+    @Autowired
+    ConnectorHandoffRepository handoffRows;
     JsonNode base;
     long expected;
     /** 채우기 대역이 할 일이다. 실행 원문을 받아 결과를 돌려준다. */
@@ -315,6 +318,30 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         assertThat(handoffNotifications()).as("미룬 알림을 한 번만 낸다").isEqualTo(1L);
         assertThat(onlyHandoff(answer).need()).isEqualTo(HandoffNeed.LOGIN);
         assertThat(action(answer).status()).isEqualTo(ActionStatus.WAITING);
+    }
+
+
+    @Test
+    @DisplayName("기동 뒤 점검은 기동 전에 적혀 알림이 없는 로그인 넘기기에만 한 번 알린다")
+    void missedAnnouncementOnlyOnce() {
+        browserRunning();
+        var answer = prepare(UUID.randomUUID().toString());
+        fill = execution -> CallResult.success(resumable("login"));
+        publicApproval.approve(user, answer.actionId(), null, false);
+        idle();
+        var waiting = action(answer);
+        assertThat(handoffs.announceMissed(waiting)).as("이미 알렸으면 내지 않는다").isFalse();
+        assertThat(handoffNotifications()).isEqualTo(1L);
+
+        // 다시 로그인하며 알림을 미룬 채 Control Plane 이 다시 뜬 경우다
+        jdbc.update("delete from notification where user_id = ?", user.id());
+        assertThat(handoffRows.findOpenBefore(HandoffNeed.LOGIN, waiting.handoff().at()))
+            .as("기동 뒤에 적힌 넘기기는 보지 않는다").noneMatch(found -> found.publicId().equals(answer.actionId()));
+        assertThat(handoffRows.findOpenBefore(HandoffNeed.LOGIN, clock.instant().plusSeconds(1)))
+            .anyMatch(found -> found.publicId().equals(answer.actionId()));
+        assertThat(handoffs.announceMissed(waiting)).isTrue();
+        assertThat(handoffs.announceMissed(waiting)).isFalse();
+        assertThat(handoffNotifications()).isEqualTo(1L);
     }
 
 
