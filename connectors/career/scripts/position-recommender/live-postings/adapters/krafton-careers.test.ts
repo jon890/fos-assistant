@@ -33,10 +33,10 @@ test("전문계약직(Professional Contractor)은 수집한다", () => {
   expect(parseKraftonJob(baseJob)).not.toBeNull();
 });
 
-test("AI/AX 부서가 아닌 공고는 수집하지 않는다", () => {
+test("AI/AX 부서가 아닌 기술 공고도 수집한다", () => {
   expect(
     parseKraftonJob({ ...baseJob, title: "[Infra Div.] Database Engineer (8년 이상)" }),
-  ).toBeNull();
+  ).not.toBeNull();
 });
 
 test("title에 (계약직)/(인턴)이 명시된 단기 공고는 제외한다", () => {
@@ -51,14 +51,19 @@ test("Internship/Contractor 고용형태는 제외한다", () => {
   ).toBeNull();
 });
 
-test("연구·PM 등 비엔지니어링 title은 제외한다", () => {
-  expect(
-    parseKraftonJob({ ...baseJob, title: "[AI Frontier Div.] Product Owner (7년 이상)" }),
-  ).toBeNull();
-  expect(
-    parseKraftonJob({
-      ...baseJob,
-      title: "[AI Research Div.] Research Scientist - Foundation Models",
-    }),
-  ).toBeNull();
+test("PO, 연구직, QA, 모바일 공고도 기술 직무로 수집한다", () => {
+  for (const title of [
+    "[AI Frontier Div.] Product Owner (7년 이상)",
+    "[AI Research Div.] Research Scientist - Foundation Models",
+    "QA Engineer",
+    "iOS Developer",
+  ]) {
+    expect({ title, kept: parseKraftonJob({ ...baseJob, title }) !== null }).toEqual({ title, kept: true });
+  }
+});
+
+test("알려진 비기술 직무 title은 제외한다", () => {
+  for (const title of ["Game Marketing Manager", "Product Designer", "Recruiter"]) {
+    expect({ title, kept: parseKraftonJob({ ...baseJob, title }) !== null }).toEqual({ title, kept: false });
+  }
 });

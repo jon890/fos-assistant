@@ -76,9 +76,10 @@ test("/ 목록에 「에이전트 · 스킬」 이 보이고, 골라 보내면 �
     await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
       timeout: 15_000,
     });
+    // 기본 대화에서 기본 비서가 쓴 결과 답은 이름을 그리지 않는다(chat-service-connection spec REQ13).
     await expect(
       page.getByTestId("assistant-message").last().getByTestId("answer-agent-name"),
-    ).toHaveText("맡기기 검사 비서");
+    ).toHaveCount(0);
     await expect(line.getByTestId("mention-status")).toHaveText("끝남");
     await expect(noAnswer).toHaveCount(0);
   } finally {

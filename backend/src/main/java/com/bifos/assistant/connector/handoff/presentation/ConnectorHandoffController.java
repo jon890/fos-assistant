@@ -10,6 +10,7 @@ import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.ElsewhereWaits;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
+import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
@@ -21,6 +22,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -54,11 +57,13 @@ public class ConnectorHandoffController {
     private final ConnectorHandoffs handoffs;
     private final HandoffButtons buttons;
     private final HandoffLogins logins;
+    private final HandoffRelogins relogins;
     private final DelegatedTaskCards tasks;
     private final DelegatedTaskStop stops;
     private final ElsewhereWaits elsewhere;
     private final ConversationAccess conversations;
     private final CurrentUserProvider currentUser;
+    private final Clock clock;
 
 
     @PostMapping("/internal/hermes/connector-handoff")
@@ -67,8 +72,14 @@ public class ConnectorHandoffController {
         if (!(principal instanceof McpPrincipal mcp)) {
             throw ConnectorHandoffRequest.reject("MCP 토큰으로 인증한 요청이 아니다");
         }
-        handoffs.record(mcp.profileName(), ConnectorHandoffRequest.verify(read(body), mcp.tokenHash()));
-        return Map.of();
+        Instant received = clock.instant();
+        JsonNode node = read(body);
+        // relogin 칸은 서명하지 않는다. 바꿔 보내도 기다리는 시간만 달라진다(in-chat-login 설계 「PR3 같은 실행 안에서 이어 가기」)
+        boolean wait = node.path("relogin").asBoolean(false);
+        return handoffs.record(mcp.profileName(), ConnectorHandoffRequest.verify(node, mcp.tokenHash()))
+            .filter(action -> relogins.run(action, wait, received))
+            .<Map<String, Object>>map(action -> Map.of("relogged", true))
+            .orElseGet(Map::of);
     }
 
 
@@ -76,7 +87,10 @@ public class ConnectorHandoffController {
     @GetMapping("/api/v1/chat/conversations/{conversationId}/handoffs")
     public List<HandoffView> open(@PathVariable UUID conversationId) {
         CurrentUser user = currentUser.require();
-        return handoffs.open(user, conversations.requireOwnId(user, conversationId));
+        // 다시 로그인 결과를 기다리는 동안은 카드를 띄우지 않는다(스펙 REQ4 의 카드 없이)
+        return handoffs.open(user, conversations.requireOwnId(user, conversationId)).stream()
+            .filter(view -> !relogins.hidden(view.handoffId()))
+            .toList();
     }
 
 

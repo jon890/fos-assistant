@@ -8,6 +8,7 @@ import { toolText } from "../../src/lib/connector-tool-text.ts";
 import * as connection from "../../src/lib/connection.ts";
 import * as connectionRelease from "../../src/lib/connection-release.ts";
 import * as connectionOAuth from "../../src/lib/connection-oauth.ts";
+import * as connectionStart from "../../src/lib/connection-start.ts";
 import { AGENT_CODE_PATTERN } from "../../src/lib/agent.ts";
 
 type Call = { path: string; body: unknown };
@@ -27,6 +28,7 @@ async function routes(reply: Reply) {
     "@/lib/connection": connection,
     "@/lib/connection-release": connectionRelease,
     "@/lib/connection-oauth": connectionOAuth,
+    "@/lib/connection-start": connectionStart,
     "@/lib/connector-tool-text": { toolText },
     "@/lib/agent": { AGENT_CODE_PATTERN },
   };

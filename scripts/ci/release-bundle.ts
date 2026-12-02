@@ -4,7 +4,7 @@
 //   node scripts/ci/release-bundle.ts --out <디렉터리> --commit <40자리 SHA> \
 //     --backend-digest sha256:<64자리> --web-digest sha256:<64자리>
 //
-// <out>/bundle/ 은 workflow 가 커넥터 묶음 빌드(hermes/connectors/Dockerfile 의 bundle 단계)로 먼저 채운다.
+// <out>/bundle/ 은 workflow 가 커넥터 묶음 빌드(connectors/Dockerfile 의 bundle 단계)로 먼저 채운다.
 // 이 스크립트는 그 묶음이 같은 commit 으로 만들어졌는지 확인하고 나머지 자리를 채운다.
 //
 //   /hermes-bundle/            hermes/bundle.sh --keep-placeholder 의 결과. MCP 주소는 홈서버가 채운다
@@ -22,14 +22,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-// gateway 를 다시 띄워야 하는 변경의 입력이다. Hermes 가 읽는 plugin, 관리 bootstrap 이 import 하는 runtime addon,
+// gateway 를 다시 띄워야 하는 변경의 입력이다. Hermes 가 읽는 plugin,
 // 플러그인, Control Plane 의 MCP 도구가 여기에 든다.
 // 옛 운영 배포가 경로 패턴으로 하던 판정을 옮겨 왔고, 이 목록이 그 판정의 원본이다.
-// 저장소에 없는 경로는 건너뛴다. 플러그인이 hermes/connectors 에서 루트 connectors 로 옮겨 가는 동안 두 자리가 함께 있다.
+// 저장소에 없는 경로는 건너뛴다.
 export const GATEWAY_INPUT_PATHS = [
   "hermes/plugins",
-  "hermes/runtime",
-  "hermes/connectors",
   "connectors",
   "backend/src/main/java/com/bifos/assistant/mcp",
 ];

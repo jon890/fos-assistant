@@ -62,7 +62,7 @@ class ConnectorAppearancesTest {
     @ParameterizedTest
     @ValueSource(strings = {"gmail", "naver-blog"})
     void acceptsBundledServiceIcons(String connectorId) throws IOException {
-        Path root = Path.of("../hermes/connectors", connectorId);
+        Path root = Path.of("../connectors", connectorId);
         JsonNode manifest = JSON.readTree(Files.readString(root.resolve("assistant.json")));
         byte[] svg = Files.readAllBytes(root.resolve(manifest.path("icon").asText()));
         String data = Base64.getEncoder().encodeToString(svg);

@@ -128,6 +128,19 @@ export function useLoginCard(
     return () => window.clearInterval(timer);
   }, [accept, conversationId, handoffId, openScreen, settled]);
 
+  // 저장한 로그인으로 다시 로그인하는 동안은 끝나기를 되풀이해 읽는다. 실패하면 카드가 그 단계로 바뀌고, 마치면 넘기기가 닫혀 카드가 사라진다
+  const relogging = state?.notice === "relogging";
+  useEffect(() => {
+    if (!relogging) return;
+    const timer = window.setInterval(() => {
+      void callLoginCard(conversationId, handoffId).then((result) => {
+        if (result.ok) accept(result.state, false);
+        else window.clearInterval(timer);
+      });
+    }, SETTLED_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [accept, conversationId, handoffId, relogging]);
+
   const fields = state?.fields ?? [];
   const ready =
     fields.length > 0 && fields.every((field) => (values[field] ?? "") !== "");

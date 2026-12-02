@@ -44,7 +44,7 @@
 | web | 화면 틀, 설정 묶음, 보관함, 위 막대 한 줄, 맡긴 일 패널, 할 일 카드, 사용 사례 탭, 입력창, 카드 「⋯」, 원격 화면, 브리핑 설정 |
 | `hermes` 플러그인 | (PR2) 각 플러그인의 `assistant.json` 에 `use_cases` 를 더한다. 도구 코드는 바꾸지 않는다 |
 
-층 순서는 `TopLevelPackageOrder.ORDER` 가 갖는다(rule-3, ADR-068). 아래층에서 위로 `notification`, `chat`, `proactive`, `orchestration`, `mcp`, `connector`, `task` 차례이고 위층만 아래층을 부른다. 그래서 이렇게 잇는다.
+층 순서는 `TopLevelPackageOrder.ORDER` 가 갖는다(rule-3, [ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)). 아래층에서 위로 `notification`, `chat`, `proactive`, `orchestration`, `mcp`, `connector`, `task` 차례이고 위층만 아래층을 부른다. 그래서 이렇게 연결한다.
 
 - `proactive.check` 와 `chat.nextturn` 이 `chat.room.RoomNotices` 를 직접 부른다. `chat` 이 `proactive` 의 사건을 듣지 않는다
 - `chat.room` 은 아래층인 `notification` 의 사건을 듣는다
@@ -234,7 +234,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | `prompt` | 「시작하기」 가 보내는 글 | 필수, 300자까지 |
 | `description` | 카드의 한 줄 설명 | 선택, 80자까지 |
 
-한 플러그인에 8개까지다. 검사는 대시보드 plugin 의 선언 읽기(`connector_manifest.py`)가 하고, 어긋난 사례는 그 사례만 빼고 경고를 남긴다. 선언 전체를 거절하지 않는다. 카탈로그 응답에는 통과한 사례가 하나 이상일 때만 `use_cases` 를 넣고 Control Plane 의 `ConnectorCatalogDecoder` 가 읽는다(`hermes/connectors/README.md` 의 「사용 사례 선언」). 옛 대시보드는 칸이 없어 빈 목록으로 읽고, 옛 Control Plane 은 모르는 칸을 읽지 않으므로 배포 순서가 자유롭다.
+한 플러그인에 8개까지다. 검사는 대시보드 plugin 의 선언 읽기(`connector_manifest.py`)가 하고, 어긋난 사례는 그 사례만 빼고 경고를 남긴다. 선언 전체를 거절하지 않는다. 카탈로그 응답에는 통과한 사례가 하나 이상일 때만 `use_cases` 를 넣고 Control Plane 의 `ConnectorCatalogDecoder` 가 읽는다(`connectors/README.md` 의 「사용 사례 선언」). 옛 대시보드는 칸이 없어 빈 목록으로 읽고, 옛 Control Plane 은 모르는 칸을 읽지 않으므로 배포 순서가 자유롭다.
 `assistant.json` 이 없는 표준 플러그인(`connector_manifest.py` 의 표준 항목)은 사례를 선언하지 못한다. 그런 플러그인의 사례가 필요해지면 선언 파일을 두는 일부터 한다.
 
 **플러그인이 필요 없는 사례**는 Control Plane 의 자원 파일(`backend/src/main/resources/use-cases/general.json`) 하나에 같은 모양으로 둔다(PR2). 읽지 못하거나 틀리면 기동이 멈춘다. 관리자 편집은 없다(spec DECISION36). 사용 사례 API 의 서버 쪽(`usecase` 패키지 전체)은 PR2 가 만들고 PR1b2 의 화면은 그 응답을 읽기만 한다(코디네이터 나눔 2026-11-30).
@@ -347,7 +347,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 | 자리 | 브리핑 트리 |
 | --- | --- |
-| 시작 전 toolset 점검 | 하지 않는다. 기본 비서는 셸과 위임 toolset 을 켜 두므로 막으면 돌지 못한다. 사건 감지와 같은 까닭이다(ADR-20261105 / event-watch 의 개정) |
+| 시작 전 toolset 점검 | 하지 않는다. 기본 비서는 셸과 위임 toolset 을 켜 두므로 막으면 돌지 못한다. 사건 감지와 같은 까닭이다([ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 개정) |
 | 안전 목록 밖의 도구 | fos-ctx 의 `pre_tool_call` 이 묻고 `EventToolGuard` 가 막는다. 사건 실행 트리를 찾는 순서에 「기본 대화에서 도는 `BRIEFING` 살펴보기」 를 더한다. 지금 그 판정은 사건 실행이 점검 대화에서만 돈다고 보므로, 루트 session 의 실행이 기본 대화의 `BRIEFING` 살펴보기 turn 인지도 본다. 맡은 전문 에이전트의 session 은 첫 단계(등록된 자식)에서 같은 트리로 풀려 같이 막힌다. 그래서 전문 에이전트가 셸이나 브라우저 조작 도구를 가졌어도 브리핑 트리에서는 부르지 못한다 |
 | 맡기기 | 지금 살펴보기 트리는 맡기기를 모두 거절한다(`AgentDelegationService` 의 `CHECK_TARGET`). ADR-083 이 「다른 에이전트는 셸이나 브라우저를 가질 수 있어 읽기 경계 밖」 이라 막은 것이다. 브리핑 계기에서만 이 거절을 푼다. 맡길 때마다 맡을 에이전트가 요청자가 주인인 기본 비서가 아닌 에이전트이고 그 profile 에 판정 plugin 이 있는지 다시 읽는다(`ProactiveCheckGuard.briefingDelegateAllowed`). 발화 때 고른 목록을 저장할 칸을 두지 않기 위해서다. 위 줄의 tool-guard 가 그 에이전트의 위험한 도구를 막으므로 ADR-083 의 까닭이 브리핑 트리에서는 풀린다. 맡기기 수 상한은 두지 않는다(DECISION14) |
 | 맡긴 결과 받기 | 살펴보기 트리는 맡긴 결과를 기다리지 않고(`DelegationWaiter` 가 `NOT_WAITED`), 끝날 때 트리의 결과를 전했다고 적는다. 그래서 브리핑 지시가 맡긴 뒤 `agent_status` 의 기다리기로 결과를 받은 다음 답을 쓰라고 한다. 루트가 먼저 끝나면 남은 결과는 버려진다 |
@@ -452,10 +452,10 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | PR1a2 | 할 일과 제안 카드(`follow-ups` API), 맡긴 일 카드 응답의 `elsewhere`, 옆 패널의 「할 일」·「다른 대화에서 기다리는 것」 절. PR1a 가 변경 줄 상한을 넘어 나눴다 | `attention.md`(할 일) |
 | PR1b1 | 서버의 대화 하나(이어 쓰기 판정, 대화 없이 온 요청을 기본 대화로, 이름 바꾸기 거절, 평가 예외, 보관함 대화의 대기 줄 멈춤)와 그에 맞춘 테스트 준비. Control Plane 테스트 이전이 커서 PR1b 를 나눴다(2026-11-30) | `chat.md`(이어 쓸 수 없는 대화), `assistant-hub.md` |
 | PR1b2 | 웹의 주소 넘기기, 화면 틀(탭 바와 옆 막대, 설정 묶음, 보관함), 위 막대 한 줄과 「할 일」 단추, 「지금 볼 것」 과 알림 목록 지우기와 알림 갈 곳, 사용 사례 탭의 화면. PR1b1 의 브라우저 검사가 지금 웹을 전제로 해 PR1b1 을 병합해 함께 머지한다(코디네이터 결정 2026-11-30) | `app-shell.md`, `web/docs/code-architecture.md`, `chat.md`(지난 대화 보관함, 시작 화면), `attention.md`, `single-chat-ui.md`, `mobile-default-chat/spec.md`(DECISION7) |
-| PR2 | 사용 사례 선언과 묶음 API, 플러그인이 필요 없는 사례(`general.json`), 저절로 붙이기, 에이전트 상세의 연결 입구 지우기, 품질 묶음 | `connector.md`(연결 뒤 전문 에이전트에 붙이기, API), `agent-team.md`(전문 에이전트 만들기), `assistant-hub.md`, `web/docs/code-architecture.md`, `hermes/connectors/README.md` 와 플러그인 README, 대시보드 plugin README, `backend/docs/code-architecture.md`(`usecase`) |
+| PR2 | 사용 사례 선언과 묶음 API, 플러그인이 필요 없는 사례(`general.json`), 저절로 붙이기, 에이전트 상세의 연결 입구 지우기, 품질 묶음 | `connector.md`(연결 뒤 전문 에이전트에 붙이기, API), `agent-team.md`(전문 에이전트 만들기), `assistant-hub.md`, `web/docs/code-architecture.md`, `connectors/README.md` 와 플러그인 README, 대시보드 plugin README, `backend/docs/code-architecture.md`(`usecase`) |
 | PR3 | 「＋」 메뉴 | `app-shell.md`(입력창) |
 | PR4 | 카드 「⋯」 와 그만두기, 붙여넣기와 확대 | `mobile-default-chat.md`(카드), `user-browser.md`, `backend/docs/data-schema.md` |
-| PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, ADR-20261105 / event-watch 의 대체된 부분 |
+| PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 대체된 부분 |
 
 PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따로 갈 수 있고(「실패와 일관성」 의 「배포 순서(PR1)」 에서 서버가 먼저 가는 경우), PR1b2 는 PR1a2 의 옆 패널 절과 PR1a 의 알림 줄을 쓰고, 그것이 「지금 볼 것」 을 대신하므로 뒤에 간다. PR2 는 PR1b2 의 사용 사례 탭 위에 쌓는다. PR3, PR4, PR5 는 PR1 과 따로 갈 수 있다. 자동 turn 의 날 바뀜과 요약 단락은 PR1a 와 PR5 가운데 먼저 가는 쪽이 만들고 뒤의 PR 이 쓴다.
 계획서는 PR 마다 `docs/features/chat/single-chat-ui/tasks/<계획>/` 에 두고 그 PR 에서 지운다.

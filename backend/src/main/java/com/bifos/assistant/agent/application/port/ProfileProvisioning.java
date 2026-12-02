@@ -3,7 +3,7 @@ package com.bifos.assistant.agent.application.port;
 /**
  * 에이전트가 쓸 Hermes profile 을 만들고 거둔다. 순서와 토큰 발급을 아는 {@code people} 이 구현한다.
  *
- * <p>{@code agent} 는 {@code people} 보다 아래 패키지라 그 구현을 직접 쓰지 못한다(ADR-068).
+ * <p>{@code agent} 는 {@code people} 보다 아래 패키지라 그 구현을 직접 쓰지 못한다(ADR-20261202 / package-layer-direction).
  */
 public interface ProfileProvisioning {
 

@@ -9,7 +9,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * 실행 줄의 {@code question_message_id} 만 다루는 저장소다(ADR-20261102 / table-reduce-r2).
+ * 실행 줄의 {@code question_message_id} 만 다루는 저장소다(ADR-20261202 / table-drop-steps).
  *
  * <p>엔티티는 이 칸을 {@code updatable = false} 로만 매핑해 엔티티 저장이 덮지 못하고, 아래 조건부 UPDATE 만 채우고 비운다.
  * 읽기도 영속성 컨텍스트에 남은 옛 값을 피하려고 여기 쿼리로 한다. {@code AgentExecution} 과 그 저장소가 파일 길이 상한에

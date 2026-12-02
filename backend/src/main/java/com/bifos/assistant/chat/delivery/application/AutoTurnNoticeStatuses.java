@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.delivery.application;
 
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnNoticeLabels;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,17 @@ public class AutoTurnNoticeStatuses {
     public Map<Long, String> byNotice(Long conversationId) {
         Map<Long, String> statuses = new HashMap<>();
         labels.forEach(label -> statuses.putAll(label.statusesByNotice(conversationId)));
+        return statuses;
+    }
+
+
+    /** {@link #byNotice(Long)} 를 그 알림 줄들로 좁힌다(chat-paging 스펙 REQ7). */
+    public Map<Long, String> byNotice(Long conversationId, Collection<Long> noticeIds) {
+        if (noticeIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> statuses = new HashMap<>();
+        labels.forEach(label -> statuses.putAll(label.statusesByNotice(conversationId, noticeIds)));
         return statuses;
     }
 }

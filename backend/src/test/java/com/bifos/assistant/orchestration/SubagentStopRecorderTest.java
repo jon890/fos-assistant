@@ -111,6 +111,18 @@ class SubagentStopRecorderTest {
 
 
     @Test
+    @DisplayName("깨우지 않는 자식도 끝 소식 시각을 적는다. 연결 값 받기가 끝난 하위 에이전트를 거절하는 데 쓴다")
+    void nonEligibleChildRecordsStopTime() {
+        given(binding(false), 1);
+
+        recorder(true).record(PROFILE, ROOT, ROOT, CHILD, "completed", "글");
+
+        verify(bindings).recordStopOnly(10L, NOW);
+        verify(bindings, never()).recordStop(any(), any(), any(), any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("등록 뒤 암호화가 꺼져 결과 글을 봉하지 못하면 key 를 비우고 맡긴 일도 평문으로 다시 적는다")
     void unsealedResultClearsKeyAndRewritesGoalAsPlain() {
         HermesSessionBinding binding = binding(true);

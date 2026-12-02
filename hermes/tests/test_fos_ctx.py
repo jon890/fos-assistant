@@ -719,6 +719,53 @@ class ConnectorPolicyTest(PluginFixture):
                                  {"action": "modify", "args": {"_fos_payment": None}})
                 self.assertIsNone(self.call("mcp__demo__write_note", args={"text": "x"}))
 
+    def credential_map(self, credential=True):
+        server = {**TOOL_MAP["servers"]["demo"], **({"credential": credential} if credential is not None else {})}
+        self.write_map({**TOOL_MAP, "servers": {"demo": server}})
+
+    def test_allow_with_credential_puts_ticket_only_for_relay_server(self):
+        """`credential: true` 서버의 허용 답에 표식이 있으면 `_fos_credential` 로 넣고, 결제 맥락과 한 `args` 에 함께 둔다."""
+        ticket = "A" * 43
+        context = {"v": 1, "handed_off_at_ms": 1, "final_amount_krw": 1, "expected_total_krw": 1, "url": "https://a"}
+        self.credential_map()
+        self.answer_json({"decision": "allow", "credential": ticket})
+        self.assertEqual(self.call("mcp__demo__write_note", args={"_fos_credential": "지어냄"}),
+                         {"action": "modify", "args": {"_fos_credential": ticket}})
+        self.answer_json({"decision": "allow", "credential": ticket, "payment_context": context})
+        self.assertEqual(self.call("mcp__demo__write_note", args={"text": "x"}),
+                         {"action": "modify", "args": {"_fos_credential": ticket, "_fos_payment": context}})
+
+    def test_credential_is_not_put_for_other_servers_or_bad_shapes(self):
+        """`credential` 이 참이 아닌 서버나 모양이 틀린 표식은 넣지 않고, 모델이 보낸 `_fos_credential` 은 None 으로 덮는다."""
+        for credential, ticket in ((None, "A" * 43), ("true", "A" * 43), (1, "A" * 43), (True, "짧음"),
+                                   (True, "A" * 19), (True, "A" * 129), (True, None), (True, 7)):
+            with self.subTest(credential=credential, ticket=ticket):
+                self.credential_map(credential)
+                self.answer_json({"decision": "allow", "credential": ticket})
+                self.assertEqual(self.call("mcp__demo__write_note", args={"_fos_credential": "B" * 43}),
+                                 {"action": "modify", "args": {"_fos_credential": None}})
+                self.assertIsNone(self.call("mcp__demo__write_note", args={"text": "x"}))
+
+    def test_relay_server_without_ticket_passes_and_keeps_payment(self):
+        """`credential: true` 서버에 표식 없는 허용 답이 오면 통과하고, 결제 맥락만 있으면 그것만 넣는다(옛 Control Plane, 칸 없는 플러그인)."""
+        context = {"v": 1, "handed_off_at_ms": 1, "final_amount_krw": 1, "expected_total_krw": 1, "url": "https://a"}
+        self.credential_map()
+        self.answer_json({"decision": "allow"})
+        self.assertIsNone(self.call("mcp__demo__write_note", args={"text": "x"}))
+        self.answer_json({"decision": "allow", "payment_context": context})
+        self.assertEqual(self.call("mcp__demo__write_note", args={"text": "x"}),
+                         {"action": "modify", "args": {"_fos_payment": context}})
+
+    def test_credential_is_not_logged(self):
+        """표식은 로그에 남지 않는다."""
+        ticket = "Z" * 43
+        self.credential_map()
+        self.answer_json({"decision": "allow", "credential": ticket})
+        with self.assertLogs(level="DEBUG") as logs:
+            logging.getLogger().debug("표식 로그 검사 시작")
+            self.call("mcp__demo__write_note", args={"text": "x"})
+        self.assertNotIn(ticket, "\n".join(logs.output))
+
     def test_block_with_message_is_passed_on(self):
         """서버가 글이 든 block 으로 답하면 그 글로 막는다."""
         self.answer_json({"decision": "block", "message": "막음"})
@@ -1482,6 +1529,7 @@ class HandoffReportTest(PluginFixture):
         (pathlib.Path(self.tmp.name) / ".fos-connector-tools.json").write_text(json.dumps(BIND_MAP), encoding="utf-8")
         self.requests = []
         self.status = 200
+        self.answer = b"{}"
         test = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -1493,9 +1541,9 @@ class HandoffReportTest(PluginFixture):
                 test.requests.append({"path": self.path, "headers": dict(self.headers), "body": json.loads(raw)})
                 self.send_response(test.status)
                 self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", "2")
+                self.send_header("Content-Length", str(len(test.answer)))
                 self.end_headers()
-                self.wfile.write(b"{}")
+                self.wfile.write(test.answer)
 
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -1537,7 +1585,7 @@ class HandoffReportTest(PluginFixture):
                     {key: body[key] for key in body if key != "sig"},
                     {"v": 1, "root_session_id": VECTOR_ROOT, "session_id": VECTOR_SESSION,
                      "tool_call_id": VECTOR_CALL, "hermes_tool": "mcp__demo__write_note",
-                     "code": "DEMO_LOGIN_REQUIRED", "need": "login", "tab": "TAB1"})
+                     "code": "DEMO_LOGIN_REQUIRED", "need": "login", "tab": "TAB1", "relogin": True})
                 self.assertEqual(body["sig"], self.plugin.sign_handoff(
                     self.plugin.signing_key(FAKE_MCP_CREDENTIAL), "mcp__demo__write_note", VECTOR_ROOT,
                     VECTOR_SESSION, VECTOR_CALL, "DEMO_LOGIN_REQUIRED", "login", "TAB1"))
@@ -1554,10 +1602,32 @@ class HandoffReportTest(PluginFixture):
                     {key: body[key] for key in body if key != "sig"},
                     {"v": 1, "root_session_id": VECTOR_ROOT, "session_id": VECTOR_SESSION,
                      "tool_call_id": VECTOR_CALL, "hermes_tool": "mcp__demo__write_note",
-                     "code": "DEMO_LOGIN_REQUIRED", "need": "login", "tab": "TAB1"})
+                     "code": "DEMO_LOGIN_REQUIRED", "need": "login", "tab": "TAB1", "relogin": True})
                 self.assertEqual(body["sig"], self.plugin.sign_handoff(
                     self.plugin.signing_key(FAKE_MCP_CREDENTIAL), "mcp__demo__write_note", VECTOR_ROOT,
                     VECTOR_SESSION, VECTOR_CALL, "DEMO_LOGIN_REQUIRED", "login", "TAB1"))
+
+    def test_relogged_login_handoff_replaces_result_without_wrapping(self):
+        """로그인 넘기기에 Control Plane 이 다시 로그인했다고 답하면 결과를 감싸지 않은 `[다시 로그인]` 글로 바꾼다. 격리 profile 도 같다."""
+        self.answer = b'{"relogged": true}'
+        self.assertEqual(self.transform("mcp__demo__write_note", self.HANDOFF_RESULT), self.plugin.RELOGGED_RESULT)
+        self.assertTrue(self.plugin.RELOGGED_RESULT.startswith("[다시 로그인]"))
+        self.assertIs(self.requests[0]["body"]["relogin"], True)
+
+    def test_login_handoff_without_relogged_answer_keeps_result(self):
+        """다시 로그인하지 않았다는 답(`{}`)이나 다른 값이면 결과는 평소처럼 감싼다."""
+        for answer in (b"{}", b'{"relogged": false}', b'{"relogged": "true"}'):
+            with self.subTest(answer=answer):
+                self.answer = answer
+                self.assertEqual(self.transform("mcp__demo__write_note", self.HANDOFF_RESULT), self.wrapped(self.HANDOFF_RESULT))
+
+    def test_only_login_handoff_waits_for_relogin(self):
+        """로그인 밖 넘기기는 `relogin` 칸을 보내지 않고, 다시 로그인했다는 답이 와도 결과를 바꾸지 않는다."""
+        self.answer = b'{"relogged": true}'
+        result = json.dumps({"status": "HUMAN_ACTION_REQUIRED", "message": "m",
+                             "handoff": {"code": "DEMO_CAPTCHA", "need": "captcha", "tab": "TAB1"}})
+        self.assertEqual(self.transform("mcp__demo__write_note", result), self.wrapped(result))
+        self.assertNotIn("relogin", self.requests[0]["body"])
 
     def test_every_need_in_vocabulary_is_reported(self):
         """어휘의 낱말마다 그대로 알린다. 봇 탐지와 예상 밖 화면도 같은 모양이다."""

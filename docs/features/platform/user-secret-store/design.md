@@ -5,6 +5,14 @@
 
 코드 대조 기준은 2026-12-02 의 main(`4a26a5770`)과 Hermes v0.23.5 소스(`hermes/tests/hermes_contract.py` 의 `HERMES_VERSION`)다.
 
+**PR1b 구현 개정(2026-12-02).** 구현하며 아래를 정했다. 해당 절에도 적었다.
+
+- Control Plane 은 플러그인이 로컬인지 원격인지 알 길이 없어, 대시보드 카탈로그 항목에 `transport`(`stdio`, `http`) 칸을 더했다. 이 칸이 없는 옛 대시보드면 원격 여부를 모르는 것으로 보고 지금처럼 보관 파일에도 쓰고 `bind.vault` 만 보내며 옮기기를 건너뛴다(코디네이터 결정). 그래서 PR1b 는 대시보드(카탈로그 한 칸)를 Control Plane 보다 먼저 배포한다
+- 원격 플러그인 연결은 purge 를 부르지 않는다(대시보드가 원격을 거절한다). 대조한 뒤 해제와 같은 `DELETE /api/connector-vault` 로 보관 파일만 지우고 `vault_stored` 를 거짓으로 둔다. 원격 사본은 PR3 이 다시 연다
+- `vault_stored` 가 참이면 대시보드가 지금처럼 보관 파일을 읽고, 거짓이고 암호문이 있으면 Control Plane 이 값을 본문에 넣는다(`ConnectorConnection.valuesInBody`). 칸 없는 플러그인도 빈 값을 감싸 두어 바인딩을 붙일 수 있는지를 한 규칙으로 본다
+- "위임 제한 시간 설정" 은 내장 위임 기한(`NativeDelegationSweep.DEADLINE`, 1시간)으로 읽는다
+- 값 표식, 값 받기, 실행 밖 호출의 값 찾기, 옮기기는 새 하위 기능 `connector.secret` 에 둔다. `connector.connection.application` 과 `connector.approval.application` 이 클래스 상한에 닿아 있었다([ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md)). 실행 밖 호출의 값은 대시보드 클라이언트가 `hermes.application.port.ConnectorRequestValuesSource` 로 바인딩마다 찾는다
+
 ## 요구사항 연결
 
 | ID | 해결 방법 |
@@ -328,7 +336,7 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 | [MCP 와 토큰](../mcp/README.md) 의 "하위 에이전트 session 을 등록할 때" | 끝 소식을 모든 등록에 적는다는 것과 값 받기의 "지금 도는 실행" | PR1 |
 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "보관 파일 암호화와 실행기 설계" | 실행기 정의와 실행기 절을 이 설계를 가리키게 줄이고, 보관 파일 절은 PR3 이 지운다 | PR1, PR3 |
 | [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) | 위 "Hermes 에 기대는 것" 의 첫 두 줄과 실행기 정의 | PR1 |
-| [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 의 "비밀값과 권한" | 값 없이 도구를 등록하고 값은 도구를 부를 때 env 에서 읽는다는 규칙 | PR1 |
+| [`connectors/README.md`](../../../../connectors/README.md) 의 "비밀값과 권한" | 값 없이 도구를 등록하고 값은 도구를 부를 때 env 에서 읽는다는 규칙 | PR1 |
 | [플러그인 연결](../../connectors/connector/README.md) 의 "보관 파일" 과 등록 표 | 값의 자리와 "다시 연결 필요" | PR1 |
 | [플러그인 OAuth 연결 설계](../../connectors/connector-oauth/design.md) | OAuth 파일, 대기 파일, 갱신과 취소 본문 | PR2 |
 | [대화 안 로그인 설계](../../browser/in-chat-login/design.md) 의 연결 칸 카드 | 저장 거절 문구(스펙 DECISION22). 카드가 먼저 나가면 PR1 이, PR1 이 먼저 나가면 카드 PR 이 더한다 | 나중에 머지되는 쪽 |

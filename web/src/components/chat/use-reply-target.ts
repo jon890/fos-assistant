@@ -43,3 +43,8 @@ export function jumpToMessage(
     setTimeout(() => delete element.dataset.highlight, 1500);
   });
 }
+
+/** 대화 목록이 맨 아래에서 100px 안에 있는가. 안에 있으면 새 답을 따라 내려간다. */
+export function nearBottom(element: HTMLElement): boolean {
+  return element.scrollHeight - element.scrollTop - element.clientHeight <= 100;
+}
