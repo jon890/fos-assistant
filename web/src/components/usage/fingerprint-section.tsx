@@ -32,22 +32,37 @@ function perExecution(row: BreakdownRow, currency: string): string {
  * 지문이 하나뿐이면 그리지 않는다. 견줄 것이 없어 실행당 평균만 한 줄 남고,
  * 그 줄은 무엇이 달라졌는지 아무것도 말하지 못한다. 지문이 하나도 없을 때도 같다.
  */
-export function FingerprintSection({ rows, currency }: { rows: BreakdownRow[]; currency: string }) {
+export function FingerprintSection({
+  rows,
+  currency,
+}: {
+  rows: BreakdownRow[];
+  currency: string;
+}) {
   if (rows.length < 2) return null;
 
   return (
-    <section aria-label="설정 차이" className="mb-8" data-testid="fingerprint-section">
+    <section
+      aria-label="설정 차이"
+      className="mb-8"
+      data-testid="fingerprint-section"
+    >
       <h2 className="mb-3 text-lg font-semibold">설정 차이</h2>
       <ul className="grid gap-3">
         {rows.map((row) => (
           <li key={row.key}>
             <Card className="gap-0 px-4">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <span className="text-base font-medium">설정 구분값 {shortFingerprint(row.key)}</span>
-                <span className="text-sm font-semibold tabular-nums">{perExecution(row, currency)}</span>
+                <span className="text-base font-medium">
+                  설정 구분값 {shortFingerprint(row.key)}
+                </span>
+                <span className="text-sm font-semibold tabular-nums">
+                  {perExecution(row, currency)}
+                </span>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                실행 {row.executions.toLocaleString("ko-KR")}건 · {formatSpan(row)}
+                실행 {row.executions.toLocaleString("ko-KR")}건 ·{" "}
+                {formatSpan(row)}
               </p>
             </Card>
           </li>
