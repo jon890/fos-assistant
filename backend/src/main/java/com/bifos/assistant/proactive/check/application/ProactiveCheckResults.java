@@ -19,11 +19,12 @@ import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.FindingKind;
 import com.bifos.assistant.proactive.check.domain.type.FindingReason;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -152,11 +153,19 @@ class ProactiveCheckResults {
      * 아침 브리핑의 답이다. 결과 블록을 읽지 않고 답을 그대로 보통 답 하나로 남긴다. 앞뒤 공백을 뗀 답이 {@link #SILENT} 와 같거나 비면
      * 대화와 알림을 남기지 않는다(spec DECISION42).
      */
-    CheckAnswer briefingAnswer(String output) {
+    CheckAnswer briefingAnswer(String output, BriefingContext context) {
         String answer = output == null ? "" : output.strip();
         if (answer.isEmpty() || SILENT.equals(answer)) {
-            outcome = CheckOutcome.NOTHING_NEW;
-            return new CheckAnswer("", false, true);
+            String fallback = context.lines().stream()
+                .flatMap(plugin -> plugin.lines().stream().filter(line -> !line.reference())
+                    .map(line -> plugin.title() + ": " + line.text()))
+                .collect(Collectors.joining("\n"));
+            if (fallback.isEmpty()) {
+                outcome = CheckOutcome.NOTHING_NEW;
+                return new CheckAnswer("", false, true);
+            }
+            outcome = CheckOutcome.FINDINGS;
+            return new CheckAnswer(fallback, false, false);
         }
         outcome = CheckOutcome.FINDINGS;
         return new CheckAnswer(output, false, false);

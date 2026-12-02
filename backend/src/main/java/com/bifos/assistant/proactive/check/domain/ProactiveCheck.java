@@ -15,6 +15,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -96,6 +97,11 @@ public class ProactiveCheck {
     @Column(name = "writes_allowed", nullable = false, updatable = false)
     private boolean writesAllowed;
 
+    /** 브리핑이 시작될 때 고른 전문 에이전트다. 이전 브리핑과 다른 계기는 null 이다. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "delegate_agent_ids", columnDefinition = "JSON", updatable = false)
+    private List<Long> delegateAgentIds;
+
     /** Control Plane 이 검사해 다시 쓴 다섯 칸 보고다. */
     @Convert(converter = CheckReportJsonConverter.class)
     @JdbcTypeCode(SqlTypes.JSON)
@@ -136,6 +142,11 @@ public class ProactiveCheck {
      */
     public boolean directWritesAllowed() {
         return writesAllowed && trigger != CheckTrigger.BRIEFING;
+    }
+
+
+    public void recordBriefingDelegates(List<Long> agentIds) {
+        delegateAgentIds = List.copyOf(agentIds);
     }
 
 
