@@ -3,6 +3,7 @@ import { CareerError, errorClass, type CareerErrorCode, type FetchLike } from ".
 
 const apiBase = "https://api.github.com";
 const readmePath = "README.md";
+const chartPath = "agent-usage.svg";
 
 const repoSchema = z.object({ default_branch: z.string().min(1) });
 const refSchema = z.object({ object: z.object({ sha: z.string().min(1) }) });
@@ -44,7 +45,7 @@ function refPath(branch: string): string {
   return `heads/${branch.split("/").map(encodeURIComponent).join("/")}`;
 }
 
-/** 프로필 저장소의 README.md를 읽고 갱신한다. */
+/** 프로필 저장소의 README.md를 읽고, README.md와 사용량 차트(agent-usage.svg)를 갱신한다. */
 export class GithubProfileRepo {
   private readonly token: () => Promise<string>;
   private readonly repoPath: string;
@@ -84,11 +85,15 @@ export class GithubProfileRepo {
     };
   }
 
-  /** 검토한 브랜치와 커밋이 그대로일 때만 README를 커밋한다. 브랜치는 강제로 옮기지 않는다. */
+  /**
+   * 검토한 브랜치와 커밋이 그대로일 때만 README를 커밋한다. 브랜치는 강제로 옮기지 않는다.
+   * `chart` 가 있으면 사용량 차트도 같은 커밋에 넣어, 배지 숫자와 차트가 따로 바뀐 상태가 보이지 않게 한다.
+   */
   async commitProfile(
     readme: string,
     message: string,
     expected: { branch: string; head: string },
+    chart?: string,
   ): Promise<{ changed: boolean; commitSha: string; branch: string }> {
     const token = await this.token();
     const branch = await this.defaultBranch(token);
@@ -99,10 +104,12 @@ export class GithubProfileRepo {
     const baseTree = this.parse(commitSchema, await this.send(token, { method: "GET", path: `/git/commits/${head}` }))
       .tree.sha;
     const readmeBlob = await this.createSha(token, "/git/blobs", { content: readme, encoding: "utf-8" });
-    const tree = await this.createSha(token, "/git/trees", {
-      base_tree: baseTree,
-      tree: [{ path: readmePath, mode: "100644", type: "blob", sha: readmeBlob }],
-    });
+    const entries = [{ path: readmePath, mode: "100644", type: "blob", sha: readmeBlob }];
+    if (chart !== undefined) {
+      const chartBlob = await this.createSha(token, "/git/blobs", { content: chart, encoding: "utf-8" });
+      entries.push({ path: chartPath, mode: "100644", type: "blob", sha: chartBlob });
+    }
+    const tree = await this.createSha(token, "/git/trees", { base_tree: baseTree, tree: entries });
     // 이미 같은 내용이면 빈 커밋을 만들지 않는다.
     if (tree === baseTree) return { changed: false, commitSha: head, branch };
     const commit = await this.createSha(token, "/git/commits", { message, tree, parents: [head] });

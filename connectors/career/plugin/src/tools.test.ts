@@ -37,6 +37,21 @@ describe("GitHub 프로필 도구", () => {
   const repo = "octo-example/octo-example";
   const gh = `https://api.github.com/repos/${repo}`;
   const readme = "# 프로필\n\n합성 README 입니다.\n";
+  test("update_github_profile 은 chart 를 받으면 README 와 agent-usage.svg 를 한 커밋으로 올린다", async () => {
+    const { calls, tools } = connected();
+    const chart = '<svg xmlns="http://www.w3.org/2000/svg"><text>1.0B</text></svg>\n';
+    const result = await tools.call("update_github_profile", { readme, chart, ...reviewed });
+    expect(result.isError).toBeUndefined();
+    const blobs = calls.filter((call) => call.url.endsWith("/git/blobs"));
+    expect(blobs.map((call) => call.body.content)).toEqual([readme, chart]);
+    const tree = calls.find((call) => call.url.endsWith("/git/trees"));
+    expect(tree!.body.tree.map((entry: { path: string }) => entry.path)).toEqual(["README.md", "agent-usage.svg"]);
+    expect(calls.filter((call) => call.method === "POST" && call.url.endsWith("/git/commits"))).toHaveLength(1);
+    const commit = calls.find((call) => call.method === "POST" && call.url.endsWith("/git/commits"));
+    expect(commit!.body.message).toBe("docs: 프로필 README 와 사용량 차트를 갱신한다");
+    expect(calls.filter((call) => call.method === "PATCH")).toHaveLength(1);
+  });
+
   // 가짜 SHA 만 쓴다. headA 는 변경안을 검토할 때 get_github_profile 이 돌려준 값이다.
   const headA = "a".repeat(40);
   const headB = "b".repeat(40);
@@ -115,7 +130,9 @@ describe("GitHub 프로필 도구", () => {
   const rejected = [
     ["months 를 넘기면", { readme, months: ["2031-01"], ...reviewed }],
     ["숫자 total 을 더하면", { readme, total: "97.9B", ...reviewed }],
-    ["chart 를 더하면", { readme, chart: "<svg/>", ...reviewed }],
+    ["chart 가 SVG 문서가 아니면", { readme, chart: "<html></html>", ...reviewed }],
+    ["chart 가 </svg> 로 끝나지 않으면", { readme, chart: "<svg>", ...reviewed }],
+    ["chart 가 65,537바이트면", { readme, chart: `<svg>${"a".repeat(65_531)}</svg>`, ...reviewed }],
     ["readme 가 공백뿐", { readme: "  \n", ...reviewed }],
     ["readme 가 65,537바이트", { readme: "a".repeat(65_537), ...reviewed }],
     // expectedBranch 와 expectedHead 가 생기기 전에 저장된 승인은 최신 head 로 실행하지 않고 거절한다.
