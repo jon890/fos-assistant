@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -250,6 +251,26 @@ public class BrowserLogins {
             return reenter(entry);
         } finally {
             entry.lock.unlock();
+        }
+    }
+
+
+    /**
+     * 다시 로그인이 끝나지 않아 남긴 로그인 탭을 그 넘기기의 카드가 이어받는다(설계 「PR3 꺼내기 전 확인」 의 결과 표). 받은 값은 없어 끝나도 저장하지
+     * 않는다. 이미 기록이 있거나 닫힌 넘기기면 탭을 닫는다.
+     */
+    public void adopt(UUID key, Long userId, Relogin result) {
+        if (result.tab() == null) {
+            return;
+        }
+        LoginEntry entry = new LoginEntry(userId, clock.instant());
+        entry.tab = result.tab();
+        entry.site = result.site();
+        entry.progress = result.progress();
+        entry.step = result.step();
+        entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
+        if (closed.containsKey(key) || entries.putIfAbsent(key, entry) != null) {
+            close(entry, ALL_FIELDS);
         }
     }
 
