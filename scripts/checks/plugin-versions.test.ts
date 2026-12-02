@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 const SCRIPT = join(import.meta.dirname, "check-plugin-versions.ts");
-const MAIL = "hermes/connectors/mail";
+const MAIL = "connectors/mail";
 const CAREER = "connectors/career";
 
 function manifest(name: string, version?: string): string {
@@ -74,7 +74,7 @@ test("설치되는 파일만 바꾸고 버전을 그대로 두면 플러그인 �
     const result = repo.check();
     assert.equal(result.code, 1);
     assert.match(result.output, /mail 의 설치되는 파일이 바뀌었는데 버전이 그대로다/);
-    assert.match(result.output, /hermes\/connectors\/mail\/src\/server\.ts/);
+    assert.match(result.output, /connectors\/mail\/src\/server\.ts/);
   });
 });
 
@@ -165,8 +165,8 @@ test("base 에 CHANGELOG.md 가 없던 플러그인은 첫 기록이라 비교�
 
 test("새 플러그인은 비교하지 않는다", () => {
   withRepository(RECORDED, (repo) => {
-    repo.write("hermes/connectors/notes/.claude-plugin/plugin.json", manifest("notes", "0.1.0"));
-    repo.write("hermes/connectors/notes/src/server.ts", "export {};\n");
+    repo.write("connectors/notes/.claude-plugin/plugin.json", manifest("notes", "0.1.0"));
+    repo.write("connectors/notes/src/server.ts", "export {};\n");
     repo.commit();
     assert.equal(repo.check().code, 0);
   });

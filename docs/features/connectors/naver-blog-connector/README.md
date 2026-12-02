@@ -4,10 +4,10 @@
 
 사용자가 「내 브라우저」 에 로그인해 둔 네이버 계정의 임시저장 글을 읽고 고치며, 블로그 글을 임시저장하는 범용 플러그인의 개발 문서다.
 
-covers: `hermes/connectors/naver-blog/`, `test/model-eval/blog/`, `test/model-eval/control-plane.ts`
+covers: `connectors/naver-blog/`, `test/model-eval/blog/`, `test/model-eval/control-plane.ts`
 
-코드는 [`hermes/connectors/naver-blog/`](../../../../hermes/connectors/naver-blog) 에 있다.
-이 문서는 도구와 정책, 초안의 모양, 임시저장 글 읽기와 덮어쓰기, 보안, 설정 안내, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [네이버 블로그 플러그인 README](../../../../hermes/connectors/naver-blog/README.md) 가 갖는다.
+코드는 [`connectors/naver-blog/`](../../../../connectors/naver-blog) 에 있다.
+이 문서는 도구와 정책, 초안의 모양, 임시저장 글 읽기와 덮어쓰기, 보안, 설정 안내, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [네이버 블로그 플러그인 README](../../../../connectors/naver-blog/README.md) 가 갖는다.
 결정과 근거는 [ADR-20261007 / naver-blog-connector](../../../adr/ADR-20261007-naver-blog-connector.md), [ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md), [ADR-20261009 / naver-blog-overwrite](../../../../hermes/docs/adr/ADR-20261009-naver-blog-overwrite.md) 에 있다.
 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
@@ -470,20 +470,20 @@ CDP 명령 실패와 중단은 기존 오류 문장을 유지하고, 작업 전�
 어느 도구든 선언하지 않은 예외로 끝나면 guard 가 `{"naver_blog_diagnostic":{"tool":"save_draft","error_class":"typeerror","stage":"unknown"}}` 한 줄을 더한다. 서버 시작 실패는 `NAVER_BLOG_MCP_START_FAILED` 줄 뒤에 `tool: "server"`, `stage: "start"` 줄을, 작업 프로세스를 띄우지 못하면 `tool: "worker"`, `stage: "worker_spawn"` 줄을 남긴다.
 분리해 띄운 작업 프로세스는 표준 오류가 없으므로, 작업이 선언하지 않은 예외로 끝나면 작업 상태의 `error.error_class`(선언된 도구 오류면 그 코드, 아니면 예외 종류의 소문자 이름)에 남는다. 승인 확인이 거절되면 `error.authorize_reason` 에 `transport_<예외 종류>`, `http_<상태>`, `response` 가 남는다. 사용자 문구용 고정 코드 칸 `error.reason`(Control Plane 의 `error_reason`)에는 넣지 않는다.
 
-주소, 블로그 아이디, 글, 브라우저가 준 원문, CDP 주소, 파일 경로는 싣지 않는다. 클래스 이름 모양(`[A-Za-z0-9_.-]`, 80자까지)이 아닌 진단 값은 버리고, 고정 문구에 `/`, `@`, `\` 가 있으면 문구를 버린다. `hermes/connectors/naver-blog/tests/category-diagnostics.test.ts` 가 세 단계 실패와 이 제한을, `read-popup.test.ts` 가 늦게 뜬 알림 세 가지의 처리를 지킨다.
+주소, 블로그 아이디, 글, 브라우저가 준 원문, CDP 주소, 파일 경로는 싣지 않는다. 클래스 이름 모양(`[A-Za-z0-9_.-]`, 80자까지)이 아닌 진단 값은 버리고, 고정 문구에 `/`, `@`, `\` 가 있으면 문구를 버린다. `connectors/naver-blog/tests/category-diagnostics.test.ts` 가 세 단계 실패와 이 제한을, `read-popup.test.ts` 가 늦게 뜬 알림 세 가지의 처리를 지킨다.
 
 이 줄은 Hermes 가 플러그인 MCP 서버(Hermes 프로세스의 자식)의 표준 오류를 모아 두는 그 profile 의 `logs/mcp-stderr.log` 에 남는다. Hermes 의 이 동작은 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「MCP 자식의 표준 오류」 가 갖는다. 대시보드의 연결 확인(`session_status`)은 자식의 표준 오류를 버리므로 그 경로에서는 남지 않는다.
 
 ## 서버와 검사
 
-[플러그인 만들기](../../../../hermes/connectors/README.md) 의 「MCP 서버」 를 따른다. 같은 묶음 파일이 `--worker <작업 파일>` 인자로 작업 프로세스가 된다.
+[플러그인 만들기](../../../../connectors/README.md) 의 「MCP 서버」 를 따른다. 같은 묶음 파일이 `--worker <작업 파일>` 인자로 작업 프로세스가 된다.
 CDP 는 Bun 의 WebSocket 으로 직접 부르고 브라우저 자동화 라이브러리를 들이지 않는다.
 
 일반 검사는 `tests/`의 가짜 CDP 서버가 중계처럼 HTTP 창구와 WebSocket 명령에 답한다.
 커서 회귀는 전용 임시 profile의 로컬 headless Chrome에서 합성 HTML을 열어 실제 DOM과 CDP 입력을 검증한다.
 제목·본문 입력 회귀는 `Control+A`를 쓰는 기존 키 계약에 맞춰 Linux Chrome 환경에서 실행한다.
 실제 네이버와 사용자 브라우저에는 닿지 않는다. Chrome이 없으면 테스트를 생략하지 않고 실패한다.
-기본 `bun run test`는 Linux에서 설치된 Chrome을 쓰고, macOS에서는 `hermes/connectors/naver-blog/scripts/test.Dockerfile`로 Linux Chromium과 Bun 1.3.14를 실행한다.
+기본 `bun run test`는 Linux에서 설치된 Chrome을 쓰고, macOS에서는 `connectors/naver-blog/scripts/test.Dockerfile`로 Linux Chromium과 Bun 1.3.14를 실행한다.
 `node scripts/checks/check-connectors.ts`도 이 기본 경로를 부른다. macOS에는 실행 중인 Docker와 Git이 필요하다.
 첫 실행은 이미지를 내려받아 만들고, 각 실행은 잠금 파일에 정해진 패키지를 설치한다.
 검사에는 Git으로 추적하는 공개 코드와 합성 fixture만 복사한다. 개인 환경 파일, 사진과 실제 profile은 넣지 않고, 실행마다 임시 profile과 자기 컨테이너를 정리한다.
@@ -493,8 +493,8 @@ macOS Chrome의 기존 본문 Delete 명령 대기는 아직 해결하지 않았
 
 ```bash
 # cwd: 저장소 root
-bun run --cwd hermes/connectors/naver-blog test
-bun run --cwd hermes/connectors/naver-blog test -- ./tests/editor-focus.chrome.test.ts
+bun run --cwd connectors/naver-blog test
+bun run --cwd connectors/naver-blog test -- ./tests/editor-focus.chrome.test.ts
 node scripts/checks/check-connectors.ts
 ```
 

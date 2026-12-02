@@ -72,7 +72,7 @@ export const RULES: Rule[] = [
   {
     label: "위험:금융",
     paths: [
-      "hermes/connectors/tossinvest/*",
+      "connectors/tossinvest/*",
       "backend/src/main/java/com/bifos/assistant/connector/financial/*",
       "backend/src/main/java/com/bifos/assistant/connector/approval/application/*Financial*",
       "backend/src/main/java/com/bifos/assistant/connector/approval/application/dto/Financial*",

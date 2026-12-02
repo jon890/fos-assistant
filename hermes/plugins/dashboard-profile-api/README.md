@@ -75,7 +75,7 @@ API server 의 session 응답은 provider 를 주지 않는다. 그 값은 Herme
 
 **Hermes 버전을 올리면 표 이름과 칸 이름을 다시 확인한다.** 이름이 바뀌면 이 경로가 503 으로 답하고 Control Plane 은 그 자식을 가격 미확인으로 남긴다.
 
-**카탈로그 응답.** `fields[]` 는 manifest 의 칸 그대로(`env`, `options` 포함)이고 `verify` 는 `{tool}` 이다. `schema: 3` 은 `verify` 가 null 이다. `owner_browser` 는 `owner_browser_env` 를 선언했는지이고 env 이름은 내지 않는다. `owner_browser_login_url` 은 선언한 `https` 주소나 null 이다. 옛 대시보드 plugin 은 두 칸을 내지 않고 Control Plane 은 거짓과 null 로 읽는다. `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 옛 대시보드 plugin 은 내지 않고 Control Plane 은 어느 코드도 받지 않는 것으로 읽는다([ADR-20261013 / unknown-retry-key](../../../docs/adr/ADR-20261013-unknown-retry-key.md)). `use_cases` 는 검사를 통과한 사용 사례가 하나 이상일 때만 `{id, title, prompt, description?}` 배열로 낸다. 없으면 칸이 없고 옛 Control Plane 은 읽지 않는다. 형식은 [`hermes/connectors/README.md`](../../connectors/README.md) 의 「사용 사례 선언」 이 갖는다.
+**카탈로그 응답.** `fields[]` 는 manifest 의 칸 그대로(`env`, `options` 포함)이고 `verify` 는 `{tool}` 이다. `schema: 3` 은 `verify` 가 null 이다. `owner_browser` 는 `owner_browser_env` 를 선언했는지이고 env 이름은 내지 않는다. `owner_browser_login_url` 은 선언한 `https` 주소나 null 이다. 옛 대시보드 plugin 은 두 칸을 내지 않고 Control Plane 은 거짓과 null 로 읽는다. `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 옛 대시보드 plugin 은 내지 않고 Control Plane 은 어느 코드도 받지 않는 것으로 읽는다([ADR-20261013 / unknown-retry-key](../../../docs/adr/ADR-20261013-unknown-retry-key.md)). `use_cases` 는 검사를 통과한 사용 사례가 하나 이상일 때만 `{id, title, prompt, description?}` 배열로 낸다. 없으면 칸이 없고 옛 Control Plane 은 읽지 않는다. 형식은 [`connectors/README.md`](../../../connectors/README.md) 의 「사용 사례 선언」 이 갖는다.
 `toolsets` 와 `attachments` 는 manifest 에 없으면 빈 목록과 거짓이다. 옛 대시보드 plugin 은 두 칸을 내지 않고, Control Plane 은 없는 칸을 같은 기본값으로 읽는다.
 `single_binding` 은 boolean 이고 선언이 없으면 거짓이다. 옛 대시보드 plugin 은 이 칸을 내지 않고, Control Plane 은 없는 칸을 거짓으로 읽는다. `sandbox_required` 는 싣지 않는다. 대시보드가 바인딩 설치에서 직접 판정한다([ADR-20261008 / connector-binding-guards](../../../docs/adr/ADR-20261008-connector-binding-guards.md)).
 `tools` 는 `{<이름>: {risk, approval, title, grant, outbound, conversation_grant, identifiers, description, arg_labels}}` 이고 `approval`, `grant`, `outbound`, `conversation_grant`, `identifiers` 는 기본값을 채운 값이다. 옛 대시보드 plugin 은 `conversation_grant` 를 내지 않고, Control Plane 은 없는 칸을 거짓으로 읽는다. `attended_only` 는 선언이 참일 때만 넣고, boolean 이 아닌 선언은 그 플러그인을 카탈로그에서 뺀다. `payment_context` 도 참일 때만 넣고, boolean 이 아니거나 `READ` 가 아닌 도구의 선언은 그 플러그인을 카탈로그에서 뺀다. `pending` 은 선언한 도구의 정책에만 `"replace"` 로 넣고, 다른 값이거나 `approval` 이 `required` 가 아닌 도구의 선언은 그 플러그인을 카탈로그에서 뺀다. 이 칸을 모르는 옛 대시보드 plugin 은 모르는 칸이 있는 도구 선언으로 보고 그 플러그인을 카탈로그에서 뺀다. `schema: 1` 은 `verify.tool` 과 `options.tool` 만 `READ` 로 담는다.
@@ -84,10 +84,10 @@ API server 의 session 응답은 provider 를 주지 않는다. 그 값은 Herme
 검증과 원래 키 호환은 [승인 인자 표시 이름](../../../docs/features/connectors/connector-policy/README.md#승인-인자-표시-이름)이 갖는다.
 `schema` 가 없는 응답은 `1` 로 읽는다. `operator_env` 의 이름과 값, `errors` 는 담지 않는다.
 `skills` 는 붙인 에이전트에 설치할 수 있는 스킬의 이름 목록이고 이름 순이다. `plugin.json` 의 스킬과 `assistant.json` 의 `agent_skills` 스킬을 합친다. 이름은 `SKILL.md` 앞머리의 `name` 이고, 없으면 디렉터리 이름이다. 본문은 담지 않는다.
-`agent_skills` 는 에이전트용 스킬이 있을 때만 응답에 넣는 `[{name, sandbox_env}]` 다. 옛 대시보드 plugin 은 내지 않는다. 설치 조건은 [플러그인 만들기](../../connectors/README.md) 의 「에이전트용 스킬」 이 갖는다.
+`agent_skills` 는 에이전트용 스킬이 있을 때만 응답에 넣는 `[{name, sandbox_env}]` 다. 옛 대시보드 plugin 은 내지 않는다. 설치 조건은 [플러그인 만들기](../../../connectors/README.md) 의 「에이전트용 스킬」 이 갖는다.
 `fields` 가 빈 목록인 플러그인도 받는다. 값을 받지 않는 일반 MCP 서버다.
 `icon`은 `{media_type, data}`이거나 null이다. `link`와 `readme_url`은 각각 500자 이하의 HTTPS·ASCII 주소나 null이다. 주소 하나가 틀려도 그 칸만 비우고 플러그인과 다른 칸은 유지한다. `link_kind`는 `project`거나 `service`이며 없거나 모르는 값은 `service`다. Control Plane은 옛 응답의 주소를 null로 읽고 웹에 `readmeUrl`, `linkKind`로 낸다. 두 링크의 검사와 화면 계약은 [플러그인 카드 ADR](../../../docs/adr/ADR-20261008-connector-card.md)의 「두 링크로 확장한 계약」이 갖는다.
-`version`, `changes`, `changelog_url`은 값이 있을 때만 넣는다. 이 칸을 모르는 옛 Control Plane은 읽지 않는다. `version`은 정의 파일(Claude Code, 이식형, Codex 순)에서 `version` 칸이 있는 첫 값이고 `0.2.0` 같은 숫자 세 자리다. `changes`는 플러그인 root의 `CHANGELOG.md`에서 읽은 최근 1~3개 버전의 `[{version, date, items[]}]`이고 버전이 없으면 읽지 않는다. `changelog_url`은 `assistant.json`의 같은 칸이며 `readme_url`과 같은 링크 검사를 쓴다. 셋 가운데 무엇이 틀려도 그 칸만 빠진다. 변경 기록의 꼴은 [플러그인 만들기](../../connectors/README.md)의 "버전과 바뀐 점"이 갖는다.
+`version`, `changes`, `changelog_url`은 값이 있을 때만 넣는다. 이 칸을 모르는 옛 Control Plane은 읽지 않는다. `version`은 정의 파일(Claude Code, 이식형, Codex 순)에서 `version` 칸이 있는 첫 값이고 `0.2.0` 같은 숫자 세 자리다. `changes`는 플러그인 root의 `CHANGELOG.md`에서 읽은 최근 1~3개 버전의 `[{version, date, items[]}]`이고 버전이 없으면 읽지 않는다. `changelog_url`은 `assistant.json`의 같은 칸이며 `readme_url`과 같은 링크 검사를 쓴다. 셋 가운데 무엇이 틀려도 그 칸만 빠진다. 변경 기록의 꼴은 [플러그인 만들기](../../../connectors/README.md)의 "버전과 바뀐 점"이 갖는다.
 
 **`POST /api/profiles` 는 틀을 쓰지 못하면 만든 것을 지운다.**
 본문은 `name`, `no_skills`, `description` 만 받는다. `clone_from` 은 다른 profile 의 `.env` 를 끌어오므로 400 이다.
@@ -119,7 +119,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 **plugin 은 플러그인의 이름을 코드에 두지 않는다.**
 운영 목록의 plugin 디렉터리마다 `assistant.json` 을 읽어 카탈로그로 내고, 선택지와 확인 도구를 대신 부른다. `assistant.json` 이 없으면 옛 이름 `connector.json` 을 같은 규칙으로 읽고, 둘 다 있으면 그 플러그인을 카탈로그에서 뺀다([ADR-20261026 / plugin-standard-format](../../docs/adr/ADR-20261026-plugin-standard-format.md)).
 둘 다 없으면 표준 플러그인으로 읽는다. 아래 「`assistant.json` 이 없는 플러그인」 이 규칙을 갖는다.
-`assistant.json` 의 형식은 [플러그인 연결](../../connectors/README.md) 의 「assistant.json」 이 소유한다. 플러그인 경로가 설치와 확인에서 뜻하는 것은 [플러그인 설치](../../../docs/features/connectors/connector/README.md) 의 「대시보드 plugin 계약」 이 소유한다. 근거는 [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 에 있다.
+`assistant.json` 의 형식은 [플러그인 연결](../../../connectors/README.md) 의 「assistant.json」 이 소유한다. 플러그인 경로가 설치와 확인에서 뜻하는 것은 [플러그인 설치](../../../docs/features/connectors/connector/README.md) 의 「대시보드 plugin 계약」 이 소유한다. 근거는 [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 에 있다.
 
 **운영 목록은 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` 로 받는다.** 플러그인 이름마다 값 하나를 둔 JSON object 다.
 
@@ -206,7 +206,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 - profile 확인과 자식의 env 는 `execute` 와 같다. 다만 첨부, 출력, 브라우저 env 는 모두 빈 값이다
 - 선언의 `tool` 이 `tools/list` 에서 읽기 전용이 아니면 부르지 않는다. 쪽은 4쪽까지 읽고 전체 제한은 30초다. 동시 호출 한도는 `call`, `execute` 와 함께 쓴다
 - 항목마다 식별자, 받은 시각, 라벨만 돌려주고 `skip_labels` 가 붙은 항목은 뺀다. 도구 결과의 다른 칸은 응답과 로그에 싣지 않는다
-- 선언 칸은 [플러그인 만들기](../../connectors/README.md) 의 「사건 감지 선언」 이 갖는다
+- 선언 칸은 [플러그인 만들기](../../../connectors/README.md) 의 「사건 감지 선언」 이 갖는다
 
 **소유 기록 `.fos-connectors.json` 은 바인딩할 때의 서버 정의를 갖는다.**
 
