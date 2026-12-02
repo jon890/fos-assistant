@@ -26,6 +26,8 @@ const waits = useSkippedWaits();
 /** Asia/Seoul 2026-12-02 07:00 이다. 미국 동부는 2026-12-01 17:00 이다. */
 const NOW = Date.parse("2026-12-01T22:00:00Z");
 const HOUR = 60 * 60 * 1000;
+/** 결과의 숫자와 겹치지 않는 지어낸 계좌 순번이다. 줄에 나오면 안 된다. */
+const ACCOUNT_SEQ = "918273645";
 const kst = (time: number) =>
   new Date(time + 9 * HOUR).toISOString().slice(0, 19) + "+09:00";
 
@@ -148,7 +150,7 @@ const page = (conditionalOrders: unknown[], nextCursor: string | null = null) =>
 function server(fake: FakeToss) {
   return createTossinvestServer({
     apiBase: fake.url,
-    env: { ...credentials, TOSSINVEST_ACCOUNT_SEQ: "7" },
+    env: { ...credentials, TOSSINVEST_ACCOUNT_SEQ: ACCOUNT_SEQ },
   });
 }
 
@@ -341,11 +343,19 @@ describe("get_briefing_lines", () => {
         ],
       });
 
-      expect(await lines(fake)).toEqual([
+      const result = await lines(fake);
+      expect(result).toEqual([
         "조건주문 발동: 삼성전자 매도 주문(2026-12-01 11:00), 체결됨",
         "조건주문 발동: SK하이닉스 매도 주문(2026-12-02 04:00), 체결되지 않고 끝남",
         "조건주문 발동: Fake Nvidia 매수 주문(2026-12-02 05:00), 아직 체결되지 않음",
       ]);
+      // 계좌 헤더로 보낸 계좌 순번이 줄에 들어가지 않는다.
+      expect(
+        fake
+          .seen("GET", "/api/v1/orders")[0]!
+          .headers.get("x-tossinvest-account"),
+      ).toBe(ACCOUNT_SEQ);
+      expect(JSON.stringify(result)).not.toContain(ACCOUNT_SEQ);
       expect(fake.seen("GET", "/api/v1/conditional-orders")).toHaveLength(3);
       expect(fake.seen("GET", "/api/v1/stocks")[0]!.query.get("symbols")).toBe(
         "005930,000660,NVDA",
