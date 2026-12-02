@@ -19,6 +19,8 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
  */
 export const BRIEFING_BUDGET = { optional: 7_000, names: 8_000 };
 const PAGE_LIMIT = "100";
+/** Control Plane 이 플러그인 하나의 줄에 두는 글자 수 상한이다(hermes/connectors/README.md 의 「브리핑 선언」). */
+export const LINES_MAX_CHARS = 2_000;
 const MOVERS_MAX = 3;
 const UNCONFIRMED = "조건주문으로 나간 주문인지 확인하지 못함";
 
@@ -325,7 +327,7 @@ async function conditionalLines(
   holdings: Row,
   orders: Row[],
   started: number,
-): Promise<Line[]> {
+): Promise<string[]> {
   if (orders.length === 0) return [];
   const { matched, exhausted } = await triggeredBy(
     client,
@@ -386,6 +388,36 @@ export function registerBriefingTools(
       assetLine(client, holdings, now, started),
       conditionalLines(client, holdings, orders, started),
     ]);
-    return { lines: [...(asset ? [asset] : []), ...conditional] };
+    return { lines: fitLines(asset, conditional) };
   });
 }
+
+/**
+ * 줄 글자 수(코드 포인트)의 합이 Control Plane 의 플러그인당 상한을 넘지 않게 고른다. 넘으면 그 플러그인의 줄이 모두 버려진다.
+ * 자산 줄, 조건주문으로 확인한 줄, 확인하지 못한 줄 차례로 넣고, 넣지 못한 주문은 건수만 한 줄로 알린다.
+ */
+export function fitLines(asset: Line | null, orderLines: string[]): Line[] {
+  const size = (line: Line) =>
+    Array.from(typeof line === "string" ? line : line.text).length;
+  const confirmed = orderLines.filter((line) =>
+    line.startsWith("조건주문 발동"),
+  );
+  const rest = orderLines.filter((line) => !line.startsWith("조건주문 발동"));
+  const ordered = [...confirmed, ...rest];
+  const lines: Line[] = asset ? [asset] : [];
+  let used = asset ? size(asset) : 0;
+  for (const [index, line] of ordered.entries()) {
+    const left = ordered.length - index - 1;
+    const reserve = left > 0 ? size(omittedLine(left + 1)) : 0;
+    if (used + size(line) + reserve > LINES_MAX_CHARS) {
+      lines.push(omittedLine(ordered.length - index));
+      return lines;
+    }
+    lines.push(line);
+    used += size(line);
+  }
+  return lines;
+}
+
+const omittedLine = (count: number) =>
+  `직전 24시간 주문 ${count}건은 줄이 길어 넣지 못함. 토스증권에서 주문 내역을 확인해야 함`;

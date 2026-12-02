@@ -7,7 +7,11 @@ import {
   test,
 } from "bun:test";
 import manifest from "../assistant.json";
-import { BRIEFING_BUDGET } from "../src/briefing-tools.ts";
+import {
+  BRIEFING_BUDGET,
+  LINES_MAX_CHARS,
+  fitLines,
+} from "../src/briefing-tools.ts";
 import { createTossinvestServer } from "../src/server.ts";
 import {
   FakeToss,
@@ -504,6 +508,47 @@ describe("get_briefing_lines", () => {
     } finally {
       fake.stop();
     }
+  });
+});
+
+describe("fitLines", () => {
+  const chars = (lines: ReturnType<typeof fitLines>) =>
+    lines.reduce(
+      (sum, line) =>
+        sum + Array.from(typeof line === "string" ? line : line.text).length,
+      0,
+    );
+
+  test("줄이 많으면 상한 안에서 확인한 발동 줄을 먼저 넣고 나머지는 건수로 알린다", () => {
+    const asset = {
+      text: "총 평가금액 1,000,000원. 기준 거래일: 국내 2026-12-01",
+      reference: true as const,
+    };
+    const unconfirmed = Array.from(
+      { length: 40 },
+      (_, index) =>
+        `주문: 삼성전자 매수 주문(2026-12-02 0${index % 10}:00), 체결됨. 조건주문으로 나간 주문인지 확인하지 못함`,
+    );
+    const confirmed =
+      "조건주문 발동: SK하이닉스 매도 주문(2026-12-01 11:00), 체결됨";
+
+    const lines = fitLines(asset, [...unconfirmed, confirmed]);
+
+    expect(chars(lines)).toBeLessThanOrEqual(LINES_MAX_CHARS);
+    expect(lines[0]).toEqual(asset);
+    expect(lines[1]).toBe(confirmed);
+    const shown = lines.length - 3;
+    expect(lines.at(-1)).toBe(
+      `직전 24시간 주문 ${40 - shown}건은 줄이 길어 넣지 못함. 토스증권에서 주문 내역을 확인해야 함`,
+    );
+  });
+
+  test("상한 안이면 줄을 그대로 둔다", () => {
+    expect(
+      fitLines(null, [
+        "조건주문 발동: 삼성전자 매도 주문(2026-12-01 11:00), 체결됨",
+      ]),
+    ).toEqual(["조건주문 발동: 삼성전자 매도 주문(2026-12-01 11:00), 체결됨"]);
   });
 });
 
