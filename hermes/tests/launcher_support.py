@@ -64,7 +64,7 @@ def relay_entry(case, profile, connector, values_url, vault="c1"):
     state[connector] = current
     state_path.write_text(json.dumps(state), encoding="utf-8")
     config_path = profile / "config.yaml"
-    config = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    config = (yaml.safe_load(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}) or {}
     config.setdefault("mcp_servers", {})[current["mcp_server"]] = current["server"]
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
     state_module = sys.modules[plugin.__name__ + ".connector_state"]

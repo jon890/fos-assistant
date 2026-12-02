@@ -222,14 +222,58 @@ def _launcher_current(manifest: dict, server: dict) -> bool:
             and isinstance(revision, str) and bool(REVISION_RE.match(revision)))
 
 
-def _binding_env(profile_dir: pathlib.Path, manifest: dict, entry: dict) -> dict:
+REQUEST_VALUE_KEYS = frozenset({"values", "oauth_token_url"})
+TOKEN_URL_MAX = 4096
+
+
+def _token_url_ok(value) -> bool:
+    """본문의 통로 주소다. 빈 글이거나 http(s) 이고 공백과 제어 글자가 없다."""
+    return isinstance(value, str) and (value == "" or (
+        value.startswith(("https://", "http://")) and len(value) <= TOKEN_URL_MAX
+        and not any(ord(ch) < 0x21 or ord(ch) == 0x7f for ch in value)))
+
+
+def _request_field_env(manifest: dict, body: dict) -> dict | None:
+    """Control Plane 이 요청 본문에 넣은 그 연결의 칸 env 값이다. 본문에 `values` 가 없으면 None 이다.
+
+    `values` 는 칸 key 의 문자열 사전이다. 지금 manifest 에 없는 key 는 버리고(칸을 뺀 플러그인의 옛 연결), 없는 칸은 빈 값이다.
+    `oauth_token_url` 은 `values` 와 함께, `oauth` 를 선언한 플러그인에만 받는다. 모양이 틀리면 `ValueError` 다. 메시지에 값이 없다
+    (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
+    """
+    if "values" not in body:
+        if "oauth_token_url" in body:
+            raise ValueError("oauth_token_url 은 values 와 함께만 받는다")
+        return None
+    values = body["values"]
+    if not isinstance(values, dict) or any(not isinstance(key, str) for key in values):
+        raise ValueError("values 가 칸 key 의 사전이 아니다")
+    env = {}
+    for field in manifest["fields"]:
+        value = values.get(field["key"], "")
+        if not isinstance(value, str) or any(ch in value for ch in "\r\n\0"):
+            raise ValueError("values 의 값이 올바르지 않다")
+        env[field["env"]] = value
+    if "oauth_token_url" in body:
+        if manifest.get("oauth_env") is None or not _token_url_ok(body["oauth_token_url"]):
+            raise ValueError("oauth_token_url 이 올바르지 않다")
+        env[manifest["oauth_env"]] = body["oauth_token_url"]
+    elif manifest.get("oauth_env") is not None:
+        env[manifest["oauth_env"]] = ""
+    return env
+
+
+def _binding_env(profile_dir: pathlib.Path, manifest: dict, entry: dict, body: dict | None = None) -> dict:
     """바인딩의 칸 env 값이다. `{env 이름: 값}` 이고 비운 칸은 빈 문자열이다.
 
-    실행기 정의면 소유 기록의 보관 파일에서, 옛 정의와 원격 정의면 그 profile 의 `.env` 에서 읽는다.
+    요청 본문(`body`)에 `values` 가 있으면 그 값이다(`_request_field_env`). 새 Control Plane 이 실행 밖 호출에 넣는다.
+    없으면 실행기 정의면 소유 기록의 보관 파일에서, 옛 정의와 원격 정의면 그 profile 의 `.env` 에서 읽는다.
     값의 자리가 정의의 종류를 따라가므로, 이관하지 못해 남긴 옛 바인딩도 지금처럼 돈다.
     보관 파일이 없거나 풀지 못하거나 다른 플러그인의 것이면 `ValueError` 다. 메시지에 값과 경로가 없다.
     """
     fields = manifest["fields"]
+    requested = _request_field_env(manifest, body) if body is not None else None
+    if requested is not None:
+        return requested
     if _is_relay(entry.get("server")):
         # 중계 정의의 값은 Hermes 쪽에 없다. Control Plane 이 요청 본문에 넣어야 한다.
         raise ValueError("중계 정의 바인딩의 값은 요청 본문으로만 받는다")
