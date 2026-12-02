@@ -32,9 +32,20 @@ LAUNCHER_VAULT_DIR_ENV = LAUNCHER_ENV_PREFIX + "DIR"
 LAUNCHER_REVISION_ENV = LAUNCHER_ENV_PREFIX + "REVISION"
 LAUNCHER_ENV = frozenset({LAUNCHER_VAULT_DIR_ENV, VAULT_KEY_FILE_ENV, LAUNCHER_REVISION_ENV})
 REVISION_RE = re.compile(r"^[0-9a-f]{64}\Z")
+# 중계 정의의 값 받기 주소 env 다. 이 env 가 있는 정의는 실행기가 보관 파일 대신 표식으로 값을 받는다
+# (docs/features/platform/user-secret-store/design.md 의 「실행기 정의」). 실행기는 `FOS_ASSISTANT_CONNECTOR_` 앞머리를 자식 env 에서 뺀다.
+RELAY_VALUES_URL_ENV = "FOS_ASSISTANT_CONNECTOR_VALUES_URL"
+RELAY_ENV_PREFIX = "FOS_ASSISTANT_CONNECTOR_"
+VALUES_URL_MAX = 2048
 # 단추 연결의 토큰 통로 주소를 받을 env 를 가리키는 머리 인자다. 칸 인자(`<key>=<env>`)와 따로 읽는다
 # (docs/features/connectors/connector-oauth/design.md 의 「실행기와 직접 실행」).
 LAUNCHER_OAUTH_ARG = "@oauth="
+
+
+def _values_url_ok(value) -> bool:
+    """값 받기 주소의 모양이다. http(s) 이고 공백과 제어 글자가 없다. 실행기의 같은 이름 함수와 같은 규칙이다."""
+    return (isinstance(value, str) and value.startswith(("https://", "http://")) and len(value) <= VALUES_URL_MAX
+            and not any(ord(ch) < 0x21 or ord(ch) == 0x7f for ch in value))
 
 
 def _launcher_paths() -> dict:
@@ -91,6 +102,43 @@ def _launcher_server(manifest: dict, server: dict, vault: str, revision: str) ->
     return launched
 
 
+def _relay_server(manifest: dict, server: dict, vault: str, values_url: str) -> dict:
+    """주인 값까지 채운 옛 모양의 정의(`server`)를 중계 정의로 바꾼다. 칸 env 와 통로 env 는 빈 값이고 값 받기 주소를 둔다.
+
+    보관 파일 디렉터리, key 파일, 리비전은 두지 않는다. 값을 바꿔도 정의가 그대로다(설계 DECISION13).
+    """
+    if not VAULT_ID_RE.match(vault) or not _values_url_ok(values_url):
+        raise ValueError("중계 정의의 연결 id 나 값 받기 주소가 올바르지 않다")
+    if any(field["env"].startswith(RELAY_ENV_PREFIX) for field in manifest["fields"]):
+        raise ValueError("칸 env 이름이 실행기 앞머리와 겹친다")
+    paths = _launcher_paths()
+    env = {name: value for name, value in server["env"].items()}
+    env.update({field["env"]: "" for field in manifest["fields"]})
+    if manifest.get("oauth_env") is not None:
+        env[manifest["oauth_env"]] = ""
+    env[RELAY_VALUES_URL_ENV] = values_url
+    oauth = manifest.get("oauth")
+    args = [LAUNCHER_PYTHON_FLAG, paths["script"], vault, manifest["id"],
+            *("%s=%s" % (field["key"], field["env"]) for field in manifest["fields"]),
+            *([LAUNCHER_OAUTH_ARG + oauth["token_env"]] if oauth else []),
+            LAUNCHER_ARGS_SEPARATOR, server["command"], *server["args"]]
+    relayed = {"command": paths["command"], "args": args, "env": env, "enabled": True}
+    if "tools" in server:
+        relayed["tools"] = {"exclude": list(server["tools"]["exclude"])}
+    return relayed
+
+
+def _is_relay(server) -> bool:
+    """중계 정의인가. 실행기 정의이고 정의 env 에 값 받기 주소가 있다."""
+    parts = _launcher_parts(server)
+    return parts is not None and parts["relay"]
+
+
+def _relay_values_url(server) -> str | None:
+    """중계 정의의 값 받기 주소다. 중계 정의가 아니면 None 이다."""
+    return server["env"].get(RELAY_VALUES_URL_ENV) if _is_relay(server) else None
+
+
 def _launcher_parts(server) -> dict | None:
     """실행기 정의의 인자를 나눈다. 실행기 정의가 아니거나 모양이 틀리면 None 이다."""
     args = server.get("args") if isinstance(server, dict) else None
@@ -117,7 +165,7 @@ def _launcher_parts(server) -> dict | None:
             return None
         fields[key] = env_name
     return {"script": args[1], "vault": head[0], "connector": head[1], "fields": fields, "oauth_env": oauth_env,
-            "command": real[0], "args": real[1:]}
+            "command": real[0], "args": real[1:], "relay": RELAY_VALUES_URL_ENV in server["env"]}
 
 
 def _is_launcher(server) -> bool:
@@ -133,7 +181,8 @@ def _launcher_inner(server):
     parts = _launcher_parts(server)
     if parts is None:
         return server
-    env = {name: value for name, value in server["env"].items() if name not in LAUNCHER_ENV}
+    env = {name: value for name, value in server["env"].items()
+           if name not in LAUNCHER_ENV and name != RELAY_VALUES_URL_ENV}
     env.update({name: "${%s}" % name for name in parts["fields"].values()})
     inner = {"command": parts["command"], "args": parts["args"], "env": env, "enabled": server.get("enabled")}
     if "tools" in server:
@@ -153,6 +202,15 @@ def _launcher_current(manifest: dict, server: dict) -> bool:
     env = server["env"]
     revision = env.get(LAUNCHER_REVISION_ENV)
     oauth = manifest.get("oauth")
+    if parts["relay"]:
+        # 중계 정의는 칸 env 와 통로 env 가 빈 값이고 보관 파일 env 셋이 없다.
+        blanks = [*parts["fields"].values(), *([parts["oauth_env"]] if parts["oauth_env"] else [])]
+        return (server.get("command") == paths["command"] and parts["script"] == paths["script"]
+                and parts["oauth_env"] == (oauth["token_env"] if oauth else None)
+                and all(env.get(name) == "" for name in blanks) and not set(env) & LAUNCHER_ENV
+                and bool(VAULT_ID_RE.match(parts["vault"])) and parts["connector"] == manifest["id"]
+                and list(parts["fields"].items()) == [(field["key"], field["env"]) for field in manifest["fields"]]
+                and _values_url_ok(env.get(RELAY_VALUES_URL_ENV)))
     # 칸 env 는 실행기가 보관 파일에서 넣는다. 정의 env 에 같은 이름이 있으면 이 설치가 쓴 정의가 아니다.
     return (server.get("command") == paths["command"] and parts["script"] == paths["script"]
             and parts["oauth_env"] == (oauth["token_env"] if oauth else None)
@@ -172,6 +230,9 @@ def _binding_env(profile_dir: pathlib.Path, manifest: dict, entry: dict) -> dict
     보관 파일이 없거나 풀지 못하거나 다른 플러그인의 것이면 `ValueError` 다. 메시지에 값과 경로가 없다.
     """
     fields = manifest["fields"]
+    if _is_relay(entry.get("server")):
+        # 중계 정의의 값은 Hermes 쪽에 없다. Control Plane 이 요청 본문에 넣어야 한다.
+        raise ValueError("중계 정의 바인딩의 값은 요청 본문으로만 받는다")
     if _is_launcher(entry.get("server")):
         from .connector_vault import _read_vault
 

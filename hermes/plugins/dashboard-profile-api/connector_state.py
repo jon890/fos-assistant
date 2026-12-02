@@ -25,7 +25,7 @@ from .connector_policy import (
     _hermes_tool_name,
 )
 
-from .connector_launch import _launcher_current, _launcher_inner, _launcher_parts, _without_revision
+from .connector_launch import _is_relay, _launcher_current, _launcher_inner, _launcher_parts, _without_revision
 from .connector_remote import _is_remote, _remote_header_env, _remote_record_ok
 
 from .connector_schema import (
@@ -102,6 +102,7 @@ def _connector_tool_map(state: dict, detached: dict | None = None) -> dict:
     같은 이름을 지금 붙은 플러그인이 쓰면 붙은 쪽이 이긴다. 뗀 서버만 남아도 바인딩 profile 이다.
     바인딩 profile 의 hook 은 대응에 없는 서버를 통과시키므로, 서버가 빠지면 그 도구가 판정 없이 나간다(ADR-083).
     manifest 와 맞는 서버만 선언한 오류 코드 목록 `errors` 를 싣는다. 판정에는 쓰지 않고 실행 기록의 오류 종류에만 쓴다.
+    manifest 와 맞는 중계 정의 서버는 `credential: true` 를 갖는다.
     """
     roots = _connector_roots()
     detached = detached or {}
@@ -126,6 +127,10 @@ def _connector_tool_map(state: dict, detached: dict | None = None) -> dict:
         # 선언한 오류 코드다. fos-ctx 의 실행 기록이 이 목록에 있는 코드만 그 도구의 오류 종류로 읽는다.
         servers[name] = {"connector": plugin, "prefix": _hermes_tool_name(name, ""), "tools": tools,
                          "errors": sorted(manifest["errors"])}
+        if _is_relay(entry["server"]):
+            # 중계 정의 서버에만 fos-ctx 가 값 표식(`_fos_credential`)을 넣는다. 옛 정의 서버는 그 인자를 떼어 줄 중계가 없어
+            # 닫힌 스키마면 Hermes 가 호출 전에 거절한다(docs/features/platform/user-secret-store/design.md 의 「값 표식」).
+            servers[name]["credential"] = True
     return {"v": 1, "isolated": False, "servers": servers}
 
 

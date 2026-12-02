@@ -18,7 +18,8 @@ from .common import (
     logger,
 )
 
-from .connector_launch import _is_launcher, _launcher_current, _launcher_inner, _launcher_server, _vault_revision
+from .connector_launch import (_is_launcher, _is_relay, _launcher_current, _launcher_inner, _launcher_server,
+                               _relay_server, _relay_values_url, _vault_revision)
 from .connector_manifest import _connector_manifest, _connector_roots, _server_matches
 from .connector_remote import _is_remote
 from .connector_schema import CONNECTOR_STATE
@@ -90,9 +91,12 @@ def _migrate_bindings() -> dict:
     return counts
 
 
-def _migrate_binding(profile_dir, plugin: str, entry: dict) -> str:
+def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | None = None) -> str:
     """바인딩 하나를 분류하고 필요하면 서버 정의만 실행기 정의로 바꾸고 `.env` 사본을 지운다.
 
+    `values_url` 을 주면(옮기기의 purge) 목표가 그 주소의 중계 정의다. 주지 않으면(기동 이관) 중계 정의는 옮긴 것으로 두고
+    보관 파일 정의로 되돌리지 않는다. 실행기 경로가 바뀐 중계 정의만 같은 주소의 중계 정의로 다시 쓴다
+    (docs/features/platform/user-secret-store/design.md 의 「실행기 정의」).
     결과는 `BINDING_MIGRATION_COUNTS` 의 이름 하나다. 바인딩 설치(`_connector_bind_config`)를 다시 돌리지 않는다.
     스킬, hook plugin 파일, 도구 목록의 검사가 거절해 풀 수 있는 바인딩의 사본이 남는 일이 없게 하려는 것이다.
     바꾸는 파일은 `config.yaml` 의 그 서버, 소유 기록의 그 항목, 이름 대응, `.env` 의 그 칸 줄뿐이다.
@@ -113,8 +117,11 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict) -> str:
     env_lines = originals[env_path].decode("utf-8").splitlines(keepends=True) if originals[env_path] else []
     kept_lines = [line for line in env_lines if _env_line_key(line) not in copies]
     manifest = _connector_manifest(plugin) if plugin in _connector_roots() else None
-    if (_is_launcher(server) and len(kept_lines) == len(env_lines)
-            and (manifest is None or _launcher_current(manifest, server))):
+    if values_url is None:
+        values_url = _relay_values_url(server)
+    relay = values_url is not None
+    if (_is_launcher(server) and _is_relay(server) == relay and _relay_values_url(server) == values_url
+            and len(kept_lines) == len(env_lines) and (manifest is None or _launcher_current(manifest, server))):
         return "kept"
     legacy = _launcher_inner(server)
     if manifest is None or manifest["transport"] != "stdio" or not _server_matches(manifest, legacy):
@@ -126,15 +133,21 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict) -> str:
     if not isinstance(servers, dict) or servers.get(entry["mcp_server"]) != server or state.get(plugin) != entry:
         # 운영자가 바꾼 정의는 그 정의가 `.env` 를 참조할 수 있어 손대지 않는다.
         return "left"
-    try:
-        stored = _read_vault(entry["vault"])
-    except ValueError:
-        # 풀지 못한 바인딩은 옛 정의와 사본으로 계속 돈다(스펙 DECISION10).
-        return "left"
-    if stored is None or stored["connector"] != plugin:
-        return "left"
-    target = (server if _is_launcher(server) and _launcher_current(manifest, server)
-              else _launcher_server(manifest, legacy, entry["vault"], _vault_revision(entry["vault"])))
+    if relay:
+        # 중계 정의는 값을 Hermes 쪽에 두지 않으므로 보관 파일을 읽지 않는다.
+        target = (server if _is_relay(server) and _relay_values_url(server) == values_url
+                  and _launcher_current(manifest, server)
+                  else _relay_server(manifest, legacy, entry["vault"], values_url))
+    else:
+        try:
+            stored = _read_vault(entry["vault"])
+        except ValueError:
+            # 풀지 못한 바인딩은 옛 정의와 사본으로 계속 돈다(스펙 DECISION10).
+            return "left"
+        if stored is None or stored["connector"] != plugin:
+            return "left"
+        target = (server if _is_launcher(server) and _launcher_current(manifest, server)
+                  else _launcher_server(manifest, legacy, entry["vault"], _vault_revision(entry["vault"])))
     servers[entry["mcp_server"]] = target
     state[plugin] = {**entry, "server": target}
     tool_map = _tool_map_bytes(_connector_tool_map(state, _detached_servers(
