@@ -64,6 +64,8 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 
 ### 화면
 
+카드와 플러그인 하나의 연결 화면에 보이는 버전과 "바뀐 점" 절은 [플러그인 버전과 바뀐 점](../plugin-version/README.md) 이 갖는다.
+
 에이전트 상세의 「이 에이전트가 쓰는 연결」 절은 `components/agent/agent-connections-section.tsx` 가 그린다. 주인에게만 보인다.
 계정 연결은 이 절이 하지 않는다. 연결은 「외부 서비스 연결」 화면에서만 하고, 이 절은 이미 연결한 서비스를 붙이고 뗀다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION54).
 

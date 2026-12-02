@@ -73,6 +73,9 @@ node --test test/repo/connector-neutral.test.ts test/repo/doc-files.test.ts
 | `web/src/components/connector/connector-changes.tsx` | 신규 |
 | `web/src/components/connector/connector-connection-panel.tsx` | 수정 |
 | `web/test/node/connector-catalog-route.test.ts` | 수정 |
+| `web/test/node/agent-connection-route.test.ts` | 수정 (route 모듈의 새 의존 주입) |
+| `web/test/node/connector-oauth-route.test.ts` | 수정 (route 모듈의 새 의존 주입) |
+| `test/repo/doc-files.test.ts` | 수정 (플러그인 root 의 CHANGELOG.md 를 문서 자리 예외로) |
 | `web/test/unit/connector-card.test.ts` | 수정 |
 | `web/test/browser/connector-card.spec.ts` | 수정 |
 | `docs/features/connectors/plugin-version/README.md` | 수정 |
