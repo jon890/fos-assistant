@@ -53,6 +53,13 @@ public interface HermesSessionBindingRepository extends JpaRepository<HermesSess
         @Param("deliveredAt") Instant deliveredAt);
 
 
+    /** 깨우지 않는 자식의 끝 소식 시각만 적는다. 아직 소식이 없는 줄만 바꾼다. 결과 칸은 깨우기만 쓰므로 비워 둔다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "update hermes_session_binding set stopped_at = :stoppedAt"
+        + " where id = :id and wake_eligible = false and stopped_at is null", nativeQuery = true)
+    int recordStopOnly(@Param("id") Long id, @Param("stoppedAt") Instant stoppedAt);
+
+
     /**
      * 그 대화 실행을 origin 으로 둔 깨울 자식 가운데 끝 소식이 {@code stoppedAfter} 와 {@code settledBefore} 사이에 왔고 아직 전하지
      * 않았으며 origin 이 중지되지 않은 줄이다. 끝난 순서다. 기간으로 묶어 오래 전하지 못한 줄이 쌓여도 조회가 늘지 않게 한다.
