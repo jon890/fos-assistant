@@ -14,8 +14,8 @@ import org.springframework.stereotype.Component;
  * 루트 실행마다 마지막으로 다룬 탭 하나를 JVM 메모리에 둔다. 판정은 {@code docs/features/connectors/chat-service-connection/design.md} 의 「PR5
  * 브라우저 카드」 와 설계 DECISION3 이다.
  *
- * <p>실행이 끝났을 때 그 트리가 띄운 열린 사람 카드가 없으면 바로 지운다. 있으면 남기고, 읽을 때 카드가 모두 닫혔으면 지운다. 끝난 루트는 최근
- * {@value #MAX_ENDED} 개를 기억해, turn 이 닫힌 뒤에 도는 맡긴 실행이 다시 적지 못하게 한다. Control Plane 이 다시 뜨면 모두 사라진다. 그 뒤
+ * <p>실행이 끝나면 끝난 것으로만 적고, 읽을 때 그 트리가 띄운 열린 사람 카드가 없으면 지운다. 끝난 루트는 최근 {@value #MAX_ENDED} 개를
+ * 기억해, 지운 뒤에 도는 맡긴 실행이 다시 적지 못하게 한다. Control Plane 이 다시 뜨면 모두 사라진다. 그 뒤
  * 카드는 그림 없이 끝난 모습이다.
  */
 @Slf4j
@@ -88,22 +88,19 @@ public class BrowserRunTabs {
     }
 
 
-    /** 그 루트 실행이 끝났다. 그 트리의 열린 사람 카드가 없으면 지운다. */
+    /**
+     * 그 루트 실행이 끝났다. 끝난 것으로만 적고, 열린 사람 카드가 없으면 다음에 읽을 때 지운다. turn 을 닫는 스레드가 부르므로 데이터베이스를 읽지
+     * 않는다.
+     */
     public void runEnded(Long rootExecutionId) {
         if (rootExecutionId == null) {
             return;
         }
-        boolean waiting = waiting(rootExecutionId);
         synchronized (entries) {
             ended.put(rootExecutionId, Boolean.TRUE);
             Entry entry = entries.get(rootExecutionId);
-            if (entry == null) {
-                return;
-            }
-            if (waiting) {
+            if (entry != null) {
                 entries.put(rootExecutionId, new Entry(entry.tab(), true));
-            } else {
-                entries.remove(rootExecutionId);
             }
         }
     }

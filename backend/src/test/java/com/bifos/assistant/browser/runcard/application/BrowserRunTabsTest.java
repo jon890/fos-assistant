@@ -32,11 +32,12 @@ class BrowserRunTabsTest {
 
 
     @Test
-    @DisplayName("실행이 끝났을 때 열린 사람 카드가 없으면 지우고, 끝난 루트는 다시 적지 못한다")
+    @DisplayName("실행이 끝난 뒤 읽을 때 열린 사람 카드가 없으면 지우고, 지운 루트는 다시 적지 못한다")
     void removesEndedRunWithoutCards() {
         runTabs.record(10L, 1L, "T1", "a.example.com");
 
         runTabs.runEnded(10L);
+        assertThat(runTabs.find(10L)).isEmpty();
         runTabs.record(10L, 1L, "T9", "a.example.com");
 
         assertThat(runTabs.find(10L)).isEmpty();
