@@ -416,6 +416,50 @@ describe("get_briefing_lines", () => {
     }
   });
 
+  test("끝난 주문의 다음 쪽이 느리면 마감에 끊고 이미 모은 주문으로 낸다", async () => {
+    const saved = { ...BRIEFING_BUDGET };
+    BRIEFING_BUDGET.optional = 150;
+    BRIEFING_BUDGET.names = 300;
+    const fake = new FakeToss();
+    try {
+      fake.on("GET", "/api/v1/holdings", { result: emptyHoldings });
+      // 10주 가운데 2주만 체결되고 나머지가 취소된 주문이다.
+      const partial = {
+        ...order("o-partial", "005930", "SELL", NOW - HOUR, true),
+        quantity: "10",
+        status: "CANCELED",
+        canceledAt: kst(NOW - HOUR / 2),
+      };
+      partial.execution = { ...partial.execution, filledQuantity: "2" };
+      fake.routes.set("GET /api/v1/orders", async (request) => {
+        if (request.query.get("status") === "OPEN")
+          return json({
+            result: { orders: [], nextCursor: null, hasNext: false },
+          });
+        if (request.query.get("cursor") === null)
+          return json({
+            result: { orders: [partial], nextCursor: "c2", hasNext: true },
+          });
+        await Bun.sleep(1_000);
+        return json({
+          result: { orders: [], nextCursor: null, hasNext: false },
+        });
+      });
+      fake.on("GET", "/api/v1/stocks", {
+        result: [stockInfo("005930", "삼성전자")],
+      });
+
+      // 마감에 끊지 않았으면 느린 쪽을 1초 기다린 뒤 조건주문 목록을 읽어 다른 줄이 된다.
+      expect(await lines(fake)).toEqual([
+        "주문: 삼성전자 매도 주문(2026-12-02 06:00), 일부 체결되고 끝남. 조건주문으로 나간 주문인지 확인하지 못함",
+      ]);
+      expect(fake.seen("GET", "/api/v1/conditional-orders")).toHaveLength(0);
+    } finally {
+      Object.assign(BRIEFING_BUDGET, saved);
+      fake.stop();
+    }
+  });
+
   test("주문 목록을 읽지 못하면 도구가 실패한다", async () => {
     const fake = new FakeToss();
     try {

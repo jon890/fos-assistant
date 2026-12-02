@@ -228,9 +228,17 @@ async function recentOrders(
         limit: PAGE_LIMIT,
       });
       if (cursor !== null) query.set("cursor", cursor);
-      const page = (
-        await client.request("/api/v1/orders", { account: true, query })
-      ).result;
+      const request = client.request("/api/v1/orders", {
+        account: true,
+        query,
+      });
+      // 첫 쪽은 실패하면 도구가 실패한다. 다음 쪽은 예산 마감에 끊고 이미 모은 주문으로 넘어간다.
+      const envelope: any =
+        cursor === null
+          ? await request
+          : await optional(request, started + BRIEFING_BUDGET.optional);
+      if (envelope === null) break;
+      const page: any = envelope.result;
       found.push(...rows(page?.orders));
       cursor =
         page?.hasNext === true && typeof page.nextCursor === "string"
@@ -294,13 +302,22 @@ async function triggeredBy(
   return { matched, exhausted: true };
 }
 
+/** 주문을 끝낸 상태다. 이 상태의 부분 체결은 체결 수량으로만 알 수 있다(공식 `OrderStatus` 설명). */
+const ENDED = new Set(["CANCELED", "REJECTED", "REPLACED"]);
+
 function fillState(order: Row): string {
   const execution = isObject(order.execution) ? order.execution : {};
-  if (execution.filledAt)
-    return order.status === "PARTIAL_FILLED" ? "일부 체결됨" : "체결됨";
-  if (["CANCELED", "REJECTED"].includes(order.status))
-    return "체결되지 않고 끝남";
-  return "아직 체결되지 않음";
+  const filled = numberOf(execution.filledQuantity) ?? 0;
+  const quantity = numberOf(order.quantity);
+  const ended = ENDED.has(order.status);
+  if (
+    order.status === "FILLED" ||
+    (quantity !== null && quantity > 0 && filled >= quantity)
+  )
+    return "체결됨";
+  if (filled > 0 || execution.filledAt)
+    return ended ? "일부 체결되고 끝남" : "일부 체결됨";
+  return ended ? "체결되지 않고 끝남" : "아직 체결되지 않음";
 }
 
 async function conditionalLines(
