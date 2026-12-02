@@ -214,6 +214,31 @@ class DataKeyServiceTest {
     }
 
 
+    @Test
+    @DisplayName("다시 감싸기 전에 옛 KEK 를 파일에서 뺐으면 그 데이터 key 줄은 바꾸지 않고 줄 수를 경고하며 본문은 읽을 수 없는 것으로 본다")
+    void warnsWhenOldKekIsMissingFromFile(CapturedOutput output) {
+        Long userId = anyUserId();
+        byte[] dataKey = new byte[32];
+        Arrays.fill(dataKey, (byte)5);
+        UserDataKey row = keys.saveAndFlush(UserDataKey.wrapped(userId, "retired-kek-" + userId, "synthetic-wrapped"));
+        String sealed = AesGcm.seal(
+            new SecretKeySpec(dataKey, "AES"),
+            PLAIN.getBytes(StandardCharsets.UTF_8),
+            "row:5".getBytes(StandardCharsets.UTF_8));
+
+        rewrapper.rewrapAll();
+
+        UserDataKey after = keys.findById(row.id()).orElseThrow();
+        assertThat(after.kekId()).isEqualTo(row.kekId());
+        assertThat(after.wrappedKey()).isEqualTo("synthetic-wrapped");
+        assertThat(after.rewrappedAt()).isNull();
+        assertThat(output.getAll())
+            .contains("KEK 파일에 없는 옛 KEK 로 감싼 데이터 key 가 있다. 그 사용자의 본문은 읽지 못한다 count=")
+            .doesNotContain(PLAIN);
+        assertThat(cipher.open(row.id(), userId, "row:5", sealed)).isEmpty();
+    }
+
+
     private static Long anyUserId() {
         return ThreadLocalRandom.current().nextLong(1_000_000L, 9_000_000L);
     }

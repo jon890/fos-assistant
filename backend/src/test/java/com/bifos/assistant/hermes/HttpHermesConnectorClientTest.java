@@ -466,7 +466,7 @@ class HttpHermesConnectorClientTest {
         server.expect(requestTo(url)).andRespond(withSuccess(CATALOG.replace(tail, tail + cases), MediaType.APPLICATION_JSON));
 
         assertThat(client.readCatalog().get(0).startUseCase())
-            .isEqualTo(new ConnectorUseCase("first", "첫째", "첫째 일을 해 줘", null));
+            .isEqualTo(new ConnectorUseCase("first", "첫째", "첫째 일을 해 줘", null, null, null));
         assertThat(client.readCatalog().get(0).startUseCase()).isNull();
         assertThat(client.readCatalog().get(0).startUseCase()).isNull();
         server.verify();
@@ -503,7 +503,7 @@ class HttpHermesConnectorClientTest {
         server.expect(requestTo(url))
             .andRespond(withSuccess(
                 CATALOG.replace(tail, tail + ",\"use_cases\":["
-                    + "{\"id\":\"first\",\"title\":\"첫째\",\"prompt\":\"첫째 일을 해 줘\",\"description\":\"설명\"},"
+                    + "{\"id\":\"first\",\"title\":\"첫째\",\"prompt\":\"첫째 일을 해 줘\",\"description\":\"설명\",\"category\":\"mail\",\"icon\":\"inbox\"},"
                     + "{\"id\":\"broken\",\"title\":\"\",\"prompt\":\"글\"},"
                     + "\"글\","
                     + "{\"id\":\"second\",\"title\":\"둘째\",\"prompt\":\"둘째 일을 해 줘\"}]"),
@@ -513,8 +513,8 @@ class HttpHermesConnectorClientTest {
             .andRespond(withSuccess(CATALOG.replace(tail, tail + ",\"use_cases\":{}"), MediaType.APPLICATION_JSON));
 
         assertThat(client.readCatalog().get(0).useCases()).containsExactly(
-            new ConnectorUseCase("first", "첫째", "첫째 일을 해 줘", "설명"),
-            new ConnectorUseCase("second", "둘째", "둘째 일을 해 줘", null));
+            new ConnectorUseCase("first", "첫째", "첫째 일을 해 줘", "설명", "mail", "inbox"),
+            new ConnectorUseCase("second", "둘째", "둘째 일을 해 줘", null, null, null));
         assertThat(client.readCatalog().get(0).useCases()).isEmpty();
         assertThat(client.readCatalog().get(0).useCases()).isEmpty();
         server.verify();

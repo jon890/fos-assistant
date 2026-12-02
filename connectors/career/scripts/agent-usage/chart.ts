@@ -7,7 +7,10 @@
  */
 
 export type UsageTokens = { month: string; claudeTokens: number; codexTokens: number };
-export type UsageBar = { month: string; claudeTenths: number; codexTenths: number };
+/** `agentHours` 가 있으면 달 이름 아래에 그 달의 에이전트 시간을 적는다. */
+export type UsageBar = { month: string; claudeTenths: number; codexTenths: number; agentHours?: number };
+/** 세션 기록이 지워져 재지 못한 달. 막대 없이 「기록 없음」 으로 그린다. */
+export type MissingMonth = { month: string; missing: true };
 
 const WIDTH = 760;
 const HEIGHT = 236;
@@ -61,11 +64,20 @@ function billions(value: number): string {
   return `${fixed1(value)}B`;
 }
 
-export function renderUsageChart(bars: UsageBar[]): string {
-  const months = bars.map((bar) => ({ month: bar.month.replace("-", "."), claude: bar.claudeTenths / 10, codex: bar.codexTenths / 10 }));
-  if (months.length === 0) throw new RangeError("막대가 하나도 없어 차트를 그릴 수 없다.");
-  const peak = Math.max(...months.map((m) => m.claude + m.codex));
-  if (!(peak > 0)) throw new RangeError("모든 막대의 값이 0 이라 차트를 그릴 수 없다.");
+function isMissing(slot: UsageBar | MissingMonth): slot is MissingMonth {
+  return "missing" in slot;
+}
+
+export function renderUsageChart(slots: Array<UsageBar | MissingMonth>): string {
+  const months = slots.map((slot) =>
+    isMissing(slot)
+      ? { month: slot.month.replace("-", "."), missing: true as const, claude: 0, codex: 0, hours: undefined }
+      : { month: slot.month.replace("-", "."), missing: false as const, claude: slot.claudeTenths / 10, codex: slot.codexTenths / 10, hours: slot.agentHours },
+  );
+  if (months.every((m) => m.missing)) throw new RangeError("막대가 하나도 없어 차트를 그릴 수 없다.");
+  const peak = Math.max(...months.filter((m) => !m.missing).map((m) => m.claude + m.codex));
+  // 사용량이 적어 모든 막대가 0.0B 로 반올림된 달도 기록이다. 0 기준선만 두고 막대 없이 그린다.
+  const scale = peak > 0 ? peak : 1;
   const span = BASE - TOP;
   const slot = (RIGHT - LEFT) / months.length;
   const head = [
@@ -77,22 +89,36 @@ export function renderUsageChart(bars: UsageBar[]): string {
   ];
   let body = "";
   let labels = "";
-  const ticks: Array<[number, string]> = [
-    [0, "0"],
-    [0.5, billions(peak / 2)],
-    [1, billions(peak)],
-  ];
+  const ticks: Array<[number, string]> =
+    peak > 0
+      ? [
+          [0, "0"],
+          [0.5, billions(peak / 2)],
+          [1, billions(peak)],
+        ]
+      : [[0, "0"]];
   for (const [fraction, label] of ticks) {
     const y = BASE - span * fraction;
     body +=
       `<line x1="${LEFT}" y1="${fixed1(y)}" x2="${RIGHT}" y2="${fixed1(y)}" stroke="#21262d" stroke-width="1"/>` +
       `<text x="54" y="${fixed1(y + 4)}" fill="#6e7681" font-size="10" text-anchor="end" ${FONT}>${label}</text>`;
   }
-  months.forEach(({ month, claude, codex }, index) => {
+  months.forEach(({ month, missing, claude, codex, hours }, index) => {
     const center = LEFT + slot * (index + 0.5);
+    const monthLabel = `<text x="${fixed1(center)}" y="213" fill="#8b949e" font-size="12" text-anchor="middle" ${FONT}>${month}</text>`;
+    const hoursLabel =
+      hours === undefined
+        ? ""
+        : `<text x="${fixed1(center)}" y="229" fill="#6e7681" font-size="10" text-anchor="middle" ${FONT}>${Math.round(hours)}h</text>`;
+    if (missing) {
+      labels +=
+        `<text x="${fixed1(center)}" y="${fixed1(BASE - 10)}" fill="#6e7681" font-size="12" text-anchor="middle" ${FONT}>기록 없음</text>` +
+        monthLabel;
+      return;
+    }
     const x = center - BAR_WIDTH / 2;
-    const claudeHeight = (span * claude) / peak;
-    const codexHeight = (span * codex) / peak;
+    const claudeHeight = (span * claude) / scale;
+    const codexHeight = (span * codex) / scale;
     const claudeY = BASE - claudeHeight;
     const codexY = claudeY - codexHeight;
     if (codexHeight > 0.05) {
@@ -109,7 +135,8 @@ export function renderUsageChart(bars: UsageBar[]): string {
     }
     labels +=
       `<text x="${fixed1(center)}" y="${fixed1(codexY - 10)}" fill="#e6edf3" font-size="15" font-weight="700" text-anchor="middle" ${FONT}>${billions(claude + codex)}</text>` +
-      `<text x="${fixed1(center)}" y="213" fill="#8b949e" font-size="12" text-anchor="middle" ${FONT}>${month}</text>`;
+      monthLabel +
+      hoursLabel;
   });
   return [...head, body + labels, "</svg>"].join("\n") + "\n";
 }

@@ -44,6 +44,8 @@ public class UseCases {
     static final String GENERAL = "use-cases/general.json";
 
     private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
+    /** 범주와 아이콘 이름의 형식이다. 대시보드 plugin 의 검사와 같다. */
+    private static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9-]{0,39}");
     private static final int TITLE_MAX = 40;
     private static final int PROMPT_MAX = 300;
     private static final int DESCRIPTION_MAX = 80;
@@ -107,7 +109,8 @@ public class UseCases {
 
 
     private static UseCaseCard card(ConnectorSummary summary, ConnectorUseCase found) {
-        return new UseCaseCard(summary.id(), summary.title(), found.id(), found.title(), found.prompt(), found.description());
+        return new UseCaseCard(summary.id(), summary.title(), found.id(), found.title(), found.prompt(), found.description(),
+            found.category(), found.icon());
     }
 
 
@@ -124,12 +127,20 @@ public class UseCases {
         for (ConnectorUseCase item : declared) {
             if (item.id() == null || !ID.matcher(item.id()).matches() || !ids.add(item.id())
                 || !fits(item.title(), TITLE_MAX) || !fits(item.prompt(), PROMPT_MAX)
-                || (item.description() != null && !fits(item.description(), DESCRIPTION_MAX))) {
+                || (item.description() != null && !fits(item.description(), DESCRIPTION_MAX))
+                || !named(item.category()) || !named(item.icon())) {
                 throw new IllegalStateException("플러그인이 필요 없는 사용 사례가 틀렸다: " + item.id());
             }
-            cards.add(new UseCaseCard(null, null, item.id(), item.title(), item.prompt(), item.description()));
+            cards.add(new UseCaseCard(
+                null, null, item.id(), item.title(), item.prompt(), item.description(), item.category(), item.icon()));
         }
         return List.copyOf(cards);
+    }
+
+
+    /** 범주와 아이콘은 선언하지 않아도 되고, 선언했으면 이름 형식이다. */
+    private static boolean named(String value) {
+        return value == null || NAME.matcher(value).matches();
     }
 
 
