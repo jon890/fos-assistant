@@ -67,8 +67,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     /**
      * 루트 실행만 낸다.
      *
-     * <p>흐름 하나가 실행 넷을 남기므로, 전부 내면 목록이 중간 산출물로 찬다. 자식은 실행 트리 화면에서
-     * 본다. 월 비용 합계는 자식을 포함하고, 그 이유는 {@link #sumCostBetween} 이 적는다.
+     * <p>흐름 하나가 실행 넷을 남기므로, 전부 내면 목록이 중간 산출물로 찬다. 자식은 실행 트리 화면에서 본다. 월 비용 합계는 자식을 포함하고, 그 이유는 {@link #sumCostBetween} 이 적는다.
      */
     List<AgentExecution> findByUserIdAndRootExecutionIdIsNullOrderByIdDesc(Long userId, Pageable pageable);
 
@@ -113,8 +112,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     /**
      * 그 profile 의 실행 줄이 그 Hermes session 을 상태와 무관하게 쓰는지.
      *
-     * <p>하위 에이전트 session 을 등록할 때 최상위 session 을 거르려고 쓴다(ADR-037). 최상위 session 에 등록이
-     * 생기면 뒤 turn 의 호출이 앞 turn 에 묶인다.
+     * <p>하위 에이전트 session 을 등록할 때 최상위 session 을 거르려고 쓴다(ADR-037). 최상위 session 에 등록이 생기면 뒤 turn 의 호출이 앞 turn 에 묶인다.
      */
     boolean existsByProfileNameAndHermesSessionId(String profileName, String hermesSessionId);
 
@@ -257,14 +255,17 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     List<AgentExecution> findByRootExecutionIdIn(Collection<Long> rootExecutionIds);
 
 
-    /**
-     * 이 실행들이 바로 맡긴 위임 실행이다. 대화 이력이 답 아래의 맡긴 줄을 그리는 데 쓴다. 위임이 아닌 자식은 빼고 번호순이다.
-     */
+    /** 이 실행들이 바로 맡긴 위임 실행이다. 대화 이력이 답 아래의 맡긴 줄을 그리는 데 쓴다. 위임이 아닌 자식은 빼고 번호순이다. */
     List<AgentExecution> findByParentExecutionIdInAndDelegationKeyIsNotNullOrderByIdAsc(Collection<Long> parentIds);
 
 
     /** 대화의 {@code @} 맡김 실행이다. 부모가 없고 에이전트가 대화의 에이전트와 다르다(ADR-20261112 / mention-delegation). */
     List<AgentExecution> findByConversationIdAndParentExecutionIdIsNullAndAgentIdNotOrderByIdAsc(Long conversationId, Long agentId);
+
+
+    /** 대화의 {@code @} 맡김 실행 가운데 그 실행이거나 그 질문 줄에서 시작한 것이다. 부모가 없고 에이전트가 대화의 에이전트와 다르다(ADR-20261112 / mention-delegation). */
+    @Query("select e from AgentExecution e where e.conversationId = :conversationId and e.parentExecutionId is null and e.agentId <> :agentId and (e.id in :ids or e.questionMessageId in :questionIds) order by e.id")
+    List<AgentExecution> findMentionsAmong(@Param("conversationId") Long conversationId, @Param("agentId") Long agentId, @Param("ids") Collection<Long> ids, @Param("questionIds") Collection<Long> questionIds);
 
 
     /** 이 번호들 중 자식을 가진 것만 낸다. 목록이 실행마다 세지 않게 한 번에 읽는다. */
@@ -321,8 +322,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     /**
      * 에이전트별 합계. RUNNING 은 빠진다.
      *
-     * <p>에이전트 이름을 같은 질의에서 함께 읽는다. 줄마다 에이전트를 다시 찾으면 축 하나에 질의가
-     * 실행 수만큼 늘어난다.
+     * <p>에이전트 이름을 같은 질의에서 함께 읽는다. 줄마다 에이전트를 다시 찾으면 축 하나에 질의가 실행 수만큼 늘어난다.
      *
      * <p>실행 줄을 전부 센다. 자식 토큰은 부모의 usage 에 포함되지 않으므로({@code hermes/docs/hermes-contract.md}),
      * 전부 세는 것이 실제 사용량이고 두 번 세어지지 않는다.

@@ -1,5 +1,8 @@
 package com.bifos.assistant.task;
 
+import com.bifos.assistant.chat.conversation.application.MessagePages;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
@@ -61,6 +64,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 @BackendIntegrationTest
 class ConversationTaskLabelTest {
 
+    @Autowired
+    ResultDeliveryRecorder resultDeliveries;
+
+    @Autowired
+    MessagePages messagePages;
+
     private static final Instant BASE = Instant.parse("2026-10-04T00:00:00Z");
 
     @Autowired
@@ -114,17 +123,7 @@ class ConversationTaskLabelTest {
         CurrentUserProvider provider = mock(CurrentUserProvider.class);
         when(provider.require()).thenReturn(owner);
         controller = new ChatController(
-            chat,
-            provider,
-            new UserDisplayNameService(users),
-            agentService,
-            access,
-            new ChatEventStreams(Duration.ofSeconds(20)),
-            mock(ModelTierService.class),
-            taskLabels,
-            mock(SourceReadSummaries.class),
-            new AutoTurnNoticeStatuses(List.of()),
-            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry, mock(NotificationService.class));
+            chat, provider, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), taskLabels, conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
     }
 
 
