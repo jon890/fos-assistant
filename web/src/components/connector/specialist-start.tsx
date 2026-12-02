@@ -83,17 +83,7 @@ export function SpecialistStart({
     return null;
   return (
     <div className="space-y-2" data-testid="specialist-start">
-      {limits.shellWarning ? (
-        <Notice variant="warning">
-          이 에이전트에 명령 실행, 파일, 코드 실행 도구를 켰어요.{" "}
-          {SHELL_TOOL_RISK_MESSAGE} {CONNECTION_RISK_MESSAGE}
-        </Notice>
-      ) : null}
-      {limits.messages.map((message) => (
-        <Notice key={message} variant="info">
-          {message}
-        </Notice>
-      ))}
+      {/* 단추를 먼저 둔다. 도구 상태를 읽은 뒤 생기는 안내가 단추를 밀지 않게 하려는 것이다(rule-69). */}
       {startUseCase ? (
         <Button
           size="sm"
@@ -103,6 +93,17 @@ export function SpecialistStart({
           {startUseCase.title}
         </Button>
       ) : null}
+      {limits.shellWarning ? (
+        <Notice variant="warning">
+          이 에이전트에 명령 실행, 파일, 코드 실행 도구가 켜져 있어요.{" "}
+          {SHELL_TOOL_RISK_MESSAGE} {CONNECTION_RISK_MESSAGE}
+        </Notice>
+      ) : null}
+      {limits.messages.map((message) => (
+        <Notice key={message} variant="info">
+          {message}
+        </Notice>
+      ))}
     </div>
   );
 }
