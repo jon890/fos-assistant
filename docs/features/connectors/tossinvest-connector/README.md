@@ -183,6 +183,7 @@ SINGLE/OCO/OTO, STOP/PROFIT_RATE와 최상위·leg 상태를 구분한다. HOLDI
 `assistant.json` 의 `briefing` 이 줄 도구 `get_briefing_lines` 와 뉴스 안내 글을 선언한다. 선언 계약은 [플러그인 계약](../../../../hermes/connectors/README.md)의 "브리핑 선언", 고른 값의 근거는 [브리핑 줄 설계](../../proactive/briefing-lines/design.md)의 "토스증권의 줄 도구와 안내(PR2)" 가 갖는다.
 
 - 인자는 없고 결과는 `{lines}` 다. 계좌번호와 뉴스 글을 넣지 않는다.
+- 줄 글자 수(코드 포인트)의 합을 Control Plane 의 플러그인당 상한 2,000자 안으로 맞춘다. 넘으면 그 플러그인의 줄이 모두 버려지기 때문이다. 자산 줄, 확인한 발동 줄, 확인하지 못한 주문 줄 차례로 넣고, 넣지 못한 주문은 건수만 한 줄로 알린다.
 - 자산 줄은 보유 종목이 있을 때 참고 줄(`reference: true`) 하나다.
   - 공식 합계의 `krw` 는 국내 종목만의 합이고 `usd` 는 미국 종목만의 합이다. 원화 총액은 `usd` 를 환율의 매매기준율(`midRate`)로 바꿔 더한다. 환율을 읽지 못하면 통화별 금액을 따로 쓴다.
   - 전체 비율은 개요의 `dailyProfitLoss.rate`(원화 환산 기준 소수비율)를 그대로 쓴다.
