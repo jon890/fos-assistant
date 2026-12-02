@@ -221,20 +221,19 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("열기는 카드 없이 바로 열고 새 탭 번호를 돌려준다. 내부 주소와 막는 사이트는 열지 않는다")
+    @DisplayName("공개 계정 주소는 카드 없이 열고 새 탭 번호를 돌려준다. 내부 주소는 열지 않는다")
     void opensWithoutCard() throws Exception {
         turnOn(dad);
 
         assertThat(text(call("browser_tab_open", url("http://192.168.0.1/admin")))).contains("invalid_url");
         assertThat(text(call("browser_tab_open", url("file:///etc/passwd")))).contains("invalid_url");
-        assertThat(text(call("browser_tab_open", url("https://accounts.google.com/")))).contains("blocked_site");
         assertThat(cdp.created).isEmpty();
 
-        JsonNode opened = call("browser_tab_open", url("https://www.example.com/reserve"));
+        JsonNode opened = call("browser_tab_open", url("https://accounts.google.com/"));
 
         assertThat(isError(opened)).as(text(opened)).isFalse();
-        assertThat(text(opened)).contains("\"status\":\"ok\"", "\"tab_id\"", "\"site\":\"www.example.com\"");
-        assertThat(cdp.created).containsExactly("https://www.example.com/reserve");
+        assertThat(text(opened)).contains("\"status\":\"ok\"", "\"tab_id\"", "\"site\":\"accounts.google.com\"");
+        assertThat(cdp.created).containsExactly("https://accounts.google.com/");
         assertThat(actions.findAll()).isEmpty();
     }
 
@@ -295,18 +294,16 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 막는 사이트, 쥔 탭, 사람 잠금, 스위치 꺼짐은 누르지도 옮기지도 않고 카드도 띄우지 않는다")
-    void refusesWriteClicksAndBlockedTabs() throws Exception {
+    @DisplayName("쓰기일 수 있는 요소와 사람 몫 요소는 바로 누르지 않고, 없는 탭과 스위치가 꺼진 브라우저도 조작하지 않는다")
+    void refusesWriteClicks() throws Exception {
         control.setUser(current(dad), false);
         assertThat(text(call("browser_page_click", click("TAB1", "e1")))).contains("user_off");
         turnOn(dad);
         cdp.pageRead = FREE;
-        cdp.pages.add(new CdpTarget("BANK1", "인터넷 뱅킹", "https://obank.kbstar.com/quics"));
 
         assertThat(text(call("browser_page_click", click("TAB1", "e3")))).contains("needs_approval", "browser_page_act");
         assertThat(text(call("browser_page_click", click("TAB1", "e4")))).contains("human_only");
         assertThat(text(call("browser_page_click", click("TAB1", "e9")))).contains("unknown_element");
-        assertThat(text(call("browser_page_click", click("BANK1", "e1")))).contains("blocked_site").doesNotContain("kbstar");
         assertThat(text(call("browser_page_click", click("NOPE", "e1")))).contains("unknown_tab");
         assertThat(call("browser_page_click", tabId("TAB1")).has("error")).isTrue();
         control.setUser(current(dad), false);
@@ -349,17 +346,25 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("읽기는 스위치가 꺼졌으면 까닭을, 막는 사이트와 목록에 없는 탭은 붙지 않고 거절을 돌려준다. 막는 사이트는 목록에도 없고 열기 카드도 없다")
-    void readAndBlockedSites() throws Exception {
+    @DisplayName("관리자가 막지 않은 은행 탭은 목록에 보이고 글과 사진을 승인 없이 읽는다")
+    void readsAndPhotographsFinancialPage() throws Exception {
         control.setUser(current(dad), false);
         cdp.pages.add(new CdpTarget("BANK1", "인터넷 뱅킹", "https://obank.kbstar.com/quics"));
         assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("user_off").doesNotContain("받은 편지함");
         turnOn(dad);
 
-        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1").doesNotContain("BANK1", "인터넷 뱅킹");
+        cdp.pageRead = """
+            {"result":{"value":{"url":"https://obank.kbstar.com/quics","title":"인터넷 뱅킹","text":"계좌 내역","elements":[],
+            "secret_filled":false,"frames":[],"frames_truncated":false}}}
+            """;
+        assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1", "BANK1", "인터넷 뱅킹");
         JsonNode bank = call("browser_page_read", tabId("BANK1"));
-        assertThat(isError(bank)).isTrue();
-        assertThat(text(bank)).contains("blocked_site").doesNotContain("인터넷 뱅킹", "kbstar");
+        assertThat(isError(bank)).isFalse();
+        assertThat(text(bank)).contains("계좌 내역");
+        JsonNode shot = call("browser_page_screenshot", tabId("BANK1"));
+        assertThat(isError(shot)).isFalse();
+        assertThat(shot.path("result").path("content").get(1).path("mimeType").asString()).isEqualTo("image/jpeg");
+        assertThat(actions.findAll()).isEmpty();
         assertThat(text(call("browser_page_read", tabId("NOPE")))).contains("unknown_tab");
         assertThat(call("browser_page_read", json.createObjectNode()).has("error")).isTrue();
         assertThat(call("browser_page_read", tabId("TAB1").put("x", 1)).has("error")).isTrue();
@@ -379,6 +384,7 @@ class McpBrowserTabToolsTest {
             assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1").doesNotContain("TAB2", "오늘의 뉴스");
             assertThat(text(call("browser_page_read", tabId("TAB2")))).contains("blocked_site");
             assertThat(text(call("browser_page_screenshot", tabId("TAB2")))).contains("blocked_site");
+            assertThat(text(call("browser_page_click", click("TAB2", "e1")))).contains("blocked_site");
             assertThat(text(call("browser_tab_open", url("https://m.news.example.com/")))).contains("blocked_site");
             assertThat(actions.findAll()).isEmpty();
 
