@@ -67,7 +67,7 @@ test("새 작업을 저장하면 상세로 가고 목록에 시각이 사람 말
   await page.getByLabel("이름", { exact: true }).fill("월간 정리");
   await page.getByLabel("지시", { exact: true }).fill("이번 달 할 일을 정리해 줘");
   await page.getByLabel("시각", { exact: true }).selectOption({ label: "매달" });
-  await page.getByLabel("날짜(일)").fill("1");
+  await page.getByLabel("날짜(일)").selectOption("1");
   await page.getByLabel("시각(시:분)").fill("09:00");
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
