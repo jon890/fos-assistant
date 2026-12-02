@@ -148,6 +148,20 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("status") ActionStatus status);
 
 
+    /** 앞 카드를 닫는 도구의 새 승인 줄을 만들 때 그 사용자의 그 플러그인, 그 도구의 그 상태 줄을 번호 순으로 잠그고 읽는다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.connectorId = :connectorId and a.toolName = :toolName and a.status = :status
+            order by a.id
+            """)
+    List<ConnectorAction> findByUserIdAndConnectorIdAndToolNameAndStatusForUpdate(
+        @Param("userId") Long userId,
+        @Param("connectorId") String connectorId,
+        @Param("toolName") String toolName,
+        @Param("status") ActionStatus status);
+
+
     /** 같은 실행이 같은 도구를 같은 인자로 다시 불렀는지 본다. */
     Optional<ConnectorAction> findFirstByOriginExecutionIdAndHermesToolAndArgsSha256AndStatusOrderByIdAsc(
         Long originExecutionId, String hermesTool, String argsSha256, ActionStatus status);
