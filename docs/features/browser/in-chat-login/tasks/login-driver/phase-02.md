@@ -16,7 +16,7 @@ Control Plane 이 로그인 칸에 넣는 동안 그 브라우저의 플러그�
 
 - 사람 잠금(`browser/application/BrowserHumanHold.java`)이 열린 중계 연결을 `watch` 로 등록받아 회수할 때 닫는다. 로그인 잠금은 같은 등록을 써서 닫는다.
 - 중계 판정은 `BrowserGateway.open`, `watchHuman`, WebSocket 은 `BrowserGatewayHandshake`, `BrowserGatewaySocket` 이 한다.
-- 플러그인은 423 과 close code 4423 을 사람 잠금으로 읽는다(`hermes/connectors/README.md`). 로그인 잠금은 사람 잠금으로 읽히지 않게 HTTP 409 `BROWSER_LOGIN_BUSY`, WebSocket close `1013 / login_busy` 다.
+- 플러그인은 423 과 close code 4423 을 사람 잠금으로 읽는다(`connectors/README.md`). 로그인 잠금은 사람 잠금으로 읽히지 않게 HTTP 409 `BROWSER_LOGIN_BUSY`, WebSocket close `1013 / login_busy` 다.
 
 ## 의도 메모
 
