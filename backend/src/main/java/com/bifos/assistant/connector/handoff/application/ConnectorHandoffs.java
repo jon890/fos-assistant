@@ -128,16 +128,25 @@ public class ConnectorHandoffs {
      * 미룬 채 Control Plane 이 다시 떠 알림이 빠진 로그인 넘기기에 알림과 변경 사건을 낸다(in-chat-login 설계 「실패와 일관성」). 이 넘기기를 적은 뒤의 알림이
      * 이미 있으면(읽었어도) 내지 않는다. 같은 승인 줄이 여러 번 멈추므로 앞선 넘기기의 알림은 세지 않는다.
      *
-     * @return 새로 알렸으면 참
+     * <p>알리기 전에 일정이 끝낸 주문서 채우기의 기다림(넘기기가 열린 채 실패한 줄)은 로그인 알림 없이, 끝낸 결과를 자동 turn 으로 전하게 전달 표시만 비운다.
+     *
+     * @return 새로 알렸거나 다시 전하게 했으면 참
      */
     @Transactional
     public boolean announceMissed(ConnectorAction action) {
         Optional<UUID> conversation = conversations.publicIdOf(action.conversationId());
-        if (conversation.isEmpty() || !notifications.notifyUnlessSince(action.userId(), NotificationKind.HANDOFF_REQUESTED,
-            HandoffNeed.LOGIN.title(), "「" + titleOf(action.connectorId()) + "」",
-            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.get()), action.publicId(), action.handoff().at())) {
+        if (conversation.isEmpty()
+            || notifications.notifiedSince(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId(), action.handoff().at())) {
             return false;
         }
+        if (action.waiting() != null && action.status() == ActionStatus.FAILED) {
+            actionRows.reopenDelivery(action.id());
+            afterCommit(action);
+            return true;
+        }
+        notifications.notify(action.userId(), NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(),
+            "「" + titleOf(action.connectorId()) + "」", new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.get()),
+            action.publicId());
         if (action.status() == ActionStatus.WAITING) {
             // 주문서 채우기의 기다림은 다시 로그인 동안 전한 것으로 두었다. 이어 가기 도구가 이미 전한 줄이면 한 번 더 전해지지만 빠지는 것보다 낫다
             actionRows.reopenDelivery(action.id());

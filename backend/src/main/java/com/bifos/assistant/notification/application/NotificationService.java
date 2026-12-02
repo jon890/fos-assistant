@@ -126,27 +126,10 @@ public class NotificationService {
     }
 
 
-    /**
-     * 같은 원인의 같은 종류 알림이 그 시각부터 없을 때만 저장한다. 같은 원인이 여러 번 생길 수 있어(같은 승인이 다시 멈춤) 지금 회차가 알려졌는지만 본다.
-     * 읽은 알림도 있는 것으로 본다. 부르는 쪽의 트랜잭션에 참여한다.
-     *
-     * @param since 지금 회차가 시작된 시각
-     * @return 새로 만들었으면 참
-     */
+    /** 같은 원인의 같은 종류 알림이 그 시각부터 있는가. 읽은 알림도 있는 것으로 본다. 부르는 쪽의 트랜잭션에 참여한다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean notifyUnlessSince(
-        Long userId,
-        NotificationKind kind,
-        String title,
-        String body,
-        NotificationTarget target,
-        UUID sourcePublicId,
-        Instant since) {
-        if (notifications.existsByUserIdAndKindAndSourcePublicIdAndCreatedAtGreaterThanEqual(userId, kind, sourcePublicId, since)) {
-            return false;
-        }
-        notify(userId, kind, title, body, target, sourcePublicId);
-        return true;
+    public boolean notifiedSince(Long userId, NotificationKind kind, UUID sourcePublicId, Instant since) {
+        return notifications.existsByUserIdAndKindAndSourcePublicIdAndCreatedAtGreaterThanEqual(userId, kind, sourcePublicId, since);
     }
 
 

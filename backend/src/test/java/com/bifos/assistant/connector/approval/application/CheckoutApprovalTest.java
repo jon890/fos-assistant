@@ -354,7 +354,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("기동 뒤 점검은 기동 전에 적혀 알림이 없는 로그인 넘기기에만 한 번 알린다")
+    @DisplayName("기동 뒤 점검은 기동 전에 적혀 알림이 없는 로그인 넘기기에만 한 번 알리고, 그사이 끝난 주문서 기다림은 결과만 전한다")
     void missedAnnouncementOnlyOnce() {
         browserRunning();
         var answer = prepare(UUID.randomUUID().toString());
@@ -380,6 +380,16 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         jdbc.update("update connector_action set handoff_at = ? where id = ?", Timestamp.from(clock.instant()), waiting.id());
         assertThat(handoffs.announceMissed(action(answer))).isTrue();
         assertThat(handoffNotifications()).isEqualTo(2L);
+
+        // 재기동 뒤 일정이 점검보다 먼저 수명이 다한 기다림을 끝냈다. 로그인 알림 없이 끝낸 결과를 전한다
+        jdbc.update("delete from notification where user_id = ?", user.id());
+        jdbc.update("update connector_action set result_delivered_at = ? where id = ?", Timestamp.from(clock.instant()), waiting.id());
+        clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
+        assertThat(resumes.endStale(clock.instant())).isEqualTo(1);
+        assertThat(handoffs.announceMissed(action(answer))).isTrue();
+        assertThat(handoffNotifications()).as("끝난 승인에는 로그인 알림을 내지 않는다").isZero();
+        assertThat(results.undelivered(waiting.conversationId())).singleElement()
+            .satisfies(result -> assertThat(result.input()).contains(ConnectorCheckoutOutcome.RESUME_ENDED));
     }
 
 
