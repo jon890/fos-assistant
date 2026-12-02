@@ -1,6 +1,7 @@
 ## ADR-20261130 / plugin-routines: 플러그인이 정기 작업과 브리핑 줄 도구를 선언하면 Control Plane 이 서비스를 모른 채 작업을 만들고 그 줄을 브리핑에 꼭 넣는다
 
 - **status**: `accepted`
+- **브리핑 줄 개정(2026-12-01)**: 아래 결정의 브리핑 줄 가운데 「답에 꼭 넣고 빠뜨리면 덧붙인다」 와 결과의 줄 수·길이 제한을 대신한다. 모델이 줄의 내용을 말을 다듬어 넣고 Control Plane 은 덧붙이지 않는다. 답이 비었거나 `[SILENT]` 일 때만 참고 줄이 아닌 줄로 답을 만든다. 플러그인은 줄마다 참고 줄(`reference`)로 표시할 수 있고 참고 줄은 스스로 기준 날짜를 적는다. 결과는 플러그인 하나에 2,000자 상한 하나만 둔다. 사용자가 「아침 브리핑」 화면에서 끈 플러그인은 줄 도구를 부르지 않는다. 플러그인은 `briefing.instruction` 으로 브리핑 안내 글을 선언할 수 있고 Control Plane 이 그 글을 브리핑 입력에 넣는다. 그래서 「감당할 것」 의 줄 수·길이 제한과 덧붙이기, 「확인 방법」 의 덧붙이기는 이 개정이 대신한다. 근거는 [브리핑 줄 스펙](../features/proactive/briefing-lines/spec.md) DECISION17, DECISION19, DECISION21 과 [설계](../features/proactive/briefing-lines/design.md) DECISION2 다
 - Date: 2026-11-30
 - **decision-type**: `architecture`
 - **areas**: `connector`, `schedule`, `proactive`

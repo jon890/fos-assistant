@@ -73,6 +73,19 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     int markEvaluation(@Param("id") Long id, @Param("at") Instant at);
 
 
+    boolean existsByIdAndBrowserAgentOffAtIsNull(Long id);
+
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update AppUser u set u.browserAgentOffAt = :now where u.id = :userId and u.browserAgentOffAt is null")
+    int disableBrowserAgent(@Param("userId") Long userId, @Param("now") Instant now);
+
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update AppUser u set u.browserAgentOffAt = null where u.id = :userId and u.browserAgentOffAt is not null")
+    int enableBrowserAgent(@Param("userId") Long userId);
+
+
     /** 그룹의 평가 전용 사용자다. 그룹마다 많아야 하나다. */
     Optional<AppUser> findFirstByGroupIdAndEvaluationTrueOrderByIdAsc(Long groupId);
 }
