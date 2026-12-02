@@ -25,6 +25,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -42,7 +43,7 @@ public final class TaskDtos {
     public record ProactiveScheduleRequest(
         boolean enabled,
         @NotBlank String time,
-        @NotBlank String timezone) {
+        String timezone) {
     }
 
     /** 에이전트별 매일 깨우기 설정이다. */
@@ -75,8 +76,8 @@ public final class TaskDtos {
         }
     }
 
-    /** 사건 감지를 켜거나 끄는 요청이다. {@code timezone} 이 비면 기본 시간대다. */
-    public record EventWatchRequest(@NotNull Boolean enabled, @Size(max = 64) String timezone) {
+    /** 사건 감지를 켜거나 끄는 요청이다. 옛 화면의 {@code timezone} 을 받는다. */
+    public record EventWatchRequest(@NotNull Boolean enabled, String timezone) {
     }
 
     /** 에이전트 상세의 연결 하나의 사건 감지다. 계약은 {@code docs/features/proactive/proactive/design.md} 의 「Control Plane API(PR2)」 가 갖는다. */
@@ -163,8 +164,8 @@ public final class TaskDtos {
     /**
      * 작업의 시각이다. {@code CRON} 은 {@code cron} 을, {@code ONCE} 는 {@code fireAt} 을 채운다.
      *
-     * @param fireAt 시간대 없는 날짜와 시각. {@code timeZone} 으로 해석한다
-     * @param timeZone IANA 시간대 이름. 비우면 기본 시간대다
+     * @param fireAt 서비스 시간대의 날짜와 시각
+     * @param timeZone 옛 화면의 호환을 위해 받는 시간대 이름
      */
     public record ScheduleRequest(@NotNull TriggerType type, String cron, LocalDateTime fireAt, String timeZone) {
 
@@ -174,18 +175,17 @@ public final class TaskDtos {
     }
 
     /**
-     * 저장된 시각이다. 요청과 같은 모양이다.
+     * 저장된 시각을 서비스 시간대로 표시한다.
      *
-     * @param fireAt 저장한 UTC 시각을 그 작업의 시간대로 바꾼 값. {@code CRON} 이면 null
+     * @param fireAt 저장한 UTC 시각을 서비스 시간대로 바꾼 값. {@code CRON} 이면 null
      */
-    public record ScheduleView(TriggerType type, String cron, LocalDateTime fireAt, String timeZone) {
+    public record ScheduleView(TriggerType type, String cron, LocalDateTime fireAt) {
 
-        static ScheduleView from(Task task) {
+        static ScheduleView from(Task task, ZoneId zone) {
             return new ScheduleView(
                 task.type(),
                 task.cronExpr(),
-                task.fireAt() == null ? null : LocalDateTime.ofInstant(task.fireAt(), task.zone()),
-                task.timeZone());
+                task.fireAt() == null ? null : LocalDateTime.ofInstant(task.fireAt(), zone));
         }
     }
 
@@ -216,7 +216,7 @@ public final class TaskDtos {
         ModelTier modelTier,
         Instant createdAt) {
 
-        public static TaskView from(TaskDetail detail) {
+        public static TaskView from(TaskDetail detail, ZoneId zone) {
             Task task = detail.task();
             Agent agent = detail.agent();
             return new TaskView(
@@ -226,7 +226,7 @@ public final class TaskDtos {
                 agent == null ? null : agent.name(),
                 task.instruction(),
                 task.state(),
-                ScheduleView.from(task),
+                ScheduleView.from(task, zone),
                 task.nextFireAt(),
                 task.lastFiredAt(),
                 task.conversationMode(),

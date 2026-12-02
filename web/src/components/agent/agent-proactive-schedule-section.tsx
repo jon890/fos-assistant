@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
 import { Switch } from "@/components/ui/switch";
+import { SERVICE_TIME_ZONE_LABEL } from "@/lib/service-time";
 import { formatWhen } from "@/lib/format";
 import {
   describeLastCheck,
@@ -24,7 +25,6 @@ export function AgentProactiveScheduleSection({ code }: { code: string }) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [time, setTime] = useState("09:00");
-  const [timezone, setTimezone] = useState("Asia/Seoul");
 
   useEffect(() => {
     let cancelled = false;
@@ -47,7 +47,6 @@ export function AgentProactiveScheduleSection({ code }: { code: string }) {
         if (cancelled) return;
         setSchedule(loaded);
         setTime(loaded.time);
-        setTimezone(loaded.timezone);
       })
       .catch((caught: unknown) => {
         if (cancelled) return;
@@ -72,7 +71,6 @@ export function AgentProactiveScheduleSection({ code }: { code: string }) {
       const response = await saveProactiveCheckSchedule(code, {
         enabled: schedule.enabled,
         time,
-        timezone: timezone.trim(),
       });
       if (!response.ok) {
         const payload = (await response
@@ -89,7 +87,6 @@ export function AgentProactiveScheduleSection({ code }: { code: string }) {
       const saved = (await response.json()) as ProactiveCheckSchedule;
       setSchedule(saved);
       setTime(saved.time);
-      setTimezone(saved.timezone);
     } catch {
       setError(
         "매일 깨우기 설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
@@ -140,22 +137,19 @@ export function AgentProactiveScheduleSection({ code }: { code: string }) {
               <Label htmlFor="proactive-check-schedule-time">시각</Label>
               <Input
                 id="proactive-check-schedule-time"
+                aria-describedby="proactive-check-schedule-zone"
                 type="time"
                 required
                 value={time}
                 disabled={!schedule.schedulingAvailable}
                 onChange={(event) => setTime(event.target.value)}
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="proactive-check-schedule-timezone">시간대</Label>
-              <Input
-                id="proactive-check-schedule-timezone"
-                required
-                value={timezone}
-                disabled={!schedule.schedulingAvailable}
-                onChange={(event) => setTimezone(event.target.value)}
-              />
+              <p
+                id="proactive-check-schedule-zone"
+                className="text-xs text-muted-foreground"
+              >
+                {SERVICE_TIME_ZONE_LABEL} 기준
+              </p>
             </div>
           </div>
           <ScheduleBlockers blockers={schedule.blockers} />

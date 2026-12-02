@@ -21,6 +21,7 @@ const NODE_TEST_READ_FILES = [
   "src/lib/dev-docs/read.ts",
   "src/lib/dev-docs/source.ts",
   "src/lib/execution-tree-load.ts",
+  "src/lib/handoff-login.ts",
   "src/lib/markdown-syntax.ts",
   "src/lib/mermaid.ts",
   "src/lib/notification.ts",
