@@ -22,13 +22,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-// gateway 를 다시 띄워야 하는 변경의 입력이다. Hermes 가 읽는 plugin, 관리 bootstrap 이 import 하는 runtime addon,
+// gateway 를 다시 띄워야 하는 변경의 입력이다. Hermes 가 읽는 plugin,
 // 플러그인, Control Plane 의 MCP 도구가 여기에 든다.
 // 옛 운영 배포가 경로 패턴으로 하던 판정을 옮겨 왔고, 이 목록이 그 판정의 원본이다.
 // 저장소에 없는 경로는 건너뛴다.
 export const GATEWAY_INPUT_PATHS = [
   "hermes/plugins",
-  "hermes/runtime",
   "connectors",
   "backend/src/main/java/com/bifos/assistant/mcp",
 ];
