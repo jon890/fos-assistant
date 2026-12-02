@@ -246,7 +246,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         action.resume(now);
         if (relogged) {
             // 두 갱신은 바꾼 줄을 먼저 내보낸 뒤 영속성 맥락을 비우므로 엔티티를 바꾼 뒤에 부른다
-            require(actions.closeRelogged(action.id(), now, HandoffOutcome.RELOGGED) == 1);
+            require(actions.closeAndRedeliver(action.id(), now, HandoffOutcome.RELOGGED) == 1);
             notifications.resolve(user.id(), NotificationKind.HANDOFF_REQUESTED, actionId);
         }
         return Optional.of(new Started(checked, resume));
@@ -307,9 +307,10 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private void settled(ConnectorAction action, Instant now, boolean delivered) {
         if (delivered && action.resultDeliveredAt() == null) {
             action.markDelivered(now);
-        } else if (!delivered && action.resultDeliveredAt() != null) {
-            // 앞서 전한 기다림이나 다시 로그인 동안 둔 전달 표시가 남아 있으면 끝낸 결과가 전해지지 않는다. 바꾼 줄을 내보낸 뒤 비운다
-            actions.reopenDelivery(action.id());
+        } else if (!delivered) {
+            // 앞서 전한 기다림이나 다시 로그인 동안 둔 전달 표시가 남아 있으면 끝낸 결과가 전해지지 않는다. 바꾼 줄을 내보낸 뒤 비우고, 열린 로그인
+            // 넘기기를 닫아 다음 기동 점검이 같은 결과를 다시 전하지 않게 한다
+            actions.closeAndRedeliver(action.id(), now, HandoffOutcome.UNAVAILABLE);
         }
         new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
     }

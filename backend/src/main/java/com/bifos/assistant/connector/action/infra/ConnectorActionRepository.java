@@ -259,8 +259,8 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
-     * Control Plane 이 저장한 로그인으로 다시 로그인한 기다림의 열린 넘기기를 {@code RELOGGED} 로 닫고, 이어 간 새 결과를 자동 turn 으로 전하게 전한
-     * 표시를 비운다(docs/features/browser/in-chat-login/design.md 의 「PR3 승인한 주문서 채우기」). 이어 가는 전이와 같은 행 잠금 아래에서 부른다.
+     * Control Plane 이 다시 로그인한 기다림의 열린 넘기기를 닫고, 새 결과를 자동 turn 으로 전하게 전한 표시를 비운다(docs/features/browser/in-chat-login/design.md
+     * 의 「PR3 승인한 주문서 채우기」). 이어 가면 {@code RELOGGED}, 끝내면 {@code UNAVAILABLE} 로 닫는다. 같은 행 잠금 아래에서 엔티티를 바꾼 뒤 부른다.
      *
      * @return 닫은 줄 수. 그사이 닫혔으면 0
      */
@@ -269,7 +269,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.resultDeliveredAt = null
             where a.id = :id and a.handoff.need is not null and a.handoff.closedAt is null
             """)
-    int closeRelogged(@Param("id") Long id, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
+    int closeAndRedeliver(@Param("id") Long id, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
 
 
     /**

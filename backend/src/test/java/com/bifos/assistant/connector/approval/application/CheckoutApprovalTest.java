@@ -469,6 +469,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         assertThat(results.undelivered(ended.conversationId())).singleElement()
             .satisfies(result -> assertThat(result.input()).contains(ConnectorCheckoutOutcome.RESUME_ENDED));
         assertThat(fills.get()).isEqualTo(1);
+        assertThat(ended.handoff().outcome()).as("넘기기를 닫아 다음 기동 점검이 다시 고르지 않는다").isEqualTo(HandoffOutcome.UNAVAILABLE);
     }
 
 
