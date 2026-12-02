@@ -12,6 +12,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.Collection;
@@ -122,6 +123,13 @@ public class NotificationService {
         }
         notify(userId, kind, title, body, target, sourcePublicId);
         return true;
+    }
+
+
+    /** 같은 원인의 같은 종류 알림이 그 시각부터 있는가. 읽은 알림도 있는 것으로 본다. 부르는 쪽의 트랜잭션에 참여한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean notifiedSince(Long userId, NotificationKind kind, UUID sourcePublicId, Instant since) {
+        return notifications.existsByUserIdAndKindAndSourcePublicIdAndCreatedAtGreaterThanEqual(userId, kind, sourcePublicId, since);
     }
 
 

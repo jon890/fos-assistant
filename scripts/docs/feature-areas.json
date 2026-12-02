@@ -40,6 +40,7 @@
     "generated-image": "chat",
     "mobile-default-chat": "chat",
     "single-chat-ui": "chat",
+    "warm-companion": "chat",
     "career-evidence": "connectors",
     "chat-service-connection": "connectors",
     "connector": "connectors",

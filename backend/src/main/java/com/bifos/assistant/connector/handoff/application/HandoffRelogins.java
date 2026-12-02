@@ -132,6 +132,18 @@ public class HandoffRelogins {
     }
 
 
+    /** 다른 경로(승인한 주문서 채우기)가 그 넘기기의 다시 로그인을 시작했다. 카드가 {@code relogging} 안내를 보인다. */
+    void track(UUID handoffId) {
+        running.add(handoffId);
+    }
+
+
+    /** 다른 경로가 시작한 다시 로그인이 끝났다. */
+    void untrack(UUID handoffId) {
+        running.remove(handoffId);
+    }
+
+
     private void attempt(ConnectorAction action, Run run) {
         Relogin result = Relogin.skipped("");
         try {
