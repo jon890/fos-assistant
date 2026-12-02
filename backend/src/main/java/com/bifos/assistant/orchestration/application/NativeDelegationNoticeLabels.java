@@ -3,7 +3,9 @@ package com.bifos.assistant.orchestration.application;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnNoticeLabels;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -18,8 +20,19 @@ public class NativeDelegationNoticeLabels implements AutoTurnNoticeLabels {
 
     @Override
     public Map<Long, String> statusesByNotice(Long conversationId) {
+        return statusesOf(bindings.findNoticedInConversation(conversationId));
+    }
+
+
+    @Override
+    public Map<Long, String> statusesByNotice(Long conversationId, Collection<Long> noticeIds) {
+        return statusesOf(bindings.findNoticedAmong(conversationId, noticeIds));
+    }
+
+
+    private static Map<Long, String> statusesOf(List<HermesSessionBinding> rows) {
         Map<Long, String> statuses = new HashMap<>();
-        for (HermesSessionBinding row : bindings.findNoticedInConversation(conversationId)) {
+        for (HermesSessionBinding row : rows) {
             statuses.put(row.noticeMessageId(), row.resultStatus().name());
         }
         return statuses;

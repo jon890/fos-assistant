@@ -8,68 +8,44 @@ import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/**
- * 에이전트가 보지도 열지도 않는 사이트의 기본 목록이다(docs/features/browser/agent-browser/design.md 의 「PR2 막는 사이트」).
- *
- * <p>항목과 같은 호스트와 그 아래 호스트를 막는다. 돈이 오가거나(은행, 카드, 증권, 간편결제), 본인 인증으로 민원을 내거나(정부 누리집),
- * 계정과 비밀번호를 바꾸는 화면이다. 그 사이트에서 에이전트가 할 일이 없고, 화면 글이 모델에 들어가는 것만으로 위험하다. 관리자가 그룹마다 더하는
- * 목록은 같은 규칙으로 맞춘다(「PR4 관리자가 더하는 막는 사이트」).
- */
+/** 그룹에서 막는 호스트와 로그인 정보를 저장하거나 넣지 않는 호스트를 판정한다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BlockedSites {
 
-    /** 기본 목록이다. 소문자 호스트이고 앞의 점이 없다. */
-    public static final List<String> DEFAULTS = List.of(
+    /** 로그인 정보를 저장하거나 넣지 않는 호스트다. 브라우저 도구의 접근 판정에는 쓰지 않는다. */
+    private static final List<String> LOGIN_BLOCKED = List.of(
         // 은행과 카드
         "kbstar.com", "shinhan.com", "wooribank.com", "hanabank.com", "ibk.co.kr", "nonghyup.com", "kakaobank.com",
         "kbcard.com", "shinhancard.com", "samsungcard.com", "hyundaicard.com", "lottecard.co.kr", "bccard.com", "wooricard.com",
         // 증권과 간편결제
         "kiwoom.com", "miraeasset.com", "samsungpop.com", "tossinvest.com", "toss.im", "pay.naver.com", "kakaopay.com",
         "paypal.com",
-        // 결제대행의 카드 입력 화면. 쇼핑몰 화면에 끼워져 뜨므로 사진에서도 막는다(「PR4 화면 사진」)
+        // 결제대행
         "tosspayments.com", "inicis.com", "kcp.co.kr", "nicepay.co.kr", "payco.com", "danal.co.kr", "stripe.com",
         // 정부 누리집의 본인 인증과 민원. 정부24(www.gov.kr)만 막는다. 다른 *.gov.kr 은 공개 정보를 읽는 곳이다
         "www.gov.kr", "hometax.go.kr", "wetax.go.kr",
         // 계정과 비밀번호
-        "accounts.google.com", "myaccount.google.com", "passwords.google.com", "nid.naver.com", "accounts.kakao.com",
-        "appleid.apple.com", "account.apple.com", "account.microsoft.com", "1password.com", "bitwarden.com", "lastpass.com");
-    /**
-     * 「계정 로그인 화면」 묶음이다(docs/features/browser/in-chat-login/design.md 의 「PR1 막는 사이트의 묶음」). 로그인 화면과 계정 관리 화면이 한
-     * 호스트에 함께 있다. 에이전트 도구는 지금처럼 막고, 로그인 정보의 저장과 넣기는 막지 않는다(스펙 DECISION29).
-     */
-    public static final List<String> ACCOUNT_LOGIN = List.of(
-        "nid.naver.com", "accounts.google.com", "accounts.kakao.com", "appleid.apple.com");
+        "myaccount.google.com", "passwords.google.com",
+        "account.apple.com", "account.microsoft.com", "1password.com", "bitwarden.com", "lastpass.com");
     /** 관리자가 더하는 항목의 모양이다. 점이 하나 이상 든 소문자 ASCII 호스트 이름이다. */
     private static final Pattern SITE = Pattern.compile("^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$");
 
 
-    /** 그 주소의 호스트가 목록에 든 사이트인가. 주소를 읽지 못하면 거짓이다. 웹 주소인지는 따로 본다. */
-    public static boolean blocked(String url) {
-        return blocked(url, List.of());
-    }
-
-
-    /** 기본 목록과 {@code extra}(관리자가 더한 목록) 가운데 하나에 든 사이트인가. */
-    public static boolean blocked(String url, Collection<String> extra) {
+    /** 그 주소의 호스트가 관리자가 설정한 목록에 있는가. 주소를 읽지 못하면 거짓이다. */
+    public static boolean blocked(String url, Collection<String> sites) {
         String host = host(url);
-        if (host.isEmpty()) {
-            return false;
-        }
-        return DEFAULTS.stream().anyMatch(site -> matches(host, site)) || extra.stream().anyMatch(site -> matches(host, site));
+        return !host.isEmpty() && sites.stream().anyMatch(site -> matches(host, site));
     }
 
 
     /**
-     * 로그인 정보를 저장하거나 넣지 않을 사이트인가. 기본 목록에서 「계정 로그인 화면」 묶음({@link #ACCOUNT_LOGIN})만 빼고, 관리자가 더한
-     * 목록은 모두 본다. 주소를 읽지 못하면 막는다.
+     * 로그인 정보를 저장하거나 넣지 않을 사이트인가. 로그인 전용 목록과 관리자 목록을 모두 본다.
+     * 계정 로그인 호스트는 로그인 전용 목록에서 제외한다. 주소를 읽지 못하면 막는다.
      */
-    public static boolean loginBlocked(String url, Collection<String> extra) {
+    public static boolean loginBlocked(String url, Collection<String> sites) {
         String host = host(url);
-        if (host.isEmpty()) {
-            return true;
-        }
-        return DEFAULTS.stream().filter(site -> !ACCOUNT_LOGIN.contains(site)).anyMatch(site -> matches(host, site))
-            || extra.stream().anyMatch(site -> matches(host, site));
+        return host.isEmpty() || LOGIN_BLOCKED.stream().anyMatch(site -> matches(host, site))
+            || sites.stream().anyMatch(site -> matches(host, site));
     }
 
 

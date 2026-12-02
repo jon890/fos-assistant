@@ -20,10 +20,12 @@ export const ChatCardFrame = forwardRef<
     actions?: ReactNode;
     label?: string;
     testId?: string;
+    /** 접고 펼치는 카드면 펼친 상태를 `data-expanded` 로 남긴다 */
+    expanded?: boolean;
     className?: string;
   }
 >(function ChatCardFrame(
-  { title, status, children, actions, label, testId, className },
+  { title, status, children, actions, label, testId, expanded, className },
   ref,
 ) {
   return (
@@ -31,6 +33,7 @@ export const ChatCardFrame = forwardRef<
       ref={ref}
       aria-label={label}
       data-testid={testId}
+      data-expanded={expanded}
       data-card-frame=""
       className={cn(
         "space-y-2 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground",

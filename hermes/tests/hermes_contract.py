@@ -495,6 +495,8 @@ OWN_ROUTES = frozenset({
     ("POST", "/api/connectors/{}/execute"),
     ("PUT", "/api/connector-vault"),
     ("DELETE", "/api/connector-vault"),
+    ("POST", "/api/connector-secrets/export"),
+    ("POST", "/api/connector-secrets/purge"),
     ("GET", "/api/profiles/{}/model-defaults"),
     ("GET", "/api/profiles/{}/sessions/{}/provider"),
     ("GET", "/api/model-providers"),
@@ -704,3 +706,22 @@ IMAGE_ASPECT_RATIO_PATH = (
     ("plugins/image_gen/openai-codex/__init__.py", "aspect = resolve_aspect_ratio(aspect_ratio)"),
     ("plugins/image_gen/openai-codex/__init__.py", "size = size_for(aspect)"),
 )
+
+# 실행기 중계가 플러그인 도구 호출에서 값 표식 `_fos_credential` 을 받는 길이다(fos-assistant docs/features/platform/user-secret-store/design.md 의 「Hermes 에 기대는 것」).
+# `test_connector_credential_contract.py` 가 Hermes 소스에서 본다. 하나라도 바뀌면 로컬 플러그인 도구가 표식 없음으로 실패하거나 Hermes 가 호출 전에 거절한다.
+CONNECTOR_CREDENTIAL_POINTS = {
+    # `pre_tool_call` 의 `modify` 가 원래 인자 뒤에 병합된다.
+    "modify_merge": ("hermes_cli/plugins.py", "**partial}"),
+    # `tool_call` 중계는 실제 도구로 hook 을 다시 부르며 다시 판정한다. 안쪽 인자에 `modify` 가 합쳐진다.
+    "bridge_hook": ("model_tools.py", "skip_pre_tool_call_hook=False, skip_tool_request_middleware=False,"),
+    # 도구 실행은 hook 이 바꾼 인자로 인자 검사를 받는다.
+    "dispatch_checks": ("tools/registry.py", "refusal, unknown, valid = check_tool_args(entry, args)"),
+    # 비내장 도구는 루트 `additionalProperties` 가 `false` 일 때만 선언하지 않은 인자를 거절한다. 실행기 중계가 그 칸을 지운다.
+    "closed_schema": ("tools/arg_validation.py", 'params.get("additionalProperties") is not False'),
+    # 비내장 도구는 모르는 인자 경고를 붙이지 않는다. 경고는 내장 도구의 닫힌 인자 목록에만 붙는다.
+    "builtin_only_warning": ("tools/arg_validation.py", "if entry is None or not registry.is_builtin(entry):"),
+    # MCP 도구 인자를 그대로 서버에 보낸다.
+    "mcp_args": ("tools/mcp_tool_handlers.py", "server.session.call_tool(tool_name, arguments=args"),
+}
+# `handle_function_call` 안에서 hook 이 도구 실행보다 먼저 돈다.
+CONNECTOR_CREDENTIAL_ORDER = ("model_tools.py", "handle_function_call", "_pre_dispatch_guards", "_execute_tool")

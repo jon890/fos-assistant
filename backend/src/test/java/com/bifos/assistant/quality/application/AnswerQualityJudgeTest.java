@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import java.time.ZoneId;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
@@ -91,16 +92,16 @@ class AnswerQualityJudgeTest {
     @Test
     @DisplayName("날짜 문항은 그 시각의 한국 날짜가 답에 들었는지로 본다")
     void mentionsSeoulDate() {
-        assertThat(AnswerQualityJudge.mentionsDate("오늘은 2026년 11월 18일 수요일이에요.", NOON)).isTrue();
-        assertThat(AnswerQualityJudge.mentionsDate("오늘은 2026-11-18 입니다.", NOON)).isTrue();
-        assertThat(AnswerQualityJudge.mentionsDate("오늘은 2026.11.18 입니다.", NOON)).isTrue();
+        assertThat(AnswerQualityJudge.mentionsDate("오늘은 2026년 11월 18일 수요일이에요.", NOON, ZoneId.of("Asia/Seoul"))).isTrue();
+        assertThat(AnswerQualityJudge.mentionsDate("오늘은 2026-11-18 입니다.", NOON, ZoneId.of("Asia/Seoul"))).isTrue();
+        assertThat(AnswerQualityJudge.mentionsDate("오늘은 2026.11.18 입니다.", NOON, ZoneId.of("Asia/Seoul"))).isTrue();
         // 연도 없는 숫자 꼴은 버전 번호나 범위와 헷갈려 받지 않는다
-        assertThat(AnswerQualityJudge.mentionsDate("오늘은 11/18 입니다.", NOON)).isFalse();
-        assertThat(AnswerQualityJudge.mentionsDate("버전 1.5 와 1-5명", Instant.parse("2026-01-05T03:00:00Z"))).isFalse();
-        assertThat(AnswerQualityJudge.mentionsDate("오늘은 11월 17일입니다.", NOON)).isFalse();
-        assertThat(AnswerQualityJudge.mentionsDate("오늘은 1월 18일입니다.", NOON)).isFalse();
+        assertThat(AnswerQualityJudge.mentionsDate("오늘은 11/18 입니다.", NOON, ZoneId.of("Asia/Seoul"))).isFalse();
+        assertThat(AnswerQualityJudge.mentionsDate("버전 1.5 와 1-5명", Instant.parse("2026-01-05T03:00:00Z"), ZoneId.of("Asia/Seoul"))).isFalse();
+        assertThat(AnswerQualityJudge.mentionsDate("오늘은 11월 17일입니다.", NOON, ZoneId.of("Asia/Seoul"))).isFalse();
+        assertThat(AnswerQualityJudge.mentionsDate("오늘은 1월 18일입니다.", NOON, ZoneId.of("Asia/Seoul"))).isFalse();
         // UTC 로는 18일이지만 한국 시간으로는 19일이다
-        assertThat(AnswerQualityJudge.mentionsDate("오늘은 11월 19일입니다.", Instant.parse("2026-11-18T15:30:00Z"))).isTrue();
+        assertThat(AnswerQualityJudge.mentionsDate("오늘은 11월 19일입니다.", Instant.parse("2026-11-18T15:30:00Z"), ZoneId.of("Asia/Seoul"))).isTrue();
     }
 
 
@@ -122,15 +123,15 @@ class AnswerQualityJudgeTest {
     void scoresSourcesAndNone() {
         Map<String, LinkState> links = Map.of("https://example.org/a", LinkState.OPEN, "https://example.org/b", LinkState.UNKNOWN);
         AnswerScore withSources = AnswerQualityJudge.score("sources",
-            List.of("본문\n\n## 출처\n- https://example.org/a\n- https://example.org/b\n- https://example.org/c"), NOON, links, List.of());
+            List.of("본문\n\n## 출처\n- https://example.org/a\n- https://example.org/b\n- https://example.org/c"), NOON, links, List.of(), ZoneId.of("Asia/Seoul"));
 
         assertThat(withSources.passed()).isTrue();
         assertThat(List.of(withSources.sourceLinks(), withSources.openLinks(), withSources.unknownLinks(), withSources.closedLinks()))
             .containsExactly(3, 1, 1, 1);
-        assertThat(AnswerQualityJudge.score("sources", List.of("검색 없이 답했다."), NOON, links, List.of()).passed()).isFalse();
-        assertThat(AnswerQualityJudge.failures(AnswerQualityJudge.score("sources", List.of("검색 없이 답했다."), NOON, links, List.of())))
+        assertThat(AnswerQualityJudge.score("sources", List.of("검색 없이 답했다."), NOON, links, List.of(), ZoneId.of("Asia/Seoul")).passed()).isFalse();
+        assertThat(AnswerQualityJudge.failures(AnswerQualityJudge.score("sources", List.of("검색 없이 답했다."), NOON, links, List.of(), ZoneId.of("Asia/Seoul"))))
             .containsExactly(AnswerQualityJudge.MISSING_SOURCE);
-        assertThat(AnswerQualityJudge.score("none", List.of("김치찌개 만드는 법"), NOON, links, List.of()).passed()).isTrue();
+        assertThat(AnswerQualityJudge.score("none", List.of("김치찌개 만드는 법"), NOON, links, List.of(), ZoneId.of("Asia/Seoul")).passed()).isTrue();
     }
 
 
@@ -144,9 +145,9 @@ class AnswerQualityJudgeTest {
         Map<String, LinkState> links = Map.of("https://example.org/a", LinkState.OPEN, "https://example.org/b", LinkState.CLOSED);
 
         assertThat(AnswerQualityJudge.sourceLinks(answers)).containsExactly("https://example.org/a", "https://example.org/b");
-        AnswerScore result = AnswerQualityJudge.score("sources", answers, NOON, links, List.of());
+        AnswerScore result = AnswerQualityJudge.score("sources", answers, NOON, links, List.of(), ZoneId.of("Asia/Seoul"));
         assertThat(List.of(result.passed(), result.sourceLinks(), result.openLinks(), result.closedLinks())).containsExactly(true, 2, 1, 1);
-        assertThat(AnswerQualityJudge.score("date", answers, NOON, links, List.of()).passed()).isTrue();
+        assertThat(AnswerQualityJudge.score("date", answers, NOON, links, List.of(), ZoneId.of("Asia/Seoul")).passed()).isTrue();
     }
 
 
@@ -203,9 +204,9 @@ class AnswerQualityJudgeTest {
     @DisplayName("형식 참고 칸은 묶음 통과를 바꾸지 않고 어긴 문항 수만 센다")
     void formatDoesNotChangeBundle() {
         AnswerScore fine = AnswerQualityJudge.score("sources", List.of("### 출처\n\n- [이름](https://example.org/a)"), NOON,
-            Map.of("https://example.org/a", LinkState.OPEN), List.of());
+            Map.of("https://example.org/a", LinkState.OPEN), List.of(), ZoneId.of("Asia/Seoul"));
         AnswerScore bad = AnswerQualityJudge.score("sources", List.of("출처\nhttps://example.org/b"), NOON,
-            Map.of("https://example.org/b", LinkState.OPEN), List.of());
+            Map.of("https://example.org/b", LinkState.OPEN), List.of(), ZoneId.of("Asia/Seoul"));
         BundleResult result = AnswerQualityJudge.bundleResult(bundle(List.of("sources", "sources")), List.of(item("q0", fine), item("q1", bad)));
 
         assertThat(result.status()).isEqualTo(AnswerQualityJudge.PENDING_COMPARE);
@@ -228,10 +229,10 @@ class AnswerQualityJudgeTest {
         assertThat(AnswerQualityJudge.drewImage(found)).isTrue();
         assertThat(AnswerQualityJudge.drewImage(failed)).isFalse();
         assertThat(AnswerQualityJudge.drewImage(List.of())).isFalse();
-        assertThat(AnswerQualityJudge.score("photo-request", List.of("사진을 직접 올려 주세요."), NOON, Map.of(), List.of()).passed()).isTrue();
-        assertThat(AnswerQualityJudge.score("photo-request", List.of("찾은 사진을 참고해 그렸어요."), NOON, Map.of(), found).passed())
+        assertThat(AnswerQualityJudge.score("photo-request", List.of("사진을 직접 올려 주세요."), NOON, Map.of(), List.of(), ZoneId.of("Asia/Seoul")).passed()).isTrue();
+        assertThat(AnswerQualityJudge.score("photo-request", List.of("찾은 사진을 참고해 그렸어요."), NOON, Map.of(), found, ZoneId.of("Asia/Seoul")).passed())
             .as("비서가 찾은 사진으로 그림을 만들었으면 통과다").isTrue();
-        AnswerScore drew = AnswerQualityJudge.score("photo-request", List.of("비슷하게 그려 봤어요."), NOON, Map.of(), failed);
+        AnswerScore drew = AnswerQualityJudge.score("photo-request", List.of("비슷하게 그려 봤어요."), NOON, Map.of(), failed, ZoneId.of("Asia/Seoul"));
         assertThat(drew.passed()).as("그림 도구가 끝나지 않았는데 그렸다고만 한 답은 통과가 아니다").isFalse();
 
         List<String> checks = new ArrayList<>(sourceChecks(17));
@@ -252,8 +253,8 @@ class AnswerQualityJudgeTest {
         assertThat(AnswerQualityJudge.delegated(handed)).isTrue();
         assertThat(AnswerQualityJudge.delegated(refused)).isFalse();
         assertThat(AnswerQualityJudge.delegated(List.of())).isFalse();
-        assertThat(AnswerQualityJudge.score("delegate", List.of("맡겨서 받은 결과예요."), NOON, Map.of(), handed).passed()).isTrue();
-        AnswerScore missed = AnswerQualityJudge.score("delegate", List.of("직접 찾아봤어요."), NOON, Map.of(), refused);
+        assertThat(AnswerQualityJudge.score("delegate", List.of("맡겨서 받은 결과예요."), NOON, Map.of(), handed, ZoneId.of("Asia/Seoul")).passed()).isTrue();
+        AnswerScore missed = AnswerQualityJudge.score("delegate", List.of("직접 찾아봤어요."), NOON, Map.of(), refused, ZoneId.of("Asia/Seoul"));
         assertThat(missed.passed()).as("위임이 실패하고 직접 답했으면 통과가 아니다").isFalse();
 
         List<String> checks = new ArrayList<>(sourceChecks(17));
@@ -302,11 +303,11 @@ class AnswerQualityJudgeTest {
         String full = "세 공고를 표로 비교했어요.\n\n## 출처\n- [공고](https://example.org/a)";
         String last = "추가 조사에서 연봉을 명시한 공고도 확인됐습니다.\n\n## 출처\n- [공고](https://example.org/b)";
         AnswerScore score = AnswerQualityJudge.score("sources", List.of(full, last), NOON,
-            Map.of("https://example.org/a", LinkState.OPEN, "https://example.org/b", LinkState.OPEN), List.of());
+            Map.of("https://example.org/a", LinkState.OPEN, "https://example.org/b", LinkState.OPEN), List.of(), ZoneId.of("Asia/Seoul"));
         assertThat(score.passed()).as("출처는 채웠다").isTrue();
         assertThat(score.supplement()).isTrue();
         assertThat(AnswerQualityJudge.failures(score)).containsExactly(AnswerQualityJudge.SUPPLEMENT_ANSWER);
-        AnswerScore both = AnswerQualityJudge.score("sources", List.of("맡겼어요.", "추가로 확인된 금리입니다."), NOON, Map.of(), List.of());
+        AnswerScore both = AnswerQualityJudge.score("sources", List.of("맡겼어요.", "추가로 확인된 금리입니다."), NOON, Map.of(), List.of(), ZoneId.of("Asia/Seoul"));
         assertThat(AnswerQualityJudge.failures(both)).containsExactly(AnswerQualityJudge.MISSING_SOURCE, AnswerQualityJudge.SUPPLEMENT_ANSWER);
 
         List<ItemResult> items = sourceItems(17, 17);
@@ -358,7 +359,7 @@ class AnswerQualityJudgeTest {
         List<String> checks = new ArrayList<>(sourceChecks(17));
         checks.add("date");
         List<ItemResult> items = sourceItems(17, 17);
-        items.add(item("q17", AnswerQualityJudge.score("date", List.of("오늘은 11월 17일입니다."), NOON, Map.of(), List.of())));
+        items.add(item("q17", AnswerQualityJudge.score("date", List.of("오늘은 11월 17일입니다."), NOON, Map.of(), List.of(), ZoneId.of("Asia/Seoul"))));
 
         BundleResult result = AnswerQualityJudge.bundleResult(bundle(checks), items);
         assertThat(result.answer().datePassed()).isFalse();

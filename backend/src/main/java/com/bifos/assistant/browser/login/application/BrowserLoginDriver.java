@@ -209,6 +209,46 @@ public class BrowserLoginDriver {
     }
 
 
+    /**
+     * Control Plane 이 다시 뜬 뒤 지킬 진행 기록 없이 남은 로그인 탭을 닫는다(설계 「실패와 일관성」). 판정 식으로 우리가 칸에 넣은 표시가 남은 탭만
+     * 닫고, 지금 로그인 잠금이 지키는 탭은 건너뛴다. 던지지 않는다.
+     *
+     * @return 닫은 탭 수
+     */
+    public int closeLeftLoginTabs(Long userId) {
+        Optional<RunningBrowser> running = tabs.running(userId);
+        if (running.isEmpty()) {
+            return 0;
+        }
+        try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
+            Set<String> guarded = loginHold.guarded(userId);
+            int closed = 0;
+            for (CdpTarget page : targets.list(running.get().cdp())) {
+                if (!guarded.contains(page.id()) && marked(running.get(), page.id())) {
+                    closeQuietly(running.get(), page.id());
+                    closed++;
+                }
+            }
+            return closed;
+        } catch (RuntimeException ex) {
+            log.warn("left login tab sweep failed kind={}", ex.getClass().getSimpleName());
+            return 0;
+        }
+    }
+
+
+    private boolean marked(RunningBrowser browser, String tab) {
+        try (CdpConnection connection = connector.connect(browser.cdp(), tab, event -> {
+        }, () -> {
+        })) {
+            return LoginFormScript.marked(evaluate(connection, isolatedContext(connection), LoginFormScript.EXPRESSION));
+        } catch (RuntimeException ex) {
+            log.debug("left login tab check failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
     /** 빈 탭에서 캐시와 서비스 워커를 끄고 그 주소로 옮긴 뒤, 판정이 1초 그대로일 때까지 기다린다. */
     private LoginForm load(RunningBrowser browser, String tab, String url) {
         try (CdpConnection connection = connector.connect(browser.cdp(), tab, event -> {

@@ -26,7 +26,6 @@ import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -139,7 +138,7 @@ class TaskPlaintextBackfillTest {
     @DisplayName("점검 작업은 지시문이 null 인 채 제목만 암호화된다")
     void checkTaskSealsTitleOnly() {
         Task check = Task.check(owner.id(), agent.id(), "평문-표식-6625 매일 살펴보기");
-        check.reschedule(TriggerType.CRON, "0 9 * * *", null, ZoneId.of("Asia/Seoul"), NOW.plusSeconds(3_600));
+        check.reschedule(TriggerType.CRON, "0 9 * * *", null, NOW.plusSeconds(3_600));
         check.changeMissedPolicy(MissedPolicy.SKIP);
         Long id = tasks.save(check).id();
         jdbc.update("UPDATE task SET title = ?, title_key_id = NULL WHERE id = ?", "평문-표식-6625 매일 살펴보기", id);

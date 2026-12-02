@@ -72,7 +72,7 @@ class HandoffLoginsTest {
 
 
     @Test
-    @DisplayName("남의 넘기기, 다른 대화, 로그인이 아닌 넘기기, 탭 없는 넘기기는 관리자라도 없는 대화와 같고 받은 값을 지운다")
+    @DisplayName("남의 넘기기, 다른 대화, 로그인이 아닌 넘기기, 탭 없는 넘기기는 관리자라도 없는 대화와 같고 받은 값을 지우며 원격 화면 열기와 마치기도 같다")
     void hidesOtherHandoffs() {
         List<ConnectorAction> others = List.of(
             action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now())),
@@ -87,7 +87,13 @@ class HandoffLoginsTest {
             assertThatThrownBy(() -> api.submit(ADMIN, CONVERSATION, HANDOFF, values))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
             assertThat(values.get("password").orElseThrow()).containsOnly((byte)0);
+            assertThatThrownBy(() -> api.screen(ADMIN, CONVERSATION, HANDOFF))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+            assertThatThrownBy(() -> api.done(ADMIN, CONVERSATION, HANDOFF))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
         }
         verify(logins, never()).submit(anyLong(), any(), anyString(), any());
+        verify(logins, never()).screen(anyLong(), any(), anyString());
+        verify(logins, never()).done(anyLong(), any());
     }
 }

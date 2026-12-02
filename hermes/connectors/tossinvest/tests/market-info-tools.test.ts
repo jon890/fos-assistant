@@ -74,6 +74,7 @@ for (const [path, name, args] of [
           const listed = await client.listTools();
           expect(listed.tools.map((t) => t.name).sort()).toEqual(
             [
+              "get_briefing_lines",
               "get_buying_power",
               "get_candles",
               "get_commissions",

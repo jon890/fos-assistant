@@ -527,6 +527,7 @@ test("production factory가 기존 도구와 종목 도구를 함께 등록한�
       const listed = (await sdk.listTools()).tools.map((entry) => entry.name);
       expect(listed.sort()).toEqual(
         [
+          "get_briefing_lines",
           "get_buying_power",
           "get_candles",
           "get_commissions",

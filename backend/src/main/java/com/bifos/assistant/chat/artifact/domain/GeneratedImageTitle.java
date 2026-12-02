@@ -13,8 +13,7 @@ import lombok.NoArgsConstructor;
 public final class GeneratedImageTitle {
 
     static final int MAX_CODE_POINTS = 60;
-    private static final ZoneId HOUSEHOLD_ZONE = ZoneId.of("Asia/Seoul");
-    private static final DateTimeFormatter FALLBACK = DateTimeFormatter.ofPattern("'그림' yyyy-MM-dd HH-mm").withZone(HOUSEHOLD_ZONE);
+    private static final DateTimeFormatter FALLBACK = DateTimeFormatter.ofPattern("'그림' yyyy-MM-dd HH-mm");
 
 
     /**
@@ -23,7 +22,7 @@ public final class GeneratedImageTitle {
      * <p>글자와 숫자, 공백, {@code - _ ( ) ,} 만 남긴다. 주소에서 방화벽이 거절하는 {@code %} 와 {@code ;}, 경로 글자, 제어 문자가 빠진다.
      * 이어진 공백은 하나로 줄이고 앞뒤의 공백과 점을 뗀 뒤 code point 로 자른다. 남는 것이 없으면 만든 날짜와 시각이다.
      */
-    public static String clean(String raw, Instant now) {
+    public static String clean(String raw, Instant now, ZoneId zone) {
         StringBuilder kept = new StringBuilder();
         if (raw != null) {
             raw.codePoints()
@@ -34,7 +33,7 @@ public final class GeneratedImageTitle {
         String collapsed = kept.toString().replaceAll("\\s+", " ").strip();
         int[] points = collapsed.codePoints().limit(MAX_CODE_POINTS).toArray();
         String cut = new String(points, 0, points.length).strip();
-        return cut.isEmpty() ? FALLBACK.format(now) : cut;
+        return cut.isEmpty() ? FALLBACK.withZone(zone).format(now) : cut;
     }
 
 

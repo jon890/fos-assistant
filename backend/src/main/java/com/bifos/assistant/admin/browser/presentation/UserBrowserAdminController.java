@@ -82,12 +82,12 @@ public class UserBrowserAdminController {
     }
 
 
-    /** 막는 사이트의 기본 목록과 그룹이 더한 목록이다. */
+    /** 그룹이 막는 사이트 목록이다. */
     @GetMapping("/blocked-sites")
     public AdminBlockedSitesView blockedSites() {
         CurrentUser admin = currentUser.requireAdmin();
         Optional<List<String>> sites = siteBlocks.sites(admin.groupId());
-        return new AdminBlockedSitesView(siteBlocks.defaults(), sites.orElse(List.of()), sites.isPresent());
+        return new AdminBlockedSitesView(List.of(), sites.orElse(List.of()), sites.isPresent());
     }
 
 
@@ -95,7 +95,7 @@ public class UserBrowserAdminController {
     @PutMapping("/blocked-sites")
     public AdminBlockedSitesView setBlockedSites(@RequestBody(required = false) AdminBlockedSitesRequest body) {
         CurrentUser admin = currentUser.requireAdmin();
-        return new AdminBlockedSitesView(siteBlocks.defaults(), siteBlocks.replace(admin.groupId(), AdminBlockedSitesRequest.required(body)),
+        return new AdminBlockedSitesView(List.of(), siteBlocks.replace(admin.groupId(), AdminBlockedSitesRequest.required(body)),
             true);
     }
 }

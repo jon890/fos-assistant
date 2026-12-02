@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>예시 블로그</title>
+    <!-- <item>주석은 글이 아니다.</item> -->
+    <item>
+      <title>비 &amp; 산책</title>
+      <link>https://blog.naver.com/example-blog/100?fromRss=true&amp;trackingCode=rss</link>
+      <category>일상</category>
+      <pubDate>Thu, 26 Nov 2026 09:00:00 +0900</pubDate>
+      <description>&lt;p&gt;비가 와요.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title><![CDATA[오늘의 산책]]></title>
+      <link>https://blog.naver.com/example-blog/101</link>
+      <category><![CDATA[산책]]></category>
+      <pubDate>Fri, 27 Nov 2026 09:00:00 +0900</pubDate>
+      <description><![CDATA[<p>바람이 불어요.</p><br><p>강 &amp; 나무</p>]]></description>
+      <dc:creator>예시 작성자</dc:creator>
+    </item>
+  </channel>
+</rss>

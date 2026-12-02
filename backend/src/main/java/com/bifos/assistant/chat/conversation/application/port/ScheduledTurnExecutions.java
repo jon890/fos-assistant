@@ -6,7 +6,7 @@ import java.util.Set;
 /**
  * 실행 가운데 예약 작업의 발화가 연 것을 가려 준다.
  *
- * <p>{@code chat} 은 작업을 모른다(ADR-068). 구현은 작업 쪽이 갖는다. 예약 작업 turn 은 지시가 {@code USER} 메시지로 남지만
+ * <p>{@code chat} 은 작업을 모른다(ADR-20261202 / package-layer-direction). 구현은 작업 쪽이 갖는다. 예약 작업 turn 은 지시가 {@code USER} 메시지로 남지만
  * 사람이 기다리는 turn 이 아니라서 첫 반응 시간 집계에서 뺀다.
  */
 public interface ScheduledTurnExecutions {

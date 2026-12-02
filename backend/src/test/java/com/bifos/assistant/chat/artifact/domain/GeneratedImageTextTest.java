@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.artifact.domain;
 
+import java.time.ZoneId;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
@@ -14,12 +15,12 @@ class GeneratedImageTextTest {
     @Test
     @DisplayName("제목은 주소와 경로에 쓸 수 없는 글자를 빼고 code point 60개로 자른다")
     void cleansTitle() {
-        assertThat(GeneratedImageTitle.clean("  수채화   고양이. ", NOW)).isEqualTo("수채화 고양이");
-        assertThat(GeneratedImageTitle.clean("100% 리얼; ../a/b\\c", NOW)).isEqualTo("100 리얼 abc");
-        assertThat(GeneratedImageTitle.clean("😀".repeat(80), NOW)).as("글자가 아닌 것만 남으면 날짜다").isEqualTo("그림 2026-11-19 14-30");
-        assertThat(GeneratedImageTitle.clean("가".repeat(80), NOW).codePointCount(0, 60)).isEqualTo(60);
-        assertThat(GeneratedImageTitle.clean("가".repeat(80), NOW)).hasSize(60);
-        assertThat(GeneratedImageTitle.clean(null, NOW)).isEqualTo("그림 2026-11-19 14-30");
+        assertThat(GeneratedImageTitle.clean("  수채화   고양이. ", NOW, ZoneId.of("Asia/Seoul"))).isEqualTo("수채화 고양이");
+        assertThat(GeneratedImageTitle.clean("100% 리얼; ../a/b\\c", NOW, ZoneId.of("Asia/Seoul"))).isEqualTo("100 리얼 abc");
+        assertThat(GeneratedImageTitle.clean("😀".repeat(80), NOW, ZoneId.of("Asia/Seoul"))).as("글자가 아닌 것만 남으면 날짜다").isEqualTo("그림 2026-11-19 14-30");
+        assertThat(GeneratedImageTitle.clean("가".repeat(80), NOW, ZoneId.of("Asia/Seoul")).codePointCount(0, 60)).isEqualTo(60);
+        assertThat(GeneratedImageTitle.clean("가".repeat(80), NOW, ZoneId.of("Asia/Seoul"))).hasSize(60);
+        assertThat(GeneratedImageTitle.clean(null, NOW, ZoneId.of("Asia/Seoul"))).isEqualTo("그림 2026-11-19 14-30");
         assertThat(GeneratedImageTitle.ofPath("generated/수채화 고양이 2.png")).isEqualTo("수채화 고양이 2");
     }
 

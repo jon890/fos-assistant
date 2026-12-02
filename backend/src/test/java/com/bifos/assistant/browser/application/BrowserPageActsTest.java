@@ -322,6 +322,7 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("사람이 쥐고 있으면 붙지 않고, 목록에 없는 탭과 막는 사이트에는 붙지 않는다")
     void refusesHeldUnknownAndBlocked() {
+        when(groupSettings.read(1L, BrowserSiteBlocks.KEY)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"kbstar.com\"]}"));
         when(holds.held(OWNER)).thenReturn(true);
         assertThatThrownBy(() -> acts.act(OWNER, "T1", "s", List.of(PageStep.click("e2")), false))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
@@ -356,6 +357,7 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 막는 사이트로 가는 링크는 누르지도 옮기지도 않고 탭도 쥐지 않는다")
     void refusesWriteClicks() {
+        when(groupSettings.read(1L, BrowserSiteBlocks.KEY)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"kbstar.com\"]}"));
         readValue = read("""
             [{"ref":"e1","kind":"button","label":"다음"},
             {"ref":"e2","kind":"button","label":"보내기","human_only":true,"reason":"publish","free_click":true},

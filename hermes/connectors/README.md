@@ -28,7 +28,8 @@ hermes/connectors/<id>/
   icon.svg                 플러그인 카드의 아이콘. 출처와 사용 범위를 확인한 서비스 아이콘 또는 직접 만든 첫 글자 SVG
   ICON-SOURCE.md           아이콘 출처, 라이선스와 내려받은 주소
   .mcp.json                MCP 서버 하나의 정의
-  .claude-plugin/plugin.json
+  .claude-plugin/plugin.json  이름과 버전(`version`)
+  CHANGELOG.md              버전마다 사용자가 읽는 바뀐 점. 아래 "버전과 바뀐 점" 이 꼴을 갖는다
   src/server.ts            TypeScript stdio MCP 서버
   dist/<id>-mcp.js          의존성까지 묶은 생성 실행 파일. Git 추적 제외
   package.json, bun.lock    빌드와 시험의 의존성
@@ -91,6 +92,7 @@ Gmail의 WRITE 도구와 네이버 블로그의 `read_draft`, `save_draft`, `ove
 ### 비밀값과 권한
 
 - 자격 증명은 `fields` 에 선언한 env 로만 받는다. 파일에서 읽거나 파일에 쓰지 않는다
+- **값 없이 떠서 도구 목록을 낸다.** 도구 등록은 칸 값을 읽지 않고, 칸 값은 도구를 부를 때 env 에서 읽는다. 실행기가 값 없이 프로세스를 띄워 도구 목록을 받고, 연결 주인의 실행 중 도구를 부를 때만 값을 받아 다시 띄운다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) 의 "값 없이 도구 목록을 내지 못하는 플러그인")
 - 토큰, secret, 비밀번호, key 를 받는 칸은 `"secret": true` 다
 - **단추로 연결하는 플러그인(`oauth` 선언)은 `token_env` 의 주소에서 도구를 부를 때마다 토큰을 받는다.** 받은 토큰을 파일이나 로그에 쓰지 않는다. 주소가 빈 값이면 붙여 넣은 칸 값을 쓴다([ADR-20261120 / connector-oauth](../../docs/adr/ADR-20261120-connector-oauth.md))
 - 결과와 로그와 오류 글에 자격 증명과 서비스가 준 오류 원문을 싣지 않는다. 오류는 코드만 내고 `errors` 표로 공통 어휘에 잇는다
@@ -330,7 +332,47 @@ CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인
 - 루트 `README.md` 와 `README.ko.md` 의 플러그인 소개에 한 줄을 더한다
 - `test/repo/connector-neutral.test.ts` 의 금지 낱말에 그 서비스의 이름을 더한다. Control Plane 과 웹과 `hermes/plugins` 에 그 이름이 들어오지 않게 한다
 - 실제 계정으로 확인한 결과를 PR 에 적는다. 계정 주소와 토큰은 적지 않는다
+- 설치되는 파일을 바꿨으면 버전을 올리고 `CHANGELOG.md` 에 그 버전의 항목을 쓴다. 아래 "버전과 바뀐 점" 이 대상 파일을 갖는다
 - 저장소의 검사는 [`AGENTS.md`](../../AGENTS.md) 의 「확인」 이 갖는다
+
+## 버전과 바뀐 점
+
+플러그인마다 버전과 바뀐 점을 두고 "외부 서비스 연결" 화면에 보인다. 동작은 [플러그인 버전과 바뀐 점](../../docs/features/connectors/plugin-version/README.md) 이 갖는다.
+
+**버전**은 `.claude-plugin/plugin.json` 의 `version` 칸에 `0.2.0` 같은 숫자 세 자리로 적는다.
+안정되기 전에는 0.x.y 안에서 올린다. 도구 이름이나 입력 칸이 바뀌거나 기능이 늘면 가운데 자리, 고침만 있으면 끝자리를 올린다.
+1.0.0 으로 올리는 것은 사용자가 플러그인마다 정한다. 기준은 [스펙](../../docs/features/connectors/plugin-version/spec.md) 의 DECISION12 다.
+다른 저장소의 플러그인은 정의 파일을 Claude Code, 이식형(`plugin.json`), Codex 순으로 보고 `version` 칸이 있는 첫 값을 쓴다.
+
+커리어는 `plugin/package.json` 의 `version` 과 `plugin/src/server.ts` 의 서버 버전도 같은 값이어야 한다. 정의 파일과 함께 올린다. 다른 플러그인의 MCP 서버가 스스로 알리는 버전은 이 버전과 따로 두고 맞추지 않는다.
+
+**올리는 때**: PR 이 설치되는 파일을 바꾸면 버전을 올리고 그 버전의 항목을 쓴다. `scripts/checks/check-plugin-versions.ts` 가 PR 의 base 와 비교해 막는다.
+설치되는 파일은 플러그인 폴더의 파일 가운데 `tests/` 아래, `*.test.ts`, 폴더 root 의 `README.md`, `CHANGELOG.md`, `ICON-SOURCE.md`, `.gitignore` 가 아닌 것 모두다. 스킬의 `.md` 와 의존성 파일도 든다.
+커리어는 `connectors/career/` 아래 `plugin/` 밖의 파일(`scripts/`, `config/`, `public/`)도 로컬 실행기 묶음에 들어가 같이 본다. 그쪽은 테스트 파일과 `.md` 만 뺀다.
+`hermes/connectors/package.ts` 같은 여러 플러그인이 함께 쓰는 묶음 도구는 대상이 아니다. 버전은 내려가지 못한다. base 에 그 플러그인의 버전이나 `CHANGELOG.md` 가 없으면 비교하지 않는다(새 플러그인과 첫 기록).
+
+**바뀐 점**은 플러그인 root 의 `CHANGELOG.md` 에 사용자가 읽는 말로 쓴다. 내부 고침만 있으면 "안정성을 고쳤어요" 처럼 짧게 쓴다.
+
+```markdown
+# 바뀐 점
+
+## 0.2.0 - 2026-12-02
+
+- 받은편지함 검색에서 보낸 사람으로 찾을 수 있어요
+- 안정성을 고쳤어요
+```
+
+| 규칙 | 값 |
+| --- | --- |
+| 파일 | 링크가 아닌 UTF-8 파일, 64 KiB 이하 |
+| 머리 | 첫 항목 앞에는 `# ` 제목 한 줄과 빈 줄만 둔다 |
+| 항목 제목 | `## <버전> - <YYYY-MM-DD>` 나 `## [<버전>] - <YYYY-MM-DD>`. 날짜는 그 항목을 쓴 실제 날짜다 |
+| 항목 본문 | `- ` 로 시작하는 줄과 빈 줄만 둔다. 1줄 이상 10줄 이하, 한 줄 300자 이하, 제어 문자 없음. 이어 쓴 줄과 `###` 소제목은 받지 않는다 |
+| 순서 | 버전이 새것부터 줄어든다. 첫 항목의 버전이 정의 파일의 버전과 같다 |
+| 읽는 범위 | 화면은 앞 3개 항목만 읽고 보인다. 그 뒤는 보지 않는다 |
+
+읽은 범위에서 하나라도 어기면 화면에 "바뀐 점" 절이 없다. 글자는 서식 없이 그대로 보인다.
+전체 기록은 `assistant.json` 의 `changelog_url` 로 연다. 저장소 플러그인은 모두 적고 `hermes/tests/test_plugin_versions.py` 가 버전, 변경 기록, 주소를 함께 본다.
 
 ## 운영자가 켜는 방법
 
@@ -386,6 +428,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `icon` | 선택. 플러그인 카드의 아이콘 파일. plugin 디렉터리 기준 상대 경로이고 `.svg` 나 `.png` 다. 아래 「아이콘과 링크」 가 규칙을 갖는다 |
 | `link` | 선택. 서비스의 공식 사이트나 프로젝트 GitHub의 HTTPS 주소 |
 | `readme_url` | 선택. 플러그인 README의 HTTPS 주소. `link`와 따로 검사한다 |
+| `changelog_url` | 선택. 플러그인 `CHANGELOG.md` 의 HTTPS 주소. 화면의 "전체 기록" 링크다. `readme_url` 과 같은 규칙으로 따로 검사한다 |
 | `link_kind` | 선택. `project`면 `link`를 「프로젝트 GitHub」로 표시한다. 없거나 다른 값이면 `service`로 읽고 「공식 사이트」로 표시한다 |
 | `fields[].key` | 칸 번호. 요청의 `values` 와 저장의 키다. `^[a-z][a-z0-9_]{0,31}$`, 플러그인 안에서 유일 |
 | `fields[].env` | 이 칸 값을 쓸 profile `.env` 이름. `.mcp.json` 의 서버 env 가 `${이름}` 으로 참조해야 한다 |

@@ -61,6 +61,14 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     Optional<ConnectorAction> findByPublicId(UUID publicId);
 
 
+    /** 그 단계의 닫히지 않은 넘기기가 있는 사용자다. */
+    @Query("""
+            select distinct a.userId from ConnectorAction a
+            where a.handoff.need = :need and a.handoff.closedAt is null
+            """)
+    List<Long> findUsersWithOpen(@Param("need") HandoffNeed need);
+
+
     /** 그 사용자의 그 대화에서 그 플러그인의 닫히지 않은 넘기기다. 같은 플러그인의 다음 호출이 닫을 줄을 고른다. */
     @Query("""
             select a from ConnectorAction a

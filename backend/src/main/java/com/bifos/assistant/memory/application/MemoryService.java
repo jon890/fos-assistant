@@ -194,8 +194,8 @@ public class MemoryService {
 
 
     /**
-     * 한 항목이 그 접근 범위의 {@code memory_read} 로 읽히는 항목인가. {@link #bodyFor} 가 같은 판정을 쓴다. 대체된 항목은 읽히지 않는다(ADR-20261102
-     * / table-reduce-r2).
+     * 한 항목이 그 접근 범위의 {@code memory_read} 로 읽히는 항목인가. {@link #bodyFor} 가 같은 판정을 쓴다. 대체된 항목은 읽히지 않는다(ADR-20261202
+     * / table-drop-steps).
      */
     public boolean readableByTool(Memory memory, MemoryAccess access) {
         return memory.status() == MemoryStatus.ACCEPTED
