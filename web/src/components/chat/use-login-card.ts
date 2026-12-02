@@ -39,6 +39,7 @@ export function useLoginCard(
   const [failure, setFailure] = useState<string | null>(null);
   const settledSince = useRef<number | null>(null);
   const finished = useRef(false);
+  const finishTimer = useRef<number | null>(null);
   // 부모가 그릴 때마다 새로 만드는 함수라 읽기와 되풀이가 다시 시작하지 않게 마지막 함수를 둔다
   const latest = useRef({ onFinished, onScreen });
   useLayoutEffect(() => {
@@ -51,10 +52,22 @@ export function useLoginCard(
     else settledSince.current = null;
     if (next.step === "DONE" && !finished.current) {
       finished.current = true;
-      window.setTimeout(() => latest.current.onFinished(), DONE_DELAY_MS);
+      finishTimer.current = window.setTimeout(
+        () => latest.current.onFinished(),
+        DONE_DELAY_MS,
+      );
     }
     if (next.step === "UNKNOWN" && submitted) latest.current.onScreen();
   }, []);
+
+  // 카드가 사라지면 끝난 안내 뒤의 닫기를 보내지 않는다
+  useEffect(
+    () => () => {
+      if (finishTimer.current !== null)
+        window.clearTimeout(finishTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -74,6 +87,8 @@ export function useLoginCard(
         settledSince.current !== null &&
         Date.now() - settledSince.current >= SETTLED_LIMIT_MS
       ) {
+        // 화면을 연 뒤에는 더 읽지 않는다
+        window.clearInterval(timer);
         latest.current.onScreen();
         return;
       }

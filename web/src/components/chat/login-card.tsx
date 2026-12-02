@@ -174,7 +174,7 @@ function LoginForm({
             name={field}
             {...FIELD_INPUT[field]}
             value={login.values[field] ?? ""}
-            disabled={sending}
+            readOnly={sending}
             onChange={(event) =>
               login.setValues((current) => ({
                 ...current,
