@@ -232,8 +232,10 @@ for (const [name, reply, stage, code] of [
     const entries = await claimDiagnostics(async () => {
       await expect(claim()).rejects.toMatchObject(REJECTED);
     });
+    // 실행 연결 키는 ticket 의 발급 식별자에서 `-` 를 뺀 32자리다. ticket 원문은 싣지 않는다.
+    expect(claim.run).toMatch(/^[0-9a-f]{32}$/);
     expect(entries).toEqual([
-      { tool: "fill_checkout", stage, missing: [], code },
+      { tool: "fill_checkout", stage, missing: [], code, run: claim.run },
     ]);
   });
 }

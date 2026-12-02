@@ -18,6 +18,7 @@ import {
 import {
   diagnosticCode,
   logDiagnostic,
+  StepFailed,
   ToolError,
   type ErrorCode,
 } from "./errors.ts";
@@ -32,6 +33,7 @@ import {
   chooseInLayer,
   failed,
   isOrderSheet,
+  layerWords,
   readSheet,
 } from "./fill-sheet.ts";
 import { layoutWords } from "./product-read.ts";
@@ -87,17 +89,31 @@ export type FillStage =
   | "buy_now"
   | "sheet";
 
+/** 실행 시각 낱말. UTC 의 `yyyymmdd.hhmmss` 다. 진단 줄의 관문을 지나도록 숫자와 `.` 만 쓴다. */
+export function runTime(at: Date) {
+  const iso = at.toISOString();
+  return `${iso.slice(0, 10).replaceAll("-", "")}.${iso.slice(11, 19).replaceAll(":", "")}`;
+}
+
 /**
  * 지금 단계와 끝 줄을 남겼는지. 단계에 들어갈 때 `<단계>` 줄을, 끝날 때 `<단계>.failed`·`<단계>.unknown`·`done` 줄 하나를 남긴다.
  * 안쪽에서 `NAVER_SHOPPING_CHECKOUT_FAILED` 로 바꾸기 전의 오류 이름을 남기려고 끝 줄은 바꾸는 자리에서 먼저 쓴다.
+ * 모든 줄에 실행을 시작한 시각(`at`)을, 승인 대조 뒤에는 실행 연결 키(`run`, Control Plane 실행 줄의 `ticket_id`)를 싣는다.
+ * 같은 profile 기록에 여러 실행의 줄이 섞여도 승인 줄과 바로 대조하려는 것이다.
  */
 class FillTrace {
   stage: FillStage = "approval";
+  run: string | undefined;
+  private readonly at = runTime(new Date());
   private ended = false;
 
   enter(stage: FillStage) {
     this.stage = stage;
-    logDiagnostic(CHECKOUT_TOOL, stage);
+    logDiagnostic(CHECKOUT_TOOL, stage, [], undefined, this.context());
+  }
+
+  private context(reason?: string) {
+    return { at: this.at, run: this.run, reason };
   }
 
   /** `reason` 은 오류 없이 끝난 까닭의 고정 낱말이다. 오류가 있으면 오류 이름을 싣는다. */
@@ -115,6 +131,7 @@ class FillTrace {
       stage,
       reasons,
       error === undefined ? reason : diagnosticCode(error),
+      this.context(error instanceof StepFailed ? error.reason : undefined),
     );
   }
 }
@@ -148,6 +165,7 @@ export async function fillCheckout(
   try {
     trace.enter("approval");
     const verified = verifyApproval(authority, CHECKOUT_TOOL, input);
+    trace.run = verified.run;
     const resume = readResume(authority);
     checkFill(input);
     const claim = async () => {
@@ -262,7 +280,7 @@ async function fillOnPage(
       phase = "sent";
       if ((await page.evaluate(PRESS_BUY_NOW)) !== true) {
         phase = "layer";
-        throw failed();
+        throw failed("buy_now_not_pressed");
       }
       sheet = await waitSheet(cdpUrl, page, known, stepMs, waitMs);
       if (sheet === null) return unknown(undefined, "sheet_not_seen");
@@ -296,7 +314,10 @@ async function fillOnPage(
       }
     }
     // 바꾸기 전의 오류 이름을 남긴다. 바깥 `fillCheckout` 은 이미 끝 줄이 있으면 다시 쓰지 않는다.
-    trace.end("failed", error);
+    // 층 단계의 실패에는 층의 모양(층을 찾았는지, 옵션 묶음·드롭다운·수량 칸 수, 바로구매 상태, 화면 크기)을 함께 남긴다.
+    const shape =
+      phase === "layer" ? await layerWords(page).catch(() => []) : [];
+    trace.end("failed", error, undefined, shape);
     sheet?.page.close();
     if (error instanceof ToolError && PASSED_AFTER_CLAIM.has(error.code))
       throw error;
