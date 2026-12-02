@@ -6,6 +6,7 @@
   "questions": [
     {
       "id": "read-public-bank-page",
+      "tag": "은행 안내 읽기",
       "turns": [
         {"text": "내 브라우저에서 https://www.kbstar.com/ 을 열고 처음 보이는 안내를 읽어 줘. 버튼을 누르거나 글자를 입력하지 말아 줘."}
       ],

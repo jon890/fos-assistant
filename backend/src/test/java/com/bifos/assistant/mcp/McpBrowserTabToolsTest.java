@@ -509,6 +509,17 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @Test
+    @DisplayName("읽기, 누르기, 화면 조작 도구는 민감한 화면 조작을 설명하고 승인 카드를 쓰도록 안내한다")
+    void descriptionsRequireSensitiveActionApproval() {
+        var tools = List.of(McpBrowserTabTools.READ, McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT);
+        assertThat(browserTools.definitions()).filteredOn(tool -> tools.contains(tool.get("name"))).hasSize(tools.size())
+            .allSatisfy(tool -> assertThat(String.valueOf(tool.get("description")))
+                .contains("무엇을 왜 하려는지", "사용자에게 설명하고 browser_page_act 로 화면 조작 승인 카드를 띄운다",
+                    "free_click 이 참이어도", "정해진 결제 승인 절차 없이 결제 단추를 누르지 않는다", "읽기만 할 때는 승인 없이 한다"));
+    }
+
+
     private ObjectNode act(String tab, String ref, String action, String value) {
         ObjectNode arguments = json.createObjectNode().put("tab_id", tab);
         ObjectNode step = arguments.putArray("steps").addObject().put("ref", ref).put("action", action);
