@@ -166,7 +166,6 @@ public final class ConnectionDtos {
         }
     }
 
-
     /** 시작 단추의 사례다. 누르면 화면이 {@code prompt} 를 기본 대화에 보낸다. */
     public record StartUseCaseView(String id, String title, String prompt) {
         static StartUseCaseView from(ConnectorUseCase value) {
