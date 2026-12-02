@@ -1,7 +1,7 @@
 package com.bifos.assistant.chat.turn.presentation;
 
 import com.bifos.assistant.chat.attachment.application.dto.AttachmentContent;
-import com.bifos.assistant.chat.attachment.application.AttachmentDocuments;
+import com.bifos.assistant.chat.attachment.domain.AttachmentDocuments;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;

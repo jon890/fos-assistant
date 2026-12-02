@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.attachment.application.dto.EmbeddedImages;
 import com.bifos.assistant.chat.attachment.application.dto.ExtraImage;
 import com.bifos.assistant.chat.attachment.application.dto.InspectedImage;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.attachment.domain.AttachmentDocuments;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.attachment.config.AttachmentProperties;
 import com.bifos.assistant.chat.attachment.infra.AttachmentStore;

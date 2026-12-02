@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat.attachment.application;
 
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.chat.attachment.config.AttachmentProperties;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
@@ -7,8 +10,10 @@ import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,6 +25,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -29,8 +35,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * (docs/features/connectors/career-evidence/design.md 의 「근거를 맡기는 길」).
  *
  * <p>원문은 모델의 출력을 지나지 않는다. 메시지 본문을 UTF-8 로 인코딩해 그대로 쓰고, 첨부는 그 메시지에 묶어 화면에 「보낸 글.txt」
- * 칩으로 보인다. 저장 경로, 보관 기간, 사용자별 마운트는 대화 문서 첨부와 같다. 맡길 대상의 권한은 부르는 쪽이 먼저 확인한다.
+ * 칩으로 보인다. 저장 경로, 보관 기간, 사용자별 마운트는 대화 문서 첨부와 같다.
+ *
+ * <p>대상 에이전트가 요청자 소유의 비공개 에이전트인지 먼저 본다(ADR-091). 지금의 위임 대상 사용 권한과 별도로 적용하며, 이 확인을
+ * 통과하기 전에는 첨부를 만들거나 다시 쓰거나 경로를 넘기지 않는다. 저장하지 못하면 맡기지 않게 거절한다. 모델이 원문을 대신 옮겨
+ * 적게 두지 않으려는 것이다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SentTextAttachments {
@@ -40,12 +51,50 @@ public class SentTextAttachments {
 
     private static final String TYPE = "text/plain";
 
+    static final String NOT_PRIVATE = "사용자가 보낸 글의 원문은 요청자의 비공개 에이전트에게만 넘길 수 있습니다.";
+    static final String NO_USER_MESSAGE = "이 실행에는 사용자가 보낸 글이 없어 원문을 넘길 수 없습니다.";
+    static final String NOT_SAVED = "사용자가 보낸 글을 저장하지 못해 맡기지 않았습니다.";
+
+    private final AgentRepository agents;
+    private final ConversationRepository conversations;
+    private final ExecutionQuestions questions;
     private final ChatMessageRepository messages;
     private final ChatAttachmentRepository attachments;
     private final AttachmentStore store;
     private final AttachmentProperties properties;
     private final PlatformTransactionManager transactions;
     private final Clock clock;
+
+
+    /**
+     * 루트 실행이 받은 사용자 메시지를 원문 파일로 넘긴다. 권한을 확인한 뒤에만 첨부를 만들거나 다시 쓴다.
+     *
+     * @param userId 요청자
+     * @param conversationId 이 호출을 낳은 실행의 대화
+     * @param rootExecutionId 그 실행 트리의 루트
+     * @param agentCode 맡길 에이전트
+     * @param serverFailureNext 저장에 실패했을 때 모델이 해 볼 다음 방법
+     */
+    public SentTextHandover handOver(
+        Long userId, Long conversationId, Long rootExecutionId, String agentCode, String serverFailureNext) {
+        Optional<Agent> target = agents.findByCode(agentCode).filter(agent -> !agent.isDeleted());
+        if (target.isEmpty() || !target.get().acceptsAttachmentsFrom(userId)) {
+            return SentTextHandover.rejected("NOT_ALLOWED", NOT_PRIVATE, "원문을 넘기지 않았다고 사용자에게 알린다");
+        }
+        Optional<Long> messageId = questions.messageIdOf(rootExecutionId);
+        if (conversationId == null || messageId.isEmpty()
+            || conversations.findByIdAndUserIdAndDeletedAtIsNull(conversationId, userId).isEmpty()) {
+            return SentTextHandover.rejected("INVALID_INPUT", NO_USER_MESSAGE, "with_user_message 없이 맡긴다");
+        }
+        try {
+            String file = pathOf(userId, conversationId, messageId.get());
+            return SentTextHandover.passed("사용자가 보낸 글의 원문 파일: " + file + "\n"
+                + "이 파일을 셸에서 복사해 원본으로 쓴다. 내용을 옮겨 적거나 요약해 원본으로 두지 않는다.\n\n");
+        } catch (ApiException ex) {
+            log.warn("could not store the sent text rootExecutionId={} code={}", rootExecutionId, ex.code());
+            return SentTextHandover.rejected("NOT_SAVED", NOT_SAVED, serverFailureNext);
+        }
+    }
 
 
     /**

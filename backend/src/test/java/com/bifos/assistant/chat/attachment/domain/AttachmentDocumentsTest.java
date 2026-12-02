@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.attachment.application;
+package com.bifos.assistant.chat.attachment.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
