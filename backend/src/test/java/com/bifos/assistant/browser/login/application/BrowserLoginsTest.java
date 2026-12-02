@@ -595,4 +595,18 @@ class BrowserLoginsTest {
 
         assertThat(savedValues).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("다시 로그인이 넘긴 로그인 탭은 칸을 비우고 닫힌 것을 확인했을 때만 잠금을 놓고, 확인하지 못하면 다음 점검에서 다시 닫는다")
+    void disposeReleasesOnlyWhenClosed() {
+        when(driver.close(anyLong(), anyString(), anySet())).thenReturn(false, true);
+
+        logins.dispose(OWNER, tab);
+        assertThat(released).hasValue(0);
+        verify(driver).close(eq(OWNER), eq("LOGIN1"), eq(Set.of("username", "password", "code")));
+
+        logins.expire();
+        assertThat(released).hasValue(1);
+    }
 }

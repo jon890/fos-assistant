@@ -275,6 +275,14 @@ public class BrowserLogins {
     }
 
 
+    /** 다시 로그인이 카드에 넘기지 않는 로그인 탭을 칸을 비운 뒤 닫는다. 닫힌 것을 확인하지 못하면 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
+    public void dispose(Long userId, LoginTab tab) {
+        LoginEntry entry = new LoginEntry(userId, clock.instant());
+        entry.tab = tab;
+        close(entry, ALL_FIELDS);
+    }
+
+
     /** 원격 화면을 저장 없이 마친 끝이다. 뒤이은 카드 닫기가 휴대폰 승인 완료로 보고 저장하지 않게 표시한다. */
     private static LoginCardState unsaved(LoginEntry entry) {
         entry.unsaved = true;

@@ -55,6 +55,7 @@ public class BrowserRelogin {
     private final BrowserLoginHold loginHold;
     private final BrowserSiteBlocks sites;
     private final ReloginGate gate;
+    private final BrowserLogins logins;
     private final Clock clock;
     /** 다시 로그인을 시도한 사용자, 사이트, 실행과 그 시각이다. 같은 실행의 두 번째 로그인 화면은 시도하지 않는다(설계 「PR3 꺼내기 전 확인」 의 4). */
     private final Map<String, Instant> origins = new ConcurrentHashMap<>();
@@ -141,36 +142,42 @@ public class BrowserRelogin {
             origins.put(originKey, now);
         }
         savedLogins.markAttempt(userId, site);
-        return drive(userId, tab, site);
+        return drive(userId, tab, site, target.loginHost());
     }
 
 
     /** 새 로그인 탭을 열어 저장한 값을 넣고 결과 표대로 기록한다. */
-    private Relogin drive(Long userId, String tab, String site) {
+    private Relogin drive(Long userId, String tab, String site, String loginHost) {
         Optional<LoginTab> opened = driver.open(userId, tab);
         if (opened.isEmpty()) {
-            savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
+            record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
             return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.TIMEOUT, false, site, LoginStep.UNKNOWN, null, null);
         }
         LoginTab loginTab = opened.get();
+        if (!loginTab.loginHost().equals(loginHost)) {
+            // 새 로그인 탭이 저장한 로그인 호스트 밖으로 옮겨 갔다. 값을 풀지 않는다(설계 DECISION20)
+            close(userId, loginTab);
+            record(userId, site, SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
+            return Relogin.blocked(site, SavedLoginReason.NOT_LOGIN_PAGE, true);
+        }
         Judged last;
         try {
             last = fillAll(userId, loginTab, site);
         } catch (RuntimeException ex) {
             log.warn("relogin fill failed site={} kind={}", site, ex.getClass().getSimpleName());
             close(userId, loginTab);
-            savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
+            record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
             return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.TIMEOUT, false, site, LoginStep.UNKNOWN, null, null);
         }
         if (last.step() == LoginStep.DONE) {
             close(userId, loginTab);
-            savedLogins.record(userId, site, SavedLoginEvent.USED, null);
+            record(userId, site, SavedLoginEvent.USED, null);
             log.info("relogin finished site={}", site);
             return new Relogin(ReloginOutcome.DONE, null, false, site, LoginStep.DONE, last.progress(), null);
         }
         SavedLoginReason reason = last.step() != LoginStep.WRONG ? SavedLoginReason.NEEDS_HUMAN
             : last.form() != null && last.form().sureWrong(last.progress()) ? SavedLoginReason.WRONG_PASSWORD : SavedLoginReason.WRONG_UNSURE;
-        savedLogins.record(userId, site, SavedLoginEvent.FAILED, reason);
+        record(userId, site, SavedLoginEvent.FAILED, reason);
         log.info("relogin needs a person site={} step={} reason={}", site, last.step(), reason.code());
         return new Relogin(ReloginOutcome.FAILED, reason, false, site, last.step(), last.progress(), loginTab);
     }
@@ -245,13 +252,18 @@ public class BrowserRelogin {
     }
 
 
+    /** 로그인 탭을 칸을 비운 뒤 닫는다. 닫힌 것을 확인하지 못하면 카드 진행 기록처럼 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
     private void close(Long userId, LoginTab loginTab) {
+        logins.dispose(userId, loginTab);
+    }
+
+
+    /** 로그인 탭을 연 뒤의 기록이다. 기록하지 못해도 로그인 탭을 넘기거나 닫는 일은 이어 가도록 던지지 않는다. */
+    private void record(Long userId, String site, SavedLoginEvent kind, SavedLoginReason reason) {
         try {
-            driver.close(userId, loginTab.tab(), Set.of("username", "password", "code"));
+            savedLogins.record(userId, site, kind, reason);
         } catch (RuntimeException ex) {
-            log.warn("relogin tab close failed kind={}", ex.getClass().getSimpleName());
-        } finally {
-            loginTab.release().close();
+            log.warn("relogin record failed site={} kind={}", site, ex.getClass().getSimpleName());
         }
     }
 }
