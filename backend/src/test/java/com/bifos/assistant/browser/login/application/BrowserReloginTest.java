@@ -7,8 +7,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -64,7 +66,8 @@ class BrowserReloginTest {
     private final BrowserHumanHold humans = mock(BrowserHumanHold.class);
     private final BrowserLoginHold loginHold = mock(BrowserLoginHold.class);
     private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
-    private final ReloginGate gate = new ReloginGate();
+    private final ReloginGate gate = spy(new ReloginGate());
+    private final BrowserLogins logins = mock(BrowserLogins.class);
     private final AtomicInteger released = new AtomicInteger();
     private final List<String> filled = new ArrayList<>();
     private BrowserRelogin relogin;
@@ -87,7 +90,7 @@ class BrowserReloginTest {
 
     @BeforeEach
     void setUp() {
-        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate,
+        relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins,
             Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
         tab = new LoginTab("LOGIN", "nid.naver.com", released::incrementAndGet);
         when(saved.available()).thenReturn(true);
@@ -130,8 +133,7 @@ class BrowserReloginTest {
         assertThat(filled).containsExactlyInAnyOrder("username=" + USER, "password=" + SECRET);
         verify(saved).markAttempt(OWNER, "naver.com");
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.USED, null);
-        verify(driver).close(eq(OWNER), eq("LOGIN"), anySet());
-        assertThat(released).hasValue(1);
+        verify(logins).dispose(OWNER, tab);
     }
 
 
@@ -148,7 +150,7 @@ class BrowserReloginTest {
         Relogin unsure = relogin.attempt(OWNER, STUCK, 12L);
         assertThat(unsure.reason()).isEqualTo(SavedLoginReason.WRONG_UNSURE);
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_UNSURE);
-        assertThat(released).hasValue(0);
+        verify(logins, never()).dispose(any(), any());
     }
 
 
@@ -164,7 +166,7 @@ class BrowserReloginTest {
         assertThat(result.tab()).isSameAs(tab);
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
         verify(saved, never()).record(OWNER, "naver.com", SavedLoginEvent.USED, null);
-        assertThat(released).hasValue(0);
+        verify(logins, never()).dispose(any(), any());
     }
 
 
@@ -269,6 +271,15 @@ class BrowserReloginTest {
     void concurrentAttemptsShareOneRun() throws Exception {
         CountDownLatch inFill = new CountDownLatch(1);
         CountDownLatch finish = new CountDownLatch(1);
+        CountDownLatch joining = new CountDownLatch(1);
+        // 뒤의 요청이 앞 요청의 자리를 찾은 뒤에야 앞 요청을 끝내, 앞 요청이 먼저 끝나 뒤의 요청이 새로 도는 순서를 막는다
+        doAnswer(invocation -> {
+            Object seat = invocation.callRealMethod();
+            if (((Optional<?>)seat).filter(found -> found != invocation.getArgument(2)).isPresent()) {
+                joining.countDown();
+            }
+            return seat;
+        }).when(gate).seat(any(), any(), any(), any());
         when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenAnswer(invocation -> {
             inFill.countDown();
             finish.await(5, TimeUnit.SECONDS);
@@ -281,6 +292,7 @@ class BrowserReloginTest {
             assertThat(gate.relogging(OWNER)).isTrue();
             assertThat(gate.enterCard(OWNER)).isFalse();
             Future<Relogin> second = pool.submit(() -> relogin.attempt(OWNER, STUCK, 12L));
+            assertThat(joining.await(5, TimeUnit.SECONDS)).isTrue();
             finish.countDown();
 
             assertThat(first.get(5, TimeUnit.SECONDS).done()).isTrue();
@@ -292,5 +304,35 @@ class BrowserReloginTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+
+    @Test
+    @DisplayName("새 로그인 탭이 저장한 로그인 호스트 밖으로 옮겨 가면 값을 풀지 않고 탭을 닫은 뒤 막고 알린다")
+    void openedTabOnOtherHostIsBlocked() {
+        LoginTab moved = new LoginTab("LOGIN", "evil.naver.com", released::incrementAndGet);
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(moved));
+
+        Relogin result = relogin.attempt(OWNER, STUCK, 11L);
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.BLOCKED);
+        assertThat(result.alert()).isTrue();
+        verify(saved, never()).open(any(), any());
+        verify(driver, never()).fill(any(), any(), any(), any());
+        verify(logins).dispose(OWNER, moved);
+    }
+
+
+    @Test
+    @DisplayName("결과를 기록하지 못해도 카드가 이어받을 로그인 탭은 결과에 남는다")
+    void recordFailureKeepsTab() {
+        fillReturns(new Judged(LoginStep.SETTLED, form(LOGIN_URL, 2), progress(Optional.of(LoginStep.CREDENTIALS), 1), true));
+        org.mockito.Mockito.doThrow(new IllegalStateException("db")).when(saved)
+            .record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+
+        Relogin result = relogin.attempt(OWNER, STUCK, 11L);
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
+        assertThat(result.tab()).isSameAs(tab);
     }
 }
