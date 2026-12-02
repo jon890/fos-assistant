@@ -75,12 +75,17 @@ const NOTICES: readonly LoginNotice[] = [
   "relogging",
 ];
 
-/** 칸 API 아래의 본문 없는 동작이다. 카드 자리에 원격 화면을 열거나(`screen`) 원격 화면에서 로그인을 마쳤다고 알린다(`done`). */
-export const LOGIN_STEPS = ["screen", "done"] as const;
+/**
+ * 칸 API 아래의 동작이다. 카드 자리에 원격 화면을 열거나(`screen`), 원격 화면에서 로그인을 마쳤다고 알리거나(`done`), 승인 카드의 단추를
+ * 누르거나(`action`, 본문 `{action}`), 시간이 지난 승인을 다시 요청한다(`retry`). `action` 밖에는 본문이 없다.
+ */
+export const LOGIN_STEPS = ["screen", "done", "action", "retry"] as const;
 export type LoginStepCall = (typeof LOGIN_STEPS)[number];
 
 /** 웹 서버 라우트가 받는 본문의 바이트 상한이다. Control Plane 의 상한과 같다. */
 export const LOGIN_BODY_LIMIT = 4096;
+/** 승인 카드 단추 누르기(`action`) 본문의 바이트 상한이다. Control Plane 의 상한과 같다. */
+export const LOGIN_ACTION_BODY_LIMIT = 1024;
 
 const isText = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max;
@@ -218,15 +223,26 @@ export function callLoginCard(
   );
 }
 
-/** 카드 자리에 원격 화면을 열거나 원격 화면에서 로그인을 마쳤다고 알린다. 돌려준 상태의 `tab` 이 화면으로 열 탭이다. */
+/**
+ * 칸 API 아래 동작을 부른다. 원격 화면을 열면 돌려준 상태의 `tab` 이 화면으로 열 탭이다. 승인 카드 단추(`action`)는 그 단추 번호를
+ * 본문으로 보낸다.
+ */
 export function callLoginStep(
   conversationId: string,
   handoffId: string,
   step: LoginStepCall,
+  actionId?: string,
 ): Promise<LoginCallResult> {
   return loginRequest(
     `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/login/${step}`,
-    { method: "POST", cache: "no-store" },
+    actionId === undefined
+      ? { method: "POST", cache: "no-store" }
+      : {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: actionId }),
+          cache: "no-store",
+        },
   );
 }
 

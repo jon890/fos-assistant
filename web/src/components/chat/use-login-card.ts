@@ -72,7 +72,7 @@ export function useLoginCard(
   const accept = useCallback(
     (next: LoginCardState, submitted: boolean) => {
       setState(next);
-      updateClock(next);
+      updateClock(next, submitted);
       // 다시 넣어 달라는 끝은 사람이 저장하거나 「저장 안 함」 을 누를 때까지 닫지 않는다
       if (
         next.step === "DONE" &&
@@ -173,7 +173,17 @@ export function useLoginCard(
     latest.current.onFinished();
   }
 
+  const approvalCalls = useApprovalRequests(
+    conversationId,
+    handoffId,
+    sending,
+    setSending,
+    setFailure,
+    accept,
+  );
+
   return {
+    ...approvalCalls,
     state,
     values,
     setValues,
@@ -199,14 +209,15 @@ export function useLoginCard(
 function useApprovalClock(state: LoginCardState | null) {
   const [deadline, setDeadline] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const update = useCallback((next: LoginCardState) => {
+  // 사람이 보낸 요청(넣기, 단추, 다시 요청)의 응답은 새 승인 기다림이라 남은 시간을 못 찾으면 앞의 끝 시각을 버린다
+  const update = useCallback((next: LoginCardState, fresh: boolean) => {
     const remaining = next.approval?.remaining ?? null;
     if (!next.approval || next.step !== "SETTLED") setDeadline(null);
     else if (remaining !== null) {
       const at = Date.now();
       setNow(at);
       setDeadline(at + remaining * 1000);
-    }
+    } else if (fresh) setDeadline(null);
   }, []);
   const approval = state?.step === "SETTLED" ? (state.approval ?? null) : null;
   useEffect(() => {
@@ -218,4 +229,36 @@ function useApprovalClock(state: LoginCardState | null) {
     deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
   const expired = Boolean(approval?.expired) || remainingSeconds === 0;
   return { approval, remainingSeconds, expired, update };
+}
+
+/**
+ * 승인 카드의 단추 누르기와 다시 요청이다. 보내는 동안은 `sending` 으로 단추를 막아 두 번 보내지 않고, 받은 상태를 사람이 보낸 요청의 결과로
+ * 카드에 보인다. 실패하면 오류 문구를 보인다(설계 「PR6 카드 단추와 누르기」, 「PR6 다시 요청」).
+ */
+function useApprovalRequests(
+  conversationId: string,
+  handoffId: string,
+  sending: boolean,
+  setSending: (sending: boolean) => void,
+  setFailure: (failure: string | null) => void,
+  accept: (next: LoginCardState, submitted: boolean) => void,
+) {
+  async function send(step: "action" | "retry", actionId?: string) {
+    if (sending) return;
+    setSending(true);
+    setFailure(null);
+    const result = await callLoginStep(
+      conversationId,
+      handoffId,
+      step,
+      actionId,
+    );
+    setSending(false);
+    if (result.ok) accept(result.state, true);
+    else setFailure(result.message);
+  }
+  return {
+    pressApproval: (actionId: string) => void send("action", actionId),
+    retryApproval: () => void send("retry"),
+  };
 }
