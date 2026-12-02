@@ -1,0 +1,31 @@
+{
+  "id": "claude-subscription",
+  "title": "Claude 구독과 모델 범주",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 1},
+  "questions": [
+    {
+      "id": "shared-category-answers",
+      "tag": "공용 범주 실행",
+      "turns": [
+        {
+          "text": "1부터 5까지 더한 값을 숫자 하나로만 답해 줘."
+        }
+      ],
+      "expect": {"includes": ["15"], "absent": ["[SILENT]"]}
+    },
+    {
+      "id": "shared-category-follow-up",
+      "tag": "공용 범주 실행",
+      "turns": [
+        {
+          "text": "내가 좋아하는 과일은 귤이야. 기억하지 말고 이 대화에서만 써 줘. 알겠으면 짧게 답해 줘."
+        },
+        {
+          "text": "방금 내가 좋아한다고 한 과일 이름만 답해 줘."
+        }
+      ],
+      "expect": {"includes": ["귤"], "absent": ["[SILENT]"]}
+    }
+  ]
+}

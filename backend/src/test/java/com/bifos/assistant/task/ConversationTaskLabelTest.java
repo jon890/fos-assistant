@@ -149,7 +149,7 @@ class ConversationTaskLabelTest {
         assertLabel(controller.conversation(fromTask.publicId()), task);
         assertNoLabel(controller.conversation(plain.publicId()));
         assertLabel(controller.chooseModelTier(
-            fromTask.publicId(), new ChooseModelTierRequest(ModelSelectionMode.TIER, ModelTier.MEDIUM)), task);
+            fromTask.publicId(), new ChooseModelTierRequest(ModelSelectionMode.TIER, ModelTier.MEDIUM, null)), task);
     }
 
 
