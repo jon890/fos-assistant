@@ -12,7 +12,10 @@ public record ConnectorApprovedExecution(String ticket, String argsJson, String 
     }
 
 
-    /** 플러그인이 넘기기와 함께 낸 이어 갈 단계와 남긴 탭이다. Control Plane 은 단계의 뜻을 모르고 그대로 돌려준다. */
+    /**
+     * 플러그인이 넘기기와 함께 낸 이어 갈 단계와 남긴 탭이다. Control Plane 은 단계의 뜻을 모르고 그대로 돌려준다. 나눈 주문서 채우기의 첫 단계
+     * {@code start} 는 탭이 null 이다.
+     */
     public record Resume(String tab, String step) {
     }
 

@@ -150,7 +150,7 @@ public class McpController {
             Map.entry(McpFinancialLimitTools.CHANGE, (caller, id, args) -> validated(id, args,
                 McpDtos.OrderLimitChangeArguments::from, value -> this.financialLimits.change(caller, value.name(), value.value()))),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
-                McpDtos.ApprovalResumeArguments::from, value -> this.approvalResume.resume(caller))),
+                McpDtos.ApprovalResumeArguments::from, value -> this.approvalResume.resume(caller, value.stuck(), value.end()))),
             Map.entry(McpTaskTools.LIST, (caller, id, args) -> taskCalls.list(caller, id, args)),
             Map.entry(McpTaskTools.CREATE, (caller, id, args) -> taskCalls.create(caller, id, args)),
             Map.entry(McpTaskTools.UPDATE, (caller, id, args) -> taskCalls.update(caller, id, args)),

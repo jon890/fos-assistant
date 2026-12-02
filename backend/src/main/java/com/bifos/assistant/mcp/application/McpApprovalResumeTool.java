@@ -18,20 +18,30 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class McpApprovalResumeTool {
     public static final String NAME = "approval_resume";
+    /** 비서가 멈춘 단계를 적는 한 줄의 글자 수 상한이다. */
+    public static final int MAX_STUCK = 200;
     private final ApprovalResumes resumes;
 
 
     public Map<String, Object> resume(McpCaller caller) {
-        return McpToolService.success(resumes.resume(caller.user(), caller.originExecution().conversationId()));
+        return resume(caller, null, false);
+    }
+
+
+    public Map<String, Object> resume(McpCaller caller, String stuck, boolean end) {
+        return McpToolService.success(resumes.resume(caller.user(), caller.originExecution().conversationId(), stuck, end));
     }
 
 
     public Map<String, Object> definition() {
-        var schema = new LinkedHashMap<String, Object>(Map.of("type", "object", "additionalProperties", false, "properties", Map.of(),
+        var schema = new LinkedHashMap<String, Object>(Map.of("type", "object", "additionalProperties", false, "properties",
+            Map.of("stuck", Map.of("type", "string", "minLength", 1, "maxLength", MAX_STUCK), "end", Map.of("type", "boolean")),
             "required", List.of()));
         return Map.of("name", NAME, "description",
-            "승인한 주문서 채우기처럼 사용자가 승인한 작업이 로그인 같은 사람이 해야 하는 화면에서 멈췄을 때, 새 승인 없이 같은 승인으로 멈춘 단계부터 "
-                + "한 번 이어 간다. 그 멈춤을 알린 뒤 사용자가 이 대화에 메시지를 보냈을 때만 부른다. 사용자가 그만두라고 하면 부르지 않는다. "
+            "승인한 주문서 채우기처럼 사용자가 승인한 작업이 멈췄을 때 새 승인 없이 같은 승인으로 멈춘 단계부터 한 번 이어 간다. 로그인 같은 사람이 해야 "
+                + "하는 화면에서 멈췄으면 그 멈춤을 알린 뒤 사용자가 이 대화에 메시지를 보냈을 때만 부른다. 승인한 주문서 채우기가 탭을 넘겼으면 그 탭에서 "
+                + "주문서에 닿은 뒤 부른다. 주문서에 닿지 못하면 stuck 에 멈춘 단계를 한 줄로 적어 부르고, 그러면 사용자에게 그 탭을 넘긴다. "
+                + "사용자가 다른 판매처로 하자고 하는 등 이 승인을 그만두면 end 를 참으로 부른다. "
                 + "결과는 승인한 작업의 결과이고, 이어 갈 승인이 없으면 그렇다고 알려 준다.",
             "inputSchema", schema);
     }

@@ -115,6 +115,14 @@ export function HandoffCard({
       <p className="text-muted-foreground">
         {handoffLead(handoff)} {handoffDoneHint(handoff.need)}
       </p>
+      {handoff.note ? (
+        <p data-testid="handoff-note" className="break-words">
+          <span className="text-muted-foreground">
+            {handoff.need === "PAYMENT" ? "확인할 것" : "비서의 설명"}:{" "}
+          </span>
+          {handoff.note}
+        </p>
+      ) : null}
       {handoff.need === "PAYMENT" &&
       handoff.finalAmountKrw !== null &&
       handoff.expectedTotalKrw !== null ? (

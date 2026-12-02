@@ -161,9 +161,25 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
     }
 
 
-    /** 한 번 발급한 권한은 만료되거나 응답이 유실돼도 다시 발급하지 않는다. {@link #releaseTicket} 으로 거둔 뒤에만 새로 발급한다. */
+    /**
+     * claim 한 뒤 비서를 기다리는 주문서 채우기의 권한을 거둔다(docs/features/connectors/purchase-flow/design.md 의 「claim 의 뜻」). claim 한 시각은
+     * 그대로 둔다. 이어 가기는 원문 대조용 새 ticket 만 받고, 소비한 줄의 ticket 은 claim 이 다시 받지 않는다.
+     */
+    public void releaseClaimedTicket() {
+        if (ticketId == null || consumedAt == null) {
+            throw new IllegalStateException("financial execution unavailable");
+        }
+        ticketId = null;
+        ticketExpiresAt = null;
+    }
+
+
+    /**
+     * 한 번 발급한 권한은 만료되거나 응답이 유실돼도 다시 발급하지 않는다. {@link #releaseTicket} 이나 {@link #releaseClaimedTicket} 으로 거둔 뒤에만
+     * 새로 발급한다. claim 한 줄에 다시 낸 ticket 은 {@link #consumeTicket} 이 받지 않는다.
+     */
     public void issueTicket(UUID id, Instant expiry) {
-        if (ticketId != null || ticketExpiresAt != null || consumedAt != null) {
+        if (ticketId != null || ticketExpiresAt != null) {
             throw new IllegalStateException("financial execution unavailable");
         }
         ticketId = Objects.requireNonNull(id);

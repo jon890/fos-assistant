@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.chat.attachment.application.MediaObservationInputReader;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
 import com.bifos.assistant.mcp.application.McpContentDraftTools;
@@ -83,13 +84,29 @@ public final class McpDtos {
         }
     }
 
-    /** 이어 가기는 인자가 없다. 모르는 키는 거절한다. */
-    public record ApprovalResumeArguments() {
+    /**
+     * 이어 가기의 선택 인자다. {@code stuck} 은 비서가 주문서에 닿지 못한 단계를 적은 한 줄(200자까지), {@code end} 는 그 승인을 끝내는 것이다
+     * (docs/features/connectors/purchase-flow/design.md 의 「멈출 때」). 둘을 함께 받지 않는다. 모르는 키는 거절한다.
+     */
+    public record ApprovalResumeArguments(String stuck, boolean end) {
         static ApprovalResumeArguments from(JsonNode node) {
-            if (node == null || !node.isObject() || !node.propertyNames().isEmpty()) {
-                throw new ApiException(ErrorCode.VALIDATION_FAILED, "invalid approval resume arguments");
+            if (node == null || !node.isObject() || !Set.of("stuck", "end").containsAll(node.propertyNames())) {
+                throw invalidResume();
             }
-            return new ApprovalResumeArguments();
+            JsonNode stuck = node.get("stuck");
+            JsonNode end = node.get("end");
+            if (stuck != null && (!stuck.isString() || stuck.stringValue().isBlank()
+                || stuck.stringValue().codePointCount(0, stuck.stringValue().length()) > McpApprovalResumeTool.MAX_STUCK
+                || stuck.stringValue().matches("(?s).*\\p{Cntrl}.*"))
+                || end != null && !end.isBoolean() || stuck != null && end != null && end.booleanValue()) {
+                throw invalidResume();
+            }
+            return new ApprovalResumeArguments(stuck == null ? null : stuck.stringValue().strip(), end != null && end.booleanValue());
+        }
+
+
+        private static ApiException invalidResume() {
+            return new ApiException(ErrorCode.VALIDATION_FAILED, "invalid approval resume arguments");
         }
     }
 

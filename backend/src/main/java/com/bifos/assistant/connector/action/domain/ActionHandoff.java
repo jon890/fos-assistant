@@ -46,6 +46,16 @@ public class ActionHandoff {
     @Column(name = "handoff_outcome", length = 20)
     private HandoffOutcome outcome;
 
+    /**
+     * 카드에 보일 한 줄이다. 비서가 멈춘 단계를 쓴 글(purchase-flow 설계 「멈출 때」)이나 Control Plane 이 정한 확인 안내다. 승인 줄의 결과 글처럼
+     * 봉인해 두고 {@code ConnectorActionBodies#handoffNote} 로 읽는다. 없으면 null 이다.
+     */
+    @Column(name = "handoff_note", length = 1024)
+    private String note;
+
+    @Column(name = "handoff_note_key_id")
+    private Long noteKeyId;
+
 
     private ActionHandoff(HandoffNeed need, String tab, Instant at) {
         this.need = need;
@@ -57,5 +67,31 @@ public class ActionHandoff {
     /** 결과 판정이 적는 열린 넘기기다. 탭은 응답을 잃은 탭 확인이면 null 이다. */
     public static ActionHandoff open(HandoffNeed need, String tab, Instant at) {
         return new ActionHandoff(need, tab, at);
+    }
+
+
+    /**
+     * 사람에게 넘기지 않고 탭만 적어 둔다. 승인한 주문서 채우기가 비서를 기다리는 동안 그 탭이다(purchase-flow 설계 「PR1 구매 탭 허락」).
+     * 단계가 없어 넘기기 카드와 알림에 나오지 않는다.
+     */
+    public static ActionHandoff tabOnly(String tab, Instant at) {
+        return new ActionHandoff(null, tab, at);
+    }
+
+
+    /** 카드에 보일 봉인한 한 줄을 적는다. 잠근 승인 줄의 넘기기에만 쓴다. */
+    public ActionHandoff note(String stored, Long keyId) {
+        this.note = stored;
+        this.noteKeyId = keyId;
+        return this;
+    }
+
+
+    /** 사람이 대화로 답해 비서가 이어 가며 열린 넘기기를 닫는다. 잠근 승인 줄의 넘기기에만 쓴다. 이미 닫혔으면 그대로다. */
+    public void closeByReply(Instant now) {
+        if (need != null && closedAt == null) {
+            this.closedAt = now;
+            this.outcome = HandoffOutcome.DONE;
+        }
     }
 }

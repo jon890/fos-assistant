@@ -15,6 +15,7 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ConnectorActionBodyOpener;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
@@ -45,7 +46,7 @@ class ConnectorHandoffsLoginEndTest {
     private final ConnectorHandoffs handoffs = new ConnectorHandoffs(repository, mock(NotificationService.class), mock(ConversationNotices.class),
         mock(ConnectorCatalogCache.class), mock(BrowserHumanHold.class), mock(BrowserLeftTabs.class), mock(ConnectorBrowserKeptTabs.class),
         scheduler, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC),
-        mock(ConnectorActionRoots.class), logins);
+        mock(ConnectorActionRoots.class), logins, mock(ConnectorActionBodyOpener.class));
 
 
     private ConnectorAction action(HandoffNeed need, UUID publicId) {

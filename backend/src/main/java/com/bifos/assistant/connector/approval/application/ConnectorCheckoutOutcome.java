@@ -37,6 +37,10 @@ final class ConnectorCheckoutOutcome {
     static final String RESUME_ENDED = "resume_ended";
     /** 이어 가기 표식의 수명이다. 처음 멈춘 때부터 센다(browser-cowork spec DECISION11). */
     static final Duration WAITING_LIFE = Duration.ofMinutes(30);
+    /** 주문서의 상품, 옵션, 수량이 승인과 다르다. 결제로 넘기지 않았다. */
+    static final String SHEET_MISMATCH = "purchase_sheet_mismatch";
+    /** 주문서에서 읽지 못한 칸이 있을 때 결제 넘기기 카드에 보일 안내다. */
+    static final String UNCHECKED_NOTE = "옵션과 수량은 주문서에서 확인해 주세요";
     private static final String TAB = "[A-Za-z0-9]{1,128}";
     private static final String STEP = "[a-z][a-z0-9_]{0,31}";
     private static final String CODE = "[A-Z][A-Z0-9_]{0,63}";
@@ -48,10 +52,11 @@ final class ConnectorCheckoutOutcome {
      *
      * @param result 실행 결과. 응답을 잃었으면 null
      * @param expectedTotalKrw 승인한 예상 합계
+     * @param executionArgsJson 승인한 실행 원문. 비서에게 넘길 때 안내에 승인한 상품, 옵션, 수량을 적는다
      * @return 사람에게 화면을 넘겼으면 그 단계
      */
     static Optional<HandoffNeed> settle(ConnectorAction action, ConnectorActionExecution row, CallResult result, long expectedTotalKrw,
-        ConnectorActionBodies bodies, Instant now) {
+        String executionArgsJson, ConnectorActionBodies bodies, Instant now) {
         if (action.status() != ActionStatus.EXECUTING) {
             throw new IllegalStateException("connector action must be EXECUTING but is " + action.status());
         }
@@ -79,6 +84,19 @@ final class ConnectorCheckoutOutcome {
             bodies.fail(action, HUMAN_ACTION, new ConnectorErrorDetail(handoff.get("code").stringValue(), Map.of(), null).toStored(), now);
             return handOff(action, need.get(), handoff.get("tab").stringValue(), now);
         }
+        String status = body == null ? "" : body.path("status").asString("");
+        if (("NAVIGATE".equals(status) || "NOT_SHEET".equals(status)) && tabResult(body)) {
+            // claim 뒤 탭을 비서에게 넘겼거나 아직 주문서가 아니다. 승인을 끝내지 않고 비서를 기다린다(purchase-flow 설계 「PR1 구매 탭 허락」).
+            row.releaseClaimedTicket();
+            bodies.awaitAgent(action, body.get("tab").stringValue(),
+                CheckoutAgentGuide.render(executionArgsJson, body.get("tab").stringValue(), "NOT_SHEET".equals(status)), WAITING_LIFE, now);
+            return Optional.empty();
+        }
+        if ("SHEET_MISMATCH".equals(status) && tabResult(body)) {
+            // 주문서의 상품, 옵션, 수량이 승인과 다르다. 결제로 넘기지 않는다(purchase-flow 설계 DECISION2).
+            bodies.fail(action, SHEET_MISMATCH, new ConnectorErrorDetail("PURCHASE_SHEET_MISMATCH", Map.of(), null).toStored(), now);
+            return Optional.empty();
+        }
         if (!sheetReady(body)) {
             action.unknown(now);
             return handOff(action, HandoffNeed.TAB_CHECK, tabOf(body), now);
@@ -94,7 +112,12 @@ final class ConnectorCheckoutOutcome {
             return Optional.empty();
         }
         bodies.succeed(action, new PaymentHandoffResult(finalAmount, expectedTotalKrw).toStored(), now);
-        return handOff(action, HandoffNeed.PAYMENT, body.get("tab").stringValue(), now);
+        Optional<HandoffNeed> handed = handOff(action, HandoffNeed.PAYMENT, body.get("tab").stringValue(), now);
+        if (body.has("checked") && !allChecked(body.get("checked"))) {
+            // 주문서의 상품, 옵션, 수량 가운데 읽지 못한 칸이 있다. 결제는 사람이 하므로 화면에서 보게 한다(purchase-flow 설계 「읽지 못한 칸」).
+            bodies.noteHandoff(action, UNCHECKED_NOTE);
+        }
+        return handed;
     }
 
 
@@ -104,9 +127,28 @@ final class ConnectorCheckoutOutcome {
     }
 
 
-    /** {@code {status: "ORDER_SHEET_READY", finalAmountKrw, tab}} 정확히 이 모양인가. */
+    /** {@code {status, tab}} 정확히 이 모양이고 탭이 맞는 글인가. */
+    private static boolean tabResult(JsonNode body) {
+        return body.isObject() && body.propertyNames().equals(Set.of("status", "tab")) && body.get("tab").isString()
+            && body.get("tab").stringValue().matches(TAB);
+    }
+
+
+    /** 확인한 칸이 모두 참인가. 모양이 틀리면 확인하지 못한 것으로 본다. */
+    private static boolean allChecked(JsonNode checked) {
+        return checked.isObject() && checked.propertyNames().equals(Set.of("product", "options", "quantity"))
+            && checked.properties().stream().allMatch(entry -> entry.getValue().isBoolean() && entry.getValue().booleanValue());
+    }
+
+
+    /**
+     * {@code {status: "ORDER_SHEET_READY", finalAmountKrw, tab}} 정확히 이 모양인가. 나눈 흐름의 결과는 주문서에서 확인한 칸
+     * {@code checked: {product, options, quantity}} 를 더한다.
+     */
     private static boolean sheetReady(JsonNode body) {
-        return body != null && body.isObject() && body.propertyNames().equals(Set.of("status", "finalAmountKrw", "tab"))
+        return body != null && body.isObject()
+            && (body.propertyNames().equals(Set.of("status", "finalAmountKrw", "tab"))
+                || body.propertyNames().equals(Set.of("status", "finalAmountKrw", "tab", "checked")))
             && "ORDER_SHEET_READY".equals(body.get("status").asString(""))
             && body.get("finalAmountKrw").isIntegralNumber() && body.get("finalAmountKrw").canConvertToLong()
             && body.get("finalAmountKrw").longValue() >= 0 && body.get("finalAmountKrw").longValue() < AMOUNT_BOUND
