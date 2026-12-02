@@ -1,3 +1,4 @@
+import { SERVICE_TIME_ZONE } from "@/lib/service-time";
 import { formatRelative } from "@/lib/format";
 
 type Props = {
@@ -9,7 +10,7 @@ function fullTimeWithSeconds(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
   return new Intl.DateTimeFormat("ko-KR", {
-    timeZone: "Asia/Seoul",
+    timeZone: SERVICE_TIME_ZONE,
     year: "numeric",
     month: "long",
     day: "numeric",

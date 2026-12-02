@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.EvalView;
@@ -100,6 +101,7 @@ class EvalRunner {
     private final BackgroundTasks background;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
 
 
     /** 평가 줄 하나를 요청 밖에서 돌린다. 줄은 {@link EvalRuns#open} 이 먼저 만든다. */
@@ -391,7 +393,7 @@ class EvalRunner {
             return null;
         }
         Map<String, LinkState> links = linkOpener.open(AnswerQualityJudge.sourceLinks(observation.answers()));
-        return AnswerQualityJudge.score(AnswerQualityJudge.checkOf(question), observation.answers(), startedAt, links, observation.tools());
+        return AnswerQualityJudge.score(AnswerQualityJudge.checkOf(question), observation.answers(), startedAt, links, observation.tools(), serviceTime.zone());
     }
 
 

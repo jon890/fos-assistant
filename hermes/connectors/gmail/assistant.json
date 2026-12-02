@@ -6,6 +6,7 @@
   "icon": "icon.svg",
   "link": "https://mail.google.com/",
   "readme_url": "https://github.com/jon890/fos-assistant/blob/main/hermes/connectors/gmail/README.md",
+  "changelog_url": "https://github.com/jon890/fos-assistant/blob/main/hermes/connectors/gmail/CHANGELOG.md",
   "fields": [
     {
       "key": "client_id",
@@ -33,6 +34,15 @@
       "required": true
     }
   ],
+  "oauth": {
+    "provider": "google",
+    "scopes": [
+      "https://www.googleapis.com/auth/gmail.modify",
+      "https://www.googleapis.com/auth/gmail.settings.basic"
+    ],
+    "fields": ["client_id", "client_secret", "refresh_token"],
+    "token_env": "GMAIL_OAUTH_TOKEN_URL"
+  },
   "verify": {
     "tool": "get_profile"
   },

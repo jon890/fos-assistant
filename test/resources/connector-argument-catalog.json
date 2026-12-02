@@ -51,6 +51,22 @@
     "unknown_errors": {
       "GMAIL_SEND_UNKNOWN": null
     },
+    "oauth": {
+      "provider": "google",
+      "scopes": [
+        "https://www.googleapis.com/auth/gmail.modify",
+        "https://www.googleapis.com/auth/gmail.settings.basic"
+      ],
+      "fields": [
+        "client_id",
+        "client_secret",
+        "refresh_token"
+      ],
+      "token_env": "GMAIL_OAUTH_TOKEN_URL",
+      "app_scope": "shared",
+      "settings_url": "https://myaccount.google.com/permissions",
+      "install_settings_url": null
+    },
     "use_cases": [
       {
         "id": "reply-needed",
@@ -71,6 +87,18 @@
         "description": "초안을 만들고 보내기 전에 확인받아요"
       }
     ],
+    "version": "0.1.0",
+    "changes": [
+      {
+        "version": "0.1.0",
+        "date": "2026-12-02",
+        "items": [
+          "버전 기록을 시작했어요",
+          "메일과 라벨, 필터를 찾아 읽고, 승인한 초안과 메일, 라벨, 필터를 만들 수 있어요"
+        ]
+      }
+    ],
+    "changelog_url": "https://github.com/jon890/fos-assistant/blob/main/hermes/connectors/gmail/CHANGELOG.md",
     "event_watch": {
       "tool": "search_messages",
       "noun": "메일",
@@ -372,6 +400,18 @@
         "description": "글을 고쳐 승인한 뒤 임시저장해요"
       }
     ],
+    "version": "0.1.0",
+    "changes": [
+      {
+        "version": "0.1.0",
+        "date": "2026-12-02",
+        "items": [
+          "버전 기록을 시작했어요",
+          "임시저장 글을 읽고 고치며, 승인한 글을 임시저장할 수 있어요. 발행은 하지 않아요"
+        ]
+      }
+    ],
+    "changelog_url": "https://github.com/jon890/fos-assistant/blob/main/hermes/connectors/naver-blog/CHANGELOG.md",
     "snapshot": {
       "protocol": "content-snapshot-v1",
       "compile_tool": "compile_content_snapshot",

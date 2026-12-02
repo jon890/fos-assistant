@@ -4,6 +4,7 @@
 - Date: 2026-11-03
 - 설계는 [`dashboard-profile-api/README.md`](../../plugins/dashboard-profile-api/README.md) 의 「보관 파일 암호화와 실행기 설계」 가 갖는다. 스펙은 git 이력의 `docs/features/connectors/connector/spec.md`(커밋 `d5a72ee4d`)에 있다.
 - [ADR-083](../../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md) 의 「값의 원본은 보관 파일이다」 는 그대로다. 그 원본을 평문으로 두던 것을 이 결정이 바꾼다.
+- **대체된 부분**: 연결 값의 원본을 Hermes 쪽 보관 파일에 두고 대시보드 plugin 이 이 key 로 암호화한다는 결정 전체를 [ADR-20261202 / connector-secrets](../../../docs/adr/ADR-20261202-connector-secrets.md) 가 대체한다. 값의 원본은 Control Plane 데이터베이스의 암호문 칸이고 이 key 는 필요 없어진다. 아직 구현하지 않아 지금 동작은 이 ADR 그대로다. 그 기능의 마지막 PR 이 보관 key 를 없앨 때 `superseded` 로 바꿔 `archive/` 로 옮긴다.
 
 ### 결정
 

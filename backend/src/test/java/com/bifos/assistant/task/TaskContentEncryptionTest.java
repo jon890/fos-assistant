@@ -25,7 +25,6 @@ import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -130,7 +129,7 @@ class TaskContentEncryptionTest {
     @DisplayName("점검 작업의 지시문은 null 이고 옆 칸도 null 이며 제목은 암호문이다")
     void checkTaskHasNoInstruction() {
         Task check = Task.check(owner.id(), agent.id(), "매일 살펴보기");
-        check.reschedule(TriggerType.CRON, "0 9 * * *", null, ZoneId.of("Asia/Seoul"), NOW.plusSeconds(3_600));
+        check.reschedule(TriggerType.CRON, "0 9 * * *", null, NOW.plusSeconds(3_600));
         check.changeMissedPolicy(MissedPolicy.SKIP);
         Task saved = tasks.save(check);
 
