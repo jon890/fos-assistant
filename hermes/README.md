@@ -14,18 +14,11 @@ hermes/bundle.sh --out <디렉터리> --keep-placeholder
 
 `--out` 은 없거나 비어 있는 디렉터리여야 하고, `--mcp-url` 은 `http://` 나 `https://` 로 시작해야 한다.
 묶음은 Hermes 의 `plugins/dashboard-profile-api/` 자리에 그대로 들어갈 모양이다.
-plugin 디렉터리의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `default-config.yaml.template`, 틀의 `plugins.enabled` 가 켜는 profile plugin 을 담은 `profile-plugins/<이름>/`, 관리 bootstrap용 `runtime/*.py`를 담는다.
+plugin 디렉터리의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `default-config.yaml.template`, 틀의 `plugins.enabled` 가 켜는 profile plugin 을 담은 `profile-plugins/<이름>/` 를 담는다.
 틀의 MCP 주소 자리는 `__FOS_ASSISTANT_MCP_URL__` 이다. 주소를 주지 않거나 자리가 남으면 묶음을 만들지 않고 실패한다.
 `--keep-placeholder` 는 그 자리를 그대로 남긴 묶음을 만든다. 운영 값을 공개 CI 에 넘기지 않으려는 것이고, 설치하는 쪽이 주소를 채운 뒤 설치한다. `--mcp-url` 과 함께 쓰면 실패한다.
 묶음을 Hermes 에 넣고 대시보드를 다시 띄우는 것은 운영 저장소가 한다.
 디렉터리 배치와 배포 순서는 [`hermes/docs/code-architecture.md`](docs/code-architecture.md) 의 「디렉터리 배치와 배포 순서」 가 갖는다.
-
-`runtime/`은 PluginManager가 선택 등록하는 plugin이 아니다. 설계는 이 묶음을 별도 관리 import 경로에 두고,
-검증한 bootstrap에서 `from runtime import install_bodyless_writer`로 명시 설치하는 것이다.
-다만 2026-10-13 에 운영 gateway 에는 연결하지 않기로 했다. 요청 진단이 본문을 남기는 위험을 감수하고,
-upstream 에 공식 설정이 생길 때 다시 본다. 까닭과 재검토 조건은 [ADR-20261012 / bodyless-request-diagnostics](docs/adr/ADR-20261012-bodyless-request-diagnostics.md) 가 갖는다.
-묶음에 들어 있다는 사실만으로 보호가 설치되지는 않는다. API와 resolver·release manifest 계약은
-[본문 없는 요청 진단](docs/hermes-contract.md#본문-없는-요청-진단)이 갖는다.
 
 ## 운영 값
 
@@ -187,4 +180,4 @@ node scripts/checks/check-hermes-contract.ts <tag 또는 디렉터리>
 ```
 
 소스는 import 하지 않고 구문만 읽으므로 Hermes 의 의존성이 필요 없다. 실패한 항목이 Hermes 를 올리면 깨질 곳이다.
-본문 없는 요청 진단도 기준 버전 v0.23.2 의 소스로 검사한다. `HERMES_SOURCE` 를 주면 옛 소스나 없는 경로를 건너뛰지 않고 실패로 알린다.
+`HERMES_SOURCE` 를 주면 옛 소스나 없는 경로를 건너뛰지 않고 실패로 알린다.

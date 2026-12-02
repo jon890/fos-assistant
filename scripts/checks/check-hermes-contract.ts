@@ -30,8 +30,6 @@ const CONTRACT_TESTS = [
   "test_found_links_contract.py",
   // 실행기 중계가 값 표식을 받는 길(modify 병합, tool_call 중계의 hook, 닫힌 스키마 거절, MCP 인자 전달)이다(docs/features/platform/user-secret-store/design.md).
   "test_connector_credential_contract.py",
-  "test_bodyless_request_contract.py",
-  "test_bodyless_managed*_contract.py",
 ];
 
 class Exit extends Error {
