@@ -128,3 +128,25 @@ test("넣을 수 있는 구독이 없으면 설정 목록에 「AI 구독」 줄
   await page.goto("/settings");
   await expect(page.getByRole("link", { name: "AI 구독" })).toBeVisible();
 });
+
+test("토큰을 저장하는 동안에는 지우기를 누를 수 없다", async ({ page }) => {
+  const credential = { prefix: "good", savedAt: "2026-12-02T01:00:00Z", state: "ACTIVE" };
+  const row = { ...OFFERED, credential };
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/ai-subscriptions", async (route: Route) => {
+    await route.fulfill({ json: [row] });
+  });
+  await page.route("**/api/ai-subscriptions/*", async (route: Route) => {
+    await release.promise;
+    await route.fulfill({ json: row });
+  });
+
+  await page.goto("/settings/ai-subscription");
+  const card = page.getByRole("region", { name: "개인 구독" });
+  await card.getByLabel("새 토큰으로 바꾸기").fill("good-token-value-0002");
+  await card.getByRole("button", { name: "저장" }).click();
+
+  await expect(card.getByRole("button", { name: "토큰 지우기" })).toBeDisabled();
+  release.resolve();
+  await expect(card.getByRole("button", { name: "토큰 지우기" })).toBeEnabled();
+});

@@ -146,7 +146,8 @@ function SubscriptionCard({
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || value.trim() === "") return;
+    // 저장과 지우기는 서로를 잠근다. 겹치면 지운 뒤에 저장이 토큰을 되살리거나 화면이 실제와 달라진다.
+    if (saving || removing || confirming || value.trim() === "") return;
     setSaving(true);
     setFormatError(null);
     setError(null);
@@ -246,7 +247,10 @@ function SubscriptionCard({
             </p>
           ) : null}
           <div className="mt-2 flex items-center gap-3">
-            <Button type="submit" disabled={saving || value.trim() === ""}>
+            <Button
+              type="submit"
+              disabled={saving || removing || confirming || value.trim() === ""}
+            >
               {saving ? "저장하는 중" : "저장"}
             </Button>
           </div>
@@ -257,6 +261,7 @@ function SubscriptionCard({
           <Button
             type="button"
             variant="outline"
+            disabled={saving}
             onClick={() => setConfirming(true)}
           >
             토큰 지우기
