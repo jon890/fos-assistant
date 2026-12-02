@@ -253,13 +253,10 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         gate.requireOpen();
         require(checked.expectedTotalKrw().isPresent());
         var resume = new ConnectorApprovedExecution.Resume(action.handoff().tab(), action.waiting().step());
-        if (relogged) {
-            action.closeHandoff(HandoffOutcome.RELOGGED, now);
-            action.awaitDelivery();
-        }
         action.resume(now);
         if (relogged) {
-            // 알림 갱신은 영속성 맥락을 비우므로 줄을 바꾼 뒤에 부른다. 그 전에 바꾼 것은 먼저 내보낸다
+            // 두 갱신은 바꾼 줄을 먼저 내보낸 뒤 영속성 맥락을 비우므로 엔티티를 바꾼 뒤에 부른다
+            require(actions.closeRelogged(action.id(), now, HandoffOutcome.RELOGGED) == 1);
             notifications.resolve(user.id(), NotificationKind.HANDOFF_REQUESTED, actionId);
         }
         return Optional.of(new Started(checked, resume));
