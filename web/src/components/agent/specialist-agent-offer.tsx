@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { BoundAgent } from "@/lib/connection";
+import { SpecialistStart } from "@/components/connector/specialist-start";
+import type { BoundAgent, StartUseCase } from "@/lib/connection";
 import { boundReadiness } from "@/lib/connector-onboarding";
 import {
   createdMessage,
@@ -22,6 +23,8 @@ export function SpecialistAgentOffer({
   detachFrom,
   singleBinding,
   justConnected,
+  startUseCase = null,
+  needsShell = false,
   onCreated,
   onClose,
 }: {
@@ -34,6 +37,10 @@ export function SpecialistAgentOffer({
   singleBinding: boolean;
   /** 방금 연결을 마쳤다. 제목이 달라진다. */
   justConnected: boolean;
+  /** 플러그인이 고른 시작 사례다. 만든 뒤 그 제목의 단추를 그린다. */
+  startUseCase?: StartUseCase | null;
+  /** 셸이 필요한 플러그인이다. 만든 에이전트의 셸 상태를 읽어 알린다. */
+  needsShell?: boolean;
   /** 만들었다. 외부 서비스 연결 화면이 붙인 에이전트 목록을 다시 읽는다. */
   onCreated(): void;
   onClose(): void;
@@ -83,6 +90,16 @@ export function SpecialistAgentOffer({
               )}
             </span>
           </p>
+          <SpecialistStart
+            agentCode={created.agentCode}
+            binding={
+              bindings.find(
+                (binding) => binding.agentCode === created.agentCode,
+              ) ?? created.connection
+            }
+            startUseCase={startUseCase}
+            needsShell={needsShell}
+          />
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={onClose}>
               닫기

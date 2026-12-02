@@ -10,7 +10,7 @@ covers: `connectors/career/plugin/agent-skills/career-evidence/SKILL.md`, `conne
 
 ## 요구
 
-설계의 PR1(커리어 근거 방식), PR2(대화 문서 첨부와 붙여 넣은 글의 원문 전달), PR5(GitHub 프로필 저장소와 공고 직무 필터)를 구현했다. 플러그인 설치본 마운트, 시작 단추는 아직이다.
+설계의 PR1(커리어 근거 방식), PR2(대화 문서 첨부와 붙여 넣은 글의 원문 전달), PR4(시작 단추와 전문 에이전트 셸), PR5(GitHub 프로필 저장소와 공고 직무 필터)를 구현했다. 플러그인 설치본 마운트는 아직이다.
 
 - 근거 폴더는 늘 `<작업 폴더>/evidence` 다. 실행기 `workspace paths` 가 `evidenceDir` 로 낸다. 옛 설정 `CAREER_EVIDENCE_DIR` 은 읽지 않고, git 최신 검사(`package check-sources`)는 없다.
 - 에이전트 스킬 `career-evidence` 가 근거 받기(붙여 넣은 글, 공개 웹 문서와 공개 GitHub 저장소 링크, 대화에 올린 문서 파일 경로), 목록, 새 버전, 지우기, 링크 근거 다시 받기를 시킨다. 원본은 `originals/`, 읽을 사본은 `readable/`, 대신한 이전 버전은 `previous/`, 목록은 `index.md` 다.
@@ -24,4 +24,6 @@ covers: `connectors/career/plugin/agent-skills/career-evidence/SKILL.md`, `conne
 - 공고 수집 필터(`position-recommender/live-postings/policy/role.ts`, `keywords.ts`)는 개발 조직의 기술 직무를 모두 남긴다. PM, PO, 기획, 리드, 연구직, QA, 보안, 제목만으로 직무를 모르는 공고도 남기고, 알려진 비기술 직무와 계약직, 인턴만 뺀다. 그 사용자에게 맞는지는 `position-recommender` 스킬이 기억 "커리어: 역할 선호" 로 고른다(판정 기준의 `RULE-ROLE-FIT`). 예전에 모든 사용자에게 적용하던 "AI 업무가 없는 백엔드 제외" 는 `career-evidence` 스킬이 근거를 옮길 때 역할 선호에 넣을지 묻는다.
 - 사용자는 「에이전트 작업 폴더」 화면에서 근거 파일을 보고 지운다. 지운 파일이 목록에 남으면 스킬이 다음에 목록을 읽을 때 뺀다.
 
-품질 묶음 `career-evidence` 가 근거 없음, 링크 근거 받기, 새 버전, 시작 단계, 공고 직무 범위, 지우기, 붙여 넣은 글의 원문 넘기기를 대화로 본다. 문서 올리기는 묶음 문항이 파일을 올리지 못해 사람 계정으로 확인한다.
+- 커리어를 연결하면 연결 완료 안내에 "커리어 시작하기" 단추가 보이고, 전문 에이전트가 바로 쓸 수 있을 때 누르면 시작 단계를 청하는 글이 기본 대화로 간다. 커리어처럼 셸이 필요한 플러그인의 전문 에이전트는 만들 때 셸, 파일, 코드 실행 도구를 켜 보고, 정책이 받지 않으면 셸 없이 만든다. 화면과 응답은 [플러그인 연결](../connector/README.md) 의 "연결 뒤 전문 에이전트에 붙이기", 만드는 순서는 [에이전트 팀](../../agent/agent-team/README.md) 의 "전문 에이전트 만들기" 가 갖는다.
+
+품질 묶음 `career-evidence` 가 근거 없음, 링크 근거 받기, 새 버전, 시작 단추의 글, 시작 단계, 공고 직무 범위, 지우기, 붙여 넣은 글의 원문 넘기기를 대화로 본다. 문서 올리기는 묶음 문항이 파일을 올리지 못해 사람 계정으로 확인한다.
