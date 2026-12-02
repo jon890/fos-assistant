@@ -14,6 +14,14 @@ const STATE: LoginCardState = {
   fields: ["username", "password"],
   notice: null,
   tab: "ABC123",
+  approval: null,
+};
+
+const APPROVAL = {
+  guide: ["카카오톡 메시지를 확인해 주세요."],
+  remaining: 299,
+  expired: false,
+  actions: [{ id: "0123456789abcdef0123456789abcdef", label: "다른 방법으로 인증", resend: false }],
 };
 
 test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받는다", () => {
@@ -38,6 +46,29 @@ test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받�
     [],
   ])
     assert.equal(safeLoginCardState(broken), null, JSON.stringify(broken));
+});
+
+test("승인 칸은 안내 3개, 남은 초 0~1800, 단추 4개와 정한 모양의 번호만 받고, 없으면 null 이다", () => {
+  const settled = { ...STATE, step: "SETTLED", fields: [], approval: APPROVAL };
+  assert.deepEqual(safeLoginCardState(settled)?.approval, APPROVAL);
+  const { approval: _omitted, ...withoutApproval } = STATE;
+  assert.equal(safeLoginCardState(withoutApproval)?.approval, null);
+  assert.deepEqual(
+    safeLoginCardState({ ...settled, approval: { ...APPROVAL, remaining: null, expired: true, actions: [] } })?.approval,
+    { ...APPROVAL, remaining: null, expired: true, actions: [] },
+  );
+  for (const broken of [
+    { ...APPROVAL, guide: ["a", "b", "c", "d"] },
+    { ...APPROVAL, guide: ["x".repeat(101)] },
+    { ...APPROVAL, remaining: 1801 },
+    { ...APPROVAL, remaining: 1.5 },
+    { ...APPROVAL, expired: "no" },
+    { ...APPROVAL, actions: [{ ...APPROVAL.actions[0], id: "ABCDEF0123" }] },
+    { ...APPROVAL, actions: [{ ...APPROVAL.actions[0], id: "abc" }] },
+    { ...APPROVAL, actions: [{ ...APPROVAL.actions[0], label: "x".repeat(31) }] },
+    "approval",
+  ])
+    assert.equal(safeLoginCardState({ ...settled, approval: broken }), null, JSON.stringify(broken));
 });
 
 test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
