@@ -336,4 +336,17 @@ class BrowserReloginTest {
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
         assertThat(result.tab()).isSameAs(tab);
     }
+
+
+    @Test
+    @DisplayName("자리를 잡기 전에 읽은 시도 수가 그사이 상한에 닿았으면 자리를 잡은 뒤 다시 읽어 시도하지 않는다")
+    void rereadsTargetAfterSeat() {
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 2)),
+            Optional.of(new SavedLoginTarget("nid.naver.com", 3)));
+
+        assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
+
+        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
+        verify(driver, never()).open(anyLong(), anyString());
+    }
 }

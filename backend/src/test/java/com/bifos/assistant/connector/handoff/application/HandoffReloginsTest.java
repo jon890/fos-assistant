@@ -230,4 +230,19 @@ class HandoffReloginsTest {
         verify(notices, never()).post(anyLong(), anyString());
         verify(pending, never()).enqueue(any(), any(), anyString());
     }
+
+
+    @Test
+    @DisplayName("뒤늦게 마쳤는데 대기 줄이 가득 차 이어 갈 메시지를 넣지 못하면 넘기기를 닫지 않고 카드와 알림을 낸다")
+    void pendingQueueFullKeepsCard() throws Exception {
+        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
+        when(pending.enqueue(any(), eq(CONVERSATION), anyString())).thenThrow(new ApiException(ErrorCode.PENDING_QUEUE_FULL, "full"));
+
+        assertThat(relogins.run(action, false, Instant.now())).isFalse();
+        tasks.awaitIdle(Duration.ofSeconds(5));
+
+        verify(handoffs, never()).close(any(), anyBoolean(), any());
+        verify(handoffs).announce(action);
+        verify(notices, never()).post(anyLong(), anyString());
+    }
 }
