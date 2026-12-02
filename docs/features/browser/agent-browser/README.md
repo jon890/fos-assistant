@@ -53,7 +53,7 @@ covers: `docs/features/browser/agent-browser/spec.md`, `backend/src/main/java/co
 - 「구매하기 눌러 줘」 처럼 그 단추만 눌러 달라고 해도 에이전트는 글로 직접 눌러 달라고 하지 않고 그 단추 앞에서 멈추는 카드를 띄운다. 승인하면 누르지 않고 넘기기 카드가 뜬다. 메뉴가 길어 요소 목록이 잘리는 화면에서도 사람 몫 단추는 목록에 남는다.
 - 조작하는 동안 그 탭은 사람에게 보기 전용이다. 「직접 할게요」 를 누르면 바로 넘겨받고 남은 단계는 멈춘다.
 
-바뀔 예정: 결제·게시·전송·제출 같은 사람 몫 단추도 그 단추 하나만 담은 승인 카드를 승인하면 비서가 누른다. 플러그인이 선언한 결제 화면에서는 누르지 않고 그 플러그인으로 보낸다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ14, DECISION56, DECISION67, DECISION84, 사용자 2026-12-01. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 「PR7 사람 몫 단추」). 아직 구현하지 않았다.
+바뀔 예정. 사용자가 맡긴 화면 조작은 바로 실행하고 작업 기록에 남긴다. 결제와 증권 주문은 승인받고, 플러그인이 맡는 결제 화면은 그 플러그인으로 보낸다. [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md#pr7-화면-조작과-작업-기록)
 
 ## 뒤에 할 것
 
