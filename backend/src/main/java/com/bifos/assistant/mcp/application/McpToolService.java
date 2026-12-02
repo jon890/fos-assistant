@@ -278,7 +278,9 @@ public class McpToolService {
      */
     public Map<String, Object> delegate(McpCaller caller, String agentCode, String task, boolean withUserMessage) {
         AgentExecution origin = caller.originExecution();
-        SentTextHandover sent = withUserMessage ? sentTexts.handOver(caller.user().id(), origin.conversationId(), origin.treeRootId(), agentCode, SERVER_FAILURE_NEXT) : SentTextHandover.passed("");
+        SentTextHandover sent = withUserMessage
+            ? sentTexts.handOver(caller.user().id(), origin.conversationId(), origin.treeRootId(), agentCode, SERVER_FAILURE_NEXT)
+            : SentTextHandover.passed("");
         if (!sent.accepted()) {
             return jsonFailure(failureBody(sent.code(), sent.message()), ToolFailureText.alternative(sent.message(), sent.next()));
         }
@@ -288,7 +290,6 @@ public class McpToolService {
             Failure failure = delegated.failure();
             return jsonFailure(failureBody(failure.name(), delegationFailureMessage(failure)), delegationFailure(failure));
         }
-        // 대화 turn 의 맡김은 정한 시간까지 기다려 결과를 함께 돌려준다(ADR-20261121 / delegate-wait)
         DelegationWait waited = waiter.await(origin, delegated.executionId());
         if (waited.deliverable()) {
             markDeliveredIfFinished(waited.execution(), origin);
