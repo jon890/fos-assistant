@@ -5,6 +5,8 @@ import { useReplyMenu } from "./reply-menu";
 import { describeError } from "@/components/error-message";
 import { artifactNames } from "@/lib/artifact-name";
 import { attachmentPlaceholder } from "./variants";
+import { isPhotoType } from "./composer-attachment-utils";
+import { DocumentChip } from "./document-chip";
 import { ArtifactVaultStatus } from "./artifact/artifact-vault-status";
 import type { MessageArtifact, MessageAttachment, Turn } from "./message-types";
 
@@ -25,7 +27,15 @@ export function AttachmentGallery({
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       {attachments.map((attachment) =>
-        attachment.visible ? (
+        attachment.visible && !isPhotoType(attachment.contentType) ? (
+          // 문서는 펼치지 않고 내려받기 칩으로만 보인다
+          <DocumentChip
+            key={attachment.id}
+            testId="message-document"
+            name={attachment.originalName}
+            href={`/api/chat/conversations/${conversationId}/attachments/${attachment.id}`}
+          />
+        ) : attachment.visible ? (
           <Photo
             key={attachment.id}
             conversationId={conversationId}
@@ -39,7 +49,9 @@ export function AttachmentGallery({
             data-testid="message-attachment-gone"
             className={attachmentPlaceholder({ size: "message" })}
           >
-            {describeError("ATTACHMENT_GONE", "사진을 표시할 수 없어요.")}
+            {isPhotoType(attachment.contentType)
+              ? describeError("ATTACHMENT_GONE", "사진을 표시할 수 없어요.")
+              : `${attachment.originalName}: 보관 기간이 지나 내려받을 수 없어요.`}
           </div>
         ),
       )}

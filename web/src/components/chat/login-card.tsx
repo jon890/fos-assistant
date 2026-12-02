@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
+import { ChatCardFrame } from "./chat-card-frame";
 import {
   handoffActions,
   type Handoff,
@@ -87,18 +88,14 @@ export function LoginCard({
   const shown = error ?? login.failure;
 
   return (
-    <section
+    <ChatCardFrame
       ref={card}
-      data-testid="login-card"
-      data-expanded={expanded}
-      className="mt-2 space-y-2 rounded-lg border border-border bg-card p-3 text-card-foreground"
+      testId="login-card"
+      expanded={expanded}
+      className="mt-2"
+      title={title}
+      status={handoff.connectorTitle}
     >
-      <div>
-        <h3 className="text-sm font-semibold">{title}</h3>
-        <p className="text-xs text-muted-foreground">
-          {handoff.connectorTitle}
-        </p>
-      </div>
       {!screenOpen && shown ? <Notice variant="error">{shown}</Notice> : null}
       {text && !screenOpen && (expanded || state?.step === "DONE") ? (
         <p data-testid="login-card-text" className="text-sm">
@@ -176,7 +173,7 @@ export function LoginCard({
           onStop={() => onDone(handoff, stop)}
         />
       )}
-    </section>
+    </ChatCardFrame>
   );
 }
 

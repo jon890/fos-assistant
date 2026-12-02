@@ -24,7 +24,7 @@ import { MemoryCaptureList } from "./memory-capture-list";
 import { memoryCapturesForAnswer } from "./memory-captures-for-answer";
 import { visibleTurns } from "./visible-turns";
 import { isSteerTurn } from "./steer";
-import { jumpToMessage } from "./use-reply-target";
+import { jumpToMessage, nearBottom } from "./use-reply-target";
 import { GeneratedImages } from "./artifact/generated-images";
 import { unboundLiveImages, withLiveImages } from "./artifact/live-images";
 import { sameRowProps, useStableHandler } from "./row-memo";
@@ -60,6 +60,7 @@ export function MessageList({
   liveDelegations = [],
   liveImages = [],
   liveExecutionId = null,
+  room = false,
   onReply,
   renderTasks,
   looseLogins,
@@ -179,10 +180,7 @@ export function MessageList({
         ref={scrollRef}
         data-testid="message-scroll"
         onScroll={(event) => {
-          const element = event.currentTarget;
-          shouldFollow.current =
-            element.scrollHeight - element.scrollTop - element.clientHeight <=
-            100;
+          shouldFollow.current = nearBottom(event.currentTarget);
           if (shouldFollow.current) setHasNewMessage(false);
         }}
         // relative 가 없으면 안쪽의 sr-only(absolute) 기준 상자가 스크롤 상자 바깥이 되어 바깥 main 의 스크롤 높이를 늘린다.
@@ -226,6 +224,7 @@ export function MessageList({
                         userVersion={userVersion}
                         answerVersion={answerVersion}
                         onVersionChange={changeVersion}
+                        room={room}
                         answerAgent={answerAgentOf(
                           turn,
                           pendingAssistant ? pendingLabel : null,
@@ -339,6 +338,7 @@ export function MessageList({
               {pendingActivity || waiting ? (
                 <AssistantRow
                   data-testid="pending-assistant"
+                  room={room}
                   agent={answerAgentOf({}, pendingLabel)}
                   className="animate-message-assistant"
                 >

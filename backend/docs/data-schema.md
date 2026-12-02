@@ -298,7 +298,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 `browser_agent_off_at` 은 사용자가 비서의 브라우저 사용을 끈 시각이다. 비어 있으면 켜져 있다. 브라우저를 지워도 남고 전용 갱신으로만 바뀐다.
 
-실제로 들어온 적이 있는 사용자다. 그룹의 첫 사용자가 `ADMIN` 이 되고 그 뒤로는 `MEMBER` 다. `model_default_tier` 가 비면 그룹 기본값을 따른다.
+실제로 들어온 적이 있는 사용자다. 그룹의 첫 사용자가 `ADMIN` 이 되고 그 뒤로는 `MEMBER` 다. `model_default_tier` 가 비면 그룹 기본값을 따른다. `model_default_category` 는 사용자가 마지막으로 고른 모델 범주이고 비면 공용 범주다. 아니면 provider 선언 id 다. 두 칸은 대화에서 고를 때 `updateModelDefault` 한 문장으로 짝을 맞춰 바꾼다(근거는 [Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) 의 "대화와 사용자 기본의 범주").
 
 #### 저장 감사 시각
 
@@ -437,6 +437,7 @@ Hermes 가 Control Plane 의 MCP 도구를 부를 때 쓰는 장기 토큰이다
 - `hermes_session_id` 는 다음 turn 에 보낼 Hermes session 이고 특정 profile 안의 값이다. 그래서 대화의 에이전트는 중간에 바뀌지 않는다. 새 대화는 첫 turn 을 보내기 전에 Control Plane 이 `fos-<uuid>` 로 정하고, 압축 교체로 Hermes 가 다른 session 을 돌려주면 그 값으로 바뀐다
 - `hermes_root_session_id` 는 처음의 session 이고 압축 교체에도 바뀌지 않는다. MCP `agent_*` 호출이 들고 오는 서명한 루트 session 이 이 값이다. 이 칸이 생기기 전의 대화는 비어 있다
 - `model_selection_mode` 가 비면 사용자와 그룹 기본값을 따른다. 값은 `TIER` 뿐이다. 옛 `DEFAULT`(에이전트 기본값으로 돌아가기)는 `V20261031171509` 가, 옛 `CUSTOM`(provider, 모델, effort 를 직접 고르기)은 `V20261031171514` 가 선택 없음으로 바꿨다. `CUSTOM` 이 쓰던 `model_provider`, `model`, `reasoning_effort` 세 컬럼은 운영에서 모든 줄이 비어 있음을 확인한 뒤 `V20261102025856` 이 지웠다
+- `model_category` 는 대화가 고른 모델 범주다. 비면 공용 범주이고 아니면 provider 선언 id 다. `model_tier` 와 짝으로 `chooseModelIfActive` 한 문장으로만 바꾸고, 바꾸는 요청은 대화 줄을 잠그고 다시 읽는다. 예약 작업 발화(`chooseTierForTask`)는 이 칸을 건드리지 않는다
 - `found_link_hashes` 는 비서가 그 대화에서 웹 검색과 페이지 읽기로 찾은 주소의 해시다([ADR-20261121 / found-link-image-source](../../docs/adr/ADR-20261121-found-link-image-source.md)). 정해진 꼴로 바꾼 주소의 SHA-256 앞 16바이트를 16진수 32자로 적어 구분 문자 없이 이어 붙인다. 상품 사진을 읽은 페이지와 고른 사진에는 주소 해시의 첫 글자를 각각 `p`, `i`로 바꾼 표시도 둔다([비서가 찾은 사진 기술 설계](../../docs/features/chat/agent-found-image/design.md)의 「상품 페이지에서 대표 사진 고르기」). 주소 원문은 두지 않는다. 엔티티가 매핑하지 않고 `ConversationRepository` 의 전용 질의로만 읽고 쓴다. 더하기는 뒤에 붙이고 뒤에서 640,000자만 남기는 `UPDATE` 한 문장이다. 테스트 스키마에는 `conversation-found-link-hashes-column.sql` 이 이 칸을 만든다
 - `purged_at` 은 정리 작업이 본문을 실제로 지운 시각이다. 이때 `title` 과 `title_key_id`, 두 session 칸을 비우고, 그 뒤로는 메시지를 저장하지 않는다
 - `hidden_at` 은 목록에서만 뺀 시각이다. 예약 작업이 「보고할 것 없음」 으로 끝난 `NEW_PER_RUN` 대화에 적고, 사용자가 질문을 보내면 비운다([`docs/features/proactive/schedule/README.md`](../../docs/features/proactive/schedule/README.md)). 목록 색인에 이 칸이 없어 읽은 뒤 거른다. 이런 대화는 하루 발화 상한(`assistant.task.max-runs-per-day`)을 넘지 않아 색인에 더하지 않았고, 다른 경로가 대화를 숨기게 되면 더한다
@@ -466,7 +467,9 @@ AAD 에 줄 번호와 대화, 대화 주인이 들어가 암호문을 다른 줄
 
 ### chat_attachment
 
-대화에 올린 사진 한 장이 한 행이다. 본문은 파일로 두고 여기에는 그 사진을 가리키는 것만 둔다([ADR-020](adr/ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md)).
+대화에 올린 사진 한 장이나 문서 하나가 한 행이다. 본문은 파일로 두고 여기에는 그 파일을 가리키는 것만 둔다([ADR-020](adr/ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md)).
+
+`content_type` 은 사진이면 `image/jpeg`, `image/png`, `image/gif`, `image/webp` 이고, 문서면 `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `text/markdown`, `text/plain` 이다. 문서 형식은 올린 이름의 확장자로 정해 적는다. `agent_delegate` 의 `with_user_message` 가 만든 원문 첨부도 `text/plain` 이고 올린 이름은 "보낸 글.txt" 다. 규칙은 [사진 첨부](../../docs/features/chat/attachment/README.md) 의 "대화 문서 첨부" 가 갖는다.
 
 `message_id` 가 비어 있으면 올렸지만 보내지 않은 것이고, 그 행도 `expires_at` 이 지나면 함께 지운다.
 `position` 은 같은 메시지에 붙인 사진의 고른 순서다. 화면, Hermes 입력, 사용자가 보는 사진 순번에 함께 쓰고, 지운 사진도 그 자리를 차지한다.
@@ -921,7 +924,7 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 - `connector_id` 가 `fos-assistant` 인 줄은 플러그인 도구가 아니라 Control Plane 동작(예약 작업 지우기 등)의 승인 줄이다([ADR-20261120 / agent-service-writes](adr/ADR-20261120-agent-service-writes.md)). `tool_name` 은 그 동작 이름, `hermes_tool` 은 `fos_` 를 붙인 이름이고 Hermes 는 쓰지 않는다. `dedupe_key` 는 동작, 사용자, origin 실행, 대상의 SHA-256 이다. 승인하면 profile 에서 실행하지 않고 Control Plane 이 한 번 하며, `result_text` 는 대화에 남길 알림 줄의 글이다. 위험도는 `WRITE`, 승인 방식은 `always` 다
 - 외래 키는 `user_id` 와 `agent_id` 에만 둔다. 실행과 대화는 지워져도 이 줄을 남긴다. 에이전트 행을 정리해도 `agent_id` 만 비운다. 외부 서비스에 무엇을 쓰려 했고 누가 승인했는지의 이력이기 때문이다
 - 인자와 결과 원문은 주인에게만 보인다. 관리자 목록과 로그에는 싣지 않는다
-- `handoff_need`, `handoff_tab`, `handoff_at`, `handoff_closed_at`, `handoff_outcome` 은 플러그인이 그 호출에서 사람에게 「내 브라우저」 화면을 넘긴 기록이다([ADR-20261111 / connector-handoff](../../docs/adr/ADR-20261111-connector-handoff.md)). fos-ctx 의 알림이 hook 에 통과로 답한 같은 호출의 줄에만, 비어 있을 때 한 번 적는다. `handoff_need` 는 `LOGIN`, `CAPTCHA`, `DEVICE_CHECK`, `BOT_CHECK`, `UNEXPECTED_PAGE`, `HUMAN_BROWSER`, `PAYMENT`, `TAB_CHECK`, `HUMAN_STEP` 이고(마이그레이션의 칸 설명은 처음 셋만 적는다. 적용한 파일은 고치지 않는다) `handoff_tab` 은 남긴 탭의 CDP target id 다. `PAYMENT` 와 `TAB_CHECK` 는 fos-ctx 알림으로 받지 않고, 주문서 채우기의 결과 판정이 잠근 `PURCHASE` 승인 줄에 직접 적는다. 그 결과 판정이 채우기 전에 사람이 해야 하는 화면을 만난 줄에도 그 단계를 적는다. 응답을 잃은 `TAB_CHECK` 는 `handoff_tab` 이 비어 있다([ADR-20261113 / purchase-checkout](../../docs/adr/ADR-20261113-purchase-checkout.md)). 사람이 브라우저를 쥐어 탭을 만들기 전에 거절된 `HUMAN_BROWSER` 도 비어 있다([ADR-20261116 / browser-lock](../../docs/adr/ADR-20261116-browser-lock.md)). `HUMAN_STEP` 은 에이전트의 화면 조작이 사람만 할 단추 앞에서 멈춘 것이고, 승인 결과를 적는 트랜잭션이 Control Plane 의 화면 조작 승인 줄(`connector_id` 가 `fos-assistant`)에 직접 적는다([에이전트 브라우저 설계](../../docs/features/browser/agent-browser/design.md) 「PR3 사람 몫 자동 멈춤」). `handoff_closed_at` 은 카드를 닫은 시각이다. 카드의 단추가 닫거나, 같은 대화에서 같은 플러그인의 다음 호출이 넘기기 없이 끝나거나 새 넘기기를 내면 닫는다. 사람이 보낸 turn 은 닫지 않는다([휴대폰 기본 대화 설계](../../docs/features/chat/mobile-default-chat/design.md) 「넘기기의 상태」, 2026-11-28 바꿈. 마이그레이션의 칸 설명은 옛 규칙이다). `handoff_outcome` 은 닫은 까닭이다(`DONE`, `STOPPED`, `UNAVAILABLE`, `SUPERSEDED`, `PLUGIN_SUCCEEDED`). 닫을 때 `handoff_closed_at` 과 함께 적고, 맡긴 일 카드가 끝 상태를 정할 때 읽는다(같은 설계의 「맡긴 일 카드의 상태 모델」). 열려 있거나 이 칸이 생기기 전(`V20261105074447`)에 닫은 줄은 비어 있다. 플러그인 알림은 `connector.handoff` 의 저장소 쿼리로, 결과 판정은 승인 줄 엔티티로 쓴다. 넘기지 않은 줄은 다섯 칸이 다 비어 있다
+- `handoff_need`, `handoff_tab`, `handoff_at`, `handoff_closed_at`, `handoff_outcome` 은 플러그인이 그 호출에서 사람에게 "내 브라우저" 화면을 넘긴 기록이다([ADR-20261111 / connector-handoff](../../docs/adr/ADR-20261111-connector-handoff.md)). fos-ctx 의 알림이 hook 에 통과로 답한 같은 호출의 줄에만, 비어 있을 때 한 번 적는다. `handoff_need` 는 `LOGIN`, `CAPTCHA`, `DEVICE_CHECK`, `BOT_CHECK`, `UNEXPECTED_PAGE`, `HUMAN_BROWSER`, `PAYMENT`, `TAB_CHECK`, `HUMAN_STEP` 이고(마이그레이션의 칸 설명은 처음 셋만 적는다. 적용한 파일은 고치지 않는다) `handoff_tab` 은 남긴 탭의 CDP target id 다. `PAYMENT` 와 `TAB_CHECK` 는 fos-ctx 알림으로 받지 않고, 주문서 채우기의 결과 판정이 잠근 `PURCHASE` 승인 줄에 직접 적는다. 그 결과 판정이 채우기 전에 사람이 해야 하는 화면을 만난 줄에도 그 단계를 적는다. 응답을 잃은 `TAB_CHECK` 는 `handoff_tab` 이 비어 있다([ADR-20261113 / purchase-checkout](../../docs/adr/ADR-20261113-purchase-checkout.md)). 사람이 브라우저를 쥐어 탭을 만들기 전에 거절된 `HUMAN_BROWSER` 도 비어 있다([ADR-20261116 / browser-lock](../../docs/adr/ADR-20261116-browser-lock.md)). `HUMAN_STEP` 은 에이전트의 화면 조작이 사람만 할 단추 앞에서 멈춘 것이고, 승인 결과를 적는 트랜잭션이 Control Plane 의 화면 조작 승인 줄(`connector_id` 가 `fos-assistant`)에 직접 적는다([에이전트 브라우저 설계](../../docs/features/browser/agent-browser/design.md) "PR3 사람 몫 자동 멈춤"). `handoff_closed_at` 은 카드를 닫은 시각이다. 카드의 단추가 닫거나, 같은 대화에서 같은 플러그인의 다음 호출이 넘기기 없이 끝나거나 새 넘기기를 내면 닫는다. 사람이 보낸 turn 은 닫지 않는다([휴대폰 기본 대화 설계](../../docs/features/chat/mobile-default-chat/design.md) "넘기기의 상태", 2026-11-28 바꿈. 마이그레이션의 칸 설명은 옛 규칙이다). `handoff_outcome` 은 닫은 까닭이다(`DONE`, `STOPPED`, `UNAVAILABLE`, `SUPERSEDED`, `PLUGIN_SUCCEEDED`, `RELOGGED`). `RELOGGED` 는 Control Plane 이 저장한 로그인으로 다시 로그인해 같은 실행이 이어 간 로그인 넘기기다(마이그레이션의 칸 설명에는 없다). 닫을 때 `handoff_closed_at` 과 함께 적고, 맡긴 일 카드가 끝 상태를 정할 때 읽는다(같은 설계의 "맡긴 일 카드의 상태 모델"). 열려 있거나 이 칸이 생기기 전(`V20261105074447`)에 닫은 줄은 비어 있다. 플러그인 알림은 `connector.handoff` 의 저장소 쿼리로, 결과 판정은 승인 줄 엔티티로 쓴다. 넘기지 않은 줄은 다섯 칸이 다 비어 있다
 - `acknowledged_at` 은 결과를 모르는(`UNKNOWN`) 줄을 주인이 「확인했어요」 로 확인한 시각이다. 상태는 `UNKNOWN` 그대로라 같은 의도 차단, 하루 합계, 재시도 식별자 판정은 이 칸을 보지 않는다. 기다림 셈(다른 대화의 기다림, 맡긴 일 카드의 확인 필요)과 승인 카드만 이 칸으로 확인한 줄을 뺀다([connector-policy 스펙](../../docs/features/connectors/connector-policy/spec.md))
 - `body_erased_at`은 대화 purge가 본문을 지운 시각이다. `args_json`, `result_text`와 두 key 참조를 NULL로 비운다. 조회는 「본문 삭제됨」을 표시하고 실행 인자를 제공하지 않는다
 - `grant_scope`, `grant_expires_at`, `grant_revoked_at` 은 승인하면서 함께 준 허락이다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md)). 아래 "상시 허락과 대화 허락" 이 뜻을 갖는다
@@ -1062,7 +1065,7 @@ action을 지우면 실행 내용도 지운다.
 알림 하나다([ADR-070](../../docs/adr/ADR-070-알림은-control-plane-의-notification-표가-원장이고-웹은-사용자-단위-SSE-로-받는다.md)).
 `id` 는 Control Plane 밖으로 나가지 않는다. 화면과 API 는 `public_id` 를 쓴다.
 `body` 는 빈 문자열을 받는다. 도구 인자 원문, 비밀값, 모델 답 전문을 넣지 않는다.
-`target_type` 과 `target_public_id` 는 함께 채우거나 함께 비운다. 목록 화면을 가리키는 `ADMIN_CONNECTIONS`, `CONNECTIONS`, `ADMIN_SECRETS`(관리자 「서버 비밀값」), `PUSH_SETTINGS`, `ADMIN_QUALITY`(관리자 「품질」, 배포 뒤 확인 실패 알림)만 `target_type` 을 채우고 `target_public_id` 를 비운다.
+`target_type` 과 `target_public_id` 는 함께 채우거나 함께 비운다. 목록 화면을 가리키는 `ADMIN_CONNECTIONS`, `CONNECTIONS`, `ADMIN_SECRETS`(관리자 "서버 비밀값"), `PUSH_SETTINGS`, `ADMIN_QUALITY`(관리자 "품질", 배포 뒤 확인 실패 알림), `SAVED_LOGINS`("내 브라우저" 의 "저장한 로그인", 막은 꺼내기 알림)만 `target_type` 을 채우고 `target_public_id` 를 비운다.
 `source_public_id` 는 알림을 만든 원인(승인 줄, 화면 넘기기를 적은 판정 줄)의 공개 식별자다. 원인이 끝나면 이 번호로 그 알림만 읽음으로 바꾼다. 원인을 따로 가리키지 않는 알림과 옛 알림은 비어 있다.
 `user_id` 에만 외래 키를 둔다. 갈 곳은 지워져도 알림을 남긴다. 보관 기간이 지난 줄은 읽었는지와 상관없이 지운다.
 

@@ -153,6 +153,8 @@ export const CATALOG_STATE = `(() => { const r = ${fragmentScan(
           lowestPriceWithFee: o.lowestPriceWithFee,
           differentialDeliveryFeeContent: o.differentialDeliveryFeeContent,
           categoryId: o.categoryId,
+          imageUrl: o.imageUrl,
+          productImageUrl: o.productImageUrl,
         });`,
 )}; return r === null ? null : JSON.stringify(r); })()`;
 

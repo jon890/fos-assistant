@@ -44,3 +44,4 @@
   - 운영 배포가 묶음 Dockerfile 과 묶음 빌더를 저장소 경로로 부르면 그 경로를 새 자리로 바꾸어야 한다.
   - 플러그인 README 주소 `readme_url` 을 새 경로로 바꾸었다. 보호 선언이 있는 플러그인(증권, 쇼핑)은 선언 전체의 해시가 바뀐다. 배포 뒤 그 바인딩은 새 해시로 보호 확인을 다시 거치고, 열려 있던 금융과 결제 승인은 무효가 되어 다시 받는다([플러그인 도구 정책](../features/connectors/connector-policy/README.md) 의 「표시 메타데이터와 보호 해시」).
   - ADR 본문의 옛 경로 `hermes/connectors/` 는 그 시점의 사실이라 그대로 둔다. 링크만 새 자리로 고쳤다.
+  - 옮기는 동안 다른 브랜치가 옛 자리에 파일을 더해 충돌이 되풀이됐다. 옛 자리에 추적 파일이 다시 생기면 [`test/repo/connector-location.test.ts`](../../test/repo/connector-location.test.ts) 가 실패한다(2026-12-02 추가).

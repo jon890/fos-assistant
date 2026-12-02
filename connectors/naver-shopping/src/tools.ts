@@ -1,3 +1,9 @@
+import {
+  catalogNumber,
+  catalogSellersApi,
+  parseSellers,
+  type Seller,
+} from "./catalog-api.ts";
 import { logDiagnostic, ToolError } from "./errors.ts";
 import { CATALOG_STATE, PRODUCT_STATE, SEARCH_STATE } from "./expressions.ts";
 import { MissingFields, parseCatalog, selectCatalog } from "./parse-product.ts";
@@ -85,6 +91,17 @@ export function withBenefits<T extends { price_krw: number | null }>(
 }
 
 /**
+ * 가격비교 화면이 받은 판매처 목록 응답을 기다려 읽는다. 받지 못했거나 읽지 못하면 빈 목록이다. 요청을 새로 보내지 않는다.
+ */
+async function readSellers(url: string, page: Page): Promise<Seller[]> {
+  const id = catalogNumber(url);
+  if (id === null) return [];
+  return parseSellers(
+    parseJson(await page.response(catalogSellersApi(id), page.apiWaitMs)),
+  );
+}
+
+/**
  * 주소 분류 표가 `store` 나 `catalog` 로 본 주소만 탭을 연다. `external` 은 탭 없이 링크만 돌려주고, 거절은 입력 오류다.
  * `naver.me` 짧은 주소는 먼저 풀어(`resolveShortUrl`) 그 목적지로 분류한다.
  */
@@ -105,7 +122,16 @@ export async function productDetail(
         const state = parseJson(raw);
         if (state === undefined || state === null)
           throw new MissingFields(["catalog"]);
-        return parseCatalog(selectCatalog(state, target.url), target.url);
+        const selected = selectCatalog(state, target.url);
+        const sellers = page ? await readSellers(target.url, page) : [];
+        const catalog = parseCatalog(selected, target.url, sellers);
+        if (page && catalog.offers_unknown)
+          logDiagnostic(tool, "parse.sellers", [
+            sellers.length === 0
+              ? "sellers_not_loaded"
+              : "sellers_below_lowest",
+          ]);
+        return catalog;
       }
       const store = await readStore(raw, target.url, page);
       // 옵션을 모르는 결과도 정상 결과로 돌려준다. 까닭은 진단 줄로만 남긴다.

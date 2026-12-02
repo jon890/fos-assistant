@@ -69,6 +69,8 @@ export const PRODUCT = {
   freeOver: ["freeConditionalAmount"],
   /** 지역 추가 배송비. 0 보다 커야 추가 배송비가 있는 것으로 본다. */
   regional: ["area2ExtraFee", "area3ExtraFee"],
+  /** 대표 사진 주소. **가설**: 칸 이름을 아직 재지 못했다. 읽지 못하면 `image_url` 을 내지 않는다. */
+  image: [["representImage", "url"], ["representativeImageUrl"]],
 };
 /** `deliveryFeeType` 의 무료 값. */
 export const FREE_DELIVERY = "FREE";
@@ -89,6 +91,40 @@ export const CATALOG = {
   lowestPriceWithFee: ["lowestPriceWithFee"],
   /** 글이 있으면 지역 추가 배송비 안내가 있는 것으로 본다. */
   regionalNote: ["differentialDeliveryFeeContent"],
+  /** 대표 사진 주소. **가설**: 칸 이름을 아직 재지 못했다. 고정 식(`CATALOG_STATE`)이 이 후보 칸을 함께 꺼낸다. */
+  image: ["imageUrl", "productImageUrl"],
+};
+
+/**
+ * 가격비교 화면이 따로 부르는 판매처 목록 요청(**가설**, 아직 재지 못했다). 탭이 받아 둔 응답만 읽고 요청을 새로 보내지 않는다.
+ * 2026-11-13 실측에서 판매처 목록은 화면 조각에서 가려내지 못했다(`CATALOG`). 그래서 설계(purchase-flow design.md 「PR2 판매처
+ * 목록과 사진」)대로 응답을 읽는다. 경로, 배열 위치, 칸 이름은 모두 후보이고, 맞는 것이 없으면 판매처가 0곳이라 지금처럼
+ * `offers_unknown` 으로 끝난다. 실측한 뒤 이 표만 고친다.
+ */
+export const CATALOG_SELLERS_API = {
+  /** 가격비교 화면 호스트의 `/api/` 아래 `catalog` 마디를 품은 경로. 뒤에 번호가 있으면 연 묶음과 같아야 한다. */
+  path: /\/api\/(?:[^/]+\/)*catalogs?(?:\/([0-9]{1,20}))?(?:\/|$)/,
+  /** 경로에 번호가 없으면 이 조회 칸의 번호를 본다. */
+  idParams: ["nvMid", "catalogId"],
+  /** 응답에서 판매처 배열까지의 경로 후보. */
+  list: [
+    ["products"],
+    ["result", "products"],
+    ["data", "products"],
+    ["productList"],
+  ],
+  item: {
+    store: ["mallName", ["mallInfo", "name"]],
+    price: ["price", "pcPrice", "lowPrice"],
+    shippingFee: ["deliveryFee", ["deliveryInfo", "deliveryFee"]],
+    url: ["productUrl", "pcProductUrl", "mallProductUrl"],
+    /** 「오늘 도착」 같은 배송 표시 글. */
+    deliveryBadge: [
+      "deliveryBadge",
+      ["deliveryInfo", "badge"],
+      "arrivalGuaranteeText",
+    ],
+  },
 };
 
 /**

@@ -54,7 +54,6 @@ export const RULES: Rule[] = [
       "test/e2e/fake-hermes/*",
       "hermes/docs/hermes-contract.md",
       "hermes/profile-template/*",
-      "hermes/runtime/*",
       // 연동 기준 버전(hermes_contract.py 의 HERMES_VERSION)과 Hermes 소스에 대는 계약 테스트다.
       "hermes/tests/*contract*",
       "scripts/checks/check-hermes-contract.ts",
