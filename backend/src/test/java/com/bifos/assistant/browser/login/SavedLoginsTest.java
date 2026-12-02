@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
@@ -343,6 +344,44 @@ class SavedLoginsTest {
         assertThat(kept.enabled()).isFalse();
         assertThat(kept.readHistory().isEmpty()).isTrue();
         assertThat(repository.findByUserIdAndSite(owner, "naver.com")).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인은 값이 있고 켜진 READY 줄만 쓰고, 시도와 사용, 확실히 틀린 비밀번호를 기록한다")
+    void reloginTargetAndRecords() {
+        Long owner = user();
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+
+        assertThat(savedLogins.target(owner, "naver.com")).hasValueSatisfying(target -> {
+            assertThat(target.loginHost()).isEqualTo("nid.naver.com");
+            assertThat(target.recentAttempts()).isZero();
+        });
+        LoginCredentials opened = savedLogins.open(owner, "naver.com").orElseThrow();
+        assertThat(new String(opened.password(), StandardCharsets.UTF_8)).isEqualTo(PASSWORD);
+        assertThat(new String(opened.username(), StandardCharsets.UTF_8)).isEqualTo(USERNAME);
+
+        savedLogins.markAttempt(owner, "naver.com");
+        savedLogins.record(owner, "naver.com", SavedLoginEvent.USED, null);
+        BrowserSavedLogin used = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow();
+        assertThat(used.lastUsedAt()).isNotNull();
+        assertThat(savedLogins.target(owner, "naver.com").orElseThrow().recentAttempts()).isEqualTo(1);
+
+        savedLogins.record(owner, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_UNSURE);
+        assertThat(savedLogins.target(owner, "naver.com")).isPresent();
+        savedLogins.record(owner, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
+        BrowserSavedLogin recheck = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow();
+        assertThat(recheck.status()).isEqualTo(SavedLoginStatus.RECHECK);
+        assertThat(savedLogins.target(owner, "naver.com")).isEmpty();
+        assertThat(kinds(recheck)).contains(SavedLoginEvent.USED, SavedLoginEvent.FAILED);
+        assertThat(recheck.history()).doesNotContain(PASSWORD).doesNotContain(USERNAME);
+
+        savedLogins.save(owner, "kakao.com", "accounts.kakao.com", credentials(USERNAME, PASSWORD));
+        savedLogins.setEnabled(owner, "kakao.com", false);
+        assertThat(savedLogins.target(owner, "kakao.com")).isEmpty();
+        // 줄이 없는 사이트의 기록은 줄을 만들지 않는다
+        savedLogins.record(owner, "linkedin.com", SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
+        assertThat(savedLogins.exists(owner, "linkedin.com")).isFalse();
     }
 
 

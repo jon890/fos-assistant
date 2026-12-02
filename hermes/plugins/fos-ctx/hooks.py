@@ -21,7 +21,8 @@ from .context import (
     logger,
 )
 from .found_links import TOOLS as FOUND_LINK_TOOLS, report as report_found_links
-from .handoff import report_handoff
+from .handoff import RELOGGED as HANDOFF_RELOGGED
+from .handoff import RELOGGED_RESULT, report_handoff
 from .generated_image import TOOL as IMAGE_TOOL, _failed as image_upload_failed, publish as publish_image, strip_title
 from .image_source import (
     FAILED as SOURCE_FAILED, found_links_for as source_found_links_for, links_for as source_links_for,
@@ -255,7 +256,9 @@ def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id
         if servers is None or _connector_server(tool_name, servers) is None:
             return None
         # 사람에게 화면을 넘긴 결과면 Control Plane 에 알린다. 알리지 못해도 결과는 그대로 간다.
-        report_handoff(tool_name, result, session_id, tool_call_id)
+        if report_handoff(tool_name, result, session_id, tool_call_id) == HANDOFF_RELOGGED:
+            # Control Plane 이 저장한 로그인으로 다시 로그인했다. 격리 profile 도 정해 둔 글로 바꾸고 감싸지 않는다
+            return RELOGGED_RESULT
         if isolated:
             return None
         return wrap_external_data(result)
