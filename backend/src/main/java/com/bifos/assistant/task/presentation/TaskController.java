@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.presentation;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.presentation.TaskDtos.TaskRequest;
@@ -30,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class TaskController {
 
+    private final ServiceTimeProperties serviceTime;
     private final CurrentUserProvider currentUser;
     private final TaskService tasks;
 
@@ -37,37 +39,37 @@ public class TaskController {
     /** 보관하지 않은 작업을 만든 순서의 역순으로 돌려준다. */
     @GetMapping
     public List<TaskView> list() {
-        return tasks.list(currentUser.require()).stream().map(TaskView::from).toList();
+        return tasks.list(currentUser.require()).stream().map(task -> TaskView.from(task, serviceTime.zone())).toList();
     }
 
 
     @PostMapping
     public TaskView create(@Valid @RequestBody TaskRequest request) {
-        return TaskView.from(tasks.create(currentUser.require(), request.toInput()));
+        return TaskView.from(tasks.create(currentUser.require(), request.toInput()), serviceTime.zone());
     }
 
 
     @GetMapping("/{taskId}")
     public TaskView get(@PathVariable UUID taskId) {
-        return TaskView.from(tasks.get(currentUser.require(), taskId));
+        return TaskView.from(tasks.get(currentUser.require(), taskId), serviceTime.zone());
     }
 
 
     @PutMapping("/{taskId}")
     public TaskView update(@PathVariable UUID taskId, @Valid @RequestBody TaskRequest request) {
-        return TaskView.from(tasks.update(currentUser.require(), taskId, request.toInput()));
+        return TaskView.from(tasks.update(currentUser.require(), taskId, request.toInput()), serviceTime.zone());
     }
 
 
     @PostMapping("/{taskId}/pause")
     public TaskView pause(@PathVariable UUID taskId) {
-        return TaskView.from(tasks.pause(currentUser.require(), taskId));
+        return TaskView.from(tasks.pause(currentUser.require(), taskId), serviceTime.zone());
     }
 
 
     @PostMapping("/{taskId}/resume")
     public TaskView resume(@PathVariable UUID taskId) {
-        return TaskView.from(tasks.resume(currentUser.require(), taskId));
+        return TaskView.from(tasks.resume(currentUser.require(), taskId), serviceTime.zone());
     }
 
 

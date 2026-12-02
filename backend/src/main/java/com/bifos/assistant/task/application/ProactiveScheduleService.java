@@ -1,7 +1,7 @@
 package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.task.config.ProactiveScheduleProperties;
-import com.bifos.assistant.task.config.TaskProperties;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
@@ -46,7 +46,7 @@ public class ProactiveScheduleService {
     private final ProactiveScheduleProperties properties;
     private final TaskRepository tasks;
     private final ProactiveCheckRepository checks;
-    private final TaskProperties taskProperties;
+    private final ServiceTimeProperties serviceTime;
     private final Clock clock;
 
 
@@ -68,8 +68,9 @@ public class ProactiveScheduleService {
 
     @Transactional
     public ProactiveSchedule update(CurrentUser user, String agentCode, boolean enabled, String time, String timeZone) {
+        ZoneId zone = serviceTime.zone();
+        TaskSchedule.requireServiceZone(timeZone, zone);
         Agent agent = enabled ? agents.requireStartable(user, agentCode) : agents.requireReadable(user, agentCode);
-        ZoneId zone = TaskSchedule.parseZone(requiredTimeZone(timeZone));
         LocalTime localTime = parseTime(time);
         Task task = tasks.findByOwnerUserIdAndAgentIdAndKindForUpdate(user.id(), agent.id(), TaskKind.CHECK)
             .orElse(null);
@@ -101,7 +102,7 @@ public class ProactiveScheduleService {
         return new ProactiveSchedule(
             task != null && task.state() == TaskState.ACTIVE,
             task == null ? DEFAULT_TIME : timeOf(task),
-            task == null ? taskProperties.defaultZone().getId() : task.timeZone(),
+            serviceTime.zone().getId(),
             task == null || task.state() != TaskState.ACTIVE ? null : task.nextFireAt(),
             last == null
                 ? null
@@ -151,14 +152,6 @@ public class ProactiveScheduleService {
             }
         }
         return List.copyOf(blockers);
-    }
-
-
-    private static String requiredTimeZone(String timeZone) {
-        if (timeZone == null || timeZone.isBlank()) {
-            throw new ApiException(ErrorCode.TASK_SCHEDULE_INVALID, "a time zone is required");
-        }
-        return timeZone.strip();
     }
 
 

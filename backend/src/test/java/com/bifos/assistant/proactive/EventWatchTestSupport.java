@@ -90,7 +90,7 @@ abstract class EventWatchTestSupport extends ProactiveTestSupport {
         user = newUser();
         agent = newAgent(user);
         binding = bind(agent);
-        assertThat(watches.enable(user.id(), agent.id(), CONNECTOR, SEOUL, clock.instant()).checkpoint())
+        assertThat(watches.enable(user.id(), agent.id(), CONNECTOR, clock.instant()).checkpoint())
             .as("켤 때 지점은 켠 시각이다")
             .isEqualTo(clock.instant());
     }

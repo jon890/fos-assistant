@@ -10,13 +10,13 @@ covers: `hermes/tests/hermes_contract.py`, `scripts/checks/check-hermes-contract
 버전마다 달라지는 Hermes 의 동작은 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「Hermes 를 올릴 때」 가 갖는다.
 
 v0.23.2 로 올리는 변경의 요구와 결정은 스펙 [`hermes-upgrade/spec.md`](spec.md), 구조는 설계 [`hermes-upgrade/design.md`](design.md)가 갖는다.
-운영은 v0.23.2 로 전환했고 답 왕복과 배포 검사를 통과했다. 연동 기준과 계약 테스트도 v0.23.2 하나를 쓰며, 이전 버전 전용 조회·승인 검사 예외는 제거했다. 이번 호환 제거 배포 뒤 실제 답 왕복은 코디네이터가 확인한다.
+운영과 연동 기준은 v0.23.5 다. v0.23.2 전환 때 답 왕복과 배포 검사를 통과했고 이전 버전 전용 조회·승인 검사 예외를 제거했다. v0.23.5 의 운영 연동 계약과 SSE 표본은 공식 소스로 대조했다.
 
 ## 현재 실행 조회
 
 Hermes 의 상태와 사건 이름은 `backend/src/main/java/com/bifos/assistant/hermes/infra/` 가 옮긴다. application 은 Hermes 문자열을 보지 않는다.
 
-- v0.23.2 의 `queued` 는 도는 것으로, `unknown` 은 해제한 뒤 잃은 실행으로 읽는다. 잃은 turn 은 `REMOTE_RUN_LOST` 로 실패하고 화면 문구는 연결 실패와 같다
+- `queued` 는 도는 것으로, `unknown` 은 해제한 뒤 잃은 실행으로 읽는다. 잃은 turn 은 `REMOTE_RUN_LOST` 로 실패하고 화면 문구는 연결 실패와 같다
 - 조회에 없는 `error`, `pending_steer`, `runtime` 은 끝 사건으로 채우고, 얻지 못하면 끼운 글을 「전달됐는지 확인 못 함」 으로 둔다
 - 새 실행을 보내기 전에 같은 profile 의 최근 연결 실패·시간 초과 실행을 잃은 것이면 해제한다(`LostRunRelease`)
 
