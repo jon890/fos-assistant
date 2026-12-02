@@ -9,5 +9,5 @@
 | [에이전트의 내 브라우저 조작](agent-browser/README.md) | 구현됨 | [스펙](agent-browser/spec.md), [설계](agent-browser/design.md) |
 | [실행 중 브라우저 함께 보기와 이어 가기](browser-cowork/README.md) | 일부 구현 | [스펙](browser-cowork/spec.md), [설계](browser-cowork/design.md) |
 | [로그인 정보 보관과 대화 안 로그인](in-chat-login/README.md) | 일부 구현 | [스펙](in-chat-login/spec.md), [설계](in-chat-login/design.md) |
-| [원티드·LinkedIn 프로필 반영](profile-browser-sync/README.md) | 구현됨 | [스펙](profile-browser-sync/spec.md), [설계](profile-browser-sync/design.md) |
+| [원티드·LinkedIn 프로필 반영](profile-browser-sync/README.md) | 일부 구현 | [스펙](profile-browser-sync/spec.md), [설계](profile-browser-sync/design.md) |
 | [사용자 브라우저 기능](user-browser/README.md) | 구현됨 | [스펙](user-browser/spec.md), [설계](user-browser/design.md) |

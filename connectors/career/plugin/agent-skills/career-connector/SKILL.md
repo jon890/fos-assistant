@@ -97,6 +97,7 @@ LinkedIn 은 `career` 도구가 없다. 「내 브라우저」 도구(`browser_t
 
 1. `linkedin.md` 원고를 읽는다. 없으면 사이트를 읽지 않고 원고가 없다고 알린다. 원고 본문이 주로 쓰인 언어(한국어, 영어)를 정하고, 섞여 정할 수 없으면 묻는다.
 2. `browser_tabs` 에서 주소가 `linkedin.com` 인 탭 하나를 고른다. 없으면 `browser_tab_open` 으로 `https://www.linkedin.com/in/` 을 연다(본인 프로필로 간다). 반영 내내 그 탭 하나만 쓰고, 끝나도 닫지 않는다.
+   `browser_tabs` 의 `status` 가 `browser_stopped` 이거나 도구가 `isError` 로 브라우저를 쓸 수 없다고 하면 칸을 건드리지 않고 그 `message` 를 알린 뒤 멈춘다.
 3. `browser_page_read` 로 읽는다. 주소가 `/authwall` 로 끝나거나 로그인·보안 확인 화면이면 칸을 넣지 않고 멈춘다. 로그인은 사용자가 하게 하고, 넘기는 방법은 브라우저 도구의 안내를 따른다. 반영 중이었으면 넣은 절까지의 결과를 알린다.
 4. 프로필 화면의 언어 표시가 원고 언어와 다르면 카드를 띄우지 않고 멈춘다. 다른 언어 프로필이 있다는 표시는 알리기만 한다.
 5. 헤드라인과 소개는 프로필 화면, 프로젝트는 프로젝트 목록 화면(프로필 주소 뒤 `/details/projects/`)의 보이는 글로 읽는다. 「더 보기」 와 「모든 프로젝트 보기」 같은 링크는 `free_click` 이 참이면 `browser_page_click` 으로 누르고, 아니면 그 누르기 하나만 담은 `browser_page_act` 카드다. 누른 뒤 다시 읽는다.
@@ -149,7 +150,7 @@ LinkedIn 은 `career` 도구가 없다. 「내 브라우저」 도구(`browser_t
 결과가 실행했는지 알 수 없다고 오면 다시 부르지 않고 읽기 도구로 반영 여부를 확인한다.
 거절되거나 만료된 요청을 사용자가 다시 원하면 도구를 새로 부른다.
 대화에서 받은 확인으로 승인 카드를 대신하지 않는다.
-읽기 도구(`check_connection`, `get_github_profile`, `get_wanted_resume`, `browser_tabs`, `browser_page_read`)와 `browser_page_click`, `browser_tab_open`, `browser_tab_close` 는 승인 없이 부른다.
+읽기 도구(`check_connection`, `get_github_profile`, `get_wanted_resume`, `browser_tabs`, `browser_page_read`)와 `browser_tab_open`, `browser_tab_close`, `free_click` 이 참인 요소의 `browser_page_click` 은 승인 없이 부른다.
 
 ## 공고 제외 판정
 
