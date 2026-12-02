@@ -7,6 +7,7 @@
  * 선언된 오류로 돌려주면 주문서가 열렸을 수 있는 승인도 `FAILED` 로 끝나 열린 탭을 확인하는 카드가 뜨지 않는다.
  * 단계마다 진단 줄을 남긴다(design.md 「채우기 진단」). 단계와 오류 이름을 남기고, 구매 단추 대기 실패에는 화면 모양과 크기도 남긴다.
  */
+import { createHash } from "node:crypto";
 import manifest from "../assistant.json";
 import { readResume, verifyApproval, type Authority } from "./approval.ts";
 import {
@@ -15,12 +16,8 @@ import {
   priceOnPage,
   QUANTITY_MAX,
 } from "./checkout.ts";
-import {
-  diagnosticCode,
-  logDiagnostic,
-  ToolError,
-  type ErrorCode,
-} from "./errors.ts";
+import { ToolError, type ErrorCode } from "./errors.ts";
+import { FillTrace } from "./fill-trace.ts";
 import {
   BUY_VISIBLE,
   LAYER_OPEN,
@@ -32,6 +29,7 @@ import {
   chooseInLayer,
   failed,
   isOrderSheet,
+  layerWords,
   readSheet,
 } from "./fill-sheet.ts";
 import { layoutWords } from "./product-read.ts";
@@ -47,6 +45,7 @@ import {
 import { classifyUrl } from "./urls.ts";
 
 export { isOrderSheet };
+export { runTime, type FillStage } from "./fill-trace.ts";
 
 export type FillInput = {
   checkout: 1;
@@ -72,52 +71,6 @@ const DEFAULT_WAIT_MS = 15_000;
 const PASSED_AFTER_CLAIM = new Set<ErrorCode>([
   "NAVER_SHOPPING_CHECKOUT_FAILED",
 ]);
-
-/** 채우기의 단계. 진단 줄의 `stage` 다. 순서는 design.md 「채우기 진단」 이 갖는다. */
-export type FillStage =
-  | "approval"
-  | "tab"
-  | "login"
-  | "price"
-  | "buy_ready"
-  | "claim"
-  | "pre_buy"
-  | "buy"
-  | "layer"
-  | "buy_now"
-  | "sheet";
-
-/**
- * 지금 단계와 끝 줄을 남겼는지. 단계에 들어갈 때 `<단계>` 줄을, 끝날 때 `<단계>.failed`·`<단계>.unknown`·`done` 줄 하나를 남긴다.
- * 안쪽에서 `NAVER_SHOPPING_CHECKOUT_FAILED` 로 바꾸기 전의 오류 이름을 남기려고 끝 줄은 바꾸는 자리에서 먼저 쓴다.
- */
-class FillTrace {
-  stage: FillStage = "approval";
-  private ended = false;
-
-  enter(stage: FillStage) {
-    this.stage = stage;
-    logDiagnostic(CHECKOUT_TOOL, stage);
-  }
-
-  /** `reason` 은 오류 없이 끝난 까닭의 고정 낱말이다. 오류가 있으면 오류 이름을 싣는다. */
-  end(
-    outcome: "failed" | "unknown" | "done",
-    error?: unknown,
-    reason?: string,
-    reasons: string[] = [],
-  ) {
-    if (this.ended) return;
-    this.ended = true;
-    const stage = outcome === "done" ? "done" : `${this.stage}.${outcome}`;
-    logDiagnostic(
-      CHECKOUT_TOOL,
-      stage,
-      reasons,
-      error === undefined ? reason : diagnosticCode(error),
-    );
-  }
-}
 
 /** 실행 원문의 모양. 서버 스키마를 지난 값을 다시 본다. */
 function checkFill(input: FillInput) {
@@ -148,8 +101,17 @@ export async function fillCheckout(
   try {
     trace.enter("approval");
     const verified = verifyApproval(authority, CHECKOUT_TOOL, input);
+    trace.run = verified.run;
     const resume = readResume(authority);
     checkFill(input);
+    trace.input = {
+      options: String(input.optionLabels.length),
+      quantity: String(input.quantity),
+      product: createHash("sha256")
+        .update(input.url, "utf8")
+        .digest("hex")
+        .slice(0, 16),
+    };
     const claim = async () => {
       claimed = true;
       await verified();
@@ -262,7 +224,7 @@ async function fillOnPage(
       phase = "sent";
       if ((await page.evaluate(PRESS_BUY_NOW)) !== true) {
         phase = "layer";
-        throw failed();
+        throw failed("buy_now_not_pressed");
       }
       sheet = await waitSheet(cdpUrl, page, known, stepMs, waitMs);
       if (sheet === null) return unknown(undefined, "sheet_not_seen");
@@ -296,7 +258,10 @@ async function fillOnPage(
       }
     }
     // 바꾸기 전의 오류 이름을 남긴다. 바깥 `fillCheckout` 은 이미 끝 줄이 있으면 다시 쓰지 않는다.
-    trace.end("failed", error);
+    // 층 단계의 실패에는 층의 모양(층을 찾았는지, 옵션 묶음·드롭다운·수량 칸 수, 바로구매 상태, 화면 크기)을 함께 남긴다.
+    const shape =
+      phase === "layer" ? await layerWords(page).catch(() => []) : [];
+    trace.end("failed", error, undefined, shape);
     sheet?.page.close();
     if (error instanceof ToolError && PASSED_AFTER_CLAIM.has(error.code))
       throw error;

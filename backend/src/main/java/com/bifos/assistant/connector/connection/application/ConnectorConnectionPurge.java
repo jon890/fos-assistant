@@ -36,7 +36,7 @@ public class ConnectorConnectionPurge {
         List<Long> owned = connections.findIdsByUserId(userId);
         for (Long connectionId : owned) {
             for (DetachTarget target : bindings.findDetachTargets(connectionId)) {
-                connector.unbindConnector(target.profile(), target.connectorId());
+                connector.unbindConnector(target.profile(), target.connectorId(), target.sandboxOwner());
                 bindings.deleteDetached(target.bindingId());
             }
             connector.deleteVault(ConnectorConnection.vaultOf(connectionId));
