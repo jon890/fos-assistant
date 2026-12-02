@@ -296,6 +296,8 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 ### app_user
 
+`browser_agent_off_at` 은 사용자가 비서의 브라우저 사용을 끈 시각이다. 비어 있으면 켜져 있다. 브라우저를 지워도 남고 전용 갱신으로만 바뀐다.
+
 실제로 들어온 적이 있는 사용자다. 그룹의 첫 사용자가 `ADMIN` 이 되고 그 뒤로는 `MEMBER` 다. `model_default_tier` 가 비면 그룹 기본값을 따른다.
 
 #### 저장 감사 시각
@@ -381,6 +383,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 설정 성격의 그룹 데이터는 새 테이블 대신 여기에 새 키로 둔다. 결정과 컬럼의 뜻은 [ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md) 의 「데이터 모델」 이 갖는다.
 
 `MODEL` 은 그룹의 모델 설정이다. 칸 다섯의 provider, 모델, effort 와 그룹 기본 칸, 숨김 목록을 버전 번호와 함께 담는다. 읽고 쓰는 일은 `ModelSettingStore` 가 한다.
+버전 2 는 범주를 담는다([ADR-20261201 / personal-subscription](../../docs/adr/ADR-20261201-personal-subscription.md)). 공용 범주는 `shared.name`(관리자가 정한 이름, 없으면 null)과 `shared.tiers`(버전 1 의 `tiers` 와 같은 칸 다섯)이고, 개인 구독 범주는 `personal.<선언 id>` 마다 `enabled` 와 칸 다섯이다. 개인 구독 범주의 칸은 provider 를 비우고 모델과 effort 만 둔다. 버전 1 은 공용 범주 하나로 읽고, 공용 이름도 개인 구독 범주도 없는 설정은 버전 1 로 쓴다. 옛 코드가 모르는 버전을 오류로 올리므로 되돌릴 길을 남기려는 것이다.
 
 - 줄이 없는 그룹은 다섯 칸이 모두 비었고 숨김도 없다
 - 칸의 provider 가 비면 요청한 에이전트 profile 의 provider 로, 세 값이 모두 비면 요청에 모델을 싣지 않아 profile 의 값으로 돈다. 선택 순서는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/README.md) 이 정한다
@@ -893,7 +896,7 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 - `waiting_since` 는 자동 대기(재시작 대기, 껐다 켜기 단계, 반영 예정, 자동 반영 실패)가 시작된 시각이다. 비어 있을 때만 적고 단계가 바뀌어도 그대로 둔다. `admin_notified_at` 은 지금 대기에 그룹 관리자 알림을 보낸 시각이다. 알림 단계가 실패 표시가 있거나 `waiting_since` 에서 24시간이 지났고 이 칸이 빈 `PENDING` 바인딩에 한 번 알린다. `READY` 와 사람이 시작한 설치가 두 칸을 함께 비운다([ADR-20261120 / connector-auto-apply](../../docs/adr/ADR-20261120-connector-auto-apply.md))
 - 떼면 행을 지운다. 떼기는 재시작을 기다리지 않아 남길 상태가 없고, 이력은 `connector_action` 이 갖는다. 바인딩은 에이전트의 사용 여부를 바꾸지 않는다
 - `skipped_skills` 는 마지막으로 성공한 설치가 답한 빠진 에이전트용 스킬의 JSON 글(`TEXT`)이다. 칸은 스킬 이름과 까닭 낱말 목록이고 없으면 NULL 이다. 설치 응답을 받을 때마다 덮어쓰고, 설치가 실패하면 옛 값을 둔다. 설치가 반영된 `READY` 바인딩은 정의 어긋남 점검이 설치 상태 조회의 `skipped_skills` 로도 맞춘다(조회 응답에 칸이 없으면 두고 빈 목록이면 비운다). 까닭 낱말은 대시보드가 정해 enum 으로 묶지 않는다([에이전트용 스킬 스펙](../../docs/features/agent/agent-skill/spec.md) 의 REQ8). `event_watch_state` 와 같은 까닭으로 `JSON` 이 아니라 `TEXT` 다
-- `event_watch_enabled` 와 `event_watch_state` 는 사건 감지의 켜짐과 상태다([ADR-20261105 / event-watch](../../docs/adr/ADR-20261105-event-watch.md)). 같은 연결에서는 바인딩 하나만 켠다. 상태는 켤 때 만들고 확인마다 덮어쓰는 JSON 글(`TEXT`)이고 끄면 비운다. 칸은 시간대, 확인 지점(결과를 다 쓴 마지막 조회를 시작한 Control Plane 시각), 겹침 구간에서 이미 본 식별자와 처음 본 시각, 마지막 확인 시각과 결과(`EventWatchResult`), 새 항목 수, 연결 문제의 연속 실패 수, 하루 실행 수와 그 날짜, 이번 연속 실패에 다시 연결 알림을 냈는지, 조용한 시간에 미룬 알림(실행 수, 새 항목 수, 알릴 수, 마지막 점검 대화 번호, 원천 이름과 항목 이름)이다. 항목의 제목과 본문은 없다. 뒤에 더한 칸이 없는 옛 글은 기본값으로 읽는다. 엔티티는 두 컬럼을 넣기와 고치기에서 빼고 `ConnectorEventWatches` 의 조건부 update 만 쓴다. `updated_at` 은 바꾸지 않는다. H2 의 `JSON` 컬럼이 글 인자를 JSON 문자열 하나로 저장해 `TEXT` 로 둔다
+- `event_watch_enabled` 와 `event_watch_state` 는 사건 감지의 켜짐과 상태다([ADR-20261105 / event-watch](../../docs/adr/ADR-20261105-event-watch.md)). 같은 연결에서는 바인딩 하나만 켠다. 상태는 켤 때 만들고 확인마다 덮어쓰는 JSON 글(`TEXT`)이고 끄면 비운다. 칸은 확인 지점(결과를 다 쓴 마지막 조회를 시작한 Control Plane 시각), 겹침 구간에서 이미 본 식별자와 처음 본 시각, 마지막 확인 시각과 결과(`EventWatchResult`), 새 항목 수, 연결 문제의 연속 실패 수, 하루 실행 수와 그 날짜, 이번 연속 실패에 다시 연결 알림을 냈는지, 조용한 시간에 미룬 알림(실행 수, 새 항목 수, 알릴 수, 마지막 점검 대화 번호, 출처 이름과 항목 이름)이다. 항목의 제목과 본문은 없다. 뒤에 더한 칸이 없는 옛 글은 기본값으로 읽고 옛 JSON에 포함된 `timeZone` 은 버린다. 엔티티는 두 컬럼을 넣기와 고치기에서 빼고 `ConnectorEventWatches` 의 조건부 update 만 쓴다. `updated_at` 은 바꾸지 않는다. H2 의 `JSON` 컬럼이 글 인자를 JSON 문자열 하나로 저장해 `TEXT` 로 둔다
 
 ### connector_action
 
@@ -910,7 +913,7 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 - 위험도 `PURCHASE` 줄(주문서 채우기)은 결과 판정이 끝낸다. 결제 화면을 넘긴 `SUCCEEDED` 줄의 `result_text` 는 Control Plane 이 정한 `{"status": "PAYMENT_HANDOFF", "message", "finalAmountKrw", "expectedTotalKrw"}` 이고 Control Plane 이 고정한 값만 담는다. 넘기지 못한 `FAILED` 줄의 `error_code` 는 `purchase_amount_changed`(최종 금액이 예상 합계보다 큼), `human_action_required`(구매하기 전에 사람이 해야 하는 화면) 가운데 하나이고, `result_text` 는 위 오류 계약 꼴로 금액을 정수 세부에 넣는다. 판정 표는 `docs/features/connectors/naver-shopping/design.md` 의 「결과 판정」 이 갖는다
 - `status` 가 `WAITING` 이면 승인한 주문서 채우기가 「구매하기」 전에 사람이 해야 하는 화면에서 멈춰 사람을 기다린다. 승인은 끝나지 않았고, 이어 가면 `EXECUTING`, 표식이 끝나면 `FAILED`(`resume_ended`)다. `waiting_since` 는 처음 멈춘 시각이고 다시 멈춰도 바꾸지 않는다. `resume_step` 은 플러그인이 낸 이어 갈 단계이고 Control Plane 은 뜻을 모른다. `resumed_at` 은 마지막으로 이어 간 시각이고, 오래 남은 `EXECUTING` 줄의 정리는 이 칸이 있으면 `decided_at` 대신 이 칸으로 본다. `WAITING` 동안 `expires_at` 은 `waiting_since` 뒤 30분, 표식이 끝나는 시각이고 이어 갈 탭은 `handoff_tab` 이다. 멈춘 적 없는 줄은 세 칸이 비어 있다([browser-cowork 설계](../../docs/features/browser/browser-cowork/design.md) 「PR4 이어 가기」)
 - `check_tree` 는 먼저 살펴보기 트리의 실행에서 나온 줄인가다. 그 트리의 쓰기는 허락과 상관없이 승인 줄로 가므로, 참인 승인 줄은 대화 허락을 주지 않는다. 칸을 더하기 전의 줄은 거짓이다
-- 시스템이 실행하지 않고 끝낸 `REJECTED` 줄은 `error_code` 로 까닭을 남긴다. 값과 뜻은 `ConnectorAction` 의 상수가 갖는다. 맡긴 일 카드를 그만둬 닫은 기다리는 승인도 여기 들고, 그 값 `task_stopped` 는 `ConnectorActionService.TASK_STOPPED` 가 갖는다
+- 시스템이 실행하지 않고 끝낸 `REJECTED` 줄은 `error_code` 로 까닭을 남긴다. 값과 뜻은 `ConnectorAction` 의 상수가 갖는다. 맡긴 일 카드를 그만둬 닫은 기다리는 승인도 여기 들고, 그 값 `task_stopped` 는 `ConnectorActionService.TASK_STOPPED` 가 갖는다. `pending: "replace"` 를 선언한 도구의 새 승인 줄이 닫은 앞 줄의 값 `replaced` 는 `ConnectorApprovalRows.REPLACED` 가 갖는다
 - `limit_kind`, `limit_requested`, `limit_previous` 는 대화로 올리기를 요청한 주문 상한 변경 승인 줄만 채운다([ADR-20261015 / financial-user-limits](../../docs/adr/ADR-20261015-financial-user-limits.md)). 종류(`ORDER_AMOUNT_KRW`, `ORDER_AMOUNT_USD`, `ORDER_QUANTITY`, `DAILY_AMOUNT_KRW`, `DAILY_AMOUNT_USD`)와 요청 값, 요청할 때 적용하던 상한이다. 값은 DECIMAL(20,6) 이고 0 이상이다. `order_limit_change` 가 PENDING 줄을 넣을 때 서버가 적고 그 뒤로 바꾸지 않는다. 엔티티도 이 컬럼을 고치기에서 뺀다. 공개 승인 API 는 도구 이름이 맞고 `limit_kind` 가 있는 줄만 상한 변경 승인으로 보낸다. 승인 줄의 위험도는 `WRITE`, 승인 방식은 `always` 다. 낮추기와 같은 값, 최대치를 넘는 값은 줄을 만들지 않는다
 - `connector_id` 가 `fos-assistant` 인 줄은 플러그인 도구가 아니라 Control Plane 동작(예약 작업 지우기 등)의 승인 줄이다([ADR-20261120 / agent-service-writes](adr/ADR-20261120-agent-service-writes.md)). `tool_name` 은 그 동작 이름, `hermes_tool` 은 `fos_` 를 붙인 이름이고 Hermes 는 쓰지 않는다. `dedupe_key` 는 동작, 사용자, origin 실행, 대상의 SHA-256 이다. 승인하면 profile 에서 실행하지 않고 Control Plane 이 한 번 하며, `result_text` 는 대화에 남길 알림 줄의 글이다. 위험도는 `WRITE`, 승인 방식은 `always` 다
 - 외래 키는 `user_id` 와 `agent_id` 에만 둔다. 실행과 대화는 지워져도 이 줄을 남긴다. 에이전트 행을 정리해도 `agent_id` 만 비운다. 외부 서비스에 무엇을 쓰려 했고 누가 승인했는지의 이력이기 때문이다
@@ -1013,7 +1016,7 @@ action을 지우면 실행 내용도 지운다.
 `user_id` 에 외래 키를 둔다. 사용자 줄이 지워지면 이 줄도 지워진다.
 쿠키, 저장소, 열린 주소, 화면 프레임은 이 표에 없다. 로그인 세션은 프로필 디렉터리에만 남는다.
 `human_held_at` 은 사람이 「직접 할게요」 로 브라우저를 쥔 시각이고 `RUNNING` 일 때만 뜻이 있다. 엔티티는 읽기만 하고 회수와 돌려주기는 조건부 갱신으로만 쓴다. 끄기와 상태 맞추기가 비운다. 결정은 [ADR-20261116 / browser-lock](../../docs/adr/ADR-20261116-browser-lock.md) 이 갖는다.
-`agent_control_at` 은 에이전트가 이 브라우저를 쓰도록 사용자가 켠 시각이고 비어 있으면 꺼짐이다. 엔티티는 읽기만 하고 켜기와 끄기는 전용 갱신으로만 쓴다. 브라우저를 지우면 함께 사라진다. 판정은 [에이전트의 내 브라우저 조작 설계](../../docs/features/browser/agent-browser/design.md) 의 「PR1 스위치」 가 갖는다.
+`agent_control_at` 은 이전 버전으로 되돌릴 때 쓰는 컬럼이다. 현재 스위치는 `app_user.browser_agent_off_at` 에 있다.
 
 ### browser_saved_login
 
@@ -1070,7 +1073,7 @@ action을 지우면 실행 내용도 지운다.
 - `owner_user_id` 는 누구의 권한으로 도는가이고 바뀌지 않는다. `agent_id` 는 주인이 고칠 수 있다
 - `title_key_id` 와 `instruction_key_id` 가 비어 있으면 그 칸은 평문이다. 있으면 그 데이터 key 의 암호문이고 AAD 는 `task:<id>:title:user:<owner_user_id>` 와 `task:<id>:instruction:user:<owner_user_id>` 다. 외래 키를 두지 않는다. `title` 은 암호문이 들어가도록 `VARCHAR(512)` 이고 글자 수 상한(100자)은 평문에 대해 지킨다. 읽는 곳은 `Task.title()` 과 `Task.instruction()` 이다
 - `kind` 가 `CHECK` 인 줄은 매일 깨우기이고 `instruction` 과 `model_tier` 를 비운다
-- `kind` 가 `BRIEFING` 인 줄은 사용자의 아침 브리핑이다. `instruction` 과 `model_tier` 를 비우고 `notify` 는 `NEVER`, `time_zone` 은 `Asia/Seoul`, `missed_policy` 는 `SKIP` 이다. `agent_id` 는 만들 때의 기본 비서이고 발화 때 기본 비서를 다시 찾는다. 하루 발화 수에 세지 않는다([ADR-20261130 / morning-briefing](../../docs/adr/ADR-20261130-morning-briefing.md))
+- `kind` 가 `BRIEFING` 인 줄은 사용자의 아침 브리핑이다. `instruction` 과 `model_tier` 를 비우고 `notify` 는 `NEVER`, `time_zone` 은 서비스 시간대, `missed_policy` 는 `SKIP` 이다. `agent_id` 는 만들 때의 기본 비서이고 발화 때 기본 비서를 다시 찾는다. 하루 발화 수에 세지 않는다([ADR-20261130 / morning-briefing](../../docs/adr/ADR-20261130-morning-briefing.md))
 - `loop_enabled` 와 `snoozed_until` 은 `CHECK` 줄만 쓰던 매일 루프의 동의와 쉬기 끝 시각(UTC)이다. 매일 루프를 지워 읽는 곳이 없고 값만 남는다. 동의는 일정의 켜짐(`state`)과 다른 동의라 따로 둔다. 기본은 동의 없음이고 쉬기는 비어 있으면 쉬지 않는다
 - `conversation_id` 는 `SINGLE` 일 때 결과를 쌓는 대화다. 첫 발화가 만들기 전에는 비어 있고, `NEW_PER_RUN` 은 늘 비어 있다
 - `model_tier` 가 비면 발화가 대화의 모델 선택을 건드리지 않는다
@@ -1083,7 +1086,7 @@ action을 지우면 실행 내용도 지운다.
 
 일정은 작업 하나의 현재값이므로 같은 `task` 줄에 둔다. `trigger_type`은 `CRON` 또는 `ONCE`다.
 `cron_expr`은 반복 일정에서만 채우고, `fire_at`은 한 번 실행하는 일정에서만 채운다.
-`time_zone`은 IANA 시간대 이름이며 `missed_policy`는 놓친 발화 처리 방식이다.
+`time_zone` 은 서비스 시간대로 맞춘 작업인지 판정하는 IANA 이름이다. 새 작업과 정리를 마친 작업에 서비스 시간대 이름을 쓴다. `missed_policy` 는 놓친 발화 처리 방식이다.
 `fire_at`과 `next_fire_at`은 UTC이고, 한 번 발화한 `ONCE`는 `next_fire_at`이 비어 있다.
 `last_fired_at`은 마지막으로 처리한 예정 시각이다. 일정 수정과 발화는 같은 작업 줄을 잠그고 처리한다.
 `(state, next_fire_at, id)` 색인으로 발화할 작업을 찾는다.

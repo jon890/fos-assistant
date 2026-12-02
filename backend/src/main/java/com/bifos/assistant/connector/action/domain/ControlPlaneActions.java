@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.action.domain;
 
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -18,7 +19,10 @@ import tools.jackson.databind.json.JsonMapper;
  * 플러그인 도구가 아니라 Control Plane 이 하는 동작의 승인 줄이다(서비스 개념 설계의 「지우기 승인 카드」, 「PR3 할 일과 기억 도구」, 「PR4 연결 붙이기 승인 카드」).
  *
  * <p>같은 {@code connector_action} 표와 카드 흐름을 쓰되, 커넥터 연결 없이 만들고 카탈로그 대신 여기의 정책으로 그린다. 상시 허락과
- * 대화 허락이 없고, 승인 뒤 결과는 다음 turn 이 아니라 알림 줄로만 남긴다.
+ * 대화 허락이 없고, 승인 뒤 결과는 다음 turn 이 아니라 알림 줄로만 남긴다. 예외는 범용 「내 브라우저」 의 승인 카드
+ * ({@link #BROWSER_APPROVAL_TOOLS})다. 이어 가는 줄({@link #continues})은 사람이 연 흐름이고 깨우기가 켜져 있으면 자동 turn 으로 결과를 전한다
+ * (docs/features/browser/profile-browser-sync/design.md 의 「두 번째 PR 승인한 카드로 이어 가기」). 탭 열기·닫기는 카드 없이 하지만, 지난 줄이 카드로
+ * 보이도록 정책과 제목을 남긴다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ControlPlaneActions {
@@ -36,6 +40,12 @@ public final class ControlPlaneActions {
     public static final String BROWSER_TAB_OPEN = "browser_tab_open";
     /** 「내 브라우저」 한 화면의 누르기와 글자 넣기 묶음이다. MCP 도구 이름과 같다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). */
     public static final String BROWSER_PAGE_ACT = "browser_page_act";
+    /** 승인한 결과를 자동 turn 으로 이어 가는 범용 「내 브라우저」 승인 카드의 도구다. 새 브라우저 승인 카드는 여기에 더한다. */
+    public static final Set<String> BROWSER_APPROVAL_TOOLS = Set.of(BROWSER_PAGE_ACT);
+    /** 이어 가는 상태다. 승인해 실행한 결과이고, 거절과 만료는 알림 줄만 남긴다. */
+    private static final Set<ActionStatus> CONTINUED = Set.of(ActionStatus.SUCCEEDED, ActionStatus.FAILED, ActionStatus.UNKNOWN);
+    /** 사람이 브라우저를 쥐었거나 「직접 할게요」 로 가져간 결과의 오류 코드다. 사람이 하고 있으므로 이어 가지 않는다. */
+    private static final Set<String> TAKEN = Set.of("human_held", "taken_over");
     /** 화면 조작 카드의 실행 칸이다. 탭 번호, 승인 때의 승인 지문, 단계 목록(JSON), 사람에게 넘길 단추가 있는지다. 카드에는 보이지 않는다. */
     public static final Set<String> BROWSER_ACT_FIELDS = Set.of("tab_id", "screen", "plan", "stop_at");
     /** 닫기 카드의 실행 칸이다. {@code <탭 번호>:<주소 지문>} 을 쉼표로 이은 글이고 카드에는 보이지 않는다. */
@@ -96,6 +106,19 @@ public final class ControlPlaneActions {
             && action.toolName() != null
             && POLICIES.containsKey(action.toolName())
             && hermesTool(action.toolName()).equals(action.hermesTool());
+    }
+
+
+    /**
+     * 줄만 보고 정하는, 결과를 자동 turn 으로 이어 갈 수 있는 줄인가. Control Plane 줄이고 {@link #BROWSER_APPROVAL_TOOLS} 의 도구이며, 승인해
+     * 실행했고, 사람 몫 단추 앞에서 넘기지 않았고, 사람이 쥐거나 가져가지 않았다. 실행 트리와 깨우기 설정은 부르는 쪽이 함께 본다.
+     */
+    public static boolean continues(ConnectorAction action) {
+        return owns(action)
+            && BROWSER_APPROVAL_TOOLS.contains(action.toolName())
+            && CONTINUED.contains(action.status())
+            && action.handoff() == null
+            && (action.errorCode() == null || !TAKEN.contains(action.errorCode()));
     }
 
 

@@ -352,13 +352,6 @@ public final class ChatDtos {
     public record ChooseModelTierRequest(@NotNull ModelSelectionMode mode, ModelTier tier) {
     }
 
-    public record ModelTierDefinitionRequest(ModelTier tier, String provider, String model, String reasoningEffort) {
-    }
-
-    public record UpdateGroupModelTiersRequest(
-        @NotNull List<@NotNull ModelTierDefinitionRequest> tiers, ModelTier defaultTier) {
-    }
-
     /**
      * 새 대화 화면이 받는 추천 질문이다.
      * @param prompts 추천 질문. 보이는 차례대로다. {@code READY} 가 아니면 빈 목록

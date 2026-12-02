@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -9,7 +10,6 @@ import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -22,6 +22,7 @@ public class ProactiveQuietHours implements CheckNotificationPolicy {
     private static final LocalTime QUIET_START = LocalTime.of(22, 0);
     private static final LocalTime QUIET_END = LocalTime.of(7, 0);
 
+    private final ServiceTimeProperties serviceTime;
     private final ProactiveCheckGuard checks;
     private final TaskRepository tasks;
 
@@ -31,14 +32,13 @@ public class ProactiveQuietHours implements CheckNotificationPolicy {
         return checks.checkOf(origin)
             .map(check -> {
                 if (check.trigger() == CheckTrigger.BRIEFING) {
-                    return !quiet(BriefingSchedules.ZONE, now);
+                    return !quiet(now);
                 }
                 if (check.trigger() != CheckTrigger.SCHEDULED) {
                     return true;
                 }
                 return scheduleOf(check.userId(), check.agentId())
-                    .map(task -> outsideQuietHours(task, now))
-                    .orElse(false);
+                    .isPresent() && !quiet(now);
             })
             .orElse(true);
     }
@@ -46,7 +46,7 @@ public class ProactiveQuietHours implements CheckNotificationPolicy {
 
     @Override
     public boolean briefingPushAllowed(Long userId, Instant now) {
-        return !quiet(BriefingSchedules.ZONE, now);
+        return !quiet(now);
     }
 
 
@@ -56,14 +56,9 @@ public class ProactiveQuietHours implements CheckNotificationPolicy {
     }
 
 
-    private static boolean outsideQuietHours(Task task, Instant now) {
-        return !quiet(task.zone(), now);
-    }
-
-
-    /** 그 시간대의 22시부터 07시 전까지면 참이다. 사건 감지의 알림 미루기(ADR-20261105 / event-watch)도 같은 시간을 쓴다. */
-    public static boolean quiet(ZoneId zone, Instant now) {
-        LocalTime localTime = now.atZone(zone).toLocalTime();
+    /** 서비스 시간대의 22시부터 07시 전까지면 참이다. 사건 감지의 알림 미루기(ADR-20261105 / event-watch)도 같은 시간을 쓴다. */
+    public boolean quiet(Instant now) {
+        LocalTime localTime = now.atZone(serviceTime.zone()).toLocalTime();
         return localTime.isBefore(QUIET_END) || !localTime.isBefore(QUIET_START);
     }
 }

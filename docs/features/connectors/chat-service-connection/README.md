@@ -8,4 +8,4 @@ covers: `docs/features/connectors/chat-service-connection/spec.md`
 
 ## 요구
 
-아직 구현하지 않았다. 지금의 연결 화면은 [플러그인 연결](../connector/README.md) 의 「화면」, 대화 안 로그인은 [로그인 정보 보관과 대화 안 로그인](../../browser/in-chat-login/README.md), 에이전트의 브라우저 조작은 [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md) 이 갖는다.
+브라우저 준비를 구현했다. 내 브라우저 설정에서 비서의 사용을 끌 수 있으며, 설정을 켜 둔 사용자의 브라우저는 허용된 실행에서 필요할 때 만들어 켠다. 서비스 연결 카드는 이후 단계다. 지금의 연결 화면은 [플러그인 연결](../connector/README.md) 의 「화면」, 대화 안 로그인은 [로그인 정보 보관과 대화 안 로그인](../../browser/in-chat-login/README.md), 에이전트의 브라우저 조작은 [에이전트의 내 브라우저 조작](../../browser/agent-browser/README.md) 이 갖는다.

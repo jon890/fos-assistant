@@ -173,7 +173,7 @@ class EventWatchPollerTest extends EventWatchTestSupport {
     @Test
     @DisplayName("바인딩의 하루 실행 상한에 닿으면 조회하지 않고 지점을 두며, 다음 날 쌓인 항목을 함께 본다 (REQ7)")
     void dailyLimitStopsUntilTomorrow() throws InterruptedException {
-        watches.update(binding.id(), state -> new EventWatchState(state.timeZone(), state.checkpoint(), state.seen(),
+        watches.update(binding.id(), state -> new EventWatchState(state.checkpoint(), state.seen(),
             null, null, 0, 0, clock.instant().atZone(SEOUL).toLocalDate(), 12, state.enabledAt(), false, null));
         listing("m1");
         clearInvocations(feed);
@@ -317,14 +317,14 @@ class EventWatchPollerTest extends EventWatchTestSupport {
     void enableRequiresSingleBindingAndApprovalFreeTool() {
         Agent other = newAgent(user);
         bind(other);
-        assertThatThrownBy(() -> watches.enable(user.id(), other.id(), CONNECTOR, SEOUL, clock.instant()))
+        assertThatThrownBy(() -> watches.enable(user.id(), other.id(), CONNECTOR, clock.instant()))
             .isInstanceOfSatisfying(ApiException.class,
                 ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PROACTIVE_CHECK_UNAVAILABLE));
 
         watches.disable(user.id(), agent.id(), CONNECTOR);
         when(connector.readCatalog()).thenReturn(List.of(manifest("required")));
         ConnectorCatalogTimes.expire();
-        assertThatThrownBy(() -> watches.enable(user.id(), other.id(), CONNECTOR, SEOUL, clock.instant()))
+        assertThatThrownBy(() -> watches.enable(user.id(), other.id(), CONNECTOR, clock.instant()))
             .isInstanceOf(ApiException.class);
     }
 

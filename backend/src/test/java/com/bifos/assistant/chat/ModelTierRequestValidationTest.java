@@ -3,6 +3,7 @@ package com.bifos.assistant.chat;
 import com.bifos.assistant.chat.conversation.application.MessagePages;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
+import com.bifos.assistant.admin.model.presentation.GroupModelTierController;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
@@ -16,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.admin.model.application.GroupModelSettingService;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.conversation.application.SourceReadSummaries;
 import com.bifos.assistant.chat.turn.presentation.ChatController;
@@ -33,8 +35,10 @@ class ModelTierRequestValidationTest {
 
     private final ChatService chat = mock(ChatService.class);
     private final ModelTierService tiers = mock(ModelTierService.class);
+    private final GroupModelSettingService groupSettings = mock(GroupModelSettingService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(
-        chat, null, null, null, null, tiers, List.of(), mock(ConversationEntry.class), new MessageHistoryViews(chat, null, mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), mock(ResultDeliveryRecorder.class), mock(MessagePages.class))))
+        chat, null, null, null, null, tiers, List.of(), mock(ConversationEntry.class), new MessageHistoryViews(chat, null, mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), mock(ResultDeliveryRecorder.class), mock(MessagePages.class))),
+        new GroupModelTierController(null, groupSettings))
         .setControllerAdvice(new GlobalExceptionHandler())
         .build();
 
@@ -49,7 +53,7 @@ class ModelTierRequestValidationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         }
-        verifyNoInteractions(chat, tiers);
+        verifyNoInteractions(chat, tiers, groupSettings);
     }
 
 
@@ -61,7 +65,7 @@ class ModelTierRequestValidationTest {
             .content("{\"tier\":\"INSTANT\"}"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-        verifyNoInteractions(chat, tiers);
+        verifyNoInteractions(chat, tiers, groupSettings);
     }
 
 
@@ -80,7 +84,7 @@ class ModelTierRequestValidationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         }
-        verifyNoInteractions(chat, tiers);
+        verifyNoInteractions(chat, tiers, groupSettings);
     }
 
 
@@ -98,7 +102,7 @@ class ModelTierRequestValidationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         }
-        verifyNoInteractions(chat, tiers);
+        verifyNoInteractions(chat, tiers, groupSettings);
     }
 
 
@@ -115,6 +119,6 @@ class ModelTierRequestValidationTest {
             .andExpect(status().is4xxClientError());
         mvc.perform(get("/api/v1/chat/model-options").param("agentCode", "dad"))
             .andExpect(status().is4xxClientError());
-        verifyNoInteractions(chat, tiers);
+        verifyNoInteractions(chat, tiers, groupSettings);
     }
 }

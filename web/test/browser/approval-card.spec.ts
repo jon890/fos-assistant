@@ -676,7 +676,7 @@ test("확인이 이미 처리된 줄이라 실패하면 문구를 보이고 목�
   await expect.poll(() => reads.count).toBeGreaterThan(before);
 });
 
-test("열린 대화에 승인 사건이 오면 목록을 다시 읽어 카드가 나타난다", async ({
+test("열린 대화에 승인 사건이 오면 목록을 다시 읽어 셈에 더하고, 옆 패널은 저절로 열지 않는다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page, "승인 사건 검사");
@@ -717,10 +717,11 @@ test("열린 대화에 승인 사건이 오면 목록을 다시 읽어 카드가
 
   await page.goto(`/chat/${conversationId}`);
 
-  // 대화를 연 뒤에 생긴 승인이라 「할 일」 탭이 저절로 열린다.
-  await expect(page.getByTestId("todo-tab-todo")).toBeVisible();
-  await expect(page.getByTestId("approval-card")).toContainText("메모 쓰기");
+  // 대화를 연 뒤에 생긴 승인도 옆 패널을 열지 않는다. 셈이 바뀌고, 사람이 「할 일」 을 눌러야 패널이 열린다.
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+  await openTodo(page);
+  await expect(page.getByTestId("approval-card")).toContainText("메모 쓰기");
 });
 
 test("390px 폭에서 긴 인자도 가로로 넘치지 않는다", async ({ page }) => {

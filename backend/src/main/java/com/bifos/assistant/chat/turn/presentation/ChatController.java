@@ -28,7 +28,6 @@ import com.bifos.assistant.chat.turn.presentation.ChatDtos.SendMessageResponse;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.StartConversationRequest;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.StartConversationResponse;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.StopResponse;
-import com.bifos.assistant.chat.turn.presentation.ChatDtos.UpdateGroupModelTiersRequest;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -229,20 +228,6 @@ public class ChatController {
     public ModelTierOptions modelTiers(@RequestParam String agentCode) {
         CurrentUser user = currentUser.require();
         return modelTiers.optionsFor(user, agents.requireStartable(user, agentCode));
-    }
-
-
-    @PutMapping("/model-tiers/group")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void updateGroupModelTiers(@Valid @RequestBody UpdateGroupModelTiersRequest request) {
-        CurrentUser user = currentUser.require();
-        modelTiers.saveGroup(
-            user,
-            request.tiers().stream()
-                .map(tier -> new ModelTierOptions.Tier(
-                    tier.tier(), null, tier.provider(), tier.model(), tier.reasoningEffort()))
-                .toList(),
-            request.defaultTier());
     }
 
 
