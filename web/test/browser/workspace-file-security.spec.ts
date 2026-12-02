@@ -186,7 +186,8 @@ test("로그인하지 않은 요청과 경로 우회 요청은 작업 폴더 밖
     expect(anonymous.status).toBe(401);
     expect(anonymous.body).not.toContain("합성 메모 글");
 
-    // 한 칸 나가면 작업 폴더 밖 본문에 닿는 경로들이다. 어느 것도 2xx 가 아니고 본문을 싣지 않는다.
+    // 한 칸 나가면 작업 폴더 밖 본문에 닿는 경로들이다. 어느 것도 2xx 가 아니고 본문을 보내지 않는다.
+    // 빈 조각과 끝 `/`, `.` 은 Next 가 라우트에 닿기 전에 308 로 정규화한다. 그 이동은 파일 공간 주소 안에 머문다.
     const attempts = [
       `/api/workspace/files/%2e%2e/${outsideName}/secret.txt`,
       `/api/workspace/files/%2E%2E/${outsideName}/secret.txt`,
@@ -201,10 +202,19 @@ test("로그인하지 않은 요청과 경로 우회 요청은 작업 폴더 밖
     ];
     for (const attempt of attempts) {
       const answer = await rawGet(context, attempt);
-      expect
-        .soft(answer.status, attempt)
-        .toBeGreaterThanOrEqual(400);
+      expect.soft(answer.status, attempt).toBeGreaterThanOrEqual(300);
       expect.soft(answer.status, attempt).toBeLessThan(500);
+      if (answer.status < 400) {
+        const location = new URL(
+          String(answer.headers.location ?? ""),
+          WEB_BASE_URL,
+        );
+        expect.soft(location.origin, attempt).toBe(new URL(WEB_BASE_URL).origin);
+        expect
+          .soft(location.pathname, attempt)
+          .toMatch(/^\/api\/workspace\/files(\/|$)/);
+        expect.soft(location.pathname, attempt).not.toContain(outsideName);
+      }
       expect.soft(answer.body, attempt).not.toContain(OUTSIDE_SECRET);
       expect.soft(answer.headers["x-frame-options"], attempt).toBeUndefined();
     }
