@@ -9,7 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.admin.model.presentation.ModelAdminController;
 import com.bifos.assistant.chat.modelchoice.application.GroupModelCatalogService;
-import com.bifos.assistant.chat.modelchoice.application.GroupModelSettingService;
+import com.bifos.assistant.admin.model.application.GroupModelSettingService;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
 import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
 import com.bifos.assistant.shared.auth.CurrentUser;

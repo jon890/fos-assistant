@@ -4,7 +4,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
-import com.bifos.assistant.chat.modelchoice.application.dto.PersonalCategoryInput;
+import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ReasoningCapability;
 import com.bifos.assistant.model.domain.type.ModelTier;

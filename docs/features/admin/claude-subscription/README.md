@@ -4,7 +4,7 @@
 
 사용자가 대화에서 모델 범주(Claude, OpenAI 등)와 단계를 고르고, 관리자가 범주마다 단계별 모델을 정하며, Claude 범주는 사용자가 넣은 자기 Claude Pro·Max 구독 토큰으로 도는 기능이다. 합의한 변경과 단계는 [스펙](spec.md), 구조는 [설계](design.md), 장기 결정은 [ADR-20261201 / personal-subscription](../../../adr/ADR-20261201-personal-subscription.md) 이 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelTierService.java`, `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/GroupModelSettingService.java`, `hermes/plugins/dashboard-profile-api/model_providers.py`
+covers: `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelTierService.java`, `backend/src/main/java/com/bifos/assistant/admin/model/application/GroupModelSettingService.java`, `hermes/plugins/dashboard-profile-api/model_providers.py`
 
 ## 요구
 

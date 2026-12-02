@@ -437,7 +437,8 @@ public class ModelTierService {
     }
 
 
-    static String labelOf(ModelTier tier) {
+    /** 단계의 화면 이름이다. ChatGPT 의 이름을 그대로 쓴다. */
+    public static String labelOf(ModelTier tier) {
         return switch (tier) {
             case INSTANT -> "Instant";
             case MEDIUM -> "Medium";

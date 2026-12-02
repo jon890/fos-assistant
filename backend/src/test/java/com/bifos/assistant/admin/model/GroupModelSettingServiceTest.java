@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.modelchoice;
+package com.bifos.assistant.admin.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.FakeModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.GroupModelCatalogService;
-import com.bifos.assistant.chat.modelchoice.application.GroupModelSettingService;
+import com.bifos.assistant.admin.model.application.GroupModelSettingService;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
@@ -17,7 +17,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
-import com.bifos.assistant.chat.modelchoice.application.dto.PersonalCategoryInput;
+import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderClient;

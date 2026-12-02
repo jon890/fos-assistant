@@ -1,7 +1,7 @@
 package com.bifos.assistant.admin.model.presentation;
 
 import com.bifos.assistant.chat.modelchoice.application.GroupModelCatalogService;
-import com.bifos.assistant.chat.modelchoice.application.GroupModelSettingService;
+import com.bifos.assistant.admin.model.application.GroupModelSettingService;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
 import com.bifos.assistant.admin.model.presentation.ModelAdminDtos.CatalogRefreshView;

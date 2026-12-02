@@ -1,9 +1,11 @@
-package com.bifos.assistant.chat.modelchoice.application;
+package com.bifos.assistant.admin.model.application;
 
+import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
+import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
-import com.bifos.assistant.chat.modelchoice.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;

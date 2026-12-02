@@ -15,7 +15,7 @@
 **근거 문서**: `docs/features/admin/claude-subscription/spec.md` 의 REQ1, REQ16, DECISION36. `docs/features/admin/claude-subscription/design.md` 의 「모델 설정 JSON」, 「보조 호출과 하위 에이전트」 의 공용 실행 표(관리자 화면 줄), 「실패와 일관성」 의 「선언 조회 실패」
 
 - 지금 읽기는 `ModelAdminController.groupModelTiers()` → `ModelTierService.groupTiers(admin)` 이고 저장은 `ChatController.updateGroupModelTiers` → `ModelTierService.saveGroup(user, tiers, defaultTier)` 다. 요청 record 는 `chat/turn/presentation/ChatDtos.java` 의 `UpdateGroupModelTiersRequest` 다.
-- `ModelTierService.java` 는 487줄이고 파일 길이 상한이 500 이다. 새 규칙은 새 클래스 `chat/modelchoice/application/GroupModelSettingService.java` 에 둔다. 관리자 읽기 `groupTiers` 는 그 클래스로 옮기고(`GroupModelTiers` 의 칸이 늘어 생성자가 바뀐다), `ModelTierService` 에는 `saveGroup` 의 검증 부분을 꺼낸 메서드 하나만 더한다.
+- `ModelTierService.java` 는 487줄이고 파일 길이 상한이 500 이다. 새 규칙은 새 클래스 `admin/model/application/GroupModelSettingService.java` 에 둔다. 관리자 읽기 `groupTiers` 는 그 클래스로 옮기고(`GroupModelTiers` 의 칸이 늘어 생성자가 바뀐다), `ModelTierService` 에는 `saveGroup` 의 검증 부분을 꺼낸 메서드 하나만 더한다.
 - 공용 목록은 `GroupModelCatalogService.catalogFor(groupId, refresh)` 의 `intersect` 결과다. 숨김 후보(`hideCandidates`)는 바꾸지 않는다.
 - phase-02 가 만든 `ModelProviderDeclarations`(`model/provider/application`)와 `ModelSettingStore.update(groupId, UnaryOperator)` 를 쓴다.
 
@@ -37,11 +37,11 @@
 
 칸을 더한다: `String sharedName`, `String nameSource`, `boolean providersRead`, `List<PersonalCategoryView> personal`. 중첩 record `PersonalCategoryView(String id, String categoryName, boolean declared, boolean installable, boolean enabled, List<ModelTierOptions.Tier> tiers, List<ModelProviderDeclaration.Model> models, List<String> tokenReaders)`. 지금 두 칸(`tiers`, `groupDefaultTier`)은 그대로 둔다.
 
-### 3. `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/GroupModelSettingService.java` 신규
+### 3. `backend/src/main/java/com/bifos/assistant/admin/model/application/GroupModelSettingService.java` 신규
 
 - `GroupModelTiers read(CurrentUser admin)`: 관리자가 아니면 `FORBIDDEN`. `ModelTierService.groupTiers` 와 같은 공용 칸에 위 새 칸을 채운다. `personal` 은 읽은 선언과 저장된 범주의 합집합이다. 저장만 되고 선언에 없으면 `declared` 거짓
 - `void save(CurrentUser user, List<ModelTierOptions.Tier> tiers, ModelTier defaultTier, String sharedName, Map<String, PersonalCategoryInput> personal)`: 관리자가 아니면 `FORBIDDEN`. 공용 칸은 `modelTiers.validatedTiers` 로 검증한다. 트랜잭션 밖에서 검증을 끝내고 `settings.update` 로 한 번에 쓴다
-- `dto/PersonalCategoryInput(boolean enabled, List<ModelTierOptions.Tier> tiers)`(서비스 안의 중첩 타입은 private 이어야 해서 dto 로 둔다). 검증 규칙
+- `admin/model/application/dto/PersonalCategoryInput(boolean enabled, List<ModelTierOptions.Tier> tiers)`(서비스 안의 중첩 타입은 private 이어야 해서 dto 로 둔다). 검증 규칙
   - 칸 다섯이 한 번씩, provider 는 비어야 하고, 모델과 강도는 함께 있거나 함께 없다. 아니면 `VALIDATION_FAILED`
   - 저장된 값과 모델이나 강도가 다른 칸은 선언의 `models` 에 그 모델이 있고 강도가 그 모델의 `efforts` 에 있어야 한다. 선언을 읽지 못했거나 그 id 가 없으면 `VALIDATION_FAILED`
   - 저장된 값이 꺼짐(또는 없음)인데 `enabled` 가 참이면, 곧 켜는 저장이면 선언을 읽었고 그 id 가 있으며 `installable` 이어야 한다. 아니면 `VALIDATION_FAILED`. 이미 켜진 범주를 그대로 둔 저장은 이 조건을 보지 않는다(설계는 켜기만 막는다)
@@ -77,7 +77,7 @@
 
 ### 9. 이 phase 를 검증하는 테스트
 
-- `backend/src/test/java/com/bifos/assistant/chat/modelchoice/GroupModelSettingServiceTest.java` 신규(가짜 저장소, 가짜 선언, mock `ModelTierService` 대신 실제 `ModelTierService` 를 `ModelTierServiceTest` 의 fixtures 처럼 만든다)
+- `backend/src/test/java/com/bifos/assistant/admin/model/GroupModelSettingServiceTest.java` 신규(가짜 저장소, 가짜 선언, mock `ModelTierService` 대신 실제 `ModelTierService` 를 `ModelTierServiceTest` 의 fixtures 처럼 만든다)
   - v1 설정에서 첫 칸 provider 가 `openai-codex` 면 `nameSource` 가 그 값, 첫 채운 칸의 provider 가 null 이거나 모두 비었으면 null
   - 관리자가 아니면 읽기와 저장 모두 `FORBIDDEN` 이고 저장소가 바뀌지 않는다
   - 선언 목록이 비었거나 읽지 못했을 때 켜기 저장은 `VALIDATION_FAILED`, `installable` 거짓도 같다. 이미 켜진 범주가 있는 그룹에서 선언을 읽지 못하는 동안 공용 이름만 바꾸는 저장은 된다
@@ -103,8 +103,8 @@ cd backend && ./gradlew archTest
 |---|---|
 | `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelTierService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/dto/GroupModelTiers.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/GroupModelSettingService.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/dto/PersonalCategoryInput.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/admin/model/application/GroupModelSettingService.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/admin/model/application/dto/PersonalCategoryInput.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/GroupModelCatalogService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatDtos.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatController.java` | 수정 |
@@ -115,7 +115,7 @@ cd backend && ./gradlew archTest
 | `backend/src/main/java/com/bifos/assistant/admin/model/presentation/ModelAdminController.java` | 수정 |
 | `backend/docs/data-schema.md` | 수정 |
 | `docs/features/admin/model-usage/README.md` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/chat/modelchoice/GroupModelSettingServiceTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/admin/model/GroupModelSettingServiceTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/chat/modelchoice/GroupModelCatalogServiceTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/chat/ModelTierPersistenceTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/chat/ModelTierServiceTest.java` | 수정 |
