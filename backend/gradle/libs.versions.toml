@@ -16,6 +16,7 @@ openrewrite-plugin = "7.39.0"
 openrewrite-recipe-bom = "3.37.0"
 # 아래는 빌드 도구가 끌어오는 전이 의존성의 보안 패치 하한이다. 그 도구가 고친 버전을 끌어오면 지운다.
 # guava 는 Checkstyle 과 OpenRewrite 가, 나머지는 Spring Boot Gradle 플러그인(빌드 스크립트 classpath)이 끌어온다.
+# guava 는 Control Plane 도 로그인 사이트의 등록 도메인 계산에 쓴다.
 guava = "33.7.2-jre"
 httpclient5 = "5.6.5"
 httpcore5 = "5.4.4"

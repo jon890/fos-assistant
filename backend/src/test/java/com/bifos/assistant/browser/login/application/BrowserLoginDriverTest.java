@@ -1,0 +1,334 @@
+package com.bifos.assistant.browser.login.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.BrowserAgentTabs;
+import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.application.BrowserLoginHold;
+import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.BrowserUsage;
+import com.bifos.assistant.browser.application.FakeCdp;
+import com.bifos.assistant.browser.application.dto.RunningBrowser;
+import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 로그인 운전기가 값을 새 로그인 탭에만, 로그인 호스트의 https 최상위에만 넣는지 가짜 CDP 로 본다(docs/features/browser/in-chat-login/design.md 의
+ * 「PR1 로그인 탭과 잠금」, 스펙 REQ7, REQ8).
+ */
+@DisplayName("로그인 운전기")
+class BrowserLoginDriverTest {
+
+    private static final Long OWNER = 7L;
+    private static final URI CDP = URI.create("http://192.0.2.10:9999");
+    private static final String LOGIN = "https://nid.naver.com/nidlogin.login";
+    private static final String USER = "fos-test-user";
+    private static final String SECRET = "fos-test-secret-7Kq";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final FakeCdp cdp = new FakeCdp();
+    private final BrowserLoginHold loginHold = new BrowserLoginHold();
+    private final BrowserHumanHold humans = mock(BrowserHumanHold.class);
+    private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
+    private final Map<String, Page> pages = new ConcurrentHashMap<>();
+    /** 제출하면 그 탭의 화면을 바꾸는 규칙이다. */
+    private volatile UnaryOperator<Page> onSubmit = UnaryOperator.identity();
+    /** 탭마다 넣은 글자다. */
+    private final Map<String, List<String>> typed = new ConcurrentHashMap<>();
+    private final AtomicInteger origins = new AtomicInteger(1000);
+    private BrowserLoginDriver driver;
+    private BrowserAgentTabs agentTabs;
+    /** 글자를 넣을 때 그 탭이 에이전트가 쥔 탭(원격 화면 입력을 버림)이었는가. */
+    private final List<Boolean> heldWhileTyping = new ArrayList<>();
+
+
+    /** 탭 하나의 화면이다. 칸은 종류와 값이다. */
+    private static final class Page {
+        final String url;
+        final double origin;
+        final List<String> kinds;
+        final List<String> values;
+        final boolean invalid;
+        int focused = -1;
+
+
+        Page(String url, double origin, List<String> kinds, boolean invalid) {
+            this.url = url;
+            this.origin = origin;
+            this.kinds = List.copyOf(kinds);
+            this.values = new ArrayList<>(kinds.stream().map(kind -> "").toList());
+            this.invalid = invalid;
+        }
+    }
+
+
+    private Page page(String url, String... kinds) {
+        return new Page(url, origins.incrementAndGet(), List.of(kinds), false);
+    }
+
+
+    @BeforeEach
+    void setUp() {
+        BrowserTabControl tabs = mock(BrowserTabControl.class);
+        UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-02T00:00:00Z"));
+        ReflectionTestUtils.setField(browser, "id", 11L);
+        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(sites.loginForUser(anyLong())).thenReturn(url -> url.contains("bank.example"));
+        agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
+        driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, loginHold, sites, new BrowserUsage(), agentTabs);
+        driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(2));
+        cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
+        cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
+        stuck(LOGIN, "username", "password");
+        cdp.onSend = this::answer;
+    }
+
+
+    private void stuck(String url, String... kinds) {
+        cdp.pages.add(new CdpTarget("STUCK", "", url));
+        pages.put("STUCK", page(url, kinds));
+    }
+
+
+    /** 보낸 명령마다 화면을 바꾸고 판정 식의 답을 정한다. */
+    private void answer() {
+        FakeCdp.Sent last = cdp.sent.getLast();
+        Page now = pages.get(last.targetId());
+        switch (last.method()) {
+            case "Page.navigate" -> pages.put(last.targetId(), copy(pages.get("STUCK"), String.valueOf(last.params().get("url"))));
+            case "Input.insertText" -> {
+                heldWhileTyping.add(agentTabs.held(11L, last.targetId()));
+                typed.computeIfAbsent(last.targetId(), id -> new ArrayList<>()).add(String.valueOf(last.params().get("text")));
+                now.values.set(now.focused, String.valueOf(last.params().get("text")));
+            }
+            case "Input.dispatchMouseEvent" -> {
+                if ("mouseReleased".equals(last.params().get("type"))) {
+                    pages.put(last.targetId(), onSubmit.apply(now));
+                }
+            }
+            case "Runtime.evaluate" -> cdp.responses.put("Runtime.evaluate", evaluate(now, String.valueOf(last.params().get("expression"))));
+            default -> {
+            }
+        }
+    }
+
+
+    private Page copy(Page from, String url) {
+        Page page = new Page(url, origins.incrementAndGet(), from.kinds, from.invalid);
+        return page;
+    }
+
+
+    private String evaluate(Page page, String source) {
+        String expression = source.strip();
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("url", page == null ? "about:blank" : page.url);
+        state.put("top", true);
+        state.put("timeOrigin", page == null ? 1.0 : page.origin);
+        state.put("newPassword", false);
+        List<Map<String, Object>> fields = new ArrayList<>();
+        for (int i = 0; page != null && i < page.kinds.size(); i++) {
+            fields.add(Map.of("n", i, "kind", page.kinds.get(i), "empty", page.values.get(i).isEmpty(), "invalid", page.invalid));
+        }
+        state.put("fields", fields);
+        String command = expression.substring(expression.lastIndexOf("})(") + 3, expression.length() - 1);
+        if (!"null".equals(command)) {
+            Map<?, ?> parsed = JSON.readValue(command, HashMap.class);
+            state.put("ok", true);
+            switch (String.valueOf(parsed.get("op"))) {
+                case "focus" -> page.focused = (Integer)parsed.get("n");
+                case "submit" -> {
+                    state.put("enter", false);
+                    state.put("x", 10);
+                    state.put("y", 20);
+                }
+                case "clear" -> {
+                    List<?> kinds = (List<?>)parsed.get("kinds");
+                    for (int i = 0; i < page.kinds.size(); i++) {
+                        if (kinds.contains(page.kinds.get(i))) {
+                            page.values.set(i, "");
+                        }
+                    }
+                }
+                default -> state.put("ok", false);
+            }
+        }
+        return JSON.writeValueAsString(Map.of("result", Map.of("value", state)));
+    }
+
+
+    private static LoginValues values(String... pairs) {
+        Map<String, byte[]> map = new HashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            map.put(pairs[i], pairs[i + 1].getBytes(StandardCharsets.UTF_8));
+        }
+        return new LoginValues(map);
+    }
+
+
+    private LoginTab open() {
+        return driver.open(OWNER, "STUCK").orElseThrow();
+    }
+
+
+    @Test
+    @DisplayName("로그인 잠금을 잡고 새 로그인 탭에 넣어 제출하며, 로그인 호스트 밖으로 가면 DONE 이고 멈춘 탭에는 넣지 않는다")
+    void fillsNewLoginTabOnly() {
+        AtomicInteger relayCloses = new AtomicInteger();
+        loginHold.watch(11L, relayCloses::incrementAndGet);
+        onSubmit = page -> page("https://shopping.naver.com/");
+
+        LoginTab tab = open();
+
+        assertThat(relayCloses).hasValue(1);
+        assertThat(loginHold.held(OWNER)).isTrue();
+        assertThat(loginHold.guarded(OWNER)).containsExactly(tab.tab());
+        assertThat(tab.loginHost()).isEqualTo("nid.naver.com");
+        assertThat(cdp.sent).anyMatch(sent -> sent.method().equals("Network.setBypassServiceWorker") && sent.targetId().equals(tab.tab()));
+
+        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+
+        assertThat(judged.step()).isEqualTo(LoginStep.DONE);
+        assertThat(judged.submitted()).isTrue();
+        assertThat(heldWhileTyping).containsOnly(true);
+        assertThat(agentTabs.held(11L, tab.tab())).as("넣은 뒤에는 원격 화면 입력을 다시 받는다").isFalse();
+        assertThat(typed).containsOnlyKeys(tab.tab());
+        assertThat(typed.get(tab.tab())).containsExactly(USER, SECRET);
+        assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals("STUCK")).noneMatch(sent -> sent.method().startsWith("Input."));
+
+        assertThat(driver.close(OWNER, tab.tab(), Set.of())).isTrue();
+        tab.release().close();
+        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(cdp.closed).containsExactly(tab.tab());
+    }
+
+
+    @Test
+    @DisplayName("같은 문서에 aria-invalid 가 뜨면 WRONG 이고 넣은 칸을 비운다")
+    void wrongOnSameDocumentClearsFields() {
+        onSubmit = page -> {
+            Page wrong = new Page(page.url, page.origin, page.kinds, true);
+            wrong.values.set(0, USER);
+            wrong.values.set(1, SECRET);
+            return wrong;
+        };
+        LoginTab tab = open();
+
+        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+
+        assertThat(judged.step()).isEqualTo(LoginStep.WRONG);
+        assertThat(pages.get(tab.tab()).values).containsOnly("");
+    }
+
+
+    @Test
+    @DisplayName("제출해도 같은 문서에 값이 그대로 남아 상한을 넘기면 UNKNOWN 이고 넣은 칸을 비운다")
+    void timeoutClearsFields() {
+        driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(200));
+        LoginTab tab = open();
+
+        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+
+        assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(judged.form()).isNotNull();
+        assertThat(pages.get(tab.tab()).values).containsOnly("");
+    }
+
+
+    @Test
+    @DisplayName("2단계 인증 칸이 뜨면 CODE 이고 인증번호를 넣어 끝낸다")
+    void codeStep() {
+        onSubmit = page -> page("https://nid.naver.com/2fa", "code");
+        LoginTab tab = open();
+
+        Judged first = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        assertThat(first.step()).isEqualTo(LoginStep.CODE);
+        assertThat(first.form().cardFields(LoginStep.CODE)).containsExactly("code");
+
+        onSubmit = page -> page("https://www.naver.com/");
+        Judged second = driver.fill(OWNER, tab, first.progress(), values("code", "123456"));
+
+        assertThat(second.step()).isEqualTo(LoginStep.DONE);
+        assertThat(typed.get(tab.tab())).containsExactly(USER, SECRET, "123456");
+    }
+
+
+    @Test
+    @DisplayName("같은 호스트에 새 문서가 열리고 로그인 칸이 없으면 SETTLED 다")
+    void settledOnSameHost() {
+        onSubmit = page -> page("https://nid.naver.com/approve");
+        LoginTab tab = open();
+
+        assertThat(driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.SETTLED);
+    }
+
+
+    @Test
+    @DisplayName("http, 로그인을 막는 사이트, 브라우저 안 주소의 멈춘 탭이면 로그인 탭을 열지 않고 잠그지도 않는다")
+    void refusesToOpenUnsafeTabs() {
+        for (String url : List.of("http://nid.naver.com/login", "https://bank.example.com/login", "https://localhost/login")) {
+            cdp.pages.clear();
+            stuck(url, "username", "password");
+
+            assertThat(driver.open(OWNER, "STUCK")).as(url).isEmpty();
+            assertThat(loginHold.held(OWNER)).isFalse();
+        }
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("넣기 직전에 다른 호스트로 갔거나, 같은 등록 도메인의 다른 호스트이거나, 비밀번호 칸이 둘이거나, 받은 칸이 다르면 넣지 않는다")
+    void refusesToFillChangedPages() {
+        LoginTab tab = open();
+        Map<String, Page> cases = new LinkedHashMap<>();
+        cases.put("다른 사이트", page("https://evil.example.com/login", "username", "password"));
+        cases.put("같은 등록 도메인의 다른 호스트", page("https://pay.naver.com/login", "username", "password"));
+        cases.put("http", page("http://nid.naver.com/login", "username", "password"));
+        cases.put("비밀번호 칸 둘", page(LOGIN, "password", "password"));
+        cases.put("끼워진 화면 안의 칸(최상위에 칸 없음)", page(LOGIN));
+
+        for (Map.Entry<String, Page> each : cases.entrySet()) {
+            pages.put(tab.tab(), each.getValue());
+
+            Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+
+            assertThat(typed).as(each.getKey()).isEmpty();
+            assertThat(judged.submitted()).as(each.getKey()).isFalse();
+            assertThat(judged.step()).as(each.getKey()).isNotEqualTo(LoginStep.DONE);
+        }
+        pages.put(tab.tab(), page(LOGIN, "username", "password"));
+        driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("password", SECRET));
+        assertThat(typed).as("받은 칸이 화면 칸과 다름").isEmpty();
+    }
+}

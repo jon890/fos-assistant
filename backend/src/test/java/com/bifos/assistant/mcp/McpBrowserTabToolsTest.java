@@ -176,33 +176,30 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("브라우저가 없거나 사용자가 켜지 않았으면 탭을 보이지 않고 까닭과 「내 브라우저」 화면을 돌려준다")
-    void refusesUntilUserTurnsItOn() throws Exception {
-        JsonNode missing = call("browser_tabs", json.createObjectNode());
-        assertThat(isError(missing)).isTrue();
-        assertThat(text(missing)).contains("no_browser", "/browser").doesNotContain("받은 편지함");
+    @DisplayName("사용자가 끄면 브라우저를 만들지 않고 설정 링크와 안내 줄을 한 번 남긴다")
+    void refusesWhenUserTurnsItOff() throws Exception {
+        control.setUser(current(dad), false);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            JsonNode off = call("browser_tabs", json.createObjectNode());
+            assertThat(isError(off)).isTrue();
+            assertThat(text(off)).contains("user_off", "/browser").doesNotContain("받은 편지함");
+        }
 
-        browsers.create(dad.id());
-        JsonNode off = call("browser_tabs", json.createObjectNode());
-        assertThat(isError(off)).isTrue();
-        assertThat(text(off)).contains("user_off", "/browser").doesNotContain("받은 편지함");
-        assertThat(cdp.closed).isEmpty();
+        assertThat(browsers.get(dad.id())).isEmpty();
+        assertThat(notices()).singleElement().asString().contains("비서가 내 브라우저를 쓰지 않게 꺼 두셨어요", "/browser");
     }
 
 
     @Test
-    @DisplayName("켜면 켜진 브라우저의 탭을 보고, 꺼진 브라우저는 켜지 않고 빈 목록이다")
-    void listsTabsWhenOn() throws Exception {
-        browsers.create(dad.id());
-        control.setUser(current(dad), true);
+    @DisplayName("기본 설정인 대화에서 탭 목록을 부르면 브라우저를 만들고 켠다")
+    void startsMissingBrowserToListTabs() throws Exception {
+        assertThat(browsers.get(dad.id())).isEmpty();
 
-        JsonNode stopped = call("browser_tabs", json.createObjectNode());
-        assertThat(text(stopped)).contains("browser_stopped").doesNotContain("TAB1");
-
-        browsers.start(dad.id());
         JsonNode listed = call("browser_tabs", json.createObjectNode());
+
         assertThat(isError(listed)).as(text(listed)).isFalse();
         assertThat(text(listed)).contains("TAB1", "받은 편지함", "https://mail.example.com/inbox", "TAB2");
+        assertThat(browsers.get(dad.id())).hasValueSatisfying(browser -> assertThat(browser.status().name()).isEqualTo("RUNNING"));
     }
 
 
@@ -251,6 +248,7 @@ class McpBrowserTabToolsTest {
         check.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(check);
         try {
+            assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("browser_stopped").doesNotContain("TAB1");
             assertThat(text(call("browser_tab_open", url("https://www.example.com/")))).contains("browser_stopped");
             assertThat(cdp.created).isEmpty();
 
@@ -299,7 +297,8 @@ class McpBrowserTabToolsTest {
     @Test
     @DisplayName("쓰기일 수 있는 요소, 사람 몫 요소, 막는 사이트, 쥔 탭, 사람 잠금, 스위치 꺼짐은 누르지도 옮기지도 않고 카드도 띄우지 않는다")
     void refusesWriteClicksAndBlockedTabs() throws Exception {
-        assertThat(text(call("browser_page_click", click("TAB1", "e1")))).contains("no_browser");
+        control.setUser(current(dad), false);
+        assertThat(text(call("browser_page_click", click("TAB1", "e1")))).contains("user_off");
         turnOn(dad);
         cdp.pageRead = FREE;
         cdp.pages.add(new CdpTarget("BANK1", "인터넷 뱅킹", "https://obank.kbstar.com/quics"));
@@ -352,8 +351,9 @@ class McpBrowserTabToolsTest {
     @Test
     @DisplayName("읽기는 스위치가 꺼졌으면 까닭을, 막는 사이트와 목록에 없는 탭은 붙지 않고 거절을 돌려준다. 막는 사이트는 목록에도 없고 열기 카드도 없다")
     void readAndBlockedSites() throws Exception {
+        control.setUser(current(dad), false);
         cdp.pages.add(new CdpTarget("BANK1", "인터넷 뱅킹", "https://obank.kbstar.com/quics"));
-        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("no_browser").doesNotContain("받은 편지함");
+        assertThat(text(call("browser_page_read", tabId("TAB1")))).contains("user_off").doesNotContain("받은 편지함");
         turnOn(dad);
 
         assertThat(text(call("browser_tabs", json.createObjectNode()))).contains("TAB1").doesNotContain("BANK1", "인터넷 뱅킹");
@@ -396,7 +396,8 @@ class McpBrowserTabToolsTest {
     @Test
     @DisplayName("화면 조작은 스위치가 꺼졌으면 까닭을 돌려주고, 모양이 틀린 단계는 인자 오류이며, 카드를 만들지 않는다")
     void actRefusesBeforeReading() throws Exception {
-        assertThat(text(call("browser_page_act", act("TAB1", "e1", "type", "홍길동")))).contains("no_browser").doesNotContain("홍길동");
+        control.setUser(current(dad), false);
+        assertThat(text(call("browser_page_act", act("TAB1", "e1", "type", "홍길동")))).contains("user_off").doesNotContain("홍길동");
         turnOn(dad);
 
         assertThat(call("browser_page_act", act("TAB1", "e1", "click", "글")).has("error")).isTrue();
