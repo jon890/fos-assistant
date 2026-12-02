@@ -246,7 +246,12 @@ class UseCaseControllerTest {
             .andExpect(jsonPath("$.connectable[0].connectorId").value(MAIL))
             .andExpect(jsonPath("$.connectable[0].connectorTitle").value("검사용 메일"))
             .andExpect(jsonPath("$.connectable[0].id").value("first"))
-            .andExpect(jsonPath("$.connectable[0].description").value("첫째 설명"));
+            .andExpect(jsonPath("$.connectable[0].description").value("첫째 설명"))
+            .andExpect(jsonPath("$.connectable[0].category").value("mail"))
+            .andExpect(jsonPath("$.connectable[0].icon").value("inbox"))
+            .andExpect(jsonPath("$.connectable[1].category").doesNotExist())
+            .andExpect(jsonPath("$.available[0].category").value(useCases.general().get(0).category()))
+            .andExpect(jsonPath("$.available[0].icon").value(useCases.general().get(0).icon()));
 
         when(currentUser.require()).thenThrow(new ApiException(ErrorCode.UNAUTHENTICATED, "sign in"));
         mvc.perform(get("/api/v1/use-cases")).andExpect(status().isUnauthorized());
@@ -259,8 +264,8 @@ class UseCaseControllerTest {
             "list_scopes", id.replace("-", ""), 2, List.of(new ConnectorTool("list_scopes", "READ", "none", null, null)),
             List.of(), ConnectorAppearance.NONE, false, false, null, null, null, null, null, null, null, null,
             List.of(
-                new ConnectorUseCase("first", "첫째", title + " 로 첫째 일을 해 줘", "첫째 설명"),
-                new ConnectorUseCase("second", "둘째", title + " 로 둘째 일을 해 줘", null)));
+                new ConnectorUseCase("first", "첫째", title + " 로 첫째 일을 해 줘", "첫째 설명", "mail", "inbox"),
+                new ConnectorUseCase("second", "둘째", title + " 로 둘째 일을 해 줘", null, null, null)));
     }
 
 
