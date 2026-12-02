@@ -19,7 +19,7 @@ covers: `connectors/career/plugin/src/wanted/`, `connectors/career/plugin/src/br
 
 ## LinkedIn
 
-- 커리어 플러그인 도구 없이 범용 「내 브라우저」 도구와 에이전트 스킬 `career-connector` 의 「LinkedIn 프로필 반영」 절로 반영한다. LinkedIn 화면을 아는 것은 그 절의 글뿐이고, Control Plane 과 읽기 식에는 사이트 이름이 없다.
+- 커리어 플러그인 도구 없이 범용 「내 브라우저」 도구와 에이전트 스킬 `career-connector` 의 「LinkedIn 프로필 반영」 절로 반영한다. LinkedIn 화면을 아는 것은 그 절의 글뿐이고, Control Plane 과 읽기 식에는 사이트 이름이 없다. 범용 도구의 지금 동작은 [에이전트의 내 브라우저 조작](../agent-browser/README.md) 의 「도구」 가 갖는다.
 - 다루는 칸은 헤드라인, 소개, 프로젝트(이름, 설명, 기간, 진행 중 표시, 관련 항목)다. 그 밖의 칸은 원고와 다르면 알리기만 한다.
 - 원고 `linkedin.md` 와 프로필 화면, 프로젝트 목록 화면의 보이는 글을 비교해 다른 칸만 절마다 표로 보인다. 접힌 글과 목록 링크는 카드 없이 누른다. 확정한 표와 진행 상태는 작업 폴더의 `runs/linkedin-sync.json` 에 둔다.
 - 절(헤드라인, 소개, 프로젝트 하나)마다 편집 화면을 열고 쓰기 카드 한 장(`browser_page_act`)으로 칸 넣기와 「저장」 을 승인받는다. 소개는 문단마다 `\n\n` 으로 넣는다. 진행 중 표시를 꺼야 종료 기간 칸이 나타나는 프로젝트만 카드가 두 장이다. 「저장」 이 사람 몫이면 넘기기 카드로 사람에게 넘긴다.

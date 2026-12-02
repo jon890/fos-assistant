@@ -149,7 +149,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 승인은 `ConnectorActionService.approve` 가 Control Plane 줄을 상한 변경 줄처럼 먼저 갈라 `ControlPlaneApprovals.approve` 로 보낸다. 사용자 행과 줄을 잠그고 기다리는 줄인지와 기한을 본 뒤, 인자 해시가 맞는 작업 번호로 `ControlPlaneActionRunner`(구현은 `task` 의 `TaskDeleteRunner`)를 부른다. 성공하면 `SUCCEEDED` 와 「「작업 이름」 예약 작업을 지웠어요」, 그 사이 작업이 없어졌으면 `FAILED` 와 까닭이다. 저장소 예외처럼 예상하지 못한 실패는 승인 전체를 되돌리고 카드는 기다리는 채로 남는다.
 
-승인 뒤에는 에이전트를 다시 돌리지 않는다(DECISION21). Control Plane 줄은 실행한 결과로 다음 turn 에 전하지 않고(`undeliveredResults`, `resultsFor` 에서 뺀다), 실행하지 않고 끝난 줄처럼 알림 줄로만 남긴다(`undeliveredClosures` 에 넣고 알림 글은 결과 글이다).
+승인 뒤에는 에이전트를 다시 돌리지 않는다(DECISION21). Control Plane 줄은 실행한 결과로 다음 turn 에 전하지 않고(`undeliveredResults`, `resultsFor` 에서 뺀다), 실행하지 않고 끝난 줄처럼 알림 줄로만 남긴다(`undeliveredClosures` 에 넣고 알림 글은 결과 글이다). 예외는 범용 「내 브라우저」 승인 카드(`ControlPlaneActions.BROWSER_APPROVAL_TOOLS`)다. 사람이 연 흐름에서 승인한 그 카드의 결과는 자동 turn 으로 전한다. 판정은 [원티드·LinkedIn 프로필 반영 설계](../../browser/profile-browser-sync/design.md) 의 「두 번째 PR 승인한 카드로 이어 가기」 가 갖는다.
 
 ### 먼저 살펴보기와 맡긴 실행
 

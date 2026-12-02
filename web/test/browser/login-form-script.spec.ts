@@ -1,0 +1,104 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+
+/**
+ * Control Plane 이 로그인 칸을 읽는 판정 식(`backend/src/main/resources/browser/login-form.js`)을 실제 Chrome 에서 돌린다.
+ * 칸의 종류와 빈 칸 표시만 돌려주고 값과 화면 글을 돌려주지 않는지, 넣기 앞의 초점과 비우기 명령이 같은 칸을 다루는지 본다
+ * (docs/features/browser/in-chat-login/design.md 의 「PR1 로그인 화면 판정」). 서버를 부르지 않는다.
+ */
+const SOURCE = readFileSync(
+  join(import.meta.dirname, "../../../backend/src/main/resources/browser/login-form.js"),
+  "utf8",
+);
+
+type Field = { n: number; kind: string; empty: boolean; invalid: boolean };
+type State = { url: string; top: boolean; timeOrigin: number; newPassword: boolean; fields: Field[] };
+
+function read() {
+  return SOURCE.replace("__COMMAND__", "null");
+}
+
+function command(value: object) {
+  return SOURCE.replace("__COMMAND__", JSON.stringify(value));
+}
+
+test("아이디와 비밀번호 화면은 종류만 돌려주고 값과 이름은 돌려주지 않는다", async ({ page }) => {
+  await page.setContent(`
+    <form><label for="u">아이디</label><input id="u" value="fos-test-user">
+    <input type="password" value="fos-test-secret-1">
+    <input type="hidden" name="token" value="x"><button>로그인</button></form>`);
+  const state = (await page.evaluate(read())) as State;
+
+  expect(state.top).toBe(true);
+  expect(state.fields.map((field) => field.kind)).toEqual(["username", "password"]);
+  expect(state.fields.every((field) => !field.empty)).toBe(true);
+  expect(JSON.stringify(state)).not.toContain("fos-test");
+  expect(JSON.stringify(state)).not.toContain("아이디");
+});
+
+test("인증번호 칸은 code 이고 카드 번호 칸과 보안코드 칸은 code 가 아니다", async ({ page }) => {
+  await page.setContent(`
+    <input placeholder="인증번호 6자리">
+    <input autocomplete="one-time-code">
+    <input placeholder="카드 번호">
+    <input placeholder="보안코드">`);
+  const state = (await page.evaluate(read())) as State;
+
+  expect(state.fields.map((field) => field.kind)).toEqual(["code", "code", "text", "text"]);
+});
+
+test("아이디 표시가 없으면 비밀번호 앞의 가장 가까운 글자 칸이 아이디이고, 새 비밀번호와 aria-invalid 를 알린다", async ({ page }) => {
+  await page.setContent(`
+    <input name="q"><input name="who"><input type="password" aria-invalid="true">
+    <input type="password" autocomplete="new-password">`);
+  const state = (await page.evaluate(read())) as State;
+
+  expect(state.fields.map((field) => field.kind)).toEqual(["text", "username", "password", "password"]);
+  expect(state.fields[2].invalid).toBe(true);
+  expect(state.newPassword).toBe(true);
+});
+
+test("숨은 칸과 읽기 전용 칸은 세지 않는다", async ({ page }) => {
+  await page.setContent(`
+    <input name="email" style="display:none"><input readonly name="id">
+    <input type="email"><input type="password">`);
+  const state = (await page.evaluate(read())) as State;
+
+  expect(state.fields.map((field) => field.kind)).toEqual(["username", "password"]);
+});
+
+test("초점 명령은 종류가 같은 칸에만 초점을 주고 이미 있던 글을 고른다", async ({ page }) => {
+  await page.setContent(`<input type="email" value="old"><input type="password">`);
+
+  expect(await page.evaluate(command({ op: "focus", n: 0, kind: "password" }))).toMatchObject({ ok: false });
+  expect(await page.evaluate(command({ op: "focus", n: 0, kind: "username" }))).toMatchObject({ ok: true });
+  await page.keyboard.insertText("new");
+  expect(await page.locator("input[type=email]").inputValue()).toBe("new");
+});
+
+test("제출 명령은 양식의 제출 단추 좌표를, 단추가 없으면 Enter 를 알린다", async ({ page }) => {
+  await page.setContent(`
+    <form><input type="email"><input type="password"><button type="button">보기</button><button>로그인</button></form>
+    <div><input id="lone" type="password"></div>`);
+
+  const withButton = (await page.evaluate(command({ op: "submit", n: 1 }))) as { ok: boolean; enter: boolean; x: number; y: number };
+  expect(withButton).toMatchObject({ ok: true, enter: false });
+  const box = await page.getByRole("button", { name: "로그인" }).boundingBox();
+  expect(withButton.x).toBeCloseTo((box?.x ?? 0) + (box?.width ?? 0) / 2, 0);
+
+  expect(await page.evaluate(command({ op: "submit", n: 2 }))).toMatchObject({ ok: true, enter: true });
+});
+
+test("비우기 명령은 그 종류의 칸만 비우고 입력 사건을 낸다", async ({ page }) => {
+  await page.setContent(`<input type="email" value="fos-test-user"><input type="password" value="fos-test-secret-1">`);
+  await page.evaluate(() => {
+    (window as unknown as { inputs: number }).inputs = 0;
+    document.addEventListener("input", () => (window as unknown as { inputs: number }).inputs++);
+  });
+
+  expect(await page.evaluate(command({ op: "clear", kinds: ["password"] }))).toMatchObject({ ok: true, cleared: 1 });
+  expect(await page.locator("input[type=password]").inputValue()).toBe("");
+  expect(await page.locator("input[type=email]").inputValue()).toBe("fos-test-user");
+  expect(await page.evaluate(() => (window as unknown as { inputs: number }).inputs)).toBe(1);
+});
