@@ -208,12 +208,12 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolve(CurrentUser user, Conversation conversation, Agent agent) {
-        ModelSetting setting = settings.read(user.groupId());
         boolean chosen = conversation.modelSelectionMode() == ModelSelectionMode.TIER;
         CategoryChoice selected = chosen
             ? new CategoryChoice(conversation.modelCategory(), conversation.modelTier())
-            : withGroupDefault(userDefaultOf(user), setting);
+            : withGroupDefault(user, userDefaultOf(user));
         if (selected.category() != null) {
+            ModelSetting setting = settings.read(user.groupId());
             CategoryUse use = availability.judge(user, agent, setting, selected.category());
             if (use == CategoryUse.USABLE || (chosen && use == CategoryUse.NOT_AUTHENTICATED)) {
                 return personal(setting, selected);
@@ -246,12 +246,12 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveDelegated(CurrentUser user, Conversation conversation, Agent agent, CategoryChoice parent) {
-        ModelSetting setting = settings.read(user.groupId());
         CategoryChoice inherited = parent != null ? parent
             : conversation.modelSelectionMode() == ModelSelectionMode.TIER
                 ? new CategoryChoice(conversation.modelCategory(), conversation.modelTier())
-                : withGroupDefault(userDefaultOf(user), setting);
+                : withGroupDefault(user, userDefaultOf(user));
         if (inherited.category() != null) {
+            ModelSetting setting = settings.read(user.groupId());
             if (availability.judge(user, agent, setting, inherited.category()) == CategoryUse.USABLE) {
                 return personal(setting, inherited);
             }
@@ -336,8 +336,8 @@ public class ModelTierService {
 
 
     /** 저장된 단계가 없으면 그룹 기본 단계를 채운다. */
-    private static CategoryChoice withGroupDefault(CategoryChoice own, ModelSetting setting) {
-        return own.tier() != null ? own : new CategoryChoice(own.category(), setting.defaultTier());
+    private CategoryChoice withGroupDefault(CurrentUser user, CategoryChoice own) {
+        return own.tier() != null ? own : new CategoryChoice(own.category(), settings.read(user.groupId()).defaultTier());
     }
 
 

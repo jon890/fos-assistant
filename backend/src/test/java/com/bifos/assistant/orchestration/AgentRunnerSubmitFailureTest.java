@@ -221,8 +221,9 @@ class AgentRunnerSubmitFailureTest {
     @Test
     @DisplayName("단계 모델이 catalog에 없으면 chief 실행을 FAILED로 남기고 Hermes에 제출하지 않는다")
     void recordsFailedChiefWhenModelTierCannotBeResolved() {
-        when(modelTiers.resolve(any(), any(), any()))
-            .thenThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "the selected model is unavailable"));
+        ApiException unavailable = new ApiException(ErrorCode.VALIDATION_FAILED, "the selected model is unavailable");
+        when(modelTiers.resolveDelegated(any(), any(), any(), any())).thenThrow(unavailable);
+        when(modelTiers.resolveAutomatic(any(), any(), any(), any())).thenThrow(unavailable);
 
         AgentRun run = run();
 
