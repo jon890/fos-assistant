@@ -155,3 +155,49 @@ test("받지 않은 원문을 가리키는 답장 상자를 누르면 주변만 
   await expect(page.getByTestId("page-gap")).toHaveCount(0);
   for (let id = 1; id <= SIZE; id += 1) await expect(line(page, id)).toHaveCount(1);
 });
+
+test("질문 없이 알림 줄만 쌓인 끝부분에서 앞선 기록을 붙여도 새 메시지 단추가 켜지지 않는다", async ({ page }) => {
+  const conversationId = await createConversation(page);
+  const rows = (await longHistory(page, conversationId)).map((row) =>
+    row.id > 40 ? { ...row, role: "SYSTEM", content: `${row.id}번째 알림`, reply: null } : row,
+  );
+  const requests = await servePages(page, conversationId, rows);
+  await page.goto(`/chat/${conversationId}`);
+  // 알림 줄은 메시지 번호 표시 없이 그린다. 글로 찾는다
+  await expect(page.getByText("80번째 알림")).toBeVisible();
+
+  await scrollToTop(page);
+  await expect(page.getByText("50번째 알림")).toHaveCount(1);
+  expect(requests).toContain("?before=51");
+  await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
+});
+
+test("앞선 기록을 붙인 뒤 답이 끝나 끝부분을 다시 읽어도 읽어 둔 기록이 남고 겹치지 않는다", async ({ page }) => {
+  const conversationId = await createConversation(page);
+  const rows = await longHistory(page, conversationId);
+  let sent = false;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/chat/stream") sent = true;
+  });
+  const question = { ...rows[78], id: 81, reply: null, content: "새 질문" };
+  const answer = { ...rows[79], id: 82, content: "끝부분을 다시 읽은 답" };
+  await page.route(messagePages(conversationId), async (route: Route) => {
+    const url = new URL(route.request().url());
+    const all = sent ? [...rows, question, answer] : rows;
+    return route.fulfill({ json: sliceMessages(all, url.toString()) });
+  });
+  await page.goto(`/chat/${conversationId}`);
+  await expect(line(page, 80)).toBeVisible();
+  await scrollToTop(page);
+  await expect(line(page, 50)).toHaveCount(1);
+
+  await page.getByRole("textbox", { name: "메시지" }).fill("새 질문");
+  await page.getByRole("button", { name: "보내기" }).click();
+  await expect(line(page, 82)).toContainText("끝부분을 다시 읽은 답");
+  await expect(line(page, 50)).toHaveCount(1);
+  await expect(line(page, 81)).toHaveCount(1);
+  const ids = await page.locator("[data-message-id]").evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute("data-message-id")),
+  );
+  expect(new Set(ids).size).toBe(ids.length);
+});

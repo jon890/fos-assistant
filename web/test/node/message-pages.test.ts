@@ -134,9 +134,16 @@ test("기억 사용은 실행 번호를 100개씩 나눠 묻는다", () => {
   assert.deepEqual(chunks.map((chunk) => chunk.length), [100, 100, 30]);
 });
 
-test("끝부분은 마지막 질문부터라 앞선 기록을 붙여도 바뀌지 않는다", () => {
-  const recent = [line(40, "USER"), line(41, "ASSISTANT"), line(42, "SYSTEM")];
+test("끝부분은 최근 조회의 하한부터라 앞선 기록을 붙여도 바뀌지 않는다", () => {
+  const recent = [line(40, "USER"), line(41, "ASSISTANT"), line(42, "SYSTEM"), line("user-1", "USER")];
   const older = [line(1, "USER"), line(2, "ASSISTANT"), ...recent];
-  assert.deepEqual(tailTurns(recent), tailTurns(older));
-  assert.deepEqual(tailTurns(older).map((turn) => turn.id), [40, 41, 42]);
+  assert.deepEqual(tailTurns(recent, 40), tailTurns(older, 40));
+  assert.deepEqual(tailTurns(older, 40).map((turn) => turn.id), [40, 41, 42, "user-1"]);
+});
+
+test("질문 없이 알림 줄만 있는 끝부분도 앞선 기록을 붙여도 바뀌지 않는다", () => {
+  const recent = [line(61, "SYSTEM"), line(62, "SYSTEM"), line(63, "SYSTEM")];
+  const older = [line(40, "USER"), line(41, "ASSISTANT"), line(42, "SYSTEM"), ...recent];
+  assert.deepEqual(tailTurns(older, 61), recent);
+  assert.deepEqual(tailTurns(older, null), older);
 });
