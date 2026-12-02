@@ -17,6 +17,7 @@ const STATE = {
   fields: ["code"],
   notice: null,
   tab: "ABC123",
+  approval: null,
 };
 
 type Forwarded = { path: string; body: string };
