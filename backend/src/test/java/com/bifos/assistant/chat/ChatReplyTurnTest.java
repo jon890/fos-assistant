@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.conversation.application.MessagePages;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -83,6 +86,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 @BackendIntegrationTest
 class ChatReplyTurnTest {
+
+    @Autowired
+    ResultDeliveryRecorder resultDeliveries;
+
+    @Autowired
+    MessagePages messagePages;
     private static final Instant NOW = Instant.parse("2026-11-21T00:00:00Z");
     private static final String ANSWER = "MEDIA:/opt/data/cache/generated/images/a.png\n수채화 고양이를 그렸어요.\n창가에 앉아 있어요.\n\n셋째 줄";
 
@@ -357,17 +366,7 @@ class ChatReplyTurnTest {
         CurrentUserProvider provider = mock(CurrentUserProvider.class);
         when(provider.require()).thenReturn(dad);
         return new ChatController(
-            chat,
-            provider,
-            new UserDisplayNameService(users),
-            agentService,
-            access,
-            new ChatEventStreams(Duration.ofSeconds(20)),
-            mock(ModelTierService.class),
-            List.of(),
-            mock(SourceReadSummaries.class),
-            new AutoTurnNoticeStatuses(List.of()),
-            images, mock(ArtifactPutFiles.class), conversationEntry, mock(NotificationService.class));
+            chat, provider, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), List.of(), conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), images, mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
     }
 
 

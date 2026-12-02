@@ -224,7 +224,7 @@ export class PositionsService {
   /**
    * 회사 근거를 회사 tier 실행 단위로 저장한다.
    *
-   * 실행 행을 먼저 잠근다. ADR-122 를 따른다.
+   * 실행 행을 먼저 잠근다. ADR-20261202 / career-query-unit-writes 를 따른다.
    * 멱등 키가 다른 두 요청이 같은 실행에 동시에 와도 뒤의 것이 앞의 것을 기다린다.
    *
    * 이미 끝난 실행에는 저장하지 않는다. 그 실행의 판정이 이미 나왔으므로
@@ -1261,7 +1261,7 @@ export class PositionsService {
    *
    * 분석 계약 버전은 언제나 `DEFAULT_ANALYSIS_CONTRACT_VERSION` 이다.
    * `position_collection_runs` 에 요청이 보낸 값을 담는 열이 없어 되읽을 수 없고,
-   * 첫 호출과 재호출이 다른 값을 쓰면 같은 본문이 다른 응답을 낸다. ADR-122 가 그렇게 정했다.
+   * 첫 호출과 재호출이 다른 값을 쓰면 같은 본문이 다른 응답을 낸다. ADR-20261202 / career-query-unit-writes 가 그렇게 정했다.
    */
   private async preparationResponse(
     tx: DbClient,

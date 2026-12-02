@@ -143,6 +143,22 @@ public class ConnectorHandoffController {
     }
 
 
+    /** 로그인 카드 자리에 원격 화면을 연다. 돌려준 {@code tab} 을 화면으로 열고, 그 탭에서 사람이 제출한 아이디와 비밀번호를 저장 후보로 받는다. */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen")
+    public LoginCardState loginScreen(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
+        CurrentUser user = currentUser.require();
+        return logins.screen(user, conversations.requireOwnId(user, conversationId), handoffId);
+    }
+
+
+    /** 원격 화면에서 로그인을 마쳤다. 끝이면 카드를 닫고, 값을 받지 못했으면 {@code reenter} 로 다시 넣을 칸을 돌려준다. */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/done")
+    public LoginCardState loginDone(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
+        CurrentUser user = currentUser.require();
+        return logins.done(user, conversations.requireOwnId(user, conversationId), handoffId);
+    }
+
+
     private static JsonNode read(String body) {
         if (body == null || body.isBlank()) {
             throw ConnectorHandoffRequest.reject("본문이 비었다");

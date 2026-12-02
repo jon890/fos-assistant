@@ -7,6 +7,7 @@
 > **대체(2026-12-02, 사용자 결정, [커리어 근거 설계](../../../docs/features/connectors/career-evidence/design.md))**: 프로젝트 근거 위치 `CAREER_EVIDENCE_DIR` 조항은 쓰지 않는다. 근거는 사용자가 대화로 준 문서를 `career-evidence` 스킬이 `<작업 폴더>/evidence` 에 두고, 실행기는 그 자리만 낸다.
 
 - **status**: `accepted`
+- **대체된 부분**: 연결값(`CAREER_BACKEND_URL`, `CAREER_BACKEND_TOKEN`)은 [ADR-146](ADR-146-커리어-표-데이터는-에이전트-작업-폴더의-sqlite-가-갖는다.md) 이 커리어 Backend 를 걷어 내며, 작업본 위치의 기본값과 홈서버 동기화 조항은 [ADR-148](ADR-148-지원-준비는-비서의-셸-실행-공간에서-하고-작업본-동기화와-노트북-전용-스킬을-두지-않는다.md) 이 작업본 동기화를 없애며 대체했다. 실행기가 `scripts/` 원본을 번들해 부르고 `.env` 를 읽지 않는 결정은 그대로다.
 - **결정**:
   - **로컬 실행기의 원본은 `career-os/scripts/` 에 그대로 둔다.**
     plugin 빌드가 의존성을 포함하고 하위 명령으로 실행기를 고르는 실행 파일 하나(`plugin/dist/career-local.js`)를 만들고, 소스를 고친 사람이 함께 커밋한다.

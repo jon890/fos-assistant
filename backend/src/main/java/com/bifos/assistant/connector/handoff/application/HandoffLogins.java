@@ -46,6 +46,19 @@ public class HandoffLogins {
     }
 
 
+    /** 카드 자리에 원격 화면을 연다. 화면으로 열 탭에 제출 감지를 건다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
+    public LoginCardState screen(CurrentUser user, Long conversationId, UUID handoffId) {
+        return logins.screen(user.id(), handoffId, open(user, conversationId, handoffId).handoff().tab());
+    }
+
+
+    /** 사람이 원격 화면에서 로그인을 마쳤다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
+    public LoginCardState done(CurrentUser user, Long conversationId, UUID handoffId) {
+        open(user, conversationId, handoffId);
+        return logins.done(user.id(), handoffId);
+    }
+
+
     private ConnectorAction open(CurrentUser user, Long conversationId, UUID handoffId) {
         return actions.findByPublicId(handoffId)
             .filter(found -> Objects.equals(found.userId(), user.id()) && Objects.equals(found.conversationId(), conversationId))
