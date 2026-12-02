@@ -37,8 +37,7 @@ DB에 있는 ID에 C가 NULL인 새 factory 객체를 merge하는 경로는 허�
 생성 C만 자동화한 Conversation·ConnectorConnection·ConnectorBinding·Memory·ResultDelivery·UserBrowser의 U는 업무 필드로 남는다.
 생성 시각을 기준으로 목록을 읽는 커서와 기간 정리는 저장 시각을 계속 사용한다. 별도의 사건 발생 시각을 이 값으로 바꾸지 않는다.
 
-JPQL/native bulk는 listener를 거치지 않는다. AppUser 모델 기본값, 사용자 금융 상한, Task 대화 연결 bulk는 U를 직접 기록한다.
-금융 `limit_updated_at`은 별도 업무 값이며 감사 `updated_at`만 MICROS로 맞춘다.
+JPQL/native bulk는 listener를 거치지 않는다. AppUser 모델 기본값과 Task 대화 연결 bulk는 U를 직접 기록한다.
 AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 U를 움직이지 않는다.
 나머지 생성 전용 엔티티의 사용·폐기·삭제·claim bulk는 각 업무 시각만 바꾸고 C를 보존한다.
 목록과 각 쓰기 경계는 위 ADR의 bulk 표가 갖는다.

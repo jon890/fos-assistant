@@ -293,7 +293,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     int eraseBodiesOf(@Param("ids") Collection<Long> ids, @Param("now") Instant now);
 
 
-    /** 열린 승인과 복구용 UNKNOWN, 당일 금융 합계에 필요한 성공 줄은 본문을 남긴다. */
+    /** 실행과 복구에 필요한 열린 줄의 본문을 남긴다. */
     @Query("""
             select a.id from ConnectorAction a
             where a.conversationId = :conversationId and a.bodyErasedAt is null
