@@ -34,6 +34,9 @@ const FIELD_INPUT: Record<
 /**
  * 답 아래의 로그인 카드다. 카드의 칸에 넣은 값은 Control Plane 이 사이트 로그인 칸에 넣어 제출하고, 2단계 인증은 같은 카드의 다음 칸으로
  * 받는다. 칸을 알아보지 못하는 화면만 그 자리에 원격 화면을 연다. 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 가 갖는다.
+ *
+ * <p>보던 중 새로 생긴 카드(`jump`)와 알림으로 들어온 카드(`jumpFromNotice`)는 저절로 펼친다. 대화를 열 때 이미 있던 카드는 접어 두고
+ * 「로그인하기」 로 펼친다(스펙 DECISION41, 설계 「PR1 카드의 자리(웹)」).
  */
 export function LoginCard({
   conversationId,
@@ -65,6 +68,9 @@ export function LoginCard({
   );
   const { state } = login;
   const close = () => onScreenChange(false);
+  const [expanded, setExpanded] = useState(Boolean(jump || jumpFromNotice));
+  // 펼치라는 신호가 뒤에 와도 펼친다. 한 번 펼친 카드는 신호가 꺼져도 접지 않는다
+  if ((jump || jumpFromNotice) && !expanded) setExpanded(true);
 
   useEffect(() => {
     if (jump) card.current?.scrollIntoView({ block: "nearest" });
@@ -84,6 +90,7 @@ export function LoginCard({
     <section
       ref={card}
       data-testid="login-card"
+      data-expanded={expanded}
       className="mt-2 space-y-2 rounded-lg border border-border bg-card p-3 text-card-foreground"
     >
       <div>
@@ -93,7 +100,7 @@ export function LoginCard({
         </p>
       </div>
       {!screenOpen && shown ? <Notice variant="error">{shown}</Notice> : null}
-      {text && !screenOpen ? (
+      {text && !screenOpen && (expanded || state?.step === "DONE") ? (
         <p data-testid="login-card-text" className="text-sm">
           {text}
         </p>
@@ -142,6 +149,19 @@ export function LoginCard({
             </Button>
           </div>
         ) : null
+      ) : !expanded ? (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setExpanded(true)}>
+            로그인하기
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => onDone(handoff, stop)}
+          >
+            {stop.label}
+          </Button>
+        </div>
       ) : (
         <LoginForm
           handoffId={handoff.handoffId}

@@ -43,6 +43,7 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   const row = page.getByTestId("assistant-message").last();
   const card = row.getByTestId("login-card");
   await expect(card).toContainText("로그인이 필요해요");
+  await expect(card).toHaveAttribute("data-expanded", "true");
   await expect(card).toContainText("네이버 쇼핑");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(page.getByTestId("task-progress")).toHaveCount(0);
@@ -94,7 +95,7 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 남는다", async ({
+test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 접힌 채 남는다", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -109,15 +110,16 @@ test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 남는다
 
   await page.goto(`/chat/${conversationId}`);
 
-  await expect(
-    page.getByTestId("message-scroll").getByTestId("login-card"),
-  ).toHaveCount(1);
+  const loose = page.getByTestId("message-scroll").getByTestId("login-card");
+  await expect(loose).toHaveCount(1);
+  await expect(loose).toHaveAttribute("data-expanded", "false");
+  await expect(loose.getByRole("button", { name: "로그인하기" })).toBeVisible();
   await expect(
     page.getByTestId("assistant-message").last().getByTestId("login-card"),
   ).toHaveCount(0);
 });
 
-test("보던 중 생긴 로그인 카드로 이동하고, 같은 알림을 다시 열어도 이동한다", async ({
+test("보던 중 생긴 로그인 카드로 이동해 펼치고, 같은 알림을 다시 열어도 이동한다", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -150,6 +152,7 @@ test("보던 중 생긴 로그인 카드로 이동하고, 같은 알림을 다�
   await events.bump();
   const card = page.getByTestId("login-card");
   await expect(card).toHaveAttribute("data-scrolls", "1");
+  await expect(card).toHaveAttribute("data-expanded", "true");
 
   for (const count of [2, 3]) {
     await page.evaluate((id) => {
@@ -208,6 +211,9 @@ async function cardWithLogin(
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("assistant-message").last().getByTestId("login-card");
   await expect(card).toContainText("네이버 로그인이 필요해요");
+  // 대화를 열 때 이미 있던 카드는 접혀 있다
+  await expect(card).toHaveAttribute("data-expanded", "false");
+  await card.getByRole("button", { name: "로그인하기" }).click();
   return { card, posts, closes };
 }
 
