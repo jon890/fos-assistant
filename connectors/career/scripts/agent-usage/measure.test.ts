@@ -6,7 +6,7 @@ import { measureUsage, parseMeasurement } from "./measure.ts";
 
 const valid = {
   months: [
-    { month: "2026.03", claude_tokens: 1200, codex_tokens: 500, claude_cost: 0.01, codex_cost: 0.0, sessions: 2, unpriced_tokens: 7 },
+    { month: "2026.03", claude_tokens: 1200, codex_tokens: 500, claude_cost: 0.01, codex_cost: 0.0, sessions: 2, unpriced_tokens: 7, agent_hours: 12.5, wall_hours: 4 },
   ],
   total: { tokens: 1700, claude_cost: 0.01, codex_cost: 0.0, total_cost: 0.01, sessions: 2, unpriced_tokens: 7 },
 };
@@ -23,7 +23,7 @@ function messageOf(action: () => unknown): string {
 describe("parseMeasurement", () => {
   test("month 를 YYYY-MM 으로 바꾸고 나머지 값을 그대로 돌려준다", () => {
     expect(parseMeasurement(JSON.stringify(valid))).toEqual([
-      { month: "2026-03", claudeTokens: 1200, codexTokens: 500, claudeCostUsd: 0.01, codexCostUsd: 0, sessions: 2, unpricedTokens: 7 },
+      { month: "2026-03", claudeTokens: 1200, codexTokens: 500, claudeCostUsd: 0.01, codexCostUsd: 0, sessions: 2, unpricedTokens: 7, agentHours: 12.5, wallHours: 4 },
     ]);
   });
 
