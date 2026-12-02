@@ -55,12 +55,14 @@ test("ticket 을 받은 worker 는 부모 cwd 의 .env 에 있는 whitelist 밖�
     );
     expect(await parent.exited).toBe(0);
     const deadline = Date.now() + 5_000;
-    while (!(await readFile(`${jobFile}.env-after`, "utf8").catch(() => ""))) {
+    let state = await readState(dir, jobId);
+    while (!state || state.status === "running") {
       if (Date.now() >= deadline)
         throw new Error("합성 worker 가 끝나지 않았다");
       await Bun.sleep(20);
+      state = await readState(dir, jobId);
     }
-    expect(await readState(dir, jobId)).toMatchObject({ status: "succeeded" });
+    expect(state.status).toBe("succeeded");
     const names = JSON.parse(await readFile(`${jobFile}.env`, "utf8"));
     expect(names).toContain("FOS_CONTENT_SAVE_TICKET");
     expect(names).not.toContain("FOS_TEST_DOTENV_SENTINEL");

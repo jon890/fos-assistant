@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.connection.domain;
 
+import com.bifos.assistant.agent.domain.Agent;
+
 /**
  * 사용자 정리가 profile 에서 뗄 바인딩 하나다(ADR-20261101 / user-purge).
  *
@@ -7,7 +9,13 @@ package com.bifos.assistant.connector.connection.domain;
  *
  * @param bindingId 바인딩 번호
  * @param profile 바인딩한 에이전트의 Hermes profile
- * @param connectorId 연결의 커넥터 번호
+ * @param connectorId 연결의 플러그인 ID
+ * @param agentId 바인딩한 에이전트 번호
+ * @param ownerUserId 에이전트의 주인 번호
  */
-public record DetachTarget(Long bindingId, String profile, String connectorId) {
+public record DetachTarget(Long bindingId, String profile, String connectorId, Long agentId, Long ownerUserId) {
+
+    public String sandboxOwner() {
+        return Agent.sandboxOwner(agentId, ownerUserId);
+    }
 }

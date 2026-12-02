@@ -17,7 +17,7 @@ covers: `connectors/career/plugin/agent-skills/career-evidence/SKILL.md`, `conne
 - 실행기 `evidence extract --input <파일> --out <파일>` 이 PDF, DOCX 를 읽을 Markdown 사본으로 바꾸고 MD, TXT 는 복사한다. 형식은 확장자로 정하고 본문 머리로 확인한다. 글이 없는 PDF 는 `EVIDENCE_NO_TEXT` 로 거절한다.
 - 같은 스킬의 「청한 일에 필요한 정보」 표를 지원 준비, 이력서, 공고 추천, 면접 연습 스킬이 시작할 때 읽는다. 지원 준비와 이력서는 근거, 공고 추천은 「커리어: 역할 선호」, 면접 연습은 「커리어: 현재 경력」 과 「커리어: 지원 상태」 가 필요하다. 없으면 시작 단계로 안내하고, 공고 추천은 지원 상태 없이도 돈다.
 - 시작 단계는 찾는 직무, 보고 싶은 공고와 회사, 경력 근거를 묻고, 동의한 맥락 문서만 기억에 남기며 회사는 공고 추천의 회사 선호에 넣는다.
-- 커리어 스킬이 셸에 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나다. 대시보드 plugin 의 정책 env 허용 목록은 그대로다.
+- 커리어 스킬이 셸에 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나다. 대시보드는 설치본 마운트를 설정한 docker 셸에서 붙인 플러그인의 설치본을 읽기 전용으로 붙이고 그 경로를 넘긴다. 사용자가 연결만으로 전문 에이전트에서 쓰려면 전문 에이전트 셸도 배포되어야 한다.
 - 사용자는 기본 대화에 PDF, DOCX, MD, TXT 문서를 올릴 수 있고, 에이전트는 실행 입력의 문서 참조 구역에 적힌 경로로 읽는다. 규칙은 [사진 첨부](../../chat/attachment/README.md) 의 "대화 문서 첨부" 가 갖는다.
 - 기본 비서는 붙여 넣은 글을 `agent_delegate` 의 `with_user_message` 로 넘긴다. Control Plane 이 원문을 "보낸 글.txt" 로 저장해 그 경로를 커리어 에이전트에게 준다. 규칙은 [에이전트 팀](../../agent/agent-team/README.md) 의 "보낸 글의 원문 넘기기" 가 갖는다.
 - GitHub 프로필 도구는 연결한 token 의 계정(`GET /user` 의 `login`)으로 `<login>/<login>` 저장소를 정한다. 한 도구 호출에서 한 번 읽는다. 운영 값 `CAREER_GITHUB_PROFILE_REPO` 와 `operator_env` 는 없다. 저장소가 없거나 권한 밖이면 만들지 않고 `CAREER_GITHUB_FORBIDDEN` 과 그 저장소 이름(`repo`)을 돌려주며, 스킬이 사용자에게 GitHub 에서 저장소를 만들거나 권한을 확인하라고 안내한다.
