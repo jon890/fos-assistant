@@ -31,7 +31,8 @@ class BundleTest(unittest.TestCase):
         result = self.bundle("--out", str(self.out), "--mcp-url", MCP_URL)
         self.assertEqual(result.returncode, 0, result.stderr)
         for relative in ("__init__.py", "plugin.yaml", "default-config.yaml.template",
-                         "profile-plugins/fos-ctx/__init__.py", "profile-plugins/fos-ctx/plugin.yaml"):
+                         "profile-plugins/fos-ctx/__init__.py", "profile-plugins/fos-ctx/plugin.yaml",
+                         "model-providers/claude-subscription/provider.json"):
             with self.subTest(relative):
                 self.assertTrue((self.out / relative).is_file(), "%s 가 묶음에 없다" % relative)
         source = ROOT / "plugins/dashboard-profile-api"

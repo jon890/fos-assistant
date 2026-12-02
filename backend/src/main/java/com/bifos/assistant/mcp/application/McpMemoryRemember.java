@@ -89,6 +89,7 @@ public class McpMemoryRemember {
         + "바로 고칠 수 없으면 고치기 제안으로 남고 사용자가 받아들이면 바뀐다. "
         + "summary 를 빈 글로 주면 요약을 지운다. "
         + "사용자가 기억 정리를 부탁하면 같은 주제의 기억을 하나로 합쳐 새로 남기고 replaces 에 대신할 옛 번호를 준다. replaces 는 memory_id 와 함께 주지 않는다. "
+        + "사용자가 확인한 뒤에 저장할 내용이거나 스킬이 제안으로 남기라고 하면 propose_only 를 true 로 준다. "
         + "건강, 금융, 신념처럼 민감한 내용은 sensitive 를 true 로 준다. "
         + "기간이 있는 상태나 이미 지난 일이면 archivable 을 true 로 준다(예: 「이번 주 출장 중이다」). "
         + "생일, 알레르기처럼 변하지 않는 사실이나 판단이 서지 않으면 주지 않는다. 한 번의 답에서 3개까지 남긴다.";
@@ -132,6 +133,8 @@ public class McpMemoryRemember {
                     Map.of("type", "boolean"),
                     "archivable",
                     Map.of("type", "boolean"),
+                    "propose_only",
+                    Map.of("type", "boolean"),
                     "replaces",
                     Map.of(
                         "type",
@@ -153,7 +156,7 @@ public class McpMemoryRemember {
      * 사람에 관한 사실 하나를 바로 저장하거나 제안으로 남기고 그 결과를 한 줄 글로 돌려준다(ADR-20261007 / memory-remember). 결과마다의
      * 글과 {@code isError} 는 이 메서드 끝의 {@code switch} 가 갖는다.
      *
-     * <p>주인은 origin 실행의 사용자다. 바로 저장할지는 모델의 인자가 아니라 실행의 출처로 정한다. 사람이 보낸 turn 의 루트
+     * <p>주인은 origin 실행의 사용자다. 바로 저장할지는 실행의 출처로 정하고 {@code propose_only} 는 제안으로 낮추기만 한다. 사람이 보낸 turn 의 루트
      * 실행이고, 부정 표지가 질문과 본문에 함께 있거나 함께 없고(ADR-20261008 / memory-remember-guard), 그 실행이 아직 바깥
      * 도구를 부르지 않았어야 한다. 하나라도 어긋나면 제안으로 내린다.
      *
@@ -162,6 +165,7 @@ public class McpMemoryRemember {
      * @param memoryId 고칠 기존 항목 번호. 없으면 null
      * @param collection 둘 collection. 없으면 null
      * @param archivable 모델이 자동 보관을 허락했는가. 새 항목에만 적고 기존 항목을 고칠 때는 쓰지 않는다
+     * @param proposeOnly 바로 저장 조건을 건너뛰고 제안으로 남기는가
      * @param replaces 새 항목이 대신할 옛 항목 번호. 합치기가 아니면 빈 목록이다(docs/features/memory/memory/spec.md 의 REQ6)
      */
     Map<String, Object> remember(
@@ -174,6 +178,7 @@ public class McpMemoryRemember {
         String collection,
         boolean sensitive,
         boolean archivable,
+        boolean proposeOnly,
         List<Long> replaces) {
         AgentExecution origin = caller.originExecution();
         MemoryAccess access = memories.accessOf(origin.agentId());
@@ -199,7 +204,7 @@ public class McpMemoryRemember {
             return failure(ToolFailureText.alternative("collection 은 소문자로 시작하는 key 다.", "collection 없이 다시 부른다"));
         }
         boolean externalRead = origin.conversationId() != null && externalRead(origin.conversationId());
-        boolean direct = !externalRead && directAllowed(caller, origin, strippedContent, strippedSummary);
+        boolean direct = !proposeOnly && !externalRead && directAllowed(caller, origin, strippedContent, strippedSummary);
         MemoryRememberResult remembered = memoryCaptures.remember(
             caller.user(),
             access,
@@ -217,10 +222,11 @@ public class McpMemoryRemember {
                 archivable,
                 replaces));
         log.info(
-            "memory remember userId={} executionId={} direct={} outcome={}",
+            "memory remember userId={} executionId={} direct={} proposeOnly={} outcome={}",
             caller.user().id(),
             origin.id(),
             direct,
+            proposeOnly,
             remembered.outcome());
         return resultOf(remembered);
     }

@@ -1,7 +1,6 @@
 package com.bifos.assistant.chat.modelchoice.application;
 
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
-import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
@@ -87,27 +86,6 @@ public class ModelTierService {
 
 
     /**
-     * 관리자가 고칠 그룹의 단계 정의와 그룹 기본 단계다.
-     *
-     * <p>에이전트를 받지 않는다. 단계 정의는 그룹의 설정이고 특정 에이전트에 매이지 않는다. 에이전트로 읽으면
-     * 관리자가 대화를 시작할 수 없는 에이전트(다른 사용자의 비공개 에이전트)를 고른 화면이 설정을 읽지 못한다.
-     * provider 를 비운 단계는 비운 채 낸다. 에이전트의 기본 provider 로 채워 보이면 저장할 때 그 값으로 굳는다.
-     */
-    @Transactional(readOnly = true)
-    public GroupModelTiers groupTiers(CurrentUser admin) {
-        if (!admin.isAdmin()) {
-            throw new ApiException(ErrorCode.FORBIDDEN, "this action is limited to the group admin");
-        }
-        ModelSetting setting = settings.read(admin.groupId());
-        return new GroupModelTiers(
-            setting.tiers().stream()
-                .map(ModelTierService::stored)
-                .toList(),
-            setting.defaultTier());
-    }
-
-
-    /**
      * 요청자의 기본 칸을 바꾼다. 대화에서 칸을 고를 때 같은 트랜잭션에서 불린다. 따로 정하는 설정 창은 없다.
      */
     @Transactional
@@ -133,6 +111,16 @@ public class ModelTierService {
      * {@code MODEL_HIDDEN}. 바뀐 칸이 그룹이 숨긴 모델일 때. 바뀐 칸이 있는데 목록을 읽지 못하면 그 오류가 그대로 나간다
      */
     public void saveGroup(CurrentUser user, List<ModelTierOptions.Tier> tiers, ModelTier defaultTier) {
+        settings.saveTiers(user.groupId(), validatedTiers(user, tiers), defaultTier);
+    }
+
+
+    /**
+     * {@link #saveGroup} 의 검사를 하고 저장할 칸 다섯을 차례대로 돌려준다. 저장은 부르는 쪽이 한다.
+     *
+     * @throws ApiException {@link #saveGroup} 과 같다
+     */
+    public List<ModelSetting.Stop> validatedTiers(CurrentUser user, List<ModelTierOptions.Tier> tiers) {
         if (!user.isAdmin()) {
             throw new ApiException(ErrorCode.FORBIDDEN, "this action is limited to the group admin");
         }
@@ -167,13 +155,10 @@ public class ModelTierService {
             visibility.requireVisible(user.groupId(), ModelChoice.stored(tier.provider(), tier.model(), null));
         }
         requireOffered(user.groupId(), changed);
-        settings.saveTiers(
-            user.groupId(),
-            normalizedTiers.stream()
-                .sorted(Comparator.comparing(ModelTierOptions.Tier::tier))
-                .map(tier -> new ModelSetting.Stop(tier.tier(), tier.provider(), tier.model(), tier.reasoningEffort()))
-                .toList(),
-            defaultTier);
+        return normalizedTiers.stream()
+            .sorted(Comparator.comparing(ModelTierOptions.Tier::tier))
+            .map(tier -> new ModelSetting.Stop(tier.tier(), tier.provider(), tier.model(), tier.reasoningEffort()))
+            .toList();
     }
 
 
@@ -400,17 +385,6 @@ public class ModelTierService {
     }
 
 
-    /** 저장된 값 그대로 담는다. 빈 칸을 채우지 않는다. */
-    private static ModelTierOptions.Tier stored(ModelSetting.Stop definition) {
-        return new ModelTierOptions.Tier(
-            definition.tier(),
-            labelOf(definition.tier()),
-            definition.provider(),
-            definition.model(),
-            definition.reasoningEffort());
-    }
-
-
     /** provider 를 뺀 단계다. {@code ADMIN} 이 아닌 요청자가 받는다. 모델과 effort 는 단계를 고르는 곳에 보인다. */
     private static ModelTierOptions.Tier withoutProvider(ModelSetting.Stop definition) {
         return new ModelTierOptions.Tier(
@@ -463,7 +437,8 @@ public class ModelTierService {
     }
 
 
-    private static String labelOf(ModelTier tier) {
+    /** 단계의 화면 이름이다. ChatGPT 의 이름을 그대로 쓴다. */
+    public static String labelOf(ModelTier tier) {
         return switch (tier) {
             case INSTANT -> "Instant";
             case MEDIUM -> "Medium";
