@@ -16,6 +16,15 @@ import {
   type ModelTier,
   type ModelTierCode,
 } from "@/lib/model-tiers";
+import {
+  PersonalCategoriesSection,
+  SharedNameField,
+  categoryChanges,
+  categoryDraftIncomplete,
+  categoryDraftOf,
+  readsToken,
+  type CategoryDraft,
+} from "@/components/admin/personal-category-settings";
 
 type Load =
   | { status: "loading" }
@@ -33,6 +42,8 @@ type TierFieldsProps = {
   item: ModelTier;
   /** 그룹 하나의 모델 목록이다. 읽지 못했으면 null 이다 */
   catalog: GroupModelCatalog | null;
+  /** 이 단계의 provider 가 켜진 개인 구독 범주의 토큰을 읽으면 그 안내를 보인다 */
+  readsToken: boolean;
   onChange(tier: ModelTierCode, patch: TierPatch): void;
 };
 
@@ -52,7 +63,7 @@ function offered(catalog: GroupModelCatalog | null, item: ModelTier): boolean {
  * <p>저장된 모델이 목록에 없거나 목록을 읽지 못했으면 저장된 값을 선택지 하나로 남긴다. 그대로 저장하거나 비울 수
  * 있고, 다른 모델은 목록에 있는 것만 고른다.
  */
-function TierFields({ item, catalog, onChange }: TierFieldsProps) {
+function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
   /** 「목록에 없음」 안내의 id 다 */
   const missingHelpId = useId();
   const storedKey =
@@ -123,6 +134,11 @@ function TierFields({ item, catalog, onChange }: TierFieldsProps) {
             목록에서 다른 모델을 고를 수 있어요.
           </p>
         ) : null}
+        {readsToken ? (
+          <p className="text-xs text-muted-foreground">
+            토큰을 넣은 사용자의 비공개 에이전트에서는 이 단계가 돌지 않아요.
+          </p>
+        ) : null}
       </div>
       <label className="grid gap-1 text-sm">
         강도
@@ -147,6 +163,43 @@ function TierFields({ item, catalog, onChange }: TierFieldsProps) {
   );
 }
 
+/** 아직 단계를 고른 적 없는 사용자가 도는 그룹 기본 단계를 고르는 칸이다 */
+function GroupDefaultTierField({
+  tiers,
+  value,
+  onChange,
+}: {
+  tiers: ModelTier[];
+  value: ModelTierCode | null;
+  onChange(tier: ModelTierCode | null): void;
+}) {
+  return (
+    <section className="grid gap-2">
+      <h3 className="text-sm font-medium">그룹 기본 단계</h3>
+      <p className="text-xs text-muted-foreground">
+        아직 단계를 고른 적 없는 사용자는 이 단계로 돌아요. 사용자가 입력창에서
+        고른 단계는 그 사용자의 다음 새 대화에도 남아요.
+      </p>
+      <label className="grid gap-1 text-sm">
+        그룹 기본 단계
+        <NativeSelect
+          value={value ?? ""}
+          onChange={(event) =>
+            onChange((event.target.value || null) as ModelTierCode | null)
+          }
+        >
+          <option value="">없음 (에이전트 기본 모델로 돌아요)</option>
+          {tiers.map((item) => (
+            <option key={item.tier} value={item.tier}>
+              {item.label}
+            </option>
+          ))}
+        </NativeSelect>
+      </label>
+    </section>
+  );
+}
+
 type Props = {
   /**
    * 「목록 새로 읽기」 뒤에 부모가 다시 읽은 그룹 목록이다. 있으면 처음 읽은 목록 대신 쓴다. 부모가 이 값만 바꾸므로
@@ -166,6 +219,9 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
     useState<ModelTierCode | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [categories, setCategories] = useState<CategoryDraft>(
+    categoryDraftOf(null),
+  );
 
   useEffect(() => {
     let active = true;
@@ -176,6 +232,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
         if (result.ok) {
           setDraftTiers(result.data.tiers);
           setGroupDefaultTier(result.data.groupDefaultTier);
+          setCategories(categoryDraftOf(result.data));
           setLoad({ status: "loaded", catalog });
         } else {
           setLoad({ status: "failed", message: result.message });
@@ -196,6 +253,11 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
     );
   });
 
+  function changeCategories(next: CategoryDraft) {
+    setSaved(false);
+    setCategories(next);
+  }
+
   function updateDraft(tierCode: ModelTierCode, patch: TierPatch) {
     setSaved(false);
     setDraftTiers((current) =>
@@ -209,7 +271,11 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
     event.preventDefault();
     setSaveFailed(false);
     setSaved(false);
-    const result = await saveGroupTiers(draftTiers, groupDefaultTier);
+    const result = await saveGroupTiers(
+      draftTiers,
+      groupDefaultTier,
+      categoryChanges(categories),
+    );
     if (result.ok) setSaved(true);
     else setSaveFailed(true);
   }
@@ -243,32 +309,15 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
           돌아요.
         </p>
       ) : null}
-      <section className="grid gap-2">
-        <h3 className="text-sm font-medium">그룹 기본 단계</h3>
-        <p className="text-xs text-muted-foreground">
-          아직 단계를 고른 적 없는 사용자는 이 단계로 돌아요. 사용자가
-          입력창에서 고른 단계는 그 사용자의 다음 새 대화에도 남아요.
-        </p>
-        <label className="grid gap-1 text-sm">
-          그룹 기본 단계
-          <NativeSelect
-            value={groupDefaultTier ?? ""}
-            onChange={(event) => {
-              setSaved(false);
-              setGroupDefaultTier(
-                (event.target.value || null) as ModelTierCode | null,
-              );
-            }}
-          >
-            <option value="">없음 (에이전트 기본 모델로 돌아요)</option>
-            {draftTiers.map((item) => (
-              <option key={item.tier} value={item.tier}>
-                {item.label}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
-      </section>
+      <SharedNameField draft={categories} onChange={changeCategories} />
+      <GroupDefaultTierField
+        tiers={draftTiers}
+        value={groupDefaultTier}
+        onChange={(tier) => {
+          setSaved(false);
+          setGroupDefaultTier(tier);
+        }}
+      />
       <section className="grid gap-2">
         <h3 className="text-sm font-medium">단계별 모델</h3>
         <p className="text-xs text-muted-foreground">
@@ -286,10 +335,15 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
             key={item.tier}
             item={item}
             catalog={catalog}
+            readsToken={readsToken(categories, item.provider)}
             onChange={updateDraft}
           />
         ))}
       </section>
+      <PersonalCategoriesSection
+        draft={categories}
+        onChange={changeCategories}
+      />
       {hasIncompleteTierMapping ? (
         <p role="alert" className="text-sm text-destructive">
           모델과 강도는 함께 골라 주세요.
@@ -302,7 +356,12 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
       ) : null}
       {saved ? <Notice variant="success">저장했어요</Notice> : null}
       <div>
-        <Button type="submit" disabled={hasIncompleteTierMapping}>
+        <Button
+          type="submit"
+          disabled={
+            hasIncompleteTierMapping || categoryDraftIncomplete(categories)
+          }
+        >
           저장
         </Button>
       </div>

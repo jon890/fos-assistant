@@ -34,13 +34,16 @@
 
 ### 1-1. `web/src/lib/provider-label.ts` 수정
 
-`sharedCategoryName(sharedName, nameSource): string` 순수 함수를 둔다. 저장된 이름이 있으면 그것, 아니면 `providerLabel(nameSource) ?? "기본 모델"`. 이 파일은 `@/` import 가 없어 `node --test` 가 읽는다(rule-59). `web/eslint.config.mjs` 의 `NODE_TEST_READ_FILES` 에 `src/lib/provider-label.ts` 가 없으면 더한다.
+`sharedCategoryName(sharedName, nameSource): string` 순수 함수를 둔다. 저장된 이름이 있으면 그것, 아니면 `providerLabel(nameSource) ?? "기본 모델"`. 이 파일은 `@/` import 가 없어 `node --test` 가 읽는다(rule-59). 이미 `test/unit/provider-label.test.ts` 가 이 파일을 node 로 읽는다.
 
 ### 2. `web/src/components/admin/personal-category-settings.tsx` 신규
 
 범주 하나를 그리는 `PersonalCategorySettings`. 「{categoryName} 켜기」 체크 칸, 단계 다섯마다 모델(선언 `models` 에서만, 「비워 두기」 포함)과 강도(고른 모델의 `efforts`) 고르기. `declared` 거짓이면 「Hermes 에 이 provider 선언이 없어요. 끄는 것만 할 수 있어요」, `installable` 거짓이면 「Hermes 에 {categoryName} 구독 provider 가 없어요」 를 보이고 켜기 칸을 끈다(이미 켜진 범주는 끌 수 있다). 켰는데 채운 칸이 없으면 「단계를 하나 이상 골라 주세요」.
 
 ### 3. `web/src/components/admin/group-tier-settings.tsx` 수정
+
+`GroupTierSettings` 는 함수 길이 경고(150줄) 바로 아래다. 범주 상태는 `personal-category-settings.tsx` 의 `CategoryDraft` 한 값과 도우미(`categoryDraftOf`, `categoryChanges`, `readsToken`, `categoryDraftIncomplete`), 부품(`SharedNameField`, `PersonalCategoriesSection`)으로 두고, 그룹 기본 단계 칸은 같은 파일의 작은 부품 `GroupDefaultTierField` 로 뺀다.
+
 
 - 「공용 범주 이름」 입력 칸(`maxLength` 64)을 맨 위에 둔다. 처음 값은 `sharedCategoryName`
 - 범주 칸과 상관없이 「개인 구독 범주」 소제목 아래 안내를 둔다. `providersRead` 거짓이면 「Hermes 의 provider 선언을 읽지 못했어요. 지금은 개인 구독 범주를 켤 수 없어요」, 읽었는데 `personal` 이 비었으면 「Hermes 에 개인 구독 provider 선언이 없어요」. 문구에 서비스 이름을 쓰지 않는다(설계 「책임과 경계」). 옛 backend 응답에 새 칸이 없으면 `personal` 은 빈 목록, `providersRead` 는 거짓으로 읽는다
@@ -60,7 +63,7 @@
 
 ### 5. 기능 문서
 
-`docs/features/admin/claude-subscription/README.md` 의 `상태:` 를 「일부 구현」 으로 바꾸고 「요구」 를 관리자 화면에서 지금 되는 것(공용 범주 이름, Claude 범주 켜기와 단계표, 사용자 화면은 아직 그대로)으로 고친다. `covers:` 줄에 `GroupModelSettingService.java` 를 더한다. 그 뒤 `node scripts/docs/move-features.ts` 로 영역 목록을 다시 만든다.
+`docs/features/admin/claude-subscription/README.md` 의 `상태:` 를 「일부 구현」 으로 바꾸고 「요구」 를 관리자 화면에서 지금 되는 것(공용 범주 이름, Claude 범주 켜기와 단계표, 사용자 화면은 아직 그대로)으로 고친다. `covers:` 줄에 `GroupModelSettingService.java` 를 더한다. 그 뒤 `node scripts/docs/move-features.ts` 로 영역 목록을 다시 만든다. ADR-20261201 / personal-subscription 의 「아직 구현하지 않았다」 줄을 지금 구현 범위로 고친다.
 
 ## 검증
 
@@ -78,10 +81,10 @@ node --test test/repo/doc-files.test.ts
 |---|---|
 | `web/src/lib/model-tiers.ts` | 수정 |
 | `web/src/lib/provider-label.ts` | 수정 |
-| `web/eslint.config.mjs` | 수정 |
 | `web/src/components/admin/personal-category-settings.tsx` | 신규 |
 | `web/src/components/admin/group-tier-settings.tsx` | 수정 |
 | `web/test/unit/shared-category-name.test.ts` | 신규 |
 | `web/test/browser/admin-model-tiers.spec.ts` | 수정 |
 | `docs/features/admin/claude-subscription/README.md` | 수정 |
+| `docs/adr/ADR-20261201-personal-subscription.md` | 수정 |
 | `docs/features/admin/README.md` | 수정 |
