@@ -467,12 +467,16 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `title` | 필수. 카드 제목이고 앞뒤 빈칸을 뺀 40자까지다 |
 | `prompt` | 필수. 「시작하기」 가 기본 대화에 사람이 보낸 글로 보낸다. 300자까지다 |
 | `description` | 선택. 카드의 한 줄 설명이고 80자까지다 |
+| `category` | 선택. 범주 이름이고 `^[a-z0-9][a-z0-9-]{0,39}$` 다. 화면이 아는 이름은 `daily`, `mail`, `writing`, `shopping`, `money`, `other` 이고 목록은 [`web/src/lib/use-cases.ts`](../web/src/lib/use-cases.ts) 의 `USE_CASE_CATEGORIES` 가 갖는다. 모르는 이름은 "그 밖" 으로 보인다 |
+| `icon` | 선택. 카드 아이콘의 lucide 이름이고 `category` 와 같은 형식이다. 쓸 수 있는 이름은 같은 파일의 `USE_CASE_ICONS` 가 갖고, 모르는 이름은 기본 아이콘으로 보인다 |
 
 - 한 플러그인에 8개까지다. 넘으면 앞 8개만 쓴다
 - 다른 칸이 있거나 위 검사에 어긋난 사례는 그 사례만 빼고 경고 로그를 남긴다. 플러그인은 카탈로그에 남는다
 - 글은 사람이 보내는 말투로 쓰고, 그 플러그인의 도구로 바로 할 수 있는 일만 둔다. 되돌리기 어려운 쓰기(금융 주문 같은 것)는 두지 않는다
 - `assistant.json` 이 없는 표준 플러그인은 사례를 선언하지 못한다
 - 이 저장소의 플러그인은 사례를 하나 이상 둔다. `test_connectors_contract.py` 가 본다
+- 이 저장소의 사례는 화면이 아는 `category` 와 `icon` 을 선언한다. `test/repo/use-case-looks.test.ts` 가 본다. 목록에 없는 아이콘이 필요하면 그 파일과 `web/src/components/use-cases/use-case-look.tsx` 에 함께 더한다
+- `category`, `icon` 을 모르는 옛 대시보드 plugin 은 두 칸이 있는 사례를 뺀다. 대시보드 plugin 을 먼저 배포한다
 
 ### 정기 작업 선언
 
