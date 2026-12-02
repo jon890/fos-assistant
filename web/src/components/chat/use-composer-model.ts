@@ -50,14 +50,15 @@ export function useComposerModel({
   }
 
   /**
-   * 고른 칸을 대화에 저장한다. 대화가 아직 없으면 사진을 먼저 올릴 때처럼 빈 대화를 만든다.
+   * 고른 범주와 칸을 대화에 저장한다. 대화가 아직 없으면 사진을 먼저 올릴 때처럼 빈 대화를 만든다.
    *
    * <p>대화를 만든 것은 `ensureConversationId` 가 이미 알렸으므로 여기서 다시 알리지 않는다. 서버는 같은 저장에서
    * 사용자 기본 칸도 바꾼다.
    */
   async function saveModelTier(
     mode: "TIER",
-    tier: ModelTierCode,
+    tier: ModelTierCode | null,
+    category: string,
   ): Promise<ModelTierSaveResult> {
     setSavingModel(true);
     try {
@@ -68,6 +69,7 @@ export function useComposerModel({
         targetConversationId,
         mode,
         tier,
+        category,
       );
       if (!result.ok) return "failed";
       onModelChoiceSaved(result.data);
