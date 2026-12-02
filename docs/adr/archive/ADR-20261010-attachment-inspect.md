@@ -1,6 +1,7 @@
 ## ADR-20261010 / attachment-inspect: 현재 실행이 같은 대화의 원본 사진을 native 도구 결과로 다시 읽는다
 
-- **status**: `accepted`
+- **status**: `superseded`
+- **대체된 부분**: 결정 전체를 [ADR-20261202 / attachment-inspect-tool](../ADR-20261202-attachment-inspect-tool.md) 가 대체했다(2026-12-02 ADR 정리). 오래 남길 결정과 기각한 대안만 그 ADR 로 옮겼다. 원본의 나머지 내용은 당시의 맥락과 작업 기록이다.
 - Date: 2026-10-10
 
 ### 결정

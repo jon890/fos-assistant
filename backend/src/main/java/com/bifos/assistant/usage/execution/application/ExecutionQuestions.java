@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 사람이 보낸 turn 의 실행과 그 질문 메시지를 잇는다(ADR-20261007 / memory-remember, ADR-20261102 / table-reduce-r2).
+ * 사람이 보낸 turn 의 실행과 그 질문 메시지를 잇는다(ADR-20261007 / memory-remember, ADR-20261202 / table-drop-steps).
  *
  * <p>잇는 값은 실행 줄의 {@code question_message_id} 하나다. 질문 메시지의 내용과 보낸 사람은 대화 쪽이 읽는다.
  */

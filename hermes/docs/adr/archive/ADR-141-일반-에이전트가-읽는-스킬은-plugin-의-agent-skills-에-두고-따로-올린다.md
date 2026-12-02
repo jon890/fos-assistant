@@ -14,7 +14,8 @@
 > 그래서 `plugin/agent-skills/proactive-check/` 와 `plugin/scripts/agent-skill-eval.ts`, 합성 fixture 평가를 지웠다. `agent-skills/` 폴더는 외부 환경이 경로를 마운트하므로 `README.md` 만 두고 남긴다.
 > 아래 결정은 이 폴더에 스킬을 다시 둘 때의 규칙으로만 남는다. 「지금 이 폴더에 올릴 스킬은 없다」 는 2026-11-20 개정으로 바뀌었다.
 
-- **status**: `accepted`
+- **status**: `superseded`
+- **대체된 부분**: 결정 전체가 대체됐다. 스킬을 따로 올리는 대신 붙이기로 설치하는 것은 [ADR-20261120 / plugin-agent-skills](../ADR-20261120-plugin-agent-skills.md) 가, 스킬 원본을 모두 `agent-skills/` 에 두고 셸 실행 공간에서 돌리는 것은 [ADR-148](../ADR-148-지원-준비는-비서의-셸-실행-공간에서-하고-작업본-동기화와-노트북-전용-스킬을-두지-않는다.md) 이 정한다. `connector-skills/` 와 `skills/` 디렉터리는 없어졌다. 아래 본문은 당시의 맥락이다.
 - **결정**:
   - **fos-assistant 의 일반 커리어 에이전트가 읽는 스킬은 `plugin/agent-skills/` 에 둔다.** 첫 스킬이던 먼저 살펴보기의 커리어 지침 `proactive-check` 는 개정으로 지웠다.
     `plugin.json` 의 `skills` 는 `connector-skills/` 그대로 둔다. 그래서 이 디렉터리는 연결용 에이전트의 지침에도, Claude Code 의 plugin 스킬에도 실리지 않는다.
@@ -27,7 +28,7 @@
 - **맥락**:
   - fos-assistant 의 먼저 살펴보기(fos-assistant ADR-080, ADR-081)는 에이전트에 켜진 `proactive-check` 스킬을 Control Plane 이 읽게 해 분야의 판단을 맡긴다. 그 분야 지침을 분야 패키지가 소유한다.
   - 살펴보기는 커넥터 에이전트가 아니라 웹 도구와 위임 도구를 가진 일반 에이전트에서 돈다. 커넥터 에이전트는 Memory 를 받지 않아 개인화를 할 수 없다.
-  - `connector-skills/` 는 연결용 에이전트의 지침으로 합쳐지고 8,000자 상한이 있다. 대화용 스킬 셋이 이미 그 대부분을 쓴다. `skills/` 는 로컬 실행기를 부르는 Claude Code 전용이다([ADR-139](archive/ADR-139-plugin-의-대화용-스킬과-claude-code-전용-스킬을-디렉터리로-나눈다.md)).
+  - `connector-skills/` 는 연결용 에이전트의 지침으로 합쳐지고 8,000자 상한이 있다. 대화용 스킬 셋이 이미 그 대부분을 쓴다. `skills/` 는 로컬 실행기를 부르는 Claude Code 전용이다([ADR-139](ADR-139-plugin-의-대화용-스킬과-claude-code-전용-스킬을-디렉터리로-나눈다.md)).
   - 지침이 맥락에 따라 다른 영역을 고르는지는 Control Plane 의 시험 대역으로 보일 수 없다. 모델과 지침의 몫이라 분야 패키지 쪽 평가가 필요하다.
 - **대안 기각**:
   - `connector-skills/` 에 둔다: 커넥터와 함께 배포된다. 그러나 연결용 에이전트 지침에 합쳐져 그 에이전트가 따를 수 없는 위임 지시가 섞이고, 8,000자 상한을 넘는다.

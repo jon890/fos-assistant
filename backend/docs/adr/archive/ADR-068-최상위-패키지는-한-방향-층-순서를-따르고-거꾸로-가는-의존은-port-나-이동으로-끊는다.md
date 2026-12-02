@@ -1,12 +1,13 @@
 ## ADR-068: 최상위 패키지는 한 방향 층 순서를 따르고 거꾸로 가는 의존은 port 나 이동으로 끊는다
 
-- **status**: `accepted`
+- **status**: `superseded`
 - **결정**: backend 의 최상위 패키지를 아래에서 위로 다음 순서에 둔다. 위 패키지는 아래 패키지를 쓰고, 아래 패키지는 위 패키지를 import 하지 않는다.
   `hermes`, `user`, `model`, `agent`, `skill`, `usage`, `memory`, `context`, `chat`, `orchestration`, `mcp`, `people`, `connector` 순이다. `shared` 는 이 순서 밖이고 어느 패키지도 쓰지 않는다.
   이 순서에서 거꾸로 가는 의존은 아래 셋 가운데 하나로 끊는다.
   - 타입을 아래 패키지로 옮긴다.
   - 아래 패키지의 `application` 에 port 인터페이스를 두고 위 패키지의 `application` 이 구현한다.
   - 조율하는 일을 위 패키지의 서비스로 옮긴다.
+- **대체된 부분**: 결정 전체를 [ADR-20261202 / package-layer-direction](../ADR-20261202-package-layer-direction.md) 가 대체했다(2026-12-02 ADR 정리). 오래 남길 결정과 기각한 대안만 그 ADR 로 옮겼다. 원본의 나머지 내용은 당시의 맥락과 작업 기록이다.
 
   끊는 간선 12 개와 방법이다.
 
@@ -38,7 +39,7 @@
   | S2 | `ControlPlaneJwtFilter` 는 `shared.auth` 의 port 로 사용자를 받고 `user.application` 이 구현한다 |
   | S3 | `SecurityConfig` 는 `shared.auth` 의 필터 타입으로 MCP 토큰 필터를 받고 `mcp` 가 그 타입을 구현한다 |
 
-- **맥락**: `TOP_LEVEL_PACKAGES_FREE_OF_CYCLES` 의 기준에 순환 간선 38 개가 얼려 있었다([ADR-042](../../../docs/adr/ADR-042-코드-품질-규칙은-도구-설정이-갖고-기존-위반은-기준-파일에-둔다.md)).
+- **맥락**: `TOP_LEVEL_PACKAGES_FREE_OF_CYCLES` 의 기준에 순환 간선 38 개가 얼려 있었다([ADR-042](../../../../docs/adr/ADR-042-코드-품질-규칙은-도구-설정이-갖고-기존-위반은-기준-파일에-둔다.md)).
   `agent`, `chat`, `context`, `mcp`, `memory`, `orchestration`, `people`, `skill`, `usage`, `user` 열 개가 한 순환 덩어리였다.
   2026-10-03 에 import 로 간선을 뽑아 보니 기준에 든 38 개 가운데 위 순서에서 거꾸로 가는 간선은 12 개이고 클래스 참조로는 43 개였다. 12 는 끊어야 하는 간선의 최소 수다.
   `model` 은 그때 없던 패키지다. C2 로 만들며 `user` 바로 위에 둔다.
@@ -62,5 +63,5 @@
     - 새 최상위 패키지를 만들 때마다 순서의 어느 자리인지 정해야 한다.
     - `people` 은 MCP 토큰을 발급하므로 `mcp` 보다 위에 있어야 한다.
     - `chat` 이 흐름의 계약과 추천 질문까지 가져 더 커진다.
-- **적용 범위**: `backend/src/main/java/com/bifos/assistant` 의 최상위 패키지. 패키지마다 맡는 책임은 [`backend/docs/code-architecture.md`](../code-architecture.md) 가, 검사는 `ArchitectureRules.java` 가 갖는다.
+- **적용 범위**: `backend/src/main/java/com/bifos/assistant` 의 최상위 패키지. 패키지마다 맡는 책임은 [`backend/docs/code-architecture.md`](../../code-architecture.md) 가, 검사는 `ArchitectureRules.java` 가 갖는다.
   패키지 안의 층 방향(`presentation`, `application`, `infra`, `domain`)은 이 결정과 따로이고 `LAYER_DIRECTION` 이 검사한다.

@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * 허용 목록에 있는 사람이 처음 로그인할 때 그 사람의 에이전트를 만든다.
  *
- * <p>{@code user} 는 {@code people} 과 {@code agent} 보다 아래 패키지라 이 일을 직접 하지 못한다(ADR-068).
+ * <p>{@code user} 는 {@code people} 과 {@code agent} 보다 아래 패키지라 이 일을 직접 하지 못한다(ADR-20261202 / package-layer-direction).
  * 그래서 {@code user} 가 둔 {@link FirstSignInListener} 를 여기서 구현한다. 트랜잭션을 따로 열지 않고
  * 부르는 쪽의 트랜잭션 안에서 돈다. 에이전트를 저장하지 못하면 사용자 저장도 함께 되돌려진다.
  *

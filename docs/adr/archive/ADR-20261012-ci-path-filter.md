@@ -1,6 +1,7 @@
 ## ADR-20261012 / ci-path-filter: PR CI 는 바뀐 파일이 입력인 job 만 돌리고, 필수 검사는 건너뛴 까닭까지 판정한다
 
-- **status**: `accepted`
+- **status**: `superseded`
+- **대체된 부분**: 결정 전체를 [ADR-20261202 / ci-job-selection](../ADR-20261202-ci-job-selection.md) 가 대체했다(2026-12-02 ADR 정리). 오래 남길 결정과 기각한 대안만 그 ADR 로 옮겼다. 원본의 나머지 내용은 당시의 맥락과 작업 기록이다.
 - Date: 2026-10-12
 
 ### 맥락

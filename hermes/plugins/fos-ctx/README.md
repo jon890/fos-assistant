@@ -80,7 +80,7 @@ helper 의 stderr 는 버린다. traceback 에 원격 응답 글이 섞일 수 �
 hook 이 서명 전에 막은 호출은 모델에게 정해 둔 글만 주고 단계 코드는 경고에만 남긴다.
 사진별 3회, 같은 호출 2회, 실행 전체 90회까지이며 30장 모두 전체·영역 조회를 할 수 있다.
 
-근거는 [ADR-20261010 / attachment-inspect](../../../docs/adr/ADR-20261010-attachment-inspect.md)다.
+근거는 [ADR-20261202 / attachment-inspect-tool](../../../docs/adr/ADR-20261202-attachment-inspect-tool.md)다.
 등록·서명·HTTP 실패는 `test_attachment_inspect.py`, 실제 Hermes 함수의 native 변환과 오류 사건은
 `test_attachment_native_contract.py`가 `HERMES_SOURCE`를 받아 확인한다. 실제 provider 수용은 배포 뒤 왕복으로 확인한다.
 
