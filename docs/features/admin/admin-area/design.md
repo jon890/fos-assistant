@@ -44,7 +44,7 @@
 
 `usage.tree.application` 에 `RootExecutionQuery.recentFailures(Collection<Long> userIds, Instant since, int limit)` 를 더하고 `usage.tree.application.dto.RecentFailures(long total, List<FailedRoot> recent)` 를 낸다. `FailedRoot` 는 `id, userId, agentName, startedAt, errorCode` 이고 `RootExecutionQuery` 가 `FailedExecutionRow` 를 옮겨 만든다. `RootExecutionQuery` 는 클래스에 트랜잭션을 열지 않지만, 이 메서드는 `@Transactional(readOnly = true)` 로 수와 최근 세 건을 한 트랜잭션에서 읽는다. 따로 읽으면 사이에 생긴 실패로 수보다 많은 줄이 보일 수 있다. `userIds` 가 비면 질의하지 않고 0건을 낸다(빈 `in` 절은 데이터베이스마다 다르게 돈다. `idsHavingChildren` 과 같은 까닭).
 
-**기간.** `since` 는 서울 날짜로 6일 전의 0시다(오늘 포함 7일). 서울 시간대는 `UsageController.HOUSEHOLD_ZONE` 과 같은 값을 쓴다. 지금 그 상수는 세 곳에 따로 있고 주석이 함께 고치라고 적어 두었다. 네 번째 자리가 생기므로 그 주석에 이 자리를 더한다.
+**기간.** `since` 는 서울 날짜로 6일 전의 0시다(오늘 포함 7일). 날짜 경계는 서비스 시간대 설정으로 계산한다.
 
 **월 합계.** `UsageSummaryService.monthly(Collection<Long> userIds, Instant from, Instant to)` 를 더한다. 사용자마다 기존 `monthly(Long, ...)` 를 불러 `MonthlyUsageSummary` 를 칸마다 더한다. 질의를 새로 쓰지 않으므로 자식 원장 줄과 사건 관측의 규칙이 한 곳에 남는다. 가족 그룹은 사용자가 몇 명이라 질의 수가 사람 수에 비례해도 부담이 없다. 응답의 `totalExecutions` 는 지금 `MonthlyCostView` 처럼 `pricedExecutions + unpricedExecutions` 다.
 

@@ -15,7 +15,7 @@ import org.springframework.validation.annotation.Validated;
  * @param minInterval 반복 시각의 최소 간격
  * @param maxRunsPerDay 사용자당 24시간 안의 발화 수. 1 이상
  * @param briefingAutoCreate 첫 로그인과 기동 직후에 아침 브리핑 줄이 없는 사용자에게 만들어 주는가. 검사는 끄고 그 메서드를 직접 부른다
- * @param connectorTaskSweepCron 플러그인이 선언한 정기 작업 가운데 빠진 것을 만드는 매일 돌기의 시각(Asia/Seoul). {@code -} 이면 기동 직후에도 돌지 않는다
+ * @param connectorTaskSweepCron 플러그인이 선언한 정기 작업 가운데 빠진 것을 만드는 매일 돌기의 시각(서비스 시간대). {@code -} 이면 기동 직후에도 돌지 않는다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.task")

@@ -1,5 +1,6 @@
 package com.bifos.assistant.admin.usage.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.admin.usage.application.dto.OverviewFailures;
 import com.bifos.assistant.admin.usage.application.dto.OverviewMonthly;
 import com.bifos.assistant.quality.application.EvaluationUserService;
@@ -13,7 +14,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -34,14 +34,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AdminOverviewService {
 
-    /**
-     * 가족이 사는 곳의 달력으로 날과 달을 끊는다.
-     *
-     * <p>같은 시간대를 {@code UsageController.HOUSEHOLD_ZONE}, {@code UsageBreakdownAdminController.HOUSEHOLD_ZONE},
-     * {@code AgentExecutionRepository.sumByDayBetween} 의 질의도 갖는다. 가족이 사는 곳이 바뀌면 네 자리를 함께 고친다.
-     */
-    private static final ZoneId HOUSEHOLD_ZONE = ZoneId.of("Asia/Seoul");
-
     /** 오늘을 포함해 세는 날 수다. 주마다 한 번 열어도 빠짐없이 보이는 기간이다. */
     private static final int FAILURE_DAYS = 7;
 
@@ -53,14 +45,15 @@ public class AdminOverviewService {
     private final UsageSummaryService summaries;
     private final EvaluationUserService evaluationUsers;
     private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
 
 
     /** 서울 날짜로 오늘을 포함한 7일 동안 그룹에서 실패한 루트 실행 수와 최근 세 건이다. */
     public OverviewFailures failures(CurrentUser admin) {
         Map<Long, String> names = members(admin, evaluationUsers.idIn(admin.groupId()));
-        Instant since = LocalDate.now(clock.withZone(HOUSEHOLD_ZONE))
+        Instant since = LocalDate.now(clock.withZone(serviceTime.zone()))
             .minusDays(FAILURE_DAYS - 1L)
-            .atStartOfDay(HOUSEHOLD_ZONE)
+            .atStartOfDay(serviceTime.zone())
             .toInstant();
         RecentFailures failures = rootExecutions.recentFailures(names.keySet(), since, RECENT_LIMIT);
         return new OverviewFailures(
@@ -80,9 +73,9 @@ public class AdminOverviewService {
 
     /** 그룹 전체의 이번 달 합계다. 달의 경계와 금액 계산은 「사용량과 비용」 요약 탭과 같다. */
     public OverviewMonthly monthly(CurrentUser admin) {
-        YearMonth month = YearMonth.now(clock.withZone(HOUSEHOLD_ZONE));
-        Instant from = month.atDay(1).atStartOfDay(HOUSEHOLD_ZONE).toInstant();
-        Instant to = month.plusMonths(1).atDay(1).atStartOfDay(HOUSEHOLD_ZONE).toInstant();
+        YearMonth month = YearMonth.now(clock.withZone(serviceTime.zone()));
+        Instant from = month.atDay(1).atStartOfDay(serviceTime.zone()).toInstant();
+        Instant to = month.plusMonths(1).atDay(1).atStartOfDay(serviceTime.zone()).toInstant();
         Optional<Long> evaluationId = evaluationUsers.idIn(admin.groupId());
         MonthlyUsageSummary sum = summaries.monthly(members(admin, evaluationId).keySet(), from, to);
         OverviewMonthly.Evaluation evaluation = evaluationId
