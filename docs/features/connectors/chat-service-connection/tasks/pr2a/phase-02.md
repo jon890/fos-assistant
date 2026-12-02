@@ -25,6 +25,7 @@
 - 기록 트랜잭션은 `PROPAGATION_REQUIRES_NEW` 템플릿으로 연다. 부르는 쪽 트랜잭션이 되돌아가도 사건은 남는다.
 - 재로그인은 그 단계의 칸만 푼다. `fillAll` 이 `fields`(`cardFields(step)`)를 넘기고, `open` 은 넘긴 칸만 복호화한다. 아이디만 받는 단계면 비밀번호를 풀지 않는다.
 - 결과 기록이 실패하면 경고만 남긴다. 접근 사건은 이미 커밋됐다.
+- 목록을 열 때마다 줄마다 `owner_view` 사건이 하나씩 쌓인다. 설계가 모든 복호화 시도를 남기라고 정했고 칸은 `MEDIUMTEXT` 라 공통 작업 기록으로 옮길 때까지 크기는 버틴다. 옮길 때 이 임시 기록을 걷는다(`deferred`). PR 본문 결정에 적는다.
 
 ## 작업 항목
 
@@ -41,7 +42,7 @@
 
 ### 3. `BrowserRelogin`
 
-`fillAll` 에 실행 번호(`attempt` 의 `originExecutionId`)를 넘기고, `open(userId, site, executionId, Set.copyOf(fields))` 로 부른다.
+`attempt` 의 `originExecutionId` 를 `seated`, `drive` 를 거쳐 `fillAll` 까지 넘기고, `open(userId, site, executionId, Set.copyOf(fields))` 로 부른다.
 
 ### 4. 문서
 
@@ -53,6 +54,7 @@
 - `SavedLoginHistoryTest`: `accesses` 왕복, 90일 정리에서 남음, 결과 붙이기.
 - `SavedLoginsTest`: 열기 전에 사건이 커밋됨(기록 저장을 실패시키면 `open` 이 빈 값이고 복호화를 부르지 않음), 아이디 단계에서 비밀번호를 풀지 않음, 목록의 아이디도 사건을 남김, 사건에 값과 암호문이 없음, `sweep` 이 `accesses` 있는 줄을 남김.
 - `BrowserReloginTest`: 두 단계 로그인에서 단계마다 사건 하나씩.
+- `SavedLoginsTest`: 부르는 쪽 트랜잭션이 되돌아가도 사건이 남는다. 기록 저장 실패는 저장소 대역으로 만든다. 로그를 잡아 합성 값이 없는지 본다.
 
 ## 검증
 
@@ -66,6 +68,8 @@ cd backend && ./gradlew test --tests '*SavedLoginHistoryTest' --tests '*SavedLog
 |---|---|
 | `backend/src/main/java/com/bifos/assistant/browser/login/domain/SavedLoginHistory.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/browser/login/application/SavedLogins.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/browser/login/application/SavedLoginAccessLog.java` | 신규 (별도 트랜잭션 기록) |
+| `backend/src/test/java/com/bifos/assistant/browser/login/SavedLoginControllerTest.java` | 수정 (생성자) |
 | `backend/src/main/java/com/bifos/assistant/browser/login/application/BrowserRelogin.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/browser/login/SavedLoginHistoryTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/browser/login/SavedLoginsTest.java` | 수정 |

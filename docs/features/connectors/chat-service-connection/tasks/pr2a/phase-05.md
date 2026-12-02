@@ -57,7 +57,7 @@
 ```bash
 node --test test/repo/service-concepts.test.ts
 cd web && node --test test/node/status-line.test.ts test/node/handoff-route.test.ts
-cd backend && ./gradlew test --tests '*ServiceConceptsInstructionsTest' --tests '*McpServiceConnectToolTest' --tests '*ServiceConnectsTest' --tests '*SavedLoginsTest' --tests '*HttpHermesConnectorClientTest' --tests '*WithheldToolContent*'
+cd backend && ./gradlew test --tests '*ServiceConceptsInstructionsTest' --tests '*McpServiceConnectToolTest' --tests '*ServiceConnectsTest' --tests '*SavedLoginsTest' --tests '*HttpHermesConnectorClientTest' --tests '*McpBrowserTabToolsTest'
 node scripts/dev/check-local.ts --fast
 ```
 
