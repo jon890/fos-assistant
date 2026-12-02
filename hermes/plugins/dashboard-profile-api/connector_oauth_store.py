@@ -130,8 +130,11 @@ def _pending_with(vault: str, nonce: str) -> dict:
     return pending
 
 
-def _begin(vault: str, connector: str, values: dict, provider: str) -> str:
-    """대기 보관 파일과 토큰 없는 대기 OAuth 파일을 쓰고 새 `nonce` 를 돌려준다. 앞 흐름의 대기 파일은 덮는다."""
+def _begin(vault: str, connector: str, values: dict | None, provider: str) -> str:
+    """대기 보관 파일과 토큰 없는 대기 OAuth 파일을 쓰고 새 `nonce` 를 돌려준다. 앞 흐름의 대기 파일은 덮는다.
+
+    `values` 가 None 이면(새 Control Plane 의 `values_in_request`) 대기 보관 파일을 쓰지 않고 앞 흐름의 것은 지운다.
+    """
     _sweep_pending()
     _owner_matches(vault, connector)
     keys = _writable_keys()
@@ -139,7 +142,10 @@ def _begin(vault: str, connector: str, values: dict, provider: str) -> str:
     path = _side_path(vault, VAULT_PENDING_SUFFIX)
     path.parent.mkdir(mode=0o700, exist_ok=True)
     os.chmod(path.parent, 0o700)
-    _durable_private_write(path, _vault_bytes(vault, connector, values, keys))
+    if values is None:
+        path.unlink(missing_ok=True)
+    else:
+        _durable_private_write(path, _vault_bytes(vault, connector, values, keys))
     _write_oauth(vault, connector, {"provider": provider, "refresh_token": "", "granted_scopes": [],
                                     "token_url": "", "nonce": nonce}, pending=True)
     return nonce
@@ -152,7 +158,7 @@ def _fill_pending(vault: str, nonce: str, data: dict) -> None:
     _write_oauth(vault, connector, {**pending, **data, "nonce": nonce}, pending=True)
 
 
-def _commit(vault: str, nonce: str, token_url: str) -> None:
+def _commit(vault: str, nonce: str, token_url: str, values_in_request: bool = False) -> None:
     """대기 파일 둘을 본 자리로 옮긴다. 보관 파일은 `_write_vault` 로 다시 써 값이 같으면 파일과 리비전이 그대로다.
 
     본 자리 OAuth 파일의 통로 주소는 `token_url`(본 연결 표식 `k...`)이다. 대기 파일의 주소는 대기 표식(`p...`)이라
@@ -163,6 +169,15 @@ def _commit(vault: str, nonce: str, token_url: str) -> None:
     if not token_url:
         raise ValueError("본 연결 통로 주소가 없다")
     pending = _pending_with(vault, nonce)
+    if values_in_request:
+        # 칸 값은 Control Plane 이 데이터베이스에 둔다. OAuth 파일만 본 자리로 옮기고 보관 파일은 쓰지 않는다.
+        if not pending["refresh_token"]:
+            raise NonceMismatch()
+        pending.pop("nonce")
+        connector = pending.pop("connector")
+        _write_oauth(vault, connector, {**pending, "token_url": token_url})
+        _discard_files(vault)
+        return
     values = _read_pending_values(vault)
     if not pending["refresh_token"] or values is None or values["connector"] != pending["connector"]:
         raise NonceMismatch()
