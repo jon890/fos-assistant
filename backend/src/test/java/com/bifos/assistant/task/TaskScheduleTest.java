@@ -141,13 +141,6 @@ class TaskScheduleTest {
 
 
     @Test
-    @DisplayName("없는 시간대 이름은 TASK_SCHEDULE_INVALID 다")
-    void rejectsUnknownTimeZone() {
-        assertInvalid(() -> TaskSchedule.parseZone("Mars/Olympus"));
-    }
-
-
-    @Test
     @DisplayName("한 번 도는 시각은 그 시간대로 해석하고 지금보다 뒤가 아니면 TASK_SCHEDULE_INVALID 다")
     void readsOnceInZoneAndRejectsPast() {
         assertThat(TaskSchedule.onceAt(LocalDateTime.parse("2026-10-04T10:00"), SEOUL, NOW))

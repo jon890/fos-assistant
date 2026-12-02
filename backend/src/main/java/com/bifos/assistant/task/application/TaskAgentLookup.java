@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.task.application.dto.TaskTarget;
 import com.bifos.assistant.task.domain.Task;
@@ -32,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 class TaskAgentLookup {
     private static final Pattern UUID_TEXT = Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     private static final DateTimeFormatter LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private final ServiceTimeProperties serviceTime;
     private final TaskRepository tasks;
 
 
@@ -53,7 +55,7 @@ class TaskAgentLookup {
         if (byTitle.size() == 1) {
             return new TaskTarget(byTitle.getFirst().publicId(), List.of());
         }
-        return new TaskTarget(null, byTitle.stream().map(TaskAgentLookup::candidate).toList());
+        return new TaskTarget(null, byTitle.stream().map(this::candidate).toList());
     }
 
 
@@ -70,7 +72,7 @@ class TaskAgentLookup {
             .filter(task -> cron != null
                 ? task.type() == TriggerType.CRON && cron.strip().equals(task.cronExpr())
                 : task.type() == TriggerType.ONCE && task.fireAt() != null
-                    && LocalDateTime.ofInstant(task.fireAt(), task.zone()).toString().startsWith(fireAt.strip()))
+                    && LocalDateTime.ofInstant(task.fireAt(), serviceTime.zone()).toString().startsWith(fireAt.strip()))
             .map(Task::publicId)
             .findFirst();
     }
@@ -79,7 +81,7 @@ class TaskAgentLookup {
     /** 목록 도구의 항목이다. */
     @Transactional(readOnly = true)
     List<Map<String, Object>> list(CurrentUser user) {
-        return owned(user).stream().map(TaskAgentLookup::summary).toList();
+        return owned(user).stream().map(this::summary).toList();
     }
 
 
@@ -88,7 +90,7 @@ class TaskAgentLookup {
     Map<String, Object> summary(CurrentUser user, UUID taskId) {
         return tasks.findByPublicIdAndOwnerUserIdAndKind(taskId, user.id(), TaskKind.TURN)
             .filter(task -> !task.archived())
-            .map(TaskAgentLookup::summary)
+            .map(this::summary)
             .orElse(null);
     }
 
@@ -98,33 +100,33 @@ class TaskAgentLookup {
     }
 
 
-    static Map<String, Object> summary(Task task) {
+    Map<String, Object> summary(Task task) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", task.publicId().toString());
         item.put("title", task.title());
         item.put("state", task.state().name());
         item.put("schedule", task.type() == TriggerType.CRON
-            ? "cron " + task.cronExpr() + " (" + task.timeZone() + ")"
-            : "once " + local(task, task.fireAt()));
-        item.put("next_run", local(task, task.nextFireAt()));
+            ? "cron " + task.cronExpr() + " (" + serviceTime.zone().getId() + ")"
+            : "once " + local(task.fireAt()));
+        item.put("next_run", local(task.nextFireAt()));
         item.put("notify", task.notifyPolicy().name().toLowerCase(Locale.ROOT));
         item.put("link", link(task.publicId()));
         return item;
     }
 
 
-    private static Map<String, Object> candidate(Task task) {
+    private Map<String, Object> candidate(Task task) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", task.publicId().toString());
         item.put("title", task.title());
-        item.put("next_run", local(task, task.nextFireAt()));
+        item.put("next_run", local(task.nextFireAt()));
         return item;
     }
 
 
-    /** 작업의 시간대로 적은 시각이다. 없으면 null 이다. */
-    static String local(Task task, Instant at) {
-        return at == null ? null : LocalDateTime.ofInstant(at, task.zone()).format(LOCAL) + " (" + task.timeZone() + ")";
+    /** 서비스 시간대로 적은 시각이다. 없으면 null 이다. */
+    String local(Instant at) {
+        return at == null ? null : LocalDateTime.ofInstant(at, serviceTime.zone()).format(LOCAL) + " (" + serviceTime.zone().getId() + ")";
     }
 
 
