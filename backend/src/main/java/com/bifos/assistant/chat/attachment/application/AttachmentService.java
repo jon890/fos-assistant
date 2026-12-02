@@ -449,6 +449,12 @@ public class AttachmentService {
     }
 
 
+    /** {@link #allOf} 를 그 메시지들에 묶인 것으로 좁힌다. 나눠 받은 이력이 받은 줄의 첨부만 읽는다. */
+    public List<ChatAttachment> ofMessages(Long conversationId, List<Long> messageIds) {
+        return messageIds.isEmpty() ? List.of() : attachments.findByConversationIdAndMessageIdInOrderByMessageIdAscPositionAsc(conversationId, messageIds);
+    }
+
+
     private ChatAttachment requireOwnAttachment(CurrentUser user, Long conversationId, Long attachmentId) {
         access.requireOwn(user, conversationId);
         return attachments

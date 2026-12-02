@@ -927,7 +927,7 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
             self.assertFalse(policy["grant"])
 
     def test_toss_read_union_preserves_descriptions_and_read_policy(self):
-        """조회 합집합 33개를 실제 reader로 읽어 설명을 보존하고, 금융 셋은 주문 준비와 주문, 취소만 둔다."""
+        """조회 합집합 33개와 브리핑 줄 도구를 실제 reader로 읽어 설명을 보존하고, 금융 셋은 주문 준비와 주문, 취소만 둔다."""
         declared = json.loads((ROOT.parent / "connectors/tossinvest/assistant.json").read_text())
         trading = {"prepare_trade": "READ", "create_order": "FINANCIAL", "cancel_order": "FINANCIAL"}
         names = {
@@ -939,7 +939,7 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
             "get_rankings", "get_market_indicator_prices", "get_market_indicator_candles",
             "get_market_indicator_investor_trading", "get_order", "get_commissions",
             "get_stock_investor_trading", "get_stock_program_trades", "get_stock_short_selling",
-            "get_stock_credit_trades", "get_stock_securities_lending",
+            "get_stock_credit_trades", "get_stock_securities_lending", "get_briefing_lines",
         }
         self.assertEqual({name for name in declared["tools"] if name not in trading}, names)
         self.assertEqual({name: declared["tools"][name]["risk"] for name in trading}, trading)

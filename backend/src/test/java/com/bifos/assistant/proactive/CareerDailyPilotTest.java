@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive;
 
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -243,7 +244,7 @@ class CareerDailyPilotTest {
 
         // 사용자가 지금 화면의 단추 대신 점검 대화를 직접 열고 거절한다. 그 말에서 나온 영구 선호는 제안으로만 남는다.
         clock.set(clock.instant().plus(Duration.ofHours(10)));
-        chat.history(owner, first.conversationId());
+        chat.history(owner, first.conversationId(), MessageCursor.ALL).messages();
         assertThat(checks.findById(first.id()).orElseThrow().reportOpenedAt())
             .as("점검 대화를 읽은 시각")
             .isEqualTo(clock.instant());
@@ -347,7 +348,7 @@ class CareerDailyPilotTest {
         Instant readAt = ENABLED_AT.plus(Duration.ofHours(2));
         clock.set(readAt);
 
-        chat.history(owner, read.id());
+        chat.history(owner, read.id(), MessageCursor.ALL).messages();
 
         assertThat(checks.findById(mine.id()).orElseThrow().reportOpenedAt()).isEqualTo(readAt);
         assertThat(checks.findById(mineEarlier.id()).orElseThrow().reportOpenedAt())
@@ -360,7 +361,7 @@ class CareerDailyPilotTest {
             .isNull();
 
         clock.set(readAt.plusSeconds(60));
-        chat.history(owner, read.id());
+        chat.history(owner, read.id(), MessageCursor.ALL).messages();
         assertThat(checks.findById(mine.id()).orElseThrow().reportOpenedAt())
             .as("다시 읽어도 첫 시각")
             .isEqualTo(readAt);
