@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
+import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -93,17 +94,6 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private final Clock clock;
 
 
-    /** {@link #resumeRelogged} 의 결과다. */
-    public enum Relogged {
-        /** 같은 승인으로 이어 가기를 보냈다. 결과는 자동 turn 으로 전한다. */
-        STARTED,
-        /** 수명이 다했거나 브라우저가 꺼졌거나 연결이 바뀌어 기다림을 끝냈다. 끝낸 결과는 자동 turn 으로 전한다. */
-        ENDED,
-        /** 이어 가지 않았고 기다림은 그대로다. 넘기기가 아직 열려 있으면 부르는 쪽이 카드와 알림을 낸다. */
-        KEPT
-    }
-
-
     @Override
     public String resume(CurrentUser user, Long conversationId) {
         require(!TransactionSynchronizationManager.isActualTransactionActive());
@@ -160,22 +150,22 @@ public class ConnectorApprovalResume implements ApprovalResumes {
      * 닫았어야 한다」 대신 열린 {@code LOGIN} 넘기기를 잠근 줄에서 {@code RELOGGED} 로 닫으며 이어 간다. 수명, 같은 브라우저, 사람 잠금, 연결 확인과
      * 행 잠금 아래 한 번만 전이하는 것은 사람의 이어 가기와 같다. 기다리는 도구가 없으므로 결과는 자동 turn 으로 전한다. 트랜잭션 밖에서 부른다.
      */
-    public Relogged resumeRelogged(Long userId, UUID actionId) {
+    public ReloggedResume resumeRelogged(Long userId, UUID actionId) {
         require(!TransactionSynchronizationManager.isActualTransactionActive());
         Optional<ConnectorAction> found = actions.findByPublicId(actionId)
             .filter(action -> action.status() == ActionStatus.WAITING && Objects.equals(action.userId(), userId) && openLogin(action));
         Optional<CurrentUser> owner = users.findById(userId)
             .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()));
         if (found.isEmpty() || owner.isEmpty()) {
-            return Relogged.KEPT;
+            return ReloggedResume.KEPT;
         }
         ConnectorAction waiting = found.get();
         Long conversationId = waiting.conversationId();
         if (!waiting.expiresAt().isAfter(clock.instant()) || !browsers.runningSince(userId, waiting.waiting().since())) {
-            return endLocked(userId, actionId, clock.instant(), false) ? Relogged.ENDED : Relogged.KEPT;
+            return endLocked(userId, actionId, clock.instant(), false) ? ReloggedResume.ENDED : ReloggedResume.KEPT;
         }
         if (browsers.held(userId)) {
-            return Relogged.KEPT;
+            return ReloggedResume.KEPT;
         }
         Prepared prepared;
         try {
@@ -183,22 +173,22 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         } catch (RuntimeException ex) {
             log.warn("다시 로그인 뒤 이어 가기 맥락 확인 실패 actionId={} kind={}", actionId, ex.getClass().getSimpleName());
             if (temporary(ex)) {
-                return Relogged.KEPT;
+                return ReloggedResume.KEPT;
             }
-            return endLocked(userId, actionId, clock.instant(), false) ? Relogged.ENDED : Relogged.KEPT;
+            return endLocked(userId, actionId, clock.instant(), false) ? ReloggedResume.ENDED : ReloggedResume.KEPT;
         }
         Optional<Started> started;
         try {
             started = new TransactionTemplate(transactionManager).execute(status -> begin(owner.get(), conversationId, actionId, prepared, true));
         } catch (RuntimeException ex) {
             log.warn("다시 로그인 뒤 이어 가기 확인 실패 actionId={} kind={}", actionId, ex.getClass().getSimpleName());
-            return endLocked(userId, actionId, clock.instant(), false) ? Relogged.ENDED : Relogged.KEPT;
+            return endLocked(userId, actionId, clock.instant(), false) ? ReloggedResume.ENDED : ReloggedResume.KEPT;
         }
         if (started.isEmpty()) {
-            return Relogged.KEPT;
+            return ReloggedResume.KEPT;
         }
         approval.run(owner.get(), actionId, prepared.context(), prepared.manifest(), started.get().snapshot(), started.get().resume(), false);
-        return Relogged.STARTED;
+        return ReloggedResume.STARTED;
     }
 
 

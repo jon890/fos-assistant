@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
 import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopped;
+import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.util.Optional;
@@ -107,7 +108,7 @@ public class CheckoutRelogins {
             if (result.done()) {
                 handed = true;
                 post(action, "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
-                if (resumes.resumeRelogged(action.userId(), key) == ConnectorApprovalResume.Relogged.KEPT) {
+                if (resumes.resumeRelogged(action.userId(), key) == ReloggedResume.KEPT) {
                     // 사람이 브라우저를 쓰고 있거나 플러그인 상태를 읽지 못해 이어 가지 않았다. 카드로 사람이 「다 했어요」 를 눌러 잇게 한다
                     waiting(key).ifPresent(this::announce);
                 }

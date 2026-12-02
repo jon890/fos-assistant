@@ -20,6 +20,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyA
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
+import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import com.bifos.assistant.hermes.application.dto.CallResult;
@@ -328,7 +329,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         String firstTicket = sent.ticket();
         fill = claimThen(sheet(expected));
 
-        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ConnectorApprovalResume.Relogged.STARTED);
+        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ReloggedResume.STARTED);
 
         assertThat(fills.get()).isEqualTo(2);
         assertThat(sent.resume()).isEqualTo(new ConnectorApprovedExecution.Resume(TAB, "product"));
@@ -342,7 +343,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
             .singleElement().satisfies(result -> assertThat(result.input()).contains("상태: SUCCEEDED"));
         assertThat(claims()).isEqualTo(1L);
         assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).as("멈출 때마다 한 번이다")
-            .isEqualTo(ConnectorApprovalResume.Relogged.KEPT);
+            .isEqualTo(ReloggedResume.KEPT);
     }
 
 
@@ -356,14 +357,14 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         idle();
         jdbc.update("update user_browser set human_held_at = ? where user_id = ?", Timestamp.from(clock.instant()), user.id());
 
-        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ConnectorApprovalResume.Relogged.KEPT);
+        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ReloggedResume.KEPT);
         assertThat(action(answer).status()).isEqualTo(ActionStatus.WAITING);
 
         jdbc.update("update user_browser set human_held_at = null where user_id = ?", user.id());
         handoffs.close(action(answer), false, HandoffOutcome.DONE);
-        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ConnectorApprovalResume.Relogged.KEPT);
+        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ReloggedResume.KEPT);
         assertThat(resumes.resumeRelogged(user.id() + 1_000_000, answer.actionId())).as("남의 줄은 이어 가지 않는다")
-            .isEqualTo(ConnectorApprovalResume.Relogged.KEPT);
+            .isEqualTo(ReloggedResume.KEPT);
         assertThat(fills.get()).isEqualTo(1);
     }
 
@@ -378,7 +379,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         idle();
         clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
 
-        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ConnectorApprovalResume.Relogged.ENDED);
+        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ReloggedResume.ENDED);
 
         var ended = action(answer);
         assertThat(ended.status()).isEqualTo(ActionStatus.FAILED);

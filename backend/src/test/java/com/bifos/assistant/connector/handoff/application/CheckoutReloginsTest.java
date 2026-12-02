@@ -25,7 +25,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
-import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume.Relogged;
+import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopped;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
@@ -77,7 +77,7 @@ class CheckoutReloginsTest {
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
         when(actions.findByPublicId(ACTION)).thenReturn(Optional.of(action));
         when(relogin.possible(OWNER)).thenReturn(true);
-        when(resumes.resumeRelogged(OWNER, ACTION)).thenReturn(Relogged.STARTED);
+        when(resumes.resumeRelogged(OWNER, ACTION)).thenReturn(ReloggedResume.STARTED);
     }
 
 
@@ -136,7 +136,7 @@ class CheckoutReloginsTest {
     @DisplayName("다시 로그인을 마쳤어도 이어 가지 못하고 기다림이 남으면 미룬 카드와 알림을 낸다")
     void keptWaitingAnnounces() throws InterruptedException {
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
-        when(resumes.resumeRelogged(OWNER, ACTION)).thenReturn(Relogged.KEPT);
+        when(resumes.resumeRelogged(OWNER, ACTION)).thenReturn(ReloggedResume.KEPT);
 
         stop();
 
@@ -148,7 +148,7 @@ class CheckoutReloginsTest {
     @DisplayName("기다림을 끝냈으면 끝낸 결과가 자동 turn 으로 가므로 넘기기 알림을 내지 않는다")
     void endedDoesNotAnnounce() throws InterruptedException {
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
-        when(resumes.resumeRelogged(OWNER, ACTION)).thenReturn(Relogged.ENDED);
+        when(resumes.resumeRelogged(OWNER, ACTION)).thenReturn(ReloggedResume.ENDED);
 
         stop();
 
