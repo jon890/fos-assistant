@@ -163,7 +163,7 @@ public class ContentDraftSnapshots {
         var canonical = json.treeToValue(input.canonicalDraft(), CanonicalDraft.class);
         var assetIds = input.resolvedAssets().valueStream().map(it -> it.path("assetId").stringValue()).toList();
         var omitted = attachments.findByConversationIdOrderByMessageIdAscPositionAsc(row.conversationId()).stream()
-            .filter(it -> row.ownerUserId().equals(it.uploadedByUserId()) && it.messageId() != null
+            .filter(it -> it.isPhoto() && row.ownerUserId().equals(it.uploadedByUserId()) && it.messageId() != null
                 && it.deletedAt() == null && it.deletionRequestedAt() == null && it.expiresAt().isAfter(clock.instant()))
             .map(it -> it.id().toString()).filter(id -> !assetIds.contains(id)).toList();
         return new ContentDraftSnapshotView(row.publicId(), canonical.draftId(), canonical.revision(), row.snapshotHash(), canonical,
