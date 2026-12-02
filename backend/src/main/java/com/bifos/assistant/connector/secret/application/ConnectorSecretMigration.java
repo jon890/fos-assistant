@@ -327,11 +327,17 @@ public class ConnectorSecretMigration {
     }
 
 
-    /** 옮기지 못했다. 다시 연결할 때까지 판정이 그 연결의 호출을 막는다. 파일은 남긴다(스펙 DECISION18). */
+    /**
+     * 옮기지 못했다. 다시 연결할 때까지 판정이 그 연결의 호출을 막는다. 파일은 남긴다(스펙 DECISION18).
+     *
+     * <p>대조와 이 표시 사이에 사용자가 다시 등록했을 수 있다. 같은 잠금 안에서 암호문이 여전히 없을 때만 표시한다. 다시 등록한 연결은 다음 주기가
+     * 암호문을 원본으로 보고 남은 파일을 지운다.
+     */
     private void markReconnect(long connectionId, long userId) {
         bindingService.lockOwner(userId);
         connections.findById(connectionId)
             .filter(found -> found.status() != ConnectionStatus.DISCONNECTED && !found.fields().auth().reconnectRequired())
+            .filter(found -> found.secretsSealed() == null)
             .ifPresent(connection -> {
                 connection.reconnectRequired(clock.instant());
                 connections.save(connection);

@@ -230,12 +230,14 @@ public class ConnectorConnectionService {
             // 저장할 수 없으면 확인 도구를 부르기 전에 끝낸다. 아무것도 쓰지 않는다(스펙 REQ2).
             secrets.requireAvailable();
             ListedTools listed = verifier.values(user.id(), manifest, accepted);
-            // 카탈로그가 로컬인지 원격인지 알려 주지 않는 옛 대시보드는 보관 파일로 설치하므로 보관 파일도 쓴다.
+            // 방식을 알려 주지 않는 옛 대시보드는 본문의 값을 몰라 보관 파일에만 쓰고 낡은 암호문은 지운다. 올리면 옮기기가 감싼다.
             boolean vault = !manifest.transportKnown();
             return store(user, manifest, connection -> {
-                secrets.seal(connection, accepted);
                 if (vault) {
                     connector.putVault(connection.vault(), manifest.id(), accepted);
+                    secrets.clear(connection);
+                } else {
+                    secrets.seal(connection, accepted);
                 }
                 oauth.forget(connection);
             }, ConnectorValues.stored(manifest, accepted), listed, vault);
@@ -246,10 +248,9 @@ public class ConnectorConnectionService {
     /**
      * 확인을 통과한 값을 잠금 안에서 반영하고 붙은 바인딩을 다시 설치한다. 붙여 넣기 등록과 단추 연결의 돌아오기가 함께 쓴다.
      *
-     * @param write 값을 암호문 칸에 쓰고(옛 대시보드면 보관 파일도) 단추 연결은 대시보드 commit 을 한다. {@code ConnectorOAuthFlowConflict} 는
-     * 나중 흐름이 이긴 것이라 아무것도 바꾸지 않고 그대로 나간다. 저장 거절({@code ApiException})은 트랜잭션을 되돌려 연결 줄이 바뀌지 않는다.
-     * 그 밖의 실패는 연결을 {@code PENDING} 으로 남긴다
-     * @param vaultStored 보관 파일에도 값을 썼는가. 거짓이면 Hermes 쪽에 옮길 값이 없다
+     * @param write 값을 암호문 칸에(옛 대시보드면 보관 파일에) 쓰고 단추 연결은 대시보드 commit 을 한다. {@code ConnectorOAuthFlowConflict} 는
+     * 나중 흐름이 이긴 것이라 그대로 나가고, 저장 거절({@code ApiException})은 되돌린다. 그 밖의 실패는 연결을 {@code PENDING} 으로 남긴다
+     * @param vaultStored 보관 파일에 값을 썼는가. 거짓이어도 앞서 남은 파일이 있으면 옮기기가 지울 때까지 옮기기 대상으로 남는다
      */
     public ConnectionSnapshot store(CurrentUser user, ConnectorManifest manifest, Consumer<ConnectorConnection> write,
         ConnectionFields fields, ListedTools listed, boolean vaultStored) {

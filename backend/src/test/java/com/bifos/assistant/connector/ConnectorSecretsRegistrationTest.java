@@ -29,6 +29,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorConnectionS
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.dto.CallResult;
@@ -167,7 +168,7 @@ class ConnectorSecretsRegistrationTest {
 
 
     @Test
-    @DisplayName("아직 옮기지 않은 연결을 다시 등록하면 첫 암호문을 쓴 그 자리에서 붙은 바인딩을 값 받기 주소로 다시 설치한다")
+    @DisplayName("아직 옮기지 않은 연결을 다시 등록하면 붙은 바인딩을 값 받기 주소로 다시 설치하고, 남은 보관 파일은 옮기기 대상으로 둔다")
     void reregisteringLegacyConnectionReinstallsWithValuesUrl() {
         CurrentUser user = user();
         service.register(user, DEMO, Map.of("token", TOKEN));
@@ -179,7 +180,8 @@ class ConnectorSecretsRegistrationTest {
         service.register(user, DEMO, Map.of("token", NEW_TOKEN));
 
         assertThat(secrets.open(stored(user, DEMO))).contains(Map.of("token", NEW_TOKEN));
-        assertThat(stored(user, DEMO).vaultStored()).isFalse();
+        assertThat(stored(user, DEMO).vaultStored()).isTrue();
+        assertThat(connections.findMigrationCandidates(ConnectionStatus.DISCONNECTED)).contains(id);
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), isNull(), isNull(),
             eq(false), eq(new BindValues(VALUES_URL, null)));
         verify(connector, never()).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), nullable(String.class));
@@ -202,7 +204,7 @@ class ConnectorSecretsRegistrationTest {
 
 
     @Test
-    @DisplayName("카탈로그가 방식을 알려 주지 않는 옛 대시보드면 지금처럼 보관 파일에도 쓰고 보관 파일로 설치한다")
+    @DisplayName("카탈로그가 방식을 알려 주지 않는 옛 대시보드면 암호문 없이 지금처럼 보관 파일에만 쓰고 보관 파일로 설치한다")
     void legacyDashboardKeepsVault() {
         CurrentUser user = user();
 
@@ -210,6 +212,7 @@ class ConnectorSecretsRegistrationTest {
 
         verify(connector).putVault(stored(user, LEGACY).vault(), LEGACY, Map.of("token", TOKEN));
         assertThat(stored(user, LEGACY).vaultStored()).isTrue();
+        assertThat(secrets.open(stored(user, LEGACY))).isEmpty();
         assertThat(requestValues.forBinding("p", LEGACY)).isEmpty();
     }
 

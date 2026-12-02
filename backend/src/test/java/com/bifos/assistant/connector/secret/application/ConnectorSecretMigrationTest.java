@@ -96,6 +96,9 @@ class ConnectorSecretMigrationTest {
 
     @BeforeEach
     void setUp() {
+        // 옮기기는 DB 의 모든 연결을 대상으로 고른다. 같은 컨텍스트의 다른 테스트가 남긴 연결이 수에 섞이지 않게 먼저 비운다.
+        bindings.deleteAll();
+        connections.deleteAll();
         reset(dashboard);
         when(connector.readCatalog()).thenReturn(List.of(
             manifest(LOCAL, ConnectorManifest.TRANSPORT_LOCAL), manifest(REMOTE, ConnectorManifest.TRANSPORT_REMOTE)));

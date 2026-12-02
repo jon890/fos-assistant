@@ -562,9 +562,10 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - **로컬 플러그인**: 바인딩 설치에 값 대신 값 받기 주소(`bind.values_url`)를 보내 값 없는 중계 정의로 붙인다. 실행기는 도구 호출의 일회용 값 표식으로 `POST /internal/connector-values` 에서 값을 받는다. 값을 바꿔도 정의가 그대로라 재설치와 재시작 대기가 없다
 - **원격 플러그인**: 설치 본문에 값(`bind.values`)을 넣고 대시보드가 `.env` 사본을 쓴다. Control Plane 중계로 바꿀 때까지의 예외다
 - **실행 밖 호출**: 확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비는 Control Plane 이 요청 본문에 그 연결의 값을 넣는다
-- **옛 대시보드**: 카탈로그가 `transport` 를 내지 않으면 원격 여부를 몰라 지금처럼 보관 파일에도 쓰고 `bind.vault` 로 설치하며, 옮기기를 건너뛴다
+- **옛 대시보드**: 카탈로그가 `transport` 를 내지 않으면 원격 여부를 몰라 암호문 없이 지금처럼 보관 파일에만 쓰고 `bind.vault` 로 설치하며, 옮기기를 건너뛴다
 
 보관 파일은 배포 뒤 옮기기가 지울 때까지 남는 옛 원본이다. 경로와 형식, `PUT`, `DELETE` 경로의 검사는 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "플러그인" 이, 암호화는 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/ADR-20261103-connector-vault-key.md) 가 갖는다.
+옮기기 전에 다시 등록한 연결은 값이 바로 암호문 칸에서 나가고, 남은 보관 파일과 사본은 다음 옮기기 주기가 지운다.
 옮기기가 값을 옮기지 못한 연결은 `PENDING` 과 "다시 연결 필요"(`auth.reconnectRequired`)로 두고 파일은 남긴다. 화면은 직접 입력 연결에도 "값을 다시 넣어 연결해 주세요" 를 보이고, 다시 등록하거나 다음 주기에 옮겨지면 표시가 지워진다.
 **이전 이미지로 되돌리면 옮긴 연결은 다시 등록한다.** 평문으로 되돌리는 경로는 두지 않는다.
 

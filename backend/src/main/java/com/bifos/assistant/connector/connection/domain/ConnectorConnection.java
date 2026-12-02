@@ -163,11 +163,12 @@ public class ConnectorConnection extends CreatedAtEntity {
 
 
     /**
-     * 값을 요청 본문으로 보내는 연결인가. 암호문이 있고 Hermes 쪽 보관 파일을 다 옮겼다. 거짓이면 대시보드가 지금처럼 보관 파일을 읽는다
-     * (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
+     * 값을 요청 본문으로 보내는 연결인가. 암호문이 있다. 거짓이면 대시보드가 지금처럼 보관 파일을 읽는다
+     * (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」). 암호문은 카탈로그가 방식을 알려 주는
+     * 대시보드와 등록할 때와 옮기기만 쓴다. Hermes 쪽에 남은 파일이 있는지({@link #vaultStored})와는 따로 본다.
      */
     public boolean valuesInBody() {
-        return secretsSealed != null && !vaultStored;
+        return secretsSealed != null;
     }
 
 
@@ -202,16 +203,16 @@ public class ConnectorConnection extends CreatedAtEntity {
 
 
     /**
-     * {@link #connected(ConnectionFields, Instant)} 와 같다. 값을 암호문 칸에 썼으면 {@code vaultStored} 가 거짓이다. 보관 파일에 쓸 값이
-     * 남지 않았기 때문이다.
+     * {@link #connected(ConnectionFields, Instant)} 와 같다. 값을 암호문 칸에만 썼으면 {@code vaultWritten} 이 거짓이다. 그때도 앞서 남은 보관
+     * 파일과 사본은 옮기기가 지울 때까지 남아 있으므로 {@code vaultStored} 를 그대로 둔다. 거짓으로 바꾸는 것은 옮기기와 해제뿐이다.
      */
-    public void connected(ConnectionFields fields, Instant now, boolean vaultStored) {
+    public void connected(ConnectionFields fields, Instant now, boolean vaultWritten) {
         now = nextRevision(now);
         if (!fields.values().equals(this.fields.values()) || !fields.secretPrefixes().equals(this.fields.secretPrefixes())) {
             this.settingsChangedAt = now;
         }
         this.fields = fields;
-        this.vaultStored = vaultStored;
+        this.vaultStored = vaultWritten || this.vaultStored;
         this.undeclaredTools = 0;
         this.listedTools = null;
         this.status = ConnectionStatus.READY;

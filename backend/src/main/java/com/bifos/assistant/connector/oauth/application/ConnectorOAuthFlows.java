@@ -224,6 +224,8 @@ public class ConnectorOAuthFlows {
                 }
                 if (flow.values() == null) {
                     oauth.commit(vault, flow.nonce(), signer.currentUrl(flow.connectionId()).orElseThrow());
+                    // 옛 대시보드는 보관 파일을 읽는다. 앞서 쓴 암호문의 낡은 값이 본문으로 나가지 않게 지운다.
+                    secrets.clear(connection);
                 } else {
                     // 암호문을 먼저 쓴다. 쓰지 못하면 대시보드의 대기 파일을 본 자리로 옮기지 않는다.
                     secrets.seal(connection, flow.values());
