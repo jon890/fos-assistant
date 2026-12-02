@@ -17,6 +17,7 @@ RESERVED = set("orderId symbol market currency side quantity orderAmount price o
                "filledQuantity execution clientOrderId expected_order confirmHighValueOrder userId connectionId tool".split())
 HEX = re.compile(r"[0-9a-f]{64}")
 IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
+NAVIGATION_PAGE = re.compile(r"https://[a-z0-9.-]{1,253}(?::[0-9]{1,5})?/[A-Za-z0-9._~/-]{0,200}")
 REVISION = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3}(?:\d{3})?)?Z")
 
 
@@ -58,7 +59,7 @@ def _guard_manifest(manifest, declared):
     if guard is None:
         return manifest
     if (declared["schema"] != 2 or not isinstance(guard, dict)
-            or set(guard) - {"kinds"} != {"protocol", "prepare_tool", "scope_fields", "operations"}
+            or set(guard) - {"kinds", "navigation"} != {"protocol", "prepare_tool", "scope_fields", "operations"}
             or guard["protocol"] != PROTOCOL):
         raise ValueError("지원하지 않는 보호 선언이다")
     policies = manifest["tools"]
@@ -76,6 +77,8 @@ def _guard_manifest(manifest, declared):
                              or any(name not in operations or kind not in {"ORDER", "CONDITIONAL", "CHECKOUT"}
                                     for name, kind in kinds.items())):
         raise ValueError("kinds 는 operations 도구의 summary 종류다")
+    if "navigation" in guard:
+        _guard_navigation(guard["navigation"], _guard_checkout(guard))
     # 주문서 준비(CHECKOUT) 도구는 PURCHASE/always 로 만들기만, 나머지는 FINANCIAL/always 다. 한 선언에 섞지 않는다(ADR-20261113 / purchase-checkout).
     checkout = _guard_checkout(guard)
     for name, operation in operations.items():
@@ -101,6 +104,22 @@ def _guard_manifest(manifest, declared):
     manifest["execution_guard_manifest_sha256"] = hashlib.sha256(
         json.dumps(declared, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
     return manifest
+
+
+def _guard_navigation(navigation, checkout):
+    """구매 탭 허락의 선언 모양만 본다(fos-assistant purchase-flow 설계 「선언」). 판정은 Control Plane 이 한다.
+
+    `checkout_pages` 는 허락을 두지 않을 주문서 주소의 `https://` 앞부분 1~8개, `avoid_labels` 는 막을 단추 이름 낱말 0~16개다.
+    주문서 준비 선언에만 둔다.
+    """
+    pages = navigation.get("checkout_pages") if isinstance(navigation, dict) else None
+    labels = navigation.get("avoid_labels") if isinstance(navigation, dict) else None
+    if (not checkout or set(navigation) != {"checkout_pages", "avoid_labels"}
+            or not isinstance(pages, list) or not 1 <= len(pages) <= 8 or len(set(map(str, pages))) != len(pages)
+            or any(not isinstance(page, str) or not NAVIGATION_PAGE.fullmatch(page) for page in pages)
+            or not isinstance(labels, list) or len(labels) > 16 or len(set(map(str, labels))) != len(labels)
+            or any(not isinstance(label, str) or not 1 <= len(label.strip()) == len(label) <= 40 for label in labels)):
+        raise ValueError("navigation 은 주문서 준비의 주문서 주소와 피할 단추 이름이다")
 
 
 def _guard_checkout(guard):

@@ -82,11 +82,14 @@ RESUME_STEP = re.compile(r"[a-z][a-z0-9_]{0,31}")
 
 
 def _resume_env(resume):
-    """사람 화면에서 멈춘 승인을 이어 갈 탭과 단계를 플러그인 env 로 넘긴다(fos-assistant browser-cowork spec REQ8)."""
-    _require(isinstance(resume, dict) and set(resume) == {"tab", "step"}
-             and isinstance(resume["tab"], str) and RESUME_TAB.fullmatch(resume["tab"])
+    """사람 화면에서 멈춘 승인을 이어 갈 탭과 단계를 플러그인 env 로 넘긴다(fos-assistant browser-cowork spec REQ8).
+
+    탭은 없을 수 있다. 나눈 주문서 채우기의 첫 단계(fos-assistant purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」)는 남긴 탭 없이 단계만 보낸다.
+    """
+    _require(isinstance(resume, dict) and set(resume) in ({"step"}, {"tab", "step"})
+             and ("tab" not in resume or isinstance(resume["tab"], str) and RESUME_TAB.fullmatch(resume["tab"]))
              and isinstance(resume["step"], str) and RESUME_STEP.fullmatch(resume["step"]))
-    return json.dumps({"tab": resume["tab"], "step": resume["step"]}, separators=(",", ":"))
+    return json.dumps({key: resume[key] for key in ("tab", "step") if key in resume}, separators=(",", ":"))
 
 
 def _execution_env(execution, args, context=None):
