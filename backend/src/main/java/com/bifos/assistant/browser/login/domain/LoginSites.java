@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.domain;
 
+import com.google.common.net.InternetDomainName;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -27,6 +28,23 @@ public final class LoginSites {
     /** 사이트를 부르는 이름이다. 이름표가 없으면 사이트 그대로다. */
     public static String name(String site) {
         return Optional.ofNullable(NAMES.get(site)).orElse(site);
+    }
+
+
+    /**
+     * 로그인 호스트의 사이트(등록 도메인)다. 공개 접미사 목록의 사설 접미사까지 넣어 계산한다(스펙 DECISION5, DECISION18, 설계 DECISION15). 예를
+     * 들어 {@code nid.naver.com} 은 {@code naver.com} 이다. IP 이거나 공개 접미사 아래가 아니면 빈 값이다.
+     */
+    public static Optional<String> site(String host) {
+        if (host == null || host.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            InternetDomainName name = InternetDomainName.from(normalize(host));
+            return name.isUnderPublicSuffix() ? Optional.of(name.topPrivateDomain().toString()) : Optional.empty();
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return Optional.empty();
+        }
     }
 
 

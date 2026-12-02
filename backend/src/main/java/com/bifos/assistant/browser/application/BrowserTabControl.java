@@ -72,6 +72,7 @@ public class BrowserTabControl {
     private final BrowserHumanHold holds;
     private final BrowserUsage usage;
     private final BrowserSiteBlocks sites;
+    private final BrowserLoginHold loginHold;
 
 
     /** 그 주소의 지문이다. 승인 카드와 실행이 같은 값을 쓴다. */
@@ -288,16 +289,18 @@ public class BrowserTabControl {
     }
 
 
-    Optional<RunningBrowser> running(Long userId) {
+    /** 그 사용자의 켜져 있는 브라우저와 CDP 주소다. 꺼져 있으면 빈 값이다. */
+    public Optional<RunningBrowser> running(Long userId) {
         return repository.findByUserId(userId)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
             .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp)));
     }
 
 
-    /** 에이전트가 쥔 탭과 지킬 탭이다. 지킬 탭을 판정하지 못하면 그 탭을 지킨다. */
+    /** 에이전트가 쥔 탭과 지킬 탭, Control Plane 이 로그인 칸에 넣는 로그인 탭이다. 지킬 탭을 판정하지 못하면 그 탭을 지킨다. */
     Set<String> blocked(Long userId, RunningBrowser running, List<CdpTarget> pages) {
         Set<String> blocked = new HashSet<>(agentTabs.agentTabs(running.browser().id(), running.cdp(), pages));
+        blocked.addAll(loginHold.guarded(userId));
         for (CdpTarget page : pages) {
             if (blocked.contains(page.id())) {
                 continue;
