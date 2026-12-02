@@ -10,7 +10,7 @@ export { normalizePostingUrl } from "./exclusion-match.ts";
 /**
  * 제외 규칙을 돌려주는 자리다. 운영에서는 저장 모듈이, 테스트에서는 대역이 채운다.
  *
- * 규칙은 작업 폴더 저장소의 `position_exclusions` 가 소유한다. ADR-123, ADR-146 을 따른다.
+ * 규칙은 작업 폴더 저장소의 `position_exclusions` 가 소유한다. ADR-20261202 / career-exclusion-source, ADR-146 을 따른다.
  */
 export type PositionExclusionsSource = {
   getExclusions(): Promise<BackendPositionExclusion[]>;

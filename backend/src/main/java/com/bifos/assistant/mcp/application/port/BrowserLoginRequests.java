@@ -1,0 +1,27 @@
+package com.bifos.assistant.mcp.application.port;
+
+import com.bifos.assistant.shared.auth.CurrentUser;
+
+/**
+ * 에이전트 브라우저 도구가 로그인 화면을 만나면 대화에 로그인 카드를 띄운다(docs/features/browser/in-chat-login/design.md 의 「PR1 에이전트 도구의 로그인
+ * 신호」). 넘기기 줄은 {@code connector} 가 갖고 {@code mcp} 가 그보다 아래라 이 인터페이스를 두고 {@code connector} 가 구현한다.
+ */
+public interface BrowserLoginRequests {
+    /** 카드를 띄웠거나, 같은 실행이 같은 탭으로 띄운 카드가 아직 열려 있다. */
+    String REQUESTED = "login_requested";
+    /** 같은 실행이 같은 탭으로 띄운 카드가 이미 닫혔다. */
+    String CLOSED = "closed";
+    /** 카드를 보일 대화가 없는 실행이다. */
+    String NO_CONVERSATION = "no_conversation";
+    /** 저장한 로그인으로 다시 로그인하고 탭을 새로 고쳤다. 줄은 적지 않았고 같은 탭을 다시 읽으면 된다. */
+    String RELOGGED = "relogged";
+
+
+    /**
+     * 그 탭으로 로그인 넘기기 줄을 적고 처음 적을 때 알림 한 건을 낸다. 같은 실행과 탭이면 줄은 하나다. 적기 전에 저장한 로그인으로 다시 로그인해 보고, 마치면
+     * 줄을 적지 않는다.
+     *
+     * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED} 가운데 하나
+     */
+    String requestLogin(CurrentUser user, Long originExecutionId, String tabId);
+}

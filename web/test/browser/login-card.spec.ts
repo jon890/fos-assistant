@@ -38,12 +38,22 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
     open = false;
     return route.fulfill({ json: { result: "CONTINUE" } });
   });
+  // 로그인 탭을 열 수 없는 화면이라 서버가 멈춘 탭을 돌려주고, 제출 감지가 없어 마치면 저장할 것이 없다
+  await page.route(`**/handoffs/${ID}/login/screen`, (route) =>
+    route.fulfill({ json: { site: "", siteName: "", step: "UNKNOWN", fields: [], notice: null, tab: TAB } }),
+  );
+  await page.route(`**/handoffs/${ID}/login/done`, (route) =>
+    route.fulfill({ json: { site: "", siteName: "", step: "DONE", fields: [], notice: null, tab: null } }),
+  );
 
   await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
   const row = page.getByTestId("assistant-message").last();
   const card = row.getByTestId("login-card");
   await expect(card).toContainText("로그인이 필요해요");
+  await expect(card).toHaveAttribute("data-expanded", "true");
   await expect(card).toContainText("네이버 쇼핑");
+  // 로그인 카드는 답 아래 카드의 공통 틀을 쓴다(chat-service-connection spec REQ11).
+  await expect(card).toHaveAttribute("data-card-frame", "");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
   await expect(page.getByTestId("task-progress")).toHaveCount(0);
   await expect(page).not.toHaveURL(/handoff=/);
@@ -94,7 +104,7 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 남는다", async ({
+test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 접힌 채 남는다", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -109,15 +119,16 @@ test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 남는다
 
   await page.goto(`/chat/${conversationId}`);
 
-  await expect(
-    page.getByTestId("message-scroll").getByTestId("login-card"),
-  ).toHaveCount(1);
+  const loose = page.getByTestId("message-scroll").getByTestId("login-card");
+  await expect(loose).toHaveCount(1);
+  await expect(loose).toHaveAttribute("data-expanded", "false");
+  await expect(loose.getByRole("button", { name: "로그인하기" })).toBeVisible();
   await expect(
     page.getByTestId("assistant-message").last().getByTestId("login-card"),
   ).toHaveCount(0);
 });
 
-test("보던 중 생긴 로그인 카드로 이동하고, 같은 알림을 다시 열어도 이동한다", async ({
+test("보던 중 생긴 로그인 카드로 이동해 펼치고, 같은 알림을 다시 열어도 이동한다", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -150,6 +161,7 @@ test("보던 중 생긴 로그인 카드로 이동하고, 같은 알림을 다�
   await events.bump();
   const card = page.getByTestId("login-card");
   await expect(card).toHaveAttribute("data-scrolls", "1");
+  await expect(card).toHaveAttribute("data-expanded", "true");
 
   for (const count of [2, 3]) {
     await page.evaluate((id) => {
@@ -205,9 +217,16 @@ async function cardWithLogin(
     open = false;
     return route.fulfill({ json: { result: "CONTINUE" } });
   });
+  // 원격 화면은 서버가 지금 상태의 탭에 감지를 건 뒤 연다
+  await page.route(`**/handoffs/${ID}/login/screen`, (route) =>
+    route.fulfill({ json: { ...current, step: "UNKNOWN", fields: [] } }),
+  );
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("assistant-message").last().getByTestId("login-card");
   await expect(card).toContainText("네이버 로그인이 필요해요");
+  // 대화를 열 때 이미 있던 카드는 접혀 있다
+  await expect(card).toHaveAttribute("data-expanded", "false");
+  await card.getByRole("button", { name: "로그인하기" }).click();
   return { card, posts, closes };
 }
 
@@ -326,4 +345,58 @@ test("끝난 뒤 저절로 닫기가 실패하면 「다 했어요」 로 다시
 
   await expect(page.getByTestId("login-card")).toHaveCount(0);
   expect(attempts).toBe(2);
+});
+
+test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 넣을 칸을 보이고, 넣은 값은 저장만 하고 카드를 닫는다", async ({ page }) => {
+  const fake = await fakeScreen(page);
+  const { card, posts, closes } = await cardWithLogin(page, { ...STATE, step: "UNKNOWN", fields: [] }, [
+    { ...STATE, step: "DONE", fields: [], notice: "saved", tab: null },
+  ]);
+  const steps: string[] = [];
+  await page.route(`**/handoffs/${ID}/login/screen`, (route) => {
+    steps.push("screen");
+    // 처음 한 번은 화면 준비가 실패한다. 감지 없이 화면을 열지 않고 오류를 보인다
+    if (steps.length === 1)
+      return route.fulfill({ status: 409, json: { code: "BROWSER_LOGIN_BUSY", message: "" } });
+    return route.fulfill({ json: { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN9" } });
+  });
+  await page.route(`**/handoffs/${ID}/login/done`, (route) => {
+    steps.push("done");
+    // 처음 한 번은 통신이 실패한다. 받은 값을 잃지 않게 카드와 화면이 남아 다시 누를 수 있다
+    if (steps.filter((step) => step === "done").length === 1)
+      return route.fulfill({ status: 502, json: { code: "INTERNAL_ERROR", message: "" } });
+    return route.fulfill({
+      json: { ...STATE, step: "DONE", fields: ["username", "password"], notice: "reenter", tab: null },
+    });
+  });
+
+  await card.getByRole("button", { name: "화면 보기" }).click();
+  const screen = card.getByTestId("login-card-screen");
+  await expect(card).toContainText("로그인하는 중이에요. 잠시 뒤 다시 해 주세요.");
+  await expect(screen).toHaveCount(0);
+  await card.getByRole("button", { name: "화면 보기" }).click();
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await fake.push([
+    ["frame", { data: FRAME, width: 400, height: 600 }],
+    ["tabs", [{ id: "LOGIN9", title: "로그인", url: "https://example.com/login", active: false }]],
+  ]);
+  await expect.poll(() => fake.inputs).toContainEqual({ type: "tab", id: "LOGIN9" });
+  await screen.getByRole("button", { name: "다 했어요" }).click();
+  await expect(screen).toContainText("로그인하지 못했어요");
+  expect(closes).toEqual([]);
+  await screen.getByRole("button", { name: "다 했어요" }).click();
+
+  await expect(screen).toHaveCount(0);
+  await expect(card).toContainText("한 번 더 넣어 주세요");
+  await expect(card.getByRole("button", { name: "화면 보기" })).toHaveCount(0);
+  await card.getByLabel("아이디").fill("fos-test-user");
+  await card.getByLabel("비밀번호").fill("fos-test-secret-Wb1");
+  await card.getByRole("button", { name: "저장", exact: true }).click();
+
+  await expect(card).toContainText("로그인 정보를 저장했어요");
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  expect(steps).toEqual(["screen", "screen", "done", "done"]);
+  expect(posts).toEqual([{ username: "fos-test-user", password: "fos-test-secret-Wb1" }]);
+  expect(closes).toEqual([{ outcome: "DONE" }]);
 });

@@ -7,7 +7,7 @@
 
 | ID | PR | 해결 방법 |
 | --- | --- | --- |
-| REQ1 | PR1 | 새 플러그인 `hermes/connectors/naver-shopping/` 과 저장소 등록(아래 「저장소 등록」). 입력 칸 없이 `owner_browser_env` 하나를 선언하고, 확인 도구 `check_shopping_login` 이 네이버 로그인 쿠키만 본다 |
+| REQ1 | PR1 | 새 플러그인 `connectors/naver-shopping/` 과 저장소 등록(아래 「저장소 등록」). 입력 칸 없이 `owner_browser_env` 하나를 선언하고, 확인 도구 `check_shopping_login` 이 네이버 로그인 쿠키만 본다 |
 | REQ2 | PR1 | `search_products` 가 빈 탭을 열어 처리기를 건 뒤 검색 주소 하나로 이동하고, 페이지에 처음 실린 상태 JSON 을 고정 식으로 꺼내 플러그인 안의 순수 함수가 결과로 바꾼다 |
 | REQ3 | PR1 | `get_product_detail` 이 주소를 「주소 분류」 표로 먼저 나누고(거절, 링크만, 열기), 스마트스토어·브랜드스토어와 가격비교 묶음만 탭을 열어 읽는다. 도구 층 테스트가 주소마다 탭 열기 횟수를 본다 |
 | REQ4 | PR1 | 모든 탭 열기가 같은 「화면 분류」 를 거친다. 로그인·캡차·기기 인증이면 아무것도 누르지 않고 탭을 남긴 채 그 종류의 오류로 끝난다 |
@@ -27,7 +27,7 @@
 
 | 자리 | 책임 | 바뀌는 PR |
 | --- | --- | --- |
-| `hermes/connectors/naver-shopping/` | 네이버 화면을 여는 법, 상태 JSON 을 결과로 바꾸는 법, 사람이 해야 하는 화면의 분류. 네이버 이름은 여기와 그 검사·문서에만 둔다(rule-65) | PR1~PR4 |
+| `connectors/naver-shopping/` | 네이버 화면을 여는 법, 상태 JSON 을 결과로 바꾸는 법, 사람이 해야 하는 화면의 분류. 네이버 이름은 여기와 그 검사·문서에만 둔다(rule-65) | PR1~PR4 |
 | 대시보드 plugin `connector_policy.py`, 카탈로그 | `attended_only` 칸의 검증과 카탈로그 전달. 서비스 이름을 모른다 | PR1 |
 | Control Plane `chat` 모듈의 turn 열기 | 실행 줄을 만들 때 그 turn 이 사람이 없는 실행인지 표식을 남긴다 | PR1 |
 | Control Plane `usage` 모듈의 실행 줄 | 표식 컬럼 하나(`agent_execution`)를 갖는다. 새 테이블은 없다 | PR1 |
@@ -48,12 +48,12 @@ connector 가 `task` 의 저장소를 읽지 않는 까닭은 `task` 가 이미 
 
 | 자리 | 더하는 것 |
 | --- | --- |
-| `hermes/connectors/Dockerfile` | 의존성 설치 층의 `COPY naver-shopping/package.json naver-shopping/bun.lock` 줄 |
-| `.gitignore`, `hermes/connectors/.dockerignore` | 생성 entry `dist/naver-shopping-mcp.js` 와 블로그와 같은 무시 줄 |
-| `.github/CODEOWNERS` | `/hermes/connectors/naver-shopping/` 와 `tests/` 줄 |
+| `connectors/Dockerfile` | 의존성 설치 층의 `COPY naver-shopping/package.json naver-shopping/bun.lock` 줄 |
+| `.gitignore`, `connectors/.dockerignore` | 생성 entry `dist/naver-shopping-mcp.js` 와 블로그와 같은 무시 줄 |
+| `.github/CODEOWNERS` | `/connectors/naver-shopping/` 와 `tests/` 줄 |
 | `hermes/README.md` | 플러그인 표의 한 줄 |
 | `docs/features/connectors/naver-shopping/README.md` | 플러그인 개발 문서. `covers:` 가 플러그인 디렉터리를 가리킨다 |
-| `hermes/connectors/naver-shopping/README.md` | 사용자 안내와 「도구 목록」 표(계약 검사가 title, summary 줄을 대조한다) |
+| `connectors/naver-shopping/README.md` | 사용자 안내와 「도구 목록」 표(계약 검사가 title, summary 줄을 대조한다) |
 
 플러그인 코드는 네이버 블로그 플러그인과 나누지 않는다. CDP 연결 부분(`cdp.ts`)을 같은 모양으로 새로 둔다.
 블로그의 `cdp.ts` 는 블로그 오류 코드에 묶여 있고, 플러그인은 각자 `package.json` 과 묶음 파일을 갖는 배포 단위라 서로 import 하면 한쪽의 변경이 다른 쪽 묶음을 바꾼다.
@@ -533,7 +533,7 @@ Control Plane 은 `itemAmountKrw + shippingFeeKrw == expectedTotalKrw`, 두 원�
 끝 줄의 `code` 는 돌려주기 전의 원래 오류 코드를 소문자로 바꾼 것(`naver_shopping_browser_unreachable`)이다. 선언하지 않은 예외는 예외 종류 이름만 소문자로 싣는다(`typeerror`). 오류 없이 `UNKNOWN` 으로 끝나면 까닭 낱말(`not_seen`, `sheet_without_layer`, `sheet_not_seen`, `amount_unread`)이다. `sheet_without_layer` 는 주문서가 열렸어도 금액을 읽지 않고 끝나므로 `buy.unknown` 에 붙는다.
 `tab` 단계에서 전체 제한 시간을 넘기면 `workInTab` 이 바꾼 `naver_shopping_unavailable` 이 남는다. 사람이 해야 하는 화면에서 멈춘 넘기기도 결과는 오류가 아니지만 진단 줄은 `<단계>.failed` 와 그 코드(`naver_shopping_login_required` 등)로 남는다.
 `claim` 단계에서 ticket 소비가 거절되면 끝 줄 앞에 거절 단계 줄 하나를 더 남긴다. `stage` 는 `claim.expired`(ticket 만료), `claim.transport`(claim 창구에 닿지 못함, `code` 는 예외 종류), `claim.status`(200 이 아님, `code` 는 `http_<상태>`), `claim.response`(응답 모양이 틀림, `code` 는 `mismatch` 나 예외 종류) 가운데 하나다.
-선언하지 않은 예외로 끝나면 끝 줄 뒤에 도구 공통 guard 가 `stage: "unknown"` 줄을 하나 더 남긴다. 이 줄과 서버 시작 실패의 `start` 줄은 [플러그인 만들기](../../../../hermes/connectors/README.md) 의 「MCP 서버」 가 정한 공통 줄이다.
+선언하지 않은 예외로 끝나면 끝 줄 뒤에 도구 공통 guard 가 `stage: "unknown"` 줄을 하나 더 남긴다. 이 줄과 서버 시작 실패의 `start` 줄은 [플러그인 만들기](../../../../connectors/README.md) 의 「MCP 서버」 가 정한 공통 줄이다.
 예외 메시지, 주소, 화면 글, 옵션 글, ticket 은 싣지 않는다. 마지막 관문은 다른 진단 줄과 같은 낱말 검사(`DIAGNOSTIC_WORD`)다.
 
 승인한 채우기는 Hermes 가 아니라 대시보드 plugin 의 실행 경로가 띄운 자식에서 돈다. 그 경로는 자식의 표준 오류에서 진단 줄 모양만 골라 그 profile 의 MCP 표준 오류 기록에 더한다([대시보드 plugin](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 `execute` 절). 모델이 부르는 도구의 진단 줄과 같은 기록이다. 기록을 읽는 방법은 `fos-home-infra` 가 갖는다.

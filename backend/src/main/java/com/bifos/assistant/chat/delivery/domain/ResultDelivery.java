@@ -18,7 +18,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
- * 자동 turn 하나가 부모 대화에 넘긴 결과들의 묶음과 그 마지막 전달 시도다(ADR-075, ADR-20261102 / table-reduce-r2).
+ * 자동 turn 하나가 부모 대화에 넘긴 결과들의 묶음과 그 마지막 전달 시도다(ADR-075, ADR-20261202 / table-drop-steps).
  *
  * <p>알림 줄을 저장하는 트랜잭션에서 항목, 첫 시도와 함께 생긴다. 항목은 {@code items_json} 에, 시도는 마지막 시도 하나만
  * {@code last_attempt_*} 칸에 둔다. 다시 전달하면 마지막 시도 칸을 새 시도로 덮는다. 묶음의 상태는 마지막 시도가 끝난

@@ -48,8 +48,9 @@ async def _guard_operation(profile, manifest, entry, body, env, prepare=False):
     fields = {field["key"]: field for field in manifest["fields"]}
     from .connector_launch import _binding_env
     with _stage("scope"):
-        # 실행기 정의면 보관 파일을, 옛 정의면 `.env` 를 다시 읽어 그 사이에 값이 바뀌지 않았는지 본다.
-        fresh_env = _binding_env(get_profile_dir(profile), manifest, entry)
+        # 값이 본문으로 왔으면 값의 자리가 하나라 다시 읽지 않는다(docs/features/platform/user-secret-store/design.md).
+        # 아니면 실행기 정의는 보관 파일을, 옛 정의는 `.env` 를 다시 읽어 그 사이에 값이 바뀌지 않았는지 본다.
+        fresh_env = env if "values" in body else _binding_env(get_profile_dir(profile), manifest, entry)
         for scope in guard["scope_fields"]:
             name = fields[scope["field"]]["env"]
             _require(bool(env.get(name)) and fresh_env.get(name) == env[name])

@@ -40,6 +40,50 @@ class ActivityUseTest {
     }
 
 
+    @Test
+    @DisplayName("「내 브라우저」 도구는 끝 사건이 적은 마지막 사이트를 담고, 다른 도구의 detail 은 담지 않는다")
+    void keepsLastBrowserSite() {
+        Map<Long, List<ExecutionEvent>> events = Map.of(1L, List.of(
+            tool(1L, 1, "mcp__fos__browser_page_read", 0),
+            completed(1L, 2, "mcp__fos__browser_page_read", 1, "a.example.com"),
+            completed(1L, 3, "web_extract", 2, "검색어"),
+            completed(1L, 4, "mcp__fos__browser_page_read", 3, "b.example.com")));
+
+        assertThat(ActivityUse.firstUses(1L, List.of(execution(1L)), events))
+            .extracting(ActivityUse::toolName, ActivityUse::site)
+            .containsExactly(tuple("mcp__fos__browser_page_read", "b.example.com"), tuple("web_extract", null));
+    }
+
+
+    @Test
+    @DisplayName("사이트는 도구 종류를 가로질러 마지막으로 다룬 것 하나만 남기고, 다리 도구 줄은 실제로 부른 이름이다")
+    void keepsOnlyLatestSiteAndCalledName() {
+        ExecutionEvent bridged = completed(1L, 4, "tool_call", 3, "b.example.com");
+        bridged.recordCalledTool("mcp__fos__browser_tab_open");
+        Map<Long, List<ExecutionEvent>> events = Map.of(1L, List.of(
+            completed(1L, 1, "mcp__fos__browser_tab_open", 0, "a.example.com"),
+            completed(1L, 2, "mcp__fos__browser_page_read", 1, "a.example.com"),
+            completed(1L, 3, "mcp__fos__browser_tab_open", 2, "c.example.com"),
+            bridged));
+
+        assertThat(ActivityUse.firstUses(1L, List.of(execution(1L)), events))
+            .extracting(ActivityUse::toolName, ActivityUse::site)
+            .containsExactly(tuple("mcp__fos__browser_tab_open", "b.example.com"), tuple("mcp__fos__browser_page_read", null));
+    }
+
+
+    private static ExecutionEvent completed(Long executionId, int sequence, String name, int seconds, String detail) {
+        return ExecutionEvent.builder()
+            .executionId(executionId)
+            .sequence(sequence)
+            .eventType(ExecutionEventType.TOOL_COMPLETED)
+            .toolName(name)
+            .detail(detail)
+            .occurredAt(T0.plusSeconds(seconds))
+            .build();
+    }
+
+
     private static AgentExecution execution(Long id) {
         AgentExecution execution = AgentExecution.builder().build();
         ReflectionTestUtils.setField(execution, "id", id);

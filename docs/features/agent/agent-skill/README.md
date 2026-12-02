@@ -10,7 +10,7 @@ covers: `backend/src/main/java/com/bifos/assistant/skill/`, `backend/src/main/ja
 
 - 모든 사용자가 화면에서 자기 에이전트를 만들고, 성격과 도구와 스킬을 고치고, 그룹에 공개하거나 지운다. 승인 절차는 없다. 공개해도 만든 사람이 주인이다([ADR-033](../../../../backend/docs/adr/ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md)).
 - 볼 수 없는 에이전트는 없는 에이전트와 같은 응답을 준다. `code` 를 훑어 남의 에이전트가 있는지 알아낼 수 없게 한다.
-- 주인은 주인 등급의 도구만 바꾼다. `ADMIN` 은 모든 등급을 바꾼다. 관리자 등급의 도구를 주인이 요청하는 경로는 없다([ADR-20261102 / table-reduce-r2](../../../../backend/docs/adr/ADR-20261102-table-reduce-r2.md) 의 D5).
+- 주인은 주인 등급의 도구만 바꾼다. `ADMIN` 은 모든 등급을 바꾼다. 관리자 등급의 도구를 주인이 요청하는 경로는 없다([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 의 D5).
 - 에이전트는 Control Plane MCP 의 `agent_list`, `agent_delegate`, `agent_status`, `agent_stop` 으로 다른 에이전트에게 일을 맡긴다. Control Plane 은 무엇을 할지 정하지 않고 경계만 검사한다([ADR-017](../../../adr/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md)).
 - 맡긴 일의 결과는 Control Plane 이 부모 대화의 다음 turn 을 열어 전한다. 부모가 결과를 정리하지 못했으면 사용자가 저장된 결과만 다시 전달한다.
 - 입력창 맨 앞의 `/이름` 으로 그 에이전트의 켜진 스킬을 부른다. 스킬은 편집기나 zip 묶음으로 올린다.
@@ -113,7 +113,7 @@ sequenceDiagram
 #### 추천 질문
 
 비어 있는 기본 대화의 시작 화면에 보이는 추천 질문이다. 사람이 적지 않고 모델이 만든다. 근거는 [ADR-036](../../../../backend/docs/adr/ADR-036-추천-질문은-사용자의-대화-이력으로-모델이-만들고-메모리에만-둔다.md) 에 있다.
-코드는 대화와 메시지를 읽고 실행을 적으므로 `chat` 패키지에 있다(ADR-068). 다시 만드는 간격과 실패 뒤 쉬는 시간은 `StarterProperties` 가 갖는다.
+코드는 대화와 메시지를 읽고 실행을 적으므로 `chat` 패키지에 있다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)). 다시 만드는 간격과 실패 뒤 쉬는 시간은 `StarterProperties` 가 갖는다.
 
 - **`(사용자, 에이전트)` 마다 다르다.** 그 사용자의 최근 대화 첫 질문들을 모델이 요약한다. 이력이 없으면 그 에이전트의 성격과 켜진 도구와 스킬 이름으로 할 수 있는 일을 만든다
 - **backend 메모리에만 둔다.** 재시작하면 비고 다시 만든다

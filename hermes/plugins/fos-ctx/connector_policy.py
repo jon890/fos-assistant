@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import urllib.request
 from .next_step import alternative, ask_user
@@ -39,6 +40,11 @@ CODE_EXECUTION_MESSAGE = ask_user("fos-ctx: 이 연결에서는 코드 실행으
 PAYMENT_ARG = "_fos_payment"
 PAYMENT_CONTEXT_KEYS = {"v", "handed_off_at_ms", "final_amount_krw", "expected_total_krw", "url"}
 PAYMENT_URL_MAX = 400
+# Control Plane 이 허용 답의 `credential` 로 주는 일회용 값 표식을 넣는 인자다. 이름 대응에 `credential: true` 인 서버(실행기 중계 정의)의
+# 호출에만 넣고, 그 밖에는 모델이 보낸 같은 인자를 `null` 로 덮는다. 실행기가 이 인자를 떼어 값을 받는다
+# (fos-assistant docs/features/platform/user-secret-store/design.md 의 「값 표식」).
+CREDENTIAL_ARG = "_fos_credential"
+CREDENTIAL_RE = re.compile(r"^[A-Za-z0-9_-]{20,128}\Z")
 
 
 def read_tool_map(home=None):
@@ -151,7 +157,7 @@ def connector_policy(tool_name: str, args, session_id: str, tool_call_id: str, s
         return _block(POLICY_BLOCK_MESSAGE)
     decision = answer.get("decision")
     if decision == "allow":
-        return _payment_args(args, answer.get("payment_context"))
+        return _allowed_args(server, args, answer)
     message = answer.get("message")
     if decision == "block" and isinstance(message, str) and message.strip():
         return _block(message)
@@ -185,3 +191,26 @@ def _payment_args(args: dict, value):
     if PAYMENT_ARG in args:
         return {"action": "modify", "args": {PAYMENT_ARG: None}}
     return None
+
+
+def _credential_args(server: dict, args: dict, value) -> dict:
+    """허용한 호출에 넣을 값 표식 인자다. 넣을 것이 없으면 빈 dict 다.
+
+    표식은 그 서버가 이름 대응에 `credential: true` 이고 모양이 맞을 때만 넣는다. 아니면 모델이 보낸 같은 인자를 `None` 으로 덮어
+    모델이 지은 표식이 실행기에 가지 않게 한다. 표식은 로그에 쓰지 않는다.
+    """
+    if server.get("credential") is True and isinstance(value, str) and CREDENTIAL_RE.match(value):
+        return {CREDENTIAL_ARG: value}
+    if CREDENTIAL_ARG in args:
+        return {CREDENTIAL_ARG: None}
+    return {}
+
+
+def _allowed_args(server: dict, args: dict, answer: dict):
+    """허용한 호출의 `modify` 다. 결제 맥락과 값 표식을 한 `args` 에 넣는다. 둘 다 없으면 통과(None)다."""
+    merged = {}
+    payment = _payment_args(args, answer.get("payment_context"))
+    if payment is not None:
+        merged.update(payment["args"])
+    merged.update(_credential_args(server, args, answer.get("credential")))
+    return {"action": "modify", "args": merged} if merged else None

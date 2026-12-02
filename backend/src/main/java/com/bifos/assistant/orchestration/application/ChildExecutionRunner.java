@@ -113,12 +113,14 @@ public class ChildExecutionRunner {
         String task,
         DelegationKey delegationKey,
         ModelTier tier,
+        boolean unattended,
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
-        // tier 는 예약 작업이 고른 모델 단계다. 없으면 대화의 선택으로 돈다
+        // tier 는 예약 작업이 고른 모델 단계다. 없으면 대화의 선택으로 돈다. 예약 작업의 실행은 공용 범주로 돈다(unattended)
         return runner.run(
-            user, conversation, agent, task, null, null, RunSession.fresh(), onStarted, onSubmitted, cancelled, null, delegationKey, tier)
+            user, conversation, agent, task, null, null, RunSession.fresh(), onStarted, onSubmitted, cancelled, null, delegationKey, tier,
+            unattended)
             .result();
     }
 }

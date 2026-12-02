@@ -79,6 +79,8 @@ class BrowserLoginDriverTest {
         final List<String> values;
         final boolean invalid;
         int focused = -1;
+        /** 판정 식이 칸에 초점을 주며 남긴 우리가 넣은 표시다. */
+        boolean marked;
 
 
         Page(String url, double origin, List<String> kinds, boolean invalid) {
@@ -96,12 +98,18 @@ class BrowserLoginDriverTest {
     }
 
 
-    @BeforeEach
-    void setUp() {
+    private static BrowserTabControl runningTabs() {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-02T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        return tabs;
+    }
+
+
+    @BeforeEach
+    void setUp() {
+        BrowserTabControl tabs = runningTabs();
         when(sites.loginForUser(anyLong())).thenReturn(url -> url.contains("bank.example"));
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         driver = new BrowserLoginDriver(tabs, cdp, cdp, humans, loginHold, sites, new BrowserUsage(), agentTabs);
@@ -155,6 +163,7 @@ class BrowserLoginDriverTest {
         state.put("top", true);
         state.put("timeOrigin", page == null ? 1.0 : page.origin);
         state.put("newPassword", false);
+        state.put("marked", page != null && page.marked);
         List<Map<String, Object>> fields = new ArrayList<>();
         for (int i = 0; page != null && i < page.kinds.size(); i++) {
             fields.add(Map.of("n", i, "kind", page.kinds.get(i), "empty", page.values.get(i).isEmpty(), "invalid", page.invalid));
@@ -165,7 +174,10 @@ class BrowserLoginDriverTest {
             Map<?, ?> parsed = JSON.readValue(command, HashMap.class);
             state.put("ok", true);
             switch (String.valueOf(parsed.get("op"))) {
-                case "focus" -> page.focused = (Integer)parsed.get("n");
+                case "focus" -> {
+                    page.focused = (Integer)parsed.get("n");
+                    page.marked = true;
+                }
                 case "submit" -> {
                     state.put("enter", false);
                     state.put("x", 10);
@@ -262,6 +274,60 @@ class BrowserLoginDriverTest {
         assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(judged.form()).isNotNull();
         assertThat(pages.get(tab.tab()).values).containsOnly("");
+    }
+
+
+    @Test
+    @DisplayName("다시 뜬 뒤 점검은 우리가 칸에 넣은 표시가 남은 로그인 탭만 닫고, 잠금이 지키는 탭과 멈춘 탭은 두며 꺼진 브라우저는 건너뛴다")
+    void sweepClosesOnlyMarkedTabs() {
+        driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(200));
+        LoginTab tab = open();
+        driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+
+        assertThat(driver.closeLeftLoginTabs(OWNER)).isZero();
+
+        // 다시 뜬 Control Plane 은 잠금을 모른다
+        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, humans, new BrowserLoginHold(), sites, new BrowserUsage(), agentTabs);
+        assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
+        assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
+        assertThat(restarted.closeLeftLoginTabs(99L)).isZero();
+    }
+
+
+    /** 감지 식이 보내는 바인딩 사건이다. 첫 줄은 제출한 문서의 주소다. */
+    private static String submit(String url, String username, String password) {
+        String payload = url + "\n" + JSON.writeValueAsString(Map.of("username", username, "password", password));
+        return JSON.writeValueAsString(Map.of("name", "fosLoginSubmit", "payload", payload));
+    }
+
+
+    @Test
+    @DisplayName("제출 감지는 같은 이름의 격리 공간에만 바인딩을 열고 새 문서마다 식을 걸며, 로그인 호스트의 https 에서 보낸 값만 넘기고 멈추면 연결을 닫는다")
+    void watchesSubmitInIsolatedWorld() {
+        LoginTab tab = open();
+        List<String> got = new ArrayList<>();
+
+        Runnable stop = new LoginSubmitWatch(runningTabs(), cdp, sites).watch(OWNER, tab, values -> {
+            got.add(new String(values.get("username").orElseThrow(), StandardCharsets.UTF_8) + "/"
+                + new String(values.get("password").orElseThrow(), StandardCharsets.UTF_8));
+            values.wipe();
+        });
+        cdp.event(tab.tab(), "Runtime.bindingCalled", "{\"name\":\"other\",\"payload\":\"{}\"}");
+        cdp.event(tab.tab(), "Runtime.bindingCalled", "{\"name\":\"fosLoginSubmit\",\"payload\":\"" + LOGIN + "\\nnot json\"}");
+        // 외부 로그인으로 옮겨 간 다른 호스트와 http 에서 제출한 값은 이 사이트의 값이 아니다
+        cdp.event(tab.tab(), "Runtime.bindingCalled", submit("https://accounts.kakao.com/login", "other-user", "other-pass"));
+        cdp.event(tab.tab(), "Runtime.bindingCalled", submit("http://nid.naver.com/nidlogin.login", "plain-user", "plain-pass"));
+        cdp.event(tab.tab(), "Runtime.bindingCalled", submit(LOGIN, USER, SECRET));
+        stop.run();
+
+        assertThat(cdp.sent("Runtime.addBinding")).singleElement().satisfies(sent -> assertThat(sent.params())
+            .containsEntry("name", "fosLoginSubmit").containsEntry("executionContextName", "fos-login-watch"));
+        assertThat(cdp.sent("Page.addScriptToEvaluateOnNewDocument")).singleElement().satisfies(sent -> {
+            assertThat(sent.params()).containsEntry("worldName", "fos-login-watch");
+            assertThat(String.valueOf(sent.params().get("source"))).contains("\"op\":\"watch\"");
+        });
+        assertThat(got).containsExactly(USER + "/" + SECRET);
+        assertThat(cdp.closedByUs(tab.tab())).isTrue();
     }
 
 

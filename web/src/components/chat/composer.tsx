@@ -197,6 +197,7 @@ export function Composer(props: Props) {
           <div className="flex min-w-0 shrink">
             <ModelTierPicker
               agentCode={agentCode}
+              conversationId={props.conversationId}
               mode={modelSelectionMode}
               tier={modelTier}
               onChange={saveModelTier}

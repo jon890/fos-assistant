@@ -1,6 +1,6 @@
 # 플러그인 버전과 바뀐 점 기술 설계
 
-스펙: [`spec.md`](spec.md)(확인 2026-12-01). 지금 동작은 [플러그인 연결](../connector/README.md) 과 [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 가 갖고, 이 설계는 바뀌는 곳만 적는다.
+스펙: [`spec.md`](spec.md)(확인 2026-12-01). 지금 동작은 [플러그인 연결](../connector/README.md) 과 [`connectors/README.md`](../../../../connectors/README.md) 가 갖고, 이 설계는 바뀌는 곳만 적는다.
 PR 은 스펙 DECISION10 대로 하나다. 운영 코드 변경은 대시보드 plugin, Control Plane, 웹, 검사 스크립트를 합쳐 600줄 안팎으로 보고, 상한(`scripts/pr/pr-size.mjs`)을 넘지 않아 나누지 않는다.
 경로는 지금 main 기준이다. 플러그인 폴더를 루트 `connectors/` 로 모으는 #1001 이 먼저 머지되면 구현 PR 이 그 PR 의 경로로 맞춘다.
 
@@ -40,7 +40,7 @@ Control Plane 은 플러그인 이름이나 서비스를 모른다(`test/repo/co
 
 ### 변경 기록 파일의 꼴
 
-플러그인 root 의 `CHANGELOG.md` 다. 형식의 원본은 구현 PR 이 `hermes/connectors/README.md` 에 새로 쓰는 「버전과 바뀐 점」 절이다.
+플러그인 root 의 `CHANGELOG.md` 다. 형식의 원본은 구현 PR 이 `connectors/README.md` 에 새로 쓰는 「버전과 바뀐 점」 절이다.
 
 ```markdown
 # 바뀐 점
@@ -112,12 +112,12 @@ CI 의 `unit` job 에서 PR 일 때 `github.event.pull_request.base.sha` 로 돌
 
 | 대상 플러그인 | 버전을 올려야 하는 파일 |
 | --- | --- |
-| `hermes/connectors/<id>/` | 그 폴더의 파일 가운데 아래 제외 목록이 아닌 것 |
+| `connectors/<id>/` | 그 폴더의 파일 가운데 아래 제외 목록이 아닌 것 |
 | 커리어 `connectors/career/plugin/` | 같은 규칙. 여기에 `connectors/career/` 아래 `plugin/` 밖의 파일(`scripts/`, `config/`, `public/`)도 더한다. 로컬 실행기 번들(`career-local.js`)이 `scripts/plugin-local/main.ts` 에서 `config/` 의 출처 설정과 `public/` 의 질문 JSON 까지 가져와 묶기 때문이다. 이 파일들은 테스트 파일과 `.md` 만 뺀다 |
 
 제외 목록은 `tests/` 아래, `*.test.ts`, 플러그인 root 의 `README.md`, `CHANGELOG.md`, `ICON-SOURCE.md`, `.gitignore` 다. 스킬의 `.md` 는 설치본에서 동작을 바꾸므로 들어간다(스펙 DECISION14).
 목록에 없는 파일은 올림을 요구하는 쪽이 기본이다. 빌드 스크립트와 `tsconfig.json` 처럼 묶음 결과를 바꿀 수 있는 파일을 빠뜨리지 않기 위해서다. 커리어의 `plugin/` 밖을 폴더째 넣는 것은 번들에 들지 않는 파일까지 덮는 넓은 선택이다. 묶음의 Docker context(`Dockerfile.dockerignore`)도 `connectors/career` 전체다. 대가는 가끔 필요 없는 올림이고, 빠뜨려 화면 버전이 코드와 어긋나는 것보다 낫다.
-여러 플러그인이 함께 쓰는 `hermes/connectors/package.ts`, `Dockerfile` 같은 묶음 도구는 플러그인 폴더 밖이라 대상이 아니다.
+여러 플러그인이 함께 쓰는 `connectors/package.ts`, `Dockerfile` 같은 묶음 도구는 플러그인 폴더 밖이라 대상이 아니다.
 
 | 경우 | 결과 |
 | --- | --- |
@@ -130,7 +130,7 @@ CI 의 `unit` job 에서 PR 일 때 `github.event.pull_request.base.sha` 로 돌
 
 ### 상태 검사
 
-새 테스트 `hermes/tests/test_plugin_versions.py` 가 저장소 플러그인 다섯(`hermes/connectors/*` 와 `package.ts` 의 `EXTERNAL_SOURCES` 가 가리키는 커리어)을 대시보드 plugin 의 실제 읽기 함수로 읽는다. 변경 기록의 꼴을 검사기와 대시보드가 따로 구현하지 않기 위해서다.
+새 테스트 `hermes/tests/test_plugin_versions.py` 가 저장소 플러그인 다섯(`connectors/*` 와 `package.ts` 의 `EXTERNAL_SOURCES` 가 가리키는 커리어)을 대시보드 plugin 의 실제 읽기 함수로 읽는다. 변경 기록의 꼴을 검사기와 대시보드가 따로 구현하지 않기 위해서다.
 
 | 보는 것 | 어긋나면 |
 | --- | --- |
@@ -175,7 +175,7 @@ CI 의 `unit` job 에서 PR 일 때 `github.event.pull_request.base.sha` 로 돌
 
 | 변경 | 고칠 파일 |
 | --- | --- |
-| 정의 파일의 버전, `CHANGELOG.md` 꼴, `changelog_url`, 버전 올림 규칙 | [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 의 「디렉터리」, 「PR 에 필요한 것」, 「assistant.json」 과 새 「버전과 바뀐 점」 절 |
+| 정의 파일의 버전, `CHANGELOG.md` 꼴, `changelog_url`, 버전 올림 규칙 | [`connectors/README.md`](../../../../connectors/README.md) 의 「디렉터리」, 「PR 에 필요한 것」, 「assistant.json」 과 새 「버전과 바뀐 점」 절 |
 | 카드 칸 `changelog_url` | [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 칸 표에 `readme_url` 과 같은 규칙의 한 줄을 더한다. 새 ADR 은 만들지 않는다 |
 | 카탈로그 응답의 세 칸 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) |
 | 연결 화면에 보이는 것 | 이 기능의 [`README.md`](README.md). [플러그인 연결](../connector/README.md) 의 화면 설명에는 이 기능을 가리키는 한 줄만 더한다 |
@@ -187,7 +187,7 @@ CI 의 `unit` job 에서 PR 일 때 `github.event.pull_request.base.sha` 로 돌
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 버전과 바뀐 점을 플러그인 파일에서 읽어 카탈로그로 전한다 | architecture | 필요 없음. 스펙 DECISION9 와 [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 카드 칸 처리 안의 선택이다 | `hermes/connectors/README.md` 의 「버전과 바뀐 점」(구현 PR 이 쓴다) |
-| 설치되는 파일이 바뀌면 버전을 올린다 | domain-policy | 필요 없음. 스펙 DECISION3 과 DECISION14 가 정했고 검사 스크립트가 지킨다 | 검사 스크립트와 `hermes/connectors/README.md` 의 「PR 에 필요한 것」 |
+| 설치되는 파일이 바뀌면 버전을 올린다 | domain-policy | 필요 없음. 스펙 DECISION3 과 DECISION14 가 정했고 검사 스크립트가 지킨다 | 검사 스크립트와 `connectors/README.md` 의 「PR 에 필요한 것」 |
 
 ## 결정
 
