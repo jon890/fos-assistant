@@ -177,7 +177,7 @@ test("맥락 문서를 쓰는 비서용 스킬은 기억에서 읽고, 같은 �
     "interview-question-prep": ["커리어: 현재 경력", "커리어: 지원 상태"],
     // 맥락 문서를 직접 읽지 않는다. 원고와 근거, 다른 스킬의 기준 문서만 읽는다.
     "resume-review": [],
-    "career-evidence": ["커리어: 현재 경력", "커리어: 역할 선호"],
+    "career-evidence": ["커리어: 현재 경력", "커리어: 역할 선호", "커리어: 지원 상태"],
   };
   expect(Object.keys(titles).sort()).toEqual([...agentSkillNames].sort());
   for (const [name, expected] of Object.entries(titles)) {
@@ -225,6 +225,11 @@ test("근거 스킬은 근거 폴더, 받기, 새 버전, 링크 다시 받기, 
   expect(skill).toContain("예전 설정의 근거 자리");
   expect(skill).toContain("memory_remember");
   expect(skill).toContain("position configure-companies");
+  // 면접 연습은 지원 상태가 없으면 시작 단계로 안내한다. 시작 단계가 그 문서를 만들지 못하면 안내를 따라도 다시 멈춘다.
+  const start = skill.slice(skill.indexOf("## 시작 단계"), skill.indexOf("\n## ", skill.indexOf("## 시작 단계") + 1));
+  const needs = skill.slice(skill.indexOf("## 청한 일에 필요한 정보"), skill.indexOf("## 시작 단계"));
+  for (const title of [...needs.matchAll(/「(커리어: [^」]+)」/g)].map((match) => match[1]!))
+    expect(start, `시작 단계가 「${title}」 초안을 만든다`).toMatch(new RegExp(`초안\\([^)]*「${title}」`));
   const evidenceHelp = runLocal(["evidence"]);
   expect(evidenceHelp).toContain("evidence extract --input");
   for (const name of ["application-package-writer", "resume-preparer", "position-recommender", "interview-practice"]) {

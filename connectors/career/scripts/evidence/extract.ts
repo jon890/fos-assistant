@@ -146,7 +146,8 @@ function docxToMarkdown(bytes: Uint8Array): string {
   }
   const xml = files["word/document.xml"];
   if (!xml) throw new EvidenceExtractError("EVIDENCE_UNSUPPORTED", "DOCX 가 아니다. word/document.xml 이 없다");
-  const parser = new XMLParser({ preserveOrder: true, ignoreAttributes: false, trimValues: false, processEntities: true });
+  // 글 조각을 숫자로 바꾸지 않는다. 바꾸면 `2021.10` 이 `2021.1`, `007` 이 `7` 이 되어 근거 사본의 기간과 번호가 달라진다.
+  const parser = new XMLParser({ preserveOrder: true, ignoreAttributes: false, trimValues: false, processEntities: true, parseTagValue: false });
   const root = parser.parse(new TextDecoder().decode(xml)) as XmlNode[];
   const body = childrenOf(find(childrenOf(find(root, "w:document") ?? {}), "w:body") ?? {});
   const blocks = body

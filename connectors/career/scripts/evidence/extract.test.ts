@@ -54,6 +54,13 @@ describe("evidence extract", () => {
     expect(markdown).toContain("| 기간 | 역할 |\n| --- | --- |\n| 2021-2023 | 백엔드 개발 |");
   });
 
+  test("DOCX 의 숫자처럼 보이는 글 조각을 바꾸지 않는다", async () => {
+    // 기간과 번호가 근거 사본에서 달라지면 이력서와 주장 감사가 틀린 값을 쓴다.
+    const { code, out } = await extract(write("numbers.docx", makeDocx([paragraph("2021.10"), paragraph("007"), paragraph("1e3"), paragraph("1.50")])));
+    expect(code).toBe(0);
+    expect(readFileSync(out, "utf8")).toBe("2021.10\n\n007\n\n1e3\n\n1.50\n");
+  });
+
   test("MD 와 TXT 는 그대로 복사한다", async () => {
     const text = "# 경력\n\n원문 그대로 둔다. 「따옴표」 와 줄바꿈\n";
     for (const name of ["career.md", "career.txt"]) {
