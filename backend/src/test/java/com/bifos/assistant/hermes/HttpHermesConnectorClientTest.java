@@ -466,7 +466,7 @@ class HttpHermesConnectorClientTest {
         server.expect(requestTo(url)).andRespond(withSuccess(CATALOG.replace(tail, tail + cases), MediaType.APPLICATION_JSON));
 
         assertThat(client.readCatalog().get(0).startUseCase())
-            .isEqualTo(new ConnectorUseCase("first", "첫째", "첫째 일을 해 줘", null));
+            .isEqualTo(new ConnectorUseCase("first", "첫째", "첫째 일을 해 줘", null, null, null));
         assertThat(client.readCatalog().get(0).startUseCase()).isNull();
         assertThat(client.readCatalog().get(0).startUseCase()).isNull();
         server.verify();
