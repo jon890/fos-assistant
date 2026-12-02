@@ -86,7 +86,7 @@ class EventWatchControllerTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("붙인 직후에는 꺼져 있고, 켜면 시간대를 저장하며 비우면 서울이고, 다시 켜면 시간대만 바꾼다 (REQ10)")
+    @DisplayName("붙인 직후에는 꺼져 있고, 다시 켜도 확인 지점을 보존하며 옛 화면이 다른 시간대를 보내면 거절한다 (REQ10)")
     void defaultOffEnableAndReenable() throws Exception {
         watches.disable(user.id(), agent.id(), CONNECTOR);
 
@@ -107,9 +107,9 @@ class EventWatchControllerTest extends EventWatchTestSupport {
         Instant checkpoint = state().checkpoint();
         clock.set(clock.instant().plus(Duration.ofHours(1)));
 
-        save(true, "UTC").andExpect(jsonPath("$.timezone").value("UTC"));
+        save(true, "Asia/Seoul").andExpect(jsonPath("$.timezone").value("Asia/Seoul"));
         assertThat(state().checkpoint()).as("다시 켜면 지점을 그대로 둔다").isEqualTo(checkpoint);
-        save(true, "Mars/Base")
+        save(true, "UTC")
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("TASK_SCHEDULE_INVALID"));
 
@@ -266,7 +266,7 @@ class EventWatchControllerTest extends EventWatchTestSupport {
 
 
     private EventWatchState withRuns(EventWatchState state, int runs, EventWatchResult result, Instant checkedAt) {
-        return new EventWatchState(state.timeZone(), state.checkpoint(), state.seen(), checkedAt, result, 0, 0,
+        return new EventWatchState(state.checkpoint(), state.seen(), checkedAt, result, 0, 0,
             clock.instant().atZone(SEOUL).toLocalDate(), runs, state.enabledAt(), false, null);
     }
 }

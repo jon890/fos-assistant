@@ -1,6 +1,7 @@
 package com.bifos.assistant.quality.application;
 
 import static org.mockito.Mockito.never;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.task.application.dto.TaskRunDetail;
 import com.bifos.assistant.task.application.dto.TaskDetail;
@@ -75,7 +76,7 @@ class DeployCheckRunnerTest {
     void setUp() {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", null);
-        runner = new DeployCheckRunner(runs, new DeployCheckJudge(), observer, cleaner, evaluationUsers, users, chat,
+        runner = new DeployCheckRunner(new ServiceTimeProperties("Asia/Seoul"), runs, new DeployCheckJudge(), observer, cleaner, evaluationUsers, users, chat,
             mock(AttachmentService.class), tasks, mock(TurnCancellation.class), driver, connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC());
         when(users.findById(7L)).thenReturn(Optional.of(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER)));
