@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -42,7 +44,15 @@ class HandoffLoginsTest {
 
     private final ConnectorHandoffRepository actions = mock(ConnectorHandoffRepository.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
-    private final HandoffLogins api = new HandoffLogins(actions, logins);
+    private final ReloginGate gate = mock(ReloginGate.class);
+    private final HandoffRelogins relogins = mock(HandoffRelogins.class);
+    private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins);
+
+
+    @BeforeEach
+    void setUp() {
+        when(gate.enterCard(anyLong())).thenReturn(true);
+    }
 
 
     private static ConnectorAction action(Long userId, Long conversationId, ActionHandoff handoff) {
@@ -72,7 +82,30 @@ class HandoffLoginsTest {
 
 
     @Test
-    @DisplayName("남의 넘기기, 다른 대화, 로그인이 아닌 넘기기, 탭 없는 넘기기는 관리자라도 없는 대화와 같고 받은 값을 지운다")
+    @DisplayName("그 넘기기의 다시 로그인이 도는 동안 카드는 칸 없이 relogging 이고, 그 브라우저의 다시 로그인 중 카드 제출과 원격 화면은 BROWSER_LOGIN_BUSY 다")
+    void reloggingAndBusy() {
+        ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
+        when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
+        when(relogins.running(HANDOFF)).thenReturn(true);
+
+        LoginCardState state = api.view(OWNER, CONVERSATION, HANDOFF);
+        assertThat(state.notice()).isEqualTo("relogging");
+        assertThat(state.fields()).isEmpty();
+        verify(logins, never()).view(anyLong(), any(), anyString());
+
+        when(gate.enterCard(OWNER.id())).thenReturn(false);
+        LoginValues values = values();
+        assertThatThrownBy(() -> api.submit(OWNER, CONVERSATION, HANDOFF, values))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThat(values.get("password").orElseThrow()).containsOnly((byte)0);
+        assertThatThrownBy(() -> api.screen(OWNER, CONVERSATION, HANDOFF))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        verify(logins, never()).submit(anyLong(), any(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("남의 넘기기, 다른 대화, 로그인이 아닌 넘기기, 탭 없는 넘기기는 관리자라도 없는 대화와 같고 받은 값을 지우며 원격 화면 열기와 마치기도 같다")
     void hidesOtherHandoffs() {
         List<ConnectorAction> others = List.of(
             action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now())),
@@ -87,7 +120,13 @@ class HandoffLoginsTest {
             assertThatThrownBy(() -> api.submit(ADMIN, CONVERSATION, HANDOFF, values))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
             assertThat(values.get("password").orElseThrow()).containsOnly((byte)0);
+            assertThatThrownBy(() -> api.screen(ADMIN, CONVERSATION, HANDOFF))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+            assertThatThrownBy(() -> api.done(ADMIN, CONVERSATION, HANDOFF))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
         }
         verify(logins, never()).submit(anyLong(), any(), anyString(), any());
+        verify(logins, never()).screen(anyLong(), any(), anyString());
+        verify(logins, never()).done(anyLong(), any());
     }
 }

@@ -1,15 +1,15 @@
 {
   "version": 1,
   "exclusions": {
-    "hermes/connectors/gmail/src/html-entities.ts": "HTML 문자 참조를 변환하는 데이터 표다. 실행 로직을 나눌 대상이 아니다."
+    "connectors/gmail/src/html-entities.ts": "HTML 문자 참조를 변환하는 데이터 표다. 실행 로직을 나눌 대상이 아니다."
   },
   "files": {
     "backend/src/main/java/com/bifos/assistant/chat/recovery/application/RestartReconciler.java": 567,
     "backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunEventStream.java": 502,
     "backend/src/main/java/com/bifos/assistant/skill/library/application/SkillService.java": 501,
     "backend/src/main/java/com/bifos/assistant/usage/execution/domain/AgentExecution.java": 644,
-    "hermes/connectors/naver-blog/src/editor/page.ts": 476,
-    "hermes/connectors/naver-blog/src/jobs.ts": 469,
+    "connectors/naver-blog/src/editor/page.ts": 476,
+    "connectors/naver-blog/src/jobs.ts": 469,
     "web/src/components/agent/skill-editor.tsx": 449,
     "web/src/components/chat/conversation-session.tsx": 2242,
     "web/src/components/connector/connector-connection-panel.tsx": 429,

@@ -111,7 +111,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 - 비밀값은 넣지 않는다. 설치본은 추적 파일과 빌드한 `dist/` 뿐이고 연결 값은 보관 파일에 있다.
 - 마운트 원본이 배포 산출물만 가리키게 하는 검사는 셋이다.
   - 대시보드 plugin 이 마운트를 만들 때마다 Hermes 쪽 플러그인 root 를 첨부 디렉터리처럼 링크를 따르지 않고 조각마다 열어(`O_NOFOLLOW`) 실제 경로가 Hermes 쪽 묶음 루트 바로 아래의 그 플러그인 디렉터리인지 보고, 그 아래 트리에 링크가 하나라도 있으면 붙이지 않는다. 묶음 루트 자체나 그 위는 붙이지 않고 플러그인 디렉터리 하나만 붙인다.
-  - 묶음 빌더(`hermes/connectors/package.ts`)가 플러그인 디렉터리에 넣는 것을 추적 파일과 `dist/` 로 한정하고, 묶음 검사(`scripts/ci/check-connector-package.ts`)가 `.env`, 보관 파일, key 파일, 링크가 없음을 본다.
+  - 묶음 빌더(`connectors/package.ts`)가 플러그인 디렉터리에 넣는 것을 추적 파일과 `dist/` 로 한정하고, 묶음 검사(`scripts/ci/check-connector-package.ts`)가 `.env`, 보관 파일, key 파일, 링크가 없음을 본다.
   - Docker 호스트 쪽 `connector_root` 가 Hermes 쪽 묶음 루트와 같은 디렉터리라는 것은 `skill_root` 와 같은 운영 계약이다. 대시보드는 호스트 경로를 열 수 없어 검사하지 못한다. `fos-home-infra` 의 배포 확인 항목에 「두 경로가 같은 묶음 이미지 내용인지」 를 더한다.
 
 ### 전문 에이전트의 셸
@@ -180,7 +180,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | [`attachment.md`](../../chat/attachment/README.md) | 「대화 문서 첨부」 절, 받는 형식, 입력 구역, 화면, 맡길 때 저장하는 원문 첨부 | PR2 |
 | [`connector.md`](../connector/README.md) | 「커리어 플러그인 이전 설계」 의 근거와 운영 값, 오류 코드 표의 `CAREER_CONFIG`, 「연결 뒤 전문 에이전트에 붙이기」 의 셸 안내와 시작 단추 | PR1, PR4, PR5 |
 | [`agent-team.md`](../../agent/agent-team/README.md) | 「전문 에이전트 만들기」 의 셸 켜기와 빠진 스킬 안내, 「비서에서 뗀 서비스 맡기기」 의 `with_user_message` | PR2, PR4 |
-| [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) | `start_use_case` 칸, `agent_skills.sandbox_env` 가 전문 에이전트의 셸을 정한다는 문장, `sandbox_env` 의 `CLAUDE_PLUGIN_ROOT` 를 대시보드가 준다는 문장 | PR3, PR4 |
+| [`connectors/README.md`](../../../../connectors/README.md) | `start_use_case` 칸, `agent_skills.sandbox_env` 가 전문 에이전트의 셸을 정한다는 문장, `sandbox_env` 의 `CLAUDE_PLUGIN_ROOT` 를 대시보드가 준다는 문장 | PR3, PR4 |
 | [`hermes/README.md`](../../../../hermes/README.md) | 「셸 실행 공간」 표의 `connector_root`, 대시보드 env 표의 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` | PR3 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 「chat_attachment」 의 `content_type` 값 | PR2 |
 | [ADR-20261120 / plugin-agent-skills](../../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) | 「실행기는 운영이 붙인다」 부분을 새 ADR 이 대체한다는 줄 | 이 PR |
@@ -213,7 +213,7 @@ LinkedIn·원티드 반영은 [profile-browser-sync 설계](../../browser/profil
 | 플러그인 설치본을 대시보드 plugin 이 붙인다 | architecture | [ADR-20261201 / plugin-sandbox-mount](../../../../hermes/docs/adr/ADR-20261201-plugin-sandbox-mount.md). [ADR-20261120 / plugin-agent-skills](../../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) 의 한 부분을 대체한다 | `hermes/README.md` 「셸 실행 공간」, `sandbox.py` |
 | 선언한 플러그인의 전문 에이전트를 셸과 함께 만든다 | architecture | [ADR-20261201 / specialist-sandbox](../../../adr/ADR-20261201-specialist-sandbox.md). 관리자 등급 도구를 사람의 고르기 없이 켜는 예외다 | `agent-team.md` 「전문 에이전트 만들기」 |
 | 문서 첨부 | domain-policy | 필요 없음. ADR-091 의 저장과 권한 규칙을 그대로 쓰고 형식만 넓힌다. 개정 줄만 단다 | `attachment.md` |
-| 시작 단추 | architecture | 필요 없음. 기존 `use_cases` 와 사용 사례 탭의 길을 쓴다 | `hermes/connectors/README.md` |
+| 시작 단추 | architecture | 필요 없음. 기존 `use_cases` 와 사용 사례 탭의 길을 쓴다 | `connectors/README.md` |
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |

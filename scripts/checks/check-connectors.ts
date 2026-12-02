@@ -4,7 +4,7 @@
 // 사용법: node scripts/checks/check-connectors.ts
 // 종료 코드: 0 통과, 1 커넥터 검사 실패, 2 Bun 버전이 다르다. 그 밖에는 실패한 명령의 종료 코드다.
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,10 +57,11 @@ async function main(): Promise<number> {
     return 2;
   }
 
-  const base = join(ROOT, "hermes/connectors");
+  const base = join(ROOT, "connectors");
+  // 바로 아래 플러그인만 본다. 커리어처럼 플러그인을 안에 둔 서비스 전용 모듈은 CI 의 따로 된 단계가 검사한다.
   const connectors = readdirSync(base).sort()
     .map(name => join(base, name))
-    .filter(dir => statSync(dir).isDirectory());
+    .filter(dir => statSync(dir).isDirectory() && existsSync(join(dir, "assistant.json")));
 
   // 설치는 Bun 의 전역 캐시를 함께 쓰므로 차례로 한다. 몇 초면 끝난다.
   for (const dir of connectors) must("bun", ["install", "--cwd", dir, "--frozen-lockfile"]);

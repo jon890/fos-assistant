@@ -18,7 +18,7 @@
 | REQ10 | 코드 변경 없음. 스펙의 「적용 조건」 을 `fos-home-infra` 가 쓴다 |
 | REQ11 | 코드 변경 없음. 스펙의 「배포 뒤 왕복 확인」 을 코디네이터가 운영에서 본다 |
 | REQ12 | 코드 변경 없음. `check-hermes-contract.ts <tag>` 를 그대로 쓴다 |
-| REQ13 | 관리 bootstrap 의 내부 경계를 `hermes_scope` 의 scope 상태와 `bind_profile_scope` 로 다시 선언한다. 아래 「PR4」 절 |
+| REQ13 | 관리 bootstrap 의 내부 경계를 `hermes_scope` 의 scope 상태와 `bind_profile_scope` 로 다시 선언한다. 아래 "PR4" 절 개정(2026-12-02, 사용자): 폐기. 운영에 붙이지 않은 본문 없는 요청 진단 addon 과 계약 검사를 지웠다([ADR-20261012 / bodyless-request-diagnostics](../../../../hermes/docs/adr/archive/ADR-20261012-bodyless-request-diagnostics.md)). |
 
 ## 책임과 경계
 
@@ -152,7 +152,7 @@ v0.23.2 에서 고칠 것은 이렇다.
 | 공유 wire 와 스트림 handler 의 분리 실행 | 테스트 쪽 대역이 새 helper(`_call_id`, `_check_run_auth`)를 함께 넘긴다 |
 | 새 내장 도구 | 도구 목록에 `browser_vault`, `set_theme`, `setup_beat` 를 안전 목록 밖으로 더한다(스펙 DECISION13) |
 | 코드 실행 안 호출의 session | v0.23.2 기대값을 「`session_id` 가 있고 `tool_call_id` 가 없다」 로 둔다 |
-| 본문 없는 요청 진단 | PR4 가 선언을 v0.23 계열로 바꾸고 `BODYLESS_SOURCE_LINE` 의 표지가 없는 소스에서는 건너뛴다. PR2 는 따로 건너뛰기를 두지 않는다 |
+| 본문 없는 요청 진단 | PR4 가 선언을 v0.23 계열로 바꾸고 `BODYLESS_SOURCE_LINE` 의 표지가 없는 소스에서는 건너뛴다. PR2 는 따로 건너뛰기를 두지 않는다 개정(2026-12-02, 사용자): 폐기. 운영에 붙이지 않은 본문 없는 요청 진단 addon 과 계약 검사를 지웠다([ADR-20261012 / bodyless-request-diagnostics](../../../../hermes/docs/adr/archive/ADR-20261012-bodyless-request-diagnostics.md)). |
 | 끝난 실행의 사건 보관분 | 새 기대: 끝난 run 에 처음 연결하면 보관분을 보내고 닫는다(`_handle_run_events`). 어댑터의 다시 읽기가 이 동작에 기댄다. 스트림 계약 테스트가 이 장면을 두 버전에서 돌린다. 대역은 v0.23.2 의 인증 함수 `_check_run_auth` 도 넘긴다 |
 | 승인 관문을 부르는 함수 | 새 계약 `APPROVAL_GUARD`: `_run_approval_gate` 를 부르는 함수 목록이 선언한 넷(plugin 승인, 승인 파일 쓰기, `computer_use`, 운영 경로 밖의 `check_dangerous_command`)과 같은지 본다. 운영의 `terminal` 은 `check_all_command_guards` 가 스스로 정하고 기존 `UNATTENDED_APPROVAL` 이 그 경로를 고정한다. 늘면 fos-ctx 가 그 동작을 막는지 보고 선언을 고친다. `detect_dangerous_command` 의 위치와 시그니처, v0.23.2 의 `APPROVAL_WRITE_POINTS` 셋도 같은 테스트가 본다 |
 
@@ -195,6 +195,8 @@ E2E 는 가짜 Hermes 의 v0.23.2 모양으로 재기동 뒤 다음 turn 이 도
 그래서 이 테스트도 소스의 버전 계열로 기대값을 고르고(`expected`), `check-hermes-contract.ts` 가 두 버전에서 돌린다.
 
 ## PR4
+
+개정(2026-12-02, 사용자): 폐기. 운영에 붙이지 않은 본문 없는 요청 진단 addon 과 계약 검사를 지웠다([ADR-20261012 / bodyless-request-diagnostics](../../../../hermes/docs/adr/archive/ADR-20261012-bodyless-request-diagnostics.md)).
 
 REQ13 을 맡는다. addon 은 운영에 연결하지 않았으므로 v0.23 계열 소스에서만 맞춘다(스펙 「범위」).
 v0.23.2 소스(commit `ae2a81cc`)와 v0.21.6 소스를 대조해 정했다.

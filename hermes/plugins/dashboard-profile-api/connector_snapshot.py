@@ -11,7 +11,7 @@ from .common import (CONNECTOR_HOST_MARKER, MANAGED_MARKER, _env_line_key, _fail
 from .connector_guard import _strict_json
 from .connector_diagnostics import snapshot_diagnostics_scope
 from .connector_guard_validation import _same_json
-from .connector_launch import _binding_env
+from .connector_launch import REQUEST_VALUE_KEYS, _binding_env
 from .connector_manifest import _connector_manifest, _entry_mode
 from .connector_mcp import _mcp_sdk_problem
 from .connector_run import (_installed_server_env, _installed_owner_attachments,
@@ -66,7 +66,7 @@ def _snapshot_args(args):
                 raise ValueError("asset 경로 상한 초과")
 
 
-def _snapshot_env(profile, manifest):
+def _snapshot_env(profile, manifest, body=None):
     from hermes_cli.profiles import get_profile_dir
     directory = get_profile_dir(profile)
     managed = (directory / MANAGED_MARKER).is_file()
@@ -84,8 +84,8 @@ def _snapshot_env(profile, manifest):
     if set(installed) & SNAPSHOT_ENV or {_env_line_key(line) for line in text.splitlines()} & SNAPSHOT_ENV:
         raise PermissionError
     server = manifest["server"]
-    # 실행기 정의면 소유 기록의 보관 파일, 옛 정의면 `.env` 에서 칸 값을 읽는다.
-    env = dict(_binding_env(directory, manifest, state[manifest["id"]]))
+    # 본문 `values` 가 있으면 그 값, 없으면 실행기 정의는 보관 파일, 옛 정의는 `.env` 에서 칸 값을 읽는다.
+    env = dict(_binding_env(directory, manifest, state[manifest["id"]], body))
     env.update({name: server["env"][name] for name in manifest["operator_env"]})
     if manifest["owner_attachments_env"] is not None:
         env[manifest["owner_attachments_env"]] = _installed_owner_attachments(installed, manifest)
@@ -151,7 +151,7 @@ async def _connector_snapshot_request(request, connector_id):
         return _rejected("Control Plane 토큰이 필요하다", 401)
     try:
         body = await _snapshot_body(request)
-        if (not isinstance(body, dict) or set(body) != {"profile", "operation", "args"}
+        if (not isinstance(body, dict) or set(body) - REQUEST_VALUE_KEYS != {"profile", "operation", "args"}
                 or not isinstance(body["operation"], str)):
             return _rejected("profile, operation, args만 필요하다")
         manifest = _connector_manifest(connector_id) if CONNECTOR_ID_RE.fullmatch(connector_id) else None
@@ -177,7 +177,7 @@ async def _connector_snapshot_request(request, connector_id):
         missing = _missing_profile(body["profile"])
         if missing is not None:
             return _rejected("없는 snapshot profile이다", missing.status_code)
-        env = _snapshot_env(body["profile"], manifest)
+        env = _snapshot_env(body["profile"], manifest, body)
         if operation == "start":
             env["FOS_CONTENT_SAVE_AUTHORIZE_URL"] = _authorize_url()
     except PermissionError:

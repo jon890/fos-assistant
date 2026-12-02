@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -23,7 +24,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -47,55 +47,14 @@ public class BrowserLogins {
     private static final Set<String> ALL_FIELDS = Set.of("username", "password", "code");
 
     private final BrowserLoginDriver driver;
+    private final LoginSubmitWatch watcher;
     private final SavedLogins savedLogins;
     private final Clock clock;
-    private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
+    private final Map<UUID, LoginEntry> entries = new ConcurrentHashMap<>();
     /** 카드가 닫힌 넘기기와 닫힌 때다. 닫힌 뒤 늦게 온 요청이 기록을 다시 만들지 못하게 하고, {@link #LIFETIME} 뒤에 뺀다. */
     private final Map<UUID, Instant> closed = new ConcurrentHashMap<>();
     /** 닫기를 확인하지 못한 로그인 탭이다. 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
-    private final List<Entry> unclosed = new CopyOnWriteArrayList<>();
-
-
-    /** 진행 기록 하나다. {@link #lock} 을 쥔 쪽만 칸을 바꾼다. {@link #toString()} 은 값을 내지 않는다. */
-    private static final class Entry {
-        final ReentrantLock lock = new ReentrantLock();
-        final Long userId;
-        final Instant createdAt;
-        LoginTab tab;
-        String site = "";
-        LoginForm.Progress progress = LoginForm.Progress.FRESH;
-        LoginStep step;
-        byte[] username;
-        byte[] password;
-        boolean newPassword;
-        boolean finished;
-        /** 카드가 닫혀 맵에서 빠졌다. 그 뒤에 잠금을 잡은 요청은 새 로그인 탭을 열지 않는다. */
-        boolean ended;
-        String notice;
-
-
-        Entry(Long userId, Instant createdAt) {
-            this.userId = userId;
-            this.createdAt = createdAt;
-        }
-
-
-        void wipe() {
-            for (byte[] value : new byte[][] {username, password}) {
-                if (value != null) {
-                    Arrays.fill(value, (byte)0);
-                }
-            }
-            username = null;
-            password = null;
-        }
-
-
-        @Override
-        public String toString() {
-            return "BrowserLogins.Entry[값 숨김]";
-        }
-    }
+    private final List<LoginEntry> unclosed = new CopyOnWriteArrayList<>();
 
 
     /**
@@ -107,7 +66,7 @@ public class BrowserLogins {
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public LoginCardState view(Long userId, UUID key, String stuckTab) {
-        Entry entry = entries.get(key);
+        LoginEntry entry = entries.get(key);
         if (entry == null || !Objects.equals(entry.userId, userId)) {
             return fresh(userId, stuckTab);
         }
@@ -120,6 +79,10 @@ public class BrowserLogins {
             }
             if (entry.finished || entry.tab == null) {
                 return entry.finished ? state(entry, null) : fresh(userId, stuckTab);
+            }
+            if (entry.reenter) {
+                // 다시 넣어 달라는 동안은 화면을 다시 판정하지 않고 같은 칸을 돌려준다. 카드를 새로 그려도 칸이 남는다
+                return reenter(entry);
             }
             Judged judged = driver.judge(userId, entry.tab, entry.progress);
             // 승인을 기다리는 사이 새 비밀번호 화면을 거쳤으면 끝나도 저장하지 않는다
@@ -145,7 +108,7 @@ public class BrowserLogins {
      */
     public LoginCardState submit(Long userId, UUID key, String stuckTab, LoginValues values) {
         try {
-            Entry entry = entries.computeIfAbsent(key, ignored -> new Entry(userId, clock.instant()));
+            LoginEntry entry = entries.computeIfAbsent(key, ignored -> new LoginEntry(userId, clock.instant()));
             if (!Objects.equals(entry.userId, userId)) {
                 throw busy();
             }
@@ -168,7 +131,7 @@ public class BrowserLogins {
     }
 
 
-    private LoginCardState submitLocked(Entry entry, Long userId, String stuckTab, LoginValues values) {
+    private LoginCardState submitLocked(LoginEntry entry, Long userId, String stuckTab, LoginValues values) {
         if (entry.ended) {
             // 맵에서 빠진 기록이라 여기서 연 탭과 잠금은 끝이나 만료가 다시 찾지 못한다
             throw closed();
@@ -176,15 +139,16 @@ public class BrowserLogins {
         if (entry.finished) {
             return state(entry, null);
         }
-        if (entry.tab == null) {
-            Optional<LoginTab> opened = driver.open(userId, stuckTab);
-            if (opened.isEmpty()) {
-                entry.step = LoginStep.UNKNOWN;
-                return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
-            }
-            entry.tab = opened.get();
-            entry.site = LoginSites.site(entry.tab.loginHost()).orElse(entry.tab.loginHost());
-            entry.progress = driver.progress(userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
+        if (entry.reenter) {
+            // 원격 화면으로 끝난 로그인의 값을 다시 받았다. 사이트에 넣지 않고 저장한다
+            values.get("username").ifPresent(value -> entry.username = replace(entry.username, value));
+            values.get("password").ifPresent(value -> entry.password = replace(entry.password, value));
+            finish(entry);
+            return state(entry, null);
+        }
+        if (entry.tab == null && !openTab(entry, userId, stuckTab)) {
+            entry.step = LoginStep.UNKNOWN;
+            return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
         }
         Judged judged = driver.fill(userId, entry.tab, entry.progress, values);
         if (judged.submitted()) {
@@ -204,6 +168,155 @@ public class BrowserLogins {
 
 
     /**
+     * 카드가 원격 화면을 연다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 열고, 그 탭에 제출 감지를 건다(설계 「PR2 저장」 의 원격 화면 예외). 돌려준
+     * {@code tab} 이 화면으로 열 탭이다. 로그인 탭을 열지 못하면(막는 사이트, {@code https} 아님) 멈춘 탭을 감지 없이 연다.
+     *
+     * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     */
+    public LoginCardState screen(Long userId, UUID key, String stuckTab) {
+        LoginEntry entry = lockedLoginEntry(userId, key);
+        try {
+            if (entry.finished) {
+                return state(entry, null);
+            }
+            if (entry.tab == null && !openTab(entry, userId, stuckTab)) {
+                return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
+            }
+            if (entry.watch == null) {
+                entry.watch = watcher.watch(userId, entry.tab, values -> capture(entry, values));
+            }
+            return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, entry.tab.tab());
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+
+
+    /**
+     * 사람이 원격 화면에서 「다 했어요」 를 눌렀다. 제출 감지가 받은 값이 있고 로그인 탭에 로그인 칸이 남지 않았으면 끝난 것으로 보고 저장한다. 값을 받지
+     * 못했고 저장할 수 있으면 {@code reenter} 로 아이디와 비밀번호 칸을 다시 보이게 한다. 그 밖에는 저장 없이 끝을 돌려주고, 카드 닫기가 로그인 탭을 닫는다.
+     *
+     * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}
+     */
+    public LoginCardState done(Long userId, UUID key) {
+        LoginEntry entry = entries.get(key);
+        if (entry == null || !Objects.equals(entry.userId, userId) || entry.watch == null) {
+            return new LoginCardState("", "", LoginStep.DONE, List.of(), null, null);
+        }
+        if (!entry.lock.tryLock()) {
+            throw busy();
+        }
+        try {
+            if (entry.ended || closed.containsKey(key)) {
+                throw closed();
+            }
+            if (entry.finished) {
+                return state(entry, null);
+            }
+            // 받은 값은 판정이 끝난 뒤에 꺼낸다. 판정이 예외(사람 잠금 등)로 끝나거나 탭을 읽지 못하면 값을 그대로 두고 다시 누르게 한다
+            Judged judged = driver.judge(userId, entry.tab, LoginForm.Progress.FRESH);
+            if (judged.form() == null) {
+                throw new ApiException(ErrorCode.INTERNAL_ERROR, "login tab could not be judged");
+            }
+            LoginCredentials got = entry.captured.getAndSet(null);
+            // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
+            entry.newPassword |= judged.form().newPassword();
+            // 카드가 보일 칸이 없어도 비밀번호나 인증번호 칸이 남은 화면(보안문자가 더해진 화면)은 로그인이 끝나지 않은 것으로 본다
+            LoginForm form = judged.form();
+            boolean login = form.count("password") > 0 || form.count("code") > 0 || !form.cardFields(judged.step()).isEmpty();
+            if (entry.newPassword) {
+                Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
+                return unsaved(entry);
+            }
+            if (got != null && !login) {
+                // 아이디를 먼저 받는 사이트에서 비밀번호 단계만 화면으로 마치면 감지한 아이디가 비어 있다. 카드로 앞서 넣은 아이디를 둔다
+                if (got.username().length > 0) {
+                    entry.username = replace(entry.username, got.username());
+                }
+                entry.password = replace(entry.password, got.password());
+                got.wipe();
+                finish(entry);
+                return state(entry, null);
+            }
+            Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
+            if (!login && entry.step == LoginStep.SETTLED && entry.password != null) {
+                // 카드로 넣어 휴대폰 승인을 기다리던 로그인을 화면으로 마쳤다. 「로그인을 마쳤어요」 처럼 카드로 넣은 값을 저장한다
+                finish(entry);
+                return state(entry, null);
+            }
+            if (login || !savedLogins.available()) {
+                return unsaved(entry);
+            }
+            entry.reenter = true;
+            return reenter(entry);
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+
+
+    /**
+     * 다시 로그인이 끝나지 않아 남긴 로그인 탭을 그 넘기기의 카드가 이어받는다(설계 「PR3 꺼내기 전 확인」 의 결과 표). 받은 값은 없어 끝나도 저장하지
+     * 않는다. 이미 기록이 있거나 닫힌 넘기기면 탭을 닫는다.
+     */
+    public void adopt(UUID key, Long userId, Relogin result) {
+        if (result.tab() == null) {
+            return;
+        }
+        LoginEntry entry = new LoginEntry(userId, clock.instant());
+        entry.tab = result.tab();
+        entry.site = result.site();
+        entry.progress = result.progress();
+        entry.step = result.step();
+        entry.notice = result.step() == LoginStep.WRONG ? "wrong" : null;
+        if (closed.containsKey(key) || entries.putIfAbsent(key, entry) != null) {
+            close(entry, ALL_FIELDS);
+            return;
+        }
+        // 등록하는 사이 카드가 닫혔을 수 있다. 닫기가 이 기록을 보지 못하고 지나갔으면 여기서 회수한다
+        if (closed.containsKey(key) && entries.remove(key, entry)) {
+            close(entry, ALL_FIELDS);
+        }
+    }
+
+
+    /** 다시 로그인이 카드에 넘기지 않는 로그인 탭을 칸을 비운 뒤 닫는다. 닫힌 것을 확인하지 못하면 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
+    public void dispose(Long userId, LoginTab tab) {
+        LoginEntry entry = new LoginEntry(userId, clock.instant());
+        entry.tab = tab;
+        close(entry, ALL_FIELDS);
+    }
+
+
+    /** 원격 화면을 저장 없이 마친 끝이다. 뒤이은 카드 닫기가 휴대폰 승인 완료로 보고 저장하지 않게 표시한다. */
+    private static LoginCardState unsaved(LoginEntry entry) {
+        entry.unsaved = true;
+        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of(), null, null);
+    }
+
+
+    /** 원격 화면으로 끝난 로그인의 아이디와 비밀번호를 다시 받는 카드다. */
+    private static LoginCardState reenter(LoginEntry entry) {
+        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of("username", "password"), "reenter", null);
+    }
+
+
+    /** 제출 감지가 보낸 값을 둔다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. */
+    private static void capture(LoginEntry entry, LoginValues values) {
+        try {
+            Optional<byte[]> password = values.get("password");
+            if (password.isPresent() && !entry.ended) {
+                byte[] username = values.get("username").map(byte[]::clone).orElseGet(() -> new byte[0]);
+                Optional.ofNullable(entry.captured.getAndSet(new LoginCredentials(username, password.get().clone())))
+                    .ifPresent(LoginCredentials::wipe);
+            }
+        } finally {
+            values.wipe();
+        }
+    }
+
+
+    /**
      * 카드가 닫혔다. 사람이 「로그인을 마쳤어요」 로 닫았고 휴대폰 승인을 기다리던 로그인이면 끝난 것으로 보고 저장한다. 넣은 칸을 비우고 로그인
      * 탭을 닫은 뒤 잠금을 놓는다. 기록이 없으면 아무것도 하지 않는다. 진행 중인 요청이 있으면 끝나기를 기다린다.
      *
@@ -212,14 +325,15 @@ public class BrowserLogins {
     public void end(UUID key, boolean done) {
         // 닫힌 표시를 기록을 빼기 전에 둔다. 그 뒤에 잠금을 잡은 요청은 이 표시를 보고 물러난다
         closed.put(key, clock.instant());
-        Entry entry = entries.remove(key);
+        LoginEntry entry = entries.remove(key);
         if (entry == null) {
             return;
         }
         entry.lock.lock();
         try {
             entry.ended = true;
-            if (done && !entry.finished && entry.step == LoginStep.SETTLED) {
+            // 다시 넣어 달라는 중에 닫았거나(「저장 안 함」) 원격 화면을 저장 없이 마쳤으면 저장하지 않는다
+            if (done && !entry.finished && entry.step == LoginStep.SETTLED && !entry.reenter && !entry.unsaved) {
                 finish(entry);
                 return;
             }
@@ -241,7 +355,7 @@ public class BrowserLogins {
             }
         });
         closed.values().removeIf(at -> at.isBefore(cutoff));
-        for (Entry entry : unclosed) {
+        for (LoginEntry entry : unclosed) {
             unclosed.remove(entry);
             close(entry, ALL_FIELDS);
         }
@@ -249,11 +363,11 @@ public class BrowserLogins {
 
 
     /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. */
-    private void finish(Entry entry) {
+    private void finish(LoginEntry entry) {
         entry.finished = true;
         SaveOutcome outcome = SaveOutcome.UNAVAILABLE;
         try {
-            if (entry.newPassword || entry.username == null || entry.password == null) {
+            if (entry.newPassword || entry.username == null || entry.username.length == 0 || entry.password == null) {
                 outcome = SaveOutcome.SKIPPED;
             } else {
                 outcome = savedLogins.save(entry.userId, entry.site, entry.tab.loginHost(), new LoginCredentials(entry.username, entry.password));
@@ -274,7 +388,11 @@ public class BrowserLogins {
      * 로그인 탭을 닫고 잠금을 놓는다. 탭이 없어진 것을 확인하지 못하면 칸에 값이 남았을 수 있어 잠금과 탭 지키기를 쥔 채 다음 점검에서 다시 닫는다
      * (설계 「실패와 일관성」 의 로그인 잠금의 만료).
      */
-    private void close(Entry entry, Set<String> clear) {
+    private void close(LoginEntry entry, Set<String> clear) {
+        if (entry.watch != null) {
+            entry.watch.run();
+            entry.watch = null;
+        }
         if (entry.tab == null) {
             return;
         }
@@ -292,6 +410,35 @@ public class BrowserLogins {
     }
 
 
+    /** 로그인 잠금을 잡고 새 로그인 탭을 열어 기록에 둔다. 열지 못하면 거짓이다. */
+    private boolean openTab(LoginEntry entry, Long userId, String stuckTab) {
+        Optional<LoginTab> opened = driver.open(userId, stuckTab);
+        if (opened.isEmpty()) {
+            return false;
+        }
+        entry.tab = opened.get();
+        entry.site = LoginSites.site(entry.tab.loginHost()).orElse(entry.tab.loginHost());
+        entry.progress = driver.progress(userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
+        return true;
+    }
+
+
+    /** 그 넘기기의 기록을 만들거나 찾아 잠근다. 닫힌 넘기기면 기록을 빼고 {@code CONVERSATION_NOT_FOUND} 다. 부르는 쪽이 잠금을 푼다. */
+    private LoginEntry lockedLoginEntry(Long userId, UUID key) {
+        LoginEntry entry = entries.computeIfAbsent(key, ignored -> new LoginEntry(userId, clock.instant()));
+        if (!Objects.equals(entry.userId, userId) || !entry.lock.tryLock()) {
+            throw busy();
+        }
+        if (closed.containsKey(key) || entry.ended) {
+            entries.remove(key, entry);
+            entry.ended = true;
+            entry.lock.unlock();
+            throw closed();
+        }
+        return entry;
+    }
+
+
     private LoginCardState fresh(Long userId, String stuckTab) {
         Optional<LoginForm> form = driver.inspect(userId, stuckTab);
         if (form.isEmpty()) {
@@ -304,7 +451,7 @@ public class BrowserLogins {
     }
 
 
-    private static LoginCardState state(Entry entry, LoginForm form) {
+    private static LoginCardState state(LoginEntry entry, LoginForm form) {
         LoginStep step = entry.finished ? LoginStep.DONE : entry.step;
         List<String> fields = form == null ? List.of() : form.cardFields(step);
         String tab = entry.tab == null || entry.finished ? null : entry.tab.tab();

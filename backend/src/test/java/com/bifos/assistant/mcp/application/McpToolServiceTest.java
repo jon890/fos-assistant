@@ -22,6 +22,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactWriteRequest;
 import com.bifos.assistant.chat.artifact.application.ArtifactWriteService;
+import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.port.EmbeddingUnavailableException;
 import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
@@ -64,6 +65,7 @@ class McpToolServiceTest {
         QueryEmbedder.disabled(),
         artifacts,
         mock(AgentDelegationService.class),
+        mock(SentTextAttachments.class),
         mock(DelegationWaiter.class),
         mock(AgentCapabilitiesReader.class),
         mock(ExecutionDeliveryWriter.class),
@@ -150,7 +152,7 @@ class McpToolServiceTest {
         McpCaller caller = mock(McpCaller.class);
         when(caller.user()).thenReturn(user);
         McpToolService service = new McpToolService(
-            memories, QueryEmbedder.disabled(), artifacts, delegations, mock(DelegationWaiter.class), capabilities,
+            memories, QueryEmbedder.disabled(), artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
             mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
@@ -178,7 +180,7 @@ class McpToolServiceTest {
         McpCaller caller = mock(McpCaller.class);
         when(caller.user()).thenReturn(user);
         McpToolService service = new McpToolService(
-            memories, QueryEmbedder.disabled(), artifacts, delegations, mock(DelegationWaiter.class), capabilities,
+            memories, QueryEmbedder.disabled(), artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
             mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
@@ -212,6 +214,7 @@ class McpToolServiceTest {
             embedder,
             artifacts,
             mock(AgentDelegationService.class),
+            mock(SentTextAttachments.class),
             mock(DelegationWaiter.class),
             mock(AgentCapabilitiesReader.class),
             mock(ExecutionDeliveryWriter.class),

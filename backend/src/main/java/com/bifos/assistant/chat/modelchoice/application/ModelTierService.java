@@ -1,6 +1,8 @@
 package com.bifos.assistant.chat.modelchoice.application;
 
-import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryListing;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryUse;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
@@ -9,6 +11,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -18,7 +21,6 @@ import com.bifos.assistant.usage.execution.domain.InternalValuePolicy;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -42,6 +44,10 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>실행 직전의 숨김 판정은 profile 의 기본 모델까지 본다. 요청에 모델을 싣지 않는 실행도 그 모델이 그룹이
  * 숨긴 것이면 거절한다.
+ *
+ * <p>범주는 실행 종류로 정한다(Claude 구독 설계 DECISION15). 사용자가 보낸 turn({@link #resolve})만 대화의 범주를 읽는다. 자동
+ * turn({@link #resolveAutomatic})과 대화 없는 실행({@link #detachedChoice})은 공용 범주다. 맡긴 실행({@link #resolveDelegated})은
+ * 부모의 범주를 따르고 그 에이전트에서 쓸 수 없으면 공용 범주다. 공용 범주의 해석은 범주가 생기기 전과 같다.
  */
 @Service
 @RequiredArgsConstructor
@@ -53,6 +59,8 @@ public class ModelTierService {
     private final ModelOptionsService modelOptions;
     private final ModelVisibilityService visibility;
     private final GroupModelCatalogService groupCatalog;
+    private final ModelCategoryAvailability availability;
+    private final ModelCategoryChoices categoryChoices;
     private final Clock clock;
 
 
@@ -65,6 +73,13 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public ModelTierOptions optionsFor(CurrentUser user, Agent agent) {
+        return optionsFor(user, agent, null);
+    }
+
+
+    /** 그 대화에서 고를 수 있는 범주와 지금 도는 범주를 더한다. 대화가 아직 없으면 null 이고 사용자 기본 범주에서 시작한다. */
+    @Transactional(readOnly = true)
+    public ModelTierOptions optionsFor(CurrentUser user, Agent agent, Conversation conversation) {
         ModelSetting setting = settings.read(user.groupId());
         List<ModelSetting.Stop> filled = setting.tiers().stream()
             .filter(stop -> !stop.isEmpty())
@@ -73,24 +88,28 @@ public class ModelTierService {
         String defaultProvider = internal && filled.stream().anyMatch(stop -> stop.provider() == null)
             ? modelOptions.optionsForAgent(user.groupId(), agent).defaultProvider()
             : null;
+        List<ModelTierOptions.Tier> sharedTiers = filled.stream()
+            .map(stop -> internal ? ModelCategoryChoices.view(stop, defaultProvider) : ModelCategoryChoices.withoutProvider(stop))
+            .toList();
+        CategoryChoice userDefault = userDefaultOf(user);
+        CategoryListing listing = categoryChoices.listing(user, agent, setting, conversation, userDefault, sharedTiers, internal);
         return new ModelTierOptions(
-            filled.stream()
-                .map(stop -> internal ? view(stop, defaultProvider) : withoutProvider(stop))
-                .toList(),
-            users.findById(user.id())
-                .map(it -> tierOf(it.modelDefaultTier()))
-                .orElse(null),
+            sharedTiers,
+            userDefault.tier(),
             setting.defaultTier(),
-            user.isAdmin());
+            user.isAdmin(),
+            listing.categories(),
+            listing.selected());
     }
 
 
     /**
-     * 요청자의 기본 칸을 바꾼다. 대화에서 칸을 고를 때 같은 트랜잭션에서 불린다. 따로 정하는 설정 창은 없다.
+     * 요청자의 기본 범주와 칸을 한 쌍으로 바꾼다. 대화에서 칸이나 범주를 고를 때 같은 트랜잭션에서 불린다. 따로 정하는 설정 창은 없다.
      */
     @Transactional
-    public void saveUserDefault(CurrentUser user, ModelTier tier) {
-        if (users.updateModelDefaultTier(user.id(), tier == null ? null : tier.name(), clock.instant().truncatedTo(ChronoUnit.MICROS)) == 0
+    public void saveUserDefault(CurrentUser user, CategoryChoice choice) {
+        String tier = choice.tier() == null ? null : choice.tier().name();
+        if (users.updateModelDefault(user.id(), tier, choice.category(), clock.instant().truncatedTo(ChronoUnit.MICROS)) == 0
             && !users.existsById(user.id())) {
             throw new ApiException(ErrorCode.FORBIDDEN, "the signed-in user does not exist");
         }
@@ -167,61 +186,77 @@ public class ModelTierService {
         if (changed.isEmpty()) {
             return;
         }
-        List<ModelTierOptions.Tier> missing = missingFrom(groupCatalog.catalogFor(groupId), changed);
+        List<ModelTierOptions.Tier> missing = groupCatalog.catalogFor(groupId).missing(changed);
         if (missing.isEmpty()) {
             return;
         }
-        log.warn("바뀐 칸의 모델이 그룹 목록에 없어 다시 읽는다 tiers={}", tierNames(missing));
-        missing = missingFrom(groupCatalog.refreshedCatalogFor(groupId), missing);
+        log.warn("바뀐 칸의 모델이 그룹 목록에 없어 다시 읽는다 tiers={}", missing.stream().map(ModelTierOptions.Tier::tier).toList());
+        missing = groupCatalog.refreshedCatalogFor(groupId).missing(missing);
         if (!missing.isEmpty()) {
-            log.warn("다시 읽어도 바뀐 칸의 모델이 그룹 목록에 없어 저장을 거절한다 tiers={}", tierNames(missing));
+            log.warn("다시 읽어도 바뀐 칸의 모델이 그룹 목록에 없어 저장을 거절한다 tiers={}", missing.stream().map(ModelTierOptions.Tier::tier).toList());
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the selected model is not in the group model catalog");
         }
     }
 
 
-    private static List<ModelTierOptions.Tier> missingFrom(GroupModelCatalog catalog, List<ModelTierOptions.Tier> tiers) {
-        List<ModelTierOptions.Tier> missing = new ArrayList<>();
-        for (ModelTierOptions.Tier tier : tiers) {
-            if (!catalog.offers(tier.provider(), tier.model())) {
-                missing.add(tier);
-            }
-        }
-        return missing;
-    }
-
-
-    private static List<ModelTier> tierNames(List<ModelTierOptions.Tier> tiers) {
-        return tiers.stream().map(ModelTierOptions.Tier::tier).toList();
-    }
-
-
     /**
-     * 이번 실행이 Hermes 에 보낼 값을 정한다.
+     * 사용자가 보낸 turn 이 Hermes 에 보낼 값을 정한다. 대화의 범주와 단계, 사용자 기본, 그룹 기본 차례다(Claude 구독 스펙 REQ5).
      *
-     * <p>정한 모델이 그룹이 숨긴 것이면 다른 모델로 바꾸지 않고 {@code MODEL_HIDDEN} 으로 거절한다.
+     * <p>개인 구독 범주를 쓸 수 없을 때는 설계 「범주를 쓸 수 있는 조건」 의 표대로 한다. 대화가 고른 범주의 토큰이 없으면
+     * {@code MODEL_CATEGORY_UNAVAILABLE}, 선언을 한 번도 읽지 못했으면 {@code MODEL_PROVIDER_UNREADABLE} 이고, 그 밖은 공용 범주로
+     * 돈다. 공용 범주에서 정한 모델이 그룹이 숨긴 것이면 다른 모델로 바꾸지 않고 {@code MODEL_HIDDEN} 으로 거절한다.
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolve(CurrentUser user, Conversation conversation, Agent agent) {
-        ResolvedModelTier resolved = resolveUnchecked(user, conversation, agent);
-        requireRunnable(user.groupId(), agent, resolved.choice());
-        return resolved;
+        boolean chosen = conversation.modelSelectionMode() == ModelSelectionMode.TIER;
+        CategoryChoice selected = chosen
+            ? new CategoryChoice(conversation.modelCategory(), conversation.modelTier())
+            : withGroupDefault(user, userDefaultOf(user));
+        if (selected.category() != null) {
+            ModelSetting setting = settings.read(user.groupId());
+            CategoryUse use = availability.judge(user, agent, setting, selected.category());
+            if (use == CategoryUse.USABLE || (chosen && use == CategoryUse.NOT_AUTHENTICATED)) {
+                return personal(setting, selected);
+            }
+            if (chosen && use == CategoryUse.UNREADABLE) {
+                throw new ApiException(ErrorCode.MODEL_PROVIDER_UNREADABLE, "the model provider declarations are unreadable");
+            }
+            if (chosen && use == CategoryUse.NO_CREDENTIAL) {
+                throw new ApiException(ErrorCode.MODEL_CATEGORY_UNAVAILABLE, "the selected model category has no credential");
+            }
+        }
+        return shared(user, agent, selected.tier());
     }
 
 
     /**
-     * 이번 turn 만 단계 하나로 돌 값이다. 단계가 없으면 {@link #resolve} 와 같다. 대화의 선택은 바꾸지 않는다.
-     *
-     * <p>예약 작업의 turn 이 쓴다. 기본 대화에서 사람이 고른 모델이 예약 turn 마다 바뀌지 않게 한다(single-chat-ui 설계 DECISION27).
+     * 자동 turn(예약 작업, 아침 브리핑, 먼저 살펴보기)과 대화 밖 요약이 돌 값이다. 범주는 늘 공용이다(Claude 구독 스펙 DECISION28).
+     * 단계가 있으면 이번 turn 만 그 단계로 돌고 대화의 선택은 바꾸지 않는다(single-chat-ui 설계 DECISION27). 없으면 대화의 단계,
+     * 사용자 기본 단계, 그룹 기본 단계 차례다.
      */
     @Transactional(readOnly = true)
-    public ResolvedModelTier resolveForTurn(CurrentUser user, Conversation conversation, Agent agent, ModelTier tier) {
-        if (tier == null) {
-            return resolve(user, conversation, agent);
+    public ResolvedModelTier resolveAutomatic(CurrentUser user, Conversation conversation, Agent agent, ModelTier tier) {
+        return shared(user, agent, tier != null ? tier : tierOf(user, conversation));
+    }
+
+
+    /**
+     * 맡긴 실행이 돌 값이다. 부모의 범주와 단계를 따르고 맡은 에이전트에서 그 범주를 쓸 수 없으면 공용 범주다(스펙 REQ18). 공용
+     * 범주의 단계는 {@link #resolveAutomatic} 과 같다. {@code parent} 가 null 이면 대화에 저장된 값, 없으면 사용자 기본을 따른다.
+     */
+    @Transactional(readOnly = true)
+    public ResolvedModelTier resolveDelegated(CurrentUser user, Conversation conversation, Agent agent, CategoryChoice parent) {
+        CategoryChoice inherited = parent != null ? parent
+            : conversation.modelSelectionMode() == ModelSelectionMode.TIER
+                ? new CategoryChoice(conversation.modelCategory(), conversation.modelTier())
+                : withGroupDefault(user, userDefaultOf(user));
+        if (inherited.category() != null) {
+            ModelSetting setting = settings.read(user.groupId());
+            if (availability.judge(user, agent, setting, inherited.category()) == CategoryUse.USABLE) {
+                return personal(setting, inherited);
+            }
         }
-        ResolvedModelTier resolved = resolveTier(user, tier, agent, false, false);
-        requireRunnable(user.groupId(), agent, resolved.choice());
-        return resolved;
+        return resolveAutomatic(user, conversation, agent, null);
     }
 
 
@@ -274,14 +309,43 @@ public class ModelTierService {
     }
 
 
-    private ResolvedModelTier resolveUnchecked(CurrentUser user, Conversation conversation, Agent agent) {
-        ModelTier selected = conversation.modelSelectionMode() == ModelSelectionMode.TIER
+    /** 공용 범주의 단계로 돌 값이다. 단계가 없으면 요청에 모델을 싣지 않는다. 숨긴 모델이면 거절한다. */
+    private ResolvedModelTier shared(CurrentUser user, Agent agent, ModelTier tier) {
+        ResolvedModelTier resolved = tier == null
+            ? new ResolvedModelTier(ModelChoice.defaults(), null)
+            : resolveTier(user, tier, agent, false, false);
+        requireRunnable(user.groupId(), agent, resolved.choice());
+        return resolved;
+    }
+
+
+    /** 개인 구독 범주의 단계로 돌 값이다. 판정이 쓸 수 있다고 본 범주만 부르므로 선언이 있다. */
+    private ResolvedModelTier personal(ModelSetting setting, CategoryChoice selected) {
+        ModelProviderDeclaration declaration = availability.declaration(selected.category())
+            .orElseThrow(() -> new ApiException(ErrorCode.MODEL_PROVIDER_UNREADABLE, "the model provider declaration is missing"));
+        return ModelCategoryChoices.personal(setting, declaration, selected.tier());
+    }
+
+
+    /** 대화에 적힌 단계, 없으면 사용자 기본 단계와 그룹 기본 단계 차례다. 범주는 보지 않는다. */
+    private ModelTier tierOf(CurrentUser user, Conversation conversation) {
+        return conversation != null && conversation.modelSelectionMode() == ModelSelectionMode.TIER
             ? conversation.modelTier()
             : defaultTierOf(user);
-        if (selected == null) {
-            return new ResolvedModelTier(ModelChoice.defaults(), null);
-        }
-        return resolveTier(user, selected, agent, false, false);
+    }
+
+
+    /** 저장된 단계가 없으면 그룹 기본 단계를 채운다. */
+    private CategoryChoice withGroupDefault(CurrentUser user, CategoryChoice own) {
+        return own.tier() != null ? own : new CategoryChoice(own.category(), settings.read(user.groupId()).defaultTier());
+    }
+
+
+    /** 사용자 기본 범주와 단계다. 저장된 값 그대로라 단계가 null 일 수 있다. */
+    private CategoryChoice userDefaultOf(CurrentUser user) {
+        return users.findById(user.id())
+            .map(it -> new CategoryChoice(it.modelDefaultCategory(), tierOf(it.modelDefaultTier())))
+            .orElse(new CategoryChoice(null, null));
     }
 
 
@@ -369,32 +433,6 @@ public class ModelTierService {
             .filter(row -> row.slug().equals(provider))
             .mapToInt(row -> row.models().size())
             .sum();
-    }
-
-
-    private static ModelTierOptions.Tier view(ModelSetting.Stop definition, String defaultProvider) {
-        if (definition.isEmpty()) {
-            return nameOnly(definition);
-        }
-        return new ModelTierOptions.Tier(
-            definition.tier(),
-            labelOf(definition.tier()),
-            definition.provider() == null ? defaultProvider : definition.provider(),
-            definition.model(),
-            definition.reasoningEffort());
-    }
-
-
-    /** provider 를 뺀 단계다. {@code ADMIN} 이 아닌 요청자가 받는다. 모델과 effort 는 단계를 고르는 곳에 보인다. */
-    private static ModelTierOptions.Tier withoutProvider(ModelSetting.Stop definition) {
-        return new ModelTierOptions.Tier(
-            definition.tier(), labelOf(definition.tier()), null, definition.model(), definition.reasoningEffort());
-    }
-
-
-    /** 단계와 이름만 담는다. mapping 이 빈 단계가 쓴다. */
-    private static ModelTierOptions.Tier nameOnly(ModelSetting.Stop definition) {
-        return new ModelTierOptions.Tier(definition.tier(), labelOf(definition.tier()), null, null, null);
     }
 
 

@@ -7,10 +7,6 @@ import { cp, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// 시작할 때 값이 있어야 하는 env 의 가짜 값이다. 실제 계정이나 주소가 아니다.
-const START_ENV: Record<string, Record<string, string>> = {
-  "fos-career": { CAREER_GITHUB_PROFILE_REPO: "example-user/example-user" },
-};
 const TIMEOUT_MS = 20_000;
 
 type Manifest = { connectors: Record<string, { entry: string; files: Record<string, string> }> };
@@ -96,7 +92,8 @@ async function check(bundle: string, id: string, entry: string) {
     const mcp = JSON.parse(await readFile(join(root, ".mcp.json"), "utf8"));
     const [server] = Object.values(mcp.mcpServers) as { command: string; args: string[] }[];
     const args = server.args.map((arg) => arg.replace("${CLAUDE_PLUGIN_ROOT}", root));
-    const env = { PATH: process.env.PATH ?? "", HOME: work, ...START_ENV[id] };
+    // 플러그인은 값 없이 떠서 도구 목록을 낸다(connectors/README.md). 칸 값을 주지 않는다.
+    const env = { PATH: process.env.PATH ?? "", HOME: work };
     const tools = await listTools(server.command, args, work, env);
     const declared = Object.keys(metadata.tools ?? {}).sort();
     if (metadata.default_tool_policy !== "ask" && JSON.stringify(tools) !== JSON.stringify(declared))

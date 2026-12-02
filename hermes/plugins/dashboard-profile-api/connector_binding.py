@@ -18,7 +18,7 @@ from .common import (
 )
 
 from .connector_agent_skills import _bind_skill_names
-from .connector_launch import _launcher_server
+from .connector_launch import _launcher_server, _relay_server
 from .connector_remote import _is_remote
 from .connector_manifest import (
     _connector_manifest,
@@ -132,10 +132,12 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
                            vault: str | None = None, values: dict | None = None,
                            owner_attachments: str | None = None, owner_output: str | None = None,
                            owner_browser: str | None = None, guard: dict | None = None, revision: str | None = None,
-                           cycle_off: bool = False, *, sandbox_owner: str | None = None) -> dict:
+                           cycle_off: bool = False, values_url: str | None = None, *,
+                           sandbox_owner: str | None = None) -> dict:
     """일반 에이전트의 profile 에 플러그인을 붙이거나 뗀다. 실패하면 같은 요청 안에서 이 요청이 쓴 파일만 되돌린다.
 
     붙이기는 로컬 플러그인이면 실행기 정의(보관 파일 리비전 `revision`)를 쓰고 `.env` 의 칸 줄을 지운다. 원격이면 값을 `.env` 에 쓴다.
+    `values_url` 을 주면 로컬 플러그인은 보관 파일 정의 대신 값 없는 중계 정의를 쓴다(docs/features/platform/user-secret-store/design.md).
     그리고 서버를 더하고, API 도구 목록에 서버 이름을 더하고,
     plugin 의 스킬을 그 profile 의 스킬로 복사한다(에이전트용 스킬은 `_bind_skill_names`). Control Plane MCP 등록, 다른 도구 이름, `SOUL.md` 는 건드리지 않는다.
     새로 붙이기는 그 profile 에서 정책 hook plugin 이 켜져 있어야 한다. 꺼진 profile 에 붙이면 도구 호출이 판정 없이 나간다.
@@ -263,7 +265,8 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
                 owner_browser if isinstance(owner_browser, str) and OWNER_BROWSER_VALUE_RE.fullmatch(owner_browser)
                 else "")
         if not _is_remote(server):
-            server = _launcher_server(manifest, server, vault, revision or "")
+            server = (_relay_server(manifest, server, vault, values_url) if values_url is not None
+                      else _launcher_server(manifest, server, vault, revision or ""))
         previous = servers.get(name)
         # 이 plugin 이 끈 서버는 소유 기록의 정의로 본다. `enabled` 만 다르다(ADR-20261120 connector-auto-apply).
         off = owned is not None and _server_off(previous, owned["server"], marks, plugin)

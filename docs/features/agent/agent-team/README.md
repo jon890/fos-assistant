@@ -95,7 +95,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 ## 지난 `@` 맡김
 
 **입력창의 `@` 로 다른 에이전트에게 바로 맡기는 길은 없앴다**([비서 중심 대화](../../chat/assistant-hub/README.md) 의 「입구를 비서로 모으기」). 보내기 요청의 `delegateTo` 는 `VALIDATION_FAILED` 이고, 입력창의 `@` 는 목록을 띄우지 않는다. 다른 에이전트의 일은 비서가 맡긴다.
-그 전에 남은 맡김은 지금처럼 보이고 대화의 에이전트에게 전한다([ADR-20261112 / mention-delegation](../../../adr/ADR-20261112-mention-delegation.md)).
+그 전에 남은 맡김은 지금처럼 보이고 대화의 에이전트에게 전한다([ADR-20261112 / mention-delegation](../../../adr/archive/ADR-20261112-mention-delegation.md)).
 
 | 자리 | 무엇을 하나 |
 | --- | --- |
@@ -166,3 +166,14 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 전문 에이전트와 바로 대화해도 구역이 들어간다. 그 성격 틀은 서비스 밖의 일을 할 수 없다고 답하라고 하지만, 맡길 곳이 있으면 맡기는 것이 사용자에게 낫다고 보고 따로 빼지 않는다.
 먼저 살펴보기 turn 에는 넣지 않는다. 그 turn 은 자기 지침을 따른다. 맡은 에이전트가 도는 자식 실행(`AgentRunner`)에는 넣지 않는다. 다시 맡기기보다 받은 일을 직접 하게 하려는 것이다.
 읽기에 실패하면 구역을 빼고 turn 을 이어 간다. 구역은 실행 기록의 문맥 길이와 지문에 든다.
+
+### 보낸 글의 원문 넘기기
+
+**사용자가 붙여 넣은 글은 모델이 옮겨 적지 않는다.** `agent_delegate` 의 선택 boolean 인자 `with_user_message` 를 켜면 Control Plane 이 원문을 파일로 넘긴다.
+메시지 상한과 `task` 상한이 같아 맡기는 지시를 더하면 넘치고, 글자 수가 같아도 모델이 낱말을 바꾼 것을 가려낼 수 없기 때문이다. 결정은 [커리어 근거 설계](../../connectors/career-evidence/design.md) 의 "근거를 맡기는 길" 이 갖는다.
+
+- 대상이 요청자 소유의 `PRIVATE` 에이전트인지 먼저 본다(`Agent.acceptsAttachmentsFrom`, ADR-091). 아니면 `NOT_ALLOWED` 로 거절하고 첨부를 만들거나 다시 쓰지 않으며 경로도 넘기지 않는다.
+- 루트 실행의 질문 메시지(`agent_execution.question_message_id`)가 없으면(먼저 살펴보기, 예약 작업) `INVALID_INPUT` 이다.
+- 통과하면 그 메시지 본문을 UTF-8 원문 그대로 "보낸 글.txt" TXT 문서 첨부로 저장해 그 메시지의 끝자리에 묶고(`SentTextAttachments`), 맡긴 실행의 입력 앞에 그 파일의 실행 공간 경로를 적는다. 화면에서는 그 메시지에 문서 칩이 생긴다.
+- 같은 실행에서 다시 부르면 내용까지 같은 첨부를 다시 쓴다. 저장하지 못하면 `NOT_SAVED` 로 맡기지 않는다.
+- 도구 설명과 위 구역 머리에 "붙여 넣은 글을 근거나 원문으로 넘길 때는 요약하지 말고 `with_user_message` 를 켠다" 를 적는다. 인자를 빼거나 끄면 지금 그대로다.

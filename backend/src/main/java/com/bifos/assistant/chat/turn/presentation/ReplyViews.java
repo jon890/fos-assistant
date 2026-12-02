@@ -46,7 +46,7 @@ final class ReplyViews {
         List<ReplyImageView> photos = reply.artifactId() != null
             ? List.of()
             : attached.getOrDefault(original.id(), List.of()).stream()
-                .filter(it -> reply.attachmentId() == null || reply.attachmentId().equals(it.id()))
+                .filter(it -> it.isPhoto() && (reply.attachmentId() == null || reply.attachmentId().equals(it.id())))
                 .map(it -> new ReplyImageView("ATTACHMENT", null, it.id(), !it.isVisible()))
                 .toList();
         List<ReplyImageView> images = reply.attachmentId() != null
