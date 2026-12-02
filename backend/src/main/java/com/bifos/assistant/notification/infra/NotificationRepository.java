@@ -43,6 +43,11 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     boolean existsByUserIdAndKindAndSourcePublicId(Long userId, NotificationKind kind, UUID sourcePublicId);
 
 
+    /** 그 사용자에게 그 원인의 그 종류 알림이 그 시각부터 만들어졌는가. 같은 원인이 여러 번 생길 때 지금 회차의 알림만 본다. */
+    boolean existsByUserIdAndKindAndSourcePublicIdAndCreatedAtGreaterThanEqual(Long userId, NotificationKind kind, UUID sourcePublicId,
+        Instant since);
+
+
     /** 그 사용자에게 그 원인의 그 종류 알림이 읽지 않은 채로 있는가. */
     boolean existsByUserIdAndKindAndSourcePublicIdAndReadAtIsNull(Long userId, NotificationKind kind, UUID sourcePublicId);
 
