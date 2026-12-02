@@ -11,6 +11,7 @@ import { ModelTierPicker } from "./model-picker";
 import { Props } from "./composer-types";
 import { AttachMenu } from "./attach-menu";
 import { AttachmentPreviews } from "./attachment-previews";
+import { useAgentReadsDocuments } from "./use-agent-reads-documents";
 import { useComposerState } from "./use-composer-state";
 import { useComposerModel } from "./use-composer-model";
 import { useComposerAttachments } from "./use-composer-attachments";
@@ -22,6 +23,10 @@ export function Composer(props: Props) {
   const composing = useRef(false);
   const [tierFailed, setTierFailed] = useState(false);
   const state = useComposerState(props);
+  const readsDocuments = useAgentReadsDocuments(
+    props.agentCode,
+    props.acceptsAttachments,
+  );
   const {
     onBlockingChange,
     disabled,
@@ -31,7 +36,6 @@ export function Composer(props: Props) {
     value,
     canQueue,
     acceptsAttachments,
-    readsDocuments,
     canStop,
     onStop,
     agentCode,

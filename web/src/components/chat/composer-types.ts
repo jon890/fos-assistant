@@ -21,11 +21,6 @@ export type Props = {
   agentCode: string;
   /** 이 에이전트의 대화에 사진을 붙일 수 있다. 거짓이면 사진 단추를 그리지 않는다 */
   acceptsAttachments: boolean;
-  /**
-   * 이 에이전트가 문서를 읽을 수 있는가. 셸이나 파일 도구가 켜졌으면 참이다. 모르면 null 이고 그때는 막지 않는다
-   * (docs/features/connectors/career-evidence/design.md 의 「대화 문서 첨부」)
-   */
-  readsDocuments?: boolean | null;
   ensureConversation(): Promise<string | null>;
   /** 답을 만드는 중이다. 참이면 보내기 옆에 중지를 함께 보인다. */
   running: boolean;
