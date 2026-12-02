@@ -75,7 +75,7 @@ public class HandoffRelogins {
      */
     public boolean run(ConnectorAction action, boolean wait, Instant receivedAt) {
         UUID key = action.publicId();
-        if (!relogin.possible(action.userId())) {
+        if (!possible(action)) {
             // 쓸 수 있는 저장한 로그인이 없다. 기다리지 않고 지금처럼 카드를 띄운다
             handoffs.announce(action);
             return false;
@@ -105,6 +105,17 @@ public class HandoffRelogins {
         // 상한을 넘겼다. 카드가 relogging 안내로 뜨고, 끝나면 뒤에서 닫거나 알린다
         handoffs.changed(action);
         return false;
+    }
+
+
+    /** 다시 로그인을 해 볼 사용자인가. 확인하지 못하면 거짓이라 미룬 알림을 바로 낸다. */
+    private boolean possible(ConnectorAction action) {
+        try {
+            return relogin.possible(action.userId());
+        } catch (RuntimeException ex) {
+            log.warn("handoff relogin check failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
     }
 
 
@@ -164,23 +175,30 @@ public class HandoffRelogins {
      */
     private boolean settle(ConnectorAction action, Relogin result, boolean sync) {
         UUID key = action.publicId();
+        boolean handed = false;
         try {
             hidden.remove(key);
             Optional<ConnectorAction> current = actions.findByPublicId(key)
                 .filter(found -> found.handoff() != null && found.handoff().closedAt() == null);
             if (current.isEmpty()) {
+                handed = true;
                 relogin.discard(action.userId(), result);
                 return false;
             }
             if (result.done()) {
                 return relogged(current.get(), result, sync);
             }
+            handed = true;
             logins.adopt(key, action.userId(), result);
             alerts.blocked(action.userId(), result);
             handoffs.announce(current.get());
             return false;
         } catch (RuntimeException ex) {
             log.warn("handoff relogin settle failed kind={}", ex.getClass().getSimpleName());
+            if (!handed) {
+                // 카드에 넘기지 못한 로그인 탭과 로그인 잠금을 남기지 않는다
+                relogin.discard(action.userId(), result);
+            }
             return false;
         } finally {
             running.remove(key);
