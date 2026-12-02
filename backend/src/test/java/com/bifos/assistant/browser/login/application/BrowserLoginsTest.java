@@ -744,6 +744,41 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("점검이 오래된 수명을 읽어도 요청이 잠금을 쥐고 수명을 다시 시작하면 그 기록을 닫지 않는다")
+    void expireRechecksUnderLock() throws Exception {
+        UUID key = settledEntry();
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        now = now.plus(BrowserLogins.LIFETIME).plusSeconds(1);
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> request = pool.submit(() -> {
+                entry.lock.lock();
+                try {
+                    held.countDown();
+                    release.await(5, TimeUnit.SECONDS);
+                    entry.touchedAt = now;
+                } finally {
+                    entry.lock.unlock();
+                }
+                return null;
+            });
+            assertThat(held.await(5, TimeUnit.SECONDS)).isTrue();
+            logins.expire();
+            release.countDown();
+            request.get(5, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        logins.expire();
+
+        assertThat(released).hasValue(0);
+        assertThat(logins.entry(OWNER, key)).isPresent();
+    }
+
+
+    @Test
     @DisplayName("카드로 받은 값은 받은 지 10분에 지우고, 로그인 탭은 사람의 마지막 요청부터 10분까지 닫지 않는다")
     void valuesAndTabHaveSeparateLifetimes() {
         UUID key = UUID.randomUUID();

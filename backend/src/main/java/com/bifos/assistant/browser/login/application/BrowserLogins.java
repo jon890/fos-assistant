@@ -330,12 +330,15 @@ public class BrowserLogins {
     public void expire() {
         Instant cutoff = clock.instant().minus(LIFETIME);
         entries.forEach((key, entry) -> {
-            if (entry.touchedAt.isBefore(cutoff)) {
-                end(key, false);
-            } else if (entry.valuesAt != null && entry.valuesAt.isBefore(cutoff) && entry.lock.tryLock()) {
+            // 요청이 잠금을 쥔 동안 수명을 바꿀 수 있어 잠금을 잡고 다시 본다. 잡지 못하면 다음 점검에서 본다(rule-68)
+            if ((entry.touchedAt.isBefore(cutoff) || entry.valuesAt != null && entry.valuesAt.isBefore(cutoff)) && entry.lock.tryLock()) {
                 try {
-                    entry.wipe();
-                    entry.valuesAt = null;
+                    if (entry.touchedAt.isBefore(cutoff)) {
+                        end(key, false);
+                    } else if (entry.valuesAt != null && entry.valuesAt.isBefore(cutoff)) {
+                        entry.wipe();
+                        entry.valuesAt = null;
+                    }
                 } finally {
                     entry.lock.unlock();
                 }
