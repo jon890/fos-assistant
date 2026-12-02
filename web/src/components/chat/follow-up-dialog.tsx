@@ -35,7 +35,7 @@ export type EditableFollowUp = {
 /**
  * 할 일을 더하거나 고치는 대화 상자다. `followUp` 이 없으면 새로 더한다.
  *
- * <p>기한은 `Asia/Seoul` 의 날짜와 시각으로 받는다. 고치기에서 기한 칸을 비우면 `dueAt: null` 을 보내 기한을 지운다.
+ * <p>기한은 서비스 시간대의 날짜와 시각으로 받는다. 고치기에서 기한 칸을 비우면 `dueAt: null` 을 보내 기한을 지운다.
  * 저장하는 동안은 창이 닫히지 않는다.
  */
 export function FollowUpDialog({

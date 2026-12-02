@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -133,7 +134,7 @@ class AgentRunnerConnectorContextTest {
             mock(UserExecutionLimiter.class),
             proactiveChecks,
             executionRepository,
-            new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC)));
+            new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")));
     }
 
 

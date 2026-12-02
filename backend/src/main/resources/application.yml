@@ -187,7 +187,7 @@ assistant:
       max-order-amount-krw: ${ASSISTANT_FINANCIAL_MAX_ORDER_AMOUNT_KRW:0}
       max-order-amount-usd: ${ASSISTANT_FINANCIAL_MAX_ORDER_AMOUNT_USD:0}
       max-order-quantity: ${ASSISTANT_FINANCIAL_MAX_ORDER_QUANTITY:0}
-      # 한 사용자가 KST 하루에 승인한 금액 합의 상한. 결과를 모르는 주문도 센다
+      # 한 사용자가 서비스 시간대의 하루에 승인한 금액 합의 상한. 결과를 모르는 주문도 센다
       max-daily-amount-krw: ${ASSISTANT_FINANCIAL_MAX_DAILY_AMOUNT_KRW:0}
       max-daily-amount-usd: ${ASSISTANT_FINANCIAL_MAX_DAILY_AMOUNT_USD:0}
       # 금융 줄의 DB 해시 칸을 keyed hash 하는 key 파일. 32바이트 이상을 base64 한 줄로 둔다. 없으면 금융 관문이 닫힌다
@@ -329,7 +329,7 @@ assistant:
     max-runs-per-day: 48
     # 첫 로그인과 기동 직후 아침 브리핑 줄이 없는 사용자에게 켜짐 07:00 줄을 만든다(ADR-20261130 / morning-briefing)
     briefing-auto-create: true
-    # 플러그인이 선언한 정기 작업 가운데 빠진 것을 만들고, 해제된 연결의 켜진 작업을 멈추는 매일 돌기(Asia/Seoul, 초 포함 6필드)
+    # 플러그인이 선언한 정기 작업 가운데 빠진 것을 만들고, 해제된 연결의 켜진 작업을 멈추는 매일 돌기(서비스 시간대, 초 포함 6필드)
     connector-task-sweep-cron: "0 0 4 * * *"
   event-watch:
     # 사건 감지의 목록 확인이 도는 때(초 포함 6필드, ADR-20261105 / event-watch). 검사에서는 - 로 끈다
