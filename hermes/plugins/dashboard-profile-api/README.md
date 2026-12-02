@@ -42,6 +42,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | `PUT /api/skills/toggle` | 지정한 profile 의 스킬 하나를 켜고 끈다 | `{profile, name, enabled}` | 200 `{ok, name, enabled}` | 400, 404 |
 | `GET PUT /api/profiles/<이름>/soul` | 그 profile 의 SOUL.md 를 읽고 쓴다 | `PUT` 은 `{content}` | 200 | |
 | `GET /api/profiles/<이름>/model-defaults` | 그 profile 설정의 `provider`, `model`, `reasoningEffort` 세 값만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model, reasoningEffort}`. 없는 값은 `null`. 설정 전체와 비밀값은 반환하지 않는다. [모델 단계와 실행 기록](../../../docs/features/admin/model-usage/README.md) 의 「profile 기본 강도」 를 따른다 | 400 이름 형식. 404 없는 profile. 503 설정을 읽지 못함 |
+| `GET /api/model-providers` | Control Plane 이 개인 구독 범주의 provider 선언을 읽는다. 30초마다 다시 읽는다 | 없음 | 200 `{providers: [{...선언, installable}]}`. 선언은 묶음의 `model-providers/<id>/provider.json` 가운데 모양이 맞고 폴더 이름과 `id` 가 같은 것이다. 칸은 [Claude 구독 설계](../../../docs/features/admin/claude-subscription/design.md) 의 「provider 선언」 이 갖는다. `installable` 은 대시보드 환경 변수 `FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`(절대 경로) 아래에 선언의 `plugin` 폴더가 있는가다 | 401 토큰 |
 | `GET /api/profiles/<이름>/sessions/<session id>/provider` | 그 profile 의 자식 session 한 줄에서 provider 와 모델만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model}`. 아래 「자식 session 의 provider」 가 칸을 갖는다 | 400 이름이나 session 번호 형식. 404 없는 profile, 없는 session, 자식이 아닌 session. 503 저장소를 읽지 못함 |
 
 표의 「그 profile」 은 있고 `default` 가 아닌 이름이다.

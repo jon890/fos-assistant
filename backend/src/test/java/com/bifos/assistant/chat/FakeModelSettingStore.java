@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 /** DB 없이 그룹 모델 설정 하나를 들고 있는 가짜 저장소다. 그룹을 가리지 않는다. 읽은 수와 저장한 수를 센다. */
 public class FakeModelSettingStore extends ModelSettingStore {
@@ -71,6 +72,20 @@ public class FakeModelSettingStore extends ModelSettingStore {
     public void saveTiers(Long groupId, List<ModelSetting.Stop> tiers, ModelTier defaultTier) {
         saves++;
         setting = setting.withTiers(tiers, defaultTier);
+    }
+
+
+    @Override
+    public void update(Long groupId, UnaryOperator<ModelSetting> change) {
+        saves++;
+        setting = change.apply(setting);
+    }
+
+
+    /** 들고 있는 설정을 통째로 바꾼다. 범주와 이름이 든 설정을 검사가 직접 둘 때 쓴다. */
+    public FakeModelSettingStore setting(ModelSetting next) {
+        setting = next;
+        return this;
     }
 
 
