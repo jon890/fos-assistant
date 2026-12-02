@@ -4,10 +4,10 @@
 
 사용자의 토스증권 계좌를 읽고 승인한 일반 주문을 넣는 플러그인의 개발 문서다.
 
-covers: `hermes/connectors/tossinvest/`
+covers: `connectors/tossinvest/`
 
-코드는 [`hermes/connectors/tossinvest/`](../../../../hermes/connectors/tossinvest) 에 있다.
-이 문서는 도구와 정책, 보안, 연결 유지, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [토스증권 플러그인 README](../../../../hermes/connectors/tossinvest/README.md) 가 갖는다.
+코드는 [`connectors/tossinvest/`](../../../../connectors/tossinvest) 에 있다.
+이 문서는 도구와 정책, 보안, 연결 유지, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [토스증권 플러그인 README](../../../../connectors/tossinvest/README.md) 가 갖는다.
 결정은 [ADR-20261008 / tossinvest-connector](../../../../hermes/docs/adr/ADR-20261008-tossinvest-connector.md) 에 있다.
 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
@@ -151,7 +151,7 @@ get_order는 list_orders의 페이지와 별개로 주문 하나를 반환한다
 ### 시세와 캔들
 
 네 시세 도구의 `symbol`은 국내 종목 코드(`005930`, `0101N0`)나 미국 티커(`AAPL`, `BRK.B`) 한 개다. 계좌 헤더를 보내지 않는다. 조회 시점의 REST 응답을 읽으며 실시간 구독이나 자동 폴링은 하지 않는다.
-호가와 잔량, 체결가와 수량, 캔들의 OHLCV는 공식 필드의 decimal 문자열 그대로다. 미국 가격제한의 null과 빈 배열, 데이터 미제공 시 호가 시각의 null도 보존한다. 필드 정본은 [공식 fixture](../../../../hermes/connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)와 생성된 계약이다.
+호가와 잔량, 체결가와 수량, 캔들의 OHLCV는 공식 필드의 decimal 문자열 그대로다. 미국 가격제한의 null과 빈 배열, 데이터 미제공 시 호가 시각의 null도 보존한다. 필드 정본은 [공식 fixture](../../../../connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)와 생성된 계약이다.
 
 캔들의 `adjusted`는 기본 true이고 false도 query로 전달한다. `before`는 타임존이 있는 ISO 8601 시각이며 그 시각과 같거나 이전인 봉을 읽는다. 예를 들어 `2026-03-25T09:00:00+09:00`을 인자로 넣으면 플러그인이 `+`를 인코딩한다.
 다음 페이지는 `result.nextBefore`를 다음 호출의 `before`로 그대로 넣는다. 마지막 페이지는 null이다. 한 호출에서 다음 페이지를 자동으로 모으지 않는다.
@@ -180,7 +180,7 @@ SINGLE/OCO/OTO, STOP/PROFIT_RATE와 최상위·leg 상태를 구분한다. HOLDI
 
 ### 브리핑 줄
 
-`assistant.json` 의 `briefing` 이 줄 도구 `get_briefing_lines` 와 뉴스 안내 글을 선언한다. 선언 계약은 [플러그인 계약](../../../../hermes/connectors/README.md)의 "브리핑 선언", 고른 값의 근거는 [브리핑 줄 설계](../../proactive/briefing-lines/design.md)의 "토스증권의 줄 도구와 안내(PR2)" 가 갖는다.
+`assistant.json` 의 `briefing` 이 줄 도구 `get_briefing_lines` 와 뉴스 안내 글을 선언한다. 선언 계약은 [플러그인 계약](../../../../connectors/README.md)의 "브리핑 선언", 고른 값의 근거는 [브리핑 줄 설계](../../proactive/briefing-lines/design.md)의 "토스증권의 줄 도구와 안내(PR2)" 가 갖는다.
 
 - 인자는 없고 결과는 `{lines}` 다. 계좌번호와 뉴스 글을 넣지 않는다.
 - 줄 글자 수(코드 포인트)의 합을 Control Plane 의 플러그인당 상한 2,000자 안으로 맞춘다. 넘으면 그 플러그인의 줄이 모두 버려지기 때문이다. 자산 줄, 확인한 발동 줄, 확인하지 못한 주문 줄 차례로 넣고, 넣지 못한 주문은 건수만 한 줄로 알린다.
@@ -270,7 +270,7 @@ GET이 429로 거절되면 같은 그룹의 큐에서 최소 1초 기다려 한 
 ## 서버와 검사
 
 `src/server.ts` 가 stdio MCP 서버이고 `dist/tossinvest-mcp.js` 로 묶는다. 생성 entry는 Git에서 추적하지 않고 테스트와 배포 묶음 생산 때 소스에서 빌드한다. 검사는 `tests/` 에서 로컬 HTTP 대역으로 돈다. 실제 서비스에 닿지 않는다.
-공식 JSON fixture의 41 operation 중 인증 1개와 조회 GET 34개를 연결한다. MCP 도구는 조회 READ 33개와 준비 도구 하나, 실행 도구 둘, 여러 조회를 묶은 브리핑 줄 도구 하나다. `getStocks`를 사용하는 `get_quotes`와 `get_stocks`, `getSellableQuantity`를 공유하는 두 도구는 고유 operation으로 한 번만 센다. 일반 주문 생성과 취소 둘을 등록했고 정정과 조건주문 쓰기 넷은 등록하지 않았다. `hermes/connectors/tossinvest/scripts/generate-contract.ts --check`가 원문 고정 계약의 재현성을 검사한다.
+공식 JSON fixture의 41 operation 중 인증 1개와 조회 GET 34개를 연결한다. MCP 도구는 조회 READ 33개와 준비 도구 하나, 실행 도구 둘, 여러 조회를 묶은 브리핑 줄 도구 하나다. `getStocks`를 사용하는 `get_quotes`와 `get_stocks`, `getSellableQuantity`를 공유하는 두 도구는 고유 operation으로 한 번만 센다. 일반 주문 생성과 취소 둘을 등록했고 정정과 조건주문 쓰기 넷은 등록하지 않았다. `connectors/tossinvest/scripts/generate-contract.ts --check`가 원문 고정 계약의 재현성을 검사한다.
 도구와 고유 operation은 다른 수치다. coverage 테스트는 모든 도구와 한국·미국 시장 일정을 호출해 인증 1회와 조회 36회를 수신한다. `getStocks`와 `getSellableQuantity`는 여러 도구가 공유한다.
 
 SDK 설명과 manifest의 tools.description은 모든 도구에서 같은 평문이다. 설명은 표시 정보이며 위험도와 승인 정책과 분리된다. 설명을 넣은 manifest의 운영 설치는 새 reader가 실제 plugin에 로드된 것을 확인한 뒤 진행한다.
@@ -445,8 +445,8 @@ schema 위반은 명확한 오류로 끝내며 누락을 null로 바꾸거나 �
 ### 공식 operation과 producer
 
 입력 parameter, 성공·오류 응답과 필드 제약의 정본은 [공식 OpenAPI JSON](https://openapi.tossinvest.com/openapi-docs/latest/openapi.json)이다.
-확인한 원문은 [1.2.24 fixture](../../../../hermes/connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)에 그대로 보존한다.
-[생성된 계약](../../../../hermes/connectors/tossinvest/src/api-contract.ts)은 이 fixture의 method/path, 입력, 응답과 schema를 사용한다.
+확인한 원문은 [1.2.24 fixture](../../../../connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)에 그대로 보존한다.
+[생성된 계약](../../../../connectors/tossinvest/src/api-contract.ts)은 이 fixture의 method/path, 입력, 응답과 schema를 사용한다.
 아래 표는 operationId와 MCP 도구, 권한·호출 한도 그룹, 현재 구현 상태만 연결한다. 단계는 구현 관심사의 구분이며 PR 개수가 아니다.
 
 | 공식 operationId | 도구 또는 인증 | 권한과 한도 그룹 | 현재 상태 | 단계 |

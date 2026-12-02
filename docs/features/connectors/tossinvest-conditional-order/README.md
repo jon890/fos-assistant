@@ -4,7 +4,7 @@
 
 사용자가 대화에서 부탁한 토스증권 조건주문(감시가에 닿으면 토스가 나중에 자동으로 주문을 내는 주문)을 승인 카드에서 한 건씩 승인해 만들고 취소하는 기능이다. 합의한 변경과 단계는 [스펙](spec.md)이 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `hermes/connectors/tossinvest/src/conditional-tools.ts`
+covers: `connectors/tossinvest/src/conditional-tools.ts`
 
 ## 요구
 

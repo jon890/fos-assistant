@@ -25,7 +25,7 @@ import test_connector_manifest as base
 from test_connector_call import collected_logs
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-CONNECTOR = REPO / "hermes/connectors/naver-blog"
+CONNECTOR = REPO / "connectors/naver-blog"
 SNAPSHOT = {"protocol": "content-snapshot-v1", "compile_tool": "compile_content_snapshot",
             "start_tool": "start_content_snapshot", "status_tool": "content_snapshot_status",
             "capabilities": {"compile": True, "start": False, "status": False}}

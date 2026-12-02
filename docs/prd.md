@@ -1,6 +1,6 @@
 # 무엇을 만드는가
 
-기능마다 요구와 흐름을 적은 파일은 [`docs/features/`](features/) 에 있다.
+기능마다 요구와 흐름을 적은 파일은 [`docs/features/`](features) 에 있다.
 
 ## 목적
 
@@ -91,7 +91,7 @@
 플러그인이 연결 하나를 에이전트 하나에만 붙이라고 선언하면 그 연결은 한 에이전트에만 붙는다([ADR-20261008 / connector-binding-guards](adr/ADR-20261008-connector-binding-guards.md)).
 연결 전, 해제 후, 뗀 뒤에는 그 에이전트가 플러그인 도구를 부르지 못해야 한다.
 플러그인을 하나 더 붙이는 일은 plugin 에 `assistant.json` 을 두고 운영 목록에 한 줄을 더하는 것으로 끝나고, Control Plane 과 웹을 고치지 않는다.
-누구나 자기 계정으로 쓸 수 있는 서비스의 플러그인은 이 저장소의 `hermes/connectors/` 에 두고 기여를 받는다([ADR-064](../hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)).
+누구나 자기 계정으로 쓸 수 있는 서비스의 플러그인은 이 저장소의 `connectors/` 에 두고 기여를 받는다([ADR-064](../hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)).
 화면과 상태 계약은 [플러그인 연결](features/connectors/connector/README.md)이 갖는다.
 
 ### 토스증권 REST 확장

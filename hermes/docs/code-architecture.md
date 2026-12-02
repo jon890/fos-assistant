@@ -1,6 +1,6 @@
 # hermes 모듈의 구조
 
-이 저장소가 Hermes 에 설치하는 plugin 과 profile 틀, 범용 플러그인을 어디에 두는지 갖는다.
+이 저장소가 Hermes 에 설치하는 plugin 과 profile 틀을 어디에 두는지 갖는다. 플러그인은 저장소 루트 `connectors/` 에 있고, 이 문서는 대시보드 plugin 이 그것을 읽는 쪽을 적는다.
 설치 묶음과 운영 값은 [`hermes/README.md`](../README.md), Hermes 의 동작은 [`hermes/docs/hermes-contract.md`](hermes-contract.md) 가 갖는다.
 
 ## 모듈이 갖는 것
@@ -52,19 +52,19 @@ writer 소유와 설치 검사를, `bodyless_requests.py`는 profile별 안전�
 `connector_prepare.py`는 준비 도구만 호출하고 실행 자식의 일회성 환경을 구성한다.
 이 소비자들은 서비스 이름을 모르며 실제 지원 제공자와 승인 경로가 없으면 금융을 숨긴다.
 
-`hermes/connectors/<플러그인 이름>/` 은 이 저장소가 유지보수하는 플러그인다([ADR-064](adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)).
+저장소 루트의 `connectors/<플러그인 이름>/` 은 이 저장소가 유지보수하는 플러그인이다([ADR-064](adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md), 자리는 [ADR-20261201 / connectors-root](../../docs/adr/ADR-20261201-connectors-root.md)).
 대시보드 plugin 이 읽는 plugin 디렉터리 모양 그대로이고, 운영자가 아래 「플러그인」 의 운영 목록에 그 디렉터리를 올려야 카탈로그에 나온다.
 설치 묶음에는 들어가지 않는다.
 
 | 플러그인 | 하는 일 | 문서 |
 | --- | --- | --- |
-| `gmail` | Gmail 을 찾고 읽고, 승인받은 메일과 라벨, 자동 분류 필터를 쓴다 | [개발 문서](../../docs/features/connectors/gmail-connector/README.md), [사용자 안내](../connectors/gmail/README.md) |
-| `naver-blog` | 「내 브라우저」 에 로그인해 둔 네이버 계정의 임시저장 글을 읽고, 승인받은 글을 임시저장하거나 덮어쓴다. 발행하지 않는다 | [개발 문서](../../docs/features/connectors/naver-blog-connector/README.md), [사용자 안내](../connectors/naver-blog/README.md) |
-| `tossinvest` | 토스증권 계좌의 보유 종목, 시세, 주문 가능 현금, 주문 내역을 읽는다. 승인받은 일반 주문을 넣거나 취소한다. 정정과 조건주문은 하지 않는다 | [개발 문서](../../docs/features/connectors/tossinvest-connector/README.md), [사용자 안내](../connectors/tossinvest/README.md) |
+| `gmail` | Gmail 을 찾고 읽고, 승인받은 메일과 라벨, 자동 분류 필터를 쓴다 | [개발 문서](../../docs/features/connectors/gmail-connector/README.md), [사용자 안내](../../connectors/gmail/README.md) |
+| `naver-blog` | 「내 브라우저」 에 로그인해 둔 네이버 계정의 임시저장 글을 읽고, 승인받은 글을 임시저장하거나 덮어쓴다. 발행하지 않는다 | [개발 문서](../../docs/features/connectors/naver-blog-connector/README.md), [사용자 안내](../../connectors/naver-blog/README.md) |
+| `tossinvest` | 토스증권 계좌의 보유 종목, 시세, 주문 가능 현금, 주문 내역을 읽는다. 승인받은 일반 주문을 넣거나 취소한다. 정정과 조건주문은 하지 않는다 | [개발 문서](../../docs/features/connectors/tossinvest-connector/README.md), [사용자 안내](../../connectors/tossinvest/README.md) |
 
 플러그인의 MCP 서버는 TypeScript 로 쓰고 의존성까지 검사와 패키징 때 한 JavaScript 파일로 묶는다. 생성된 실행 파일은 Git 으로 추적하지 않는다.
 운영 목록의 `command` 는 Bun 실행 파일이어야 한다. 서버 실행 중 패키지를 내려받지 않는다.
-만드는 방법과 공통 검사는 [플러그인 만들기](../connectors/README.md) 가 갖는다.
+만드는 방법과 공통 검사는 [플러그인 만들기](../../connectors/README.md) 가 갖는다.
 
 ## 디렉터리 배치와 배포 순서
 
@@ -76,8 +76,6 @@ hermes/
   plugins/
     dashboard-profile-api/   대시보드 plugin. profile 만들기와 지우기, env, 도구와 스킬 설정, 플러그인
     fos-ctx/                 profile plugin. Control Plane MCP 호출에 _fos_ctx 서명을 붙이고, 바인딩 profile 과 옛 설치 profile 의 플러그인 도구 호출을 Control Plane 에 물어 막는다
-  connectors/
-    <플러그인 이름>/            범용 플러그인 하나. assistant.json, .mcp.json, MCP 서버, 스킬 (ADR-064)
   runtime/                   관리 bootstrap이 설치하는 일반 addon. plugin 등록과 별개
   skill-packages/            화면의 스킬 묶음 올리기로 넣는 스킬 원본. Hermes 에 설치하지 않는다
   profile-template/
@@ -86,9 +84,9 @@ hermes/
   tests/                     Python unittest. Hermes 모듈은 가짜로 끼운다
 ```
 
-`connectors/` 루트의 `Dockerfile`, `Dockerfile.dockerignore`, `package.ts`, `package.test.ts`는 [플러그인 만들기의 배포 묶음 계약](../connectors/README.md#배포-묶음)을 따른다.
-
-범용 플러그인의 서비스별 코드는 `hermes/connectors/`에 둔다. 커리어처럼 별도 실행기와 운영 설정을 쓰는 서비스 전용 모듈은 저장소 루트에서 관리한다. [커리어 플러그인 이전 설계](../../docs/features/connectors/connector/README.md#커리어-플러그인-이전-설계)를 따른다. `backend/src/main`, `web/src`, `hermes/plugins` 는 어느 서비스도 모른다. `test/repo/connector-neutral.test.ts` 가 본다.
+플러그인은 이 모듈 밖, 저장소 루트의 `connectors/` 에 둔다. 범용 플러그인(`connectors/<플러그인 이름>/`)과 커리어처럼 별도 실행기와 운영 설정을 쓰는 서비스 전용 모듈(`connectors/career/`)이 함께 있다. 커리어는 [커리어 플러그인 이전 설계](../../docs/features/connectors/connector/README.md#커리어-플러그인-이전-설계)를 따른다.
+`connectors/` 루트의 `Dockerfile`, `Dockerfile.dockerignore`, `package.ts`, `package.test.ts`는 [플러그인 만들기의 배포 묶음 계약](../../connectors/README.md#배포-묶음)을 따른다. 묶음 안 자리는 옮기기 전 그대로 `hermes/connectors/<id>/` 다. <!-- ref-ignore: 묶음 안 자리이고 저장소 경로가 아니다 -->
+`backend/src/main`, `web/src`, `hermes/plugins` 는 어느 서비스도 모른다. `test/repo/connector-neutral.test.ts` 가 본다.
 
 **운영 값은 코드에 두지 않는다.** 설치 묶음을 만들 때와 프로세스의 환경 변수로 받는다.
 묶음을 Hermes 에 넣고 대시보드를 다시 띄우는 것은 운영 저장소가 한다.

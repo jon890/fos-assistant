@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.approval.application.ConnectorFinancialSummaries;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
+import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.ActionView;
@@ -46,6 +47,7 @@ public class ConnectorActionController {
     private final ConnectorFinancialSummaries financialSummaries;
     private final ConversationAccess conversations;
     private final CurrentUserProvider currentUser;
+    private final ConnectorActionRoots actionRoots;
 
 
     /** 주소의 번호는 대화의 공개 식별자다. 주인의 대화가 아니면 다른 대화 경로와 같은 응답이다. */
@@ -66,10 +68,12 @@ public class ConnectorActionController {
         var checkouts = financialSummaries.checkouts(user,
             views.stream().filter(view -> view.risk() == ToolRisk.PURCHASE).map(view -> view.actionId()).toList());
         var displays = financialSummaries.displays(user, List.copyOf(financial.keySet()));
+        // 브라우저 카드와 상태 줄이 그 줄을 띄운 답을 찾게 실행 트리의 루트 번호를 붙인다.
+        var roots = actionRoots.ofActions(user, id, actionIds);
         return views.stream()
             .map(view -> ActionView.from(view, summaries.get(view.actionId()), financial.get(view.actionId()),
                 requesters.get(view.actionId())).withCheckout(checkouts.get(view.actionId()))
-                .withDisplay(displays.get(view.actionId())))
+                .withDisplay(displays.get(view.actionId())).withRoot(roots.get(view.actionId())))
             .toList();
     }
 

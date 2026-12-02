@@ -178,6 +178,8 @@ export type ActivityUse =
       kind: "TOOL";
       toolName: string | null;
       connector?: ConnectorToolName | null;
+      /** 「내 브라우저」 도구가 마지막으로 다룬 사이트 이름이다. 옛 서버는 보내지 않는다 */
+      site?: string | null;
     }
   | { kind: "SUBAGENT" };
 

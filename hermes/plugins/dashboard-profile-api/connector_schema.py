@@ -32,7 +32,7 @@ CONNECTOR_SKILL_MAX_FILES = 20
 CONNECTOR_SKILL_MAX_CHARS = 100_000
 
 
-# `assistant.json` 의 형식 규칙이다. `hermes/connectors/README.md` 의 「assistant.json」 표와 같다.
+# `assistant.json` 의 형식 규칙이다. `connectors/README.md` 의 「assistant.json」 표와 같다.
 CONNECTOR_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 
@@ -176,7 +176,7 @@ HERMES_TOOL_PREFIX_MAX_CHARS = 40
 PLUGIN_ROOT_REF = "${CLAUDE_PLUGIN_ROOT}"
 
 
-# 플러그인 카드의 `icon` 과 `link` 규칙이다. `hermes/connectors/README.md` 의 「아이콘과 링크」 와 같다(ADR-20261008 connector-card).
+# 플러그인 카드의 `icon` 과 `link` 규칙이다. `connectors/README.md` 의 「아이콘과 링크」 와 같다(ADR-20261008 connector-card).
 ICON_PATH_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]{0,127}$")
 
 

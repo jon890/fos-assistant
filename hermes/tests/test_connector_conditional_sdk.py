@@ -21,7 +21,7 @@ from unittest import mock
 import test_connector_execute as execute_base
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-CONNECTOR = REPO / "hermes/connectors/tossinvest"
+CONNECTOR = REPO / "connectors/tossinvest"
 PROFILE = "toss"
 ACCOUNT = "7"
 PREPARE = "/api/connectors/tossinvest/prepare"
@@ -70,7 +70,7 @@ class ConditionalSdkCase(execute_base.ConnectorExecuteTest):
     def setUp(self):
         super().setUp()
         if not (CONNECTOR / "node_modules").is_dir():
-            self.fail("tossinvest 의존성이 없다. bun install --frozen-lockfile --cwd hermes/connectors/tossinvest 를 먼저 돌린다.")
+            self.fail("tossinvest 의존성이 없다. bun install --frozen-lockfile --cwd connectors/tossinvest 를 먼저 돌린다.")
         self.reset()
         owner = self
 

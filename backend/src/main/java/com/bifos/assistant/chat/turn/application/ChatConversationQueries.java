@@ -215,7 +215,7 @@ class ChatConversationQueries {
             summary.uses().stream()
                 .map(use -> use.toolName() == null
                     ? use
-                    : new ActivityUse(use.kind(), use.toolName(), names.get(use.toolName())))
+                    : use.withConnector(names.get(use.toolName())))
                 .toList())));
         return named;
     }

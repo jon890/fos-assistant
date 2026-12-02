@@ -74,6 +74,7 @@ export type ConnectorAction = {
   requestedBy?: AgentLabel | null;
   /** 결과를 모르는 줄을 주인이 확인한 시각이다. 확인하지 않았거나 옛 서버면 없거나 null 이다 */
   acknowledgedAt?: string | null;
+  rootExecutionId?: number | null; // 그 줄을 띄운 실행 트리의 루트 번호. 대화 목록에서만 온다
 };
 
 /** 이 대화에서 계속 허용 중인 도구 한 개다. 화면에는 `title` 을 보인다. */
