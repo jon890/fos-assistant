@@ -273,7 +273,13 @@ public class Agent extends AuditedEntity {
      * 규칙을 여기 한 곳에 둔다.
      */
     public String sandboxOwner() {
-        return ownerUserId != null ? "u" + ownerUserId : "a" + id;
+        return sandboxOwner(id, ownerUserId);
+    }
+
+
+    /** 엔티티를 읽지 않는 사용자 정리도 같은 실행 공간 주인 키를 쓴다. */
+    public static String sandboxOwner(Long agentId, Long ownerUserId) {
+        return ownerUserId != null ? "u" + ownerUserId : "a" + agentId;
     }
 
 
