@@ -561,6 +561,19 @@ enabled: true
 - 칸 값은 칸 대응에 있는 칸만 넘긴다. 대응은 설치 때 지금 manifest 의 칸으로 만든 것이다. 값의 모양은 보관 파일을 쓸 때 이미 검사했다.
 - 모듈 읽기와 `execve` 까지 모두 예외 처리 안에 둔다. 잡지 못한 예외의 traceback 이 경로를 stderr 에 쓰지 않게 한다.
 - 실패하면 값과 경로 없이 이유 단어 하나(`arguments`, `vault_missing`, `vault_unreadable`, `connector_mismatch`, `exec_failed`)를 stderr 에 쓰고 78 로 끝난다. 그 MCP 서버만 연결되지 않고, stderr 는 그 profile 의 MCP stderr 기록에 모인다.
+- **위 순서는 보관 파일 정의의 동작이다.** 정의 env 에 `FOS_ASSISTANT_CONNECTOR_VALUES_URL` 이 있으면 실행기는 보관 파일과 key 를 읽지 않고 플러그인 서버 앞의 stdio MCP 중계로 남는다(`connector_launcher_relay.py`). 값 없이 자식을 띄우고, `tools/call` 의 `_fos_credential` 표식으로 Control Plane 에서 값을 받아 자식을 그 값으로 다시 띄운다. 동작과 까닭은 [사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "실행기" 가 갖는다. Control Plane 과 맞춘 값 받기 모양은 아래 "값 받기 요청" 이다.
+
+#### 값 받기 요청
+
+중계 동작의 실행기가 `POST <값 받기 주소>` 로 보낸다. 제한 시간 5초, 한 번, redirect 와 프록시를 따르지 않는다.
+
+| 쪽 | 모양 |
+| --- | --- |
+| 요청 본문 | `{"ticket": <표식>, "connection": "c<연결 번호>", "connector": <플러그인 id>}` |
+| 200 응답 | `{"values": {<칸 key>: <문자열>}, "oauth_token_url": <http(s) 주소> \| null}`. 칸 대응에 없는 key 는 버린다 |
+| 거절 응답 | `{"error": <까닭 낱말>}`. 낱말이 `[a-z_]` 40자 이하가 아니면 `http_<상태>` 로 읽는다 |
+
+실패하면 그 호출에만 `isError: true` 결과로 `connector-launcher: 연결 값을 받지 못했다(<까닭>).` 와 다음 방법 한 줄을 답한다. 표식이 없으면 `ticket_missing`, 닿지 못하면 `unreachable`, 응답 모양이 틀리면 `invalid_response`, 다시 띄우기 전 진행 중 요청이 30초 안에 끝나지 않으면 `busy` 다.
 
 #### 정의 비교와 옛 정의 호환
 
