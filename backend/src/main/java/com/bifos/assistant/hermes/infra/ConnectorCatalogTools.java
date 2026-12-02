@@ -69,7 +69,8 @@ final class ConnectorCatalogTools {
                 outbound(policy),
                 conversationGrant(policy),
                 attendedOnly(policy),
-                paymentContext(policy)));
+                paymentContext(policy),
+                replacesPending(policy)));
         }
         return List.copyOf(tools);
     }
@@ -142,6 +143,18 @@ final class ConnectorCatalogTools {
     private static boolean paymentContext(JsonNode policy) {
         JsonNode value = policy == null ? null : policy.get("payment_context");
         return value != null && value.isBoolean() && value.asBoolean();
+    }
+
+
+    /**
+     * 새 승인 줄이 같은 도구의 앞선 승인 대기 줄을 닫는다는 선언이다. 칸이 없으면 거짓이다.
+     *
+     * <p>{@code "replace"} 가 아닌 값은 거짓으로 읽는다. 거짓이면 앞 줄이 지금처럼 남을 뿐이라 사람이 고르지 않은 줄을 닫는 쪽으로
+     * 읽히지 않는다.
+     */
+    private static boolean replacesPending(JsonNode policy) {
+        JsonNode value = policy == null ? null : policy.get("pending");
+        return value != null && value.isString() && "replace".equals(value.asString());
     }
 
 

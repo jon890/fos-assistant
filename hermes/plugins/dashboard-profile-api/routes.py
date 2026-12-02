@@ -103,6 +103,7 @@ from .sandbox import (
 )
 
 from .session import _session_provider_response
+from .model_providers import _model_providers_response
 from .product_page_toolset import _keep_api_toolsets
 
 from .toolconfig import (
@@ -135,6 +136,7 @@ PREPARE_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/prepare$")
 EVENTS_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/events$")
 SNAPSHOT_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/snapshot$")
 MODEL_DEFAULTS_RE = re.compile(r"^/api/profiles/([^/]+)/model-defaults$")
+READ_ONLY_ROUTES = {GATEWAY_PATH: _gateway_response, "/api/model-providers": _model_providers_response}  # 토큰만 본다
 # native 하위 에이전트가 쓴 자식 session 의 provider 를 읽는 경로다(ADR-067).
 SESSION_PROVIDER_RE = re.compile(r"^/api/profiles/([^/]+)/sessions/([^/]+)/provider$")
 
@@ -292,6 +294,10 @@ def _install_gate() -> bool:
             return _rejected("새 profile 에 안전한 설정 틀을 쓰지 못해 지웠다", 500)
         return response
 
+    def _service_token(request):
+        principal, _ = seam.authenticate_token(request)
+        return principal is not None and getattr(principal, "provider", None) == ProfileApiProvider.name
+
     async def token_auth_middleware(request, call_next):
         path = request.url.path
         method = request.method.upper()
@@ -299,31 +305,28 @@ def _install_gate() -> bool:
         if snapshot is not None:
             return await _connector_snapshot_request(request, snapshot.group(1))
 
-        if path == GATEWAY_PATH and method == "GET":
-            # 공유 gateway 의 기동 시각이다. 파일을 쓰지 않으므로 profile 쓰기 잠금을 잡지 않는다.
-            principal, _ = seam.authenticate_token(request)
-            if principal is None or getattr(principal, "provider", None) != ProfileApiProvider.name:
+        read_only = READ_ONLY_ROUTES.get(path) if method == "GET" else None
+        if read_only is not None:
+            # 기동 시각과 provider 선언은 파일을 쓰지 않으므로 profile 쓰기 잠금을 잡지 않는다.
+            if not _service_token(request):
                 return _rejected("Control Plane 토큰이 필요하다", 401)
-            return await asyncio.to_thread(_gateway_response)
+            return await asyncio.to_thread(read_only)
 
         defaults_match = MODEL_DEFAULTS_RE.match(path) if method == "GET" else None
         if defaults_match is not None:
-            principal, _ = seam.authenticate_token(request)
-            if principal is None or getattr(principal, "provider", None) != ProfileApiProvider.name:
+            if not _service_token(request):
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             return await asyncio.to_thread(_model_defaults_response, defaults_match.group(1))
 
         provider_match = SESSION_PROVIDER_RE.match(path) if method == "GET" else None
         if provider_match is not None:
-            principal, _ = seam.authenticate_token(request)
-            if principal is None or getattr(principal, "provider", None) != ProfileApiProvider.name:
+            if not _service_token(request):
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             return await asyncio.to_thread(
                 _session_provider_response, provider_match.group(1), provider_match.group(2))
 
         if (path, method) in VAULT_ROUTES:
-            principal, _ = seam.authenticate_token(request)
-            if principal is None or getattr(principal, "provider", None) != ProfileApiProvider.name:
+            if not _service_token(request):
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             # 바인딩 설치가 보관 파일을 읽는 것과 같은 잠금 안에서 쓰고 지운다. 보관 파일 잠금을 먼저 잡으므로
             # 본문을 읽은 뒤 요청 처리가 두 잠금을 잡는다. 설치는 전역 잠금만 잡아 순서가 거꾸로 되지 않는다.
@@ -331,8 +334,7 @@ def _install_gate() -> bool:
 
         oauth_action = path[len(OAUTH_PREFIX):] if path.startswith(OAUTH_PREFIX) else None
         if oauth_action is not None and oauth_action in OAUTH_ACTIONS and method == "POST":
-            principal, _ = seam.authenticate_token(request)
-            if principal is None or getattr(principal, "provider", None) != ProfileApiProvider.name:
+            if not _service_token(request):
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             # 보관 파일 잠금만 잡고 서비스를 부른다. 본 보관 파일을 쓰는 commit 만 그 뒤 전역 잠금을 잡는다.
             return await _connector_oauth_request(request, oauth_action, PROFILE_WRITE_LOCK)
@@ -345,8 +347,7 @@ def _install_gate() -> bool:
         if ((path == CONNECTORS_PATH and method in {"GET", "PUT"})
                 or (path == CATALOG_PATH and method == "GET") or call is not None or execute is not None
                 or prepare is not None or tools is not None or events is not None):
-            principal, _ = seam.authenticate_token(request)
-            if principal is None or getattr(principal, "provider", None) != ProfileApiProvider.name:
+            if not _service_token(request):
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             if path == CATALOG_PATH:
                 query = getattr(request, "query_params", None)

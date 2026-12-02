@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
@@ -68,6 +69,7 @@ public class ConnectorHandoffs {
     private final TaskScheduler scheduler;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final BrowserLogins logins;
 
 
     /**
@@ -198,6 +200,10 @@ public class ConnectorHandoffs {
         }
         notifications.resolve(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId());
         afterCommit(action);
+        if (action.handoff().need() == HandoffNeed.LOGIN) {
+            // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
+            runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), outcome == HandoffOutcome.DONE), scheduler.getClock().instant()));
+        }
         if (releaseTab && action.handoff().tab() != null) {
             String tab = action.handoff().tab();
             // 도구 기록은 같은 호출의 넘기기 알림보다 먼저 올 수 있다. 그 호출이 같은 탭으로 새 넘기기를 내면 그 카드가 탭을 지키도록, 알림이 닿을 틈을

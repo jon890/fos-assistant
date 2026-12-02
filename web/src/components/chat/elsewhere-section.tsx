@@ -10,8 +10,6 @@ import { useApprovalList } from "./approval-list";
 import { HandoffCard } from "./handoff-list";
 import { LoginCard } from "./login-card";
 
-const NONE = () => undefined;
-
 /**
  * 기본 대화의 옆 패널 「다른 대화에서 기다리는 것」 절이다. 맡긴 일 카드 응답의 `elsewhere` 대화마다 제목과 그 대화의 승인 카드, 넘기기 카드를
  * 그린다. 동작은 `docs/features/chat/single-chat-ui/design.md` 의 「위 막대 한 줄(PR1)」 아래 옆 패널 표가 갖는다.
@@ -68,7 +66,6 @@ function ElsewhereConversation({
   const approvals = useApprovalList({
     conversationId: line.conversationId,
     refreshKey: refreshKey * 1000 + counted.reads,
-    onFresh: NONE,
     onChanged,
   });
   const [handoffs, setHandoffs] = useState<Handoff[]>([]);

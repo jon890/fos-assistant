@@ -358,6 +358,11 @@ public enum ErrorCode {
     BROWSER_SCREEN_CLOSED(HttpStatus.CONFLICT),
     /** 사람이 「직접 할게요」 로 그 브라우저를 쥐고 있다. 중계가 에이전트의 요청을 거절할 때만 쓴다(ADR-20261116 / browser-lock). */
     BROWSER_HUMAN_HELD(HttpStatus.LOCKED),
+    /**
+     * Control Plane 이 그 브라우저의 로그인 칸에 넣는 중이거나, 그 로그인 카드에 다른 요청이 진행 중이다(docs/features/browser/in-chat-login/design.md 의
+     * 「PR1 카드 API」).
+     */
+    BROWSER_LOGIN_BUSY(HttpStatus.CONFLICT),
     /** 브라우저를 쓰는 승인한 실행이 도는 중이라 사람이 넘겨받지 못한다. 실행이 끝나면 다시 할 수 있다. */
     BROWSER_APPROVAL_RUNNING(HttpStatus.CONFLICT),
     /** 관리자가 그룹 전체의 에이전트 브라우저 조작을 꺼 두어 사용자가 켜지 못한다(docs/features/browser/agent-browser/design.md). */

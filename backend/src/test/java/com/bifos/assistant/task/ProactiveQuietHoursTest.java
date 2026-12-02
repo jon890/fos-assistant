@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -14,7 +15,6 @@ import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,7 +31,7 @@ class ProactiveQuietHoursTest {
     @Test
     @DisplayName("설정 시간대의 22시부터 7시 전까지는 예약 점검 승인 알림을 억제한다")
     void suppressesScheduledCheckNotificationsDuringQuietHours() {
-        quietSchedule(ZoneId.of("Asia/Seoul"));
+        quietSchedule();
 
         assertThat(policy().allows(origin, Instant.parse("2026-10-05T13:00:00Z")))
             .isFalse();
@@ -43,7 +43,7 @@ class ProactiveQuietHoursTest {
     @Test
     @DisplayName("7시부터 22시 전까지는 예약 점검 승인 알림을 허용한다")
     void allowsScheduledCheckNotificationsOutsideQuietHours() {
-        quietSchedule(ZoneId.of("Asia/Seoul"));
+        quietSchedule();
 
         assertThat(policy().allows(origin, Instant.parse("2026-10-04T22:00:00Z")))
             .isTrue();
@@ -83,7 +83,7 @@ class ProactiveQuietHoursTest {
     }
 
 
-    private void quietSchedule(ZoneId zone) {
+    private void quietSchedule() {
         when(checks.checkOf(origin)).thenReturn(Optional.of(scheduled));
         when(scheduled.trigger()).thenReturn(CheckTrigger.SCHEDULED);
         when(scheduled.userId()).thenReturn(101L);
@@ -91,11 +91,10 @@ class ProactiveQuietHoursTest {
         when(tasks.findByOwnerUserIdAndAgentIdAndKind(101L, 201L, TaskKind.CHECK))
             .thenReturn(Optional.of(schedule));
         when(schedule.archived()).thenReturn(false);
-        when(schedule.zone()).thenReturn(zone);
     }
 
 
     private ProactiveQuietHours policy() {
-        return new ProactiveQuietHours(checks, tasks);
+        return new ProactiveQuietHours(new ServiceTimeProperties("Asia/Seoul"), checks, tasks);
     }
 }

@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
@@ -7,6 +9,7 @@ import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.ElsewhereWaits;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
@@ -18,6 +21,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -44,9 +48,12 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class ConnectorHandoffController {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 로그인 카드 본문의 바이트 상한이다. 웹 서버 라우트의 상한과 같다. */
+    static final int MAX_LOGIN_BODY = 4096;
 
     private final ConnectorHandoffs handoffs;
     private final HandoffButtons buttons;
+    private final HandoffLogins logins;
     private final DelegatedTaskCards tasks;
     private final DelegatedTaskStop stops;
     private final ElsewhereWaits elsewhere;
@@ -102,6 +109,37 @@ public class ConnectorHandoffController {
         }
         CurrentUser user = currentUser.require();
         return new HandoffCloseView(buttons.close(user, conversations.requireOwnId(user, conversationId), handoffId, request.outcome()));
+    }
+
+
+    /** 로그인 카드의 상태다. 값과 화면 글은 없다. 주인의 대화가 아니거나 열린 로그인 넘기기가 아니면 없는 대화와 같은 응답이다. */
+    @GetMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login")
+    public LoginCardState login(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
+        CurrentUser user = currentUser.require();
+        return logins.view(user, conversations.requireOwnId(user, conversationId), handoffId);
+    }
+
+
+    /**
+     * 로그인 카드의 값을 사이트 칸에 넣고 제출한다. 본문은 바이트로 받아 칸만 꺼내고 글로 만들지 않는다. 최대 15초 기다린 뒤 다음 상태를 돌려준다.
+     */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login")
+    public LoginCardState submitLogin(@PathVariable UUID conversationId, @PathVariable UUID handoffId, @RequestBody(required = false) byte[] body) {
+        if (body == null || body.length == 0 || body.length > MAX_LOGIN_BODY) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "login card body is invalid");
+        }
+        LoginValues values = LoginValues.read(body);
+        Arrays.fill(body, (byte)0);
+        CurrentUser user;
+        Long conversation;
+        try {
+            user = currentUser.require();
+            conversation = conversations.requireOwnId(user, conversationId);
+        } catch (RuntimeException ex) {
+            values.wipe();
+            throw ex;
+        }
+        return logins.submit(user, conversation, handoffId, values);
     }
 
 

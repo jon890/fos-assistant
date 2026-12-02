@@ -7,13 +7,13 @@ import { findHold } from "./merge-hold.mjs";
 const SCRIPT = fileURLToPath(new URL("./merge-hold.mjs", import.meta.url));
 
 test("줄 머리의 머지 보류 줄에서 이유를 꺼낸다", () => {
-  assert.equal(findHold("머지 보류: 독립 verify 대기\n\n## 배경"), "독립 verify 대기");
+  assert.equal(findHold("머지 보류: PR2 배포 대기\n\n## 배경"), "PR2 배포 대기");
   assert.equal(findHold("## 배경\n본문\n  머지 보류: 사람 확인"), "사람 확인");
 });
 
 test("굵은 글씨와 목록 기호를 허용한다", () => {
-  assert.equal(findHold("**머지 보류:** 독립 verify 대기"), "독립 verify 대기");
-  assert.equal(findHold("**머지 보류**: 독립 verify 대기"), "독립 verify 대기");
+  assert.equal(findHold("**머지 보류:** PR2 배포 대기"), "PR2 배포 대기");
+  assert.equal(findHold("**머지 보류**: PR2 배포 대기"), "PR2 배포 대기");
   assert.equal(findHold("- 머지 보류: 대기"), "대기");
   assert.equal(findHold("* **머지 보류:** 대기"), "대기");
 });
@@ -33,10 +33,10 @@ test("필수 검사 이름은 보류 줄이 없을 때만 출력한다", () => {
   const run = (body: string) =>
     spawnSync(process.execPath, [SCRIPT], { env: { ...process.env, PR_BODY: body }, encoding: "utf8" });
 
-  for (const body of ["머지 보류: 독립 verify 대기", "머지 보류:"]) {
+  for (const body of ["머지 보류: PR2 배포 대기", "머지 보류:"]) {
     const held = run(body);
     assert.equal(held.status, 0);
-    assert.equal(held.stdout.trim(), "merge-hold (독립 검증 대기)");
+    assert.equal(held.stdout.trim(), "merge-hold (머지 보류 중)");
   }
 
   const released = run("## 배경\n머지 보류는 없다");

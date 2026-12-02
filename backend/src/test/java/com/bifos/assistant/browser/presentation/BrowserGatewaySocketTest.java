@@ -139,6 +139,22 @@ class BrowserGatewaySocketTest {
 
 
     @Test
+    @DisplayName("열린 연결은 로그인 잠금에도 등록되고, Control Plane 이 로그인 칸에 넣기 시작하면 사람 잠금과 다른 1013 으로 닫힌다")
+    void closesOpenConnectionWhenLoginStarts() throws Exception {
+        AtomicInteger watchCloses = new AtomicInteger();
+        ArgumentCaptor<Runnable> kick = ArgumentCaptor.forClass(Runnable.class);
+        when(gateway.watchLogin(eq(TARGET), kick.capture())).thenReturn(watchCloses::incrementAndGet);
+
+        socket.afterConnectionEstablished(session);
+        kick.getValue().run();
+
+        assertThat(sessionClosed.get().getCode()).isEqualTo(1013);
+        assertThat(relays.closes).hasValue(1);
+        assertThat(watchCloses).hasValue(1);
+    }
+
+
+    @Test
     @DisplayName("Chrome 쪽에 붙으면 그 대상의 탭을 쥐고, 연결이 닫히면 탭 핸들을 한 번만 놓는다")
     void holdsTabWhileRelayIsOpen() throws Exception {
         AtomicInteger tabCloses = new AtomicInteger();

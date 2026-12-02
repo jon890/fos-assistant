@@ -1,6 +1,6 @@
 ## ADR-20261112 / handoff-drawer: 화면 넘기기 카드는 새 창 대신 대화 위 옆 패널에 「내 브라우저」 를 띄운다
 
-- **status**: `accepted`
+- **status**: `accepted`. 새 카드가 생길 때 패널을 저절로 여는 것은 사용자 결정(2026-12-02)으로 없앴다. 지금은 카드의 단추와 넘기기 알림으로만 연다
 - Date: 2026-11-12
 - **decision-type**: `architecture`
 - **현재 규칙의 원본**: 설계 [`docs/features/browser/user-browser/design.md`](../../../docs/features/browser/user-browser/design.md) 의 「인터페이스와 데이터」, 스펙 [`spec.md`](../../../docs/features/browser/user-browser/spec.md) 의 REQ1~REQ6(사용자 확인 2026-11-12), 기능 파일 [`docs/features/browser/user-browser/README.md`](../../../docs/features/browser/user-browser/README.md) 의 「대화 위 화면」
