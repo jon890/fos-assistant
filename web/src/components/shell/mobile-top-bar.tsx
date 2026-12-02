@@ -13,6 +13,8 @@ type Props = {
   /** 대화 화면이 이름 아래 한 줄과 오른쪽 끝 단추를 그릴 자리다(`TopBarSlot`) */
   onSubtitleSlot(node: HTMLElement | null): void;
   onActionSlot(node: HTMLElement | null): void;
+  /** 기본 대화의 상태 줄 자리다. 상태 줄이 있으면 앱 이름 대신 보인다(chat-service-connection spec REQ10) */
+  onStatusSlot?(node: HTMLElement | null): void;
 };
 
 /**
@@ -25,6 +27,7 @@ export function MobileTopBar({
   archived,
   onSubtitleSlot,
   onActionSlot,
+  onStatusSlot,
 }: Props) {
   return (
     <header
@@ -43,13 +46,14 @@ export function MobileTopBar({
           <ArrowLeft aria-hidden="true" className="size-5" />
         </Link>
       ) : null}
-      <div className="flex min-w-0 flex-1 flex-col justify-center">
+      <div className="group/top flex min-w-0 flex-1 flex-col justify-center">
         <span
           data-testid="top-bar-title"
-          className="min-w-0 truncate text-sm font-medium"
+          className="min-w-0 truncate text-sm font-medium group-has-[[data-status-line]]/top:hidden"
         >
           {title}
         </span>
+        <div ref={onStatusSlot} className="min-w-0 empty:hidden" />
         <div ref={onSubtitleSlot} className="min-w-0" />
       </div>
       <div ref={onActionSlot} className="flex shrink-0 items-center gap-1" />

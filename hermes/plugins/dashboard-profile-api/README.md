@@ -16,23 +16,25 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | `PUT /api/env` | 그 profile 의 `.env` 에 정해 둔 key 한 줄을 쓴다 | `{profile, key, value}`. key 는 `API_SERVER_KEY`, `API_SERVER_MODEL_NAME`, `MCP_FOS_ASSISTANT_API_KEY` 뿐. 운영자 env 이름은 쓰지 않고 성공으로 답한다 | 200. 운영자 env 이름은 `{profile, key, restart_required: false}` | 400 다른 key, 카탈로그 플러그인의 `fields[].env`(칸 값은 보관 파일에만 둔다), `default`, 형식. 404 없는 profile |
 | `DELETE /api/env` | 관리 profile 의 플러그인 칸 key 만 지운다 | `{profile, key}` | `{profile, key, restart_required}` | |
 | `GET /api/connectors/catalog` | 운영 목록에 있고 검증을 통과한 플러그인의 manifest 를 낸다 | query `include=standard` 가 있으면 `schema: 3` 항목도 싣는다 | `[{id, schema, title, description, icon, link, readme_url, link_kind, version?, changes?, changelog_url?, fields[], verify, mcp_server, toolsets, attachments, single_binding, tools, skills, owner_browser, owner_browser_login_url, unknown_errors, use_cases?}]`. 아래 "카탈로그 응답" 이 칸을 갖는다 | |
-| `POST /api/connectors/<id>/call` | 후보 값이나 보관 파일의 값으로 그 플러그인의 선택지, 연결 확인, 브리핑 줄 도구를 한 번 부른다 | `{tool, values}` 또는 `{tool, vault}`. 둘 가운데 정확히 하나다. 단추 연결을 선언한 플러그인은 `vault` 와 함께 `oauth` 를 받는다. `current` 면 보관 파일과 OAuth 파일의 통로 주소를, `pending` 이면 대기 보관 파일 값과 대기 OAuth 파일의 통로 주소를 `token_env` 로 넣는다. `pending` 은 본 자리 보관 파일이 없어도 된다. `oauth` 가 없으면 통로 주소는 빈 값이다. 사용자 브라우저를 쓰는 플러그인이면 Control Plane 이 `owner_browser` 를 더한다 | `{ok: true, result}` 또는 `{ok: false, error: <공통 어휘>}` | 400 그 플러그인의 보관 파일이 없다 |
-| `POST /api/connectors/<id>/execute` | Control Plane 이 승인한 호출을 그 profile 의 값과 받은 인자로 한 번 실행한다 | `{profile, hermes_tool, args}`. 중계 주소는 본문으로 받지 않고 설치한 서버 정의에서 읽는다 | `{ok: true, result}` 또는 `{ok: false, error: <공통 어휘>}`. 도구를 찾아 부른 응답에는 부르기 직전 `tools/list` 의 `read_only`(그 도구의 `readOnlyHint` 가 참인가)를 더한다 | 504 실행됐는지 모른다 |
-| `POST /api/connectors/<id>/events` | 사건 감지를 선언한 플러그인의 조회 도구를 그 profile 의 값으로 불러 새 항목을 낸다 | `{profile, since}`. `since` 는 0 이상의 정수 초다 | `{ok: true, items: [{id, received_at, labels}], truncated}` 또는 `{ok: false, error: <공통 어휘>}` | 404 사건 감지를 선언하지 않았거나 설치하지 않은 플러그인 |
+| `POST /api/connectors/<id>/call` | 후보 값이나 보관 파일의 값으로 그 플러그인의 선택지, 연결 확인, 브리핑 줄 도구를 한 번 부른다 | `{tool, values}` 또는 `{tool, vault}`. 둘 가운데 정확히 하나다. 단추 연결을 선언한 플러그인은 `vault` 와 함께 `oauth` 를 받는다. `current` 면 보관 파일과 OAuth 파일의 통로 주소를, `pending` 이면 대기 보관 파일 값과 대기 OAuth 파일의 통로 주소를 `token_env` 로 넣는다. `pending` 은 본 자리 보관 파일이 없어도 된다. `oauth` 가 없으면 통로 주소는 빈 값이다. 사용자 브라우저를 쓰는 플러그인이면 Control Plane 이 `owner_browser` 를 더한다. 새 Control Plane 은 `{tool, values, oauth_token_url?}` 로 보낸다. `oauth_token_url` 은 단추 연결을 선언한 플러그인의 `values` 와만 받고 그 통로 주소를 `token_env` 로 넣는다. 대기 중 확인이면 `exchange` 에 보낸 대기 표식 주소다 | `{ok: true, result}` 또는 `{ok: false, error: <공통 어휘>}` | 400 그 플러그인의 보관 파일이 없다 |
+| `POST /api/connectors/<id>/execute` | Control Plane 이 승인한 호출을 그 profile 의 값과 받은 인자로 한 번 실행한다 | `{profile, hermes_tool, args}` 와 선택 `values`, `oauth_token_url`. 새 Control Plane 은 그 연결의 값을 `values` 로 넣고, 그때는 Hermes 쪽 파일을 읽지 않으며 금융 준비의 scope 값 다시 읽기도 하지 않는다. 중계 정의 바인딩은 `values` 가 없으면 실행하지 않는다(`unavailable`). 중계 주소는 본문으로 받지 않고 설치한 서버 정의에서 읽는다 | `{ok: true, result}` 또는 `{ok: false, error: <공통 어휘>}`. 도구를 찾아 부른 응답에는 부르기 직전 `tools/list` 의 `read_only`(그 도구의 `readOnlyHint` 가 참인가)를 더한다 | 504 실행됐는지 모른다 |
+| `POST /api/connectors/<id>/events` | 사건 감지를 선언한 플러그인의 조회 도구를 그 profile 의 값으로 불러 새 항목을 낸다 | `{profile, since}` 와 선택 `values`, `oauth_token_url`. `since` 는 0 이상의 정수 초다. 값의 자리는 `execute` 와 같다 | `{ok: true, items: [{id, received_at, labels}], truncated}` 또는 `{ok: false, error: <공통 어휘>}` | 404 사건 감지를 선언하지 않았거나 설치하지 않은 플러그인 |
 | `POST /api/connectors/<id>/prepare` | Control Plane 이 금융 준비를 위해 그 플러그인의 준비 도구(`execution_guard.prepare_tool`)를 한 번 부른다. 주문을 보내지 않는다 | `{profile, hermes_tool, args}` | `{ok: true, result: {v, executionArgs, summary}}` 또는 `{ok: false, error: <공통 어휘>, stage, code}`. `stage` 는 멈춘 검사의 고정 단계 코드, `code` 는 플러그인이 선언한 오류 코드나 SDK 입력 거절 코드이고 없으면 `-` 다. 인자, 계좌, 원격 응답은 싣지 않는다. Control Plane 은 두 칸을 로그에만 남긴다 | 409 금융 보호 맥락을 확인하지 못했다. 504 시간 제한을 넘겼다 |
-| `POST /api/connectors/<id>/tools` | 표준 플러그인(`schema: 3`)의 연결 확인. 후보 값이나 보관 파일의 값으로 MCP 서버에 붙어 `tools/list` 만 받는다. 도구는 부르지 않는다 | `{values}` 또는 `{vault}`. 둘 가운데 정확히 하나다. 시간 제한과 동시 한도는 `call` 과 같다 | `{ok: true, tools: [{name, read_only}]}`. `read_only` 는 `readOnlyHint` 가 참일 때만 참이다. 붙지 못하면 `{ok: false, error: "unavailable"}`, 원격 서버가 401 이나 403 으로 답하면 `credential_rejected` 다 | 400 `schema: 3` 이 아닌 플러그인, 본문 모양 |
+| `POST /api/connectors/<id>/tools` | 표준 플러그인(`schema: 3`)의 연결 확인. 후보 값이나 보관 파일의 값으로 MCP 서버에 붙어 `tools/list` 만 받는다. 도구는 부르지 않는다 | `{values}` 또는 `{vault}`. 둘 가운데 정확히 하나다. `values` 에는 `call` 과 같이 `oauth_token_url` 을 더할 수 있다. 시간 제한과 동시 한도는 `call` 과 같다 | `{ok: true, tools: [{name, read_only}]}`. `read_only` 는 `readOnlyHint` 가 참일 때만 참이다. 붙지 못하면 `{ok: false, error: "unavailable"}`, 원격 서버가 401 이나 403 으로 답하면 `credential_rejected` 다 | 400 `schema: 3` 이 아닌 플러그인, 본문 모양 |
 | `GET /api/connectors?profile=<p>` | 플러그인의 상태를 읽는다 | query `profile` | `{profile, policy_hook, connectors: [{plugin, enabled, configured, mode, skipped_skills?}]}`. 설치된 항목의 `mode` 는 항상 `bind` 다. 설치 항목은 `skipped_skills: [{name, reasons}]` 도 낸다(에이전트용 스킬 선언이 없으면 빈 목록. 지금 profile 기준으로 빠진 스킬과 까닭. 계산이 실패하면 칸을 뺀다) | 401 관리 표식과 플러그인 표식이 모두 없다 |
-| `PUT /api/connectors` | profile 에 플러그인을 붙이고 뗀다 | `enabled: true` 는 `{profile, plugin, enabled: true, bind: {vault}, sandbox_owner?, owner_browser?}` 이며 `bind.vault` 가 필수다. Control Plane 이 그 에이전트의 `sandbox_owner` 를 함께 보낸다. `owner_attachments_env` 를 선언한 플러그인은 `sandbox_owner` 가 필요하다. `owner_output_env` 를 선언한 플러그인은 `sandbox_owner` 와 `connector_output_root` 가 있고 profile 에 실행 공간 정책이 적용될 때만 출력 디렉터리를 받고, 아니면 빈 값으로 붙는다. 떼면 그 디렉터리를 지운다. `owner_browser_env` 를 선언한 플러그인에는 Control Plane 이 `owner_browser`(그 바인딩의 중계 주소, 중계가 꺼졌으면 빈 값)를 더하고 plugin 이 그 값을 서버 정의에 넣는다. 선언하지 않은 플러그인은 이 값을 쓰지 않는다. `enabled: false` 는 `{profile, plugin, enabled: false}` 로 바인딩을 뗀다 | `{profile, plugin, enabled, changed, restart_required, plugin_updated, reload_pending}`. 붙이기는 `skipped_skills: [{name, reasons}]` 도 낸다(빠진 에이전트용 스킬과 까닭, 이름 순, 「바뀐 것 없음」 에도 있다). 떼기와 옛 대시보드 plugin 은 이 칸을 내지 않는다. 서버 이름만 더하고 뺀다 | 400 보관 파일이 없거나 다른 플러그인의 것이다, `enabled: true` 인데 `bind.vault` 가 없거나 `owner_browser` 가 문자열이 아니거나 중계 주소 모양이 아니다. 401 표식. 409 운영자 설정과 충돌한다, 사진 도구에 실행 공간 정책이 없거나 profile 에 적용되지 않는다, `owner_attachments_env` 를 선언한 플러그인에 실행 공간 정책이 없거나 그 주인의 첨부 디렉터리를 링크 없이 확인하지 못했다, `sandbox_required` 를 선언한 플러그인을 붙이는데 profile 에 실행 공간 정책이 적용되지 않는다. 실행 공간 사유의 409 는 본문 `code` 가 `sandbox_unavailable` 이고, 운영자 설정 충돌은 그 `code` 를 넣지 않는다. 400 그 플러그인에 `sandbox_owner` 가 없다 |
+| `PUT /api/connectors` | profile 에 플러그인을 붙이고 뗀다 | `enabled: true` 는 `{profile, plugin, enabled: true, bind: {vault}, sandbox_owner?, owner_browser?}` 이며 `bind.vault` 가 필수다. Control Plane 이 그 에이전트의 `sandbox_owner` 를 함께 보낸다. `owner_attachments_env` 를 선언한 플러그인은 `sandbox_owner` 가 필요하다. `owner_output_env` 를 선언한 플러그인은 `sandbox_owner` 와 `connector_output_root` 가 있고 profile 에 실행 공간 정책이 적용될 때만 출력 디렉터리를 받고, 아니면 빈 값으로 붙는다. 떼면 그 디렉터리를 지운다. `owner_browser_env` 를 선언한 플러그인에는 Control Plane 이 `owner_browser`(그 바인딩의 중계 주소, 중계가 꺼졌으면 빈 값)를 더하고 plugin 이 그 값을 서버 정의에 넣는다. 선언하지 않은 플러그인은 이 값을 쓰지 않는다. `enabled: false` 는 `{profile, plugin, enabled: false}` 로 바인딩을 뗀다. 새 Control Plane 은 로컬 플러그인에 `bind: {vault, values_url}` 을 보내 보관 파일을 읽지 않고 값 없는 중계 정의를 쓰게 하고, 원격 플러그인에 `bind: {vault, values}` 를 보내 그 값으로 `.env` 사본을 쓰게 한다(PR3 전까지). `bind.vault` 만 오면 지금처럼 보관 파일 정의다. 응답의 `bind` 에는 `values` 를 넣지 않는다 | `{profile, plugin, enabled, changed, restart_required, plugin_updated, reload_pending}`. 붙이기는 `skipped_skills: [{name, reasons}]` 도 낸다(빠진 에이전트용 스킬과 까닭, 이름 순, "바뀐 것 없음" 에도 있다). 떼기와 옛 대시보드 plugin 은 이 칸을 내지 않는다. 서버 이름만 더하고 뺀다 | 400 보관 파일이 없거나 다른 플러그인의 것이다, `enabled: true` 인데 `bind.vault` 가 없거나 `owner_browser` 가 문자열이 아니거나 중계 주소 모양이 아니다. 401 표식. 409 운영자 설정과 충돌한다, 사진 도구에 실행 공간 정책이 없거나 profile 에 적용되지 않는다, `owner_attachments_env` 를 선언한 플러그인에 실행 공간 정책이 없거나 그 주인의 첨부 디렉터리를 링크 없이 확인하지 못했다, `sandbox_required` 를 선언한 플러그인을 붙이는데 profile 에 실행 공간 정책이 적용되지 않는다. 실행 공간 사유의 409 는 본문 `code` 가 `sandbox_unavailable` 이고, 운영자 설정 충돌은 그 `code` 를 넣지 않는다. 400 그 플러그인에 `sandbox_owner` 가 없다 |
 | `PUT /api/connector-vault` | 연결의 칸 값을 보관 파일 하나에 쓴다 | `{vault, connector, values}` 와 선택 키 `oauth`(boolean). `values` 는 `fields[].key` 를 키로 한 값이다. `oauth` 가 참이면 단추로 채우는 칸(`oauth.fields`)이 비어도 받고, 거짓이거나 없으면 그 연결의 OAuth 파일을 지운다(붙여 넣기로 바꾸기) | `{ok: true}` | 400 형식, 운영 목록에 없는 플러그인, 칸 선언과 맞지 않는 값, `oauth` 선언이 없는 플러그인의 `oauth: true`. 409 같은 이름의 보관 파일이 다른 플러그인의 것이다. 503 「key 필수」 인데 보관 파일 key 를 쓸 수 없거나 쓰기가 실패했다 |
 | `DELETE /api/connector-vault` | 보관 파일 하나와 그 OAuth 파일, 대기 파일을 지운다 | `{vault}` | `{changed}`. 없었으면 `false` 다 | 400 형식 |
 | `POST /api/connector-oauth/authorize-url` | 단추 연결의 제공자 로그인 주소를 만든다 | `{connector, mode, client_id, redirect_uri, state}` 와 선택 키 `app_slug`, `code_challenge`. GitHub `install` 은 `app_slug` 로 App 설치 화면 주소에 `state` 만 붙인다. `authorize` 는 PKCE challenge(`S256`)를 붙이고, Google 은 선언 scope, `access_type=offline`, `prompt=consent`, `include_granted_scopes=false` 를 더한다 | `{url}` | 400 형식, 제공자와 맞지 않는 `mode`. 404 `oauth` 를 선언하지 않은 플러그인 |
-| `POST /api/connector-oauth/begin` | 단추 흐름을 시작한다 | `{vault, connector, values}`. `values` 는 단추 밖 칸 값이다 | `{nonce}`. 앞 흐름의 대기 파일은 덮는다 | 400 칸 값, 단추로 채우는 칸(`oauth.fields`)의 값. 409 다른 플러그인의 보관 파일 |
+| `POST /api/connector-oauth/begin` | 단추 흐름을 시작한다 | `{vault, connector, values}`. `values` 는 단추 밖 칸 값이다. 새 Control Plane 은 `{vault, connector, values_in_request: true}` 를 보내고, 그때는 대기 보관 파일을 쓰지 않는다(칸 값은 Control Plane 이 확인 호출 본문에 넣는다) | `{nonce}`. 앞 흐름의 대기 파일은 덮는다 | 400 칸 값, 단추로 채우는 칸(`oauth.fields`)의 값. 409 다른 플러그인의 보관 파일 |
 | `POST /api/connector-oauth/exchange` | 받은 코드를 토큰으로 바꾼다 | `{vault, connector, nonce, client_id, client_secret, code, redirect_uri, token_url}` 와 선택 키 `code_verifier` | `{outcome}`. `ok` 면 `access_token`, `expires_at`(epoch 초나 null)을 더하고 대기 OAuth 파일에 refresh token 과 `token_url` 을 쓴다. refresh token 이 없는 응답은 `app_rejected`, Google 이 선언 scope 를 다 주지 않으면 `scope_denied` 이고 파일을 쓰지 않는다 | 409 `nonce` 가 다르다 |
-| `POST /api/connector-oauth/commit` | 대기 파일 둘을 본 자리로 옮긴다 | `{vault, nonce, token_url}`. `token_url` 은 본 연결 표식 주소이고 본 자리 OAuth 파일에 쓴다. OAuth 파일을 먼저 쓰고, 보관 파일 쓰기가 실패하면 OAuth 파일을 앞 상태로 되돌린다 | `{ok: true}` | 409 `nonce` 가 다르거나 교환 전이다 |
+| `POST /api/connector-oauth/commit` | 대기 파일 둘을 본 자리로 옮긴다 | `{vault, nonce, token_url}`. `token_url` 은 본 연결 표식 주소이고 본 자리 OAuth 파일에 쓴다. OAuth 파일을 먼저 쓰고, 보관 파일 쓰기가 실패하면 OAuth 파일을 앞 상태로 되돌린다. 선택 `values_in_request: true` 면 OAuth 파일만 본 자리로 옮기고 보관 파일을 쓰지 않는다 | `{ok: true}` | 409 `nonce` 가 다르거나 교환 전이다 |
 | `POST /api/connector-oauth/discard` | 실패한 흐름을 접는다 | `{vault, connector, nonce, client_id, client_secret}` 와 선택 키 `access_token`. GitHub 은 그 access token 하나를 취소하고 Google 은 취소하지 않는다 | `{ok: true}` | 409 다른 흐름의 대기 파일 |
 | `POST /api/connector-oauth/refresh` | access token 을 새로 받는다 | `{vault, connector, client_id, client_secret}` | `{outcome}`. `ok` 면 `access_token`, `expires_at`. 바뀐 refresh token 은 답하기 전에 OAuth 파일에 쓰고, 쓰지 못하면 `unavailable` 이다. OAuth 파일이 없으면 `missing` | |
 | `POST /api/connector-oauth/revoke` | 해제 때 제공자의 허락을 취소한다 | `{vault, connector, client_id, client_secret}` 와 선택 키 `access_token`. GitHub 은 access token 이 없으면 먼저 갱신해 받아 허락(grant) 전체를 취소하고, Google 은 refresh token 을 취소한다 | `{outcome}`. 파일은 지우지 않는다. 보관 파일 `DELETE` 가 지운다 | |
 | `POST /api/connector-oauth/token-url` | 토큰 통로 주소만 바꾼다(서명 비밀 교체) | `{vault, token_url}` | `{outcome}`. OAuth 파일이 없으면 `missing` | |
+| `POST /api/connector-secrets/export` | 연결 값 옮기기가 그 연결의 Hermes 쪽 값을 받는다 | `{vault, connector, profiles}`. `profiles` 는 그 연결이 붙은 바인딩의 profile 이름 목록(32개 이하)이다. 소유 기록의 `vault` 가 요청과 같은 바인딩만 본다 | `{source, values}`. `source` 는 보관 파일이면 `vault`, 보관 파일이 없고 옛 정의 바인딩의 `.env` 사본이 있으면 `env`, 둘 다 없으면 `none`, 다른 플러그인의 파일이거나 풀리지 않거나 사본이 profile 마다 다르거나 필수 칸이 빠졌으면 `unreadable` 이다. `values` 는 `vault` 와 `env` 일 때만 있다 | 503 보관 파일 key 를 쓸 수 없다(그 주기에만 건너뛴다). 404 운영 목록에 없는 플러그인 |
+| `POST /api/connector-secrets/purge` | Control Plane 이 값을 옮기고 대조한 뒤 Hermes 쪽 값을 지운다 | `{vault, connector, values_url, profiles}`. 보관 파일 잠금 다음 전역 잠금 안에서, 모든 바인딩을 먼저 검사한 뒤 설정 백업을 남기고 그 연결의 로컬 바인딩을 중계 정의로 바꾸고 `.env` 칸 줄을 지운 다음 보관 파일과 대기 보관 파일을 지운다. 원격 바인딩, OAuth 파일은 두고, 소유 기록의 `vault` 가 다른 바인딩은 건드리지 않는다 | `{ok: true, profiles: [{profile, restart_required}]}`. 정의를 바꿨거나, 요청을 받을 때 그 연결의 보관 파일이나 사본이 남아 있었으면 `restart_required` 가 참이다(앞 주기가 정의를 바꾼 뒤 멈춘 경우를 다시 알린다) | 409 바꾸지 못하는 바인딩(운영자가 바꾼 정의, 링크)이 있다. 아무것도 쓰지 않았다. 400 원격 플러그인 |
 | `POST /api/mcp/servers/<서버>/test?profile=<p>` | 그 profile 에 설치한 플러그인의 MCP 서버만 probe 한다 | 없음 | `{ok, tools: [{name}]}` | |
 | `GET /api/gateway` | 공유 gateway 의 기동 시각을 읽는다. Control Plane 의 재시작 감지와 관리자 다시 확인이 재시작 대기 시각과 비교한다([ADR-20261120 / connector-auto-apply](../../../docs/adr/ADR-20261120-connector-auto-apply.md)) | 없음 | `{started_at}`. 기본 root 의 gateway pid 를 정리 없는 부름(`get_running_pid(..., cleanup_stale=False)`)으로 읽고 리눅스 `/proc` 의 시작 tick 과 `btime` 으로 구한 epoch 초다. pid 가 없거나 읽지 못하면 `null` 이다. 파일을 쓰지 않아 profile 쓰기 잠금을 잡지 않는다 | |
 | `GET /api/tools/toolsets` | 도구 이름과 설명을 읽는다 | 없음 | 200 | |
@@ -73,7 +75,7 @@ API server 의 session 응답은 provider 를 주지 않는다. 그 값은 Herme
 
 **Hermes 버전을 올리면 표 이름과 칸 이름을 다시 확인한다.** 이름이 바뀌면 이 경로가 503 으로 답하고 Control Plane 은 그 자식을 가격 미확인으로 남긴다.
 
-**카탈로그 응답.** `fields[]` 는 manifest 의 칸 그대로(`env`, `options` 포함)이고 `verify` 는 `{tool}` 이다. `schema: 3` 은 `verify` 가 null 이다. `owner_browser` 는 `owner_browser_env` 를 선언했는지이고 env 이름은 내지 않는다. `owner_browser_login_url` 은 선언한 `https` 주소나 null 이다. 옛 대시보드 plugin 은 두 칸을 내지 않고 Control Plane 은 거짓과 null 로 읽는다. `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 옛 대시보드 plugin 은 내지 않고 Control Plane 은 어느 코드도 받지 않는 것으로 읽는다([ADR-20261013 / unknown-retry-key](../../../docs/adr/ADR-20261013-unknown-retry-key.md)). `use_cases` 는 검사를 통과한 사용 사례가 하나 이상일 때만 `{id, title, prompt, description?}` 배열로 낸다. 없으면 칸이 없고 옛 Control Plane 은 읽지 않는다. 형식은 [`hermes/connectors/README.md`](../../connectors/README.md) 의 「사용 사례 선언」 이 갖는다.
+**카탈로그 응답.** `fields[]` 는 manifest 의 칸 그대로(`env`, `options` 포함)이고 `verify` 는 `{tool}` 이다. `schema: 3` 은 `verify` 가 null 이다. `owner_browser` 는 `owner_browser_env` 를 선언했는지이고 env 이름은 내지 않는다. `owner_browser_login_url` 은 선언한 `https` 주소나 null 이다. 옛 대시보드 plugin 은 두 칸을 내지 않고 Control Plane 은 거짓과 null 로 읽는다. `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 옛 대시보드 plugin 은 내지 않고 Control Plane 은 어느 코드도 받지 않는 것으로 읽는다([ADR-20261013 / unknown-retry-key](../../../docs/adr/ADR-20261013-unknown-retry-key.md)). `use_cases` 는 검사를 통과한 사용 사례가 하나 이상일 때만 `{id, title, prompt, description?}` 배열로 낸다. 없으면 칸이 없고 옛 Control Plane 은 읽지 않는다. 형식은 [`connectors/README.md`](../../../connectors/README.md) 의 「사용 사례 선언」 이 갖는다.
 `toolsets` 와 `attachments` 는 manifest 에 없으면 빈 목록과 거짓이다. 옛 대시보드 plugin 은 두 칸을 내지 않고, Control Plane 은 없는 칸을 같은 기본값으로 읽는다.
 `single_binding` 은 boolean 이고 선언이 없으면 거짓이다. 옛 대시보드 plugin 은 이 칸을 내지 않고, Control Plane 은 없는 칸을 거짓으로 읽는다. `sandbox_required` 는 싣지 않는다. 대시보드가 바인딩 설치에서 직접 판정한다([ADR-20261008 / connector-binding-guards](../../../docs/adr/ADR-20261008-connector-binding-guards.md)).
 `tools` 는 `{<이름>: {risk, approval, title, grant, outbound, conversation_grant, identifiers, description, arg_labels}}` 이고 `approval`, `grant`, `outbound`, `conversation_grant`, `identifiers` 는 기본값을 채운 값이다. 옛 대시보드 plugin 은 `conversation_grant` 를 내지 않고, Control Plane 은 없는 칸을 거짓으로 읽는다. `attended_only` 는 선언이 참일 때만 넣고, boolean 이 아닌 선언은 그 플러그인을 카탈로그에서 뺀다. `payment_context` 도 참일 때만 넣고, boolean 이 아니거나 `READ` 가 아닌 도구의 선언은 그 플러그인을 카탈로그에서 뺀다. `pending` 은 선언한 도구의 정책에만 `"replace"` 로 넣고, 다른 값이거나 `approval` 이 `required` 가 아닌 도구의 선언은 그 플러그인을 카탈로그에서 뺀다. 이 칸을 모르는 옛 대시보드 plugin 은 모르는 칸이 있는 도구 선언으로 보고 그 플러그인을 카탈로그에서 뺀다. `schema: 1` 은 `verify.tool` 과 `options.tool` 만 `READ` 로 담는다.
@@ -82,10 +84,10 @@ API server 의 session 응답은 provider 를 주지 않는다. 그 값은 Herme
 검증과 원래 키 호환은 [승인 인자 표시 이름](../../../docs/features/connectors/connector-policy/README.md#승인-인자-표시-이름)이 갖는다.
 `schema` 가 없는 응답은 `1` 로 읽는다. `operator_env` 의 이름과 값, `errors` 는 담지 않는다.
 `skills` 는 붙인 에이전트에 설치할 수 있는 스킬의 이름 목록이고 이름 순이다. `plugin.json` 의 스킬과 `assistant.json` 의 `agent_skills` 스킬을 합친다. 이름은 `SKILL.md` 앞머리의 `name` 이고, 없으면 디렉터리 이름이다. 본문은 담지 않는다.
-`agent_skills` 는 에이전트용 스킬이 있을 때만 응답에 넣는 `[{name, sandbox_env}]` 다. 옛 대시보드 plugin 은 내지 않는다. 설치 조건은 [플러그인 만들기](../../connectors/README.md) 의 「에이전트용 스킬」 이 갖는다.
+`agent_skills` 는 에이전트용 스킬이 있을 때만 응답에 넣는 `[{name, sandbox_env}]` 다. 옛 대시보드 plugin 은 내지 않는다. 설치 조건은 [플러그인 만들기](../../../connectors/README.md) 의 「에이전트용 스킬」 이 갖는다.
 `fields` 가 빈 목록인 플러그인도 받는다. 값을 받지 않는 일반 MCP 서버다.
 `icon`은 `{media_type, data}`이거나 null이다. `link`와 `readme_url`은 각각 500자 이하의 HTTPS·ASCII 주소나 null이다. 주소 하나가 틀려도 그 칸만 비우고 플러그인과 다른 칸은 유지한다. `link_kind`는 `project`거나 `service`이며 없거나 모르는 값은 `service`다. Control Plane은 옛 응답의 주소를 null로 읽고 웹에 `readmeUrl`, `linkKind`로 낸다. 두 링크의 검사와 화면 계약은 [플러그인 카드 ADR](../../../docs/adr/ADR-20261008-connector-card.md)의 「두 링크로 확장한 계약」이 갖는다.
-`version`, `changes`, `changelog_url`은 값이 있을 때만 넣는다. 이 칸을 모르는 옛 Control Plane은 읽지 않는다. `version`은 정의 파일(Claude Code, 이식형, Codex 순)에서 `version` 칸이 있는 첫 값이고 `0.2.0` 같은 숫자 세 자리다. `changes`는 플러그인 root의 `CHANGELOG.md`에서 읽은 최근 1~3개 버전의 `[{version, date, items[]}]`이고 버전이 없으면 읽지 않는다. `changelog_url`은 `assistant.json`의 같은 칸이며 `readme_url`과 같은 링크 검사를 쓴다. 셋 가운데 무엇이 틀려도 그 칸만 빠진다. 변경 기록의 꼴은 [플러그인 만들기](../../connectors/README.md)의 "버전과 바뀐 점"이 갖는다.
+`version`, `changes`, `changelog_url`은 값이 있을 때만 넣는다. 이 칸을 모르는 옛 Control Plane은 읽지 않는다. `version`은 정의 파일(Claude Code, 이식형, Codex 순)에서 `version` 칸이 있는 첫 값이고 `0.2.0` 같은 숫자 세 자리다. `changes`는 플러그인 root의 `CHANGELOG.md`에서 읽은 최근 1~3개 버전의 `[{version, date, items[]}]`이고 버전이 없으면 읽지 않는다. `changelog_url`은 `assistant.json`의 같은 칸이며 `readme_url`과 같은 링크 검사를 쓴다. 셋 가운데 무엇이 틀려도 그 칸만 빠진다. 변경 기록의 꼴은 [플러그인 만들기](../../../connectors/README.md)의 "버전과 바뀐 점"이 갖는다.
 
 **`POST /api/profiles` 는 틀을 쓰지 못하면 만든 것을 지운다.**
 본문은 `name`, `no_skills`, `description` 만 받는다. `clone_from` 은 다른 profile 의 `.env` 를 끌어오므로 400 이다.
@@ -117,7 +119,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 **plugin 은 플러그인의 이름을 코드에 두지 않는다.**
 운영 목록의 plugin 디렉터리마다 `assistant.json` 을 읽어 카탈로그로 내고, 선택지와 확인 도구를 대신 부른다. `assistant.json` 이 없으면 옛 이름 `connector.json` 을 같은 규칙으로 읽고, 둘 다 있으면 그 플러그인을 카탈로그에서 뺀다([ADR-20261026 / plugin-standard-format](../../docs/adr/ADR-20261026-plugin-standard-format.md)).
 둘 다 없으면 표준 플러그인으로 읽는다. 아래 「`assistant.json` 이 없는 플러그인」 이 규칙을 갖는다.
-`assistant.json` 의 형식은 [플러그인 연결](../../connectors/README.md) 의 「assistant.json」 이 소유한다. 플러그인 경로가 설치와 확인에서 뜻하는 것은 [플러그인 설치](../../../docs/features/connectors/connector/README.md) 의 「대시보드 plugin 계약」 이 소유한다. 근거는 [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 에 있다.
+`assistant.json` 의 형식은 [플러그인 연결](../../../connectors/README.md) 의 「assistant.json」 이 소유한다. 플러그인 경로가 설치와 확인에서 뜻하는 것은 [플러그인 설치](../../../docs/features/connectors/connector/README.md) 의 「대시보드 plugin 계약」 이 소유한다. 근거는 [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 에 있다.
 
 **운영 목록은 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` 로 받는다.** 플러그인 이름마다 값 하나를 둔 JSON object 다.
 
@@ -204,7 +206,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 - profile 확인과 자식의 env 는 `execute` 와 같다. 다만 첨부, 출력, 브라우저 env 는 모두 빈 값이다
 - 선언의 `tool` 이 `tools/list` 에서 읽기 전용이 아니면 부르지 않는다. 쪽은 4쪽까지 읽고 전체 제한은 30초다. 동시 호출 한도는 `call`, `execute` 와 함께 쓴다
 - 항목마다 식별자, 받은 시각, 라벨만 돌려주고 `skip_labels` 가 붙은 항목은 뺀다. 도구 결과의 다른 칸은 응답과 로그에 싣지 않는다
-- 선언 칸은 [플러그인 만들기](../../connectors/README.md) 의 「사건 감지 선언」 이 갖는다
+- 선언 칸은 [플러그인 만들기](../../../connectors/README.md) 의 「사건 감지 선언」 이 갖는다
 
 **소유 기록 `.fos-connectors.json` 은 바인딩할 때의 서버 정의를 갖는다.**
 
@@ -561,6 +563,19 @@ enabled: true
 - 칸 값은 칸 대응에 있는 칸만 넘긴다. 대응은 설치 때 지금 manifest 의 칸으로 만든 것이다. 값의 모양은 보관 파일을 쓸 때 이미 검사했다.
 - 모듈 읽기와 `execve` 까지 모두 예외 처리 안에 둔다. 잡지 못한 예외의 traceback 이 경로를 stderr 에 쓰지 않게 한다.
 - 실패하면 값과 경로 없이 이유 단어 하나(`arguments`, `vault_missing`, `vault_unreadable`, `connector_mismatch`, `exec_failed`)를 stderr 에 쓰고 78 로 끝난다. 그 MCP 서버만 연결되지 않고, stderr 는 그 profile 의 MCP stderr 기록에 모인다.
+- **위 순서는 보관 파일 정의의 동작이다.** 정의 env 에 `FOS_ASSISTANT_CONNECTOR_VALUES_URL` 이 있으면 실행기는 보관 파일과 key 를 읽지 않고 플러그인 서버 앞의 stdio MCP 중계로 남는다(`connector_launcher_relay.py`, 값 받기와 실패 글은 `connector_launcher_values.py`). 값 없이 자식을 띄우고, `tools/call` 의 `_fos_credential` 표식으로 Control Plane 에서 값을 받아 자식을 그 값으로 다시 띄운다. 동작과 까닭은 [사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "실행기" 가 갖는다. Control Plane 과 맞춘 값 받기 모양은 아래 "값 받기 요청" 이다.
+
+#### 값 받기 요청
+
+중계 동작의 실행기가 `POST <값 받기 주소>` 로 보낸다. 제한 시간 5초, 한 번, redirect 와 프록시를 따르지 않는다.
+
+| 쪽 | 모양 |
+| --- | --- |
+| 요청 본문 | `{"ticket": <표식>, "connection": "c<연결 번호>", "connector": <플러그인 id>}` |
+| 200 응답 | `{"values": {<칸 key>: <문자열>}, "oauth_token_url": <http(s) 주소> \| null}`. 칸 대응에 없는 key 는 버린다 |
+| 거절 응답 | `{"error": <까닭 낱말>}`. 낱말이 `[a-z_]` 40자 이하가 아니면 `http_<상태>` 로 읽는다 |
+
+실패하면 그 호출에만 `isError: true` 결과로 `connector-launcher: 연결 값을 받지 못했다(<까닭>).` 와 다음 방법 한 줄을 답한다. 표식이 없으면 `ticket_missing`, 닿지 못하면 `unreachable`, 응답 모양이 틀리면 `invalid_response`, 다시 띄우기 전 진행 중 요청이 30초 안에 끝나지 않으면 `busy` 다.
 
 #### 정의 비교와 옛 정의 호환
 
@@ -583,6 +598,7 @@ enabled: true
 #### 원래 값을 받는 다른 자리
 
 `_binding_env(profile_dir, manifest, entry)` 하나가 바인딩의 칸 env 값을 낸다. 실행기 정의면 기록의 `vault` 를 `_read_vault` 로 읽고 `connector` 가 같은지 본다. 옛 정의와 원격이면 지금처럼 `.env` 를 읽는다. 값의 자리가 정의의 종류를 따라가므로, 옛 방식으로 남은 바인딩도 지금처럼 돈다.
+요청 본문에 `values` 가 있으면 파일을 읽지 않고 그 값을 쓴다(`_request_field_env`, 사용자 비밀값 보관 PR1a). 중계 정의 바인딩은 본문 없이 값을 읽지 않는다. 그때 금융 준비는 값의 자리가 하나라 scope 값을 다시 읽어 비교하지 않고, 비지 않았는지와 `scope_arg` 비교만 한다.
 
 | 자리 | 쓰는 곳 | 풀지 못하면 |
 | --- | --- | --- |
@@ -593,6 +609,16 @@ enabled: true
 #### `PUT /api/env`
 
 칸 env 이름(카탈로그 플러그인의 `fields[].env`)을 400 으로 거절한다. Control Plane 은 이 경로로 칸 값을 쓰지 않는다. 기본 key 셋만 쓴다(`HermesProfileProvisioner`). 운영자 env 는 지금처럼 쓰지 않고 성공으로 답한다(ADR-041). `DELETE /api/env` 는 남은 사본을 지울 수 있게 그대로 받는다.
+
+#### 중계 정의(사용자 비밀값 보관 PR1a)
+
+`bind.values_url` 로 설치한 로컬 바인딩의 정의다. 모양과 까닭은 [사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "실행기 정의" 가 갖는다.
+
+- 보관 파일 정의와 args 가 같고, env 에서 보관 파일 env 셋 대신 `FOS_ASSISTANT_CONNECTOR_VALUES_URL` 을 두며 칸 env 와 통로 env 는 빈 값이다(`_relay_server`). 값을 바꿔도 정의가 그대로라 재설치와 재시작 대기가 없다.
+- `_launcher_parts` 는 값 받기 주소 env 가 있으면 `relay` 로 알아본다. `_launcher_current` 는 중계 정의의 경로, 칸 대응, 빈 칸 env, 주소 모양을 본다. `_launcher_inner` 는 주소 env 도 빼고 펼친다. 그래서 비교, 떼기, 소유 기록 검사는 보관 파일 정의와 같은 규칙이다.
+- 이름 대응은 manifest 와 맞는 중계 정의 서버에 `credential: true` 를 둔다. fos-ctx 는 그 서버의 호출에만 값 표식을 넣는다. 옛 정의 서버에는 두지 않는다. 표식 인자를 떼어 줄 중계가 없어 닫힌 스키마면 Hermes 가 호출 전에 거절하기 때문이다.
+- 대시보드 직접 실행 경로는 중계 정의 바인딩의 값을 Hermes 쪽에서 읽지 않는다(`_binding_env` 가 거절한다). Control Plane 이 요청 본문에 넣는다.
+- 기동 이관은 중계 정의를 옮긴 것으로 두고 보관 파일 정의로 되돌리지 않는다. 실행기 경로가 바뀐 중계 정의는 같은 주소의 중계 정의로 다시 쓴다.
 
 #### 기동 이관(REQ7, DECISION10)
 

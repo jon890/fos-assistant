@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import java.util.Objects;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.domain.Agent;
@@ -60,7 +62,31 @@ class MentionLines {
 
     /** 대화 이력의 질문 줄과 답 줄에 붙일 값이다. 맡김이 없으면 에이전트를 읽지 않는다. */
     MentionMarks marks(Conversation conversation) {
-        List<AgentExecution> mentions = of(conversation);
+        return marksOf(of(conversation));
+    }
+
+
+    /**
+     * {@link #marks(Conversation)} 를 그 줄들로 좁힌다. 나눠 받은 이력이 받은 줄의 답 실행과 질문 줄만 묻는다(chat-paging 스펙 REQ7).
+     * 빈 {@code in} 절을 피하려고 없는 쪽은 쓰이지 않는 번호 0 으로 묻는다.
+     */
+    MentionMarks marks(Conversation conversation, List<ChatMessage> lines) {
+        List<Long> executionIds = lines.stream().map(ChatMessage::executionId).filter(Objects::nonNull).distinct().toList();
+        List<Long> questionIds = lines.stream().filter(line -> line.role() == MessageRole.USER).map(ChatMessage::id).toList();
+        if (conversation.agentId() == null || executionIds.isEmpty() && questionIds.isEmpty()) {
+            return MentionMarks.NONE;
+        }
+        return marksOf(executions.findMentionsAmong(
+            conversation.id(), conversation.agentId(), orNone(executionIds), orNone(questionIds)));
+    }
+
+
+    private static List<Long> orNone(List<Long> ids) {
+        return ids.isEmpty() ? List.of(0L) : ids;
+    }
+
+
+    private MentionMarks marksOf(List<AgentExecution> mentions) {
         if (mentions.isEmpty()) {
             return MentionMarks.NONE;
         }

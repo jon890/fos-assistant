@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,5 +51,13 @@ public class ExecutionAgentQuery {
         }
         executions.findAllById(present).forEach(execution -> result.put(execution.id(), execution.treeRootId()));
         return result;
+    }
+
+
+    /** 그 사용자의 그 대화에 속한 실행이면 그 트리의 루트 번호다. 남의 실행이나 다른 대화의 실행은 비어 있다. */
+    public Optional<Long> treeRootIn(Long userId, Long conversationId, Long executionId) {
+        return executions.findById(executionId)
+            .filter(execution -> conversationId.equals(execution.conversationId()) && userId.equals(execution.userId()))
+            .map(execution -> execution.treeRootId());
     }
 }

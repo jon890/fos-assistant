@@ -14,5 +14,7 @@ public enum HandoffOutcome {
     /** 같은 플러그인이 새 넘기기를 냈다. 새 넘기기가 같은 카드에 보인다. */
     SUPERSEDED,
     /** 같은 플러그인의 다음 호출이 넘기기 없이 끝났다. */
-    PLUGIN_SUCCEEDED
+    PLUGIN_SUCCEEDED,
+    /** Control Plane 이 저장한 로그인으로 다시 로그인해 같은 실행이 이어 갔다. 사람 손이 필요 없었다(in-chat-login 설계 「PR3 같은 실행 안에서 이어 가기」). */
+    RELOGGED
 }

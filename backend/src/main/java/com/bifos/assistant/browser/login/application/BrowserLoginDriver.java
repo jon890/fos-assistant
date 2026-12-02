@@ -166,6 +166,30 @@ public class BrowserLoginDriver {
     }
 
 
+    /**
+     * 그 탭을 새로 고치고 문서를 다 읽을 때까지(상한 안에서) 기다린다. 다시 로그인한 뒤 에이전트 도구가 같은 탭을 다시 읽기 전에 쓴다. 읽지 못하면 거짓이다.
+     */
+    public boolean reload(Long userId, String tab) {
+        return onTab(userId, tab, connection -> {
+            connection.send("Page.reload", Map.of()).join();
+            long deadline = System.nanoTime() + timing.limit().toNanos();
+            while (System.nanoTime() < deadline) {
+                sleep(timing.poll());
+                try {
+                    JsonNode state = connection.send("Runtime.evaluate", Map.of("expression", "document.readyState", "returnByValue", true)).join();
+                    if ("complete".equals(state.path("result").path("value").asString(""))) {
+                        return true;
+                    }
+                } catch (CompletionException ex) {
+                    // 새 문서로 바뀌는 중이다. 다음 차례에 다시 본다
+                    log.debug("reload state read failed kind={}", ex.getClass().getSimpleName());
+                }
+            }
+            return false;
+        }).orElse(false);
+    }
+
+
     /** 판정만 한 번 한다. 진행이 있으면 그 진행으로 단계를 정한다. 읽지 못하면 {@link LoginStep#UNKNOWN} 이다. */
     public Judged judge(Long userId, LoginTab tab, LoginForm.Progress progress) {
         Optional<LoginForm> form = inspect(userId, tab.tab());

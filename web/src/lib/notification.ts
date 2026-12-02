@@ -15,7 +15,8 @@ export type NotificationKind =
   | "CONNECTOR_OAUTH_APP_REJECTED"
   | "PUSH_DEVICES_RESET"
   | "QUALITY_CHECK_FAILED"
-  | "MORNING_BRIEFING";
+  | "MORNING_BRIEFING"
+  | "SAVED_LOGIN_BLOCKED";
 
 /** 알림을 누르면 갈 곳의 종류다. 갈 곳이 없는 알림은 `null` 이다. `ADMIN_CONNECTIONS`, `CONNECTIONS`, `ADMIN_SECRETS`, `PUSH_SETTINGS`, `ADMIN_QUALITY` 는 목록 화면이라 `targetId` 가 없다 */
 export type NotificationTargetType =
@@ -25,7 +26,8 @@ export type NotificationTargetType =
   | "CONNECTIONS"
   | "ADMIN_SECRETS"
   | "PUSH_SETTINGS"
-  | "ADMIN_QUALITY";
+  | "ADMIN_QUALITY"
+  | "SAVED_LOGINS";
 
 export type NotificationView = {
   id: string;
@@ -75,6 +77,7 @@ export function notificationHref(
   if (view.targetType === "ADMIN_SECRETS") return "/admin/secrets";
   if (view.targetType === "PUSH_SETTINGS") return "/settings/notifications";
   if (view.targetType === "ADMIN_QUALITY") return "/admin/quality";
+  if (view.targetType === "SAVED_LOGINS") return "/browser";
   if (view.targetType === "CONVERSATION") {
     // 화면 넘기기 알림은 「내 브라우저」 탭을, 승인 알림은 「할 일」 탭을 연다. `/` 가 기본 대화 주소로 옮기고 대화 화면이 읽고 지운다.
     if (view.kind === "HANDOFF_REQUESTED") {

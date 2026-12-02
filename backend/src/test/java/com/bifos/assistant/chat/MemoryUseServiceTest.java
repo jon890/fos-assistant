@@ -267,6 +267,24 @@ class MemoryUseServiceTest {
 
 
     @Test
+    @DisplayName("실행 번호로 좁히면 그 대화 답의 실행 가운데 물은 것만 나오고 다른 대화의 실행 번호는 빠진다")
+    void narrowsToAskedExecutionsOfThisConversation() {
+        Memory fact = memory(dad, MemoryScope.USER, "딸 이름", "딸 이름은 하나다", MemoryRetrieval.SEARCH);
+        AgentExecution asked = answeredRun(conversation, true);
+        source(asked, 0, "MEMORY_READ", fact, "INLINE");
+        AgentExecution notAsked = answeredRun(conversation, true);
+        source(notAsked, 0, "MEMORY_READ", fact, "INLINE");
+        AgentExecution otherRun = answeredRun(newConversation(dad), true);
+        source(otherRun, 0, "MEMORY_READ", fact, "INLINE");
+
+        assertThat(service.usesOf(dad, conversation.id(), List.of(asked.id(), otherRun.id())))
+            .extracting(MemoryUse::executionId)
+            .containsExactly(asked.id());
+        assertThat(service.usesOf(dad, conversation.id(), List.of())).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("읽은 항목은 그 에이전트가 받지 않는 collection 과 항상 싣는 항목이면 빠진다")
     void dropsReadItemsTheAgentCannotReadNow() {
         Memory career = memory(dad, "career", MemoryRetrieval.SEARCH, "커리어");

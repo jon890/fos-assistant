@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.conversation.application.MessagePages;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -97,6 +100,12 @@ import org.springframework.core.io.ByteArrayResource;
  */
 @BackendIntegrationTest
 class ChatAttachmentTurnTest {
+
+    @Autowired
+    ResultDeliveryRecorder resultDeliveries;
+
+    @Autowired
+    MessagePages messagePages;
     @Autowired
     ConversationEntry conversationEntry;
 
@@ -281,7 +290,7 @@ class ChatAttachmentTurnTest {
         assertThat(input).endsWith(expected.toString());
         assertThat(stub().received().getFirst().images()).isEmpty();
         assertThat(userMessageOf(conversationId).content()).isEqualTo("이 사진 설명해 줘");
-        assertThat(chat.attachmentsByMessage(dad, conversationId)
+        assertThat(chat.attachmentsByMessage(dad, conversationId, List.of(userMessageOf(conversationId).id()))
             .get(userMessageOf(conversationId).id()))
                 .extracting(ChatAttachment::id)
                 .containsExactlyElementsOf(
@@ -914,17 +923,7 @@ class ChatAttachmentTurnTest {
         CurrentUserProvider provider = mock(CurrentUserProvider.class);
         when(provider.require()).thenReturn(user);
         return new ChatController(
-            chat,
-            provider,
-            new UserDisplayNameService(users),
-            agentService,
-            access,
-            new ChatEventStreams(Duration.ofSeconds(20)),
-            mock(ModelTierService.class),
-            List.of(),
-            mock(SourceReadSummaries.class),
-            new AutoTurnNoticeStatuses(List.of()),
-            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry, mock(NotificationService.class));
+            chat, provider, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), List.of(), conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
     }
 
 

@@ -145,7 +145,7 @@ sequenceDiagram
 | `DELIVERY_FAILED` | `failures` | 결과 전달 묶음 `result_delivery`([ADR-075](../../../adr/ADR-075-결과-전달은-묶음과-시도로-남기고-사용자가-저장된-결과만-다시-전달한다.md)) | `FAILED` 이고 `updated_at` 이 `failure-window` 안. `DELIVERING` 은 시도가 도는 중이라 후보가 아니다 | 늘 | `DELIVERED`, `STOPPED`. 대화를 지웠다 | 묶음 번호와 `attempt_count`. 실패한 turn 과 합치면 그 실행 번호도 함께 | `CONTROL_PLANE` |
 | `APPROVAL_PENDING` | `needs_me` | `connector_action` | `PENDING` 이고 `expires_at` 전. 요청자의 지우지 않은 대화에 속한다 | 늘 | 승인, 거절, 만료 | `status` | `CONTROL_PLANE` |
 | `MEMORY_PROPOSED` | `needs_me` | 주인의 `USER` Memory | `PROPOSED` | 아니다 | 받아들임, 거절 | `revision` | `MODEL_INFERRED` |
-| `MEMORY_SUPERSEDE_PROPOSED` | 없음 | 대체 제안 기능을 지워([ADR-20261102 / table-reduce-r2](../../../../backend/docs/adr/ADR-20261102-table-reduce-r2.md)) 후보를 내지 않는다. 이미 저장된 사건을 읽으려고 이름만 남긴다 | 없음 | 없음 | 없음 | 없음 | 없음 |
+| `MEMORY_SUPERSEDE_PROPOSED` | 없음 | 대체 제안 기능을 지워([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md)) 후보를 내지 않는다. 이미 저장된 사건을 읽으려고 이름만 남긴다 | 없음 | 없음 | 없음 | 없음 | 없음 |
 | `FOLLOW_UP_PROPOSED` | `needs_me` | `follow_up`. 제안 카드이고 `SuggestionCandidates` 가 낸다 | `PROPOSED` 이고 `expires_at` 전 | 아니다 | 받아들임, 거절, 만료 | `updated_at` | `MODEL_INFERRED` |
 | `FOLLOW_UP_OPEN` | `needs_me` | `follow_up` | `OPEN` | 기한이 `due-soon` 안이거나 지났다. 또는 연결한 대화에 결과가 도착했다 | 끝냄, 그만둠 | `updated_at`, 기한 구간(없음, `DUE_SOON`, `OVERDUE`), 연결한 대화의 마지막 결과 전달 시각 | `USER_CONFIRMED` |
 | `DELEGATION_RUNNING` | `delegated` | 주인의 위임 실행 | `RUNNING`. 요청자의 지우지 않은 대화에 속한다 | 시작한 지 `long-running-after` 를 넘었다 | 끝남 | `status` | `CONTROL_PLANE` |
@@ -377,7 +377,8 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 | Control Plane 이 기본 비서에 스스로 켜려던 기본 도구(「그림 만들기」)를 켜지 못했다. 에이전트와 까닭마다 한 건이고 켜지면 읽음이 된다 | 비서 주인 그룹의 차단되지 않은 관리자들 | 갈 곳이 없다. 본문에 사용자와 까닭이 있다([비서가 만든 이미지](../../chat/generated-image/README.md) 의 「기본 비서에 켜기」) |
 | 배포 뒤 확인(품질 묶음 평가)에서 통과하지 못한 기능이 있다(`QUALITY_CHECK_FAILED`). 본문은 실패한 기능 이름만 담는다 | 그 그룹의 차단되지 않은 관리자들 | 관리자 「품질」. 목록이라 공개 식별자가 없다 |
 | 아침 브리핑이 기본 대화에 답을 남겼고 Asia/Seoul 22시~07시 밖에 끝났다(`MORNING_BRIEFING`). 제목과 본문은 정한 글이고 모델 답을 넣지 않는다 | 브리핑 주인 | 기본 대화. 언제 만드는지는 [먼저 살펴보기](../proactive/README.md) 의 「아침 브리핑」 이 갖는다 |
-| 플러그인이나 화면 조작이 사람이 해야 하는 화면에서 멈춰 넘기기를 열었다(`HANDOFF_REQUESTED`). 대화 밖에서 돈 실행이면 알리지 않는다 | 그 실행의 주인 | 그 대화 |
+| 플러그인이나 화면 조작이 사람이 해야 하는 화면에서 멈춰 넘기기를 열었다(`HANDOFF_REQUESTED`). 대화 밖에서 돈 실행이면 알리지 않는다. 저장한 로그인으로 다시 로그인하는 로그인 넘기기는 다시 로그인이 끝나지 않았을 때만 낸다 | 그 실행의 주인 | 그 대화 |
+| 저장한 로그인을 꺼내려는 것을 막았다(`SAVED_LOGIN_BLOCKED`). 사용자와 사이트마다 읽지 않은 알림이 있으면 더 만들지 않는다 | 저장한 로그인의 주인 | "내 브라우저"(`/browser`). 목록이라 공개 식별자가 없다. [대화 안 로그인 설계](../../browser/in-chat-login/design.md) 의 "PR3 꺼내기 전 확인" |
 
 승인 알림의 본문은 승인 카드와 대화의 알림 줄이 쓰는 도구 제목과 같다. 도구의 원래 이름은 내부 값이라 쓰지 않는다.
 제목과 본문은 칸 길이를 넘으면 잘라 저장한다. 선언의 도구 제목에는 길이 상한이 없기 때문이다.
