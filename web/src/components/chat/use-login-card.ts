@@ -204,7 +204,8 @@ export function useLoginCard(
 
 /**
  * 승인 카드의 남은 시간이다. 받은 시각에 `remaining` 초를 더해 끝 시각을 정하고 1초마다 줄여 보인다. 다음 읽기에서 남은 시간을 못 찾으면 앞의
- * 끝 시각을 그대로 쓰고, 새 값이 오면 그 값으로 맞춘다(설계 「PR6 승인 화면 읽기」). 남은 시간이 0 이거나 화면이 시간 지남이면 `expired` 다.
+ * 끝 시각을 그대로 쓰고, 새 값이 오면 그 값으로 맞춘다. 사람이 보낸 요청의 응답이 남은 시간을 못 찾았으면 앞의 끝 시각을 버린다(설계 「PR6 승인
+ * 화면 읽기」). 남은 시간이 0 이거나 화면이 시간 지남이면 `expired` 다.
  */
 function useApprovalClock(state: LoginCardState | null) {
   const [deadline, setDeadline] = useState<number | null>(null);

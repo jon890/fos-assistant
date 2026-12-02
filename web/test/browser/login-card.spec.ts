@@ -444,6 +444,8 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
 });
 
 test("카드 단추를 누르면 그 번호를 서버에 보내고, 돌아온 인증번호 단계의 칸을 보인다", async ({ page }) => {
+  // 2초마다 다시 읽기가 단추 응답 뒤에 끼어 카드를 되돌리지 않게 시계를 멈춰 둔다
+  await page.clock.install();
   const { card } = await cardWithLogin(page, { ...SETTLED, approval: APPROVAL }, []);
   const actions: unknown[] = [];
   let release = () => {};
@@ -482,4 +484,21 @@ test("시간이 지난 카드의 「다시 요청」 은 서버에 한 번 보�
   await expect(card.getByTestId("login-approval-remaining")).toHaveText("남은 시간 3:00");
   await expect(card.getByRole("button", { name: "로그인을 마쳤어요" })).toBeVisible();
   expect(retries).toBe(1);
+});
+
+test("남은 시간이 지난 뒤 「다시 요청」 의 응답이 남은 시간 없는 승인 화면이면 앞의 끝 시각을 버려 다시 승인을 기다린다", async ({ page }) => {
+  await page.clock.install();
+  const { card } = await cardWithLogin(page, { ...SETTLED, approval: { ...APPROVAL, remaining: 2 } }, []);
+  const again = { ...SETTLED, approval: { ...APPROVAL, remaining: null } };
+  await page.route(`**/handoffs/${ID}/login`, (route) => route.fulfill({ json: again }));
+  await page.route(`**/handoffs/${ID}/login/retry`, (route) => route.fulfill({ json: again }));
+  await page.clock.runFor(3_000);
+  await expect(card).toContainText("시간이 지났어요");
+
+  await card.getByRole("button", { name: "다시 요청" }).click();
+
+  await expect(card).toContainText("카카오톡 메시지를 확인해 주세요");
+  await expect(card).not.toContainText("시간이 지났어요");
+  await expect(card.getByRole("button", { name: "로그인을 마쳤어요" })).toBeVisible();
+  await expect(card.getByTestId("login-approval-remaining")).toHaveCount(0);
 });
