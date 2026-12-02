@@ -91,6 +91,22 @@ def _migrate_bindings() -> dict:
     return counts
 
 
+def _tool_map_current(originals: dict, detached_path) -> bool:
+    """이름 대응 파일이 지금 소유 기록으로 만든 것과 같은가. 정의를 바꾼 뒤 대응을 쓰기 전에 멈춘 바인딩을 다시 쓰려는 것이다.
+
+    중계 정의는 대응의 `credential: true` 가 있어야 fos-ctx 가 표식을 넣는다. 없으면 그 연결의 호출이 모두 표식 없음으로 실패한다.
+    """
+    paths = [path for path in originals if path.name == CONNECTOR_STATE]
+    tool_maps = [path for path in originals if path.name == CONNECTOR_TOOL_MAP]
+    try:
+        state = json.loads(originals[paths[0]])
+        expected = _tool_map_bytes(_connector_tool_map(state, _detached_servers(
+            detached_path.read_bytes() if detached_path.exists() else None)))
+    except Exception:
+        return False
+    return originals[tool_maps[0]] == expected
+
+
 def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | None = None, write: bool = True) -> str:
     """바인딩 하나를 분류하고 필요하면 서버 정의만 실행기 정의로 바꾸고 `.env` 사본을 지운다.
 
@@ -122,7 +138,8 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | No
         values_url = _relay_values_url(server)
     relay = values_url is not None
     if (_is_launcher(server) and _is_relay(server) == relay and _relay_values_url(server) == values_url
-            and len(kept_lines) == len(env_lines) and (manifest is None or _launcher_current(manifest, server))):
+            and len(kept_lines) == len(env_lines) and (manifest is None or _launcher_current(manifest, server))
+            and (not relay or _tool_map_current(originals, detached_path))):
         return "kept"
     legacy = _launcher_inner(server)
     if manifest is None or manifest["transport"] != "stdio" or not _server_matches(manifest, legacy):

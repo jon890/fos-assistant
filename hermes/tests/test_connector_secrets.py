@@ -160,6 +160,17 @@ class ConnectorSecretsTest(support.ProfileApiRouteTest):
         self.assertEqual(self.purge(), (200, {"ok": True, "profiles": [{"profile": "alice", "restart_required": True}]}))
         self.assertFalse((self.vault_dir / "c1.json").exists())
 
+    def test_purge_restores_tool_map_left_behind_by_a_stop(self):
+        """정의와 소유 기록만 바뀌고 이름 대응을 쓰기 전에 멈췄으면 다음 purge 가 이름 대응의 `credential` 을 다시 쓴다."""
+        tool_map_path = self.root / "alice" / self.plugin.CONNECTOR_TOOL_MAP
+        before = tool_map_path.read_bytes()
+        state = json.loads(self.state_path.read_text(encoding="utf-8"))
+        self.plugin.connector_binding_migration._migrate_binding(self.root / "alice", DEMO, state[DEMO], VALUES_URL)
+        tool_map_path.write_bytes(before)
+        self.assertNotIn("credential", self.tool_map()["servers"]["demo"])
+        self.assertEqual(self.purge(), (200, {"ok": True, "profiles": [{"profile": "alice", "restart_required": True}]}))
+        self.assertIs(self.tool_map()["servers"]["demo"]["credential"], True)
+
     def test_purge_writes_nothing_when_any_binding_is_blocked(self):
         """운영자가 바꾼 정의가 섞이면 409 이고 어느 profile 의 정의도 바뀌지 않으며 보관 파일이 남는다."""
         self.second_profile()
