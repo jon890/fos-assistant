@@ -367,6 +367,9 @@ def _connector_catalog_response(include_standard: bool = False):
           "description": manifest["description"], "icon": manifest["icon"], "link": manifest["link"],
           "readme_url": manifest["readme_url"], "link_kind": manifest["link_kind"],
           "fields": manifest["fields"], "verify": manifest["verify"], "mcp_server": manifest["mcp_server"],
+          # 로컬(`stdio`)이면 Control Plane 이 바인딩 설치에 값 받기 주소를, 원격(`http`)이면 값을 보낸다. 주소는 내지 않는다
+          # (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
+          "transport": manifest["transport"],
           "owner_browser": manifest["owner_browser_env"] is not None,
           "owner_browser_login_url": manifest["owner_browser_login_url"],
           "single_binding": manifest["single_binding"], "skills": sorted(manifest["skills"]),
