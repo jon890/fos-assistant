@@ -60,8 +60,7 @@ public class MemoryUseService {
      */
     @Transactional(readOnly = true)
     public List<MemoryUse> usesOf(CurrentUser user, Long conversationId, Collection<Long> executionIds) {
-        Set<Long> asked = Set.copyOf(executionIds);
-        return usesAmong(user, messages.findAssistantExecutionIds(conversationId).stream().filter(asked::contains).toList());
+        return executionIds.isEmpty() ? List.of() : usesAmong(user, messages.findAssistantExecutionIdsAmong(conversationId, executionIds));
     }
 
 

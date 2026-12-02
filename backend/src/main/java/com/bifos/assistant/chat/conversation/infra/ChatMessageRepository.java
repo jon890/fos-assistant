@@ -79,6 +79,18 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     List<Long> findAssistantExecutionIds(@Param("conversationId") Long conversationId);
 
 
+    /** {@link #findAssistantExecutionIds} 를 그 실행 번호들로 좁힌다. 나눠 받은 이력이 받은 답의 실행만 묻는다. 목록은 비어 있지 않다. */
+    @Query("""
+            select distinct m.executionId from ChatMessage m
+            where m.conversationId = :conversationId
+                and m.role = com.bifos.assistant.chat.conversation.domain.type.MessageRole.ASSISTANT
+                and m.executionId in :executionIds
+            order by m.executionId
+            """)
+    List<Long> findAssistantExecutionIdsAmong(
+        @Param("conversationId") Long conversationId, @Param("executionIds") Collection<Long> executionIds);
+
+
     /** 대화에서 그 역할이 처음 남긴 메시지를 읽는다. */
     Optional<ChatMessage> findFirstByConversationIdAndRoleOrderByIdAsc(Long conversationId, MessageRole role);
 
