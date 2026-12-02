@@ -367,7 +367,7 @@ def _connector_catalog_response(include_standard: bool = False):
           "description": manifest["description"], "icon": manifest["icon"], "link": manifest["link"],
           "readme_url": manifest["readme_url"], "link_kind": manifest["link_kind"],
           "fields": manifest["fields"], "verify": manifest["verify"], "mcp_server": manifest["mcp_server"],
-          "owner_browser": manifest["owner_browser_env"] is not None,
+          "owner_browser": manifest["owner_browser_env"] is not None, "transport": manifest["transport"],
           "owner_browser_login_url": manifest["owner_browser_login_url"],
           "single_binding": manifest["single_binding"], "skills": sorted(manifest["skills"]),
           **_catalog_agent_skills(manifest),
