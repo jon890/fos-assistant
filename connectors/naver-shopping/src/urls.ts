@@ -11,7 +11,7 @@ export const STORE_HOSTS = new Set([
   "brand.naver.com",
   "m.brand.naver.com",
 ]);
-const CATALOG_HOSTS = new Set([
+export const CATALOG_HOSTS = new Set([
   "search.shopping.naver.com",
   "m.search.shopping.naver.com",
 ]);
