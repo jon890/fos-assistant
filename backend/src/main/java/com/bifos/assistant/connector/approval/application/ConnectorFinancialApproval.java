@@ -177,7 +177,7 @@ class ConnectorFinancialApproval {
 
     /**
      * 플러그인에 보낼 이어 가기 칸이다. 처음 승인한 주문서 채우기는 플러그인이 구매 탭 허락을 선언했으면 나눈 흐름의 첫 단계 {@code start} 를 탭 없이
-     * 보낸다(docs/features/connectors/purchase-flow/design.md 의 「배포 순서와 호환」). 선언이 없거나 읽지 못하면 지금처럼 단계 없이 보낸다.
+     * 보낸다(docs/features/connectors/purchase-flow/design.md 의 「실패와 일관성」). 선언이 없거나 읽지 못하면 지금처럼 단계 없이 보낸다.
      */
     private static ConnectorApprovedExecution.Resume sent(ConnectorManifest manifest, ConnectorExecutionSnapshot snapshot,
         ConnectorApprovedExecution.Resume resume) {

@@ -118,7 +118,7 @@ final class ConnectorCheckoutOutcome {
         bodies.succeed(action, new PaymentHandoffResult(finalAmount, expectedTotalKrw).toStored(), now);
         Optional<HandoffNeed> handed = handOff(action, HandoffNeed.PAYMENT, body.get("tab").stringValue(), now);
         if (body.has("checked") && !allChecked(body.get("checked"))) {
-            // 주문서의 상품, 옵션, 수량 가운데 읽지 못한 칸이 있다. 결제는 사람이 하므로 화면에서 보게 한다(purchase-flow 설계 「읽지 못한 칸」).
+            // 주문서의 상품, 옵션, 수량 가운데 읽지 못한 칸이 있다. 결제는 사람이 하므로 화면에서 보게 한다(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」).
             bodies.noteHandoff(action, UNCHECKED_NOTE);
         }
         return handed;
@@ -217,7 +217,7 @@ final class ConnectorCheckoutOutcome {
 
 
     /**
-     * 탭을 비서에게 넘길 때 비서에게 줄 안내다(docs/features/connectors/purchase-flow/design.md 의 「깨우기」). Control Plane 이 정한 글이고
+     * 탭을 비서에게 넘길 때 비서에게 줄 안내다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). Control Plane 이 정한 글이고
      * 플러그인의 글을 옮기지 않는다. 승인한 상품 주소와 옵션 글은 준비 결과에서 온 외부 글이라 {@link ExternalData} 로 감싼다. 실행 원문을 읽지
      * 못하면 승인한 값 없이 단계만 적는다.
      */

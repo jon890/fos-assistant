@@ -164,7 +164,7 @@ public class ConnectorHandoffs {
     }
 
 
-    /** 카드에 보일 한 줄이다(purchase-flow 설계 「멈출 때」). 없거나 풀지 못하면 null 이다. */
+    /** 카드에 보일 한 줄이다(purchase-flow 설계 「PR1 구매 탭 허락」). 없거나 풀지 못하면 null 이다. */
     private String note(ConnectorAction action) {
         var handoff = action.handoff();
         if (handoff.note() == null) {

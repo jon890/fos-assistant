@@ -22,7 +22,7 @@ public class ConnectorExecutionGuard {
         require(node != null && node.isObject());
         var keys = new HashSet<>(node.propertyNames());
         keys.remove("kinds");
-        // 구매 탭 허락의 선언은 계약에 넣지 않는다. 승인 줄의 snapshot 비교를 바꾸지 않으려는 것이다(purchase-flow 설계 「선언」).
+        // 구매 탭 허락의 선언은 계약에 넣지 않는다. 승인 줄의 snapshot 비교를 바꾸지 않으려는 것이다(purchase-flow 설계 「PR1 구매 탭 허락」).
         keys.remove("navigation");
         require(keys.equals(Set.of("protocol", "prepare_tool", "scope_fields", "operations")));
         String protocol = text(node.get("protocol"));

@@ -44,7 +44,7 @@ class ConnectorCheckoutValidationTest(ConnectorGateCase):
             self.consume(base, scoped)
 
     def test_navigation_declares_checkout_pages_and_avoided_labels_only_for_checkout(self):
-        # 구매 탭 허락의 선언(purchase-flow 설계 「선언」). 대시보드는 모양만 보고 판정은 Control Plane 이 한다.
+        # 구매 탭 허락의 선언(purchase-flow 설계 「PR1 구매 탭 허락」). 대시보드는 모양만 보고 판정은 Control Plane 이 한다.
         good = {"checkout_pages": ["https://orders.pay.naver.com/"], "avoid_labels": ["장바구니"]}
         self.guard._guard_navigation(good, True)
         self.guard._guard_navigation(dict(good, avoid_labels=[]), True)

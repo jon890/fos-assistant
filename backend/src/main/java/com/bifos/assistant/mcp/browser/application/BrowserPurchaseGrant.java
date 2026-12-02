@@ -21,7 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 구매 탭 허락 안의 화면 조작을 카드 없이 한다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」, 「허락한 단계의 실행」).
+ * 구매 탭 허락 안의 화면 조작을 카드 없이 한다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」, 「PR1 구매 탭 허락」).
  * {@code McpBrowserTabTools#act} 가 {@code McpBrowserActPlan#refusal} 을 지난 뒤 부른다. 도구 결과의 꼴은 부르는 쪽이 만든다.
  *
  * <p>허락이 지키는 조건만 본다. 탭 주소가 승인한 상품 주소여야 하고, 주문서 주소에서는 어떤 조작도 거절한다. 고르기 칸은 승인한 옵션 글을 품은

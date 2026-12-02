@@ -287,7 +287,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
         }
         if (result.status() == ActionStatus.WAITING) {
             // 사람을 기다리는 줄의 결과 글은 비어 있어 정해 둔 안내만 붙인다. 비서를 기다리는 줄은 Control Plane 이 정한 안내를 결과 글에
-            // 봉인해 두었다(purchase-flow 설계 「깨우기」). 어느 쪽도 플러그인의 글이 아니다.
+            // 봉인해 두었다(purchase-flow 설계 「PR1 구매 탭 허락」). 어느 쪽도 플러그인의 글이 아니다.
             return input.append('\n').append(agentGuide(result) ? result.resultText() : WAITING_INPUT).toString();
         }
         if (result.status() == ActionStatus.UNKNOWN) {

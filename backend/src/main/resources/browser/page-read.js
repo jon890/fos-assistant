@@ -187,7 +187,7 @@
     const row = elements[index];
     const el = nodes[index];
     // 사람 몫 요소는 서버가 허락한 마지막 누르기(allow_human)일 때만 누른다. 비밀 칸은 표시가 있어도 다루지 않는다
-    // (docs/features/connectors/purchase-flow/design.md 의 「허락한 단계의 실행」)
+    // (docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」)
     const allowedHuman = command.allow_human === true && command.op === "click" && row && row.reason !== "secret";
     if (!row || row.kind !== command.kind || row.label !== command.label || (row.human_only && !allowedHuman) || row.disabled
       || (command.free && !row.free_click)

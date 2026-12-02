@@ -156,7 +156,7 @@ export async function fillCheckout(
       claimed = true;
       await verified();
     };
-    // 새 Control Plane 이 단계를 적었을 때만 나눈 흐름이다(purchase-flow 설계 「배포 순서와 호환」). `sheet` 는 claim 을 다시 쓰지 않는다.
+    // 새 Control Plane 이 단계를 적었을 때만 나눈 흐름이다(purchase-flow 설계 「실패와 일관성」). `sheet` 는 claim 을 다시 쓰지 않는다.
     if (resume?.step === "sheet")
       return await sheetSplit(env, input, resume.tab!, deps, trace);
     if (resume?.step === "start") {

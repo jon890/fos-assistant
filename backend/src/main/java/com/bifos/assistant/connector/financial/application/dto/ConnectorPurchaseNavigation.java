@@ -9,7 +9,7 @@ import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 주문서 준비 선언의 {@code execution_guard.navigation} 이다(docs/features/connectors/purchase-flow/design.md 의 「선언」). 구매 탭 허락이
+ * 주문서 준비 선언의 {@code execution_guard.navigation} 이다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). 구매 탭 허락이
  * 쓴다. 대시보드 plugin 의 {@code _guard_navigation} 과 같은 모양을 본다. 서비스 이름을 모른다.
  *
  * @param checkoutPages 허락을 두지 않을 주문서 주소의 {@code https://} 앞부분

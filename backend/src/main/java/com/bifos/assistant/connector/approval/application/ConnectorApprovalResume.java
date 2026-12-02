@@ -113,7 +113,7 @@ class ConnectorApprovalResume implements ApprovalResumes {
             return ended(user, conversationId, actionId);
         }
         if (end) {
-            // 비서가 이 승인을 그만둔다. 다른 판매처로 하려면 새로 준비한다(purchase-flow 설계 「멈출 때」).
+            // 비서가 이 승인을 그만둔다. 다른 판매처로 하려면 새로 준비한다(purchase-flow 설계 「PR1 구매 탭 허락」).
             return ended(user, conversationId, actionId);
         }
         boolean agent = ActionWaiting.AGENT.equals(waiting.waiting().step());
@@ -189,7 +189,7 @@ class ConnectorApprovalResume implements ApprovalResumes {
         conflicts.requireAvailable(row.requestKey(), action.id());
         gate.requireOpen();
         require(checked.expectedTotalKrw().isPresent());
-        // 비서를 기다리던 줄은 주문서 확인 단계로 간다. 열린 멈춤 넘기기는 사람이 대화로 답한 것으로 닫는다(purchase-flow 설계 「멈출 때」).
+        // 비서를 기다리던 줄은 주문서 확인 단계로 간다. 열린 멈춤 넘기기는 사람이 대화로 답한 것으로 닫는다(purchase-flow 설계 「PR1 구매 탭 허락」).
         var resume = new ConnectorApprovedExecution.Resume(action.handoff().tab(), agent ? SHEET_STEP : action.waiting().step());
         if (agent) {
             action.handoff().closeByReply(now);
@@ -201,7 +201,7 @@ class ConnectorApprovalResume implements ApprovalResumes {
 
     /**
      * 비서가 주문서에 닿지 못했다. 플러그인을 부르지 않고 그 탭을 사람에게 넘기며 비서가 쓴 한 줄을 카드에 보인다. 줄은 비서 기다림 그대로다
-     * (docs/features/connectors/purchase-flow/design.md 의 「멈출 때」).
+     * (docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」).
      */
     private String stuck(CurrentUser user, Long conversationId, UUID actionId, String note) {
         boolean opened = Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> {

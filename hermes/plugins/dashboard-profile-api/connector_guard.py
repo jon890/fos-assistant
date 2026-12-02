@@ -107,7 +107,7 @@ def _guard_manifest(manifest, declared):
 
 
 def _guard_navigation(navigation, checkout):
-    """구매 탭 허락의 선언 모양만 본다(fos-assistant purchase-flow 설계 「선언」). 판정은 Control Plane 이 한다.
+    """구매 탭 허락의 선언 모양만 본다(fos-assistant purchase-flow 설계 「PR1 구매 탭 허락」). 판정은 Control Plane 이 한다.
 
     `checkout_pages` 는 허락을 두지 않을 주문서 주소의 `https://` 앞부분 1~8개, `avoid_labels` 는 막을 단추 이름 낱말 0~16개다.
     주문서 준비 선언에만 둔다.

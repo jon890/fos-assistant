@@ -162,7 +162,7 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
 
 
     /**
-     * claim 한 뒤 비서를 기다리는 주문서 채우기의 권한을 거둔다(docs/features/connectors/purchase-flow/design.md 의 「claim 의 뜻」). claim 한 시각은
+     * claim 한 뒤 비서를 기다리는 주문서 채우기의 권한을 거둔다(docs/features/connectors/purchase-flow/design.md 의 「실패와 일관성」). claim 한 시각은
      * 그대로 둔다. 이어 가기는 원문 대조용 새 ticket 만 받고, 소비한 줄의 ticket 은 claim 이 다시 받지 않는다.
      */
     public void releaseClaimedTicket() {

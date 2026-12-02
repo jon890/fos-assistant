@@ -86,7 +86,7 @@ public final class McpDtos {
 
     /**
      * 이어 가기의 선택 인자다. {@code stuck} 은 비서가 주문서에 닿지 못한 단계를 적은 한 줄(200자까지), {@code end} 는 그 승인을 끝내는 것이다
-     * (docs/features/connectors/purchase-flow/design.md 의 「멈출 때」). 둘을 함께 받지 않는다. 모르는 키는 거절한다.
+     * (docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). 둘을 함께 받지 않는다. 모르는 키는 거절한다.
      */
     public record ApprovalResumeArguments(String stuck, boolean end) {
         static ApprovalResumeArguments from(JsonNode node) {

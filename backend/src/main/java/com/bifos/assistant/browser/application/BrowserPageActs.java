@@ -63,7 +63,7 @@ public class BrowserPageActs {
 
 
     /**
-     * 카드 없이 허락한 단계를 한다(docs/features/connectors/purchase-flow/design.md 의 「허락한 단계의 실행」). {@code allowHuman} 이면 마지막
+     * 카드 없이 허락한 단계를 한다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). {@code allowHuman} 이면 마지막
      * 단계의 사람 몫 단추를 누른다. 비밀 칸에는 넣지 않는다. {@code expectedUrl} 이 있으면 그 탭의 주소가 판정 때와 같을 때만 한다.
      */
     public PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop, boolean allowHuman,
