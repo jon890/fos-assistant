@@ -11,6 +11,10 @@ covers: `hermes/connectors/tossinvest/src/conditional-tools.ts`
 아직 운영에 열지 않았다. 지금은 조건주문을 읽기만 한다(`list_conditional_orders`, `get_conditional_order`).
 만들기, 정정, 취소의 준비와 한 번 전송은 테스트 entry 에만 연결돼 있다. 도구와 계약, 테스트가 확인한 범위는 [토스증권 플러그인](../tossinvest-connector/README.md) 의 「조건주문 REST 쓰기의 구현 보완안」 부터 「실제 DB producer 왕복」 까지가 갖는다.
 
+## 주문 전 확인
+
+준비, 승인, claim 은 key 파일과 계좌 허용 목록을 확인한다. 시장가 조건주문은 준비 결과에 주문가가 없어도 금액을 이유로 막히지 않는다. 남아 있던 상한 변경 승인 줄은 마이그레이션이 기한을 당겨 만료 처리한다. [ADR-20261201 / financial-no-limits](../../../adr/ADR-20261201-financial-no-limits.md)가 결정의 근거를 갖는다.
+
 ## 승인 카드
 
 저장된 조건주문 준비 결과를 읽으면 실행 계좌와 조건, 주문 상태와 안내를 승인 카드에 표시한다. 표시를 열 수 없는 줄에는 거절만 남긴다. 운영에서는 조건주문 쓰기 도구가 등록되기 전까지 이 카드를 만드는 요청이 들어오지 않는다.

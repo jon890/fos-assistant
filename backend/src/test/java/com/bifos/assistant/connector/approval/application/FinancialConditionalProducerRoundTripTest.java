@@ -11,22 +11,15 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionTicket;
-import com.bifos.assistant.connector.action.domain.type.FinancialLimitKind;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
-import com.bifos.assistant.connector.financial.application.FinancialLimitExceeded;
-import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
-import java.math.BigDecimal;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.connector.financial.application.FinancialOrderLimits;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.MysqlCase;
-import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -62,8 +55,6 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
     ConnectorActionService publicApproval;
     @Autowired
     ConnectorExecutionTicket tickets;
-    @Autowired
-    FinancialOrderLimits limits;
 
 
     @Override
@@ -194,13 +185,11 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
 
 
     @Test
-    @DisplayName("결과를 모르는 금융 줄을 주인이 확인해도 UNKNOWN 그대로라 같은 의도의 새 준비와 ticket 을 막고 하루 합계에 남는다")
+    @DisplayName("결과를 모르는 금융 줄을 주인이 확인해도 UNKNOWN 그대로라 같은 의도의 새 준비와 ticket 을 막는다")
     void acknowledgedUnknownStillBlocks() {
         configure("timeout");
         var requested = request(CREATE, model(CREATE));
         assertThat(approval.approve(user, requested.actionId()).status()).isEqualTo(ActionStatus.UNKNOWN);
-        var spentBefore = limits.spentToday(user.id(), null, Instant.now());
-        assertThat(spentBefore).isNotEmpty();
 
         var acknowledged = publicApproval.acknowledge(user, requested.actionId());
 
@@ -208,7 +197,6 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
         assertThat(acknowledged.acknowledgedAt()).isNotNull();
         assertThatThrownBy(() -> request(CREATE, model(CREATE))).isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> tickets.issue(requested.actionId())).isInstanceOf(ApiException.class);
-        assertThat(limits.spentToday(user.id(), null, Instant.now())).isEqualTo(spentBefore);
         assertThat(counters().path("financial").intValue()).isEqualTo(1);
     }
 
@@ -503,37 +491,14 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
 
 
     @Test
-    @DisplayName("조건주문 금액은 leg 마다 수량 × max(주문가, 감시가) 의 큰 값이고 시장가 조건주문은 닫힌다")
-    void conditionalAmountUsesLargestLeg() {
-        // 생성 대역은 2 × max(110, 110) = 220 USD 와 2 × 90 = 180 USD 의 두 leg 다.
-        var base = gate.current();
-        OverridableLiveProperties.during(gate, financial(true, owned("7"), "219"));
-        assertThatThrownBy(() -> request(CREATE, model(CREATE))).isInstanceOf(FinancialLimitExceeded.class);
-        OverridableLiveProperties.during(gate, financial(true, owned("7"), "220"));
-        assertThat(action(request(CREATE, model(CREATE))).status()).isEqualTo(ActionStatus.PENDING);
-        OverridableLiveProperties.during(gate, financial(true, owned("7"), base));
+    @DisplayName("시장가 조건주문은 주문가 없이 승인과 claim 을 지나 한 번 전송한다")
+    void marketConditionalOrderPassesApproval() {
         String market = "{\"symbol\":\"abc\",\"type\":\"SINGLE\",\"quantity\":\"1\",\"orderType\":\"MARKET\",\"expireDate\":\""
             + expireDate() + "\",\"first\":{\"orderSide\":\"BUY\",\"triggerPrice\":\"95\"}}";
-        assertThatThrownBy(() -> request(CREATE, market)).isInstanceOf(ApiException.class);
-        assertThat(counters().path("financial").intValue()).isZero();
-    }
+        var requested = request(CREATE, market);
 
-
-    @Test
-    @DisplayName("승인한 조건 생성이 하루 합계에 들고 정정은 원주문 금액을 빼지 않고 바뀐 뒤 금액을 더한다")
-    void conditionalOrdersCountTowardDailyTotal() {
-        // 생성 220 USD 를 보낸 뒤 하루 상한을 349 로 낮춘다. 정정 130 USD 를 더하면 350 이라 막힌다.
-        assertThat(approval.approve(user, request(CREATE, model(CREATE)).actionId()).status()).isEqualTo(ActionStatus.SUCCEEDED);
-        var base = gate.current();
-        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(owned("7"), base.maxOrderAmountKrw(),
-            base.maxOrderAmountUsd(), base.maxOrderQuantity(), base.maxDailyAmountKrw(), new BigDecimal("349"), TEST_DIGEST_KEY));
-        assertThatThrownBy(() -> request(MODIFY, model(MODIFY))).isInstanceOfSatisfying(FinancialLimitExceeded.class,
-            exceeded -> assertThat(exceeded.kind()).isEqualTo(FinancialLimitKind.DAILY_AMOUNT_USD));
-        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(owned("7"), base.maxOrderAmountKrw(),
-            base.maxOrderAmountUsd(), base.maxOrderQuantity(), base.maxDailyAmountKrw(), new BigDecimal("350"), TEST_DIGEST_KEY));
-        assertThat(action(request(MODIFY, model(MODIFY))).status()).isEqualTo(ActionStatus.PENDING);
-        // 취소는 금액이 없어 하루 합계가 꽉 차도 지난다.
-        assertThat(action(request(CANCEL, model(CANCEL))).status()).isEqualTo(ActionStatus.PENDING);
+        assertThat(action(requested).status()).isEqualTo(ActionStatus.PENDING);
+        assertThat(approval.approve(user, requested.actionId()).status()).isEqualTo(ActionStatus.SUCCEEDED);
         assertThat(counters().path("financial").intValue()).isEqualTo(1);
     }
 

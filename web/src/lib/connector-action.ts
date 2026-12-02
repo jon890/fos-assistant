@@ -3,10 +3,7 @@ import type { AgentLabel } from "@/lib/delegation";
 import type { ToolRisk } from "@/lib/connection";
 import { connectorActionErrorMessage } from "./connector-action-error.ts";
 import type { ContentDraftSummary } from "@/lib/content-draft-snapshot";
-import type {
-  FinancialSummary,
-  LimitChangeSummary,
-} from "@/lib/financial-summary";
+import type { FinancialSummary } from "@/lib/financial-summary";
 import type { CheckoutSummary } from "@/lib/checkout-summary";
 
 export {
@@ -70,8 +67,6 @@ export type ConnectorAction = {
   contentDraft: ContentDraftSummary | null;
   /** 금융 줄의 저장 요약이다. 금융 줄이 아니면 null 이다. */
   financial: FinancialSummary | null;
-  /** 주문 상한 변경 줄의 요약이다. 그 줄이 아니면 null 이다. */
-  limitChange: LimitChangeSummary | null;
   /** 주문서 준비 줄(구매)의 카드 요약이다. 그 줄이 아니거나 옛 서버면 없거나 null 이다. */
   checkout?: CheckoutSummary | null;
   display?: PreparedDisplay | null;

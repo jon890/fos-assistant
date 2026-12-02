@@ -3,7 +3,6 @@ package com.bifos.assistant.connector.approval.presentation;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.approval.application.ConnectorFinancialSummaries;
-import com.bifos.assistant.connector.approval.application.FinancialLimitChanges;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
@@ -45,7 +44,6 @@ public class ConnectorActionController {
     private final ContentDraftSaveApproval contentDrafts;
     private final ContentDraftJobs contentDraftJobs;
     private final ConnectorFinancialSummaries financialSummaries;
-    private final FinancialLimitChanges limitChanges;
     private final ConversationAccess conversations;
     private final CurrentUserProvider currentUser;
 
@@ -62,9 +60,6 @@ public class ConnectorActionController {
         // 금융 줄은 저장한 snapshot 의 요약을 붙인다. 화면은 요약을 열지 못한 금융 줄에 승인 단추를 그리지 않는다.
         var financial = financialSummaries.summaries(user,
             views.stream().filter(view -> view.risk() == ToolRisk.FINANCIAL).map(view -> view.actionId()).toList());
-        // 주문 상한 변경 줄은 요청한 값과 지금 최대치를 붙인다.
-        var limitChange = limitChanges.summaries(user,
-            views.stream().filter(view -> FinancialLimitChanges.TOOL.equals(view.toolName())).map(view -> view.actionId()).toList());
         // 위임 자식처럼 대화의 에이전트와 다른 에이전트가 요청한 줄은 그 이름표를 붙인다.
         var requesters = actions.requestersOf(user, id, actionIds);
         // 주문서 준비 줄(PURCHASE)은 저장한 snapshot 의 주문서 요약을 붙인다(ADR-20261113 / purchase-checkout).
@@ -73,7 +68,7 @@ public class ConnectorActionController {
         var displays = financialSummaries.displays(user, List.copyOf(financial.keySet()));
         return views.stream()
             .map(view -> ActionView.from(view, summaries.get(view.actionId()), financial.get(view.actionId()),
-                limitChange.get(view.actionId()), requesters.get(view.actionId())).withCheckout(checkouts.get(view.actionId()))
+                requesters.get(view.actionId())).withCheckout(checkouts.get(view.actionId()))
                 .withDisplay(displays.get(view.actionId())))
             .toList();
     }
@@ -92,8 +87,8 @@ public class ConnectorActionController {
             return ActionView.from(approved, contentDraftJobs.summaryOf(user, actionId).orElse(null));
         }
         var approved = actions.approve(user, actionId, grant, conversationGrant);
-        return ActionView.from(approved, null, financialSummaries.summaryOf(user, actionId).orElse(null),
-            limitChanges.summaryOf(user, actionId).orElse(null)).withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null))
+        return ActionView.from(approved, null, financialSummaries.summaryOf(user, actionId).orElse(null))
+            .withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null))
             .withDisplay(financialSummaries.displays(user, List.of(actionId)).get(actionId));
     }
 
@@ -121,7 +116,7 @@ public class ConnectorActionController {
         CurrentUser user = currentUser.require();
         var rejected = actions.reject(user, actionId);
         return ActionView.from(rejected, contentDraftJobs.summaryOf(user, actionId).orElse(null),
-            financialSummaries.summaryOf(user, actionId).orElse(null), limitChanges.summaryOf(user, actionId).orElse(null))
+            financialSummaries.summaryOf(user, actionId).orElse(null))
             .withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null))
             .withDisplay(financialSummaries.displays(user, List.of(actionId)).get(actionId));
     }
@@ -133,7 +128,7 @@ public class ConnectorActionController {
         CurrentUser user = currentUser.require();
         var acknowledged = actions.acknowledge(user, actionId);
         return ActionView.from(acknowledged, contentDraftJobs.summaryOf(user, actionId).orElse(null),
-            financialSummaries.summaryOf(user, actionId).orElse(null), limitChanges.summaryOf(user, actionId).orElse(null))
+            financialSummaries.summaryOf(user, actionId).orElse(null))
             .withCheckout(financialSummaries.checkoutOf(user, actionId).orElse(null))
             .withDisplay(financialSummaries.displays(user, List.of(actionId)).get(actionId));
     }

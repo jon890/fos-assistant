@@ -13,7 +13,6 @@ import com.bifos.assistant.agent.domain.AgentMemoryCollection;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
-import com.bifos.assistant.connector.financial.infra.FinancialOrderLimitRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
@@ -60,8 +59,6 @@ class JpaAuditingTest {
     JdbcTemplate jdbc;
     @Autowired
     EntityManager entityManager;
-    @Autowired
-    FinancialOrderLimitRepository limits;
     @Autowired
     PlatformTransactionManager transactions;
 
@@ -151,7 +148,7 @@ class JpaAuditingTest {
 
 
     @Test
-    @DisplayName("새 모델 기본값과 금융 상한 bulk는 감사 시각을 직접 채우고 같은 기본값은 변경하지 않는다")
+    @DisplayName("새 모델 기본값의 bulk 갱신은 감사 시각을 직접 채우고 같은 기본값은 변경하지 않는다")
     void recordsBulkChangesAndPreservesNoOp() {
         clock.set(CREATED);
         AppUser user = users.saveAndFlush(AppUser.of(UUID.randomUUID() + "@audit.test", "감사", 1L, UserRole.MEMBER));
@@ -160,12 +157,6 @@ class JpaAuditingTest {
         assertThat(users.updateModelDefaultTier(user.id(), "INSTANT", micros(LATER.plusSeconds(60)))).isZero();
         assertThat(users.findById(user.id()).orElseThrow().updatedAt()).isEqualTo(micros(LATER));
         assertThat(users.updateModelDefaultTier(user.id(), null, micros(LATER.plusSeconds(120)))).isEqualTo(1);
-        Instant limitTime = micros(LATER.plusSeconds(180));
-        limits.store(user.id(), null, null, null, null, null, JpaAuditingEntityFixtures.BUSINESS, limitTime);
-        entityManager.clear();
-        assertThat(users.findById(user.id()).orElseThrow().updatedAt()).isEqualTo(limitTime);
-        assertThat(jdbcInstant("select limit_updated_at from app_user where id = ?", user.id()))
-            .isEqualTo(JpaAuditingEntityFixtures.BUSINESS);
     }
 
 

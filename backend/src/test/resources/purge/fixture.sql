@@ -13,8 +13,8 @@ VALUES (900000001, 'coverage-900000001', 'coverage-900000001', '2020-01-01 00:00
 INSERT INTO allowed_person (id, email, display_name, hermes_profile, enabled, created_at)
 VALUES (900000001, 'coverage-900000001@example.test', 'coverage-900000001', 'coverage-900000001', 1, '2020-01-01 00:00:00');
 
-INSERT INTO app_user (id, email, display_name, group_id, role, created_at, limit_order_amount_krw, limit_updated_at)
-VALUES (900000001, 'coverage-900000001@example.test', 'coverage-900000001', 900000001, 'MEMBER', '2020-01-01 00:00:00', 1, '2020-01-01 00:00:00');
+INSERT INTO app_user (id, email, display_name, group_id, role, created_at)
+VALUES (900000001, 'coverage-900000001@example.test', 'coverage-900000001', 900000001, 'MEMBER', '2020-01-01 00:00:00');
 
 INSERT INTO chat_artifact (id, conversation_id, message_id, path, byte_size, created_at)
 VALUES (900000001, 900000001, 900000001, 'coverage-900000001', 1, '2020-01-01 00:00:00');
@@ -76,8 +76,8 @@ VALUES (900000001, 'coverage-900000001', '2020-01-01 00:00:00');
 INSERT INTO agent_memory_collection_change (id, agent_id, collection, change_type, changed_by_user_id, changed_at)
 VALUES (900000001, 900000001, 'coverage-900000001', 'GRANTED', 900000001, '2020-01-01 00:00:00');
 
-INSERT INTO connector_action (id, public_id, user_id, connector_id, hermes_tool, decision, passed, status, origin_execution_id, conversation_id, dedupe_key, args_json, args_sha256, result_text, created_at, check_tree, limit_kind, limit_requested, limit_previous)
-VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'coverage-900000001', 'coverage-900000001', 'ALLOWED', 1, 'EXECUTED', 900000001, 900000001, 'coverage-900000001', '{"private":"지울 인자"}', 'coverage-900000001', '지울 결과', '2020-01-01 00:00:00', 1, 'ORDER_AMOUNT_KRW', 1, 1);
+INSERT INTO connector_action (id, public_id, user_id, connector_id, hermes_tool, decision, passed, status, origin_execution_id, conversation_id, dedupe_key, args_json, args_sha256, result_text, created_at, check_tree)
+VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'coverage-900000001', 'coverage-900000001', 'ALLOWED', 1, 'EXECUTED', 900000001, 900000001, 'coverage-900000001', '{"private":"지울 인자"}', 'coverage-900000001', '지울 결과', '2020-01-01 00:00:00', 1);
 
 INSERT INTO connector_connection (id, user_id, connector_id, status, fields, created_at, updated_at, undeclared_tools, vault_stored)
 VALUES (900000001, 900000001, 'coverage-900000001', 'CONNECTED', '{"values":{"field":"coverage-900000001"}}', '2020-01-01 00:00:00', '2020-01-01 00:00:00', 1, 1);

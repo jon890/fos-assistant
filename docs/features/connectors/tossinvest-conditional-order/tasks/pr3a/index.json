@@ -1,0 +1,41 @@
+{
+  "name": "pr3a",
+  "description": "금융 주문 상한 제거",
+  "pr_scope": "준비, 승인, claim의 금액 상한과 상한 화면, 도구, 설정을 제거한다.",
+  "deferred": [
+    {
+      "what": "일반 주문 거절 이유와 고액 동의",
+      "why": "설계에서 PR3b로 분리했다",
+      "after": "PR3a 머지"
+    },
+    {
+      "what": "조건주문 개방",
+      "why": "상한 제거와 사용자 동의가 먼저 필요하다",
+      "after": "PR3b 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-02",
+  "spec": "docs/features/connectors/tossinvest-conditional-order/spec.md",
+  "design": "docs/features/connectors/tossinvest-conditional-order/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": [
+    "REQ8",
+    "REQ9",
+    "REQ10"
+  ],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ8",
+        "REQ9",
+        "REQ10"
+      ]
+    }
+  ]
+}

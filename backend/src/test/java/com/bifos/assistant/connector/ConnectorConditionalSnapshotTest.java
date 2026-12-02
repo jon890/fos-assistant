@@ -18,7 +18,6 @@ import com.bifos.assistant.connector.financial.application.ConnectorExecutionSna
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialGate;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
-import com.bifos.assistant.connector.financial.application.FinancialOrderLimits;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
@@ -34,7 +33,6 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionReposi
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
-import com.bifos.assistant.connector.financial.infra.FinancialOrderLimitRepository;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
@@ -52,10 +50,8 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.testsupport.MysqlCase;
 import jakarta.persistence.EntityManager;
-import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -105,8 +101,6 @@ class ConnectorConditionalSnapshotTest {
     AgentExecutionRepository runs;
     @Autowired
     AppUserRepository users;
-    @Autowired
-    FinancialOrderLimitRepository limitRows;
     @Autowired
     DataKeyService cipher;
     @Autowired
@@ -190,7 +184,7 @@ class ConnectorConditionalSnapshotTest {
 
         var catalog = mock(ConnectorCatalogCache.class);
         var summaries = new ConnectorFinancialSummaries(actions, contents, cipher, digest,
-            mock(FinancialOrderLimits.class), Clock.systemUTC(), catalog);
+            catalog);
         var user = new CurrentUser(action.userId(), "owner@example.com", "주인", 1L, UserRole.MEMBER);
         List<UUID> ids = List.of(action.publicId());
         when(catalog.find(action.connectorId())).thenReturn(Optional.empty());
@@ -288,10 +282,9 @@ class ConnectorConditionalSnapshotTest {
 
     private ConnectorFinancialGate gate(String keyFile) {
         var live = LiveProperties.fixed(ConnectorFinancialProperties.class, new ConnectorFinancialProperties(
-            List.of("7:owner@example.test"), BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, keyFile));
+            List.of("7:owner@example.test"), keyFile));
         var digest = new FinancialDigest(live);
-        var limits = new FinancialOrderLimits(live, limitRows, actions, contents, cipher, digest);
-        return new ConnectorFinancialGate(live, contents, digest, users, limits);
+        return new ConnectorFinancialGate(live, contents, digest, users);
     }
 
 

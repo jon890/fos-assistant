@@ -116,7 +116,7 @@ PR1 부터 PR4 까지는 2026-11-10 에, PR5(REQ15, DECISION35 부터 DECISION47
 
 ## 도메인 규칙 변경
 
-도메인 규칙 변경 없음: `docs/domain/` 이 없고, 금융 주문 상한([ADR-20261015 / financial-user-limits](../../../adr/ADR-20261015-financial-user-limits.md))은 바꾸지 않는다.
+도메인 규칙 변경 없음: `docs/domain/` 이 없고, 금융 주문 상한([ADR-20261015 / financial-user-limits](../../../adr/archive/ADR-20261015-financial-user-limits.md))은 바꾸지 않는다.
 
 ## 결정 기록 연결
 

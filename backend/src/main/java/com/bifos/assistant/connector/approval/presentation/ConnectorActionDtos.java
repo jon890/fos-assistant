@@ -8,7 +8,6 @@ import com.bifos.assistant.connector.approval.application.dto.ConnectorConversat
 import com.bifos.assistant.connector.approval.application.dto.ConnectorGrantView;
 import com.bifos.assistant.connector.approval.application.dto.CheckoutActionSummary;
 import com.bifos.assistant.connector.approval.application.dto.FinancialActionSummary;
-import com.bifos.assistant.connector.approval.application.dto.FinancialLimitChangeSummary;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -34,7 +33,6 @@ public final class ConnectorActionDtos {
      *
      * @param contentDraft 원고 저장 job 이 연결된 줄의 요약. 일반 줄은 null
      * @param financial 금융 줄의 승인 카드 요약. 금융 줄이 아니면 null
-     * @param limitChange 주문 상한 변경 줄의 카드 요약. 그 줄이 아니면 null
      * @param checkout 주문서 준비 줄의 카드 요약. 그 줄이 아니면 null
      * @param requestedBy 대화의 에이전트와 다른 에이전트가 요청한 줄이면 그 에이전트의 이름표. 아니거나 대화를 모르는 응답(승인과
      * 거절)이면 null
@@ -58,7 +56,6 @@ public final class ConnectorActionDtos {
         boolean conversationGrantAllowed,
         ContentDraftActionSummary contentDraft,
         FinancialActionSummary financial,
-        FinancialLimitChangeSummary limitChange,
         AgentLabel requestedBy,
         CheckoutActionSummary checkout,
         Instant acknowledgedAt,
@@ -81,13 +78,7 @@ public final class ConnectorActionDtos {
 
 
         public static ActionView from(ConnectorActionView action, ContentDraftActionSummary contentDraft,
-            FinancialActionSummary financial, FinancialLimitChangeSummary limitChange) {
-            return from(action, contentDraft, financial, limitChange, null);
-        }
-
-
-        public static ActionView from(ConnectorActionView action, ContentDraftActionSummary contentDraft,
-            FinancialActionSummary financial, FinancialLimitChangeSummary limitChange, AgentLabel requestedBy) {
+            FinancialActionSummary financial, AgentLabel requestedBy) {
             return new ActionView(
                 action.actionId(),
                 action.connectorId(),
@@ -106,7 +97,6 @@ public final class ConnectorActionDtos {
                 action.conversationGrantAllowed(),
                 contentDraft,
                 financial,
-                limitChange,
                 requestedBy,
                 null,
                 action.acknowledgedAt(), null);
@@ -116,14 +106,14 @@ public final class ConnectorActionDtos {
         /** 주문서 준비 줄의 카드 요약을 붙인다. 없으면 null 이다. */
         public ActionView withCheckout(CheckoutActionSummary summary) {
             return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
-                expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, limitChange,
+                expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial,
                 requestedBy, summary, acknowledgedAt, display);
         }
 
 
         public ActionView withDisplay(PreparedActionDisplay summary) {
             return new ActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
-                expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, limitChange,
+                expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial,
                 requestedBy, checkout, acknowledgedAt, summary);
         }
     }

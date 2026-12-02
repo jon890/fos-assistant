@@ -116,7 +116,7 @@ session이 없는 실행 안에서는 사용자가 걸린 도구를 쓸 수 없�
 
 ### MCP 호출의 요청자를 정할 때
 
-`memory_read`, `memory_search`, `memory_remember`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_status`, `agent_stop`, `follow_up_propose`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `order_limit_read`, `order_limit_change`, `approval_resume`, `file_space_put`가 모두 이 길을 지난다.
+`memory_read`, `memory_search`, `memory_remember`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_status`, `agent_stop`, `follow_up_propose`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `approval_resume`, `file_space_put`가 모두 이 길을 지난다.
 그 호출의 session 에 하위 에이전트 등록이 있으면 등록의 origin 실행을, 없고 session 이 루트와 같으면 그 루트 session 으로 도는 실행 하나를 origin 으로 삼는다. 그 실행의 `user_id` 가 요청자다.
 
 같은 profile 에서 두 사용자의 실행이 함께 돌아도 섞이지 않는다.
@@ -199,7 +199,6 @@ Memory 제목 검색과 본문 읽기, 기억 남기기와 지우기 청하기, 
 | `content_draft_preview`, `content_draft_save` | [원고 MCP 도구와 화면 연결](../../chat/content-draft/README.md#mcp-도구와-화면-연결) |
 | `content_draft_image` | [만든 그림을 원고에 넣기](../../chat/content-draft/README.md#만든-그림을-원고에-넣기) |
 | `memory_remember` | [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「에이전트가 기억을 남기는 길」 |
-| `order_limit_read`, `order_limit_change` | [`docs/features/connectors/tossinvest-connector/README.md`](../../connectors/tossinvest-connector/README.md) 의 「주문 상한」. 올리기는 승인 카드만 만들고 반영하지 않는다 |
 | `file_space_put` | 아래 「파일 공간에 넣는 도구」 |
 | `connector_list` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「`connector_list`」. 요청자의 플러그인마다 연결 상태, 이 에이전트에 붙은 상태, 연결 화면 링크를 준다. 결과는 바깥 글이 아니라 기억 바로 저장 판정의 내부 도구다 |
 | `connector_attach` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR4 연결 붙이기 승인 카드」. 요청자의 연결을 이 실행의 에이전트에 붙이는 승인 카드만 띄운다. 결과에 플러그인의 이름이 없고 기억 바로 저장 판정의 내부 도구다 |

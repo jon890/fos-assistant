@@ -42,7 +42,6 @@ import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
-import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -81,23 +80,21 @@ class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"no-key", "no-accounts", "zero-limit", "legacy-protocol", "previous-key"})
+    @ValueSource(strings = {"no-key", "no-accounts", "legacy-protocol", "previous-key"})
     @DisplayName("관문이 닫힌 조건에서는 준비 도구 호출과 공개 승인이 모두 금융 POST 와 claim 을 보내지 않는다")
     void closedGateSendsNothingThroughPublicEntries(String condition) {
         var pending = request();
         var open = gate.current();
         switch (condition) {
-            case "no-key" -> OverridableLiveProperties.during(gate, with(open, open.allowedAccounts(), open.maxOrderAmountUsd(), ""));
-            case "no-accounts" -> OverridableLiveProperties.during(gate, with(open, List.of(), open.maxOrderAmountUsd(), open.digestKeyFile()));
-            // 대역 종목은 USD 다.
-            case "zero-limit" -> OverridableLiveProperties.during(gate, with(open, open.allowedAccounts(), BigDecimal.ZERO, open.digestKeyFile()));
+            case "no-key" -> OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(open.allowedAccounts(), ""));
+            case "no-accounts" -> OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(List.of(), open.digestKeyFile()));
             case "legacy-protocol" -> {
                 var legacy = producer.request(profile, session, session, UUID.randomUUID().toString(), EXECUTION_TOOL,
                     "create_order", ARGS.replace("002", "003"));
                 jdbc.update("update connector_action_execution set protocol = 'approval-claim-v1' where action_id = ?", action(legacy).id());
             }
             // 재기동하며 key 를 바꾼 것과 같다. 앞서 만든 PENDING 줄이 이전 key 의 열린 줄이 된다.
-            default -> OverridableLiveProperties.during(gate, with(open, open.allowedAccounts(), open.maxOrderAmountUsd(), ROTATED_DIGEST_KEY));
+            default -> OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(open.allowedAccounts(), ROTATED_DIGEST_KEY));
         }
         long rows = rows();
         var answer = prepare(UUID.randomUUID().toString(), trade("create_order", ARGS.replace("002", "004")));
@@ -310,13 +307,13 @@ class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
     @Test
     @DisplayName("허용 목록 항목의 메일이 다른 사용자면 준비부터 거절하고, 같은 계좌를 두 항목에 적으면 설정을 만들지 못한다")
     void allowListEntryOfAnotherUserRejectsPreparation() {
-        OverridableLiveProperties.during(gate, financial(true, List.of("7:other-" + user.email()), gate.current()));
+        OverridableLiveProperties.during(gate, financial(true, List.of("7:other-" + user.email())));
         var answer = prepare(UUID.randomUUID().toString(), trade("create_order", ARGS));
         assertThat(answer.allowed()).isFalse();
         assertThat(answer.actionId()).isNull();
         assertThat(rows()).isZero();
         assertThat(counters().path("prepare").intValue()).isZero();
-        assertThatThrownBy(() -> financial(true, List.of("7:" + user.email(), "7:other-" + user.email()), gate.current()))
+        assertThatThrownBy(() -> financial(true, List.of("7:" + user.email(), "7:other-" + user.email())))
             .isInstanceOf(IllegalStateException.class);
     }
 
@@ -350,84 +347,17 @@ class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
     }
 
 
-    @Test
-    @DisplayName("USD 금액 주문은 원화 상한이 0 이어도 USD 한 건 상한 안이면 지나고 넘으면 거절한다")
-    void usdAmountOrderUsesUsdLimitOnly() {
-        OverridableLiveProperties.during(gate, limits("30", "100"));
-        var within = prepare(UUID.randomUUID().toString(), trade("create_order", amountOrder("25")));
-        assertThat(action(within).status()).isEqualTo(ActionStatus.PENDING);
-        var over = prepare(UUID.randomUUID().toString(), trade("create_order", amountOrder("31")));
-        assertThat(over.actionId()).isNull();
-        assertThat(rows()).isEqualTo(1);
-        assertThat(counters().path("financial").intValue()).isZero();
-    }
-
-
-    @Test
-    @DisplayName("하루 합계는 승인한 주문만 세고 PENDING 은 세지 않아 상한을 넘는 준비만 거절한다")
-    void dailyTotalCountsApprovedOrdersOnly() {
-        OverridableLiveProperties.during(gate, limits("30", "30"));
-        var spent = prepare(UUID.randomUUID().toString(), trade("create_order", amountOrder("20")));
-        assertThat(publicApproval.approve(user, spent.actionId(), null, false).status()).isEqualTo(ActionStatus.SUCCEEDED);
-        // 20 과 더해 31 이라 넘는다.
-        var over = prepare(UUID.randomUUID().toString(), trade("create_order", amountOrder("11")));
-        assertThat(over.actionId()).isNull();
-        assertThat(rows()).isEqualTo(1);
-        // 20 과 더해 30 이라 상한 안이다. 이 대조군이 있어야 앞의 거절이 상한 때문임이 드러난다.
-        var within = prepare(UUID.randomUUID().toString(), trade("create_order", amountOrder("10")));
-        assertThat(action(within).status()).isEqualTo(ActionStatus.PENDING);
-        assertThat(rows()).isEqualTo(2);
-        assertThat(counters().path("financial").intValue()).isEqualTo(1);
-    }
-
-
-    @Test
-    @DisplayName("준비가 사용자 상한에 걸리면 답이 걸린 상한과 오늘 남은 한도를 밝히고 금융 POST 를 보내지 않는다")
-    void limitRejectionNamesLimitAndRemaining() {
-        OverridableLiveProperties.during(gate, limits("30", "100"));
-        // 운영 하루 최대치는 100 이고 사용자는 40 으로 낮췄다.
-        jdbc.update("update app_user set limit_daily_amount_usd = 40, limit_updated_at = current_timestamp where id = ?", user.id());
-        var spent = prepare(UUID.randomUUID().toString(), trade("create_order", amountOrder("25")));
-        assertThat(publicApproval.approve(user, spent.actionId(), null, false).status()).isEqualTo(ActionStatus.SUCCEEDED);
-        var over = prepare(UUID.randomUUID().toString(), trade("create_order", amountOrder("20")));
-        assertThat(over.allowed()).isFalse();
-        assertThat(over.actionId()).isNull();
-        assertThat(over.message()).contains("하루 달러 합계 40 USD").contains("오늘 남은 한도: 15 USD").contains("order_limit_change");
-        assertThat(rows()).isEqualTo(1);
-        assertThat(counters().path("financial").intValue()).isEqualTo(1);
-        // 한 건 상한은 운영 최대치 30 이다. 남은 한도는 같은 하루 합계에서 낸다.
-        var single = prepare(UUID.randomUUID().toString(), trade("create_order", amountOrder("31")));
-        assertThat(single.message()).contains("한 건 달러 금액 30 USD").contains("오늘 남은 한도: 15 USD");
-    }
-
-
-    @Test
-    @DisplayName("주문 승인 카드 요약은 그 통화의 한 건 상한, 하루 상한, 오늘 쓴 금액과 남은 한도를 싣는다")
-    void summaryCarriesLimitStatus() {
-        OverridableLiveProperties.during(gate, limits("30", "100"));
-        jdbc.update("update app_user set limit_daily_amount_usd = 50, limit_updated_at = current_timestamp where id = ?", user.id());
-        var spent = prepare(UUID.randomUUID().toString(), trade("create_order", amountOrder("20.0000001")));
-        assertThat(publicApproval.approve(user, spent.actionId(), null, false).status()).isEqualTo(ActionStatus.SUCCEEDED);
-        var pending = prepare(UUID.randomUUID().toString(), trade("create_order", amountOrder("10")));
-        var limits = summaries.summaryOf(user, pending.actionId()).orElseThrow().limits();
-        assertThat(limits.currency()).isEqualTo("USD");
-        assertThat(limits.orderLimit()).isEqualTo("30");
-        assertThat(limits.quantityLimit()).isEqualTo("1000");
-        assertThat(limits.dailyLimit()).isEqualTo("50");
-        assertThat(limits.spentToday()).isEqualTo("20.0000001");
-        assertThat(limits.remainingToday()).isEqualTo("29.9999999");
-    }
-
-
-    @Test
-    @DisplayName("가격 없는 수량 주문은 금액을 미리 알 수 없어 거절한다")
-    void marketQuantityOrderWithoutPriceIsRejected() {
+    @ParameterizedTest
+    @ValueSource(strings = {"0.1", "1001"})
+    @DisplayName("시장가 수량 매도는 주문가 없이 승인과 claim 을 지나 한 번 전송된다")
+    void marketQuantityOrderWithoutPricePassesApproval(String quantity) {
         var answer = prepare(UUID.randomUUID().toString(),
-            trade("create_order", "{\"symbol\":\"ABC\",\"side\":\"SELL\",\"orderType\":\"MARKET\",\"quantity\":\"0.1\"}"));
+            trade("create_order", "{\"symbol\":\"ABC\",\"side\":\"SELL\",\"orderType\":\"MARKET\",\"quantity\":\"" + quantity + "\"}"));
+
         assertThat(answer.allowed()).isFalse();
-        assertThat(answer.actionId()).isNull();
-        assertThat(rows()).isZero();
-        assertThat(counters().path("financial").intValue()).isZero();
+        assertThat(answer.actionId()).isNotNull();
+        assertThat(publicApproval.approve(user, answer.actionId(), null, false).status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(counters().path("financial").intValue()).isEqualTo(1);
     }
 
 
@@ -531,7 +461,7 @@ class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
     @DisplayName("같은 대화에서 앞선 준비가 실패했어도 다시 요청하면 승인 카드를 만들고, 실패 답은 같은 요청이 있을 수 있다고 짐작하게 하지 않는다")
     void failedPrepareDoesNotBlockLaterRequestInSameConversation() {
         var open = gate.current();
-        OverridableLiveProperties.during(gate, with(open, List.of(), open.maxOrderAmountUsd(), open.digestKeyFile()));
+        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(List.of(), open.digestKeyFile()));
         var failed = prepare(UUID.randomUUID().toString(), trade("create_order", ARGS));
         assertThat(failed.actionId()).isNull();
         assertThat(failed.message()).isEqualTo(ConnectorFinancialIntake.FINANCIAL_UNAVAILABLE_MESSAGE.text())
@@ -634,20 +564,6 @@ class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
 
     ConnectorPolicyAnswer prepare(String toolCallId, String body) {
         return publicPolicy.decide(profile, session, session, toolCallId, PREPARE_TOOL, "prepare_trade", body);
-    }
-
-
-    /** 이 사용자에게 계좌를 열고 원화 상한은 0, USD 한 건 상한과 하루 상한만 둔다. */
-    ConnectorFinancialProperties limits(String maxOrderUsd, String maxDailyUsd) {
-        return new ConnectorFinancialProperties(owned("7"), BigDecimal.ZERO, new BigDecimal(maxOrderUsd), new BigDecimal("1000"),
-            BigDecimal.ZERO, new BigDecimal(maxDailyUsd), TEST_DIGEST_KEY);
-    }
-
-
-    static ConnectorFinancialProperties with(ConnectorFinancialProperties base, List<String> accounts, BigDecimal maxOrderUsd,
-        String keyFile) {
-        return new ConnectorFinancialProperties(accounts, base.maxOrderAmountKrw(), maxOrderUsd, base.maxOrderQuantity(),
-            base.maxDailyAmountKrw(), base.maxDailyAmountUsd(), keyFile);
     }
 
 
