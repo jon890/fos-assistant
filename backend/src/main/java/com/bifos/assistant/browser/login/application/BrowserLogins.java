@@ -287,6 +287,11 @@ public class BrowserLogins {
                 return state(entry, null);
             }
             Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
+            if (!login && entry.step == LoginStep.SETTLED && entry.password != null) {
+                // 카드로 넣어 휴대폰 승인을 기다리던 로그인을 화면으로 마쳤다. 「로그인을 마쳤어요」 처럼 카드로 넣은 값을 저장한다
+                finish(entry);
+                return state(entry, null);
+            }
             if (login || !savedLogins.available()) {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of(), null, null);
             }
@@ -335,7 +340,8 @@ public class BrowserLogins {
         entry.lock.lock();
         try {
             entry.ended = true;
-            if (done && !entry.finished && entry.step == LoginStep.SETTLED) {
+            // 다시 넣어 달라는 중에 닫았으면 사람이 「저장 안 함」 을 고른 것이라 저장하지 않는다
+            if (done && !entry.finished && entry.step == LoginStep.SETTLED && !entry.reenter) {
                 finish(entry);
                 return;
             }

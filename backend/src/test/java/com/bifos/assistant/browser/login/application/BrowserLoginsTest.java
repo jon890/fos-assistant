@@ -538,4 +538,30 @@ class BrowserLoginsTest {
         assertThat(done.notice()).isEqualTo("saved");
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
     }
+
+
+    @Test
+    @DisplayName("휴대폰 승인을 기다리던 카드 로그인을 원격 화면으로 마치면 카드로 넣은 값을 저장하고, 다시 넣어 달라는 중의 「저장 안 함」 은 저장하지 않는다")
+    void settledCardFinishedOnScreen() {
+        UUID key = UUID.randomUUID();
+        LoginValues first = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(first)))
+            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        logins.submit(OWNER, key, STUCK, first);
+        logins.screen(OWNER, key, STUCK);
+
+        assertThat(logins.done(OWNER, key).notice()).isEqualTo("saved");
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+
+        // 감지도 카드 값도 없이 다시 넣어 달라는 중에 「저장 안 함」 으로 닫으면 저장하지 않는다
+        UUID other = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        logins.screen(OWNER, other, STUCK);
+        assertThat(logins.done(OWNER, other).notice()).isEqualTo("reenter");
+        logins.end(other, true);
+        assertThat(savedValues).hasSize(1);
+    }
 }
