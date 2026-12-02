@@ -148,8 +148,9 @@ export function takeApproval(env: Env) {
 export type Authority = ReturnType<typeof takeApproval>;
 
 /**
- * 이어 가기면 Control Plane 이 돌려준 남긴 탭과 단계다. 처음 실행이면 `null` 이다. 모양이 틀리면 거절이다.
- * 대시보드가 같은 모양을 이미 봤다. 탭은 사람에게 넘기며 이 플러그인이 남긴 탭이고 단계는 이 플러그인이 낸 값이다.
+ * 이어 가기 단계와 남긴 탭이다. 처음 실행이면 `null` 이다. 모양이 틀리면 거절이다.
+ * 대시보드가 같은 모양을 이미 봤다. `product` 와 `sheet` 는 탭이 있어야 하고, `start` 는 첫 호출이면 탭이 없다.
+ * `start` 와 `sheet` 는 나눈 흐름(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」)이고 새 Control Plane 만 보낸다.
  */
 export function readResume(authority: Authority) {
   const raw = authority.resume;
@@ -157,14 +158,21 @@ export function readResume(authority: Authority) {
   if (raw === undefined) return null;
   if (typeof raw !== "string") return reject();
   const value = strictJson(raw, 512);
+  const keys = Object.keys(value ?? {}).sort();
+  const tabbed = isDeepStrictEqual(keys, ["step", "tab"]);
   if (
-    !isDeepStrictEqual(Object.keys(value ?? {}).sort(), ["step", "tab"]) ||
-    typeof value.tab !== "string" ||
-    !/^[A-Za-z0-9]{1,128}$/.test(value.tab) ||
-    value.step !== "product"
+    !(tabbed || isDeepStrictEqual(keys, ["step"])) ||
+    (tabbed &&
+      (typeof value.tab !== "string" ||
+        !/^[A-Za-z0-9]{1,128}$/.test(value.tab))) ||
+    !["product", "start", "sheet"].includes(value.step) ||
+    (!tabbed && value.step !== "start")
   )
     return reject();
-  return { tab: value.tab as string, step: "product" as const };
+  return {
+    tab: tabbed ? (value.tab as string) : null,
+    step: value.step as "product" | "start" | "sheet",
+  };
 }
 
 const canonicalUuid = (value: unknown) =>

@@ -19,6 +19,7 @@ import {
   OPEN_LAYER_OPTION,
   OPEN_OPTION_LISTS,
   ORDER_SHEET_AMOUNT,
+  ORDER_SHEET_ITEMS,
   PAGE_PROBE,
   PRESS_BUY,
   PRESS_BUY_NOW,
@@ -88,6 +89,8 @@ export type ShopConfig = {
   buyNowDisabled?: boolean;
   /** 층 안의 수량 칸이 있는가. 기본은 있다. */
   quantityInput?: boolean;
+  /** 주문서의 주문 상품 줄(`ORDER_SHEET_ITEMS` 의 답). 없으면 읽지 못한 빈 목록이다. */
+  sheetItems?: unknown;
   /** 주문서의 두 금액. */
   amounts?: { total: number | null; summary: number | null };
   /** claim 응답 상태. 기본 200. */
@@ -488,6 +491,8 @@ export function startFakeShop(config: ShopConfig = {}) {
           } else if (buyNow === "new") newTab("sheet", SHEET_URL);
           return value(true);
         }
+        if (source === ORDER_SHEET_ITEMS)
+          return value(tab.screen === "sheet" ? (config.sheetItems ?? []) : null);
         if (source === ORDER_SHEET_AMOUNT && config.amountError) return fail();
         if (source === ORDER_SHEET_AMOUNT)
           return value(
