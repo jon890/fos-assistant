@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ReasoningCapability;
 import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.error.ApiException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,6 +32,9 @@ import org.springframework.stereotype.Service;
  * <p>profile 하나라도 목록을 읽지 못하면 그룹 목록을 만들지 않는다. 읽은 것만으로 교집합을 만들면 읽지 못한
  * profile 에서 못 도는 모델이 섞인다. 각 profile 의 목록은 {@link ModelOptionsService} 가 들고 있는 것을 쓰므로
  * 한 번이라도 읽은 profile 은 Hermes 가 답하지 않아도 옛 목록으로 계산한다.
+ *
+ * <p>고르는 목록에서 provider 선언의 개인 구독 provider 는 뺀다. 그 provider 는 공용 범주가 아니라 그 선언의 범주 단계표가
+ * 쓴다(ADR-20261201 / personal-subscription).
  */
 @Slf4j
 @Service
@@ -39,6 +43,7 @@ public class GroupModelCatalogService {
 
     private final AgentService agents;
     private final ModelOptionsService modelOptions;
+    private final ModelProviderDeclarations declarations;
 
 
     /**
@@ -94,7 +99,11 @@ public class GroupModelCatalogService {
                 lists.add(options.providers());
             }
         }
-        return new GroupModelCatalog(intersect(lists), ModelChoice.REASONING_EFFORTS);
+        Set<String> personal = declarations.personalProviders();
+        List<HermesModelCatalog.Provider> shared = intersect(lists).stream()
+            .filter(provider -> !personal.contains(provider.slug()))
+            .toList();
+        return new GroupModelCatalog(shared, ModelChoice.REASONING_EFFORTS);
     }
 
 
