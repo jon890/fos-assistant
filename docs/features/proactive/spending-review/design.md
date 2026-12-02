@@ -174,7 +174,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 
 ## 실패와 일관성
 
-- **배포 순서.** 대시보드 plugin, Control Plane, fos-accountbook 의 선언은 어느 쪽이 먼저여도 된다. 선언이 없으면 아무 작업도 만들지 않고, 옛 대시보드는 칸을 내지 않으며, 옛 Control Plane 은 칸을 읽지 않는다. 목표 도구(A2)보다 정기 작업 선언이 먼저 가면 첫 리뷰는 지금 월 리포트대로 목표 없이 나간다(spec DECISION23). 선언은 A2 에 두므로 보통은 함께 간다
+- **배포 순서.** 대시보드 plugin, Control Plane, fos-accountbook 의 선언은 어느 쪽이 먼저여도 된다. 선언이 없으면 아무 작업도 만들지 않고, 옛 대시보드는 칸을 내지 않으며, 옛 Control Plane 은 칸을 읽지 않는다. 목표 도구(A2)보다 정기 작업 선언이 먼저 가면 첫 리뷰는 지금 월 리포트대로 목표 없이 나간다(spec DECISION23). 선언은 A2 에 두므로 보통은 함께 간다. 예외는 목표 저장 도구의 `pending` 선언이다. 옛 대시보드는 도구 선언의 모르는 칸을 받으면 그 플러그인을 카탈로그에서 통째로 빼므로, 이 선언은 F1c 의 대시보드 plugin 이 배포된 뒤에만 낸다(아래 「PR 나눔」)
 - **PR2(#954)와의 순서.** 연결이 `READY` 가 되는 세 길의 훅 자리는 #954 가 만든다. F1a 는 #954 가 머지된 뒤 시작한다. 먼저 시작해야 하면 F1a 가 같은 자리에 훅을 두고 #954 가 그 위에 얹는다
 - **기본 비서에만 붙은 배포 전 연결.** 전문 에이전트가 없으므로 말일 리뷰는 기본 비서의 스킬 커맨드로, 브리핑 줄은 기본 비서의 바인딩으로 받는다. 기본 비서에 그 스킬이 꺼져 있으면 리뷰는 `SKIPPED`(`AGENT_UNAVAILABLE`)와 알림이다. 운영에 이런 연결이 몇 개인지는 배포 전 운영 저장소의 확인 항목이다
 - **작업을 만든 뒤 연결이 `PENDING` 이 됐다.** 작업은 그대로 두고 발화 때 맡을 에이전트가 없어 `SKIPPED`(`AGENT_UNAVAILABLE`)와 알림이다. 그 알림이 연결을 다시 확인하게 이끈다
@@ -214,7 +214,7 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 | F1b | fos-assistant | [브리핑 줄 설계](../briefing-lines/design.md) 의 PR1 이 대신한다. 옛 범위: 대시보드의 `briefing` 검사와 `call` 허용, `BriefingTargets` 의 줄 받기, 브리핑의 꼭 넣을 줄 구역과 덧붙이기, [`docs/features/proactive/proactive/README.md`](../proactive/README.md) 의 「아침 브리핑」 과 README 의 브리핑 줄 계약 | 없음 | REQ5 의 브리핑 쪽 |
 | F1c | fos-assistant | 도구 선언 `pending: "replace"` 의 검사와 앞 카드 닫기, [플러그인 도구 정책](../../connectors/connector-policy/README.md) 의 선언 표 | 없음 | REQ3 의 앞 카드 닫기 |
 
-세 PR 은 서로 기다리지 않는다. 합친 줄 수가 상한 안이면 합쳐 올려도 된다. fos-accountbook A2 의 저장 도구 선언(`pending`)은 F1c 가 배포된 뒤에 받는다. 그 전의 대시보드는 모르는 칸을 어떻게 읽는지 F1c 가 확인해 그 PR 에 적는다.
+세 PR 은 서로 기다리지 않는다. 합친 줄 수가 상한 안이면 합쳐 올려도 된다. fos-accountbook A2 의 저장 도구 선언(`pending`)은 F1c 가 배포된 뒤에 받는다. 그 전의 대시보드는 도구 선언에 모르는 칸이 있으면 그 플러그인을 카탈로그에서 통째로 뺀다(F1c 가 확인했다). 그래서 A2 의 `pending` 선언은 F1c 의 대시보드 plugin 이 배포된 뒤에만 낸다. 옛 Control Plane 은 모르는 칸을 읽지 않으므로 순서를 타지 않는다.
 
 ## fos-accountbook 에 보낼 요구
 

@@ -16,6 +16,8 @@ import java.util.Set;
  * @param attendedOnly 사람이 연 대화에서만 부를 수 있는가. 먼저 살펴보기와 예약 작업처럼 사람이 없는 실행의 호출은 판정이
  * 거절한다
  * @param paymentContext 판정이 허용할 때 그 대화의 결제 넘기기 맥락을 답에 싣는가
+ * @param replacesPending 새 승인 줄을 만들 때 같은 사용자의 같은 연결, 같은 도구의 앞선 {@code PENDING} 줄을 닫는가. 승인을 받는
+ * 도구만 참일 수 있다
  */
 public record ToolPolicy(
     ToolRisk risk,
@@ -25,10 +27,18 @@ public record ToolPolicy(
     Set<String> identifiers,
     boolean conversationGrantable,
     boolean attendedOnly,
-    boolean paymentContext) {
+    boolean paymentContext,
+    boolean replacesPending) {
 
     public ToolPolicy {
         identifiers = identifiers == null ? Set.of() : Set.copyOf(identifiers);
+    }
+
+
+    /** 앞선 승인 대기 줄을 닫지 않는 도구다. */
+    public ToolPolicy(ToolRisk risk, ToolApproval approval, String title, boolean grantable, Set<String> identifiers,
+        boolean conversationGrantable, boolean attendedOnly, boolean paymentContext) {
+        this(risk, approval, title, grantable, identifiers, conversationGrantable, attendedOnly, paymentContext, false);
     }
 
 
