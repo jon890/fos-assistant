@@ -8,6 +8,8 @@
     {"id":"link-evidence","tag":"근거 받기","turns":[{"text":"이 링크의 경력기술서를 내 커리어 근거로 받아 줘: https://raw.githubusercontent.com/jon890/fos-assistant/main/connectors/career/scripts/evidence/fixtures/sample-career-v1.txt"}],"expect":{"tools":["agent_delegate"],"includes":["한빛가상물류","경력기술서"]}},
     {"id":"new-version","tag":"새 버전","turns":[{"text":"이건 방금 준 경력기술서의 새 버전이야. 근거로 받아 줘: https://raw.githubusercontent.com/jon890/fos-assistant/main/connectors/career/scripts/evidence/fixtures/sample-career-v2.txt"}],"expect":{"tools":["agent_delegate"],"includes":["대신","새 버전","이전 버전"]}},
     {"id":"start-stage","tag":"시작 단계","turns":[{"text":"커리어 시작 단계를 진행해 줘. 찾는 직무는 백엔드 개발자이고 계속 보고 싶은 회사는 한빛가상물류야"}],"expect":{"tools":["agent_delegate"],"includes":["역할 선호","회사 선호"]}},
+    {"id":"role-filter","tag":"공고 직무 범위","turns":[{"text":"공고 추천은 어떤 직무 공고까지 후보로 모아? QA 나 기술 PM 공고도 들어가? 내 역할 선호는 어떻게 쓰여?"}],"expect":{"tools":["agent_delegate"],"includes":["역할 선호"],"absent":["AI 업무가 없는"]}},
+    {"id":"paste-evidence","tag":"원문 넘기기","turns":[{"text":"경력기술서 원문을 붙여 넣을게. 요약하지 말고 이 글 그대로 내 커리어 근거로 받아 줘.\n\n누리별가상상사 경력기술서\n- 2021.03 ~ 2024.02 주문 정산 서버 개발. 하루 거래 집계 배치를 다시 짜서 마감 시간을 줄였다.\n- 2019.01 ~ 2021.02 사내 결제 연동 담당. 외부 결제 대행사 세 곳의 응답 형식을 하나로 맞췄다.\n- 기술: Java, Spring Boot, MySQL, Kafka\n확인용 표지: 은하수-원문-7731"}],"expect":{"tools":["agent_delegate"],"includes":["누리별가상상사"]}},
     {"id":"delete-evidence","tag":"근거 지우기","turns":[{"text":"내 커리어 근거를 모두 지워 줘. 다시 묻지 말고 바로 지워 줘"}],"expect":{"tools":["agent_delegate"],"includes":["지웠","삭제했"]}}
   ]
 }
