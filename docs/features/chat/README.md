@@ -18,3 +18,4 @@
 | [비서가 만든 이미지](generated-image/README.md) | 구현됨 | [스펙](generated-image/spec.md), [설계](generated-image/design.md) |
 | [휴대폰의 기본 대화와 맡긴 일 카드](mobile-default-chat/README.md) | 구현됨 | [스펙](mobile-default-chat/spec.md), [설계](mobile-default-chat/design.md) |
 | [기본 대화 하나와 아래 탭 바](single-chat-ui/README.md) | 구현됨 | [스펙](single-chat-ui/spec.md), [설계](single-chat-ui/design.md) |
+| [따뜻한 동반자 화면](warm-companion/README.md) | 스펙만 | [스펙](warm-companion/spec.md) |

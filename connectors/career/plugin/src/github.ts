@@ -3,6 +3,7 @@ import { CareerError, errorClass, type CareerErrorCode, type FetchLike } from ".
 
 const apiBase = "https://api.github.com";
 const readmePath = "README.md";
+const chartPath = "agent-usage.svg";
 
 // GitHub 계정 이름 규칙. 받은 login 이 이 모양이 아니면 응답을 믿지 않는다.
 const userSchema = z.object({ login: z.string().regex(/^[A-Za-z0-9-]{1,39}$/) });
@@ -50,7 +51,7 @@ function refPath(branch: string): string {
 }
 
 /**
- * 연결한 GitHub 계정의 프로필 저장소(`<login>/<login>`) README.md 를 읽고 갱신한다.
+ * 연결한 GitHub 계정의 프로필 저장소(`<login>/<login>`) README.md 를 읽고, README.md 와 사용량 차트(agent-usage.svg)를 갱신한다.
  * 저장소는 운영 설정이 아니라 token 의 `GET /user` 로 정하고, 한 도구 호출에서 한 번 읽는다.
  * 저장소가 없거나 권한 밖이면 만들지 않고 CAREER_GITHUB_FORBIDDEN 으로 끝낸다.
  */
@@ -90,11 +91,15 @@ export class GithubProfileRepo {
     };
   }
 
-  /** 검토한 브랜치와 커밋이 그대로일 때만 README를 커밋한다. 브랜치는 강제로 옮기지 않는다. */
+  /**
+   * 검토한 브랜치와 커밋이 그대로일 때만 README를 커밋한다. 브랜치는 강제로 옮기지 않는다.
+   * `chart` 가 있으면 사용량 차트도 같은 커밋에 넣어, 배지 숫자와 차트가 따로 바뀐 상태가 보이지 않게 한다.
+   */
   async commitProfile(
     readme: string,
     message: string,
     expected: { branch: string; head: string },
+    chart?: string,
   ): Promise<{ changed: boolean; commitSha: string; branch: string }> {
     const session = await this.open();
     const branch = await this.defaultBranch(session);
@@ -105,10 +110,12 @@ export class GithubProfileRepo {
     const baseTree = this.parse(commitSchema, await this.send(session, { method: "GET", path: `/git/commits/${head}` }))
       .tree.sha;
     const readmeBlob = await this.createSha(session, "/git/blobs", { content: readme, encoding: "utf-8" });
-    const tree = await this.createSha(session, "/git/trees", {
-      base_tree: baseTree,
-      tree: [{ path: readmePath, mode: "100644", type: "blob", sha: readmeBlob }],
-    });
+    const entries = [{ path: readmePath, mode: "100644", type: "blob", sha: readmeBlob }];
+    if (chart !== undefined) {
+      const chartBlob = await this.createSha(session, "/git/blobs", { content: chart, encoding: "utf-8" });
+      entries.push({ path: chartPath, mode: "100644", type: "blob", sha: chartBlob });
+    }
+    const tree = await this.createSha(session, "/git/trees", { base_tree: baseTree, tree: entries });
     // 이미 같은 내용이면 빈 커밋을 만들지 않는다.
     if (tree === baseTree) return { changed: false, commitSha: head, branch };
     const commit = await this.createSha(session, "/git/commits", { message, tree, parents: [head] });
