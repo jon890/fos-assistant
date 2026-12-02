@@ -47,6 +47,13 @@ public class ConnectorBrowserRuns implements BrowserRunCards, BrowserRunOrigins 
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean running(long rootExecutionId) {
+        return executions.existsByIdAndStatus(rootExecutionId, ExecutionStatus.RUNNING);
+    }
+
+
     /**
      * 그 사용자의 「내 브라우저」 를 쓰는 플러그인 호출이 어느 루트 실행의 것인지 찾는다. 후보는 둘이다. 도는 실행 가운데 마지막으로 시작한
      * 도구가 그런 플러그인 도구이거나 다리 도구({@code tool_call})인 실행, 답이 끝난 뒤 승인해 실행 중인 그런 플러그인의 승인 줄이다. 중계가 그

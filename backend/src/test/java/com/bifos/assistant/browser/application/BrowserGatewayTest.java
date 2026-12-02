@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.runcard.application.BrowserRunTabs;
+import com.bifos.assistant.browser.runcard.application.FakeRunCards;
 import java.util.List;
 import java.util.ArrayList;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -65,7 +66,7 @@ class BrowserGatewayTest {
     private final Set<String> keptTabs = new HashSet<>();
     private final List<Instant> keptSince = new ArrayList<>();
     private final Map<Long, Long> runRoots = new HashMap<>();
-    private final BrowserRunTabs runTabs = new BrowserRunTabs(root -> false, Clock.systemUTC());
+    private final BrowserRunTabs runTabs = new BrowserRunTabs(FakeRunCards.allRunning(), Clock.systemUTC());
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
 
 

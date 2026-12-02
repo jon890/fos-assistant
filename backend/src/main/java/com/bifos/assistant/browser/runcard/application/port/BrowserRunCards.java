@@ -9,4 +9,8 @@ public interface BrowserRunCards {
 
     /** 그 루트 실행의 트리가 띄운 열린 사람 카드가 있는가. */
     boolean waiting(long rootExecutionId);
+
+
+    /** 그 루트 실행이 아직 도는가. */
+    boolean running(long rootExecutionId);
 }

@@ -49,7 +49,7 @@ class TurnCancellationCloseTest {
 
         turns.close(turns.open(1L, 10L));
 
-        assertThat(closed).containsExactly(new TurnClosed(10L, false, null));
+        assertThat(closed).containsExactly(new TurnClosed(10L, false));
     }
 
 
@@ -63,7 +63,7 @@ class TurnCancellationCloseTest {
         turns.markStopped(handle);
         turns.close(handle);
 
-        assertThat(closed).containsExactly(new TurnClosed(10L, true, null));
+        assertThat(closed).containsExactly(new TurnClosed(10L, true));
     }
 
 
@@ -78,7 +78,7 @@ class TurnCancellationCloseTest {
 
         turns.close(turns.open(1L, 10L));
 
-        assertThat(closed).containsExactly(new TurnClosed(10L, false, null));
+        assertThat(closed).containsExactly(new TurnClosed(10L, false));
     }
 
 

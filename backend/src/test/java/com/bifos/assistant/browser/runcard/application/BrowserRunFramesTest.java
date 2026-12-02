@@ -28,7 +28,7 @@ class BrowserRunFramesTest {
     private static final long OWNER = 7L;
     private static final URI CDP = URI.create("http://cdp.invalid");
 
-    private final BrowserRunTabs runTabs = new BrowserRunTabs(root -> false, Clock.systemUTC());
+    private final BrowserRunTabs runTabs = new BrowserRunTabs(FakeRunCards.allRunning(), Clock.systemUTC());
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final CdpTargets targets = mock(CdpTargets.class);
     private final CdpConnector connector = mock(CdpConnector.class);
