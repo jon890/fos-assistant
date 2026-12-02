@@ -89,7 +89,10 @@ export function baseTradingDay(
 }
 
 /** 실패하거나 마감을 넘기면 null 이다. 마감은 도구가 불린 시각(`clock`)부터 잰다. */
-async function optional<T>(work: Promise<T>, deadline: number): Promise<T | null> {
+async function optional<T>(
+  work: Promise<T>,
+  deadline: number,
+): Promise<T | null> {
   try {
     return await withDeadline(work, deadline);
   } catch {
@@ -115,9 +118,11 @@ async function assetLine(
   const daily = isObject(holdings.dailyProfitLoss)
     ? holdings.dailyProfitLoss
     : {};
-  const valueKrw = numberOf(isObject(marketValue) ? marketValue.krw : null) ?? 0;
+  const valueKrw =
+    numberOf(isObject(marketValue) ? marketValue.krw : null) ?? 0;
   const valueUsd = numberOf(isObject(marketValue) ? marketValue.usd : null);
-  const dailyKrw = numberOf(isObject(daily.amount) ? daily.amount.krw : null) ?? 0;
+  const dailyKrw =
+    numberOf(isObject(daily.amount) ? daily.amount.krw : null) ?? 0;
   const dailyUsd = numberOf(isObject(daily.amount) ? daily.amount.usd : null);
   const dailyRate = numberOf(daily.rate);
   const needsRate = Boolean(valueUsd) || Boolean(dailyUsd);
@@ -148,7 +153,9 @@ async function assetLine(
         )
       : Promise.resolve(null),
   ]);
-  const usdKrw = numberOf(isObject(exchange?.result) ? exchange.result.midRate : null);
+  const usdKrw = numberOf(
+    isObject(exchange?.result) ? exchange.result.midRate : null,
+  );
 
   const rateText = dailyRate === null ? "" : `(${percent(dailyRate)})`;
   let total: string;
@@ -215,19 +222,32 @@ async function recentOrders(
     const found: Row[] = [];
     let cursor: string | null = null;
     do {
-      const query = new URLSearchParams({ status: "CLOSED", ...range, limit: PAGE_LIMIT });
+      const query = new URLSearchParams({
+        status: "CLOSED",
+        ...range,
+        limit: PAGE_LIMIT,
+      });
       if (cursor !== null) query.set("cursor", cursor);
-      const page = (await client.request("/api/v1/orders", { account: true, query })).result;
+      const page = (
+        await client.request("/api/v1/orders", { account: true, query })
+      ).result;
       found.push(...rows(page?.orders));
-      cursor = page?.hasNext === true && typeof page.nextCursor === "string" ? page.nextCursor : null;
-    } while (cursor !== null && clock.now() - started < BRIEFING_BUDGET.optional);
+      cursor =
+        page?.hasNext === true && typeof page.nextCursor === "string"
+          ? page.nextCursor
+          : null;
+    } while (
+      cursor !== null &&
+      clock.now() - started < BRIEFING_BUDGET.optional
+    );
     return found;
   })();
   const [openPage, closedOrders] = await Promise.all([open, closed]);
   const seen = new Set<string>();
   return [...rows(openPage.result?.orders), ...closedOrders].filter((order) => {
     const time = Date.parse(order.orderedAt);
-    if (typeof order.orderId !== "string" || seen.has(order.orderId)) return false;
+    if (typeof order.orderId !== "string" || seen.has(order.orderId))
+      return false;
     seen.add(order.orderId);
     return Number.isFinite(time) && time > now - DAY_MS && time <= now;
   });
@@ -251,7 +271,10 @@ async function triggeredBy(
       const envelope =
         clock.now() - started < BRIEFING_BUDGET.optional
           ? await optional(
-              client.request("/api/v1/conditional-orders", { account: true, query }),
+              client.request("/api/v1/conditional-orders", {
+                account: true,
+                query,
+              }),
               started + BRIEFING_BUDGET.optional,
             )
           : null;
@@ -262,7 +285,10 @@ async function triggeredBy(
           if (isObject(leg) && orderIds.has(leg.triggeredOrderId))
             matched.add(leg.triggeredOrderId);
       if (matched.size === orderIds.size) return { matched, exhausted: true };
-      cursor = page?.hasNext === true && typeof page.nextCursor === "string" ? page.nextCursor : null;
+      cursor =
+        page?.hasNext === true && typeof page.nextCursor === "string"
+          ? page.nextCursor
+          : null;
     } while (cursor !== null);
   }
   return { matched, exhausted: true };
@@ -270,8 +296,10 @@ async function triggeredBy(
 
 function fillState(order: Row): string {
   const execution = isObject(order.execution) ? order.execution : {};
-  if (execution.filledAt) return order.status === "PARTIAL_FILLED" ? "일부 체결됨" : "체결됨";
-  if (["CANCELED", "REJECTED"].includes(order.status)) return "체결되지 않고 끝남";
+  if (execution.filledAt)
+    return order.status === "PARTIAL_FILLED" ? "일부 체결됨" : "체결됨";
+  if (["CANCELED", "REJECTED"].includes(order.status))
+    return "체결되지 않고 끝남";
   return "아직 체결되지 않음";
 }
 
@@ -289,12 +317,15 @@ async function conditionalLines(
   );
   const shown = orders
     .filter((order) => matched.has(order.orderId) || !exhausted)
-    .sort((left, right) => Date.parse(left.orderedAt) - Date.parse(right.orderedAt));
+    .sort(
+      (left, right) => Date.parse(left.orderedAt) - Date.parse(right.orderedAt),
+    );
   if (shown.length === 0) return [];
 
   const names = new Map<string, string>();
   for (const item of rows(holdings.items))
-    if (typeof item.symbol === "string") names.set(item.symbol, label(item.name, item.symbol));
+    if (typeof item.symbol === "string")
+      names.set(item.symbol, label(item.name, item.symbol));
   const unknown = [...new Set(shown.map((order) => order.symbol))].filter(
     (symbol) => typeof symbol === "string" && !names.has(symbol),
   );
@@ -306,7 +337,8 @@ async function conditionalLines(
       started + BRIEFING_BUDGET.names,
     );
     for (const stock of rows(stocks?.result))
-      if (typeof stock.symbol === "string") names.set(stock.symbol, label(stock.name, stock.symbol));
+      if (typeof stock.symbol === "string")
+        names.set(stock.symbol, label(stock.name, stock.symbol));
   }
 
   return shown.map((order) => {
@@ -319,7 +351,10 @@ async function conditionalLines(
   });
 }
 
-export function registerBriefingTools(register: RegisterTool, client: Tossinvest) {
+export function registerBriefingTools(
+  register: RegisterTool,
+  client: Tossinvest,
+) {
   register("get_briefing_lines", {}, { readOnlyHint: true }, async () => {
     const started = clock.now();
     const now = Date.now();
@@ -327,7 +362,9 @@ export function registerBriefingTools(register: RegisterTool, client: Tossinvest
       client.request("/api/v1/holdings", { account: true }),
       recentOrders(client, now, started),
     ]);
-    const holdings = isObject(holdingsEnvelope.result) ? holdingsEnvelope.result : {};
+    const holdings = isObject(holdingsEnvelope.result)
+      ? holdingsEnvelope.result
+      : {};
     const [asset, conditional] = await Promise.all([
       assetLine(client, holdings, now, started),
       conditionalLines(client, holdings, orders, started),

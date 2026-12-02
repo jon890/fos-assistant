@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
 import manifest from "../assistant.json";
 import { BRIEFING_BUDGET } from "../src/briefing-tools.ts";
 import { createTossinvestServer } from "../src/server.ts";
@@ -40,7 +47,12 @@ const item = (
   lastPrice: "1",
   averagePurchasePrice: "1",
   marketValue: { purchaseAmount: "1", amount: "1", amountAfterCost: "1" },
-  profitLoss: { amount: "0", amountAfterCost: "0", rate: "0", rateAfterCost: "0" },
+  profitLoss: {
+    amount: "0",
+    amountAfterCost: "0",
+    rate: "0",
+    rateAfterCost: "0",
+  },
   dailyProfitLoss: { amount, rate },
   cost: { commission: "0", tax: null },
 });
@@ -61,11 +73,19 @@ const mixedHoldings = {
   ],
 };
 
-const session = (start: string, end: string) => ({ startTime: start, endTime: end });
+const session = (start: string, end: string) => ({
+  startTime: start,
+  endTime: end,
+});
 const krDay = (date: string, open = true) => ({
   date,
   integrated: open
-    ? { regularMarket: session(`${date}T09:00:00+09:00`, `${date}T15:30:00+09:00`) }
+    ? {
+        regularMarket: session(
+          `${date}T09:00:00+09:00`,
+          `${date}T15:30:00+09:00`,
+        ),
+      }
     : null,
 });
 /** 미국 정규장은 현지 날짜의 다음 날 KST 새벽에 끝난다. */
@@ -104,7 +124,11 @@ const condition = (triggeredOrderId: string | null, side = "SELL") => ({
   orderPrice: null,
   triggeredOrderId,
 });
-const conditional = (id: string, first: string | null, second?: string | null) => ({
+const conditional = (
+  id: string,
+  first: string | null,
+  second?: string | null,
+) => ({
   conditionalOrderId: id,
   type: second === undefined ? "SINGLE" : "OCO",
   status: "ORDERED",
@@ -117,7 +141,9 @@ const conditional = (id: string, first: string | null, second?: string | null) =
   createdAt: "2025-01-02T09:00:00+09:00",
 });
 const page = (conditionalOrders: unknown[], nextCursor: string | null = null) =>
-  json({ result: { conditionalOrders, nextCursor, hasNext: nextCursor !== null } });
+  json({
+    result: { conditionalOrders, nextCursor, hasNext: nextCursor !== null },
+  });
 
 function server(fake: FakeToss) {
   return createTossinvestServer({
@@ -181,7 +207,11 @@ describe("get_briefing_lines", () => {
       orders(fake, [], []);
       calendars(
         fake,
-        { today: krDay("2026-12-02"), previousBusinessDay: krDay("2026-12-01"), nextBusinessDay: krDay("2026-12-03") },
+        {
+          today: krDay("2026-12-02"),
+          previousBusinessDay: krDay("2026-12-01"),
+          nextBusinessDay: krDay("2026-12-03"),
+        },
         {
           today: usDay("2026-12-01", "2026-12-02T06:00:00+09:00"),
           previousBusinessDay: usDay("2026-11-28", "2026-11-29T03:00:00+09:00"),
@@ -200,10 +230,9 @@ describe("get_briefing_lines", () => {
       ]);
       // 24시간 안 주문이 없으면 조건주문 목록을 읽지 않는다.
       expect(fake.seen("GET", "/api/v1/conditional-orders")).toHaveLength(0);
-      expect(fake.seen("GET", "/api/v1/orders").map((r) => r.query.get("from"))).toEqual([
-        "2026-12-01",
-        "2026-12-01",
-      ]);
+      expect(
+        fake.seen("GET", "/api/v1/orders").map((r) => r.query.get("from")),
+      ).toEqual(["2026-12-01", "2026-12-01"]);
     } finally {
       fake.stop();
     }
@@ -215,15 +244,25 @@ describe("get_briefing_lines", () => {
       fake.on("GET", "/api/v1/holdings", {
         result: {
           ...emptyHoldings,
-          marketValue: { amount: { krw: "1000000", usd: null }, amountAfterCost: { krw: "1000000", usd: null } },
-          dailyProfitLoss: { amount: { krw: "-20000", usd: null }, rate: "-0.0196" },
+          marketValue: {
+            amount: { krw: "1000000", usd: null },
+            amountAfterCost: { krw: "1000000", usd: null },
+          },
+          dailyProfitLoss: {
+            amount: { krw: "-20000", usd: null },
+            rate: "-0.0196",
+          },
           items: [item("005930", "삼성전자", "KR", "-0.0196", "-20000")],
         },
       });
       orders(fake, [], []);
       calendars(
         fake,
-        { today: krDay("2026-12-02", false), previousBusinessDay: krDay("2026-11-28"), nextBusinessDay: krDay("2026-12-03") },
+        {
+          today: krDay("2026-12-02", false),
+          previousBusinessDay: krDay("2026-11-28"),
+          nextBusinessDay: krDay("2026-12-03"),
+        },
         null,
       );
 
@@ -272,7 +311,11 @@ describe("get_briefing_lines", () => {
       const filled = order("o-20h", "005930", "SELL", NOW - 20 * HOUR, true);
       // 어제 날짜라 주문 목록 범위 안이지만 24시간 밖이다.
       const old = order("o-25h", "005930", "SELL", NOW - 25 * HOUR, true);
-      const canceled = { ...order("o-canceled", "000660", "SELL", NOW - 3 * HOUR, false), status: "CANCELED", canceledAt: kst(NOW - 2 * HOUR) };
+      const canceled = {
+        ...order("o-canceled", "000660", "SELL", NOW - 3 * HOUR, false),
+        status: "CANCELED",
+        canceledAt: kst(NOW - 2 * HOUR),
+      };
       const human = order("o-human", "AAPL", "BUY", NOW - 5 * HOUR, true);
       const pending = order("o-pending", "NVDA", "BUY", NOW - 2 * HOUR, false);
       orders(fake, [pending], [filled, old, human, canceled]);
@@ -282,11 +325,20 @@ describe("get_briefing_lines", () => {
         expect(request.query.get("limit")).toBe("100");
         if (status === "OPEN" && request.query.get("cursor") === null)
           return page([conditional("c-watch", null)], "p2");
-        if (status === "OPEN") return page([conditional("c-old", null, "o-pending")]);
-        return page([conditional("c-20h", "o-20h"), conditional("c-25h", "o-25h"), conditional("c-canceled", "o-canceled")]);
+        if (status === "OPEN")
+          return page([conditional("c-old", null, "o-pending")]);
+        return page([
+          conditional("c-20h", "o-20h"),
+          conditional("c-25h", "o-25h"),
+          conditional("c-canceled", "o-canceled"),
+        ]);
       });
       fake.on("GET", "/api/v1/stocks", {
-        result: [stockInfo("005930", "삼성전자"), stockInfo("000660", "SK하이닉스"), stockInfo("NVDA", "Fake Nvidia")],
+        result: [
+          stockInfo("005930", "삼성전자"),
+          stockInfo("000660", "SK하이닉스"),
+          stockInfo("NVDA", "Fake Nvidia"),
+        ],
       });
 
       expect(await lines(fake)).toEqual([
@@ -295,7 +347,9 @@ describe("get_briefing_lines", () => {
         "조건주문 발동: Fake Nvidia 매수 주문(2026-12-02 05:00), 아직 체결되지 않음",
       ]);
       expect(fake.seen("GET", "/api/v1/conditional-orders")).toHaveLength(3);
-      expect(fake.seen("GET", "/api/v1/stocks")[0]!.query.get("symbols")).toBe("005930,000660,NVDA");
+      expect(fake.seen("GET", "/api/v1/stocks")[0]!.query.get("symbols")).toBe(
+        "005930,000660,NVDA",
+      );
     } finally {
       fake.stop();
     }
@@ -311,7 +365,9 @@ describe("get_briefing_lines", () => {
         waits.skipped += 7_500;
         return page([conditional("c-other", null)], "next");
       });
-      fake.on("GET", "/api/v1/stocks", { result: [stockInfo("005930", "삼성전자")] });
+      fake.on("GET", "/api/v1/stocks", {
+        result: [stockInfo("005930", "삼성전자")],
+      });
 
       expect(await lines(fake)).toEqual([
         "주문: 삼성전자 매수 주문(2026-12-02 06:00), 체결됨. 조건주문으로 나간 주문인지 확인하지 못함",
@@ -368,7 +424,11 @@ describe("get_briefing_lines", () => {
     const fake = new FakeToss();
     try {
       fake.on("GET", "/api/v1/holdings", { result: emptyHoldings });
-      orders(fake, [], [order("o-old", "005930", "SELL", NOW - 30 * HOUR, true)]);
+      orders(
+        fake,
+        [],
+        [order("o-old", "005930", "SELL", NOW - 30 * HOUR, true)],
+      );
 
       expect(await lines(fake)).toEqual([]);
       expect(fake.seen("GET", "/api/v1/conditional-orders")).toHaveLength(0);
@@ -395,13 +455,17 @@ describe("get_briefing_lines", () => {
 
 describe("브리핑 선언", () => {
   test("줄 도구는 승인 없는 읽기이고 인자가 없다", async () => {
-    const policy = (manifest.tools as unknown as Record<string, Record<string, string>>).get_briefing_lines!;
+    const policy = (
+      manifest.tools as unknown as Record<string, Record<string, string>>
+    ).get_briefing_lines!;
     expect(manifest.briefing.tool).toBe("get_briefing_lines");
     expect([policy.risk, policy.approval]).toEqual(["READ", "none"]);
     const fake = new FakeToss();
     try {
       await withMcp(server(fake), async (client) => {
-        const listed = (await client.listTools()).tools.find((t) => t.name === "get_briefing_lines")!;
+        const listed = (await client.listTools()).tools.find(
+          (t) => t.name === "get_briefing_lines",
+        )!;
         expect(listed.annotations?.readOnlyHint).toBe(true);
         expect(Object.keys(listed.inputSchema.properties ?? {})).toEqual([]);
       });
