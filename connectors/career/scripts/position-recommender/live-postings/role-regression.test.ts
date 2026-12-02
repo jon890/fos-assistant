@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { postingFromTossApiJob } from "./adapters/toss.ts";
 import { parseDaangnJob } from "./adapters/daangn-careers.ts";
+import { isKoreaEngineeringJob } from "./adapters/line-careers.ts";
 import { postingFromWantedDetail } from "./adapters/wanted.ts";
 import { parseWoowahanRecruit } from "./adapters/woowahan-careers.ts";
 import { buildPostingCandidatePool } from "./candidate_pool.ts";
@@ -265,4 +266,21 @@ test("원티드 상세의 소개에서 AI 업무를 읽는다", () => {
   );
   expect(item).not.toBeNull();
   expect(policy.evaluate(item!, now)).toEqual({ eligible: true });
+});
+
+test("LINE 어댑터는 서버 분야가 아닌 기술 직무도 공통 직무 필터로 넘긴다", () => {
+  const job = (title: string, field: string, unit = "Engineering") => ({
+    strapiId: 1,
+    title,
+    publish: true,
+    is_public: true,
+    employment_type: [{ name: "Full-time" }],
+    job_unit: [{ name: unit }],
+    job_fields: [{ name: field }],
+    cities: [{ name: "Bundang" }],
+  });
+  expect(isKoreaEngineeringJob(job("Frontend Engineer", "Client-side"))).toBe(true);
+  expect(isKoreaEngineeringJob(job("QA Engineer", "QA"))).toBe(true);
+  expect(isKoreaEngineeringJob(job("Product Designer", "Design"))).toBe(false);
+  expect(isKoreaEngineeringJob(job("Frontend Engineer", "Client-side", "Business"))).toBe(false);
 });
