@@ -10,7 +10,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * 대화 허락을 준 승인 줄을 허락으로 읽고 거둔다(ADR-20261012 / conversation-grant, ADR-20261102 / table-reduce-r2). 허락의 번호는
+ * 대화 허락을 준 승인 줄을 허락으로 읽고 거둔다(ADR-20261012 / conversation-grant, ADR-20261202 / table-drop-steps). 허락의 번호는
  * 그 승인 줄의 번호다.
  *
  * <p>유효한 대화 허락은 범위가 {@code CONVERSATION} 이고 거두지 않았고 기간이 남았고 그 대화가 지워지지 않은 줄이다. 지운 에이전트를

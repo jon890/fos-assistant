@@ -8,6 +8,7 @@
   - [ADR-20261007 / value-evaluation](archive/ADR-20261007-value-evaluation.md) 의 가치 평가 전체
   - [ADR-20261007 / autonomy-policy](../../backend/docs/adr/archive/ADR-20261007-autonomy-policy.md) 의 네 수준과 자동 실행 동의 전체
   - [ADR-20261008 / daily-loop](archive/ADR-20261008-daily-loop.md) 의 「살펴보기 뒤 평가와 정책을 한 번 잇는다」 전체
+  - [ADR-20261007 / proactive-eval](../../backend/docs/adr/archive/ADR-20261007-proactive-eval.md) 의 replay 측정 전체. 측정하던 가치 평가와 행동 정책이 없어져 2026-12-02 에 `superseded` 로 바꿔 옮겼다
   - [ADR-093](../../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md) 의 문제 후보 필드와 결정적 검사, [ADR-20261008 / check-finding-reaction](archive/ADR-20261008-check-finding-reaction.md) 의 발견 단추는 제안과 반응으로 옮긴다
   - [ADR-072](ADR-072-먼저-알리기의-기본값은-알리지-않음이고-control-plane-기록에서-정한-신호만-화면-안에-올린다.md) 의 지금 화면 숨김·미루기 현재값 테이블(`attention_control`)과 사건 테이블(`attention_event`)은 반응 기록으로 합친다. 기본값이 알리지 않음이라는 결정은 그대로다
 
