@@ -138,7 +138,7 @@ test.describe("휴대폰 탭 바를 숨기는 곳", () => {
   });
 });
 
-test("기본 대화의 위쪽에는 이름과 「할 일」 단추 한 줄만 있고 휴대폰은 머리 줄이 없다", async ({ page }, testInfo) => {
+test("기본 대화의 위쪽에는 상태 줄 자리와 「할 일」 단추 한 줄만 있고 휴대폰은 머리 줄이 없다", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   await waitForStartComposer(page);
@@ -152,7 +152,9 @@ test("기본 대화의 위쪽에는 이름과 「할 일」 단추 한 줄만 �
     // 머리 줄의 에이전트 이름표가 없다.
     await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeHidden();
   } else {
-    await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeVisible();
+    // 넓은 화면의 머리 줄은 기본 비서의 이름 대신 상태 줄 자리를 둔다(chat-service-connection spec REQ13).
+    await expect(page.getByTestId("conversation-status")).toBeAttached();
+    await expect(page.getByRole("main").getByText("에이전트", { exact: true })).toBeHidden();
   }
 });
 
