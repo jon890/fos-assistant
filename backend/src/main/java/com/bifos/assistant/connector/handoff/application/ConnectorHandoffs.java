@@ -122,6 +122,25 @@ public class ConnectorHandoffs {
     }
 
 
+    /**
+     * 미룬 채 Control Plane 이 다시 떠 알림이 빠진 로그인 넘기기에 알림과 변경 사건을 낸다(in-chat-login 설계 「실패와 일관성」). 같은 넘기기의 알림이 이미
+     * 있으면(읽었어도) 내지 않는다.
+     *
+     * @return 새로 알렸으면 참
+     */
+    @Transactional
+    public boolean announceMissed(ConnectorAction action) {
+        Optional<UUID> conversation = conversations.publicIdOf(action.conversationId());
+        if (conversation.isEmpty() || !notifications.notifyOnce(action.userId(), NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(),
+            "「" + titleOf(action.connectorId()) + "」", new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.get()),
+            action.publicId())) {
+            return false;
+        }
+        afterCommit(action);
+        return true;
+    }
+
+
     /** 카드가 뜨게 변경 사건만 낸다. 다시 로그인이 상한을 넘겨 도는 동안 쓴다. */
     public void changed(ConnectorAction action) {
         afterCommit(action);
