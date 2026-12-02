@@ -56,15 +56,27 @@ async function holdEvents(page: Page, conversationId: string) {
   );
 }
 
-async function open(page: Page, label: string, first: Capture[]) {
+async function open(page: Page, label: string, first: Capture[], delegated = false) {
   const { conversationId, executionId } = await createConversation(page, label);
-  const state = { captures: first.map((c) => ({ ...c, executionId })) };
+  const state = {
+    captures: first.map((c) =>
+      delegated
+        ? { ...c, executionId: executionId + 1, answerExecutionId: executionId }
+        : { ...c, executionId },
+    ),
+  };
   await holdEvents(page, conversationId);
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/memory-captures`,
-    (route: Route) => route.fulfill({ json: state.captures }),
+  const capturesPath = `/api/chat/conversations/${conversationId}/memory-captures`;
+  await page.route(`**${capturesPath}`, (route: Route) =>
+    route.fulfill({ json: state.captures }),
   );
-  await page.goto(`/chat/${conversationId}`);
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === capturesPath && response.ok(),
+    ),
+    page.goto(`/chat/${conversationId}`),
+  ]);
   return { state, executionId };
 }
 
@@ -75,7 +87,7 @@ test.afterEach(async ({ page }) => {
 test("바로 저장한 기록이 답 아래에 보이고 되돌리면 사라진다", async ({
   page,
 }) => {
-  const { state } = await open(page, "기억 기록 검사 하나", [capture(0)]);
+  const { state } = await open(page, "맡긴 기억 기록 검사 하나", [capture(0)], true);
   const undone: string[] = [];
   await page.route("**/api/memory-captures/*/undo", (route: Route) => {
     undone.push(route.request().url());
@@ -100,9 +112,9 @@ test("바로 저장한 기록이 답 아래에 보이고 되돌리면 사라진�
 });
 
 test("제안 카드를 받아들이면 기억했어요 줄로 바뀐다", async ({ page }) => {
-  const { state } = await open(page, "기억 기록 검사 둘", [
+  const { state } = await open(page, "맡긴 기억 기록 검사", [
     capture(0, { kind: "PROPOSED", status: "PROPOSED" }),
-  ]);
+  ], true);
   const accepted: string[] = [];
   await page.route("**/api/memories/101/accept", (route: Route) => {
     accepted.push(route.request().method());
@@ -121,9 +133,9 @@ test("제안 카드를 받아들이면 기억했어요 줄로 바뀐다", async 
 });
 
 test("제안 카드를 거절하면 카드가 사라진다", async ({ page }) => {
-  const { state } = await open(page, "기억 기록 검사 셋", [
+  const { state } = await open(page, "맡긴 기억 기록 검사 셋", [
     capture(0, { kind: "PROPOSED", status: "PROPOSED" }),
-  ]);
+  ], true);
   await page.route("**/api/memories/101/reject", (route: Route) => {
     state.captures = [];
     return route.fulfill({ status: 204 });

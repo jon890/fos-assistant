@@ -9,6 +9,7 @@ type Setting = {
   time: string;
   timezone: string;
   nextFireAt: string | null;
+  connectors?: Array<{ connectorId: string; title: string; lineSummary: string | null; enabled: boolean }>;
 };
 
 async function fakeBriefing(page: Page, initial: Setting) {
@@ -75,4 +76,51 @@ test("설정 목록에 「아침 브리핑」 줄이 있다", async ({ page }) =
   await page.goto("/settings");
 
   await expect(page.getByRole("link", { name: "아침 브리핑" })).toBeVisible();
+});
+
+test("서비스 저장 응답이 역순으로 와도 두 스위치와 입력 중인 시각이 남는다", async ({ page }) => {
+  const connectors = [
+    { connectorId: "notes", title: "메모", lineSummary: "새 메모를 알려줘요", enabled: true },
+    { connectorId: "calendar", title: "일정", lineSummary: null, enabled: true },
+    { connectorId: "mail", title: "메일", lineSummary: null, enabled: true },
+  ];
+  await fakeBriefing(page, { ...DEFAULT, enabled: false, connectors });
+  const notesCanRespond = Promise.withResolvers<void>();
+
+  await page.route("**/api/briefing/connectors/*", async (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    expect(route.request().postDataJSON()).toEqual({ enabled: false });
+    if (id === "notes") await notesCanRespond.promise;
+    await route.fulfill({
+      json: {
+        ...DEFAULT,
+        connectors: connectors.map((row) => ({
+          ...row,
+          enabled: row.connectorId !== id,
+        })),
+      },
+    });
+  });
+
+  await page.goto("/settings/briefing");
+  const notes = page.getByRole("switch", { name: "메모", exact: true });
+  const calendar = page.getByRole("switch", { name: "일정", exact: true });
+  const mail = page.getByRole("switch", { name: "메일", exact: true });
+  await expect(page.getByText("새 메모를 알려줘요")).toBeVisible();
+  await expect(mail).toBeChecked();
+  await page.getByLabel("시각(한국 시간)").fill("09:30");
+
+  await notes.click();
+  await expect(notes).toBeDisabled();
+  await calendar.click();
+  await expect(calendar).toBeEnabled();
+  await expect(calendar).not.toBeChecked();
+  notesCanRespond.resolve();
+
+  await expect(notes).toBeEnabled();
+  await expect(notes).not.toBeChecked();
+  await expect(calendar).not.toBeChecked();
+  await expect(mail).toBeChecked();
+  await expect(page.getByLabel("시각(한국 시간)")).toHaveValue("09:30");
+  await expect(page.getByRole("switch", { name: "아침 브리핑 받기" })).not.toBeChecked();
 });

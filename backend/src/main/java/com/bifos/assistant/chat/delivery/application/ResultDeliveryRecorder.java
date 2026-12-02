@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.delivery.application;
 
+import com.bifos.assistant.chat.delivery.application.dto.DelegationTurn;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
@@ -202,20 +203,41 @@ public class ResultDeliveryRecorder {
             if (delivery.delegationNoticeMessageId() == null) {
                 continue;
             }
-            List<Long> executionIds = new ArrayList<>();
-            for (DeliveryItemRef item : readItems(delivery.id(), delivery.itemsJson())) {
-                if (!DELEGATION_SOURCE.equals(item.source())) {
-                    continue;
-                }
-                try {
-                    executionIds.add(Long.valueOf(item.resultKey()));
-                } catch (NumberFormatException ex) {
-                    log.warn("실행 번호로 읽지 못하는 위임 결과 항목을 뺀다 deliveryId={}", delivery.id());
-                }
-            }
-            results.put(delivery.delegationNoticeMessageId(), executionIds);
+            results.put(delivery.delegationNoticeMessageId(), delegationExecutionIds(delivery));
         }
         return results;
+    }
+
+
+    /** 위임 결과마다 마지막 전달 시도의 실행 번호와 상태를 읽는다. */
+    public Map<Long, DelegationTurn> delegationTurns(Long conversationId) {
+        Map<Long, DelegationTurn> turns = new HashMap<>();
+        for (ResultDelivery delivery : deliveries.findByConversationId(conversationId)) {
+            if (delivery.lastAttemptExecutionId() == null) {
+                continue;
+            }
+            for (Long executionId : delegationExecutionIds(delivery)) {
+                turns.put(executionId, new DelegationTurn(
+                    delivery.lastAttemptExecutionId(), delivery.lastAttemptStatus()));
+            }
+        }
+        return turns;
+    }
+
+
+    private static List<Long> delegationExecutionIds(ResultDelivery delivery) {
+        List<Long> executionIds = new ArrayList<>();
+        for (DeliveryItemRef item : readItems(delivery.id(), delivery.itemsJson())) {
+            if (!DELEGATION_SOURCE.equals(item.source())) {
+                continue;
+            }
+            try {
+                executionIds.add(Long.valueOf(item.resultKey()));
+            } catch (NumberFormatException ex) {
+                log.warn("실행 번호로 읽지 못하는 위임 결과 항목을 뺀다 deliveryId={}", delivery.id());
+            }
+        }
+        return executionIds;
     }
 
 
