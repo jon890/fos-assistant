@@ -352,10 +352,12 @@ test("무거운 job 은 자기 판정 값으로만 돌고, required job 은 판�
     assert.ok(JOBS.includes(flag), flag);
   }
   assert.match(required, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
-  assert.match(required, /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/);
-  assert.match(required, /run: node scripts\/ci\/ci-required\.ts/);
-  // 브랜치 보호가 받는 check run 을 만들고, 브라우저 shard 결과를 읽는다.
-  assert.match(required, /checks: write/);
+  // 이름마다 job 하나가 돌고 그 job 의 결과가 필수 검사가 된다. API 로 check run 을 만들지 않는다.
+  assert.match(required, /^ {4}name: \$\{\{ matrix\.check \}\}$/m);
+  assert.deepEqual(/check: \[(.+)\]/.exec(required)?.[1].split(", "), REQUIRED.map((entry) => entry.name));
+  assert.match(required, /run: node scripts\/ci\/ci-required\.ts \$\{\{ matrix\.check \}\}/);
+  assert.doesNotMatch(required, /checks: write/);
+  // 브라우저 shard 결과를 읽는다.
   assert.match(required, /actions: read/);
   for (const job of JOBS) assert.match(jobs.get("changes") ?? "", new RegExp(`${job}: \\$\\{\\{ steps\\.paths\\.outputs\\.${job} \\}\\}`), job);
 });
@@ -452,9 +454,13 @@ test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 �
   }
 });
 
-test("필수 검사 이름은 job 이름과 required 의 check run 을 합쳐 브랜치 보호 목록과 같고 한 번씩만 나온다", () => {
+test("필수 검사 이름은 job 이름과 required 의 matrix 를 합쳐 브랜치 보호 목록과 같고 한 번씩만 나온다", () => {
   const jobs = workflowJobs();
-  const names = [...[...jobs.values()].flatMap((body) => /^ {4}name: (.+)$/m.exec(body)?.[1] ?? []), ...REQUIRED.map((entry) => entry.name)];
+  const names = [...jobs.values()].flatMap((body) => {
+    const name = /^ {4}name: (.+)$/m.exec(body)?.[1];
+    if (name === "${{ matrix.check }}") return /check: \[(.+)\]/.exec(body)![1].split(", ");
+    return name ? [name] : [];
+  });
   // merge-hold 는 다른 workflow 가 낸다. 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
   for (const name of ["backend", "web", "e2e", "unit", "hermes", "quality", "public-safe", "browser-mobile", "browser-desktop"]) {
     assert.equal(names.filter((candidate) => candidate === name).length, 1, name);
@@ -521,21 +527,4 @@ test("정기와 수동 실행의 main E2E 실패만 이슈로 모으고, 실패�
   assert.match(tests, /set -o pipefail\n\s+node test\/e2e\/run\.ts 2>&1 \| tee "\$RUNNER_TEMP\/e2e\.log"/);
   assert.match(tests, /grep -m1 '\^실패: ' "\$RUNNER_TEMP\/e2e\.log"/);
   assert.match(tests, /name: e2e-failure-attempt-\$\{\{ github\.run_attempt \}\}/);
-});
-
-test("Dependabot 실행은 required 대신 이름별 job 이 같은 판정으로 필수 검사를 채운다", () => {
-  const jobs = workflowJobs();
-  const required = jobs.get("required") ?? assert.fail("required job 이 없다");
-  const byJob = jobs.get("required-by-job") ?? assert.fail("required-by-job job 이 없다");
-  // 읽기 전용 토큰으로는 check run 을 만들 수 없다. 두 job 은 actor 로 갈라져 한쪽만 돈다.
-  assert.match(required, /^ {4}if: always\(\) && github\.actor != 'dependabot\[bot\]'\n/m);
-  assert.match(byJob, /^ {4}if: always\(\) && github\.actor == 'dependabot\[bot\]'\n/m);
-  const needs = (body: string) => /^ {4}needs: \[(.+)\]$/m.exec(body)?.[1];
-  assert.equal(needs(byJob), needs(required));
-  assert.match(byJob, /^ {4}name: \$\{\{ matrix\.check \}\}$/m);
-  const checks = /check: \[(.+)\]/.exec(byJob)?.[1].split(", ") ?? assert.fail("matrix 가 없다");
-  assert.deepEqual(checks, REQUIRED.map((entry) => entry.name));
-  assert.match(byJob, /run: node scripts\/ci\/ci-required\.ts --only \$\{\{ matrix\.check \}\}/);
-  assert.match(byJob, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
-  assert.doesNotMatch(byJob, /checks: write/);
 });

@@ -672,40 +672,14 @@ jobs:
           pnpm typecheck
           pnpm build
 
-  # 필수 검사 이름 backend, web, e2e, hermes, browser-mobile, browser-desktop 을 이 job 하나가 판정해 check run 으로 남긴다.
-  # 예전에는 이름마다 판정 job 을 두어 runner 6개를 기다렸다. 판정 규칙과 이름 목록은 scripts/ci/ci-required.ts 가 갖는다.
+  # 필수 검사 이름 backend, web, e2e, hermes, browser-mobile, browser-desktop 을 이름마다 job 하나로 판정한다.
+  # job 결과가 그 이름의 check run 이 된다. GITHUB_TOKEN 으로 check run 을 API 로 만들면 다른 실행의 check suite 에 붙어
+  # 필수 검사가 Expected 로 남을 수 있고, Dependabot 과 fork PR 의 읽기 전용 토큰으로는 만들 수도 없다.
+  # 판정 규칙과 이름 목록은 scripts/ci/ci-required.ts 가 갖는다. 예전 판정 job 과 달리 scripts/ci 만 받아 준비를 줄였다.
   required:
-    name: required
-    needs: [changes, backend-tests, quality, browser-backend, browser, e2e-tests, hermes-connectors, hermes-python]
-    if: always() && github.actor != 'dependabot[bot]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      contents: read
-      actions: read
-      checks: write
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/ci
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
-      - name: 변경 판정과 검사 결과로 필수 검사 남기기
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/ci-required.ts
-
-  # Dependabot 이 연 실행은 GITHUB_TOKEN 이 읽기 전용이라 required 가 check run 을 만들지 못하고 필수 검사가 대기로 남는다.
-  # 그 실행에서만 필수 검사 이름마다 job 을 하나씩 돌려 job 결과가 필수 검사가 되게 한다. 판정 규칙은 required 와 같다.
-  required-by-job:
     name: ${{ matrix.check }}
     needs: [changes, backend-tests, quality, browser-backend, browser, e2e-tests, hermes-connectors, hermes-python]
-    if: always() && github.actor == 'dependabot[bot]'
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -724,8 +698,8 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
-      - name: 변경 판정과 검사 결과로 필수 검사 하나 판정
+      - name: 변경 판정과 검사 결과로 필수 검사 판정
         env:
           NEEDS: ${{ toJSON(needs) }}
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/ci-required.ts --only ${{ matrix.check }}
+        run: node scripts/ci/ci-required.ts ${{ matrix.check }}
