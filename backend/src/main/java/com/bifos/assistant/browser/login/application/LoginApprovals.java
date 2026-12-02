@@ -81,7 +81,8 @@ public class LoginApprovals {
         LoginEntry entry = waitLocked(found.get());
         try {
             Instant now = clock.instant();
-            if (entry.finished || entry.tab == null || entry.step != LoginStep.SETTLED
+            // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
+            if (entry.finished || entry.tab == null || entry.step != LoginStep.SETTLED || !(entry.approvalSeen || entry.expiredBack)
                 || (entry.retriedAt != null && entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
                 return BrowserLogins.state(entry, null);
             }
@@ -128,6 +129,8 @@ public class LoginApprovals {
             return BrowserLogins.state(entry, null, entry.show(entry.tab.tab(), screen.read(entry.userId, entry.tab.tab())));
         }
         log.info("card approval pressed site={}", entry.site);
+        // 사람이 고른 단추로 바뀐 화면이다. 로그인 칸이 보여도 시간 지남이 아니라 그 화면의 단계다. 다시 승인 화면이면 다시 본 것으로 둔다
+        entry.approvalSeen = false;
         return apply(entry, driver.settle(entry.userId, entry.tab, entry.progress));
     }
 

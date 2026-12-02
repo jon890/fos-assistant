@@ -137,6 +137,36 @@ class LoginApprovalsTest {
 
 
     @Test
+    @DisplayName("단추를 눌러 아이디와 비밀번호 화면으로 바뀌면 시간 지남이 아니라 그 화면의 칸을 보인다")
+    void pressToLoginFormShowsFields() {
+        UUID key = UUID.randomUUID();
+        String id = settled(key, approvalScreen(5, OTHER)).approval().actions().getFirst().id();
+        when(screen.press(OWNER, tab, 5, OTHER, true)).thenReturn(true);
+        when(driver.settle(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 6, "username", "password"), submitted()));
+
+        LoginCardState state = approvals.action(OWNER, key, STUCK, id);
+
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(state.fields()).containsExactly("username", "password");
+        assertThat(state.approval()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("승인 화면을 본 적 없는 SETTLED 기록(로그인을 마치고 같은 주소에 머무는 화면)은 다시 요청을 받지 않는다")
+    void retryNeedsApprovalScreen() {
+        UUID key = UUID.randomUUID();
+        settled(key, new ApprovalScreen(5, List.of(), null, false, List.of(), 60, true, true));
+
+        assertThat(approvals.retry(OWNER, key, STUCK).step()).isEqualTo(LoginStep.SETTLED);
+
+        verify(driver, never()).reopen(anyLong(), any());
+        verify(fill, never()).card(anyLong(), any(), anyString(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("모르는 번호, 휴대폰 승인을 기다리지 않는 기록, 기록이 없는 넘기기에는 누르지 않고 지금 상태를 돌려준다")
     void refusesUnknownActions() {
         UUID key = UUID.randomUUID();

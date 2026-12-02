@@ -108,7 +108,8 @@
   const button = buttons.find((each) => each.n === command.n && each.label === command.label);
   const el = button ? all[button.n] : null;
   if (!el) return { ...state, ok: false };
-  el.scrollIntoView({ block: "center" });
+  // 사이트의 부드러운 스크롤을 따르면 옮기기 전 좌표를 누르게 되어 바로 옮긴다
+  el.scrollIntoView({ block: "center", behavior: "instant" });
   const box = el.getBoundingClientRect();
   const x = box.left + box.width / 2;
   const y = box.top + box.height / 2;
