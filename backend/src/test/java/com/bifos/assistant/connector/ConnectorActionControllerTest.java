@@ -28,6 +28,7 @@ import com.bifos.assistant.connector.approval.application.dto.FinancialActionSum
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionController;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -75,7 +76,8 @@ class ConnectorActionControllerTest {
     private final ConnectorFinancialSummaries financialSummaries = mock(ConnectorFinancialSummaries.class);
     private final FinancialLimitChanges limitChanges = mock(FinancialLimitChanges.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-        new ConnectorActionController(service, contentDrafts, contentDraftJobs, financialSummaries, limitChanges, conversations, currentUser))
+        new ConnectorActionController(service, contentDrafts, contentDraftJobs, financialSummaries, limitChanges, conversations, currentUser,
+            mock(ConnectorActionRoots.class)))
         .setControllerAdvice(new GlobalExceptionHandler())
         .build();
 
