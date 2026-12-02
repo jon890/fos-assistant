@@ -120,8 +120,9 @@ test("저장 승인과 개인정보, 기본값과 예외를 설명에서 구분�
     expect(description, name).toContain("승인");
   }
   expect(manifest.tools.update_github_profile.description).toContain("CAREER_GITHUB_STALE_REVIEW");
-  // 사용량 차트와 Tokens 배지는 README 갱신에서 빠졌다.
-  expect(manifest.tools.update_github_profile.description).toContain("README.md 한 파일");
+  // 사용량 차트는 선택 인자 chart 로만 받고, 배지 숫자는 README 안에서 고친다.
+  expect(manifest.tools.update_github_profile.description).toContain("agent-usage.svg");
+  expect(manifest.tools.update_github_profile.description).toContain("선택 인자 chart");
   expect(manifest.tools.update_github_profile.description).not.toContain("months 는");
   expect(manifest.tools.check_connection.description).not.toContain("Backend");
 });

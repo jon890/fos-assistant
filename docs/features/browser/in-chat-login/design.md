@@ -268,7 +268,8 @@ fos-ctx 가 먼저 끊어 응답을 쓰지 못한 것은 Control Plane 이 알�
 ### PR3 승인한 주문서 채우기
 
 이어 갈 단계(`resume_step`)가 있는 기다림 줄(`WAITING`)과 `LOGIN` 넘기기를 적은 트랜잭션이 커밋된 뒤, 기다림 알림과 대화에 전하는 자동 turn 을 내기 전에 `attempt` 를 부른다. 이어 갈 단계가 없는 실패는 다시 로그인 대상이 아니다.
-결과가 `DONE` 이면 넘기기를 `RELOGGED` 로 닫고, `ConnectorApprovalResume` 에 Control Plane 이 부르는 입구를 더해 같은 승인으로 이어 간다. 그 입구는 「사람이 「다 했어요」 로 닫았어야 한다」 대신 「`RELOGGED` 로 닫혔다」 를 받고, 행 잠금 아래 한 번만 전이하는 것과 수명, 같은 브라우저 확인은 지금 그대로다. 기다림 알림과 자동 turn 은 내지 않는다.
+결과가 `DONE` 이면 넘기기를 `RELOGGED` 로 닫고, `ConnectorApprovalResume` 에 Control Plane 이 부르는 입구를 더해 같은 승인으로 이어 간다. 그 입구는 "사람이 다 했어요 단추로 닫았어야 한다" 대신 열린 로그인 넘기기를 받아, 이어 가는 전이와 같은 행 잠금 아래에서 `RELOGGED` 로 닫는다. 닫기와 전이를 한 번에 해야 그 사이에 사람의 "다 했어요" 나 자동 turn 이 끼지 않는다. 행 잠금 아래 한 번만 전이하는 것과 수명, 같은 브라우저, 사람 잠금 확인은 지금 그대로다. 기다림 알림과 자동 turn 은 내지 않는다. 이어 간 결과는 기다리는 도구가 없으므로 자동 turn 으로 전한다.
+승인은 처음 승인 API 요청 안에서 실행되므로 다시 로그인은 커밋 뒤 사건(`CheckoutLoginStopped`)을 받은 `connector.handoff` 가 요청 밖에서 한다. `approval` 은 하위 기능 순서에서 `handoff` 아래라 `handoff` 를 직접 부르지 못한다. 그동안 카드는 플러그인 넘기기처럼 `relogging` 안내를 보인다.
 금액 재확인과 결제 넘기기, 결제 단추가 없는 것은 바뀌지 않는다(스펙 DECISION44, [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)). `DONE` 밖의 결과(`SETTLED` 포함)는 지금처럼 사람 기다림, 알림, 카드다. 사람이 카드에서 승인을 마치고 닫으면 지금 「다 했어요」 의 이어 가기로 간다.
 
 ### PR5 연결 칸을 대화에서 받기
@@ -300,7 +301,7 @@ fos-ctx 가 먼저 끊어 응답을 쓰지 못한 것은 Control Plane 이 알�
 ## 실패와 일관성
 
 - **DB 트랜잭션 밖에서 CDP 를 부른다.** 운전기와 다시 로그인은 트랜잭션 안에서 부르지 않는다(지금 `ConnectorApprovalResume` 과 같다). 줄 갱신은 결과를 받은 뒤 짧은 트랜잭션으로 한다
-- **Control Plane 이 다시 뜨면** 진행 기록, 로그인 잠금, 진행 표가 사라진다. 카드는 `GET` 이 멈춘 탭을 다시 판정해 칸을 다시 보이고, 받아 둔 값은 사라져 그 로그인은 저장하지 않는다. 로그인 탭은 지킬 탭이 아니게 되어 남은 값이 있을 수 있으므로, 기동 뒤 점검이 열린 `LOGIN` 넘기기의 브라우저에서 `login-form.js` 로 우리가 넣은 표시(초점을 줄 때 문서에 남기는 `data-fos-login`)가 있는 탭을 찾아 닫는다. 알림을 미룬 채 다시 뜬 넘기기는 같은 점검이 1분 넘게 알림 없이 열린 `LOGIN` 넘기기에 알림을 낸다. 이 점검은 PR3 뒤로 미뤘다(기능 README 의 "남은 범위"). 그때까지 카드는 목록에 보이고 알림만 빠진다
+- **Control Plane 이 다시 뜨면** 진행 기록, 로그인 잠금, 진행 표가 사라진다. 카드는 `GET` 이 멈춘 탭을 다시 판정해 칸을 다시 보이고, 받아 둔 값은 사라져 그 로그인은 저장하지 않는다. 로그인 탭은 지킬 탭이 아니게 되어 남은 값이 있을 수 있으므로, 기동 뒤 점검이 열린 `LOGIN` 넘기기의 브라우저에서 `login-form.js` 로 우리가 넣은 표시(초점을 줄 때 문서에 남기는 `data-fos-login`)가 있는 탭을 찾아 닫는다. 알림을 미룬 채 다시 뜬 넘기기는 같은 점검이 기동 전에 적혀 알림 없이 열린 `LOGIN` 넘기기에 알림을 낸다. 기동 뒤에 적힌 넘기기는 새 프로세스가 다시 로그인을 맡고 있어 보지 않는다. 처음 설계의 "1분 넘게" 대신 기동 시각으로 나눠, 다시 뜨기 직전 1분 안에 적힌 넘기기도 빠뜨리지 않는다
 - **hook 이 먼저 포기해도** Control Plane 은 같은 줄의 결과로 끝을 맺는다(위 「응답을 쓰지 못하면」). 같은 알림이 두 번 와도 줄이 하나인 것은 지금 `dedupe_key` 가 지킨다
 - **두 창에서 같은 카드를 보내면** 넘기기마다 하나인 진행 기록이 뒤의 요청을 `BROWSER_LOGIN_BUSY` 로 거절한다
 - **저장 줄 경합.** 첫 저장 둘이 겹치면 유일 제약에 걸린 쪽이 다시 읽어 바꾸기로 간다. 기록 더하기는 `version` 조건 갱신이다
@@ -318,7 +319,7 @@ fos-ctx 가 먼저 끊어 응답을 쓰지 못한 것은 Control Plane 이 알�
 | REQ2 | `web/test/browser/login-form-script.spec.ts`(실제 Chromium 의 합성 로그인 화면), `BrowserLoginDriverTest`(가짜 CDP), `ConnectorHandoffLoginControllerTest`, `web/test/browser/login-card.spec.ts` | 판정 표의 단계마다 합성 화면이 그 단계가 된다. 아이디만 받는 화면, 인증번호, 같은 호스트로 돌아오는 로그인(`SETTLED`), 틀린 비밀번호의 두 근거, 보안문자(`UNKNOWN`), 카드 번호 칸이 `CODE` 가 되지 않는 것을 지난다. `UNKNOWN` 과 5분 넘은 `SETTLED` 에서 카드 자리에 화면이 열린다 |
 | REQ3 | `SavedLoginsTest`, `BrowserLoginsTest` | 끝 단계에서 묻지 않고 저장하고, 스위치가 꺼졌거나 막는 사이트이거나 새 비밀번호 화면이면 저장하지 않는다. 원격 화면의 제출 감지가 화면을 옮겨도 값을 받고, 비밀번호 칸 둘이면 받지 않으며, 못 받으면 `reenter` 다 |
 | REQ4 | `BrowserReloginTest`, `ConnectorHandoffEndpointTest`, `hermes/tests/test_fos_ctx.py` | 상한 안에 `DONE` 이면 `relogged` 와 `[다시 로그인]` 결과, 그동안 목록과 사건에 카드가 없다. `SETTLED` 면 `relogged` 가 아니고 카드가 뜬다. 넘으면 대기 메시지로 잇는다. 옛 fos-ctx 의 알림은 기다리지 않는다. 공통 실행 지침에 머리표 설명이 있다 |
-| REQ5 | `BrowserReloginTest`, `ConnectorApprovalResumeTest`(새로 만든다), `web/test/browser/login-card.spec.ts` | 결과 표의 행마다 줄 상태, 기록, 카드가 맞다. `SETTLED`(휴대폰 승인 대기)면 로그인 탭이 남고 카드가 그 탭을 이어받아 「휴대폰에서 승인해 주세요」 를 보이며, 판정이 `DONE` 이 되기 전에는 알림 줄 「다시 로그인했어요」 와 도구 재시도가 나가지 않는다. 상한은 실제 시도만 세어 `rate_limited` 뒤 1시간이 지나면 다시 된다. 같은 실행의 두 번째 로그인 화면은 시도하지 않는다. 주문서 채우기가 같은 승인으로 이어지고 기다림 알림이 나가지 않는다 |
+| REQ5 | `BrowserReloginTest`, `CheckoutApprovalTest`, `CheckoutReloginsTest`, `web/test/browser/login-card.spec.ts` | 결과 표의 행마다 줄 상태, 기록, 카드가 맞다. `SETTLED`(휴대폰 승인 대기)면 로그인 탭이 남고 카드가 그 탭을 이어받아 "휴대폰에서 승인해 주세요" 를 보이며, 판정이 `DONE` 이 되기 전에는 알림 줄 "다시 로그인했어요" 와 도구 재시도가 나가지 않는다. 상한은 실제 시도만 세어 `rate_limited` 뒤 1시간이 지나면 다시 된다. 같은 실행의 두 번째 로그인 화면은 시도하지 않는다. 주문서 채우기가 같은 승인으로 이어지고 기다림 알림이 나가지 않는다 |
 | REQ6 | `SavedLoginsTest`(H2) | 합성 비밀번호를 저장한 뒤 모든 테이블의 문자열 칸을 훑어 원문이 없다. key 를 쓸 수 없으면 줄이 생기지 않는다. 다른 줄의 AAD 로는 풀리지 않는다 |
 | REQ7 | 위 테스트의 합성 비밀값 검사와 `UserBrowserScreenControllerTest` 같은 로그 잡기, `web/test/node/` 의 라우트 테스트, `BrowserGatewayTest`, `BrowserTabControlTest` | 카드 요청, 저장, 다시 로그인을 돈 뒤 DEBUG 로그, 응답, 예외 메시지, 알림, 알림 줄, 기록, 가짜 Hermes 가 받은 요청에 합성 비밀번호가 없다. 잠그는 순간 그 브라우저의 중계 연결이 모두 닫히고 새 연결은 기다린다. 값은 새 로그인 탭에만 들어가고, 멈춘 탭에 심은 합성 스크립트는 값을 받지 못한다. 성공 밖의 끝과 카드 닫힘 뒤 칸이 비어 있다 |
 | REQ8 | `BrowserLoginDriverTest` | 다른 사이트, `http`, 다른 출처 끼워진 화면, 넣기 직전 주소 바뀜, 비밀번호 칸 둘, 같은 등록 도메인의 다른 호스트(`login_host` 밖), 로그인을 막는 호스트, 아이디 단계를 넣지 않은 비밀번호만의 화면에 저장값을 넣지 않는다 |

@@ -119,7 +119,7 @@
     "NAVER_SHOPPING_TAB_GONE": "unavailable"
   },
   "use_cases": [
-    {"id": "compare-products", "title": "상품 비교해서 고르기", "prompt": "네이버 쇼핑에서 3만 원 안쪽 무선 마우스를 찾아서 리뷰가 많은 것 세 개를 가격과 특징으로 비교해 줘", "description": "조건에 맞는 상품을 찾아 비교해요"},
-    {"id": "fill-order", "title": "주문서까지 채우기", "prompt": "네이버 쇼핑에서 생수 2L 12병 묶음 가운데 가장 싼 것을 찾아서 주문서까지 채워 줘. 결제는 내가 할게", "description": "승인하면 주문서까지 채우고 결제는 직접 해요"}
+    {"id": "compare-products", "title": "상품 비교해서 고르기", "prompt": "네이버 쇼핑에서 3만 원 안쪽 무선 마우스를 찾아서 리뷰가 많은 것 세 개를 가격과 특징으로 비교해 줘", "description": "조건에 맞는 상품을 찾아 비교해요", "category": "shopping", "icon": "scale"},
+    {"id": "fill-order", "title": "주문서까지 채우기", "prompt": "네이버 쇼핑에서 생수 2L 12병 묶음 가운데 가장 싼 것을 찾아서 주문서까지 채워 줘. 결제는 내가 할게", "description": "승인하면 주문서까지 채우고 결제는 직접 해요", "category": "shopping", "icon": "shopping-cart"}
   ]
 }

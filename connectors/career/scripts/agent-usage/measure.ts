@@ -13,6 +13,10 @@ export type MonthlyMeasurement = {
   codexCostUsd: number;
   sessions: number;
   unpricedTokens: number;
+  /** 세션마다 일한 구간을 각각 더한 시간. 하위 에이전트와 병렬 세션이 겹쳐도 따로 센다. */
+  agentHours: number;
+  /** 같은 구간을 겹치지 않게 합친 실제 시각. 에이전트 시간을 이것으로 나누면 사람 1시간당 에이전트 시간이다. */
+  wallHours: number;
 };
 
 /** 측정 스크립트의 표준 출력을 돌려준다. 테스트가 대역을 넣는 자리다. */
@@ -31,6 +35,8 @@ const measurementSchema = z.object({
       codex_cost: cost,
       sessions: count,
       unpriced_tokens: count,
+      agent_hours: cost,
+      wall_hours: cost,
     }),
   ),
 });
@@ -52,6 +58,8 @@ export function parseMeasurement(stdout: string): MonthlyMeasurement[] {
     codexCostUsd: row.codex_cost,
     sessions: row.sessions,
     unpricedTokens: row.unpriced_tokens,
+    agentHours: row.agent_hours,
+    wallHours: row.wall_hours,
   }));
 }
 

@@ -9,7 +9,10 @@ package com.bifos.assistant.usecase.application.dto;
  * @param title 카드 제목
  * @param prompt 「시작하기」 가 기본 대화에 보내는 글
  * @param description 카드의 한 줄 설명. 없으면 null
+ * @param category 범주 이름. 없으면 null. 화면이 모르는 이름은 「그 밖」 으로 보인다
+ * @param icon 아이콘 이름. 없으면 null. 화면이 모르는 이름은 기본 아이콘으로 보인다
  */
 public record UseCaseCard(
-    String connectorId, String connectorTitle, String id, String title, String prompt, String description) {
+    String connectorId, String connectorTitle, String id, String title, String prompt, String description,
+    String category, String icon) {
 }

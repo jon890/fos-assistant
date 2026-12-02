@@ -88,6 +88,9 @@ public class SubagentStopRecorder {
             log.info("하위 에이전트 끝 소식의 부모가 등록과 다르다 profile={} bindingId={}", profileName, binding.id());
         }
         if (!binding.wakeEligible()) {
+            // 깨우지 않는 자식도 끝 소식을 적는다. 연결 값 받기가 끝난 하위 에이전트의 요청을 거절하는 데 쓴다
+            // (docs/features/platform/user-secret-store/design.md 의 「지금 도는 실행」). 깨우기는 지금 그대로 이 줄을 보지 않는다.
+            transactions.execute(status -> bindings.recordStopOnly(binding.id(), clock.instant()));
             return SubagentStopResult.IGNORED;
         }
         boolean wakeEnabled = wakeProperties.current().enabled();

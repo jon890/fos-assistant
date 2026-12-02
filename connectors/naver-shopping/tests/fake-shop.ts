@@ -16,6 +16,7 @@ import {
   BUY_VISIBLE,
   LAYER_OPEN,
   LAYER_OPTION_FORM,
+  LAYER_SHAPE,
   OPEN_LAYER_OPTION,
   OPEN_OPTION_LISTS,
   ORDER_SHEET_AMOUNT,
@@ -474,6 +475,21 @@ export function startFakeShop(config: ShopConfig = {}) {
               ? {
                   radios: config.layerRadios?.length ?? 0,
                   lists: config.layerOptions ?? 0,
+                }
+              : null,
+          );
+        if (source === LAYER_SHAPE)
+          return value(
+            tab.screen === "layer"
+              ? {
+                  scoped: true,
+                  radios: config.layerRadios?.length ?? 0,
+                  lists: config.layerOptions ?? 0,
+                  roleLists: 0,
+                  quantities: config.quantityInput === false ? 0 : 1,
+                  buyNow: !buyNowBlocked(),
+                  width: tab.width ?? DEFAULT_WIDTH,
+                  height: tab.height ?? DEFAULT_HEIGHT,
                 }
               : null,
           );
