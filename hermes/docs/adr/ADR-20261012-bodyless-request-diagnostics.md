@@ -6,7 +6,7 @@
 ### 운영 연결 보류 (2026-10-13)
 
 - **결정 날짜**: 2026-10-13. 사용자가 정했다.
-- **결정**: `hermes/runtime/` 의 writer 를 운영 gateway 에 연결하지 않는다. 운영의 preflight 와 두 오류 경로는 upstream 기본 writer 가 요청 전체를 `request_dump_*.json` 으로 남긴다.
+- **결정**: `hermes/runtime/` 의 writer 를 운영 gateway 에 연결하지 않는다. 당시 upstream 기본 writer 는 preflight 와 두 오류 경로에서 요청 전체를 `request_dump_*.json` 으로 남겼다.
 - **까닭**: 운영 gateway 는 프로세스 하나가 모든 profile 을 처리하고 턴마다 home 과 secret scope 를 바꾼다. profile 은 dashboard API 가 동적으로 만들고 cron 자식과 dashboard 도 같은 방식이다. 기동 때 profile 하나를 정하는 관리 bootstrap 은 이 구조와 맞지 않아, 그대로 연결하면 default 가 아닌 profile 의 턴이 실패한다. 맞추려면 턴 scope 를 profile 근거로 삼도록 설계를 바꿔야 하고, 그 비용 대신 위험을 감수하기로 했다.
 - **감수한 위험**: 오류가 난 요청의 원문(원고 본문, 첨부 사진, 금융 요청의 인자)이 운영 서버의 진단 파일에 남을 수 있다. 서버 자체가 침해되면 그 파일도 노출된다. v0.21.6 의 mcp stdio 검증 오류 로그에 원문 stdout 줄이 들어가는 것도 같은 위험으로 감수한다. `request_dump_*.json` 의 보존 기간과 정리 주기는 이 저장소가 정하지 않으며, 운영 저장소가 정한다.
 - **다시 검토할 조건**
@@ -20,6 +20,12 @@
 - **결정**: Hermes v0.23 에서 profile 문맥이 `hermes_scope` 의 scope 상태 하나로 합쳐졌다. 관리 owner 가 기대는 내부 경계를 `agent.runtime_scope.bind_profile_scope`(묶기)와 `hermes_scope.current_scope()`(확인)로 다시 선언하고, 옛 setter(`set_secret_scope`, `set_hermes_home_override`)는 기대하지 않는다(사용자 2026-11-17, Hermes 업그레이드 스펙 REQ13).
 - **까닭**: 옛 setter 는 scope 가 묶여 있으면 그 profile 로 scope 전체를 옮기거나 거절해, 따로 묶고 되돌린다는 기존 계약이 성립하지 않는다.
 - 공개 설치 API, writer 인자, 다섯 파일 지문은 그대로다. 운영 연결 보류도 그대로다. 근거와 검증은 [Hermes 업그레이드 설계](../../../docs/features/platform/hermes-upgrade/design.md)의 「PR4」 와 [본문 없는 요청 진단](../hermes-contract.md#관리-bootstrap의-추가-내부-의존)이 갖는다.
+
+### v0.23.5 확인 (2026-12-02)
+
+- 기본 writer 는 파일과 stdout 에 쓰기 전에 `redact_structured` 로 비밀값을 가린다. 전체 dump 를 끄는 공식 설정은 여전히 없고 본문과 첨부가 남을 수 있다. [#518 조사](https://github.com/jon890/fos-assistant/issues/518#issuecomment-7328733837)
+- profile 비밀값 로더는 다른 곳에서 실행하도록 표시된 profile 의 `.env` 를 일반 읽기에서 제외한다. 비밀값을 조합하는 방식과 부모·자식 에이전트의 저장소 연결이 달라지면서 관리 bootstrap 이 지켜보는 함수 7곳에서 시그니처 또는 본문이 바뀌었다.
+- addon 과 관리 bootstrap 은 운영 미연결 상태를 유지한다. v0.23.5 계약 검사에는 두 소스 계약이 미검증이라고 표시한다. 다시 쓰려면 profile 경계를 재설계하고 소스 지문을 다시 봉인해야 한다.
 
 ### 맥락
 
