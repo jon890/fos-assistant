@@ -79,6 +79,7 @@ from .connector_vault import (
     _connector_vault_request,
 )
 from .connector_oauth import OAUTH_ACTIONS, OAUTH_PREFIX, _connector_oauth_request
+from .connector_secrets import SECRETS_ACTIONS, SECRETS_PREFIX, _connector_secrets_request
 
 from .env import (
     _check_env_delete,
@@ -338,6 +339,13 @@ def _install_gate() -> bool:
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             # 보관 파일 잠금만 잡고 서비스를 부른다. 본 보관 파일을 쓰는 commit 만 그 뒤 전역 잠금을 잡는다.
             return await _connector_oauth_request(request, oauth_action, PROFILE_WRITE_LOCK)
+
+        secrets_action = path[len(SECRETS_PREFIX):] if path.startswith(SECRETS_PREFIX) else None
+        if secrets_action is not None and secrets_action in SECRETS_ACTIONS and method == "POST":
+            if not _service_token(request):
+                return _rejected("Control Plane 토큰이 필요하다", 401)
+            # Control Plane 의 연결 값 옮기기다. 보관 파일 잠금 다음 전역 잠금을 잡는다.
+            return await _connector_secrets_request(request, secrets_action, PROFILE_WRITE_LOCK)
 
         call = CALL_ROUTE_RE.match(path) if method == "POST" else None
         execute = EXECUTE_ROUTE_RE.match(path) if method == "POST" else None

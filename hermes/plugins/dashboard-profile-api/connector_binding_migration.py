@@ -91,12 +91,13 @@ def _migrate_bindings() -> dict:
     return counts
 
 
-def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | None = None) -> str:
+def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | None = None, write: bool = True) -> str:
     """바인딩 하나를 분류하고 필요하면 서버 정의만 실행기 정의로 바꾸고 `.env` 사본을 지운다.
 
     `values_url` 을 주면(옮기기의 purge) 목표가 그 주소의 중계 정의다. 주지 않으면(기동 이관) 중계 정의는 옮긴 것으로 두고
     보관 파일 정의로 되돌리지 않는다. 실행기 경로가 바뀐 중계 정의만 같은 주소의 중계 정의로 다시 쓴다
     (docs/features/platform/user-secret-store/design.md 의 「실행기 정의」).
+    `write` 가 거짓이면 쓰지 않고 결과만 낸다(purge 가 모든 profile 을 먼저 검사한다).
     결과는 `BINDING_MIGRATION_COUNTS` 의 이름 하나다. 바인딩 설치(`_connector_bind_config`)를 다시 돌리지 않는다.
     스킬, hook plugin 파일, 도구 목록의 검사가 거절해 풀 수 있는 바인딩의 사본이 남는 일이 없게 하려는 것이다.
     바꾸는 파일은 `config.yaml` 의 그 서버, 소유 기록의 그 항목, 이름 대응, `.env` 의 그 칸 줄뿐이다.
@@ -148,6 +149,8 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | No
             return "left"
         target = (server if _is_launcher(server) and _launcher_current(manifest, server)
                   else _launcher_server(manifest, legacy, entry["vault"], _vault_revision(entry["vault"])))
+    if not write:
+        return "kept" if target is server else "moved"
     servers[entry["mcp_server"]] = target
     state[plugin] = {**entry, "server": target}
     tool_map = _tool_map_bytes(_connector_tool_map(state, _detached_servers(
