@@ -9,6 +9,7 @@ export type MemoryCapture = {
   id: number;
   memoryId: number;
   executionId: number;
+  answerExecutionId?: number | null;
   kind: "CREATED" | "UPDATED" | "PROPOSED";
   status: "ACCEPTED" | "PROPOSED" | "REJECTED";
   title: string;

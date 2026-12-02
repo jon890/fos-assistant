@@ -56,14 +56,9 @@ public class TurnCancellation {
 
 
     /**
-     * 대화 잠금을 잡고 그 turn 의 사용자 자리를 얻는다(ADR-069).
-     *
-     * <p>{@code CONVERSATION_BUSY} 를 {@code USER_BUSY} 보다 먼저 본다. 화면은 {@code CONVERSATION_BUSY} 를 받으면 대기
-     * 메시지로 넣는다. 자리를 먼저 얻고 잠금을 잡는다. 잠금을 잡았다가 되돌리면 닫기 리스너가 불리지 않아, 그 사이
-     * {@code CONVERSATION_BUSY} 를 받고 닫힐 때 다시 오기로 한 깨우기가 다음 계기까지 미뤄진다.
-     *
-     * <p>자리를 얻지 못하면 대화 잠금을 한 번 더 본다. 같은 대화를 함께 연 다른 요청이 그 사이 잠금을 잡았으면 그 자리 때문에
-     * 진 것이므로 {@code CONVERSATION_BUSY} 로 바꿔 던진다. 진 쪽이 대기 메시지로 들어가게 하려는 것이다.
+     * 대화 잠금을 잡고 사용자 자리를 얻는다(ADR-069). 대화가 바쁘면 화면이 메시지를 대기열에 넣으므로 자리보다 대화 잠금을 먼저 확인한다.
+     * 자리를 얻은 뒤 잠금을 잡는다. 잠금을 잡았다 되돌리면 닫기 리스너가 불리지 않아 그 사이 대기한 메시지가 다음 계기까지 미뤄진다.
+     * 자리를 얻지 못하면 대화 잠금을 다시 보고, 그 사이 같은 대화가 열렸으면 `CONVERSATION_BUSY` 로 바꿔 던진다.
      *
      * @throws ApiException {@code CONVERSATION_BUSY}. 그 대화에 도는 turn 이 있다. {@code USER_BUSY}. 그 사용자가 동시 실행
      * 한도를 모두 쓰고 있다. 둘 다 잠금과 자리를 남기지 않는다
@@ -76,6 +71,12 @@ public class TurnCancellation {
     /** 사용자 대화 자리를 남겨 두는 매일 깨우기 전용 진입점이다. */
     public TurnHandle openBackground(Long userId, Long conversationId) {
         return open(userId, conversationId, true);
+    }
+
+
+    /** 대화 잠금과 사용자 자리를 얻지 않고 백그라운드 turn 을 열 수 있는지 본다. */
+    public boolean canOpenBackground(Long userId, Long conversationId) {
+        return (conversationId == null || !byConversation.containsKey(conversationId)) && limiter.hasBackgroundTurnRoom(userId);
     }
 
 

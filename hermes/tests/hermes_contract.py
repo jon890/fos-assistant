@@ -497,6 +497,7 @@ OWN_ROUTES = frozenset({
     ("DELETE", "/api/connector-vault"),
     ("GET", "/api/profiles/{}/model-defaults"),
     ("GET", "/api/profiles/{}/sessions/{}/provider"),
+    ("GET", "/api/model-providers"),
 })
 
 # 바인딩 설치가 재시작 없이 반영되는 데 기대는 지점이다(ADR-20261007 connector-live-reload).
