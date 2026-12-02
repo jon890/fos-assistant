@@ -306,7 +306,7 @@ class ConnectorAutoSpecialistTest {
             manifest.id(), manifest.title(), manifest.description(), manifest.fields(), manifest.verifyTool(),
             manifest.mcpServer(), manifest.schema(), manifest.tools(), manifest.skills(), manifest.appearance(),
             manifest.singleBinding(), manifest.ownerBrowser(), manifest.ownerBrowserLoginUrl(), null, null, null, null, null,
-            null, null, List.of(new ConnectorUseCase("notes", "메모 정리", "오늘 메모를 정리해 줘", null)));
+            null, null, List.of(new ConnectorUseCase("notes", "메모 정리", "오늘 메모를 정리해 줘", null, null, null)));
     }
 
 

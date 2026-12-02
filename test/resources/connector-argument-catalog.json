@@ -43,6 +43,7 @@
     },
     "mcp_server": "gmail",
     "owner_browser": false,
+    "transport": "stdio",
     "owner_browser_login_url": null,
     "single_binding": false,
     "skills": [
@@ -72,23 +73,36 @@
         "id": "reply-needed",
         "title": "답장할 메일 골라내기",
         "prompt": "이번 주 받은 메일 가운데 내가 답장해야 하는 것만 골라서 보낸 사람과 한 줄 요약으로 정리해 줘",
-        "description": "쌓인 메일에서 답장이 필요한 것만 추려요"
+        "description": "쌓인 메일에서 답장이 필요한 것만 추려요",
+        "category": "mail",
+        "icon": "inbox"
       },
       {
         "id": "week-summary",
         "title": "이번 주 받은 메일 정리",
         "prompt": "이번 주 받은 메일을 업무, 결제·영수증, 광고로 나눠서 중요한 것부터 요약해 줘",
-        "description": "한 주의 메일을 종류별로 묶어 요약해요"
+        "description": "한 주의 메일을 종류별로 묶어 요약해요",
+        "category": "mail",
+        "icon": "file-text"
       },
       {
         "id": "draft-reply",
         "title": "답장 초안 쓰기",
         "prompt": "가장 최근에 받은 메일에 정중하게 답장하는 초안을 써 줘. 보내기 전에 나한테 먼저 보여 줘",
-        "description": "초안을 만들고 보내기 전에 확인받아요"
+        "description": "초안을 만들고 보내기 전에 확인받아요",
+        "category": "mail",
+        "icon": "reply"
       }
     ],
-    "version": "0.1.0",
+    "version": "0.1.1",
     "changes": [
+      {
+        "version": "0.1.1",
+        "date": "2026-12-02",
+        "items": [
+          "사용 사례 탭의 카드에 범주와 아이콘이 보여요"
+        ]
+      },
       {
         "version": "0.1.0",
         "date": "2026-12-02",
@@ -378,6 +392,7 @@
     },
     "mcp_server": "naver-blog",
     "owner_browser": true,
+    "transport": "stdio",
     "owner_browser_login_url": "https://nid.naver.com/nidlogin.login",
     "single_binding": false,
     "skills": [
@@ -392,17 +407,28 @@
         "id": "list-drafts",
         "title": "임시저장 글 둘러보기",
         "prompt": "내 네이버 블로그 임시저장 글 목록을 보여 주고 각각 무슨 내용인지 한 줄로 알려 줘",
-        "description": "쌓인 임시저장 글을 한눈에 봐요"
+        "description": "쌓인 임시저장 글을 한눈에 봐요",
+        "category": "writing",
+        "icon": "file-text"
       },
       {
         "id": "polish-draft",
         "title": "임시저장 글 다듬기",
         "prompt": "네이버 블로그의 가장 최근 임시저장 글을 불러와서 문장을 자연스럽게 다듬고 다시 임시저장해 줘",
-        "description": "글을 고쳐 승인한 뒤 임시저장해요"
+        "description": "글을 고쳐 승인한 뒤 임시저장해요",
+        "category": "writing",
+        "icon": "pen-line"
       }
     ],
-    "version": "0.2.0",
+    "version": "0.2.1",
     "changes": [
+      {
+        "version": "0.2.1",
+        "date": "2026-12-02",
+        "items": [
+          "사용 사례 탭의 카드에 범주와 아이콘이 보여요"
+        ]
+      },
       {
         "version": "0.2.0",
         "date": "2026-12-02",
