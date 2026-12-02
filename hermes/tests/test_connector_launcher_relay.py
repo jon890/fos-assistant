@@ -259,13 +259,15 @@ class RelayTest(unittest.TestCase):
         """취소한 진행 중 호출은 답을 기다리지 않는다. 값이 바뀐 다음 호출이 바로 새 자식으로 간다."""
         self.values.answers[TICKET] = (200, {"values": {"token": SECRET}})
         self.values.answers["U" * 43] = (200, {"values": {"token": OTHER_SECRET}})
-        launched = self.launch()
+        calls = self.tmp / "calls"
+        launched = self.launch(extra={"RELAY_TEST_CALLS": str(calls)})
         launched.next_id += 1
         slow = launched.next_id
         launched.send({"jsonrpc": "2.0", "id": slow, "method": "tools/call",
                        "params": {"name": "read", "arguments": {"_fos_credential": TICKET, "sleep": 60}}})
+        # 자식이 그 호출을 받은 뒤(실행기가 기다리는 목록에 넣은 뒤) 취소한다.
         deadline = time.monotonic() + 10
-        while len(self.started()) < 2 and time.monotonic() < deadline:
+        while not (calls.exists() and str(slow) in calls.read_text().split()) and time.monotonic() < deadline:
             time.sleep(0.05)
         launched.send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": slow}})
         started = time.monotonic()

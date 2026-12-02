@@ -4,6 +4,7 @@
 - `RELAY_TEST_GRANDCHILD` 가 있으면 같은 process group 의 손자 프로세스(`sleep`)를 띄우고 그 pid 를 그 파일에 쓴다
 - `tools/list` 는 루트 `additionalProperties: false` 인 도구 하나를 낸다
 - `tools/call` 은 받은 인자, 칸 env 값, pid 를 결과 글(JSON)로 낸다. 인자 `sleep` 이 있으면 그 초만큼 기다린 뒤 답한다
+- `RELAY_TEST_CALLS` 가 있으면 받은 `tools/call` 의 id 를 그 파일에 한 줄씩 더한다
 - `RELAY_TEST_PROBE` 가 있으면 `tools/call` 에서 Hermes 쪽에 `sampling/createMessage` 요청을 먼저 보내 답을 받은 뒤 답한다
 """
 
@@ -67,6 +68,9 @@ def main():
                 "name": "read", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}},
                                                 "additionalProperties": False}}]}})
         elif method == "tools/call":
+            if os.environ.get("RELAY_TEST_CALLS"):
+                with open(os.environ["RELAY_TEST_CALLS"], "a", encoding="utf-8") as file:
+                    file.write("%s\n" % message["id"])
             threading.Thread(target=call, args=(message,), daemon=True).start()
         elif "id" in message:
             write({"jsonrpc": "2.0", "id": message["id"], "result": {}})

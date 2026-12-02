@@ -288,7 +288,7 @@ class Relay:
         self.stop_child(old)
         try:
             self.start_child(env)
-        except OSError:
+        except (OSError, ValueError):
             # 새 자식을 띄우지 못했다. 끝난 옛 자식에 계속 보내지 않게 실행기를 끝내 Hermes 가 다시 띄우게 한다.
             sys.stderr.write("connector-launcher: exec_failed\n")
             sys.stderr.flush()
