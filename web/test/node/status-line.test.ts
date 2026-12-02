@@ -19,6 +19,7 @@ const catalog = browserCatalog([
 test("「내 브라우저」 도구와 브라우저를 쓰는 플러그인 도구만 브라우저 활동이다", () => {
   assert.equal(isBrowserTool("mcp__fos__browser_page_read", null), true);
   assert.equal(isBrowserTool("browser_tab_open", null), true);
+  assert.equal(isBrowserTool("mcp__fos__browser_page_click", null), true);
   assert.equal(isBrowserTool("mcp__shop__product_search", null), false);
   assert.equal(isBrowserTool("mcp__shop__product_search", catalog), true);
   assert.equal(isBrowserTool("mcp__mail__mail_list", catalog), false);
@@ -35,6 +36,8 @@ test("카드는 답이 돌면 일하는 중, 끝났고 열린 사람 카드가 �
   assert.equal(cardState(true, ["login"]), "working");
   assert.equal(cardState(false, ["approval"]), "waiting");
   assert.equal(cardState(false, []), "done");
+  // 답이 끝난 뒤 승인한 화면 조작이 도는 동안은 일하는 중이다
+  assert.equal(cardState(false, [], true), "working");
   assert.equal(cardLine("done", "browser_page_read"), "끝났어요");
   assert.equal(cardLine("working", "mcp__fos__browser_page_act"), "화면에 입력하고 있어요");
   assert.equal(cardLine("working", "mcp__fos__browser_page_read"), "화면을 읽고 있어요");

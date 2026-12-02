@@ -14,6 +14,7 @@ const BROWSER_TOOLS: readonly string[] = [
   "browser_tab_close",
   "browser_tab_open",
   "browser_page_act",
+  "browser_page_click",
 ];
 
 /** 카탈로그에서 뽑은 사용자 브라우저를 쓰는 플러그인 도구의 끝 이름이다. */
@@ -58,9 +59,15 @@ export type HumanWait = "login" | "approval" | "human";
 
 export type CardState = "working" | "waiting" | "done";
 
-/** 답이 돌면 일하는 중, 끝났고 열린 사람 카드가 있으면 기다리는 중, 그 밖은 끝났어요다. */
-export function cardState(running: boolean, waits: HumanWait[]): CardState {
-  if (running) return "working";
+/**
+ * 답이 돌거나 그 답이 띄운 화면 조작 승인이 실행 중이면 일하는 중, 끝났고 열린 사람 카드가 있으면 기다리는 중, 그 밖은 끝났어요다.
+ */
+export function cardState(
+  running: boolean,
+  waits: HumanWait[],
+  acting = false,
+): CardState {
+  if (running || acting) return "working";
   return waits.length > 0 ? "waiting" : "done";
 }
 

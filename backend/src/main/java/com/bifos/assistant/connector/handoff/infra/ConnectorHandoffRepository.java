@@ -35,17 +35,17 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     int record(@Param("id") Long id, @Param("need") HandoffNeed need, @Param("tab") String tab, @Param("now") Instant now);
 
 
-    /** 그 루트 실행의 트리가 띄운 열린 사람 카드(승인 대기 줄이나 닫히지 않은 넘기기)가 있는가. 브라우저 카드가 그림을 남길지 본다. */
+    /** 그 루트 실행의 트리가 띄운 열린 사람 카드(승인 대기나 승인 뒤 실행 중인 줄, 닫히지 않은 넘기기)가 있는가. 브라우저 카드가 그림을 남길지 본다. */
     @Query("""
             select count(a) > 0 from ConnectorAction a
-            where (a.status = :pending or (a.handoff.need is not null and a.handoff.closedAt is null))
+            where (a.status in :open or (a.handoff.need is not null and a.handoff.closedAt is null))
               and exists (
                 select e.id from AgentExecution e
                 where e.id = a.originExecutionId and e.userId = a.userId
                   and (e.id = :rootId or e.rootExecutionId = :rootId)
               )
             """)
-    boolean existsOpenCardInTree(@Param("rootId") Long rootId, @Param("pending") ActionStatus pending);
+    boolean existsOpenCardInTree(@Param("rootId") Long rootId, @Param("open") Collection<ActionStatus> open);
 
 
     /** 그 사용자의 그 대화에서 닫히지 않은 넘기기다. 최신 것부터다. */

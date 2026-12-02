@@ -151,6 +151,7 @@ export function useConversationTodo({
     liveExecutionId,
     handoffs: handoffs.all,
     approvals: approvals.actions,
+    onGivenBack: handoffs.givenBack,
   });
   const ask =
     conversation?.writable === false

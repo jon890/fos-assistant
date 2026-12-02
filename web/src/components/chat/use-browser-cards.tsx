@@ -38,6 +38,7 @@ export function useBrowserCards({
   liveExecutionId,
   handoffs,
   approvals,
+  onGivenBack,
 }: {
   conversationId: string | null;
   turns: Turn[];
@@ -49,6 +50,8 @@ export function useBrowserCards({
   /** 그 대화의 열린 넘기기다. `originExecutionId` 가 그 넘기기를 띄운 트리의 루트다 */
   handoffs: Handoff[];
   approvals: ConnectorAction[];
+  /** 카드의 원격 화면에서 「돌려주기」 를 누른 뒤 부른다. 열린 넘기기가 있으면 대화를 이어 간다 */
+  onGivenBack?: () => void;
 }) {
   const [catalog, setCatalog] = useState<BrowserCatalog | null>(null);
   const live = sending ? liveExecutionId : null;
@@ -74,7 +77,7 @@ export function useBrowserCards({
         ? [
             {
               name: use.toolName,
-              site: null,
+              site: use.site ?? null,
               service: use.connector?.service ?? null,
             },
           ]
@@ -112,6 +115,15 @@ export function useBrowserCards({
       .map((): HumanWait => "approval"),
   ];
 
+  // 답이 끝난 뒤 승인한 화면 조작이 도는 동안은 카드가 일하는 중이다.
+  const actingOf = (executionId: number) =>
+    approvals.some(
+      (action) =>
+        action.rootExecutionId === executionId &&
+        action.status === "EXECUTING" &&
+        action.toolName === "browser_page_act",
+    );
+
   const browserUses = (executionId: number) =>
     usesOf(executionId).filter((use) => isBrowserTool(use.name, catalog));
 
@@ -127,7 +139,12 @@ export function useBrowserCards({
         key={`browser-card-${executionId}`}
         conversationId={conversationId}
         executionId={executionId}
-        state={cardState(executionId === live, waitsOf(executionId))}
+        state={cardState(
+          executionId === live,
+          waitsOf(executionId),
+          actingOf(executionId),
+        )}
+        onGivenBack={onGivenBack}
         name={named?.site ?? named?.service ?? null}
         lastTool={last.name}
       />
@@ -150,12 +167,7 @@ export function useBrowserCards({
       : statusLine({
           running: lastAnswer === live,
           waits: waitsOf(lastAnswer),
-          acting: approvals.some(
-            (action) =>
-              action.rootExecutionId === lastAnswer &&
-              action.status === "EXECUTING" &&
-              action.toolName === "browser_page_act",
-          ),
+          acting: actingOf(lastAnswer),
           browsing: browserUses(lastAnswer).length > 0,
         });
   const status =

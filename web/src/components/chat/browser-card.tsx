@@ -29,6 +29,7 @@ export function BrowserCard({
   state,
   name,
   lastTool,
+  onGivenBack,
 }: {
   conversationId: string;
   executionId: number;
@@ -37,6 +38,8 @@ export function BrowserCard({
   name: string | null;
   /** 그 답의 마지막 브라우저 도구 이름이다 */
   lastTool: string | null;
+  /** 원격 화면에서 「돌려주기」 를 누른 뒤 부른다 */
+  onGivenBack?: () => void;
 }) {
   const card = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
@@ -67,27 +70,31 @@ export function BrowserCard({
     };
   }, [conversationId, executionId, state]);
 
+  // 끝나지 않은 동안은 그림과 함께 탭도 다시 읽는다. 실행 중에 첫 기록이 늦거나 다른 탭으로 옮겨도 누르면 지금 탭을 연다.
   useEffect(() => {
     if (!visible || done) return;
     let stale = false;
-    const pull = () =>
-      void readBrowserFrame(conversationId, executionId).then((blob) => {
-        if (stale) return;
-        setFrame((previous) => {
-          if (previous) URL.revokeObjectURL(previous);
-          return blob ? URL.createObjectURL(blob) : null;
-        });
+    let shown: string | null = null;
+    const show = (next: string | null) => {
+      if (shown) URL.revokeObjectURL(shown);
+      shown = next;
+      setFrame(next);
+    };
+    const pull = () => {
+      void readBrowserCard(conversationId, executionId).then((result) => {
+        if (!stale && result.ok) setTab(result.data);
       });
+      void readBrowserFrame(conversationId, executionId).then((blob) => {
+        if (!stale) show(blob ? URL.createObjectURL(blob) : null);
+      });
+    };
     pull();
     const timer = window.setInterval(pull, FRAME_INTERVAL_MS);
     // 끝나거나 화면 밖으로 나가면 그림을 버린다(chat-service-connection spec DECISION25).
     return () => {
       stale = true;
       window.clearInterval(timer);
-      setFrame((previous) => {
-        if (previous) URL.revokeObjectURL(previous);
-        return null;
-      });
+      show(null);
     };
   }, [visible, done, conversationId, executionId]);
 
@@ -121,6 +128,7 @@ export function BrowserCard({
               onOpen={noop}
               onClose={() => setScreenOpen(false)}
               onReopen={() => setScreenKey((value) => value + 1)}
+              onGivenBack={onGivenBack}
             />
           </div>
         ) : done ? null : (

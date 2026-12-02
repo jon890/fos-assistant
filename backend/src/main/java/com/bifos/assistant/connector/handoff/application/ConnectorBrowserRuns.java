@@ -37,7 +37,7 @@ public class ConnectorBrowserRuns implements BrowserRunCards, BrowserRunOrigins 
     @Override
     @Transactional(readOnly = true)
     public boolean waiting(long rootExecutionId) {
-        return handoffs.existsOpenCardInTree(rootExecutionId, ActionStatus.PENDING);
+        return handoffs.existsOpenCardInTree(rootExecutionId, List.of(ActionStatus.PENDING, ActionStatus.EXECUTING));
     }
 
 
