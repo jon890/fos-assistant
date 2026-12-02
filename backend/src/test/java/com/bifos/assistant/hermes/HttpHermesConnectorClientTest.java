@@ -652,6 +652,32 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("도구의 pending 은 \"replace\" 일 때만 참이고, 칸이 없거나 그 밖의 값과 모양은 거짓으로 읽는다")
+    @Test
+    void readsPendingReplaceOfToolPolicies() {
+        String tail = "\"mcp_server\":\"demo\"";
+        String write = "{\"risk\":\"WRITE\",\"approval\":\"required\"";
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess(
+                CATALOG.replace(
+                    tail,
+                    tail + ",\"schema\":2,\"tools\":{"
+                        + "\"absent\":" + write + "},"
+                        + "\"replace\":" + write + ",\"pending\":\"replace\"},"
+                        + "\"keep\":" + write + ",\"pending\":\"keep\"},"
+                        + "\"flag\":" + write + ",\"pending\":true}}"),
+                MediaType.APPLICATION_JSON));
+
+        ConnectorManifest declared = client.readCatalog().get(0);
+
+        assertThat(declared.tools())
+            .extracting(ConnectorTool::name, ConnectorTool::replacesPending)
+            // 읽을 수 없는 선언은 앞 카드를 닫지 않는 쪽으로 읽는다.
+            .containsExactly(tuple("absent", false), tuple("replace", true), tuple("keep", false), tuple("flag", false));
+        server.verify();
+    }
+
+
     @DisplayName("도구의 identifiers 는 문자열 배열이면 그 순서대로 읽고, 칸이 없거나 그 밖의 모양이면 빈 목록으로 읽는다")
     @Test
     void readsIdentifiersOfToolPolicies() {

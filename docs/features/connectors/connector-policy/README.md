@@ -146,6 +146,7 @@ sequenceDiagram
 | `tools.<이름>.conversation_grant` | 참이면 승인 카드의 「이 대화에서 계속 허용」 을 받는다. 없으면 거짓이다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 선언한다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)) |
 | `tools.<이름>.identifiers` | 승인 카드가 길이로 가리지 않을 맨 위 인자 이름. `approval` 이 `required` 인 도구에만 선언한다([ADR-089](../../../adr/ADR-089-커넥터는-식별자-인자를-선언하고-승인-카드는-그-값을-길이로-가리지-않는다.md)) |
 | `tools.<이름>.payment_context` | 참이면 판정이 허용할 때 그 대화의 마지막 결제 넘기기 맥락을 응답에 싣고 hook 이 인자 `_fos_payment` 로 넣는다. 없으면 거짓이다. `READ` 도구에만 선언한다(아래 「도구 호출 판정」) |
+| `tools.<이름>.pending` | `"replace"` 이면 그 도구의 새 승인 줄이 같은 사용자의 같은 도구에서 답을 기다리는 앞 줄을 닫는다. 값은 `"replace"` 하나이고, 없으면 줄이 저마다 남는다. `approval` 이 `required` 인 도구에만 선언한다(아래 「승인이 필요한 호출」). 이 칸을 모르는 옛 대시보드 plugin 은 그 플러그인을 카탈로그에서 빼므로 대시보드 plugin 을 먼저 배포한다 |
 | `default_tool_policy` | `tools` 에 없는 도구의 처리. `deny`(없을 때의 기본값)나 `ask` 만 받는다. 아래 「일부 도구만 선언하기」 |
 
 | 위험도 | 뜻 | 기본 `approval` | 하한 |
@@ -317,6 +318,7 @@ manifest 와 맞는 서버 항목은 그 플러그인이 `errors` 표에 선언�
 | 사용자가 turn 을 중지한다 | `PENDING` 은 남는다. 카드에서 따로 거절한다 |
 | 위임 자식이 승인 요청을 만들었다 | 자식 실행의 대화는 부모 대화라 승인 카드가 부모 대화에 뜬다 |
 | 같은 실행이 같은 도구를 같은 인자로 다시 부른다 | 새 줄을 만들지 않고 앞선 `PENDING` 의 번호를 돌려준다 |
+| `pending: "replace"` 를 선언한 도구의 새 승인 줄을 만든다 | 같은 트랜잭션에서 사용자 행 다음 그 사용자의 같은 플러그인, 같은 도구의 앞선 `PENDING` 줄을 잠그고 `REJECTED`(`replaced`)로 닫는다. 알림 줄 「새 요청이 와서 앞선 「도구 이름」 요청을 취소했어요」 만 남기고 자동 turn 은 열지 않는다. 이미 `EXECUTING` 인 줄과 다른 사용자의 줄은 닫지 않는다. 그 사이 값이 바뀌었는지는 플러그인 서버가 따로 확인한다(`ConnectorApprovalRows`) |
 | 대화가 없는 실행이 만든 요청 | 승인 카드가 뜰 곳이 없어 만료된다. 모델에게도 실행되지 않는다고 말한다 |
 | 끝난 요청의 알림 줄을 저장하는 순간 사용자가 그 대화에 보낸다 | 알림 줄을 저장하는 트랜잭션 동안 turn 잠금을 잡는다. 그 사이의 보내기는 `CONVERSATION_BUSY` 를 받고, 글만 보낸 것이면 화면이 대기 메시지로 다시 넣는다. 실행은 열리지 않으므로 도는 turn 표시에 실행 번호가 없다 |
 
@@ -363,7 +365,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 | `EXECUTING` | 승인했고 실행을 보냈다 | `SUCCEEDED`, `FAILED`, `UNKNOWN` |
 | `SUCCEEDED`, `FAILED` | 실행 결과를 받았다 | |
 | `UNKNOWN` | 실행을 보냈으나 결과를 모른다. 다시 실행하지 않는다. 주인이 「확인했어요」 를 누르면 확인 시각만 남고 상태는 그대로라, 같은 의도 차단과 하루 합계, 재시도 식별자 판정이 계속 이 줄을 본다 | |
-| `REJECTED` | 사용자가 거절했거나 시스템이 실행하지 않고 끝냈다. 뒤의 것은 `errorCode` 가 `not_executable`, `connection_changed`, `hidden_args` 가운데 하나다 | |
+| `REJECTED` | 사용자가 거절했거나 시스템이 실행하지 않고 끝냈다. 뒤의 것은 `errorCode` 가 `not_executable`, `connection_changed`, `hidden_args`, `replaced` 가운데 하나다 | |
 | `EXPIRED` | 승인 기한 안에 답이 없었다 | |
 
 경로와 응답 칸은 `ConnectorActionController` 와 `ConnectorActionDtos` 가 갖는다. 아래는 화면과 모델이 기대는 약속이다.
