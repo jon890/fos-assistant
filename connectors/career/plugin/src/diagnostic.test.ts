@@ -46,7 +46,7 @@ function diagnostics() {
 const parse = (result: { content: [{ text: string }] }) => JSON.parse(result.content[0].text);
 
 function github(fetchImpl: FetchLike) {
-  return new GithubProfileRepo({ token: githubToken, repo: "octo-example/octo-example" }, fetchImpl);
+  return new GithubProfileRepo({ token: githubToken }, fetchImpl);
 }
 
 test("CAREER_INTERNAL 과 CAREER_UNKNOWN_TOOL 은 assistant.json 의 errors 에 선언돼 있다", () => {
@@ -95,7 +95,7 @@ test("GitHub 에 닿지 못하면 transport 까닭과 예외 종류를 남긴다
 
 test("토큰 통로의 503 은 token_channel 단계와 상태를 남긴다", async () => {
   const repo = new GithubProfileRepo(
-    { token: channelToken("https://example.test/token", async () => new Response(SECRET, { status: 503 })), repo: "octo-example/octo-example" },
+    { token: channelToken("https://example.test/token", async () => new Response(SECRET, { status: 503 })) },
     async () => {
       throw new Error("GitHub 까지 가면 안 된다");
     },
@@ -128,6 +128,7 @@ test("branch 를 옮긴 응답을 잃고 다시 읽지도 못하면 github_reche
   let moved = false;
   const tools = new CareerTools(
     github(async (input, init) => {
+      if (String(input) === "https://api.github.com/user") return Response.json({ login: "octo-example" });
       const key = `${init?.method ?? "GET"} ${String(input).slice(gh.length)}`;
       if (key === "GET ") return Response.json({ default_branch: "main" });
       if (key === "GET /git/ref/heads/main")

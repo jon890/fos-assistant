@@ -106,6 +106,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 - 한 profile 에 `CLAUDE_PLUGIN_ROOT` 를 선언한 플러그인이 둘 이상 붙으면 마운트하지 않고 정책 `profiles[*].env` 에서 온 같은 이름도 최종 `docker_env` 에서 뺀다. 선언한 플러그인이 하나이고 `connector_root` 가 설정되어 있으면 검사에 성공한 설치본의 경로만 넣는다. Hermes 쪽 경로 설정이 없거나 설치본을 열지 못하거나 링크 등 경로 검사에 실패하면 마운트하지 않고 정책 값도 최종 `docker_env` 에서 뺀다. 이때 스킬 설치는 `sandbox_env_missing` 으로 건너뛴다. 충돌이 없고 `connector_root` 를 아직 설정하지 않은 운영 profile 은 정책 값을 그대로 쓴다.
 - 붙이기와 떼기가 셸 설정이 docker 인 profile 의 `terminal:` 을 다시 쓴다. 컨테이너 키의 지문이 바뀌어 새 컨테이너가 뜨고, `/workspace` 는 호스트 디렉터리라 남는다.
 - `_sandbox_terminal` 은 실행 공간 주인 값이 있어야 돈다. 붙이기 요청에는 이미 있고 떼기 요청(`HttpHermesConnectorClient` 의 떼기 본문)에는 없으므로 Control Plane 이 떼기 본문에도 `sandbox_owner` 를 넣는다. 대시보드는 주인 값 없는 떼기를 받으면 `terminal:` 을 다시 쓰지 않는다. 남은 마운트는 읽기 전용 설치본이라 해가 없고 다음 도구 저장이나 붙이기에서 빠진다. 배포는 대시보드 plugin 이 먼저다(rule-66).
+- 첨부 경로를 확인하지 못하면 새 설치본 마운트가 필요한 붙이기는 409로 거절한다. 일반 플러그인의 붙이기와 떼기는 기존 셸 설정을 유지한 채 진행한다.
 - 스킬 설치 판정(`_shell_reasons`)은 지금처럼 셸 설정의 `docker_env` 만 본다. 순서는 「`terminal:` 다시 쓰기, 스킬 판정」 이다.
 - 비밀값은 넣지 않는다. 설치본은 추적 파일과 빌드한 `dist/` 뿐이고 연결 값은 보관 파일에 있다.
 - 마운트 원본이 배포 산출물만 가리키게 하는 검사는 셋이다.
@@ -117,11 +118,11 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 - 새 manifest 칸을 두지 않는다. `agent_skills.sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인으로 본다. 카탈로그가 이미 `agent_skills[].sandbox_env` 를 내므로(`_catalog_agent_skills`) Control Plane 의 카탈로그 해석(`ConnectorCatalogDecoder`)이 그 값을 읽어 `ConnectorManifest` 에 둔다. 기존 칸 `sandbox_required`(실행 공간 정책이 적용되는 profile 에만 붙이기)와는 뜻이 달라 쓰지 않는다.
 - `SpecialistAgentCreator.create` 의 순서는 「만들기, 성격 틀, 셸 켜기, 붙이기, 떼기」 다. 셸 켜기는 `AgentDefaultToolsets` 와 같은 쓰기(`require_sandbox: true`)로 `terminal`, `file`, `code_execution` 을 켠다. 409 면 켜지 않고 이어 간다. 그 밖의 실패도 셸 없이 이어 간다.
-- 처음 연결의 자동 만들기, 「다시 만들기」, 만들기 제안의 「만들기」 가 모두 `create` 를 지나므로 같은 규칙이다(스펙 DECISION40). 이미 있는 에이전트의 도구는 건드리지 않는다.
+- 처음 연결의 자동 만들기, "다시 만들기", 만들기 제안의 "만들기", 대화의 승인 카드(`ConnectorAttachRunner`)가 모두 `create` 를 지나므로 같은 규칙이다(스펙 DECISION40). 이미 있는 에이전트의 도구는 건드리지 않는다. `create` 는 셸을 실제로 켰는지 돌려주고, 승인 카드는 켰을 때만 결과 줄에 켠 도구를 덧붙인다.
 - 새 응답 칸을 두지 않는다. 화면은 저장된 상태에서 안내를 정한다. 단추 연결로 돌아왔거나 화면을 다시 열어 자동 만들기 결과가 없어도 같은 안내가 보이게 하려는 것이다.
 - 셸 경고는 전문 에이전트의 실제 도구 상태로 정한다. 그 에이전트의 켜진 도구에 `terminal` 이 있으면 셸 확인 창과 같은 경고를 보인다. 셸이 켜져도 env 가 모자라 스킬이 빠질 수 있으므로(`sandbox_env_missing`) 빠진 스킬로 셸 여부를 짐작하지 않는다.
 - 기능 제한은 바인딩의 빠진 스킬(`skippedSkills`)로 안내한다. 셸이 꺼졌으면 「이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요」, 셸은 켜졌는데 스킬이 빠졌으면 지금의 `skippedSkillMessages` 문구를 보인다.
-- 연결 화면의 응답에 그 전문 에이전트의 도구 상태와 바인딩의 `skippedSkills` 가 없으면 연결 요약에 더한다.
+- 바인딩의 `skippedSkills` 와 셸이 필요한 플러그인인지(`needsShell`)는 연결 응답에 더한다. 전문 에이전트의 도구 상태는 연결 응답에 넣지 않고 화면이 이미 있는 에이전트 도구 조회(`GET /api/v1/agents/{code}/tools`)로 한 번 읽는다. 연결 화면은 반영을 기다리며 연결을 다시 읽으므로, 연결 응답에 넣으면 그때마다 바인딩 수만큼 Hermes 를 부른다.
 
 ### 시작 단추
 

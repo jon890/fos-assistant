@@ -52,7 +52,7 @@ async function fetchJobListJson(): Promise<Array<{ id: string; title: string; em
 
 function htmlText(html: string): string {
   // The detail page navigation menu includes ALL job category names ("Frontend Android iOS Backend ..."),
-  // which triggers NON_TARGET_ROLE_KEYWORDS and makes isTargetRole() return false for every posting.
+  // which would make every posting look like a tech role to isTargetRole().
   // Extract only the job-description section (detail_wrap div → site_wrap/body) to avoid nav contamination.
   const detailWrapIdx = html.indexOf('class="detail_wrap"');
   const siteWrapIdx = html.indexOf('class="site_wrap"');
