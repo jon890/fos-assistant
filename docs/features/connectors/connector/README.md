@@ -632,6 +632,8 @@ Control Plane DB 에는 비밀이 아닌 칸 값과 비밀 칸의 앞부분만 �
 
 `dist/` 는 Git 에서 추적하지 않으므로 저장소 checkout 에는 실행 파일이 없다. 설치본은 다른 플러그인과 같은 커넥터 배포 묶음에 들어간다. 묶음 빌더 `hermes/connectors/package.ts` 가 `plugin/` 을 바깥 플러그인으로 받아 `connectors/career/plugin/scripts/build.ts` 의 `distBuilds` 로 두 실행 파일을 빌드하고, 묶음 안 자리는 다른 플러그인과 같은 `hermes/connectors/<id>/` 이고, `<id>` 는 `assistant.json` 의 id 인 `fos-career` 다. 묶음 이미지는 `plugin/` 과 `scripts/` 의 의존성을 이 순서로 먼저 설치한다. 묶음과 그 Docker 빌드의 계약은 [플러그인 만들기의 배포 묶음](../../../../hermes/connectors/README.md#배포-묶음)이 갖는다. CI 의 묶음 검사(`scripts/ci/check-connector-package.ts`)는 묶음에 설치 선언, 스킬, 실행 파일이 들어갔는지와 묶음 안 MCP 실행 파일만으로 서버가 뜨고 선언한 도구를 내는지 본다.
 
+경력 근거는 에이전트 스킬 `career-evidence` 가 그 사용자의 작업 폴더 `evidence/` 에 받아 두고, 실행기 `evidence extract` 가 PDF 와 DOCX 를 읽을 사본으로 바꾼다. 운영이 근거 폴더를 붙이거나 정하지 않는다. 커리어 스킬이 셸에 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나이고 작업 폴더는 기본 자리 `/workspace/career` 를 쓴다. 자세한 동작은 [커리어 근거 문서](../career-evidence/README.md)가 갖는다.
+
 남은 일은 운영 목록의 설치 자리를 기존 패키지에서 이 배포 묶음의 설치본으로 바꾸는 것이다. 서비스의 동작 계약과 유효한 설계 결정은 해당 코드와 함께 문서에 남긴다. 운영 주소와 계정은 운영 저장소에서 관리한다. 테스트에는 가상 지원 자료를 쓴다.
 
 ### 커리어 플러그인 오류 코드
