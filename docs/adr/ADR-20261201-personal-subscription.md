@@ -5,7 +5,7 @@
 - **decision-type**: `architecture`
 - **areas**: `security, data, operations`
 - **현재 규칙의 원본**: 스펙 [`docs/features/admin/claude-subscription/spec.md`](../features/admin/claude-subscription/spec.md)(사용자 확인 2026-12-01), 구조는 설계 [`docs/features/admin/claude-subscription/design.md`](../features/admin/claude-subscription/design.md), 지금 동작은 [`docs/features/admin/model-usage/README.md`](../features/admin/model-usage/README.md) 의 「모델 선택」
-- 아직 구현하지 않았다.
+- 관리자 「모델」 화면의 범주 단계표와 provider 선언 읽기까지 구현했다. 사용자의 범주 고르기와 토큰 보관은 아직 구현하지 않았다.
 - [ADR-002](../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 의 「AI 계정은 그룹이 함께 쓴다」 에 개인 구독 범주의 예외를 둔다. 함께 쓰는 것이 기본인 것은 그대로다.
 - [ADR-20261101 / model-setting](ADR-20261101-model-setting.md) 의 「그룹에 단계표 하나」 를 「그룹에 범주마다 단계표」 로 바꾼다. 그룹 설정 줄 하나, 단계의 이름과 차례, 사용자가 모델 id 를 고르지 않는 것은 그대로다.
 

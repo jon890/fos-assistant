@@ -33,11 +33,15 @@ const CATALOG = {
 };
 
 /** 단계 정의와 그룹 목록을 바꿔 끼우고, 저장 요청의 본문을 모은다. */
-async function stub(page: Page, catalog: typeof CATALOG | null): Promise<unknown[]> {
+async function stub(
+  page: Page,
+  catalog: typeof CATALOG | null,
+  categories: Record<string, unknown> = {},
+): Promise<unknown[]> {
   const saved: unknown[] = [];
   await page.route(
     (url) => url.pathname === "/api/admin/model-tiers",
-    (route) => route.fulfill({ json: { tiers: TIERS, groupDefaultTier: null } }),
+    (route) => route.fulfill({ json: { tiers: TIERS, groupDefaultTier: null, ...categories } }),
   );
   await page.route(
     (url) => url.pathname === "/api/admin/model-catalog",
@@ -137,6 +141,106 @@ test("목록을 읽지 못하면 저장된 값만 보이고 비울 수는 있다
     model: null,
     reasoningEffort: null,
   });
+});
+
+const EMPTY_TIERS: Tier[] = TIERS.map((item) => ({ ...item, provider: null, model: null, reasoningEffort: null }));
+
+/** Claude 구독 선언 하나다. 켜기는 `installable` 이 참일 때만 된다 */
+function claude(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "claude-subscription",
+    categoryName: "Claude",
+    declared: true,
+    installable: true,
+    enabled: false,
+    tiers: EMPTY_TIERS,
+    models: [
+      { id: "haiku", label: "Haiku", efforts: ["low", "medium"] },
+      { id: "sonnet", label: "Sonnet", efforts: ["low", "high"] },
+    ],
+    tokenReaders: ["anthropic"],
+    ...overrides,
+  };
+}
+
+function categoryRegion(page: Page) {
+  return page.getByRole("region", { name: "개인 구독 범주" });
+}
+
+test("개인 구독 선언이 없으면 Claude 칸이 없고 공용 범주 이름은 첫 칸의 provider 이름으로 채워진다", async ({ page }) => {
+  const saved = await stub(page, CATALOG, { nameSource: "openai-codex", providersRead: true, personal: [] });
+  await page.goto("/admin/models");
+
+  await expect(page.getByLabel("공용 범주 이름")).toHaveValue("ChatGPT 구독");
+  await expect(categoryRegion(page).getByText("Hermes 에 개인 구독 provider 선언이 없어요.")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Claude" })).toHaveCount(0);
+
+  await page.getByLabel("공용 범주 이름").fill("OpenAI");
+  await page.getByRole("region", { name: "그룹 모델 설정" }).getByRole("button", { name: "저장" }).click();
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0]).toMatchObject({ sharedName: "OpenAI", personal: {} });
+});
+
+test("선언을 읽지 못하면 개인 구독 범주를 켤 수 없다고 알린다", async ({ page }) => {
+  await stub(page, CATALOG, { providersRead: false, personal: [] });
+  await page.goto("/admin/models");
+
+  await expect(categoryRegion(page).getByText("Hermes 의 provider 선언을 읽지 못했어요.", { exact: false })).toBeVisible();
+  await expect(page.getByLabel("공용 범주 이름")).toHaveValue("기본 모델");
+});
+
+test("설치할 수 없는 선언이면 그 까닭이 보이고 켜기 칸이 꺼져 있다", async ({ page }) => {
+  await stub(page, CATALOG, { providersRead: true, personal: [claude({ installable: false })] });
+  await page.goto("/admin/models");
+
+  const group = page.getByRole("group", { name: "Claude" });
+  await expect(group.getByText("Hermes 에 Claude 구독 provider 가 없어요.")).toBeVisible();
+  await expect(group.getByLabel("Claude 켜기")).toBeDisabled();
+});
+
+test("Claude 를 켜고 Instant 에 Haiku, Medium 에 Sonnet 을 고르면 그 표를 함께 저장한다", async ({ page }) => {
+  const saved = await stub(page, CATALOG, { providersRead: true, personal: [claude()] });
+  await page.goto("/admin/models");
+
+  const group = page.getByRole("group", { name: "Claude" });
+  await group.getByLabel("Claude 켜기").check();
+  const save = page.getByRole("region", { name: "그룹 모델 설정" }).getByRole("button", { name: "저장" });
+  await expect(save).toBeDisabled();
+  await group.getByLabel("Instant 모델").selectOption({ label: "Haiku" });
+  await group.getByLabel("Medium 모델").selectOption({ label: "Sonnet" });
+  await group.getByLabel("Medium 강도").selectOption("high");
+  // 공용 Instant 가 Anthropic 직접 호출이 아니므로 토큰 안내가 없다.
+  await expect(page.getByText("토큰을 넣은 사용자의 비공개 에이전트에서는", { exact: false })).toHaveCount(0);
+  await save.click();
+
+  await expect.poll(() => saved.length).toBe(1);
+  const body = saved[0] as { personal: Record<string, { enabled: boolean; tiers: Tier[] }> };
+  expect(body.personal["claude-subscription"].enabled).toBe(true);
+  expect(body.personal["claude-subscription"].tiers.slice(0, 2)).toMatchObject([
+    { tier: "INSTANT", model: "haiku", reasoningEffort: "low" },
+    { tier: "MEDIUM", model: "sonnet", reasoningEffort: "high" },
+  ]);
+});
+
+test("Claude 가 켜졌고 공용 단계가 Anthropic 직접 호출이면 그 단계 옆에 안내가 보인다", async ({ page }) => {
+  const tiers = TIERS.map((item) =>
+    item.tier === "HIGH" ? { ...item, provider: "anthropic", model: "other-model", reasoningEffort: "high" } : item,
+  );
+  await page.route(
+    (url) => url.pathname === "/api/admin/model-tiers",
+    (route) =>
+      route.fulfill({
+        json: { tiers, groupDefaultTier: null, providersRead: true, personal: [claude({ enabled: true, tiers: EMPTY_TIERS.map((item) => (item.tier === "INSTANT" ? { ...item, model: "haiku", reasoningEffort: "low" } : item)) })] },
+      }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/admin/model-catalog",
+    (route) => route.fulfill({ json: { catalog: CATALOG } }),
+  );
+  await page.goto("/admin/models");
+
+  await expect(tierFieldset(page, "High").getByText("토큰을 넣은 사용자의 비공개 에이전트에서는 이 단계가 돌지 않아요.")).toBeVisible();
+  await expect(tierFieldset(page, "Instant").getByText("토큰을 넣은 사용자의", { exact: false })).toHaveCount(0);
 });
 
 const REFRESHED_CATALOG = {
