@@ -160,7 +160,7 @@ class TaskFiringTest {
                 Task editing = tasks.findByIdForUpdate(fixture.task().id()).orElseThrow();
                 Future<Integer> pending = pool.submit(() -> firing.fireDue(NOW));
                 assertThatThrownBy(() -> pending.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                editing.reschedule(TriggerType.CRON, "0 9 1 * *", null, SEOUL, DECEMBER_FIRST);
+                editing.reschedule(TriggerType.CRON, "0 9 1 * *", null, DECEMBER_FIRST);
                 return pending;
             });
             assertThat(tick.get(10, TimeUnit.SECONDS)).isZero();
@@ -190,12 +190,12 @@ class TaskFiringTest {
 
 
     @Test
-    @DisplayName("시간대 이름이 틀린 trigger 가 실패해도 다른 trigger 는 발화하고, 실패한 trigger 는 그대로 남는다")
+    @DisplayName("cron 식이 틀린 trigger 가 실패해도 다른 trigger 는 발화하고, 실패한 trigger 는 그대로 남는다")
     void firesHealthyTriggerWhenAnotherFails() {
         Fixture broken = monthly(MissedPolicy.RUN_ONCE, NOVEMBER_FIRST);
         Fixture healthy = monthly(MissedPolicy.RUN_ONCE, NOVEMBER_FIRST);
         jdbc.update(
-            "update task set time_zone = 'Mars/Olympus' where id = ?",
+            "update task set cron_expr = 'not a cron' where id = ?",
             broken.task().id());
 
         int created = firing.fireDue(NOW);
@@ -306,7 +306,7 @@ class TaskFiringTest {
         AppUser owner = owner();
         Agent agent = agentOf(owner);
         Task task = task(owner, agent, NotifyPolicy.ALWAYS);
-        task.reschedule(TriggerType.ONCE, null, NOVEMBER_FIRST, SEOUL, NOVEMBER_FIRST);
+        task.reschedule(TriggerType.ONCE, null, NOVEMBER_FIRST, NOVEMBER_FIRST);
         task.changeMissedPolicy(MissedPolicy.RUN_ONCE);
         tasks.save(task);
 
@@ -338,7 +338,7 @@ class TaskFiringTest {
         AppUser owner = owner();
         Agent agent = agentOf(owner);
         Task task = task(owner, agent, NotifyPolicy.ALWAYS);
-        task.reschedule(TriggerType.CRON, "0 9 1 * *", null, SEOUL, nextFireAt);
+        task.reschedule(TriggerType.CRON, "0 9 1 * *", null, nextFireAt);
         task.changeMissedPolicy(missed);
         tasks.save(task);
         return new Fixture(task);
@@ -350,7 +350,7 @@ class TaskFiringTest {
         AppUser owner = owner();
         Agent agent = agentOf(owner);
         Task task = task(owner, agent, NotifyPolicy.ALWAYS);
-        task.reschedule(TriggerType.CRON, "0 9 * * *", null, SEOUL, NOVEMBER_FIRST);
+        task.reschedule(TriggerType.CRON, "0 9 * * *", null, NOVEMBER_FIRST);
         task.changeMissedPolicy(missed);
         tasks.save(task);
         return new Fixture(task);

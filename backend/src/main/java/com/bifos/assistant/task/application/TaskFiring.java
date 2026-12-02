@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.task.config.TaskProperties;
@@ -39,6 +40,7 @@ public class TaskFiring {
     /** 하루 발화 수를 세는 기간이다. */
     private static final Duration DAY = Duration.ofHours(24);
 
+    private final ServiceTimeProperties serviceTime;
     private final TaskRepository tasks;
     private final TaskRunRepository runs;
     private final ProactiveCheckRepository checks;
@@ -83,7 +85,7 @@ public class TaskFiring {
         if (task.state() != TaskState.ACTIVE) {
             return false;
         }
-        ZoneId zone = task.zone();
+        ZoneId zone = serviceTime.zone();
         CronExpression cron = task.type() == TriggerType.CRON ? TaskSchedule.parseCron(task.cronExpr()) : null;
         Instant scheduled = task.nextFireAt();
         boolean late = scheduled.plus(properties.missedGrace()).isBefore(now);

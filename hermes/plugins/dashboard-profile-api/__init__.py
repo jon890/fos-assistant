@@ -386,7 +386,7 @@ def register(ctx) -> None:
     opened[CATALOG_PATH] = ["GET"]
     for path, method in VAULT_ROUTES:
         opened.setdefault(path, []).append(method)
-    opened["/api/profiles/<이름>/model-defaults"] = ["GET"]
+    opened.update({"/api/profiles/<이름>/model-defaults": ["GET"], "/api/model-providers": ["GET"]})
     opened["/api/profiles/<이름>/sessions/<session id>/provider"] = ["GET"]
     logger.info(
         "dashboard-profile-api: %s 를 토큰으로 연다. 스킬 루트는 %s 다",

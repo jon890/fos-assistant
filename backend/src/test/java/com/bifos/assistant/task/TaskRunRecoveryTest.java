@@ -19,6 +19,7 @@ import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckSkippedReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskDispatcher;
 import com.bifos.assistant.task.application.TaskFiring;
@@ -69,6 +70,9 @@ class TaskRunRecoveryTest {
 
     @Autowired
     TaskRunRecovery recovery;
+
+    @Autowired
+    ServiceTimeProperties serviceTime;
 
     @Autowired
     TaskFiring firing;
@@ -201,7 +205,7 @@ class TaskRunRecoveryTest {
     void recoversUnreadScheduledCheckWithoutCountingItAsInterrupted() {
         Fixture fixture = fixture(NotifyPolicy.ALWAYS);
         Task checkTask = Task.check(fixture.ownerId(), fixture.task().agentId(), "매일 먼저 살펴보기");
-        checkTask.reschedule(TriggerType.CRON, "0 9 * * *", null, SEOUL, SCHEDULED);
+        checkTask.reschedule(TriggerType.CRON, "0 9 * * *", null, SCHEDULED);
         checkTask.changeMissedPolicy(MissedPolicy.SKIP);
         tasks.save(checkTask);
         ProactiveCheck check = ProactiveCheck.started(
@@ -231,7 +235,7 @@ class TaskRunRecoveryTest {
     void recoversCompletedCheckWithItsRootExecution() {
         Fixture fixture = fixture(NotifyPolicy.NEVER);
         Task checkTask = Task.check(fixture.ownerId(), fixture.task().agentId(), "매일 먼저 살펴보기");
-        checkTask.reschedule(TriggerType.CRON, "0 9 * * *", null, SEOUL, SCHEDULED);
+        checkTask.reschedule(TriggerType.CRON, "0 9 * * *", null, SCHEDULED);
         checkTask.changeMissedPolicy(MissedPolicy.SKIP);
         tasks.save(checkTask);
         ProactiveCheck check = ProactiveCheck.started(
@@ -273,7 +277,7 @@ class TaskRunRecoveryTest {
             AgentVisibility.PRIVATE,
             owner.id()));
         Task task = Task.create(owner.id(), agent.id(), "매달 정리", "정리해 줘", ConversationMode.NEW_PER_RUN, notify);
-        task.reschedule(TriggerType.CRON, "0 9 1 * *", null, SEOUL, SCHEDULED);
+        task.reschedule(TriggerType.CRON, "0 9 1 * *", null, SCHEDULED);
         task.changeMissedPolicy(MissedPolicy.RUN_ONCE);
         tasks.save(task);
         return new Fixture(owner.id(), task);

@@ -62,11 +62,13 @@ final class ConnectorAppearances {
             field(item, "icon", icon),
             field(item, "link", link),
             field(item, "readme_url", item.get("readme_url")),
-            kind != null && kind.isString() ? kind.asString() : null);
+            kind != null && kind.isString() ? kind.asString() : null,
+            ConnectorReleases.read(item));
     }
 
 
-    private static String field(JsonNode item, String name, JsonNode declared) {
+    /** 칸 하나를 읽는다. {@code icon} 이 아니면 링크로 검사한다. 버전과 바뀐 점의 기록 주소도 이것을 쓴다. */
+    static String field(JsonNode item, String name, JsonNode declared) {
         if (absent(declared)) {
             return null;
         }

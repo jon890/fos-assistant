@@ -17,7 +17,7 @@ import unittest
 from unittest.mock import patch
 
 import hermes_contract as contract
-from bodyless_source import SKIP_REASON, bodyless_source
+from bodyless_source import requires_bodyless_source
 import test_bodyless_requests as fixtures
 from test_bodyless_requests import CANARY, IMAGE
 from runtime import bodyless_install as install
@@ -48,7 +48,7 @@ class BodylessDeclarationTest(unittest.TestCase):
             compile(file.read_bytes(), str(file), "exec")
 
 
-@unittest.skipUnless(bodyless_source(), SKIP_REASON)
+@requires_bodyless_source
 class BodylessSourceTest(unittest.TestCase):
     def setUp(self):
         fixtures.InstallTest.setUp(self)

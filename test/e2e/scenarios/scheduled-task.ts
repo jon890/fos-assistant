@@ -1,3 +1,4 @@
+import { serviceLocalDateTime } from "../../../web/src/lib/service-time.ts";
 /**
  * 예약 작업이 정한 시각에 발화해 작업 주인의 대화 turn 을 열고, 그 turn 의 쓰기 도구가 사람이 보낸 turn 과 같은 승인을
  * 거치는지 전체 흐름으로 본다.
@@ -22,10 +23,10 @@ const RUN_TIMEOUT_MS = 60_000;
 /** 승인한 결과가 대화에 이어지기를 기다리는 상한이다. */
 const DELIVERY_TIMEOUT_MS = 10_000;
 
-/** 지금부터 몇 초 뒤의 UTC 시각을 시간대 없는 날짜와 시각(초까지)으로 쓴다. */
-function utcLocalDateTimeAfter(seconds: number): string {
+/** 지금부터 몇 초 뒤의 서비스 시간대의 시각을 시간대 없는 날짜와 시각(초까지)으로 쓴다. */
+function serviceLocalDateTimeAfter(seconds: number): string {
   const at = new Date(Math.ceil((Date.now() + seconds * 1000) / 1000) * 1000);
-  return at.toISOString().slice(0, 19);
+  return serviceLocalDateTime(at);
 }
 
 async function runsOf(context: Context, taskId: string): Promise<TaskRunView[]> {
@@ -67,7 +68,7 @@ export const scheduledTaskScenario: Scenario = {
           body: {
             title: TITLE,
             instruction: `${CONNECTOR_TOOL_PROBE}\n${hermesTool} ${JSON.stringify({ text: "예약으로 남길 글" })}`,
-            schedule: { type: "ONCE", fireAt: utcLocalDateTimeAfter(3), timeZone: "UTC" },
+            schedule: { type: "ONCE", fireAt: serviceLocalDateTimeAfter(3) },
           },
         }),
         200,

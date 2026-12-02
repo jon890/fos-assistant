@@ -1098,6 +1098,27 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
                 self.declare(lambda tools: tools.update(check_note=declared))
                 self.assertEqual(self.catalog(), [])
 
+    def test_declared_pending_replace_reaches_the_catalog_only_where_declared(self):
+        """`"pending": "replace"` 는 승인 필요 도구에서 받아 카탈로그에 싣고, 선언하지 않은 도구는 칸을 내지 않는다."""
+        self.declare(lambda tools: tools.update(
+            save_goal={"risk": "WRITE", "approval": "required", "grant": False, "outbound": False,
+                       "pending": "replace"},
+            write_memo={"risk": "WRITE", "approval": "required", "outbound": False}))
+        tools = self.catalog()[0]["tools"]
+        self.assertEqual(tools["save_goal"]["pending"], "replace")
+        self.assertNotIn("pending", tools["write_memo"])
+        self.assertNotIn("pending", tools["env_view"])
+
+    def test_invalid_pending_leaves_the_connector_out(self):
+        """`replace` 가 아닌 값이나 승인 필요가 아닌 도구의 `pending` 은 그 플러그인을 카탈로그에서 뺀다."""
+        for declared in ({"risk": "WRITE", "approval": "required", "outbound": False, "pending": "keep"},
+                         {"risk": "WRITE", "approval": "required", "outbound": False, "pending": True},
+                         {"risk": "WRITE", "approval": "always", "outbound": False, "pending": "replace"},
+                         {"risk": "READ", "pending": "replace"}):
+            with self.subTest(declared=declared):
+                self.declare(lambda tools: tools.update(save_goal=declared))
+                self.assertEqual(self.catalog(), [])
+
     def test_identifiers_reach_the_catalog_in_declared_order(self):
         """`identifiers` 는 승인을 받는 도구에서 받고 선언한 순서 그대로 나온다(ADR-089)."""
         self.declare(lambda tools: tools.update(
@@ -1248,6 +1269,31 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
         """등록 이름이 겹치는 두 도구 가운데 하나만 선언하면 받는다. 거절의 까닭이 겹침임을 확인한다."""
         self.declare(lambda tools: tools.update({"a.b": {"risk": "READ"}}))
         self.assertIn("a.b", self.catalog()[0]["tools"])
+
+    def test_briefing_declaration_enables_read_tool_call(self):
+        self.declare(briefing={"tool": "env_view", "instruction": "  연결의 새 소식을 살펴본다.  "})
+        self.assertEqual(self.catalog()[0]["briefing"], {
+            "tool": "env_view", "instruction": "연결의 새 소식을 살펴본다."})
+        status, body = self.request("/api/connectors/%s/call" % DEMO, "POST", {"tool": "env_view", "values": {}})
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["ok"], body)
+
+    def test_briefing_invalid_declaration_leaves_connector_in_catalog(self):
+        for briefing in ({}, {"tool": "write_note"}, {"tool": "absent"}, {"tool": []},
+                         {"instruction": " "}, {"instruction": "가" * 501},
+                         {"instruction": "안내", "other": "값"}):
+            with self.subTest(briefing=briefing):
+                self.declare(briefing=briefing)
+                self.assertNotIn("briefing", self.catalog()[0])
+                self.assertEqual(self.plugin._connector_manifest(DEMO)["call_tools"], frozenset({"list_scopes"}))
+        self.declare(lambda tools: tools["env_view"].update(approval="required"), briefing={"tool": "env_view"})
+        self.assertNotIn("briefing", self.catalog()[0])
+
+    def test_briefing_instructions_only_require_schema_two(self):
+        self.rewrite("connector.json", lambda value: value.update(briefing={"instruction": "안내"}))
+        self.assertNotIn("briefing", self.catalog()[0])
+        self.declare(briefing={"instruction": "가" * 500})
+        self.assertEqual(self.catalog()[0]["briefing"], {"instruction": "가" * 500})
 
     def test_call_still_accepts_only_the_dashboard_tools(self):
         """도구 정책에 선언한 쓰기 도구는 대시보드의 `call` 로 부르지 못한다."""

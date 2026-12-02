@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.connector.action.application.BrowserApprovalWake;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
@@ -101,15 +103,17 @@ public class ConnectorActionService {
         FinancialLimitChanges limitChanges,
         ControlPlaneApprovals controlPlane,
         ConnectorApprovalBrowser approvalBrowser,
+        BrowserApprovalWake browserWake,
         PlatformTransactionManager transactionManager,
-        Clock clock) {
+        Clock clock,
+        ServiceTimeProperties serviceTime) {
         this.actions = actions;
         this.approvalBrowser = approvalBrowser;
         this.financialApproval = financialApproval;
         this.limitChanges = limitChanges;
         this.controlPlane = controlPlane;
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
-        this.details = new ConnectorActionDetails(actions, catalog, clock, connections);
+        this.details = new ConnectorActionDetails(actions, catalog, clock, connections, browserWake);
         this.signals = new ConnectorActionSignals(events, notifications, conversations);
         this.approval = new ConnectorActionApproval(
             actions,
@@ -125,7 +129,8 @@ public class ConnectorActionService {
             signals,
             transactions,
             bodies,
-            clock);
+            clock,
+            serviceTime);
         this.lifecycle = new ConnectorActionLifecycle(
             actions, contents, users, grants, conversationGrants, conversationRows, agents, details, signals, transactions, bodies, clock);
     }

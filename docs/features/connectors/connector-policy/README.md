@@ -22,7 +22,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 **승인 카드는 대화 옆 패널의 「할 일」 탭에 있고, 입력창 위에는 「할 일 N건」 한 줄만 남는다.**
 카드를 메시지 흐름 안에 넣지 않은 것은 승인 줄이 특정 답에 묶이지 않은 대화 전체의 기다리는 일이고, 메시지 번호가 없어 이력을 다시 읽을 때 자리를 정할 근거도 없기 때문이다.
 메시지 목록을 위로 올려 읽는 동안에도 입력창 위의 한 줄이 남아 기다리는 승인을 놓치지 않는다. 「할 일」 탭은 패널 높이 전체를 쓰고 안에서 스크롤하며, 넓은 화면에서는 대화가 옆에 그대로 보인다.
-새 승인 줄이 보이거나 승인 알림으로 들어오면 「할 일」 탭이 열린다. 탭과 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 「대화 위 화면」 과 [ADR-20261113 / todo-tab](../../../../web/docs/adr/ADR-20261113-todo-tab.md) 이 갖는다.
+승인 알림으로 들어오면 「할 일」 탭이 열린다. 보는 중에 새 승인 줄이 생기면 패널을 저절로 열지 않고 셈만 바뀐다(사용자 2026-12-02). 탭과 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 「대화 위 화면」 과 [ADR-20261113 / todo-tab](../../../../web/docs/adr/ADR-20261113-todo-tab.md) 이 갖는다.
 코드는 `components/chat/approval-list.tsx`(상태를 드는 훅 `useApprovalList`)가 갖는다.
 
 | 때 | 화면 |
@@ -146,6 +146,7 @@ sequenceDiagram
 | `tools.<이름>.conversation_grant` | 참이면 승인 카드의 「이 대화에서 계속 허용」 을 받는다. 없으면 거짓이다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 선언한다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)) |
 | `tools.<이름>.identifiers` | 승인 카드가 길이로 가리지 않을 맨 위 인자 이름. `approval` 이 `required` 인 도구에만 선언한다([ADR-089](../../../adr/ADR-089-커넥터는-식별자-인자를-선언하고-승인-카드는-그-값을-길이로-가리지-않는다.md)) |
 | `tools.<이름>.payment_context` | 참이면 판정이 허용할 때 그 대화의 마지막 결제 넘기기 맥락을 응답에 싣고 hook 이 인자 `_fos_payment` 로 넣는다. 없으면 거짓이다. `READ` 도구에만 선언한다(아래 「도구 호출 판정」) |
+| `tools.<이름>.pending` | `"replace"` 이면 그 도구의 새 승인 줄이 같은 사용자의 같은 도구에서 답을 기다리는 앞 줄을 닫는다. 값은 `"replace"` 하나이고, 없으면 줄이 저마다 남는다. `approval` 이 `required` 인 도구에만 선언한다(아래 「승인이 필요한 호출」). 이 칸을 모르는 옛 대시보드 plugin 은 그 플러그인을 카탈로그에서 빼므로 대시보드 plugin 을 먼저 배포한다 |
 | `default_tool_policy` | `tools` 에 없는 도구의 처리. `deny`(없을 때의 기본값)나 `ask` 만 받는다. 아래 「일부 도구만 선언하기」 |
 
 | 위험도 | 뜻 | 기본 `approval` | 하한 |
@@ -317,6 +318,7 @@ manifest 와 맞는 서버 항목은 그 플러그인이 `errors` 표에 선언�
 | 사용자가 turn 을 중지한다 | `PENDING` 은 남는다. 카드에서 따로 거절한다 |
 | 위임 자식이 승인 요청을 만들었다 | 자식 실행의 대화는 부모 대화라 승인 카드가 부모 대화에 뜬다 |
 | 같은 실행이 같은 도구를 같은 인자로 다시 부른다 | 새 줄을 만들지 않고 앞선 `PENDING` 의 번호를 돌려준다 |
+| `pending: "replace"` 를 선언한 도구의 새 승인 줄을 만든다 | 같은 트랜잭션에서 사용자 행 다음 그 사용자의 같은 플러그인, 같은 도구의 앞선 `PENDING` 줄을 잠그고 `REJECTED`(`replaced`)로 닫는다. 알림 줄 「새 요청이 와서 앞선 「도구 이름」 요청을 취소했어요」 만 남기고 자동 turn 은 열지 않는다. 이미 `EXECUTING` 인 줄과 다른 사용자의 줄은 닫지 않는다. 그 사이 값이 바뀌었는지는 플러그인 서버가 따로 확인한다(`ConnectorApprovalRows`) |
 | 대화가 없는 실행이 만든 요청 | 승인 카드가 뜰 곳이 없어 만료된다. 모델에게도 실행되지 않는다고 말한다 |
 | 끝난 요청의 알림 줄을 저장하는 순간 사용자가 그 대화에 보낸다 | 알림 줄을 저장하는 트랜잭션 동안 turn 잠금을 잡는다. 그 사이의 보내기는 `CONVERSATION_BUSY` 를 받고, 글만 보낸 것이면 화면이 대기 메시지로 다시 넣는다. 실행은 열리지 않으므로 도는 turn 표시에 실행 번호가 없다 |
 
@@ -363,7 +365,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 | `EXECUTING` | 승인했고 실행을 보냈다 | `SUCCEEDED`, `FAILED`, `UNKNOWN` |
 | `SUCCEEDED`, `FAILED` | 실행 결과를 받았다 | |
 | `UNKNOWN` | 실행을 보냈으나 결과를 모른다. 다시 실행하지 않는다. 주인이 「확인했어요」 를 누르면 확인 시각만 남고 상태는 그대로라, 같은 의도 차단과 하루 합계, 재시도 식별자 판정이 계속 이 줄을 본다 | |
-| `REJECTED` | 사용자가 거절했거나 시스템이 실행하지 않고 끝냈다. 뒤의 것은 `errorCode` 가 `not_executable`, `connection_changed`, `hidden_args` 가운데 하나다 | |
+| `REJECTED` | 사용자가 거절했거나 시스템이 실행하지 않고 끝냈다. 뒤의 것은 `errorCode` 가 `not_executable`, `connection_changed`, `hidden_args`, `replaced` 가운데 하나다 | |
 | `EXPIRED` | 승인 기한 안에 답이 없었다 | |
 
 경로와 응답 칸은 `ConnectorActionController` 와 `ConnectorActionDtos` 가 갖는다. 아래는 화면과 모델이 기대는 약속이다.
@@ -389,11 +391,12 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 
 결과는 이렇게 전한다.
 
-- `SUCCEEDED`, `FAILED`, `UNKNOWN` 이면 그 대화에 알림 줄을 남기고 자동 turn 을 열어 결과를 전한다. 위임 결과와 같은 잠금과 같은 연속 상한을 쓰고, 위임 결과가 함께 있으면 한 turn 에 모은다([ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)). 보낼 대기 메시지가 있으면 그것이 먼저 간다([대기열과 중지](../../chat/chat/README.md) 의 「응답 중 대기열」)
+- `SUCCEEDED`, `FAILED`, `UNKNOWN` 이면 그 대화에 알림 줄을 남기고 자동 turn 을 열어 결과를 전한다. 위임 결과와 같은 잠금과 같은 연속 상한을 쓰고, 위임 결과가 함께 있으면 한 turn 에 모은다([ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)). 보낼 대기 메시지가 있으면 그것이 먼저 간다([대기열과 중지](../../chat/chat/README.md) 의 「응답 중 대기열」). 예외로 사람이 이어 가는 범용 「내 브라우저」 승인 카드를 승인하면 그 승인 트랜잭션에서 대화의 자동 turn 수를 0 으로 돌려 연속 상한을 새로 센다([ADR-20261201 / browser-approval-wake](../../../../backend/docs/adr/ADR-20261201-browser-approval-wake.md))
 - 알림 줄은 이름과 상태만 쓴다. 결과 본문은 모델 입력에만 넣고 `<external-data>` 로 감싼다. 입력의 형식은 [`docs/features/memory/memory/README.md`](../../memory/memory/README.md) 의 「Hermes 에 넘기는 형식」 이 갖는다. 요청 번호와 도구의 원래 이름은 모델이 답에 옮겨 화면에 나오지 않게 싣지 않는다
 - `FAILED` 는 본문을 싣지 않고, 저장한 오류 계약이 있으면 오류 코드와 세부, 복구 안내를 더한다([플러그인 만들기](../../../../hermes/connectors/README.md) 의 「오류 복구 계약」). `UNKNOWN` 은 본문 대신 다시 실행하지 말고 사용자에게 확인을 부탁하라는 글을 넣는다. 저장한 코드와 재시도 식별자가 있으면 머리줄에 더하고, 플러그인 스킬이 안내할 때만 그 식별자로 한 번 다시 부를 수 있다는 줄을 잇는다
 - 알림 줄 저장, 전했다는 표시, 자동 turn 수 증가는 한 트랜잭션이다. 연속 상한에 닿아 turn 을 열지 못한 결과는 남고, 사용자가 메시지를 보낸 뒤의 turn 이 닫힐 때 전해진다
 - Control Plane 동작의 줄은 `SUCCEEDED`, `FAILED` 여도 자동 turn 을 열지 않고 그 동작이 남긴 결과 글을 알림 줄로만 남긴다. 결과가 정해진 동작이라 에이전트를 다시 돌리지 않는다(서비스 개념 스펙 DECISION21)
+- 예외는 범용 「내 브라우저」 승인 카드(`ControlPlaneActions.BROWSER_APPROVAL_TOOLS`, 지금은 화면 조작 카드)다. 사람이 연 흐름에서 띄운 카드를 승인해 실행했고, 넘기지 않았고, 사람이 쥐거나 가져가지 않았으면 플러그인 줄처럼 자동 turn 으로 결과를 전한다. 알림 줄과 모델 입력에는 그 동작이 남긴 결과 글을 쓰고, `FAILED` 면 오류 코드를 더한다. 판정은 [원티드·LinkedIn 프로필 반영 설계](../../browser/profile-browser-sync/design.md) 의 「두 번째 PR 승인한 카드로 이어 가기」 가 갖는다
 - 거절과 만료는 알림 줄만 남기고 자동 turn 을 열지 않는다. 시스템이 실행하지 않고 끝낸 줄은 거절이 아니라 취소했다고 알린다
 - 그 대화의 turn 이 도는 동안에는 알림 줄을 남기지 않고 turn 이 닫힐 때 남긴다. 잠금을 잡은 채 저장하고 못 잡으면 미룬다. 답보다 먼저 알림 줄이 끼면 그 답이 알림 줄에 이어진 자동 turn 의 답으로 읽히기 때문이다. 표시를 먼저 적으므로 같은 줄의 사건이 겹쳐도 알림 줄은 하나다
 

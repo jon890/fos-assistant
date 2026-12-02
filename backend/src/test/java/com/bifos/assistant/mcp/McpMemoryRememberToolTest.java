@@ -63,7 +63,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
@@ -223,6 +222,47 @@ class McpMemoryRememberToolTest {
         assertThat(capture.kind()).isEqualTo(MemoryCaptureKind.CREATED);
         assertThat(capture.conversationId()).isEqualTo(conversation.id());
         assertThat(feedbackEvents()).as("바로 저장은 제안이 아니라 판단 피드백을 남기지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("바로 저장할 수 있는 스킬 맡김도 제안만 요청하면 승인하지 않는다")
+    void keepsProposalWhenDirectIsAvailable() throws Exception {
+        askedInThisTurn();
+        jdbc.update("update agent_execution set delegation_key = ? where id = ?", "slash-skill", dadRun.id());
+        ObjectNode arguments = remember("과일", "아빠는 사과를 좋아한다", null).put("propose_only", true);
+
+        assertThat(text(call(arguments))).startsWith(PROPOSED);
+        assertThat(text(call(arguments))).contains("같은 제안");
+        assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.PROPOSED);
+        assertThat(text(call(arguments.put("propose_only", false)))).startsWith(REMEMBERED);
+        assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.ACCEPTED);
+    }
+
+
+    @Test
+    @DisplayName("제안으로 고치면 승인 전까지 기존 기억의 본문이 남는다")
+    void proposesUpdateWhenDirectIsAvailable() throws Exception {
+        askedInThisTurn();
+        call(remember("과일", "아빠는 사과를 좋아한다", null));
+        Memory original = onlyMemory();
+        ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null)
+            .put("memory_id", original.id()).put("propose_only", true);
+
+        assertThat(text(call(arguments))).startsWith(UPDATE_PROPOSED);
+        assertThat(memories.findById(original.id()).orElseThrow().content()).isEqualTo(original.content());
+        assertThat(memoriesOfDad()).extracting(Memory::status)
+            .containsExactlyInAnyOrder(MemoryStatus.ACCEPTED, MemoryStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("제안만 인자는 boolean 이어야 한다")
+    void rejectsNonBooleanProposeOnly() throws Exception {
+        ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null).put("propose_only", "true");
+
+        assertThat(body(send(signed(arguments))).path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(memoriesOfDad()).isEmpty();
     }
 
 
@@ -1290,7 +1330,7 @@ class McpMemoryRememberToolTest {
     /** 그 실행을 예약 발화의 루트 실행으로 적는다. */
     private void scheduledRootRun(AgentExecution execution) {
         Task task = Task.create(dad.id(), execution.agentId(), "예약 작업", "정리해 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
-        task.reschedule(TriggerType.CRON, "0 9 * * *", null, ZoneId.of("Asia/Seoul"), Instant.now().plusSeconds(3600));
+        task.reschedule(TriggerType.CRON, "0 9 * * *", null, Instant.now().plusSeconds(3600));
         task.changeMissedPolicy(MissedPolicy.SKIP);
         Task saved = tasks.save(task);
         TaskRun run = TaskRun.queued(saved.id(), dad.id(), Instant.now(), Instant.now());

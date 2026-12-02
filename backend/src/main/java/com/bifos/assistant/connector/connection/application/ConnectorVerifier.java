@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.application.BrowserGatewayTokens;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorVerified;
 import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.ListedTools;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
@@ -57,14 +58,22 @@ public class ConnectorVerifier {
             return listed(manifest, () -> connector.listToolsWithVault(manifest.id(), vault));
         }
         return called(manifest, () -> manifest.verifyTool() == null ? null
-            : called(manifest.id(), manifest.verifyTool(), vault, ownerBrowser(userId, manifest), oauth));
+            : callVault(userId, manifest, manifest.verifyTool(), vault, oauth));
     }
 
 
-    private CallResult called(String connectorId, String tool, String vault, String ownerBrowser, VaultAccess oauth) {
+    /** 이 연결과 브리핑 선언의 보관 파일 값으로 줄 도구를 한 번 부른다. */
+    public CallResult briefing(ConnectorConnection connection, ConnectorManifest manifest) {
+        VaultAccess oauth = connection.fields().auth().usesOAuth() ? VaultAccess.CURRENT : null;
+        return callVault(connection.userId(), manifest, manifest.briefing().tool(), connection.vault(), oauth);
+    }
+
+
+    private CallResult callVault(long userId, ConnectorManifest manifest, String tool, String vault, VaultAccess oauth) {
+        String address = ownerBrowser(userId, manifest);
         return oauth == null
-            ? connector.callWithVault(connectorId, tool, vault, ownerBrowser)
-            : connector.callWithVault(connectorId, tool, vault, ownerBrowser, oauth);
+            ? connector.callWithVault(manifest.id(), tool, vault, address)
+            : connector.callWithVault(manifest.id(), tool, vault, address, oauth);
     }
 
 

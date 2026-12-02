@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.application.port.FinancialLimitRequests;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
@@ -46,8 +47,8 @@ class McpToolCatalogTest {
             new McpApprovalResumeTool(mock(ApprovalResumes.class)),
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
-            new McpTaskTools(mock(TaskRequests.class)),
-            new McpFollowUpTools(null, null, null, null, null, null, null),
+            new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
+            new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null));
@@ -64,6 +65,7 @@ class McpToolCatalogTest {
                 McpBrowserTabTools.TABS, McpBrowserTabTools.READ, McpBrowserTabTools.SCREENSHOT, McpBrowserTabTools.CLOSE, McpBrowserTabTools.OPEN,
                 McpBrowserTabTools.CLICK, McpBrowserTabTools.ACT);
         assertThat(first).contains(list, record, memory);
+        assertThat(description(first, McpTaskTools.CREATE)).contains("시각은 Asia/Seoul 기준이고");
         assertThat(description(first, "agent_delegate"))
             .contains("승인 전에 확인할 수 없는 값은 준비를 시작하는 조건으로 붙이지 않는다",
                 "최종 가격 판단과 결제는 사용자가 한다");
@@ -118,8 +120,8 @@ class McpToolCatalogTest {
             new McpApprovalResumeTool(mock(ApprovalResumes.class)),
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
-            new McpTaskTools(mock(TaskRequests.class)),
-            new McpFollowUpTools(null, null, null, null, null, null, null),
+            new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
+            new McpFollowUpTools(null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpMemoryForgetTool(mock(MemoryForgetRequests.class)),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpBrowserTabTools(null, null, mock(BrowserTabRequests.class), null, null, null, null));

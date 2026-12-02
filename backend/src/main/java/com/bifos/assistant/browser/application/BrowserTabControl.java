@@ -43,7 +43,7 @@ import tools.jackson.databind.JsonNode;
  * 에이전트가 그 사용자의 「내 브라우저」 에서 탭을 보고 열고 닫는다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」).
  *
  * <p>사용자 번호로만 브라우저를 고른다. 다른 사용자의 탭 번호를 받아도 그 사용자의 브라우저에서 찾지 못해 건너뛴다. 에이전트가 쥔 탭과 넘기기
- * 카드가 지키는 탭, 막는 사이트({@link BlockedSites} 와 그룹이 더한 {@link BrowserSiteBlocks})의 탭은 목록에서 빼고 닫지도 읽지도 않는다. 켜고 끄는 스위치의 판정은 부르는 쪽({@link BrowserAgentControl})이 한다. 예외 글과 결과에
+ * 카드가 지키는 탭, 그룹이 막는 사이트({@link BrowserSiteBlocks})의 탭은 목록에서 빼고 닫지도 읽지도 않는다. 켜고 끄는 스위치의 판정은 부르는 쪽({@link BrowserAgentControl})이 한다. 예외 글과 결과에
  * 탭 제목과 주소를 넣지 않는다.
  */
 @Slf4j
@@ -325,7 +325,7 @@ public class BrowserTabControl {
     }
 
 
-    /** 그 사용자가 읽어도 되는 주소인지의 판정이다. 공개 웹 주소이고 기본 목록과 그 그룹이 더한 막는 사이트가 아니다. 한 동작에 한 번 만든다. */
+    /** 그 사용자가 읽어도 되는 주소인지의 판정이다. 공개 웹 주소이고 그 그룹이 막는 사이트가 아니다. 한 동작에 한 번 만든다. */
     Predicate<String> readable(Long userId) {
         Predicate<String> blockedSite = sites.forUser(userId);
         return url -> {
@@ -341,7 +341,7 @@ public class BrowserTabControl {
 
     /**
      * 사람이 보는 웹 주소인지 본다. {@code http}, {@code https} 이고, 브라우저 망 안이나 그 기계를 가리키는 주소(localhost, 점 없는 호스트,
-     * loopback·사설·link-local IP)가 아니어야 한다. 이름 풀이는 하지 않는다. 막는 사이트는 {@link BlockedSites} 가 따로 본다.
+     * loopback·사설·link-local IP)가 아니어야 한다. 이름 풀이는 하지 않는다. 막는 사이트는 {@link BrowserSiteBlocks} 가 따로 본다.
      *
      * <p>{@code URI} 로 읽지 않는다. Chrome 은 쿼리의 {@code |} 같은 글자를 그대로 두고 열어, {@code URI} 로 읽으면 공개 페이지를 읽지
      * 못한다. 호스트는 {@link BlockedSites#host} 로 꺼내고 ASCII 글자, 숫자, 점, 하이픈, 밑줄과 괄호 든 IPv6 만 받는다. {@code %} 로 숨긴

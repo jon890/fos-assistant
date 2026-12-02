@@ -1,8 +1,8 @@
 package com.bifos.assistant.admin.model.presentation;
 
 import com.bifos.assistant.chat.modelchoice.application.GroupModelCatalogService;
+import com.bifos.assistant.admin.model.application.GroupModelSettingService;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
 import com.bifos.assistant.admin.model.presentation.ModelAdminDtos.CatalogRefreshView;
 import com.bifos.assistant.admin.model.presentation.ModelAdminDtos.GroupModelCatalogView;
@@ -31,14 +31,14 @@ public class ModelAdminController {
 
     private final CurrentUserProvider currentUser;
     private final ModelVisibilityService visibility;
-    private final ModelTierService modelTiers;
+    private final GroupModelSettingService groupSettings;
     private final GroupModelCatalogService groupCatalog;
 
 
-    /** 그룹의 단계 정의와 그룹 기본 단계다. 에이전트 없이 읽는다. 저장은 {@code PUT /api/v1/chat/model-tiers/group} 이 한다. */
+    /** 그룹의 단계 정의와 그룹 기본 단계다. 에이전트 없이 읽는다. 저장은 {@link GroupModelTierController} 가 한다. */
     @GetMapping("/model-tiers")
     public GroupModelTiers groupModelTiers() {
-        return modelTiers.groupTiers(currentUser.requireAdmin());
+        return groupSettings.read(currentUser.requireAdmin());
     }
 
 

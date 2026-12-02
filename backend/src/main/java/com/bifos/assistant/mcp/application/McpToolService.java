@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
@@ -104,6 +105,7 @@ public class McpToolService {
     private final McpMemoryRemember memoryRemember;
     private final McpToolCatalog catalog;
     private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
 
 
     public List<Map<String, Object>> tools() {
@@ -230,7 +232,7 @@ public class McpToolService {
      * 맡긴 실행 하나의 상태를 JSON 글로 돌려준다.
      * <p>{@code SUCCEEDED} 는 답을, {@code FAILED} 는 오류 코드를, {@code CANCELLED} 는 답이 있으면 답을 싣는다.
      * run 번호, profile, 토큰 수, 금액, 예외 문구는 싣지 않는다. 물을 수 없는 실행은 없는 실행과 같은 결과다.
-     * <p>끝난 결과를 돌려주면 부모가 받은 것으로 적는다. 그 결과를 부모 대화에 다시 전하지 않기 위해서다.
+     * <p>끝난 결과를 돌려주면 호출한 실행이 받은 것으로 적는다. 그 결과를 부모 대화에 다시 전하지 않기 위해서다.
      * <p>연결용 에이전트의 답은 외부 서비스의 글을 담으므로 부모 대화에 전할 때와 같이 {@code <external-data>} 로
      * 감싼다. 에이전트 행이 없는 실행도 출처를 모르므로 감싼다(ADR-049).
      * @param wait 그 실행이 끝나기를 기다릴 시간. 0 이면 곧바로 답한다. 먼저 살펴보기 트리가 아니면 기다리지 않고 상한은
@@ -240,7 +242,7 @@ public class McpToolService {
         return delegations
             .status(caller.user(), caller.originExecution(), executionId, wait)
             .map(execution -> {
-                markDeliveredIfFinished(execution);
+                markDeliveredIfFinished(execution, caller.originExecution());
                 return success(JSON.writeValueAsString(statusOf(execution)));
             })
             .orElseGet(() -> jsonFailure(failureBody("NOT_FOUND", EXECUTION_NOT_FOUND), ToolFailureText.askUser(EXECUTION_NOT_FOUND)));
@@ -252,14 +254,13 @@ public class McpToolService {
      * <p>짧게 기다려도 아직 {@code RUNNING} 이고 이번 호출이 실제로 중지 표시를 켰거나 Hermes 에 중지를 보냈으면
      * {@code stop_requested: true} 를 더한다. run 번호가 없어 아무것도 보내지 못한 끊긴 실행은 {@code RUNNING} 만 준다.
      * 이미 끝난 실행은 멈추지 않고 끝난 상태를 준다. 물을 수 없는 실행은 없는 실행과 같은 결과다.
-     * <p>끝난 결과를 돌려주면 {@link #agentStatus} 처럼 부모가 받은 것으로 적는다.
      */
     public Map<String, Object> agentStop(McpCaller caller, Long executionId) {
         return delegations
             .stop(caller.user(), caller.originExecution(), executionId)
             .map(stop -> {
                 AgentExecution execution = stop.execution();
-                markDeliveredIfFinished(execution);
+                markDeliveredIfFinished(execution, caller.originExecution());
                 Map<String, Object> status = statusOf(execution);
                 if (execution.status() == ExecutionStatus.RUNNING && stop.stopRequested()) {
                     status.put("stop_requested", true);
@@ -289,7 +290,7 @@ public class McpToolService {
         // 대화 turn 의 맡김은 정한 시간까지 기다려 결과를 함께 돌려준다(ADR-20261121 / delegate-wait)
         DelegationWait waited = waiter.await(origin, delegated.executionId());
         if (waited.deliverable()) {
-            markDeliveredIfFinished(waited.execution());
+            markDeliveredIfFinished(waited.execution(), origin);
             return success(JSON.writeValueAsString(statusOf(waited.execution())));
         }
         Map<String, Object> started = new LinkedHashMap<>();
@@ -323,16 +324,12 @@ public class McpToolService {
         if (length < 1 || length > FollowUpService.TITLE_MAX) {
             return failure(ToolFailureText.alternative("title 은 1자부터 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
         }
-        Instant due = null;
-        if (dueAt != null) {
-            Optional<Instant> parsed = FollowUpDueAt.parseLenient(dueAt);
-            if (parsed.isEmpty()) {
-                return failure(DUE_AT_FORMAT);
-            }
-            due = parsed.get();
+        Optional<Instant> due = dueAt == null ? Optional.empty() : FollowUpDueAt.parseLenient(dueAt, serviceTime.zone());
+        if (dueAt != null && due.isEmpty()) {
+            return failure(DUE_AT_FORMAT);
         }
         boolean direct = requested && followUpTools.userDirected(caller);
-        FollowUpProposalOutcome outcome = followUpTools.save(caller, stripped, due, waiting, direct);
+        FollowUpProposalOutcome outcome = followUpTools.save(caller, stripped, due.orElse(null), waiting, direct);
         return switch (outcome) {
             case OPENED -> success("할 일로 적었다. 바로 챙긴다. 답에 /now 링크를 붙인다.");
             case CREATED -> success("할 일로 제안했다. 사용자가 지금 화면에서 받아들이면 챙긴다.");
@@ -358,9 +355,10 @@ public class McpToolService {
         String collection,
         boolean sensitive,
         boolean archivable,
+        boolean proposeOnly,
         List<Long> replaces) {
         return memoryRemember.remember(
-            caller, title, content, summary, evidence, memoryId, collection, sensitive, archivable, replaces);
+            caller, title, content, summary, evidence, memoryId, collection, sensitive, archivable, proposeOnly, replaces);
     }
 
 
@@ -393,9 +391,9 @@ public class McpToolService {
 
 
     /** 끝난 실행이면 결과를 전했다고 적는다. {@code RUNNING} 은 결과가 아직 없으므로 적지 않는다. */
-    private void markDeliveredIfFinished(AgentExecution execution) {
+    private void markDeliveredIfFinished(AgentExecution execution, AgentExecution receiver) {
         if (execution.status() != ExecutionStatus.RUNNING) {
-            deliveryWriter.markResultDelivered(execution.id(), clock.instant());
+            deliveryWriter.markResultReceived(execution.id(), receiver.id(), clock.instant());
         }
     }
 

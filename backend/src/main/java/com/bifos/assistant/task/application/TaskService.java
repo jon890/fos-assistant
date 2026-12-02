@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.task.config.TaskProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
@@ -56,6 +57,7 @@ public class TaskService {
 
     private static final String NOT_FOUND_MESSAGE = "this task does not exist";
 
+    private final ServiceTimeProperties serviceTime;
     private final TaskRepository tasks;
     private final TaskRunRepository runs;
     private final AppUserRepository users;
@@ -103,7 +105,7 @@ public class TaskService {
             task.presetConversation(conversationId);
         }
         MissedPolicy missed = missedOf(input);
-        task.reschedule(schedule.type(), schedule.cron(), schedule.fireAt(), schedule.zone(), schedule.next());
+        task.reschedule(schedule.type(), schedule.cron(), schedule.fireAt(), schedule.next());
         task.changeMissedPolicy(missed);
         return new TaskDetail(tasks.save(task), agent);
     }
@@ -112,7 +114,7 @@ public class TaskService {
     /**
      * 작업을 고친다. 작업 수 상한은 보지 않는다.
      *
-     * <p>시각(종류, cron, {@code fireAt}, 시간대)이 저장된 값과 다를 때만 시각을 검사하고 다음 예정 시각을 다시 계산한다. 그래서
+     * <p>시각(종류, cron, {@code fireAt})이 저장된 값과 다를 때만 시각을 검사하고 다음 예정 시각을 다시 계산한다. 그래서
      * 이미 발화한 {@code ONCE} 작업도 같은 시각을 보내며 이름을 고칠 수 있다.
      */
     @Transactional
@@ -127,8 +129,7 @@ public class TaskService {
         task.chooseModelTier(input.modelTier());
         if (!sameSchedule(task, input.schedule())) {
             Schedule schedule = validated(input.schedule(), now);
-            task.reschedule(
-                schedule.type(), schedule.cron(), schedule.fireAt(), schedule.zone(), schedule.next());
+            task.reschedule(schedule.type(), schedule.cron(), schedule.fireAt(), schedule.next());
         }
         MissedPolicy missed = missedOf(input);
         if (task.missedPolicy() != missed) {
@@ -291,9 +292,8 @@ public class TaskService {
         if (input == null || input.type() == null) {
             throw new ApiException(ErrorCode.TASK_SCHEDULE_INVALID, "a schedule type is required");
         }
-        ZoneId zone = input.timeZone() == null || input.timeZone().isBlank()
-            ? properties.defaultZone()
-            : TaskSchedule.parseZone(input.timeZone().strip());
+        ZoneId zone = serviceTime.zone();
+        TaskSchedule.requireServiceZone(input.timeZone(), zone);
         if (input.type() == TriggerType.ONCE) {
             if (input.fireAt() == null) {
                 throw new ApiException(ErrorCode.TASK_SCHEDULE_INVALID, "fireAt is required for ONCE");
@@ -314,10 +314,10 @@ public class TaskService {
     }
 
 
-    /** 요청의 시각이 저장된 시각과 같은지 본다. 종류, cron, {@code fireAt}, 시간대를 견준다. */
+    /** 요청의 시각이 저장된 시각과 같은지 본다. 종류, cron, {@code fireAt} 을 견준다. */
     private boolean sameSchedule(Task task, ScheduleInput input) {
         Schedule requested = parsed(input);
-        if (requested.type() != task.type() || !requested.zone().getId().equals(task.timeZone())) {
+        if (requested.type() != task.type()) {
             return false;
         }
         if (requested.type() == TriggerType.CRON) {
@@ -328,11 +328,11 @@ public class TaskService {
 
 
     /** 지금 뒤의 첫 예정 시각이다. 지난 {@code ONCE} 와 다음 시각이 없는 cron 은 null 이다. */
-    private static Instant nextOf(Task task, Instant now) {
+    private Instant nextOf(Task task, Instant now) {
         if (task.type() == TriggerType.ONCE) {
             return task.fireAt().isAfter(now) ? task.fireAt() : null;
         }
-        return TaskSchedule.nextAfter(TaskSchedule.parseCron(task.cronExpr()), task.zone(), now);
+        return TaskSchedule.nextAfter(TaskSchedule.parseCron(task.cronExpr()), serviceTime.zone(), now);
     }
 
 

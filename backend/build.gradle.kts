@@ -406,3 +406,31 @@ tasks.register<JavaExec>("smokeRun") {
     mainClass.set("com.bifos.assistant.AssistantApplication")
     classpath = sourceSets["test"].runtimeClasspath
 }
+
+/**
+ * smokeRun 과 같은 classpath 를 Gradle 없이 띄울 수 있게 한 폴더에 모은다.
+ * 브라우저 CI 는 이 묶음을 한 job 에서 한 번 만들어 shard 에 나눠 준다. shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다.
+ * 항목마다 classpath 순서 번호를 붙여 옮기고, 그 순서를 classpath.txt 에 적는다. 테스트 자원이 같은 이름의 main 자원보다 앞서는 순서를 지킨다.
+ * web/test/browser/fixtures.ts 가 CONTROL_PLANE_SMOKE_BUNDLE 로 이 폴더를 받으면 java 로 바로 띄운다.
+ */
+tasks.register<Sync>("smokeBundle") {
+    group = "application"
+    description = "Collects the smokeRun classpath into one folder so CI can run the app without Gradle."
+    val runtime = sourceSets["test"].runtimeClasspath
+    dependsOn(runtime)
+    into(layout.buildDirectory.dir("smoke-bundle"))
+    val entries = runtime.files.mapIndexed { index, file -> "%03d-%s".format(index, file.name) to file }
+    for ((name, file) in entries) {
+        // 설정 단계에는 아직 만들지 않은 classes 폴더가 있다. jar 가 아니면 폴더로 본다.
+        if (file.name.endsWith(".jar")) {
+            from(file) { rename { name } }
+        } else {
+            from(file) { into(name) }
+        }
+    }
+    doLast {
+        val root = destinationDir
+        val present = entries.map { it.first }.filter { root.resolve(it).exists() }
+        root.resolve("classpath.txt").writeText(present.joinToString("\n", postfix = "\n"))
+    }
+}

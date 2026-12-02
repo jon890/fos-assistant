@@ -138,12 +138,14 @@ class HttpHermesConnectorClientTest {
             """.strip();
         String item = CATALOG.strip().substring(1, CATALOG.strip().length() - 1);
         String withOAuth = item.replace("\"mcp_server\":\"demo\"", "\"mcp_server\":\"demo\"," + oauth);
-        String brokenFields = withOAuth.replace("\"fields\":[\"token\"]", "\"fields\":[\"scope\"]");
+        String brokenFields = withOAuth.replace("\"fields\":[\"token\"]", "\"fields\":[\"undeclared\"]");
         String brokenProvider = withOAuth.replace("\"github\"", "\"provider-test-value\"");
         String brokenScope = withOAuth.replace("\"app_scope\":\"plugin\"", "\"app_scope\":\"shared\"");
         String brokenUrl = withOAuth.replace("https://accounts.example.test/settings", "javascript:alert(1)");
         String standard = withOAuth.replace("\"mcp_server\":\"demo\"", "\"mcp_server\":\"demo\",\"schema\":3");
-        String raw = "[" + String.join(",", List.of(withOAuth, brokenFields, brokenProvider, brokenScope, brokenUrl, standard, item)) + "]";
+        String nonSecret = withOAuth.replace("\"fields\":[\"token\"]", "\"fields\":[\"token\",\"scope\"]");
+        String raw = "[" + String.join(",", List.of(withOAuth, nonSecret, brokenFields, brokenProvider, brokenScope, brokenUrl, standard, item))
+            + "]";
         server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
             .andRespond(withSuccess(raw, MediaType.APPLICATION_JSON));
 
@@ -151,14 +153,16 @@ class HttpHermesConnectorClientTest {
         assertThat(catalog.getFirst().oauth()).isEqualTo(new ConnectorOAuthDeclaration(
             "github", AppScope.PLUGIN, List.of("token"),
             "https://accounts.example.test/settings", "https://accounts.example.test/installations"));
-        assertThat(catalog.subList(1, catalog.size())).allSatisfy(manifest -> {
+        // 비밀 아닌 칸(scope)도 단추가 대신할 수 있다. 공유 Google 앱의 client ID 가 그런 칸이다.
+        assertThat(catalog.get(1).oauth().fields()).containsExactly("token", "scope");
+        assertThat(catalog.subList(2, catalog.size())).allSatisfy(manifest -> {
             assertThat(manifest.oauth()).isNull();
             assertThat(manifest.fields()).extracting(ConnectorField::key).containsExactly("token", "scope");
         });
         assertThat(output.getAll()).contains(
             "connector demo-notes OAuth 선언을 읽지 못했다: 지원하지 않는 제공자다",
             "제공자의 앱 범위와 app_scope 가 맞지 않는다",
-            "fields 는 겹치지 않는 비밀 칸 목록이어야 한다",
+            "fields 는 겹치지 않는 선언 칸 목록이어야 한다",
             "설정 주소는 올바른 HTTPS 주소여야 한다",
             "표준 플러그인은 단추 연결을 선언할 수 없다")
             .doesNotContain("provider-test-value", "javascript:alert(1)");
@@ -648,6 +652,32 @@ class HttpHermesConnectorClientTest {
             .extracting(ConnectorTool::name, ConnectorTool::paymentContext)
             // 읽을 수 없는 선언은 맥락을 싣지 않는 쪽으로 읽는다.
             .containsExactly(tuple("absent", false), tuple("open", true), tuple("word", false));
+        server.verify();
+    }
+
+
+    @DisplayName("도구의 pending 은 \"replace\" 일 때만 참이고, 칸이 없거나 그 밖의 값과 모양은 거짓으로 읽는다")
+    @Test
+    void readsPendingReplaceOfToolPolicies() {
+        String tail = "\"mcp_server\":\"demo\"";
+        String write = "{\"risk\":\"WRITE\",\"approval\":\"required\"";
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess(
+                CATALOG.replace(
+                    tail,
+                    tail + ",\"schema\":2,\"tools\":{"
+                        + "\"absent\":" + write + "},"
+                        + "\"replace\":" + write + ",\"pending\":\"replace\"},"
+                        + "\"keep\":" + write + ",\"pending\":\"keep\"},"
+                        + "\"flag\":" + write + ",\"pending\":true}}"),
+                MediaType.APPLICATION_JSON));
+
+        ConnectorManifest declared = client.readCatalog().get(0);
+
+        assertThat(declared.tools())
+            .extracting(ConnectorTool::name, ConnectorTool::replacesPending)
+            // 읽을 수 없는 선언은 앞 카드를 닫지 않는 쪽으로 읽는다.
+            .containsExactly(tuple("absent", false), tuple("replace", true), tuple("keep", false), tuple("flag", false));
         server.verify();
     }
 

@@ -12,9 +12,8 @@ export type TaskRunStatus =
 export type ScheduleView = {
   type: "CRON" | "ONCE";
   cron: string | null;
-  /** 시간대 없는 날짜와 시각이다. `timeZone` 으로 해석한다 */
+  /** 시간대 없는 날짜와 시각이다. 서비스 시간대로 해석한다 */
   fireAt: string | null;
-  timeZone: string;
 };
 
 export type TaskView = {
@@ -48,7 +47,6 @@ export type ScheduleRequest = {
   type: "CRON" | "ONCE";
   cron?: string;
   fireAt?: string;
-  timeZone: string;
 };
 
 /**
@@ -83,15 +81,12 @@ function splitTime(time: string): { hour: number; minute: number } {
 }
 
 /** 화면에서 고른 시각을 서버가 받는 모양으로 바꾼다. */
-export function scheduleRequestOf(
-  choice: ScheduleChoice,
-  timeZone: string,
-): ScheduleRequest {
+export function scheduleRequestOf(choice: ScheduleChoice): ScheduleRequest {
   if (choice.kind === "cron") {
-    return { type: "CRON", cron: choice.cron.trim(), timeZone };
+    return { type: "CRON", cron: choice.cron.trim() };
   }
   if (choice.kind === "once") {
-    return { type: "ONCE", fireAt: `${choice.date}T${choice.time}`, timeZone };
+    return { type: "ONCE", fireAt: `${choice.date}T${choice.time}` };
   }
   const { hour, minute } = splitTime(choice.time);
   const day =
@@ -104,7 +99,6 @@ export function scheduleRequestOf(
   return {
     type: "CRON",
     cron: `${minute} ${hour} ${day} * ${weekday}`,
-    timeZone,
   };
 }
 
@@ -121,6 +115,11 @@ function onceTimeOf(fireAt: string): string {
   return /^[0-5]\d$/.test(seconds) && seconds !== "00"
     ? fireAt.slice(11, 19)
     : fireAt.slice(11, 16);
+}
+
+/** `HH:mm:ss` 처럼 초까지 가진 시각이면 true 다. 시각 칸은 이때만 초를 보인다. */
+export function hasSeconds(time: string): boolean {
+  return /^\d{2}:\d{2}:\d{2}$/.test(time);
 }
 
 /** 저장된 시각을 화면의 고르기로 되돌린다. 매일, 매주, 매달 모양이 아닌 cron 은 `cron` 이다. */
