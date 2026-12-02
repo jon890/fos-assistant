@@ -192,7 +192,7 @@ public class BriefingSchedules implements FirstSignInListener {
 
     private void schedule(Task task, LocalTime time, Instant now) {
         String cron = ProactiveScheduleService.cron(time);
-        task.reschedule(TriggerType.CRON, cron, null, serviceTime.zone(), TaskSchedule.nextAfter(TaskSchedule.parseCron(cron), serviceTime.zone(), now));
+        task.reschedule(TriggerType.CRON, cron, null, TaskSchedule.nextAfter(TaskSchedule.parseCron(cron), serviceTime.zone(), now));
     }
 
 

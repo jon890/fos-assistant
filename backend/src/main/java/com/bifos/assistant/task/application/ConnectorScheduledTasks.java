@@ -226,9 +226,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
         if (existing.isPresent()) {
             if (resume) {
                 Task task = existing.get();
-                if (task.resumeForConnector(nextOf(task, now))) {
-                    task.alignZone(serviceTime.zone(), task.nextFireAt());
-                }
+                task.resumeForConnector(nextOf(task, now));
             }
             return;
         }
@@ -242,7 +240,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
             return;
         }
         Task task = Task.fromConnector(userId, primary.get().id(), connectorId, declared.id(), declared.title(), declared.instruction());
-        task.reschedule(TriggerType.CRON, declared.cron(), null, serviceTime.zone(), next);
+        task.reschedule(TriggerType.CRON, declared.cron(), null, next);
         task.changeMissedPolicy(MissedPolicy.SKIP);
         tasks.saveAndFlush(task);
     }
