@@ -27,6 +27,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -78,12 +79,13 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     ConnectorBrowserKeptTabs keptTabs;
     @Autowired
     UserBrowserRepository browserRows;
+    @Autowired
+    PurchaseTabGrants grants;
     JsonNode base;
     long expected;
     /** 채우기 대역이 할 일이다. 실행 원문을 받아 결과를 돌려준다. */
     Function<ConnectorApprovedExecution, CallResult> fill;
     final AtomicInteger fills = new AtomicInteger();
-
 
     /** 선언이 구매 탭 허락(navigation)을 갖는가. 나눈 흐름의 검사만 켠다. */
     static volatile boolean navigation;
@@ -485,7 +487,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         Long conversation = startAgentWait();
         Instant end = action(lastAnswer).expiresAt();
         fill = execution -> CallResult.success(JSON.createObjectNode().put("status", "NOT_SHEET").put("tab", TAB));
-        assertThat(resumes.resume(user, conversation)).contains(CheckoutAgentGuide.NOT_SHEET);
+        assertThat(resumes.resume(user, conversation)).contains(ConnectorCheckoutOutcome.GUIDE_NOT_SHEET);
         assertThat(action(lastAnswer).status()).isEqualTo(ActionStatus.WAITING);
         assertThat(action(lastAnswer).expiresAt()).as("수명은 처음 넘긴 때부터다").isEqualTo(end);
 
@@ -524,6 +526,33 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         resumes.resume(user, conversation);
         assertThat(sent.resume()).isEqualTo(new ConnectorApprovedExecution.Resume(TAB, "sheet"));
         assertThat(onlyHandoff(lastAnswer).need()).isEqualTo(HandoffNeed.PAYMENT);
+    }
+
+
+    @Test
+    @DisplayName("구매 탭 허락은 비서를 기다리는 줄의 그 탭에만 있고, 승인한 상품과 선언의 주문서 주소를 담으며, 멈춤 카드가 열렸거나 수명이 지나면 없다")
+    void grantFollowsWaitingRow() {
+        Long conversation = startAgentWait();
+        var grant = grants.find(user.id(), conversation, TAB).orElseThrow();
+        assertThat(grant.productUrl()).isEqualTo(base.get("executionArgs").get("url").stringValue());
+        assertThat(grant.quantity()).isEqualTo(base.get("executionArgs").get("quantity").intValue());
+        assertThat(grant.checkoutPages()).containsExactly("https://orders.example.test/");
+        assertThat(grant.avoidLabels()).containsExactly("장바구니");
+        assertThat(grants.find(user.id(), conversation, "OTHER")).isEmpty();
+        assertThat(grants.find(user.id(), conversation + 1_000_000, TAB)).isEmpty();
+        assertThat(grants.find(user.id(), null, TAB)).isEmpty();
+
+        resumes.resume(user, conversation, "팝업을 닫지 못했어요", false);
+        assertThat(grants.find(user.id(), conversation, TAB)).as("사람에게 넘긴 동안은 허락이 없다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비서를 기다리는 수명이 지나면 구매 탭 허락이 끝난다")
+    void grantEndsWithLifetime() {
+        Long conversation = startAgentWait();
+        clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
+        assertThat(grants.find(user.id(), conversation, TAB)).isEmpty();
     }
 
 

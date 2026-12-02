@@ -503,6 +503,34 @@ class BrowserPageActsTest {
 
 
     /** 그 요소 목록의 화면에서 승인한 단계를 지금 화면에서 한다. */
+    @Test
+    @DisplayName("허락한 마지막 사람 몫 단추만 allow_human 표시로 누르고, 마지막이 아니거나 허락이 없으면 누르지 않는다")
+    void allowHumanClicksOnlyLastGrantedButton() {
+        List<PageStep> buy = List.of(PageStep.type("e1", "1"), PageStep.click("e3"));
+        PageActResult done = acts.act(OWNER, "T1", screen(ELEMENTS, buy), buy, false, true, URL);
+
+        assertThat(done).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
+        assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
+            .anyMatch(expression -> expression.contains("\"ref\":\"e3\"") && expression.contains("\"allow_human\":true"));
+
+        cdp.sent.clear();
+        List<PageStep> early = List.of(PageStep.click("e3"), PageStep.click("e2"));
+        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, early), early, false, true, URL).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(cdp.sent("Runtime.evaluate").stream().map(sent -> String.valueOf(sent.params().get("expression"))))
+            .noneMatch(expression -> expression.contains("\"allow_human\":true"));
+    }
+
+
+    @Test
+    @DisplayName("허락한 단계는 그 탭의 주소가 판정 때와 다르면 아무것도 하지 않는다")
+    void allowHumanRequiresSameUrl() {
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+        assertThat(acts.act(OWNER, "T1", screen(ELEMENTS, steps), steps, false, false, URL + "?moved=1"))
+            .isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        assertThat(cdp.sent("Runtime.evaluate")).isEmpty();
+    }
+
+
     private PageActResult act(String approvedElements, List<PageStep> steps, boolean stop) {
         return acts.act(OWNER, "T1", screen(approvedElements, steps), steps, stop);
     }

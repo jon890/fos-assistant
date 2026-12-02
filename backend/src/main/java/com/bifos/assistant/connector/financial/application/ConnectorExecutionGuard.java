@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.financial.application;
 
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract;
+import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract.ScopeField;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;

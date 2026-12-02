@@ -45,7 +45,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ConnectorActionResultSource implements AutoTurnResultSource {
 
-    /** 비서 안내의 첫 글이다. {@link CheckoutAgentGuide} 의 두 머리 글이 모두 이 글로 시작한다. */
+    /** 비서 안내의 첫 글이다. {@code ConnectorCheckoutOutcome#agentGuide} 의 두 머리 글이 모두 이 글로 시작한다. */
     private static final String AGENT_GUIDE_PREFIX = "승인한 주문서 채우기";
     static final String UNKNOWN_INPUT = "실행 여부를 알 수 없다. 다시 실행하지 말고 사용자에게 확인을 부탁한다.";
 

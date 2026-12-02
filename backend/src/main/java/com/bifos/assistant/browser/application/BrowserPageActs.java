@@ -58,6 +58,16 @@ public class BrowserPageActs {
      * @throws IllegalStateException CDP 에 닿지 못했거나 식이 실패했다
      */
     public PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop) {
+        return act(userId, tabId, screen, steps, stop, false, null);
+    }
+
+
+    /**
+     * 카드 없이 허락한 단계를 한다(docs/features/connectors/purchase-flow/design.md 의 「허락한 단계의 실행」). {@code allowHuman} 이면 마지막
+     * 단계의 사람 몫 단추를 누른다. 비밀 칸에는 넣지 않는다. {@code expectedUrl} 이 있으면 그 탭의 주소가 판정 때와 같을 때만 한다.
+     */
+    public PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop, boolean allowHuman,
+        String expectedUrl) {
         if (holds.held(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
@@ -77,7 +87,10 @@ public class BrowserPageActs {
             if (!readable.test(page.get().url())) {
                 return new PageActResult(PageActStatus.BLOCKED_SITE, 0);
             }
-            PageActResult result = run(userId, browser, page.get(), new Approved(screen, steps, stop), readable);
+            if (expectedUrl != null && !expectedUrl.equals(page.get().url())) {
+                return new PageActResult(PageActStatus.SCREEN_CHANGED, 0);
+            }
+            PageActResult result = run(userId, browser, page.get(), new Approved(screen, steps, stop, allowHuman), readable);
             browsers.touch(userId);
             return result;
         }
@@ -178,8 +191,8 @@ public class BrowserPageActs {
     }
 
 
-    /** 승인 때의 승인 지문과 단계, 끝에 넘길지다. */
-    private record Approved(String screen, List<PageStep> steps, boolean stop) {
+    /** 승인 때의 승인 지문과 단계, 끝에 넘길지, 마지막 사람 몫 단추를 누를지다. */
+    private record Approved(String screen, List<PageStep> steps, boolean stop, boolean allowHuman) {
     }
 
 
@@ -219,10 +232,12 @@ public class BrowserPageActs {
                 // 대상은 이름 열쇠로 다시 찾는다. 앞 단계가 체크 칸을 눌러 다른 칸이 숨거나 나타나도 이름이 하나뿐인 대상은 찾는다
                 Optional<String> ref = approvedRead.locate(now, step.ref());
                 Optional<Map<String, Object>> element = ref.flatMap(now::element);
-                if (element.isEmpty() || Boolean.TRUE.equals(element.get().get("human_only"))) {
+                boolean human = element.isPresent() && Boolean.TRUE.equals(element.get().get("human_only"));
+                boolean allowed = human && approved.allowHuman() && done == steps.size() - 1 && step.action() == PageStep.Action.CLICK;
+                if (element.isEmpty() || human && !allowed) {
                     return new PageActResult(done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
                 }
-                Performed performed = perform(connection, context, ref.get(), step, element.get());
+                Performed performed = perform(connection, context, ref.get(), step, element.get(), allowed);
                 if (performed != Performed.OK) {
                     return new PageActResult(performed == Performed.CLEARED ? PageActStatus.EDITOR_CLEARED
                         : done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
@@ -261,7 +276,8 @@ public class BrowserPageActs {
      * 글의 {@code \n} 은 조각 사이에 문단 나눔({@code insertParagraph})으로 넣는다. 키 사건을 보내지 않아 Enter 로 보내는 편집기도 보내지 않는다.
      * 여러 줄 칸은 글 그대로 한 번에 넣는다. 한 줄 칸의 {@code \n} 은 요청 때 거절했다.
      */
-    private static Performed perform(CdpConnection connection, long context, String ref, PageStep step, Map<String, Object> element) {
+    private static Performed perform(CdpConnection connection, long context, String ref, PageStep step, Map<String, Object> element,
+        boolean allowHuman) {
         String kind = String.valueOf(element.get("kind"));
         String label = String.valueOf(element.get("label"));
         String op = switch (step.action()) {
@@ -269,7 +285,8 @@ public class BrowserPageActs {
             case TYPE -> "focus";
             case SELECT -> "select";
         };
-        Map<String, Object> extra = step.action() == PageStep.Action.SELECT ? Map.of("option", step.option()) : Map.of();
+        Map<String, Object> extra = step.action() == PageStep.Action.SELECT ? Map.of("option", step.option())
+            : allowHuman ? Map.of("allow_human", true) : Map.of();
         if (!ok(BrowserTabControl.evaluate(connection, context, PageReadScript.command(ref, op, kind, label, extra)))) {
             return Performed.CHANGED;
         }

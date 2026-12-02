@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.financial.application;
+package com.bifos.assistant.connector.financial.application.dto;
 
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import java.util.ArrayList;
@@ -17,6 +17,7 @@ import tools.jackson.databind.JsonNode;
  */
 public record ConnectorPurchaseNavigation(List<String> checkoutPages, List<String> avoidLabels) {
     private static final String PAGE = "https://[a-z0-9.-]{1,253}(?::[0-9]{1,5})?/[A-Za-z0-9._~/-]{0,200}";
+
 
     public ConnectorPurchaseNavigation {
         checkoutPages = List.copyOf(checkoutPages);
