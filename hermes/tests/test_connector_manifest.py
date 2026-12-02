@@ -1270,6 +1270,31 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
         self.declare(lambda tools: tools.update({"a.b": {"risk": "READ"}}))
         self.assertIn("a.b", self.catalog()[0]["tools"])
 
+    def test_briefing_declaration_enables_read_tool_call(self):
+        self.declare(briefing={"tool": "env_view", "instruction": "  연결의 새 소식을 살펴본다.  "})
+        self.assertEqual(self.catalog()[0]["briefing"], {
+            "tool": "env_view", "instruction": "연결의 새 소식을 살펴본다."})
+        status, body = self.request("/api/connectors/%s/call" % DEMO, "POST", {"tool": "env_view", "values": {}})
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["ok"], body)
+
+    def test_briefing_invalid_declaration_leaves_connector_in_catalog(self):
+        for briefing in ({}, {"tool": "write_note"}, {"tool": "absent"}, {"tool": []},
+                         {"instruction": " "}, {"instruction": "가" * 501},
+                         {"instruction": "안내", "other": "값"}):
+            with self.subTest(briefing=briefing):
+                self.declare(briefing=briefing)
+                self.assertNotIn("briefing", self.catalog()[0])
+                self.assertEqual(self.plugin._connector_manifest(DEMO)["call_tools"], frozenset({"list_scopes"}))
+        self.declare(lambda tools: tools["env_view"].update(approval="required"), briefing={"tool": "env_view"})
+        self.assertNotIn("briefing", self.catalog()[0])
+
+    def test_briefing_instructions_only_require_schema_two(self):
+        self.rewrite("connector.json", lambda value: value.update(briefing={"instruction": "안내"}))
+        self.assertNotIn("briefing", self.catalog()[0])
+        self.declare(briefing={"instruction": "가" * 500})
+        self.assertEqual(self.catalog()[0]["briefing"], {"instruction": "가" * 500})
+
     def test_call_still_accepts_only_the_dashboard_tools(self):
         """도구 정책에 선언한 쓰기 도구는 대시보드의 `call` 로 부르지 못한다."""
         self.declare()

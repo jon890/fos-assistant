@@ -129,8 +129,10 @@ class ChatTurnRunner {
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, TurnIntent.scope(intent));
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
-            if (!proactiveCheck || ((TurnIntent.ProactiveCheck)intent).check().delegates()) {
+            if (!proactiveCheck) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id());
+            } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
+                context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
             }
             ExecutionContextSnapshot snapshot = new ExecutionContextSnapshot(
                 context.chars(),

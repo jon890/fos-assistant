@@ -90,3 +90,13 @@ test.each([
 ])("Bun %s의 최소 1.3.14 지원 여부를 숫자로 비교한다", (version, expected) => {
   expect(isSupportedBunVersion(version)).toBe(expected);
 });
+
+test("Google 단추 선언의 토큰 env 는 서버 env 에 있고 단추가 세 칸을 대신한다", () => {
+  const mcp = JSON.parse(readFileSync(join(root, ".mcp.json"), "utf8"));
+  const env = mcp.mcpServers.gmail.env;
+  expect(manifest.oauth.provider).toBe("google");
+  expect(env[manifest.oauth.token_env]).toBe(`\${${manifest.oauth.token_env}}`);
+  expect(manifest.oauth.fields).toEqual(
+    manifest.fields.map((field: { key: string }) => field.key),
+  );
+});

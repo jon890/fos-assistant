@@ -91,8 +91,7 @@ public class UserExecutionLimiter {
         try {
             UserExecutionProperties settings = properties.current();
             Usage usage = usage(userId);
-            int reserve = Math.max(1, settings.backgroundReserve());
-            if (usage.total() + 1 + reserve > settings.maxRunning()) {
+            if (!backgroundTurnRoom(usage, settings)) {
                 throw reject(userId, "background-turn", usage, settings.maxRunning());
             }
             turnSlots.merge(userId, 1, Integer::sum);
@@ -103,6 +102,23 @@ public class UserExecutionLimiter {
         } finally {
             lock.unlock();
         }
+    }
+
+
+    /** 사용자 대화 자리를 남겨 두고 백그라운드 turn 을 열 수 있는지 본다. */
+    public boolean hasBackgroundTurnRoom(Long userId) {
+        ReentrantLock lock = lockOf(userId);
+        lock.lock();
+        try {
+            return backgroundTurnRoom(usage(userId), properties.current());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+
+    private static boolean backgroundTurnRoom(Usage usage, UserExecutionProperties settings) {
+        return usage.total() + 1 + Math.max(1, settings.backgroundReserve()) <= settings.maxRunning();
     }
 
 

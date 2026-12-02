@@ -35,6 +35,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TaskDtos {
 
+    /** 이 연결을 아침 브리핑에 넣을지 바꾼다. */
+    public record BriefingConnectorRequest(@NotNull Boolean enabled) {
+    }
+
     /** 아침 브리핑 설정 바꾸기다. {@code time} 은 {@code HH:mm} 이다. */
     public record BriefingRequest(boolean enabled, @NotBlank String time) {
     }
