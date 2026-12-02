@@ -1,7 +1,7 @@
 # Hermes 의 동작 계약
 
 이 저장소가 기대는 Hermes 의 동작을 Hermes 표면마다 갖는다. 우리 코드가 아니라 upstream 의 동작이다.
-기준 버전은 v0.23.2이며 정본은 `hermes/tests/hermes_contract.py`의 `HERMES_VERSION`이다. 이전 버전의 조사·실측 기록은 그 버전을 함께 적어 보존한다.
+기준 버전은 v0.23.5이며 정본은 `hermes/tests/hermes_contract.py`의 `HERMES_VERSION`이다. 이전 버전의 조사·실측 기록은 그 버전을 함께 적어 보존한다.
 Hermes 내부 지점에 새로 기대면 같은 커밋에서 `hermes_contract.py` 에 선언한다.
 우리 plugin 의 계약은 [`hermes/plugins/fos-ctx/README.md`](../plugins/fos-ctx/README.md) 와 [`hermes/plugins/dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 가 갖는다.
 
@@ -558,7 +558,7 @@ v0.21.5(`v2026.9.24`)의 소스를 읽어 확인했다. 운영 Hermes 에서 왕
 | session 기록 | 이미지 파트는 `[screenshot]` 글로 저장된다(`session_persistence.py` 의 `_durable_content`). 다음 실행의 기록에 이미지가 다시 실리지 않는다 |
 | 같은 턴의 도구 루프 | 모델을 다시 부를 때마다 사용자가 올린 이미지가 다시 실린다. 요청에서 빼는 정책은 도구 결과 이미지에만 적용된다 |
 | 압축이 그 턴에 돈다 | 원본 파트가 기록에 남을 수 있다. 압축은 가장 최근 이미지 메시지 앞의 이미지를 「[Attached image — stripped after compression]」 으로 바꾼다 |
-| API 오류 | upstream 기본 writer는 요청 전체를 `request_dump_*.json`으로 남기며 base64도 들어간다. 관리 addon의 [본문 없는 요청 진단](#본문-없는-요청-진단)은 설치한 interpreter의 이 writer만 교체한다. 운영 gateway 에는 2026-10-13 결정으로 설치하지 않아, 운영에서는 이 기본 writer 가 그대로 남긴다 |
+| API 오류 | upstream 기본 writer는 비밀값을 가린 요청을 `request_dump_*.json`으로 남긴다. 본문과 base64가 남을 수 있다. 관리 addon의 [본문 없는 요청 진단](#본문-없는-요청-진단)은 설치한 interpreter의 이 writer만 교체한다. 운영 gateway 에는 2026-10-13 결정으로 설치하지 않아, 운영에서는 이 기본 writer 가 그대로 남긴다 |
 | `pre_llm_call`, `post_llm_call` hook | `user_message` 로 목록을 그대로 받는다. 우리 plugin 은 두 hook 을 쓰지 않는다 |
 | 사용량 | 이미지 토큰을 따로 나누지 않는다. provider 가 준 입력 토큰에 섞인다 |
 | `detail` | Responses 만 옮기고 Anthropic, Gemini 는 무시한다. Control Plane 은 보내지 않는다. openai-codex 의 클라이언트는 `low` 를 지원하지 않는다며 막는다 |
@@ -880,7 +880,7 @@ Control Plane 은 지운 대화를 정리할 때 이 경로를 부른다. 근거
 ## 본문 없는 요청 진단
 
 **운영 상태: 연결하지 않음 (2026-10-13).** 아래는 addon 의 계약이다. 운영 gateway 에는 설치하지 않으며,
-두 오류 경로는 upstream 기본 writer 가 요청 전체를 남긴다. 결정과 감수한 위험, 재검토 조건은
+두 오류 경로는 upstream 기본 writer 가 비밀값을 가린 요청을 남긴다. 결정과 감수한 위험, 재검토 조건은
 [ADR-20261012 / bodyless-request-diagnostics](adr/ADR-20261012-bodyless-request-diagnostics.md) 가 갖는다.
 
 고정 upstream의 `HERMES_DUMP_REQUESTS`는 preflight만 켜거나 끈다. 두 terminal 오류는 이 값과 무관하게
@@ -888,6 +888,10 @@ Control Plane 은 지운 대화를 정리할 때 이 경로를 부른다. 근거
 파일 저장 뒤 stdout에도 같은 내용을 출력하는 옵션이며 전체 dump 금지가 아니다.
 `SessionPersistenceMixin`의 lazy forward는 매 호출에 module 속성을 읽으므로 consumer를 먼저 import해도
 첫 호출 전에 설치한 writer를 쓴다. [ADR-20261012 / bodyless-request-diagnostics](adr/ADR-20261012-bodyless-request-diagnostics.md)가 이 내부 교체를 제한한다.
+
+v0.23.5 의 기본 writer 는 파일에 쓰기 전 `redact_structured` 로 비밀값을 가리고, stdout 옵션에도 같은 결과를 쓴다. 전체 dump 를 끄는 공식 설정은 여전히 없으며 본문과 첨부가 남을 수 있다. 비밀값 로더는 다른 곳에서 실행하도록 표시된 profile 의 `.env` 를 일반 읽기에서 제외한다. 관리 bootstrap 이 기대는 함수 7곳의 시그니처 또는 본문도 바뀌었다. [#518 조사](https://github.com/jon890/fos-assistant/issues/518#issuecomment-7328733837)
+
+addon 과 관리 bootstrap 소스 계약은 v0.23.2 에서 검증했다. v0.23.5 에서는 검사 출력에 운영 미연결과 미검증 상태를 표시한다. 다시 연결하려면 새 profile 비밀값 경계에 맞춰 관리 bootstrap 을 재설계하고 소스 지문을 다시 봉인해야 한다.
 
 ### 설치와 소유
 
@@ -915,7 +919,7 @@ core·venv 파일, 프로세스 전체의 `sys.executable`과 subprocess를 바�
 
 아래 계약은 private 관리 owner가 사용하는 일반 내부 경계다. 공개 writer 설치 API의 인자와
 `BODYLESS_REQUEST_FILES`의 다섯 파일 지문에는 추가하지 않는다.
-기준 버전의 runtime scope 경계로 선언한다. `HERMES_SOURCE` 를 주면 표지 파일 유무와 관계없이 source 검사를 수행하므로, 옛 소스나 잘못된 경로를 건너뛰지 않고 실패로 알린다. 설계는 [Hermes 업그레이드 설계](../../docs/features/platform/hermes-upgrade/design.md)의 「PR4」 가 갖는다.
+v0.23.2 의 runtime scope 경계로 선언한다. 소스에 v0.23.5 에서 도입한 저장소 경계(`persistence_assembly.py`)가 있으면 addon 소스 검사의 생략 이유를 표시한다. 지정한 경로가 잘못되면 검사에서 실패한다. 설계는 [Hermes 업그레이드 설계](../../docs/features/platform/hermes-upgrade/design.md)의 「PR4」 가 갖는다.
 `hermes/tests/hermes_contract.py`의 `BODYLESS_MANAGED_FUNCTIONS`가 v0.23.2 공식 commit의 정확한
 위치·키워드 전용 인자, 기본값·annotation과 함수 AST를 선언한다.
 `BODYLESS_MANAGED_MODULE_NODES`는 scope 상태의 저장소와 값 타입, `contextvars` import,
@@ -2945,6 +2949,13 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 실제 usage 가 위 환산 가정과 다르면 provider 이름별 보정값을 추측해 넣지 않고, 확인한 계약과 그에 맞는 fixture·처리를 함께 고친다.
 
 ### 버전을 올릴 때 달라지는 계약
+
+#### v0.23.5의 연동 기준
+
+운영 버전에 맞춰 기준을 v0.23.5(commit `a428f5344f777ccafe389c79d5b09384abef1437`)로 올렸다.
+세션 저장소 경로와 SQLite 스키마 선언이 `persistence_assembly.py` 와 `persistence/sqlite/_schema_ddl.py` 로 옮겨졌다. 대시보드 plugin 이 읽는 profile 별 `state.db` 의 표와 칸은 그대로다.
+native 이미지 결과의 헬퍼는 `session_rules/turns.py` 로, 세션 검색 로그의 소스는 `persistence/sqlite/conversation/_store/search.py` 로 옮겨졌다. 로거 이름은 `hermes_state` 다.
+공유 SSE 표본의 사건 이름과 칸, 재연결 메타데이터를 v0.23.5 소스와 대조했고 표본 내용은 그대로 쓴다. 소스와 분리 실행으로 확인했다.
 
 #### v0.23.2의 연동 기준
 
