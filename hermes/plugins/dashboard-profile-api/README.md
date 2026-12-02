@@ -563,7 +563,7 @@ enabled: true
 - 칸 값은 칸 대응에 있는 칸만 넘긴다. 대응은 설치 때 지금 manifest 의 칸으로 만든 것이다. 값의 모양은 보관 파일을 쓸 때 이미 검사했다.
 - 모듈 읽기와 `execve` 까지 모두 예외 처리 안에 둔다. 잡지 못한 예외의 traceback 이 경로를 stderr 에 쓰지 않게 한다.
 - 실패하면 값과 경로 없이 이유 단어 하나(`arguments`, `vault_missing`, `vault_unreadable`, `connector_mismatch`, `exec_failed`)를 stderr 에 쓰고 78 로 끝난다. 그 MCP 서버만 연결되지 않고, stderr 는 그 profile 의 MCP stderr 기록에 모인다.
-- **위 순서는 보관 파일 정의의 동작이다.** 정의 env 에 `FOS_ASSISTANT_CONNECTOR_VALUES_URL` 이 있으면 실행기는 보관 파일과 key 를 읽지 않고 플러그인 서버 앞의 stdio MCP 중계로 남는다(`connector_launcher_relay.py`). 값 없이 자식을 띄우고, `tools/call` 의 `_fos_credential` 표식으로 Control Plane 에서 값을 받아 자식을 그 값으로 다시 띄운다. 동작과 까닭은 [사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "실행기" 가 갖는다. Control Plane 과 맞춘 값 받기 모양은 아래 "값 받기 요청" 이다.
+- **위 순서는 보관 파일 정의의 동작이다.** 정의 env 에 `FOS_ASSISTANT_CONNECTOR_VALUES_URL` 이 있으면 실행기는 보관 파일과 key 를 읽지 않고 플러그인 서버 앞의 stdio MCP 중계로 남는다(`connector_launcher_relay.py`, 값 받기와 실패 글은 `connector_launcher_values.py`). 값 없이 자식을 띄우고, `tools/call` 의 `_fos_credential` 표식으로 Control Plane 에서 값을 받아 자식을 그 값으로 다시 띄운다. 동작과 까닭은 [사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "실행기" 가 갖는다. Control Plane 과 맞춘 값 받기 모양은 아래 "값 받기 요청" 이다.
 
 #### 값 받기 요청
 

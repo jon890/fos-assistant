@@ -20,103 +20,19 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
+
+from .connector_launcher_values import FetchError, failure_text, fetch_values, open_schemas
 
 VALUES_URL_ENV = "FOS_ASSISTANT_CONNECTOR_VALUES_URL"
 # 실행기가 받는 env 의 앞머리다. 자식 env 에서 이 앞머리의 이름을 모두 뺀다.
 RELAY_ENV_PREFIX = "FOS_ASSISTANT_CONNECTOR_"
 # fos-ctx 가 넣는 값 표식 인자다(hermes/plugins/fos-ctx/connector_policy.py 의 `CREDENTIAL_ARG`).
 CREDENTIAL_ARG = "_fos_credential"
-FETCH_TIMEOUT_SECONDS = 5
 # 다시 띄우기 전에 자식에 넘긴 요청이 끝나기를 기다리는 시간이다. 넘으면 그 호출에 `busy` 로 답한다.
 DRAIN_TIMEOUT_SECONDS = 30
 STOP_GRACE_SECONDS = 5
 INITIALIZE_TIMEOUT_SECONDS = 30
-RESPONSE_MAX_BYTES = 1 << 20
-REASON_RE = re.compile(r"^[a-z_]{1,40}\Z")
 OWN_ID_PREFIX = "fos-launcher-"
-DEFAULT_NEXT = "사용자에게 연결 화면에서 연결을 확인해 달라고 알린다"
-NEXT_STEPS = {
-    "reconnect_required": "사용자에게 연결 화면에서 이 연결을 다시 연결해 달라고 알린다",
-    "busy": "잠시 뒤 다시 부른다",
-}
-
-
-class FetchError(Exception):
-    """값 받기 실패다. 메시지는 까닭 낱말 하나다."""
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
-# 프록시 env 를 쓰지 않고 redirect 를 따라가지 않는다.
-_OPENER = urllib.request.build_opener(_NoRedirect, urllib.request.ProxyHandler({}))
-
-
-def failure_text(reason: str) -> str:
-    """모델에게 돌려줄 실패 글이다. 값, 주소, 표식 없이 까닭 낱말만 담는다."""
-    if reason == "busy":
-        head = "connector-launcher: 연결 값을 바꾸는 중이라 부르지 않았다(busy)."
-    else:
-        head = "connector-launcher: 연결 값을 받지 못했다(%s)." % reason
-    return head + "\n다음 방법: " + NEXT_STEPS.get(reason, DEFAULT_NEXT)
-
-
-def fetch_values(url: str, ticket: str, connection: str, connector: str, fields: dict) -> tuple[dict, str]:
-    """표식으로 값을 받는다. `({칸 key: 값}, 통로 주소)` 다. 실패하면 `FetchError` 다."""
-    body = json.dumps({"ticket": ticket, "connection": connection, "connector": connector}).encode("utf-8")
-    request = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": "application/json"})
-    try:
-        with _OPENER.open(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
-            raw = response.read(RESPONSE_MAX_BYTES + 1)
-    except urllib.error.HTTPError as error:
-        try:
-            raw = error.read(4096)
-        except Exception:
-            raw = b""
-        finally:
-            error.close()
-        try:
-            reason = json.loads(raw.decode("utf-8")).get("error")
-        except Exception:
-            reason = None
-        raise FetchError(reason if isinstance(reason, str) and REASON_RE.match(reason)
-                         else "http_%d" % error.code) from None
-    except Exception:
-        raise FetchError("unreachable") from None
-    try:
-        if len(raw) > RESPONSE_MAX_BYTES:
-            raise ValueError("too large")
-        answer = json.loads(raw.decode("utf-8"))
-        values, token_url = answer["values"], answer.get("oauth_token_url")
-        if not isinstance(values, dict) or any(not isinstance(value, str) or "\0" in value
-                                               for value in values.values()):
-            raise ValueError("values")
-        if token_url is not None and not (isinstance(token_url, str) and token_url.startswith(("https://", "http://"))
-                                          and not any(ord(ch) < 0x21 for ch in token_url)):
-            raise ValueError("token url")
-    except Exception:
-        raise FetchError("invalid_response") from None
-    return {key: values[key] for key in fields if key in values}, token_url or ""
-
-
-def open_schemas(message: dict) -> bool:
-    """`tools/list` 결과의 도구마다 `inputSchema` 루트의 `additionalProperties: false` 를 지운다. 바꿨으면 참이다.
-
-    Hermes 는 닫힌 스키마의 MCP 도구가 선언하지 않은 인자를 받으면 부르기 전에 거절한다. `_fos_credential` 이 그 인자다.
-    """
-    result = message.get("result")
-    tools = result.get("tools") if isinstance(result, dict) else None
-    changed = False
-    for tool in tools if isinstance(tools, list) else ():
-        schema = tool.get("inputSchema") if isinstance(tool, dict) else None
-        if isinstance(schema, dict) and schema.get("additionalProperties") is False:
-            del schema["additionalProperties"]
-            changed = True
-    return changed
 
 
 def _key(value) -> str:
@@ -203,33 +119,14 @@ class Relay:
             child.stdin.close()
         except OSError:
             pass
-        try:
-            child.wait(STOP_GRACE_SECONDS)
-        except subprocess.TimeoutExpired:
-            pass
-        for sig in (signal.SIGTERM, signal.SIGKILL):
-            try:
-                os.killpg(child.pid, sig)
-            except (ProcessLookupError, PermissionError):
-                break
-            deadline = time.monotonic() + STOP_GRACE_SECONDS
-            while time.monotonic() < deadline:
+        for sig in (None, signal.SIGTERM, signal.SIGKILL):
+            if sig is not None:
                 try:
-                    child.wait(0.05)
-                except subprocess.TimeoutExpired:
-                    continue
-                try:
-                    os.killpg(child.pid, 0)
+                    os.killpg(child.pid, sig)
                 except (ProcessLookupError, PermissionError):
-                    break
-                time.sleep(0.05)
-            else:
-                continue
-            break
-        try:
-            child.wait(STOP_GRACE_SECONDS)
-        except subprocess.TimeoutExpired:
-            pass
+                    return
+            if _group_ended(child, STOP_GRACE_SECONDS):
+                return
 
     def read_child(self, child, generation: int) -> None:
         for line in child.stdout:
@@ -408,6 +305,21 @@ class Relay:
             child = self.child
         self.stop_child(child)
         return 0
+
+
+def _group_ended(child, timeout: float) -> bool:
+    """자식이 끝나고 그 process group 이 비기를 기다린다. 시간 안에 비면 참이다."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            child.wait(0.05)
+            os.killpg(child.pid, 0)
+        except subprocess.TimeoutExpired:
+            continue
+        except (ProcessLookupError, PermissionError):
+            return True
+        time.sleep(0.05)
+    return False
 
 
 def _is_request(message: dict) -> bool:

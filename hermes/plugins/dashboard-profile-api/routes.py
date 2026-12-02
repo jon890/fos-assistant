@@ -333,19 +333,11 @@ def _install_gate() -> bool:
             # 본문을 읽은 뒤 요청 처리가 두 잠금을 잡는다. 설치는 전역 잠금만 잡아 순서가 거꾸로 되지 않는다.
             return await _connector_vault_request(request, PROFILE_WRITE_LOCK)
 
-        oauth_action = path[len(OAUTH_PREFIX):] if path.startswith(OAUTH_PREFIX) else None
-        if oauth_action is not None and oauth_action in OAUTH_ACTIONS and method == "POST":
-            if not _service_token(request):
-                return _rejected("Control Plane 토큰이 필요하다", 401)
-            # 보관 파일 잠금만 잡고 서비스를 부른다. 본 보관 파일을 쓰는 commit 만 그 뒤 전역 잠금을 잡는다.
-            return await _connector_oauth_request(request, oauth_action, PROFILE_WRITE_LOCK)
-
-        secrets_action = path[len(SECRETS_PREFIX):] if path.startswith(SECRETS_PREFIX) else None
-        if secrets_action is not None and secrets_action in SECRETS_ACTIONS and method == "POST":
-            if not _service_token(request):
-                return _rejected("Control Plane 토큰이 필요하다", 401)
-            # Control Plane 의 연결 값 옮기기다. 보관 파일 잠금 다음 전역 잠금을 잡는다.
-            return await _connector_secrets_request(request, secrets_action, PROFILE_WRITE_LOCK)
+        for prefix, actions, handler in ((OAUTH_PREFIX, OAUTH_ACTIONS, _connector_oauth_request),
+                                         (SECRETS_PREFIX, SECRETS_ACTIONS, _connector_secrets_request)):
+            if method == "POST" and path.startswith(prefix) and path[len(prefix):] in actions:
+                return (await handler(request, path[len(prefix):], PROFILE_WRITE_LOCK) if _service_token(request)
+                        else _rejected("Control Plane 토큰이 필요하다", 401))
 
         call = CALL_ROUTE_RE.match(path) if method == "POST" else None
         execute = EXECUTE_ROUTE_RE.match(path) if method == "POST" else None

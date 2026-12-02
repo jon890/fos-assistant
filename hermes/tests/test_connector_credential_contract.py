@@ -11,7 +11,6 @@ Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/che
 """
 
 import ast
-import importlib.util
 import os
 import pathlib
 import sys
@@ -30,11 +29,11 @@ class PluginValuesTest(unittest.TestCase):
     def test_fos_ctx_and_relay_use_the_same_argument(self):
         """fos-ctx 가 넣는 인자와 실행기 중계가 떼는 인자가 같은 이름이다."""
         plugin = load_plugin("fos_ctx_credential_contract", ROOT / "plugins/fos-ctx/__init__.py", self.addCleanup)
-        spec = importlib.util.spec_from_file_location(
-            "connector_launcher_relay_contract", ROOT / "plugins/dashboard-profile-api/connector_launcher_relay.py")
-        relay = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(relay)
-        self.assertEqual(sys.modules[plugin.__name__ + ".connector_policy"].CREDENTIAL_ARG, relay.CREDENTIAL_ARG)
+        # 중계 모듈은 실행기가 빈 패키지로 읽는다. 여기서는 상수만 소스에서 읽는다.
+        tree = ast.parse((ROOT / "plugins/dashboard-profile-api/connector_launcher_relay.py").read_text(encoding="utf-8"))
+        relay_arg = next(node.value.value for node in tree.body if isinstance(node, ast.Assign)
+                         and any(isinstance(target, ast.Name) and target.id == "CREDENTIAL_ARG" for target in node.targets))
+        self.assertEqual(sys.modules[plugin.__name__ + ".connector_policy"].CREDENTIAL_ARG, relay_arg)
 
 
 @unittest.skipUnless(os.environ.get(SOURCE_ENV) or os.environ.get(REQUIRED_ENV), "HERMES_SOURCE 가 없다")
