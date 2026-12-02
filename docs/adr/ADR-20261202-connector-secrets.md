@@ -5,7 +5,7 @@
 - **decision-type**: `architecture`
 - **areas**: `security, data`
 - **현재 규칙의 원본**: [`docs/code-architecture.md`](../code-architecture.md) 의 "비밀값을 두는 곳", "플러그인 비밀값을 두는 곳", "경계 없음", 설계 [`user-secret-store/design.md`](../features/platform/user-secret-store/design.md) 의 "값 보관", "값 표식", "실행기", "PR2 단추 연결". 아직 구현하지 않았다
-- 스펙 [`user-secret-store/spec.md`](../features/platform/user-secret-store/spec.md) 의 DECISION1, DECISION2, DECISION8, DECISION12, DECISION13, DECISION17, DECISION23 과 설계 DECISION1, DECISION2, DECISION4, DECISION9, DECISION10 을 옮긴다.
+- 스펙 [`user-secret-store/spec.md`](../features/platform/user-secret-store/spec.md) 의 DECISION1, DECISION2, DECISION8, DECISION12, DECISION13, DECISION17, DECISION23 과 설계 DECISION1, DECISION2, DECISION4, DECISION9, DECISION10, DECISION11 을 옮긴다.
 
 ### 결정
 
@@ -20,7 +20,7 @@
 | 플러그인 프로세스 | 실행기가 stdio MCP 중계로 남아 값 없이 자식을 띄우고, 값을 받으면 그 값으로 다시 띄운다. 플러그인 코드는 바꾸지 않는다 |
 | 실행 밖 호출 | 확인, 선택지, 사건 감지, 브리핑 줄, 스냅샷, 승인한 호출, 금융 준비는 Control Plane 이 요청 본문에 값을 넣는다 |
 | 단추 연결 | 제공자 호출은 대시보드 plugin 에 두고, refresh token 은 Control Plane 이 갖고 요청마다 넘긴다. 토큰 통로는 그 연결에 최근 값을 내줬을 때만 access token 을 준다 |
-| 원격 플러그인 | Control Plane 중계로 붙고 도구 호출에만 값을 넣는다. profile `.env` 에 사본을 두지 않는다 |
+| 원격 플러그인 | Control Plane 중계로 붙고 도구 호출에만 값을 넣는다. 값 없는 목록 요청을 원격 서버가 거절하면 마지막 확인에서 받은 목록으로 답한다. profile `.env` 에 사본을 두지 않는다 |
 | Hermes 쪽에 남는 비밀값 | Hermes core 가 직접 읽는 profile API key, Control Plane MCP 토큰, AI 로그인의 사본뿐이다 |
 | 옛 파일 | 배포 때 옮겨 풀어 대조한 뒤 바로 지운다. 이전 이미지로 되돌리면 연결을 다시 등록한다 |
 

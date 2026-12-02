@@ -214,7 +214,7 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 한 번 돈다. 대�
 | 네이버 쇼핑 | 로컬 | 칸이 없다 | 없음 |
 | 토스증권 | 로컬 | 낸다. 클라이언트가 호출 때 env 를 읽는다 | 없음 |
 | 커리어(`connectors/career`) | 로컬 | 낸다. 운영자 env 만 기동에 필요하고 GitHub 값은 선택이다. 값 없이 뜬 자식은 GitHub 도구가 "연결 안 됨" 으로 답하지만, 실행기가 첫 호출에서 값으로 다시 띄운다 | 없음 |
-| 가치투자 온톨로지(저장소 밖, 원격) | 원격 | 내지 못한다. 서버가 `/mcp` 의 모든 요청에 토큰을 요구해 401 로 답한다 | 아래 "PR3 원격 중계" 의 "토큰 없이 목록을 내지 못하는 원격 서버" |
+| 가치투자 온톨로지(저장소 밖, 원격) | 원격 | 내지 못한다. 서버가 `/mcp` 의 모든 요청에 토큰을 요구해 401 로 답한다 | 서버는 고치지 않는다. 중계가 마지막 확인의 목록으로 답한다(DECISION11, 아래 "PR3 원격 중계") |
 
 운영 목록에는 이 저장소가 모르는 플러그인이 더 있을 수 있다. PR1 배포 전에 코디네이터가 운영 목록의 로컬 플러그인마다 값 없이 `tools/list` 가 되는지 운영 저장소 절차로 본다. PR1 은 저장소 플러그인마다 빈 env 로 도구 목록을 받는 테스트를 더한다.
 
@@ -242,14 +242,16 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 한 번 돈다. 대�
 | 중계 경로 | `/internal/connector-relay/{표식}`. Streamable HTTP 의 `POST`, `GET`, `DELETE` 를 받는다. JWT 없이 받고 표식이 바인딩을 정한다 |
 | 표식 | `r<바인딩 번호>.<HMAC>`. 서명 비밀은 서버 비밀값의 새 줄 `connector_relay_signing` 이고 처음 쓸 때 만든다. 표식은 서버 정의에 있어 같은 계정이 읽는다(스펙 DECISION16) |
 | 원격 주소와 헤더 틀 | 카탈로그가 원격 플러그인의 주소와 헤더 틀을 낸다. 지금 대시보드가 설치에 쓰는 같은 값이다. 카탈로그가 내지 않으면 PR3 이 카탈로그 응답에 더한다 |
-| `initialize`, `ping`, `tools/list`, 알림 | 헤더 값 없이 원격 서버에 넘긴다. `tools/list` 결과의 루트 `additionalProperties: false` 를 지운다 |
+| `initialize`, `ping`, `tools/list`, 알림 | 헤더 값 없이 원격 서버에 넘긴다. `tools/list` 결과의 루트 `additionalProperties: false` 를 지운다. 원격 서버가 401 이나 403 으로 답하면 아래 "마지막 목록" 으로 답한다 |
+| 마지막 목록 | 등록과 "연결 다시 확인"(실행 밖 호출이라 값을 넣는다)에서 받은 `initialize` 결과와 `tools/list` 결과를 연결 줄의 새 칸 `relay_tools`(`TEXT NULL`, 비밀 아님)에 둔다. 값 없는 요청이 거절되면 중계가 이 칸으로 `initialize`, `tools/list` 에 답하고 `ping` 에는 빈 결과로 답한다. 칸이 비었으면 원격 서버의 거절을 그대로 넘긴다. 해제하면 비운다 |
 | `tools/call` | 인자의 `_fos_credential` 을 떼고 값 받기 경로와 같은 확인을 한다. 통과하면 헤더 틀에 값을 넣어 넘기고, 아니면 원격 서버에 보내지 않고 오류 결과를 답한다 |
 | 응답 | SSE 를 그대로 흘려보낸다. `Mcp-Session-Id` 는 그대로 오간다. redirect 는 따라가지 않는다 |
 | 바인딩 설치 | 정의의 `url` 을 중계 주소로, 헤더를 비우고 `strict_redirect_headers` 를 참으로 둔다. `.env` 에 사본을 쓰지 않는다 |
 | 옮기기 | purge 가 원격 바인딩을 중계 정의로 바꾸고 `.env` 사본을 지운다. 값은 PR1 옮기기가 보관 파일에서 이미 옮겼고, 없으면 export 가 사본에서 준다 |
 
-**토큰 없이 목록을 내지 못하는 원격 서버.** 가치투자 온톨로지 서버는 `initialize` 부터 401 로 답한다. Claude Code 와 Codex 가 그 401 로 OAuth 로그인을 시작하므로 서버를 값 없이 답하게 고치면 그 쪽 연결 방식이 바뀐다.
-이 경우의 처리는 이 설계의 DECISION11 이 정한다.
+**토큰 없이 목록을 내지 못하는 원격 서버.** 가치투자 온톨로지 서버는 `initialize` 부터 401 로 답한다. Claude Code 와 Codex 가 그 401 로 OAuth 로그인을 시작하므로 서버는 고치지 않고 위 "마지막 목록" 으로 답한다(DECISION11).
+원격 서버에 도구가 새로 생기거나 바뀌면 사용자가 연결 화면에서 "연결 다시 확인" 을 눌러야 에이전트에 보인다. 값은 주인의 도구 호출에만 나간다는 수준은 서버를 고치는 쪽과 같다.
+`listed_tools` 를 넓히지 않고 새 칸을 두는 것은, 그 칸이 표준 플러그인의 상시 허락 판정이 읽는 모양이라 바꾸면 판정의 읽기도 바뀌기 때문이다. 연결 하나에 목록 한 벌이라 새 테이블은 필요 없다.
 
 ### Hermes 에 기대는 것
 
@@ -284,7 +286,7 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 | REQ4 | Control Plane, 대시보드 | 확인, 선택지, 사건 감지, 스냅샷, 승인 실행, 금융 준비의 요청 본문에 값이 있고 대시보드 자식 env 가 그 값이다. 실행이 없을 때도 돈다 |
 | REQ5 | 옮기기 작업, 대시보드 export, purge | 보관 파일, 옛 `.env` 사본만 있는 바인딩, 풀 수 없는 파일, 원격 바인딩을 둔 대역 대시보드로 옮긴 뒤 줄과 로그의 수, 남은 파일, "다시 연결 필요" 를 본다. 다시 돌리면 바뀌는 것이 없다. 운영의 수와 도구 왕복은 배포 뒤 코디네이터가 본다 |
 | REQ6 | PR2. Control Plane, 대시보드 | 갱신이 바뀐 refresh token 을 저장하고 다음 갱신이 그 값을 보낸다. 최근 값 내줌이 없으면 토큰 통로가 409 다. Hermes 쪽에 OAuth 파일이 없다 |
-| REQ7 | PR3. Control Plane 중계 | 대역 원격 서버로 `tools/list` 는 헤더 없이, 표식 있는 `tools/call` 은 헤더와 함께 가고, 표식 없는 호출은 원격에 닿지 않는다. 설치 뒤 `.env` 에 사본이 없다 |
+| REQ7 | PR3. Control Plane 중계 | 대역 원격 서버로 `tools/list` 는 헤더 없이, 표식 있는 `tools/call` 은 헤더와 함께 가고, 표식 없는 호출은 원격에 닿지 않는다. 값 없는 요청에 401 로 답하는 대역 서버에서 중계가 마지막 목록으로 답하고, 칸이 비었으면 거절을 넘긴다. 설치 뒤 `.env` 에 사본이 없다 |
 | REQ8 | 모든 PR | 위 테스트마다 합성 값과 표식이 응답, 로그 출력, 실행 기록, 판정 줄에 없는지 본다 |
 | REQ9 | Control Plane | 해제 뒤 두 칸이 null 이다. 사용자 정리 테스트가 데이터 key 삭제 뒤 암호문이 풀리지 않는지 본다 |
 | REQ10 | 실행기 | 값을 바꾼 뒤 다음 호출에서 대역 서버가 다시 떠 새 값을 받는다. 같은 값이면 다시 뜨지 않는다 |
@@ -299,7 +301,8 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 | [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/ADR-20261103-connector-vault-key.md) | 대체된 부분 줄(이 PR). PR3 이 보관 key 를 없애면 `superseded` 로 바꿔 `archive/` 로 옮긴다 | 이 PR, PR3 |
 | [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) | refresh token 자리의 대체된 부분 줄(이 PR) | 이 PR |
 | [`code-architecture.md`](../../../code-architecture.md) | "사용자별 실행 경계" 의 로컬과 원격 플러그인 줄, "비밀값을 두는 곳", "플러그인 비밀값을 두는 곳", "경계 없음" 1번 | PR1, PR2, PR3 이 각자 바뀐 것만 |
-| [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `connector_connection` | 두 칸과 `vault_stored` 의 뜻 | PR1 |
+| [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `connector_connection` | 두 칸과 `vault_stored` 의 뜻(PR1), `relay_tools`(PR3) | PR1, PR3 |
+| [스펙](spec.md) 의 DECISION23 | 원격 서버는 고치지 않고 마지막 목록으로 답한다는 개정(이 PR, 설계 DECISION11) | 이 PR |
 | [플러그인 정책](../../connectors/connector-policy/README.md) 의 "도구 호출 판정" | 응답의 `credential` | PR1 |
 | [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md) 의 "플러그인 도구 호출을 묻는다" | `_fos_credential` 넣기 | PR1 |
 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "보관 파일 암호화와 실행기 설계" | 실행기 정의와 실행기 절을 이 설계를 가리키게 줄이고, 보관 파일 절은 PR3 이 지운다 | PR1, PR3 |
@@ -347,20 +350,10 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 | DECISION8 | 직접 입력 연결의 "다시 연결 필요" | 단추 연결의 `auth.reconnectRequired` 를 모든 연결에 쓴다 | 작성자 | 화면과 알림이 이미 있는 표시다. 새 상태 값을 만들지 않는다 |
 | DECISION9 | 단추 연결의 갱신 주체(스펙 DECISION17) | 제공자 호출은 대시보드에 두고, refresh token 원본은 Control Plane 이 갖고 요청마다 넘긴다 | 작성자 | 제공자 표를 옮기면 Control Plane 이 서비스 주소를 알게 된다(ADR-043). 대시보드가 파일 없이 돌면 Hermes 쪽에 남는 것이 없다 |
 | DECISION10 | 토큰 통로의 확인 | 그 연결에 최근 10분 안에 값을 내줬을 때만 access token 을 준다 | 작성자 | access token 도 값이다(스펙 DECISION1). 통로는 도구를 부르는 동안 불리므로 직전에 값 받기가 있다. 실행 밖 호출도 값을 넣을 때 시각을 적어 같은 규칙으로 돈다 |
-| DECISION11 | 토큰 없이 목록을 내지 못하는 원격 서버 | 사용자 결정 대기 | 사용자 | 아래 "열린 결정" |
+| DECISION11 | 토큰 없이 도구 목록을 내지 못하는 원격 서버(가치투자 온톨로지) | 서버는 고치지 않는다. 값 없는 목록 요청이 거절되면 중계가 마지막 확인에서 받은 목록으로 답한다. 목록은 연결 줄의 새 칸 `relay_tools` 에 둔다 | 사용자 2026-12-02 | 서버를 토큰 없이 답하게 고치면 Claude Code 와 Codex 가 401 로 OAuth 로그인을 시작하는 흐름이 바뀌고 다른 저장소 작업이 PR3 앞에 놓인다. 값을 내주는 수준은 두 쪽이 같다. 도구가 바뀌면 "연결 다시 확인" 이 필요한 비용은 받아들인다. 스펙 DECISION23 의 "고친다" 를 원격 서버에 한해 이 처리로 바꾼다 |
 | DECISION12 | PR1 의 나눔 | Hermes 묶음(PR1a)과 Control Plane(PR1b) 둘로 나눠 앞의 것을 먼저 배포한다 | 작성자 | plugin 은 한 배포 동안 옛 Control Plane 을 받는다(rule-66). 값은 PR1b 배포 때 한 번에 옮겨진다 |
 | DECISION13 | 값 바꾸기의 반영 | 실행기가 값의 지문을 비교해 다음 호출에서 다시 띄운다. 로컬 바인딩은 재설치와 재시작 대기가 없다 | 작성자 | 정의에 리비전을 둘 까닭이 없어진다. 스펙 REQ10 의 "다음 실행부터 새 값" 을 더 빨리 지킨다 |
 | DECISION14 | 원격 중계의 서명 비밀 | 서버 비밀값의 새 줄 `connector_relay_signing` | 작성자 | 단추 연결의 서명 비밀을 새로 만들 때 원격 정의를 다시 쓰지 않게 나눈다 |
-
-### 열린 결정
-
-DECISION11 은 PR3 에만 걸린다. PR1 과 PR2 의 설계는 이 답과 상관없다.
-가치투자 온톨로지 서버는 토큰 없이 오는 모든 요청에 401 로 답하고, Claude Code 와 Codex 는 그 401 을 보고 OAuth 로그인을 시작한다. 스펙 DECISION23 은 "값 없이 목록을 내지 못하는 플러그인은 고친다" 로 정했지만 이 서버를 고치면 그쪽 연결 방식이 바뀐다.
-
-| 선택지 | 결과 |
-| --- | --- |
-| 중계가 마지막 목록으로 답한다 | 원격 서버가 값 없는 목록 요청에 401 이나 403 으로 답하면, 중계가 그 연결의 마지막 확인(실행 밖 호출이라 값을 넣는다)에서 받은 도구 목록으로 답한다. 목록은 연결 줄의 `listed_tools` 를 넓혀 스키마까지 둔다. 원격 서버는 바꾸지 않는다. 원격 도구가 늘거나 바뀌면 "연결 다시 확인" 을 눌러야 에이전트에 보인다 |
-| 원격 서버를 고친다 | 그 서버가 토큰 없는 `initialize`, `ping`, `tools/list` 에 답하고 도구 호출에만 토큰을 요구한다. 다른 저장소의 일이고 PR3 배포 전에 나가야 한다. Claude Code 와 Codex 가 첫 연결에서 401 을 받지 못해 OAuth 로그인을 시작하는 때가 도구 호출로 늦어진다 |
 
 ## 결정 기록 연결
 
