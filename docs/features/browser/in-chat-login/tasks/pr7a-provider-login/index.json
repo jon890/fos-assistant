@@ -1,0 +1,48 @@
+{
+  "name": "pr7a-provider-login",
+  "description": "로그인 화면의 간편 로그인을 카드에서 고르고, 서버가 그 단추를 눌러 팝업, 새 탭, 같은 탭 이동을 계정 로그인 탭으로 따라간다",
+  "pr_scope": "설계의 PR7a. providers 읽기와 카드 options, method 입구, 브라우저 수준 사건 연결, 계정 로그인 탭 따라가기와 넣기, 간편 로그인의 끝, 다시 요청의 단추 다시 누르기, ADR-20261201 개정 줄",
+  "deferred": [
+    {
+      "what": "PR7b: login_method 컬럼과 방식 기록, 목록 API 와 화면의 방식, 기억한 방식의 카드, 방식으로 다시 로그인",
+      "why": "설계 DECISION30 이 PR7 을 처음부터 고르기와 따라가기(PR7a), 기억과 다시 로그인(PR7b)으로 나눴다",
+      "after": "이 PR 의 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/browser/in-chat-login/spec.md",
+  "design": "docs/features/browser/in-chat-login/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ20"
+  ],
+  "total_phases": 3,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ20"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ20"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ20"
+      ]
+    }
+  ]
+}
