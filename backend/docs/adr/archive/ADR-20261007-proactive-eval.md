@@ -1,11 +1,12 @@
 ## ADR-20261007 / proactive-eval: 먼저 살펴보기 루프는 결정적 provider 로 실제 서비스를 replay 해 측정하고 안전 경계만 CI 를 막는다
 
-- **status**: `accepted`
+- **status**: `superseded`
+- **대체된 부분**: 결정 전체를 [ADR-20261101 / proactive-suggestion](../../../../docs/adr/ADR-20261101-proactive-suggestion.md) 이 대체했다. 이 ADR 이 측정하던 가치 평가와 행동 정책, 자동 실행이 모두 지워졌고 replay 측정 테스트와 provider 도 함께 지워졌다. 결정적 측정만 CI 를 막는다는 원칙은 [ADR-20261015 / memory-eval-gate](../ADR-20261015-memory-eval-gate.md) 가 기억 쪽에서 갖는다. 아래 본문은 당시의 맥락이다.
 - Date: 2026-10-07
 
 ### 맥락
 
-문제 찾기([ADR-093](ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md)), 가치 판단([ADR-20261007 / value-evaluation](../../../docs/adr/archive/ADR-20261007-value-evaluation.md)), 행동 정책([ADR-20261007 / autonomy-policy](archive/ADR-20261007-autonomy-policy.md)), 판단 피드백([ADR-20261007 / decision-feedback](ADR-20261007-decision-feedback.md))은 각자 단위 시험을 가진다.
+문제 찾기([ADR-093](../ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md)), 가치 판단([ADR-20261007 / value-evaluation](../../../../docs/adr/archive/ADR-20261007-value-evaluation.md)), 행동 정책([ADR-20261007 / autonomy-policy](ADR-20261007-autonomy-policy.md)), 판단 피드백([ADR-20261007 / decision-feedback](../ADR-20261007-decision-feedback.md))은 각자 단위 테스트를 가진다.
 그러나 단계를 이었을 때 올바른 문제를 고르고 알맞은 때에 행동하거나 침묵하는지는 어느 시험도 보지 않는다.
 판단 provider 를 바꿨을 때 품질, 지연, 비용, 실패가 어떻게 달라지는지 견줄 자리도 없다.
 
@@ -16,7 +17,7 @@ CI 는 실제 모델과 Hermes 를 부를 수 없다. 같은 입력에 같은 �
 
 **실제 서비스를 그대로 쓰고 바깥 둘만 대역으로 둔다.**
 대역 Hermes 가 fixture 의 결과 블록을 답하고, 결정적 provider 가 fixture 에 기록한 판단을 낸다.
-살펴보기 turn, 문제 찾기, 판단 검사, 행동 정책, 자동 실행 시작, 판단 피드백 export 는 운영 코드다. 시험은 `ProactiveEvalGateTest` 이고 계약은 [`docs/features/proactive/proactive/README.md`](../../../docs/features/proactive/proactive/README.md) 가 갖는다.
+살펴보기 turn, 문제 찾기, 판단 검사, 행동 정책, 자동 실행 시작, 판단 피드백 export 는 운영 코드다. 테스트는 `ProactiveEvalGateTest` 이고 계약은 [`docs/features/proactive/proactive/README.md`](../../../../docs/features/proactive/proactive/README.md) 가 갖는다.
 
 **provider 는 `DecisionProvider` port 의 구현으로만 바꾼다.**
 같은 fixture 를 판단 기록 둘(`fixture-a`, `fixture-b`)과 실패 넷(준비 안 됨, timeout, 예외, 형식 오류)으로 다시 돌린다.

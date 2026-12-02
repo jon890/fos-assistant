@@ -1,12 +1,12 @@
 ## ADR-20261112 / mention-delegation: 사용자가 `@` 로 고른 에이전트에게는 Control Plane 이 바로 맡기고, 그 주고받음을 대화 에이전트의 다음 turn 에 싣는다
 
-- **status**: `accepted`
+- **status**: `superseded`
 - Date: 2026-11-12
 - **decision-type**: `architecture`
 - **areas**: `product, runtime`
-- **현재 규칙의 원본**: [에이전트 팀](../features/agent/agent-team/README.md) 의 「지난 `@` 맡김」, 스펙 [`docs/features/agent/agent-team/spec.md`](../features/agent/agent-team/spec.md) 의 REQ7 과 DECISION9, DECISION20(사용자 확인 2026-11-10), DECISION21(작성자), 설계 [`design.md`](../features/agent/agent-team/design.md) 의 「PR4 @ 멘션」
-- [ADR-017](ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md) 의 「무엇을 할지는 Hermes 가 정한다」 에 예외 하나를 둔다. 경계와 `agent_*` 도구의 결정은 그대로다.
-- `@` 로 새로 맡기는 길은 [비서 중심 대화 스펙](../features/chat/assistant-hub/spec.md) 의 REQ6 이 없앴다(2026-11-23). 그 전에 남은 맡김을 보이고 대화 에이전트의 다음 turn 에 넣는 부분만 남아 옮기지 않는다.
+- **현재 규칙의 원본**: [에이전트 팀](../../features/agent/agent-team/README.md) 의 "지난 `@` 맡김", 스펙 [`docs/features/agent/agent-team/spec.md`](../../features/agent/agent-team/spec.md) 의 REQ7 과 DECISION9, DECISION20(사용자 확인 2026-11-10), DECISION21(작성자), 설계 [`design.md`](../../features/agent/agent-team/design.md) 의 "PR4 @ 멘션"
+- [ADR-017](../ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md) 의 "무엇을 할지는 Hermes 가 정한다" 에 예외 하나를 둔다. 경계와 `agent_*` 도구의 결정은 그대로다.
+- **대체된 부분**: 결정 전체가 대체됐다. `@` 로 새로 맡기는 길은 [비서 중심 대화 스펙](../../features/chat/assistant-hub/spec.md) 의 REQ6 이 없앴다(2026-11-23, ADR 이 아니라 스펙이 대체했다). 서버는 보내기 요청의 `delegateTo` 를 거절한다. 그 전에 남은 맡김을 보이고 다음 turn 에 넣는 동작은 [에이전트 팀](../../features/agent/agent-team/README.md) 의 "지난 `@` 맡김" 이 갖는다. 아래 본문은 당시의 맥락이다.
 
 ### 결정
 
@@ -14,7 +14,7 @@
 그 실행은 대화의 루트 실행이고 `delegation_key` 가 없다. 자동 결과 전달(ADR-040)을 타지 않으므로 대화의 에이전트는 그사이 답하지 않는다.
 **대화의 에이전트는 다음 자기 turn 입력 앞에서 그 주고받음을 받는다.** 위임 결과 전달과 같은 출처 머리줄을 쓴다.
 
-실행할 에이전트는 요청 본문이 고르지만 요청자가 쓸 수 있고 켜진 에이전트만 받는다(`AgentService.requireStartable`). 새 대화의 `agentCode` 와 같은 판정이라 [rule-47](../code-rules/rule-47.md) 의 「요청자의 바인딩에서만 고른다」 를 지킨다.
+실행할 에이전트는 요청 본문이 고르지만 요청자가 쓸 수 있고 켜진 에이전트만 받는다(`AgentService.requireStartable`). 새 대화의 `agentCode` 와 같은 판정이라 [rule-47](../../code-rules/rule-47.md) 의 "요청자의 바인딩에서만 고른다" 를 지킨다.
 
 ### 맥락
 

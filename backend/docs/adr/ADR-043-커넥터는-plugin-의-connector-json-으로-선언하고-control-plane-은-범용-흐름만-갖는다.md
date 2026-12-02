@@ -7,7 +7,7 @@
   manifest 는 제목, 입력 칸(env 이름, 비밀 여부, 형식, 선택지를 채울 도구), 확인 도구, 운영자가 주는 env 이름, 서비스 오류 코드의 공통 어휘 대응을 담는다.
   대시보드 plugin 이 manifest 를 읽어 카탈로그로 내고, 확인과 선택지 조회는 plugin 의 읽기 전용 MCP 도구를 공식 `mcp` Python SDK 로 한 번 불러 얻는다.
   Control Plane 은 커넥터 id 를 받는 범용 흐름(카탈로그, 선택지, 확인, 등록, 확인, 해제, 관리자 반영)만 갖고, 칸 값은 `connector_connection.fields` JSON 한 열에 둔다.
-  [ADR-039](ADR-039-외부-서비스-연결은-사용자별-전용-에이전트로-실행한다.md) 의 「사람마다 전용 profile 과 비공개 에이전트」 는 그대로다.
+  [ADR-039](archive/ADR-039-외부-서비스-연결은-사용자별-전용-에이전트로-실행한다.md) 의 "사람마다 전용 profile 과 비공개 에이전트" 는 그대로다.
 - **맥락**: 첫 커넥터인 가계부를 붙이며 env 이름, 토큰 형식, 가계부 API 호출, 서버 이름, 전용 표와 화면이 Control Plane 에 들어왔다.
   이 저장소는 누구나 자기 Hermes 에 붙여 쓰는 오픈소스라([ADR-041](../../../docs/adr/ADR-041-hermes-에-설치하는-plugin-과-profile-틀은-이-저장소가-소유한다.md)), 서비스를 하나 붙일 때마다 Control Plane 을 고치면 그 서비스의 코드가 공개 저장소에 쌓인다.
   Hermes v0.21.5 의 `plugin.yaml` `config_schema` 는 입력 칸을 선언하지만 선택지를 도구로 채우는 칸과 확인 도구가 없고, 대시보드와 API server 에 MCP 도구를 대신 부르는 공식 경로도 없다.

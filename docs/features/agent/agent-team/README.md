@@ -94,7 +94,7 @@ covers: `backend/src/main/java/com/bifos/assistant/agent/domain/AgentIntroductio
 ## 지난 `@` 맡김
 
 **입력창의 `@` 로 다른 에이전트에게 바로 맡기는 길은 없앴다**([비서 중심 대화](../../chat/assistant-hub/README.md) 의 「입구를 비서로 모으기」). 보내기 요청의 `delegateTo` 는 `VALIDATION_FAILED` 이고, 입력창의 `@` 는 목록을 띄우지 않는다. 다른 에이전트의 일은 비서가 맡긴다.
-그 전에 남은 맡김은 지금처럼 보이고 대화의 에이전트에게 전한다([ADR-20261112 / mention-delegation](../../../adr/ADR-20261112-mention-delegation.md)).
+그 전에 남은 맡김은 지금처럼 보이고 대화의 에이전트에게 전한다([ADR-20261112 / mention-delegation](../../../adr/archive/ADR-20261112-mention-delegation.md)).
 
 | 자리 | 무엇을 하나 |
 | --- | --- |
