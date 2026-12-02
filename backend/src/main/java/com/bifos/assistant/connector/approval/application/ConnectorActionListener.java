@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionResult;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -142,7 +143,8 @@ public class ConnectorActionListener {
 
     /** 사용자가 거절한 것과 시스템이 실행하지 않고 끝낸 것을 다른 글로 알린다. */
     private static String closureNotice(ConnectorActionResult closure) {
-        // 실행한 줄이 여기 오는 것은 Control Plane 동작의 줄뿐이다. 동작이 남긴 결과 글이 알림 줄이다.
+        // 실행한 줄이 여기 오는 것은 이어 가지 않는 Control Plane 동작의 줄뿐이다. 동작이 남긴 결과 글이 알림 줄이다.
+        // 이어 가는 「내 브라우저」 승인 카드의 줄은 자동 turn 으로 간다(ConnectorActionResultSource)
         if ((closure.status() == ActionStatus.SUCCEEDED || closure.status() == ActionStatus.FAILED) && closure.resultText() != null) {
             return closure.resultText();
         }
@@ -159,6 +161,9 @@ public class ConnectorActionListener {
         }
         if (ConnectorAction.NOT_EXECUTABLE.equals(closure.errorCode())) {
             return name + " 요청을 지금은 실행할 수 없어 취소했어요. 외부 서비스 연결에서 연결을 확인해 주세요";
+        }
+        if (ConnectorApprovalRows.REPLACED.equals(closure.errorCode())) {
+            return "새 요청이 와서 앞선 " + name + " 요청을 취소했어요";
         }
         if (ConnectorAction.HIDDEN_ARGS.equals(closure.errorCode())) {
             return name + " 요청에 화면에 가려지는 내용이 있어 취소했어요. 에이전트에게 그 부분을 빼거나 다시 쓰게 해 주세요";
