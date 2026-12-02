@@ -297,6 +297,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 
 `usecase` 는 `connector` 바로 위다. 연결과 바인딩, 카탈로그의 사례를 읽으려고 `connector` 를, 기본 비서와 쓸 수 있는 에이전트를 구분하려고 `agent` 를 쓰고 어느 패키지도 `usecase` 를 부르지 않는다.
 `task` 는 `attention` 바로 아래다. 예약 turn 을 열려고 `chat` 을, 에이전트와 주인을 다시 확인하려고 `agent` 와 `user` 를, 결과를 알리려고 `notification` 을 쓴다. 대화 목록이 작업 이름을 보이려고 `chat` 에 port(`ConversationTaskLabels`)를 두고 `task` 가 구현한다.
+`subscription` 은 `people` 과 `connector` 사이다. 사용자의 개인 구독 토큰을 감싸 두고, 모델 설정(`chat`), provider 선언(`model`), 데이터 key(`crypto`)를 쓴다. 범주 판정이 토큰 상태를 읽는 port(`PersonalCredentials`)는 `chat` 에, 사용자 정리 port 는 `people` 에 두고 `subscription` 이 구현한다.
 `followup` 은 `chat` 바로 위다. 대화 주인을 확인하고 공개 식별자를 얻으려고 `chat` 을 쓰고, 제안 도구(`mcp`)와 먼저 알리기(`attention`)가 `followup` 을 쓴다.
 `browser` 는 `user` 바로 위다. 관리자 목록의 사용자 이름을 읽으려고 `user` 를 쓰고, 사용자를 끈 사건(`shared.auth.UserAccessRevoked`)을 받는다. 플러그인 바인딩이 브라우저 중계를 쓰게 되므로 `connector` 보다 아래에 둔다. 중계가 바인딩 표식의 주인을 찾으려고 `browser` 에 port(`BrowserGrantOwners`)를 두고 `connector` 가 구현한다.
 `notification` 은 `user` 바로 위다. 알림을 만드는 쪽(`connector`, 그 위의 패키지)이 모두 이 패키지를 부르고, 이 패키지는 알림을 받는 사용자 말고 다른 도메인을 모른다.
