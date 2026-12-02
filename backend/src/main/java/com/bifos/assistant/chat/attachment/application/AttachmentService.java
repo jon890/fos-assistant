@@ -40,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 대화에 올린 사진을 받고 판정하고 행을 만든다.
+ * 대화에 올린 사진과 문서를 받고 판정하고 행을 만든다.
  *
  * <p>첨부는 대화를 통해서만 닿는다. 먼저 대화의 주인인지 보고, 첨부는 언제나 첨부 번호와 대화 번호를
  * 함께 써서 찾는다. 대화 주인만 확인하고 번호로만 찾으면 내 대화 번호에 남의 첨부 번호를 붙여 읽을 수
@@ -127,28 +127,35 @@ public class AttachmentService {
         long byteSize,
         InputStreamSource body) {
         access.requireOwnForUpload(user, conversationId);
-        String normalizedType = normalize(contentType);
+        // 문서는 올린 이름의 확장자로 정하고 본문으로 확인한다. 사진은 지금처럼 content_type 으로 정한다
+        String documentType = AttachmentDocuments.typeOf(originalName).orElse(null);
+        String normalizedType = documentType == null ? normalize(contentType) : documentType;
         String extension = AttachmentStore.extensionFor(normalizedType)
+            .filter(ignored -> documentType != null || normalizedType.startsWith("image/"))
             .orElseThrow(() -> new ApiException(
-                ErrorCode.VALIDATION_FAILED, "only jpeg, png, gif and webp images are accepted"));
+                ErrorCode.VALIDATION_FAILED, "only jpeg, png, gif and webp images and pdf, docx, md and txt documents are accepted"));
         if (byteSize > properties.maxBytes()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the image is larger than the limit");
         }
         // 상한은 한 번 보낼 때의 장수다. 대화 전체를 세면 이미 보낸 사진 때문에 보관 기간 내내 더
-        // 올리지 못한다.
+        // 올리지 못한다. 문서도 같은 수로 센다(스펙 DECISION15).
         if (attachments.countByConversationIdAndMessageIdIsNullAndDeletedAtIsNull(conversationId) >= properties.maxFiles()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "too many images are waiting to be sent");
         }
 
-        byte[] jpeg = null;
-        if ("image/jpeg".equals(normalizedType)) {
+        byte[] bytes = null;
+        if ("image/jpeg".equals(normalizedType) || documentType != null) {
             try (InputStream in = body.getInputStream()) {
-                jpeg = in.readNBytes(Math.toIntExact(properties.maxBytes() + 1));
-                if (jpeg.length > properties.maxBytes()) {
+                bytes = in.readNBytes(Math.toIntExact(properties.maxBytes() + 1));
+                if (bytes.length > properties.maxBytes()) {
                     throw new ApiException(ErrorCode.VALIDATION_FAILED, "the image is larger than the limit");
                 }
-                jpeg = MpoJpegNormalizer.normalize(jpeg);
-                byteSize = jpeg.length;
+                if (documentType == null) {
+                    bytes = MpoJpegNormalizer.normalize(bytes);
+                } else {
+                    AttachmentDocuments.requireBody(documentType, bytes);
+                }
+                byteSize = bytes.length;
             } catch (IOException ex) {
                 throw new ApiException(ErrorCode.INTERNAL_ERROR, "could not read the uploaded image", ex);
             }
@@ -163,7 +170,7 @@ public class AttachmentService {
             now.plus(Duration.ofDays(properties.retentionDays()))));
         attachment.nameStoredFile(AttachmentStore.storedName(attachment.id(), extension));
 
-        try (InputStream in = jpeg == null ? body.getInputStream() : new ByteArrayInputStream(jpeg)) {
+        try (InputStream in = bytes == null ? body.getInputStream() : new ByteArrayInputStream(bytes)) {
             store.save(attachment, in);
         } catch (IOException ex) {
             throw new ApiException(ErrorCode.INTERNAL_ERROR, "could not read the uploaded image", ex);
@@ -179,7 +186,9 @@ public class AttachmentService {
      * 업로드들이 디코딩하는 동안 데이터베이스 연결을 쥔다.
      */
     public void prepareSmall(ChatAttachment attachment) {
-        images.prepareSmall(attachment);
+        if (attachment.isPhoto()) {
+            images.prepareSmall(attachment);
+        }
     }
 
 
@@ -194,7 +203,7 @@ public class AttachmentService {
             if (!readable(attachmentId, conversationId, user.id())) {
                 throw new ApiException(ErrorCode.ATTACHMENT_GONE, "this attachment is no longer kept");
             }
-            return new AttachmentContent(attachment.contentType(), attachment.byteSize(), stream);
+            return new AttachmentContent(attachment.contentType(), attachment.originalName(), attachment.byteSize(), stream);
         } catch (RuntimeException | Error failure) {
             try {
                 stream.close();
@@ -290,19 +299,22 @@ public class AttachmentService {
     /** 답장으로 집은 사진과 그림({@code extras})을 이번 메시지 사진과 한 예산으로 함께 넣는다. 이름표는 {@code labels} 의 같은 자리다. */
     public AgentInput agentInput(
         Long conversationId, List<ChatAttachment> attached, String text, List<ExtraImage> extras, List<String> labels) {
-        List<ChatAttachment> sent = allOf(conversationId).stream()
-            .filter(it -> it.messageId() != null)
-            .toList();
-        if (sent.isEmpty()) {
-            return new AgentInput(text, extras.isEmpty() ? List.of() : images.embed(List.of(), Map.of(), extras).extraImages(labels));
-        }
+        List<ChatAttachment> all = allOf(conversationId);
+        List<ChatAttachment> everySent = all.stream().filter(it -> it.messageId() != null).toList();
         attached = attached == null ? List.of() : attached;
-        Long ownerUserId = sent.getFirst().uploadedByUserId();
+        Long ownerUserId = everySent.isEmpty() ? null : everySent.getFirst().uploadedByUserId();
         boolean sameOwnerAndConversation = attached.stream()
-            .allMatch(attachment -> ownerUserId.equals(attachment.uploadedByUserId())
+            .allMatch(attachment -> attachment.uploadedByUserId().equals(ownerUserId)
                 && conversationId.equals(attachment.conversationId()));
         if (!sameOwnerAndConversation) {
             throw notAttachable();
+        }
+        // 문서는 사진과 따로 「[이 대화의 문서 참조]」 구역으로 적는다. 사진 구역 뒤, 사용자가 쓴 글 앞이다
+        text = DocumentInputSection.of(properties.agentRoot(), conversationId, all, clock.instant()) + text;
+        List<ChatAttachment> sent = everySent.stream().filter(ChatAttachment::isPhoto).toList();
+        attached = attached.stream().filter(ChatAttachment::isPhoto).toList();
+        if (sent.isEmpty()) {
+            return new AgentInput(text, extras.isEmpty() ? List.of() : images.embed(List.of(), Map.of(), extras).extraImages(labels));
         }
         String directory = AttachmentStore.agentConversationDirectory(properties.agentRoot(), ownerUserId, conversationId);
         Map<Long, Integer> order = orderInConversation(conversationId);
@@ -334,7 +346,7 @@ public class AttachmentService {
             + directory + "\n"
             + files + "\n"
             + "\n"
-            + photoGuidance(photos, pastIds.size())
+            + PhotoInputGuidance.of(photos, pastIds.size())
             + "작은 글자·가격·품번을 묻거나 지난 사진을 다시 물으면 attachment_inspect로 원본을 자동 조회한다.\n"
             + "GIF/WebP는 첫 표시 프레임만 본다. 움직임과 뒤 프레임을 확인했다고 답하지 않는다.\n"
             + "attachment_id는 위 참조를 쓰며 한 번에 한 장씩 본다. 큰 원본은 EXIF 표시 원본 좌표"
@@ -359,49 +371,10 @@ public class AttachmentService {
     }
 
 
-    /**
-     * 이번 메시지의 사진과 지난 사진을 나눠 적는다. 「모두」 라고 쓰면 대화 전체로 읽혀, 이번 메시지에 사진이 없을 때 지난 사진이 없는 것으로 오해하기 때문이다.
-     * 싣지 못한 사진의 순번은 한 줄에 적고 원본 도구로 조회하게 한다.
-     * 설명을 부탁하지 말라는 문장은 이번 메시지에 사진이 없을 때만 붙인다. 사진이 있으면 에이전트가 이미 사진을 보고 있어 지난 사진도 같은 도구로 보라는 안내로 충분하다.
-     */
-    private static String photoGuidance(List<AgentPhoto> photos, int pastCount) {
-        if (photos.isEmpty()) {
-            if (pastCount == 0) {
-                return "이번 메시지에 새로 붙인 사진은 없다. 앞서 보낸 사진은 보관이 끝나 하나도 볼 수 없다.\n";
-            }
-            return "이번 메시지에 새로 붙인 사진은 없다. 이 대화에는 앞서 보낸 사진 " + pastCount + "장이 있다.\n"
-                + "사진을 근거로 답하거나 글을 써야 하면 위 참조의 attachment_id로 attachment_inspect를 불러 필요한 사진을 직접 본다.\n"
-                + "보지 않은 사진의 내용을 사용자에게 설명해 달라고 하지 않는다.\n";
-        }
-        StringBuilder guidance = new StringBuilder("이번 메시지의 사진은 ").append(photos.size()).append("장이다.\n");
-        if (pastCount > 0) {
-            guidance.append("이 대화에는 앞서 보낸 사진 ").append(pastCount)
-                .append("장도 있다. 지난 사진이 필요하면 위 참조의 attachment_id로 attachment_inspect를 불러 본다.\n");
-        }
-        List<AgentPhoto> embedded = photos.stream().filter(AgentPhoto::embedded).toList();
-        if (!embedded.isEmpty()) {
-            guidance.append("이 메시지에 이미지로 함께 실은 사진: ")
-                .append(embedded.stream()
-                    .map(photo -> photo.ordinal() + "번째")
-                    .collect(Collectors.joining(", ")))
-                .append(" 사진. 이미 보이므로 파일로 다시 읽지 않아도 된다.\n");
-        }
-        List<AgentPhoto> notEmbedded = photos.stream().filter(photo -> !photo.embedded()).toList();
-        if (notEmbedded.isEmpty()) {
-            return guidance.toString();
-        }
-        guidance.append("입력에 싣지 못한 사진: ")
-            .append(notEmbedded.stream()
-                .map(photo -> photo.ordinal() + "번째")
-                .collect(Collectors.joining(", ")))
-            .append(" 사진. attachment_inspect로 원본을 자동 조회한다. 실패하면 판독하지 못했다고 알린다.\n");
-        return guidance.toString();
-    }
-
-
     /** 보낸 사진의 파일이 남아 볼 수 있다. 답장으로 집은 사진을 검사할 때도 쓴다(스펙 chat-reference REQ9). */
     public boolean inspectable(ChatAttachment attachment) {
-        return attachment.isVisible()
+        return attachment.isPhoto()
+            && attachment.isVisible()
             && attachment.expiresAt().isAfter(clock.instant())
             && latest(
                 () -> attachments
@@ -429,7 +402,7 @@ public class AttachmentService {
 
 
     /**
-     * 메시지에 묶인 첨부를 화면에 보이는 차례로 세어 첨부 번호마다 1부터 매긴 순번을 돌려준다.
+     * 메시지에 묶인 사진을 화면에 보이는 차례로 세어 첨부 번호마다 1부터 매긴 순번을 돌려준다. 문서는 따로 센다(DocumentInputSection).
      *
      * <p>화면은 메시지 순서로 묶고 한 메시지 안에서는 저장한 순서로 보인다. 첨부 번호로만 세면 한 창에서
      * 올려 둔 사진을 다른 창의 사진보다 늦게 보냈을 때 순번이 어긋난다.
@@ -437,7 +410,7 @@ public class AttachmentService {
     public Map<Long, Integer> orderInConversation(Long conversationId) {
         Map<Long, Integer> order = new HashMap<>();
         attachments.findByConversationIdOrderByMessageIdAscPositionAsc(conversationId).stream()
-            .filter(attachment -> attachment.messageId() != null)
+            .filter(attachment -> attachment.messageId() != null && attachment.isPhoto())
             .forEach(attachment -> order.put(attachment.id(), order.size() + 1));
         return order;
     }

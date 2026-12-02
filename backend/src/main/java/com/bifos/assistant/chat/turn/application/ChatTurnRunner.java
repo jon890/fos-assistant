@@ -199,7 +199,7 @@ class ChatTurnRunner {
             String runId = null;
             RunResult result;
             try {
-                if (attachments.allOf(conversation.id()).stream().anyMatch(photo -> photo.messageId() != null)) {
+                if (attachments.allOf(conversation.id()).stream().anyMatch(photo -> photo.messageId() != null && photo.isPhoto())) {
                     try {
                         agentTools.ensureAttachmentInspection(routed.agent());
                     } catch (RuntimeException ex) {
