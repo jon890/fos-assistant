@@ -59,6 +59,13 @@ public final class BlockedSites {
     }
 
 
+    /** 그 주소의 호스트가 「계정 로그인 화면」 묶음({@link #ACCOUNT_LOGIN})에 드는가. 주소를 읽지 못하면 거짓이다. */
+    public static boolean accountLogin(String url) {
+        String host = host(url);
+        return !host.isEmpty() && ACCOUNT_LOGIN.stream().anyMatch(site -> matches(host, site));
+    }
+
+
     /**
      * 로그인 정보를 저장하거나 넣지 않을 사이트인가. 기본 목록에서 「계정 로그인 화면」 묶음({@link #ACCOUNT_LOGIN})만 빼고, 관리자가 더한
      * 목록은 모두 본다. 주소를 읽지 못하면 막는다.

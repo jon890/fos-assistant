@@ -48,6 +48,7 @@ class McpBrowserPageReadTest {
     private final BrowserStartPolicy startPolicy = mock(BrowserStartPolicy.class);
     private final UserBrowserService browsers = mock(UserBrowserService.class);
     private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
+    private final McpBrowserLoginSignal loginSignal = mock(McpBrowserLoginSignal.class);
     private McpBrowserTabTools tools;
 
 
@@ -55,7 +56,7 @@ class McpBrowserPageReadTest {
     void setUp() {
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
         when(execution.id()).thenReturn(31L);
-        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, null, new BrowserToolAccess(startPolicy, browsers, notices));
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), new BrowserSiteBlocks(mock(GroupSettingStore.class), mock(AppUserRepository.class)), sites, null, new BrowserToolAccess(startPolicy, browsers, notices), loginSignal);
     }
 
 

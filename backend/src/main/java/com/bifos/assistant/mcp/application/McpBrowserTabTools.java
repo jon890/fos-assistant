@@ -94,6 +94,7 @@ public class McpBrowserTabTools {
     private final BrowserToolSites toolSites;
     private final BrowserPageActs acts;
     private final BrowserToolAccess access;
+    private final McpBrowserLoginSignal loginSignal;
 
 
     /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. */
@@ -217,8 +218,10 @@ public class McpBrowserTabTools {
             failure.putAll(unavailable());
             return null;
         }
-        if (read.status() != PageReadStatus.OK) {
-            failure.putAll(readFailure(read.status()));
+        // 로그인 화면이면 화면 글 대신 로그인 카드를 띄운 결과를 준다(in-chat-login 설계의 「PR1 에이전트 도구의 로그인 신호」)
+        Optional<Map<String, Object>> login = loginSignal.check(caller, tabId, read);
+        if (login.isPresent() || read.status() != PageReadStatus.OK) {
+            failure.putAll(login.orElseGet(() -> readFailure(read.status())));
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
