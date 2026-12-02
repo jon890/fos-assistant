@@ -53,8 +53,8 @@ const example =
 
 async function verify(client: Client, fake: FakeToss) {
   const listed = (await client.listTools()).tools;
-  // READ 33개와 주문 준비 READ 하나, 실행 FINANCIAL 둘이다.
-  expect(listed).toHaveLength(36);
+  // READ 33개와 주문 준비 READ 하나, 브리핑 줄 READ 하나, 실행 FINANCIAL 둘이다.
+  expect(listed).toHaveLength(37);
   expect(
     listed
       .filter((entry) => !entry.annotations?.readOnlyHint)

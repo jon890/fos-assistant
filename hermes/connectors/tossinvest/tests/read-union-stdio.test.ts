@@ -63,7 +63,8 @@ for (const entry of ["src/server.ts", "dist/tossinvest-mcp.js"]) {
       const listed = (await client.listTools()).tools;
       // READ 33개는 그대로이고 주문 준비 READ 하나와 실행 FINANCIAL 둘이 따로 있다.
       const financial = ["cancel_order", "create_order"];
-      const trading = [...financial, "prepare_trade"];
+      // 브리핑 줄 도구는 여러 operation 을 묶은 도구라 공식 operation 대응표 밖이다.
+      const trading = [...financial, "prepare_trade", "get_briefing_lines"];
       expect(
         listed
           .map(({ name }) => name)

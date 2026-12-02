@@ -91,6 +91,7 @@ test("standalone stdio의 설명·READ 정책·조건조회 GET과 계좌 마스
     expect(manifest.default_tool_policy).toBe("deny");
     expect(new Set(tools.map(({ name }) => name))).toEqual(
       new Set([
+        "get_briefing_lines",
         "get_buying_power",
         "get_candles",
         "get_commissions",

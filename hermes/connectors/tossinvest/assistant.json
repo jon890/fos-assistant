@@ -68,6 +68,7 @@
     "get_market_indicator_investor_trading": {"risk": "READ", "title": "시장 투자자별 매매 보기", "summary": "코스피와 코스닥에서 개인, 외국인, 기관이 사고판 금액을 읽어요.", "description": "코스피·코스닥의 투자자별 KRW 매매대금을 읽습니다. nextUntil을 다음 until에 넣고 null이면 끝납니다. 외국인은 등록·미등록 합계, 기관은 세부 7개 분류의 합계입니다. 필요한 인자와 결과를 확인한 뒤 사용합니다."},
     "get_order": {"risk": "READ", "title": "주문 상세 보기", "summary": "주문 하나의 내용과 체결 결과를 읽어요.", "approval": "none", "description": "연결한 계좌의 주문 하나를 orderId로 읽습니다. 목록 조회의 orderId를 그대로 넣습니다. Order와 execution의 공식 필드, decimal 문자열과 KST 시각, null과 필드 부재를 보존합니다. 필요한 인자와 결과를 확인한 뒤 사용합니다."},
     "get_commissions": {"risk": "READ", "title": "수수료 보기", "summary": "시장별 매매 수수료율을 읽어요.", "approval": "none", "description": "연결한 계좌의 전체 시장 수수료 배열을 인자 없이 읽습니다. marketCountry 필터가 없습니다. commissionRate는 퍼센트로 바꾸지 않은 decimal 비율 문자열이며 시작일과 종료일의 null과 부재를 보존합니다. 필요한 인자와 결과를 확인한 뒤 사용합니다."},
+    "get_briefing_lines": {"risk": "READ", "title": "브리핑 소식 보기", "summary": "총 평가금액과 어제 대비 손익, 많이 오르내린 종목, 어제 발동한 조건주문을 아침 브리핑에 한 줄씩 보여 줘요.", "approval": "none", "description": "아침 브리핑에 넣을 줄을 인자 없이 읽습니다. 보유 종목이 있으면 원화 총 평가금액, 어제 대비 손익, 전일 대비 많이 오르내린 3종목과 시장별 기준 거래일을 참고 줄 하나로, 직전 24시간에 조건주문이 낸 주문은 주문마다 종목, 매수·매도, 체결 여부를 한 줄로 돌려줍니다. 결과는 {lines}이며 계좌번호와 뉴스 글을 넣지 않습니다. 주문하지 않습니다."},
     "get_stock_investor_trading": {"risk": "READ", "title": "종목 투자자별 매매 보기", "summary": "국내 종목 하나를 개인, 외국인, 기관이 사고판 수량을 읽어요.", "approval": "none", "description": "KRX와 NXT를 합친 투자자별 매매 수량(주)을 읽습니다. 기관 7개 분류, 등록외국인과 외국인 보유, CFD를 구분합니다. 음수 순매수는 순매도입니다. 장중 잠정치의 개인·기관 세부·기타법인·외국인 보유·CFD는 null일 수 있습니다. 당일 저녁 확정치, CFD 다음 영업일 새벽, 외국인 보유 다음 영업일 오전 재갱신을 구분합니다. 보유·CFD 비중은 소수 비율이며 updatedAt은 기록 전체의 마지막 갱신 시각입니다. 국내(KR) 종목의 일별 통계 한 페이지입니다. symbol은 영문·숫자·점·하이픈을 허용하며 미국 종목은 unsupported-market 오류입니다. count는 1~100의 정수이며 기본 10입니다. until(YYYY-MM-DD)은 해당 날짜를 포함하며 다음 페이지에는 nextUntil을 그대로 넣습니다. decimal 문자열과 null을 그대로 반환합니다. 필요한 인자와 결과를 확인한 뒤 사용합니다."},
     "get_stock_program_trades": {"risk": "READ", "title": "프로그램 매매 보기", "summary": "국내 종목 하나에서 컴퓨터가 자동으로 낸 주문(프로그램 매매)의 수량을 읽어요.", "approval": "none", "description": "KRX만 집계한 프로그램 거래량(주)을 읽습니다. NXT는 포함하지 않습니다. 차익 arbitrage와 비차익 nonArbitrage를 구분하며 음수 순매수는 순매도입니다. 당일 값은 장 종료 전 바뀔 수 있습니다. 거래대금과 updatedAt은 제공하지 않습니다. 국내(KR) 종목의 일별 통계 한 페이지입니다. symbol은 영문·숫자·점·하이픈을 허용하며 미국 종목은 unsupported-market 오류입니다. count는 1~100의 정수이며 기본 10입니다. until(YYYY-MM-DD)은 해당 날짜를 포함하며 다음 페이지에는 nextUntil을 그대로 넣습니다. decimal 문자열과 null을 그대로 반환합니다. 필요한 인자와 결과를 확인한 뒤 사용합니다."},
     "get_stock_short_selling": {"risk": "READ", "title": "공매도 보기", "summary": "국내 종목 하나에서 빌린 주식을 먼저 파는 거래(공매도)의 수량과 금액, 비중을 읽어요.", "approval": "none", "description": "공매도 거래량(주)과 거래대금(KRW), 소수 비율의 비중을 읽습니다. 비중의 분모는 정규장 외 세션을 포함한 당일 누적 값입니다. 분모가 없으면 null, 0이면 문자열 0입니다. 일별 확정치는 해당 일자 저녁에 반영됩니다. 국내(KR) 종목의 일별 통계 한 페이지입니다. symbol은 영문·숫자·점·하이픈을 허용하며 미국 종목은 unsupported-market 오류입니다. count는 1~100의 정수이며 기본 10입니다. until(YYYY-MM-DD)은 해당 날짜를 포함하며 다음 페이지에는 nextUntil을 그대로 넣습니다. decimal 문자열과 null을 그대로 반환합니다. 필요한 인자와 결과를 확인한 뒤 사용합니다."},
@@ -97,5 +98,9 @@
   "use_cases": [
     {"id": "holdings-today", "title": "오늘 내 보유 종목 보기", "prompt": "토스증권 보유 종목의 오늘 등락과 평가 손익을 표로 정리해 줘", "description": "보유 종목의 오늘 움직임을 정리해요"},
     {"id": "stock-check", "title": "관심 종목 살펴보기", "prompt": "삼성전자의 현재가와 최근 한 달 가격 흐름, 투자자별 매매를 정리해 줘", "description": "시세와 흐름을 모아서 봐요"}
-  ]
+  ],
+  "briefing": {
+    "tool": "get_briefing_lines",
+    "instruction": "이 서비스가 붙은 에이전트에게 맡기거나 직접 읽어, 연결한 계좌의 보유 종목 전체를 보유 종목 보기(get_holdings)로 확인한다. 보유 종목마다 직전 24시간 안에 나온 뉴스를 웹 검색(web_search)으로 찾고, 주가나 사업에 영향이 클 만한 것만 골라 종목 이름과 함께 한두 줄로 요약해 넣는다. 뉴스 원문을 옮기지 않고 요약만 쓴다. 맡길 때는 이 안내를 함께 적어 준다. 웹 검색 도구가 없거나, 보유 종목이 없거나, 눈여겨볼 새 뉴스가 없으면 뉴스는 넣지 않는다."
+  }
 }
