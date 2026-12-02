@@ -122,8 +122,11 @@ CI 의 `unit` job 에서 PR 일 때 `github.event.pull_request.base.sha` 로 돌
 | 경우 | 결과 |
 | --- | --- |
 | 설치되는 파일이 바뀌고 버전이 base 와 같다 | 실패. 「`<플러그인>` 의 설치되는 파일이 바뀌었는데 버전이 그대로다. `.claude-plugin/plugin.json` 의 version 을 올리고 `CHANGELOG.md` 에 그 버전의 항목을 쓴다」 |
-| 버전이 base 보다 낮다 | 실패. 예외는 네이버 쇼핑의 `1.1.0` → `0.1.0` 한 쌍뿐이다(스펙 DECISION13) |
-| base 에 그 플러그인이나 버전이 없다 | 비교하지 않는다. 새 플러그인과 이 PR 의 첫 버전이 여기 든다 |
+| 버전이 base 보다 낮다 | 실패 |
+| base 에 그 플러그인이나 버전, `CHANGELOG.md` 가 없다 | 비교하지 않는다. 새 플러그인과 이 기능의 구현 PR 이 버전 기록을 시작하는 플러그인 다섯이 여기 든다 |
+
+마지막 줄은 첫 기록 예외다. 구현 PR 은 `changelog_url` 을 더하려고 커리어의 `assistant.json` 을 바꾸지만 커리어는 스펙 REQ1 대로 `0.14.1` 을 이어 가므로, 이 예외가 없으면 검사가 그 PR 자신을 실패시킨다. 네이버 쇼핑의 `1.1.0` → `0.1.0` 도 같은 예외로 통과한다.
+구현 PR 이 머지되면 저장소 플러그인 모두 base 에 `CHANGELOG.md` 를 가지므로 이 예외를 다시 타는 것은 새 플러그인뿐이다. 그래서 이미 있는 플러그인의 버전 내림이 허용되는 것은 이 PR 의 네이버 쇼핑 한 번뿐이고 스펙 DECISION13 의 「예외는 한 번뿐」 과 맞는다.
 
 ### 상태 검사
 
@@ -135,7 +138,7 @@ CI 의 `unit` job 에서 PR 일 때 `github.event.pull_request.base.sha` 로 돌
 | `CHANGELOG.md` 를 바뀐 점으로 읽을 수 있다(첫 항목이 버전과 같다) | 플러그인 이름과 무엇이 틀렸는지를 알린다. 버전을 올리고 항목을 쓰지 않은 PR 이 여기서 막힌다(REQ3) |
 | `assistant.json` 에 `changelog_url` 이 있다 | |
 
-이 테스트는 CI 의 `hermes` job 이 돈다. `scripts/ci/ci-paths.mjs` 는 지금 플러그인 README 만 `hermes` 로 보내므로, `CHANGELOG.md` 와 정의 파일만 바꾼 PR 도 `hermes` job 을 타도록 경로 규칙을 더한다.
+이 테스트는 CI 의 `hermes-python` job 이 돈다. `scripts/ci/ci-paths.mjs` 의 `^hermes\/` 와 `^connectors\/career\/` 규칙이 `CHANGELOG.md` 와 정의 파일만 바꾼 PR 도 이미 그 job 으로 보내므로 경로 규칙은 더하지 않는다.
 
 ## 실패와 일관성
 
@@ -158,7 +161,7 @@ CI 의 `unit` job 에서 PR 일 때 `github.event.pull_request.base.sha` 로 돌
 | --- | --- |
 | REQ1 | `hermes/tests/test_plugin_versions.py` 가 다섯 플러그인의 버전 꼴과 0.x 를 본다. 네이버 쇼핑의 `0.1.0` 과 커리어의 `0.14.1` 은 diff 로 확인한다 |
 | REQ2 | 같은 테스트가 실제 읽기 함수로 `CHANGELOG.md` 를 읽는다. 첫 항목의 두 줄은 diff 로 확인한다 |
-| REQ3 | 검사 스크립트의 테스트(`scripts/checks/` 의 `*.test.ts`)가 임시 git 저장소로 경우마다 확인한다: 서버 코드만 바꿈(실패, 문구에 플러그인 이름), 버전도 올림(통과), 테스트와 README 와 `CHANGELOG.md` 만 바꿈(통과), 커리어 `scripts/`, `config/`, `public/` 의 파일 하나씩만 바꿈(각각 실패), 버전 내림(실패), 네이버 쇼핑 예외(통과), 새 플러그인(통과). 항목 없는 올림은 REQ2 의 테스트가 실패하는지 본다 |
+| REQ3 | 검사 스크립트의 테스트(`scripts/checks/` 의 `*.test.ts`)가 임시 git 저장소로 경우마다 확인한다: 서버 코드만 바꿈(실패, 문구에 플러그인 이름), 버전도 올림(통과), 테스트와 README 와 `CHANGELOG.md` 만 바꿈(통과), 커리어 `scripts/`, `config/`, `public/` 의 파일 하나씩만 바꿈(각각 실패), 버전 내림(실패), base 에 `CHANGELOG.md` 가 없던 플러그인의 첫 기록(설치되는 파일을 바꾸고 버전 그대로, 버전 내림 모두 통과), 새 플러그인(통과). 항목 없는 올림은 REQ2 의 테스트가 실패하는지 본다 |
 | REQ4 | 대시보드 plugin 테스트(`hermes/tests/test_connector_manifest.py` 쪽)가 정의 파일 순서와 칸 넣기를, Control Plane 의 decoder 테스트가 다시 검사를, 웹 컴포넌트 테스트가 카드의 「자세히」 와 이름 아래 줄을 본다 |
 | REQ5 | 대시보드 plugin 테스트가 변경 기록 꼴의 표마다 통과와 실패를, 웹 테스트가 3개 표시, 서식 없는 글자, 「전체 기록」 링크의 새 탭과 `rel` 을 본다 |
 | REQ6 | 대시보드와 Control Plane 테스트가 칸마다 틀린 값에서 그 칸만 비는지, 표준 플러그인과 이식형 root 정의 하나만 있는 플러그인의 버전을 본다. 웹 테스트가 칸이 없을 때 줄과 절이 없는지 본다 |
@@ -173,6 +176,7 @@ CI 의 `unit` job 에서 PR 일 때 `github.event.pull_request.base.sha` 로 돌
 | 변경 | 고칠 파일 |
 | --- | --- |
 | 정의 파일의 버전, `CHANGELOG.md` 꼴, `changelog_url`, 버전 올림 규칙 | [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 의 「디렉터리」, 「PR 에 필요한 것」, 「assistant.json」 과 새 「버전과 바뀐 점」 절 |
+| 카드 칸 `changelog_url` | [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 칸 표에 `readme_url` 과 같은 규칙의 한 줄을 더한다. 새 ADR 은 만들지 않는다 |
 | 카탈로그 응답의 세 칸 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) |
 | 연결 화면에 보이는 것 | 이 기능의 [`README.md`](README.md). [플러그인 연결](../connector/README.md) 의 화면 설명에는 이 기능을 가리키는 한 줄만 더한다 |
 
@@ -196,3 +200,4 @@ CI 의 `unit` job 에서 PR 일 때 `github.event.pull_request.base.sha` 로 돌
 | DECISION5 | 줄 수와 길이의 상한 | 항목마다 1~10줄, 한 줄 300자, 파일 64 KiB | 작성자 | 다른 저장소의 글이 카탈로그와 화면을 키우지 않게 한다. 저장소 플러그인은 상태 검사가 미리 막는다 |
 | DECISION6 | 버전 올림을 요구하는 파일의 기본값 | 플러그인 폴더의 파일은 제외 목록이 아니면 모두 요구한다. 커리어는 `connectors/career/` 아래 `plugin/` 밖의 파일(`scripts/`, `config/`, `public/`)을 더한다 | 작성자 | 스펙 DECISION14 「동작이나 화면을 바꿀 수 있는 파일 모두」 를 빠짐없이 지키는 쪽이다. 번들 입력을 정확히 계산하는 방법은 빌드 도구에 기대 검사가 무거워진다 |
 | DECISION7 | 변경 기록 꼴을 검사하는 자리 | 대시보드 plugin 의 읽기 함수를 Hermes 테스트가 그대로 부른다. 검사 스크립트는 버전 비교만 한다 | 작성자 | 같은 꼴을 TypeScript 와 Python 에 두 번 구현하면 둘이 어긋나 CI 는 통과하는데 화면에 절이 없는 일이 생긴다 |
+| DECISION8 | 이 기능의 구현 PR 이 자기 버전 올림 검사를 통과하는 방법 | base 에 `CHANGELOG.md` 가 없던 플러그인은 비교하지 않는 첫 기록 예외를 둔다. 네이버 쇼핑 이름을 적은 예외는 두지 않는다 | 작성자 | 커리어를 올리면 사용자가 확인한 REQ1 「`0.14.1` 을 이어 간다」 를 바꿔야 한다. 이 예외는 구현 PR 이 머지된 뒤 새 플러그인에만 적용되어 DECISION13 의 「한 번뿐」 이 그대로 지켜진다(독립 verify 지적 2026-12-02) |
