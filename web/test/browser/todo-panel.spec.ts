@@ -98,7 +98,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("승인과 넘기기가 「할 일」 탭에 함께 보이고, 「내 브라우저」 를 보는 중에 새 승인이 오면 「할 일」 탭으로 바꾼다", async ({
+test("승인과 넘기기가 「할 일」 탭에 함께 보이고, 「내 브라우저」 를 보는 중에 새 승인이 와도 탭을 바꾸지 않는다", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -135,12 +135,15 @@ test("승인과 넘기기가 「할 일」 탭에 함께 보이고, 「내 브�
     "true",
   );
 
+  // 새 승인은 셈에만 더하고 사람이 보던 「내 브라우저」 탭을 그대로 둔다.
   state.actions = [action(1, "일정 넣기"), action(0)];
   await events.bump();
-  await expect(todo).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId("handoff-panel")).toHaveCount(0);
+  await expect(summary).toHaveText("확인할 일 3건", { timeout: 15_000 });
+  await expect(page.getByTestId("handoff-panel")).toBeVisible();
+  await expect(todo).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "맡긴 일" }).click();
   await expect(todo.getByTestId("approval-card")).toHaveCount(2);
-  await expect(summary).toHaveText("확인할 일 3건");
 
   // 보던 넘기기는 기억해 「내 브라우저」 탭으로 돌아간다.
   await page.getByRole("tab", { name: "내 브라우저" }).click();

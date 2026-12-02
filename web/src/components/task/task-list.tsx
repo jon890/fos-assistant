@@ -1,5 +1,6 @@
 "use client";
 
+import { SERVICE_TIME_ZONE } from "@/lib/service-time";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { describeFailure } from "@/components/error-message";
@@ -15,6 +16,7 @@ import { describeSchedule, type TaskView } from "@/lib/task";
 
 export function formatDateTime(value: string): string {
   return new Date(value).toLocaleString("ko-KR", {
+    timeZone: SERVICE_TIME_ZONE,
     year: "numeric",
     month: "numeric",
     day: "numeric",

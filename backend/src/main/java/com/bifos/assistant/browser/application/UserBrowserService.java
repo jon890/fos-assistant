@@ -215,14 +215,11 @@ public class UserBrowserService {
     }
 
 
-    /** 로그인 화면을 열고 앞의 화면은 닫는다. 꺼져 있으면 켜고, 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다. 활동은 열기 전에 기록한다. */
+    /** 로그인 화면을 열고 앞의 화면은 닫는다. 브라우저가 없으면 만들고 꺼져 있으면 켜며, 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다. 활동은 열기 전에 기록한다. */
     public void openScreen(Long userId, String url, BrowserScreenSink sink) {
-        UserBrowserSnapshot started = start(userId);
-        URI address = Optional.ofNullable(owned(userId).containerId())
-            .flatMap(runtime::cdpAddress)
-            .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_START_FAILED, "user browser has no cdp address"));
+        BrowserEndpoint endpoint = ensureRunning(userId);
         touch(userId);
-        screens.open(started.id(), userId, address, url, sink);
+        screens.open(endpoint.browserId(), userId, endpoint.cdp(), url, sink);
     }
 
 

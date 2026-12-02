@@ -190,6 +190,26 @@ class ConnectorToolPoliciesTest {
 
 
     @Test
+    @DisplayName("앞 카드 닫기는 pending 을 선언한 required 도구에만 열고, 선언이 없거나 always 도구면 닫는다")
+    void replacesPendingOnlyForDeclaredRequiredTools() {
+        ConnectorManifest manifest = manifest(
+            2,
+            VERIFY,
+            OPTIONS,
+            replacing("save_goal", "required", true),
+            replacing("write_note", "required", false),
+            replacing("send_note", "always", true));
+
+        assertThat(ConnectorToolPolicies.find(manifest, "save_goal")).hasValueSatisfying(
+            policy -> assertThat(policy.replacesPending()).isTrue());
+        assertThat(ConnectorToolPolicies.find(manifest, "write_note")).hasValueSatisfying(
+            policy -> assertThat(policy.replacesPending()).isFalse());
+        assertThat(ConnectorToolPolicies.find(manifest, "send_note")).hasValueSatisfying(
+            policy -> assertThat(policy.replacesPending()).isFalse());
+    }
+
+
+    @Test
     @DisplayName("식별자 인자는 required 도구에서만 정책에 담고 none 이나 always 도구의 선언은 버린다")
     void keepsIdentifiersOnlyForRequiredTools() {
         List<String> ids = List.of("filter_id");
@@ -234,6 +254,12 @@ class ConnectorToolPoliciesTest {
     private static ConnectorTool tool(String name, Boolean grant, Boolean outbound, Boolean conversationGrant) {
         return new ConnectorTool(
             name, "WRITE", "required", null, grant, List.of(), null, Map.of(), outbound, conversationGrant);
+    }
+
+
+    private static ConnectorTool replacing(String name, String approval, boolean replacesPending) {
+        return new ConnectorTool(name, "WRITE", approval, null, Boolean.FALSE, List.of(), null, Map.of(), null, Boolean.FALSE, null,
+            false, false, replacesPending);
     }
 
 

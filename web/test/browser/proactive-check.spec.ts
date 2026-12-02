@@ -71,7 +71,7 @@ test("허용되지 않은 도구가 켜져 있으면 까닭을 알리고 단추�
   }
 });
 
-test("매일 깨우기는 처음에는 꺼져 있고 시각과 시간대를 저장한다", async ({
+test("매일 깨우기는 처음에는 꺼져 있고 한국 시간으로 시각을 저장한다", async ({
   page,
 }) => {
   try {
@@ -84,13 +84,11 @@ test("매일 깨우기는 처음에는 꺼져 있고 시각과 시간대를 저�
     await expect(check.getByLabel("시각", { exact: true })).toHaveValue(
       "09:00",
     );
-    await expect(check.getByLabel("시간대", { exact: true })).toHaveValue(
-      "Asia/Seoul",
-    );
+    await expect(check.getByLabel("시간대", { exact: true })).toHaveCount(0);
+    await expect(check.getByText("한국 시간 기준")).toBeVisible();
 
     await enabled.click();
     await check.getByLabel("시각", { exact: true }).fill("08:30");
-    await check.getByLabel("시간대", { exact: true }).fill("Asia/Seoul");
     const saved = page.waitForResponse(
       (response) =>
         response.request().method() === "PUT" &&
@@ -98,8 +96,10 @@ test("매일 깨우기는 처음에는 꺼져 있고 시각과 시간대를 저�
           `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
     );
     await check.getByRole("button", { name: "저장" }).click();
+    const savedResponse = await saved;
+    expect(savedResponse.request().postDataJSON()).toEqual({ enabled: true, time: "08:30" });
     expect(
-      (await saved).ok(),
+      savedResponse.ok(),
       "매일 깨우기 설정을 저장하지 못했다",
     ).toBeTruthy();
 
@@ -196,9 +196,8 @@ for (const outage of ["busy", "unavailable", "timeout"] as const) {
       await expect(check.getByLabel("시각", { exact: true })).toHaveValue(
         "08:30",
       );
-      await expect(check.getByLabel("시간대", { exact: true })).toHaveValue(
-        "Asia/Seoul",
-      );
+      await expect(check.getByLabel("시간대", { exact: true })).toHaveCount(0);
+      await expect(check.getByText("한국 시간 기준")).toBeVisible();
       await expect(
         check.getByText(
           "지금 준비 상태를 확인하지 못했어요. 매일 깨우기는 끌 수 있어요. 다시 켜려면 설정 화면을 새로 열어 주세요.",

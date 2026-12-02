@@ -142,6 +142,8 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
     먼저 살펴보기와 예약 작업처럼 사람이 없는 실행의 호출은 Control Plane 이 거절한다.
     `payment_context` 는 Control Plane 이 그 대화의 마지막 결제 넘기기 맥락을 판정 응답에 실어 hook 이 인자로 넣으라는
     선언이다. `READ` 도구에만 둔다. 참이라고 선언한 도구의 정책에만 싣는다.
+    `pending` 은 그 도구의 새 승인 줄이 같은 사용자의 같은 도구의 앞선 승인 대기 줄을 닫는다는 선언이다. 값은 `"replace"`
+    하나이고 `approval` 이 `required` 인 도구에만 둔다. 선언한 도구의 정책에만 싣는다.
     """
     call_tools = {verify_tool} | set(option_tools)
     if declared["schema"] == 1:
@@ -163,9 +165,9 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
             raise ValueError("tools 의 키는 도구 이름이다")
         if not isinstance(declared_tool, dict) or set(declared_tool) - {
                 "risk", "approval", "title", "grant", "outbound", "conversation_grant", "identifiers", "description",
-                "summary", "arg_labels", "attended_only", "payment_context"}:
+                "summary", "arg_labels", "attended_only", "payment_context", "pending"}:
             raise ValueError("tools 의 값은 risk, approval, title, grant, outbound, conversation_grant, identifiers, description,"
-                             " summary, arg_labels, attended_only, payment_context 만 갖는 객체다")
+                             " summary, arg_labels, attended_only, payment_context, pending 만 갖는 객체다")
         risk = declared_tool.get("risk")
         if not isinstance(risk, str) or risk not in TOOL_RISKS:
             raise ValueError("risk 는 정해 둔 위험도 가운데 하나다")
@@ -219,6 +221,14 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
                 raise ValueError("payment_context 는 READ 도구에만 선언한다")
             if declared_tool["payment_context"]:
                 policies[name]["payment_context"] = True
+        if "pending" in declared_tool:
+            if declared_tool["pending"] != "replace":
+                raise ValueError("pending 은 replace 만 받는다")
+            # 앞 카드를 닫는 것은 사람이 카드마다 고르는 도구에서만 뜻이 있다. 늘 승인 도구와 승인 없는 도구에는 두지 않는다.
+            if approval != "required":
+                raise ValueError("pending 은 approval 이 required 인 도구에만 선언한다")
+            # 옛 Control Plane 과 옛 정책 비교가 칸 하나로 달라지지 않게 선언한 도구에만 싣는다.
+            policies[name]["pending"] = "replace"
     for name in call_tools:
         # 대시보드가 승인 없이 부르는 도구다. 읽기 전용이고 승인이 없는 선언만 맞는다.
         if policies.get(name, {}).get("risk") != "READ" or policies[name]["approval"] != "none":
