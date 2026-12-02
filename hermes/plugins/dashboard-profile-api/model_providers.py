@@ -34,7 +34,8 @@ def _valid_model(model) -> bool:
     if not isinstance(model, dict) or not _text(model.get("id")) or not _text(model.get("label")):
         return False
     efforts = model.get("efforts")
-    return isinstance(efforts, list) and bool(efforts) and all(effort in EFFORTS for effort in efforts)
+    return (isinstance(efforts, list) and bool(efforts)
+            and all(isinstance(effort, str) and effort in EFFORTS for effort in efforts))
 
 
 def _valid_declaration(value) -> bool:

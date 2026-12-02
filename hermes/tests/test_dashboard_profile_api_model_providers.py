@@ -54,6 +54,10 @@ class ModelProvidersRouteTest(support.ProfileApiRouteTest):
         other["id"] = "other-name"
         self.write("mismatched", other)
         self.write("broken", "{not json")
+        odd = copy.deepcopy(self.declaration)
+        odd["id"] = "odd-efforts"
+        odd["models"][0]["efforts"] = [{}]
+        self.write("odd-efforts", odd)
         missing = copy.deepcopy(self.declaration)
         missing["id"] = "missing-models"
         missing["models"] = []
