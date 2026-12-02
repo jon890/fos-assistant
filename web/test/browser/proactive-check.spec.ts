@@ -44,7 +44,7 @@ async function restore(page: Page) {
   await deleteCheckConversation(page);
   await putTools(page, []);
   await page.request.put(`/api/agents/${AGENT_CODE}/proactive-check/schedule`, {
-    data: { enabled: false, time: "09:00", timezone: "Asia/Seoul" },
+    data: { enabled: false, time: "09:00" },
   });
 }
 
@@ -108,10 +108,10 @@ test("매일 깨우기는 처음에는 꺼져 있고 한국 시간으로 시각�
     );
     expect(schedule.ok(), "저장한 매일 깨우기 설정을 읽지 못했다").toBeTruthy();
     await expect(enabled).toHaveAttribute("aria-checked", "true");
-    expect(await schedule.json()).toMatchObject({
-      enabled: true,
-      time: "08:30",
-    });
+    const body = await schedule.json();
+    expect(body).toMatchObject({ enabled: true, time: "08:30" });
+    // 서비스 시간대로만 해석해 응답에 시간대 칸이 없다(service-timezone 설계 「API」, PR3)
+    expect(body).not.toHaveProperty("timezone");
   } finally {
     await restore(page);
   }
@@ -145,7 +145,7 @@ test("켜진 깨우기가 도구 변경으로 막혀도 사용자가 끌 수 있
     await prepare(page);
     const enabled = await page.request.put(
       `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
-      { data: { enabled: true, time: "08:30", timezone: "Asia/Seoul" } },
+      { data: { enabled: true, time: "08:30" } },
     );
     expect(enabled.ok()).toBeTruthy();
     await putTools(page, ["skills", "terminal"]);
@@ -180,7 +180,7 @@ for (const outage of ["busy", "unavailable", "timeout"] as const) {
       await prepare(page);
       const enabled = await page.request.put(
         `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
-        { data: { enabled: true, time: "08:30", timezone: "Asia/Seoul" } },
+        { data: { enabled: true, time: "08:30" } },
       );
       expect(enabled.ok()).toBeTruthy();
 
