@@ -17,6 +17,7 @@ import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
+import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
@@ -98,6 +99,7 @@ public class McpBrowserTabTools {
     private final BrowserToolSites toolSites;
     private final BrowserPageActs acts;
     private final BrowserToolAccess access;
+    private final BrowserLoginSignal loginSignal;
 
 
     /** 탭 목록이다. 꺼져 있으면 까닭과 켤 화면이다. 시작이 허용되지 않는 트리에서 브라우저가 꺼져 있으면 빈 목록이다. */
@@ -221,8 +223,9 @@ public class McpBrowserTabTools {
             failure.putAll(unavailable());
             return null;
         }
-        if (read.status() != PageReadStatus.OK) {
-            failure.putAll(readFailure(read.status()));
+        Optional<Map<String, Object>> login = loginSignal.check(caller, tabId, read).map(McpBrowserActPlan::login);
+        if (login.isPresent() || read.status() != PageReadStatus.OK) {
+            failure.putAll(login.orElseGet(() -> readFailure(read.status())));
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());

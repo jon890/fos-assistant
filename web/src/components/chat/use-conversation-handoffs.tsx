@@ -152,6 +152,15 @@ export function useConversationHandoffs({
   );
   const ready = current?.ok === true;
   const latest = shown[0];
+  // 알림으로 들어온 로그인 카드는 펼친다. 카드가 그려지기 전에 진입 값이 지워져도 펼친 채로 두게 기억한다
+  if (
+    entry &&
+    ready &&
+    writable &&
+    latest?.need === "LOGIN" &&
+    loginJump !== latest.handoffId
+  )
+    setLoginJump(latest.handoffId);
 
   // 알림에서 들어왔다. 같은 대화를 보는 중에 눌러도 검색어가 바뀌어 여기로 온다. 성공한 읽기가 있을 때 처리한다.
   useEffect(() => {
