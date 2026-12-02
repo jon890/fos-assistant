@@ -114,9 +114,15 @@ test("package 는 모르는 하위 명령이면 사용법을 stderr 에 쓰고 2
   expect(await runPluginLocal(["package", "nope"])).toBe(2);
   const output = errored.join("\n");
   expect(output).toContain("모르는 하위 명령입니다: nope");
-  for (const command of ["check-sources", "validate", "render", "question-schema"]) {
+  expect(output).not.toContain("check-sources");
+  for (const command of ["validate", "render", "question-schema"]) {
     expect(output).toContain(command);
   }
+});
+
+test("evidence 는 인자가 없으면 사용법을 stderr 에 쓰고 2 로 끝난다", async () => {
+  expect(await runPluginLocal(["evidence"])).toBe(2);
+  expect(errored.join("\n")).toContain("사용법: evidence extract --input");
 });
 
 test("지운 application-profile 실행기와 workspace begin 은 2 로 끝난다", async () => {

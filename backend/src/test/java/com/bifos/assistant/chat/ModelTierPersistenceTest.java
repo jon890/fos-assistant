@@ -22,6 +22,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -95,6 +96,31 @@ class ModelTierPersistenceTest {
         GroupSetting row = settings.findById(MODEL_ID).orElseThrow();
         assertThat(row.settingValue()).contains("\"version\":1");
         assertThat(row.updatedAt()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("공용 이름과 개인 구독 범주는 버전 2 로 한 줄에 남고, 둘을 지우면 버전 1 로 돌아간다")
+    void namedAndPersonalSettingRoundTrips() {
+        store.saveTiers(GROUP_ID, stops("example-fast", "example-deep"), ModelTier.HIGH);
+        List<ModelSetting.Stop> claude = new ArrayList<>(ModelSetting.emptyTiers());
+        claude.set(0, new ModelSetting.Stop(ModelTier.INSTANT, null, "haiku", "low"));
+
+        store.update(GROUP_ID, current -> current
+            .withSharedName("OpenAI")
+            .withPersonal("claude-subscription", new ModelSetting.PersonalCategory(true, claude)));
+
+        ModelSetting setting = store.read(GROUP_ID);
+        assertThat(setting.sharedName()).isEqualTo("OpenAI");
+        assertThat(setting.personal().get("claude-subscription").tiers().getFirst().model()).isEqualTo("haiku");
+        assertThat(setting.tiers()).extracting(ModelSetting.Stop::model)
+            .containsExactly("example-fast", "example-deep", "example-fast", null, null);
+        assertThat(settings.findById(MODEL_ID).orElseThrow().settingValue()).contains("\"version\":2");
+
+        store.update(GROUP_ID, current -> current.withSharedName(null).withPersonal("claude-subscription", null));
+
+        assertThat(settings.findById(MODEL_ID).orElseThrow().settingValue()).contains("\"version\":1");
+        assertThat(store.read(GROUP_ID).defaultTier()).isEqualTo(ModelTier.HIGH);
     }
 
 

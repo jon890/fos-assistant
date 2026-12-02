@@ -25,6 +25,14 @@ public class ExecutionDeliveryWriter {
     }
 
 
+    /** 도구로 결과를 받으면 전달 시각과 받은 실행을 함께 적는다. */
+    @Transactional
+    public void markResultReceived(Long id, Long receiverId, Instant at) {
+        repository.markResultDelivered(id, at);
+        repository.recordResultReceiver(id, receiverId);
+    }
+
+
     /** 사람이 없는 실행으로 적는다. Hermes 에 보내기 전에 커밋해 도구 판정이 도는 중에 읽게 한다. */
     @Transactional
     public void markUnattended(Long id) {

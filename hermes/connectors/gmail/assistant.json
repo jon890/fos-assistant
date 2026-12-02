@@ -33,6 +33,15 @@
       "required": true
     }
   ],
+  "oauth": {
+    "provider": "google",
+    "scopes": [
+      "https://www.googleapis.com/auth/gmail.modify",
+      "https://www.googleapis.com/auth/gmail.settings.basic"
+    ],
+    "fields": ["client_id", "client_secret", "refresh_token"],
+    "token_env": "GMAIL_OAUTH_TOKEN_URL"
+  },
   "verify": {
     "tool": "get_profile"
   },
