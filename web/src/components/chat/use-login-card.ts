@@ -50,13 +50,19 @@ export function useLoginCard(
     latest.current = { onFinished, onScreen };
   });
 
-  // 서버가 로그인 탭을 열고 제출 감지를 건 뒤 화면을 연다. 열지 못하면 멈춘 탭으로 연다
+  // 서버가 로그인 탭을 열고 제출 감지를 건 뒤 화면을 연다. 서버가 감지 없이 멈춘 탭을 돌려주면 그 탭으로 열고, 요청이 실패하면 열지 않고
+  // 오류를 보여 「화면 보기」 로 다시 요청하게 한다. 감지 없이 연 화면에서 넣은 값은 저장할 기회가 없기 때문이다
   const openScreen = useCallback(() => {
     if (screenOpening.current) return;
     screenOpening.current = true;
+    setFailure(null);
     void callLoginStep(conversationId, handoffId, "screen").then((result) => {
       screenOpening.current = false;
-      if (result.ok && result.state.tab) setScreenTab(result.state.tab);
+      if (!result.ok) {
+        setFailure(result.message);
+        return;
+      }
+      if (result.state.tab) setScreenTab(result.state.tab);
       latest.current.onScreen();
     });
   }, [conversationId, handoffId]);

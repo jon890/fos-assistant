@@ -489,6 +489,17 @@ class BrowserLoginsTest {
         assertThat(stillLogin.fields()).isEmpty();
         assertThat(stillLogin.notice()).isNull();
         assertThat(savedValues).isEmpty();
+        // 새 비밀번호 화면으로 끝나면 받은 값이 있어도 저장하지 않고 다시 묻지도 않는다
+        UUID changed = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.UNKNOWN, new LoginForm("https://nid.naver.com/change", 4, true, List.of()), LoginForm.Progress.FRESH));
+        logins.screen(OWNER, changed, STUCK);
+        onSubmit.get().accept(values("username", USER, "password", "new-secret"));
+        LoginCardState newPassword = logins.done(OWNER, changed);
+        assertThat(newPassword.fields()).isEmpty();
+        assertThat(newPassword.notice()).isNull();
+        assertThat(savedValues).isEmpty();
         // 감지를 걸지 않은 카드는 서버에 남길 것이 없다
         assertThat(logins.done(OWNER, UUID.randomUUID()).step()).isEqualTo(LoginStep.DONE);
     }

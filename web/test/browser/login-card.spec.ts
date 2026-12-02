@@ -215,6 +215,10 @@ async function cardWithLogin(
     open = false;
     return route.fulfill({ json: { result: "CONTINUE" } });
   });
+  // 원격 화면은 서버가 지금 상태의 탭에 감지를 건 뒤 연다
+  await page.route(`**/handoffs/${ID}/login/screen`, (route) =>
+    route.fulfill({ json: { ...current, step: "UNKNOWN", fields: [] } }),
+  );
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("assistant-message").last().getByTestId("login-card");
   await expect(card).toContainText("네이버 로그인이 필요해요");
@@ -349,6 +353,9 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   const steps: string[] = [];
   await page.route(`**/handoffs/${ID}/login/screen`, (route) => {
     steps.push("screen");
+    // 처음 한 번은 화면 준비가 실패한다. 감지 없이 화면을 열지 않고 오류를 보인다
+    if (steps.length === 1)
+      return route.fulfill({ status: 409, json: { code: "BROWSER_LOGIN_BUSY", message: "" } });
     return route.fulfill({ json: { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN9" } });
   });
   await page.route(`**/handoffs/${ID}/login/done`, (route) => {
@@ -363,6 +370,9 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
 
   await card.getByRole("button", { name: "화면 보기" }).click();
   const screen = card.getByTestId("login-card-screen");
+  await expect(card).toContainText("로그인하는 중이에요. 잠시 뒤 다시 해 주세요.");
+  await expect(screen).toHaveCount(0);
+  await card.getByRole("button", { name: "화면 보기" }).click();
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
   await fake.push([
@@ -384,7 +394,7 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
 
   await expect(card).toContainText("로그인 정보를 저장했어요");
   await expect(page.getByTestId("login-card")).toHaveCount(0);
-  expect(steps).toEqual(["screen", "done", "done"]);
+  expect(steps).toEqual(["screen", "screen", "done", "done"]);
   expect(posts).toEqual([{ username: "fos-test-user", password: "fos-test-secret-Wb1" }]);
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
