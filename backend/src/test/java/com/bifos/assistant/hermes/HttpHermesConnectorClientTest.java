@@ -453,6 +453,48 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("start_use_case 는 같은 항목의 사례를 가리킬 때만 읽고, 없는 id 나 선언이 없으면 null 이다")
+    @Test
+    void readsStartUseCase() {
+        String url = BASE + "/api/connectors/catalog?include=standard";
+        String tail = "\"mcp_server\":\"demo\"";
+        String cases = ",\"use_cases\":[{\"id\":\"first\",\"title\":\"첫째\",\"prompt\":\"첫째 일을 해 줘\"}]";
+        server.expect(requestTo(url)).andRespond(withSuccess(
+            CATALOG.replace(tail, tail + cases + ",\"start_use_case\":\"first\""), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(
+            CATALOG.replace(tail, tail + cases + ",\"start_use_case\":\"missing\""), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(CATALOG.replace(tail, tail + cases), MediaType.APPLICATION_JSON));
+
+        assertThat(client.readCatalog().get(0).startUseCase())
+            .isEqualTo(new ConnectorUseCase("first", "첫째", "첫째 일을 해 줘", null));
+        assertThat(client.readCatalog().get(0).startUseCase()).isNull();
+        assertThat(client.readCatalog().get(0).startUseCase()).isNull();
+        server.verify();
+    }
+
+
+    @DisplayName("agent_skills 가운데 sandbox_env 가 빈 목록이 아닌 스킬이 있으면 셸이 필요한 플러그인이고, 모양이 틀리면 아니다")
+    @Test
+    void readsNeedsShellFromAgentSkills() {
+        String url = BASE + "/api/connectors/catalog?include=standard";
+        String tail = "\"mcp_server\":\"demo\"";
+        server.expect(requestTo(url)).andRespond(withSuccess(CATALOG.replace(tail, tail
+            + ",\"agent_skills\":[{\"name\":\"a\",\"sandbox_env\":[]},{\"name\":\"b\",\"sandbox_env\":[\"CLAUDE_PLUGIN_ROOT\"]}]"),
+            MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(CATALOG.replace(tail, tail
+            + ",\"agent_skills\":[{\"name\":\"a\",\"sandbox_env\":[]}]"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(CATALOG.replace(tail, tail
+            + ",\"agent_skills\":{\"name\":\"a\"}"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(CATALOG, MediaType.APPLICATION_JSON));
+
+        assertThat(client.readCatalog().get(0).needsShell()).isTrue();
+        assertThat(client.readCatalog().get(0).needsShell()).isFalse();
+        assertThat(client.readCatalog().get(0).needsShell()).isFalse();
+        assertThat(client.readCatalog().get(0).needsShell()).isFalse();
+        server.verify();
+    }
+
+
     @DisplayName("카탈로그의 use_cases 를 순서대로 읽고, 칸이 없으면 빈 목록이며 필수 칸이 빈 사례만 뺀다")
     @Test
     void readsDeclaredUseCases() {
@@ -1398,7 +1440,7 @@ class HttpHermesConnectorClientTest {
     }
 
 
-    @DisplayName("바인딩 설치는 bind 칸에 보관 파일 이름과 sandbox_owner 를 싣고 떼기는 bind 칸 없이 끈다")
+    @DisplayName("붙이기와 떼기 모두 sandbox_owner 를 보내고 붙이기만 bind 에 보관 파일 이름을 보낸다")
     @Test
     void bindsWithVaultAndUnbindsWithoutBindField() {
         server.expect(requestTo(BASE + "/api/connectors"))
@@ -1416,7 +1458,7 @@ class HttpHermesConnectorClientTest {
             .andExpect(method(HttpMethod.PUT))
             .andExpect(content()
                 .json(
-                    "{\"profile\":\"user-demo\",\"plugin\":\"demo-notes\",\"enabled\":false}",
+                    "{\"profile\":\"user-demo\",\"plugin\":\"demo-notes\",\"enabled\":false,\"sandbox_owner\":\"u1\"}",
                     JsonCompareMode.STRICT))
             .andRespond(withSuccess(
                 "{\"profile\":\"user-demo\",\"plugin\":\"demo-notes\",\"enabled\":false,"
@@ -1424,7 +1466,7 @@ class HttpHermesConnectorClientTest {
                 MediaType.APPLICATION_JSON));
 
         assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null)).isEqualTo(new InstallResult(true, false));
-        assertThat(client.unbindConnector(PROFILE, DEMO)).isEqualTo(new InstallResult(false, false));
+        assertThat(client.unbindConnector(PROFILE, DEMO, "u1")).isEqualTo(new InstallResult(false, false));
         server.verify();
     }
 
@@ -1539,7 +1581,7 @@ class HttpHermesConnectorClientTest {
             .isInstanceOfSatisfying(ConnectorInstallConflict.class, ex -> assertNoDetail(ex));
         assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
             .isInstanceOfSatisfying(ConnectorProfileRejected.class, ex -> assertNoDetail(ex));
-        assertThatThrownBy(() -> client.unbindConnector(PROFILE, DEMO))
+        assertThatThrownBy(() -> client.unbindConnector(PROFILE, DEMO, "u1"))
             .isInstanceOfSatisfying(ConnectorInstallConflict.class, ex -> assertNoDetail(ex));
         assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
             .isInstanceOfSatisfying(DashboardCallFailed.class, ex -> {

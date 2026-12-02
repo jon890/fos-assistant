@@ -11,8 +11,6 @@ import {
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://kurly.career.greetinghr.com";
 const LISTING_URL = `${HOST}/ko/recruiting`;
-const SERVER_TITLE_PATTERN =
-  /\b(?:backend|server|software|devops|sre)\b|백엔드|서버|소프트웨어|플랫폼\s*엔지니어/i;
 
 async function fetchHtml(url: string): Promise<{ ok: boolean; status: number; text: string }> {
   const response = await fetch(url, {
@@ -84,7 +82,7 @@ export function parseKurlyPosting(url: string, html: string): Posting | null {
   const title = htmlTitle(html);
   const fullText = `${title} ${text}`;
   if (!title || isContractRole(title)) return null;
-  if (isNonTargetTitle(title) || !SERVER_TITLE_PATTERN.test(title) || !isTargetRole(fullText))
+  if (isNonTargetTitle(title) || !isTargetRole(fullText))
     return null;
 
   const id = url.match(/\/o\/([0-9]+)/)?.[1] ?? url;

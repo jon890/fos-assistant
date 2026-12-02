@@ -30,7 +30,8 @@ test("도구는 GitHub, 원티드, 연결 확인뿐이고 커리어 Backend 의 
   expect(manifest.fields.map((field: { key: string }) => field.key)).toEqual(["github_token"]);
   // 필수 칸이 없다. GitHub 을 연결하지 않아도 플러그인을 붙일 수 있다.
   expect(manifest.fields.filter((field: { required?: boolean }) => field.required !== false)).toEqual([]);
-  expect(manifest.operator_env).toEqual(["CAREER_GITHUB_PROFILE_REPO"]);
+  // 프로필 저장소는 연결한 token 의 계정으로 정해 운영 값이 없다.
+  expect("operator_env" in manifest).toBe(false);
   for (const file of ["assistant.json", ".mcp.json", ".claude-plugin/plugin.json"])
     expect({ file, hit: /CAREER_BACKEND|Backend/.test(readFileSync(join(import.meta.dir, "..", file), "utf8")) }).toEqual({
       file,
@@ -41,7 +42,7 @@ test("도구는 GitHub, 원티드, 연결 확인뿐이고 커리어 Backend 의 
 test("확인 도구는 승인 없는 READ 정책이고 서버가 readOnlyHint 로 표시하며 GitHub 연결 없이도 성공한다", async () => {
   expect(manifest.verify.tool).toBe("check_connection");
   expect(manifest.tools[manifest.verify.tool]).toMatchObject({ risk: "READ", approval: "none" });
-  const server = createServer({ CAREER_GITHUB_PROFILE_REPO: "example-user/example-user" });
+  const server = createServer({});
   const client = new Client({ name: "assistant-config-test", version: "1.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   try {
@@ -87,10 +88,9 @@ const errorCategories = Object.fromEntries(
   ]),
 );
 
-test(".mcp.json 서버 env 는 fields[].env, operator_env, owner_browser_env, oauth.token_env 의 합과 같다", () => {
+test(".mcp.json 서버 env 는 fields[].env, owner_browser_env, oauth.token_env 의 합과 같다", () => {
   const expected = [
     ...manifest.fields.map((f: { env: string }) => f.env),
-    ...manifest.operator_env,
     manifest.owner_browser_env,
     manifest.oauth.token_env,
   ].sort();
@@ -115,6 +115,18 @@ test("결과 불명은 GitHub 프로필 게시 하나뿐이고 재시도 식별�
 test("운영자 비밀값과 사진 도구 묶음을 선언하지 않는다", () => {
   for (const key of ["operator_secrets", "toolsets", "attachments"])
     expect(Object.hasOwn(manifest, key)).toBe(false);
+});
+
+test("연결 완료 안내의 시작 단추는 사용 사례 가운데 하나를 고르고 그 사례는 대시보드의 사례 상한 안에 있다", () => {
+  const cases = manifest.use_cases as { id: string; title: string; prompt: string; description?: string }[];
+  expect(cases.length).toBeGreaterThan(0);
+  expect(cases.map((item) => item.id)).toContain(manifest.start_use_case);
+  for (const item of cases) {
+    expect(item.id).toMatch(/^[a-z0-9][a-z0-9-]{0,63}$/);
+    expect(item.title.trim().length).toBeLessThanOrEqual(40);
+    expect(item.prompt.trim().length).toBeLessThanOrEqual(300);
+    expect((item.description ?? "").trim().length).toBeLessThanOrEqual(80);
+  }
 });
 
 test("plugin.json 과 package.json 의 version 이 같다", () => {
@@ -187,6 +199,6 @@ test("oauth 선언은 GitHub 단추로 선택 비밀 칸 github_token 을 채우
     const field = manifest.fields.find((f: { key: string }) => f.key === key);
     expect(field).toMatchObject({ secret: true, required: false });
   }
-  const others = [...manifest.fields.map((f: { env: string }) => f.env), ...manifest.operator_env, manifest.owner_browser_env];
+  const others = [...manifest.fields.map((f: { env: string }) => f.env), manifest.owner_browser_env];
   expect(others).not.toContain(manifest.oauth.token_env);
 });
