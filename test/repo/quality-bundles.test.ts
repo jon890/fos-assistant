@@ -76,3 +76,19 @@ test("어려운 답변 묶음은 범주마다 문항이 있고 모두 사람 비
     assert.equal(question.turns.some((turn) => turn.text.includes("{otherAgentName}")), delegating, question.id);
   }
 });
+
+test("커리어 근거 묶음은 근거 없음으로 시작해 지우기로 끝나고, 링크 문항은 저장소의 가상 경력 문서를 가리킨다", () => {
+  // 평가 사용자의 작업 폴더는 실행 사이에 남는다. 마지막에 지워야 다음 실행의 첫 문항이 다시 근거 없음이다.
+  const { questions } = bundleFile("career-evidence");
+  const tags = questions.map((question) => question.tag);
+  for (const tag of ["근거 없음", "근거 받기", "새 버전", "시작 단계", "근거 지우기"]) assert.ok(tags.includes(tag), `${tag} 문항`);
+  assert.equal(tags[0], "근거 없음");
+  assert.equal(tags.at(-1), "근거 지우기");
+  const prefix = "https://raw.githubusercontent.com/jon890/fos-assistant/main/";
+  const links = questions.flatMap((question) => question.turns.flatMap((turn) => turn.text.match(/https:\/\/\S+/g) ?? []));
+  assert.ok(links.length >= 2, "링크 근거 문항");
+  for (const link of links) {
+    assert.ok(link.startsWith(prefix), link);
+    assert.doesNotThrow(() => readFileSync(join(REPO_ROOT, link.slice(prefix.length))), link);
+  }
+});

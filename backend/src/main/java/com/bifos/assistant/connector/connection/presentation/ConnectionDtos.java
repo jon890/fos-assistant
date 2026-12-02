@@ -18,6 +18,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyA
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
 import com.bifos.assistant.connector.connection.application.dto.SpecialistAgent;
+import com.bifos.assistant.hermes.application.dto.ConnectorChange;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
@@ -105,6 +106,9 @@ public final class ConnectionDtos {
      * @param link 검증을 통과한 {@code https://} 링크. 없거나 틀렸으면 null
      * @param standardPlugin {@code assistant.json} 이 없는 표준 플러그인인가. 화면이 「모든 도구를 쓸 때마다 확인」 안내를 보인다
      * @param singleBinding 연결 하나를 에이전트 하나에만 붙이는가. 전문 에이전트 만들기 화면이 떼기 칸을 켠 채 잠근다
+     * @param version 운영에 설치된 플러그인 버전. 없거나 틀렸거나 운영 목록에서 빠진 연결이면 null
+     * @param changes 새것부터 최근 1~3개 버전의 바뀐 점. 없으면 null
+     * @param changelogUrl 전체 변경 기록의 {@code https://} 주소. 없으면 null
      */
     public record ConnectorView(
         String id,
@@ -122,7 +126,10 @@ public final class ConnectionDtos {
         boolean standardPlugin,
         boolean singleBinding,
         boolean ownerBrowser,
-        ConnectorOAuthSummary oauth) {
+        ConnectorOAuthSummary oauth,
+        String version,
+        List<ConnectorChange> changes,
+        String changelogUrl) {
         static ConnectorView from(ConnectorSummary value) {
             return new ConnectorView(
                 value.id(),
@@ -140,7 +147,10 @@ public final class ConnectionDtos {
                 value.standardPlugin(),
                 value.singleBinding(),
                 value.ownerBrowser(),
-                value.oauth());
+                value.oauth(),
+                value.appearance().release().version(),
+                value.appearance().release().changes(),
+                value.appearance().release().changelogUrl());
         }
     }
 

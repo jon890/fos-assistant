@@ -47,12 +47,28 @@ test("workspace paths 는 설정한 작업 폴더와 프로젝트 근거 위치�
   expect(JSON.parse(result.stdout)).toEqual({ schemaVersion: 1, action: "paths", ok: true, root, evidenceDir: join(root, "evidence") });
 });
 
-test("workspace paths 는 CAREER_EVIDENCE_DIR 를 프로젝트 근거 위치로 낸다", async () => {
+test("workspace paths 는 옛 설정 CAREER_EVIDENCE_DIR 이 있어도 근거 폴더를 작업 폴더 아래 evidence 로 낸다", async () => {
   const cwd = temporaryDirectory();
-  const evidenceDir = join(cwd, "evidence-elsewhere");
-  const result = await runBundle(cwd, ["workspace", "paths", "--json"], { CAREER_EVIDENCE_DIR: evidenceDir });
+  const root = join(cwd, "workspace");
+  const result = await runBundle(cwd, ["workspace", "paths", "--json"], { CAREER_WORKSPACE_ROOT: root, CAREER_EVIDENCE_DIR: join(cwd, "evidence-elsewhere") });
   expect(result.exitCode).toBe(0);
-  expect(JSON.parse(result.stdout)).toMatchObject({ evidenceDir });
+  expect(JSON.parse(result.stdout)).toMatchObject({ evidenceDir: join(root, "evidence") });
+});
+
+test("evidence extract 는 저장소 밖에서 PDF 와 DOCX 를 읽을 Markdown 사본으로 바꾼다", async () => {
+  const cwd = temporaryDirectory();
+  const fixtures = join(import.meta.dir, "../../scripts/evidence/fixtures");
+  const expected: Record<string, string[]> = { pdf: ["## 쪽 1", "Example Logistics Inc."], docx: ["# 경력기술서", "## 가상물류 주식회사", "| 기간 | 역할 |"] };
+  for (const [format, words] of Object.entries(expected)) {
+    const input = join(cwd, `career.${format}`);
+    writeFileSync(input, readFileSync(join(fixtures, `sample-career.${format}`)));
+    const out = join(cwd, "evidence", "readable", `career-${format}.md`);
+    const result = await runBundle(cwd, ["evidence", "extract", "--input", input, "--out", out]);
+    expect({ format, exitCode: result.exitCode, stderr: result.stderr }).toEqual({ format, exitCode: 0, stderr: "" });
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, format });
+    const markdown = readFileSync(out, "utf8");
+    for (const word of words) expect(markdown, format).toContain(word);
+  }
 });
 
 test("position --help 는 0 으로 끝나고 하위 명령을 보여 준다", async () => {
@@ -268,13 +284,9 @@ test("package render 는 번들에 든 템플릿으로 검토 화면을 만든�
   expect(html).not.toMatch(/\{\{\s*[A-Z_]+\s*\}\}/);
 });
 
-test("package check-sources 는 CAREER_EVIDENCE_DIR 가 없으면 unavailable 로 1 을 낸다", async () => {
+test("지운 package check-sources 는 번들에서 사용법 오류다", async () => {
   const result = await runBundle(temporaryDirectory(), ["package", "check-sources", "--no-fetch"]);
-  expect(result.exitCode).toBe(1);
-  const output = JSON.parse(result.stdout) as { passed: boolean; sources: Array<{ status: string; detail?: string }> };
-  expect(output.passed).toBe(false);
-  expect(output.sources[0]?.status).toBe("unavailable");
-  expect(output.sources[0]?.detail).toContain("CAREER_EVIDENCE_DIR");
+  expect(result.exitCode).toBe(2);
 });
 
 test("지운 작업본 동기화와 공통 프로필 실행기는 번들에 없다", async () => {
