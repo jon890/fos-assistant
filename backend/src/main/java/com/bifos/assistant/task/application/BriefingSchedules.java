@@ -192,13 +192,13 @@ public class BriefingSchedules implements FirstSignInListener {
 
     private void schedule(Task task, LocalTime time, Instant now) {
         String cron = ProactiveScheduleService.cron(time);
-        task.reschedule(TriggerType.CRON, cron, null, serviceTime.zone(), TaskSchedule.nextAfter(TaskSchedule.parseCron(cron), serviceTime.zone(), now));
+        task.reschedule(TriggerType.CRON, cron, null, TaskSchedule.nextAfter(TaskSchedule.parseCron(cron), serviceTime.zone(), now));
     }
 
 
     private BriefingSetting view(Task task) {
         boolean enabled = task.state() == TaskState.ACTIVE;
-        return new BriefingSetting(enabled, ProactiveScheduleService.timeOf(task), serviceTime.zone().getId(), enabled ? task.nextFireAt() : null);
+        return new BriefingSetting(enabled, ProactiveScheduleService.timeOf(task), enabled ? task.nextFireAt() : null);
     }
 
 
@@ -223,7 +223,7 @@ public class BriefingSchedules implements FirstSignInListener {
             .map(connection -> row(connection, catalog.get(connection.connectorId())))
             .sorted(Comparator.comparing(BriefingSetting.Connector::title).thenComparing(BriefingSetting.Connector::connectorId))
             .toList()).orElse(null);
-        return new BriefingSetting(schedule.enabled(), schedule.time(), schedule.timezone(), schedule.nextFireAt(), rows);
+        return new BriefingSetting(schedule.enabled(), schedule.time(), schedule.nextFireAt(), rows);
     }
 
 

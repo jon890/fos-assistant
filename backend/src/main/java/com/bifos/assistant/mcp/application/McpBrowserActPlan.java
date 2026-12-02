@@ -3,6 +3,9 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
+import com.bifos.assistant.mcp.browser.application.BrowserLoginSignal;
+import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 모델이 낸 단계를 방금 읽은 화면과 맞춰 본다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 비밀번호·인증 칸에는
@@ -19,9 +23,20 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class McpBrowserActPlan {
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 글자를 넣을 수 있는 입력 칸 종류다. 고르기·파일 칸과 체크 칸은 누르기로 다룬다. */
     private static final Set<String> TEXT_INPUTS = Set.of("text", "search", "email", "tel", "url", "number");
     private static final Set<String> TEXT_KINDS = Set.of("textarea", "editor");
+
+
+    /**
+     * 읽으려던 탭이 로그인 화면일 때의 도구 결과다(in-chat-login 설계의 「PR1 에이전트 도구의 로그인 신호」). 카드를 띄웠으면 실패가 아닌 결과로 기다리게
+     * 하고, 못 띄웠으면 사람에게 직접 로그인해 달라고 알리게 한다.
+     */
+    static Map<String, Object> login(LoginSignal signal) {
+        return signal.requested() ? McpToolService.success(JSON.writeValueAsString(signal.body()))
+            : McpToolService.jsonFailure(signal.body(), ToolFailureText.askUser(BrowserLoginSignal.STATUS));
+    }
 
 
     /** 카드 없이 거절할 까닭이다. 받을 수 있으면 비어 있다. */

@@ -19,8 +19,8 @@ import org.springframework.validation.annotation.Validated;
  * @param maxOrderAmountKrw 원화 주문 한 건의 금액 상한. 0 이면 원화 주문을 받지 않는다
  * @param maxOrderAmountUsd 달러 주문 한 건의 금액 상한. 0 이면 달러 주문을 받지 않는다
  * @param maxOrderQuantity 주문 한 건의 수량 상한. 0 이면 수량 주문을 받지 않는다
- * @param maxDailyAmountKrw 한 사용자가 KST 하루에 승인한 원화 주문 금액 합의 상한
- * @param maxDailyAmountUsd 한 사용자가 KST 하루에 승인한 달러 주문 금액 합의 상한
+ * @param maxDailyAmountKrw 한 사용자가 서비스 시간대의 하루에 승인한 원화 주문 금액 합의 상한
+ * @param maxDailyAmountUsd 한 사용자가 서비스 시간대의 하루에 승인한 달러 주문 금액 합의 상한
  * @param digestKeyFile 금융 줄의 DB 해시 칸을 keyed hash 하는 key 파일. 없거나 읽지 못하면 금융 관문이 닫힌다
  */
 @Validated

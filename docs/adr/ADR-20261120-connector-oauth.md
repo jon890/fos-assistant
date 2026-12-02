@@ -6,6 +6,7 @@
 - **areas**: `security`
 - **현재 규칙의 원본**: [플러그인 계정 연결 단추 설계](../features/connectors/connector-oauth/design.md), [`hermes/connectors/README.md`](../../hermes/connectors/README.md) 의 「assistant.json」 과 「비밀값과 권한」
 - [ADR-043](../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 「서비스에 관한 것은 플러그인 선언만 갖는다」 를 OAuth 제공자에 한해 바꾼다. Control Plane 이 서비스 주소를 모른다는 것은 그대로다.
+- **대체된 부분**: "refresh token 은 Hermes 쪽 파일 밖으로 나가지 않는다" 와 표의 refresh token 자리(OAuth 파일)를 [ADR-20261202 / connector-secrets](ADR-20261202-connector-secrets.md) 가 대체한다. refresh token 의 원본은 Control Plane 데이터베이스의 암호문 칸이고, 대시보드 plugin 은 교환, 갱신, 취소 요청마다 그 값을 받아 제공자를 부를 뿐 저장하지 않는다. 토큰 통로는 그 연결에 최근 값을 내줬을 때만 access token 을 준다. 제공자 표와 제공자 호출을 대시보드 plugin 이 갖는다는 것은 그대로다. 아직 구현하지 않았다.
 
 ### 결정
 

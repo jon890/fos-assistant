@@ -1,3 +1,4 @@
+import { SERVICE_TIME_ZONE } from "./service-time.ts";
 import {
   readConnection,
   readConnectors,
@@ -21,7 +22,7 @@ export function formatChecked(value: string) {
   return new Intl.DateTimeFormat("ko-KR", {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "Asia/Seoul",
+    timeZone: SERVICE_TIME_ZONE,
   }).format(new Date(value));
 }
 

@@ -772,7 +772,7 @@ class TaskRunStarterTest {
         Long room = awaitFinished(first).conversationId();
         Task other = Task.create(
             fixture.owner().id(), fixture.task().agentId(), "다른 작업", INSTRUCTION, ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
-        other.reschedule(TriggerType.CRON, "0 9 1 * *", null, SEOUL, Instant.parse("2026-12-01T00:00:00Z"));
+        other.reschedule(TriggerType.CRON, "0 9 1 * *", null, Instant.parse("2026-12-01T00:00:00Z"));
         other.changeMissedPolicy(MissedPolicy.RUN_ONCE);
         tasks.save(other);
 
@@ -803,7 +803,7 @@ class TaskRunStarterTest {
     void startsScheduledCheckAndRecoversItsResult() {
         Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.NEVER);
         Task checkTask = Task.check(fixture.owner().id(), fixture.task().agentId(), "매일 먼저 살펴보기");
-        checkTask.reschedule(TriggerType.CRON, "0 9 * * *", null, SEOUL, SCHEDULED);
+        checkTask.reschedule(TriggerType.CRON, "0 9 * * *", null, SCHEDULED);
         checkTask.changeMissedPolicy(MissedPolicy.SKIP);
         tasks.save(checkTask);
         TaskRun run = runs.save(TaskRun.queued(
@@ -1082,7 +1082,7 @@ class TaskRunStarterTest {
         // 예약 작업은 주인의 기본 대화에서 기본 비서로 돈다. 작업의 에이전트를 기본 비서로 둔다.
         primaries.make(owner, agent);
         Task task = Task.create(owner.id(), agent.id(), TITLE, INSTRUCTION, mode, notify);
-        task.reschedule(TriggerType.CRON, "0 9 1 * *", null, SEOUL, Instant.parse("2026-12-01T00:00:00Z"));
+        task.reschedule(TriggerType.CRON, "0 9 1 * *", null, Instant.parse("2026-12-01T00:00:00Z"));
         task.changeMissedPolicy(MissedPolicy.RUN_ONCE);
         tasks.save(task);
         return new Fixture(owner, task);

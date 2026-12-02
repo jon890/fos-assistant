@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionResult;
@@ -73,8 +74,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
         + " %s까지 이 대화에서 이 에이전트가 같은 동작을 부르면 승인 없이 실행된다. 다른 에이전트와 다른 대화에서는 다시 승인을 받는다.";
 
     /** 알림 줄과 모델 입력에 허락이 끝나는 시각을 적는 모양이다. 가족이 사는 곳의 시각으로 적는다. */
-    private static final DateTimeFormatter GRANT_UNTIL = DateTimeFormatter.ofPattern("M월 d일 HH:mm")
-        .withZone(ConnectorActionApproval.HOUSEHOLD_ZONE);
+    private static final DateTimeFormatter GRANT_UNTIL = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
 
     /** 전달 묶음의 항목에 적는 출처 이름이다. 결과 이름은 승인 줄의 {@code public_id} UUID 글이다. */
     static final String SOURCE = "CONNECTOR_ACTION";
@@ -82,6 +82,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
     private final ConnectorActionService actions;
     private final Clock clock;
     private final ContextProperties contextProperties;
+    private final ServiceTimeProperties serviceTime;
 
 
     @Override
@@ -134,7 +135,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
 
 
     /** 승인 줄 하나의 문맥 항목이다. 본문은 입력에만 싣고 항목에 두지 않는다. 결과를 모르면 본문을 싣지 않은 항목이다. */
-    private static ContextItem item(ConnectorActionResult result, Instant now, Duration staleAfter) {
+    private ContextItem item(ConnectorActionResult result, Instant now, Duration staleAfter) {
         return new ContextItem(
             ContextSource.CONNECTOR_RESULT,
             "connector_action:" + result.actionId(),
@@ -182,7 +183,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
 
 
     /** 대화 허락을 함께 준 결과는 그 사실과 끝나는 시각을 한 문장 더한다. 다른 대화에서는 다시 묻는다는 것도 알린다. */
-    static String notice(ConnectorActionResult result) {
+    private String notice(ConnectorActionResult result) {
         if (result.controlPlane()) {
             // Control Plane 이 정한 결과 글(「조작 3개를 했어요」 같은)을 그대로 쓴다. 결과를 적기 전에 끊긴 줄은 글이 없다
             return result.resultText() != null && !result.resultText().isBlank() ? result.resultText()
@@ -192,7 +193,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
         if (!result.conversationGranted()) {
             return status;
         }
-        return status + ". " + CONVERSATION_GRANT_NOTICE.formatted(GRANT_UNTIL.format(result.conversationGrantExpiresAt()));
+        return status + ". " + CONVERSATION_GRANT_NOTICE.formatted(GRANT_UNTIL.withZone(serviceTime.zone()).format(result.conversationGrantExpiresAt()));
     }
 
 
@@ -210,7 +211,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
      * 이어 가는 「내 브라우저」 승인 카드의 모델 입력이다. 동작 이름, 상태, 오류 코드와 Control Plane 이 정한 결과 글이다. 결과 글은 외부 글이
      * 아니고 화면 글과 넣은 글이 없어 {@code FAILED} 여도 넣는다. 결과를 모르면 다시 하지 말고 확인을 부탁하게 한다.
      */
-    private static String controlPlaneInput(ConnectorActionResult result, ContextFreshness freshness, Duration staleAfter) {
+    private String controlPlaneInput(ConnectorActionResult result, ContextFreshness freshness, Duration staleAfter) {
         List<String> fields = new ArrayList<>(List.of("동작: " + result.title(), "상태: " + result.status().name()));
         if (result.status() == ActionStatus.FAILED && result.errorCode() != null) {
             fields.add("오류: " + result.errorCode());
@@ -219,7 +220,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
             fields.add("요청한 에이전트: " + result.requester());
         }
         StringBuilder input = new StringBuilder("승인한 동작의 결과가 도착했다.\n")
-            .append(ResultHeader.render("승인한 동작", fields, result.executedAt(), freshness, staleAfter));
+            .append(ResultHeader.render("승인한 동작", fields, result.executedAt(), freshness, staleAfter, serviceTime.zone()));
         if (result.requester() != null) {
             input.append('\n').append(REQUESTER_INPUT);
         }
@@ -238,7 +239,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
      *
      * <p>본문은 외부 서비스의 글이므로 {@code <external-data>} 로 감싸 지시가 아니라고 알린다.
      */
-    private static String input(ConnectorActionResult result, ContextFreshness freshness, Duration staleAfter) {
+    private String input(ConnectorActionResult result, ContextFreshness freshness, Duration staleAfter) {
         if (result.controlPlane()) {
             return controlPlaneInput(result, freshness, staleAfter);
         }
@@ -270,10 +271,10 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
             }
         });
         StringBuilder input = new StringBuilder("승인한 동작의 결과가 도착했다.\n")
-            .append(ResultHeader.render("승인한 동작", fields, result.executedAt(), freshness, staleAfter));
+            .append(ResultHeader.render("승인한 동작", fields, result.executedAt(), freshness, staleAfter, serviceTime.zone()));
         if (result.conversationGranted()) {
             input.append('\n')
-                .append(CONVERSATION_GRANT_INPUT.formatted(GRANT_UNTIL.format(result.conversationGrantExpiresAt())));
+                .append(CONVERSATION_GRANT_INPUT.formatted(GRANT_UNTIL.withZone(serviceTime.zone()).format(result.conversationGrantExpiresAt())));
         }
         if (result.status() == ActionStatus.WAITING) {
             // 멈춘 줄의 결과 글은 비어 있다. 플러그인의 글을 옮기지 않고 정해 둔 안내만 잇는다.

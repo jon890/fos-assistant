@@ -21,6 +21,7 @@ import {
   ConnectorIcon,
   ConnectorDetailsFold,
   ConnectorLinks,
+  ConnectorVersion,
 } from "@/components/connector/connector-identity";
 import {
   connectorAppearanceLinkHref,
@@ -37,7 +38,8 @@ function hasCardContent(connector: ConnectorSummary): boolean {
     connector.standardPlugin ||
     connector.myStatus !== "DISCONNECTED" ||
     connectorAppearanceLinkHref(connector.link) !== null ||
-    connectorAppearanceLinkHref(connector.readmeUrl) !== null
+    connectorAppearanceLinkHref(connector.readmeUrl) !== null ||
+    Boolean(connector.version)
   );
 }
 
@@ -124,8 +126,10 @@ function ConnectorCard({ connector }: { connector: ConnectorSummary }) {
           ) : null}
           {(connector.available && connector.tools.length > 0) ||
           connectorAppearanceLinkHref(connector.link) ||
-          connectorAppearanceLinkHref(connector.readmeUrl) ? (
+          connectorAppearanceLinkHref(connector.readmeUrl) ||
+          connector.version ? (
             <ConnectorDetailsFold className="relative z-10">
+              <ConnectorVersion version={connector.version} />
               {connector.available && connector.tools.length > 0 ? (
                 <p
                   className="break-words text-muted-foreground"

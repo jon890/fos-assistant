@@ -1,3 +1,4 @@
+import { formatServiceCalendarDay } from "@/lib/service-time";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
@@ -50,17 +51,11 @@ export function contextLabel(row: BreakdownRow): string {
  *
  * Control Plane 이 주는 날짜는 `2026-09-15` 라 다른 곳이 쓰는 「9월 15일」 과 형식이 다르다.
  * 응답의 `key` 는 줄을 구분하는 값이라 그대로 두고 보이는 글자만 바꾼다.
- * 시간대에 따라 하루가 밀리지 않게 날짜 조각을 직접 끊어 만든다.
+ * 서버가 묶은 날짜를 그대로 표시한다.
  */
 export function rowLabel(row: BreakdownRow, axis: string): string {
   if (axis !== "day") return row.label;
-  const parts = row.label.split("-").map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return row.label;
-  const [year, month, day] = parts;
-  return new Intl.DateTimeFormat("ko-KR", {
-    month: "long",
-    day: "numeric",
-  }).format(new Date(year, month - 1, day));
+  return formatServiceCalendarDay(row.label);
 }
 
 export function BreakdownTable({
