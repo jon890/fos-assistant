@@ -470,7 +470,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
         doAnswer(invocation -> {
             events.add("unbind");
             return INSTALLED;
-        }).when(connector).unbindConnector(anyString(), anyString());
+        }).when(connector).unbindConnector(anyString(), anyString(), anyString());
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<?> installing = pool.submit(() -> service.bind(owner, agent.code(), DEMO));

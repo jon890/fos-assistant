@@ -13,6 +13,7 @@ from .common import (
     _skill_root,
     logger,
 )
+from .sandbox_connector_mount import PLUGIN_ROOT_ENV, _sandbox_connector_roots_ok, _sandbox_connector_settings
 from .sandbox_paths import (
     _sandbox_attachment_mount_overlaps,
     _sandbox_attachment_roots_ok,
@@ -38,12 +39,12 @@ SANDBOX_NETWORK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 # hermes/README.md 의 「셸 실행 공간」 계약 표에 있는 최상위 키다. 그 밖의 키가 있으면 정책 전체를 틀린 것으로 본다.
 SANDBOX_POLICY_KEYS = frozenset({
     "image", "workspace_root", "attachment_root", "attachment_agent_root", "connector_output_root", "skill_root",
-    "network", "cpu", "memory_mb", "read_only_mounts", "profiles", "isolate_unlisted",
+    "connector_root", "network", "cpu", "memory_mb", "read_only_mounts", "profiles", "isolate_unlisted",
 })
 SANDBOX_PROFILE_KEYS = frozenset({"read_only_mounts", "env", "network"})
 # 비밀값은 넣지 않는다. 운영 정책이 경로와 Backend 주소만 명시한다.
 SANDBOX_PATH_ENV = frozenset({
-    "CAREER_BACKEND_TOKEN_FILE", "CLAUDE_PLUGIN_ROOT", "CAREER_EVIDENCE_DIR",
+    "CAREER_BACKEND_TOKEN_FILE", PLUGIN_ROOT_ENV, "CAREER_EVIDENCE_DIR",
     "CAREER_WORKSPACE_ROOT", "CAREER_DART_API_KEY_FILE",
 })
 # 운영 정책 `profiles[*].env` 가 받는 이름 전체다. 플러그인 manifest 의 `agent_skills.sandbox_env` 도 이 목록 안의 이름만 받는다.
@@ -188,14 +189,19 @@ def _sandbox_policy() -> Optional[dict]:
     # 선택 키다. 없으면 스킬 디렉터리를 붙이지 않고 그에 딸린 겹침 검사도 하지 않는다.
     # 늘 검사하면 운영이 키를 넣기 전의 기존 정책이 무효가 되어 모든 셸 저장이 거절될 수 있다.
     skill_root = value.get("skill_root")
+    skill_agent_root = _skill_root() if skill_root is not None else None
     if skill_root is not None:
         # 마운트 대상은 Hermes 쪽 스킬 루트다. 그 경로를 모르면 붙일 자리를 정할 수 없다.
-        skill_agent_root = _skill_root()
         if (not _sandbox_path_ok(skill_root) or skill_agent_root is None
                 or not _sandbox_path_ok(str(skill_agent_root))
                 or not _sandbox_skill_root_ok(skill_root, str(skill_agent_root), workspace_root, attachment_root,
                                               attachment_agent_root, connector_output_root)):
             return invalid("skill_root")
+    connector_root = value.get("connector_root")
+    if connector_root is not None and not _sandbox_connector_roots_ok(
+            connector_root, workspace_root, attachment_root, attachment_agent_root, connector_output_root,
+            skill_root, str(skill_agent_root) if skill_agent_root is not None else None):
+        return invalid("connector_root")
     if any(_sandbox_mount_overlaps(mount, workspace_root)
            or _sandbox_attachment_mount_overlaps(mount, attachment_root, attachment_agent_root)
            or _sandbox_connector_output_mount_overlaps(mount, connector_output_root)
@@ -216,6 +222,7 @@ def _sandbox_policy() -> Optional[dict]:
         "attachment_agent_root": attachment_agent_root,
         "connector_output_root": connector_output_root,
         "skill_root": skill_root,
+        "connector_root": connector_root,
         "network": network,
         "cpu": cpu,
         "memory_mb": memory_mb,
@@ -333,7 +340,8 @@ def _sandbox_skill_mounts(policy: dict, profile: str) -> list:
     return ["%s/%s:%s/%s:ro" % (skill_root, profile, agent_root, profile)]
 
 
-def _sandbox_terminal(policy: dict, profile: str, owner: str, attachment_snapshot: Optional[dict] = None) -> dict:
+def _sandbox_terminal(policy: dict, profile: str, owner: str, attachment_snapshot: Optional[dict] = None,
+                      *, bound=()) -> dict:
     """profile 의 `terminal:` 전체다. 모양은 `hermes/README.md` 의 「셸 실행 공간」 과 같다.
 
     값을 건네는 칸(`docker_forward_env`, `env_passthrough`, `credential_files`)은 비워 둔다.
@@ -345,7 +353,7 @@ def _sandbox_terminal(policy: dict, profile: str, owner: str, attachment_snapsho
     settings = _sandbox_profile_settings(policy, profile)
     if settings is None:
         raise ValueError("실행 공간 정책이 이 profile 에 적용되지 않는다")
-    mounts = policy["read_only_mounts"] + settings["read_only_mounts"]
+    mounts, env = _sandbox_connector_settings(policy, settings, bound)
     # 플러그인이 Hermes 쪽에서 쓴 경로를 스크립트가 그대로 열도록 같은 경로에 읽기 전용으로 붙인다.
     # 실행 공간이 쓰지 못하므로 링크를 바꿔 끼워 플러그인의 쓰기를 다른 곳으로 돌릴 수 없다(ADR-20261008 connector-output-files).
     output = _sandbox_connector_output_profile_directory(policy, profile, owner)
@@ -380,8 +388,8 @@ def _sandbox_terminal(policy: dict, profile: str, owner: str, attachment_snapsho
     # 빈 `docker_env` 는 칸을 두지 않는다. Hermes 의 config 저장은 빈 dict 를 기본값과 같다고 보고 지우므로
     # (빈 dict 는 `_explicit_config_paths` 의 잎 경로가 아니라 보존되지 않는다), 칸을 넣고 지문을 계산하면
     # 저장된 terminal 로 다시 계산한 지문이 키와 어긋난다. 칸이 없으면 Hermes 는 같은 기본값 `{}` 를 쓴다.
-    if settings["env"]:
-        terminal["docker_env"] = settings["env"]
+    if env:
+        terminal["docker_env"] = env
     # Hermes 의 docker backend 는 컨테이너를 label 로만 찾아 다시 쓰고, 프로세스 안의 캐시는
     # 지워진 컨테이너를 옛 run 인자로 다시 만든다. 마운트나 이미지가 바뀌어도 새 컨테이너가 생기지 않는다.
     # 이 키가 label 과 캐시 키와 /root 의 디렉터리 이름을 정하므로, 주인이나 실행 공간 설정이 바뀌면

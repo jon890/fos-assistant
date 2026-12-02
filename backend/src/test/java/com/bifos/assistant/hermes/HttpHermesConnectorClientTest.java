@@ -1440,7 +1440,7 @@ class HttpHermesConnectorClientTest {
     }
 
 
-    @DisplayName("바인딩 설치는 bind 칸에 보관 파일 이름과 sandbox_owner 를 싣고 떼기는 bind 칸 없이 끈다")
+    @DisplayName("붙이기와 떼기 모두 sandbox_owner 를 보내고 붙이기만 bind 에 보관 파일 이름을 보낸다")
     @Test
     void bindsWithVaultAndUnbindsWithoutBindField() {
         server.expect(requestTo(BASE + "/api/connectors"))
@@ -1458,7 +1458,7 @@ class HttpHermesConnectorClientTest {
             .andExpect(method(HttpMethod.PUT))
             .andExpect(content()
                 .json(
-                    "{\"profile\":\"user-demo\",\"plugin\":\"demo-notes\",\"enabled\":false}",
+                    "{\"profile\":\"user-demo\",\"plugin\":\"demo-notes\",\"enabled\":false,\"sandbox_owner\":\"u1\"}",
                     JsonCompareMode.STRICT))
             .andRespond(withSuccess(
                 "{\"profile\":\"user-demo\",\"plugin\":\"demo-notes\",\"enabled\":false,"
@@ -1466,7 +1466,7 @@ class HttpHermesConnectorClientTest {
                 MediaType.APPLICATION_JSON));
 
         assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null)).isEqualTo(new InstallResult(true, false));
-        assertThat(client.unbindConnector(PROFILE, DEMO)).isEqualTo(new InstallResult(false, false));
+        assertThat(client.unbindConnector(PROFILE, DEMO, "u1")).isEqualTo(new InstallResult(false, false));
         server.verify();
     }
 
@@ -1581,7 +1581,7 @@ class HttpHermesConnectorClientTest {
             .isInstanceOfSatisfying(ConnectorInstallConflict.class, ex -> assertNoDetail(ex));
         assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
             .isInstanceOfSatisfying(ConnectorProfileRejected.class, ex -> assertNoDetail(ex));
-        assertThatThrownBy(() -> client.unbindConnector(PROFILE, DEMO))
+        assertThatThrownBy(() -> client.unbindConnector(PROFILE, DEMO, "u1"))
             .isInstanceOfSatisfying(ConnectorInstallConflict.class, ex -> assertNoDetail(ex));
         assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
             .isInstanceOfSatisfying(DashboardCallFailed.class, ex -> {

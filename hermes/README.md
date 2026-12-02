@@ -28,6 +28,7 @@ plugin 디렉터리의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `defaul
 | --- | --- | --- |
 | Control Plane MCP 주소 | `bundle.sh --mcp-url` | 묶음을 만들 때 틀에 채운다. `--keep-placeholder` 로 만든 묶음은 설치하는 쪽이 채운다 |
 | 플러그인 목록 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` | 값의 모양은 [`hermes/plugins/dashboard-profile-api/README.md`](plugins/dashboard-profile-api/README.md) 의 「플러그인」 에 있다. 이 목록에 있고 `assistant.json` 검증을 통과한 것만 카탈로그에 나온다. 비었거나 읽지 못하면 플러그인이 하나도 없는 것으로 본다 |
+| 플러그인 묶음 루트 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` | Hermes 에서 본 플러그인 묶음의 절대 경로다. Docker 호스트의 `connector_root` 와 같은 설치본을 가리킨다 |
 | 플러그인 실행 파일 기본값 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_COMMAND` | 절대 경로다. 목록 항목에 `command` 가 없을 때 쓴다 |
 | 대시보드 서비스 토큰 | 환경 변수 `HERMES_DASHBOARD_PROFILE_API_SECRET` | |
 | 보관 파일 key | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_VAULT_KEY_FILE`, `FOS_ASSISTANT_CONNECTOR_VAULT_ACTIVE_KEY_ID` | key 파일의 절대 경로와 새로 암호화할 key 의 id 다. 파일은 한 줄에 `<id>:<base64 32바이트>` 이고 빈 줄과 `#` 줄을 건너뛴다. Control Plane 의 KEK 파일과 모양만 같고, 값은 Control Plane KEK 와 다른 key 를 쓴다. 둘 다 비우면 「key 필수」 가 꺼져 있을 때만 보관 파일을 평문으로 쓴다. **key 를 잃으면 연결을 다시 등록해야 한다.** key 파일의 자리와 사본은 `fos-home-infra` 가 갖는다([ADR-20261103 / connector-vault-key](docs/adr/ADR-20261103-connector-vault-key.md)) |
@@ -52,6 +53,7 @@ plugin 디렉터리의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `defaul
 | `attachment_agent_root` | 예 | Hermes와 실행 컨테이너가 함께 보는 첨부 절대 경로. `<attachment_agent_root>/users/<sha256(sandbox_owner UTF-8)>` 가 위 원본의 실행 공간 경로다. Docker 호스트와 Hermes의 경로는 달라도 된다 |
 | `connector_output_root` | 아니오 | 플러그인이 계산할 목록을 파일로 쓰는 절대 경로. **Docker 호스트와 Hermes 컨테이너에서 같은 경로**여야 한다. `<connector_output_root>/users/<sha256(sandbox_owner UTF-8)>/<profile>` 이 같은 경로에 읽기 전용으로 붙는다. 없으면 붙이지 않고 플러그인의 `owner_output_env` 는 빈 값이다([ADR-20261008 / connector-output-files](docs/adr/ADR-20261008-connector-output-files.md)) |
 | `skill_root` | 아니오 | Docker 호스트에서 올린 스킬 루트의 절대 경로. Hermes 쪽 경로 `FOS_ASSISTANT_SKILL_AGENT_ROOT` 와 같은 디렉터리여야 한다. 있으면 `<skill_root>/<profile>` 을 `<FOS_ASSISTANT_SKILL_AGENT_ROOT>/<profile>` 에 읽기 전용으로 붙인다. 없으면 붙이지 않고 `scripts/` 가 든 스킬의 게시를 409 로 거절한다([ADR-20261009 / skill-package](../docs/adr/ADR-20261009-skill-package.md)) |
+| `connector_root` | 아니오 | Docker 호스트에서 본 플러그인 묶음의 절대 경로다. 대시보드는 에이전트에 붙은 플러그인 중 `CLAUDE_PLUGIN_ROOT` 를 요구하는 설치본 하나를 Hermes 와 같은 경로에 읽기 전용으로 붙인다 |
 | `network` | 아니오 | 실행 공간을 붙일 Docker 망 이름. 없으면 Docker 기본 망이다 |
 | `cpu` | 아니오 | 0 보다 크고 8 이하. 기본 1 |
 | `memory_mb` | 아니오 | 256 이상 16384 이하의 정수. 기본 1024 |
@@ -81,6 +83,9 @@ token 과 API key 값 자체는 받지 않는다. 파일을 읽게 할 경우 �
 마운트 원본이나 대상이 `connector_output_root` 와 겹쳐도 같다. 다른 profile 의 출력이 보이기 때문이다.
 `skill_root` 는 `workspace_root`, `attachment_root`, `connector_output_root` 와 겹칠 수 없다. `skill_root` 가 있으면 Hermes 쪽 스킬 루트 `FOS_ASSISTANT_SKILL_AGENT_ROOT` 도 있어야 하고 다른 경로 칸과 같은 형식 검사를 통과해야 한다. 그 경로가 `/workspace`, `/root`, `attachment_agent_root`, `connector_output_root` 와 겹치면 정책 전체를 읽지 못한 것으로 본다. 스킬 마운트의 대상이 그 경로다. 공통 또는 profile 별 마운트의 원본이 `skill_root` 와 겹치거나 대상이 Hermes 스킬 루트와 겹쳐도 정책 전체를 읽지 못한 것으로 본다. 다른 profile 의 스킬이 보이기 때문이다.
 스킬 마운트는 Hermes 쪽 `<FOS_ASSISTANT_SKILL_AGENT_ROOT>/<profile>` 이 링크 없는 디렉터리일 때만 붙인다. 없는 원본을 붙이면 Docker 가 빈 디렉터리를 만들거나 socket proxy 가 컨테이너 생성을 거절하기 때문이다. Control Plane 은 스킬을 처음 저장할 때 그 디렉터리를 만들고 에이전트를 지울 때까지 남긴다.
+`connector_root` 와 Hermes 쪽 묶음 루트는 workspace, 첨부, 출력, 스킬 루트와 `/workspace`, `/root` 를 피한다. 공통 또는 profile 별 읽기 전용 마운트는 전환 중에도 함께 둘 수 있다. 설치본과 대상이 같으면 새 마운트가 그 자리를 쓴다.
+바인딩을 붙이거나 떼면 기존 docker 셸 설정을 갱신한다. `CLAUDE_PLUGIN_ROOT` 는 묶음 바로 아래의 링크 없는 플러그인 디렉터리를 가리킨다. 보관 파일 디렉터리나 key 파일이 그 안에 있거나, 해당 경로를 검증하지 못하거나, 둘 이상의 플러그인이 같은 env 를 요구하면 새 마운트와 정책의 같은 env 를 적용하지 않는다. 새 키를 두지 않은 정책은 충돌이 없을 때 기존 env 를 계속 쓴다.
+대시보드 배포를 확인한 뒤 운영 정책에 `connector_root` 를 넣는다. 이 변경을 되돌릴 때는 키를 먼저 뺀다([ADR-20261201 / plugin-sandbox-mount](docs/adr/ADR-20261201-plugin-sandbox-mount.md)).
 `connector_output_root` 를 넣거나 빼면 정책이 적용되는 profile 의 `terminal:` 이 바뀌어 다음 셸 저장에서 컨테이너 키가 바뀐다. 그 저장 전까지는 출력 디렉터리가 붙지 않는다.
 셸 저장과 사진 도구 옛 설치는 그 profile 의 출력 디렉터리를 링크 없이 만들지 못하면 409 로 거절한다. 바인딩 설치는 같은 실패를 빈 값으로 넘긴다.
 이 검사는 경로 조각 기준으로 한다. 다른 사용자의 workspace나 첨부를 공통 마운트로 보이게 하면 안 되기 때문이다.
@@ -121,6 +126,8 @@ terminal:
     - <connector_output_root>/users/<sha256(sandbox_owner UTF-8)>/<profile>:<같은 경로>:ro
     # skill_root 가 있고 Hermes 쪽 profile 스킬 디렉터리가 있을 때만
     - <skill_root>/<profile>:<FOS_ASSISTANT_SKILL_AGENT_ROOT>/<profile>:ro
+    # 설치본을 요구하는 바인딩 하나가 경로 검사를 통과한 경우
+    - <connector_root>/<플러그인 ID>:<FOS_ASSISTANT_CONNECTOR_AGENT_ROOT>/<플러그인 ID>:ro
     - <read_only_mounts 의 각 항목>:ro
     - <profiles[profile].read_only_mounts 의 각 항목>:ro
   docker_forward_env: []
