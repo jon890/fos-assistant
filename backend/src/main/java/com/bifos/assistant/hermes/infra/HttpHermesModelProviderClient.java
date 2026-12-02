@@ -7,6 +7,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.PatternSyntaxException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -91,7 +92,37 @@ public class HttpHermesModelProviderClient implements HermesModelProviderClient 
             return null;
         }
         return new ModelProviderDeclaration(
-            id, categoryName, providerLabel, hermesProvider, parsed, readers, installable.booleanValue());
+            id, categoryName, providerLabel, hermesProvider, parsed, readers, installable.booleanValue(),
+            credentialOf(id, entry.get("credential")));
+    }
+
+
+    /**
+     * 토큰 칸을 읽는다. 칸이 없거나 모양이 틀리면 null 이고 그 선언에는 토큰을 넣을 수 없다. 범주와 모델은 그대로 쓴다.
+     * 정규식이 Java 에서 읽히지 않을 때도 같다. 정규식 원문은 로그에 남기지 않는다.
+     */
+    private static ModelProviderDeclaration.Credential credentialOf(String id, JsonNode node) {
+        String pattern = text(node, "pattern");
+        JsonNode lifetime = node == null ? null : node.get("lifetimeDays");
+        JsonNode notice = node == null ? null : node.get("noticeBeforeDays");
+        if (pattern == null || lifetime == null || !lifetime.isInt() || lifetime.intValue() <= 0
+            || notice == null || !notice.isInt() || notice.intValue() < 0) {
+            log.warn("토큰 칸이 맞지 않아 토큰을 넣을 수 없는 선언으로 본다 id={}", id);
+            return null;
+        }
+        JsonNode guide = node.get("guide");
+        List<String> notices = guide == null || guide.get("notices") == null ? List.of() : texts(guide.get("notices"));
+        if (notices == null) {
+            log.warn("토큰 안내가 맞지 않아 토큰을 넣을 수 없는 선언으로 본다 id={}", id);
+            return null;
+        }
+        try {
+            return new ModelProviderDeclaration.Credential(
+                pattern, lifetime.intValue(), notice.intValue(), text(guide, "howTo"), notices);
+        } catch (PatternSyntaxException ex) {
+            log.warn("토큰 형식을 읽지 못해 토큰을 넣을 수 없는 선언으로 본다 id={}", id);
+            return null;
+        }
     }
 
 

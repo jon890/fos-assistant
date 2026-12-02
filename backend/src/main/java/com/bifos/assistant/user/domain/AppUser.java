@@ -84,6 +84,11 @@ public class AppUser extends AuditedEntity {
     @Column(name = "push_devices", columnDefinition = "TEXT", insertable = false, updatable = false)
     private String pushDevices;
 
+    // 개인 구독 토큰 항목 JSON 이다(Claude 구독 설계 「토큰 보관」). 웹 푸시 기기와 같은 까닭으로 넣기와 고치기에서 빼고 getter 를 두지 않는다.
+    // 읽기와 쓰기는 ProviderCredentialRepository 의 전용 쿼리로만 한다. 검사의 create-drop 스키마가 같은 칸을 갖도록 매핑한다.
+    @Column(name = "provider_credentials", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String providerCredentials;
+
     // 옛 「결과물 자동 보관」 설정이다(#530). 스위치를 없애 더 읽거나 쓰지 않는다(스펙 workspace REQ16).
     // 칸은 마이그레이션에 남아 있어 검사의 create-drop 스키마가 같은 칸을 갖도록 매핑만 둔다. 넣기와 고치기에서 뺀다.
     @ColumnDefault("true")
