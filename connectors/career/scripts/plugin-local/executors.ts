@@ -8,4 +8,5 @@ export const PLUGIN_LOCAL_EXECUTORS = [
   "position",
   "resume",
   "package",
+  "evidence",
 ] as const;

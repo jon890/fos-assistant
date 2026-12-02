@@ -276,6 +276,7 @@ function checks(logDir: string, fast: boolean, skipBrowser: boolean, specs: stri
     step("file-length", fileLength);
     step("web-install", webInstall);
     step("migration-versions", cmd("node", ["scripts/checks/check-migration-versions.mjs", "--check-comments"], ROOT));
+    step("plugin-versions", script("scripts/checks/check-plugin-versions.ts", "origin/main"));
     checkPurgeClassification();
     step("web-typecheck", checkWebTypes);
     step("web-test", webTest);

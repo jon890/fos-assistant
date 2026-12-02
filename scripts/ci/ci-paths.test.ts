@@ -375,7 +375,7 @@ function workflowJobs(): Map<string, string> {
 // 한 판정이 job 여럿을 묶으면 works 에 모두 적는다.
 const GATED = [
   { flag: "backend", works: ["backend-tests"], gate: "backend" },
-  { flag: "browser", works: ["browser"], gate: "browser-required" },
+  { flag: "browser", works: ["browser-backend", "browser"], gate: "browser-required" },
   { flag: "e2e", works: ["e2e-tests"], gate: "e2e" },
   { flag: "hermes", works: ["hermes-connectors", "hermes-python"], gate: "hermes" },
 ];
@@ -385,7 +385,8 @@ test("무거운 job 은 자기 판정 값으로만 돌고, 필수 검사 job 은
   for (const { flag, works, gate: gateJob } of GATED) {
     for (const work of works) {
       const workBody = jobs.get(work) ?? assert.fail(`${work} job 이 없다`);
-      assert.match(workBody, /^ {4}needs: changes\n {4}if: needs\.changes\.outputs\.([a-z0-9]+) == 'true'\n/m, work);
+      // 같은 판정의 앞 job 결과를 받아 쓰는 job(browser 가 browser-backend 의 묶음을 받는다)은 그 job 도 needs 에 둔다.
+      assert.match(workBody, /^ {4}needs: (changes|\[changes, [a-z0-9, -]+\])\n {4}if: needs\.changes\.outputs\.([a-z0-9]+) == 'true'\n/m, work);
       assert.equal(/needs\.changes\.outputs\.([a-z0-9]+) == 'true'/.exec(workBody)?.[1], flag, work);
     }
 
@@ -506,7 +507,7 @@ test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 �
   }
 });
 
-test("통합 뒤에도 필수 검사 이름 9개를 한 번씩 유지하고, 전체 검사 job 은 browser-pure 를 더해 21개다", () => {
+test("통합 뒤에도 필수 검사 이름 9개를 한 번씩 유지하고, 전체 검사 job 은 browser-pure 와 browser-backend 를 더해 22개다", () => {
   const jobs = workflowJobs();
   const names = [...jobs.values()].flatMap((body) => {
     const name = /^ {4}name: (.+)$/m.exec(body)?.[1];
@@ -517,8 +518,8 @@ test("통합 뒤에도 필수 검사 이름 9개를 한 번씩 유지하고, 전
     assert.equal(names.filter((candidate) => candidate === name).length, 1, name);
   }
   // browser-failures 와 e2e-failures 는 성공한 PR 에서, bun-audit 은 모든 PR 에서 생략된다. backend 2개, browser 6개, 폭별 판정 2개다.
-  // hermes-tests 를 hermes-connectors 와 hermes-python 으로 나누어 20개가 됐고, browser-pure 를 더해 21개다.
-  assert.equal(jobs.size - 3 + (2 - 1) + (6 - 1) + (2 - 1), 21);
+  // hermes-tests 를 hermes-connectors 와 hermes-python 으로 나누어 20개가 됐고, browser-pure 를 더해 21개, shard 가 나눠 쓰는 browser-backend 를 더해 22개다.
+  assert.equal(jobs.size - 3 + (2 - 1) + (6 - 1) + (2 - 1), 22);
 });
 
 test("서버 없는 브라우저 spec 은 자기 판정 값으로 돌고 Control Plane 없이 test:browser:pure 만 부른다", () => {

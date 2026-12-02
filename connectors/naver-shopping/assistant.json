@@ -6,6 +6,7 @@
   "icon": "icon.svg",
   "link": "https://shopping.naver.com/",
   "readme_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/naver-shopping/README.md",
+  "changelog_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/naver-shopping/CHANGELOG.md",
   "fields": [],
   "verify": {
     "tool": "check_shopping_login"

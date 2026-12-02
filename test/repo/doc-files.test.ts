@@ -64,6 +64,9 @@ const OUTSIDE_DOCS = [
   // 서비스 전용 플러그인의 에이전트 스킬은 대시보드 plugin 이 SKILL.md 와 references, templates 를 복사해 스킬이 읽는다.
   /^connectors\/[^/]+\/plugin\/agent-skills\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
   /^connectors\/[^/]+\/plugin\/ICON-SOURCE\.md$/,
+  // 플러그인의 바뀐 점이다. 대시보드 plugin 이 읽어 연결 화면에 보인다(docs/features/connectors/plugin-version/spec.md).
+  /^connectors\/[^/]+\/CHANGELOG\.md$/,
+  /^connectors\/[^/]+\/plugin\/CHANGELOG\.md$/,
   /^tasks\//,
   /^\.claude\/spec-overlay\.md$/,
   // plan 스킬은 저장소의 파일 길이 기준을 이 파일에서 읽는다.

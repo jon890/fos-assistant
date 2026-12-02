@@ -18,6 +18,7 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   // 검사 스크립트 대역은 check-local.ts 처럼 지금 Node 로 돈다.
   writeFileSync(join(checks, "check-public-safe.ts"),
     `console.log("synthetic-private-marker");\nprocess.exit(${failPublicSafe ? 1 : 0});\n`);
+  writeFileSync(join(checks, "check-plugin-versions.ts"), "process.exit(0);\n");
   writeFileSync(join(checks, "quality.ts"),
     `process.stdout.write(${JSON.stringify(stdout)});\nconsole.error("stderr-output");\nprocess.exit(${fail ? 1 : 0});\n`);
   for (const command of ["node", "git", "pnpm"]) {
