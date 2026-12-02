@@ -1,5 +1,8 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
+import java.util.Arrays;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.orchestration.application.dto.AgentRun;
@@ -72,6 +75,7 @@ public class AgentRunner {
     private final ChildRunEvents childRunEvents;
     private final DelegationOutput delegationOutput;
     private final ModelTierService modelTiers;
+    private final ModelCategoryAvailability categories;
     private final Clock clock;
     private final UserExecutionLimiter limiter;
     private final ProactiveCheckRepository proactiveChecks;
@@ -103,7 +107,7 @@ public class AgentRunner {
         String instructionAddition,
         DelegationKey delegationKey) {
         return run(user, conversation, agent, task, parentExecutionId, rootExecutionId, session, onStarted, onSubmitted, cancelled,
-            instructionAddition, delegationKey, null);
+            instructionAddition, delegationKey, null, false);
     }
 
 
@@ -124,7 +128,8 @@ public class AgentRunner {
         BooleanSupplier cancelled,
         String instructionAddition,
         DelegationKey delegationKey,
-        ModelTier tier) {
+        ModelTier tier,
+        boolean unattended) {
         Instant requestReceivedAt = clock.instant();
         boolean proactiveTree = rootExecutionId != null && proactiveChecks.existsByRootExecutionId(rootExecutionId);
         // 살펴보기 트리 아래의 실행은 질문 없이 조립한다. 살펴보기에 질문 기반 선별을 잇는 것은 단계 4 다(ADR-20261015 / memory-hybrid-selection)
@@ -139,9 +144,7 @@ public class AgentRunner {
             ContextSourceRefs.of(context));
         ResolvedModelTier resolved;
         try {
-            resolved = tier == null
-                ? modelTiers.resolve(user, conversation, agent)
-                : modelTiers.resolveForTurn(user, conversation, agent, tier);
+            resolved = resolveModel(user, conversation, agent, parentExecutionId, tier, unattended);
         } catch (RuntimeException ex) {
             AgentExecution execution = executions.start(
                 user,
@@ -277,6 +280,34 @@ public class AgentRunner {
         } catch (RuntimeException ex) {
             log.warn("실패로 끝내는 실행의 Hermes run 을 멈추지 못했다 executionId={} runId={}", execution.id(), runId, ex);
         }
+    }
+
+
+    /**
+     * 맡긴 실행의 범주와 단계를 정한다(Claude 구독 스펙 REQ18). 예약 작업이 연 실행은 공용 범주다. 부모가 있으면 부모 실행이 쓴
+     * provider 로 부모의 범주를 찾아 따르고, 부모가 공용 범주였으면 범주가 생기기 전처럼 대화의 단계로 돈다. 부모가 없는 사람의 맡김은
+     * 대화의 범주를 따른다. 맡은 에이전트에서 그 범주를 쓸 수 없으면 공용 범주다.
+     */
+    private ResolvedModelTier resolveModel(
+        CurrentUser user, Conversation conversation, Agent agent, Long parentExecutionId, ModelTier tier, boolean unattended) {
+        if (unattended || tier != null) {
+            return modelTiers.resolveAutomatic(user, conversation, agent, tier);
+        }
+        if (parentExecutionId == null) {
+            return modelTiers.resolveDelegated(user, conversation, agent, null);
+        }
+        AgentExecution parent = executionRepository.findById(parentExecutionId).orElse(null);
+        String category = parent == null ? null : categories.categoryOfProvider(parent.provider()).orElse(null);
+        if (category == null) {
+            return modelTiers.resolveAutomatic(user, conversation, agent, null);
+        }
+        return modelTiers.resolveDelegated(user, conversation, agent, new CategoryChoice(category, tierOf(parent.modelTier())));
+    }
+
+
+    /** 실행 줄에 남은 단계 이름이다. 지난 단계 이름이거나 없으면 null 이다. */
+    private static ModelTier tierOf(String stored) {
+        return Arrays.stream(ModelTier.values()).filter(it -> it.name().equals(stored)).findFirst().orElse(null);
     }
 
 

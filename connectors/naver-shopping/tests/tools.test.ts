@@ -192,3 +192,71 @@ test("가짜 브라우저로 상세를 읽다 칸이 없으면 탭을 남긴 예
     false,
   );
 });
+
+/** 판매처 응답을 받아 둔 탭을 흉내 낸다. 고른 주소와 기다린 시간을 기록한다. */
+function catalogPage(body: string | null) {
+  const asked: { matches: boolean }[] = [];
+  const page = {
+    apiWaitMs: 1,
+    response: async (want: (url: URL) => boolean) => {
+      asked.push({
+        matches: want(
+          new URL("https://search.shopping.naver.com/api/catalog/7/products"),
+        ),
+      });
+      return body;
+    },
+  };
+  const deps: ToolDeps = {
+    read: async (_cdp, _url, _expression, parse) =>
+      parse(
+        JSON.stringify([
+          { nCatalogId: "7", productName: "묶음", lowestPrice: 9900 },
+        ]),
+        page as never,
+      ),
+  };
+  return { asked, deps };
+}
+
+test("가격비교 상품은 탭이 받아 둔 그 묶음의 판매처 응답에서 판매처 목록을 읽는다", async () => {
+  const { asked, deps } = catalogPage(
+    JSON.stringify({
+      products: [
+        {
+          mallName: "합성 스토어",
+          price: 9900,
+          deliveryFee: 0,
+          productUrl: "https://smartstore.naver.com/s/products/1",
+        },
+      ],
+    }),
+  );
+  const parsed = await productDetail(
+    ENV,
+    "https://search.shopping.naver.com/catalog/7",
+    deps,
+  );
+  expect(asked).toEqual([{ matches: true }]);
+  expect(parsed).toMatchObject({
+    kind: "catalog",
+    sellers: [
+      {
+        store: "합성 스토어",
+        price_krw: 9900,
+        naver_pay_buy: true,
+        url: "https://smartstore.naver.com/s/products/1",
+      },
+    ],
+  });
+  expect(parsed).not.toHaveProperty("offers_unknown");
+});
+
+test("판매처 응답이 오지 않으면 빈 sellers 와 offers_unknown 이다", async () => {
+  const parsed = await productDetail(
+    ENV,
+    "https://search.shopping.naver.com/catalog/7",
+    catalogPage(null).deps,
+  );
+  expect(parsed).toMatchObject({ sellers: [], offers_unknown: true });
+});
