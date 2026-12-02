@@ -36,6 +36,8 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Delegate;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -137,7 +139,7 @@ public class ProactiveCheckService {
     public UUID start(CurrentUser user, String agentCode, CheckTrigger trigger, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, agentCode);
         requireReady(readiness.check(agent));
-        return open(user, agent, trigger, beforeRun, null, List.of());
+        return open(user, agent, trigger, beforeRun, null, List.of(), BriefingContext.EMPTY);
     }
 
 
@@ -151,7 +153,7 @@ public class ProactiveCheckService {
         CurrentUser user, String agentCode, EventBatch batch, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, agentCode);
         requireReady(readiness.checkEvent());
-        return open(user, agent, CheckTrigger.EVENT, beforeRun, batch, List.of());
+        return open(user, agent, CheckTrigger.EVENT, beforeRun, batch, List.of(), BriefingContext.EMPTY);
     }
 
 
@@ -161,13 +163,20 @@ public class ProactiveCheckService {
      * {@code USER_BUSY} 나 {@code CONVERSATION_BUSY} 로 거절한다.
      *
      * @param primaryCode 기본 비서의 code
-     * @param delegates 맡길 수 있는 전문 에이전트의 code. 판정 plugin 을 확인한 것이다
+     * @param delegates 맡길 수 있는 전문 에이전트의 번호와 code. 판정 plugin 을 확인한 것이다
      */
     public UUID startBriefing(
-        CurrentUser user, String primaryCode, List<String> delegates, Consumer<ProactiveCheck> beforeRun) {
+        CurrentUser user, String primaryCode, List<Delegate> delegates, BriefingContext briefing, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, primaryCode);
         requireReady(readiness.checkEvent());
-        return open(user, agent, CheckTrigger.BRIEFING, beforeRun, null, delegates);
+        return open(user, agent, CheckTrigger.BRIEFING, beforeRun, null, delegates, briefing);
+    }
+
+
+    /** 줄 도구를 부르기 전에 대화와 사용자 자리만 확인한다. 실제 시작에서 다시 확인한다. */
+    public boolean briefingRoomAvailable(CurrentUser user) {
+        Long roomId = rooms.find(user.id()).map(Conversation::id).orElse(null);
+        return turns.canOpenBackground(user.id(), roomId);
     }
 
 
@@ -177,7 +186,8 @@ public class ProactiveCheckService {
         CheckTrigger trigger,
         Consumer<ProactiveCheck> beforeRun,
         EventBatch event,
-        List<String> delegates) {
+        List<Delegate> delegates,
+        BriefingContext briefing) {
         OpenedCheck opened = trigger == CheckTrigger.BRIEFING
             ? new OpenedCheck(rooms.findOrCreate(user), false)
             : checkConversations.findOrCreate(user, agent);
@@ -216,10 +226,13 @@ public class ProactiveCheckService {
                 trigger,
                 trigger == CheckTrigger.BRIEFING || trigger != CheckTrigger.EVENT && agent.proactiveCheckWritesAllowed(),
                 clock.instant());
+            if (trigger == CheckTrigger.BRIEFING) {
+                started.recordBriefingDelegates(delegates.stream().map(Delegate::id).toList());
+            }
             check = saveLinked(started, beforeRun);
             // 기본 대화의 session 은 사람의 turn 과 함께 쓰므로 살펴보기 수로 바꾸지 않는다. 하루 단위 요약이 바꾼다.
             boolean renew = trigger != CheckTrigger.BRIEFING && renewsSession(conversation);
-            ProactiveCheckRun run = new ProactiveCheckRun(user, agent.id(), check, renew, event, delegates, deps());
+            ProactiveCheckRun run = new ProactiveCheckRun(user, agent.id(), check, renew, event, delegates.stream().map(Delegate::code).toList(), briefing, deps());
             backgroundTasks.start(
                 "proactive-check-" + conversation.id(), () -> runCheck(user, conversation.id(), handle, run));
         } catch (RuntimeException | Error ex) {

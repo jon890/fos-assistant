@@ -57,14 +57,15 @@ public class ConnectorVerifier {
             return listed(manifest, () -> connector.listToolsWithVault(manifest.id(), vault));
         }
         return called(manifest, () -> manifest.verifyTool() == null ? null
-            : called(manifest.id(), manifest.verifyTool(), vault, ownerBrowser(userId, manifest), oauth));
+            : callVault(userId, manifest, manifest.verifyTool(), vault, oauth));
     }
 
 
-    private CallResult called(String connectorId, String tool, String vault, String ownerBrowser, VaultAccess oauth) {
+    CallResult callVault(long userId, ConnectorManifest manifest, String tool, String vault, VaultAccess oauth) {
+        String address = ownerBrowser(userId, manifest);
         return oauth == null
-            ? connector.callWithVault(connectorId, tool, vault, ownerBrowser)
-            : connector.callWithVault(connectorId, tool, vault, ownerBrowser, oauth);
+            ? connector.callWithVault(manifest.id(), tool, vault, address)
+            : connector.callWithVault(manifest.id(), tool, vault, address, oauth);
     }
 
 

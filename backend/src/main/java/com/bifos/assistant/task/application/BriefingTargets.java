@@ -2,8 +2,11 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
-import com.bifos.assistant.agent.application.port.AgentConnectorNames;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.connector.connection.application.BriefingConnections;
+import com.bifos.assistant.connector.connection.application.BriefingConnections.BoundConnection;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Delegate;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -11,7 +14,8 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiPredicate;
@@ -40,7 +44,8 @@ class BriefingTargets {
 
     private final PrimaryAgents primaryAgents;
     private final AgentService agents;
-    private final AgentConnectorNames connectorNames;
+    private final BriefingConnections connections;
+    private final BriefingPluginContext pluginContext;
     private final HermesConnectorClient installs;
     private final ProactiveCheckService proactiveChecks;
 
@@ -61,13 +66,26 @@ class BriefingTargets {
             skip.accept(TaskRunReason.BLOCKED);
             return false;
         }
-        List<String> delegates = delegates(owner, primary.get());
-        if (delegates.isEmpty()) {
+        List<BoundConnection> bindings = connections.targets(owner.id());
+        Set<Long> enabledAgentIds = bindings.stream()
+            .filter(binding -> binding.connection().briefingEnabled())
+            .flatMap(binding -> binding.agentIds().stream())
+            .collect(Collectors.toSet());
+        List<Delegate> delegates = delegates(owner, primary.get(), enabledAgentIds);
+        if (delegates.isEmpty() && !enabledAgentIds.contains(primary.get().id())) {
             skip.accept(TaskRunReason.NO_CONNECTIONS);
             return false;
         }
         try {
-            proactiveChecks.startBriefing(owner, primary.get().code(), delegates, check -> {
+            if (!proactiveChecks.briefingRoomAvailable(owner)) {
+                return false;
+            }
+            BriefingContext context = pluginContext.read(bindings, primary.get().id(), delegates);
+            if (delegates.isEmpty() && context.lines().isEmpty()) {
+                skip.accept(TaskRunReason.NO_CONNECTIONS);
+                return false;
+            }
+            proactiveChecks.startBriefing(owner, primary.get().code(), delegates, context, check -> {
                 if (!link.test(check.id(), check.conversationId())) {
                     throw new IllegalStateException("morning briefing could not link its task run");
                 }
@@ -85,19 +103,13 @@ class BriefingTargets {
 
 
     /** 요청자가 주인이고 켜진 전문 에이전트 가운데 준비된 연결이 붙었고 판정 plugin 이 있는 것의 code 다. code 순이다. */
-    private List<String> delegates(CurrentUser owner, Agent primary) {
-        List<Agent> own = agents.readableBy(owner).stream()
+    private List<Delegate> delegates(CurrentUser owner, Agent primary, Set<Long> enabledAgentIds) {
+        return agents.readableBy(owner).stream()
             .filter(agent -> !Objects.equals(agent.id(), primary.id()))
             .filter(agent -> Objects.equals(agent.ownerUserId(), owner.id()))
-            .toList();
-        if (own.isEmpty()) {
-            return List.of();
-        }
-        Map<Long, List<String>> connected = connectorNames.readyConnectorNames(own.stream().map(Agent::id).toList());
-        return own.stream()
-            .filter(agent -> !connected.getOrDefault(agent.id(), List.of()).isEmpty())
+            .filter(agent -> enabledAgentIds.contains(agent.id()))
             .filter(this::guarded)
-            .map(Agent::code)
+            .map(agent -> new Delegate(agent.id(), agent.code()))
             .toList();
     }
 
