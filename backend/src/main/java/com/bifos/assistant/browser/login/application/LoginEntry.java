@@ -76,6 +76,13 @@ final class LoginEntry {
     }
 
 
+    /** 받은 값이 그 때보다 먼저 왔는가. 잠금 없이 읽는 점검이 다른 요청의 바꾸기와 겹쳐도 한 번만 읽는다. */
+    boolean valuesOutlived(Instant cutoff) {
+        Instant at = valuesAt;
+        return at != null && at.isBefore(cutoff);
+    }
+
+
     /** 승인 화면을 본 뒤 제출 없이 로그인 칸이 다시 보이는가. 승인 시간이 지나 로그인 화면으로 돌려보낸 사이트다(설계 「PR6 승인 화면 읽기」). */
     boolean timedOutBack(LoginStep judged) {
         return approvalSeen && step == LoginStep.SETTLED && Set.of(LoginStep.CREDENTIALS, LoginStep.USERNAME, LoginStep.WRONG).contains(judged);
