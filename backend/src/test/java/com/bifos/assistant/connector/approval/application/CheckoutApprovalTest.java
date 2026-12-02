@@ -374,6 +374,12 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         assertThat(handoffs.announceMissed(waiting)).isTrue();
         assertThat(handoffs.announceMissed(waiting)).isFalse();
         assertThat(handoffNotifications()).isEqualTo(1L);
+
+        // 같은 승인이 이어 가다 다시 로그인에서 멈췄다. 앞선 넘기기의 알림은 지금 넘기기의 알림으로 세지 않는다
+        clock.set(clock.instant().plusSeconds(60));
+        jdbc.update("update connector_action set handoff_at = ? where id = ?", Timestamp.from(clock.instant()), waiting.id());
+        assertThat(handoffs.announceMissed(action(answer))).isTrue();
+        assertThat(handoffNotifications()).isEqualTo(2L);
     }
 
 

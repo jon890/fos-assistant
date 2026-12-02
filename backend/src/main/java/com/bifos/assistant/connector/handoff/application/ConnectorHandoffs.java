@@ -125,17 +125,17 @@ public class ConnectorHandoffs {
 
 
     /**
-     * 미룬 채 Control Plane 이 다시 떠 알림이 빠진 로그인 넘기기에 알림과 변경 사건을 낸다(in-chat-login 설계 「실패와 일관성」). 같은 넘기기의 알림이 이미
-     * 있으면(읽었어도) 내지 않는다.
+     * 미룬 채 Control Plane 이 다시 떠 알림이 빠진 로그인 넘기기에 알림과 변경 사건을 낸다(in-chat-login 설계 「실패와 일관성」). 이 넘기기를 적은 뒤의 알림이
+     * 이미 있으면(읽었어도) 내지 않는다. 같은 승인 줄이 여러 번 멈추므로 앞선 넘기기의 알림은 세지 않는다.
      *
      * @return 새로 알렸으면 참
      */
     @Transactional
     public boolean announceMissed(ConnectorAction action) {
         Optional<UUID> conversation = conversations.publicIdOf(action.conversationId());
-        if (conversation.isEmpty() || !notifications.notifyOnce(action.userId(), NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(),
-            "「" + titleOf(action.connectorId()) + "」", new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.get()),
-            action.publicId())) {
+        if (conversation.isEmpty() || !notifications.notifyUnlessSince(action.userId(), NotificationKind.HANDOFF_REQUESTED,
+            HandoffNeed.LOGIN.title(), "「" + titleOf(action.connectorId()) + "」",
+            new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.get()), action.publicId(), action.handoff().at())) {
             return false;
         }
         if (action.status() == ActionStatus.WAITING) {
