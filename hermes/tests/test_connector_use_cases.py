@@ -45,7 +45,7 @@ class ConnectorUseCasesTest(ConnectorGateCase):
     def test_wrong_category_or_icon_leaves_the_case_out(self):
         """범주나 아이콘이 문자열이 아니거나 이름 형식이 아니면 그 사례만 빠진다."""
         for changed in ({"category": "Mail"}, {"category": ""}, {"category": None}, {"icon": 3},
-                        {"icon": "cloud sun"}, {"icon": "x" * 41}):
+                        {"icon": "cloud sun"}, {"icon": "x" * 41}, {"category": "mail\n"}):
             with self.subTest(changed=changed):
                 self.declare([case(1), case(3, **changed), case(2)])
                 self.assertEqual([found["id"] for found in self.catalog()[0]["use_cases"]], ["case-1", "case-2"])
