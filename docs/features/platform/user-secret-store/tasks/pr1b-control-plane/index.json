@@ -1,0 +1,73 @@
+{
+  "name": "pr1b-control-plane",
+  "description": "사용자 비밀값 보관 PR1b. Control Plane 이 연결 값을 연결 줄의 암호문 칸에 두고, 값 표식으로만 실행기에 내주고, 배포 때 보관 파일을 옮긴다",
+  "pr_scope": "설계 PR 나눔 표의 PR1b 줄 전체(두 칸과 마이그레이션, 감싸기, 등록과 해제, 값 표식과 값 받기, 하위 에이전트 끝 소식, 판정 응답, 실행 밖 호출의 값, 옮기기 작업, 저장 거절과 다시 연결 필요 표시)와 카탈로그 transport 칸",
+  "deferred": [
+    {
+      "what": "PR2: 단추 연결의 refresh token 을 암호문의 oauth 칸으로 옮기고 OAuth 파일을 없앤다",
+      "why": "설계 PR 나눔의 값 종류마다 PR 하나",
+      "after": "PR1b 배포와 옮기기 남음 0"
+    },
+    {
+      "what": "PR3: 원격 플러그인을 Control Plane 중계로 붙이고 원격 사본을 없앤다",
+      "why": "설계 PR 나눔",
+      "after": "PR2 배포"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-02",
+  "spec": "docs/features/platform/user-secret-store/spec.md",
+  "design": "docs/features/platform/user-secret-store/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ3",
+    "REQ4",
+    "REQ5",
+    "REQ8",
+    "REQ9",
+    "REQ10"
+  ],
+  "total_phases": 4,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ9",
+        "REQ10"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ4"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ3",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ5",
+        "REQ2"
+      ]
+    }
+  ]
+}
