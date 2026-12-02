@@ -169,8 +169,10 @@ class ConnectorCatalogTest(ConnectorGateCase):
         self.assertEqual(len(body), 1)
         entry = body[0]
         self.assertEqual(set(entry), {"id", "schema", "title", "description", "icon", "link", "readme_url", "link_kind", "fields", "verify",
-                                      "mcp_server", "single_binding", "owner_browser",
+                                      "mcp_server", "transport", "single_binding", "owner_browser",
                                       "owner_browser_login_url", "tools", "skills", "unknown_errors"})
+        # Control Plane 이 바인딩 설치에 값 받기 주소와 값 가운데 무엇을 보낼지 고르는 칸이다(사용자 비밀값 보관 PR1b).
+        self.assertEqual(entry["transport"], "stdio")
         # 글로 선언한 `outcome_unknown` 코드는 재시도 식별자 칸이 없다.
         self.assertEqual(entry["unknown_errors"], {"DEMO_UNKNOWN": None})
         # `icon` 과 `link` 를 선언하지 않은 플러그인은 두 칸이 null 이다.
@@ -1711,7 +1713,7 @@ class RemoteMcpServerTest(ConnectorGateCase):
             self.assertIsNone(manifest[key], key)
         entry = self.catalog()[0]
         self.assertEqual(entry["id"], REMOTE)
-        self.assertNotIn("transport", entry)
+        self.assertEqual(entry["transport"], "http")
         self.assertNotIn(REMOTE_URL, json.dumps(entry))
 
     def test_operator_url_replaces_the_definition_url(self):

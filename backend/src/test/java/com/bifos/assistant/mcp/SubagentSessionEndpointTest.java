@@ -216,7 +216,9 @@ class SubagentSessionEndpointTest {
         HttpResponse<String> wrongRoot = stop(McpCallSigner.subagentStopBody(tokenA, otherRoot, turnRoot, reporting, "completed", "글"));
 
         assertThat(json.readTree(ignored.body())).isEqualTo(json.readTree("{\"result\":\"ignored\"}"));
-        assertThat(resultRow(plain).get("STOPPED_AT")).as("깨울 자식이 아닌 줄은 적지 않는다").isNull();
+        // 깨울 자식이 아닌 줄도 끝 시각은 적는다. 연결 값 받기가 끝난 하위 에이전트를 거절하는 데 쓴다. 결과 글은 깨우기만 쓰므로 적지 않는다.
+        assertThat(resultRow(plain).get("STOPPED_AT")).as("깨울 자식이 아닌 줄은 끝 시각만 적는다").isNotNull();
+        assertThat(resultRow(plain).get("RESULT_TEXT")).isNull();
         assertThat(missing.statusCode()).isEqualTo(404);
         assertThat(json.readTree(missing.body()).path("code").asString()).isEqualTo("SESSION_BINDING_NOT_FOUND");
         assertThat(anonymous.statusCode()).isEqualTo(401);
