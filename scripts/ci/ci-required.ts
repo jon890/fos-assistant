@@ -38,8 +38,8 @@ export const REQUIRED: Required[] = [
   { name: "web", flag: "web", works: ["quality"], requires: "quality", result: (needs) => needs.quality?.outputs?.["web-result"] },
   { name: "e2e", flag: "e2e", works: ["e2e-tests"] },
   { name: "hermes", flag: "hermes", works: ["hermes-connectors", "hermes-python"] },
-  { name: "browser-mobile", flag: "browser", works: ["browser"], shards: "mobile" },
-  { name: "browser-desktop", flag: "browser", works: ["browser"], shards: "desktop" },
+  { name: "browser-mobile", flag: "browser", works: ["browser-backend", "browser"], shards: "mobile" },
+  { name: "browser-desktop", flag: "browser", works: ["browser-backend", "browser"], shards: "desktop" },
 ];
 
 /** works 의 결과를 하나로 합친다. 모두 success 여야 success 다. */

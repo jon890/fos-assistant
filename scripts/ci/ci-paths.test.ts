@@ -345,7 +345,8 @@ test("무거운 job 은 자기 판정 값으로만 돌고, required job 은 판�
       assert.ok(needs.includes(work), `required 가 ${work} 를 기다리지 않는다`);
       const workBody = jobs.get(work) ?? assert.fail(`${work} job 이 없다`);
       if (work === "quality") continue;
-      assert.match(workBody, /^ {4}needs: changes\n {4}if: needs\.changes\.outputs\.([a-z0-9]+) == 'true'\n/m, work);
+      // 같은 판정의 앞 job 결과를 받아 쓰는 job(browser 가 browser-backend 의 묶음을 받는다)은 그 job 도 needs 에 둔다.
+      assert.match(workBody, /^ {4}needs: (changes|\[changes, [a-z0-9, -]+\])\n {4}if: needs\.changes\.outputs\.([a-z0-9]+) == 'true'\n/m, work);
       assert.equal(/needs\.changes\.outputs\.([a-z0-9]+) == 'true'/.exec(workBody)?.[1], flag, work);
     }
     assert.ok(JOBS.includes(flag), flag);

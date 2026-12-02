@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { AGENT_SKILLS, AGENT_SKILLS_DIRECTORY, agentSkillProblems, hostOnlyFindings } from "./agent-skills.ts";
+import { AGENT_SKILLS, AGENT_SKILLS_DIRECTORY, agentSkillProblems, hostOnlyFindings, userSpecificFindings } from "./agent-skills.ts";
 
 const pluginRoot = join(import.meta.dir, "..");
 const connector = JSON.parse(readFileSync(join(pluginRoot, "assistant.json"), "utf8"));
@@ -91,26 +91,21 @@ test("sandbox_env 는 있는 에이전트용 스킬만 가리키고, 값은 실�
   }
 });
 
-test("실행기를 부르는 스킬은 실행기와 작업 폴더에 필요한 env 를 sandbox_env 로 요구한다", () => {
+test("실행기를 부르는 스킬은 sandbox_env 로 CLAUDE_PLUGIN_ROOT 하나만 요구한다", () => {
   // 요구하지 않으면 셸 조건을 보지 않고 늘 설치돼, 셸이 없는 에이전트에서도 돌 수 없는 스킬이 보인다.
+  // 작업 폴더는 기본 자리(`/workspace/career`)를 쓰므로 더 요구하지 않는다(커리어 근거 설계 REQ9).
   for (const directory of agentSkillDirs) {
     if (!readFileSync(join(directory, "SKILL.md"), "utf8").includes("${CLAUDE_PLUGIN_ROOT}")) continue;
     const name = skillNameOf(directory);
-    expect(agentSkills.sandbox_env?.[name] ?? [], name).toEqual(
-      expect.arrayContaining(["CLAUDE_PLUGIN_ROOT", "CAREER_WORKSPACE_ROOT"]),
-    );
+    expect(agentSkills.sandbox_env?.[name], name).toEqual(["CLAUDE_PLUGIN_ROOT"]);
   }
+  for (const [name, names] of Object.entries(agentSkills.sandbox_env ?? {})) expect(names, name).toEqual(["CLAUDE_PLUGIN_ROOT"]);
 });
 
-test("근거 원본 검사를 부르는 스킬은 프로젝트 근거 위치를 sandbox_env 로 요구한다", () => {
-  // `package check-sources` 는 `CAREER_EVIDENCE_DIR` 가 없으면 늘 `unavailable` 이라 스킬이 매번 멈춘다.
-  for (const directory of agentSkillDirs) {
-    const skill = readFileSync(join(directory, "SKILL.md"), "utf8");
-    if (!skill.includes("<CAREER_LOCAL> package check-sources")) continue;
-    const name = skillNameOf(directory);
-    expect(agentSkills.sandbox_env?.[name] ?? [], name).toContain("CAREER_EVIDENCE_DIR");
-  }
-  for (const name of ["application-package-writer", "resume-preparer"]) expect(agentSkills.sandbox_env?.[name], name).toContain("CAREER_EVIDENCE_DIR");
+test("특정 사용자 전제 검사는 옛 근거 저장소와 지운 근거 설정을 잡는다", () => {
+  for (const text of ["근거는 fos-study 저장소에 있다.", "`CAREER_EVIDENCE_DIR` 를 본다.", "<CAREER_LOCAL> package check-sources"])
+    expect(userSpecificFindings("sample.md", text), text).not.toEqual([]);
+  expect(userSpecificFindings("sample.md", "근거는 `<evidenceDir>/index.md` 에 있다.")).toEqual([]);
 });
 
 test("비서용 스킬과 그 sandbox_env 는 커리어 Backend 의 주소와 token 을 요구하지 않는다", () => {
@@ -182,6 +177,7 @@ test("맥락 문서를 쓰는 비서용 스킬은 기억에서 읽고, 같은 �
     "interview-question-prep": ["커리어: 현재 경력", "커리어: 지원 상태"],
     // 맥락 문서를 직접 읽지 않는다. 원고와 근거, 다른 스킬의 기준 문서만 읽는다.
     "resume-review": [],
+    "career-evidence": ["커리어: 현재 경력", "커리어: 역할 선호", "커리어: 지원 상태"],
   };
   expect(Object.keys(titles).sort()).toEqual([...agentSkillNames].sort());
   for (const [name, expected] of Object.entries(titles)) {
@@ -196,15 +192,52 @@ test("맥락 문서를 쓰는 비서용 스킬은 기억에서 읽고, 같은 �
   }
 });
 
-test("맥락 문서가 없으면 실행기를 부르지 않고, 문서를 만드는 스킬을 안내한다", () => {
+test("필요한 정보가 없으면 실행기를 부르지 않고, 정보를 만드는 스킬을 안내한다", () => {
   const connector = readFileSync(join(agentRoot, "career-connector", "SKILL.md"), "utf8");
   expect(connector).toContain("## 맥락 문서 읽고 고치기");
-  for (const name of ["position-recommender", "study-collection", "interview-practice", "application-package-writer", "resume-preparer", "interview-question-prep"]) {
+  const guides: Record<string, string> = {
+    "position-recommender": "`career-evidence` 스킬의 「시작 단계」",
+    "interview-practice": "`career-evidence` 스킬의 「시작 단계」",
+    "application-package-writer": "`career-evidence` 스킬의 「시작 단계」",
+    "resume-preparer": "`career-evidence` 스킬의 「시작 단계」",
+    "study-collection": "`career-connector` 스킬의 「맥락 문서 읽고 고치기」",
+    "interview-question-prep": "`career-connector` 스킬의 「맥락 문서 읽고 고치기」",
+  };
+  for (const [name, guide] of Object.entries(guides)) {
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
     const line = skill.split("\n").find((text) => text.includes("없으면 실행기를 부르지 않"));
-    expect(line, name).toContain("`career-connector` 스킬의 「맥락 문서 읽고 고치기」");
+    expect(line, name).toContain(guide);
     expect(line, name).toContain("끝낸다");
   }
+});
+
+test("근거 스킬은 근거 폴더, 받기, 새 버전, 링크 다시 받기, 필요한 정보 표, 시작 단계를 갖고 네 스킬이 그 표를 읽는다", () => {
+  // 커리어 근거 스펙 REQ1, REQ4, REQ5, DECISION28, DECISION33
+  const skill = readFileSync(join(agentRoot, "career-evidence", "SKILL.md"), "utf8");
+  const sections = [...skill.matchAll(/^## (.+)$/gm)].map((match) => match[1]);
+  for (const section of ["근거 폴더", "근거 받기", "근거 목록 보이기", "새 버전", "근거 지우기", "링크 근거 다시 받기", "청한 일에 필요한 정보", "시작 단계"])
+    expect(sections, section).toContain(section);
+  expect(skill).toContain("<CAREER_LOCAL> evidence extract --input");
+  expect(skill).toContain("<CAREER_LOCAL> workspace paths --json");
+  expect(skill).toContain("previous/");
+  expect(skill).toContain("index.md");
+  expect(skill).toContain("마지막으로 받은 날");
+  expect(skill).toContain("예전 설정의 근거 자리");
+  expect(skill).toContain("memory_remember");
+  expect(skill).toContain("position configure-companies");
+  // 면접 연습은 지원 상태가 없으면 시작 단계로 안내한다. 시작 단계가 그 문서를 만들지 못하면 안내를 따라도 다시 멈춘다.
+  const start = skill.slice(skill.indexOf("## 시작 단계"), skill.indexOf("\n## ", skill.indexOf("## 시작 단계") + 1));
+  const needs = skill.slice(skill.indexOf("## 청한 일에 필요한 정보"), skill.indexOf("## 시작 단계"));
+  for (const title of [...needs.matchAll(/「(커리어: [^」]+)」/g)].map((match) => match[1]!))
+    expect(start, `시작 단계가 「${title}」 초안을 만든다`).toMatch(new RegExp(`초안\\([^)]*「${title}」`));
+  const evidenceHelp = runLocal(["evidence"]);
+  expect(evidenceHelp).toContain("evidence extract --input");
+  for (const name of ["application-package-writer", "resume-preparer", "position-recommender", "interview-practice"]) {
+    const text = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
+    expect(text, name).toContain("`skill_view` 로 `career-evidence` 스킬을 읽고, 그 「청한 일에 필요한 정보」 표에서");
+  }
+  for (const name of ["application-package-writer", "resume-preparer"])
+    expect(readFileSync(join(agentRoot, name, "SKILL.md"), "utf8"), name).toContain("「링크 근거 다시 받기」");
 });
 
 test("GitHub 을 쓰는 요청은 연결 확인 도구를 먼저 부르고 연결이 없으면 단추 연결을 안내한다", () => {
@@ -362,7 +395,7 @@ test("지원 준비 스킬이 적은 package, resume, workspace 하위 명령은
       }
       for (const match of text.matchAll(/<CAREER_LOCAL> workspace ([a-z]+)/g)) expect({ file, command: match[1] }).toEqual({ file, command: "paths" });
     }
-  for (const command of ["package check-sources", "package validate", "package render", "package report", "package question-schema", "resume export", "resume check-html", "resume validate-ledger", "resume build-bundle"])
+  for (const command of ["package validate", "package render", "package report", "package question-schema", "resume export", "resume check-html", "resume validate-ledger", "resume build-bundle"])
     expect([...seen], command).toContain(command);
 });
 

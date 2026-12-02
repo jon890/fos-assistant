@@ -6,7 +6,7 @@ const ran = (result = "success") => ({ result });
 const flags = (value: string) => Object.fromEntries(["backend", "web", "browser", "e2e", "hermes", "quality"].map((flag) => [flag, value]));
 const allRan: Needs = {
   changes: { result: "success", outputs: flags("true") },
-  "backend-tests": ran(), "e2e-tests": ran(), browser: ran(), "hermes-connectors": ran(), "hermes-python": ran(),
+  "backend-tests": ran(), "e2e-tests": ran(), "browser-backend": ran(), browser: ran(), "hermes-connectors": ran(), "hermes-python": ran(),
   quality: { result: "success", outputs: { "web-result": "success" } },
 };
 
@@ -41,7 +41,7 @@ test("브라우저는 판정을 통과해도 폭별 shard 가 모두 한 번씩 
   const browser = verdicts.filter((verdict) => verdict.name.startsWith("browser-"));
   assert.deepEqual(browser.map((verdict) => [verdict.name, verdict.pass]), [["browser-mobile", true], ["browser-desktop", false]]);
   // 브라우저를 돌리지 않았으면 shard 를 보지 않는다.
-  const notRun: Needs = { ...allRan, changes: { result: "success", outputs: { ...flags("true"), browser: "false" } }, browser: ran("skipped") };
+  const notRun: Needs = { ...allRan, changes: { result: "success", outputs: { ...flags("true"), browser: "false" } }, "browser-backend": ran("skipped"), browser: ran("skipped") };
   assert.ok(withShards(judge(notRun), notRun, []).every((verdict) => verdict.pass));
 });
 
