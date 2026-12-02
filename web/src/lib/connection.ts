@@ -148,6 +148,9 @@ export const CONNECTION_ERROR_MESSAGES: Record<string, string> = {
   CONNECTOR_ACTION_EXECUTING:
     "승인한 동작을 실행하는 중이에요. 끝난 뒤 다시 시도해 주세요.",
   CONNECTOR_NOT_CONNECTED: "서비스 연결에서 연결을 확인해 주세요.",
+  // 연결 값을 암호화해 저장할 수 없다(KEK 가 없다). 다시 해도 같으니 관리자에게 알리게 한다.
+  SECRET_STORE_UNAVAILABLE:
+    "지금은 연결 값을 저장할 수 없어요. 관리자에게 알려 주세요.",
   CONNECTOR_OAUTH_NOT_CONFIGURED:
     "관리자가 아직 단추 연결을 설정하지 않았어요. 값을 직접 입력해 연결해 주세요.",
   CONNECTOR_PROFILE_NOT_READY:

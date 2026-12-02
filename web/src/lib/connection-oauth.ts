@@ -222,7 +222,10 @@ export function safeOAuth(value: unknown): ConnectorOAuth | null {
   };
 }
 
-/** 연결의 `auth` 다. 없거나 틀리면 직접 입력으로 읽는다. */
+/**
+ * 연결의 `auth` 다. 없거나 틀리면 직접 입력으로 읽는다.
+ * 직접 입력 연결도 값을 옮기지 못하면 다시 연결 필요가 된다(docs/features/platform/user-secret-store/design.md).
+ */
 export function safeAuth(value: unknown): ConnectionAuth {
   const item = object(value);
   if (
@@ -230,7 +233,12 @@ export function safeAuth(value: unknown): ConnectionAuth {
     typeof item.provider !== "string" ||
     !PROVIDER_PATTERN.test(item.provider)
   )
-    return { method: "manual", provider: null, reconnectRequired: false };
+    return {
+      method: "manual",
+      provider: null,
+      reconnectRequired:
+        item?.method === "manual" && item.reconnectRequired === true,
+    };
   return {
     method: "oauth",
     provider: item.provider,

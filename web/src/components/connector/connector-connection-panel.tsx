@@ -347,6 +347,11 @@ export function ConnectorConnectionPanel({
             busy={busy || !canStart}
             onRetry={() => void connectWithOAuth()}
           />
+          {auth.method === "manual" && auth.reconnectRequired ? (
+            <Notice variant="warning" role="status">
+              저장해 둔 연결 값을 옮기지 못했어요. 값을 다시 넣어 연결해 주세요.
+            </Notice>
+          ) : null}
           {!available ? (
             <Notice variant="info" role="status">
               지금은 쓸 수 없어요. 연결을 해제할 수만 있어요.
