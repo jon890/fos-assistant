@@ -1,5 +1,6 @@
 """플러그인을 붙이고 뗄 때 셸 마운트와 스킬 설치가 함께 바뀌는지 확인한다."""
 
+import hashlib
 import json
 import os
 from unittest import mock
@@ -67,7 +68,11 @@ class ConnectorMountTest(support.ProfileApiRouteTest):
         self.assertEqual(before["docker_forward_env"], [])
         self.assertEqual(before["credential_files"], [])
         self.assertTrue((self.root / "alice/skills/demo-runner/SKILL.md").is_file())
-        self.assertNotIn("terminal", self.saved_config())
+        self.save_sandbox_key(profile="owner", owner="user-2")
+        other_terminal = self.saved_config()["terminal"]
+        self.assertNotIn(self.mount, other_terminal["docker_volumes"])
+        self.assertNotIn(ROOT_ENV, other_terminal.get("docker_env", {}))
+        self.assertNotEqual(other_terminal["docker_volumes"][0], before["docker_volumes"][0])
 
         body = {"profile": "alice", "sandbox_owner": "user-1", "config": {
             "platform_toolsets": self.alice_config()["platform_toolsets"],
@@ -82,6 +87,21 @@ class ConnectorMountTest(support.ProfileApiRouteTest):
         self.assertNotEqual(after["docker_shared_container_key"], before["docker_shared_container_key"])
         self.assertEqual(after["docker_volumes"][0], before["docker_volumes"][0])
         self.assertFalse((self.root / "alice/skills/demo-runner").exists())
+
+    def test_missing_attachment_directory_blocks_only_binding_that_needs_the_new_mount(self):
+        before = self.terminal()
+        key = hashlib.sha256(b"user-1").hexdigest()
+        (self.attachment_root / "users" / key).rmdir()
+
+        plain = self.bind(plugin=support.OTHER, vault="c2", owner="user-1")
+        self.assertEqual(plain.status_code, 200, plain.body)
+        self.assertEqual(self.terminal(), before)
+
+        needs_mount = self.bind(owner="user-1")
+        self.assertEqual(needs_mount.status_code, 409, needs_mount.body)
+        self.assertEqual(needs_mount.body["code"], "sandbox_unavailable")
+        self.assertFalse((self.root / "alice/skills/demo-runner").exists())
+        self.assertEqual(self.terminal(), before)
 
     def test_detach_without_owner_leaves_terminal_as_it_was(self):
         self.attach_demo()

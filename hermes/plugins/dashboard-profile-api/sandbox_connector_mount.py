@@ -63,13 +63,16 @@ def _verify_installation(root: pathlib.Path) -> None:
         os.close(directory)
 
 
+def _requires_plugin_root(manifest: dict) -> bool:
+    return any(PLUGIN_ROOT_ENV in required for required in (manifest.get("agent_skills") or {}).values())
+
+
 def _sandbox_connector_mount(host_root: str | None, bound, env: dict) -> str | None:
     """붙인 플러그인의 요구를 보고 복사한 정책 env 를 보정한다."""
     from .connector_manifest import _connector_manifest, _connector_roots
 
     manifests = {plugin: _connector_manifest(plugin) for plugin in bound}
-    requested = [plugin for plugin, manifest in manifests.items() if manifest is not None
-                 and any(PLUGIN_ROOT_ENV in required for required in manifest["agent_skills"].values())]
+    requested = [plugin for plugin, manifest in manifests.items() if manifest is not None and _requires_plugin_root(manifest)]
     # 새 정책에서는 읽지 못한 바인딩도 설치본 요구를 확인할 수 없으므로 정책 env 로 우회하지 않는다.
     if len(requested) > 1 or (host_root is not None and any(manifest is None for manifest in manifests.values())):
         env.pop(PLUGIN_ROOT_ENV, None)
