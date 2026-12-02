@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.task.config.TaskProperties;
@@ -39,6 +40,7 @@ public class TaskFiring {
     /** 하루 발화 수를 세는 기간이다. */
     private static final Duration DAY = Duration.ofHours(24);
 
+    private final ServiceTimeProperties serviceTime;
     private final TaskRepository tasks;
     private final TaskRunRepository runs;
     private final ProactiveCheckRepository checks;
@@ -53,7 +55,7 @@ public class TaskFiring {
      * @return 새로 만든 발화 줄 수. 건너뛴 줄도 센다
      */
     public int fireDue(Instant now) {
-        List<Long> due = tasks.findDueIds(now, TaskState.ACTIVE);
+        List<Long> due = tasks.findDueIds(now, TaskState.ACTIVE, serviceTime.zone().getId());
         int created = 0;
         for (Long taskId : due) {
             try {
@@ -83,7 +85,10 @@ public class TaskFiring {
         if (task.state() != TaskState.ACTIVE) {
             return false;
         }
-        ZoneId zone = task.zone();
+        ZoneId zone = serviceTime.zone();
+        if (task.type() == TriggerType.CRON && !zone.getId().equals(task.timeZone())) {
+            return false;
+        }
         CronExpression cron = task.type() == TriggerType.CRON ? TaskSchedule.parseCron(task.cronExpr()) : null;
         Instant scheduled = task.nextFireAt();
         boolean late = scheduled.plus(properties.missedGrace()).isBefore(now);

@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.orchestration.application.SkillDelegations;
 import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
 import com.bifos.assistant.task.application.dto.ConnectorTaskRoute;
@@ -72,6 +73,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
     /** 실행 시각 줄의 시각 모양이다. 작업 시간대의 ISO 8601 이다. */
     private static final DateTimeFormatter TIME = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
 
+    private final ServiceTimeProperties serviceTime;
     private final TaskRepository tasks;
     private final AppUserRepository users;
     private final SignInRevocation revocation;
@@ -223,7 +225,10 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
         Optional<Task> existing = tasks.findByConnectorTaskForUpdate(userId, connectorId, declared.id());
         if (existing.isPresent()) {
             if (resume) {
-                existing.get().resumeForConnector(nextOf(existing.get(), now));
+                Task task = existing.get();
+                if (task.resumeForConnector(nextOf(task, now))) {
+                    task.alignZone(serviceTime.zone(), task.nextFireAt());
+                }
             }
             return;
         }
@@ -237,7 +242,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
             return;
         }
         Task task = Task.fromConnector(userId, primary.get().id(), connectorId, declared.id(), declared.title(), declared.instruction());
-        task.reschedule(TriggerType.CRON, declared.cron(), null, BriefingSchedules.ZONE, next);
+        task.reschedule(TriggerType.CRON, declared.cron(), null, serviceTime.zone(), next);
         task.changeMissedPolicy(MissedPolicy.SKIP);
         tasks.saveAndFlush(task);
     }
@@ -247,11 +252,11 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
      * 선언한 cron 의 지금 뒤 첫 시각이다. 뜻이 틀리거나, 다시 오지 않거나, 사람이 만드는 작업처럼 반복 간격이 {@code minInterval} 보다 짧은
      * cron 이면 로그를 남기고 null 이다. 잦은 선언 하나가 사용자의 하루 발화 한도를 먼저 쓰지 않게 한다.
      */
-    private static Instant firstFire(ConnectorScheduledTask declared, Instant now, Duration minInterval) {
+    private Instant firstFire(ConnectorScheduledTask declared, Instant now, Duration minInterval) {
         try {
             CronExpression cron = TaskSchedule.parseCron(declared.cron());
-            TaskSchedule.requireMinInterval(cron, BriefingSchedules.ZONE, now, minInterval);
-            Instant next = TaskSchedule.nextAfter(cron, BriefingSchedules.ZONE, now);
+            TaskSchedule.requireMinInterval(cron, serviceTime.zone(), now, minInterval);
+            Instant next = TaskSchedule.nextAfter(cron, serviceTime.zone(), now);
             if (next == null) {
                 log.warn("다시 오지 않는 cron 이라 정기 작업을 만들지 않았다 key={}", declared.id());
             }
@@ -264,11 +269,11 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
 
 
     /** 사람이 고쳤을 수 있는 그 줄의 시각으로 지금 뒤 첫 시각을 낸다. 지난 한 번 시각이면 null 이다. */
-    private static Instant nextOf(Task task, Instant now) {
+    private Instant nextOf(Task task, Instant now) {
         if (task.type() == TriggerType.ONCE) {
             return task.fireAt() != null && task.fireAt().isAfter(now) ? task.fireAt() : null;
         }
-        return TaskSchedule.nextAfter(TaskSchedule.parseCron(task.cronExpr()), task.zone(), now);
+        return TaskSchedule.nextAfter(TaskSchedule.parseCron(task.cronExpr()), serviceTime.zone(), now);
     }
 
 

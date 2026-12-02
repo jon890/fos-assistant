@@ -22,8 +22,8 @@ class BriefingColumnsMigrationTest {
             statement.executeUpdate("INSERT INTO connector_connection (id) VALUES (1)");
             statement.executeUpdate("INSERT INTO proactive_check (id) VALUES (1)");
 
-            apply(statement, "V20261201234805__connector_briefing_enabled.sql");
-            apply(statement, "V20261201234806__briefing_delegate_agent_ids.sql");
+            apply(statement, "V20261201234807__connector_briefing_enabled.sql");
+            apply(statement, "V20261201234808__briefing_delegate_agent_ids.sql");
 
             try (var row = statement.executeQuery("SELECT briefing_enabled FROM connector_connection WHERE id = 1")) {
                 assertThat(row.next()).isTrue();

@@ -1,3 +1,5 @@
+import { SERVICE_TIME_ZONE, serviceLocalDateTime } from "./service-time.ts";
+
 /** 이름이 없는 사건은 목표나 preview로 구분하고, 긴 본문은 코드 포인트 단위로 줄인다. */
 export function subagentLabel(
   name: string | null | undefined,
@@ -79,10 +81,10 @@ export function formatWhen(value: string): string {
 
   const now = new Date();
   const isToday =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate();
+    serviceLocalDateTime(date).slice(0, 10) ===
+    serviceLocalDateTime(now).slice(0, 10);
   return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: SERVICE_TIME_ZONE,
     ...(isToday ? {} : { month: "2-digit", day: "2-digit" }),
     hour: "2-digit",
     minute: "2-digit",
