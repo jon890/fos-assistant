@@ -2,12 +2,15 @@ package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -64,6 +67,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -104,6 +108,12 @@ class SpecialistAgentCreatorTest {
         true,
         false,
         null);
+    private static final String SHELL = "demo-shell";
+    /** 에이전트용 스킬이 셸 env 를 요구하는 플러그인이다(ADR-20261201 / specialist-sandbox). */
+    private static final ConnectorManifest SHELL_MANIFEST = new ConnectorManifest(
+        SHELL, "셸 메모", "", DEMO_MANIFEST.fields(), "list_scopes", "shell", 2, DEMO_MANIFEST.tools(), List.of(),
+        ConnectorAppearance.NONE, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null,
+        null, true);
     private static final AgentIntroduction INTRODUCTION = AgentIntroduction.of("메모 담당", "메모 일을 맡아요", "📝", null);
 
     @Autowired
@@ -156,12 +166,12 @@ class SpecialistAgentCreatorTest {
 
     @BeforeEach
     void setUp() {
-        when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, SINGLE_MANIFEST));
+        when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, SINGLE_MANIFEST, SHELL_MANIFEST));
         when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
             .thenReturn(new InstallResult(false, false, true));
-        when(connector.unbindConnector(anyString(), anyString())).thenReturn(new InstallResult(false, false));
+        when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
@@ -334,7 +344,7 @@ class SpecialistAgentCreatorTest {
         connect(owner, DEMO);
         Agent assistant = plainAgent(owner, "비서");
         bindingService.bind(owner, assistant.code(), DEMO);
-        when(connector.unbindConnector(eq(assistant.hermesProfile()), anyString()))
+        when(connector.unbindConnector(eq(assistant.hermesProfile()), anyString(), anyString()))
             .thenThrow(new IllegalStateException("떼지 못했다"));
 
         assertCode(() -> creator.create(owner, DEMO, INTRODUCTION, true), ErrorCode.CONNECTOR_OPERATION_FAILED);
@@ -375,6 +385,61 @@ class SpecialistAgentCreatorTest {
 
         assertThat(made.detachedFrom()).extracting(BoundAgentSummary::agentCode).containsExactly(primary.code());
         assertThat(bindingsOf(primary)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("셸이 필요한 플러그인이면 붙이기 전에 셸, 파일, 코드 실행을 실행 공간 안에서 켠다")
+    void shellPluginEnablesSandboxToolsetsBeforeBinding() {
+        CurrentUser owner = member();
+        connect(owner, SHELL);
+
+        SpecialistAgent made = creator.create(owner, SHELL, INTRODUCTION, false);
+
+        String profile = agents.findByCode(made.agentCode()).orElseThrow().hermesProfile();
+        InOrder order = inOrder(toolsets, connector);
+        order.verify(toolsets).writeApiServerInSandbox(
+            eq(profile), argThat(list -> list.containsAll(List.of("terminal", "file", "code_execution"))), nullable(String.class));
+        order.verify(connector).bindConnector(eq(profile), anyString(), anyString(), anyString(), nullable(String.class));
+        assertThat(made.connection().bound()).isTrue();
+        assertThat(made.shellEnabled()).as("셸을 실제로 켰다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("실행 공간 정책이 받지 않거나(409) 쓰기가 실패하면 셸 없이 만들어 붙인다")
+    void shellRefusalOrFailureStillCreatesAndBinds() {
+        for (RuntimeException failure : List.of(
+            new ApiException(ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "unlisted profile"),
+            new IllegalStateException("dashboard down"))) {
+            CurrentUser owner = member();
+            connect(owner, SHELL);
+            doThrow(failure).when(toolsets).writeApiServerInSandbox(anyString(), anyList(), nullable(String.class));
+
+            SpecialistAgent made = creator.create(owner, SHELL, INTRODUCTION, false);
+
+            Agent stored = agents.findByCode(made.agentCode()).orElseThrow();
+            assertThat(made.connection().bound()).as(failure.getClass().getSimpleName()).isTrue();
+            assertThat(made.shellEnabled()).as("셸 없이 만들었다 " + failure.getClass().getSimpleName()).isFalse();
+            assertThat(bindingsOf(stored)).hasSize(1);
+            verify(toolsets, never()).writeApiServer(
+                eq(stored.hermesProfile()), argThat(list -> list.contains("terminal")), any());
+        }
+    }
+
+
+    @Test
+    @DisplayName("셸이 필요하지 않은 플러그인이면 셸을 켜지 않는다")
+    void plainPluginDoesNotEnableShell() {
+        CurrentUser owner = member();
+        connect(owner, DEMO);
+
+        SpecialistAgent made = creator.create(owner, DEMO, INTRODUCTION, false);
+
+        String profile = agents.findByCode(made.agentCode()).orElseThrow().hermesProfile();
+        assertThat(made.shellEnabled()).isFalse();
+        verify(toolsets, never()).writeApiServerInSandbox(eq(profile), anyList(), any());
+        verify(toolsets, never()).writeApiServer(eq(profile), argThat(list -> list.contains("terminal")), any());
     }
 
 

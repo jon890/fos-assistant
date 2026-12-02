@@ -8,7 +8,7 @@ package com.bifos.assistant.connector.financial.application.dto;
  * @param orderLimit 그 통화의 한 건 금액 상한
  * @param quantityLimit 한 건 수량 상한
  * @param dailyLimit 그 통화의 하루 합계 상한
- * @param spentToday KST 오늘 승인한 그 통화 주문의 금액 합
+ * @param spentToday 서비스 시간대의 오늘 승인한 그 통화 주문의 금액 합
  * @param remainingToday 하루 합계 상한에서 오늘 쓴 금액을 뺀 값. 0 보다 작지 않다
  */
 public record FinancialLimitStatus(

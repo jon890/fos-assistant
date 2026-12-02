@@ -11,7 +11,7 @@ public enum MemoryRememberOutcome {
     /** 같은 제목과 본문이 이미 저장돼 있다. */
     ALREADY_KNOWN,
     /**
-     * 같은 제목과 본문이 저장돼 있지만 다른 기억이 대체해 실리지 않는다(ADR-20261102 / table-reduce-r2).
+     * 같은 제목과 본문이 저장돼 있지만 다른 기억이 대체해 실리지 않는다(ADR-20261202 / table-drop-steps).
      */
     SUPERSEDED_BEFORE,
     /** 같은 제목과 본문의 제안이 이미 있다. */

@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>모양은 {@code {"days": [...], "attempts": [...]}} 다. {@code days} 는 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶는다.
  * 그래서 항목 수는 90일 × 종류와 까닭의 쌍 수를 넘지 못하고, 막은 꺼내기가 몰려도 그날 그 까닭의 수만 늘어 다른 기록을 밀어내지 않는다.
  * 개수로 자르지 않고 90일로만 자른다. {@code attempts} 는 최근 1시간에 실제로 다시 로그인을 시도한 시각이고 다시 로그인(PR3)이
- * 더한다. 여기서는 읽고 쓰고 1시간이 지난 것을 뺀다.
+ * 더한다({@link #attempt}). 1시간이 지난 것은 뺀다.
  *
  * <p>아이디, 비밀번호, 대화와 실행 번호, 화면 글을 담지 않는다. 바꾸는 메서드는 새 값을 돌려준다.
  */
@@ -121,6 +121,20 @@ public final class SavedLoginHistory {
             next.add(new Day(day, kind, result, 1, now));
         }
         return new SavedLoginHistory(next, attempts).pruned(now);
+    }
+
+
+    /** 실제로 다시 로그인을 시도한 시각을 더하고 1시간이 지난 시도를 뺀다. 상한 판정이 이것만 센다. */
+    public SavedLoginHistory attempt(Instant now) {
+        List<Instant> next = new ArrayList<>(attempts);
+        next.add(now);
+        return new SavedLoginHistory(days, next).pruned(now);
+    }
+
+
+    /** 최근 1시간 안의 시도 수다. */
+    public int recentAttempts(Instant now) {
+        return pruned(now).attempts.size();
     }
 
 

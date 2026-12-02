@@ -15,11 +15,11 @@ from test_connector_manifest import ConnectorGateCase
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-CONNECTORS = ROOT / "connectors"
+CONNECTORS = REPO / "connectors"
 
 
 def repository_plugins() -> list[pathlib.Path]:
-    """`hermes/connectors/*` 의 플러그인과 `package.ts` 의 `EXTERNAL_SOURCES` 가 가리키는 플러그인이다."""
+    """`connectors/*` 의 플러그인과 `package.ts` 의 `EXTERNAL_SOURCES` 가 가리키는 플러그인이다."""
     roots = sorted(path.parent.parent for path in CONNECTORS.glob("*/.claude-plugin/plugin.json"))
     source = (CONNECTORS / "package.ts").read_text(encoding="utf-8")
     declared = re.search(r"EXTERNAL_SOURCES\s*=\s*\[([^\]]*)\]", source)

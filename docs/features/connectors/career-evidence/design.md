@@ -106,22 +106,23 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 - 한 profile 에 `CLAUDE_PLUGIN_ROOT` 를 선언한 플러그인이 둘 이상 붙으면 마운트하지 않고 정책 `profiles[*].env` 에서 온 같은 이름도 최종 `docker_env` 에서 뺀다. 선언한 플러그인이 하나이고 `connector_root` 가 설정되어 있으면 검사에 성공한 설치본의 경로만 넣는다. Hermes 쪽 경로 설정이 없거나 설치본을 열지 못하거나 링크 등 경로 검사에 실패하면 마운트하지 않고 정책 값도 최종 `docker_env` 에서 뺀다. 이때 스킬 설치는 `sandbox_env_missing` 으로 건너뛴다. 충돌이 없고 `connector_root` 를 아직 설정하지 않은 운영 profile 은 정책 값을 그대로 쓴다.
 - 붙이기와 떼기가 셸 설정이 docker 인 profile 의 `terminal:` 을 다시 쓴다. 컨테이너 키의 지문이 바뀌어 새 컨테이너가 뜨고, `/workspace` 는 호스트 디렉터리라 남는다.
 - `_sandbox_terminal` 은 실행 공간 주인 값이 있어야 돈다. 붙이기 요청에는 이미 있고 떼기 요청(`HttpHermesConnectorClient` 의 떼기 본문)에는 없으므로 Control Plane 이 떼기 본문에도 `sandbox_owner` 를 넣는다. 대시보드는 주인 값 없는 떼기를 받으면 `terminal:` 을 다시 쓰지 않는다. 남은 마운트는 읽기 전용 설치본이라 해가 없고 다음 도구 저장이나 붙이기에서 빠진다. 배포는 대시보드 plugin 이 먼저다(rule-66).
+- 첨부 경로를 확인하지 못하면 새 설치본 마운트가 필요한 붙이기는 409로 거절한다. 일반 플러그인의 붙이기와 떼기는 기존 셸 설정을 유지한 채 진행한다.
 - 스킬 설치 판정(`_shell_reasons`)은 지금처럼 셸 설정의 `docker_env` 만 본다. 순서는 「`terminal:` 다시 쓰기, 스킬 판정」 이다.
 - 비밀값은 넣지 않는다. 설치본은 추적 파일과 빌드한 `dist/` 뿐이고 연결 값은 보관 파일에 있다.
 - 마운트 원본이 배포 산출물만 가리키게 하는 검사는 셋이다.
   - 대시보드 plugin 이 마운트를 만들 때마다 Hermes 쪽 플러그인 root 를 첨부 디렉터리처럼 링크를 따르지 않고 조각마다 열어(`O_NOFOLLOW`) 실제 경로가 Hermes 쪽 묶음 루트 바로 아래의 그 플러그인 디렉터리인지 보고, 그 아래 트리에 링크가 하나라도 있으면 붙이지 않는다. 묶음 루트 자체나 그 위는 붙이지 않고 플러그인 디렉터리 하나만 붙인다.
-  - 묶음 빌더(`hermes/connectors/package.ts`)가 플러그인 디렉터리에 넣는 것을 추적 파일과 `dist/` 로 한정하고, 묶음 검사(`scripts/ci/check-connector-package.ts`)가 `.env`, 보관 파일, key 파일, 링크가 없음을 본다.
+  - 묶음 빌더(`connectors/package.ts`)가 플러그인 디렉터리에 넣는 것을 추적 파일과 `dist/` 로 한정하고, 묶음 검사(`scripts/ci/check-connector-package.ts`)가 `.env`, 보관 파일, key 파일, 링크가 없음을 본다.
   - Docker 호스트 쪽 `connector_root` 가 Hermes 쪽 묶음 루트와 같은 디렉터리라는 것은 `skill_root` 와 같은 운영 계약이다. 대시보드는 호스트 경로를 열 수 없어 검사하지 못한다. `fos-home-infra` 의 배포 확인 항목에 「두 경로가 같은 묶음 이미지 내용인지」 를 더한다.
 
 ### 전문 에이전트의 셸
 
 - 새 manifest 칸을 두지 않는다. `agent_skills.sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인으로 본다. 카탈로그가 이미 `agent_skills[].sandbox_env` 를 내므로(`_catalog_agent_skills`) Control Plane 의 카탈로그 해석(`ConnectorCatalogDecoder`)이 그 값을 읽어 `ConnectorManifest` 에 둔다. 기존 칸 `sandbox_required`(실행 공간 정책이 적용되는 profile 에만 붙이기)와는 뜻이 달라 쓰지 않는다.
 - `SpecialistAgentCreator.create` 의 순서는 「만들기, 성격 틀, 셸 켜기, 붙이기, 떼기」 다. 셸 켜기는 `AgentDefaultToolsets` 와 같은 쓰기(`require_sandbox: true`)로 `terminal`, `file`, `code_execution` 을 켠다. 409 면 켜지 않고 이어 간다. 그 밖의 실패도 셸 없이 이어 간다.
-- 처음 연결의 자동 만들기, 「다시 만들기」, 만들기 제안의 「만들기」 가 모두 `create` 를 지나므로 같은 규칙이다(스펙 DECISION40). 이미 있는 에이전트의 도구는 건드리지 않는다.
+- 처음 연결의 자동 만들기, "다시 만들기", 만들기 제안의 "만들기", 대화의 승인 카드(`ConnectorAttachRunner`)가 모두 `create` 를 지나므로 같은 규칙이다(스펙 DECISION40). 이미 있는 에이전트의 도구는 건드리지 않는다. `create` 는 셸을 실제로 켰는지 돌려주고, 승인 카드는 켰을 때만 결과 줄에 켠 도구를 덧붙인다.
 - 새 응답 칸을 두지 않는다. 화면은 저장된 상태에서 안내를 정한다. 단추 연결로 돌아왔거나 화면을 다시 열어 자동 만들기 결과가 없어도 같은 안내가 보이게 하려는 것이다.
 - 셸 경고는 전문 에이전트의 실제 도구 상태로 정한다. 그 에이전트의 켜진 도구에 `terminal` 이 있으면 셸 확인 창과 같은 경고를 보인다. 셸이 켜져도 env 가 모자라 스킬이 빠질 수 있으므로(`sandbox_env_missing`) 빠진 스킬로 셸 여부를 짐작하지 않는다.
 - 기능 제한은 바인딩의 빠진 스킬(`skippedSkills`)로 안내한다. 셸이 꺼졌으면 「이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요」, 셸은 켜졌는데 스킬이 빠졌으면 지금의 `skippedSkillMessages` 문구를 보인다.
-- 연결 화면의 응답에 그 전문 에이전트의 도구 상태와 바인딩의 `skippedSkills` 가 없으면 연결 요약에 더한다.
+- 바인딩의 `skippedSkills` 와 셸이 필요한 플러그인인지(`needsShell`)는 연결 응답에 더한다. 전문 에이전트의 도구 상태는 연결 응답에 넣지 않고 화면이 이미 있는 에이전트 도구 조회(`GET /api/v1/agents/{code}/tools`)로 한 번 읽는다. 연결 화면은 반영을 기다리며 연결을 다시 읽으므로, 연결 응답에 넣으면 그때마다 바인딩 수만큼 Hermes 를 부른다.
 
 ### 시작 단추
 
@@ -179,7 +180,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | [`attachment.md`](../../chat/attachment/README.md) | 「대화 문서 첨부」 절, 받는 형식, 입력 구역, 화면, 맡길 때 저장하는 원문 첨부 | PR2 |
 | [`connector.md`](../connector/README.md) | 「커리어 플러그인 이전 설계」 의 근거와 운영 값, 오류 코드 표의 `CAREER_CONFIG`, 「연결 뒤 전문 에이전트에 붙이기」 의 셸 안내와 시작 단추 | PR1, PR4, PR5 |
 | [`agent-team.md`](../../agent/agent-team/README.md) | 「전문 에이전트 만들기」 의 셸 켜기와 빠진 스킬 안내, 「비서에서 뗀 서비스 맡기기」 의 `with_user_message` | PR2, PR4 |
-| [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) | `start_use_case` 칸, `agent_skills.sandbox_env` 가 전문 에이전트의 셸을 정한다는 문장, `sandbox_env` 의 `CLAUDE_PLUGIN_ROOT` 를 대시보드가 준다는 문장 | PR3, PR4 |
+| [`connectors/README.md`](../../../../connectors/README.md) | `start_use_case` 칸, `agent_skills.sandbox_env` 가 전문 에이전트의 셸을 정한다는 문장, `sandbox_env` 의 `CLAUDE_PLUGIN_ROOT` 를 대시보드가 준다는 문장 | PR3, PR4 |
 | [`hermes/README.md`](../../../../hermes/README.md) | 「셸 실행 공간」 표의 `connector_root`, 대시보드 env 표의 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` | PR3 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 「chat_attachment」 의 `content_type` 값 | PR2 |
 | [ADR-20261120 / plugin-agent-skills](../../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) | 「실행기는 운영이 붙인다」 부분을 새 ADR 이 대체한다는 줄 | 이 PR |
@@ -212,7 +213,7 @@ LinkedIn·원티드 반영은 [profile-browser-sync 설계](../../browser/profil
 | 플러그인 설치본을 대시보드 plugin 이 붙인다 | architecture | [ADR-20261201 / plugin-sandbox-mount](../../../../hermes/docs/adr/ADR-20261201-plugin-sandbox-mount.md). [ADR-20261120 / plugin-agent-skills](../../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) 의 한 부분을 대체한다 | `hermes/README.md` 「셸 실행 공간」, `sandbox.py` |
 | 선언한 플러그인의 전문 에이전트를 셸과 함께 만든다 | architecture | [ADR-20261201 / specialist-sandbox](../../../adr/ADR-20261201-specialist-sandbox.md). 관리자 등급 도구를 사람의 고르기 없이 켜는 예외다 | `agent-team.md` 「전문 에이전트 만들기」 |
 | 문서 첨부 | domain-policy | 필요 없음. ADR-091 의 저장과 권한 규칙을 그대로 쓰고 형식만 넓힌다. 개정 줄만 단다 | `attachment.md` |
-| 시작 단추 | architecture | 필요 없음. 기존 `use_cases` 와 사용 사례 탭의 길을 쓴다 | `hermes/connectors/README.md` |
+| 시작 단추 | architecture | 필요 없음. 기존 `use_cases` 와 사용 사례 탭의 길을 쓴다 | `connectors/README.md` |
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |

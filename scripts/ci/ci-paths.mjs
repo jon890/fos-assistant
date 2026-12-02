@@ -4,7 +4,7 @@
 //   node scripts/ci/ci-paths.mjs changes  바뀐 파일로 job 마다 true/false 를 GITHUB_OUTPUT 에 쓴다
 //   node scripts/ci/ci-paths.mjs gate     CHANGES_RESULT, SHOULD_RUN, JOB_RESULT 로 필수 검사의 통과를 정한다
 //
-// 규칙과 까닭은 docs/adr/ADR-20261012-ci-path-filter.md 가 갖는다.
+// 규칙과 까닭은 docs/adr/ADR-20261202-ci-job-selection.md 가 갖는다.
 // 어느 규칙에도 맞지 않는 파일은 모든 job 을 돌린다. 새 디렉터리나 설정 파일이 검사를 건너뛰게 두지 않는다.
 // CI 의 changes job 은 의존을 설치하지 않으므로 Node 내장 모듈만 쓴다.
 import { execFileSync } from "node:child_process";
@@ -30,9 +30,10 @@ export const RULES = [
   [/^scripts\/ci\/ci-paths\.mjs$/, ALL],
   // 스킬 본문은 실행에 주입하므로 설명 문서와 달리 Hermes 관련 검사를 돌린다.
   [/^hermes\/.*\/skills\/.*\.md$/, ["backend", "e2e", "hermes", "quality"]],
+  [/^connectors\/(?!career\/)[^/]+\/(?:.*\/)?skills\/.*\.md$/, ["backend", "e2e", "hermes", "quality"]],
   // Hermes 계약 문서와 커넥터 README 존재 여부는 hermes 테스트의 입력이다.
   [/^hermes\/docs\/hermes-contract\.md$/, ["hermes"]],
-  [/^hermes\/connectors\/[^/]+\/README\.md$/, ["hermes"]],
+  [/^connectors\/(?!career\/)[^/]+\/README\.md$/, ["hermes"]],
   [/^\.github\/CODEOWNERS$/, ["hermes"]],
 
   // 어느 job 의 입력도 아닌 문서다. 문서를 읽는 테스트는 언제나 도는 unit 에 있다.
@@ -60,8 +61,9 @@ export const RULES = [
   // 커리어 모듈의 설치 단위(plugin/)와 로컬 실행기 소스(scripts/, config/, public/)는 hermes-connectors 가 검사한다.
   [/^connectors\/career\//, ["hermes"]],
   // 플러그인 카드 검사가 실제 manifest 와 아이콘을 읽는다.
-  [/^hermes\/connectors\/[^/]+\/(assistant\.json|[^/]+\.svg)$/, ["backend", "browser", "e2e", "hermes", "quality"]],
-  // backend 테스트가 커넥터와 plugin 원본을 읽는다. Hermes 만 바꾸면 브라우저 shard 는 건너뛴다.
+  [/^connectors\/[^/]+\/(assistant\.json|[^/]+\.svg)$/, ["backend", "browser", "e2e", "hermes", "quality"]],
+  // backend 테스트가 플러그인과 plugin 원본을 읽는다. 플러그인이나 Hermes 만 바꾸면 브라우저 shard 는 건너뛴다.
+  [/^connectors\//, ["hermes", "backend", "e2e", "quality"]],
   [/^hermes\//, ["hermes", "backend", "e2e", "quality"]],
 
   // 저장소 규칙 검사와 가짜 Hermes·테스트 부품의 단위 테스트, 스크립트 옆의 테스트는 언제나 도는 unit 에 있다.
@@ -137,7 +139,7 @@ export function gate({ changes, run, result }) {
 /**
  * PR 판정에서 느린 검사를 뺀다. 전체 검사 라벨이 붙었으면 그대로 둔다.
  * keep 에 든 느린 job 은 라벨이 없어도 판정대로 돌린다.
- * 화면 회귀는 정기 실행이 하루 안에 잡는다. 결정과 까닭은 ADR-20261012-ci-path-filter 가 갖는다.
+ * 화면 회귀는 정기 실행이 하루 안에 잡는다. 결정과 까닭은 ADR-20261202-ci-job-selection 이 갖는다.
  */
 export function withoutSlow(result, full, keep = []) {
   if (full) return result;

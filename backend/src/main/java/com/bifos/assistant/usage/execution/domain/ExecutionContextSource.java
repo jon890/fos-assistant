@@ -18,7 +18,7 @@ import org.springframework.data.domain.Persistable;
  * 실행 하나에 실은 문맥 항목의 참조 한 줄이다. 어느 답에 어느 기록이 들어갔는지 나중에 찾으려고 남긴다(ADR-071).
  *
  * <p>제목과 본문을 담는 칸을 두지 않는다. {@code sourceRef} 로 원래 기록을 다시 찾는다. {@code source}, {@code bodyMode},
- * {@code freshness} 는 문맥 묶음의 이름을 문자열로 옮긴 값이다. {@code usage} 는 {@code context} 를 쓰지 못한다(ADR-068).
+ * {@code freshness} 는 문맥 묶음의 이름을 문자열로 옮긴 값이다. {@code usage} 는 {@code context} 를 쓰지 못한다(ADR-20261202 / package-layer-direction).
  *
  * <p>이 표는 넣기만 하고 고치거나 다시 저장하지 않는다. 그래서 늘 새 줄로 저장해(insert) 같은 위치에 두 번 쓰면 덮어쓰지 않고 기본 키
  * 위반으로 드러난다.

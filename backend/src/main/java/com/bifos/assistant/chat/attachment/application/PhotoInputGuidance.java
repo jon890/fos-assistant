@@ -1,0 +1,51 @@
+package com.bifos.assistant.chat.attachment.application;
+
+import com.bifos.assistant.chat.attachment.application.dto.AgentPhoto;
+import java.util.List;
+import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+/** 실행 입력의 사진 참조 구역에 넣는 이번 메시지와 지난 사진의 안내다. {@link AttachmentService#agentInput} 이 쓴다. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+final class PhotoInputGuidance {
+
+    /**
+     * 이번 메시지의 사진과 지난 사진을 나눠 적는다. 「모두」 라고 쓰면 대화 전체로 읽혀, 이번 메시지에 사진이 없을 때 지난 사진이 없는 것으로 오해하기 때문이다.
+     * 싣지 못한 사진의 순번은 한 줄에 적고 원본 도구로 조회하게 한다.
+     * 설명을 부탁하지 말라는 문장은 이번 메시지에 사진이 없을 때만 붙인다. 사진이 있으면 에이전트가 이미 사진을 보고 있어 지난 사진도 같은 도구로 보라는 안내로 충분하다.
+     */
+    static String of(List<AgentPhoto> photos, int pastCount) {
+        if (photos.isEmpty()) {
+            if (pastCount == 0) {
+                return "이번 메시지에 새로 붙인 사진은 없다. 앞서 보낸 사진은 보관이 끝나 하나도 볼 수 없다.\n";
+            }
+            return "이번 메시지에 새로 붙인 사진은 없다. 이 대화에는 앞서 보낸 사진 " + pastCount + "장이 있다.\n"
+                + "사진을 근거로 답하거나 글을 써야 하면 위 참조의 attachment_id로 attachment_inspect를 불러 필요한 사진을 직접 본다.\n"
+                + "보지 않은 사진의 내용을 사용자에게 설명해 달라고 하지 않는다.\n";
+        }
+        StringBuilder guidance = new StringBuilder("이번 메시지의 사진은 ").append(photos.size()).append("장이다.\n");
+        if (pastCount > 0) {
+            guidance.append("이 대화에는 앞서 보낸 사진 ").append(pastCount)
+                .append("장도 있다. 지난 사진이 필요하면 위 참조의 attachment_id로 attachment_inspect를 불러 본다.\n");
+        }
+        List<AgentPhoto> embedded = photos.stream().filter(AgentPhoto::embedded).toList();
+        if (!embedded.isEmpty()) {
+            guidance.append("이 메시지에 이미지로 함께 실은 사진: ")
+                .append(embedded.stream()
+                    .map(photo -> photo.ordinal() + "번째")
+                    .collect(Collectors.joining(", ")))
+                .append(" 사진. 이미 보이므로 파일로 다시 읽지 않아도 된다.\n");
+        }
+        List<AgentPhoto> notEmbedded = photos.stream().filter(photo -> !photo.embedded()).toList();
+        if (notEmbedded.isEmpty()) {
+            return guidance.toString();
+        }
+        guidance.append("입력에 싣지 못한 사진: ")
+            .append(notEmbedded.stream()
+                .map(photo -> photo.ordinal() + "번째")
+                .collect(Collectors.joining(", ")))
+            .append(" 사진. attachment_inspect로 원본을 자동 조회한다. 실패하면 판독하지 못했다고 알린다.\n");
+        return guidance.toString();
+    }
+}

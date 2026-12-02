@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.conversation.application.MessagePages;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -74,6 +77,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 class RoomNoticesTest {
 
     @Autowired
+    ResultDeliveryRecorder resultDeliveries;
+
+    @Autowired
+    MessagePages messagePages;
+
+    @Autowired
     RoomNotices roomNotices;
 
     @Autowired
@@ -142,9 +151,7 @@ class RoomNoticesTest {
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         when(currentUser.require()).thenReturn(dad);
         mvc = MockMvcBuilders.standaloneSetup(new ChatController(
-            chat, currentUser, new UserDisplayNameService(users), agentService, access, new ChatEventStreams(Duration.ofSeconds(20)),
-            mock(ModelTierService.class), List.of(), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()),
-            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry, notificationService))
+            chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), List.of(), conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), notificationService, resultDeliveries, messagePages)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }

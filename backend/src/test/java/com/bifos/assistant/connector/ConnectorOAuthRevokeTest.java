@@ -221,7 +221,7 @@ class ConnectorOAuthRevokeTest {
         binding.installed(false, clock.instant());
         binding.ready(clock.instant());
         bindings.save(binding);
-        when(hermes.unbindConnector(anyString(), anyString())).thenThrow(new IllegalStateException("boom"));
+        when(hermes.unbindConnector(anyString(), anyString(), anyString())).thenThrow(new IllegalStateException("boom"));
 
         assertThatThrownBy(() -> service.disconnect(principal(), PLUGIN)).isInstanceOf(ConnectorOperationFailure.class);
 

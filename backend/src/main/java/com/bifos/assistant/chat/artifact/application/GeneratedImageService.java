@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.artifact.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.artifact.application.dto.GeneratedImageDetail;
 import com.bifos.assistant.chat.artifact.application.dto.GeneratedImageMention;
 import com.bifos.assistant.chat.artifact.application.dto.GeneratedImageSaved;
@@ -58,6 +59,7 @@ public class GeneratedImageService {
     private final ApplicationEventPublisher events;
     private final long maxBytes;
     private final ReentrantLock[] locks = new ReentrantLock[LOCK_COUNT];
+    private final ServiceTimeProperties serviceTime;
 
 
     public GeneratedImageService(
@@ -66,12 +68,14 @@ public class GeneratedImageService {
         TextCipher cipher,
         Clock clock,
         ArtifactProperties properties,
-        ApplicationEventPublisher events) {
+        ApplicationEventPublisher events,
+        ServiceTimeProperties serviceTime) {
         this.store = store;
         this.artifacts = artifacts;
         this.cipher = cipher;
         this.clock = clock;
         this.events = events;
+        this.serviceTime = serviceTime;
         this.maxBytes = properties.generatedImageMaxBytes();
         for (int index = 0; index < LOCK_COUNT; index++) {
             locks[index] = new ReentrantLock();
@@ -128,7 +132,7 @@ public class GeneratedImageService {
             if (existing.isPresent()) {
                 return new GeneratedImageSaved(GeneratedImageTitle.ofPath(existing.get().path()));
             }
-            name = uniqueName(conversationId, GeneratedImageTitle.clean(title, clock.instant()), extension);
+            name = uniqueName(conversationId, GeneratedImageTitle.clean(title, clock.instant(), serviceTime.zone()), extension);
             path = FOLDER + name + "." + extension;
             long byteSize = store.write(conversationId, path, image);
             try {

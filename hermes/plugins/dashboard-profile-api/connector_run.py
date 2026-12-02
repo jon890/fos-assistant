@@ -23,7 +23,7 @@ from .common import (
     logger,
 )
 
-from .connector_launch import _binding_env, _oauth_token_url
+from .connector_launch import REQUEST_VALUE_KEYS, _binding_env, _oauth_token_url, _token_url_ok
 from .connector_oauth_store import _read_pending_values
 
 from .connector_manifest import (
@@ -115,7 +115,7 @@ async def _connector_call_request(request, connector_id: str, listing=False):
         return _rejected("없는 connector 다", 404)
     body = await _json_object(request)
     shapes = ({"values"}, {"vault"}) if listing else ({"tool", "values"}, {"tool", "vault"})
-    if (body is None or set(body) - {"owner_browser", "oauth"} not in shapes
+    if (body is None or set(body) - {"owner_browser", "oauth", "oauth_token_url"} not in shapes
             or ("values" in body and not isinstance(body["values"], dict))
             or ("vault" in body and (not isinstance(body["vault"], str) or not VAULT_ID_RE.match(body["vault"])))):
         return _rejected("tool 과, values 나 vault 가운데 하나만 필요하다")
@@ -123,6 +123,11 @@ async def _connector_call_request(request, connector_id: str, listing=False):
     if "oauth" in body and ("vault" not in body or oauth_mode not in ("current", "pending")
                             or manifest.get("oauth") is None):
         return _rejected("oauth 는 단추로 연결하는 플러그인의 vault 와 함께 current 나 pending 으로만 받는다")
+    # 새 Control Plane 은 단추 연결의 통로 주소를 값과 함께 본문으로 보낸다. 대기 중 확인이면 exchange 에 보낸 대기 표식 주소다
+    # (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
+    if "oauth_token_url" in body and ("values" not in body or manifest.get("oauth") is None
+                                      or not _token_url_ok(body["oauth_token_url"])):
+        return _rejected("oauth_token_url 은 단추로 연결하는 플러그인의 values 와 함께 http 주소로만 받는다")
     if listing and manifest["schema"] != TOOL_LIST_SCHEMA:
         return _rejected("도구 목록은 assistant.json 이 없는 표준 플러그인에서만 받는다")
     # 도구 목록은 도구를 부르지 않는다. 로그에 남길 이름만 둔다.
@@ -149,6 +154,7 @@ async def _connector_call_request(request, connector_id: str, listing=False):
         candidates = {key: value for key, value in stored["values"].items() if key in known}
     else:
         candidates = body["values"]
+        token_url = body.get("oauth_token_url", "")
     fields = {field["key"]: field for field in manifest["fields"]}
     env = {}
     for key, value in candidates.items():
@@ -245,7 +251,9 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
     if manifest is None:
         return _rejected("없는 connector 다", 404)
     body = await _guard_request_body(request)
-    if (body is None or set(body) - ({"execution"} if not prepare else set()) != {"profile", "hermes_tool", "args"} or not isinstance(body["args"], dict)
+    if (body is None
+            or set(body) - ({"execution"} if not prepare else set()) - REQUEST_VALUE_KEYS != {"profile", "hermes_tool", "args"}
+            or not isinstance(body["args"], dict)
             or not isinstance(body["hermes_tool"], str) or not 1 <= len(body["hermes_tool"]) <= 128):
         return _rejected("profile, hermes_tool, args 만 필요하다")
     rejected = _profile_rejection(body["profile"], request)
@@ -270,8 +278,9 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
         # 플러그인 표식만 있는 profile 은 바인딩 설치만 받는다. 그 밖의 항목으로는 실행하지 않는다.
         if not managed and _entry_mode(state[connector_id]) != BIND_MODE:
             return _rejected("관리 표식이 없는 profile 이다", 401)
-        # 실행기 정의면 소유 기록의 보관 파일, 옛 정의와 원격이면 `.env` 에서 이 플러그인의 칸만 읽는다. 비운 선택 칸은 빈 문자열이다.
-        field_env = _binding_env(profile_dir, manifest, state[connector_id])
+        # 본문 `values` 가 있으면 그 값, 없으면 실행기 정의는 보관 파일, 옛 정의와 원격은 `.env` 에서 이 플러그인의 칸만 읽는다.
+        # 비운 선택 칸은 빈 문자열이다.
+        field_env = _binding_env(profile_dir, manifest, state[connector_id], body)
         # 설치한 서버 정의는 주인의 값을 쓰는 플러그인만 읽는다. 한 번 읽어 두 값의 모양 검사에 함께 쓴다.
         installed_env = (_installed_server_env(profile_dir, manifest)
                          if manifest["owner_attachments_env"] is not None or manifest["owner_browser_env"] is not None

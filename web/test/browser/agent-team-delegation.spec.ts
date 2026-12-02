@@ -152,7 +152,8 @@ test("답 아래 맡긴 줄이 진행 중으로 보이고 자식이 끝나면 �
     .last()
     .getByTestId("delegation-line");
   await expect(line).toHaveCount(1);
-  await expect(line).toContainText("→ 쇼핑 담당에게 맡김");
+  // 기본 대화의 기본 비서가 맡긴 줄은 앞 이름 없이 그린다(chat-service-connection spec REQ13).
+  await expect(line).toHaveText(/^🛍️쇼핑 담당에게 맡김/);
   await expect(line.getByTestId("delegation-status")).toHaveText("진행 중");
   await expect(line.getByTestId("agent-badge")).toHaveText("🛍️");
 
@@ -203,7 +204,7 @@ test("자동 turn 이 도는 동안에도 결과 도착 줄은 이름표로 보�
   ).toHaveText("🛍️쇼핑 담당이 끝냈어요");
   const waiting = page.getByTestId("pending-assistant");
   await expect(waiting.getByTestId("delegation-line")).toContainText(
-    "→ 쇼핑 담당에게 맡김",
+    "쇼핑 담당에게 맡김",
   );
   await expect(
     waiting.getByTestId("delegation-line").getByTestId("delegation-status"),
@@ -326,14 +327,9 @@ test("결과 도착 줄은 맡은 에이전트의 이름표와 글로 보이고 
   await expect(arrival).toHaveText("🛍️쇼핑 담당이 끝냈어요");
   const answers = page.getByTestId("assistant-message");
   await expect(answers.last()).toContainText("운동화를 찾았어요.");
-  const chiefName = await answers
-    .first()
-    .getByTestId("answer-agent-name")
-    .textContent();
-  await expect(answers.last().getByTestId("answer-agent-name")).toHaveText(
-    chiefName!,
-  );
-  expect(chiefName).not.toBe("쇼핑 담당");
+  // 결과를 전한 답은 기본 비서가 쓴 답이라 기본 대화에서 이름을 그리지 않는다(chat-service-connection spec REQ13).
+  await expect(answers.first().getByTestId("answer-agent-name")).toHaveCount(0);
+  await expect(answers.last().getByTestId("answer-agent-name")).toHaveCount(0);
 });
 
 test("위임 자식이 만든 승인 카드에 「쇼핑 담당이 요청」 이 보이고 승인 응답으로 카드를 바꿔도 남는다", async ({

@@ -32,7 +32,7 @@
    `test/e2e`(Control Plane 의 응답과 권한과 기록), `test/model-eval`, `test/support`, `test/fixtures`, `test/resources`, `test/repo` 다.
    backend 와 hermes 의 테스트가 `test/fixtures` 와 `test/resources` 를 읽으므로 자리를 바꾸지 않는다.
 3. **한 테스트가 문서나 다른 모듈도 읽으면 루트 `test/repo/` 에 둔다.**
-   문서만 바꾸는 PR 은 CI 의 web 검사를 건너뛴다([ADR-20261012 / ci-path-filter](ADR-20261012-ci-path-filter.md)).
+   문서만 바꾸는 PR 은 CI 의 web 검사를 건너뛴다([ADR-20261012 / ci-path-filter](archive/ADR-20261012-ci-path-filter.md)).
    그래서 문서를 읽는 테스트는 언제나 도는 루트 단위 검사에 있어야 한다.
    웹 함수의 문구를 `docs/features/proactive/attention/README.md` 와 맞춰 보는 `attention.test.ts` 가 그 예다.
    웹 목록을 backend 의 Java 파일과 대조하는 `agent-badge.test.ts` 도 같다. 웹 함수를 부르지만 backend 파일을 읽으므로 `web/test/unit` 이 아니라 `test/repo` 에 둔다.

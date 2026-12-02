@@ -153,7 +153,7 @@ class ConnectorTaskFiringTest {
         withSkill(specialist, true);
         withSkill(primary, false);
         task = Task.fromConnector(owner.id(), primary.id(), BOOK, KEY, "말일 지출 리뷰", INSTRUCTION);
-        task.reschedule(TriggerType.CRON, "0 20 L * *", null, SEOUL, NOW);
+        task.reschedule(TriggerType.CRON, "0 20 L * *", null, NOW);
         task.changeMissedPolicy(MissedPolicy.SKIP);
         tasks.save(task);
     }

@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
- * 승인 줄이 승인하면서 함께 준 허락이다(ADR-20261102 / table-reduce-r2). 승인 줄의 {@code grant_*} 칸으로 저장하고, 허락을 주지 않은
+ * 승인 줄이 승인하면서 함께 준 허락이다(ADR-20261202 / table-drop-steps). 승인 줄의 {@code grant_*} 칸으로 저장하고, 허락을 주지 않은
  * 줄은 칸이 모두 비어 있다(승인 줄의 {@code grant} 가 null).
  *
  * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 의 「상시 허락과 대화 허락」 이 갖는다. 거두지 않았고 기간이 남은 허락만 유효하다.

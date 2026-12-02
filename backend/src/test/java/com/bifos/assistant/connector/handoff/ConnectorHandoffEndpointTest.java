@@ -6,18 +6,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
-import com.bifos.assistant.browser.application.BrowserLeftTabs;
-
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.application.BrowserHumanHold;
+import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.login.application.SavedLogins;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -39,13 +40,14 @@ import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.notification.infra.NotificationRepository;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.net.URI;
@@ -53,6 +55,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -66,9 +69,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -130,6 +133,12 @@ class ConnectorHandoffEndpointTest {
     @Autowired
     ChatMessageRepository messages;
 
+    @Autowired
+    SavedLogins savedLogins;
+
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private String token;
     private AppUser owner;
@@ -159,6 +168,34 @@ class ConnectorHandoffEndpointTest {
     void tearDown() {
         SecurityContextHolder.clearContext();
         cleanup();
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인이 있으면 로그인 넘기기를 다시 로그인해 보고, 하지 못하면 relogged 없이 답한 뒤 카드와 알림을 낸다. 옛 fos-ctx 의 알림은 기다리지 않고 뒤에서 한다")
+    void triesReloginBeforeCard() throws Exception {
+        savedLogins.save(owner.id(), "naver.com", "nid.naver.com", new LoginCredentials(
+            "synthetic-id".getBytes(StandardCharsets.UTF_8), "synthetic-pw".getBytes(StandardCharsets.UTF_8)));
+        insertAction("root-30", "call-30", true, conversation.id());
+        insertAction("root-31", "call-31", true, other.id());
+        ObjectNode waiting = McpCallSigner.handoffBody(token, TOOL, "root-30", "root-30", "call-30", CODE, "login", "TAB1");
+        waiting.put("relogin", true);
+
+        HttpResponse<String> answer = post(waiting);
+
+        // 브라우저가 꺼져 있어 다시 로그인하지 못했다. relogin 칸은 서명 밖이라 거절하지 않는다
+        assertThat(answer.statusCode()).isEqualTo(200);
+        assertThat(answer.body()).isEqualTo("{}");
+        assertThat(handoffs.open(user(), conversation.id())).singleElement()
+            .satisfies(card -> assertThat(card.need()).isEqualTo(HandoffNeed.LOGIN));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED'", Long.class)).isEqualTo(1);
+
+        HttpResponse<String> old = post(McpCallSigner.handoffBody(token, TOOL, "root-31", "root-31", "call-31", CODE, "login", "TAB1"));
+        assertThat(old.body()).isEqualTo("{}");
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+        assertThat(handoffs.open(user(), other.id())).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE kind = 'HANDOFF_REQUESTED'", Long.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE handoff_outcome IS NOT NULL", Long.class)).isZero();
     }
 
 
@@ -533,6 +570,7 @@ class ConnectorHandoffEndpointTest {
         jdbc.update("DELETE FROM connector_connection WHERE connector_id = 'naver-shopping'");
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title IN ('쇼핑 대화', '다른 대화'))");
         jdbc.update("DELETE FROM user_browser");
+        jdbc.update("DELETE FROM browser_saved_login");
         notifications.deleteAll();
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("DELETE FROM conversation WHERE title IN ('쇼핑 대화', '다른 대화')");

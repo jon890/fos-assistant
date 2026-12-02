@@ -193,6 +193,27 @@ class ConnectorGuardTransportTest(ConnectorGuardCase):
         self.assertEqual((status, answer), (200, {"ok": False, "error": "unavailable", "stage": "profile", "code": "-"}))
         self.assertEqual(len(self.claims), 1)
 
+    def test_relay_binding_prepares_and_executes_with_request_values(self):
+        """중계 정의의 바인딩은 값을 본문 `values` 로만 받는다. 보관 파일 없이 scope 검사와 실행이 돌고, 본문이 없으면 멈춘다."""
+        launcher_support.use_vault_root(self, self.base / "hermes")
+        self.write_state()
+        self.entry = launcher_support.relay_entry(self, self.profile, base.DEMO, "http://127.0.0.1:9/values")
+        (self.profile / ".env").write_text("", encoding="utf-8")
+        values = {"token": "demo_ok_0123456789", "scope": "000007"}
+        status, answer = self.request(PREPARE, "POST", {**self.body(), "values": values})
+        self.assertEqual(status, 200, answer)
+        self.assertTrue(answer["ok"], answer)
+        status, answer = self.request(EXECUTE, "POST", {**self.body(execution=True), "values": values})
+        self.assertEqual(status, 200, answer)
+        self.assertEqual(len(self.claims), 1)
+        self.assertNotIn(values["token"], json.dumps(answer))
+        # 비운 scope 칸은 scope 단계에서 거절한다.
+        self.assertEqual(self.request(PREPARE, "POST", {**self.body(), "values": {**values, "scope": ""}})[0], 409)
+        # 본문에 값이 없으면 Hermes 쪽에 읽을 자리가 없어 profile 단계에서 멈춘다.
+        status, answer = self.request(PREPARE, "POST", self.body())
+        self.assertEqual((status, answer), (200, {"ok": False, "error": "unavailable", "stage": "profile", "code": "-"}))
+        self.assertEqual(len(self.claims), 1)
+
     def test_missing_support_and_legacy_financial_have_no_calls(self):
         self.mode = "missing"
         self.assertEqual(self.request(PREPARE, "POST", self.body())[0], 409)

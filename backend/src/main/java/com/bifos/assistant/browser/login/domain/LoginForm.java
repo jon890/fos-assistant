@@ -114,6 +114,12 @@ public record LoginForm(String url, double timeOrigin, boolean newPassword, List
     }
 
 
+    /** 틀렸다는 근거가 확실한가. 문서가 새로 열렸거나 칸에 {@code aria-invalid} 가 있다. 칸이 비기만 한 것은 확실하지 않다. */
+    public boolean sureWrong(Progress progress) {
+        return timeOrigin != progress.submittedOrigin() || sureWrong();
+    }
+
+
     /** 칸에 {@code aria-invalid} 표시가 있다. 확실한 틀림의 근거다. */
     public boolean sureWrong() {
         return fields.stream().anyMatch(Field::invalid);

@@ -276,9 +276,9 @@ class McpFollowUpDirectToolTest {
     @DisplayName("사람이 끝냈다고 한 할 일은 끝난 상태가 되어 목록에서 빠진다")
     void finishesFollowUp() throws Exception {
         askedByHuman();
-        call(PROPOSE, requested(TITLE));
+        call(PROPOSE, requested(TITLE).put("due_at", "2026-12-05T09:00"));
         JsonNode listed = call("follow_up_list", json.createObjectNode());
-        assertThat(text(listed)).contains(TITLE, onlyRow().publicId().toString());
+        assertThat(text(listed)).contains(TITLE, onlyRow().publicId().toString(), "2026-12-05 09:00 (Asia/Seoul)");
 
         JsonNode result = call(DONE, json.createObjectNode().put("follow_up", "병원 예약"));
 

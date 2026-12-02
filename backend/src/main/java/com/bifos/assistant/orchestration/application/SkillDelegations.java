@@ -138,7 +138,7 @@ public class SkillDelegations {
         try {
             backgroundTasks.start(
                 "skill-delegate-" + question.conversation().id(),
-                () -> runs.runUnparented(user, question.conversation(), agent, command.command().hermesInput(), newKey(agent), null,
+                () -> runs.runUnparented(user, question.conversation(), agent, command.command().hermesInput(), newKey(agent), null, false,
                     linkQuestion(question, false), handoff));
         } catch (RuntimeException | Error ex) {
             runs.release();
@@ -209,7 +209,7 @@ public class SkillDelegations {
             throw ex;
         }
         Handoff handoff = new Handoff();
-        runs.runUnparented(user, question.conversation(), agent, hermesInput, newKey(agent), tier, linkQuestion(question, true), handoff);
+        runs.runUnparented(user, question.conversation(), agent, hermesInput, newKey(agent), tier, true, linkQuestion(question, true), handoff);
         if (!handoff.rowCreated()) {
             throw failureOf(handoff);
         }

@@ -6,42 +6,32 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 기본 막는 사이트 목록이 그 호스트와 아래 호스트만 막는지 본다. */
+/** 관리자가 설정한 목록이 그 호스트와 아래 호스트만 막는지 본다. */
 class BlockedSitesTest {
 
     @Test
-    @DisplayName("목록의 호스트와 그 아래 호스트를 막고, 대소문자와 끝의 점은 같게 본다")
-    void blocksSiteAndSubdomains() {
-        assertThat(BlockedSites.blocked("https://kbstar.com/")).isTrue();
-        assertThat(BlockedSites.blocked("https://OBANK.KBSTAR.COM./quics")).isTrue();
-        assertThat(BlockedSites.blocked("https://nid.naver.com/user2/help/myInfo")).isTrue();
-        assertThat(BlockedSites.blocked("https://www.hometax.go.kr/")).isTrue();
-        assertThat(BlockedSites.blocked("https://www.kbstar.com/a?q=x|y")).isTrue();
-        assertThat(BlockedSites.blocked("https://a_b.kbstar.com/{x}")).isTrue();
-        assertThat(BlockedSites.blocked("https://user:pw@kbstar.com:443/")).isTrue();
-        assertThat(BlockedSites.blocked("https://kbstar.com\\@evil.example/")).isTrue();
+    @DisplayName("관리자 목록과 같은 호스트와 그 아래 호스트를 막고, 비슷한 이름과 경로는 막지 않는다")
+    void matchesGroupHosts() {
+        List<String> sites = List.of("games.example");
+        assertThat(BlockedSites.blocked("https://games.example/", sites)).isTrue();
+        assertThat(BlockedSites.blocked("https://m.GAMES.EXAMPLE./a?q=x|y", sites)).isTrue();
+        assertThat(BlockedSites.blocked("https://a_b.games.example/{x}", sites)).isTrue();
+        assertThat(BlockedSites.blocked("https://user:pw@games.example:443/", sites)).isTrue();
+        assertThat(BlockedSites.blocked("https://games.example\\@evil.example/", sites)).isTrue();
+        assertThat(BlockedSites.blocked("https://notgames.example/", sites)).isFalse();
+        assertThat(BlockedSites.blocked("https://games.example.evil.example/", sites)).isFalse();
+        assertThat(BlockedSites.blocked("https://evil.example/?next=https://games.example/", sites)).isFalse();
+        assertThat(BlockedSites.blocked("not a url", sites)).isFalse();
+        assertThat(BlockedSites.blocked(null, sites)).isFalse();
     }
 
 
     @Test
-    @DisplayName("이름이 비슷한 다른 사이트와 같은 회사의 다른 서비스, 읽지 못하는 주소는 막지 않는다")
-    void doesNotBlockLookalikes() {
-        assertThat(BlockedSites.blocked("https://notkbstar.com/")).isFalse();
-        assertThat(BlockedSites.blocked("https://kbstar.com.example.com/")).isFalse();
-        assertThat(BlockedSites.blocked("https://evil.example/?next=https://kbstar.com/")).isFalse();
-        assertThat(BlockedSites.blocked("https://mail.google.com/")).isFalse();
-        assertThat(BlockedSites.blocked("https://shopping.naver.com/")).isFalse();
-        assertThat(BlockedSites.blocked("not a url")).isFalse();
-        assertThat(BlockedSites.blocked(null)).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("관리자가 더한 사이트도 그 호스트와 아래 호스트를 막는다")
-    void blocksExtraSites() {
-        assertThat(BlockedSites.blocked("https://m.games.example/play", List.of("games.example"))).isTrue();
-        assertThat(BlockedSites.blocked("https://notgames.example/", List.of("games.example"))).isFalse();
-        assertThat(BlockedSites.blocked("https://kbstar.com/", List.of())).isTrue();
+    @DisplayName("관리자가 설정하지 않았으면 금융 사이트와 계정 로그인 화면도 열 수 있다")
+    void allowsFormerDefaults() {
+        assertThat(BlockedSites.blocked("https://kbstar.com/", List.of())).isFalse();
+        assertThat(BlockedSites.blocked("https://pay.naver.com/pc/history", List.of())).isFalse();
+        assertThat(BlockedSites.blocked("https://nid.naver.com/nidlogin.login", List.of())).isFalse();
     }
 
 
@@ -65,7 +55,6 @@ class BlockedSitesTest {
     void loginBlockedSkipsAccountLoginHosts() {
         assertThat(BlockedSites.loginBlocked("https://nid.naver.com/nidlogin.login", List.of())).isFalse();
         assertThat(BlockedSites.loginBlocked("https://accounts.google.com/signin", List.of())).isFalse();
-        assertThat(BlockedSites.blocked("https://nid.naver.com/nidlogin.login")).isTrue();
         assertThat(BlockedSites.loginBlocked("https://myaccount.google.com/", List.of())).isTrue();
         assertThat(BlockedSites.loginBlocked("https://obank.kbstar.com/", List.of())).isTrue();
         assertThat(BlockedSites.loginBlocked("https://pay.naver.com/", List.of())).isTrue();

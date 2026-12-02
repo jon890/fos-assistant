@@ -46,6 +46,7 @@
     "connector": "connectors",
     "connector-oauth": "connectors",
     "connector-policy": "connectors",
+    "connector-tiers": "connectors",
     "financial-evidence-order-proposal": "connectors",
     "financial-workbench": "connectors",
     "gmail-connector": "connectors",

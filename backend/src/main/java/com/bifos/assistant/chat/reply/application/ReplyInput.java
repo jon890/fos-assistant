@@ -103,7 +103,7 @@ public class ReplyInput {
             return List.of();
         }
         return attachments.allOf(conversationId).stream()
-            .filter(it -> message.id().equals(it.messageId()))
+            .filter(it -> message.id().equals(it.messageId()) && it.isPhoto())
             .filter(it -> reply.attachmentId() == null || reply.attachmentId().equals(it.id()))
             .toList();
     }

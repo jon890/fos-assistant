@@ -43,10 +43,10 @@ public interface ExecutionProgressRepository extends Repository<AgentExecution, 
     List<ExecutionProgressRow> findLines(@Param("ids") Collection<Long> ids);
 
 
-    /** 그 번호들의 실행마다 마지막으로 시작한 도구의 이름이다. 도구를 부르지 않은 실행은 빠진다. */
+    /** 그 번호들의 실행마다 마지막으로 시작한 도구의 이름이다. 다리 도구 줄은 plugin 기록이 본 실제 이름이 있으면 그 이름이다. 도구를 부르지 않은 실행은 빠진다. */
     @Query(
         value = """
-                select e.execution_id as executionId, e.tool_name as toolName from execution_event e
+                select e.execution_id as executionId, coalesce(e.called_tool_name, e.tool_name) as toolName from execution_event e
                  where e.execution_id in (:ids) and e.event_type = 'TOOL_STARTED'
                    and e.sequence = (select max(x.sequence) from execution_event x
                                       where x.execution_id = e.execution_id and x.event_type = 'TOOL_STARTED')
