@@ -12,9 +12,7 @@ public enum AgentControlStatus {
     FEATURE_OFF,
     /** 관리자가 그룹 전체를 꺼 두었다. */
     ADMIN_OFF,
-    /** 그 사용자의 브라우저가 없다. */
-    NO_BROWSER,
-    /** 사용자가 켜지 않았다. */
+    /** 사용자가 꺼 두었다. */
     USER_OFF;
 
 

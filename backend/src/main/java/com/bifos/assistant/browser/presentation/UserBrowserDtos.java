@@ -23,7 +23,7 @@ public final class UserBrowserDtos {
      * 내 브라우저다. 기능이 꺼져 있으면 {@code enabled} 만 싣고, 브라우저가 없으면 {@code exists} 가 거짓이다.
      *
      * @param idleTimeoutSeconds 자동 중지까지의 유휴 시간(초). 화면이 안내 문구에 쓴다
-     * @param agentControl 에이전트 조작 스위치. 브라우저가 있을 때만 싣는다
+     * @param agentControl 에이전트 조작 스위치. 기능이 켜져 있을 때 싣는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record BrowserView(
@@ -41,8 +41,8 @@ public final class UserBrowserDtos {
         }
 
 
-        static BrowserView missing(Duration idleTimeout) {
-            return new BrowserView(true, false, null, null, null, null, idleTimeout.toSeconds(), null);
+        static BrowserView missing(Duration idleTimeout, AgentControlView agentControl) {
+            return new BrowserView(true, false, null, null, null, null, idleTimeout.toSeconds(), agentControl);
         }
 
 

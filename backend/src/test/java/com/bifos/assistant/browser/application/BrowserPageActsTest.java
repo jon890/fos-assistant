@@ -97,7 +97,7 @@ class BrowserPageActsTest {
         };
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         BrowserTabControl tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, cdp, agentTabs,
-            (userId, tab, since) -> false, holds, new BrowserUsage(), new BrowserSiteBlocks(groupSettings, users));
+            (userId, tab, since) -> false, holds, new BrowserUsage(), new BrowserSiteBlocks(groupSettings, users), new BrowserLoginHold());
         acts = new BrowserPageActs(tabs, cdp, cdp, agentTabs, holds, new BrowserUsage(), mock(UserBrowserService.class));
     }
 

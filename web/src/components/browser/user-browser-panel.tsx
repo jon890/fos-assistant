@@ -133,19 +133,24 @@ export function UserBrowserPanel({
   return (
     <div className="space-y-4">
       {status === undefined ? (
-        <EmptyState
-          title="아직 브라우저가 없어요"
-          description="브라우저를 만들면 연결에 필요한 사이트에 로그인해 둘 수 있어요."
-          action={
-            <Button
-              onClick={() => void run("create")}
-              loading={pending === "create"}
-              loadingText={LOADING_TEXT.create}
-            >
-              브라우저 만들기
-            </Button>
-          }
-        />
+        <div className="space-y-4">
+          <EmptyState
+            title="아직 브라우저가 없어요"
+            description="브라우저를 만들면 연결에 필요한 사이트에 로그인해 둘 수 있어요."
+            action={
+              <Button
+                onClick={() => void run("create")}
+                loading={pending === "create"}
+                loadingText={LOADING_TEXT.create}
+              >
+                브라우저 만들기
+              </Button>
+            }
+          />
+          {view.agentControl ? (
+            <AgentControlSwitch control={view.agentControl} onChange={apply} />
+          ) : null}
+        </div>
       ) : (
         <section
           aria-label="내 브라우저 상태"
