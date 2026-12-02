@@ -113,8 +113,10 @@ sequenceDiagram
 
 | 작업의 `model_tier` | 예약 turn 의 모델 |
 | --- | --- |
-| 비어 있다 | 기본 대화의 모델 선택대로 돈다. 선택이 없으면 사용자 기본 칸, 그룹 기본 칸 순서로 돌고 둘 다 없으면 요청에 모델을 싣지 않는다 |
-| 값이 있다 | 그 turn 만 그 단계로 돈다(`ModelTierService.resolveForTurn`) |
+| 비어 있다 | 기본 대화의 칸대로 돈다. 선택이 없으면 사용자 기본 칸, 그룹 기본 칸 순서로 돌고 둘 다 없으면 요청에 모델을 싣지 않는다 |
+| 값이 있다 | 그 turn 만 그 단계로 돈다(`ModelTierService.resolveAutomatic`) |
+
+예약 turn 은 작업에 단계가 있든 없든 공용 범주로 돈다. 기본 대화가 개인 구독 범주를 골랐어도 그 구독 한도를 쓰지 않는다([Claude 구독 스펙](../../admin/claude-subscription/spec.md) DECISION28). 작업은 범주를 갖지 않는다.
 
 기본 대화의 모델 선택은 예약 turn 이 바꾸지 않는다. 사람이 고른 모델이 예약 turn 마다 바뀌지 않게 하려는 것이다([기본 대화 하나 설계](../../chat/single-chat-ui/design.md) DECISION27).
 단계 정의가 비어 있으면 그 단계는 요청에 모델을 싣지 않아 Hermes profile 의 값으로 돈다. 작업을 저장할 때 단계 정의를 확인하지 않는다.
