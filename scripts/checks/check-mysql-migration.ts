@@ -22,11 +22,11 @@ const NAME = `mysql-migration-check-${process.pid}`;
 // 일회용 컨테이너에만 쓰는 값이다. 컨테이너는 이 머신의 loopback 에만 열린다.
 const ROOT_PASSWORD = "migration-check";
 // 검사가 끝나면 지우는 DB 라 장애 뒤 복구에 쓰는 기록을 남기지 않는다. 데이터 디렉터리를 메모리에 두고,
-// commit 마다 디스크에 동기화하지 않으며, binlog 와 성능 통계를 끈다. 정렬 규칙과 SQL 동작은 바꾸지 않는다.
+// commit 마다 디스크에 동기화하지 않으며, binlog 를 끈다. 정렬 규칙과 SQL 동작은 바꾸지 않는다.
+// performance_schema 는 켜 둔다. 잠금 대기를 확인하는 검사(AttachmentDeletionBarrierTest 등)가 data_lock_waits 를 읽는다.
 const DISPOSABLE_CONTAINER = ["--tmpfs", "/var/lib/mysql:rw"];
 const DISPOSABLE_SERVER = [
   "--skip-log-bin",
-  "--performance-schema=OFF",
   "--innodb-flush-log-at-trx-commit=0",
   "--innodb-doublewrite=OFF",
   "--sync-binlog=0",

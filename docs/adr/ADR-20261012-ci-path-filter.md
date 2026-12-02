@@ -328,6 +328,6 @@ PR 이 브라우저 shard 를 건너뛰어, `page.setContent` 만 쓰는 spec(`p
 - **Gradle 을 쓰는 job 이 같은 캐시를 읽는다.** setup-gradle 은 같은 job 이 저장한 것을 먼저 복원한다. main push 에서 Gradle 을 돌리는 job 은 quality 뿐이라 backend 테스트와 브라우저, E2E 는 정기 실행이 저장한 묵은 것을 받았고, 그 뒤 바뀐 의존성을 Maven Central 에서 한꺼번에 받다 막혔다.
   `GRADLE_BUILD_ACTION_CACHE_KEY_JOB` 과 `..._JOB_INSTANCE` 를 모든 job 에 같게 줘 main 이 가장 최근에 저장한 것을 받는다. 저장은 main 의 quality 와 backend unit 만 한다.
 - **Gradle 빌드 캐시를 켠다.** 컴파일 같은 태스크의 결과를 다시 쓴다. Test 태스크는 backend 밖의 파일을 입력으로 선언하지 않고 읽으므로 캐시하지 않는다.
-- **MySQL 검사 컨테이너는 일회용 설정으로 띄운다.** 데이터 디렉터리를 tmpfs 에 두고 commit 마다 디스크에 동기화하지 않으며 binlog 와 성능 통계를 끈다. 정렬 규칙과 SQL 동작은 그대로다.
+- **MySQL 검사 컨테이너는 일회용 설정으로 띄운다.** 데이터 디렉터리를 tmpfs 에 두고 commit 마다 디스크에 동기화하지 않으며 binlog 를 끈다. 정렬 규칙과 SQL 동작은 그대로다. 성능 통계(performance_schema)는 잠금 대기를 확인하는 검사가 읽어 켜 둔다.
 - 되돌릴 때는 `ci.yml` 의 `required` job 을 이름마다의 job 으로 나누고 `ci-required.ts` 를 지운다.
 
