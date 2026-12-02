@@ -64,6 +64,25 @@ class ConnectorConditionalValidationTest(ConnectorGateCase):
         self.assertEqual((len(self.cases), sum(case['valid'] for case in self.cases)), (179, 47))
         self.assertEqual(sum(not case['valid'] for case in self.cases), 132)
 
+    def test_display_limits_and_reference_are_checked_at_prepare(self):
+        case = self.cases[0]
+        summary = json.loads(case['summaryJson'])
+        original = summary['display']
+        invalid = {
+            'title': {**original, 'title': '가' * 41},
+            'format': {**original, 'title': '제목\u202e'},
+            'control': {**original, 'title': '제목\n'},
+            'ref': {**original, 'rows': [{'label': '감시가', 'value': '99', 'ref': 'first.triggerPrice'}]},
+            'rows': {**original, 'rows': original['rows'][:1] * 17},
+            'notices': {**original, 'notices': original['notices'] * 5},
+            'bytes': {**original, 'rows': [{'label': '가' * 30, 'value': '나' * 100}] * 16},
+        }
+        for name, display in invalid.items():
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.consume({**case, 'summaryJson': json.dumps({**summary, 'display': display}, ensure_ascii=False)})
+        del summary['display']
+        self.consume({**case, 'summaryJson': json.dumps(summary)})
+
     def test_reserved_scope_and_env(self):
         fixture = json.loads((REPO / 'test/resources/conditional-snapshot-v1.json').read_text())
         self.assertNotIn("account", self.guard.RESERVED)

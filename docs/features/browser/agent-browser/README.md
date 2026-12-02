@@ -4,39 +4,41 @@
 
 사용자가 로그인한 「내 브라우저」 에서 에이전트가 탭을 정리하고 화면을 읽으며, 승인받은 화면에서 양식과 글 초안을 채우는 기능이다. 요구와 결정은 [스펙](spec.md), 모듈 경계와 단계별 설계는 [설계](design.md), 결정의 근거는 [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 가 갖는다. 플러그인이 화면 탐색을 이 도구에 넘기고 안전 경계만 맡는 방향은 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다.
 
-covers: `docs/features/browser/agent-browser/spec.md`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java`, `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/port/BrowserTabRequests.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRequester.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRunners.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabCloseRunner.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabOpenRunner.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserPageActRunner.java`, `backend/src/main/java/com/bifos/assistant/browser/application/BrowserPageActs.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java`, `backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java`, `backend/src/main/java/com/bifos/assistant/browser/application/BrowserSiteBlocks.java`, `backend/src/main/java/com/bifos/assistant/runtime/application/BrowserToolSites.java`, `backend/src/main/resources/browser/page-read.js`
+covers: `docs/features/browser/agent-browser/spec.md`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java`, `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/port/BrowserTabRequests.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRequester.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRunners.java`, `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserPageActRunner.java`, `backend/src/main/java/com/bifos/assistant/browser/application/BrowserPageActs.java`, `backend/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java`, `backend/src/main/java/com/bifos/assistant/browser/domain/BlockedSites.java`, `backend/src/main/java/com/bifos/assistant/browser/application/BrowserSiteBlocks.java`, `backend/src/main/java/com/bifos/assistant/runtime/application/BrowserToolSites.java`, `backend/src/main/resources/browser/page-read.js`
 
 구현 순서는 스펙의 DECISION12 가 정한다. 이 파일은 지금 동작하는 것만 적는다.
 
 ## 켜기 스위치
 
-- 처음에는 꺼져 있다. 사용자가 「내 브라우저」(`/browser`)의 「에이전트가 이 브라우저를 쓰게 하기」 를 켠다. 브라우저를 지우면 함께 꺼진다.
+- 처음부터 켜져 있다. 사용자가 「내 브라우저」(`/browser`)의 스위치를 끄면 브라우저를 지운 뒤에도 그 값이 남는다.
 - 관리자는 「브라우저」(`/admin/browsers`)의 「에이전트의 브라우저 조작 허용」 으로 그룹 전체를 끈다. 끄면 사용자가 켜 둔 값은 남지만 쓰지 않는다.
 - 두 스위치가 모두 켜져야 도구가 탭을 본다. 승인한 동작도 실행 직전에 다시 판정해, 그 사이 껐으면 실행하지 않는다.
 
-바뀔 예정: 「에이전트가 이 브라우저를 쓰게 하기」 는 처음부터 켜져 있고, 이미 있는 브라우저도 배포 때 한 번 모두 켜진다. 사용자가 끈 값은 브라우저를 지워도 기억한다. 비서가 브라우저 도구를 부르거나 사이트 연결을 부탁받으면 브라우저를 저절로 만들고 켜며, 먼저 살펴보기와 매일 깨우기는 켜지 않는다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ6, DECISION5, DECISION36, DECISION51, 사용자 2026-12-01. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 「PR1 브라우저 준비」). 아직 구현하지 않았다.
+브라우저 도구를 부르면 브라우저가 없을 때 만들고, 꺼져 있으면 켠다. 먼저 살펴보기와 매일 깨우기 트리는 이미 켜진 브라우저만 쓴다. 사용자나 관리자가 스위치를 껐거나 동시에 켤 수 있는 브라우저 수가 차면, 같은 실행에서 까닭마다 알림 줄을 한 번 남긴다.
 
 ## 도구
 
 바뀔 예정: 사람이 연 대화의 흐름에서 띄운 화면 조작 카드를 승인하면 알림 줄과 함께 자동 turn 이 열려 에이전트가 결과를 받아 이어 간다. 먼저 살펴보기, 매일 깨우기, 예약 작업이 띄운 카드는 지금처럼 알림 줄만 남는다([원티드·LinkedIn 프로필 반영 스펙](../profile-browser-sync/spec.md) REQ26, DECISION44, 사용자 2026-12-01). 아직 구현하지 않았다.
 
-바뀔 예정: 승인 카드는 사이트의 데이터를 바꾸는 쓰기 단계에만 받는다. 접힌 글 펼치기와 다른 화면으로 옮기는 누르기, 탭 열기와 탭 닫기는 카드 없이 하고, 사람 몫 요소와 쓰기인지 정할 수 없는 누르기는 지금처럼 카드를 받는다. 막는 사이트와 다른 작업이 쥔 탭은 지금처럼 건드리지 않는다. 화면 읽기는 체크 칸과 스위치의 켜짐 상태, 고르기 칸에서 고른 선택지 이름을 함께 돌려주고, 편집기의 문단 나눔은 글을 보내지 않는 방식으로 넣는다([원티드·LinkedIn 프로필 반영 스펙](../profile-browser-sync/spec.md) REQ27, DECISION60, DECISION63, 사용자 2026-12-01). 아직 구현하지 않았다.
+승인 카드는 사이트의 데이터를 바꾸는 쓰기 단계에만 받는다([ADR-20261201 / browser-write-approval](../../../../backend/docs/adr/ADR-20261201-browser-write-approval.md)). 쓰기가 아닌 누르기는 읽기 식이 요소의 성질로만 정한다. 다른 문서로 가는 `http`, `https` 링크와 펼치기 단추(`aria-expanded`), `<summary>` 만 쓰기가 아니다. 켜고 끄는 요소, 눌림 표시 단추, 선택지와 탭 모양, 사람 몫 요소, 꺼진 요소, 양식 제출 단추, 정할 수 없는 누르기는 쓰기다. 판정과 근거는 [원티드·LinkedIn 프로필 반영 설계](../profile-browser-sync/design.md) 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」 이 갖는다.
 
 | 도구 | 하는 일 |
 | --- | --- |
-| `browser_tabs` | 요청자 브라우저의 탭 목록(번호, 제목, 주소)이다. 에이전트가 쥔 탭과 넘기기 카드가 지키는 탭은 빠진다. 꺼진 브라우저는 켜지 않고 빈 목록이다 |
-| `browser_page_read` | 탭 하나의 보이는 글과 누를 수 있는 요소(번호, 종류, 이름)를 읽는다. 화면을 바꾸지 않고 입력 칸의 값은 읽지 않는다. 비밀번호·인증 칸과 결제·게시·전송·삭제처럼 보이는 단추에는 「사람만 할 요소」 표시가 붙는다. 읽는 사이 다른 페이지로 가면 읽은 것을 버린다 |
+| `browser_tabs` | 요청자 브라우저의 탭 목록(번호, 제목, 주소)이다. 에이전트가 쥔 탭과 넘기기 카드가 지키는 탭은 빠진다. 시작이 허용되지 않는 트리에서 꺼져 있으면 `browser_stopped` 와 빈 목록이다 |
+| `browser_page_read` | 탭 하나의 보이는 글과 누를 수 있는 요소(번호, 종류, 이름)를 읽는다. 화면을 바꾸지 않고 입력 칸의 값은 읽지 않는다. 비밀번호·인증 칸과 결제·게시·전송·삭제처럼 보이는 단추에는 「사람만 할 요소」 표시가, 쓰기가 아닌 누르기에는 `free_click` 이 붙는다. 체크 칸과 스위치는 켜짐 상태(`checked`, 정할 수 없으면 없음)를, 고르기 칸은 고른 선택지 이름(`selected`)과 선택지 이름(`options`, 칸 하나 100개, 화면 400개까지)을 함께 돌려준다. 링크의 목적지는 모델에 주지 않는다. 읽는 사이 다른 페이지로 가면 읽은 것을 버린다 |
 | `browser_page_screenshot` | 탭 하나의 보이는 영역을 JPEG 사진으로 본다. 읽기와 같은 탭만 찍고 화면을 바꾸지 않는다. 인증번호·카드 칸에 값이 보이거나 막는 사이트의 화면(카드 입력창, 로그인 창)이 끼워져 있으면 찍지 않고, 찍는 사이 다른 페이지로 가면 사진을 버린다. 사진은 Control Plane 이 저장하지 않는다 |
-| `browser_tab_close` | 탭을 닫는 「브라우저 탭 닫기」 승인 카드를 띄운다. 카드에는 탭마다 제목과 사이트가 보인다. 승인하면 그 사이 다른 페이지로 간 탭과 다른 작업이 쥔 탭은 두고 나머지를 닫는다 |
-| `browser_page_act` | 한 화면에서 할 누르기와 글자 넣기를 묶어 「브라우저 화면 조작」 승인 카드 한 장을 띄운다. 카드에는 화면(제목과 사이트)과 단계마다 요소 이름과 넣을 글이 한 줄씩 보인다. 승인하면 그 순서대로만 하고, 단계마다 직전에 화면이 승인 때와 같은지 본다. 다르면 하지 않거나 남은 단계를 멈춘다 |
-| `browser_tab_open` | 새 탭을 여는 「브라우저 탭 열기」 승인 카드를 띄운다. `http`, `https` 의 공개 웹 주소만 받고 내부 주소(숫자 꼴은 네 마디 십진 표기만)는 거절한다. 카드에서 다 보이지 않는 주소는 카드를 띄우지 않는다 |
+| `browser_page_click` | `free_click` 요소 하나를 카드 없이 누른다. 링크는 요소를 누르지 않고 읽을 때의 목적지로 `Page.navigate` 해 페이지의 클릭 처리가 돌지 않는다. 펼치기 단추와 `<summary>` 는 같은 호출 안에서 종류, 이름, `free_click` 을 다시 보고 누른다. 쓰기일 수 있는 요소는 누르지 않고 `needs_approval` 로 `browser_page_act` 를 안내한다. 결과에 새 화면은 없다 |
+| `browser_tab_close` | 탭을 카드 없이 바로 닫고 닫은 수와 건너뛴 수를 돌려준다. 번호 하나라도 지금 목록에 없으면 아무것도 닫지 않는다. 다른 작업이 쥔 탭과 넘기기 카드가 지키는 탭은 목록에 없어 닫지 않는다 |
+| `browser_page_act` | 한 화면에서 할 누르기, 글자 넣기, 고르기 칸의 선택지 고르기(`select`)를 묶어 「브라우저 화면 조작」 승인 카드 한 장을 띄운다. 카드에는 화면(제목과 사이트)과 단계마다 요소 이름과 넣을 글이 보이고, 켜고 끄는 요소의 누르기는 「끄기」, 「켜기」 로 보인다. 승인하면 그 순서대로만 하고, 단계마다 같은 문서인지 본 뒤 승인 때 이름이 하나뿐이던 대상은 이름으로 다시 찾는다. 이름이 같은 요소가 여럿이던 대상은 화면 요소 목록이 그대로일 때만 한다. 켜고 끄는 대상은 승인 지문에 켜짐 상태가 들어가 사람이 바꿨으면 하지 않는다 |
+| `browser_tab_open` | 새 탭을 카드 없이 바로 열고 새 탭 번호를 돌려준다. `http`, `https` 의 공개 웹 주소만 받고 내부 주소(숫자 꼴은 네 마디 십진 표기만)와 막는 사이트는 거절한다. 꺼진 브라우저는 켜고 열되, 먼저 살펴보기에서는 켜지 않는다 |
 
 - 브라우저는 늘 요청자의 것이다. 도구는 사용자나 브라우저를 인자로 받지 않는다.
-- 승인 결과는 대화의 알림 줄로 남고 에이전트를 다시 깨우지 않는다. 결과 글에는 닫은 수와 건너뛴 수만 있고 탭 제목과 주소는 없다.
+- 글자 넣기의 줄바꿈은 칸마다 다르다. 편집기는 조각 사이에 키 사건 없이 문단 나눔(`insertParagraph`)을 넣어 Enter 로 보내는 편집기도 보내지 않고, 나누는 사이 편집기 글이 비면 남은 글을 넣지 않고 멈춘다. 여러 줄 칸은 글 그대로 넣고, 한 줄 입력 칸의 줄바꿈은 카드 없이 거절한다.
+- 화면 조작 카드의 승인 결과는 대화의 알림 줄로 남고 에이전트를 다시 깨우지 않는다. 결과 글에는 한 조작 수만 있고 화면 글과 넣은 글은 없다.
 - 「직접 할게요」 로 사람이 쥔 동안은 승인해도 실행하지 않는다.
 - 은행·카드, 증권·간편결제, 결제대행, 정부 본인 인증, 계정·비밀번호 화면은 막는 사이트다. 그 탭은 목록에 없고 읽거나 찍거나 닫거나 누르지 않으며, 그 주소는 열지 않는다. 목록은 [설계](design.md) 의 「PR2 막는 사이트」 가 가리킨다.
 - 관리자는 「브라우저」(`/admin/browsers`)의 「에이전트가 보지 않는 사이트」 에서 그룹의 막는 사이트를 더하고 지운다. 더한 사이트와 그 아래 호스트도 기본 목록과 똑같이 막는다. 목록을 읽지 못하면 모든 사이트를 막는다.
-- 먼저 살펴보기는 쓰기 설정과 관계없이 브라우저 도구(`McpBrowserTabCalls.NAMES`)를 받는다. 바꾸는 동작은 카드로만 한다. 카드는 그 대화의 「맡긴 일」 탭에 남아 사람이 볼 때까지 아무것도 하지 않는다.
+- 먼저 살펴보기는 쓰기 설정과 관계없이 브라우저 도구(`McpBrowserTabCalls.NAMES`)를 받는다. 탭 열기·닫기와 쓰기가 아닌 누르기는 사람 없이 하되 꺼진 브라우저는 켜지 않는다. 쓰기 단계는 카드로만 한다. 카드는 그 대화의 「맡긴 일」 탭에 남아 사람이 볼 때까지 아무것도 하지 않는다. 사건 살펴보기와 아침 브리핑은 fos-ctx 의 안전 목록이 브라우저 도구를 막는다.
 - 실행 기록과 관리자 원문 보기에는 브라우저 도구의 인자와 결과를 남기지 않는다. 도구 줄과 실행 기록에는 그 호출이 다룬 사이트 이름(호스트)만 보인다. 전체 주소, 화면 글, 넣은 글, 사진은 남지 않는다.
 
 바뀔 예정: 막는 사이트 목록과 관리자 목록을 없애 어느 사이트든 같은 규칙으로 다루고, 비서가 주의가 필요하다고 판단한 동작은 「주의!」 가 보이는 승인 카드로 먼저 묻는다. 공식 플러그인이 맡는 사이트(Gmail, 토스증권)는 브라우저 도구가 열거나 읽지 않고 그 플러그인으로 보낸다. 내부 주소를 열지 않는 것과 비밀번호·인증번호·카드 번호 칸에 넣지 않는 것은 그대로다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ3, REQ7, DECISION65, DECISION66, DECISION68, 사용자 2026-12-01. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 「PR2 맡는 사이트」, 「PR6 주의 카드」). 아직 구현하지 않았다.
@@ -57,11 +59,11 @@ covers: `docs/features/browser/agent-browser/spec.md`, `backend/src/main/java/co
 네 PR(#908, #915, #921, #924)이 남긴 것과 배포 뒤 확인을 여기 한곳에 모은다.
 
 - 배포 뒤 실제 「내 브라우저」 에서 한 번씩 해 본다. 실제 브라우저에서만 보이는 동작이라 기능 묶음 문항으로 대신하지 않는다. 결제는 하지 않는다.
-  - 스위치를 켜고 대화에서 탭 목록을 물어 실제 탭과 같은지, 탭 하나를 닫는 카드를 승인하면 그 탭만 닫히는지 본다
+  - 스위치를 켜고 대화에서 탭 목록을 물어 실제 탭과 같은지, 탭 하나를 닫아 달라고 하면 그 탭만 닫히는지 본다
   - 로그인한 페이지 하나를 읽어 글과 요소가 오는지, 막는 사이트의 탭이 목록에 없는지 본다
   - 공개 신청 양식 하나에 승인받은 글자 넣기를 해 값이 들어가는지, 쇼핑 사이트의 결제 단추를 마지막 단계로 둔 카드를 승인하면 단추를 누르지 않고 넘기기 카드가 뜨는지 본다
   - 화면 사진을 한 번 찍어 모델이 사진 내용을 답하고 실행 기록에 사진이나 `MEDIA:` 경로가 없는지 본다. 결제창이 끼워진 화면에서는 사진이 거절되는지도 본다. 다른 프로세스에서 도는 끼워진 화면은 frame 목록에 나오지 않을 수 있다([설계](design.md) 의 「PR4 화면 사진」)
-  - 관리자 화면에서 사이트 하나를 더한 뒤 그 사이트를 여는 요청이 카드 없이 막히는지, 도구 줄과 실행 기록에 호스트 이름만 보이는지 본다
+  - 관리자 화면에서 사이트 하나를 더한 뒤 그 사이트를 여는 요청이 막히는지, 도구 줄과 실행 기록에 호스트 이름만 보이는지 본다
 - 2026-11-30 운영 확인에서 네이버 첫 화면의 `browser_page_read` 가 오류로 끝났다. 원인은 확인 중이다.
-- 고르기 칸(`select`)의 값은 고르지 않는다. 화면 조작은 누르기와 글자 넣기만 한다.
+- 배포 뒤 LinkedIn 이 아닌 공개 페이지에서 접힌 글 펼치기, 링크로 옮기기, 탭 열기·닫기가 카드 없이 되는지 본다.
 - 네이버 쇼핑과 커리어 플러그인의 화면 탐색을 이 도구로 옮기는 일은 각 플러그인의 기능 작업으로 따로 한다. 순서는 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 의 「옮길 순서의 방향」 이 갖는다.

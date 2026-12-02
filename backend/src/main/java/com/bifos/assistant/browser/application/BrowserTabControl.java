@@ -72,6 +72,7 @@ public class BrowserTabControl {
     private final BrowserHumanHold holds;
     private final BrowserUsage usage;
     private final BrowserSiteBlocks sites;
+    private final BrowserLoginHold loginHold;
 
 
     /** 그 주소의 지문이다. 승인 카드와 실행이 같은 값을 쓴다. */
@@ -96,23 +97,29 @@ public class BrowserTabControl {
 
 
     /**
-     * 그 주소로 새 탭을 연다. 꺼져 있으면 켠다.
+     * 그 주소로 새 탭을 연다. 꺼져 있으면 {@code start} 가 참일 때만 켠다. 먼저 살펴보기는 켜지 않는다(profile-browser-sync 설계 DECISION9).
      *
-     * @return 연 탭 번호
+     * @return 연 탭 번호. 꺼져 있고 켜지 않았으면 빈 값이다
      * @throws IllegalArgumentException 주소가 공개 웹 주소가 아니거나 막는 사이트다
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 켜지 못하면 {@link UserBrowserService#ensureRunning} 의 오류
      */
-    public String open(Long userId, String url) {
+    public Optional<String> open(Long userId, String url, boolean start) {
         requireWebAddress(url);
         if (sites.forUser(userId).test(url)) {
             throw new IllegalArgumentException("browser tab url is a blocked site");
         }
         requireNotHeld(userId);
-        BrowserEndpoint endpoint = browsers.ensureRunning(userId);
+        Optional<BrowserEndpoint> ready = start
+            ? Optional.of(browsers.ensureRunning(userId))
+            : running(userId).map(browser -> new BrowserEndpoint(browser.browser().id(), browser.cdp()));
+        if (ready.isEmpty()) {
+            return Optional.empty();
+        }
+        BrowserEndpoint endpoint = ready.get();
         try (BrowserUsageHandle ignored = usage.open(endpoint.browserId())) {
             String id = targets.create(endpoint.cdp(), url).id();
             browsers.touch(userId);
-            return id;
+            return Optional.of(id);
         }
     }
 
@@ -282,16 +289,18 @@ public class BrowserTabControl {
     }
 
 
-    Optional<RunningBrowser> running(Long userId) {
+    /** 그 사용자의 켜져 있는 브라우저와 CDP 주소다. 꺼져 있으면 빈 값이다. */
+    public Optional<RunningBrowser> running(Long userId) {
         return repository.findByUserId(userId)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
             .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp)));
     }
 
 
-    /** 에이전트가 쥔 탭과 지킬 탭이다. 지킬 탭을 판정하지 못하면 그 탭을 지킨다. */
+    /** 에이전트가 쥔 탭과 지킬 탭, Control Plane 이 로그인 칸에 넣는 로그인 탭이다. 지킬 탭을 판정하지 못하면 그 탭을 지킨다. */
     Set<String> blocked(Long userId, RunningBrowser running, List<CdpTarget> pages) {
         Set<String> blocked = new HashSet<>(agentTabs.agentTabs(running.browser().id(), running.cdp(), pages));
+        blocked.addAll(loginHold.guarded(userId));
         for (CdpTarget page : pages) {
             if (blocked.contains(page.id())) {
                 continue;

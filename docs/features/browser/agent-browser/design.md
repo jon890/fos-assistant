@@ -22,7 +22,7 @@
 | --- | --- |
 | `browser` | 두 스위치의 판정과 저장(`BrowserAgentControl`), 사용자 브라우저의 탭 목록·읽기·열기·닫기(`BrowserTabControl`), 막는 사이트(기본 목록 `BlockedSites`, 그룹이 더한 목록 `BrowserSiteBlocks`), 화면 사진(`BrowserTabControl.screenshot`), 탭에서 돌릴 읽기 식(`PageReadScript`, `browser/page-read.js`), 승인한 화면 조작(`BrowserPageActs`). CDP 를 부르는 것은 이 모듈뿐이다 |
 | `mcp` | 브라우저 도구(`McpBrowserTabCalls.NAMES`)의 정의와 인자 검사, 화면 조작 단계를 읽은 화면과 맞춰 보기(`McpBrowserActPlan`), 먼저 살펴보기 트리에서 받을 도구 목록. 승인 카드는 포트 `BrowserTabRequests` 로 띄운다 |
-| `connector.action` | 포트 구현 `BrowserTabRequester`(카드 띄우기)와 실행기(`BrowserTabOpenRunner`, `BrowserTabCloseRunner`, `BrowserPageActRunner`). 카드의 정책과 문구는 `ControlPlaneActions` |
+| `connector.action` | 포트 구현 `BrowserTabRequester`(카드 띄우기)와 실행기 `BrowserPageActRunner`. 탭 열기·닫기 실행기는 지웠다(「PR1 도구」 의 바뀐 부분). 카드의 정책과 문구는 `ControlPlaneActions` |
 | `runtime` | 내용을 남기지 않는 도구 이름 목록(`WithheldToolContent`)에 브라우저 도구를 더한다. 사건 스트림(`hermes`)과 run-trace(`orchestration`)가 이 목록을 읽고, `usage` 의 `ToolDetailPolicy` 가 브라우저 도구의 `detail` 을 사용자에게 보인다. 호출마다의 사이트 이름 표(`BrowserToolSites`)는 `mcp` 가 적고 `chat`, `orchestration` 이 끝 사건에 붙인다 |
 | `admin.browser` | 관리자 전체 스위치와 그룹이 더한 막는 사이트(`blocked-sites`)의 읽기와 쓰기 API |
 | 웹 | 「내 브라우저」 의 사용자 스위치, 「브라우저」 관리자 화면의 전체 스위치와 「에이전트가 보지 않는 사이트」 칸, 도구 줄의 사이트 이름. 카드는 지금 Control Plane 카드 그대로 그린다 |
@@ -46,6 +46,8 @@
 
 ### PR1 스위치
 
+아래는 첫 배포 설계다. 사용자 스위치의 저장 위치, 기본값, 판정은 [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md#pr1-브라우저-준비)에서 개정했다.
+
 - `user_browser.agent_control_at DATETIME(6) NULL`. 켠 시각이고 비어 있으면 꺼짐이다. 엔티티는 이 칸을 넣기와 고치기에서 빼고 전용 `UPDATE` 로만 쓴다(`human_held_at` 과 같다). 그래서 낙관적 잠금 버전을 올리지 않고, 오래된 엔티티 저장이 스위치를 되돌리지 않는다.
   브라우저를 지우면 줄과 함께 사라져 꺼진다. 브라우저가 없는 사용자는 켤 수 없다.
 - `group_setting` 의 키 `BROWSER_AGENT_CONTROL`, 값 `{"version":1,"enabled":false}`. 줄이 없으면 허용이고, 읽지 못하거나 버전이 다르면 끈 것으로 본다.
@@ -59,6 +61,8 @@
 | `PUT /api/v1/admin/browsers/agent-control` `{ enabled }` | 그룹 스위치를 켜고 끈다. 끈 뒤에도 사용자 스위치 값은 지우지 않는다. 다시 켜면 켜 둔 사용자는 그대로 쓴다 |
 
 ### PR1 도구
+
+바뀐 부분: 탭 열기와 닫기는 카드 없이 바로 하고 실행기(`BrowserTabOpenRunner`, `BrowserTabCloseRunner`)를 지웠다. 쓰기가 아닌 누르기 도구 `browser_page_click` 이 생겼다([원티드·LinkedIn 프로필 반영 설계](../profile-browser-sync/design.md) 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」). 아래 표의 열기·닫기 카드 줄은 그 전의 설계다.
 
 | 도구 | 인자 | 결과 |
 | --- | --- | --- |
@@ -130,6 +134,8 @@
 - 관리자가 더하는 목록(`group_setting`)과 그 화면은 PR4 가 냈다(「PR4 관리자가 더하는 막는 사이트」).
 
 ### PR3 화면 묶음 조작
+
+바뀐 부분: 단계에 고르기(`select`)와 편집기의 문단 나눔이 생기고, 실행은 승인 때 이름이 하나뿐이던 대상을 이름으로 다시 찾으며, 켜고 끄는 대상의 켜짐 상태가 승인 지문에 들어간다([원티드·LinkedIn 프로필 반영 설계](../profile-browser-sync/design.md) 의 「두 번째 PR 문단 나눔과 고르기」, 「두 번째 PR 한 카드 안에서 화면 구성이 바뀔 때」).
 
 | 도구 | 인자 | 결과 |
 | --- | --- | --- |

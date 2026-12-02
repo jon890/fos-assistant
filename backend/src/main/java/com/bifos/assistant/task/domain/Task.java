@@ -10,6 +10,7 @@ import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskState;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -177,6 +178,10 @@ public class Task extends AuditedEntity {
     @Column(name = "snoozed_until")
     private Instant snoozedUntil;
 
+    /** 플러그인 선언으로 만든 작업이면 그 선언이다. 사람이 만든 작업은 비어 있다. */
+    @Embedded
+    private ConnectorOrigin connectorOrigin;
+
 
     /**
      * 시각을 바꾼다. 종류에 맞지 않는 칸은 비운다.
@@ -317,6 +322,38 @@ public class Task extends AuditedEntity {
     }
 
 
+    /** 플러그인이 선언한 정기 작업으로 만든 {@code ACTIVE} 작업이다. 늘 알린다. 시각과 놓친 발화 처리는 부르는 쪽이 정한다. */
+    public static Task fromConnector(
+        Long ownerUserId, Long agentId, String connectorId, String taskKey, String title, String instruction) {
+        Task task = create(ownerUserId, agentId, title, instruction, ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
+        task.connectorOrigin = new ConnectorOrigin(connectorId, taskKey, null);
+        return task;
+    }
+
+
+    /** 연결 해제로 멈춘다. {@code ACTIVE} 인 연결 작업만 바꾸고 멈춘 시각을 남긴다. 바꿨으면 true 다. */
+    public boolean pauseForConnector(Instant now) {
+        if (connectorOrigin == null || state != TaskState.ACTIVE) {
+            return false;
+        }
+        state = TaskState.PAUSED;
+        connectorOrigin = connectorOrigin.pausedAt(now);
+        return true;
+    }
+
+
+    /** 다시 연결해 켠다. 연결 해제가 멈춘 줄만 바꾸고 {@code next}(지금 뒤의 첫 예정 시각)로 옮긴다. 바꿨으면 true 다. */
+    public boolean resumeForConnector(Instant next) {
+        if (connectorOrigin == null || connectorOrigin.pausedAt() == null || state != TaskState.PAUSED) {
+            return false;
+        }
+        state = TaskState.ACTIVE;
+        connectorOrigin = connectorOrigin.withoutPause();
+        moveNext(next);
+        return true;
+    }
+
+
     /** 에이전트 하나의 매일 깨우기 설정이다. */
     public static Task check(Long ownerUserId, Long agentId, String title) {
         Task task = new Task();
@@ -388,11 +425,12 @@ public class Task extends AuditedEntity {
 
 
     /**
-     * 멈춘다. {@code ACTIVE} 만 바꾼다.
+     * 사람이 멈춘다. {@code ACTIVE} 만 바꾼다. 연결이 멈춘 표시는 지운다.
      *
      * @return 바꿨으면 true
      */
     public boolean pause() {
+        forgetConnectorPause();
         if (state != TaskState.ACTIVE) {
             return false;
         }
@@ -402,11 +440,12 @@ public class Task extends AuditedEntity {
 
 
     /**
-     * 다시 켠다. {@code PAUSED} 만 바꾼다.
+     * 사람이 다시 켠다. {@code PAUSED} 만 바꾼다. 연결이 멈춘 표시는 지운다.
      *
      * @return 바꿨으면 true
      */
     public boolean resume() {
+        forgetConnectorPause();
         if (state != TaskState.PAUSED) {
             return false;
         }
@@ -417,6 +456,7 @@ public class Task extends AuditedEntity {
 
     /** 지운다. 이미 지웠으면 처음 지운 시각을 그대로 둔다. */
     public void archive(Instant now) {
+        forgetConnectorPause();
         if (state == TaskState.ARCHIVED) {
             return;
         }
@@ -427,6 +467,14 @@ public class Task extends AuditedEntity {
 
     public boolean archived() {
         return state == TaskState.ARCHIVED;
+    }
+
+
+    /** 사람이 상태를 바꿨다. 그 뒤의 다시 연결이 사람의 선택을 되돌리지 않게 연결이 멈춘 표시를 지운다. */
+    private void forgetConnectorPause() {
+        if (connectorOrigin != null) {
+            connectorOrigin = connectorOrigin.withoutPause();
+        }
     }
 
 

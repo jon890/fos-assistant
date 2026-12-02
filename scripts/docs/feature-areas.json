@@ -49,6 +49,7 @@
     "financial-workbench": "connectors",
     "gmail-connector": "connectors",
     "naver-blog-connector": "connectors",
+    "plugin-version": "connectors",
     "naver-shopping": "connectors",
     "tossinvest-conditional-order": "connectors",
     "tossinvest-connector": "connectors",

@@ -17,7 +17,7 @@
 | REQ9 | 로그아웃 전에 웹이 `DELETE /api/v1/push/devices/current` 를 부르고 브라우저 구독을 끊는다. 다른 사용자가 같은 주소로 등록하면 등록 트랜잭션이 앞 사용자의 줄에서 그 기기를 뺀다. 관리자가 접근을 끄면 이미 있는 사건 `UserAccessRevoked` 를 받아 그 사용자의 기기 칸을 비운다. 정리 작업은 `app_user` 줄을 지우므로 칸이 함께 사라진다 |
 | REQ10 | (PR2) 푸시 설정 칸의 끈 묶음을 보내기 전에 거른다. 묶음은 `NotificationKind` 마다 정한 값이다 |
 | REQ11 | (PR2) 보내기 전에 알림의 `created_at` 을 조용한 시간과 비교한다. 걸리면 보내지 않고 버린다 |
-| REQ12 | (PR2) 설정 칸에 시간대를 둔다. 없으면 `registeredAt` 이 가장 늦은 기기의 시간대, 그다음 `Asia/Seoul` 이다. `registeredAt` 은 다시 등록할 때도 바뀐다 |
+| REQ12 | (PR2) 조용한 시간은 서비스 시간대(`ServiceTimeProperties`)로 판정한다. 설정 칸에 시간대를 두지 않고 기기의 `timeZone` 은 쓰지 않는다([서비스 시간대 스펙](../../platform/service-timezone/spec.md) DECISION3) |
 | REQ13 | (PR2) 기기 번호로 이름을 고치고 지운다. 요청자 자신의 줄에서만 찾는다 |
 
 ## 책임과 경계
@@ -47,7 +47,7 @@ Hermes 는 이 기능에 닿지 않는다.
 | 칸 | 타입 | 모양 | PR |
 | --- | --- | --- | --- |
 | `push_devices` | `TEXT NULL` | `{"version":1,"devices":[{"id","endpoint","endpointHash","p256dh","auth","name","timeZone","registeredAt"}]}`. 비면 기기가 없다 | PR1 |
-| `push_settings` | `TEXT NULL` | `{"version":1,"muted":["<묶음>"],"quiet":{"enabled","start","end","timeZone"}}`. 비면 모두 켜짐, 조용한 시간 켜짐 22:00~07:00 | PR2 |
+| `push_settings` | `TEXT NULL` | `{"version":1,"muted":["<묶음>"],"quiet":{"enabled","start","end"}}`. 비면 모두 켜짐, 조용한 시간 켜짐 22:00~07:00 | PR2 |
 
 - `endpointHash` 는 주소의 SHA-256 hex(`Sha256`)다. 다른 사용자 줄에서 같은 주소를 찾는 `LIKE` 와 화면의 「이 기기」 판정에 쓴다. 주소와 키 원문은 응답과 로그에 내지 않는다
 - 한 사용자의 기기는 10대까지다. 11번째를 등록하면 `registeredAt` 이 가장 이른 기기를 뺀다. 칸 크기를 묶으려는 것이고 가족이 쓰는 기기 수로 넉넉하다

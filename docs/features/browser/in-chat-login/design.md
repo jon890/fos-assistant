@@ -35,8 +35,8 @@
 
 | 모듈 | 갖는 것 |
 | --- | --- |
-| `browser` 의 새 하위 기능 `browser.login` | 로그인 화면 판정 식(`browser/login-form.js`)과 운전기(`BrowserLoginDriver`), 진행 중인 카드 로그인(`BrowserLogins`, JVM 메모리), 로그인 잠금(`BrowserLoginHold`), 사이트와 이름표(`LoginSites`), 저장한 로그인과 기록(`SavedLogins`, PR2), 다시 로그인(`BrowserRelogin`, PR3), 「저장한 로그인」 목록 API. CDP 를 부르는 것은 지금처럼 `browser` 뿐이다 |
-| `browser`(지금 부품) | 중계(`BrowserGateway`, `BrowserGatewaySocket`)가 로그인 잠금을 보고, 막는 사이트(`BlockedSites`)가 묶음을 갖고, 프로필 저장소가 저장 비밀번호 파일을 지운다 |
+| `browser` 의 새 하위 기능 `browser.login` | 로그인 화면 판정 식(`browser/login-form.js`)과 운전기(`BrowserLoginDriver`), 진행 중인 카드 로그인(`BrowserLogins`, JVM 메모리), 사이트와 이름표(`LoginSites`), 저장한 로그인과 기록(`SavedLogins`, PR2), 다시 로그인(`BrowserRelogin`, PR3), 「저장한 로그인」 목록 API. CDP 를 부르는 것은 지금처럼 `browser` 뿐이다 |
+| `browser`(지금 부품) | 로그인 잠금(`BrowserLoginHold`)을 갖고 중계(`BrowserGateway`, `BrowserGatewaySocket`)와 탭 목록(`BrowserTabControl`)이 그 잠금을 본다. 중계가 판정에 쓰고 `browser.login` 이 루트를 쓰므로 루트에 둔다. 막는 사이트(`BlockedSites`)가 묶음을 갖고, 프로필 저장소가 저장 비밀번호 파일을 지운다 |
 | `connector.handoff` | 넘기기 줄, 카드 API 의 입구와 주인 확인, 닫기, 알림(`HANDOFF_REQUESTED`, 막은 꺼내기). 다시 로그인을 부르기 전에 그 줄이 열려 있고 그 실행의 것인지 본다. 다시 로그인 결과로 넘기기를 닫고 알림 줄과 대기 메시지를 넣는다 |
 | `connector.action` | PR1. `mcp` 의 새 포트 `BrowserLoginRequests` 를 구현해 에이전트 도구의 `LOGIN` 넘기기 줄을 적고, PR3 에서 그 앞에 다시 로그인을 부른다. 지금 `BrowserTabRequests` 와 같은 모양이다 |
 | `connector.approval` | PR3. 주문서 채우기가 로그인에서 멈춘 기다림 줄을 다시 로그인한 뒤 같은 승인으로 잇는다 |
@@ -92,14 +92,14 @@
 
 **값은 Control Plane 이 잠금 아래에서 새로 연 문서에만 넣는다(설계 DECISION5).** 멈춘 탭에는 플러그인이 중계로 미리 심어 둔 페이지 스크립트가 남아 있을 수 있다. [`docs/code-architecture.md`](../../../code-architecture.md) 의 「경계 없음」 1 이 이미 인정한, 플러그인 코드가 뚫린 경우다. 그 스크립트는 연결을 닫아도 페이지 안에서 돌아 넣은 글자를 받는다.
 
-`BrowserLoginHold` 는 브라우저마다 「Control Plane 이 로그인 칸에 넣는 중」 을 JVM 메모리에 둔다.
+`BrowserLoginHold` 는 사용자마다 「Control Plane 이 로그인 칸에 넣는 중」 과 지키는 로그인 탭을 JVM 메모리에 둔다. 잠금은 운전기가 로그인 탭을 열기 전에 잡고, 진행 기록이 그 핸들을 쥐었다가 로그인 탭을 닫을 때 놓는다.
 
-1. 잠금을 잡는다. 그 브라우저의 중계 연결(탭 연결과 브라우저 수준 연결)을 모두 닫는다. 로그인 탭을 닫을 때까지 새 HTTP 요청과 WebSocket handshake 는 409로 거절하고, 이미 열린 WebSocket 은 `1013 / login_busy` 로 닫는다. 다음 구현에서 플러그인이 이 거절을 사람이 브라우저를 넘겨받은 것으로 읽지 않는지 확인한다. 중계가 CDP 명령을 그대로 잇기 때문에 브라우저 수준 연결도 닫아야 인증번호를 받는 사이에 플러그인이 로그인 탭을 건드리지 못한다
+1. 잠금을 잡는다. 그 브라우저의 중계 연결(탭 연결과 브라우저 수준 연결)을 모두 닫는다. 로그인 탭을 닫을 때까지 새 HTTP 요청과 WebSocket handshake 는 409로 거절하고, 이미 열린 WebSocket 은 `1013 / login_busy` 로 닫는다. 플러그인은 423 과 4423 만 사람 잠금으로 읽으므로 이 거절은 일반 실패로 끝난다. 중계 연결은 사람 잠금과 따로 로그인 잠금에 등록해, 에이전트 도구의 화면 조작은 이 잠금으로 끊기지 않는다. 중계가 CDP 명령을 그대로 넘기기 때문에 브라우저 수준 연결도 닫아야 인증번호를 받는 사이에 플러그인이 로그인 탭을 건드리지 못한다
 2. 운전기가 멈춘 탭의 지금 주소를 읽어(`https` 최상위, 사이트 아래 호스트, 로그인을 막는 사이트 아님) 그 주소로 빈 탭을 만들고 캐시와 서비스 워커를 거치지 않게 한 뒤 새 문서로 이동한다. 쿠키는 같은 프로필이라 함께 쓴다
 3. 새 문서가 뜨면 판정하고, 단계와 호스트가 기록과 맞을 때만 넣고 제출한다(「PR1 카드 API」 의 5)
 4. 제출한 뒤 입력한 문서가 남아 있으면 칸을 고정 식으로 비운다. 중계 잠금은 탭을 닫을 때까지 유지한다
 
-- 로그인 탭은 진행 기록이 있는 동안 에이전트가 쥔 탭과 지킬 탭으로 다룬다. 에이전트 도구의 목록, 읽기, 사진, 조작에 나오지 않고 중계의 닫기도 409 다
+- 로그인 탭은 진행 기록이 있는 동안 로그인 잠금이 지키는 탭이다. 에이전트 도구의 목록, 읽기, 사진, 조작에 나오지 않고 중계의 닫기에서도 빠진다. 에이전트가 쥔 탭과 달리 원격 화면의 사람 입력은 버리지 않아, 칸을 알아보지 못해 연 화면에서 사람이 그 탭에 로그인할 수 있다
 - 진행이 `DONE` 으로 끝나면 로그인 탭을 닫고, 멈춘 탭은 지금처럼 넘기기를 닫을 때 놓는다. 성공 밖으로 끝나 카드가 이어받으면 로그인 탭을 그 카드의 탭으로 두고, 카드가 닫힐 때 칸을 비운 뒤 닫는다
 - 사람이 연 원격 화면은 Control Plane 이 칸을 채우고 제출 결과를 확인하는 동안 입력을 버린다. 인증번호나 휴대폰 승인을 기다리는 동안에는 다른 탭을 쓸 수 있다
 
@@ -109,12 +109,12 @@
 
 | 요청 | 하는 일 |
 | --- | --- |
-| `GET /api/v1/chat/conversations/{c}/handoffs/{h}/login` | 주인의 대화이고 그 넘기기가 열린 `LOGIN` 이며 탭이 있어야 한다. 진행 기록이 있으면 그 로그인 탭을, 없으면 멈춘 탭을 판정해 `{site, siteName, step, fields, notice}` 를 돌려준다. `fields` 는 보일 칸(`username`, `password`, `code`), `notice` 는 직전 결과(`wrong`, `saved`, `save_unavailable`, `save_skipped`, `reenter`, `relogging`)다. 값과 화면 글은 없다. `SETTLED` 동안 웹이 2초마다 부른다 |
+| `GET /api/v1/chat/conversations/{c}/handoffs/{h}/login` | 주인의 대화이고 그 넘기기가 열린 `LOGIN` 이며 탭이 있어야 한다. 진행 기록이 있으면 그 로그인 탭을, 없으면 멈춘 탭을 판정해 `{site, siteName, step, fields, notice, tab}` 를 돌려준다. `tab` 은 원격 화면으로 열 탭(로그인 탭, 없으면 멈춘 탭)이다. `fields` 는 보일 칸(`username`, `password`, `code`), `notice` 는 직전 결과(`wrong`, `saved`, `save_unavailable`, `save_skipped`, `reenter`, `relogging`)다. 값과 화면 글은 없다. `SETTLED` 동안 웹이 2초마다 부른다 |
 | `POST /api/v1/chat/conversations/{c}/handoffs/{h}/login` | 본문 `{username?, password?, code?}`. 아래 순서로 넣고 제출한 뒤 다음 단계를 위와 같은 모양으로 돌려준다. 동기로 최대 15초 기다린다 |
 
 `POST` 의 순서다.
 
-1. 사람 잠금이면 `BROWSER_HUMAN_HELD`(409). 그 넘기기에 다른 요청이 진행 중이거나 그 브라우저에서 다시 로그인이 도는 중이면 새 코드 `BROWSER_LOGIN_BUSY`(409)
+1. 사람 잠금이면 `BROWSER_HUMAN_HELD`(423). 그 넘기기에 다른 요청이 진행 중이거나 그 브라우저에서 다시 로그인이 도는 중이면 새 코드 `BROWSER_LOGIN_BUSY`(409)
 2. 그 넘기기의 진행 기록(`BrowserLogins`)을 만들거나 잇는다. 로그인 호스트와 사이트, 받은 값, 로그인 탭, 만든 시각을 JVM 메모리에 둔다. 기록은 넘기기마다 하나라 다른 사이트의 카드는 서로 막지 않는다
 3. 「PR1 로그인 탭과 잠금」 의 1, 2 를 한다. 이미 로그인 탭이 있으면(인증번호 단계) 그 탭을 다시 판정만 한다
 4. 단계가 기록과 맞지 않으면 넣지 않고 그 단계를 돌려준다
@@ -130,10 +130,10 @@
 | `CREDENTIALS`, `USERNAME` | 그 칸들과 「로그인」. `wrong` 이면 「아이디나 비밀번호가 맞지 않아요」 를 함께 보인다 |
 | `CODE` | 「문자로 받은 인증번호를 넣어 주세요」 와 칸 |
 | `SETTLED` | 「휴대폰에서 승인해 주세요. 끝났으면 「로그인을 마쳤어요」 를 눌러 주세요」 와 「로그인을 마쳤어요」, 「화면 보기」. 2초마다 다시 판정해 `DONE` 이 되면 저절로 닫는다. 5분이 지나면 원격 화면을 연다 |
-| `DONE`, 「로그인을 마쳤어요」 | 웹이 지금 닫기 API 를 `done` 으로 불러 처음 닫은 때만 정해 둔 글을 보낸다(스펙 DECISION20) |
+| `DONE`, 「로그인을 마쳤어요」 | 웹이 저장 안내를 1.5초 보인 뒤 지금 닫기 API 를 `done` 으로 불러 처음 닫은 때만 정해 둔 글을 보낸다(스펙 DECISION20). `SETTLED` 에서 「로그인을 마쳤어요」 로 닫으면 진행 기록이 끝난 로그인으로 보고 저장한다 |
 | `UNKNOWN`, 「화면 보기」 | 지금 화면 부품(`browser-screen.tsx`)을 그 카드 자리(1024px 보다 좁으면 전체 화면)에 로그인 탭(없으면 멈춘 탭)으로 열고 「다 했어요」 를 둔다(스펙 DECISION13). `/browser?tab=` 옮기기와 같은 입력 `tab` 을 쓴다 |
 
-「그만할래요」 는 지금 닫기 API 의 `stop` 이다. 카드가 닫히면 진행 기록이 칸을 비우고 로그인 탭을 닫는다.
+「그만할래요」 는 지금 닫기 API 의 `stop` 이다. 카드가 어느 길로 닫히든(단추, 같은 플러그인의 다음 호출, 그만두기) `ConnectorHandoffs.close` 가 커밋한 뒤 진행 기록을 끝내고, 진행 기록이 칸을 비우고 로그인 탭을 닫은 뒤 잠금을 놓는다.
 
 ### PR1 에이전트 도구의 로그인 신호
 
@@ -319,7 +319,7 @@ Hermes 는 hook 이 돈 뒤 플러그인 도구의 결과 글을 `<untrusted_too
 | REQ4 | `BrowserReloginTest`, `ConnectorHandoffEndpointTest`, `hermes/tests/test_fos_ctx.py` | 상한 안에 `DONE` 이면 `relogged` 와 `[다시 로그인]` 결과, 그동안 목록과 사건에 카드가 없다. `SETTLED` 면 `relogged` 가 아니고 카드가 뜬다. 넘으면 대기 메시지로 잇는다. 옛 fos-ctx 의 알림은 기다리지 않는다. 공통 실행 지침에 머리표 설명이 있다 |
 | REQ5 | `BrowserReloginTest`, `ConnectorApprovalResumeTest`(새로 만든다), `web/test/browser/login-card.spec.ts` | 결과 표의 행마다 줄 상태, 기록, 카드가 맞다. `SETTLED`(휴대폰 승인 대기)면 로그인 탭이 남고 카드가 그 탭을 이어받아 「휴대폰에서 승인해 주세요」 를 보이며, 판정이 `DONE` 이 되기 전에는 알림 줄 「다시 로그인했어요」 와 도구 재시도가 나가지 않는다. 상한은 실제 시도만 세어 `rate_limited` 뒤 1시간이 지나면 다시 된다. 같은 실행의 두 번째 로그인 화면은 시도하지 않는다. 주문서 채우기가 같은 승인으로 이어지고 기다림 알림이 나가지 않는다 |
 | REQ6 | `SavedLoginsTest`(H2) | 합성 비밀번호를 저장한 뒤 모든 테이블의 문자열 칸을 훑어 원문이 없다. key 를 쓸 수 없으면 줄이 생기지 않는다. 다른 줄의 AAD 로는 풀리지 않는다 |
-| REQ7 | 위 테스트의 합성 비밀값 검사와 `UserBrowserScreenControllerTest` 같은 로그 잡기, `web/test/node/` 의 라우트 테스트, `BrowserLoginHoldTest` | 카드 요청, 저장, 다시 로그인을 돈 뒤 DEBUG 로그, 응답, 예외 메시지, 알림, 알림 줄, 기록, 가짜 Hermes 가 받은 요청에 합성 비밀번호가 없다. 잠그는 순간 그 브라우저의 중계 연결이 모두 닫히고 새 연결은 기다린다. 값은 새 로그인 탭에만 들어가고, 멈춘 탭에 심은 합성 스크립트는 값을 받지 못한다. 성공 밖의 끝과 카드 닫힘 뒤 칸이 비어 있다 |
+| REQ7 | 위 테스트의 합성 비밀값 검사와 `UserBrowserScreenControllerTest` 같은 로그 잡기, `web/test/node/` 의 라우트 테스트, `BrowserGatewayTest`, `BrowserTabControlTest` | 카드 요청, 저장, 다시 로그인을 돈 뒤 DEBUG 로그, 응답, 예외 메시지, 알림, 알림 줄, 기록, 가짜 Hermes 가 받은 요청에 합성 비밀번호가 없다. 잠그는 순간 그 브라우저의 중계 연결이 모두 닫히고 새 연결은 기다린다. 값은 새 로그인 탭에만 들어가고, 멈춘 탭에 심은 합성 스크립트는 값을 받지 못한다. 성공 밖의 끝과 카드 닫힘 뒤 칸이 비어 있다 |
 | REQ8 | `BrowserLoginDriverTest` | 다른 사이트, `http`, 다른 출처 끼워진 화면, 넣기 직전 주소 바뀜, 비밀번호 칸 둘, 같은 등록 도메인의 다른 호스트(`login_host` 밖), 로그인을 막는 호스트, 아이디 단계를 넣지 않은 비밀번호만의 화면에 저장값을 넣지 않는다 |
 | REQ9 | `SavedLoginControllerTest`, `web/test/browser/saved-logins.spec.ts` | 목록 칸, 스위치, 지우기, 「지운 로그인의 기록」, 꺼진 기능의 안내. 스위치를 끈 사이트를 지워도 목록에서 빠지고, 「지운 로그인의 기록」 에서 스위치가 꺼진 채 보인다 |
 | REQ10 | `BlockedSitesTest`, `SavedLoginsTest` | 계정 로그인 화면 묶음은 저장하고 나머지 묶음과 관리자 목록은 막는다. 에이전트 도구의 판정은 그대로다 |

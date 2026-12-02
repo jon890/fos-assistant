@@ -20,7 +20,14 @@ class McpBrowserActPlanTest {
         Map.of("ref", "e3", "kind", "button", "label", "다음"),
         Map.of("ref", "e4", "kind", "button", "label", "신청하기", "human_only", true, "reason", "publish"),
         Map.of("ref", "e5", "kind", "input", "label", "동의", "input_type", "checkbox"),
-        Map.of("ref", "e6", "kind", "input", "label", "주소", "input_type", "text", "readonly", true)), false, "S1");
+        Map.of("ref", "e6", "kind", "input", "label", "주소", "input_type", "text", "readonly", true),
+        Map.of("ref", "e7", "kind", "select", "label", "시작 연도", "options", List.of("연도", "2024", "2025", "2025")),
+        Map.of("ref", "e8", "kind", "textarea", "label", "설명"),
+        Map.of("ref", "e9", "kind", "editor", "label", "소개"),
+        Map.of("ref", "e10", "kind", "button", "label", "인맥에게 알리기", "toggle", true, "checked", true),
+        Map.of("ref", "e11", "kind", "input", "label", "공개", "input_type", "radio", "toggle", true, "radio", true, "checked", true),
+        Map.of("ref", "e12", "kind", "input", "label", "비공개", "input_type", "radio", "toggle", true, "radio", true, "checked", false)),
+        false, "S1");
 
 
     @Test
@@ -28,7 +35,7 @@ class McpBrowserActPlanTest {
     void refusesHumanOnlyAndInvalid() {
         assertThat(status(List.of(PageStep.type("e2", "1234")))).isEqualTo("human_only");
         assertThat(status(List.of(PageStep.click("e4"), PageStep.click("e3")))).isEqualTo("human_only_not_last");
-        assertThat(status(List.of(PageStep.click("e9")))).isEqualTo("unknown_element");
+        assertThat(status(List.of(PageStep.click("e99")))).isEqualTo("unknown_element");
         assertThat(status(List.of(PageStep.type("e5", "예")))).isEqualTo("invalid_step");
         assertThat(status(List.of(PageStep.type("e6", "서울")))).isEqualTo("invalid_step");
         assertThat(McpBrowserActPlan.refusal(READ, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e5"), PageStep.click("e4"))))
@@ -48,7 +55,31 @@ class McpBrowserActPlanTest {
     }
 
 
+    @Test
+    @DisplayName("고르기는 고르기 칸에 이름이 정확히 하나인 선택지만 받고, 아니면 선택지 이름을 돌려준다. 한 줄 칸의 줄바꿈은 거절한다")
+    void validatesSelectAndLineBreaks() {
+        assertThat(McpBrowserActPlan.refusal(READ, List.of(PageStep.select("e7", "2024")))).isEmpty();
+        Map<String, Object> missing = McpBrowserActPlan.refusal(READ, List.of(PageStep.select("e7", "2023"))).orElseThrow();
+        assertThat(missing).containsEntry("status", "invalid_step").containsEntry("options", List.of("연도", "2024", "2025", "2025"));
+        assertThat(status(List.of(PageStep.select("e7", "2025")))).isEqualTo("invalid_step");
+        assertThat(status(List.of(PageStep.select("e3", "2024")))).isEqualTo("invalid_step");
+        assertThat(status(List.of(PageStep.type("e1", "첫 줄\n둘째 줄")))).isEqualTo("invalid_step");
+        assertThat(McpBrowserActPlan.refusal(READ, List.of(PageStep.type("e8", "첫 줄\n둘째 줄"), PageStep.type("e9", "가\n\n나")))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("켜고 끄는 요소의 누르기는 그 켜짐 상태를 카드 줄에 넘기고, 라디오 단추는 넘기지 않으며 이미 고른 것은 거절한다")
+    void passesCheckedOfToggle() {
+        BrowserActRequest request = McpBrowserActPlan.request(READ, "T1", List.of(PageStep.click("e10"), PageStep.click("e3"), PageStep.click("e12")));
+
+        assertThat(request.steps()).extracting(BrowserActRequest.Step::checked).containsExactly(true, null, null);
+        // 이미 고른 라디오 단추를 다시 누르는 단계는 끄기가 아니라 거절한다
+        assertThat(status(List.of(PageStep.click("e11")))).isEqualTo("invalid_step");
+    }
+
+
     private static String status(List<PageStep> steps) {
-        return McpBrowserActPlan.refusal(READ, steps).orElseThrow().get("status");
+        return String.valueOf(McpBrowserActPlan.refusal(READ, steps).orElseThrow().get("status"));
     }
 }
