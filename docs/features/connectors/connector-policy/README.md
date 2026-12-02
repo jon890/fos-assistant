@@ -344,7 +344,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 코드는 `ConnectorActionService`, `ConnectorActionApproval`, `ConnectorActionLifecycle` 이 갖는다.
 새로고침 뒤 승인 대기 상태와 가짜 Hermes 호출 수는 [승인·거절 탐색 QA](../../../../web/test/browser/README.md#승인거절-탐색-qa)에서 확인한다.
 
-바뀔 예정: 위험도 `PURCHASE` 의 구매 단계는 결제 카드를 승인한 뒤 결제까지 가고, 결제 맥락(`payment_context`)은 결제 넘기기 대신 결제 카드의 승인 줄에서 찾는다([대화로 하는 서비스 연결 스펙](../chat-service-connection/spec.md) REQ14, DECISION67, DECISION73, 사용자 2026-12-01. 구조는 [설계](../chat-service-connection/design.md) 의 「PR7 네이버 쇼핑 결제 카드」). 아직 구현하지 않았다.
+바뀔 예정. 쇼핑 구매에서는 판매처 단추를 누를 때 구매를 승인하고, 플러그인이 주문서를 확인한 뒤 결제 단계까지 진행한다. [쇼핑 구매 설계](../purchase-flow/design.md#pr4-단추-한-번)
 
 ### 승인의 불변식
 
