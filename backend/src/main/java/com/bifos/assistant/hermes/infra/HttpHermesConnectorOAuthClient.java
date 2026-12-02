@@ -31,6 +31,7 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
     private static final String VAULT = "vault";
     private static final String CONNECTOR = "connector";
     private static final String NONCE = "nonce";
+    private static final String VALUES_IN_REQUEST = "values_in_request";
     private static final String CLIENT_ID = "client_id";
     private static final String ACCESS_TOKEN = "access_token";
     private static final String REDIRECT_URI = "redirect_uri";
@@ -72,6 +73,12 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
 
 
     @Override
+    public String beginValuesInRequest(String vault, String connectorId) {
+        return requiredText(post("begin", Map.of(VAULT, vault, CONNECTOR, connectorId, VALUES_IN_REQUEST, true)), NONCE);
+    }
+
+
+    @Override
     public Token exchange(Exchange request) {
         Map<String, Object> body = appBody(request.vault(), request.connectorId(), request.credentials());
         body.put(NONCE, request.nonce());
@@ -86,6 +93,12 @@ public class HttpHermesConnectorOAuthClient implements HermesConnectorOAuthClien
     @Override
     public void commit(String vault, String nonce, String tokenUrl) {
         requireOk(post("commit", Map.of(VAULT, vault, NONCE, nonce, TOKEN_URL, tokenUrl)));
+    }
+
+
+    @Override
+    public void commitValuesInRequest(String vault, String nonce, String tokenUrl) {
+        requireOk(post("commit", Map.of(VAULT, vault, NONCE, nonce, TOKEN_URL, tokenUrl, VALUES_IN_REQUEST, true)));
     }
 
 

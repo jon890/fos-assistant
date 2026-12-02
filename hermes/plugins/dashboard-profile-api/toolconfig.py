@@ -144,20 +144,20 @@ def _operator_skill_dirs(saved: dict, profile: str, root: pathlib.Path) -> list:
     return [entry for entry in raw if not (isinstance(entry, str) and entry.startswith(prefix))]
 
 
-def _bound_servers(profile_dir: pathlib.Path) -> list:
-    """소유 기록의 바인딩 항목이 설치한 서버 이름이다. 기록이 없으면 빈 목록이다.
+def _bound_connectors(profile_dir: pathlib.Path) -> dict:
+    """소유 기록에서 플러그인마다 바인딩으로 설치한 서버 이름을 읽는다.
 
     기록은 JSON 모양만 본다. `_connector_state` 는 manifest 의 실행 정의가 바뀌면 예외를 내어,
     운영자가 플러그인을 바꾸면 그 플러그인이 붙은 모든 에이전트의 도구 저장이 실패하기 때문이다.
     """
     path = profile_dir / CONNECTOR_STATE
     if not path.is_file():
-        return []
+        return {}
     state = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(state, dict):
         raise ValueError("connector 소유 기록이 올바르지 않다")
-    return [entry["mcp_server"] for entry in state.values()
-            if _entry_mode(entry) == BIND_MODE and isinstance(entry.get("mcp_server"), str)]
+    return {plugin: entry["mcp_server"] for plugin, entry in state.items()
+            if _entry_mode(entry) == BIND_MODE and isinstance(entry.get("mcp_server"), str)}
 
 
 async def _check_config_update(request):
@@ -265,7 +265,8 @@ async def _check_config_update(request):
                 known = builtins | _get_plugin_toolset_keys() | mcp_names | {CONTROL_PLANE_MCP, PRODUCT_PAGE_TOOLSET}
             if set(allowed) - known:
                 return _rejected("모르는 도구 이름이 있다")
-            if set(_bound_servers(get_profile_dir(profile))) - set(allowed):
+            bound = _bound_connectors(get_profile_dir(profile))
+            if set(bound.values()) - set(allowed):
                 return _rejected("연결된 플러그인의 도구 이름이 빠졌다", 409)
             if CONTROL_PLANE_MCP not in mcp_names and not (set(allowed) & builtins):
                 return _rejected("내장 도구가 하나 이상 필요하다")
@@ -278,7 +279,7 @@ async def _check_config_update(request):
                 os.makedirs(_sandbox_workspace(sandbox, owner), exist_ok=True)
                 _sandbox_prepare_connector_output(sandbox, profile, owner)
                 prepared = _sandbox_verify_attachment_directories(sandbox, owner)
-                updated["terminal"] = _sandbox_terminal(sandbox, profile, owner, prepared)
+                updated["terminal"] = _sandbox_terminal(sandbox, profile, owner, prepared, bound=bound)
                 updated = _with_sandbox_approvals(saved, updated)
                 request.state.fos_checked_attachments = (sandbox, owner, prepared)
             except OSError:

@@ -586,7 +586,7 @@ class AgentLifecycleServiceTest {
         lifecycle.delete(kid, created.code());
 
         InOrder order = inOrder(connector, dashboard);
-        order.verify(connector).unbindConnector(created.hermesProfile(), DEMO);
+        order.verify(connector).unbindConnector(created.hermesProfile(), DEMO, created.sandboxOwner());
         order.verify(dashboard).deleteProfile(created.hermesProfile());
         assertThat(bindingRows.existsByAgentId(created.id())).isFalse();
         assertThat(agents.findByCode(created.code()).orElseThrow().isDeleted()).isTrue();
@@ -602,7 +602,7 @@ class AgentLifecycleServiceTest {
 
         lifecycle.delete(kid, seeded.code());
 
-        verify(connector).unbindConnector(seeded.hermesProfile(), DEMO);
+        verify(connector).unbindConnector(seeded.hermesProfile(), DEMO, seeded.sandboxOwner());
         verify(dashboard, never()).deleteProfile(anyString());
         assertThat(bindingRows.existsByAgentId(seeded.id())).isFalse();
         assertThat(agents.findByCode(seeded.code()).orElseThrow().isDeleted()).isTrue();
@@ -615,7 +615,7 @@ class AgentLifecycleServiceTest {
         CurrentUser kid = member();
         Agent created = create(kid, "숙제 도우미", null);
         bind(created, readyConnection(kid));
-        doThrow(new IllegalStateException()).when(connector).unbindConnector(anyString(), anyString());
+        doThrow(new IllegalStateException()).when(connector).unbindConnector(anyString(), anyString(), anyString());
 
         assertCode(() -> lifecycle.delete(kid, created.code()), ErrorCode.CONNECTOR_OPERATION_FAILED);
 
