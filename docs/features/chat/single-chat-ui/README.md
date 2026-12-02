@@ -4,7 +4,7 @@
 
 PC 와 휴대폰 모두 기본 대화 하나로 일을 맡기고, 휴대폰은 아래 탭 바(대화, 사용 사례, 연결, 설정)로 오가는 기능이다. 합의한 변경과 단계는 [스펙](spec.md)과 [설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
-covers: `web/src/components/shell/places.tsx`, `web/src/components/shell/place-of.ts`, `web/src/components/shell/mobile-top-bar.tsx`, `web/src/components/shell/chat-chrome.tsx`, `web/src/components/shell/use-keyboard-open.ts`, `web/src/components/shell/history-list.tsx`, `web/src/components/shell/settings-account.tsx`, `web/src/components/use-cases/use-case-list.tsx`, `web/src/lib/use-cases.ts`, `web/src/lib/todo.ts`
+covers: `web/src/components/shell/places.tsx`, `web/src/components/shell/place-of.ts`, `web/src/components/shell/mobile-top-bar.tsx`, `web/src/components/shell/chat-chrome.tsx`, `web/src/components/shell/use-keyboard-viewport.ts`, `web/src/components/shell/history-list.tsx`, `web/src/components/shell/settings-account.tsx`, `web/src/components/use-cases/use-case-list.tsx`, `web/src/lib/use-cases.ts`, `web/src/lib/todo.ts`
 
 ## 요구
 
