@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * {@code group_setting} 줄을 읽고, 잠그고 읽고, 쓰는 공통 부분이다(ADR-20261102 / table-reduce-r2).
+ * {@code group_setting} 줄을 읽고, 잠그고 읽고, 쓰는 공통 부분이다(ADR-20261202 / table-drop-steps).
  *
  * <p>값은 문자열로만 다룬다. JSON 의 모양과 버전, 검사는 설정 종류를 쓰는 기능이 갖는다. 줄 전체를 다시 쓰는 저장은
  * {@link #readForUpdate} 로 잠그고 읽은 뒤 {@link #write} 로 쓴다. 그룹에 줄이 아직 없으면 잠글 줄이 없어, 첫 저장 둘이

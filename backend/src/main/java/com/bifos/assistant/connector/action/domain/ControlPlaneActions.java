@@ -40,6 +40,11 @@ public final class ControlPlaneActions {
     public static final String BROWSER_TAB_OPEN = "browser_tab_open";
     /** 「내 브라우저」 한 화면의 누르기와 글자 넣기 묶음이다. MCP 도구 이름과 같다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). */
     public static final String BROWSER_PAGE_ACT = "browser_page_act";
+    /**
+     * 에이전트 브라우저 도구가 만난 로그인 화면의 넘기기다. 승인 카드가 아니라 통과한 줄에 {@code LOGIN} 넘기기만 적는다(docs/features/browser/in-chat-login/design.md
+     * 의 「PR1 에이전트 도구의 로그인 신호」). MCP 도구 이름이 아니다.
+     */
+    public static final String BROWSER_LOGIN = "browser_login";
     /** 승인한 결과를 자동 turn 으로 이어 가는 범용 「내 브라우저」 승인 카드의 도구다. 새 브라우저 승인 카드는 여기에 더한다. */
     public static final Set<String> BROWSER_APPROVAL_TOOLS = Set.of(BROWSER_PAGE_ACT);
     /** 이어 가는 상태다. 승인해 실행한 결과이고, 거절과 만료는 알림 줄만 남긴다. */
@@ -62,6 +67,7 @@ public final class ControlPlaneActions {
         BROWSER_TAB_CLOSE, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "브라우저 탭 닫기", false, Set.of()),
         BROWSER_TAB_OPEN, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "브라우저 탭 열기", false, Set.of()),
         BROWSER_PAGE_ACT, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "브라우저 화면 조작", false, Set.of()),
+        BROWSER_LOGIN, new ToolPolicy(ToolRisk.READ, ToolApproval.NONE, "브라우저 로그인", false, Set.of()),
         TASK_DELETE, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "예약 작업 지우기", false, Set.of("task_id", "task", "next_run")),
         MEMORY_FORGET, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "기억 지우기", false, Set.of("memory_id", "revision")),
         CONNECTOR_ATTACH,
@@ -69,6 +75,7 @@ public final class ControlPlaneActions {
 
     private static final Map<String, String> SCREENS = Map.of(
         BROWSER_TAB_CLOSE, "내 브라우저 화면", BROWSER_TAB_OPEN, "내 브라우저 화면", BROWSER_PAGE_ACT, "내 브라우저 화면",
+        BROWSER_LOGIN, "내 브라우저 화면",
         TASK_DELETE, "예약 작업 화면", MEMORY_FORGET, "기억 화면", CONNECTOR_ATTACH, "외부 서비스 연결 화면");
 
     /** 카드에 보이지 않는 실행 칸이다. 서버가 만든 값이라 사람에게 뜻이 없다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」). */

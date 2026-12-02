@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { serviceLocalDateTime } from "../../src/lib/service-time.ts";
-import { choiceOf, describeSchedule, runReasonText, scheduleRequestOf } from "../../src/lib/task.ts";
+import { choiceOf, describeSchedule, hasSeconds, runReasonText, scheduleRequestOf } from "../../src/lib/task.ts";
 
 
 test("매일 09:30 은 30 9 * * * 이다", () => {
@@ -96,4 +96,13 @@ test("서비스 시간은 브라우저 시간대와 관계없이 서울 날짜�
     serviceLocalDateTime(new Date("2026-12-04T15:00:00Z")),
     "2026-12-05T00:00:00",
   );
+});
+
+test("초가 0 이 아닌 한 번 실행만 시각 칸에 초를 보인다", () => {
+  const plain = choiceOf({ type: "ONCE", cron: null, fireAt: "2026-12-05T07:00:00+09:00" });
+  const precise = choiceOf({ type: "ONCE", cron: null, fireAt: "2026-12-05T07:00:30+09:00" });
+
+  assert.ok(plain.kind === "once" && !hasSeconds(plain.time));
+  assert.ok(precise.kind === "once" && hasSeconds(precise.time));
+  assert.equal(hasSeconds("09:00"), false);
 });
