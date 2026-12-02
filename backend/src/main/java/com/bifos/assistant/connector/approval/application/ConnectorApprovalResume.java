@@ -3,6 +3,8 @@ package com.bifos.assistant.connector.approval.application;
 import static com.bifos.assistant.connector.approval.application.ConnectorFinancialProducer.require;
 
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
@@ -69,6 +71,8 @@ class ConnectorApprovalResume implements ApprovalResumes {
     static final String ENDED = ToolFailureText.askUser(ENDED_LEAD).text();
     static final String RUNNING = "이미 이어 가는 중이다. 새로 준비하지 말고 그 결과를 기다린다.";
     static final String RETRY = ToolFailureText.askUser("지금은 플러그인 상태를 확인하지 못해 이어 가지 않았다. 승인은 그대로다. 사용자에게 잠시 뒤 다시 하겠다고 알리고 새로 준비하지 않는다.").text();
+    static final String NOT_ANSWERED = ToolFailureText.askUser("멈춘 단계를 넘긴 카드에 사용자가 아직 답하지 않았다. 사용자가 「내 브라우저」 의 그 탭에서 풀고"
+        + " 카드의 「다 했어요」 를 누르거나 이 대화에 답한 뒤 다시 부른다.").text();
     static final String STUCK = ToolFailureText.askUser("멈춘 단계를 적어 「내 브라우저」 의 그 탭을 사용자에게 넘기는 카드를 띄웠다. 승인은 그대로다."
         + " 사용자에게 멈춘 단계를 알리고 다른 판매처로 다시 할지 묻는다. 묻기 전에 다른 판매처로 채우지 않는다. 사용자가 그 탭에서 풀었다고 하면"
         + " approval_resume 을 다시 부른다. 다른 판매처로 하자고 하면 end 를 참으로 불러 이 승인을 끝낸 뒤 새로 준비한다.").text();
@@ -90,6 +94,7 @@ class ConnectorApprovalResume implements ApprovalResumes {
     private final ConnectorActionBodies bodies;
     private final NotificationService notifications;
     private final ConversationNotices conversations;
+    private final ChatMessageRepository messages;
     private final ApplicationEventPublisher events;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
@@ -120,9 +125,11 @@ class ConnectorApprovalResume implements ApprovalResumes {
         if (agent && stuck != null) {
             return stuck(user, conversationId, actionId, stuck);
         }
-        // 비서를 기다리는 줄은 사람의 「다 했어요」 를 요구하지 않는다. 멈춘 단계를 넘겼으면 사람이 대화로 답한 뒤 비서가 부른다.
-        if (!agent && (waiting.handoff() == null || waiting.handoff().closedAt() == null)) {
-            return NOT_YET;
+        // 비서를 기다리는 줄은 사람의 「다 했어요」 를 요구하지 않는다. 멈춘 단계를 넘긴 카드가 열려 있으면 사람이 그 카드를 닫거나 그 뒤 대화로
+        // 답했어야 한다(purchase-flow 설계 「실패와 일관성」).
+        if (!agent && (waiting.handoff() == null || waiting.handoff().closedAt() == null)
+            || agent && stuckOpen(waiting) && !repliedSince(conversationId, waiting.handoff().at())) {
+            return agent ? NOT_ANSWERED : NOT_YET;
         }
         if (browsers.held(user.id())) {
             return HELD;
@@ -196,6 +203,18 @@ class ConnectorApprovalResume implements ApprovalResumes {
         }
         action.resume(now);
         return Optional.of(new Started(checked, resume));
+    }
+
+
+    /** 멈춘 단계를 사람에게 넘긴 카드가 아직 열려 있는가. */
+    private static boolean stuckOpen(ConnectorAction action) {
+        return action.handoff() != null && action.handoff().need() != null && action.handoff().closedAt() == null;
+    }
+
+
+    /** 그 시각 뒤에 사람이 그 대화에 메시지를 보냈는가. */
+    private boolean repliedSince(Long conversationId, Instant since) {
+        return since != null && messages.countByConversationIdAndRoleAndCreatedAtAfter(conversationId, MessageRole.USER, since) > 0;
     }
 
 
