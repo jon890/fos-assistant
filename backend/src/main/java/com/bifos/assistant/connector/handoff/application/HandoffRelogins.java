@@ -227,11 +227,15 @@ public class HandoffRelogins {
             notices.post(action.conversationId(), notice);
             return false;
         }
+        if (owner.isPresent() && !enqueue(owner.get(), action)) {
+            // 이어 갈 대기 메시지를 넣지 못했다(대기 줄이 가득 참). 넘기기를 닫지 않고 카드로 사람이 이어 가게 한다
+            handoffs.announce(action);
+            return false;
+        }
         if (!handoffs.close(action, false, sync ? HandoffOutcome.RELOGGED : HandoffOutcome.DONE)) {
             return false;
         }
         notices.post(action.conversationId(), notice);
-        owner.ifPresent(user -> enqueue(user, action));
         return sync;
     }
 
@@ -252,12 +256,14 @@ public class HandoffRelogins {
     }
 
 
-    /** 뒤에서 다시 로그인을 마쳤다. 정해 둔 글을 대기 메시지로 넣어 지금 turn 이 끝난 뒤 같은 도구를 다시 부르게 한다. */
-    private void enqueue(CurrentUser owner, ConnectorAction action) {
+    /** 뒤에서 다시 로그인을 마쳤다. 정해 둔 글을 대기 메시지로 넣어 지금 turn 이 끝난 뒤 같은 도구를 다시 부르게 한다. 넣었으면 참이다. */
+    private boolean enqueue(CurrentUser owner, ConnectorAction action) {
         try {
             pending.enqueue(owner, action.conversationId(), RELOGGED_MESSAGE);
+            return true;
         } catch (RuntimeException ex) {
             log.warn("handoff relogin continuation failed kind={}", ex.getClass().getSimpleName());
+            return false;
         }
     }
 }

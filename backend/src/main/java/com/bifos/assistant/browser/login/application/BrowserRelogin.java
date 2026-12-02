@@ -108,7 +108,11 @@ public class BrowserRelogin {
         }
         Relogin result = Relogin.skipped(site);
         try {
-            result = seated(userId, tab, originExecutionId, form, site, target.get());
+            // 자리를 잡기 전에 읽은 줄은 그사이 다른 실행의 시도로 바뀌었을 수 있다. 자리를 잡은 뒤 다시 읽어 상한과 상태를 판정한다(rule-68)
+            Optional<SavedLoginTarget> seatedTarget = savedLogins.target(userId, site);
+            if (seatedTarget.isPresent()) {
+                result = seated(userId, tab, originExecutionId, form, site, seatedTarget.get());
+            }
             return result;
         } finally {
             mine.complete(result);
