@@ -408,13 +408,15 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("다시 로그인을 마쳤을 때 수명이 다했으면 이어 가지 않고 끝내며 끝낸 결과를 자동 turn 으로 전한다")
+    @DisplayName("다시 로그인을 마쳤을 때 수명이 다했으면 이어 가지 않고 끝내며, 앞서 전한 기다림이어도 끝낸 결과를 자동 turn 으로 전한다")
     void reloggedResumeEndsExpired() {
         browserRunning();
         var answer = prepare(UUID.randomUUID().toString());
         fill = execution -> CallResult.success(resumable("login"));
         publicApproval.approve(user, answer.actionId(), null, false);
         idle();
+        // 이어 가기 도구가 기다림을 결과로 이미 전한 줄이다
+        jdbc.update("update connector_action set result_delivered_at = ? where id = ?", Timestamp.from(clock.instant()), action(answer).id());
         clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
 
         assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ReloggedResume.ENDED);
@@ -423,6 +425,8 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         assertThat(ended.status()).isEqualTo(ActionStatus.FAILED);
         assertThat(ended.errorCode()).isEqualTo(ConnectorCheckoutOutcome.RESUME_ENDED);
         assertThat(ended.resultDeliveredAt()).isNull();
+        assertThat(results.undelivered(ended.conversationId())).singleElement()
+            .satisfies(result -> assertThat(result.input()).contains(ConnectorCheckoutOutcome.RESUME_ENDED));
         assertThat(fills.get()).isEqualTo(1);
     }
 

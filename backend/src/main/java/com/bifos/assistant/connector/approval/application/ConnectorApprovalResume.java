@@ -307,6 +307,9 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private void settled(ConnectorAction action, Instant now, boolean delivered) {
         if (delivered && action.resultDeliveredAt() == null) {
             action.markDelivered(now);
+        } else if (!delivered && action.resultDeliveredAt() != null) {
+            // 앞서 전한 기다림이나 다시 로그인 동안 둔 전달 표시가 남아 있으면 끝낸 결과가 전해지지 않는다. 바꾼 줄을 내보낸 뒤 비운다
+            actions.reopenDelivery(action.id());
         }
         new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
     }
