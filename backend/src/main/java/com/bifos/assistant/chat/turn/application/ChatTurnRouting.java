@@ -14,7 +14,6 @@ import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
@@ -250,9 +249,7 @@ class ChatTurnRouting {
         if (!withAttachments) {
             return;
         }
-        boolean privateAgent = agent.visibility() == AgentVisibility.PRIVATE;
-        boolean sameOwner = Objects.equals(agent.ownerUserId(), user.id());
-        if (!privateAgent || !sameOwner) {
+        if (!agent.acceptsAttachmentsFrom(user.id())) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "this agent does not accept attachments");
         }
     }

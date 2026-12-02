@@ -51,6 +51,7 @@ class AttachmentRawInspectionTest {
         when(photo.conversationId()).thenReturn(2L);
         when(photo.uploadedByUserId()).thenReturn(1L);
         when(photo.messageId()).thenReturn(3L);
+        when(photo.isPhoto()).thenReturn(true);
         when(photo.isVisible()).thenReturn(true);
         when(photo.expiresAt()).thenReturn(now.plusSeconds(1));
         allowInspection(true);
