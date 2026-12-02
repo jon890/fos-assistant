@@ -43,12 +43,12 @@ const CODE_EXTENSIONS = [
 ];
 
 /**
- * 문서 경로(루트와 모듈의 `docs/…`)와 루트, 모듈의 `AGENTS.md`, `hermes/` 아래의 `README.md` 다.
+ * 문서 경로(루트와 모듈의 `docs/…`)와 루트, 모듈의 `AGENTS.md`, `hermes/` 와 `connectors/` 아래의 `README.md` 다.
  * 뒤에 절 이름 「…」 이 바로 올 수 있다. 경로에 한글이 들어가도 읽는다.
  * 왼쪽 경계가 있어 `backend/docs/flow.md` 를 루트 `docs/flow.md` 로 읽지 않는다. `../docs/…` 의 `../` 는 경계로 본다.
  */
 const REFERENCE =
-  /(?<![\w.-]|[\w-]\/)((?:(?:backend|web|hermes)\/)?docs\/[^\s`'"()[\]{}<>」,]+?\.md|(?:(?:backend|web|hermes)\/)?AGENTS\.md|hermes\/(?:[\w.-]+\/)*README\.md)(?:[`})]{0,2} ?(?:의)? ?「([^」]+)」)?/g;
+  /(?<![\w.-]|[\w-]\/)((?:(?:backend|web|hermes)\/)?docs\/[^\s`'"()[\]{}<>」,]+?\.md|(?:(?:backend|web|hermes|connectors)\/)?AGENTS\.md|(?:hermes|connectors)\/(?:[\w.-]+\/)*README\.md)(?:[`})]{0,2} ?(?:의)? ?「([^」]+)」)?/g;
 
 /** 첫 절 뒤에 쉼표나 「와」, 「과」 로 이어 적은 절이다. */
 const MORE_SECTION = /^\s*(?:,|와|과|및)\s*「([^」]+)」/;
@@ -239,9 +239,9 @@ test("Markdown 링크는 그 파일 자리 기준으로 풀고 한글 파일 이
   assert.equal(reference.path, "backend/docs/adr/ADR-011-실행은-시작할-때-기록한다.md");
 });
 
-test("hermes 아래 디렉터리의 README.md 도 읽는다", () => {
-  const [reference] = findDocReferences("`hermes/connectors/gmail/README.md` 의 「설정 안내」");
-  assert.equal(reference.path, "hermes/connectors/gmail/README.md");
+test("hermes 와 connectors 아래 디렉터리의 README.md 도 읽는다", () => {
+  const [reference] = findDocReferences("`connectors/gmail/README.md` 의 「설정 안내」");
+  assert.equal(reference.path, "connectors/gmail/README.md");
   assert.equal(reference.section, "설정 안내");
 });
 

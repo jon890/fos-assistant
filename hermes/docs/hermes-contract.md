@@ -154,6 +154,10 @@ hook 목록은 `hermes_cli/plugins.py`의 `VALID_HOOKS`가 갖고, 그중 아래
 | `pre_tool_call`, `post_tool_call` | 도구 호출과 소요 시간. `post_tool_call` 은 `tool_name`, `session_id`, `tool_call_id`, `duration_ms`, `status`(`ok`, `error`, `blocked` 등), `error_type`, `error_message`, `result` 를 넘긴다. 결과로 판정한 실패는 `error_type` 이 늘 `tool_error` 이고 결과의 `error_type` 칸은 버린다. `error_message` 는 결과 JSON 의 `error` 칸이고, 결과가 JSON 으로 읽히지 않으면 일반 실패 표시(`error`)다(v0.23.2 `model_tools._tool_result_observer_fields`, `agent/display.py` 의 `_detect_tool_failure`). 사건이 없는 코드 실행 안의 호출에도 불리고, 그때 `tool_call_id` 는 빈 글이다. fos-ctx 가 이 값으로 실행 기록을 보낸다([fos-ctx 「도구 기록을 보낸다」](../plugins/fos-ctx/README.md#도구-기록을-보낸다)) |
 | `subagent_start`, `subagent_stop` | subagent 실행 경계 |
 
+**`pre_tool_call` 의 `modify` 는 MCP 도구 인자에도 합쳐진다(v0.23.5).** `{**args, **partial}` 로 원래 인자 뒤에 병합하고(`hermes_cli/plugins.py`), `tool_call` 중계는 실제 도구로 hook 을 다시 불러(`model_tools.py` 의 `skip_pre_tool_call_hook=False`) 안쪽 인자에 합친다. hook 은 도구 실행보다 먼저 돌고, 바뀐 인자로 인자 검사를 받은 뒤 MCP 서버에 그대로 간다(`tools/mcp_tool_handlers.py` 의 `call_tool(tool_name, arguments=args`).
+비내장 도구는 루트 `additionalProperties` 가 `false` 일 때만 선언하지 않은 인자를 부르기 전에 거절하고(`tools/arg_validation.py` 의 `_closed_schema_refusal`), 모르는 인자 경고는 내장 도구에만 붙는다.
+fos-ctx 의 결제 맥락 `_fos_payment` 와 값 표식 `_fos_credential` 이 이 길을 쓴다. 실행기 중계는 도구 목록의 루트 `additionalProperties: false` 를 지워 표식 인자가 거절되지 않게 한다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) 의 "Hermes 에 기대는 것"). `test_connector_credential_contract.py` 가 소스에서 본다.
+
 Runs API 의 `usage` 는 실행 하나의 합계만 준다.
 v0.21.0 과 v0.21.3 은 cached token 을 내보내지 않지만 v0.21.5 는 cache 칸을 더한다.
 LLM 호출마다 모델과 사용량을 구분해야 하면 plugin hook 을 쓴다.
@@ -437,7 +441,7 @@ token provider 하나만 있어도 이 조건을 채운다.
 
 Hermes 대시보드 앞에는 우리 대시보드 plugin 이 있다. plugin 은 이 저장소의 [`hermes/plugins/dashboard-profile-api/`](../plugins/dashboard-profile-api) 에 있고, 서비스 토큰으로 오는 요청을 정해 둔 경로로만 받는다.
 2026-09-29 에 정했다. 사용자의 에이전트 만들기와 스킬([ADR-033](../../backend/docs/adr/ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md), [ADR-034](../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md))이 이 계약에 기댄다.
-경로마다의 요청과 응답과 인증은 [`hermes/plugins/dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 「dashboard-profile-api 가 여는 것」 표가 갖는다. 플러그인 API는 상태 조회 `GET /api/connectors`, 바인딩을 붙이거나 떼는 `PUT /api/connectors`, 보관 파일의 `PUT DELETE /api/connector-vault`만 둔다. 붙이기는 `enabled: true`와 `bind: {vault}`를 함께 보내고, 떼기는 `enabled: false`로 보낸다. 상태 조회의 설치 항목은 에이전트용 스킬이 있으면 `skipped_skills: [{name, reasons}]` 도 낸다. 지금 profile 기준으로 설치되지 않은 스킬과 까닭이고, Control Plane 은 칸이 없으면 기록을 두고 빈 목록이면 비운다. 플러그인 경로를 Control Plane 이 쓰는 방법은 [플러그인 설치](../../docs/features/connectors/connector/README.md) 의 「대시보드 plugin 계약」 이 갖는다.
+경로마다의 요청과 응답과 인증은 [`hermes/plugins/dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 "dashboard-profile-api 가 여는 것" 표가 갖는다. 플러그인 API는 상태 조회 `GET /api/connectors`, 바인딩을 붙이거나 떼는 `PUT /api/connectors`, 보관 파일의 `PUT DELETE /api/connector-vault`, 연결 값 옮기기의 `POST /api/connector-secrets/export`, `POST /api/connector-secrets/purge` 를 둔다. 붙이기는 `enabled: true`와 `bind: {vault}`를 함께 보내고(새 Control Plane 은 로컬 플러그인에 `values_url`, 원격 플러그인에 `values` 를 더한다), 떼기는 `enabled: false`로 보낸다. 상태 조회의 설치 항목은 에이전트용 스킬이 있으면 `skipped_skills: [{name, reasons}]` 도 낸다. 지금 profile 기준으로 설치되지 않은 스킬과 까닭이고, Control Plane 은 칸이 없으면 기록을 두고 빈 목록이면 비운다. 플러그인 경로를 Control Plane 이 쓰는 방법은 [플러그인 설치](../../docs/features/connectors/connector/README.md) 의 "대시보드 plugin 계약" 이 갖는다.
 이 절은 그 경로를 지날 때 Hermes 가 어떻게 동작하는지만 적는다.
 
 **틀이 MCP 와 서명 plugin 을 붙인다.** `POST /api/profiles` 본문의 `mcp_servers` 는 쓰지 않는다. plugin 이 처리 뒤에 설정 틀로 `config.yaml` 전체를 다시 써서, 본문으로 넣은 등록이 사라진다.
@@ -1817,7 +1821,7 @@ Control Plane이 반환한 `isError` 결과와 JSON-RPC `-32602` 인자 오류�
 Hermes 는 stdio MCP 서버(플러그인)의 표준 오류를 그 profile 의 `logs/mcp-stderr.log`(순환본 `.1`)에 모은다. 운영의 기동 확인이 이 파일의 `starting MCP server '<이름>'` 줄을 읽는 것으로 확인했다. 소스로는 읽지 않았다.
 플러그인이 진단을 남기는 자리가 이 파일이다. 줄에는 주소, 블로그 아이디, 글을 싣지 않는다. 대시보드 plugin 의 연결 확인과 선택지 호출은 자식의 표준 오류를 버리므로 그 경로의 진단은 남지 않는다.
 대시보드 plugin 이 승인한 실행(`execute`)과 금융 준비(`prepare`)로 띄운 자식은 Hermes 를 거치지 않는다. 그 표준 오류에서 진단 줄 모양만 골라 이 plugin 이 같은 파일에 더한다. 모양과 규칙은 [대시보드 plugin](../plugins/dashboard-profile-api/README.md) 의 `execute` 절이 갖는다. 파일의 순환은 Hermes 가 하므로 이 plugin 은 끝에 더하기만 한다.
-플러그인 공통 진단 줄 모양은 [플러그인 만들기](../connectors/README.md) 의 「MCP 서버」 가, 네이버 블로그 플러그인의 편집기 진단 줄은 [네이버 블로그 플러그인](../../docs/features/connectors/naver-blog-connector/README.md) 의 「진단 줄」 이 갖는다.
+플러그인 공통 진단 줄 모양은 [플러그인 만들기](../../connectors/README.md) 의 「MCP 서버」 가, 네이버 블로그 플러그인의 편집기 진단 줄은 [네이버 블로그 플러그인](../../docs/features/connectors/naver-blog-connector/README.md) 의 「진단 줄」 이 갖는다.
 
 ### 도구를 모델에게서 빼는 설정
 
@@ -2799,7 +2803,7 @@ Control Plane이 주인을 검사해 정확한 profile만 보낼 수는 있지�
 
 도구 선택값을 저장할 때는 제품이 허용한 이름만 받아 목록 전체를 계산하고, `memory`를 항상 제거해야 한다.
 Control Plane MCP(`fos-assistant`)의 서버 이름은 API 허용 목록에 계속 남겨야 한다. 연결을 붙인 에이전트의 profile 도 같고, 그 목록에는 붙인 플러그인의 서버 이름이 함께 있다. 도구 저장은 그 이름을 함께 보내고, 대시보드 plugin 은 그 이름이 빠진 목록을 거절한다([`docs/features/connectors/connector/README.md`](../../docs/features/connectors/connector/README.md) 의 「바인딩 설치」).
-남아 있는 옛 플러그인 에이전트의 profile 은 예외다. 그 목록은 설치한 플러그인의 MCP 서버 이름과 그 플러그인의 manifest 가 선언한 읽기 전용 이미지 도구(`vision`)만 갖고 대시보드 plugin 의 설치가 쓴다([ADR-045](../../backend/docs/adr/ADR-045-커넥터-에이전트는-자기-mcp-서버만-받고-memory-와-control-plane-도구를-받지-않는다.md)).
+남아 있는 옛 플러그인 에이전트의 profile 은 예외다. 그 목록은 설치한 플러그인의 MCP 서버 이름과 그 플러그인의 manifest 가 선언한 읽기 전용 이미지 도구(`vision`)만 갖고 대시보드 plugin 의 설치가 쓴다([ADR-045](../../backend/docs/adr/archive/ADR-045-커넥터-에이전트는-자기-mcp-서버만-받고-memory-와-control-plane-도구를-받지-않는다.md)).
 등록된 MCP 서버 이름이 하나도 없는 목록은 모든 활성 MCP 서버를 통과시킬 수 있으므로, 알 수 없는 이름만 남은 목록을 허용해서는 안 된다.
 `_get_platform_tools`로 저장 뒤 실제 목록을 계산해 허용 목록과 대조한다.
 새 plugin toolset은 저장 목록에 없어도 자동으로 켜질 수 있고, `agent.disabled_toolsets`는 마지막에 적용되므로 둘 다 확인해야 한다.
@@ -3293,7 +3297,7 @@ Hermes 를 올릴 때 아래가 그대로인지 본다. 하나라도 달라지�
 
 서비스별 계약은 [토스증권 플러그인](../../docs/features/connectors/tossinvest-connector/README.md)의 「토스증권 REST 전체 지원」이 갖는다.
 Hermes core에는 서비스 이름이나 주문 기능을 더하지 않는다. Bun 플러그인의 기존 client와 범용 승인 plugin 경계를 사용한다.
-Bun client는 [공식 OpenAPI 1.2.24](../connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)의 41 operation 고정 계약과 19그룹 예산을 갖는다. READ 도구 33개는 GET 34개와 내부 인증 1개를 사용한다. 인증·조회 operation의 정본은 [api-contract.ts](../connectors/tossinvest/src/api-contract.ts)의 `CURRENT_OPERATIONS`이며, 여기에 선언한 operation이 이 큐를 사용한다. 나머지 6개 금융 producer는 구현·등록하지 않았다. 새 조회 도구의 운영 반영은 배포 뒤 확인해야 한다.
+Bun client는 [공식 OpenAPI 1.2.24](../../connectors/tossinvest/tests/fixtures/openapi-1.2.24.json)의 41 operation 고정 계약과 19그룹 예산을 갖는다. READ 도구 33개는 GET 34개와 내부 인증 1개를 사용한다. 인증·조회 operation의 정본은 [api-contract.ts](../../connectors/tossinvest/src/api-contract.ts)의 `CURRENT_OPERATIONS`이며, 여기에 선언한 operation이 이 큐를 사용한다. 나머지 6개 금융 producer는 구현·등록하지 않았다. 새 조회 도구의 운영 반영은 배포 뒤 확인해야 한다.
 
 ### 그룹별 예산
 

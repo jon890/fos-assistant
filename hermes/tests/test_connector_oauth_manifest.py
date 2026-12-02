@@ -53,7 +53,7 @@ class ConnectorOAuthManifestTest(ConnectorGateCase):
 
     def test_bundled_gmail_declares_google_with_both_scopes(self):
         """저장소의 Gmail 플러그인은 Google 단추로 세 칸을 대신하고 두 scope 를 요청한다(스펙 REQ10)."""
-        root = pathlib.Path(__file__).resolve().parents[1] / "connectors" / "gmail"
+        root = pathlib.Path(__file__).resolve().parents[2] / "connectors" / "gmail"
         loaded = self.plugin._load_connector("gmail", {"root": root, "command": sys.executable, "env": {}})
         oauth = loaded["oauth"]
         self.assertEqual((oauth["provider"], oauth["token_env"]), ("google", "GMAIL_OAUTH_TOKEN_URL"))

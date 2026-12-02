@@ -4,10 +4,10 @@
 
 사용자가 「내 브라우저」 에 로그인해 둔 네이버 계정의 임시저장 글을 읽고 고치며, 블로그 글을 임시저장하는 범용 플러그인의 개발 문서다.
 
-covers: `hermes/connectors/naver-blog/`, `test/model-eval/blog/`, `test/model-eval/control-plane.ts`
+covers: `connectors/naver-blog/`, `test/model-eval/blog/`, `test/model-eval/control-plane.ts`
 
-코드는 [`hermes/connectors/naver-blog/`](../../../../hermes/connectors/naver-blog) 에 있다.
-이 문서는 도구와 정책, 초안의 모양, 임시저장 글 읽기와 덮어쓰기, 보안, 설정 안내, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [네이버 블로그 플러그인 README](../../../../hermes/connectors/naver-blog/README.md) 가 갖는다.
+코드는 [`connectors/naver-blog/`](../../../../connectors/naver-blog) 에 있다.
+이 문서는 도구와 정책, 초안의 모양, 임시저장 글 읽기와 덮어쓰기, 보안, 설정 안내, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [네이버 블로그 플러그인 README](../../../../connectors/naver-blog/README.md) 가 갖는다.
 결정과 근거는 [ADR-20261007 / naver-blog-connector](../../../adr/ADR-20261007-naver-blog-connector.md), [ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md), [ADR-20261009 / naver-blog-overwrite](../../../../hermes/docs/adr/ADR-20261009-naver-blog-overwrite.md) 에 있다.
 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
@@ -33,6 +33,18 @@ covers: `hermes/connectors/naver-blog/`, `test/model-eval/blog/`, `test/model-ev
 `assistant.json` 의 `owner_browser_login_url` 은 네이버 로그인 화면 주소다. 외부 서비스 연결 화면은 이 주소로 로그인 링크를 그리지 않는다.
 확인 도구는 `session_status` 다. 등록과 연결 확인 때 요청자의 「내 브라우저」 에 중계로 붙어 네이버 로그인 쿠키가 있는지 보고, 있으면 저장한다.
 
+## 블로그 문체
+
+연결을 붙이면 `naver-blog-style`이 함께 설치된다. 대화에서 내 블로그 글로 문체를 정리해 달라고 하거나 비서 대화의 `/` 목록에서 고른다. 스킬은 지정한 글이나 카테고리를 우선하며, 지정이 없으면 최근 글 여러 편을 읽는다.
+
+`list_public_posts`는 연결의 블로그 아이디로 네이버 공개 RSS만 요청한다. 브라우저에 붙거나 리다이렉트를 따라가지 않는다. 본문까지 8초, 최대 2MiB로 제한한다. RSS를 찾을 수 없으면 `NAVER_BLOG_RSS_NOT_FOUND`, 형식이 다르거나 크기 제한을 넘으면 `NAVER_BLOG_RSS_INVALID`, 시간이 지나면 `NAVER_BLOG_RSS_TIMEOUT`이다.
+
+본문은 로그인 없는 웹 읽기로 읽는다. 그 도구가 없을 때에만 같은 차례에 받은 공개 목록의 주소를 '내 브라우저'에서 열고, 현재 전체공개임을 확인한 글만 쓴다. 웹 읽기가 실패하거나 공개 상태를 확인하지 못하면 본문을 직접 붙여 넣어 달라고 한다.
+
+정리한 문체는 사용자 확인을 기다리는 기억 제안으로 남긴다. 사용자가 받아들인 뒤 원고를 쓸 때 문체 기억과 기존 블로그 글쓰기 기억을 읽는다. 문체 기억이 아직 없으면 그 대화에서 한 번 안내하고 원고를 이어 쓴다.
+
+기존에 따로 설치한 사본의 이름이 `naver-blog-style`과 같으면 배포 전에 이름을 바꾼다. 사본 내용은 기억 제안 기능을 배포한 뒤 옮기고 사용자가 제안을 받아들이면 사본을 지운다. 실제 확인은 운영 저장소가 맡는다.
+
 ## 도구와 정책
 
 MCP 서버 이름은 `naver-blog` 다.
@@ -41,6 +53,7 @@ MCP 서버 이름은 `naver-blog` 다.
 | --- | --- | --- | --- | --- | --- | --- |
 | `session_status` | `READ` | 없음 | | | | 브라우저에 붙는지와 네이버 로그인 쿠키가 있는지 본다 |
 | `list_drafts` | `READ` | 없음 | | | | 임시저장 글의 번호, 제목, 고친 시각을 읽는다 |
+| `list_public_posts` | `READ` | 없음 | | | | 연결한 블로그의 최근 전체공개 글 목록을 읽는다 |
 | `list_categories` | `READ` | 없음 | | | | 블로그의 카테고리 이름을 읽는다. 항목을 고르지 않고 글도 저장하지 않는다 |
 | `read_draft` | `WRITE` | 매번 필요 | 줄 수 없다 | 줄 수 있다 | 임시저장 글 불러오기 | 글을 편집기에 불러와 읽는다. 불러오면서 자동저장이 발생할 수 있다 |
 | `render_draft` | `READ` | 없음 | | | | 초안을 검사하고 미리보기나 수동 등록용 HTML 을 돌려준다. 아무것도 쓰지 않는다 |
@@ -69,6 +82,7 @@ MCP 서버 이름은 `naver-blog` 다.
 | `session_status` | 없음 | `{browser: "connected", logged_in: true, blog_id}`. 로그인 쿠키가 없으면 `NAVER_BLOG_LOGIN_REQUIRED` 로 실패한다 |
 | `render_draft` | 아래 「초안」 의 다섯 칸, `base`(덮어쓸 때 `read_draft` 가 준 `title`, `category`, `tags`, `body`, 선택), `photo_notes`(사진 번호를 키로 한 사진 설명, 선택), `artifact_path`(결과물 폴더 안의 `index.html` 이나 `<폴더>/index.html`, 폴더는 세 단계까지), `kind`(`preview` 나 `package`, 기본 `preview`) | `{problems: [], html, assets}`. 초안이 계약을 어기면 `html` 없이 `problems` 에 어긋난 자리를 문장으로 담는다. `assets` 는 미리보기가 부르는 스티커 그림을 결과물 폴더에 받아 둘 `[{path, source_url}]` 이다. `base` 를 주면 `changes` 와 `base_revision` 이 더 온다(아래 「임시저장 글 덮어쓰기」) |
 | `list_drafts` | 없음 | `{count, drafts: [{draft_id, title, saved_at}], autosave_requests}`. 네이버 목록의 차례 그대로이고 앞의 200개까지, 제목은 200자까지다. `draft_id` 는 숫자로 된 글자, `saved_at` 은 ISO 시각이고 읽지 못하면 `null` 이다 |
+| `list_public_posts` | `count` (1에서 50까지의 정수, 기본 50) | `{posts: [{title, url, category, published_at, excerpt}]}`. 최신 공개 글부터 돌려준다. 카테고리가 없으면 `null`, 발행 시각은 ISO 형식, 본문 앞부분은 태그 없이 300자까지다 |
 | `list_categories` | 없음 | `{count, categories: [이름]}`. 발행 설정의 카테고리 목록에 보이는 차례 그대로이고 200개까지다. 넘으면 잘린 목록을 주지 않고 `NAVER_BLOG_UNAVAILABLE` 이다. 아래 「카테고리 목록과 사전 검사」 를 본다 |
 | `read_draft` | `draft_id` | `{draft_id, revision, title, category, tags, body, photos, photo_count, photos_truncated, autosave_check, autosave_requests}`. 아래 「임시저장 글 읽기」 를 본다 |
 | `save_draft` | 아래 「초안」 의 다섯 칸 | `{job_id, status}`. `job_id` 는 UUID 고, `status` 는 시작 확인 때 읽은 `running`, `succeeded`, `failed`, `unknown` 중 하나다 |
@@ -456,20 +470,20 @@ CDP 명령 실패와 중단은 기존 오류 문장을 유지하고, 작업 전�
 어느 도구든 선언하지 않은 예외로 끝나면 guard 가 `{"naver_blog_diagnostic":{"tool":"save_draft","error_class":"typeerror","stage":"unknown"}}` 한 줄을 더한다. 서버 시작 실패는 `NAVER_BLOG_MCP_START_FAILED` 줄 뒤에 `tool: "server"`, `stage: "start"` 줄을, 작업 프로세스를 띄우지 못하면 `tool: "worker"`, `stage: "worker_spawn"` 줄을 남긴다.
 분리해 띄운 작업 프로세스는 표준 오류가 없으므로, 작업이 선언하지 않은 예외로 끝나면 작업 상태의 `error.error_class`(선언된 도구 오류면 그 코드, 아니면 예외 종류의 소문자 이름)에 남는다. 승인 확인이 거절되면 `error.authorize_reason` 에 `transport_<예외 종류>`, `http_<상태>`, `response` 가 남는다. 사용자 문구용 고정 코드 칸 `error.reason`(Control Plane 의 `error_reason`)에는 넣지 않는다.
 
-주소, 블로그 아이디, 글, 브라우저가 준 원문, CDP 주소, 파일 경로는 싣지 않는다. 클래스 이름 모양(`[A-Za-z0-9_.-]`, 80자까지)이 아닌 진단 값은 버리고, 고정 문구에 `/`, `@`, `\` 가 있으면 문구를 버린다. `hermes/connectors/naver-blog/tests/category-diagnostics.test.ts` 가 세 단계 실패와 이 제한을, `read-popup.test.ts` 가 늦게 뜬 알림 세 가지의 처리를 지킨다.
+주소, 블로그 아이디, 글, 브라우저가 준 원문, CDP 주소, 파일 경로는 싣지 않는다. 클래스 이름 모양(`[A-Za-z0-9_.-]`, 80자까지)이 아닌 진단 값은 버리고, 고정 문구에 `/`, `@`, `\` 가 있으면 문구를 버린다. `connectors/naver-blog/tests/category-diagnostics.test.ts` 가 세 단계 실패와 이 제한을, `read-popup.test.ts` 가 늦게 뜬 알림 세 가지의 처리를 지킨다.
 
 이 줄은 Hermes 가 플러그인 MCP 서버(Hermes 프로세스의 자식)의 표준 오류를 모아 두는 그 profile 의 `logs/mcp-stderr.log` 에 남는다. Hermes 의 이 동작은 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「MCP 자식의 표준 오류」 가 갖는다. 대시보드의 연결 확인(`session_status`)은 자식의 표준 오류를 버리므로 그 경로에서는 남지 않는다.
 
 ## 서버와 검사
 
-[플러그인 만들기](../../../../hermes/connectors/README.md) 의 「MCP 서버」 를 따른다. 같은 묶음 파일이 `--worker <작업 파일>` 인자로 작업 프로세스가 된다.
+[플러그인 만들기](../../../../connectors/README.md) 의 「MCP 서버」 를 따른다. 같은 묶음 파일이 `--worker <작업 파일>` 인자로 작업 프로세스가 된다.
 CDP 는 Bun 의 WebSocket 으로 직접 부르고 브라우저 자동화 라이브러리를 들이지 않는다.
 
 일반 검사는 `tests/`의 가짜 CDP 서버가 중계처럼 HTTP 창구와 WebSocket 명령에 답한다.
 커서 회귀는 전용 임시 profile의 로컬 headless Chrome에서 합성 HTML을 열어 실제 DOM과 CDP 입력을 검증한다.
 제목·본문 입력 회귀는 `Control+A`를 쓰는 기존 키 계약에 맞춰 Linux Chrome 환경에서 실행한다.
 실제 네이버와 사용자 브라우저에는 닿지 않는다. Chrome이 없으면 테스트를 생략하지 않고 실패한다.
-기본 `bun run test`는 Linux에서 설치된 Chrome을 쓰고, macOS에서는 `hermes/connectors/naver-blog/scripts/test.Dockerfile`로 Linux Chromium과 Bun 1.3.14를 실행한다.
+기본 `bun run test`는 Linux에서 설치된 Chrome을 쓰고, macOS에서는 `connectors/naver-blog/scripts/test.Dockerfile`로 Linux Chromium과 Bun 1.3.14를 실행한다.
 `node scripts/checks/check-connectors.ts`도 이 기본 경로를 부른다. macOS에는 실행 중인 Docker와 Git이 필요하다.
 첫 실행은 이미지를 내려받아 만들고, 각 실행은 잠금 파일에 정해진 패키지를 설치한다.
 검사에는 Git으로 추적하는 공개 코드와 합성 fixture만 복사한다. 개인 환경 파일, 사진과 실제 profile은 넣지 않고, 실행마다 임시 profile과 자기 컨테이너를 정리한다.
@@ -479,8 +493,8 @@ macOS Chrome의 기존 본문 Delete 명령 대기는 아직 해결하지 않았
 
 ```bash
 # cwd: 저장소 root
-bun run --cwd hermes/connectors/naver-blog test
-bun run --cwd hermes/connectors/naver-blog test -- ./tests/editor-focus.chrome.test.ts
+bun run --cwd connectors/naver-blog test
+bun run --cwd connectors/naver-blog test -- ./tests/editor-focus.chrome.test.ts
 node scripts/checks/check-connectors.ts
 ```
 
@@ -535,7 +549,7 @@ Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비
 플러그인 스킬은 꼭 지킬 규칙과 도구 쓰는 법만 갖는다. 자기 블로그의 말투, 카테고리마다 담을 것, 자주 쓰는 스티커 코드는 자기 Memory 에 남긴다.
 스킬은 글을 쓰거나 고치기 전에 블로그 글쓰기에 관한 Memory 를 찾아 읽게 한다. 공개 저장소에는 두지 않는다.
 
-바뀔 예정: 사용자가 부탁하면 문체 스킬이 내 블로그의 공개 글을 읽어 문체를 정리하고 「블로그 문체」 기억으로 남긴다. 요구와 결정은 [스펙](spec.md) 이, 구조와 PR 순서는 [설계](design.md) 가 갖는다. 설계까지 했고 아직 구현하지 않았다.
+블로그 연결을 붙이면 문체 스킬과 공개 글 목록 도구를 쓸 수 있다. 문체를 기억으로 제안하는 기능은 공통 기억 도구에서 제안 전용 호출을 지원한 뒤 제공한다. 사용 방법은 위의 「블로그 문체」, 배포 순서는 [설계](design.md)를 본다.
 
 ### 로그인이 풀렸을 때
 

@@ -1,4 +1,4 @@
-"""`assistant.json` 의 `use_cases` 를 검사해 카탈로그에 내는 규칙을 본다(`hermes/connectors/README.md` 「사용 사례 선언」)."""
+"""`assistant.json` 의 `use_cases` 를 검사해 카탈로그에 내는 규칙을 본다(`connectors/README.md` 「사용 사례 선언」)."""
 
 from test_connector_manifest import ConnectorGateCase
 

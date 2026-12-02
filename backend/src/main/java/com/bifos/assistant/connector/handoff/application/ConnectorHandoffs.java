@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.dto.PaymentHandoffResult;
+import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
@@ -27,6 +28,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -69,6 +71,7 @@ public class ConnectorHandoffs {
     private final TaskScheduler scheduler;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final ConnectorActionRoots actionRoots;
     private final BrowserLogins logins;
 
 
@@ -151,14 +154,16 @@ public class ConnectorHandoffs {
     /** 주인의 대화에서 열린 넘기기다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     @Transactional(readOnly = true)
     public List<HandoffView> open(CurrentUser user, Long conversationId) {
-        return handoffs.findOpen(conversationId, user.id()).stream()
-            .map(this::view)
+        List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id());
+        Map<Long, Long> roots = actionRoots.ofExecutions(open.stream().map(ConnectorAction::originExecutionId).toList());
+        return open.stream()
+            .map(action -> view(action, roots.getOrDefault(action.originExecutionId(), action.originExecutionId())))
             .toList();
     }
 
 
     /** 결제 넘기기는 금액을 새 칸 없이 그 승인 줄의 결과 글에서 읽어 붙인다(spec DECISION25). 읽지 못하면 금액 없이 낸다. */
-    private HandoffView view(ConnectorAction action) {
+    private HandoffView view(ConnectorAction action, Long rootExecutionId) {
         var amounts = action.handoff().need() == HandoffNeed.PAYMENT
             ? PaymentHandoffResult.fromStored(action.resultText()) : Optional.<PaymentHandoffResult>empty();
         return new HandoffView(
@@ -170,7 +175,7 @@ public class ConnectorHandoffs {
             action.handoff().at(),
             amounts.map(PaymentHandoffResult::finalAmountKrw).orElse(null),
             amounts.map(PaymentHandoffResult::expectedTotalKrw).orElse(null),
-            action.handoff().need() == HandoffNeed.LOGIN ? action.originExecutionId() : null);
+            rootExecutionId);
     }
 
 

@@ -20,7 +20,7 @@ const CONTRACT_TESTS = [
   "test_hermes_runs_stream_contract.py",
   // 사건 실행의 도구 판정이 기대는 내장 도구 목록과 코드 실행 안의 session 전달 지점이다(ADR-20261105 / event-watch).
   "test_tool_guard_contract.py",
-  // 사진 원본을 native 이미지로 넘기는 경로(도구 등록, 결과 변환, 실패 판정, 사건 필드)와 core 의 Pillow 고정이다(ADR-20261010 / attachment-inspect).
+  // 사진 원본을 native 이미지로 넘기는 경로(도구 등록, 결과 변환, 실패 판정, 사건 필드)와 core 의 Pillow 고정이다(ADR-20261202 / attachment-inspect-tool).
   "test_attachment_native_contract.py",
   // 만든 그림 올리기가 기대는 그림 결과의 모양과 캐시 폴더, hook 의 인자 처리다(ADR-20261119 / generated-image).
   "test_generated_image_contract.py",
@@ -28,6 +28,8 @@ const CONTRACT_TESTS = [
   "test_mcp_image_result_contract.py",
   // 찾은 주소 알리기가 기대는 두 웹 도구의 결과 모양과 결과 hook 이 받는 글이다(ADR-20261121 / found-link-image-source).
   "test_found_links_contract.py",
+  // 실행기 중계가 값 표식을 받는 길(modify 병합, tool_call 중계의 hook, 닫힌 스키마 거절, MCP 인자 전달)이다(docs/features/platform/user-secret-store/design.md).
+  "test_connector_credential_contract.py",
   "test_bodyless_request_contract.py",
   "test_bodyless_managed*_contract.py",
 ];

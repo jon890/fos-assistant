@@ -16,7 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/** {@code agent} 가 둔 port 둘을 {@code people} 의 구현이 채우는지 확인한다(ADR-068). */
+/** {@code agent} 가 둔 port 둘을 {@code people} 의 구현이 채우는지 확인한다(ADR-20261202 / package-layer-direction). */
 @BackendIntegrationTest
 class AgentPortsWiringTest {
 

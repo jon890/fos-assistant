@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
   HANDOFF_TEXT,
@@ -10,6 +9,7 @@ import {
   type HandoffAction,
 } from "@/lib/handoff";
 import { touchTarget } from "./touch-target";
+import { ChatCardFrame } from "./chat-card-frame";
 
 /**
  * 옆 패널의 「할 일」 탭에 그 대화의 화면 넘기기 카드를 보인다. 플러그인이 사람이 해야 하는 화면에서 멈추면 생긴다.
@@ -60,33 +60,59 @@ export function HandoffCard({
   const text = HANDOFF_TEXT[handoff.need];
   if (onStop)
     return (
-      <section
-        aria-label="화면 넘기기"
-        data-testid="handoff-card"
-        className="rounded-lg border border-border bg-card p-3 text-sm"
+      <ChatCardFrame
+        label="화면 넘기기"
+        testId="handoff-card"
+        title={text.title}
+        status={handoff.connectorTitle}
+        actions={
+          <Button
+            size="sm"
+            variant="outline"
+            className={touchTarget}
+            onClick={onStop}
+          >
+            그만할래요
+          </Button>
+        }
       >
-        <p className="font-medium">{text.title}</p>
-        <p className="mt-1 text-muted-foreground">
+        <p className="text-muted-foreground">
           {handoffLead(handoff)} 이어서 하려면 비서에게 다시 맡겨 주세요.
         </p>
-        <Button
-          size="sm"
-          variant="outline"
-          className={cn(touchTarget, "mt-2")}
-          onClick={onStop}
-        >
-          그만할래요
-        </Button>
-      </section>
+      </ChatCardFrame>
     );
   return (
-    <section
-      aria-label="화면 넘기기"
-      data-testid="handoff-card"
-      className="rounded-lg border border-border bg-card p-3 text-sm"
+    <ChatCardFrame
+      label="화면 넘기기"
+      testId="handoff-card"
+      title={text.title}
+      status={handoff.connectorTitle}
+      actions={
+        <>
+          <Button
+            size="sm"
+            variant="outline"
+            className={touchTarget}
+            data-handoff-open={handoff.handoffId}
+            onClick={() => onOpen?.()}
+          >
+            내 브라우저 열기
+          </Button>
+          {handoffActions(handoff.need).map((action) => (
+            <Button
+              key={action.label}
+              size="sm"
+              variant={action.outcome === "DONE" ? "default" : "outline"}
+              className={touchTarget}
+              onClick={() => onDone?.(action)}
+            >
+              {action.label}
+            </Button>
+          ))}
+        </>
+      }
     >
-      <p className="font-medium">{text.title}</p>
-      <p className="mt-1 text-muted-foreground">
+      <p className="text-muted-foreground">
         {handoffLead(handoff)} {handoffDoneHint(handoff.need)}
       </p>
       {handoff.need === "PAYMENT" &&
@@ -94,7 +120,7 @@ export function HandoffCard({
       handoff.expectedTotalKrw !== null ? (
         <dl
           data-testid="handoff-amounts"
-          className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1"
+          className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1"
         >
           <dt className="text-muted-foreground">확인한 최종 결제 금액</dt>
           <dd className="font-medium">{won(handoff.finalAmountKrw)}</dd>
@@ -102,29 +128,7 @@ export function HandoffCard({
           <dd>{won(handoff.expectedTotalKrw)}</dd>
         </dl>
       ) : null}
-      <div className="mt-2 flex flex-wrap gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          className={touchTarget}
-          data-handoff-open={handoff.handoffId}
-          onClick={() => onOpen?.()}
-        >
-          내 브라우저 열기
-        </Button>
-        {handoffActions(handoff.need).map((action) => (
-          <Button
-            key={action.label}
-            size="sm"
-            variant={action.outcome === "DONE" ? "default" : "outline"}
-            className={touchTarget}
-            onClick={() => onDone?.(action)}
-          >
-            {action.label}
-          </Button>
-        ))}
-      </div>
-    </section>
+    </ChatCardFrame>
   );
 }
 

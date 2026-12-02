@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 번호로 모은 Memory 가운데 요청자가 지금 읽을 수 있는 승인된 항목을 고른다(ADR-20261008 / memory-facts).
  *
  * <p>답마다 참고한 기억처럼 실행 기록이 가리키는 번호를 지금 권한으로 다시 고를 때 쓴다. 대체된 항목은 지금 실리지 않으므로 함께
- * 뺀다(ADR-20261102 / table-reduce-r2).
+ * 뺀다(ADR-20261202 / table-drop-steps).
  */
 @Service
 @RequiredArgsConstructor

@@ -271,8 +271,8 @@ public class AttachmentService {
      *
      * <p>이번 메시지의 사진을 줄인 사본으로 실행 입력에 함께 싣는다. 바이트 예산을 넘으면 모든 사진을
      * 더 작은 긴 변 단계와 낮춘 품질로 줄여 싣는다. 싣지 못한 사진과 지난 사진은 원본 조회 도구로 보게 한다.
-     * 모든 보낸 첨부의 번호와 표시 크기를 복원한다. 원본 조회의 권한과 실패 경계는 ADR-20261010 /
-     * attachment-inspect 에 있다. 경로는 Hermes 컨테이너에서 보이는 {@code agentRoot} 로 적는다. 파일은 디스크 이름으로만 찾을 수 있고, 올릴 때의
+     * 모든 보낸 첨부의 번호와 표시 크기를 복원한다. 원본 조회의 권한과 실패 경계는 ADR-20261202 /
+     * attachment-inspect-tool 에 있다. 경로는 Hermes 컨테이너에서 보이는 {@code agentRoot} 로 적는다. 파일은 디스크 이름으로만 찾을 수 있고, 올릴 때의
      * 이름은 알아보라고 괄호로만 붙인다. 파일을 올리거나 고치는 도구에는 원본을 쓰라고 함께 적는다.
      *
      * <p>사진마다 이 대화에서 몇 번째 사진인지 붙인다. 디스크 이름은 첨부 번호라 여러 대화에 걸쳐 커지고,
@@ -446,6 +446,12 @@ public class AttachmentService {
     /** 그 대화의 첨부를 메시지와 메시지 안의 자리 순으로 돌려준다. 지난 대화에 자리를 남기려고 지워진 것도 담는다. */
     public List<ChatAttachment> allOf(Long conversationId) {
         return attachments.findByConversationIdOrderByMessageIdAscPositionAsc(conversationId);
+    }
+
+
+    /** {@link #allOf} 를 그 메시지들에 묶인 것으로 좁힌다. 나눠 받은 이력이 받은 줄의 첨부만 읽는다. */
+    public List<ChatAttachment> ofMessages(Long conversationId, List<Long> messageIds) {
+        return messageIds.isEmpty() ? List.of() : attachments.findByConversationIdAndMessageIdInOrderByMessageIdAscPositionAsc(conversationId, messageIds);
     }
 
 

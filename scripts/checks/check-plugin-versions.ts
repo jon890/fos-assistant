@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 설치되는 파일을 바꾼 저장소 플러그인이 버전을 올렸는지 PR 의 base 와 비교한다.
-// 규칙의 원본은 hermes/connectors/README.md 의 「버전과 바뀐 점」 이다. 변경 기록의 꼴은 hermes/tests/test_plugin_versions.py 가 본다.
+// 규칙의 원본은 connectors/README.md 의 「버전과 바뀐 점」 이다. 변경 기록의 꼴은 hermes/tests/test_plugin_versions.py 가 본다.
 // 사용법: node scripts/checks/check-plugin-versions.ts [base, 기본 origin/main]
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -93,12 +93,12 @@ export function checkPluginVersions(plugins: Plugin[], changed: string[], source
   return errors;
 }
 
-/** 저장소의 플러그인이다. `hermes/connectors/*` 와 커리어 모듈이다. */
+/** 저장소의 플러그인이다. `connectors/*` 와 커리어 모듈이다. */
 export function repositoryPlugins(cwd: string): Plugin[] {
   const plugins: Plugin[] = [];
-  const connectors = join(cwd, "hermes/connectors");
+  const connectors = join(cwd, "connectors");
   for (const entry of readdirSync(connectors, { withFileTypes: true })) {
-    const root = `hermes/connectors/${entry.name}`;
+    const root = `connectors/${entry.name}`;
     if (entry.isDirectory() && existsSync(join(cwd, root, MANIFEST))) plugins.push(named(cwd, root));
   }
   const career = "connectors/career/plugin";
