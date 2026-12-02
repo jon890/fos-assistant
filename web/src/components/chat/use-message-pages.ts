@@ -49,7 +49,7 @@ export async function readMessagePage(
 
 type Context = Pick<
   ConversationSessionState,
-  "setTurns" | "turnsRef" | "setPages" | "tailLow"
+  "setTurns" | "turnsRef" | "setPages" | "tailLow" | "setTailStart"
 >;
 
 /**
@@ -58,12 +58,15 @@ type Context = Pick<
  * <p>상태 갱신은 함수형으로 하고, 돌려주는 줄은 마지막으로 그린 줄에 합친 값이다. 호출자는 끝부분만 본다.
  */
 export function applyMessagePage(
-  { setTurns, turnsRef, setPages, tailLow }: Context,
+  { setTurns, turnsRef, setPages, tailLow, setTailStart }: Context,
   page: MessagePage<Turn>,
   cursor: PageCursor,
 ): Turn[] {
   const latest = cursor === null;
-  if (latest) tailLow.current = rangeOf(page.messages)?.low ?? null;
+  if (latest) {
+    tailLow.current = rangeOf(page.messages)?.low ?? null;
+    setTailStart(tailLow.current);
+  }
   const saved = turnsRef.current.flatMap((turn) =>
     typeof turn.id === "number" ? [turn.id] : [],
   );
@@ -86,6 +89,7 @@ type PagesContext = Context &
     | "selectionVersion"
     | "setNotFound"
     | "setJumpTarget"
+    | "tailStart"
   >;
 
 /**
@@ -171,6 +175,8 @@ export function useMessagePages(context: PagesContext) {
 
   return {
     pages,
+    /** 끝부분의 시작 번호다. 「새 메시지」 단추가 이 번호 이상의 줄만 본다 */
+    tailStart: context.tailStart,
     edges: pageEdges(pages),
     edgeStatus: edges,
     loadEdge,

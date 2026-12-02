@@ -37,6 +37,7 @@ type Context = Pick<
   | "turnsRef"
   | "setPages"
   | "tailLow"
+  | "setTailStart"
   | "refresh"
   | "setExpandedOnDone"
   | "liveExpandedRef"
@@ -62,6 +63,7 @@ export function useConversationHistory({
   turnsRef,
   setPages,
   tailLow,
+  setTailStart,
   refresh,
   setExpandedOnDone,
   liveExpandedRef,
@@ -275,7 +277,7 @@ export function useConversationHistory({
     const page = await readMessagePage(id, null);
     if (selectionVersion.current !== version) return page.messages;
     return applyMessagePage(
-      { setTurns, turnsRef, setPages, tailLow },
+      { setTurns, turnsRef, setPages, tailLow, setTailStart },
       page,
       null,
     );
@@ -289,9 +291,13 @@ export function useConversationHistory({
     if (tailLow.current !== null && messageId >= tailLow.current) return;
     const page = await readMessagePage(id, { around: messageId });
     if (selectionVersion.current !== version) return;
-    applyMessagePage({ setTurns, turnsRef, setPages, tailLow }, page, {
-      around: messageId,
-    });
+    applyMessagePage(
+      { setTurns, turnsRef, setPages, tailLow, setTailStart },
+      page,
+      {
+        around: messageId,
+      },
+    );
   }
 
   function latestSlots() {

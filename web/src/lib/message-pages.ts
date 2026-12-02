@@ -261,15 +261,16 @@ export function executionIdChunks(ids: number[], size = 100): number[][] {
 }
 
 /**
- * 받은 줄의 끝부분이다. 마지막 질문(steer 가 아닌 사용자 줄)부터 뒤다. 「새 메시지」 단추와 기억 다시 읽기의 기준이
- * 이 줄만 보므로, 앞선 기록을 붙이거나 구간을 채워도 바뀌지 않는다.
+ * 받은 줄의 끝부분이다. 마지막 최근 30개 조회가 받은 가장 작은 단위 번호(`tailStart`) 이상의 저장 줄과 임시 줄이다.
+ * 「새 메시지」 단추와 기억 다시 읽기의 기준이 이 줄만 보므로, 앞선 기록을 붙이거나 구간을 채워도 바뀌지 않는다.
+ * 질문 없이 알림 줄만 쌓인 기본 대화에서도 같다. 아직 최근 조회를 받지 않았으면 받은 줄 전체다.
  */
-export function tailTurns<T extends Turn>(turns: T[]): T[] {
-  const start = turns.findLastIndex(
-    (turn) =>
-      typeof turn.id === "number" &&
-      turn.role === "USER" &&
-      (turn.steer === undefined || turn.steer === null),
+export function tailTurns<T extends Turn>(
+  turns: T[],
+  tailStart: number | null,
+): T[] {
+  if (tailStart === null) return turns;
+  return turns.filter(
+    (turn) => typeof turn.id !== "number" || turn.id >= tailStart,
   );
-  return start === -1 ? turns : turns.slice(start);
 }

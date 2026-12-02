@@ -32,6 +32,8 @@ export function useConversationSessionState({
   const [pages, setPages] = useState<PageState>(EMPTY_PAGES);
   /** 마지막 최근 30개 조회가 받은 가장 작은 단위 번호다. 그보다 앞의 줄은 끝부분을 다시 읽어도 바뀌지 않는다 */
   const tailLow = useRef<number | null>(null);
+  /** `tailLow` 를 그리는 데 쓰는 값이다. 끝부분 신호(「새 메시지」, 기억 다시 읽기)가 이 번호 이상의 줄만 본다 */
+  const [tailStart, setTailStart] = useState<number | null>(null);
   /** 그린 뒤 스크롤해 강조할 메시지 번호다. 받지 않은 줄을 연 뒤에도 목록이 그린 다음에 옮긴다 */
   const [jumpTarget, setJumpTarget] = useState<number | null>(null);
   const conversationIdRef = useRef<string | null>(initialConversationId);
@@ -119,7 +121,7 @@ export function useConversationSessionState({
   const [taskPulse, setTaskPulse] = useState(0);
   // 끝부분에 답이 새로 저장되거나 turn 이 끝나면(`sending` 이 거짓이 되면) 그 답의 기억 기록과 참고한 기억을 다시 읽는다.
   // 앞선 기록을 받을 때마다 대화 전체를 다시 읽지 않게 끝부분 답만 본다(chat-paging 설계 「기억 사용」).
-  const tailExecutionIds = answerExecutionIds(tailTurns(turns));
+  const tailExecutionIds = answerExecutionIds(tailTurns(turns, tailStart));
   const memoryCaptureKey = `${sending}:${tailExecutionIds.join(",")}`;
   const memoryCaptures = useMemoryCaptures(conversationId, memoryCaptureKey);
   const memoryUses = useMemoryUses(
@@ -163,6 +165,8 @@ export function useConversationSessionState({
     pages,
     setPages,
     tailLow,
+    tailStart,
+    setTailStart,
     jumpTarget,
     setJumpTarget,
     conversationIdRef,

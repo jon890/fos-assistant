@@ -33,6 +33,7 @@ type Context = Pick<
   | "turnsRef"
   | "setPages"
   | "tailLow"
+  | "setTailStart"
   | "setError"
   | "setMessagesLoading"
   | "observing"
@@ -54,6 +55,7 @@ export function useConversationObservation({
   turnsRef,
   setPages,
   tailLow,
+  setTailStart,
   setError,
   setMessagesLoading,
   observing,
@@ -109,7 +111,7 @@ export function useConversationObservation({
         // 최근 30개만 받는다(chat-paging 스펙 REQ1). 읽는 동안 대화 단위 SSE 로 먼저 받은 줄은 덮지 않고 이어 둔다.
         if (selectionVersion.current === version)
           applyMessagePage(
-            { setTurns, turnsRef, setPages, tailLow },
+            { setTurns, turnsRef, setPages, tailLow, setTailStart },
             page,
             null,
           );

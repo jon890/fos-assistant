@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, memo, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -68,6 +68,8 @@ export function MessageList({
   const contentRef = useRef<HTMLDivElement>(null);
   /** 받지 않은 원문을 열지 못했다. 목록 아래에 잠시 알린다(chat-paging 설계 DECISION6) */
   const [openFailed, setOpenFailed] = useState(false);
+  const openFailedTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(openFailedTimer.current), []);
   const streamedAnswer = turns.some(
     (turn) =>
       typeof turn.id === "string" &&
@@ -99,7 +101,7 @@ export function MessageList({
     !sending &&
     !outgoing;
   // 끝부분 신호다. 앞선 기록을 붙이거나 구간을 채워도, 그 답에 늦게 온 기억 사용도 「새 메시지」 를 켜지 않는다(chat-paging 스펙 REQ6).
-  const tail = tailTurns(turns);
+  const tail = tailTurns(turns, paging.tailStart);
   const tailIds = new Set(tail.map((turn) => turn.executionId));
   // 기억 기록은 turn 이 끝난 뒤 따로 읽혀 답 아래에 들어오므로 맨 아래 따라가기도 그 줄을 본다. 참고한 기억은 작업 과정 안에 있지만, 진행 중 블록을 펼친 채 끝난 답은 펼친 채로 저장되어 높이가 늘 수 있으므로 같이 본다. 펼침 상태는 넣지 않는다.
   const capturesVersion = memoryCaptures
@@ -143,7 +145,11 @@ export function MessageList({
     void paging.openMessage({ messageId }).then((loaded) => {
       if (loaded) return paging.jumpTo(messageId);
       setOpenFailed(true);
-      window.setTimeout(() => setOpenFailed(false), 3000);
+      window.clearTimeout(openFailedTimer.current);
+      openFailedTimer.current = window.setTimeout(
+        () => setOpenFailed(false),
+        3000,
+      );
     });
   });
   return (

@@ -39,7 +39,14 @@ export function useMemoryUses(
   const ask = useCallback((id: string, ids: number[]) => {
     for (const chunk of executionIdChunks(ids)) {
       void readMemoryUses(id, chunk).then((result) => {
-        if (!result.ok || latest.current.conversationId !== id) return;
+        if (latest.current.conversationId !== id) return;
+        if (!result.ok) {
+          // 읽지 못한 실행은 다음에 다시 묻게 물은 목록에서 뺀다.
+          if (asked.current.conversationId === id)
+            for (const executionId of chunk)
+              asked.current.ids.delete(executionId);
+          return;
+        }
         const replaced = new Set(chunk);
         setLoaded((previous) => ({
           conversationId: id,
@@ -54,6 +61,19 @@ export function useMemoryUses(
     }
   }, []);
 
+  // 끝부분의 답이나 보내는 중인지가 바뀌면 이미 물은 끝부분 답만 다시 묻는다. 새로 받은 답은 아래 effect 가 묻는다.
+  // 아래 effect 보다 먼저 돌아야 처음 받은 답을 두 번 묻지 않는다.
+  const tailKey = `${refreshKey}|${tailExecutionIds.join(",")}`;
+  useEffect(() => {
+    if (
+      conversationId === null ||
+      asked.current.conversationId !== conversationId
+    )
+      return;
+    const again = tailExecutionIds.filter((id) => asked.current.ids.has(id));
+    if (again.length > 0) ask(conversationId, again);
+  }, [tailKey]);
+
   const allKey = executionIds.join(",");
   useEffect(() => {
     if (conversationId === null) return;
@@ -63,18 +83,6 @@ export function useMemoryUses(
     for (const id of fresh) asked.current.ids.add(id);
     if (fresh.length > 0) ask(conversationId, fresh);
   }, [conversationId, allKey]);
-
-  const tailKey = `${refreshKey}|${tailExecutionIds.join(",")}`;
-  const firstTail = useRef(true);
-  useEffect(() => {
-    // 처음에는 위 effect 가 받은 답을 모두 묻는다.
-    if (firstTail.current) {
-      firstTail.current = false;
-      return;
-    }
-    if (conversationId === null || tailExecutionIds.length === 0) return;
-    ask(conversationId, tailExecutionIds);
-  }, [tailKey]);
 
   /** 기억 기록을 되돌리거나 고치거나 받아들인 뒤에 부른다. 받은 답의 서버 목록을 다시 읽기만 한다. */
   const reload = useCallback(() => {
