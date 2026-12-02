@@ -183,11 +183,10 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
             }
         });
         // provider 선언 캐시는 30초 동안 남는다. 앞 검사가 정한 선언이 다음 검사에 남지 않게 비운다.
-        attempt(failures, () -> {
-            var declarations = context.getBean(ModelProviderDeclarations.class);
+        attempt(failures, () -> context.getBeanProvider(ModelProviderDeclarations.class).ifAvailable(declarations -> {
             ReflectionTestUtils.setField(declarations, "known", null);
             ReflectionTestUtils.setField(declarations, "askedAt", null);
-        });
+        }));
         attempt(failures, () -> context.getBean(CapturingTaskScheduler.class).reset());
         attempt(failures, () -> context.getBean(WakeRetryThreads.class).reset());
         attempt(failures, () -> context.getBean(ConnectorChangeRecorder.class).reset());
