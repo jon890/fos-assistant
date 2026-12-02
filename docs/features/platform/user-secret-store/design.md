@@ -219,6 +219,8 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대�
 
 옮기기와 등록이 겹치지 않는 것은 주인 행 잠금이 지킨다.
 
+**단계마다 다시 옮기기.** PR1 에서 다 옮긴 연결은 `vault_stored` 가 거짓이라 PR2 의 OAuth 파일과 PR3 의 원격 사본이 남아도 다시 뽑히지 않는다. 그래서 PR2 와 PR3 은 각자 데이터만 바꾸는 마이그레이션을 하나 두어, 해제하지 않은 모든 연결의 `vault_stored` 를 참으로 되돌린다. 옮기기는 그 연결들을 한 번 더 돌며, 이미 옮긴 값은 2 에서 비교만 하고 3 에서 그 단계의 파일과 사본을 지운다. purge 가 성공해야 다시 거짓이 되므로, 그 단계의 Hermes 쪽 값이 남은 연결은 다음 주기에 다시 뽑힌다. 단추 연결은 PR2 부터 2 의 대조에 `oauth` 칸이 들어가, OAuth 파일이 있는데 `oauth` 칸이 없으면 감싸 쓴다.
+
 ### 값 없이 도구 목록을 내지 못하는 플러그인
 
 2026-12-02 에 소스를 읽어 확인했다(스펙 DECISION23).
@@ -239,15 +241,15 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대�
 | 자리 | 바뀌는 것 |
 | --- | --- |
 | 암호문 JSON | `oauth` 칸에 provider, refresh token, 받은 scope 를 둔다 |
-| 교환(`exchange`) | 대시보드가 대기 OAuth 파일을 쓰지 않고 refresh token 과 받은 scope 를 응답에 담는다. Control Plane 은 그 값을 대기 칸 메모리에 `nonce` 와 함께 10분 둔다 |
+| 교환(`exchange`) | 새 Control Plane 은 본문에 `stateless: true` 를 넣고, 대시보드는 그때 대기 OAuth 파일을 쓰지 않고 refresh token 과 받은 scope 를 응답에 담는다. Control Plane 은 그 값을 대기 칸 메모리에 `nonce` 와 함께 10분 둔다 |
 | 확인 도구 | 대기 칸의 access token 을 주는 `p` 표식 주소를 `oauth_token_url` 로 넣는다. 지금과 같다 |
 | commit | 대시보드를 부르지 않는다. 연결 커밋과 같은 트랜잭션에서 `oauth` 칸을 쓴다 |
-| 갱신(`refresh`) | 본문에 `refresh_token` 을 더한다. 대시보드는 그 값으로 제공자를 부르고, 바뀐 refresh token 을 응답에 담는다(바뀌지 않으면 받은 값). Control Plane 은 연결의 갱신 잠금과 주인 행 잠금 안에서 바뀐 값을 쓴다. 쓰기 전에 Control Plane 이 멈추면 GitHub 처럼 매번 바뀌는 제공자는 옛 refresh token 이 거절되어 "다시 연결 필요" 가 된다. 지금 대시보드가 파일 쓰기 전에 멈출 때와 같은 위험이고, 응답을 받은 즉시 쓰는 것으로 줄인다 |
+| 갱신(`refresh`) | 본문에 `refresh_token` 을 더한다. 그 칸이 있으면 대시보드는 파일을 쓰지 않고, 그 값으로 제공자를 부르고, 바뀐 refresh token 을 응답에 담는다(바뀌지 않으면 받은 값). Control Plane 은 연결의 갱신 잠금과 주인 행 잠금 안에서 바뀐 값을 쓴다. 쓰기 전에 Control Plane 이 멈추면 GitHub 처럼 매번 바뀌는 제공자는 옛 refresh token 이 거절되어 "다시 연결 필요" 가 된다. 지금 대시보드가 파일 쓰기 전에 멈출 때와 같은 위험이고, 응답을 받은 즉시 쓰는 것으로 줄인다 |
 | 취소(`revoke`) | 본문에 `refresh_token` 을 더한다 |
-| begin, commit, discard, token-url | 쓰지 않는다. 한 배포 동안 경로만 남기고 다음 PR 이 지운다 |
+| begin, commit, discard, token-url | 새 Control Plane 은 부르지 않는다. 옛 Control Plane 이 부르면 지금처럼 대기 파일과 OAuth 파일을 쓴다. 이 배포 동안 남기고 PR3 이 지운다 |
 | 토큰 통로 | `k` 표식의 access token 은 값 받기 경로가 그 연결의 표식을 받은 뒤 2분 안에만 준다. 없으면 409 다. 통로 주소는 값을 받은 자식 env 에 남지만, 플러그인은 도구를 부르는 동안 통로를 부르고 그 직전에 값 받기가 있다. 실행 밖 호출은 `k` 를 열지 않고, 요청마다 5분짜리 `d<연결 번호>.<만료 epoch 초>.<HMAC>` 표식 주소를 `oauth_token_url` 로 넣는다. 사건 감지처럼 주기로 도는 호출이 `k` 를 열어 두지 않게 하려는 것이다(스펙 DECISION1) |
-| 옮기기 | export 가 OAuth 파일의 refresh token 과 scope 를 함께 주고, purge 가 OAuth 파일과 대기 파일을 지운다 |
-| 대시보드 | 본문에 `refresh_token` 이 없으면 지금처럼 OAuth 파일을 읽는 길을 이 배포 동안 남긴다(rule-66). 실행기의 옛 보관 파일 동작과 OAuth 파일 쓰기를 지운다. 보관 파일과 OAuth 파일 읽기는 export 가 쓰므로 PR3 이 지운다 |
+| 옮기기 | export 가 OAuth 파일의 refresh token 과 scope 를 함께 주고, 2 의 대조가 `oauth` 칸까지 본다. purge 가 OAuth 파일과 대기 파일을 지운다. PR1 에서 이미 옮긴 단추 연결도 다시 뽑히도록 PR2 의 데이터 마이그레이션이 대상을 다시 연다(위 "배포 때 옮기기" 의 "단계마다 다시 옮기기") |
+| 대시보드 | 새 요청(본문에 `refresh_token` 이 있는 갱신과 취소, 대기 파일 없이 답하라는 `stateless: true` 교환)은 파일을 읽지도 쓰지도 않는다. 그 칸이 없는 옛 Control Plane 의 요청은 지금처럼 OAuth 파일과 대기 파일을 읽고 쓴다. 바뀐 refresh token 을 파일에 쓰는 것도 이 갈래에서 지금 그대로다. 옛 갈래는 PR2 배포 동안만 남기고 PR3 이 지운다(rule-66). 실행기의 옛 보관 파일 동작은 PR2 가 지운다 |
 
 제공자 표와 제공자 호출은 그대로 대시보드에 둔다([ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) 의 "Control Plane 은 서비스 주소를 모른다"). 바뀌는 것은 refresh token 의 자리뿐이다.
 
@@ -338,8 +340,8 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 | --- | --- | --- |
 | PR1a | Hermes 묶음. 실행기 중계(옛 정의는 지금 동작), 새 정의 알아보기와 옛 정의 호환, 이름 대응의 `credential` 표시, 기동 이관이 새 정의를 두게 고치기, fos-ctx 의 `_fos_credential`, 대시보드의 본문 `values` 받기(없으면 보관 파일), export 와 purge 경로, 계약 검사 | 먼저 |
 | PR1b | Control Plane 과 웹. 두 칸과 마이그레이션, 감싸기, 등록과 해제, 값 표식과 값 받기 경로, 하위 에이전트 끝 소식을 모든 등록에 적기, 판정 응답, 실행 밖 호출의 값, 옮기기 작업, 저장 거절과 "다시 연결 필요" 표시 | PR1a 배포 뒤 |
-| PR2 | 단추 연결의 refresh token, 토큰 통로의 `k` 열림과 `d` 표식, 실행기의 옛 보관 파일 동작과 OAuth 파일 쓰기 지우기 | 대시보드 먼저 |
-| PR3 | 원격 중계, 원격 사본 지우기, 대시보드의 보관 파일과 OAuth 파일 읽기 지우기, 문서의 "경계 없음" 1번, ADR 대체 마무리 | 대시보드 먼저. 옮기기 남은 대상 0 을 운영이 확인한 뒤. 배포 뒤 운영 요청 |
+| PR2 | 단추 연결의 refresh token, 토큰 통로의 `k` 열림과 `d` 표식, 대시보드 OAuth 경로의 새 갈래(옛 갈래는 남김), 옮기기 대상 다시 열기, 실행기의 옛 보관 파일 동작 지우기 | 대시보드 먼저 |
+| PR3 | 원격 중계, 원격 사본 지우기, 옮기기 대상 다시 열기, 대시보드의 보관 파일과 OAuth 파일 읽기와 OAuth 경로의 옛 갈래 지우기, 문서의 "경계 없음" 1번, ADR 대체 마무리 | 대시보드 먼저. 옮기기 남은 대상 0 을 운영이 확인한 뒤. 배포 뒤 운영 요청 |
 
 스펙의 PR1 을 배포 순서 때문에 둘로 나눈다. 값은 PR1b 배포 때 한 번에 옮겨진다. 스펙 DECISION7 의 "값 종류마다 PR 하나" 는 값이 옮겨지는 때를 기준으로 그대로다.
 크기가 운영 코드 상한을 넘으면 plan 이 PR1b 를 옮기기 작업과 나머지로 더 나눌 수 있다. 옮기기 작업이 없는 PR1b 는 배포하지 않는다.
