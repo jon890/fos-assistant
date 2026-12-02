@@ -7,16 +7,29 @@ import {
   FolderOpen,
   Globe,
   History,
+  KeyRound,
   ShieldQuestion,
   Sunrise,
   type LucideIcon,
 } from "lucide-react";
 
-export type SettingsLink = { href: string; label: string; icon: LucideIcon };
+/**
+ * 설정 줄 하나다. `when` 이 있으면 설정 틀이 그 조건을 확인했을 때만 그린다.
+ * `aiSubscription` 은 「AI 구독」 목록이 비지 않았을 때다(관리자가 켰거나 넣어 둔 토큰이 남음).
+ */
+export type SettingsLink = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  when?: "aiSubscription";
+};
 export type SettingsGroup = { label: string; links: readonly SettingsLink[] };
 
 /** 보관함의 주소다. 기본 대화를 뺀 지난 대화를 읽기만 한다(single-chat-ui spec REQ2) */
 export const HISTORY_PATH = "/settings/history";
+
+/** 「AI 구독」 의 주소다. 관리자가 개인 구독을 켰을 때만 설정 줄이 보인다(claude-subscription spec REQ2) */
+export const AI_SUBSCRIPTION_PATH = "/settings/ai-subscription";
 
 /**
  * 「설정」 화면의 묶음과 줄이다(docs/features/chat/app-shell/spec.md 의 REQ4, single-chat-ui spec REQ4).
@@ -25,7 +38,18 @@ export const HISTORY_PATH = "/settings/history";
  * (「화면 밝기」, 「관리자 화면」, 「로그아웃」)은 `settings-account.tsx` 가 이 묶음들 뒤에 그린다.
  */
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
-  { label: "비서", links: [{ href: "/agents", label: "에이전트", icon: Bot }] },
+  {
+    label: "비서",
+    links: [
+      { href: "/agents", label: "에이전트", icon: Bot },
+      {
+        href: AI_SUBSCRIPTION_PATH,
+        label: "AI 구독",
+        icon: KeyRound,
+        when: "aiSubscription",
+      },
+    ],
+  },
   {
     label: "대화",
     links: [

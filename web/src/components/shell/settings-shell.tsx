@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from "react";
 import { ArrowLeft, MessageSquare } from "lucide-react";
 import { cn } from "cn";
 import { useMediaQuery } from "@/components/ui/use-media-query";
+import { fetchAiSubscriptions } from "@/lib/ai-subscription";
 import { fetchMemories } from "@/lib/memory-api";
 import { NavPending, NavPendingBody } from "./nav-pending";
 import { ScreenTransition } from "./screen-transition";
@@ -50,14 +51,40 @@ function MemoryProposalCount() {
   );
 }
 
+/**
+ * 「AI 구독」 줄을 그릴지 정한다. 목록이 비지 않았을 때만 참이다. 화면을 옮길 때마다 다시 읽어 저장과 지우기를 따라간다.
+ * 읽지 못하면 줄을 숨긴다.
+ */
+function useAiSubscriptionOffered(): boolean {
+  const pathname = usePathname();
+  const [offered, setOffered] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchAiSubscriptions()
+      .then((response) => (response.ok ? response.json() : []))
+      .then((rows: unknown[]) => {
+        if (!cancelled) setOffered(Array.isArray(rows) && rows.length > 0);
+      })
+      .catch(() => {
+        if (!cancelled) setOffered(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
+  return offered;
+}
+
 function SettingsGroupLinks({
   group,
   selected,
   onList,
+  aiSubscription,
 }: {
   group: SettingsGroup;
   selected: string | null;
   onList: boolean;
+  aiSubscription: boolean;
 }) {
   const labelId = useId();
   // `/settings` 의 넓은 화면에서는 「에이전트」 본문이 보이므로 지금 화면으로 알린다. 휴대폰 목록 화면에는 지금 화면이 없다.
@@ -67,30 +94,32 @@ function SettingsGroupLinks({
       <p id={labelId} className="px-3 pt-2 pb-1 text-xs text-muted-foreground">
         {group.label}
       </p>
-      {group.links.map((link) => {
-        const current = link.href === selected;
-        // `/settings` 의 「에이전트」 는 넓은 화면에서만 골라진 화면이다. 휴대폰의 목록 화면에는 지금 화면이 없다.
-        const selectedClass = onList
-          ? "md:bg-accent md:font-medium md:text-foreground"
-          : "bg-accent font-medium text-foreground";
-        return (
-          <Link
-            key={link.href}
-            href={link.href}
-            aria-current={current && (!onList || wide) ? "page" : undefined}
-            data-selected={current ? "true" : undefined}
-            className={cn(
-              "flex items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground",
-              current && selectedClass,
-            )}
-          >
-            <link.icon aria-hidden="true" className="size-4 shrink-0" />
-            {link.label}
-            {link.href === "/memory" ? <MemoryProposalCount /> : null}
-            <NavPending />
-          </Link>
-        );
-      })}
+      {group.links
+        .filter((link) => link.when !== "aiSubscription" || aiSubscription)
+        .map((link) => {
+          const current = link.href === selected;
+          // `/settings` 의 「에이전트」 는 넓은 화면에서만 골라진 화면이다. 휴대폰의 목록 화면에는 지금 화면이 없다.
+          const selectedClass = onList
+            ? "md:bg-accent md:font-medium md:text-foreground"
+            : "bg-accent font-medium text-foreground";
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              aria-current={current && (!onList || wide) ? "page" : undefined}
+              data-selected={current ? "true" : undefined}
+              className={cn(
+                "flex items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground",
+                current && selectedClass,
+              )}
+            >
+              <link.icon aria-hidden="true" className="size-4 shrink-0" />
+              {link.label}
+              {link.href === "/memory" ? <MemoryProposalCount /> : null}
+              <NavPending />
+            </Link>
+          );
+        })}
     </div>
   );
 }
@@ -113,6 +142,7 @@ export function SettingsShell({
   const pathname = usePathname();
   const onList = pathname === SETTINGS_PATH;
   const selected = selectedSettingsHref(pathname);
+  const aiSubscription = useAiSubscriptionOffered();
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
@@ -153,6 +183,7 @@ export function SettingsShell({
               group={group}
               selected={selected}
               onList={onList}
+              aiSubscription={aiSubscription}
             />
           ))}
           <SettingsAccount />
