@@ -243,6 +243,8 @@ export function useConversationHandoffs({
   return {
     count: loose.length,
     shown: others,
+    /** 그 대화의 열린 넘기기 전부다. 브라우저 카드와 상태 줄이 답마다 기다림을 정할 때 읽는다 */
+    all: shown,
     loginVersion: logins.map((handoff) => handoff.handoffId).join(","),
     looseLogins: loginCards
       .filter(

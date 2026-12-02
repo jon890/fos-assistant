@@ -10,7 +10,7 @@ import {
 import type { EdgeCursor } from "@/lib/message-pages";
 import type { Turn } from "./message-types";
 import type { MessagePaging } from "./use-message-pages";
-import { jumpToMessage } from "./use-reply-target";
+import { jumpToMessage, nearBottom } from "./use-reply-target";
 
 type Options = {
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -179,8 +179,7 @@ export function usePageAnchors({
     hasNewMessage,
     setHasNewMessage,
     onScroll: (element: HTMLDivElement) => {
-      shouldFollow.current =
-        element.scrollHeight - element.scrollTop - element.clientHeight <= 100;
+      shouldFollow.current = nearBottom(element);
       if (shouldFollow.current) setHasNewMessage(false);
       remember();
     },

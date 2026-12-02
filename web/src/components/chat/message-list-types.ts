@@ -49,6 +49,8 @@ export type Props = {
   liveImages?: string[];
   /** 지금 도는 turn 의 실행 번호다. 아직 저장되지 않은 답과 기다림 줄이 이 번호의 맡긴 줄을 그린다 */
   liveExecutionId?: number | null;
+  /** 기본 대화다. 기본 비서가 쓴 답의 이름표와 이름을 그리지 않는다(chat-service-connection spec REQ13) */
+  room?: boolean;
   /** 메시지나 그림을 집어 입력창 위에 둔다(스펙 chat-reference REQ1) */
   onReply?(target: ReplyTarget): void;
   /** 그 실행의 답 아래에 맡긴 일 카드를 그린다 */

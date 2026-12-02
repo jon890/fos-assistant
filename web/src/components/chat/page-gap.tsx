@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { edgeKey, type EdgeCursor } from "@/lib/message-pages";
-import type { EdgeStatus } from "./use-message-pages";
+import type { EdgeStatus, MessagePaging } from "./use-message-pages";
 
 /**
  * 받은 범위의 끝 하나다. 감시 요소(`data-page-edge`)이고, 불러오는 중이면 안내를, 실패하면 「다시 시도」 를 보인다
@@ -49,20 +49,18 @@ export function PageEdge({
 export function PageGap({
   after,
   before,
-  edgeStatus,
-  onLoad,
+  paging,
 }: {
   after: number;
   before: number;
-  edgeStatus: Record<string, EdgeStatus>;
-  onLoad(cursor: EdgeCursor): void;
+  paging: MessagePaging;
 }) {
   return (
     <>
       <PageEdge
         cursor={{ after }}
-        status={edgeStatus[edgeKey({ after })]}
-        onLoad={onLoad}
+        status={paging.edgeStatus[edgeKey({ after })]}
+        onLoad={paging.loadEdge}
       />
       <li
         data-testid="page-gap"
@@ -74,9 +72,21 @@ export function PageGap({
       </li>
       <PageEdge
         cursor={{ before }}
-        status={edgeStatus[edgeKey({ before })]}
-        onLoad={onLoad}
+        status={paging.edgeStatus[edgeKey({ before })]}
+        onLoad={paging.loadEdge}
       />
     </>
   );
+}
+
+/** 목록 맨 위의 끝이다. 앞에 더 받을 기록이 있을 때만 그린다. */
+export function PageTop({ paging }: { paging: MessagePaging }) {
+  const top = paging.edges.top;
+  return top ? (
+    <PageEdge
+      cursor={top}
+      status={paging.edgeStatus[edgeKey(top)]}
+      onLoad={paging.loadEdge}
+    />
+  ) : null;
 }

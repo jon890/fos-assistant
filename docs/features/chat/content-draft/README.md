@@ -126,7 +126,7 @@ renderer는 기존 첨부 검사에 사용하며 생성한 HTML은 저장하거�
 합성 stdio·HTTP 검사는 Python mcp 2.0.0과 TypeScript SDK 1.32.2으로 수행한다.
 
 로컬 합성 테스트는 잘못된 stdout과 JSONRPC·notification validation, callback 예외의 전후 본문 노출을 검사한다.
-요청이 실패하면 고정 Hermes가 원고 본문과 사진을 진단 파일에 남길 수 있다. 본문 없는 writer의 운영 연결은 하지 않기로 했고(2026-10-13) 이 위험을 감수한다. upstream 추적은 [#518](https://github.com/jon890/fos-assistant/issues/518)이 갖는다.
+요청이 실패하면 고정 Hermes가 원고 본문과 사진을 진단 파일에 남길 수 있다. 이 위험을 감수한다. 본문 없는 writer 는 운영에 연결하지 않은 채 2026-12-02 에 지웠고, 공식 설정 추적은 [본문 없는 요청 진단](../../../../hermes/docs/hermes-contract.md#본문-없는-요청-진단)과 [#518](https://github.com/jon890/fos-assistant/issues/518)이 갖는다.
 private transport와 preview snapshot 서비스는 합성 원고로 검증한다. 원고 최초 MCP 생성과 승인, 공개 preview API도 구현되어 있으며 실제 네이버 저장은 운영 capability를 켠 뒤의 범위다.
 
 ### 플러그인의 예약 job 시작과 조회

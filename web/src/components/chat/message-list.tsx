@@ -19,7 +19,7 @@ import { pagedVisibleTurns } from "./visible-turns";
 import { isSteerTurn } from "./steer";
 import { tailTurns } from "@/lib/message-pages";
 import { usePageAnchors } from "./use-page-anchors";
-import { PageEdge, PageGap } from "./page-gap";
+import { PageGap, PageTop } from "./page-gap";
 import { GeneratedImages } from "./artifact/generated-images";
 import { unboundLiveImages, withLiveImages } from "./artifact/live-images";
 import { sameRowProps, useStableHandler } from "./row-memo";
@@ -55,6 +55,7 @@ export function MessageList({
   liveDelegations = [],
   liveImages = [],
   liveExecutionId = null,
+  room = false,
   onReply,
   renderTasks,
   looseLogins,
@@ -166,22 +167,9 @@ export function MessageList({
             </p>
           ) : (
             <ol className="flex flex-col gap-6">
-              {paging.edges.top ? (
-                <PageEdge
-                  cursor={paging.edges.top}
-                  status={
-                    paging.edgeStatus[`before:${paging.edges.top.before}`]
-                  }
-                  onLoad={paging.loadEdge}
-                />
-              ) : null}
+              <PageTop paging={paging} />
               {gapAfter.get(-1)?.map((gap) => (
-                <PageGap
-                  key={gap.after}
-                  {...gap}
-                  edgeStatus={paging.edgeStatus}
-                  onLoad={paging.loadEdge}
-                />
+                <PageGap key={gap.after} {...gap} paging={paging} />
               ))}
               {/* 끼어든 옮긴 줄과 알림 줄은 마지막 답 판정에서 뺀다. 그 뒤에 와도 다시 생성과 답하기가 남는다 */}
               {visible.map(
@@ -209,6 +197,7 @@ export function MessageList({
                         userVersion={userVersion}
                         answerVersion={answerVersion}
                         onVersionChange={changeVersion}
+                        room={room}
                         answerAgent={answerAgentOf(
                           turn,
                           pendingAssistant ? pendingLabel : null,
@@ -315,12 +304,7 @@ export function MessageList({
                         </li>
                       ) : null}
                       {gapAfter.get(index)?.map((gap) => (
-                        <PageGap
-                          key={gap.after}
-                          {...gap}
-                          edgeStatus={paging.edgeStatus}
-                          onLoad={paging.loadEdge}
-                        />
+                        <PageGap key={gap.after} {...gap} paging={paging} />
                       ))}
                     </Fragment>
                   );
@@ -330,6 +314,7 @@ export function MessageList({
               {pendingActivity || waiting ? (
                 <AssistantRow
                   data-testid="pending-assistant"
+                  room={room}
                   agent={answerAgentOf({}, pendingLabel)}
                   className="animate-message-assistant"
                 >

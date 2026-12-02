@@ -262,21 +262,23 @@ for (const { durationMs, duration } of [
 });
 }
 
-/** 블록의 위쪽이 같은 줄 답 에이전트 이름의 아래쪽보다 위에 있지 않다. */
-async function expectBlockBelowName(row: Locator): Promise<void> {
+/**
+ * 블록이 답 줄의 맨 위에 있다. 기본 대화는 기본 비서의 이름을 그리지 않으므로(chat-service-connection spec REQ13) 이름 대신 줄의 위쪽과 비교한다.
+ */
+async function expectBlockAtTop(row: Locator): Promise<void> {
+  await expect(row.getByTestId("answer-agent-name")).toHaveCount(0);
   // 답이 흘러나오는 동안 대화가 아래로 저절로 내려가므로, 두 자리를 따로 재면 그 사이 스크롤이 끼어 어긋난다. 한 번에 잰다.
   const places = await row.evaluate((element) => {
-    const name = element.querySelector('[data-testid="answer-agent-name"]');
     const block = element.querySelector('[data-testid="activity-block"][data-mode="live"]');
-    if (!name || !block) return null;
-    const nameRect = name.getBoundingClientRect();
-    return { nameBottom: nameRect.bottom, blockTop: block.getBoundingClientRect().top };
+    if (!block) return null;
+    return { rowTop: element.getBoundingClientRect().top, blockTop: block.getBoundingClientRect().top };
   });
-  expect(places, "답 에이전트 이름과 진행 중 블록의 자리").not.toBeNull();
-  expect(places!.blockTop, "진행 중 블록의 top 과 이름의 bottom").toBeGreaterThanOrEqual(places!.nameBottom);
+  expect(places, "답 줄과 진행 중 블록의 자리").not.toBeNull();
+  expect(places!.blockTop, "진행 중 블록의 top 과 답 줄의 top").toBeGreaterThanOrEqual(places!.rowTop);
 }
 
-test("진행 중 블록은 답이 없을 때도 답이 흘러나올 때도 비서 이름 아래에 있다", async ({ page, hermes }) => {
+
+test("진행 중 블록은 답이 없을 때도 답이 흘러나올 때도 답 줄 맨 위에 있고 기본 비서 이름은 없다", async ({ page, hermes }) => {
   // 답이 아직 없을 때다. 일반 실행의 도구 사건만 먼저 보내고 완료를 멈춘다.
   const pendingInput = "자리 고정 검사";
   await pausedToolScript(pendingInput);
@@ -292,7 +294,7 @@ test("진행 중 블록은 답이 없을 때도 답이 흘러나올 때도 비�
     await expect(pending.locator('[data-testid="activity-block"][data-mode="live"]')).toBeVisible();
     await expect(pending.getByTestId("activity-signal")).toBeVisible();
     await expect(page.getByTestId("assistant-message")).toHaveCount(0);
-    await expectBlockBelowName(pending);
+    await expectBlockAtTop(pending);
     await hermes.releaseLongActivity();
     await hermes.releaseHeldRun();
     released = true;
@@ -316,7 +318,7 @@ test("진행 중 블록은 답이 없을 때도 답이 흘러나올 때도 비�
     await expect(answer.getByTestId("assistant-body")).toContainText("긴 작업 과정");
     await expect(answer.locator('[data-testid="activity-block"][data-mode="live"]')).toBeVisible();
     await expect(page.getByTestId("pending-assistant")).toHaveCount(0);
-    await expectBlockBelowName(answer);
+    await expectBlockAtTop(answer);
     const block = await answer.locator('[data-testid="activity-block"]').boundingBox();
     const body = await answer.getByTestId("assistant-body").boundingBox();
     expect(body!.y, "답 본문의 top 과 블록의 bottom").toBeGreaterThanOrEqual(block!.y + block!.height);
@@ -362,7 +364,8 @@ test("기다림 점이 있던 자리에 답이 들어와 얼굴과 첫 줄이 �
     // 대화 영역의 위쪽에서부터 측정한다. 그 안에서 얼굴이 움직이면 이 값이 달라진다.
     const scrollTop = () => page.getByTestId("message-scroll")
       .evaluate((element) => element.getBoundingClientRect().top);
-    const avatarTop = (locator: Locator) => locator.locator("> span").first()
+    // 기본 대화는 기본 비서의 얼굴을 그리지 않으므로(chat-service-connection spec REQ13) 줄의 첫 요소로 잰다.
+    const avatarTop = (locator: Locator) => locator.locator("> *").first()
       .evaluate((element) => element.getBoundingClientRect().top);
     const pendingBase = await scrollTop();
     const pendingAvatarOffset = await avatarTop(pending) - pendingBase;

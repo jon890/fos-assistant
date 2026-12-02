@@ -315,7 +315,7 @@ export function withoutAskGuide(instructions: string): string {
  * 「# 도구가 실패했을 때」 와 「# 승인 카드」 는 `ToolFailureInstructions`, `ApprovalCardInstructions` 의 상수다. `ContextAssembler` 의 지침 상수와 같아야 한다. 절이 늘었는데 여기 없으면 그 절부터 답에 섞여 저장된 답을
  * 비교하는 검사가 한꺼번에 깨진다. `test/e2e/unit/fake-hermes-controls.test.ts` 가 둘을 맞춰 본다.
  */
-export const MODEL_GUIDE_HEADERS = ["# 답변 형식", "# 도구 호출", "# 도구가 실패했을 때", "# 승인 카드", "# 이 서비스의 기능", "# 최신 정보와 출처", "# 확인을 마치고 답하기", "# 기억"] as const;
+export const MODEL_GUIDE_HEADERS = ["# 답변 형식", "# 도구 호출", "# 도구가 실패했을 때", "# 승인 카드", "# 다시 로그인", "# 이 서비스의 기능", "# 최신 정보와 출처", "# 확인을 마치고 답하기", "# 기억"] as const;
 
 /** 모델 지침은 답에 복사하지 않고, Memory 본문은 기존처럼 되돌려 검증한다. */
 export function withoutResponseGuide(instructions: string): string {

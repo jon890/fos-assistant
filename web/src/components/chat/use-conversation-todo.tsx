@@ -20,7 +20,7 @@ import type { Turn } from "./message-types";
 import { TodoPanel } from "./todo-panel";
 import { useTodoPanelControl } from "./use-todo-panel-control";
 import { useConversationHandoffs } from "./use-conversation-handoffs";
-import { AgentBrowser, useAgentBrowserButton } from "./agent-browser";
+import { useBrowserCards } from "./use-browser-cards";
 import type { ActivityState } from "./activity/activity-state";
 import { TaskCardView, type TaskCardActions } from "./task-card";
 import { taskStopActions } from "./task-stop-actions";
@@ -142,10 +142,16 @@ export function useConversationTodo({
     shownAnswers,
     writable: conversation?.writable !== false,
   });
-  const agentButton = useAgentBrowserButton({
+  const browserCards = useBrowserCards({
+    conversationId,
+    turns,
+    shownAnswers,
+    sending,
     activity,
-    executing: approvals.executing,
-    setPanelTarget,
+    liveExecutionId,
+    handoffs: handoffs.all,
+    approvals: approvals.actions,
+    onGivenBack: handoffs.givenBack,
   });
   const ask =
     conversation?.writable === false
@@ -304,20 +310,20 @@ export function useConversationTodo({
   );
   return {
     messageCards: {
+      // 기본 대화면 기본 비서 답의 이름을 숨긴다(chat-service-connection spec REQ13).
+      room: conversation?.purpose === "ROOM",
       renderTasks: tasksFor,
-      renderLogins: handoffs.loginCardsFor,
+      // 답 안에는 브라우저 카드를 먼저, 그 아래 로그인 카드를 그린다.
+      renderLogins: (executionId: number | null | undefined) => [
+        browserCards.cardFor(executionId),
+        ...handoffs.loginCardsFor(executionId),
+      ],
       looseLogins: handoffs.looseLogins,
-      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}`,
+      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}|${browserCards.version}`,
     },
     progress,
     entry,
-    agentButton: agentButton ? (
-      <div className="px-1">
-        <div className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap gap-2">
-          {agentButton}
-        </div>
-      </div>
-    ) : null,
+    status: browserCards.status,
     panel:
       panelTarget?.kind === "todo" ? (
         <TodoPanel
@@ -327,20 +333,6 @@ export function useConversationTodo({
           onClose={closePanel}
         >
           {panelTarget.tab === "todo" ? todo : handoffs.browser}
-        </TodoPanel>
-      ) : panelTarget?.kind === "agent-browser" ? (
-        <TodoPanel
-          tab="browser"
-          browserEnabled
-          onTabChange={changeTab}
-          onClose={closePanel}
-        >
-          <AgentBrowser
-            nonce={panelTarget.nonce}
-            onClose={closePanel}
-            conversationId={conversationId}
-            onGivenBack={handoffs.givenBack}
-          />
         </TodoPanel>
       ) : null,
   };

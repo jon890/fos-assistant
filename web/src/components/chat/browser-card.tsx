@@ -1,0 +1,166 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Monitor } from "lucide-react";
+import { BrowserScreen } from "@/components/browser/browser-screen";
+import {
+  readBrowserCard,
+  readBrowserFrame,
+  type BrowserCardTab,
+} from "@/lib/browser-card-api";
+import { cardLine, type CardState } from "@/lib/status-line";
+import { ChatCardFrame } from "./chat-card-frame";
+
+/** 그림을 다시 받는 간격(ms)이다(chat-service-connection spec DECISION25). */
+const FRAME_INTERVAL_MS = 2000;
+
+const noop = () => {};
+
+/**
+ * 답 안의 브라우저 카드다. 그 답의 실행이 다룬 마지막 탭의 작은 그림과 상태 한 줄을 보인다. 동작은
+ * `docs/features/connectors/chat-service-connection/design.md` 의 「PR5 브라우저 카드」 가 갖는다.
+ *
+ * <p>그림은 카드가 화면에 보이고 끝나지 않았을 때만 2초마다 받는다. 끝나면 그림을 버린다. 그림 자리는 그림이 있든 없든 높이가 같다.
+ * 누르면 그 탭을 원격 화면으로 카드 자리(좁은 화면은 전체 화면)에 연다.
+ */
+export function BrowserCard({
+  conversationId,
+  executionId,
+  state,
+  name,
+  lastTool,
+  screenOpen,
+  onScreenChange,
+  onGivenBack,
+}: {
+  conversationId: string;
+  executionId: number;
+  state: CardState;
+  /** 다룬 사이트나 서비스 이름이다. 모르면 null 이고 카드가 받은 사이트 이름을 쓴다 */
+  name: string | null;
+  /** 그 답의 마지막 브라우저 도구 이름이다 */
+  lastTool: string | null;
+  /**
+   * 카드 자리에 원격 화면을 열었는가. 답이 흐르기 시작해 대기 줄이 답 줄로 바뀌면 카드가 새로 만들어지므로, 열림은 부르는 쪽이 실행 번호로
+   * 들고 있다(rule-69)
+   */
+  screenOpen: boolean;
+  onScreenChange(open: boolean): void;
+  /** 원격 화면에서 「돌려주기」 를 누른 뒤 부른다 */
+  onGivenBack?: () => void;
+}) {
+  const card = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [tab, setTab] = useState<BrowserCardTab | null>(null);
+  const [frame, setFrame] = useState<string | null>(null);
+  const [screenKey, setScreenKey] = useState(0);
+  const done = state === "done";
+
+  useEffect(() => {
+    const element = card.current;
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) =>
+      setVisible(entries.some((entry) => entry.isIntersecting)),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  // 탭은 상태가 바뀔 때 다시 읽는다. 끝난 카드도 사이트 이름을 보이려 한 번 읽는다.
+  useEffect(() => {
+    let stale = false;
+    void readBrowserCard(conversationId, executionId).then((result) => {
+      if (!stale && result.ok) setTab(result.data);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [conversationId, executionId, state]);
+
+  // 끝나지 않은 동안은 그림과 함께 탭도 다시 읽는다. 실행 중에 첫 기록이 늦거나 다른 탭으로 옮겨도 누르면 지금 탭을 연다.
+  useEffect(() => {
+    if (!visible || done) return;
+    let stale = false;
+    let shown: string | null = null;
+    const show = (next: string | null) => {
+      if (shown) URL.revokeObjectURL(shown);
+      shown = next;
+      setFrame(next);
+    };
+    const pull = () => {
+      void readBrowserCard(conversationId, executionId).then((result) => {
+        if (!stale && result.ok) setTab(result.data);
+      });
+      void readBrowserFrame(conversationId, executionId).then((blob) => {
+        if (!stale) show(blob ? URL.createObjectURL(blob) : null);
+      });
+    };
+    pull();
+    const timer = window.setInterval(pull, FRAME_INTERVAL_MS);
+    // 끝나거나 화면 밖으로 나가면 그림을 버린다(chat-service-connection spec DECISION25).
+    return () => {
+      stale = true;
+      window.clearInterval(timer);
+      show(null);
+    };
+  }, [visible, done, conversationId, executionId]);
+
+  const title = name ?? tab?.site ?? "내 브라우저";
+  const canOpen = !done && tab?.tabId != null && tab.live;
+
+  return (
+    <div data-browser-card-execution={executionId}>
+      <ChatCardFrame
+        ref={card}
+        testId="browser-card"
+        label="브라우저 카드"
+        className="mt-2"
+        title={title}
+        status={
+          <span data-testid="browser-card-state" data-state={state}>
+            {cardLine(state, lastTool)}
+          </span>
+        }
+      >
+        {screenOpen && canOpen ? (
+          <div
+            data-testid="browser-card-screen"
+            className="fixed inset-0 z-50 space-y-2 overflow-auto bg-background p-3 lg:static lg:bg-transparent lg:p-0"
+          >
+            <BrowserScreen
+              key={screenKey}
+              startUrl={null}
+              startTab={tab.tabId}
+              conversationId={conversationId}
+              onOpen={noop}
+              onClose={() => onScreenChange(false)}
+              onReopen={() => setScreenKey((value) => value + 1)}
+              onGivenBack={onGivenBack}
+            />
+          </div>
+        ) : done ? null : (
+          <button
+            type="button"
+            data-testid="browser-card-frame"
+            disabled={!canOpen}
+            aria-label={`${title} 화면 크게 보기`}
+            onClick={() => onScreenChange(true)}
+            className="flex aspect-video w-full max-w-sm items-center justify-center overflow-hidden rounded-md border border-border bg-muted"
+          >
+            {frame ? (
+              // eslint-disable-next-line @next/next/no-img-element -- 저장하지 않는 blob 그림이라 이미지 최적화를 거치지 않는다
+              <img
+                data-testid="browser-card-image"
+                src={frame}
+                alt=""
+                className="size-full object-cover object-top"
+              />
+            ) : (
+              <Monitor aria-hidden className="size-6 text-muted-foreground" />
+            )}
+          </button>
+        )}
+      </ChatCardFrame>
+    </div>
+  );
+}

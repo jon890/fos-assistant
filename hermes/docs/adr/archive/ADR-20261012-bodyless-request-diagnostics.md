@@ -1,7 +1,15 @@
 ## ADR-20261012 / bodyless-request-diagnostics: 관리 bootstrap이 요청 진단 writer를 본문 없는 writer로 교체한다
 
-- **status**: `accepted`, 운영 미연결 (2026-10-13)
+- **status**: `retired`
 - Date: 2026-10-12
+
+### 폐기 (2026-12-02)
+
+- **결정**: 운영에 연결하지 않은 본문 없는 요청 진단 addon(`hermes/runtime/`)과 그 계약 검사를 지운다. 사용자가 정했다.
+- **까닭**: 2026-10-13 에 운영 gateway 구조와 맞지 않아 연결하지 않기로 한 뒤로 쓰는 곳이 없었다. 그런데도 Hermes 를 올릴 때마다 관리 bootstrap 이 기대는 내부 함수의 지문이 깨졌다. v0.23.5 에서는 함수 7곳이 바뀌어 검증하지 못한 채 표시만 남겼다.
+- **운영 보호**: 지우기 전과 같다. 원래 붙어 있지 않았다. 운영 Hermes 는 오류 요청 전체를 진단 파일로 남기고, 비밀값은 v0.23.5 부터 기본 writer 가 가린다.
+- **추적**: Hermes 가 전체 dump 를 끄는 공식 설정을 내는지는 [#518](https://github.com/jon890/fos-assistant/issues/518) 이 지켜본다. 생기면 그 설정을 운영 profile 에 적용한다.
+- 아래는 지우기 전의 결정과 설계 기록이다. 그 안의 `hermes/runtime/` 과 계약 테스트는 이제 저장소에 없다.
 
 ### 운영 연결 보류 (2026-10-13)
 
@@ -19,7 +27,7 @@
 
 - **결정**: Hermes v0.23 에서 profile 문맥이 `hermes_scope` 의 scope 상태 하나로 합쳐졌다. 관리 owner 가 기대는 내부 경계를 `agent.runtime_scope.bind_profile_scope`(묶기)와 `hermes_scope.current_scope()`(확인)로 다시 선언하고, 옛 setter(`set_secret_scope`, `set_hermes_home_override`)는 기대하지 않는다(사용자 2026-11-17, Hermes 업그레이드 스펙 REQ13).
 - **까닭**: 옛 setter 는 scope 가 묶여 있으면 그 profile 로 scope 전체를 옮기거나 거절해, 따로 묶고 되돌린다는 기존 계약이 성립하지 않는다.
-- 공개 설치 API, writer 인자, 다섯 파일 지문은 그대로다. 운영 연결 보류도 그대로다. 근거와 검증은 [Hermes 업그레이드 설계](../../../docs/features/platform/hermes-upgrade/design.md)의 「PR4」 와 [본문 없는 요청 진단](../hermes-contract.md#관리-bootstrap의-추가-내부-의존)이 갖는다.
+- 공개 설치 API, writer 인자, 다섯 파일 지문은 그대로다. 운영 연결 보류도 그대로다. 근거와 검증은 [Hermes 업그레이드 설계](../../../../docs/features/platform/hermes-upgrade/design.md)의 "PR4" 와 [본문 없는 요청 진단](../../hermes-contract.md#본문-없는-요청-진단)이 갖는다.
 
 ### v0.23.5 확인 (2026-12-02)
 
@@ -33,11 +41,11 @@
 본문과 이미지, URL·인증 값·오류 원문을 새 요청 진단과 로그에 남기지 않고 오류 종류·크기·파트 수만 기록해야 한다.
 provider 입력과 비용·기존 오류 결과, 실패 실행 기록은 보존한다.
 
-[ADR-001](../../../docs/adr/ADR-001-hermes를-런타임으로-두고-core를-고치지-않는다.md)의 검토 순서를 따랐다.
+[ADR-001](../../../../docs/adr/ADR-001-hermes를-런타임으로-두고-core를-고치지-않는다.md)의 검토 순서를 따랐다.
 profile의 `HERMES_DUMP_REQUESTS`는 preflight만 제어한다. Runs API에서 사본을 지워도 생성 금지는 해결되지 않는다.
 plugin hook과 PluginManager는 설치 실패를 모든 관리 interpreter의 기동 실패로 전달하는 공통 계약이 없다.
 상류에 disable 또는 명시 opt-in을 제안하는 방향을 유지하되, 이번에는 관리 entrypoint에서만 내부 module 속성 교체를 허용한다.
-[ADR-088](ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-시험으로-확인한다.md)은 검증 방식의 선례이며 이 새 예외의 승인을 대신하지 않는다.
+[ADR-088](../ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-시험으로-확인한다.md)은 검증 방식의 선례이며 이 새 예외의 승인을 대신하지 않는다.
 
 ### 결정
 
@@ -57,7 +65,7 @@ resolver는 요청 인자·cwd·전역 profile을 보지 않고 검증한 agent 
 writer는 모든 부모를 `O_NOFOLLOW` dirfd로 열고 leaf를 `O_EXCL`, `O_NOFOLLOW`, 0600으로 만든다.
 입력 복제·변경·전체 직렬화, 임의 객체의 property·str·repr 접근, 원문 fallback과 stdout 옵션은 사용하지 않는다.
 추출·파일 쓰기 실패는 원문과 예외를 출력하지 않고 `None`으로 끝나며 upstream 오류 처리와 session 저장은 계속된다.
-지원 형식과 불완전 집계의 의미는 [본문 없는 요청 진단](../hermes-contract.md#본문-없는-요청-진단)이 갖는다.
+지원 형식과 불완전 집계의 의미는 [본문 없는 요청 진단](../../hermes-contract.md#본문-없는-요청-진단)이 갖는다.
 
 내부 교체는 공식 upstream API가 아니다. 고정 source에서 helper code·signature와 다섯 파일 지문을 검사한다.
 관리 owner의 agent 초기화·constructor·close·delegate와 명시 secret/home 문맥,
