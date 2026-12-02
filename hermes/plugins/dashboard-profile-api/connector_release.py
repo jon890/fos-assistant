@@ -13,6 +13,8 @@ import pathlib
 import re
 import stat
 
+from .connector_appearance import _connector_link
+
 VERSION_RE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 CHANGELOG = "CHANGELOG.md"
 CHANGELOG_MAX_BYTES = 64 * 1024
@@ -126,3 +128,17 @@ def _read_changes(root: pathlib.Path, version: str | None) -> list[dict] | None:
     if text is None:
         return None
     return _parse_changes(text, version)
+
+
+# 카탈로그 항목에 값이 있을 때만 넣는 칸이다. 옛 Control Plane 은 읽지 않는다(rule-66).
+RELEASE_FIELDS = ("version", "changes", "changelog_url")
+
+
+def _release_fields(read, manifests: list[dict], root: pathlib.Path, declared: dict) -> dict:
+    """버전과 바뀐 점, 기록 주소를 카드 칸으로 읽는다. `read(name, reader)` 가 틀린 칸만 None 으로 비운다.
+
+    `declared` 는 `assistant.json` 의 선언이다. 표준 플러그인은 선언에서 만든 값이라 기록 주소가 없다.
+    """
+    version = read("version", lambda: _plugin_version(manifests))
+    return {"version": version, "changes": read("changes", lambda: _read_changes(root, version)),
+            "changelog_url": read("changelog_url", lambda: _connector_link(declared.get("changelog_url")))}
