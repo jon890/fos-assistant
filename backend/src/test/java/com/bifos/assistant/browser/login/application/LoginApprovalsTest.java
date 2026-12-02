@@ -15,6 +15,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -26,6 +27,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.LogCapture;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -127,7 +129,11 @@ class LoginApprovalsTest {
         when(driver.settle(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/approve", 5, "code"), submitted()));
 
-        LoginCardState state = approvals.action(OWNER, key, STUCK, id);
+        LoginCardState state;
+        try (LogCapture logs = LogCapture.of(LoginApprovals.class, Level.DEBUG)) {
+            state = approvals.action(OWNER, key, STUCK, id);
+            assertThat(String.join("\n", logs.messages(Level.DEBUG))).as("안내 글은 로그에 남지 않는다").doesNotContain("카카오톡");
+        }
 
         assertThat(state.step()).isEqualTo(LoginStep.CODE);
         assertThat(state.fields()).containsExactly("code");
