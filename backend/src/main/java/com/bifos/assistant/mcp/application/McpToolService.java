@@ -92,6 +92,7 @@ public class McpToolService {
     private final QueryEmbedder queryEmbedder;
     private final ArtifactWriteService artifacts;
     private final AgentDelegationService delegations;
+    private final McpDelegateOriginal original;
     private final DelegationWaiter waiter;
     private final AgentCapabilitiesReader capabilitiesReader;
     private final ExecutionDeliveryWriter deliveryWriter;
@@ -272,17 +273,18 @@ public class McpToolService {
 
 
     /**
-     * 다른 에이전트의 실행을 시작하고 번호를 JSON 글로 돌려준다. 대화 turn 의 루트가 맡기면 {@link DelegationWaiter} 가 상한까지 결과를
-     * 기다려 끝난 결과를 함께 돌려준다(ADR-20261121 / delegate-wait).
-     * <p>부모는 요청자를 정한 origin 실행이다. 같은 호출을 알아보는 키는 그 실행의 profile 과 서명한 {@code _fos_ctx} 의 세
-     * 값으로 만든다(ADR-032 「{@code delegation_key}」). 거절하면 정해 둔 코드와 한국어 한 줄만 싣는다.
+     * 다른 에이전트의 실행을 시작하고 번호를 JSON 글로 돌려준다. 대화 turn 의 루트가 맡기면 {@link DelegationWaiter} 가 상한까지 결과를 기다려 끝난 결과를 함께 돌려준다(ADR-20261121 / delegate-wait). 부모는 요청자를 정한 origin 실행이다. 같은 호출을 알아보는 키는 그 실행의 profile 과 서명한 {@code _fos_ctx} 의 세 값으로 만든다(ADR-032 「{@code delegation_key}」). 거절하면 정해 둔 코드와 한국어 한 줄만 싣는다.
+     * @param withUserMessage 루트가 받은 사용자 메시지를 원문 파일로 넘긴다. 판정과 거절은 {@link McpDelegateOriginal} 이 갖는다
      */
-    public Map<String, Object> delegate(McpCaller caller, String agentCode, String task) {
+    public Map<String, Object> delegate(McpCaller caller, String agentCode, String task, boolean withUserMessage) {
         AgentExecution origin = caller.originExecution();
+        McpDelegateOriginal.Prepared prepared = withUserMessage ? original.prepare(caller.user(), origin, agentCode, task) : new McpDelegateOriginal.Prepared(task, null);
+        if (prepared.rejection() != null) {
+            return prepared.rejection();
+        }
         McpCallContext context = caller.context();
-        DelegationKey key = DelegationKey.of(
-            origin.profileName(), context.rootSessionId(), context.sessionId(), context.toolCallId());
-        DelegationResult delegated = delegations.delegate(caller.user(), origin, key, agentCode, task);
+        DelegationKey key = DelegationKey.of(origin.profileName(), context.rootSessionId(), context.sessionId(), context.toolCallId());
+        DelegationResult delegated = delegations.delegate(caller.user(), origin, key, agentCode, prepared.task());
         if (!delegated.accepted()) {
             Failure failure = delegated.failure();
             return jsonFailure(failureBody(failure.name(), delegationFailureMessage(failure)), delegationFailure(failure));
