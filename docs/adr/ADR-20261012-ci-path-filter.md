@@ -324,6 +324,7 @@ PR 이 브라우저 shard 를 건너뛰어, `page.setContent` 만 쓰는 spec(`p
 - **판정 job 을 하나로 합친다.** `required` job 이 모든 검사 job 을 기다린 뒤 이름마다 판정하고, GitHub Actions 앱 이름으로 check run 을 만든다.
   브랜치 보호는 이름과 앱만 보므로 바꾸지 않는다. 같은 commit 에 이미 있는 check run 은 고친다. 실패한 job 만 다시 돌렸을 때 앞의 실패가 남아 머지 판정이 막히지 않게 하려는 것이다.
   모든 검사를 기다리므로 `web` 도 가장 늦은 검사가 끝난 뒤에 보인다.
+  Dependabot 이 연 실행은 GITHUB_TOKEN 이 읽기 전용이라 check run 을 만들 수 없다. 그 실행에서는 `required` 대신 `required-by-job` 이 필수 검사 이름마다 job 을 하나씩 돌리고(`ci-required.ts --only`), job 결과가 필수 검사가 된다. 두 job 은 `github.actor` 로 갈라진다.
 - **Chromium 캐시는 PR 에서 읽기만 한다.** PR 마다 같은 키(약 280MB)를 따로 저장해 30개 8.5GB 가 쌓였다. 저장은 main(정기 실행, 수동 실행)에서만 한다.
 - **Gradle 을 쓰는 job 이 같은 캐시를 읽는다.** setup-gradle 은 같은 job 이 저장한 것을 먼저 복원한다. main push 에서 Gradle 을 돌리는 job 은 quality 뿐이라 backend 테스트와 브라우저, E2E 는 정기 실행이 저장한 묵은 것을 받았고, 그 뒤 바뀐 의존성을 Maven Central 에서 한꺼번에 받다 막혔다.
   `GRADLE_BUILD_ACTION_CACHE_KEY_JOB` 과 `..._JOB_INSTANCE` 를 모든 job 에 같게 줘 main 이 가장 최근에 저장한 것을 받는다. 저장은 main 의 quality 와 backend unit 만 한다.

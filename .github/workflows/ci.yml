@@ -677,7 +677,7 @@ jobs:
   required:
     name: required
     needs: [changes, backend-tests, quality, browser-backend, browser, e2e-tests, hermes-connectors, hermes-python]
-    if: always()
+    if: always() && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -699,3 +699,33 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/ci-required.ts
+
+  # Dependabot 이 연 실행은 GITHUB_TOKEN 이 읽기 전용이라 required 가 check run 을 만들지 못하고 필수 검사가 대기로 남는다.
+  # 그 실행에서만 필수 검사 이름마다 job 을 하나씩 돌려 job 결과가 필수 검사가 되게 한다. 판정 규칙은 required 와 같다.
+  required-by-job:
+    name: ${{ matrix.check }}
+    needs: [changes, backend-tests, quality, browser-backend, browser, e2e-tests, hermes-connectors, hermes-python]
+    if: always() && github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [backend, web, e2e, hermes, browser-mobile, browser-desktop]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 변경 판정과 검사 결과로 필수 검사 하나 판정
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-required.ts --only ${{ matrix.check }}

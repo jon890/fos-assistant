@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 필수 검사 이름마다 변경 판정과 검사 결과로 통과를 정하고, 그 이름의 check run 을 commit 에 남긴다.
 //
-//   node scripts/ci/ci-required.ts   NEEDS(toJSON(needs)), HEAD_SHA, GH_TOKEN 과 GitHub Actions 기본 환경값을 읽는다
+//   node scripts/ci/ci-required.ts               NEEDS(toJSON(needs)), HEAD_SHA, GH_TOKEN 과 GitHub Actions 기본 환경값을 읽는다
+//   node scripts/ci/ci-required.ts --only <이름>  그 이름만 판정하고 check run 을 만들지 않는다(Dependabot 실행용)
 //
 // 예전에는 필수 검사 이름마다 판정 job 을 하나씩 두었다(6개). job 마다 runner 를 기다리고 checkout 을 해
 // 마지막 검사 뒤 중앙값 1.3분, 최대 12분을 더 썼다. 지금은 required job 하나가 모두 판정한다.
@@ -97,20 +98,36 @@ export async function publish(api: Api, repository: string, sha: string, verdict
   }
 }
 
-async function main(): Promise<void> {
+/**
+ * --only <이름> 이면 그 이름 하나만 판정하고 check run 을 만들지 않는다. 종료 코드가 판정이다.
+ * Dependabot 이 연 실행은 GITHUB_TOKEN 이 읽기 전용이라 check run 을 만들 수 없어, 이름마다 job 을 두고 이 모드로 돌린다.
+ */
+export function onlyArgument(args: string[]): string | undefined {
+  const index = args.indexOf("--only");
+  if (index === -1) return undefined;
+  const name = args[index + 1];
+  if (!REQUIRED.some((required) => required.name === name)) throw new Error(`필수 검사 이름이 아니다: ${name ?? "없음"}`);
+  return name;
+}
+
+async function main(args: string[]): Promise<void> {
   const needs = JSON.parse(process.env.NEEDS ?? "{}") as Needs;
+  const only = onlyArgument(args);
   const repository = process.env.GITHUB_REPOSITORY ?? "";
   const sha = process.env.HEAD_SHA ?? "";
-  if (!repository || !sha) throw new Error("GITHUB_REPOSITORY 와 HEAD_SHA 가 있어야 한다");
+  if (!only && (!repository || !sha)) throw new Error("GITHUB_REPOSITORY 와 HEAD_SHA 가 있어야 한다");
   const api = githubApi(process.env.GH_TOKEN) as Api;
-  let verdicts = judge(needs);
-  if (REQUIRED.some((required) => required.shards && needs.changes?.outputs?.[required.flag] === "true")) {
+  let verdicts = judge(needs).filter((verdict) => !only || verdict.name === only);
+  const shardNames = new Set(REQUIRED.filter((required) => required.shards && needs.changes?.outputs?.[required.flag] === "true").map((required) => required.name));
+  if (verdicts.some((verdict) => shardNames.has(verdict.name))) {
     // 실패한 job 만 재실행하면 앞 attempt 에서 성공한 shard 는 다시 돌지 않는다. latestJobs 가 이름마다 마지막 attempt 만 남긴다.
     const jobs = latestJobs(await api("GET", runJobsPath(repository, process.env.GITHUB_RUN_ID)));
     verdicts = withShards(verdicts, needs, jobs);
   }
-  const detailsUrl = `${process.env.GITHUB_SERVER_URL}/${repository}/actions/runs/${process.env.GITHUB_RUN_ID}`;
-  await publish(api, repository, sha, verdicts, detailsUrl);
+  if (!only) {
+    const detailsUrl = `${process.env.GITHUB_SERVER_URL}/${repository}/actions/runs/${process.env.GITHUB_RUN_ID}`;
+    await publish(api, repository, sha, verdicts, detailsUrl);
+  }
   const table = ["| 필수 검사 | 결과 | 까닭 |", "| --- | --- | --- |",
     ...verdicts.map((verdict) => `| ${verdict.name} | ${verdict.pass ? "통과" : "실패"} | ${verdict.reason} |`)];
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table.join("\n")}\n`);
@@ -118,4 +135,4 @@ async function main(): Promise<void> {
   if (verdicts.some((verdict) => !verdict.pass)) process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main(process.argv.slice(2));

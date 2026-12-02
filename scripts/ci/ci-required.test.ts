@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { REQUIRED, SHARDS, combined, judge, publish, withShards, type Needs } from "./ci-required.ts";
+import { REQUIRED, SHARDS, combined, judge, onlyArgument, publish, withShards, type Needs } from "./ci-required.ts";
 
 const ran = (result = "success") => ({ result });
 const flags = (value: string) => Object.fromEntries(["backend", "web", "browser", "e2e", "hermes", "quality"].map((flag) => [flag, value]));
@@ -66,4 +66,20 @@ test("check run 은 같은 commit 에 GitHub Actions 가 만든 것이 있으면
 test("필수 검사 이름은 한 번씩만 있다", () => {
   const names = REQUIRED.map((entry) => entry.name);
   assert.equal(new Set(names).size, names.length);
+});
+
+test("--only 는 이름 하나만 판정하고 check run 을 만들지 않으며 종료 코드로 결과를 낸다", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const script = fileURLToPath(new URL("./ci-required.ts", import.meta.url));
+  const offline = { ...process.env, GITHUB_REPOSITORY: "", HEAD_SHA: "", GH_TOKEN: "", GITHUB_STEP_SUMMARY: "" };
+  const ok = spawnSync(process.execPath, [script, "--only", "hermes"], { encoding: "utf8", env: { ...offline, NEEDS: JSON.stringify(allRan) } });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /^통과 hermes:/);
+  assert.doesNotMatch(ok.stdout, /backend/);
+  const failed = spawnSync(process.execPath, [script, "--only", "backend"], { encoding: "utf8", env: { ...offline, NEEDS: JSON.stringify({ ...allRan, "backend-tests": ran("failure") }) } });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /^실패 backend:/);
+  assert.throws(() => onlyArgument(["--only", "unit"]), /필수 검사 이름이 아니다/);
+  assert.equal(onlyArgument([]), undefined);
 });

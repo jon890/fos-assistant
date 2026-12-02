@@ -338,7 +338,7 @@ function workflowJobs(): Map<string, string> {
 test("무거운 job 은 자기 판정 값으로만 돌고, required job 은 판정 값과 그 job 들의 결과를 모두 받는다", () => {
   const jobs = workflowJobs();
   const required = jobs.get("required") ?? assert.fail("required job 이 없다");
-  const needs = /^ {4}needs: \[(.+)\]\n {4}if: always\(\)\n/m.exec(required)?.[1].split(", ") ?? assert.fail("required 의 needs 가 없다");
+  const needs = /^ {4}needs: \[(.+)\]\n {4}if: always\(\)/m.exec(required)?.[1].split(", ") ?? assert.fail("required 의 needs 가 없다");
   assert.equal(needs[0], "changes");
   for (const { flag, works } of REQUIRED) {
     for (const work of works) {
@@ -521,4 +521,21 @@ test("정기와 수동 실행의 main E2E 실패만 이슈로 모으고, 실패�
   assert.match(tests, /set -o pipefail\n\s+node test\/e2e\/run\.ts 2>&1 \| tee "\$RUNNER_TEMP\/e2e\.log"/);
   assert.match(tests, /grep -m1 '\^실패: ' "\$RUNNER_TEMP\/e2e\.log"/);
   assert.match(tests, /name: e2e-failure-attempt-\$\{\{ github\.run_attempt \}\}/);
+});
+
+test("Dependabot 실행은 required 대신 이름별 job 이 같은 판정으로 필수 검사를 채운다", () => {
+  const jobs = workflowJobs();
+  const required = jobs.get("required") ?? assert.fail("required job 이 없다");
+  const byJob = jobs.get("required-by-job") ?? assert.fail("required-by-job job 이 없다");
+  // 읽기 전용 토큰으로는 check run 을 만들 수 없다. 두 job 은 actor 로 갈라져 한쪽만 돈다.
+  assert.match(required, /^ {4}if: always\(\) && github\.actor != 'dependabot\[bot\]'\n/m);
+  assert.match(byJob, /^ {4}if: always\(\) && github\.actor == 'dependabot\[bot\]'\n/m);
+  const needs = (body: string) => /^ {4}needs: \[(.+)\]$/m.exec(body)?.[1];
+  assert.equal(needs(byJob), needs(required));
+  assert.match(byJob, /^ {4}name: \$\{\{ matrix\.check \}\}$/m);
+  const checks = /check: \[(.+)\]/.exec(byJob)?.[1].split(", ") ?? assert.fail("matrix 가 없다");
+  assert.deepEqual(checks, REQUIRED.map((entry) => entry.name));
+  assert.match(byJob, /run: node scripts\/ci\/ci-required\.ts --only \$\{\{ matrix\.check \}\}/);
+  assert.match(byJob, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
+  assert.doesNotMatch(byJob, /checks: write/);
 });
