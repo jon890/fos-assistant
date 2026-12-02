@@ -115,7 +115,13 @@ public class LoginApprovals {
         entry.forgetApproval();
         judged = driver.judge(userId, entry.tab, fresh);
         if (judged.form() != null && (judged.step() == LoginStep.CREDENTIALS || judged.step() == LoginStep.USERNAME)) {
-            judged = fill.card(userId, entry.tab, entry.site, judged.form(), judged.step()).orElse(judged);
+            Optional<Judged> filled = fill.card(userId, entry.tab, entry.site, judged.form(), judged.step());
+            if (filled.isPresent()) {
+                // 저장값으로 새로 넣었다. 카드에 앞서 넣은 값은 이번 로그인에 쓰지 않아 저장 후보에서 지운다
+                entry.wipe();
+                entry.valuesAt = null;
+                judged = filled.get();
+            }
         }
         log.info("card approval restarted site={} step={}", entry.site, judged.step());
         return apply(entry, judged);

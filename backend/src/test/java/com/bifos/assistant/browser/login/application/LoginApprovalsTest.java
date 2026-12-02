@@ -262,6 +262,11 @@ class LoginApprovalsTest {
         assertThat(again.step()).isEqualTo(LoginStep.SETTLED);
         assertThat(again.approval().expired()).isFalse();
         verify(driver, never()).reopen(anyLong(), any());
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        assertThat(entry.username).as("저장값으로 넣었으니 카드에 앞서 넣은 값은 저장 후보가 아니다").isNull();
+        assertThat(entry.password).isNull();
+        logins.end(key, true);
+        verify(saved, never()).save(anyLong(), anyString(), anyString(), any());
 
         UUID wrong = UUID.randomUUID();
         settled(wrong, approvalScreen(5, OTHER));
