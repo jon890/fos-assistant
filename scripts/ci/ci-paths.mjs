@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-// PR 이 바꾼 파일을 보고 CI 의 무거운 job 을 돌릴지 정하고, 필수 검사 job 이 그 결과를 판정한다.
+// PR 이 바꾼 파일을 보고 CI 의 무거운 job 을 돌릴지 정한다. 필수 검사의 통과는 gate 로 정하고 ci-required.ts 가 부른다.
 //
 //   node scripts/ci/ci-paths.mjs changes  바뀐 파일로 job 마다 true/false 를 GITHUB_OUTPUT 에 쓴다
-//   node scripts/ci/ci-paths.mjs gate     CHANGES_RESULT, SHOULD_RUN, JOB_RESULT 로 필수 검사의 통과를 정한다
 //
 // 규칙과 까닭은 docs/adr/ADR-20261012-ci-path-filter.md 가 갖는다.
 // 어느 규칙에도 맞지 않는 파일은 모든 job 을 돌린다. 새 디렉터리나 설정 파일이 검사를 건너뛰게 두지 않는다.
@@ -28,6 +27,7 @@ export const RULES = [
   // 판정 자체를 바꾸는 파일은 모두 돌린다.
   [/^\.github\/workflows\/ci\.yml$/, ALL],
   [/^scripts\/ci\/ci-paths\.mjs$/, ALL],
+  [/^scripts\/ci\/ci-required\.ts$/, ALL],
   // 스킬 본문은 실행에 주입하므로 설명 문서와 달리 Hermes 관련 검사를 돌린다.
   [/^hermes\/.*\/skills\/.*\.md$/, ["backend", "e2e", "hermes", "quality"]],
   // Hermes 계약 문서와 커넥터 README 존재 여부는 hermes 테스트의 입력이다.
@@ -46,6 +46,9 @@ export const RULES = [
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
+  [/^scripts\/ci\/wait-ci\.ts$/, NONE],
+  // 사람이 CI 시간을 잴 때 돌리는 측정 도구다. CI job 이 부르지 않는다.
+  [/^scripts\/ci\/ci-timing\.ts$/, NONE],
 
   // 브라우저가 쓰는 테스트 지원 API 와 리소스는 smokeRun 의 입력이다.
   [/^backend\/src\/test\/(java\/com\/bifos\/assistant\/testsupport\/|resources\/)/, ["backend", "browser", "e2e", "hermes", "quality"]],
@@ -116,7 +119,7 @@ export function classify(files) {
 }
 
 /**
- * 필수 검사 job 의 통과 여부. 돌려야 했으면 성공만, 돌리지 않기로 했으면 생략만 통과다.
+ * 필수 검사 이름 하나의 통과 여부. 돌려야 했으면 성공만, 돌리지 않기로 했으면 생략만 통과다.
  * 판정 job 이 실패하거나 취소되면 그 뒤 job 도 생략되므로 판정 job 의 성공을 먼저 본다.
  */
 export function gate({ changes, run, result }) {
@@ -245,12 +248,7 @@ function main() {
     console.log(lines.join("\n"));
     return;
   }
-  if (command === "gate") {
-    const verdict = gate({ changes: process.env.CHANGES_RESULT, run: process.env.SHOULD_RUN, result: process.env.JOB_RESULT });
-    console.log(verdict.reason);
-    process.exit(verdict.pass ? 0 : 1);
-  }
-  console.error("사용법: node scripts/ci/ci-paths.mjs <changes|gate>");
+  console.error("사용법: node scripts/ci/ci-paths.mjs changes");
   process.exit(2);
 }
 
