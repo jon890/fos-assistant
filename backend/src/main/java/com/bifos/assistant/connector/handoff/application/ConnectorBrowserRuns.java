@@ -48,7 +48,9 @@ public class ConnectorBrowserRuns implements BrowserRunCards, BrowserRunOrigins 
     @Override
     @Transactional(readOnly = true)
     public Optional<Long> root(long userId) {
-        List<AgentExecution> running = executions.findByUserIdAndStatus(userId, ExecutionStatus.RUNNING);
+        // 도는 실행은 몇 개뿐이라 상태로 읽고 사용자로 고른다.
+        List<AgentExecution> running = executions.findByStatus(ExecutionStatus.RUNNING).stream()
+            .filter(execution -> execution.userId() != null && execution.userId() == userId).toList();
         if (running.isEmpty()) {
             return Optional.empty();
         }

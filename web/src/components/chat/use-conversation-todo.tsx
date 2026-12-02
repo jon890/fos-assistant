@@ -351,6 +351,8 @@ export function useConversationTodo({
   );
   return {
     messageCards: {
+      // 기본 대화면 기본 비서 답의 이름을 숨긴다(chat-service-connection spec REQ13).
+      room: conversation?.purpose === "ROOM",
       renderTasks: tasksFor,
       // 답 안에는 브라우저 카드를 먼저, 그 아래 로그인 카드를 그린다.
       renderLogins: (executionId: number | null | undefined) => [

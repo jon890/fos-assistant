@@ -39,9 +39,13 @@ public class BrowserRunFrames {
     private final BrowserUsage usage;
 
 
-    /** 그 루트 실행이 그 사용자의 브라우저에서 그 탭을 다뤘다. 브라우저가 꺼져 있으면 적지 않는다. */
+    /** 그 루트 실행이 그 사용자의 브라우저에서 그 탭을 다뤘다. 브라우저가 꺼져 있으면 적지 않는다. 적지 못해도 부른 도구는 그대로 끝나게 던지지 않는다. */
     public void record(Long userId, Long rootExecutionId, String tabId, String site) {
-        tabs.running(userId).ifPresent(browser -> runTabs.record(rootExecutionId, browser.browser().id(), tabId, site));
+        try {
+            tabs.running(userId).ifPresent(browser -> runTabs.record(rootExecutionId, browser.browser().id(), tabId, site));
+        } catch (RuntimeException ex) {
+            log.debug("browser run tab record failed rootExecutionId={} kind={}", rootExecutionId, ex.getClass().getSimpleName());
+        }
     }
 
 

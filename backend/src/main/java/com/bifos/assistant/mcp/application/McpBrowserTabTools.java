@@ -224,18 +224,8 @@ public class McpBrowserTabTools {
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
-        recordRunTab(caller, tabId, read.site());
+        runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, read.site());
         return read;
-    }
-
-
-    /** 그 호출의 루트 실행이 이 탭을 다뤘다고 브라우저 카드에 적는다. 적지 못해도 도구 결과는 그대로 준다. */
-    private void recordRunTab(McpCaller caller, String tabId, String site) {
-        try {
-            runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, site);
-        } catch (RuntimeException ex) {
-            log.debug("browser run tab record failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-        }
     }
 
 
@@ -263,9 +253,7 @@ public class McpBrowserTabTools {
         }
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
-        }
-        if (click.status() == PageClick.Status.CLICKED) {
-            recordRunTab(caller, tabId, click.site());
+            runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, click.site());
         }
         String status = click.status().name().toLowerCase(Locale.ROOT);
         return switch (click.status()) {
@@ -348,7 +336,7 @@ public class McpBrowserTabTools {
             if (opened.isEmpty()) {
                 return readFailure(PageReadStatus.BROWSER_STOPPED);
             }
-            recordRunTab(caller, opened.get(), site);
+            runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), opened.get(), site);
             return McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "tab_id", opened.get(), "site", site)));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
