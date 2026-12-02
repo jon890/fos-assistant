@@ -23,11 +23,12 @@ import {
   type ToolsetView,
 } from "@/lib/agent";
 import { fetchAgentTools, saveAgentTools } from "@/lib/agent-api";
-import { SHELL_OR_FILE_TOOLSETS } from "@/lib/agent-connection";
+import {
+  CONNECTION_RISK_MESSAGE,
+  SHELL_OR_FILE_TOOLSETS,
+  SHELL_TOOL_RISK_MESSAGE,
+} from "@/lib/agent-connection";
 import { toolsetText } from "@/lib/toolset-label";
-
-const CONNECTION_RISK_MESSAGE =
-  "안전하게 분리되지 않은 에이전트는 연결 정보를 읽고 승인 없이 서비스를 이용할 수 있어요. 분리된 에이전트도 읽은 내용을 인터넷으로 보낼 수 있어요.";
 
 type ErrorPayload = {
   code: string;
@@ -52,7 +53,7 @@ function confirmationDescription(name: string): string {
     case "terminal":
     case "file":
     case "code_execution":
-      return "안전하게 분리되지 않은 에이전트는 다른 사용자의 파일과 서버 설정에 접근할 수 있어요. 분리된 에이전트도 허용된 파일과 서비스를 이용하고 파일이나 읽은 내용을 인터넷으로 보낼 수 있어요.";
+      return SHELL_TOOL_RISK_MESSAGE;
     case "browser":
       return "이 도구는 웹 브라우저를 조작할 수 있어요.";
     case "session_search":

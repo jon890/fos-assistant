@@ -4,6 +4,7 @@ import type {
   BoundAgent,
   ConnectionStatus,
 } from "@/lib/connection";
+import { skippedSkillMessages, type SkippedSkill } from "./skipped-skill.ts";
 
 /**
  * 연결 화면 맨 위의 안내다(docs/features/connectors/connector/README.md 의 「연결 뒤 전문 에이전트에 붙이기」).
@@ -14,7 +15,13 @@ import type {
  * - `offer`: 전문 에이전트가 없다(붙은 곳이 없거나 기본 비서뿐). 전문 에이전트 만들기를 권한다
  */
 export type ConnectedNotice =
-  | { kind: "attached" | "using"; agentName: string; readiness: string }
+  | {
+      kind: "attached" | "using";
+      agentName: string;
+      readiness: string;
+      /** 안내가 가리키는 바인딩이다. 시작 단추와 셸 안내가 쓴다. */
+      binding: BoundAgent;
+    }
   | { kind: "failed" }
   | { kind: "offer" };
 
@@ -48,6 +55,7 @@ export function connectedNotice(input: {
       kind: "attached",
       agentName: made.agentName,
       readiness: boundReadiness(made),
+      binding: made,
     };
   if (specialists.length === 0) return { kind: "offer" };
   if (!input.justConnected) return null;
@@ -55,6 +63,7 @@ export function connectedNotice(input: {
     kind: "using",
     agentName: specialists[0].agentName,
     readiness: boundReadiness(specialists[0]),
+    binding: specialists[0],
   };
 }
 
@@ -74,4 +83,51 @@ export function boundReadiness(view: {
   return view.status === "READY"
     ? "바로 쓸 수 있어요."
     : "몇 분 안에 자동으로 반영돼요.";
+}
+
+/** 실행 공간 때문에 빠진 스킬의 까닭 낱말이다. 이런 스킬이 있으면 시작 단계를 스킬 없이 열게 된다. */
+const SANDBOX_REASONS = [
+  "terminal_off",
+  "sandbox_unregistered",
+  "sandbox_env_missing",
+];
+
+/**
+ * 연결 완료 안내의 시작 단추를 누를 수 있는가(docs/features/connectors/career-evidence/design.md 의 「시작 단추」).
+ * 붙인 바인딩이 「바로 쓸 수 있어요」 이고 실행 공간 까닭으로 빠진 스킬이 없을 때만 참이다.
+ */
+export function startReady(view: {
+  status: BindingStatus | null;
+  restartRequired: boolean;
+  applyFailed?: boolean;
+  skippedSkills?: readonly SkippedSkill[];
+}): boolean {
+  if (view.status !== "READY" || view.restartRequired || view.applyFailed)
+    return false;
+  return !(view.skippedSkills ?? []).some((skipped) =>
+    skipped.reasons.some((reason) => SANDBOX_REASONS.includes(reason)),
+  );
+}
+
+export const NO_SHELL_MESSAGE =
+  "이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요.";
+
+/**
+ * 전문 에이전트의 셸 경고와 기능 제한 안내다(같은 설계의 「전문 에이전트의 셸」).
+ *
+ * @param terminalOn 그 에이전트에 `terminal` 이 켜졌는가. 읽지 못했으면 null 이고 셸 경고와 셸 없음 안내를 내지 않는다
+ */
+export function specialistLimits(input: {
+  skipped: readonly SkippedSkill[];
+  terminalOn: boolean | null;
+}): { shellWarning: boolean; messages: string[] } {
+  const shellWarning = input.terminalOn === true;
+  if (input.skipped.length === 0) return { shellWarning, messages: [] };
+  if (input.terminalOn === false)
+    return { shellWarning, messages: [NO_SHELL_MESSAGE] };
+  const messages = new Set<string>();
+  for (const skipped of input.skipped)
+    for (const message of skippedSkillMessages(skipped.reasons))
+      messages.add(message);
+  return { shellWarning, messages: [...messages] };
 }

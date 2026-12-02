@@ -41,6 +41,15 @@
   },
   "owner_browser_env": "CAREER_BROWSER_URL",
   "owner_browser_login_url": "https://www.wanted.co.kr/cv/list",
+  "use_cases": [
+    {
+      "id": "career-start",
+      "title": "커리어 시작하기",
+      "prompt": "커리어 준비를 시작하고 싶어요. 내가 찾는 직무, 계속 보고 싶은 회사나 공고, 경력 근거로 쓸 이력서나 경력기술서를 하나씩 물어봐 주세요.",
+      "description": "찾는 직무와 관심 회사, 경력 근거를 함께 정해요"
+    }
+  ],
+  "start_use_case": "career-start",
   "tools": {
     "check_connection": {
       "risk": "READ",
