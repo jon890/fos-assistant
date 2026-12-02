@@ -21,6 +21,16 @@ const IMAGE = "mysql:8.4";
 const NAME = `mysql-migration-check-${process.pid}`;
 // 일회용 컨테이너에만 쓰는 값이다. 컨테이너는 이 머신의 loopback 에만 열린다.
 const ROOT_PASSWORD = "migration-check";
+// 검사가 끝나면 지우는 DB 라 장애 뒤 복구에 쓰는 기록을 남기지 않는다. 데이터 디렉터리를 메모리에 두고,
+// commit 마다 디스크에 동기화하지 않으며, binlog 와 성능 통계를 끈다. 정렬 규칙과 SQL 동작은 바꾸지 않는다.
+const DISPOSABLE_CONTAINER = ["--tmpfs", "/var/lib/mysql:rw"];
+const DISPOSABLE_SERVER = [
+  "--skip-log-bin",
+  "--performance-schema=OFF",
+  "--innodb-flush-log-at-trx-commit=0",
+  "--innodb-doublewrite=OFF",
+  "--sync-binlog=0",
+];
 
 class Exit extends Error {
   readonly code: number;
@@ -56,9 +66,11 @@ function main(args: string[]): number {
     "-p", "127.0.0.1::3306",
     "--health-cmd", `mysqladmin ping --protocol=tcp -h 127.0.0.1 -uroot -p${ROOT_PASSWORD} --silent`,
     "--health-interval", "2s", "--health-retries", "60",
+    ...DISPOSABLE_CONTAINER,
     IMAGE,
     "--character-set-server=utf8mb4",
-    "--collation-server=utf8mb4_unicode_ci"], "ignore");
+    "--collation-server=utf8mb4_unicode_ci",
+    ...DISPOSABLE_SERVER], "ignore");
 
   const hostPort = must("docker", ["port", NAME, "3306/tcp"], "pipe").split("\n")[0].replace(/.*:/, "");
 

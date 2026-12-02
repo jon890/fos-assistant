@@ -145,6 +145,9 @@ tasks.withType<Test>().configureEach {
     inputs.files(fileTree("config/archunit/store"))
         .withPropertyName("archunitStore")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // 테스트가 backend 밖의 파일(hermes/, test/, connectors/ 의 원본)을 입력으로 선언하지 않고 읽는다.
+    // 빌드 캐시에서 결과를 가져오면 그 파일만 바뀐 PR 이 테스트를 돌리지 않고 통과하므로 테스트는 캐시하지 않는다.
+    outputs.doNotCacheIf("backend 밖의 파일을 선언하지 않고 읽는다") { true }
 }
 
 /** #359 의 링크 바꿔치기 경쟁을 합성 환경에서 되풀이한다. 시간은 -PlinkRace.seconds 로 준다. CI 에서 돌리지 않는다. */
