@@ -7,14 +7,22 @@ package com.bifos.assistant.hermes.application.dto;
  * @param link {@code https://} 로 시작하는 커넥터 소개나 서비스 주소
  * @param readmeUrl 커넥터 README의 {@code https://} 주소
  * @param linkKind 첫 링크의 종류. {@code service} 또는 {@code project}
+ * @param release 버전과 바뀐 점. 없으면 {@link ConnectorRelease#NONE}
  */
-public record ConnectorAppearance(String icon, String link, String readmeUrl, String linkKind) {
+public record ConnectorAppearance(String icon, String link, String readmeUrl, String linkKind, ConnectorRelease release) {
 
 
     public static final ConnectorAppearance NONE = new ConnectorAppearance(null, null);
 
     public ConnectorAppearance {
         linkKind = "project".equals(linkKind) ? "project" : "service";
+        release = release == null ? ConnectorRelease.NONE : release;
+    }
+
+
+    /** 버전과 바뀐 점이 없는 옛 카탈로그와 호출자를 받는다. */
+    public ConnectorAppearance(String icon, String link, String readmeUrl, String linkKind) {
+        this(icon, link, readmeUrl, linkKind, ConnectorRelease.NONE);
     }
 
 

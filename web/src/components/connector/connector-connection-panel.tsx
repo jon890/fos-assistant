@@ -12,6 +12,7 @@ import { BoundAgents } from "@/components/connector/connector-bound-agents";
 import { ConnectorConnectedNotice } from "@/components/connector/connector-connected-notice";
 import { ScheduledTaskNotice } from "@/components/connector/scheduled-task-notice";
 import { ConnectorHeading } from "@/components/connector/connector-identity";
+import { ConnectorChanges } from "@/components/connector/connector-changes";
 import { ConnectorLimitSections } from "@/components/connector/connector-limit-sections";
 import { ConnectorGrants } from "@/components/connector/connector-grants";
 import { ConnectorToolsSection } from "@/components/connector/connector-tools";
@@ -402,6 +403,7 @@ export function ConnectorConnectionPanel({
           />
           <ConnectorGrants connectorId={id} refreshKey={connection} />
           <ConnectorLimitSections tools={connector?.tools ?? []} />
+          <ConnectorChanges connector={connector} title={title} />
           {status !== "DISCONNECTED" ? (
             <Button
               disabled={busy}

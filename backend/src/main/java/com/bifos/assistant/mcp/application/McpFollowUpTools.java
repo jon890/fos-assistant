@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -17,7 +18,6 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,7 +53,6 @@ public class McpFollowUpTools {
         McpMemoryRemember.INTERNAL_TOOLS.stream(),
         Stream.of("mcp__fos_assistant__" + LIST, "mcp__fos_assistant__" + DONE)).collect(Collectors.toUnmodifiableSet());
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter DUE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private final FollowUpAgentRequests requests;
     private final FollowUpService followUps;
@@ -62,6 +61,7 @@ public class McpFollowUpTools {
     private final AgentExecutionRepository executions;
     private final ConversationRepository conversations;
     private final ProactiveCheckGuard checkGuard;
+    private final ServiceTimeProperties serviceTime;
 
 
     /**
@@ -107,7 +107,7 @@ public class McpFollowUpTools {
 
     public Map<String, Object> list(McpCaller caller) {
         try {
-            List<Map<String, Object>> items = requests.openOf(caller.user()).stream().map(McpFollowUpTools::item).toList();
+            List<Map<String, Object>> items = requests.openOf(caller.user()).stream().map(this::item).toList();
             return McpToolService.success(ExternalData.wrap(JSON.writeValueAsString(items)));
         } catch (RuntimeException ex) {
             return unavailable(caller, ex);
@@ -166,14 +166,14 @@ public class McpFollowUpTools {
     }
 
 
-    private static Map<String, Object> failed(String status, String message, List<FollowUpSnapshot> candidates) {
+    private Map<String, Object> failed(String status, String message, List<FollowUpSnapshot> candidates) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status);
         body.put("message", message);
         if (candidates.isEmpty()) {
             return McpToolService.jsonFailure(body, nextFor(status));
         }
-        body.put("candidates", candidates.stream().map(McpFollowUpTools::item).toList());
+        body.put("candidates", candidates.stream().map(this::item).toList());
         return McpToolService.jsonFailure(body, nextFor(status), true);
     }
 
@@ -188,12 +188,12 @@ public class McpFollowUpTools {
     }
 
 
-    private static Map<String, Object> item(FollowUpSnapshot row) {
+    private Map<String, Object> item(FollowUpSnapshot row) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", row.publicId().toString());
         item.put("title", row.title());
         if (row.dueAt() != null) {
-            item.put("due_at", DUE.format(row.dueAt().atZone(ZONE)) + " (Asia/Seoul)");
+            item.put("due_at", DUE.format(row.dueAt().atZone(serviceTime.zone())) + " (" + serviceTime.name() + ")");
         }
         item.put("waiting", row.waiting());
         return item;

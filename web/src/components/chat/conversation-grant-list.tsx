@@ -1,5 +1,6 @@
 "use client";
 
+import { SERVICE_TIME_ZONE } from "@/lib/service-time";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -15,7 +16,7 @@ function formatUntil(value: string) {
   return new Intl.DateTimeFormat("ko-KR", {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "Asia/Seoul",
+    timeZone: SERVICE_TIME_ZONE,
   }).format(new Date(value));
 }
 

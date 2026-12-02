@@ -63,7 +63,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
@@ -1331,7 +1330,7 @@ class McpMemoryRememberToolTest {
     /** 그 실행을 예약 발화의 루트 실행으로 적는다. */
     private void scheduledRootRun(AgentExecution execution) {
         Task task = Task.create(dad.id(), execution.agentId(), "예약 작업", "정리해 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
-        task.reschedule(TriggerType.CRON, "0 9 * * *", null, ZoneId.of("Asia/Seoul"), Instant.now().plusSeconds(3600));
+        task.reschedule(TriggerType.CRON, "0 9 * * *", null, Instant.now().plusSeconds(3600));
         task.changeMissedPolicy(MissedPolicy.SKIP);
         Task saved = tasks.save(task);
         TaskRun run = TaskRun.queued(saved.id(), dad.id(), Instant.now(), Instant.now());
