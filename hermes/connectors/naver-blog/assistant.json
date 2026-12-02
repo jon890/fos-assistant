@@ -6,6 +6,7 @@
   "icon": "icon.svg",
   "link": "https://blog.naver.com/",
   "readme_url": "https://github.com/jon890/fos-assistant/blob/main/hermes/connectors/naver-blog/README.md",
+  "changelog_url": "https://github.com/jon890/fos-assistant/blob/main/hermes/connectors/naver-blog/CHANGELOG.md",
   "fields": [
     {
       "key": "blog_id",

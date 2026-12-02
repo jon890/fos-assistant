@@ -1,5 +1,6 @@
 package com.bifos.assistant.context.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
@@ -15,7 +16,7 @@ class TurnDateTest {
     void writesSeoulDateAndWeekday() {
         Clock clock = Clock.fixed(Instant.parse("2026-11-18T03:00:00Z"), ZoneOffset.UTC);
 
-        assertThat(new TurnDate(clock).line()).isEqualTo("오늘은 2026년 11월 18일 수요일이다(한국 시간).");
+        assertThat(new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line()).isEqualTo("오늘은 2026년 11월 18일 수요일이다(한국 시간).");
     }
 
 
@@ -25,8 +26,8 @@ class TurnDateTest {
         Clock before = Clock.fixed(Instant.parse("2026-11-18T14:59:59Z"), ZoneOffset.UTC);
         Clock after = Clock.fixed(Instant.parse("2026-11-18T15:00:00Z"), ZoneOffset.UTC);
 
-        assertThat(new TurnDate(before).line()).contains("11월 18일 수요일");
-        assertThat(new TurnDate(after).line()).contains("11월 19일 목요일");
+        assertThat(new TurnDate(before, new ServiceTimeProperties("Asia/Seoul")).line()).contains("11월 18일 수요일");
+        assertThat(new TurnDate(after, new ServiceTimeProperties("Asia/Seoul")).line()).contains("11월 19일 목요일");
     }
 
 
@@ -35,8 +36,8 @@ class TurnDateTest {
     void appendsAfterBlankLine() {
         Clock clock = Clock.fixed(Instant.parse("2026-11-18T03:00:00Z"), ZoneOffset.UTC);
 
-        assertThat(new TurnDate(clock).appendTo("앞 지시")).isEqualTo("앞 지시\n\n" + new TurnDate(clock).line());
-        assertThat(new TurnDate(clock).appendTo(null)).isEqualTo(new TurnDate(clock).line());
-        assertThat(new TurnDate(clock).appendTo(" ")).isEqualTo(new TurnDate(clock).line());
+        assertThat(new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).appendTo("앞 지시")).isEqualTo("앞 지시\n\n" + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line());
+        assertThat(new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).appendTo(null)).isEqualTo(new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line());
+        assertThat(new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).appendTo(" ")).isEqualTo(new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line());
     }
 }

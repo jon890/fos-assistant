@@ -25,14 +25,11 @@ public final class FollowUpDueAt {
     private static final int MIN_YEAR = 1;
     private static final int MAX_YEAR = 9999;
 
-    /** 시간대가 없을 때 읽는 시간대다. 날짜만 주면 그날 이 시각까지로 본다. */
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-
     private static final LocalTime END_OF_DAY = LocalTime.of(23, 59);
 
 
     /**
-     * 사람이 쓰는 API 의 기한이다. {@code 2026-10-05T09:00:00Z} 나 {@code 2026-10-05T18:00:00+09:00} 처럼 시간대가 붙은 시각만
+     * 사람이 쓰는 API 의 기한이다. {@code 2026-10-05T09:00:00Z} 나 {@code 2026-10-05T10:00:00+01:00} 처럼 시간대가 붙은 시각만
      * 읽는다.
      *
      * @throws ApiException 읽지 못하거나 연도가 범위 밖이면 {@link ErrorCode#VALIDATION_FAILED}
@@ -52,16 +49,16 @@ public final class FollowUpDueAt {
 
 
     /**
-     * 제안 도구의 기한이다. 날짜만이면 그날 23시 59분, 시간대가 없으면 {@code Asia/Seoul} 이다.
+     * 제안 도구의 기한이다. 날짜만이면 그날 23시 59분, 시간대가 없으면 서비스 시간대이다.
      *
      * <p>날짜, 시간대가 붙은 시각, 시간대가 없는 시각의 차례로 읽고 처음 읽힌 것을 쓴다. 연도가 범위 밖이면 읽지 못한 것으로 본다.
      *
      * @return 읽지 못하면 비어 있다
      */
-    public static Optional<Instant> parseLenient(String text) {
+    public static Optional<Instant> parseLenient(String text, ZoneId zone) {
         Instant parsed = null;
         try {
-            parsed = LocalDate.parse(text).atTime(END_OF_DAY).atZone(SEOUL).toInstant();
+            parsed = LocalDate.parse(text).atTime(END_OF_DAY).atZone(zone).toInstant();
         } catch (DateTimeException ignored) {
             // 날짜만이 아니다. 다음 모양으로 읽는다.
         }
@@ -74,7 +71,7 @@ public final class FollowUpDueAt {
         }
         if (parsed == null) {
             try {
-                parsed = LocalDateTime.parse(text).atZone(SEOUL).toInstant();
+                parsed = LocalDateTime.parse(text).atZone(zone).toInstant();
             } catch (DateTimeException ignored) {
                 // 세 모양 모두 아니다.
             }

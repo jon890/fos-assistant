@@ -99,6 +99,9 @@ function isAllowed(method: string, path: string) {
     /^PATCH \/gmail\/labels\/[A-Za-z0-9_-]{1,64}$/.test(`${method} ${path}`) ||
     /^DELETE \/gmail\/settings\/filters\/[A-Za-z0-9_-]{1,64}$/.test(
       `${method} ${path}`,
+    ) ||
+    /^GET \/internal\/connector-token\/[A-Za-z0-9._-]+$/.test(
+      `${method} ${path}`,
     )
   );
 }

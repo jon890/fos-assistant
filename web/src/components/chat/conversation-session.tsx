@@ -4,7 +4,7 @@ import {
   AnswerAgentProvider,
   type AgentIdentity,
 } from "@/components/agent/agent-badge";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { ConversationSessionView } from "./conversation-session-view";
 import {
   commandSkillDescriptions,
@@ -161,7 +161,7 @@ export function ConversationSession(props: ConversationSessionProps) {
 
   // 답 이름표는 대화 줄의 값으로 그린다. 꺼진 에이전트는 목록에 없기 때문이다. 대화 줄이 아직 없는 새 대화만 목록 값을 쓴다.
   const listedAgent = agents.find((agent) => agent.code === agentCode);
-  const answerAgent: AgentIdentity = currentConversation
+  const source = currentConversation
     ? {
         name: agentLabel(currentConversation.agentName),
         code: currentConversation.agentCode,
@@ -176,6 +176,16 @@ export function ConversationSession(props: ConversationSessionProps) {
           color: listedAgent.color,
         }
       : { name: "비서", code: null };
+  // 모든 답 줄이 context 로 이 값을 읽는다. 답 조각마다 새 객체를 내리면 긴 대화의 답 줄이 모두 다시 그려지므로 값이 같으면 같은 참조를 둔다.
+  const answerAgent: AgentIdentity = useMemo(
+    () => ({
+      name: source.name,
+      code: source.code,
+      icon: source.icon,
+      color: source.color,
+    }),
+    [source.name, source.code, source.icon, source.color],
+  );
 
   return (
     <AnswerAgentProvider value={answerAgent}>

@@ -7,16 +7,15 @@ type Environment = Record<string, string | undefined>;
 export const WORKSPACE_USAGE = "사용법: workspace paths --json";
 
 /**
- * plugin 실행기의 작업 폴더와 프로젝트 근거 위치를 정한다.
+ * plugin 실행기의 작업 폴더와 근거 폴더를 정한다.
  * root 는 공고·공부·면접 실행기와 같은 규칙(`CAREER_WORKSPACE_ROOT`, 없으면 `/workspace/career`)으로 정해
  * 지원 폴더와 SQLite 가 같은 작업 폴더에 생기게 한다(ADR-146).
+ * 근거 폴더는 늘 작업 폴더 아래 `evidence/` 다. 사용자가 대화로 준 근거를 `career-evidence` 스킬이 여기에 둔다.
+ * 옛 설정 `CAREER_EVIDENCE_DIR` 은 읽지 않는다. 운영이 걷기 전에 남아 있어도 옛 근거를 쓰지 않게 하려는 것이다.
  */
 export function resolvePluginWorkspace(environment: Environment): { root: string; evidenceDir: string } {
   const root = resolveCareerStoreRoot(environment);
-  // `workspace` 는 근거 위치를 알려만 준다. 최신 여부는 `package check-sources` 가 같은 변수로 본다.
-  const configuredEvidence = environment.CAREER_EVIDENCE_DIR?.trim();
-  const evidenceDir = configuredEvidence ? path.resolve(configuredEvidence) : path.join(root, "evidence");
-  return { root, evidenceDir };
+  return { root, evidenceDir: path.join(root, "evidence") };
 }
 
 /** `paths` 만 받는다. 작업 폴더는 에이전트의 작업 폴더 하나뿐이라 주고받을 사본이 없다(ADR-148). */

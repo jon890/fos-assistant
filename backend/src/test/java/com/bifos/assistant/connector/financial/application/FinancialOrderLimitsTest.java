@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.financial.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -57,6 +58,6 @@ class FinancialOrderLimitsTest {
             List.of("7:owner@example.test"), new BigDecimal("100000"), new BigDecimal("1000"), new BigDecimal("10"),
             new BigDecimal("300000"), new BigDecimal("1000"), ""));
         return new FinancialOrderLimits(live, rows, mock(ConnectorActionRepository.class), mock(ConnectorActionExecutionRepository.class),
-            mock(TextCipher.class), new FinancialDigest(live));
+            mock(TextCipher.class), new FinancialDigest(live), new ServiceTimeProperties("Asia/Seoul"));
     }
 }

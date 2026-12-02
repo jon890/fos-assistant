@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.domain.Agent;
@@ -55,6 +56,7 @@ class MentionInputs {
     private final AgentService agents;
     private final ContextProperties contextProperties;
     private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
 
 
     /**
@@ -145,7 +147,7 @@ class MentionInputs {
                     fields,
                     execution.finishedAt(),
                     ResultHeader.freshnessOf(execution.finishedAt(), now, staleAfter),
-                    staleAfter));
+                    staleAfter, serviceTime.zone()));
             if (exchange.question != null) {
                 text.append("\n사용자: ").append(cut(exchange.question, LINE_CHARS));
             }
