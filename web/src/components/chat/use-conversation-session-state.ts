@@ -7,6 +7,7 @@ import { usePendingQueue } from "@/components/chat/use-pending-queue";
 import { useMemoryCaptures } from "./use-memory-captures";
 import { useMemoryUses } from "./use-memory-uses";
 import { type ActivityState } from "./activity/activity-state";
+import { EMPTY_PAGES, tailTurns, type PageState } from "@/lib/message-pages";
 import type { Turn } from "./message-bubble";
 import type { OutgoingMessage } from "./composer-attachment-utils";
 import { useConversations } from "@/components/shell/conversations-provider";
@@ -25,6 +26,12 @@ export function useConversationSessionState({
   const { refresh, replace } = useConversations();
   const displayName = useShellDisplayName();
   const [turns, setTurns] = useState<Turn[]>([]);
+  /** 마지막으로 그린 받은 줄이다. 받은 범위를 합칠 때 SSE 로 받은 가장 큰 번호를 읽는다 */
+  const turnsRef = useRef<Turn[]>([]);
+  /** 나눠 받은 대화 기록의 범위와 맨 위 앞에 더 있는지다(chat-paging 설계 「웹 상태」) */
+  const [pages, setPages] = useState<PageState>(EMPTY_PAGES);
+  /** 그린 뒤 스크롤해 강조할 메시지 번호다. 받지 않은 줄을 연 뒤에도 목록이 그린 다음에 옮긴다 */
+  const [jumpTarget, setJumpTarget] = useState<number | null>(null);
   const conversationIdRef = useRef<string | null>(initialConversationId);
   const [draft, setDraft] = useState("");
   const [outgoing, setOutgoing] = useState<OutgoingMessage | null>(null);
@@ -108,17 +115,25 @@ export function useConversationSessionState({
   const [approvalRefresh, setApprovalRefresh] = useState(0);
   /** 맡긴 일 카드를 다시 읽게 하는 값이다. 맡긴 실행의 도구 사건과 중간 안내 알림(`task_progress`)이 올린다(spec mobile-default-chat REQ8) */
   const [taskPulse, setTaskPulse] = useState(0);
-  // 답이 새로 저장되거나 turn 이 끝나면(`sending` 이 거짓이 되면) 그 답의 기억 기록과 참고한 기억을 다시 읽는다.
-  const memoryCaptureKey = `${sending}:${turns
-    .filter((turn) => turn.role === "ASSISTANT")
-    .map((turn) => turn.executionId ?? "")
-    .join(",")}`;
+  // 끝부분에 답이 새로 저장되거나 turn 이 끝나면(`sending` 이 거짓이 되면) 그 답의 기억 기록과 참고한 기억을 다시 읽는다.
+  // 앞선 기록을 받을 때마다 대화 전체를 다시 읽지 않게 끝부분 답만 본다(chat-paging 설계 「기억 사용」).
+  const tailExecutionIds = answerExecutionIds(tailTurns(turns));
+  const memoryCaptureKey = `${sending}:${tailExecutionIds.join(",")}`;
   const memoryCaptures = useMemoryCaptures(conversationId, memoryCaptureKey);
-  const memoryUses = useMemoryUses(conversationId, memoryCaptureKey);
+  const memoryUses = useMemoryUses(
+    conversationId,
+    answerExecutionIds(turns),
+    tailExecutionIds,
+    memoryCaptureKey,
+  );
   /** 대기 메시지로 더하는 요청이 도는 중이다. 같은 글이 두 번 쌓이지 않게 그동안의 보내기를 받지 않는다 */
   const enqueueing = useRef(false);
   /** 대기 줄에 쌓인 글이 있는지다. 대화 단위 SSE 의 처리기는 연결을 열 때의 렌더에 묶여 있어 최신 값을 여기서 읽는다 */
   const hasPendingItems = useRef(false);
+
+  useLayoutEffect(() => {
+    turnsRef.current = turns;
+  }, [turns]);
 
   useLayoutEffect(() => {
     hasPendingItems.current = pending.queue.items.length > 0;
@@ -142,6 +157,11 @@ export function useConversationSessionState({
     displayName,
     turns,
     setTurns,
+    turnsRef,
+    pages,
+    setPages,
+    jumpTarget,
+    setJumpTarget,
     conversationIdRef,
     draft,
     setDraft,
@@ -213,3 +233,11 @@ export function useConversationSessionState({
 export type ConversationSessionState = ReturnType<
   typeof useConversationSessionState
 >;
+
+function answerExecutionIds(turns: Turn[]): number[] {
+  return turns.flatMap((turn) =>
+    turn.role === "ASSISTANT" && typeof turn.executionId === "number"
+      ? [turn.executionId]
+      : [],
+  );
+}

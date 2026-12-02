@@ -2,14 +2,11 @@
 
 import { isRoomInterjection } from "@/lib/room";
 import { useRef } from "react";
-import { describeError } from "@/components/error-message";
 import { emptyActivity } from "./activity/activity-state";
 import type { Turn } from "./message-bubble";
-import {
-  createConversation,
-  fetchConversationMessages,
-  fetchRunningTurn,
-} from "@/lib/chat-api";
+import { createConversation, fetchRunningTurn } from "@/lib/chat-api";
+import { rangeOf } from "@/lib/message-pages";
+import { applyMessagePage, readMessagePage } from "./use-message-pages";
 import { foldVersions } from "@/lib/message-versions";
 import {
   RunningTurn,
@@ -38,6 +35,8 @@ type Context = Pick<
   | "selectionVersion"
   | "setNotFound"
   | "setTurns"
+  | "turnsRef"
+  | "setPages"
   | "refresh"
   | "setExpandedOnDone"
   | "liveExpandedRef"
@@ -60,6 +59,8 @@ export function useConversationHistory({
   selectionVersion,
   setNotFound,
   setTurns,
+  turnsRef,
+  setPages,
   refresh,
   setExpandedOnDone,
   liveExpandedRef,
@@ -70,6 +71,8 @@ export function useConversationHistory({
   agentCode,
 }: Context) {
   const creatingConversation = useRef<Promise<string | null> | null>(null);
+  /** 마지막 끝부분 조회가 받은 가장 작은 단위 번호다. 그보다 앞의 줄은 끝부분을 다시 읽어도 바뀌지 않는다 */
+  const tailLow = useRef<number | null>(null);
 
   function assignConversationId(id: string) {
     if (disposed.current) return;
@@ -265,15 +268,28 @@ export function useConversationHistory({
     setStopRequested(false);
   }
 
+  /**
+   * 최근 30개를 다시 받아 끝부분만 바꾼다. 받은 범위와 겹치지 않으면 사이는 빈 구간으로 남는다(chat-paging 설계
+   * DECISION4). 합친 뒤의 전체 줄을 돌려준다. 다른 대화로 옮긴 뒤면 받은 것만 돌려주고 화면은 두지 않는다.
+   */
   async function refreshMessages(id: string, version: number): Promise<Turn[]> {
-    const response = await fetchConversationMessages(id);
-    if (!response.ok) {
-      const payload = await readPayload<ErrorPayload>(response);
-      throw new Error(describeError(payload.code, payload.message));
-    }
-    const loaded = await readPayload<Turn[]>(response);
-    if (selectionVersion.current === version) setTurns(loaded);
-    return loaded;
+    const page = await readMessagePage(id, null);
+    if (selectionVersion.current !== version) return page.messages;
+    tailLow.current = rangeOf(page.messages)?.low ?? null;
+    return applyMessagePage({ setTurns, turnsRef, setPages }, page, null);
+  }
+
+  /**
+   * 끝부분 밖의 줄을 주변째 다시 받아 덮는다. 오래된 알림 줄에서 다시 전달한 뒤 그 줄의 실패 표시와 단추를 바꾼다
+   * (chat-paging 설계 「실패와 일관성」). 끝부분 안이면 묻지 않는다.
+   */
+  async function refreshAround(id: string, version: number, messageId: number) {
+    if (tailLow.current !== null && messageId >= tailLow.current) return;
+    const page = await readMessagePage(id, { around: messageId });
+    if (selectionVersion.current !== version) return;
+    applyMessagePage({ setTurns, turnsRef, setPages }, page, {
+      around: messageId,
+    });
   }
 
   function latestSlots() {
@@ -306,6 +322,7 @@ export function useConversationHistory({
     settleFinishedActivity,
     releaseObserving,
     refreshMessages,
+    refreshAround,
     latestSlots,
     clearSelectedSlot,
   };

@@ -36,14 +36,14 @@
 
 `use-conversation-session-state.ts`(받은 범위 상태, 기억 사용 기준값을 끝부분으로 좁힘), `use-conversation-history.ts`(`refreshMessages` 가 최근 30개를 합친 전체를 돌려줌), `use-conversation-observation.ts`(처음 열기), `use-conversation-retry.ts`(다시 전달 뒤 원래 알림 줄 주변을 덮음), `use-memory-uses.ts`(실행 번호를 100개씩 나눠 묻고 합침), `message-list.tsx`(범위마다 그리기와 감시 요소, 끝부분 신호로 "새 메시지"), `use-conversation-todo.tsx`(카드의 이동을 `openMessage` 로).
 
-### 5. `web/test/node/message-page-memory.test.ts`
+### 5. `web/test/node/message-pages.test.ts`
 
 기억 사용 실행 번호를 100개씩 나누는 함수(`executionIdChunks`)와 끝부분 신호(`tailSignal`)가 앞 페이지에서 바뀌지 않는지 확인한다.
 
 ## 검증
 
 ```bash
-cd web && node --test test/node/message-page-memory.test.ts
+cd web && node --test test/node/message-pages.test.ts
 cd web && pnpm typecheck && pnpm lint && pnpm test:node
 ```
 
@@ -63,4 +63,4 @@ cd web && pnpm typecheck && pnpm lint && pnpm test:node
 | `web/src/components/chat/message-list-types.ts` | 수정 |
 | `web/src/components/chat/conversation-session-view.tsx` | 수정 |
 | `web/src/components/chat/use-conversation-todo.tsx` | 수정 |
-| `web/test/node/message-page-memory.test.ts` | 신규 |
+| `web/test/node/message-pages.test.ts` | 수정 |

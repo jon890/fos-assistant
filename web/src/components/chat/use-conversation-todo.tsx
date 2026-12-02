@@ -11,9 +11,8 @@ import { ListTodo } from "lucide-react";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { activeAsk, progressLine } from "@/lib/todo";
 import { focusVisible } from "./todo-entry-focus";
-import { originalRequest, taskActive, type TaskCard } from "@/lib/task-card";
+import { taskActive, type TaskCard } from "@/lib/task-card";
 import { useApprovalList } from "./approval-list";
-import { jumpToMessage } from "./use-reply-target";
 import { visibleTurns } from "./visible-turns";
 import { AskCard } from "./ask-card";
 import type { SidePanelTarget } from "./conversation-session-types";
@@ -24,7 +23,9 @@ import { useConversationHandoffs } from "./use-conversation-handoffs";
 import { AgentBrowser, useAgentBrowserButton } from "./agent-browser";
 import type { ActivityState } from "./activity/activity-state";
 import { TaskCardView, type TaskCardActions } from "./task-card";
-import { scrollToTask, taskStopActions } from "./task-stop-actions";
+import { taskStopActions } from "./task-stop-actions";
+import { taskCardNavigation } from "./task-card-navigation";
+import type { MessagePaging } from "./use-message-pages";
 import { useConversationTasks } from "./use-conversation-tasks";
 import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
@@ -51,8 +52,8 @@ export function useConversationTodo({
   conversation,
   taskRefresh,
   setDraft,
-  onVersionChange,
   liveExecutionId,
+  paging,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -72,10 +73,10 @@ export function useConversationTodo({
   taskRefresh: string;
   /** 「다시 맡기기」 가 원래 요청을 입력창에 채운다 */
   setDraft: (text: string) => void;
-  /** 「결과 보기」 가 지난 버전의 답으로 갈 때 그 버전을 고른다 */
-  onVersionChange: (slotId: number, index: number) => void;
   /** 지금 도는 turn 의 실행 번호다. 아직 저장되지 않은 답 아래에도 카드를 그린다 */
   liveExecutionId: number | null;
+  /** 카드가 달린 답과 결과가 받지 않은 줄이면 주변을 받아 연다 */
+  paging: MessagePaging;
 }) {
   const openTodo = useCallback(
     () =>
@@ -178,6 +179,12 @@ export function useConversationTodo({
     tasks.elsewhere.length > 0 ||
     followUps.panelCount > 0 ||
     ask !== null;
+  const navigation = taskCardNavigation({
+    paging,
+    shownAnswers,
+    setPanelTarget,
+    setDraft,
+  });
   const taskActions: TaskCardActions = {
     ...taskStopActions({
       conversationId,
@@ -190,58 +197,10 @@ export function useConversationTodo({
       ),
     onOpenHandoff: handoffs.open,
     onDoneHandoff: handoffs.done,
-    onResult: (card) => {
-      const target =
-        card.resultMessageId ??
-        turns.find(
-          (turn) =>
-            turn.role === "ASSISTANT" &&
-            turn.executionId === card.resultExecutionId &&
-            typeof turn.id === "number",
-        )?.id;
-      if (typeof target === "number")
-        jumpToMessage(
-          target,
-          turns,
-          onVersionChange,
-          document.querySelector<HTMLElement>('[data-testid="message-scroll"]'),
-          () => undefined,
-        );
-    },
-    onRetry: (card) => {
-      const request = originalRequest(turns, card.answerExecutionId);
-      if (request === null) return;
-      setDraft(request);
-      document
-        .querySelector<HTMLElement>('textarea[aria-label="메시지"]')
-        ?.focus();
-    },
+    onResult: (card) => void navigation.onResult(card),
+    onRetry: (card) => void navigation.onRetry(card),
   };
-  /** 그 카드로 간다. 카드가 달린 답이 이전 버전으로 숨어 있으면 그 버전을 먼저 고른다. */
-  const goTo = (card: TaskCard) => {
-    setPanelTarget(null);
-    const answer = turns.find(
-      (turn) =>
-        turn.role === "ASSISTANT" &&
-        turn.executionId === card.answerExecutionId &&
-        typeof turn.id === "number",
-    );
-    if (
-      !shownAnswers.has(card.answerExecutionId) &&
-      typeof answer?.id === "number"
-    )
-      jumpToMessage(
-        answer.id,
-        turns,
-        onVersionChange,
-        document.querySelector<HTMLElement>('[data-testid="message-scroll"]'),
-        () => undefined,
-      );
-    // 버전을 바꿨으면 카드가 그려진 다음 그림에서 찾는다.
-    window.requestAnimationFrame(() =>
-      window.requestAnimationFrame(() => scrollToTask(card.taskId)),
-    );
-  };
+  const goTo = (card: TaskCard) => void navigation.goTo(card);
 
   const changeTab = useTodoPanelControl({
     conversationId,
