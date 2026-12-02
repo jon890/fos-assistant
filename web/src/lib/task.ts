@@ -117,6 +117,11 @@ function onceTimeOf(fireAt: string): string {
     : fireAt.slice(11, 16);
 }
 
+/** `HH:mm:ss` 처럼 초까지 가진 시각이면 true 다. 시각 칸은 이때만 초를 보인다. */
+export function hasSeconds(time: string): boolean {
+  return /^\d{2}:\d{2}:\d{2}$/.test(time);
+}
+
 /** 저장된 시각을 화면의 고르기로 되돌린다. 매일, 매주, 매달 모양이 아닌 cron 은 `cron` 이다. */
 export function choiceOf(schedule: {
   type: "CRON" | "ONCE";

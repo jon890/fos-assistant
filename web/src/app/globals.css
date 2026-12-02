@@ -250,6 +250,20 @@ body:has([data-slot="sheet-content"]) [data-tab-bar] {
   display: none;
 }
 
+/* 아이폰에서 키보드가 올라와 있는 동안 화면 틀을 보이는 화면에 맞춰 아래 탭 바가 키보드 바로 위에 붙게 한다. */
+/* 값과 조건은 components/shell/use-keyboard-viewport.ts 가 둔다. 키보드가 홈 표시줄을 덮으므로 아래 안전 영역은 비우지 않는다. */
+html[data-keyboard="open"] body {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--keyboard-viewport-top, 0px);
+  height: var(--keyboard-viewport-height, 100dvh);
+  padding-bottom: 0;
+}
+
+html[data-keyboard="open"] [data-tab-bar] {
+  padding-bottom: 0;
+}
+
 /* 등장 움직임이다. 새로 생긴 줄과 새로 들어온 화면에만 준다. */
 @keyframes message-user {
   from {

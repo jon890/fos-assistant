@@ -624,3 +624,112 @@ test("넓은 화면에서도 두 열까지만 보인다", async ({ page }) => {
     ),
   ).toBe(true);
 });
+
+const CHANGES = [
+  { version: "0.3.0", date: "2026-12-03", items: ["셋째 바뀐 점", "**굵게** 그대로"] },
+  { version: "0.2.0", date: "2026-12-02", items: ["둘째 바뀐 점"] },
+  { version: "0.1.0", date: "2026-12-01", items: ["버전 기록을 시작했어요"] },
+];
+
+async function openConnection(
+  page: import("@playwright/test").Page,
+  item: ReturnType<typeof connector>,
+) {
+  await listConnectors(page, [item]);
+  await page.route(`**/api/connections/${item.id}`, (route) =>
+    route.fulfill({
+      json: {
+        connectorId: item.id,
+        status: "DISCONNECTED",
+        secretPrefixes: {},
+        values: {},
+        checkedAt: null,
+        bindings: [],
+        undeclaredTools: 0,
+      },
+    }),
+  );
+  await page.goto(`/connections/${item.id}`);
+}
+
+test("카드의 자세히 안에 버전이 보이고, 도구와 링크가 없는 카드도 버전만으로 자세히가 생긴다", async ({
+  page,
+}) => {
+  const versioned = connector("versioned-card", { version: "0.2.0" });
+  const bare = connector("bare-card");
+  const withTools = connector("tool-card", {
+    version: "0.14.1",
+    tools: [tool("read_one", "READ")],
+  });
+  await listConnectors(page, [versioned, bare, withTools]);
+  await page.goto("/connections");
+  const cards = page.getByTestId("connector-card");
+  await expect(cards).toHaveCount(3);
+  // 버전은 「자세히」 안에 접혀 있다.
+  await expect(cards.nth(0).getByTestId("connector-version")).toBeHidden();
+  await cards.nth(0).getByTestId("connector-details").locator("summary").click();
+  await expect(cards.nth(0).getByTestId("connector-version")).toHaveText(
+    "버전 0.2.0",
+  );
+  // 버전이 없는 카드에는 버전 줄도 「자세히」 도 없다.
+  await expect(cards.nth(1).getByTestId("connector-details")).toHaveCount(0);
+  await expect(cards.nth(1).getByTestId("connector-version")).toHaveCount(0);
+  await cards.nth(2).getByTestId("connector-details").locator("summary").click();
+  await expect(cards.nth(2).getByTestId("connector-version")).toHaveText(
+    "버전 0.14.1",
+  );
+  await expect(cards.nth(2).getByTestId("connector-tool-summary")).toBeVisible();
+});
+
+test("연결 화면은 이름 아래 버전과 최근 바뀐 점, 전체 기록 링크를 보인다", async ({
+  page,
+}) => {
+  await openConnection(
+    page,
+    connector("release-card", {
+      version: "0.3.0",
+      changes: CHANGES,
+      changelogUrl: "https://example.com/release/CHANGELOG.md",
+    }),
+  );
+  // 버전은 펼치지 않아도 보인다.
+  await expect(page.getByTestId("connector-version")).toBeVisible();
+  await expect(page.getByTestId("connector-version")).toHaveText("버전 0.3.0");
+  const section = page.getByTestId("connector-changes");
+  await expect(section.getByRole("heading", { name: "바뀐 점" })).toBeVisible();
+  const entries = section.getByTestId("connector-change");
+  await expect(entries).toHaveCount(3);
+  await expect(entries.nth(0)).toContainText("0.3.0 · 2026. 12. 3.");
+  await expect(entries.nth(2)).toContainText("0.1.0 · 2026. 12. 1.");
+  // 서식을 풀지 않고 글자 그대로 보인다.
+  await expect(entries.nth(0).locator("li")).toHaveText([
+    "셋째 바뀐 점",
+    "**굵게** 그대로",
+  ]);
+  await expect(entries.nth(0).locator("strong")).toHaveCount(0);
+  const link = section.getByTestId("connector-changelog-link");
+  await expect(link).toHaveAttribute(
+    "href",
+    "https://example.com/release/CHANGELOG.md",
+  );
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(link).toHaveAccessibleName(/전체 기록.*검사용 release-card.*새 탭/);
+});
+
+test("버전이나 바뀐 점이 없으면 연결 화면에 그 줄과 절을 그리지 않는다", async ({
+  page,
+}) => {
+  await openConnection(page, connector("plain-card"));
+  await expect(page.getByRole("heading", { name: "할 수 있는 일" })).toBeVisible();
+  await expect(page.getByTestId("connector-version")).toHaveCount(0);
+  await expect(page.getByTestId("connector-changes")).toHaveCount(0);
+});
+
+test("버전만 있고 바뀐 점이 없으면 버전 줄만 보이고 바뀐 점 절은 없다", async ({
+  page,
+}) => {
+  await openConnection(page, connector("version-only", { version: "0.2.0" }));
+  await expect(page.getByTestId("connector-version")).toHaveText("버전 0.2.0");
+  await expect(page.getByTestId("connector-changes")).toHaveCount(0);
+});

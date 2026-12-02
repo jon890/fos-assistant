@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -290,7 +291,7 @@ class ConnectorConditionalSnapshotTest {
         var live = LiveProperties.fixed(ConnectorFinancialProperties.class, new ConnectorFinancialProperties(
             List.of("7:owner@example.test"), BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, keyFile));
         var digest = new FinancialDigest(live);
-        var limits = new FinancialOrderLimits(live, limitRows, actions, contents, cipher, digest);
+        var limits = new FinancialOrderLimits(live, limitRows, actions, contents, cipher, digest, new ServiceTimeProperties("Asia/Seoul"));
         return new ConnectorFinancialGate(live, contents, digest, users, limits);
     }
 
