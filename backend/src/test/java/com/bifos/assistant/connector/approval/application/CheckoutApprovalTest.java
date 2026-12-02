@@ -333,6 +333,27 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("다시 로그인하는 사이 일정이 끝낸 기다림은 끝낸 결과를 다시 자동 turn 으로 전할 수 있다")
+    void endedDuringReloginIsRedelivered() {
+        browserRunning();
+        var answer = prepare(UUID.randomUUID().toString());
+        fill = execution -> CallResult.success(resumable("login"));
+        publicApproval.approve(user, answer.actionId(), null, false);
+        idle();
+        // 다시 로그인하는 동안 전한 것으로 둔 줄을 일정이 수명 끝으로 끝낸다
+        jdbc.update("update connector_action set result_delivered_at = ? where id = ?", Timestamp.from(clock.instant()), action(answer).id());
+        clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
+        assertThat(resumes.endStale(clock.instant())).isEqualTo(1);
+        assertThat(results.undelivered(action(answer).conversationId())).isEmpty();
+
+        handoffs.redeliverEnded(action(answer));
+
+        assertThat(results.undelivered(action(answer).conversationId())).singleElement()
+            .satisfies(result -> assertThat(result.input()).contains(ConnectorCheckoutOutcome.RESUME_ENDED));
+    }
+
+
+    @Test
     @DisplayName("기동 뒤 점검은 기동 전에 적혀 알림이 없는 로그인 넘기기에만 한 번 알린다")
     void missedAnnouncementOnlyOnce() {
         browserRunning();

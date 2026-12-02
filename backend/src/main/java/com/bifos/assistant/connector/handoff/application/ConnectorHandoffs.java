@@ -160,6 +160,14 @@ public class ConnectorHandoffs {
     }
 
 
+    /** 다시 로그인하는 사이 일정이 끝낸 주문서 채우기의 결과를 자동 turn 으로 전하게 전달 표시를 비우고 변경 사건을 낸다. */
+    @Transactional
+    public void redeliverEnded(ConnectorAction action) {
+        actionRows.reopenDelivery(action.id());
+        afterCommit(action);
+    }
+
+
     /** 카드가 뜨게 변경 사건만 낸다. 다시 로그인이 상한을 넘겨 도는 동안 쓴다. */
     public void changed(ConnectorAction action) {
         afterCommit(action);

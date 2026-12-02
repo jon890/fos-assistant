@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -227,6 +228,28 @@ class CheckoutReloginsTest {
         verify(logins, never()).adopt(any(), any(), any());
         verify(handoffs, never()).announceCheckout(any(), anyBoolean());
         verify(resumes, never()).resumeRelogged(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인하는 사이 일정이 기다림을 끝냈으면 끝낸 결과를 다시 전하고, 도구가 이미 전한 줄은 건드리지 않는다")
+    void endedMeanwhileRedelivers() throws InterruptedException {
+        ConnectorAction ended = mock(ConnectorAction.class);
+        when(ended.status()).thenReturn(ActionStatus.FAILED);
+        when(ended.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
+        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
+        when(actions.findByPublicId(ACTION)).thenReturn(Optional.of(action), Optional.of(ended));
+
+        stop();
+
+        verify(handoffs).redeliverEnded(ended);
+        verify(resumes, never()).resumeRelogged(any(), any());
+        verify(handoffs, never()).announceCheckout(any(), anyBoolean());
+
+        when(actions.findByPublicId(ACTION)).thenReturn(Optional.of(ended));
+        checkout.onStopped(new CheckoutLoginStopped(ACTION, false));
+        tasks.awaitIdle(Duration.ofSeconds(5));
+        verify(handoffs, times(1)).redeliverEnded(any());
     }
 
 

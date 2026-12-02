@@ -74,6 +74,7 @@ public class CheckoutRelogins {
         }
         if (found.isEmpty()) {
             relogins.untrack(key);
+            endedMeanwhile(key, redeliver);
             return;
         }
         ConnectorAction action = found.get();
@@ -103,6 +104,7 @@ public class CheckoutRelogins {
             if (current.isEmpty()) {
                 handed = true;
                 relogin.discard(action.userId(), result);
+                endedMeanwhile(key, redeliver);
                 return;
             }
             if (result.done()) {
@@ -137,6 +139,25 @@ public class CheckoutRelogins {
             waiting(key).ifPresent(found -> announce(found, redeliver));
         } catch (RuntimeException ex) {
             log.warn("checkout relogin fallback failed kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /**
+     * 다시 로그인하는 사이 일정이 수명 끝이나 브라우저 꺼짐으로 기다림을 끝냈다. 일정은 모델이 멈춤을 받았다고 보고 전한 것으로 두지만, 이 줄은 다시 로그인
+     * 동안만 그렇게 표시했으므로 끝낸 결과를 자동 turn 으로 전한다. 사람이 넘기기를 닫고 이어 간 줄은 넘기기가 닫혀 있어 건드리지 않는다. 던지지 않는다.
+     */
+    private void endedMeanwhile(UUID key, boolean redeliver) {
+        if (!redeliver) {
+            return;
+        }
+        try {
+            actions.findByPublicId(key)
+                .filter(found -> found.status() == ActionStatus.FAILED && found.handoff() != null
+                    && found.handoff().need() == HandoffNeed.LOGIN && found.handoff().closedAt() == null)
+                .ifPresent(handoffs::redeliverEnded);
+        } catch (RuntimeException ex) {
+            log.warn("checkout relogin ended redelivery failed kind={}", ex.getClass().getSimpleName());
         }
     }
 
