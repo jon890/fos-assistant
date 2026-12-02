@@ -74,6 +74,15 @@ class BrowserLoginSignalTest {
     }
 
 
+    @Test
+    @DisplayName("같은 실행과 탭의 호출이 겹쳐 첫 요청이 실패하면 한 번 더 요청해 앞 호출이 띄운 카드를 본다")
+    void retriesOnceWhenRequestsRace() {
+        when(requests.requestLogin(user, 31L, "T1")).thenThrow(new IllegalStateException("duplicate")).thenReturn(BrowserLoginRequests.REQUESTED);
+
+        assertThat(signal.check(caller, "T1", PageRead.failed(PageReadStatus.BLOCKED_SITE)).orElseThrow().requested()).isTrue();
+    }
+
+
     private static PageRead read(Map<String, Object> element) {
         return new PageRead(PageReadStatus.OK, "www.example.com", "로그인", "본문", false, List.of(element), false, "S1");
     }

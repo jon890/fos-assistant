@@ -48,6 +48,7 @@ public class BrowserLogins {
     private static final Set<String> ALL_FIELDS = Set.of("username", "password", "code");
 
     private final BrowserLoginDriver driver;
+    private final LoginSubmitWatch watcher;
     private final SavedLogins savedLogins;
     private final Clock clock;
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
@@ -228,7 +229,7 @@ public class BrowserLogins {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
             if (entry.watch == null) {
-                entry.watch = driver.watch(userId, entry.tab, values -> capture(entry, values));
+                entry.watch = watcher.watch(userId, entry.tab, values -> capture(entry, values));
             }
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, entry.tab.tab());
         } finally {
@@ -262,8 +263,9 @@ public class BrowserLogins {
             Judged judged = driver.judge(userId, entry.tab, LoginForm.Progress.FRESH);
             boolean login = judged.form() != null && !judged.form().cardFields(judged.step()).isEmpty();
             if (got != null && !login) {
-                entry.username = got.username();
-                entry.password = got.password();
+                entry.username = replace(entry.username, got.username());
+                entry.password = replace(entry.password, got.password());
+                got.wipe();
                 finish(entry);
                 return state(entry, null);
             }

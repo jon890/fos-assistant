@@ -64,6 +64,7 @@ class BrowserLoginsTest {
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
+    private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
     private final AtomicInteger released = new AtomicInteger();
     private final List<String> savedValues = new ArrayList<>();
     private Instant now = Instant.parse("2026-12-02T00:00:00Z");
@@ -105,7 +106,7 @@ class BrowserLoginsTest {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        logins = new BrowserLogins(driver, saved, clock);
+        logins = new BrowserLogins(driver, watcher, saved, clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
@@ -423,17 +424,17 @@ class BrowserLoginsTest {
     @DisplayName("원격 화면을 열면 새 로그인 탭에 제출 감지를 걸고, 받은 값이 있고 로그인 칸이 사라졌으면 「다 했어요」 에 저장한 뒤 감지를 멈춘다")
     void screenCapturesSubmitAndSaves() {
         UUID key = UUID.randomUUID();
-        AtomicReference<Consumer<LoginValues>> watcher = new AtomicReference<>();
+        AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
         AtomicInteger stopped = new AtomicInteger();
-        when(driver.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
-            watcher.set(call.getArgument(2));
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            onSubmit.set(call.getArgument(2));
             return (Runnable)stopped::incrementAndGet;
         });
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
 
         LoginCardState screen = logins.screen(OWNER, key, STUCK);
-        watcher.get().accept(values("username", "first-user", "password", "first-pass"));
-        watcher.get().accept(values("username", USER, "password", SECRET));
+        onSubmit.get().accept(values("username", "first-user", "password", "first-pass"));
+        onSubmit.get().accept(values("username", USER, "password", SECRET));
         LoginCardState done = logins.done(OWNER, key);
 
         assertThat(screen.tab()).isEqualTo("LOGIN1");
@@ -449,7 +450,7 @@ class BrowserLoginsTest {
     @DisplayName("값을 받지 못한 채 끝나면 reenter 로 아이디·비밀번호 칸을 돌려주고, 다시 받은 값은 사이트에 넣지 않고 바로 저장한다")
     void reenterSavesWithoutFilling() {
         UUID key = UUID.randomUUID();
-        when(driver.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
         });
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
         when(saved.available()).thenReturn(true);
@@ -469,15 +470,15 @@ class BrowserLoginsTest {
     @DisplayName("로그인 칸이 남은 화면에서 「다 했어요」 를 누르거나 저장할 수 없으면 받은 값을 저장하지 않고 다시 묻지도 않는다")
     void doneWithoutSaving() {
         UUID key = UUID.randomUUID();
-        AtomicReference<Consumer<LoginValues>> watcher = new AtomicReference<>();
-        when(driver.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
-            watcher.set(call.getArgument(2));
+        AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            onSubmit.set(call.getArgument(2));
             return (Runnable)() -> {
             };
         });
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 3, "username", "password"), LoginForm.Progress.FRESH));
         logins.screen(OWNER, key, STUCK);
-        watcher.get().accept(values("username", USER, "password", "wrong"));
+        onSubmit.get().accept(values("username", USER, "password", "wrong"));
 
         LoginCardState stillLogin = logins.done(OWNER, key);
 

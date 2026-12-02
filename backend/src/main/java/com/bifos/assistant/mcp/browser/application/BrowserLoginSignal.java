@@ -42,12 +42,10 @@ public class BrowserLoginSignal {
         if (!pages.asksLogin(caller.user().id(), tabId, blocked)) {
             return Optional.empty();
         }
-        String status;
-        try {
-            status = requests.requestLogin(caller.user(), caller.originExecution().id(), tabId);
-        } catch (RuntimeException ex) {
-            log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            status = "";
+        String status = request(caller, tabId);
+        if (status.isEmpty()) {
+            // 같은 실행과 탭의 호출이 겹쳐 줄의 유일 제약에 걸렸을 수 있다. 다시 읽으면 앞 호출이 적은 줄을 본다
+            status = request(caller, tabId);
         }
         if (BrowserLoginRequests.REQUESTED.equals(status)) {
             return Optional.of(new LoginSignal(Map.of("status", STATUS, "message",
@@ -57,6 +55,17 @@ public class BrowserLoginSignal {
             : BrowserLoginRequests.NO_CONVERSATION.equals(status) ? "카드를 보일 대화가 없는 실행이다" : "로그인 카드를 띄우지 못했다";
         return Optional.of(new LoginSignal(Map.of("status", STATUS, "message",
             "로그인 화면이라 화면 글을 읽지 않았다. " + why + ". 사용자에게 「내 브라우저」에서 로그인해 달라고 알린다."), false));
+    }
+
+
+    /** 카드를 요청한다. 실패하면 빈 글이다. */
+    private String request(McpCaller caller, String tabId) {
+        try {
+            return requests.requestLogin(caller.user(), caller.originExecution().id(), tabId);
+        } catch (RuntimeException ex) {
+            log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            return "";
+        }
     }
 
 

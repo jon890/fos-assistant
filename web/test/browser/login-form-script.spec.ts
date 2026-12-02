@@ -148,10 +148,16 @@ test("제출 감지는 같은 이름의 격리 공간에서만 바인딩을 부�
   await page.goto("https://login.example.test/again");
   await page.locator("input[type=password]").press("Enter");
 
+  // 첫 줄은 제출한 문서의 주소다. 서버가 로그인 호스트에서 보낸 값인지 본다
   await expect
-    .poll(() => got.map((payload) => JSON.parse(payload) as unknown))
+    .poll(() =>
+      got.map((payload) => {
+        const line = payload.indexOf("\n");
+        return { url: payload.slice(0, line), ...(JSON.parse(payload.slice(line + 1)) as object) };
+      }),
+    )
     .toEqual([
-      { username: "fos-test-user", password: "fos-test-secret-1" },
-      { username: "fos-test-user-2", password: "fos-test-secret-2" },
+      { url: "https://login.example.test/login", username: "fos-test-user", password: "fos-test-secret-1" },
+      { url: "https://login.example.test/again", username: "fos-test-user-2", password: "fos-test-secret-2" },
     ]);
 });

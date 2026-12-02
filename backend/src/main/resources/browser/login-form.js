@@ -35,9 +35,10 @@
   const MARK = "data-fos-login";
   // 원격 화면으로 사람이 로그인할 때의 제출 감지다(설계 「PR2 저장」 의 원격 화면 예외). 양식 제출, 단추 누르기, 칸에서 Enter 를 볼 때마다 칸을
   // 다시 읽어, 판정 표의 CREDENTIALS 조건(비밀번호 칸 하나, 새 비밀번호 표시 없음, 아이디 칸은 없거나 하나, 다른 글자 칸 없음)에 맞을 때만 아이디와
-  // 비밀번호 값을 같은 격리 공간에만 연 바인딩으로 보낸다. 페이지 스크립트는 그 바인딩을 부르지 못한다.
+  // 비밀번호 값을 같은 격리 공간에만 연 바인딩으로 보낸다. 페이지 스크립트는 그 바인딩을 부르지 못한다. 최상위 문서에서만 보내고, 첫 줄에 그 문서의
+  // 주소를 붙여 서버가 로그인 호스트에서 제출한 값만 받게 한다(외부 로그인으로 옮겨 간 다른 호스트의 값을 받지 않는다).
   const watch = (binding, scan) => {
-    if (typeof window[binding] !== "function") return { ok: false };
+    if (typeof window[binding] !== "function" || window !== window.top) return { ok: false };
     if (window.__fosLoginWatch) return { ok: true };
     window.__fosLoginWatch = true;
     const send = () => {
@@ -46,7 +47,7 @@
       if (state.newPassword || count("password") !== 1 || count("code") > 0 || count("text") > 0 || count("username") > 1) return;
       const password = inputs[kinds.indexOf("password")].value;
       const user = kinds.indexOf("username");
-      if (password) window[binding](JSON.stringify({ username: user >= 0 ? inputs[user].value : "", password }));
+      if (password) window[binding](`${location.href}\n${JSON.stringify({ username: user >= 0 ? inputs[user].value : "", password })}`);
     };
     document.addEventListener("submit", send, true);
     document.addEventListener(

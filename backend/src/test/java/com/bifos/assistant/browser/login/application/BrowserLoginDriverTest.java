@@ -294,21 +294,30 @@ class BrowserLoginDriverTest {
     }
 
 
+    /** 감지 식이 보내는 바인딩 사건이다. 첫 줄은 제출한 문서의 주소다. */
+    private static String submit(String url, String username, String password) {
+        String payload = url + "\n" + JSON.writeValueAsString(Map.of("username", username, "password", password));
+        return JSON.writeValueAsString(Map.of("name", "fosLoginSubmit", "payload", payload));
+    }
+
+
     @Test
-    @DisplayName("제출 감지는 같은 이름의 격리 공간에만 바인딩을 열고 새 문서마다 식을 걸며, 그 바인딩의 값만 넘기고 멈추면 연결을 닫는다")
+    @DisplayName("제출 감지는 같은 이름의 격리 공간에만 바인딩을 열고 새 문서마다 식을 걸며, 로그인 호스트의 https 에서 보낸 값만 넘기고 멈추면 연결을 닫는다")
     void watchesSubmitInIsolatedWorld() {
         LoginTab tab = open();
         List<String> got = new ArrayList<>();
 
-        Runnable stop = driver.watch(OWNER, tab, values -> {
+        Runnable stop = new LoginSubmitWatch(runningTabs(), cdp, sites).watch(OWNER, tab, values -> {
             got.add(new String(values.get("username").orElseThrow(), StandardCharsets.UTF_8) + "/"
                 + new String(values.get("password").orElseThrow(), StandardCharsets.UTF_8));
             values.wipe();
         });
         cdp.event(tab.tab(), "Runtime.bindingCalled", "{\"name\":\"other\",\"payload\":\"{}\"}");
-        cdp.event(tab.tab(), "Runtime.bindingCalled", "{\"name\":\"fosLoginSubmit\",\"payload\":\"not json\"}");
-        cdp.event(tab.tab(), "Runtime.bindingCalled",
-            "{\"name\":\"fosLoginSubmit\",\"payload\":\"{\\\"username\\\":\\\"" + USER + "\\\",\\\"password\\\":\\\"" + SECRET + "\\\"}\"}");
+        cdp.event(tab.tab(), "Runtime.bindingCalled", "{\"name\":\"fosLoginSubmit\",\"payload\":\"" + LOGIN + "\\nnot json\"}");
+        // 외부 로그인으로 옮겨 간 다른 호스트와 http 에서 제출한 값은 이 사이트의 값이 아니다
+        cdp.event(tab.tab(), "Runtime.bindingCalled", submit("https://accounts.kakao.com/login", "other-user", "other-pass"));
+        cdp.event(tab.tab(), "Runtime.bindingCalled", submit("http://nid.naver.com/nidlogin.login", "plain-user", "plain-pass"));
+        cdp.event(tab.tab(), "Runtime.bindingCalled", submit(LOGIN, USER, SECRET));
         stop.run();
 
         assertThat(cdp.sent("Runtime.addBinding")).singleElement().satisfies(sent -> assertThat(sent.params())
