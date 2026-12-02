@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
@@ -152,7 +153,7 @@ class DeployCheckObserver {
                 eventsByExecution.computeIfAbsent(event.executionId(), id -> new ArrayList<>()).add(event);
             }
         }
-        List<ChatMessage> history = chat.history(evaluation, conversationId);
+        List<ChatMessage> history = chat.history(evaluation, conversationId, MessageCursor.ALL).messages();
         Map<Long, ChatMessage> answers = new HashMap<>();
         for (ChatMessage message : history) {
             if (message.role() == MessageRole.ASSISTANT && message.executionId() != null) {

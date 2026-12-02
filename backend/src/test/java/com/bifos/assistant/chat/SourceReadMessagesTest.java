@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
+import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
@@ -71,7 +73,7 @@ class SourceReadMessagesTest {
         set(system, "id", 12L);
         when(currentUser.require()).thenReturn(user);
         when(access.requireOwnId(user, conversationId)).thenReturn(4L);
-        when(chat.history(user, 4L)).thenReturn(List.of(userMessage, assistant, system));
+        when(chat.history(user, 4L, MessageCursor.ALL)).thenReturn(new MessageSlice(List.of(userMessage, assistant, system), false, false));
         when(chat.executionIdsHavingChildren(any())).thenReturn(Set.of());
         when(chat.switchedLabels(any(), any())).thenReturn(Map.of());
         when(chat.activitySummaries(any())).thenReturn(Map.of());

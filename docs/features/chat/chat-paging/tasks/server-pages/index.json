@@ -9,7 +9,7 @@
       "after": "이 서버 PR 의 머지와 배포"
     }
   ],
-  "status": "pending",
+  "status": "in_progress",
   "created_at": "2026-12-02",
   "spec": "docs/features/chat/chat-paging/spec.md",
   "design": "docs/features/chat/chat-paging/design.md",
@@ -22,7 +22,7 @@
     "REQ9"
   ],
   "total_phases": 2,
-  "current_phase": 1,
+  "current_phase": 2,
   "phases": [
     {
       "number": 1,

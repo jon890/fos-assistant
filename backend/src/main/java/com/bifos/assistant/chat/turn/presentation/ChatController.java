@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.presentation;
 
+import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.turn.application.dto.NativeResultView;
 import com.bifos.assistant.chat.delivery.application.AutoTurnNoticeStatuses;
 import com.bifos.assistant.agent.application.AgentService;
@@ -354,7 +355,7 @@ public class ChatController {
         CurrentUser user = currentUser.require();
         Long number = access.requireOwnId(user, conversationId);
         String senderName = userNames.find(user.id());
-        List<ChatMessage> history = chat.history(user, number);
+        List<ChatMessage> history = chat.history(user, number, MessageCursor.ALL).messages();
         Set<Long> withChildren = chat.executionIdsHavingChildren(history);
         Map<Long, String> switched = chat.switchedLabels(user, history);
         Map<Long, ActivitySummary> activity = chat.activitySummaries(history);
