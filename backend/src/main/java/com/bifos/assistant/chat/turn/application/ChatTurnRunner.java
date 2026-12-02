@@ -144,7 +144,7 @@ class ChatTurnRunner {
             ResolvedModelTier resolved;
             try {
                 // 사용자가 보낸 turn 만 대화의 범주를 읽고 자동 turn 은 공용 범주로 돈다(Claude 구독 설계 DECISION15)
-                resolved = followsConversationModel(intent)
+                resolved = TurnIntent.followsConversationModel(intent)
                     ? modelTiers.resolve(user, conversation, routed.agent())
                     : modelTiers.resolveAutomatic(user, conversation, routed.agent(), tierOf(intent));
             } catch (RuntimeException ex) {
@@ -291,21 +291,6 @@ class ChatTurnRunner {
 
 
     /** 예약 turn 이 이 turn 에만 쓸 모델 단계다. 다른 turn 과 단계를 고르지 않은 작업은 null 이다. */
-    /**
-     * 대화가 고른 범주와 단계로 도는 turn 이다. 사용자가 보낸 질문, 다시 만들기, 사람이 연 트리의 결과를 전하는 turn 이다. 예약 작업과 먼저
-     * 살펴보기, 사람이 없는 트리의 결과를 전하는 turn 은 공용 범주로 돈다.
-     */
-    private static boolean followsConversationModel(TurnIntent intent) {
-        return switch (intent) {
-            case TurnIntent.Fresh ignored -> true;
-            case TurnIntent.Regenerate ignored -> true;
-            case TurnIntent.DelegationResults results -> !results.fromUnattended();
-            case TurnIntent.Scheduled ignored -> false;
-            case TurnIntent.ProactiveCheck ignored -> false;
-        };
-    }
-
-
     private static ModelTier tierOf(TurnIntent intent) {
         return intent instanceof TurnIntent.Scheduled scheduled ? scheduled.tier() : null;
     }

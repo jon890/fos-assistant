@@ -25,6 +25,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -243,12 +244,47 @@ class ModelCategoryResolutionTest {
         use(CategoryUse.USABLE);
         ModelSetting setting = store.current();
 
-        assertThat(choices.choose(USER, agent, setting, chosen(null, ModelTier.PRO), true, PERSONAL, ModelTier.PRO))
+        assertThat(choices.choose(USER, agent, setting, chosen(null, ModelTier.PRO), null, true, PERSONAL, ModelTier.PRO))
             .isEqualTo(new CategoryChoice(PERSONAL, ModelTier.PRO));
-        assertThat(choices.choose(USER, agent, setting, chosen(null, ModelTier.HIGH), true, PERSONAL, ModelTier.HIGH))
+        assertThat(choices.choose(USER, agent, setting, chosen(null, ModelTier.HIGH), null, true, PERSONAL, ModelTier.HIGH))
             .isEqualTo(new CategoryChoice(PERSONAL, ModelTier.MEDIUM));
-        assertThat(choices.choose(USER, agent, setting, chosen(PERSONAL, ModelTier.MEDIUM), true, null, ModelTier.MEDIUM))
+        assertThat(choices.choose(USER, agent, setting, chosen(PERSONAL, ModelTier.MEDIUM), null, true, null, ModelTier.MEDIUM))
             .isEqualTo(new CategoryChoice(null, ModelTier.INSTANT));
+    }
+
+
+    @Test
+    @DisplayName("고른 적이 없는 대화는 쓸 수 있는 사용자 기본 범주를 지금 범주로 보고 공용으로 바꿀 때 빈 단계를 기본 단계로 바꾼다")
+    void unchosenConversationSwitchesFromUserDefault() {
+        use(CategoryUse.USABLE);
+
+        assertThat(choices.choose(USER, agent, store.current(), mock(Conversation.class), PERSONAL, true, null, ModelTier.PRO))
+            .isEqualTo(new CategoryChoice(null, ModelTier.INSTANT));
+        assertThat(choices.choose(USER, agent, store.current(), mock(Conversation.class), PERSONAL, true, PERSONAL, ModelTier.PRO))
+            .isEqualTo(new CategoryChoice(PERSONAL, ModelTier.PRO));
+    }
+
+
+    @Test
+    @DisplayName("고른 범주가 아직 인증됨이 아니어도 그 범주 안에서 단계를 바꿀 수 있고 그 범주로 새로 바꿀 수는 없다")
+    void notAuthenticatedCategoryAllowsTierChangeOnly() {
+        use(CategoryUse.NOT_AUTHENTICATED);
+
+        assertThat(choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), null, true, PERSONAL, ModelTier.PRO))
+            .isEqualTo(new CategoryChoice(PERSONAL, ModelTier.PRO));
+        assertThatThrownBy(() -> choices.choose(USER, agent, store.current(), chosen(null, ModelTier.INSTANT), null, true, PERSONAL, ModelTier.PRO))
+            .isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 보낸 turn 만 대화의 범주를 읽고 예약 작업과 살펴보기, 사람이 없는 트리의 결과 turn 은 공용 범주다")
+    void onlyUserTurnsFollowConversationCategory() {
+        assertThat(TurnIntent.followsConversationModel(new TurnIntent.Fresh())).isTrue();
+        assertThat(TurnIntent.followsConversationModel(new TurnIntent.DelegationResults(null, false, List.of(), false))).isTrue();
+        assertThat(TurnIntent.followsConversationModel(new TurnIntent.DelegationResults(null, false, List.of(), true))).isFalse();
+        assertThat(TurnIntent.followsConversationModel(new TurnIntent.Scheduled("알림", null))).isFalse();
+        assertThat(TurnIntent.followsConversationModel(new TurnIntent.ProactiveCheck(null))).isFalse();
     }
 
 
@@ -258,7 +294,7 @@ class ModelCategoryResolutionTest {
         store.setting(setting(stops(), stops(stop(ModelTier.MEDIUM, null, "personal-mid")), null));
         use(CategoryUse.NO_CREDENTIAL);
 
-        assertThat(choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), true, null, ModelTier.MEDIUM))
+        assertThat(choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), null, true, null, ModelTier.MEDIUM))
             .isEqualTo(new CategoryChoice(null, null));
     }
 
@@ -268,9 +304,9 @@ class ModelCategoryResolutionTest {
     void unavailableCategoryIsRejected() {
         use(CategoryUse.NO_CREDENTIAL);
 
-        assertThatThrownBy(() -> choices.choose(USER, agent, store.current(), chosen(null, ModelTier.INSTANT), true, PERSONAL, ModelTier.INSTANT))
+        assertThatThrownBy(() -> choices.choose(USER, agent, store.current(), chosen(null, ModelTier.INSTANT), null, true, PERSONAL, ModelTier.INSTANT))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
-        assertThatThrownBy(() -> choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), true, PERSONAL, ModelTier.PRO))
+        assertThatThrownBy(() -> choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), null, true, PERSONAL, ModelTier.PRO))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
     }
 
@@ -280,9 +316,9 @@ class ModelCategoryResolutionTest {
     void legacyBodyKeepsCategory() {
         use(CategoryUse.USABLE);
 
-        assertThat(choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), false, null, ModelTier.PRO))
+        assertThat(choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), null, false, null, ModelTier.PRO))
             .isEqualTo(new CategoryChoice(PERSONAL, ModelTier.PRO));
-        assertThatThrownBy(() -> choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), false, null, ModelTier.HIGH))
+        assertThatThrownBy(() -> choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), null, false, null, ModelTier.HIGH))
             .isInstanceOf(ApiException.class);
     }
 

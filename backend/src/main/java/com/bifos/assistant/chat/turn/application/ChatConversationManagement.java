@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryChoices;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
@@ -36,6 +38,7 @@ class ChatConversationManagement {
     private final ModelTierService modelTiers;
     private final ModelCategoryChoices categoryChoices;
     private final ModelSettingStore modelSettings;
+    private final AppUserRepository users;
     private final Clock clock;
     private final PendingMessageStore pendingMessages;
     private final FoundLinks foundLinks;
@@ -80,8 +83,9 @@ class ChatConversationManagement {
         Agent agent = agents.requireStartable(
             user, agents.requireById(conversation.agentId()).code());
         String target = category == null || category.isBlank() ? null : category.strip();
+        String userDefaultCategory = users.findById(user.id()).map(AppUser::modelDefaultCategory).orElse(null);
         CategoryChoice choice = categoryChoices.choose(
-            user, agent, modelSettings.read(user.groupId()), conversation, category != null, target, tier);
+            user, agent, modelSettings.read(user.groupId()), conversation, userDefaultCategory, category != null, target, tier);
         if (choice.category() == null && choice.tier() != null) {
             modelTiers.resolveTier(user, choice.tier(), agent);
         }

@@ -337,6 +337,33 @@ class ChatServiceTest {
     }
 
 
+    @Test
+    @DisplayName("범주와 칸은 대화와 사용자 기본에 한 쌍으로 저장되고 공용 범주를 고르면 두 곳의 범주가 함께 비워진다")
+    void categoryIsStoredWithTierInConversationAndUserDefault() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        Agent agent = agents.findByCode("dad").orElseThrow();
+        Conversation conversation = conversations.save(Conversation.startedForRoom(dad.id(), "범주 대화", agent.id(), Instant.now()));
+        transactions.executeWithoutResult(status -> conversations.chooseModelIfActive(
+            conversation.id(), dad.id(), ModelSelectionMode.TIER, ModelTier.MEDIUM, "personal-sub"));
+        Instant at = Instant.parse("2026-12-02T00:00:00Z");
+        transactions.executeWithoutResult(status -> {
+            assertThat(users.updateModelDefault(dad.id(), "MEDIUM", "personal-sub", at)).isEqualTo(1);
+            assertThat(users.updateModelDefault(dad.id(), "MEDIUM", "personal-sub", at.plusSeconds(1))).as("같은 쌍").isZero();
+        });
+        assertThat(conversations.findById(conversation.id()).orElseThrow().modelCategory()).isEqualTo("personal-sub");
+        assertThat(users.findById(dad.id()).orElseThrow().modelDefaultCategory()).isEqualTo("personal-sub");
+
+        // 이 그룹은 개인 구독 범주를 켜지 않아 대화의 범주는 공용으로 보인다. 공용 범주를 고르면 칸을 이어 쓰고 범주를 비운다.
+        chat.chooseModelTier(dad, conversation.id(), ModelSelectionMode.TIER, ModelTier.HIGH, "");
+
+        Conversation saved = conversations.findById(conversation.id()).orElseThrow();
+        assertThat(saved.modelCategory()).isNull();
+        assertThat(saved.modelTier()).isEqualTo(ModelTier.HIGH);
+        assertThat(users.findById(dad.id()).orElseThrow().modelDefaultCategory()).isNull();
+        assertThat(users.findById(dad.id()).orElseThrow().modelDefaultTier()).isEqualTo(ModelTier.HIGH.name());
+    }
+
+
     private record ModelTierSelection(ModelSelectionMode mode, ModelTier tier) {
     }
 

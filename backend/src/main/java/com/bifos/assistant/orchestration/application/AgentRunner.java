@@ -284,10 +284,6 @@ public class AgentRunner {
 
 
     /**
-     * 이 실행에 넣을 공통 답변 지침의 범위다. 살펴보기 트리는 {@code PROACTIVE}, 루트가 예약 작업인 트리는 {@code SCHEDULED}, 나머지는
-     * {@code CONVERSATION} 이다. 루트가 없거나 루트 줄을 찾지 못하면 대화로 본다.
-     */
-    /**
      * 맡긴 실행의 범주와 단계를 정한다(Claude 구독 스펙 REQ18). 예약 작업이 연 실행은 공용 범주다. 부모가 있으면 부모 실행이 쓴
      * provider 로 부모의 범주를 찾아 따르고, 부모가 공용 범주였으면 범주가 생기기 전처럼 대화의 단계로 돈다. 부모가 없는 사람의 맡김은
      * 대화의 범주를 따른다. 맡은 에이전트에서 그 범주를 쓸 수 없으면 공용 범주다.
@@ -315,6 +311,10 @@ public class AgentRunner {
     }
 
 
+    /**
+     * 이 실행에 넣을 공통 답변 지침의 범위다. 살펴보기 트리는 {@code PROACTIVE}, 루트가 예약 작업인 트리는 {@code SCHEDULED}, 나머지는
+     * {@code CONVERSATION} 이다. 루트가 없거나 루트 줄을 찾지 못하면 대화로 본다.
+     */
     private InstructionScope scopeOf(Long rootExecutionId, boolean proactiveTree) {
         if (proactiveTree) {
             return InstructionScope.PROACTIVE;

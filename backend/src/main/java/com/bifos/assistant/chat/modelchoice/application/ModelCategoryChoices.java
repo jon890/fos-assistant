@@ -97,11 +97,14 @@ public class ModelCategoryChoices {
     /**
      * 범주 고르기 요청이 대화와 사용자 기본에 저장할 범주와 단계를 정한다(설계 「범주 고르기」 의 저장 규칙 표).
      *
-     * <p>범주를 그대로 두는 요청은 단계만 바꾼다. 개인 구독 범주에서 고른 단계는 채워져 있어야 한다. 공용 범주의 단계 검증은
+     * <p>지금 범주는 {@link #listing} 이 고른 상태로 보이는 범주다. 고른 적이 없는 대화는 쓸 수 있는 사용자 기본 범주이고, 관리자가 끈
+     * 범주를 고른 대화는 공용 범주다. 범주를 그대로 두는 요청은 단계만 바꾼다. 개인 구독 범주에서 고른 단계는 채워져 있어야 한다. 공용 범주의 단계 검증은
      * 부르는 쪽이 지금 경로({@link ModelTierService#resolveTier})로 한다. 범주를 바꾸는 요청은 바꾼 범주에서 지금 단계가 채워져
      * 있으면 그 단계를, 비었으면 그 범주의 기본 단계를 저장한다. 공용 범주가 모두 비었으면 단계를 비운다.
      *
-     * @param categoryGiven 요청 본문에 범주가 있는가. 범주를 모르는 옛 화면은 범주 없이 보내고, 그때는 지금 범주를 그대로 둔다
+     * @param userDefaultCategory 요청자의 사용자 기본 범주. 고른 적이 없는 대화의 지금 범주를 정하는 데 쓴다
+     * @param categoryGiven 요청 본문에 범주가 있는가. 범주를 모르는 옛 화면은 범주 없이 보내고, 그때는 대화에 저장된 범주를 그대로
+     * 둔다. 저장된 범주를 지금 쓸 수 없으면 거절한다
      * @param category 바꿀 범주. null 이면 공용 범주다
      * @param tier 요청의 단계. 범주를 그대로 둘 때는 있어야 한다
      * @throws ApiException {@code VALIDATION_FAILED}. 그 대화에서 쓸 수 없는 범주이거나 단계가 맞지 않을 때
@@ -111,11 +114,14 @@ public class ModelCategoryChoices {
         Agent agent,
         ModelSetting setting,
         Conversation conversation,
+        String userDefaultCategory,
         boolean categoryGiven,
         String category,
         ModelTier tier) {
-        String current = conversation.modelSelectionMode() == ModelSelectionMode.TIER ? conversation.modelCategory() : null;
-        String target = categoryGiven ? category : current;
+        String current = currentCategory(user, agent, setting, conversation, userDefaultCategory);
+        // 옛 본문은 대화에 저장된 범주를 그대로 둔다. 배포 차례가 바뀌어도 범주가 지워지지 않게 한다
+        boolean chosen = conversation.modelSelectionMode() == ModelSelectionMode.TIER;
+        String target = categoryGiven ? category : chosen ? conversation.modelCategory() : current;
         boolean switching = !Objects.equals(target, current);
         if (!switching && tier == null) {
             throw invalid("a model tier is required when the category does not change");
@@ -124,7 +130,9 @@ public class ModelCategoryChoices {
         if (target == null) {
             tiers = setting.tiers();
         } else {
-            if (availability.judge(user, agent, setting, target) != CategoryUse.USABLE) {
+            CategoryUse use = availability.judge(user, agent, setting, target);
+            // 고른 범주 안에서 단계만 바꿀 때는 profile 목록에 아직 인증됨이 아닌 범주도 받는다. 목록이 그 범주의 단계를 보이기 때문이다
+            if (use != CategoryUse.USABLE && (switching || use != CategoryUse.NOT_AUTHENTICATED)) {
                 throw invalid("the model category is unavailable in this conversation");
             }
             tiers = setting.personal().get(target).tiers();
@@ -137,6 +145,21 @@ public class ModelCategoryChoices {
             return new CategoryChoice(target, tier);
         }
         return new CategoryChoice(target, filled ? tier : defaultTierOf(tiers, setting.defaultTier()));
+    }
+
+
+    /** {@link #listing} 이 고른 상태로 보이는 범주다. null 이면 공용 범주다. */
+    private String currentCategory(
+        CurrentUser user, Agent agent, ModelSetting setting, Conversation conversation, String userDefaultCategory) {
+        boolean chosen = conversation.modelSelectionMode() == ModelSelectionMode.TIER;
+        String stored = chosen ? conversation.modelCategory() : userDefaultCategory;
+        if (stored == null) {
+            return null;
+        }
+        CategoryUse use = availability.judge(user, agent, setting, stored);
+        boolean shown = use == CategoryUse.USABLE
+            || (chosen && (use == CategoryUse.NOT_AUTHENTICATED || use == CategoryUse.NO_CREDENTIAL));
+        return shown ? stored : null;
     }
 
 
