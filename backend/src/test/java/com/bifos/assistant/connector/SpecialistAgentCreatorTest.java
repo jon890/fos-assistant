@@ -171,7 +171,7 @@ class SpecialistAgentCreatorTest {
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
             .thenReturn(new InstallResult(false, false, true));
-        when(connector.unbindConnector(anyString(), anyString())).thenReturn(new InstallResult(false, false));
+        when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
@@ -344,7 +344,7 @@ class SpecialistAgentCreatorTest {
         connect(owner, DEMO);
         Agent assistant = plainAgent(owner, "비서");
         bindingService.bind(owner, assistant.code(), DEMO);
-        when(connector.unbindConnector(eq(assistant.hermesProfile()), anyString()))
+        when(connector.unbindConnector(eq(assistant.hermesProfile()), anyString(), anyString()))
             .thenThrow(new IllegalStateException("떼지 못했다"));
 
         assertCode(() -> creator.create(owner, DEMO, INTRODUCTION, true), ErrorCode.CONNECTOR_OPERATION_FAILED);

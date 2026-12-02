@@ -308,8 +308,9 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
 
     @Override
-    public InstallResult unbindConnector(String profile, String connectorId) {
-        return refusable(Map.of(PROFILE, profile, PLUGIN, connectorId, ENABLED, false), profile, connectorId, false);
+    public InstallResult unbindConnector(String profile, String connectorId, String sandboxOwner) {
+        return refusable(
+            Map.of(PROFILE, profile, PLUGIN, connectorId, ENABLED, false, "sandbox_owner", sandboxOwner), profile, connectorId, false);
     }
 
 
