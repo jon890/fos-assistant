@@ -11,6 +11,7 @@ import {
   AttachmentItem,
   buildThumbnail,
   ACCEPTED_TYPES,
+  isDocumentName,
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_BYTES,
 } from "./composer-attachment-utils";
@@ -128,9 +129,11 @@ export function useComposerAttachments({
       ...itemsRef.current,
       ...(outgoingRef.current?.items ?? []),
     ].find((item) => item.key === key);
-    const thumbnail = current?.previewUrl
-      ? Promise.resolve("")
-      : buildThumbnail(file).catch(() => "");
+    // 문서는 미리보기 그림 없이 파일 이름 칩으로 보인다
+    const thumbnail =
+      current?.previewUrl || isDocumentName(file.name)
+        ? Promise.resolve("")
+        : buildThumbnail(file).catch(() => "");
     void thumbnail.then((previewUrl) => {
       if (!previewUrl) return;
       const item = [
@@ -191,10 +194,13 @@ export function useComposerAttachments({
     event.target.value = "";
     if (files.length === 0) return;
 
+    // 문서는 확장자로, 사진은 형식으로 받는다. 서버도 같은 기준으로 다시 확인한다
+    const acceptable = (file: File) =>
+      isDocumentName(file.name) || ACCEPTED_TYPES.includes(file.type);
     const rejectedFormatCount = files.filter(
-      (file) => !ACCEPTED_TYPES.includes(file.type),
+      (file) => !acceptable(file),
     ).length;
-    const accepted = files.filter((file) => ACCEPTED_TYPES.includes(file.type));
+    const accepted = files.filter(acceptable);
     // 상한은 한 번에 고를 때만 센다. 이미 붙은 첨부를 빼고 남은 자리만큼만 올린다.
     const remainingSlots = Math.max(
       0,
@@ -208,7 +214,7 @@ export function useComposerAttachments({
     const notices: string[] = [];
     if (rejectedFormatCount > 0) {
       notices.push(
-        `이미지 파일만 올릴 수 있어요. ${rejectedFormatCount}장은 올리지 못했어요.`,
+        `사진과 PDF, DOCX, MD, TXT 문서만 올릴 수 있어요. ${rejectedFormatCount}개는 올리지 못했어요.`,
       );
     }
     if (overflowCount > 0) {
@@ -218,7 +224,7 @@ export function useComposerAttachments({
     }
     if (oversize.length > 0) {
       notices.push(
-        `사진 한 장은 20MB까지 올릴 수 있어요. ${oversize.length}장은 올리지 못했어요.`,
+        `사진이나 문서 하나는 20MB까지 올릴 수 있어요. ${oversize.length}개는 올리지 못했어요.`,
       );
     }
     setPickNotice(notices.length > 0 ? notices.join(" ") : null);

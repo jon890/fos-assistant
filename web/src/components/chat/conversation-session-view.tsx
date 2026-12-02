@@ -16,6 +16,7 @@ import { TopBarSlot } from "@/components/shell/chat-chrome";
 import { cn } from "cn";
 import { primaryCode } from "@/lib/agent";
 import { useConversationTodo } from "./use-conversation-todo";
+import { useAgentReadsDocuments } from "./use-agent-reads-documents";
 import type { Props } from "./conversation-session-view-types";
 
 export function ConversationSessionView({
@@ -81,6 +82,10 @@ export function ConversationSessionView({
   starters,
 }: Props) {
   const { replyTo, replyRef, setReplyTo } = useReplyTarget();
+  const readsDocuments = useAgentReadsDocuments(
+    agentMissing ? "" : agentCode,
+    currentAgent?.acceptsAttachments ?? false,
+  );
   // 대화의 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(스펙 assistant-hub REQ5). 서버도 쓰는 요청을 거절한다.
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
@@ -329,6 +334,7 @@ export function ConversationSessionView({
                 conversationId={conversationId}
                 agentCode={agentMissing ? "" : agentCode}
                 acceptsAttachments={currentAgent?.acceptsAttachments ?? false}
+                readsDocuments={readsDocuments}
                 ensureConversation={ensureConversation}
                 running={sending}
                 // 첫 송신 전에 빈 대화 식별자를 확보한다. 답이 도는 동안에는 대기 메시지를 받는다.
