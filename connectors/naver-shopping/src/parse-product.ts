@@ -1,4 +1,6 @@
 import { CATALOG, FREE_DELIVERY, PRODUCT, SALE_STATUS } from "./fields.ts";
+import type { Seller } from "./catalog-api.ts";
+import { URL_MAX } from "./urls.ts";
 import { STORE_MAX, TITLE_MAX } from "./parse-search.ts";
 import { ToolError } from "./errors.ts";
 import { list, pick, text, won, type Json } from "./values.ts";
@@ -12,6 +14,20 @@ export type OptionValue = {
   extra_krw: number | null;
   sold_out: boolean | null;
 };
+
+/** 사진 주소. `https` 이고 길이 안일 때만 내고, 아니면 `null` 이다. 화면이 `<img>` 로 그리므로 다른 꼴은 받지 않는다. */
+export function imageUrl(value: Json): string | null {
+  if (typeof value !== "string" || value.length > URL_MAX || /\s/.test(value))
+    return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /** 읽지 못한 필수 칸의 이름을 담아 던진다. 부르는 쪽이 진단 줄에 싣고 `PAGE_CHANGED` 로 끝낸다. */
 export class MissingFields extends Error {
@@ -148,6 +164,7 @@ export function parseStoreProduct(product: Json, url: string) {
     url,
     title,
     store: text(pick(product, PRODUCT.store), STORE_MAX),
+    ...optionalImage(pick(product, PRODUCT.image)),
     price_krw: discounted ?? salePrice,
     options: groups,
     ...(truncated ? { options_truncated: true as const } : {}),
@@ -189,11 +206,18 @@ export function selectCatalog(candidates: Json, url: string): Json {
   );
 }
 
+/** 사진 주소가 있을 때만 `image_url` 칸을 둔다. */
+function optionalImage(value: Json) {
+  const image = imageUrl(value);
+  return image === null ? {} : { image_url: image };
+}
+
 /**
- * 가격비교 묶음(주소 번호와 같은 묶음은 `selectCatalog` 가 이미 골랐다). 이름, 최저가, 배송비만 읽는다. 판매처별 가격 목록은 읽는 칸을 가려내지 못해 지어내지 않고 빈 `sellers` 에
- * `offers_unknown: true` 를 실어, 담당이 판매처별 가격을 사용자의 「내 브라우저」 에서 확인하게 한다.
+ * 가격비교 묶음(주소 번호와 같은 묶음은 `selectCatalog` 가 이미 골랐다). 이름, 최저가, 배송비, 사진은 화면 조각에서 읽는다.
+ * 판매처 목록(`sellers`)은 화면이 받은 판매처 응답에서 읽은 것을 받는다(`catalog-api.ts`). 한 곳도 읽지 못하면 지어내지 않고 빈 목록에
+ * `offers_unknown: true` 를 붙여, 담당이 판매처별 가격을 화면 읽기 도구로 가격비교 화면에서 읽게 한다.
  */
-export function parseCatalog(state: Json, url: string) {
+export function parseCatalog(state: Json, url: string, sellers: Seller[] = []) {
   if (state === null || typeof state !== "object")
     throw new MissingFields(["catalog"]);
   const title = text(pick(state, CATALOG.title), TITLE_MAX);
@@ -208,12 +232,13 @@ export function parseCatalog(state: Json, url: string) {
     kind: "catalog" as const,
     url,
     title,
+    ...optionalImage(pick(state, CATALOG.image)),
     lowest_price_krw: lowest,
     delivery_fee_krw: won(pick(state, CATALOG.deliveryFee)),
     lowest_price_with_fee_krw: won(pick(state, CATALOG.lowestPriceWithFee)),
     regional_extra: text(pick(state, CATALOG.regionalNote), 200) !== null,
-    sellers: [] as never[],
-    offers_unknown: true as const,
+    sellers,
+    ...(sellers.length === 0 ? { offers_unknown: true as const } : {}),
   };
 }
 

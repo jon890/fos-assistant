@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
 import {
+  catalogSellersApi,
+  isCatalogSellersApi,
+  parseSellers,
+  SELLERS_MAX,
+} from "../src/catalog-api.ts";
+import {
+  imageUrl,
   MissingFields,
   parseCatalog,
   selectCatalog,
@@ -459,4 +466,124 @@ test("번호가 같은 후보 가운데 값이 빈 사본이 앞서도 이름과
   expect(missingOf(selectCatalog([empty], CATALOG_URL))).toEqual([
     "lowest_price",
   ]);
+});
+
+/** 합성 판매처 응답(칸 이름은 fields.ts 의 가설 후보). 실제 네이버 응답을 옮긴 것이 아니다. */
+const SELLERS_BODY = {
+  products: [
+    {
+      mallName: "합성 스토어",
+      price: 18900,
+      deliveryFee: 0,
+      productUrl: "https://smartstore.naver.com/synthetic/products/11?NaPm=x",
+      deliveryBadge: "오늘 도착",
+    },
+    {
+      mallName: "합성 브랜드",
+      price: "19,500",
+      deliveryInfo: { deliveryFee: 3000 },
+      productUrl: "https://brand.naver.com/synthetic/products/12",
+    },
+    {
+      mallName: "합성 바깥몰",
+      price: 17900,
+      productUrl: "https://www.example-mall.com/p/13",
+    },
+    { mallName: "가격 없음", productUrl: "https://www.example-mall.com/p/14" },
+    { price: 100, productUrl: "https://www.example-mall.com/p/15" },
+    { mallName: "주소 거절", price: 100, productUrl: "http://www.example-mall.com/p/16" },
+  ],
+};
+
+test("판매처 응답은 판매처, 가격, 배송비, 바로 사는지, 배송 표시, 주소를 낸다", () => {
+  expect(parseSellers(SELLERS_BODY)).toEqual([
+    {
+      store: "합성 스토어",
+      price_krw: 18900,
+      shipping_fee_krw: 0,
+      naver_pay_buy: true,
+      delivery_badge: "오늘 도착",
+      url: "https://smartstore.naver.com/synthetic/products/11",
+    },
+    {
+      store: "합성 브랜드",
+      price_krw: 19500,
+      shipping_fee_krw: 3000,
+      naver_pay_buy: true,
+      delivery_badge: null,
+      url: "https://brand.naver.com/synthetic/products/12",
+    },
+    {
+      store: "합성 바깥몰",
+      price_krw: 17900,
+      shipping_fee_krw: null,
+      naver_pay_buy: false,
+      delivery_badge: null,
+      url: "https://www.example-mall.com/p/13",
+    },
+  ]);
+});
+
+test("판매처 응답의 꼴이 다르면 판매처를 지어내지 않고 빈 목록이다", () => {
+  expect(parseSellers(null)).toEqual([]);
+  expect(parseSellers("x")).toEqual([]);
+  expect(parseSellers({ items: SELLERS_BODY.products })).toEqual([]);
+  expect(parseSellers({ result: { products: [{ mallName: "a" }] } })).toEqual([]);
+});
+
+test("판매처는 40곳까지만 낸다", () => {
+  const many = Array.from({ length: 50 }, (_, index) => ({
+    mallName: `합성 ${index}`,
+    price: 1000 + index,
+    productUrl: `https://smartstore.naver.com/s/products/${index}`,
+  }));
+  expect(parseSellers({ products: many })).toHaveLength(SELLERS_MAX);
+});
+
+test("판매처 요청은 가격비교 호스트의 그 묶음 번호만 고른다", () => {
+  const want = catalogSellersApi("1000");
+  expect(want(new URL("https://search.shopping.naver.com/api/catalog/1000/products?page=1"))).toBe(true);
+  expect(want(new URL("https://search.shopping.naver.com/api/v1/catalogs?nvMid=1000"))).toBe(true);
+  expect(want(new URL("https://search.shopping.naver.com/api/catalog/2000/products"))).toBe(false);
+  expect(want(new URL("https://evil.example.com/api/catalog/1000/products"))).toBe(false);
+  expect(want(new URL("http://search.shopping.naver.com/api/catalog/1000/products"))).toBe(false);
+  expect(want(new URL("https://search.shopping.naver.com/catalog/1000"))).toBe(false);
+  expect(isCatalogSellersApi(new URL("https://search.shopping.naver.com/api/catalog/7/products"))).toBe(true);
+});
+
+test("판매처를 읽으면 offers_unknown 없이 sellers 를 싣고, 사진은 https 주소일 때만 싣는다", () => {
+  const state = {
+    nCatalogId: "1000",
+    productName: "합성 묶음",
+    lowestPrice: 9900,
+    imageUrl: "https://shopping-phinf.pstatic.net/synthetic.jpg",
+  };
+  const sellers = parseSellers(SELLERS_BODY);
+  const parsed = parseCatalog(state, CATALOG_URL, sellers);
+  expect(parsed.sellers).toEqual(sellers);
+  expect(parsed).not.toHaveProperty("offers_unknown");
+  expect(parsed.image_url).toBe("https://shopping-phinf.pstatic.net/synthetic.jpg");
+  expect(
+    parseCatalog({ ...state, imageUrl: "http://a.example/x.jpg" }, CATALOG_URL),
+  ).not.toHaveProperty("image_url");
+});
+
+test("스토어 상품의 사진은 https 주소일 때만 싣는다", () => {
+  const product = (image: unknown) =>
+    parseStoreProduct(
+      {
+        name: "물티슈",
+        salePrice: 1000,
+        productDeliveryInfo: { baseFee: 0 },
+        representImage: { url: image },
+      },
+      "https://smartstore.naver.com/a/products/1",
+    );
+  expect(product("https://shop-phinf.pstatic.net/a.jpg")?.image_url).toBe(
+    "https://shop-phinf.pstatic.net/a.jpg",
+  );
+  expect(product("javascript:alert(1)")).not.toHaveProperty("image_url");
+  expect(product("http://shop-phinf.pstatic.net/a.jpg")).not.toHaveProperty("image_url");
+  expect(product(undefined)).not.toHaveProperty("image_url");
+  expect(imageUrl("https://user:pw@a.example/x.jpg")).toBeNull();
 });
