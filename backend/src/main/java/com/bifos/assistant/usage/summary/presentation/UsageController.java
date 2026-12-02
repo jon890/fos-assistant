@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.summary.presentation;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -19,7 +20,6 @@ import com.bifos.assistant.usage.summary.presentation.UsageDtos.MonthlyCostView;
 import com.bifos.assistant.usage.summary.presentation.UsageDtos.MySkillUsageView;
 import java.time.Instant;
 import java.time.YearMonth;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,21 +38,13 @@ public class UsageController {
 
     private static final int MAX_LIMIT = 200;
 
-    /**
-     * 가족이 사는 곳의 달력으로 달을 끊는다. 컨테이너의 {@code TZ} 가 바뀌어도 경계가 흔들리지 않는다.
-     *
-     * <p>같은 시간대를 {@code AgentExecutionRepository.sumByDayBetween} 의 질의와
-     * {@code UsageBreakdownAdminController.HOUSEHOLD_ZONE}, {@code AdminOverviewService.HOUSEHOLD_ZONE} 도 갖는다. 그 질의는
-     * 표준시와의 차이 9시간을 식에 직접 적어 날짜를 뽑는다. 가족이 사는 곳이 바뀌면 네 자리를 함께 고친다.
-     */
-    private static final ZoneId HOUSEHOLD_ZONE = ZoneId.of("Asia/Seoul");
-
     private final RootExecutionQuery rootExecutions;
     private final CurrentUserProvider currentUser;
     private final AgentService agents;
     private final ExecutionTreeService executionTrees;
     private final SkillUsageQuery skillUsage;
     private final UsageSummaryService summaries;
+    private final ServiceTimeProperties serviceTime;
 
 
     /**
@@ -143,9 +135,9 @@ public class UsageController {
      */
     @GetMapping("/monthly-cost")
     public MonthlyCostView thisMonthCost() {
-        YearMonth month = YearMonth.now(HOUSEHOLD_ZONE);
-        Instant from = month.atDay(1).atStartOfDay(HOUSEHOLD_ZONE).toInstant();
-        Instant to = month.plusMonths(1).atDay(1).atStartOfDay(HOUSEHOLD_ZONE).toInstant();
+        YearMonth month = YearMonth.now(serviceTime.zone());
+        Instant from = month.atDay(1).atStartOfDay(serviceTime.zone()).toInstant();
+        Instant to = month.plusMonths(1).atDay(1).atStartOfDay(serviceTime.zone()).toInstant();
         CurrentUser user = currentUser.require();
         MonthlyUsageSummary cost = summaries.monthly(user.id(), from, to);
         return MonthlyCostView.from(month.toString(), cost, InternalValuePolicy.visibleTo(user));

@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
@@ -20,8 +21,8 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -81,8 +82,6 @@ public class ProactiveCheckRun implements CheckTurn {
     static final String NO_RECENT_SUGGESTIONS = "최근 제안이 없다.";
     static final String BRIEFING_OPENING = "아침 브리핑을 시작한다. Control Plane 지시대로 오늘 아침에 처리하면 좋을 것을 골라 알린다.";
 
-    private static final ZoneId BRIEFING_ZONE = ZoneId.of("Asia/Seoul");
-
     private final ProactiveCheck check;
     private final boolean renewSession;
     /** 사건 실행이 살펴볼 새 항목이다. 다른 계기는 null 이다. */
@@ -93,6 +92,7 @@ public class ProactiveCheckRun implements CheckTurn {
     private final ProactiveCheckLimits limits;
     /** 아침 브리핑이 맡길 수 있는 에이전트 code 다. 다른 계기는 비어 있다. */
     private final List<String> delegates;
+    private final BriefingContext briefingContext;
 
     private volatile String input;
     /** 멈춤 알림 줄의 글을 내줬다. 그 줄은 부르는 쪽이 저장했다. */
@@ -126,7 +126,8 @@ public class ProactiveCheckRun implements CheckTurn {
         CheckReportFactory reportFactory,
         ChatService chat,
         Clock clock,
-        BackgroundTasks backgroundTasks) {
+        BackgroundTasks backgroundTasks,
+        ServiceTimeProperties serviceTime) {
     }
 
 
@@ -142,7 +143,7 @@ public class ProactiveCheckRun implements CheckTurn {
         boolean renewSession,
         EventBatch event,
         Deps deps) {
-        this(owner, agentId, check, renewSession, event, List.of(), deps);
+        this(owner, agentId, check, renewSession, event, List.of(), BriefingContext.EMPTY, deps);
     }
 
 
@@ -154,8 +155,10 @@ public class ProactiveCheckRun implements CheckTurn {
         boolean renewSession,
         EventBatch event,
         List<String> delegates,
+        BriefingContext briefingContext,
         Deps deps) {
         this.delegates = List.copyOf(delegates);
+        this.briefingContext = briefingContext;
         this.check = check;
         this.renewSession = renewSession;
         this.event = event;
@@ -170,7 +173,7 @@ public class ProactiveCheckRun implements CheckTurn {
     @Override
     public String instructions() {
         if (briefing()) {
-            return ProactiveCheckInstructions.BRIEFING_RULES;
+            return ProactiveCheckInstructions.briefing(briefingContext);
         }
         String base = instructions(check.writesAllowed());
         return event == null ? base : base + "\n" + ProactiveCheckInstructions.EVENT_RULES;
@@ -189,8 +192,10 @@ public class ProactiveCheckRun implements CheckTurn {
 
     /** 아침 브리핑의 입력이다. 시각과 맡길 수 있는 에이전트 code 만 넣는다. 기억 문맥은 지시문의 Memory 구역이 준다. */
     private String briefingInput(Instant now) {
-        return BRIEFING_OPENING + "\n\n지금 시각: " + now.atZone(BRIEFING_ZONE).toLocalDateTime().withNano(0) + " (Asia/Seoul)"
-            + "\n\n이번에 맡길 수 있는 에이전트 code: " + String.join(", ", delegates);
+        var localTime = now.atZone(deps.serviceTime().zone());
+        return BRIEFING_OPENING + "\n\n지금 시각: " + localTime.toLocalDateTime().withNano(0) + " (" + deps.serviceTime().name() + ")"
+            + "\n\n이번에 맡길 수 있는 에이전트 code: " + (delegates.isEmpty() ? "없음" : String.join(", ", delegates))
+            + BriefingInput.sections(briefingContext, localTime.toLocalDate().minusDays(1), deps.serviceTime().name());
     }
 
 
@@ -202,6 +207,12 @@ public class ProactiveCheckRun implements CheckTurn {
     @Override
     public boolean delegates() {
         return briefing();
+    }
+
+
+    @Override
+    public List<String> delegateCodes() {
+        return delegates;
     }
 
 
@@ -248,7 +259,7 @@ public class ProactiveCheckRun implements CheckTurn {
     public CheckAnswer answer(Long executionId, String output) {
         // 브리핑은 기본 대화에서 돌아 옮긴 줄을 남기지 않는다
         if (briefing()) {
-            return results.briefingAnswer(output);
+            return results.briefingAnswer(output, briefingContext);
         }
         CheckAnswer answer = results.answer(executionId, output);
         answered = answer.notice() || answer.omit() ? null : answer.text();

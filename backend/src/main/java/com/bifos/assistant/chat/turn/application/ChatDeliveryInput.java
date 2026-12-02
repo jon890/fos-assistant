@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
@@ -56,6 +57,7 @@ class ChatDeliveryInput {
     private final List<AutoTurnResultSource> resultSources;
     private final ContextProperties contextProperties;
     private final ExecutionOutputs executionOutputs;
+    private final ServiceTimeProperties serviceTime;
 
 
     /**
@@ -199,7 +201,7 @@ class ChatDeliveryInput {
             if (result.status() == ExecutionStatus.FAILED) {
                 fields.add("오류: " + result.errorCode());
             }
-            input.append("\n\n").append(ResultHeader.render("맡긴 일", fields, item.asOf(), item.freshness(), staleAfter));
+            input.append("\n\n").append(ResultHeader.render("맡긴 일", fields, item.asOf(), item.freshness(), staleAfter, serviceTime.zone()));
             String output = executionOutputs.open(result);
             if (output != null && !output.isBlank()) {
                 input.append('\n').append(external ? ExternalData.wrap(output) : output);

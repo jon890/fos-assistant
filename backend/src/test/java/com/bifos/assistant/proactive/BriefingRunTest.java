@@ -5,6 +5,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -15,13 +23,22 @@ import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.application.dto.ConnectorUnknownErrors;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.task.presentation.BriefingController;
 import com.bifos.assistant.task.application.BriefingSchedules;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
@@ -41,6 +58,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.json.JsonMapper;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
  * 아침 브리핑 발화가 기본 대화에서 살펴보기 계기 BRIEFING 으로 돌아 답 하나와 푸시 한 줄을 남긴다(docs/features/chat/single-chat-ui/spec.md 의
@@ -124,11 +144,13 @@ class BriefingRunTest extends EventWatchTestSupport {
                     assertThat(UuidBytes.uuid((byte[])row.get("TARGET_PUBLIC_ID"))).as("누르면 기본 대화").isEqualTo(room.publicId());
                 });
         HermesRunCommand sent = stub().received().getLast();
-        assertThat(sent.input()).contains(agent.code()).doesNotContain(primary.code() + ",");
+        assertThat(sent.input()).contains("지금 시각: 2026-11-03T07:00 (Asia/Seoul)", agent.code())
+            .doesNotContain(primary.code() + ",");
         assertThat(sent.instructions()).contains("아침 브리핑", "# 맡길 수 있는 에이전트").doesNotContain("<fos-check-result>");
         ProactiveCheck check = checks.findById(finished.proactiveCheckId()).orElseThrow();
         assertThat(check.trigger()).isEqualTo(CheckTrigger.BRIEFING);
         assertThat(check.conversationId()).isEqualTo(room.id());
+        assertThat(check.delegateAgentIds()).containsExactly(agent.id());
         assertThat(check.writesAllowed()).as("쓰기는 승인 카드로 간다").isTrue();
 
         fire(SEVEN.plusSeconds(86_400));
@@ -164,6 +186,115 @@ class BriefingRunTest extends EventWatchTestSupport {
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
         assertThat(messages.findByConversationIdOrderByIdAsc(rooms.find(user.id()).orElseThrow().id())).isEmpty();
         assertThat(notificationCount(user)).isZero();
+    }
+
+
+    @Test
+    @DisplayName("기본 비서에만 붙은 서비스의 줄로 브리핑하고 무소식 답은 참고가 아닌 줄로 바꾼다")
+    void primaryOnlyConnectionSuppliesFallback() throws InterruptedException {
+        jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
+        bind(primary);
+        var connection = lineTool("{\"lines\":[\"새 소식\",{\"text\":\"기준 날짜 2026-10-31\",\"reference\":true}]}");
+        answerWith("[SILENT]");
+
+        TaskRun finished = fire(SEVEN);
+
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        verify(connector).callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null);
+        HermesRunCommand sent = stub().received().getLast();
+        assertThat(sent.input()).contains("어제: 2026-11-02", "<external-data>\n플러그인 브리핑 줄",
+            "기본 비서가 직접 읽는다", "[참고] 기준 날짜", "플러그인 브리핑 안내", "새 소식을 읽는다.", "code: 없음");
+        assertThat(sent.instructions()).contains("빠뜨리지 말고", "[SILENT]로 답하지 않는다", "어제보다 앞");
+        assertThat(messages.findByConversationIdOrderByIdAsc(rooms.find(user.id()).orElseThrow().id()))
+            .filteredOn(message -> message.role() == MessageRole.ASSISTANT)
+            .extracting(ChatMessage::content).containsExactly("메모: 새 소식");
+        assertThat(notificationCount(user)).isEqualTo(1);
+        assertThat(checks.findById(finished.proactiveCheckId()).orElseThrow().delegateAgentIds()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("서비스를 모두 끄면 줄을 부르지 않고 다시 켜면 브리핑한다")
+    void disabledConnectionDoesNotContribute() throws InterruptedException {
+        var connection = lineTool("{\"lines\":[\"새 소식\"]}");
+        briefings.updateConnector(user.id(), CONNECTOR, false);
+
+        TaskRun skipped = fire(SEVEN);
+
+        assertThat(skipped.reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
+        verify(connector, never()).callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null);
+        briefings.updateConnector(user.id(), CONNECTOR, true);
+        answerWith(BRIEFING);
+        TaskRun finished = fire(SEVEN.plusSeconds(86_400));
+
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        verify(connector).callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null);
+        assertThat(checks.findById(finished.proactiveCheckId()).orElseThrow().delegateAgentIds()).containsExactly(agent.id());
+        assertThat(messages.findByConversationIdOrderByIdAsc(rooms.find(user.id()).orElseThrow().id()))
+            .filteredOn(message -> message.role() == MessageRole.ASSISTANT)
+            .extracting(ChatMessage::content).containsExactly(BRIEFING);
+    }
+
+
+    @Test
+    @DisplayName("꺼진 일정에서도 서비스 설정을 바꾸며, 해제 후 다시 연결해도 꺼짐을 보존한다")
+    void connectionSettingSurvivesReconnect() throws Exception {
+        var connection = lineTool("{\"lines\":[]}");
+        briefings.update(user, false, "07:00");
+        var currentUser = mock(CurrentUserProvider.class);
+        when(currentUser.require()).thenReturn(user);
+        var mvc = MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings))
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+
+        mvc.perform(get("/api/v1/briefing")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.enabled").value(false))
+            .andExpect(jsonPath("$.connectors[0].enabled").value(true));
+        mvc.perform(put("/api/v1/briefing/connectors/{id}", CONNECTOR)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.connectors[0].enabled").value(false));
+
+        connection.disconnected(SEVEN);
+        connections.saveAndFlush(connection);
+        mvc.perform(get("/api/v1/briefing")).andExpect(jsonPath("$.connectors").isEmpty());
+        connection.ready(SEVEN);
+        connections.saveAndFlush(connection);
+        mvc.perform(get("/api/v1/briefing")).andExpect(jsonPath("$.connectors[0].enabled").value(false));
+
+        var other = newUser();
+        when(currentUser.require()).thenReturn(other);
+        mvc.perform(put("/api/v1/briefing/connectors/{id}", CONNECTOR)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CONNECTOR_NOT_FOUND"));
+        assertThat(connections.findById(connection.id()).orElseThrow().briefingEnabled()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("참고 줄만 있고 모델이 무소식이면 답과 알림을 남기지 않는다")
+    void referenceLineAloneLeavesNothing() throws InterruptedException {
+        lineTool("{\"lines\":[{\"text\":\"2026-10-31 기준 소식\",\"reference\":true}]}");
+        answerWith("[SILENT]");
+
+        fire(SEVEN);
+
+        assertThat(stub().received().getLast().input()).contains("[참고] 2026-10-31 기준 소식");
+        assertThat(messages.findByConversationIdOrderByIdAsc(rooms.find(user.id()).orElseThrow().id())).isEmpty();
+        assertThat(notificationCount(user)).isZero();
+    }
+
+
+    private ConnectorConnection lineTool(String output) {
+        var manifest = new ConnectorManifest(CONNECTOR, "메모", "", List.of(), LIST_TOOL, "notes", 2,
+            List.of(new ConnectorTool(LIST_TOOL, "READ", "none", null, null),
+                new ConnectorTool("briefing_lines", "READ", "none", null, null)),
+            List.of(), ConnectorAppearance.NONE, false, false, null, null, null, null,
+            ConnectorUnknownErrors.NONE, null, null, null, List.of(), List.of(),
+            new ConnectorManifest.Briefing("briefing_lines", "새 소식을 읽는다."));
+        when(connector.readCatalog()).thenReturn(List.of(manifest));
+        ConnectorConnection connection = connections.findByUserIdAndConnectorId(user.id(), CONNECTOR).orElseThrow();
+        when(connector.callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null))
+            .thenReturn(CallResult.success(JsonMapper.builder().build().readTree(output)));
+        return connection;
     }
 
 
@@ -238,6 +369,7 @@ class BriefingRunTest extends EventWatchTestSupport {
     @Test
     @DisplayName("7시에 기본 대화의 답이 돌고 있으면 발화가 QUEUED 로 남고, 그 답이 끝난 뒤 tick 에서 돈다")
     void waitsForRunningTurn() throws InterruptedException {
+        var connection = lineTool("{\"lines\":[\"새 소식\"]}");
         answerWith(BRIEFING);
         Conversation room = rooms.findOrCreate(user);
         clock.set(SEVEN);
@@ -246,6 +378,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         try {
             starter.startQueued(SEVEN);
             assertThat(runs.findById(run.id()).orElseThrow().status()).isEqualTo(TaskRunStatus.QUEUED);
+            verify(connector, never()).callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null);
         } finally {
             turns.close(busy);
         }
@@ -255,6 +388,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         starter.startQueued(SEVEN.plusSeconds(31));
 
         assertThat(runs.findById(run.id()).orElseThrow().status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        verify(connector).callWithVault(CONNECTOR, "briefing_lines", connection.vault(), null);
         assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).extracting(ChatMessage::content).contains(BRIEFING);
     }
 

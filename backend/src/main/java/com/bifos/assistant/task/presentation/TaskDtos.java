@@ -35,6 +35,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TaskDtos {
 
+    /** 이 연결을 아침 브리핑에 넣을지 바꾼다. */
+    public record BriefingConnectorRequest(@NotNull Boolean enabled) {
+    }
+
     /** 아침 브리핑 설정 바꾸기다. {@code time} 은 {@code HH:mm} 이다. */
     public record BriefingRequest(boolean enabled, @NotBlank String time) {
     }
@@ -50,7 +54,6 @@ public final class TaskDtos {
     public record ProactiveScheduleView(
         boolean enabled,
         String time,
-        String timezone,
         Instant nextRunAt,
         LastCheckView lastCheck,
         boolean schedulingAvailable,
@@ -60,7 +63,6 @@ public final class TaskDtos {
             return new ProactiveScheduleView(
                 schedule.enabled(),
                 schedule.time(),
-                schedule.timeZone(),
                 schedule.nextRunAt(),
                 schedule.lastCheck() == null ? null : LastCheckView.from(schedule.lastCheck()),
                 schedule.schedulingAvailable(),
@@ -88,7 +90,6 @@ public final class TaskDtos {
         boolean enabled,
         boolean available,
         List<ProactiveBlockerView> blockers,
-        String timezone,
         Instant lastCheckedAt,
         String lastResult,
         int lastNewCount,
@@ -103,7 +104,6 @@ public final class TaskDtos {
                 view.enabled(),
                 view.available(),
                 view.blockers().stream().map(each -> new ProactiveBlockerView(each.code(), each.toolsets())).toList(),
-                view.timeZone(),
                 view.lastCheckedAt(),
                 view.lastResult() == null ? null : view.lastResult().name(),
                 view.lastNewCount(),

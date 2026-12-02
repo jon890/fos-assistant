@@ -138,6 +138,21 @@ class TaskAgentRequestsTest {
 
 
     @Test
+    @DisplayName("대화에서 부탁한 내일 9시 작업의 발화 시각은 서비스 시간대의 9시다")
+    void createsOnceAtNineTomorrowInServiceTime() {
+        CurrentUser owner = member();
+        Agent agent = agentOf(owner);
+        AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
+
+        TaskToolResult result = requests.create(owner, origin.id(), new TaskToolInput("내일 알려줘", "확인한다", null, "2026-11-21T09:00", null));
+
+        assertThat(result.error()).isFalse();
+        Task task = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED).getFirst();
+        assertThat(task.fireAt()).isEqualTo(Instant.parse("2026-11-21T00:00:00Z"));
+    }
+
+
+    @Test
     @DisplayName("맡긴 실행이 만든 작업은 기본 비서로 돌고 매번 새 대화다")
     void delegatedRunCreatesPerRunTask() {
         CurrentUser owner = member();

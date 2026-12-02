@@ -102,7 +102,6 @@ public class ProactiveScheduleService {
         return new ProactiveSchedule(
             task != null && task.state() == TaskState.ACTIVE,
             task == null ? DEFAULT_TIME : timeOf(task),
-            serviceTime.zone().getId(),
             task == null || task.state() != TaskState.ACTIVE ? null : task.nextFireAt(),
             last == null
                 ? null
