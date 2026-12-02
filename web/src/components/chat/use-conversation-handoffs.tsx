@@ -40,7 +40,8 @@ function idsFor(current: Ids | null, conversationId: string): Set<string> {
  * 대화의 화면 넘기기 카드와 옆 패널의 「내 브라우저」 탭을 잇는다. 동작은 `docs/features/browser/user-browser/README.md` 의 「대화 위 화면」 이 갖는다.
  *
  * <p>카드 목록은 `refreshKey` 가 바뀌면 다시 읽는다. 넘기기를 적거나 닫을 때 오는 대화 사건이 올린다. 처음 성공한 읽기의
- * 번호를 기억해, 그 뒤에 처음 보인 넘기기에서만 「내 브라우저」 탭을 저절로 연다. 주소의 `handoff=<이 대화 번호>`(알림 진입,
+ * 번호를 기억해, 그 뒤에 처음 보인 로그인 넘기기에서만 대화 안 로그인 카드로 간다. 새 넘기기가 와도 옆 패널은 열지 않고
+ * 사람이 카드의 단추로 연다(user-browser spec REQ2 개정, 사용자 2026-12-02). 주소의 `handoff=<이 대화 번호>`(알림 진입,
  * 옛 주소는 `handoff=open`)는 가장 최근 넘기기를 연다. 로그인 알림은 해당 대화의 로그인 카드로 옮기고 주소에서 진입 값을 지운다.
  */
 export function useConversationHandoffs({
@@ -115,10 +116,9 @@ export function useConversationHandoffs({
       );
       const known =
         seen.current?.conversationId === conversationId ? seen.current : null;
-      // 처음 성공한 읽기의 카드는 이미 있던 것이라 열지 않는다. 그 뒤에 처음 보인 것 가운데 가장 최근 것을 연다.
+      // 처음 성공한 읽기의 카드는 이미 있던 것이라 건너뛴다. 그 뒤에 처음 보인 것 가운데 가장 최근 것이 로그인이면 그 카드로 간다.
       const fresh = known ? newHandoffs(known.ids, shown)[0] : undefined;
       if (writable && fresh?.need === "LOGIN") setLoginJump(fresh.handoffId);
-      else if (fresh) open(fresh);
       seen.current = {
         conversationId,
         ids: new Set([
@@ -142,7 +142,7 @@ export function useConversationHandoffs({
     return () => {
       stale = true;
     };
-  }, [conversationId, refreshKey, open, setPanelTarget, writable]);
+  }, [conversationId, refreshKey, setPanelTarget, writable]);
 
   const current =
     loaded !== null && loaded.conversationId === conversationId ? loaded : null;

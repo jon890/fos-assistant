@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ApprovalCard } from "@/components/chat/approval-card";
 import { ApprovalGroup } from "@/components/chat/approval-group";
 import { grouped } from "@/components/chat/approval-grouping";
@@ -37,18 +37,16 @@ type Loaded = {
  *
  * <p>상태(읽은 줄, 펼친 묶음, 「모두 승인」 진행, 닫은 카드, 원고 저장)는 대화 화면이 이 훅으로 든다. 패널을 닫거나 탭을 옮겨도 「모두 승인」 이 끝까지 돌고 펼친 묶음이 남는다. 같은 도구로 기다리는 줄이 여럿이면 `ApprovalGroup` 한 묶음으로 보인다.
  * <p>`attached` 의 줄은 맡긴 일 카드 안에 그리므로 이 영역과 수에서 빼고 `renderAttached` 로 그 카드에 그린다(mobile-default-chat spec DECISION19).
- * <p>대화나 `refreshKey` 가 바뀌면 다시 읽는다. 처음 성공한 읽기의 번호에 없는 `PENDING` 줄이 보이면 `onFresh` 를 부른다. 보일 줄이 없으면 `view` 가 null 이고, `executing` 은 실행 중인 줄의 플러그인이다. 읽지 못해도 대화를 막지 않게 앞 목록을 둔다.
+ * <p>대화나 `refreshKey` 가 바뀌면 다시 읽는다. 새 승인 줄이 보여도 옆 패널을 열지 않는다(user-browser spec REQ9 개정, 사용자 2026-12-02). 보일 줄이 없으면 `view` 가 null 이고, `executing` 은 실행 중인 줄의 플러그인이다. 읽지 못해도 대화를 막지 않게 앞 목록을 둔다.
  */
 export function useApprovalList({
   conversationId,
   refreshKey,
-  onFresh,
   attached = NONE,
   onChanged,
 }: {
   conversationId: string | null;
   refreshKey: number;
-  onFresh: () => void;
   attached?: ReadonlySet<string>;
   /** 승인이나 거절이 성공해 줄이 바뀌면 부른다. 기본 대화가 다른 대화의 기다리는 수를 다시 읽는다 */
   onChanged?: () => void;
@@ -76,50 +74,11 @@ export function useApprovalList({
   const [openedFor, setOpenedFor] = useState<string | null>(null);
   const jobs = useContentDraftJobs(conversationId, refreshKey + reloads);
   const bulk = useBulkApproval(replace, () => setReloads((count) => count + 1));
-  /** 처음 성공한 읽기부터 본 줄 번호다. 여기에 없는 `PENDING` 줄이 새 승인이다. */
-  const seenIds = useRef<{ conversationId: string; ids: Set<string> } | null>(
-    null,
-  );
-  const onFreshRef = useRef(onFresh);
-  useEffect(() => {
-    onFreshRef.current = onFresh;
-  }, [onFresh]);
-
   useEffect(() => {
     if (conversationId === null) return;
     let stale = false;
     void readConnectorActions(conversationId).then((result) => {
-      const known =
-        seenIds.current?.conversationId === conversationId
-          ? seenIds.current.ids
-          : null;
-      if (stale) {
-        // 다음 읽기가 앞질러 버려진 첫 읽기도 그때 이미 있던 줄을 알려 준다. 새 승인 판정의 기준이 아직 없을 때만 쓴다.
-        // 그러지 않으면 첫 읽기 중에 온 승인 사건이 다음 읽기를 첫 읽기로 만들어 새 승인을 이미 있던 것으로 본다.
-        if (result.ok && known === null)
-          seenIds.current = {
-            conversationId,
-            ids: new Set(result.data.map((action) => action.actionId)),
-          };
-        return;
-      }
-      if (result.ok) {
-        if (
-          known &&
-          result.data.some(
-            (action) =>
-              action.status === "PENDING" && !known.has(action.actionId),
-          )
-        )
-          onFreshRef.current();
-        seenIds.current = {
-          conversationId,
-          ids: new Set([
-            ...(known ?? []),
-            ...result.data.map((action) => action.actionId),
-          ]),
-        };
-      }
+      if (stale) return;
       // 한 번 못 읽었다고 떠 있던 카드를 치우지 않는다. 같은 대화의 앞선 목록을 그대로 둔다.
       setLoaded((current) =>
         result.ok

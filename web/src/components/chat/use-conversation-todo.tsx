@@ -128,7 +128,6 @@ export function useConversationTodo({
   const approvals = useApprovalList({
     conversationId,
     refreshKey,
-    onFresh: openTodo,
     attached: attachedApprovals,
   });
   const handoffs = useConversationHandoffs({
