@@ -160,6 +160,9 @@ Hermes 의 하위 에이전트는 부모 run 보다 오래 살 수 있다. 그�
 | Control Plane 이 다시 떴다 | 등록은 데이터베이스에 있어 그대로 쓴다 |
 | 부모 turn 이 끝난 뒤 하위 에이전트가 결과물을 썼다 | 파일은 대화 폴더에 남지만 어느 답에도 묶이지 않는다. 답에 묶는 것은 turn 이 끝날 때 폴더를 훑는 방식이다 |
 
+끝 소식(`subagent_stop`)은 깨울 자식(`wake_eligible`)이 아닌 등록에도 `stopped_at` 을 적는다. 깨우기는 지금처럼 깨울 자식의 줄만 본다.
+연결 값 받기는 이 판정에 조건을 하나 더한다. 등록된 하위 에이전트 session 은 끝 소식이 없고 등록 뒤 내장 위임 기한(1시간)이 지나지 않았을 때만 지금 도는 것으로 본다. 루트 session 은 `RUNNING` 인 실행만 받는 위 판정 그대로다(`SessionOwnerResolver.resolveRunning`, [사용자 비밀값 보관 설계](../user-secret-store/design.md) 의 "지금 도는 실행").
+
 #### 도구 판정에 답할 때
 
 fos-ctx 는 안전 목록 밖의 도구 호출마다 `POST /internal/hermes/tool-guard` 로 그 session 이 사건 살펴보기 트리인지 묻는다([ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md)). 인증은 위와 같은 profile 토큰이고, 본문과 서명은 [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md) 의 「도구 판정」 이 갖는다.
