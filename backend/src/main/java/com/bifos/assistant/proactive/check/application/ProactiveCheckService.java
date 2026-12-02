@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.application.dto.ProactiveCheckEnded;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.agent.application.AgentService;
@@ -88,6 +89,7 @@ public class ProactiveCheckService {
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final BackgroundTasks backgroundTasks;
+    private final ServiceTimeProperties serviceTime;
 
 
     /**
@@ -426,6 +428,7 @@ public class ProactiveCheckService {
             reportFactory,
             chat,
             clock,
-            backgroundTasks);
+            backgroundTasks,
+            serviceTime);
     }
 }

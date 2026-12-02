@@ -6,8 +6,7 @@ import java.time.Instant;
  * 사용자의 아침 브리핑 설정이다.
  *
  * @param time {@code HH:mm}
- * @param timezone 서비스 시간대 이름
  * @param nextFireAt 다음 예정 시각. 꺼졌으면 null
  */
-public record BriefingSetting(boolean enabled, String time, String timezone, Instant nextFireAt) {
+public record BriefingSetting(boolean enabled, String time, Instant nextFireAt) {
 }

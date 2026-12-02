@@ -1,0 +1,30 @@
+{
+  "name": "pr3",
+  "description": "서버와 화면의 시간대 값 통합",
+  "pr_scope": "설계 PR3의 시간대 계산과 호환용 응답을 정리한다.",
+  "deferred": [],
+  "status": "pending",
+  "created_at": "2026-12-02",
+  "spec": "docs/features/platform/service-timezone/spec.md",
+  "design": "docs/features/platform/service-timezone/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": [
+    "REQ5",
+    "REQ6",
+    "REQ7"
+  ],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ5",
+        "REQ6",
+        "REQ7"
+      ]
+    }
+  ]
+}

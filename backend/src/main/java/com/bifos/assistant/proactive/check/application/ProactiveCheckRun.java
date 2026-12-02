@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
@@ -21,7 +22,6 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -81,8 +81,6 @@ public class ProactiveCheckRun implements CheckTurn {
     static final String NO_RECENT_SUGGESTIONS = "최근 제안이 없다.";
     static final String BRIEFING_OPENING = "아침 브리핑을 시작한다. Control Plane 지시대로 오늘 아침에 처리하면 좋을 것을 골라 알린다.";
 
-    private static final ZoneId BRIEFING_ZONE = ZoneId.of("Asia/Seoul");
-
     private final ProactiveCheck check;
     private final boolean renewSession;
     /** 사건 실행이 살펴볼 새 항목이다. 다른 계기는 null 이다. */
@@ -126,7 +124,8 @@ public class ProactiveCheckRun implements CheckTurn {
         CheckReportFactory reportFactory,
         ChatService chat,
         Clock clock,
-        BackgroundTasks backgroundTasks) {
+        BackgroundTasks backgroundTasks,
+        ServiceTimeProperties serviceTime) {
     }
 
 
@@ -189,7 +188,7 @@ public class ProactiveCheckRun implements CheckTurn {
 
     /** 아침 브리핑의 입력이다. 시각과 맡길 수 있는 에이전트 code 만 넣는다. 기억 문맥은 지시문의 Memory 구역이 준다. */
     private String briefingInput(Instant now) {
-        return BRIEFING_OPENING + "\n\n지금 시각: " + now.atZone(BRIEFING_ZONE).toLocalDateTime().withNano(0) + " (Asia/Seoul)"
+        return BRIEFING_OPENING + "\n\n지금 시각: " + now.atZone(deps.serviceTime().zone()).toLocalDateTime().withNano(0) + " (" + deps.serviceTime().name() + ")"
             + "\n\n이번에 맡길 수 있는 에이전트 code: " + String.join(", ", delegates);
     }
 

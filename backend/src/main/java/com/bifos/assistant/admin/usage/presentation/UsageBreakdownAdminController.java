@@ -1,5 +1,6 @@
 package com.bifos.assistant.admin.usage.presentation;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -8,7 +9,6 @@ import com.bifos.assistant.admin.usage.presentation.UsageBreakdownAdminDtos.Brea
 import com.bifos.assistant.admin.usage.presentation.UsageBreakdownAdminDtos.BreakdownView;
 import java.time.Instant;
 import java.time.YearMonth;
-import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -24,10 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class UsageBreakdownAdminController {
 
     /** 가족이 사는 곳의 달력으로 달을 끊는다. {@code UsageController}, {@code AdminOverviewService} 와 같은 시간대이므로 바꾸면 함께 고친다. */
-    private static final ZoneId HOUSEHOLD_ZONE = ZoneId.of("Asia/Seoul");
 
     private final CurrentUserProvider currentUser;
     private final UsageSummaryService summaries;
+    private final ServiceTimeProperties serviceTime;
 
 
     /**
@@ -48,8 +48,8 @@ public class UsageBreakdownAdminController {
     public BreakdownView breakdown(@RequestParam String axis, @RequestParam(required = false) String month) {
         Long userId = currentUser.requireAdmin().id();
         YearMonth target = parseMonth(month);
-        Instant from = target.atDay(1).atStartOfDay(HOUSEHOLD_ZONE).toInstant();
-        Instant to = target.plusMonths(1).atDay(1).atStartOfDay(HOUSEHOLD_ZONE).toInstant();
+        Instant from = target.atDay(1).atStartOfDay(serviceTime.zone()).toInstant();
+        Instant to = target.plusMonths(1).atDay(1).atStartOfDay(serviceTime.zone()).toInstant();
         return new BreakdownView(axis, target.toString(), "USD", rows(axis, userId, from, to));
     }
 
@@ -65,7 +65,7 @@ public class UsageBreakdownAdminController {
                     .map(BreakdownRow::ofModel)
                     .toList();
             case "day" ->
-                summaries.byDay(userId, from, to, HOUSEHOLD_ZONE).stream()
+                summaries.byDay(userId, from, to, serviceTime.zone()).stream()
                     .map(BreakdownRow::ofDay)
                     .toList();
             case "fingerprint" ->
@@ -79,9 +79,9 @@ public class UsageBreakdownAdminController {
     }
 
 
-    private static YearMonth parseMonth(String month) {
+    private YearMonth parseMonth(String month) {
         if (month == null || month.isBlank()) {
-            return YearMonth.now(HOUSEHOLD_ZONE);
+            return YearMonth.now(serviceTime.zone());
         }
         try {
             return YearMonth.parse(month);

@@ -25,7 +25,7 @@ async function errorOf(response: Response, fallback: string): Promise<string> {
 }
 
 /**
- * 설정의 「아침 브리핑」 이다(docs/features/chat/single-chat-ui/spec.md 의 REQ11). 켜짐과 시각을 읽고 저장한다. 시간대는 Asia/Seoul 로 정해져 있다.
+ * 설정의 「아침 브리핑」 이다(docs/features/chat/single-chat-ui/spec.md 의 REQ11). 켜짐과 시각을 읽고 저장한다. 서비스 시간대를 따른다.
  */
 export function BriefingSettings() {
   const [setting, setSetting] = useState<BriefingSetting | null>(null);

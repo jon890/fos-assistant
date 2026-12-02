@@ -193,7 +193,7 @@ public class BriefingSchedules implements FirstSignInListener {
 
     private BriefingSetting view(Task task) {
         boolean enabled = task.state() == TaskState.ACTIVE;
-        return new BriefingSetting(enabled, ProactiveScheduleService.timeOf(task), serviceTime.zone().getId(), enabled ? task.nextFireAt() : null);
+        return new BriefingSetting(enabled, ProactiveScheduleService.timeOf(task), enabled ? task.nextFireAt() : null);
     }
 
 

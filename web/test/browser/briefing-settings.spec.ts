@@ -7,7 +7,6 @@ import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 type Setting = {
   enabled: boolean;
   time: string;
-  timezone: string;
   nextFireAt: string | null;
 };
 
@@ -35,7 +34,6 @@ async function fakeBriefing(page: Page, initial: Setting) {
 const DEFAULT: Setting = {
   enabled: true,
   time: "07:00",
-  timezone: "Asia/Seoul",
   nextFireAt: "2026-11-30T22:00:00Z",
 };
 

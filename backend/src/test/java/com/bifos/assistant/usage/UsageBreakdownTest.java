@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doCallRealMethod;
@@ -75,7 +76,7 @@ class UsageBreakdownTest {
         executions.deleteAll();
         career = agent(CAREER_CODE, "진로 비서");
         chore = agent(CHORE_CODE, "집안일 비서");
-        controller = new UsageBreakdownAdminController(currentUser, summaries);
+        controller = new UsageBreakdownAdminController(currentUser, summaries, new ServiceTimeProperties("Asia/Seoul"));
         when(currentUser.require()).thenReturn(new CurrentUser(USER_ID, "dad@example.com", "dad", 1L, UserRole.ADMIN));
         // 묶음 합계는 관리자만 받는다. 대역이어도 관리자 확인은 실제 판정을 타게 한다.
         doCallRealMethod().when(currentUser).requireAdmin();
@@ -136,12 +137,13 @@ class UsageBreakdownTest {
     @Test
     @DisplayName("날짜 축도 가족이 사는 곳의 달력으로 하루를 끊는다")
     void dateAxisCutsDayByCalendarOfWhereFamilyLives() {
-        // 한국 시각으로는 9월 16일 오전 8시다. 세계 표준시로 끊으면 9월 15일이 된다.
-        save(career, Instant.parse("2026-09-15T23:00:00Z"), 10_000L, 100L, null);
+        save(career, Instant.parse("2026-09-15T14:59:59Z"), 10_000L, 100L, null);
+        save(career, Instant.parse("2026-09-15T15:00:00Z"), 20_000L, 100L, null);
 
         List<BreakdownRow> rows = controller.breakdown("day", MONTH).rows();
 
-        assertThat(rows).extracting(BreakdownRow::key).containsExactly("2026-09-16");
+        assertThat(rows).extracting(BreakdownRow::key).containsExactly("2026-09-15", "2026-09-16");
+        assertThat(rows).extracting(BreakdownRow::estimatedCostMicros).containsExactly(10_000L, 20_000L);
     }
 
 
