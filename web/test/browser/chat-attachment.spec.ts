@@ -333,18 +333,21 @@ test("20MB 를 넘는 파일은 올라가지 않고 알린다", async ({ page },
   await expect(page.getByTestId("attachment-notice")).toContainText("20MB");
 });
 
-test("이미지가 아닌 파일은 고르기에서 걸린다", async ({ page }, testInfo) => {
+test("사진과 문서가 아닌 파일은 고르기에서 걸린다", async ({ page }, testInfo) => {
   await openNewConversation(page, testInfo);
 
   await page.getByTestId("attachment-input").setInputFiles([
     {
-      name: "notes.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("hello"),
+      name: "archive.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from("PK"),
     },
   ]);
 
   await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
+  await expect(page.getByTestId("attachment-notice")).toContainText(
+    "PDF, DOCX, MD, TXT",
+  );
 });
 
 test("보관 기간이 지난 첨부는 자리를 남기고 알린다", async ({

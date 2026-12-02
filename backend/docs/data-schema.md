@@ -467,7 +467,9 @@ AAD 에 줄 번호와 대화, 대화 주인이 들어가 암호문을 다른 줄
 
 ### chat_attachment
 
-대화에 올린 사진 한 장이 한 행이다. 본문은 파일로 두고 여기에는 그 사진을 가리키는 것만 둔다([ADR-020](adr/ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md)).
+대화에 올린 사진 한 장이나 문서 하나가 한 행이다. 본문은 파일로 두고 여기에는 그 파일을 가리키는 것만 둔다([ADR-020](adr/ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md)).
+
+`content_type` 은 사진이면 `image/jpeg`, `image/png`, `image/gif`, `image/webp` 이고, 문서면 `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `text/markdown`, `text/plain` 이다. 문서 형식은 올린 이름의 확장자로 정해 적는다. `agent_delegate` 의 `with_user_message` 가 만든 원문 첨부도 `text/plain` 이고 올린 이름은 "보낸 글.txt" 다. 규칙은 [사진 첨부](../../docs/features/chat/attachment/README.md) 의 "대화 문서 첨부" 가 갖는다.
 
 `message_id` 가 비어 있으면 올렸지만 보내지 않은 것이고, 그 행도 `expires_at` 이 지나면 함께 지운다.
 `position` 은 같은 메시지에 붙인 사진의 고른 순서다. 화면, Hermes 입력, 사용자가 보는 사진 순번에 함께 쓰고, 지운 사진도 그 자리를 차지한다.

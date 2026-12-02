@@ -72,6 +72,7 @@ class AttachmentInspectAccessTest {
         when(attachments.findByIdAndConversationId(7L, 2L)).thenReturn(Optional.of(photo));
         when(photo.uploadedByUserId()).thenReturn(1L);
         when(photo.messageId()).thenReturn(3L);
+        when(photo.isPhoto()).thenReturn(true);
         when(photo.isVisible()).thenReturn(true);
         when(photo.expiresAt()).thenReturn(now.plusSeconds(1));
         when(attachments

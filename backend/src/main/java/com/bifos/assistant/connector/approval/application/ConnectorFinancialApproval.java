@@ -170,6 +170,11 @@ class ConnectorFinancialApproval {
                         feedback.record(entry(action, FeedbackEventType.EXECUTION_FAILED, FeedbackActor.SYSTEM).reason(action.errorCode()));
                     }
                 }
+                if (action.status() == ActionStatus.FAILED || action.status() == ActionStatus.UNKNOWN) {
+                    // 같은 오류 어휘라도 claim 을 썼는지와 응답을 받았는지로 실패한 단계를 가린다. 인자와 결과 글은 남기지 않는다.
+                    log.warn("금융 실행이 성공 없이 끝났다 actionId={} status={} errorCode={} claimed={} responded={}", actionId,
+                        action.status(), action.errorCode(), row.consumedAt() != null, executed != null);
+                }
                 if (toolDelivers && action.resultDeliveredAt() == null) {
                     action.markDelivered(clock.instant());
                 }

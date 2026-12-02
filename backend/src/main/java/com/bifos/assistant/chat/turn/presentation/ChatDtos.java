@@ -226,14 +226,16 @@ public final class ChatDtos {
 
     /**
      * 첨부 한 장이다. 본문과 주소를 담지 않는다. 화면이 대화의 공개 식별자와 첨부 번호로 본문 경로를 만든다.
+     * @param contentType 저장한 형식. 화면이 {@code image/} 로 시작하면 사진, 아니면 문서 칩으로 그린다
      * @param visible 아직 볼 수 있다. 보관 기간이 지났거나 사용자가 지웠으면 false
      * @param expiresAt 파일을 지울 시각
      */
-    public record AttachmentView(Long id, String originalName, long byteSize, boolean visible, Instant expiresAt) {
+    public record AttachmentView(Long id, String originalName, String contentType, long byteSize, boolean visible, Instant expiresAt) {
         static AttachmentView from(ChatAttachment attachment) {
             return new AttachmentView(
                 attachment.id(),
                 attachment.originalName(),
+                attachment.contentType(),
                 attachment.byteSize(),
                 attachment.isVisible(),
                 attachment.expiresAt());
