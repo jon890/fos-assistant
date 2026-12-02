@@ -309,7 +309,7 @@ class ChatServiceTest {
         for (var invalid : List.of(
             new ModelTierSelection(null, ModelTier.INSTANT),
             new ModelTierSelection(ModelSelectionMode.TIER, null))) {
-            assertThatThrownBy(() -> chat.chooseModelTier(dad, conversation.id(), invalid.mode(), invalid.tier()))
+            assertThatThrownBy(() -> chat.chooseModelTier(dad, conversation.id(), invalid.mode(), invalid.tier(), null))
                 .as("%s", invalid)
                 .isInstanceOfSatisfying(
                     ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
@@ -327,7 +327,7 @@ class ChatServiceTest {
         Conversation first = conversations.save(Conversation.startedForRoom(dad.id(), "첫 대화", agent.id(), Instant.now()));
         Conversation second = conversations.save(Conversation.startedForRoom(dad.id(), "다음 대화", agent.id(), Instant.now()));
 
-        chat.chooseModelTier(dad, first.id(), ModelSelectionMode.TIER, ModelTier.HIGH);
+        chat.chooseModelTier(dad, first.id(), ModelSelectionMode.TIER, ModelTier.HIGH, null);
 
         assertThat(users.findById(dad.id()).orElseThrow().modelDefaultTier()).isEqualTo(ModelTier.HIGH.name());
         assertThat(conversations.findById(second.id()).orElseThrow().modelSelectionMode())
@@ -336,6 +336,33 @@ class ChatServiceTest {
         assertThat(modelTiers.resolve(dad, conversations.findById(second.id()).orElseThrow(), agent).tier())
             .as("고르지 않은 다음 대화가 도는 칸")
             .isEqualTo(ModelTier.HIGH);
+    }
+
+
+    @Test
+    @DisplayName("범주와 칸은 대화와 사용자 기본에 한 쌍으로 저장되고 공용 범주를 고르면 두 곳의 범주가 함께 비워진다")
+    void categoryIsStoredWithTierInConversationAndUserDefault() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        Agent agent = agents.findByCode("dad").orElseThrow();
+        Conversation conversation = conversations.save(Conversation.startedForRoom(dad.id(), "범주 대화", agent.id(), Instant.now()));
+        transactions.executeWithoutResult(status -> conversations.chooseModelIfActive(
+            conversation.id(), dad.id(), ModelSelectionMode.TIER, ModelTier.MEDIUM, "personal-sub"));
+        Instant at = Instant.parse("2026-12-02T00:00:00Z");
+        transactions.executeWithoutResult(status -> {
+            assertThat(users.updateModelDefault(dad.id(), "MEDIUM", "personal-sub", at)).isEqualTo(1);
+            assertThat(users.updateModelDefault(dad.id(), "MEDIUM", "personal-sub", at.plusSeconds(1))).as("같은 쌍").isZero();
+        });
+        assertThat(conversations.findById(conversation.id()).orElseThrow().modelCategory()).isEqualTo("personal-sub");
+        assertThat(users.findById(dad.id()).orElseThrow().modelDefaultCategory()).isEqualTo("personal-sub");
+
+        // 이 그룹은 개인 구독 범주를 켜지 않아 대화의 범주는 공용으로 보인다. 공용 범주를 고르면 칸을 이어 쓰고 범주를 비운다.
+        chat.chooseModelTier(dad, conversation.id(), ModelSelectionMode.TIER, ModelTier.HIGH, "");
+
+        Conversation saved = conversations.findById(conversation.id()).orElseThrow();
+        assertThat(saved.modelCategory()).isNull();
+        assertThat(saved.modelTier()).isEqualTo(ModelTier.HIGH);
+        assertThat(users.findById(dad.id()).orElseThrow().modelDefaultCategory()).isNull();
+        assertThat(users.findById(dad.id()).orElseThrow().modelDefaultTier()).isEqualTo(ModelTier.HIGH.name());
     }
 
 
@@ -349,8 +376,8 @@ class ChatServiceTest {
         CurrentUser dad = member("dad@example.com", "dad");
         Agent agent = agents.findByCode("dad").orElseThrow();
         Conversation conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", agent.id(), Instant.now()));
-        transactions.executeWithoutResult(status -> conversations.chooseModelTierIfActive(
-            conversation.id(), dad.id(), ModelSelectionMode.TIER, ModelTier.INSTANT));
+        transactions.executeWithoutResult(status -> conversations.chooseModelIfActive(
+            conversation.id(), dad.id(), ModelSelectionMode.TIER, ModelTier.INSTANT, null));
         groupSettings.save(GroupSetting.of(
             dad.groupId(), GroupSetting.MODEL, "{\"version\":99}", Instant.parse("2026-11-01T00:00:00Z")));
 

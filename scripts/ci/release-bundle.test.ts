@@ -53,7 +53,7 @@ test("gateway 입력은 Hermes 가 읽는 경로가 바뀔 때만 달라지고, 
   assert.equal(gatewayInputs(dir, docs), value);
   assert.equal(gatewayInputs(dir, other), value);
 
-  for (const file of ["hermes/runtime/a.py", "connectors/career/plugin/a.ts", "connectors/gmail/a.ts", "hermes/plugins/fos-ctx/__init__.py"]) {
+  for (const file of ["connectors/career/plugin/a.ts", "connectors/gmail/a.ts", "hermes/plugins/fos-ctx/__init__.py"]) {
     const before = gatewayInputs(dir, execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim());
     const after = commit(file, "changed\n");
     assert.notEqual(gatewayInputs(dir, after), before, file);
@@ -62,7 +62,7 @@ test("gateway 입력은 Hermes 가 읽는 경로가 바뀔 때만 달라지고, 
 });
 
 test("지금 저장소에는 gateway 입력 경로가 모두 있다", () => {
-  for (const entry of ["hermes/plugins", "hermes/runtime", "connectors", "backend/src/main/java/com/bifos/assistant/mcp"]) {
+  for (const entry of ["hermes/plugins", "connectors", "backend/src/main/java/com/bifos/assistant/mcp"]) {
     assert.ok(GATEWAY_INPUT_PATHS.includes(entry), entry);
     assert.ok(existsSync(join(ROOT, entry)), entry);
   }

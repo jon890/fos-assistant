@@ -47,14 +47,15 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     Optional<AppUser> findByIdForUpdate(@Param("id") Long id);
 
 
+    /** 사용자 기본 범주와 단계를 한 쌍으로 바꾼다. 둘 다 그대로면 줄을 건드리지 않고 0 을 돌려준다. 범주가 null 이면 공용 범주다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update AppUser u set u.modelDefaultTier = :tier, u.updatedAt = :at
-            where u.id = :userId and (u.modelDefaultTier <> :tier
-                or (u.modelDefaultTier is null and :tier is not null)
-                or (u.modelDefaultTier is not null and :tier is null))
+            update AppUser u set u.modelDefaultTier = :tier, u.modelDefaultCategory = :category, u.updatedAt = :at
+            where u.id = :userId and (coalesce(u.modelDefaultTier, '') <> coalesce(:tier, '')
+                or coalesce(u.modelDefaultCategory, '') <> coalesce(:category, ''))
             """)
-    int updateModelDefaultTier(@Param("userId") Long userId, @Param("tier") String tier, @Param("at") Instant at);
+    int updateModelDefault(
+        @Param("userId") Long userId, @Param("tier") String tier, @Param("category") String category, @Param("at") Instant at);
 
 
     /**

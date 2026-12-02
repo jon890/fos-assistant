@@ -196,10 +196,17 @@ final class HttpHermesConnectorGuard {
     }
 
 
+    /**
+     * 승인한 실행을 한 번 보낸다. 성공이 아닌 결과마다 HTTP 상태와 고정 이유를 진단 줄로 남긴다. 같은 {@code unavailable} 이라도
+     * 대시보드가 실행 전에 거절했는지, 플러그인이 선언한 오류로 끝났는지, 응답을 잃었는지를 이 줄로 가린다. 본문, 인자, ticket,
+     * cause 는 남기지 않고 선언된 오류 코드만 남긴다.
+     */
     static CallResult execute(RestClient client, String base, String token, String connector, ObjectNode body) {
         if (body == null) {
+            log.warn("커넥터 실행 HTTP 를 보내지 않았다 connector={} reason=body", connector);
             return CallResult.failure(ConnectorCallError.INVALID_INPUT);
         }
+        int status = 0;
         try {
             var response = client.post()
                 .uri(base + "/api/connectors/{id}/execute", connector)
@@ -210,36 +217,52 @@ final class HttpHermesConnectorGuard {
                 .onStatus(HttpStatusCode::isError, (request, ignored) -> {
                 })
                 .toEntity(String.class);
-            int status = response.getStatusCode().value();
+            status = response.getStatusCode().value();
             if (Set.of(400, 401, 404).contains(status) || (status == 409 && body.has("execution"))) {
+                // 대시보드가 플러그인을 띄우기 전에 거절했다. 상태로 어느 검사인지 가린다(400 본문 모양, 401 profile, 404 설치, 409 금융 보호 맥락).
+                log.warn("커넥터 실행 HTTP 가 실행 전에 거절됐다 connector={} status={} reason=rejected", connector, status);
                 return CallResult.failure(ConnectorCallError.UNAVAILABLE);
             }
             if (status == 504 && response.getBody() != null) {
                 // 결과를 모른다. 커넥터가 선언한 코드와 재시도 식별자만 다시 검증해 싣는다(ADR-20261013 unknown-retry-key).
-                throw new ConnectorExecutionUnknown(ConnectorUnknownDetail.fromAnswer(MAPPER.readTree(response.getBody()))
-                    .orElse(null));
+                var detail = ConnectorUnknownDetail.fromAnswer(MAPPER.readTree(response.getBody())).orElse(null);
+                log.warn("커넥터 실행 HTTP 가 결과를 모른다 connector={} status=504 reason={}", connector,
+                    detail == null ? "timeout_or_after_send" : "declared_unknown");
+                throw new ConnectorExecutionUnknown(detail);
             }
             if (status != 200 || response.getBody() == null) {
+                log.warn("커넥터 실행 HTTP 가 결과를 모른다 connector={} status={} reason=status", connector, status);
                 throw new ConnectorExecutionUnknown();
             }
             JsonNode answer = MAPPER.readTree(response.getBody());
             if (!answer.path("ok").isBoolean()) {
+                log.warn("커넥터 실행 HTTP 가 결과를 모른다 connector={} status=200 reason=shape", connector);
                 throw new ConnectorExecutionUnknown();
             }
             if (answer.path("ok").booleanValue()) {
                 JsonNode result = answer.get("result");
                 if (result == null || result.isNull()) {
+                    log.warn("커넥터 실행 HTTP 가 결과를 모른다 connector={} status=200 reason=no_result", connector);
                     throw new ConnectorExecutionUnknown();
                 }
                 return CallResult.success(result).withReadOnly(readOnly(answer));
             }
-            return CallResult.failure(
-                ConnectorCallError.fromWord(answer.path("error").asString())
-                    .orElseThrow(ConnectorExecutionUnknown::new),
-                ConnectorErrorDetail.fromAnswer(answer).orElse(null)).withReadOnly(readOnly(answer));
+            var error = ConnectorCallError.fromWord(answer.path("error").asString()).orElse(null);
+            if (error == null) {
+                log.warn("커넥터 실행 HTTP 가 결과를 모른다 connector={} status=200 reason=error_word", connector);
+                throw new ConnectorExecutionUnknown();
+            }
+            var detail = ConnectorErrorDetail.fromAnswer(answer).orElse(null);
+            // 선언된 코드가 없으면 대시보드가 도구를 부르기 전에 멈춘 것이다(자식 실행 실패, 호출 한도 등).
+            log.warn("커넥터 실행이 실패로 끝났다 connector={} error={} code={}", connector, error.word(),
+                detail == null ? "-" : detail.code());
+            return CallResult.failure(error, detail).withReadOnly(readOnly(answer));
         } catch (ConnectorExecutionUnknown unknown) {
             throw unknown;
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            // 응답을 잃었다. 상태가 0 이면 연결이나 읽기 시간 제한이다. 예외 메시지에는 주소가 섞일 수 있어 종류만 남긴다.
+            log.warn("커넥터 실행 HTTP 가 결과를 모른다 connector={} status={} reason={} kind={}", connector, status,
+                status == 0 ? "transport" : "unreadable", failure.getClass().getSimpleName());
             throw new ConnectorExecutionUnknown();
         }
     }

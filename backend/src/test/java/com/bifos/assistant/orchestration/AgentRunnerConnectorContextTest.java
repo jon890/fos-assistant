@@ -1,5 +1,8 @@
 package com.bifos.assistant.orchestration;
 
+import java.util.Optional;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
+import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
@@ -83,6 +86,7 @@ class AgentRunnerConnectorContextTest {
     private final HermesRunsClient hermes = mock(HermesRunsClient.class);
     private final ExecutionRecorder executions = mock(ExecutionRecorder.class);
     private final ModelTierService modelTiers = mock(ModelTierService.class);
+    private final ModelCategoryAvailability categories = mock(ModelCategoryAvailability.class);
     private final ProactiveCheckRepository proactiveChecks = mock(ProactiveCheckRepository.class);
     private final AgentExecutionRepository executionRepository = mock(AgentExecutionRepository.class);
     private static final String DATE_LINE = "오늘은 2026년 10월 1일 목요일이다(한국 시간).";
@@ -100,6 +104,8 @@ class AgentRunnerConnectorContextTest {
         when(started.id()).thenReturn(3L);
         when(completed.id()).thenReturn(3L);
         when(modelTiers.resolve(any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(modelTiers.resolveDelegated(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(modelTiers.resolveAutomatic(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
         when(executions.start(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
             .thenReturn(started);
         when(executions.complete(any(), any(), any(), any())).thenReturn(completed);
@@ -130,6 +136,7 @@ class AgentRunnerConnectorContextTest {
                 DelegationProperties.class,
                 new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 100, Duration.ofSeconds(20), Duration.ZERO))),
             modelTiers,
+            categories,
             Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC),
             mock(UserExecutionLimiter.class),
             proactiveChecks,
@@ -142,7 +149,8 @@ class AgentRunnerConnectorContextTest {
     @DisplayName("위임 실행은 해석한 단계 값을 보내고 요청·제출 시각을 기록한다")
     void sendsResolvedTierAndRecordsRequestAndSubmission() {
         ModelChoice choice = ModelChoice.of("openai-codex", "example-deep", "high");
-        when(modelTiers.resolve(any(), any(), any())).thenReturn(new ResolvedModelTier(choice, ModelTier.HIGH));
+        when(modelTiers.resolveDelegated(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(choice, ModelTier.HIGH));
+        when(modelTiers.resolveAutomatic(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(choice, ModelTier.HIGH));
 
         run(agent(), null, null);
 
@@ -295,6 +303,70 @@ class AgentRunnerConnectorContextTest {
         verify(executions)
             .start(any(), any(), any(), any(), any(), snapshot.capture(), any(), any(), any(), any(), any(), any());
         return snapshot.getValue();
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 연 맡김은 단계가 있든 없든 공용 범주로 해석한다")
+    void unattendedRunsResolveShared() {
+        runWith(null, ModelTier.HIGH, false);
+        runWith(null, null, true);
+
+        verify(modelTiers).resolveAutomatic(any(), any(), any(), eq(ModelTier.HIGH));
+        verify(modelTiers).resolveAutomatic(any(), any(), any(), isNull());
+        verify(modelTiers, never()).resolveDelegated(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("부모가 개인 구독 provider 로 돌았으면 그 범주와 단계를 자식 해석에 넘긴다")
+    void parentPersonalCategoryIsInherited() {
+        AgentExecution parent = mock(AgentExecution.class);
+        when(parent.provider()).thenReturn("personal-provider");
+        when(parent.modelTier()).thenReturn("PRO");
+        when(executionRepository.findById(7L)).thenReturn(Optional.of(parent));
+        when(categories.categoryOfProvider("personal-provider")).thenReturn(Optional.of("personal-sub"));
+
+        runWith(7L, null, false);
+
+        verify(modelTiers).resolveDelegated(any(), any(), any(), eq(new CategoryChoice("personal-sub", ModelTier.PRO)));
+    }
+
+
+    @Test
+    @DisplayName("부모가 공용 provider 로 돌았으면 공용 범주로 해석하고 부모 없는 사람의 맡김은 대화의 범주를 따른다")
+    void sharedParentAndUnparentedRuns() {
+        AgentExecution parent = mock(AgentExecution.class);
+        when(parent.provider()).thenReturn("openai-codex");
+        when(executionRepository.findById(8L)).thenReturn(Optional.of(parent));
+        when(categories.categoryOfProvider("openai-codex")).thenReturn(Optional.empty());
+
+        runWith(8L, null, false);
+        runWith(null, null, false);
+
+        verify(modelTiers).resolveAutomatic(any(), any(), any(), isNull());
+        verify(modelTiers).resolveDelegated(any(), any(), any(), isNull());
+    }
+
+
+    private void runWith(Long parentExecutionId, ModelTier tier, boolean unattended) {
+        runner.run(
+            user,
+            Conversation.startedBy(user.id(), "대화", 2L, Instant.now()),
+            agent(),
+            "일",
+            parentExecutionId,
+            parentExecutionId,
+            RunSession.fresh(),
+            execution -> {
+            },
+            (execution, runId) -> {
+            },
+            () -> false,
+            null,
+            null,
+            tier,
+            unattended);
     }
 
 

@@ -1,0 +1,230 @@
+import { expect, test } from "./fixtures.ts";
+import type {
+  Locator,
+  Page,
+} from "../../node_modules/@playwright/test/index.js";
+
+/**
+ * 입력창의 범주 고르기다(Claude 구독 스펙 REQ14).
+ *
+ * <p>검사용 그룹에는 개인 구독 범주가 없고 사용자에게 토큰도 없다. 그룹 설정이나 사용자 기본값을 바꾸면 같은 shard 의 다른 검사에
+ * 번지므로, 단계 목록 응답과 범주 저장만 대역으로 둔다. 범주와 단계를 정하는 규칙은 Control Plane 테스트가 본다.
+ */
+
+const PERSONAL = "personal-sub";
+
+type Tier = {
+  tier: string;
+  label: string;
+  provider: string | null;
+  model: string | null;
+  reasoningEffort: string | null;
+};
+
+function tier(code: string, label: string, model: string): Tier {
+  return { tier: code, label, provider: null, model, reasoningEffort: "high" };
+}
+
+const SHARED_TIERS = [
+  tier("INSTANT", "Instant", "shared-fast"),
+  tier("MEDIUM", "Medium", "shared-balanced"),
+  tier("HIGH", "High", "shared-deep"),
+];
+
+const PERSONAL_TIERS = [
+  tier("MEDIUM", "Medium", "personal-mid"),
+  tier("PRO", "Pro", "personal-top"),
+];
+
+const SHARED_CATEGORY = {
+  id: null,
+  name: "OpenAI",
+  nameSource: null,
+  kind: "SHARED",
+  available: true,
+  defaultTier: "MEDIUM",
+  tiers: SHARED_TIERS,
+};
+
+function trigger(page: Page): Locator {
+  return page.getByTestId("model-tier-picker");
+}
+
+function categories(page: Page): Locator {
+  return page.getByTestId("model-category-list");
+}
+
+function category(page: Page, name: string): Locator {
+  return categories(page).getByRole("radio", { name, exact: true });
+}
+
+function tierList(page: Page): Locator {
+  return page.getByTestId("model-tier-list").getByRole("radiogroup").last();
+}
+
+function isTierSave(url: URL): boolean {
+  return /\/api\/chat\/conversations\/[^/]+\/model-tier$/.test(url.pathname);
+}
+
+/** 단계 목록 응답을 주어진 범주로 바꾼다. 실제 응답의 나머지 칸은 그대로 둔다. */
+async function serveCategories(
+  page: Page,
+  listed: unknown[],
+  selectedCategory: string | null,
+): Promise<void> {
+  await page.route(
+    (url) => url.pathname === "/api/chat/model-tiers",
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({
+        response,
+        json: {
+          ...body,
+          tiers: SHARED_TIERS,
+          groupDefaultTier: "MEDIUM",
+          userDefaultTier: null,
+          categories: listed,
+          selectedCategory,
+        },
+      });
+    },
+  );
+}
+
+/** 범주 저장을 Control Plane 에 보내지 않고 저장된 대화 한 줄로 답한다. 범주를 바꾸면 그 범주의 기본 단계를 돌려준다. */
+async function fakeSaves(page: Page, bodies: unknown[]): Promise<void> {
+  await page.route(
+    (url) => isTierSave(url),
+    async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      const body = route.request().postDataJSON() as {
+        tier: string;
+        category: string;
+      };
+      bodies.push(body);
+      await route.fulfill({
+        json: {
+          id: new URL(route.request().url()).pathname.split("/").at(-2),
+          title: "새 대화",
+          agentCode: "browser",
+          agentName: "브라우저 비서",
+          updatedAt: new Date().toISOString(),
+          modelSelectionMode: "TIER",
+          modelTier: body.category === PERSONAL ? "MEDIUM" : "INSTANT",
+          purpose: "CHAT",
+          taskId: null,
+          taskTitle: null,
+        },
+      });
+    },
+  );
+}
+
+async function createConversation(page: Page): Promise<string> {
+  const created = await page.request.post("/api/chat/conversations", {
+    data: { agentCode: "browser" },
+  });
+  expect(
+    created.ok(),
+    `빈 대화를 만들지 못했다: ${created.status()}`,
+  ).toBeTruthy();
+  return ((await created.json()) as { conversationId: string }).conversationId;
+}
+
+async function openList(page: Page): Promise<void> {
+  await expect(trigger(page)).toBeEnabled();
+  await trigger(page).click();
+  await expect(page.getByTestId("model-tier-list")).toBeVisible();
+}
+
+test("범주가 둘이면 범주를 먼저 고르고 고른 범주의 단계가 보인다", async ({
+  page,
+}) => {
+  await serveCategories(
+    page,
+    [
+      SHARED_CATEGORY,
+      {
+        id: PERSONAL,
+        name: "구독",
+        nameSource: null,
+        kind: "PERSONAL",
+        available: true,
+        defaultTier: "MEDIUM",
+        tiers: PERSONAL_TIERS,
+      },
+    ],
+    null,
+  );
+  const bodies: unknown[] = [];
+  await fakeSaves(page, bodies);
+  const conversationId = await createConversation(page);
+  await page.goto(`/chat/${conversationId}`);
+
+  await expect(trigger(page)).toHaveText("OpenAI · Medium");
+  await openList(page);
+  await expect(category(page, "OpenAI")).toBeChecked();
+  await expect(tierList(page).getByRole("radio")).toHaveCount(3);
+
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      isTierSave(new URL(response.url())),
+  );
+  await category(page, "구독").check();
+  expect((await saved).ok()).toBeTruthy();
+
+  expect(bodies).toEqual([
+    { mode: "TIER", tier: "MEDIUM", category: PERSONAL },
+  ]);
+  await expect(category(page, "구독")).toBeChecked();
+  await expect(tierList(page).getByRole("radio")).toHaveCount(2);
+  await expect(
+    tierList(page).getByRole("radio", { name: "Medium", exact: true }),
+  ).toBeChecked();
+  await expect(trigger(page)).toHaveText("구독 · Medium");
+});
+
+test("토큰을 지운 대화는 쓸 수 없는 범주가 고른 상태로 보이고 공용으로 바꾸면 사라진다", async ({
+  page,
+}) => {
+  await serveCategories(
+    page,
+    [
+      SHARED_CATEGORY,
+      {
+        id: PERSONAL,
+        name: "구독",
+        nameSource: null,
+        kind: "PERSONAL",
+        available: false,
+        defaultTier: null,
+        tiers: [],
+      },
+    ],
+    PERSONAL,
+  );
+  const bodies: unknown[] = [];
+  await fakeSaves(page, bodies);
+  const conversationId = await createConversation(page);
+  await page.goto(`/chat/${conversationId}`);
+
+  await openList(page);
+  const unavailable = category(page, "구독(쓸 수 없음)");
+  await expect(unavailable).toBeChecked();
+  await expect(unavailable).toBeDisabled();
+
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      isTierSave(new URL(response.url())),
+  );
+  await category(page, "OpenAI").check();
+  expect((await saved).ok()).toBeTruthy();
+
+  expect(bodies).toEqual([{ mode: "TIER", tier: null, category: "" }]);
+  // 범주가 하나만 남으면 범주 고르기를 그리지 않고 지금처럼 단계만 보인다.
+  await expect(categories(page)).toHaveCount(0);
+  await expect(trigger(page)).toHaveText("Instant");
+});

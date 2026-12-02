@@ -143,7 +143,10 @@ class ChatTurnRunner {
 
             ResolvedModelTier resolved;
             try {
-                resolved = modelTiers.resolveForTurn(user, conversation, routed.agent(), tierOf(intent));
+                // 사용자가 보낸 turn 만 대화의 범주를 읽고 자동 turn 은 공용 범주로 돈다(Claude 구독 설계 DECISION15)
+                resolved = TurnIntent.followsConversationModel(intent)
+                    ? modelTiers.resolve(user, conversation, routed.agent())
+                    : modelTiers.resolveAutomatic(user, conversation, routed.agent(), tierOf(intent));
             } catch (RuntimeException ex) {
                 PendingTurn failed = chatTurnLifecycle.begin(
                     user,
