@@ -98,16 +98,16 @@ class EventWatchControllerTest extends EventWatchTestSupport {
             .andExpect(jsonPath("$[0].noun").value("메모"))
             .andExpect(jsonPath("$[0].enabled").value(false))
             .andExpect(jsonPath("$[0].available").value(true))
-            .andExpect(jsonPath("$[0].timezone").value("Asia/Seoul"));
+            .andExpect(jsonPath("$[0].timezone").doesNotExist());
 
         save(true, "")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.enabled").value(true))
-            .andExpect(jsonPath("$.timezone").value("Asia/Seoul"));
+            .andExpect(jsonPath("$.timezone").doesNotExist());
         Instant checkpoint = state().checkpoint();
         clock.set(clock.instant().plus(Duration.ofHours(1)));
 
-        save(true, "Asia/Seoul").andExpect(jsonPath("$.timezone").value("Asia/Seoul"));
+        save(true, "Asia/Seoul").andExpect(jsonPath("$.timezone").doesNotExist());
         assertThat(state().checkpoint()).as("다시 켜면 지점을 그대로 둔다").isEqualTo(checkpoint);
         save(true, "UTC")
             .andExpect(status().isBadRequest())

@@ -168,7 +168,7 @@ public record SkillFrontmatter(
      * 날짜처럼 보이는 값을 {@link java.util.Date} 로 바꾸지 않고 적힌 글자 그대로 둔다.
      *
      * <p>{@code description: 2024-01-01} 을 {@code Date} 로 읽으면 {@code Date.toString()} 이 실행 환경의 시간대로
-     * 옮긴 「Mon Jan 01 09:00:00 KST 2024」 가 되어, Hermes 의 {@code str()} 인 「2024-01-01」 과 화면의 설명도 글자
+     * 옮긴 「Mon Jan 01 00:00:00 UTC 2024」 가 되어, Hermes 의 {@code str()} 인 「2024-01-01」 과 화면의 설명도 글자
      * 수도 달라진다. 글자 그대로 두면 날짜와 {@code 2024-01-01 10:00:00} 같은 시각이 Hermes 와 같다. 시간대가 붙은
      * 값({@code 2024-01-01T10:00:00Z})은 Hermes 가 다른 모양으로 옮겨 몇 글자 다를 수 있다.
      */

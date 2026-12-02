@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.financial.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import com.bifos.assistant.connector.financial.application.dto.FinancialLimitValues;
 import com.bifos.assistant.connector.financial.domain.FinancialOrderLimit;
@@ -13,7 +14,6 @@ import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -33,7 +33,6 @@ import tools.jackson.databind.JsonNode;
 @Component
 @RequiredArgsConstructor
 public class FinancialOrderLimits {
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     // 결과를 모르는 UNKNOWN 도 센다. 빼면 응답을 잃은 주문만큼 하루 상한을 넘을 수 있다.
     private static final Set<ActionStatus> SPENT = Set.of(ActionStatus.EXECUTING, ActionStatus.SUCCEEDED, ActionStatus.UNKNOWN);
     private final LiveProperties<ConnectorFinancialProperties> properties;
@@ -42,6 +41,7 @@ public class FinancialOrderLimits {
     private final ConnectorActionExecutionRepository contents;
     private final TextCipher cipher;
     private final FinancialDigest digest;
+    private final ServiceTimeProperties serviceTime;
 
 
     /** 운영 최대치다. 사용자 값이 없을 때 적용하는 값과 같다. */
@@ -75,14 +75,14 @@ public class FinancialOrderLimits {
 
 
     /**
-     * 그 사용자가 KST 오늘 승인한 주문의 통화별 금액 합이다. 승인으로 넘어간 EXECUTING, SUCCEEDED, UNKNOWN 을 센다.
+     * 그 사용자가 서비스 시간대의 오늘 승인한 주문의 통화별 금액 합이다. 승인으로 넘어간 EXECUTING, SUCCEEDED, UNKNOWN 을 센다.
      * 실행 원문을 열지 못한 줄이 있으면 합계를 내지 않고 닫는다.
      *
      * @param ownActionId 합계에서 뺄 자기 승인 줄. 없으면 null
      */
     public Map<String, BigDecimal> spentToday(Long userId, Long ownActionId, Instant now) {
         var spent = new HashMap<String, BigDecimal>();
-        Instant from = now.atZone(KST).toLocalDate().atStartOfDay(KST).toInstant();
+        Instant from = now.atZone(serviceTime.zone()).toLocalDate().atStartOfDay(serviceTime.zone()).toInstant();
         for (var action : actions.findByUserIdAndRiskAndDecidedAtGreaterThanEqual(userId, ToolRisk.FINANCIAL, from)) {
             if (Objects.equals(action.id(), ownActionId) || !SPENT.contains(action.status())) {
                 continue;
