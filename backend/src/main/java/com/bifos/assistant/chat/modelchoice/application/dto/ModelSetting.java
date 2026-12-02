@@ -40,7 +40,6 @@ public record ModelSetting(
         }
     }
 
-
     /**
      * 개인 구독 범주 하나다.
      *

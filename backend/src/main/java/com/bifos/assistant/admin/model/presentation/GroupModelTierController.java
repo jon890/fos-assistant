@@ -4,6 +4,8 @@ import com.bifos.assistant.admin.model.presentation.ModelAdminDtos.ModelTierDefi
 import com.bifos.assistant.admin.model.presentation.ModelAdminDtos.PersonalCategoryRequest;
 import com.bifos.assistant.admin.model.presentation.ModelAdminDtos.UpdateGroupModelTiersRequest;
 import com.bifos.assistant.chat.modelchoice.application.GroupModelSettingService;
+import com.bifos.assistant.chat.modelchoice.application.dto.PersonalCategoryInput;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import jakarta.validation.Valid;
 import java.util.LinkedHashMap;
@@ -19,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 관리자가 그룹의 범주별 단계표와 그룹 기본 단계를 함께 저장한다. 읽기는 {@code GET /api/v1/admin/model-tiers} 다.
  *
- * <p>경로는 화면이 이미 부르는 {@code /api/v1/chat/model-tiers/group} 을 그대로 둔다. 관리자 확인은 서비스가 한다.
+ * <p>경로는 화면이 이미 부르는 {@code /api/v1/chat/model-tiers/group} 을 그대로 둔다.
  */
 @RestController
 @RequestMapping("/api/v1/chat")
@@ -33,7 +35,8 @@ public class GroupModelTierController {
     @PutMapping("/model-tiers/group")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void updateGroupModelTiers(@Valid @RequestBody UpdateGroupModelTiersRequest request) {
-        Map<String, GroupModelSettingService.PersonalCategoryInput> personal = null;
+        CurrentUser admin = currentUser.requireAdmin();
+        Map<String, PersonalCategoryInput> personal = null;
         if (request.personal() != null) {
             personal = new LinkedHashMap<>();
             for (Map.Entry<String, PersonalCategoryRequest> entry : request.personal().entrySet()) {
@@ -41,7 +44,7 @@ public class GroupModelTierController {
             }
         }
         groupSettings.save(
-            currentUser.require(),
+            admin,
             request.tiers().stream().map(ModelTierDefinitionRequest::toTier).toList(),
             request.defaultTier(),
             request.sharedName(),

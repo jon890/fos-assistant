@@ -1,10 +1,10 @@
 package com.bifos.assistant.admin.model.presentation;
 
-import com.bifos.assistant.chat.modelchoice.application.GroupModelSettingService;
 import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
+import com.bifos.assistant.chat.modelchoice.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ReasoningCapability;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -139,8 +139,8 @@ public final class ModelAdminDtos {
 
     public record PersonalCategoryRequest(boolean enabled, @NotNull List<@NotNull ModelTierDefinitionRequest> tiers) {
 
-        GroupModelSettingService.PersonalCategoryInput toInput() {
-            return new GroupModelSettingService.PersonalCategoryInput(
+        PersonalCategoryInput toInput() {
+            return new PersonalCategoryInput(
                 enabled, tiers.stream().map(ModelTierDefinitionRequest::toTier).toList());
         }
     }

@@ -41,7 +41,7 @@
 
 - `GroupModelTiers read(CurrentUser admin)`: 관리자가 아니면 `FORBIDDEN`. `ModelTierService.groupTiers` 와 같은 공용 칸에 위 새 칸을 채운다. `personal` 은 읽은 선언과 저장된 범주의 합집합이다. 저장만 되고 선언에 없으면 `declared` 거짓
 - `void save(CurrentUser user, List<ModelTierOptions.Tier> tiers, ModelTier defaultTier, String sharedName, Map<String, PersonalCategoryInput> personal)`: 관리자가 아니면 `FORBIDDEN`. 공용 칸은 `modelTiers.validatedTiers` 로 검증한다. 트랜잭션 밖에서 검증을 끝내고 `settings.update` 로 한 번에 쓴다
-- `PersonalCategoryInput(boolean enabled, List<ModelTierOptions.Tier> tiers)`. 검증 규칙
+- `dto/PersonalCategoryInput(boolean enabled, List<ModelTierOptions.Tier> tiers)`(서비스 안의 중첩 타입은 private 이어야 해서 dto 로 둔다). 검증 규칙
   - 칸 다섯이 한 번씩, provider 는 비어야 하고, 모델과 강도는 함께 있거나 함께 없다. 아니면 `VALIDATION_FAILED`
   - 저장된 값과 모델이나 강도가 다른 칸은 선언의 `models` 에 그 모델이 있고 강도가 그 모델의 `efforts` 에 있어야 한다. 선언을 읽지 못했거나 그 id 가 없으면 `VALIDATION_FAILED`
   - 저장된 값이 꺼짐(또는 없음)인데 `enabled` 가 참이면, 곧 켜는 저장이면 선언을 읽었고 그 id 가 있으며 `installable` 이어야 한다. 아니면 `VALIDATION_FAILED`. 이미 켜진 범주를 그대로 둔 저장은 이 조건을 보지 않는다(설계는 켜기만 막는다)
@@ -59,7 +59,7 @@
 
 - `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatController.java`, `ChatDtos.java`: `updateGroupModelTiers` 와 `UpdateGroupModelTiersRequest`, `ModelTierDefinitionRequest` 를 지운다
 - `backend/src/main/java/com/bifos/assistant/admin/model/presentation/ModelAdminDtos.java`: 위 두 record 를 옮기고 `String sharedName`, `Map<String, PersonalCategoryRequest> personal`(둘 다 nullable)을 더한다. `PersonalCategoryRequest(boolean enabled, @NotNull List<@NotNull ModelTierDefinitionRequest> tiers)`
-- `backend/src/main/java/com/bifos/assistant/admin/model/presentation/GroupModelTierController.java` 신규: `@RequestMapping("/api/v1/chat")` 의 `PUT /model-tiers/group` 이 `GroupModelSettingService.save` 를 부른다. 새 칸이 null 이면 null 로 넘긴다
+- `backend/src/main/java/com/bifos/assistant/admin/model/presentation/GroupModelTierController.java` 신규: `@RequestMapping("/api/v1/chat")` 의 `PUT /model-tiers/group` 이 첫 줄에서 `requireAdmin` 을 부르고(admin 엔드포인트 규칙) `GroupModelSettingService.save` 를 부른다. 새 칸이 null 이면 null 로 넘긴다
 
 ### 6. 그 경로를 쓰는 테스트
 
@@ -104,6 +104,7 @@ cd backend && ./gradlew archTest
 | `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelTierService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/dto/GroupModelTiers.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/GroupModelSettingService.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/dto/PersonalCategoryInput.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/chat/modelchoice/application/GroupModelCatalogService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatDtos.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatController.java` | 수정 |

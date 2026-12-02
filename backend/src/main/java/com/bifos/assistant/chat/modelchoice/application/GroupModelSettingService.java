@@ -3,6 +3,7 @@ package com.bifos.assistant.chat.modelchoice.application;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
+import com.bifos.assistant.chat.modelchoice.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -39,11 +40,6 @@ public class GroupModelSettingService {
     private final ModelSettingStore settings;
     private final ModelTierService modelTiers;
     private final ModelProviderDeclarations declarations;
-
-
-    /** 저장 요청의 개인 구독 범주 하나다. 칸의 provider 는 비어야 한다. */
-    public record PersonalCategoryInput(boolean enabled, List<ModelTierOptions.Tier> tiers) {
-    }
 
 
     /**
