@@ -49,6 +49,8 @@ Control Plane 과 웹은 플러그인 이름을 모른다(rule-65, `test/repo/co
 
 `assistant.json` 은 설치되는 파일이라 [플러그인 버전](../plugin-version/design.md)의 검사가 다섯 플러그인 모두의 버전 올림과 `CHANGELOG.md` 항목을 요구한다. 항목 줄은 "플러그인 소개 문구를 다듬었어요" 처럼 사용자 말로 쓴다.
 
+**자동 생성 자료.** `test/resources/connector-argument-catalog.json` 과 `connector-argument-masked-catalog.json` 이 Gmail, 네이버 블로그의 `description` 원문과 카탈로그 칸 목록을 담는다. `hermes/tests/test_connector_argument_labels.py` 가 `export_argument_catalog.py --check` 로 대조하므로 PR1(설명)과 PR2(`tier` 칸) 모두 이 자료를 다시 만든다. PR2 는 `test_connector_manifest.py` 의 카탈로그 칸 집합 단언에도 `tier` 를 더한다.
+
 **로그인 문구 검사.** `hermes/tests/test_connectors_contract.py` 가 저장소 플러그인의 `description` 에 `로그인` 과 `내 브라우저` 가 없는지 본다. 기준을 README 에만 두면 다음 플러그인이 같은 문구를 다시 쓴다.
 
 ### PR2 등급 선언
@@ -59,17 +61,16 @@ Control Plane 과 웹은 플러그인 이름을 모른다(rule-65, `test/repo/co
 | --- | --- |
 | `tier` | `"stable"` 이면 안정이다. 없거나 `"experimental"` 이면 실험이다. 그 밖의 값은 실험으로 읽고 대시보드가 경고 한 줄(플러그인 번호와 칸 이름)을 남긴다 |
 
-정규화는 `link_kind` 와 같은 방식이다. 틀린 값 하나로 플러그인을 카탈로그에서 빼지 않는다. 카탈로그는 도구 정책 판정과 바인딩 설치에도 쓰이기 때문이다.
+정규화는 `link_kind` 와 같되, 모르는 값에 경고 한 줄을 더한다. 틀린 값 하나로 플러그인을 카탈로그에서 빼지 않는다. 카탈로그는 도구 정책 판정과 바인딩 설치에도 쓰이기 때문이다.
 알 수 없는 값을 안정으로 올리지 않는 쪽이 기본이다. 안정 구역은 플러그인 관리자가 명시한 것만 보인다(스펙 REQ2 의 "등급 선언이 없으면 실험").
 
 | 플러그인 | 선언 |
 | --- | --- |
 | Gmail, 네이버 블로그, 네이버 쇼핑 | `"tier": "stable"` |
-| 토스증권, 커리어 | `"tier": "experimental"` |
-| 금융 워크벤치, 표준 플러그인(`assistant.json` 없음), 그 밖의 원격 플러그인 | 선언 없음. 실험으로 읽는다 |
+| 토스증권, 커리어, 금융 워크벤치, 표준 플러그인(`assistant.json` 없음), 그 밖의 원격 플러그인 | 선언 없음. 실험으로 읽는다 |
 
-저장소 플러그인은 두 값 가운데 하나를 반드시 적는다. `test_connectors_contract.py` 가 본다. 플러그인 관리자가 새 플러그인을 만들 때 등급을 정했다는 것을 선언에 남기려는 것이다. 다른 저장소의 플러그인은 선언하지 않아도 된다.
-다섯 플러그인 모두 `assistant.json` 이 바뀌므로 PR2 도 다섯의 버전을 올리고 `CHANGELOG.md` 항목을 쓴다.
+실험 플러그인은 `"experimental"` 을 따로 적지 않는다. 토스증권처럼 보호 선언이 있는 플러그인은 `assistant.json` 이 바뀔 때마다 열린 승인이 무효가 되므로(아래 "실패와 일관성"), 뜻이 같은 선언으로 그 비용을 한 번 더 치르지 않는다. `test_connectors_contract.py` 는 저장소 플러그인의 `tier` 가 있으면 두 값 가운데 하나인지 본다.
+PR2 는 안정 셋의 `assistant.json` 만 바꾸므로 그 셋의 버전을 올리고 `CHANGELOG.md` 항목을 쓴다.
 
 ### PR2 카탈로그 응답(대시보드 → Control Plane)
 
@@ -118,7 +119,7 @@ Control Plane 과 웹은 플러그인 이름을 모른다(rule-65, `test/repo/co
 트랜잭션과 경쟁은 해당 없다. 등급은 저장하지 않고 카탈로그를 읽을 때마다 선언에서 만든다.
 `tier` 가 틀리면 그 플러그인은 실험으로 보이고 나머지 동작은 그대로다. 카탈로그를 읽지 못하면 사용 사례 탭은 지금처럼 플러그인이 필요 없는 사례만 보인다.
 
-배포 순서는 상관없다.
+배포 순서는 결과의 정확성에 영향이 없고, 사이에 화면이 잠시 다르게 보일 뿐이다.
 
 | 배포 상태 | 결과 |
 | --- | --- |
@@ -128,6 +129,15 @@ Control Plane 과 웹은 플러그인 이름을 모른다(rule-65, `test/repo/co
 
 둘째 줄을 짧게 하려고 운영 배포는 대시보드 plugin 을 Control Plane 과 같은 배포나 그 앞에 둔다. 배포 절차는 운영 저장소가 갖는다.
 
+**보호 선언의 해시.** 대시보드 plugin 은 보호 선언(`execution_guard`)이 있는 플러그인의 `assistant.json` 전체를 해시해 `execution_guard_manifest_sha256` 로 낸다(`connector_guard.py`). `description` 과 `tier` 도 그 안에 든다. 바인딩에 저장된 해시와 다르면 준비가 거절된다(`connector_guard.py`, `connector_prepare.py`).
+
+| PR | 해시가 바뀌는 플러그인 | 결과 |
+| --- | --- | --- |
+| PR1 | 토스증권, 네이버 쇼핑 | 배포 때 열린 금융 승인과 구매 승인이 무효가 된다. 연결 자동 반영([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md))이 바인딩에 새 선언을 넣을 때까지 두 플러그인의 준비가 거절된다 |
+| PR2 | 네이버 쇼핑 | 같다. 토스증권은 선언을 바꾸지 않아 그대로다 |
+
+[토스증권 조건주문 설계](../tossinvest-conditional-order/design.md) 의 manifest 변경과 같은 비용이고 같은 방법으로 푼다. 두 PR 의 배포는 정기 작업과 열린 승인이 없는 시간에 한다. 배포한 뒤 두 플러그인의 바인딩이 새 선언을 받아 준비가 다시 되는지 확인하고, 자동 반영이 맞추지 못하면 첫 실제 사용 전에 연결을 다시 동기화한다. 배포 절차는 운영 저장소가 갖는다.
+
 카탈로그에서 빠진 연결(`available` 거짓)은 `NONE` 이라 실험 구역에 보인다. 안정 플러그인이 잠시 운영 목록에서 빠져도 그 연결은 실험 구역에서 상태 확인과 해제가 된다. 지금도 그 연결은 "쓸 수 없는" 표시로 따로 보이므로 등급이 바뀌는 것보다 연결을 놓치지 않는 쪽을 택한다.
 
 ## 검증 전략
@@ -135,21 +145,22 @@ Control Plane 과 웹은 플러그인 이름을 모른다(rule-65, `test/repo/co
 | ID | 경계와 환경 |
 | --- | --- |
 | REQ1 | `test_connectors_contract.py` 가 저장소 플러그인 `description` 의 로그인 문구를 본다. 다섯 문구는 diff 로 읽어 스펙 REQ1 의 기준(할 수 있는 일, 승인 범위, 네이버 쇼핑의 결제 범위)과 대조한다. 목록과 상세가 같은 칸을 그리는 것은 기존 웹 테스트가 본다. 로그인 카드는 PR1 이 바꾸지 않으므로 기존 대화 안 로그인 테스트가 계속 본다 |
-| REQ2 | 대시보드 plugin 테스트(`hermes/tests/test_connector_manifest.py` 쪽)가 `stable`, `experimental`, 없음, 틀린 값, 표준 플러그인을 보고, 계약 테스트가 저장소 플러그인의 선언 값을 본다. 금융 워크벤치 사본(`hermes/tests/fixtures/valuation-ontology/`)이 실험으로 나오는지 `test_connector_workbench_plugin.py` 가 본다. Control Plane 의 decoder 테스트가 같은 입력을 다시 정규화하는지 본다 |
+| REQ2 | 대시보드 plugin 테스트(`hermes/tests/test_connector_manifest.py` 쪽)가 `stable`, `experimental`, 없음, 틀린 값, 표준 플러그인을 보고, 계약 테스트가 저장소 플러그인의 선언 값이 두 값 가운데 하나인지 보고, 안정 셋의 선언은 diff 로 확인한다. 금융 워크벤치 사본(`hermes/tests/fixtures/valuation-ontology/`)이 실험으로 나오는지 `test_connector_workbench_plugin.py` 가 본다. Control Plane 의 decoder 테스트가 같은 입력을 다시 정규화하는지 본다 |
 | REQ3 | 웹 컴포넌트 테스트가 두 구역의 순서, 빈 구역과 탭이 빠지는 것, 탭 이동 뒤 주소의 질의가 그대로인 것, 실험 구역의 "연결하기" 를 본다. 대화 연결 PR3 과 합친 뒤의 필터 조합은 나중에 머지되는 PR 의 웹 테스트가 본다 |
 | REQ4 | `UseCases` 단위 테스트가 실험 플러그인의 사례가 연결 여부와 관계없이 두 묶음에서 빠지는 것과, 플러그인이 필요 없는 사례가 남는 것을 본다 |
 | REQ5 | Control Plane 테스트가 카탈로그에서 빠진 연결이 실험으로 나오는지 본다. 도구 정책, 바인딩, 승인 코드가 `tier` 를 읽지 않는 것은 diff 로 확인한다(`git grep` 으로 `tier` 의 사용처를 위 "책임과 경계" 표와 대조) |
 
-배포한 뒤 코디네이터가 "외부 서비스 연결" 화면의 두 구역과 탭, 사용 사례 탭을 한 번 확인한다. 대화 동작을 바꾸지 않으므로 품질 묶음 문항은 더하지 않는다.
+배포한 뒤 코디네이터가 "외부 서비스 연결" 화면의 두 구역과 탭, 사용 사례 탭을 한 번 확인한다. PR1 과 PR2 의 배포 뒤에는 위 "보호 선언의 해시" 의 플러그인이 연결 확인에서 준비된 상태로 돌아오는지도 본다. 대화 동작을 바꾸지 않으므로 품질 묶음 문항은 더하지 않는다.
 
 ## 다른 기능의 규칙 변경
 
 | 변경 | 고칠 파일 | 언제 |
 | --- | --- | --- |
 | 대표 설명의 기준 | [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 의 "assistant.json" 표 | PR1 |
-| `tier` 칸 | 같은 표, [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 칸 표에 `link_kind` 와 같은 규칙의 한 줄, [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 카탈로그 절 | PR2 |
+| `tier` 칸 | 같은 표, [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 칸 표에 `link_kind` 와 같은 규칙의 한 줄, [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 카탈로그 절. 이 README 는 rule-65 검사(`test/repo/connector-neutral.test.ts`)가 보는 `hermes/plugins` 아래라 서비스 이름을 예로 쓰지 않는다 | PR2 |
 | 사용 사례 묶음에서 실험 플러그인을 뺌 | [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 "사용 사례(PR1, PR2)" 에 한 줄 | PR2 |
 | 연결 화면의 등급 구역과 저장한 로그인의 자리 | [대화로 하는 서비스 연결 설계](../chat-service-connection/design.md) 의 "PR3 연결 관리 화면" | 이 설계 PR. 저장한 로그인을 플러그인과 이름 순으로 섞던 문장을 등급 구역 뒤로 바꾸고 이 설계를 가리킨다 |
+| 연결 화면의 목록 순서 | [플러그인 연결](../connector/README.md) 의 "외부 서비스 연결 화면" 에서 "연결한 서비스를 먼저, 연결할 수 있는 서비스를 다음에" 문장을 등급 구역으로 바꾸고 이 기능을 가리킨다 | PR2 |
 | 연결 화면에 보이는 것 | 이 기능의 [`README.md`](README.md) | PR2 |
 
 ## 결정 기록
@@ -164,10 +175,10 @@ Control Plane 과 웹은 플러그인 이름을 모른다(rule-65, `test/repo/co
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
 | DECISION1 | 선언 칸의 이름과 값 | `tier`, `"stable"` 과 `"experimental"` | 작성자 | 기능 이름(`connector-tiers`)과 같고, 값이 화면의 "안정", "실험" 과 하나씩 맞는다 |
-| DECISION2 | 모르는 값의 처리 | 실험으로 읽고 경고 한 줄. 플러그인은 빼지 않는다 | 작성자 | 스펙 REQ2 가 선언 없음을 실험으로 정했다. 오타가 안정으로 올라가면 확인하지 않은 플러그인이 안정 구역에 보인다. `link_kind` 와 같은 처리라 대시보드와 Control Plane 의 규칙이 하나로 읽힌다 |
+| DECISION2 | 모르는 값의 처리 | 실험으로 읽고 경고 한 줄. 플러그인은 빼지 않는다 | 작성자 | 스펙 REQ2 가 선언 없음을 실험으로 정했다. 오타가 안정으로 올라가면 확인하지 않은 플러그인이 안정 구역에 보인다. `link_kind` 와 같은 정규화에 경고 한 줄을 더했다. 대시보드와 Control Plane 이 같은 입력에 같은 값을 낸다 |
 | DECISION3 | 등급이 Control Plane 안에서 타는 길 | `ConnectorAppearance` 에 둔다 | 작성자 | 아이콘, 링크, 버전과 같이 화면의 겉모습 칸이다. 같은 길을 타면 `ConnectorSummary` 생성자를 늘리지 않고, 카탈로그에서 빠진 연결도 `NONE` 으로 저절로 실험이 된다(REQ5) |
 | DECISION4 | Java 의 값 타입 | enum 대신 정규화한 문자열과 `stable()` | 작성자 | 저장하지 않는 화면 분류이고 Control Plane 의 안전 판정에 쓰지 않는다("모델 판단을 구조로 정하는 범위"). `linkKind` 와 같은 꼴로 둔다 |
-| DECISION5 | 저장소 플러그인의 명시 선언 | 다섯 모두 `tier` 를 적고 계약 테스트가 본다 | 작성자 | 선언 없음도 실험이지만, 저장소 플러그인은 관리자가 등급을 정했다는 기록이 선언에 남아야 새 플러그인이 기본값으로 지나가지 않는다 |
+| DECISION5 | 실험 플러그인의 명시 선언 | 적지 않는다. 안정 셋만 `"stable"` 을 적는다 | 작성자 | 선언 없음이 실험이라 뜻이 같다. 토스증권의 `assistant.json` 을 바꾸면 보호 선언의 해시가 바뀌어 열린 금융 승인이 무효가 되므로, 표시만을 위한 선언으로 그 비용을 치르지 않는다 |
 | DECISION6 | 대표 설명의 로그인 문구 | 계약 테스트가 `로그인`, `내 브라우저` 를 막는다 | 작성자 | 스펙 REQ1 의 "로그인 문구를 빼고 쓴다" 를 README 의 안내만으로 두면 다음 플러그인이 다시 쓴다 |
 | DECISION7 | 대화 연결 PR3 과의 순서 | 기다리지 않는다. 나중에 머지되는 쪽이 필터와 등급 구역을 합친다 | 작성자 | 대화 연결 PR3 은 아직 시작하지 않았다. 마지막 화면은 어느 순서든 스펙 REQ3 과 같고, 먼저 나가는 경우의 중간 화면도 연결 상태 표시를 잃지 않는다 |
 | DECISION8 | 먼저 나가는 경우 지금 두 묶음의 처리 | 등급 구역으로 바꾸고, 구역 안은 연결한 것을 먼저 둔다 | 작성자 | 연결 상태 묶음과 등급 구역을 겹치면 네 묶음이 되어 탭 하나가 가리키는 자리가 흐려진다 |
