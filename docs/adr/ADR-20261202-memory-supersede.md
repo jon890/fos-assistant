@@ -5,7 +5,7 @@
 - **areas**: `data`
 - Date: 2026-12-02
 - **현재 규칙의 원본**: [`docs/features/memory/memory/README.md`](../features/memory/memory/README.md) 의 "기억의 대체" 와 "합치기", 컬럼 정의는 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 "memory 의 대체 칸"
-- **결정**: 같은 사실의 옛 값은 지우지 않고 `memory.superseded_by_memory_id` 컬럼 하나로 대체됐다고 표시한다. 그 컬럼이 찬 항목은 조립의 모든 층, `memory_search`, `memory_read`, 임베딩 대상에서 빠진다. 대체를 `memory` 의 상태로 따로 두지 않는다. 저장할 때 LLM 이 ADD, UPDATE, NOOP 를 고르지 않고 이웃 기억을 덮어쓰지 않는다. 그래프 DB 를 두지 않는다. 사용자가 대화에서 직접 정정해 모델이 옛 번호를 주면 그 항목을 고친다
+- **결정**: 같은 사실의 옛 값은 지우지 않고 `memory.superseded_by_memory_id` 컬럼 하나로 대체됐다고 표시한다. 그 컬럼이 찬 항목은 조립의 모든 층, `memory_search`, `memory_read`, 임베딩 대상에서 빠진다. 대체를 `memory` 의 상태로 따로 두지 않는다. 저장할 때 LLM 이 ADD, UPDATE, NOOP 를 고르지 않고 이웃 기억을 덮어쓰지 않는다. 그래프 DB 를 두지 않는다. 사용자가 대화에서 직접 정정해 모델이 옛 번호를 주면 그 항목을 고친다. 대체 표시는 같은 주인의 `USER` 항목 사이에만 둔다. `USER` 와 `GROUP` 항목 사이, 주인이 다른 `USER` 항목 사이에는 두지 않는다([ADR-071](../../backend/docs/adr/ADR-071-여러-출처의-문맥은-항목마다-출처와-권한과-신선도를-지닌-묶음으로-조립한다.md) 의 두 범위가 섞이지 않는다는 원칙). 외부 글을 읽은 대화에서 온 저장 제안에는 그 사실을 `memory_capture` 에 남기고 승인 카드에 보인다
 - **옮겨 온 곳**: [ADR-20261015 / memory-link](archive/ADR-20261015-memory-link.md) 의 결정 가운데 오래 남길 것만 옮겼다. 원본의 당시 맥락과 작업 기록은 원본에 남는다
 
 ### 맥락
@@ -22,7 +22,7 @@ agent memory 사례 조사(2026-10-15)에서 얻은 근거다.
 - "딸 알레르기: 땅콩 있음" 과 "땅콩 없음" 은 임베딩 코사인이 높다. 임베딩으로 중복을 찾아 자동 병합하면 정보가 사라진다.
 
 처음에는 기억 사이의 연결을 링크 테이블로 두고 대체도 그 링크의 한 종류로 두었다.
-운영에서 대체 링크가 한 줄도 쓰이지 않아, 링크 테이블과 관련 연결(`RELATED`)을 지우고 대체만 `memory.superseded_by_memory_id` 한 컬럼으로 옮겼다.
+잘 쓰지 않는 연결 기능을 줄이려고 링크 테이블과 관련 연결(`RELATED`)을 지우고 대체만 `memory.superseded_by_memory_id` 한 컬럼으로 옮겼다. 그때 운영의 링크는 관련 연결 한 줄뿐이었다.
 그 경위는 [ADR-20261202 / table-drop-steps](../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 가 갖는다.
 
 ### 대안 기각

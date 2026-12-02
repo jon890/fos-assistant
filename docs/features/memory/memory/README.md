@@ -295,7 +295,7 @@ sequenceDiagram
 
 ### 기억의 대체
 
-한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id`(NULL 허용, 대신한 새 항목의 번호)에 둔다. 근거는 [ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 의 기억 연결 묶음(D4)이다. 처음 연결 기능을 만든 [ADR-20261202 / memory-supersede](../../../adr/ADR-20261202-memory-supersede.md) 의 `RELATED` 연결, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 지웠다. 테이블은 `backend/docs/data-schema.md` 의 "memory 의 대체 칸" 이 갖는다.
+한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id`(NULL 허용, 대신한 새 항목의 번호)에 둔다. 근거는 [ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 의 기억 연결 묶음(D4)이다. 처음 연결 기능을 만든 [ADR-20261015 / memory-link](../../../adr/archive/ADR-20261015-memory-link.md) 의 `RELATED` 연결, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 지웠다. 테이블은 `backend/docs/data-schema.md` 의 "memory 의 대체 칸" 이 갖는다.
 
 - 「대체됨」 은 `memory` 의 상태가 아니라 이 칸이 차 있는지로만 판정한다. 칸이 찬 항목은 조립의 모든 층과 `memory_search`, `memory_read`, 임베딩 대상, 「참고한 기억」, 먼저 살펴보기 입력에서 빠진다. 사람이 보는 목록(`GET /api/v1/memories`)에는 남는다
 - 엔티티는 이 칸을 읽기만 하고 쓰지 않는다. 칸을 채우는 경로는 `memory_remember` 의 합치기(`replaces`) 하나다. 아래 「합치기」 가 갖는다. 그 전에는 옛 `memory_link` 의 효력 있는 `SUPERSEDES` 줄을 옮기는 마이그레이션(처음 이관과 DROP 직전 재이관)이 채웠을 뿐이다(처음 옮길 때 운영 행 수는 0 이었다)

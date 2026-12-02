@@ -33,10 +33,10 @@ Hermes 에 설치하는 plugin 과 profile 틀, 커넥터(`hermes/`) 한 층의 
 | [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) | 플러그인의 에이전트용 스킬은 붙이기로 설치하고, 실행기가 필요한 스킬은 운영이 셸 env 를 준 profile 에만 둔다 | Accepted. ADR-086 의 비밀 경계를 바꾸지 않고, 그 「감당할 것」 의 커리어 실행 공간을 쓴다. 「실행기는 운영이 붙인다」 는 [ADR-20261201 / plugin-sandbox-mount](ADR-20261201-plugin-sandbox-mount.md) 가 대체한다 |
 | [ADR-20261121 / sandbox-default-policy](ADR-20261121-sandbox-default-policy.md) | 실행 공간 정책에 목록 밖 named profile 을 위한 기본 설정을 둔다 | Accepted. 운영이 켜면 목록 밖 named profile 도 공통 Docker 설정으로 격리한다 |
 | [ADR-20261201 / plugin-sandbox-mount](ADR-20261201-plugin-sandbox-mount.md) | 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 읽기 전용으로 붙이고 그 자리를 `CLAUDE_PLUGIN_ROOT` 로 준다 | Accepted. [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) 의 실행기 부분을 대체한다. 아직 구현하지 않았다 |
-| [ADR-20261202 / application-profile-source](ADR-20261202-application-profile-source.md) | 지원서 공통 프로필의 원본은 fos-assistant 기억 하나이고 커리어 저장소에 복제하지 않는다 | Accepted. [ADR-136](archive/ADR-136-지원서-공통-프로필은-fos-assistant-memory에서-서비스-토큰으로-읽는다.md) 의 오래 남길 결정을 지금 코드(SQLite 저장소)에 맞춰 옮겼다 |
-| [ADR-20261202 / career-context-basis](ADR-20261202-career-context-basis.md) | 공부 추천의 기준 버전은 관심사 문서에서 계산하고, 후보 조회가 문서 본문과 기준 버전을 함께 준다 | Accepted. [ADR-131](archive/ADR-131-후보자-맥락은-backend-문서로-두고-공부-추천-기준-버전을-문서-버전에서-계산한다.md) 의 오래 남길 결정을 지금 코드(SQLite 저장소)에 맞춰 옮겼다 |
-| [ADR-20261202 / career-exclusion-source](ADR-20261202-career-exclusion-source.md) | 회사 근거와 개인 공고 제외 규칙은 커리어 저장소의 테이블이 원본이고, 제외 규칙은 통째로 바꾼다 | Accepted. [ADR-123](archive/ADR-123-회사-근거와-개인-제외-정책은-backend가-소유한다.md) 의 오래 남길 결정을 지금 코드(SQLite 저장소)에 맞춰 옮겼다 |
-| [ADR-20261202 / career-query-unit-writes](ADR-20261202-career-query-unit-writes.md) | 커리어 저장소는 필요한 행만 질의로 읽고 바뀐 행만 쓰며, 동시 쓰기의 안전은 저장소 잠금에 둔다 | Accepted. [ADR-122](archive/ADR-122-추천-상태는-질의-단위로-읽고-쓴다.md) 의 오래 남길 결정을 지금 코드(SQLite 저장소)에 맞춰 옮겼다 |
+| [ADR-20261202 / application-profile-source](ADR-20261202-application-profile-source.md) | 지원서 공통 프로필의 원본은 fos-assistant 기억 하나이고 커리어 저장소에 복제하지 않는다 | Accepted. [ADR-136](archive/ADR-136-지원서-공통-프로필은-fos-assistant-memory에서-서비스-토큰으로-읽는다.md) 의 오래 남길 결정을 지금 코드에 맞춰 옮겼다 |
+| [ADR-20261202 / career-context-basis](ADR-20261202-career-context-basis.md) | 공부 추천의 기준 버전은 관심사 문서에서 계산하고, 후보 조회가 문서 본문과 기준 버전을 함께 준다 | Accepted. [ADR-131](archive/ADR-131-후보자-맥락은-backend-문서로-두고-공부-추천-기준-버전을-문서-버전에서-계산한다.md) 의 오래 남길 결정을 지금 코드에 맞춰 옮겼다 |
+| [ADR-20261202 / career-exclusion-source](ADR-20261202-career-exclusion-source.md) | 회사 근거와 개인 공고 제외 규칙은 커리어 저장소의 테이블이 원본이고, 제외 규칙은 통째로 바꾼다 | Accepted. [ADR-123](archive/ADR-123-회사-근거와-개인-제외-정책은-backend가-소유한다.md) 의 오래 남길 결정을 지금 코드에 맞춰 옮겼다 |
+| [ADR-20261202 / career-query-unit-writes](ADR-20261202-career-query-unit-writes.md) | 커리어 저장소는 필요한 행만 질의로 읽고 바뀐 행만 쓰며, 동시 쓰기의 안전은 저장소 잠금에 둔다 | Accepted. [ADR-122](archive/ADR-122-추천-상태는-질의-단위로-읽고-쓴다.md) 의 오래 남길 결정을 지금 코드에 맞춰 옮겼다 |
 
 ## 보관
 

@@ -28,12 +28,20 @@
 - 아래 패키지에 port 인터페이스를 두고 위 패키지의 `application` 이 구현한다. 원본은 port 를 아래 패키지의 `application` 에 두었고, 지금은 [ADR-20261015 / package-layout](ADR-20261015-package-layout.md) 에 따라 `application.port` 에 둔다.
 - 조율하는 일을 위 패키지의 서비스로 옮긴다.
 
+`shared` 가 도메인 패키지를 쓰던 세 곳은 이렇게 끊었다.
+
+- `UserRole` 은 `shared.domain.type` 에 둔다.
+- `ControlPlaneJwtFilter` 는 `shared.auth` 의 port 로 사용자를 받고 `user` 가 구현한다.
+- `SecurityConfig` 는 `shared.auth` 의 필터 타입으로 MCP 토큰 필터를 받고 `mcp` 가 그 타입을 구현한다.
+
 ### 대안 기각
 
 - **`user` 를 `agent` 위에 둔다**: 끊을 참조는 하나 적지만 `user` 가 첫 로그인에 에이전트를 만드는 구조가 굳고, `chat`, `mcp`, `people` 이 모두 `user` 를 아래로 본다.
 - **`chat` 을 `orchestration` 위에 둔다**: `orchestration` 이 `chat` 을 쓰는 참조가 반대 방향보다 많아 끊을 것이 더 많다.
 - **모델 선택 타입(`ModelChoice`, `ModelTier`)을 `usage` 에 둔다**: 옮길 것이 가장 적지만 모델 단계와 숨김, 기본 모델이 `usage` 의 것으로 읽힌다. 이 값들은 따로 커지는 영역이라 `model` 패키지를 따로 두었다.
 - **저장소와 store 같은 `infra` 클래스가 다른 패키지의 port 를 바로 구현한다**: 당시 `LAYER_DIRECTION` 은 패키지를 넘어서도 `infra` 가 `application` 을 쓰는 것을 막았다. 그 뒤 [ADR-20261015 / package-layout](ADR-20261015-package-layout.md) 이 `infra` 가 `application.port` 를 쓰도록 층 방향을 고쳤다.
+- **`CurrentUser` 가 역할 대신 관리자 여부만 갖는다**: 생성 호출 120여 곳이 바뀌고 권한 문자열을 만드는 자리가 역할 이름을 다시 적어야 한다.
+- **`SecurityConfig` 를 새 최상위 패키지로 뺀다**: 필터 하나를 받으려고 패키지를 하나 만든다.
 
 ### 결과
 
