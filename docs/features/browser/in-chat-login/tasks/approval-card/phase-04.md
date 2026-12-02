@@ -30,7 +30,7 @@
 
 ### 2. `web/src/app/api/chat/conversations/[conversationId]/handoffs/[handoffId]/login/[step]/route.ts`
 
-`action` 이면 본문을 상한까지 읽어(넘으면 400) JSON 으로 풀고 `action` 을 검사한 뒤 `{action}` 을 `callControlPlane` 의 JSON 본문으로 넘긴다. 다른 단계는 지금처럼 본문 없이 넘긴다.
+`action` 이면 본문을 상한까지 읽어(넘으면 400, 지금 `login/route.ts` 안의 `readLimited` 를 `web/src/lib/handoff-login-route.ts` 로 옮겨 두 라우트가 함께 쓴다) JSON 으로 풀고 `action` 을 검사한 뒤 `{action}` 을 `callControlPlane` 의 JSON 본문으로 넘긴다. 다른 단계는 지금처럼 본문 없이 넘긴다.
 
 ### 3. `web/src/components/chat/use-login-card.ts` 와 `web/src/components/chat/login-card.tsx`
 
@@ -62,6 +62,8 @@ node scripts/dev/check-local.ts --fast
 |---|---|
 | `web/src/lib/handoff-login.ts` | 수정 |
 | `web/src/app/api/chat/conversations/[conversationId]/handoffs/[handoffId]/login/[step]/route.ts` | 수정 |
+| `web/src/app/api/chat/conversations/[conversationId]/handoffs/[handoffId]/login/route.ts` | 수정 |
+| `web/src/lib/handoff-login-route.ts` | 수정 |
 | `web/src/components/chat/use-login-card.ts` | 수정 |
 | `web/src/components/chat/login-card.tsx` | 수정 |
 | `web/src/components/chat/approval-panel.tsx` | 수정 |

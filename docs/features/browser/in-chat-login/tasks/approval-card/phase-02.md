@@ -40,15 +40,15 @@
 
 ### 3. `web/src/components/chat/approval-panel.tsx` 신규
 
-`ApprovalPanel({ approval, remainingSeconds, expired, busy, onAction, onRetry })`. 안내 글은 `<p>` 에 글자 그대로, 남은 시간은 "남은 시간 4:59" 로(`data-testid="login-approval-remaining"`, `aria-live="polite"` 는 1분 단위가 아니면 끄도록 `aria-live="off"`), 단추는 `Button size="sm" variant="outline"`. `expired` 면 안내 대신 "시간이 지났어요" 와 "다시 요청" 단추. 이 phase 에서는 `onAction`, `onRetry` 를 받지 않는 부모가 `busy` 를 참으로 넘겨 단추를 막는다.
+`ApprovalPanel({ approval, remainingSeconds, expired, busy, onAction, onRetry })`. 안내 글은 `<p>` 에 글자 그대로, 남은 시간은 "남은 시간 4:59" 로(`data-testid="login-approval-remaining"`, 1초마다 읽어 주지 않게 `aria-live` 를 두지 않는다), 단추는 `Button size="sm" variant="outline"`. `expired` 면 안내 대신 "시간이 지났어요" 와 "다시 요청" 단추. 이 phase 에서는 `onAction`, `onRetry` 를 받지 않는 부모가 `busy` 를 참으로 넘겨 단추를 막는다.
 
 ### 4. `web/src/components/chat/login-card.tsx`
 
-`LoginForm` 의 `settled` 이고 `state.approval` 이 있으면 단계 문구 아래에 `ApprovalPanel` 을 그리고, `expired` 면 "로그인을 마쳤어요" 를 숨긴다.
+`LoginForm` 의 `settled` 이고 `state.approval` 이 있으면 단계 문구 아래에 `ApprovalPanel` 을 그리고, `expired` 면 "로그인을 마쳤어요" 단추와 그 단추를 가리키는 단계 문구(`loginCardText` 의 SETTLED 문구)를 숨긴다. 시간 지남은 `ApprovalPanel` 의 "시간이 지났어요" 가 알린다.
 
 ### 5. 테스트
 
-- `web/test/browser/login-card.spec.ts` 수정: "휴대폰 승인을 5분 넘게 기다리면 그 자리에 화면을 연다" 를 "5분이 지나도 원격 화면을 열지 않는다" 로 바꾼다. 새 사례: `approval` 이 있는 `SETTLED` 카드에 안내 글, "남은 시간 4:59" 가 보이고 `page.clock` 으로 1초 뒤 "4:58" 이 되며 단추 "다른 방법으로 인증" 이 보인다. `remaining: 2` 가 0 이 되면 "시간이 지났어요" 와 "다시 요청" 이 보이고 "로그인을 마쳤어요" 가 없다. `approval` 이 null 이면 지금 카드다. 안내 글에 `<b>x</b>` 나 `**x**` 를 넣어도 글자 그대로 보인다.
+- `web/test/browser/login-card.spec.ts` 수정: "휴대폰 승인을 5분 넘게 기다리면 그 자리에 화면을 연다" 를 "5분이 지나도 원격 화면을 열지 않는다" 로 바꾼다. 새 사례: `approval` 이 있는 `SETTLED` 카드에 안내 글, "남은 시간 4:59" 가 보이고 `page.clock` 으로 1초 뒤 "4:58" 이 되며 단추 "다른 방법으로 인증" 이 보인다. 첫 응답이 `remaining: 2` 이고 그 뒤 다시 읽기의 응답은 `remaining: null`(앞 끝 시각을 그대로 쓴다)인 대역에서 시계를 3초 넘기면 "시간이 지났어요" 와 "다시 요청" 이 보이고 "로그인을 마쳤어요" 와 그 단계 문구가 없다. `approval` 이 null 이면 지금 카드다. 안내 글에 `<b>x</b>` 나 `**x**` 를 넣어도 글자 그대로 보인다.
 - `web/test/unit/handoff-login.test.ts` 수정: `safeLoginCardState` 가 `approval` 을 받아들이고, `guide` 4개, `remaining` 1801, `id` 의 대문자나 짧은 값이면 null 이다.
 
 ## 검증

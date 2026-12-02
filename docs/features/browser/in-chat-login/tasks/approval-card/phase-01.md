@@ -22,7 +22,7 @@
 
 - `login-form.js` 에 승인 읽기를 더하지 않는다. 그 식은 에이전트 도구의 로그인 신호에도 쓰여 화면 글이 섞이면 안 된다(설계 DECISION23).
 - 안내 글은 카드 응답에만 둔다. 진행 기록에는 단추 글만 두고, 로그에는 사이트와 찾은 개수만 남긴다.
-- 단추 번호(`n`)는 문서 안 누를 수 있는 요소 전체의 차례로 매겨 같은 문서에서는 다시 읽어도 같다. 카드에 나가는 `id` 는 (탭, `timeOrigin`, `n`, 글)과 진행 기록마다 만든 임의 값을 `Sha256.hex16` 으로 줄인 값이다(rule-20).
+- 단추 번호(`n`)는 보이는지와 상관없이 문서 안 누를 수 있는 요소 전체의 차례로 매겨, 같은 문서에서 다른 요소가 숨거나 나타나도 다시 읽은 번호가 같다. 화면 조건의 `clickables` 는 보이는 것만 센다. 카드에 나가는 `id` 는 (탭, `timeOrigin`, `n`, 글)과 진행 기록마다 만든 임의 값을 `Sha256.hex16` 으로 줄인 값이다(rule-20).
 - 시간 지나 로그인 화면으로 돌아온 때(`approvalSeen` 이고 판정이 `CREDENTIALS`, `USERNAME`, `WRONG`)는 단계를 `SETTLED` 로 두고 `approval` 을 `{expired: true}` 로만 돌려준다. 저장한 줄은 건드리지 않는다.
 - 크기: 이 phase 와 phase 02 가 설계의 PR6a(읽기와 표시) 몫이다. phase 02 커밋 뒤 `node scripts/pr/pr-size.mjs` 의 운영 코드 수와 phase 03, 04 추정을 더해 1500줄을 넘으면 phase 03, 04 를 `deferred` 로 옮겨 PR6b 로 나눈다.
 
@@ -32,7 +32,7 @@
 
 `login-form.js` 처럼 `((command) => {...})(__COMMAND__)` 모양이다. 머리 주석에 설계 절을 적는다. 명령은 `approval` 과 `press`(phase 03 에서 쓴다, 이 phase 에서 함께 만든다) 둘이다. 칸 값과 화면 전체 글은 돌려주지 않는다.
 
-- 누를 수 있는 요소: `button, a[href], input[type=button], input[type=submit], [role=button], [role=link]` 가운데 보이는 것(`login-form.js` 의 `visible` 과 같은 규칙). `n` 은 이 목록의 문서 차례다. `header`, `nav`, `footer` 안의 요소는 승인 패널 단추가 되지 않는다. 최상위 문서만 본다(다른 출처 끼워진 화면은 자연히 빠진다).
+- 누를 수 있는 요소: `button, a[href], input[type=button], input[type=submit], [role=button], [role=link]` 가운데 보이는 것(`login-form.js` 의 `visible` 과 같은 규칙). `n` 은 보이는지와 상관없이 같은 선택자로 고른 전체 목록의 문서 차례다. `header`, `nav`, `footer` 안의 요소는 승인 패널 단추가 되지 않는다. 최상위 문서만 본다(다른 출처 끼워진 화면은 자연히 빠진다).
 - 글 덩어리: 직접 글 노드를 가진 보이는 요소의 `innerText`(공백 접기, 300자까지). 누를 수 있는 요소 안의 글은 안내 후보에서 뺀다.
 - 승인 안내: 덩어리를 문장(`. ! ? 。` 와 줄바꿈)으로 나눠, 승인 낱말(승인, 인증, 확인, approve, verify, confirm)과 기기 낱말(휴대폰, 휴대전화, 스마트폰, 앱, 알림, 메시지, 기기, phone, app, device, notification)이 함께 있는 문장. 최대 3개, 100자까지, 중복 제거.
 - 남은 시간: 자기 글이 `m:ss`/`mm:ss` 뿐인 요소, 또는 "남은 시간", "유효 시간", remaining 이 든 덩어리(또는 그 부모 덩어리)의 "N분 N초", "N초", `m:ss`. 초로 바꾸고 1800 초를 넘으면 버린다.
@@ -70,11 +70,11 @@
 
 ### 6. `LoginEntry` 와 `BrowserLogins` 연결
 
-- `LoginEntry` 필드: `Instant touchedAt`(만들 때 `createdAt`), `volatile Instant valuesAt`, `boolean approvalSeen`, `boolean expiredBack`, `LoginApproval approval`, `double approvalOrigin`, `Map<String, ApprovalScreen.Button> actions`, `byte[] salt`(`SecureRandom` 16바이트). 메서드:
+- `LoginEntry` 필드: `volatile Instant touchedAt`(만들 때 `createdAt`, 점검이 잠금 없이 읽는다), `volatile Instant valuesAt`, `boolean approvalSeen`, `boolean expiredBack`, `double approvalOrigin`, `Map<String, ApprovalScreen.Button> actions`, `String salt`(`SecureRandom` 16바이트의 16진수 글). 메서드:
   - `boolean timedOutBack(LoginStep judged)`: `approvalSeen && step == SETTLED && judged ∈ {CREDENTIALS, USERNAME, WRONG}`.
-  - `void show(String tab, Optional<ApprovalScreen> read)`: `expiredBack` 이면 `approval = expiredOnly`, 승인 화면이면 `approvalSeen = true`, `approvalOrigin` 과 `actions`(id → 단추)를 새로 채우고 `approval` 을 만든다. 아니면 `approval = null`, `actions` 비움.
+  - `LoginApproval show(String tab, Optional<ApprovalScreen> read)`: `actions` 를 비운 뒤, `expiredBack` 이면 `expiredOnly` 를, 승인 화면이면 `approvalSeen = true` 로 두고 `approvalOrigin` 과 `actions`(id → 단추)를 채워 만든 `LoginApproval` 을, 아니면 null 을 돌려준다. 안내 글이 든 `LoginApproval` 은 기록에 두지 않고 응답에만 넣는다(설계 "PR6 승인 화면 읽기" 의 '진행 기록에는 단추 글만').
   - `void forgetApproval()`: 위 승인 칸을 모두 비운다.
-- `BrowserLogins` 생성자에 `BrowserLoginScreen` 을 더한다. `view` 는 판정 뒤 `entry.timedOutBack(judged.step())` 이면 `expiredBack = true` 로 두고 단계는 `SETTLED` 그대로, 아니면 지금 규칙대로 단계를 바꾼 뒤, `SETTLED` 면 `entry.show(tab, expiredBack ? empty : screen.read(...))`, 아니면 `forgetApproval()`. `state()` 가 `entry.approval` 을 넣는다(끝난 기록은 null).
+- `BrowserLogins` 생성자에 `BrowserLoginScreen` 을 더한다. `view` 의 단계 바꾸기를 package-private `LoginApproval settle(entry, judged)` 로 옮긴다. 판정마다 `expiredBack = entry.timedOutBack(judged.step())` 로 다시 정해, 로그인 칸이 사라지고 다른 화면이 뜨면 시간 지남을 지운다. 시간 지남이 아니면 지금 규칙대로 단계를 바꾸고, `SETTLED` 면 `entry.show(tab, expiredBack ? empty : screen.read(...))` 를 돌려주고 아니면 `forgetApproval()` 뒤 null. `state(entry, form, approval)` 가 그 값을 응답에 넣는다. 다시 읽지 않는 응답의 `state(entry, form)` 은 `expiredBack` 이면 `expiredOnly`, 아니면 null 이다.
 - `submitLocked` 에서 값을 받으면 `valuesAt` 을 정하고 `forgetApproval()`, `approvalSeen = false`, `expiredBack = false` 로 둔다. `capture` 는 `valuesAt` 이 없으면 정한다.
 - `end(done)` 의 승인 완료 저장 조건에 `!entry.expiredBack` 을 더한다.
 - 수명(설계 DECISION25): `expire` 는 `touchedAt` 이 10분 지난 기록을 닫고, `valuesAt` 이 10분 지난 기록은 잠금을 잡을 수 있을 때 `entry.wipe()` 하고 `valuesAt = null` 로 둔다. `submit` 이 `touchedAt` 을 바꾼다. `closed` 정리는 지금 그대로.
@@ -82,16 +82,18 @@
 
 ### 7. 테스트
 
+- `backend/src/test/java/com/bifos/assistant/browser/login/application/LoginScreenScriptTest.java` 신규: 로그인 뒤 같은 주소 화면의 답(안내 있음, `writing` 참, `clickables` 41)은 해석 뒤 `approval` 이 거짓이다. 화면 조건 칸이 빠진 답은 작은 화면이 아니다. 안내 3개 100자, 단추 4개 30자로 자르고 `remaining` 1801, -1, 1.5, 글은 null 이다. `top` 이 거짓이거나 식 예외면 페이지 글 없는 `IllegalStateException` 이다.
 - `backend/src/test/java/com/bifos/assistant/browser/login/ApprovalScreenTest.java` 신규: 남은 시간만, 안내만, 둘 다 없음, 시간 지남만(`seen` 참과 거짓), 글쓰기 칸, 글자 칸, 누를 수 있는 요소 41개.
-- `backend/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginsTest.java` 수정: 생성자에 `BrowserLoginScreen` 대역. `SETTLED` 일 때만 `screen.read` 를 부르고 `approval` 이 응답에 있다. 승인 화면이 아니면 `approval` 이 null 이다. 같은 문서의 같은 단추는 두 번 읽어도 같은 `id` 다. 승인 화면을 본 뒤 판정이 `WRONG` 이면 단계 `SETTLED`, `approval.expired` 참, `saved.record` 를 부르지 않는다. 합성 안내 글이 `LogCapture` 의 로그에 없다. 값은 받은 지 10분에 지워지고 로그인 탭은 마지막 요청 뒤 10분까지 닫히지 않는다(시계 대역).
+- `backend/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginsTest.java` 수정: 생성자에 `BrowserLoginScreen` 대역. `SETTLED` 일 때만 `screen.read` 를 부르고 `approval` 이 응답에 있다. 승인 화면이 아니면 `approval` 이 null 이다. 같은 문서의 같은 단추는 두 번 읽어도 같은 `id` 다. 승인 화면을 본 뒤 판정이 `WRONG` 이면 단계 `SETTLED`, `approval.expired` 참이고, 그 상태에서 `end(key, true)` 는 `saved.save` 를 부르지 않는다. 그 뒤 새 승인 화면이 뜨면 시간 지남이 지워진다. 합성 안내 글이 `LogCapture` 의 로그에 없다. 값은 받은 지 10분에 지워지고 로그인 탭은 마지막 요청 뒤 10분까지 닫히지 않는다(시계 대역).
 - `web/test/browser/login-screen-script.spec.ts` 신규(서버 없음, 실제 Chromium, `web/test/browser/playwright.pure.config.ts` 의 `PURE_SPECS` 에 더한다): `4:59`, "남은 시간 4분 59초", "유효 시간 31:00" 버림, 안내 문장 두 예("카카오톡 메시지를 확인해 주세요", "네이버앱에서 인증해 주세요"), 패널 안 단추만 오르고 머리말, 꼬리말과 다른 호스트 링크는 빠짐, 시간 지남 문장, 글쓰기 칸과 단추 41개인 "로그인 뒤 같은 주소" 화면의 `writing`/`clickables`, `press` 가 같은 `n` 과 글에만 `ok` 이고 덮인 단추는 `ok: false`, 칸 값이 답에 없음.
 
 ## 검증
 
 ```bash
-cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*ApprovalScreenTest' --tests '*BrowserLoginsTest' --tests '*BrowserLoginDriverTest' --tests '*BrowserReloginTest' --tests '*HandoffLoginsTest' --tests '*BrowserLoginRequesterTest'
+cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests '*ApprovalScreenTest' --tests '*LoginScreenScriptTest' --tests '*BrowserLoginsTest' --tests '*BrowserLoginDriverTest' --tests '*BrowserReloginTest' --tests '*HandoffLoginsTest' --tests '*BrowserLoginRequesterTest'
 cd web && HEAVY_SLOTS=2 orch slot heavy -- pnpm test:browser:pure test/browser/login-screen-script.spec.ts
 cd backend && ./gradlew checkstyleMain checkstyleTest spotlessCheck
+node scripts/checks/check-file-length.mjs
 ```
 
 ## 변경 파일
@@ -109,6 +111,7 @@ cd backend && ./gradlew checkstyleMain checkstyleTest spotlessCheck
 | `backend/src/main/java/com/bifos/assistant/browser/login/application/BrowserLogins.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/browser/login/application/BrowserLoginDriver.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/browser/login/ApprovalScreenTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/browser/login/application/LoginScreenScriptTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/browser/login/application/BrowserLoginsTest.java` | 수정 |
 | `web/test/browser/login-screen-script.spec.ts` | 신규 |
 | `web/test/browser/playwright.pure.config.ts` | 수정 |
