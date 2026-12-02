@@ -1529,6 +1529,7 @@ class HandoffReportTest(PluginFixture):
         (pathlib.Path(self.tmp.name) / ".fos-connector-tools.json").write_text(json.dumps(BIND_MAP), encoding="utf-8")
         self.requests = []
         self.status = 200
+        self.answer = b"{}"
         test = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -1540,9 +1541,9 @@ class HandoffReportTest(PluginFixture):
                 test.requests.append({"path": self.path, "headers": dict(self.headers), "body": json.loads(raw)})
                 self.send_response(test.status)
                 self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", "2")
+                self.send_header("Content-Length", str(len(test.answer)))
                 self.end_headers()
-                self.wfile.write(b"{}")
+                self.wfile.write(test.answer)
 
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -1584,7 +1585,7 @@ class HandoffReportTest(PluginFixture):
                     {key: body[key] for key in body if key != "sig"},
                     {"v": 1, "root_session_id": VECTOR_ROOT, "session_id": VECTOR_SESSION,
                      "tool_call_id": VECTOR_CALL, "hermes_tool": "mcp__demo__write_note",
-                     "code": "DEMO_LOGIN_REQUIRED", "need": "login", "tab": "TAB1"})
+                     "code": "DEMO_LOGIN_REQUIRED", "need": "login", "tab": "TAB1", "relogin": True})
                 self.assertEqual(body["sig"], self.plugin.sign_handoff(
                     self.plugin.signing_key(FAKE_MCP_CREDENTIAL), "mcp__demo__write_note", VECTOR_ROOT,
                     VECTOR_SESSION, VECTOR_CALL, "DEMO_LOGIN_REQUIRED", "login", "TAB1"))
@@ -1601,10 +1602,32 @@ class HandoffReportTest(PluginFixture):
                     {key: body[key] for key in body if key != "sig"},
                     {"v": 1, "root_session_id": VECTOR_ROOT, "session_id": VECTOR_SESSION,
                      "tool_call_id": VECTOR_CALL, "hermes_tool": "mcp__demo__write_note",
-                     "code": "DEMO_LOGIN_REQUIRED", "need": "login", "tab": "TAB1"})
+                     "code": "DEMO_LOGIN_REQUIRED", "need": "login", "tab": "TAB1", "relogin": True})
                 self.assertEqual(body["sig"], self.plugin.sign_handoff(
                     self.plugin.signing_key(FAKE_MCP_CREDENTIAL), "mcp__demo__write_note", VECTOR_ROOT,
                     VECTOR_SESSION, VECTOR_CALL, "DEMO_LOGIN_REQUIRED", "login", "TAB1"))
+
+    def test_relogged_login_handoff_replaces_result_without_wrapping(self):
+        """로그인 넘기기에 Control Plane 이 다시 로그인했다고 답하면 결과를 감싸지 않은 `[다시 로그인]` 글로 바꾼다. 격리 profile 도 같다."""
+        self.answer = b'{"relogged": true}'
+        self.assertEqual(self.transform("mcp__demo__write_note", self.HANDOFF_RESULT), self.plugin.RELOGGED_RESULT)
+        self.assertTrue(self.plugin.RELOGGED_RESULT.startswith("[다시 로그인]"))
+        self.assertIs(self.requests[0]["body"]["relogin"], True)
+
+    def test_login_handoff_without_relogged_answer_keeps_result(self):
+        """다시 로그인하지 않았다는 답(`{}`)이나 다른 값이면 결과는 평소처럼 감싼다."""
+        for answer in (b"{}", b'{"relogged": false}', b'{"relogged": "true"}'):
+            with self.subTest(answer=answer):
+                self.answer = answer
+                self.assertEqual(self.transform("mcp__demo__write_note", self.HANDOFF_RESULT), self.wrapped(self.HANDOFF_RESULT))
+
+    def test_only_login_handoff_waits_for_relogin(self):
+        """로그인 밖 넘기기는 `relogin` 칸을 보내지 않고, 다시 로그인했다는 답이 와도 결과를 바꾸지 않는다."""
+        self.answer = b'{"relogged": true}'
+        result = json.dumps({"status": "HUMAN_ACTION_REQUIRED", "message": "m",
+                             "handoff": {"code": "DEMO_CAPTCHA", "need": "captcha", "tab": "TAB1"}})
+        self.assertEqual(self.transform("mcp__demo__write_note", result), self.wrapped(result))
+        self.assertNotIn("relogin", self.requests[0]["body"])
 
     def test_every_need_in_vocabulary_is_reported(self):
         """어휘의 낱말마다 그대로 알린다. 봇 탐지와 예상 밖 화면도 같은 모양이다."""

@@ -28,7 +28,9 @@ covers: `web/src/components/shell/places.tsx`, `web/src/components/shell/place-o
 셈은 `lib/todo.ts` 의 `progressLine` 이 한다. 할 일과 제안은 세지 않는다(spec DECISION45). 「할 일」 단추는 옆 패널 「할 일」 절에 볼 줄이 있으면 점을 붙인다(사용자 결정 2026-11-30).
 같은 줄과 단추를 휴대폰 위 막대와 넓은 화면 머리 줄에 함께 그리고 CSS 가 한쪽을 숨긴다. 위 막대 자리는 화면 틀이 갖고 대화 화면이 그 자리에 그린다(`chat-chrome.tsx`).
 
-바뀔 예정: 휴대폰 위 막대 가운데와 넓은 화면의 대화 머리 줄에 기본 비서의 이름표와 이름이 보이지 않는다. 휴대폰은 앱 이름이, 브라우저를 쓰는 동안은 상태 줄이 그 자리에 보이고, 맡긴 일 한 줄은 그대로다. 사용 사례 탭 아래 카드는 대화 탭에서 「○○ 연결해 줘」 로 간다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ4, REQ10, REQ13, DECISION16, DECISION44, DECISION48, 사용자 2026-12-01). 아직 구현하지 않았다.
+휴대폰 위 막대 가운데와 넓은 화면의 대화 머리 줄에는 기본 비서의 이름표와 이름이 없다. 휴대폰은 앱 이름이, 상태 줄이 있으면 상태 줄이 그 자리에 보이고, 맡긴 일 한 줄은 그대로다. 상태 줄은 [대화로 하는 서비스 연결](../../connectors/chat-service-connection/README.md) 이 갖는다.
+
+바뀔 예정: 사용 사례 탭 아래 카드는 대화 탭에서 「○○ 연결해 줘」 로 간다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ4, REQ10, REQ13, DECISION16, DECISION44, DECISION48, 사용자 2026-12-01). 아직 구현하지 않았다.
 
 ## 사용 사례 탭
 

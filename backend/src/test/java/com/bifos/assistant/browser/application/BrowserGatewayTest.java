@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.runcard.application.BrowserRunTabs;
+import com.bifos.assistant.browser.runcard.application.FakeRunCards;
 import java.util.List;
 import java.util.ArrayList;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -30,6 +32,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
@@ -62,6 +65,8 @@ class BrowserGatewayTest {
     private final BrowserAgentTabs agentTabs = new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC());
     private final Set<String> keptTabs = new HashSet<>();
     private final List<Instant> keptSince = new ArrayList<>();
+    private final Map<Long, Long> runRoots = new HashMap<>();
+    private final BrowserRunTabs runTabs = new BrowserRunTabs(FakeRunCards.allRunning(), Clock.systemUTC());
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
 
 
@@ -286,6 +291,27 @@ class BrowserGatewayTest {
 
 
     @Test
+    @DisplayName("플러그인이 탭을 쥐면 그 사용자의 도는 루트 실행이 하나일 때만 브라우저 카드의 탭으로 적는다")
+    void recordsPluginTabForSingleRunningRoot() {
+        BrowserGateway gateway = gateway(tokens(BASE, SECRET));
+        GatewayTarget target = new GatewayTarget(OWNER, BROWSER_ID, CDP);
+
+        gateway.holdTab(target, "page", "PAGE0").close();
+        assertThat(runTabs.find(500L)).isEmpty();
+
+        runRoots.put(OWNER, 500L);
+        gateway.holdTab(target, "page", "PAGE1").close();
+        gateway.holdTab(target, "browser", "PAGE2").close();
+
+        assertThat(runTabs.find(500L)).hasValueSatisfying(tab -> {
+            assertThat(tab.tabId()).isEqualTo("PAGE1");
+            assertThat(tab.browserId()).isEqualTo(BROWSER_ID);
+            assertThat(tab.site()).isNull();
+        });
+    }
+
+
+    @Test
     @DisplayName("열린 넘기기나 이어 가기 표식의 탭은 이번 켜기 시각으로 물어 닫지 않고, 판정하지 못하면 닫지 않는 쪽이다")
     void keepsTabsOfOpenHandoffsAndWaitingApprovals() {
         BrowserGateway gateway = gateway(tokens(BASE, SECRET));
@@ -311,7 +337,7 @@ class BrowserGatewayTest {
                     throw new IllegalStateException("db");
                 }
                 return keptTabs.contains(tab);
-            }, loginHold);
+            }, userId -> Optional.ofNullable(runRoots.get(userId)), runTabs, loginHold);
     }
 
 

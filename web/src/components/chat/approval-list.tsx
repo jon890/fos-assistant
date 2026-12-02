@@ -55,6 +55,8 @@ export function useApprovalList({
   count: number;
   ready: boolean;
   executing: string[];
+  /** 보이는 승인 줄 전부다. 브라우저 카드와 상태 줄이 답마다 기다림을 정할 때 읽는다 */
+  actions: ConnectorAction[];
   renderAttached: (actionId: string) => ReactNode;
 } {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -221,7 +223,14 @@ export function useApprovalList({
     conversationId === null ||
     (actions.length === 0 && jobOnly.length === 0 && jobs.next === null)
   )
-    return { view: null, count: 0, ready, executing, renderAttached };
+    return {
+      view: null,
+      count: 0,
+      ready,
+      executing,
+      actions: all,
+      renderAttached,
+    };
 
   const view = (
     <div
@@ -309,5 +318,5 @@ export function useApprovalList({
       ) : null}
     </div>
   );
-  return { view, count, ready, executing, renderAttached };
+  return { view, count, ready, executing, actions: all, renderAttached };
 }
