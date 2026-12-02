@@ -22,6 +22,44 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     List<ChatMessage> findByConversationIdOrderByIdAsc(Long conversationId);
 
 
+    /**
+     * 그 번호보다 앞선 단위를 최근 것부터 읽는다. 단위는 같은 대화의 다른 줄이 {@code replaces_message_id} 로 가리키지 않는 줄이다(chat-paging 설계
+     * DECISION1). 개수는 {@code pageable} 이 정한다.
+     */
+    @Query("""
+            select m from ChatMessage m
+            where m.conversationId = :conversationId and m.id < :before
+                and not exists (select r.id from ChatMessage r where r.replacesMessageId = m.id)
+            order by m.id desc
+            """)
+    List<ChatMessage> findUnitsBefore(
+        @Param("conversationId") Long conversationId, @Param("before") Long before, Pageable pageable);
+
+
+    /** 그 번호보다 뒤의 단위를 오래된 것부터 읽는다. 단위의 뜻은 {@link #findUnitsBefore} 와 같다. */
+    @Query("""
+            select m from ChatMessage m
+            where m.conversationId = :conversationId and m.id > :after
+                and not exists (select r.id from ChatMessage r where r.replacesMessageId = m.id)
+            order by m.id asc
+            """)
+    List<ChatMessage> findUnitsAfter(
+        @Param("conversationId") Long conversationId, @Param("after") Long after, Pageable pageable);
+
+
+    /** 그 대화의 그 번호 줄들이다. 다른 대화의 번호는 빠진다. */
+    List<ChatMessage> findByConversationIdAndIdIn(Long conversationId, Collection<Long> ids);
+
+
+    /** 그 대화에서 그 줄을 대신한 다음 버전이다. */
+    Optional<ChatMessage> findFirstByConversationIdAndReplacesMessageId(Long conversationId, Long replacesMessageId);
+
+
+    /** 그 대화에서 그 실행이 남긴 그 역할의 가장 최근 줄이다. */
+    Optional<ChatMessage> findFirstByConversationIdAndExecutionIdAndRoleOrderByIdDesc(
+        Long conversationId, Long executionId, MessageRole role);
+
+
     /** 그 turn 에 끼워 넣은 말풍선 가운데 그 상태인 것을 받은 순서로 읽는다(ADR-20261116 / run-steer). */
     List<ChatMessage> findBySteerExecutionIdAndSteerStateOrderByIdAsc(Long steerExecutionId, SteerState steerState);
 
@@ -39,6 +77,18 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
             order by m.executionId
             """)
     List<Long> findAssistantExecutionIds(@Param("conversationId") Long conversationId);
+
+
+    /** {@link #findAssistantExecutionIds} 를 그 실행 번호들로 좁힌다. 나눠 받은 이력이 받은 답의 실행만 묻는다. 목록은 비어 있지 않다. */
+    @Query("""
+            select distinct m.executionId from ChatMessage m
+            where m.conversationId = :conversationId
+                and m.role = com.bifos.assistant.chat.conversation.domain.type.MessageRole.ASSISTANT
+                and m.executionId in :executionIds
+            order by m.executionId
+            """)
+    List<Long> findAssistantExecutionIdsAmong(
+        @Param("conversationId") Long conversationId, @Param("executionIds") Collection<Long> executionIds);
 
 
     /** 대화에서 그 역할이 처음 남긴 메시지를 읽는다. */
