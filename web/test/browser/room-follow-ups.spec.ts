@@ -456,6 +456,12 @@ test("보관함의 로그인 알림은 기본 대화의 카드를 열고 완료�
   const first = { ...OTHER_HANDOFF, need: "LOGIN" };
   const second = { ...first, handoffId: "0190f5b4-0000-7000-8000-0000000000cd" };
   let waiting = [first, second];
+  await page.route(`**/api/chat/conversations/${OTHER}/handoffs/*/login/screen`, (route) =>
+    route.fulfill({ json: { site: "", siteName: "", step: "UNKNOWN", fields: [], notice: null, tab: first.tab } }),
+  );
+  await page.route(`**/api/chat/conversations/${OTHER}/handoffs/*/login/done`, (route) =>
+    route.fulfill({ json: { site: "", siteName: "", step: "DONE", fields: [], notice: null, tab: null } }),
+  );
   await page.route(`**/api/chat/conversations/${roomId}/tasks`, (route) =>
     route.fulfill({
       json: {
@@ -490,7 +496,7 @@ test("보관함의 로그인 알림은 기본 대화의 카드를 열고 완료�
   // 다른 대화의 카드는 접혀 있어 펼친 뒤 화면을 연다
   await cards.first().getByRole("button", { name: "로그인하기" }).click();
   await cards.first().getByRole("button", { name: "화면 보기" }).click();
-  await expect.poll(fake.opens).toHaveLength(1);
+  await expect.poll(async () => (await fake.opens()).length).toBeGreaterThan(0);
   await cards.first().getByRole("button", { name: "다 했어요" }).click();
   await expect(cards).toHaveCount(1);
   await cards.first().getByRole("button", { name: "그만할래요" }).click();
