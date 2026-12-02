@@ -80,21 +80,16 @@ export function BrowserCard({
       });
     pull();
     const timer = window.setInterval(pull, FRAME_INTERVAL_MS);
+    // 끝나거나 화면 밖으로 나가면 그림을 버린다(chat-service-connection spec DECISION25).
     return () => {
       stale = true;
       window.clearInterval(timer);
+      setFrame((previous) => {
+        if (previous) URL.revokeObjectURL(previous);
+        return null;
+      });
     };
   }, [visible, done, conversationId, executionId]);
-
-  // 끝나면 그림을 버린다(chat-service-connection spec DECISION25).
-  useEffect(() => {
-    if (!done) return;
-    setScreenOpen(false);
-    setFrame((previous) => {
-      if (previous) URL.revokeObjectURL(previous);
-      return null;
-    });
-  }, [done]);
 
   const title = name ?? tab?.site ?? "내 브라우저";
   const canOpen = !done && tab?.tabId != null && tab.live;
