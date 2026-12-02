@@ -156,19 +156,31 @@ test("받지 않은 원문을 가리키는 답장 상자를 누르면 주변만 
   for (let id = 1; id <= SIZE; id += 1) await expect(line(page, id)).toHaveCount(1);
 });
 
-test("질문 없이 알림 줄만 쌓인 끝부분에서 앞선 기록을 붙여도 새 메시지 단추가 켜지지 않는다", async ({ page }) => {
+test("질문 없이 알림 줄만 쌓인 끝부분에서 앞선 기록을 붙여도 읽던 알림 줄이 제자리에 있고 새 메시지 단추가 켜지지 않는다", async ({ page }) => {
   const conversationId = await createConversation(page);
   const rows = (await longHistory(page, conversationId)).map((row) =>
     row.id > 40 ? { ...row, role: "SYSTEM", content: `${row.id}번째 알림`, reply: null } : row,
   );
-  const requests = await servePages(page, conversationId, rows);
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const requests: string[] = [];
+  await page.route(messagePages(conversationId), async (route: Route) => {
+    const url = new URL(route.request().url());
+    requests.push(url.search);
+    if (url.searchParams.has("before")) await held;
+    return route.fulfill({ json: sliceMessages(rows, url.toString()) });
+  });
   await page.goto(`/chat/${conversationId}`);
-  // 알림 줄은 메시지 번호 표시 없이 그린다. 글로 찾는다
-  await expect(page.getByText("80번째 알림")).toBeVisible();
+  await expect(line(page, 80)).toContainText("80번째 알림");
 
   await scrollToTop(page);
-  await expect(page.getByText("50번째 알림")).toHaveCount(1);
+  await expect(page.locator('[data-page-edge="before:51"]')).toContainText("불러오는 중");
+  const before = await offsetOf(page, 51);
+  release();
+  await expect(line(page, 50)).toContainText("50번째 알림");
   expect(requests).toContain("?before=51");
+  // 알림 줄도 위치를 지키는 기준이 된다
+  await expect.poll(() => offsetOf(page, 51)).toBeCloseTo(before, -1);
   await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
 });
 
