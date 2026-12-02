@@ -2,7 +2,7 @@
   "schema": 2,
   "id": "naver-shopping",
   "title": "네이버 쇼핑",
-  "description": "「내 브라우저」 에 로그인해 둔 네이버 계정으로 네이버 쇼핑 상품을 찾고 읽으며, 사용자가 승인한 상품 하나를 네이버 주문서까지 채웁니다. 결제 단추는 누르지 않고 결제는 사람이 합니다. 장바구니에 담지 않습니다.",
+  "description": "「내 브라우저」 에 로그인해 둔 네이버 계정으로 네이버 쇼핑 상품을 찾고 읽으며, 사용자가 승인한 상품 하나를 네이버 주문서까지 채웁니다. 읽기만 할 때는 승인 없이 진행합니다. 일반 브라우저 도구로 돈이 오가거나 계정 정보 또는 본인 인증을 바꾸는 화면에서 누르거나 입력하기 전에는 무엇을 왜 하는지 설명하고 화면 조작 승인을 받습니다. 결제 단추는 정해진 결제 승인 없이 누르지 않습니다. 현재 네이버 쇼핑의 결제는 사용자가 직접 합니다. 장바구니에 담지 않습니다.",
   "icon": "icon.svg",
   "link": "https://shopping.naver.com/",
   "readme_url": "https://github.com/jon890/fos-assistant/blob/main/hermes/connectors/naver-shopping/README.md",
