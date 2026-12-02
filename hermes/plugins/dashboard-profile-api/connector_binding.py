@@ -36,6 +36,7 @@ from .connector_schema import (
 
 from .connector_binding_write import _write_binding_files
 from .connector_cycle import CONNECTOR_CYCLE, _cycle_bytes, _cycle_elapsed, _cycle_marks, _cycle_now, _server_off
+from .sandbox_connector_mount import _requires_plugin_root, _sandbox_binding_terminal
 from .connector_state import (
     CONNECTOR_DETACHED,
     CONNECTOR_TOOL_MAP,
@@ -112,7 +113,8 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
                            vault: str | None = None, values: dict | None = None,
                            owner_attachments: str | None = None, owner_output: str | None = None,
                            owner_browser: str | None = None, guard: dict | None = None, revision: str | None = None,
-                           cycle_off: bool = False, values_url: str | None = None) -> dict:
+                           cycle_off: bool = False, values_url: str | None = None, *,
+                           sandbox_owner: str | None = None) -> dict:
     """일반 에이전트의 profile 에 플러그인을 붙이거나 뗀다. 실패하면 같은 요청 안에서 이 요청이 쓴 파일만 되돌린다.
 
     붙이기는 로컬 플러그인이면 실행기 정의(보관 파일 리비전 `revision`)를 쓰고 `.env` 의 칸 줄을 지운다. 원격이면 값을 `.env` 에 쓴다.
@@ -289,6 +291,8 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         elif off:
             marks.pop(plugin)
         restart = restart and not keep_off and not off
+        saved = _sandbox_binding_terminal(profile_dir, saved, sandbox_owner, {*state, plugin},
+                                  requires_plugin_root=_requires_plugin_root(manifest))
         # 붙이기 응답은 빠진 에이전트용 스킬(`skipped_skills`)을 함께 낸다. 떼기는 그 칸이 없다(ADR-20261120 plugin-agent-skills).
         skills, skipped_field = _bind_skill_names(profile_dir, saved, manifest, previous_skills, owned is None)
         state[plugin] = {"server": server, "allowlist_added": True, "mcp_server": name,
@@ -319,6 +323,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         kept = [line for line in env_lines if _env_line_key(line) not in field_env]
         new_env = "".join(kept).encode("utf-8") if originals[env_path] is not None else None
         state.pop(plugin)
+        saved = _sandbox_binding_terminal(profile_dir, saved, sandbox_owner, state)
         detached[plugin] = name
         skills, skipped_field = [], {}
         desired = {}
