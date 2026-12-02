@@ -22,7 +22,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 **승인 카드는 대화 옆 패널의 「할 일」 탭에 있고, 입력창 위에는 「할 일 N건」 한 줄만 남는다.**
 카드를 메시지 흐름 안에 넣지 않은 것은 승인 줄이 특정 답에 묶이지 않은 대화 전체의 기다리는 일이고, 메시지 번호가 없어 이력을 다시 읽을 때 자리를 정할 근거도 없기 때문이다.
 메시지 목록을 위로 올려 읽는 동안에도 입력창 위의 한 줄이 남아 기다리는 승인을 놓치지 않는다. 「할 일」 탭은 패널 높이 전체를 쓰고 안에서 스크롤하며, 넓은 화면에서는 대화가 옆에 그대로 보인다.
-새 승인 줄이 보이거나 승인 알림으로 들어오면 「할 일」 탭이 열린다. 탭과 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 「대화 위 화면」 과 [ADR-20261113 / todo-tab](../../../../web/docs/adr/ADR-20261113-todo-tab.md) 이 갖는다.
+승인 알림으로 들어오면 「할 일」 탭이 열린다. 보는 중에 새 승인 줄이 생기면 패널을 저절로 열지 않고 셈만 바뀐다(사용자 2026-12-02). 탭과 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 「대화 위 화면」 과 [ADR-20261113 / todo-tab](../../../../web/docs/adr/ADR-20261113-todo-tab.md) 이 갖는다.
 코드는 `components/chat/approval-list.tsx`(상태를 드는 훅 `useApprovalList`)가 갖는다.
 
 | 때 | 화면 |
