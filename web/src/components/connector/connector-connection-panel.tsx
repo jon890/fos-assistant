@@ -317,6 +317,8 @@ export function ConnectorConnectionPanel({
           bindings={connection.bindings}
           autoSpecialist={autoSpecialist}
           justConnected={justConnected}
+          startUseCase={connector?.startUseCase ?? null}
+          needsShell={connector?.needsShell === true}
           onBindingsChanged={() => void refreshBindings()}
           onClose={() => {
             setNoticeClosed(true);

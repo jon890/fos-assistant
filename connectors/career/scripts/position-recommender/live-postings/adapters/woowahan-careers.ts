@@ -138,6 +138,17 @@ export function parseWoowahanRecruit(recruit: WoowaRecruit, contents: string): P
   };
 }
 
+/**
+ * 목록 응답에는 recruitContents가 비어 있어 직무를 본문으로 판정하지 못한다.
+ * 알려진 비기술 제목만 빼고 상세를 받는다. 제목만으로 직무를 모르는 공고도 상세에서 판정한다.
+ */
+export function woowahanListCandidates<T extends { recruitName?: string }>(list: T[]): T[] {
+  return list.filter((recruit) => {
+    const name = recruit.recruitName ?? "";
+    return Boolean(name) && !isNonTargetTitle(name);
+  });
+}
+
 export const woowahanCareersAdapter: SourceAdapter = {
   id: "woowahan-careers",
   name: "woowahan-careers",
@@ -162,13 +173,7 @@ export const woowahanCareersAdapter: SourceAdapter = {
     }
 
     const list = listing.data.data?.list ?? [];
-    // 목록 응답에는 recruitContents가 비어 있어 서버 역할 판정을 못 한다.
-    // 제목만으로 1차 후보를 좁힌 뒤 상세를 받는다.
-    const candidates = list.filter((recruit) => {
-      const name = recruit.recruitName ?? "";
-      if (!name || isNonTargetTitle(name)) return false;
-      return /server|서버|백엔드|backend|플랫폼|platform|엔지니어링|engineer/i.test(name);
-    });
+    const candidates = woowahanListCandidates(list);
 
     const postings: Posting[] = [];
     let failedCount = 0;

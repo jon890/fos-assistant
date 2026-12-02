@@ -7,6 +7,7 @@ import ts from "../../node_modules/typescript/lib/typescript.js";
 import * as action from "../../src/lib/connector-action.ts";
 import * as connection from "../../src/lib/connection.ts";
 import * as connectionOAuth from "../../src/lib/connection-oauth.ts";
+import * as connectionStart from "../../src/lib/connection-start.ts";
 
 const ID = "0f0e0d0c-0b0a-4908-8706-050403020100";
 const catalogs = JSON.parse(
@@ -62,6 +63,7 @@ async function callRoute(
     "@/lib/connector-action": action,
     "@/lib/connection": connection,
     "@/lib/connection-oauth": connectionOAuth,
+    "@/lib/connection-start": connectionStart,
     "@/lib/conversation-id": {
       isConversationId: () => true,
       isPublicId: (value: string) => /^[0-9a-f-]{36}$/.test(value),
