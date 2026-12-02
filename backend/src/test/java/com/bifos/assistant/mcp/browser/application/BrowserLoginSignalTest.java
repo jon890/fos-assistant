@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.browser.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.browser.application.dto.LoginSignal;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -25,14 +26,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /** 로그인 화면 신호가 판정 식을 돌릴 화면을 고르고 카드 요청 결과마다 모델에 줄 글을 고르는지 본다(in-chat-login 설계 「PR1 에이전트 도구의 로그인 신호」). */
-class McpBrowserLoginSignalTest {
+class BrowserLoginSignalTest {
 
     private final LoginPages pages = mock(LoginPages.class);
     private final BrowserLoginRequests requests = mock(BrowserLoginRequests.class);
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final AgentExecution execution = mock(AgentExecution.class);
     private final McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
-    private final McpBrowserLoginSignal signal = new McpBrowserLoginSignal(pages, requests);
+    private final BrowserLoginSignal signal = new BrowserLoginSignal(pages, requests);
 
 
     @BeforeEach
@@ -57,17 +58,18 @@ class McpBrowserLoginSignalTest {
     void picksTextByRequestResult() {
         PageRead secret = read(Map.of("ref", "e1", "kind", "input", "label", "비밀번호", "human_only", true, "reason", "secret"));
         when(requests.requestLogin(user, 31L, "T1")).thenReturn(BrowserLoginRequests.REQUESTED);
-        Map<String, Object> requested = signal.check(caller, "T1", secret).orElseThrow();
-        assertThat(requested.get("isError")).isEqualTo(false);
-        assertThat(String.valueOf(requested)).contains("login_required", "다시 읽거나 조작하지 않는다");
+        LoginSignal requested = signal.check(caller, "T1", secret).orElseThrow();
+        assertThat(requested.requested()).isTrue();
+        assertThat(requested.body()).containsEntry("status", "login_required");
+        assertThat(requested.body().get("message")).contains("다시 읽거나 조작하지 않는다");
 
         when(requests.requestLogin(user, 31L, "T1")).thenReturn(BrowserLoginRequests.CLOSED);
         assertThat(String.valueOf(signal.check(caller, "T1", secret).orElseThrow())).contains("이미 닫혔", "「내 브라우저」에서 로그인");
 
         when(requests.requestLogin(user, 31L, "T1")).thenThrow(new IllegalStateException("db"));
-        Map<String, Object> failed = signal.check(caller, "T1", PageRead.failed(PageReadStatus.BLOCKED_SITE)).orElseThrow();
-        assertThat(failed.get("isError")).isEqualTo(true);
-        assertThat(String.valueOf(failed)).contains("띄우지 못했다");
+        LoginSignal failed = signal.check(caller, "T1", PageRead.failed(PageReadStatus.BLOCKED_SITE)).orElseThrow();
+        assertThat(failed.requested()).isFalse();
+        assertThat(failed.body().get("message")).contains("띄우지 못했다");
         verify(pages).asksLogin(7L, "T1", true);
     }
 
