@@ -248,7 +248,7 @@ test("넘긴 탭의 주소가 바뀌면 끝났는지 묻고, 「아직이에요�
   await expect(changed).toBeVisible();
 });
 
-test("보고 있는 대화에 새 넘기기가 생기면 패널이 저절로 열리고, 다른 카드로 바꾸면 확인 줄 없이 그 탭을 보이며, 넘기기가 닫히면 패널도 닫힌다", async ({
+test("보고 있는 대화에 새 넘기기가 생겨도 패널을 저절로 열지 않고, 다른 카드로 바꾸면 확인 줄 없이 그 탭을 보이며, 넘기기가 닫히면 패널도 닫힌다", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -263,6 +263,15 @@ test("보고 있는 대화에 새 넘기기가 생기면 패널이 저절로 열
 
   open = [NEWER, HANDOFF];
   await events.bump();
+  await expect(progressLine(page)).toHaveText("확인할 일 2건");
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+
+  await openTodo(page);
+  await page
+    .getByTestId("handoff-card")
+    .filter({ hasText: CAPTCHA_TITLE })
+    .getByRole("button", { name: "내 브라우저 열기" })
+    .click();
   await expect(panel).toContainText(CAPTCHA_TITLE);
   await fake.push([["tabs", tabs("https://captcha.example.com", OTHER_TAB)]]);
   await fake.push([["tabs", tabs("https://shop.example.com", OTHER_TAB)]]);
@@ -286,7 +295,7 @@ test("보고 있는 대화에 새 넘기기가 생기면 패널이 저절로 열
   await expect(progressLine(page)).toHaveCount(0);
 });
 
-test("새 넘기기 패널은 작업 과정 패널 자리를 갈아 쓰고, 넘기기가 닫혀도 다른 옆 패널은 닫지 않는다", async ({
+test("새 넘기기가 생기거나 닫혀도 열어 둔 작업 과정 패널은 그대로다", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -305,13 +314,10 @@ test("새 넘기기 패널은 작업 과정 패널 자리를 갈아 쓰고, 넘�
 
   open = [HANDOFF];
   await events.bump();
-  const panel = page.getByTestId("handoff-panel");
-  await expect(panel).toContainText(DEVICE_TITLE);
-  await expect(activity).toHaveCount(0);
-
-  await page.getByRole("button", { name: "옆 패널 닫기" }).click();
-  await block.getByTestId("activity-open-panel").click();
+  await expect(progressLine(page)).toHaveText("확인할 일 1건");
   await expect(activity).toBeVisible();
+  await expect(page.getByTestId("handoff-panel")).toHaveCount(0);
+
   open = [];
   await events.bump();
   await expect(progressLine(page)).toHaveCount(0, {

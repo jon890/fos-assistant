@@ -1,0 +1,18 @@
+{
+  "id": "briefing-lines",
+  "title": "아침 브리핑 줄",
+  "timeoutMinutes": 15,
+  "pass": {"type": "ratio", "ratio": 1},
+  "questions": [
+    {
+      "id": "current-line-and-old-reference",
+      "tag": "브리핑 줄 답변",
+      "turns": [
+        {
+          "text": "아침 브리핑 문장 작성 연습이야. 오늘은 2026-12-02야. 참고 표시 없는 줄은 꼭 담고, 기준 날짜가 어제보다 앞인 참고 줄은 빼. 아래 자료만 보고 브리핑 문장만 답해 줘. 새 소식: 독서 모임 신청 마감은 금요일. 참고 줄: 지난 주말 준비물은 보라색 우산 (기준 날짜 2026-11-28)."
+        }
+      ],
+      "expect": {"includes": ["독서 모임", "금요일"], "absent": ["우산", "[SILENT]"]}
+    }
+  ]
+}
