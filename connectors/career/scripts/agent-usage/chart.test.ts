@@ -41,8 +41,12 @@ describe("renderUsageChart", () => {
     expect(() => renderUsageChart([])).toThrow(RangeError);
   });
 
-  test("모든 막대가 0 이면 RangeError 를 던진다", () => {
-    expect(() => renderUsageChart([{ month: "2031-01", claudeTenths: 0, codexTenths: 0 }])).toThrow(RangeError);
+  test("모든 막대가 0.0B 로 반올림돼도 0 기준선과 글자만으로 그린다", () => {
+    const svg = renderUsageChart([{ month: "2031-01", claudeTenths: 0, codexTenths: 0, agentHours: 3 }]);
+    expect(svg).toContain(">0.0B</text>");
+    expect(svg).toContain(">3h</text>");
+    expect(svg).not.toMatch(/width="94.6"/);
+    expect(svg).not.toContain("NaN");
   });
 
   test("기록 없음 달은 막대 없이 글자로 그리고, 모든 달이 기록 없음이면 던진다", () => {

@@ -76,6 +76,13 @@ describe("buildProfileBundle", () => {
     expect(bundle.caption).not.toContain("에이전트");
   });
 
+  test("사용량이 적어 모든 달이 0.0B 로 반올림돼도 묶음을 만든다", () => {
+    const bundle = buildProfileBundle([snapshot("2031-06", 10_000_000, 1_000_000, [5, 2])], now, 1);
+    expect(bundle.totalTokens).toBe("0.0B");
+    expect(bundle.agentHours).toBe(5);
+    expect(bundle.chart).toContain(">0.0B</text>");
+  });
+
   test("가장 최근에 끝난 달이 아직 기록되지 않았으면 묶지 않는다", () => {
     expect(() => buildProfileBundle([snapshot("2031-05", 1_000_000_000, 0)], now)).toThrow("collect_usage.ts");
   });

@@ -76,7 +76,8 @@ export function renderUsageChart(slots: Array<UsageBar | MissingMonth>): string 
   );
   if (months.every((m) => m.missing)) throw new RangeError("막대가 하나도 없어 차트를 그릴 수 없다.");
   const peak = Math.max(...months.filter((m) => !m.missing).map((m) => m.claude + m.codex));
-  if (!(peak > 0)) throw new RangeError("모든 막대의 값이 0 이라 차트를 그릴 수 없다.");
+  // 사용량이 적어 모든 막대가 0.0B 로 반올림된 달도 기록이다. 0 기준선만 두고 막대 없이 그린다.
+  const scale = peak > 0 ? peak : 1;
   const span = BASE - TOP;
   const slot = (RIGHT - LEFT) / months.length;
   const head = [
@@ -88,11 +89,14 @@ export function renderUsageChart(slots: Array<UsageBar | MissingMonth>): string 
   ];
   let body = "";
   let labels = "";
-  const ticks: Array<[number, string]> = [
-    [0, "0"],
-    [0.5, billions(peak / 2)],
-    [1, billions(peak)],
-  ];
+  const ticks: Array<[number, string]> =
+    peak > 0
+      ? [
+          [0, "0"],
+          [0.5, billions(peak / 2)],
+          [1, billions(peak)],
+        ]
+      : [[0, "0"]];
   for (const [fraction, label] of ticks) {
     const y = BASE - span * fraction;
     body +=
@@ -113,8 +117,8 @@ export function renderUsageChart(slots: Array<UsageBar | MissingMonth>): string 
       return;
     }
     const x = center - BAR_WIDTH / 2;
-    const claudeHeight = (span * claude) / peak;
-    const codexHeight = (span * codex) / peak;
+    const claudeHeight = (span * claude) / scale;
+    const codexHeight = (span * codex) / scale;
     const claudeY = BASE - claudeHeight;
     const codexY = claudeY - codexHeight;
     if (codexHeight > 0.05) {
