@@ -207,7 +207,7 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
 
     /** 사용자 정리 때 그 연결의 바인딩마다 뗄 값을 읽는다. 연결의 칸 값은 읽지 않는다. JPQL 생성자 식이라 문자열로 둔다. */
     @Query("select new com.bifos.assistant.connector.connection.domain.DetachTarget("
-        + "b.id, b.agent.hermesProfile, b.connection.connectorId)"
+        + "b.id, b.agent.hermesProfile, b.connection.connectorId, b.agent.id, b.agent.ownerUserId)"
         + " from ConnectorBinding b where b.connection.id = :connectionId order by b.id")
     List<DetachTarget> findDetachTargets(@Param("connectionId") Long connectionId);
 

@@ -30,6 +30,8 @@ import org.springframework.stereotype.Component;
 class ConnectorAttachRunner implements ControlPlaneActionRunner {
     /** 새 전문 에이전트의 아이콘이다. 웹의 {@code specialistDraft} 와 같다. */
     static final String ICON = SpecialistIntroductions.ICON;
+    /** 셸이 필요한 플러그인이라 새 에이전트에 셸 도구를 켰을 때 결과 줄 끝에 붙인다. */
+    static final String SHELL_ENABLED = "이 에이전트에 명령 실행, 파일, 코드 실행 도구를 켰어요. 에이전트 도구 화면에서 끌 수 있어요";
     /** 바인딩 서비스가 승인 서비스를 쓰고 승인 서비스가 실행기를 쓴다. 생성 순환을 피하려고 부를 때 꺼낸다. */
     private final ObjectProvider<SpecialistAgentCreator> creators;
 
@@ -65,11 +67,14 @@ class ConnectorAttachRunner implements ControlPlaneActionRunner {
         if (!view.bound()) {
             return ControlPlaneActionOutcome.failed(target + " 붙이지 못했어요. 외부 서비스 연결 화면에서 상태를 확인해 주세요");
         }
+        // 셸을 켰으면 그 사실을 알린다. 이 길에는 연결 완료 안내가 없어 결과 줄이 셸 경고를 볼 유일한 자리다(ADR-20261201 / specialist-sandbox).
+        String shell = created.shellEnabled() ? " " + SHELL_ENABLED : "";
         if (view.restartRequired()) {
-            return ControlPlaneActionOutcome.done(target + " 붙였어요. 관리자가 반영을 확인하면 쓸 수 있어요");
+            return ControlPlaneActionOutcome.done(target + " 붙였어요. 관리자가 반영을 확인하면 쓸 수 있어요" + shell);
         }
         return ControlPlaneActionOutcome.done(
-            target + (view.status() == BindingStatus.READY ? " 붙였어요. 바로 쓸 수 있어요" : " 붙였어요. 몇 분 안에 쓸 수 있어요"));
+            target + (view.status() == BindingStatus.READY ? " 붙였어요. 바로 쓸 수 있어요" : " 붙였어요. 몇 분 안에 쓸 수 있어요")
+                + shell);
     }
 
 

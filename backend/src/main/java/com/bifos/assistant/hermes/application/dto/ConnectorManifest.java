@@ -27,6 +27,10 @@ import tools.jackson.databind.JsonNode;
  * @param oauth 단추 연결 선언. 선언하지 않았거나 읽을 수 없으면 null
  * @param useCases 사용 사례 카드(docs/features/chat/single-chat-ui/design.md 의 「사용 사례(PR1, PR2)」). 선언하지 않았거나 옛 대시보드 plugin 이면 빈 목록
  * @param scheduledTasks 정기 작업 선언(docs/features/proactive/spending-review/design.md 의 「정기 작업 선언」). 선언하지 않았거나 옛 대시보드 plugin 이면 빈 목록
+ * @param startUseCase 연결 완료 안내의 시작 단추가 쓰는 사례(docs/features/connectors/career-evidence/design.md 의 「시작 단추」). {@code useCases}
+ * 가운데 하나이고, 선언하지 않았거나 찾지 못했거나 옛 대시보드 plugin 이면 null
+ * @param needsShell 에이전트용 스킬 가운데 셸 env 를 요구하는 것이 있다. 참이면 전문 에이전트를 셸과 함께 만든다
+ * (ADR-20261201 / specialist-sandbox). 기존 {@code sandbox_required} 와 뜻이 다르다
  */
 public record ConnectorManifest(
     String id,
@@ -51,7 +55,9 @@ public record ConnectorManifest(
     ConnectorOAuthDeclaration oauth,
     List<ConnectorUseCase> useCases,
     List<ConnectorScheduledTask> scheduledTasks,
-    Briefing briefing) {
+    Briefing briefing,
+    ConnectorUseCase startUseCase,
+    boolean needsShell) {
 
     /** 브리핑에 줄이나 안내를 주는 선언이다. */
     public record Briefing(String tool, String instruction) {
@@ -71,6 +77,20 @@ public record ConnectorManifest(
         appearance = appearance == null ? ConnectorAppearance.NONE : appearance;
         useCases = useCases == null ? List.of() : List.copyOf(useCases);
         scheduledTasks = scheduledTasks == null ? List.of() : List.copyOf(scheduledTasks);
+    }
+
+
+    /** 시작 사례와 셸 필요 여부를 모르는 기존 생성자다. 누락은 선언하지 않은 것이다. */
+    public ConnectorManifest(String id, String title, String description, List<ConnectorField> fields,
+        String verifyTool, String mcpServer, int schema,
+        List<ConnectorTool> tools, List<String> skills, ConnectorAppearance appearance, boolean singleBinding,
+        boolean ownerBrowser, String ownerBrowserLoginUrl, JsonNode executionGuard, String executionGuardManifestSha256,
+        ConnectorSnapshotDeclaration snapshot, ConnectorUnknownErrors unknownErrors, String defaultToolPolicy,
+        ConnectorEventWatch eventWatch, ConnectorOAuthDeclaration oauth, List<ConnectorUseCase> useCases,
+        List<ConnectorScheduledTask> scheduledTasks, Briefing briefing) {
+        this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
+            appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
+            unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, null, false);
     }
 
 

@@ -8,6 +8,7 @@ import {
   FILL_FUNCTIONS,
   LAYER_OPEN,
   LAYER_OPTION_FORM,
+  LAYER_SHAPE,
   OPEN_LAYER_OPTION,
   OPEN_OPTION_LISTS,
   ORDER_SHEET_AMOUNT,
@@ -145,13 +146,33 @@ function run(
     "getComputedStyle",
     "HTMLInputElement",
     "Event",
+    "innerWidth",
+    "innerHeight",
     "args",
     body,
-  )(document, location, getComputedStyle, HTMLInputElement, Event, args);
+  )(
+    document,
+    location,
+    getComputedStyle,
+    HTMLInputElement,
+    Event,
+    390,
+    700,
+    args,
+  );
 }
 
 const STORE = "smartstore.naver.com";
 const BUTTONS = "button, a[role=button]";
+/** 층 안의 `button` 드롭다운. 실제 화면에서 두 선택자에 모두 맞는다. */
+const BUTTON_LIST = [
+  PURCHASE_LAYER.optionButton,
+  PURCHASE_LAYER.layerOptionButtons,
+];
+const OPENED_BUTTON_LIST = [
+  PURCHASE_LAYER.openedOptionButton,
+  PURCHASE_LAYER.layerOpenedOptionButtons,
+];
 
 test("모든 식과 함수 선언은 문법이 맞다", () => {
   for (const source of EXPRESSIONS)
@@ -249,8 +270,8 @@ test("「구매하기」 에서 가장 가까운, 단추가 든 조상에 단추
 });
 
 test("층의 옵션은 층 안의 n 번째 단추를 열고, 같은 글을 먼저 고르며 추가 금액 표시가 붙은 글도 고른다", () => {
-  const optionA = el({ matches: [PURCHASE_LAYER.optionButton] });
-  const optionB = el({ matches: [PURCHASE_LAYER.optionButton] });
+  const optionA = el({ matches: BUTTON_LIST });
+  const optionB = el({ matches: BUTTON_LIST });
   const layer = el({ matches: [], children: [optionA, optionB] });
   const buyNow = el({ matches: [BUTTONS], text: "바로구매", layer });
   expect(run(OPEN_LAYER_OPTION, { host: STORE, elements: [buyNow] }, [1])).toBe(
@@ -311,12 +332,100 @@ test("층의 옵션은 층 안의 n 번째 단추를 열고, 같은 글을 먼�
   );
 });
 
+test("층을 찾으면 a[role=button] 드롭다운도 문서 차례로 세고 열며, 층 안의 값을 먼저 고른다. 층이 없으면 button 드롭다운만 센다", () => {
+  // 12-01 개편 뒤 상품 화면이 쓰는 꼴의 드롭다운. button 이 아니라 role=button 이다.
+  const roleA = el({
+    matches: [
+      PURCHASE_LAYER.layerOptionButtons,
+      PURCHASE_LAYER.roleOptionButton,
+    ],
+  });
+  const roleB = el({
+    matches: [
+      PURCHASE_LAYER.layerOptionButtons,
+      PURCHASE_LAYER.roleOptionButton,
+    ],
+  });
+  const value = el({ matches: [PURCHASE_LAYER.optionItem], text: "L" });
+  const layer = el({ matches: [], children: [roleA, roleB, value] });
+  const buyNow = el({ matches: [BUTTONS], text: "바로구매", layer });
+  // 층 밖 상품 화면에도 같은 글의 값이 있다. 층 안에 값이 있으면 그것만 고른다.
+  const outside = el({ matches: [PURCHASE_LAYER.optionItem], text: "L" });
+  const page = { host: STORE, elements: [buyNow, outside] };
+  expect(run(LAYER_OPTION_FORM, page)).toEqual({ radios: 0, lists: 2 });
+  expect(run(OPEN_LAYER_OPTION, page, [1])).toBe(true);
+  expect([roleA.clicked, roleB.clicked]).toEqual([0, 1]);
+  expect(run(CHOOSE_OPTION, page, ["L"])).toBe("ok");
+  expect([value.clicked, outside.clicked]).toEqual([1, 0]);
+  // 층 안에 값이 없으면 지금처럼 문서 전체에서 찾는다(목록을 층 밖에 그리는 드롭다운).
+  const bare = el({ matches: [], children: [roleA] });
+  const bareBuyNow = el({ matches: [BUTTONS], text: "바로구매", layer: bare });
+  expect(
+    run(CHOOSE_OPTION, { host: STORE, elements: [bareBuyNow, outside] }, ["L"]),
+  ).toBe("ok");
+  expect(outside.clicked).toBe(1);
+  // 층을 찾지 못하면 본문과 떠 있는 구매 영역의 두 벌을 세지 않게 role=button 드롭다운은 세지 않는다.
+  const loose = {
+    host: STORE,
+    elements: [el({ matches: [BUTTONS], text: "바로구매" }), roleA, roleB],
+  };
+  expect(run(LAYER_OPTION_FORM, loose)).toEqual({ radios: 0, lists: 0 });
+});
+
+test("aria-controls 없이 펼친 a[role=button] 드롭다운은 층 안에서 값을 고른다", () => {
+  // 누른 뒤 aria-expanded 가 참이 되지만 값 목록을 가리키지 않고 같은 묶음 안에 그리는 꼴.
+  const opened = el({
+    matches: [
+      PURCHASE_LAYER.layerOptionButtons,
+      PURCHASE_LAYER.roleOptionButton,
+      PURCHASE_LAYER.layerOpenedOptionButtons,
+    ],
+  });
+  const value = el({ matches: [PURCHASE_LAYER.optionItem], text: "M" });
+  const outside = el({ matches: [PURCHASE_LAYER.optionItem], text: "M" });
+  const layer = el({ matches: [], children: [opened, value] });
+  const buyNow = el({ matches: [BUTTONS], text: "바로구매", layer });
+  expect(
+    run(CHOOSE_OPTION, { host: STORE, elements: [buyNow, outside] }, ["M"]),
+  ).toBe("ok");
+  expect([value.clicked, outside.clicked]).toEqual([1, 0]);
+});
+
+test("층 모양 식은 층을 찾았는지와 옵션 묶음, 두 꼴 드롭다운, 수량 칸 수, 바로구매 상태를 누르지 않고 센다", () => {
+  const roleList = el({
+    matches: [
+      PURCHASE_LAYER.layerOptionButtons,
+      PURCHASE_LAYER.roleOptionButton,
+    ],
+  });
+  const quantity = el({ matches: [PURCHASE_LAYER.quantityInput] });
+  const layer = el({ matches: [], children: [roleList, quantity] });
+  const buyNow = el({
+    matches: [BUTTONS],
+    text: "바로구매",
+    layer,
+    blocked: true,
+  });
+  const shape = run(LAYER_SHAPE, { host: STORE, elements: [buyNow] });
+  expect(shape).toMatchObject({
+    scoped: true,
+    radios: 0,
+    lists: 1,
+    roleLists: 1,
+    quantities: 1,
+    buyNow: false,
+  });
+  expect([roleList.clicked, quantity.clicked, buyNow.clicked]).toEqual([
+    0, 0, 0,
+  ]);
+});
+
 test("층 안에서 펼친 드롭다운이 있으면 그 단추가 가리키는 목록 안에서만 고르고 층 밖 목록의 값은 누르지 않는다", () => {
   const outside = el({ matches: [PURCHASE_LAYER.optionItem], text: "검정" });
   const inside = el({ matches: [PURCHASE_LAYER.optionItem], text: "검정" });
   const list = el({ matches: [], id: "layer-list", children: [inside] });
   const opened = el({
-    matches: [PURCHASE_LAYER.openedOptionButton],
+    matches: OPENED_BUTTON_LIST,
     controls: "layer-list",
   });
   const layer = el({ matches: [], children: [opened] });
@@ -329,7 +438,7 @@ test("층 안에서 펼친 드롭다운이 있으면 그 단추가 가리키는 
   expect([inside.clicked, outside.clicked]).toEqual([1, 0]);
   // 가리키는 목록이 없으면 문서 전체로 넘어가지 않는다.
   const lost = el({
-    matches: [PURCHASE_LAYER.openedOptionButton],
+    matches: OPENED_BUTTON_LIST,
     controls: "gone",
   });
   const lostBuyNow = el({
