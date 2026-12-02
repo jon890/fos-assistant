@@ -80,7 +80,7 @@ class McpBrowserActGrantTest {
         var result = tools.act(caller, "T1", steps);
 
         assertThat(result.get("isError")).isEqualTo(false);
-        assertThat(result.toString()).contains("\\\"grant\\\":\\\"purchase\\\"");
+        assertThat(result.toString()).contains("\"grant\":\"purchase\"");
         verify(requests, never()).requestAct(any(), anyLong(), any());
     }
 

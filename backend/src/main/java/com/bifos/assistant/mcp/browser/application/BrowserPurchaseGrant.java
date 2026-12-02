@@ -96,7 +96,7 @@ public class BrowserPurchaseGrant {
             if (step.action() == PageStep.Action.CLICK && grant.avoidLabels().stream().anyMatch(label::contains)) {
                 return refuse("purchase_avoided", (i + 1) + "번째 단계는 구매에서 누르지 않는 단추다(예: 장바구니).");
             }
-            if (step.action() == PageStep.Action.SELECT && grant.optionLabels().stream().noneMatch(label -> approvedOption(step.option(), label))) {
+            if (step.action() == PageStep.Action.SELECT && grant.optionLabels().stream().noneMatch(approved -> approvedOption(step.option(), approved))) {
                 return refuse("purchase_option", (i + 1) + "번째 단계는 승인한 옵션이 아니다.");
             }
             if (step.typing() && !step.text().strip().equals(String.valueOf(grant.quantity()))) {
