@@ -124,9 +124,14 @@ export async function productDetail(
           throw new MissingFields(["catalog"]);
         const selected = selectCatalog(state, target.url);
         const sellers = page ? await readSellers(target.url, page) : [];
-        if (page && sellers.length === 0)
-          logDiagnostic(tool, "parse.sellers", ["sellers_not_loaded"]);
-        return parseCatalog(selected, target.url, sellers);
+        const catalog = parseCatalog(selected, target.url, sellers);
+        if (page && catalog.offers_unknown)
+          logDiagnostic(tool, "parse.sellers", [
+            sellers.length === 0
+              ? "sellers_not_loaded"
+              : "sellers_below_lowest",
+          ]);
+        return catalog;
       }
       const store = await readStore(raw, target.url, page);
       // 옵션을 모르는 결과도 정상 결과로 돌려준다. 까닭은 진단 줄로만 남긴다.

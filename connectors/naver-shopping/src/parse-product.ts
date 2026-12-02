@@ -228,6 +228,11 @@ export function parseCatalog(state: Json, url: string, sellers: Seller[] = []) {
       ...(lowest === null ? ["lowest_price"] : []),
     ]);
   }
+  // 판매처 응답의 칸은 아직 가설이다. 묶음 최저가보다 싼 판매처가 있으면 다른 응답(추천 상품 같은 것)을 읽은 것으로 보고
+  // 판매처를 버린다. 최저가는 판매처 가격의 바닥이기 때문이다.
+  const trusted = sellers.every((seller) => seller.price_krw >= lowest)
+    ? sellers
+    : [];
   return {
     kind: "catalog" as const,
     url,
@@ -237,8 +242,8 @@ export function parseCatalog(state: Json, url: string, sellers: Seller[] = []) {
     delivery_fee_krw: won(pick(state, CATALOG.deliveryFee)),
     lowest_price_with_fee_krw: won(pick(state, CATALOG.lowestPriceWithFee)),
     regional_extra: text(pick(state, CATALOG.regionalNote), 200) !== null,
-    sellers,
-    ...(sellers.length === 0 ? { offers_unknown: true as const } : {}),
+    sellers: trusted,
+    ...(trusted.length === 0 ? { offers_unknown: true as const } : {}),
   };
 }
 

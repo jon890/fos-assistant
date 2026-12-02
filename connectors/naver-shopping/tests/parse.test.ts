@@ -621,3 +621,14 @@ test("스토어 상품의 사진은 https 주소일 때만 싣는다", () => {
   expect(product(undefined)).not.toHaveProperty("image_url");
   expect(imageUrl("https://user:pw@a.example/x.jpg")).toBeNull();
 });
+
+test("묶음 최저가보다 싼 판매처가 있으면 다른 응답으로 보고 판매처를 버린다", () => {
+  const state = {
+    nCatalogId: "1000",
+    productName: "합성 묶음",
+    lowestPrice: 18000,
+  };
+  const parsed = parseCatalog(state, CATALOG_URL, parseSellers(SELLERS_BODY));
+  expect(parsed.sellers).toEqual([]);
+  expect(parsed.offers_unknown).toBe(true);
+});
