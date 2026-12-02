@@ -26,6 +26,18 @@ export const HOST_ONLY_PATTERNS: readonly RegExp[] = [
   /\$ARGUMENTS|allowed-tools|CLAUDE_PLUGIN_DATA|CLAUDE_PROJECT_DIR|~\/\.claude\b/,
 ];
 
+/**
+ * 특정 사용자의 근거 저장소와 지운 근거 설정을 막는 패턴이다. 근거는 그 사용자가 대화로 준 문서만 쓴다(커리어 근거 스펙 REQ3).
+ * 예시가 필요하면 가상의 일반 예시로 쓴다.
+ */
+export const USER_SPECIFIC_PATTERNS: readonly RegExp[] = [/fos-study/i, /CAREER_EVIDENCE_DIR/, /check-sources/];
+
+export function userSpecificFindings(path: string, content: string): string[] {
+  return USER_SPECIFIC_PATTERNS.filter((pattern) => pattern.test(content)).map(
+    (pattern) => `${path}: 특정 사용자의 근거 자리나 지운 근거 설정이 있다 ${pattern}`,
+  );
+}
+
 export function hostOnlyFindings(path: string, content: string): string[] {
   return HOST_ONLY_PATTERNS.filter((pattern) => pattern.test(content)).map(
     (pattern) => `${path}: 다른 실행 환경 전용 표현이 있다 ${pattern}`,
@@ -36,6 +48,7 @@ export function hostOnlyFindings(path: string, content: string): string[] {
 export const AGENT_SKILLS: readonly string[] = [
   "application-package-writer",
   "career-connector",
+  "career-evidence",
   "interview-practice",
   "interview-question-prep",
   "position-recommender",
@@ -54,7 +67,7 @@ function filesUnder(directory: string): string[] {
     });
 }
 
-/** 스킬 목록과 디렉터리의 어긋남, 빠진 `SKILL.md`, 다른 실행 환경 전용 표현이다. 비었으면 맞다. */
+/** 스킬 목록과 디렉터리의 어긋남, 빠진 `SKILL.md`, 다른 실행 환경 전용 표현, 특정 사용자 전제다. 비었으면 맞다. */
 export function agentSkillProblems(): string[] {
   const directories = readdirSync(AGENT_SKILLS_DIRECTORY, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -67,8 +80,11 @@ export function agentSkillProblems(): string[] {
       problems.push(`${name}: 스킬 목록에 있는데 SKILL.md 가 없다`);
       continue;
     }
-    for (const file of filesUnder(directory))
-      problems.push(...hostOnlyFindings(`${name}/${relative(directory, file)}`, readFileSync(file, "utf8")));
+    for (const file of filesUnder(directory)) {
+      const path = `${name}/${relative(directory, file)}`;
+      const content = readFileSync(file, "utf8");
+      problems.push(...hostOnlyFindings(path, content), ...userSpecificFindings(path, content));
+    }
   }
   return problems;
 }

@@ -14,7 +14,6 @@ import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
@@ -38,12 +37,12 @@ public class ConnectorEventWatches {
 
     /**
      * 사건 감지를 켠다. 같은 연결의 바인딩을 모두 잠근 뒤 다른 바인딩이 켜져 있거나, 바인딩이 쓸 수 없거나, 조회 도구가 승인 없이 불리지 않으면
-     * {@code PROACTIVE_CHECK_UNAVAILABLE} 로 거절한다. 이미 켜져 있으면 시간대만 바꾸고 지점과 셈은 그대로 둔다.
+     * {@code PROACTIVE_CHECK_UNAVAILABLE} 로 거절한다. 이미 켜져 있으면 지점과 셈을 그대로 둔다.
      *
      * <p>준비 판정과 판정 plugin 확인은 {@code EventWatchService} 가 트랜잭션 밖에서 이 메서드 앞에 한다.
      */
     @Transactional
-    public EventWatchState enable(Long userId, Long agentId, String connectorId, ZoneId zone, Instant now) {
+    public EventWatchState enable(Long userId, Long agentId, String connectorId, Instant now) {
         ConnectorBinding binding = requireBinding(userId, agentId, connectorId);
         List<ConnectorBinding> locked = bindings.lockByConnectionId(binding.connection().id());
         boolean elsewhere = locked.stream().anyMatch(other -> !other.id().equals(binding.id()) && other.eventWatchEnabled());
@@ -53,8 +52,8 @@ public class ConnectorEventWatches {
         }
         EventWatchState current = binding.eventWatchEnabled() ? EventWatchState.fromJson(binding.eventWatchState()) : null;
         EventWatchState next = current == null
-            ? EventWatchState.fresh(zone, now)
-            : current.inZone(zone);
+            ? EventWatchState.fresh(now)
+            : current;
         bindings.switchEventWatch(binding.id(), true, next.toJson());
         return next;
     }

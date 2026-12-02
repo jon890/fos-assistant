@@ -89,7 +89,7 @@ covers: `backend/src/main/java/com/bifos/assistant/proactive/`, `backend/src/mai
 
 에이전트 상세의 절이다. `components/agent/agent-proactive-check-section.tsx` 가 그리고 `GET /api/v1/agents/{code}/proactive-check` 가 상태를 준다.
 상태를 읽지 못하면 절 안에 실패 문구만 그린다. 그래도 끝의 「매일 깨우기」 소절(`agent-proactive-schedule-section.tsx`)과 「새 항목 살펴보기」 소절(`agent-event-watch-section.tsx`)은 실패 문구 아래에 그린다.
-「새 항목 살펴보기」 소절은 이 에이전트에 붙인 내 연결 가운데 사건 감지를 선언한 것마다 켜기 스위치와 시간대, 막는 까닭, 마지막 확인, 「오늘 상한 도달」, 다시 연결 필요를 보인다. 지원하는 연결이 없으면 안내 한 줄만 보인다. 아래 「사건 감지」 를 본다.
+「새 항목 살펴보기」 소절은 이 에이전트에 붙인 내 연결 가운데 사건 감지를 선언한 것마다 켜기 스위치와 막는 까닭, 마지막 확인, 「오늘 상한 도달」, 다시 연결 필요를 보인다. 지원하는 연결이 없으면 안내 한 줄만 보인다. 아래 「사건 감지」 를 본다.
 시작할 수 없으면 단추를 끄고 까닭마다 할 일을 보인다. toolset 이 걸렸으면 끌 toolset 의 이름을 보인다.
 시작이 `USER_BUSY`, `CONVERSATION_BUSY` 로 거절되면 끝난 뒤 다시 누르라고 안내하고, `PROACTIVE_CHECK_UNAVAILABLE` 이면 상태를 다시 읽어 까닭을 그린다.
 결과를 읽지 못한 마지막 살펴보기는 `lastCheck.invalidReason` 이 `EMPTY_ANSWER` 면 답을 받지 못했다고, 그 밖이거나 비었으면 형식이 맞지 않았다고 보인다.
@@ -184,11 +184,11 @@ sequenceDiagram
 - **사건 실행 트리의 위험한 도구 호출은 막는다.** fos-ctx 의 `pre_tool_call` 이 안전 목록(`web`, `vision`, `todo`, `skills` 의 읽기 도구와 도구 찾기) 밖의 도구 호출마다 Control Plane 의 `POST /internal/hermes/tool-guard` 에 묻는다. `EventToolGuard` 가 자식 등록, 루트에서 도는 실행, 점검 대화, 그 profile 에서 도는 사건 살펴보기 순으로 보고 사건 실행 트리이거나 풀지 못하면 막는다. 위임, 셸·프로세스, 파일, 코드 실행, 원격 연결(`manage_connections`), 로컬 경로의 사진 읽기가 막힌다. 보통 대화에서는 같은 도구가 그대로 돈다. 순서와 예외는 [설계](design.md) 의 「사건 실행의 도구 판정」 과 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 「도구 판정」 이 갖는다
 - **판정 plugin 이 없거나 gateway 가 옛 판을 쥐었을 수 있으면 깨우지 않는다.** 깨울 때마다 그 바인딩의 설치 상태를 읽어 `tool_guard` 와 `policy_hook` 을 요구하고, 그 에이전트의 바인딩 가운데 gateway 재시작을 기다리는 것이 없어야 한다. 아니면 `BLOCKED` 로 적고 지점을 둔다
 - **바쁘거나 막히면 지점을 옮기지 않는다.** 사용자나 점검 대화에 도는 turn 이 있으면 `BUSY`, 바인딩·연결·에이전트·도구 조건이 맞지 않으면 `BLOCKED` 로 적고 다음 확인에서 같은 항목을 다시 받는다. 읽지 않은 보고로는 건너뛰지 않는다. 점검 대화가 없으면 만든다
-- **하루 상한이 둘이다.** 바인딩마다 그 시간대의 하루에 `max-runs-per-day`(12) 번까지 깨운다. 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`)은 예약 작업의 발화와 사건 실행을 함께 센다. 상한에 닿으면 조회하지 않고 지점을 둔다. 모델 없이 끝난 확인은 어느 상한에도 들지 않는다
+- **하루 상한이 둘이다.** 바인딩마다 서비스 시간대의 하루에 `max-runs-per-day`(12) 번까지 깨운다. 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`)은 예약 작업의 발화와 사건 실행을 함께 센다. 상한에 닿으면 조회하지 않고 지점을 둔다. 모델 없이 끝난 확인은 어느 상한에도 들지 않는다
 - **연결 문제만 연속 실패로 센다.** `credential_rejected` 와 `forbidden` 은 실패 수를 늘리고, 동시 호출 한도나 장애의 `unavailable` 은 세지 않는다. 어느 실패든 지점은 그대로이고 목록을 받으면 실패 수를 비운다
 - **사건 실행의 보고는 매일 깨우기를 건너뛰게 하지 않는다.** 읽지 않은 보고 판정에서 `EVENT` 를 뺀다
 - **알릴 항목이 있으면 실행마다 알림 한 건이다.** 알릴 항목은 「새로 알릴 것」 으로 남은 발견 가운데 `topicKey` 가 입력 식별자인 것이다. 입력 밖 식별자의 발견은 `NOT_IN_EVENT` 의 「참고」 로 내린다. 알림 `EVENT_CHECK_REPORTED` 는 「새 메일 N건 중 M건 확인이 필요해요」 와 원천 이름만 싣고 메일 제목을 넣지 않으며, 누르면 점검 대화로 간다. 질문이나 출처 장애만 있는 실행은 답을 남기되 알리지 않는다. 답을 저장한 뒤 알림을 만들기 전에 서버가 내려가면 그 실행의 알림은 없다
-- **조용한 시간(켤 때 저장한 시간대의 22시~07시)에는 살펴보되 알림을 미룬다.** 바인딩 상태의 `deferred` 에 실행 수, 새 항목 수, 알릴 수를 더하고, 07시 뒤 첫 확인에서 알릴 수가 있으면 「밤사이 새 메일 N건 중 M건 확인이 필요해요」 한 건을 낸다. 실행 중에 사건 감지를 껐으면 미룰 자리가 없어 바로 알린다. 미룬 알림이 있는 채로 끄면 상태를 지우기 전에 같은 트랜잭션에서 그 묶음을 낸다
+- **조용한 시간(서비스 시간대의 22시~07시)에는 살펴보되 알림을 미룬다.** 바인딩 상태의 `deferred` 에 실행 수, 새 항목 수, 알릴 수를 더하고, 07시 뒤 첫 확인에서 알릴 수가 있으면 「밤사이 새 메일 N건 중 M건 확인이 필요해요」 한 건을 낸다. 실행 중에 사건 감지를 껐으면 미룰 자리가 없어 바로 알린다. 미룬 알림이 있는 채로 끄면 상태를 지우기 전에 같은 트랜잭션에서 그 묶음을 낸다
 - **연결 문제의 연속 실패가 `failure-threshold`(4, 한 시간)에 닿으면 「Gmail 다시 연결이 필요해요」 알림 `EVENT_WATCH_FAILED` 를 한 번 낸다.** 누르면 외부 서비스 연결로 간다. 조용한 시간에는 내지 않고 07시 뒤에도 실패가 이어지면 그때 낸다. 목록을 받으면 실패 수와 알림 표시를 비워, 다시 닿으면 한 번 더 낸다
 - **켜기는 그 에이전트에 붙은 내 연결에서만 한다.** `GET`·`PUT /api/v1/agents/{code}/event-watches[/{connectorId}]`(`EventWatchController`)다. 켜려면 대화를 시작할 수 있고, 사건 실행의 준비 판정을 통과하고, 그 profile 에 판정 plugin 이 있고(없으면 `TOOL_GUARD_MISSING`), 연결과 바인딩이 `READY` 이고, 조회 도구가 `READ`·승인 `none` 이고, 같은 연결의 다른 에이전트가 켜지 않았어야 한다. 막히면 `PROACTIVE_CHECK_UNAVAILABLE` 이고 조회가 까닭(`EventWatchBlocker`)을 싣는다. 끄기는 읽기 권한만 보고 Hermes 를 부르지 않는다. 계약은 [설계](design.md) 의 「Control Plane API(PR2)」 가 갖는다
 
@@ -196,14 +196,15 @@ sequenceDiagram
 
 사용자의 연결한 서비스를 보고 아침에 처리하면 좋을 것을 모델이 골라 기본 대화에 남긴다. 결정은 [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md), 요구와 설계는 [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) 의 REQ11, REQ12 와 [설계](../../chat/single-chat-ui/design.md) 의 「아침 브리핑(PR5)」 이 갖는다.
 
-- **일정은 사용자마다 `task` 줄 하나다(`kind = BRIEFING`).** 기본은 켜짐 07:00(Asia/Seoul), 놓친 시각은 `SKIP` 이다. 생성 열 `briefing_owner_user_id` 의 유일 색인이 사용자마다 하나를 지킨다. `BriefingSchedules.ensure` 가 첫 로그인(커밋 뒤 백그라운드)과 Control Plane 기동 직후에(`assistant.task.briefing-auto-create`) 줄이 없는 사용자에게만 만든다. 평가 전용 사용자, 허용 목록에서 꺼진 사용자, 기본 비서가 없는 사용자는 만들지 않는다. 끈 줄(`PAUSED`)은 다시 켜지 않는다. 설정은 `GET`·`PUT /api/v1/briefing`(`enabled`, `time` 은 `HH:mm`)과 설정의 「아침 브리핑」 화면이다. 예약 작업 목록과 작업 수 상한에 들지 않는다
+- **일정은 사용자마다 `task` 줄 하나다(`kind = BRIEFING`).** 기본은 켜짐 07:00(서비스 시간대), 놓친 시각은 `SKIP` 이다. 생성 열 `briefing_owner_user_id` 의 유일 색인이 사용자마다 하나를 지킨다. `BriefingSchedules.ensure` 가 첫 로그인(커밋 뒤 백그라운드)과 Control Plane 기동 직후에(`assistant.task.briefing-auto-create`) 줄이 없는 사용자에게만 만든다. 평가 전용 사용자, 허용 목록에서 꺼진 사용자, 기본 비서가 없는 사용자는 만들지 않는다. 끈 줄(`PAUSED`)은 다시 켜지 않는다. 설정은 `GET`·`PUT /api/v1/briefing`(`enabled`, `time` 은 `HH:mm`)과 설정의 「아침 브리핑」 화면이다. 예약 작업 목록과 작업 수 상한에 들지 않는다
+- **서비스마다 끌 수 있다.** 「아침 브리핑」 설정에 준비된 연결이 표시된다. 각 스위치는 `PUT /api/v1/briefing/connectors/{connectorId}`로 따로 저장된다. 브리핑을 끈 상태에서도 바꿀 수 있다. 연결을 끊었다 다시 이어도 선택이 남는다
 - **하루 발화 상한에 들지 않는다.** 브리핑 발화는 상한 판정을 받지 않고, 예약 작업과 사건 실행의 하루 셈에서도 빠진다
-- **발화하면 Hermes 를 부르기 전에 셋을 본다(`BriefingTargets`).** 기본 비서가 없으면 `AGENT_UNAVAILABLE`, 기본 비서 profile 에 fos-ctx 판정 plugin(`tool_guard`)과 정책 hook 이 없거나 읽지 못하거나 살펴보기를 설정으로 껐으면 `BLOCKED`, 요청자가 주인인 켜진 전문 에이전트 가운데 준비된 연결이 붙고 판정 plugin 이 있는 것이 없으면 `NO_CONNECTIONS` 로 발화를 건너뛴다. 건너뛰면 대화와 알림을 남기지 않는다. 시작 전 toolset 점검은 하지 않고 설정 꺼짐(`DISABLED`)만 본다
+- **발화하면 Hermes 를 부르기 전에 셋을 본다(`BriefingTargets`).** 기본 비서가 없으면 `AGENT_UNAVAILABLE`, 기본 비서 profile 에 fos-ctx 판정 plugin(`tool_guard`)과 정책 hook 이 없거나 읽지 못하거나 살펴보기를 설정으로 껐으면 `BLOCKED`, 맡길 수 있는 전문 에이전트와 플러그인 줄이 모두 없으면 `NO_CONNECTIONS` 로 발화를 건너뛴다. 건너뛰면 대화와 알림을 남기지 않는다. 시작 전 toolset 점검은 하지 않고 설정 꺼짐(`DISABLED`)만 본다
 - **기본 대화에서 기본 비서의 turn 하나로 돈다.** 사용자 실행 한 자리를 남기는 백그라운드 자리를 쓴다. 기본 대화에 도는 turn 이 있으면 발화가 `QUEUED` 로 남아 그 답이 끝난 뒤 돈다. 읽지 않은 보고로 건너뛰지 않는다. 기본 대화의 session 을 살펴보기 수로 바꾸지 않고, 날을 넘겼으면 대화방의 날 바뀜 요약을 먼저 받고 그 요약 단락을 입력 앞에 붙인다
-- **지시와 입력.** 지시는 `ProactiveCheckInstructions.BRIEFING_RULES` 하나이고 결과 블록이 없다. 지시문에 맡길 수 있는 에이전트 구역을 넣고, 입력에는 Asia/Seoul 의 지금 시각과 맡길 수 있는 에이전트 code 를 넣는다. 고를 것이 없으면 `[SILENT]` 만 답하라고 한다
+- **지시와 입력.** 켜진 연결이 기본 비서나 맡길 수 있는 전문 에이전트에 붙어 있으면 선언된 줄 도구를 시작 전에 차례로 부른다. 줄과 안내, 브리핑에서 뺀 서비스는 해당하는 구역이 있을 때만 입력과 지시에 더한다. 맡길 수 있는 전문 에이전트는 시작 때 고른 목록으로 고정한다
 - **경계.** `writes_allowed` 를 참으로 적어 플러그인 쓰기는 승인 카드가 되고 `DESTRUCTIVE`·`FINANCIAL` 은 거절이다. 승인 카드 없이 바로 바꾸는 Control Plane 도구(`task_create`, `task_update`, `task_set_state`, `follow_up_done`)는 받지 않는다(`ProactiveCheck.directWritesAllowed`). 안전 목록 밖의 도구는 사건 실행처럼 `EventToolGuard` 가 막는다. 브리핑 루트와 맡은 전문 에이전트의 session 이 같은 트리로 풀린다. 브리핑 트리에서만 살펴보기 트리의 맡기기 거절을 푼다. 맡을 에이전트가 요청자가 주인인 기본 비서가 아닌 에이전트이고 그 profile 에 판정 plugin 과 정책 hook 이 있어야 한다(`ProactiveCheckGuard.briefingDelegateAllowed`). 맡긴 결과는 `agent_status` 의 `wait_seconds` 로 기다린다
 - **상한이 없다.** 살펴보기의 시간, 도구 호출, 맡기기 상한을 받지 않는다. 사람이 없는 실행의 Hermes 시간 한도와 사용자 동시 실행 한도, 루트당 동시 위임 한도만 걸린다(spec DECISION39)
-- **결과.** 앞뒤 공백을 뗀 답이 `[SILENT]` 이거나 비면 대화와 알림을 남기지 않는다. 아니면 `ASSISTANT` 답 하나다. 답 조각은 흘리지 않는다. 처음 답을 남긴 브리핑 뒤에는 「아침 브리핑은 설정의 「아침 브리핑」 에서 시각을 바꾸거나 끌 수 있어요」 알림 줄을 하나 더 남긴다. 답을 남긴 시각이 Asia/Seoul 22시~07시 전이 아니면 알림 `MORNING_BRIEFING`(「아침 브리핑」, 「오늘 아침 브리핑이 도착했어요」, 갈 곳은 기본 대화)을 만들고 웹 푸시가 따라간다. 미뤘다가 보내지 않는다. 브리핑 트리가 조용한 시간에 만든 승인 알림도 만들지 않는다(`CheckNotificationPolicy`). 실패와 중지는 알림 줄 하나다
+- **결과.** 답이 비거나 `[SILENT]`이면 참고 표시가 없는 줄로 답을 만든다. 그런 줄도 없으면 대화와 알림을 남기지 않는다. 모델이 답했으면 그 답을 그대로 남긴다. 답 조각은 흘리지 않는다. 처음 답을 남긴 브리핑 뒤에는 「아침 브리핑은 설정의 「아침 브리핑」 에서 시각을 바꾸거나 끌 수 있어요」 알림 줄을 하나 더 남긴다. 답을 남긴 시각이 Asia/Seoul 22시~07시 전이 아니면 알림 `MORNING_BRIEFING`(「아침 브리핑」, 「오늘 아침 브리핑이 도착했어요」, 갈 곳은 기본 대화)을 만들고 웹 푸시가 따라간다. 미뤘다가 보내지 않는다. 브리핑 트리가 조용한 시간에 만든 승인 알림도 만들지 않는다(`CheckNotificationPolicy`). 실패와 중지는 알림 줄 하나다
 - **기억 판정.** 바로 저장 판정의 조건 5 가 브리핑 루트 실행을 세지 않는다. 바깥 글 판정(조건 4)은 브리핑을 빼지 않아, 브리핑이 메일을 읽은 날은 그날 기억이 제안 카드다. 기본 대화의 조건 4 는 지금 session 만 보므로 다음 날은 다시 바로 저장된다([기억](../../memory/memory/README.md) 의 「바로 저장 판정」)
 
 ### 시작 전 점검

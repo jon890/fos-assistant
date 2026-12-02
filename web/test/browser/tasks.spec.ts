@@ -49,6 +49,8 @@ test("작업 만들기에 에이전트 칸이 없고 저장한 작업은 기본 
   await page.goto("/tasks/new");
   await expect(page.getByLabel("이름", { exact: true })).toBeVisible();
   await expect(page.getByLabel("에이전트", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("시간대", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("한국 시간 기준")).toBeVisible();
   await page.getByLabel("이름", { exact: true }).fill("비서 작업");
   await page.getByLabel("지시", { exact: true }).fill("오늘 할 일을 정리해 줘");
   await page.getByLabel("시각(시:분)").fill("09:00");
@@ -67,7 +69,7 @@ test("새 작업을 저장하면 상세로 가고 목록에 시각이 사람 말
   await page.getByLabel("이름", { exact: true }).fill("월간 정리");
   await page.getByLabel("지시", { exact: true }).fill("이번 달 할 일을 정리해 줘");
   await page.getByLabel("시각", { exact: true }).selectOption({ label: "매달" });
-  await page.getByLabel("날짜(일)").fill("1");
+  await page.getByLabel("날짜(일)").selectOption("1");
   await page.getByLabel("시각(시:분)").fill("09:00");
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
@@ -156,7 +158,7 @@ test("에이전트 행이 사라진 예약 작업은 목록에 지운 에이전�
           agentName: null,
           instruction: "오늘 할 일을 정리해 줘",
           state: "ACTIVE",
-          schedule: { type: "CRON", cron: "0 9 * * *", fireAt: null, timeZone: "Asia/Seoul" },
+          schedule: { type: "CRON", cron: "0 9 * * *", fireAt: null },
           nextFireAt: null,
           lastFiredAt: null,
           conversationMode: "NEW_PER_RUN",

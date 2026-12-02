@@ -1,6 +1,6 @@
 ## ADR-20261113 / todo-tab: 승인 카드와 넘기기 카드는 입력창 위에서 옆 패널의 「할 일」 탭으로 옮기고 입력창 위에는 한 줄만 남긴다
 
-- **status**: `accepted`. 입력창 위 「할 일 N건」 한 줄은 [기본 대화 하나 스펙](../../../docs/features/chat/single-chat-ui/spec.md) DECISION45, DECISION53(사용자 2026-11-30)이 바꿨다. 지금은 휴대폰 위 막대(넓은 화면은 대화 머리 줄)의 이름 아래 한 줄이 맡긴 일의 진행 중과 확인 필요를 세고, 오른쪽 끝의 「할 일」 단추가 옆 패널을 연다. 입력창 위에는 줄이 없다. 승인 카드와 넘기기 카드를 옆 패널의 탭(지금 이름은 「맡긴 일」)에만 그리는 결정은 그대로다
+- **status**: `accepted`. 입력창 위 「할 일 N건」 한 줄은 [기본 대화 하나 스펙](../../../docs/features/chat/single-chat-ui/spec.md) DECISION45, DECISION53(사용자 2026-11-30)이 바꿨다. 지금은 휴대폰 위 막대(넓은 화면은 대화 머리 줄)의 이름 아래 한 줄이 맡긴 일의 진행 중과 확인 필요를 세고, 오른쪽 끝의 「할 일」 단추가 옆 패널을 연다. 입력창 위에는 줄이 없다. 새 승인 줄로 「할 일」 탭을 여는 것은 사용자 결정(2026-12-02)으로 없앴다. 지금은 승인 알림으로 들어올 때만 연다. 승인 카드와 넘기기 카드를 옆 패널의 탭(지금 이름은 「맡긴 일」)에만 그리는 결정은 그대로다
 - Date: 2026-11-13
 - **decision-type**: `architecture`
 - **현재 규칙의 원본**: 설계 [`docs/features/browser/user-browser/design.md`](../../../docs/features/browser/user-browser/design.md) 의 「PR3 할 일 탭」, 스펙 [`spec.md`](../../../docs/features/browser/user-browser/spec.md) 의 REQ9, REQ10(사용자 확인 2026-11-12), 기능 파일 [`docs/features/browser/user-browser/README.md`](../../../docs/features/browser/user-browser/README.md) 의 「대화 위 화면」 과 [`docs/features/connectors/connector-policy/README.md`](../../../docs/features/connectors/connector-policy/README.md) 의 「화면」
