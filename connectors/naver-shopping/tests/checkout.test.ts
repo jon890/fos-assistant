@@ -420,9 +420,12 @@ function expectSafe(fake: FakeShop) {
     if (line.method === "Runtime.callFunctionOn")
       expect(FILL_FUNCTIONS.has(line.source!)).toBe(true);
     if (line.screen === "sheet" && line.source !== undefined)
-      expect([READY_STATE, PAGE_PROBE, ORDER_SHEET_AMOUNT, ORDER_SHEET_ITEMS]).toContain(
-        line.source,
-      );
+      expect([
+        READY_STATE,
+        PAGE_PROBE,
+        ORDER_SHEET_AMOUNT,
+        ORDER_SHEET_ITEMS,
+      ]).toContain(line.source);
   }
 }
 
@@ -1011,7 +1014,10 @@ test("start 는 가격을 다시 보고 claim 한 뒤 구매하기를 누르지 
 
 test("start 에서 다시 계산한 합계가 승인보다 크면 claim 없이 PRICE_CHANGED 다", async () => {
   shop = startFakeShop({ product: PLAIN_PRODUCT });
-  const started = await fillAgain({ ...PLAIN_ARGS, expectedTotalKrw: 3399 }, START);
+  const started = await fillAgain(
+    { ...PLAIN_ARGS, expectedTotalKrw: 3399 },
+    START,
+  );
   expect(started.body).toEqual({
     error: { code: "NAVER_SHOPPING_PRICE_CHANGED" },
   });
@@ -1068,8 +1074,18 @@ test("sheet 는 claim 없이 그 탭의 주문서를 읽어 승인과 맞으면 
 test("sheet 는 새 탭에 열린 주문서 하나를 읽고, 주문 상품 줄을 읽지 못하면 확인하지 못한 칸으로 낸다", async () => {
   shop = startFakeShop({ product: OPTION_PRODUCT });
   const args = { ...PLAIN_ARGS, optionLabels: ["검정"], expectedTotalKrw: 0 };
-  shop.tabs.set("TAB1", { id: "TAB1", screen: "product", href: PRODUCT_URL, quantity: 1 });
-  shop.tabs.set("TAB2", { id: "TAB2", screen: "sheet", href: SHEET_URL, quantity: 1 });
+  shop.tabs.set("TAB1", {
+    id: "TAB1",
+    screen: "product",
+    href: PRODUCT_URL,
+    quantity: 1,
+  });
+  shop.tabs.set("TAB2", {
+    id: "TAB2",
+    screen: "sheet",
+    href: SHEET_URL,
+    quantity: 1,
+  });
   const sheet = await fillAgain(args, sheetOf("TAB1"));
   expect(sheet.body).toEqual({
     status: "ORDER_SHEET_READY",

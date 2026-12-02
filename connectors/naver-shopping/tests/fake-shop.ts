@@ -492,7 +492,9 @@ export function startFakeShop(config: ShopConfig = {}) {
           return value(true);
         }
         if (source === ORDER_SHEET_ITEMS)
-          return value(tab.screen === "sheet" ? (config.sheetItems ?? []) : null);
+          return value(
+            tab.screen === "sheet" ? (config.sheetItems ?? []) : null,
+          );
         if (source === ORDER_SHEET_AMOUNT && config.amountError) return fail();
         if (source === ORDER_SHEET_AMOUNT)
           return value(

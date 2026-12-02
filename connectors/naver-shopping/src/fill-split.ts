@@ -21,7 +21,11 @@ const DEFAULT_WAIT_MS = 15_000;
 const SHEET_TIMEOUT_MS = 30_000;
 
 /** 주문서에서 승인과 맞춰 본 칸. 읽지 못했으면 거짓이고 Control Plane 이 사람에게 확인을 부탁한다. */
-export type SheetChecked = { product: boolean; options: boolean; quantity: boolean };
+export type SheetChecked = {
+  product: boolean;
+  options: boolean;
+  quantity: boolean;
+};
 
 /**
  * `start` 단계. 로그인 쿠키를 보고 가격을 다시 계산해 승인보다 크면 claim 없이 거절하고, claim 한 뒤 탭을 남겨 `NAVIGATE` 로 끝낸다.
@@ -93,9 +97,15 @@ export async function sheetSplit(
   const tabs = await listTabs(cdpUrl, remaining());
   const own = tabs.find((each) => each.id === tab);
   if (!own) throw new ToolError("NAVER_SHOPPING_TAB_GONE");
-  const sheets = tabs.filter((each) => each.id !== tab && isOrderSheet(each.url));
+  const sheets = tabs.filter(
+    (each) => each.id !== tab && isOrderSheet(each.url),
+  );
   // 남긴 탭이 주문서가 아니고 다른 주문서 탭도 하나가 아니면 어느 것인지 모른다. 비서가 주문서까지 마저 간다.
-  const target = isOrderSheet(own.url) ? own : sheets.length === 1 ? sheets[0]! : null;
+  const target = isOrderSheet(own.url)
+    ? own
+    : sheets.length === 1
+      ? sheets[0]!
+      : null;
   if (!target) {
     trace.end("done", undefined, "not_sheet");
     return { status: "NOT_SHEET" as const, tab };
@@ -139,16 +149,30 @@ export function compare(
   rows: unknown,
   input: FillInput,
 ): SheetChecked | "mismatch" {
-  const unread = { product: false, options: input.optionLabels.length === 0, quantity: false };
+  const unread = {
+    product: false,
+    options: input.optionLabels.length === 0,
+    quantity: false,
+  };
   if (!Array.isArray(rows) || rows.length === 0) return unread;
   if (rows.length > 1) return "mismatch";
-  const row = (rows[0] ?? {}) as { product?: unknown; options?: unknown; quantity?: unknown };
+  const row = (rows[0] ?? {}) as {
+    product?: unknown;
+    options?: unknown;
+    quantity?: unknown;
+  };
   const product = typeof row.product === "string" ? row.product : null;
-  const options = typeof row.options === "string" && row.options ? row.options : null;
-  const quantity = Number.isSafeInteger(row.quantity) ? (row.quantity as number) : null;
+  const options =
+    typeof row.options === "string" && row.options ? row.options : null;
+  const quantity = Number.isSafeInteger(row.quantity)
+    ? (row.quantity as number)
+    : null;
   if (product !== null && product !== productId(input.url)) return "mismatch";
   if (quantity !== null && quantity !== input.quantity) return "mismatch";
-  if (options !== null && !input.optionLabels.every((label) => options.includes(label)))
+  if (
+    options !== null &&
+    !input.optionLabels.every((label) => options.includes(label))
+  )
     return "mismatch";
   return {
     product: product !== null,
