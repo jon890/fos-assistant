@@ -265,9 +265,16 @@ public class BrowserLogins {
             }
             LoginCredentials got = entry.captured.getAndSet(null);
             Judged judged = driver.judge(userId, entry.tab, LoginForm.Progress.FRESH);
+            if (judged.form() == null) {
+                // 로그인 탭을 읽지 못하면 끝났는지 모른다. 받은 값을 그대로 두고 다시 누르게 한다
+                if (got != null && !entry.captured.compareAndSet(null, got)) {
+                    got.wipe();
+                }
+                throw new ApiException(ErrorCode.INTERNAL_ERROR, "login tab could not be judged");
+            }
             // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
-            entry.newPassword |= judged.form() != null && judged.form().newPassword();
-            boolean login = judged.form() != null && !judged.form().cardFields(judged.step()).isEmpty();
+            entry.newPassword |= judged.form().newPassword();
+            boolean login = !judged.form().cardFields(judged.step()).isEmpty();
             if (entry.newPassword) {
                 Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of(), null, null);

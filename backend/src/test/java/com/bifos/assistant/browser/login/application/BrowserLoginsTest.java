@@ -435,6 +435,12 @@ class BrowserLoginsTest {
         LoginCardState screen = logins.screen(OWNER, key, STUCK);
         onSubmit.get().accept(values("username", "first-user", "password", "first-pass"));
         onSubmit.get().accept(values("username", USER, "password", SECRET));
+        // 로그인 탭을 읽지 못하면 끝으로 보지 않고, 받은 값을 둔 채 다시 누르게 한다
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH))
+            .thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        assertThatThrownBy(() -> logins.done(OWNER, key))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.INTERNAL_ERROR));
+        assertThat(savedValues).isEmpty();
         LoginCardState done = logins.done(OWNER, key);
 
         assertThat(screen.tab()).isEqualTo("LOGIN1");
