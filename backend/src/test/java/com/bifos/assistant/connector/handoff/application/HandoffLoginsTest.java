@@ -1,0 +1,93 @@
+package com.bifos.assistant.connector.handoff.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 로그인 카드의 칸 API 가 주인의 대화에 있는 열린 로그인 넘기기에만 닿는지 본다(docs/features/browser/in-chat-login/design.md 의 「PR1 카드 API」). */
+@DisplayName("로그인 카드의 칸 API 주인 확인")
+class HandoffLoginsTest {
+
+    private static final CurrentUser OWNER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
+    private static final CurrentUser ADMIN = new CurrentUser(8L, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
+    private static final Long CONVERSATION = 30L;
+    private static final UUID HANDOFF = UUID.randomUUID();
+
+    private final ConnectorHandoffRepository actions = mock(ConnectorHandoffRepository.class);
+    private final BrowserLogins logins = mock(BrowserLogins.class);
+    private final HandoffLogins api = new HandoffLogins(actions, logins);
+
+
+    private static ConnectorAction action(Long userId, Long conversationId, ActionHandoff handoff) {
+        ConnectorAction action = mock(ConnectorAction.class);
+        when(action.userId()).thenReturn(userId);
+        when(action.conversationId()).thenReturn(conversationId);
+        when(action.handoff()).thenReturn(handoff);
+        return action;
+    }
+
+
+    private static LoginValues values() {
+        return new LoginValues(Map.of("password", "fos-test-secret-Hn4".getBytes(StandardCharsets.UTF_8)));
+    }
+
+
+    @Test
+    @DisplayName("주인의 열린 로그인 넘기기면 그 넘기기의 탭으로 진행 기록을 부른다")
+    void reachesOwnOpenLogin() {
+        ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
+        when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
+        LoginCardState state = new LoginCardState("naver.com", "네이버", LoginStep.CREDENTIALS, List.of("username", "password"), null, "TAB1");
+        when(logins.view(OWNER.id(), HANDOFF, "TAB1")).thenReturn(state);
+
+        assertThat(api.view(OWNER, CONVERSATION, HANDOFF)).isEqualTo(state);
+    }
+
+
+    @Test
+    @DisplayName("남의 넘기기, 다른 대화, 로그인이 아닌 넘기기, 탭 없는 넘기기는 관리자라도 없는 대화와 같고 받은 값을 지운다")
+    void hidesOtherHandoffs() {
+        List<ConnectorAction> others = List.of(
+            action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now())),
+            action(OWNER.id(), 31L, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now())),
+            action(ADMIN.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.CAPTCHA, "TAB1", Instant.now())),
+            action(ADMIN.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, null, Instant.now())));
+
+        for (ConnectorAction other : others) {
+            when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(other));
+            LoginValues values = values();
+
+            assertThatThrownBy(() -> api.submit(ADMIN, CONVERSATION, HANDOFF, values))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+            assertThat(values.get("password").orElseThrow()).containsOnly((byte)0);
+        }
+        verify(logins, never()).submit(anyLong(), any(), anyString(), any());
+    }
+}

@@ -41,7 +41,6 @@ export type ProactiveCheckStatus = {
 export type ProactiveCheckSchedule = {
   enabled: boolean;
   time: string;
-  timezone: string;
   nextRunAt: string | null;
   /** 매일 깨우기가 마지막으로 연 살펴보기다. */
   lastCheck: ProactiveCheckLastCheck | null;
@@ -62,7 +61,7 @@ export function fetchProactiveCheckSchedule(code: string): Promise<Response> {
 
 export function saveProactiveCheckSchedule(
   code: string,
-  input: Pick<ProactiveCheckSchedule, "enabled" | "time" | "timezone">,
+  input: Pick<ProactiveCheckSchedule, "enabled" | "time">,
 ): Promise<Response> {
   return fetch(`/api/agents/${code}/proactive-check/schedule`, {
     method: "PUT",

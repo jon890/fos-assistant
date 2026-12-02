@@ -32,8 +32,8 @@
 | REQ3 | 플러그인 선언 `event_watch.query` 가 분류를 빼는 검색식(`-category:promotions -category:social`)을 갖고, `skip_labels` 가 같은 분류의 라벨을 갖는다. plugin 이 결과에서 그 라벨이 붙은 항목을 한 번 더 뺀다. 남은 항목이 없으면 REQ1 의 「새 항목 없음」 이다 |
 | REQ4 | 새 항목이 있으면 `ProactiveCheckService.startEvent` 가 계기 `EVENT` 로 살펴보기를 연다. (PR3) 메인 에이전트에서도 열린다. 입력에 「새 사건」 절(원천 이름, 새 항목 수, 식별자와 원문 링크 20개까지)을 `<external-data>` 로 감싸 싣고, 지시에 사건 실행 규칙(`EVENT_RULES`)을 더한다. 분야 지침 스킬은 읽게 하지 않고 준비 판정에서도 보지 않는다. 지점과 `seen` 은 `startEvent` 의 `beforeRun` 으로 살펴보기 줄과 같은 트랜잭션에서 옮긴다. 모델은 붙은 플러그인의 읽기 도구로 내용을 읽는다. 플러그인 도구 판정과 읽기 경계는 지금의 살펴보기 트리 그대로이고, (PR3) 그 밖의 도구 판정은 아래 「사건 실행의 도구 판정」 이다 |
 | REQ5 | (PR2) 결과 블록에 새 칸을 두지 않는다. 알릴 메일은 「새로 알릴 것」 으로 판정된 `findings` 가운데 `topicKey` 가 입력의 식별자인 것이다. 사건 실행에서는 입력 밖 식별자의 발견을 새 까닭 `NOT_IN_EVENT` 의 「참고」 로 내린다(`FindingJudgement.withinEvent`). 그래서 답에 보이는 「새로 알릴 것」 과 알림의 수가 같고, 침묵 판정도 같은 수로 한다. 질문이나 출처 장애만 있는 실행은 답을 남기되 알림은 없다. 발견 상한이 5개라 한 실행이 알리는 메일도 5통까지이고 나머지 수는 `summary` 에 쓴다. 하나 이상이면 실행이 끝난 뒤 `EventCheckEnded` 사건을 받은 `EventWatchNotices` 가 알림 `EVENT_CHECK_REPORTED` 한 건(「새 메일 N건 중 M건 확인이 필요해요」, 제목 없음)을 점검 대화로 만든다. 답에 보일 메일 목록과 까닭, 원문 링크는 지시가 `findings` 한 칸씩 쓰게 하고 지금의 `CheckAnswerRenderer` 가 그린다. 제안은 지금의 `suggestions` 저장과 상한을 그대로 쓴다 |
-| REQ6 | (PR2) 켤 때 받은 시간대(없으면 `Asia/Seoul`)를 상태에 둔다. 실행이 끝난 시각이 그 시간대의 22시~07시면 알림을 만들지 않고 상태의 `deferred` 에 실행 수, 새 항목 수, 알릴 수를 더한다. 알릴 것이 없던 실행도 새 항목 수는 더한다. 07시 뒤 첫 확인에서 알릴 수가 1 이상이면 「밤사이 새 메일 N건 중 M건 확인이 필요해요」 한 건을 만들고 비운다. 다시 연결 알림은 조용한 시간에 내지 않고, 07시 뒤에도 실패가 이어지면 그 확인에서 낸다(결정 DECISION10) |
-| REQ7 | 상태의 `day`(그 시간대의 날짜)와 `runs` 로 바인딩마다 하루 사건 실행 수를 센다. 상한 `max-runs-per-day`(기본 12)에 닿으면 그날은 목록을 조회하지 않고 지점을 옮기지 않으며 마지막 결과를 `DAILY_LIMIT` 으로 적는다. 다음 날 첫 확인은 옮기지 않은 지점에서 받아 쌓인 메일을 함께 본다. 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`, ADR-079)도 예약 작업의 발화와 모델을 부른 사건 실행을 함께 센다. `TaskFiring` 도 같은 합으로 본다. 화면의 「오늘 상한 도달」 은 PR2 다 |
+| REQ6 | (PR2) 실행이 끝난 시각이 서비스 시간대의 22시~07시면 알림을 만들지 않고 상태의 `deferred` 에 실행 수, 새 항목 수, 알릴 수를 더한다. 알릴 것이 없던 실행도 새 항목 수는 더한다. 07시 뒤 첫 확인에서 알릴 수가 1 이상이면 「밤사이 새 메일 N건 중 M건 확인이 필요해요」 한 건을 만들고 비운다. 다시 연결 알림은 조용한 시간에 내지 않고, 07시 뒤에도 실패가 이어지면 그 확인에서 낸다(결정 DECISION10) |
+| REQ7 | 상태의 `day`(서비스 시간대의 날짜)와 `runs` 로 바인딩마다 하루 사건 실행 수를 센다. 상한 `max-runs-per-day`(기본 12)에 닿으면 그날은 목록을 조회하지 않고 지점을 옮기지 않으며 마지막 결과를 `DAILY_LIMIT` 으로 적는다. 다음 날 첫 확인은 옮기지 않은 지점에서 받아 쌓인 메일을 함께 본다. 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`, ADR-079)도 예약 작업의 발화와 모델을 부른 사건 실행을 함께 센다. `TaskFiring` 도 같은 합으로 본다. 화면의 「오늘 상한 도달」 은 PR2 다 |
 | REQ8 | `EVENT` 살펴보기는 시작할 때 `writes_allowed` 를 에이전트 값과 상관없이 거짓으로 적는다. 그래서 지금의 읽기 경계가 플러그인 쓰기 도구를 거절하고, `follow_up_propose` 는 지금처럼 받는다 |
 | REQ9 | (PR3) 켜 둔 toolset 으로 시작을 막지 않는다. `ProactiveCheckReadiness.checkEvent` 는 설정 꺼짐(`DISABLED`)만 본다. 대신 fos-ctx 의 `pre_tool_call` 이 안전 목록 밖의 도구 호출마다 Control Plane 의 `POST /internal/hermes/tool-guard` 에 그 session 이 사건 실행 트리인지 묻고, 사건 실행 트리이거나 판정하지 못하면 막는다. 판정 plugin 이 그 profile 에 있는지는 깨울 때마다 대시보드의 설치 상태(`tool_guard`)로 본다. 아래 「사건 실행의 도구 판정」 이다. (PR1) 옛 방식은 읽기 경계의 toolset 목록만 받고 셸·파일·코드 실행 toolset 은 `isolated-execution-enabled` 가 참일 때만 받았다 |
 | REQ10 | 기본은 꺼짐(`event_watch_enabled = false`)이다. 켜려면 그 에이전트에 붙은 연결의 바인딩과 연결이 `READY` 이고, manifest 가 `event_watch` 를 선언했고, 그 조회 도구의 선언이 `READ` 이고 승인 `none` 이어야 한다(살펴보기 트리가 승인 없이 부를 수 있는 도구). 같은 연결의 바인딩을 모두 잠근 뒤 다른 바인딩이 켜져 있으면 거절한다. (PR3) 켜기 조건에서 toolset 과 분야 지침 스킬을 뺐고, 판정 plugin 이 없으면 `TOOL_GUARD_MISSING` 으로 막는다 |
@@ -99,7 +99,7 @@
 | 컬럼 | 타입 | 뜻 |
 | --- | --- | --- |
 | `event_watch_enabled` | `BOOLEAN NOT NULL DEFAULT FALSE` | 사건 감지를 켰는가 |
-| `event_watch_state` | `TEXT NULL` | 켤 때 만들고 확인마다 덮어쓰는 JSON 글(`EventWatchState`). 시간대, 지점, `seen`, 마지막 확인 시각과 결과, 새 항목 수, 연속 실패 수, 하루 실행 수와 날짜. PR2 가 알림 표시와 미룬 알림을 더한다 |
+| `event_watch_state` | `TEXT NULL` | 켤 때 만들고 확인마다 덮어쓰는 JSON 글(`EventWatchState`). 지점, `seen`, 마지막 확인 시각과 결과, 새 항목 수, 연속 실패 수, 하루 실행 수와 날짜. PR2 가 알림 표시와 미룬 알림을 더한다 |
 
 엔티티는 두 컬럼을 넣기와 고치기에서 뺀다(`insertable = false, updatable = false`). 다른 흐름이 바인딩 엔티티를 저장할 때 상태를 옛 값으로 덮지 않게 하기 위해서다(rule-68). 쓰기는 `ConnectorEventWatches` 의 조건부 update 뿐이다. `updated_at` 은 승인의 바인딩 revision 이라 바꾸지 않는다.
 JSON 컬럼이 아니라 `TEXT` 인 까닭은 H2 의 `JSON` 컬럼이 글 인자를 JSON 문자열 하나로 저장해 두 DB 의 동작이 갈리기 때문이다. DB 가 이 컬럼을 조회하지 않는다.
@@ -153,11 +153,11 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 | 경로 | 뜻 |
 | --- | --- |
 | `GET /api/v1/agents/{code}/event-watches` | 그 에이전트에 붙은 요청자 연결 가운데 `event_watch` 를 선언한 것마다 켜짐, 켤 수 있는지와 까닭, 시간대, 마지막 확인과 결과, `dailyLimitReached`, `failing` |
-| `PUT /api/v1/agents/{code}/event-watches/{connectorId}` | 본문 `{enabled, timezone}`. 켜기는 대화를 시작할 수 있어야 하고(`requireStartable`), 끄기는 읽기 권한만 본다 |
+| `PUT /api/v1/agents/{code}/event-watches/{connectorId}` | 본문 `{enabled}`. 켜기는 대화를 시작할 수 있어야 하고(`requireStartable`), 끄기는 읽기 권한만 본다 |
 
 막는 까닭은 `{code, toolsets}` 꼴이다. 사건 실행의 준비 판정(`checkEvent`)이 낸 까닭(PR2 까지 `DISABLED`, `TOOLSETS_NOT_ALLOWED`, `ISOLATED_EXECUTION_REQUIRED`. PR3 부터 `DISABLED` 만)에 연결 쪽 까닭 `EVENT_TOOL_NOT_ALLOWED`, `CONNECTION_NOT_READY`, `EVENT_WATCH_ELSEWHERE`, (PR3) `TOOL_GUARD_MISSING` 을 더한다. 연결 쪽 까닭은 `proactive` 가 모르는 뜻이라 `CheckBlockerCode` 에 넣지 않고 `task` 의 값(`EventWatchBlocker`)으로 둔다. 분야 지침 스킬(`SKILL_MISSING`)은 보지 않는다. 매일 깨우기의 `ProactiveScheduleService.blockers` 를 쓰지 않는 까닭은 그것이 `readiness.check`(스킬과 쓰기 허용 목록)를 거치기 때문이다. 조회에서 Hermes 를 읽지 못하면 매일 깨우기 조회처럼 `READINESS_UNKNOWN` 하나로 바꿔 켤 수 없다고 보이고, 끄기는 그대로 받는다. 켜기는 Hermes 실패를 그대로 올린다. 준비 판정은 트랜잭션 밖에서 하고 그 뒤에 `ConnectorEventWatches.enable` 의 트랜잭션을 연다. 잠그는 동안 Hermes 를 부르지 않는다.
-켜기를 거절하면 `PROACTIVE_CHECK_UNAVAILABLE`, 그 에이전트에 요청자의 그 연결이 붙어 있지 않으면 `CONNECTOR_NOT_FOUND` 다. `timezone` 이 비면 `assistant.task.default-time-zone`(Asia/Seoul) 이고, 읽지 못하면 매일 깨우기와 같은 `TASK_SCHEDULE_INVALID` 다.
-`dailyLimitReached` 는 그 시간대의 오늘 사건 실행 수가 바인딩 상한에 닿았거나 오늘 마지막 확인이 `DAILY_LIMIT` 이면 참이다. 사용자 하루 상한에 닿은 날도 보이기 위해서다. `failing` 은 연속 실패 수가 `failure-threshold` 이상이면 참이다.
+켜기를 거절하면 `PROACTIVE_CHECK_UNAVAILABLE`, 그 에이전트에 요청자의 그 연결이 붙어 있지 않으면 `CONNECTOR_NOT_FOUND` 다. 매일 깨우기와 새 항목 살펴보기는 옛 요청의 `timezone` 이 비었거나 서비스 시간대와 같으면 받는다. 다른 값은 `TASK_SCHEDULE_INVALID`(400)로 거절한다. 응답의 `timezone` 은 옛 화면을 위해 서비스 시간대 이름으로 남긴다.
+`dailyLimitReached` 는 서비스 시간대의 오늘 사건 실행 수가 바인딩 상한에 닿았거나 오늘 마지막 확인이 `DAILY_LIMIT` 이면 참이다. 사용자 하루 상한에 닿은 날도 보이기 위해서다. `failing` 은 연속 실패 수가 `failure-threshold` 이상이면 참이다.
 
 ### 알림과 상태(PR2)
 
@@ -167,14 +167,14 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 | `EVENT_CHECK_REPORTED`(아침 묶음) | 조용한 시간이 끝난 뒤 첫 확인에서 미룬 알릴 수가 1 이상 | 「밤사이 새 메일 N건 중 M건 확인이 필요해요」 | 마지막으로 미룬 실행의 점검 대화. 지워졌으면 갈 곳 없음 |
 | `EVENT_WATCH_FAILED` | 연속 실패 수가 `failure-threshold` 이상인 확인 가운데 조용한 시간 밖의 첫 확인 | 「Gmail 다시 연결이 필요해요」(원천 이름), 본문은 외부 서비스 연결에서 다시 연결하라는 한 줄 | 외부 서비스 연결(`/connections`). 목록이라 공개 식별자가 없다 |
 
-`EventWatchState` 에 두 칸을 더한다. 옛 JSON 은 칸이 없어 기본값으로 읽는다. 상태를 바꾸는 메서드와 다시 켜기(시간대만 바꾼다)는 두 칸을 그대로 옮긴다.
+`EventWatchState` 에 두 칸을 더한다. 옛 JSON 은 칸이 없어 기본값으로 읽는다. 상태를 바꾸는 메서드와 다시 켜기는 두 칸을 그대로 옮긴다.
 
 | 칸 | 뜻 |
 | --- | --- |
 | `failureNotified` | 이번 연속 실패에 다시 연결 알림을 냈는가. 목록을 받으면(`reachable`) 실패 수와 함께 비운다 |
 | `deferred` | 조용한 시간에 미룬 실행 수, 새 항목 수, 알릴 수와 마지막 실행의 점검 대화 번호, 원천 이름과 항목 이름. 이름을 두는 까닭은 아침에 카탈로그를 읽지 못해도 묶음을 내기 위해서다. 아침 묶음을 내면 비운다. 비었으면 null |
 
-`task` 의 `EventWatchNotices` 가 셋을 모두 만든다. 조용한 시간 판정은 `ProactiveQuietHours` 의 22시~07시를 같은 값으로 쓰고, 시간대는 상태의 `timeZone` 이다.
+`task` 의 `EventWatchNotices` 가 셋을 모두 만든다. 조용한 시간 판정은 `ProactiveQuietHours` 가 서비스 시간대의 22시~07시로 판정한다.
 
 - `EventCheckEnded` 를 받으면 새 트랜잭션에서 바인딩 줄을 잠그고 끝난 시각이 조용한 시간이면 `deferred` 에 더한다. 아니면 `notifyCount` 가 1 이상일 때 알림을 만든다. 상태 갱신과 알림은 한 트랜잭션이다
 - 확인(`EventWatchPoller.check`)의 맨 앞에서 조용한 시간 밖이고 `deferred` 가 있으면 비우고, 알릴 수가 1 이상이면 아침 묶음 한 건을 만든다. 막혔거나 상한에 닿은 확인에서도 먼저 한다
@@ -209,7 +209,7 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 | REQ3 | hermes 단위 | `skip_labels` 항목을 빼고, 검색식에 분류 제외가 들어간다 |
 | REQ4 | backend 단위와 통합 | 입력에 「새 사건」 절과 식별자가 `<external-data>` 안에 있고 계기가 `EVENT` 다 |
 | REQ5(PR2) | backend 단위와 통합 | 입력 밖 식별자와 참고로 내려간 발견을 센 수에서 뺀다. 알림이 한 건이고 갈 곳이 점검 대화이며 제목과 본문에 메일 제목이 없다. 알릴 것이 없으면 알림이 없다 |
-| REQ6(PR2) | backend 통합(고정 시계) | 그 시간대의 23시에 끝난 실행은 알림이 없고, 07시 뒤 첫 확인에서 「밤사이」 한 건이 생긴다. 시간대가 다르면(UTC) 같은 시각이 조용한 시간이 아니다 |
+| REQ6(PR2) | backend 통합(고정 시계) | 서비스 시간대의 23시에 끝난 실행은 알림이 없고, 07시 뒤 첫 확인에서 「밤사이」 한 건이 생긴다. 옛 상태 JSON에 UTC가 있어도 서울 23시에는 알림을 미룬다 |
 | REQ7 | backend 통합 | 상한에 닿은 뒤 조회를 부르지 않고 지점이 그대로다. 날이 바뀌면 다시 깨운다 |
 | REQ7(PR2 화면) | backend 통합과 브라우저 | 상한에 닿은 바인딩의 조회 응답이 `dailyLimitReached` 이고 화면이 「오늘 상한 도달」 을 보인다 |
 | REQ8 | 기존 계약 테스트 | `writes_allowed` 가 거짓으로 적힌다. 쓰기 거절은 `WakeWriteBoundaryContractTest` 의 경계를 그대로 쓴다 |
@@ -241,7 +241,7 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 | DECISION9 | (PR2) 끝난 실행을 알림으로 잇는 길 | 실행이 끝났다는 사건(`EventCheckEnded`)을 `proactive` 가 내고 `task` 가 받아 알린다 | 작성자 | `proactive` 는 바인딩과 알림을 모른다(층 순서). 살펴보기 끝에 `orchestration` 이 받는 `ProactiveCheckEnded` 처럼 아래 층이 사건을 내고 위 층이 받는다 |
 | DECISION10 | (PR2) 다시 연결 알림과 조용한 시간 | 조용한 시간에는 내지 않고, 07시 뒤 첫 실패 확인에서 낸다. 아침 묶음에 섞지 않는다 | 작성자 | 스펙 REQ6 이 조용한 시간에 생긴 알림을 미룬다. 실패가 07시 전에 풀리면 다시 연결할 일이 없어 알리지 않는다. 묶음은 「새 메일 N건」 꼴이라 종류가 다른 알림을 섞지 않는다(독립 검토) |
 | DECISION11 | (PR2) 알릴 것 없는 아침 묶음 | 아침 묶음은 알릴 수가 0 이면 만들지 않는다 | 작성자 | 「새 메일 N건 중 0건」 은 할 일이 없는 알림이다. 스펙 REQ5 의 「알릴 것이 없으면 알림이 없다」 와 같다 |
-| DECISION12 | (PR2) 화면의 시간대 입력 | 화면은 시간대를 매일 깨우기처럼 글 칸으로 받고 기본값을 `Asia/Seoul` 로 채운다 | 작성자 | 스펙 DECISION7. 브라우저 시간대를 몰래 쓰지 않아 저장된 값이 화면에 보인다 |
+| DECISION12 | (PR2) 화면의 시간대 입력 | 시간대 입력을 없애고 마지막 확인을 서비스 시간으로 표시한다 | 작성자 | [서비스 시간대 설계](../../platform/service-timezone/design.md) |
 | DECISION13 | (PR2) 입력 밖 발견 | 사건 실행에서 `topicKey` 가 입력 식별자가 아닌 발견을 `NOT_IN_EVENT` 의 「참고」 로 내린다 | 작성자 | 답의 「새로 알릴 것」 과 알림 수가 갈리지 않게 한다. 입력 밖 식별자는 알릴 항목으로 받지 않는다는 [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 결정을 답에도 적용한다(독립 검토) |
 | DECISION14 | (PR3) 판정 자리 | 사건 실행의 위험 도구는 fos-ctx 의 `pre_tool_call` 이 Control Plane 에 물어 막는다 | 작성자 | 스펙 DECISION26. `subagent_start` hook 은 반환값을 버려 자식 생성을 막지 못하고, 실행마다 toolset 을 줄이는 칸은 Hermes 에 없다. `pre_tool_call` 의 `block` 은 이미 이미지 위임과 `skill_manage` 를 막는다 |
 | DECISION15 | (PR3) 묻는 범위 | 막을 목록이 아니라 안전 목록을 두고 그 밖을 모두 묻는다 | 작성자 | 스펙 DECISION28. 새 Hermes 도구가 판정 없이 열리지 않는다. 보통 대화의 호출마다 Control Plane 왕복이 하나 는다 |

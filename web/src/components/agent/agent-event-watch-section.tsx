@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { describeError } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
 import { Switch } from "@/components/ui/switch";
@@ -119,7 +118,6 @@ function EventWatchItem({
   onSaved: (saved: EventWatch) => void;
 }) {
   const [enabled, setEnabled] = useState(watch.enabled);
-  const [timezone, setTimezone] = useState(watch.timezone);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = `${watch.title} 새 ${watch.noun} 살펴보기`;
@@ -133,7 +131,6 @@ function EventWatchItem({
     try {
       const response = await saveEventWatch(code, watch.connectorId, {
         enabled,
-        timezone: timezone.trim(),
       });
       if (!response.ok) {
         setError(await errorOf(response, `${label} 설정을 저장하지 못했어요.`));
@@ -142,7 +139,6 @@ function EventWatchItem({
       const saved = (await response.json()) as EventWatch;
       onSaved(saved);
       setEnabled(saved.enabled);
-      setTimezone(saved.timezone);
     } catch {
       setError(
         `${label} 설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.`,
@@ -165,15 +161,6 @@ function EventWatchItem({
           checked={enabled}
           disabled={!watch.available && !watch.enabled}
           onCheckedChange={setEnabled}
-        />
-      </div>
-      <div className="flex flex-col gap-1.5 sm:max-w-xs">
-        <Label htmlFor={`${idPrefix}-timezone`}>시간대</Label>
-        <Input
-          id={`${idPrefix}-timezone`}
-          value={timezone}
-          disabled={!watch.available && !watch.enabled}
-          onChange={(event) => setTimezone(event.target.value)}
         />
       </div>
       {error ? (

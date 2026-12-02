@@ -62,6 +62,9 @@ dependencies {
 
     implementation(libs.commons.compress)
 
+    // 로그인 사이트의 등록 도메인을 공개 접미사 목록으로 정한다(docs/features/browser/in-chat-login/design.md 의 DECISION15).
+    implementation(libs.guava)
+
     compileOnly(libs.lombok)
     annotationProcessor(libs.lombok)
     testCompileOnly(libs.lombok)
