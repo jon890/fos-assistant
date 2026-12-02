@@ -219,10 +219,11 @@ Hermes 가 보이는 도구 이름은 `mcp__fos_assistant__<도구>` 다. 서버
 | --- | --- |
 | 주소 | `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `connector-handoff` 로 바꾼 것(`/internal/hermes/connector-handoff`). http(s) 가 아니거나 없으면 보내지 않는다 |
 | 인증 | `Authorization: Bearer <그 profile 의 MCP 토큰>` |
-| 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "code", "need", "tab", "sig"}`. 탭 없는 `human_browser` 는 `tab` 칸을 뺀다 |
+| 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "code", "need", "tab", "sig"}`. 탭 없는 `human_browser` 는 `tab` 칸을 뺀다. `need` 가 `login` 이면 서명하지 않는 `"relogin": true` 를 더한다 |
 | 서명할 글 | `v1-connector-handoff`, `hermes_tool`, 루트 session, session, `tool_call_id`, `code`, `need`, `tab` 을 `\n` 하나로 이은 UTF-8. 탭이 없으면 그 자리는 빈 글이다. key 는 `_fos_ctx` 와 같다 |
 | 보내지 않는 것 | `need` 가 `login`, `captcha`, `device_check`, `bot_check`, `unexpected_page`, `human_browser` 밖이거나, `code` 가 대문자·숫자·밑줄 64자 밖이거나, `tab` 이 영문자·숫자 128자 밖이다. 탭이 없으면 `human_browser` 만 보낸다 |
-| 제한 시간 | `POLICY_TIMEOUT`. 한 번만 부른다 |
+| 제한 시간 | `POLICY_TIMEOUT`. `login` 은 `RELOGIN_TIMEOUT`(25초)이다. Hermes 의 hook callback 상한(기본 30초)보다 짧다. 한 번만 부른다 |
+| 다시 로그인 | `login` 에 `{"relogged": true}` 로 답하면 Control Plane 이 저장한 로그인으로 다시 로그인한 것이다. 결과를 `<external-data>` 로 감싸지 않은 `RELOGGED_RESULT`(`[다시 로그인]` 으로 시작) 로 바꾼다. 격리 profile 도 같다. 다른 답이면 결과는 그대로다 |
 | 실패 | 상태 코드나 예외 종류만 로그에 남기고 결과는 바꾸지 않는다. 카드가 없을 뿐 모델은 결과의 안내 글을 받는다 |
 
 확인 값: 위 「도구 판정」 의 key, 등록 이름 `mcp__demo__write_note`, 루트 `fos-root-1`, session `fos-session-1`, 호출 `call_1`, 코드 `DEMO_LOGIN_REQUIRED`, `login`, 탭 `TAB1` 의 서명은 `b335ba30659f0bc2396026c66f20ee5643e6fd7989e3a0fa8c7c601498befee3` 다. backend 의 `ConnectorHandoffRequestTest` 도 같은 값을 쓴다. 같은 칸에 코드 `DEMO_BROWSER_IN_USE`, `human_browser`, 탭 없음의 서명은 `19ead4bb3f5a9ae30dd75e7abf896c9fed9db0f4ee6939f58ce5d3a4ff7105a1` 이다.

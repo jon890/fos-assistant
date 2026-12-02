@@ -1728,6 +1728,7 @@ callback 안의 예외는 호출을 막지만, plugin 을 읽지 못했거나 di
 | run executor | API run 은 공유 thread pool 의 자리를 쥔다. hook 이 오래 기다리면 pool 과 run 한도가 준다 |
 
 제한을 넘긴 뒤에도 요청이 서버에 닿을 수 있으므로, hook 이 부르는 쪽은 같은 호출이 두 번 와도 줄이 하나여야 한다.
+fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 이 상한 아래에 두어야 같은 manager 의 hook 이 억제되지 않는다([대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).
 profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 동안 다른 쪽은 기다리지 않았다.
 
 근거: [callback 차단과 시간 제한](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins_dispatch.py#L209),

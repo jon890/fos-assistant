@@ -13,12 +13,15 @@ public interface BrowserLoginRequests {
     String CLOSED = "closed";
     /** 카드를 보일 대화가 없는 실행이다. */
     String NO_CONVERSATION = "no_conversation";
+    /** 저장한 로그인으로 다시 로그인하고 탭을 새로 고쳤다. 줄은 적지 않았고 같은 탭을 다시 읽으면 된다. */
+    String RELOGGED = "relogged";
 
 
     /**
-     * 그 탭으로 로그인 넘기기 줄을 적고 처음 적을 때 알림 한 건을 낸다. 같은 실행과 탭이면 줄은 하나다.
+     * 그 탭으로 로그인 넘기기 줄을 적고 처음 적을 때 알림 한 건을 낸다. 같은 실행과 탭이면 줄은 하나다. 적기 전에 저장한 로그인으로 다시 로그인해 보고, 마치면
+     * 줄을 적지 않는다.
      *
-     * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION} 가운데 하나
+     * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED} 가운데 하나
      */
     String requestLogin(CurrentUser user, Long originExecutionId, String tabId);
 }
