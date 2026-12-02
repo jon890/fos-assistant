@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,7 +74,7 @@ class McpToolServiceTest {
         mock(McpFollowUpTools.class),
         mock(McpMemoryRemember.class),
         mock(McpToolCatalog.class),
-        Clock.systemUTC());
+        Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
     private final AgentExecution parent = mock(AgentExecution.class);
     private McpCaller caller;
     private ListAppender<ILoggingEvent> logs;
@@ -152,7 +153,7 @@ class McpToolServiceTest {
             memories, QueryEmbedder.disabled(), artifacts, delegations, mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
-            mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC());
+            mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
 
         String text = resultText(service.listAgents(caller));
 
@@ -180,7 +181,7 @@ class McpToolServiceTest {
             memories, QueryEmbedder.disabled(), artifacts, delegations, mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
-            mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC());
+            mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
 
         String text = resultText(service.listAgents(caller));
 
@@ -221,7 +222,7 @@ class McpToolServiceTest {
             mock(McpFollowUpTools.class),
             mock(McpMemoryRemember.class),
             mock(McpToolCatalog.class),
-            Clock.systemUTC());
+            Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
     }
 
 

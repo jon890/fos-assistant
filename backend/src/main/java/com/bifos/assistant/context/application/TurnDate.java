@@ -1,7 +1,7 @@
 package com.bifos.assistant.context.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import java.time.Clock;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -17,15 +17,15 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class TurnDate {
-    private static final ZoneId HOUSEHOLD_ZONE = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy년 M월 d일 EEEE", Locale.KOREAN);
 
     private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
 
 
     /** 지금의 한국 날짜와 요일을 적은 한 줄이다. */
     public String line() {
-        ZonedDateTime now = clock.instant().atZone(HOUSEHOLD_ZONE);
+        ZonedDateTime now = clock.instant().atZone(serviceTime.zone());
         return "오늘은 " + DATE.format(now) + "이다(한국 시간).";
     }
 

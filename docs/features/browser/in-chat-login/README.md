@@ -22,7 +22,7 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 
 카드로 로그인을 마치면 묻지 않고 그 사이트의 로그인을 저장하고 카드에 「로그인 정보를 저장했어요」 를 잠깐 보인다. 휴대폰 승인 뒤 「로그인을 마쳤어요」 로 닫아도 저장한다. 원격 화면으로 직접 로그인한 사이트의 저장(제출 감지), 에이전트 브라우저 도구가 로그인 화면을 만났을 때의 카드, 카드 자동 펼치기, 자동 다시 로그인과 막은 꺼내기의 알림은 이후 단계다.
 
-바뀔 예정: 막는 사이트 목록이 없어져 은행처럼 민감한 사이트도 로그인 카드로 로그인하고 저장하며, 비서가 민감하다고 본 사이트만 로그인 뒤 「저장할까요?」 를 묻는다. 「연결해 줘」 로만 뜬 카드는 로그인을 마쳐도 정해 둔 글 대신 「연결됐어요」 알림 줄을 남긴다. 저장한 로그인의 「지우기」 는 쿠키까지 지우는 「끊기」 하나로 합쳐 「외부 서비스 연결」 화면으로 옮긴다. 간편인증 로그인도 카드로 하고, 본인 정보를 로그인처럼 사이트마다 저장해(비서가 민감하다고 본 사이트만 묻는다) 그 사이트에서 다시 쓴다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ2, REQ4, REQ8, REQ16, REQ17, DECISION53, DECISION82, DECISION86, 사용자 2026-12-01. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 「PR6 민감한 사이트의 로그인」, 「PR8 간편인증 카드」). 아직 구현하지 않았다.
+바뀔 예정: 로그인 정보를 저장하거나 넣지 않는 목록이 없어져 은행처럼 민감한 사이트도 로그인 카드로 로그인하고 저장하며, 비서가 민감하다고 본 사이트만 로그인 뒤 "저장할까요?" 를 묻는다. "연결해 줘" 로만 뜬 카드는 로그인을 마쳐도 정해 둔 글 대신 "연결됐어요" 알림 줄을 남긴다. 저장한 로그인의 "지우기" 는 쿠키까지 지우는 "끊기" 하나로 합쳐 "외부 서비스 연결" 화면으로 옮긴다. 간편인증 로그인도 카드로 하고, 본인 정보를 로그인처럼 사이트마다 저장해(비서가 민감하다고 본 사이트만 묻는다) 그 사이트에서 다시 쓴다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ2, REQ4, REQ8, REQ16, REQ17, DECISION53, DECISION82, DECISION86, 사용자 2026-12-01. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 "PR6 민감한 사이트의 로그인", "PR8 간편인증 카드"). 아직 구현하지 않았다.
 
 ## 카드로 넣는 로그인
 
@@ -45,7 +45,7 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 Control Plane 의 `SavedLogins` 가 갖는다. 판정의 원본은 [설계](design.md) 의 「PR2 저장」 과 「PR2 사용 기록」 이고, 표는 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `browser_saved_login` 이 갖는다.
 
 - 저장은 설정 값 `assistant.browser.saved-login-enabled` 가 켜져 있고 KEK 를 쓸 수 있을 때만 한다. 데이터 key 를 쓰지 못하면 줄을 만들지 않는다.
-- 로그인 호스트가 사이트 아래가 아니거나 로그인을 막는 사이트면 저장하지 않는다. 막는 사이트는 에이전트 도구의 기본 목록에서 계정 로그인 화면 묶음(`nid.naver.com`, `accounts.google.com`, `accounts.kakao.com`, `appleid.apple.com`)만 뺀 것과 관리자가 더한 목록이다(`BlockedSites.loginBlocked`).
+- 로그인 호스트가 사이트 아래가 아니거나 로그인을 막는 사이트면 저장하지 않는다. 로그인을 막는 사이트는 로그인 전용 목록과 관리자 목록으로 판정한다(`BlockedSites.loginBlocked`). 네이버, Google, 카카오, Apple의 계정 로그인 호스트는 로그인 전용 목록에서 제외한다.
 - 스위치가 꺼진 사이트는 바꾸지 않고, 아이디를 모르면 저장하지 않는다. 같은 사이트는 값과 로그인 호스트를 바꾸고 쓸 수 있음으로 둔다.
 - 아이디와 비밀번호는 바이트로만 받고, 저장한 뒤 받은 바이트를 지운다.
 - 기록은 날과 종류, 까닭으로 묶어 90일 동안 남기고, 값을 지워도 남는다. 주기 정리는 브라우저 점검과 같은 간격(`assistant.browser.sweep-interval`)으로 돈다.

@@ -37,7 +37,6 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -157,7 +156,7 @@ class TaskPrimaryAgentTest {
     void rejectsEditWhenPrimaryLacksInstructionSkill() {
         Task specialist = Task.create(owner.id(), shopper.id(), "특가 확인", "/shop-deals 오늘 특가를 알려 줘",
             ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
-        specialist.reschedule(TriggerType.CRON, "0 9 * * *", null, ZoneId.of("Asia/Seoul"), NOW.plus(Duration.ofDays(1)));
+        specialist.reschedule(TriggerType.CRON, "0 9 * * *", null, NOW.plus(Duration.ofDays(1)));
         specialist.changeMissedPolicy(MissedPolicy.RUN_ONCE);
         UUID taskId = tasks.save(specialist).publicId();
         TaskInput timeOnly = new TaskInput(

@@ -1,5 +1,6 @@
 "use client";
 
+import { SERVICE_TIME_ZONE } from "@/lib/service-time";
 import { useEffect, useId, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,7 +35,7 @@ function formatChangedAt(value: string) {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-    timeZone: "Asia/Seoul",
+    timeZone: SERVICE_TIME_ZONE,
   }).format(new Date(value));
 }
 
