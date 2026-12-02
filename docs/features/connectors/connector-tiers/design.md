@@ -1,14 +1,14 @@
 # 안정 플러그인과 실험 플러그인 기술 설계
 
-스펙: [`spec.md`](spec.md)(확인 2026-12-02). 지금 동작은 [플러그인 연결](../connector/README.md) 과 [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 가 갖고, 이 설계는 바뀌는 곳만 적는다.
+스펙: [`spec.md`](spec.md)(확인 2026-12-02). 지금 동작은 [플러그인 연결](../connector/README.md) 과 [`connectors/README.md`](../../../../connectors/README.md) 가 갖고, 이 설계는 바뀌는 곳만 적는다.
 PR 은 스펙 DECISION5 대로 둘이다. PR1 은 대표 설명만, PR2 는 등급 선언부터 화면과 사용 사례 추천까지다.
-경로는 지금 main 기준이다. 플러그인 폴더를 루트 `connectors/` 로 모으는 #1001 이 먼저 머지되면 구현 PR 이 그 경로로 맞춘다.
+경로는 플러그인 폴더를 루트 `connectors/` 로 모은 #1001 뒤의 main 기준이다.
 
 ## 요구사항 연결
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | PR1. 저장소 플러그인 다섯의 `assistant.json` `description` 을 고쳐 쓴다. 목록 카드(`connector-catalog.tsx`)와 상세 머리(`connector-identity.tsx` 의 `ConnectorHeading`)는 이미 같은 칸을 그리므로 화면 코드는 바꾸지 않는다. 쓰는 기준은 `hermes/connectors/README.md` 에 적고, 로그인 문구가 다시 들어오지 않게 계약 테스트가 본다(아래 "PR1 대표 설명") |
+| REQ1 | PR1. 저장소 플러그인 다섯의 `assistant.json` `description` 을 고쳐 쓴다. 목록 카드(`connector-catalog.tsx`)와 상세 머리(`connector-identity.tsx` 의 `ConnectorHeading`)는 이미 같은 칸을 그리므로 화면 코드는 바꾸지 않는다. 쓰는 기준은 `connectors/README.md` 에 적고, 로그인 문구가 다시 들어오지 않게 계약 테스트가 본다(아래 "PR1 대표 설명") |
 | REQ2 | PR2. `assistant.json` 의 새 선택 칸 `tier` 를 대시보드 plugin 이 `stable` 이나 `experimental` 로 정규화해 카탈로그에 낸다. `stable` 이 아니면 모두 실험이다. Control Plane 은 `ConnectorAppearance` 로 받아 연결 목록 응답에 넣고, 웹이 그 칸으로 구역을 고른다(아래 "PR2 등급 선언" 부터 "PR2 연결 화면") |
 | REQ3 | PR2. 웹이 연결 목록을 안정, 실험 구역으로 나누고 위쪽 탭이 같은 화면의 구역으로 스크롤한다. 필터와 저장한 로그인은 [대화로 하는 서비스 연결](../chat-service-connection/design.md) PR3 이 만들고, 두 PR 가운데 나중에 머지되는 쪽이 합친다(아래 "PR2 연결 화면"). 등급은 연결 권한 판정에 들어가지 않는다 |
 | REQ4 | PR2. `UseCases.board` 가 안정이 아닌 플러그인의 사례를 위와 아래 묶음 모두에서 뺀다. 플러그인이 필요 없는 사례(`use-cases/general.json`)는 그대로다 |
@@ -35,9 +35,9 @@ Control Plane 과 웹은 플러그인 이름을 모른다(rule-65, `test/repo/co
 
 ### PR1 대표 설명
 
-대상은 `hermes/connectors/{gmail,naver-blog,naver-shopping,tossinvest}/assistant.json` 과 `connectors/career/plugin/assistant.json` 의 `description` 이다. 금융 워크벤치는 다른 저장소의 플러그인이고 스펙 REQ1 의 대상이 아니다.
+대상은 `connectors/{gmail,naver-blog,naver-shopping,tossinvest}/assistant.json` 과 `connectors/career/plugin/assistant.json` 의 `description` 이다. 금융 워크벤치는 다른 저장소의 플러그인이고 스펙 REQ1 의 대상이 아니다.
 
-쓰는 기준은 `hermes/connectors/README.md` 의 "assistant.json" 표에서 `title`, `description` 줄에 더한다.
+쓰는 기준은 `connectors/README.md` 의 "assistant.json" 표에서 `title`, `description` 줄에 더한다.
 
 - 지금 구현된 동작으로 할 수 있는 일을 쓴다. 읽기와 쓰기를 나눠 적는다
 - 사용자 승인이 필요한 중요한 작업과 하지 않는 일(발행하지 않음, 결제는 사용자가 함)을 밝힌다
@@ -156,7 +156,7 @@ PR2 는 안정 셋의 `assistant.json` 만 바꾸므로 그 셋의 버전을 올
 
 | 변경 | 고칠 파일 | 언제 |
 | --- | --- | --- |
-| 대표 설명의 기준 | [`hermes/connectors/README.md`](../../../../hermes/connectors/README.md) 의 "assistant.json" 표 | PR1 |
+| 대표 설명의 기준 | [`connectors/README.md`](../../../../connectors/README.md) 의 "assistant.json" 표 | PR1 |
 | `tier` 칸 | 같은 표, [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 칸 표에 `link_kind` 와 같은 규칙의 한 줄, [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 카탈로그 절. 이 README 는 rule-65 검사(`test/repo/connector-neutral.test.ts`)가 보는 `hermes/plugins` 아래라 서비스 이름을 예로 쓰지 않는다 | PR2 |
 | 사용 사례 묶음에서 실험 플러그인을 뺌 | [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 "사용 사례(PR1, PR2)" 에 한 줄 | PR2 |
 | 연결 화면의 등급 구역과 저장한 로그인의 자리 | [대화로 하는 서비스 연결 설계](../chat-service-connection/design.md) 의 "PR3 연결 관리 화면" | 이 설계 PR. 저장한 로그인을 플러그인과 이름 순으로 섞던 문장을 등급 구역 뒤로 바꾸고 이 설계를 가리킨다 |
@@ -167,7 +167,7 @@ PR2 는 안정 셋의 `assistant.json` 만 바꾸므로 그 셋의 버전을 올
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 등급을 플러그인 선언에서 읽어 카탈로그로 전한다 | architecture | 필요 없음. 스펙 DECISION4 와 [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 카드 칸 처리 안의 선택이다 | `hermes/connectors/README.md` 의 "assistant.json"(PR2 가 쓴다) |
+| 등급을 플러그인 선언에서 읽어 카탈로그로 전한다 | architecture | 필요 없음. 스펙 DECISION4 와 [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 카드 칸 처리 안의 선택이다 | `connectors/README.md` 의 "assistant.json"(PR2 가 쓴다) |
 | 등급은 화면과 사용 사례 묶음에만 쓴다 | domain-policy | 필요 없음. 스펙 DECISION6 이 정했고 이 설계의 "책임과 경계" 가 자리를 정한다 | 이 설계 |
 
 ## 결정
