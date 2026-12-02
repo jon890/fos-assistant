@@ -48,7 +48,7 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 
 판정의 원본은 [설계](design.md) 의 「PR1 에이전트 도구의 로그인 신호」 다.
 
-- 에이전트 브라우저 도구의 읽기, 사진, 화면 조작이 가리킨 탭에서 판정 식의 단계가 `CREDENTIALS` 이거나, 계정 로그인 호스트(`LoginPages.ACCOUNT_LOGIN`)에서 `USERNAME` 이면 화면 글 대신 `login_required` 를 돌려준다(`LoginPages`, `BrowserLoginSignal`). 읽은 화면은 비밀 칸이 있거나 계정 로그인 호스트일 때만, 사진은 늘 판정 식을 돌린다. 그룹이 막은 사이트는 읽기가 막혀 신호를 내지 않는다.
+- 에이전트 브라우저 도구의 읽기, 사진, 화면 조작이 가리킨 탭에서 판정 식의 단계가 `CREDENTIALS` 이거나, 계정 로그인 호스트(`LoginSites.ACCOUNT_LOGIN`)에서 `USERNAME` 이면 화면 글 대신 `login_required` 를 돌려준다(`LoginPages`, `BrowserLoginSignal`). 읽은 화면은 비밀 칸이 있거나 계정 로그인 호스트일 때만, 사진은 늘 판정 식을 돌린다. 그룹이 막은 사이트는 읽기가 막혀 신호를 내지 않는다.
 - 넘기기 줄은 Control Plane 동작 줄(`connector_id` 가 `fos-assistant`, 동작 이름 `browser_login`)에 `LOGIN` 넘기기로 적고 처음 적을 때 알림 한 건을 낸다(`BrowserLoginRequester`). 같은 실행이 같은 탭에서 다시 만나도 줄은 하나다. 카드는 플러그인의 `need: login` 과 같고 이름 칸은 「에이전트의 브라우저 조작」 이다.
 - 카드를 보일 대화가 없는 실행이거나 카드를 띄우지 못하면 실패 결과로 사람에게 「내 브라우저」 에서 로그인해 달라고 알리게 한다.
 

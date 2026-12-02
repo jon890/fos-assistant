@@ -1,9 +1,8 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import java.util.List;
-import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -17,8 +16,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class LoginPages {
 
-    /** 계정 로그인 호스트다(in-chat-login 설계 「PR1 막는 사이트의 묶음」). 로그인 정보를 저장하는 판정에서도 막는 목록에서 뺀 호스트다. */
-    static final List<String> ACCOUNT_LOGIN = List.of("nid.naver.com", "accounts.google.com", "accounts.kakao.com", "appleid.apple.com");
     private final BrowserLoginDriver driver;
 
 
@@ -43,9 +40,8 @@ public class LoginPages {
     }
 
 
-    /** 로그인 화면과 계정 관리 화면이 한 호스트에 함께 있는 계정 로그인 호스트인가. 아이디를 먼저 받는 화면도 로그인 화면으로 본다(설계 DECISION18). */
+    /** 계정 로그인 호스트인가({@link LoginSites#accountLogin}). 아이디를 먼저 받는 화면도 로그인 화면으로 본다(설계 DECISION18). */
     public static boolean accountLogin(String host) {
-        String lower = host == null ? "" : host.toLowerCase(Locale.ROOT);
-        return ACCOUNT_LOGIN.stream().anyMatch(site -> lower.equals(site) || lower.endsWith("." + site));
+        return LoginSites.accountLogin(host);
     }
 }
