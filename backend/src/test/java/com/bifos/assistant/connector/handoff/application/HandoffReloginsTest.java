@@ -30,6 +30,8 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -210,5 +212,22 @@ class HandoffReloginsTest {
         verify(relogin).discard(OWNER, settled);
         verify(logins, never()).adopt(any(), any(), any());
         assertThat(relogins.running(HANDOFF)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("읽기 전용 대화에서 뒤늦게 마쳤는데 도는 turn 이 있어 이어 가지 못하면 넘기기를 닫지 않고 카드와 알림을 낸다")
+    void readOnlyConversationBusyKeepsCard() throws Exception {
+        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
+        when(continuation.requiresServerResume(any(), eq(CONVERSATION))).thenReturn(true);
+        when(continuation.resume(any(), eq(CONVERSATION), any())).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
+
+        assertThat(relogins.run(action, false, Instant.now())).isFalse();
+        tasks.awaitIdle(Duration.ofSeconds(5));
+
+        verify(handoffs, never()).close(any(), anyBoolean(), any());
+        verify(handoffs).announce(action);
+        verify(notices, never()).post(anyLong(), anyString());
+        verify(pending, never()).enqueue(any(), any(), anyString());
     }
 }

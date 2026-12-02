@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -327,7 +328,7 @@ class BrowserReloginTest {
     @DisplayName("결과를 기록하지 못해도 카드가 이어받을 로그인 탭은 결과에 남는다")
     void recordFailureKeepsTab() {
         fillReturns(new Judged(LoginStep.SETTLED, form(LOGIN_URL, 2), progress(Optional.of(LoginStep.CREDENTIALS), 1), true));
-        org.mockito.Mockito.doThrow(new IllegalStateException("db")).when(saved)
+        doThrow(new IllegalStateException("db")).when(saved)
             .record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
 
         Relogin result = relogin.attempt(OWNER, STUCK, 11L);
