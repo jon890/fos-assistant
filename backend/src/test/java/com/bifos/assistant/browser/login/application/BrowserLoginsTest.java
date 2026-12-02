@@ -509,4 +509,29 @@ class BrowserLoginsTest {
         // 감지를 걸지 않은 카드는 서버에 남길 것이 없다
         assertThat(logins.done(OWNER, UUID.randomUUID()).step()).isEqualTo(LoginStep.DONE);
     }
+
+
+    @Test
+    @DisplayName("카드로 아이디를 넣은 뒤 비밀번호 단계만 원격 화면으로 마치면 감지한 빈 아이디 대신 앞서 넣은 아이디로 저장한다")
+    void keepsCardUsernameWhenScreenSendsNone() {
+        UUID key = UUID.randomUUID();
+        AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
+        LoginValues username = values("username", USER);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(username)))
+            .thenReturn(submittedJudged(LoginStep.UNKNOWN, form("https://accounts.google.com/pw", 2), submitted(LoginStep.USERNAME)));
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            onSubmit.set(call.getArgument(2));
+            return (Runnable)() -> {
+            };
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://mail.google.com/", 3), LoginForm.Progress.FRESH));
+
+        logins.submit(OWNER, key, STUCK, username);
+        logins.screen(OWNER, key, STUCK);
+        onSubmit.get().accept(values("username", "", "password", SECRET));
+        LoginCardState done = logins.done(OWNER, key);
+
+        assertThat(done.notice()).isEqualTo("saved");
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+    }
 }

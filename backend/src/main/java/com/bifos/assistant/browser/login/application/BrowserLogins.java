@@ -280,7 +280,10 @@ public class BrowserLogins {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of(), null, null);
             }
             if (got != null && !login) {
-                entry.username = replace(entry.username, got.username());
+                // 아이디를 먼저 받는 사이트에서 비밀번호 단계만 화면으로 마치면 감지한 아이디가 비어 있다. 카드로 앞서 넣은 아이디를 둔다
+                if (got.username().length > 0) {
+                    entry.username = replace(entry.username, got.username());
+                }
                 entry.password = replace(entry.password, got.password());
                 got.wipe();
                 finish(entry);
