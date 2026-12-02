@@ -78,7 +78,7 @@ from .connector_schema import (
 
 from .connector_owner_env import _connector_owner_env
 from .connector_server_match import _server_matches
-
+from .connector_owned_sites import _owned_sites, _with_catalog_owned_sites
 from .connector_agent_skills import _catalog_agent_skills, _plugin_and_agent_skills
 from .connector_skills import _connector_skills, _skill_name
 from .connector_scheduled_tasks import _scheduled_tasks
@@ -308,7 +308,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "tool_descriptions": _tool_descriptions(declared),
         "tool_summaries": _tool_summaries(declared),
         "tool_arg_labels": {name: _tool_arg_labels(tool) for name, tool in declared.get("tools", {}).items()},
-        "use_cases": use_cases, "start_use_case": start_use_case,
+        "use_cases": use_cases, "start_use_case": start_use_case, "owned_sites": _owned_sites(connector_id, declared, owner_browser_env),
         # 정기 작업의 스킬은 이 플러그인이 설치하는 스킬이어야 한다. 표준 플러그인은 선언 파일이 없다.
         "scheduled_tasks": [] if standard else _scheduled_tasks(connector_id, declared.get("scheduled_tasks"), set(installed_skills)),
         "server": definition,
@@ -358,7 +358,7 @@ def _connector_catalog_response(include_standard: bool = False):
     (rule-66).
 
     `skills` 는 붙인 에이전트에 설치할 수 있는 스킬의 이름이다(에이전트용 스킬 포함, `_catalog_agent_skills`). 이름 순이다.
-    `owner_browser` 는 사용자 브라우저를 쓰는 플러그인인지이고, `owner_browser_login_url` 은 로그인 안내 주소나 null 이다.
+    `owner_browser` 는 사용자 브라우저를 쓰는 플러그인인지이고, `owner_browser_login_url` 은 로그인 안내 주소나 null 이다. `owned_sites` 는 있을 때만 싣는다(rule-66).
     """
     from starlette.responses import JSONResponse
 
@@ -370,7 +370,7 @@ def _connector_catalog_response(include_standard: bool = False):
           "owner_browser": manifest["owner_browser_env"] is not None,
           "owner_browser_login_url": manifest["owner_browser_login_url"],
           "single_binding": manifest["single_binding"], "skills": sorted(manifest["skills"]),
-          **_catalog_agent_skills(manifest),
+          **({"owned_sites": manifest["catalog_owned_sites"]} if manifest["catalog_owned_sites"] else {}), **_catalog_agent_skills(manifest),
           # 결과를 모르는 코드와 그 재시도 식별자 칸 이름이다. Control Plane 이 504 본문을 이 선언과 대조한다
           # (ADR-20261013 unknown-retry-key). `retry_key` 를 선언하지 않은 코드는 null 이다.
           "unknown_errors": {code: (manifest["error_contracts"].get(code) or {}).get("retry_key")
@@ -394,7 +394,7 @@ def _connector_catalog_response(include_standard: bool = False):
                                                        "arg_labels": manifest["tool_arg_labels"].get(name, {})}.items()
                            if value is not None}
                     for name, policy in manifest["tools"].items()}}
-         for manifest in _connector_catalog().values()
+         for manifest in _with_catalog_owned_sites(_connector_catalog().values())
          if include_standard or manifest["schema"] != STANDARD_SCHEMA],
         status_code=200,
     )

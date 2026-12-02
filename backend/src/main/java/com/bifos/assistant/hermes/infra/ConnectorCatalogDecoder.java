@@ -14,6 +14,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -72,7 +73,8 @@ final class ConnectorCatalogDecoder {
             ConnectorScheduledTask.read(item.get("scheduled_tasks")),
             readable && schema(schema) == SCHEMA_DECLARING ? briefing(item.get("briefing")) : null,
             startUseCase(item),
-            needsShell(item.get("agent_skills")));
+            needsShell(item.get("agent_skills")),
+            ownedSites(item.get("owned_sites")));
     }
 
 
@@ -210,6 +212,23 @@ final class ConnectorCatalogDecoder {
 
 
     /** 스킬 이름 목록을 읽는다. 옛 대시보드 plugin 은 이 칸을 내지 않고, 없으면 빈 목록이다. */
+    /**
+     * 맡는 사이트다. 대시보드가 검사했지만 문자열이 아닌 항목은 버리고 소문자로 맞춘다. 칸 모양이 틀려도 카탈로그 전체를 버리지 않고 빈 목록이다.
+     */
+    private static List<String> ownedSites(JsonNode declared) {
+        if (declared == null || !declared.isArray()) {
+            return List.of();
+        }
+        List<String> sites = new ArrayList<>();
+        for (JsonNode site : declared) {
+            if (site.isString() && !site.asString().isBlank()) {
+                sites.add(site.asString().strip().toLowerCase(Locale.ROOT));
+            }
+        }
+        return List.copyOf(sites);
+    }
+
+
     private static List<String> names(JsonNode declared) {
         if (declared == null || declared.isNull()) {
             return List.of();

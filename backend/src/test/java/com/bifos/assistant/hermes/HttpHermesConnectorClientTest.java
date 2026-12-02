@@ -394,6 +394,25 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("카탈로그의 owned_sites 를 소문자로 읽고, 칸이 없거나 모양이 틀리면 빈 목록이다")
+    @Test
+    void readsOwnedSites() {
+        String url = BASE + "/api/connectors/catalog?include=standard";
+        String tail = "\"mcp_server\":\"demo\"";
+        server.expect(requestTo(url))
+            .andRespond(withSuccess(CATALOG.replace(tail, tail + ",\"owned_sites\":[\"Mail.Google.com\",1,\"tossinvest.com\"]"),
+                MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(CATALOG, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url))
+            .andRespond(withSuccess(CATALOG.replace(tail, tail + ",\"owned_sites\":\"mail.google.com\""), MediaType.APPLICATION_JSON));
+
+        assertThat(client.readCatalog().get(0).ownedSites()).containsExactly("mail.google.com", "tossinvest.com");
+        assertThat(client.readCatalog().get(0).ownedSites()).isEmpty();
+        assertThat(client.readCatalog().get(0).ownedSites()).isEmpty();
+        server.verify();
+    }
+
+
     @DisplayName("카탈로그의 owner_browser 와 로그인 주소를 읽고, 칸이 없는 옛 카탈로그는 거짓과 null 이며 https 가 아닌 주소는 버린다")
     @Test
     void readsOwnerBrowserAndLoginUrl() {

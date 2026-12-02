@@ -31,6 +31,8 @@ import tools.jackson.databind.JsonNode;
  * 가운데 하나이고, 선언하지 않았거나 찾지 못했거나 옛 대시보드 plugin 이면 null
  * @param needsShell 에이전트용 스킬 가운데 셸 env 를 요구하는 것이 있다. 참이면 전문 에이전트를 셸과 함께 만든다
  * (ADR-20261201 / specialist-sandbox). 기존 {@code sandbox_required} 와 뜻이 다르다
+ * @param ownedSites 플러그인이 맡는 소문자 호스트. 적은 호스트와 그 아래 호스트를 맡는다(ADR-20261203 / plugin-owned-sites). 선언하지 않았거나 옛 대시보드
+ * plugin 이면 빈 목록
  */
 public record ConnectorManifest(
     String id,
@@ -57,7 +59,8 @@ public record ConnectorManifest(
     List<ConnectorScheduledTask> scheduledTasks,
     Briefing briefing,
     ConnectorUseCase startUseCase,
-    boolean needsShell) {
+    boolean needsShell,
+    List<String> ownedSites) {
 
     /** 브리핑에 줄이나 안내를 주는 선언이다. */
     public record Briefing(String tool, String instruction) {
@@ -77,6 +80,21 @@ public record ConnectorManifest(
         appearance = appearance == null ? ConnectorAppearance.NONE : appearance;
         useCases = useCases == null ? List.of() : List.copyOf(useCases);
         scheduledTasks = scheduledTasks == null ? List.of() : List.copyOf(scheduledTasks);
+        ownedSites = ownedSites == null ? List.of() : List.copyOf(ownedSites);
+    }
+
+
+    /** 맡는 사이트를 모르는 기존 생성자다. 누락은 선언하지 않은 것이다. */
+    public ConnectorManifest(String id, String title, String description, List<ConnectorField> fields,
+        String verifyTool, String mcpServer, int schema,
+        List<ConnectorTool> tools, List<String> skills, ConnectorAppearance appearance, boolean singleBinding,
+        boolean ownerBrowser, String ownerBrowserLoginUrl, JsonNode executionGuard, String executionGuardManifestSha256,
+        ConnectorSnapshotDeclaration snapshot, ConnectorUnknownErrors unknownErrors, String defaultToolPolicy,
+        ConnectorEventWatch eventWatch, ConnectorOAuthDeclaration oauth, List<ConnectorUseCase> useCases,
+        List<ConnectorScheduledTask> scheduledTasks, Briefing briefing, ConnectorUseCase startUseCase, boolean needsShell) {
+        this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
+            appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
+            unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, List.of());
     }
 
 
