@@ -1,5 +1,6 @@
 package com.bifos.assistant.admin.usage;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -45,7 +46,7 @@ class AdminOverviewServiceTest {
         roots,
         summaries,
         evaluationUsers,
-        Clock.fixed(Instant.parse("2026-11-20T03:00:00Z"), ZoneOffset.UTC));
+        Clock.fixed(Instant.parse("2026-11-20T03:00:00Z"), ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul"));
 
 
     @DisplayName("요약 탭이 따로 알리는 세 경우 가운데 하나라도 있으면 금액이 적을 수 있다고 표시한다")

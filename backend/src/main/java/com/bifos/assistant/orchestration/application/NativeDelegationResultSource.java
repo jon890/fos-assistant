@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
@@ -67,6 +68,7 @@ public class NativeDelegationResultSource implements AutoTurnResultSource {
     private final ContextProperties contextProperties;
     private final LiveProperties<DelegationWakeProperties> wakeProperties;
     private final Clock clock;
+    private final ServiceTimeProperties serviceTime;
 
 
     @Override
@@ -186,7 +188,7 @@ public class NativeDelegationResultSource implements AutoTurnResultSource {
                 fields,
                 row.stoppedAt(),
                 ResultHeader.freshnessOf(row.stoppedAt(), now, staleAfter),
-                staleAfter))
+                staleAfter, serviceTime.zone()))
             .append("\n이 결과는 Hermes 대화 이력에 없을 수 있다. 이 결과가 오기 전에 쓴 앞 답은 이 결과를 반영한 답이 아니다. "
                 + "앞 답이 이 결과를 이미 반영했을 때만 다시 길게 정리하지 않는다.");
         body.ifPresent(text -> input.append('\n').append(ExternalData.wrap(text)));

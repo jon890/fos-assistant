@@ -48,19 +48,23 @@ export function ConnectorLink({
   title,
   label = "공식 사이트",
   readme = false,
+  testId,
   className,
 }: {
   link: string | null | undefined;
   title: string;
   label?: string;
   readme?: boolean;
+  testId?: string;
   className?: string;
 }) {
   const href = connectorAppearanceLinkHref(link);
   if (!href) return null;
   return (
     <a
-      data-testid={readme ? "connector-readme-link" : "connector-link"}
+      data-testid={
+        testId ?? (readme ? "connector-readme-link" : "connector-link")
+      }
       href={href}
       target="_blank"
       rel="noopener noreferrer"
@@ -131,7 +135,26 @@ export function ConnectorLinks({
   );
 }
 
-/** 상세 화면의 머리다. 아이콘, 이름, 설명, 링크를 한 묶음으로 그린다. */
+/** 플러그인 버전 줄이다. 버전이 없으면 그리지 않는다. */
+export function ConnectorVersion({
+  version,
+  className,
+}: {
+  version: string | null | undefined;
+  className?: string;
+}) {
+  if (!version) return null;
+  return (
+    <p
+      data-testid="connector-version"
+      className={cn("text-sm text-muted-foreground", className)}
+    >
+      버전 {version}
+    </p>
+  );
+}
+
+/** 상세 화면의 머리다. 아이콘, 이름, 설명, 버전, 링크를 한 묶음으로 그린다. 버전은 접지 않고 이름 아래에 보인다. */
 export function ConnectorHeading({
   connector,
   title,
@@ -147,6 +170,7 @@ export function ConnectorHeading({
         {connector?.description ? (
           <CardDescription>{connector.description}</CardDescription>
         ) : null}
+        <ConnectorVersion version={connector?.version} />
         {connectorAppearanceLinkHref(connector?.link) ||
         connectorAppearanceLinkHref(connector?.readmeUrl) ? (
           <ConnectorDetailsFold>
