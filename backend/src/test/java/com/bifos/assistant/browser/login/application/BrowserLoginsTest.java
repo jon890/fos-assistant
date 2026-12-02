@@ -564,4 +564,35 @@ class BrowserLoginsTest {
         logins.end(other, true);
         assertThat(savedValues).hasSize(1);
     }
+
+
+    @Test
+    @DisplayName("보안문자가 더해져 비밀번호 칸이 남은 화면이나 승인이 풀려 로그인 칸이 다시 보인 화면에서 마치면 받은 값도 카드 값도 저장하지 않는다")
+    void ambiguousScreenDoesNotSave() {
+        UUID key = UUID.randomUUID();
+        AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            onSubmit.set(call.getArgument(2));
+            return (Runnable)() -> {
+            };
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.UNKNOWN, form(LOGIN, 3, "username", "password", "text"), LoginForm.Progress.FRESH));
+        logins.screen(OWNER, key, STUCK);
+        onSubmit.get().accept(values("username", USER, "password", "wrong"));
+        assertThat(logins.done(OWNER, key).notice()).isNull();
+
+        UUID settled = UUID.randomUUID();
+        LoginValues first = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(first)))
+            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 4, "username", "password"), LoginForm.Progress.FRESH));
+        logins.submit(OWNER, settled, STUCK, first);
+        logins.screen(OWNER, settled, STUCK);
+        assertThat(logins.done(OWNER, settled).notice()).isNull();
+        logins.end(settled, true);
+
+        assertThat(savedValues).isEmpty();
+    }
 }

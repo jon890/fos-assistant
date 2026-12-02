@@ -80,6 +80,8 @@ public class BrowserLogins {
         final AtomicReference<LoginCredentials> captured = new AtomicReference<>();
         /** 원격 화면으로 끝났는데 값을 받지 못해 카드가 다시 넣는 칸을 보이는 중이다. 받은 값은 사이트에 넣지 않고 저장으로 간다. */
         boolean reenter;
+        /** 원격 화면을 저장 없이 마쳤다. 카드 닫기가 승인 완료 저장을 하지 않는다. */
+        boolean unsaved;
 
 
         Entry(Long userId, Instant createdAt) {
@@ -271,10 +273,12 @@ public class BrowserLogins {
             LoginCredentials got = entry.captured.getAndSet(null);
             // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
             entry.newPassword |= judged.form().newPassword();
-            boolean login = !judged.form().cardFields(judged.step()).isEmpty();
+            // 카드가 보일 칸이 없어도 비밀번호나 인증번호 칸이 남은 화면(보안문자가 더해진 화면)은 로그인이 끝나지 않은 것으로 본다
+            LoginForm form = judged.form();
+            boolean login = form.count("password") > 0 || form.count("code") > 0 || !form.cardFields(judged.step()).isEmpty();
             if (entry.newPassword) {
                 Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
-                return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of(), null, null);
+                return unsaved(entry);
             }
             if (got != null && !login) {
                 // 아이디를 먼저 받는 사이트에서 비밀번호 단계만 화면으로 마치면 감지한 아이디가 비어 있다. 카드로 앞서 넣은 아이디를 둔다
@@ -293,13 +297,20 @@ public class BrowserLogins {
                 return state(entry, null);
             }
             if (login || !savedLogins.available()) {
-                return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of(), null, null);
+                return unsaved(entry);
             }
             entry.reenter = true;
             return reenter(entry);
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /** 원격 화면을 저장 없이 마친 끝이다. 뒤이은 카드 닫기가 휴대폰 승인 완료로 보고 저장하지 않게 표시한다. */
+    private static LoginCardState unsaved(Entry entry) {
+        entry.unsaved = true;
+        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of(), null, null);
     }
 
 
@@ -340,8 +351,8 @@ public class BrowserLogins {
         entry.lock.lock();
         try {
             entry.ended = true;
-            // 다시 넣어 달라는 중에 닫았으면 사람이 「저장 안 함」 을 고른 것이라 저장하지 않는다
-            if (done && !entry.finished && entry.step == LoginStep.SETTLED && !entry.reenter) {
+            // 다시 넣어 달라는 중에 닫았거나(「저장 안 함」) 원격 화면을 저장 없이 마쳤으면 저장하지 않는다
+            if (done && !entry.finished && entry.step == LoginStep.SETTLED && !entry.reenter && !entry.unsaved) {
                 finish(entry);
                 return;
             }
