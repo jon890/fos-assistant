@@ -239,6 +239,33 @@ class ConnectorSecretMigrationTest {
 
 
     @Test
+    @DisplayName("purge 가 정의를 바꾼 뒤 응답만 잃으면, 다음 주기는 바꿀 것이 없다는 답을 받아도 바인딩을 재시작 대기로 두고 끝낸다")
+    void lostPurgeResponseStillLeavesRestartWait() {
+        ConnectorConnection connection = legacyConnection(user(), LOCAL);
+        Agent agent = agent(connection.userId());
+        bind(agent, connection);
+        List<String> profiles = List.of(agent.hermesProfile());
+        when(dashboard.export(connection.vault(), LOCAL, profiles)).thenReturn(new Exported(Source.VAULT, Map.of("token", SECRET)));
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, profiles)).thenThrow(DashboardCallFailed.emptyBody());
+
+        assertThat(migration.runOnce().remaining()).isEqualTo(1);
+        assertThat(bindings.findByConnectionId(connection.id())).singleElement()
+            .satisfies(binding -> assertThat(binding.restartRequired()).isFalse());
+
+        reset(dashboard);
+        when(dashboard.export(connection.vault(), LOCAL, profiles)).thenReturn(new Exported(Source.NONE, null));
+        when(dashboard.purge(connection.vault(), LOCAL, VALUES_URL, profiles)).thenReturn(List.of(new Purged(agent.hermesProfile(), false)));
+        SecretMigrationCounts resumed = migration.runOnce();
+
+        assertThat(resumed.already()).isEqualTo(1);
+        assertThat(resumed.redefined()).isEqualTo(1);
+        assertThat(connections.findById(connection.id()).orElseThrow().vaultStored()).isFalse();
+        assertThat(bindings.findByConnectionId(connection.id())).singleElement()
+            .satisfies(binding -> assertThat(binding.restartRequired()).isTrue());
+    }
+
+
+    @Test
     @DisplayName("원격 플러그인 연결은 정의를 바꾸지 않고 대조한 뒤 보관 파일만 지운다")
     void remoteConnectionDeletesOnlyTheVault() {
         ConnectorConnection connection = legacyConnection(user(), REMOTE);

@@ -192,9 +192,11 @@ public class ConnectorSecretMigration {
             return Outcome.MISMATCH;
         }
         // 옮기는 사이 붙은 바인딩은 처음 목록에 없어 보관 파일 방식으로 설치됐다. 완료 전에 다시 읽어 그 profile 까지 정의를 바꾼다.
+        // 암호문이 이미 있었으면 앞 주기의 purge 가 정의를 바꾼 뒤 응답만 잃었을 수 있다. 그 답은 믿지 않고 모두 재시작 대기로 둔다.
+        boolean uncertain = sealed.get() == Outcome.ALREADY;
         List<String> covered = profiles;
         for (int round = 0; round < PURGE_ROUNDS; round++) {
-            if (!purge(connection, manifest, covered, files)) {
+            if (!purge(connection, manifest, covered, files, uncertain)) {
                 return Outcome.SKIPPED;
             }
             List<String> purged = covered;
@@ -243,9 +245,11 @@ public class ConnectorSecretMigration {
      * 대시보드에 Hermes 쪽 값을 지우게 한다. 로컬 플러그인은 정의를 중계 정의로 바꾸고 보관 파일과 사본을 지운다. 원격 플러그인은 보관 파일만
      * 지운다. 원격 사본은 PR3 이 중계로 바꿀 때까지 둔다.
      *
+     * @param uncertain 앞 주기가 이미 정의를 바꿨을 수 있다. 참이면 답의 {@code restart_required} 와 상관없이 모든 profile 을 재시작
+     * 대기로 둔다. 바꾼 정의를 이미 바꾼 것으로 답하는 재시도가 재시작 대기를 빠뜨리지 않게 하려는 것이다
      * @return 지우기를 마쳤는가. 거짓이면 파일이 남아 다음 주기가 다시 한다
      */
-    private boolean purge(ConnectorConnection connection, ConnectorManifest manifest, List<String> profiles, int[] files) {
+    private boolean purge(ConnectorConnection connection, ConnectorManifest manifest, List<String> profiles, int[] files, boolean uncertain) {
         try {
             if (manifest.remote()) {
                 files[0] += connector.deleteVault(connection.vault()) ? 1 : 0;
@@ -258,7 +262,7 @@ public class ConnectorSecretMigration {
             }
             List<Purged> purged = dashboard.purge(connection.vault(), manifest.id(), url.get(), profiles);
             files[0]++;
-            List<String> restart = purged.stream().filter(Purged::restartRequired).map(Purged::profile).toList();
+            List<String> restart = uncertain ? profiles : purged.stream().filter(Purged::restartRequired).map(Purged::profile).toList();
             files[1] += restart.size();
             if (!restart.isEmpty()) {
                 transactions.executeWithoutResult(status -> waitRestart(connection.id(), connection.userId(), restart));
