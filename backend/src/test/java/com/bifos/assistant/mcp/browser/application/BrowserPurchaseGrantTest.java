@@ -11,6 +11,25 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import com.bifos.assistant.browser.application.BrowserPageActs;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.PageActResult;
+import com.bifos.assistant.browser.application.dto.PageActStatus;
+import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.Optional;
 
 /** 구매 탭 허락이 지키는 조건만 보는지 본다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). */
 class BrowserPurchaseGrantTest {
@@ -55,12 +74,40 @@ class BrowserPurchaseGrantTest {
         assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.select("e2", "흰색 (+1,000원)")))))
             .isEqualTo("purchase_option");
         assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.type("e3", "3"))))).isEqualTo("purchase_quantity");
-        assertThat(BrowserPurchaseGrant.approvedOption("XL", "L")).as("부분 글자로는 맞지 않는다").isFalse();
-        assertThat(BrowserPurchaseGrant.approvedOption("L (+1,000원)", "L")).isTrue();
+        Grant sized = new Grant(PRODUCT, List.of("L"), 2, GRANT.checkoutPages(), GRANT.avoidLabels());
+        PageRead sizes = new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "본문", false, List.of(
+            Map.of("ref", "e1", "kind", "select", "label", "사이즈", "options", List.of("XL", "L (+1,000원)"))), false, "S2");
+        assertThat(status(BrowserPurchaseGrant.judge(sized, PRODUCT, sizes, List.of(PageStep.select("e1", "XL")))))
+            .as("L 을 승인했으면 XL 은 부분 글자가 같아도 막는다").isEqualTo("purchase_option");
+        assertThat(status(BrowserPurchaseGrant.judge(sized, PRODUCT, sizes, List.of(PageStep.select("e1", "L (+1,000원)"))))).isNull();
         assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e5"))))).isEqualTo("purchase_avoided");
         assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e6"))))).isEqualTo("purchase_human_only");
         assertThat(status(BrowserPurchaseGrant.judge(GRANT, PRODUCT, READ, List.of(PageStep.click("e4"), PageStep.click("e1")))))
             .isEqualTo("purchase_human_only");
+    }
+
+
+    @Test
+    @DisplayName("허락이 있으면 그 탭의 주소를 읽어 판정 때 주소와 마지막 결제 단추 허락을 실행에 넘기고 grant 결과를 낸다")
+    void actPassesUrlAndAllowHuman() {
+        PurchaseTabGrants grants = mock(PurchaseTabGrants.class);
+        BrowserTabControl tabs = mock(BrowserTabControl.class);
+        BrowserPageActs acts = mock(BrowserPageActs.class);
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.conversationId()).thenReturn(40L);
+        CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
+        McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
+        when(grants.find(7L, 40L, "T1")).thenReturn(Optional.of(GRANT));
+        when(tabs.list(7L)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "상품", PRODUCT + "?NaPm=ct"))));
+        when(acts.act(eq(7L), eq("T1"), anyString(), any(), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct")))
+            .thenReturn(new PageActResult(PageActStatus.DONE, 2));
+        List<PageStep> steps = List.of(PageStep.click("e1"), PageStep.click("e4"));
+
+        var outcome = new BrowserPurchaseGrant(grants, tabs, acts).act(caller, "T1", READ, steps).orElseThrow();
+
+        assertThat(outcome.refused()).isFalse();
+        assertThat(outcome.body()).containsEntry("grant", "purchase").containsEntry("status", "done").containsEntry("done", 2);
+        verify(acts).act(eq(7L), eq("T1"), eq(READ.screen(List.of("e1", "e4"))), eq(steps), eq(false), eq(true), eq(PRODUCT + "?NaPm=ct"));
     }
 
 

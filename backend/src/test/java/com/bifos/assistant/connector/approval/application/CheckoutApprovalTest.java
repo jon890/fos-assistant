@@ -511,7 +511,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("stuck 은 플러그인을 부르지 않고 그 탭을 비서의 설명과 함께 넘기며, 사람이 답한 뒤의 이어 가기는 그 카드를 닫고 주문서를 확인한다")
+    @DisplayName("stuck 은 플러그인을 부르지 않고 그 탭을 비서의 설명과 함께 넘기며, 사람이 카드를 닫기 전에는 이어 가지 않고 닫은 뒤에는 주문서를 확인한다")
     void stuckHandsOffWithNote() {
         Long conversation = startAgentWait();
         assertThat(resumes.resume(user, conversation, "구매하기 단추를 찾지 못했어요", false)).isEqualTo(ConnectorApprovalResume.STUCK);
@@ -521,7 +521,11 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         assertThat(stuck.tab()).isEqualTo(TAB);
         assertThat(stuck.note()).isEqualTo("구매하기 단추를 찾지 못했어요");
         assertThat(action(lastAnswer).status()).isEqualTo(ActionStatus.WAITING);
+        assertThat(resumes.resume(user, conversation)).as("사람이 답하기 전에는 카드를 닫고 이어 가지 않는다")
+            .isEqualTo(ConnectorApprovalResume.NOT_ANSWERED);
+        assertThat(fills.get()).isEqualTo(1);
 
+        handoffs.close(action(lastAnswer), false, HandoffOutcome.DONE);
         fill = execution -> CallResult.success(checkedSheet(expected, true));
         resumes.resume(user, conversation);
         assertThat(sent.resume()).isEqualTo(new ConnectorApprovedExecution.Resume(TAB, "sheet"));
