@@ -82,4 +82,33 @@ class HttpHermesModelProviderCredentialClientTest {
         server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
         assertThatThrownBy(() -> client.deleteCredential("p1", "sub")).isInstanceOf(ApiException.class);
     }
+
+
+    @Test
+    @DisplayName("두 사진 판정이 원본 전달일 때만 허용한다")
+    void imageCheckRequiresBothDecisions() {
+        server.expect(requestTo(URL + "/image-check"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(header("Authorization", "Bearer test-dashboard-token"))
+            .andExpect(content().json("{\"profile\":\"p1\",\"provider\":\"sub-provider\",\"model\":\"m1\"}"))
+            .andRespond(withSuccess("{\"mode\":\"native\",\"supportsVision\":true}", MediaType.APPLICATION_JSON));
+        assertThat(client.allowsNativeImages("p1", "sub-provider", "m1")).isTrue();
+        server.verify();
+
+        for (String reply : new String[] {
+            "{\"mode\":\"text\",\"supportsVision\":true}",
+            "{\"mode\":\"native\",\"supportsVision\":false}",
+            "{\"mode\":\"native\",\"supportsVision\":null}",
+            "{\"mode\":\"native\",\"supportsVision\":\"true\"}"
+        }) {
+            server.reset();
+            server.expect(requestTo(URL + "/image-check")).andRespond(withSuccess(reply, MediaType.APPLICATION_JSON));
+            assertThat(client.allowsNativeImages("p1", "sub-provider", "m1")).isFalse();
+            server.verify();
+        }
+        server.reset();
+        server.expect(requestTo(URL + "/image-check")).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+        assertThat(client.allowsNativeImages("p1", "sub-provider", "m1")).isFalse();
+        server.verify();
+    }
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.agent;
 
+import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
 import com.bifos.assistant.agent.application.AgentRuntimeSetting;
@@ -302,7 +303,7 @@ class AgentAdminServiceTest {
     private AgentAdminService serviceWith(List<AgentRuntime> runtimes) {
         return new AgentAdminService(
             agents, users, lifecycle, endpointProbe, connectorBindings,
-            new AgentRuntimeSetting(new AgentRuntimes(runtimes)), evaluationUsers);
+            new AgentRuntimeSetting(new AgentRuntimes(runtimes)), evaluationUsers, TestAgentProfileChanges.passthrough());
     }
 
 
