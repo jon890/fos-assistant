@@ -11,6 +11,8 @@ import static org.mockito.Mockito.doThrow;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -87,6 +89,10 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     Function<ConnectorApprovedExecution, CallResult> fill;
     final AtomicInteger fills = new AtomicInteger();
 
+    /** 다음 카탈로그 읽기 때 한 번 할 일이다. 이어 가기의 잠금 밖 검사와 잠금 사이에 다른 호출을 끼운다. */
+    volatile Runnable onCatalog;
+    @Autowired
+    ChatMessageRepository chatMessages;
     /** 선언이 구매 탭 허락(navigation)을 갖는가. 나눈 흐름의 검사만 켠다. */
     static volatile boolean navigation;
 
@@ -96,7 +102,15 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         navigation = false;
         base = JSON.readTree(Files.readString(Path.of("../test/resources/checkout-snapshot-v1.json"))).get("cases").get(0);
         expected = base.get("executionArgs").get("expectedTotalKrw").longValue();
-        doAnswer(invocation -> client.readCatalog().stream().map(CheckoutApprovalTest::checkout).toList()).when(hermes).readCatalog();
+        onCatalog = null;
+        doAnswer(invocation -> {
+            Runnable hook = onCatalog;
+            onCatalog = null;
+            if (hook != null) {
+                hook.run();
+            }
+            return client.readCatalog().stream().map(CheckoutApprovalTest::checkout).toList();
+        }).when(hermes).readCatalog();
         doAnswer(invocation -> {
             ObjectNode prepared = JSON.createObjectNode().put("v", 1);
             prepared.set("executionArgs", base.get("executionArgs"));
@@ -557,6 +571,37 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         Long conversation = startAgentWait();
         clock.set(clock.instant().plus(ConnectorCheckoutOutcome.WAITING_LIFE));
         assertThat(grants.find(user.id(), conversation, TAB)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("멈춤 카드를 연 뒤 주인이 대화로 답했으면 카드를 닫고 이어 가고, 카드 전의 답이나 다른 사람의 답으로는 이어 가지 않는다")
+    void ownerReplyAfterStuckResumes() {
+        Long conversation = startAgentWait();
+        chatMessages.save(ChatMessage.fromUser(conversation, user.id(), "전에 보낸 말", clock.instant().minusSeconds(1)));
+        resumes.resume(user, conversation, "팝업을 닫지 못했어요", false);
+        clock.set(clock.instant().plusSeconds(5));
+        chatMessages.save(ChatMessage.fromUser(conversation, user.id() + 1_000_000, "다른 사람", clock.instant()));
+        assertThat(resumes.resume(user, conversation)).isEqualTo(ConnectorApprovalResume.NOT_ANSWERED);
+
+        chatMessages.save(ChatMessage.fromUser(conversation, user.id(), "풀었어요", clock.instant()));
+        fill = execution -> CallResult.success(checkedSheet(expected, true));
+        resumes.resume(user, conversation);
+        assertThat(sent.resume()).isEqualTo(new ConnectorApprovedExecution.Resume(TAB, "sheet"));
+        assertThat(action(lastAnswer).handoff().need()).isEqualTo(HandoffNeed.PAYMENT);
+    }
+
+
+    @Test
+    @DisplayName("이어 가기의 잠금 밖 검사 뒤에 stuck 이 카드를 열면 잠근 뒤 다시 보고 그 카드를 닫지 않으며 이어 가지 않는다")
+    void stuckBetweenCheckAndLockIsNotClosed() {
+        Long conversation = startAgentWait();
+        onCatalog = () -> resumes.resume(user, conversation, "팝업을 닫지 못했어요", false);
+
+        assertThat(resumes.resume(user, conversation)).isEqualTo(ConnectorApprovalResume.NOT_ANSWERED);
+        assertThat(fills.get()).isEqualTo(1);
+        assertThat(onlyHandoff(lastAnswer).need()).isEqualTo(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(action(lastAnswer).status()).isEqualTo(ActionStatus.WAITING);
     }
 
 
