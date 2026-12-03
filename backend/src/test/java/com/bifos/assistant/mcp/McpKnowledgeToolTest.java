@@ -171,16 +171,16 @@ class McpKnowledgeToolTest {
 
 
     @Test
-    @DisplayName("먼저 살펴보기 트리에서도 받되 늘 제안으로 남는다")
-    void checkTreeOnlyProposes() throws Exception {
+    @DisplayName("먼저 살펴보기 트리에서는 검토 목록이 생기기 전까지 받지 않는다")
+    void checkTreeRefusesKnowledgeTools() throws Exception {
         ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
         check.attachRoot(run.id(), null);
         checks.save(check);
 
         JsonNode result = call("knowledge_write", write("moving", "이사 준비", "이사 업체 계약 확인"));
 
-        assertThat(text(result)).startsWith("제안으로 남겼다");
-        assertThat(only().status()).isEqualTo(MemoryStatus.PROPOSED);
+        assertThat(result.path("isError").asBoolean()).isTrue();
+        assertThat(memories.findAll()).noneMatch(memory -> dad.id().equals(memory.ownerUserId()));
     }
 
 

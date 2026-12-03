@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -83,8 +84,14 @@ public class McpKnowledgeTools {
         }
         boolean externalRead = externalRead(origin);
         boolean direct = !proposeOnly && !externalRead && judge.directAllowed(caller, origin, strippedContent, null);
-        KnowledgeResult result = knowledge.write(caller.user(), new KnowledgeWriteRequest(
-            documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), direct, externalRead));
+        KnowledgeResult result;
+        try {
+            result = knowledge.write(caller.user(), new KnowledgeWriteRequest(
+                documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), direct, externalRead));
+        } catch (DataIntegrityViolationException ex) {
+            // 같은 key 를 두 호출이 함께 넣으면 유일 색인이 막고 트랜잭션은 되돌려졌다. 같은 key 의 문서가 있다고 답한다
+            return failure(ToolFailureText.alternative("같은 document_key 의 지식 문서가 이미 있다.", "memory_search 로 그 문서의 번호를 찾아 memory_id 로 고친다"));
+        }
         log.info("knowledge write userId={} executionId={} direct={} outcome={}", caller.user().id(), origin.id(), direct, result.outcome());
         return resultOf(result);
     }
