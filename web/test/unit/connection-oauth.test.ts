@@ -23,13 +23,22 @@ test("제공자 이름은 화면 이름으로 바꾸고 모르는 이름은 그�
 test("연결 방식이 없거나 틀리면 직접 입력으로 읽는다", () => {
   const manual = { method: "manual", provider: null, reconnectRequired: false };
   assert.deepEqual(safeAuth(undefined), manual);
-  assert.deepEqual(safeAuth({ method: "manual", provider: null, reconnectRequired: true }), manual);
+  assert.deepEqual(safeAuth({ method: "manual", provider: null, reconnectRequired: false }), manual);
   assert.deepEqual(safeAuth({ method: "oauth", provider: "Bad Name" }), manual);
   assert.deepEqual(safeAuth({ method: "oauth", provider: "github", reconnectRequired: true }), {
     method: "oauth",
     provider: "github",
     reconnectRequired: true,
   });
+});
+
+test("값을 옮기지 못한 직접 입력 연결은 다시 연결 필요로 읽는다", () => {
+  assert.deepEqual(safeAuth({ method: "manual", reconnectRequired: true }), {
+    method: "manual",
+    provider: null,
+    reconnectRequired: true,
+  });
+  assert.deepEqual(safeAuth({ method: "manual", reconnectRequired: "yes" }).reconnectRequired, false);
 });
 
 test("해제 결과는 두 상태만 받고 https 가 아닌 주소는 버린다", () => {

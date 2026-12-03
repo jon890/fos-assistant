@@ -50,4 +50,30 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from ConnectorConnection c where c.id = :id")
     int deletePurged(@Param("id") Long id);
+
+
+    /**
+     * 연결 값 옮기기의 후보다. 해제하지 않았고, Hermes 쪽에 값이 남았을 수 있거나 암호문이 없는 연결이다. 칸이나 단추 연결을 선언했는지는
+     * 부르는 쪽이 카탈로그로 고른다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
+     */
+    @Query("select c.id from ConnectorConnection c where c.status <> :disconnected"
+        + " and (c.vaultStored = true or c.secretsSealed is null) order by c.id")
+    List<Long> findMigrationCandidates(@Param("disconnected") ConnectionStatus disconnected);
+
+
+    /** 암호문 칸 둘이다. 엔티티를 읽지 않고 지금 값을 본다. 연결이 없으면 빈 값이다. */
+    @Query(value = "select secrets_sealed as sealed, secrets_key_id as keyId from connector_connection where id = :id", nativeQuery = true)
+    Optional<SealedSecrets> readSecrets(@Param("id") Long id);
+
+
+    /** 암호문을 쓴다. 부르는 쪽이 주인 행을 잠갔다. 엔티티 저장과 섞이지 않게 앞의 변경을 먼저 내보낸다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "update connector_connection set secrets_sealed = :sealed, secrets_key_id = :keyId where id = :id", nativeQuery = true)
+    int writeSecrets(@Param("id") Long id, @Param("sealed") String sealed, @Param("keyId") Long keyId);
+
+
+    /** 해제할 때 두 칸을 비운다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "update connector_connection set secrets_sealed = null, secrets_key_id = null where id = :id", nativeQuery = true)
+    int clearSecrets(@Param("id") Long id);
 }

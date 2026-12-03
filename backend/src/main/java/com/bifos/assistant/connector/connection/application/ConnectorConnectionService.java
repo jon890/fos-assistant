@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
@@ -22,7 +23,6 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.port.ConnectorOAuthFlowConflict;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
@@ -51,8 +51,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * 커넥터 카탈로그와 사용자별 연결의 등록, 확인, 해제를 맡는다(ADR-043, ADR-083).
  *
- * <p>연결은 사용자와 커넥터마다 하나이고 에이전트를 만들지 않는다. 칸 값의 원본은 대시보드 plugin 이 연결마다 두는 보관
- * 파일이고, 에이전트에는 {@link ConnectorBindingService} 가 바인딩으로 붙인다. 값을 바꾸거나 해제하면 붙은 바인딩마다 그
+ * <p>연결은 사용자와 커넥터마다 하나이고 에이전트를 만들지 않는다. 칸 값의 원본은 연결 줄의 암호문 칸이고
+ * ({@link ConnectorSecretStore}), 에이전트에는 {@link ConnectorBindingService} 가 바인딩으로 붙인다. 값을 바꾸거나 해제하면 붙은 바인딩마다 그
  * profile 을 다시 쓰거나 뗀다.
  *
  * <p>서비스의 이름, env 이름, MCP 서버 이름을 갖지 않는다. 모두 대시보드가 내는 manifest 에서 꺼낸다. 카탈로그는 요청마다
@@ -63,7 +63,6 @@ import tools.jackson.databind.JsonNode;
 public class ConnectorConnectionService {
     private static final String STEP_VAULT = "vault";
     private static final String STEP_DETACH = "detach";
-    private static final String STEP_TOOL_CALL = "tool-call";
 
     private final ConnectorConnectionRepository connections;
     private final ConnectorBindingRepository bindings;
@@ -75,6 +74,7 @@ public class ConnectorConnectionService {
     private final ConnectorActionService approvals;
     private final ConnectorVerifier verifier;
     private final ConnectionOAuth oauth;
+    private final ConnectorSecretStore secrets;
     private final Clock clock;
 
 
@@ -83,8 +83,9 @@ public class ConnectorConnectionService {
      *
      * @param vault 확인 도구가 값을 읽을 보관 파일. 값이 보관 파일에 없거나 해제된 연결이면 null
      * @param oauth 단추 연결이면 확인 도구가 토큰을 받을 본 자리. 붙여 넣은 연결이면 null
+     * @param sealed 값이 암호문 칸에 있다. 참이면 {@code vault} 대신 그 값을 본문에 넣어 확인한다
      */
-    private record Prepared(long connectionId, String vault, Instant revision, VaultAccess oauth) {
+    private record Prepared(long connectionId, String vault, Instant revision, VaultAccess oauth, boolean sealed) {
     }
 
     /**
@@ -114,6 +115,7 @@ public class ConnectorConnectionService {
         ConnectorActionService approvals,
         ConnectorVerifier verifier,
         ConnectionOAuth oauth,
+        ConnectorSecretStore secrets,
         Clock clock) {
         this.connections = connections;
         this.bindings = bindings;
@@ -125,6 +127,7 @@ public class ConnectorConnectionService {
         this.approvals = approvals;
         this.verifier = verifier;
         this.oauth = oauth;
+        this.secrets = secrets;
         this.clock = clock;
     }
 
@@ -202,7 +205,7 @@ public class ConnectorConnectionService {
                 .findFirst()
                 .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "this field has no options"));
             // 고르는 중이라 필수 칸이 아직 비어 있을 수 있다. 채운 칸의 형식만 본다.
-            JsonNode result = call(user.id(), manifest, options.tool(), ConnectorValues.validated(manifest, values, false));
+            JsonNode result = verifier.option(user.id(), manifest, options.tool(), ConnectorValues.validated(manifest, values, false));
             return ConnectorOption.listFrom(result, options).orElseThrow(ConnectorErrors::unavailable);
         });
     }
@@ -216,7 +219,7 @@ public class ConnectorConnectionService {
      * 뒤에만 트랜잭션을 열어 사용자 행을 잠그고 저장한다. 그 사이에 같은 사용자의 다른 요청이 끼어도 잠금 안에서
      * 행을 다시 읽으므로 상태 전이는 순서대로 적용된다.
      *
-     * <p>보관 파일을 쓰지 못하면 {@code PENDING} 을 커밋한 뒤에 실패를 알린다. 보관 파일을 쓴 뒤에는 연결이 붙은
+     * <p>값을 쓰지 못하면 {@code PENDING} 을 커밋한 뒤에 실패를 알린다. 저장 거절은 아무것도 쓰지 않는다. 값을 쓴 뒤에는 연결이 붙은
      * 바인딩마다 설치를 다시 보낸다. 바인딩 하나가 실패해도 연결은 저장하고 그 바인딩만 {@code PENDING} 이다. 이 메서드에
      * {@code @Transactional} 을 붙이지 않는다. 붙이면 확인 호출이 트랜잭션 안으로 들어간다.
      */
@@ -224,11 +227,20 @@ public class ConnectorConnectionService {
         return limiter.call(user.id(), () -> {
             ConnectorManifest manifest = requireManifest(connectorId);
             Map<String, String> accepted = ConnectorValues.validated(manifest, values, true);
+            // 저장할 수 없으면 확인 도구를 부르기 전에 끝낸다. 아무것도 쓰지 않는다(스펙 REQ2).
+            secrets.requireAvailable();
             ListedTools listed = verifier.values(user.id(), manifest, accepted);
+            // 방식을 알려 주지 않는 옛 대시보드는 본문의 값을 몰라 보관 파일에만 쓰고 낡은 암호문은 지운다. 올리면 옮기기가 감싼다.
+            boolean vault = !manifest.transportKnown();
             return store(user, manifest, connection -> {
-                connector.putVault(connection.vault(), manifest.id(), accepted);
+                if (vault) {
+                    connector.putVault(connection.vault(), manifest.id(), accepted);
+                    secrets.clear(connection);
+                } else {
+                    secrets.seal(connection, accepted);
+                }
                 oauth.forget(connection);
-            }, ConnectorValues.stored(manifest, accepted), listed);
+            }, ConnectorValues.stored(manifest, accepted), listed, vault);
         });
     }
 
@@ -236,12 +248,13 @@ public class ConnectorConnectionService {
     /**
      * 확인을 통과한 값을 잠금 안에서 반영하고 붙은 바인딩을 다시 설치한다. 붙여 넣기 등록과 단추 연결의 돌아오기가 함께 쓴다.
      *
-     * @param write 보관 파일을 쓴다. 단추 연결은 대시보드 commit 이다. {@code ConnectorOAuthFlowConflict} 는 나중 흐름이 이긴 것이라
-     * 아무것도 바꾸지 않고 그대로 나간다. 그 밖의 실패는 연결을 {@code PENDING} 으로 남긴다
+     * @param write 값을 암호문 칸에(옛 대시보드면 보관 파일에) 쓰고 단추 연결은 대시보드 commit 을 한다. {@code ConnectorOAuthFlowConflict} 는
+     * 나중 흐름이 이긴 것이라 그대로 나가고, 저장 거절({@code ApiException})은 되돌린다. 그 밖의 실패는 연결을 {@code PENDING} 으로 남긴다
+     * @param vaultStored 보관 파일에 값을 썼는가. 거짓이어도 앞서 남은 파일이 있으면 옮기기가 지울 때까지 옮기기 대상으로 남는다
      */
-    public ConnectionSnapshot store(
-        CurrentUser user, ConnectorManifest manifest, Consumer<ConnectorConnection> write, ConnectionFields fields, ListedTools listed) {
-        List<ConnectorBindingAttempt> started = bindingService.start(() -> apply(user, manifest, write, fields, listed));
+    public ConnectionSnapshot store(CurrentUser user, ConnectorManifest manifest, Consumer<ConnectorConnection> write,
+        ConnectionFields fields, ListedTools listed, boolean vaultStored) {
+        List<ConnectorBindingAttempt> started = bindingService.start(() -> apply(user, manifest, write, fields, listed, vaultStored));
         if (started == null) {
             throw new ConnectorOperationFailure();
         }
@@ -256,8 +269,8 @@ public class ConnectorConnectionService {
      * @param listed 표준 플러그인이 받은 도구 목록. 표준 플러그인이 아니면 null
      * @return 커밋할 설치 입력. 보관 파일을 쓰지 못해 {@code PENDING} 만 남겼으면 null. 예외로 알리면 그 커밋이 되돌려진다
      */
-    private List<ConnectorBindingAttempt> apply(
-        CurrentUser user, ConnectorManifest manifest, Consumer<ConnectorConnection> write, ConnectionFields fields, ListedTools listed) {
+    private List<ConnectorBindingAttempt> apply(CurrentUser user, ConnectorManifest manifest, Consumer<ConnectorConnection> write,
+        ConnectionFields fields, ListedTools listed, boolean vaultStored) {
         AppUser owner = lock(user.id());
         Instant now = now();
         ConnectorConnection connection = connections
@@ -267,7 +280,7 @@ public class ConnectorConnectionService {
         approvals.rejectPendingFor(connection, now);
         try {
             write.accept(connection);
-        } catch (ConnectorOAuthFlowConflict ex) {
+        } catch (ConnectorOAuthFlowConflict | ApiException ex) {
             throw ex;
         } catch (RuntimeException ex) {
             ConnectorVerifier.warn(STEP_VAULT, manifest.id(), ex);
@@ -275,7 +288,7 @@ public class ConnectorConnectionService {
             connections.save(connection);
             return null;
         }
-        connection.connected(fields, now);
+        connection.connected(fields, now, vaultStored);
         // 앞선 상시 허락은 위에서 모두 거뒀다. 새 값으로 받은 읽기 표시만 남는다.
         connection.recordListedTools(listed);
         connections.save(connection);
@@ -307,7 +320,9 @@ public class ConnectorConnectionService {
             // 바인딩 떼기가 실패했을 때 허락만 사라지지 않게 모두 뗀 뒤에 취소한다. 취소가 실패해도 해제는 잇는다(스펙 REQ8).
             revoke = oauth.revoke(connection, manifest);
             step = STEP_VAULT;
+            // 옮기기 전 연결의 보관 파일이 남아 있을 수 있다. 없으면 대시보드가 거짓으로 답한다.
             connector.deleteVault(connection.vault());
+            secrets.clear(connection);
         } catch (RuntimeException ex) {
             ConnectorVerifier.warn(step, connectorId, ex);
             connection.pending(now);
@@ -367,7 +382,9 @@ public class ConnectorConnectionService {
                 throw ConnectorErrors.of(error);
             });
         }
-        ConnectorVerified result = verifier.vault(user.id(), manifest, prepared.vault(), prepared.oauth());
+        ConnectorVerified result = prepared.sealed()
+            ? verifier.sealed(user.id(), manifest, prepared.connectionId(), prepared.oauth() != null)
+            : verifier.vault(user.id(), manifest, prepared.vault(), prepared.oauth());
         return new CheckResult(result.failure() == null, result.failure(), result.listed());
     }
 
@@ -377,11 +394,12 @@ public class ConnectorConnectionService {
         lock(user.id());
         ConnectorConnection connection = requireConnection(user.id(), connectorId, known);
         if (connection.status() == ConnectionStatus.DISCONNECTED) {
-            return new Prepared(connection.id(), null, connection.updatedAt(), null);
+            return new Prepared(connection.id(), null, connection.updatedAt(), null, false);
         }
+        boolean sealed = connection.valuesInBody();
         return new Prepared(
-            connection.id(), connection.vaultStored() ? connection.vault() : null, connection.updatedAt(),
-            connection.fields().auth().usesOAuth() ? VaultAccess.CURRENT : null);
+            connection.id(), sealed || connection.legacyVault() ? connection.vault() : null, connection.updatedAt(),
+            connection.fields().auth().usesOAuth() ? VaultAccess.CURRENT : null, sealed);
     }
 
 
@@ -409,7 +427,7 @@ public class ConnectorConnectionService {
             return new Checked(List.of(), verifyFailure);
         }
         List<ConnectorBinding> bound = bindings.findByConnectionId(connection.id());
-        if (manifest.isPresent() && !connection.vaultStored()) {
+        if (manifest.isPresent() && !connection.valuesStored()) {
             // 보관 파일에 확인할 값이 없으니 다시 등록해야 쓸 수 있다.
             // 카탈로그에서 빠진 커넥터는 다시 등록할 수도 없어 아래의 PENDING 으로 오류 없이 끝낸다.
             connection.pending(now);
@@ -448,22 +466,6 @@ public class ConnectorConnectionService {
             .map(binding -> AdminConnectionSnapshot.from(
                 binding, names.get(binding.connection().userId()), now))
             .toList();
-    }
-
-
-    /** 도구를 부르고 성공 결과를 돌려준다. 실패는 공통 어휘에 맞는 오류 코드로 끝낸다. */
-    private JsonNode call(long userId, ConnectorManifest manifest, String tool, Map<String, String> values) {
-        final CallResult result;
-        try {
-            result = connector.call(manifest.id(), tool, values, verifier.ownerBrowser(userId, manifest));
-        } catch (RuntimeException ex) {
-            ConnectorVerifier.warn(STEP_TOOL_CALL, manifest.id(), ex);
-            throw ConnectorErrors.unavailable();
-        }
-        if (!result.ok()) {
-            throw ConnectorErrors.of(result.error());
-        }
-        return result.result();
     }
 
 
