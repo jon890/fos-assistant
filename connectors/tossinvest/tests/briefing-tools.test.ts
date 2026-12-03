@@ -532,7 +532,7 @@ describe("fitLines", () => {
     const confirmed =
       "조건주문 발동: SK하이닉스 매도 주문(2026-12-01 11:00), 체결됨";
 
-    const lines = fitLines(asset, [...unconfirmed, confirmed]);
+    const lines = fitLines(asset, [], [...unconfirmed, confirmed]);
 
     expect(chars(lines)).toBeLessThanOrEqual(LINES_MAX_CHARS);
     expect(lines[0]).toEqual(asset);
@@ -545,7 +545,7 @@ describe("fitLines", () => {
 
   test("상한 안이면 줄을 그대로 둔다", () => {
     expect(
-      fitLines(null, [
+      fitLines(null, [], [
         "조건주문 발동: 삼성전자 매도 주문(2026-12-01 11:00), 체결됨",
       ]),
     ).toEqual(["조건주문 발동: 삼성전자 매도 주문(2026-12-01 11:00), 체결됨"]);
