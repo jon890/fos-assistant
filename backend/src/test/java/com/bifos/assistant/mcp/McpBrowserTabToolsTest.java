@@ -50,6 +50,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -233,8 +235,8 @@ class McpBrowserTabToolsTest {
     }
 
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.EnumSource(value = CheckTrigger.class, names = {"MANUAL", "EVENT", "BRIEFING"})
+    @ParameterizedTest
+    @EnumSource(value = CheckTrigger.class, names = {"MANUAL", "EVENT", "BRIEFING"})
     @DisplayName("쓰기를 켜지 않은 먼저 살펴보기에서도 탭을 읽고 열고 닫고 누르지만, 꺼진 브라우저는 켜지 않는다")
     void checkTreeAcceptsBrowserTools(CheckTrigger trigger) throws Exception {
         browsers.create(dad.id());
