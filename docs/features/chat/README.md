@@ -10,7 +10,7 @@
 | [답변 품질](answer-quality/README.md) | 구현됨 | [스펙](answer-quality/spec.md), [설계](answer-quality/design.md) |
 | [화면 틀과 메뉴 배치](app-shell/README.md) | 구현됨 | [스펙](app-shell/spec.md), [설계](app-shell/design.md) |
 | [비서 중심 대화](assistant-hub/README.md) | 구현됨 | [스펙](assistant-hub/spec.md), [설계](assistant-hub/design.md) |
-| [사진 첨부와 결과물](attachment/README.md) | 구현됨 | 없음 |
+| [사진 첨부와 결과물](attachment/README.md) | 구현됨 | [스펙](attachment/spec.md) |
 | [대화와 대기열](chat/README.md) | 구현됨 | [스펙](chat/spec.md), [설계](chat/design.md) |
 | [대화 기록 나눠 불러오기](chat-paging/README.md) | 구현됨 | [스펙](chat-paging/spec.md), [설계](chat-paging/design.md) |
 | [대화 답장](chat-reference/README.md) | 일부 구현 | [스펙](chat-reference/spec.md), [설계](chat-reference/design.md) |
