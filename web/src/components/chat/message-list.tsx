@@ -90,6 +90,10 @@ export function MessageList({
   const reply = useStableHandler(onReply);
   const capturesChanged = useStableHandler(onMemoryCapturesChanged);
   const lastRegularId = visible.findLast((line) => !line.interjected)?.turn.id;
+  // 이 줄 뒤에 다른 비서 답이 있으면 답하지 않은 선택 카드를 닫는다. 끼어든 옮긴 줄은 새 답으로 세지 않는다.
+  const lastAnswerIndex = visible.findLastIndex(
+    (line) => !line.interjected && line.turn.role === "ASSISTANT",
+  );
   const pendingLabel = pendingAnswerLabel(visible.map(({ turn }) => turn));
   const lastVisible = visible.at(-1)?.turn;
   // 맡긴 질문은 맡긴 일 줄에서 상태를 보인다. steer 말풍선도 다시 시도할 질문에서 뺀다.
@@ -237,13 +241,7 @@ export function MessageList({
                             : undefined
                         }
                         superseded={
-                          turn.role === "ASSISTANT" &&
-                          visible.slice(index + 1).some(
-                            // 끼어든 옮긴 줄은 마지막 답 판정처럼 새 답으로 세지 않는다.
-                            (line) =>
-                              !line.interjected &&
-                              line.turn.role === "ASSISTANT",
-                          )
+                          turn.role === "ASSISTANT" && index < lastAnswerIndex
                         }
                         onOpenArtifact={openArtifact}
                         skillCommandChip={skillCommandChips}
