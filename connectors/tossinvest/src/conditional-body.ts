@@ -7,7 +7,7 @@ import {
   type Args,
 } from "./trading-body.ts";
 
-/** 조건주문 쓰기 도구와 manifest operation 이다. 운영 server 는 이 도구를 등록하지 않는다. */
+/** 조건주문 쓰기 도구와 manifest operation 이다. 운영 server 는 정정을 등록하지 않는다. */
 export const CONDITIONAL_OPERATIONS = {
   create_conditional_order: "CREATE",
   modify_conditional_order: "MODIFY",
@@ -45,9 +45,17 @@ const write = {
 };
 const consent = { confirmHighValueOrder: z.literal(false).optional() };
 
-/** 모델이 넣는 인자다. 계좌·시장·통화·멱등키·현재 원주문은 받지 않는다. */
+/**
+ * 모델이 넣는 인자다. 계좌·시장·통화·멱등키·현재 원주문은 받지 않는다.
+ * 만들기는 만료일을 빼면 준비가 기본값을 넣고, 고액 동의 참은 토스가 동의를 요구한 뒤 다시 준비할 때만 넣는다.
+ */
 export const CONDITIONAL_MODEL_SCHEMAS = {
-  create_conditional_order: z.strictObject({ symbol, ...write, ...consent }),
+  create_conditional_order: z.strictObject({
+    symbol,
+    ...write,
+    expireDate: date.optional(),
+    confirmHighValueOrder: z.boolean().optional(),
+  }),
   modify_conditional_order: z.strictObject({
     conditionalOrderId: opaqueId,
     ...write,
@@ -118,6 +126,8 @@ export const CONDITIONAL_EXECUTION_SCHEMAS = {
     ...write,
     ...scope,
     clientOrderId: uuid,
+    // 카드의 동의 경고와 함께 승인한 참만 남는다. 거짓은 실행 원문에 두지 않는다.
+    confirmHighValueOrder: z.literal(true).optional(),
   }),
   modify_conditional_order: z.strictObject({
     conditionalOrderId: opaqueId,
@@ -149,14 +159,8 @@ export function compareDecimal(left: string, right: string): number {
   return a === b ? 0 : a < b ? -1 : 1;
 }
 
-/** 실제 날짜이며 KST 오늘부터 달력상 1년 뒤(없으면 그 달 말일)까지다. 만료일을 바꾸지 않는다. */
-export function checkExpireDate(value: string, now = Date.now()) {
-  const parsed = new Date(`${value}T00:00:00Z`);
-  if (
-    Number.isNaN(parsed.getTime()) ||
-    parsed.toISOString().slice(0, 10) !== value
-  )
-    reject();
+/** KST 오늘과 달력상 1년 뒤(그날이 없으면 그 달 말일)다. 만료일의 범위이자 기본값이다(spec DECISION32). */
+export function expireRange(now = Date.now()) {
   const today = new Date(now + 9 * 3600_000).toISOString().slice(0, 10);
   const [year, month, day] = today.split("-").map(Number) as [
     number,
@@ -165,7 +169,21 @@ export function checkExpireDate(value: string, now = Date.now()) {
   ];
   const last = new Date(Date.UTC(year + 1, month, 0)).getUTCDate();
   const pad = (n: number) => String(n).padStart(2, "0");
-  const limit = `${year + 1}-${pad(month)}-${pad(Math.min(day, last))}`;
+  return {
+    today,
+    limit: `${year + 1}-${pad(month)}-${pad(Math.min(day, last))}`,
+  };
+}
+
+/** 실제 날짜이며 KST 오늘부터 달력상 1년 뒤(없으면 그 달 말일)까지다. 만료일을 바꾸지 않는다. */
+export function checkExpireDate(value: string, now = Date.now()) {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== value
+  )
+    reject();
+  const { today, limit } = expireRange(now);
   if (value < today || value > limit) reject();
 }
 
@@ -239,7 +257,8 @@ const legBody = (item: Args) => ({
 });
 
 /**
- * 승인된 실행 원문에서 공식 본문 칸만 고른다. 기본값이나 값을 보충하지 않으며 false 동의만 명시한다.
+ * 승인된 실행 원문에서 공식 본문 칸만 고른다. 기본값이나 값을 보충하지 않는다.
+ * 동의는 승인한 실행 원문에 참이 있을 때만 참이고 나머지는 거짓을 명시한다.
  * 취소는 본문이 없다. scope·시장·통화·현재 원주문과 정정의 symbol·clientOrderId 는 보내지 않는다.
  */
 export function conditionalBody(tool: ConditionalTool, args: Args): Args {
@@ -268,6 +287,6 @@ export function conditionalBody(tool: ConditionalTool, args: Args): Args {
     expireDate: args.expireDate,
     first: legBody(args.first),
     ...(Object.hasOwn(args, "second") ? { second: legBody(args.second) } : {}),
-    confirmHighValueOrder: false,
+    confirmHighValueOrder: create && args.confirmHighValueOrder === true,
   };
 }

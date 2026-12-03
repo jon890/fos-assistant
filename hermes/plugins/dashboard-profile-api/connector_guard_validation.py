@@ -240,7 +240,8 @@ def _prepare_result(payload, original_args, manifest, tool, env):
     if kind == "CONDITIONAL":
         from .connector_conditional_validation import validate_conditional_prepare
         _require(scopes == [{"arg": "account_seq", "field": "account"}])
-        return validate_conditional_prepare(payload, original_args, operation, {key: args[key] for key in scope_keys})
+        return validate_conditional_prepare(payload, original_args, operation, {key: args[key] for key in scope_keys},
+                                            manifest["execution_guard"].get("consent_args", []))
     _require(set(summary) in (SUMMARY, SUMMARY | {"display"}))
     allowed = ({"symbol", "side", "orderType", "quantity", "orderAmount", "price", "timeInForce", "confirmHighValueOrder"}
                if operation == "CREATE" else {"orderId", "orderType", "quantity", "price", "confirmHighValueOrder"}
