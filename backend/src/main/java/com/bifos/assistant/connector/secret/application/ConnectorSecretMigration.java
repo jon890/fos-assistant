@@ -147,7 +147,8 @@ public class ConnectorSecretMigration {
         for (Long id : candidates) {
             Optional<ConnectorConnection> found = transactions.execute(status -> connections.findById(id));
             ConnectorManifest manifest = found.map(connection -> manifests.get(connection.connectorId())).orElse(null);
-            if (manifest == null || !manifest.holdsValues()) {
+            // 칸 없는 플러그인도 대상이다. 보관 파일 정의는 PR2 실행기가 띄우지 않아 중계 정의로 바꿔야 한다.
+            if (manifest == null) {
                 continue;
             }
             targets++;
@@ -183,7 +184,8 @@ public class ConnectorSecretMigration {
         List<String> profiles = transactions.execute(status -> profiles(connection.id()));
         final Exported exported;
         try {
-            exported = dashboard.export(connection.vault(), manifest.id(), profiles);
+            // 칸도 단추 연결도 없는 플러그인은 받을 값이 없다. 등록과 같이 빈 값을 감싼다.
+            exported = manifest.holdsValues() ? dashboard.export(connection.vault(), manifest.id(), profiles) : null;
         } catch (RuntimeException ex) {
             log.warn("연결 값 옮기기: {} 의 값을 받지 못해 다음 주기에 다시 한다: {}", manifest.id(), DashboardCallFailed.describe(ex));
             return Outcome.SKIPPED;
@@ -234,6 +236,7 @@ public class ConnectorSecretMigration {
      *
      * @return 감싸 썼으면 {@link Outcome#MOVED}, 이번 주기에 쓸 것 없이 암호문이 이미 있으면 {@link Outcome#ALREADY}, 옮길 값이 없거나 대조가
      * 틀리면 {@link Outcome#MISMATCH}. 그 사이 해제됐으면 빈 값이다
+     * @param exported 대시보드가 내준 값. 칸도 단추 연결도 없는 플러그인은 받지 않아 null 이고 빈 값을 감싼다
      */
     private Optional<Outcome> seal(long connectionId, long userId, Exported exported) {
         bindingService.lockOwner(userId);
@@ -241,6 +244,10 @@ public class ConnectorSecretMigration {
             .filter(found -> found.status() != ConnectionStatus.DISCONNECTED);
         if (current.isEmpty()) {
             return Optional.empty();
+        }
+        if (exported == null) {
+            return Optional.of(secrets.openSecrets(current.get()).isPresent() ? Outcome.ALREADY
+                : write(current.get(), new ConnectionSecrets(Map.of(), null)));
         }
         boolean button = current.get().fields().auth().usesOAuth();
         OAuthGrant exportedGrant = exported.oauth() == null ? null
@@ -316,6 +323,9 @@ public class ConnectorSecretMigration {
     /**
      * 정의를 바꾼 바인딩은 지금 재설치와 같이 재시작 대기로 둔다. 재시작 전에는 옛 프로세스가 돌아 표식을 받을 중계가 없다. 판정이 재시작 대기
      * 바인딩의 호출을 막는다(설계 DECISION16).
+     *
+     * <p>옛 정의에서 남은 자동 반영 실패 표시는 지우고 대기 시각을 지금부터 센다. 재시작 감지와 운영 재시작 작업은 실패 표시가 있는 줄을
+     * 빼므로, 표시가 남으면 재시작 뒤에도 아무도 다시 설치하지 않고 사용자 연결 확인도 재시작 대기로만 끝난다.
      */
     private void waitRestart(long connectionId, long userId, List<String> profiles) {
         bindingService.lockOwner(userId);
@@ -324,7 +334,9 @@ public class ConnectorSecretMigration {
             if (profiles.contains(binding.agent().hermesProfile())) {
                 // 대기 전에 보낸 설치와 확인의 응답이 READY 로 이 대기를 지우지 않게 진행 중인 시도를 버린다(rule-68).
                 binding.consumeInstall(binding.installAttemptId());
+                binding.resumeAfterFailure(now);
                 binding.installed(true, now);
+                binding.trackWaiting(now);
                 bindings.save(binding);
             }
         }

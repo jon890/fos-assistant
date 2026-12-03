@@ -100,9 +100,9 @@ test("답이 끝난 뒤 그 답이 낸 할 일 제안이 답 아래 카드로 �
     `**/api/chat/conversations/${roomId}/follow-ups`,
     async (route: Route) => {
       if (!state.armed) return route.fulfill({ json: [] });
-      const messages = (await (
-        await page.request.get(`/api/chat/conversations/${roomId}/messages`)
-      ).json()) as { role: string; executionId: number | null }[];
+      const { messages } = (await (
+        await page.request.get(`/api/chat/conversations/${roomId}/messages/page`)
+      ).json()) as { messages: { role: string; executionId: number | null }[] };
       const answer = messages.filter((row) => row.role === "ASSISTANT").at(-1);
       await route.fulfill({
         json: [

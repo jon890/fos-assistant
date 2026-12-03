@@ -61,6 +61,8 @@ TOOL_GUARD_VECTOR_SIG = "86882b9f368c2edc9d538289b80f0568599e145642f89b357d5e1d2
 HANDOFF_VECTOR_SIG = "b335ba30659f0bc2396026c66f20ee5643e6fd7989e3a0fa8c7c601498befee3"
 # 탭 없는 human_browser 의 확인 값이다. 서버 쪽 `ConnectorHandoffRequestTest` 의 `TABLESS_SIG` 와 같다.
 HANDOFF_TABLESS_SIG = "19ead4bb3f5a9ae30dd75e7abf896c9fed9db0f4ee6939f58ce5d3a4ff7105a1"
+# 탭 없는 connection 의 확인 값이다. 서버 쪽 `ConnectorHandoffRequestTest` 의 `CONNECTION_SIG` 와 같다.
+HANDOFF_CONNECTION_SIG = "24b418da6b462c3ac87c879e3f27ec2833c81d4baafdc68b5c3705cfb742aafa"
 
 
 def load_ctx(add_cleanup):
@@ -1631,7 +1633,7 @@ class HandoffReportTest(PluginFixture):
 
     def test_every_need_in_vocabulary_is_reported(self):
         """어휘의 낱말마다 그대로 알린다. 봇 탐지와 예상 밖 화면도 같은 모양이다."""
-        for need in ("login", "captcha", "device_check", "bot_check", "unexpected_page", "human_browser"):
+        for need in ("login", "captcha", "device_check", "bot_check", "unexpected_page", "human_browser", "connection"):
             with self.subTest(need=need):
                 self.requests.clear()
                 result = json.dumps({"status": "HUMAN_ACTION_REQUIRED", "message": "m",
@@ -1653,8 +1655,22 @@ class HandoffReportTest(PluginFixture):
             self.plugin.signing_key(FAKE_MCP_CREDENTIAL), "mcp__demo__write_note", VECTOR_ROOT,
             VECTOR_SESSION, VECTOR_CALL, "DEMO_BROWSER_IN_USE", "human_browser", None))
 
+    def test_tabless_connection_is_reported_without_tab(self):
+        """플러그인 연결 칸이 비어 멈춘 connection 은 탭 없이 알리고, 로그인 넘기기가 아니라 relogin 칸을 넣지 않는다."""
+        result = json.dumps({"status": "HUMAN_ACTION_REQUIRED", "message": "m",
+                             "handoff": {"code": "DEMO_CONNECTION_REQUIRED", "need": "connection"}})
+        self.transform("mcp__demo__write_note", json.dumps({"result": result}))
+        self.assertEqual(len(self.requests), 1)
+        body = self.requests[0]["body"]
+        self.assertNotIn("tab", body)
+        self.assertNotIn("relogin", body)
+        self.assertEqual(body["need"], "connection")
+        self.assertEqual(body["sig"], self.plugin.sign_handoff(
+            self.plugin.signing_key(FAKE_MCP_CREDENTIAL), "mcp__demo__write_note", VECTOR_ROOT,
+            VECTOR_SESSION, VECTOR_CALL, "DEMO_CONNECTION_REQUIRED", "connection", None))
+
     def test_tabless_other_needs_are_not_reported(self):
-        """탭 없는 넘기기는 human_browser 만 보낸다."""
+        """탭 없는 넘기기는 human_browser 와 connection 만 보낸다."""
         result = json.dumps({"handoff": {"code": "DEMO_LOGIN_REQUIRED", "need": "login"}})
         self.transform("mcp__demo__write_note", json.dumps({"result": result}))
         self.assertEqual(self.requests, [])
@@ -1731,3 +1747,8 @@ class HandoffReportTest(PluginFixture):
                                      POLICY_VECTOR_SESSION, POLICY_VECTOR_CALL, "DEMO_BROWSER_IN_USE",
                                      "human_browser", None),
             HANDOFF_TABLESS_SIG)
+        self.assertEqual(
+            self.plugin.sign_handoff(POLICY_VECTOR_KEY, POLICY_VECTOR_HERMES_TOOL, POLICY_VECTOR_ROOT,
+                                     POLICY_VECTOR_SESSION, POLICY_VECTOR_CALL, "DEMO_CONNECTION_REQUIRED",
+                                     "connection", None),
+            HANDOFF_CONNECTION_SIG)

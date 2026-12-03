@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Tossinvest } from "../src/client.ts";
 import { registerOrderReadTools } from "../src/order-read-tools.ts";
 import { createToolRegistration } from "../src/tool-registration.ts";
-import fixture from "./fixtures/openapi-1.2.24.json";
+import { official as fixture } from "./official-fixture.ts";
 import { FakeToss, credentials, sampleOrder, withMcp } from "./support.ts";
 
 const sentinel = "synthetic-sensitive-extension";

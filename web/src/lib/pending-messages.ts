@@ -12,8 +12,16 @@ export type PendingMessage = {
   steering?: boolean;
 };
 
-/** 한 대화의 대기 줄이다. `held` 가 참이면 사용자가 「보내기」 를 누를 때까지 보내지 않는다. */
-export type PendingQueue = { held: boolean; items: PendingMessage[] };
+/**
+ * 한 대화의 대기 줄이다. `held` 가 참이면 사용자가 「보내기」 를 누를 때까지 보내지 않는다.
+ *
+ * <p>`added` 는 대기 저장 응답에만 있는 방금 더한 글이다. 응답의 줄에서 이미 다음 차례로 빠졌어도 화면이 그 글을 안다(instant-bubble 설계).
+ */
+export type PendingQueue = {
+  held: boolean;
+  items: PendingMessage[];
+  added?: PendingMessage | null;
+};
 
 /**
  * 대기 글이 어디서 왔는지다. 입력창에 직접 쓴 글(`composer`)만 도는 실행에 끼워 넣어 본다.
@@ -102,14 +110,20 @@ export function enqueuePending(
 }
 
 /**
- * 대기 칸에 그릴 글을 고른다.
+ * 입력창 위 상자에 그릴 글을 고른다. steer 를 켠 설치의 글만 이 상자가 그린다(instant-bubble 설계 DECISION9).
  *
- * <p>멈추지 않은 줄의 말풍선 번호가 붙은 글은 이미 대화에 말풍선으로 보이고 곧 다음 turn 으로 가므로 그리지 않는다.
- * 멈춘 줄이면 사용자가 「보내기」 나 「취소」 를 골라야 하므로 그린다.
+ * <p>끼우는 중인 글과, 멈춘 줄의 이미 steer 말풍선으로 보인 글이다. 멈추지 않은 줄의 말풍선 글은 곧 다음 차례로 가므로 그리지 않는다.
+ * 보통 대기 글은 대화 맨 아래 대기 말풍선(`isQueuedBubbleItem`)이 그린다.
  */
-export function visiblePendingItems(queue: PendingQueue): PendingMessage[] {
-  if (queue.held) return queue.items;
-  return queue.items.filter((item) => item.messageId == null);
+export function steerBoxItems(queue: PendingQueue): PendingMessage[] {
+  return queue.items.filter(
+    (item) => item.steering === true || (queue.held && item.messageId != null),
+  );
+}
+
+/** 대화 맨 아래 대기 말풍선으로 그릴 보통 대기 글이다. steer 말풍선이 있거나 끼우는 중인 글은 아니다 */
+export function isQueuedBubbleItem(item: PendingMessage): boolean {
+  return item.messageId == null && item.steering !== true;
 }
 
 export function cancelPending(

@@ -1,5 +1,5 @@
 import { wireEvents, wireFixture } from "../fake-hermes/wire.ts";
-import { call, expect, expectStatus, step, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, history, step, type Scenario } from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
 import type { ChatEvent } from "../../../web/src/lib/chat-event.ts";
 import { applyChatEvent, emptyActivity } from "../../../web/src/components/chat/activity/activity-state.ts";
@@ -44,9 +44,7 @@ export const interimScenario: Scenario = {
     expect(!response.body.includes("SYNTHETIC_HIDDEN_REASONING"), "숨긴 reasoning 노출");
     const done = received.at(-1)!;
     expect(done.type === "done", "최종 완료 사건이 없음");
-    const messages = expectStatus(await call(context, `/chat/conversations/${done.conversationId}/messages`, {
-      token: context.tokens.dad,
-    }), 200, "답 조회").json<{ role: string; content: string }[]>();
+    const messages = await history<{ role: string; content: string }>(context, done.conversationId, context.tokens.dad, "답 조회");
     // 기본 대화에는 앞 시나리오의 답이 남아 있어 이 turn 의 답인 마지막 답을 본다.
     expect(messages.filter((message) => message.role === "ASSISTANT").at(-1)?.content === text.text, "DB에 안내가 저장됨");
     const tree = expectStatus(await call(context, `/usage/executions/${done.executionId}/tree`, {

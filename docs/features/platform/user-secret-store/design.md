@@ -74,7 +74,7 @@
 
 | 칸 | 타입 | 뜻 |
 | --- | --- | --- |
-| `secrets_sealed` | `TEXT NULL` | 칸 값 JSON 을 주인의 데이터 key 로 감싼 암호문. 칸이 없는 플러그인과 해제한 연결은 null 이다 |
+| `secrets_sealed` | `TEXT NULL` | 칸 값 JSON 을 주인의 데이터 key 로 감싼 암호문. 칸이 없는 플러그인은 빈 값을 감싼다. 해제한 연결은 null 이다 |
 | `secrets_key_id` | `BIGINT NULL` | 감쌀 때 쓴 데이터 key 번호. `browser_saved_login.content_key_id` 와 같은 뜻이다 |
 
 풀면 이 모양이다.
@@ -224,13 +224,14 @@ Control Plane 도 아직 옮기지 못한 연결(암호문이 없고 `vault_stor
 
 ### 배포 때 옮기기
 
-Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대상이 있으면 10분마다 다시 돈다(스펙 DECISION19 의 "기동할 때마다" 를 넓힌 것이다). 대상은 해제하지 않았고, 칸이나 OAuth 를 선언한 플러그인의 연결 가운데 `vault_stored` 가 참이거나 암호문이 없는 것이다.
+Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대상이 있으면 10분마다 다시 돈다(스펙 DECISION19 의 "기동할 때마다" 를 넓힌 것이다). 대상은 해제하지 않았고, 카탈로그에 있는 플러그인의 연결 가운데 `vault_stored` 가 참이거나 암호문이 없는 것이다.
+칸도 OAuth 도 선언하지 않은 플러그인(네이버 쇼핑)도 대상이다. 1 의 export 없이 등록과 같이 빈 값을 감싸고 3 부터 같다. 처음에는 이 연결을 건너뛰어, PR1b 전에 등록한 그 연결이 보관 파일 정의로 남았다. PR2 실행기는 그 정의를 띄우지 않아 다시 설치할 때마다 probe 가 실패했다.
 연결마다 주인 행을 잠그고 아래를 한다. 한 연결의 실패는 다음 연결을 막지 않는다.
 
 1. 대시보드 `POST /api/connector-secrets/export` 에 `{vault, connector, profiles}` 를 보낸다. `profiles` 는 그 연결이 붙은 바인딩의 profile 이다. 대시보드는 보관 파일을 풀어 주고, 없으면 그 profile 들의 옛 `.env` 사본을 준다(스펙 DECISION20). 사본은 필수 칸이 모두 있어야 하고, profile 마다 값이 다르면 고르지 않고 `unreadable` 로 답한다. 답은 `{source: "vault" | "env" | "none" | "unreadable", values, oauth}` 다. `oauth` 는 단추 연결의 OAuth 파일에서 읽은 provider, refresh token, scope 이고, 파일이 없으면 빠지며 풀 수 없으면 `unreadable` 이다(PR2). 대시보드에 닿지 못하면 이 연결은 건너뛰고 다음 주기에 다시 한다
 2. 이미 암호문이 있으면 풀어 받은 값과 비교만 한다. `none` 인데 암호문이 있으면 앞 주기가 파일을 지운 뒤 멈춘 것이라 3 으로 간다. 암호문이 없으면 감싸 쓰고, 같은 트랜잭션 안에서 다시 읽어 풀어 받은 값과 같은지 본다. 다르면 되돌린다
 3. 커밋한 뒤 대시보드 `POST /api/connector-secrets/purge` 에 `{vault, connector, values_url, profiles}` 를 보낸다. 대시보드는 쓰기 전에 설정 백업을 남기고, 이 순서로 쓴다. 그 profile 들의 그 플러그인 stdio 바인딩을 새 실행기 정의로 바꾸고 이름 대응에 `credential: true` 를 쓴다. 그다음 `.env` 의 그 칸 줄을 지우고, 마지막에 보관 파일과 대기 파일을 지운다. 앞에서 멈추면 파일이 남고 다음 주기가 다시 한다. PR3 전까지 원격 바인딩의 사본은 두고, OAuth 파일과 대기 OAuth 파일은 본문에 `oauth_moved: true` 가 있을 때만 지운다(PR2 Control Plane 은 늘 보낸다). 답은 profile 마다 정의를 바꿨는지(`restart_required`)다
-4. 정의를 바꾼 바인딩은 지금 재설치와 같이 재시작 대기로 둔다. 같은 이름의 정의를 바꾸면 gateway 재시작 전까지 옛 연결이 남기 때문이다([설정 저장과 gateway 연결 확인](../../../../hermes/docs/hermes-contract.md#설정-저장과-gateway-연결-확인)). 그동안 판정이 그 바인딩의 호출을 지금처럼 "관리자의 반영을 기다리라" 로 막아, 옛 프로세스에 표식이 가지 않는다. 바인딩 어긋남 맞추기(`ConnectorBindingApplier`)는 재시작 대기인 바인딩을 다시 설치하지 않는 지금 규칙 그대로다. 암호문이 이번 주기 전에 이미 있었으면 앞 주기의 purge 가 정의를 바꾼 뒤 응답만 잃었을 수 있어, 답과 상관없이 그 profile 들을 모두 재시작 대기로 둔다. 대기로 둘 때 진행 중인 설치 시도를 버려, 대기 전에 보낸 설치와 확인의 응답이 늦게 와도 `READY` 로 대기를 지우지 못하게 한다
+4. 정의를 바꾼 바인딩은 지금 재설치와 같이 재시작 대기로 둔다. 같은 이름의 정의를 바꾸면 gateway 재시작 전까지 옛 연결이 남기 때문이다([설정 저장과 gateway 연결 확인](../../../../hermes/docs/hermes-contract.md#설정-저장과-gateway-연결-확인)). 그동안 판정이 그 바인딩의 호출을 지금처럼 "관리자의 반영을 기다리라" 로 막아, 옛 프로세스에 표식이 가지 않는다. 바인딩 어긋남 맞추기(`ConnectorBindingApplier`)는 재시작 대기인 바인딩을 다시 설치하지 않는 지금 규칙 그대로다. 암호문이 이번 주기 전에 이미 있었으면 앞 주기의 purge 가 정의를 바꾼 뒤 응답만 잃었을 수 있어, 답과 상관없이 그 profile 들을 모두 재시작 대기로 둔다. 대기로 둘 때 진행 중인 설치 시도를 버려, 대기 전에 보낸 설치와 확인의 응답이 늦게 와도 `READY` 로 대기를 지우지 못하게 한다. 옛 정의에서 남은 자동 반영 실패 표시도 지우고 대기 시각을 지금부터 센다. 재시작 감지와 운영의 재시작 작업은 실패 표시가 있는 바인딩을 빼므로, 표시가 남으면 재시작 뒤에도 대기가 풀리지 않는다
 5. purge 가 성공하면 주인 행을 잠근 채 바인딩을 다시 읽어, 1 뒤에 붙은 로컬 바인딩이 없을 때 `vault_stored` 를 거짓으로 바꾼다. 있으면 그 profile 까지 넣어 3 을 다시 한다. 실패하면 참으로 두어 다음 주기가 2 의 비교부터 다시 한다
 6. `none`(암호문도 없음), `unreadable`, 2 의 대조 실패면 연결을 `PENDING` 과 "다시 연결 필요" 로 두고 파일은 지우지 않는다(스펙 DECISION18). 판정이 `READY` 가 아닌 연결의 호출을 막으므로 남은 파일과 옛 정의로 값이 나가지 않는다. 다음 주기에 옮겨지면 표시를 지우고 `READY` 로 돌린다(스펙 DECISION19)
 
