@@ -10,7 +10,11 @@ import {
 import { ListTodo } from "lucide-react";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { activeAsk, progressLine } from "@/lib/todo";
-import { focusVisible, scrollToFlowApproval } from "./todo-entry-focus";
+import {
+  focusVisible,
+  scrollToFlowApproval,
+  useFlowApprovalSeek,
+} from "./todo-entry-focus";
 import { taskActive, type TaskCard } from "@/lib/task-card";
 import { useApprovalList } from "./approval-list";
 import { visibleTurns } from "./visible-turns";
@@ -212,6 +216,11 @@ export function useConversationTodo({
   };
   const goTo = (card: TaskCard) => void navigation.goTo(card);
 
+  // 승인 알림 진입은 메시지까지 읽어 카드가 제자리에 그려진 뒤 그 카드로 간다.
+  const seekApproval = useFlowApprovalSeek(
+    turns.length > 0,
+    `${turns.length}:${approvals.version}:${tasks.cards.length}`,
+  );
   const changeTab = useTodoPanelControl({
     conversationId,
     // 승인과 넘기기 알림은 보관함 대화의 것일 수 있다. 그것은 맡긴 일 응답의 `elsewhere` 로 오므로 그것까지 읽은 뒤 진입을 처리한다.
@@ -219,7 +228,7 @@ export function useConversationTodo({
     hasContent,
     // 이 대화의 승인은 대화 흐름에 보이므로 알림 진입은 다른 대화에서 기다리는 것이 있을 때만 패널을 연다.
     entryContent: tasks.elsewhere.length > 0,
-    onEntryInFlow: scrollToFlowApproval,
+    onEntryInFlow: seekApproval,
     openTodo,
     setPanelTarget,
   });

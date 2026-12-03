@@ -185,6 +185,32 @@ test("맡긴 일에 딸린 승인은 대화 안 카드에 그리고 「맡긴 �
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
 });
 
+test("승인 알림으로 들어오면 위로 밀린 맡긴 일 카드 안의 승인으로 간다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 520 });
+  const { conversationId, executionId } = await createConversation(page, `카드 안 승인 진입 ${Date.now()}`);
+  // 뒤에 답을 더 쌓아 카드가 달린 첫 답을 화면 위로 밀어낸다.
+  for (let index = 0; index < 4; index += 1) {
+    const sent = await page.request.post("/api/chat", {
+      data: { conversationId, text: `뒤 물음 ${index}`, agentCode: "browser" },
+    });
+    expect(sent.ok()).toBeTruthy();
+  }
+  const actionId = "0f0e0d0c-0b0a-4908-8706-0504030201ff";
+  await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
+    route.fulfill({ json: [{ ...directApproval(actionId, executionId), title: "메모 쓰기" }] }),
+  );
+  await routeTasks(page, conversationId, () => [
+    card(executionId, "NEEDS_ACTION", { approvalIds: [actionId] }),
+  ]);
+  await page.goto(`/chat/${conversationId}?todo=open`);
+
+  const inCard = page.locator('[data-testid="task-card"]:not([data-in-panel])').getByTestId("approval-card");
+  await expect(inCard).toHaveCount(1);
+  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+  await expect(inCard).toBeInViewport();
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+});
+
 test("카드가 달린 답이 대화 안에 보이지 않으면 그 카드의 승인은 대화 맨 아래에 보이고 수는 한 건이다", async ({ page }) => {
   const { conversationId, executionId } = await createConversation(page, `숨은 답 ${Date.now()}`);
   const actionId = "0f0e0d0c-0b0a-4908-8706-0504030201bb";

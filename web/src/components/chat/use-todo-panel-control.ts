@@ -49,8 +49,8 @@ export function useTodoPanelControl({
   useEffect(() => {
     if (!entry || !ready) return;
     if (entryContent) openTodo();
-    // 이 대화의 승인 카드는 대화 흐름에 있다. 그린 뒤 그 카드로 간다.
-    else if (onEntryInFlow) window.requestAnimationFrame(onEntryInFlow);
+    // 이 대화의 승인 카드는 대화 흐름에 있다. 그 카드로 간다.
+    else onEntryInFlow?.();
     // 경로는 그대로라 대화 화면이 다시 만들어지지 않는다. 다른 검색어는 둔다.
     const rest = new URLSearchParams(searchParams.toString());
     rest.delete(TODO_ENTRY_PARAM);

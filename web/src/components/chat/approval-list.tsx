@@ -190,15 +190,17 @@ export function useApprovalList({
   /** 맡긴 일 카드 안에 그 줄 하나를 그린다. 보일 줄이 아니면 null 이다. */
   const renderAttached = (actionId: string): ReactNode => {
     const action = all.find((row) => row.actionId === actionId);
+    // 대화 흐름의 승인 카드 표시를 달아 위 막대 한 줄과 알림 진입이 맡긴 일 카드 안의 승인으로도 가게 한다.
     return action ? (
-      <ApprovalCard
-        key={action.actionId}
-        action={action}
-        locked={locked(action.actionId)}
-        onSendingChange={(on) => sendingChange(action.actionId, on)}
-        onChanged={changed}
-        onDismiss={() => dismiss(action.actionId)}
-      />
+      <div key={action.actionId} data-approvals-in-flow="true">
+        <ApprovalCard
+          action={action}
+          locked={locked(action.actionId)}
+          onSendingChange={(on) => sendingChange(action.actionId, on)}
+          onChanged={changed}
+          onDismiss={() => dismiss(action.actionId)}
+        />
+      </div>
     ) : null;
   };
   // 확인하지 않은 결과를 모르는 원고 줄은 기다림으로 세므로 접지 않는다.
