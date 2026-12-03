@@ -43,7 +43,8 @@ class SavedLoginFillTest {
     private final SavedLogins saved = mock(SavedLogins.class);
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final BrowserSiteBlocks sites = mock(BrowserSiteBlocks.class);
-    private final SavedLoginFill fill = new SavedLoginFill(saved, driver, sites);
+    private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
+    private final SavedLoginFill fill = new SavedLoginFill(saved, driver, sites, workLogs);
     private final LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
     });
     private final LoginForm form = new LoginForm(LOGIN, 1, false,
@@ -53,6 +54,7 @@ class SavedLoginFillTest {
     @BeforeEach
     void setUp() {
         when(saved.available()).thenReturn(true);
+        when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 3, null)));
         when(saved.open(OWNER, "naver.com")).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             "fos-test-user".getBytes(StandardCharsets.UTF_8), "fos-test-secret-Vb8".getBytes(StandardCharsets.UTF_8))));
