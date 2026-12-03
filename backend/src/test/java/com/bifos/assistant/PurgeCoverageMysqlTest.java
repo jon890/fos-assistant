@@ -402,6 +402,12 @@ class PurgeCoverageMysqlTest {
                         bodies.forEach(column -> assertCleared(table.table(), column));
                         assertPreservedExcept(table, bodies);
                     }
+                    case "work_log" -> {
+                        List<String> bodies = List.of("raw_sealed", "raw_key_id");
+                        bodies.forEach(column -> assertCleared(table.table(), column));
+                        assertThat(value(table.table(), "raw_erased_at")).isNotNull();
+                        assertPreservedExcept(table, List.of("raw_sealed", "raw_key_id", "raw_erased_at"));
+                    }
                     default -> throw new AssertionError(table.table() + "의 SCRUB 대상 칸을 검사에 더한다");
                 }
             }

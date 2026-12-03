@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
@@ -57,6 +58,7 @@ class ConnectorActionLifecycle {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final ConnectorActionBodies bodies;
+    private final ConnectorWorkLogs workLogs;
 
 
     ConnectorActionLifecycle(
@@ -71,7 +73,9 @@ class ConnectorActionLifecycle {
         ConnectorActionSignals signals,
         TransactionTemplate transactions,
         ConnectorActionBodies bodies,
-        Clock clock) {
+        Clock clock,
+        ConnectorWorkLogs workLogs) {
+        this.workLogs = workLogs;
         this.actions = actions;
         this.contents = contents;
         this.users = users;
@@ -352,6 +356,8 @@ class ConnectorActionLifecycle {
                                 bodies,
                                 now);
                             action.revokeConversationGrant(now);
+                            // 승인 카드 줄의 작업 기록도 같은 결과(실패나 결과 모름)로 채운다(ADR-20261203 / work-log)
+                            workLogs.settleApproved(action);
                             return actions.save(action);
                         });
                 });
