@@ -224,14 +224,14 @@ class HttpHermesConnectorGuardHttpTest {
     @Test
     @DisplayName("승인 실행의 429와 응답 없이 끊긴 연결은 UNKNOWN이며 다시 전송하지 않는다")
     void executeRateLimitAndLostResponseHaveNoRetry() throws Exception {
+        var execution = execution();
         status = 429;
-        assertThatThrownBy(() -> client.execute("test-profile", "demo", "tool", "{}"))
+        assertThatThrownBy(() -> client.executeApproved("test-profile", "demo", "tool", execution))
             .isInstanceOf(ConnectorExecutionUnknown.class);
         assertThat(calls.get()).isEqualTo(1);
 
         // 요청을 받은 뒤 답하지 않고 연결을 닫는다. 실행이 나갔는지 모르는 응답 유실이다.
         dropped = true;
-        var execution = execution();
         assertThatThrownBy(() -> client.executeApproved("test-profile", "demo", "tool", execution))
             .isInstanceOf(ConnectorExecutionUnknown.class);
         assertThat(calls.get()).isEqualTo(2);
