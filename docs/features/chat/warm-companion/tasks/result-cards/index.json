@@ -1,0 +1,58 @@
+{
+  "name": "result-cards",
+  "description": "답 안의 결과 블록을 영수증, 접힌 내역, 줄 목록 카드로 그리고 에이전트에게 블록 형식을 알린다",
+  "pr_scope": "warm-companion PR3. 결과 블록 형식 안내(Control Plane)와 파서, 결과 카드(웹), 아침 브리핑 지시, 표 감싸개 카드, 인용 미리보기, 품질 묶음 문항을 한 PR 로 완성한다.",
+  "deferred": [
+    {
+      "what": "PR4 대화 화면(REQ9, REQ10, REQ11): 위 막대 얼굴, 말풍선, 작업 과정 알약, 입력창, 탭 바",
+      "why": "스펙 DECISION1 이 PR 을 넷으로 나눴다",
+      "after": "PR1 머지(이미 머지됨). PR3 과 서로 기대지 않는다"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/chat/warm-companion/spec.md",
+  "design": "docs/features/chat/warm-companion/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ7",
+    "REQ8"
+  ],
+  "total_phases": 4,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ8"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ8"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ7"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ7",
+        "REQ8"
+      ]
+    }
+  ]
+}
