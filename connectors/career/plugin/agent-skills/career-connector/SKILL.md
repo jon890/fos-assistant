@@ -81,6 +81,7 @@ GitHub 프로필을 읽거나 고치는 요청이면 먼저 `check_connection` �
 달이 끝나면 사용자의 노트북 수집기가 지난달 사용량을 잰다. 비서는 노트북 파일을 읽지 못하므로, 사용자가 노트북에서 만든 사용량 묶음을 대화에 붙여 넣어야 시작한다.
 매달 초 프로필을 갱신하는 대화에서 묶음이 없으면 노트북에서 `bun connectors/career/scripts/agent-usage/profile_bundle.ts | pbcopy` 로 복사해 붙여 넣어 달라고 안내한다.
 다른 기기(회사 노트북 등)의 기록은 그 기기에서 `agent_usage.py --totals-json --source <기기 이름>` 으로 내보내, 노트북에서 `collect_usage.ts --merge <파일>` 로 합친 뒤 묶음을 만든다고 안내한다. 이미 기록한 달에 더하려면 `--replace <YYYY-MM> --note <사유>` 를 함께 준다.
+`--replace` 는 다시 잰 Claude 나 Codex 토큰이 기록보다 작으면 세션 기록이 지워졌을 수 있어 바꾸지 않고 `REJECTED` 로 끝난다. 그때는 기록을 고치지 않는다. 에이전트 시간처럼 기록에 없던 칸만 채우려면 `--fill-missing <YYYY-MM> --note <사유>` 를 준다고 안내한다. 바꾸거나 채운 달은 바꾸기 전 값이 사용량 파일의 그 달 `previous` 칸에 남는다.
 
 1. 붙여 넣은 묶음은 `kind` 가 `fos-career-agent-usage` 이고 `schemaVersion` 이 1 인 JSON 이다. 다르면 쓰지 않고 다시 만들어 달라고 한다.
 2. `get_github_profile` 로 지금 README 와 `branch`, `head` 를 읽는다.

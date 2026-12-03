@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { collectUsage, CollectUsageArgumentError, mergeScriptArguments, parseCollectArguments, targetMonths, type UsageSnapshotStore } from "./collect_usage.ts";
 import { agentUsageCommand, type MonthlyMeasurement } from "./measure.ts";
-import { createUsageFileStore } from "./usage_file.ts";
+import { createUsageFileStore, readUsageFile } from "./usage_file.ts";
 
 const LINE = /^(\d{4}-\d{2}|-) [A-Z_]+$/;
 
@@ -22,6 +22,7 @@ function fakeStore(recorded: string[], put: (m: MonthlyMeasurement) => Promise<P
       puts.push({ measurement: m, measuredOn, replaceNote: options?.replaceNote });
       return put(m);
     },
+    fillMissing: async () => ({ filled: [] }),
   };
   return { store, puts };
 }
@@ -137,6 +138,7 @@ describe("collectUsage", () => {
     const store: UsageSnapshotStore = {
       listMonths: async () => { throw new Error("사용량 파일이 계약과 다르다: /example/snapshots.json"); },
       putMeasured: async () => ({ created: true, replaced: false }),
+      fillMissing: async () => ({ filled: [] }),
     };
     const lines: string[] = [];
     const errors: string[] = [];
@@ -259,6 +261,79 @@ test("replace 로 가장 오래된 기록보다 앞의 달을 주면 측정하�
   expect(puts).toHaveLength(0);
 });
 
+describe("기록을 바꾸거나 채우기", () => {
+  const now = new Date("2026-03-15T00:00:00Z");
+
+  async function withFile(body: (file: string) => Promise<void>) {
+    const directory = mkdtempSync(join(tmpdir(), "collect-usage-"));
+    try {
+      await body(join(directory, "snapshots.json"));
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+
+  test("replace 로 다시 잰 토큰이 기록보다 작으면 바꾸지 않고 REJECTED 와 기록 값, 다시 잰 값, 채우는 길을 알린다", async () => {
+    await withFile(async (file) => {
+      const store = createUsageFileStore(file);
+      await store.putMeasured(measurement("2026-02", 82_300_000_000, 1_000), "2026-03-01");
+      const before = readFileSync(file, "utf8");
+      const lines: string[] = [];
+      const errors: string[] = [];
+
+      const result = await collectUsage({
+        store,
+        measure: fakeMeasure([measurement("2026-02", 43_200_000_000, 2_000)]).measure,
+        now,
+        write: (line) => lines.push(line),
+        writeError: (line) => errors.push(line),
+        replace: { month: "2026-02", note: "에이전트 시간을 채운다" },
+      });
+
+      expect(lines).toEqual(["2026-02 REJECTED"]);
+      expect(errors).toHaveLength(1);
+      for (const text of ["82,300,000,000", "43,200,000,000", "세션 기록이 지워졌을 수 있다", "--fill-missing 2026-02"]) {
+        expect(errors[0]).toContain(text);
+      }
+      expect(result.exitCode).toBe(1);
+      expect(readFileSync(file, "utf8")).toBe(before);
+    });
+  });
+
+  test("fill-missing 은 기록에 없던 시간 칸만 채우고 토큰은 그대로 두며 FILLED 를 낸다", async () => {
+    await withFile(async (file) => {
+      mkdirSync(dirname(file), { recursive: true });
+      const { agentHours: _agent, wallHours: _wall, ...old } = measurement("2026-02", 82_300_000_000);
+      writeFileSync(file, JSON.stringify({ schemaVersion: 1, snapshots: [{ ...old, measuredOn: "2026-03-01", source: "MEASURED" }] }));
+      const lines: string[] = [];
+
+      const result = await collectUsage({
+        store: createUsageFileStore(file),
+        measure: fakeMeasure([measurement("2026-02", 43_200_000_000)]).measure,
+        now,
+        write: (line) => lines.push(line),
+        writeError: () => {},
+        fillMissing: { month: "2026-02", note: "에이전트 시간을 채운다" },
+      });
+
+      expect(lines).toEqual(["2026-02 FILLED"]);
+      expect(result.exitCode).toBe(0);
+      const [snapshot] = readUsageFile(file);
+      expect(snapshot).toMatchObject({ claudeTokens: 82_300_000_000, agentHours: 321.4, wallHours: 98.7, measuredOn: "2026-03-01" });
+      expect(snapshot?.note).toContain("일부 세션 기록 기준");
+    });
+  });
+
+  test("fill-missing 은 기록이 없는 달을 측정하지 않고 거절한다", async () => {
+    const { store } = fakeStore(["2026-01"]);
+    const { measure, state } = fakeMeasure([measurement("2026-02")]);
+    await expect(
+      collectUsage({ store, measure, now, write: () => {}, writeError: () => {}, fillMissing: { month: "2026-02", note: "사유" } }),
+    ).rejects.toThrow(CollectUsageArgumentError);
+    expect(state.calls).toBe(0);
+  });
+});
+
 describe("parseCollectArguments", () => {
   const now = new Date("2026-03-15T00:00:00Z");
 
@@ -269,6 +344,10 @@ describe("parseCollectArguments", () => {
       merge: [],
       replace: { month: "2026-02", note: "다른 기기 합계를 더했다" },
     });
+    expect(parseCollectArguments(["--fill-missing", "2026-02", "--note", "시간을 채운다"], now)).toEqual({
+      merge: [],
+      fillMissing: { month: "2026-02", note: "시간을 채운다" },
+    });
   });
 
   test.each([
@@ -277,6 +356,9 @@ describe("parseCollectArguments", () => {
     [["--replace", "2026-02"]],
     [["--replace", "2026-02", "--note", "  "]],
     [["--note", "사유"]],
+    [["--fill-missing", "2026-02"]],
+    [["--fill-missing", "2026-03", "--note", "사유"]],
+    [["--replace", "2026-02", "--fill-missing", "2026-02", "--note", "사유"]],
     [["--merge"]],
     [["--unknown", "x"]],
     [["extra"]],
