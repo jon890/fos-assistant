@@ -1,3 +1,7 @@
+import {
+  OFFICIAL_OPENAPI_URL,
+  OFFICIAL_OPENAPI_VERSION,
+} from "../scripts/official-openapi.ts";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -24,7 +28,7 @@ import { clock } from "../src/rate-limit.ts";
 
 useSkippedWaits();
 
-const raw = readFileSync(`${import.meta.dir}/fixtures/openapi-1.2.24.json`);
+const raw = readFileSync(OFFICIAL_OPENAPI_URL);
 const canonical = JSON.parse(raw.toString());
 const allowed = new Set([
   "issueOAuth2Token",
@@ -83,8 +87,8 @@ function assertReads(fake: FakeToss, count: number) {
   }
 }
 
-test("고정한 공식 1.2.24 fixture의 SHA와 입력 enum을 사용한다", async () => {
-  expect(canonical.info.version).toBe("1.2.24");
+test("고정한 공식 fixture의 SHA와 입력 enum을 사용한다", async () => {
+  expect(canonical.info.version).toBe(OFFICIAL_OPENAPI_VERSION);
   expect(createHash("sha256").update(raw).digest("hex")).toBe(CONTRACT_SHA256);
   const { fake, server } = setup();
   try {
@@ -561,6 +565,7 @@ test("production factory가 기존 도구와 종목 도구를 함께 등록한�
           "list_orders",
           "list_sectors",
           "list_stocks",
+          "list_transactions",
           "prepare_trade",
           "create_order",
           "cancel_order",

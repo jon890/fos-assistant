@@ -5,7 +5,7 @@ import {
   sensitiveExtension,
   sensitiveMarker,
 } from "./conditional-boundary-fixture.ts";
-import canonical from "./fixtures/openapi-1.2.24.json";
+import { official as canonical } from "./official-fixture.ts";
 import { createTossinvestServer } from "../src/server.ts";
 import { FakeToss, accountNo, credentials, tool, withMcp } from "./support.ts";
 

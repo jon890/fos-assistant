@@ -1,3 +1,4 @@
+import { OFFICIAL_OPENAPI_URL } from "../scripts/official-openapi.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createTossinvestServer } from "../src/server.ts";
@@ -14,9 +15,7 @@ import { clock } from "../src/rate-limit.ts";
 
 useSkippedWaits();
 
-const canonical = JSON.parse(
-  readFileSync(`${import.meta.dir}/fixtures/openapi-1.2.24.json`, "utf8"),
-);
+const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
 const exchangePath = "/api/v1/exchange-rate";
 const krPath = "/api/v1/market-calendar/KR";
 const usPath = "/api/v1/market-calendar/US";
@@ -108,6 +107,7 @@ for (const [path, name, args] of [
               "list_orders",
               "list_sectors",
               "list_stocks",
+              "list_transactions",
               "prepare_trade",
               "create_order",
               "cancel_order",

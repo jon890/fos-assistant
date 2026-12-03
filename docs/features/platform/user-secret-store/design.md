@@ -74,7 +74,7 @@
 
 | 칸 | 타입 | 뜻 |
 | --- | --- | --- |
-| `secrets_sealed` | `TEXT NULL` | 칸 값 JSON 을 주인의 데이터 key 로 감싼 암호문. 칸이 없는 플러그인과 해제한 연결은 null 이다 |
+| `secrets_sealed` | `TEXT NULL` | 칸 값 JSON 을 주인의 데이터 key 로 감싼 암호문. 칸이 없는 플러그인은 빈 값을 감싼다. 해제한 연결은 null 이다 |
 | `secrets_key_id` | `BIGINT NULL` | 감쌀 때 쓴 데이터 key 번호. `browser_saved_login.content_key_id` 와 같은 뜻이다 |
 
 풀면 이 모양이다.
@@ -224,7 +224,8 @@ Control Plane 도 아직 옮기지 못한 연결(암호문이 없고 `vault_stor
 
 ### 배포 때 옮기기
 
-Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대상이 있으면 10분마다 다시 돈다(스펙 DECISION19 의 "기동할 때마다" 를 넓힌 것이다). 대상은 해제하지 않았고, 칸이나 OAuth 를 선언한 플러그인의 연결 가운데 `vault_stored` 가 참이거나 암호문이 없는 것이다.
+Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대상이 있으면 10분마다 다시 돈다(스펙 DECISION19 의 "기동할 때마다" 를 넓힌 것이다). 대상은 해제하지 않았고, 카탈로그에 있는 플러그인의 연결 가운데 `vault_stored` 가 참이거나 암호문이 없는 것이다.
+칸도 OAuth 도 선언하지 않은 플러그인(네이버 쇼핑)도 대상이다. 1 의 export 없이 등록과 같이 빈 값을 감싸고 3 부터 같다. 처음에는 이 연결을 건너뛰어, PR1b 전에 등록한 그 연결이 보관 파일 정의로 남았다. PR2 실행기는 그 정의를 띄우지 않아 다시 설치할 때마다 probe 가 실패했다.
 연결마다 주인 행을 잠그고 아래를 한다. 한 연결의 실패는 다음 연결을 막지 않는다.
 
 1. 대시보드 `POST /api/connector-secrets/export` 에 `{vault, connector, profiles}` 를 보낸다. `profiles` 는 그 연결이 붙은 바인딩의 profile 이다. 대시보드는 보관 파일을 풀어 주고, 없으면 그 profile 들의 옛 `.env` 사본을 준다(스펙 DECISION20). 사본은 필수 칸이 모두 있어야 하고, profile 마다 값이 다르면 고르지 않고 `unreadable` 로 답한다. 답은 `{source: "vault" | "env" | "none" | "unreadable", values, oauth}` 다. `oauth` 는 단추 연결의 OAuth 파일에서 읽은 provider, refresh token, scope 이고, 파일이 없으면 빠지며 풀 수 없으면 `unreadable` 이다(PR2). 대시보드에 닿지 못하면 이 연결은 건너뛰고 다음 주기에 다시 한다
