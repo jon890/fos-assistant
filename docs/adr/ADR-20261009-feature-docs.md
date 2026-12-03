@@ -14,7 +14,7 @@
    흐름은 화면에서 backend 를 거쳐 Hermes 까지 가는 순서와, 분기, 실패, 빈 상태, 동시 요청이다.
    결정은 다시 쓰지 않고 ADR 을 링크한다.
 2. 모듈 `docs/` 에는 그 모듈 안에서만 의미 있는 규칙만 둔다.
-   `code-architecture.md`, backend 의 `data-schema.md`, hermes 의 `hermes-contract.md` 다.
+   `code-architecture.md`, backend 의 `data-schema.md`, [Hermes 계약 문서](../../hermes/docs/contract/INDEX.md)다.
    모듈의 `flow.md` 와 `prd.md` 는 두지 않는다.
    루트 `docs/prd.md` 는 제품 전체의 목적, 범위, 범위 밖, 아직 만들지 않은 것만 갖는다.
 3. 코드에서 만들 수 있는 것은 쓰지 않고 어디서 보는지(파일, 명령)만 적는다.

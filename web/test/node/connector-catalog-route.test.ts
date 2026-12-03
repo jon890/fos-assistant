@@ -217,6 +217,9 @@ test("두 링크는 독립적으로 정제하고 정책을 유지한다", async 
   assert.deepEqual(await accepted.json(), [
     summary({ icon: null, link: max, readmeUrl: max, linkKind: "project" }),
   ]);
+  // 직접 만든 서비스(own)는 종류를 그대로 옮긴다.
+  const own = await getCatalog([summary({ link: LINK, linkKind: "own" })]);
+  assert.equal((await own.json())[0].linkKind, "own");
 });
 
 test("실제 GET은 도구 제목도 요약과 같은 규칙으로 정제한다", async () => {

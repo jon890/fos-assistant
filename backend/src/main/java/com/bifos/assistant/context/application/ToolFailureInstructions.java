@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
  *
  * <p>도구 한 번이 실패했다고 바로 사용자에게 넘기지 않고 정한 횟수까지 다른 방법을 해 본 뒤에 묻게 한다. Control Plane 도구가 연달아 두 번
  * 실패하면 다른 서버의 도구로만 해 보게 하는 것은 Hermes 가 같은 MCP 서버의 연속 3번 실패에 그 서버를 60초 막기 때문이다
- * ({@code hermes/docs/hermes-contract.md} 의 「MCP 서버 일시 정지」). 실패 글의 끝 줄은 {@code shared.util.ToolFailureText} 와
+ * ({@code hermes/docs/contract/tool-hooks.md} 의 「MCP 서버 일시 정지」). 실패 글의 끝 줄은 {@code shared.util.ToolFailureText} 와
  * fos-ctx 의 {@code next_step.py} 가 만든다.
  *
  * <p>절 본문에 빈 줄을 두지 않는다. E2E 의 가짜 Hermes 가 지침 제목 뒤 한 문단씩 벗겨 낸다({@code test/e2e/fake-hermes/scenario-fixtures.ts}).

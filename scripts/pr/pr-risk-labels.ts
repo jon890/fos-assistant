@@ -52,7 +52,7 @@ export const RULES: Rule[] = [
       "backend/src/test/java/com/bifos/assistant/testsupport/HermesWire.java",
       "test/e2e/fake-hermes.ts",
       "test/e2e/fake-hermes/*",
-      "hermes/docs/hermes-contract.md",
+      "hermes/docs/contract/*.md",
       "hermes/profile-template/*",
       // 연동 기준 버전(hermes_contract.py 의 HERMES_VERSION)과 Hermes 소스에 대는 계약 테스트다.
       "hermes/tests/*contract*",

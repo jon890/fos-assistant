@@ -50,7 +50,7 @@ sequenceDiagram
     W->>C: 기존 결과물 파일 주소로 그림을 받는다
 ```
 
-fos-ctx 가 올리는 계약은 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 「만든 그림을 올린다」, Hermes 의 그림 결과와 캐시 폴더는 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「`image_generate` 의 결과와 그림 파일」 이 갖는다.
+fos-ctx 가 올리는 계약은 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 "만든 그림을 올린다", Hermes 의 그림 결과와 캐시 폴더는 [`sandbox.md`](../../../../hermes/docs/contract/sandbox.md#image_generate-의-결과와-그림-파일) 의 "`image_generate` 의 결과와 그림 파일" 이 갖는다.
 저장 규칙(제목 정리와 번호, 되풀이 요청, 답에 묶기)과 실패 처리는 설계의 「인터페이스와 데이터」, 「실패와 일관성」 이 갖는다.
 행의 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「chat_artifact」 가 갖는다.
 
@@ -115,7 +115,7 @@ sequenceDiagram
 | 파일 경로, 인터넷 주소, data URL | 가리킴만 쓰라고 막는다. 넘길 수 없는 주소면 설명만으로 비슷하게 그려 넣지 않고 사진이나 링크를 보내 달라고 먼저 알리게 한다. 실행 공간에는 그 사용자의 모든 대화의 사진이 붙어 있어 경로를 받으면 다른 대화의 사진을 쓸 수 있다 |
 | 합쳐 16장을 넘는다 | 막고 어느 사진을 뺄지 사용자에게 묻게 한다. 이미지 서비스가 받는 장수다 |
 
-고친 그림은 새 그림이라 위 흐름대로 답에 보이고 보관된다. 받기 경로의 계약은 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 「그림을 고칠 사진을 받는다」, Hermes 가 두 인자를 받는 모양은 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「`image_generate` 의 결과와 그림 파일」, 실패 처리는 설계의 「PR3」 이 갖는다.
+고친 그림은 새 그림이라 위 흐름대로 답에 보이고 보관된다. 받기 경로의 계약은 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 "그림을 고칠 사진을 받는다", Hermes 가 두 인자를 받는 모양은 [`sandbox.md`](../../../../hermes/docs/contract/sandbox.md#image_generate-의-결과와-그림-파일) 의 "`image_generate` 의 결과와 그림 파일", 실패 처리는 설계의 "PR3" 이 갖는다.
 
 ## 블로그 원고에 넣기
 
