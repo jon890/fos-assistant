@@ -88,6 +88,26 @@ test("상한 뒤에 등록 단추가 많아도 양식 단추를 포함한 구매
   expect(rows.find((row) => row.label === "비밀번호")).toBeUndefined();
 });
 
+test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식 제출은 사람에게 넘긴다", async ({ page }) => {
+  const html = '<form><button>확인</button><span role="button">계속</span></form><div role="dialog"><button>예</button></div>';
+  for (const [host, protectedHost] of [["trade.tossinvest.com", true], ["tossinvest.com.example.test", false]] as const) {
+    const url = `https://${host}/`;
+    await page.route(url, (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
+    await page.goto(url);
+    const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
+    expect(rows.filter((row) => row.reason === "financial_submit").map((row) => row.label)).toEqual(
+      protectedHost ? ["확인", "계속", "예"] : [],
+    );
+    if (protectedHost) {
+      const confirmation = rows.find((row) => row.label === "확인")!;
+      const submit = SOURCE.replace("__COMMAND__", JSON.stringify({
+        ref: confirmation.ref, op: "click", kind: "button", label: "확인", allow_human: true,
+      }));
+      expect(await page.evaluate(submit)).toMatchObject({ ok: false });
+    }
+  }
+});
+
 test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다", async ({ page }) => {
   await page.setContent(`<form><input name="q"><button>확인</button><button type="button">다른 날짜</button></form>`);
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;

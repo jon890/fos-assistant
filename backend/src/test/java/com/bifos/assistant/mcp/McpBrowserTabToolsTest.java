@@ -521,6 +521,23 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("금융 사이트의 확인 제출 단추는 모델의 넘기기 표시가 거짓이어도 누르지 않는다")
+    void financialSubmitEndsInHandoffCard() throws Exception {
+        turnOn(dad);
+        cdp.pages.add(new CdpTarget("TRADE", "주문 확인", "https://trade.tossinvest.com/"));
+        cdp.pageRead = page("https://trade.tossinvest.com/",
+            "{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"확인\",\"human_only\":true,\"reason\":\"financial_submit\"}");
+        ObjectNode arguments = act("TRADE", "e1", "click", null);
+        arguments.put("handoff_required", false);
+
+        assertThat(text(call("browser_page_act", arguments))).contains("handed_off", "넘기기 카드");
+        assertThat(cdp.commands).isEmpty();
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement()
+            .satisfies(open -> assertThat(open.tab()).isEqualTo("TRADE"));
+    }
+
+
+    @Test
     @DisplayName("모델이 돈이 나갈 수 있다고 표시한 단추는 서버가 일반 단추로 읽어도 넘긴다")
     void uncertainButtonEndsInHandoffCard() throws Exception {
         turnOn(dad);

@@ -45,6 +45,10 @@ covers: `docs/features/browser/agent-browser/spec.md`, `backend/src/main/java/co
 
 ## 사람 몫 자동 멈춤
 
+서버가 배포하는 [금융 사이트 목록](../../../../backend/src/main/resources/browser/page-read.js)의 도메인과 그 하위 도메인에서는 양식 제출과 확인 버튼을 항상 사람에게 넘긴다. 주문 확인 창의 버튼 이름이 "확인"이나 "예"여도 적용한다. 다른 사이트에서는 돈이 걸린 동작인지 모델이 판단하고, 서버도 단추 이름을 검사한다.
+
+목록의 출발점은 [한국거래소 회원사](https://regulation.krx.co.kr/contents/RGL/03/03050700/RGL03050700T2.jsp), [금융결제원 참여기관](https://www.payinfo.or.kr/guide/prtporgAcntcb.do?menu=7&t=154224), [은행 연락처](https://www.cashcard.or.kr/customer/bankInfo.ic), 각 결제사의 연동 문서다. 새 사이트는 공식 문서에서 주문이나 결제 화면의 호스트를 확인한 뒤 `FINANCIAL_DOMAINS`에 추가한다. 하위 도메인에서도 확인 버튼을 넘기고 비슷한 이름의 외부 호스트에는 이 규칙을 적용하지 않는지 브라우저 테스트로 확인한다. [토스페이먼츠](https://docs.tosspayments.com/guides/v2/get-started/payment-flow) [KG이니시스](https://manual.inicis.com/help/) [NHN KCP](https://developer.kcp.co.kr/guide/config) [NICEPAY](https://developers.nicepay.co.kr/docs/pg/auth/payment-window/)
+
 에이전트는 입력, 선택, 게시, 전송, 제출, 삭제와 계정 설정을 승인 카드 없이 조작한다. 여러 단계도 한 호출에서 실행한다. 화면이 바뀌면 새로 읽고 이어서 진행하며, 작업을 마치면 결과를 확인해 답 하나로 알린다.
 
 일반 사이트의 결제와 증권 주문 단추는 누르기 전에 멈춰 사용자가 직접 누르도록 넘기기 카드를 띄운다. 화면의 단추 이름으로도 판정한다. 에이전트가 돈이 걸린 단추로 보거나 판단하기 어려우면 사람에게 넘기도록 표시한다. 승인받은 네이버 쇼핑 구매는 [구매 흐름](../../connectors/purchase-flow/README.md)의 규칙을 따른다. 비밀번호, 인증번호, 카드 정보는 사용자가 입력한다.

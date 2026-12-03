@@ -68,12 +68,32 @@
     if (kind === "editor") return clip(el.getAttribute("aria-placeholder") || el.getAttribute("data-placeholder") || el.getAttribute("title"));
     return clip(el.innerText || el.getAttribute("title") || el.getAttribute("alt"));
   };
+  // 서버가 배포하는 금융 도메인 목록이다. 모델이 도구 인자로 바꿀 수 없다.
+  const FINANCIAL_DOMAINS = [
+    "tossinvest.com", "miraeasset.com", "miraeasset.co.kr", "samsungpop.com", "kiwoom.com", "truefriend.com",
+    "kbstar.com", "shinhan.com", "wooribank.com", "kebhana.com", "banking.nonghyup.com",
+    "tosspayments.com", "inicis.com", "kcp.co.kr", "nicepay.co.kr",
+  ];
+  const financialHost = (host) => {
+    const normalized = host.toLowerCase().replace(/\.$/, "");
+    return FINANCIAL_DOMAINS.some((domain) => normalized === domain || normalized.endsWith("." + domain));
+  };
+  const financialSubmission = (el, label) => {
+    const form = el.form || el.closest("form");
+    const submit = form && (["submit", "image"].includes(el.type) || el.getAttribute("role") === "button");
+    const destination = form && (el.getAttribute("formaction") || form.action);
+    const action = destination && URL.canParse(destination, el.ownerDocument.URL) ? new URL(destination, el.ownerDocument.URL) : null;
+    if (!financialHost(el.ownerDocument.location.hostname) && !(action && financialHost(action.hostname))) return false;
+    // 별도 확인 창이 의미 있는 HTML 요소나 ARIA 역할을 갖지 않는 경우도 있다.
+    return submit || /^(확인|예|제출|confirm|yes|submit)$/i.test(label);
+  };
   const reasonOf = (el, kind, label) => {
     if (kind === "input") {
       const type = (el.getAttribute("type") || "").toLowerCase();
       if (type === "password" || SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "") || SECRET_LABEL.test(label)) return "secret";
       return null;
     }
+    if (kind === "button" && financialSubmission(el, label)) return "financial_submit";
     // 결제나 주문 단추처럼 보이는 링크도 사람에게 넘긴다.
     return (kind === "button" || kind === "link") && PAYMENT_LABEL.test(label) ? "payment" : null;
   };
@@ -128,9 +148,10 @@
     if (past) {
       more = true;
       if (!reason) continue;
-      if (reason === "payment" ? payments >= MAX_PAYMENT_EXTRA && others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA
+      const financial = reason === "payment" || reason === "financial_submit";
+      if (financial ? payments >= MAX_PAYMENT_EXTRA && others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA
         : others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA) continue;
-      if (reason === "payment" && payments < MAX_PAYMENT_EXTRA) payments++;
+      if (financial && payments < MAX_PAYMENT_EXTRA) payments++;
       else others++;
     }
     const row = { ref: "e" + seen, kind, label };
@@ -176,7 +197,7 @@
     const el = nodes[index];
     // 사람 몫 요소는 서버가 허락한 마지막 누르기(allow_human)일 때만 누른다. 비밀 칸은 표시가 있어도 다루지 않는다
     // (docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」)
-    const allowedHuman = command.allow_human === true && command.op === "click" && row && row.reason !== "secret";
+    const allowedHuman = command.allow_human === true && command.op === "click" && row?.reason === "payment";
     if (!row || row.kind !== command.kind || row.label !== command.label || (row.human_only && !allowedHuman) || row.disabled
       || (command.free && !row.free_click)
       || (command.op === "focus" && (row.readonly || (row.kind === "editor" && !el.isContentEditable)))
