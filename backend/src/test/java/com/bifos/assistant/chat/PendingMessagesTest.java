@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -61,5 +62,28 @@ class PendingMessagesTest {
         assertThat(steering.blockedBySteering()).isTrue();
         assertThat(steering.withSteering(id, false).blockedBySteering()).isFalse();
         assertThat(queue.blockedBySteering()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("질문 글의 경계는 말풍선이 있는 글을 빼고 줄 순서로 길이와 받은 시각을 내며 길이 합이 질문 글 길이와 맞는다")
+    void questionPartsFollowQuestionText() {
+        Instant later = NOW.plusSeconds(5);
+        PendingMessages queue = PendingMessages.EMPTY.append("창가로", NOW)
+            .append("2명\n\n아이 하나 😀", later)
+            .prependCarried(List.of(new PendingMessages.Carried(10L, "돌아온 글")), NOW);
+        List<PendingMessage> fresh = queue.items().stream().filter(item -> !item.carried()).toList();
+
+        SentParts parts = queue.questionParts();
+
+        assertThat(parts.parts()).containsExactly(
+            new SentParts.Part(fresh.get(0).id(), "창가로".length(), NOW),
+            new SentParts.Part(fresh.get(1).id(), "2명\n\n아이 하나 😀".length(), later));
+        int lengths = parts.parts().stream().mapToInt(SentParts.Part::length).sum();
+        assertThat(lengths + (parts.parts().size() - 1) * PendingMessages.SEPARATOR.length())
+            .isEqualTo(queue.questionText().length());
+        assertThat(PendingMessages.EMPTY.prependCarried(List.of(new PendingMessages.Carried(10L, "글")), NOW).questionParts())
+            .as("새 질문 글이 없으면 경계도 없다")
+            .isNull();
     }
 }

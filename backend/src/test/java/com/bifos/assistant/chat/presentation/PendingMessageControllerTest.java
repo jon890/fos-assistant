@@ -129,16 +129,22 @@ class PendingMessageControllerTest {
         assertThat(item.path("text").asString()).isEqualTo("기다릴 글");
         assertThat(item.hasNonNull("createdAt")).as("받은 줄: %s", item).isTrue();
         long pendingId = item.path("id").asLong();
+        JsonNode justAdded = queue.path("added");
+        assertThat(justAdded.path("id").asLong()).as("방금 더한 글: %s", queue).isEqualTo(pendingId);
+        assertThat(justAdded.path("text").asString()).isEqualTo("기다릴 글");
+        assertThat(justAdded.hasNonNull("createdAt")).isTrue();
 
         MockHttpServletResponse read = mvc.perform(get(path(), conversation.publicId())).andReturn().getResponse();
         assertThat(read.getStatus()).isEqualTo(200);
         assertThat(bodyOf(read).path("items").get(0).path("id").asLong()).isEqualTo(pendingId);
+        assertThat(bodyOf(read).has("added")).as("대기 줄 읽기에는 방금 더한 글이 없다").isFalse();
 
         MockHttpServletResponse sent = mvc.perform(post(path() + "/send", conversation.publicId()))
             .andReturn()
             .getResponse();
         assertThat(sent.getStatus()).isEqualTo(202);
         assertThat(bodyOf(sent).path("items")).as("도는 turn 이 있어 아직 줄에 있다").hasSize(1);
+        assertThat(bodyOf(sent).has("added")).isFalse();
 
         MockHttpServletResponse cancelled = mvc.perform(
             delete(path() + "/{pendingId}", conversation.publicId(), pendingId))

@@ -13,8 +13,8 @@ export const USAGE_FILE_ENV = "CAREER_AGENT_USAGE_FILE";
 const count = z.number().int().nonnegative();
 const cost = z.number().nonnegative();
 
-const snapshotSchema = z.object({
-  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+/** 한 달 기록에서 달 이름과 바꾸기 전 값을 뺀 칸. 바꾸기 전 값(`previous`)도 같은 꼴로 남긴다. */
+const recordedValuesShape = {
   claudeTokens: count,
   codexTokens: count,
   claudeCostUsd: cost,
@@ -28,11 +28,25 @@ const snapshotSchema = z.object({
   source: z.literal("MEASURED"),
   /** 기록을 바꿨을 때의 사유다. */
   note: z.string().min(1).optional(),
+};
+
+const snapshotSchema = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  ...recordedValuesShape,
+  /** 바로 앞에 바꾸기 전의 값이다. 바꾼 기록을 되돌릴 때 이 값으로 그 달을 다시 쓴다. 한 단계만 남긴다. */
+  previous: z.object(recordedValuesShape).optional(),
 });
 
 const usageFileSchema = z.object({ schemaVersion: z.literal(1), snapshots: z.array(snapshotSchema) });
 
 export type UsageSnapshot = z.infer<typeof snapshotSchema>;
+
+/** 다시 잰 토큰이 기록보다 작아 바꾸지 않았다. 세션 기록이 기기에서 지워진 뒤에 다시 재면 이렇게 된다. */
+export class UsageShrinkError extends Error {}
+
+/** 기록에 없을 수 있는 칸. `--fill-missing` 은 이 칸만 채운다. */
+const FILLABLE_FIELDS = ["agentHours", "wallHours"] as const;
+export type FillableField = (typeof FILLABLE_FIELDS)[number];
 
 /** 수집기가 쓰는 만큼의 기록 저장소. 테스트는 대역을 넣는다. */
 export type UsageSnapshotStore = {
@@ -44,6 +58,11 @@ export type UsageSnapshotStore = {
     measuredOn: string,
     options?: { replaceNote?: string },
   ): Promise<{ created: boolean; replaced: boolean }>;
+  /**
+   * 이미 있는 달에서 기록에 없던 칸만 다시 잰 값으로 채운다. 토큰과 비용처럼 이미 있는 값은 바꾸지 않는다.
+   * 다시 잰 토큰이 기록보다 작으면 채운 값이 일부 세션 기록 기준이라고 note 에 남긴다.
+   */
+  fillMissing(measurement: MonthlyMeasurement, options: { note: string }): Promise<{ filled: FillableField[] }>;
 };
 
 export function resolveUsageFilePath(environment: Record<string, string | undefined>, home: string): string {
@@ -86,6 +105,18 @@ function writeUsageFile(filePath: string, snapshots: UsageSnapshot[]): void {
   }
 }
 
+const formatTokens = (value: number) => value.toLocaleString("en-US");
+
+/** 바꾸기 전 값. 그 앞의 `previous` 는 넣지 않아 한 단계만 남는다. */
+function previousOf(snapshot: UsageSnapshot): z.infer<typeof snapshotSchema>["previous"] {
+  const { month: _month, previous: _previous, ...values } = snapshot;
+  return values;
+}
+
+function joinNote(existing: string | undefined, added: string): string {
+  return existing ? `${existing} / ${added}` : added;
+}
+
 export function createUsageFileStore(filePath: string): UsageSnapshotStore {
   return {
     async listMonths() {
@@ -96,16 +127,45 @@ export function createUsageFileStore(filePath: string): UsageSnapshotStore {
       const existing = snapshots.findIndex((snapshot) => snapshot.month === measurement.month);
       const note = options.replaceNote?.trim();
       if (existing >= 0 && !note) return { created: false, replaced: false };
+      const before = existing >= 0 ? snapshots[existing]! : undefined;
+      if (before && (measurement.claudeTokens < before.claudeTokens || measurement.codexTokens < before.codexTokens)) {
+        throw new UsageShrinkError(
+          `다시 잰 토큰이 기록보다 작아 바꾸지 않았다. ` +
+            `Claude 기록 ${formatTokens(before.claudeTokens)}, 다시 잰 값 ${formatTokens(measurement.claudeTokens)}. ` +
+            `Codex 기록 ${formatTokens(before.codexTokens)}, 다시 잰 값 ${formatTokens(measurement.codexTokens)}. ` +
+            `세션 기록이 지워졌을 수 있다. 기록에 없던 칸만 채우려면 --fill-missing ${measurement.month} --note <사유> 를 쓴다.`,
+        );
+      }
       const snapshot: UsageSnapshot = snapshotSchema.parse({
         ...measurement,
         measuredOn,
         source: "MEASURED",
         ...(note ? { note } : {}),
+        ...(before ? { previous: previousOf(before) } : {}),
       });
       if (existing >= 0) snapshots[existing] = snapshot;
       else snapshots.push(snapshot);
       writeUsageFile(filePath, snapshots);
       return { created: existing < 0, replaced: existing >= 0 };
+    },
+    async fillMissing(measurement, options) {
+      const snapshots = readUsageFile(filePath);
+      const existing = snapshots.findIndex((snapshot) => snapshot.month === measurement.month);
+      if (existing < 0) throw new Error(`${measurement.month} 은 기록이 없어 채울 칸이 없다. 기록이 없는 달은 --fill-missing 없이 수집한다.`);
+      const before = snapshots[existing]!;
+      const filled = FILLABLE_FIELDS.filter((field) => before[field] === undefined);
+      if (filled.length === 0) return { filled };
+      const partial = measurement.claudeTokens < before.claudeTokens || measurement.codexTokens < before.codexTokens;
+      const added =
+        `${options.note.trim()} (채운 칸: ${filled.join(", ")}` + (partial ? ". 다시 잰 토큰이 기록보다 작아 일부 세션 기록 기준이다)" : ")");
+      snapshots[existing] = snapshotSchema.parse({
+        ...before,
+        ...Object.fromEntries(filled.map((field) => [field, measurement[field]])),
+        note: joinNote(before.note, added),
+        previous: previousOf(before),
+      });
+      writeUsageFile(filePath, snapshots);
+      return { filled };
     },
   };
 }
