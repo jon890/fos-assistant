@@ -992,7 +992,7 @@ test("390px 폭에서도 도구 목록이 가로로 넘치지 않는다", async 
   ).toBe(true);
 });
 
-test("붙인 에이전트는 이름과 붙이는 중으로 보이고 상세로 이어지며 카드에 수가 보인다", async ({
+test("붙인 에이전트는 이름과 붙이는 중으로 보이고 상세로 이어지며 목록 카드에는 수가 없다", async ({
   page,
 }) => {
   const bindings = [
@@ -1023,9 +1023,9 @@ test("붙인 에이전트는 이름과 붙이는 중으로 보이고 상세로 �
       "쓰는 서비스의 계정을 연결하면 에이전트가 그 서비스로 일을 도와요.",
     ),
   ).toBeVisible();
-  await expect(page.getByTestId("connector-binding-count")).toHaveText(
-    "붙인 에이전트 2개",
-  );
+  // 대부분 비서 하나만 써서 목록 카드에는 붙인 에이전트 수를 두지 않는다(plugin-version README 의 「목록 카드」).
+  await expect(page.getByTestId("connector-card")).toBeVisible();
+  await expect(page.getByText("붙인 에이전트 2개")).toHaveCount(0);
 
   await page.goto(`/connections/${DEMO_ID}`);
   const rows = page.getByTestId("connection-binding");

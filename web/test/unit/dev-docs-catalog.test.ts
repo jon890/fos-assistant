@@ -11,16 +11,19 @@ function group(groups: DocGroup[], key: string) {
 }
 
 test("목록은 제품, 기능, 결정, 코드 규칙 순서이고 있는 제품 문서만 든다", async () => {
-  const { groups } = await buildCatalog(await makeDocsTree());
+  const { groups, paths } = await buildCatalog(await makeDocsTree());
   assert.deepEqual(groups.map((g) => g.label), ["제품", "기능", "결정", "코드 규칙"]);
   assert.deepEqual(
     group(groups, "product").sections[0].entries.map((e) => [e.path, e.title]),
     [
       ["docs/prd.md", "무엇을 만드는가"],
       ["docs/code-architecture.md", "코드 구조"],
-      ["hermes/docs/hermes-contract.md", "Hermes 계약"],
+      ["hermes/docs/contract/INDEX.md", "Hermes 계약"],
+      ["hermes/docs/contract/runs-api.md", "Hermes 계약: Runs API"],
     ],
   );
+  assert.ok(paths.has("hermes/docs/contract/runs-api.md"));
+  assert.equal(paths.has("hermes/docs/contract/unlisted.md"), false);
 });
 
 test("기능은 영역마다 나눔이고 펜스 밖 첫 제목을 쓰며 폴더의 스펙과 설계만 펼치고 계획 파일은 넣지 않는다", async () => {

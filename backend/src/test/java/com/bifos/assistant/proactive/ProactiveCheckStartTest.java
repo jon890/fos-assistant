@@ -22,6 +22,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
@@ -33,6 +34,7 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
+import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -65,10 +67,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 살펴보기 시작 경로 {@code POST /api/v1/agents/{code}/proactive-check/runs} 의 응답과 거절을 본다.
@@ -82,7 +82,6 @@ import tools.jackson.databind.json.JsonMapper;
 class ProactiveCheckStartTest {
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
-    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Autowired
     ProactiveCheckService service;
@@ -206,23 +205,27 @@ class ProactiveCheckStartTest {
 
 
     @Test
-    @DisplayName("시작하면 202 와 점검 대화 식별자를 주고 두 번째 시작은 같은 점검 대화를 쓴다")
-    void startsWith202AndReusesCheckConversation() throws Exception {
-        UUID first = started();
-        awaitIdle(checkConversation().id());
+    @DisplayName("단추, 매일 깨우기, 사건 감지 모두 살펴보기마다 새 점검 자리에서 돌고 끝나면 그 자리가 지운 것이 된다")
+    void startsWith202InNewSpotEachTime() throws Exception {
+        started();
+        Long firstSpot = latestSpot().id();
+        awaitClosed(firstSpot);
 
-        UUID second = started();
-        awaitIdle(checkConversation().id());
+        service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
+        awaitClosed(latestSpot().id());
 
-        assertThat(second).isEqualTo(first);
-        Conversation conversation = checkConversation();
-        assertThat(conversation.publicId()).isEqualTo(first);
-        assertThat(checks.findAll().stream()
-            .filter(check -> check.conversationId().equals(conversation.id()))
-            .map(ProactiveCheck::status)
-            .toList())
-                .as("두 살펴보기 줄")
-                .hasSize(2);
+        service.startEvent(owner, agent.code(), new EventBatch(1L, "메일", "메일", "https://mail.test/{id}", 1, List.of("m1")),
+            check -> {
+            });
+        awaitClosed(latestSpot().id());
+
+        List<Conversation> owned = ownersConversations();
+        assertThat(owned).as("세 살펴보기의 자리").hasSize(3)
+            .allSatisfy(conversation -> {
+                assertThat(conversation.purpose()).isEqualTo(ConversationPurpose.CHECK_RUN);
+                assertThat(conversation.deletedAt()).as("끝난 살펴보기가 지운 자리").isNotNull();
+            });
+        assertThat(latestSpot().id()).as("이어 쓰지 않는다").isNotEqualTo(firstSpot);
     }
 
 
@@ -248,9 +251,9 @@ class ProactiveCheckStartTest {
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "terminal", "file"));
 
         started();
-        awaitIdle(checkConversation().id());
+        awaitIdle(latestSpot().id());
 
-        Conversation conversation = checkConversation();
+        Conversation conversation = latestSpot();
         assertThat(checks.findAll().stream()
             .filter(check -> check.conversationId().equals(conversation.id()))
             .map(ProactiveCheck::writesAllowed)
@@ -280,57 +283,27 @@ class ProactiveCheckStartTest {
 
 
     @Test
-    @DisplayName("점검 대화에 도는 turn 이 있으면 409 CONVERSATION_BUSY 이고 살펴보기 줄을 남기지 않는다")
-    void rejectsConversationBusy() throws Exception {
-        Conversation existing = conversations.save(
-            Conversation.startedForCheck(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
-        held.add(turns.open(owner.id(), existing.id()));
+    @DisplayName("같은 에이전트의 살펴보기가 돌고 있으면 409 CONVERSATION_BUSY 이고 새 자리를 만들지 않는다")
+    void rejectsWhenSameAgentCheckRunning() throws Exception {
+        Conversation running = conversations.save(
+            Conversation.startedForCheckRun(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
+        checks.save(ProactiveCheck.started(owner.id(), agent.id(), running.id(), CheckTrigger.MANUAL, false, Instant.now()));
 
         mvc.perform(post("/api/v1/agents/{code}/proactive-check/runs", agent.code()))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("CONVERSATION_BUSY"));
 
-        assertThat(checks.findAll())
-            .filteredOn(check -> check.conversationId().equals(existing.id()))
-            .isEmpty();
+        assertThat(ownersConversations()).extracting(Conversation::id).containsExactly(running.id());
+        assertThat(stub().received()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("삭제된 점검 대화의 미열람 보고는 새 점검 대화의 예약 실행을 막지 않는다")
-    void deletedConversationReportDoesNotBlockNextScheduledCheck() {
-        Conversation deleted = conversations.save(Conversation.startedForCheck(owner.id(), "삭제할 점검", agent.id(), Instant.now()));
-        ProactiveCheck old = ProactiveCheck.started(owner.id(), agent.id(), deleted.id(), CheckTrigger.MANUAL, false, Instant.now());
-        old.succeed(
-            CheckOutcome.FINDINGS,
-            new CheckReport(List.of("지난 보고"), List.of(), List.of(), List.of(), List.of()),
-            0,
-            0,
-            Instant.now());
-        checks.save(old);
-        transactions.executeWithoutResult(
-            status -> conversations.deleteIfActive(deleted.id(), owner.id(), Instant.now()));
-
-        UUID returned = service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
-        Conversation created = ownersConversations().stream()
-            .filter(conversation -> conversation.publicId().equals(returned))
-            .findFirst()
-            .orElseThrow();
-        awaitIdle(created.id());
-
-        ProactiveCheck current = latestCheck();
-        assertThat(returned).isEqualTo(created.publicId()).isNotEqualTo(deleted.publicId());
-        assertThat(current.skippedReason()).isNull();
-        assertThat(current.rootExecutionId()).isNotNull();
-        assertThat(stub().received()).hasSize(1);
-    }
-
-
-    @Test
-    @DisplayName("열지 않은 보고가 있으면 예약 살펴보기는 모델을 부르지 않고 UNREAD_REPORT로 끝난다")
+    @DisplayName("지운 자리에 남은 열지 않은 보고가 있으면 예약 살펴보기는 모델을 부르지 않고 UNREAD_REPORT 로 끝나고 지우지 않은 자리를 남기지 않는다")
     void skipsScheduledCheckWhenReportIsUnread() {
         Conversation conversation = conversations.save(
-            Conversation.startedForCheck(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
+            Conversation.startedForCheckRun(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
+        transactions.executeWithoutResult(status -> conversations.closeCheckRun(conversation.id(), Instant.now()));
         ProactiveCheck report = checks.save(ProactiveCheck.started(
             owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now()));
         report.succeed(
@@ -342,11 +315,12 @@ class ProactiveCheckStartTest {
         checks.save(report);
         int receivedBefore = stub().received().size();
 
-        UUID returned = service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
+        service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
 
         ProactiveCheck skipped = latestCheck();
-        assertThat(returned).isEqualTo(conversation.publicId());
         assertThat(skipped.skippedReason()).isEqualTo(CheckSkippedReason.UNREAD_REPORT);
+        assertThat(skipped.conversationId()).as("새 자리에 적는다").isNotEqualTo(conversation.id());
+        assertThat(ownersConversations()).as("지우지 않은 자리").allSatisfy(each -> assertThat(each.deletedAt()).isNotNull());
         assertThat(skipped.rootExecutionId()).isNull();
         assertThat(stub().received()).hasSize(receivedBefore);
     }
@@ -357,7 +331,7 @@ class ProactiveCheckStartTest {
     void readingRoomOpensUnreadReports() {
         primaries.make(owner, agent);
         Conversation conversation = conversations.save(
-            Conversation.startedForCheck(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
+            Conversation.startedForCheckRun(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
         ProactiveCheck report = checks.save(ProactiveCheck.started(
             owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, false, clock.instant().minusSeconds(120)));
         report.succeed(
@@ -371,8 +345,8 @@ class ProactiveCheckStartTest {
         chat.history(owner, rooms.findOrCreate(owner).id(), MessageCursor.ALL).messages();
 
         assertThat(checks.findById(report.id()).orElseThrow().reportOpenedAt()).as("기본 대화를 읽어 연 보고").isNotNull();
-        UUID returned = service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
-        awaitIdle(conversations.findByPublicIdAndUserIdAndDeletedAtIsNull(returned, owner.id()).orElseThrow().id());
+        service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
+        awaitIdle(latestCheck().conversationId());
         assertThat(latestCheck().skippedReason()).isNull();
     }
 
@@ -392,21 +366,17 @@ class ProactiveCheckStartTest {
     }
 
 
-    private UUID started() throws Exception {
-        MvcResult result = mvc.perform(post("/api/v1/agents/{code}/proactive-check/runs", agent.code()))
+    private void started() throws Exception {
+        mvc.perform(post("/api/v1/agents/{code}/proactive-check/runs", agent.code()))
             .andExpect(status().isAccepted())
-            .andExpect(jsonPath("$.conversationId").exists())
-            .andReturn();
-        return UUID.fromString(JSON.readTree(result.getResponse().getContentAsString())
-            .get("conversationId")
-            .asString());
+            .andExpect(jsonPath("$.started").value(true))
+            .andExpect(jsonPath("$.conversationId").doesNotExist());
     }
 
 
-    private Conversation checkConversation() {
-        List<Conversation> found = ownersConversations();
-        assertThat(found).as("주인의 점검 대화").hasSize(1);
-        return found.getFirst();
+    /** owner 가 agent 로 연 마지막 살펴보기의 자리다. */
+    private Conversation latestSpot() {
+        return conversations.findById(latestCheck().conversationId()).orElseThrow();
     }
 
 
@@ -442,6 +412,23 @@ class ProactiveCheckStartTest {
 
 
     /** 그 대화에 도는 turn 이 없어질 때까지 기다린다. 제한 시간을 넘으면 실패한다. */
+    /** 살펴보기가 끝나 그 자리를 지운 것으로 적을 때까지 기다린다. 잠금을 푼 뒤 지우므로 잠금이 풀린 것만으로는 부족하다. */
+    private void awaitClosed(Long conversationId) {
+        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
+        while (conversations.findById(conversationId).orElseThrow().deletedAt() == null) {
+            if (System.nanoTime() > deadline) {
+                fail("자리 %d 가 %s 안에 지운 것이 되지 않았다", conversationId, WAIT_LIMIT);
+            }
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                fail("기다리다 끊겼다");
+            }
+        }
+    }
+
+
     private void awaitIdle(Long conversationId) {
         long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
         while (turns.markOf(conversationId).running()) {

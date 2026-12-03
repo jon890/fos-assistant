@@ -1,5 +1,6 @@
 "use client";
 
+import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { ConnectionBadge } from "@/components/connector/connection-badge";
@@ -17,11 +18,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageFrame } from "@/components/ui/page-frame";
 import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
 import { PAGE_HEADS } from "@/lib/page-head";
+import { ConnectorChangeList } from "@/components/connector/connector-changes";
 import {
   ConnectorIcon,
   ConnectorDetailsFold,
+  ConnectorLink,
   ConnectorLinks,
-  ConnectorVersion,
 } from "@/components/connector/connector-identity";
 import {
   connectorAppearanceLinkHref,
@@ -30,16 +32,35 @@ import {
   type ConnectorSummary,
 } from "@/lib/connection";
 
+/** 직접 만든 서비스의 주소다. 목록 카드가 「서비스 열기」 로 바로 연다. 그 밖의 링크는 「자세히」 안에 둔다. */
+function ownServiceHref(connector: ConnectorSummary): string | null {
+  return connector.linkKind === "own"
+    ? connectorAppearanceLinkHref(connector.link)
+    : null;
+}
+
+/** 「자세히」 에 넣을 링크다. 직접 만든 서비스의 주소는 카드 아래 단추가 열므로 빼고 README 만 남긴다. */
+function foldLinks(connector: ConnectorSummary): ConnectorSummary {
+  return ownServiceHref(connector) ? { ...connector, link: null } : connector;
+}
+
+/** 「자세히」 에 넣을 줄(도구 요약, 링크)이 있는지 본다. */
+function hasDetails(connector: ConnectorSummary): boolean {
+  const links = foldLinks(connector);
+  return (
+    (connector.available && connector.tools.length > 0) ||
+    connectorAppearanceLinkHref(links.link) !== null ||
+    connectorAppearanceLinkHref(links.readmeUrl) !== null
+  );
+}
+
 /** 카드 본문에 그릴 줄이 하나라도 있는지 본다. 없으면 빈 본문이 카드 아래 여백만 남기므로 본문을 그리지 않는다. */
 function hasCardContent(connector: ConnectorSummary): boolean {
   return (
     !connector.available ||
-    connector.tools.length > 0 ||
     connector.standardPlugin ||
-    connector.myStatus !== "DISCONNECTED" ||
-    connectorAppearanceLinkHref(connector.link) !== null ||
-    connectorAppearanceLinkHref(connector.readmeUrl) !== null ||
-    Boolean(connector.version)
+    unused(connector) ||
+    hasDetails(connector)
   );
 }
 
@@ -105,7 +126,52 @@ function unused(connector: ConnectorSummary): boolean {
   );
 }
 
+/** 바뀐 점 펼침의 id 다. 버전 단추가 `aria-controls` 로 가리킨다. */
+function changesPanelId(id: string): string {
+  return `connector-changes-${id}`;
+}
+
+/**
+ * 제목 옆의 버전이다. 바뀐 점이 있으면 단추로 그려 누르면 카드 안에 펼친다. 없으면 글자만 그린다.
+ * 카드 전체를 덮는 링크보다 위에 두어 눌러도 상세 화면으로 가지 않는다.
+ */
+function CardVersion({
+  connector,
+  open,
+  onToggle,
+}: {
+  connector: ConnectorSummary;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  if (!connector.version) return null;
+  const label = `v${connector.version}`;
+  const className = "shrink-0 text-sm font-normal text-muted-foreground";
+  if (!connector.changes || connector.changes.length === 0)
+    return (
+      <span data-testid="connector-version" className={className}>
+        {label}
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      data-testid="connector-version"
+      aria-expanded={open}
+      aria-controls={changesPanelId(connector.id)}
+      onClick={onToggle}
+      className={`${className} relative z-10 cursor-pointer rounded-sm underline decoration-dotted underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring`}
+    >
+      {label}
+      <span className="sr-only"> 바뀐 점</span>
+    </button>
+  );
+}
+
 function ConnectorCard({ connector }: { connector: ConnectorSummary }) {
+  const [changesOpen, setChangesOpen] = useState(false);
+  const serviceHref = ownServiceHref(connector);
+  const disconnected = connector.myStatus === "DISCONNECTED";
   return (
     <Card
       data-testid="connector-card"
@@ -115,16 +181,23 @@ function ConnectorCard({ connector }: { connector: ConnectorSummary }) {
         <div className="flex min-w-0 items-start gap-3">
           <ConnectorIcon icon={connector.icon} />
           <div className="min-w-0 flex-1 space-y-1">
-            <CardTitle className="min-w-0" title={connector.title}>
-              <Link
-                data-slot="card-link"
-                prefetch={false}
-                href={connectionHref(connector.id)}
-                className="after:absolute after:inset-0 focus-visible:outline-none"
-              >
-                <span className="block truncate">{connector.title}</span>
-              </Link>
-            </CardTitle>
+            <div className="flex min-w-0 items-baseline gap-2">
+              <CardTitle className="min-w-0" title={connector.title}>
+                <Link
+                  data-slot="card-link"
+                  prefetch={false}
+                  href={connectionHref(connector.id)}
+                  className="after:absolute after:inset-0 focus-visible:outline-none"
+                >
+                  <span className="block truncate">{connector.title}</span>
+                </Link>
+              </CardTitle>
+              <CardVersion
+                connector={connector}
+                open={changesOpen}
+                onToggle={() => setChangesOpen((open) => !open)}
+              />
+            </div>
             <CardDescription
               className="min-h-5 break-words"
               data-testid="connector-description"
@@ -133,6 +206,21 @@ function ConnectorCard({ connector }: { connector: ConnectorSummary }) {
             </CardDescription>
           </div>
         </div>
+        {changesOpen && connector.changes ? (
+          <div
+            id={changesPanelId(connector.id)}
+            data-testid="connector-card-changes"
+            className="relative z-10 mt-3 min-w-0 cursor-auto space-y-2"
+          >
+            <ConnectorChangeList changes={connector.changes} />
+            <ConnectorLink
+              link={connector.changelogUrl}
+              title={connector.title}
+              label="전체 기록"
+              testId="connector-changelog-link"
+            />
+          </div>
+        ) : null}
         <ConnectionBadge className="mt-3" status={connector.myStatus} />
       </CardHeader>
       {hasCardContent(connector) ? (
@@ -151,25 +239,13 @@ function ConnectorCard({ connector }: { connector: ConnectorSummary }) {
               지금은 쓸 수 없어요.
             </p>
           )}
-          {connector.myStatus !== "DISCONNECTED" ? (
-            <p
-              className="text-sm text-muted-foreground"
-              data-testid="connector-binding-count"
-            >
-              붙인 에이전트 {connector.bindings.length}개
-            </p>
-          ) : null}
           {unused(connector) ? (
             <p className="line-clamp-2 break-words text-sm text-foreground">
               아직 쓰는 에이전트가 없어요. 눌러서 전문 에이전트를 만들어 주세요.
             </p>
           ) : null}
-          {(connector.available && connector.tools.length > 0) ||
-          connectorAppearanceLinkHref(connector.link) ||
-          connectorAppearanceLinkHref(connector.readmeUrl) ||
-          connector.version ? (
+          {hasDetails(connector) ? (
             <ConnectorDetailsFold className="relative z-10">
-              <ConnectorVersion version={connector.version} />
               {connector.available && connector.tools.length > 0 ? (
                 <p
                   className="break-words text-muted-foreground"
@@ -178,23 +254,45 @@ function ConnectorCard({ connector }: { connector: ConnectorSummary }) {
                   {toolSummary(connector.tools)}
                 </p>
               ) : null}
-              <ConnectorLinks connector={connector} title={connector.title} />
+              <ConnectorLinks
+                connector={foldLinks(connector)}
+                title={connector.title}
+              />
             </ConnectorDetailsFold>
           ) : null}
         </CardContent>
       ) : null}
-      <CardFooter className="mt-auto">
-        <Button asChild className="relative z-10 w-full">
-          <Link
-            data-testid="connector-action"
-            prefetch={false}
-            href={connectionHref(connector.id)}
-          >
-            {connector.myStatus === "DISCONNECTED" ? "연결하기" : "연결 확인"}
-            <span className="sr-only">({connector.title})</span>
-          </Link>
-        </Button>
-      </CardFooter>
+      {/* 연결 확인은 카드를 눌러 들어간 연결 화면에서 한다. 카드 아래에는 연결하기와 직접 만든 서비스 열기만 둔다. */}
+      {disconnected || serviceHref ? (
+        <CardFooter className="mt-auto flex-wrap gap-2">
+          {serviceHref ? (
+            <Button asChild variant="outline" className="relative z-10 flex-1">
+              <a
+                data-testid="connector-service-link"
+                href={serviceHref}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                서비스 열기
+                <ExternalLink aria-hidden className="size-3.5 shrink-0" />
+                <span className="sr-only">({connector.title}, 새 탭)</span>
+              </a>
+            </Button>
+          ) : null}
+          {disconnected ? (
+            <Button asChild className="relative z-10 flex-1">
+              <Link
+                data-testid="connector-action"
+                prefetch={false}
+                href={connectionHref(connector.id)}
+              >
+                연결하기
+                <span className="sr-only">({connector.title})</span>
+              </Link>
+            </Button>
+          ) : null}
+        </CardFooter>
+      ) : null}
     </Card>
   );
 }
@@ -277,10 +375,11 @@ export function ConnectorCatalog() {
               >
                 {title}
               </h2>
-              {/* 본문 폭(max-w-4xl)에서 세 열은 카드 설명이 잘려 두 열까지만 둔다(app-shell spec DECISION26). */}
+              {/* 본문 폭(max-w-4xl)에서 세 열은 카드 설명이 잘려 두 열까지만 둔다(app-shell spec DECISION26).
+                  모든 줄을 같은 높이로 두지 않는다. 카드 하나가 바뀐 점을 펼쳐도 그 줄만 길어진다. */}
               <ul
                 data-testid="connector-grid"
-                className="grid auto-rows-fr grid-cols-1 gap-4 md:grid-cols-2"
+                className="grid grid-cols-1 gap-4 md:grid-cols-2"
               >
                 {items.map((connector) => (
                   <li key={connector.id} className="min-w-0">
