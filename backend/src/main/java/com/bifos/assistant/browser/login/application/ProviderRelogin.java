@@ -49,8 +49,9 @@ public class ProviderRelogin {
      * @param form 그 탭을 읽은 판정
      * @param target 방식이 있는 사이트 줄
      * @param started 실제로 시도하기 직전에 부른다. 같은 실행의 시도를 기억한다
+     * @param origin 다시 로그인을 부른 실행. 없으면 null 이다
      */
-    Relogin attempt(Long userId, String tab, LoginForm form, String site, SavedLoginTarget target, Runnable started) {
+    Relogin attempt(Long userId, String tab, LoginForm form, String site, SavedLoginTarget target, Runnable started, Long origin) {
         String label = target.method().label();
         boolean blockedSite = sites.loginForUser(userId).test(form.url());
         LoginStep step = form.step(new LoginForm.Progress(target.loginHost(), Optional.empty(), 0, Set.of(), blockedSite));
@@ -77,6 +78,7 @@ public class ProviderRelogin {
         LoginEntry entry = new LoginEntry(userId, clock.instant());
         entry.tab = opened.get();
         entry.site = site;
+        entry.originExecutionId = origin;
         if (!entry.tab.loginHost().equals(target.loginHost())) {
             // 새 로그인 탭이 방식을 기록할 때의 로그인 호스트 밖으로 옮겨 갔다. 단추를 누르지 않는다
             logins.discard(entry);

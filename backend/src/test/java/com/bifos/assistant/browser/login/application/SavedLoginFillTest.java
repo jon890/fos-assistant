@@ -80,6 +80,21 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("카드의 꺼내기는 실행 없는 작업 기록을, 간편 다시 로그인의 계정 로그인은 부른 실행의 작업 기록을 남긴다")
+    void workLogContextFollowsCaller() {
+        LoginForm.Progress after = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"),
+            false);
+        when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenReturn(new Judged(LoginStep.DONE, null, after, true));
+
+        fill.card(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS);
+        fill.provider(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS, false, 11L);
+
+        verify(workLogs).opening(OWNER, null, "naver.com");
+        verify(workLogs).opening(OWNER, 11L, "naver.com");
+    }
+
+
+    @Test
     @DisplayName("저장한 로그인 호스트 밖이나 막는 사이트의 화면에는 넣지 않고 BLOCKED 를 기록하며, 쓸 수 있는 저장값이 없으면 기록 없이 넣지 않는다")
     void refusesOtherHostsAndMissingValues() {
         LoginForm other = new LoginForm("https://evil.naver.com/login", 1, false, form.fields());
@@ -105,7 +120,7 @@ class SavedLoginFillTest {
             LoginMethod.provider("카카오로 로그인", "카카오", List.of()))));
 
         assertThat(fill.card(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS)).isEmpty();
-        assertThat(fill.provider(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS, true)).isEmpty();
+        assertThat(fill.provider(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS, true, null)).isEmpty();
 
         verify(saved, never()).open(anyLong(), anyString());
         verify(saved, never()).markAttempt(anyLong(), anyString());

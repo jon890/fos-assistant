@@ -60,7 +60,7 @@ public class SavedLoginFill {
             record(userId, site, SavedLoginEvent.BLOCKED, blockedSite ? SavedLoginReason.SITE_BLOCKED : SavedLoginReason.NOT_LOGIN_PAGE);
             return Optional.empty();
         }
-        Optional<Judged> last = forPerson(userId, tab, site);
+        Optional<Judged> last = logged(userId, tab, site, null);
         last.ifPresent(judged -> result(userId, site, judged));
         return last;
     }
@@ -73,7 +73,8 @@ public class SavedLoginFill {
      * 「다시 요청」 으로 다시 넣을 때는 세지 않는다. 넣지 않으면 빈 값이고 카드가 계정 로그인 칸을 보인다. 팝업이 닫히는 것까지 보아야 끝을 알므로 결과
      * 기록은 부르는 쪽이 끝을 본 뒤 {@link #result} 로 한다.
      */
-    public Optional<Judged> provider(Long userId, LoginTab account, String accountSite, LoginForm form, LoginStep step, boolean count) {
+    public Optional<Judged> provider(
+        Long userId, LoginTab account, String accountSite, LoginForm form, LoginStep step, boolean count, Long executionId) {
         if (!savedLogins.available()) {
             return Optional.empty();
         }
@@ -89,14 +90,18 @@ public class SavedLoginFill {
             }
             savedLogins.markAttempt(userId, accountSite);
         }
-        return forPerson(userId, account, accountSite);
+        return logged(userId, account, accountSite, executionId);
     }
 
 
-    /** 사람이 카드에서 한 꺼내기다. 실행이 없다. 작업 기록을 남기지 못하면 넣지 않고 카드가 칸을 다시 보인다. */
-    private Optional<Judged> forPerson(Long userId, LoginTab tab, String site) {
+    /**
+     * 카드와 간편 로그인의 꺼내기다. 작업 기록을 남기지 못하면 넣지 않고 카드가 칸을 다시 보인다.
+     *
+     * @param executionId 간편 로그인으로 다시 로그인을 부른 실행. 사람이 카드에서 한 꺼내기는 null 이다
+     */
+    private Optional<Judged> logged(Long userId, LoginTab tab, String site, Long executionId) {
         try {
-            return Optional.of(fillAll(userId, tab, site, null));
+            return Optional.of(fillAll(userId, tab, site, executionId));
         } catch (OpeningNotLogged ex) {
             return Optional.empty();
         }
