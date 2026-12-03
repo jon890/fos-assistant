@@ -26,6 +26,6 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
   - 점검 대화에서 읽기 경계로 돈다. 입력은 시각과 받아들인 열린 할 일 제목(`<external-data>`)이고, 지시는 목표, 마감, 작업 선호, 작업 사실의 초안을 `knowledge_write` 제안으로 5개까지 내라고 한다. 이 트리만 살펴보기 트리에서 `knowledge_write` 를 받고 기록 상한이 5 다. 셸, 파일, 브라우저 조작은 도구 판정(`EventToolGuard`)이 막는다.
   - 답, 보고, 무소식 줄, 실패와 멈춤 알림 줄을 남기지 않는다. 사용자 하루 발화 상한에 세지 않는다. 원래 기억은 바꾸지 않는다.
   - 살펴보기 줄이 닫히고 루트 실행도 끝나면 그 트리의 지식 제안을 센다. 성공했거나 제안이 하나라도 있으면 `DONE` 이고, 제안이 있으면 기본 대화에 "검토할 지식 제안 N개가 있어요" 알림 줄 하나를 남긴다. 줄 끝의 `/memory` 링크는 웹이 "검토할 기억 열기" 단추로 그린다. 웹 푸시는 없다.
-  - 기본 비서가 없거나 꺼졌거나, 그 profile 에 판정 plugin 이 없으면 `SKIPPED` 다. 그 밖의 실패는 다시 시도하고 세 번째 실패에 `FAILED` 다. 상태 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `knowledge_seed` 가 갖는다.
+  - 기본 비서가 없거나 꺼졌으면 `SKIPPED` 다. 그 profile 에 판정 plugin 이 없으면 열지 않고 기다리며, 한 시간마다 한 번 시도로 세어 세 번째에 `SKIPPED` 로 끝낸다. 그 밖의 실패는 다시 시도하고 세 번째 실패에 `FAILED` 다. 상태 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `knowledge_seed` 가 갖는다.
   - 처음 채우기가 낸 제안은 답 아래 카드가 없어 `/memory` 의 검토 목록(나 PR)에서만 보인다. 그래서 나 PR 이 먼저 배포되어야 한다.
 - 기능 묶음은 `backend/src/main/resources/quality/bundles/personal-knowledge.json` 이다. 처음 채우기는 사용자마다 한 번 도는 배포 작업이라 묶음 문항으로 확인할 수 없다. 배포 뒤 실제 사용자 하나의 제안 수와 알림 줄로 확인한다.

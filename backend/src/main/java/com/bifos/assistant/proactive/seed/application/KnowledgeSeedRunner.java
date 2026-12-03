@@ -23,6 +23,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -42,7 +43,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 차례에서 보므로, 서버가 다시 떠 기동 정리가 닫은 살펴보기도 같은 길로 정리된다. 줄이 닫혀도 루트 실행이 아직 돌면 끝나기를 기다린다.
  *
  * <ul>
- * <li>기본 비서가 없거나 꺼졌거나 지워졌거나, 그 profile 에 판정 plugin 이 없으면 {@code SKIPPED} 다. 위험한 도구를 막을 수 없어 돌리지 않는다
+ * <li>기본 비서가 없거나 꺼졌거나 지워졌으면 {@code SKIPPED} 다
+ * <li>그 profile 에 판정 plugin 이 없으면 위험한 도구를 막을 수 없어 열지 않는다. 한 시간마다 한 번 시도로 세고 세 번째에 {@code SKIPPED} 로 끝낸다
  * <li>그 사용자가 자리를 쥐고 있으면(대화 turn, 예약 실행 등) 이번 차례에 건너뛰고 다음 사용자를 본다
  * <li>살펴보기가 성공했거나 지식 제안을 하나라도 만들었으면 {@code DONE} 이다. 제안이 있으면 기본 대화에 알림 줄 하나를 남긴다
  * <li>그 밖에는 시도 수를 올려 {@code PENDING} 으로 돌리고 {@link #MAX_ATTEMPTS} 번째에 {@code FAILED} 로 끝낸다
@@ -57,6 +59,8 @@ public class KnowledgeSeedRunner {
 
     /** 한 사용자의 시도 상한이다. 이 수만큼 실패하면 {@code FAILED} 다. */
     static final int MAX_ATTEMPTS = 3;
+    /** 판정 plugin 이 없는 사용자를 다시 보는 간격이다. 이 간격마다 한 번 시도로 센다. */
+    static final Duration UNGUARDED_RETRY = Duration.ofHours(1);
     /** 한 차례에 살펴보는 기다리는 줄의 수다. 앞 사용자가 바쁘면 다음 사용자를 본다. */
     static final int PENDING_PAGE = 20;
     /** 알림 줄 끝의 링크다. 웹의 알림 줄이 이 끝맺음을 단추로 그린다. */
@@ -183,7 +187,7 @@ public class KnowledgeSeedRunner {
             return false;
         }
         if (!guarded) {
-            skip(seed, "기본 비서의 profile 에 판정 plugin 이 없다");
+            deferUnguarded(seed);
             return false;
         }
         if (limiter.used(owner.id()) > 0) {
@@ -214,6 +218,19 @@ public class KnowledgeSeedRunner {
     private boolean moved(KnowledgeSeed seed, KnowledgeSeedState from, KnowledgeSeedState to) {
         Integer changed = transactions.execute(status -> seeds.move(seed.userId(), from, to, clock.instant()));
         return changed != null && changed == 1;
+    }
+
+
+    /**
+     * 판정 plugin 이 없으면 열지 않고 기다린다. 설치가 잠깐 늦은 것일 수 있어 바로 끝내지 않는다. {@link #UNGUARDED_RETRY} 마다 한 번 시도로 세고
+     * {@link #MAX_ATTEMPTS} 번째에 {@code SKIPPED} 로 끝내 끝없이 기다리지 않는다.
+     */
+    private void deferUnguarded(KnowledgeSeed seed) {
+        if (seed.attempts() > 0 && seed.updatedAt().plus(UNGUARDED_RETRY).isAfter(clock.instant())) {
+            return;
+        }
+        transactions.executeWithoutResult(status -> seeds.deferUnguarded(seed.userId(), MAX_ATTEMPTS, clock.instant()));
+        log.info("기본 비서의 profile 에 판정 plugin 이 없어 처음 채우기를 미룬다 userId={} attempts={}", seed.userId(), seed.attempts() + 1);
     }
 
 

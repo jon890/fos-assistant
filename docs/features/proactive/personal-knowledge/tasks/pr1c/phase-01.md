@@ -48,7 +48,7 @@
 
 - `ProactiveCheckService.startKnowledgeSeed(user, agentCode, beforeRun)`: 준비 판정 없이(읽기 경계라 `checkEvent` 와 같은 판정을 쓴다) 점검 대화에서 연다. 읽지 않은 보고로 건너뛰지 않는다. 실패 알림 줄을 남기지 않는다.
 - `ProactiveCheckRun`: 계기가 `KNOWLEDGE_SEED` 면 `ProactiveCheckInstructions.KNOWLEDGE_SEED_RULES` 와 처음 채우기 입력(시각, `<external-data>` 로 감싼 `OPEN` 할 일 제목)을 쓰고, 답은 `ProactiveCheckResults.silentAnswer`(결과 `NOTHING_NEW`, 대화에 남기지 않음)다. 멈춤 알림 줄도 남기지 않는다(`stoppedNotice` 가 null, `CheckTurn` 과 `ChatTurnLifecycle` 이 null 을 받는다).
-- `KnowledgeSeedRunner`(새로 만든다): `@Scheduled(cron = "${assistant.knowledge-seed.run-cron}")`. 도는 줄이 있으면 끝났는지 보고 정리한다. 없으면 `PENDING` 하나를 골라 연다. 기본 비서가 없거나 꺼졌거나 판정 plugin 이 없으면 `SKIPPED`. 그 사용자가 자리를 쥐고 있으면(`UserExecutionLimiter.used`) 건너뛴다.
+- `KnowledgeSeedRunner`(새로 만든다): `@Scheduled(cron = "${assistant.knowledge-seed.run-cron}")`. 도는 줄이 있으면 끝났는지 보고 정리한다. 없으면 `PENDING` 하나를 골라 연다. 기본 비서가 없거나 꺼졌으면 `SKIPPED`. 판정 plugin 이 없으면 열지 않고 한 시간마다 시도 하나로 세어 세 번째에 `SKIPPED`. 그 사용자가 자리를 쥐고 있으면(`UserExecutionLimiter.used`) 건너뛴다.
 - 끝나면 그 트리의 지식 제안 수(새로 만드는 `KnowledgeDocuments.countProposals`, `AgentExecutionRepository.findIdsInTree`)를 세어 1 이상이면 새로 만드는 `RoomNotices.post` 로 기본 대화에 알림 줄을 남긴다.
 - 상태 조회와 일정 응답의 "마지막 살펴보기", `ProactiveCheckInput` 의 "지난 살펴보기" 와 기억 경계에서 `KNOWLEDGE_SEED` 를 뺀다.
 

@@ -33,6 +33,7 @@ import com.bifos.assistant.usage.execution.application.TurnSlot;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -229,19 +230,53 @@ class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("기본 비서가 없거나 판정 plugin 이 없는 사용자는 돌리지 않고 SKIPPED 로 끝낸다")
-    void skipsWithoutPrimaryOrGuard() throws Exception {
+    @DisplayName("기본 비서가 없는 사용자는 돌리지 않고 SKIPPED 로 끝낸다")
+    void skipsWithoutPrimary() throws Exception {
         CurrentUser lonely = newUser();
         pending(lonely);
-        pending(user);
-        when(connector.readToolGuard(anyString())).thenReturn(false);
 
         runner.runOnce();
         awaitIdle();
 
         assertThat(stateOf(lonely)).isEqualTo("SKIPPED");
-        assertThat(stateOf(user)).isEqualTo("SKIPPED");
-        assertThat(checks.findAll()).noneMatch(row -> row.userId().equals(user.id()) || row.userId().equals(lonely.id()));
+        assertThat(checks.findAll()).noneMatch(row -> row.userId().equals(lonely.id()));
+    }
+
+
+    @Test
+    @DisplayName("판정 plugin 이 없으면 열지 않고 한 시간마다 한 번 시도로 세며, 그 사이 설치되면 돌고 세 번째까지 없으면 SKIPPED 로 끝낸다")
+    void waitsForGuardThenSkips() throws Exception {
+        pending(user);
+        answerAfter(execution -> {
+        }, "끝");
+        when(connector.readToolGuard(anyString())).thenReturn(false);
+
+        runner.runOnce();
+        runner.runOnce();
+
+        assertThat(stateOf(user)).isEqualTo("PENDING");
+        assertThat(attemptsOf(user)).as("한 시간 안에는 다시 세지 않는다").isEqualTo(1);
+        clock.set(clock.instant().plus(Duration.ofHours(1)));
+        runner.runOnce();
+        assertThat(attemptsOf(user)).isEqualTo(2);
+
+        when(connector.readToolGuard(anyString())).thenReturn(true);
+        runAndSettle();
+
+        assertThat(stateOf(user)).as("설치되면 돈다").isEqualTo("DONE");
+        assertThat(onlyCheck().trigger()).isEqualTo(CheckTrigger.KNOWLEDGE_SEED);
+
+        CurrentUser unguarded = newUser();
+        primaries.make(unguarded, newAgent(unguarded));
+        pending(unguarded);
+        when(connector.readToolGuard(anyString())).thenReturn(false);
+        for (int hour = 0; hour < 3; hour++) {
+            clock.set(clock.instant().plus(Duration.ofHours(1)));
+            runner.runOnce();
+        }
+
+        assertThat(stateOf(unguarded)).isEqualTo("SKIPPED");
+        assertThat(checks.findAll()).noneMatch(row -> row.userId().equals(unguarded.id()));
     }
 
 
@@ -313,6 +348,11 @@ class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
     private void pending(CurrentUser target) {
         jdbc.update("INSERT INTO knowledge_seed (user_id, state, attempts, updated_at) VALUES (?, 'PENDING', 0, ?)", target.id(),
             Timestamp.from(clock.instant()));
+    }
+
+
+    private int attemptsOf(CurrentUser target) {
+        return jdbc.queryForObject("SELECT attempts FROM knowledge_seed WHERE user_id = ?", Integer.class, target.id());
     }
 
 
