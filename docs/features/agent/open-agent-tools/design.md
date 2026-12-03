@@ -172,7 +172,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | PR5 의 Control Plane 을 PR5 의 fos-ctx 보다 먼저 | 옛 Control Plane 에 새 질의를 보내면 서명이 맞지 않아 셸이 모두 막힌다. Control Plane 은 새 버전과 옛 버전을 모두 받는다 |
 | PR5 를 PR4 보다 먼저 | 묻지 않는 실행이 생기기 전에 기록이 있어야 한다(스펙 DECISION28) |
 
-**기록과 실행의 원자성.** Control Plane 이 판정하는 동작은 기록 줄을 실행 전에 커밋하므로 실행이 일어났는데 줄이 없는 일은 없다. 예외는 fos-ctx 를 불러오지 못한 profile 이다. 그 profile 의 셸은 판정 없이 돌아 기록이 남지 않는다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 가 적은 plugin 적재 실패). 맡기기는 판정 plugin 이 있는 profile 에만 하고(PR3), 이 경우는 ADR 에 감당할 것으로 적는다. 반대로 줄이 있는데 실행이 일어나지 않을 수 있다(커밋 뒤 Hermes 가 호출을 버린 경우). 결과를 실행 기록 hook 으로 받는 줄(키가 `hook:` 으로 시작) 가운데 결과가 오지 않은 줄은 그 실행이 끝날 때 `UNKNOWN` 으로 채운다(실행 마무리 `ExecutionCompletionRecorder` 가 새 트랜잭션에서 채우고, 실패해도 실행 마무리는 남는다). 승인 카드와 화면 조작 줄은 실행이 origin 실행보다 늦게 끝날 수 있어 Control Plane 이 실행 결과로 채운다.
+**기록과 실행의 원자성.** Control Plane 이 판정하는 동작은 기록 줄을 실행 전에 커밋하므로 실행이 일어났는데 줄이 없는 일은 없다. 예외는 fos-ctx 를 불러오지 못한 profile 이다. 그 profile 의 셸은 판정 없이 돌아 기록이 남지 않는다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 가 적은 plugin 적재 실패). 맡기기는 판정 plugin 이 있는 profile 에만 하고(PR3), 이 경우는 ADR 에 감당할 것으로 적는다. 반대로 줄이 있는데 실행이 일어나지 않을 수 있다(커밋 뒤 Hermes 가 호출을 버린 경우). 결과를 실행 기록 hook 으로 받는 줄(키가 `hook:` 으로 시작) 가운데 결과가 오지 않은 줄은 그 실행이 끝날 때 `UNKNOWN` 으로 채운다(실행 마무리 `ExecutionCompletionRecorder` 가 새 트랜잭션에서 채우고, 실패해도 실행 마무리는 남는다). 승인 카드와 화면 조작 줄은 실행이 origin 실행보다 늦게 끝날 수 있어 Control Plane 이 실행 결과로 채운다. 실행 기록 hook 은 도구 기록을 짧게 모아 보내므로, 실행 마무리가 그보다 먼저 오면 성공한 마지막 호출도 `UNKNOWN` 으로 남는다. 결과는 한 번만 채우므로 늦게 온 성공이 덮지 않고, 이 어긋남은 감수한다. 기동 정리, 오래 남은 실행 정리, 끝난 구매 기다림, 원고 저장 job 이 승인 줄을 끝낼 때도 같은 결과로 작업 기록을 채운다.
 
 **같은 호출이 다시 올 때.** `source_key` 유일 제약으로 두 번째 줄을 만들지 않는다. 플러그인 판정의 다시 오기(`replayed`)는 앞 줄을 쓴다.
 
