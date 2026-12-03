@@ -6,7 +6,7 @@
 - Date: 2026-12-02
 - **현재 규칙의 원본**: 문서 키와 기준 버전 계산은 [`career-store/context.ts`](../../../connectors/career/scripts/lib/career-store/context.ts), 후보 응답과 추천 저장의 대조는 [`study/service.ts`](../../../connectors/career/scripts/lib/career-store/study/service.ts), 문서의 원본 자리와 고치는 방법은 [`career-connector/SKILL.md`](../../../connectors/career/plugin/agent-skills/career-connector/SKILL.md) 의 "자리" 표가 갖는다
 - **결정**:
-  - 공부 추천의 후보자 기준 버전은 사람이 따로 올리는 값이 아니라 학습 관심사 문서(`learning-interests`)에서 계산한다. 지금은 정규화한 본문의 SHA-256 으로 낸다([ADR-146](ADR-146-커리어-표-데이터는-에이전트-작업-폴더의-sqlite-가-갖는다.md)).
+  - 공부 추천의 후보자 기준 버전은 사람이 따로 올리는 값이 아니라 학습 관심사 문서(`learning-interests`)에서 계산한다. 지금은 정규화한 본문의 SHA-256 으로 낸다([ADR-146](ADR-146-행이-많은-커리어-데이터는-커리어-에이전트-작업-폴더의-sqlite-가-갖는다.md)).
   - 후보자 맥락 문서의 키는 `learning-interests`, `position-preferences`, `application-state`, `career-status` 넷으로 고정한다. 연락처와 신원이 든 지원서 공통 프로필은 문서 키에 넣지 않는다([ADR-20261202 / application-profile-source](ADR-20261202-application-profile-source.md)).
   - 문서는 칸을 나눈 전용 테이블이 아니라 모델이 읽는 Markdown 본문 하나다.
   - 후보 조회 응답이 그 문서의 본문과 기준 버전을 함께 돌려준다. 추천을 저장할 때 받은 기준 버전이 지금 값과 다르면 거부한다.
@@ -31,4 +31,4 @@
 ### 결과
 
 - 얻는 것: 관심사를 고치면 다음 후보 조회부터 새 기준 버전이 적용되고 예전 판정이 조회에서 빠진다. 스킬 본문과 제품 문서는 관심 분야를 적지 않고 문서를 가리킨다.
-- 감당할 것: `learning-interests` 문서가 없으면 후보 조회가 `CANDIDATE_CONTEXT_MISSING` 으로 멈춘다. 판정만 초기화하려 해도 본문을 고쳐야 한다. 본문을 예전 것으로 되돌리면 기준 버전도 예전 값으로 돌아간다([ADR-146](ADR-146-커리어-표-데이터는-에이전트-작업-폴더의-sqlite-가-갖는다.md)).
+- 감당할 것: `learning-interests` 문서가 없으면 후보 조회가 `CANDIDATE_CONTEXT_MISSING` 으로 멈춘다. 판정만 초기화하려 해도 본문을 고쳐야 한다. 본문을 예전 것으로 되돌리면 기준 버전도 예전 값으로 돌아간다([ADR-146](ADR-146-행이-많은-커리어-데이터는-커리어-에이전트-작업-폴더의-sqlite-가-갖는다.md)).

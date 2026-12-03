@@ -36,6 +36,10 @@ public class ConnectorBindingValues implements ConnectorRequestValuesSource {
         }
         ConnectorConnection connection = bound.get(0);
         if (!connection.valuesInBody()) {
+            if (connection.fields().auth().usesOAuth()) {
+                // 아직 옮기지 않은 연결은 대시보드가 OAuth 파일의 본 연결 표식 주소를 넣는다. 이 호출 동안 그 표식이 토큰을 받게 연다(PR3 이 지운다).
+                oauth.runTokenUrl(connection.id());
+            }
             return Optional.empty();
         }
         final Optional<Map<String, String>> values;

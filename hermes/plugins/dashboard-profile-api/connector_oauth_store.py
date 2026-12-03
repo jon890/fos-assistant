@@ -4,7 +4,10 @@
 
 - `<id>.oauth`: refresh token 과 토큰 통로 주소. 실행기 정의의 리비전에 들어가지 않아 바뀌어도 재시작 대기가 아니다
 - `<id>.oauth.pending`: 단추 흐름 하나의 대기 OAuth 파일. `nonce` 가 그 흐름을 가리킨다
-- `<id>.pending`: 단추 밖 칸 값을 담은 대기 보관 파일. 보관 파일과 같은 형식이다
+- `<id>.pending`: PR1 전 Control Plane 이 단추 밖 칸 값을 두던 대기 보관 파일. 지금은 쓰지 않고, 남은 것은 대기 파일 정리와 purge 가 지운다
+
+새 Control Plane(PR2)은 refresh token 을 데이터베이스에 두고 이 파일들을 쓰지 않는다. 남은 OAuth 파일은 옮기기가 옮긴 뒤 purge 가 지운다
+(docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」). 아래 begin, commit 은 PR1b Control Plane 을 위해 PR3 까지 남긴다.
 
 잠금 순서는 보관 파일 잠금이 먼저, 전역 `PROFILE_WRITE_LOCK` 이 나중이다. 값과 경로, 토큰은 로그와 예외에 싣지 않는다.
 """
@@ -20,14 +23,13 @@ import secrets
 import time
 
 from .common import logger
-from .connector_vault import _durable_private_write, _vault_bytes, _vault_dir, _write_vault
+from .connector_vault import _durable_private_write, _vault_dir
 from .connector_vault_format import (
     VAULT_ID_RE,
     _oauth_aad,
     _parse_oauth,
     _parse_vault,
     _unseal_oauth,
-    _unseal_vault,
 )
 from .connector_vault_key import VaultKeyUnavailable, _seal, _vault_keys
 
@@ -99,17 +101,6 @@ def _write_oauth(vault: str, connector: str, data: dict, pending: bool = False) 
     _durable_private_write(path, _oauth_bytes(vault, connector, data, keys))
 
 
-def _read_pending_values(vault: str, keys=None) -> dict | None:
-    """대기 보관 파일의 `{"connector", "values"}` 다. 없으면 None 이다."""
-    path = _side_path(vault, VAULT_PENDING_SUFFIX)
-    if not path.exists():
-        return None
-    stored = _parse_vault(path.read_bytes())
-    if stored["v"] != 1:
-        stored = _unseal_vault(vault, stored, keys if keys is not None else _vault_keys())
-    return {"connector": stored["connector"], "values": stored["values"]}
-
-
 def _owner_matches(vault: str, connector: str) -> None:
     """본 자리 보관 파일이 있으면 같은 플러그인의 것이어야 한다. 아니면 `FileExistsError` 다."""
     path = _side_path(vault, ".json")
@@ -130,22 +121,16 @@ def _pending_with(vault: str, nonce: str) -> dict:
     return pending
 
 
-def _begin(vault: str, connector: str, values: dict | None, provider: str) -> str:
-    """대기 보관 파일과 토큰 없는 대기 OAuth 파일을 쓰고 새 `nonce` 를 돌려준다. 앞 흐름의 대기 파일은 덮는다.
-
-    `values` 가 None 이면(새 Control Plane 의 `values_in_request`) 대기 보관 파일을 쓰지 않고 앞 흐름의 것은 지운다.
-    """
+def _begin(vault: str, connector: str, provider: str) -> str:
+    """토큰 없는 대기 OAuth 파일을 쓰고 새 `nonce` 를 돌려준다. 앞 흐름의 대기 파일은 덮고, 남은 대기 보관 파일은 지운다."""
     _sweep_pending()
     _owner_matches(vault, connector)
-    keys = _writable_keys()
+    _writable_keys()
     nonce = secrets.token_urlsafe(24)
     path = _side_path(vault, VAULT_PENDING_SUFFIX)
     path.parent.mkdir(mode=0o700, exist_ok=True)
     os.chmod(path.parent, 0o700)
-    if values is None:
-        path.unlink(missing_ok=True)
-    else:
-        _durable_private_write(path, _vault_bytes(vault, connector, values, keys))
+    path.unlink(missing_ok=True)
     _write_oauth(vault, connector, {"provider": provider, "refresh_token": "", "granted_scopes": [],
                                     "token_url": "", "nonce": nonce}, pending=True)
     return nonce
@@ -158,43 +143,20 @@ def _fill_pending(vault: str, nonce: str, data: dict) -> None:
     _write_oauth(vault, connector, {**pending, **data, "nonce": nonce}, pending=True)
 
 
-def _commit(vault: str, nonce: str, token_url: str, values_in_request: bool = False) -> None:
-    """대기 파일 둘을 본 자리로 옮긴다. 보관 파일은 `_write_vault` 로 다시 써 값이 같으면 파일과 리비전이 그대로다.
+def _commit(vault: str, nonce: str, token_url: str) -> None:
+    """대기 OAuth 파일을 본 자리로 옮긴다. 칸 값은 Control Plane 이 데이터베이스에 두므로 보관 파일은 쓰지 않는다.
 
     본 자리 OAuth 파일의 통로 주소는 `token_url`(본 연결 표식 `k...`)이다. 대기 파일의 주소는 대기 표식(`p...`)이라
     그대로 옮기면 흐름이 끝난 뒤 토큰을 받지 못한다(docs/features/connectors/connector-oauth/design.md 의 「Control Plane API」).
-    OAuth 파일을 먼저 쓰고 보관 파일을 쓴다. 보관 파일 쓰기가 실패하면 OAuth 파일을 앞 상태로 되돌려
-    붙여 넣기로 쓰던 연결의 칸 값과 OAuth 파일이 함께 사라지지 않게 한다.
     """
     if not token_url:
         raise ValueError("본 연결 통로 주소가 없다")
     pending = _pending_with(vault, nonce)
-    if values_in_request:
-        # 칸 값은 Control Plane 이 데이터베이스에 둔다. OAuth 파일만 본 자리로 옮기고 보관 파일은 쓰지 않는다.
-        if not pending["refresh_token"]:
-            raise NonceMismatch()
-        pending.pop("nonce")
-        connector = pending.pop("connector")
-        _write_oauth(vault, connector, {**pending, "token_url": token_url})
-        _discard_files(vault)
-        return
-    values = _read_pending_values(vault)
-    if not pending["refresh_token"] or values is None or values["connector"] != pending["connector"]:
+    if not pending["refresh_token"]:
         raise NonceMismatch()
-    connector = pending.pop("connector")
     pending.pop("nonce")
-    pending["token_url"] = token_url
-    path = _side_path(vault, OAUTH_SUFFIX)
-    previous = path.read_bytes() if path.exists() else None
-    _write_oauth(vault, connector, pending)
-    try:
-        _write_vault(vault, connector, values["values"])
-    except BaseException:
-        if previous is None:
-            path.unlink(missing_ok=True)
-        else:
-            _durable_private_write(path, previous)
-        raise
+    connector = pending.pop("connector")
+    _write_oauth(vault, connector, {**pending, "token_url": token_url})
     _discard_files(vault)
 
 

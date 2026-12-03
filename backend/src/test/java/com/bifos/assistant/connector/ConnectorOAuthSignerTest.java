@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthSigner;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthMark;
+import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthMark.Kind;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthState;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.InMemoryServerSecrets;
@@ -37,8 +38,8 @@ class ConnectorOAuthSignerTest {
 
         String currentMark = current.substring(TOKEN_BASE.length());
         String pendingMark = pending.substring(TOKEN_BASE.length());
-        assertThat(signer.verifyMark(currentMark)).contains(new ConnectorOAuthMark(7, null));
-        assertThat(signer.verifyMark(pendingMark)).contains(new ConnectorOAuthMark(7, NONCE));
+        assertThat(signer.verifyMark(currentMark)).contains(new ConnectorOAuthMark(7, null, Kind.CURRENT));
+        assertThat(signer.verifyMark(pendingMark)).contains(new ConnectorOAuthMark(7, NONCE, Kind.PENDING));
 
         assertThat(signer.verifyMark(currentMark.replaceFirst("^k7", "k8"))).as("번호를 바꾼 표식").isEmpty();
         assertThat(signer.verifyMark(pendingMark.replace(NONCE, "other-nonce"))).as("nonce 를 바꾼 표식").isEmpty();
@@ -46,6 +47,23 @@ class ConnectorOAuthSignerTest {
         assertThat(signer.verifyMark("k7." + "0".repeat(64))).as("위조한 서명").isEmpty();
         assertThat(signer.verifyMark("k7")).isEmpty();
         assertThat(signer.verifyMark(null)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("실행 밖 호출 표식은 만료 전에 만든 번호로만 확인되고 만료를 늘리거나 종류를 바꾸면 받지 않는다")
+    void callMarksVerifyOnlyBeforeExpiry() {
+        String call = signer(GATEWAY, NOW).callUrl(7).orElseThrow();
+        long expiry = NOW.plus(ConnectorOAuthSigner.CALL_TTL).getEpochSecond();
+        assertThat(call).startsWith(TOKEN_BASE + "d7." + expiry + ".");
+        String mark = call.substring(TOKEN_BASE.length());
+        assertThat(signer(GATEWAY, NOW).verifyMark(mark)).contains(new ConnectorOAuthMark(7, null, Kind.CALL));
+        assertThat(signer(GATEWAY, NOW.plus(ConnectorOAuthSigner.CALL_TTL).minusSeconds(1)).verifyMark(mark)).isPresent();
+        assertThat(signer(GATEWAY, NOW.plus(ConnectorOAuthSigner.CALL_TTL)).verifyMark(mark)).as("만료").isEmpty();
+        assertThat(signer(GATEWAY, NOW).verifyMark(mark.replaceFirst("^d7", "d8"))).as("번호를 바꾼 표식").isEmpty();
+        assertThat(signer(GATEWAY, NOW).verifyMark(mark.replace("." + expiry + ".", "." + (expiry + 3600) + ".")))
+            .as("만료를 늘린 표식").isEmpty();
+        assertThat(signer(GATEWAY, NOW).verifyMark("k7." + mark.substring(mark.lastIndexOf('.') + 1))).as("종류를 바꾼 표식").isEmpty();
     }
 
 
@@ -81,7 +99,7 @@ class ConnectorOAuthSignerTest {
         assertThat(signer.verifyMark(mark)).isEmpty();
         assertThat(signer.stateMatches(claim, REDIRECT, NONCE)).isFalse();
         String renewed = signer.currentUrl(7).orElseThrow().substring(TOKEN_BASE.length());
-        assertThat(signer.verifyMark(renewed)).contains(new ConnectorOAuthMark(7, null));
+        assertThat(signer.verifyMark(renewed)).contains(new ConnectorOAuthMark(7, null, Kind.CURRENT));
     }
 
 

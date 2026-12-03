@@ -164,6 +164,8 @@ const ADMIN_MESSAGES: Record<string, string> = {
     "평가 사용자 준비가 덜 끝났어요. 위의 준비 칸에서 빠진 것을 채워 주세요.",
   QUALITY_EVAL_BUNDLE_UNKNOWN:
     "없는 평가 묶음을 골랐어요. 화면을 새로 읽어 다시 골라 주세요.",
+  QUALITY_RUN_BUSY:
+    "다른 평가가 돌고 있거나 지난 평가를 정리하는 중이에요. 끝난 뒤 다시 시작해 주세요.",
   VAPID_STATE_CHANGED:
     "그사이 VAPID 키가 바뀌었어요. 화면을 새로 읽었으니 다시 확인해 주세요.",
 };

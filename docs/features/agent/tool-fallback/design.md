@@ -25,7 +25,7 @@
 | `hermes/plugins/fos-ctx` | fos-ctx 가 직접 쓰는 실패 글과 Control Plane 판정 글의 전달. 글의 끝 줄은 `next_step.py` 가 만든다 |
 | `chat.artifact.infra` | PR2. 링크 사진의 후보 찾기(`LinkPageParts`)와 받기(`LinkImageFetcher`). 대화에 있는 주소인지 보는 판정(`LinkImageService`)은 그대로다 |
 
-플러그인 서버가 낸 오류와 승인한 실행의 복구 안내(`ConnectorActionResultSource`, [ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md))는 바꾸지 않는다(스펙 DECISION3).
+플러그인 서버가 낸 오류와 승인한 실행의 복구 안내(`ConnectorActionResultSource`, [ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md))는 바꾸지 않는다(스펙 DECISION3).
 Hermes 내장 도구의 실패 글도 바꾸지 않는다. Hermes core 를 고치지 않는다.
 
 ## 인터페이스와 데이터

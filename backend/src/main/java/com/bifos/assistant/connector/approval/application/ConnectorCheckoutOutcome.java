@@ -10,15 +10,19 @@ import com.bifos.assistant.connector.approval.application.dto.PaymentHandoffResu
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
+import com.bifos.assistant.shared.util.ExternalData;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 주문서 채우기({@code CHECKOUT})의 결과를 판정해 {@code EXECUTING} 승인 줄을 끝내고 사람에게 넘길 화면을 적는다(ADR-20261113 / purchase-checkout).
@@ -37,6 +41,10 @@ final class ConnectorCheckoutOutcome {
     static final String RESUME_ENDED = "resume_ended";
     /** 이어 가기 표식의 수명이다. 처음 멈춘 때부터 센다(browser-cowork spec DECISION11). */
     static final Duration WAITING_LIFE = Duration.ofMinutes(30);
+    /** 주문서의 상품, 옵션, 수량이 승인과 다르다. 결제로 넘기지 않았다. */
+    static final String SHEET_MISMATCH = "purchase_sheet_mismatch";
+    /** 주문서에서 읽지 못한 칸이 있을 때 결제 넘기기 카드에 보일 안내다. */
+    static final String UNCHECKED_NOTE = "옵션과 수량은 주문서에서 확인해 주세요";
     private static final String TAB = "[A-Za-z0-9]{1,128}";
     private static final String STEP = "[a-z][a-z0-9_]{0,31}";
     private static final String CODE = "[A-Z][A-Z0-9_]{0,63}";
@@ -48,10 +56,11 @@ final class ConnectorCheckoutOutcome {
      *
      * @param result 실행 결과. 응답을 잃었으면 null
      * @param expectedTotalKrw 승인한 예상 합계
+     * @param executionArgsJson 승인한 실행 원문. 비서에게 넘길 때 안내에 승인한 상품, 옵션, 수량을 적는다
      * @return 사람에게 화면을 넘겼으면 그 단계
      */
     static Optional<HandoffNeed> settle(ConnectorAction action, ConnectorActionExecution row, CallResult result, long expectedTotalKrw,
-        ConnectorActionBodies bodies, Instant now) {
+        String executionArgsJson, ConnectorActionBodies bodies, Instant now) {
         if (action.status() != ActionStatus.EXECUTING) {
             throw new IllegalStateException("connector action must be EXECUTING but is " + action.status());
         }
@@ -79,6 +88,19 @@ final class ConnectorCheckoutOutcome {
             bodies.fail(action, HUMAN_ACTION, new ConnectorErrorDetail(handoff.get("code").stringValue(), Map.of(), null).toStored(), now);
             return handOff(action, need.get(), handoff.get("tab").stringValue(), now);
         }
+        String status = body == null ? "" : body.path("status").asString("");
+        if (("NAVIGATE".equals(status) || "NOT_SHEET".equals(status)) && tabResult(body)) {
+            // claim 뒤 탭을 비서에게 넘겼거나 아직 주문서가 아니다. 승인을 끝내지 않고 비서를 기다린다(purchase-flow 설계 「PR1 구매 탭 허락」).
+            row.releaseClaimedTicket();
+            bodies.awaitAgent(action, body.get("tab").stringValue(),
+                agentGuide(executionArgsJson, body.get("tab").stringValue(), "NOT_SHEET".equals(status)), WAITING_LIFE, now);
+            return Optional.empty();
+        }
+        if ("SHEET_MISMATCH".equals(status) && tabResult(body)) {
+            // 주문서의 상품, 옵션, 수량이 승인과 다르다. 결제로 넘기지 않는다(purchase-flow 설계 DECISION2).
+            bodies.fail(action, SHEET_MISMATCH, new ConnectorErrorDetail("PURCHASE_SHEET_MISMATCH", Map.of(), null).toStored(), now);
+            return Optional.empty();
+        }
         if (!sheetReady(body)) {
             action.unknown(now);
             return handOff(action, HandoffNeed.TAB_CHECK, tabOf(body), now);
@@ -94,7 +116,12 @@ final class ConnectorCheckoutOutcome {
             return Optional.empty();
         }
         bodies.succeed(action, new PaymentHandoffResult(finalAmount, expectedTotalKrw).toStored(), now);
-        return handOff(action, HandoffNeed.PAYMENT, body.get("tab").stringValue(), now);
+        Optional<HandoffNeed> handed = handOff(action, HandoffNeed.PAYMENT, body.get("tab").stringValue(), now);
+        if (body.has("checked") && !allChecked(body.get("checked"))) {
+            // 주문서의 상품, 옵션, 수량 가운데 읽지 못한 칸이 있다. 결제는 사람이 하므로 화면에서 보게 한다(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」).
+            bodies.noteHandoff(action, UNCHECKED_NOTE);
+        }
+        return handed;
     }
 
 
@@ -104,9 +131,28 @@ final class ConnectorCheckoutOutcome {
     }
 
 
-    /** {@code {status: "ORDER_SHEET_READY", finalAmountKrw, tab}} 정확히 이 모양인가. */
+    /** {@code {status, tab}} 정확히 이 모양이고 탭이 맞는 글인가. */
+    private static boolean tabResult(JsonNode body) {
+        return body.isObject() && body.propertyNames().equals(Set.of("status", "tab")) && body.get("tab").isString()
+            && body.get("tab").stringValue().matches(TAB);
+    }
+
+
+    /** 확인한 칸이 모두 참인가. 모양이 틀리면 확인하지 못한 것으로 본다. */
+    private static boolean allChecked(JsonNode checked) {
+        return checked.isObject() && checked.propertyNames().equals(Set.of("product", "options", "quantity"))
+            && checked.properties().stream().allMatch(entry -> entry.getValue().isBoolean() && entry.getValue().booleanValue());
+    }
+
+
+    /**
+     * {@code {status: "ORDER_SHEET_READY", finalAmountKrw, tab}} 정확히 이 모양인가. 나눈 흐름의 결과는 주문서에서 확인한 칸
+     * {@code checked: {product, options, quantity}} 를 더한다.
+     */
     private static boolean sheetReady(JsonNode body) {
-        return body != null && body.isObject() && body.propertyNames().equals(Set.of("status", "finalAmountKrw", "tab"))
+        return body != null && body.isObject()
+            && (body.propertyNames().equals(Set.of("status", "finalAmountKrw", "tab"))
+                || body.propertyNames().equals(Set.of("status", "finalAmountKrw", "tab", "checked")))
             && "ORDER_SHEET_READY".equals(body.get("status").asString(""))
             && body.get("finalAmountKrw").isIntegralNumber() && body.get("finalAmountKrw").canConvertToLong()
             && body.get("finalAmountKrw").longValue() >= 0 && body.get("finalAmountKrw").longValue() < AMOUNT_BOUND
@@ -158,5 +204,41 @@ final class ConnectorCheckoutOutcome {
             }
         }
         return null;
+    }
+
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    static final String GUIDE_LEAD = "승인한 주문서 채우기가 상품 화면의 가격을 다시 확인하고 그 탭을 넘겼다. 승인은 끝나지 않았다.";
+    static final String GUIDE_NOT_SHEET = "승인한 주문서 채우기의 탭이 아직 주문서가 아니어서 확인하지 않았다. 승인은 끝나지 않았다.";
+    static final String GUIDE_STEPS = "browser_page_read 와 browser_page_act 로 이 탭에서 구매하기 단추를 찾고(내려 보기, 팝업 닫기), 승인한 옵션과 수량을 고른 뒤"
+        + " 바로구매로 주문서까지 간다. 이 탭의 승인한 상품 화면에서 하는 조작은 승인 카드 없이 돈다. 주문서에 닿으면 아무것도 누르지 말고 approval_resume 을"
+        + " 부른다. 끝내 닿지 못하면 approval_resume 의 stuck 에 멈춘 단계를 한 줄로 적어 부른다. 사용자에게 묻기 전에 다른 판매처로 바꾸지 않는다."
+        + " 처음 넘긴 때부터 30분이 지나면 이어 갈 수 없다.";
+
+
+    /**
+     * 탭을 비서에게 넘길 때 비서에게 줄 안내다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). Control Plane 이 정한 글이고
+     * 플러그인의 글을 옮기지 않는다. 승인한 상품 주소와 옵션 글은 준비 결과에서 온 외부 글이라 {@link ExternalData} 로 감싼다. 실행 원문을 읽지
+     * 못하면 승인한 값 없이 단계만 적는다.
+     */
+    static String agentGuide(String executionArgsJson, String tab, boolean notSheet) {
+        List<String> lines = new ArrayList<>(List.of(notSheet ? GUIDE_NOT_SHEET : GUIDE_LEAD, "탭: " + tab));
+        approvedValues(executionArgsJson).ifPresent(lines::add);
+        lines.add(GUIDE_STEPS);
+        return String.join("\n", lines);
+    }
+
+
+    private static Optional<String> approvedValues(String executionArgsJson) {
+        try {
+            JsonNode args = JSON.readTree(executionArgsJson);
+            List<String> labels = new ArrayList<>();
+            args.path("optionLabels").forEach(label -> labels.add(label.asString("")));
+            String body = "승인한 상품 주소: " + args.path("url").asString("") + "\n승인한 옵션: "
+                + (labels.isEmpty() ? "없음" : String.join(", ", labels)) + "\n승인한 수량: " + args.path("quantity").asInt();
+            return Optional.of(ExternalData.wrap(body));
+        } catch (RuntimeException ex) {
+            return Optional.empty();
+        }
     }
 }
