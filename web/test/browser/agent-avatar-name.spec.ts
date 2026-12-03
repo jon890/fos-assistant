@@ -60,6 +60,27 @@ test("설정의 비서 이름 칸에 지은 이름은 다시 열어도 남고, �
   await expect(nameField(page)).toHaveValue("가".repeat(100));
 });
 
+test("저장 응답이 늦게 와도 그 사이 칸에 새로 친 이름을 지우지 않는다", async ({ page }, testInfo) => {
+  const code = await signInAsNewPerson(page, testInfo);
+  await page.goto(`/agents/${code}`);
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/api/agents/${code}/introduction`, async (route) => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  const section = page.getByRole("region", { name: "소개" });
+  await nameField(page).fill("");
+  await section.getByRole("button", { name: "소개 저장" }).click();
+  await nameField(page).fill("모모");
+  release();
+  await expect(section.getByText("저장했어요.")).toBeVisible();
+  await expect(nameField(page)).toHaveValue("모모");
+});
+
 test("전문 에이전트의 이름 칸은 지금처럼 비워 저장할 수 없다", async ({ page }, testInfo) => {
   await signInAsNewPerson(page, testInfo);
   const created = await page.request.post("/api/agents", { data: { name: "쇼핑 담당" } });
