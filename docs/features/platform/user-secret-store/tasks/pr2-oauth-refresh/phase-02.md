@@ -67,8 +67,6 @@ python3 -m unittest discover -s hermes/tests
 | `hermes/plugins/dashboard-profile-api/README.md` | 수정 |
 | `hermes/tests/test_connector_launcher.py` | 수정 |
 | `hermes/tests/test_connector_oauth_launch.py` | 수정 |
-| `hermes/tests/test_connector_oauth_flow.py` | 수정 |
 | `hermes/tests/test_dashboard_failure_logs.py` | 수정 |
 | `hermes/tests/test_connector_binding_migration.py` | 수정 |
 | `hermes/tests/dashboard_profile_api_support.py` | 수정 |
-| `hermes/tests/test_connector_vault_encryption.py` | 수정 (필요할 때만) |

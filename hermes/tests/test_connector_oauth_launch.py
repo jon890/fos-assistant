@@ -9,7 +9,6 @@ import types
 
 from plugin_loading import patch_plugin
 from dashboard_profile_api_support import DEMO, DEMO_BASE, DEMO_VALUE
-import test_connector_launcher as launcher_tests
 from test_connector_vault_encryption import VaultKeyTest
 
 TOKEN_ENV = "DEMO_TOKEN_URL"
@@ -18,10 +17,6 @@ PENDING_URL = "https://assistant.test/internal/connector-token/p1.nonce.sig"
 
 
 class ConnectorOAuthLaunchTest(VaultKeyTest):
-    # 실행기 검사의 env 를 파일로 내는 도우미만 빌린다. 그 검사 메서드는 여기서 다시 돌지 않는다.
-    env_dump_server = launcher_tests.ConnectorLauncherTest.env_dump_server
-    run_definition = launcher_tests.ConnectorLauncherTest.run_definition
-
     def bound(self, declare=True, oauth=None):
         """key 를 주고 단추 선언을 더한 시험 플러그인을 붙인다. 서버 정의를 돌려준다."""
         self.use_keys()
@@ -40,10 +35,11 @@ class ConnectorOAuthLaunchTest(VaultKeyTest):
         self.store._write_oauth("c1", DEMO, data, pending=pending)
 
     def child_env(self, definition):
-        out = self.env_dump_server()
-        finished = self.run_definition(definition)
-        self.assertEqual(finished.returncode, 0, finished.stderr)
-        return dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines() if "=" in line)
+        """보관 파일 정의의 자식 env 다. 실행기는 그 정의를 띄우지 않으므로 대시보드 함수로 같은 값을 만든다(`launched`)."""
+        self.assertEqual(self.alice_config()["mcp_servers"]["demo"], definition)
+        code, child = self.launched()
+        self.assertEqual(code, 0)
+        return child["env"]
 
     def call_with(self, **body):
         """`call` 을 부르고 확인 도구에 넘긴 env 와 응답을 돌려준다."""
