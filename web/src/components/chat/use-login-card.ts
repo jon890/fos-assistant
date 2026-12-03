@@ -13,6 +13,7 @@ import {
   callLoginStep,
   type LoginCardState,
   type LoginField,
+  type LoginOption,
 } from "@/lib/handoff-login";
 
 /** 휴대폰 승인을 기다리는 동안 다시 읽는 간격이다. */
@@ -232,7 +233,7 @@ function useApprovalClock(state: LoginCardState | null) {
 }
 
 /**
- * 승인 카드의 단추 누르기와 다시 요청이다. 보내는 동안은 `sending` 으로 단추를 막아 두 번 보내지 않고, 받은 상태를 사람이 보낸 요청의 결과로
+ * 승인 카드의 단추 누르기와 다시 요청, 간편 로그인 고르기다. 보내는 동안은 `sending` 으로 단추를 막아 두 번 보내지 않고, 받은 상태를 사람이 보낸 요청의 결과로
  * 카드에 보인다. 실패하면 오류 문구를 보인다(설계 「PR6 카드 단추와 누르기」, 「PR6 다시 요청」).
  */
 function useApprovalRequests(
@@ -244,25 +245,26 @@ function useApprovalRequests(
   accept: (next: LoginCardState, submitted: boolean) => void,
   bump: () => void,
 ) {
-  async function send(step: "action" | "retry", actionId?: string) {
+  async function send(
+    step: "action" | "retry" | "method",
+    body?: { action: string } | LoginOption,
+  ) {
     if (sending) return;
     setSending(true);
     setFailure(null);
     bump();
-    const result = await callLoginStep(
-      conversationId,
-      handoffId,
-      step,
-      actionId,
-    );
+    const result = await callLoginStep(conversationId, handoffId, step, body);
     bump();
     setSending(false);
     if (result.ok) accept(result.state, true);
     else setFailure(result.message);
   }
   return {
-    pressApproval: (actionId: string) => void send("action", actionId),
+    pressApproval: (actionId: string) =>
+      void send("action", { action: actionId }),
     retryApproval: () => void send("retry"),
+    chooseProvider: (option: LoginOption) =>
+      void send("method", { name: option.name, label: option.label }),
   };
 }
 

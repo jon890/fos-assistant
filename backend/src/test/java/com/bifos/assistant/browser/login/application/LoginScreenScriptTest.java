@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.login.domain.ApprovalScreen;
+import com.bifos.assistant.browser.login.domain.ProviderButton;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -81,5 +83,28 @@ class LoginScreenScriptTest {
             .isInstanceOf(IllegalStateException.class).message().doesNotContain("fos-test-guide");
         assertThatThrownBy(() -> LoginScreenScript.parse(JSON.readTree("{\"exceptionDetails\":{\"text\":\"fos-test-guide\"}}")))
             .isInstanceOf(IllegalStateException.class).message().doesNotContain("fos-test-guide");
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인 단추 답은 글 40자, 다섯 개, 이름이 글 안에 있는 줄만 옮기고 이름이 같은 줄은 하나만 둔다")
+    void providersAreCut() {
+        List<ProviderButton> found = LoginScreenScript.providers(answer("""
+            {"top":true,"timeOrigin":1,"providers":[
+              {"n":1,"label":"모모로 로그인","name":"모모"},
+              {"n":2,"label":"모모로 로그인","name":"모모"},
+              {"n":3,"label":"다른 글","name":"누리"},
+              {"n":4,"label":"%s","name":"긴"},
+              {"n":"5","label":"오리온으로 시작하기","name":"오리온"},
+              {"n":6,"label":"Continue with Zeta","name":""},
+              {"n":7,"label":"Continue with Zeta","name":"Zeta"},
+              {"n":8,"label":"A login","name":"A"},
+              {"n":9,"label":"B login","name":"B"},
+              {"n":10,"label":"C login","name":"C"},
+              {"n":11,"label":"D login","name":"D"}]}""".formatted("긴" + "x".repeat(40))));
+
+        assertThat(found).extracting(ProviderButton::name).containsExactly("모모", "Zeta", "A", "B", "C");
+        assertThatThrownBy(() -> LoginScreenScript.providers(answer("{\"top\":false,\"providers\":[]}")))
+            .isInstanceOf(IllegalStateException.class);
     }
 }
