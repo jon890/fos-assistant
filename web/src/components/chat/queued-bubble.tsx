@@ -37,13 +37,14 @@ export function QueuedBubbles({
   readMarkerId = null,
 }: QueuedBubblesProps) {
   const lastUnread = items.filter((item) => !item.read).at(-1)?.id;
+  // 대기 말풍선들은 한 줄 안에 행 말풍선과 같은 간격으로 둔다. 차례가 열려 행 말풍선으로 바뀔 때 자리가 움직이지 않는다.
   return (
-    <>
+    <li className="flex min-w-0 flex-col items-end gap-1">
       {items.map((item) => (
-        <li
+        <div
           key={queuedKey(item.id)}
           data-queued-id={item.id}
-          className="group/bubble relative flex min-w-0 flex-col items-end"
+          className="group/bubble relative flex w-full min-w-0 flex-col items-end"
         >
           <div className="flex w-full items-center justify-end gap-1">
             {item.read ? null : (
@@ -94,8 +95,8 @@ export function QueuedBubbles({
               ) : null}
             </BubbleStatus>
           ) : null}
-        </li>
+        </div>
       ))}
-    </>
+    </li>
   );
 }
