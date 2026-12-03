@@ -94,5 +94,5 @@
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION10, DECISION12, DECISION14 | domain-policy | 기술 설계가 [ADR-20261015 / financial-user-limits](../../../adr/ADR-20261015-financial-user-limits.md) 를 대체하고 [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 을 개정하는 기록을 정한다(새 ADR 이나 개정 절) | [플러그인 도구 정책](../connector-policy/README.md) 의 `ConnectorFinancialGate` 문단 |
+| DECISION10, DECISION12, DECISION14 | domain-policy | 기술 설계가 [ADR-20261015 / financial-user-limits](../../../adr/archive/ADR-20261015-financial-user-limits.md) 를 대체하고 [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 을 개정하는 기록을 정한다(새 ADR 이나 개정 절) | [플러그인 도구 정책](../connector-policy/README.md) 의 `ConnectorFinancialGate` 문단 |
 | DECISION1, DECISION4, DECISION22 | domain-policy | 기술 설계가 [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 의 가로채기 조건과 관문의 동작 제한을 조건주문으로 넓히는 개정을 정한다 | [토스증권 플러그인](../tossinvest-connector/README.md) 의 「매매 개방 조건」 |

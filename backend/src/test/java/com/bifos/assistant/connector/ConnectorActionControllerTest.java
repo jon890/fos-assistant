@@ -18,7 +18,6 @@ import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.approval.application.ConnectorFinancialSummaries;
-import com.bifos.assistant.connector.approval.application.FinancialLimitChanges;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
@@ -74,9 +73,8 @@ class ConnectorActionControllerTest {
     private final ContentDraftSaveApproval contentDrafts = mock(ContentDraftSaveApproval.class);
     private final ContentDraftJobs contentDraftJobs = mock(ContentDraftJobs.class);
     private final ConnectorFinancialSummaries financialSummaries = mock(ConnectorFinancialSummaries.class);
-    private final FinancialLimitChanges limitChanges = mock(FinancialLimitChanges.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-        new ConnectorActionController(service, contentDrafts, contentDraftJobs, financialSummaries, limitChanges, conversations, currentUser,
+        new ConnectorActionController(service, contentDrafts, contentDraftJobs, financialSummaries, conversations, currentUser,
             mock(ConnectorActionRoots.class)))
         .setControllerAdvice(new GlobalExceptionHandler())
         .build();
@@ -146,7 +144,7 @@ class ConnectorActionControllerTest {
             ActionStatus.PENDING, "{}", null, null, Instant.parse("2026-10-01T00:00:00Z"), Instant.parse("2026-10-02T00:00:00Z"),
             false, false, Map.of());
         var summary = new FinancialActionSummary(true, "7", "CREATE", "ABC", "NASDAQ", "USD", "BUY", null, "25", null, "MARKET",
-            "DAY", null, List.of(new FinancialActionSummary.Normalization("timeInForce", null, "DAY")), null);
+            "DAY", null, List.of(new FinancialActionSummary.Normalization("timeInForce", null, "DAY")));
         when(conversations.requireOwnId(MEMBER, CONVERSATION)).thenReturn(42L);
         when(service.listForConversation(MEMBER, 42L)).thenReturn(List.of(PENDING, financialView));
         when(financialSummaries.summaries(MEMBER, List.of(financialAction))).thenReturn(Map.of(financialAction, summary));

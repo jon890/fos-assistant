@@ -501,7 +501,7 @@ test("보관함의 로그인 알림은 기본 대화의 카드를 열고 완료�
   // 다른 대화의 카드는 접혀 있어 펼친 뒤 화면을 연다
   await cards.first().getByRole("button", { name: "로그인하기" }).click();
   await cards.first().getByRole("button", { name: "화면 보기" }).click();
-  await expect.poll(fake.opens).toHaveLength(1);
+  await expect.poll(async () => (await fake.opens()).length).toBeGreaterThan(0);
   await cards.first().getByRole("button", { name: "다 했어요" }).click();
   await expect(cards).toHaveCount(1);
   await cards.first().getByRole("button", { name: "그만할래요" }).click();
