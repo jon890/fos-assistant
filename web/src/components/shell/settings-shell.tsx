@@ -151,7 +151,7 @@ export function SettingsShell({
           <Link
             href={SETTINGS_PATH}
             aria-label="설정 목록으로"
-            className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-muted md:hidden"
+            className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-accent md:hidden"
           >
             <ArrowLeft aria-hidden="true" className="size-5" />
           </Link>
@@ -161,7 +161,7 @@ export function SettingsShell({
         </span>
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
+          className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
         >
           <MessageSquare aria-hidden="true" className="size-4 shrink-0" />
           대화로

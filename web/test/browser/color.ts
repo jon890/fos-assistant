@@ -1,3 +1,5 @@
+import type { Locator } from "../../node_modules/@playwright/test/index.js";
+
 /**
  * 화면 색을 비교하는 검사가 함께 쓰는 계산이다.
  *
@@ -29,4 +31,21 @@ function luminance(color: string): number {
 export function contrast(foreground: string, background: string): number {
   const values = [luminance(foreground), luminance(background)].sort((left, right) => right - left);
   return (values[0] + 0.05) / (values[1] + 0.05);
+}
+
+/**
+ * 그려진 글자와 그 글자가 실제로 놓인 바탕을 읽는다.
+ *
+ * <p>바탕은 그 요소부터 위로 올라가며 처음 칠해진(투명하지 않은) `backgroundColor` 다. 끝까지 없으면 `html` 의 바탕이다.
+ * 반투명 바탕은 칠해진 것으로 본다. 그런 바탕이 걸리는 곳에서는 이 함수를 쓰지 않는다.
+ */
+export async function readDrawnPair(element: Locator): Promise<{ color: string; background: string }> {
+  return element.evaluate((node) => {
+    const color = getComputedStyle(node).color;
+    for (let current: Element | null = node; current; current = current.parentElement) {
+      const background = getComputedStyle(current).backgroundColor;
+      if (background !== "rgba(0, 0, 0, 0)" && background !== "transparent") return { color, background };
+    }
+    return { color, background: getComputedStyle(document.documentElement).backgroundColor };
+  });
 }

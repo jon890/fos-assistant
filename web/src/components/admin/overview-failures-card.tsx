@@ -63,7 +63,7 @@ export function OverviewFailuresCard() {
                   {line.mine ? (
                     <Link
                       href={`/admin/executions/${line.id}`}
-                      className="block rounded-md px-2 py-1 hover:bg-muted"
+                      className="block rounded-md px-2 py-1 hover:bg-accent"
                     >
                       {lineText(line)}
                     </Link>

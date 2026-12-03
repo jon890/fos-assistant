@@ -50,12 +50,13 @@ export function markdownComponents(density: MarkdownDensity): Components {
   const size = DENSITY[density];
   const heading = "font-semibold leading-snug first:mt-0";
   return {
+    // 링크는 둘러싼 글자색에 늘 밑줄이다. 안내 색이 본문과 색으로 구분되지 않는다(web/docs/adr/ADR-20261203-warm-palette.md).
     a: ({ children: label, ...props }) => (
       <a
         {...props}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-info underline-offset-2 hover:underline"
+        className="underline underline-offset-2"
       >
         {label}
       </a>
