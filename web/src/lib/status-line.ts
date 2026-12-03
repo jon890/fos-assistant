@@ -39,10 +39,13 @@ export function browserCatalog(items: CatalogItem[]): BrowserCatalog {
 export function isBrowserTool(
   name: string | null,
   catalog: BrowserCatalog | null,
+  site: string | null = null,
 ): boolean {
   if (name === null) return false;
   const bare = bareName(name);
   if (bare === null) return false;
+  // 사이트 연결은 탭을 열었을 때만 도구 줄에 사이트가 있다. 플러그인 연결로 보낸 호출은 브라우저 활동이 아니다(chat-service-connection 「PR5 브라우저 카드」)
+  if (bare === "service_connect") return site !== null && site !== "";
   if (BROWSER_TOOLS.includes(bare)) return true;
   return (
     name.startsWith(MCP_PREFIX) && catalog !== null && catalog.tools.has(bare)

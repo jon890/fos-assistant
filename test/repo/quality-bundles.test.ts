@@ -38,7 +38,8 @@ test("서비스 개념 묶음은 개념마다 문항이 둘 이상이고 꼭 있
   // 새 대화의 에이전트 고르기가 없어져 바꾸기 부탁도 링크 없이 맡긴다(스펙 assistant-hub REQ6, REQ8)
   assert.ok(byConcept("agent_pick").every((question) => listOf(question, "noLinkPrefixes").includes("/new?agent=")), "에이전트 링크를 붙이지 않기");
   assert.ok(byConcept("agent_pick").some((question) => listOf(question, "tools").includes("agent_delegate")), "이름으로 맡기기 문항");
-  assert.ok(byConcept("connection").some((question) => listOf(question, "links").includes("/connections") && listOf(question, "includes").length > 0), "없는 서비스 문항");
+  // 목록에 없는 서비스는 없다고 끝내지 않고, 사이트를 특정하지 못하면 주소를 묻는다(chat-service-connection 설계 「PR2 연결 도구」)
+  assert.ok(byConcept("connection").some((question) => listOf(question, "noTools").includes("service_connect") && listOf(question, "includes").length > 0), "특정할 수 없는 서비스 문항");
   assert.ok(byConcept("connection").every((question) => listOf(question, "absent").some((word) => word.startsWith("연결했"))), "연결했다고 말하지 않기");
   assert.equal(byConcept("model_tier").length, 0, "모델 단계는 대화로 평가하지 않는다(사용자 결정 2026-11-21)");
 });

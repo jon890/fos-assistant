@@ -1,0 +1,24 @@
+## ADR-20261203 / plugin-owned-sites: 플러그인이 맡는 사이트는 선언으로 정하고, 그 사이트의 연결은 브라우저 대신 그 플러그인으로 보낸다
+
+- **status**: `accepted`
+- Date: 2026-12-03
+- **decision-type**: `architecture`
+- **areas**: `connector`, `browser`, `hermes`
+- **현재 규칙의 원본**: [`connectors/README.md`](../../connectors/README.md) 의 assistant.json 절, [서비스 연결 설계](../features/connectors/chat-service-connection/design.md) 의 "PR2 맡는 사이트"
+- **결정**:
+  - 그 서비스 전체를 공식 길로 맡는 플러그인만 `assistant.json` 의 `owned_sites` 에 소문자 호스트를 적는다. 적은 호스트와 그 아래 호스트를 맡는다(스펙 DECISION10, DECISION11). 지금은 Gmail(`mail.google.com`)과 토스증권(`tossinvest.com`)이다.
+  - "내 브라우저" 를 쓰는 플러그인(`owner_browser_env`)은 사이트를 맡지 않는다. 틀린 선언과 두 플러그인이 겹친 호스트는 대시보드 plugin 이 그 칸이나 그 호스트만 버리고 플러그인은 남긴다.
+  - Control Plane 은 플러그인 이름을 모르고 카탈로그의 `owned_sites` 만 본다(rule-65). 대화의 사이트 연결(`service_connect`)은 맡는 사이트로 브라우저를 열지 않고 그 플러그인의 연결 화면으로 보낸다. 열린 뒤 옮겨 간 주소도 다시 본다.
+  - 카탈로그를 읽지 못하면 맡는지 알 수 없으므로 열지 않는다.
+  - 브라우저 도구(열기, 읽기, 사진, 조작)의 같은 판정과 플러그인 연결 카드는 서비스 연결 PR2 후반이 더한다.
+- **맥락**:
+  - 공식 플러그인이 있는 사이트를 브라우저로 로그인하면 같은 서비스에 두 길이 생기고, 관리자가 플러그인을 막아도 브라우저로 돌아갈 수 있다(스펙 DECISION3, DECISION12).
+  - 사이트 이름표를 Control Plane 에 두면 플러그인이 늘 때마다 코드를 고쳐야 한다.
+- **대안 기각**:
+  - **등록 도메인 전체를 맡는다.** Gmail 이 `google.com` 을 맡으면 Google 캘린더처럼 플러그인이 없는 서비스도 브라우저로 갈 수 없다.
+  - **Control Plane 에 사이트와 플러그인의 표를 둔다.** 플러그인 선언과 따로 낡고 rule-65 의 경계를 넘는다.
+  - **브라우저 플러그인의 사이트도 맡게 한다.** 비서의 브라우저 도구가 그 사이트를 쓰지 못해 [ADR-20261129 / plugin-safety-boundary](ADR-20261129-plugin-safety-boundary.md) 의 방향과 부딪친다.
+- **결과**:
+  - 얻는 것: 공식 플러그인이 있는 사이트는 연결이 늘 한 길로 간다. 플러그인을 더할 때 선언만 쓴다.
+  - 감당할 것: 대시보드 plugin 을 Control Plane 보다 먼저 배포해야 맡는 사이트가 보인다. 옛 대시보드 plugin 이면 맡는 사이트가 없는 지금 동작이다(rule-66).
+- **확인 방법**: `hermes/tests/test_connector_owned_sites.py`(선언 검사와 겹침), `CatalogSiteOwnersTest`(호스트 판정), `McpServiceConnectToolTest`, `ServiceConnectsTest`(브라우저를 열지 않음, 옮겨 간 주소, 카탈로그 실패).

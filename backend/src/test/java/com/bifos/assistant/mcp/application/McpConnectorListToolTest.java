@@ -56,7 +56,7 @@ class McpConnectorListToolTest {
         Map<String, Object> definition = tool.definition();
 
         assertThat(definition).containsEntry("name", "connector_list");
-        assertThat((String)definition.get("description")).contains("link", "연결했다고 말하지 않는다", "/connections");
+        assertThat((String)definition.get("description")).contains("link", "연결했다고 말하지 않는다", "service_connect", "공식 웹 주소");
         assertThat(((Map<?, ?>)definition.get("inputSchema")).get("additionalProperties")).isEqualTo(false);
     }
 

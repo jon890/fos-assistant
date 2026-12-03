@@ -157,6 +157,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261202 / memory-supersede](ADR-20261202-memory-supersede.md) | 옛 기억은 지우지 않고 대체 표시 하나로 주입과 검색에서 빼며, 저장할 때 LLM 이 이웃 기억을 덮어쓰지 않는다 | backend, frontend | Accepted. [ADR-20261015 / memory-link](archive/ADR-20261015-memory-link.md) 의 오래 남길 결정을 옮겼다 |
 | [ADR-20261202 / purchase-one-approval](ADR-20261202-purchase-one-approval.md) | 쇼핑 구매는 판매처 단추 한 번으로 승인하고, 주문서까지는 비서가 찾으며, 금액을 확인한 플러그인이 결제 단추를 누른다 | backend, frontend, hermes | Accepted. 아직 구현하지 않았다. [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) 의 결제 단추와 승인 카드, claim 뒤 이어 가기 부분을 대체한다 |
 | [ADR-20261202 / repo-and-runtime-boundary](ADR-20261202-repo-and-runtime-boundary.md) | 저장소 하나에 backend 와 web 을 두고, Control Plane 은 Java 로 만들어 Hermes 를 HTTP 로만 쓴다 | 공통 | Accepted. [ADR-005](archive/ADR-005-기존-개인-저장소의-스택을-그대로-쓴다.md) 의 오래 남길 결정을 옮겼다 |
+| [ADR-20261203 / plugin-owned-sites](ADR-20261203-plugin-owned-sites.md) | 플러그인이 맡는 사이트는 선언으로 정하고, 그 사이트의 연결은 브라우저 대신 그 플러그인으로 보낸다 | backend, hermes | Accepted. [ADR-20261129 / plugin-safety-boundary](ADR-20261129-plugin-safety-boundary.md) 와 함께 읽는다 |
 
 ## 보관
 

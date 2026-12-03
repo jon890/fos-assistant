@@ -67,7 +67,7 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 카드와 플러그인 하나의 연결 화면에 보이는 버전과 "바뀐 점" 절은 [플러그인 버전과 바뀐 점](../plugin-version/README.md) 이 갖는다.
 
 에이전트 상세의 「이 에이전트가 쓰는 연결」 절은 `components/agent/agent-connections-section.tsx` 가 그린다. 주인에게만 보인다.
-계정 연결은 이 절이 하지 않는다. 연결은 「외부 서비스 연결」 화면에서만 하고, 이 절은 이미 연결한 서비스를 붙이고 뗀다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION54).
+계정 연결은 이 절이 하지 않는다. 연결은 "외부 서비스 연결" 화면이나 대화([서비스 연결](../chat-service-connection/README.md))에서 하고, 이 절은 이미 연결한 서비스를 붙이고 뗀다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION54).
 
 | 때 | 보이는 것 |
 | --- | --- |
@@ -490,6 +490,7 @@ Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의
 - `call` 과 `tools` 의 시간 제한과 동시 한도는 `CONNECTOR_CALL_TIMEOUT_SECONDS`, `CONNECTOR_CALL_LIMIT` 이다. 넘거나 차 있으면 기다리지 않고 `unavailable` 이다
 - 카탈로그의 `icon`, `link`, `readme_url`은 Control Plane이 [플러그인 만들기](../../../../connectors/README.md)의 「아이콘과 링크」 규칙으로 다시 검사하고, 어긋난 칸만 null로 읽는다
 - Control Plane은 웹에 `readmeUrl`, `linkKind`를 전달한다. 옛 응답의 README 주소는 null이고, `link_kind`가 없거나 `project`가 아니면 `service`로 읽는다. 목록 카드와 상세 머리는 `link`를 「공식 사이트」 또는 「프로젝트 GitHub」로, `readmeUrl`을 「플러그인 README」로 표시하고 각각 새 탭으로 연다. 두 링크와 카드의 도구 수·위험도별 수는 「자세히」 로 접어 두고 펼쳐야 보인다. 에이전트 화면의 연결 줄에 있는 도구 수도 같다
+- 카탈로그의 `owned_sites` 는 맡는 사이트가 있을 때만 온다. 없거나 모양이 틀리면 빈 목록으로 읽고 플러그인은 카탈로그에 남긴다. 대화의 사이트 연결이 이 칸으로 맡는 플러그인을 찾는다([ADR-20261203 / plugin-owned-sites](../../../adr/ADR-20261203-plugin-owned-sites.md))
 - 카탈로그의 `single_binding` 이 없으면 거짓으로 읽고, boolean 이 아니면 카탈로그 읽기를 실패로 다룬다
 - 카탈로그의 `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 없거나 모양이 틀리면 어느 코드도 받지 않는 것으로 읽고 플러그인은 카탈로그에 남긴다([ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md))
 - 운영 목록에서 빠진 플러그인도 그 profile 에 소유 기록이 남아 있으면 `enabled: false` 를 받고 그 기록이 참조하던 env 를 지운다. 소유 기록도 없으면 끌 것이 없어 `changed: false` 로 성공한다. 카탈로그에서 빠진 연결의 해제와 관리자 다시 확인이 끝까지 가게 하기 위해서다

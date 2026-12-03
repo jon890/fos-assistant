@@ -118,6 +118,7 @@ const KINDS: Record<
       "browser_tab_open",
       "browser_page_act",
       "browser_page_click",
+      "service_connect",
     ],
   },
   computer: { name: "화면 조작", tools: ["computer_use"] },
