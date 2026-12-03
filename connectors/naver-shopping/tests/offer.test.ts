@@ -6,6 +6,7 @@ import { prepareOffer } from "../src/offer.ts";
 import { BROWSER_URL_ENV } from "../src/session.ts";
 import { forgetLeftTabs } from "../src/tab.ts";
 import type { ToolDeps } from "../src/tools.ts";
+import shared from "../../../test/resources/offer-snapshot-v1.json";
 
 const ENV = {
   [BROWSER_URL_ENV]: "http://127.0.0.1:9/gateway-token-0123456789",
@@ -113,6 +114,12 @@ test("판매처마다 상품 화면을 다시 읽어 가격, 옵션, 배송비�
     others: [{ store: "가게C", price_krw: 16000, url: NOT_BUYABLE }],
     defaults: { options: ["담백"], quantity: 2 },
   });
+  // Control Plane 과 대시보드가 검사하는 사례 표의 칸과 같은 칸을 낸다.
+  const sample = shared.cases[0].payload;
+  expect(Object.keys(offer).sort()).toEqual(Object.keys(sample).sort());
+  expect(Object.keys(offer.sellers[0]).sort()).toEqual(
+    Object.keys(sample.sellers[0]).sort(),
+  );
 });
 
 test("바로 살 판매처가 하나도 없으면 카드를 만들지 않는다", async () => {
