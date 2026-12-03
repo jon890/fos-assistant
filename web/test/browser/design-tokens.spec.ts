@@ -107,14 +107,26 @@ test("두 밝기 모드에서 destructive 가 그 위 글자와 화면 바탕 �
   }
 });
 
-/** 글자나 선, 그것이 놓이는 바탕, 넘어야 하는 대비다. 글자는 4.5, 입력칸 테두리와 초점 테두리는 3 이다. */
+/**
+ * 글자나 선, 그것이 놓이는 바탕, 넘어야 하는 대비다. 본문 글자는 7, 그 밖의 글자는 4.5, 입력칸 테두리와 초점 테두리는 3 이다.
+ * 짝은 docs/features/chat/warm-companion/design.md 의 색 토큰 표가 정한다.
+ */
 const CONTRAST_PAIRS: { foregrounds: string[]; backgrounds: string[]; minimum: number }[] = [
   {
-    foregrounds: ["--foreground", "--foreground-soft", "--muted-foreground"],
+    foregrounds: ["--foreground"],
+    backgrounds: ["--background", "--card", "--muted", "--primary-soft", "--accent"],
+    minimum: 7,
+  },
+  {
+    foregrounds: ["--foreground-soft", "--muted-foreground"],
     backgrounds: ["--background", "--card", "--muted"],
     minimum: 4.5,
   },
+  // 옅은 바탕(옅은 주색, 알약, 마우스를 올린 자리) 위의 설명과 시각은 foreground-soft 로 쓴다.
+  { foregrounds: ["--foreground-soft"], backgrounds: ["--primary-soft", "--pill", "--accent"], minimum: 4.5 },
+  { foregrounds: ["--accent-foreground", "--secondary-foreground"], backgrounds: ["--accent", "--secondary"], minimum: 4.5 },
   { foregrounds: ["--primary-foreground"], backgrounds: ["--primary", "--primary-strong"], minimum: 4.5 },
+  { foregrounds: ["--destructive-foreground"], backgrounds: ["--destructive"], minimum: 4.5 },
   { foregrounds: ["--primary-soft-foreground"], backgrounds: ["--primary-soft"], minimum: 4.5 },
   ...["--success", "--warning", "--info", "--destructive"].map((name) => ({
     foregrounds: [name],
@@ -122,6 +134,8 @@ const CONTRAST_PAIRS: { foregrounds: string[]; backgrounds: string[]; minimum: n
     minimum: 4.5,
   })),
   { foregrounds: ["--pill-foreground"], backgrounds: ["--pill"], minimum: 4.5 },
+  // 보조색은 진행 중을 알리는 점과 회전 표시다. 바탕과 면 위에 그린다.
+  { foregrounds: ["--signal"], backgrounds: ["--background", "--card"], minimum: 4.5 },
   { foregrounds: ["--input", "--ring"], backgrounds: ["--background", "--card"], minimum: 3 },
 ];
 
@@ -139,6 +153,63 @@ test("두 밝기 모드에서 글자와 선이 제 바탕과 기준 대비를 �
       ),
     );
     expect(low, `${theme} 에서 대비가 모자란 짝`).toEqual([]);
+  }
+});
+
+/** 그 밝기로 바꾼 뒤 body 바탕과 두 토큰을 읽는다. 색 바뀜의 transition 을 끄고 읽는다. */
+async function readPageColors(page: Page, theme: Theme) {
+  return page.locator("html").evaluate((html, dark) => {
+    html.classList.toggle("dark", dark);
+    document.body.style.transition = "none";
+    const root = getComputedStyle(html);
+    return {
+      body: getComputedStyle(document.body).backgroundColor,
+      background: root.getPropertyValue("--background").trim(),
+      primary: root.getPropertyValue("--primary").trim(),
+    };
+  }, theme === "dark");
+}
+
+test("다섯 화면의 바탕과 주 단추가 그 밝기의 토큰 값이다", async ({ page }) => {
+  // 값을 박지 않고 토큰과 비교한다. 밝기를 바꾸면 화면과 토큰이 함께 바뀌어야 한다(docs/features/chat/warm-companion/spec.md REQ1).
+  for (const path of ["/new", "/settings", "/connections", "/use-cases", "/admin"]) {
+    await page.goto(path);
+    // 휴대폰 폭의 설정 첫 화면은 묶음 목록만 보이고 본문 main 을 숨긴다. 그려짐만 기다린다.
+    await expect(page.locator("main").first()).toHaveAttribute("aria-busy", "false");
+    const light = await readPageColors(page, "light");
+    const dark = await readPageColors(page, "dark");
+    expect(parseRgb(light.background), `${path}: 두 밝기의 --background 가 달라야 한다`).not.toEqual(parseRgb(dark.background));
+    for (const [theme, colors] of [["light", light], ["dark", dark]] as const) {
+      expect(parseRgb(colors.body), `${path} ${theme} 화면 바탕이 --background(${colors.background}) 이어야 한다`).toEqual(
+        parseRgb(colors.background),
+      );
+    }
+  }
+
+  await page.goto("/new");
+  await page.getByRole("textbox", { name: "메시지" }).fill("주색 확인");
+  const send = page.getByRole("button", { name: "보내기" });
+  await expect(send).toBeEnabled();
+  // 앞 화면에서 남은 포인터가 단추 위에 있으면 마우스 올림 색을 읽는다.
+  await page.mouse.move(0, 0);
+  const sendColors = await send.evaluate((button) => {
+    const html = document.documentElement;
+    (button as HTMLElement).style.transition = "none";
+    const read = () => ({
+      background: getComputedStyle(button).backgroundColor,
+      primary: getComputedStyle(html).getPropertyValue("--primary").trim(),
+    });
+    html.classList.remove("dark");
+    const light = read();
+    html.classList.add("dark");
+    const dark = read();
+    html.classList.remove("dark");
+    return { light, dark };
+  });
+  expect(parseRgb(sendColors.light.primary), "두 밝기의 --primary 가 달라야 한다").not.toEqual(parseRgb(sendColors.dark.primary));
+  for (const theme of ["light", "dark"] as const) {
+    const { background, primary } = sendColors[theme];
+    expect(parseRgb(background), `${theme} 보내기 단추 바탕이 --primary(${primary}) 이어야 한다`).toEqual(parseRgb(primary));
   }
 });
 

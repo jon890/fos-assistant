@@ -110,6 +110,15 @@ test("옛 토큰 이름이 globals.css 어디에도 남지 않는다", async () 
   assert.deepEqual(left, [], `남아 있는 옛 토큰: ${left.join(", ")}`);
 });
 
+test("떠 있는 상자의 그림자 토큰을 @theme inline 과 두 밝기에서 선언한다", async () => {
+  // 입력창의 그림자다(docs/features/chat/warm-companion/design.md 의 그림자 토큰 표). 쓰는 화면이 없어도 선언은 남아야 한다.
+  const source = await readFile(GLOBALS_CSS, "utf-8");
+  assert.match(block(source, "@theme inline"), /--shadow-float:\s*var\(--float-shadow\);/, "@theme inline 에 --shadow-float 가 없다");
+  for (const selector of [":root", ".dark"]) {
+    assert.ok(declared(block(source, selector)).has("--float-shadow"), `${selector} 에 --float-shadow 가 없다`);
+  }
+});
+
 test("줄인 움직임 설정을 따르는 블록이 globals.css 에 있다", async () => {
   const source = await readFile(GLOBALS_CSS, "utf-8");
   const start = source.indexOf("@media (prefers-reduced-motion: reduce)");

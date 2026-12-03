@@ -1,0 +1,23 @@
+{
+  "name": "warm-palette",
+  "description": "따뜻한 동반자 팔레트와 모서리, 그림자 토큰을 모든 화면에 들이고 대비를 테스트로 고정한다",
+  "pr_scope": "globals.css 의 색, 모서리, 그림자 토큰을 따뜻한 동반자 값으로 바꾸고 낮은 표면으로 상태를 보이던 곳과 링크를 고쳐 라이트와 다크의 대비를 테스트로 고정한다.",
+  "deferred": [
+    { "what": "PR2 선택 카드와 확인, 승인 단추 묶음(REQ3~REQ6)", "why": "스펙 범위 표가 PR 을 나눴다", "after": "이 PR 머지" },
+    { "what": "PR3 답 안의 정리된 결과(REQ7, REQ8)", "why": "스펙 범위 표가 PR 을 나눴다", "after": "이 PR 머지" },
+    { "what": "PR4 대화 화면의 위 막대, 말풍선, 작업 과정 알약, 입력창, 탭 바(REQ9~REQ11)", "why": "스펙 범위 표가 PR 을 나눴다", "after": "이 PR 머지" }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/chat/warm-companion/spec.md",
+  "design": "docs/features/chat/warm-companion/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": ["REQ1", "REQ2"],
+  "total_phases": 3,
+  "current_phase": 1,
+  "phases": [
+    { "number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ1", "REQ2"] },
+    { "number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ2"] },
+    { "number": 3, "file": "phase-03.md", "execution_profile": "standard", "requirements": ["REQ1", "REQ2"] }
+  ]
+}
