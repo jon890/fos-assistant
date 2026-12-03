@@ -174,14 +174,13 @@ test("긴 설명은 잘리지 않고 모두 보이며 아래 요소를 겹치거
   }));
   expect(size.scrollHeight).toBeLessThanOrEqual(size.clientHeight);
   expect(size.clientHeight).toBeGreaterThan(size.lineHeight * 1.5);
-  // 설명 아래의 상태 표시, 본문, 주 단추가 차례대로 놓이고 카드 안에 있다.
+  // 설명 아래의 상태 표시와 「자세히」 가 차례대로 놓이고 카드 안에 있다.
   const cardBox = (await card.boundingBox())!;
   const boxes = await Promise.all(
     [
       text,
       card.locator("[data-slot=badge]"),
-      card.getByTestId("connector-binding-count"),
-      card.getByTestId("connector-action"),
+      card.getByTestId("connector-details"),
     ].map(async (locator) => (await locator.boundingBox())!),
   );
   for (let i = 1; i < boxes.length; i += 1)
@@ -377,11 +376,13 @@ test("두 화면 폭에서 각 등급 구역의 열 수를 맞추고, 같은 줄
           title: top("[data-slot=card-title]"),
           description: top("[data-slot=card-description]"),
           // 주 단추는 카드 아래에서 잰다. 설명이 길면 카드가 길어져도 단추는 카드 바닥에 붙는다.
-          action:
-            card.bottom -
-            node
-              .querySelector("[data-testid=connector-action]")!
-              .getBoundingClientRect().bottom,
+          // 연결한 카드에는 주 단추가 없다. 연결 확인은 카드를 눌러 들어간 화면에서 한다.
+          action: (() => {
+            const button = node.querySelector("[data-testid=connector-action]");
+            return button
+              ? card.bottom - button.getBoundingClientRect().bottom
+              : null;
+          })(),
           left: card.left,
           top: card.top,
         };
@@ -394,17 +395,19 @@ test("두 화면 폭에서 각 등급 구역의 열 수를 맞추고, 같은 줄
         expect(other.height).toBeCloseTo(item.height, 0);
       expect(item.title).toBeCloseTo(layout[0].title, 0);
       expect(item.description).toBeCloseTo(layout[0].description, 0);
-      expect(item.action).toBeCloseTo(layout[0].action, 0);
+      const withAction = layout.find((other) => other.action !== null);
+      if (item.action !== null && withAction)
+        expect(item.action).toBeCloseTo(withAction.action!, 0);
     }
     expect(new Set(layout.map((item) => item.left)).size).toBe(expectedColumns);
     expect(layout.filter((item) => item.top === layout[0].top)).toHaveLength(
       expectedColumns,
     );
   }
-  // 구역 안은 연결한 것을 먼저, 연결하지 않은 것을 뒤에 둔다.
+  // 구역 안은 연결한 것을 먼저, 연결하지 않은 것을 뒤에 둔다. 연결한 카드에는 주 단추가 없다.
   await expect(
-    stable.getByTestId("connector-action").first(),
-  ).toHaveAccessibleName(/^연결 확인/);
+    stable.getByTestId("connector-card").first().getByTestId("connector-action"),
+  ).toHaveCount(0);
   await expect(
     experimental.getByTestId("connector-action").last(),
   ).toHaveAccessibleName(/^연결하기/);
@@ -464,15 +467,14 @@ test("안정 구역을 먼저, 실험 구역을 뒤에 두고 구역 안은 연�
     await expect(badge).toHaveText(label);
     await expect(badge).toHaveAttribute("data-variant", variant);
   }
-  // 실험 구역에서도 연결한 것은 상태 확인을, 연결하지 않은 것은 연결하기를 그대로 보인다.
+  // 연결한 카드는 연결 확인 단추 없이 카드를 눌러 들어가고, 연결하지 않은 것은 연결하기를 보인다.
   const cards = experimental.getByTestId("connector-card");
-  await expect(cards.nth(0).getByTestId("connector-action")).toHaveAccessibleName(
-    /^연결 확인/,
+  await expect(cards.nth(0).getByTestId("connector-action")).toHaveCount(0);
+  await expect(cards.nth(0).getByTestId("connector-binding-count")).toHaveCount(
+    0,
   );
   await expect(cards.nth(1)).toContainText("지금은 쓸 수 없어요.");
-  await expect(cards.nth(1).getByTestId("connector-action")).toHaveAccessibleName(
-    /^연결 확인/,
-  );
+  await expect(cards.nth(1).getByTestId("connector-action")).toHaveCount(0);
   await expect(cards.nth(2).getByTestId("connector-action")).toHaveAccessibleName(
     /^연결하기/,
   );
@@ -712,33 +714,121 @@ async function openConnection(
   await page.goto(`/connections/${item.id}`);
 }
 
-test("카드의 자세히 안에 버전이 보이고, 도구와 링크가 없는 카드도 버전만으로 자세히가 생긴다", async ({
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 900 },
+]) {
+  test(`폭 ${viewport.width}에서 버전이 제목 옆에 늘 보이고, 누르면 바뀐 점이 카드 안에 펼쳐진다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    const released = connector("released-card", {
+      title: "긴서비스이름".repeat(20),
+      version: "0.3.0",
+      changes: CHANGES,
+      changelogUrl: "https://example.com/release/CHANGELOG.md",
+    });
+    const versionOnly = connector("version-only-card", { version: "0.2.0" });
+    const bare = connector("bare-card");
+    await listConnectors(page, [released, versionOnly, bare]);
+    await page.goto("/connections");
+    const cards = page.getByTestId("connector-card");
+    await expect(cards).toHaveCount(3);
+    const version = cards.nth(0).getByTestId("connector-version");
+    // 펼치지 않아도 제목과 같은 줄에 보인다. 긴 제목은 잘리고 버전은 밀려나지 않는다.
+    await expect(version).toBeVisible();
+    await expect(version).toHaveText(/^v0\.3\.0/);
+    const titleBox = (await cards
+      .nth(0)
+      .locator("[data-slot=card-title]")
+      .boundingBox())!;
+    const versionBox = (await version.boundingBox())!;
+    const cardBox = (await cards.nth(0).boundingBox())!;
+    expect(versionBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
+    expect(versionBox.x + versionBox.width).toBeLessThanOrEqual(
+      cardBox.x + cardBox.width,
+    );
+    expect(Math.abs(versionBox.y - titleBox.y)).toBeLessThan(titleBox.height);
+    // 버전을 누르면 상세 화면으로 가지 않고 최근 바뀐 점이 펼쳐진다.
+    await expect(version).toHaveAttribute("aria-expanded", "false");
+    await expect(cards.nth(0).getByTestId("connector-card-changes")).toHaveCount(
+      0,
+    );
+    await version.click();
+    await expect(page).toHaveURL(/\/connections$/);
+    await expect(version).toHaveAttribute("aria-expanded", "true");
+    const panel = cards.nth(0).getByTestId("connector-card-changes");
+    await expect(panel.getByTestId("connector-change")).toHaveCount(3);
+    await expect(panel.getByTestId("connector-change").nth(0)).toContainText(
+      "0.3.0 · 2026. 12. 3.",
+    );
+    await expect(panel.getByTestId("connector-changelog-link")).toHaveAttribute(
+      "href",
+      "https://example.com/release/CHANGELOG.md",
+    );
+    // 펼친 목록을 눌러도 상세 화면으로 가지 않는다.
+    await panel.getByTestId("connector-change").nth(0).click();
+    await expect(page).toHaveURL(/\/connections$/);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await version.click();
+    await expect(panel).toHaveCount(0);
+    // 바뀐 점이 없으면 버전은 누를 수 없는 글자다. 버전이 없으면 그리지 않는다.
+    const plain = cards.nth(1).getByTestId("connector-version");
+    await expect(plain).toHaveText("v0.2.0");
+    await expect(plain).not.toHaveAttribute("aria-expanded", /.*/);
+    await expect(cards.nth(1).getByTestId("connector-details")).toHaveCount(0);
+    await expect(cards.nth(2).getByTestId("connector-version")).toHaveCount(0);
+  });
+}
+
+test("직접 만든 서비스만 카드에 서비스 열기가 보이고, 잘 아는 서비스의 링크는 자세히 안에 둔다", async ({
   page,
 }) => {
-  const versioned = connector("versioned-card", { version: "0.2.0" });
-  const bare = connector("bare-card");
-  const withTools = connector("tool-card", {
-    version: "0.14.1",
-    tools: [tool("read_one", "READ")],
-  });
-  await listConnectors(page, [versioned, bare, withTools]);
+  await listConnectors(page, [
+    connector("own-card", {
+      link: "https://example.com/own",
+      linkKind: "own",
+      readmeUrl: "https://example.com/own/README.md",
+      myStatus: "READY",
+    }),
+    connector("own-new", {
+      link: "https://example.com/own-new",
+      linkKind: "own",
+    }),
+    connector("known-card", {
+      link: "https://example.com/known",
+      linkKind: "service",
+      myStatus: "READY",
+    }),
+  ]);
   await page.goto("/connections");
   const cards = page.getByTestId("connector-card");
-  await expect(cards).toHaveCount(3);
-  // 버전은 「자세히」 안에 접혀 있다.
-  await expect(cards.nth(0).getByTestId("connector-version")).toBeHidden();
-  await cards.nth(0).getByTestId("connector-details").locator("summary").click();
-  await expect(cards.nth(0).getByTestId("connector-version")).toHaveText(
-    "버전 0.2.0",
+  const own = cards.filter({ hasText: "검사용 own-card" });
+  const service = own.getByTestId("connector-service-link");
+  await expect(service).toBeVisible();
+  await expect(service).toHaveAttribute("href", "https://example.com/own");
+  await expect(service).toHaveAttribute("target", "_blank");
+  await expect(service).toHaveAccessibleName(/서비스 열기.*검사용 own-card.*새 탭/);
+  // 같은 주소를 「자세히」 에 다시 두지 않고 README 만 남긴다.
+  await own.getByTestId("connector-details").locator("summary").click();
+  await expect(own.getByTestId("connector-link")).toHaveCount(0);
+  await expect(own.getByTestId("connector-readme-link")).toBeVisible();
+  // 연결하지 않은 직접 만든 서비스는 서비스 열기와 연결하기를 함께 보인다.
+  const ownNew = cards.filter({ hasText: "검사용 own-new" });
+  await expect(ownNew.getByTestId("connector-service-link")).toBeVisible();
+  await expect(ownNew.getByTestId("connector-action")).toHaveAccessibleName(
+    /^연결하기/,
   );
-  // 버전이 없는 카드에는 버전 줄도 「자세히」 도 없다.
-  await expect(cards.nth(1).getByTestId("connector-details")).toHaveCount(0);
-  await expect(cards.nth(1).getByTestId("connector-version")).toHaveCount(0);
-  await cards.nth(2).getByTestId("connector-details").locator("summary").click();
-  await expect(cards.nth(2).getByTestId("connector-version")).toHaveText(
-    "버전 0.14.1",
+  const known = cards.filter({ hasText: "검사용 known-card" });
+  await expect(known.getByTestId("connector-service-link")).toHaveCount(0);
+  await known.getByTestId("connector-details").locator("summary").click();
+  await expect(known.getByTestId("connector-link")).toHaveAccessibleName(
+    /공식 사이트/,
   );
-  await expect(cards.nth(2).getByTestId("connector-tool-summary")).toBeVisible();
 });
 
 test("연결 화면은 이름 아래 버전과 최근 바뀐 점, 전체 기록 링크를 보인다", async ({

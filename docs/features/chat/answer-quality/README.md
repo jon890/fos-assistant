@@ -77,7 +77,7 @@ Control Plane 이 실행마다 넣는 공통 답변 지침에 「최신 정보�
 
 ## 검색 서비스
 
-어느 검색 서비스를 쓸지는 코드가 아니라 Hermes profile 설정이 정한다. 설정 자리는 `hermes/profile-template/config.yaml.template` 의 주석이, Hermes 의 동작은 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md#웹-검색-서비스) 의 「웹 검색 서비스」 가 갖는다.
+어느 검색 서비스를 쓸지는 코드가 아니라 Hermes profile 설정이 정한다. 설정 자리는 `hermes/profile-template/config.yaml.template` 의 주석이, Hermes 의 동작은 [`settings-api.md`](../../../../hermes/docs/contract/settings-api.md#웹-검색-서비스) 의 "웹 검색 서비스" 가 갖는다.
 
 | 후보 | 차이 |
 | --- | --- |
@@ -89,7 +89,7 @@ OpenAI 내장 검색(`web.search_backend: openai-native`)으로 같은 평가를
 링크가 없는 까닭(서버 검색이 돌지 않았는지, 인용이 응답의 annotation 으로만 오고 본문에 쓰이지 않았는지)은 확인하지 않았다.
 
 **무료 등급의 429 한도는 유료 key 로 넘는다**(2026-11-21, 스펙 DECISION34). 서비스를 고르는 값은 그대로 비워 두고, key 가 있으면 Hermes 가 그 서비스를 먼저 고른다. key 로 부른 호출이 실패하면 그 호출만 무료 등급으로 다시 해 본다(profile 틀의 `web.keyless_rescue`).
-key 는 운영이 profile 의 `.env` 나 Hermes 의 관리용 `.env` 에 넣는다. 저장소와 Control Plane 데이터베이스에는 두지 않는다. Hermes 프로세스의 환경 변수로는 profile 에 보이지 않는다. 어느 key 를 어떤 순서로 고르는지는 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md#웹-검색-서비스) 가 갖는다.
+key 는 운영이 profile 의 `.env` 나 Hermes 의 관리용 `.env` 에 넣는다. 저장소와 Control Plane 데이터베이스에는 두지 않는다. Hermes 프로세스의 환경 변수로는 profile 에 보이지 않는다. 어느 key 를 어떤 순서로 고르는지는 [`settings-api.md`](../../../../hermes/docs/contract/settings-api.md#웹-검색-서비스) 가 갖는다.
 본문 읽기 한 번의 제한 시간은 profile 틀의 `web.extract_timeout` 45초다(Hermes 기본 120초). 느린 페이지 하나가 답을 붙잡지 않고 실패로 돌아와 다른 출처를 읽게 한다.
 처음 정한 20초는 지난 7일 `web_extract` 실패 23건 중 6건을 시간 초과로 끊어 45초로 늘렸다(2026-11-30, 스펙 DECISION33).
 이 제한은 첫 서비스에만 걸린다. key 가 없는 지금은 호출 전체가 45초 안에 끝난다. key 를 넣은 뒤에는 key 서비스가 45초를 넘기면 무료 등급으로 다시 해 보는 시간이 더해진다. 429 를 넘기는 길을 지키려고 다시 해 보기를 끄지 않았다(스펙 DECISION34).

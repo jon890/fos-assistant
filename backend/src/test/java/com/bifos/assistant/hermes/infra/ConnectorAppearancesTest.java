@@ -231,6 +231,8 @@ class ConnectorAppearancesTest {
                 .isEqualTo(new ConnectorAppearance(null, null, LINK, "service"));
         }
         assertThat(new ConnectorAppearance(null, LINK).linkKind()).isEqualTo("service");
+        // 직접 만든 서비스(own)는 그대로 두고 연결 화면 카드가 「서비스 열기」 로 보인다.
+        assertThat(ConnectorAppearances.read(item(null, LINK).put("link_kind", "own")).linkKind()).isEqualTo("own");
     }
 
 

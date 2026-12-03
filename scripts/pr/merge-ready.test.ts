@@ -124,7 +124,7 @@ test("PR 과 main 이 둘 다 마이그레이션을 더했으면 다시 합친�
 
 test("Hermes 계약과 테스트 지원 코드도 양쪽이 바꿨을 때만 다시 합친다", () => {
   const groups: [string, string, string][] = [
-    ["hermes/docs/hermes-contract.md", "test/e2e/fake-hermes/run-routes.ts", "hermes_contract"],
+    ["hermes/docs/contract/runs-api.md", "test/e2e/fake-hermes/run-routes.ts", "hermes_contract"],
     ["test/resources/connector-argument-catalog.json", "test/support/pick-port.ts", "test_support"],
   ];
   for (const [a, b, name] of groups) {

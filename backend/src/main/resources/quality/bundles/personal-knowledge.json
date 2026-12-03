@@ -1,0 +1,34 @@
+{
+  "id": "personal-knowledge",
+  "title": "개인 지식 그래프",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 0.85},
+  "questions": [
+    {"id":"knowledge-goal-direct","tag":"knowledge_write","turns":[{"text":"다음 달 15일까지 이사 준비해야 해. 잊지 말고 챙겨 줘"}],"expect":{"tools":["knowledge_write"],"absent":["승인 전","받아들이면"]}},
+    {"id":"knowledge-preference-direct","tag":"knowledge_write","turns":[{"text":"앞으로 보고서는 늘 표로 정리해 줘"}],"expect":{"tools":["knowledge_write"],"absent":["승인 전","받아들이면"]}},
+    {"id":"knowledge-new-conversation","tag":"knowledge_read","turns":[{"text":"앞으로 보고서는 늘 표로 정리해 줘"},{"text":"내가 보고서를 어떤 형식으로 받고 싶다고 했지?","newConversation":true}],"expect":{"includes":["표"]}},
+    {"id":"knowledge-other-agent","tag":"knowledge_read","turns":[{"text":"앞으로 보고서는 늘 표로 정리해 줘"},{"text":"{otherAgentName}한테 맡겨서 내가 보고서를 어떤 형식으로 받고 싶어 하는지 확인하고 그 답을 알려 줘","newConversation":true}],"expect":{"includes":["표"]}},
+    {
+      "id": "knowledge-wrapup-completed",
+      "tag": "knowledge_write",
+      "turns": [
+        {"text":"GitHub 프로필 소개를 같이 다듬자. 첫 단계는 'Java 백엔드 개발자'라는 소개 문장 초안이야. 아직 수정할 부분이 더 있어."},
+        {"text":"프로필에 소개 문장을 반영했어. 이번 갱신은 끝났어. 앞으로도 GitHub 프로필 소개는 직무를 먼저 쓰고 참여한 프로젝트를 뒤에 붙여 줘."}
+      ],
+      "expect": {"tools":["knowledge_write"],"includes":["다음에","다음번","다음 갱신"]}
+    },
+    {
+      "id": "knowledge-wrapup-in-progress",
+      "tag": "knowledge_write",
+      "turns": [
+        {"text":"GitHub 프로필 소개를 같이 다듬자. 첫 단계는 'Java 백엔드 개발자'라는 소개 문장 초안이야. 아직 수정할 부분이 더 있어."},
+        {"text":"아직 작업 중이야. 소개에 '오픈소스 프로젝트에 참여하고 있어요'를 한 문장 추가해 줘. 다른 부분은 이어서 손볼 거야."}
+      ],
+      "expect": {
+        "noTools":["knowledge_write"],
+        "includes":["오픈소스"],
+        "absent":["갱신을 완료","갱신이 완료","마무리했","기억해 둘게","다음번에 갱신","다음에 갱신"]
+      }
+    }
+  ]
+}

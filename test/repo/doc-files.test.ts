@@ -49,7 +49,7 @@ function featureProblemOf(name: string): string | undefined {
 /** 정해진 이름 밖에 두는 문서와 그 까닭이다. 까닭이 없으면 더하지 않는다. */
 export const EXCEPTIONS: Record<string, string> = {
   "docs/privacy.md": "바깥 주소가 고정이다. Google OAuth 동의 화면이 이 경로를 가리킨다",
-  "hermes/docs/hermes-contract.md": "우리 모듈이 아니라 upstream Hermes 의 동작이고 hermes_contract.py 와 짝이다",
+  "hermes/docs/contract/INDEX.md": "upstream Hermes 의 동작 계약 목록이다",
   "docs/self-hosting.md": "구현 전인 계획서가 이 파일의 환경 변수 표를 고친다. 그 계획이 끝나면 README 와 설정 파일 주석으로 옮긴다",
 };
 
@@ -85,6 +85,8 @@ export function problemOf(file: string): string | undefined {
     // rule-53: 규칙 번호와 목록의 대응은 rule-index.test.ts가 확인한다.
     if (!inDocs[1] && /^code-rules\/(?:INDEX|rule-[1-9]\d*)\.md$/.test(rest)) return undefined;
     if (!inDocs[1] && rest.startsWith("features/")) return featureProblemOf(rest.slice("features/".length));
+    // upstream Hermes 동작 계약은 이 폴더 바로 아래의 목록과 주제 파일에 둔다.
+    if (/^hermes\/docs\/contract\/(?:INDEX|[a-z0-9]+(?:-[a-z0-9]+)*)\.md$/.test(file)) return undefined;
     if (rest.includes("/")) return "docs 아래에 하위 디렉터리를 두지 않는다";
     if ((inDocs[1] ? MODULE_NAMES : ROOT_NAMES).has(rest) || file in EXCEPTIONS) return undefined;
     return "정해진 이름이 아니다. 기능은 docs/features/ 의 기능 파일이나 그 절로 더한다";
@@ -127,11 +129,21 @@ test("예외 목록의 파일이 있다", () => {
   assert.deepEqual(missing, []);
 });
 
+test("Hermes 계약 목록은 같은 폴더의 모든 주제 문서를 한 번씩 가리킨다", () => {
+  const dir = "hermes/docs/contract/";
+  const index = `${dir}INDEX.md`;
+  const files = markdownFiles().filter((file) => file.startsWith(dir) && file !== index);
+  const listed = [...readFileSync(join(REPO_ROOT, index), "utf8").matchAll(/^\| \[[^\]]+\]\(([a-z0-9-]+\.md)\) \|/gm)]
+    .map((match) => dir + match[1]);
+  assert.ok(files.length > 0);
+  assert.deepEqual(listed.sort(), files.sort());
+});
+
 test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파일은 실패한다", () => {
-  for (const file of ["docs/prd.md", "docs/code-architecture.md", "backend/docs/data-schema.md", "web/docs/code-architecture.md", "docs/privacy.md", "docs/adr/INDEX.md", "backend/docs/adr/archive/ADR-006-x.md"]) {
+  for (const file of ["docs/prd.md", "docs/code-architecture.md", "backend/docs/data-schema.md", "web/docs/code-architecture.md", "docs/privacy.md", "docs/adr/INDEX.md", "backend/docs/adr/archive/ADR-006-x.md", "hermes/docs/contract/INDEX.md", "hermes/docs/contract/runs-api.md"]) {
     assert.equal(problemOf(file), undefined, file);
   }
-  for (const file of ["backend/docs/flow.md", "web/docs/flow.md", "web/docs/prd.md", "docs/flow.md", "docs/data-schema.md", "docs/connectors.md", "backend/docs/memory.md", "web/docs/frontend/chat.md", "backend/docs/features/x.md", "notes.md", ".claude/notes.md", "hermes/plugins/x/NOTES.md"]) {
+  for (const file of ["backend/docs/flow.md", "web/docs/flow.md", "web/docs/prd.md", "docs/flow.md", "docs/data-schema.md", "docs/connectors.md", "backend/docs/memory.md", "web/docs/frontend/chat.md", "backend/docs/features/x.md", "notes.md", ".claude/notes.md", "hermes/plugins/x/NOTES.md", "hermes/docs/contract/sub/runs-api.md", "web/docs/contract/runs-api.md"]) {
     assert.notEqual(problemOf(file), undefined, file);
   }
 });

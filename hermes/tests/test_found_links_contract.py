@@ -2,7 +2,7 @@
 
 fos-ctx 는 `web_search` 와 `web_extract` 의 결과 JSON 에서 주소를 뽑아 Control Plane 에 알린다
 (fos-assistant `docs/adr/ADR-20261121-found-link-image-source.md`). 결과 모양이 바뀌면 주소가 뽑히지 않아 비서가 찾은 사진을 쓰지 못하고,
-오류도 나지 않는다. 그래서 Hermes 를 올릴 때 이 검사가 먼저 알린다. 모양의 설명은 `hermes/docs/hermes-contract.md` 의 「웹 도구의 결과」 가 갖는다.
+오류도 나지 않는다. 그래서 Hermes 를 올릴 때 이 검사가 먼저 알린다. 모양의 설명은 `hermes/docs/contract/settings-api.md` 의 「웹 도구의 결과」 가 갖는다.
 
 Hermes 없이 도는 검사는 plugin 의 값이 계약과 같은지만 본다.
 Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.

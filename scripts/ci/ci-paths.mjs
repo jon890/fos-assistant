@@ -32,7 +32,7 @@ export const RULES = [
   [/^hermes\/.*\/skills\/.*\.md$/, ["backend", "e2e", "hermes", "quality"]],
   [/^connectors\/(?!career\/)[^/]+\/(?:.*\/)?skills\/.*\.md$/, ["backend", "e2e", "hermes", "quality"]],
   // Hermes 계약 문서와 커넥터 README 존재 여부는 hermes 테스트의 입력이다.
-  [/^hermes\/docs\/hermes-contract\.md$/, ["hermes"]],
+  [/^hermes\/docs\/contract\/[^/]+\.md$/, ["hermes"]],
   [/^connectors\/(?!career\/)[^/]+\/README\.md$/, ["hermes"]],
   [/^\.github\/CODEOWNERS$/, ["hermes"]],
 
