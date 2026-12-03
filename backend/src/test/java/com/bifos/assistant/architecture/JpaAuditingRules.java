@@ -64,6 +64,7 @@ final class JpaAuditingRules {
         Map.entry("com.bifos.assistant.connector.action.domain.ConnectorActionExecution", new Contract("connector_action_execution", "C")),
         Map.entry("com.bifos.assistant.connector.connection.domain.ConnectorBinding", new Contract("agent_connector_binding", "C")),
         Map.entry("com.bifos.assistant.connector.connection.domain.ConnectorConnection", new Contract("connector_connection", "C")),
+        Map.entry("com.bifos.assistant.connector.offer.domain.ProductOffer", new Contract("product_offer", "C")),
         Map.entry("com.bifos.assistant.crypto.domain.entity.ServerSecret", new Contract("server_secret", "C+U")),
         Map.entry("com.bifos.assistant.crypto.domain.entity.UserDataKey", new Contract("user_data_key", "C")),
         Map.entry("com.bifos.assistant.followup.domain.FollowUp", new Contract("follow_up", "제외")),

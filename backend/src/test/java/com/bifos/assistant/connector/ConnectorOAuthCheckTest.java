@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -24,13 +26,15 @@ import com.bifos.assistant.connector.oauth.application.ConnectorOAuthApps;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthSigner;
 import com.bifos.assistant.connector.oauth.application.ConnectorOAuthTokens;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorTokenController;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.hermes.application.dto.CallResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.VaultAccess;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -71,6 +75,8 @@ class ConnectorOAuthCheckTest {
     private static final String ACCESS_TOKEN = "access-token-for-test-1";
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    private static final Map<String, String> VALUES = Map.of("token", "synthetic-check-token-01");
+
     @Autowired
     ConnectorConnectionService service;
 
@@ -102,6 +108,12 @@ class ConnectorOAuthCheckTest {
     HermesConnectorOAuthClient oauth;
 
     @Autowired
+    ConnectorSecretStore secretStore;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
+
+    @Autowired
     Clock clock;
 
     private AppUser owner;
@@ -111,9 +123,7 @@ class ConnectorOAuthCheckTest {
     @BeforeEach
     void setUp() {
         when(hermes.readCatalog()).thenReturn(List.of(manifest()));
-        when(hermes.callWithVault(eq(CONNECTOR), eq("verify"), any(), any(), any()))
-            .thenReturn(CallResult.success(JSON.createObjectNode()));
-        when(hermes.callWithVault(eq(CONNECTOR), eq("verify"), any(), any()))
+        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any(), any()))
             .thenReturn(CallResult.success(JSON.createObjectNode()));
         // 다른 검사가 남긴 관리자와 섞이지 않게 검사마다 그룹을 따로 쓴다.
         long group = 900_000L + Math.floorMod(UUID.randomUUID().getLeastSignificantBits(), 90_000L);
@@ -136,7 +146,7 @@ class ConnectorOAuthCheckTest {
         assertThat(checked.status()).isEqualTo(ConnectionStatus.READY);
         InOrder order = inOrder(oauth, hermes);
         order.verify(oauth, times(2)).refresh(eq(connection.vault()), eq(CONNECTOR), any());
-        order.verify(hermes).callWithVault(CONNECTOR, "verify", connection.vault(), null, VaultAccess.CURRENT);
+        order.verify(hermes).call(eq(CONNECTOR), eq("verify"), eq(VALUES), isNull(), startsWith(TOKEN_BASE));
     }
 
 
@@ -149,9 +159,9 @@ class ConnectorOAuthCheckTest {
         assertThat(notificationsOf(owner)).hasSize(1).allMatch(Notification::unread);
         stubRefresh(connection, Outcome.OK);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(passage).build();
-        String mark = signer.currentUrl(connection.id()).orElseThrow().substring(TOKEN_BASE.length());
-        // 확인 도구가 도는 시점에 통로가 토큰을 주는지 그 자리에서 본다.
-        when(hermes.callWithVault(eq(CONNECTOR), eq("verify"), any(), any(), any())).thenAnswer(call -> {
+        // 확인 도구가 도는 시점에 본문의 통로 주소가 토큰을 주는지 그 자리에서 본다.
+        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any(), any())).thenAnswer(call -> {
+            String mark = call.<String>getArgument(4).substring(TOKEN_BASE.length());
             mvc.perform(get(mark)).andExpect(status().isOk()).andExpect(jsonPath("$.access_token").value(ACCESS_TOKEN));
             return CallResult.success(JSON.createObjectNode());
         });
@@ -161,7 +171,7 @@ class ConnectorOAuthCheckTest {
         assertThat(checked.status()).isEqualTo(ConnectionStatus.READY);
         assertThat(checked.auth()).isEqualTo(new ConnectionAuth("github", false));
         assertThat(notificationsOf(owner)).hasSize(1).noneMatch(Notification::unread);
-        verify(hermes).callWithVault(CONNECTOR, "verify", connection.vault(), null, VaultAccess.CURRENT);
+        verify(hermes).call(eq(CONNECTOR), eq("verify"), eq(VALUES), isNull(), startsWith(TOKEN_BASE));
     }
 
 
@@ -195,7 +205,7 @@ class ConnectorOAuthCheckTest {
         assertCode(ErrorCode.CONNECTOR_CREDENTIAL_REJECTED);
         assertCode(ErrorCode.CONNECTOR_CREDENTIAL_REJECTED);
 
-        verify(hermes, never()).callWithVault(any(), any(), any(), any(), any());
+        verify(hermes, never()).call(any(), any(), any(), any(), any());
         ConnectorConnection saved = connections.findById(connection.id()).orElseThrow();
         assertThat(saved.status()).isEqualTo(ConnectionStatus.PENDING);
         assertThat(saved.fields().auth()).isEqualTo(new ConnectionAuth("github", true));
@@ -211,7 +221,7 @@ class ConnectorOAuthCheckTest {
 
         assertCode(ErrorCode.CONNECTOR_UNAVAILABLE);
 
-        verify(hermes, never()).callWithVault(any(), any(), any(), any(), any());
+        verify(hermes, never()).call(any(), any(), any(), any(), any());
         ConnectorConnection saved = connections.findById(connection.id()).orElseThrow();
         assertThat(saved.status()).isEqualTo(ConnectionStatus.READY);
         assertThat(saved.updatedAt()).isEqualTo(connection.updatedAt());
@@ -228,7 +238,7 @@ class ConnectorOAuthCheckTest {
 
         assertCode(ErrorCode.CONNECTOR_UNAVAILABLE);
 
-        verify(hermes, never()).callWithVault(any(), any(), any(), any(), any());
+        verify(hermes, never()).call(any(), any(), any(), any(), any());
         assertThat(connections.findById(connection.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
         assertThat(notificationsOf(owner)).isEmpty();
         assertThat(notificationsOf(admin)).hasSize(1)
@@ -244,7 +254,7 @@ class ConnectorOAuthCheckTest {
         assertThat(service.check(principal(), CONNECTOR).status()).isEqualTo(ConnectionStatus.READY);
 
         verify(oauth, never()).refresh(any(), any(), any());
-        verify(hermes).callWithVault(CONNECTOR, "verify", connection.vault(), null);
+        verify(hermes).call(CONNECTOR, "verify", VALUES, null, null);
     }
 
 
@@ -269,7 +279,10 @@ class ConnectorOAuthCheckTest {
     private ConnectorConnection connection(ConnectionAuth auth) {
         ConnectorConnection connection = ConnectorConnection.pending(owner.id(), CONNECTOR, clock.instant());
         connection.connected(new ConnectionFields(Map.of(), Map.of(), auth), clock.instant());
-        return connections.save(connection);
+        ConnectorConnection saved = connections.save(connection);
+        // 값은 암호문 칸에만 있다. refresh token 은 아직 옮기지 않은 연결처럼 OAuth 파일 갈래로 받는다.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> secretStore.seal(saved, VALUES));
+        return saved;
     }
 
 

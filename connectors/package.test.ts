@@ -94,6 +94,30 @@ test("dotenv 차단 옵션과 단일 entry를 실제 빌드와 설치 묶음에 
   ).toBe("sample ready\n");
 });
 
+test("scripts/build.ts 가 없는 플러그인은 공용 빌더로 MCP entry 를 만든다", async () => {
+  const f = await fixture();
+  f.git("rm", "--quiet", "sample/scripts/build.ts");
+  f.git(
+    "-c",
+    "user.name=Bundle test",
+    "-c",
+    "user.email=bundle-test@example.invalid",
+    "commit",
+    "--quiet",
+    "-m",
+    "shared build",
+  );
+  const commit = f.git("rev-parse", "HEAD").trim();
+  await buildPackage(f.root, f.output, commit);
+  await verifyPackage(f.root, f.output, commit);
+  const installed = join(f.output, "hermes/connectors/sample");
+  expect(
+    execFileSync(process.execPath, [join(installed, "dist/sample-mcp.js")], {
+      encoding: "utf8",
+    }),
+  ).toBe("sample ready\n");
+});
+
 const entry = "${CLAUDE_PLUGIN_ROOT}/dist/sample-mcp.js";
 const invalidLaunches: [string, string, unknown][] = [
   ["다른 command", "python3", [entry]],

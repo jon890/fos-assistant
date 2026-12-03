@@ -1,6 +1,6 @@
 # build context 는 저장소 root 다. connectors/ 바로 아래 플러그인과 커리어 모듈 안의 플러그인(connectors/career/plugin)을 함께 묶는다.
 # 복사할 범위는 같은 자리의 Dockerfile.dockerignore 가 정한다.
-FROM oven/bun:1.3.14-alpine@sha256:5acc90a93e91ff07bf72aa90a7c9f0fa189765aec90b47bdbf2152d2196383c0 AS build
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS build
 ARG SOURCE_COMMIT
 WORKDIR /src
 # 소스보다 의존성 층을 먼저 두어 lockfile이 같으면 설치를 재사용한다.

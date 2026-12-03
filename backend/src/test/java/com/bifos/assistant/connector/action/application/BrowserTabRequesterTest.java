@@ -82,6 +82,29 @@ class BrowserTabRequesterTest {
 
 
     @Test
+    @DisplayName("README 이미지 주소에 GitHub 커밋 해시가 있으면 원문이 보이는 승인 카드를 띄운다")
+    @SuppressWarnings("unchecked")
+    void requestsApprovalForReadmeWithGithubCommitImage() {
+        ControlPlaneApprovals approvals = mock(ControlPlaneApprovals.class);
+        when(approvals.request(eq(USER), eq(3L), eq(ControlPlaneActions.BROWSER_PAGE_ACT), anyString(), anyMap()))
+            .thenReturn(new ControlPlaneApprovalRequest(UUID.randomUUID(), true, ActionStatus.PENDING));
+        String readme = "# 사용량\n\n![사용량](https://raw.githubusercontent.com/owner/repo/"
+            + "a1".repeat(20) + "/agent-usage.svg)";
+
+        Map<String, Object> answer = new BrowserTabRequester(approvals).requestAct(USER, 3L,
+            new BrowserActRequest("T1", "S1", "README 편집", "github.com",
+                List.of(new BrowserActRequest.Step(PageStep.type("e1", readme), "README")), null));
+
+        assertThat(answer).containsEntry("status", "approval_requested");
+        ArgumentCaptor<Map<String, String>> args = ArgumentCaptor.forClass(Map.class);
+        verify(approvals).request(eq(USER), eq(3L), eq(ControlPlaneActions.BROWSER_PAGE_ACT), anyString(), args.capture());
+        String card = ControlPlaneActions.cardArgs(ControlPlaneActions.BROWSER_PAGE_ACT,
+            JsonMapper.builder().build().writeValueAsString(args.getValue()));
+        assertThat(card).contains(readme.substring(readme.indexOf("![사용량]"))).doesNotContain("[가림]");
+    }
+
+
+    @Test
     @DisplayName("넣을 글이 카드 가림에 걸리면 카드를 띄우지 않는다")
     void refusesHiddenText() {
         ControlPlaneApprovals approvals = mock(ControlPlaneApprovals.class);

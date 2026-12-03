@@ -28,7 +28,7 @@
 
 ### 직접 입력
 
-처음 한 번만 하면 돼요. Google 계정과, 브라우저와 Node 24 이상이 있는 컴퓨터가 필요해요.
+처음 한 번만 하면 돼요. Google 계정과, 브라우저와 Node 가 있는 컴퓨터가 필요해요. Node 버전은 저장소 root 의 `.tool-versions` 에 적혀 있어요.
 
 #### 1. Google Cloud에서 OAuth client 만들기
 
