@@ -78,6 +78,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261201 / pricing-sync](ADR-20261201-pricing-sync.md) | models.dev 가격표는 Control Plane 이 하루 한 번 받아 쓸 수 있는 디렉터리의 파일로 바꾼다 | Accepted. ADR-004 의 「배포할 때 복사해 읽기 전용으로 붙인다」 를 대체한다 |
 | [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) | 최상위 패키지는 아래에서 위로 한 방향 순서를 따르고 거꾸로 가는 의존은 이동이나 port 로 끊는다 | Accepted. [ADR-068](archive/ADR-068-최상위-패키지는-한-방향-층-순서를-따르고-거꾸로-가는-의존은-port-나-이동으로-끊는다.md) 의 오래 남길 결정을 옮겼다 |
 | [ADR-20261202 / table-drop-steps](ADR-20261202-table-drop-steps.md) | 테이블과 칸은 코드 PR, 배포 확인, DROP PR 순서로 나눠 지운다 | Accepted. [ADR-20261102 / table-reduce-r2](archive/ADR-20261102-table-reduce-r2.md) 의 오래 남길 결정을 옮겼다. 묶음 번호(D1~D6)는 원본과 같다 |
+| [ADR-20261203 / deploy-intake](ADR-20261203-deploy-intake.md) | 배포 중 받지 않기는 DB 의 한 줄과 실행을 여는 세 갈래의 검사로 지킨다 | Accepted. 아직 구현하지 않았다 |
 | [ADR-20261203 / quality-run-slot](ADR-20261203-quality-run-slot.md) | 시나리오와 묶음 평가는 Control Plane의 실행 슬롯 하나를 공유한다 | Accepted. 아직 구현하지 않았다 |
 
 ## 보관
