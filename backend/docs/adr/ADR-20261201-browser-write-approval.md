@@ -1,6 +1,7 @@
 ## ADR-20261201 / browser-write-approval: 「내 브라우저」 범용 도구는 쓰기 단계만 승인 카드로 받고, 쓰기인지는 요소의 성질로 정한다
 
 - **status**: `accepted`
+- **개정(2026-12-03)**: 쓰기 단계는 카드 없이 실행하고 작업 기록에 남긴다. 사람 몫 요소는 결제와 주문만 남는다([ADR-20261203 / money-only-approval](../../../docs/adr/ADR-20261203-money-only-approval.md), 아직 구현하지 않았다).
 - Date: 2026-12-01
 - **decision-type**: `architecture`
 - **areas**: `security`, `browser`
