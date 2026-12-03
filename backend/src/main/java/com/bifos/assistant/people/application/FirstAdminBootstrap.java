@@ -3,6 +3,7 @@ package com.bifos.assistant.people.application;
 import com.bifos.assistant.people.config.FirstAdminProperties;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -53,7 +54,11 @@ public class FirstAdminBootstrap implements ApplicationRunner {
         try {
             registrar.register(properties.email(), properties.displayName(), properties.hermesProfile());
         } catch (ApiException e) {
-            log.warn("첫 관리자를 넣지 못했다 code={}", e.code());
+            if (e.code() == ErrorCode.PERSON_EMAIL_TAKEN || e.code() == ErrorCode.PERSON_PROFILE_TAKEN) {
+                log.info("다른 인스턴스가 먼저 첫 관리자를 넣어 건너뛴다 code={}", e.code());
+            } else {
+                log.warn("첫 관리자를 넣지 못했다 code={}", e.code());
+            }
             return false;
         } catch (DataIntegrityViolationException e) {
             log.info("다른 인스턴스가 먼저 첫 관리자를 넣어 건너뛴다");

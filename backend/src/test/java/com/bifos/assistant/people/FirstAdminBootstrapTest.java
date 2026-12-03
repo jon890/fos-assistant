@@ -127,13 +127,15 @@ class FirstAdminBootstrapTest {
     @DisplayName("넣었을 때도 실패했을 때도 로그에 메일 주소를 남기지 않는다")
     void neverLogsEmail() {
         List<String> messages = new ArrayList<>();
-        try (LogCapture logs = LogCapture.of(FirstAdminBootstrap.class, Level.DEBUG)) {
+        try (LogCapture logs = LogCapture.of(FirstAdminBootstrap.class, Level.DEBUG);
+            LogCapture registrarLogs = LogCapture.of(PersonRegistrar.class, Level.DEBUG)) {
             bootstrapWith(COMPLETE).bootstrap();
             people.deleteAll();
             doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "dashboard is down")).when(profiles).provision(PROFILE);
             bootstrapWith(COMPLETE).bootstrap();
             for (Level level : List.of(Level.DEBUG, Level.INFO, Level.WARN, Level.ERROR)) {
                 messages.addAll(logs.messages(level));
+                messages.addAll(registrarLogs.messages(level));
             }
         }
 
@@ -194,5 +196,24 @@ class FirstAdminBootstrapTest {
         assertThat(laterAdded).isFalse();
         assertThat(people.count()).isOne();
         verify(profiles, times(1)).provision(PROFILE);
+    }
+
+
+    /** 둘이 정말 동시에 넣으면 중복 검사를 함께 지나고, 늦은 쪽은 메일 주소 유일 제약에 걸린다. */
+    @Test
+    @DisplayName("유일 제약에 걸린 인스턴스는 넣지 않고 기동을 이어 간다")
+    void instanceHittingUniqueConstraintSkips() {
+        PersonRegistrar collided = new PersonRegistrar(people, agents, profiles) {
+            @Override
+            public AllowedPerson register(String email, String displayName, String hermesProfile) {
+                people.saveAndFlush(AllowedPerson.of(email, displayName, hermesProfile));
+                return people.saveAndFlush(AllowedPerson.of(email, displayName, "other-" + hermesProfile));
+            }
+        };
+
+        boolean added = new FirstAdminBootstrap(COMPLETE, people, collided).bootstrap();
+
+        assertThat(added).isFalse();
+        assertThat(people.count()).isOne();
     }
 }
