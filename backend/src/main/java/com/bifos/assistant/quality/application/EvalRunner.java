@@ -39,7 +39,6 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.IOException;
 import java.io.InputStream;
@@ -282,18 +281,12 @@ class EvalRunner {
             List<AgentExecution> roots = observer.roots(conversationId);
             executionIds = roots.stream().map(AgentExecution::id).toList();
             // 비우기의 카드 거절이 다시 돌리는 turn 은 문항의 답이 아니라 세기 전에 센다
-            usage = usageReader.read(conversationIdsOf(opened));
-            if (judgedWithoutAnswer(reason, roots)) {
-                // 마지막 실행이 실패해 답을 만들지 못했다. 무료 한도나 제공업체 장애일 수 있어 규칙 미달이 아니라 판정까지 가지 못한 문항으로 센다
+            usage = usageReader.read(opened.setupIds(), conversationId);
+            String unjudged = EvalUsageReader.unjudgedReason(reason, roots, pick.pinned(), usage);
+            if (unjudged != null) {
+                // 실행이 실패했거나 다른 모델로 돈 답은 고정한 모델의 품질이 아니다. 판정까지 가지 못한 문항으로 센다
                 status = EvalItemStatus.FAILED;
-                reason = RUN_FAILED;
-                failures = List.of();
-                answerScore = null;
-            }
-            if (EvalUsageReader.mismatched(pick.pinned(), usage)) {
-                // 다른 모델로 돈 답은 고정한 모델의 품질이 아니다. 판정까지 가지 못한 문항으로 센다
-                status = EvalItemStatus.FAILED;
-                reason = EvalUsageReader.MODEL_MISMATCH;
+                reason = unjudged;
                 failures = List.of();
                 answerScore = null;
             }
@@ -321,20 +314,6 @@ class EvalRunner {
             dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds(),
             answerScore, question.tag(), usage), modelCalls);
         return new QuestionEnd(cleaned, environment);
-    }
-
-
-    /** 규칙 판정으로 미달인데 판정한 대화의 마지막 루트 실행이 실패했는가. 실행이 실패해도 보내기는 끝난 것으로 돌아와 규칙 판정까지 간다. */
-    private static boolean judgedWithoutAnswer(String reason, List<AgentExecution> roots) {
-        return (RULES.equals(reason) || EvalJudge.NO_ANSWER.equals(reason)) && !roots.isEmpty()
-            && roots.getLast().status() == ExecutionStatus.FAILED;
-    }
-
-
-    private static List<Long> conversationIdsOf(QuestionConversations opened) {
-        List<Long> ids = new ArrayList<>(opened.setupIds());
-        ids.add(opened.current());
-        return ids;
     }
 
 

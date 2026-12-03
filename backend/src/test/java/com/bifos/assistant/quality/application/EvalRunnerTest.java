@@ -304,7 +304,7 @@ class EvalRunnerTest {
             return TurnOutcome.DONE;
         });
         ItemUsage usage = new ItemUsage(2, 3, 100, 20, 0L, "USD", List.of(new ServedModel("openrouter", "vendor/model:free", null)), List.of());
-        when(usageReader.read(List.of(CONVERSATION))).thenReturn(usage);
+        when(usageReader.read(List.of(), CONVERSATION)).thenReturn(usage);
 
         runner.run(RUN, 7L, List.of(bundle(null, null)), null, pinned);
 
@@ -322,7 +322,7 @@ class EvalRunnerTest {
     @DisplayName("모델을 고정했는데 다른 모델로 돈 실행이 있으면 답이 맞아도 판정까지 가지 못한 문항(MODEL_MISMATCH)으로 적는다")
     void otherServedModelIsMismatch() {
         ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
-        when(usageReader.read(List.of(CONVERSATION))).thenReturn(new ItemUsage(1, 0, 1, 1, null, null,
+        when(usageReader.read(List.of(), CONVERSATION)).thenReturn(new ItemUsage(1, 0, 1, 1, null, null,
             List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()));
 
         runner.run(RUN, 7L, List.of(bundle(null, null)), null, pinned);
