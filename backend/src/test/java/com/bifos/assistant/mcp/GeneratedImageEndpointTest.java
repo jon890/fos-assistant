@@ -194,7 +194,7 @@ class GeneratedImageEndpointTest {
 
         ChatMessage answer = messages.save(ChatMessage.fromAssistant(conversation.id(), "그렸어요", null, NOW));
         artifactService.recordTurn(conversation.id(), answer.id(), NOW);
-        HttpResponse<String> listed = get("/api/v1/chat/conversations/" + conversation.publicId() + "/messages", owner);
+        HttpResponse<String> listed = get("/api/v1/chat/conversations/" + conversation.publicId() + "/messages/page", owner);
         assertThat(listed.statusCode()).as("응답: %s", listed.body()).isEqualTo(200);
         var image = json.readTree(listed.body()).findParents("foundSourceLinks").stream()
             .filter(node -> "IMAGE".equals(node.path("kind").asString()))
@@ -257,7 +257,7 @@ class GeneratedImageEndpointTest {
 
         AppUser other = users.save(AppUser.of("image-other-" + UUID.randomUUID() + "@example.com", "남", 1L, UserRole.MEMBER));
         assertThat(file(conversation, row.path(), other).statusCode()).as("다른 사용자는 없는 대화와 같다").isEqualTo(404);
-        HttpResponse<String> messages = get("/api/v1/chat/conversations/" + conversation.publicId() + "/messages", other);
+        HttpResponse<String> messages = get("/api/v1/chat/conversations/" + conversation.publicId() + "/messages/page", other);
         assertThat(messages.statusCode()).as("다른 사용자는 메시지 응답으로 지시문을 읽지 못한다").isEqualTo(404);
     }
 

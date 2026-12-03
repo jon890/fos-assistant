@@ -70,13 +70,6 @@ export function fetchLiveImages(conversationId: string): Promise<Response> {
   });
 }
 
-/** 그 대화의 저장된 이력을 읽는다. */
-export function fetchConversationMessages(
-  conversationId: string,
-): Promise<Response> {
-  return fetch(`${conversationPath(conversationId)}/messages`);
-}
-
 /** 그 대화의 저장된 기록을 30개 단위로 읽는다. `query` 는 `cursorQuery` 가 만든 인자다(chat-paging 설계). */
 export function fetchMessagePage(
   conversationId: string,

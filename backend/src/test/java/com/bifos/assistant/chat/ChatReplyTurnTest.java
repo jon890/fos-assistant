@@ -357,7 +357,7 @@ class ChatReplyTurnTest {
 
 
     private ReplyView replyOfLastUser() {
-        List<MessageView> history = controller().messages(access.requireOwn(dad, conversationId).publicId());
+        List<MessageView> history = controller().page(access.requireOwn(dad, conversationId).publicId(), null, null, null, null).messages();
         return history.stream().filter(it -> "USER".equals(it.role())).toList().getLast().reply();
     }
 
