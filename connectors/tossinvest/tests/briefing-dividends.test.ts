@@ -317,6 +317,26 @@ describe("get_briefing_lines 의 배당 줄", () => {
     }
   });
 
+  test("다음 쪽이 끝나지 않아도 다섯 쪽까지만 읽는다", async () => {
+    const fake = new FakeToss();
+    try {
+      fake.on("GET", "/api/v1/holdings", { result: emptyHoldings });
+      noOrders(fake);
+      // 같은 커서를 되풀이해 돌려주는 응답이다.
+      fake.routes.set("GET /api/v1/transactions", () =>
+        transactions([dividend("005930", "KRW", "1", NOW - HOUR)], "same"),
+      );
+      fake.on("GET", "/api/v1/stocks", {
+        result: [stockInfo("005930", "삼성전자")],
+      });
+
+      expect(await lines(fake)).toEqual(["배당 입금: 삼성전자 5원"]);
+      expect(fake.seen("GET", "/api/v1/transactions")).toHaveLength(5);
+    } finally {
+      fake.stop();
+    }
+  });
+
   test("거래내역 첫 쪽이 마감을 넘기면 배당 줄 없이 다른 줄을 낸다", async () => {
     const saved = { ...BRIEFING_BUDGET };
     BRIEFING_BUDGET.optional = 150;

@@ -24,6 +24,8 @@ export type DividendEntry = {
   cancellation: boolean;
 };
 
+/** 배당 거래내역을 읽는 쪽 수 상한이다. 이틀 범위의 배당이 500건을 넘는 일은 드물고, 같은 커서가 되풀이돼도 호출이 늘지 않게 한다. */
+const MAX_PAGES = 5;
 const DECIMAL = /^(\d+)(?:\.(\d+))?$/;
 /** 공식 종목 조회의 `symbols` 한 항목이 받는 글자다. */
 const SYMBOL = /^[A-Za-z0-9.\-]+$/;
@@ -61,7 +63,7 @@ function amountText(amount: string, currency: string) {
 /**
  * 어제와 오늘(Asia/Seoul 결제일)의 배당 가운데 처리 시각이 직전 24시간 안인 것이다. 취소 내역도 든다.
  * 첫 쪽을 읽지 못하거나 예산 마감에 끊기면 null 이라 배당 줄을 내지 않는다.
- * 다음 쪽이 끊기면 이미 읽은 건만 쓴다.
+ * 다음 쪽이 끊기거나 쪽 수 상한(`MAX_PAGES`)에 닿으면 이미 읽은 건만 쓴다.
  */
 export async function recentDividends(
   client: Tossinvest,
@@ -71,7 +73,9 @@ export async function recentDividends(
   const deadline = started + BRIEFING_BUDGET.optional;
   const found: Row[] = [];
   let cursor: string | null = null;
+  let pages = 0;
   do {
+    pages += 1;
     const query = new URLSearchParams({
       transactionTypes: "DIVIDEND",
       from: kstDate(now - DAY_MS),
@@ -93,7 +97,7 @@ export async function recentDividends(
       page?.hasNext === true && typeof page.nextCursor === "string"
         ? page.nextCursor
         : null;
-  } while (cursor !== null && clock.now() < deadline);
+  } while (cursor !== null && pages < MAX_PAGES && clock.now() < deadline);
   return found.filter((transaction) => {
     const time = Date.parse(transaction.transactionTime);
     return (
