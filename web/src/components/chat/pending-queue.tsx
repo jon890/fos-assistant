@@ -52,13 +52,13 @@ export function PendingQueueView({ queue, onCancel, onRelease, busy }: Props) {
           <li
             key={item.id}
             data-testid="pending-item"
-            className="flex min-w-0 items-center gap-2 rounded-full bg-muted pl-3 pr-1"
+            className="flex min-w-0 items-center gap-2 rounded-full bg-accent pl-3 pr-1"
           >
             <span className="min-w-0 flex-1 truncate text-sm">{item.text}</span>
             {item.steering ? (
               <span
                 data-testid="pending-steering"
-                className="shrink-0 text-xs text-muted-foreground"
+                className="shrink-0 text-xs text-foreground-soft"
               >
                 끼우는 중
               </span>

@@ -92,10 +92,10 @@ class BrowserReloginTest {
     @BeforeEach
     void setUp() {
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, sites, gate, logins, new SavedLoginFill(saved, driver, sites),
-            Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
+            mock(ProviderRelogin.class), Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
         tab = new LoginTab("LOGIN", "nid.naver.com", released::incrementAndGet);
         when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0)));
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
         when(saved.open(OWNER, "naver.com")).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
         Predicate<String> none = url -> false;
@@ -227,7 +227,7 @@ class BrowserReloginTest {
         assertThat(relogin.attempt(OWNER, STUCK, 11L).done()).isTrue();
 
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 3)));
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 3, null)));
         assertThat(relogin.attempt(OWNER, STUCK, 12L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
 
         verify(saved, times(2)).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
@@ -235,7 +235,7 @@ class BrowserReloginTest {
         verify(driver, times(1)).open(OWNER, STUCK);
 
         // 1시간이 지나 시도 수가 줄면 다른 실행에서 다시 된다
-        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 2)));
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 2, null)));
         assertThat(relogin.attempt(OWNER, STUCK, 13L).done()).isTrue();
     }
 
@@ -341,8 +341,8 @@ class BrowserReloginTest {
     @Test
     @DisplayName("자리를 잡기 전에 읽은 시도 수가 그사이 상한에 닿았으면 자리를 잡은 뒤 다시 읽어 시도하지 않는다")
     void rereadsTargetAfterSeat() {
-        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 2)),
-            Optional.of(new SavedLoginTarget("nid.naver.com", 3)));
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 2, null)),
+            Optional.of(new SavedLoginTarget("nid.naver.com", 3, null)));
 
         assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
 

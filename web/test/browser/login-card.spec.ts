@@ -188,6 +188,7 @@ async function cardWithLogin(
   page: import("@playwright/test").Page,
   first: object,
   answers: object[],
+  expand = true,
 ) {
   const created = await page.request.post("/api/chat", {
     data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
@@ -226,7 +227,7 @@ async function cardWithLogin(
   await expect(card).toContainText("네이버 로그인이 필요해요");
   // 대화를 열 때 이미 있던 카드는 접혀 있다
   await expect(card).toHaveAttribute("data-expanded", "false");
-  await card.getByRole("button", { name: "로그인하기" }).click();
+  if (expand) await card.getByRole("button", { name: "로그인하기" }).click();
   return { card, posts, closes };
 }
 
@@ -565,3 +566,67 @@ test("간편 로그인 선택지에서 사이트 아이디를 고르면 칸을 �
   await expect(again.getByTestId("login-card-options")).toHaveCount(0);
   expect(methods).toEqual([{ name: "모모", label: "모모로 로그인" }]);
 });
+
+test("기억한 간편 로그인이면 선택지 없이 「모모로 로그인할게요」 를 보이며 한 번만 고르고, 서버가 선택지를 돌려주면 선택지를 보인다", async ({ page }) => {
+  const methods: unknown[] = [];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/handoffs/${ID}/login/method`, async (route) => {
+    methods.push(route.request().postDataJSON());
+    await held;
+    // 화면에 같은 글의 단추가 없어 서버가 선택지를 다시 돌려준다
+    return route.fulfill({ json: { ...STATE, options: [{ name: "Zeta", label: "Continue with Zeta" }], method: null } });
+  });
+  const { card } = await cardWithLogin(page, { ...STATE, method: { name: "모모", label: "모모로 로그인" } }, []);
+
+  await expect(card.getByTestId("login-card-method")).toHaveText("모모로 로그인할게요");
+  await expect(card.getByTestId("login-card-options")).toHaveCount(0);
+  await expect(card.getByLabel("아이디")).toHaveCount(0);
+  await expect.poll(() => methods).toEqual([{ name: "모모", label: "모모로 로그인" }]);
+  release();
+
+  const choices = card.getByTestId("login-card-options");
+  await expect(choices.getByRole("button")).toHaveText(["네이버 아이디로", "Zeta로"]);
+  await expect(card.getByTestId("login-card-method")).toHaveCount(0);
+  expect(methods).toHaveLength(1);
+});
+
+test("기억한 간편 로그인을 고르는 요청이 실패하면 다시 누를 단추를 보인다", async ({ page }) => {
+  let calls = 0;
+  await page.route(`**/handoffs/${ID}/login/method`, (route) => {
+    calls += 1;
+    return calls === 1
+      ? route.fulfill({ status: 409, json: { code: "BROWSER_LOGIN_BUSY", message: "busy" } })
+      : route.fulfill({
+          json: { ...STATE, options: [], provider: { site: "momo-id.net", siteName: "momo-id.net", name: "모모" }, tab: "POP1" },
+        });
+  });
+  const { card } = await cardWithLogin(page, { ...STATE, method: { name: "모모", label: "모모로 로그인" } }, []);
+
+  await card.getByRole("button", { name: "모모로 다시 로그인" }).click();
+
+  await expect(card.getByTestId("login-card-provider")).toHaveText("모모 계정으로 로그인");
+  expect(calls).toBe(2);
+});
+
+test("기억한 간편 로그인이 있어도 접힌 카드는 고르지 않고, 펼친 뒤에 한 번 고른다", async ({ page }) => {
+  const methods: unknown[] = [];
+  await page.route(`**/handoffs/${ID}/login/method`, (route) => {
+    methods.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { ...STATE, options: [], provider: { site: "momo-id.net", siteName: "momo-id.net", name: "모모" }, tab: "POP1" },
+    });
+  });
+  const { card } = await cardWithLogin(page, { ...STATE, method: { name: "모모", label: "모모로 로그인" } }, [], false);
+  // 대화를 열기만 해서는 로그인 탭을 열거나 승인 요청을 보내지 않는다
+  await page.waitForTimeout(500);
+  expect(methods).toEqual([]);
+
+  await card.getByRole("button", { name: "로그인하기" }).click();
+
+  await expect(card.getByTestId("login-card-provider")).toHaveText("모모 계정으로 로그인");
+  expect(methods).toEqual([{ name: "모모", label: "모모로 로그인" }]);
+});
+

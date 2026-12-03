@@ -18,6 +18,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
@@ -52,7 +53,7 @@ class SavedLoginFillTest {
     @BeforeEach
     void setUp() {
         when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 3)));
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 3, null)));
         when(saved.open(OWNER, "naver.com")).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             "fos-test-user".getBytes(StandardCharsets.UTF_8), "fos-test-secret-Vb8".getBytes(StandardCharsets.UTF_8))));
         when(sites.loginForUser(anyLong())).thenReturn(url -> false);
@@ -92,5 +93,20 @@ class SavedLoginFillTest {
 
         verify(driver, never()).fill(anyLong(), any(), any(), any());
         verify(saved, never()).open(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인 방식만 있는 줄은 넣을 값이 없어 다시 요청에도 계정 로그인에도 넣지 않고 기록과 시도를 남기지 않는다")
+    void methodOnlyRowIsNotFilled() {
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0,
+            LoginMethod.provider("카카오로 로그인", "카카오", List.of()))));
+
+        assertThat(fill.card(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS)).isEmpty();
+        assertThat(fill.provider(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS, true)).isEmpty();
+
+        verify(saved, never()).open(anyLong(), anyString());
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+        verify(saved, never()).record(anyLong(), anyString(), any(), any());
     }
 }

@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -48,6 +49,7 @@ class HttpHermesConnectorGuardHttpTest {
     private HttpHermesConnectorClient client;
     private int status = 200;
     private boolean blocked;
+    private volatile boolean dropped;
     private String answer = "{\"ok\":true,\"result\":{\"accepted\":true}}";
 
     @TempDir
@@ -66,6 +68,9 @@ class HttpHermesConnectorGuardHttpTest {
             try {
                 if (blocked) {
                     release.await(5, TimeUnit.SECONDS);
+                }
+                if (dropped) {
+                    return;
                 }
                 byte[] response = answer.getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(status, response.length);
@@ -191,6 +196,31 @@ class HttpHermesConnectorGuardHttpTest {
 
 
     @Test
+    @DisplayName("준비 도구의 선언된 거절만 코드와 복구 어휘를 넘기고 다른 단계, SDK 거절, 모양이 다른 코드는 넘기지 않는다")
+    void prepareToolRejectionCarriesDeclaredCode() {
+        answer = "{\"ok\":false,\"error\":\"unavailable\",\"stage\":\"prepare_tool\","
+            + "\"code\":\"DEMO_OPTION_MISMATCH\",\"recovery\":\"fix_input\"}";
+        var rejected = client.prepare("test-profile", "demo", "tool", "{}");
+        assertThat(rejected.error()).isEqualTo(ConnectorCallError.UNAVAILABLE);
+        assertThat(rejected.detail().code()).isEqualTo("DEMO_OPTION_MISMATCH");
+        assertThat(rejected.detail().recovery()).isEqualTo(ConnectorRecovery.FIX_INPUT);
+        // 옛 plugin 은 복구 어휘를 싣지 않는다. 코드만 넘긴다.
+        answer = "{\"ok\":false,\"error\":\"unavailable\",\"stage\":\"prepare_tool\",\"code\":\"DEMO_SOLD_OUT\"}";
+        rejected = client.prepare("test-profile", "demo", "tool", "{}");
+        assertThat(rejected.detail().code()).isEqualTo("DEMO_SOLD_OUT");
+        assertThat(rejected.detail().recovery()).isNull();
+        for (String other : new String[] {
+            "{\"ok\":false,\"error\":\"unavailable\",\"stage\":\"support\",\"code\":\"DEMO_SOLD_OUT\"}",
+            "{\"ok\":false,\"error\":\"unavailable\",\"stage\":\"prepare_tool\",\"code\":\"sdk_invalid_params\"}",
+            "{\"ok\":false,\"error\":\"unavailable\",\"stage\":\"prepare_tool\",\"code\":\"-\"}",
+            "{\"ok\":false,\"error\":\"unavailable\",\"stage\":\"prepare_tool\",\"code\":\"account 000007\"}"}) {
+            answer = other;
+            assertThat(client.prepare("test-profile", "demo", "tool", "{}").detail()).as(other).isNull();
+        }
+    }
+
+
+    @Test
     @DisplayName("준비 HTTP는 기존 본문으로 인자를 보내고 결과를 strict하게 읽는다")
     void preparePreservesArgumentsAndRejectsDuplicateResult() {
         answer = "{\"ok\":true,\"result\":{\"v\":1,\"executionArgs\":{},\"summary\":{}}}";
@@ -214,6 +244,23 @@ class HttpHermesConnectorGuardHttpTest {
         assertThatThrownBy(() -> client.executeApproved("test-profile", "demo", "tool", execution))
             .isInstanceOf(ConnectorExecutionUnknown.class);
         assertThat(calls.get()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("승인 실행의 429와 응답 없이 끊긴 연결은 UNKNOWN이며 다시 전송하지 않는다")
+    void executeRateLimitAndLostResponseHaveNoRetry() throws Exception {
+        var execution = execution();
+        status = 429;
+        assertThatThrownBy(() -> client.executeApproved("test-profile", "demo", "tool", execution))
+            .isInstanceOf(ConnectorExecutionUnknown.class);
+        assertThat(calls.get()).isEqualTo(1);
+
+        // 요청을 받은 뒤 답하지 않고 연결을 닫는다. 실행이 나갔는지 모르는 응답 유실이다.
+        dropped = true;
+        assertThatThrownBy(() -> client.executeApproved("test-profile", "demo", "tool", execution))
+            .isInstanceOf(ConnectorExecutionUnknown.class);
+        assertThat(calls.get()).isEqualTo(2);
     }
 
 
