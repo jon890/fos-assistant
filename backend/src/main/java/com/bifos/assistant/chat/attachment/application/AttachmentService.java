@@ -155,6 +155,10 @@ public class AttachmentService {
                     bytes = MpoJpegNormalizer.normalize(bytes);
                 } else {
                     bytes = AttachmentDocuments.acceptBody(documentType, bytes);
+                    // CP949 CSV 를 UTF-8 로 바꾸면 한글이 2바이트에서 3바이트가 되어 상한을 넘을 수 있다
+                    if (bytes.length > properties.maxBytes()) {
+                        throw new ApiException(ErrorCode.VALIDATION_FAILED, "the document is larger than the limit");
+                    }
                 }
                 byteSize = bytes.length;
             } catch (IOException ex) {

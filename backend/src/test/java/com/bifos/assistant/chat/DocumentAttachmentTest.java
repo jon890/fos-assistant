@@ -149,6 +149,21 @@ class DocumentAttachmentTest {
 
 
     @Test
+    @DisplayName("상한 안의 CP949 CSV 라도 UTF-8 로 바꾼 본문이 상한을 넘으면 행과 파일 없이 거절한다")
+    void rejectsCsvThatOutgrowsTheLimitAfterConversion() throws Exception {
+        // 「가」 는 CP949 로 2바이트, UTF-8 로 3바이트다. 올린 본문은 상한과 같고 바꾼 본문은 1.5배다
+        byte[] body = "가".repeat(Math.toIntExact(properties.maxBytes() / 2)).getBytes(Charset.forName("x-windows-949"));
+        assertThat((long)body.length).isEqualTo(properties.maxBytes());
+
+        HttpResponse<String> response = upload("큰표.csv", "text/csv", body);
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+        assertThat(json.readTree(response.body()).path("code").asString()).isEqualTo("VALIDATION_FAILED");
+        assertThat(attachments.findByConversationIdOrderByIdAsc(conversationId)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("일반 ZIP 을 .docx 로, 지원하지 않는 형식을 올리면 행과 파일 없이 거절한다")
     void rejectsWrongDocumentsWithoutRowsOrFiles() throws Exception {
         for (HttpResponse<String> response : List.of(

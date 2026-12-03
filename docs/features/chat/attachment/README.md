@@ -411,7 +411,7 @@ sequenceDiagram
 
 | 무엇 | 어떻게 되나 |
 | --- | --- |
-| 받는 형식 | 올린 이름의 확장자 `pdf`, `docx`, `pptx`, `xlsx`, `md`, `txt`, `csv` 로 정하고 본문 머리로 확인한다. PDF 는 `%PDF-`, MD, TXT, CSV 는 NUL 없는 UTF-8 이다. CSV 만 UTF-8 이 아니면 CP949(엑셀의 기본 CSV 저장)로 읽어 UTF-8 로 바꿔 저장하고, 크기도 바꾼 본문으로 적는다. DOCX, PPTX, XLSX 는 ZIP 중앙 디렉터리에 `[Content_Types].xml` 과 각각 `word/document.xml`, `ppt/presentation.xml`, `xl/workbook.xml` 이 있어야 하고 압축은 풀지 않는다. 어긋나면 `VALIDATION_FAILED` 이고 행과 파일을 남기지 않는다 |
+| 받는 형식 | 올린 이름의 확장자 `pdf`, `docx`, `pptx`, `xlsx`, `md`, `txt`, `csv` 로 정하고 본문 머리로 확인한다. PDF 는 `%PDF-`, MD, TXT, CSV 는 NUL 없는 UTF-8 이다. CSV 만 UTF-8 이 아니면 CP949(엑셀의 기본 CSV 저장)로 읽어 UTF-8 로 바꿔 저장하고, 크기도 바꾼 본문으로 적는다. 바꾼 본문이 크기 상한을 넘으면 거절한다. 한글 몇 글자만 든 아주 짧은 CP949 CSV 는 그 바이트가 UTF-8 로도 읽혀 바꾸지 않고 저장될 수 있다. DOCX, PPTX, XLSX 는 ZIP 중앙 디렉터리에 `[Content_Types].xml` 과 각각 `word/document.xml`, `ppt/presentation.xml`, `xl/workbook.xml` 이 있어야 하고 압축은 풀지 않는다. 어긋나면 `VALIDATION_FAILED` 이고 행과 파일을 남기지 않는다 |
 | 사진 전용 처리 | 줄인 사본, 원본 조회(`attachment_inspect`), 이미지 파트, 답장 집기, 관찰, 원고의 사진 순번은 사진만 본다 |
 | 실행 입력 | 사진 구역 뒤에 "[이 대화의 문서 참조]" 구역을 둔다. 몇 번째 문서인지, 실행 공간의 파일 경로, 올린 이름, 형식을 적고 셸이나 파일 도구로 읽게 한다. 보관이 끝난 문서는 보관 종료로 적는다. 순번은 사진과 따로 센다. 문서가 없으면 구역을 넣지 않는다 |
 | 내려받기 | 문서에는 `Content-Disposition: attachment` 와 `X-Content-Type-Options: nosniff` 를 단다. 화면은 대화 안에서 펼치지 않고 파일 이름과 형식의 칩으로 내려받게 한다 |
