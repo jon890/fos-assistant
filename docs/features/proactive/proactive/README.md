@@ -143,7 +143,7 @@ sequenceDiagram
 
 경로는 `ProactiveCheckController`, `ProactiveScheduleController`, `ProactiveCheckReportController` 가 갖는다.
 상태 조회와 수동 시작, 일정 켜기는 요청자가 그 에이전트로 대화를 시작할 수 있어야 한다(`AgentService.requireStartable`). 일정 조회와 끄기는 읽기 권한만 본다. 다른 사용자의 보고를 열면 404 다.
-시작 계기는 단추의 `MANUAL`, 매일 깨우기의 `SCHEDULED`(`ProactiveCheckService.startScheduled`), 사건 감지의 `EVENT`(`ProactiveCheckService.startEvent`), 아침 브리핑의 `BRIEFING`(`ProactiveCheckService.startBriefing`)이다. 옛 자동 실행의 `AUTONOMY` 계기와 그 줄은 지웠다. 상태 조회와 일정 응답의 「마지막 살펴보기」 는 계기를 가리지 않는 마지막 줄이다.
+시작 계기는 단추의 `MANUAL`, 매일 깨우기의 `SCHEDULED`(`ProactiveCheckService.startScheduled`), 사건 감지의 `EVENT`(`ProactiveCheckService.startEvent`), 아침 브리핑의 `BRIEFING`(`ProactiveCheckService.startBriefing`), 개인 지식 처음 채우기의 `KNOWLEDGE_SEED`(`ProactiveCheckService.startKnowledgeSeed`, [개인 지식 그래프](../personal-knowledge/README.md))다. 옛 자동 실행의 `AUTONOMY` 계기와 그 줄은 지웠다. 상태 조회와 일정 응답의 "마지막 살펴보기" 는 `KNOWLEDGE_SEED` 를 뺀 마지막 줄이다.
 점검 저장과 `task_run.proactive_check_id` 연결은 Hermes 호출 전 같은 짧은 트랜잭션에서 끝낸다.
 
 | 경우 | 응답 |
