@@ -138,18 +138,12 @@ class ConnectorOAuthLaunchTest(VaultKeyTest):
         response, _ = self.call_with(vault="c1", oauth="current")
         self.assertEqual(response.status_code, 400)
 
-    def test_pending_call_uses_pending_files_without_the_current_vault(self):
-        """`oauth: "pending"` 은 대기 보관 파일 값과 대기 통로 주소로 돌고, 본 자리 보관 파일이 없어도 된다."""
+    def test_pending_call_is_refused_and_current_still_reads_the_files(self):
+        """대기 보관 파일을 읽던 `oauth: "pending"` 은 400 이다. 옮기기 전 연결의 `current` 는 지금처럼 파일을 읽는다(PR1b 호환)."""
         self.bound()
         self.write_oauth()
-        self.store._begin("c7", DEMO, {"scope": "a"}, "github")
-        pending = self.store._read_oauth("c7", pending=True)
-        self.store._fill_pending("c7", pending["nonce"], {"refresh_token": "ghr_p", "granted_scopes": [],
-                                                          "token_url": PENDING_URL})
-        response, env = self.call_with(vault="c7", oauth="pending")
-        self.assertEqual(response.status_code, 200, response.body)
-        self.assertEqual((env[TOKEN_ENV], env["DEMO_SCOPE"]), (PENDING_URL, "a"))
-        self.assertNotIn("DEMO_TOKEN", env)
+        response, _ = self.call_with(vault="c1", oauth="pending")
+        self.assertEqual(response.status_code, 400)
         response, env = self.call_with(vault="c1", oauth="current")
         self.assertEqual((env[TOKEN_ENV], env["DEMO_TOKEN"]), (TOKEN_URL, DEMO_VALUE))
         response, env = self.call_with(vault="c1")
