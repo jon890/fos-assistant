@@ -243,7 +243,7 @@ manifest 와 맞는 서버 항목은 그 플러그인이 `errors` 표에 선언�
 - 허락은 그 허락을 준 승인 줄(`connector_action`)의 허락 칸이 갖는다. 허락의 번호(`grantId`)는 그 승인 줄의 번호이고, 상시 허락과 대화 허락의 번호는 서로의 거두기에 통하지 않는다([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md))
 - 상시 허락은 그 사용자가 그 플러그인의 그 도구에 준 것 가운데 거두지 않았고 기간이 남은 것이다. 선언이 `"grant": false` 인 도구는 남은 허락이 있어도 보지 않는다. 원래 도구 이름을 확인하지 못한 호출은 허락이 없는 것으로 판정한다
 - 대화 허락은 그 실행의 대화와 에이전트에 준 것 가운데 거두지 않았고 기간이 남았고 대화가 지워지지 않은 것이다. 지운 에이전트를 정리해 승인 줄의 에이전트가 빈 허락은 어느 실행에도 통하지 않고 목록에도 없다. 밖으로 나가는 도구는 남은 허락이 있어도 보지 않는다. 대화나 에이전트가 없는 실행은 허락이 없는 것으로 판정한다
-- 플러그인의 `execution_guard.prepare_tool` 을 부른 호출은 판정 전에 금융 준비(`ConnectorFinancialIntake`)로 넘긴다. 같은 `dedupe_key` 의 금융 줄이 이미 있으면 처음 판정을 이르게 돌려주지 않고 같은 길로 보내 같은 승인 번호로 답한다. 인자는 `{v: 1, tool, args}` 로 엄격히 읽고, `tool` 이 선언의 `operations` 에서 `CREATE` 나 `CANCEL` 이며 종류가 `ORDER` 일 때만 넘긴다. 답은 언제나 막힘이고, 상한 거절과 같은 의도 차단을 빼면 거절은 어느 검사에 걸렸는지 밝히지 않는다(답의 종류는 [토스증권 플러그인](../tossinvest-connector/README.md)이 갖는다). 살펴보기 트리(`ProactiveCheckGuard.checkOf`, 매일 깨우기 포함) 안의 호출은 넘기지 않고 줄 없이 막는다. 살펴보기가 아닌 일반 예약 작업의 호출은 승인 줄을 만든다([ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md))
+- 플러그인의 `execution_guard.prepare_tool` 을 부른 호출은 판정 전에 금융 준비(`ConnectorFinancialIntake`)로 넘긴다. 같은 `dedupe_key` 의 금융 줄이 이미 있으면 처음 판정을 이르게 돌려주지 않고 같은 길로 보내 같은 승인 번호로 답한다. 인자는 `{v: 1, tool, args}` 로 엄격히 읽고, `tool` 이 선언의 `operations` 에서 `CREATE` 나 `CANCEL` 이며 종류가 `ORDER` 일 때만 넘긴다. 답은 언제나 막힘이고, 같은 의도 차단을 빼면 거절은 어느 검사에 걸렸는지 밝히지 않는다(답의 종류는 [토스증권 플러그인](../tossinvest-connector/README.md)이 갖는다). 살펴보기 트리(`ProactiveCheckGuard.checkOf`, 매일 깨우기 포함) 안의 호출은 넘기지 않고 줄 없이 막는다. 살펴보기가 아닌 일반 예약 작업의 호출은 승인 줄을 만든다([ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md))
 - `PURCHASE` 도구는 `FINANCIAL` 과 같이 직접 호출을 `RISK_NOT_OPEN` 으로 거절하고 상시 허락과 대화 허락을 만들지 않는다. 금융 보호 선언의 `operations` 에 든 도구만 연다(선언 검사가 본다).
 - 금융 준비 도구가 `attended_only` 이고 호출한 실행이 사람이 없는 실행이면 금융 준비로 넘기지 않고 아래 판정이 `ATTENDED_ONLY` 로 거절한다. 같은 키의 금융 줄이 이미 있는 다시 오기는 지금처럼 금융 준비가 맡는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md))
 - `attended_only` 를 선언한 도구를 사람이 없는 실행이 부르면 위험도와 상관없이 `ATTENDED_ONLY` 로 거절하고 승인 줄을 만들지 않는다. 사람이 없는 실행은 호출한 실행의 트리 루트 줄의 `agent_execution.unattended` 가 참인 것이다. 예약 작업 turn, 먼저 살펴보기 turn(매일 깨우기와 사건 감지 포함), 그 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. 순서는 `RISK_NOT_OPEN` 뒤, 아래 살펴보기 읽기 경계 앞이다. Control Plane 은 boolean 이 아닌 값을 참으로 읽는다([ADR-20261110 / naver-shopping-connector](../../../adr/ADR-20261110-naver-shopping-connector.md))
@@ -303,7 +303,7 @@ manifest 와 맞는 서버 항목은 그 플러그인이 `errors` 표에 선언�
 | 상황 | 처리 |
 | --- | --- |
 | 같은 승인을 두 번 누른다 | 둘째는 `CONNECTOR_ACTION_NOT_PENDING` 이다. 실행은 한 번이다 |
-| 「내 브라우저」 를 쓰는 플러그인의 줄을 승인했는데 브라우저를 켜지 못한다 | 승인 트랜잭션 전에 켜 보고(`ConnectorApprovalBrowser`), 못 켜면 409 `CONNECTOR_BROWSER_UNAVAILABLE` 이다. 줄은 `PENDING` 그대로라 다시 승인할 수 있고, 승인 피드백 사건도 생기지 않는다. 기능이 꺼졌으면 `BROWSER_DISABLED` 다. 브라우저를 쓰지 않는 상한 변경 줄은 켜지 않는다([browser-cowork 스펙](../../browser/browser-cowork/spec.md) 의 REQ2) |
+| "내 브라우저"를 쓰는 플러그인의 줄을 승인했는데 브라우저를 켜지 못한다 | 승인 트랜잭션 전에 켜 보고(`ConnectorApprovalBrowser`), 못 켜면 409 `CONNECTOR_BROWSER_UNAVAILABLE` 이다. 줄은 `PENDING` 그대로라 다시 승인할 수 있고, 승인 피드백 사건도 생기지 않는다. 기능이 꺼졌으면 `BROWSER_DISABLED` 다([browser-cowork 스펙](../../browser/browser-cowork/spec.md) 의 REQ2) |
 | 실행 요청이 시간 안에 답하지 않거나 연결이 끊긴다 | `UNKNOWN`. 다시 실행하지 않는다 |
 | 도구가 `errors` 표에서 `outcome_unknown` 인 코드로 끝난다 | `UNKNOWN`. 다시 실행하지 않는다. 그 코드와, 선언한 `retry_key` 의 값 하나를 `result_text` 에 남겨 자동 turn 입력에 싣는다([ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md)). 에이전트가 그 값을 실어 같은 도구를 다시 부르면 상시 허락과 대화 허락을 보지 않고 새 승인을 받는다 |
 | 실행을 보낸 뒤 서버가 다시 뜬다 | 기동 정리(`ConnectorActionSweeper`)가 `EXECUTING` 을 `UNKNOWN` 으로 바꾸고 대화에 전한다 |
@@ -383,7 +383,6 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 - 다른 사용자의 줄은 `CONNECTOR_ACTION_NOT_FOUND` 다. 관리자도 같다
 - 대화의 승인 줄 목록과 그 줄의 승인·거절 응답에서 원고 저장 job 이 연결된 줄은 `contentDraft` 요약을 싣는다. 일반 줄은 null 이다. 화면이 응답으로 자기 줄을 바꿔도 원고 카드로 남게 하기 위해서다. 요약의 칸과 화면 동작은 [원고 MCP 도구와 화면 연결](../../chat/content-draft/README.md#mcp-도구와-화면-연결) 이 갖는다
 - 공개 승인 API 는 Control Plane 동작의 줄(`connector_id` 가 `fos-assistant` 이고 도구 이름과 등록 이름이 맞는 줄, `ControlPlaneActions.owns`)을 가장 먼저 `ControlPlaneApprovals` 로 보낸다. 커넥터 실행 없이 그 동작(예약 작업 지우기 등)을 한 번 하고, 허락 입력은 `VALIDATION_FAILED` 다. 카드 제목과 인자 이름표는 `ControlPlaneActions` 의 정책이다([서비스 개념 설계](../../agent/service-concepts/design.md) 의 「지우기 승인 카드」)
-- 공개 승인 API 는 주문 상한 변경 줄(`limit_kind` 를 적은 줄)을 금융 주문 승인보다 먼저 상한 변경 승인(`FinancialLimitChanges`)으로 보낸다. 허락 입력은 `VALIDATION_FAILED` 다([ADR-20261015 / financial-user-limits](../../../adr/ADR-20261015-financial-user-limits.md))
 - 공개 승인 API 는 저장 위험도가 `FINANCIAL` 인 줄을 금융 승인(`ConnectorFinancialApproval`)으로 보낸다. 주인이 아니면 없는 줄과 같은 응답을 먼저 내고, 주인이면 상시 허락이나 대화 허락을 보낸 요청을 `VALIDATION_FAILED` 로 거절한다. 그 뒤 금융 승인이 저장한 snapshot 을 다시 검증한다
 - 금융 줄의 응답은 `financial` 요약(계좌 순번, 동작, 종목, 방향, 수량이나 금액, 가격, 통화, 주문 유형, 정규화)을 싣는다. 계좌 순번은 저장 scope 의 값이다. 저장한 내용을 열지 못하면 `available` 이 거짓이고 화면은 승인 단추를 그리지 않는다. 금융 줄이 아니면 null 이다. 금융 줄은 묶지 않고 「모두 승인」 에 넣지 않는다
 - 부른 쪽은 이미 처리된 요청(409 `CONNECTOR_ACTION_NOT_PENDING`)과 승인했지만 실행하지 않은 요청(200 과 끝난 줄의 `status`)을 구분한다
@@ -445,7 +444,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 
 | 단계 | 네이버 블로그 원고 임시저장 | 토스 주문 | Gmail 보내기와 답장 |
 | --- | --- | --- | --- |
-| 지금 운영 | 열려 있다. assistant.json 의 snapshot capability 는 `{compile:true,start:true,status:true}` 다. 배포 뒤 실제 계정 확인은 아래 체크리스트가 갖는다 | 열림. 관문의 운영 값(key 파일, 허용 목록, 0 이 아닌 상한)이 채워졌을 때 열린다. 모델이 부른 준비 도구는 금융 준비로 넘어가고, 실행 도구를 직접 부른 호출은 `RISK_NOT_OPEN` 이다 | 열려 있다 |
+| 지금 운영 | 열려 있다. assistant.json 의 snapshot capability 는 `{compile:true,start:true,status:true}` 다. 배포 뒤 실제 계정 확인은 아래 체크리스트가 갖는다 | 열림. 관문의 운영 값(key 파일, 허용 목록)이 채워졌을 때 열린다. 모델이 부른 준비 도구는 금융 준비로 넘어가고, 실행 도구를 직접 부른 호출은 `RISK_NOT_OPEN` 이다 | 열려 있다 |
 | 준비 | `content_draft_preview` 가 원고 revision, 사진 원본 바이트, 바인딩 버전을 고정한 불변 snapshot 을 만든다. 같은 revision 과 권한 지문이면 같은 snapshot 이다. [불변 preview snapshot](../../chat/content-draft/README.md#불변-preview-snapshot) | 준비 도구(`READ`, `none`)를 `POST /api/connectors/{id}/prepare` 로 한 번 부르고 원래 인자, 실행 인자, summary, scope 를 암호화한 snapshot 으로 저장한다. [금융 실행 내용의 저장과 검증](#금융-실행-내용의-저장과-검증) | 따로 없다. 모델이 보낸 인자 원문(`args_json`)과 그 해시(`args_sha256`)를 승인 줄에 저장한다. [승인의 불변식](#승인의-불변식) |
 | 승인하는 사람 | 연결 주인이 그 대화의 원고 카드에서 canonical 미리보기와 포함·빠진 사진을 보고 승인한다 | 연결 주인이 그 대화의 승인 카드에서 계좌 순번과 저장 요약을 보고 승인한다. 요약을 열지 못하면 승인하지 못한다 | 연결 주인이 그 대화의 승인 카드에서 받는 사람, 제목, 본문 원문을 보고 승인한다. 가려지는 글이 하나라도 있으면 승인하지 못한다(`hidden_args`) |
 | 상시 허락, 대화 허락 | 둘 다 받지 않는다. 승인 줄을 `always` 로 저장하고 「N건 모두 승인」 에도 넣지 않는다 | 둘 다 받지 않는다. `FINANCIAL` 은 `always` 다 | 둘 다 받지 않는다. `grant: false` 이고 `conversation_grant` 를 선언하지 않는다 |
@@ -581,7 +580,6 @@ Hermes와 SDK로 보내는 원문 해시는 암호화 전 UTF-8 바이트의 소
 DB에는 이 값을 적지 않는다. 금융 줄의 `args_sha256`, `execution_args_sha256`, `scope_sha256`, `request_key`는 `FinancialDigest`의 keyed hash다.
 keyed hash는 운영 비밀 key 파일과 칸 이름으로 만든 HMAC-SHA256이며 `k1` 접두, key 식별자 8글자, 앞 27바이트의 16진수로 64글자다.
 DB만 읽은 사람이 인자 후보를 대입해 맞혀 보지 못하게 하려는 것이다. key 파일이 없거나, keyed hash 이전 protocol(`approval-claim-v1`)이나 이전 key로 만든 PENDING·EXECUTING·UNKNOWN 줄이 남았으면 금융 관문이 닫힌다. 지금 protocol(`approval-claim-v2`)과 지금 key로 만든 줄, 끝난 줄은 보지 않으므로 첫 실제 호출 뒤 재기동해도 관문이 다시 열린다.
-하루 상한 합계는 같은 날의 이전 protocol 줄과 이전 key 줄도 센다. 이전 protocol 줄은 평문 SHA-256으로 대조하고, 이전 key 줄은 AAD로 묶은 암호문을 열어 금액을 읽는다.
 key를 바꾸면 같은 의도도 request_key가 달라지므로 이전 key의 열린 줄이 끝날 때까지 닫는다. 근거는 [ADR-20261013 / financial-digest-key-rotation](../../../../backend/docs/adr/ADR-20261013-financial-digest-key-rotation.md)이 갖는다.
 request_key의 원재료는 사용자, 플러그인, 도구와 실행 args의 정규화한 문자열 필드로 만든다. 연결 번호는 넣지 않는다.
 scope arg, market, currency와 원래 orderId는 포함하고 clientOrderId와 expected_order는 제외한다.
@@ -730,14 +728,12 @@ executeApproved를 각각 한 번 호출한다. 승인 때 prepare를 다시 부
 ticket은 승인 만료와 60초 중 빠른 쪽까지이며 75초는 execute HTTP 읽기 제한이다.
 
 `ConnectorFinancialGate`는 준비·승인·claim이 함께 지나는 운영 관문이다. 설정은 `assistant.connector.financial`이고 기본값은 모두 닫힌 쪽이다.
-금융 실행 전체를 켜고 끄는 설정은 따로 두지 않는다. 허용 목록이 비었거나 상한이 0이면 주문이 거절되고, keyed hash key 파일(`digest-key-file`)을 읽지 못하면 관문 전체가 닫힌다.
+금융 실행 전체를 켜고 끄는 설정은 따로 두지 않는다. 허용 목록이 비었으면 주문이 거절되고, keyed hash key 파일(`digest-key-file`)을 읽지 못하면 모든 금융 주문이 거절된다.
 key 파일이 운영에서 금융을 여는 마지막 잠금이다. key를 쓰는 request_key와 해시 단계 없이 금융이 열리지 않게 코드로 막는다.
-준비는 prepare 전에 key 파일과 계좌 허용 목록을, 저장 잠금 아래에서 한 건과 하루 상한을 본다.
+준비는 플러그인을 부르기 전에 key 파일과 계좌 허용 목록을 보고, 저장 잠금 아래에서 key 파일과 열린 옛 줄을 다시 확인한다.
 허용 목록은 계좌와 그 계좌를 쓰는 사용자의 메일을 묶은 항목이다. 세 단계 모두 그 계좌의 항목이 있고 그 메일이 줄 주인의 메일인지 본다. 형식은 [토스증권 플러그인](../tossinvest-connector/README.md)의 「매매 개방 조건」이 갖는다.
-승인은 잠금 아래에서 세 검사를 모두 다시 보고, claim은 ticket 소비 직전에 key 파일과 저장 scope의 계좌와 그 주인을 본다.
+승인은 잠금 아래에서 key 파일과 저장 scope의 계좌와 그 주인을 다시 보고, claim은 ticket 소비 직전에 key 파일과 저장 scope의 계좌와 그 주인을 본다.
 주문서 준비(`CHECKOUT`)에는 key 파일과 같은 의도 검사를 적용한다. 주문서의 최종 금액은 승인한 예상 합계와 비교한다. [네이버 쇼핑 설계](../naver-shopping/design.md)의 「결과 판정(REQ12, PR3b)」 이 규칙을 갖는다.
-하루 합계는 KST 하루에 승인으로 넘어간 같은 통화의 EXECUTING·SUCCEEDED·UNKNOWN 주문을 센다. 취소는 새로 쓰는 금액이 없어 금액 상한과 하루 합계 밖에 두고 key 파일과 계좌 허용 목록만 본다. 하루 합계에는 금액이 있는 주문만 더한다. 금액을 미리 알 수 없는 시장가 수량 주문과 일반 정정은 거절한다.
-조건주문은 leg 마다 수량 × max(주문가, 감시가) 를 한 건 금액으로 보고, 두 leg(OCO, OTO)는 큰 값을 쓴다. 생성은 그 금액을, 정정은 바뀐 뒤 금액을 하루 합계에 그대로 더하고 원주문 금액을 빼지 않는다(사용자 결정 2026-11-12). 주문가가 없는 시장가 조건주문은 거절하고 조건 취소는 금액이 없다.
 
 `ConnectorFinancialConflicts`는 준비·승인·claim이 함께 쓰는 같은 의도 검사다.
 사용자 잠금 아래 동일 request_key의 PENDING·EXECUTING·UNKNOWN을 차단하며 자기 action은 제외한다.
@@ -774,18 +770,16 @@ request_key는 연결 번호 대신 플러그인 이름을 넣는다. 계좌는 
 대화 삭제는 지금처럼 목록에서 대화를 숨긴다.
 purge는 메시지와 첨부를 정리하면서 두 플러그인 테이블의 개인 본문도 지운다.
 `connector_action`의 인자·결과와 key 참조, `connector_action_execution`의 실행 인자·요약·범위와 key 참조를 NULL로 비운다.
-상태·시각·도구·위험도·해시·ticket·중복 방지 식별자와 금융 상한 변경의 종류·요청값·이전값은 보존한다.
+상태, 시각, 도구, 위험도, 해시, ticket과 중복 방지 식별자는 보존한다.
 
-실행과 복구, 금융 하루 상한 계산에 필요한 줄은 본문 삭제만 미룬다.
+실행과 복구에 필요한 줄은 본문 삭제만 미룬다.
 그 대화의 메시지와 첨부 및 지울 수 있는 다른 승인 줄은 함께 정리한다.
 
 | 승인 줄 | 본문을 지우는 때 |
 | --- | --- |
 | `PENDING`, `EXECUTING`, `UNKNOWN`, `WAITING` | 그 상태를 벗어난 뒤. `UNKNOWN`이 해소되지 않으면 본문도 계속 남음 |
-| `FINANCIAL`의 `SUCCEEDED`이며 승인 시각이 KST 오늘 이후인 줄 | 하루 상한 합계가 더는 읽지 않는 다음 KST 날짜부터 |
 | 나머지 판정·승인 줄 | 대화 purge 때 |
 
-금융 하루 상한과 같은 `decided_at` 기준을 사용하므로 당일 성공 본문을 먼저 지워 후속 금융 주문을 막거나 상한 합계를 빠뜨리지 않는다.
 승인·claim과 같은 사용자 잠금 안에서 대화 잠금을 잡고 지울 줄을 다시 고른다.
 부모 승인 줄과 실행 원장의 본문 삭제는 같은 트랜잭션으로 커밋한다.
 

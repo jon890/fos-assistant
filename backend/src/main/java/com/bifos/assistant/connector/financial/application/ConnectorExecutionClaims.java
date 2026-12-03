@@ -60,11 +60,8 @@ public class ConnectorExecutionClaims {
                 conflicts.requireAvailable(row.requestKey(), action.id());
                 // 승인 뒤 재기동으로 key 파일 설정을 비웠거나 계좌를 목록에서 뺐으면 ticket 을 소비하지 않는다.
                 gate.requireOpen();
-                // 승인 뒤 계좌 주인이 상한을 낮췄으면 소비 전에 막는다. 상한 변경도 위에서 잠근 사용자 행을 잠그므로 그 순간에 커밋된 값을 본다.
-                // 자기 EXECUTING 줄은 하루 합계에서 빼고, 하루는 합계가 주문을 묶는 승인 시각의 서비스 시간대의 날짜로 센다.
                 if (snapshot.expectedTotalKrw().isEmpty()) {
                     gate.requireScope(payload.userId(), snapshot.scopeJson());
-                    gate.requireWithinLimits(payload.userId(), action.id(), snapshot.executionArgsJson(), action.decidedAt());
                 }
                 row.consumeTicket(payload.ticketId(), now.truncatedTo(ChronoUnit.MICROS));
                 tickets.beforeCommit(action, payload);

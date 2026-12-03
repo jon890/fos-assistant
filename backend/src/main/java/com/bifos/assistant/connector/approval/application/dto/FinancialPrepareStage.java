@@ -71,8 +71,6 @@ public enum FinancialPrepareStage {
     CONFLICT_PENDING_ELSEWHERE,
     /** 같은 주문 의도의 승인 줄이 대화 없는 실행에서 승인을 기다린다. 카드와 알림이 없어 찾으라고 안내할 곳이 없으므로 밝히지 않는다. */
     CONFLICT_PENDING_UNSEEN,
-    /** 상한 판정 전에 실행 인자의 금액 모양이 맞지 않는다. 상한에 걸린 것은 이 단계가 아니다. */
-    LIMITS,
     /** 저장한 snapshot 에 key 번호가 없다. */
     CONTENT_KEY;
 
