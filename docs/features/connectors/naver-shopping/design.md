@@ -348,7 +348,7 @@ sequenceDiagram
 
 ### 「내 브라우저 열기」
 
-대화 위 옆 패널에 그 탭을 띄운다. 처음에는 `/browser?tab=<id>` 를 새 창으로 열었고 [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/ADR-20261112-handoff-drawer.md) 가 패널로 바꿨다. 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 「대화 위 화면」 이 갖고, 새 창은 패널의 「새 창으로 열기」 로 남는다.
+대화 위 옆 패널에 그 탭을 띄운다. 처음에는 `/browser?tab=<id>` 를 새 창으로 열었고 [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/archive/ADR-20261112-handoff-drawer.md) 가 패널로 바꿨다. 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면" 이 갖고, 새 창은 패널의 "새 창으로 열기" 로 남는다.
 화면이 처음 받은 `tabs` 사건에 그 탭이 있으면 웹이 화면 입력 `tab` 을 한 번 보내 그 탭으로 옮긴다. 없으면(사람이 닫았거나 브라우저를 껐다 켬) 지금 탭에 머문다. 새 서버 경로는 없다.
 
 ### 남긴 탭 정리와 최종 호스트
@@ -955,7 +955,7 @@ sequenceDiagram
 | DECISION13 | 넘기기를 둘 자리 | 같은 호출의 판정 줄(`connector_action`)에 칸 넷 | 작성자 | 테이블을 늘리지 않는다. 판정 줄이 이미 사용자, 에이전트, 대화, 실행, 플러그인을 갖고 dedupe key 로 hook 의 호출과 하나로 맞는다 |
 | DECISION14 | 카드를 닫는 때 | 그 대화에서 사람이 보낸 다음 turn 이 시작될 때(결과 전달 같은 자동 turn 은 제외, 2026-11-12). 사건으로 알려 `chat` 이 `connector` 를 모르게 한다. **2026-11-28 대체됨: [휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 「넘기기의 상태」** | 작성자 | spec DECISION24. `connector` 가 이미 `chat` 을 import 해 직접 부르면 순환이다 |
 | DECISION15 | 남긴 탭을 닫는 때 | 플러그인의 다음 탭 열기 도구가 새 탭을 열기 전에 | 작성자 | 다음 호출은 새 turn 에서 오므로 사람의 일은 끝났다. 탭 id 를 Control Plane 에 묻지 않아 플러그인이 중계 밖에 닿지 않는다 |
-| DECISION16 | 「내 브라우저 열기」 | 새 창으로 `/browser?tab=` 을 열고 웹이 첫 `tabs` 사건에서 그 탭으로 옮긴다. 새 창 부분은 [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/ADR-20261112-handoff-drawer.md) 가 대화 위 옆 패널로 대체했다 | 작성자 | 대화 화면을 떠나지 않는다. 화면 중계에 탭 고르기 입력이 이미 있어 서버 경로가 늘지 않는다 |
+| DECISION16 | "내 브라우저 열기" | 새 창으로 `/browser?tab=` 을 열고 웹이 첫 `tabs` 사건에서 그 탭으로 옮긴다. 새 창 부분은 [ADR-20261112 / handoff-drawer](../../../../web/docs/adr/archive/ADR-20261112-handoff-drawer.md) 가 대화 위 옆 패널로 대체했다 | 작성자 | 대화 화면을 떠나지 않는다. 화면 중계에 탭 고르기 입력이 이미 있어 서버 경로가 늘지 않는다 |
 | DECISION17 | 확인 창(#702) | 플러그인이 읽는 탭은 닫기로 넘기고, 그 밖의 탭은 화면이 창을 보이고 사람이 고른다 | 사용자 2026-11-10(방향을 정함, 나눔은 작성자) | 읽는 탭은 사람이 보지 않고, 넘긴 탭은 사람의 탭이다. 플러그인이 넘긴 탭의 창을 누르지 않는다 |
 | DECISION18 | 주문서 승인의 틀 | 금융 보호 선언(`execution_guard`)과 준비·승인·ticket·claim 을 그대로 쓰고 종류 `CHECKOUT` 을 더한다 | 작성자 | 서버가 만든 요약 카드, 승인 때와 실행 직전의 다시 판정, 한 번 실행, 결과 불명의 `UNKNOWN` 이 이미 그 틀에 있다. 새 길을 두면 같은 보호를 두 벌 만든다 |
 | DECISION19 | 채우기 도구의 위험도 | 새 위험도 `PURCHASE` | 사용자 2026-11-13 | 토스 하루 합계와 연결 화면의 금융 주문 상한 칸은 `FINANCIAL` 줄만 쓴다 |

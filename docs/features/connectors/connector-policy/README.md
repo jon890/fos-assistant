@@ -27,7 +27,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 3. 그 답이 아직 받지 않은 앞 기록이거나 이전 버전으로 숨었으면 대화 맨 아래에 그린다. 패널로 보내지 않는다.
 
 위 막대 한 줄은 기다리는 승인을 센다. 누르면 셈에 패널에만 있는 것(넘기기, 다른 대화에서 기다리는 것)이 없을 때 패널을 열지 않고 대화 안의 맨 위 승인 카드로 간다. 새 승인 줄이 생겨도 패널을 저절로 열지 않는다(사용자 2026-12-02). 이 대화의 승인 알림으로 들어오면 패널을 열지 않고 그 승인 카드로 가며, 다른 대화에서 기다리는 것이 있을 때만 "할 일" 탭을 연다.
-처음부터 끝나 있던 원고 저장("끝난 저장 N건 보기")만 옆 패널의 "할 일" 탭에 남는다. 탭과 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면" 과 [ADR-20261113 / todo-tab](../../../../web/docs/adr/ADR-20261113-todo-tab.md) 이 갖는다.
+처음부터 끝나 있던 원고 저장("끝난 저장 N건 보기")만 옆 패널의 "할 일" 탭에 남는다. 탭과 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면" 과 [ADR-20261204 / side-panel-tasks](../../../../web/docs/adr/ADR-20261204-side-panel-tasks.md) 이 갖는다.
 코드는 `components/chat/approval-list.tsx`(상태를 드는 훅 `useApprovalList`)가 갖는다.
 
 | 때 | 화면 |
