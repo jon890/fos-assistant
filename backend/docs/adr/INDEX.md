@@ -7,7 +7,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 
 | 식별자 | 제목 | 상태 |
 | --- | --- | --- |
-| [ADR-002](ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) | 사용자마다 profile 을 나누되 AI 계정은 가족이 함께 쓴다 | Accepted. profile 을 사용자마다 하나 둔다는 부분은 ADR-007 이, 금액을 계산할 수 없다는 부분은 ADR-004 가 대체한다. AI 계정 함께 쓰기에는 [ADR-20261201 / personal-subscription](../../../docs/adr/ADR-20261201-personal-subscription.md) 이 개인 구독 예외를 둔다(아직 구현하지 않았다) |
+| [ADR-002](ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) | 사용자마다 profile 을 나누되 AI 계정은 가족이 함께 쓴다 | Accepted. 에이전트와 profile 의 관계는 [ADR-20261204 / agent-profile-binding](ADR-20261204-agent-profile-binding.md) 이 정한다. 금액을 계산할 수 없다는 부분은 ADR-004 가 대체한다. AI 계정 함께 쓰기에는 [ADR-20261201 / personal-subscription](../../../docs/adr/ADR-20261201-personal-subscription.md) 이 개인 구독 예외를 둔다(아직 구현하지 않았다) |
 | [ADR-003](ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md) | Memory 권한은 요청자가 볼 수 있는 항목만 주입해 강제한다 | Accepted. 토큰의 사용자를 먼저 정한다는 부분은 ADR-032 가 대체한다 |
 | [ADR-004](ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md) | 구독제에서도 실행 비용을 API 가격으로 환산해 보인다 | Accepted. 가격표를 배포할 때 복사해 읽기 전용으로 붙인다는 부분은 [ADR-20261201 / pricing-sync](ADR-20261201-pricing-sync.md) 가 대체한다 |
 | [ADR-008](ADR-008-스트리밍은-보여주기용이고-저장은-실행-결과로-한다.md) | 스트리밍은 보여주기용이고 저장은 실행 결과로 한다 | Accepted |
@@ -17,12 +17,12 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-013](ADR-013-실행-사건은-우리-모델로-정규화해-저장한다.md) | 실행 사건은 우리 모델로 정규화해 저장한다 | Accepted. 사건을 스트림에서 옮겨 적는 경로에 한 번에 받는 경로를 더하는 부분은 ADR-090 가 정한다 |
 | [ADR-014](ADR-014-실제-청구액과-환산액을-나눠-적는다.md) | 실제 청구액과 환산액을 나눠 적는다 | Accepted |
 | [ADR-015](ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md) | Memory 는 항상 넣는 층과 제목만 넣는 층으로 나눠 실행에 주입한다 | Accepted. ADR-003 의 조회 방식을 보완. `always_inject` 칸은 ADR-052 이 `retrieval` 로 넓힌다. 짧은 개인 `SEARCH` 항목의 본문을 싣는 예외는 [ADR-20261008 / memory-facts](../../../docs/adr/ADR-20261008-memory-facts.md) 이 둔다. 색인 층을 질문 관련도로 고르는 것은 [ADR-20261015 / memory-hybrid-selection](ADR-20261015-memory-hybrid-selection.md) 이 정한다 |
-| [ADR-018](ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md) | 사용자 추가는 홈서버 작업 없이 Control Plane 이 끝까지 한다 | Accepted. 여는 경로를 둘로 한정한다는 서술은 당시의 맥락이다. 첫 로그인의 모델 읽기는 ADR-030 이 대체한다 |
+| [ADR-018](ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md) | 사용자 추가는 홈서버 작업 없이 Control Plane 이 끝까지 한다 | Accepted. 여는 경로를 둘로 한정한다는 서술은 당시의 맥락이다. 첫 로그인은 모델을 읽기 전에 기본 비서를 등록한다 |
 | [ADR-019](ADR-019-페르소나는-hermes-가-갖고-control-plane-은-화면만-준다.md) | 페르소나는 Hermes 가 갖고 Control Plane 은 화면만 준다 | Accepted. plugin 소유는 ADR-041 이 대체한다 |
 | [ADR-020](ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md) | 사진은 공유 디렉터리에 두고 에이전트가 파일로 읽는다 | Accepted. 대화 본문에 사진을 싣지 못한다는 맥락은 [ADR-20261009 / native-image-input](ADR-20261009-native-image-input.md) 이 바꾼다. 저장 경로는 ADR-091 이 사용자별 디렉터리로 바꾼다 |
 | [ADR-021](ADR-021-중지한-답은-멈춘-자리까지-남긴다.md) | 중지한 답은 멈춘 자리까지 남긴다 | Accepted. ADR-008 에 예외를 둔다 |
 | [ADR-028](ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md) | 결과물은 사용자의 대화 폴더에 MCP 도구로 쓴다 | Accepted. MCP 토큰이 정한 사용자는 ADR-032 가 대체한다 |
-| [ADR-029](ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) | 에이전트 도구는 Control Plane 이 등급으로 판정하고 Hermes 설정 API 로 쓴다 | Accepted. ADR-007 에 더한다. 연결용 에이전트의 도구 목록은 ADR-044 와 ADR-045 가 대체했고, 그 예외 부분은 ADR-083 이 대체한다 |
+| [ADR-029](ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) | 에이전트 도구는 Control Plane 이 등급으로 판정하고 Hermes 설정 API 로 쓴다 | Accepted. Control Plane 이 도구를 켤 권한을 판정한다. 연결용 에이전트의 도구 목록은 ADR-044 와 ADR-045 가 대체했고, 그 예외 부분은 ADR-083 이 대체한다 |
 | [ADR-031](ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) | MCP 호출의 부모 실행은 profile 플러그인이 서명한 루트 session 으로 찾는다 | Accepted. ADR-017 의 부모 잇기를 정한다. 일부는 ADR-032 가 대체한다. 하위 에이전트 session 의 주인은 ADR-037 이 정한다 |
 | [ADR-032](ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) | MCP 토큰은 profile 을 증명하고 실제 사용자는 부모 실행에서 정한다 | Accepted. ADR-003, ADR-017, ADR-028 의 요청자 판정과 ADR-031 의 일부를 대체한다. 하위 에이전트 session 의 요청자는 ADR-037 이 대체한다 |
 | [ADR-033](ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md) | 사용자가 에이전트를 만들고, 공개해도 만든 사람이 관리한다 | Accepted. 연결용 에이전트의 일반 편집 권한은 ADR-039 가 대체한다. 지운 에이전트의 행을 남긴다는 부분은 [ADR-20261009 / agent-purge](ADR-20261009-agent-purge.md) 가 7일 뒤에 한해 대체한다 |
@@ -102,6 +102,6 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261007 / autonomy-policy](archive/ADR-20261007-autonomy-policy.md) | 행동 수준은 Control Plane 의 결정적 규칙이 정하고 첫 자동 실행은 읽기 전용 살펴보기 한 번이다 | Superseded ([ADR-20261101 / proactive-suggestion](../../../docs/adr/ADR-20261101-proactive-suggestion.md)) |
 | [ADR-20261007 / proactive-eval](archive/ADR-20261007-proactive-eval.md) | 먼저 살펴보기 루프는 결정적 provider 로 실제 서비스를 replay 해 측정하고 안전 경계만 CI 를 막는다 | Superseded ([ADR-20261101 / proactive-suggestion](../../../docs/adr/ADR-20261101-proactive-suggestion.md)) |
 | [ADR-20261010 / media-observation-storage](archive/ADR-20261010-media-observation-storage.md) | 관찰은 암호화한 불변 revision과 영속 요청 alias로 저장하고 첨부와 함께 지운다 | Superseded |
-| [ADR-20261011 / media-observation-cache](archive/ADR-20261011-media-observation-cache.md) | 사진 관찰은 첨부의 최신 MODEL 완료 결과를 분석 조건이 같을 때 재사용하고 새 요청 alias 만 저장한다 | Superseded ([ADR-20261102 / media-observation-request-merge](archive/ADR-20261102-media-observation-request-merge.md)) |
+| [ADR-20261011 / media-observation-cache](archive/ADR-20261011-media-observation-cache.md) | 사진 관찰은 첨부의 최신 MODEL 완료 결과를 분석 조건이 같을 때 재사용하고 새 요청 alias 만 저장한다 | Superseded ([ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md)) |
 | [ADR-20261102 / media-observation-request-merge](archive/ADR-20261102-media-observation-request-merge.md) | 관찰 저장 요청은 관찰 줄에 두고 완료 결과 재사용을 없앤다 | Superseded |
 | [ADR-20261102 / table-reduce-r2](archive/ADR-20261102-table-reduce-r2.md) | 테이블 줄이기 2차는 묶음마다 코드 PR, 배포, DROP PR 순서로 한다 | Superseded ([ADR-20261202 / table-drop-steps](ADR-20261202-table-drop-steps.md)) |

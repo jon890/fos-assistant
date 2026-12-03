@@ -2,7 +2,7 @@
 
 - **status**: `superseded`
 - Date: 2026-10-11
-- **대체된 부분**: 결정 전체를 [ADR-20261102 / media-observation-request-merge](ADR-20261102-media-observation-request-merge.md)가 대체한다. 요청 UUID 를 관찰 줄에 두면서 완료 결과 재사용과 `analysis_key` 를 없앴다.
+- **대체된 부분**: 결정 전체를 [ADR-20261204 / media-observation-revision](../ADR-20261204-media-observation-revision.md)가 대체한다. 요청 UUID 를 관찰 줄에 두면서 완료 결과 재사용과 `analysis_key` 를 없앴다.
 
 아래는 재사용을 두던 때의 맥락이다.
 

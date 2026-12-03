@@ -354,7 +354,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 ### agent
 
-사용자가 대화를 시작할 때 고르는 실행 단위다. 에이전트 하나가 Hermes profile 하나를 가리키고, 공개 범위가 누가 쓸 수 있는지 정한다([ADR-20261204 / agent-profile-binding](adr/ADR-20261204-agent-profile-binding.md)).
+기본 대화의 기본 비서와 위임 대상으로 쓰는 실행 단위다. 에이전트 하나가 Hermes profile 하나를 가리키고, 공개 범위가 누가 쓸 수 있는지 정한다([ADR-20261204 / agent-profile-binding](adr/ADR-20261204-agent-profile-binding.md)).
 
 - `hermes_profile` 은 호스트의 key 파일 이름과 같다
 - `api_base_url` 을 설정 하나가 아니라 에이전트마다 둔다. 공유 listener 에서도 profile 마다 접두가 다르고, profile 마다 다른 노드를 가리킬 수 있어야 하기 때문이다

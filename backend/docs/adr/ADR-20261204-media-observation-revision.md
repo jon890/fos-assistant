@@ -3,11 +3,11 @@
 - **Date**: 2026-12-04
 - **status**: `accepted`
 - **decision-type**: `architecture`
-- 이전 기록: [ADR-20261010 / media-observation-storage](archive/ADR-20261010-media-observation-storage.md), [ADR-20261102 / media-observation-request-merge](archive/ADR-20261102-media-observation-request-merge.md)
+- 이전 기록: [ADR-20261011 / media-observation-cache](archive/ADR-20261011-media-observation-cache.md), [ADR-20261010 / media-observation-storage](archive/ADR-20261010-media-observation-storage.md), [ADR-20261102 / media-observation-request-merge](archive/ADR-20261102-media-observation-request-merge.md)
 
 ### 결정
 
-새 요청 UUID는 현재 revision이 요청자가 본 값과 같을 때 새 revision을 만든다. 모델 제출은 현재 사용자의 정정을 덮을 수 없다. 같은 첨부의 요청 UUID와 내용의 해시는 관찰 줄에 저장한다. 같은 UUID와 같은 내용은 최초 revision을 반환하고 내용이 달라졌으면 충돌로 처리한다.
+새 요청 UUID는 현재 revision이 요청자가 본 값과 같을 때 새 revision을 만든다. 모델 제출은 현재 사용자의 정정을 덮을 수 없다. 같은 첨부의 요청 UUID와 내용의 해시는 관찰 줄에 저장한다. 같은 UUID와 같은 내용은 최초 revision을 반환하고 내용이 달라졌으면 충돌로 처리한다. 서버 관측 시각은 마이크로초 단위로 저장하고 요청 해시에서 제외한다.
 
 ### 이유와 결과
 
