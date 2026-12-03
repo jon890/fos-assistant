@@ -9,8 +9,10 @@ import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.ElsewhereWaits;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.HandoffConnections;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
+import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
@@ -61,6 +63,7 @@ public class ConnectorHandoffController {
     private final ConnectorHandoffs handoffs;
     private final HandoffButtons buttons;
     private final HandoffLogins logins;
+    private final HandoffConnections connections;
     private final HandoffRelogins relogins;
     private final DelegatedTaskCards tasks;
     private final DelegatedTaskStop stops;
@@ -127,6 +130,17 @@ public class ConnectorHandoffController {
         }
         CurrentUser user = currentUser.require();
         return new HandoffCloseView(buttons.close(user, conversations.requireOwnId(user, conversationId), handoffId, request.outcome()));
+    }
+
+
+    /**
+     * 연결 카드가 그릴 플러그인 선언과 연결 상태다. 연결 값은 없다. 주인의 대화가 아니거나 열린 연결 넘기기가 아니면 없는 대화와 같은 응답이다. 저장은 지금
+     * 연결 등록 API 와 단추 연결이 한다(in-chat-login 설계 「PR5 연결 칸을 대화에서 받기」).
+     */
+    @GetMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection")
+    public ConnectionCardView connection(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
+        CurrentUser user = currentUser.require();
+        return connections.view(user, conversations.requireOwnId(user, conversationId), handoffId);
     }
 
 

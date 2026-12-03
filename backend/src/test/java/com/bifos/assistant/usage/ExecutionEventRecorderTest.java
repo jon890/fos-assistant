@@ -9,6 +9,8 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
+import com.bifos.assistant.runtime.application.dto.RunEvent;
+import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.skill.usage.application.SkillUseRecorder;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -265,5 +267,29 @@ class ExecutionEventRecorderTest {
         assertThat(event.sequence()).isEqualTo(3);
         assertThat(event.toolName()).isNull();
         assertThat(event.durationMs()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("Control Plane 이 막은 도구의 끝 사건은 실패로 적고 막힘 오류 종류를 남겨 막힌 줄로 읽힌다")
+    void marksBlockedToolCompletion() {
+        ExecutionEvent started = recorder.record(EXECUTION,
+            RunEvent.blockedTool(RunEventKind.TOOL_STARTED, "mcp_naver_shopping_prepare_checkout", "call-1", "연결 상태가 맞지 않아 막았다"), 1);
+        ExecutionEvent completed = recorder.record(EXECUTION,
+            RunEvent.blockedTool(RunEventKind.TOOL_COMPLETED, "mcp_naver_shopping_prepare_checkout", "call-1", "연결 상태가 맞지 않아 막았다"), 2);
+
+        assertThat(started.errorType()).isNull();
+        assertThat(started.blockedTool()).isFalse();
+        assertThat(completed.failed()).isTrue();
+        assertThat(completed.errorType()).isEqualTo(ExecutionEvent.BLOCKED_ERROR_TYPE);
+        assertThat(completed.toolCallId()).isEqualTo("call-1");
+        assertThat(completed.blockedTool()).isTrue();
+        assertThat(completed.errorSummary()).isEqualTo("연결 상태가 맞지 않아 막았다");
+
+        // 막은 뒤 plugin 이 보내는 기록은 막힘 표시와 요약을 덮지 않고 비어 있던 시간만 채운다.
+        completed.recordToolTrace(3L, "plugin_block", "[연결 도구 오류 글 가림]");
+        assertThat(completed.errorType()).isEqualTo(ExecutionEvent.BLOCKED_ERROR_TYPE);
+        assertThat(completed.errorSummary()).isEqualTo("연결 상태가 맞지 않아 막았다");
+        assertThat(completed.durationMs()).isEqualTo(3L);
     }
 }

@@ -1,6 +1,6 @@
 import { TossinvestError } from "./errors.ts";
 
-/** canonical의 19개 그룹이다. 개요의 MARKET_INDICATOR_PRICE는 별도 operation이 없다. */
+/** 등록한 operation 이 쓰는 공식 그룹이다. 개요의 MARKET_INDICATOR_PRICE는 별도 operation이 없다. */
 export const GROUP_LIMITS: Readonly<Record<string, number>> = {
   AUTH: 5,
   ACCOUNT: 1,
@@ -21,6 +21,7 @@ export const GROUP_LIMITS: Readonly<Record<string, number>> = {
   MARKET_INDICATOR_CHART: 5,
   ORDER: 10,
   ORDER_INFO: 6,
+  TRANSACTION: 5,
 };
 export interface Clock {
   /** epoch 근사 밀리초다. 같은 Clock 안의 경과 시간과 deadline을 비교한다. */

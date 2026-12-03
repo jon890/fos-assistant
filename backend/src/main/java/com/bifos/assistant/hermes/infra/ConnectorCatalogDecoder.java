@@ -2,6 +2,7 @@ package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.dto.ConnectorEventWatch;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.application.dto.ConnectorFieldGuide;
 import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
@@ -30,6 +31,8 @@ final class ConnectorCatalogDecoder {
     private static final int SCHEMA_STANDARD = 3;
     /** 도구마다 정책을 선언하는 schema 값이다. {@code default_tool_policy} 는 이 schema 에서만 뜻이 있다. */
     private static final int SCHEMA_DECLARING = 2;
+    /** 칸의 「만드는 방법」 글의 상한이다. 카드에 짧게 보일 글이다. */
+    static final int GUIDE_TEXT_MAX = 200;
 
 
     static ConnectorManifest read(JsonNode item) {
@@ -249,7 +252,30 @@ final class ConnectorCatalogDecoder {
             optionalBoolean(field, "secret", false),
             optionalBoolean(field, "required", true),
             text(field, "pattern"),
-            options(field.get("options")));
+            options(field.get("options")),
+            guide(field.get("guide")));
+    }
+
+
+    /**
+     * 칸의 「만드는 방법」 이다. 주소가 {@code https://} 가 아니거나 글이 비었거나 {@link #GUIDE_TEXT_MAX} 자를 넘으면 그 칸의 방법만 버린다. 틀린 선언
+     * 하나로 플러그인이 카탈로그에서 빠지지 않게 한다.
+     */
+    private static ConnectorFieldGuide guide(JsonNode guide) {
+        if (guide == null || !guide.isObject()) {
+            return null;
+        }
+        String url = text(guide, "url");
+        String text = text(guide, "text");
+        try {
+            if (url != null && https(url) != null && text != null && text.length() <= GUIDE_TEXT_MAX) {
+                return new ConnectorFieldGuide(url, text);
+            }
+        } catch (IllegalStateException ex) {
+            // 아래에서 함께 버린다. 주소 원문은 남기지 않는다
+        }
+        log.warn("칸의 만드는 방법 선언이 틀려 버렸다");
+        return null;
     }
 
 

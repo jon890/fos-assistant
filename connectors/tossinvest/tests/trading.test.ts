@@ -1,3 +1,7 @@
+import {
+  OFFICIAL_OPENAPI_URL,
+  OFFICIAL_OPENAPI_VERSION,
+} from "../scripts/official-openapi.ts";
 import { expect, test } from "bun:test";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -226,13 +230,8 @@ for (const name of [
 }
 
 test("공식 inline oneOf·본문·선택 clientOrderId·오류 예시를 원문에서 직접 읽는다", async () => {
-  const source = JSON.parse(
-    await readFile(
-      join(import.meta.dir, "fixtures/openapi-1.2.24.json"),
-      "utf8",
-    ),
-  );
-  expect(source.info.version).toBe("1.2.24");
+  const source = JSON.parse(await readFile(OFFICIAL_OPENAPI_URL, "utf8"));
+  expect(source.info.version).toBe(OFFICIAL_OPENAPI_VERSION);
   const branches = source.components.schemas.OrderCreateRequest.oneOf;
   expect(branches).toHaveLength(2);
   expect(branches.map((branch: any) => branch.required)).toEqual([

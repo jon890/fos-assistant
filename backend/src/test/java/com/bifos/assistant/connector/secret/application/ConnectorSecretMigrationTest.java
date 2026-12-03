@@ -72,6 +72,8 @@ class ConnectorSecretMigrationTest {
     private static final String VALUES_URL = "http://cp.example.test/internal/connector-values";
     private static final String LOCAL = "demo-notes";
     private static final String REMOTE = "remote-notes";
+    private static final String FIELDLESS = "fieldless-local";
+    private static final String FIELDLESS_REMOTE = "fieldless-remote";
     private static final String SECRET = "synthetic-vault-value-01";
     private static final String REFRESH = "synthetic-refresh-value-01";
 
@@ -113,7 +115,8 @@ class ConnectorSecretMigrationTest {
         connections.deleteAll();
         reset(dashboard);
         when(connector.readCatalog()).thenReturn(List.of(
-            manifest(LOCAL, ConnectorManifest.TRANSPORT_LOCAL), manifest(REMOTE, ConnectorManifest.TRANSPORT_REMOTE)));
+            manifest(LOCAL, ConnectorManifest.TRANSPORT_LOCAL), manifest(REMOTE, ConnectorManifest.TRANSPORT_REMOTE),
+            fieldless(FIELDLESS, ConnectorManifest.TRANSPORT_LOCAL), fieldless(FIELDLESS_REMOTE, ConnectorManifest.TRANSPORT_REMOTE)));
         when(dashboard.purge(anyString(), anyString(), anyString(), anyList(), anyBoolean())).thenReturn(List.of());
     }
 
@@ -150,6 +153,75 @@ class ConnectorSecretMigrationTest {
             .satisfies(binding -> assertThat(binding.restartRequired()).isTrue());
         assertThat(output.getOut()).contains("연결 값 옮기기: 옮김 1, 이미 옮김 0, 대조 실패 0, 남음 0, 건너뜀 0, 지운 파일 1, 정의 바꿈 1")
             .contains("gateway 재시작이 필요하다").doesNotContain(SECRET);
+    }
+
+
+    @Test
+    @DisplayName("칸 없는 로컬 플러그인의 옛 연결도 export 없이 빈 값을 감싸고 중계 정의로 바꾸게 하며, 정의를 바꾼 바인딩은 재시작 대기다")
+    void fieldlessLocalConnectionMovesToRelayDefinition() {
+        ConnectorConnection connection = legacyConnection(user(), FIELDLESS);
+        Agent agent = agent(connection.userId());
+        bind(agent, connection);
+        when(dashboard.purge(connection.vault(), FIELDLESS, VALUES_URL, List.of(agent.hermesProfile()), true))
+            .thenReturn(List.of(new Purged(agent.hermesProfile(), true)));
+
+        SecretMigrationCounts first = migration.runOnce();
+        SecretMigrationCounts second = migration.runOnce();
+
+        assertThat(first).isEqualTo(new SecretMigrationCounts(1, 0, 0, 0, 0, 1, 1));
+        assertThat(second).isEqualTo(new SecretMigrationCounts(0, 0, 0, 0, 0, 0, 0));
+        verify(dashboard, never()).export(anyString(), anyString(), anyList());
+        ConnectorConnection moved = connections.findById(connection.id()).orElseThrow();
+        assertThat(moved.vaultStored()).isFalse();
+        assertThat(moved.valuesInBody()).isTrue();
+        assertThat(secrets.open(moved)).contains(Map.of());
+        assertThat(moved.status()).isEqualTo(ConnectionStatus.READY);
+        assertThat(bindings.findByConnectionId(connection.id())).singleElement()
+            .satisfies(binding -> assertThat(binding.restartRequired()).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("옛 정의에서 자동 반영이 실패한 바인딩은 재시작 대기로 둘 때 실패 표시를 지워 재시작 감지와 운영 재시작 작업이 센다")
+    void restartWaitClearsStaleApplyFailure() {
+        ConnectorConnection connection = legacyConnection(user(), FIELDLESS);
+        Agent agent = agent(connection.userId());
+        ConnectorBinding failed = ConnectorBinding.pending(agent, connection, "demo", NOW);
+        failed.markApplyFailed(NOW);
+        failed.adminNotified(NOW);
+        bindings.save(failed);
+        when(dashboard.purge(connection.vault(), FIELDLESS, VALUES_URL, List.of(agent.hermesProfile()), true))
+            .thenReturn(List.of(new Purged(agent.hermesProfile(), true)));
+
+        assertThat(migration.runOnce().moved()).isEqualTo(1);
+
+        assertThat(bindings.findByConnectionId(connection.id())).singleElement().satisfies(waiting -> {
+            assertThat(waiting.restartRequired()).isTrue();
+            assertThat(waiting.applyFailedAt()).isNull();
+            assertThat(waiting.adminNotifiedAt()).isNull();
+            assertThat(waiting.waitingSince()).isEqualTo(waiting.restartRequiredSince()).isAfter(NOW);
+        });
+        assertThat(bindings.findRestartWaitingOwners()).singleElement()
+            .satisfies(owner -> assertThat(owner.userId()).isEqualTo(connection.userId()));
+        assertThat(bindings.findRestartWaiting(Instant.now())).singleElement()
+            .satisfies(due -> assertThat(due.agentId()).isEqualTo(agent.id()));
+    }
+
+
+    @Test
+    @DisplayName("칸 없는 원격 플러그인의 옛 연결은 빈 값을 감싸고 보관 파일만 지우게 한다")
+    void fieldlessRemoteConnectionDeletesVaultOnly() {
+        ConnectorConnection connection = legacyConnection(user(), FIELDLESS_REMOTE);
+        when(connector.deleteVault(connection.vault())).thenReturn(true);
+
+        SecretMigrationCounts counts = migration.runOnce();
+
+        assertThat(counts).isEqualTo(new SecretMigrationCounts(1, 0, 0, 0, 0, 1, 0));
+        verify(dashboard, never()).export(anyString(), anyString(), anyList());
+        verify(dashboard, never()).purge(anyString(), anyString(), anyString(), anyList(), anyBoolean());
+        ConnectorConnection moved = connections.findById(connection.id()).orElseThrow();
+        assertThat(moved.vaultStored()).isFalse();
+        assertThat(secrets.open(moved)).contains(Map.of());
     }
 
 
@@ -403,6 +475,15 @@ class ConnectorSecretMigrationTest {
     private static ConnectorManifest manifest(String id, String transport) {
         return new ConnectorManifest(
             id, "검사용", "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)), "list_scopes", "demo",
+            1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false,
+            transport);
+    }
+
+
+    /** 칸도 단추 연결도 선언하지 않은 플러그인이다(네이버 쇼핑). */
+    private static ConnectorManifest fieldless(String id, String transport) {
+        return new ConnectorManifest(
+            id, "검사용", "", List.of(), "list_scopes", "demo",
             1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false,
             transport);
     }

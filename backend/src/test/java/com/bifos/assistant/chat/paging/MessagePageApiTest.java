@@ -97,8 +97,8 @@ class MessagePageApiTest {
 
 
     @Test
-    @DisplayName("인자 없는 조회는 알림 줄을 포함한 최근 30개와 hasOlder, hasNewer 를 주고 옛 조회는 지금처럼 전체를 배열로 준다")
-    void latestPageAndLegacyHistory() throws Exception {
+    @DisplayName("인자 없는 조회는 알림 줄을 포함한 최근 30개와 hasOlder, hasNewer 를 주고 before 로 앞선 기록을 준다")
+    void latestPageAndOlderPage() throws Exception {
         Conversation conversation = conversation(dad);
         List<ChatMessage> all = lines(conversation.id(), 14);
 
@@ -115,10 +115,6 @@ class MessagePageApiTest {
             .andExpect(jsonPath("$.messages.length()").value(12))
             .andExpect(jsonPath("$.hasOlder").value(false))
             .andExpect(jsonPath("$.hasNewer").value(true));
-        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", conversation.publicId()))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.length()").value(42))
-            .andExpect(jsonPath("$[0].id").value(all.getFirst().id()));
     }
 
 
