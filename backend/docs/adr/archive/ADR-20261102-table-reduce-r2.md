@@ -23,7 +23,7 @@ JSON 을 만드는 이관은 Java 마이그레이션으로 하고, DDL 과 DML �
 | 번호 | 묶음 | 결정 |
 | --- | --- | --- |
 | D1 | 원고(`content_draft_*`) | 네이버 블로그 원고 경로는 남기고 두 테이블만 줄인다 |
-| D2 | 사진 관찰(`media_observation`, `media_observation_request`) | 하나로 합친다. [ADR-20261102 / media-observation-request-merge](../ADR-20261102-media-observation-request-merge.md) |
+| D2 | 사진 관찰(`media_observation`, `media_observation_request`) | 하나로 합친다. [ADR-20261102 / media-observation-request-merge](ADR-20261102-media-observation-request-merge.md) |
 | D3 | 결과 전달 시도(`result_delivery_attempt`) | 마지막 시도만 남기고 ADR-075 를 고친다 |
 | D4 | 기억 연결(`memory_link`) | 대체(`SUPERSEDES`)만 `memory` 컬럼으로 남기고 나머지는 지운다 |
 | D5 | 도구 사용 요청(`agent_toolset_request`) | 기능을 지운다 |

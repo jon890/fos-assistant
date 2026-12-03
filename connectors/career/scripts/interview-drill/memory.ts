@@ -91,7 +91,7 @@ function validateApplicationDirectories(memory: CandidateMemory): CandidateMemor
   return memory;
 }
 
-// 본문은 모델이 읽는다. 스크립트는 개인 맥락을 해석하지 않는다(ADR-130).
+// 본문은 모델이 읽는다. 스크립트는 개인 맥락을 해석하지 않는다(ADR-20261204 / interview-candidate-context).
 async function loadContextMemory(
   readDocuments: ReadCandidateMemoryDocuments,
 ): Promise<CandidateMemoryResult> {

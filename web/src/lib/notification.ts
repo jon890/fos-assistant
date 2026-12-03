@@ -16,7 +16,8 @@ export type NotificationKind =
   | "PUSH_DEVICES_RESET"
   | "QUALITY_CHECK_FAILED"
   | "MORNING_BRIEFING"
-  | "SAVED_LOGIN_BLOCKED";
+  | "SAVED_LOGIN_BLOCKED"
+  | "DEPLOY_NOT_RELEASED";
 
 /** 알림을 누르면 갈 곳의 종류다. 갈 곳이 없는 알림은 `null` 이다. `ADMIN_CONNECTIONS`, `CONNECTIONS`, `ADMIN_SECRETS`, `PUSH_SETTINGS`, `ADMIN_QUALITY` 는 목록 화면이라 `targetId` 가 없다 */
 export type NotificationTargetType =

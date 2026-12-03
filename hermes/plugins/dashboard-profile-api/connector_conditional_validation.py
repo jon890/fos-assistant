@@ -60,11 +60,14 @@ def _price(value, market):
     _require(not fraction if market == 'KR' else len(fraction) <= (4 if Decimal(canonical) < 1 else 2))
 
 
-def _write(value, market):
-    _keys(value, WRITE, {'symbol', 'conditionalOrderId', 'second', 'confirmHighValueOrder'})
+def _write(value, market, consent=False, defaulted=False):
+    """조건주문 쓰기 칸을 본다. consent 는 만들기의 동의 참을, defaulted 는 만들기 모델 입력의 만료일 생략을 받는다."""
+    _keys(value, WRITE - ({'expireDate'} if defaulted else set()),
+          {'symbol', 'conditionalOrderId', 'second', 'confirmHighValueOrder', 'expireDate'})
     _require(value['type'] in ('SINGLE', 'OCO', 'OTO') and value['orderType'] in ('LIMIT', 'MARKET'))
     _decimal(value['quantity'])
-    _date(value['expireDate'])
+    if 'expireDate' in value or not defaulted:
+        _date(value['expireDate'])
     _require(('second' in value) == (value['type'] != 'SINGLE'))
     _require(value['type'] == 'SINGLE' or value['orderType'] == 'LIMIT')
     for name in ('first', 'second'):
@@ -81,7 +84,7 @@ def _write(value, market):
         if value['type'] == 'OCO':
             _require(Decimal(value['first']['triggerPrice']) > Decimal(value['second']['triggerPrice']))
     if 'confirmHighValueOrder' in value:
-        _require(value['confirmHighValueOrder'] is False)
+        _require(value['confirmHighValueOrder'] is False or consent and value['confirmHighValueOrder'] is True)
 
 
 def _detail(value, market):
@@ -126,6 +129,7 @@ def _path(value, path):
 
 
 def _normalization(model, args, changes):
+    """표기 정규화 기록을 본다. 만들기에서 모델이 만료일을 빼면 준비가 넣은 기본값이 목록 맨 끝에 있다(spec DECISION32)."""
     from .connector_guard_validation import _same_json
     expected = []
     for path in PATHS:
@@ -137,8 +141,11 @@ def _normalization(model, args, changes):
         _require(after == canonical)
         if before != after:
             expected.append({'field': path, 'before': before, 'after': after})
+    if 'expireDate' not in model:
+        _require('symbol' in model and isinstance(args.get('expireDate'), str))
+        expected.append({'field': 'expireDate', 'before': None, 'after': args['expireDate']})
     _require(_same_json(changes, expected))
-    for field in ('type', 'orderType', 'expireDate', 'conditionalOrderId'):
+    for field in ('type', 'orderType', 'conditionalOrderId') + (('expireDate',) if 'expireDate' in model else ()):
         _require(_same_json(model.get(field), args.get(field)))
     for leg in ('first', 'second'):
         _require((leg in model) == (leg in args))
@@ -146,8 +153,11 @@ def _normalization(model, args, changes):
             _require(_same_json(model[leg]['orderSide'], args[leg]['orderSide']))
 
 
-def validate_conditional_prepare(payload, original_args, operation, scope):
-    """실제 prepare 소비자에서 호출하며 금융 실행 권한을 만들지 않는다."""
+def validate_conditional_prepare(payload, original_args, operation, scope, consents=()):
+    """실제 prepare 소비자에서 호출하며 금융 실행 권한을 만들지 않는다.
+
+    consents 는 manifest 의 consent_args 다. 만들기의 동의 참은 거기 선언한 칸이어야 받고, 카드의 동의 경고는 공통 검사가 본다.
+    """
     from .connector_guard_validation import _same_json
     args, summary = payload['executionArgs'], payload['summary']
     _keys(summary, SUMMARY, {"display"})
@@ -159,9 +169,14 @@ def validate_conditional_prepare(payload, original_args, operation, scope):
     _require(summary['market'] == market and summary['currency'] == currency and args.get('currency') == currency)
     common = {'account_seq', 'market', 'currency'}
     _require(args.get('account_seq') == scope['account_seq'])
+    consent = operation == 'CREATE' and 'confirmHighValueOrder' in consents
     if operation == 'CREATE':
-        _keys(original_args, WRITE | {'symbol'}, {'second', 'confirmHighValueOrder'})
-        _keys(args, common | WRITE | {'symbol', 'clientOrderId'}, {'second'})
+        _keys(original_args, (WRITE - {'expireDate'}) | {'symbol'}, {'second', 'confirmHighValueOrder', 'expireDate'})
+        agreed = original_args.get('confirmHighValueOrder') is True
+        _require(not agreed or consent)
+        _keys(args, common | WRITE | {'symbol', 'clientOrderId'} | ({'confirmHighValueOrder'} if agreed else set()), {'second'})
+        if agreed:
+            _require(args['confirmHighValueOrder'] is True)
         _symbol(original_args['symbol'])
         _symbol(args['symbol'])
         _require(summary['conditionalOrderId'] is None and summary['original'] is None)
@@ -177,9 +192,9 @@ def validate_conditional_prepare(payload, original_args, operation, scope):
         _require(summary['original']['conditionalOrderId'] == args['conditionalOrderId']
                  and _same_json(args['expected_conditional_order'], summary['original']))
     if operation != 'CANCEL':
-        _write(original_args, market)
+        _write(original_args, market, consent, defaulted=operation == 'CREATE')
         writing = {k: v for k, v in args.items() if k not in common | {'clientOrderId', 'expected_conditional_order'}}
-        _write(writing, market)
+        _write(writing, market, consent)
         _normalization(original_args, args, summary['normalization'])
         for field in ('type', 'quantity', 'orderType', 'expireDate', 'first', 'second'):
             _require(_same_json(summary[field], args.get(field)))

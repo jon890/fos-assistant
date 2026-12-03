@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -161,7 +162,8 @@ class StarterSuggestionServiceTest {
             objectMapper,
             limiter,
             clock,
-            executor);
+            executor,
+            DeployIntakeTestSupport.receiving());
     }
 
 
@@ -222,7 +224,8 @@ class StarterSuggestionServiceTest {
             objectMapper,
             limiter,
             clock,
-            executor);
+            executor,
+            DeployIntakeTestSupport.receiving());
         answerWith(json(FOUR));
 
         service.read(DAD, "starter-family");
@@ -285,7 +288,8 @@ class StarterSuggestionServiceTest {
             objectMapper,
             limiter,
             clock,
-            executor);
+            executor,
+            DeployIntakeTestSupport.receiving());
         answerWith(json(FOUR));
 
         service.read(DAD, "starter-family");
@@ -319,7 +323,8 @@ class StarterSuggestionServiceTest {
             objectMapper,
             limiter,
             clock,
-            executor);
+            executor,
+            DeployIntakeTestSupport.receiving());
         answerWith(json(FOUR));
 
         service.read(DAD, "starter-family");
@@ -449,7 +454,8 @@ class StarterSuggestionServiceTest {
             objectMapper,
             limiter,
             clock,
-            executor);
+            executor,
+            DeployIntakeTestSupport.receiving());
         answerWith(json(FOUR));
 
         service.read(DAD, "starter-family");

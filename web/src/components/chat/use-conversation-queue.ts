@@ -45,12 +45,14 @@ export function useConversationQueue({
    * @param fromDraft 입력창의 글을 보냈다. 더한 뒤 입력창을 비운다. 질문 카드의 답은 입력창과 무관하다.
    * @param source 글의 출처. 입력창 글만 서버에 끼워 넣기를 청한다
    * @param onAccepted 서버가 받아 대기 말풍선이 생기는 같은 렌더에서 부른다. 보통 보내기가 띄운 말풍선을 이때 뺀다
+   * @param replyMessageId 지난 선택 카드의 답이면 그 카드가 든 답의 번호다(open-ask-cards 설계)
    */
   async function queueMessage(
     text: string,
     fromDraft: boolean,
     source: QueueSource,
     onAccepted?: () => void,
+    replyMessageId: number | null = null,
   ): Promise<boolean> {
     // 첫 송신 전에 빈 대화 식별자를 확보한다. 아직 확보하지 못했으면 대기 메시지를 받지 않는다.
     if (
@@ -66,8 +68,9 @@ export function useConversationQueue({
     try {
       const result = await pending.enqueue(
         text,
-        source === "composer",
+        source === "composer" && replyMessageId === null,
         onAccepted,
+        replyMessageId,
       );
       if (selectionVersion.current !== version) return result.ok;
       if (!result.ok) {
@@ -132,9 +135,42 @@ export function useConversationQueue({
     );
   }
 
-  /** 읽기 전 말풍선의 보내기를 취소하고 그 글을 입력창에 되돌린다. 쓰던 글이 있으면 그 뒤에 줄을 바꿔 붙인다. */
+  /**
+   * 선택 카드의 답을 보낸다(open-ask-cards 설계 「화면」). `replyTo` 가 없으면 마지막 카드라 평범한 글로 보낸다.
+   *
+   * <p>지난 카드의 답은 그 카드가 든 답을 가리킨다. 답이 도는 중이거나 대기 줄이 멈춰 있으면 대기 줄로, 아니면 답장으로 보낸다.
+   * 입력창의 답장과 달리 답이 도는 중에도 보낸다(스펙 DECISION3).
+   */
+  async function answerCard(
+    text: string,
+    replyTo: number | null,
+  ): Promise<boolean> {
+    if (replyTo === null) return submit([], text);
+    if (sending || pending.queue.held)
+      return queueMessage(text, false, "other", undefined, replyTo);
+    return send([], text, undefined, {
+      messageId: replyTo,
+      role: "ASSISTANT",
+      excerpt: "",
+      available: true,
+      images: [],
+      attachmentId: null,
+      imagePath: null,
+      cardAnswer: true,
+    });
+  }
+
+  /**
+   * 읽기 전 말풍선의 보내기를 취소하고 그 글을 입력창에 되돌린다. 쓰던 글이 있으면 그 뒤에 줄을 바꿔 붙인다.
+   * 지난 선택 카드의 답은 되돌리지 않는다. 카드가 다시 열리므로 카드에서 다시 고른다(open-ask-cards 설계).
+   */
   async function cancelPendingMessage(pendingId: number) {
     const version = selectionVersion.current;
+    const cardAnswer =
+      pending.known.find((item) => item.id === pendingId)?.replyMessageId !=
+        null ||
+      pending.queue.items.find((item) => item.id === pendingId)
+        ?.replyMessageId != null;
     setPendingBusy(true);
     try {
       const result = await pending.cancel(pendingId);
@@ -142,7 +178,7 @@ export function useConversationQueue({
       if (result.ok) {
         setError(null);
         // 화면이 그 줄을 모르면 되돌릴 글이 없다. 입력창에 빈 줄만 붙지 않게 그대로 둔다.
-        if (result.data.length === 0) return;
+        if (result.data.length === 0 || cardAnswer) return;
         setDraft((current) =>
           current.trim().length === 0
             ? result.data
@@ -191,6 +227,12 @@ export function useConversationQueue({
       setPendingBusy(false);
     }
   }
-  return { queueMessage, submit, cancelPendingMessage, releasePendingMessages };
+  return {
+    queueMessage,
+    submit,
+    answerCard,
+    cancelPendingMessage,
+    releasePendingMessages,
+  };
 }
 export type ConversationQueue = ReturnType<typeof useConversationQueue>;

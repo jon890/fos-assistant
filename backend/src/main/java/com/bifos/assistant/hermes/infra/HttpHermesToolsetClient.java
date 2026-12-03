@@ -186,7 +186,8 @@ public class HttpHermesToolsetClient implements HermesToolsetClient {
      * 상품 페이지 toolset 을 {@code web} 에 맞춘다. {@code web} 이 있으면 더하고 없으면 뺀다.
      *
      * <p>Hermes 는 plugin toolset 을 그 profile 의 {@code known_plugin_toolsets} 에 없으면 목록과 상관없이 켠다. profile 틀과 대시보드
-     * plugin 이 이 이름을 그 기록에 적어 두므로, 목록에 있는지가 켜짐을 정한다(hermes-contract 의 「plugin toolset 이름」). 모든 쓰기가 이
+     * plugin 이 이 이름을 그 기록에 적어 두므로, 목록에 있는지가 켜짐을 정한다
+     * ({@code hermes/docs/contract/settings-api.md} 의 「plugin toolset 이름」). 모든 쓰기가 이
      * 메서드를 지나서, 웹 검색을 허락하지 않은 profile 에 상품 페이지 도구가 켜지지 않는다.
      */
     private static List<String> withProductPage(List<String> toolsets) {

@@ -83,7 +83,7 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     public SentParts questionParts() {
         List<SentParts.Part> parts = items.stream()
             .filter(item -> !item.carried())
-            .map(item -> new SentParts.Part(item.id(), item.content().length(), item.createdAt()))
+            .map(item -> new SentParts.Part(item.id(), item.content().length(), item.createdAt(), item.replyMessageId()))
             .toList();
         return parts.isEmpty() ? null : new SentParts(parts);
     }
@@ -124,8 +124,14 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
      * 보낸 글의 번호를 새 글이 다시 받지 않게 한다. 보낸 글의 번호로 늦게 온 취소가 새 글을 지우면 안 된다.
      */
     public PendingMessages append(String content, Instant now) {
+        return append(content, now, null);
+    }
+
+
+    /** {@link #append(String, Instant)} 와 같고, 글이 가리킨 메시지 번호를 함께 둔다. 없으면 null 이다. */
+    public PendingMessages append(String content, Instant now, Long replyMessageId) {
         List<PendingMessage> next = new ArrayList<>(items);
-        next.add(new PendingMessage(nextId(now), content, now));
+        next.add(new PendingMessage(nextId(now), content, now, null, false, replyMessageId));
         return new PendingMessages(held, next);
     }
 

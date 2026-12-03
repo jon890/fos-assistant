@@ -1,7 +1,7 @@
 """Control Plane MCP 의 화면 사진이 기대는 Hermes 의 MCP 그림 처리가 그대로인지 실제 소스로 확인한다.
 
 `browser_page_screenshot` 은 글 조각 뒤에 그림 조각(`image`)을 붙인다. 고정 버전은 그 조각을 미디어 캐시에 쓰고,
-지금 모델이 도구 결과의 그림을 받으면 native 이미지로 붙인다(hermes-contract 「MCP 서버의 tools/call 결과 모양」).
+지금 모델이 도구 결과의 그림을 받으면 native 이미지로 붙인다(hermes/docs/contract/tool-hooks.md 「MCP 서버의 tools/call 결과 모양」).
 Hermes 를 올릴 때 이 길이 사라지면 사진을 모델이 보지 못하므로 여기서 먼저 알린다.
 """
 

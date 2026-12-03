@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.contentdraft.application;
 
+import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
@@ -102,6 +103,7 @@ public class ContentDraftJobs implements ContentDraftSaveRequests, ContentDraftJ
     private final HttpContentDraftSnapshotClient worker;
     private final AppUserRepository owners;
     private final ConversationRepository conversations;
+    private final ConnectorWorkLogs workLogs;
 
 
     @Override
@@ -321,6 +323,7 @@ public class ContentDraftJobs implements ContentDraftSaveRequests, ContentDraftJ
             default -> {
             }
         }
+        workLogs.settleApproved(action);
     }
 
 

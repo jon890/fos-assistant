@@ -12,7 +12,7 @@ covers: `hermes/plugins/fos-ctx/run_trace.py`, `backend/src/main/java/com/bifos/
 
 ## 막힌 도구 호출
 
-Hermes 는 plugin 이 막은 도구 호출에 시작과 완료 사건을 내지 않는다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 "붙은 플러그인 서버의 도구 사건" 표). 그래서 Control Plane 의 도구 호출 판정이 막은 호출은 작업 과정에 줄이 없었고, 비서만 준비하지 못했다고 답했다.
+Hermes 는 plugin 이 막은 도구 호출에 시작과 완료 사건을 내지 않는다([붙은 플러그인 서버의 도구 사건](../../../../hermes/docs/contract/runs-api.md#붙은-플러그인-서버의-도구-사건) 표). 그래서 Control Plane 의 도구 호출 판정이 막은 호출은 작업 과정에 줄이 없었고, 비서만 준비하지 못했다고 답했다.
 
 이제 Control Plane 이 그 실행의 작업 과정에 줄을 직접 넣는다.
 

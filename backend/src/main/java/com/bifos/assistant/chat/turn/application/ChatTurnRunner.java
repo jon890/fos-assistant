@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
 import com.bifos.assistant.chat.reply.application.ReplyInput;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.reply.application.dto.ReplySection;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
@@ -13,8 +14,11 @@ import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.dto.AgentInput;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
+import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
-import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -49,6 +53,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class ChatTurnRunner {
+    private static final String PERSONAL_IMAGE_UNSUPPORTED_NOTICE = "이 대화에서는 지금 사진을 보낼 수 없어요.";
+
     static final String IMAGE_UNSUPPORTED_NOTICE = "이 에이전트는 사진을 받지 못해요.";
 
     private final ExecutionRecorder executions;
@@ -59,6 +65,8 @@ class ChatTurnRunner {
     private final TurnCancellation turns;
     private final SkillUseRecorder skillUses;
     private final ModelTierService modelTiers;
+    private final ModelExecutionStart modelExecutionStart;
+    private final HermesModelProviderCredentialClient profileCredentials;
     private final Clock clock;
     private final ChatTurnRouting chatTurnRouting;
     private final ChatTurnLifecycle chatTurnLifecycle;
@@ -117,7 +125,8 @@ class ChatTurnRunner {
             SkillCommand command = routed.command();
             String asked = (command == null ? text : command.hermesInput()) + inputSuffixOf(intent);
             // 답장으로 집은 것은 사진 참조 뒤, 질문 앞에 넣고 이미지를 이번 사진과 한 예산으로 함께 넣는다(스펙 chat-reference REQ7)
-            ReplySection reply = replyInput.section(conversation.id(), routed.reply());
+            // 대기 줄에서 합친 질문은 글마다 가리킨 메시지를 따로 넣는다(open-ask-cards 설계 「실행 입력」)
+            ReplySection reply = replyInput.section(conversation.id(), routed.reply(), partRepliesOf(intent, text));
             AgentInput agentInput = attachments.agentInput(
                 conversation.id(), routed.attached(), reply.text() + asked, reply.extras(), reply.labels());
             // 셸·파일 도구가 실행 공간에서 돌면 넣을 파일을 /workspace/ 에 만들게 한다. 결과물 폴더는 실행 공간에 붙어 있지 않다
@@ -141,13 +150,20 @@ class ChatTurnRunner {
                 context.omittedItems(),
                 sourceRefs(context, intent));
 
-            ResolvedModelTier resolved;
+            StartedModelExecution<PendingTurn> started;
             try {
                 // 사용자가 보낸 turn 만 대화의 범주를 읽고 자동 turn 은 공용 범주로 돈다(Claude 구독 설계 DECISION15)
-                resolved = TurnIntent.followsConversationModel(intent)
-                    ? modelTiers.resolve(user, conversation, routed.agent())
-                    : modelTiers.resolveAutomatic(user, conversation, routed.agent(), tierOf(intent));
-            } catch (RuntimeException ex) {
+                AssembledContext launchContext = context;
+                started = modelExecutionStart.start(
+                    user, routed.agent(),
+                    current -> TurnIntent.followsConversationModel(intent)
+                        ? modelTiers.resolve(user, conversation, current)
+                        : modelTiers.resolveAutomatic(user, conversation, current, tierOf(intent)),
+                    (current, resolved) -> chatTurnLifecycle.begin(
+                        user, routed.withAgent(current), input, agentInput.images(), launchContext, snapshot,
+                        resolved.choice(), resolved.tier(), intent, requestReceivedAt, onEvent));
+            } catch (ModelResolutionFailure failure) {
+                RuntimeException ex = failure.failure();
                 PendingTurn failed = chatTurnLifecycle.begin(
                     user,
                     routed,
@@ -167,19 +183,8 @@ class ChatTurnRunner {
                 chatRunEvents.append(failed, ExecutionEventType.RUN_FAILED, code);
                 throw ex;
             }
-            ModelChoice choice = resolved.choice();
-            PendingTurn pending = chatTurnLifecycle.begin(
-                user,
-                routed,
-                input,
-                agentInput.images(),
-                context,
-                snapshot,
-                choice,
-                resolved.tier(),
-                intent,
-                requestReceivedAt,
-                onEvent);
+            ModelChoice choice = started.model().choice();
+            PendingTurn pending = started.execution();
             if (command != null) {
                 skillUses.recordCommand(pending.execution().id(), command.name());
             }
@@ -202,9 +207,17 @@ class ChatTurnRunner {
             String runId = null;
             RunResult result;
             try {
+                if (started.model().category() != null && !agentInput.images().isEmpty()
+                    && !profileCredentials.allowsNativeImages(pending.agent().hermesProfile(), choice.provider(), choice.model())) {
+                    String code = "IMAGE_UNSUPPORTED";
+                    executions.fail(pending.execution(), code);
+                    chatRunEvents.append(pending, ExecutionEventType.RUN_FAILED, code);
+                    notices.post(conversation.id(), PERSONAL_IMAGE_UNSUPPORTED_NOTICE);
+                    throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the selected model cannot receive photos");
+                }
                 if (attachments.allOf(conversation.id()).stream().anyMatch(photo -> photo.messageId() != null && photo.isPhoto())) {
                     try {
-                        agentTools.ensureAttachmentInspection(routed.agent());
+                        agentTools.ensureAttachmentInspection(pending.agent());
                     } catch (RuntimeException ex) {
                         executions.fail(pending.execution(), "ATTACHMENT_INSPECTION_UNAVAILABLE");
                         chatRunEvents.append(
@@ -328,6 +341,19 @@ class ChatTurnRunner {
             return mentionLead;
         }
         return roomLead + (mentionLead.isEmpty() ? MentionInputs.USER_MESSAGE_LABEL : mentionLead);
+    }
+
+
+    /** 합친 질문의 글마다 가리킨 메시지다. 새 질문은 대기 줄의 경계, 다시 생성은 저장된 질문의 경계에서 꺼낸다. 없으면 빈 목록이다. */
+    static List<SentParts.PartReply> partRepliesOf(TurnIntent intent, String text) {
+        if (intent instanceof TurnIntent.Fresh fresh && fresh.parts() != null) {
+            return fresh.parts().replies(fresh.questionText() != null ? fresh.questionText() : text);
+        }
+        if (intent instanceof TurnIntent.Regenerate regenerate && regenerate.question() != null
+            && regenerate.question().sentParts() != null) {
+            return regenerate.question().sentParts().replies(regenerate.question().content());
+        }
+        return List.of();
     }
 
 

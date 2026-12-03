@@ -28,6 +28,7 @@ export type PendingQueueControl = {
     text: string,
     steer: boolean,
     onAccepted?: () => void,
+    replyMessageId?: number | null,
   ): Promise<PendingResult<PendingQueue>>;
   /** 성공하면 취소한 글을 돌려준다. 입력창에 되돌릴 글이다. 화면이 그 줄을 모르면 빈 글이다 */
   cancel(pendingId: number): Promise<PendingResult<string>>;
@@ -174,8 +175,11 @@ export function usePendingQueue(
     queue,
     known,
     reload,
-    enqueue: (text, steer, onAccepted) =>
-      replaceWith((id) => enqueuePending(id, text, steer), onAccepted),
+    enqueue: (text, steer, onAccepted, replyMessageId) =>
+      replaceWith(
+        (id) => enqueuePending(id, text, steer, replyMessageId ?? null),
+        onAccepted,
+      ),
     cancel,
     release: () => replaceWith(sendPending),
     updateKnown,

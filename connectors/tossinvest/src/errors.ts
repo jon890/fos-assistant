@@ -4,10 +4,13 @@
  */
 export type Diagnostic = Record<string, string | undefined>;
 
+export type UpstreamError = { code: string; message: string; data?: object };
+
 export class TossinvestError extends Error {
   constructor(
     readonly code: string,
     readonly diagnostic?: Diagnostic,
+    readonly upstream?: UpstreamError,
   ) {
     super(code);
   }
@@ -61,7 +64,16 @@ const fail = (tool: string, error: unknown) => {
     error instanceof TossinvestError ? error.code : "TOSSINVEST_UNAVAILABLE";
   return {
     content: [
-      { type: "text" as const, text: JSON.stringify({ error: { code } }) },
+      {
+        type: "text" as const,
+        text: JSON.stringify({
+          error: {
+            code,
+            upstream:
+              error instanceof TossinvestError ? error.upstream : undefined,
+          },
+        }),
+      },
     ],
     isError: true,
   };

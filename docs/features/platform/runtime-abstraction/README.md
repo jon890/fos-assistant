@@ -9,7 +9,7 @@ covers: `backend/src/main/java/com/bifos/assistant/runtime/`, `backend/src/main/
 실행 port 는 `runtime` 패키지의 중립 계약(`AgentRuntime`)이고 구현은 둘이다. Hermes 구현(`HermesAgentRuntime`)과 ACP 구현(`acp` 패키지의 `AcpAgentRuntime`, 종류 값 `ACP`)이다. ACP 구현은 어느 제품에도 묶이지 않고, 어느 런타임을 띄울지는 서버 설정의 명령이 정한다. 실행을 부르는 곳은 `AgentRuntimes` 로 대상의 런타임 구현을 골라 부르고, 런타임 종류로 분기하지 않는다(설계의 「port 규약」).
 에이전트마다 런타임 칸(`agent.runtime`)을 갖고 기본은 Hermes 다. 운영 에이전트는 모두 Hermes 이고 붙여 둔 다른 런타임은 없다(스펙 DECISION25). 관리자만 관리자 API 로 바꾸며, 관리자 자신이나 평가 전용 사용자가 주인인 비공개 에이전트만 바꿀 수 있다. ACP 런타임 전체는 서버 설정으로 켜고 기본은 꺼짐이다. 관리자 화면에는 런타임을 고르는 자리를 두지 않는다(설계 DECISION20).
 ACP 구현의 계약과 배포 조건은 [설계](design.md)의 「ACP 구현」 이 갖는다. 마지막으로 구현한 변경의 요구와 결정은 스펙 [`runtime-abstraction/spec.md`](spec.md) 가 갖는다.
-지금 실행이 Hermes 로 가는 흐름은 [실행 기록과 한도](../../agent/execution/README.md)와 [Hermes 계약](../../../../hermes/docs/hermes-contract.md)이 갖는다.
+지금 실행이 Hermes 로 가는 흐름은 [실행 기록과 한도](../../agent/execution/README.md)와 [Hermes 계약](../../../../hermes/docs/contract/runs-api.md)이 갖는다.
 
 이 파일의 「조사」, 「일상생활 비서용 하네스 후보」, 「하네스 설계 원칙 비교」 는 스펙을 정하려고 읽고 잰 것을 남긴 기록이다. 2026-11-30 에 OpenClaw 와 ZeroClaw 를 붙여 비교하는 일을 그만둬(스펙 DECISION25) 비교 결과는 더하지 않는다. 갈아탈 런타임을 고를 때 이 기록에서 시작한다.
 
@@ -202,7 +202,7 @@ Codex app-server 의 로그인 방식은 넷이다(`account/login/start`).
 | Codex 가 `CODEX_HOME` 의 파일로 갖는다(기기 코드 로그인) | Hermes 의 구독 로그인 파일과 같은 취급이다. [서버 비밀값 스펙](../secret-store/spec.md)이 그 파일을 「사람이 로그인해 런타임이 만드는 파일」 로 보고 파일에 남겼다. 갱신을 Codex 가 한다 | 토큰이 데이터베이스 밖 파일에 있다. 백업과 권한을 그 디렉터리 단위로 챙겨야 한다 |
 | Control Plane 이 `server_secret` 에 감싸 두고 넣어 준다(밖에서 넣는 토큰) | 비밀값이 한곳에 모이고 `CODEX_HOME` 에 토큰이 남지 않는다 | 실험 기능에 기댄다. 로그인과 갱신 흐름을 Control Plane 이 직접 만들어야 하고, 그 흐름이 구독 로그인에 허용되는지 확인하지 못했다 |
 
-지금 Hermes 는 그룹이 구독 하나를 함께 쓴다([Hermes 계약](../../../../hermes/docs/hermes-contract.md#oauth-credential-은-여기서-빠진다)). 사용자마다 `CODEX_HOME` 을 나누면 같은 구독으로 사용자마다 따로 로그인하거나, 로그인 하나를 여러 `CODEX_HOME` 이 함께 쓰는 방법을 정해야 한다.
+지금 Hermes 는 그룹이 구독 하나를 함께 쓴다([Hermes 계약](../../../../hermes/docs/contract/extension-points.md#oauth-credential-은-여기서-빠진다)). 사용자마다 `CODEX_HOME` 을 나누면 같은 구독으로 사용자마다 따로 로그인하거나, 로그인 하나를 여러 `CODEX_HOME` 이 함께 쓰는 방법을 정해야 한다.
 ChatGPT 구독 로그인을 가족용 서비스에 쓰는 것이 약관에 맞는지는 2026-11-17 조사에서도 확인하지 못했다.
 
 ## 일상생활 비서용 하네스 후보

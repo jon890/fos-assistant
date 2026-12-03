@@ -1,4 +1,4 @@
-"""dashboard-profile-api 가 `connector.json` 을 읽어 카탈로그로 내는 규칙을 검사한다(ADR-043)."""
+"""dashboard-profile-api 가 `assistant.json` 을 읽어 카탈로그로 내는 규칙을 검사한다(ADR-20261026 / plugin-standard-format)."""
 
 import asyncio
 import base64
@@ -258,8 +258,8 @@ class ConnectorCatalogTest(ConnectorGateCase):
             ("errors retry_key with a recovery on outcome_unknown", "connector.json",
              lambda value: value["errors"].update(DEMO_UNKNOWN={"category": "outcome_unknown",
                                                                 "retry_key": "attemptId", "recovery": "recheck"})),
-            ("errors outcome_unknown object without retry_key", "connector.json",
-             lambda value: value["errors"].update(DEMO_UNKNOWN={"category": "outcome_unknown"})),
+            ("errors upstream declaration must be boolean", "connector.json",
+             lambda value: value["errors"].update(DEMO_UNKNOWN={"category": "outcome_unknown", "upstream": "true"})),
             ("errors retry_key format", "connector.json",
              lambda value: value["errors"].update(DEMO_UNKNOWN={"category": "outcome_unknown",
                                                                 "retry_key": "attempt-id"})),
@@ -931,9 +931,10 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
             self.assertFalse(policy["grant"])
 
     def test_toss_read_union_preserves_descriptions_and_read_policy(self):
-        """조회 합집합 34개와 브리핑 줄 도구를 실제 reader로 읽어 설명을 보존하고, 금융 셋은 주문 준비와 주문, 취소만 둔다."""
+        """조회 합집합 34개와 브리핑 줄 도구를 실제 reader로 읽어 설명을 보존하고, 금융 도구는 주문 준비와 일반 주문, 조건주문의 만들기와 취소만 둔다."""
         declared = json.loads((ROOT.parent / "connectors/tossinvest/assistant.json").read_text())
-        trading = {"prepare_trade": "READ", "create_order": "FINANCIAL", "cancel_order": "FINANCIAL"}
+        trading = {"prepare_trade": "READ", "create_order": "FINANCIAL", "cancel_order": "FINANCIAL",
+                   "create_conditional_order": "FINANCIAL", "cancel_conditional_order": "FINANCIAL"}
         names = {
             "list_accounts", "get_quotes", "get_holdings", "get_buying_power", "list_orders",
             "get_sellable_quantity", "get_stocks", "list_stocks", "get_stock_warnings",
@@ -949,7 +950,12 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
         self.assertEqual({name for name in declared["tools"] if name not in trading}, names)
         self.assertEqual({name: declared["tools"][name]["risk"] for name in trading}, trading)
         self.assertNotIn("modify_order", declared["tools"])
-        self.assertEqual(declared["execution_guard"]["operations"], {"create_order": "CREATE", "cancel_order": "CANCEL"})
+        self.assertNotIn("modify_conditional_order", declared["tools"])
+        self.assertEqual(declared["execution_guard"]["operations"], {
+            "create_order": "CREATE", "cancel_order": "CANCEL",
+            "create_conditional_order": "CREATE", "cancel_conditional_order": "CANCEL"})
+        self.assertEqual(declared["execution_guard"]["kinds"], {
+            "create_conditional_order": "CONDITIONAL", "cancel_conditional_order": "CONDITIONAL"})
         self.assertTrue(declared["single_binding"])
         self.assertTrue(declared["sandbox_required"])
         self.assertEqual(declared["default_tool_policy"], "deny")

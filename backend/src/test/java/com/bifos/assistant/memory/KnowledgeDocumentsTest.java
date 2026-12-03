@@ -1,0 +1,307 @@
+package com.bifos.assistant.memory;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.context.application.ContextAssembler;
+import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryCaptureService;
+import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
+import com.bifos.assistant.memory.application.dto.KnowledgeResult;
+import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
+import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
+import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.domain.type.MemoryScope;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/**
+ * 지식 문서의 바로 쓰기와 제안, 고치기와 보관 제안을 받아들일 때의 key 옮기기, 되돌리기를 확인한다
+ * (docs/features/proactive/personal-knowledge/spec.md 의 REQ2, REQ3, REQ6).
+ */
+@BackendIntegrationTest
+class KnowledgeDocumentsTest {
+
+    private static final CurrentUser DAD = new CurrentUser(1L, "dad@example.com", "dad", 1L, UserRole.ADMIN);
+    private static final CurrentUser KID = new CurrentUser(2L, "kid@example.com", "kid", 1L, UserRole.MEMBER);
+    private static final String AGENT_CODE = "knowledge-documents-test";
+    private static final AtomicLong EXECUTIONS = new AtomicLong(910_000L);
+
+    @Autowired
+    KnowledgeDocuments knowledge;
+
+    @Autowired
+    MemoryService memories;
+
+    @Autowired
+    MemoryCaptureService captureService;
+
+    @Autowired
+    MemoryRepository repository;
+
+    @Autowired
+    MemoryCaptureRepository captures;
+
+    @Autowired
+    ContextAssembler assembler;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    AgentMemoryCollectionRepository grants;
+
+    private Long agentId;
+
+
+    @BeforeEach
+    void setUp() {
+        captures.deleteAll();
+        repository.deleteAll();
+        agentId = agents.findByCode(AGENT_CODE).orElseGet(() -> agents.save(Agent.of(
+            AGENT_CODE, "지식 쓰기 검사", AGENT_CODE, "http://runtime.test/p/" + AGENT_CODE,
+            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, null))).id();
+        grants.deleteAll(grants.findByIdAgentId(agentId));
+    }
+
+
+    private KnowledgeResult write(String key, String title, String content, Long memoryId, boolean direct) {
+        return knowledge.write(DAD, new KnowledgeWriteRequest(key, title, content, memoryId, EXECUTIONS.incrementAndGet(), 77L, direct, !direct));
+    }
+
+
+    private KnowledgeResult archive(Long memoryId, boolean direct) {
+        return knowledge.archive(DAD, new KnowledgeArchiveRequest(memoryId, EXECUTIONS.incrementAndGet(), 77L, direct, false));
+    }
+
+
+    private String context() {
+        String instructions = assembler.assemble(DAD, agentId).instructions();
+        return instructions == null ? "" : instructions;
+    }
+
+
+    private Memory memory(Long id) {
+        return repository.findById(id).orElseThrow();
+    }
+
+
+    private Long captureOf(Long memoryId, MemoryCaptureKind kind) {
+        return captures.findFirstByMemoryIdAndKindOrderByIdDesc(memoryId, kind).orElseThrow().id();
+    }
+
+
+    private static void assertCode(Runnable action, ErrorCode code) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo(code));
+    }
+
+
+    @Test
+    @DisplayName("바로 쓴 지식 문서는 다음 조립에 있고 기록을 되돌리면 없다")
+    void directWriteIsInjectedAndUndoRemovesIt() {
+        KnowledgeResult created = write("moving", "이사 준비", "다음 달 15일까지 이사 준비", null, true);
+
+        assertThat(created.outcome()).isEqualTo(Outcome.CREATED);
+        Memory stored = memory(created.memoryId());
+        assertThat(stored.scope()).isEqualTo(MemoryScope.USER);
+        assertThat(stored.collection()).isEqualTo(MemoryCollection.KNOWLEDGE.key());
+        assertThat(stored.documentKey()).isEqualTo("moving");
+        assertThat(context()).contains("이사 준비");
+
+        captureService.undo(DAD, captureOf(created.memoryId(), MemoryCaptureKind.CREATED));
+        assertThat(repository.findById(created.memoryId())).isEmpty();
+        assertThat(context()).doesNotContain("이사 준비");
+    }
+
+
+    @Test
+    @DisplayName("새 문서 제안은 받아들이기 전에는 실리지 않고, 거절하면 같은 key 를 다시 쓸 수 있다")
+    void proposalIsNotInjectedUntilAccepted() {
+        KnowledgeResult proposed = write("moving", "이사 업체 견적", "견적을 비교한다", null, false);
+
+        assertThat(proposed.outcome()).isEqualTo(Outcome.PROPOSED);
+        assertThat(context()).doesNotContain("이사 업체 견적");
+        assertThat(memories.proposalsOf(DAD)).isEmpty();
+        assertThat(write("moving", "이사 업체 견적", "견적을 비교한다", null, false).outcome()).isEqualTo(Outcome.ALREADY_PROPOSED);
+
+        memories.reject(DAD, proposed.memoryId());
+        assertThat(memory(proposed.memoryId()).documentKey()).isNull();
+        assertThat(write("moving", "이사 업체 견적", "견적을 비교한다", null, false).outcome()).isEqualTo(Outcome.REJECTED_BEFORE);
+        assertThat(write("moving", "이사 준비", "다음 달 이사", null, true).outcome()).isEqualTo(Outcome.CREATED);
+    }
+
+
+    @Test
+    @DisplayName("받아들인 새 문서 제안은 실린다. 같은 key 의 받아들인 문서가 있으면 고치라고 답한다")
+    void acceptedProposalIsInjectedAndSameKeyAsksForUpdate() {
+        KnowledgeResult proposed = write("moving", "이사 준비", "다음 달 이사", null, false);
+
+        memories.accept(DAD, proposed.memoryId());
+
+        assertThat(context()).contains("이사 준비");
+        KnowledgeResult again = write("moving", "다른 제목", "다른 본문", null, true);
+        assertThat(again.outcome()).isEqualTo(Outcome.KEY_EXISTS);
+        assertThat(again.memoryId()).isEqualTo(proposed.memoryId());
+    }
+
+
+    @Test
+    @DisplayName("고치기 제안은 받아들이기 전 옛 문서만, 뒤에는 새 문서만 실리고 key 가 새 문서로 간다. 새 문서를 지우면 옛 문서가 key 와 함께 돌아온다")
+    void updateProposalMovesKeyOnAccept() {
+        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null, true).memoryId();
+
+        KnowledgeResult proposed = write(null, "이사 준비 바뀜", "다음 달 20일 이사", old, false);
+        assertThat(proposed.outcome()).isEqualTo(Outcome.UPDATE_PROPOSED);
+        assertThat(context()).contains("이사 준비").doesNotContain("이사 준비 바뀜");
+
+        memories.accept(DAD, proposed.memoryId());
+        assertThat(memory(proposed.memoryId()).documentKey()).isEqualTo("moving");
+        assertThat(memory(old).documentKey()).isNull();
+        assertThat(memory(old).supersededByMemoryId()).isEqualTo(proposed.memoryId());
+        assertThat(context()).contains("이사 준비 바뀜");
+        assertThat(memories.documentsOf(DAD)).extracting(Memory::id).containsExactly(proposed.memoryId());
+
+        memories.delete(DAD, proposed.memoryId());
+        assertThat(memory(old).documentKey()).isEqualTo("moving");
+        assertThat(memory(old).supersededByMemoryId()).isNull();
+        assertThat(context()).contains("이사 준비");
+    }
+
+
+    @Test
+    @DisplayName("고치기 제안 뒤 옛 문서가 바뀌었으면 받아들이기를 막는다")
+    void updateProposalConflictsWhenTargetChanged() {
+        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null, true).memoryId();
+        Long proposed = write(null, "이사 준비", "다음 달 20일 이사", old, false).memoryId();
+        memories.reviseDocument(DAD, old, "사람이 고친 본문", 1);
+
+        assertCode(() -> memories.accept(DAD, proposed), ErrorCode.MEMORY_REVISION_CONFLICT);
+    }
+
+
+    @Test
+    @DisplayName("같은 문서를 대신하는 두 고치기 제안은 먼저 받아들인 것이 key 를 갖는다")
+    void firstAcceptedUpdateWins() {
+        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null, true).memoryId();
+        Long first = write(null, "이사 준비", "다음 달 20일 이사", old, false).memoryId();
+        Long second = write(null, "이사 준비", "다음 달 25일 이사", old, false).memoryId();
+
+        memories.accept(DAD, first);
+        memories.accept(DAD, second);
+
+        assertThat(memory(first).documentKey()).isEqualTo("moving");
+        assertThat(memory(second).documentKey()).isNull();
+        assertThat(memory(second).status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(memory(old).supersededByMemoryId()).isEqualTo(first);
+    }
+
+
+    @Test
+    @DisplayName("바로 보관한 문서는 실리지 않고 되돌리면 돌아온다")
+    void directArchiveAndUndo() {
+        Long id = write("moving", "이사 준비", "다음 달 이사", null, true).memoryId();
+
+        assertThat(archive(id, true).outcome()).isEqualTo(Outcome.ARCHIVED);
+        assertThat(memory(id).retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        assertThat(context()).doesNotContain("이사 준비");
+        assertCode(() -> memories.bodyFor(DAD, memories.accessOf(agentId), id), ErrorCode.MEMORY_NOT_FOUND);
+        assertThat(archive(id, true).outcome()).isEqualTo(Outcome.ALREADY_ARCHIVED);
+
+        captureService.undo(DAD, captureOf(id, MemoryCaptureKind.ARCHIVED));
+        assertThat(memory(id).retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(context()).contains("이사 준비");
+    }
+
+
+    @Test
+    @DisplayName("보관 제안은 받아들이기 전에는 옛 문서가 그대로 실리고, 받아들이면 key 를 가진 보관 문서가 남는다")
+    void archiveProposalKeepsOldUntilAccepted() {
+        Long old = write("moving", "이사 준비", "다음 달 이사", null, true).memoryId();
+
+        KnowledgeResult proposed = archive(old, false);
+        assertThat(proposed.outcome()).isEqualTo(Outcome.ARCHIVE_PROPOSED);
+        assertThat(context()).contains("이사 준비");
+
+        memories.accept(DAD, proposed.memoryId());
+        Memory archived = memory(proposed.memoryId());
+        assertThat(archived.retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        assertThat(archived.documentKey()).isEqualTo("moving");
+        assertThat(context()).doesNotContain("이사 준비");
+    }
+
+
+    @Test
+    @DisplayName("남의 문서, 일반 기억 항목, 다른 collection 문서는 고치거나 보관할 대상이 아니다")
+    void targetsOnlyOwnKnowledgeDocuments() {
+        Long kids = knowledge.write(KID, new KnowledgeWriteRequest("exam", "기말 시험", "다음 주 시험", null, 1L, 78L, true, false)).memoryId();
+        Long plain = memories.create(DAD, MemoryScope.USER, "일반 기억", "본문", false).id();
+        Long other = memories.createDocument(DAD, "core", "profile", "프로필", "본문").id();
+
+        assertThat(write(null, "고침", "고친 본문", kids, true).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
+        assertThat(write(null, "고침", "고친 본문", plain, true).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
+        assertThat(write(null, "고침", "고친 본문", other, true).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
+        assertThat(archive(kids, true).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
+    }
+
+
+    @Test
+    @DisplayName("바로 저장 조건이어도 민감해 보이는 글은 제안이고, 한 실행은 세 번까지만 남긴다")
+    void sensitiveTextIsProposedAndRunIsCapped() {
+        assertThat(write("bank", "계좌", "계좌번호 110-123-456789", null, true).outcome()).isEqualTo(Outcome.PROPOSED);
+
+        long execution = EXECUTIONS.incrementAndGet();
+        for (int i = 0; i < 3; i++) {
+            knowledge.write(DAD, new KnowledgeWriteRequest("goal-" + i, "목표 " + i, "본문 " + i, null, execution, 77L, true, false));
+        }
+        assertThat(knowledge.write(DAD, new KnowledgeWriteRequest("goal-9", "목표 9", "본문 9", null, execution, 77L, true, false)).outcome())
+            .isEqualTo(Outcome.TOO_MANY);
+    }
+
+
+    @Test
+    @DisplayName("고치기 제안 카드는 대신할 지식 문서의 제목을 보인다")
+    void updateProposalShowsReplacedTitle() {
+        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null, true).memoryId();
+        Long proposed = write(null, "이사 준비 바뀜", "다음 달 20일 이사", old, false).memoryId();
+
+        assertThat(captureService.capturesOf(DAD, 77L))
+            .filteredOn(captured -> captured.memory().id().equals(proposed))
+            .singleElement()
+            .satisfies(captured -> assertThat(captured.replacedTitles()).containsExactly("이사 준비"));
+    }
+
+
+    @Test
+    @DisplayName("보관한 문서의 고치기 제안을 받아들여도 보관한 채로 남는다")
+    void updateProposalKeepsArchive() {
+        Long old = write("moving", "이사 준비", "다음 달 이사", null, true).memoryId();
+        archive(old, true);
+
+        Long proposed = write(null, "이사 준비", "이사 끝, 정산만 남음", old, false).memoryId();
+        memories.accept(DAD, proposed);
+
+        assertThat(memory(proposed).retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        assertThat(context()).doesNotContain("이사 준비");
+    }
+}
