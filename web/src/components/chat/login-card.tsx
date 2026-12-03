@@ -201,7 +201,9 @@ function LoginForm({
   const [siteChosen, setSiteChosen] = useState(false);
   const options = login.state?.options ?? [];
   const choosing = options.length > 0 && !siteChosen;
-  const fields = choosing ? [] : (login.state?.fields ?? []);
+  // 기억한 간편 로그인은 고르지 않고 바로 간다. 그동안 사이트 칸은 숨긴다
+  const remembered = login.state?.method ?? null;
+  const fields = choosing || remembered ? [] : (login.state?.fields ?? []);
   const provider = login.state?.provider ?? null;
   return (
     <form
@@ -240,6 +242,16 @@ function LoginForm({
             ))}
           </div>
         </div>
+      ) : null}
+      {remembered ? (
+        <RememberedMethod
+          name={remembered.name}
+          retry={
+            login.failure && !sending
+              ? () => login.chooseProvider(remembered)
+              : null
+          }
+        />
       ) : null}
       {provider ? (
         <p data-testid="login-card-provider" className="text-sm font-medium">
@@ -302,7 +314,9 @@ function LoginForm({
               size="sm"
               type="button"
               variant={
-                fields.length > 0 || settled || choosing ? "outline" : "default"
+                fields.length > 0 || settled || choosing || remembered
+                  ? "outline"
+                  : "default"
               }
               onClick={onScreen}
             >
@@ -315,5 +329,25 @@ function LoginForm({
         )}
       </div>
     </form>
+  );
+}
+
+/** 기억한 간편 로그인으로 바로 가는 안내다. 자동으로 고른 요청이 실패하면 사람이 다시 누를 단추를 둔다. */
+function RememberedMethod({
+  name,
+  retry,
+}: {
+  name: string;
+  retry: (() => void) | null;
+}) {
+  return (
+    <div data-testid="login-card-method" className="space-y-2">
+      <p className="text-sm font-medium">{withRo(name)} 로그인할게요</p>
+      {retry ? (
+        <Button size="sm" type="button" variant="outline" onClick={retry}>
+          {withRo(name)} 다시 로그인
+        </Button>
+      ) : null}
+    </div>
   );
 }
