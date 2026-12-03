@@ -64,7 +64,7 @@ class TurnDriverTest {
             }
         };
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
-            "classpath:quality/bundles/", null);
+            "classpath:quality/bundles/", null, Duration.ofMinutes(30));
         driver = new TurnDriver(chat, turns, delegations, observer, background, LiveProperties.fixed(QualityProperties.class, properties), clock);
         when(observer.roots(CONVERSATION)).thenReturn(List.of());
         when(turns.markOf(CONVERSATION)).thenReturn(TurnMark.NONE);
