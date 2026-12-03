@@ -20,6 +20,7 @@ const STATE = {
   approval: null,
   options: [],
   provider: null,
+  method: null,
 };
 
 type Forwarded = { path: string; body: string };
