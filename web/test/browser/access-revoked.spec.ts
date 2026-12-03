@@ -1,35 +1,26 @@
 import { expect, setSession, test } from "./fixtures.ts";
+import { isolatedUser } from "./helpers.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import type {
   BrowserContext,
   Page,
+  TestInfo,
 } from "../../node_modules/@playwright/test/index.js";
 
 const ADMIN = { email: TEST_EMAIL, name: "브라우저 테스트" };
 
-type Person = { email: string; name: string };
-
-/**
- * 한 번 들어온 적 있는 사람을 만들고 끈다. 끝나면 그 사람의 세션으로 돌아와 있다.
- *
- * <p>더한 사람은 지워지지 않고 폭마다 같은 검사가 한 번씩 돈다. 그래서 검사마다 다른 `slot` 을 쓰고 폭
- * 이름을 주소와 profile 이름에 섞는다. 같은 값을 쓰면 뒤에 도는 쪽이 이미 있는 이메일로 거절된다.
- */
+/** 한 번 인증한 사람을 끄고 그 사람의 세션을 넣는다. */
 async function revokedPerson(
   context: BrowserContext,
   page: Page,
-  slot: string,
-  project: string,
-): Promise<Person> {
-  const person = {
-    email: `revoked-${slot}-${project}@example.com`,
-    name: `꺼질 사람 ${slot} ${project}`,
-  };
+  testInfo: TestInfo,
+): Promise<void> {
+  const person = isolatedUser(testInfo, "revoked");
   const added = await page.request.post("/api/admin/people", {
     data: {
       email: person.email,
       displayName: person.name,
-      hermesProfile: `revoked${slot}${project}`,
+      hermesProfile: person.email.split("@")[0],
     },
   });
   expect(
@@ -38,10 +29,10 @@ async function revokedPerson(
   ).toBeTruthy();
   const { id } = (await added.json()) as { id: number };
 
-  // 켜져 있는 동안 한 번 들어와 그 사람의 사용자가 생기게 한다.
+  // 화면을 열지 않고 사용자를 등록해 알림 요청이 세션을 먼저 지우지 않게 한다.
   await setSession(context, person);
-  await page.goto("/new");
-  await expect(page).not.toHaveURL(/\/signin$/);
+  const active = await page.request.get("/api/me");
+  expect(active.ok()).toBeTruthy();
 
   await setSession(context, ADMIN);
   const disabled = await page.request.patch(`/api/admin/people/${id}`, {
@@ -53,7 +44,6 @@ async function revokedPerson(
   ).toBeTruthy();
 
   await setSession(context, person);
-  return person;
 }
 
 /** 세션 쿠키의 이름들이다. 쿠키가 나뉘어 저장돼도 이름에 `session-token` 이 든다. */
@@ -68,7 +58,7 @@ test("꺼진 사용자가 화면을 열면 로그인 화면으로 간다", async
   context,
   page,
 }, testInfo) => {
-  await revokedPerson(context, page, "page", testInfo.project.name);
+  await revokedPerson(context, page, testInfo);
 
   await page.goto("/agents");
 
@@ -80,7 +70,7 @@ test("꺼진 사용자의 API 요청은 401 이고 세션이 지워진다", asyn
   context,
   page,
 }, testInfo) => {
-  await revokedPerson(context, page, "api", testInfo.project.name);
+  await revokedPerson(context, page, testInfo);
 
   const response = await page.request.get("/api/me");
 

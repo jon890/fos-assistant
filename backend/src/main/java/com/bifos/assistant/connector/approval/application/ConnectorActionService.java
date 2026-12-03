@@ -72,7 +72,6 @@ public class ConnectorActionService {
     private final ConnectorActionLifecycle lifecycle;
     private final ConnectorActionRepository actions;
     private final ConnectorFinancialApproval financialApproval;
-    private final FinancialLimitChanges limitChanges;
     private final ControlPlaneApprovals controlPlane;
     private final ConnectorActionSignals signals;
     private final ConnectorApprovalBrowser approvalBrowser;
@@ -100,7 +99,6 @@ public class ConnectorActionService {
         DecisionFeedbackRecorder feedback,
         ConnectorActionBodies bodies,
         ConnectorFinancialApproval financialApproval,
-        FinancialLimitChanges limitChanges,
         ControlPlaneApprovals controlPlane,
         ConnectorApprovalBrowser approvalBrowser,
         BrowserApprovalWake browserWake,
@@ -110,7 +108,6 @@ public class ConnectorActionService {
         this.actions = actions;
         this.approvalBrowser = approvalBrowser;
         this.financialApproval = financialApproval;
-        this.limitChanges = limitChanges;
         this.controlPlane = controlPlane;
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         this.details = new ConnectorActionDetails(actions, catalog, clock, connections, browserWake);
@@ -279,17 +276,7 @@ public class ConnectorActionService {
             }
             return controlPlane.approve(user, actionId);
         }
-        // 상한 변경 줄은 금융 주문 승인보다 먼저 가른다(ADR-20261015 / financial-user-limits). 허락을 받지 않는다.
-        if (stored.isPresent() && FinancialLimitChanges.owns(stored.get())) {
-            if (!user.id().equals(stored.get().userId())) {
-                throw ConnectorActionDetails.notFound();
-            }
-            if (grant != null || conversationGrant) {
-                throw new ApiException(ErrorCode.VALIDATION_FAILED, "limit changes take no grant");
-            }
-            return limitChanges.approve(user, actionId);
-        }
-        // 「내 브라우저」 를 쓰는 줄이면 승인 트랜잭션 전에 켠다. 상한 변경은 브라우저를 쓰지 않아 위에서 먼저 갈랐다.
+        // 「내 브라우저」 를 쓰는 줄이면 승인 트랜잭션 전에 켠다.
         approvalBrowser.require(user, actionId);
         // 구매 줄(PURCHASE)도 같은 금융 승인으로 보낸다(ADR-20261113 / purchase-checkout). 허락을 받지 않는다.
         if (stored.isPresent() && ConnectorFinancialIntake.owns(stored.get())) {

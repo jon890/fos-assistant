@@ -233,32 +233,6 @@ public final class ConnectorExecutionSnapshot {
 
 
     /**
-     * 하루 상한 합계가 쓰는 실행 원문만 푼다. 실행은 지금 protocol 과 지금 key 의 줄만 받지만, 합계는 같은 날의 이전 줄도 센다.
-     *
-     * <p>keyed hash 이전 protocol 의 줄은 평문 SHA-256 으로, 지금 key 의 줄은 keyed hash 로 원문 해시를 다시 대조한다.
-     * 이전 key 로 만든 줄은 해시를 다시 계산할 수 없어, 줄과 칸과 사용자를 AAD 로 묶은 암호문을 연 것으로 원문을 믿는다.
-     * 그 줄을 빼면 key 를 바꾼 날 상한을 넘고, 열지 못한다고 닫으면 그날 새 주문이 모두 막힌다.
-     */
-    static JsonNode openExecutionArgs(
-        ConnectorAction action, ConnectorActionExecution row, TextCipher cipher, FinancialDigest digest) {
-        require(action != null && row != null && Objects.equals(action.id(), row.actionId()));
-        String args = openColumn(action, row.contentKeyId(), "execution_args_json", row.executionArgsJson(), cipher);
-        String stored = row.executionArgsSha256();
-        if (LEGACY_PROTOCOL.equals(row.protocol())) {
-            require(Sha256.hex(args).equals(stored));
-        } else {
-            require(PROTOCOL.equals(row.protocol()) && FinancialDigest.keyed(stored));
-            if (stored.startsWith(digest.currentPrefix())) {
-                require(digest.of("execution_args_json", args).equals(stored));
-            } else {
-                require(row.contentKeyId() != null);
-            }
-        }
-        return object(args, 16 * 1024);
-    }
-
-
-    /**
      * 중복 의도 키의 원재료를 한 함수에서 계산한다. decimal은 정확한 문자열로 정규화한다.
      *
      * <p>연결 번호가 아니라 커넥터 이름을 넣는다. 같은 계좌를 다시 등록해 연결이 바뀌어도 같은 의도는 같은 키다(#507 후속).

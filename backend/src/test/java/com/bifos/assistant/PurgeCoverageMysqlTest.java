@@ -241,22 +241,17 @@ class PurgeCoverageMysqlTest {
 
 
     @Test
-    @DisplayName("성공한 당일 금융 본문은 KST 자정 직전까지 보존하고 다음 날 지운다")
-    void retainsSuccessfulFinancialBodiesUntilNextKstDay() {
-        Instant nextDay = Instant.parse("2026-10-16T15:00:00Z");
-        jdbc.update("UPDATE connector_action SET risk = 'FINANCIAL', decided_at = ? WHERE id = ?",
+    @DisplayName("당일 성공한 금융 주문도 대화 삭제 때 본문을 지우고 감사 기록을 남긴다")
+    void erasesSuccessfulFinancialBodiesWithoutWaitingUntilNextDay() {
+        jdbc.update("UPDATE connector_action SET risk = 'FINANCIAL', status = 'SUCCEEDED', decided_at = ? WHERE id = ?",
             NOW.atOffset(ZoneOffset.UTC).toLocalDateTime(), target);
         refreshActionBefore();
         chat.delete(currentUser(), target);
 
         assertThat(conversations.purgeDue(NOW)).isEqualTo(1);
-        assertThat(conversations.purgeDue(nextDay.minusSeconds(1))).isZero();
-        assertActionRowsUnchanged();
-
-        assertThat(conversations.purgeDue(nextDay)).isEqualTo(1);
         assertOutcome(classified("connector_action"), Outcome.SCRUB);
         assertOutcome(classified("connector_action_execution"), Outcome.SCRUB);
-        assertErasedAt(nextDay);
+        assertErasedAt(NOW);
         ConnectorAction action = actions.findById(target).orElseThrow();
         assertThat(financialSummaries.summaryOf(currentUser(), action.publicId())).get()
             .satisfies(summary -> assertThat(summary.available()).isFalse());
