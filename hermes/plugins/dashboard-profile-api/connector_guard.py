@@ -192,6 +192,8 @@ def _guard_support(profile, manifest, entry):
         result.update({key: value for key, value in guard.items() if key != "v"})
         result["state"] = "pending"
         if guard["manifestSha256"] != manifest["execution_guard_manifest_sha256"]:
+            # 선언이 바뀐 배포 뒤 바인딩을 다시 설치하지 않았다. Control Plane 의 어긋남 점검이 다시 설치해 맞춘다.
+            _guard_support_failed(manifest, "manifest_changed")
             return result
         url = _guard_endpoint("support")
         secret = os.environ.get("HERMES_DASHBOARD_PROFILE_API_SECRET", "")
