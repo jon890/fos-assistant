@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
 import com.bifos.assistant.deploy.application.DeployIntake;
+import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.deploy.application.dto.IntakeStatus.State;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -65,6 +66,7 @@ class DeployIntakeApiTest {
 
     @BeforeEach
     void setUp() {
+        DeployIntakeTestSupport.settleLeftoverWork(jdbc);
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
     }
 

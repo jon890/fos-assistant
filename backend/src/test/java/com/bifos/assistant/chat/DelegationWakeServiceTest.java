@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
 import com.bifos.assistant.deploy.application.DeployIntake;
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.deploy.application.dto.IntakeStatus.State;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
@@ -169,6 +171,9 @@ class DelegationWakeServiceTest {
 
     @Autowired
     DeployIntake intake;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @Autowired
     TrackingBackgroundTasks backgroundTasks;
@@ -334,6 +339,7 @@ class DelegationWakeServiceTest {
     @Test
     @DisplayName("끊길 일이 없다고 답한 뒤 도착한 결과는 전하지 않고 두었다가 받지 않기가 풀리면 부모 대화에서 이어 간다")
     void defersResultAfterDrainedUntilRelease() throws InterruptedException {
+        DeployIntakeTestSupport.settleLeftoverWork(jdbc);
         Long pauseId = intake.pause(false).pauseId();
         assertThat(intake.status(pauseId).state()).isEqualTo(State.DRAINED);
         AgentExecution done = delegated(root, ExecutionStatus.SUCCEEDED, "조사 결과", null);

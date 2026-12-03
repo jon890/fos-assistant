@@ -21,8 +21,24 @@ import org.springframework.transaction.PlatformTransactionManager;
 public final class DeployIntakeTestSupport {
 
     public static void reset(ApplicationContext context) {
-        context.getBean(JdbcTemplate.class).update("DELETE FROM deploy_pause");
-        forget(context.getBean(DeployIntake.class));
+        // 받지 않기를 쓰지 않는 작은 검사 문맥에는 이 빈들이 없다.
+        DeployIntake intake = context.getBeanProvider(DeployIntake.class).getIfAvailable();
+        JdbcTemplate jdbc = context.getBeanProvider(JdbcTemplate.class).getIfAvailable();
+        if (intake == null || jdbc == null) {
+            return;
+        }
+        jdbc.update("DELETE FROM deploy_pause");
+        forget(intake);
+    }
+
+
+    /**
+     * 앞 검사들이 남긴 도는 실행 줄과 진행 중인 확인을 끝난 것으로 닫는다. 끊길 일은 설치 전체를 세므로, 남은 줄이 있으면 받지 않기 검사가
+     * 끊길 일 없음을 볼 수 없다. 한 검사 JVM 안의 검사는 차례로 돌아 지금 도는 다른 검사의 줄을 건드리지 않는다.
+     */
+    public static void settleLeftoverWork(JdbcTemplate jdbc) {
+        jdbc.update("UPDATE agent_execution SET status = 'FAILED' WHERE status = 'RUNNING'");
+        jdbc.update("UPDATE quality_run SET status = 'FAILED' WHERE status = 'RUNNING'");
     }
 
 

@@ -10,6 +10,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.deploy.application.DeployIntake;
+import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.deploy.application.dto.IntakeStatus;
 import com.bifos.assistant.deploy.application.dto.IntakeStatus.State;
@@ -72,6 +73,7 @@ class DeployIntakeWorkTest {
 
     @BeforeEach
     void setUp() {
+        DeployIntakeTestSupport.settleLeftoverWork(jdbc);
         String email = "deploy-work-" + UUID.randomUUID() + "@example.com";
         owner = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER));
         String code = "deploy-" + UUID.randomUUID().toString().substring(0, 8);
@@ -91,6 +93,7 @@ class DeployIntakeWorkTest {
     @AfterEach
     void tearDown() {
         jdbc.update("DELETE FROM connector_action WHERE user_id = ?", owner.id());
+        jdbc.update("DELETE FROM quality_run WHERE status = 'RUNNING' AND group_id = ?", owner.groupId());
         jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", owner.id());
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", owner.id());
         jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", owner.id());
@@ -99,7 +102,7 @@ class DeployIntakeWorkTest {
 
 
     @Test
-    @DisplayName("도는 실행과 실행 중인 승인 호출은 종류별로 세고, 승인을 기다리는 호출만 남으면 끊길 일이 없다고 답한다")
+    @DisplayName("도는 실행, 실행 중인 승인 호출, 진행 중인 확인은 종류별로 세고, 승인을 기다리는 호출만 남으면 끊길 일이 없다고 답한다")
     void countsRunningExecutionsAndExecutingActionsButNotPendingOnes() {
         AgentExecution running = executions.save(AgentExecution.builder()
             .userId(owner.id())
@@ -112,15 +115,18 @@ class DeployIntakeWorkTest {
             .build());
         Long executing = insertAction("EXECUTING");
         insertAction("PENDING");
+        Long quality = insertQualityRun();
 
         Long pauseId = intake.pause(false).pauseId();
         IntakeStatus waiting = intake.status(pauseId);
 
         assertThat(waiting.state()).isEqualTo(State.WAITING);
-        assertThat(waiting.work()).isEqualTo(Map.of("RUNNING_EXECUTIONS", 1, "EXECUTING_ACTIONS", 1));
+        assertThat(waiting.work())
+            .isEqualTo(Map.of("RUNNING_EXECUTIONS", 1, "EXECUTING_ACTIONS", 1, "RUNNING_QUALITY_RUNS", 1));
 
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", running.id());
         jdbc.update("DELETE FROM connector_action WHERE id = ?", executing);
+        jdbc.update("DELETE FROM quality_run WHERE id = ?", quality);
         assertThat(intake.status(pauseId).state()).as("승인을 기다리는 호출만 남았다").isEqualTo(State.DRAINED);
     }
 
@@ -195,6 +201,23 @@ class DeployIntakeWorkTest {
             Timestamp.from(Instant.now().plusSeconds(3_600)),
             Timestamp.from(Instant.now().minusSeconds(60)));
         return jdbc.queryForObject("SELECT id FROM connector_action WHERE public_id = ?", Long.class, bytes(actionId));
+    }
+
+
+    /** 문항 사이처럼 실행 줄도 turn 도 없이 진행 중인 배포 뒤 확인 한 줄을 넣는다. */
+    private Long insertQualityRun() {
+        UUID runId = UUID.randomUUID();
+        jdbc.update(
+            """
+                INSERT INTO quality_run (public_id, group_id, kind, trigger_type, status, started_at, item_count,
+                    model_call_count, result_json, requested_by_user_id, created_at)
+                VALUES (?, ?, 'DEPLOY_CHECK', 'PIPELINE', 'RUNNING', ?, 0, 0, '[]', NULL, ?)
+                """,
+            bytes(runId),
+            owner.groupId(),
+            Timestamp.from(Instant.now()),
+            Timestamp.from(Instant.now()));
+        return jdbc.queryForObject("SELECT id FROM quality_run WHERE public_id = ?", Long.class, bytes(runId));
     }
 
 

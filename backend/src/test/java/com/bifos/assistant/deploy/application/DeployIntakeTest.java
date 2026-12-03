@@ -60,6 +60,7 @@ class DeployIntakeTest {
 
     @BeforeEach
     void setUp() {
+        DeployIntakeTestSupport.settleLeftoverWork(jdbc);
         clock.set(T0);
     }
 
