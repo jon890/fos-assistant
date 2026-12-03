@@ -7,13 +7,11 @@ import {
   CONNECTOR_CALL_PATH,
   CONNECTOR_EXECUTE_PATH,
   CONNECTORS_PATH,
-  CONNECTOR_VAULT_PATH,
-  VAULT_NAME,
   MCP_SERVER_TEST_PATH,
 } from "./runtime-fixtures.ts";
 import { send, readBody } from "./lifecycle.ts";
-/** 플러그인 카탈로그, 도구 호출, 설치와 보관 파일 경로를 처리한다. */
-export function createConnectorRoutes(state: FakeHermesState, { bindingInstall, vaultValuesValid }: ReturnType<typeof createBindings>) {
+/** 플러그인 카탈로그, 도구 호출, 설치 경로를 처리한다. 보관 파일 경로는 실제 대시보드처럼 없다(사용자 비밀값 보관 PR3c). */
+export function createConnectorRoutes(state: FakeHermesState, { bindingInstall }: ReturnType<typeof createBindings>) {
   const snapshotRoutes = createContentSnapshotRoutes(state);
   return async (request: IncomingMessage, response: ServerResponse, path: string, queryProfile: string | null): Promise<boolean> => {
     if (request.method === "GET" && path === CONNECTOR_CATALOG_PATH) {
@@ -112,36 +110,6 @@ export function createConnectorRoutes(state: FakeHermesState, { bindingInstall, 
         return true;
       }
       bindingInstall(response, body.profile, body.plugin, body.enabled, body.bind, body.sandbox_owner);
-      return true;
-    }
-
-    // 보관 파일 경로다. 값과 이름은 응답과 요청 기록에 싣지 않는다.
-    if (request.method === "PUT" && path === CONNECTOR_VAULT_PATH) {
-      const body = JSON.parse((await readBody(request)) || "{}") as { vault?: unknown; connector?: unknown; values?: unknown };
-      const connector = typeof body.connector === "string" ? fakeConnector(body.connector) : undefined;
-      if (typeof body.vault !== "string" || !VAULT_NAME.test(body.vault) || connector === undefined
-          || !vaultValuesValid(connector, body.values)) {
-        send(response, 400, { error: "invalid vault request" });
-        return true;
-      }
-      if (state.vaults.has(body.vault) && state.vaults.get(body.vault)!.connector !== connector.id) {
-        send(response, 409, { error: "the vault belongs to another connector" });
-        return true;
-      }
-      state.vaults.set(body.vault, { connector: connector.id, values: { ...body.values } });
-      state.connectorRequests.push("vault put");
-      send(response, 200, { ok: true });
-      return true;
-    }
-
-    if (request.method === "DELETE" && path === CONNECTOR_VAULT_PATH) {
-      const body = JSON.parse((await readBody(request)) || "{}") as { vault?: unknown };
-      if (typeof body.vault !== "string" || !VAULT_NAME.test(body.vault)) {
-        send(response, 400, { error: "invalid vault request" });
-        return true;
-      }
-      state.connectorRequests.push("vault delete");
-      send(response, 200, { changed: state.vaults.delete(body.vault) });
       return true;
     }
 
