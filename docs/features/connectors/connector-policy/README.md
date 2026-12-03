@@ -47,7 +47,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 - 화면은 인자를 스스로 가리지 않는다. 가림은 Control Plane 이 응답에서 한 번만 한다. 두 곳의 규칙이 다르면 화면만 가린 값이 승인될 수 있다
 - 화면은 `toolName`, `actionId`, `errorCode` 를 그리지 않는다. web 의 서버 라우트는 `resultText` 를 브라우저로 옮기지 않는다
 - 외부 서비스 연결 화면의 도구 목록은 도구마다 바로 실행하는지, 실행 전에 묻는지, 실행할 때마다 묻는지, 아직 쓸 수 없는지를 한 줄로 보인다
-- 금융 보호 선언이 준비 도구와 승인 카드로 여는 구매와 금융 도구(응답의 `guarded`)는 위험도와 상관없이 "실행할 때마다 물어봐요" 다(사용자 결정 2026-12-03). 그 밖의 구매, 금융, 삭제 도구는 "아직 쓸 수 없어요" 다. 어느 도구를 여는지는 `ConnectorToolPolicies.guardedTools` 가 정한다
+- 금융 보호 선언이 준비 도구와 승인 카드로 여는 구매와 금융 도구(응답의 `guarded`)는 위험도와 상관없이 "실행할 때마다 물어봐요" 다(사용자 결정 2026-12-03). 그 밖의 구매, 금융, 삭제 도구는 "아직 쓸 수 없어요" 다. 화면에 어느 도구를 그렇게 보일지는 `ConnectorToolPolicies.guardedTools` 가, 그 호출을 실제로 열지는 `ConnectorFinancialIntake` 가 정하고 둘은 같은 동작과 종류 값을 쓴다
 
 #### 승인 인자 표시 이름
 

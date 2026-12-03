@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
@@ -149,7 +148,7 @@ class ConnectorFinancialIntake {
             String operation = tool == null ? null : contract.operations().get(tool);
             // 일반 주문과 주문서 준비(ADR-20261113 / purchase-checkout)만 연다. 조건주문은 열지 않는다.
             if (operation == null || !OPEN_OPERATIONS.contains(operation)
-                || !Set.of(ConnectorExecutionSnapshot.ORDER, ConnectorExecutionSnapshot.CHECKOUT).contains(contract.kind(tool))) {
+                || !ConnectorToolPolicies.OPENED_GUARD_KINDS.contains(contract.kind(tool))) {
                 log.warn("금융 준비를 거절했다 stage=input kind=-");
                 return new ConnectorPolicyAnswer(false, FINANCIAL_UNAVAILABLE_MESSAGE.text(), null);
             }

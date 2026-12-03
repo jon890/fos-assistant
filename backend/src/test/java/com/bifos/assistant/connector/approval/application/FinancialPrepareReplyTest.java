@@ -3,6 +3,8 @@ package com.bifos.assistant.connector.approval.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
+import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -60,5 +62,14 @@ class FinancialPrepareReplyTest {
             new ConnectorErrorDetail("NAVER_SHOPPING_NOT_BUYABLE", Map.of(), null))))
                 .contains("오류 코드: NAVER_SHOPPING_NOT_BUYABLE")
                 .doesNotContain("복구:");
+    }
+
+
+    @Test
+    @DisplayName("연결 화면이 쓰는 여는 종류 값은 금융 준비가 아는 일반 주문과 주문서 준비 종류와 같고 조건주문은 들지 않는다")
+    void openedGuardKindsMatchSnapshotKinds() {
+        assertThat(ConnectorToolPolicies.OPENED_GUARD_KINDS)
+            .containsExactlyInAnyOrder(ConnectorExecutionSnapshot.ORDER, ConnectorExecutionSnapshot.CHECKOUT)
+            .doesNotContain(ConnectorExecutionSnapshot.CONDITIONAL);
     }
 }

@@ -36,6 +36,9 @@ public final class ConnectorToolPolicies {
     /** 금융 보호 선언의 동작 가운데 지금 여는 것이다. 정정은 열지 않는다. 금융 준비({@code ConnectorFinancialIntake})도 이 값으로 연다. */
     public static final Set<String> OPENED_GUARD_OPERATIONS = Set.of("CREATE", "CANCEL");
 
+    /** 금융 보호 선언의 종류({@code kinds}) 가운데 지금 여는 것이다. 일반 주문과 주문서 준비이고, 선언하지 않은 도구는 일반 주문이다. */
+    public static final Set<String> OPENED_GUARD_KINDS = Set.of("ORDER", "CHECKOUT");
+
 
     /**
      * 선언하지 않은 도구를 {@code schema: 3} 처럼 다루는가. 표준 플러그인이거나, 도구를 선언하는 {@code schema: 2} 가
@@ -125,7 +128,7 @@ public final class ConnectorToolPolicies {
 
     /**
      * 금융 보호 선언({@code execution_guard})이 준비 도구와 승인 카드로 여는 도구다(ADR-20261013 / financial-order-opening). 선언의
-     * {@code operations} 가운데 지금 여는 동작({@link #OPENED_GUARD_OPERATIONS})의 도구만 든다. 화면의 실행 방식 문구에만 쓰고, 호출을
+     * {@code operations} 가운데 지금 여는 동작({@link #OPENED_GUARD_OPERATIONS})과 종류({@link #OPENED_GUARD_KINDS})의 도구만 든다. 화면의 실행 방식 문구에만 쓰고, 호출을
      * 열지는 금융 준비가 선언 전체를 검증해 다시 정한다.
      */
     static Set<String> guardedTools(ConnectorManifest manifest) {
@@ -134,8 +137,11 @@ public final class ConnectorToolPolicies {
             return Set.of();
         }
         Set<String> tools = new HashSet<>();
+        JsonNode kinds = guard.path("kinds");
         for (var entry : guard.get("operations").properties()) {
-            if (entry.getValue().isString() && OPENED_GUARD_OPERATIONS.contains(entry.getValue().stringValue())) {
+            String kind = kinds.path(entry.getKey()).isString() ? kinds.get(entry.getKey()).stringValue() : "ORDER";
+            if (entry.getValue().isString() && OPENED_GUARD_OPERATIONS.contains(entry.getValue().stringValue())
+                && OPENED_GUARD_KINDS.contains(kind)) {
                 tools.add(entry.getKey());
             }
         }
