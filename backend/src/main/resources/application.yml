@@ -100,6 +100,11 @@ assistant:
       item-max-chars: 600
       # 머리 줄과 구분 줄까지 센 질문과 관련된 기억 구역의 예산이다
       max-chars: 1500
+  first-admin:
+    # 허용 목록이 비었을 때만 기동하며 한 번 넣는 첫 관리자다. 셋이 모두 있어야 넣고, 목록에 누가 있으면 보지 않는다
+    email: ${ASSISTANT_FIRST_ADMIN_EMAIL:}
+    display-name: ${ASSISTANT_FIRST_ADMIN_DISPLAY_NAME:}
+    hermes-profile: ${ASSISTANT_FIRST_ADMIN_HERMES_PROFILE:}
   data-encryption:
     # 사용자 본문을 저장할 때 암호화하는 KEK 목록 파일과 새로 감쌀 KEK 의 id(ADR-20261008 / data-encryption).
     # 둘 다 비우면 새 대화 본문을 평문으로 저장한다. 값과 파일의 자리는 운영 설정이 정한다
