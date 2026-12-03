@@ -283,6 +283,22 @@ class ScenarioRunnerTest {
     }
 
 
+    @Test
+    @DisplayName("마감으로 이미 끝난 줄이면 비우기는 그 줄이 끝난 시각까지만 대화 칸 빈 작업을 찾는다")
+    void expiredRunCleansOnlyUntilItEnded() {
+        QualityRun expired = mock(QualityRun.class);
+        Instant endedAt = Instant.parse("2026-12-03T00:00:00Z");
+        when(expired.running()).thenReturn(false);
+        when(expired.finishedAt()).thenReturn(endedAt);
+        when(rows.findById(RUN)).thenReturn(Optional.of(expired));
+        when(runs.record(eq(RUN), any(), anyInt())).thenReturn(false);
+
+        runner.run(RUN, 7L, scenario());
+
+        verify(cleaner).cleanQuestion(any(), eq(CONVERSATION), any(), eq(endedAt));
+    }
+
+
     private void judgeAnswers(String output) {
         when(judged.output()).thenReturn(output);
     }

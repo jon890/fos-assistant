@@ -133,7 +133,9 @@ class ScenarioRunner {
                 if (!driver.waitUntil(clock.instant().plus(TurnDriver.STOP_GRACE), () -> !driver.running(conversationId))) {
                     driver.stopConversation(evaluation, conversationId);
                 }
-                cleaned = cleaner.cleanQuestion(evaluation, conversationId, startedAt, null);
+                // 마감으로 이미 끝난 줄이면 끝난 시각까지만 찾아, 그 뒤 시작한 다음 실행의 대화 칸 빈 예약 작업을 보관하지 않는다
+                Instant endedAt = rows.findById(runId).filter(run -> !run.running()).map(QualityRun::finishedAt).orElse(null);
+                cleaned = cleaner.cleanQuestion(evaluation, conversationId, startedAt, endedAt);
             }
         } catch (RuntimeException ex) {
             cleaned = false;

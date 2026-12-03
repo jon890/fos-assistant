@@ -99,10 +99,12 @@ public class ScenarioService {
     }
 
 
-    /** 실행 마감이다. 단계마다 상한과 멈춘 turn 을 기다리는 시간을 더하고 정리 기한을 한 번 더한다. */
+    /** 실행 마감이다. 단계마다 상한과 멈춘 turn 을 기다리는 시간을 더하고, 뜻 판정이 있는 단계는 판정 실행을 기다릴 시간을, 끝에 정리 기한을 한 번 더한다. */
     private Instant deadline(ScenarioDefinition definition) {
         Duration perStep = Duration.ofMinutes(definition.stepTimeoutMinutes()).plus(TurnDriver.STOP_GRACE);
-        return clock.instant().plus(perStep.multipliedBy(definition.steps().size())).plus(properties.current().slotCleanupTimeout());
+        long judged = definition.steps().stream().filter(step -> step.expect().meaning() != null).count();
+        return clock.instant().plus(perStep.multipliedBy(definition.steps().size())).plus(TurnDriver.STOP_GRACE.multipliedBy(judged))
+            .plus(properties.current().slotCleanupTimeout());
     }
 
 
