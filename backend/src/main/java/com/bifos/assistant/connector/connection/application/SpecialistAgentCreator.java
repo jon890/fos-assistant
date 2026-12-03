@@ -78,7 +78,7 @@ public class SpecialistAgentCreator {
         lock.lock();
         try {
             Boolean unbound = transactions.execute(status -> connections.findByUserIdAndConnectorId(user.id(), connectorId)
-                .filter(found -> found.status() == ConnectionStatus.READY && found.vaultStored())
+                .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
                 .map(found -> bindings.findByConnectionId(found.id()).isEmpty())
                 .orElse(null));
             if (unbound == null) {
@@ -143,7 +143,7 @@ public class SpecialistAgentCreator {
         return transactions.execute(status -> {
             ConnectorConnection connection = connections
                 .findByUserIdAndConnectorId(user.id(), connectorId)
-                .filter(found -> found.status() == ConnectionStatus.READY && found.vaultStored())
+                .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
                 .orElseThrow(() -> new ApiException(ErrorCode.CONNECTOR_NOT_CONNECTED, "connect this connector first"));
             return bindings.findByConnectionId(connection.id()).stream().map(BoundAgentSummary::from).toList();
         });
