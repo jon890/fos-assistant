@@ -2,12 +2,13 @@ package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.hermes.config.HermesProperties;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindValues;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
@@ -91,6 +92,15 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
                 return actual.bindConnector(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
                     invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5));
             });
+        // 값을 감싼 연결은 값 받기 주소를 함께 보낸다. 대시보드는 보관 파일로 설치하지 않는다.
+        when(hermes.bindConnector(anyString(), anyString(), anyString(), nullable(String.class), nullable(String.class),
+            nullable(JsonNode.class), anyBoolean(), any(BindValues.class)))
+                .thenAnswer(invocation -> {
+                    assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                    return actual.bindConnector(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
+                        invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5), invocation.getArgument(6),
+                        invocation.getArgument(7));
+                });
         when(hermes.bindConnector(anyString(), anyString(), anyString(), nullable(String.class), nullable(String.class)))
             .thenAnswer(invocation -> actual.bindConnector(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
                 invocation.getArgument(3), invocation.getArgument(4)));
@@ -99,18 +109,11 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
         when(hermes.probe(anyString(), anyString())).thenAnswer(invocation -> actual.probe(invocation.getArgument(0), invocation.getArgument(1)));
         when(hermes.unbindConnector(anyString(), anyString(), anyString())).thenAnswer(invocation -> actual.unbindConnector(
             invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
-        when(hermes.deleteVault(anyString())).thenAnswer(invocation -> actual.deleteVault(invocation.getArgument(0)));
-        doAnswer(invocation -> {
-            actual.putVault(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2));
-            return null;
-        }).when(hermes).putVault(anyString(), anyString(), any());
         when(hermes.call(anyString(), anyString(), any(), nullable(String.class))).thenAnswer(invocation -> actual.call(
             invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3)));
         when(hermes.call(anyString(), anyString(), any(), nullable(String.class), nullable(String.class))).thenAnswer(invocation -> actual.call(
             invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3),
             invocation.getArgument(4)));
-        when(hermes.callWithVault(anyString(), anyString(), anyString(), nullable(String.class))).thenAnswer(invocation -> actual.callWithVault(
-            invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3)));
     }
 
 

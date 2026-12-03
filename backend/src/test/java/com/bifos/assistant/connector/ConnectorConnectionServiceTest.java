@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -276,7 +275,6 @@ class ConnectorConnectionServiceTest {
         assertCode(() -> service.register(user, STANDARD, STANDARD_VALUES), ErrorCode.CONNECTOR_CREDENTIAL_REJECTED);
 
         assertThat(connections.findAll()).isEmpty();
-        verify(connector, never()).putVault(anyString(), anyString(), anyMap());
     }
 
 
@@ -450,7 +448,6 @@ class ConnectorConnectionServiceTest {
 
         assertThat(connections.count()).isZero();
         verify(users, never()).findByIdForUpdate(anyLong());
-        verify(connector, never()).putVault(anyString(), anyString(), anyMap());
     }
 
 
@@ -582,7 +579,6 @@ class ConnectorConnectionServiceTest {
 
         assertCode(() -> service.register(user, "demo-wide", values), ErrorCode.VALIDATION_FAILED);
         verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
-        verify(connector, never()).putVault(anyString(), anyString(), anyMap());
         assertThat(connections.count()).isZero();
 
         values.put("k8", "v".repeat(lastLength));
@@ -736,8 +732,6 @@ class ConnectorConnectionServiceTest {
         assertThat(stored.vaultStored()).isFalse();
         assertThat(stored.fields().secretPrefixes()).isEqualTo(Map.of("token", "demo"));
         assertThat(connections.count()).isEqualTo(1);
-        InOrder order = inOrder(connector);
-        order.verify(connector).deleteVault(stored.vault());
         assertThat(secretStore.open(stored)).contains(replaced);
     }
 
@@ -817,12 +811,8 @@ class ConnectorConnectionServiceTest {
 
         ConnectionSnapshot disconnected = service.disconnect(user, DEMO);
 
-        InOrder ordinaryOrder = inOrder(connector);
-        ordinaryOrder.verify(connector).unbindConnector(ordinary.hermesProfile(), DEMO, ordinary.sandboxOwner());
-        ordinaryOrder.verify(connector).deleteVault(connection.vault());
-        InOrder otherOrder = inOrder(connector);
-        otherOrder.verify(connector).unbindConnector(other.hermesProfile(), DEMO, other.sandboxOwner());
-        otherOrder.verify(connector).deleteVault(connection.vault());
+        verify(connector).unbindConnector(ordinary.hermesProfile(), DEMO, ordinary.sandboxOwner());
+        verify(connector).unbindConnector(other.hermesProfile(), DEMO, other.sandboxOwner());
         assertThat(bindings.count()).isZero();
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(disconnected.bindings()).isEmpty();
@@ -855,25 +845,6 @@ class ConnectorConnectionServiceTest {
         verify(connector).unbindConnector(other.hermesProfile(), DEMO, other.sandboxOwner());
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(service.read(user, DEMO).status()).isEqualTo(ConnectionStatus.DISCONNECTED);
-    }
-
-
-    @Test
-    @DisplayName("보관 파일을 지우지 못하면 바인딩은 떼어진 채 PENDING 이고 다시 해제하면 끝난다")
-    void vaultDeleteFailureLeavesPendingUntilRetried() {
-        CurrentUser user = user(UserRole.MEMBER, 1L);
-        service.register(user, DEMO, VALUES);
-        readyBinding(agent(user), stored(user), "demo");
-        doThrow(new IllegalStateException()).when(connector).deleteVault(anyString());
-
-        assertThatThrownBy(() -> service.disconnect(user, DEMO)).isInstanceOf(ConnectorOperationFailure.class);
-
-        assertThat(stored(user).status()).isEqualTo(ConnectionStatus.PENDING);
-        assertThat(bindings.count()).isZero();
-
-        doReturn(true).when(connector).deleteVault(anyString());
-
-        assertThat(service.disconnect(user, DEMO).status()).isEqualTo(ConnectionStatus.DISCONNECTED);
     }
 
 

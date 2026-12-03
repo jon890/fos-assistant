@@ -204,7 +204,9 @@ public class ConnectorOAuthTokens {
             }
             OAuthGrant grant = secrets.openSecrets(connection).map(ConnectionSecrets::oauth).orElse(null);
             if (grant == null) {
-                token = oauth.refresh(connection.vault(), connection.connectorId(), app.credentials());
+                // 암호문에 refresh token 이 없다(붙여 넣기 연결이거나 옮기지 못한 연결). OAuth 파일을 읽던 갈래는 지웠다
+                // (docs/features/platform/user-secret-store/design.md 의 「PR3c 구현 개정」). 대시보드를 부르지 않고 파일이 없을 때와 같이 답한다.
+                token = new Token(Outcome.MISSING, null, null);
             } else {
                 Grant answer = oauth.refresh(connection.vault(), connection.connectorId(), app.credentials(), grant.refreshToken());
                 token = answer.token();
@@ -238,7 +240,7 @@ public class ConnectorOAuthTokens {
                 alerts.reconnectRequired(connection, manifest.title());
             }
             case APP_REJECTED -> alerts.appRejected(connection.userId(), app.secretName(), manifest.title());
-            // 그 사이 붙여 넣기로 바뀌어 OAuth 파일이 없다. 메모리 칸만 지운다.
+            // 그 사이 붙여 넣기로 바뀌어 refresh token 이 없다. 메모리 칸만 지운다.
             case MISSING -> current.remove(connection.id());
             default -> {
                 return Outcome.UNAVAILABLE;

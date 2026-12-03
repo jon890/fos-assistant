@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -78,6 +79,7 @@ class ConnectorOAuthTokenTest {
     private static final String CONNECTOR = "demo-notes";
     private static final String CLIENT_SECRET = "client-secret-for-test-123";
     private static final String ACCESS_TOKEN = "access-token-for-test-1";
+    private static final String REFRESH_TOKEN = "refresh-token-for-test-0";
 
     @Autowired
     ConnectorTokenController controller;
@@ -143,7 +145,7 @@ class ConnectorOAuthTokenTest {
     void passageGivesValidTokenWithoutRefreshingAgain() throws Exception {
         ConnectorConnection connection = oauthConnection();
         Instant expiresAt = clock.instant().plus(Duration.ofHours(8));
-        whenRefresh(connection).thenReturn(new Token(Outcome.OK, ACCESS_TOKEN, expiresAt));
+        whenRefresh(connection).thenReturn(granted(new Token(Outcome.OK, ACCESS_TOKEN, expiresAt)));
 
         for (int call = 0; call < 2; call++) {
             mvc.perform(get(currentPath(connection)))
@@ -152,7 +154,7 @@ class ConnectorOAuthTokenTest {
                 .andExpect(jsonPath("$.access_token").value(ACCESS_TOKEN))
                 .andExpect(jsonPath("$.expires_at").value(expiresAt.getEpochSecond()));
         }
-        verify(oauth, times(1)).refresh(eq(connection.vault()), eq(CONNECTOR), any());
+        verify(oauth, times(1)).refresh(eq(connection.vault()), eq(CONNECTOR), any(), any());
         String stored = jdbc.queryForObject("select fields from connector_connection where id = ?", String.class, connection.id());
         assertThat(stored).doesNotContain(ACCESS_TOKEN);
         assertThat(connections.findById(connection.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
@@ -163,7 +165,7 @@ class ConnectorOAuthTokenTest {
     @DisplayName("본 연결 표식은 값 받기 뒤 2분 안에만 토큰을 주고, 실행 밖 호출 표식은 열림 없이 받으며 만료 뒤 401 이다")
     void currentMarkNeedsARecentValueFetchAndCallMarkExpires() throws Exception {
         ConnectorConnection connection = oauthConnection();
-        whenRefresh(connection).thenReturn(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))));
+        whenRefresh(connection).thenReturn(granted(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8)))));
         String current = signer.currentUrl(connection.id()).orElseThrow().substring(TOKEN_BASE.length());
         String call = signer.callUrl(connection.id()).orElseThrow().substring(TOKEN_BASE.length());
 
@@ -187,7 +189,7 @@ class ConnectorOAuthTokenTest {
     @DisplayName("값 받기 쪽이 받는 실행 주소는 본 연결 표식이고 통로를 열며, 실행 밖 호출 주소는 실행 밖 호출 표식이다")
     void runTokenUrlOpensTheCurrentMarkAndCallUrlIsTheCallMark() throws Exception {
         ConnectorConnection connection = oauthConnection();
-        whenRefresh(connection).thenReturn(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))));
+        whenRefresh(connection).thenReturn(granted(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8)))));
 
         String call = oauthConnections.tokenUrl(connection.id()).orElseThrow();
         assertThat(call).startsWith(TOKEN_BASE + "/internal/connector-token/d" + connection.id() + ".");
@@ -210,7 +212,7 @@ class ConnectorOAuthTokenTest {
             .andExpect(status().isUnauthorized()).andExpect(content().string(""));
         mvc.perform(get("/internal/connector-token/k" + connection.id() + "." + "0".repeat(64))).andExpect(status().isUnauthorized());
         mvc.perform(get("/internal/connector-token/not-a-mark")).andExpect(status().isUnauthorized());
-        verify(oauth, never()).refresh(any(), any(), any());
+        verify(oauth, never()).refresh(any(), any(), any(), any());
 
         String pending = signer.pendingUrl(connection.id(), "flow-nonce-1").orElseThrow().substring(TOKEN_BASE.length());
         mvc.perform(get(pending)).andExpect(status().isNotFound());
@@ -235,7 +237,7 @@ class ConnectorOAuthTokenTest {
 
         mvc.perform(get(currentPath(disconnected))).andExpect(status().isNotFound());
         mvc.perform(get(currentPath(manual))).andExpect(status().isNotFound());
-        verify(oauth, never()).refresh(any(), any(), any());
+        verify(oauth, never()).refresh(any(), any(), any(), any());
     }
 
 
@@ -243,7 +245,7 @@ class ConnectorOAuthTokenTest {
     @DisplayName("서비스가 갱신을 거절하면 다시 연결 필요로 바꾸고 알림은 한 번만 남긴다")
     void grantRevokedMarksReconnectAndNotifiesOnce() throws Exception {
         ConnectorConnection connection = oauthConnection();
-        whenRefresh(connection).thenReturn(new Token(Outcome.GRANT_REVOKED, null, null));
+        whenRefresh(connection).thenReturn(granted(new Token(Outcome.GRANT_REVOKED, null, null)));
 
         assertThat(tokens.refresh(connection.id(), null).outcome()).isEqualTo(Outcome.GRANT_REVOKED);
         assertThat(tokens.refresh(connection.id(), null).outcome()).isEqualTo(Outcome.GRANT_REVOKED);
@@ -269,7 +271,7 @@ class ConnectorOAuthTokenTest {
             ConnectorConnection again = connections.findById(connection.id()).orElseThrow();
             again.connected(again.fields(), clock.instant());
             connections.save(again);
-            return new Token(Outcome.GRANT_REVOKED, null, null);
+            return granted(new Token(Outcome.GRANT_REVOKED, null, null));
         });
 
         tokens.refresh(connection.id(), null);
@@ -290,12 +292,12 @@ class ConnectorOAuthTokenTest {
             .thenAnswer(call -> {
                 tokens.putPending(connection.id(), "flow-nonce-1", fresh);
                 tokens.promote(connection.id(), "flow-nonce-1");
-                return new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(1)));
+                return granted(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(1))));
             })
             .thenAnswer(call -> {
                 tokens.putPending(connection.id(), "flow-nonce-2", fresh);
                 tokens.promote(connection.id(), "flow-nonce-2");
-                return new Token(Outcome.GRANT_REVOKED, null, null);
+                return granted(new Token(Outcome.GRANT_REVOKED, null, null));
             });
 
         assertThat(tokens.refresh(connection.id(), null).outcome()).isEqualTo(Outcome.UNAVAILABLE);
@@ -311,7 +313,7 @@ class ConnectorOAuthTokenTest {
     @DisplayName("서비스가 앱 자격을 거절하면 연결은 두고 관리자에게만 한 번 알리며 앱을 바꾸면 읽음이 된다")
     void appRejectedKeepsConnectionAndNotifiesAdminsOnce() throws Exception {
         ConnectorConnection connection = oauthConnection();
-        whenRefresh(connection).thenReturn(new Token(Outcome.APP_REJECTED, null, null));
+        whenRefresh(connection).thenReturn(granted(new Token(Outcome.APP_REJECTED, null, null)));
 
         mvc.perform(get(currentPath(connection))).andExpect(status().isServiceUnavailable());
         assertThat(tokens.refresh(connection.id(), null).outcome()).isEqualTo(Outcome.APP_REJECTED);
@@ -340,10 +342,10 @@ class ConnectorOAuthTokenTest {
         ConnectorConnection first = oauthConnection();
         ConnectorConnection second = oauthConnection();
         CountDownLatch both = new CountDownLatch(2);
-        when(oauth.refresh(any(), eq(CONNECTOR), any())).thenAnswer(call -> {
+        when(oauth.refresh(any(), eq(CONNECTOR), any(), any())).thenAnswer(call -> {
             both.countDown();
             assertThat(both.await(10, TimeUnit.SECONDS)).isTrue();
-            return new Token(Outcome.APP_REJECTED, null, null);
+            return granted(new Token(Outcome.APP_REJECTED, null, null));
         });
 
         CompletableFuture<Outcome> one = CompletableFuture.supplyAsync(() -> tokens.refresh(first.id(), null).outcome());
@@ -360,7 +362,7 @@ class ConnectorOAuthTokenTest {
     void unavailableChangesNothing() throws Exception {
         ConnectorConnection connection = oauthConnection();
         whenRefresh(connection)
-            .thenReturn(new Token(Outcome.UNAVAILABLE, null, null))
+            .thenReturn(granted(new Token(Outcome.UNAVAILABLE, null, null)))
             .thenThrow(new IllegalStateException("boom " + CLIENT_SECRET));
 
         mvc.perform(get(currentPath(connection))).andExpect(status().isServiceUnavailable());
@@ -380,22 +382,35 @@ class ConnectorOAuthTokenTest {
 
         mvc.perform(get(currentPath(connection))).andExpect(status().isServiceUnavailable());
 
-        verify(oauth, never()).refresh(any(), any(), any());
+        verify(oauth, never()).refresh(any(), any(), any(), any());
         assertThat(connections.findById(connection.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
     }
 
 
     @Test
-    @DisplayName("OAuth 파일이 없다는 답이면 현재 칸을 지우고 404 다")
+    @DisplayName("갱신이 `missing` 으로 답하면 현재 칸을 지우고 404 다")
     void missingFileDropsCurrentSlot() throws Exception {
         ConnectorConnection connection = oauthConnection();
         whenRefresh(connection)
-            .thenReturn(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plusSeconds(30)))
-            .thenReturn(new Token(Outcome.MISSING, null, null));
+            .thenReturn(granted(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plusSeconds(30))))
+            .thenReturn(granted(new Token(Outcome.MISSING, null, null)));
 
         mvc.perform(get(currentPath(connection))).andExpect(status().isOk());
         mvc.perform(get(currentPath(connection))).andExpect(status().isNotFound());
 
+        assertThat(tokens.current(connection.id())).isEmpty();
+        assertThat(connections.findById(connection.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
+    }
+
+
+    @Test
+    @DisplayName("암호문에 refresh token 이 없는 단추 연결은 대시보드를 부르지 않고 404 다")
+    void connectionWithoutRefreshTokenIsNotFoundWithoutCallingTheDashboard() throws Exception {
+        ConnectorConnection connection = connection(new ConnectionAuth("github", false));
+
+        mvc.perform(get(currentPath(connection))).andExpect(status().isNotFound());
+
+        verifyNoInteractions(oauth);
         assertThat(tokens.current(connection.id())).isEmpty();
         assertThat(connections.findById(connection.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
     }
@@ -410,7 +425,7 @@ class ConnectorOAuthTokenTest {
         whenRefresh(connection).thenAnswer(call -> {
             entered.countDown();
             assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
-            return new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(1)));
+            return granted(new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(1))));
         });
 
         CompletableFuture<Outcome> first = CompletableFuture.supplyAsync(
@@ -422,7 +437,7 @@ class ConnectorOAuthTokenTest {
 
         assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo(Outcome.OK);
         assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(Outcome.OK);
-        verify(oauth, times(1)).refresh(eq(connection.vault()), eq(CONNECTOR), any());
+        verify(oauth, times(1)).refresh(eq(connection.vault()), eq(CONNECTOR), any(), any());
     }
 
 
@@ -437,27 +452,27 @@ class ConnectorOAuthTokenTest {
         revoked.reconnectRequired(clock.instant());
         connections.save(revoked);
         Instant now = clock.instant();
-        when(oauth.refresh(any(), eq(CONNECTOR), any())).thenAnswer(call -> {
+        when(oauth.refresh(any(), eq(CONNECTOR), any(), any())).thenAnswer(call -> {
             String vault = call.getArgument(0);
             Duration life = vault.equals(expiring.vault()) ? Duration.ofMinutes(10) : Duration.ofHours(1);
-            return new Token(Outcome.OK, ACCESS_TOKEN, now.plus(life));
+            return granted(new Token(Outcome.OK, ACCESS_TOKEN, now.plus(life)));
         });
         tokens.refresh(expiring.id(), null);
         tokens.refresh(fresh.id(), null);
 
         tokens.refreshDue();
 
-        verify(oauth, times(1)).refresh(eq(empty.vault()), eq(CONNECTOR), any());
-        verify(oauth, times(2)).refresh(eq(expiring.vault()), eq(CONNECTOR), any());
-        verify(oauth, times(1)).refresh(eq(fresh.vault()), eq(CONNECTOR), any());
-        verify(oauth, never()).refresh(eq(manual.vault()), any(), any());
-        verify(oauth, never()).refresh(eq(revoked.vault()), any(), any());
+        verify(oauth, times(1)).refresh(eq(empty.vault()), eq(CONNECTOR), any(), any());
+        verify(oauth, times(2)).refresh(eq(expiring.vault()), eq(CONNECTOR), any(), any());
+        verify(oauth, times(1)).refresh(eq(fresh.vault()), eq(CONNECTOR), any(), any());
+        verify(oauth, never()).refresh(eq(manual.vault()), any(), any(), any());
+        verify(oauth, never()).refresh(eq(revoked.vault()), any(), any(), any());
         assertThat(tokens.current(empty.id())).isPresent();
     }
 
 
     @Test
-    @DisplayName("암호문의 refresh token 으로 갱신하고 바뀐 값을 암호문에 써서 다음 갱신이 그 값을 보낸다. 파일 갈래는 부르지 않는다")
+    @DisplayName("암호문의 refresh token 으로 갱신하고 바뀐 값을 암호문에 써서 다음 갱신이 그 값을 보낸다")
     void refreshUsesAndRotatesTheSealedRefreshToken(CapturedOutput output) {
         ConnectorConnection connection = sealedOAuthConnection("refresh-token-for-test-a");
         Instant expiresAt = clock.instant().plus(Duration.ofHours(1));
@@ -471,7 +486,6 @@ class ConnectorOAuthTokenTest {
         assertThat(tokens.refresh(connection.id(), null).token().accessToken()).isEqualTo("access-token-for-test-2");
         assertThat(storedRefreshToken(connection)).isEqualTo("refresh-token-for-test-b");
         verify(oauth).refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq("refresh-token-for-test-b"));
-        verify(oauth, never()).refresh(any(), any(), any());
         assertThat(output.getAll()).doesNotContain("refresh-token-for-test-a", "refresh-token-for-test-b", ACCESS_TOKEN);
     }
 
@@ -511,8 +525,14 @@ class ConnectorOAuthTokenTest {
     }
 
 
-    private OngoingStubbing<Token> whenRefresh(ConnectorConnection connection) {
-        return when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any()));
+    /** 갱신 응답이다. 성공이면 제공자가 refresh token 을 바꾸지 않은 것으로 보고 보낸 값을 돌려준다. */
+    private static Grant granted(Token token) {
+        return token.outcome() == Outcome.OK ? new Grant(token, REFRESH_TOKEN, List.of()) : Grant.failed(token.outcome());
+    }
+
+
+    private OngoingStubbing<Grant> whenRefresh(ConnectorConnection connection) {
+        return when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any(), any()));
     }
 
 
@@ -523,8 +543,11 @@ class ConnectorOAuthTokenTest {
     }
 
 
+    /** refresh token 을 암호문에 둔 단추 연결이다. */
     private ConnectorConnection oauthConnection() {
-        return connection(new ConnectionAuth("github", false));
+        ConnectorConnection connection = connection(new ConnectionAuth("github", false));
+        seal(connection, REFRESH_TOKEN);
+        return connection;
     }
 
 

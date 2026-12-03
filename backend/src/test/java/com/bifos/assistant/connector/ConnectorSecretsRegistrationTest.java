@@ -169,7 +169,6 @@ class ConnectorSecretsRegistrationTest {
         assertThat(stored.vaultStored()).isFalse();
         assertThat(jdbc.queryForObject("SELECT fields FROM connector_connection WHERE id = ?", String.class, stored.id()))
             .doesNotContain(TOKEN);
-        verify(connector, never()).putVault(anyString(), anyString(), anyMap());
     }
 
 
@@ -317,7 +316,6 @@ class ConnectorSecretsRegistrationTest {
 
         service.register(user, LEGACY, Map.of("token", TOKEN));
 
-        verify(connector, never()).putVault(anyString(), anyString(), anyMap());
         assertThat(stored(user, LEGACY).vaultStored()).isFalse();
         assertThat(secrets.open(stored(user, LEGACY))).contains(Map.of("token", TOKEN));
     }
@@ -374,7 +372,6 @@ class ConnectorSecretsRegistrationTest {
             ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_NOT_CONNECTED));
 
         verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
-        verify(connector, never()).callWithVault(anyString(), anyString(), anyString(), nullable(String.class), any());
     }
 
 
@@ -395,7 +392,6 @@ class ConnectorSecretsRegistrationTest {
 
         assertThat(connections.findByUserIdAndConnectorId(user.id(), DEMO)).isEmpty();
         verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
-        verify(connector, never()).putVault(anyString(), anyString(), anyMap());
     }
 
 

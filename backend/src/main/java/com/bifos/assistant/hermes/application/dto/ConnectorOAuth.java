@@ -20,15 +20,6 @@ public final class ConnectorOAuth {
         }
     }
 
-    public enum VaultAccess {
-        CURRENT;
-
-
-        public String word() {
-            return name().toLowerCase(Locale.ROOT);
-        }
-    }
-
     public enum Outcome {
         OK,
         GRANT_REVOKED,

@@ -97,10 +97,10 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
                 return failed;
             }
             // 메모리의 access token 은 넘기지 않는다. 그 사이 갱신으로 무효가 됐거나 만료됐을 수 있다. 대시보드가 최신 refresh token 으로
-            // 새로 받아 취소한다. refresh token 은 암호문의 oauth 칸에서 꺼내 보내고, 아직 옮기지 않은 연결이면 대시보드가 OAuth 파일을 읽는다.
+            // 새로 받아 취소한다. refresh token 은 암호문의 oauth 칸에서 꺼내 보낸다. 없으면 취소할 허락을 몰라 대시보드를 부르지 않는다.
             OAuthGrant grant = secrets.openSecrets(connection).map(ConnectionSecrets::oauth).orElse(null);
             Outcome outcome = grant == null
-                ? oauth.revoke(connection.vault(), connection.connectorId(), app.credentials(), null)
+                ? Outcome.MISSING
                 : oauth.revoke(connection.vault(), connection.connectorId(), app.credentials(), null, grant.refreshToken());
             if (outcome != Outcome.OK) {
                 log.warn("connector OAuth revoke did not succeed connection={} outcome={}", connection.id(), outcome);

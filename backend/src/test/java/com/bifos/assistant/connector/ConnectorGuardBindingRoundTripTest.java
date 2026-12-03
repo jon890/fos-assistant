@@ -47,6 +47,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.application.port.SignInRevocation;
@@ -85,6 +86,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** 실제 Spring MVC·DB와 Python 설치·상태·support 소비자의 순서와 금융 차단을 함께 검증한다. */
 @BackendIntegrationTest
+// 로컬 플러그인은 값 받기 주소로만 설치한다. 그 주소는 브라우저 중계 설정의 호스트에서 만든다(docs/features/platform/user-secret-store/design.md 의 「실행기 정의」).
+@OverrideProperties("assistant.browser.gateway-base-url=http://cp.example.test/internal/browser-gateway")
 class ConnectorGuardBindingRoundTripTest {
     @Autowired
     private ConnectorSecretStore secretStore;
@@ -170,10 +173,10 @@ class ConnectorGuardBindingRoundTripTest {
             connection.connected(new ConnectionFields(Map.of("scope", "000007"), Map.of()), NOW);
             connection.ready(NOW);
             connections.saveAndFlush(connection);
+            secretStore.seal(connection, Map.of("token", "demo_ok_0123456789", "scope", "000007"));
             var binding = bindings.saveAndFlush(ConnectorBinding.pending(agent, connection, "demo", NOW));
             return new Target(binding.id(), connection.id(), agent.id(), new CurrentUser(user.id(), email, "검사 주인", 1L, UserRole.MEMBER));
         });
-        remote.actual.putVault(vault(), CONNECTOR, Map.of("token", "demo_ok_0123456789", "scope", "000007"));
     }
 
 
@@ -424,11 +427,6 @@ class ConnectorGuardBindingRoundTripTest {
     }
 
 
-    private String vault() {
-        return connections.findById(target.connectionId()).orElseThrow().vault();
-    }
-
-
     private void observePending(ConnectorBindingAttempt attempt) {
         try (var connection = dataSource.getConnection();
             var query = connection.prepareStatement(
@@ -453,9 +451,7 @@ class ConnectorGuardBindingRoundTripTest {
         switch (change) {
             case "register" -> concurrent.register(target.user(), CONNECTOR, Map.of("token", "demo_ok_0123456789", "scope", "000007"));
             case "check" -> {
-                // 연결 확인은 암호문 칸의 값만 쓴다. 값을 넣은 뒤의 재설치는 이 검사의 값 받기 주소 설정이 없어 실패하고, 그 실패는 이 경합과 상관없다.
-                new TransactionTemplate(manager).executeWithoutResult(status -> secretStore.seal(
-                    connections.findById(target.connectionId()).orElseThrow(), Map.of("token", "demo_ok_0123456789", "scope", "000007")));
+                // 연결 확인은 암호문 칸의 값만 쓴다. 준비가 이미 값을 감싸 두었다.
                 try {
                     concurrent.check(target.user(), CONNECTOR);
                 } catch (ConnectorOperationFailure expected) {

@@ -16,7 +16,6 @@ import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.VaultAccess;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -52,10 +51,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     private static final String PLUGIN = "plugin";
     private static final String ENABLED = "enabled";
     private static final String RESTART_REQUIRED = "restart_required";
-    private static final String VAULT = "vault";
-    private static final String CONNECTOR = "connector";
     private static final String TOOL = "tool";
-    private static final String VAULT_PATH = "/api/connector-vault";
     private static final int HTTP_CONFLICT = 409;
     private static final int HTTP_UNAUTHORIZED = 401;
     /** 실행 경로의 읽기 제한이다. 대시보드의 실행 제한 60초보다 길어야 대시보드가 내는 시간 초과 응답을 받는다. */
@@ -134,13 +130,6 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     }
 
 
-    @Override
-    public CallResult callWithVault(String connectorId, String tool, String vault, String ownerBrowser, VaultAccess oauth) {
-        Map<String, Object> body = HermesConnectorBodies.withOAuth(Map.of(TOOL, tool, VAULT, vault), oauth);
-        return postCall(connectorId, HermesConnectorBodies.withOwnerBrowser(body, ownerBrowser));
-    }
-
-
     private CallResult postCall(String connectorId, Map<String, Object> request) {
         JsonNode body = request(() -> client.post()
             .uri(baseUrl + "/api/connectors/{id}/call", connectorId)
@@ -156,40 +145,6 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     @Override
     public ConnectorToolListing listTools(String connectorId, Map<String, String> values) {
         return HttpHermesConnectorToolList.post(client, baseUrl, token, connectorId, Map.of("values", values));
-    }
-
-
-    @Override
-    public ConnectorToolListing listToolsWithVault(String connectorId, String vault) {
-        return HttpHermesConnectorToolList.post(client, baseUrl, token, connectorId, Map.of(VAULT, vault));
-    }
-
-
-    @Override
-    public void putVault(String vault, String connectorId, Map<String, String> values) {
-        JsonNode body = request(() -> client.put()
-            .uri(baseUrl + VAULT_PATH)
-            .header(AUTHORIZATION, bearer())
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(Map.of(VAULT, vault, CONNECTOR, connectorId, "values", values))
-            .retrieve()
-            .body(JsonNode.class));
-        if (!requiredBoolean(body, "ok")) {
-            throw DashboardCallFailed.malformed("ok");
-        }
-    }
-
-
-    @Override
-    public boolean deleteVault(String vault) {
-        JsonNode body = request(() -> client.method(HttpMethod.DELETE)
-            .uri(baseUrl + VAULT_PATH)
-            .header(AUTHORIZATION, bearer())
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(Map.of(VAULT, vault))
-            .retrieve()
-            .body(JsonNode.class));
-        return requiredBoolean(body, "changed");
     }
 
 
