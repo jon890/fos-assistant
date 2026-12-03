@@ -43,7 +43,6 @@ export function ExpandableRow({
       data-open={open || undefined}
       className={cn(
         "list-none scroll-mt-4 overflow-hidden rounded-md border border-border",
-        tone === "review" && "bg-accent",
         entering && "animate-message-assistant",
       )}
     >
@@ -56,7 +55,11 @@ export function ExpandableRow({
           aria-labelledby={`${id}-title`}
           aria-describedby={`${id}-meta`}
           onClick={onToggle}
-          className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50"
+          // 살펴볼 줄은 머리 줄만 accent 로 칠한다. 펼친 내용의 보조 글자와 의미 색 글자가 accent 위에서 4.5:1 에 못 미친다.
+          className={cn(
+            "flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50",
+            tone === "review" && "bg-accent",
+          )}
         >
           <span className="min-w-0 flex-1">
             <span

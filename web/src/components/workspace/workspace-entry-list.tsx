@@ -120,7 +120,13 @@ function EntryRow({
             variant="link"
             size="xs"
             aria-label={`${entry.name} 지우기`}
-            className="px-0 text-sm text-destructive hover:text-destructive/80"
+            // 고른 줄은 accent 바탕이라 위험 색 글자가 4.5:1 에 못 미친다. 그 줄에서는 본문 글자색에 밑줄로 쓴다.
+            className={cn(
+              "px-0 text-sm",
+              selected
+                ? "text-foreground hover:text-foreground-soft"
+                : "text-destructive hover:text-destructive/80",
+            )}
             onClick={() => onDelete(target, entry)}
           >
             지우기

@@ -548,6 +548,9 @@ test("360px 에서 답 본문 링크는 밑줄이 있고 칠해진 바탕과 대
     await expect(link).toBeVisible();
     await expect(link).toHaveCSS("text-decoration-line", "underline");
     const { color, background } = await readDrawnPair(link);
+    // 링크는 안내 색이 아니라 둘러싼 본문 글자색을 쓴다.
+    const parentColor = await link.evaluate((node) => getComputedStyle(node.parentElement!).color);
+    expect(parseRgb(color), `${theme} 링크 글자색이 둘러싼 글자색이어야 한다`).toEqual(parseRgb(parentColor));
     expect(contrast(color, background), `${theme}: 링크 글자 ${color} / 바탕 ${background}`).toBeGreaterThanOrEqual(4.5);
   }
 });

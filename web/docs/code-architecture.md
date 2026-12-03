@@ -258,9 +258,9 @@
 
 | 토큰 | 쓰는 곳 |
 | --- | --- |
-| `primary` | 주 단추(한 화면에서 지금 누를 단추 하나)와 사람이 보낸 말풍선 |
+| `primary` | 주 단추(한 화면에서 지금 누를 단추 하나). 사람이 보낸 말풍선도 이 색으로 바꿀 예정이다([따뜻한 동반자](../../docs/features/chat/warm-companion/README.md) 의 대화 화면 PR) |
 | `primary-strong` | 주 단추를 눌렀을 때와 마우스를 올렸을 때 |
-| `primary-soft`, `primary-soft-foreground` | 지금 고른 것의 바탕과 글자(본문 글자색), 비서 얼굴 바탕 |
+| `primary-soft`, `primary-soft-foreground` | 지금 고른 것의 바탕과 글자(본문 글자색). 지금은 내 말풍선 바탕도 이 색이다 |
 | `ring` | 초점 테두리 |
 | `signal`, `pill` | 일하는 중을 알리는 청록 점과 작업 과정 알약 |
 | `success`, `warning`, `info`, `destructive` 와 각 `-soft` | 상태를 알리는 배지와 알림 상자. 안내(`info`)는 중립 갈색이다 |
@@ -269,7 +269,7 @@
 | `muted` | 상태를 알리지 않는 낮은 표면. 라이트에서 바탕과 거의 같아 상태 표시에는 쓰지 않는다 |
 | `foreground-soft` | 옅은 바탕(옅은 주색, 알약, 고른 줄) 위의 설명과 시각. 보조 글자(`muted-foreground`)는 그 위에서 대비가 모자란다 |
 
-**상태는 색과 아이콘을 함께 쓴다.** 비서 얼굴은 옅은 주색(`primary-soft`) 바탕으로 그린다. 링크는 글자색에 늘 밑줄이다.
+**상태는 색과 아이콘을 함께 쓴다.** 비서 얼굴을 그릴 때는 옅은 주색(`primary-soft`) 바탕을 쓴다. 링크는 글자색에 늘 밑줄이다.
 강조 색과 공통 부품, 움직임 토큰의 규칙은 [rule-56](../../docs/code-rules/rule-56.md)이 갖는다.
 
 글꼴은 Pretendard 다. 한국어 화면에서 인상의 절반을 글꼴이 정한다.
