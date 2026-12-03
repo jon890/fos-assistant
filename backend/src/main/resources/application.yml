@@ -1,6 +1,9 @@
 spring:
   application:
     name: fos-assistant-backend
+  lifecycle:
+    # 정상 종료 단계 하나의 시한. 운영의 컨테이너 정지 대기는 이보다 길게 둔다
+    timeout-per-shutdown-phase: 20s
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -26,6 +29,8 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # 내릴 때 이미 받은 짧은 요청을 마저 끝낸다. 열린 SSE 는 SseShutdown 이 먼저 끝낸다(무중단 배포 스펙 REQ8)
+  shutdown: graceful
   tomcat:
     # 요청 상한을 넘은 본문은 읽기 전에 거절되고, 남은 본문이 이 값보다 크면 Tomcat 이 연결을 끊는다.
     # 그러면 입력 오류 응답이 클라이언트에 닿지 못한다. 요청 상한보다 넉넉히 두어 사진 몇 장 크기까지는
@@ -205,6 +210,15 @@ assistant:
     ops:
       # 운영 정기 작업이 공유 gateway 재시작 조회에 보내는 서비스 Bearer 토큰. 비어 있으면 조회는 늘 거절한다
       token: ${CONNECTOR_OPS_TOKEN:}
+  deploy-intake:
+    # 운영 배포가 받지 않기 켜기, 조회, 풀기에 보내는 서비스 Bearer 토큰. 비어 있으면 늘 거절한다
+    token: ${DEPLOY_OPS_TOKEN:}
+    # 켠 뒤 끊길 일이 없어지기를 기다리는 상한. 넘으면 이번 배포를 접고 다시 받는다(무중단 배포 스펙 REQ5)
+    abort-after: 3m
+    # 끊길 일이 없다고 답한 뒤 배포가 풀기를 기다리는 상한. 넘으면 서버가 풀고 관리자에게 알린다(스펙 REQ7)
+    auto-release-after: 15m
+    # 위 두 시간을 판정하는 일정의 간격
+    tick-interval: 10s
   restart-reconcile:
     # 기동할 때 RUNNING 으로 남은 실행을 Hermes 에 물어 정한다(ADR-061). 끄면 그 줄이 그대로 남는다
     enabled: true
