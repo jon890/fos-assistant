@@ -44,7 +44,7 @@ import { readConnection, sessionStatus, type Env } from "./session.ts";
 import { runWorker } from "./worker.ts";
 import { connectSnapshotServer } from "./content-snapshot.ts";
 
-const MINIMUM_BUN_VERSION = [1, 3, 14] as const;
+const MINIMUM_BUN_VERSION = [1, 4, 5] as const;
 
 /** 프록시가 상속된 Bun 은 시작할 때 연결 대상을 캐시하므로 깨끗한 자식으로 다시 시작한다. */
 function hasProxyEnvironment(env: Env) {
@@ -57,7 +57,7 @@ function proxyFreeEnvironment(env: Env): Env {
   return cleaned;
 }
 
-/** 최소 Bun 1.3.14 release 이상인지 SemVer 숫자로 비교한다. */
+/** 실행 하한 MINIMUM_BUN_VERSION 의 release 이상인지 SemVer 숫자로 비교한다. */
 export function isSupportedBunVersion(version: string) {
   const match =
     /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
@@ -375,7 +375,7 @@ export async function runServer() {
 if (import.meta.main) {
   if (!isSupportedBunVersion(Bun.version)) {
     process.stderr.write(
-      `NAVER_BLOG_MCP_UNSUPPORTED_BUN_VERSION: expected Bun 1.3.14 or later, got ${Bun.version}\n`,
+      `NAVER_BLOG_MCP_UNSUPPORTED_BUN_VERSION: expected Bun ${MINIMUM_BUN_VERSION.join(".")} or later, got ${Bun.version}\n`,
     );
     process.exitCode = 1;
   } else {
