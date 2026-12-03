@@ -11,7 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
-import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -40,7 +40,7 @@ class HandoffButtonsConnectTest {
     private final ConnectorHandoffs handoffs = mock(ConnectorHandoffs.class);
     private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final HandoffLoginContinuation continuation = mock(HandoffLoginContinuation.class);
-    private final BrowserLogins logins = mock(BrowserLogins.class);
+    private final CardLoginFinish logins = mock(CardLoginFinish.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class),
         mock(BrowserLeftTabs.class), conversations, continuation, logins);
 

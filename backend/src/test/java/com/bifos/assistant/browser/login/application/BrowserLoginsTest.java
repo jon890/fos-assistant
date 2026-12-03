@@ -243,15 +243,15 @@ class BrowserLoginsTest {
             .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 2), submitted(LoginStep.CREDENTIALS)));
         logins.submit(OWNER, done, STUCK, values("username", USER, "password", SECRET));
 
-        assertThat(logins.loggedIn(OWNER, done)).isTrue();
-        assertThat(logins.loggedIn(OWNER + 1, done)).as("다른 사용자").isFalse();
-        assertThat(logins.loggedIn(OWNER, UUID.randomUUID())).as("진행 기록 없음").isFalse();
+        assertThat(new CardLoginFinish(logins).loggedIn(OWNER, done)).isTrue();
+        assertThat(new CardLoginFinish(logins).loggedIn(OWNER + 1, done)).as("다른 사용자").isFalse();
+        assertThat(new CardLoginFinish(logins).loggedIn(OWNER, UUID.randomUUID())).as("진행 기록 없음").isFalse();
 
         UUID settled = UUID.randomUUID();
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
             .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         logins.submit(OWNER, settled, STUCK, values("username", USER, "password", SECRET));
-        assertThat(logins.loggedIn(OWNER, settled)).as("휴대폰 승인 기다림").isFalse();
+        assertThat(new CardLoginFinish(logins).loggedIn(OWNER, settled)).as("휴대폰 승인 기다림").isFalse();
     }
 
 

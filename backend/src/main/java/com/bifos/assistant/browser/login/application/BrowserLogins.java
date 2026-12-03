@@ -100,12 +100,6 @@ public class BrowserLogins {
     }
 
 
-    /** 그 주인의 카드 로그인이 끝난 것을 서버가 확인했는가(끝을 보았거나 끝 단계). 원격 화면에서 값 없이 마쳤으면 거짓이다(chat-service-connection 설계). */
-    public boolean loggedIn(Long userId, UUID key) {
-        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId) && (entry.finished || entry.step == LoginStep.DONE)).isPresent();
-    }
-
-
     /** 받은 값을 칸에 넣고 제출한 뒤 다음 단계를 돌려주고 값을 지운다. 처음이면 새 로그인 탭을 연다. 겹치거나 사람이 쥐고 있으면 {@link ApiException} 이다. */
     public LoginCardState submit(Long userId, UUID key, String stuckTab, LoginValues values) {
         try {

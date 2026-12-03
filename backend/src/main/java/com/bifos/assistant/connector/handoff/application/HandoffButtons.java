@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
-import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -44,7 +44,7 @@ public class HandoffButtons {
     private final BrowserLeftTabs tabs;
     private final ConversationNotices conversations;
     private final HandoffLoginContinuation loginContinuation;
-    private final BrowserLogins logins;
+    private final CardLoginFinish logins;
 
 
     /**
