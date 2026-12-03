@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatAnswers, parseAsk, recoverAnswers, splitAnswer } from "../../src/lib/ask.ts";
+import {
+  askLayout,
+  formatAnswers,
+  initialChoices,
+  orderedOptions,
+  parseAsk,
+  quickAnswer,
+  recoverAnswers,
+  splitAnswer,
+  type Ask,
+} from "../../src/lib/ask.ts";
 
 const BLOCK = [
   "<ask>",
@@ -25,8 +35,8 @@ test("답 끝의 블록은 본문과 카드로 나뉜다", () => {
     text: "어느 식당에 다녀왔어?",
     multiple: false,
     options: [
-      { label: "행복담", description: null },
-      { label: "행복한 담벼락", description: "사진의 간판 글자" },
+      { label: "행복담", description: null, emoji: null, recommended: false },
+      { label: "행복한 담벼락", description: "사진의 간판 글자", emoji: null, recommended: false },
     ],
   });
   assert.equal(ask?.questions[1].multiple, true);
@@ -148,4 +158,95 @@ test("열린 코드 블록 안의 언어 이름이 붙은 펜스 줄은 블록�
   const segments = splitAnswer("예시\n```\n```js\n" + BLOCK + "\n```");
 
   assert.ok(segments.every((segment) => segment.kind === "markdown"));
+});
+
+/** 질문 하나짜리 블록을 만든다. `options` 는 option 줄의 속성과 이름이다. */
+function single(questionAttributes: string, options: string[]): Ask {
+  const ask = parseAsk(["<ask>", `<question${questionAttributes}>고를 것</question>`, ...options, "</ask>"].join("\n"));
+  assert.ok(ask, "블록을 읽지 못했다");
+  return ask;
+}
+
+test("선택지 모양은 스펙의 위 줄부터 맞는 것 하나다", () => {
+  assert.equal(askLayout(single("", []).questions[0]), "free");
+  // 설명이 하나라도 있으면 이모지가 모두 있어도 목록 행이다.
+  assert.equal(
+    askLayout(single("", ['<option emoji="🍜" description="따뜻한 국물">국수</option>', '<option emoji="🍣">초밥</option>']).questions[0]),
+    "rows",
+  );
+  // 여러 개 고르기는 이모지가 모두 있어도 칩이다.
+  assert.equal(
+    askLayout(single(' multiple="true"', ['<option emoji="🍜">국수</option>', '<option emoji="🍣">초밥</option>']).questions[0]),
+    "chips",
+  );
+  assert.equal(askLayout(single("", ['<option emoji="🍜">국수</option>', '<option emoji="🍣">초밥</option>']).questions[0]), "tiles");
+  assert.equal(askLayout(single("", ['<option emoji="🍜">국수</option>', "<option>초밥</option>"]).questions[0]), "chips");
+});
+
+test("모양은 질문마다 고른다", () => {
+  const ask = parseAsk(
+    [
+      "<ask>",
+      "<question>무엇을 먹을까?</question>",
+      '<option emoji="🍜">국수</option>',
+      '<option emoji="🍣">초밥</option>',
+      "<question>언제?</question>",
+      '<option description="열두 시">점심</option>',
+      "<option>저녁</option>",
+      "</ask>",
+    ].join("\n"),
+  );
+  assert.deepEqual(ask?.questions.map(askLayout), ["tiles", "rows"]);
+});
+
+test("어긋난 이모지는 그 이모지만 버리고 카드는 읽는다", () => {
+  const ask = single("", [
+    '<option emoji="A">글자</option>',
+    '<option emoji="🍜🍣">둘</option>',
+    `<option emoji="${"🍜".repeat(9)}">긴 것</option>`,
+    '<option emoji="">빈 것</option>',
+    '<option emoji="🇰🇷">국기</option>',
+    '<option emoji="👨‍👩‍👧">가족</option>',
+  ]);
+  assert.deepEqual(
+    ask.questions[0].options.map((option) => option.emoji),
+    [null, null, null, null, "🇰🇷", "👨‍👩‍👧"],
+  );
+});
+
+test("추천은 값이 true 일 때만이고 맨 앞에 두며 처음부터 골라 둔다", () => {
+  const ask = single("", [
+    "<option>가</option>",
+    '<option recommended="yes">나</option>',
+    '<option recommended="true">다</option>',
+    '<option recommended="true">라</option>',
+  ]);
+  assert.deepEqual(
+    ask.questions[0].options.map((option) => option.recommended),
+    [false, false, true, true],
+  );
+  assert.deepEqual(orderedOptions(ask.questions[0]).map((option) => option.label), ["다", "라", "가", "나"]);
+  // 하나만 고르는 질문에 추천이 여럿이면 첫 추천만 골라 둔다.
+  assert.deepEqual(initialChoices(ask), [["다"]]);
+
+  const multiple = single(' multiple="true"', [
+    "<option>가</option>",
+    '<option recommended="true">나</option>',
+    '<option recommended="true">다</option>',
+  ]);
+  assert.deepEqual(initialChoices(multiple), [["나", "다"]]);
+  assert.deepEqual(initialChoices(single("", ["<option>가</option>"])), [[]]);
+});
+
+test("질문이 하나이고 하나만 고르는 카드만 빠른 답이다", () => {
+  assert.equal(quickAnswer(single("", ["<option>가</option>", "<option>나</option>"])), true);
+  assert.equal(quickAnswer(single(' multiple="true"', ["<option>가</option>"])), false);
+  // 이름이나 날짜처럼 선택지 없이 묻는 질문은 빠른 답이 아니다.
+  assert.equal(quickAnswer(single("", [])), false);
+  assert.equal(quickAnswer(parseAsk(BLOCK)!), false);
+});
+
+test("보내는 글에는 이모지를 넣지 않는다", () => {
+  const ask = single(' header="메뉴"', ['<option emoji="🍜">국수</option>']);
+  assert.equal(formatAnswers(ask, [["국수"]]), "메뉴: 국수");
 });
