@@ -36,12 +36,12 @@
 
 ### 4. 테스트
 
-`SavedLoginHistoryTest`, `SavedLoginsTest`(90일 지나도 남음, 목록이 줄을 남김), `BrowserReloginTest`(꺼내기 한 번에 줄 하나, 기록 실패면 풀지 않음), `ConnectorCredentialsTest`(기록 실패 거절), `SecretWorkLogTest`(신규, 실제 DB 로 연결 값 꺼내기와 실행 밖 연결 값 넣기, 다시 로그인 맥락의 줄).
+`SavedLoginHistoryTest`, `SavedLoginsTest`(90일 지나도 남음, 목록이 줄을 남김), `BrowserReloginTest`(꺼내기 한 번에 줄 하나, 기록 실패면 풀지 않음), `ConnectorCredentialsTest`(기록 실패 거절), `ConnectorSecretsRegistrationTest`(실행 밖 연결 값 넣기의 줄).
 
 ## 검증
 
 ```bash
-cd backend && ./gradlew test --tests '*SavedLogin*' --tests '*Relogin*' --tests '*ConnectorCredentials*' --tests '*SecretWorkLog*'
+cd backend && ./gradlew test --tests '*SavedLogin*' --tests '*Relogin*' --tests '*ConnectorCredentials*' --tests '*ConnectorSecretsRegistration*'
 ```
 
 ## 변경 파일
@@ -62,4 +62,4 @@ cd backend && ./gradlew test --tests '*SavedLogin*' --tests '*Relogin*' --tests 
 | `backend/src/test/java/com/bifos/assistant/browser/login/application/BrowserReloginTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/browser/login/application/SavedLoginFillTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/connector/ConnectorCredentialsTest.java` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/connector/SecretWorkLogTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/connector/ConnectorSecretsRegistrationTest.java` | 수정 |
