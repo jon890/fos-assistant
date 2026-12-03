@@ -386,7 +386,7 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 ### 모델을 고정한 평가
 
 같은 묶음을 모델만 바꿔 돌려 비교할 때 쓴다(#1069 무료 모델 파일럿). 단계는 그룹 단계표를 거치므로 단계만으로는 어느 모델이 돌았는지 고정하지 못한다.
-Hermes 는 `openrouter` 를 모델 카탈로그를 주는 provider 로 이미 지원한다([Hermes 계약](../../../../hermes/docs/hermes-contract.md) 의 모델 목록 칸). 그래서 Hermes 쪽 변경 없이 평가 profile 에 인증만 넣으면 된다.
+Hermes 는 `openrouter` 를 모델 카탈로그를 주는 provider 로 이미 지원한다([Hermes 계약](../../../../hermes/docs/contract/runs-api.md) 의 모델 목록 칸). 그래서 Hermes 쪽 변경 없이 평가 profile 에 인증만 넣으면 된다.
 
 - 평가 시작 요청의 `model` 이 있으면 실행기가 문항 대화를 열 때마다 `chat.modelchoice` 의 `EvaluationModelPins` 에 그 대화와 모델을 넣고, 문항을 비운 뒤 뺀다. `ModelTierService` 의 `resolve`, `resolveAutomatic`, `resolveDelegated` 는 고정된 대화면 단계와 범주를 보지 않고 그 모델을 돌려준다. 그래서 사용자 turn, 카드 뒤 자동 turn, 맡긴 실행, 대화 요약이 모두 그 모델로 간다. 숨긴 모델 판정은 그대로 한다.
 - 고정은 메모리에만 둔다. 그룹 단계표와 대화의 단계 칸은 바꾸지 않아 사람의 대화와 함께 도는 배포 뒤 확인은 영향을 받지 않는다. 재기동하면 평가가 `INTERRUPTED` 로 끝나 그 대화로 다시 보내지 않으므로 잃어도 된다.
