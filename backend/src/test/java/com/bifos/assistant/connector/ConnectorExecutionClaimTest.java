@@ -60,20 +60,14 @@ class ConnectorExecutionClaimTest extends ConnectorExecutionClaimBase {
         Fixture f = fixture();
         String raw = tickets.issue(f.action());
         var open = gate.current();
-        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(open.allowedAccounts(),
-            open.maxOrderAmountKrw(), open.maxOrderAmountUsd(), open.maxOrderQuantity(), open.maxDailyAmountKrw(),
-            open.maxDailyAmountUsd(), ""));
+        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(open.allowedAccounts(), ""));
         assertThatThrownBy(() -> claims.claim(input(raw))).isInstanceOf(ApiException.class);
         assertThat(row(f).consumedAt()).isNull();
-        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(List.of("9:" + f.user().email()),
-            open.maxOrderAmountKrw(), open.maxOrderAmountUsd(), open.maxOrderQuantity(), open.maxDailyAmountKrw(),
-            open.maxDailyAmountUsd(), open.digestKeyFile()));
+        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(List.of("9:" + f.user().email()), open.digestKeyFile()));
         assertThatThrownBy(() -> claims.claim(input(raw))).isInstanceOf(ApiException.class);
         assertThat(row(f).consumedAt()).isNull();
         // 계좌는 목록에 있어도 다른 사용자의 항목이면 소비하지 않는다.
-        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(List.of("000007:other-" + f.user().email()),
-            open.maxOrderAmountKrw(), open.maxOrderAmountUsd(), open.maxOrderQuantity(), open.maxDailyAmountKrw(),
-            open.maxDailyAmountUsd(), open.digestKeyFile()));
+        OverridableLiveProperties.during(gate, new ConnectorFinancialProperties(List.of("000007:other-" + f.user().email()), open.digestKeyFile()));
         assertThatThrownBy(() -> claims.claim(input(raw))).isInstanceOf(ApiException.class);
         assertThat(row(f).consumedAt()).isNull();
         OverridableLiveProperties.during(gate, open);

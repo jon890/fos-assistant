@@ -5,7 +5,6 @@ import com.bifos.assistant.connector.financial.application.ConnectorExecutionSna
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialConflicts;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialGate;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
-import com.bifos.assistant.connector.financial.application.FinancialLimitExceeded;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
@@ -70,7 +69,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 정책 판정이 준비 도구 호출을 넘기는 금융 준비·저장 규칙이다. 실행 도구를 직접 부른 호출의 금융 차단은 그대로 둔다.
  *
- * <p>상한 거절과 같은 의도 차단을 빼면 거절은 사용자와 모델에게 어느 검사에 걸렸는지 밝히지 않는다. 운영 로그에는 고정 단계 코드({@link FinancialPrepareStage})만 남긴다.
+ * <p>같은 의도 차단을 빼면 거절은 사용자와 모델에게 어느 검사에 걸렸는지 밝히지 않는다. 운영 로그에는 고정 단계 코드({@link FinancialPrepareStage})만 남긴다.
  */
 @Component
 @RequiredArgsConstructor
@@ -176,9 +175,6 @@ class ConnectorFinancialProducer {
                 throw new FinancialPrepareRejected(conflictStage(blocking.get(), origin.conversationId()));
             }
             at(FinancialPrepareStage.GATE, gate::requireOpen);
-            if (!contract.checkout()) {
-                at(FinancialPrepareStage.LIMITS, () -> gate.requireWithinLimits(before.user(), null, executionArgs, clock.instant()));
-            }
             var binding = bindings.findById(before.binding()).orElseThrow(() -> new FinancialPrepareRejected(FinancialPrepareStage.BINDING));
             Instant now = clock.instant();
             var action = ConnectorAction.decided(binding.connection(), before.agent(), origin, hermesTool, toolName,
@@ -284,11 +280,11 @@ class ConnectorFinancialProducer {
     }
 
 
-    /** 다른 객체가 던진 거절에 이 단계를 붙인다. 상한 거절은 이유를 밝히는 답이 따로 있어 그대로 둔다. */
+    /** 다른 객체가 던진 거절에 이 단계를 붙인다. */
     private static <T> T at(FinancialPrepareStage stage, Supplier<T> step) {
         try {
             return step.get();
-        } catch (FinancialLimitExceeded | FinancialPrepareRejected ex) {
+        } catch (FinancialPrepareRejected ex) {
             throw ex;
         } catch (RuntimeException ex) {
             // 원래 예외의 메시지에는 원격 응답과 인자가 섞일 수 있어 cause 로도 싣지 않는다.

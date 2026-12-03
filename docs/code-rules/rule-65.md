@@ -17,6 +17,8 @@ plugin은 서비스 이름을 모르고 connector만 서비스별 동작을 갖�
 로그인 사이트의 이름표(`LoginSites`)도 예외다. 플러그인 이름이 아니라 로그인 화면의 사이트를 부르는 이름이고, 모델이 쓴 글로 정하지 않게 Control Plane 한곳에 둔다([대화 안 로그인 설계](../features/browser/in-chat-login/design.md) 의 설계 DECISION14).
 이름을 지우기 전의 데이터 이관 마이그레이션(`V36__accountbook_connection.sql`, `V38__connector_connection.sql`)과 옛 경로를 새 경로로 넘기는 페이지(`web/src/app/connections/accountbook/page.tsx`)도 예외다. 적용된 마이그레이션은 고치지 못하고, 옛 주소로 오는 사람을 새 화면으로 보내야 한다.
 
+주문 상한 제거 평가 묶음은 서비스 이름이 들어가는 기능 검증 데이터다. 이 묶음 파일을 검사에서 제외한다.
+
 ## 이 저장소의 사례
 
 [connector-neutral.test.ts](../../test/repo/connector-neutral.test.ts)에서 확인한다.
