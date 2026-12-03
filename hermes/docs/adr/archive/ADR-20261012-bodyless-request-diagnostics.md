@@ -45,7 +45,7 @@ provider 입력과 비용·기존 오류 결과, 실패 실행 기록은 보존�
 profile의 `HERMES_DUMP_REQUESTS`는 preflight만 제어한다. Runs API에서 사본을 지워도 생성 금지는 해결되지 않는다.
 plugin hook과 PluginManager는 설치 실패를 모든 관리 interpreter의 기동 실패로 전달하는 공통 계약이 없다.
 상류에 disable 또는 명시 opt-in을 제안하는 방향을 유지하되, 이번에는 관리 entrypoint에서만 내부 module 속성 교체를 허용한다.
-[ADR-088](../ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-시험으로-확인한다.md)은 검증 방식의 선례이며 이 새 예외의 승인을 대신하지 않는다.
+[ADR-088](../ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-테스트로-확인한다.md)은 검증 방식의 선례이며 이 새 예외의 승인을 대신하지 않는다.
 
 ### 결정
 

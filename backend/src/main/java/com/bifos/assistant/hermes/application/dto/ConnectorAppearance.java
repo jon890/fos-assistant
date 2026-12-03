@@ -8,15 +8,26 @@ package com.bifos.assistant.hermes.application.dto;
  * @param readmeUrl 커넥터 README의 {@code https://} 주소
  * @param linkKind 첫 링크의 종류. {@code service} 또는 {@code project}
  * @param release 버전과 바뀐 점. 없으면 {@link ConnectorRelease#NONE}
+ * @param tier 등급. {@code stable} 또는 {@code experimental}. 화면 구역과 사용 사례 묶음에만 쓰고 권한 판정에는 쓰지 않는다
  */
-public record ConnectorAppearance(String icon, String link, String readmeUrl, String linkKind, ConnectorRelease release) {
+public record ConnectorAppearance(
+    String icon, String link, String readmeUrl, String linkKind, ConnectorRelease release, String tier) {
 
 
     public static final ConnectorAppearance NONE = new ConnectorAppearance(null, null);
 
+    private static final String STABLE = "stable";
+
     public ConnectorAppearance {
         linkKind = "project".equals(linkKind) ? "project" : "service";
         release = release == null ? ConnectorRelease.NONE : release;
+        tier = STABLE.equals(tier) ? STABLE : "experimental";
+    }
+
+
+    /** 등급을 모르는 옛 카탈로그와 호출자를 받는다. 실험으로 읽는다. */
+    public ConnectorAppearance(String icon, String link, String readmeUrl, String linkKind, ConnectorRelease release) {
+        this(icon, link, readmeUrl, linkKind, release, null);
     }
 
 
@@ -29,5 +40,11 @@ public record ConnectorAppearance(String icon, String link, String readmeUrl, St
     /** README와 링크 종류가 없는 옛 카탈로그와 호출자를 받는다. */
     public ConnectorAppearance(String icon, String link) {
         this(icon, link, null, "service");
+    }
+
+
+    /** 플러그인이 안정으로 선언했는지다. 카탈로그에서 빠진 연결({@link #NONE})은 실험이다. */
+    public boolean stable() {
+        return STABLE.equals(tier);
     }
 }

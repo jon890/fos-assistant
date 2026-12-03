@@ -101,7 +101,7 @@ export function useReplyMenu({
           <button
             type="button"
             role="menuitem"
-            className="rounded px-3 py-2 text-left hover:bg-muted"
+            className="rounded px-3 py-2 text-left hover:bg-accent"
             onClick={() => {
               close();
               onReply();
@@ -112,7 +112,7 @@ export function useReplyMenu({
           <button
             type="button"
             role="menuitem"
-            className="rounded px-3 py-2 text-left hover:bg-muted"
+            className="rounded px-3 py-2 text-left hover:bg-accent"
             onClick={() => {
               close();
               void navigator.clipboard?.writeText(copyText);

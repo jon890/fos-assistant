@@ -1,8 +1,10 @@
-"""기동 때 이미 붙은 로컬 바인딩을 실행기 정의로 다시 설치하고 profile `.env` 사본을 지운다(스펙 REQ7, DECISION10).
+"""기동 때 이미 붙은 로컬 바인딩의 정의를 맞추고 profile `.env` 사본을 지운다(스펙 REQ7, DECISION10).
+
+PR2 부터 기동 이관은 옛 `${이름}` 정의를 보관 파일 정의로 바꾸지 않는다. 실행기가 그 정의를 띄우지 않기 때문이다. 중계 정의만 맞춘다.
 
 순서와 까닭은 `hermes/plugins/dashboard-profile-api/README.md` 의 「기동 이관(REQ7, DECISION10)」 이 갖는다.
 `register` 가 보관 파일 이관 뒤, 경로를 감싸기 전에 부른다. 그래서 요청과 겹치지 않고 profile 쓰기 잠금이 필요 없다.
-보관 파일을 풀지 못하거나 설치가 거절한 바인딩은 옛 정의와 사본을 그대로 둔다. 값과 profile 이름, 경로는 로그에 싣지 않는다.
+옛 정의 바인딩과 설치가 거절한 바인딩은 옛 정의와 사본을 그대로 둔다. 값과 profile 이름, 경로는 로그에 싣지 않는다.
 """
 
 from __future__ import annotations
@@ -18,14 +20,12 @@ from .common import (
     logger,
 )
 
-from .connector_launch import (_is_launcher, _is_relay, _launcher_current, _launcher_inner, _launcher_server,
-                               _relay_server, _relay_values_url, _vault_revision)
+from .connector_launch import _is_launcher, _is_relay, _launcher_current, _launcher_inner, _relay_server, _relay_values_url
 from .connector_manifest import _connector_manifest, _connector_roots, _server_matches
 from .connector_remote import _is_remote
 from .connector_schema import CONNECTOR_STATE
 from .connector_state import (CONNECTOR_DETACHED, CONNECTOR_TOOL_MAP, _bind_entry_env, _connector_state,
                               _connector_tool_map, _detached_servers, _restore_binding_files, _tool_map_bytes)
-from .connector_vault import _read_vault
 from .connector_vault_migration import _migrate_vault_files
 
 
@@ -156,16 +156,13 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | No
         target = (server if _is_relay(server) and _relay_values_url(server) == values_url
                   and _launcher_current(manifest, server)
                   else _relay_server(manifest, legacy, entry["vault"], values_url))
+    elif _is_launcher(server) and _launcher_current(manifest, server):
+        # 지금 값의 보관 파일 정의에 남은 `.env` 사본만 지운다. 정의는 그대로다.
+        target = server
     else:
-        try:
-            stored = _read_vault(entry["vault"])
-        except ValueError:
-            # 풀지 못한 바인딩은 옛 정의와 사본으로 계속 돈다(스펙 DECISION10).
-            return "left"
-        if stored is None or stored["connector"] != plugin:
-            return "left"
-        target = (server if _is_launcher(server) and _launcher_current(manifest, server)
-                  else _launcher_server(manifest, legacy, entry["vault"], _vault_revision(entry["vault"])))
+        # 옛 `${이름}` 정의와 경로가 바뀐 보관 파일 정의다. 실행기는 보관 파일 정의를 띄우지 않으므로(PR2) 새로 쓰지 않고 남긴다.
+        # 그 연결은 Control Plane 의 옮기기가 중계 정의로 바꾼다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
+        return "left"
     if not write:
         return "kept" if target is server else "moved"
     servers[entry["mcp_server"]] = target

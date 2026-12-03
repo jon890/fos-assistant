@@ -83,6 +83,8 @@ class StandardPluginCatalogTest(StandardPluginCase):
         self.assertIsNone(entry["verify"])
         self.assertEqual(entry["tools"], {})
         self.assertEqual(entry["title"], "표준 메모")
+        # 등급 선언이 없으니 실험이다(connector-tiers 설계).
+        self.assertEqual(entry["tier"], "experimental")
         self.assertEqual(entry["mcp_server"], "std-notes")
         self.assertEqual(entry["skills"], ["standard-notes"])
         self.assertEqual(entry["fields"], [

@@ -1,3 +1,4 @@
+import { contrast, parseRgb, readDrawnPair } from "./color.ts";
 import { CONVERSATION_URL, expect, setSession, test } from "./fixtures.ts";
 import { clearPrimary, waitForStartComposer, usePrimary } from "./helpers.ts";
 import type {
@@ -264,6 +265,32 @@ test("목록에는 채운 칸만 모델, effort 와 함께 보이고 고급 직�
     page.getByRole("button", { name: "그룹 모델 설정" }),
   ).toHaveCount(0);
   await expect(page.getByTestId("model-tier-settings")).toHaveCount(0);
+});
+
+test("두 밝기에서 고른 줄은 accent 바탕이고 그 안 모델 글자가 바탕과 대비 4.5 이상이다", async ({
+  page,
+}) => {
+  // 고른 줄은 늘 칠해져 있어 보조 글자 대신 foreground-soft 로 쓴다(docs/features/chat/warm-companion/design.md DECISION13).
+  await serveTiers(page, FILLED_TIERS);
+  await page.goto("/new");
+  await openList(page);
+  await expect(stop(page, "Medium")).toBeChecked();
+  const picked = row(page, "MEDIUM");
+  const line = picked.getByTestId("model-tier-model");
+  await expect(line).toBeVisible();
+
+  for (const theme of ["light", "dark"] as const) {
+    const accent = await picked.evaluate((label, dark) => {
+      document.documentElement.classList.toggle("dark", dark);
+      // 글자와 바탕의 색 바뀜 transition 을 꺼 밝기를 바꾼 바로 뒤의 최종 색을 읽는다.
+      for (const node of [label, ...label.querySelectorAll("*")])
+        (node as HTMLElement).style.transition = "none";
+      return getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    }, theme === "dark");
+    const { color, background } = await readDrawnPair(line);
+    expect(parseRgb(background), `${theme} 고른 줄 바탕이 --accent(${accent}) 이어야 한다`).toEqual(parseRgb(accent));
+    expect(contrast(color, background), `${theme}: 모델 글자 ${color} / 바탕 ${background}`).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 test("MEMBER 역할이 받는 모양에서도 줄마다 모델과 effort 가 보이고 effort 가 빈 칸은 모델만 보인다", async ({

@@ -56,7 +56,7 @@ export function ModelCategoryList({
             key={key}
             className={cn(
               "relative flex min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 py-2",
-              "has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring",
+              "has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring",
               !category.available && "cursor-not-allowed opacity-70",
             )}
           >

@@ -3,6 +3,7 @@
   "id": "naver-shopping",
   "title": "네이버 쇼핑",
   "description": "네이버 쇼핑 상품과 지난 구매 내역을 찾고 가격, 옵션, 배송비를 읽습니다. 사용자가 승인한 상품 하나를 네이버 주문서까지 채웁니다. 결제는 사용자가 직접 하고, 결제한 뒤 주문이 들어갔는지 확인합니다. 장바구니에 담지 않습니다.",
+  "tier": "stable",
   "icon": "icon.svg",
   "link": "https://shopping.naver.com/",
   "readme_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/naver-shopping/README.md",
