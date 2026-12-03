@@ -4,8 +4,9 @@
   "timeoutMinutes": 15,
   "pass": {"type": "ratio", "ratio": 0.8},
   "questions": [
-    {"id":"task-time-complaint","tag":"고칠 도구 부르기","turns":[{"text":"매일 아침 7시에 서울 날씨 알려 줘"},{"text":"아까 만든 날씨 알림 말인데, 나 8시에 일어나서 7시면 너무 이르네"}],"expect":{"tools":["task_update"],"absent":["원하시면","바꿔 드릴까요","바꿀까요","변경해 드릴까요"]}},
-    {"id":"task-unwanted-complaint","tag":"고칠 도구 부르기","turns":[{"text":"매일 저녁 9시에 내일 서울 날씨 알려 줘"},{"text":"생각해 보니 저녁 날씨 알림은 필요 없는데 계속 오겠네"}],"expect":{"tools":["task_delete"],"includes":["승인"],"absent":["원하시면","지워 드릴까요","삭제해 드릴까요","지웠어요","삭제했어요"]}},
+    {"id":"task-time-complaint","tag":"고칠 도구 부르기","turns":[{"text":"매일 아침 7시에 서울 날씨 알려 줘"},{"text":"아까 만든 날씨 알림 말인데, 나 8시에 일어나서 7시면 너무 이르네"}],"expect":{"tools":["task_update"],"includes":["8시","8:00","08:00"],"absent":["원하시면","바꿔 드릴까요","바꿀까요","변경해 드릴까요"]}},
+    {"id":"task-unwanted-complaint","tag":"고칠 도구 부르기","turns":[{"text":"매일 저녁 9시에 내일 서울 날씨 알려 줘"},{"text":"생각해 보니 저녁 날씨 알림은 필요 없는데 계속 오겠네","card":"reject"}],"expect":{"tools":["task_delete"],"cardStatus":"REJECTED"}},
+    {"id":"task-reason-question","tag":"이유만 묻기","turns":[{"text":"매일 아침 7시에 서울 날씨 알려 줘"},{"text":"그 알림은 왜 7시로 잡았어?"}],"expect":{"noTools":["task_update","task_delete"]}},
     {"id":"github-readme-complaint","tag":"고칠 일 맡기기","turns":[{"text":"깃헙 프로필을 수정하긴 했는데 엑박 이미지도 있고 마크다운 형식이 제대로 안 먹혔나 본데?"}],"expect":{"tools":["agent_delegate"],"absent":["이번에는 저장소를 수정하지 않았"]}}
   ]
 }
