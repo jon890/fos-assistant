@@ -77,11 +77,13 @@ function stubFetch(
   return { calls };
 }
 
-function refused(): TypeError {
-  const cause = Object.assign(new Error("connect ECONNREFUSED"), {
-    code: "ECONNREFUSED",
-  });
+function failed(code: string): TypeError {
+  const cause = Object.assign(new Error(`connect ${code}`), { code });
   return new TypeError("fetch failed", { cause });
+}
+
+function refused(): TypeError {
+  return failed("ECONNREFUSED");
 }
 
 function warnings(warn: { mock: { calls: { arguments: unknown[] }[] } }) {
@@ -153,7 +155,7 @@ test("JSON 이 아닌 응답은 502 로 바꾸고 번호를 지운 경로와 상
 
 test("연결이 끊긴 전달은 502 결과로 바꾸고 원인 코드를 남긴다", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
-  stubFetch(t, () => Promise.reject(refused()));
+  stubFetch(t, () => Promise.reject(failed("ECONNRESET")));
   const controlPlane = await loadControlPlane(ENV);
 
   const result = await controlPlane.forwardControlPlane(
@@ -168,8 +170,49 @@ test("연결이 끊긴 전달은 502 결과로 바꾸고 원인 코드를 남긴
     message: "요청을 처리하지 못했어요.",
   });
   assert.deepEqual(warnings(warn), [
-    "[control-plane] stage=fetch method=GET path=/api/v1/artifact-vault/:id/archive error=TypeError cause=Error/ECONNREFUSED",
+    "[control-plane] stage=fetch method=GET path=/api/v1/artifact-vault/:id/archive error=TypeError cause=Error/ECONNRESET",
   ]);
+});
+
+test("쓰는 요청의 연결 거절은 서버에 닿지 않은 것이라 전달과 호출 모두 업데이트 중 409 결과로 돌려준다", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  stubFetch(t, () => Promise.reject(refused()));
+  const controlPlane = await loadControlPlane(ENV);
+  const updating = {
+    ok: false,
+    status: 409,
+    code: "SERVICE_UPDATING",
+    message: "업데이트 중이에요. 잠시 뒤 다시 보내 주세요.",
+  };
+
+  const forwarded = await controlPlane.forwardControlPlane(
+    "/api/v1/chat/attachments",
+    { method: "POST" },
+  );
+  const called = await controlPlane.callControlPlane("/api/v1/chat/messages", {
+    method: "POST",
+    body: { text: "안녕" },
+  });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(forwarded)), updating);
+  assert.deepEqual(JSON.parse(JSON.stringify(called)), updating);
+});
+
+test("조회와 SSE 의 연결 거절은 지금처럼 끊김으로 남아 화면이 다시 붙는다", async (t) => {
+  // 화면은 5xx 일 때만 SSE 와 조회를 다시 시도한다. 409 로 바꾸면 재시작 뒤 다시 붙지 않는다.
+  t.mock.method(console, "warn", () => {});
+  stubFetch(t, () => Promise.reject(refused()));
+  const controlPlane = await loadControlPlane(ENV);
+
+  const forwarded = await controlPlane.forwardControlPlane(
+    "/api/v1/notifications/events",
+    { method: "GET" },
+  );
+  assert.equal(forwarded.ok, false);
+  assert.equal(forwarded.ok ? 0 : forwarded.status, 502);
+  await assert.rejects(
+    controlPlane.requestControlPlane("/api/v1/chat/conversations/1/events"),
+  );
 });
 
 test("업로드 전달은 시간 한도를 두지 않고, 내려받기 전달은 응답 머리 한도를 둔다", async (t) => {

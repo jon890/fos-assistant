@@ -195,6 +195,12 @@ public class ConnectorFinancialSummaries {
                 return FinancialActionSummary.unavailable();
             }
             JsonNode shown = JSON.readTree(snapshot.summaryJson());
+            for (JsonNode notice : shown.path("display").path("notices")) {
+                // 옛 카드에는 동의 경고를 그릴 자리가 없다.
+                if (notice.has("consent")) {
+                    return FinancialActionSummary.unavailable();
+                }
+            }
             var changes = new ArrayList<Normalization>();
             for (JsonNode change : shown.path("normalization")) {
                 changes.add(new Normalization(text(change, "field"), text(change, "before"), text(change, "after")));

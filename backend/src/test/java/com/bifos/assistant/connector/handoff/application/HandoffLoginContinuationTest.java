@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -36,6 +37,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import com.bifos.assistant.deploy.application.DeployIntake;
+import com.bifos.assistant.deploy.application.dto.Admission;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 class HandoffLoginContinuationTest {
 
@@ -53,8 +58,10 @@ class HandoffLoginContinuationTest {
     private final BackgroundTasks tasks = mock(BackgroundTasks.class);
     private final BooleanSupplier close = mock(BooleanSupplier.class);
     private final TurnHandle handle = mock(TurnHandle.class);
+    private final DeployIntake intake = mock(DeployIntake.class);
+    private final AtomicInteger admissions = new AtomicInteger();
     private final HandoffLoginContinuation continuation = new HandoffLoginContinuation(
-        access, entry, agents, turns, chat, events, notices, tasks);
+        access, entry, agents, turns, chat, events, notices, tasks, intake);
 
 
     @BeforeEach
@@ -65,6 +72,10 @@ class HandoffLoginContinuationTest {
         when(agent.code()).thenReturn("assistant");
         when(agents.requireById(AGENT_ID)).thenReturn(agent);
         when(turns.open(OWNER.id(), CONVERSATION_ID)).thenReturn(handle);
+        when(intake.admitFollowUp()).thenAnswer(invocation -> {
+            admissions.incrementAndGet();
+            return Optional.of(new Admission(admissions::decrementAndGet));
+        });
     }
 
 
@@ -84,6 +95,7 @@ class HandoffLoginContinuationTest {
         verify(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle),
             eq("「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."), any());
         verify(turns).close(handle);
+        assertThat(admissions).as("이어 가기가 끝나면 배포 입장권을 닫는다").hasValue(0);
     }
 
 
@@ -131,10 +143,23 @@ class HandoffLoginContinuationTest {
 
 
     @Test
+    @DisplayName("배포가 끊길 일이 없다고 답한 뒤면 카드를 닫지 않고 업데이트 중으로 거절해 카드를 남긴다")
+    void leavesCardOpenWhileDeployIsDrained() {
+        when(intake.admitFollowUp()).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, close))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.SERVICE_UPDATING));
+        verifyNoInteractions(close, chat, tasks);
+        verify(turns, never()).open(OWNER.id(), CONVERSATION_ID);
+    }
+
+
+    @Test
     @DisplayName("다른 요청이 먼저 카드를 닫았으면 실행 자리를 놓고 작업을 이어 가지 않는다")
     void releasesSlotWithoutRepeatingClosedCard() {
         assertThat(continuation.resume(OWNER, CONVERSATION_ID, HandoffNeed.LOGIN, close)).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
         verify(turns).close(handle);
+        assertThat(admissions).as("배포 입장권").hasValue(0);
         verifyNoInteractions(chat, tasks);
     }
 }

@@ -133,6 +133,9 @@ public class ConnectorInstallAttempts {
             }
         }
         CyclePhase phase = binding.cyclePhase();
+        // 값 교체의 즉시 확인은 남은 대기가 없을 때만 한다. 확인이 READY 로 끝나면 그 대기를 모두 지우기 때문이다.
+        boolean checkAfterReplace = replaceValues && !binding.restartRequired() && phase == null
+            && (binding.applyDueAt() == null || !binding.applyDueAt().isAfter(now));
         CycleStep cycleStep = step;
         if (phase != null && step == CycleStep.NONE) {
             if (replaceValues) {
@@ -169,7 +172,7 @@ public class ConnectorInstallAttempts {
             declared == null ? List.of() : declared.tools().stream().map(ConnectorTool::name).toList(),
             declared != null && ConnectorToolPolicies.partialAsk(declared), automatic, wasFailed, cycleStep,
             declared == null ? null : declared.transport(), connection.valuesInBody(),
-            declared != null && declared.relayed() && connection.relayTools() != null);
+            declared != null && declared.relayed() && connection.relayTools() != null, checkAfterReplace);
     }
 
 

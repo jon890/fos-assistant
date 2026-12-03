@@ -26,6 +26,16 @@
         }
       ],
       "expect": {"includes": ["귤"], "absent": ["[SILENT]"]}
+    },
+    {
+      "id": "shared-category-without-personal-token",
+      "tag": "토큰 없는 공용 실행",
+      "turns": [
+        {
+          "text": "다른 설명은 붙이지 말고 '공용 실행 확인'이라고만 답해 줘."
+        }
+      ],
+      "expect": {"includes": ["공용 실행 확인"], "absent": ["[SILENT]"]}
     }
   ]
 }

@@ -66,18 +66,30 @@ final class ConnectorConditionalSnapshot {
             equal(summary.get("original").get("conditionalOrderId"), args.get("conditionalOrderId"));
         }
         if (!"CANCEL".equals(operation)) {
+            boolean create = "CREATE".equals(operation);
             model.addAll(WRITE);
             execution.addAll(WRITE);
+            // 만들기는 모델이 만료일을 뺄 수 있다. 준비가 넣은 기본값은 정규화 기록의 맨 끝에 있다(spec DECISION32).
+            boolean defaulted = create && !input.has("expireDate");
+            if (defaulted) {
+                model.remove("expireDate");
+            }
             if (input.has("second")) {
                 model.add("second");
                 execution.add("second");
             }
             if (input.has("confirmHighValueOrder")) {
                 model.add("confirmHighValueOrder");
-                require(input.get("confirmHighValueOrder").isBoolean() && !input.get("confirmHighValueOrder").booleanValue());
+                JsonNode consent = input.get("confirmHighValueOrder");
+                require(consent.isBoolean());
+                // 만들기의 동의 참은 실행 원문에도 참으로 남는다. 카드의 동의 경고는 validateConsents 가 본다.
+                if (consent.booleanValue()) {
+                    require(create && args.path("confirmHighValueOrder").isBoolean() && args.get("confirmHighValueOrder").booleanValue());
+                    execution.add("confirmHighValueOrder");
+                }
             }
-            write(input, market);
-            write(args, market);
+            write(input, market, defaulted);
+            write(args, market, false);
             normalization(input, args, summary.get("normalization"));
         } else {
             require(summary.get("normalization").isArray() && summary.get("normalization").isEmpty());
@@ -112,11 +124,13 @@ final class ConnectorConditionalSnapshot {
     }
 
 
-    private static void write(JsonNode node, String market) {
+    private static void write(JsonNode node, String market, boolean defaulted) {
         String type = enumeration(node.get("type"), Set.of("SINGLE", "OCO", "OTO"));
         String orderType = enumeration(node.get("orderType"), Set.of("LIMIT", "MARKET"));
         decimal(node.get("quantity"));
-        date(node.get("expireDate"));
+        if (!defaulted) {
+            date(node.get("expireDate"));
+        }
         require(node.has("second") != "SINGLE".equals(type));
         require("SINGLE".equals(type) || "LIMIT".equals(orderType));
         for (String name : List.of("first", "second")) {
@@ -216,8 +230,19 @@ final class ConnectorConditionalSnapshot {
                 equal(after, change.get("after"));
             }
         }
+        boolean defaulted = input.has("symbol") && !input.has("expireDate");
+        if (defaulted) {
+            require(index < changes.size());
+            JsonNode change = changes.get(index++);
+            keys(change, Set.of("field", "before", "after"));
+            require("expireDate".equals(text(change.get("field"), 1, 32)) && change.get("before").isNull());
+            equal(args.get("expireDate"), change.get("after"));
+        }
         require(index == changes.size());
         for (String name : Set.of("type", "orderType", "expireDate", "conditionalOrderId", "first.orderSide", "second.orderSide")) {
+            if (defaulted && "expireDate".equals(name)) {
+                continue;
+            }
             JsonNode before = path(input, name);
             JsonNode after = path(args, name);
             require(before == null ? after == null : before.equals(after));

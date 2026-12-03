@@ -5,6 +5,8 @@ export const CONNECTOR_ACTION_ERROR_MESSAGES: Record<string, string> = {
   CONNECTOR_BROWSER_UNAVAILABLE:
     "브라우저를 켤 수 없어요. 잠시 뒤 다시 승인해 주세요.",
   CONNECTOR_BROWSER_HELD: "직접 쓰고 계신 브라우저를 돌려준 뒤 승인해 주세요.",
+  // 배포 중이라 새 실행을 잠깐 받지 않는다. 승인 카드는 그대로 남는다(무중단 배포 스펙 REQ1).
+  SERVICE_UPDATING: "업데이트 중이에요. 잠시 뒤 다시 해 주세요.",
 };
 
 const FALLBACK_MESSAGE =
