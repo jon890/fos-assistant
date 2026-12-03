@@ -39,10 +39,6 @@ from .connector_policy import (
 from .connector_manifest_io import (_connector_roots, _connector_command, _read_assistant_json, _read_connector_json,
                                     _read_mcp_definition, _read_plugin_manifest, _read_plugin_manifests)
 from .connector_release import RELEASE_FIELDS, _release_fields
-
-# 그 밖의 값은 `service` 로 읽는다. Control Plane 의 `ConnectorAppearance` 와 같은 목록이다.
-LINK_KINDS = ("service", "project", "own")
-
 from .connector_schema import (
     BIND_MODE,
     CONNECTOR_COMMAND_ENV,
@@ -60,6 +56,7 @@ from .connector_schema import (
     FIELD_KEY_RE,
     HERMES_TOOL_NAME_MAX_CHARS,
     HERMES_TOOL_PREFIX_MAX_CHARS,
+    LINK_KINDS,
     OUTCOME_UNKNOWN,
     OWNER_ATTACHMENTS_ENV_RE,
     OWNER_ATTACHMENTS_VALUE_RE,
@@ -137,7 +134,6 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     icon = _appearance_or_none(connector_id, "icon", lambda: _connector_icon(root, declared.get("icon")))
     link = _appearance_or_none(connector_id, "link", lambda: _connector_link(declared.get("link")))
     readme_url = _appearance_or_none(connector_id, "readme_url", lambda: _connector_link(declared.get("readme_url")))
-    # `own` 은 직접 만든 서비스다. 연결 화면 카드가 「서비스 열기」 링크를 보인다(plugin-version README 의 「목록 카드」).
     link_kind = declared["link_kind"] if declared.get("link_kind") in LINK_KINDS else "service"
     release = _release_fields(lambda name, read: _appearance_or_none(connector_id, name, read), manifests, root, declared)
     fields = _connector_fields(declared.get("fields"))
