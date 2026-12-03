@@ -33,6 +33,7 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
+import com.bifos.assistant.hermes.application.dto.ConnectorUnknownErrors;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -154,7 +155,7 @@ class ConnectorActionApproval {
                 actionId,
                 ex.getClass().getSimpleName());
         }
-        CallResult executed = result;
+        CallResult executed = admitUpstream(waiting.connectorId(), result);
         ConnectorUnknownDetail unknownDetail = unknown;
         ConnectorAction finished = transactions.execute(status -> record(actionId, executed, unknownDetail));
         signals.publish(finished);
@@ -162,6 +163,16 @@ class ConnectorActionApproval {
             dropReadOnlyClosed(finished);
         }
         return details.view(finished);
+    }
+
+
+    private CallResult admitUpstream(String connectorId, CallResult result) {
+        if (result == null || result.detail() == null || result.detail().upstream() == null) {
+            return result;
+        }
+        var declared = details.readManifest(connectorId).map(ConnectorManifest::unknownErrors)
+            .orElse(ConnectorUnknownErrors.NONE);
+        return declared.admitUpstream(result);
     }
 
 
@@ -372,7 +383,6 @@ class ConnectorActionApproval {
             bodies.succeed(action, clip(result.result().toString()), now);
             feedback.record(actionFeedback(action, FeedbackEventType.EXECUTION_SUCCEEDED, FeedbackActor.SYSTEM));
         } else {
-            // 커넥터가 선언한 코드와 복구 계약만 저장한다. 외부 서비스의 오류 원문은 이 값에 들어오지 못한다(ADR-092).
             bodies.fail(
                 action,
                 result.error().word(),

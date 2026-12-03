@@ -6,6 +6,9 @@ import contextlib
 import importlib.metadata
 import inspect
 import json
+import math
+import re
+import unicodedata
 
 from typing import (
     Optional,
@@ -192,11 +195,33 @@ def _safe_error_detail(value) -> bool:
     return type(value) is int and abs(value) <= ERROR_DETAIL_INT_MAX
 
 
+def _upstream_error(value):
+    """외부 응답의 제한된 코드, 설명, 세부 칸을 실행 답으로 옮긴다."""
+    if not isinstance(value, dict):
+        return None
+    found = {}
+    code, message, data = (value.get(key) for key in ("code", "message", "data"))
+    if isinstance(code, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", code):
+        found["code"] = code
+    if isinstance(message, str):
+        clean = "".join(ch for ch in message if unicodedata.category(ch) != "Cc")
+        if len(clean) <= 500:
+            found["message"] = clean
+    if isinstance(data, dict) and 0 < len(data) <= 8:
+        fields = {key: item for key, item in data.items()
+                  if len(key) <= 100 and (type(item) in (int, bool)
+                                          or type(item) is float and math.isfinite(item)
+                                          or isinstance(item, str) and len(item) <= 100)}
+        if fields:
+            found["data"] = fields
+    return found or None
+
+
 def _connector_error_answer(manifest: dict, result, answer: dict) -> dict:
     """실패 답에 플러그인이 선언한 오류 코드와 복구 계약을 더한다(ADR-092).
 
     `errors` 표에 있는 코드만 더한다. 세부 칸은 그 코드의 `details` 가 적은 이름이고 값이 정수나 boolean 인 것만 옮긴다.
-    도구 오류의 다른 칸, 원문 메시지, 중첩 값은 옮기지 않는다. 복구 어휘는 도구 결과가 아니라 manifest 에서 꺼낸다.
+    외부 오류는 선언한 코드에서만 별도 upstream 칸으로 옮긴다. 복구 어휘는 manifest 에서 꺼낸다.
     `outcome_unknown` 인 코드가 `retry_key` 를 선언했으면 그 칸 하나만 `retry` 로 옮긴다(ADR-20261013 unknown-retry-key).
     """
     payload = _tool_payload(result)
@@ -207,6 +232,9 @@ def _connector_error_answer(manifest: dict, result, answer: dict) -> dict:
     contract = manifest["error_contracts"].get(code)
     if contract is None:
         return answer
+    upstream = _upstream_error(error.get("upstream")) if contract.get("upstream") else None
+    if upstream is not None:
+        answer["upstream"] = upstream
     if contract["retry_key"] is not None:
         # 맨 위 `{code, message, details}` 모양이면 맨 위에 원문 메시지가 있다. 그때는 `details` 에서 만든 오류 객체만 본다.
         outer = payload if isinstance(payload, dict) and "error" in payload else None

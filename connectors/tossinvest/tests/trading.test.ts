@@ -286,7 +286,17 @@ test("공식 inline oneOf·본문·선택 clientOrderId·오류 예시를 원문
             empty: false,
             retryAfterMs: 0,
           }),
-        ).toThrow(unknown ? UNKNOWN : "TOSSINVEST_INVALID_INPUT");
+        ).toThrow(
+          unknown
+            ? UNKNOWN
+            : ({
+                401: "TOSSINVEST_UNAUTHORIZED",
+                403: "TOSSINVEST_FORBIDDEN",
+              }[Number(status)] ??
+                (data.error.code === "account-not-found"
+                  ? "TOSSINVEST_ACCOUNT_NOT_FOUND"
+                  : "TOSSINVEST_ORDER_REJECTED")),
+        );
       }
     }
   }
@@ -417,7 +427,7 @@ for (const change of [
   { quantity: " 2" },
   { quantity: "1".repeat(31) },
   { quantity: "2", orderAmount: "50" },
-  { confirmHighValueOrder: true },
+  { confirmHighValueOrder: "true" },
   { clientOrderId: "model-reserved" },
   { market: "NYSE" },
   { currency: "USD" },
@@ -789,7 +799,10 @@ test("일반 주문 금융 401 뒤 auth 재발급·재전송 0회", async () => 
           prepared.executionArgs,
         );
         expect(result.body).toEqual({
-          error: { code: "TOSSINVEST_INVALID_INPUT" },
+          error: {
+            code: "TOSSINVEST_UNAUTHORIZED",
+            upstream: { code: "expired-token", message: "m" },
+          },
         });
       },
     );
@@ -797,6 +810,45 @@ test("일반 주문 금융 401 뒤 auth 재발급·재전송 0회", async () => 
     expect(fake.seen("POST", "/api/v1/orders")).toHaveLength(1);
   } finally {
     claims.stop();
+    fake.stop();
+  }
+});
+
+test("일반 주문은 고액 동의를 준비 원문과 경고에 남긴다", async () => {
+  const { fake, env } = setup();
+  try {
+    await withMcp(
+      createTossinvestServer({ apiBase: fake.url, env }),
+      async (client) => {
+        const answer = await tool(client, "prepare_trade", {
+          v: 1,
+          tool: "create_order",
+          args: { ...model("create_order"), confirmHighValueOrder: true },
+        });
+        expect(answer.result.isError).not.toBe(true);
+        expect(answer.body).toMatchObject({
+          executionArgs: { confirmHighValueOrder: true },
+          summary: {
+            display: {
+              notices: [
+                {
+                  tone: "warning",
+                  text: "1억원 이상 주문 동의를 함께 보내요",
+                  consent: "confirmHighValueOrder",
+                },
+              ],
+            },
+          },
+        });
+        expect(
+          tradingBody(
+            "create_order",
+            answer.body.executionArgs as Parameters<typeof tradingBody>[1],
+          ).confirmHighValueOrder,
+        ).toBe(true);
+      },
+    );
+  } finally {
     fake.stop();
   }
 });

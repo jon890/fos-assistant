@@ -1,0 +1,34 @@
+{
+  "name": "pr3b",
+  "description": "일반 주문 거절 안내와 고액 동의",
+  "pr_scope": "일반 주문 결과와 고액 동의 카드",
+  "deferred": [
+    {
+      "what": "조건주문 운영 개방",
+      "why": "설계에서 정한 별도 PR",
+      "after": "일반 주문 거절 안내와 동의 검증"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/connectors/tossinvest-conditional-order/spec.md",
+  "design": "docs/features/connectors/tossinvest-conditional-order/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": [
+    "REQ7",
+    "REQ8"
+  ],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ7",
+        "REQ8"
+      ]
+    }
+  ]
+}

@@ -295,10 +295,13 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
             if (unknown.map(ConnectorUnknownDetail::retryKey).isPresent()) {
                 input.append('\n').append(UNKNOWN_RETRY_INPUT);
             }
+            unknown.map(ConnectorUnknownDetail::upstream)
+                .ifPresent(upstream -> input.append('\n').append(ExternalData.wrap(upstream)));
             return input.toString();
         }
         if (result.status() == ActionStatus.FAILED) {
-            // 실패 줄의 글은 Control Plane 이 검증해 저장한 오류 계약뿐이다. 본문으로 옮기지 않고 복구 안내만 잇는다.
+            detail.map(ConnectorErrorDetail::upstream)
+                .ifPresent(upstream -> input.append('\n').append(ExternalData.wrap(upstream)));
             detail.map(ConnectorErrorDetail::recovery)
                 .ifPresent(recovery -> input.append('\n').append(recoveryInput(recovery)));
             return input.toString();
