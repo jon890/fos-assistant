@@ -98,7 +98,7 @@ public class EventToolGuard {
         if (running.size() == 1) {
             return judge(call, running.get(0), "루트에서 도는 실행");
         }
-        if (conversations.existsSessionWithPurpose(profileName, sessionId, rootSessionId, ConversationPurpose.CHECK)) {
+        if (conversations.existsSessionWithPurpose(profileName, sessionId, rootSessionId, ConversationPurpose.CHECKS)) {
             return blocked(profileName, UNRESOLVED_MESSAGE, "점검 대화의 session 인데 도는 실행이 없다");
         }
         if (checks.eventRunningOn(profileName)) {
