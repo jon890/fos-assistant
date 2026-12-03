@@ -3,7 +3,7 @@ import { callControlPlane } from "@/lib/control-plane";
 import { AGENT_CODE_PATTERN } from "@/lib/agent";
 import { errorResponse } from "@/lib/api-response";
 
-/** 살펴보기를 시작한다. 본문은 받지 않고, 시작하면 202 와 점검 대화의 공개 식별자를 넘긴다. */
+/** 살펴보기를 시작한다. 본문은 받지 않고, 시작하면 202 와 `{ "started": true }` 를 넘긴다. 결과는 기본 대화의 요약 줄로 남는다. */
 export async function POST(
   _request: Request,
   context: { params: Promise<{ code: string }> },
