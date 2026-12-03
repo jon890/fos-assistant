@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { askDeadline } from "@/lib/ask-state";
+import { askDeadline, askQuoteOf } from "@/lib/ask-state";
 import type { VersionSlot } from "@/lib/message-versions";
-import { askReplies } from "./ask-replies";
+import { askReplies, type ReplyQuote } from "./ask-replies";
 import type { Turn } from "./message-types";
 import {
   rowPendingIds,
@@ -36,15 +36,25 @@ export function useListAskCards({
   onAnswer?(text: string, replyTo: number | null): void;
 }) {
   const answerCard = useStableHandler(onAnswer);
-  /** 답장 상자를 눌러 옮길 때 원래 답 안의 몇 번째 카드로 갈지다(스펙 REQ8) */
-  const jumpAsk = useRef<number | null>(null);
-  const takeJumpAsk = useStableHandler(() => {
-    const askIndex = jumpAsk.current;
-    jumpAsk.current = null;
-    return askIndex;
-  });
-  const setJumpAsk = useStableHandler((askIndex: number | null) => {
-    jumpAsk.current = askIndex;
+  /** 누른 카드 인용 상자다. 옮길 때 원래 답 안의 몇 번째 카드로 갈지 정한다(스펙 REQ8) */
+  const jumpAsk = useRef<ReplyQuote | null>(null);
+  /**
+   * 원래 답을 그린 뒤 부른다. 누를 때 원래 답이 아직 없어 순번을 몰랐으면 받은 원래 답과 보낸 답 글로 다시 찾는다.
+   */
+  const takeJumpAsk = useStableHandler(
+    (messageId: number, loaded: readonly Turn[]) => {
+      const card = jumpAsk.current;
+      jumpAsk.current = null;
+      if (!card || card.view.messageId !== messageId) return null;
+      if (card.askIndex !== null) return card.askIndex;
+      const original = loaded.find((turn) => turn.id === messageId);
+      return original
+        ? (askQuoteOf(original.content, card.text)?.askIndex ?? null)
+        : null;
+    },
+  );
+  const setJumpAsk = useStableHandler((card: ReplyQuote | null) => {
+    jumpAsk.current = card;
   });
   const replies = useMemo(
     () =>

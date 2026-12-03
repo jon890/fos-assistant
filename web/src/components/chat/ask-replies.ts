@@ -13,8 +13,15 @@ import type { VisibleTurn } from "./visible-turns.ts";
  * 첫 질문 글을 보이고 누르면 그 카드로 간다(DECISION13).
  */
 
-/** 인용 상자 하나다. `askIndex` 가 있으면 누를 때 원래 답 안의 그 카드로 간다 */
-export type ReplyQuote = { view: ReplyView; askIndex: number | null };
+/**
+ * 인용 상자 하나다. `askIndex` 가 있으면 누를 때 원래 답 안의 그 카드로 간다. 원래 답이 아직 화면에 없어 순번을 모르면
+ * 원래 답을 받은 뒤 `text`(보낸 답 글)로 다시 찾는다
+ */
+export type ReplyQuote = {
+  view: ReplyView;
+  askIndex: number | null;
+  text: string;
+};
 
 export type AskReplies = {
   /** 답 줄 번호마다 카드의 답함을 찾을 글이다 */
@@ -58,6 +65,7 @@ export function askReplies(
         images: [],
       },
       askIndex: found?.askIndex ?? null,
+      text,
     };
   };
   const rowQuotes = new Map<Turn["id"], ReplyQuote>();
@@ -76,6 +84,7 @@ export function askReplies(
           rowQuotes.set(turn.id, {
             view: { ...turn.reply, excerpt: found.question, images: [] },
             askIndex: found.askIndex,
+            text: turn.content,
           });
       }
       const bubbles = sentBubbles(turn);

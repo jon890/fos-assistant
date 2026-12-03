@@ -125,7 +125,7 @@ function MessageBubbleRow({
   /** 메시지나 그 안의 사진, 그림을 집는다. 저장된 사용자 메시지와 답에만 준다(스펙 chat-reference REQ1) */
   onReply?(target: ReplyTarget): void;
   /** 보낸 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6). 카드의 답이면 그 카드로 간다 */
-  onJump?(messageId: number, askIndex?: number | null): void;
+  onJump?(messageId: number, card?: ReplyQuote): void;
   /** 비서가 읽은 내 말 가운데 가장 최근 것이라 마지막 말풍선 아래에 "읽음" 을 둔다(instant-bubble 스펙 REQ2) */
   readMarker?: boolean;
 }) {

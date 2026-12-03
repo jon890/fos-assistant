@@ -14,6 +14,7 @@ import { MemoryCaptureList } from "./memory-capture-list";
 import { memoryCapturesForAnswer } from "./memory-captures-for-answer";
 import { pagedVisibleTurns } from "./visible-turns";
 import { useListAskCards } from "./use-list-ask-cards";
+import type { ReplyQuote } from "./ask-replies";
 import { isSteerTurn } from "./steer";
 import { tailTurns } from "@/lib/message-pages";
 import { usePageAnchors } from "./use-page-anchors";
@@ -163,20 +164,18 @@ export function MessageList({
     onVersionChange,
   });
   // 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6). 받지 않은 원문은 주변을 받아 연다(chat-paging REQ4).
-  const jumpTo = useStableHandler(
-    (messageId: number, askIndex?: number | null) => {
-      cards.setJumpAsk(askIndex ?? null);
-      void paging.openMessage({ messageId }).then((loaded) => {
-        if (loaded) return paging.jumpTo(messageId);
-        setOpenFailed(true);
-        window.clearTimeout(openFailedTimer.current);
-        openFailedTimer.current = window.setTimeout(
-          () => setOpenFailed(false),
-          3000,
-        );
-      });
-    },
-  );
+  const jumpTo = useStableHandler((messageId: number, card?: ReplyQuote) => {
+    cards.setJumpAsk(card ?? null);
+    void paging.openMessage({ messageId }).then((loaded) => {
+      if (loaded) return paging.jumpTo(messageId);
+      setOpenFailed(true);
+      window.clearTimeout(openFailedTimer.current);
+      openFailedTimer.current = window.setTimeout(
+        () => setOpenFailed(false),
+        3000,
+      );
+    });
+  });
   return (
     <div className="relative min-h-0 flex-1">
       <div

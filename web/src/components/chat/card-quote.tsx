@@ -11,16 +11,14 @@ export function CardQuote({
 }: {
   quote: ReplyQuote | null | undefined;
   conversationId: string | null;
-  onJump?(messageId: number, askIndex?: number | null): void;
+  onJump?(messageId: number, card?: ReplyQuote): void;
 }) {
   if (!quote) return null;
   return (
     <ReplyPreview
       reply={quote.view}
       conversationId={conversationId}
-      onJump={
-        onJump ? (messageId) => onJump(messageId, quote.askIndex) : undefined
-      }
+      onJump={onJump ? (messageId) => onJump(messageId, quote) : undefined}
       className="mb-1 max-w-[70%]"
     />
   );

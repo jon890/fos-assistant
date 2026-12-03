@@ -24,8 +24,8 @@ type Options = {
   turns: Turn[];
   paging: MessagePaging;
   jumpTarget: number | null;
-  /** 옮길 때 그 답 안의 몇 번째 선택 카드로 갈지 꺼낸다. 꺼내면 비운다(open-ask-cards 스펙 REQ8) */
-  takeJumpAsk?(): number | null | undefined;
+  /** 옮길 때 그 답 안의 몇 번째 선택 카드로 갈지 꺼낸다. 원래 답을 그린 뒤 부르고, 꺼내면 비운다(open-ask-cards 스펙 REQ8) */
+  takeJumpAsk?(messageId: number, turns: Turn[]): number | null | undefined;
   onVersionChange(slotId: number, index: number): void;
 };
 
@@ -156,7 +156,7 @@ export function usePageAnchors({
     if (jumpTarget === null) return;
     if (!turns.some((turn) => turn.id === jumpTarget)) return;
     paging.jumpTo(null);
-    const askIndex = takeJumpAsk?.() ?? null;
+    const askIndex = takeJumpAsk?.(jumpTarget, turns) ?? null;
     jumpToMessage(
       jumpTarget,
       turns,

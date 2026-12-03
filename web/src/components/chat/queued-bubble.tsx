@@ -26,7 +26,7 @@ export type QueuedBubblesProps = {
   quotes?: Map<number, ReplyQuote>;
   conversationId?: string | null;
   /** 인용 상자를 누르면 원래 카드로 간다 */
-  onJump?(messageId: number, askIndex?: number | null): void;
+  onJump?(messageId: number, card?: ReplyQuote): void;
 };
 
 /**
