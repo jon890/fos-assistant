@@ -4,7 +4,7 @@ import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
-import com.bifos.assistant.followup.application.ProposalHomes.ProposalHome;
+import com.bifos.assistant.followup.application.dto.ProposalHome;
 import com.bifos.assistant.followup.application.dto.RecentSuggestion;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.followup.application.dto.SuggestionOutcome;

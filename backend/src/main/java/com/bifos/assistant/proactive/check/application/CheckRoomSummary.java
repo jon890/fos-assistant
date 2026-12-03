@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
  * @param questions 사용자에게 묻는 질문
  * @param sourceFailures 확인하지 못한 출처
  */
-record CheckRoomSummary(List<String> findings, List<String> questions, List<String> sourceFailures) {
+final class CheckRoomSummary {
 
     /** 칸마다 본문에 적는 항목 수의 상한이다. */
     static final int MAX_ITEMS = 3;
@@ -31,15 +31,22 @@ record CheckRoomSummary(List<String> findings, List<String> questions, List<Stri
 
     private static final String NOTHING_NEW = "새로 알릴 것은 없어요";
 
-    CheckRoomSummary {
-        findings = List.copyOf(findings);
-        questions = List.copyOf(questions);
-        sourceFailures = List.copyOf(sourceFailures);
+    private final List<String> findings;
+
+    private final List<String> questions;
+
+    private final List<String> sourceFailures;
+
+
+    CheckRoomSummary(List<String> findings, List<String> questions, List<String> sourceFailures) {
+        this.findings = List.copyOf(findings);
+        this.questions = List.copyOf(questions);
+        this.sourceFailures = List.copyOf(sourceFailures);
     }
 
 
     /** 칸 하나다. 첫 줄에 붙일 한 마디와 본문 제목, 항목이다. */
-    record Section(String headline, String heading, List<String> items) {
+    private record Section(String headline, String heading, List<String> items) {
     }
 
 
@@ -66,7 +73,7 @@ record CheckRoomSummary(List<String> findings, List<String> questions, List<Stri
     }
 
 
-    List<Section> sections() {
+    private List<Section> sections() {
         List<Section> sections = new ArrayList<>();
         if (!findings.isEmpty()) {
             String first = oneLine(findings.getFirst());

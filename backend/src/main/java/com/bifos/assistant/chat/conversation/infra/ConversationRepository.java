@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
@@ -212,13 +213,22 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update Conversation c set c.deletedAt = :now
-             where c.id = :id and c.purpose = com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose.CHECK_RUN
+             where c.id = :id and c.purpose = :checkRun
                and c.deletedAt is null
                and not exists (select e.id from AgentExecution e
                                 where e.conversationId = c.id
-                                  and e.status = com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.RUNNING)
+                                  and e.status = :running)
             """)
-    int closeCheckRun(@Param("id") Long id, @Param("now") Instant now);
+    int closeCheckRun(
+        @Param("id") Long id,
+        @Param("now") Instant now,
+        @Param("checkRun") ConversationPurpose checkRun,
+        @Param("running") ExecutionStatus running);
+
+
+    default int closeCheckRun(Long id, Instant now) {
+        return closeCheckRun(id, now, ConversationPurpose.CHECK_RUN, ExecutionStatus.RUNNING);
+    }
 
 
     /** 보낼 session 을 채우고 {@code updatedAt} 을 올린다. session 이 null 이면 있던 값을 둔다. 트랜잭션은 {@code ConversationWriter} 가 연다. */

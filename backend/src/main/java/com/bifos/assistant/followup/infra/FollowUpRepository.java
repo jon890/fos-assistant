@@ -1,5 +1,6 @@
 package com.bifos.assistant.followup.infra;
 
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import jakarta.persistence.LockModeType;
@@ -79,8 +80,7 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
              from FollowUp f, AgentExecution e, Conversation c
             where f.userId = :userId and e.id = f.proposedByExecutionId and e.agentId = :agentId
               and c.id = e.conversationId
-              and c.purpose in (com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose.CHECK,
-                                com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose.CHECK_RUN)
+              and c.purpose in :checkPurposes
             """;
 
 
@@ -90,7 +90,13 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
         @Param("userId") Long userId,
         @Param("agentId") Long agentId,
         @Param("status") FollowUpStatus status,
-        @Param("createdAfter") Instant createdAfter);
+        @Param("createdAfter") Instant createdAfter,
+        @Param("checkPurposes") Collection<ConversationPurpose> checkPurposes);
+
+
+    default long countOfCheckAgent(Long userId, Long agentId, FollowUpStatus status, Instant createdAfter) {
+        return countOfCheckAgent(userId, agentId, status, createdAfter, ConversationPurpose.CHECKS);
+    }
 
 
     /** 그 사용자와 에이전트의 살펴보기가 낸 같은 제목의 줄이 {@code closedAfter} 뒤에 그 상태로 끝났는가. 살펴보기 제안의 거절 쿨다운이다. */
@@ -101,7 +107,14 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
         @Param("agentId") Long agentId,
         @Param("titleKey") String titleKey,
         @Param("status") FollowUpStatus status,
-        @Param("closedAfter") Instant closedAfter);
+        @Param("closedAfter") Instant closedAfter,
+        @Param("checkPurposes") Collection<ConversationPurpose> checkPurposes);
+
+
+    default boolean existsClosedOfCheckAgent(
+        Long userId, Long agentId, String titleKey, FollowUpStatus status, Instant closedAfter) {
+        return existsClosedOfCheckAgent(userId, agentId, titleKey, status, closedAfter, ConversationPurpose.CHECKS);
+    }
 
 
     /**
@@ -119,7 +132,14 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
         @Param("createdAfter") Instant createdAfter,
         @Param("now") Instant now,
         @Param("proposed") FollowUpStatus proposed,
+        @Param("checkPurposes") Collection<ConversationPurpose> checkPurposes,
         Pageable page);
+
+
+    default List<FollowUp> findRecentOfCheckAgent(
+        Long userId, Long agentId, Instant createdAfter, Instant now, FollowUpStatus proposed, Pageable page) {
+        return findRecentOfCheckAgent(userId, agentId, createdAfter, now, proposed, ConversationPurpose.CHECKS, page);
+    }
 
 
     /** 사용자 정리 때 그 사용자의 할 일을 모두 지운다(ADR-20261101 / user-purge). 지운 행 수를 돌려준다. */
