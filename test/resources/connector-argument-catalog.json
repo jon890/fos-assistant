@@ -3,7 +3,7 @@
     "id": "gmail",
     "schema": 2,
     "title": "Gmail",
-    "description": "Gmail 의 메일과 라벨, 필터를 읽고 승인한 초안, 메일, 라벨과 필터를 만듭니다.",
+    "description": "Gmail 의 메일과 라벨, 필터를 읽습니다. 사용자가 승인하면 초안을 만들고 메일과 답장을 보내며, 라벨을 만들거나 바꾸고 필터를 만들거나 지웁니다. 메일을 지우지 않습니다.",
     "icon": {
       "media_type": "image/svg+xml",
       "data": "PHN2ZyByb2xlPSJpbWciIHZpZXdCb3g9Ii00IC00IDMyIDMyIiB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIGZpbGw9IiNFQTQzMzUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkdtYWlsPC90aXRsZT48cGF0aCBkPSJNMjQgNS40NTd2MTMuOTA5YzAgLjkwNC0uNzMyIDEuNjM2LTEuNjM2IDEuNjM2aC0zLjgxOVYxMS43M0wxMiAxNi42NGwtNi41NDUtNC45MXY5LjI3M0gxLjYzNkExLjYzNiAxLjYzNiAwIDAgMSAwIDE5LjM2NlY1LjQ1N2MwLTIuMDIzIDIuMzA5LTMuMTc4IDMuOTI3LTEuOTY0TDUuNDU1IDQuNjQgMTIgOS41NDhsNi41NDUtNC45MSAxLjUyOC0xLjE0NUMyMS42OSAyLjI4IDI0IDMuNDM0IDI0IDUuNDU3eiIvPjwvc3ZnPgo="
@@ -94,8 +94,15 @@
         "icon": "reply"
       }
     ],
-    "version": "0.1.1",
+    "version": "0.1.2",
     "changes": [
+      {
+        "version": "0.1.2",
+        "date": "2026-12-03",
+        "items": [
+          "플러그인 소개 문구를 다듬었어요"
+        ]
+      },
       {
         "version": "0.1.1",
         "date": "2026-12-02",
@@ -368,7 +375,7 @@
     "id": "naver-blog",
     "schema": 2,
     "title": "네이버 블로그",
-    "description": "「내 브라우저」 에 로그인해 둔 네이버 계정의 임시저장 글을 읽고 고치며, 승인한 글을 임시저장합니다. 발행하지 않습니다.",
+    "description": "네이버 블로그의 임시저장 글과 카테고리, 공개 글을 읽습니다. 사용자가 승인한 글을 새 임시저장 글로 만들거나 기존 임시저장 글을 고칩니다. 발행하지 않습니다.",
     "icon": {
       "media_type": "image/svg+xml",
       "data": "PHN2ZyByb2xlPSJpbWciIHZpZXdCb3g9Ii00IC00IDMyIDMyIiB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIGZpbGw9IiMwM0M3NUEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPk5hdmVyPC90aXRsZT48cGF0aCBkPSJNMTYuMjczIDEyLjg0NSA3LjM3NiAwSDB2MjRoNy43MjZWMTEuMTU2TDE2LjYyNCAyNEgyNFYwaC03LjcyN3YxMi44NDVaIi8+PC9zdmc+Cg=="
@@ -420,8 +427,15 @@
         "icon": "pen-line"
       }
     ],
-    "version": "0.2.1",
+    "version": "0.2.2",
     "changes": [
+      {
+        "version": "0.2.2",
+        "date": "2026-12-03",
+        "items": [
+          "플러그인 소개 문구를 다듬었어요"
+        ]
+      },
       {
         "version": "0.2.1",
         "date": "2026-12-02",
@@ -435,14 +449,6 @@
         "items": [
           "연결한 블로그의 최근 전체공개 글을 조회할 수 있어요",
           "내 글에서 말투와 구성을 정리하고, 다음 원고에 쓸 문체를 기억으로 제안해요"
-        ]
-      },
-      {
-        "version": "0.1.0",
-        "date": "2026-12-02",
-        "items": [
-          "버전 기록을 시작했어요",
-          "임시저장 글을 읽고 고치며, 승인한 글을 임시저장할 수 있어요. 발행은 하지 않아요"
         ]
       }
     ],
