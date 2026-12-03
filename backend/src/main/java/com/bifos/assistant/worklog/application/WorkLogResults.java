@@ -1,0 +1,58 @@
+package com.bifos.assistant.worklog.application;
+
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
+import com.bifos.assistant.worklog.infra.WorkLogRepository;
+import java.time.Clock;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 작업 기록 줄의 결과를 한 번 채우고, 대화와 사용자를 지울 때 원문과 줄을 지운다(ADR-20261203 / work-log).
+ *
+ * <p>결과 채우기는 빈 결과에만 하는 조건부 갱신이라 hook 과 실행 마무리가 함께 와도 먼저 온 쪽 하나만 남는다. 원문 지우기와 결과 채우기는
+ * 다른 칸이라 서로 덮지 않는다(rule-68). 모두 부르는 쪽 트랜잭션에 참여한다.
+ */
+@Service
+@RequiredArgsConstructor
+public class WorkLogResults {
+
+    private final WorkLogRepository logs;
+    private final Clock clock;
+
+
+    /** @return 채웠으면 참. 이미 결과가 있으면 거짓 */
+    @Transactional
+    public boolean settle(Long workLogId, WorkLogResult result) {
+        return logs.settle(workLogId, result, clock.instant()) == 1;
+    }
+
+
+    /** 도구 호출 키로 빈 결과를 채운다. */
+    @Transactional
+    public int settleBySource(String sourceKey, WorkLogResult result) {
+        return logs.settleBySource(sourceKey, result, clock.instant());
+    }
+
+
+    /** 끝난 실행에서 결과가 오지 않은 줄을 결과 모름으로 채운다. */
+    @Transactional
+    public int settleUnfinished(Long executionId) {
+        return logs.settleExecution(executionId, WorkLogResult.UNKNOWN, clock.instant());
+    }
+
+
+    /** 지운 대화에서 생긴 줄의 원문만 지운다. */
+    @Transactional
+    public int eraseConversation(UUID conversationPublicId) {
+        return logs.eraseRaw(conversationPublicId, clock.instant());
+    }
+
+
+    /** 사용자 정리가 그 사용자의 줄을 지운다. */
+    @Transactional
+    public int purgeUser(Long userId) {
+        return logs.deleteByUser(userId);
+    }
+}

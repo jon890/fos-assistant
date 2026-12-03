@@ -23,6 +23,8 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.worklog.domain.type.WorkLogKind;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -110,7 +112,9 @@ class StoredEnumNamesTest {
                 "CHECK_FINDING",
                 "AUTONOMY_DECISION",
                 "ATTENTION_ITEM")),
-        Map.entry(FeedbackActor.class, List.of("USER", "AGENT", "SYSTEM")));
+        Map.entry(FeedbackActor.class, List.of("USER", "AGENT", "SYSTEM")),
+        Map.entry(WorkLogKind.class, List.of("WRITE", "SEND", "BROWSER", "SHELL", "SECRET")),
+        Map.entry(WorkLogResult.class, List.of("DONE", "FAILED", "UNKNOWN")));
 
 
     @Test

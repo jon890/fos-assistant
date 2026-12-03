@@ -28,6 +28,7 @@ final class TopLevelPackageOrder extends ArchCondition<JavaClass> {
         "acp",
         "hermes",
         "user",
+        "worklog",
         "browser",
         "notification",
         "model",

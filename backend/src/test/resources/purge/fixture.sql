@@ -136,3 +136,6 @@ UPDATE proactive_check SET root_execution_id = 900000001 WHERE id = 900000001;
 
 INSERT INTO quality_run (id, public_id, group_id, kind, trigger_type, status, started_at, item_count, model_call_count, result_json, requested_by_user_id, created_at)
 VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'DEPLOY_CHECK', 'PIPELINE', 'RUNNING', '2020-01-01 00:00:00', 0, 0, '[]', NULL, '2020-01-01 00:00:00');
+
+INSERT INTO work_log (id, public_id, user_id, agent_id, agent_name, conversation_public_id, execution_id, kind, target, summary, source_key, occurred_at, raw_sealed, raw_key_id)
+VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 900000001, 'coverage-900000001', UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'WRITE', 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', '2020-01-01 00:00:00', 'v1.coverage', 900000001);

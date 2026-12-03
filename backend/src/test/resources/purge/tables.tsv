@@ -43,3 +43,4 @@ task|USER|id|DELETE|KEEP|KEEP|owner_user_id FK가 있다. 대화와 에이전트
 task_run|USER|id|DELETE|KEEP|KEEP|task_id FK로 예약 작업에 속한다. 발화 이력을 보존한다.
 user_browser|USER|id|DELETE|KEEP|KEEP|user_id FK에 속한다. 브라우저 제거와 유휴 정리는 별도 경로가 맡는다.
 user_data_key|USER|id|DELETE|KEEP|KEEP|user_id로 사용자에 속한다. 대화 하나를 지워도 다른 암호문을 읽어야 하므로 key를 남기고, 사용자 정리가 대화 정리를 확인한 뒤 마지막에 지운다.
+work_log|USER|id|DELETE|SCRUB|KEEP|user_id FK에 속한다(ADR-20261203 / work-log). 사용자 정리가 줄을 지운다. 대화 purge 는 conversation_public_id 로 그 대화 줄의 원문(raw_sealed, raw_key_id)만 지우고 raw_erased_at 을 적는다. 에이전트 정리는 agent_id 와 agent_name 을 남긴다.
