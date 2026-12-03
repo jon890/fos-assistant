@@ -3,6 +3,8 @@ export const TIERS = ["INSTANT", "MEDIUM", "HIGH", "EXTRA_HIGH", "PRO"];
 
 /** 메시지 읽기 응답의 항목이다. 판정에 쓰는 칸만 적는다. */
 export type MessageView = {
+  id: number;
+  replacesMessageId: number | null;
   role: string;
   content: string | null;
   executionId: number | null;
@@ -91,8 +93,25 @@ export class ControlPlane {
     return this.json("POST", "/api/v1/chat/messages", { conversationId, text, agentCode, attachmentIds });
   }
 
+  /**
+   * 대화 기록 전체를 번호 순으로 모은다. 나눠 받는 조회를 최근 30개부터 `hasOlder` 가 거짓일 때까지 `before` 로
+   * 이어 받는다(docs/features/chat/chat-paging). 커서는 받은 단위(다른 줄이 대신한 앞 버전이 아닌 줄)의 가장 작은 번호다.
+   */
   async messages(conversationId: string): Promise<MessageView[]> {
-    return this.json("GET", `/api/v1/chat/conversations/${conversationId}/messages`);
+    const byId = new Map<number, MessageView>();
+    let query = "";
+    for (;;) {
+      const page = await this.json<{ messages: MessageView[]; hasOlder: boolean }>(
+        "GET",
+        `/api/v1/chat/conversations/${conversationId}/messages/page${query}`,
+      );
+      for (const message of page.messages) byId.set(message.id, message);
+      const replaced = new Set(page.messages.map((message) => message.replacesMessageId));
+      const units = page.messages.map((message) => message.id).filter((id) => !replaced.has(id));
+      if (!page.hasOlder || units.length === 0) break;
+      query = `?before=${Math.min(...units)}`;
+    }
+    return [...byId.values()].sort((a, b) => a.id - b.id);
   }
 
   async file(conversationId: string, path: string): Promise<string> {

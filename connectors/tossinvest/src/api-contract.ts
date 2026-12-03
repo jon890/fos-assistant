@@ -42,6 +42,7 @@ export const CURRENT_OPERATIONS = new Set([
   "getStockShortSelling",
   "getStockCreditTrades",
   "getStockSecuritiesLending",
+  "getTransactions",
 ]);
 export function matchesOperation(
   operation: Operation,

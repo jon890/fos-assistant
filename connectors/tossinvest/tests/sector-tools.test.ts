@@ -15,7 +15,7 @@ import {
   withMcp,
   useSkippedWaits,
 } from "./support.ts";
-import fixture from "./fixtures/openapi-1.2.24.json";
+import { official as fixture } from "./official-fixture.ts";
 
 const skipped = useSkippedWaits();
 
