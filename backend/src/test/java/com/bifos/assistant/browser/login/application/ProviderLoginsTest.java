@@ -664,4 +664,28 @@ class ProviderLoginsTest {
         assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
         assertThat(waiting.approval()).isNotNull();
     }
+
+
+    @Test
+    @DisplayName("닫을 때 늦은 팝업을 찾는 연 탭 읽기가 실패하면 잠금을 쥔 채 다음 점검에서 다시 찾아 닫는다")
+    void latePopupLookupFailureKeepsHold() {
+        onProviderPress = () -> {
+        };
+        providers.method(OWNER, KEY, "STUCK", LABEL);
+        cdp.pages.add(new CdpTarget("LATE1", "", ACCOUNT_LOGIN));
+        cdp.openers.put("LATE1", LOGIN_TAB);
+        cdp.failOpeners = true;
+
+        logins.end(KEY, false);
+
+        assertThat(cdp.closed).contains(LOGIN_TAB).doesNotContain("LATE1");
+        assertThat(loginHold.held(OWNER)).isTrue();
+
+        cdp.failOpeners = false;
+        logins.expire();
+
+        assertThat(cdp.closed).contains("LATE1");
+        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.guarded(OWNER)).isEmpty();
+    }
 }

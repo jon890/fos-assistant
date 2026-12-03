@@ -162,6 +162,7 @@ public class ProviderSteps {
      */
     private void adoptLate(LoginEntry entry) {
         Optional<RunningBrowser> running = tabs.running(entry.userId);
+        entry.provider.lateUnchecked = false;
         if (running.isEmpty() || entry.tab == null) {
             return;
         }
@@ -172,6 +173,8 @@ public class ProviderSteps {
                 }
             });
         } catch (RuntimeException ex) {
+            // 늦은 팝업이 있는지 모르면 닫힌 것으로 보지 않고 다음 점검에서 다시 찾는다
+            entry.provider.lateUnchecked = true;
             log.warn("provider late popup lookup failed kind={}", ex.getClass().getSimpleName());
         }
     }

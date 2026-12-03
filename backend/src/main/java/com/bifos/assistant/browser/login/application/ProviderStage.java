@@ -24,6 +24,8 @@ final class ProviderStage {
     String accountSite;
     /** 계정 단계 없이 사이트 도메인에 남은 팝업을 작업 탭으로 삼았다. 간편 로그인이 아니라 그 팝업의 일반 로그인으로 끝을 본다. */
     boolean sameSite;
+    /** 닫을 때 로그인 탭이 연 늦은 팝업을 찾지 못했다(연 탭 읽기 실패). 그동안 잠금과 다시 닫기를 쥔다. */
+    boolean lateUnchecked;
     /** 계정 단계가 있었다. 다른 등록 도메인의 최상위 문서 요청을 봤거나 팝업이 1초 안에 닫혔다(설계 「계정 쪽이 이미 로그인돼 있을 때」). */
     boolean accountStep;
 
