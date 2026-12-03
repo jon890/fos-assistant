@@ -32,8 +32,6 @@ export type ProactiveCheckLastCheck = {
 export type ProactiveCheckStatus = {
   available: boolean;
   blockers: ProactiveCheckBlocker[];
-  /** 요청자의 점검 대화다. 아직 없으면 null 이다. */
-  conversationId: string | null;
   lastCheck: ProactiveCheckLastCheck | null;
 };
 

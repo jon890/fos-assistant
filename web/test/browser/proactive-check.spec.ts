@@ -1,9 +1,11 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
-import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
+import { expect, test } from "./fixtures.ts";
 import { clickAndWaitForResponse } from "./helpers.ts";
 
 const AGENT_CODE = "browser";
-const START_NOTICE = "먼저 살펴보기를 시작했어요";
+const STARTED_NOTICE = "살펴보는 중이에요. 끝나면 기본 대화에 남겨요";
+/** 살펴보기는 가짜 Hermes 로 돌아도 화면이 상태를 5초마다 다시 읽으므로 끝을 기다리는 단언에 여유를 준다. */
+const CHECK_DONE_TIMEOUT = 30_000;
 
 function section(page: Page) {
   return page.getByRole("region", { name: "먼저 살펴보기", exact: true });
@@ -20,28 +22,37 @@ async function putTools(page: Page, enabled: string[]) {
     );
 }
 
-/** 이전 검사가 남긴 점검 대화를 지운다. 같은 대화에 알린 발견이 남으면 첫 결과가 「이미 알린 것」 으로 내려간다. */
-async function deleteCheckConversation(page: Page) {
-  const status = await page.request.get(
-    `/api/agents/${AGENT_CODE}/proactive-check`,
-  );
-  if (!status.ok()) return;
-  const { conversationId } = (await status.json()) as {
-    conversationId: string | null;
-  };
-  if (conversationId)
-    await page.request.delete(`/api/chat/conversations/${conversationId}`);
-}
-
 /** 허용된 도구만 켠다. 분야 지침 스킬은 올리지 않는다. 살펴보기는 스킬 없이 돈다. `extraTools` 는 허용 목록 밖의 도구다. */
 async function prepare(page: Page, extraTools: string[] = []) {
-  await deleteCheckConversation(page);
   await putTools(page, ["skills", ...extraTools]);
 }
 
-/** 검사가 바꾼 도구를 되돌리고 점검 대화를 지운다. */
+/** 에이전트 화면에서 살펴보기를 시작하고, 화면이 다시 읽은 마지막 살펴보기 줄이 끝난 상태가 될 때까지 기다린다. */
+async function startAndAwaitEnd(page: Page) {
+  const check = section(page);
+  // 시작이 성공하면 화면이 상태를 한 번 다시 읽는다. 그 응답 뒤에야 마지막 살펴보기 줄이 이번 살펴보기를 가리킨다.
+  const reloaded = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      new URL(response.url()).pathname ===
+        `/api/agents/${AGENT_CODE}/proactive-check`,
+  );
+  await check.getByRole("button", { name: "지금 살펴보기" }).click();
+  await reloaded;
+  await expect(check.getByText(STARTED_NOTICE)).toBeVisible();
+  await expect(check.getByText(/^마지막 살펴보기/)).not.toContainText(
+    "지금 살펴보는 중이에요",
+    { timeout: CHECK_DONE_TIMEOUT },
+  );
+}
+
+/** 기본 대화에 남은 살펴보기 요약 줄의 제목들이다. */
+function summaryLines(page: Page) {
+  return page.getByText(/^"[^"]+" 이 살펴봤어요/);
+}
+
+/** 검사가 바꾼 도구를 되돌린다. */
 async function restore(page: Page) {
-  await deleteCheckConversation(page);
   await putTools(page, []);
   await page.request.put(`/api/agents/${AGENT_CODE}/proactive-check/schedule`, {
     data: { enabled: false, time: "09:00" },
@@ -251,68 +262,55 @@ for (const outage of ["busy", "unavailable", "timeout"] as const) {
   });
 }
 
-test("단추 하나로 살펴보기를 시작하고 결과와 배지를 보며 에이전트 화면에서 다시 시작한다", async ({
+test("단추 하나로 살펴보기를 시작하면 에이전트 화면에 머물고 결과는 기본 대화의 요약 줄로 남는다", async ({
   page,
 }) => {
   try {
     await prepare(page);
+    await page.goto("/");
+    const before = await summaryLines(page).count();
     await page.goto(`/agents/${AGENT_CODE}`);
 
     const check = section(page);
     await expect(check.getByText("도구가 켜져 있어서")).toHaveCount(0);
-    await check.getByRole("button", { name: "지금 살펴보기" }).click();
-    await expect(page).toHaveURL(CONVERSATION_URL);
+    await expect(check.getByText("점검 대화 열기")).toHaveCount(0);
+    const agentUrl = page.url();
+    await startAndAwaitEnd(page);
+    expect(page.url(), "시작한 뒤에도 에이전트 화면이다").toBe(agentUrl);
+    await expect(check.getByText("점검 대화 열기")).toHaveCount(0);
 
-    // 시작 알림 줄과 결과 답이 이력에 들어온다. 보고와 발견은 같은 검사한 원문을 가리킨다.
-    await expect(page.getByText(START_NOTICE)).toHaveCount(1);
-    await expect(page.getByText("새로 알릴 것", { exact: true })).toBeVisible();
-    const source = page.getByRole("link", { name: "example.com" });
-    await expect(source).toHaveCount(2);
-    await expect(source.nth(0)).toHaveAttribute(
-      "href",
-      "https://example.com/e2e/study",
-    );
-    await expect(source.nth(1)).toHaveAttribute(
-      "href",
-      "https://example.com/e2e/study",
-    );
+    // 결과는 점검 자리가 아니라 기본 대화에 요약 줄 하나로 남는다.
+    await page.goto("/");
+    await expect(summaryLines(page)).toHaveCount(before + 1);
 
-    // 보관함의 점검 대화 줄에 「살펴보기」 배지가 붙는다.
+    // 점검 자리는 지난 대화 목록에 보이지 않는다.
     await page.goto("/settings/history");
-    const row = page
-      .getByRole("navigation", { name: "지난 대화" })
-      .getByRole("link")
-      .filter({ hasText: "먼저 살펴보기 ·" });
-    await expect(row.getByText("살펴보기", { exact: true })).toBeVisible();
-
-    // 점검 대화는 읽기만 해 머리 줄에 「지금 살펴보기」 가 없다. 에이전트 화면에서 다시 시작한다.
-    // 같은 발견은 새로 알릴 것이 아니라 참고로 내려간다.
-    await page.goto(`/agents/${AGENT_CODE}`);
-    await section(page).getByRole("button", { name: "지금 살펴보기" }).click();
-    await expect(page).toHaveURL(CONVERSATION_URL);
-    await expect(page.getByRole("button", { name: "지금 살펴보기" })).toHaveCount(0);
-    await expect(page.getByText(START_NOTICE)).toHaveCount(2);
     await expect(
-      page.getByText("이미 알린 것이에요", { exact: false }),
-    ).toBeVisible();
+      page
+        .getByRole("navigation", { name: "지난 대화" })
+        .getByRole("link")
+        .filter({ hasText: "먼저 살펴보기 ·" }),
+    ).toHaveCount(0);
+
+    // 에이전트 화면에서 다시 시작할 수 있다.
+    await page.goto(`/agents/${AGENT_CODE}`);
+    await startAndAwaitEnd(page);
   } finally {
     await restore(page);
   }
 });
 
-test("점검 대화의 답 아래에 발견 반응 단추가 없고 옛 반응 경로는 404 다", async ({
+test("기본 대화의 요약 줄 아래에 발견 반응 단추가 없고 옛 반응 경로는 404 다", async ({
   page,
 }) => {
   try {
     await prepare(page);
     await page.goto(`/agents/${AGENT_CODE}`);
-    await section(page).getByRole("button", { name: "지금 살펴보기" }).click();
-    await expect(page).toHaveURL(CONVERSATION_URL);
+    await startAndAwaitEnd(page);
 
-    // 답이 그려진 뒤에도 반응 단추가 없다. 반응은 지금 화면의 제안 카드와 할 일 목록에서만 받는다.
-    await expect(
-      page.getByRole("link", { name: "example.com" }).first(),
-    ).toBeVisible();
+    // 반응은 지금 화면의 제안 카드와 할 일 목록에서만 받는다.
+    await page.goto("/");
+    await expect(summaryLines(page).first()).toBeVisible();
     for (const name of ["받아들임", "나중에", "관심 없음"]) {
       await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
         0,
@@ -327,7 +325,7 @@ test("점검 대화의 답 아래에 발견 반응 단추가 없고 옛 반응 �
   }
 });
 
-test("결과를 읽지 못한 살펴보기는 점검 대화와 마지막 살펴보기 줄에 같은 까닭을 보인다", async ({
+test("결과를 읽지 못한 살펴보기는 마지막 살펴보기 줄에 그 까닭을 보인다", async ({
   page,
   hermes,
 }) => {
@@ -337,26 +335,14 @@ test("결과를 읽지 못한 살펴보기는 점검 대화와 마지막 살펴�
 
     // 답이 비었으면 형식 탓으로 말하지 않는다.
     await hermes.setProactiveOutput("");
-    await section(page).getByRole("button", { name: "지금 살펴보기" }).click();
-    await expect(page).toHaveURL(CONVERSATION_URL);
-    await expect(
-      page.getByText("살펴봤지만 답을 받지 못했어요. 다시 눌러 주세요"),
-    ).toBeVisible();
-    await page.goto(`/agents/${AGENT_CODE}`);
+    await startAndAwaitEnd(page);
     await expect(
       section(page).getByText(/^마지막 살펴보기.*답을 받지 못했어요/),
     ).toBeVisible();
 
     // 블록이 없으면 형식 문제로 알린다.
     await hermes.setProactiveOutput("블록 없이 끝난 답");
-    await section(page).getByRole("button", { name: "지금 살펴보기" }).click();
-    await expect(page).toHaveURL(CONVERSATION_URL);
-    await expect(
-      page.getByText(
-        "살펴봤지만 결과 형식이 맞지 않아 정리하지 못했어요. 다시 눌러 주세요",
-      ),
-    ).toBeVisible();
-    await page.goto(`/agents/${AGENT_CODE}`);
+    await startAndAwaitEnd(page);
     await expect(
       section(page).getByText(
         /^마지막 살펴보기.*결과 형식이 맞지 않아 정리하지 못했어요/,
