@@ -487,6 +487,8 @@ test("답하지 않고 다른 글을 보내 새 답이 오면 지난 카드는 �
     "새 질문이 와서 지난 카드는 닫혔어요",
   );
   await expect(closed.getByTestId("ask-option").first()).toBeDisabled();
+  // 답하지 않은 카드라 처음 골라 둔 추천도 고른 모양으로 남기지 않는다.
+  await expect(closed.getByTestId("ask-option-check")).toHaveCount(0);
 });
 
 test("카드와 사용자 답 사이에 알림 줄이 끼어도 답한 카드로 보인다", async ({

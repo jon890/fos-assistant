@@ -131,7 +131,14 @@ export function AskCard({
               quick={quick}
               enabled={enabled}
               dimUnchosen={state === "answered"}
-              chosen={memory ? memoryChoices : choices[index]}
+              // 닫힌 카드는 답하지 않은 카드라, 처음 골라 둔 추천을 고른 것처럼 보이지 않는다.
+              chosen={
+                memory
+                  ? memoryChoices
+                  : state === "closed"
+                    ? []
+                    : choices[index]
+              }
               customText={memory ? typed : custom[index]}
               onToggle={(choice) => toggle(index, choice)}
               onPick={pick}

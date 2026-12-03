@@ -238,9 +238,12 @@ export function MessageList({
                         }
                         superseded={
                           turn.role === "ASSISTANT" &&
-                          visible
-                            .slice(index + 1)
-                            .some((line) => line.turn.role === "ASSISTANT")
+                          visible.slice(index + 1).some(
+                            // 끼어든 옮긴 줄은 마지막 답 판정처럼 새 답으로 세지 않는다.
+                            (line) =>
+                              !line.interjected &&
+                              line.turn.role === "ASSISTANT",
+                          )
                         }
                         onOpenArtifact={openArtifact}
                         skillCommandChip={skillCommandChips}
