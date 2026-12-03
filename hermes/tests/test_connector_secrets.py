@@ -128,6 +128,45 @@ class ConnectorSecretsTest(support.ProfileApiRouteTest):
                                side_effect=self.plugin.connector_vault_key.VaultKeyUnavailable()):
             self.assertEqual(self.export()[0], 503)
 
+    def write_oauth(self, vault="c1", connector=DEMO, refresh="ghr_export_value"):
+        """그 연결의 본 자리 OAuth 파일을 둔다(PR1 이 칸 값만 옮긴 단추 연결)."""
+        self.plugin.connector_oauth_store._write_oauth(vault, connector, {
+            "provider": "github", "refresh_token": refresh, "granted_scopes": ["repo"],
+            "token_url": "https://assistant.test/internal/connector-token/k1.sig"})
+
+    def test_export_gives_the_oauth_file_with_or_without_the_vault(self):
+        """단추 연결은 OAuth 파일의 refresh token 을 `oauth` 로 준다. 보관 파일이 없어 `none` 이어도 준다."""
+        self.declare_oauth(self.root.parent / "demo-connector")
+        self.write_oauth()
+        oauth = {"provider": "github", "refresh_token": "ghr_export_value", "granted_scopes": ["repo"]}
+        self.assertEqual(self.export(), (200, {"source": "vault", "values": {"token": DEMO_VALUE}, "oauth": oauth}))
+        (self.vault_dir / "c1.json").unlink()
+        self.assertEqual(self.export(), (200, {"source": "none", "oauth": oauth}))
+        # 다른 플러그인의 OAuth 파일이나 풀 수 없는 파일은 `unreadable` 이다.
+        self.write_oauth(connector=OTHER)
+        self.assertEqual(self.export(), (200, {"source": "unreadable"}))
+        (self.vault_dir / "c1.oauth").write_text("{", encoding="utf-8")
+        self.assertEqual(self.export(), (200, {"source": "unreadable"}))
+
+    def test_purge_removes_oauth_files_only_when_control_plane_moved_them(self):
+        """`oauth_moved` 가 없는 purge(PR1b)는 OAuth 파일을 두고, 있으면 OAuth 파일과 대기 OAuth 파일을 지운다."""
+        self.declare_oauth(self.root.parent / "demo-connector")
+        self.write_oauth()
+        self.assertEqual(self.bind(DEMO, "c1").status_code, 200)
+        (self.vault_dir / "c1.oauth.pending").write_text("{}", encoding="utf-8")
+        status, body = self.purge()
+        self.assertEqual(status, 200, body)
+        self.assertTrue((self.vault_dir / "c1.oauth").exists())
+        self.assertTrue((self.vault_dir / "c1.oauth.pending").exists())
+        status, body = self.call(PURGE, vault="c1", connector=DEMO, values_url=VALUES_URL, profiles=["alice"],
+                                 oauth_moved=True)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(sorted(path.name for path in self.vault_dir.glob("c1*")), [])
+        # 정의는 이미 중계 정의라 OAuth 파일만 지운 purge 는 재시작을 알리지 않는다.
+        self.assertEqual(body["profiles"], [{"profile": "alice", "restart_required": False}])
+        self.assertEqual(self.call(PURGE, vault="c1", connector=DEMO, values_url=VALUES_URL, profiles=[],
+                                   oauth_moved=False)[0], 400)
+
     def test_purge_switches_to_relay_and_removes_hermes_side_values(self):
         """purge 는 정의를 중계 정의로 바꾸고 `.env` 칸 줄, 보관 파일, 대기 보관 파일을 지운다. 다시 보내면 바뀌는 것이 없다."""
         self.make_legacy(DEMO, ["DEMO_TOKEN=" + DEMO_VALUE, "OPERATOR_NOTE=keep"])

@@ -103,7 +103,8 @@ public class ConnectorCredentials {
         } catch (IllegalStateException ex) {
             return reject(CredentialRejection.KEY_UNAVAILABLE, grant);
         }
-        String tokenUrl = found.get().fields().auth().usesOAuth() ? oauth.tokenUrl(grant.connectionId()).orElse(null) : null;
+        // 단추 연결이면 본 연결 표식 주소를 주고 통로를 잠깐 연다. 값을 받은 자식 프로세스가 이 도구 호출 동안 토큰을 받는다.
+        String tokenUrl = found.get().fields().auth().usesOAuth() ? oauth.runTokenUrl(grant.connectionId()).orElse(null) : null;
         return new CredentialRedeemed(null, values, tokenUrl);
     }
 

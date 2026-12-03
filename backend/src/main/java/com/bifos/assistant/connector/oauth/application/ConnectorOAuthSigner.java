@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.oauth.application;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthMark;
+import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthMark.Kind;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthState;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -39,11 +40,15 @@ public class ConnectorOAuthSigner {
     /** 시작한 흐름이 돌아올 수 있는 시간이다. */
     public static final Duration STATE_TTL = Duration.ofMinutes(10);
 
+    /** 실행 밖 호출의 표식({@code d})이 사는 시간이다. 호출 하나가 끝나기에 넉넉하고 주기 작업이 표식을 오래 쥐지 않게 짧다. */
+    public static final Duration CALL_TTL = Duration.ofMinutes(5);
+
     private static final String HMAC = "HmacSHA256";
     private static final String VERSION = "v1";
     private static final String BROWSER_PATH = "/internal/browser-gateway";
     private static final String TOKEN_PATH = "/internal/connector-token";
     private static final Pattern CURRENT = Pattern.compile("^k([1-9][0-9]{0,17})\\.([0-9a-f]{64})$");
+    private static final Pattern CALL = Pattern.compile("^d([1-9][0-9]{0,17})\\.([1-9][0-9]{0,11})\\.([0-9a-f]{64})$");
     private static final Pattern PENDING = Pattern.compile("^p([1-9][0-9]{0,17})\\.([A-Za-z0-9_-]{1,64})\\.([0-9a-f]{64})$");
     private static final Pattern STATE = Pattern.compile(
         "^v1\\.([1-9][0-9]{0,17})\\.([a-z0-9][a-z0-9-]{0,63})\\.([1-9][0-9]{0,11})\\.([0-9a-f]{32})\\.([0-9a-f]{64})$");
@@ -60,9 +65,16 @@ public class ConnectorOAuthSigner {
     }
 
 
-    /** 본 연결 표식을 붙인 통로 주소다. 통로를 쓸 수 없으면 비어 있다. */
+    /** 본 연결 표식을 붙인 통로 주소다. 통로를 쓸 수 없으면 비어 있다. 값 받기 응답에만 넣는다. */
     public Optional<String> currentUrl(long connectionId) {
         return url("k" + connectionId, markText("k", connectionId, null));
+    }
+
+
+    /** 실행 밖 호출 하나의 표식을 붙인 통로 주소다. 지금부터 {@link #CALL_TTL} 동안 받는다. 통로를 쓸 수 없으면 비어 있다. */
+    public Optional<String> callUrl(long connectionId) {
+        String expiry = Long.toString(clock.instant().plus(CALL_TTL).getEpochSecond());
+        return url("d" + connectionId + "." + expiry, markText("d", connectionId, expiry));
     }
 
 
@@ -81,7 +93,16 @@ public class ConnectorOAuthSigner {
         Matcher current = CURRENT.matcher(token);
         if (current.matches()) {
             long id = Long.parseLong(current.group(1));
-            return matches(secret.get(), markText("k", id, null), current.group(2)) ? Optional.of(new ConnectorOAuthMark(id, null)) : Optional.empty();
+            return matches(secret.get(), markText("k", id, null), current.group(2))
+                ? Optional.of(new ConnectorOAuthMark(id, null, Kind.CURRENT)) : Optional.empty();
+        }
+        Matcher call = CALL.matcher(token);
+        if (call.matches()) {
+            long id = Long.parseLong(call.group(1));
+            String expiry = call.group(2);
+            boolean live = Instant.ofEpochSecond(Long.parseLong(expiry)).isAfter(clock.instant());
+            return live && matches(secret.get(), markText("d", id, expiry), call.group(3))
+                ? Optional.of(new ConnectorOAuthMark(id, null, Kind.CALL)) : Optional.empty();
         }
         Matcher pending = PENDING.matcher(token);
         if (!pending.matches()) {
@@ -89,7 +110,8 @@ public class ConnectorOAuthSigner {
         }
         long id = Long.parseLong(pending.group(1));
         String nonce = pending.group(2);
-        return matches(secret.get(), markText("p", id, nonce), pending.group(3)) ? Optional.of(new ConnectorOAuthMark(id, nonce)) : Optional.empty();
+        return matches(secret.get(), markText("p", id, nonce), pending.group(3))
+            ? Optional.of(new ConnectorOAuthMark(id, nonce, Kind.PENDING)) : Optional.empty();
     }
 
 
@@ -197,9 +219,10 @@ public class ConnectorOAuthSigner {
     }
 
 
-    private static String markText(String kind, long connectionId, String nonce) {
+    /** @param extra 대기 표식의 {@code nonce} 나 실행 밖 표식의 만료 epoch 초. 본 연결 표식이면 null */
+    private static String markText(String kind, long connectionId, String extra) {
         String head = String.join("\n", VERSION, kind, Long.toString(connectionId));
-        return nonce == null ? head : head + "\n" + nonce;
+        return extra == null ? head : head + "\n" + extra;
     }
 
 
