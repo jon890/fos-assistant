@@ -234,6 +234,28 @@ class ConnectorAppearancesTest {
     }
 
 
+    @DisplayName("등급은 stable 만 안정이고, 없거나 experimental 이거나 모르는 값이거나 문자열이 아니면 실험이다")
+    @Test
+    void readsOnlyStableTierAsStable() {
+        assertThat(ConnectorAppearances.read(item(null, LINK).put("tier", "stable")).stable()).isTrue();
+        assertThat(ConnectorAppearances.read(item(null, LINK).put("tier", "stable")).tier()).isEqualTo("stable");
+        for (ObjectNode node : List.of(
+            item(null, LINK),
+            item(null, LINK).put("tier", "experimental"),
+            item(null, LINK).put("tier", "Stable"),
+            item(null, LINK).put("tier", "beta"),
+            item(null, LINK).put("tier", 1),
+            item(null, LINK).putNull("tier"))) {
+            ConnectorAppearance read = ConnectorAppearances.read(node);
+            assertThat(read.stable()).as(node.toString()).isFalse();
+            assertThat(read.tier()).isEqualTo("experimental");
+        }
+        // 카탈로그에서 빠진 연결과 옛 호출자는 실험이다.
+        assertThat(ConnectorAppearance.NONE.stable()).isFalse();
+        assertThat(new ConnectorAppearance(null, LINK, null, "service").tier()).isEqualTo("experimental");
+    }
+
+
     @DisplayName("칸이 없거나 JSON null 이면 둘 다 null 이다")
     @Test
     void readsMissingOrNullFieldsAsNone() {

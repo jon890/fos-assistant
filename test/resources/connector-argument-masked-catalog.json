@@ -8,6 +8,7 @@
     "link": null,
     "readme_url": null,
     "link_kind": "service",
+    "tier": "experimental",
     "fields": [
       {
         "key": "token",

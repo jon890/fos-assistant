@@ -22,7 +22,7 @@ from .common import (
 
 from .connector_appearance import (
     _connector_icon,
-    _connector_link,
+    _connector_link, _connector_tier,
 )
 
 from .connector_policy import (
@@ -278,7 +278,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "icon": icon,
         "link": link,
         "readme_url": readme_url,
-        "link_kind": link_kind,
+        "link_kind": link_kind, "tier": _connector_tier(connector_id, declared),
         **release,
         "fields": fields,
         "verify": None if standard else {"tool": verify["tool"]},
@@ -365,7 +365,7 @@ def _connector_catalog_response(include_standard: bool = False):
     return JSONResponse(
         [{"id": manifest["id"], "schema": manifest["schema"], "title": manifest["title"],
           "description": manifest["description"], "icon": manifest["icon"], "link": manifest["link"],
-          "readme_url": manifest["readme_url"], "link_kind": manifest["link_kind"],
+          "readme_url": manifest["readme_url"], "link_kind": manifest["link_kind"], "tier": manifest["tier"],
           "fields": manifest["fields"], "verify": manifest["verify"], "mcp_server": manifest["mcp_server"],
           "owner_browser": manifest["owner_browser_env"] is not None, "transport": manifest["transport"],
           "owner_browser_login_url": manifest["owner_browser_login_url"],
