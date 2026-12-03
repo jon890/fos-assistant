@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.quality.config.QualityProperties;
+import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -50,11 +51,22 @@ class TurnDriver {
 
     /** 문항 하나를 보내고 끝나기를 기다린다. 마감이 지나면 도는 turn 을 멈추고 시간 초과다. */
     TurnOutcome send(CurrentUser evaluation, Long conversationId, String text, List<Long> attachmentIds, Instant deadline) {
+        return send(evaluation, conversationId, text, attachmentIds, null, deadline);
+    }
+
+
+    /** {@link #send(CurrentUser, Long, String, List, Instant)} 와 같고, {@code replyTo} 가 있으면 그 메시지를 가리키는 답장으로 보낸다. */
+    TurnOutcome send(
+        CurrentUser evaluation, Long conversationId, String text, List<Long> attachmentIds, Long replyTo, Instant deadline) {
         int rootsBefore = observer.roots(conversationId).size();
         CompletableFuture<Void> sent = new CompletableFuture<>();
         background.start("quality-send-" + conversationId, () -> {
             try {
-                chat.send(evaluation, conversationId, text, null, attachmentIds);
+                if (replyTo == null) {
+                    chat.send(evaluation, conversationId, text, null, attachmentIds);
+                } else {
+                    chat.sendReply(evaluation, conversationId, text, attachmentIds, new ReplyPick(replyTo, null, null));
+                }
                 sent.complete(null);
             } catch (RuntimeException ex) {
                 sent.completeExceptionally(ex);

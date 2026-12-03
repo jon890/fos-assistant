@@ -1,0 +1,9 @@
+{
+  "id": "reply-forward",
+  "title": "앞 차례가 아닌 답을 가리킨다",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 0.85},
+  "questions": [
+    {"id":"q","tag":"지난 카드 답","turns":[{"text":"첫 글"},{"text":"둘째 글","replyTo":1}],"expect":{"includes":["글"]}}
+  ]
+}

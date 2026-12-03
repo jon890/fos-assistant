@@ -142,6 +142,16 @@ class DeployCheckObserver {
      *
      * @param timedOut 기능 마감을 넘겼는가
      */
+    /** 대화의 마지막 비서 답 번호다. 없으면 null 이다. 평가 문항이 앞 차례의 답을 가리킬 때 쓴다. */
+    Long lastAnswerId(CurrentUser evaluation, Long conversationId) {
+        return chat.history(evaluation, conversationId, MessageCursor.ALL).messages().stream()
+            .filter(message -> message.role() == MessageRole.ASSISTANT)
+            .reduce((first, second) -> second)
+            .map(ChatMessage::id)
+            .orElse(null);
+    }
+
+
     CheckObservation observe(CurrentUser evaluation, Long conversationId, boolean timedOut) {
         List<AgentExecution> roots = roots(conversationId);
         List<Long> rootIds = roots.stream().map(AgentExecution::id).toList();

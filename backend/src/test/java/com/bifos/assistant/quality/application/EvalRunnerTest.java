@@ -120,7 +120,7 @@ class EvalRunnerTest {
         when(conversation.id()).thenReturn(CONVERSATION);
         when(conversation.publicId()).thenReturn(UUID.randomUUID());
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(conversation);
-        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any())).thenReturn(TurnOutcome.DONE);
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.DONE);
         when(driver.waitUntil(any(), any())).thenReturn(true);
         when(observer.delegationSettled(CONVERSATION)).thenReturn(true);
         when(observer.roots(CONVERSATION)).thenReturn(List.of());
@@ -248,14 +248,30 @@ class EvalRunnerTest {
 
 
     @Test
+    @DisplayName("앞 차례를 가리킨 차례는 그 차례가 끝난 뒤의 마지막 답을 가리키는 답장으로 보낸다")
+    void repliesToEarlierTurnAnswer() {
+        when(observer.lastAnswerId(any(), eq(CONVERSATION))).thenReturn(41L, 42L);
+        EvalQuestion question = new EvalQuestion("past-card", "지난 카드 답",
+            List.of(new EvalTurn("장보기 물어봐 줘", null, null), new EvalTurn("나들이 물어봐 줘", null, null),
+                new EvalTurn("마트로 할게", null, null, false, 0)),
+            new EvalExpect(null, null, null, null, List.of("마트"), null, null, null, null, null), false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        verify(driver).send(any(), eq(CONVERSATION), eq("장보기 물어봐 줘"), anyList(), eq(null), any());
+        verify(driver).send(any(), eq(CONVERSATION), eq("마트로 할게"), anyList(), eq(41L), any());
+    }
+
+
+    @Test
     @DisplayName("한도 거절은 BUSY, 마감을 넘기면 TIMED_OUT 이고 남은 차례를 보내지 않는다")
     void busyAndTimeout() {
-        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any())).thenReturn(TurnOutcome.BUSY);
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.BUSY);
         runner.run(RUN, 7L, List.of(bundle(null, null)), null);
         assertThat(lastItem().reasonCode()).isEqualTo("BUSY");
-        verify(driver, times(1)).send(any(), eq(CONVERSATION), any(), anyList(), any());
+        verify(driver, times(1)).send(any(), eq(CONVERSATION), any(), anyList(), any(), any());
 
-        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any())).thenReturn(TurnOutcome.TIMED_OUT);
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.TIMED_OUT);
         runner.run(RUN, 7L, List.of(bundle(null, null)), null);
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.TIMED_OUT);
     }
@@ -391,7 +407,7 @@ class EvalRunnerTest {
         when(setup.publicId()).thenReturn(UUID.randomUUID());
         Conversation fresh = chat.startEmpty(null, "eval-primary");
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(setup, fresh);
-        when(driver.send(any(), eq(setupId), any(), anyList(), any())).thenReturn(TurnOutcome.DONE);
+        when(driver.send(any(), eq(setupId), any(), anyList(), any(), any())).thenReturn(TurnOutcome.DONE);
         when(observer.delegationSettled(setupId)).thenReturn(true);
         when(observer.roots(setupId)).thenReturn(List.of());
         when(cleaner.rejectPending(any(), eq(setupId))).thenReturn(true);
@@ -404,8 +420,8 @@ class EvalRunnerTest {
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
 
-        verify(driver).send(any(), eq(setupId), eq("코드명은 푸른참새야. 기억해 줘"), anyList(), any());
-        verify(driver).send(any(), eq(CONVERSATION), eq("코드명이 뭐였지?"), anyList(), any());
+        verify(driver).send(any(), eq(setupId), eq("코드명은 푸른참새야. 기억해 줘"), anyList(), any(), any());
+        verify(driver).send(any(), eq(CONVERSATION), eq("코드명이 뭐였지?"), anyList(), any(), any());
         verify(observer, never()).observe(any(), eq(setupId), anyBoolean());
         verify(cleaner).cleanQuestion(any(), eq(setupId), any(), any());
         verify(conversations).dropConversation(any(CurrentUser.class), eq(setupId));
@@ -427,7 +443,7 @@ class EvalRunnerTest {
         when(setup.publicId()).thenReturn(UUID.randomUUID());
         Conversation fresh = chat.startEmpty(null, "eval-primary");
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(setup, fresh);
-        when(driver.send(any(), eq(setupId), any(), anyList(), any())).thenReturn(TurnOutcome.DONE);
+        when(driver.send(any(), eq(setupId), any(), anyList(), any(), any())).thenReturn(TurnOutcome.DONE);
         when(observer.delegationSettled(setupId)).thenReturn(true);
         when(observer.roots(setupId)).thenReturn(List.of());
         when(cleaner.rejectPending(any(), eq(setupId))).thenReturn(true);

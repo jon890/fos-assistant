@@ -321,6 +321,8 @@ class EvalRunner {
     private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline) {
         Attempt attempt = new Attempt();
         Set<UUID> seen = new HashSet<>();
+        // 차례마다 끝난 뒤의 마지막 답이다. 뒤 차례가 앞 차례의 답을 가리켜 보낼 때 쓴다(EvalTurn#replyTo).
+        List<Long> answers = new ArrayList<>();
         for (int index = 0; index < question.turns().size(); index++) {
             EvalTurn turn = question.turns().get(index);
             if (index > 0 && turn.newConversation()) {
@@ -328,10 +330,12 @@ class EvalRunner {
             }
             Long conversationId = opened.current();
             List<Long> attachmentIds = turn.attachment() == null ? List.of() : List.of(upload(evaluation, conversationId, turn.attachment()));
-            attempt.outcome = driver.send(evaluation, conversationId, turn.text(), attachmentIds, deadline);
+            Long replyTo = turn.replyTo() == null ? null : answers.get(turn.replyTo());
+            attempt.outcome = driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline);
             if (attempt.outcome != TurnOutcome.DONE || !settle(evaluation, conversationId, deadline, attempt)) {
                 return attempt;
             }
+            answers.add(observer.lastAnswerId(evaluation, conversationId));
             CardAction action = turn.card() == null ? CardAction.LEAVE : turn.card();
             boolean pressed = false;
             for (ConnectorAction card : connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(
