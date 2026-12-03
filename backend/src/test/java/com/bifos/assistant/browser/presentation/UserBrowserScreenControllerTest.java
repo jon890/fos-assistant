@@ -29,6 +29,7 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.shared.web.SseShutdown;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.net.URI;
 import java.time.Clock;
@@ -310,7 +311,7 @@ class UserBrowserScreenControllerTest {
             LiveProperties.fixed(BrowserProperties.class, properties(enabled)),
             Clock.systemUTC(),
             screens);
-        return MockMvcBuilders.standaloneSetup(new UserBrowserController(service, new CurrentUserProvider(), holds, mock(BrowserAgentControl.class)))
+        return MockMvcBuilders.standaloneSetup(new UserBrowserController(service, new CurrentUserProvider(), holds, mock(BrowserAgentControl.class), new SseShutdown()))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }

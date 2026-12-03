@@ -2,7 +2,14 @@
 
 > fos-agents 저장소 career-os 의 ADR-130 에서 2026-12-01 에 옮겼다(원본 저장소는 삭제됨). 본문은 옮기기 전 그대로이고, 본문의 ADR 번호는 career-os 의 번호다. 함께 옮긴 ADR 만 링크로 남기고 나머지 링크는 글로 바꿨다.
 
-- **status**: `accepted`
+- **status**: `superseded`
+
+**전체 대체** (2026-12-04). 현행 결정은 아래에서 확인한다.
+
+- [ADR-20261204 / interview-candidate-context](../ADR-20261204-interview-candidate-context.md) — 면접 연습의 후보자 맥락 계약과 공급자
+
+이하 본문은 당시 결정과 그 근거를 보존한 기록이다.
+
 - **결정**:
   - `interview-practice` 가 쓰는 후보자 맥락을 필드가 정해진 계약 하나로 정의한다. 현재 지원 대상, 현재 역할과 경력 수준, 경험 경계 셋이다.
   - 계약을 채우는 공급자는 둘이다. `brain` 은 스킬이 `brain-search` 로 계약의 필드를 채운다. `file` 은 사용자가 템플릿을 복사해 채운 JSON 을 스크립트가 zod 로 검사해 낸다.
