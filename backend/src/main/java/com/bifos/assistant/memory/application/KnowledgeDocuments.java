@@ -7,6 +7,7 @@ import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -22,10 +23,14 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -36,7 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code docs/features/memory/memory/README.md} 의 「지식 문서」 가 갖는다.
  *
  * <p>바로 저장 조건(부르는 쪽 판정)이고 제목과 본문이 민감해 보이지 않으면 바로 쓰고, 아니면 제안으로 남긴다. 고치기와 보관 제안은 옛 문서를 대신할 key 없는 새
- * 문서이고, 받아들이면 {@link MemoryReplacements} 가 key 를 넘긴다. 한 실행의 기록 상한은 기억과 함께 센다.
+ * 문서이고, 받아들이면 {@link MemoryReplacements} 가 key 를 넘긴다. 한 실행의 기록 상한은 기억과 함께 센다. {@code memory_read} 가 덧붙이는 링크 풀이도
+ * 갖는다.
  */
 @Service
 @Slf4j
@@ -45,6 +51,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class KnowledgeDocuments {
 
     private static final String COLLECTION = MemoryCollection.KNOWLEDGE.key();
+    /** 본문에서 찾는 링크의 모양이다. key 는 문서 API 의 key 와 같은 모양이다. */
+    static final Pattern LINK = Pattern.compile("\\[\\[([a-z0-9][a-z0-9-]{0,127})]]");
+    /** 한 문서에서 푸는 링크 수의 상한이다. 넘는 링크는 줄을 붙이지 않는다. */
+    static final int MAX_LINKS = 20;
 
     private final MemoryService memoryService;
     private final MemoryTexts texts;
@@ -151,6 +161,34 @@ public class KnowledgeDocuments {
             externalRead, target == null ? List.of() : List.of(target.id()));
         feedback.record(MemoryProposalFeedback.of(user, saved, FeedbackEventType.SURFACED, FeedbackActor.AGENT, clock.instant()));
         return new KnowledgeResult(outcome, saved.id());
+    }
+
+
+    /**
+     * 지식 문서면 본문 뒤에 붙일 「가리키는 문서」 줄을 낸다. key 마다 그 접근 범위의 {@code memory_read} 로 읽히는 요청자의 지식 문서면 번호와 제목을, 아니면
+     * 「없음」 을 적는다. 지식 문서가 아니거나 링크가 없으면 빈 글이다.
+     */
+    public String appendixOf(CurrentUser user, MemoryAccess access, Memory document) {
+        if (document.entryType() != MemoryEntryType.DOCUMENT || !COLLECTION.equals(document.collection())) {
+            return "";
+        }
+        Set<String> keys = new LinkedHashSet<>();
+        Matcher matcher = LINK.matcher(document.content());
+        while (matcher.find() && keys.size() < MAX_LINKS) {
+            keys.add(matcher.group(1));
+        }
+        if (keys.isEmpty()) {
+            return "";
+        }
+        StringBuilder text = new StringBuilder("\n\n가리키는 문서:");
+        for (String key : keys) {
+            Optional<Memory> target = memories
+                .findByScopeAndOwnerUserIdAndCollectionAndDocumentKey(MemoryScope.USER, user.id(), COLLECTION, key)
+                .filter(found -> found.readable() && memoryService.readableByTool(found, access));
+            text.append("\n- [[").append(key).append("]] ")
+                .append(target.map(found -> "번호 " + found.id() + ": " + found.title()).orElse("없음"));
+        }
+        return text.toString();
     }
 
 

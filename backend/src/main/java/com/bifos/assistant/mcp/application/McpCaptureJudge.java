@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.UnaskedRootRuns;
+import com.bifos.assistant.memory.domain.MemoryNegation;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
@@ -74,12 +75,12 @@ public class McpCaptureJudge {
             return false;
         }
         Optional<String> question = turnQuestions.questionOf(origin.id(), caller.user().id());
-        if (question.isEmpty() || NegationMarkers.present(question.get()) != NegationMarkers.present(content)) {
+        if (question.isEmpty() || MemoryNegation.present(question.get()) != MemoryNegation.present(content)) {
             return false;
         }
         // 요약도 매 실행에 들어가므로 같은 대조를 한다. 요약이 없으면 대조하지 않는다
         if (summary != null && !summary.isEmpty()
-            && NegationMarkers.present(question.get()) != NegationMarkers.present(summary)) {
+            && MemoryNegation.present(question.get()) != MemoryNegation.present(summary)) {
             return false;
         }
         return !hasUnaskedRun(origin.conversationId());

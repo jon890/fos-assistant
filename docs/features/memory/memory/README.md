@@ -350,7 +350,7 @@ sequenceDiagram
 - 받아들이기와 거절은 기억 제안의 경로(`/api/v1/memories/{id}/accept`, `reject`)가 `knowledge` 의 문서 제안도 받는다. 거절한 새 문서 제안은 key 를 비워 같은 key 를 다시 쓸 수 있다. 고쳐서 받아들이기는 문서 제안에 두지 않는다
 - 문서 API 와 `/memory` 의 문서 목록은 받아들였고 대체되지 않은 문서만 다룬다. 먼저 알리기가 읽는 제안 목록(`proposalsOf`)은 기억 항목만 낸다
 - 먼저 살펴보기 트리에서도 받되 늘 제안이다. 사건 살펴보기와 아침 브리핑 트리에서는 다른 도구처럼 `EventToolGuard` 가 막는다
-- `memory_read` 가 지식 문서를 내 줄 때 본문의 `[[key]]` 를 20개까지 그 실행이 읽을 수 있는 요청자의 지식 문서로 풀어 "가리키는 문서:" 줄을 덧붙인다(`KnowledgeLinks`). 찾지 못한 key 는 "없음" 이다
+- `memory_read` 가 지식 문서를 내 줄 때 본문의 `[[key]]` 를 20개까지 그 실행이 읽을 수 있는 요청자의 지식 문서로 풀어 "가리키는 문서:" 줄을 덧붙인다(`KnowledgeDocuments.appendixOf`). 찾지 못한 key 는 "없음" 이다
 - 인자와 결과는 `memory_remember` 처럼 실행 사건에 남기지 않는다(`WithheldToolContent.remembers`)
 
 #### 바로 저장 판정
@@ -373,7 +373,7 @@ sequenceDiagram
 
 1 부터 5 는 `McpCaptureJudge` 가, 6 과 7 은 `MemoryCaptureService` 가 본다.
 안쪽 도구는 바깥 글을 읽지 않는다고 보는 도구이고, 목록과 넣지 않는 도구의 까닭은 `McpCaptureJudge.INTERNAL_TOOLS` 의 Javadoc 이 갖는다.
-부정 표지의 모양은 `NegationMarkers` 가 갖는다. 한쪽에만 있으면 뜻이 뒤집혔을 수 있어 제안으로 내린다. 글 전체를 보므로 질문의 다른 문장에 있는 부정도 센다.
+부정 표지의 모양은 `MemoryNegation` 이 갖는다. 한쪽에만 있으면 뜻이 뒤집혔을 수 있어 제안으로 내린다. 글 전체를 보므로 질문의 다른 문장에 있는 부정도 센다.
 민감해 보이는 낱말과 숫자열의 모양은 `MemorySensitiveHints` 가 갖는다. 잘못 걸려도 제안 카드가 될 뿐이다.
 
 이 판정 뒤에 공통으로 본다.

@@ -38,7 +38,9 @@ Control Plane MCP 에 두 도구를 더하고, 기억 지침에 개인 지식 �
 
 `# 개인 지식` 절을 `# 기억` 뒤에 둔다. 가짜 Hermes 가 지침 절을 제목으로 빼므로 `MODEL_GUIDE_HEADERS` 에 그 제목을 더한다. phase 01 의 이동이 깬 `fake-hermes-controls.test.ts` 의 상수 자리도 여기서 고친다.
 
-### 5. `memory/application/KnowledgeLinks.java` 신규, `McpToolService.readMemory` 가 덧붙인다
+### 5. `KnowledgeDocuments.appendixOf`, `McpToolService.readMemory` 가 덧붙인다
+
+application 직하 클래스 수 상한(25) 때문에 링크 풀이는 `KnowledgeDocuments` 에 두고, `mcp` 의 `NegationMarkers` 감싸개는 지우고 `McpCaptureJudge` 가 `MemoryNegation` 을 바로 쓴다.
 
 "가리키는 문서" 줄. key 는 20개까지, 그 에이전트가 읽을 수 있는 문서는 `- [[key]] 번호 N: 제목`, 없으면 `- [[key]] 없음`.
 
@@ -69,7 +71,9 @@ cd backend && ./gradlew test --tests '*McpKnowledgeToolTest' --tests '*McpToolCa
 | `backend/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/mcp/application/McpCaptureJudge.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/memory/application/KnowledgeLinks.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java` | 수정 (링크 풀이) |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/NegationMarkers.java` | 삭제 |
+| `backend/src/test/java/com/bifos/assistant/mcp/application/NegationMarkersTest.java` | 수정 (MemoryNegation 을 본다) |
 | `backend/src/main/java/com/bifos/assistant/runtime/domain/WithheldToolContent.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunEventStream.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java` | 수정 |

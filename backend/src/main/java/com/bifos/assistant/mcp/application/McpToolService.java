@@ -16,7 +16,7 @@ import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.followup.application.FollowUpDueAt;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
-import com.bifos.assistant.memory.application.KnowledgeLinks;
+import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
@@ -107,7 +107,7 @@ public class McpToolService {
     private final AgentConnectorBindings bindings;
     private final McpFollowUpTools followUpTools;
     private final McpToolCatalog catalog;
-    private final KnowledgeLinks knowledgeLinks;
+    private final KnowledgeDocuments knowledge;
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
 
@@ -138,7 +138,7 @@ public class McpToolService {
             MemoryAccess access = memories.accessOf(caller.originExecution().agentId());
             Memory memory = memories.bodyFor(user, access, id);
             // 지식 문서면 본문의 [[key]] 를 번호로 푼 줄을 덧붙인다
-            String content = memories.contentOf(memory) + knowledgeLinks.appendixOf(user, access, memory);
+            String content = memories.contentOf(memory) + knowledge.appendixOf(user, access, memory);
             log.info("memory read userId={} memoryId={} executionId={}", user.id(), id, caller.executionId());
             // 본문을 낸 호출만 도구 호출 id 와 함께 남긴다. 작업 과정의 「기억을 떠올렸어요」 줄이 이 줄로 제목을 붙인다
             ContextSourceRef read = new ContextSourceRef("MEMORY_READ", "memory:" + id, "INLINE", "UNKNOWN");
