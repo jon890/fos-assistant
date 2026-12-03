@@ -1,0 +1,71 @@
+# Phase 04. 모델 도구 knowledge_write, knowledge_archive 와 memory_read 링크 풀이
+
+**Execution profile**: standard
+
+## 목표
+
+Control Plane MCP 에 두 도구를 더하고, 기억 지침에 개인 지식 단락을 넣고, `memory_read` 가 지식 문서의 `[[key]]` 를 번호로 풀어 덧붙이게 한다.
+
+**범위 외**: 살펴보기 입력의 개인 지식 절과 반응(PR2), 처음 채우기(다 PR).
+
+## 컨텍스트
+
+**요구사항**: REQ2, REQ3, REQ6
+
+**근거 문서**: `docs/features/proactive/personal-knowledge/design.md` 의 "모델이 지식 문서를 쓰는 길", "`memory_read` 의 링크 풀이", `docs/features/memory/memory/README.md` 의 "바로 저장 판정"
+
+- 도구 등록은 `McpToolCatalog`(정의), `McpController`(이름과 처리, 살펴보기 트리 판정)를 따른다. 인자 검사는 `McpTaskCalls` 처럼 presentation 의 `McpKnowledgeCalls` 가 한다.
+- fos-ctx 의 `REQUIRED_TOOLS` 에는 넣지 않는다. 서버가 서명 없는 호출을 거절한다(`memory_forget` 과 같다).
+- 사건 실행과 브리핑 트리는 `McpController` 의 살펴보기 판정만 본다. `EventToolGuard` 는 플러그인 도구를 본다.
+
+## 의도 메모
+
+- 두 도구는 collection 과 범위를 인자로 받지 않는다. 그래서 모델이 지식 밖 문서나 그룹 지식을 쓰는 길이 없다. 도구 목록 전체 테스트로 지킨다.
+- 살펴보기 트리에서도 받되 늘 제안이다(조건 1, 2 가 막는다). 살펴보기 지시는 PR2 가 고친다.
+- `INTERNAL_TOOLS` 에 두 도구를 더한다. 결과 글에 바깥 글이 없다.
+
+## 작업 항목
+
+### 1. `mcp/application/McpKnowledgeTools.java` 신규
+
+정의 두 개와 처리. `document_key` 는 `[a-z0-9][a-z0-9-]{0,127}`, 제목 200자, 본문 20000자. 판정은 `McpCaptureJudge`, 저장은 `KnowledgeDocuments`. 결과 글은 결과마다 한 줄이다.
+
+### 2. `mcp/presentation/McpKnowledgeCalls.java` 신규, `McpController`, `McpToolCatalog` 수정
+
+### 3. `WithheldToolContent` 의 지식 도구, `HermesRunEventStream` 이 그 판정을 쓴다
+
+### 4. `MemoryInstructions` 에 개인 지식 단락
+
+### 5. `memory/application/KnowledgeLinks.java` 신규, `McpToolService.readMemory` 가 덧붙인다
+
+"가리키는 문서" 줄. key 는 20개까지, 그 에이전트가 읽을 수 있는 문서는 `- [[key]] 번호 N: 제목`, 없으면 `- [[key]] 없음`.
+
+### 6. 테스트 `backend/src/test/java/com/bifos/assistant/mcp/McpKnowledgeToolTest.java`
+
+- 바깥 글을 읽지 않은 사람 turn 에서 `knowledge_write` 가 바로 만들고 `CREATED` 기록이 생긴다. 바깥 도구를 부른 대화와 `propose_only` 와 살펴보기 트리에서는 제안이다.
+- `tools/list` 의 모든 도구 가운데 `collection` 인자로 문서를 쓰는 도구가 없고, `memory_remember` 가 `knowledge` 를 거절한다.
+- `knowledge_archive` 바로 보관과 보관 제안.
+- `memory_read` 가 링크를 풀고, 다른 사용자의 같은 key 는 풀지 않는다.
+- 실행 사건에 도구 인자가 남지 않는다(`HermesRunEventStream` 판정 단위 테스트).
+
+## 검증
+
+```bash
+cd backend && ./gradlew test --tests '*McpKnowledgeToolTest' --tests '*McpMemoryRememberToolTest' --tests '*McpMemoryToolTest' --tests '*HermesRunEventStream*' --tests '*WithheldToolContent*'
+```
+
+## 변경 파일
+
+| 파일 | 변경 |
+|---|---|
+| `backend/src/main/java/com/bifos/assistant/mcp/application/McpKnowledgeTools.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpKnowledgeCalls.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/mcp/presentation/McpController.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/McpCaptureJudge.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/memory/application/KnowledgeLinks.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/runtime/domain/WithheldToolContent.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunEventStream.java` | 수정 |
+| `backend/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java` | 수정 |
+| `backend/src/test/java/com/bifos/assistant/mcp/McpKnowledgeToolTest.java` | 신규 |
