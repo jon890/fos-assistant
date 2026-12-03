@@ -2,6 +2,7 @@
  * 상품 고르기 카드 원문(purchase-flow 설계 「PR3 상품 고르기 카드」). 상품 이름과 금액은 합성이다. 실제 네이버 화면을 열지 않는다.
  */
 import { afterEach, expect, test } from "bun:test";
+import { ToolError } from "../src/errors.ts";
 import { prepareOffer } from "../src/offer.ts";
 import { BROWSER_URL_ENV } from "../src/session.ts";
 import { forgetLeftTabs } from "../src/tab.ts";
@@ -191,4 +192,53 @@ test("읽는 시간 예산이 지나면 남은 판매처와 가격비교 화면�
   expect(opened).toEqual([NOT_BUYABLE, SELLER_A]);
   expect(offer.sellers.map((seller) => seller.store)).toEqual(["가게A"]);
   expect(offer.compare_url).toBeNull();
+});
+
+test("읽는 중인 화면도 남은 예산까지만 기다리고 그 사이 읽은 판매처로 카드를 낸다", async () => {
+  const waits: Record<string, number | undefined> = {};
+  const deps: ToolDeps = {
+    read: async (_cdp, url, _expression, parse, tab) => {
+      waits[url] = tab?.timeoutMs;
+      if (url === SELLER_B) {
+        // 느린 화면이다. 탭 읽기처럼 받은 시간 한도가 지나면 일시 장애로 끝난다.
+        await new Promise((resolve) => setTimeout(resolve, tab?.timeoutMs));
+        throw new ToolError("NAVER_SHOPPING_UNAVAILABLE");
+      }
+      return parse(JSON.stringify(PAGES[url] ?? null));
+    },
+  };
+  const offer = await prepareOffer(
+    ENV,
+    {
+      v: 1,
+      title: "두유",
+      sellers: [SELLER_A, SELLER_B],
+      compare_url: CATALOG,
+    },
+    deps,
+    30,
+  );
+  expect(waits[SELLER_A]).toBeGreaterThan(30);
+  expect(waits[SELLER_B]).toBeLessThanOrEqual(30);
+  expect(waits[CATALOG]).toBeUndefined();
+  expect(offer.sellers.map((seller) => seller.store)).toEqual(["가게A"]);
+  expect(offer.compare_url).toBeNull();
+});
+
+test("읽은 판매처가 없는데 한도까지 화면을 읽지 못하면 일시 장애로 끝난다", async () => {
+  const deps: ToolDeps = {
+    read: async (_cdp, _url, _expression, _parse, tab) => {
+      await new Promise((resolve) => setTimeout(resolve, tab?.timeoutMs));
+      throw new ToolError("NAVER_SHOPPING_UNAVAILABLE");
+    },
+  };
+  await expect(
+    prepareOffer(
+      ENV,
+      { v: 1, title: "두유", sellers: [SELLER_A] },
+      deps,
+      10,
+      20,
+    ),
+  ).rejects.toMatchObject({ code: "NAVER_SHOPPING_UNAVAILABLE" });
 });

@@ -1,6 +1,7 @@
 import { diagnosticCode, logDiagnostic, ToolError } from "./errors.ts";
 import type { OptionGroup } from "./parse-product.ts";
 import type { Env } from "./session.ts";
+import { readInTab } from "./tab.ts";
 import { productDetail, type ToolDeps } from "./tools.ts";
 import { classifyUrl, URL_MAX } from "./urls.ts";
 
@@ -15,9 +16,12 @@ export const OFFER_GROUPS_MAX = 3;
 export const OFFER_VALUES_MAX = 50;
 /**
  * 판매처를 읽는 시간 예산. 대시보드 준비 경로(20초), Control Plane(22초), fos-ctx 판정 대기(25초) 안에 들도록 이 시간이 지나면
- * 남은 판매처를 읽지 않고 읽은 곳까지만 카드에 넣는다. 바로 사는 판매처를 하나도 읽지 못했으면 계속 읽는다.
+ * 남은 판매처를 읽지 않고 읽은 곳까지만 카드에 넣는다. 읽는 중인 화면도 남은 예산까지만 기다린다.
+ * 바로 사는 판매처를 하나도 읽지 못했으면 `OFFER_READ_LIMIT_MS` 까지 계속 읽는다.
  */
 export const OFFER_READ_BUDGET_MS = 14_000;
+/** 판매처를 하나도 읽지 못했을 때 읽기를 멈추는 한도. 대시보드의 20초 안에 답을 내도록 남긴다. */
+export const OFFER_READ_LIMIT_MS = 18_000;
 const TITLE_MAX = 100;
 const PAID_AT_MAX = 40;
 const QUANTITY_MAX = 99;
@@ -125,9 +129,33 @@ export async function prepareOffer(
   request: OfferInput,
   deps?: ToolDeps,
   budgetMs = OFFER_READ_BUDGET_MS,
+  limitMs = OFFER_READ_LIMIT_MS,
 ) {
   const started = Date.now();
   const late = () => Date.now() - started > budgetMs;
+  /**
+   * 화면 하나를 남은 시간까지만 읽는다. 시간이 다 되면 `null` 이다. 읽은 판매처가 없으면 한도까지 기다리고, 그래도 못 읽으면
+   * 일시 장애로 끝낸다.
+   */
+  const readWithin = async (url: string, until: number) => {
+    const left = until - (Date.now() - started);
+    if (left <= 0) return null;
+    const base = deps ?? { read: readInTab };
+    try {
+      return await productDetail(env, url, {
+        ...base,
+        tab: { ...base.tab, timeoutMs: left },
+      });
+    } catch (error) {
+      if (
+        error instanceof ToolError &&
+        error.code === "NAVER_SHOPPING_UNAVAILABLE" &&
+        Date.now() - started >= until
+      )
+        return null;
+      throw error;
+    }
+  };
   try {
     const input = checkOfferInput(request);
     const sellers: OfferSeller[] = [];
@@ -137,7 +165,14 @@ export async function prepareOffer(
     let image: string | null = null;
     for (const raw of input.sellers) {
       if (sellers.length > 0 && late()) break;
-      const read = await productDetail(env, raw, deps);
+      const read = await readWithin(
+        raw,
+        sellers.length > 0 ? budgetMs : limitMs,
+      );
+      if (read === null) {
+        if (sellers.length > 0) break;
+        throw new ToolError("NAVER_SHOPPING_UNAVAILABLE");
+      }
       if (read.kind !== "store")
         throw new ToolError("NAVER_SHOPPING_INVALID_INPUT");
       if (seen.has(read.url)) continue;
@@ -173,8 +208,8 @@ export async function prepareOffer(
     if (sellers.length === 0) throw new ToolError("NAVER_SHOPPING_NOT_BUYABLE");
     let compareUrl: string | null = null;
     if (input.compare_url !== undefined && !late()) {
-      const catalog = await productDetail(env, input.compare_url, deps);
-      if (catalog.kind === "catalog") {
+      const catalog = await readWithin(input.compare_url, budgetMs);
+      if (catalog?.kind === "catalog") {
         compareUrl = catalog.url;
         image ??= catalog.image_url ?? null;
         for (const seller of catalog.sellers) {
