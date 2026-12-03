@@ -23,11 +23,6 @@ import {
   type ToolsetView,
 } from "@/lib/agent";
 import { fetchAgentTools, saveAgentTools } from "@/lib/agent-api";
-import {
-  CONNECTION_RISK_MESSAGE,
-  SHELL_OR_FILE_TOOLSETS,
-  SHELL_TOOL_RISK_MESSAGE,
-} from "@/lib/agent-connection";
 import { toolsetText } from "@/lib/toolset-label";
 
 type ErrorPayload = {
@@ -41,19 +36,13 @@ type Props = {
   initialTools: AgentToolsView;
   admin: boolean;
   visibility: AdminAgent["visibility"] | undefined;
-  /** 이 에이전트에 붙은 연결이 있다. 셸과 파일 도구를 켤 때 그 연결의 위험을 함께 알린다. */
-  hasConnections?: boolean;
   /** 저장하거나 다시 읽은 뒤 실제 도구 상태를 알린다. 연결 절의 안내가 받는다. */
   onToolsChange?(view: AgentToolsView): void;
 };
 
-/** 관리자 도구를 켤 때 그 도구가 실제로 닿는 대상을 짧게 알린다. */
+/** 관리자 도구를 켤 때 그 도구가 실제로 닿는 대상을 짧게 알린다. 주인 등급 도구는 확인 창 없이 켠다. */
 function confirmationDescription(name: string): string {
   switch (name) {
-    case "terminal":
-    case "file":
-    case "code_execution":
-      return SHELL_TOOL_RISK_MESSAGE;
     case "browser":
       return "이 도구는 웹 브라우저를 조작할 수 있어요.";
     case "session_search":
@@ -62,10 +51,6 @@ function confirmationDescription(name: string): string {
       return "이 도구는 컴퓨터 화면과 입력을 조작할 수 있어요.";
     case "cronjob":
       return "이 도구는 정해 둔 시간에 작업을 실행할 수 있어요.";
-    case "image_gen":
-      return "이 도구는 이미지를 만들 수 있어요.";
-    case "video_gen":
-      return "이 도구는 동영상을 만들 수 있어요.";
     case "homeassistant":
       return "이 도구는 집 기기를 제어할 수 있어요.";
     case "spotify":
@@ -83,7 +68,6 @@ export function AgentToolsSection({
   initialTools,
   admin,
   visibility,
-  hasConnections = false,
   onToolsChange,
 }: Props) {
   const [tools, setTools] = useState(initialTools.toolsets);
@@ -171,7 +155,9 @@ export function AgentToolsSection({
     if (visibility === GROUP_VISIBILITY && tool.requiresPrivate)
       return "그룹 공개 에이전트에는 켤 수 없어요";
     if (!tool.editable)
-      return tool.enabled ? "관리자만 끌 수 있어요" : "관리자만 켤 수 있어요";
+      return tool.tier === "ADMIN"
+        ? "다른 사람의 데이터에 닿아 관리자만 켤 수 있어요"
+        : "주인만 바꿀 수 있어요";
     return undefined;
   }
 
@@ -268,10 +254,6 @@ export function AgentToolsSection({
                 에이전트가 쓸 수 있어요.
               </AlertDialogDescription>
             </AlertDialogHeader>
-            {hasConnections &&
-            SHELL_OR_FILE_TOOLSETS.includes(confirming.name) ? (
-              <Notice variant="warning">{CONNECTION_RISK_MESSAGE}</Notice>
-            ) : null}
             <AlertDialogFooter>
               <AlertDialogCancel asChild>
                 <Button variant="outline" disabled={pendingToolName !== null}>

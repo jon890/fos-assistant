@@ -13,8 +13,6 @@ function toolRow(page: Page, label: string) {
 }
 
 async function makePrivate(page: Page, ownerEmail = TEST_EMAIL) {
-  // 셸·파일 도구가 켜진 채로는 주인을 바꿀 수 없다(ADR-086). 앞 시험이 켜 둔 도구를 먼저 끈다.
-  await disableConfigurableTools(page);
   const response = await page.request.patch(`/api/admin/agents/${AGENT_CODE}`, {
     data: { enabled: true, visibility: "PRIVATE", ownerEmail },
   });
@@ -34,7 +32,7 @@ async function disableConfigurableTools(page: Page) {
   expect(response.ok()).toBeTruthy();
 }
 
-test("주인이 web 도구를 켜면 다시 열어도 켜져 있고 관리자 도구는 누를 수 없다", async ({
+test("주인이 web 도구와 명령 실행 도구를 확인 창 없이 켜고, 관리자 도구는 까닭과 함께 누를 수 없다", async ({
   context,
   page,
 }) => {
@@ -68,12 +66,23 @@ test("주인이 web 도구를 켜면 다시 열어도 켜져 있고 관리자 �
       "aria-checked",
       "true",
     );
+    const terminal = toolRow(page, "명령 실행");
+    await terminal.getByRole("switch").click();
+    await expect(terminal.getByRole("switch")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await terminal.getByRole("switch").click();
+    await expect(terminal.getByRole("switch")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    await expect(toolRow(page, "브라우저").getByRole("switch")).toBeDisabled();
     await expect(
-      toolRow(page, "명령 실행").getByRole("switch"),
-    ).toHaveAttribute("aria-checked", "false");
-    await expect(toolRow(page, "명령 실행").getByRole("switch")).toBeDisabled();
-    await expect(
-      toolRow(page, "명령 실행").getByText("관리자만 켤 수 있어요"),
+      toolRow(page, "브라우저").getByText(
+        "다른 사람의 데이터에 닿아 관리자만 켤 수 있어요",
+      ),
     ).toBeVisible();
   } finally {
     await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
@@ -82,35 +91,39 @@ test("주인이 web 도구를 켜면 다시 열어도 켜져 있고 관리자 �
   }
 });
 
-test("관리자가 terminal 도구를 켤 때 확인 창을 거친다", async ({ page }) => {
+test("관리자가 브라우저 도구를 켤 때 확인 창을 거친다", async ({ page }) => {
   await makePrivate(page);
   await disableConfigurableTools(page);
-  await page.goto(`/agents/${AGENT_CODE}`);
-  const terminal = toolRow(page, "명령 실행");
-  await expect(terminal.getByRole("switch")).toHaveAttribute(
-    "aria-checked",
-    "false",
-  );
-  await terminal.getByRole("switch").click();
+  try {
+    await page.goto(`/agents/${AGENT_CODE}`);
+    const browser = toolRow(page, "브라우저");
+    await expect(browser.getByRole("switch")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    await browser.getByRole("switch").click();
 
-  const dialog = page.getByRole("alertdialog", { name: "명령 실행 도구 켜기" });
-  await expect(dialog).toBeVisible();
-  await expect(
-    dialog.getByText(
-      "안전하게 분리되지 않은 에이전트는 다른 사용자의 파일과 서버 설정에 접근할 수 있어요. 분리된 에이전트도 허용된 파일과 서비스를 이용하고 파일이나 읽은 내용을 인터넷으로 보낼 수 있어요.",
-    ),
-  ).toBeVisible();
-  await dialog.getByRole("button", { name: "켜기" }).click();
-  await expect(terminal.getByRole("switch")).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+    const dialog = page.getByRole("alertdialog", { name: "브라우저 도구 켜기" });
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByText("이 도구는 웹 브라우저를 조작할 수 있어요.", {
+        exact: false,
+      }),
+    ).toBeVisible();
+    await dialog.getByRole("button", { name: "켜기" }).click();
+    await expect(browser.getByRole("switch")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
 
-  await terminal.getByRole("switch").click();
-  await expect(terminal.getByRole("switch")).toHaveAttribute(
-    "aria-checked",
-    "false",
-  );
+    await browser.getByRole("switch").click();
+    await expect(browser.getByRole("switch")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+  } finally {
+    await disableConfigurableTools(page);
+  }
 });
 
 test("관리자는 다른 주인의 비공개 에이전트 도구를 관리자 경로로 고친다", async ({
@@ -128,16 +141,12 @@ test("관리자는 다른 주인의 비공개 에이전트 도구를 관리자 �
   try {
     await page.goto(`/admin/agents/${AGENT_CODE}`);
     const terminal = toolRow(page, "명령 실행");
-    await terminal.getByRole("switch").click();
     const response = page.waitForResponse(
       (candidate) =>
         candidate.url().endsWith(`/api/admin/agents/${AGENT_CODE}/tools`) &&
         candidate.request().method() === "PUT",
     );
-    await page
-      .getByRole("alertdialog", { name: "명령 실행 도구 켜기" })
-      .getByRole("button", { name: "켜기" })
-      .click();
+    await terminal.getByRole("switch").click();
     expect((await response).ok()).toBeTruthy();
     await expect(terminal.getByRole("switch")).toHaveAttribute(
       "aria-checked",

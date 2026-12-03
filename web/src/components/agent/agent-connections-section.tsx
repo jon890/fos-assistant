@@ -40,8 +40,6 @@ type Props = {
   visibility: AdminAgent["visibility"] | undefined;
   /** 실제 활성 상태다. 도구를 읽지 못했으면 null 이고 도구에 따른 안내를 하지 않는다. */
   toolState: AgentToolsView | null;
-  /** 붙거나 떨어진 뒤 이 에이전트에 붙은 연결이 있는지 알린다. 도구 절의 위험 안내가 받는다. */
-  onBoundChange(bound: boolean): void;
 };
 
 /** 뗀 줄이다. 붙인 뒤의 상태와 빠진 스킬을 함께 비운다. */
@@ -63,7 +61,7 @@ const RISK_MESSAGE =
   "이 에이전트가 이 서비스의 도구를 직접 써요. 명령 실행이나 파일 도구를 함께 쓰면 연결 정보에 접근할 수 있어요. 읽은 내용이 다른 도구를 통해 인터넷으로 나갈 수도 있어요.";
 
 const SHELL_RISK_MESSAGE =
-  "안전하게 분리되지 않은 에이전트는 연결 정보를 읽고 승인 없이 서비스를 이용할 수 있어요. 분리된 에이전트도 읽은 내용을 인터넷으로 보낼 수 있어요.";
+  "셸이 켜진 에이전트는 실행 공간 안에서 읽은 내용을 인터넷으로 보낼 수 있어요.";
 
 /** 붙이기 확인 창이다. 요청이 도는 동안 닫히지 않고, 실패하면 창이 남아 까닭을 보인다. 외부 서비스 연결 화면의 에이전트 고르기도 쓴다. */
 export function BindConfirm({
@@ -225,8 +223,8 @@ function ConnectionRow({
  * 「이 에이전트가 쓰는 연결」 이다. 주인이 자기 연결을 이 에이전트에 붙이고 뗀다.
  *
  * <p>붙이기는 확인 창을 거친다. 붙인 연결의 도구를 이 에이전트가 직접 쓰므로, 셸과 파일 도구가 켜져 있으면 그 위험까지 알린다.
- * 안전하게 분리되지 않은 에이전트는 연결 정보를 읽고 승인 없이 서비스를 이용할 수 있고, 분리된 에이전트도 읽은
- * 내용을 인터넷으로 보낼 수 있다(ADR-086). 화면은 격리 적용 여부를 모르므로 두 경우를 함께 알린다. 계정 연결은 외부 서비스 연결 화면이 한다.
+ * 셸은 사용자별 실행 공간에서만 돌지만 읽은 내용을 인터넷으로 보낼 수 있다(ADR-086, ADR-20261120 / no-local-shell). 계정 연결은
+ * 외부 서비스 연결 화면이 한다.
  */
 export function AgentConnectionsSection({
   code,
@@ -234,7 +232,6 @@ export function AgentConnectionsSection({
   initialBlockedReason,
   visibility,
   toolState,
-  onBoundChange,
 }: Props) {
   const [connections, setConnections] = useState(initialConnections);
   const [pending, setPending] = useState<string | null>(null);
@@ -265,7 +262,6 @@ export function AgentConnectionsSection({
       const reloaded = await listAgentConnections(code);
       if (!reloaded.ok || mutations.current !== seen) return;
       setConnections(reloaded.data.connections);
-      onBoundChange(reloaded.data.connections.some((item) => item.bound));
     },
   );
 
@@ -274,7 +270,6 @@ export function AgentConnectionsSection({
       item.connectorId === next.connectorId ? next : item,
     );
     setConnections(updated);
-    onBoundChange(updated.some((item) => item.bound));
   }
 
   async function bind(view: AgentConnectionView) {
@@ -290,7 +285,6 @@ export function AgentConnectionsSection({
       setError(result.message);
       if (reloaded.ok) {
         setConnections(reloaded.data.connections);
-        onBoundChange(reloaded.data.connections.some((item) => item.bound));
       }
       return;
     }

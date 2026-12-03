@@ -110,13 +110,9 @@ export function AgentDetailBody({
   const [visibility, setVisibility] = useState(initialVisibility);
   // 「소개」 절에서 이름을 바꾸면 제목도 함께 바꾼다.
   const [name, setName] = useState(initialName);
-  // 도구 절과 연결 절이 서로의 위험을 알린다. 도구 절이 켜진 도구를, 연결 절이 붙은 연결이 있는지를 알려 준다.
+  // 연결 절이 켜진 도구에 따른 위험을 알린다. 도구 절이 켜진 도구를 알려 준다.
   const [toolState, setToolState] = useState<AgentToolsView | null>(
     tools?.ok ? tools.data.initialTools : null,
-  );
-  const [hasConnections, setHasConnections] = useState(
-    connections?.ok === true &&
-      connections.data.connections.some((item) => item.bound),
   );
   const [persona, setPersona] = useState<Loaded<PersonaView> | null>(
     initialPersona ? { ok: true, data: initialPersona } : null,
@@ -181,7 +177,6 @@ export function AgentDetailBody({
           initialBlockedReason={connections.data.blockedReason}
           visibility={visibility}
           toolState={toolState}
-          onBoundChange={setHasConnections}
         />
       ) : (
         <section
@@ -200,7 +195,6 @@ export function AgentDetailBody({
           initialTools={tools.data.initialTools}
           admin={tools.data.admin}
           visibility={visibility}
-          hasConnections={hasConnections}
           onToolsChange={setToolState}
         />
       ) : (

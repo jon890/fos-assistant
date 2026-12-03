@@ -6,10 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import type { AgentToolsView } from "@/lib/agent";
 import { fetchAgentTools } from "@/lib/agent-api";
-import {
-  CONNECTION_RISK_MESSAGE,
-  SHELL_TOOL_RISK_MESSAGE,
-} from "@/lib/agent-connection";
+import { SHELL_TOOL_RISK_MESSAGE } from "@/lib/agent-connection";
 import type { BindingStatus, StartUseCase } from "@/lib/connection";
 import { specialistLimits, startReady } from "@/lib/connector-onboarding";
 import type { SkippedSkill } from "@/lib/skipped-skill";
@@ -96,7 +93,7 @@ export function SpecialistStart({
       {limits.shellWarning ? (
         <Notice variant="warning">
           이 에이전트에 명령 실행, 파일, 코드 실행 도구가 켜져 있어요.{" "}
-          {SHELL_TOOL_RISK_MESSAGE} {CONNECTION_RISK_MESSAGE}
+          {SHELL_TOOL_RISK_MESSAGE}
         </Notice>
       ) : null}
       {limits.messages.map((message) => (
