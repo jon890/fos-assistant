@@ -218,18 +218,15 @@ class ScenarioRunner {
         UUID cardId = card.get().publicId();
         Long conversationId = context.conversation.id();
         try {
-            if ("accept".equals(step.press().value())) {
-                followUps.accept(context.evaluation, cardId);
-            } else {
-                followUps.reject(context.evaluation, cardId);
-            }
+            context.pressed = "accept".equals(step.press().value())
+                ? followUps.accept(context.evaluation, cardId)
+                : followUps.reject(context.evaluation, cardId);
         } catch (RuntimeException ex) {
             log.warn("시나리오의 카드를 누르지 못했다 followUpId={}", cardId, ex);
             attempt.observed.add("press=failed");
             attempt.end(ScenarioStepStatus.FAILED, CARD_MISMATCH);
             return;
         }
-        context.pressed = cardId;
         context.shown = List.of();
         Instant graceEnd = clock.instant().plus(EvalRunner.CARD_FOLLOW_UP_GRACE);
         driver.waitUntil(graceEnd.isBefore(deadline) ? graceEnd : deadline, () -> observer.roots(conversationId).size() > attempt.rootsBefore);
@@ -250,7 +247,11 @@ class ScenarioRunner {
             }
         }
         if (expect.cardStatus() != null) {
-            String status = Optional.ofNullable(context.pressed).flatMap(id -> current(context, id)).map(card -> card.status().name()).orElse("none");
+            // 목록은 열린 줄과 제안만 돌려준다. 거절로 닫힌 카드는 누르기가 돌려준 상태로 본다
+            String status = Optional.ofNullable(context.pressed)
+                .map(pressed -> current(context, pressed.publicId()).orElse(pressed))
+                .map(card -> card.status().name())
+                .orElse("none");
             attempt.observed.add("status=" + status);
             if (!expect.cardStatus().equals(status)) {
                 attempt.end(ScenarioStepStatus.FAILED, CARD_MISMATCH);
@@ -405,7 +406,7 @@ class ScenarioRunner {
         private final Instant runDeadline;
         private final Set<UUID> seen = new HashSet<>();
         private List<FollowUpSnapshot> shown = List.of();
-        private UUID pressed;
+        private FollowUpSnapshot pressed;
         private int judgeCalls;
 
 

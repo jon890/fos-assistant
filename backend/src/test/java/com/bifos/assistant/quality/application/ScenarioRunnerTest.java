@@ -299,6 +299,25 @@ class ScenarioRunnerTest {
     }
 
 
+    @Test
+    @DisplayName("거절을 누르면 목록에서 빠진 카드도 누르기가 돌려준 거절 상태로 판정한다")
+    void rejectedCardIsJudgedFromThePressResult() {
+        when(followUps.reject(any(), eq(CARD))).thenAnswer(invocation -> {
+            // 거절한 줄은 열린 줄과 제안만 돌려주는 목록에서 빠진다
+            cardStatus.set(null);
+            return card(FollowUpStatus.REJECTED);
+        });
+        ScenarioDefinition rejecting = new ScenarioDefinition("follow-up-reject", "할 일 거절", 1, false, "chat", null, List.of(
+            new Step("ask", "보험 서류 챙겨 줘", null, new Expect("follow-up", null, null)),
+            new Step("reject", null, new Press("follow-up", "reject"), new Expect(null, "REJECTED", null))));
+
+        runner.run(RUN, 7L, rejecting);
+
+        assertThat(statuses()).containsExactly(Map.entry("ask", ScenarioStepStatus.PASSED), Map.entry("reject", ScenarioStepStatus.PASSED));
+        assertThat(finalStep("reject").observed()).containsExactly("status=REJECTED");
+    }
+
+
     private void judgeAnswers(String output) {
         when(judged.output()).thenReturn(output);
     }
