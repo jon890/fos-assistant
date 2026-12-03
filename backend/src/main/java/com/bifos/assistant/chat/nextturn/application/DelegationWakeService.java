@@ -147,6 +147,32 @@ public class DelegationWakeService {
 
 
     /**
+     * 곧 자동 turn 으로 전할 결과가 있는 대화 수다. 배포의 끊길 일로 센다(무중단 배포 설계 「끊길 일」).
+     *
+     * <p>{@link #tryWake} 가 잠금을 잡기 전에 거르는 대화(지운 대화, 꺼진 에이전트, 주인 없음, 자동 turn 상한, 실패 뒤 기다림)는 세지 않는다.
+     * 그 결과는 저장된 채 남아 재시작에 끊기지 않고, 세면 배포가 늘 접힌다.
+     */
+    public int deliverableCount() {
+        DelegationWakeProperties settings = properties.current();
+        int count = 0;
+        for (Long conversationId : conversationsToWake()) {
+            if (inFailureBackoff(conversationId)) {
+                continue;
+            }
+            Optional<Conversation> found = conversations.findById(conversationId)
+                .filter(conversation -> conversation.deletedAt() == null)
+                .filter(conversation -> conversation.autoTurnCount() < settings.maxAutoTurns())
+                .filter(conversation -> users.existsById(conversation.userId()));
+            if (found.isPresent()
+                && agents.findById(found.get().agentId()).filter(agent -> !agent.isDeleted() && agent.enabled()).isPresent()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+
+    /**
      * 그 대화에 전할 결과가 있고 turn 이 돌지 않으면 자동 turn 을 새 가상 스레드에서 연다.
      *
      * <p>꺼지거나 지운 에이전트, 지운 대화는 잠금을 잡기 전에 거른다. 잡은 뒤 아무것도 남기지 않고 닫으면

@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -159,7 +160,8 @@ class UserExecutionLimitBackgroundTest {
             objectMapper,
             limiter,
             Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
-            executor);
+            executor,
+            DeployIntakeTestSupport.receiving());
         heldTurn = turns.open(dad.id(), conversation.id());
     }
 

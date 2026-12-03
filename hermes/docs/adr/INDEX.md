@@ -19,7 +19,7 @@ Hermes 에 설치하는 plugin 과 profile 틀(`hermes/`), 그리고 여러 플�
 | [ADR-20261118 / web-search-backend](ADR-20261118-web-search-backend.md) | 웹 검색 서비스는 값을 정하지 않고 Hermes 자동 선택을 유지하며 OpenAI 내장 검색은 쓰지 않는다 | Accepted |
 | [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) | 플러그인의 에이전트용 스킬은 붙이기로 설치하고, 실행기가 필요한 스킬은 운영이 셸 env 를 준 profile 에만 둔다 | Accepted. ADR-086 의 비밀 경계를 바꾸지 않고, 그 「감당할 것」 의 커리어 실행 공간을 쓴다. 「실행기는 운영이 붙인다」 는 [ADR-20261201 / plugin-sandbox-mount](ADR-20261201-plugin-sandbox-mount.md) 가 대체한다 |
 | [ADR-20261121 / sandbox-default-policy](ADR-20261121-sandbox-default-policy.md) | 실행 공간 정책에 목록 밖 named profile 을 위한 기본 설정을 둔다 | Accepted. 운영이 켜면 목록 밖 named profile 도 공통 Docker 설정으로 격리한다 |
-| [ADR-20261201 / plugin-sandbox-mount](ADR-20261201-plugin-sandbox-mount.md) | 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 읽기 전용으로 붙이고 그 자리를 `CLAUDE_PLUGIN_ROOT` 로 준다 | Accepted. [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) 의 실행기 부분을 대체한다. 아직 구현하지 않았다 |
+| [ADR-20261201 / plugin-sandbox-mount](ADR-20261201-plugin-sandbox-mount.md) | 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 읽기 전용으로 붙이고 그 자리를 `CLAUDE_PLUGIN_ROOT` 로 준다 | Accepted. [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) 의 실행기 부분을 대체한다 |
 | [ADR-20261203 / general-purpose-plugins](ADR-20261203-general-purpose-plugins.md) | 공개 서비스의 범용 플러그인은 이 저장소에서 유지보수한다 | Accepted |
 
 ## 보관

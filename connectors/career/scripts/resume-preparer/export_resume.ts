@@ -72,7 +72,7 @@ function parseArgs(args: string[]): Options {
   pdfPath = pdfPath || join(applicationDir, 'resume.pdf');
   // Chrome 이 없는 실행 공간에서는 실패하지 않고 HTML 만 낸다. 직접 준 경로는 그대로 써서, 틀린 경로는 PDF 단계에서 실패한다.
   chromeBin = htmlOnly ? '' : chromeBin || resolveChromeBin();
-  // 로고는 개인 경력을 드러내므로 저장소가 아니라 작업본에 둔다(ADR-138).
+  // 로고는 개인 경력을 드러내므로 저장소가 아니라 작업본에 둔다(ADR-20261204 / career-local-runner).
   logoDir = logoDir || resolve(process.env.CAREER_WORKSPACE_ROOT?.trim() || 'career-os', 'library/resume-logos');
 
   if (accent && !/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(accent)) {
