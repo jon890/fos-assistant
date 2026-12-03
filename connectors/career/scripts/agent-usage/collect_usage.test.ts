@@ -18,6 +18,7 @@ function fakeStore(recorded: string[], put: (m: MonthlyMeasurement) => Promise<P
   const puts: Array<{ measurement: MonthlyMeasurement; measuredOn: string; replaceNote?: string }> = [];
   const store: UsageSnapshotStore = {
     listMonths: async () => recorded,
+    putFromDays: async () => ({ created: false, replaced: false, kept: false }),
     putMeasured: async (m, measuredOn, options) => {
       puts.push({ measurement: m, measuredOn, replaceNote: options?.replaceNote });
       return put(m);
@@ -137,6 +138,7 @@ describe("collectUsage", () => {
     const { measure, state } = fakeMeasure([measurement("2026-02")]);
     const store: UsageSnapshotStore = {
       listMonths: async () => { throw new Error("사용량 파일이 계약과 다르다: /example/snapshots.json"); },
+      putFromDays: async () => ({ created: false, replaced: false, kept: false }),
       putMeasured: async () => ({ created: true, replaced: false }),
       fillMissing: async () => ({ filled: [] }),
     };
