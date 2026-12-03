@@ -25,6 +25,7 @@ import { TodoPanel } from "./todo-panel";
 import { useTodoPanelControl } from "./use-todo-panel-control";
 import { useConversationHandoffs } from "./use-conversation-handoffs";
 import { useBrowserCards } from "./use-browser-cards";
+import { useProductOffers } from "./use-product-offers";
 import type { ActivityState } from "./activity/activity-state";
 import { TaskCardView, type TaskCardActions } from "./task-card";
 import { taskStopActions } from "./task-stop-actions";
@@ -159,6 +160,7 @@ export function useConversationTodo({
     approvals: approvals.actions,
     onGivenBack: handoffs.givenBack,
   });
+  const offers = useProductOffers({ conversationId, refreshKey, shownAnswers });
   const ask =
     conversation?.writable === false
       ? null
@@ -277,7 +279,9 @@ export function useConversationTodo({
     );
     const followUpCards = followUps.forAnswer(executionId);
     const answerApprovals = approvals.renderForAnswer(executionId);
+    const answerOffers = offers.forAnswer(executionId);
     if (
+      answerOffers.length === 0 &&
       mine.length === 0 &&
       followUpCards.length === 0 &&
       answerApprovals === null
@@ -285,6 +289,8 @@ export function useConversationTodo({
       return null;
 
     return [
+      // 그 답이 띄운 상품 고르기 카드다. 판매처를 고르면 그 아래에 승인 카드가 뜬다.
+      ...answerOffers,
       // 맡긴 일 카드에 붙지 않은 그 답의 승인 카드다. 답 바로 아래, 맡긴 일 카드보다 먼저 그린다.
       answerApprovals,
       ...mine.map((card) => (
@@ -344,8 +350,8 @@ export function useConversationTodo({
         ...handoffs.loginCardsFor(executionId),
       ],
       // 답에 붙지 않은 로그인 카드와 승인 카드는 대화 맨 아래에 그린다.
-      looseCards: [...handoffs.looseLogins, approvals.view],
-      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}|${browserCards.version}|${approvals.version}`,
+      looseCards: [...handoffs.looseLogins, ...offers.loose, approvals.view],
+      tasksVersion: `${tasks.cards.map((card) => `${card.taskId}:${card.state}`).join(",")}|${followUps.version}|${handoffs.loginVersion}|${browserCards.version}|${approvals.version}|${offers.version}`,
     },
     progress,
     entry,
