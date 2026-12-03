@@ -28,6 +28,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -102,12 +103,16 @@ class DocumentAttachmentTest {
 
 
     @Test
-    @DisplayName("네 문서 형식을 확장자로 받고, 브라우저가 MD 를 빈 형식이나 text/plain 으로 보내도 받는다")
-    void acceptsFourDocumentFormats() throws Exception {
+    @DisplayName("문서 형식을 확장자로 받고, 브라우저가 MD 와 CSV 를 빈 형식이나 text/plain 으로 보내도 받는다")
+    void acceptsDocumentFormats() throws Exception {
         assertThat(upload("이력서.pdf", "application/pdf", PDF).statusCode()).isEqualTo(200);
         assertThat(upload("경력.docx", "application/octet-stream", docx()).statusCode()).isEqualTo(200);
         assertThat(upload("notes.md", "", "# 경력".getBytes(StandardCharsets.UTF_8)).statusCode()).isEqualTo(200);
         assertThat(upload("memo.txt", "text/plain", "메모".getBytes(StandardCharsets.UTF_8)).statusCode()).isEqualTo(200);
+        assertThat(upload("발표.pptx", "application/octet-stream",
+            zip(List.of("[Content_Types].xml", "ppt/presentation.xml"))).statusCode()).isEqualTo(200);
+        assertThat(upload("지출표.xlsx", "", zip(List.of("[Content_Types].xml", "xl/workbook.xml"))).statusCode()).isEqualTo(200);
+        assertThat(upload("거래.csv", "text/plain", "날짜,금액".getBytes(StandardCharsets.UTF_8)).statusCode()).isEqualTo(200);
 
         assertThat(attachments.findByConversationIdOrderByIdAsc(conversationId))
             .extracting(ChatAttachment::contentType)
@@ -115,10 +120,46 @@ class DocumentAttachmentTest {
                 "application/pdf",
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 "text/markdown",
-                "text/plain");
+                "text/plain",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "text/csv");
+        assertThat(attachments.findByConversationIdOrderByIdAsc(conversationId))
+            .extracting(ChatAttachment::storedName)
+            .allSatisfy(stored -> assertThat(stored).matches("\\d+\\.(pdf|docx|md|txt|pptx|xlsx|csv)"));
         assertThat(attachments.findByConversationIdOrderByIdAsc(conversationId))
             .allSatisfy(row -> assertThat(conversationDirectory().resolve(row.storedName())).exists())
             .allSatisfy(row -> assertThat(conversationDirectory().resolve(row.id() + ".small.jpg")).doesNotExist());
+    }
+
+
+    @Test
+    @DisplayName("엑셀의 기본 CSV 저장(CP949)을 올리면 UTF-8 로 바꿔 저장하고 크기도 바꾼 본문으로 적는다")
+    void storesCp949CsvAsUtf8() throws Exception {
+        String text = "날짜,금액\n2026-11-02,6400\n";
+        assertThat(upload("거래.csv", "application/vnd.ms-excel", text.getBytes(Charset.forName("x-windows-949"))).statusCode())
+            .isEqualTo(200);
+
+        ChatAttachment row = attachments.findByConversationIdOrderByIdAsc(conversationId).getFirst();
+        byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
+        assertThat(row.contentType()).isEqualTo("text/csv");
+        assertThat(row.byteSize()).isEqualTo(utf8.length);
+        assertThat(Files.readAllBytes(conversationDirectory().resolve(row.storedName()))).isEqualTo(utf8);
+    }
+
+
+    @Test
+    @DisplayName("상한 안의 CP949 CSV 라도 UTF-8 로 바꾼 본문이 상한을 넘으면 행과 파일 없이 거절한다")
+    void rejectsCsvThatOutgrowsTheLimitAfterConversion() throws Exception {
+        // 「가」 는 CP949 로 2바이트, UTF-8 로 3바이트다. 올린 본문은 상한과 같고 바꾼 본문은 1.5배다
+        byte[] body = "가".repeat(Math.toIntExact(properties.maxBytes() / 2)).getBytes(Charset.forName("x-windows-949"));
+        assertThat((long)body.length).isEqualTo(properties.maxBytes());
+
+        HttpResponse<String> response = upload("큰표.csv", "text/csv", body);
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+        assertThat(json.readTree(response.body()).path("code").asString()).isEqualTo("VALIDATION_FAILED");
+        assertThat(attachments.findByConversationIdOrderByIdAsc(conversationId)).isEmpty();
     }
 
 
@@ -127,6 +168,9 @@ class DocumentAttachmentTest {
     void rejectsWrongDocumentsWithoutRowsOrFiles() throws Exception {
         for (HttpResponse<String> response : List.of(
             upload("plain.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", zip(List.of("a.txt"))),
+            upload("renamed.xlsx", "application/octet-stream", docx()),
+            upload("old.xls", "application/vnd.ms-excel", PDF),
+            upload("문서.hwp", "application/x-hwp", PDF),
             upload("fake.pdf", "application/pdf", "<html></html>".getBytes(StandardCharsets.UTF_8)),
             upload("setup.exe", "application/octet-stream", PDF),
             upload("old.doc", "application/msword", PDF))) {
