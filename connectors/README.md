@@ -149,7 +149,7 @@ Gmail의 WRITE 도구와 네이버 블로그의 `read_draft`, `save_draft`, `ove
 
 - TypeScript 로 쓰고 `@modelcontextprotocol/sdk` 와 `zod` 를 포함해 의존성을 한 JavaScript 파일로 묶는다. 생성 entry는 Git에 커밋하지 않는다. 실행할 때 패키지를 내려받지 않는다
 - `.mcp.json` 의 `command` 는 `bun`, 인자는 `${CLAUDE_PLUGIN_ROOT}/dist/<id>-mcp.js` 하나다. 실제 실행 파일은 운영 목록이 정한다. Python MCP 서버는 허용하지 않는다
-- 빌드는 Bun `1.3.14` 와 lockfile 로 고정한다. 런타임은 검증한 최소 버전 이상을 허용한다. `connectors/<id>/scripts/build.ts` 는 `target: "bun"` 을 쓰고 `connectors/<id>/scripts/check-bundle.ts` 는 임시 디렉터리 두 곳에 빌드해 정확한 단일 출력 목록과 entry 선언, 전체 바이트 재현성을 검사하고 로컬 빌드 entry와 비교한 뒤 임시 파일을 지운다
+- 빌드는 저장소 root [`.tool-versions`](../.tool-versions) 의 Bun 과 lockfile 로 고정한다. 런타임은 플러그인마다 둔 실행 하한 `MINIMUM_BUN_VERSION` 이상을 허용한다. `connectors/<id>/scripts/build.ts` 는 `target: "bun"` 을 쓰고 `connectors/<id>/scripts/check-bundle.ts` 는 임시 디렉터리 두 곳에 빌드해 정확한 단일 출력 목록과 entry 선언, 전체 바이트 재현성을 검사하고 로컬 빌드 entry와 비교한 뒤 임시 파일을 지운다
 - 변경된 TypeScript 는 `node scripts/checks/quality.ts check` 와 `fix` 가 web 에 설치한 Prettier 로 검사하고 고친다. 토스증권의 생성 구간은 [생성기](tossinvest/scripts/generate-contract.ts)의 `--check` 로 재현성을 검사한다. 원문 fixture 와 minify 한 묶음 파일은 소스 포맷 대상이 아니다
 - 사용자 컴퓨터에서 한 번 돌리는 자격 증명 발급 스크립트는 Python 표준 라이브러리를 써도 된다. 서버 실행 의존성에는 포함하지 않는다
 - 외부 호출에는 제한 시간을 둔다. 대시보드가 확인 도구를 기다리는 시간은 10초, 승인한 호출을 기다리는 시간은 60초다
@@ -237,8 +237,8 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 | --- | --- |
 | Docker context | 저장소 root. `docker build -f connectors/Dockerfile .` 으로 빌드하고, 복사 범위는 `connectors/Dockerfile.dockerignore`가 정한다 |
 | 빌드 인자 | `SOURCE_COMMIT`: 40자 소문자 hex. 없거나 형식이 틀리면 실패 |
-| 빌드 도구 | Bun `1.3.14`, 플러그인마다 `bun install --frozen-lockfile`. 새 의존성 없음 |
-| 기본 이미지 | `oven/bun:1.3.14-alpine`, amd64와 arm64를 포함한 공식 이미지 index digest를 Dockerfile에 고정 |
+| 빌드 도구 | [`.tool-versions`](../.tool-versions) 의 Bun, 플러그인마다 `bun install --frozen-lockfile`. 새 의존성 없음 |
+| 기본 이미지 | `.tool-versions` 의 Bun 과 같은 태그의 `oven/bun:<버전>-alpine`, amd64와 arm64를 포함한 공식 이미지 index digest를 Dockerfile에 고정 |
 | 출력 | `/bundle/manifest.json`, `/bundle/hermes/connectors/<id>/`. `<id>`는 `assistant.json`의 `id`이고 커리어는 `fos-career`다. 묶음 안 자리는 저장소의 `connectors/` 와 달리 옮기기 전 자리 그대로다. 운영 배포가 이 자리를 읽으므로 `package.ts`의 `BUNDLE_DIR`로 따로 둔다 |
 | 실행 방식 | 최종 이미지는 `scratch`. `docker create`와 `docker cp`로 꺼내고 실행하지 않음. `/none`은 create를 위한 자리표시 명령 |
 | 재현성 | 같은 프로세스와 의존성에서 생성 파일마다 출력 디렉터리만 나눠 두 번 빌드하고 바이트가 같을 때만 출력. 생성 파일과 빌드 함수는 플러그인의 `<플러그인>/scripts/build.ts`가 내보내는 `distBuilds`가 정하고, 없으면 `buildBundle(outdir)`이 entry 하나를 만든다 |
@@ -246,8 +246,8 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 | 디렉터리 권한 | `0755`. symlink와 특수 파일, 추가 빈 디렉터리, setuid 등 다른 권한은 거절 |
 
 기본 이미지의 버전은 [Bun 설치 문서](https://bun.com/docs/installation)의 공식 `oven/bun` 이미지를 쓴다.
-[공식 이미지 목록](https://hub.docker.com/r/oven/bun/tags?name=1.3.14-alpine)과 registry에서 digest를 대조했다.
-태그만 바뀌어도 빌드 입력이 바뀌지 않도록 태그와 digest를 함께 고정한다.
+[공식 이미지 목록](https://hub.docker.com/r/oven/bun/tags)과 registry에서 digest를 대조한다.
+태그만 바뀌어도 빌드 입력이 바뀌지 않도록 태그와 digest를 함께 고정한다. 태그와 `package.ts` 의 `BUN_VERSION` 이 `.tool-versions` 와 같은지는 `test/repo/tool-versions.test.ts` 가 본다.
 
 ### 포함하는 파일
 
@@ -264,7 +264,7 @@ context에 플러그인이 있는데 의존성 설치 층이 빠졌으면 묶음
 ### manifest와 검증
 
 manifest의 모든 객체 키는 사전순으로 정렬하고 UTF-8 JSON과 마지막 줄바꿈으로 쓴다.
-`format`은 `1`, `source_commit`은 빌드 인자, `bun_version`은 `1.3.14`다.
+`format`은 `1`, `source_commit`은 빌드 인자, `bun_version`은 `package.ts` 의 `BUN_VERSION`(`.tool-versions` 의 bun)이다.
 `connectors`의 키는 id이고, 값은 아래 세 칸을 갖는다.
 
 | 칸 | 값 |
