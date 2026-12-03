@@ -306,9 +306,13 @@ async function shootCard(page: Page, card: Locator, testInfo: TestInfo, name: st
     await page.setViewportSize({ width, height: 900 });
     for (const theme of ["light", "dark"] as const) {
       await setTheme(page, theme);
-      await card.screenshot({
-        path: testInfo.outputPath(`warm-ask-${name}-${width}-${theme}.png`),
-      });
+      // 폭을 바꾸면 패널이 다시 그려질 수 있어, 카드가 다시 붙은 뒤 찍힐 때까지 되풀이한다.
+      await expect(card).toBeVisible();
+      await expect(async () => {
+        await card.screenshot({
+          path: testInfo.outputPath(`warm-ask-${name}-${width}-${theme}.png`),
+        });
+      }).toPass();
     }
   }
   await setTheme(page, "light");

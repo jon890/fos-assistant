@@ -1610,9 +1610,13 @@ async function shootApproval(page: Page, card: Locator, testInfo: TestInfo, name
         for (const element of document.querySelectorAll("*"))
           (element as HTMLElement).style.transition = "none";
       }, theme === "dark");
-      await card.screenshot({
-        path: testInfo.outputPath(`warm-approval-${name}-${width}-${theme}.png`),
-      });
+      // 폭을 바꾸면 패널이 다시 그려질 수 있어, 카드가 다시 붙은 뒤 찍힐 때까지 되풀이한다.
+      await expect(card).toBeVisible();
+      await expect(async () => {
+        await card.screenshot({
+          path: testInfo.outputPath(`warm-approval-${name}-${width}-${theme}.png`),
+        });
+      }).toPass();
     }
   }
   await page.evaluate(() => document.documentElement.classList.remove("dark"));
