@@ -16,8 +16,10 @@ import com.bifos.assistant.connector.connection.application.ConnectorCallLimiter
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorInstallAttempts;
 import com.bifos.assistant.connector.connection.application.ConnectorVerifier;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
+import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
 import com.bifos.assistant.connector.connection.config.ConnectorProperties;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
@@ -156,7 +158,7 @@ class ConnectorGuardBindingRoundTripTest {
         assertThat(catalogSha()).as("앞 검사를 되돌린 뒤 선언").isEqualTo(initialSha);
         remote.delegate(hermes);
         concurrent = new ConnectorConnectionService(connections, bindings, users, bindingService, hermes, manager,
-            new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(hermes, tokens, secretStore, Mockito.mock(ConnectionOAuth.class)),
+            new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(hermes, tokens, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
             Mockito.mock(ConnectionOAuth.class), secretStore, clock);
         target = new TransactionTemplate(manager).execute(status -> {
             String email = UUID.randomUUID() + "@example.test";
@@ -450,7 +452,16 @@ class ConnectorGuardBindingRoundTripTest {
     private void mutate(String change) {
         switch (change) {
             case "register" -> concurrent.register(target.user(), CONNECTOR, Map.of("token", "demo_ok_0123456789", "scope", "000007"));
-            case "check" -> concurrent.check(target.user(), CONNECTOR);
+            case "check" -> {
+                // 연결 확인은 암호문 칸의 값만 쓴다. 값을 넣은 뒤의 재설치는 이 검사의 값 받기 주소 설정이 없어 실패하고, 그 실패는 이 경합과 상관없다.
+                new TransactionTemplate(manager).executeWithoutResult(status -> secretStore.seal(
+                    connections.findById(target.connectionId()).orElseThrow(), Map.of("token", "demo_ok_0123456789", "scope", "000007")));
+                try {
+                    concurrent.check(target.user(), CONNECTOR);
+                } catch (ConnectorOperationFailure expected) {
+                    // 확인 자체는 커밋됐다.
+                }
+            }
             case "disconnect" -> connectionService.disconnect(target.user(), CONNECTOR);
             case "revoked" -> jdbc.update("update allowed_person set enabled = false where email = ?", target.user().email());
             case "owner" -> jdbc.update("update agent set owner_user_id = null where id = ?", target.agentId());

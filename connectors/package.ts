@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { buildBundle } from "./plugin-build.ts";
 
 export const BUN_VERSION = "1.3.14";
 // 서비스 전용 모듈 안에 둔 플러그인의 설치 단위다. 이 파일의 디렉터리(connectors/) 기준 상대 경로이고,
@@ -216,16 +217,19 @@ async function connectors(root: string, external: string[]) {
   return result;
 }
 
-// dist 에 만들 파일과 빌드 함수다. scripts/build.ts 가 distBuilds 를 내보내면 그 목록을 쓰고,
-// 없으면 buildBundle 하나가 MCP entry 만 만든다. entry 는 목록에 반드시 있어야 한다.
+// dist 에 만들 파일과 빌드 함수다. 플러그인에 scripts/build.ts 가 없으면 공용 빌더(plugin-build.ts)가
+// MCP entry 하나를 만든다. 있으면 그 파일이 distBuilds 를 내보낼 때 그 목록을 쓰고, 없으면 buildBundle 하나가
+// MCP entry 만 만든다. entry 는 목록에 반드시 있어야 한다.
 async function distBuilds(dir: string, entry: string) {
-  const module = await import(
-    pathToFileURL(join(dir, "scripts/build.ts")).href
-  );
   const filename = entry.slice("dist/".length);
-  const builds: Record<string, Builder> = module.distBuilds ?? {
-    [filename]: module.buildBundle,
-  };
+  const script = join(dir, "scripts/build.ts");
+  let builds: Record<string, Builder>;
+  if (await Bun.file(script).exists()) {
+    const module = await import(pathToFileURL(script).href);
+    builds = module.distBuilds ?? { [filename]: module.buildBundle };
+  } else {
+    builds = { [filename]: (outdir) => buildBundle(dir, outdir) };
+  }
   requireValue(
     builds !== null &&
       typeof builds === "object" &&

@@ -297,7 +297,8 @@ public class ConnectorSecretMigration {
         try {
             if (manifest.remote()) {
                 files[0] += connector.deleteVault(connection.vault()) ? 1 : 0;
-                return true;
+                // 칸 있는 원격 연결의 .env 사본은 중계로 바꾸는 다음 단계가 지운다. 그때까지 옮기기 대상으로 남긴다(설계 「PR3 원격 중계」).
+                return !manifest.relayed();
             }
             Optional<String> url = installs.valuesUrl();
             if (url.isEmpty()) {

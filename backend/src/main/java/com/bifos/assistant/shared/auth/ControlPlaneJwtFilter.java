@@ -47,6 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 public class ControlPlaneJwtFilter extends OncePerRequestFilter {
     private static final String BEARER = "Bearer ";
     private static final String BROWSER_GATEWAY_PREFIX = "/internal/browser-gateway/";
+    private static final String CONNECTOR_RELAY_PREFIX = "/internal/connector-relay/";
     private static final String CONNECTOR_TOKEN_PREFIX = "/internal/connector-token/";
 
     /**
@@ -114,6 +115,8 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
             // 실행기가 부르는 연결 값 받기다. 본문의 일회용 값 표식이 인증이다(docs/features/platform/user-secret-store/design.md).
             || ("POST".equals(request.getMethod()) && "/internal/connector-values".equals(uri))
             || ("GET".equals(request.getMethod()) && "/internal/ops/connector-restart".equals(uri))
+            // 원격 플러그인의 Control Plane 중계다. 경로의 서명한 표식이 바인딩을 정한다.
+            || uri.startsWith(CONNECTOR_RELAY_PREFIX)
             || uri.startsWith(BROWSER_GATEWAY_PREFIX)
             || uri.startsWith(CONNECTOR_TOKEN_PREFIX);
     }
