@@ -19,7 +19,6 @@ public class McpToolCatalog {
     private final McpMediaObservationTools mediaObservations;
     private final McpContentDraftTools contentDrafts;
     private final McpContentDraftSnapshots contentSnapshots;
-    private final McpFinancialLimitTools financialLimits;
     private final McpApprovalResumeTool approvalResume;
     private final McpFileSpaceTools fileSpace;
     private final McpConnectorListTool connectorList;
@@ -175,8 +174,6 @@ public class McpToolCatalog {
             contentDrafts.imageDefinition(),
             contentSnapshots.previewDefinition(),
             contentSnapshots.saveDefinition(),
-            financialLimits.readDefinition(),
-            financialLimits.changeDefinition(),
             approvalResume.definition(),
             fileSpace.definition(),
             connectorList.definition(),
