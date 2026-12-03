@@ -10,10 +10,14 @@ import {
   sensitiveExtension,
   sensitiveMarker,
 } from "./conditional-boundary-fixture.ts";
-import { buildBundle } from "../scripts/build.ts";
+import { buildBundle as buildPluginBundle } from "../../plugin-build.ts";
 import manifest from "../assistant.json";
 import { official as canonical } from "./official-fixture.ts";
 import { FakeToss, accountNo, credentials, tool } from "./support.ts";
+
+// 공용 빌더로 이 플러그인의 MCP entry 를 만든다.
+const buildBundle = (outdir: string) =>
+  buildPluginBundle(join(import.meta.dir, ".."), outdir);
 
 const path = "/api/v1/conditional-orders";
 const detail =

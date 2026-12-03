@@ -1582,7 +1582,7 @@ callback 안의 예외는 호출을 막지만, plugin 을 읽지 못했거나 di
 | run executor | API run 은 공유 thread pool 의 자리를 쥔다. hook 이 오래 기다리면 pool 과 run 한도가 준다 |
 
 제한을 넘긴 뒤에도 요청이 서버에 닿을 수 있으므로, hook 이 부르는 쪽은 같은 호출이 두 번 와도 줄이 하나여야 한다.
-fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 이 상한 아래에 두어야 같은 manager 의 hook 이 억제되지 않는다([대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).
+fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 사전 hook 의 플러그인 정책 질의도 상품 고르기 카드 도구(이름 대응의 `offer_tools`)에서만 25초까지 기다린다([구매 흐름 설계](../../docs/features/connectors/purchase-flow/design.md) 의 "PR3 상품 고르기 카드"). 나머지 정책 질의는 3초다. 이 상한 아래에 두어야 같은 manager 의 hook 이 억제되지 않는다([대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).
 profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 동안 다른 쪽은 기다리지 않았다.
 
 근거: [callback 차단과 시간 제한](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins_dispatch.py#L209),
@@ -3192,6 +3192,6 @@ Authorization, secret, ticket, 계좌번호 원문과 upstream 오류 본문은 
 ## 카탈로그의 도구 상세 설명과 요약
 
 `/api/connectors/catalog`의 schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`는 선택 평문이다. 원문 선언에서 별도 `tool_descriptions`와 `tool_summaries`로 정규화한 뒤 응답에만 합친다. 정책 dict에는 넣지 않으며, 누락하거나 표시 계약을 어긴 값은 응답에서 생략한다. 표시 문자·길이 계약과 SDK 정본 연결은 [플러그인 연결](../../docs/features/connectors/connector/README.md)의 「도구 이름과 요약」이 갖는다.
-`/api/connectors/catalog` 의 `transport` 는 MCP 서버 정의의 `type`(없으면 `stdio`, 원격은 `http`)을 그대로 낸다. Hermes 가 stdio 서버를 자식으로 띄우고 http 서버에는 직접 붙는다는 이 문서의 "MCP 프로세스의 환경 값", "원격 MCP 연결의 keepalive 와 쉬기" 에 기대어, Control Plane 이 로컬 플러그인에는 값 받기 주소를, 원격 플러그인에는 값을 설치 본문에 넣는다. 칸의 뜻은 [`dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 "카탈로그 응답" 이 갖는다.
+`/api/connectors/catalog` 의 `transport` 는 MCP 서버 정의의 `type`(없으면 `stdio`, 원격은 `http`)을 그대로 낸다. Hermes 가 stdio 서버를 자식으로 띄우고 http 서버에는 직접 붙는다는 이 문서의 "MCP 프로세스의 환경 값", "원격 MCP 연결의 keepalive 와 쉬기" 에 기대어, Control Plane 이 로컬 플러그인에는 값 받기 주소를, 칸 있는 원격 플러그인에는 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`)를 설치 본문에 넣는다. 칸 없는 원격 플러그인과 마지막 목록이 없는 옛 원격 연결은 지금처럼 값을 넣는다. 칸의 뜻은 [`dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 "카탈로그 응답" 이 갖는다.
 
 원문 전체 canonical SHA와 호환 순서는 [플러그인 도구 정책](../../docs/features/connectors/connector-policy/README.md)의 「표시 메타데이터와 보호 해시」가 갖는다. 카탈로그 읽기는 MCP 프로세스나 서비스 API를 시작하지 않는다.

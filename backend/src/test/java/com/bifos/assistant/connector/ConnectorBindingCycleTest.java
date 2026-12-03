@@ -143,7 +143,7 @@ class ConnectorBindingCycleTest {
         when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST));
         when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
-        when(connector.callWithVault(anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));

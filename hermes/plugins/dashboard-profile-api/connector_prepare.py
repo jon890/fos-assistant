@@ -18,6 +18,7 @@ async def _guard_operation(profile, manifest, entry, body, env, prepare=False):
     _require(len(names) == 1, "tool")
     tool = names[0]
     policy = manifest["tools"][tool]
+    offer = prepare and _guard_offer(manifest, tool)
     if prepare or policy["risk"] in {"FINANCIAL", "PURCHASE"}:
         from .routes import PROFILE_WRITE_LOCK
         from hermes_cli.profiles import get_profile_dir
@@ -28,9 +29,12 @@ async def _guard_operation(profile, manifest, entry, body, env, prepare=False):
         _require(policy["risk"] not in {"FINANCIAL", "DESTRUCTIVE", "PURCHASE"}, "risk")
         return None
     guard = manifest.get("execution_guard")
-    _require(guard is not None and tool in guard["operations"]
-             and policy["risk"] == ("PURCHASE" if _guard_checkout(guard) else "FINANCIAL")
-             and policy["approval"] == "always" and entry.get("mode") == "bind", "declaration")
+    # 상품 고르기 카드 도구는 실행 도구가 아니라 카드 원문을 내는 READ/none 도구다(purchase-flow 설계 「PR3 상품 고르기 카드」).
+    declared = ((policy["risk"], policy["approval"]) == ("READ", "none") if offer else
+                guard is not None and tool in guard["operations"]
+                and policy["risk"] == ("PURCHASE" if _guard_checkout(guard) else "FINANCIAL")
+                and policy["approval"] == "always")
+    _require(guard is not None and declared and entry.get("mode") == "bind", "declaration")
     with _stage("args_size"):
         _bounded(body["args"], 16384)
     with _stage("support"):
@@ -67,8 +71,14 @@ async def _guard_operation(profile, manifest, entry, body, env, prepare=False):
     return tool
 
 
+def _guard_offer(manifest, tool):
+    """준비 경로가 받은 도구가 상품 고르기 카드 도구(`execution_guard.offer_tool`)인가."""
+    guard = manifest.get("execution_guard") or {}
+    return tool is not None and guard.get("offer_tool") == tool
+
+
 async def _run_connector_prepare(manifest, tool, args, env, diagnostics=None):
-    """준비 도구를 부른다. `diagnostics` 는 자식의 진단 줄을 더할 profile 디렉터리다(`child_errlog`)."""
+    """준비 도구를 부른다. 상품 고르기 카드 도구면 그 도구를 받은 인자 그대로 부른다. `diagnostics` 는 자식의 진단 줄을 더할 profile 디렉터리다(`child_errlog`)."""
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
     server = manifest["server"]
@@ -79,11 +89,13 @@ async def _run_connector_prepare(manifest, tool, args, env, diagnostics=None):
                 listed = await session.list_tools()
                 targets = [item for item in listed.tools if _hermes_tool_name(manifest["mcp_server"], item.name)
                            == _hermes_tool_name(manifest["mcp_server"], tool)]
-                prepares = [item for item in listed.tools if item.name == manifest["execution_guard"]["prepare_tool"]]
+                offer = _guard_offer(manifest, tool)
+                name = tool if offer else manifest["execution_guard"]["prepare_tool"]
+                prepares = [item for item in listed.tools if item.name == name]
                 if (len(targets) != 1 or targets[0].name != tool or len(prepares) != 1
                         or prepares[0].annotations is None or prepares[0].annotations.read_only_hint is not True):
                     return None
-                return await session.call_tool(prepares[0].name, {"v": 1, "tool": tool, "args": args})
+                return await session.call_tool(prepares[0].name, args if offer else {"v": 1, "tool": tool, "args": args})
 
 
 def _prepare_answer(result, args, manifest, tool, env):
@@ -107,6 +119,9 @@ def _prepare_answer(result, args, manifest, tool, env):
             from .connector_guard_validation import _same_json
             _require(all(_same_json(payload, value) for value in parsed))
     with _stage("prepare_result"):
+        if _guard_offer(manifest, tool):
+            from .connector_offer_validation import _offer_result
+            return {"ok": True, "result": _offer_result(payload)}
         return {"ok": True, "result": _prepare_result(payload, args, manifest, tool, env)}
 
 
