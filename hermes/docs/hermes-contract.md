@@ -1040,7 +1040,7 @@ result, usage = await asyncio.get_running_loop().run_in_executor(None, _run_sync
 
 `None` 은 그 event loop 의 기본 executor 를 쓰라는 뜻이다.
 Hermes 는 그 executor 를 만들지도 크기를 정하지도 않으므로 Python 의 기본값이 그대로 쓰인다.
-기본값은 `min(32, os.process_cpu_count() + 4)` 다. Hermes 이미지의 Python 3.13 에서 `ThreadPoolExecutor` 가 이 식을 쓴다.
+기본값은 `min(32, os.process_cpu_count() + 4)` 다. Hermes 이미지의 Python 3.13 에서 `ThreadPoolExecutor` 가 이 식을 쓴다. <!-- version-ok: Hermes 이미지 안의 Python 에서 확인한 기록 -->
 
 **`os.process_cpu_count()` 는 CPU affinity 를 보고, 컨테이너의 `cpus` 는 여기에 들어가지 않는다.**
 Docker 의 `cpus` 는 affinity 를 줄이지 않고 CPU 시간 할당량만 정한다. 그래서 affinity 는 호스트 코어 수 그대로다.
@@ -2837,7 +2837,7 @@ tag가 가리키는 commit은 `hermes_contract.py`의 `HERMES_COMMIT`으로 고�
 | 승인 사건 | Runs 승인 callback이 공통 `_approval_request_event`를 사용한다. command 가림과 봉투, choices의 의미는 유지한다 | [api_server.py](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/gateway/platforms/api_server.py) |
 | 대시보드 내부 지점 | ADR-088의 import·인자, 요청마다 middleware import, route와 session 칸을 유지한다. 도구·스킬 live reload와 unattended 승인 경계도 source 계약을 통과한다 | `test_hermes_contract.py`와 [plugins.py](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/hermes_cli/plugins.py) |
 | profile·plugin | 외부 plugin을 profile별 별도 host에 올리는 `plugins.isolation: host`를 추가했다. 기본은 `in_process`다. host는 dashboard auth provider 등록을 지원하지 않으므로 이 plugin은 기존 in-process 적재를 사용한다. provider 등록은 launch scope에서만 허용한다 | [plugin_isolation.py](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/hermes_cli/plugin_isolation.py), `PluginContext.register_dashboard_auth_provider` |
-| 의존성 | core 의존성에 Python 3.14 조건을 붙이고 YAML을 ruamel 기반으로 바꿨다. Pillow 12.3.0과 MCP extra의 mcp 2.0.0 pin은 유지한다. 우리 plugin은 기존 PyYAML 6.0.3을 유지한다 | [pyproject.toml](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/pyproject.toml) |
+| 의존성 | core 의존성에 Python 3.14 조건을 붙이고 YAML을 ruamel 기반으로 바꿨다. Pillow 12.3.0과 MCP extra의 mcp 2.0.0 pin은 유지한다. 우리 plugin은 기존 PyYAML 6.0.3을 유지한다 | [pyproject.toml](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/pyproject.toml) | <!-- version-ok: Hermes 올리기의 의존성 변경 기록 -->
 | 설정·DB | config migration 47~50은 기존 기본 compression 상한·sandbox image·Vercel runtime 값과 퇴역한 tirith 설정을 정리한다. session DB schema는 30에서 31로 오른다. 이미지 되돌리기만으로 저장 상태가 복구되지는 않는다 | [config_migrations.py](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/hermes_cli/config_migrations.py), [hermes_state_common.py](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/hermes_state_common.py) |
 
 Control Plane은 `id:`, `seq`와 `replay.truncated`를 무시하고 기존 사건을 읽는다.
@@ -3192,6 +3192,6 @@ Authorization, secret, ticket, 계좌번호 원문과 upstream 오류 본문은 
 ## 카탈로그의 도구 상세 설명과 요약
 
 `/api/connectors/catalog`의 schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`는 선택 평문이다. 원문 선언에서 별도 `tool_descriptions`와 `tool_summaries`로 정규화한 뒤 응답에만 합친다. 정책 dict에는 넣지 않으며, 누락하거나 표시 계약을 어긴 값은 응답에서 생략한다. 표시 문자·길이 계약과 SDK 정본 연결은 [플러그인 연결](../../docs/features/connectors/connector/README.md)의 「도구 이름과 요약」이 갖는다.
-`/api/connectors/catalog` 의 `transport` 는 MCP 서버 정의의 `type`(없으면 `stdio`, 원격은 `http`)을 그대로 낸다. Hermes 가 stdio 서버를 자식으로 띄우고 http 서버에는 직접 붙는다는 이 문서의 "MCP 프로세스의 환경 값", "원격 MCP 연결의 keepalive 와 쉬기" 에 기대어, Control Plane 이 로컬 플러그인에는 값 받기 주소를, 원격 플러그인에는 값을 설치 본문에 넣는다. 칸의 뜻은 [`dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 "카탈로그 응답" 이 갖는다.
+`/api/connectors/catalog` 의 `transport` 는 MCP 서버 정의의 `type`(없으면 `stdio`, 원격은 `http`)을 그대로 낸다. Hermes 가 stdio 서버를 자식으로 띄우고 http 서버에는 직접 붙는다는 이 문서의 "MCP 프로세스의 환경 값", "원격 MCP 연결의 keepalive 와 쉬기" 에 기대어, Control Plane 이 로컬 플러그인에는 값 받기 주소를, 칸 있는 원격 플러그인에는 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`)를 설치 본문에 넣는다. 칸 없는 원격 플러그인과 마지막 목록이 없는 옛 원격 연결은 지금처럼 값을 넣는다. 칸의 뜻은 [`dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 "카탈로그 응답" 이 갖는다.
 
 원문 전체 canonical SHA와 호환 순서는 [플러그인 도구 정책](../../docs/features/connectors/connector-policy/README.md)의 「표시 메타데이터와 보호 해시」가 갖는다. 카탈로그 읽기는 MCP 프로세스나 서비스 API를 시작하지 않는다.

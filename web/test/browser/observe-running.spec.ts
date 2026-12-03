@@ -150,13 +150,12 @@ test("다른 창에서 답하는 중이면 기다리는 표시와 중지를 보�
   const conversationId = await startHeldTurn(page, hermes, "다른 창 보기 검사");
   try {
     const other = await openOtherWindow(context, conversationId);
-    const notice = other.getByTestId("observing-notice");
-    await expect(notice).toBeVisible();
-    await expectAlignedWithMessageColumn(other, notice);
     // 붙잡힌 run 이 이미 사건을 남겼으면 작업 과정이, 아니면 기다리는 점이 보인다. 어느 쪽이든 기다리는 표시다.
     await expect(other.getByLabel(/답을 준비하고 있어요/)
       .or(other.locator('[data-testid="activity-block"][data-mode="live"]')).first()).toBeVisible();
     await expect(composer(other).getByRole("button", { name: "중지" })).toBeEnabled({ timeout: 10_000 });
+    // 다른 창이 보낸 turn 을 볼 때는 안내 줄을 보이지 않는다(사용자 결정 2026-12-03).
+    await expect(other.getByTestId("observing-notice")).toHaveCount(0);
     // 보는 창의 입력창도 잠기지 않는다. 보내기는 중지 옆에 그대로 있다.
     await expect(composer(other).getByRole("button", { name: "보내기" })).toBeVisible();
 
@@ -173,10 +172,8 @@ test("다른 창에서 중지하면 두 창 모두 중지된 답을 본다", asy
   const conversationId = await startHeldTurn(page, hermes, "다른 창 중지 검사");
   try {
     const other = await openOtherWindow(context, conversationId);
-    await expect(other.getByTestId("observing-notice")).toBeVisible();
-    const stop = composer(other).getByRole("button", { name: "중지" });
-    await expect(stop).toBeEnabled({ timeout: 10_000 });
-    await stop.click();
+    await expect(composer(other).getByRole("button", { name: "중지" })).toBeEnabled({ timeout: 10_000 });
+    await composer(other).getByRole("button", { name: "중지" }).click();
     await expect(other.getByTestId("stopped-mark")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("stopped-mark")).toBeVisible({ timeout: 30_000 });
     await expect(other.getByTestId("observing-notice")).toHaveCount(0);
@@ -189,15 +186,14 @@ test("도는 turn 조회가 이어 실패하면 오류 없이 기다리는 표�
   const conversationId = await startHeldTurn(page, hermes, "다른 창 이어 실패 검사");
   try {
     const other = await openOtherWindow(context, conversationId);
-    await expect(other.getByTestId("observing-notice")).toBeVisible();
+    await expect(composer(other).getByRole("button", { name: "중지" })).toBeEnabled({ timeout: 10_000 });
     await other.route(`**/api/chat/conversations/${conversationId}/running`, (route) => route.fulfill({
       status: 503,
       contentType: "application/json",
       body: JSON.stringify({ code: "HERMES_UNAVAILABLE", message: FAILED_RUNNING_MESSAGE }),
     }));
     // 세 번 이어 실패해야 거두므로 주기 세 번보다 넉넉히 기다린다.
-    await expect(other.getByTestId("observing-notice")).toHaveCount(0, { timeout: OBSERVE_INTERVAL_MS * 3 + 10_000 });
-    await expect(composer(other).getByRole("button", { name: "중지" })).toHaveCount(0);
+    await expect(composer(other).getByRole("button", { name: "중지" })).toHaveCount(0, { timeout: OBSERVE_INTERVAL_MS * 3 + 10_000 });
     await expect(other.getByText("연결할 수 없어요. 잠시 뒤 다시 시도해 주세요.")).toHaveCount(0);
     await expect(other.getByText(FAILED_RUNNING_MESSAGE)).toHaveCount(0);
     await expect(other.getByTestId("turn-error")).toHaveCount(0);
@@ -210,7 +206,7 @@ test("보는 동안 대화가 지워지면 대화를 찾을 수 없다는 화면
   const conversationId = await startHeldTurn(page, hermes, "다른 창 대화 지움 검사");
   try {
     const other = await openOtherWindow(context, conversationId);
-    await expect(other.getByTestId("observing-notice")).toBeVisible();
+    await expect(composer(other).getByRole("button", { name: "중지" })).toBeEnabled({ timeout: 10_000 });
     await other.route(`**/api/chat/conversations/${conversationId}/running`, (route) => route.fulfill({
       status: 404,
       contentType: "application/json",
@@ -251,7 +247,7 @@ test("보는 중에 다른 대화로 옮기면 입력창이 풀리고 옮기기 
   try {
     const other = await openOtherWindow(context, conversationId);
     const runningRequests = countRunningRequests(other, conversationId);
-    await expect(other.getByTestId("observing-notice")).toBeVisible();
+    await expect(composer(other).getByRole("button", { name: "중지" })).toBeEnabled({ timeout: 10_000 });
 
     await other.getByRole("navigation", { name: "주요 화면" }).getByRole("link", { name: "설정" }).click();
     await other.getByRole("navigation", { name: "설정 메뉴" }).getByRole("link", { name: "지난 대화" }).click();
@@ -274,9 +270,10 @@ test("보낸 창을 새로 고치면 기다리는 표시를 보이고 끝나면 
   await startHeldTurn(page, hermes, "새로 고친 창 보기 검사");
   try {
     await page.reload();
-    await expect(page.getByTestId("observing-notice")).toBeVisible();
     await expect(page.getByLabel(/답을 준비하고 있어요/)
       .or(page.locator('[data-testid="activity-block"][data-mode="live"]')).first()).toBeVisible();
+    // 새로 고친 창은 자기가 보낸 turn 인지 몰라 다른 창과 같이 안내 줄 없이 기다린다.
+    await expect(page.getByTestId("observing-notice")).toHaveCount(0);
     await expect(page.getByTestId("no-answer")).toHaveCount(0);
     await expect(page.getByTestId("turn-error")).toHaveCount(0);
 
@@ -318,12 +315,11 @@ test("보낸 창의 스트림이 끊겨도 turn 이 돌면 기다리는 표시�
   }
 });
 
-test("다른 창에서 중지를 못 하면 오류 안내와 기다리는 안내가 메시지 열에 맞는다", async ({ context, page, hermes }) => {
+test("다른 창에서 중지를 못 하면 오류 안내가 메시지 열에 맞는다", async ({ context, page, hermes }) => {
   const conversationId = await startHeldTurn(page, hermes, "다른 창 중지 실패 정렬 검사");
   try {
     const other = await openOtherWindow(context, conversationId);
-    const observingNotice = other.getByTestId("observing-notice");
-    await expect(observingNotice).toBeVisible();
+    await expect(composer(other).getByRole("button", { name: "중지" })).toBeEnabled({ timeout: 10_000 });
     await other.route("**/api/chat/executions/*/stop", (route) => route.fulfill({
       status: 503,
       contentType: "application/json",
@@ -334,9 +330,8 @@ test("다른 창에서 중지를 못 하면 오류 안내와 기다리는 안내
 
     const errorNotice = other.locator('[data-slot="notice"][data-variant="error"]');
     await expect(errorNotice).toBeVisible();
-    await expect(observingNotice).toBeVisible();
+    await expect(other.getByTestId("observing-notice")).toHaveCount(0);
     await expectAlignedWithMessageColumn(other, errorNotice);
-    await expectAlignedWithMessageColumn(other, observingNotice);
   } finally {
     await releaseAndSettle(page, hermes);
   }

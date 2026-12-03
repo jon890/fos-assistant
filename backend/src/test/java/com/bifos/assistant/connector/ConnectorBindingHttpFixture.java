@@ -106,6 +106,9 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
         }).when(hermes).putVault(anyString(), anyString(), any());
         when(hermes.call(anyString(), anyString(), any(), nullable(String.class))).thenAnswer(invocation -> actual.call(
             invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3)));
+        when(hermes.call(anyString(), anyString(), any(), nullable(String.class), nullable(String.class))).thenAnswer(invocation -> actual.call(
+            invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3),
+            invocation.getArgument(4)));
         when(hermes.callWithVault(anyString(), anyString(), anyString(), nullable(String.class))).thenAnswer(invocation -> actual.callWithVault(
             invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3)));
     }

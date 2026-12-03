@@ -30,7 +30,7 @@ export type RunningTurn = {
 /**
  * 도는 turn 을 보고 있는 대화와, 보기 시작할 때의 선택 판이다.
  *
- * <p>`sentHere` 는 이 창이 보낸 turn 의 스트림이 끊겨 넘어온 것인지다. 안내 문구만 이 값으로 고른다.
+ * <p>`sentHere` 는 이 창이 보낸 turn 의 스트림이 끊겨 넘어온 것인지다. 끊김 안내 줄은 이 값이 참일 때만 보인다.
  */
 export type ObservedTurn = {
   conversationId: string;

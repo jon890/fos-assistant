@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "bun run scripts/build.ts",
+    "build": "bun run ../plugin-build.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun run build && bun test ./src ./tests ./scripts",
-    "check:bundle": "bun run build && bun run scripts/check-bundle.ts"
+    "check:bundle": "bun run build && bun run ../plugin-check-bundle.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

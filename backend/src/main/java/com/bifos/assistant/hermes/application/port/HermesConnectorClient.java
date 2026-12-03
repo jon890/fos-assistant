@@ -176,25 +176,39 @@ public interface HermesConnectorClient {
     }
 
     /**
-     * 바인딩 설치에 값의 자리를 알리는 칸이다(docs/features/platform/user-secret-store/design.md 의 「실행기 정의」). 둘 가운데 하나만 있다.
+     * 바인딩 설치에 값의 자리를 알리는 칸이다(docs/features/platform/user-secret-store/design.md 의 「실행기 정의」, 「PR3 원격 중계」). 셋 가운데
+     * 하나만 있다.
      *
      * @param valuesUrl 로컬 플러그인의 값 받기 주소. 대시보드가 값 없는 중계 정의를 쓴다
-     * @param values 원격 플러그인의 칸 값. 대시보드가 {@code .env} 사본을 쓴다(PR3 전까지)
+     * @param values 칸 없는 원격 플러그인의 값(빈 값). 대시보드가 지금처럼 원격 정의를 쓴다
+     * @param relayUrl 칸 있는 원격 플러그인의 Control Plane 중계 주소. 대시보드가 헤더 없는 중계 정의를 쓰고 {@code .env} 사본을 지운다
      */
-    record BindValues(String valuesUrl, Map<String, String> values) {
+    record BindValues(String valuesUrl, Map<String, String> values, String relayUrl) {
 
         public BindValues {
-            if ((valuesUrl == null) == (values == null)) {
-                throw new IllegalArgumentException("exactly one of valuesUrl and values is required");
+            int given = (valuesUrl == null ? 0 : 1) + (values == null ? 0 : 1) + (relayUrl == null ? 0 : 1);
+            if (given != 1) {
+                throw new IllegalArgumentException("exactly one of valuesUrl, values and relayUrl is required");
             }
             values = values == null ? null : Map.copyOf(values);
+        }
+
+
+        public BindValues(String valuesUrl, Map<String, String> values) {
+            this(valuesUrl, values, null);
+        }
+
+
+        /** 칸 있는 원격 플러그인의 중계 주소로 설치한다. */
+        public static BindValues relay(String relayUrl) {
+            return new BindValues(null, null, relayUrl);
         }
 
 
         /** 값을 문자열 표현에 넣지 않는다. */
         @Override
         public String toString() {
-            return valuesUrl != null ? "BindValues[valuesUrl]" : "BindValues[values]";
+            return valuesUrl != null ? "BindValues[valuesUrl]" : relayUrl != null ? "BindValues[relayUrl]" : "BindValues[values]";
         }
     }
 

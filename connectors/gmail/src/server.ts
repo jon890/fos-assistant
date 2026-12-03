@@ -7,6 +7,7 @@ import {
   proxyFreeEnvironment,
   isSupportedBunVersion,
 } from "./runtime.ts";
+import { MINIMUM_BUN_VERSION } from "./constants.ts";
 import { createToolRegistration } from "./tool-registration.ts";
 import { registerReadTools } from "./read-tools.ts";
 import { registerDraftTool, registerSendTools } from "./mail-tools.ts";
@@ -59,7 +60,7 @@ export async function runGmailServer(options: GmailOptions = {}) {
 if (import.meta.main) {
   if (!isSupportedBunVersion(Bun.version)) {
     process.stderr.write(
-      `GMAIL_MCP_UNSUPPORTED_BUN_VERSION: expected Bun 1.3.14 or later, got ${Bun.version}\n`,
+      `GMAIL_MCP_UNSUPPORTED_BUN_VERSION: expected Bun ${MINIMUM_BUN_VERSION.join(".")} or later, got ${Bun.version}\n`,
     );
     process.exitCode = 1;
   } else {
