@@ -200,7 +200,7 @@ public class MemoryCaptureService {
         if (row.replacedMemoryIds().isEmpty() || memory.status() != MemoryStatus.PROPOSED) {
             return row.replacedMemoryIds();
         }
-        return replacements.replaceable(user, MemoryAccess.owner(), row.replacedMemoryIds(), memory.id());
+        return replacements.stillReplaceable(user, memory, row.replacedMemoryIds());
     }
 
 

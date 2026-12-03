@@ -127,6 +127,28 @@ public class MemoryReplacements {
     }
 
 
+    /**
+     * 받아들이기 전 제안이 지금 대신할 수 있는 번호다. 제안 카드가 대신할 옛 항목의 제목을 보일 때 쓴다. 지식 문서 제안은 주인의 받아들인 지식 문서이고 대체되지
+     * 않은 줄만, 그 밖의 제안은 {@link #replaceable} 의 판정을 주인의 범위로 본다.
+     */
+    public List<Long> stillReplaceable(CurrentUser user, Memory proposal, Collection<Long> ids) {
+        if (proposal.entryType() != MemoryEntryType.DOCUMENT) {
+            return replaceable(user, MemoryAccess.owner(), ids, proposal.id());
+        }
+        return memories.findAllById(ids).stream()
+            .filter(memory -> memory.scope() == MemoryScope.USER
+                && Objects.equals(memory.ownerUserId(), user.id())
+                && memory.entryType() == MemoryEntryType.DOCUMENT
+                && MemoryCollection.KNOWLEDGE.key().equals(memory.collection())
+                && memory.status() == MemoryStatus.ACCEPTED
+                && memory.supersededByMemoryId() == null
+                && !memory.id().equals(proposal.id()))
+            .map(Memory::id)
+            .sorted()
+            .toList();
+    }
+
+
     /** 번호들 가운데 요청자가 지금 읽을 수 있고 풀리는 기억의 지금 제목을 번호 순으로 낸다. */
     public Map<Long, String> titlesOf(CurrentUser user, Collection<Long> ids) {
         if (ids.isEmpty()) {

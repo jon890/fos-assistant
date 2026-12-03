@@ -132,7 +132,8 @@ public class KnowledgeDocuments {
                 request.externalRead(), List.of());
             return new KnowledgeResult(Outcome.UPDATED, target.id());
         }
-        return propose(user, request.title(), request.content(), null, MemoryRetrieval.SEARCH, "update:" + target.id() + ":" + target.revision(),
+        // 보관한 문서를 고치는 제안은 보관한 채로 둔다. 받아들이는 순간 본문 수정이 문서를 되살리지 않게 한다
+        return propose(user, request.title(), request.content(), null, target.retrieval(), "update:" + target.id() + ":" + target.revision(),
             target, request.executionId(), request.conversationId(), request.externalRead(), Outcome.UPDATE_PROPOSED);
     }
 

@@ -277,4 +277,31 @@ class KnowledgeDocumentsTest {
         assertThat(knowledge.write(DAD, new KnowledgeWriteRequest("goal-9", "목표 9", "본문 9", null, execution, 77L, true, false)).outcome())
             .isEqualTo(Outcome.TOO_MANY);
     }
+
+
+    @Test
+    @DisplayName("고치기 제안 카드는 대신할 지식 문서의 제목을 보인다")
+    void updateProposalShowsReplacedTitle() {
+        Long old = write("moving", "이사 준비", "다음 달 15일 이사", null, true).memoryId();
+        Long proposed = write(null, "이사 준비 바뀜", "다음 달 20일 이사", old, false).memoryId();
+
+        assertThat(captureService.capturesOf(DAD, 77L))
+            .filteredOn(captured -> captured.memory().id().equals(proposed))
+            .singleElement()
+            .satisfies(captured -> assertThat(captured.replacedTitles()).containsExactly("이사 준비"));
+    }
+
+
+    @Test
+    @DisplayName("보관한 문서의 고치기 제안을 받아들여도 보관한 채로 남는다")
+    void updateProposalKeepsArchive() {
+        Long old = write("moving", "이사 준비", "다음 달 이사", null, true).memoryId();
+        archive(old, true);
+
+        Long proposed = write(null, "이사 준비", "이사 끝, 정산만 남음", old, false).memoryId();
+        memories.accept(DAD, proposed);
+
+        assertThat(memory(proposed).retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+        assertThat(context()).doesNotContain("이사 준비");
+    }
 }
