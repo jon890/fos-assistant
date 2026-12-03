@@ -226,6 +226,25 @@ class DeployCheckApiTest {
 
 
     @Test
+    @DisplayName("실행 슬롯을 쥔 평가가 돌아도 배포 뒤 확인은 202 로 새로 시작하고 슬롯은 평가 줄에 남는다")
+    void deployCheckIgnoresQualitySlot() throws Exception {
+        evaluationUser();
+        QualityRun eval = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
+            Instant.now());
+        eval.occupySlot();
+        Long evalId = runs.save(eval).id();
+
+        HttpResponse<String> started = api("POST", CHECKS, admin);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(30));
+
+        assertThat(started.statusCode()).isEqualTo(202);
+        assertThat(json.readTree(started.body()).path("publicId").asString()).isNotEqualTo(runs.findById(evalId).orElseThrow().publicId().toString());
+        assertThat(runs.findById(evalId).orElseThrow().holdsSlot()).isTrue();
+        assertThat(runs.findAll()).hasSize(2);
+    }
+
+
+    @Test
     @DisplayName("서버가 다시 떠도 도는 평가 줄은 배포 뒤 확인 처리가 바꾸지 않고 알림도 남기지 않는다")
     void restartLeavesEvalRunsAlone() {
         QualityRun eval = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 1, EvalResult.started("MEDIUM", List.of("service-concepts")),

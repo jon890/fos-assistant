@@ -1,4 +1,4 @@
-## ADR-20261026 / plugin-standard-format: 플러그인은 Claude Code·Codex 플러그인 형식을 그대로 읽고, assistant 전용 정보는 `assistant.json` 하나에 덧붙인다
+## ADR-20261026 / plugin-standard-format: 플러그인은 Claude Code, Codex 플러그인 형식을 그대로 읽고, assistant 전용 정보는 `assistant.json` 하나에 덧붙인다
 
 - **status**: `accepted`
 - Date: 2026-10-26
