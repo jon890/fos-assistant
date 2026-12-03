@@ -603,6 +603,20 @@ class ConnectorSecretMigrationTest {
 
 
     @Test
+    @DisplayName("카탈로그를 읽지 못한 주기는 마지막 목록만 빈 연결까지 건너뜀으로 세고 줄에 카탈로그 못 읽음을 붙여, 남음 0 으로 읽히지 않는다")
+    void unreadableCatalogIsMarkedInTheLog(CapturedOutput output) {
+        copiedRemoteConnection(user());
+        when(connector.readCatalog()).thenThrow(new IllegalStateException("catalog down"));
+
+        SecretMigrationCounts counts = migration.runOnce();
+
+        assertThat(counts).isEqualTo(new SecretMigrationCounts(0, 0, 0, 0, 1, 0, 0, 0));
+        verify(dashboard, never()).export(anyString(), anyString(), anyList());
+        assertThat(output.getOut()).contains("남음 0, 건너뜀 1, 카탈로그 없음 0, 지운 파일 0, 정의 바꿈 0, 카탈로그 못 읽음");
+    }
+
+
+    @Test
     @DisplayName("기동 때는 대상이 없어도 남음 0 과 카탈로그 없음 0 을 담은 수를 남기고, 예약 주기는 대상이 없으면 남기지 않는다")
     void startupAlwaysLogsTheCounts(CapturedOutput output) {
         // 이 테스트가 컨텍스트를 처음 띄웠으면 그 기동의 줄이 앞에 있다. 그 뒤의 출력만 본다.

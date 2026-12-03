@@ -171,7 +171,7 @@ public class ConnectorSecretMigration {
             candidates.addAll(unrelayed);
         }
         if (candidates.isEmpty()) {
-            return report(new SecretMigrationCounts(0, 0, 0, 0, 0, 0, 0, 0), alwaysLog);
+            return report(new SecretMigrationCounts(0, 0, 0, 0, 0, 0, 0, 0), alwaysLog, false);
         }
         final Map<String, ConnectorManifest> manifests;
         try {
@@ -179,8 +179,9 @@ public class ConnectorSecretMigration {
                 .collect(Collectors.toMap(ConnectorManifest::id, Function.identity(), (left, right) -> left));
         } catch (RuntimeException ex) {
             log.warn("연결 값 옮기기: 카탈로그를 읽지 못해 건너뛴다: {}", ex.getClass().getSimpleName());
-            // 뒤 조회만의 연결은 대상인지 알 수 없어 앞 조회의 수만 남은 대상으로 센다.
-            return report(new SecretMigrationCounts(0, 0, 0, first.size(), first.size(), 0, 0, 0), alwaysLog);
+            // 뒤 조회만의 연결은 대상인지 알 수 없어 앞 조회의 수만 남은 대상으로 세고, 후보 모두를 건너뜀으로 센다. 남음이 0 이어도
+            // 대상을 세지 못한 주기라 줄에 그 표시를 넣는다. 운영이 이 줄을 남은 대상 0 으로 읽지 않게 하려는 것이다.
+            return report(new SecretMigrationCounts(0, 0, 0, first.size(), candidates.size(), 0, 0, 0), true, true);
         }
         int[] counts = new int[Outcome.values().length];
         int[] files = new int[2];
@@ -215,19 +216,23 @@ public class ConnectorSecretMigration {
         int done = counts[Outcome.MOVED.ordinal()] + counts[Outcome.ALREADY.ordinal()];
         return report(new SecretMigrationCounts(counts[Outcome.MOVED.ordinal()], counts[Outcome.ALREADY.ordinal()],
             counts[Outcome.MISMATCH.ordinal()], targets - done, counts[Outcome.SKIPPED.ordinal()], catalogMissing, files[0], files[1]),
-            alwaysLog);
+            alwaysLog, false);
     }
 
 
-    /** 수를 남긴다. 대상도 카탈로그 없음도 없으면 {@code alwaysLog} 일 때만 남긴다. 플러그인 id 와 값은 쓰지 않는다. */
-    private static SecretMigrationCounts report(SecretMigrationCounts result, boolean alwaysLog) {
+    /**
+     * 수를 남긴다. 대상도 카탈로그 없음도 없으면 {@code alwaysLog} 일 때만 남긴다. 플러그인 id 와 값은 쓰지 않는다.
+     *
+     * @param catalogUnreadable 카탈로그를 읽지 못해 대상을 세지 못했다. 줄 끝에 그 표시를 붙인다
+     */
+    private static SecretMigrationCounts report(SecretMigrationCounts result, boolean alwaysLog, boolean catalogUnreadable) {
         boolean empty = result.moved() + result.already() + result.remaining() + result.catalogMissing() == 0;
         if (empty && !alwaysLog) {
             return result;
         }
-        log.info("연결 값 옮기기: 옮김 {}, 이미 옮김 {}, 대조 실패 {}, 남음 {}, 건너뜀 {}, 카탈로그 없음 {}, 지운 파일 {}, 정의 바꿈 {}",
+        log.info("연결 값 옮기기: 옮김 {}, 이미 옮김 {}, 대조 실패 {}, 남음 {}, 건너뜀 {}, 카탈로그 없음 {}, 지운 파일 {}, 정의 바꿈 {}{}",
             result.moved(), result.already(), result.mismatch(), result.remaining(), result.skipped(), result.catalogMissing(),
-            result.purged(), result.redefined());
+            result.purged(), result.redefined(), catalogUnreadable ? ", 카탈로그 못 읽음" : "");
         if (result.redefined() > 0) {
             log.warn("연결 값 옮기기가 바인딩 정의를 바꿨다. gateway 재시작이 필요하다");
         }
