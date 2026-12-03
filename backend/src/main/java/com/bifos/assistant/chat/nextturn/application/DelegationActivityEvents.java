@@ -29,8 +29,10 @@ final class DelegationActivityEvents {
         String phase,
         Long durationMs,
         Boolean failed,
-        ConnectorToolName connector) {
-        return new ChatEvent(TYPE, null, toolName, detail, conversationId, null, delegation.executionId(), null, null,
+        ConnectorToolName connector,
+        boolean blocked) {
+        return new ChatEvent(TYPE, null, toolName, detail, conversationId, null, delegation.executionId(),
+            blocked ? ChatEvent.BLOCKED : null, null,
             phase, durationMs, failed, null, null, null, null, null, null, null, null, delegation, null, null, null,
             connector, null);
     }

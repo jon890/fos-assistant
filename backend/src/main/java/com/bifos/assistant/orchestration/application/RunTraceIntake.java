@@ -156,6 +156,10 @@ public class RunTraceIntake {
             return null;
         }
         String stripped = value.strip();
+        // Control Plane 이 막은 줄의 표시와 같은 값은 plugin 기록으로 받지 않는다. 실행한 뒤 실패한 줄이 막힌 줄로 보이지 않게 한다.
+        if (ExecutionEvent.BLOCKED_ERROR_TYPE.equals(stripped)) {
+            return "plugin_" + stripped;
+        }
         return stripped.length() <= ExecutionEvent.ERROR_TYPE_LIMIT
             ? stripped
             : stripped.substring(0, ExecutionEvent.ERROR_TYPE_LIMIT);
