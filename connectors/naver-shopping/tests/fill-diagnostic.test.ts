@@ -286,7 +286,7 @@ test("알 수 없는 예외는 예외 종류 이름만 남기고 메시지를 �
   expect(written.join("")).not.toContain("합성");
 });
 
-test("구매 단추 대기 실패에 화면 모양과 크기를 남긴다", async () => {
+test("구매 단추 대기 실패에 화면 모양과 크기를 남긴다. 채우기 탭도 FHD 크기를 건다", async () => {
   const { ticket } = await fill({
     product: PLAIN_PRODUCT,
     responsive: true,
@@ -301,7 +301,7 @@ test("구매 단추 대기 실패에 화면 모양과 크기를 남긴다", asyn
     tool: "fill_checkout",
     stage: "buy_ready.failed",
     code: "naver_shopping_checkout_failed",
-    missing: ["layout_unknown", "viewport_780x900"],
+    missing: ["layout_unknown", "viewport_1920x1080"],
     at: expect.stringMatching(RUN_TIME),
     run: runOf(ticket),
     options: "0",
