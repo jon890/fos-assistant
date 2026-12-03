@@ -539,7 +539,7 @@ plugin은 requestId를 만들거나 교체하지 않으며 같은 전송 재시�
 
 준비할 것이다.
 
-- Hermes v0.21.5 와 그 profile 에 켠 플러그인. 그 profile 을 가리키는 GROUP 에이전트 하나
+- 고정한 Hermes(`hermes/tests/hermes_contract.py` 의 `HERMES_VERSION`)와 그 profile 에 켠 플러그인. 그 profile 을 가리키는 GROUP 에이전트 하나
 - 그 profile 에 묶인 토큰. 사용자 A 와 B 가 각자 볼 수 있는 USER Memory 하나씩. 둘 다 제목만 싣는 색인 항목이다
 - 플러그인의 `pre_tool_call` 이 받은 `session_id`, 사슬로 찾은 `root_session_id`, `tool_call_id` 를 로그에 남기게 한 상태. 서명과 토큰은 남기지 않는다
 
@@ -688,7 +688,7 @@ hook 은 결과 줄이 부모 session 에 남기 전에 불린다([`hermes/docs/
 
 ##### 하위 에이전트를 실제로 확인하는 절차
 
-환경과 실행 방법은 `fos-home-infra` 가 갖는다. 일회용 Hermes v0.21.5 에서 본다.
+환경과 실행 방법은 `fos-home-infra` 가 갖는다. 고정한 Hermes 버전(`hermes/tests/hermes_contract.py` 의 `HERMES_VERSION`)의 일회용 Hermes 에서 본다.
 
 | 순서 | 할 것 | 기대하는 것 |
 | --- | --- | --- |
