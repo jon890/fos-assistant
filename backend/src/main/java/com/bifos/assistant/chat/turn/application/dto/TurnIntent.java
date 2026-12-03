@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.application.dto;
 
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
 import com.bifos.assistant.context.application.dto.ContextItem;
 import com.bifos.assistant.context.application.dto.InstructionScope;
@@ -77,11 +78,19 @@ public sealed interface TurnIntent {
      * @param carriedMessageIds 그 가운데 이미 대화에 보인 steer 말풍선의 메시지 번호. 새 사용자 메시지를 만들지 않고 그 말풍선을 「다음 차례로
      * 넘어감」 으로 바꾼다(ADR-20261116 / run-steer)
      * @param questionText 새 사용자 메시지로 남길 글. null 이면 Hermes 에 보내는 글 그대로다. 빈 글이면 새 메시지를 만들지 않는다
+     * @param parts {@code questionText} 의 글마다 경계. 새 사용자 메시지에 적는다. 대기 줄에서 연 turn 이 아니면 null 이다
      */
-    record Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText) implements TurnIntent {
+    record Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts)
+        implements
+            TurnIntent {
         public Fresh {
             pendingIds = List.copyOf(pendingIds);
             carriedMessageIds = List.copyOf(carriedMessageIds);
+        }
+
+
+        public Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText) {
+            this(pendingIds, carriedMessageIds, questionText, null);
         }
 
 

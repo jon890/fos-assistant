@@ -276,7 +276,7 @@ public class ChatService {
             Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
             List<Long> ids = queue.ids();
             try {
-                TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText());
+                TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(), queue.questionParts());
                 ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle);
                 onEvent.accept(ChatTurnCompletion.eventOf(turn));
                 return;

@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.SteerChild;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -112,6 +113,12 @@ public class ChatMessage {
     @Column(name = "notification_id")
     @Getter
     private Long notificationId;
+
+    /** 대기 줄에서 합쳐 저장한 사용자 메시지면 글마다의 경계다(instant-bubble 설계). 다른 메시지와 읽지 못한 값은 null 이다. */
+    @Convert(converter = SentPartsConverter.class)
+    @Column(name = "sent_parts", updatable = false, columnDefinition = "TEXT")
+    @Getter
+    private SentParts sentParts;
 
 
     protected ChatMessage() {}
@@ -222,6 +229,13 @@ public class ChatMessage {
             this.replyAttachmentId = reply.attachmentId();
             this.replyArtifactId = reply.artifactId();
         }
+        return this;
+    }
+
+
+    /** 사용자 메시지에 글마다의 경계를 적는다. 처음 저장하기 전에만 부른다. */
+    public ChatMessage withSentParts(SentParts parts) {
+        this.sentParts = parts;
         return this;
     }
 

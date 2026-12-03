@@ -77,7 +77,7 @@ public class PendingMessageService {
         requireQueueable(conversation);
         boolean wantsSteer = steer.eligible(conversation, text, steerRequested);
         AtomicReference<Long> steeringId = new AtomicReference<>();
-        pendingMessages.change(conversation.id(), queue -> {
+        PendingMessages changed = pendingMessages.change(conversation.id(), queue -> {
             if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
                 throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
             }
@@ -95,7 +95,8 @@ public class PendingMessageService {
             steer.steer(conversation, steeringId.get(), text, user.id());
         }
         dispatcher.tryNext(conversation.id());
-        return queueOf(conversation.id());
+        // 다시 읽은 줄에서는 그 글이 이미 다음 turn 으로 빠졌을 수 있다. 화면이 방금 보낸 글을 놓치지 않게 따로 담는다.
+        return queueOf(conversation.id()).withAdded(changed.items().getLast());
     }
 
 

@@ -492,6 +492,8 @@ turn 잠금을 열 때 `USER_BUSY` 가 오면 대기 글을 빼지 않고 대기
 연속 거절이 `MAX_BUSY_RETRIES` 를 넘으면 `LONG_BUSY_RETRY` 간격으로 늦추고, 한 대화에 예약을 하나만 둔다. 한도는 [`docs/features/agent/execution/README.md`](../../agent/execution/README.md) 가 갖는다.
 
 대기 줄에서 보낸 글을 빼는 것과 `USER` 행을 저장하는 것은 `ChatTurnRouting.saveQuestion` 의 같은 트랜잭션이다.
+그 행에는 합친 글마다의 경계(대기 번호, 길이, 받은 시각)를 `sent_parts` 로 남기고 `user` 사건과 이력의 `parts` 로 내보낸다. 화면이 보낸 대로 말풍선을 나누는 데 쓴다([바로 올리는 말풍선](../instant-bubble/README.md)).
+`POST .../pending` 의 응답은 방금 더한 글을 `added` 로 따로 담는다. 응답 전에 그 글이 다음 turn 으로 빠졌어도 화면이 그 글을 안다.
 읽은 글 가운데 하나라도 줄에 없으면 읽은 뒤 취소됐다는 뜻이라, 되돌리고 대기 줄을 다시 읽어 합친다. 그 사이 더해진 글은 줄에 남아 다음 turn 으로 간다.
 글 번호는 줄 안의 마지막 번호보다 크고 받은 시각의 마이크로초 이상이다. 줄을 비운 뒤 더한 글이 이미 보낸 글의 번호를 받지 않아, 늦게 온 취소가 새 글을 지우지 않는다.
 

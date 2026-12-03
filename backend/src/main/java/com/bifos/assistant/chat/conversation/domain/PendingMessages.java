@@ -75,6 +75,20 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
+    /**
+     * {@link #questionText()} 에 들어간 글마다의 경계다. 줄 순서다. 그런 글이 없으면 null 이다.
+     *
+     * <p>글이 하나여도 낸다. 화면이 보낸 시각을 보인다(instant-bubble 스펙 DECISION20).
+     */
+    public SentParts questionParts() {
+        List<SentParts.Part> parts = items.stream()
+            .filter(item -> !item.carried())
+            .map(item -> new SentParts.Part(item.id(), item.content().length(), item.createdAt()))
+            .toList();
+        return parts.isEmpty() ? null : new SentParts(parts);
+    }
+
+
     public List<Long> ids() {
         return items.stream().map(PendingMessage::id).toList();
     }

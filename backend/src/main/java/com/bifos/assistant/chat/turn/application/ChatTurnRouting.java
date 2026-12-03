@@ -311,8 +311,9 @@ class ChatTurnRouting {
             ChatMessage saved = null;
             if (newQuestion) {
                 fillBlankTitle(conversation, questionText);
-                saved = messages.save(
-                    ChatMessage.fromUser(conversation.id(), user.id(), questionText, clock.instant()).replyTo(reply));
+                saved = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), questionText, clock.instant())
+                    .replyTo(reply)
+                    .withSentParts(fresh.parts()));
                 attachments.attach(saved.id(), conversation.id(), attachmentIds);
             }
             if (!carriedIds.isEmpty()) {
@@ -339,7 +340,7 @@ class ChatTurnRouting {
         }
         if (!pendingIds.isEmpty()) {
             if (question != null) {
-                onEvent.accept(ChatEvent.user(conversation.publicId(), question.id(), questionText));
+                onEvent.accept(ChatEvent.user(conversation.publicId(), question.id(), questionText, fresh.parts()));
             }
             onEvent.accept(ChatEvent.pending(conversation.publicId()));
         } else {

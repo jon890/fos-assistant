@@ -21,6 +21,8 @@ import com.bifos.assistant.chat.artifact.application.dto.PutFileDetail;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
@@ -108,6 +110,7 @@ public final class ChatDtos {
      * @param steer 도는 실행에 끼워 넣은 사용자 글이면 그 상태와 자식 종류(ADR-20261116 / run-steer). 아니면 null
      * @param nativeResult Hermes 내장 위임 결과 알림 줄이면 그 결과 상태(ADR-20261117 / native-delegation-wake). 아니면 null
      * @param reply 답장으로 보낸 사용자 메시지면 집은 것의 상자(스펙 chat-reference REQ6). 아니면 null
+     * @param parts 대기 줄에서 합쳐 저장한 사용자 메시지면 글마다의 대기 번호, 길이, 보낸 시각(instant-bubble 설계). 아니면 null
      */
     public record MessageView(
         Long id,
@@ -132,7 +135,8 @@ public final class ChatDtos {
         SteerView steer,
         NativeResultView nativeResult,
         ReplyView reply,
-        RoomNoticeLink notice) {
+        RoomNoticeLink notice,
+        List<SentParts.Part> parts) {
     }
 
     /**
@@ -216,11 +220,16 @@ public final class ChatDtos {
     }
 
     /** @param held 멈춰 두었다. 사용자가 「보내기」 를 누를 때까지 보내지 않는다 */
-    public record PendingQueueView(boolean held, List<PendingMessageView> items) {
+    /** @param added 대기 저장 응답에만 있는 방금 더한 글. 응답의 줄에서 이미 빠졌어도 화면이 그 글을 안다(instant-bubble 설계) */
+    public record PendingQueueView(
+        boolean held,
+        List<PendingMessageView> items,
+        @JsonInclude(JsonInclude.Include.NON_NULL) PendingMessageView added) {
         public static PendingQueueView from(PendingQueue queue) {
             return new PendingQueueView(
                 queue.held(),
-                queue.items().stream().map(PendingMessageView::from).toList());
+                queue.items().stream().map(PendingMessageView::from).toList(),
+                queue.added() == null ? null : PendingMessageView.from(queue.added()));
         }
     }
 
