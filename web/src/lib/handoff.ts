@@ -104,11 +104,17 @@ export type HandoffOutcome = "DONE" | "STOP";
 
 /** 닫기 API 의 답이다. `CONTINUE` 와 `STOPPED` 에서만 단추의 글을 보낸다. */
 export type HandoffCloseResult =
-  "CONTINUE" | "RESUMED" | "STOPPED" | "UNAVAILABLE" | "ALREADY_CLOSED";
+  | "CONTINUE"
+  | "RESUMED"
+  | "CONNECTED"
+  | "STOPPED"
+  | "UNAVAILABLE"
+  | "ALREADY_CLOSED";
 
 const CLOSE_RESULTS: readonly HandoffCloseResult[] = [
   "CONTINUE",
   "RESUMED",
+  "CONNECTED",
   "STOPPED",
   "UNAVAILABLE",
   "ALREADY_CLOSED",
@@ -274,12 +280,20 @@ export function rebaseHandoffWatch(
     : { phase: "off" };
 }
 
-/** 처음 읽은 뒤에 생긴 넘기기다. 받은 순서(최신 먼저)를 그대로 둔다. */
+/**
+ * 처음 읽은 뒤에 생기거나 다시 요청된 넘기기다. 받은 순서(최신 먼저)를 그대로 둔다. 같은 사이트의 연결을 다시 부탁하면 서버가 열린 카드의
+ * 시각을 새로 적으므로(chat-service-connection 설계 「PR2 연결 도구」 의 4) 번호와 시각을 함께 본다.
+ */
 export function newHandoffs(
   seen: ReadonlySet<string>,
   handoffs: readonly Handoff[],
 ): Handoff[] {
-  return handoffs.filter((handoff) => !seen.has(handoff.handoffId));
+  return handoffs.filter((handoff) => !seen.has(handoffKey(handoff)));
+}
+
+/** 새 넘기기를 알아보는 열쇠다. 번호와 넘긴 시각이다. */
+export function handoffKey(handoff: Handoff): string {
+  return `${handoff.handoffId}@${handoff.createdAt}`;
 }
 
 /**

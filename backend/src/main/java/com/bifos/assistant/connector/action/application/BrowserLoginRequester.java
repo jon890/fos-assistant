@@ -8,9 +8,11 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -29,6 +31,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -57,6 +60,8 @@ class BrowserLoginRequester implements BrowserLoginRequests {
     private final BrowserLogins logins;
     private final SavedLoginAlerts alerts;
     private final TransactionTemplate transactions;
+    private final ConnectorActionBodies bodies;
+    private final ServiceConnectTabs connectTabs;
 
 
     /**
@@ -72,44 +77,81 @@ class BrowserLoginRequester implements BrowserLoginRequests {
         if (origin.conversationId() == null) {
             return NO_CONVERSATION;
         }
+        Optional<ServiceConnectTabs.Remembered> connecting = connectTabs.take(user, originExecutionId, tabId);
+        if (connecting.isPresent()) {
+            // 사이트 연결이 연 탭에서 비서가 로그인 화면으로 옮겼다. 연결 카드로 적고 연결의 then 을 이어받는다(chat-service-connection 설계 「PR2 연결 도구」 의 3)
+            return requestConnect(user, origin, tabId, connecting.get().site(), connecting.get().then()).status();
+        }
         String target = ControlPlaneActions.BROWSER_LOGIN + ":" + user.id() + ":" + originExecutionId + ":" + tabId;
-        String dedupeKey = Sha256.hex("fos-control-plane:" + target);
+        return request(user, origin, tabId, Sha256.hex("fos-control-plane:" + target), ControlPlaneActions.BROWSER_LOGIN, null).status();
+    }
+
+
+    /**
+     * 대화에서 부탁한 사이트 연결의 로그인 카드다. 같은 실행과 사이트면 줄은 하나다. 줄을 적기 전에 저장한 로그인으로 다시 로그인해 보고, 마치면 줄을 적지
+     * 않는다. {@code then} 이 거짓이면 그때 연결 알림 줄도 남긴다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
+     */
+    Requested requestConnect(CurrentUser user, AgentExecution origin, String tabId, String site, boolean then) {
+        String target = ControlPlaneActions.SERVICE_CONNECT + ":" + user.id() + ":" + origin.id() + ":" + site;
+        return request(user, origin, tabId, Sha256.hex("fos-control-plane:" + target), ControlPlaneActions.SERVICE_CONNECT,
+            new ServiceConnectArgs(site, then));
+    }
+
+
+    /** 카드 요청의 결과와 적은 줄의 공개 번호다. 줄을 적지 않았으면 번호는 null 이다. */
+    record Requested(String status, UUID handoffId) {
+    }
+
+
+    private Requested request(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect) {
         Optional<ConnectorAction> existing = actions.findByDedupeKey(dedupeKey);
         if (existing.isPresent()) {
             ActionHandoff handoff = existing.get().handoff();
-            return handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED;
+            return new Requested(handoff != null && handoff.closedAt() == null ? REQUESTED : CLOSED, existing.get().publicId());
         }
-        Relogin result = relogin.attempt(user.id(), tabId, originExecutionId);
+        Relogin result = relogin.attempt(user.id(), tabId, origin.id());
         if (result.done()) {
-            try {
-                conversations.post(origin.conversationId(), "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
-            } catch (RuntimeException ex) {
-                // 알림 줄을 남기지 못해도 다시 로그인은 끝났다. 같은 탭을 다시 읽게 한다
-                log.warn("relogin notice failed kind={}", ex.getClass().getSimpleName());
+            notice(origin, "저장한 로그인으로 " + LoginSites.name(result.site()) + "에 다시 로그인했어요.");
+            if (connect != null && !connect.then()) {
+                notice(origin, ServiceConnectArgs.connectedNotice(connect.site()));
             }
             relogin.reload(user.id(), tabId);
-            return RELOGGED;
+            return new Requested(RELOGGED, null);
         }
         alerts.blocked(user.id(), result);
         ConnectorAction written;
         try {
-            written = transactions.execute(status -> write(user, origin, dedupeKey, tabId));
+            written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, toolName, connect));
         } catch (RuntimeException ex) {
             relogin.discard(user.id(), result);
             throw ex;
         }
         logins.adopt(written.publicId(), user.id(), result);
-        return REQUESTED;
+        return new Requested(REQUESTED, written.publicId());
     }
 
 
-    private ConnectorAction write(CurrentUser user, AgentExecution origin, String dedupeKey, String tabId) {
+    /** 알림 줄을 남긴다. 남기지 못해도 다시 로그인은 끝났으므로 로그만 남긴다. */
+    private void notice(AgentExecution origin, String text) {
+        try {
+            conversations.post(origin.conversationId(), text);
+        } catch (RuntimeException ex) {
+            log.warn("relogin notice failed kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    private ConnectorAction write(CurrentUser user, AgentExecution origin, String dedupeKey, String tabId, String toolName,
+        ServiceConnectArgs connect) {
         Instant now = clock.instant();
+        String argsJson = connect == null ? null : connect.json();
         ConnectorAction action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
-            ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), ControlPlaneActions.BROWSER_LOGIN, DECISION, true, dedupeKey,
-            Sha256.hex(tabId), now);
+            ControlPlaneActions.hermesTool(toolName), toolName, DECISION, true, dedupeKey, Sha256.hex(argsJson == null ? tabId : argsJson), now);
         action.handOff(ActionHandoff.open(HandoffNeed.LOGIN, tabId, now));
         actions.saveAndFlush(action);
+        if (argsJson != null) {
+            bodies.sealArgs(action, argsJson);
+        }
         conversations.publicIdOf(action.conversationId()).ifPresent(conversation -> notifications.notify(user.id(),
             NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(), "「" + ControlPlaneActions.TITLE + "」",
             new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));

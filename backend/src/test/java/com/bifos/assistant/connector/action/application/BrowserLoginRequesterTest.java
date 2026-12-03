@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -21,6 +22,9 @@ import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
@@ -63,8 +67,10 @@ class BrowserLoginRequesterTest {
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final SavedLoginAlerts alerts = mock(SavedLoginAlerts.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
+    private final ConnectorActionBodies bodies = mock(ConnectorActionBodies.class);
+    private final ServiceConnectTabs connectTabs = mock(ServiceConnectTabs.class);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, notifications, conversations, events,
-        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions);
+        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
 
@@ -118,6 +124,50 @@ class BrowserLoginRequesterTest {
         verify(alerts).blocked(OWNER.id(), settled);
         verify(logins).adopt(eq(row.publicId()), eq(OWNER.id()), eq(settled));
         verify(conversations, never()).post(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("사이트 연결이 연 탭의 로그인 신호는 then 을 이어받은 service_connect 줄을 적고, 인자를 암호문 칸으로 봉인한다")
+    void connectTabWritesServiceConnectRow() {
+        when(connectTabs.take(OWNER, ORIGIN, "TAB1")).thenReturn(Optional.of(new ServiceConnectTabs.Remembered("timetreeapp.com", true)));
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("timetreeapp.com"));
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        ConnectorAction row = saved.get();
+        assertThat(row.toolName()).isEqualTo(ControlPlaneActions.SERVICE_CONNECT);
+        assertThat(row.handoff().need()).isEqualTo(HandoffNeed.LOGIN);
+        verify(bodies).sealArgs(row, new ServiceConnectArgs("timetreeapp.com", true).json());
+    }
+
+
+    @Test
+    @DisplayName("다른 실행이 연 탭이면 지금처럼 browser_login 줄을 적는다")
+    void otherTabWritesBrowserLoginRow() {
+        when(connectTabs.take(OWNER, ORIGIN, "TAB1")).thenReturn(Optional.empty());
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("linkedin.com"));
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        assertThat(saved.get().toolName()).isEqualTo(ControlPlaneActions.BROWSER_LOGIN);
+        verify(bodies, never()).sealArgs(any(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("연결만 부탁한 연결은 저장한 로그인으로 다시 로그인하면 줄 없이 다시 로그인 알림 뒤에 연결 알림 줄을 남긴다")
+    void connectReloggedPostsConnectedNotice() {
+        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))
+            .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null));
+        AgentExecution origin = executions.findById(ORIGIN).orElseThrow();
+
+        assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
+
+        var order = inOrder(conversations);
+        order.verify(conversations).post(CONVERSATION, "저장한 로그인으로 네이버에 다시 로그인했어요.");
+        order.verify(conversations).post(CONVERSATION, "연결됐어요. 이제 네이버 일을 맡겨 주세요.");
+        verify(actions, never()).saveAndFlush(any());
     }
 
 

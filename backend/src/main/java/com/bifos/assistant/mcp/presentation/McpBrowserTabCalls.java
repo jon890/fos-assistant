@@ -6,6 +6,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -32,6 +33,8 @@ public class McpBrowserTabCalls {
     static final String ACT = McpBrowserTabTools.ACT;
     static final String SCREENSHOT = McpBrowserTabTools.SCREENSHOT;
     static final String CLICK = McpBrowserTabTools.CLICK;
+    /** 대화에서 부탁한 사이트 연결이다. 사람이 볼 카드를 띄우므로 먼저 살펴보기 트리에서는 받지 않는다({@link #NAMES} 밖). */
+    static final String CONNECT = McpServiceConnectTool.NAME;
     /**
      * 먼저 살펴보기 트리에서도 쓰기 설정과 관계없이 받는 도구다. 목록, 읽기, 사진은 화면을 바꾸지 않고, 열기, 닫기, 쓰기가 아닌 누르기는 승인
      * 없이 하며 화면 조작은 카드만 띄운다(ADR-20261128 / agent-browser, ADR-20261201 / browser-write-approval). 살펴보기는 꺼진 브라우저를 켜지 않는다.
@@ -40,6 +43,7 @@ public class McpBrowserTabCalls {
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final int MAX_TAB_ID = 64;
     private final McpBrowserTabTools tools;
+    private final McpServiceConnectTool connects;
 
 
     Map<String, Object> tabs(McpCaller caller, JsonNode id, JsonNode arguments) {
@@ -57,6 +61,12 @@ public class McpBrowserTabCalls {
 
     Map<String, Object> open(McpCaller caller, JsonNode id, JsonNode arguments) {
         return url(arguments).map(url -> response(id, tools.open(caller, url))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    Map<String, Object> connect(McpCaller caller, JsonNode id, JsonNode arguments) {
+        return Optional.ofNullable(arguments).flatMap(McpServiceConnectTool::requestOf)
+            .map(request -> response(id, connects.connect(caller, request))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 
 

@@ -1,0 +1,186 @@
+package com.bifos.assistant.connector.action.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.BrowserSiteBlocks;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.application.dto.LoginPage;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.mcp.application.dto.SiteOwner;
+import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
+import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** 대화의 사이트 연결 차례다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 도구」 전반 1~4). */
+class ServiceConnectsTest {
+
+    private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
+    private static final String URL = "https://timetreeapp.com/signin";
+    private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
+    private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
+    private final ConnectorActionBodies bodies = mock(ConnectorActionBodies.class);
+    private final BrowserTabControl tabs = mock(BrowserTabControl.class);
+    private final BrowserSiteBlocks siteBlocks = mock(BrowserSiteBlocks.class);
+    private final LoginPages pages = mock(LoginPages.class);
+    private final ConnectorSiteOwners owners = mock(ConnectorSiteOwners.class);
+    private final ServiceConnectTabs connectTabs = mock(ServiceConnectTabs.class);
+    private final BrowserLoginRequester requester = mock(BrowserLoginRequester.class);
+    private final ConversationNotices conversations = mock(ConversationNotices.class);
+    private final TransactionTemplate transactions = mock(TransactionTemplate.class);
+    private final ServiceConnects connects = new ServiceConnects(executions, actions, bodies, tabs, siteBlocks, pages, owners, connectTabs, requester,
+        conversations, mock(NotificationService.class), mock(ApplicationEventPublisher.class), transactions,
+        Clock.fixed(Instant.parse("2026-12-03T00:00:00Z"), ZoneOffset.UTC));
+    private AgentExecution origin;
+
+
+    @BeforeEach
+    @SuppressWarnings("unchecked")
+    void setUp() {
+        origin = mock(AgentExecution.class);
+        when(origin.id()).thenReturn(31L);
+        when(origin.conversationId()).thenReturn(40L);
+        when(executions.findById(31L)).thenReturn(Optional.of(origin));
+        when(siteBlocks.forUser(7L)).thenReturn(url -> url.contains("blocked.example"));
+        when(owners.owner(eq(OWNER), anyString())).thenReturn(Optional.empty());
+        when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of());
+        when(tabs.open(7L, URL, true)).thenReturn(Optional.of("T1"));
+        when(transactions.execute(any())).thenAnswer(call -> ((TransactionCallback<Object>)call.getArgument(0)).doInTransaction(
+            mock(TransactionStatus.class)));
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면이면 그 사이트와 then 으로 로그인 카드를 적고 탭과 사이트를 준다")
+    void loginPageWritesCard() {
+        UUID handoff = UUID.randomUUID();
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com", true)));
+        when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true))
+            .thenReturn(new BrowserLoginRequester.Requested(ServiceConnectRequests.LOGIN_REQUESTED, handoff));
+
+        Map<String, Object> body = connects.connect(OWNER, 31L, URL, true, true);
+
+        assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).containsEntry("tab_id", "T1")
+            .containsEntry("site", "timetreeapp.com").containsEntry("handoff_id", handoff.toString());
+        verify(connectTabs, never()).remember(anyLong(), anyLong(), anyString(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면이 아니면 줄 없이 탭을 남기고 연결 탭으로 기억한다")
+    void notLoginPageRemembersTab() {
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com", false)));
+
+        Map<String, Object> body = connects.connect(OWNER, 31L, URL, false, true);
+
+        assertThat(body).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE).containsEntry("tab_id", "T1");
+        verify(connectTabs).remember(7L, 31L, "T1", "timetreeapp.com", false);
+        verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("옮겨 간 주소를 플러그인이 맡으면 탭을 닫고 plugin_site 이고, 막은 사이트면 blocked_site 이며, 판정하지 못하면 닫고 unavailable 이다")
+    void movedAddressIsCheckedAgain() {
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://mail.google.com/", "mail.google.com", true)));
+        when(owners.owner(OWNER, "https://mail.google.com/")).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", true, false, "/connections/gmail")));
+        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.PLUGIN_SITE)
+            .containsEntry("connector", "gmail");
+
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://blocked.example/", "blocked.example", true)));
+        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.BLOCKED_SITE);
+
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://other.example/", "other.example", true)));
+        when(owners.owner(OWNER, "https://other.example/")).thenThrow(new IllegalStateException("catalog"));
+        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.UNAVAILABLE);
+
+        verify(tabs, times(3)).close(eq(7L), any());
+        verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("관리자가 막은 사이트는 탭을 열지 않는다")
+    void blockedSiteDoesNotOpen() {
+        assertThat(connects.connect(OWNER, 31L, "https://blocked.example/", false, true)).containsEntry("status", ServiceConnectRequests.BLOCKED_SITE);
+        verify(tabs, never()).open(anyLong(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("같은 사이트의 열린 카드가 있으면 새 탭 없이 그 카드를 다시 펼치고 then 은 참으로만 바꾼다")
+    void openCardIsReused() {
+        UUID id = UUID.randomUUID();
+        ConnectorAction open = card(id, new ServiceConnectArgs("timetreeapp.com", false));
+        when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(open));
+        when(actions.findByPublicIdForUpdate(id)).thenReturn(Optional.of(open));
+
+        Map<String, Object> body = connects.connect(OWNER, 31L, URL, true, true);
+
+        assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).containsEntry("handoff_id", id.toString())
+            .containsEntry("reused", true);
+        verify(tabs, never()).open(anyLong(), anyString(), anyBoolean());
+        verify(open).replaceArgsHash(anyString());
+        verify(bodies).sealArgs(open, new ServiceConnectArgs("timetreeapp.com", true).json());
+        verify(actions).touchHandoff(eq(99L), any());
+
+        clearInvocations(bodies, open);
+        when(open.argsJson()).thenReturn(new ServiceConnectArgs("timetreeapp.com", true).json());
+        connects.connect(OWNER, 31L, URL, false, true);
+        verify(bodies, never()).sealArgs(any(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("브라우저가 꺼져 있고 켜지 않았으면 browser_stopped 다")
+    void stoppedBrowser() {
+        when(tabs.open(7L, URL, false)).thenReturn(Optional.empty());
+        assertThat(connects.connect(OWNER, 31L, URL, false, false)).containsEntry("status", ServiceConnectRequests.BROWSER_STOPPED);
+    }
+
+
+    private static ConnectorAction card(UUID id, ServiceConnectArgs args) {
+        ConnectorAction action = mock(ConnectorAction.class);
+        when(action.publicId()).thenReturn(id);
+        when(action.id()).thenReturn(99L);
+        when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
+        when(action.toolName()).thenReturn(ControlPlaneActions.SERVICE_CONNECT);
+        when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT));
+        when(action.argsJson()).thenReturn(args.json());
+        return action;
+    }
+}

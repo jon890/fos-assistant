@@ -93,16 +93,18 @@ cd backend && ./gradlew archTest
 | `backend/src/main/java/com/bifos/assistant/browser/login/application/LoginPages.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/browser/login/application/dto/LoginPage.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/action/application/ServiceConnects.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/connector/action/application/CatalogSiteOwners.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/connector/connection/application/CatalogSiteOwners.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/connector/action/application/ServiceConnectTabs.java` | 신규 (연결 탭 기억) |
+| `backend/src/main/java/com/bifos/assistant/connector/action/infra/ConnectorActionRepository.java` | 수정 (열린 연결 줄, 넘긴 시각 갱신) |
+| `web/src/lib/handoff.ts` | 수정 (다시 펼칠 카드 열쇠) |
+| `web/test/unit/handoff.test.ts` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/action/application/BrowserLoginRequester.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/action/domain/ControlPlaneActions.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/action/domain/ServiceConnectArgs.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/action/domain/ConnectorAction.java` | 수정 (인자 바꾸기) |
-| `web/src/components/chat/use-conversation-handoffs.tsx` | 수정 (필요할 때만) |
-| `backend/src/main/java/com/bifos/assistant/connector/handoff/infra/ConnectorHandoffRepository.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskCards.java` | 수정 (필요할 때만) |
+| `web/src/components/chat/use-conversation-handoffs.tsx` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/mcp/McpServiceConnectToolTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/connector/action/application/ServiceConnectsTest.java` | 신규 |
-| `backend/src/test/java/com/bifos/assistant/connector/action/application/CatalogSiteOwnersTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/connector/connection/application/CatalogSiteOwnersTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/connector/action/application/BrowserLoginRequesterTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/mcp/application/McpToolCatalogTest.java` | 수정 |

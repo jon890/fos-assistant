@@ -10,6 +10,7 @@ import {
   handoffDoneHint,
   giveBackSends,
   HUMAN_BROWSER_DONE,
+  handoffKey,
   newHandoffs,
   rebaseHandoffWatch,
   safeHandoff,
@@ -134,8 +135,14 @@ test("처음 읽은 번호에 없는 넘기기만 새 넘기기로 보고 받은
   const first = { ...row, handoffId: "a" } as Handoff;
   const second = { ...row, handoffId: "b" } as Handoff;
   const third = { ...row, handoffId: "c" } as Handoff;
-  assert.deepEqual(newHandoffs(new Set(["b"]), [third, second, first]), [third, first]);
-  assert.deepEqual(newHandoffs(new Set(["a"]), [first]), []);
+  assert.deepEqual(newHandoffs(new Set([handoffKey(second)]), [third, second, first]), [third, first]);
+  assert.deepEqual(newHandoffs(new Set([handoffKey(first)]), [first]), []);
+});
+
+test("같은 카드라도 넘긴 시각이 새로 적히면 다시 펼칠 새 넘기기로 본다", () => {
+  const card = { ...row, handoffId: "a", createdAt: "2026-12-03T00:00:00Z" } as Handoff;
+  const again = { ...card, createdAt: "2026-12-03T00:05:00Z" } as Handoff;
+  assert.deepEqual(newHandoffs(new Set([handoffKey(card)]), [again]), [again]);
 });
 
 test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 다른 카드는 「다 했어요」 와 「그만할래요」 이고 단추마다 닫는 뜻이 있다", () => {
@@ -158,6 +165,8 @@ test("닫기 답은 계약 안의 값만 읽고, 처음 닫은 이어 가기와 
   assert.equal(safeHandoffClose({ result: "CONTINUE" }), "CONTINUE");
   assert.equal(safeHandoffClose({ result: "RESUMED" }), "RESUMED");
   assert.equal(handoffCloseSends("RESUMED"), false);
+  assert.equal(safeHandoffClose({ result: "CONNECTED" }), "CONNECTED");
+  assert.equal(handoffCloseSends("CONNECTED"), false);
   assert.equal(safeHandoffClose({ result: "DONE" }), null);
   assert.equal(safeHandoffClose(null), null);
   assert.equal(safeHandoffClose([]), null);

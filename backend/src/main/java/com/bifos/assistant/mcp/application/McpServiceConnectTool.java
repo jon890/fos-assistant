@@ -1,0 +1,226 @@
+package com.bifos.assistant.mcp.application;
+
+import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.AgentControlStatus;
+import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.SiteOwner;
+import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
+import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
+import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.ToolFailureText;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 대화에서 「○○ 연결해 줘」 를 받은 비서가 그 사이트의 공식 웹 주소로 연결을 청하는 MCP 도구다(docs/features/connectors/chat-service-connection/design.md 의
+ * 「PR2 연결 도구」 전반).
+ *
+ * <p>플러그인이 맡는 사이트면 브라우저를 열지 않고 그 플러그인으로 보낸다. 아니면 그 실행의 탭으로 열고, 로그인 화면이면 대화에 로그인 카드를 띄운다.
+ * 인자에는 값이 없고 아이디와 비밀번호는 로그인 카드로만 간다. 실패 글에 주소를 넣지 않는다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class McpServiceConnectTool {
+    public static final String NAME = "service_connect";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String NOT_DONE = "연결했다고 말하지 않는다.";
+    private final ConnectorSiteOwners owners;
+    private final ServiceConnectRequests requests;
+    private final BrowserAgentControl control;
+    private final BrowserToolAccess access;
+    private final BrowserToolSites toolSites;
+    private final BrowserRunFrames runFrames;
+
+
+    /** 인자는 {@code url}(필수)과 {@code then}(선택, 불리언)이다. 다른 키가 있거나 모양이 틀리면 빈 값이고 인자 오류다. */
+    public static Optional<Request> requestOf(JsonNode arguments) {
+        JsonNode url = arguments.get("url");
+        JsonNode then = arguments.get("then");
+        boolean onlyKnown = arguments.propertyNames().stream().allMatch(name -> "url".equals(name) || "then".equals(name));
+        if (!onlyKnown || url == null || !url.isString() || url.asString().isBlank() || url.asString().length() > McpBrowserTabTools.MAX_URL
+            || then != null && !then.isBoolean()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Request(url.asString().strip(), then != null && then.asBoolean()));
+    }
+
+
+    /** 연결 요청 인자다. */
+    public record Request(String url, boolean then) {
+    }
+
+
+    public Map<String, Object> connect(McpCaller caller, Request request) {
+        try {
+            BrowserTabControl.requireWebAddress(request.url());
+        } catch (IllegalArgumentException ex) {
+            return invalidUrl();
+        }
+        Optional<SiteOwner> owner;
+        try {
+            owner = owners.owner(caller.user(), request.url());
+        } catch (RuntimeException ex) {
+            log.warn("service connect owner lookup failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            return unavailable();
+        }
+        if (owner.isPresent()) {
+            return plugin(caller, owner.get());
+        }
+        AgentControlStatus status = control.status(caller.user());
+        if (!status.allowed()) {
+            return McpToolService.jsonFailure(access.refusal(caller, status), ToolFailureText.askUser(status.name().toLowerCase(Locale.ROOT)));
+        }
+        Map<String, Object> body;
+        try {
+            body = requests.connect(caller.user(), caller.originExecution().id(), request.url(), request.then(), access.canStart(caller));
+        } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
+                access.post(caller, Reason.BROWSER_CAPACITY);
+                return McpToolService.jsonFailure(Map.of("status", "browser_capacity", "message", "브라우저를 켤 수 없어요. 잠시 뒤 다시 부탁해 주세요"),
+                    ToolFailureText.askUser("browser_capacity"));
+            }
+            if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
+                return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이라 열지 않았다."),
+                    ToolFailureText.askUser("human_held"));
+            }
+            log.warn("service connect failed executionId={} kind={}", caller.executionId(), ex.code());
+            return unavailable();
+        } catch (RuntimeException ex) {
+            log.warn("service connect failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            return unavailable();
+        }
+        record(caller, body);
+        return answer(body);
+    }
+
+
+    /** 탭을 열었으면 도구 줄의 사이트와 브라우저 카드의 탭으로 적는다. 열지 않은 호출은 사이트가 없어 브라우저 활동으로 세지 않는다. */
+    private void record(McpCaller caller, Map<String, Object> body) {
+        Object tab = body.get("tab_id");
+        Object site = body.get("site");
+        if (tab instanceof String tabId && site instanceof String siteName && !siteName.isEmpty()) {
+            toolSites.record(caller.executionId(), caller.context().toolCallId(), siteName);
+            runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, siteName);
+        }
+    }
+
+
+    private Map<String, Object> plugin(McpCaller caller, SiteOwner owner) {
+        if (!owner.available()) {
+            owners.noticeDisabled(caller.originExecution().id());
+            return McpToolService.jsonFailure(Map.of("status", ServiceConnectRequests.PLUGIN_DISABLED, "message",
+                "이 사이트는 " + owner.title() + " 플러그인이 맡는데 관리자가 이 서비스를 쓰지 않게 해 두었다. 브라우저로 열지 않았다. " + NOT_DONE),
+                ToolFailureText.askUser(ServiceConnectRequests.PLUGIN_DISABLED));
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", ServiceConnectRequests.PLUGIN_SITE);
+        body.put("connector", owner.connectorId());
+        body.put("title", owner.title());
+        body.put("connected", owner.connected());
+        body.put("link", owner.link());
+        body.put("message", owner.connected()
+            ? "이 사이트는 " + owner.title() + " 플러그인으로 한다. 이미 연결돼 있으니 그 플러그인 도구로 일을 한다. 브라우저로 열지 않았다."
+            : "이 사이트는 " + owner.title() + " 플러그인으로 연결한다. 브라우저로 열지 않았다. link 를 그대로 마크다운 링크로 붙이고 그 화면에서 연결하라고 안내한다. "
+                + NOT_DONE);
+        return McpToolService.success(JSON.writeValueAsString(body));
+    }
+
+
+    private static Map<String, Object> answer(Map<String, Object> body) {
+        String status = String.valueOf(body.get("status"));
+        Map<String, Object> shown = new LinkedHashMap<>(body);
+        switch (status) {
+            case ServiceConnectRequests.LOGIN_REQUESTED -> {
+                shown.put("message", "대화에 로그인 카드를 띄웠다. 사용자가 카드에서 로그인을 마치면 연결이 끝나고, 함께 부탁한 일이 있으면 이어 가라는 메시지가 온다. "
+                    + "그 전에는 이 탭을 다시 읽거나 조작하지 않는다. 카드에서 로그인해 달라고만 알리고 " + NOT_DONE);
+                return McpToolService.success(JSON.writeValueAsString(shown));
+            }
+            case ServiceConnectRequests.RELOGGED -> {
+                shown.put("message", Boolean.TRUE.equals(body.get("then"))
+                    ? "저장한 로그인으로 다시 로그인했다. 함께 부탁한 일을 그 탭에서 이어 간다."
+                    : "저장한 로그인으로 다시 로그인해 연결됐다. 대화에 연결 알림 줄을 남겼으니 짧게 맡길 일을 물어본다.");
+                return McpToolService.success(JSON.writeValueAsString(shown));
+            }
+            case ServiceConnectRequests.NOT_LOGIN_PAGE -> {
+                shown.put("message", "연 화면이 로그인 화면이 아니다. tab_id 로 browser_page_read 를 불러 읽고, 이미 로그인돼 있으면 그렇다고 알린다. "
+                    + "로그인 단추나 공식 로그인 주소를 찾으면 그 로그인 주소로 이 도구를 다시 부른다. 로그인을 확인하지 못했으면 " + NOT_DONE);
+                return McpToolService.success(JSON.writeValueAsString(shown));
+            }
+            case ServiceConnectRequests.PLUGIN_SITE -> {
+                shown.put("message", "옮겨 간 주소는 " + body.get("title") + " 플러그인이 맡아 브라우저 탭을 닫았다. link 로 연결을 안내한다. " + NOT_DONE);
+                return McpToolService.success(JSON.writeValueAsString(shown));
+            }
+            default -> {
+                shown.put("message", failureMessage(status));
+                return McpToolService.jsonFailure(shown, next(status));
+            }
+        }
+    }
+
+
+    private static String failureMessage(String status) {
+        return switch (status) {
+            case ServiceConnectRequests.CLOSED -> "이 실행에서 띄운 연결 카드가 이미 닫혔다. " + NOT_DONE;
+            case ServiceConnectRequests.NO_CONVERSATION -> "카드를 보일 대화가 없는 실행이라 연결하지 않았다.";
+            case ServiceConnectRequests.BROWSER_STOPPED -> "「내 브라우저」 가 꺼져 있어 열지 않았다.";
+            case ServiceConnectRequests.PLUGIN_DISABLED -> "옮겨 간 주소의 서비스를 관리자가 쓰지 않게 해 두어 탭을 닫았다. " + NOT_DONE;
+            case ServiceConnectRequests.BLOCKED_SITE -> "그룹의 사이트 차단 설정으로 열지 않았다. 사용자가 직접 연다.";
+            case ServiceConnectRequests.INVALID_URL -> "옮겨 간 주소가 공개 웹 주소가 아니라 탭을 닫았다.";
+            default -> "지금 연결하지 못했다. " + NOT_DONE;
+        };
+    }
+
+
+    private static ToolFailureText next(String status) {
+        return ServiceConnectRequests.UNAVAILABLE.equals(status) || "unavailable".equals(status)
+            ? ToolFailureText.alternative(status, "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 알린다")
+            : ToolFailureText.askUser(status);
+    }
+
+
+    private static Map<String, Object> invalidUrl() {
+        return McpToolService.jsonFailure(Map.of("status", ServiceConnectRequests.INVALID_URL, "message",
+            "http 나 https 의 공개 웹 주소만 연결할 수 있다. 그 서비스의 공식 웹 주소를 모르면 사용자에게 주소를 묻는다."),
+            ToolFailureText.askUser(ServiceConnectRequests.INVALID_URL));
+    }
+
+
+    private static Map<String, Object> unavailable() {
+        return McpToolService.jsonFailure(Map.of("status", ServiceConnectRequests.UNAVAILABLE, "message", "지금 연결을 시작하지 못했다. " + NOT_DONE),
+            ToolFailureText.alternative(ServiceConnectRequests.UNAVAILABLE, "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 알린다"));
+    }
+
+
+    public Map<String, Object> definition() {
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        schema.put("additionalProperties", false);
+        schema.put("properties", Map.of(
+            "url", Map.of("type", "string", "minLength", 1, "maxLength", McpBrowserTabTools.MAX_URL),
+            "then", Map.of("type", "boolean")));
+        schema.put("required", List.of("url"));
+        return Map.of("name", NAME, "description",
+            "사용자가 플러그인 목록(connector_list)에 없는 서비스를 연결해 달라고 하면(「TimeTree 연결해 줘」) 그 서비스의 공식 웹 주소(url)로 부른다. "
+                + "연결과 함께 부탁한 일이 있으면(「연결하고 일정 보여 줘」) then 을 true 로 준다. 주소를 확실히 모르면 지어내지 말고 사용자에게 묻는다. "
+                + "플러그인이 맡는 사이트면 브라우저를 열지 않고 plugin_site 와 그 플러그인의 link 를 준다. 아니면 「내 브라우저」 탭으로 열어 로그인 화면이면 "
+                + "대화에 로그인 카드를 띄운다(login_requested). 로그인 화면이 아니면 not_login_page 와 tab_id 를 주므로 그 탭을 읽어 로그인 주소를 찾아 다시 부른다. "
+                + "아이디와 비밀번호를 묻거나 인자로 넣지 않는다. 사용자가 카드에서 넣는다. 카드가 떴으면 연결했다고 말하지 않는다. "
+                + "isError 면 message 의 까닭을 알리고 link 가 있으면 그대로 마크다운 링크로 붙인다.",
+            "inputSchema", schema);
+    }
+}

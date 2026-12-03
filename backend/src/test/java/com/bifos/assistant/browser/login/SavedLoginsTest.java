@@ -557,7 +557,6 @@ class SavedLoginsTest {
         }
     }
 
-
     private static final class BrokenKeyCipher implements BinaryCipher {
 
         @Override

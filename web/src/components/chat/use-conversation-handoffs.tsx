@@ -13,6 +13,7 @@ import {
   giveBackSends,
   handoffCloseSends,
   HUMAN_BROWSER_DONE,
+  handoffKey,
   newHandoffs,
   type Handoff,
   type HandoffAction,
@@ -123,7 +124,7 @@ export function useConversationHandoffs({
         conversationId,
         ids: new Set([
           ...idsFor(known, conversationId),
-          ...result.data.map((handoff) => handoff.handoffId),
+          ...result.data.map(handoffKey),
         ]),
       };
       // 보이던 넘기기가 닫혔으면 「내 브라우저」 탭의 패널을 닫고, 「할 일」 탭이면 기억만 지운다. 다른 옆 패널은 건드리지 않는다.

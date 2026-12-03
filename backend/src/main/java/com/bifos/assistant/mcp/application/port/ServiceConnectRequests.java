@@ -1,0 +1,46 @@
+package com.bifos.assistant.mcp.application.port;
+
+import com.bifos.assistant.shared.auth.CurrentUser;
+import java.util.Map;
+
+/**
+ * 대화에서 부탁한 사이트 연결을 한다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 도구」). 연결 동작 줄과 넘기기는
+ * {@code connector} 가 갖고 {@code mcp} 가 그보다 아래라 이 인터페이스를 두고 {@code connector} 가 구현한다.
+ *
+ * <p>돌려주는 표의 {@code status} 가 아래 상수 가운데 하나다. 탭을 열었으면 {@code tab_id} 와 {@code site} 가 있다.
+ */
+public interface ServiceConnectRequests {
+    /** 로그인 카드를 띄웠거나 같은 사이트의 열린 카드를 다시 펼쳤다. */
+    String LOGIN_REQUESTED = "login_requested";
+    /** 연 화면이 로그인 화면이 아니다. 탭은 남는다. */
+    String NOT_LOGIN_PAGE = "not_login_page";
+    /** 저장한 로그인으로 다시 로그인했다. 줄은 적지 않았다. */
+    String RELOGGED = "relogged";
+    /** 같은 실행이 같은 사이트로 띄운 카드가 이미 닫혔다. */
+    String CLOSED = "closed";
+    /** 카드를 보일 대화가 없는 실행이다. */
+    String NO_CONVERSATION = "no_conversation";
+    /** 브라우저가 꺼져 있고 켜지 않았다. */
+    String BROWSER_STOPPED = "browser_stopped";
+    /** 옮겨 간 주소를 플러그인이 맡는다. */
+    String PLUGIN_SITE = "plugin_site";
+    /** 옮겨 간 주소를 맡는 플러그인을 관리자가 쓰지 않게 했다. */
+    String PLUGIN_DISABLED = "plugin_disabled";
+    /** 옮겨 간 주소가 공개 웹 주소가 아니다. */
+    String INVALID_URL = "invalid_url";
+    /** 관리자가 막은 사이트다. */
+    String BLOCKED_SITE = "blocked_site";
+    /** 맡는 사이트를 판정하지 못했다. 열지 않았다. */
+    String UNAVAILABLE = "unavailable";
+
+
+    /**
+     * 그 주소를 그 실행의 탭으로 열고, 로그인 화면이면 로그인 카드를 띄운다. 같은 사용자와 사이트의 열린 카드가 있으면 새 탭을 열지 않는다. CDP 를
+     * 부르므로 트랜잭션 밖에서 돈다.
+     *
+     * @param then 연결과 함께 부탁한 일이 있는가
+     * @param start 꺼진 브라우저를 켜도 되는 실행인가
+     * @throws com.bifos.assistant.shared.error.ApiException 브라우저를 켤 수 없거나 사람이 쥐고 있다
+     */
+    Map<String, Object> connect(CurrentUser user, Long originExecutionId, String url, boolean then, boolean start);
+}
