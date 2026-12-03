@@ -93,6 +93,8 @@ export type SentPart = {
   length: number;
   /** 서버가 그 글을 받은 시각이다 */
   sentAt: string;
+  /** 그 글이 가리킨 메시지 번호다. 지난 선택 카드에 한 답이면 그 카드가 든 답이다(open-ask-cards 설계). 옛 응답에는 없다 */
+  replyMessageId?: number | null;
 };
 
 /** Hermes 내장 위임 결과 알림 줄의 상태다(ADR-20261117 / native-delegation-wake) */

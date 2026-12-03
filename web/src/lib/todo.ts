@@ -8,6 +8,7 @@ type TodoTurn = {
   role: "USER" | "ASSISTANT" | "SYSTEM";
   content: string;
   replacesMessageId?: number | null;
+  createdAt?: string;
 };
 
 /**
@@ -22,6 +23,18 @@ export function activeAsk(
   selectedVersions: Record<number, number>,
   sending: boolean,
 ): Ask | null {
+  return activeAskAnswer(turns, selectedVersions, sending)?.ask ?? null;
+}
+
+/**
+ * `activeAsk` 와 같고 그 카드가 든 답의 저장 시각을 함께 낸다. 부르는 쪽이 하루 기한이 지난 카드를 세지 않는다
+ * (open-ask-cards 스펙 DECISION15).
+ */
+export function activeAskAnswer(
+  turns: readonly TodoTurn[],
+  selectedVersions: Record<number, number>,
+  sending: boolean,
+): { ask: Ask; createdAt: string | undefined } | null {
   if (sending || turns.some((turn) => typeof turn.id === "string")) return null;
   const persisted = turns.map((turn) => ({
     ...turn,
@@ -35,7 +48,9 @@ export function activeAsk(
   const last = splitAnswer(answer.content).findLast(
     (segment) => segment.kind === "ask",
   );
-  return last?.kind === "ask" ? last.ask : null;
+  return last?.kind === "ask"
+    ? { ask: last.ask, createdAt: answer.createdAt }
+    : null;
 }
 
 /** 위 막대 한 줄을 세는 원본이다 */

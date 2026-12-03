@@ -162,7 +162,7 @@ GET은 429 재시도 최대 1회, expired-token/token-revoked 재발급 최대 1
 큐 대기도 전체 호출 deadline 안에 포함하며 준비 RPC 2초와 실행 권한 60초를 넘겨 쓰기를 시작하지 않는다.
 금융 POST/DELETE는 1회 전송만 허용한다. token 확보와 대기 후 승인 만료·revision·baseline을 다시 확인하고 처음 전송하기 전까지 실패하면 HTTP 쓰기 0회다.
 전송 뒤 timeout, 네트워크 단절과 해석 불가능한 결과는 UNKNOWN이며 credential 재발급이나 429로 쓰기를 다시 보내지 않는다.
-Authorization, secret, ticket, 계좌번호 원문과 upstream 오류 본문은 로그와 모델 응답에 싣지 않는다. 오류는 허용한 code와 안전한 reason으로 전달한다.
+로그와 모델 응답에서 Authorization, secret, ticket, 계좌번호 원문을 제외한다. 오류는 허용한 코드와 제한한 외부 오류 상세를 전달한다. 외부 오류는 카탈로그의 `upstream_errors` 에 선언된 코드에서만 결과 turn 에 외부 글로 감싼다.
 
 ## 카탈로그의 도구 상세 설명과 요약
 
