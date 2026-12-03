@@ -1,6 +1,7 @@
 ## ADR-20261012 / conversation-grant: 승인 카드에서 도구를 그 대화에서만 계속 허용할 수 있고, 커넥터가 도구마다 연다고 선언한 것만 받는다
 
 - **status**: `accepted`
+- **개정(2026-12-03)**: 대화 허락을 거두고 만들지 않는다([ADR-20261203 / money-only-approval](ADR-20261203-money-only-approval.md), 아직 구현하지 않았다).
 - Date: 2026-10-12
 - 2026-11-02 개정: 저장하는 자리를 `connector_conversation_grant` 테이블에서 허락을 준 `connector_action` 줄의 `grant_*` 칸으로 옮겼다. 상시 허락도 같은 칸에 두고 `grant_scope` 로 나눈다([ADR-20261102 / table-reduce-r2](../../backend/docs/adr/archive/ADR-20261102-table-reduce-r2.md)). 판정 범위는 바뀌지 않았다. 옛 테이블은 2026-11-03 에 지웠다.
 - [ADR-050](../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md) 의 상시 허락 옆에 범위가 한 대화인 허락을 더한다. [ADR-065](ADR-065-외부로-나가는-도구는-상시-허락을-닫는-선언을-둔다.md) 의 `outbound` 가 참인 도구는 선언해도 열지 않는다.
