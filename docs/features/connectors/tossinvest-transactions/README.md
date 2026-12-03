@@ -1,6 +1,6 @@
 # 토스증권 거래내역과 배당금 조회
 
-상태: 일부 구현
+상태: 구현됨
 
 covers: `docs/features/connectors/tossinvest-transactions/spec.md`
 
@@ -13,4 +13,6 @@ covers: `docs/features/connectors/tossinvest-transactions/spec.md`
 에이전트가 읽는 방법(쪽을 끝까지 넘기기, 세전 금액, 세금, 실수령액, 그 건의 환율, 기간 고르기)은 토스증권 스킬(`connectors/tossinvest/skills/tossinvest/SKILL.md`)의 "거래내역과 배당" 절이 갖는다.
 도구의 인자와 결과, 호출 한도는 [토스증권 플러그인 개발 문서](../tossinvest-connector/README.md)가 갖는다.
 
-아침 브리핑의 배당 입금 줄(스펙 REQ7)은 아직 없다.
+사용자가 아침 브리핑에서 토스증권을 켜 두었으면, 브리핑 줄 도구 `get_briefing_lines` 가 직전 24시간에 처리된 배당을 종목별 실수령액(그 통화)으로 한 줄에 낸다. 취소 내역은 "배당 취소" 로 같은 줄 뒤에 붙는다.
+배당이 없거나 거래내역을 읽지 못한 날에는 이 줄이 없고 다른 줄은 그대로 나온다. 이 줄은 새 소식이라 다른 고를 것이 없어도 브리핑 답과 푸시가 생긴다.
+줄의 모양과 시간 예산은 [토스증권 플러그인 개발 문서](../tossinvest-connector/README.md)의 "브리핑 줄" 이 갖는다.

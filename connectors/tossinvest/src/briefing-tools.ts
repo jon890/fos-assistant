@@ -12,14 +12,25 @@ import {
   type Line,
   type Row,
 } from "./briefing-common.ts";
-import { conditionalLines, fitLines, recentOrders } from "./briefing-orders.ts";
+import {
+  dividendEntries,
+  dividendSymbols,
+  recentDividends,
+} from "./briefing-dividends.ts";
+import {
+  conditionalLines,
+  fitLines,
+  recentOrders,
+  triggeredOrders,
+} from "./briefing-orders.ts";
 
 export { BRIEFING_BUDGET, LINES_MAX_CHARS } from "./briefing-common.ts";
 export { fitLines } from "./briefing-orders.ts";
 
 /**
  * 아침 브리핑 줄 도구다(docs/features/proactive/briefing-lines/design.md 의 「토스증권의 줄 도구와 안내(PR2)」).
- * 자산 변동은 참고 줄 하나, 직전 24시간에 발동한 조건주문은 주문마다 참고 줄이 아닌 줄 하나다.
+ * 자산 변동은 참고 줄 하나, 직전 24시간에 입금된 배당은 참고 줄이 아닌 줄 하나,
+ * 직전 24시간에 발동한 조건주문은 주문마다 참고 줄이 아닌 줄 하나다.
  * 계좌번호와 바깥 사람이 쓴 글(뉴스 등)은 넣지 않는다.
  */
 
@@ -174,6 +185,35 @@ async function assetLine(
   return { text, reference: true };
 }
 
+/**
+ * 줄에 쓸 종목 이름이다. 보유 종목의 이름을 먼저 쓰고, 모르는 기호만 종목 조회 한 번으로 읽는다.
+ * 조회가 실패하거나 마감(`BRIEFING_BUDGET.names`)을 넘기면 그 기호는 이름 없이 둔다.
+ */
+async function stockNames(
+  client: Tossinvest,
+  holdings: Row,
+  symbols: string[],
+  started: number,
+): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  for (const item of rows(holdings.items))
+    if (typeof item.symbol === "string")
+      names.set(item.symbol, label(item.name, item.symbol));
+  const unknown = [...new Set(symbols)].filter((symbol) => !names.has(symbol));
+  if (unknown.length) {
+    const stocks = await optional(
+      client.request("/api/v1/stocks", {
+        query: new URLSearchParams({ symbols: unknown.join(",") }),
+      }),
+      started + BRIEFING_BUDGET.names,
+    );
+    for (const stock of rows(stocks?.result))
+      if (typeof stock.symbol === "string")
+        names.set(stock.symbol, label(stock.name, stock.symbol));
+  }
+  return names;
+}
+
 export function registerBriefingTools(
   register: RegisterTool,
   client: Tossinvest,
@@ -181,6 +221,9 @@ export function registerBriefingTools(
   register("get_briefing_lines", {}, { readOnlyHint: true }, async () => {
     const started = clock.now();
     const now = Date.now();
+    // 거래내역은 다른 호출 한도 그룹이라 보유, 주문 읽기와 나란히 돈다. 실패해도 null 이라 도구는 실패하지 않는다.
+    // 기다리는 곳은 이름 조회 앞 하나다. 배당 읽기가 마감까지 걸려도 자산 줄과 조건주문 맞추기는 먼저 돈다.
+    const dividendsRead = recentDividends(client, now, started);
     const [holdingsEnvelope, orders] = await Promise.all([
       client.request("/api/v1/holdings", { account: true }),
       recentOrders(client, now, started),
@@ -188,10 +231,32 @@ export function registerBriefingTools(
     const holdings = isObject(holdingsEnvelope.result)
       ? holdingsEnvelope.result
       : {};
-    const [asset, conditional] = await Promise.all([
+    const [asset, { triggered, dividends, names }] = await Promise.all([
       assetLine(client, holdings, now, started),
-      conditionalLines(client, holdings, orders, started),
+      (async () => {
+        const triggered = await triggeredOrders(client, orders, started);
+        const dividends = (await dividendsRead) ?? [];
+        // 조건주문 줄과 배당 줄의 모르는 기호를 모아 이름 조회를 한 번만 부른다.
+        const names = await stockNames(
+          client,
+          holdings,
+          [
+            ...triggered.shown
+              .map((order) => order.symbol)
+              .filter((symbol): symbol is string => typeof symbol === "string"),
+            ...dividendSymbols(dividends),
+          ],
+          started,
+        );
+        return { triggered, dividends, names };
+      })(),
     ]);
-    return { lines: fitLines(asset, conditional) };
+    return {
+      lines: fitLines(
+        asset,
+        dividendEntries(dividends, names),
+        conditionalLines(triggered, names),
+      ),
+    };
   });
 }

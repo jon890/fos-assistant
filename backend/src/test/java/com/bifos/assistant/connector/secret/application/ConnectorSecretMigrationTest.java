@@ -182,6 +182,33 @@ class ConnectorSecretMigrationTest {
 
 
     @Test
+    @DisplayName("옛 정의에서 자동 반영이 실패한 바인딩은 재시작 대기로 둘 때 실패 표시를 지워 재시작 감지와 운영 재시작 작업이 센다")
+    void restartWaitClearsStaleApplyFailure() {
+        ConnectorConnection connection = legacyConnection(user(), FIELDLESS);
+        Agent agent = agent(connection.userId());
+        ConnectorBinding failed = ConnectorBinding.pending(agent, connection, "demo", NOW);
+        failed.markApplyFailed(NOW);
+        failed.adminNotified(NOW);
+        bindings.save(failed);
+        when(dashboard.purge(connection.vault(), FIELDLESS, VALUES_URL, List.of(agent.hermesProfile()), true))
+            .thenReturn(List.of(new Purged(agent.hermesProfile(), true)));
+
+        assertThat(migration.runOnce().moved()).isEqualTo(1);
+
+        assertThat(bindings.findByConnectionId(connection.id())).singleElement().satisfies(waiting -> {
+            assertThat(waiting.restartRequired()).isTrue();
+            assertThat(waiting.applyFailedAt()).isNull();
+            assertThat(waiting.adminNotifiedAt()).isNull();
+            assertThat(waiting.waitingSince()).isEqualTo(waiting.restartRequiredSince()).isAfter(NOW);
+        });
+        assertThat(bindings.findRestartWaitingOwners()).singleElement()
+            .satisfies(owner -> assertThat(owner.userId()).isEqualTo(connection.userId()));
+        assertThat(bindings.findRestartWaiting(Instant.now())).singleElement()
+            .satisfies(due -> assertThat(due.agentId()).isEqualTo(agent.id()));
+    }
+
+
+    @Test
     @DisplayName("칸 없는 원격 플러그인의 옛 연결은 빈 값을 감싸고 보관 파일만 지우게 한다")
     void fieldlessRemoteConnectionDeletesVaultOnly() {
         ConnectorConnection connection = legacyConnection(user(), FIELDLESS_REMOTE);
