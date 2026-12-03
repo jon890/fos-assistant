@@ -162,7 +162,8 @@ class BriefingRunTest extends EventWatchTestSupport {
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.input()).contains("지금 시각: 2026-11-03T07:00 (Asia/Seoul)", agent.code())
             .doesNotContain(primary.code() + ",");
-        assertThat(sent.instructions()).contains("아침 브리핑", "# 맡길 수 있는 에이전트").doesNotContain("<fos-check-result>");
+        assertThat(sent.instructions()).contains("아침 브리핑", "# 맡길 수 있는 에이전트", "정리된 결과 블록(<result>) 하나에", "# 정리된 결과")
+            .doesNotContain("<fos-check-result>");
         ProactiveCheck check = checks.findById(finished.proactiveCheckId()).orElseThrow();
         assertThat(check.trigger()).isEqualTo(CheckTrigger.BRIEFING);
         assertThat(check.conversationId()).isEqualTo(room.id());

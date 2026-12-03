@@ -128,6 +128,7 @@ function ElsewhereConversation({
         {line.title}
       </Link>
       {approvals.view}
+      {approvals.history}
       {handoffs.map((handoff) =>
         handoff.need === "CONNECTION" ? (
           <ConnectionCard

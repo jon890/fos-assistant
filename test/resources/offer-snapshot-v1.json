@@ -1,0 +1,1710 @@
+{
+  "description": "상품 고르기 카드 원문(purchase-flow 설계 「PR3 상품 고르기 카드」)의 모양 사례. 대시보드 plugin 의 test_connector_offer_validation.py 와 Control Plane 의 OfferSnapshotTest 가 같은 판정을 낸다. 상품 이름과 금액은 합성이다.",
+  "cases": [
+    {
+      "name": "판매처 둘과 다른 판매처 하나",
+      "valid": true,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "사진, 지난 구매, 비교 주소, 미리 고른 값이 없다",
+      "valid": true,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": null,
+        "last_purchase": null,
+        "compare_url": null,
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [],
+        "defaults": null
+      }
+    },
+    {
+      "name": "판매처가 없다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "판매처가 아홉 곳이다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/0",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/2",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/3",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/4",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/5",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/6",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/7",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/8",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "판매처 주소가 겹친다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "모르는 칸이 있다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        },
+        "extra": 1
+      }
+    },
+    {
+      "name": "버전이 2다",
+      "valid": false,
+      "payload": {
+        "v": 2,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "사진 주소가 http 다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "http://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "판매처 주소가 https 가 아니다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "javascript:alert(1)",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "가격이 0 이다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 0,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "가격이 글이다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": "18900",
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "가격이 10억이다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 1000000000,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "옵션 묶음이 넷이다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "묶음0",
+                "values": [
+                  {
+                    "label": "값",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  }
+                ]
+              },
+              {
+                "name": "묶음1",
+                "values": [
+                  {
+                    "label": "값",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  }
+                ]
+              },
+              {
+                "name": "묶음2",
+                "values": [
+                  {
+                    "label": "값",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  }
+                ]
+              },
+              {
+                "name": "묶음3",
+                "values": [
+                  {
+                    "label": "값",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "옵션 값이 비었다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": []
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "옵션을 모르는데 묶음이 있다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "품절 칸이 글이다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": "no"
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "배송비가 음수다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": -1,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "판매처 이름에 제어 문자가 있다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게\nA",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "미리 고른 수량이 100 이다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 100
+        }
+      }
+    },
+    {
+      "name": "지난 구매 금액이 소수다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 1.5,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "다른 판매처 칸이 모자라다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": "합성 두유 24팩",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    },
+    {
+      "name": "상품 이름이 비었다",
+      "valid": false,
+      "payload": {
+        "v": 1,
+        "title": " ",
+        "image_url": "https://shop-phinf.example.net/a.jpg",
+        "last_purchase": {
+          "amount_krw": 18000,
+          "paid_at": "2026.11.20"
+        },
+        "compare_url": "https://search.shopping.naver.com/catalog/7",
+        "sellers": [
+          {
+            "store": "가게A",
+            "url": "https://smartstore.naver.com/a/products/1",
+            "price_krw": 18900,
+            "options": [
+              {
+                "name": "맛",
+                "values": [
+                  {
+                    "label": "담백",
+                    "extra_krw": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "label": "달콤",
+                    "extra_krw": null,
+                    "sold_out": null
+                  }
+                ]
+              }
+            ],
+            "options_unknown": false,
+            "shipping": {
+              "fee_krw": 3000,
+              "free_over_krw": 30000
+            },
+            "regional_extra": false
+          },
+          {
+            "store": "가게B",
+            "url": "https://smartstore.naver.com/b/products/2",
+            "price_krw": 17900,
+            "options": [],
+            "options_unknown": true,
+            "shipping": {
+              "fee_krw": null,
+              "free_over_krw": null
+            },
+            "regional_extra": true
+          }
+        ],
+        "others": [
+          {
+            "store": "다른몰",
+            "price_krw": 16000,
+            "url": "https://www.example-mall.com/p/1"
+          }
+        ],
+        "defaults": {
+          "options": [
+            "담백"
+          ],
+          "quantity": 2
+        }
+      }
+    }
+  ]
+}

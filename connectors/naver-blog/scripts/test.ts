@@ -64,6 +64,7 @@ async function main() {
         "-z",
         "--",
         "connectors/naver-blog",
+        "connectors/plugin-build.ts",
         "hermes/plugins/dashboard-profile-api/connector_schema.py",
       ],
       { cwd: root, stdout: "pipe", stderr: "inherit" },
