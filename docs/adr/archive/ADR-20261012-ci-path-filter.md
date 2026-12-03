@@ -182,7 +182,7 @@ main 에 들어오는 커밋은 최신 main 을 포함한 head 로 PR CI 를 통
 | main push | `public-safe`, `unit`, `quality`(웹 테스트, typecheck, 빌드 포함)와 판정 job 6개(`required` 의 matrix) | 9 |
 | 정기 실행, 수동 실행 | 모든 검사 | 전체 검사 PR 과 같다 |
 
-- 판정 job 은 `backend`, `e2e`, `hermes`, `browser-*` 가 생략되면 통과로 보고하는 짧은 job 이다. push 의 실제 job 은 전체 검사 때의 19개에서 9개로 줄었고, 판정 job 을 합친 뒤(2026-12-02) 4개다. 그중 오래 도는 것은 quality 하나다.
+- 판정 job 은 `backend`, `e2e`, `hermes`, `browser-*` 가 생략되면 통과로 보고하는 짧은 job 이다. push 의 실제 job 은 전체 검사 때의 19개에서 9개로 줄었다. 그중 오래 도는 것은 quality 하나다.
 - 정기 실행은 하루 한 번(한국 시간 04:23)으로 둔다. 전체 검사가 한 번 도는 데 30분 안팎이 걸리고, 이 시간대는 PR 이 거의 없어 PR CI 와 한도를 다투지 않는다.
   push 에서 뺀 검사가 깨지면 늦어도 하루 안에 드러난다. 더 자주 돌릴 이유는 아직 없다.
 - 필수 검사 이름 9개는 PR 에서 그대로 결과를 낸다. main push 는 필수 검사 대상이 아니므로 브랜치 보호는 바꾸지 않는다.
@@ -330,4 +330,3 @@ PR 이 브라우저 shard 를 건너뛰어, `page.setContent` 만 쓰는 spec(`p
 - **Gradle 빌드 캐시를 켠다.** 컴파일 같은 태스크의 결과를 다시 쓴다. Test 태스크는 backend 밖의 파일을 입력으로 선언하지 않고 읽으므로 캐시하지 않는다.
 - **MySQL 검사 컨테이너는 일회용 설정으로 띄운다.** 데이터 디렉터리를 tmpfs 에 두고 commit 마다 디스크에 동기화하지 않으며 binlog 를 끈다. 정렬 규칙과 SQL 동작은 그대로다. 성능 통계(performance_schema)는 잠금 대기를 확인하는 검사가 읽어 켜 둔다.
 - 되돌릴 때는 `ci.yml` 의 `required` matrix 를 이름마다의 job 으로 나누고 `ci-required.ts` 의 규칙을 각 job 에 옮긴다.
-

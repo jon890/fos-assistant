@@ -4,7 +4,7 @@
 //   node scripts/ci/ci-required.ts <이름>   NEEDS(toJSON(needs)) 와 GitHub Actions 기본 환경값, GH_TOKEN 을 읽는다
 //
 // ci.yml 의 required job 이 필수 검사 이름마다 matrix 로 부르고, 그 job 의 결과가 같은 이름의 check run 이 된다.
-// 규칙과 까닭은 docs/adr/ADR-20261012-ci-path-filter.md 가 갖는다. CI 에서 의존 설치 없이 돌아 Node 내장 모듈만 쓴다.
+// 규칙과 까닭은 docs/adr/ADR-20261202-ci-job-selection.md 가 갖는다. CI 에서 의존 설치 없이 돌아 Node 내장 모듈만 쓴다.
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { checkShards, githubApi, latestJobs, runJobsPath } from "./browser-ci.mjs";
