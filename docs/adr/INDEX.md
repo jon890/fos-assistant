@@ -58,8 +58,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | 식별자 | 제목 | 층 | 상태 |
 | --- | --- | --- | --- |
 | [ADR-001](ADR-001-hermes를-런타임으로-두고-core를-고치지-않는다.md) | Hermes 를 런타임으로 두고 core 를 고치지 않는다 | 공통 | Accepted |
-| [ADR-022](ADR-022-답을-다시-생성하거나-메시지를-고치면-같은-session-에-새-버전으로-쌓는다.md) | 답을 다시 생성하거나 메시지를 고치면 같은 session 에 새 버전으로 쌓는다 | backend, frontend | Accepted. 수정은 ADR-024 가 대체 |
-| [ADR-024](ADR-024-메시지-수정을-없애고-중지한-뒤-다시-보낸다.md) | 메시지 수정을 없애고 중지한 뒤 다시 보낸다 | backend, frontend | Accepted. ADR-022 의 수정을 대체 |
+| [ADR-024](ADR-024-메시지-수정을-없애고-중지한-뒤-다시-보낸다.md) | 메시지 수정을 없애고 중지한 뒤 다시 보낸다 | backend, frontend | Accepted. ADR-022 의 수정을 대체했다 |
 | [ADR-025](ADR-025-대화는-주소에-공개-식별자를-쓰고-번호는-안에만-둔다.md) | 대화는 주소에 공개 식별자를 쓰고 번호는 안에만 둔다 | backend, frontend | Accepted |
 | [ADR-026](ADR-026-에이전트가-물을-것은-답-끝의-태그로-두고-화면이-카드로-그린다.md) | 에이전트가 물을 것은 답 끝의 태그로 두고 화면이 카드로 그린다 | backend, frontend | Accepted |
 | [ADR-027](ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md) | 에이전트가 만든 HTML 은 대화별 폴더에 두고 스크립트 없이 보인다 | backend, frontend | Accepted |
@@ -176,6 +175,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261203 / work-log](ADR-20261203-work-log.md) | 쓰기와 비밀값 꺼내기는 실행 전에 고칠 수 없는 작업 기록 한 줄을 남기고, 남기지 못하면 실행하지 않는다 | backend, frontend, hermes | Accepted. 아직 구현하지 않았다. ADR-038 에 주인의 원문 보기 예외를 두고 [ADR-20261201 / saved-login](ADR-20261201-saved-login.md) 의 90일 보관과 [ADR-20261202 / connector-secrets](ADR-20261202-connector-secrets.md) 의 값 내주기 기록을 개정한다 |
 | [ADR-20261204 / agent-boundary](ADR-20261204-agent-boundary.md) | 무엇을 할지는 Hermes 가 정하고 Control Plane 은 경계만 갖는다 | 공통 | Accepted. ADR-017 의 역할 분담을 다시 쓴다 |
 | [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) | 다른 에이전트는 Control Plane MCP 의 `agent_*` 도구 넷으로 부르고 한도는 Control Plane 이 센다 | backend, hermes | Accepted. ADR-017 의 도구 계약에 ADR-032, ADR-040, delegate-wait 의 대체를 합쳐 다시 쓴다 |
+| [ADR-20261204 / answer-regenerate](ADR-20261204-answer-regenerate.md) | 마지막 답의 다시 생성은 같은 session 에 새 버전으로 쌓는다 | backend, frontend | Accepted. ADR-022 의 다시 생성 결정을 수정 없이 다시 쓴다 |
 
 ## 보관
 
@@ -185,6 +185,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | --- | --- | --- | --- |
 | [ADR-005](archive/ADR-005-기존-개인-저장소의-스택을-그대로-쓴다.md) | 기존 개인 저장소의 스택을 그대로 쓴다 | 공통 | Superseded ([ADR-20261202 / repo-and-runtime-boundary](ADR-20261202-repo-and-runtime-boundary.md)) |
 | [ADR-017](archive/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md) | 무엇을 할지는 Hermes 가 정하고 Control Plane 은 경계만 갖는다 | 공통 | Superseded ([ADR-20261204 / agent-boundary](ADR-20261204-agent-boundary.md), [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md)) |
+| [ADR-022](archive/ADR-022-답을-다시-생성하거나-메시지를-고치면-같은-session-에-새-버전으로-쌓는다.md) | 답을 다시 생성하거나 메시지를 고치면 같은 session 에 새 버전으로 쌓는다 | backend, frontend | Superseded ([ADR-20261204 / answer-regenerate](ADR-20261204-answer-regenerate.md), [ADR-024](ADR-024-메시지-수정을-없애고-중지한-뒤-다시-보낸다.md)) |
 | [ADR-058](archive/ADR-058-기존-개인-지식-저장소는-주인이-검토한-묶음을-화면에서-올려-들여온다.md) | 기존 개인 지식 저장소는 주인이 검토한 묶음을 화면에서 올려 들여온다 | backend, frontend | Retired. 목적지 대조 미완료. 사용자 결정으로 원본·아카이브 퇴역, 도구 제거, 기존 출처 보존 |
 | [ADR-078](archive/ADR-078-예약-작업의-결과는-실행마다-새-대화가-기본이고-목록은-작업으로-묶는다.md) | 예약 작업의 결과는 실행마다 새 대화가 기본이고 목록은 작업으로 묶는다 | backend, frontend | Superseded ([ADR-20261130 / room-results](ADR-20261130-room-results.md)) |
 | [ADR-20261007 / value-evaluation](archive/ADR-20261007-value-evaluation.md) | 가치 판단은 축별 근거와 재평가 입력을 남기고 행동 정책과 분리한다 | backend, hermes | Superseded ([ADR-20261101 / proactive-suggestion](ADR-20261101-proactive-suggestion.md)) |

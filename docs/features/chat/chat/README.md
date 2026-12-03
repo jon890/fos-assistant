@@ -321,7 +321,7 @@ turn 이 돌면 보는 창이 되고, 끝나 답이 있으면 오류 없이 답�
 
 ## 다시 생성
 
-다시 생성 단추는 마지막 답 아래에만 있다. 원래 사용자 메시지의 글과 첨부로 새 실행을 돌리고, 새 답이 이전 답을 `replaces_message_id` 로 가리키는 버전으로 쌓인다([ADR-022](../../../adr/ADR-022-답을-다시-생성하거나-메시지를-고치면-같은-session-에-새-버전으로-쌓는다.md)).
+다시 생성 단추는 마지막 답 아래에만 있다. 원래 사용자 메시지의 글과 첨부로 새 실행을 돌리고, 새 답이 이전 답을 `replaces_message_id` 로 가리키는 버전으로 쌓인다([ADR-20261204 / answer-regenerate](../../../adr/ADR-20261204-answer-regenerate.md)).
 
 **사용자 메시지의 글은 고치지 않는다.** 앞의 답을 되풀이하지 말라는 한 줄(`TurnIntent.REGENERATE_INSTRUCTION`)을 `instructions` 끝에 덧붙인다.
 
