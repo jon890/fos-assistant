@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures.ts";
 import { seedArchived, waitForStartComposer } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
 
-/** `globals.css` 가 두 밝기 모드에서 모두 값을 가져야 하는 색 토큰이다. 이름은 ADR-023 과 ADR-051 의 표를 따른다. */
+/** `globals.css` 가 두 밝기 모드에서 모두 값을 가져야 하는 색 토큰이다. 이름은 ADR-023 과 ADR-20261203 / warm-palette 의 표를 따른다. */
 const TOKENS = [
   "--background",
   "--foreground",
@@ -171,7 +171,7 @@ async function readPageColors(page: Page, theme: Theme) {
   }, theme === "dark");
 }
 
-test("다섯 화면의 바탕과 주 단추가 그 밝기의 토큰 값이다", async ({ page }) => {
+test("다섯 화면의 바탕과 주 단추가 그 밝기의 토큰 값이다", async ({ page }, testInfo) => {
   // 값을 박지 않고 토큰과 비교한다. 밝기를 바꾸면 화면과 토큰이 함께 바뀌어야 한다(docs/features/chat/warm-companion/spec.md REQ1).
   for (const path of ["/new", "/settings", "/connections", "/use-cases", "/admin"]) {
     await page.goto(path);
@@ -211,6 +211,12 @@ test("다섯 화면의 바탕과 주 단추가 그 밝기의 토큰 값이다", 
   for (const theme of ["light", "dark"] as const) {
     const { background, primary } = sendColors[theme];
     expect(parseRgb(background), `${theme} 보내기 단추 바탕이 --primary(${primary}) 이어야 한다`).toEqual(parseRgb(primary));
+  }
+
+  // 모양 증거로 두 밝기의 대화 시작 화면을 남긴다. CI 가 warm- 으로 시작하는 사진을 통과해도 올린다.
+  for (const theme of ["light", "dark"] as const) {
+    await page.locator("html").evaluate((html, dark) => html.classList.toggle("dark", dark), theme === "dark");
+    await page.screenshot({ path: testInfo.outputPath(`warm-palette-${theme}.png`), animations: "disabled" });
   }
 });
 
