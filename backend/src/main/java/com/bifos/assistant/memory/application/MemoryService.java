@@ -74,17 +74,20 @@ public class MemoryService {
     }
 
 
-    /** 요청자가 주인인 USER 범위의 문서를 collection 과 이름 순으로 낸다. 본문은 {@link #contentOf} 로 따로 읽는다. */
+    /**
+     * 요청자가 주인인 USER 범위의 받아들인 문서를 collection 과 이름 순으로 낸다. 지식 문서의 제안과 대체된 문서는 내지 않는다. 본문은
+     * {@link #contentOf} 로 따로 읽는다.
+     */
     public List<Memory> documentsOf(CurrentUser user) {
         return memories.findByScopeAndOwnerUserIdAndEntryTypeOrderByCollectionAscDocumentKeyAsc(
-            MemoryScope.USER, user.id(), MemoryEntryType.DOCUMENT);
+            MemoryScope.USER, user.id(), MemoryEntryType.DOCUMENT).stream().filter(MemoryService::listedDocument).toList();
     }
 
 
-    /** 요청자가 주인인 USER 범위의 제안을 만든 순으로 낸다. 먼저 알리기의 판정이 읽는다. */
+    /** 요청자가 주인인 USER 범위의 기억 항목 제안을 만든 순으로 낸다. 먼저 알리기의 판정이 읽는다. 지식 문서 제안은 답 아래 카드로만 받는다. */
     public List<Memory> proposalsOf(CurrentUser user) {
-        return memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(
-            MemoryScope.USER, user.id(), MemoryStatus.PROPOSED);
+        return memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, user.id(), MemoryStatus.PROPOSED)
+            .stream().filter(memory -> memory.entryType() == MemoryEntryType.MEMORY).toList();
     }
 
 
@@ -229,6 +232,10 @@ public class MemoryService {
         MemoryRetrieval retrieval) {
         if (scope == null) {
             throw new ApiException(ErrorCode.MEMORY_SCOPE_REQUIRED, "memory scope is required");
+        }
+        if (MemoryCollection.KNOWLEDGE.key().equals(collection)) {
+            // 개인 지식은 사용자의 문서로만 둔다. 그룹 범위와 일반 기억 항목을 두지 않는다(ADR-20261203 / personal-knowledge)
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "the knowledge collection only holds user documents");
         }
         MemoryPlacement placement = placement(collection, retrieval);
         if (scope == MemoryScope.GROUP) {
@@ -424,12 +431,18 @@ public class MemoryService {
 
 
     private static Memory requireOwnDocument(CurrentUser user, Memory memory) {
-        if (memory.scope() != MemoryScope.USER
-            || !user.id().equals(memory.ownerUserId())
-            || memory.entryType() != MemoryEntryType.DOCUMENT) {
+        if (memory.scope() != MemoryScope.USER || !user.id().equals(memory.ownerUserId()) || !listedDocument(memory)) {
             throw notFound();
         }
         return memory;
+    }
+
+
+    /** 문서 API 가 다루는 문서다. 받아들였고 대체되지 않았다. */
+    private static boolean listedDocument(Memory memory) {
+        return memory.entryType() == MemoryEntryType.DOCUMENT
+            && memory.status() == MemoryStatus.ACCEPTED
+            && memory.supersededByMemoryId() == null;
     }
 
 

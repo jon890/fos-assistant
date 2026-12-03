@@ -11,6 +11,7 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
 import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
+import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
@@ -141,7 +142,8 @@ public class McpMemoryRemember {
         List<Long> replaces) {
         AgentExecution origin = caller.originExecution();
         MemoryAccess access = memories.accessOf(origin.agentId());
-        if (access.isEmpty()) {
+        // 개인 지식 collection 은 모든 에이전트가 받지만 기억 항목을 두는 곳이 아니다. 그것만 받는 에이전트는 기억을 남길 수 없다
+        if (access.collections().stream().allMatch(MemoryCollection.KNOWLEDGE.key()::equals)) {
             return failure(ToolFailureText.askUser("이 에이전트는 기억을 남길 수 없다."));
         }
         String strippedTitle = title.strip();
@@ -161,6 +163,9 @@ public class McpMemoryRemember {
         }
         if (collection != null && !MemoryPlacement.isCollectionKey(collection)) {
             return failure(ToolFailureText.alternative("collection 은 소문자로 시작하는 key 다.", "collection 없이 다시 부른다"));
+        }
+        if (MemoryCollection.KNOWLEDGE.key().equals(collection)) {
+            return failure(ToolFailureText.alternative("지식은 이 도구로 남기지 않는다.", "knowledge_write 로 지식 문서를 남긴다"));
         }
         boolean externalRead = origin.conversationId() != null && judge.externalRead(origin.conversationId());
         boolean direct = !proposeOnly && !externalRead && judge.directAllowed(caller, origin, strippedContent, strippedSummary);

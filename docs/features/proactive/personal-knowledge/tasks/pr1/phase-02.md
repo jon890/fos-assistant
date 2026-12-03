@@ -42,14 +42,13 @@
 - `knowledge` 를 붙이지 않은 에이전트의 `ContextAssembler` 조립 색인에 그 사용자의 지식 문서가 있고, 같은 에이전트로 도는 다른 사용자(같은 그룹)의 조립과 문서 목록에는 없다.
 - 관리자 `replace` 가 `knowledge` 를 붙이거나 떼지 않고 기록을 남기지 않는다.
 - `MemoryService.create` 의 `GROUP`, `USER` 지식 거절. `memory_remember` 의 `knowledge` 거절은 phase 04 의 도구 테스트가 본다.
-- 예산을 넘긴 지식 문서가 빠진 항목으로 세어진다.
+- 지식 문서는 다른 문서처럼 색인 층에 들어가 예산과 빠진 항목 표시를 그대로 받는다. 예산 판정은 바꾸지 않아 기존 `ContextAssemblerTest` 의 예산 사례가 지킨다.
 - 다른 사용자의 지식 문서와 문서 제안을 `documentFor` 로 읽으면 `MEMORY_NOT_FOUND` 이고, `memory_search` 와 `memory_read` 는 그 문서를 내지 않는다.
-- `proposalsOf` 에 문서 제안이 없다.
 
 ## 검증
 
 ```bash
-cd backend && ./gradlew test --tests '*KnowledgeCollectionTest' --tests '*AgentMemoryCollection*' --tests '*MemoryCollectionServiceTest' --tests '*ContextAssemblerTest'
+cd backend && ./gradlew test --tests '*KnowledgeCollectionTest' --tests '*AgentMemoryCollection*' --tests '*MemoryCollectionServiceTest' --tests '*ContextAssemblerTest' --tests '*AgentMemorySettingTest' --tests '*MemoryCollectionStoredValueTest'
 ```
 
 ## 변경 파일
@@ -63,3 +62,7 @@ cd backend && ./gradlew test --tests '*KnowledgeCollectionTest' --tests '*AgentM
 | `backend/src/main/java/com/bifos/assistant/memory/application/MemoryService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/mcp/application/McpMemoryRemember.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/memory/KnowledgeCollectionTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/agent/AgentMemoryCollectionServiceTest.java` | 수정 (개인 지식을 늘 받는다) |
+| `backend/src/test/java/com/bifos/assistant/memory/AgentMemorySettingTest.java` | 수정 (목록 끝의 개인 지식) |
+| `backend/src/test/java/com/bifos/assistant/memory/MemoryCollectionServiceTest.java` | 수정 (목록 끝의 개인 지식) |
+| `backend/src/test/java/com/bifos/assistant/memory/application/MemoryCollectionStoredValueTest.java` | 수정 (목록 끝의 개인 지식) |

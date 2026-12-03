@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.memory.application.MemoryCollectionService;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,7 +41,25 @@ class MemoryCollectionServiceTest {
                 {"version":1,"collections":[{"key":"home","name":"우리 집"},{"key":"core","name":"기본"}]}""");
 
         assertThat(service.collectionsOf(31L))
-            .containsExactly(new MemoryCollection("home", "우리 집"), new MemoryCollection("core", "기본"));
-        assertThat(service.collectionsOf(32L)).isEqualTo(MemoryCollection.DEFAULTS);
+            .containsExactly(new MemoryCollection("home", "우리 집"), new MemoryCollection("core", "기본"), MemoryCollection.KNOWLEDGE);
+        assertThat(service.collectionsOf(32L)).containsExactlyElementsOf(withKnowledge(MemoryCollection.DEFAULTS));
+    }
+
+
+    @Test
+    @DisplayName("저장된 목록에 knowledge 가 있으면 한 번만 낸다")
+    void knowledgeIsListedOnce() {
+        jdbc.update("INSERT INTO group_setting (group_id, setting_key, setting_value) VALUES (?, 'MEMORY_COLLECTIONS', ?)",
+            33L, """
+                {"version":1,"collections":[{"key":"knowledge","name":"지식"},{"key":"core","name":"기본"}]}""");
+
+        assertThat(service.collectionsOf(33L)).extracting(MemoryCollection::key).containsExactly("knowledge", "core");
+    }
+
+
+    private static List<MemoryCollection> withKnowledge(List<MemoryCollection> listed) {
+        List<MemoryCollection> all = new ArrayList<>(listed);
+        all.add(MemoryCollection.KNOWLEDGE);
+        return all;
     }
 }
