@@ -1,23 +1,30 @@
 ## ADR-017: 무엇을 할지는 Hermes 가 정하고 Control Plane 은 경계만 갖는다
 
-- **status**: `accepted`
+- **status**: `superseded`
 - Date: 2026-09-18
-- [ADR-016](../../backend/docs/adr/archive/ADR-016-다중-에이전트-조율은-control-plane이-맡는다.md) 의 조율 주체를 바꾼다.
+- [ADR-016](../../../backend/docs/adr/archive/ADR-016-다중-에이전트-조율은-control-plane이-맡는다.md) 의 조율 주체를 바꾼다.
   경계에 대한 결정은 그대로 둔다.
-- **대체된 부분**: 결과를 모델이 `agent_status` 로 다시 묻는다는 부분은 [ADR-040](../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 이 대체했다. 끝난 결과는 Control Plane 이 부모 대화의 다음 turn 을 열어 전한다.
-- **대체된 부분**: 「도구 넷과 한도」 의 「요청자는 MCP 토큰이」 는 [ADR-032](../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 이 대체했다. 요청자는 서명한 루트 session 으로 찾은 부모 실행의 사용자다.
-- **대체된 부분**: "`agent_delegate` 는 기다리지 않는다" 는 대화 turn 의 루트가 바로 맡긴 위임에서 [ADR-20261121 / delegate-wait](../../backend/docs/adr/ADR-20261121-delegate-wait.md) 가 대체했다. 루트가 맡긴 일은 도구 호출 안에서 결과를 기다린다. 손자 위임과 상한을 넘긴 결과는 이 결정과 ADR-040 그대로다.
-- **예외**: 사용자가 대화 중 입력창의 `@` 로 고른 에이전트에게는 Control Plane 이 모델 판단 없이 바로 맡긴다. [ADR-20261112 / mention-delegation](archive/ADR-20261112-mention-delegation.md) 이 갖는다.
-- **대체된 부분**: 위 `@` 예외는 [비서 중심 대화 스펙](../features/chat/assistant-hub/spec.md) 의 REQ6 이 없앴다(2026-11-23). 그 예외를 정한 mention-delegation 은 2026-12-02 에 보관으로 옮겼다.
+- **대체된 부분**: 결과를 모델이 `agent_status` 로 다시 묻는다는 부분은 [ADR-040](../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 이 대체했다. 끝난 결과는 Control Plane 이 부모 대화의 다음 turn 을 열어 전한다.
+- **대체된 부분**: "도구 넷과 한도" 의 "요청자는 MCP 토큰이" 는 [ADR-032](../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 이 대체했다. 요청자는 서명한 루트 session 으로 찾은 부모 실행의 사용자다.
+- **대체된 부분**: "`agent_delegate` 는 기다리지 않는다" 는 대화 turn 의 루트가 바로 맡긴 위임에서 [ADR-20261121 / delegate-wait](../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 가 대체했다. 루트가 맡긴 일은 도구 호출 안에서 결과를 기다린다. 손자 위임과 상한을 넘긴 결과는 이 결정과 ADR-040 그대로다.
+- **예외**: 사용자가 대화 중 입력창의 `@` 로 고른 에이전트에게는 Control Plane 이 모델 판단 없이 바로 맡긴다. [ADR-20261112 / mention-delegation](ADR-20261112-mention-delegation.md) 이 갖는다.
+- **대체된 부분**: 위 `@` 예외는 [비서 중심 대화 스펙](../../features/chat/assistant-hub/spec.md) 의 REQ6 이 없앴다(2026-11-23). 그 예외를 정한 mention-delegation 은 2026-12-02 에 보관으로 옮겼다.
 - 2026-09-20 에 실측으로 이 문서의 `agent_delegate` 모양을 고쳤다.
   기다리는 도구에서 번호를 돌려주는 도구로 바꾼 것이다.
   같은 측정에서 ADR-016 의 사실 둘이 이 버전에서 틀린 것도 드러났다.
-  자세한 것은 [`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md) 가 갖는다.
+  자세한 것은 [`hermes/docs/hermes-contract.md`](../../../hermes/docs/hermes-contract.md) 가 갖는다.
 - 2026-09-30 에 「도구 넷과 한도」 의 `agent_status` 범위를 실행 트리에서 같은 대화로 넓혔다.
 - **대체된 부분**: 운영의 `agent.flow` 값이 모두 NULL임을 확인한 뒤 2026-10-15 사용자가 `ResearchAndBuildFlow` 참조 구현과 `agent.flow` 설정 삭제를 결정했다.
   기존의 운영 왕복과 동등 E2E를 확인한 뒤 삭제한다는 조건은 이 결정으로 대체한다.
   이 문서가 정한 Hermes 주도 위임은 유지한다. 기존 운영 Hermes 왕복과 같은 E2E 경로를 이번 작업에서
   다시 확인했다는 뜻은 아니다.
+
+**전체 대체** (2026-12-04). 현행 결정은 아래에서 확인한다.
+
+- [ADR-20261204 / agent-boundary](../ADR-20261204-agent-boundary.md) — Hermes 가 무엇을 할지 정하고 Control Plane 은 경계만 갖는다
+- [ADR-20261204 / agent-delegate-tools](../ADR-20261204-agent-delegate-tools.md) — 다른 에이전트를 부르는 `agent_*` 도구 넷과 한도
+
+이하 본문은 당시 결정과 그 근거를 보존한 기록이다.
 
 ### 결정
 
@@ -134,19 +141,19 @@ Chief 가 번호를 받아 두고 다른 일을 하다가 다시 묻는다.
 그 profile 로 지금 도는 실행이 여럿이면 어느 것인지 가릴 수 없다.
 
 그래서 부모를 잇는 값을 Control Plane 이 따로 만들어야 한다.
-그 방법은 [ADR-031](../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) 이 정했다(2026-09-29).
+그 방법은 [ADR-031](../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) 이 정했다(2026-09-29).
 profile 플러그인의 hook 이 루트 session 과 `tool_call_id` 를 도구 인자에 넣고 MCP 토큰으로 서명하며, 서버는 그 루트 session 을 가진 도는 실행을 부모로 쓴다.
 
 ### 도구 넷과 한도 (2026-09-29)
 
 | 도구 | 받는 것 | 돌려주는 것 |
 | --- | --- | --- |
-| `agent_list` | 없음 | 요청자가 쓸 수 있고 켜진 에이전트의 `code` 와 이름. 비어 있지 않으면 한 줄 소개와 할 수 있는 일도 싣는다([ADR-20261110 / agent-introduction](ADR-20261110-agent-introduction.md)) |
+| `agent_list` | 없음 | 요청자가 쓸 수 있고 켜진 에이전트의 `code` 와 이름. 비어 있지 않으면 한 줄 소개와 할 수 있는 일도 싣는다([ADR-20261110 / agent-introduction](../ADR-20261110-agent-introduction.md)) |
 | `agent_delegate` | `agent_code`, `task` | 새 실행 번호와 `RUNNING`. 제출까지만 기다린다 |
 | `agent_status` | `execution_id` | `RUNNING`, `SUCCEEDED` 와 답, `FAILED` 와 오류 코드, `CANCELLED` 와 멈춘 자리까지의 답(있을 때만) |
 | `agent_stop` | `execution_id` | 그 실행의 상태. 이미 끝났으면 끝난 상태를 그대로 준다. 짧게 기다려도 `CANCELLED` 가 적히지 않으면 `RUNNING` 을 주고, 중지를 실제로 요청했으면 `stop_requested: true` 를 더한다 |
 
-- profile, 사용자, 부모와 루트 번호를 인자로 받지 않는다. 요청자는 서명한 루트 session 으로 찾은 부모 실행의 사용자이고, 부모도 그 실행이다([ADR-032](../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md))
+- profile, 사용자, 부모와 루트 번호를 인자로 받지 않는다. 요청자는 서명한 루트 session 으로 찾은 부모 실행의 사용자이고, 부모도 그 실행이다([ADR-032](../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md))
 - 깊이는 실행 트리의 `parent_execution_id` 로 센다. 사용자가 부른 실행이 0 이고 기본 한도는 2 다
 - 한 루트 실행 아래에서 동시에 도는 위임 자식은 기본 4 개다. 둘 다 설정값이다
 - 남의 실행과 없는 실행, 물을 수 있는 범위 밖의 실행은 같은 응답을 받는다

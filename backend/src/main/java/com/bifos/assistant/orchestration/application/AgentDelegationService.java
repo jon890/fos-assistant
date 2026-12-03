@@ -35,7 +35,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Hermes 가 MCP {@code agent_*} 도구로 다른 에이전트를 부를 때의 경계를 판정한다(ADR-017).
+ * Hermes 가 MCP {@code agent_*} 도구로 다른 에이전트를 부를 때의 경계를 판정한다(ADR-20261204 / agent-delegate-tools).
  *
  * <p>요청자와 기준 실행은 호출하는 쪽이 정해 넘긴 값만 쓴다. 토큰, profile, 최근 실행, 대화로 추측하지 않는다.
  * 이 패키지는 {@code mcp} 의 타입을 import 하지 않는다. {@code mcp} 가 요청자와 origin 실행을 풀어 넘긴다.
@@ -260,8 +260,8 @@ public class AgentDelegationService {
 
 
     /**
-     * 다른 에이전트의 실행을 origin 실행의 자식으로 시작하고, Hermes 제출까지만 기다린다(ADR-017 「{@code agent_delegate} 는
-     * 기다리지 않는다」).
+     * 다른 에이전트의 실행을 origin 실행의 자식으로 시작하고, Hermes 제출까지만 기다린다(ADR-20261204 /
+     * agent-delegate-tools).
      *
      * <p>판정은 이 순서로 한다. 부모의 대화, 깊이, 에이전트, 살펴보기의 맡길 곳, 같은 호출, 살펴보기의 위임 상한, 루트당 동시
      * 한도, 전체 한도, 실행 시작, 제출 대기다. 앞의 넷은 잠그지 않고 기다리지 않는다. 살펴보기의 둘은 먼저 살펴보기 트리에서만
@@ -472,7 +472,7 @@ public class AgentDelegationService {
 
 
     /**
-     * 부르는 쪽이 이 실행을 물을 수 있는지 판정한다(ADR-017 「도구 넷과 한도」).
+     * 부르는 쪽이 이 실행을 물을 수 있는지 판정한다(ADR-20261204 / agent-delegate-tools).
      *
      * <p>요청자의 실행이고 위임으로 만든 실행({@code delegation_key} 가 있음)이어야 한다. 범위는 origin 실행의 대화다.
      * 대화의 turn 마다 루트 실행이 새로 생기므로, 앞 turn 에서 맡긴 실행을 다음 turn 에서 물으려면 트리가 아니라 대화로

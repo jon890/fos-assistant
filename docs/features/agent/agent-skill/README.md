@@ -11,7 +11,7 @@ covers: `backend/src/main/java/com/bifos/assistant/skill/`, `backend/src/main/ja
 - 모든 사용자가 화면에서 자기 에이전트를 만들고, 성격과 도구와 스킬을 고치고, 그룹에 공개하거나 지운다. 승인 절차는 없다. 공개해도 만든 사람이 주인이다([ADR-033](../../../../backend/docs/adr/ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md)).
 - 볼 수 없는 에이전트는 없는 에이전트와 같은 응답을 준다. `code` 를 훑어 남의 에이전트가 있는지 알아낼 수 없게 한다.
 - 주인은 주인 등급의 도구만 바꾼다. `ADMIN` 은 모든 등급을 바꾼다. 관리자 등급의 도구를 주인이 요청하는 경로는 없다([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 의 D5).
-- 에이전트는 Control Plane MCP 의 `agent_list`, `agent_delegate`, `agent_status`, `agent_stop` 으로 다른 에이전트에게 일을 맡긴다. Control Plane 은 무엇을 할지 정하지 않고 경계만 검사한다([ADR-017](../../../adr/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md)).
+- 에이전트는 Control Plane MCP 의 `agent_list`, `agent_delegate`, `agent_status`, `agent_stop` 으로 다른 에이전트에게 일을 맡긴다. Control Plane 은 무엇을 할지 정하지 않고 경계만 검사한다([ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md)).
 - 맡긴 일의 결과는 Control Plane 이 부모 대화의 다음 turn 을 열어 전한다. 부모가 결과를 정리하지 못했으면 사용자가 저장된 결과만 다시 전달한다.
 - 입력창 맨 앞의 `/이름` 으로 그 에이전트의 켜진 스킬을 부른다. 스킬은 편집기나 zip 묶음으로 올린다.
 - 페르소나 본문, 도구 목록, 스킬 본문은 Hermes profile 과 스킬 공유 디렉터리가 갖는다. 데이터베이스에 사본을 두지 않는다.
@@ -212,7 +212,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 
 요청자를 정하는 앞부분과 하위 에이전트 session 등록은 [`docs/features/platform/mcp/README.md`](../../platform/mcp/README.md#mcp-호출의-요청자를-정할-때) 의 「MCP 호출의 요청자를 정할 때」 가 갖는다.
 하위 에이전트가 `agent_delegate` 를 부르면 새 FOS 자식의 부모는 그 하위 에이전트의 origin 실행이다. 하위 에이전트 몫의 실행 줄은 만들지 않는다.
-결정은 [ADR-017](../../../adr/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md), [ADR-031](../../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md), [ADR-032](../../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 에 있다. 조회와 중지의 권한 판정은 `AgentDelegationService` 한 곳이 갖는다.
+결정은 [ADR-20261204 / agent-delegate-tools](../../../adr/ADR-20261204-agent-delegate-tools.md), [ADR-031](../../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md), [ADR-032](../../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 에 있다. 조회와 중지의 권한 판정은 `AgentDelegationService` 한 곳이 갖는다.
 
 **MCP 쪽은 Hermes 를 부르지 않는다.** 실행을 시작하고 멈추는 것은 `orchestration` 이 기존 `AgentRunner` 와 실행 port(`AgentRuntimes` 로 고른 `AgentRuntime`)로 한다.
 검사: `ArchitectureRules.MCP_DOES_NOT_CALL_HERMES`

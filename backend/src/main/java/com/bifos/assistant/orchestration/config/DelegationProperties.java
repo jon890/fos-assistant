@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * MCP {@code agent_delegate} 로 다른 에이전트에게 맡길 때의 한도다(ADR-017 「도구 넷과 한도」).
+ * MCP {@code agent_delegate} 로 다른 에이전트에게 맡길 때의 한도다(ADR-20261204 / agent-delegate-tools).
  *
  * @param maxDepth 새 자식이 가질 수 있는 가장 깊은 깊이. 사용자가 부른 실행이 0 이다
  * @param maxConcurrentChildren 한 루트 실행 아래에서 동시에 도는 위임 자식 수
