@@ -53,12 +53,20 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
 
 
     /**
-     * 연결 값 옮기기의 후보다. 해제하지 않았고, Hermes 쪽에 값이 남았을 수 있거나 암호문이 없는 연결이다. 칸이나 단추 연결을 선언했는지는
-     * 부르는 쪽이 카탈로그로 고른다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
+     * 연결 값 옮기기의 후보다. 해제하지 않았고, Hermes 쪽에 값이 남았을 수 있거나 암호문이 없는 연결이다. 카탈로그에 있는지는 부르는 쪽이
+     * 고른다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
      */
     @Query("select c.id from ConnectorConnection c where c.status <> :disconnected"
         + " and (c.vaultStored = true or c.secretsSealed is null) order by c.id")
     List<Long> findMigrationCandidates(@Param("disconnected") ConnectionStatus disconnected);
+
+
+    /**
+     * 원격 옮기기를 다시 여는 후보다. 해제하지 않았고 마지막 목록({@code relay_tools})이 빈 연결이다. 로컬 연결도 담기므로 부르는 쪽이 카탈로그로
+     * 칸 있는 원격 플러그인만 고른다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
+     */
+    @Query("select c.id from ConnectorConnection c where c.status <> :disconnected and c.relayTools is null order by c.id")
+    List<Long> findRelayCandidates(@Param("disconnected") ConnectionStatus disconnected);
 
 
     /** 암호문 칸 둘이다. 엔티티를 읽지 않고 지금 값을 본다. 연결이 없으면 빈 값이다. */

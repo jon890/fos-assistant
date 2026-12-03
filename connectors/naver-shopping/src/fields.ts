@@ -222,6 +222,14 @@ export const ORDER_SHEET = {
   total: 'dl[class*="ProductPrice_total"] dd[class*="ProductPrice_desc-total"]',
   /** 결제수단 절 머리의 같은 금액. */
   methodSummary: '#PAYMENT_WRAP [class*="ContentSection_summary"] em',
+  /**
+   * 주문 상품 줄과 그 안의 상품 링크, 옵션 글, 수량. **가설이고 실제 주문서에서 재지 않았다.** 읽지 못하면 채우기의
+   * `sheet` 단계가 그 칸을 확인하지 못한 것(`checked` 의 거짓)으로 내고 사람에게 확인을 부탁한다(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」).
+   */
+  item: '[class*="ProductInfo_product"]',
+  itemLink: 'a[href*="/products/"]',
+  itemOption: '[class*="ProductInfo_option"]',
+  itemQuantity: '[class*="ProductInfo_count"]',
 };
 
 /**

@@ -76,6 +76,10 @@ public interface AgentRepository extends JpaRepository<Agent, Long> {
     long countByOwnerUserIdAndDeletedAtIsNull(Long ownerUserId);
 
 
+    /** 그 사용자가 주인인 지우지 않은 에이전트다. 잠그지 않는다. 개인 구독 토큰 반영이 쓴다. */
+    List<Agent> findByOwnerUserIdAndDeletedAtIsNullOrderByIdAsc(Long ownerUserId);
+
+
     /**
      * cutoff 이전에 지운 에이전트의 번호를 먼저 지운 것부터 읽는다(ADR-20261009 / agent-purge).
      *

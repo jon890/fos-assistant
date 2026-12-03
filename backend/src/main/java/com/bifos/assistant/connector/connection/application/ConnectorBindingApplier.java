@@ -203,26 +203,34 @@ public class ConnectorBindingApplier {
         List<ReadyBinding> ready = bindings.findReadyAfter(BindingStatus.READY, driftCursor, PageRequest.of(0, batch));
         driftCursor = ready.size() < batch ? 0L : ready.get(ready.size() - 1).bindingId();
         int resynced = 0;
+        // 금융 보호 해시를 대조할 바인딩이 있을 때만 카탈로그를 읽고 그 주기 동안 다시 쓴다. 읽지 못하면 그 바인딩은 해시를 대조하지 않는다.
+        CatalogOnce declared = new CatalogOnce();
         for (ReadyBinding candidate : ready) {
-            ResyncOutcome reason;
+            String drift;
             HermesConnectorClient.ConnectorState state;
             try {
                 state = connector.readConnector(candidate.profile(), candidate.connectorId());
-                reason = ConnectorBindingInstalls.notInstalledReason(state);
+                ResyncOutcome reason = ConnectorBindingInstalls.notInstalledReason(state);
+                drift = reason == ResyncOutcome.READY ? null : reason.name();
+                if (drift == null && ConnectorBindingInstalls.carriesGuard(state)
+                    && ConnectorBindingInstalls.guardStale(state, declared.guardSha256(candidate.connectorId()))) {
+                    // 선언이 바뀐 배포 뒤 바인딩 guard 의 해시가 낡았다. 다시 설치해야 새 해시를 쓴다.
+                    drift = "GUARD_STALE";
+                }
             } catch (RuntimeException ex) {
                 ConnectorBindingInstalls.warn("drift-check", candidate.connectorId(), ex);
                 continue;
             }
-            if (reason == ResyncOutcome.READY) {
+            if (drift == null) {
                 driftStreak.remove(candidate.bindingId());
                 syncSkippedSkills(candidate, state);
                 continue;
             }
-            log.warn("connector {} drifted: {}", candidate.connectorId(), reason);
+            log.warn("connector {} drifted: {}", candidate.connectorId(), drift);
             // 이번에 처리하면 몇 번째 연속 어긋남인가. 커밋된 처리만 센다.
             int streak = driftStreak.getOrDefault(candidate.bindingId(), 0) + 1;
             try {
-                List<ConnectorManifest> catalog = readCatalog();
+                List<ConnectorManifest> catalog = declared.catalog();
                 Drifted drifted = transactions.execute(status -> resyncDriftedLocked(candidate, streak, catalog));
                 if (drifted == null) {
                     driftStreak.remove(candidate.bindingId());
@@ -324,6 +332,30 @@ public class ConnectorBindingApplier {
         return new Drifted(false, false, automatic(binding, manifest(catalog, candidate.connectorId()), now));
     }
 
+
+    /**
+     * 한 주기 동안 읽은 카탈로그를 다시 쓴다. 읽지 못했으면 null 이고 다음에 부를 때 다시 읽는다. 어긋난 바인딩마다 카탈로그를 새로 읽던
+     * 전과 같이 한 번의 실패가 그 주기의 다른 바인딩을 막지 않는다.
+     */
+    private final class CatalogOnce {
+        private List<ConnectorManifest> catalog;
+
+
+        List<ConnectorManifest> catalog() {
+            if (catalog == null) {
+                catalog = readCatalog();
+            }
+            return catalog;
+        }
+
+
+        /** 그 커넥터 선언의 금융 보호 해시다. 카탈로그를 읽지 못했거나 선언이 없으면 null 이다. */
+        String guardSha256(String connectorId) {
+            List<ConnectorManifest> found = catalog();
+            return found == null ? null
+                : manifest(found, connectorId).map(ConnectorManifest::executionGuardManifestSha256).orElse(null);
+        }
+    }
 
     /**
      * 어긋난 바인딩 하나에 한 일이다.

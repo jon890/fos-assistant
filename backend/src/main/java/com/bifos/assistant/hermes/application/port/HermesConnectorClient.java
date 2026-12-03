@@ -157,29 +157,58 @@ public interface HermesConnectorClient {
         }
     }
 
-    record ProbeResult(boolean ok, List<String> tools) {
+    /**
+     * MCP 서버 probe 의 답이다.
+     *
+     * @param failure 실패한 probe 의 까닭 분류(예: {@code connection_closed}, {@code timeout}). 대시보드가 낸 오류 글은 서버의 출력이 섞일 수
+     * 있어 담지 않고 정해 둔 낱말 하나로만 옮긴다. 성공했으면 null 이다
+     */
+    record ProbeResult(boolean ok, List<String> tools, String failure) {
+
+        /** 까닭을 모르는 답이다. 실패면 {@link #FAILURE_UNKNOWN} 이다. */
+        public ProbeResult(boolean ok, List<String> tools) {
+            this(ok, tools, ok ? null : FAILURE_UNKNOWN);
+        }
+
+
+        /** 실패했는데 대시보드가 까닭을 내지 않았다. */
+        public static final String FAILURE_UNKNOWN = "unknown";
     }
 
     /**
-     * 바인딩 설치에 값의 자리를 알리는 칸이다(docs/features/platform/user-secret-store/design.md 의 「실행기 정의」). 둘 가운데 하나만 있다.
+     * 바인딩 설치에 값의 자리를 알리는 칸이다(docs/features/platform/user-secret-store/design.md 의 「실행기 정의」, 「PR3 원격 중계」). 셋 가운데
+     * 하나만 있다.
      *
      * @param valuesUrl 로컬 플러그인의 값 받기 주소. 대시보드가 값 없는 중계 정의를 쓴다
-     * @param values 원격 플러그인의 칸 값. 대시보드가 {@code .env} 사본을 쓴다(PR3 전까지)
+     * @param values 칸 없는 원격 플러그인의 값(빈 값). 대시보드가 지금처럼 원격 정의를 쓴다
+     * @param relayUrl 칸 있는 원격 플러그인의 Control Plane 중계 주소. 대시보드가 헤더 없는 중계 정의를 쓰고 {@code .env} 사본을 지운다
      */
-    record BindValues(String valuesUrl, Map<String, String> values) {
+    record BindValues(String valuesUrl, Map<String, String> values, String relayUrl) {
 
         public BindValues {
-            if ((valuesUrl == null) == (values == null)) {
-                throw new IllegalArgumentException("exactly one of valuesUrl and values is required");
+            int given = (valuesUrl == null ? 0 : 1) + (values == null ? 0 : 1) + (relayUrl == null ? 0 : 1);
+            if (given != 1) {
+                throw new IllegalArgumentException("exactly one of valuesUrl, values and relayUrl is required");
             }
             values = values == null ? null : Map.copyOf(values);
+        }
+
+
+        public BindValues(String valuesUrl, Map<String, String> values) {
+            this(valuesUrl, values, null);
+        }
+
+
+        /** 칸 있는 원격 플러그인의 중계 주소로 설치한다. */
+        public static BindValues relay(String relayUrl) {
+            return new BindValues(null, null, relayUrl);
         }
 
 
         /** 값을 문자열 표현에 넣지 않는다. */
         @Override
         public String toString() {
-            return valuesUrl != null ? "BindValues[valuesUrl]" : "BindValues[values]";
+            return valuesUrl != null ? "BindValues[valuesUrl]" : relayUrl != null ? "BindValues[relayUrl]" : "BindValues[values]";
         }
     }
 
@@ -268,6 +297,15 @@ public interface HermesConnectorClient {
 
     /** 읽기 전용 금융 준비다. 옛 구현의 미지원은 금융 차단으로 읽는다. */
     default CallResult prepare(String profile, String connectorId, String hermesTool, String argsJson) {
+        return CallResult.failure(ConnectorCallError.UNAVAILABLE);
+    }
+
+
+    /**
+     * 상품 고르기 카드 도구(선언의 {@code execution_guard.offer_tool})를 대시보드 준비 경로로 한 번 부른다. 결과는 카드 원문이다
+     * (docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」). 옛 구현의 미지원은 카드를 만들지 않는 것으로 읽는다.
+     */
+    default CallResult prepareOffer(String profile, String connectorId, String hermesTool, String argsJson) {
         return CallResult.failure(ConnectorCallError.UNAVAILABLE);
     }
 
@@ -374,6 +412,7 @@ public interface HermesConnectorClient {
     }
 
 
+    /** 그 profile 의 설정대로 MCP 서버를 따로 띄워 도구 목록을 읽는다. 실패한 답은 까닭 분류만 갖는다. */
     ProbeResult probe(String profile, String mcpServer);
 
 

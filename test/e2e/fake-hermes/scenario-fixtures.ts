@@ -193,6 +193,102 @@ export const DEFAULT_PROACTIVE_TOOLS = ["web_search", "web_extract"];
 /** 묻는 카드를 그리는지 보는 검사가 보내는 글이다. 이 글에는 답 끝에 `<ask>` 를 둔 답을 준다. */
 export const ASK_CARD_PROBE = "묻는 카드 검사";
 
+/** 질문 하나, 하나 고르기, 모든 선택지에 이모지가 있어 이모지 타일 빠른 답 카드가 되는 답을 받는 글이다. 둘째 선택지가 추천이다. */
+export const ASK_QUICK_PROBE = "빠른 답 카드 검사";
+
+/** 여러 개 고르기 질문 하나, 이모지 일부라 알약 칩 카드가 되는 답을 받는 글이다. */
+export const ASK_CHIPS_PROBE = "여러 개 고르기 카드 검사";
+
+/** 하나 고르기 질문 하나에 설명 있는 선택지가 있어 목록 행 빠른 답 카드가 되는 답을 받는 글이다. */
+export const ASK_ROWS_PROBE = "설명 카드 검사";
+
+/** 설명이 있는 여러 개 고르기 질문 하나라 줄 끝 체크 표시가 있는 목록 행 카드가 되는 답을 받는 글이다. */
+export const ASK_ROWS_MULTI_PROBE = "설명 여러 개 고르기 카드 검사";
+
+const ASK_PROBE_OUTPUTS: Record<string, string[]> = {
+  [ASK_ROWS_MULTI_PROBE]: [
+    "챙길 것을 골라 줘.",
+    "",
+    "<ask>",
+    '<question header="준비물" multiple="true">무엇을 챙길까?</question>',
+    '<option emoji="☂️" description="오후에 비 소식이 있어요">우산</option>',
+    '<option description="햇빛이 강해요">모자</option>',
+    "</ask>",
+  ],
+  [ASK_QUICK_PROBE]: [
+    "점심을 골라 줘.",
+    "",
+    "<ask>",
+    '<question header="점심">무엇을 먹을까?</question>',
+    '<option emoji="🍲">김치찌개</option>',
+    '<option emoji="🍛" recommended="true">돈가스</option>',
+    '<option emoji="🥗">비빔밥</option>',
+    "</ask>",
+  ],
+  [ASK_CHIPS_PROBE]: [
+    "장 볼 것을 골라 줘.",
+    "",
+    "<ask>",
+    '<question header="장보기" multiple="true">무엇을 살까?</question>',
+    '<option emoji="🥛">우유</option>',
+    "<option>계란</option>",
+    "<option>두부</option>",
+    "</ask>",
+  ],
+  [ASK_ROWS_PROBE]: [
+    "출발 시각을 정해 줘.",
+    "",
+    "<ask>",
+    '<question header="출발">언제 출발할까?</question>',
+    '<option emoji="🌅" description="길이 덜 막혀요">아침 일찍</option>',
+    '<option description="느긋하게 준비해요" recommended="true">점심 먹고</option>',
+    "</ask>",
+  ],
+};
+
+/** 결론 한 문장과 결제 3건, 합계, 차이가 담긴 영수증 결과 카드가 되는 답을 받는 글이다(warm-companion 스펙 REQ7). */
+export const RESULT_RECEIPT_PROBE = "결과 카드 검사";
+
+/** 값이 있는 항목 7개라 접힌 내역 결과 카드가 되는 답을 받는 글이다. */
+export const RESULT_FOLDED_PROBE = "접힌 결과 카드 검사";
+
+/** 아침 브리핑 모양처럼 값 없는 항목만 있어 줄 목록 결과 카드가 되는 답을 받는 글이다. */
+export const RESULT_LINES_PROBE = "브리핑 결과 카드 검사";
+
+const RESULT_PROBE_OUTPUTS: Record<string, string[]> = {
+  [RESULT_RECEIPT_PROBE]: [
+    "이번 달 올리브영에서 47,800원 썼어요.",
+    "",
+    '<result title="11월 올리브영 결제" total="47,800원" delta="+12,300원" since="지난달">',
+    '<item emoji="🧴" note="11월 3일" value="23,400원">올리브영 강남점</item>',
+    '<item note="11월 12일" value="15,200원">올리브영 온라인몰</item>',
+    '<item note="11월 25일" value="9,200원">올리브영 역삼점</item>',
+    "</result>",
+  ],
+  [RESULT_FOLDED_PROBE]: [
+    "이번 달 장보기에 132,600원 썼어요.",
+    "",
+    '<result title="11월 장보기" total="132,600원" delta="-8,400원" since="지난달">',
+    '<item note="11월 2일" value="18,200원">동네 마트</item>',
+    '<item note="11월 6일" value="24,900원">온라인 장보기</item>',
+    '<item note="11월 9일" value="12,300원">정육점</item>',
+    '<item note="11월 14일" value="21,700원">동네 마트</item>',
+    '<item note="11월 18일" value="9,800원">채소 가게</item>',
+    '<item note="11월 23일" value="27,400원">온라인 장보기</item>',
+    '<item note="11월 28일" value="18,300원">동네 마트</item>',
+    "</result>",
+  ],
+  [RESULT_LINES_PROBE]: [
+    "좋은 아침이에요. 오늘 챙길 것 세 가지예요.",
+    "",
+    '<result title="오늘 아침에 볼 것">',
+    '<item emoji="💳" note="어제 카드 결제가 평소보다 많아 확인해 보면 좋아요">가계부</item>',
+    '<item emoji="📈" note="보유 종목 하나가 어제 5% 넘게 올랐어요">증권</item>',
+    '<item emoji="🌧️" note="오후에 비 소식이 있어 우산을 챙기세요">날씨</item>',
+    "</result>",
+  ],
+};
+
 /** Control Plane 이 추천 질문을 만들 때 입력 첫 줄에 두는 표지다. */
 export const STARTER_MARK = "[추천 질문 만들기]";
 
@@ -202,6 +298,12 @@ export const FAKE_STARTER_PROMPTS = ["이번 주 일정 정리해 줘", "장보�
 export function specialOutputFor(input: string): string | null {
   if (input.startsWith(STARTER_MARK)) {
     return JSON.stringify(FAKE_STARTER_PROMPTS);
+  }
+  if (ASK_PROBE_OUTPUTS[input]) {
+    return ASK_PROBE_OUTPUTS[input].join("\n");
+  }
+  if (RESULT_PROBE_OUTPUTS[input]) {
+    return RESULT_PROBE_OUTPUTS[input].join("\n");
   }
   if (input === ASK_CARD_PROBE) {
     return [
@@ -277,6 +379,21 @@ export function specialOutputFor(input: string): string | null {
   if (input === "구분 줄 없는 표 검사") {
     return "번호 | 구분 | 금액\n1 | 식비 | 100\n2 | 교통 | 200\n3 | 기타 | 300";
   }
+  if (input === "긴 칸 표 검사") {
+    // 2026-12-03 운영 답처럼 칸에 문장이 든 3열 표와, 짧은 값이 든 열 여덟 개의 표다.
+    const sentence = "외국인 순매수가 사흘째 이어지며 반도체 대형주가 지수를 끌어올렸고, 금리 인하 기대가 커지면서 성장주 전반으로 매수세가 번졌다는 해석이 많습니다.";
+    return [
+      "| 뉴스 | 해석 | 볼 것 |",
+      "| --- | --- | --- |",
+      `| 코스피 상승 | ${sentence} | 다음 주 금리 발표 |`,
+      `| 환율 하락 | ${sentence} | 수출주 실적 |`,
+      "",
+      "| 종목 | 시가 | 고가 | 저가 | 종가 | 등락률 | 거래량 | 시가총액 |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- |",
+      "| 가 | 71,200 | 72,900 | 70,800 | 72,500 | +1.83% | 12,345,678 | 432조 |",
+      "| 나 | 181,000 | 185,500 | 179,000 | 184,000 | -0.54% | 2,345,678 | 134조 |",
+    ].join("\n");
+  }
   if (input === "긴 답 스트림 검사") {
     return Array.from({ length: 80 }, (_, index) => `${index + 1}번째 긴 답 줄`).join("\n\n");
   }
@@ -312,10 +429,10 @@ export function withoutAskGuide(instructions: string): string {
 /**
  * Control Plane 이 instructions 맨 앞에 붙이는 모델 지침 절의 제목이다. 붙는 순서대로 둔다.
  * 「# 이 서비스의 기능」 은 모든 실행에 붙고 `ServiceConceptsInstructions` 의 상수다. 「# 최신 정보와 출처」 와 `VerifyBeforeAnswerInstructions` 의 「# 확인을 마치고 답하기」 는 대화 실행에만, 「# 기억」 은 `memory_remember` 를 받는 실행에만 붙는다. 절마다 제목 뒤에 빈 줄 없는 한 단락이 온다.
- * 「# 도구가 실패했을 때」 와 「# 승인 카드」 는 `ToolFailureInstructions`, `ApprovalCardInstructions` 의 상수다. `ContextAssembler` 의 지침 상수와 같아야 한다. 절이 늘었는데 여기 없으면 그 절부터 답에 섞여 저장된 답을
+ * 「# 정리된 결과」, 「# 도구가 실패했을 때」, 「# 승인 카드」 는 `ResultBlockInstructions`, `ToolFailureInstructions`, `ApprovalCardInstructions` 의 상수다. `ContextAssembler` 의 지침 상수와 같아야 한다. 절이 늘었는데 여기 없으면 그 절부터 답에 섞여 저장된 답을
  * 비교하는 검사가 한꺼번에 깨진다. `test/e2e/unit/fake-hermes-controls.test.ts` 가 둘을 맞춰 본다.
  */
-export const MODEL_GUIDE_HEADERS = ["# 답변 형식", "# 도구 호출", "# 도구가 실패했을 때", "# 승인 카드", "# 다시 로그인", "# 이 서비스의 기능", "# 최신 정보와 출처", "# 확인을 마치고 답하기", "# 기억"] as const;
+export const MODEL_GUIDE_HEADERS = ["# 답변 형식", "# 정리된 결과", "# 도구 호출", "# 도구가 실패했을 때", "# 승인 카드", "# 다시 로그인", "# 연결 카드", "# 이 서비스의 기능", "# 최신 정보와 출처", "# 확인을 마치고 답하기", "# 기억"] as const;
 
 /** 모델 지침은 답에 복사하지 않고, Memory 본문은 기존처럼 되돌려 검증한다. */
 export function withoutResponseGuide(instructions: string): string {

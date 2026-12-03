@@ -196,7 +196,7 @@ hook 은 등록 이름이 대응 파일의 `tools` 에 있는 서버를 먼저 �
 | --- | --- |
 | 주소 | 위 「운영 값」 의 플러그인 정책 주소. 운영이 준다 |
 | 인증 | 그 profile 의 MCP 토큰 |
-| 제한 시간 | 3초. 한 번만 부르고 다시 부르지 않는다. 기다리는 동안 run 의 스레드가 묶인다 |
+| 제한 시간 | 3초(`POLICY_TIMEOUT`). 이름 대응의 `offer_tools` 에 있는 상품 고르기 카드 도구만 25초(`OFFER_POLICY_TIMEOUT`)다. Control Plane 이 판정 안에서 판매처 화면을 다시 읽기 때문이고, Hermes 의 hook callback 상한(기본 30초)보다 짧다. 한 번만 부르고 다시 부르지 않는다. 기다리는 동안 run 의 스레드가 묶인다 |
 | 로그 | 상태 코드나 예외 종류만 남긴다. 토큰, 서명, 인자, 응답 본문은 남기지 않는다 |
 
 막을 때는 늘 글이 든 `block` 을 돌려준다. Hermes 는 글이 없는 `block` 을 통과로 읽는다. 예외의 본문을 글에 넣지 않는다.
@@ -207,7 +207,7 @@ Hermes 가 보이는 도구 이름은 `mcp__fos_assistant__<도구>` 다. 서버
 
 ### 화면 넘기기를 알린다
 
-플러그인이 사람에게 「내 브라우저」 화면을 넘기면 대화에 카드를 띄우도록 Control Plane 에 알린다. 1.6.0 부터이고, 1.7.0 부터 오류가 아닌 결과도 받으며, 1.8.0 부터 `bot_check`, `unexpected_page` 도 보낸다. 1.10.0 부터 사람이 브라우저를 쥐어 멈춘 `human_browser` 를 보내고, 그 단계는 탭이 없어도 보낸다(fos-assistant [ADR-20261116 / browser-lock](../../../docs/adr/ADR-20261116-browser-lock.md)).
+플러그인이 사람에게 "내 브라우저" 화면을 넘기면 대화에 카드를 띄우도록 Control Plane 에 알린다. 1.6.0 부터이고, 1.7.0 부터 오류가 아닌 결과도 받으며, 1.8.0 부터 `bot_check`, `unexpected_page` 도 보낸다. 1.10.0 부터 사람이 브라우저를 쥐어 멈춘 `human_browser` 를 보내고, 그 단계는 탭이 없어도 보낸다(fos-assistant [ADR-20261116 / browser-lock](../../../docs/adr/ADR-20261116-browser-lock.md)). 1.24.0 부터 플러그인 연결 칸이 비었거나 서비스가 거절해 멈춘 `connection` 을 탭 없이 보낸다. 대화에 연결 카드가 뜬다(fos-assistant [대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 "PR5 연결 칸을 대화에서 받기").
 `transform_tool_result` hook 이 대응 파일의 서버와 맞는 도구의 결과에서 두 모양 가운데 하나를 찾는다. 옛 설치 profile 과 바인딩 profile 이 같다.
 
 - 새 모양: 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code", "need", "tab"}}`. 플러그인이 낸다. Hermes 는 이 결과를 `{"result": "<플러그인 글>"}` 로 바꾸므로 바깥 `result` 가 글이면 한 번 더 읽는다
@@ -219,14 +219,14 @@ Hermes 가 보이는 도구 이름은 `mcp__fos_assistant__<도구>` 다. 서버
 | --- | --- |
 | 주소 | `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `connector-handoff` 로 바꾼 것(`/internal/hermes/connector-handoff`). http(s) 가 아니거나 없으면 보내지 않는다 |
 | 인증 | `Authorization: Bearer <그 profile 의 MCP 토큰>` |
-| 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "code", "need", "tab", "sig"}`. 탭 없는 `human_browser` 는 `tab` 칸을 뺀다. `need` 가 `login` 이면 서명하지 않는 `"relogin": true` 를 더한다 |
+| 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "code", "need", "tab", "sig"}`. 탭 없는 `human_browser` 와 `connection` 은 `tab` 칸을 뺀다. `need` 가 `login` 이면 서명하지 않는 `"relogin": true` 를 더한다 |
 | 서명할 글 | `v1-connector-handoff`, `hermes_tool`, 루트 session, session, `tool_call_id`, `code`, `need`, `tab` 을 `\n` 하나로 이은 UTF-8. 탭이 없으면 그 자리는 빈 글이다. key 는 `_fos_ctx` 와 같다 |
-| 보내지 않는 것 | `need` 가 `login`, `captcha`, `device_check`, `bot_check`, `unexpected_page`, `human_browser` 밖이거나, `code` 가 대문자·숫자·밑줄 64자 밖이거나, `tab` 이 영문자·숫자 128자 밖이다. 탭이 없으면 `human_browser` 만 보낸다 |
+| 보내지 않는 것 | `need` 가 `login`, `captcha`, `device_check`, `bot_check`, `unexpected_page`, `human_browser`, `connection` 밖이거나, `code` 가 대문자, 숫자, 밑줄 64자 밖이거나, `tab` 이 영문자와 숫자 128자 밖이다. 탭이 없으면 `human_browser` 와 `connection` 만 보낸다 |
 | 제한 시간 | `POLICY_TIMEOUT`. `login` 은 `RELOGIN_TIMEOUT`(25초)이다. Hermes 의 hook callback 상한(기본 30초)보다 짧다. 한 번만 부른다 |
 | 다시 로그인 | `login` 에 `{"relogged": true}` 로 답하면 Control Plane 이 저장한 로그인으로 다시 로그인한 것이다. 결과를 `<external-data>` 로 감싸지 않은 `RELOGGED_RESULT`(`[다시 로그인]` 으로 시작) 로 바꾼다. 격리 profile 도 같다. 다른 답이면 결과는 그대로다 |
 | 실패 | 상태 코드나 예외 종류만 로그에 남기고 결과는 바꾸지 않는다. 카드가 없을 뿐 모델은 결과의 안내 글을 받는다 |
 
-확인 값: 위 「도구 판정」 의 key, 등록 이름 `mcp__demo__write_note`, 루트 `fos-root-1`, session `fos-session-1`, 호출 `call_1`, 코드 `DEMO_LOGIN_REQUIRED`, `login`, 탭 `TAB1` 의 서명은 `b335ba30659f0bc2396026c66f20ee5643e6fd7989e3a0fa8c7c601498befee3` 다. backend 의 `ConnectorHandoffRequestTest` 도 같은 값을 쓴다. 같은 칸에 코드 `DEMO_BROWSER_IN_USE`, `human_browser`, 탭 없음의 서명은 `19ead4bb3f5a9ae30dd75e7abf896c9fed9db0f4ee6939f58ce5d3a4ff7105a1` 이다.
+확인 값: 위 "도구 판정" 의 key, 등록 이름 `mcp__demo__write_note`, 루트 `fos-root-1`, session `fos-session-1`, 호출 `call_1`, 코드 `DEMO_LOGIN_REQUIRED`, `login`, 탭 `TAB1` 의 서명은 `b335ba30659f0bc2396026c66f20ee5643e6fd7989e3a0fa8c7c601498befee3` 다. backend 의 `ConnectorHandoffRequestTest` 도 같은 값을 쓴다. 같은 칸에 코드 `DEMO_BROWSER_IN_USE`, `human_browser`, 탭 없음의 서명은 `19ead4bb3f5a9ae30dd75e7abf896c9fed9db0f4ee6939f58ce5d3a4ff7105a1` 이고, 코드 `DEMO_CONNECTION_REQUIRED`, `connection`, 탭 없음의 서명은 `24b418da6b462c3ac87c879e3f27ec2833c81d4baafdc68b5c3705cfb742aafa` 이다.
 
 ### 만든 그림을 올린다
 
@@ -443,7 +443,7 @@ Control Plane 이 그 값으로 요청자를 정하는 순서는 [`docs/features
 
 #### 부모 실행을 잇는 방법
 
-v0.21.5(`v2026.9.24`) 격리 환경에서 측정했다. 결정은 [ADR-031](../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-잇는다.md) 에 있다.
+v0.21.5(`v2026.9.24`) 격리 환경에서 측정했다. 결정은 [ADR-031](../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) 에 있다.
 
 **MCP 호출에 run 맥락을 실을 수 있는 공개 경로는 profile 플러그인의 `pre_tool_call` hook 하나다.**
 
@@ -539,7 +539,7 @@ plugin은 requestId를 만들거나 교체하지 않으며 같은 전송 재시�
 
 준비할 것이다.
 
-- Hermes v0.21.5 와 그 profile 에 켠 플러그인. 그 profile 을 가리키는 GROUP 에이전트 하나
+- 고정한 Hermes(`hermes/tests/hermes_contract.py` 의 `HERMES_VERSION`)와 그 profile 에 켠 플러그인. 그 profile 을 가리키는 GROUP 에이전트 하나
 - 그 profile 에 묶인 토큰. 사용자 A 와 B 가 각자 볼 수 있는 USER Memory 하나씩. 둘 다 제목만 싣는 색인 항목이다
 - 플러그인의 `pre_tool_call` 이 받은 `session_id`, 사슬로 찾은 `root_session_id`, `tool_call_id` 를 로그에 남기게 한 상태. 서명과 토큰은 남기지 않는다
 
@@ -688,7 +688,7 @@ hook 은 결과 줄이 부모 session 에 남기 전에 불린다([`hermes/docs/
 
 ##### 하위 에이전트를 실제로 확인하는 절차
 
-환경과 실행 방법은 `fos-home-infra` 가 갖는다. 일회용 Hermes v0.21.5 에서 본다.
+환경과 실행 방법은 `fos-home-infra` 가 갖는다. 고정한 Hermes 버전(`hermes/tests/hermes_contract.py` 의 `HERMES_VERSION`)의 일회용 Hermes 에서 본다.
 
 | 순서 | 할 것 | 기대하는 것 |
 | --- | --- | --- |

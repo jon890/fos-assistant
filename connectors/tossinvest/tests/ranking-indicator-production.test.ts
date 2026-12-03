@@ -1,3 +1,4 @@
+import { OFFICIAL_OPENAPI_URL } from "../scripts/official-openapi.ts";
 import { readToolNames, readOperationIds } from "./read-union-cases.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -6,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { buildBundle } from "../scripts/build.ts";
+import { buildBundle as buildPluginBundle } from "../../plugin-build.ts";
 import {
   CURRENT_OPERATIONS,
   OPERATIONS,
@@ -14,9 +15,11 @@ import {
 } from "../src/api-contract.ts";
 import { FakeToss, credentials, tool } from "./support.ts";
 
-const canonical = JSON.parse(
-  readFileSync(`${import.meta.dir}/fixtures/openapi-1.2.24.json`, "utf8"),
-);
+// 공용 빌더로 이 플러그인의 MCP entry 를 만든다.
+const buildBundle = (outdir: string) =>
+  buildPluginBundle(join(import.meta.dir, ".."), outdir);
+
+const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
 const connector = JSON.parse(
   readFileSync(`${import.meta.dir}/../assistant.json`, "utf8"),
 );
@@ -103,7 +106,7 @@ test("production stdio 도구 합집합의 설명·READ 정책과 신규 GET 4�
           ),
       ),
     ).toEqual(new Set(readToolNames));
-    expect(listed).toHaveLength(37);
+    expect(listed).toHaveLength(38);
     for (const entry of listed) {
       const read = !financial.includes(entry.name);
       expect(entry.description).toBeTruthy();

@@ -305,7 +305,7 @@ function Choice({
         "flex size-9 items-center justify-center rounded-md border text-base",
         checked
           ? "border-primary bg-primary-soft"
-          : "border-border hover:bg-muted",
+          : "border-border hover:bg-accent",
       )}
     >
       {children}

@@ -1,6 +1,7 @@
 ## ADR-012: Memory 는 사람이 승인한 것만 남는다
 
 - **status**: `accepted`
+- **개정(2026-12-03, 사용자 결정)**: 사용자가 직접 말한 사실을 바로 저장하는 예외를 `knowledge` collection 의 문서에도 넓힌다. 짐작한 지식은 제안으로 남는다. 결정은 [ADR-20261203 / personal-knowledge](../../../docs/adr/ADR-20261203-personal-knowledge.md) 가 갖는다(아직 구현하지 않았다)
 - **결정**: Memory 항목은 에이전트가 제안하고 사람이 받아들여야 저장된다.
   범위가 `USER` 든 `GROUP` 이든 같다. 에이전트가 스스로 쓰는 경로를 두지 않는다.
   범위는 `USER` 와 `GROUP` 둘뿐이고, 어느 쪽인지 정하지 않으면 등록이 거절된다.
@@ -14,11 +15,11 @@
 
 ### 맥락
 
-[ADR-003](ADR-003-memory-권한은-주입으로-강제한다.md) 이
+[ADR-003](ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md) 이
 Memory 의 단일 소스를 Control Plane 으로 정하고
 Hermes 내장 memory 조회 도구를 주지 않기로 했다.
 제목 색인의 본문을 읽는 제한된 Control Plane MCP 도구는
-[ADR-015](ADR-015-memory-는-층을-나눠-싣는다.md)가 그 결정을 보완한다.
+[ADR-015](ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md)가 그 결정을 보완한다.
 
 그런데 실제 운영이 그것과 어긋나 있다.
 `career` profile 은 `memory` toolset 이 켜져 있고

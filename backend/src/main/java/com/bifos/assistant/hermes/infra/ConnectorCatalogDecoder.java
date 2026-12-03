@@ -2,10 +2,12 @@ package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.dto.ConnectorEventWatch;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.application.dto.ConnectorFieldGuide;
 import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
+import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
 import com.bifos.assistant.hermes.application.dto.ConnectorSnapshotDeclaration;
 import com.bifos.assistant.hermes.application.dto.ConnectorUnknownErrors;
 import com.bifos.assistant.hermes.application.dto.ConnectorScheduledTask;
@@ -30,6 +32,8 @@ final class ConnectorCatalogDecoder {
     private static final int SCHEMA_STANDARD = 3;
     /** 도구마다 정책을 선언하는 schema 값이다. {@code default_tool_policy} 는 이 schema 에서만 뜻이 있다. */
     private static final int SCHEMA_DECLARING = 2;
+    /** 칸의 「만드는 방법」 글의 상한이다. 카드에 짧게 보일 글이다. */
+    static final int GUIDE_TEXT_MAX = 200;
 
 
     static ConnectorManifest read(JsonNode item) {
@@ -73,7 +77,8 @@ final class ConnectorCatalogDecoder {
             readable && schema(schema) == SCHEMA_DECLARING ? briefing(item.get("briefing")) : null,
             startUseCase(item),
             needsShell(item.get("agent_skills")),
-            transport(item));
+            transport(item),
+            remote(item.get("remote"), fields));
     }
 
 
@@ -110,6 +115,31 @@ final class ConnectorCatalogDecoder {
             }
         }
         return false;
+    }
+
+
+    /**
+     * 원격 플러그인의 주소와 헤더 틀이다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). 헤더의 {@code field} 는 그 항목
+     * 칸의 key 여야 한다. 모양이 틀리면 null 이고 카탈로그의 나머지는 그대로 읽는다. 주소는 로그에 쓰지 않는다.
+     */
+    private static ConnectorRemote remote(JsonNode declared, List<ConnectorField> fields) {
+        String url = text(declared, "url");
+        JsonNode headers = declared == null ? null : declared.get("headers");
+        if (url == null || headers == null || !headers.isArray()) {
+            return null;
+        }
+        List<ConnectorRemote.Header> read = new ArrayList<>();
+        for (JsonNode header : headers) {
+            String name = text(header, "name");
+            String field = text(header, "field");
+            JsonNode prefix = header.get("prefix");
+            if (name == null || field == null || prefix == null || !prefix.isString()
+                || fields.stream().noneMatch(declaredField -> declaredField.key().equals(field))) {
+                return null;
+            }
+            read.add(new ConnectorRemote.Header(name, prefix.asString(), field));
+        }
+        return new ConnectorRemote(url, read);
     }
 
 
@@ -249,7 +279,30 @@ final class ConnectorCatalogDecoder {
             optionalBoolean(field, "secret", false),
             optionalBoolean(field, "required", true),
             text(field, "pattern"),
-            options(field.get("options")));
+            options(field.get("options")),
+            guide(field.get("guide")));
+    }
+
+
+    /**
+     * 칸의 「만드는 방법」 이다. 주소가 {@code https://} 가 아니거나 글이 비었거나 {@link #GUIDE_TEXT_MAX} 자를 넘으면 그 칸의 방법만 버린다. 틀린 선언
+     * 하나로 플러그인이 카탈로그에서 빠지지 않게 한다.
+     */
+    private static ConnectorFieldGuide guide(JsonNode guide) {
+        if (guide == null || !guide.isObject()) {
+            return null;
+        }
+        String url = text(guide, "url");
+        String text = text(guide, "text");
+        try {
+            if (url != null && https(url) != null && text != null && text.length() <= GUIDE_TEXT_MAX) {
+                return new ConnectorFieldGuide(url, text);
+            }
+        } catch (IllegalStateException ex) {
+            // 아래에서 함께 버린다. 주소 원문은 남기지 않는다
+        }
+        log.warn("칸의 만드는 방법 선언이 틀려 버렸다");
+        return null;
     }
 
 

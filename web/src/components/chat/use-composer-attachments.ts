@@ -11,6 +11,7 @@ import {
   AttachmentItem,
   buildThumbnail,
   ACCEPTED_TYPES,
+  DOCUMENT_FORMATS_LABEL,
   isDocumentName,
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_BYTES,
@@ -38,7 +39,7 @@ type Context = Pick<
 
 /** 실패 문구에 쓸 첨부의 종류다 */
 function kindOf(file: File): string {
-  return isDocumentName(file.name) ? "문서" : "사진";
+  return isDocumentName(file.name) ? "파일" : "사진";
 }
 
 export function useComposerAttachments({
@@ -229,12 +230,12 @@ export function useComposerAttachments({
     const notices: string[] = [];
     if (blockedDocuments > 0) {
       notices.push(
-        `이 에이전트는 셸이나 파일 도구가 없어 문서를 읽을 수 없어요. 문서 ${blockedDocuments}개는 올리지 못했어요.`,
+        `이 에이전트는 셸이나 파일 도구가 없어 파일을 읽을 수 없어요. 파일 ${blockedDocuments}개는 올리지 못했어요.`,
       );
     }
     if (rejectedFormatCount > 0) {
       notices.push(
-        `사진과 PDF, DOCX, MD, TXT 문서만 올릴 수 있어요. ${rejectedFormatCount}개는 올리지 못했어요.`,
+        `사진과 ${DOCUMENT_FORMATS_LABEL} 파일만 올릴 수 있어요. ${rejectedFormatCount}개는 올리지 못했어요.`,
       );
     }
     if (overflowCount > 0) {
@@ -244,7 +245,7 @@ export function useComposerAttachments({
     }
     if (oversize.length > 0) {
       notices.push(
-        `사진이나 문서 하나는 20MB까지 올릴 수 있어요. ${oversize.length}개는 올리지 못했어요.`,
+        `사진이나 파일 하나는 20MB까지 올릴 수 있어요. ${oversize.length}개는 올리지 못했어요.`,
       );
     }
     setPickNotice(notices.length > 0 ? notices.join(" ") : null);

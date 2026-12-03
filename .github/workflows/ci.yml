@@ -6,20 +6,10 @@ on:
     # 「검사:전체」 라벨은 붙인 뒤의 다음 push 부터 적용된다.
     types: [opened, synchronize, reopened]
   # main push 는 공개 정보, unit, quality(웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
+  # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
   push:
     branches: [main]
   workflow_dispatch:
-  # publish-images 가 게시 전에 같은 검사를 job 으로 부른다. 이벤트는 부른 쪽(main push)이라 push 와 같은 검사가 돈다.
-  workflow_call:
-    inputs:
-      # 부른 실행마다 concurrency 묶음을 따로 둔다. 없으면 main push 들이 한 묶음에서 대기 중인 실행을 서로 취소한다.
-      run-key:
-        type: string
-        required: false
-        default: ''
-    secrets:
-      PUBLIC_REPO_DENYLIST:
-        required: false
   schedule:
     # 한국 시간 매일 04:23. PR 이 거의 없는 시간에 전체 검사를 돌려 동시 job 한도를 PR CI 와 다투지 않는다.
     - cron: '23 19 * * *'
@@ -27,8 +17,18 @@ on:
 permissions:
   contents: read
 
+# setup-gradle 은 Gradle User Home 캐시를 job 과 matrix 마다 따로 저장하고, 복원할 때 같은 job 이 저장한 것을 먼저 고른다.
+# main push 에서 Gradle 을 돌리는 job 은 quality 뿐이라, 다른 job 은 정기 실행이 저장한 하루 묵은 것을 받아 빠진 의존성을
+# Maven Central 에서 한꺼번에 받다 429 로 막혔다(2026-12-02). Gradle 을 쓰는 job 이 모두 같은 이름으로 저장하고 읽게 해
+# 어느 job 이든 main 이 가장 최근에 저장한 것을 받는다. 이름을 바꾸는 이 두 환경 변수는 gradle/actions 의 테스트 workflow 가 쓴다.
+env:
+  GRADLE_BUILD_ACTION_CACHE_KEY_JOB: ci-gradle
+  GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared
+
+# main push 는 commit 마다 묶음을 따로 둔다. 한 묶음이면 대기 중인 실행이 다음 push 에 밀려 취소되고,
+# 그 commit 을 기다리던 이미지 게시가 실패해 중간 commit 의 이미지가 빠진다.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || inputs.run-key || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -103,12 +103,18 @@ jobs:
           java-version-file: .tool-versions
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
-          python-version: '3.14'
+          python-version-file: .tool-versions
       - name: 실제 plugin 왕복 시험의 Python 의존성
         run: python -m pip install 'mcp==2.0.0' 'PyYAML==6.0.3'
       # gradle/actions v6 의 기본 캐시(cache-provider: enhanced)는 비공개 라이선스 컴포넌트라 쓰면 Gradle 이용 약관에 동의한다.
       # 사용자 결정(2026-12-01)으로 받아들였다. 다른 job 의 setup-gradle 도 같은 커밋을 쓴다.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          # main 에서 저장하는 job 은 quality 와 이 job 의 unit 둘뿐이다. 나머지는 읽기만 해 같은 내용을 여러 번 저장하지 않는다.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' || matrix.suite != 'unit' }}
+        env:
+          # 저장 이름이 같아도 job 마다 끝을 달리해 같은 commit 에서 두 job 이 같은 키에 저장하다 부딪히지 않게 한다.
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.job }}
       # Java HTTP 검사가 현재 Python catalog producer와 TS compiler를 합성 원고로 실행한다.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -181,56 +187,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
-  backend:
-    name: backend
-    needs: [changes, backend-tests]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
-      - name: 변경 판정과 검사 결과 확인
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          SHOULD_RUN: ${{ needs.changes.outputs.backend }}
-          JOB_RESULT: ${{ needs.backend-tests.result }}
-        run: node scripts/ci/ci-paths.mjs gate
-
-  web:
-    name: web
-    needs: [changes, quality]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
-      - name: 통합한 quality job 결과 확인
-        env:
-          QUALITY_RESULT: ${{ needs.quality.result }}
-        run: |
-          if [ "$QUALITY_RESULT" != success ]; then
-            echo "::error::quality job이 성공하지 않았다: $QUALITY_RESULT"
-            exit 1
-          fi
-      - name: 변경 판정과 검사 결과 확인
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          SHOULD_RUN: ${{ needs.changes.outputs.web }}
-          JOB_RESULT: ${{ needs.quality.outputs.web-result }}
-        run: node scripts/ci/ci-paths.mjs gate
-
   # Control Plane 을 한 번만 빌드해 shard 에 나눠 준다. shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다.
   browser-backend:
     name: browser-backend
@@ -247,6 +203,8 @@ jobs:
           distribution: temurin
           java-version-file: .tool-versions
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
       - name: smokeRun classpath 묶음 빌드
         working-directory: backend
         run: ./gradlew --quiet smokeBundle
@@ -308,7 +266,15 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # PR 은 main 이 저장한 것을 읽기만 한다. PR 마다 저장하면 같은 키의 약 280MB 가 PR 수만큼 쌓여 저장소 캐시 한도를 넘는다.
+      - name: Chromium 캐시 읽기
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
       - name: Chromium 캐시
+        if: github.event_name != 'pull_request'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
@@ -333,6 +299,16 @@ jobs:
         with:
           name: browser-report-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/browser-report-${{ matrix.project }}-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 7
+      # 화면 PR 의 모양 증거다. 테스트가 warm- 으로 시작하는 이름으로 남긴 사진만 통과해도 올린다(docs/features/chat/warm-companion/design.md 의 「스크린샷 기준」).
+      # Playwright 는 실행마다 결과 폴더를 비우므로 바뀐 spec 반복 단계가 다시 찍은 사진만 남는다.
+      - name: 통과한 브라우저 검사의 화면 사진
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: warm-screenshots-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: /tmp/fos-assistant-playwright-results-*/**/warm-*.png
           if-no-files-found: ignore
           retention-days: 7
       - name: 실패하거나 취소된 브라우저 검사 결과
@@ -369,7 +345,15 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # PR 은 main 이 저장한 것을 읽기만 한다. PR 마다 저장하면 같은 키의 약 280MB 가 PR 수만큼 쌓여 저장소 캐시 한도를 넘는다.
+      - name: Chromium 캐시 읽기
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
       - name: Chromium 캐시
+        if: github.event_name != 'pull_request'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
@@ -377,39 +361,6 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - name: 서버 없는 브라우저 spec
         run: pnpm test:browser:pure
-
-  browser-required:
-    name: browser-${{ matrix.project }}
-    needs: [changes, browser-backend, browser]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [mobile, desktop]
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
-      - name: 변경 판정과 검사 결과 확인
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          SHOULD_RUN: ${{ needs.changes.outputs.browser }}
-          JOB_RESULT: ${{ needs.browser-backend.result != 'success' && needs.browser-backend.result || needs.browser.result }}
-        run: node scripts/ci/ci-paths.mjs gate
-      - name: 폭별 shard 결과 판정
-        if: needs.changes.outputs.browser == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/browser-ci.mjs check ${{ matrix.project }} 5
 
   browser-failures:
     name: browser-failures
@@ -460,6 +411,8 @@ jobs:
           distribution: temurin
           java-version-file: .tool-versions
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .tool-versions
@@ -493,27 +446,6 @@ jobs:
           path: /tmp/fos-assistant-e2e-results-*/backend.log
           if-no-files-found: ignore
           retention-days: 7
-
-  e2e:
-    name: e2e
-    needs: [changes, e2e-tests]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
-      - name: 변경 판정과 검사 결과 확인
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          SHOULD_RUN: ${{ needs.changes.outputs.e2e }}
-          JOB_RESULT: ${{ needs.e2e-tests.result }}
-        run: node scripts/ci/ci-paths.mjs gate
 
   # 정기 실행과 수동 실행의 main E2E 실패를 이슈로 모은다. 구조는 browser-failures 와 같다.
   # 취소는 테스트 실패가 아니라서 failure 일 때만 연다(시간 초과도 failure 로 온다).
@@ -619,7 +551,7 @@ jobs:
 
   # 예전 hermes-tests 를 둘로 나눈 것이다. 두 job 이 서로 입력을 기다리지 않고 동시에 돈다.
   # 나눈 까닭과 측정은 ADR-20261012 / ci-path-filter 가 갖는다.
-  # 필수 검사 이름 `hermes` 는 아래 판정 job 이 두 결과를 합쳐 그대로 낸다.
+  # 필수 검사 이름 `hermes` 는 required job 이 두 결과를 합쳐 낸다.
   hermes-connectors:
     name: hermes-connectors
     needs: changes
@@ -632,7 +564,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
-          python-version: '3.14'
+          python-version-file: .tool-versions
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .tool-versions
@@ -669,7 +601,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
-          python-version: '3.14'
+          python-version-file: .tool-versions
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .tool-versions
@@ -687,28 +619,6 @@ jobs:
       - run: bun scripts/checks/run-hermes-python-tests.ts -j 4
       # dashboard-profile-api 가 기대는 Hermes 내부 지점을 계약의 버전 소스에서 확인한다(ADR-088).
       - run: bun scripts/checks/check-hermes-contract.ts
-
-  hermes:
-    name: hermes
-    needs: [changes, hermes-connectors, hermes-python]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
-      - name: 변경 판정과 검사 결과 확인
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          SHOULD_RUN: ${{ needs.changes.outputs.hermes }}
-          # 두 검사가 모두 성공해야 success 다. 하나라도 아니면 그 결과를 그대로 넘긴다.
-          JOB_RESULT: ${{ needs.hermes-connectors.result != 'success' && needs.hermes-connectors.result || needs.hermes-python.result }}
-        run: node scripts/ci/ci-paths.mjs gate
 
   quality:
     name: quality
@@ -742,6 +652,8 @@ jobs:
           java-version-file: .tool-versions
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         if: needs.changes.outputs.quality == 'true'
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.job }}
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
         if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true'
         with:
@@ -775,3 +687,35 @@ jobs:
           pnpm test:node
           pnpm typecheck
           pnpm build
+
+  # 필수 검사 이름 backend, web, e2e, hermes, browser-mobile, browser-desktop 을 이름마다 job 하나로 판정한다.
+  # job 결과가 그 이름의 check run 이 된다. GITHUB_TOKEN 으로 check run 을 API 로 만들면 다른 실행의 check suite 에 붙어
+  # 필수 검사가 Expected 로 남을 수 있고, Dependabot 과 fork PR 의 읽기 전용 토큰으로는 만들 수도 없다.
+  # 판정 규칙과 이름 목록은 scripts/ci/ci-required.ts 가 갖는다. 예전 판정 job 과 달리 scripts/ci 만 받아 준비를 줄였다.
+  required:
+    name: ${{ matrix.check }}
+    needs: [changes, backend-tests, quality, browser-backend, browser, e2e-tests, hermes-connectors, hermes-python]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [backend, web, e2e, hermes, browser-mobile, browser-desktop]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 변경 판정과 검사 결과로 필수 검사 판정
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-required.ts ${{ matrix.check }}

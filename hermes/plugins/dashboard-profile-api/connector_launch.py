@@ -274,8 +274,10 @@ def _binding_env(profile_dir: pathlib.Path, manifest: dict, entry: dict, body: d
     requested = _request_field_env(manifest, body) if body is not None else None
     if requested is not None:
         return requested
-    if _is_relay(entry.get("server")):
-        # 중계 정의의 값은 Hermes 쪽에 없다. Control Plane 이 요청 본문에 넣어야 한다.
+    from .connector_remote import _is_remote_relay
+
+    if _is_relay(entry.get("server")) or _is_remote_relay(entry.get("server")):
+        # 중계 정의의 값은 Hermes 쪽에 없다. Control Plane 이 요청 본문에 넣어야 한다. 원격 중계 정의도 같다.
         raise ValueError("중계 정의 바인딩의 값은 요청 본문으로만 받는다")
     if _is_launcher(entry.get("server")):
         from .connector_vault import _read_vault
@@ -296,12 +298,12 @@ def _binding_env(profile_dir: pathlib.Path, manifest: dict, entry: dict, body: d
     return {field["env"]: _env_value(text, field["env"]) for field in fields}
 
 
-def _oauth_token_url(vault: str, connector: str, pending: bool = False) -> str:
+def _oauth_token_url(vault: str, connector: str) -> str:
     """OAuth 파일의 토큰 통로 주소다. 파일이 없거나 풀지 못하거나 다른 플러그인의 것이면 빈 값이다."""
     from .connector_oauth_store import _read_oauth
 
     try:
-        stored = _read_oauth(vault, pending=pending)
+        stored = _read_oauth(vault)
     except Exception as error:
         # 붙여 넣기 연결처럼 빈 값으로 이어 가되, 파일을 풀지 못한 까닭은 남긴다. 없는 파일은 `None` 이라 여기 오지 않는다.
         from .common import _failure_kind, logger

@@ -1,4 +1,4 @@
-## ADR-20261128 / agent-browser: 에이전트는 Control Plane 내장 도구로 요청자의 「내 브라우저」 를 쓰고, 바꾸는 동작은 먼저 살펴보기에서도 승인 카드로만 한다
+## ADR-20261128 / agent-browser: 에이전트는 Control Plane 내장 도구로 요청자의 "내 브라우저" 를 쓰고, 바꾸는 동작은 먼저 살펴보기에서도 승인 카드로만 한다
 
 - **status**: `accepted`
 - Date: 2026-11-28

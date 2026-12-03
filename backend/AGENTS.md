@@ -1,6 +1,6 @@
 # backend
 
-Control Plane 이다. Spring Boot 4 와 MySQL 을 쓴다.
+Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.versions.toml` 과 루트 `.tool-versions` 가 갖는다.
 
 저장소 전체에 걸리는 규칙은 루트 [`AGENTS.md`](../AGENTS.md) 가 갖는다.
 공개 저장소에 무엇을 적지 않는지도 그 문서가 정한다.
@@ -109,7 +109,7 @@ main/test Java 전체를 확인하거나 적용할 때는 위 명령에 `-Pforma
 ## 실행 기록
 
 실행 기록의 보존은 [rule-49](../docs/code-rules/rule-49.md)를 따른다.
-실행 상태와 비용 합계의 의미는 [ADR-011](docs/adr/ADR-011-실행은-시작할-때-기록하고-끝날-때-갱신한다.md)과 [ADR-004](docs/adr/ADR-004-구독제에서도-api-가격으로-환산해-보인다.md)가 갖는다.
+실행 상태와 비용 합계의 의미는 [ADR-011](docs/adr/ADR-011-실행은-시작할-때-기록하고-끝날-때-갱신한다.md)과 [ADR-004](docs/adr/ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md)가 갖는다.
 
 ## 테스트와 주석
 

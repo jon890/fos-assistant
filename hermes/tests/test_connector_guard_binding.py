@@ -2,6 +2,7 @@
 
 import copy
 import importlib
+import logging
 import json
 import uuid
 import yaml
@@ -75,7 +76,14 @@ class ConnectorGuardBindingTest(ConnectorGuardCase):
         self.assertEqual(self.support()["state"], "pending")
         self.rewrite("connector.json", lambda value: value.update(title="변경한 선언"))
         changed = self.plugin._connector_manifest(base.DEMO)
-        self.assertEqual(self.guard_module._guard_support(PROFILE, changed, self.entry)["state"], "pending")
+        # 기반 fixture 가 로그를 꺼 두므로 이 호출 동안만 켠다. 해시가 다른 바인딩은 고정 이유를 경고로 남긴다.
+        logging.disable(logging.NOTSET)
+        try:
+            with self.assertLogs(self.plugin.logger, level="WARNING") as logs:
+                self.assertEqual(self.guard_module._guard_support(PROFILE, changed, self.entry)["state"], "pending")
+        finally:
+            logging.disable(logging.CRITICAL)
+        self.assertIn("manifest_changed", "\n".join(logs.output))
         self.assertEqual(changed["server"]["tools"]["exclude"], ["place_order"])
         self.assertNotIn("nonce", json.dumps(self.entry))
         self.assertEqual(self.claims + self.trades, [])

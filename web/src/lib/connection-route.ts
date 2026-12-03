@@ -210,6 +210,7 @@ function safeSummary(value: unknown) {
       typeof item.readmeUrl === "string" ? item.readmeUrl : null,
     ),
     linkKind: item.linkKind === "project" ? "project" : "service",
+    tier: item.tier === "stable" ? "stable" : "experimental",
     fields: list(item.fields ?? []).map(safeField),
     tools: safeTools(item.tools),
     myStatus: status(item.myStatus),
@@ -256,6 +257,7 @@ function safeTools(value: unknown): ConnectorTool[] {
         approval: item.approval as ToolApproval,
         grant: item.grant === true,
         summary: toolText(item.summary),
+        guarded: item.guarded === true,
       },
     ];
   });

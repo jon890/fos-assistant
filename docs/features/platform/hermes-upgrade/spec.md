@@ -56,7 +56,7 @@ PR4 는 운영에 연결하지 않은 addon 만 고치므로 v0.23.2 에서만 �
 - steer 계약 표의 「중단」 줄. `steer-cancel-pending` 작업이 고친다
 - v0.23.2 의 새 기능(Bot Chat, Desktop, room 등)을 쓰는 일
 - Hermes 내장 위임(`delegate_task`) 결과로 부모 대화의 다음 답을 자동으로 여는 일. 두 버전 모두 완료가 새 run 으로 오지 않아 업그레이드로 고쳐지지 않는다. 별도 기능으로 만든다(DECISION19). 이 스펙은 사실 표에 두 버전의 차이만 남긴다
-- `Idempotency-Key` 를 보내는 일([ADR-061](../../../../backend/docs/adr/ADR-061-재기동-때-남은-실행은-hermes-에-물어-정하고-도는-실행에는-다시-붙는다.md) 이 기각한 그대로다)
+- `Idempotency-Key` 를 보내는 일([ADR-061](../../../../backend/docs/adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 이 기각한 그대로다)
 
 ## 요구사항과 인수 조건
 

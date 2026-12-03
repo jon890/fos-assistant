@@ -103,6 +103,8 @@
 
 **만드는 길.** 플러그인의 새 도구 `prepare_offer`(`READ`, `attended_only`)를 선언의 `execution_guard.offer_tool` 로 둔다. 모델이 부르면 지금 `prepare_checkout` 처럼 hook 이 Control Plane 에 묻고, Control Plane 이 대시보드 준비 경로(`POST /api/connectors/<id>/prepare`)로 그 도구를 한 번 부른다. 결과를 검사해 카드 줄을 만들고 모델에는 "카드를 띄웠다" 는 결과를 준다(`ConnectorFinancialIntake` 의 준비 가로채기와 같은 자리).
 
+**시간 제한(2026-12-03 구현 정정).** 판정 hook(fos-ctx)은 정책 답을 3초만 기다리는데 판매처 여러 곳을 다시 읽으면 넘는다. 그래서 대시보드가 이름 대응에 카드 도구를 `offer_tools` 로 적고, fos-ctx 는 그 호출만 25초(Hermes hook 상한 30초 안)까지 기다린다. Control Plane 의 offer 준비 HTTP 는 22초, 대시보드는 20초로 묶는다. 플러그인은 판매처를 차례로 읽다 14초가 지나면 남은 곳을 읽지 않고 읽은 판매처까지만 카드에 넣는다. 답을 미리 주고 뒤에서 카드를 만드는 비동기 방식은 모델이 실패를 모르고 카드 상태가 늘어 버렸다(코디네이터 대리 결정 2026-12-03).
+
 `prepare_offer` 의 입력과 결과는 아래와 같다. 꼴은 `{v: 1}` 이고 Java 와 Python 이 같은 사례 표로 검사한다(지금 `checkout-snapshot-v1.json` 과 같은 방식).
 
 | 칸 | 입력(모델) | 결과(플러그인) |
@@ -167,7 +169,7 @@
 - **수명.** 비서를 기다리는 줄도 처음 멈춘 때부터 30분(`WAITING_LIFE`)이다. 넘으면 지금처럼 `RESUME_ENDED` 로 끝내고 허락도 함께 끝난다. 하루 합계가 없어 승인이 오래 남아도 다른 구매를 막지 않는다.
 - **비서가 엉뚱한 탭을 쥘 때.** 허락은 그 줄의 탭 하나뿐이다. 다른 탭이나 다른 상품 화면의 조작은 지금처럼 카드를 띄운다.
 - **카드 값이 낡을 때.** 승인 금액은 단추 금액이다. `start` 의 가격 재확인과 `sheet` 의 최종 금액 비교가 1원이라도 큰 값을 막는다(스펙 DECISION12, DECISION15).
-- **배포 순서와 호환([rule-66](../../../code-rules/rule-66.md)).** PR1 의 나눈 흐름은 새 Control Plane 이 요청에 단계를 적었을 때만 돈다. 새 Control Plane 은 첫 호출에도 이어 가기 칸에 `resume: {step: "start"}` 를 넣고, 플러그인은 단계가 `start` 나 `sheet` 일 때만 나눈 흐름을 쓴다. 단계가 없는 옛 요청에는 지금의 한 번에 채우기(`fillOnPage`)를 그대로 돌려 `ORDER_SHEET_READY` 나 `UNKNOWN` 을 낸다. 그래서 어느 쪽이 먼저 배포돼도 지금 구매가 끊기지 않는다. 옛 채우기 코드는 PR1 이 배포된 다음 배포에서 지운다. 대시보드 plugin(새 선언 칸)은 다른 둘보다 먼저 나간다. PR3 은 마이그레이션(테이블 만들기) 뒤 코드다. PR4 의 `wait` 인자는 Control Plane 만 바뀐다.
+- **배포 순서와 호환([rule-66](../../../code-rules/rule-66.md)).** PR1 의 나눈 흐름은 새 Control Plane 이 요청에 단계를 적었을 때만 돈다. 새 Control Plane 은 첫 호출에도 이어 가기 칸에 `resume: {step: "start"}` 를 넣고, 플러그인은 단계가 `start` 나 `sheet` 일 때만 나눈 흐름을 쓴다. 단계가 없는 옛 요청에는 지금의 한 번에 채우기(`fillOnPage`)를 그대로 돌려 `ORDER_SHEET_READY` 나 `UNKNOWN` 을 낸다. 그래서 어느 쪽이 먼저 배포돼도 지금 구매가 끊기지 않는다. 옛 채우기 코드는 PR1 이 배포된 다음 배포에서 지운다. PR1 은 대시보드 plugin, Control Plane, 네이버 쇼핑 묶음 차례로 올린다. 대시보드는 탭 없는 `resume: {step}` 과 새 선언 칸 `navigation` 을 먼저 받아야 하고, 옛 Control Plane 은 `navigation` 을 모르는 선언으로 거절해 네이버 쇼핑 준비와 승인이 닫히기 때문이다. 새 Control Plane 은 `navigation` 이 없는 옛 선언에는 단계를 보내지 않아 묶음보다 먼저 올라가도 지금처럼 돈다. "어느 쪽이 먼저 배포돼도" 는 단계 칸의 호환에만 맞다(2026-12-02 독립 verify 지적). PR3 은 마이그레이션(테이블 만들기) 뒤 코드이고, 대시보드 plugin 과 fos-ctx, Control Plane, 네이버 쇼핑 묶음 차례로 올린다. 옛 대시보드와 옛 Control Plane 은 `offer_tool` 을 모르는 선언으로 거절해 네이버 쇼핑 준비와 승인이 닫히고, 옛 fos-ctx 는 카드 도구도 3초만 기다려 카드 판정이 막히기 때문이다. PR4 의 `wait` 인자는 Control Plane 만 바뀐다.
 - **되돌리기.** PR4 의 결제 누르기는 운영 끄기 값을 두지 않는다. 문제가 나면 관리자가 네이버 쇼핑 플러그인을 끄거나 PR 을 되돌린다.
 
 ## 검증 전략
@@ -193,7 +195,7 @@ PR4 는 사이트 기본 목록을 없앤 작업과 상관없다. PR2 의 "지�
 | --- | --- | --- |
 | PR1 | 900줄 | 플러그인의 채우기 나누기, Control Plane 의 허락과 이어 가기 |
 | PR2 | 500줄 | |
-| PR3 | 1400줄 | Control Plane 의 테이블과 API, 웹 카드 |
+| PR3 | 1400줄 | Control Plane 의 테이블과 API, 웹 카드. 2026-12-03 구현에서 운영 코드가 상한을 넘어 PR3a(대시보드, fos-ctx, Control Plane)와 PR3b(네이버 쇼핑 플러그인의 `prepare_offer`, 웹 카드)로 나눴다(코디네이터 결정). PR3a 는 플러그인이 카드 도구를 선언하지 않아 사용자에게 보이는 변화가 없다 |
 | PR4 | 1000줄 | 고르기에서 시작까지, 결제 누르기와 넘기기 |
 | PR5 | 500줄 | |
 

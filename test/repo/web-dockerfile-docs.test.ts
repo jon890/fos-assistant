@@ -11,15 +11,19 @@ import test from "node:test";
  */
 const DOCKERFILE = readFileSync(join(import.meta.dirname, "../../web/Dockerfile"), "utf8");
 
-test("web Dockerfile 은 repo 문맥에서 네 docs 폴더만 같은 상대 경로로 복사한다", () => {
+test("web Dockerfile 은 repo 문맥에서 모듈과 플러그인의 docs 폴더만 같은 상대 경로로 복사한다", () => {
   const copies = [...DOCKERFILE.matchAll(/^COPY\s+--from=repo\s+--chmod=755\s+(\S+)\s+(\S+)\s*$/gm)].map((m) => [m[1], m[2]]);
   assert.deepEqual(copies, [
     ["docs", "/app/dev-docs/docs"],
     ["backend/docs", "/app/dev-docs/backend/docs"],
     ["web/docs", "/app/dev-docs/web/docs"],
     ["hermes/docs", "/app/dev-docs/hermes/docs"],
+    ["connectors/career/docs", "/app/dev-docs/connectors/career/docs"],
+    ["connectors/gmail/docs", "/app/dev-docs/connectors/gmail/docs"],
+    ["connectors/naver-blog/docs", "/app/dev-docs/connectors/naver-blog/docs"],
+    ["connectors/tossinvest/docs", "/app/dev-docs/connectors/tossinvest/docs"],
   ]);
-  assert.equal([...DOCKERFILE.matchAll(/--from=repo/g)].length, 4);
+  assert.equal([...DOCKERFILE.matchAll(/--from=repo/g)].length, 8);
 });
 
 test("web Dockerfile 은 문서 위치와 배포 커밋을 실행 환경에 둔다", () => {

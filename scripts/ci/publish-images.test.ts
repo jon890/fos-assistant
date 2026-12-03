@@ -25,7 +25,11 @@ test("main push 에서만 돌고 문서만 바꾼 commit 은 건너뛴다", () =
 test("테스트를 통과한 뒤에만 게시하고, 쓰기 권한은 게시 job 에만 있다", () => {
   assert.match(text, /^permissions:\n {2}contents: read\n\n/m);
   const all = jobs();
-  assert.match(all.get("tests") ?? "", /uses: \.\/\.github\/workflows\/ci\.yml/);
+  // 검사를 다시 돌리지 않고 같은 commit 의 ci.yml push 실행을 기다린다. 운영 배포가 그 실행을 읽는다.
+  const tests = all.get("tests") ?? assert.fail("tests job 이 없다");
+  assert.doesNotMatch(tests, /uses: \.\/\.github\/workflows\/ci\.yml/);
+  assert.match(tests, /run: node scripts\/ci\/wait-ci\.ts/);
+  assert.match(tests, /timeout-minutes: \d+/);
   const publish = all.get("publish") ?? assert.fail("publish job 이 없다");
   assert.match(publish, /^ {4}needs: tests\n/m);
   assert.doesNotMatch(publish, /if: always\(\)/);
@@ -83,9 +87,10 @@ test("workflow 가 가리키는 Dockerfile, build context, 스크립트가 저�
   }
 });
 
-test("ci.yml 은 게시 workflow 가 부를 수 있고, 부른 실행마다 concurrency 묶음을 따로 둔다", () => {
+test("ci.yml 은 main push 에서 돌고, push 실행은 commit 마다 concurrency 묶음을 따로 둔다", () => {
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
-  assert.match(ci, /^ {2}workflow_call:\n/m);
-  assert.match(ci, /PUBLIC_REPO_DENYLIST:\n {8}required: false/);
-  assert.match(ci, /github\.event\.pull_request\.number \|\| inputs\.run-key \|\| github\.ref/);
+  assert.match(ci, /^ {2}push:\n {4}branches: \[main\]\n/m);
+  assert.doesNotMatch(ci, /^ {2}workflow_call:/m);
+  // 한 묶음이면 대기 중인 push 실행이 다음 push 에 밀려 취소되고, 그 commit 을 기다리던 게시가 실패한다.
+  assert.match(ci, /\(github\.event_name == 'push' && github\.sha\)/);
 });

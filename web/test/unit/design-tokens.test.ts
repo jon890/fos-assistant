@@ -8,7 +8,7 @@ const WEB_SRC = join(import.meta.dirname, "../../src");
 const GLOBALS_CSS = join(WEB_SRC, "app/globals.css");
 
 /**
- * ADR-023 과 ADR-051 의 표가 정한 색 토큰 이름이다.
+ * ADR-023 과 ADR-20261203 / warm-palette 의 표가 정한 색 토큰 이름이다.
  *
  * Tailwind v4 는 쓰지 않는 유틸리티를 만들지 않아, 아직 아무 화면도 `bg-popover` 를 쓰지 않으면
  * `--color-popover` 가 빠져도 브라우저 검사가 알아채지 못한다. 그래서 소스를 직접 읽는다.
@@ -108,6 +108,15 @@ test("옛 토큰 이름이 globals.css 어디에도 남지 않는다", async () 
   ]);
   const left = RETIRED_TOKENS.flatMap((name) => [`--${name}`, `--color-${name}`]).filter((name) => variables.has(name));
   assert.deepEqual(left, [], `남아 있는 옛 토큰: ${left.join(", ")}`);
+});
+
+test("떠 있는 상자의 그림자 토큰을 @theme inline 과 두 밝기에서 선언한다", async () => {
+  // 입력창의 그림자다(docs/features/chat/warm-companion/design.md 의 그림자 토큰 표). 쓰는 화면이 없어도 선언은 남아야 한다.
+  const source = await readFile(GLOBALS_CSS, "utf-8");
+  assert.match(block(source, "@theme inline"), /--shadow-float:\s*var\(--float-shadow\);/, "@theme inline 에 --shadow-float 가 없다");
+  for (const selector of [":root", ".dark"]) {
+    assert.ok(declared(block(source, selector)).has("--float-shadow"), `${selector} 에 --float-shadow 가 없다`);
+  }
 });
 
 test("줄인 움직임 설정을 따르는 블록이 globals.css 에 있다", async () => {

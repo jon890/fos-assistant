@@ -5,7 +5,8 @@ import java.util.Locale;
 /**
  * 금융 준비를 거절한 검사의 고정 이름이다. 운영 로그에만 {@link #code()} 로 남기고 사용자와 모델에게는 밝히지 않는다.
  * 예외는 같은 의도의 줄이 이미 있는 단계 가운데 사용자 화면에 보이는 세 단계({@link #CONFLICT}, {@link #CONFLICT_PENDING},
- * {@link #CONFLICT_PENDING_ELSEWHERE})다. 모델에게 그 사실만 밝힌다. 상한 거절은 단계가 아니라 따로 답한다.
+ * {@link #CONFLICT_PENDING_ELSEWHERE})와 준비 도구의 선언된 거절({@link #PREPARE_TOOL})이다. 모델에게 그 사실만 밝힌다. 상한 거절은
+ * 단계가 아니라 따로 답한다.
  * 원격 응답, 인자 값, 계좌, 메일은 담지 않는다. 운영에서 다시 시도할 때 어느 검사부터 볼지 정하는 데 쓴다.
  *
  * <p>{@code ConnectorFinancialProducer} 가 붙이고 {@code ConnectorFinancialIntake} 가 로그에 남긴다.
@@ -45,6 +46,11 @@ public enum FinancialPrepareStage {
     ACCOUNTS,
     /** 대시보드 준비 HTTP 가 실패했거나 ok 가 아니다. 대시보드의 거절 단계는 대시보드 로그에 있다. */
     PREPARE_HTTP,
+    /**
+     * 준비 도구가 플러그인이 선언한 오류 코드로 거절했다. 상품이나 주문의 상태(옵션 불일치, 품절, 로그인 화면)라 모델에게 그 코드와
+     * 복구 어휘를 밝힌다(ADR-20261013 / financial-order-opening 의 2026-12-03 개정). 코드가 없는 거절은 {@link #PREPARE_HTTP} 다.
+     */
+    PREPARE_TOOL,
     /** 준비 결과가 {@code {v: 1, executionArgs, summary}} 가 아니다. */
     PREPARE_SHAPE,
     /** 준비하는 동안 금융 보호 선언의 해시가 바뀌었다. */

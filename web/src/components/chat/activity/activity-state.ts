@@ -5,15 +5,20 @@ import type {
 } from "@/components/execution/execution-tree";
 import { subagentLabel } from "../../../lib/format.ts";
 import { toolLabel, type ConnectorToolName } from "../../../lib/tool-label.ts";
-import type { ActivityOutcome, ActivityUse } from "../../../lib/tool-kind.ts";
 import { interimKey } from "../turn-stream-text.ts";
-import { applyDelegationActivity } from "./activity-delegation.ts";
+import {
+  applyDelegationActivity,
+  BLOCKED_CODE,
+  completedState,
+} from "./activity-delegation.ts";
 
 export type ActivityItemKind = "tool" | "subagent" | "interim";
 export type ActivityItemState =
   | "running"
   | "done"
   | "failed"
+  /** Control Plane 이 막아 실행하지 않은 도구다. 실패와 달리 시작하지도 않았다 */
+  | "blocked"
   | "stopped"
   | "unfinished"
   | "result-missing"
@@ -64,31 +69,6 @@ export function activityLabel(item: ActivityItem): string {
 
 export function shownToolName(item: ActivityItem): string {
   return item.calledToolName ?? item.name;
-}
-
-export type { ActivityOutcome };
-
-/** 흘러온 항목을 접힌 줄이 잇는 「쓴 것」 으로 바꾼다. 비서 안내는 쓴 것이 아니다. */
-export function activityUses(items: ActivityItem[]): ActivityUse[] {
-  return items.flatMap((item): ActivityUse[] =>
-    item.kind === "tool"
-      ? [{ kind: "TOOL", toolName: item.name, connector: item.connector }]
-      : item.kind === "subagent"
-        ? [{ kind: "SUBAGENT" }]
-        : [],
-  );
-}
-
-/** 흘러온 사건으로 끝난 블록이 어떻게 끝났는지 고른다. 중지가 오류보다 먼저다. */
-export function activityOutcome(items: ActivityItem[]): ActivityOutcome {
-  if (items.some((item) => item.state === "stopped")) return "stopped";
-  if (
-    items.some(
-      (item) => item.state === "unfinished" || item.state === "result-missing",
-    )
-  )
-    return "failed";
-  return "done";
 }
 
 export function emptyActivity(startedAt: number): ActivityState {
@@ -151,7 +131,7 @@ function finish(
       inputTokens: event.inputTokens ?? null,
       outputTokens: event.outputTokens ?? null,
       durationMs: event.durationMs ?? null,
-      state: event.failed ? "failed" : "done",
+      state: completedState(event),
       pairKey,
       delegatedAgentName: event.delegatedAgentName ?? undefined,
       toolCallId: event.toolCallId ?? undefined,
@@ -173,7 +153,7 @@ function finish(
           inputTokens: event.inputTokens ?? item.inputTokens,
           outputTokens: event.outputTokens ?? item.outputTokens,
           durationMs: event.durationMs ?? item.durationMs,
-          state: event.failed ? ("failed" as const) : ("done" as const),
+          state: completedState(event),
         }
       : item,
   );
@@ -335,6 +315,7 @@ export function fromTree(
               detail: event.detail,
               durationMs: event.durationMs,
               failed: event.failed,
+              code: event.blocked ? BLOCKED_CODE : null,
               phase:
                 event.eventType === "TOOL_STARTED" ? "started" : "completed",
             });
@@ -350,6 +331,7 @@ export function fromTree(
             detail: event.detail,
             durationMs: event.durationMs,
             failed: event.failed,
+            code: event.blocked ? BLOCKED_CODE : null,
             phase: event.eventType === "TOOL_STARTED" ? "started" : "completed",
           });
           break;

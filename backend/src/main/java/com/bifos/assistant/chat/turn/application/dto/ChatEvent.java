@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application.dto;
 
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.domain.InternalValuePolicy;
@@ -12,6 +13,7 @@ import java.util.UUID;
  * 대화 한 turn 이 도는 동안 화면으로 보내는 사건이다.
  *
  * @param conversationId 대화의 공개 식별자. 대화 번호는 화면에 내보내지 않는다
+ * @param code {@code error} 사건의 오류 코드. 도구 완료 사건이면 Control Plane 이 막아 실행하지 않은 호출일 때만 {@link #BLOCKED} 다
  * @param phase 도구나 하위 에이전트 사건의 시작 또는 완료 단계
  * @param durationMs 완료 사건의 걸린 시간
  * @param failed 완료 사건의 실패 여부
@@ -30,6 +32,7 @@ import java.util.UUID;
  * @param connector 플러그인 도구의 {@code tool} 사건이 싣는 서비스 이름과 도구 제목. 플러그인 선언의 공개 정보라 누구에게나 싣는다.
  * 다른 사건과 플러그인을 찾지 못한 도구는 null
  * @param notice 기본 대화의 알림 줄인 {@code system} 사건이 싣는 그 알림의 종류와 갈 곳. 다른 사건은 null
+ * @param parts 대기 글로 연 turn 의 {@code user} 사건이 싣는 글마다의 경계(instant-bubble 설계). 다른 사건은 null
  */
 public record ChatEvent(
     String type,
@@ -57,7 +60,20 @@ public record ChatEvent(
     SteerView steer,
     NativeResultView nativeResult,
     ConnectorToolName connector,
-    RoomNoticeLink notice) {
+    RoomNoticeLink notice,
+    List<SentParts.Part> parts) {
+
+    public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
+        Long messageId, Long executionId, String code, String message,
+        String phase, Long durationMs, Boolean failed, String subagentId, String goal, String model,
+        Long inputTokens, Long outputTokens, Boolean alreadyStreamed, Integer streamedPrefixLength, String interimId,
+        DelegationLine delegation, List<DelegationLine> deliveredResults, SteerView steer, NativeResultView nativeResult,
+        ConnectorToolName connector, RoomNoticeLink notice) {
+        this(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
+            failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId,
+            delegation, deliveredResults, steer, nativeResult, connector, notice, null);
+    }
+
 
     public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
         Long messageId, Long executionId, String code, String message,
@@ -98,6 +114,8 @@ public record ChatEvent(
 
     public static final String STARTED = "started";
     public static final String COMPLETED = "completed";
+    /** Control Plane 이 막아 실행하지 않은 도구 완료 사건의 {@code code} 다. */
+    public static final String BLOCKED = "blocked";
 
 
     public static ChatEvent delta(String text) {
@@ -131,14 +149,14 @@ public record ChatEvent(
 
 
     public static ChatEvent tool(String toolName, String detail, String phase, Long durationMs, Boolean failed) {
-        return tool(toolName, detail, phase, durationMs, failed, null);
+        return tool(toolName, detail, phase, durationMs, failed, null, false);
     }
 
 
-    /** 플러그인 도구면 {@code connector} 에 서비스 이름과 도구 제목을 싣는다. */
-    public static ChatEvent tool(
-        String toolName, String detail, String phase, Long durationMs, Boolean failed, ConnectorToolName connector) {
-        return new ChatEvent("tool", null, toolName, detail, null, null, null, null, null, phase, durationMs, failed,
+    /** 플러그인 도구면 {@code connector} 에 서비스 이름과 도구 제목을 넣는다. 막힌 호출의 완료 사건은 {@code code} 가 {@link #BLOCKED} 다. */
+    public static ChatEvent tool(String toolName, String detail, String phase, Long durationMs, Boolean failed,
+        ConnectorToolName connector, boolean blocked) {
+        return new ChatEvent("tool", null, toolName, detail, null, null, null, blocked ? BLOCKED : null, null, phase, durationMs, failed,
             null, null, null, null, null, null, null, null, null, null, null, null, connector, null);
     }
 
@@ -407,24 +425,8 @@ public record ChatEvent(
      * @param actionId 승인 요청 번호. {@code detail} 칸에 글로 싣는다
      */
     public static ChatEvent approval(UUID conversationId, UUID actionId) {
-        return new ChatEvent(
-            "approval",
-            null,
-            null,
-            actionId.toString(),
-            conversationId,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null);
+        return new ChatEvent("approval", null, null, actionId.toString(), conversationId, null, null, null, null, null,
+            null, null, null, null, null, null, null);
     }
 
 
@@ -433,26 +435,18 @@ public record ChatEvent(
      *
      * @param messageId 저장된 {@code USER} 메시지의 번호
      * @param content 합친 글
+     * @param parts 합친 글의 글마다 경계. 없으면 null
      */
+    public static ChatEvent user(UUID conversationId, Long messageId, String content, SentParts parts) {
+        return new ChatEvent("user", content, null, null, conversationId, messageId, null, null, null, null, null, null,
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+            parts == null ? null : parts.parts());
+    }
+
+
+    /** 대기 줄이 아닌 곳에서 저장한 사용자 메시지다. 글마다의 경계가 없다. */
     public static ChatEvent user(UUID conversationId, Long messageId, String content) {
-        return new ChatEvent(
-            "user",
-            content,
-            null,
-            null,
-            conversationId,
-            messageId,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null);
+        return user(conversationId, messageId, content, null);
     }
 
 

@@ -28,6 +28,12 @@ const MESSAGES: Record<string, string> = {
   // 범주 이름은 provider 선언이 갖는다. 오류 코드만으로는 어느 범주인지 몰라 이름 없이 쓴다.
   MODEL_CATEGORY_UNAVAILABLE:
     "구독 토큰을 넣거나 입력창에서 다른 범주를 골라 주세요.",
+  SUBSCRIPTION_NOT_OFFERED:
+    "이 구독은 지금 넣을 수 없어요. 화면을 새로고침해 확인해 주세요.",
+  SUBSCRIPTION_TOKEN_FORMAT:
+    "토큰 형식이 맞지 않아요. 만든 토큰 전체를 그대로 붙여 넣어 주세요.",
+  SUBSCRIPTION_TOKEN_UNSTORABLE:
+    "지금은 토큰을 저장할 수 없어요. 잠시 뒤 다시 시도하거나 관리자에게 문의해 주세요.",
   MODEL_PROVIDER_UNREADABLE:
     "실행을 마치지 못했어요. 잠시 뒤 다시 보내 주세요.",
   EXECUTION_NOT_RUNNING: "이미 끝난 답이에요.",
@@ -162,6 +168,8 @@ const ADMIN_MESSAGES: Record<string, string> = {
     "평가 사용자 준비가 덜 끝났어요. 위의 준비 칸에서 빠진 것을 채워 주세요.",
   QUALITY_EVAL_BUNDLE_UNKNOWN:
     "없는 평가 묶음을 골랐어요. 화면을 새로 읽어 다시 골라 주세요.",
+  QUALITY_RUN_BUSY:
+    "다른 평가가 돌고 있거나 지난 평가를 정리하는 중이에요. 끝난 뒤 다시 시작해 주세요.",
   VAPID_STATE_CHANGED:
     "그사이 VAPID 키가 바뀌었어요. 화면을 새로 읽었으니 다시 확인해 주세요.",
 };

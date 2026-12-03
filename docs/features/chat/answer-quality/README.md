@@ -4,7 +4,7 @@
 
 최신 정보를 검색해 확인하고 출처를 붙여 답하게 하는 지침과, 답변 품질을 운영에서 재는 평가를 다룬다.
 
-covers: `backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/src/main/resources/quality/bundles/answer-quality.json`
+covers: `backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java`, `backend/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/src/main/resources/quality/bundles/answer-quality.json`
 
 요구와 결정은 스펙 [`answer-quality/spec.md`](spec.md), 구조는 설계 [`answer-quality/design.md`](design.md)가 갖는다.
 지금은 지침과 평가까지 들어갔다. 검색 서비스는 값을 정하지 않고 Hermes 자동 선택을 유지하기로 했다. 출처 문항이 기준에 아직 모자라 PR1 은 끝나지 않았고, 「깊이 조사」 와 조사 진행 표시, 맥락과 기억은 뒤 PR 이 한다.
@@ -38,9 +38,11 @@ Control Plane 이 실행마다 넣는 공통 답변 지침에 「최신 정보�
 
 대화 turn 의 범위는 `TurnIntent.scope` 가, 자식 실행의 범위는 `AgentRunner` 가 트리의 루트 실행으로 정한다. 루트 줄을 찾지 못하면 대화로 본다.
 
+**"정리된 결과" 절은 범위와 관계없이 모든 실행에 든다.** "답변 형식" 바로 뒤에 두고, 가져온 기록을 세고 더하는 답(결제, 지출 내역)과 아침 브리핑이 표 대신 결론 문장 뒤에 정리된 결과 블록(`<result>`)을 두게 한다. 답변 형식의 표 줄에도 이 예외가 있다. 살펴보기가 답 끝에 두는 JSON 결과 블록(`<fos-check-result>`)과 다른 것임을 함께 적는다. 글의 원본은 `ResultBlockInstructions` 이고 요구와 결정은 [따뜻한 동반자 스펙](../warm-companion/spec.md) 의 REQ7, DECISION19 와 [ADR-20261203 / result-block](../../../adr/ADR-20261203-result-block.md) 이 갖는다.
+
 **「도구가 실패했을 때」 절은 범위와 관계없이 모든 실행에 든다.** 「도구 호출」 과 「승인 카드」 사이에 두고, 도구 한 번이 실패했을 때 다른 방법을 정한 횟수까지 해 본 뒤에만 묻게 한다. 글의 원본은 `ToolFailureInstructions` 이고 요구와 결정은 [도구 실패 뒤 다른 방법 스펙](../../agent/tool-fallback/spec.md) 이 갖는다.
 
-**서비스 개념 목록은 범위와 관계없이 모든 실행에 든다.** 답변 형식, 도구 호출, 도구가 실패했을 때, 승인 카드 지침 바로 뒤, 범위마다 다른 절 앞에 둔다. 글의 원본은 `ServiceConceptsInstructions` 이고 요구와 결정은 [서비스 개념 스펙](../../agent/service-concepts/spec.md) 이 갖는다.
+**서비스 개념 목록은 범위와 관계없이 모든 실행에 든다.** 답변 형식, 정리된 결과, 도구 호출, 도구가 실패했을 때, 승인 카드 지침 바로 뒤, 범위마다 다른 절 앞에 둔다. 글의 원본은 `ServiceConceptsInstructions` 이고 요구와 결정은 [서비스 개념 스펙](../../agent/service-concepts/spec.md) 이 갖는다.
 
 **절은 에이전트에 검색 도구가 켜졌는지로 나눠 넣지 않는다.** 켜진 toolset 은 Hermes 만 알아, 나누려면 답마다 Hermes 조회가 하나 더 든다.
 그래서 한 벌의 글이 「`web_search` 도구가 있으면」 과 「없으면」 을 함께 말한다. 플러그인이나 브라우저로 그 실행에서 확인한 사실에는 「확인하지 못했다」 를 붙이지 않게 한다.
@@ -59,6 +61,7 @@ Control Plane 이 실행마다 넣는 공통 답변 지침에 「최신 정보�
 정품인지, 살 만한지 같은 판단 질문은 첫 줄에 판단과 확신 정도, 끝에 「현재 판단」 한 줄과 바로 할 행동 하나를 두고, 근거는 당사자와 관계없는 근거와 당사자 주장을 나눈 「항목 | 확인 내용 | 평가」 표로 보이게 한다. 평가 칸은 확인, 주장, 미확인 중 하나다(스펙 DECISION32).
 여행, 행사, 구매 계획은 안 두세 개와 항목별 금액 표, 합계, 조건을 지켰는지를 답에 둔다(스펙 DECISION38). 마감이 있는 주제는 날짜 순 할 일 세 개에서 다섯 개를, 뉴스 정리는 「다음에 볼 일정」 을 답 끝에 둔다(스펙 DECISION39). 계획과 세금 답은 요약 구역의 사실을 먼저 반영하라는 안내가 요약 구역 머리 글에 있다(스펙 DECISION40).
 무엇이 바뀌었는지 묻는 답은 주요 항목을 모두 꼽아 바뀌지 않은 항목도 「변화 없음」 으로 표에 넣는다(스펙 DECISION41). 계획의 금액은 근거가 있는 것만 쓰고 나머지는 「미확인」 으로 두며 합계는 확인한 금액만 더한다(스펙 DECISION42). 조건이 빠진 질문은 묻기만 하지 않고 둔 가정과 후보 두세 개를 먼저 보인다(스펙 DECISION43).
+표의 칸에는 30자 안의 짧은 구만 넣고, 칸에 문장이나 해석이 들어갈 내용(뉴스와 그 해석, 근거 설명)은 항목마다 `###` 제목과 짧은 문단이나 목록으로 쓴다(스펙 DECISION45).
 
 대화 화면은 이 모양을 아래처럼 그린다. 부품은 `web/src/components/chat/markdown.tsx` 와 `markdown-components.tsx`, 플러그인은 `markdown-plugins.ts` 다.
 
@@ -68,7 +71,7 @@ Control Plane 이 실행마다 넣는 공통 답변 지침에 「최신 정보�
 | 제목 | `##` 18px, `###` 16px 굵게, 위 여백 | 같은 굵기, 작은 크기 |
 | 줄바꿈 한 번 | 줄바꿈으로 보인다. 코드 안은 그대로다 | 같다 |
 | 굵게, 기울임, 취소선 | 닫는 기호 앞이 따옴표나 괄호이고 뒤에 조사가 붙어도(`**‘보통’**으로`) 풀린다. 문법 플러그인은 `web/src/lib/markdown-syntax.ts` 이고 개발 문서도 같다 | 같다 |
-| 표, 인용, 구분선, 링크 | 둥근 테두리와 가로 스크롤, 왼쪽 선, 가는 선, `info` 색 | 같다 |
+| 표, 인용, 구분선, 링크 | 둥근 테두리 안에서 칸 글을 줄바꿈하고 칸마다 최소 폭(64px)을 둔다. 최소 폭의 합이나 칸의 가장 긴 낱말이 본문보다 넓을 때만 가로 스크롤. 왼쪽 선, 가는 선, `info` 색 | 같다 |
 | 출처 절 | 글이 「출처」 인 제목부터 다음 제목 앞까지. 위 구분선과 14px 회색 글자 | 같다 |
 | Mermaid | 개발 문서와 같은 그리기(`web/src/components/ui/mermaid-block.tsx`). 라이브러리는 그림이 있을 때만 불러온다 | 같다 |
 

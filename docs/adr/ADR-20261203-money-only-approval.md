@@ -5,7 +5,7 @@
 - **decision-type**: `domain-policy`
 - **areas**: `security`
 - **현재 규칙의 원본**: [에이전트 도구 기본 열기 스펙](../features/agent/open-agent-tools/spec.md) 의 REQ9, REQ10 과 DECISION4, DECISION11, DECISION17, DECISION18, DECISION21, DECISION29, [설계](../features/agent/open-agent-tools/design.md) 의 "PR4 돈만 승인". 구현한 뒤에는 `ToolPolicyDecision` 과 [플러그인 정책](../features/connectors/connector-policy/README.md) 의 "도구 호출 판정"
-- [ADR-049](../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 의 판정 표에서 승인 필요 갈래, [ADR-065](ADR-065-외부로-나가는-도구는-상시-허락을-닫는-선언을-둔다.md) 와 [ADR-20261012 / conversation-grant](ADR-20261012-conversation-grant.md) 의 허락, [ADR-20261201 / browser-write-approval](../../backend/docs/adr/ADR-20261201-browser-write-approval.md) 의 쓰기 단계 카드, [ADR-20261013 / unknown-retry-key](ADR-20261013-unknown-retry-key.md) 의 "결과를 모르는 쓰기를 다시 보내면 사람이 다시 본다" 를 대체한다. 아직 구현하지 않았다.
+- [ADR-049](../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 의 판정 표에서 승인 필요 갈래, [ADR-065](ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md) 와 [ADR-20261012 / conversation-grant](ADR-20261012-conversation-grant.md) 의 허락, [ADR-20261201 / browser-write-approval](../../backend/docs/adr/ADR-20261201-browser-write-approval.md) 의 쓰기 단계 카드, [ADR-20261013 / unknown-retry-key](ADR-20261013-unknown-retry-key.md) 의 "결과를 모르는 쓰기를 다시 보내면 사람이 다시 본다" 를 대체한다. 아직 구현하지 않았다.
 
 ### 결정
 

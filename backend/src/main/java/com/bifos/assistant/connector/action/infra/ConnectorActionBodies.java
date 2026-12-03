@@ -1,10 +1,13 @@
 package com.bifos.assistant.connector.action.infra;
 
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionBodyOpener;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
+import java.time.Duration;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -52,6 +55,38 @@ public class ConnectorActionBodies implements ConnectorActionBodyOpener {
         var sealed = plain == null ? new SealedText(null, null) : seal(action, "result_text", plain);
         action.fail(errorCode, sealed.content(), sealed.keyId(), now);
         action.attachOpener(this);
+    }
+
+
+    /**
+     * 승인한 주문서 채우기가 claim 뒤 탭을 비서에게 넘겼다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). 승인을
+     * 끝내지 않고 비서를 기다린다. 탭은 단계 없는 넘기기로 적어 카드를 띄우지 않고, Control Plane 이 정한 비서 안내를 결과 글로 봉인한다.
+     */
+    public void awaitAgent(ConnectorAction action, String tab, String guide, Duration life, Instant now) {
+        var sealed = seal(action, "result_text", guide);
+        action.awaitHuman(ActionWaiting.AGENT, life, now);
+        action.handOff(ActionHandoff.tabOnly(tab, now));
+        action.sealResult(sealed.content(), sealed.keyId());
+        action.attachOpener(this);
+    }
+
+
+    /** 열린 넘기기에 카드에 보일 한 줄을 봉인해 적는다. 넘기기가 없으면 아무것도 하지 않는다. */
+    public void noteHandoff(ConnectorAction action, String plain) {
+        if (action.handoff() != null && plain != null) {
+            var sealed = seal(action, "handoff_note", plain);
+            action.handoff().note(sealed.content(), sealed.keyId());
+        }
+    }
+
+
+    /** 넘기기 카드에 보일 한 줄을 푼다. 없거나 풀지 못하면 null 이다. */
+    public String handoffNote(ConnectorAction action) {
+        var handoff = action.handoff();
+        if (handoff == null || handoff.note() == null) {
+            return null;
+        }
+        return handoff.noteKeyId() == null ? handoff.note() : open(action, "handoff_note", handoff.noteKeyId(), handoff.note());
     }
 
 

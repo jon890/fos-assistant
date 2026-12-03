@@ -20,12 +20,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.SkippedSkill;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.application.dto.ConnectorFieldGuide;
 import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.VaultAccess;
@@ -320,6 +322,33 @@ class HttpHermesConnectorClientTest {
                 "demo",
                 1,
                 List.of()));
+        server.verify();
+    }
+
+
+    @DisplayName("칸의 만드는 방법을 읽고, https 가 아니거나 글이 비었거나 길면 그 칸의 방법만 버린다")
+    @Test
+    void readsFieldGuideAndDropsOnlyBrokenOne() {
+        String long201 = "가".repeat(201);
+        String catalog = """
+            [{"id":"demo-notes","title":"검사용 메모","description":"",
+              "fields":[
+                {"key":"a","env":"DEMO_A","label":"A","secret":true,
+                 "guide":{"url":"https://example.com/tokens/new","text":"읽기 권한만 고른다"}},
+                {"key":"b","env":"DEMO_B","label":"B","guide":{"url":"http://example.com/tokens","text":"글"}},
+                {"key":"c","env":"DEMO_C","label":"C","guide":{"url":"https://example.com/tokens","text":" "}},
+                {"key":"d","env":"DEMO_D","label":"D","guide":{"url":"https://example.com/tokens","text":"%s"}},
+                {"key":"e","env":"DEMO_E","label":"E","guide":"https://example.com/tokens"}],
+              "verify":{"tool":"list_scopes"},"mcp_server":"demo"}]
+            """.formatted(long201);
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess(catalog, MediaType.APPLICATION_JSON));
+
+        List<ConnectorField> fields = client.readCatalog().getFirst().fields();
+
+        assertThat(fields).extracting(ConnectorField::key).containsExactly("a", "b", "c", "d", "e");
+        assertThat(fields.getFirst().guide()).isEqualTo(new ConnectorFieldGuide("https://example.com/tokens/new", "읽기 권한만 고른다"));
+        assertThat(fields.subList(1, 5)).allSatisfy(field -> assertThat(field.guide()).isNull());
         server.verify();
     }
 
@@ -1296,6 +1325,24 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("실패한 probe 는 오류 글을 옮기지 않고 정해 둔 까닭 낱말로만 돌려준다")
+    @Test
+    void probeFailureKeepsOnlyReasonWord() {
+        String url = BASE + "/api/mcp/servers/demo/test?profile=user-demo";
+        server.expect(requestTo(url)).andRespond(withSuccess(
+            "{\"ok\":false,\"error\":\"Connection closed: synthetic-secret-01\",\"tools\":[]}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(
+            "{\"ok\":false,\"tools\":[]}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(
+            "{\"ok\":false,\"error\":\"synthetic-secret-01\",\"tools\":[]}", MediaType.APPLICATION_JSON));
+
+        assertThat(client.probe(PROFILE, "demo")).isEqualTo(new ProbeResult(false, List.of(), "connection_closed"));
+        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo(ProbeResult.FAILURE_UNKNOWN);
+        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo("error");
+        server.verify();
+    }
+
+
     @DisplayName("원격이 돌려준 비밀값을 예외와 원인에서 버린다")
     @Test
     void discardsRemoteSecretFromExceptionAndCause() {
@@ -1398,18 +1445,12 @@ class HttpHermesConnectorClientTest {
 
 
     @Test
-    @DisplayName("OAuth 확인 호출은 대기와 본 연결의 보관 파일 모드를 구분한다")
+    @DisplayName("아직 옮기지 않은 OAuth 연결의 확인 호출은 본 연결의 보관 파일 모드를 보낸다")
     void specifiesVaultAccessForOAuthVerification() {
-        server.expect(requestTo(BASE + "/api/connectors/demo-notes/call"))
-            .andExpect(content().json("""
-                {"tool":"list_scopes","vault":"c7","oauth":"pending","owner_browser":"https://browser.example.test/call"}
-                """, JsonCompareMode.STRICT))
-            .andRespond(withSuccess("{\"ok\":true,\"result\":[]}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/api/connectors/demo-notes/call"))
             .andExpect(content().json("{\"tool\":\"list_scopes\",\"vault\":\"c7\",\"oauth\":\"current\"}", JsonCompareMode.STRICT))
             .andRespond(withSuccess("{\"ok\":true,\"result\":[]}", MediaType.APPLICATION_JSON));
 
-        assertThat(client.callWithVault(DEMO, "list_scopes", "c7", "https://browser.example.test/call", VaultAccess.PENDING).ok()).isTrue();
         assertThat(client.callWithVault(DEMO, "list_scopes", "c7", null, VaultAccess.CURRENT).ok()).isTrue();
         server.verify();
     }

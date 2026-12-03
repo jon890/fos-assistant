@@ -1,8 +1,10 @@
-"""기동 때 이미 붙은 로컬 바인딩을 실행기 정의로 다시 설치하고 profile `.env` 사본을 지운다(스펙 REQ7, DECISION10).
+"""기동 때 이미 붙은 로컬 바인딩의 정의를 맞추고 profile `.env` 사본을 지운다(스펙 REQ7, DECISION10).
+
+PR2 부터 기동 이관은 옛 `${이름}` 정의를 보관 파일 정의로 바꾸지 않는다. 실행기가 그 정의를 띄우지 않기 때문이다. 중계 정의만 맞춘다.
 
 순서와 까닭은 `hermes/plugins/dashboard-profile-api/README.md` 의 「기동 이관(REQ7, DECISION10)」 이 갖는다.
 `register` 가 보관 파일 이관 뒤, 경로를 감싸기 전에 부른다. 그래서 요청과 겹치지 않고 profile 쓰기 잠금이 필요 없다.
-보관 파일을 풀지 못하거나 설치가 거절한 바인딩은 옛 정의와 사본을 그대로 둔다. 값과 profile 이름, 경로는 로그에 싣지 않는다.
+옛 정의 바인딩과 설치가 거절한 바인딩은 옛 정의와 사본을 그대로 둔다. 값과 profile 이름, 경로는 로그에 싣지 않는다.
 """
 
 from __future__ import annotations
@@ -18,14 +20,12 @@ from .common import (
     logger,
 )
 
-from .connector_launch import (_is_launcher, _is_relay, _launcher_current, _launcher_inner, _launcher_server,
-                               _relay_server, _relay_values_url, _vault_revision)
+from .connector_launch import _is_launcher, _is_relay, _launcher_current, _launcher_inner, _relay_server, _relay_values_url
 from .connector_manifest import _connector_manifest, _connector_roots, _server_matches
-from .connector_remote import _is_remote
+from .connector_remote import _is_remote, _is_remote_relay, _remote_header_env, _remote_relay_server
 from .connector_schema import CONNECTOR_STATE
 from .connector_state import (CONNECTOR_DETACHED, CONNECTOR_TOOL_MAP, _bind_entry_env, _connector_state,
                               _connector_tool_map, _detached_servers, _restore_binding_files, _tool_map_bytes)
-from .connector_vault import _read_vault
 from .connector_vault_migration import _migrate_vault_files
 
 
@@ -107,12 +107,15 @@ def _tool_map_current(originals: dict, detached_path) -> bool:
     return originals[tool_maps[0]] == expected
 
 
-def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | None = None, write: bool = True) -> str:
+def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | None = None, write: bool = True,
+                     relay_url: str | None = None) -> str:
     """바인딩 하나를 분류하고 필요하면 서버 정의만 실행기 정의로 바꾸고 `.env` 사본을 지운다.
 
     `values_url` 을 주면(옮기기의 purge) 목표가 그 주소의 중계 정의다. 주지 않으면(기동 이관) 중계 정의는 옮긴 것으로 두고
     보관 파일 정의로 되돌리지 않는다. 실행기 경로가 바뀐 중계 정의만 같은 주소의 중계 정의로 다시 쓴다
     (docs/features/platform/user-secret-store/design.md 의 「실행기 정의」).
+    `relay_url` 을 주면(원격 purge) 원격 바인딩을 그 Control Plane 중계 주소의 헤더 없는 정의로 바꾸고 `.env` 사본을 지운다.
+    주지 않으면 원격 바인딩은 사본 정의든 중계 정의든 손대지 않는다(같은 설계의 「PR3 원격 중계」).
     `write` 가 거짓이면 쓰지 않고 결과만 낸다(purge 가 모든 profile 을 먼저 검사한다).
     결과는 `BINDING_MIGRATION_COUNTS` 의 이름 하나다. 바인딩 설치(`_connector_bind_config`)를 다시 돌리지 않는다.
     스킬, hook plugin 파일, 도구 목록의 검사가 거절해 풀 수 있는 바인딩의 사본이 남는 일이 없게 하려는 것이다.
@@ -121,7 +124,7 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | No
     import yaml
 
     server = entry["server"]
-    if _is_remote(server):
+    if _is_remote(server) and relay_url is None:
         return "remote"
     config_path, state_path = profile_dir / "config.yaml", profile_dir / CONNECTOR_STATE
     env_path, tool_map_path = profile_dir / ".env", profile_dir / CONNECTOR_TOOL_MAP
@@ -130,10 +133,20 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | No
         return "left"
     originals = {path: path.read_bytes() if path.exists() else None
                  for path in (config_path, state_path, env_path, tool_map_path)}
+    manifest = _connector_manifest(plugin) if plugin in _connector_roots() else None
     copies = _bind_entry_env(None, entry)
+    if _is_remote(server) and manifest is not None:
+        # 원격 중계 정의의 기록은 헤더가 비어 있어, purge 가 `.env` 를 쓰기 전에 멈춘 사본 줄은 manifest 칸 env 로만 찾는다.
+        copies |= {field["env"] for field in manifest["fields"]} | _remote_header_env(server)
     env_lines = originals[env_path].decode("utf-8").splitlines(keepends=True) if originals[env_path] else []
     kept_lines = [line for line in env_lines if _env_line_key(line) not in copies]
-    manifest = _connector_manifest(plugin) if plugin in _connector_roots() else None
+    if relay_url is not None:
+        target = _remote_relay_target(manifest, plugin, entry, originals, relay_url)
+        if target is None:
+            return "left"
+        if target is server and len(kept_lines) == len(env_lines) and _tool_map_current(originals, detached_path):
+            return "kept"
+        return _write_target(profile_dir, plugin, entry, target, originals, kept_lines, detached_path, write)
     if values_url is None:
         values_url = _relay_values_url(server)
     relay = values_url is not None
@@ -156,18 +169,52 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | No
         target = (server if _is_relay(server) and _relay_values_url(server) == values_url
                   and _launcher_current(manifest, server)
                   else _relay_server(manifest, legacy, entry["vault"], values_url))
+    elif _is_launcher(server) and _launcher_current(manifest, server):
+        # 지금 값의 보관 파일 정의에 남은 `.env` 사본만 지운다. 정의는 그대로다.
+        target = server
     else:
-        try:
-            stored = _read_vault(entry["vault"])
-        except ValueError:
-            # 풀지 못한 바인딩은 옛 정의와 사본으로 계속 돈다(스펙 DECISION10).
-            return "left"
-        if stored is None or stored["connector"] != plugin:
-            return "left"
-        target = (server if _is_launcher(server) and _launcher_current(manifest, server)
-                  else _launcher_server(manifest, legacy, entry["vault"], _vault_revision(entry["vault"])))
+        # 옛 `${이름}` 정의와 경로가 바뀐 보관 파일 정의다. 실행기는 보관 파일 정의를 띄우지 않으므로(PR2) 새로 쓰지 않고 남긴다.
+        # 그 연결은 Control Plane 의 옮기기가 중계 정의로 바꾼다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
+        return "left"
+    return _write_target(profile_dir, plugin, entry, target, originals, kept_lines, detached_path, write)
+
+
+def _remote_relay_target(manifest, plugin: str, entry: dict, originals: dict, relay_url: str):
+    """원격 바인딩을 바꿀 중계 정의다. 이미 그 주소의 중계 정의면 기록 그대로다. 바꿀 수 없으면 None 이다.
+
+    manifest 가 원격이고 칸이 있어야 하며, 기록이 manifest 와 맞고 `config.yaml` 의 정의와 같아야 한다. 운영자가 바꾼 정의는 손대지 않는다.
+    """
+    import yaml
+
+    server = entry["server"]
+    if (manifest is None or manifest["transport"] != "http" or not manifest["fields"] or not _is_remote(server)
+            or not _server_matches(manifest, server)):
+        return None
+    config = yaml.safe_load(originals[next(path for path in originals if path.name == "config.yaml")]) or {}
+    state = json.loads(originals[next(path for path in originals if path.name == CONNECTOR_STATE)])
+    servers = config.get("mcp_servers") if isinstance(config, dict) else None
+    if not isinstance(servers, dict) or servers.get(entry["mcp_server"]) != server or state.get(plugin) != entry:
+        return None
+    if _is_remote_relay(server) and server["url"] == relay_url:
+        return server
+    return _remote_relay_server(manifest["server"], relay_url)
+
+
+def _write_target(profile_dir, plugin: str, entry: dict, target: dict, originals: dict, kept_lines: list, detached_path,
+                  write: bool) -> str:
+    """서버 정의를 `target` 으로 바꾸고 `.env` 를 `kept_lines` 로 쓴다. 백업을 남긴 뒤 `config.yaml`, 소유 기록, 이름 대응, `.env` 순서다."""
+    import yaml
+
+    server = entry["server"]
     if not write:
         return "kept" if target is server else "moved"
+    config_path, state_path = profile_dir / "config.yaml", profile_dir / CONNECTOR_STATE
+    env_path, tool_map_path = profile_dir / ".env", profile_dir / CONNECTOR_TOOL_MAP
+    config = yaml.safe_load(originals[config_path]) or {}
+    state = json.loads(originals[state_path])
+    if state.get(plugin) != entry:
+        return "left"
+    servers = config["mcp_servers"]
     servers[entry["mcp_server"]] = target
     state[plugin] = {**entry, "server": target}
     tool_map = _tool_map_bytes(_connector_tool_map(state, _detached_servers(

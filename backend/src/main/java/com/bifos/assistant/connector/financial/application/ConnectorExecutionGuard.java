@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.financial.application;
 
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract;
+import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract.ScopeField;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -21,6 +22,10 @@ public class ConnectorExecutionGuard {
         require(node != null && node.isObject());
         var keys = new HashSet<>(node.propertyNames());
         keys.remove("kinds");
+        // 구매 탭 허락의 선언은 계약에 넣지 않는다. 승인 줄의 snapshot 비교를 바꾸지 않으려는 것이다(purchase-flow 설계 「PR1 구매 탭 허락」).
+        keys.remove("navigation");
+        // 상품 고르기 카드 도구도 계약에 넣지 않는다. 카드는 승인 줄이 아니다(purchase-flow 설계 「PR3 상품 고르기 카드」).
+        keys.remove("offer_tool");
         require(keys.equals(Set.of("protocol", "prepare_tool", "scope_fields", "operations")));
         String protocol = text(node.get("protocol"));
         String prepare = text(node.get("prepare_tool"));
@@ -47,6 +52,8 @@ public class ConnectorExecutionGuard {
                 .filter(p -> p.risk() == risk && p.approval() == ToolApproval.ALWAYS)
                 .isPresent());
         }
+        require(!node.has("navigation") || checkout && ConnectorPurchaseNavigation.read(manifest).isPresent());
+        require(!node.has("offer_tool") || checkout && offerTool(manifest, node.get("offer_tool"), prepare, declared));
         JsonNode fields = node.get("scope_fields");
         // 쇼핑 연결에는 계좌 같은 공개 칸이 없어 주문서 준비의 scope 는 비어 있다.
         require(fields.isArray() && fields.isEmpty() == checkout && fields.size() <= 8);
@@ -65,6 +72,15 @@ public class ConnectorExecutionGuard {
             scopes.add(new ScopeField(arg, name));
         }
         return new ConnectorExecutionGuardContract(protocol, prepare, scopes, declared, kinds);
+    }
+
+
+    /** 카드 도구는 사람이 연 대화에서만 도는 READ/NONE 도구이고 준비 도구나 실행 도구와 다른 이름이다. */
+    private static boolean offerTool(ConnectorManifest manifest, JsonNode node, String prepare, LinkedHashMap<String, String> declared) {
+        String offer = text(node);
+        return !offer.equals(prepare) && !declared.containsKey(offer) && ConnectorToolPolicies.find(manifest, offer)
+            .filter(p -> p.risk() == ToolRisk.READ && p.approval() == ToolApproval.NONE && p.attendedOnly())
+            .isPresent();
     }
 
 

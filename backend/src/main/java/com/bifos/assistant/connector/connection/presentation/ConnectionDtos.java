@@ -67,11 +67,13 @@ public final class ConnectionDtos {
      * 위험도와 승인 방식은 enum 이름 그대로 낸다.
      *
      * @param grant 그 도구에 상시 허락을 줄 수 있는가
+     * @param guarded 금융 보호 선언이 준비 도구와 승인 카드로 여는 도구인가
      */
-    public record ConnectorToolView(String name, String title, String risk, String approval, boolean grant, String summary) {
+    public record ConnectorToolView(
+        String name, String title, String risk, String approval, boolean grant, String summary, boolean guarded) {
         /** 요약이 없는 옛 응답과 호환하는 생성자다. */
         public ConnectorToolView(String name, String title, String risk, String approval, boolean grant) {
-            this(name, title, risk, approval, grant, null);
+            this(name, title, risk, approval, grant, null, false);
         }
 
 
@@ -82,7 +84,8 @@ public final class ConnectionDtos {
                 value.risk().name(),
                 value.approval().name(),
                 value.grant(),
-                value.summary());
+                value.summary(),
+                value.guarded());
         }
     }
 
@@ -117,6 +120,7 @@ public final class ConnectionDtos {
      * @param changelogUrl 전체 변경 기록의 {@code https://} 주소. 없으면 null
      * @param startUseCase 연결 완료 안내의 시작 단추가 쓰는 사례. 고르지 않았으면 null
      * @param needsShell 셸이 필요한 플러그인인가. 연결 완료 안내가 전문 에이전트의 셸 상태를 읽는다
+     * @param tier {@code stable} 또는 {@code experimental}. 화면이 안정과 실험 구역을 고른다. 운영 목록에서 빠진 연결은 실험이다
      */
     public record ConnectorView(
         String id,
@@ -139,7 +143,8 @@ public final class ConnectionDtos {
         List<ConnectorChange> changes,
         String changelogUrl,
         StartUseCaseView startUseCase,
-        boolean needsShell) {
+        boolean needsShell,
+        String tier) {
         static ConnectorView from(ConnectorSummary value) {
             return new ConnectorView(
                 value.id(),
@@ -162,7 +167,8 @@ public final class ConnectionDtos {
                 value.appearance().release().changes(),
                 value.appearance().release().changelogUrl(),
                 StartUseCaseView.from(value.startUseCase()),
-                value.needsShell());
+                value.needsShell(),
+                value.appearance().tier());
         }
     }
 

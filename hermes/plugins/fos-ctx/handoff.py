@@ -20,9 +20,10 @@ from .tool_guard import guard_url
 HANDOFF_VERSION = "v1-connector-handoff"
 HANDOFF_PATH = "connector-handoff"
 # 이 PR 이 받는 어휘다. Control Plane 의 `HandoffNeed` 와 같아야 한다. 모르는 값은 보내지 않는다.
-NEEDS = frozenset({"login", "captcha", "device_check", "bot_check", "unexpected_page", "human_browser"})
-# 탭 없이 보낼 수 있는 단계다. 사람이 브라우저를 쥐어 탭을 만들기 전에 거절된 호출이다(ADR-20261116 / browser-lock).
-TABLESS_NEEDS = frozenset({"human_browser"})
+NEEDS = frozenset({"login", "captcha", "device_check", "bot_check", "unexpected_page", "human_browser", "connection"})
+# 탭 없이 보낼 수 있는 단계다. 사람이 브라우저를 쥐어 탭을 만들기 전에 거절된 호출(ADR-20261116 / browser-lock)과,
+# 플러그인 연결 칸이 비었거나 서비스가 거절해 대화의 연결 카드로 받는 호출이다(in-chat-login 설계 「PR5 연결 칸을 대화에서 받기」).
+TABLESS_NEEDS = frozenset({"human_browser", "connection"})
 CODE_RE = re.compile(r"^[A-Z0-9_]{1,64}$")
 # 로그인 넘기기는 Control Plane 이 저장한 로그인으로 다시 로그인하는 동안 기다린다. Hermes 의 hook callback 상한(기본 30초)보다 짧아야 한다.
 # 넘기면 같은 manager 의 hook 이 60초 동안 억제된다(hermes-contract.md 「제한 시간」).
@@ -44,7 +45,7 @@ def sign_handoff(key: str, hermes_tool: str, root_session_id: str, session_id: s
 
 
 def handoff_of(result: str):
-    """결과 글에서 `(code, need, tab)` 을 꺼낸다. 정해 둔 모양이 아니면 None 이다. `human_browser` 는 탭이 없을 수 있고 그때 tab 은 None 이다.
+    """결과 글에서 `(code, need, tab)` 을 꺼낸다. 정해 둔 모양이 아니면 None 이다. `TABLESS_NEEDS` 는 탭이 없을 수 있고 그때 tab 은 None 이다.
 
     받는 모양은 둘이다. 새 모양은 오류가 아닌 결과 `{"handoff": {"code", "need", "tab"}}` 이고, 옛 모양은 오류
     `{"error": {"code", "handoff": {"need", "tab"}}}` 다. 옛 모양은 Hermes 의 연속 실패 집계에 들어가므로 플러그인은

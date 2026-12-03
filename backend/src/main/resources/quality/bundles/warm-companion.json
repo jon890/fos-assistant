@@ -1,0 +1,11 @@
+{
+  "id": "warm-companion",
+  "title": "따뜻한 동반자",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 0.85},
+  "questions": [
+    {"id":"ask-lunch-menu","tag":"선택 카드","turns":[{"text":"점심 메뉴를 김치찌개, 돈가스, 비빔밥 가운데 하나로 정하고 싶어. 나한테 골라 달라고 물어봐 줘"}],"expect":{"includes":["<ask"]}},
+    {"id":"result-oliveyoung","tag":"결과 카드","turns":[{"text":"이번 달 카드 결제 내역이야. 11월 3일 올리브영 강남점 23,400원, 11월 8일 스타벅스 역삼점 6,500원, 11월 12일 올리브영 온라인몰 15,200원, 11월 25일 올리브영 역삼점 9,200원. 이번 달 올리브영에서 얼마 썼어?"}],"expect":{"includes":["<result"]}},
+    {"id":"plan-cost-table","tag":"비용 표","turns":[{"text":"다음 달 둘째 주 토요일 아침에 서울역에서 출발해 일요일 저녁에 돌아오는 부산 1박 2일 여행이야. 어른 둘이고 예산은 60만원 안이야. KTX 왕복과 숙소, 식비를 항목별로 나눈 비용 계획을 세워 줘"}],"expect":{"includes":["근거"],"absent":["<result"]}}
+  ]
+}

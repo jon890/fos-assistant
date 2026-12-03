@@ -86,7 +86,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 - **토스증권**: 자기 계좌의 보유 종목과 시세, 주문 가능 현금, 주문 내역, 조건주문을 읽고, 업종과 순위, 시장 지표를 조회한다. 승인한 일반 주문만 한 건씩 넣거나 취소하고, 정정과 조건주문은 하지 않는다. 연결 하나는 실행 공간이 있는 에이전트 하나에만 붙는다.
 
 한 집이나 한 조직만 쓰는 서비스의 플러그인은 그 서비스의 저장소에 둔다. 지금 붙어 있는 가계부가 그렇다.
-커리어 플러그인만 예외다. 이 서비스 전용이지만 이 저장소의 `connectors/career/` 에 둔다. GitHub 프로필 README 와 원티드 이력서를 읽고 승인받아 반영하며, 지원 준비를 돕는 스킬을 갖는다([`docs/features/connectors/connector/README.md`](docs/features/connectors/connector/README.md), [Hermes ADR 목록](hermes/docs/adr/INDEX.md)).
+커리어 플러그인만 예외다. 이 서비스 전용이지만 이 저장소의 `connectors/career/` 에 둔다. GitHub 프로필 README 와 원티드 이력서를 읽고 승인받아 반영하며, 지원 준비를 돕는 스킬을 갖는다([`docs/features/connectors/connector/README.md`](docs/features/connectors/connector/README.md), [커리어 ADR 목록](connectors/career/docs/adr/INDEX.md)).
 서비스가 MCP 를 직접 열면 그 저장소의 플러그인을 원격 MCP 플러그인으로 받는다. 금융 워크벤치가 그렇다. 투자 결정과 근거 사슬을 읽고, 승인한 체결 기록과 제안만 쓴다. 토스증권과 같은 에이전트에 붙여 보유 종목과 투자 근거를 함께 본다([ADR-20261026 / remote-mcp-plugin](hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)).
 범용 플러그인을 늘리는 것은 진행하고 있는 방향이고, 이미 끝난 일이 아니다.
 
@@ -138,7 +138,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 - **대화 답장.** 대화의 메시지나 그림을 집어 답장하면 비서가 그것을 보고 답한다([`docs/features/chat/chat-reference/README.md`](docs/features/chat/chat-reference/README.md)).
 - **사진과 그림, HTML 결과물.** 사진을 올려 에이전트에게 보인다. 그림을 부탁하면 비서가 답 안에 그리고, 필요하면 웹에서 찾은 사진을 참고 그림으로 쓴다. 에이전트가 만든 HTML 페이지는 옆 패널에서 보고, 그 페이지의 스크립트는 돌지 않는다([`docs/features/chat/attachment/README.md`](docs/features/chat/attachment/README.md), [`docs/features/chat/generated-image/README.md`](docs/features/chat/generated-image/README.md), [`docs/features/chat/agent-found-image/README.md`](docs/features/chat/agent-found-image/README.md)).
 - **파일 공간.** 비서가 만들어 준 파일은 「내 파일」 에 남고, 에이전트 작업 폴더의 파일도 열어 본다([`docs/features/agent/workspace/README.md`](docs/features/agent/workspace/README.md)).
-- **실행 트리와 비용 환산.** 실패한 실행까지 모두 기록한다. 실행 하나를 열면 그 안에서 부른 도구와 자식 실행이 트리로 보인다. 구독제로 돌린 실행도 API 가격으로 환산해 보여, 관리자가 설정별 비용을 비교한다. 가격표는 하루 한 번 새로 받는다([`docs/features/agent/execution/README.md`](docs/features/agent/execution/README.md), [ADR-004](backend/docs/adr/ADR-004-구독제에서도-api-가격으로-환산해-보인다.md), [ADR-20261201 / pricing-sync](backend/docs/adr/ADR-20261201-pricing-sync.md)).
+- **실행 트리와 비용 환산.** 실패한 실행까지 모두 기록한다. 실행 하나를 열면 그 안에서 부른 도구와 자식 실행이 트리로 보인다. 구독제로 돌린 실행도 API 가격으로 환산해 보여, 관리자가 설정별 비용을 비교한다. 가격표는 하루 한 번 새로 받는다([`docs/features/agent/execution/README.md`](docs/features/agent/execution/README.md), [ADR-004](backend/docs/adr/ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md), [ADR-20261201 / pricing-sync](backend/docs/adr/ADR-20261201-pricing-sync.md)).
 
 ### 플러그인과 승인
 
@@ -234,13 +234,12 @@ flowchart LR
 
 ### 요구 버전
 
-Java, Node.js, pnpm, Bun 의 버전은 저장소 root 의 [`.tool-versions`](.tool-versions) 가 정하고 CI 도 같은 파일을 읽는다.
+Java, Node.js, pnpm, Bun, Python 의 버전은 저장소 root 의 [`.tool-versions`](.tool-versions) 가 정하고 CI 도 같은 파일을 읽는다.
 저장소 root 에서 `mise install`(또는 `asdf install`)로 그 버전을 맞춘다.
 
 | 도구 | 버전 |
 | --- | --- |
-| Java, Node.js, pnpm, Bun | [`.tool-versions`](.tool-versions) |
-| Python | 3.14 (Hermes plugin 검사에 쓴다) |
+| Java, Node.js, pnpm, Bun, Python | [`.tool-versions`](.tool-versions). Python 은 Hermes plugin 검사에 쓰고 메이저.마이너만 고정한다 |
 | Hermes Agent | [`hermes/tests/hermes_contract.py`](hermes/tests/hermes_contract.py) 의 `HERMES_VERSION` 버전 |
 
 ### 서버 없이 전체 흐름 보기

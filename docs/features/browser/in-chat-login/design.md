@@ -301,6 +301,15 @@ fos-ctx 가 먼저 끊어 응답을 쓰지 못한 것은 Control Plane 이 알�
 - 넣은 값은 웹의 서버 라우트에서 지금 연결 등록과 같은 길로만 가고, 대화 메시지, 모델, 실행 기록, 넘기기 줄에 남지 않는다. 대화 입력창에 붙여 넣은 token 은 이 길이 아니므로 공통 실행 지침이 「연결 값은 대화에 쓰지 말고 카드에 넣어 달라」 고 안내한다
 - 저장이 끝나면(등록 확인 통과) 웹이 지금 닫기 API 를 `done` 으로 불러 정해 둔 글을 다음 메시지로 보낸다(스펙 DECISION46). 같은 실행 안에서 잇지 않는 것은 저장이 붙은 바인딩을 다시 설치해 그 플러그인 서버가 껐다 켜지고, 단추 연결은 사람이 서비스 화면을 다녀오기 때문이다
 - 확인이 실패하면 카드에 지금 연결 화면과 같은 오류 문구를 보이고 칸을 다시 받는다
+- 카드 API 의 응답은 `{connectorId, connectorTitle, status, saved, available, oauth: {provider, ready, fields}, fields}` 다. 칸마다 `guideUrl`, `guideText` 가 있다. 연결 값과 비밀 앞부분은 없다(2026-12-03 구현에서 정함)
+- 칸 선언의 "만드는 방법" 은 `assistant.json` 의 `fields[].guide`(`{url, text}`)다. 주소가 `https://` 가 아니거나 글이 비었거나 200자를 넘으면 Control Plane 이 그 칸의 방법만 버린다
+- 카드는 `saved` 가 참일 때만 닫는다. `saved` 는 연결이 `READY` 이고, 넘기기 시각 뒤에 붙여 넣기 등록이나 단추 연결의 돌아오기가 값을 저장했을 때다. 연결 엔티티가 저장할 때 내는 사건(`ConnectionValuesStored`)을 `HandoffConnections` 가 JVM 메모리에 두고 보며, Control Plane 이 다시 뜬 뒤에는 설정을 바꾼 시각(`settings_changed_at`)으로 본다. "연결 다시 확인" 은 확인 시각만 바꾸므로 세지 않는다. 커리어의 `github_token` 처럼 연결 칸이 선택인 플러그인은 카드가 뜰 때 이미 연결돼 있고 값 없이도 확인이 통과한다
+- 저장 뒤 카드 닫기가 실패하면(읽기 전용 대화의 이어 가기가 바빠 거절됨 등) 카드는 저절로 다시 닫지 않고 오류와 "다 했어요" 를 보인다
+- 연결 넘기기는 같은 도구의 다음 성공으로만 닫는다(`ConnectorHandoffs.onPluginCallEnded`). 연결 칸을 쓰지 않는 같은 플러그인의 다른 도구는 연결 없이도 성공해, 그 성공으로 닫으면 저장 없이 카드가 사라진다
+- 단추 연결은 누르는 순간 빈 새 창을 열고 `oauth/start` 의 주소로 보낸다. 새 창을 연 때만 이 기기의 저장소에 "카드에서 시작" 을 15분 기억한다. 돌아오는 화면은 그 기억이 있으면 연결 화면으로 가지 않고 `BroadcastChannel` 로 플러그인 번호와 결과만 알린 뒤 창을 닫는다. 서비스 화면을 거치며 `window.opener` 가 끊길 수 있어 opener 에 기대지 않는다. 카드는 알림을 받거나 창이 다시 보이면 카드 API 를 다시 읽는다
+- 선택지 칸이 있거나 카탈로그에서 빠진 플러그인은 칸 대신 "외부 서비스 연결" 화면으로 보낸다. 선택지 칸은 연결 화면의 부품이 맡는다
+- 읽기 전용 대화의 연결 카드는 로그인 카드처럼 Control Plane 이 "연결을 마쳤어요" 글로 원래 대화에서 이어 간다(`HandoffLoginContinuation`)
+- 승인을 거쳐 Control Plane 이 실행하는 도구는 결과가 fos-ctx 를 지나지 않아 연결 넘기기를 받지 않는다. 플러그인은 승인 없이 도는 읽기 도구에서만 `connection` 을 낸다. 커리어는 갱신에 읽기가 준 최신 커밋이 있어야 해서 연결이 빈 경우는 읽기에서 먼저 걸린다
 
 **버린 길.** 비서가 그 서비스의 비밀번호로 로그인해 token 을 대신 만드는 길은 두지 않는다(설계 DECISION22).
 
@@ -534,9 +543,9 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 | --- | --- | --- |
 | [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" | 간편 로그인의 팝업과 새 탭(설계 DECISION27) | PR7a |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `browser_saved_login` | `login_method` 칸과 값만 있는 줄의 뜻 | PR7b |
-| [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면" | 저장한 로그인 줄에 방식과 "방식 바꾸기", "방식 지우기"(스펙 DECISION59). 방식만 있는 줄도 "연결함" 이다 | PR7b 나 그 기능의 PR3 가운데 뒤에 머지하는 쪽 |
-| 같은 설계의 "PR3 연결 관리 화면" 의 끊기 | 방식만 있는 줄의 "끊기" 도 이 설계의 지우기처럼 `login_method` 를 함께 비운다 | PR7b 나 그 기능의 PR3 가운데 뒤에 머지하는 쪽 |
-| 같은 설계의 "PR8 본인 정보 저장" | 줄의 열쇠가 (사용자, `kind`, 사이트)가 된 뒤 `SavedLogins.target`, 방식의 `PATCH`, 목록의 `items` 와 `deleted` 나눔, 90일 정리의 조건이 `LOGIN` 줄만 본다 | PR7b 나 그 기능의 PR8 가운데 뒤에 머지하는 쪽 |
+| [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면" | 저장한 로그인 줄에 방식과 "방식 바꾸기", "방식 지우기"(스펙 DECISION59). 방식만 있는 줄도 "연결함" 이다 | 그 기능의 PR3. PR7b 가 먼저 머지됐다 |
+| 같은 설계의 "PR3 연결 관리 화면" 의 끊기 | 방식만 있는 줄의 "끊기" 도 이 설계의 지우기처럼 `login_method` 를 함께 비운다 | 그 기능의 PR3. PR7b 가 먼저 머지됐다 |
+| 같은 설계의 "PR8 본인 정보 저장" | 줄의 열쇠가 (사용자, `kind`, 사이트)가 된 뒤 `SavedLogins.target`, 방식의 `PATCH`, 목록의 `items` 와 `deleted` 나눔, 90일 정리의 조건이 `LOGIN` 줄만 본다 | 그 기능의 PR8. PR7b 가 먼저 머지됐다 |
 | 같은 설계의 "PR8 간편인증 카드" | 휴대폰 승인 기다림에 이 설계의 `approval` 칸과 카드 부품을 쓴다(스펙 DECISION57) | 그 기능의 PR8 |
 | 이 기능의 [README](README.md) | 승인 카드, 간편 로그인, 기억한 방식 | 각 구현 PR |
 

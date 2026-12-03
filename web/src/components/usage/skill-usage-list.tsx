@@ -51,7 +51,7 @@ export function SkillUsageList({ rows }: { rows: SkillUsageRow[] }) {
               <Link
                 prefetch={false}
                 href={`/chat/${row.lastConversationId}`}
-                className={`${rowClass} hover:bg-muted`}
+                className={`${rowClass} hover:bg-accent`}
               >
                 <SkillUsageContent row={row} />
               </Link>

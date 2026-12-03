@@ -1,0 +1,530 @@
+{
+  "description": "상품 고르기 카드의 판매처 단추 예상 합계 사례(purchase-flow 설계 「PR3 상품 고르기 카드」 의 예상 합계). Control Plane 의 OfferSnapshotTest 와 웹의 product-offer.test.ts 가 같은 값을 낸다. total_krw 가 null 이면 그 판매처 단추를 누를 수 없다. 상품 이름과 금액은 합성이다.",
+  "cases": [
+    {
+      "name": "옵션 추가 금액 없이 한 개면 배송비를 더한다",
+      "seller": {
+        "store": "가게A",
+        "url": "https://smartstore.naver.com/a/products/1",
+        "price_krw": 18900,
+        "options": [
+          {
+            "name": "맛",
+            "values": [
+              {
+                "label": "담백",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "달콤",
+                "extra_krw": 500,
+                "sold_out": false
+              },
+              {
+                "label": "초코",
+                "extra_krw": null,
+                "sold_out": null
+              },
+              {
+                "label": "딸기",
+                "extra_krw": 0,
+                "sold_out": true
+              }
+            ]
+          },
+          {
+            "name": "용량",
+            "values": [
+              {
+                "label": "190ml",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "950ml",
+                "extra_krw": 2000,
+                "sold_out": false
+              }
+            ]
+          }
+        ],
+        "options_unknown": false,
+        "shipping": {
+          "fee_krw": 3000,
+          "free_over_krw": 50000
+        },
+        "regional_extra": false
+      },
+      "options": {
+        "맛": "담백",
+        "용량": "190ml"
+      },
+      "quantity": 1,
+      "total_krw": 21900
+    },
+    {
+      "name": "옵션 추가 금액을 더하고 수량을 곱한다",
+      "seller": {
+        "store": "가게A",
+        "url": "https://smartstore.naver.com/a/products/1",
+        "price_krw": 18900,
+        "options": [
+          {
+            "name": "맛",
+            "values": [
+              {
+                "label": "담백",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "달콤",
+                "extra_krw": 500,
+                "sold_out": false
+              },
+              {
+                "label": "초코",
+                "extra_krw": null,
+                "sold_out": null
+              },
+              {
+                "label": "딸기",
+                "extra_krw": 0,
+                "sold_out": true
+              }
+            ]
+          },
+          {
+            "name": "용량",
+            "values": [
+              {
+                "label": "190ml",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "950ml",
+                "extra_krw": 2000,
+                "sold_out": false
+              }
+            ]
+          }
+        ],
+        "options_unknown": false,
+        "shipping": {
+          "fee_krw": 3000,
+          "free_over_krw": 50000
+        },
+        "regional_extra": false
+      },
+      "options": {
+        "맛": "달콤",
+        "용량": "950ml"
+      },
+      "quantity": 2,
+      "total_krw": 45800
+    },
+    {
+      "name": "상품 금액이 무료 조건 이상이면 배송비가 0 이다",
+      "seller": {
+        "store": "가게A",
+        "url": "https://smartstore.naver.com/a/products/1",
+        "price_krw": 18900,
+        "options": [
+          {
+            "name": "맛",
+            "values": [
+              {
+                "label": "담백",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "달콤",
+                "extra_krw": 500,
+                "sold_out": false
+              },
+              {
+                "label": "초코",
+                "extra_krw": null,
+                "sold_out": null
+              },
+              {
+                "label": "딸기",
+                "extra_krw": 0,
+                "sold_out": true
+              }
+            ]
+          },
+          {
+            "name": "용량",
+            "values": [
+              {
+                "label": "190ml",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "950ml",
+                "extra_krw": 2000,
+                "sold_out": false
+              }
+            ]
+          }
+        ],
+        "options_unknown": false,
+        "shipping": {
+          "fee_krw": 3000,
+          "free_over_krw": 50000
+        },
+        "regional_extra": false
+      },
+      "options": {
+        "맛": "담백",
+        "용량": "190ml"
+      },
+      "quantity": 3,
+      "total_krw": 56700
+    },
+    {
+      "name": "읽지 못한 추가 금액은 0 으로 본다",
+      "seller": {
+        "store": "가게A",
+        "url": "https://smartstore.naver.com/a/products/1",
+        "price_krw": 18900,
+        "options": [
+          {
+            "name": "맛",
+            "values": [
+              {
+                "label": "담백",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "달콤",
+                "extra_krw": 500,
+                "sold_out": false
+              },
+              {
+                "label": "초코",
+                "extra_krw": null,
+                "sold_out": null
+              },
+              {
+                "label": "딸기",
+                "extra_krw": 0,
+                "sold_out": true
+              }
+            ]
+          },
+          {
+            "name": "용량",
+            "values": [
+              {
+                "label": "190ml",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "950ml",
+                "extra_krw": 2000,
+                "sold_out": false
+              }
+            ]
+          }
+        ],
+        "options_unknown": false,
+        "shipping": {
+          "fee_krw": 3000,
+          "free_over_krw": 50000
+        },
+        "regional_extra": false
+      },
+      "options": {
+        "맛": "초코",
+        "용량": "190ml"
+      },
+      "quantity": 1,
+      "total_krw": 21900
+    },
+    {
+      "name": "그 판매처에 없는 묶음의 고른 값은 보지 않는다",
+      "seller": {
+        "store": "가게B",
+        "url": "https://smartstore.naver.com/b/products/2",
+        "price_krw": 9900,
+        "options": [],
+        "options_unknown": false,
+        "shipping": {
+          "fee_krw": 2500,
+          "free_over_krw": null
+        },
+        "regional_extra": false
+      },
+      "options": {
+        "맛": "담백"
+      },
+      "quantity": 2,
+      "total_krw": 22300
+    },
+    {
+      "name": "품절 값이면 고를 수 없다",
+      "seller": {
+        "store": "가게A",
+        "url": "https://smartstore.naver.com/a/products/1",
+        "price_krw": 18900,
+        "options": [
+          {
+            "name": "맛",
+            "values": [
+              {
+                "label": "담백",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "달콤",
+                "extra_krw": 500,
+                "sold_out": false
+              },
+              {
+                "label": "초코",
+                "extra_krw": null,
+                "sold_out": null
+              },
+              {
+                "label": "딸기",
+                "extra_krw": 0,
+                "sold_out": true
+              }
+            ]
+          },
+          {
+            "name": "용량",
+            "values": [
+              {
+                "label": "190ml",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "950ml",
+                "extra_krw": 2000,
+                "sold_out": false
+              }
+            ]
+          }
+        ],
+        "options_unknown": false,
+        "shipping": {
+          "fee_krw": 3000,
+          "free_over_krw": 50000
+        },
+        "regional_extra": false
+      },
+      "options": {
+        "맛": "딸기",
+        "용량": "190ml"
+      },
+      "quantity": 1,
+      "total_krw": null
+    },
+    {
+      "name": "그 판매처에 없는 값이면 고를 수 없다",
+      "seller": {
+        "store": "가게A",
+        "url": "https://smartstore.naver.com/a/products/1",
+        "price_krw": 18900,
+        "options": [
+          {
+            "name": "맛",
+            "values": [
+              {
+                "label": "담백",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "달콤",
+                "extra_krw": 500,
+                "sold_out": false
+              },
+              {
+                "label": "초코",
+                "extra_krw": null,
+                "sold_out": null
+              },
+              {
+                "label": "딸기",
+                "extra_krw": 0,
+                "sold_out": true
+              }
+            ]
+          },
+          {
+            "name": "용량",
+            "values": [
+              {
+                "label": "190ml",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "950ml",
+                "extra_krw": 2000,
+                "sold_out": false
+              }
+            ]
+          }
+        ],
+        "options_unknown": false,
+        "shipping": {
+          "fee_krw": 3000,
+          "free_over_krw": 50000
+        },
+        "regional_extra": false
+      },
+      "options": {
+        "맛": "바나나",
+        "용량": "190ml"
+      },
+      "quantity": 1,
+      "total_krw": null
+    },
+    {
+      "name": "그 판매처의 묶음을 고르지 않았으면 고를 수 없다",
+      "seller": {
+        "store": "가게A",
+        "url": "https://smartstore.naver.com/a/products/1",
+        "price_krw": 18900,
+        "options": [
+          {
+            "name": "맛",
+            "values": [
+              {
+                "label": "담백",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "달콤",
+                "extra_krw": 500,
+                "sold_out": false
+              },
+              {
+                "label": "초코",
+                "extra_krw": null,
+                "sold_out": null
+              },
+              {
+                "label": "딸기",
+                "extra_krw": 0,
+                "sold_out": true
+              }
+            ]
+          },
+          {
+            "name": "용량",
+            "values": [
+              {
+                "label": "190ml",
+                "extra_krw": 0,
+                "sold_out": false
+              },
+              {
+                "label": "950ml",
+                "extra_krw": 2000,
+                "sold_out": false
+              }
+            ]
+          }
+        ],
+        "options_unknown": false,
+        "shipping": {
+          "fee_krw": 3000,
+          "free_over_krw": 50000
+        },
+        "regional_extra": false
+      },
+      "options": {
+        "맛": "담백"
+      },
+      "quantity": 1,
+      "total_krw": null
+    },
+    {
+      "name": "옵션을 모르는 판매처는 고를 수 없다",
+      "seller": {
+        "store": "가게B",
+        "url": "https://smartstore.naver.com/b/products/2",
+        "price_krw": 9900,
+        "options": [],
+        "options_unknown": true,
+        "shipping": {
+          "fee_krw": 2500,
+          "free_over_krw": null
+        },
+        "regional_extra": false
+      },
+      "options": {},
+      "quantity": 1,
+      "total_krw": null
+    },
+    {
+      "name": "배송비를 모르는 판매처는 고를 수 없다",
+      "seller": {
+        "store": "가게B",
+        "url": "https://smartstore.naver.com/b/products/2",
+        "price_krw": 9900,
+        "options": [],
+        "options_unknown": false,
+        "shipping": {
+          "fee_krw": null,
+          "free_over_krw": null
+        },
+        "regional_extra": false
+      },
+      "options": {},
+      "quantity": 1,
+      "total_krw": null
+    },
+    {
+      "name": "수량 0 은 고를 수 없다",
+      "seller": {
+        "store": "가게B",
+        "url": "https://smartstore.naver.com/b/products/2",
+        "price_krw": 9900,
+        "options": [],
+        "options_unknown": false,
+        "shipping": {
+          "fee_krw": 2500,
+          "free_over_krw": null
+        },
+        "regional_extra": false
+      },
+      "options": {},
+      "quantity": 0,
+      "total_krw": null
+    },
+    {
+      "name": "수량 100 은 고를 수 없다",
+      "seller": {
+        "store": "가게B",
+        "url": "https://smartstore.naver.com/b/products/2",
+        "price_krw": 9900,
+        "options": [],
+        "options_unknown": false,
+        "shipping": {
+          "fee_krw": 2500,
+          "free_over_krw": null
+        },
+        "regional_extra": false
+      },
+      "options": {},
+      "quantity": 100,
+      "total_krw": null
+    }
+  ]
+}

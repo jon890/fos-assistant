@@ -6,7 +6,7 @@
  * 재시작한 뒤 반영 완료를 눌러야 한다. 대역이 그 profile 의 hook 처럼 도구 호출마다 Control Plane 에 판정을 묻는다. 연결의 주인은
  * 관리자가 아닌 kid 다. 관리자인 dad 가 남의 에이전트에 붙이거나 떼지 못하는 것을 함께 보기 위해서다.
  */
-import { call, expect, expectStatus, fail, restorePrimaries, seedConversation, step, type Context, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, fail, history, restorePrimaries, seedConversation, step, type Context, type Scenario } from "../harness.ts";
 import {
   CONNECTOR_ARGUMENT_SAMPLE,
   CONNECTOR_RESULT_SAMPLE,
@@ -70,11 +70,7 @@ async function awaitDelivered(context: Context, token: string, conversationId: s
   const deadline = Date.now() + 10_000;
   let last: Message[] = [];
   while (Date.now() < deadline) {
-    last = expectStatus(
-      await call(context, `/chat/conversations/${conversationId}/messages`, { token }),
-      200,
-      "승인 요청이 나온 대화의 이력",
-    ).json<Message[]>();
+    last = await history<Message>(context, conversationId, token, "승인 요청이 나온 대화의 이력");
     if (last.length >= 2 && last.at(-2)!.role === "SYSTEM" && last.at(-1)!.role === "ASSISTANT") return;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -301,11 +297,7 @@ export const connectorBindingScenario: Scenario = {
         "한 번에 받는 도구 호출 대화",
       ).json<{ conversationId: string; executionId: number }>();
       await expectBoundToolRecorded(context, owner, once.executionId, "한 번에 받는 경로");
-      const onceMessages = expectStatus(
-        await call(context, `/chat/conversations/${once.conversationId}/messages`, { token: owner }),
-        200,
-        "한 번에 받은 대화의 이력",
-      ).json<Message[]>();
+      const onceMessages = await history<Message>(context, once.conversationId, owner, "한 번에 받은 대화의 이력");
       expect(
         (onceMessages.find((message) => message.executionId === once.executionId)?.activity?.toolCount ?? 0) >= 1,
         "한 번에 받은 답에 작업 과정 요약이 붙지 않았다",

@@ -91,7 +91,7 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 
 **「외부 서비스 연결」 화면**은 계정 연결을 맡는다. 떼기는 에이전트 화면에서 한다.
 
-- 목록은 연결한 서비스를 먼저, 연결할 수 있는 서비스를 다음에 보인다. 준비 중인 연결도 연결한 서비스에 두고, 빈 구역은 그리지 않는다
+- 목록은 안정 구역을 먼저, 실험 구역을 다음에 보이고 위쪽 탭이 같은 화면의 구역으로 옮긴다. 구역 안은 연결한 것(준비 중 포함)을 먼저 두고, 빈 구역과 그 탭은 그리지 않는다. 등급과 구역은 [안정 플러그인과 실험 플러그인](../connector-tiers/README.md)이 갖는다
 - 연결한 카드에는 붙인 에이전트 수를 보인다. 지금 쓸 수 있는 플러그인이 연결됐는데 쓰는 에이전트가 없으면 눌러서 전문 에이전트를 만들라고 안내한다
 - 연결 하나의 화면은 붙인 에이전트마다 상세로 가는 링크와 붙이는 중 표시를 보인다
 - 「연결 다시 확인」 은 쓸 수 있는 서비스의 준비 중인 연결과 연결된 계정 모두에 보인다. 실패하면 오류를 보이고 상태는 서버 응답을 따른다
@@ -340,7 +340,7 @@ manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Contro
 | 갈리는 지점 | 처리 |
 | --- | --- |
 | 설치 상태를 읽지 못한다 | 경고 로그를 남기고 건너뛴다 |
-| 「바인딩의 반영 맞추기」 의 설치 판정을 통과한다 | 어긋나지 않았다. 연속으로 센 값을 지운다 |
+| "바인딩의 반영 맞추기" 의 설치 판정을 통과하고, 금융 보호를 선언한 플러그인이면 설치된 guard 의 선언 해시가 지금 카탈로그와 같다 | 어긋나지 않았다. 연속으로 센 값을 지운다. 해시가 다르면 `GUARD_STALE` 로 어긋남이다 |
 | 어긋났다 | 플러그인 id 와 어긋난 조건 이름을 로그에 남기고, 반영 예정 확인과 같은 차례로 잠근 뒤 다시 맞춘다. 서버 정의가 바뀌므로 대개 껐다 켜기 단계가 되고, `fos-ctx` 가 바뀌었으면 재시작 대기가 된다 |
 | 잠근 뒤 다시 읽으니 지워졌거나 `READY` 가 아니다 | 건너뛴다 |
 | 다시 맞춰 `READY` 가 된 뒤 또 어긋나기를 연속 상한만큼 되풀이했다 | 설치를 보내지 않고 `PENDING` 과 실패 표시로 둔다. 상한은 `ConnectorBindingApplier` 가 갖는다 |
@@ -483,6 +483,7 @@ Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의
 설치는 일반 에이전트의 profile 에 연결을 붙이는 **바인딩 설치** 하나다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
 `PUT /api/connectors` 는 `enabled: true` 일 때 `bind: {vault}` 를 반드시 받고, 없거나 모양이 맞지 않으면 400 이다. `enabled: false` 는 `bind` 없이 그 바인딩을 뗀다.
 
+- 원격 플러그인의 `bind.relay_url` 은 그 바인딩의 Control Plane 중계 주소다. plugin 은 값 사본 없이 그 주소를 가리키는 헤더 없는 정의를 쓴다. 중계가 원격 서버에 붙을 주소와 헤더 틀은 카탈로그의 `remote` 로 받는다. 모양과 옮기기의 purge 본문은 plugin README 와 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "PR3 원격 중계" 가 갖는다
 - `bind.cycle` 은 `"off"` 만 받는다. 답의 `cycle_available`, `cycle_off` 가 없는 옛 응답은 거짓으로 읽는다([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md)). 뜻은 위 「껐다 켜기」 와 plugin README 가 갖는다
 - `call` 은 `options.tool` 과 `verify.tool` 만 받고 디스크에 쓰지 않는다. 칸 값은 본문의 `values` 나 보관 파일 가운데 정확히 하나에서 온다
 - `call` 과 `tools` 의 시간 제한과 동시 한도는 `CONNECTOR_CALL_TIMEOUT_SECONDS`, `CONNECTOR_CALL_LIMIT` 이다. 넘거나 차 있으면 기다리지 않고 `unavailable` 이다
@@ -504,7 +505,7 @@ Hermes 처리기가 목록을 통째로 바꾸므로 조용히 지워지는 길�
 대시보드 plugin 은 운영 목록의 디렉터리를 Claude Code 플러그인이나 Codex 플러그인으로 읽고, assistant 쪽 정보는 `assistant.json`(옛 이름 `connector.json`)에서 읽는다([ADR-20261026 / plugin-standard-format](../../../../hermes/docs/adr/ADR-20261026-plugin-standard-format.md)).
 MCP 서버가 `type: http` 이면 자식 프로세스 대신 그 원격 서버에 붙고, 연결의 칸 값은 헤더로만 간다([ADR-20261026 / remote-mcp-plugin](../../../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)).
 Control Plane 이 보는 카탈로그, 연결, 바인딩, 승인의 흐름은 전송과 무관하게 같다.
-도구 오류는 `{"error": {...}}` 와 함께 원격 서버가 흔히 쓰는 맨 위 `{code, message, details}` 모양도 읽는다. 어느 모양이든 선언한 코드와 정수 세부만 넘기고 원문 메시지는 버린다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-어휘와-정수-세부만-에이전트까지-전한다.md)).
+도구 오류는 `{"error": {...}}` 와 함께 원격 서버가 흔히 쓰는 맨 위 `{code, message, details}` 모양도 읽는다. 어느 모양이든 선언한 코드와 정수 세부만 넘기고 원문 메시지는 버린다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)).
 읽기 규칙과 운영 목록 항목은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 다른 저장소의 원격 플러그인을 받은 예는 [금융 워크벤치 플러그인](../financial-workbench/README.md) 이다.
 
@@ -557,9 +558,9 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 모양, 실행기가 값을 받는 길, 배포 때 옮기기는 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 가 갖는다.
 
 - **로컬 플러그인**: 바인딩 설치에 값 대신 값 받기 주소(`bind.values_url`)를 보내 값 없는 중계 정의로 붙인다. 실행기는 도구 호출의 일회용 값 표식으로 `POST /internal/connector-values` 에서 값을 받는다. 값을 바꿔도 정의가 그대로라 재설치와 재시작 대기가 없다
-- **원격 플러그인**: 설치 본문에 값(`bind.values`)을 넣고 대시보드가 `.env` 사본을 쓴다. Control Plane 중계로 바꿀 때까지의 예외다
+- **원격 플러그인**: 칸 있는 원격 플러그인은 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`, `/internal/connector-relay/r<바인딩 번호>.<서명>`)로 붙여 사본이 없다. 중계는 도구 호출의 값 표식을 값 받기와 같이 확인한 뒤에만 헤더 값을 넣는다. 등록과 연결 확인이 원격 서버의 `initialize` 와 `tools/list` 결과를 `relay_tools` 에 둔다. 마지막 목록이 없는 옛 원격 연결과 칸 없는 원격 플러그인은 지금처럼 설치 본문에 값(`bind.values`)을 넣는다. 옛 원격 연결은 배포 뒤 옮기기가 마지막 목록을 쓰고 원격 purge 로 중계 정의로 바꾼다
 - **실행 밖 호출**: 확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비는 Control Plane 이 요청 본문에 그 연결의 값을 넣는다
-- **옛 대시보드**: 카탈로그가 `transport` 를 내지 않으면 원격 여부를 몰라 암호문 없이 지금처럼 보관 파일에만 쓰고 `bind.vault` 로 설치하며, 옮기기를 건너뛴다
+- **옛 대시보드**: 카탈로그가 `transport` 를 내지 않아도 등록은 암호문 칸에 쓴다. 바인딩은 원격 여부를 몰라 `bind.vault` 로 설치하고 옮기기를 건너뛴다. 암호문이 없는 연결은 보관 파일로 확인하거나 실행 밖에서 부르지 않는다
 
 보관 파일은 배포 뒤 옮기기가 지울 때까지 남는 옛 원본이다. 경로와 형식, `PUT`, `DELETE` 경로의 검사는 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "플러그인" 이, 암호화는 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/ADR-20261103-connector-vault-key.md) 가 갖는다.
 옮기기 전에 다시 등록한 연결은 값이 바로 암호문 칸에서 나가고, 남은 보관 파일과 사본은 다음 옮기기 주기가 지운다.
@@ -635,7 +636,25 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 범용 플러그인과 같은 `connectors/` 아래의 서비스 전용 모듈 `connectors/career/`에 둔다. `plugin/`은 설치 단위이고 `scripts/`는 로컬 실행기와 사용량 수집기의 소스를 갖는다. 현재 이 모듈에는 MCP 서버와 도구(GitHub 프로필, 원티드 이력서, "내 브라우저" 중계), 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(`connectors/career/plugin/scripts/agent-skills.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `scripts/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `config/`, 공개 질문 은행은 `public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/scripts/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다.
 측정값은 캐시 읽기를 포함한 처리 토큰과 에이전트 시간(세션마다 기록 간격 5분 이하 구간을 각각 더한 값), 실제로 일한 시각(같은 구간을 겹치지 않게 합친 값)이다. 계산 방법은 `agent_usage.py` 의 머리말이 갖는다.
 `profile_bundle.ts` 가 그 파일로 Tokens 배지, Agent hours 배지, 설명 줄, 월별 차트를 한 묶음(JSON)으로 만들고, 사용자가 묶음을 대화에 붙여 넣으면 비서가 `update_github_profile` 의 선택 인자 `chart` 로 README 와 `agent-usage.svg` 를 한 커밋에 올린다. 비서가 노트북 파일을 읽는 경로는 두지 않는다. 재지 못한 달은 지어내지 않고 "기록 없음" 으로 그린다.
-수집기는 달이 끝난 뒤 처음 돌 때 그 달 전체를 재므로, Claude Code 의 `cleanupPeriodDays` 가 짧으면 측정 전에 기록이 지워진다(2026-10 기록이 이렇게 빠졌다). `manage_launchd.ts status` 가 90일보다 짧은 값을 알린다. `scripts/` 는 의존성과 잠금 파일을 따로 가진 패키지다. 빌드한 두 실행 파일과 설치본 선언은 옮기기 전 설치본과 바이트 단위로 같고, 스킬은 금지어에 걸린 한 낱말만 고쳤다.
+수집기를 인자 없이 실행하면 노트북 현지 날짜별 사용량을 `~/.fos-career/agent-usage/daily.json` 에 쌓는다. 같은 날짜를 다시 재어 Claude Code 또는 Codex 토큰이 줄면 저장해 둔 값을 쓴다. 끝난 달에 기록이 빠진 날은 남은 날의 하루 평균으로 채우고, 월별 스냅샷과 차트, 프로필 설명에 추정으로 표시한다. 보이는 날이 하나도 없는 달은 기록 없음으로 남긴다. 이미 월별로 쌓아 둔 값에는 다른 기기나 지워진 기록이 들어 있을 수 있어 자동 수집에서 보존한다. 기존 월이 일부 측정된 값임을 확인했고 남은 표본이 월말 등에 몰렸다면 `collect_usage.ts --estimate <YYYY-MM>` 으로 다시 추정한다. 추정 표시가 없는 인접 월이 있으면 그 달의 하루 평균에 대상 달의 일수를 곱한다.
+
+macOS 에서 날마다 모으려면 [launchd 템플릿](../../../../connectors/career/scripts/agent-usage/launchd/agent-usage.plist.template)을 쓴다. 템플릿은 아래처럼 매일 오전 10시에 수집 명령을 실행한다. 자리 표시에는 Bun 실행 파일, 저장소, 로그 폴더의 절대 경로를 넣는다.
+
+```xml
+<key>ProgramArguments</key>
+<array>
+  <string>/Users/&lt;사용자&gt;/&lt;Bun 실행 파일&gt;</string>
+  <string>--no-env-file</string>
+  <string>/Users/&lt;사용자&gt;/&lt;저장소&gt;/connectors/career/scripts/agent-usage/collect_usage.ts</string>
+</array>
+<key>StartCalendarInterval</key>
+<dict>
+  <key>Hour</key><integer>10</integer>
+  <key>Minute</key><integer>0</integer>
+</dict>
+```
+
+`scripts/` 는 의존성과 잠금 파일을 따로 가진 패키지다. 빌드한 두 실행 파일과 설치본 선언은 옮기기 전 설치본과 바이트 단위로 같고, 스킬은 금지어에 걸린 한 낱말만 고쳤다.
 
 설치본은 `plugin/` 의 추적 파일과 빌드한 `dist/` 다. 기존 ID `fos-career`, 버전 `0.14.1`, MCP 서버, 에이전트 스킬, 로컬 실행기 번들 `dist/career-local.js` 가 들어 있다. 기존 `connector.json`은 같은 내용의 `assistant.json`으로 옮겼고, MCP 서버가 도구 설명을 이 파일에서 읽는다. `plugin/scripts/build.ts` 가 Bun과 패키지 전용 잠금 파일로 두 실행 파일을 빌드한다. 로컬 실행기 번들은 `scripts/` 패키지의 의존성으로 만들므로 그 패키지를 먼저 설치한다. CI는 변경 경로에 맞춰 두 패키지의 테스트와 타입 검사를 실행한다. MCP 실행 파일만으로 서버가 뜨는지, 로컬 실행기 번들이 저장소 밖에서 도는지, 스킬이 적은 실행기 명령이 번들 사용법에 있는지는 플러그인 테스트가 확인한다.
 
