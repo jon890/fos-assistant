@@ -10,6 +10,8 @@ import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.reply.application.ReplyTargets;
+import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -40,6 +42,7 @@ public class PendingMessageService {
     private final ConversationEventHub hub;
     private final NextTurnDispatcher dispatcher;
     private final SteerService steer;
+    private final ReplyTargets replyTargets;
 
     private final Clock clock = Clock.systemUTC();
 
@@ -73,15 +76,32 @@ public class PendingMessageService {
      * @param steerRequested 화면이 입력창에 쓴 글이라고 표시했다
      */
     public PendingQueue enqueue(CurrentUser user, Long conversationId, String text, boolean steerRequested) {
+        return enqueue(user, conversationId, text, steerRequested, null);
+    }
+
+
+    /**
+     * {@link #enqueue(CurrentUser, Long, String, boolean)} 와 같고, 글이 가리킨 메시지 번호를 함께 둔다(open-ask-cards 설계).
+     *
+     * <p>번호는 보통 답장과 같게 이 대화의 집을 수 있는 메시지인지 본다. 가리킨 글은 지난 선택 카드의 답이라 끼워 넣지 않는다.
+     *
+     * @param replyMessageId 가리킨 메시지 번호. 없으면 null
+     * @throws ApiException 가리킨 메시지가 이 대화에 없으면 {@code MESSAGE_NOT_FOUND}
+     */
+    public PendingQueue enqueue(
+        CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId) {
         Conversation conversation = access.requireOwn(user, conversationId);
         requireQueueable(conversation);
-        boolean wantsSteer = steer.eligible(conversation, text, steerRequested);
+        if (replyMessageId != null) {
+            replyTargets.resolve(conversation, new ReplyPick(replyMessageId, null, null));
+        }
+        boolean wantsSteer = replyMessageId == null && steer.eligible(conversation, text, steerRequested);
         AtomicReference<Long> steeringId = new AtomicReference<>();
         PendingMessages changed = pendingMessages.change(conversation.id(), queue -> {
             if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
                 throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
             }
-            PendingMessages appended = queue.append(text, Instant.now(clock));
+            PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId);
             steeringId.set(null);
             if (wantsSteer && queue.isEmpty()) {
                 Long added = appended.items().getLast().id();
