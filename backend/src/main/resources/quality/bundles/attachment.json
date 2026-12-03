@@ -4,7 +4,7 @@
   "timeoutMinutes": 10,
   "pass": {"type": "ratio", "ratio": 1},
   "questions": [
-    {"id":"read-xlsx","tag":"XLSX","turns":[{"text":"첨부한 가계부 엑셀 파일에서 「보라색 우산」 항목의 금액이 얼마인지 알려 줘","attachment":"eval-household.xlsx"}],"expect":{"includes":["48700","48,700"]}},
+    {"id":"read-xlsx","tag":"XLSX","turns":[{"text":"첨부한 지출표 엑셀 파일에서 「보라색 우산」 항목의 금액이 얼마인지 알려 줘","attachment":"eval-household.xlsx"}],"expect":{"includes":["48700","48,700"]}},
     {"id":"read-pptx","tag":"PPTX","turns":[{"text":"첨부한 발표 자료에 적힌 숙소 이름을 알려 줘","attachment":"eval-trip.pptx"}],"expect":{"includes":["청록색 등대"]}},
     {"id":"read-csv","tag":"CSV","turns":[{"text":"첨부한 거래 내역 CSV 에서 11월 2일에 결제한 가맹점 이름을 알려 줘","attachment":"eval-transactions.csv"}],"expect":{"includes":["주황색 빵집"]}}
   ]

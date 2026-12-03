@@ -110,7 +110,7 @@ class DocumentAttachmentTest {
         assertThat(upload("memo.txt", "text/plain", "메모".getBytes(StandardCharsets.UTF_8)).statusCode()).isEqualTo(200);
         assertThat(upload("발표.pptx", "application/octet-stream",
             zip(List.of("[Content_Types].xml", "ppt/presentation.xml"))).statusCode()).isEqualTo(200);
-        assertThat(upload("가계부.xlsx", "", zip(List.of("[Content_Types].xml", "xl/workbook.xml"))).statusCode()).isEqualTo(200);
+        assertThat(upload("지출표.xlsx", "", zip(List.of("[Content_Types].xml", "xl/workbook.xml"))).statusCode()).isEqualTo(200);
         assertThat(upload("거래.csv", "text/plain", "날짜,금액".getBytes(StandardCharsets.UTF_8)).statusCode()).isEqualTo(200);
 
         assertThat(attachments.findByConversationIdOrderByIdAsc(conversationId))

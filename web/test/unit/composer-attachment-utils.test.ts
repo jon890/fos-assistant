@@ -12,7 +12,7 @@ test("PPTX, XLSX, CSV 도 확장자로 파일 첨부에 든다", () => {
     "이력서.pdf",
     "경력.DOCX",
     "발표.pptx",
-    "가계부.Xlsx",
+    "지출표.Xlsx",
     "notes.md",
     "memo.txt",
     "거래내역.csv",
@@ -31,6 +31,6 @@ test("고르기 창과 거절 문구가 같은 형식 목록을 쓴다", () => {
   }
   assert.ok(accept.includes("text/csv"));
   assert.equal(DOCUMENT_FORMATS_LABEL, "PDF, DOCX, PPTX, XLSX, MD, TXT, CSV");
-  assert.equal(documentLabel("가계부.xlsx"), "XLSX");
+  assert.equal(documentLabel("지출표.xlsx"), "XLSX");
   assert.equal(documentLabel("README"), "파일");
 });

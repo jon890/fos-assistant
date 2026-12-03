@@ -33,7 +33,7 @@ class AttachmentDocumentsTest {
         assertThat(AttachmentDocuments.typeOf("notes.md")).contains("text/markdown");
         assertThat(AttachmentDocuments.typeOf("memo.txt")).contains("text/plain");
         assertThat(AttachmentDocuments.typeOf("발표.PPTX")).contains(PPTX);
-        assertThat(AttachmentDocuments.typeOf("가계부.xlsx")).contains(XLSX);
+        assertThat(AttachmentDocuments.typeOf("지출표.xlsx")).contains(XLSX);
         assertThat(AttachmentDocuments.typeOf("거래내역.csv")).contains("text/csv");
         for (String name : List.of("photo.jpg", "setup.exe", "old.doc", "old.ppt", "old.xls", "문서.hwp", "archive.zip", "README", "trailing.", "")) {
             assertThat(AttachmentDocuments.typeOf(name)).as(name).isEmpty();
