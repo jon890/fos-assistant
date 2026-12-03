@@ -60,7 +60,7 @@
 - **대체된 부분**: 「맡길 수 있는 곳은 요청자의 커넥터 에이전트뿐」 은 [ADR-083](ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md) 이 대체한다. 살펴보기 turn 이 붙은 연결의 도구를 직접 부르고, 커넥터 도구 판정의 살펴보기 경계가 그 호출에 그대로 걸린다. 옛 커넥터 에이전트가 지워질 때까지 그 에이전트에는 이 결정이 그대로 걸린다.
 - **맥락**: 지금까지 에이전트는 사용자가 묻거나 스킬을 불러야 움직였다.
   사용자는 에이전트가 자기 맥락을 보고 할 일을 먼저 제시하는 비서를 원한다(#165). 첫 분야는 커리어다.
-  `/v1/runs` 는 toolset 을 받지 않고 toolset 은 profile 설정이다([`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md), [`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md)).
+  `/v1/runs` 는 toolset 을 받지 않고 toolset 은 profile 설정이다([`hermes/docs/contract/settings-api.md`](../../hermes/docs/contract/settings-api.md), [`hermes/docs/contract/settings-api.md`](../../hermes/docs/contract/settings-api.md)).
   그래서 「이 실행에서만 쓰기 도구를 뺀다」 는 Hermes 에서 할 수 없다.
   내장 `delegate_task` 의 자식은 Control Plane 이 세지 못해([ADR-062](../../backend/docs/adr/ADR-062-native-하위-에이전트의-사용량과-금액은-재조회-작업-행에-적어-합계에-더한다.md)) 위임 상한을 강제할 수 없다.
   먼저 알리기([ADR-072](ADR-072-먼저-알리기의-기본값은-알리지-않음이고-control-plane-기록에서-정한-신호만-화면-안에-올린다.md))는 판정이 실행을 시작하지 않는다고 정했다.

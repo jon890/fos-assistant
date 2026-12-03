@@ -169,7 +169,7 @@ sequenceDiagram
 ### 에이전트 만들기와 지우기
 
 경로와 거절 코드는 `AgentController` 와 `AgentLifecycleService` 가 갖는다.
-대시보드 plugin 이 받는 요청과 응답은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「dashboard-profile-api 가 여는 것」 표가, 그 경로를 지날 때의 Hermes 동작은 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「Control Plane 이 부르는 대시보드 plugin 경로」 가 갖는다.
+대시보드 plugin 이 받는 요청과 응답은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "dashboard-profile-api 가 여는 것" 표가, 그 경로를 지날 때의 Hermes 동작은 [`hermes/docs/contract/profile-provisioning.md`](../../../../hermes/docs/contract/profile-provisioning.md#control-plane-이-부르는-대시보드-plugin-경로) 의 "Control Plane 이 부르는 대시보드 plugin 경로" 가 갖는다.
 
 **만들기는 한 요청 안에서 끝낸다.**
 주인 행을 잠가 개수 상한을 세고, 사용자 이름과 무관한 무작위 `code` 와 profile 이름으로 profile 을 만들고, profile 에 묶인 MCP 토큰과 API server key 를 넣고, 에이전트 행을 `profile_managed = true` 로 저장한다.
@@ -359,7 +359,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 ## 스킬
 
 에이전트를 관리하는 사람이 화면에서 스킬을 올리고 고치고 지운다. 승인 절차는 없다.
-Hermes 가 스킬을 읽는 방식은 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 가 갖는다. 근거는 [ADR-034](../../../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 에 있다.
+Hermes 가 스킬을 읽는 방식은 [`hermes/docs/contract/skills.md`](../../../../hermes/docs/contract/skills.md) 가 갖는다. 근거는 [ADR-034](../../../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 에 있다.
 
 **본문은 데이터베이스에 두지 않는다.** Control Plane 이 공유 디렉터리에 쓰고 Hermes 는 읽기만 한다.
 
@@ -383,7 +383,7 @@ Hermes 가 스킬을 읽는 방식은 [`hermes/docs/hermes-contract.md`](../../.
 
 일반 경로는 올린 스킬(`UPLOADED`)과 플러그인이 실제 설치한 스킬(`CONNECTOR`)을 준다. 플러그인 항목에는 `connectorTitle`을 추가한다. 설정에서는 읽기 전용으로 보인다. Hermes 기본 스킬(`HERMES`)은 관리자 영역의 경로가 준다.
 목록은 그 에이전트를 쓸 수 있는 사람이 본다. 호출 합계(`usage`)와 올린 스킬의 원문 읽기, 쓰기, 지우기, 켜고 끄기는 관리하는 사람만 할 수 있다.
-목록은 대시보드 `GET /api/skills?profile=` 에서 읽는다. 켜고 끄기는 `skills.disabled` 만 쓰고 `skills.platform_disabled.api_server` 는 쓰지 않는다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「스킬 커맨드와 API server」). Hermes 는 올린 스킬과 모델이 만든 로컬 스킬을 모두 출처 `agent` 로 주므로 그 칸을 쓰지 않는다. 올린 스킬 이름이 `UPLOADED` 다. 그 밖에는 플러그인 출처(`connector_id`)가 있는 스킬이 `CONNECTOR`, 나머지가 `HERMES` 다. 이름이 겹치면 `UPLOADED` 를 우선한다.
+목록은 대시보드 `GET /api/skills?profile=` 에서 읽는다. 켜고 끄기는 `skills.disabled` 만 쓰고 `skills.platform_disabled.api_server` 는 쓰지 않는다([`hermes/docs/contract/skills.md`](../../../../hermes/docs/contract/skills.md#스킬-커맨드와-api-server) 의 "스킬 커맨드와 API server"). Hermes 는 올린 스킬과 모델이 만든 로컬 스킬을 모두 출처 `agent` 로 주므로 그 칸을 쓰지 않는다. 올린 스킬 이름이 `UPLOADED` 다. 그 밖에는 플러그인 출처(`connector_id`)가 있는 스킬이 `CONNECTOR`, 나머지가 `HERMES` 다. 이름이 겹치면 `UPLOADED` 를 우선한다.
 올린 스킬 이름은 지금 버전과, 그보다 새로 쓰였지만 표식이 없는 버전에 있는 이름이다. 표식 없는 버전은 Hermes 가 이미 가리키고 있을 수 있어서, 그 이름도 올린 스킬로 보이고 다시 저장하거나 지울 수 있다.
 지금 버전에 있는데 대시보드 목록에 없는 스킬도 올린 것으로 넣고 켜진 것으로 보인다. 게시 직후 색인 전이거나 Hermes 가 건너뛴 스킬도 화면에서 지울 수 있어야 하기 때문이다.
 
