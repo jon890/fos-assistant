@@ -308,7 +308,9 @@ describe("get_briefing_lines 의 배당 줄", () => {
         "배당 입금: 삼성전자 3,054원",
       ]);
       expect(
-        fake.seen("GET", "/api/v1/transactions").map((r) => r.query.get("cursor")),
+        fake
+          .seen("GET", "/api/v1/transactions")
+          .map((r) => r.query.get("cursor")),
       ).toEqual([null, "t2"]);
     } finally {
       fake.stop();
