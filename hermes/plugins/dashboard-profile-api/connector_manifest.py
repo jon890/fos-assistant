@@ -7,7 +7,7 @@ from .connector_guard import _guard_manifest
 from .connector_description import _tool_descriptions, _tool_summaries
 from .connector_appearance import _tool_arg_labels
 from .connector_snapshot_manifest import _snapshot_manifest
-from .connector_remote import _is_remote, _remote_server, _remote_server_matches
+from .connector_remote import _catalog_remote, _is_remote, _remote_server, _remote_server_matches
 from .connector_launch import _is_launcher, _launcher_current, _launcher_inner
 from .connector_standard import STANDARD_SCHEMA, _standard_declaration
 from .connector_oauth_providers import _catalog_oauth, _normalize_oauth
@@ -368,7 +368,7 @@ def _connector_catalog_response(include_standard: bool = False):
           "readme_url": manifest["readme_url"], "link_kind": manifest["link_kind"], "tier": manifest["tier"],
           "fields": manifest["fields"], "verify": manifest["verify"], "mcp_server": manifest["mcp_server"],
           "owner_browser": manifest["owner_browser_env"] is not None, "transport": manifest["transport"],
-          "owner_browser_login_url": manifest["owner_browser_login_url"],
+          "owner_browser_login_url": manifest["owner_browser_login_url"], **_catalog_remote(manifest),
           "single_binding": manifest["single_binding"], "skills": sorted(manifest["skills"]),
           **({"owned_sites": manifest["catalog_owned_sites"]} if manifest["catalog_owned_sites"] else {}), **_catalog_agent_skills(manifest),
           # 결과를 모르는 코드와 그 재시도 식별자 칸 이름이다. Control Plane 이 504 본문을 이 선언과 대조한다
