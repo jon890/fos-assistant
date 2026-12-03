@@ -1,7 +1,6 @@
-import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { z } from "zod";
+import { readJsonFile, writeJsonFileAtomically } from "./json_file.ts";
 import type { MonthlyMeasurement } from "./measure.ts";
 
 /**
@@ -25,9 +24,14 @@ const recordedValuesShape = {
   agentHours: cost.optional(),
   wallHours: cost.optional(),
   measuredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  source: z.literal("MEASURED"),
+  /** MEASURED 는 달 전체를 한 번에 잰 값, DAILY 는 날짜별 기록(`daily.json`)을 더한 값이다. */
+  source: z.enum(["MEASURED", "DAILY"]),
   /** 기록을 바꿨을 때의 사유다. */
   note: z.string().min(1).optional(),
+  /** 세션 기록이 지워진 날을 남은 날의 하루 평균으로 채운 달이다. 차트와 묶음이 「추정」 으로 보인다. */
+  estimated: z.literal(true).optional(),
+  /** 날짜별 기록에서 낸 달에서 기록이 남은 날 수. */
+  coveredDays: z.number().int().min(0).max(31).optional(),
 };
 
 const snapshotSchema = z.object({
@@ -48,6 +52,9 @@ export class UsageShrinkError extends Error {}
 const FILLABLE_FIELDS = ["agentHours", "wallHours"] as const;
 export type FillableField = (typeof FILLABLE_FIELDS)[number];
 
+/** 날짜별 기록에서 낸 한 달 값. 추정한 달이면 `estimated` 와 기록이 남은 날 수를 함께 갖는다. */
+export type DailyMonthTotal = MonthlyMeasurement & { estimated: boolean; coveredDays: number };
+
 /** 수집기가 쓰는 만큼의 기록 저장소. 테스트는 대역을 넣는다. */
 export type UsageSnapshotStore = {
   /** 기록된 달(`YYYY-MM`) 목록. */
@@ -63,6 +70,12 @@ export type UsageSnapshotStore = {
    * 다시 잰 토큰이 기록보다 작으면 채운 값이 일부 세션 기록 기준이라고 note 에 남긴다.
    */
   fillMissing(measurement: MonthlyMeasurement, options: { note: string }): Promise<{ filled: FillableField[] }>;
+  /**
+   * 날짜별 기록에서 낸 달 값을 쓴다. 기록이 없으면 만든다.
+   * 추정이 아닌 기록은 Claude 와 Codex 토큰이 둘 다 기록 이상일 때만 바꾼다. 바뀌기 전 값은 `previous` 에 남긴다.
+   * 하나라도 작으면 바꾸지 않는다(`kept`). 다른 기기 합계를 더한 기록이나 지워지기 전에 잰 기록을 지키려는 것이다.
+   */
+  putFromDays(total: DailyMonthTotal, measuredOn: string, note?: string): Promise<{ created: boolean; replaced: boolean; kept: boolean }>;
 };
 
 export function resolveUsageFilePath(environment: Record<string, string | undefined>, home: string): string {
@@ -74,13 +87,8 @@ export function resolveUsageFilePath(environment: Record<string, string | undefi
 
 /** 파일이 없으면 빈 목록이다. 꼴이 다르면 던지고 파일을 건드리지 않는다. */
 export function readUsageFile(filePath: string): UsageSnapshot[] {
-  if (!existsSync(filePath)) return [];
-  let json: unknown;
-  try {
-    json = JSON.parse(readFileSync(filePath, "utf8"));
-  } catch {
-    throw new Error(`사용량 파일이 계약과 다르다: ${filePath}`);
-  }
+  const json = readJsonFile(filePath);
+  if (json === undefined) return [];
   const parsed = usageFileSchema.safeParse(json);
   if (!parsed.success) throw new Error(`사용량 파일이 계약과 다르다: ${filePath}`);
   if (new Set(parsed.data.snapshots.map((snapshot) => snapshot.month)).size !== parsed.data.snapshots.length) {
@@ -89,20 +97,9 @@ export function readUsageFile(filePath: string): UsageSnapshot[] {
   return parsed.data.snapshots;
 }
 
-/** 같은 디렉터리의 임시 파일에 쓰고 이름을 바꿔, 쓰다가 끊겨도 앞 기록이 남게 한다. */
 function writeUsageFile(filePath: string, snapshots: UsageSnapshot[]): void {
-  const directory = dirname(filePath);
-  if (!existsSync(directory)) mkdirSync(directory, { recursive: true, mode: 0o700 });
   const sorted = [...snapshots].sort((left, right) => left.month.localeCompare(right.month));
-  const temporary = join(directory, `.snapshots.${process.pid}.${randomBytes(6).toString("hex")}.tmp`);
-  try {
-    writeFileSync(temporary, `${JSON.stringify({ schemaVersion: 1, snapshots: sorted }, null, 2)}\n`, { mode: 0o600, flag: "wx" });
-    chmodSync(temporary, 0o600);
-    renameSync(temporary, filePath);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
-  }
+  writeJsonFileAtomically(filePath, { schemaVersion: 1, snapshots: sorted }, ".snapshots");
 }
 
 const formatTokens = (value: number) => value.toLocaleString("en-US");
@@ -137,7 +134,7 @@ export function createUsageFileStore(filePath: string): UsageSnapshotStore {
         );
       }
       const snapshot: UsageSnapshot = snapshotSchema.parse({
-        ...measurement,
+        ...monthlyValues(measurement),
         measuredOn,
         source: "MEASURED",
         ...(note ? { note } : {}),
@@ -167,5 +164,39 @@ export function createUsageFileStore(filePath: string): UsageSnapshotStore {
       writeUsageFile(filePath, snapshots);
       return { filled };
     },
+    async putFromDays(total, measuredOn, note) {
+      const snapshots = readUsageFile(filePath);
+      const existing = snapshots.findIndex((snapshot) => snapshot.month === total.month);
+      const before = existing >= 0 ? snapshots[existing]! : undefined;
+      if (before && !before.estimated && (total.claudeTokens < before.claudeTokens || total.codexTokens < before.codexTokens)) {
+        return { created: false, replaced: false, kept: true };
+      }
+      const snapshot: UsageSnapshot = snapshotSchema.parse({
+        ...monthlyValues(total),
+        measuredOn,
+        source: "DAILY",
+        coveredDays: total.coveredDays,
+        ...(total.estimated ? { estimated: true } : {}),
+        ...(note ? { note } : {}),
+        ...(before ? { previous: previousOf(before) } : {}),
+      });
+      if (before && sameMonthValues(before, snapshot)) return { created: false, replaced: false, kept: false };
+      if (existing >= 0) snapshots[existing] = snapshot;
+      else snapshots.push(snapshot);
+      writeUsageFile(filePath, snapshots);
+      return { created: !before, replaced: !!before, kept: false };
+    },
   };
+}
+
+/** 측정값에서 기록 칸만 고른다. 날짜별 합계의 추정 칸 같은 다른 칸이 섞이지 않게 한다. */
+function monthlyValues(measurement: MonthlyMeasurement): MonthlyMeasurement {
+  const { month, claudeTokens, codexTokens, claudeCostUsd, codexCostUsd, sessions, unpricedTokens, agentHours, wallHours } = measurement;
+  return { month, claudeTokens, codexTokens, claudeCostUsd, codexCostUsd, sessions, unpricedTokens, agentHours, wallHours };
+}
+
+/** 날짜별 기록으로 다시 낸 값이 기록과 같은지. 같으면 날마다 돌아도 기록과 previous 를 바꾸지 않는다. */
+function sameMonthValues(before: UsageSnapshot, after: UsageSnapshot): boolean {
+  const keys = ["claudeTokens", "codexTokens", "claudeCostUsd", "codexCostUsd", "sessions", "unpricedTokens", "agentHours", "wallHours", "source", "estimated", "coveredDays"] as const;
+  return keys.every((key) => before[key] === after[key]);
 }
