@@ -143,7 +143,7 @@ Auth.js 는 JWT 세션이라 쿠키를 지우면 그 브라우저만 풀린다. 
 
 ### 작업 과정의 이름
 
-**플러그인 도구의 이름은 Control Plane 이 붙여 보낸다.** 등록 이름(`mcp__<서버>__<도구>`)은 줄이고 글자를 바꿔 원래 이름을 되찾을 수 없다(`hermes/docs/hermes-contract.md` 의 「MCP 도구의 등록 이름」).
+**플러그인 도구의 이름은 Control Plane 이 붙여 보낸다.** 등록 이름(`mcp__<서버>__<도구>`)은 줄이고 글자를 바꿔 원래 이름을 되찾을 수 없다(`hermes/docs/contract/tool-hooks.md` 의 "MCP 도구의 등록 이름").
 그래서 `ConnectorToolNameLookup` 이 카탈로그의 manifest 마다 `HermesToolName.of(mcpServer, 도구)` 를 계산해 같은 값을 찾는다.
 선언한 도구에 없는 등록 이름도 서버 이름까지의 앞부분이 그 manifest 의 것이면 서비스 이름만 붙인다. 제목을 선언하지 않은 도구와 표준 플러그인(`schema: 3`)이 여기 든다.
 바인딩을 보지 않으므로 그룹에 공개한 다른 사람의 에이전트와 끝난 지 오래된 답도 같은 이름을 받는다(spec DECISION24). 카탈로그를 읽지 못하면 이름을 붙이지 않고 화면은 「연결된 서비스」 로 보인다.

@@ -25,6 +25,7 @@ public class McpToolCatalog {
     private final McpTaskTools taskTools;
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
+    private final McpKnowledgeTools knowledgeTools;
     private final McpConnectorAttachTool connectorAttach;
     private final McpBrowserTabTools browserTabs;
 
@@ -198,7 +199,8 @@ public class McpToolCatalog {
                         "cursor", Map.of("type", "string", "minLength", 1, "maxLength", 200)),
                     "required",
                     List.of("query")))),
-            taskTools.definitions(), followUpTools.definitions(), List.of(memoryForget.definition(), connectorAttach.definition()), browserTabs.definitions())
+            taskTools.definitions(), followUpTools.definitions(), List.of(memoryForget.definition(), connectorAttach.definition()), browserTabs.definitions(),
+            knowledgeTools.definitions())
             .flatMap(List::stream)
             .map(McpToolCatalog::allowRuntimeContext).toList();
     }

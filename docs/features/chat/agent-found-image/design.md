@@ -28,7 +28,7 @@
 | `backend` 의 `chat.artifact` | 그림 규칙의 주소 줄을 고친다. 받기는 바뀌지 않는다 |
 | `web` | PR2 에서 「비서가 찾음」 표시를 그린다 |
 
-**주소를 뽑는 쪽이 fos-ctx 인 까닭.** Control Plane 이 받는 도구 사건의 결과는 500자로 잘린다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「붙은 플러그인 서버의 도구 사건」). 결과 전체를 보는 곳은 Hermes 안의 결과 hook 뿐이다.
+**주소를 뽑는 쪽이 fos-ctx 인 까닭.** Control Plane 이 받는 도구 사건의 결과는 500자로 잘린다([`runs-api.md`](../../../../hermes/docs/contract/runs-api.md#붙은-플러그인-서버의-도구-사건) 의 "붙은 플러그인 서버의 도구 사건"). 결과 전체를 보는 곳은 Hermes 안의 결과 hook 뿐이다.
 fos-ctx 는 후보를 뽑기만 하고, 같은 주소인지와 받아도 되는지는 Control Plane 이 정한다.
 
 ## 인터페이스와 데이터
@@ -36,7 +36,7 @@ fos-ctx 는 후보를 뽑기만 하고, 같은 주소인지와 받아도 되는�
 ### fos-ctx 가 뽑는 후보
 
 결과 hook(`transform_tool_result`)이 도구 이름이 `web_search` 나 `web_extract` 이고 결과가 JSON 글이며 session 과 `tool_call_id` 가 있을 때만 돈다. `execute_code` 안에서 돈 호출은 `tool_call_id` 가 없어 알리지 않는다.
-결과의 모양은 [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「웹 도구의 결과」 가 갖는다.
+결과의 모양은 [`settings-api.md`](../../../../hermes/docs/contract/settings-api.md#웹-도구의-결과) 의 "웹 도구의 결과" 가 갖는다.
 
 | 도구 | 후보 |
 | --- | --- |
@@ -168,7 +168,7 @@ fos-ctx 는 받은 링크와 함께 이 머리를 호출마다 기억하고, 그
 
 ### 상품 페이지에서 대표 사진 고르기
 
-`web_extract`의 기본 경로는 마크다운만 넘기므로 `fos-ctx`가 상품 사진용 읽기 도구 `product_page_read`를 자기 toolset `fos-product-page`에 등록한다. 이 toolset은 웹 검색(`web`)이 켜진 profile에서만 켜진다([Hermes 계약](../../../../hermes/docs/hermes-contract.md)의 「plugin toolset 이름」). 그림 지침은 검색 결과가 상품 페이지일 때 이 도구로 한 번 읽은 뒤 같은 페이지 주소를 가리키게 한다. 원본 HTML을 받는 데 Hermes가 사용하는 무료 Firecrawl 읽기 경로를 이용한다. 공개 웹 주소와 Hermes 웹사이트 정책을 요청 전과 제공자가 알려준 최종 주소에 적용한다. 유료 경로로 넘어가지 않는다. 페이지 원문은 모델이나 Control Plane에 보내지 않는다.
+`web_extract`의 기본 경로는 마크다운만 넘기므로 `fos-ctx`가 상품 사진용 읽기 도구 `product_page_read`를 자기 toolset `fos-product-page`에 등록한다. 이 toolset은 웹 검색(`web`)이 켜진 profile에서만 켜진다([Hermes 계약](../../../../hermes/docs/contract/settings-api.md#plugin-toolset-이름)의 "plugin toolset 이름"). 그림 지침은 검색 결과가 상품 페이지일 때 이 도구로 한 번 읽은 뒤 같은 페이지 주소를 가리키게 한다. 원본 HTML을 받는 데 Hermes가 사용하는 무료 Firecrawl 읽기 경로를 이용한다. 공개 웹 주소와 Hermes 웹사이트 정책을 요청 전과 제공자가 알려준 최종 주소에 적용한다. 유료 경로로 넘어가지 않는다. 페이지 원문은 모델이나 Control Plane에 보내지 않는다.
 
 플러그인은 읽은 HTML에서 `Product.image`, `og:image`, 본문의 `img`와 `srcset`을 뽑고 HTML에 크기가 적혔으면 함께 알린다. 본문 그림 가운데 `width`·`height` 속성이나 `srcset` 크기의 한 변이 200px 보다 작은 것과, 크기가 적히지 않았고 파일 이름이나 `alt` 가 배지, 아이콘, 로고, 스프라이트인 것은 후보에 넣지 않는다. 크기가 큰 것으로 알려진 그림은 상품명에 `logo` 가 들어가도 남긴다. 기존 `found-links` 요청의 페이지 항목에 `requested`와 `images`를 선택 칸으로 보낸다. 사진 후보는 기존 `links`에도 담는다. 알리기와 받기의 대화는 서명한 origin 실행에서 얻는다. 읽기 요청과 최종 페이지의 주소는 별도로 발견한 기록이 있을 때 쓸 수 있다.
 

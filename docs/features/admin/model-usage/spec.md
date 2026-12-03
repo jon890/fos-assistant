@@ -17,7 +17,7 @@
 | 대화와 예약 작업이 저장하는 것 | 모델 이름이 아니라 단계만 저장한다. 단계가 어느 모델인지는 실행할 때마다 그룹 설정에서 읽는다. 관리자가 단계의 모델을 바꾸면 기존 대화와 예약 작업도 다음 실행부터 새 모델로 돈다 | [`model-usage.md`](README.md) 의 「모델 선택」, `ModelTierService` |
 | Control Plane 의 걸러내기 | 모델을 이름으로 빼지 않는다. 그룹 목록에서 빠지는 경우는 켜진 profile 가운데 하나에 그 모델이 없을 때와 그룹이 숨겼을 때다 | `GroupModelCatalogService` |
 | Hermes v0.23.2 의 Codex 목록 | 고정 목록에 gpt-6.2 가 없다. ChatGPT 계정의 Codex 목록이 준 모델은 이름을 가리지 않고 그대로 올린다. 저장해 둔 목록은 오래돼도 그대로 주고 뒤에서 다시 채우며, 계정 조회가 실패하면 옛 목록이 남는다 | `hermes_cli/codex_models.py` 의 `DEFAULT_CODEX_MODELS`, `_ranked_slugs`, `hermes_cli/models.py` 의 `cached_provider_model_ids` |
-| 다시 읽기 | `refresh=true` 를 붙인 조회만 계정에 실제로 묻는다. Control Plane 은 목록에 없는 모델을 저장하려 할 때만 다시 읽는데, 관리자 화면은 목록에 있는 모델만 고르게 해서 그 길에 닿지 못한다 | [Hermes 계약](../../../../hermes/docs/hermes-contract.md) 의 「`/api/model/options` 는 provider 와 모델 목록을 함께 준다」, `GroupModelCatalogService.refreshedCatalogFor` |
+| 다시 읽기 | `refresh=true` 를 붙인 조회만 계정에 실제로 묻는다. Control Plane 은 목록에 없는 모델을 저장하려 할 때만 다시 읽는데, 관리자 화면은 목록에 있는 모델만 고르게 해서 그 길에 닿지 못한다 | [Hermes 계약](../../../../hermes/docs/contract/runs-api.md#apimodeloptions-는-provider-와-모델-목록을-함께-준다) 의 "`/api/model/options` 는 provider 와 모델 목록을 함께 준다", `GroupModelCatalogService.refreshedCatalogFor` |
 | v0.23.2 가 gpt-6.2 를 돌릴 때 | 6.2 를 옛 모델로 보고 강도 `max` 를 `xhigh` 로 낮춰 보낸다. 6.2 의 강도 처리는 개발 브랜치에만 있고 정식 릴리스는 v0.23.2 가 최신이다 | `agent/reasoning_effort.py` 의 `codex_supported_efforts` |
 | 운영의 그룹 설정 | 숨김 목록에 gpt-6.2 계열이 없고, 관리자 목록의 gpt-6 계열에도 gpt-6.2 가 없다 | 코디네이터 2026-11-19 |
 
@@ -80,7 +80,7 @@ PR1 을 운영에 배포한 뒤 코디네이터가 확인하고 결과만 남긴
 | DECISION14 | 강도의 표기 | 저장된 값을 그대로 보인다. 우리말로 옮기지 않는다 | 작성자 | 사용자가 「강도(medium, high)도 함께」 로 답했다(2026-11-19). 관리자 화면의 선택지와 같은 표기라 가족이 본 값을 관리자에게 그대로 말할 수 있다 |
 | DECISION15 | 새 모델을 구분하는 기준 | provider 와 모델 이름의 짝이다. 알림에 provider 의 표시 이름을 함께 적는다 | 작성자 | 단계 정의가 provider 와 모델의 짝을 저장한다. 같은 이름이 다른 provider 에 생기면 고를 수 있는 것이 늘어난다. 알림은 관리자만 받으므로 provider 를 보여도 DECISION4 와 어긋나지 않는다 |
 | DECISION16 | 숨긴 모델과 「목록 새로 읽기」 로 먼저 본 모델 | 숨긴 모델은 알리지 않고 본 것으로 적는다. 「목록 새로 읽기」 는 본 목록을 바꾸지 않는다 | 작성자 | 관리자가 스스로 숨김을 푼 모델은 새 소식이 아니다. 단추를 누른 관리자 말고 다른 관리자도 알림을 받아야 한다 |
-| DECISION17 | DECISION9 의 강도 `max` 를 지키는 방법 | 관리자가 지키는 운영 약속이다. 화면과 저장은 막지 않는다 | 작성자 | 막으려면 제품 코드에 모델 이름을 넣어야 한다. 고르면 화면에는 `max` 로 보이고 실제로는 `xhigh` 로 돈다는 점을 [Hermes 계약](../../../../hermes/docs/hermes-contract.md) 에 적는다 |
+| DECISION17 | DECISION9 의 강도 `max` 를 지키는 방법 | 관리자가 지키는 운영 약속이다. 화면과 저장은 막지 않는다 | 작성자 | 막으려면 제품 코드에 모델 이름을 넣어야 한다. 고르면 화면에는 `max` 로 보이고 실제로는 `xhigh` 로 돈다는 점을 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md) 에 적는다 |
 
 ## 도메인 규칙 변경
 

@@ -18,8 +18,8 @@ export function lineCount(text) {
   return lines.length - (lines.at(-1) === "" ? 1 : 0);
 }
 
-/** 루트와 모듈의 `docs/` 바로 아래 문서다. ADR 은 `adr/` 아래라 빠진다. */
-const MODULE_DOC = /^(?:(?:backend|web|hermes)\/)?docs\/[^/]+\.md$/;
+/** 루트와 모듈의 기본 문서 및 Hermes 계약 문서다. ADR 은 따로 관리한다. */
+const MODULE_DOC = /^(?:(?:backend|web|hermes)\/)?docs\/[^/]+\.md$|^hermes\/docs\/contract\/[^/]+\.md$/;
 /** 기능 폴더의 지금 동작 문서 `docs/features/<영역>/<id>/README.md` 다. */
 const FEATURE_DOC = /^docs\/features\/[^/]+\/[^/]+\/README\.md$/;
 /** connectors/ 바로 아래 범용 플러그인이다. 커리어 모듈은 hermes/connectors 에서 옮기기 전에도 이 검사 밖이었다. */
