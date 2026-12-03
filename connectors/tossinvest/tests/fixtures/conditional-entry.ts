@@ -8,13 +8,16 @@ import { createToolRegistration } from "../../src/tool-registration.ts";
 import { registerReadTools } from "../../src/read-tools.ts";
 import { registerAccountTools } from "../../src/account-tools.ts";
 import { registerConditionalReadTools } from "../../src/conditional-read-tools.ts";
-import { registerConditionalTradingTools } from "../../src/conditional-tools.ts";
-import { CONDITIONAL_OPERATIONS } from "../../src/conditional-body.ts";
+import { registerTradingTools } from "../../src/trading-tools.ts";
+import {
+  CONDITIONAL_OPERATIONS,
+  CONDITIONAL_TOOLS,
+} from "../../src/conditional-body.ts";
 import { requireLoopback } from "./trading-entry.ts";
 
 export { ClaimFixture, requireLoopback } from "./trading-entry.ts";
 
-/** 조건주문 세 쓰기를 등록한 테스트 서버다. 운영 createTossinvestServer 는 이 등록을 하지 않는다. */
+/** 조건주문 세 쓰기를 운영과 같은 준비 도구 `prepare_trade` 로 등록한 테스트 서버다. 운영 서버는 정정을 등록하지 않는다. */
 export function createConditionalFixtureServer(options: TossinvestOptions) {
   requireLoopback(options.apiBase!);
   if (options.env?.FOS_APPROVAL_CLAIM_URL)
@@ -25,7 +28,7 @@ export function createConditionalFixtureServer(options: TossinvestOptions) {
   registerReadTools(register, client);
   registerAccountTools(register, client);
   registerConditionalReadTools(register, client);
-  registerConditionalTradingTools(register, client);
+  registerTradingTools(register, client, CONDITIONAL_TOOLS);
   return server;
 }
 
@@ -42,13 +45,11 @@ export async function generateConditionalFixture(destination: string) {
   const manifest = JSON.parse(
     await readFile(join(source, "assistant.json"), "utf8"),
   );
-  manifest.tools.prepare_conditional_trade = { risk: "READ" };
   for (const tool of Object.keys(CONDITIONAL_OPERATIONS))
-    manifest.tools[tool] = { risk: "FINANCIAL", approval: "always" };
+    manifest.tools[tool] ??= { risk: "FINANCIAL", approval: "always" };
+  // 운영 보호 선언(동의 칸 포함)에서 실행 도구만 조건주문 세 쓰기로 바꾼다. 정정은 테스트 사본에만 있다.
   manifest.execution_guard = {
-    protocol: "approval-claim-v2",
-    prepare_tool: "prepare_conditional_trade",
-    scope_fields: [{ arg: "account_seq", field: "account" }],
+    ...manifest.execution_guard,
     operations: CONDITIONAL_OPERATIONS,
     kinds: Object.fromEntries(
       Object.keys(CONDITIONAL_OPERATIONS).map((tool) => [tool, "CONDITIONAL"]),

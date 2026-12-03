@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.presentation;
 
+import com.bifos.assistant.shared.web.OpensRun;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.presentation.ProactiveCheckDtos.StartedResponse;
@@ -32,6 +33,7 @@ public class ProactiveCheckController {
 
 
     /** 살펴보기를 시작하고 곧바로 202 를 준다. 결과는 끝난 뒤 기본 대화의 요약 줄로 남는다. */
+    @OpensRun
     @PostMapping("/runs")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public StartedResponse start(@PathVariable String code) {

@@ -111,15 +111,22 @@ for (const [path, name, args] of [
               "prepare_trade",
               "create_order",
               "cancel_order",
+              "create_conditional_order",
+              "cancel_conditional_order",
             ].sort(),
           );
-          // 주문 실행 FINANCIAL 둘만 읽기 전용이 아니다.
+          // 주문과 조건주문 실행 FINANCIAL 넷만 읽기 전용이 아니다.
           expect(
             listed.tools
               .filter((t) => !t.annotations?.readOnlyHint)
               .map((t) => t.name)
               .sort(),
-          ).toEqual(["cancel_order", "create_order"]);
+          ).toEqual([
+            "cancel_conditional_order",
+            "cancel_order",
+            "create_conditional_order",
+            "create_order",
+          ]);
           const { result, body } = await tool(client, name, args);
           expect(result.isError).toBeUndefined();
           expect(body).toEqual({ result: example.value.result, metadata: {} });

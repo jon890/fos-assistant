@@ -2,6 +2,7 @@ package com.bifos.assistant.notification.presentation;
 
 import com.bifos.assistant.notification.application.dto.NotificationEvent;
 import com.bifos.assistant.notification.config.NotificationProperties;
+import com.bifos.assistant.shared.web.SseShutdown;
 import java.time.Duration;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
@@ -23,10 +24,12 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class NotificationEventStreams {
 
     private final Duration heartbeat;
+    private final SseShutdown shutdown;
 
 
-    public NotificationEventStreams(NotificationProperties properties) {
+    public NotificationEventStreams(NotificationProperties properties, SseShutdown shutdown) {
         this.heartbeat = properties.streamHeartbeat();
+        this.shutdown = shutdown;
     }
 
 
@@ -40,7 +43,7 @@ public class NotificationEventStreams {
      * 열렸는지 알 수 없다. 핸들러가 돌려주기 전에 보낸 것은 emitter 가 모아 두었다가 응답이 열리면 먼저 쓴다.
      */
     public SseEmitter follow(Function<Consumer<NotificationEvent>, Runnable> subscribe) {
-        SseEmitter emitter = new SseEmitter(0L);
+        SseEmitter emitter = shutdown.register(new SseEmitter(0L));
         Channel channel = new Channel(emitter);
         channel.comment("connected");
         Runnable unsubscribe = subscribe.apply(event -> {

@@ -49,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 커넥터 카탈로그와 사용자별 연결의 등록, 확인, 해제를 맡는다(ADR-043, ADR-083).
+ * 커넥터 카탈로그와 사용자별 연결의 등록, 확인, 해제를 맡는다(ADR-20261204 / connector-generic-connection, ADR-083).
  *
  * <p>연결은 사용자와 커넥터마다 하나이고 에이전트를 만들지 않는다. 칸 값의 원본은 연결 줄의 암호문 칸이고({@link ConnectorSecretStore}),
  * 에이전트에는 {@link ConnectorBindingService} 가 바인딩으로 붙인다. 값을 바꾸거나 해제하면 붙은 바인딩마다 그 profile 을 다시 쓰거나 뗀다.

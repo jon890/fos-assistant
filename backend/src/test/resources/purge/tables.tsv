@@ -23,6 +23,7 @@ content_draft_revision|CONVERSATION|id|DELETE|DELETE|KEEP|draft_id FK로 원고�
 content_draft_snapshot|CONVERSATION|id|KEEP|KEEP|KEEP|conversation_id와 owner_user_id에 속한다. 본문 없는 권한 지문과 참조, 저장 job 칸을 원고 삭제 후에도 보존하는 계약이다.
 conversation|CONVERSATION|id|SCRUB|SCRUB|KEEP|user_id에 속한다. 사용량 참조를 남기고 제목과 그 key(title_key_id), Hermes session, 대기 줄(pending_messages), 찾은 주소의 해시(found_link_hashes)를 비운 뒤 purged_at을 적는다.
 decision_feedback_event|CONVERSATION|id|DELETE|DELETE|KEEP|user_id와 conversation_id FK가 있다. 사용자의 대화 삭제가 사건을 지운다. 정리기가 지운 점검 자리(CHECK_RUN)의 사건은 시스템이 닫은 자리라 다음 판단이 읽도록 남긴다. 에이전트 정리는 사건을 건드리지 않는다.
+deploy_pause|GLOBAL|id|KEEP|KEEP|KEEP|배포마다 받지 않기를 켜고 닫은 기록이다. 사용자, 대화, 에이전트를 가리키지 않는다(무중단 배포 설계).
 execution_context_source|CONVERSATION|execution_id|KEEP|KEEP|KEEP|execution_id로 실행에 속한다. 주입 본문 없이 출처 참조만 남기는 계약이다.
 execution_event|CONVERSATION|id|SCRUB|SCRUB|KEEP|execution_id로 실행에 속한다. 실행 사건과 사용량은 남기고 detail을 비운다.
 execution_skill_use|CONVERSATION|id|KEEP|KEEP|KEEP|execution_id로 실행에 속한다. 본문 없이 스킬 사용 이력을 남긴다.

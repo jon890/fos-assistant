@@ -27,6 +27,7 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient;
@@ -195,6 +196,9 @@ class TaskRunStarterTest {
     @Autowired
     SessionOwnerResolver owners;
 
+    @Autowired
+    DeployIntake deployIntake;
+
     private final List<Long> createdUsers = new ArrayList<>();
     private final List<Long> createdChecks = new ArrayList<>();
     private final List<TurnSlot> heldSlots = new ArrayList<>();
@@ -265,6 +269,22 @@ class TaskRunStarterTest {
             assertThat(notification.targetType()).isEqualTo(NotificationTargetType.CONVERSATION);
             assertThat(notification.targetPublicId()).isEqualTo(conversation.publicId());
         });
+    }
+
+
+    @Test
+    @DisplayName("배포로 받지 않는 동안에는 QUEUED 줄을 열지 않고 두었다가, 풀린 뒤 시작 시한 안이면 연다(무중단 배포 스펙 REQ2)")
+    void defersQueuedRunWhileDeployPaused() {
+        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        TaskRun run = queued(fixture, SCHEDULED, NOW);
+        Long pauseId = deployIntake.pause(false).pauseId();
+
+        assertThat(starter.startQueued(NOW)).as("받지 않는 동안 연 줄 수").isZero();
+        assertThat(runs.findById(run.id()).orElseThrow().status()).isEqualTo(TaskRunStatus.QUEUED);
+
+        deployIntake.release(pauseId);
+        assertThat(starter.startQueued(NOW)).as("풀린 뒤 연 줄 수").isEqualTo(1);
+        assertThat(awaitFinished(run).status()).isEqualTo(TaskRunStatus.SUCCEEDED);
     }
 
 
