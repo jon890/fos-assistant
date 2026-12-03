@@ -24,7 +24,7 @@ public record LoginMethod(Kind kind, String label, String name, List<Option> opt
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     public enum Kind {
-        /** 카카오, 네이버 같은 간편 로그인이다. */
+        /** 다른 계정 사이트의 단추로 들어가는 간편 로그인이다. */
         PROVIDER,
         /** 사이트 자체 아이디다. */
         SITE

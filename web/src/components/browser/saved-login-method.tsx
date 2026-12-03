@@ -7,7 +7,7 @@ import { providerMethod, type SavedLoginItem } from "@/lib/saved-logins";
 import { cn } from "@/lib/utils";
 
 /**
- * 「저장한 로그인」 줄의 로그인 방식이다. 간편 로그인으로 들어온 사이트면 "카카오로 로그인" 을 보이고 방식을 바꾸거나 지운다. 스위치가 꺼진
+ * 「저장한 로그인」 줄의 로그인 방식이다. 간편 로그인으로 들어온 사이트면 "○○로 로그인" 을 보이고 방식을 바꾸거나 지운다. 스위치가 꺼진
  * 줄의 방식은 쓰지 않으므로 흐리게 보이고 지우기만 둔다. 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR7 로그인 방식
  * 저장」 이 갖는다.
  */
