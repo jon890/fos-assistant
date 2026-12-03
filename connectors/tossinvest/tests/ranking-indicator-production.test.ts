@@ -92,8 +92,13 @@ test("production stdio 도구 합집합의 설명·READ 정책과 신규 GET 4�
     expect(new Set(listed.map((entry) => entry.name))).toEqual(
       new Set(Object.keys(connector.tools)),
     );
-    // READ 33개는 그대로이고 주문 준비 READ 하나와 실행 FINANCIAL 둘이 따로 있다.
-    const financial = ["cancel_order", "create_order"];
+    // READ 33개는 그대로이고 주문 준비 READ 하나와 실행 FINANCIAL 넷이 따로 있다.
+    const financial = [
+      "cancel_conditional_order",
+      "cancel_order",
+      "create_conditional_order",
+      "create_order",
+    ];
     expect(
       new Set(
         listed
@@ -106,7 +111,7 @@ test("production stdio 도구 합집합의 설명·READ 정책과 신규 GET 4�
           ),
       ),
     ).toEqual(new Set(readToolNames));
-    expect(listed).toHaveLength(38);
+    expect(listed).toHaveLength(40);
     for (const entry of listed) {
       const read = !financial.includes(entry.name);
       expect(entry.description).toBeTruthy();

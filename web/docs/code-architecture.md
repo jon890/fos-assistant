@@ -248,7 +248,7 @@
 토큰은 `globals.css` 한 곳에서만 선언한다. 밝기 모드도 거기서 갈린다.
 
 토큰 이름은 shadcn 의 이름 체계를 쓴다. 옛 이름과의 대응표와 근거는 [ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 이 갖는다.
-색 값과 모서리, 그림자 토큰의 값과 근거는 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 가, 움직임 토큰은 [ADR-051](adr/ADR-051-화면-색은-새벽-보라로-바꾸고-강조-색은-누를-것과-고른-것과-초점에만-쓴다.md) 이 갖는다.
+색 값과 모서리, 그림자 토큰의 값과 근거는 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 가, 움직임 토큰은 [ADR-20261204 / motion-tokens](adr/ADR-20261204-motion-tokens.md) 가, 의미 색과 아이콘은 [ADR-20261204 / semantic-colors](adr/ADR-20261204-semantic-colors.md) 가 갖는다.
 
 ## 우리 화면의 정체성
 

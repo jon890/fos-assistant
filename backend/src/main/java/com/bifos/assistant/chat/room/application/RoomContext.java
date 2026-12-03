@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.room.application;
 
+import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationSessions;
@@ -78,6 +79,7 @@ public class RoomContext {
     private final UserExecutionLimiter limiter;
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
+    private final DeployIntake intake;
 
 
     /**
@@ -189,6 +191,8 @@ public class RoomContext {
                 choice.provider(),
                 choice.model(),
                 choice.reasoningEffort());
+            // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
+            intake.checkSubmit("room-summary");
             lostRunRelease.beforeSubmit(command);
             runId = runtimes.of(command.target()).submit(command);
             executions.attachRunId(execution, runId);

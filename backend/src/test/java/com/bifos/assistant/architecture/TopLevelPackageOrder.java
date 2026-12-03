@@ -31,6 +31,7 @@ final class TopLevelPackageOrder extends ArchCondition<JavaClass> {
         "worklog",
         "browser",
         "notification",
+        "deploy",
         "model",
         "agent",
         "skill",

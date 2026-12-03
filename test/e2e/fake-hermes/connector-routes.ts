@@ -85,8 +85,11 @@ export function createConnectorRoutes(state: FakeHermesState, { bindingInstall, 
       const env = state.profiles.get(queryProfile) ?? state.hostEnv.get(queryProfile) ?? {};
       const toolsets = state.apiServerToolsets.get(queryProfile) ?? [];
       const states = catalogOf(state).map((connector) => {
-        const bound = state.boundConnectors.get(queryProfile)?.has(connector.id) === true;
-        const filled = connector.fields.every((field) => !field.required || env[field.env] !== undefined);
+        const binding = state.boundConnectors.get(queryProfile)?.get(connector.id);
+        const bound = binding !== undefined;
+        // 실제 plugin 은 칸 값이 아니라 정의와 기록이 manifest 와 맞는지로 판정한다. 값 받기 주소로 붙인 설치는 `.env` 에 값이 없다.
+        const filled = binding?.valuesUrl !== undefined
+          || connector.fields.every((field) => !field.required || env[field.env] !== undefined);
         const configured = filled && bound && toolsets.includes(connector.mcp_server);
         return {
           plugin: connector.id,
@@ -105,7 +108,7 @@ export function createConnectorRoutes(state: FakeHermesState, { bindingInstall, 
 
     if (request.method === "PUT" && path === CONNECTORS_PATH) {
       const body = JSON.parse((await readBody(request)) || "{}") as {
-        profile?: string; plugin?: string; enabled?: unknown; bind?: { vault?: unknown }; sandbox_owner?: unknown;
+        profile?: string; plugin?: string; enabled?: unknown; bind?: { vault?: unknown; values_url?: unknown; values?: unknown; relay_url?: unknown }; sandbox_owner?: unknown;
       };
       if (body.profile === undefined || typeof body.plugin !== "string" || typeof body.enabled !== "boolean") {
         send(response, 400, { error: "invalid connector request" });

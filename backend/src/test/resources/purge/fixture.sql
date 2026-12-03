@@ -61,6 +61,10 @@ VALUES (900000001, 'coverage-900000001', '{}');
 INSERT INTO server_secret (name, created_at)
 VALUES ('900000001', '2020-01-01 00:00:00');
 
+-- 닫힌 줄이다. 열린 줄을 넣으면 그 검사의 실행을 여는 요청을 모두 거절한다.
+INSERT INTO deploy_pause (id, forced, started_at, drained_at, closed_at, close_reason, open_slot)
+VALUES (900000001, FALSE, '2020-01-01 00:00:00', '2020-01-01 00:00:00', '2020-01-01 00:01:00', 'RELEASED', NULL);
+
 INSERT INTO result_delivery (id, conversation_id, status, attempt_count, created_at, updated_at, items_json, last_attempt_status, last_attempt_execution_id, last_attempt_started_at)
 VALUES (900000001, 900000001, 'DELIVERING', 1, '2020-01-01 00:00:00', '2020-01-01 00:00:00', '{"version":1,"items":[{"source":"coverage-900000001","resultKey":"coverage-900000001"}]}', 'RUNNING', 900000001, '2020-01-01 00:00:00');
 

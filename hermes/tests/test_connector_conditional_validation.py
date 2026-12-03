@@ -64,6 +64,46 @@ class ConnectorConditionalValidationTest(ConnectorGateCase):
         self.assertEqual((len(self.cases), sum(case['valid'] for case in self.cases)), (179, 47))
         self.assertEqual(sum(not case['valid'] for case in self.cases), 132)
 
+    def _create(self, model_change=None, args_change=None, summary_change=None, consent_args=None):
+        case = self.cases[0]
+        model, args, summary = [json.loads(case[field + 'Json']) for field in ('modelArgs', 'executionArgs', 'summary')]
+        for target, change in ((model, model_change), (args, args_change), (summary, summary_change)):
+            if change:
+                change(target)
+        guard = {'operations': {case['tool']: 'CREATE'}, 'kinds': {case['tool']: 'CONDITIONAL'},
+                 'scope_fields': [{'arg': 'account_seq', 'field': 'account'}]}
+        if consent_args is not None:
+            guard['consent_args'] = consent_args
+        manifest = {'fields': [{'key': 'account', 'env': 'TEST_ACCOUNT'}], 'execution_guard': guard}
+        return self.validation._prepare_result({'v': 1, 'executionArgs': args, 'summary': summary}, model,
+                                                manifest, case['tool'], {'TEST_ACCOUNT': '1234'})
+
+    def test_create_default_expire_date_is_recorded_last(self):
+        recorded = {'field': 'expireDate', 'before': None, 'after': '2026-10-12'}
+        drop = lambda model: model.pop('expireDate')
+        self._create(drop, summary_change=lambda summary: summary['normalization'].append(recorded))
+        # 기록이 없거나 다른 날짜거나 만료일을 말한 입력에 기록이 붙으면 거절한다.
+        for name, model_change, summary_change in (
+                ('기록 없음', drop, None),
+                ('다른 날짜', drop, lambda s: s['normalization'].append({**recorded, 'after': '2026-10-13'})),
+                ('말한 만료일', None, lambda s: s['normalization'].append(recorded))):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self._create(model_change, summary_change=summary_change)
+
+    def test_create_consent_needs_declaration_and_warning(self):
+        warning = {'tone': 'warning', 'text': '1억원 이상 주문 동의를 함께 보내요', 'consent': 'confirmHighValueOrder'}
+        agree = lambda model: model.update(confirmHighValueOrder=True)
+        sent = lambda args: args.update(confirmHighValueOrder=True)
+        shown = lambda summary: summary['display']['notices'].append(warning)
+        self._create(agree, sent, shown, ['confirmHighValueOrder'])
+        for name, changes in (
+                ('경고 없음', (agree, sent, None, ['confirmHighValueOrder'])),
+                ('선언 없음', (agree, sent, shown, None)),
+                ('원문에 없음', (agree, None, shown, ['confirmHighValueOrder'])),
+                ('모델 없이 원문만', (None, sent, shown, ['confirmHighValueOrder']))):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self._create(*changes)
+
     def test_display_limits_and_reference_are_checked_at_prepare(self):
         case = self.cases[0]
         summary = json.loads(case['summaryJson'])

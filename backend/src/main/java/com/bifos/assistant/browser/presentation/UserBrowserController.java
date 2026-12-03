@@ -14,6 +14,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.web.SseShutdown;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -41,6 +42,7 @@ public class UserBrowserController {
     private final CurrentUserProvider currentUser;
     private final BrowserHumanHold holds;
     private final BrowserAgentControl agentControl;
+    private final SseShutdown sseShutdown;
 
 
     /** 기능이 꺼져 있어도 200 이다. 화면이 「준비 중」 을 그릴 수 있게 한다. */
@@ -103,7 +105,7 @@ public class UserBrowserController {
         }
         BrowserScreenStream stream = new BrowserScreenStream();
         browsers.openScreen(userId, url, stream);
-        return stream.emitter();
+        return sseShutdown.register(stream.emitter());
     }
 
 
