@@ -9,11 +9,17 @@ import {
   getModelTiers,
   MODEL_TIER_LABELS,
   tierModelLine,
+  type ModelCategory,
   type ModelSelectionMode,
   type ModelTier,
   type ModelTierCode,
   type ModelTiers,
 } from "@/lib/model-tiers";
+import {
+  categoryKey,
+  categoryName,
+  ModelCategoryList,
+} from "./model-category-list";
 
 /**
  * 저장한 결과다. 실패하면 단추가 이전 값으로 돌아간다.
@@ -25,10 +31,17 @@ export type ModelTierSaveResult = "saved" | "failed" | "reported";
 
 type Props = {
   agentCode: string;
+  /** 대화가 아직 없으면 null 이다. 대화가 있으면 그 대화의 범주 목록을 읽는다 */
+  conversationId: string | null;
   mode: ModelSelectionMode | null;
   tier: ModelTierCode | null;
   disabled: boolean;
-  onChange(mode: "TIER", tier: ModelTierCode): Promise<ModelTierSaveResult>;
+  /** `category` 가 빈 글이면 공용 범주다. 범주를 바꾸면 서버가 이어 쓸 단계를 정한다 */
+  onChange(
+    mode: "TIER",
+    tier: ModelTierCode | null,
+    category: string,
+  ): Promise<ModelTierSaveResult>;
   /**
    * 저장 실패 안내를 보일지 알린다. 안내는 부르는 쪽이 단추 줄 밖에 그린다. 입력창 아래 줄 안에 그리면 좁은 폭에서
    * 줄이 늘어나 「＋」 와 보내기가 밀린다(docs/features/chat/app-shell/spec.md 의 REQ8).
@@ -57,6 +70,40 @@ function initialTier(
 }
 
 /**
+ * 개인 구독 범주에서 보일 칸이다. 공용 범주는 {@link initialTier} 그대로다.
+ * 개인 구독 범주는 고른 칸이 비었으면 그 범주의 기본 칸으로 돌므로 그 칸을 보인다(Claude 구독 스펙 REQ5).
+ */
+function categoryTier(
+  category: ModelCategory | null,
+  shown: ModelTierCode | null,
+): ModelTierCode | null {
+  if (category === null || category.kind === "SHARED") return shown;
+  if (category.tiers.some((item) => item.tier === shown)) return shown;
+  return category.defaultTier;
+}
+
+/** 저장을 기다리는 선택이다. 칸과 범주를 한 쌍으로 저장한다 */
+type TierPick = { tier: ModelTierCode | null; category: string };
+
+/**
+ * 저장한 뒤의 목록이다. 서버가 같은 트랜잭션에서 사용자 기본값도 바꿨으므로 같은 화면에서 새 대화를 열어도 이 쌍에서 시작한다.
+ * 범주를 바꿨으면 쓸 수 없던 범주는 이 대화의 목록에서도 사라진다(Claude 구독 스펙 REQ14).
+ */
+function afterSave(data: ModelTiers, target: TierPick): ModelTiers {
+  return {
+    ...data,
+    userDefaultTier:
+      target.category === "" && target.tier !== null
+        ? target.tier
+        : data.userDefaultTier,
+    selectedCategory: target.category === "" ? null : target.category,
+    categories: data.categories.filter(
+      (item) => item.available || categoryKey(item) === target.category,
+    ),
+  };
+}
+
+/**
  * 입력창 아래의 모델 단추다. 누르면 칸을 고르는 세로 목록이 열린다.
  *
  * <p>관리자가 비운 칸은 보이지 않고, 칸이 하나도 없으면 단추를 그리지 않는다. 줄마다 그 칸의 모델과 effort 를
@@ -67,6 +114,7 @@ function initialTier(
  */
 export function ModelTierPicker({
   agentCode,
+  conversationId,
   mode,
   tier,
   disabled,
@@ -76,15 +124,17 @@ export function ModelTierPicker({
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [open, setOpen] = useState(false);
   /** 저장하는 동안 먼저 보이는 칸이다. 저장이 끝나면 비우고 대화에 적힌 칸을 다시 보인다 */
-  const [draft, setDraft] = useState<ModelTierCode | null>(null);
-  const pending = useRef<ModelTierCode | null>(null);
+  const [draft, setDraft] = useState<TierPick | null>(null);
+  const pending = useRef<TierPick | null>(null);
   const saving = useRef(false);
   const groupName = useId();
+  const categoryGroup = useId();
 
+  // 대화가 바뀌면 그 대화의 범주 목록을 다시 읽는다. 읽는 동안 앞 목록을 그대로 두어 단추가 사라졌다 나타나지 않게 한다.
   useEffect(() => {
     let active = true;
     if (!agentCode) return;
-    void getModelTiers(agentCode).then((result) => {
+    void getModelTiers(agentCode, conversationId).then((result) => {
       if (!active) return;
       setState(
         result.ok
@@ -95,18 +145,34 @@ export function ModelTierPicker({
     return () => {
       active = false;
     };
-  }, [agentCode]);
+  }, [agentCode, conversationId]);
 
   const data = state.status === "loaded" ? state.data : null;
-  const tiers: ModelTier[] = data?.tiers ?? [];
-  // 관리자가 칸을 하나도 채우지 않았으면 고를 것이 없다. 단추를 그리지 않고 Hermes profile 의 값으로 돈다.
-  if (data !== null && tiers.length === 0) return null;
+  const categories = data?.categories ?? [];
+  const selectedKey = draft?.category ?? data?.selectedCategory ?? "";
+  const selected =
+    categories.find((item) => categoryKey(item) === selectedKey) ?? null;
+  const tiers: ModelTier[] =
+    selected === null || selected.kind === "SHARED"
+      ? (data?.tiers ?? [])
+      : selected.tiers;
+  // 범주가 하나뿐이고 관리자가 칸을 하나도 채우지 않았으면 고를 것이 없다. 단추를 그리지 않고 Hermes profile 의 값으로 돈다.
+  if (data !== null && tiers.length === 0 && categories.length <= 1)
+    return null;
 
-  const shown = draft ?? initialTier(mode, tier, data);
-  const label = shown === null ? "모델" : MODEL_TIER_LABELS[shown];
+  const shown =
+    draft !== null
+      ? draft.tier
+      : categoryTier(selected, initialTier(mode, tier, data));
+  const tierLabel = shown === null ? "모델" : MODEL_TIER_LABELS[shown];
+  // 범주가 둘 이상이면 닫힌 단추에 범주 이름도 보인다. 하나면 지금처럼 칸 이름만 보인다(스펙 DECISION30).
+  const label =
+    categories.length > 1 && selected !== null
+      ? `${categoryName(selected)} · ${tierLabel}`
+      : tierLabel;
   const ready = agentCode.length > 0 && data !== null;
 
-  async function choose(next: ModelTierCode) {
+  async function choose(next: TierPick) {
     setDraft(next);
     onFailedChange(false);
     pending.current = next;
@@ -115,19 +181,15 @@ export function ModelTierPicker({
     while (pending.current !== null) {
       const target = pending.current;
       pending.current = null;
-      const result = await onChange("TIER", target);
+      const result = await onChange("TIER", target.tier, target.category);
       if (result !== "saved") {
         pending.current = null;
         if (result === "failed") onFailedChange(true);
         break;
       }
-      // 서버가 같은 트랜잭션에서 사용자 기본 칸도 바꿨다. 같은 화면에서 새 대화를 열어도 이 칸에서 시작한다.
       setState((current) =>
         current.status === "loaded"
-          ? {
-              status: "loaded",
-              data: { ...current.data, userDefaultTier: target },
-            }
+          ? { status: "loaded", data: afterSave(current.data, target) }
           : current,
       );
     }
@@ -180,13 +242,25 @@ export function ModelTierPicker({
             <p className="mt-1 text-xs text-muted-foreground">
               고른 단계는 이 대화와 다음 새 대화에 쓰여요.
             </p>
+            {categories.length > 1 ? (
+              <ModelCategoryList
+                categories={categories}
+                selected={selectedKey}
+                disabled={disabled}
+                name={categoryGroup}
+                labelledBy={`${groupName}-title`}
+                onPick={(next) => void choose({ tier: shown, category: next })}
+              />
+            ) : null}
             <TierList
               tiers={tiers}
               shown={shown}
-              disabled={disabled}
+              disabled={disabled || (selected !== null && !selected.available)}
               name={groupName}
               labelledBy={`${groupName}-title`}
-              onPick={(next) => void choose(next)}
+              onPick={(next) =>
+                void choose({ tier: next, category: selectedKey })
+              }
             />
           </Popover.Content>
         </Popover.Portal>

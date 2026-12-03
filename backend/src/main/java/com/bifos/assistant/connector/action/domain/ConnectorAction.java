@@ -42,7 +42,7 @@ import org.hibernate.type.SqlTypes;
  * 커넥터 도구 호출 하나의 판정과, 승인이 필요했던 호출의 승인 줄이다(ADR-049, ADR-050).
  *
  * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 의 「connector_action」 이 갖는다. 사용자와 에이전트는 번호로만 두고 외래 키를 걸지 않는다.
- * 승인하면서 준 허락도 이 줄의 {@code grant_*} 칸이 갖는다(ADR-20261102 / table-reduce-r2). 허락은 다른 트랜잭션이 허락 칸만
+ * 승인하면서 준 허락도 이 줄의 {@code grant_*} 칸이 갖는다(ADR-20261202 / table-drop-steps). 허락은 다른 트랜잭션이 허락 칸만
  * 바꾸는 갱신으로 거두므로, 바꾼 칸만 쓰는 {@code @DynamicUpdate} 로 그 사이 읽어 둔 엔티티의 저장이 거둔 시각을 지우지 않게 한다.
  */
 @Entity
@@ -216,7 +216,7 @@ public class ConnectorAction {
     @Embedded
     private ActionWaiting waiting;
 
-    /** 승인하면서 함께 준 허락이다. 허락을 주지 않은 줄은 null 이다(ADR-20261102 / table-reduce-r2). */
+    /** 승인하면서 함께 준 허락이다. 허락을 주지 않은 줄은 null 이다(ADR-20261202 / table-drop-steps). */
     @Embedded
     private ActionGrant grant;
 

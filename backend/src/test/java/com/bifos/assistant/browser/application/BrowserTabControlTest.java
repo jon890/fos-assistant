@@ -129,6 +129,32 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("로그인 잠금이 있는 동안 지키는 로그인 탭이 연 탭(간편 로그인 팝업)은 지킬 탭에 넣기 전에도 목록에 없다")
+    void hidesTabsOpenedByGuardedLoginTab() {
+        ownerCdp.pages.add(new CdpTarget("P1", "", "https://accounts.momo-id.net/login"));
+        ownerCdp.pages.add(new CdpTarget("P2", "", "https://accounts.momo-id.net/consent"));
+        ownerCdp.openers.put("P1", "A1");
+        ownerCdp.openers.put("P2", "P1");
+        BrowserUsageHandle guard = loginHold.guard(OWNER, "A1");
+
+        // 잠금 없이 지키기만 하면 연 탭은 그대로 보인다
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A2", "P1", "P2");
+
+        BrowserUsageHandle hold = loginHold.hold(OWNER, 11L);
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A2");
+        assertThat(control.read(OWNER, "P1").status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+
+        ownerCdp.failOpeners = true;
+        assertThat(control.list(OWNER).tabs()).isEmpty();
+
+        hold.close();
+        guard.close();
+        ownerCdp.failOpeners = false;
+        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2", "P1", "P2");
+    }
+
+
+    @Test
     @DisplayName("로그인 카드가 지키는 로그인 탭은 지키는 동안 목록과 읽기에 없고 닫지 않으며, 놓으면 다시 보인다")
     void hidesGuardedLoginTab() {
         BrowserUsageHandle guard = loginHold.guard(OWNER, "A1");
@@ -269,6 +295,7 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("막는 사이트의 탭은 목록에서 빠지고 닫지도 읽지도 않으며, 공개 웹 주소가 아닌 탭도 읽지 않는다")
     void blockedSitesAreHiddenAndNotRead() {
+        groupBlocks("{\"version\":1,\"sites\":[\"kbstar.com\",\"accounts.google.com\"]}");
         ownerCdp.pages.add(new CdpTarget("A3", "은행", "https://obank.kbstar.com/transfer"));
         ownerCdp.pages.add(new CdpTarget("A4", "설정", "chrome://settings/passwords"));
 
@@ -304,6 +331,7 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("식이 돈 페이지의 주소가 막는 사이트면 탭 목록의 주소가 그대로여도 읽은 것을 버린다")
     void readDiscardsWhenScriptRanOnBlockedSite() {
+        groupBlocks("{\"version\":1,\"sites\":[\"kbstar.com\"]}");
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("https://mail.example.com/inbox", "https://obank.kbstar.com/"));
 
         PageRead read = control.read(OWNER, "A1");
@@ -326,6 +354,7 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("URI 로 읽지 못하는 막는 사이트 주소의 탭도 목록에서 빠진다")
     void hidesBlockedTabWithUnparsableAddress() {
+        groupBlocks("{\"version\":1,\"sites\":[\"kbstar.com\",\"kbcard.com\"]}");
         ownerCdp.pages.add(new CdpTarget("A3", "은행", "https://www.kbstar.com/a?q=x|y"));
         ownerCdp.pages.add(new CdpTarget("A5", "카드", "https://my_card.kbcard.com/{x}"));
 
@@ -426,6 +455,7 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("막는 사이트나 공개 웹 주소가 아닌 화면이 끼워져 있으면 찍지 않고, 공개 사이트가 끼워진 화면은 찍는다")
     void screenshotRefusesBlockedFrames() {
+        groupBlocks("{\"version\":1,\"sites\":[\"accounts.google.com\"]}");
         ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
             SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://maps.example.com/embed\",\"https://accounts.google.com/o/oauth2\"]")));
@@ -447,6 +477,7 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("끼운 뒤 막는 사이트로 옮겨 간 화면은 CDP 의 frame 주소로 잡아 찍지 않는다")
     void screenshotRefusesFrameThatMovedToBlockedSite() {
+        groupBlocks("{\"version\":1,\"sites\":[\"tosspayments.com\"]}");
         ownerCdp.responses.put("Page.captureScreenshot", "{\"data\":\"/9j/AAA=\"}");
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED.replace("\"elements_truncated\":false",
             SAFE_SHOT.replace("\"frames\":[]", "\"frames\":[\"https://mail.example.com/pay\"]")));

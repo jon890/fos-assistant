@@ -13,9 +13,11 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.dto.PaymentHandoffResult;
+import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -27,6 +29,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -69,7 +72,9 @@ public class ConnectorHandoffs {
     private final TaskScheduler scheduler;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final ConnectorActionRoots actionRoots;
     private final BrowserLogins logins;
+    private final ConnectorActionRepository actionRows;
 
 
     /**
@@ -79,10 +84,14 @@ public class ConnectorHandoffs {
      * <p>판정 줄이 없거나, hook 에 통과로 답한 줄이 아니거나, 등록 이름이 다르면 거절한다. 판정을 지난 호출의 결과만
      * 넘기기가 될 수 있다.
      *
+     * <p>대화에서 처음 적은 로그인 넘기기는 알림과 변경 사건을 미루고 돌려준다. 부르는 쪽이 다시 로그인한 뒤 {@link #announce} 로 낸다
+     * (in-chat-login 설계 「PR3 같은 실행 안에서 이어 가기」).
+     *
      * @param profileName 요청을 인증한 profile
+     * @return 알림을 미룬 로그인 넘기기. 없으면 빈 값이다
      */
     @Transactional
-    public void record(String profileName, ConnectorHandoffRequest request) {
+    public Optional<ConnectorAction> record(String profileName, ConnectorHandoffRequest request) {
         String key = ConnectorActionKey.of(
             profileName, request.rootSessionId(), request.sessionId(), request.toolCallId()).value();
         ConnectorAction action = handoffs.findByDedupeKey(key)
@@ -91,21 +100,101 @@ public class ConnectorHandoffs {
             throw ConnectorHandoffRequest.reject("통과한 같은 도구의 판정 줄이 아니다");
         }
         if (handoffs.record(action.id(), request.need(), request.tab(), clock.instant()) == 0) {
-            return;
+            return Optional.empty();
         }
         if (action.conversationId() == null) {
             // 대화 밖에서 돈 실행이다. 넘기기는 적되 눌러 갈 곳이 없어 알리지 않는다.
-            return;
+            return Optional.empty();
         }
         handoffs.findOpenOfConnector(action.userId(), action.conversationId(), action.connectorId()).stream()
             .filter(earlier -> !earlier.id().equals(action.id()) && plugin(earlier))
             .forEach(earlier -> close(earlier, true, HandoffOutcome.SUPERSEDED));
+        if (request.need() == HandoffNeed.LOGIN) {
+            return handoffs.findByDedupeKey(key);
+        }
+        announce(action, request.need());
+        return Optional.empty();
+    }
+
+
+    /** 미뤘던 로그인 넘기기의 알림과 변경 사건을 낸다. 부르는 쪽의 트랜잭션이 있으면 그 안에서, 없으면 새로 돈다. */
+    @Transactional
+    public void announce(ConnectorAction action) {
+        announce(action, HandoffNeed.LOGIN);
+    }
+
+
+    /**
+     * 미룬 채 Control Plane 이 다시 떠 알림이 빠진 로그인 넘기기에 알림과 변경 사건을 낸다(in-chat-login 설계 「실패와 일관성」). 이 넘기기를 적은 뒤의 알림이
+     * 이미 있으면(읽었어도) 내지 않는다. 같은 승인 줄이 여러 번 멈추므로 앞선 넘기기의 알림은 세지 않는다.
+     *
+     * <p>알리기 전에 일정이 끝낸 주문서 채우기의 기다림(넘기기가 열린 채 실패한 줄)은 로그인 알림 없이, 끝낸 결과를 자동 turn 으로 전하게 전달 표시만 비운다.
+     *
+     * @return 새로 알렸거나 다시 전하게 했으면 참
+     */
+    @Transactional
+    public boolean announceMissed(ConnectorAction action) {
+        Optional<UUID> conversation = conversations.publicIdOf(action.conversationId());
+        if (conversation.isEmpty()
+            || notifications.notifiedSince(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId(), action.handoff().at())) {
+            return false;
+        }
+        if (action.waiting() != null && action.status() == ActionStatus.FAILED) {
+            redeliverEnded(action);
+            return true;
+        }
+        notifications.notify(action.userId(), NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(),
+            "「" + titleOf(action.connectorId()) + "」", new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.get()),
+            action.publicId());
+        if (action.status() == ActionStatus.WAITING) {
+            // 주문서 채우기의 기다림은 다시 로그인 동안 전한 것으로 두었다. 이어 가기 도구가 이미 전한 줄이면 한 번 더 전해지지만 빠지는 것보다 낫다
+            actionRows.reopenDelivery(action.id());
+        }
+        afterCommit(action);
+        return true;
+    }
+
+
+    /**
+     * 다시 로그인하며 미룬 주문서 채우기의 로그인 넘기기 알림과 변경 사건을 낸다. {@code redeliver} 면 다시 로그인 동안 둔 전달 표시를 비워 기다림을 자동 turn
+     * 으로 전하게 한다.
+     */
+    @Transactional
+    public void announceCheckout(ConnectorAction action, boolean redeliver) {
+        if (redeliver) {
+            actionRows.reopenDelivery(action.id());
+        }
+        announce(action, HandoffNeed.LOGIN);
+    }
+
+
+    /**
+     * 다시 로그인하는 사이 일정이 끝낸 주문서 채우기의 결과를 자동 turn 으로 전하게 전달 표시를 비우고, 열린 채 남은 로그인 넘기기를 닫는다. 넘기기를 닫아야
+     * 다음 기동 점검이 같은 줄을 다시 골라 같은 결과를 또 전하지 않는다. 승인이 끝나 이어 가지 않으므로 닫은 까닭은 {@code UNAVAILABLE} 이다.
+     */
+    @Transactional
+    public void redeliverEnded(ConnectorAction action) {
+        actionRows.reopenDelivery(action.id());
+        if (!close(action, false, HandoffOutcome.UNAVAILABLE)) {
+            // 닫기가 변경 사건을 내므로 이미 닫혀 있을 때만 따로 낸다
+            afterCommit(action);
+        }
+    }
+
+
+    /** 카드가 뜨게 변경 사건만 낸다. 다시 로그인이 상한을 넘겨 도는 동안 쓴다. */
+    public void changed(ConnectorAction action) {
+        afterCommit(action);
+    }
+
+
+    private void announce(ConnectorAction action, HandoffNeed need) {
         conversations.publicIdOf(action.conversationId())
-            .filter(conversation -> !watchingHold(action.userId(), request.need(), conversation))
+            .filter(conversation -> !watchingHold(action.userId(), need, conversation))
             .ifPresent(conversation -> notifications.notify(
                 action.userId(),
                 NotificationKind.HANDOFF_REQUESTED,
-                request.need().title(),
+                need.title(),
                 "「" + titleOf(action.connectorId()) + "」",
                 new NotificationTarget(NotificationTargetType.CONVERSATION, conversation),
                 action.publicId()));
@@ -125,14 +214,16 @@ public class ConnectorHandoffs {
     /** 주인의 대화에서 열린 넘기기다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     @Transactional(readOnly = true)
     public List<HandoffView> open(CurrentUser user, Long conversationId) {
-        return handoffs.findOpen(conversationId, user.id()).stream()
-            .map(this::view)
+        List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id());
+        Map<Long, Long> roots = actionRoots.ofExecutions(open.stream().map(ConnectorAction::originExecutionId).toList());
+        return open.stream()
+            .map(action -> view(action, roots.getOrDefault(action.originExecutionId(), action.originExecutionId())))
             .toList();
     }
 
 
     /** 결제 넘기기는 금액을 새 칸 없이 그 승인 줄의 결과 글에서 읽어 붙인다(spec DECISION25). 읽지 못하면 금액 없이 낸다. */
-    private HandoffView view(ConnectorAction action) {
+    private HandoffView view(ConnectorAction action, Long rootExecutionId) {
         var amounts = action.handoff().need() == HandoffNeed.PAYMENT
             ? PaymentHandoffResult.fromStored(action.resultText()) : Optional.<PaymentHandoffResult>empty();
         return new HandoffView(
@@ -144,7 +235,7 @@ public class ConnectorHandoffs {
             action.handoff().at(),
             amounts.map(PaymentHandoffResult::finalAmountKrw).orElse(null),
             amounts.map(PaymentHandoffResult::expectedTotalKrw).orElse(null),
-            action.handoff().need() == HandoffNeed.LOGIN ? action.originExecutionId() : null);
+            rootExecutionId);
     }
 
 

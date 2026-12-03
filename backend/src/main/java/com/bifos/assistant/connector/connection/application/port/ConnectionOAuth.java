@@ -18,6 +18,13 @@ public interface ConnectionOAuth {
 
 
     /**
+     * 본 연결의 토큰 통로 주소다. Control Plane 이 실행 밖 호출 본문의 {@code oauth_token_url} 로 넣는다. 서명 비밀이나 중계 주소 설정이 없으면
+     * 빈 값이다.
+     */
+    Optional<String> tokenUrl(long connectionId);
+
+
+    /**
      * 「연결 다시 확인」 이 확인 도구를 부르기 전에 토큰을 한 번 새로 받는다(스펙 DECISION19). 다시 연결 필요였던 연결이 새 토큰을 받으면
      * 그 표시를 지워 확인 도구가 토큰 통로를 쓸 수 있게 한다. 트랜잭션 밖에서 부른다.
      *

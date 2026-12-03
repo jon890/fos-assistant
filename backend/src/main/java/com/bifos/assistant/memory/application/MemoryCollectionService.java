@@ -14,7 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 그룹이 쓰는 collection 의 목록을 {@code group_setting} 의 {@code MEMORY_COLLECTIONS} 줄에서 읽어 낸다(ADR-052,
- * ADR-20261102 / table-reduce-r2).
+ * ADR-20261202 / table-drop-steps).
  *
  * <p>JSON 은 {@code {"version":1,"collections":[{"key":"core","name":"기본"}, ...]}} 이고 목록 순서가 화면 순서다.
  * 줄이 없는 그룹은 {@link MemoryCollection#DEFAULTS} 를 내고 저장하지 않는다. 읽을 때 모르는 버전이거나 형식이 깨졌으면

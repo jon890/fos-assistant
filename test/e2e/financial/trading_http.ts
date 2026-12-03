@@ -1,5 +1,5 @@
-import { FakeToss, stockInfo, sampleOrder, accountNo } from "../../../hermes/connectors/tossinvest/tests/support.ts";
-import { OPERATIONS } from "../../../hermes/connectors/tossinvest/src/api-contract.ts";
+import { FakeToss, stockInfo, sampleOrder, accountNo } from "../../../connectors/tossinvest/tests/support.ts";
+import { OPERATIONS } from "../../../connectors/tossinvest/src/api-contract.ts";
 
 // SDK의 실제 HTTP만 받는 loopback 목적지다. auth와 금융 요청을 따로 센다.
 const fake = new FakeToss(new Set(OPERATIONS.map((operation) => operation.id)));

@@ -11,6 +11,10 @@ export type UseCaseCard = {
   title: string;
   prompt: string;
   description: string | null;
+  /** 선언한 범주 이름이다. 화면이 모르는 이름은 `categoryOf` 가 「그 밖」 으로 읽는다 */
+  category: string | null;
+  /** 선언한 아이콘 이름이다. 화면이 모르는 이름은 `iconOf` 가 null(기본 아이콘)로 읽는다 */
+  icon: string | null;
 };
 
 /** 위 묶음은 지금 쓸 수 있는 사례, 아래 묶음은 연결하면 쓸 수 있는 사례다 */
@@ -18,6 +22,85 @@ export type UseCases = {
   available: UseCaseCard[];
   connectable: UseCaseCard[];
 };
+
+/**
+ * 화면이 정한 범주 목록과 칩의 순서다(single-chat-ui spec DECISION55). 선언은 `id` 를 쓰고, 목록에 없는 이름은 「그 밖」 이다.
+ */
+export const USE_CASE_CATEGORIES = [
+  { id: "daily", label: "일상" },
+  { id: "mail", label: "메일" },
+  { id: "writing", label: "글쓰기" },
+  { id: "shopping", label: "쇼핑" },
+  { id: "money", label: "돈·투자" },
+  { id: "other", label: "그 밖" },
+] as const;
+
+export type UseCaseCategory = (typeof USE_CASE_CATEGORIES)[number]["id"];
+
+/** 칩의 「전체」 다. 범주로 거르지 않는다 */
+export const ALL_CATEGORIES = "all";
+
+export type CategoryFilter = UseCaseCategory | typeof ALL_CATEGORIES;
+
+/**
+ * 선언에 쓸 수 있는 카드 아이콘 이름이다. lucide 아이콘 이름이고 그리는 부품은 `use-case-look.tsx` 가 갖는다. 목록에 없는 이름은 기본 아이콘이다.
+ */
+export const USE_CASE_ICONS = [
+  "chart-line",
+  "cloud-sun",
+  "file-text",
+  "inbox",
+  "map",
+  "newspaper",
+  "pen-line",
+  "reply",
+  "scale",
+  "shopping-cart",
+  "trending-up",
+  "utensils",
+  "wand-sparkles",
+] as const;
+
+export type UseCaseIcon = (typeof USE_CASE_ICONS)[number];
+
+const CATEGORY_IDS: ReadonlySet<string> = new Set(
+  USE_CASE_CATEGORIES.map((category) => category.id),
+);
+const ICON_NAMES: ReadonlySet<string> = new Set(USE_CASE_ICONS);
+
+/** 카드의 범주다. 선언하지 않았거나 모르는 이름이면 「그 밖」 이다 */
+export function categoryOf(card: UseCaseCard): UseCaseCategory {
+  return card.category !== null && CATEGORY_IDS.has(card.category)
+    ? (card.category as UseCaseCategory)
+    : "other";
+}
+
+/** 카드의 아이콘이다. 선언하지 않았거나 모르는 이름이면 null 이고 화면은 기본 아이콘을 그린다 */
+export function iconOf(card: UseCaseCard): UseCaseIcon | null {
+  return card.icon !== null && ICON_NAMES.has(card.icon)
+    ? (card.icon as UseCaseIcon)
+    : null;
+}
+
+/** 칩으로 보일 범주다. 두 묶음 어디에든 카드가 있는 범주만 목록 순서대로 고른다. 빈 범주의 칩은 누를 까닭이 없다 */
+export function shownCategories(cases: UseCases): UseCaseCategory[] {
+  const present = new Set(
+    [...cases.available, ...cases.connectable].map(categoryOf),
+  );
+  return USE_CASE_CATEGORIES.map((category) => category.id).filter((id) =>
+    present.has(id),
+  );
+}
+
+/** 고른 범주의 카드만 남긴다. 두 묶음은 그대로 나눠 둔다 */
+export function inCategory(cases: UseCases, filter: CategoryFilter): UseCases {
+  if (filter === ALL_CATEGORIES) return cases;
+  const keep = (card: UseCaseCard) => categoryOf(card) === filter;
+  return {
+    available: cases.available.filter(keep),
+    connectable: cases.connectable.filter(keep),
+  };
+}
 
 /** 「시작하기」 가 고른 글을 기본 대화에 넘기는 탭 사이 저장소의 이름이다. 주소에는 글을 넣지 않는다(design DECISION20) */
 export const USE_CASE_PROMPT_KEY = "use-case-prompt";
@@ -40,6 +123,8 @@ function safeCard(value: unknown): UseCaseCard | null {
     title,
     prompt,
     description: text(row.description),
+    category: text(row.category),
+    icon: text(row.icon),
   };
 }
 

@@ -12,9 +12,10 @@
 | [비서 중심 대화](assistant-hub/README.md) | 구현됨 | [스펙](assistant-hub/spec.md), [설계](assistant-hub/design.md) |
 | [사진 첨부와 결과물](attachment/README.md) | 구현됨 | 없음 |
 | [대화와 대기열](chat/README.md) | 구현됨 | [스펙](chat/spec.md), [설계](chat/design.md) |
-| [대화 기록 나눠 불러오기](chat-paging/README.md) | 설계까지 | [스펙](chat-paging/spec.md), [설계](chat-paging/design.md) |
+| [대화 기록 나눠 불러오기](chat-paging/README.md) | 구현됨 | [스펙](chat-paging/spec.md), [설계](chat-paging/design.md) |
 | [대화 답장](chat-reference/README.md) | 일부 구현 | [스펙](chat-reference/spec.md), [설계](chat-reference/design.md) |
 | [사진 참조를 고정한 원고와 단계별 검증](content-draft/README.md) | 구현됨 | 없음 |
 | [비서가 만든 이미지](generated-image/README.md) | 구현됨 | [스펙](generated-image/spec.md), [설계](generated-image/design.md) |
 | [휴대폰의 기본 대화와 맡긴 일 카드](mobile-default-chat/README.md) | 구현됨 | [스펙](mobile-default-chat/spec.md), [설계](mobile-default-chat/design.md) |
 | [기본 대화 하나와 아래 탭 바](single-chat-ui/README.md) | 구현됨 | [스펙](single-chat-ui/spec.md), [설계](single-chat-ui/design.md) |
+| [따뜻한 동반자 화면](warm-companion/README.md) | 설계까지 | [스펙](warm-companion/spec.md), [설계](warm-companion/design.md) |

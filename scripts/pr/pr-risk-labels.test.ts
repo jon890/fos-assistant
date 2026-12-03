@@ -31,7 +31,6 @@ test("Hermes 계약에 닿는 hermes 파일은 Hermes 연동 라벨만 붙는다
   for (const path of [
     "hermes/docs/hermes-contract.md",
     "hermes/profile-template/config.yaml.template",
-    "hermes/runtime/bodyless_install.py",
     "hermes/tests/hermes_contract.py",
     "hermes/tests/test_tool_guard_contract.py",
     "scripts/checks/check-hermes-contract.ts",
@@ -48,8 +47,8 @@ test("계약에 닿지 않는 hermes 문서와 플러그인(connector) 파일은
     "hermes/AGENTS.md",
     "hermes/docs/code-architecture.md",
     "hermes/tests/test_connector_call.py",
-    "hermes/connectors/gmail/src/server.ts",
-    "hermes/connectors/naver-blog/README.md",
+    "connectors/naver-blog/README.md",
+    "connectors/Dockerfile",
     "hermes/skill-packages/x/SKILL.md",
     "connectors/gmail/src/server.ts",
     "connectors/career/plugin/src/github.ts",
@@ -83,7 +82,7 @@ test("hermes 와 무관한 파일은 Hermes 연동과 보안 라벨이 붙지 �
 });
 
 test("토스 커넥터와 backend 금융 경로에는 금융 위험 라벨이 붙는다", () => {
-  const toss = labelsFor("hermes/connectors/tossinvest/assistant.json");
+  const toss = labelsFor("connectors/tossinvest/assistant.json");
   assert.ok(toss.includes("위험:금융"), `라벨: ${toss.join(",")}`);
   const backend = labelsFor("backend/src/main/java/com/bifos/assistant/connector/financial/domain/Order.java");
   assert.deepEqual(backend, ["위험:금융"]);
@@ -97,7 +96,7 @@ test("토스 커넥터와 backend 금융 경로에는 금융 위험 라벨이 �
 });
 
 test("금융이 아닌 커넥터에는 금융 위험 라벨이 붙지 않는다", () => {
-  const labels = labelsFor("hermes/connectors/gmail/assistant.json");
+  const labels = labelsFor("connectors/gmail/assistant.json");
   assert.ok(!labels.includes("위험:금융"), `라벨: ${labels.join(",")}`);
   assert.deepEqual(labelsFor("backend/src/main/java/com/bifos/assistant/connector/application/X.java"), []);
 });

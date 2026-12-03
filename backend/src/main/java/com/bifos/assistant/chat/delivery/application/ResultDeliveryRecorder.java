@@ -15,6 +15,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -33,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 결과 전달의 묶음과 시도를 적는 자리다(ADR-075). 전달 기록을 쓰는 곳은 이 클래스 하나다.
  *
  * <p>묶음 줄 하나가 항목({@code items_json})과 마지막 시도({@code last_attempt_*})를 함께 갖는다
- * (ADR-20261102 / table-reduce-r2). 묶음과 시도의 상태는 늘 한 update 에서 바꾼다.
+ * (ADR-20261202 / table-drop-steps). 묶음과 시도의 상태는 늘 한 update 에서 바꾼다.
  *
  * <p>{@code items_json} 의 모양은 버전 1 의 {@code {"version":1,"items":[{"source":..,"resultKey":..}]}} 이고 항목은 넣은
  * 순서다. 옛 항목 표에서 옮긴 마이그레이션 {@code V20261102074312__ResultDeliveryItemsAttemptBackfill} 도 같은 모양을
@@ -159,8 +160,19 @@ public class ResultDeliveryRecorder {
      */
     @Transactional(readOnly = true)
     public Map<Long, DeliveryState> statesByNotice(Long conversationId) {
+        return statesOf(deliveries.findByConversationId(conversationId));
+    }
+
+
+    /** {@link #statesByNotice(Long)} 를 그 알림 줄들로 좁힌다. 나눠 받은 이력이 받은 줄만 묻는다(chat-paging 스펙 REQ7). */
+    public Map<Long, DeliveryState> statesByNotice(Long conversationId, Collection<Long> noticeIds) {
+        return noticeIds.isEmpty() ? Map.of() : statesOf(deliveries.findByConversationIdAndLastAttemptNoticeMessageIdIn(conversationId, noticeIds));
+    }
+
+
+    private static Map<Long, DeliveryState> statesOf(List<ResultDelivery> found) {
         Map<Long, DeliveryState> states = new HashMap<>();
-        deliveries.findByConversationId(conversationId).stream()
+        found.stream()
             .filter(delivery -> delivery.lastAttemptNoticeMessageId() != null)
             .forEach(delivery -> states.put(
                 delivery.lastAttemptNoticeMessageId(), new DeliveryState(delivery.id(), delivery.status())));
@@ -175,8 +187,19 @@ public class ResultDeliveryRecorder {
      * <p>주인 확인은 부르는 쪽이 마친 번호로 부른다. 실행 번호로 읽지 못하는 항목은 뺀다.
      */
     public Map<Long, List<Long>> delegationResultsByNotice(Long conversationId) {
+        return delegationResultsOf(deliveries.findByConversationId(conversationId));
+    }
+
+
+    /** {@link #delegationResultsByNotice(Long)} 를 그 알림 줄들로 좁힌다. */
+    public Map<Long, List<Long>> delegationResultsByNotice(Long conversationId, Collection<Long> noticeIds) {
+        return noticeIds.isEmpty() ? Map.of() : delegationResultsOf(deliveries.findByConversationIdAndDelegationNoticeMessageIdIn(conversationId, noticeIds));
+    }
+
+
+    private Map<Long, List<Long>> delegationResultsOf(List<ResultDelivery> found) {
         Map<Long, List<Long>> results = new HashMap<>();
-        for (ResultDelivery delivery : deliveries.findByConversationId(conversationId)) {
+        for (ResultDelivery delivery : found) {
             if (delivery.delegationNoticeMessageId() == null) {
                 continue;
             }

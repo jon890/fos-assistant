@@ -30,6 +30,7 @@ import { useConversationControls } from "./use-conversation-controls";
 import { useConversationObservation } from "./use-conversation-observation";
 import { useConversationEffects } from "./use-conversation-effects";
 import { useSkillDelegation } from "./use-skill-delegation";
+import { useMessagePages } from "./use-message-pages";
 
 export function ConversationSession(props: ConversationSessionProps) {
   const state = useConversationSessionState(props);
@@ -43,6 +44,7 @@ export function ConversationSession(props: ConversationSessionProps) {
     setSkillCommands,
   } = state;
   const conversationHistory = useConversationHistory({ ...state, ...props });
+  const paging = useMessagePages(state);
   const conversationEvents = useConversationEvents({
     ...state,
     ...props,
@@ -207,6 +209,7 @@ export function ConversationSession(props: ConversationSessionProps) {
         skillDescriptions={skillDescriptions}
         starters={starters}
         answerAgent={answerAgent}
+        paging={paging}
       />
     </AnswerAgentProvider>
   );

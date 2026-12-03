@@ -20,24 +20,30 @@ function git(...args) {
 }
 
 const base = git("merge-base", "HEAD", "origin/main");
-const changed = git(
-  "diff",
-  "--name-only",
-  "-z",
-  "--diff-filter=d",
-  base,
-  "--",
-  "hermes/connectors",
-);
+// 내용이 바뀐 파일만 본다. 내용 그대로 옮긴 파일(R100)은 옮기기 전에 이 검사를 받은 것이라 다시 보지 않는다.
+// 옮기기 전 자리와 짝을 지으려고 경로를 좁히지 않고 이름 변경을 찾은 뒤 거른다.
+const records = git("diff", "--name-status", "-z", "--find-renames", base).split("\0");
+const changed = [];
+for (let index = 0; index < records.length - 1; ) {
+  const status = records[index];
+  const renamed = /^[RC]/.test(status);
+  const path = records[index + (renamed ? 2 : 1)];
+  index += renamed ? 3 : 2;
+  if (status === "D" || status === "R100" || status === "C100") continue;
+  // 커리어 모듈은 이 포맷 검사 밖이다. connectors/ 로 모으기 전에도 보지 않았다.
+  if (path.startsWith("connectors/") && !path.startsWith("connectors/career/")) changed.push(path);
+}
 const untracked = git(
   "ls-files",
   "--others",
   "--exclude-standard",
   "-z",
   "--",
-  "hermes/connectors",
+  "connectors",
+  // 커리어 모듈은 이 포맷 검사 밖이다. connectors/ 로 모으기 전에도 보지 않았다.
+  ":(exclude)connectors/career",
 );
-const files = [...new Set([...changed.split("\0"), ...untracked.split("\0")])]
+const files = [...new Set([...changed, ...untracked.split("\0")])]
   .filter((file) => /\.(?:ts|tsx|mts|cts)$/.test(file))
   .sort();
 
@@ -48,7 +54,7 @@ for (const file of files) {
   // 생성 구간은 보존하고 나머지 문법과 공백은 일반 Prettier 규칙으로 검사한다.
   const marker = "// CONTRACT-GENERATED:PLACEHOLDER";
   let generated;
-  if (file === "hermes/connectors/tossinvest/src/api-contract-generated.ts") {
+  if (file === "connectors/tossinvest/src/api-contract-generated.ts") {
     const starts = before.split("// CONTRACT-GENERATED:START").length - 1;
     const ends = before.split("// CONTRACT-GENERATED:END").length - 1;
     generated = before.match(

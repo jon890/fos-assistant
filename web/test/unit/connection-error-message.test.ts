@@ -38,3 +38,10 @@ test("표에 없는 코드는 기본 문구다", () => {
   );
   assert.equal(connectionErrorMessage(""), "요청을 처리하지 못했어요.");
 });
+
+test("연결 값을 저장할 수 없으면 관리자에게 알리라고 보인다", () => {
+  assert.equal(
+    connectionErrorMessage("SECRET_STORE_UNAVAILABLE"),
+    "지금은 연결 값을 저장할 수 없어요. 관리자에게 알려 주세요.",
+  );
+});

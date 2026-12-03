@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorBindingServ
 import com.bifos.assistant.connector.connection.application.ConnectorCallLimiter;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.application.ConnectorVerifier;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorVerified;
 import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
@@ -61,6 +62,7 @@ public class ConnectorOAuthFlows {
     private final HermesConnectorClient connectors;
     private final HermesConnectorOAuthClient oauth;
     private final ConnectorVerifier verifier;
+    private final ConnectorSecretStore secrets;
     private final ConnectorOAuthApps apps;
     private final ConnectorOAuthSigner signer;
     private final ConnectorOAuthTokens tokens;
@@ -77,8 +79,17 @@ public class ConnectorOAuthFlows {
      *
      * @param fields 연결이 만들어지면 저장할 단추 밖 칸 값과 연결 방식
      * @param pkce 로그인 주소에 challenge 를 넣었는가. 넣었으면 교환에 verifier 를 보낸다
+     * @param values 단추 밖 칸 값. 대시보드에 대기 보관 파일을 두지 않는 흐름이면 연결 커밋 때 암호문 칸에 쓴다. 옛 대시보드 흐름이면 null
      */
-    private record Flow(long connectionId, String nonce, ConnectionFields fields, String redirectUri, boolean pkce, Instant expiresAt) {
+    private record Flow(
+        long connectionId, String nonce, ConnectionFields fields, String redirectUri, boolean pkce, Instant expiresAt,
+        Map<String, String> values) {
+
+        /** 칸 값을 문자열 표현에 넣지 않는다. */
+        @Override
+        public String toString() {
+            return "Flow[connectionId=" + connectionId + "]";
+        }
     }
 
 
@@ -97,6 +108,12 @@ public class ConnectorOAuthFlows {
             requireRedirect(redirectUri);
             ConnectionAuth auth = new ConnectionAuth(manifest.oauth().provider(), false);
             Map<String, String> accepted = verifier.oauthValues(manifest, values, auth);
+            // 로컬인지 원격인지 알려 주는 대시보드면 칸 값을 Control Plane 메모리에 두고 연결 커밋 때 암호문 칸에 쓴다
+            // (docs/features/platform/user-secret-store/design.md 의 「등록과 해제」). 저장할 수 없으면 로그인 전에 끝낸다.
+            boolean inRequest = manifest.transportKnown();
+            if (inRequest) {
+                secrets.requireAvailable();
+            }
             ConnectorConnection connection = transactions.execute(status -> {
                 bindings.lockOwner(user.id());
                 Instant now = clock.instant();
@@ -104,11 +121,12 @@ public class ConnectorOAuthFlows {
                     .orElseGet(() -> connections.save(ConnectorConnection.reserved(user.id(), connectorId, now)));
             });
             try {
-                String nonce = oauth.begin(connection.vault(), connectorId, accepted);
+                String nonce = inRequest
+                    ? oauth.beginValuesInRequest(connection.vault(), connectorId) : oauth.begin(connection.vault(), connectorId, accepted);
                 // 플러그인마다 두는 앱(GitHub App)은 설치 화면으로 보낸다. 그 화면은 challenge 를 받을 자리가 없다.
                 Flow flow = new Flow(
                     connection.id(), nonce, verifier.oauthFields(manifest, accepted, auth), redirectUri,
-                    app.appSlug() == null, clock.instant().plus(ConnectorOAuthSigner.STATE_TTL));
+                    app.appSlug() == null, clock.instant().plus(ConnectorOAuthSigner.STATE_TTL), inRequest ? Map.copyOf(accepted) : null);
                 return authorizeUrl(user.id(), connectorId, app, flow);
             } catch (RuntimeException ex) {
                 warn("start", connectorId, ex);
@@ -151,7 +169,8 @@ public class ConnectorOAuthFlows {
         }
         if (!StringUtils.hasText(code)) {
             try {
-                Flow again = new Flow(flow.connectionId(), flow.nonce(), flow.fields(), flow.redirectUri(), true, flow.expiresAt());
+                Flow again = new Flow(
+                    flow.connectionId(), flow.nonce(), flow.fields(), flow.redirectUri(), true, flow.expiresAt(), flow.values());
                 return new ConnectorOAuthCompletion(Outcome.REAUTHORIZE, connectorId, authorizeUrl(user.id(), connectorId, app, again), null);
             } catch (RuntimeException ex) {
                 warn("reauthorize", connectorId, ex);
@@ -190,7 +209,9 @@ public class ConnectorOAuthFlows {
             }, flow, connectorId, app, null);
         }
         tokens.putPending(flow.connectionId(), flow.nonce(), new ConnectorOAuthToken(token.accessToken(), token.expiresAt()));
-        ConnectorVerified verified = verifier.vault(user.id(), manifest, vault, VaultAccess.PENDING);
+        ConnectorVerified verified = flow.values() == null
+            ? verifier.vault(user.id(), manifest, vault, VaultAccess.PENDING)
+            : verifier.stored(user.id(), manifest, flow.values(), signer.pendingUrl(flow.connectionId(), flow.nonce()).orElseThrow());
         if (verified.failure() != null) {
             ConnectorOAuthCompletion failed = discarded(Outcome.VERIFY_FAILED, flow, connectorId, app, token.accessToken());
             return new ConnectorOAuthCompletion(failed.outcome(), connectorId, null, verified.failure().code().name());
@@ -201,11 +222,19 @@ public class ConnectorOAuthFlows {
                 if (connection.id() != flow.connectionId()) {
                     throw new IllegalStateException("the connection of this flow changed");
                 }
-                oauth.commit(vault, flow.nonce(), signer.currentUrl(flow.connectionId()).orElseThrow());
+                if (flow.values() == null) {
+                    oauth.commit(vault, flow.nonce(), signer.currentUrl(flow.connectionId()).orElseThrow());
+                    // 옛 대시보드는 보관 파일을 읽는다. 앞서 쓴 암호문의 낡은 값이 본문으로 나가지 않게 지운다.
+                    secrets.clear(connection);
+                } else {
+                    // 암호문을 먼저 쓴다. 쓰지 못하면 대시보드의 대기 파일을 본 자리로 옮기지 않는다.
+                    secrets.seal(connection, flow.values());
+                    oauth.commitValuesInRequest(vault, flow.nonce(), signer.currentUrl(flow.connectionId()).orElseThrow());
+                }
                 committed.set(true);
                 tokens.promote(flow.connectionId(), flow.nonce());
                 alerts.reconnected(user.id(), flow.connectionId());
-            }, flow.fields(), verified.listed());
+            }, flow.fields(), verified.listed(), flow.values() == null);
         } catch (ConnectorOAuthFlowConflict ex) {
             tokens.dropPending(flow.connectionId(), flow.nonce());
             return ConnectorOAuthCompletion.of(Outcome.SUPERSEDED, connectorId);

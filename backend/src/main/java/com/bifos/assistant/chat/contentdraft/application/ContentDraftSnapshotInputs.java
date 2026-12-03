@@ -151,7 +151,7 @@ public class ContentDraftSnapshotInputs {
         var resolved = new HashMap<Long, ObjectNode>();
         var order = new HashMap<Long, Integer>();
         var rows = attachments.findByConversationIdOrderByMessageIdAscPositionAsc(conversationId);
-        rows.stream().filter(it -> it.messageId() != null).forEach(it -> order.put(it.id(), order.size() + 1));
+        rows.stream().filter(it -> it.messageId() != null && it.isPhoto()).forEach(it -> order.put(it.id(), order.size() + 1));
         // 원고용 그림 사본은 사진 순번이 없다. compiler 스키마가 요구하는 값이라 보낸 사진 뒤에 첨부 번호 순서로 잇는다.
         rows.stream().filter(it -> it.messageId() == null && it.isDraftImageCopy())
             .sorted(Comparator.comparing(ChatAttachment::id)).forEach(it -> order.put(it.id(), order.size() + 1));

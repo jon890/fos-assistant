@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 같은 checkout에서 생성 entry를 비우고 Docker 빌드와 runner 재빌드의 모든 파일을 비교한다.
-// 묶음에는 hermes/connectors 의 플러그인과 커리어 플러그인(connectors/career/plugin)이 함께 들어간다.
+// 묶음에는 connectors/ 바로 아래 플러그인과 커리어 플러그인(connectors/career/plugin)이 함께 들어간다.
+// 묶음 안 자리는 저장소 경로와 달리 hermes/connectors/<id>/ 다(connectors/package.ts 의 BUNDLE_DIR).
 // 커리어 플러그인의 의존성(plugin/, scripts/)은 CI 가 이 스크립트 앞에서 설치한다.
 //
 // 사용법: bun scripts/ci/check-connector-package.ts (CI 의 hermes-connectors job 은 Bun 만 준비한다)
@@ -52,11 +53,11 @@ function main(): number {
 
   try {
     mkdirSync(join(work, "original"));
-    const base = join(ROOT, "hermes/connectors");
+    const base = join(ROOT, "connectors");
     for (const id of readdirSync(base).sort()) {
       if (!existsSync(join(base, id, "assistant.json"))) continue;
       connectors.push(id);
-      generated.push(`hermes/connectors/${id}/dist/${id}-mcp.js`);
+      generated.push(`connectors/${id}/dist/${id}-mcp.js`);
       installed.push(`hermes/connectors/${id}/dist/${id}-mcp.js`);
     }
     // 커리어의 묶음 안 자리는 assistant.json 의 id(fos-career)를 따른다.
@@ -72,13 +73,13 @@ function main(): number {
     });
 
     const sha = must("git", ["rev-parse", "HEAD"], true);
-    // build context 는 저장소 root 이고 복사 범위는 hermes/connectors/Dockerfile.dockerignore 가 정한다.
-    must("docker", ["build", "-f", "hermes/connectors/Dockerfile", "--build-arg", `SOURCE_COMMIT=${sha}`, "-t", image, "."]);
+    // build context 는 저장소 root 이고 복사 범위는 connectors/Dockerfile.dockerignore 가 정한다.
+    must("docker", ["build", "-f", "connectors/Dockerfile", "--build-arg", `SOURCE_COMMIT=${sha}`, "-t", image, "."]);
     container = must("docker", ["create", image], true);
     must("docker", ["cp", `${container}:/bundle`, join(work, "bundle")]);
     must("docker", ["rm", container], true);
     container = "";
-    must("bun", ["run", "hermes/connectors/package.ts", "verify", join(work, "bundle"), sha]);
+    must("bun", ["run", "connectors/package.ts", "verify", join(work, "bundle"), sha]);
     // 묶음 안 MCP 실행 파일만으로 서버가 뜨고 선언한 도구를 내는지 본다.
     must("bun", ["scripts/ci/check-connector-bundle-servers.ts", join(work, "bundle")]);
     generated.forEach((file, index) => {
@@ -88,10 +89,10 @@ function main(): number {
     // 소스에서 entry를 다시 빌드한 뒤 기존 HTTP 대역과 재현성을 검사한다.
     must(process.execPath, ["scripts/checks/check-connectors.ts"]);
     for (const id of connectors) {
-      must("cmp", [join(work, "bundle/hermes/connectors", id, "dist", `${id}-mcp.js`), `hermes/connectors/${id}/dist/${id}-mcp.js`]);
+      must("cmp", [join(work, "bundle/hermes/connectors", id, "dist", `${id}-mcp.js`), `connectors/${id}/dist/${id}-mcp.js`]);
     }
-    must("bun", ["run", "hermes/connectors/package.ts", "build", join(work, "runner"), sha]);
-    must("bun", ["run", "hermes/connectors/package.ts", "verify", join(work, "runner"), sha]);
+    must("bun", ["run", "connectors/package.ts", "build", join(work, "runner"), sha]);
+    must("bun", ["run", "connectors/package.ts", "verify", join(work, "runner"), sha]);
     must("diff", ["-r", join(work, "bundle"), join(work, "runner")]);
     // 새 checkout의 후속 Hermes 검사가 실행할 entry를 남긴다. 실패 때는 원래 상태로 돌린다.
     success = true;

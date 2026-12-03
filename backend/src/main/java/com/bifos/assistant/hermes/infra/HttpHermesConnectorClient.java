@@ -1,6 +1,5 @@
 package com.bifos.assistant.hermes.infra;
 
-import static com.bifos.assistant.hermes.infra.DashboardFields.optionalBoolean;
 import static com.bifos.assistant.hermes.infra.DashboardFields.requireText;
 import static com.bifos.assistant.hermes.infra.DashboardFields.requiredBoolean;
 import static com.bifos.assistant.hermes.infra.DashboardFields.requiredText;
@@ -9,6 +8,7 @@ import static com.bifos.assistant.hermes.infra.DashboardFields.text;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
+import com.bifos.assistant.hermes.application.port.ConnectorRequestValuesSource;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.config.HermesProperties;
@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -66,9 +68,21 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     private final String baseUrl;
     private final String token;
     private final SandboxAttachmentDirectory attachmentDirectory;
+    /** 실행 밖 호출의 본문에 넣을 연결 값을 찾는다. 없으면 값 없이 보낸다. */
+    private final ObjectProvider<ConnectorRequestValuesSource> requestValues;
 
 
+    /** 연결 값을 넣지 않는 클라이언트다. 대시보드 응답만 보는 테스트가 쓴다. */
     public HttpHermesConnectorClient(HermesProperties properties, SandboxAttachmentDirectory attachmentDirectory) {
+        this(properties, attachmentDirectory, null);
+    }
+
+
+    @Autowired
+    public HttpHermesConnectorClient(
+        HermesProperties properties,
+        SandboxAttachmentDirectory attachmentDirectory,
+        ObjectProvider<ConnectorRequestValuesSource> requestValues) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.connectTimeout());
         factory.setReadTimeout(properties.readTimeout());
@@ -82,6 +96,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         this.baseUrl = properties.dashboardBaseUrl().replaceAll("/$", "");
         this.token = properties.dashboardToken();
         this.attachmentDirectory = attachmentDirectory;
+        this.requestValues = requestValues;
     }
 
 
@@ -108,6 +123,16 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
 
     @Override
+    public CallResult call(String connectorId, String tool, Map<String, String> values, String ownerBrowser, String oauthTokenUrl) {
+        if (oauthTokenUrl == null) {
+            return call(connectorId, tool, values, ownerBrowser);
+        }
+        return postCall(connectorId, HermesConnectorBodies.withOwnerBrowser(
+            Map.of(TOOL, tool, "values", values, "oauth_token_url", oauthTokenUrl), ownerBrowser));
+    }
+
+
+    @Override
     public CallResult callWithVault(String connectorId, String tool, String vault, String ownerBrowser, VaultAccess oauth) {
         Map<String, Object> body = HermesConnectorBodies.withOAuth(Map.of(TOOL, tool, VAULT, vault), oauth);
         return postCall(connectorId, HermesConnectorBodies.withOwnerBrowser(body, ownerBrowser));
@@ -122,7 +147,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
             .body(request)
             .retrieve()
             .body(JsonNode.class));
-        return callResult(body);
+        return HermesConnectorReplies.callResult(body);
     }
 
 
@@ -135,19 +160,6 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     @Override
     public ConnectorToolListing listToolsWithVault(String connectorId, String vault) {
         return HttpHermesConnectorToolList.post(client, baseUrl, token, connectorId, Map.of(VAULT, vault));
-    }
-
-
-    private static CallResult callResult(JsonNode body) {
-        if (requiredBoolean(body, "ok")) {
-            JsonNode result = body.get("result");
-            if (result == null || result.isNull()) {
-                throw DashboardCallFailed.malformed("result");
-            }
-            return CallResult.success(result);
-        }
-        return CallResult.failure(
-            ConnectorCallError.fromWord(text(body, "error")).orElseThrow(() -> DashboardCallFailed.malformed("error")));
     }
 
 
@@ -195,6 +207,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         body.put(PROFILE, profile);
         body.put("hermes_tool", hermesTool);
         body.set("args", args);
+        HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
         return HttpHermesConnectorGuard.execute(executeClient, baseUrl, token, connectorId, body);
     }
 
@@ -202,11 +215,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     @Override
     public CallResult prepare(String profile, String connectorId, String hermesTool, String argsJson) {
         return HttpHermesConnectorGuard.prepare(
-            prepareClient,
-            baseUrl,
-            token,
-            connectorId,
-            HttpHermesConnectorGuard.body(profile, hermesTool, argsJson));
+            prepareClient, baseUrl, token, connectorId, withValues(HttpHermesConnectorGuard.body(profile, hermesTool, argsJson), profile, connectorId));
     }
 
 
@@ -214,11 +223,17 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     public CallResult executeApproved(
         String profile, String connectorId, String hermesTool, ConnectorApprovedExecution execution) {
         return HttpHermesConnectorGuard.execute(
-            executeClient,
-            baseUrl,
-            token,
-            connectorId,
-            HttpHermesConnectorGuard.approved(profile, hermesTool, execution));
+            executeClient, baseUrl, token, connectorId,
+            withValues(HttpHermesConnectorGuard.approved(profile, hermesTool, execution), profile, connectorId));
+    }
+
+
+    /** 만든 본문에 그 바인딩의 연결 값을 넣는다. 본문을 만들지 못했으면(null) 그대로 둔다. */
+    private ObjectNode withValues(ObjectNode body, String profile, String connectorId) {
+        if (body != null) {
+            HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
+        }
+        return body;
     }
 
 
@@ -250,6 +265,20 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         String ownerBrowser,
         JsonNode guard,
         boolean cycleOff) {
+        return bindConnector(profile, connectorId, vault, sandboxOwner, ownerBrowser, guard, cycleOff, null);
+    }
+
+
+    @Override
+    public InstallResult bindConnector(
+        String profile,
+        String connectorId,
+        String vault,
+        String sandboxOwner,
+        String ownerBrowser,
+        JsonNode guard,
+        boolean cycleOff,
+        BindValues values) {
         // 대시보드는 주인의 첨부 디렉터리를 만들지 않고 링크 없이 있는지만 본다(ADR-091, ADR-20261007 connector-owner-attachments).
         // 만들기는 최선 노력이다. 첨부를 선언하지 않은 커넥터의 붙이기가 첨부 루트 문제로 멈추지 않게 하고, 선언한 커넥터는
         // 대시보드가 디렉터리를 확인하지 못해 409 로 거절하므로 경계는 그대로다.
@@ -268,7 +297,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
                     ENABLED,
                     true,
                     "bind",
-                    HermesConnectorBodies.bind(vault, guard, cycleOff),
+                    HermesConnectorBodies.bind(vault, guard, cycleOff, values),
                     "sandbox_owner",
                     sandboxOwner),
                 ownerBrowser),
@@ -279,8 +308,9 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
 
     @Override
-    public InstallResult unbindConnector(String profile, String connectorId) {
-        return refusable(Map.of(PROFILE, profile, PLUGIN, connectorId, ENABLED, false), profile, connectorId, false);
+    public InstallResult unbindConnector(String profile, String connectorId, String sandboxOwner) {
+        return refusable(
+            Map.of(PROFILE, profile, PLUGIN, connectorId, ENABLED, false, "sandbox_owner", sandboxOwner), profile, connectorId, false);
     }
 
 
@@ -302,7 +332,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         } catch (HttpClientErrorException ex) {
             int status = ex.getStatusCode().value();
             if (status == HTTP_CONFLICT) {
-                throw sandboxOrConflict(ex);
+                throw HermesConnectorReplies.sandboxOrConflict(ex);
             }
             if (status == HTTP_UNAUTHORIZED) {
                 throw new ConnectorProfileRejected();
@@ -314,23 +344,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         if (body == null) {
             throw DashboardCallFailed.emptyBody();
         }
-        return installResult(body, profile, connectorId, enabled);
-    }
-
-
-    private static InstallResult installResult(JsonNode body, String profile, String connectorId, boolean enabled) {
-        requireText(body, PROFILE, profile);
-        requireText(body, PLUGIN, connectorId);
-        if (requiredBoolean(body, ENABLED) != enabled) {
-            throw DashboardCallFailed.malformed(ENABLED);
-        }
-        return new InstallResult(
-            requiredBoolean(body, RESTART_REQUIRED),
-            optionalBoolean(body, "plugin_updated", false),
-            optionalBoolean(body, "reload_pending", false),
-            optionalBoolean(body, "cycle_available", false),
-            optionalBoolean(body, "cycle_off", false),
-            ConnectorSkippedSkillsDecoder.read(body.get("skipped_skills"), connectorId));
+        return HermesConnectorReplies.installResult(body, profile, connectorId, enabled);
     }
 
 
@@ -462,14 +476,5 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         } catch (IllegalStateException ex) {
             throw DashboardCallFailed.malformed("body");
         }
-    }
-
-
-    /** 대시보드의 409 를 본문 {@code code} 로 나눈다. {@code sandbox_unavailable} 이면 실행 공간 거절, 아니면 설치 충돌이다. */
-    private static RuntimeException sandboxOrConflict(HttpClientErrorException ex) {
-        if (HermesCallFailure.sandboxRejection(ex).isPresent()) {
-            return new ConnectorSandboxUnavailable();
-        }
-        return new ConnectorInstallConflict();
     }
 }

@@ -63,7 +63,8 @@ GitHub 프로필을 읽거나 고치는 요청이면 먼저 `check_connection` �
 「외부 서비스 연결 → 커리어」 에서 「GitHub 으로 연결」 단추로 연결해 달라고 안내한다.
 단추가 없으면 같은 화면의 GitHub token 칸에 넣고 「값 바꾸기」(처음이면 「연결하기」)를 누르게 한다. 단추가 있는 화면에서는 그 칸이 접힌 「직접 입력」 안에 있다.
 연결 화면의 요약에 「GitHub token: 입력 안 함」 이 보이면 아직 들어가지 않은 것이다.
-프로필 저장소는 운영자가 정해 두었다. `CAREER_GITHUB_NOT_CONFIGURED` 나 `not_configured` 에 사용자에게 프로필 주소나 저장소 링크를 묻지 않는다. 연결이 없다는 뜻이라 위 연결 안내만 한다.
+프로필 저장소는 연결한 GitHub 계정의 이름과 같은 이름의 저장소(`<계정>/<계정>`)이고 도구가 정한다. `CAREER_GITHUB_NOT_CONFIGURED` 나 `not_configured` 에 사용자에게 프로필 주소나 저장소 링크를 묻지 않는다. 연결이 없다는 뜻이라 위 연결 안내만 한다.
+`CAREER_GITHUB_FORBIDDEN` 이면 그 저장소가 없거나 token 에 권한이 없다. 저장소를 대신 만들지 않는다. 오류의 `repo` 이름으로 GitHub 에서 그 저장소를 만들거나, 연결한 token 에 그 저장소의 내용 읽기와 쓰기 권한이 있는지 확인해 달라고 안내한다.
 
 ## GitHub 프로필 갱신
 
@@ -73,8 +74,25 @@ GitHub 프로필을 읽거나 고치는 요청이면 먼저 `check_connection` �
 4. 결과의 커밋 번호를 알린다. `changed` 가 `false` 이면 저장소가 이미 같은 내용이라 커밋을 만들지 않은 것이다.
 5. 올라간 README 를 `github.md` 원고에 반영한다.
 
-**README 에 에이전트 사용량 차트(`agent-usage.svg` 그림)와 Tokens 배지를 넣지 않는다.** 지금 README 에 남아 있으면 변경안에서 빼고 그 사실을 알린다. 사용량 기록은 더 갱신되지 않아 멈춘 숫자가 최신처럼 보이기 때문이다.
-도구는 README 한 파일만 쓴다. 달 목록이나 합계를 넘기지 않는다.
+사용량 배지와 차트는 아래 "사용량 배지와 차트 갱신" 으로만 바꾼다. 그 밖의 갱신에서는 `chart` 를 넘기지 않고 README 의 배지 줄과 설명 줄을 그대로 둔다.
+
+## 사용량 배지와 차트 갱신
+
+달이 끝나면 사용자의 노트북 수집기가 지난달 사용량을 잰다. 비서는 노트북 파일을 읽지 못하므로, 사용자가 노트북에서 만든 사용량 묶음을 대화에 붙여 넣어야 시작한다.
+매달 초 프로필을 갱신하는 대화에서 묶음이 없으면 노트북에서 `bun connectors/career/scripts/agent-usage/profile_bundle.ts | pbcopy` 로 복사해 붙여 넣어 달라고 안내한다.
+다른 기기(회사 노트북 등)의 기록은 그 기기에서 `agent_usage.py --totals-json --source <기기 이름>` 으로 내보내, 노트북에서 `collect_usage.ts --merge <파일>` 로 합친 뒤 묶음을 만든다고 안내한다. 이미 기록한 달에 더하려면 `--replace <YYYY-MM> --note <사유>` 를 함께 준다.
+
+1. 붙여 넣은 묶음은 `kind` 가 `fos-career-agent-usage` 이고 `schemaVersion` 이 1 인 JSON 이다. 다르면 쓰지 않고 다시 만들어 달라고 한다.
+2. `get_github_profile` 로 지금 README 와 `branch`, `head` 를 읽는다.
+3. README 의 Tokens 배지를 `badges.tokens` 로 바꾼다. `badges.agentHours` 가 있으면 그 배지를 Tokens 배지 바로 옆에 두거나 바꾸고, `null` 이면 지금 Agent hours 배지를 그대로 둔다.
+4. 배지 바로 아래 설명 줄을 `caption` 으로 바꾼다. 설명 줄이 없으면 배지 아래에 새로 넣는다. 설명에 "캐시 읽기 포함" 이 꼭 남게 한다.
+5. 차트 그림(`agent-usage.svg`)을 가리키는 줄이 없으면 배지 설명 아래에 `![Agent usage](agent-usage.svg)` 를 넣는다.
+6. README 변경 전후와 함께 `months` 의 달별 토큰과 시간, `missingMonths` 를 표로 보여 주고 확인받는다.
+7. `update_github_profile` 에 고친 `readme` 와 묶음의 `chart` 를 글자 그대로 넘긴다. 차트를 고치거나 다시 그리지 않는다.
+8. 결과와 커밋 번호를 알리고, 올라간 README 를 `github.md` 원고에 반영한다.
+
+숫자는 묶음에 있는 값만 쓴다. 묶음에 없는 달이나 `missingMonths` 의 달을 추정하거나 지어내지 않는다. 기록이 지워진 달은 묶음이 이미 "기록 없음" 으로 표시한다.
+토큰은 캐시 읽기를 포함한 처리량이고, 에이전트 시간은 세션마다 일한 구간을 각각 더한 값이다. 사람 1시간당 에이전트 시간은 그 값을 실제로 일한 시각으로 나눈 것이다. 사용자가 뜻을 물으면 이대로 설명한다.
 
 ## 원티드 프로필 반영
 
@@ -167,7 +185,7 @@ LinkedIn 은 `career` 도구가 없다. 「내 브라우저」 도구(`browser_t
 
 ## 하지 않는 일
 
-- 에이전트 사용량을 측정하거나 프로필에 넣지 않는다
+- 에이전트 사용량을 직접 재지 않는다. 노트북 묶음의 값만 쓴다
 - GitHub 계정의 소개와 프로필 저장소 밖의 설정을 바꾸지 않는다
 
 ## 공개 범위

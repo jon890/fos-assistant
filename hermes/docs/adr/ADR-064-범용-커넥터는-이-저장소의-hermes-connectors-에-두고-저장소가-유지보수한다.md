@@ -3,6 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-10-02
 - [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 「커넥터는 plugin 이 선언한다」 를 그대로 두고, 그 plugin 가운데 누구나 쓸 수 있는 것을 어디에 두는지 정한다.
+- **대체된 부분**: 디렉터리 자리 `hermes/connectors/` 는 [ADR-20261201 / connectors-root](../../../docs/adr/ADR-20261201-connectors-root.md) 가 저장소 루트 `connectors/` 로 대체한다. 무엇을 이 저장소에 두는지와 갖출 것은 그대로다.
 
 ### 결정
 
@@ -19,7 +20,7 @@
 | 소유자 | `.github/CODEOWNERS` 에 커넥터 디렉터리마다 한 줄을 둔다 |
 | 설치 | 운영자가 대시보드의 커넥터 목록에 그 디렉터리를 올린다. 저장소에 있다는 것만으로 켜지지 않는다 |
 
-커넥터를 만드는 방법과 PR 에 필요한 것은 [커넥터 만들기](../../connectors/README.md) 가 갖는다.
+커넥터를 만드는 방법과 PR 에 필요한 것은 [커넥터 만들기](../../../connectors/README.md) 가 갖는다.
 
 ### 맥락
 

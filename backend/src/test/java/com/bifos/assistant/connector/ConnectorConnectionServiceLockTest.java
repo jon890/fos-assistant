@@ -20,6 +20,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.connection.application.ConnectorCallLimiter;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorVerifier;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.config.ConnectorProperties;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingInstalls;
@@ -88,6 +89,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** 실제 서비스와 DB에서 설치 시작의 커밋과 늦은 응답의 CAS를 본다. 대시보드 호출만 공용 mock으로 멈춘다. */
 class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest {
+    @Autowired
+    private ConnectorSecretStore secretStore;
+
     private static final InstallResult INSTALLED = new InstallResult(false, false);
     private static final ConnectorInstallResult READY = new ConnectorInstallResult(INSTALLED, ResyncOutcome.READY, 0);
 
@@ -139,8 +143,8 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
     @BeforeEach
     void configureConcurrentRequests() {
         requests = new ConnectorConnectionService(connections, bindings, users, service, connector,
-            transactionManager, new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(connector, tokens),
-            Mockito.mock(ConnectionOAuth.class), clock);
+            transactionManager, new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(connector, tokens, secretStore, Mockito.mock(ConnectionOAuth.class)),
+            Mockito.mock(ConnectionOAuth.class), secretStore, clock);
     }
 
 
@@ -470,7 +474,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
         doAnswer(invocation -> {
             events.add("unbind");
             return INSTALLED;
-        }).when(connector).unbindConnector(anyString(), anyString());
+        }).when(connector).unbindConnector(anyString(), anyString(), anyString());
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<?> installing = pool.submit(() -> service.bind(owner, agent.code(), DEMO));

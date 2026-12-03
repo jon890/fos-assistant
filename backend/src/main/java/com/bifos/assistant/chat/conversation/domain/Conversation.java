@@ -126,6 +126,11 @@ public class Conversation extends CreatedAtEntity {
     @Getter
     private ModelTier modelTier;
 
+    /** 대화가 고른 모델 범주다. 비면 공용 범주이고 아니면 provider 선언 id 다. 단계와 짝으로 전용 갱신만 바꾼다. */
+    @Column(name = "model_category", length = 64)
+    @Getter
+    private String modelCategory;
+
     /**
      * 사용자의 질문 없이 Control Plane 이 연 turn 의 수다. 사용자가 질문을 보내면 0 으로 돌아간다.
      *

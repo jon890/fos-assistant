@@ -17,12 +17,17 @@ const STATE = {
   fields: ["code"],
   notice: null,
   tab: "ABC123",
+  approval: null,
+  options: [],
+  provider: null,
 };
 
 type Forwarded = { path: string; body: string };
 
-/** 실제 로그인 라우트를 실행한다. Control Plane 호출만 바꾸고 넘긴 경로와 본문을 `forwarded` 에 남긴다. */
-async function route(answer: Response, forwarded: Forwarded[]) {
+/**
+ * 실제 로그인 라우트를 실행한다. Control Plane 호출만 바꾸고 넘긴 경로와 본문을 `forwarded` 에 남긴다. `file` 은 로그인 경로 아래 라우트 파일이다.
+ */
+async function route(answer: Response, forwarded: Forwarded[], file = "route.ts") {
   const webRequire = createRequire(new URL("../../package.json", import.meta.url));
   const dependencies: Record<string, unknown> = {};
   async function load(relative: string) {
@@ -44,6 +49,9 @@ async function route(answer: Response, forwarded: Forwarded[]) {
   }
   dependencies["@/lib/api-response"] = await load("../../src/lib/api-response.ts");
   dependencies["@/lib/same-origin"] = await load("../../src/lib/same-origin.ts");
+  dependencies["./api-response.ts"] = dependencies["@/lib/api-response"];
+  dependencies["./handoff-login.ts"] = handoffLogin;
+  dependencies["@/lib/handoff-login-route"] = await load("../../src/lib/handoff-login-route.ts");
   Object.assign(dependencies, {
     "@/lib/control-plane": {
       forwardControlPlane: async (
@@ -53,7 +61,11 @@ async function route(answer: Response, forwarded: Forwarded[]) {
         forwarded.push({ path, body: await new Response(init.body).text() });
         return { ok: true, response: answer };
       },
-      callControlPlane: async () => ({ ok: true, status: 200, data: STATE }),
+      callControlPlane: async (path: string, init?: { method?: string; body?: unknown }) => {
+        // 본문이 있으면 넘긴 JSON 을, 없으면 메서드를 남긴다
+        forwarded.push({ path, body: init?.body === undefined ? (init?.method ?? "GET") : JSON.stringify(init.body) });
+        return { ok: true, status: 200, data: STATE };
+      },
     },
     "@/lib/connector-action-route": {
       isActionId: (value: string) => /^[0-9a-f-]{36}$/.test(value),
@@ -62,7 +74,7 @@ async function route(answer: Response, forwarded: Forwarded[]) {
     "@/lib/handoff-login": handoffLogin,
   });
   return (await load(
-    "../../src/app/api/chat/conversations/[conversationId]/handoffs/[handoffId]/login/route.ts",
+    `../../src/app/api/chat/conversations/[conversationId]/handoffs/[handoffId]/login/${file}`,
   )) as {
     POST: (request: Request, context: unknown) => Promise<Response>;
   };
@@ -132,4 +144,94 @@ test("로그인 라우트는 Control Plane 의 오류 코드를 정해 둔 문�
     context,
   );
   assert.equal(broken.status, 502);
+});
+
+
+test("화면 열기와 마치기 라우트는 정해 둔 동작만 본문 없이 넘기고 다른 출처는 막는다", async () => {
+  const forwarded: Forwarded[] = [];
+  const { POST } = await route(Response.json(STATE), forwarded, "[step]/route.ts");
+  const at = (step: string) => ({
+    params: Promise.resolve({ conversationId: CONVERSATION, handoffId: HANDOFF, step }),
+  });
+
+  const screen = await POST(post(""), at("screen"));
+  const done = await POST(post(""), at("done"));
+  const unknown = await POST(post(""), at("fill"));
+  const cross = await POST(post("", { origin: "https://evil.example" }), at("screen"));
+
+  assert.equal(screen.status, 200);
+  assert.deepEqual(await screen.json(), STATE);
+  assert.equal(done.status, 200);
+  assert.equal(unknown.status, 400);
+  assert.equal(cross.status, 403);
+  const base = `/api/v1/chat/conversations/${CONVERSATION}/handoffs/${HANDOFF}/login`;
+  assert.deepEqual(forwarded, [
+    { path: `${base}/screen`, body: "POST" },
+    { path: `${base}/done`, body: "POST" },
+  ]);
+});
+
+
+test("승인 카드 단추 라우트는 정한 모양의 번호 하나만 다시 만들어 넘기고, 다시 요청은 본문 없이 넘긴다", async () => {
+  const forwarded: Forwarded[] = [];
+  const { POST } = await route(Response.json(STATE), forwarded, "[step]/route.ts");
+  const at = (step: string) => ({
+    params: Promise.resolve({ conversationId: CONVERSATION, handoffId: HANDOFF, step }),
+  });
+  const id = "0123456789abcdef0123456789abcdef";
+
+  const action = await POST(post(JSON.stringify({ action: id, extra: SECRET })), at("action"));
+  const retry = await POST(post(""), at("retry"));
+  const rejected = await Promise.all(
+    [
+      JSON.stringify({ action: "ABCDEF0123" }),
+      JSON.stringify({ action: id.slice(0, 4) }),
+      JSON.stringify({}),
+      "not json",
+      "",
+      JSON.stringify({ action: id, pad: "x".repeat(handoffLogin.LOGIN_ACTION_BODY_LIMIT) }),
+    ].map((body) => POST(post(body), at("action"))),
+  );
+  const cross = await POST(post(JSON.stringify({ action: id }), { origin: "https://evil.example" }), at("action"));
+
+  assert.equal(action.status, 200);
+  assert.equal(retry.status, 200);
+  assert.deepEqual(
+    rejected.map((response) => response.status),
+    [400, 400, 400, 400, 400, 400],
+  );
+  assert.equal(cross.status, 403);
+  const base = `/api/v1/chat/conversations/${CONVERSATION}/handoffs/${HANDOFF}/login`;
+  assert.deepEqual(forwarded, [
+    { path: `${base}/action`, body: JSON.stringify({ action: id }) },
+    { path: `${base}/retry`, body: "POST" },
+  ]);
+});
+
+test("간편 로그인 라우트는 이름과 단추 글만 다시 만들어 넘기고 모양이 틀리면 넘기지 않는다", async () => {
+  const forwarded: Forwarded[] = [];
+  const { POST } = await route(Response.json(STATE), forwarded, "[step]/route.ts");
+  const at = (step: string) => ({
+    params: Promise.resolve({ conversationId: CONVERSATION, handoffId: HANDOFF, step }),
+  });
+
+  const chosen = await POST(post(JSON.stringify({ name: "모모", label: "모모로 로그인", extra: SECRET })), at("method"));
+  const rejected = await Promise.all(
+    [
+      JSON.stringify({ name: "모모", label: "다른 단추" }),
+      JSON.stringify({ name: "", label: "로그인" }),
+      JSON.stringify({ label: "모모로 로그인" }),
+      JSON.stringify({ name: "모모", label: `모모로 로그인${"x".repeat(40)}` }),
+      "not json",
+      "",
+    ].map((body) => POST(post(body), at("method"))),
+  );
+
+  assert.equal(chosen.status, 200);
+  assert.deepEqual(
+    rejected.map((response) => response.status),
+    [400, 400, 400, 400, 400, 400],
+  );
+  const base = `/api/v1/chat/conversations/${CONVERSATION}/handoffs/${HANDOFF}/login`;
+  assert.deepEqual(forwarded, [{ path: `${base}/method`, body: JSON.stringify({ name: "모모", label: "모모로 로그인" }) }]);
 });

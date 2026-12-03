@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-covers: `backend/src/main/java/com/bifos/assistant/chat/**/ContentDraft*`, `backend/src/main/java/com/bifos/assistant/connector/**/ContentDraft*`, `hermes/connectors/naver-blog/src/content-draft.ts`, `hermes/connectors/naver-blog/src/content-compiler.ts`, `hermes/connectors/naver-blog/src/content-snapshot*.ts`, `test/support/media-pipeline-evidence.ts`, `test/support/media-pipeline-evidence.test.ts`
+covers: `backend/src/main/java/com/bifos/assistant/chat/**/ContentDraft*`, `backend/src/main/java/com/bifos/assistant/connector/**/ContentDraft*`, `connectors/naver-blog/src/content-draft.ts`, `connectors/naver-blog/src/content-compiler.ts`, `connectors/naver-blog/src/content-snapshot*.ts`, `test/support/media-pipeline-evidence.ts`, `test/support/media-pipeline-evidence.test.ts`
 
 typed 원고와 호출자가 검증한 원본 참조를 기존 `DraftInput`으로 변환한다.
 compiler는 파일이나 외부 서비스를 읽지 않으며 기존 `render_draft/save_draft`의 자유 형식 입력을 바꾸지 않는다.
@@ -12,7 +12,7 @@ compiler는 파일이나 외부 서비스를 읽지 않으며 기존 `render_dra
 
 ## 정적 canonical 계약
 
-필드와 타입, 문자열 형식, 길이와 개수의 상한은 [`content-draft.ts`](../../../../hermes/connectors/naver-blog/src/content-draft.ts)의 schema 정의를 따른다.
+필드와 타입, 문자열 형식, 길이와 개수의 상한은 [`content-draft.ts`](../../../../connectors/naver-blog/src/content-draft.ts)의 schema 정의를 따른다.
 문자열 길이는 Unicode code point로 센다.
 
 | 대상 | 정의 위치 |
@@ -41,7 +41,7 @@ paragraph 또는 caption이 기존 사진·스티커·지도·기존 구성요�
 
 ### 순수 compiler와 포트
 
-[`content-compiler.ts`](../../../../hermes/connectors/naver-blog/src/content-compiler.ts)의 `compileContentDraft`는 순수 함수다.
+[`content-compiler.ts`](../../../../connectors/naver-blog/src/content-compiler.ts)의 `compileContentDraft`는 순수 함수다.
 FS, DB, HTTP, 날짜, random, Java 타입을 import하지 않는다.
 권한과 원본 지문, observationRef가 같은 asset의 관찰인지 검증하는 일은 호출자가 끝낸다.
 컴파일러는 missing asset, 상이한 photoDir, 중복 asset 정의와 `.small.jpg` 이름을 거절한다.
@@ -74,7 +74,7 @@ Java 재계산과 TypeScript 계산은 같은 golden vector의 UTF-8 입력 바�
 schema/compiler version, manifest 지문·asset ID·notes·canonicalBlocks만 변조한 입력도 후속 외부 호출 전에 거절해야 한다.
 mount 경로가 달라졌으면 payloadFingerprint도 달라져 새 preview가 필요하다.
 
-compiler 회귀와 공유 golden vector는 `hermes/connectors/naver-blog/tests/content-compiler.test.ts`와 `hermes/connectors/naver-blog/tests/fixtures/content-snapshot-v1.json`이 갖는다.
+compiler 회귀와 공유 golden vector는 `connectors/naver-blog/tests/content-compiler.test.ts`와 `connectors/naver-blog/tests/fixtures/content-snapshot-v1.json`이 갖는다.
 테스트는 고정 ResolvedAsset mock과 임시 디렉터리의 합성 사진만 사용한다.
 다른 구현의 신규 파일이나 실제 provider 호출에 의존하지 않는다.
 
@@ -126,7 +126,7 @@ renderer는 기존 첨부 검사에 사용하며 생성한 HTML은 저장하거�
 합성 stdio·HTTP 검사는 Python mcp 2.0.0과 TypeScript SDK 1.32.2으로 수행한다.
 
 로컬 합성 테스트는 잘못된 stdout과 JSONRPC·notification validation, callback 예외의 전후 본문 노출을 검사한다.
-요청이 실패하면 고정 Hermes가 원고 본문과 사진을 진단 파일에 남길 수 있다. 본문 없는 writer의 운영 연결은 하지 않기로 했고(2026-10-13) 이 위험을 감수한다. upstream 추적은 [#518](https://github.com/jon890/fos-assistant/issues/518)이 갖는다.
+요청이 실패하면 고정 Hermes가 원고 본문과 사진을 진단 파일에 남길 수 있다. 이 위험을 감수한다. 본문 없는 writer 는 운영에 연결하지 않은 채 2026-12-02 에 지웠고, 공식 설정 추적은 [본문 없는 요청 진단](../../../../hermes/docs/hermes-contract.md#본문-없는-요청-진단)과 [#518](https://github.com/jon890/fos-assistant/issues/518)이 갖는다.
 private transport와 preview snapshot 서비스는 합성 원고로 검증한다. 원고 최초 MCP 생성과 승인, 공개 preview API도 구현되어 있으며 실제 네이버 저장은 운영 capability를 켠 뒤의 범위다.
 
 ### 플러그인의 예약 job 시작과 조회

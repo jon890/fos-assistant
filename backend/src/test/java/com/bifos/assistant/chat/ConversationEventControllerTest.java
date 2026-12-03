@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.conversation.application.MessagePages;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -64,6 +67,12 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @BackendIntegrationTest
 class ConversationEventControllerTest {
+
+    @Autowired
+    ResultDeliveryRecorder resultDeliveries;
+
+    @Autowired
+    MessagePages messagePages;
 
     private static final String COMMAND = "python3 run.py";
     private static final String SWITCHED_TO = "example-provider/example-model-small";
@@ -181,17 +190,7 @@ class ConversationEventControllerTest {
             .andReturn()
             .getResponse();
         MockHttpServletResponse running = MockMvcBuilders.standaloneSetup(new ChatController(
-            chat,
-            currentUser,
-            new UserDisplayNameService(users),
-            null,
-            access,
-            new ChatEventStreams(Duration.ofSeconds(20)),
-            mock(ModelTierService.class),
-            List.of(),
-            mock(SourceReadSummaries.class),
-            new AutoTurnNoticeStatuses(List.of()),
-            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry, mock(NotificationService.class)))
+            chat, currentUser, null, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), List.of(), conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build()
             .perform(get("/api/v1/chat/conversations/{id}/running", dadsConversation))

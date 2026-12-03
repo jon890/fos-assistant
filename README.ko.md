@@ -77,7 +77,7 @@ Nous Research 의 [Hermes Agent](https://github.com/NousResearch/hermes-agent) �
 - **자기 것이다.** 에이전트가 쓰는 도구와 기억, 대화가 쓰는 모델 단계를 그 사람이 정한다.
 - **이 비서가 사용자에 대한 장기 지식의 기준 원본이다.** 에이전트는 허용된 collection 만 읽고, 모든 항목의 제목과 본문은 암호화해 저장한다.
 
-범용 플러그인은 이 저장소의 `hermes/connectors/` 에 두고 여기서 유지보수한다([ADR-064](hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)).
+범용 플러그인은 이 저장소의 `connectors/` 에 두고 여기서 유지보수한다([ADR-064](hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)).
 지금 있는 플러그인은 아래와 같다.
 
 - **Gmail**: 메일과 필터를 찾고 읽는 것은 묻지 않고 하고, 초안 만들기와 보내기와 답장, 라벨 관리와 필터 변경은 승인한 뒤에만 한다. 메일을 휴지통으로 옮기거나 지우지 않는다.
@@ -279,16 +279,16 @@ hermes/bundle.sh --out <디렉터리> --mcp-url <Control Plane MCP 주소>
 
 ### 플러그인 기여
 
-범용 플러그인은 `hermes/connectors/<id>/` 디렉터리 하나다. 플러그인을 더하는 PR 은 아래를 갖춘다.
+범용 플러그인은 `connectors/<id>/` 디렉터리 하나다. 플러그인을 더하는 PR 은 아래를 갖춘다.
 
 - `schema: 2` 인 `assistant.json`. MCP 서버가 내는 도구를 모두 선언하고, 도구마다 위험도와 그 까닭을 플러그인 문서에 적는다.
 - 쓰는 호출은 승인을 받는다. 데이터를 계정 밖의 사람에게 보내는 도구는 `"grant": false` 도 선언해 호출마다 사람이 승인한다. 사용자 데이터를 지우는 도구는 열지 않는다. Gmail 필터처럼 다시 만들 수 있는 설정을 지우는 도구는 매번 승인받는다.
 - 비밀값은 `fields` 에 선언한 환경 변수로만 받고, 동작하는 가장 작은 OAuth scope 나 권한을 쓴다.
 - MCP 서버는 TypeScript 로 쓰고 의존성까지 검사와 패키징 때 Bun 용 JavaScript 파일 하나로 묶는다. 생성된 실행 파일은 커밋하지 않는다. 전용 테스트는 소스 옆에 두고 실제 서비스를 흉내 낸 로컬 대역으로 돌린다.
-- `hermes/connectors/<id>/README.md` 의 설정 안내와 `.github/CODEOWNERS` 의 소유자 한 줄.
+- `connectors/<id>/README.md` 의 설정 안내와 `.github/CODEOWNERS` 의 소유자 한 줄.
 
-`hermes/tests/test_connectors_contract.py` 가 `hermes/connectors/` 아래 디렉터리를 모두 찾아 계약을 본다. 새 플러그인은 더하는 순간 검사 대상이 된다.
-자세한 안내는 [`hermes/connectors/README.md`](hermes/connectors/README.md) 에 있고, 따라 할 본보기는 [`hermes/connectors/gmail/`](hermes/connectors/gmail) 이다.
+`hermes/tests/test_connectors_contract.py` 가 `connectors/` 아래 디렉터리를 모두 찾아 계약을 본다. 새 플러그인은 더하는 순간 검사 대상이 된다.
+자세한 안내는 [`connectors/README.md`](connectors/README.md) 에 있고, 따라 할 본보기는 [`connectors/gmail/`](connectors/gmail) 이다.
 
 ## 라이선스
 

@@ -70,7 +70,53 @@ final class ConnectorCatalogDecoder {
             oauth(item, fields, standard),
             ConnectorUseCase.read(item.get("use_cases")),
             ConnectorScheduledTask.read(item.get("scheduled_tasks")),
-            readable && schema(schema) == SCHEMA_DECLARING ? briefing(item.get("briefing")) : null);
+            readable && schema(schema) == SCHEMA_DECLARING ? briefing(item.get("briefing")) : null,
+            startUseCase(item),
+            needsShell(item.get("agent_skills")),
+            transport(item));
+    }
+
+
+    /** {@code start_use_case} 가 가리키는 사례다. 대시보드가 검사했지만 같은 항목의 사례에서 다시 찾고, 없으면 null 이다. */
+    private static ConnectorUseCase startUseCase(JsonNode item) {
+        String id = text(item, "start_use_case");
+        if (id == null) {
+            return null;
+        }
+        return ConnectorUseCase.read(item.get("use_cases")).stream()
+            .filter(found -> found.id().equals(id))
+            .findFirst()
+            .orElse(null);
+    }
+
+
+    /**
+     * 에이전트용 스킬 가운데 셸 env 를 요구하는 것이 있는가(ADR-20261201 / specialist-sandbox). 모양이 틀리면 거짓이고 카탈로그의
+     * 나머지는 그대로 읽는다.
+     */
+    private static boolean needsShell(JsonNode agentSkills) {
+        if (agentSkills == null || !agentSkills.isArray()) {
+            return false;
+        }
+        for (JsonNode skill : agentSkills) {
+            JsonNode env = skill.isObject() ? skill.get("sandbox_env") : null;
+            if (env == null || !env.isArray()) {
+                continue;
+            }
+            for (JsonNode name : env) {
+                if (name.isString() && !name.asString().isBlank()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+
+    /** 아는 방식만 읽는다. 칸이 없거나 모르는 값이면 null 이라 방식을 모르는 것으로 둔다. */
+    private static String transport(JsonNode item) {
+        String value = text(item, "transport");
+        return ConnectorManifest.TRANSPORT_LOCAL.equals(value) || ConnectorManifest.TRANSPORT_REMOTE.equals(value) ? value : null;
     }
 
 
@@ -190,7 +236,7 @@ final class ConnectorCatalogDecoder {
     }
 
 
-    /** manifest 에서 생략할 수 있는 칸의 기본값은 {@code hermes/connectors/README.md} 의 「assistant.json」 과 같다. */
+    /** manifest 에서 생략할 수 있는 칸의 기본값은 {@code connectors/README.md} 의 「assistant.json」 과 같다. */
     private static ConnectorField field(JsonNode field) {
         String key = requiredText(field, "key");
         String label = text(field, "label");
