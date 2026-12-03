@@ -2,17 +2,23 @@ package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
+import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOutcome;
 import com.bifos.assistant.connector.action.application.port.ControlPlaneActionRunner;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.orchestration.application.WorkLogContexts;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -29,9 +35,13 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @RequiredArgsConstructor
 class BrowserPageActRunner implements ControlPlaneActionRunner {
+    /** 승인 카드로 한 화면 조작 단계의 작업 기록 키 앞붙임이다. */
+    static final String KEY_PREFIX = "browser-card:";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserPageActs acts;
+    private final AgentExecutionRepository executions;
+    private final WorkLogContexts contexts;
 
 
     @Override
@@ -48,6 +58,13 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
 
     @Override
     public ControlPlaneActionOutcome run(CurrentUser user, Map<String, String> args) {
+        return run(user, args, null);
+    }
+
+
+    /** 단계마다 승인 줄의 origin 실행으로 작업 기록을 남긴다. 키는 승인 줄 번호다. 승인 줄이 없으면 실행 없는 사용자 맥락으로 남긴다. */
+    @Override
+    public ControlPlaneActionOutcome run(CurrentUser user, Map<String, String> args, ConnectorAction action) {
         Optional<ControlPlaneActionOutcome> refused = BrowserTabRunners.refused(control, user);
         if (refused.isPresent()) {
             return refused.get();
@@ -60,7 +77,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
         }
         PageActResult result;
         try {
-            result = acts.act(user.id(), tab, args.get("screen"), steps.get(), stop);
+            result = acts.act(user.id(), tab, args.get("screen"), steps.get(), stop, log(user, action));
         } catch (ApiException ex) {
             return BrowserTabRunners.held(ex);
         }
@@ -79,7 +96,20 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
             case BROWSER_STOPPED -> ControlPlaneActionOutcome.failed("브라우저가 꺼져 있어 하지 않았어요", "browser_stopped");
             case UNKNOWN_TAB -> ControlPlaneActionOutcome.failed("탭이 없어졌거나 다른 작업이 쓰는 중이라 하지 않았어요", "unknown_tab");
             case BLOCKED_SITE -> ControlPlaneActionOutcome.failed("에이전트가 다루지 않는 사이트라 하지 않았어요", "blocked_site");
+            case NOT_LOGGED -> ControlPlaneActionOutcome.failed((result.done() > 0 ? "조작 " + result.done() + "개를 한 뒤 " : "")
+                + "작업 기록을 남기지 못해 남은 조작을 하지 않았어요. 잠시 뒤 다시 부탁해 주세요", "work_log_unavailable");
         };
+    }
+
+
+    private PageActLog log(CurrentUser user, ConnectorAction action) {
+        if (action == null) {
+            return new PageActLog(new WorkLogContext(user.id(), null, null, null, null), KEY_PREFIX + UUID.randomUUID());
+        }
+        WorkLogContext context = action.originExecutionId() == null ? null
+            : executions.findById(action.originExecutionId()).map(contexts::of).orElse(null);
+        return new PageActLog(context != null ? context : new WorkLogContext(user.id(), action.agentId(), null, null, null),
+            KEY_PREFIX + action.publicId());
     }
 
 

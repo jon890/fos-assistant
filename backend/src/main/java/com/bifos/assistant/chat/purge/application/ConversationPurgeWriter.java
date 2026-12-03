@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.purge.application;
 
+import com.bifos.assistant.worklog.application.WorkLogResults;
 import com.bifos.assistant.chat.purge.application.port.ConversationActionPurge;
 import com.bifos.assistant.chat.purge.application.port.ConversationNativeResultPurge;
 import com.bifos.assistant.chat.purge.application.port.ConversationSuggestionPurge;
@@ -46,6 +47,7 @@ class ConversationPurgeWriter {
     private final ContentDraftRepository drafts;
     private final ContentDraftCreationRequestRepository creationRequests;
     private final ContentDraftRevisionRepository revisions;
+    private final WorkLogResults workLogs;
 
 
     /**
@@ -75,6 +77,8 @@ class ConversationPurgeWriter {
         nativeResults.eraseBodies(conversationId);
         actions.eraseBodies(conversationId, now);
         suggestions.eraseSuggestions(conversationId);
+        // 작업 기록은 줄을 남기고 그 대화에서 생긴 줄의 원문만 지운다(ADR-20261203 / work-log).
+        workLogs.eraseConversation(conversation.publicId());
         return conversations.markPurged(conversationId, now) == 1;
     }
 }

@@ -10,7 +10,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.worklog.application.WorkLogResults;
-import com.bifos.assistant.worklog.application.WorkLogUnavailable;
+import com.bifos.assistant.worklog.domain.WorkLogUnavailable;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.worklog.application.dto.WorkLogEntry;

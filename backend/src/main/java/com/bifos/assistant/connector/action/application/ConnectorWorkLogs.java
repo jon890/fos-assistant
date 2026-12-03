@@ -15,7 +15,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.worklog.application.WorkLogResults;
-import com.bifos.assistant.worklog.application.WorkLogUnavailable;
+import com.bifos.assistant.worklog.domain.WorkLogUnavailable;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.worklog.application.dto.WorkLogEntry;

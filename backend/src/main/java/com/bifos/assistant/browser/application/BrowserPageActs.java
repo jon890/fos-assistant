@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
@@ -15,7 +16,15 @@ import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
+import com.bifos.assistant.worklog.application.WorkLogResults;
+import com.bifos.assistant.worklog.application.WorkLogWriter;
+import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
+import com.bifos.assistant.worklog.domain.type.WorkLogKind;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -26,6 +35,7 @@ import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 사람이 승인한 화면 묶음 조작(누르기와 글자 넣기)을 그 사용자의 탭 하나에서 한다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음
@@ -40,6 +50,8 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class BrowserPageActs {
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
     private final BrowserTabControl tabs;
     private final CdpTargets targets;
     private final CdpConnector connector;
@@ -47,6 +59,8 @@ public class BrowserPageActs {
     private final BrowserHumanHold holds;
     private final BrowserUsage usage;
     private final UserBrowserService browsers;
+    private final WorkLogWriter workLogs;
+    private final WorkLogResults workLogResults;
 
 
     /**
@@ -54,10 +68,11 @@ public class BrowserPageActs {
      *
      * @param screen 승인 때의 승인 지문({@link PageRead#screen(List)})
      * @param stop 모든 단계 뒤에 사람에게 넘길 사람만 할 단추가 있는가
+     * @param log 단계마다 실행 직전에 남길 작업 기록의 맥락(ADR-20261203 / work-log)
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      * @throws IllegalStateException CDP 에 닿지 못했거나 식이 실패했다
      */
-    public PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop) {
+    public PageActResult act(Long userId, String tabId, String screen, List<PageStep> steps, boolean stop, PageActLog log) {
         if (holds.held(userId)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
@@ -77,7 +92,7 @@ public class BrowserPageActs {
             if (!readable.test(page.get().url())) {
                 return new PageActResult(PageActStatus.BLOCKED_SITE, 0);
             }
-            PageActResult result = run(userId, browser, page.get(), new Approved(screen, steps, stop), readable);
+            PageActResult result = run(userId, browser, page.get(), new Approved(screen, steps, stop, log), readable);
             browsers.touch(userId);
             return result;
         }
@@ -178,8 +193,8 @@ public class BrowserPageActs {
     }
 
 
-    /** 승인 때의 승인 지문과 단계, 끝에 넘길지다. */
-    private record Approved(String screen, List<PageStep> steps, boolean stop) {
+    /** 승인 때의 승인 지문과 단계, 끝에 넘길지, 작업 기록의 맥락이다. */
+    private record Approved(String screen, List<PageStep> steps, boolean stop, PageActLog log) {
     }
 
 
@@ -222,7 +237,23 @@ public class BrowserPageActs {
                 if (element.isEmpty() || Boolean.TRUE.equals(element.get().get("human_only"))) {
                     return new PageActResult(done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
                 }
-                Performed performed = perform(connection, context, ref.get(), step, element.get());
+                Long logged;
+                try {
+                    logged = logBefore(approved.log(), done, now.site(), step, element.get().get("label"));
+                } catch (RuntimeException ex) {
+                    // 작업 기록을 남기지 못한 단계는 하지 않는다(스펙 open-agent-tools DECISION30)
+                    return new PageActResult(PageActStatus.NOT_LOGGED, done);
+                }
+                Performed performed;
+                try {
+                    performed = perform(connection, context, ref.get(), step, element.get());
+                } catch (RuntimeException ex) {
+                    workLogResults.settle(logged, WorkLogResult.UNKNOWN);
+                    throw ex;
+                }
+                // 식이 요소를 찾지 못했으면 아무것도 하지 않았다. 문단 사이에 글이 비었으면 일부가 들어가 결과를 모른다
+                workLogResults.settle(logged, performed == Performed.OK ? WorkLogResult.DONE
+                    : performed == Performed.CHANGED ? WorkLogResult.FAILED : WorkLogResult.UNKNOWN);
                 if (performed != Performed.OK) {
                     return new PageActResult(performed == Performed.CLEARED ? PageActStatus.EDITOR_CLEARED
                         : done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
@@ -243,6 +274,34 @@ public class BrowserPageActs {
             }
             throw new IllegalStateException("page act failed", ex);
         }
+    }
+
+
+    /**
+     * 쓰기 단계 하나를 실행 직전에 작업 기록에 남긴다(ADR-20261203 / work-log). 요약은 호스트와 단계 종류뿐이고, 누른 요소 이름과 넣은 글은 가린 뒤
+     * 원문에만 둔다(설계 open-agent-tools DECISION2). 키는 맥락의 키와 0부터 센 단계 번호다.
+     *
+     * @return 작업 기록 줄 번호
+     * @throws RuntimeException 기록하지 못했을 때. 그 단계를 하지 않는다
+     */
+    private Long logBefore(PageActLog log, int index, String host, PageStep step, Object label) {
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put("action", step.action().name().toLowerCase(Locale.ROOT));
+        raw.put("label", label == null ? "" : String.valueOf(label));
+        if (step.typing()) {
+            raw.put("text", step.text());
+        }
+        if (step.option() != null) {
+            raw.put("option", step.option());
+        }
+        String target = host == null || host.isBlank() ? "내 브라우저" : host;
+        String verb = switch (step.action()) {
+            case CLICK -> "누르기를 했다";
+            case TYPE -> "글자를 넣었다";
+            case SELECT -> "고르기를 했다";
+        };
+        return workLogs.record(new WorkLogEntry(log.context(), WorkLogKind.BROWSER, target, target + " 에서 " + verb, log.keyPrefix() + ":" + index,
+            ToolDetailRedactor.redactArguments(JSON.writeValueAsString(raw)))).id();
     }
 
 

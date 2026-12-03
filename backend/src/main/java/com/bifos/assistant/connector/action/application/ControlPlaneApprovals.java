@@ -77,7 +77,7 @@ public class ControlPlaneApprovals {
     /**
      * 첫 트랜잭션의 결과다. 끝난 동작이면 {@code view} 만 있고, 트랜잭션 밖에서 돌 동작이면 실행기와 인자가 있다.
      */
-    private record Begun(ConnectorActionView view, ControlPlaneActionRunner runner, Map<String, String> args) {
+    private record Begun(ConnectorActionView view, ControlPlaneActionRunner runner, Map<String, String> args, ConnectorAction action) {
     }
 
 
@@ -135,7 +135,7 @@ public class ControlPlaneApprovals {
         }
         ControlPlaneActionOutcome outcome;
         try {
-            outcome = begun.runner().run(user, begun.args());
+            outcome = begun.runner().run(user, begun.args(), begun.action());
         } catch (RuntimeException ex) {
             // 승인은 이미 커밋됐다. 예외를 내보내면 줄이 EXECUTING 으로 남으므로 실패로 끝내 사용자가 다시 요청하게 한다.
             log.warn("control plane action failed actionId={} tool={} kind={}", actionId, begun.runner().toolName(), ex.getClass().getSimpleName());
@@ -172,14 +172,14 @@ public class ControlPlaneApprovals {
         if (args.isPresent() && runner.isPresent() && runner.get().outsideTransaction()) {
             // 상태만 커밋한다. 결과를 적는 트랜잭션이 사건을 낸다.
             actions.save(action);
-            return new Begun(null, runner.get(), args.get());
+            return new Begun(null, runner.get(), args.get(), action);
         }
         // 실행기의 저장소 예외는 잡지 않는다. 이 트랜잭션이 되돌림으로 표시돼 실패로 적어도 커밋되지 않는다.
         // 그대로 내보내 승인 전체를 되돌리고 카드는 기다리는 채로 남긴다. 사용자는 다시 승인할 수 있다.
         ControlPlaneActionOutcome outcome = args.isEmpty() || runner.isEmpty()
             ? ControlPlaneActionOutcome.failed(UNREADABLE)
-            : runner.get().run(user, args.get());
-        return new Begun(record(action, outcome, now), null, null);
+            : runner.get().run(user, args.get(), action);
+        return new Begun(record(action, outcome, now), null, null, null);
     }
 
 

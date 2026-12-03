@@ -1,5 +1,12 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.worklog.application.WorkLogResults;
+import com.bifos.assistant.worklog.application.WorkLogWriter;
+import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
+import com.bifos.assistant.worklog.domain.entity.WorkLog;
+import com.bifos.assistant.worklog.domain.type.WorkLogKind;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
+import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -9,8 +16,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageClick;
@@ -26,6 +35,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -52,11 +62,16 @@ class BrowserPageActsTest {
     private static final String MOVING = ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"link\",\"label\":\"%s\"}]");
     private static final String OK = "{\"result\":{\"value\":{\"ok\":true,\"url\":\"" + URL + "\"}}}";
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final PageActLog LOG = new PageActLog(new WorkLogContext(OWNER, null, null, null, null), "browser-card:test");
 
     private final FakeCdp cdp = new FakeCdp();
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
     private final BrowserRuntime runtime = mock(BrowserRuntime.class);
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final WorkLogWriter workLogs = mock(WorkLogWriter.class);
+    private final WorkLogResults workLogResults = mock(WorkLogResults.class);
+    private final List<WorkLogEntry> logged = new ArrayList<>();
+    private final List<Integer> sentBeforeLog = new ArrayList<>();
     private final AtomicReference<Runnable> kick = new AtomicReference<>();
     private final AtomicBoolean heldDuring = new AtomicBoolean();
     private volatile String readValue;
@@ -98,7 +113,44 @@ class BrowserPageActsTest {
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
         BrowserTabControl tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, cdp, agentTabs,
             (userId, tab, since) -> false, holds, new BrowserUsage(), new BrowserSiteBlocks(groupSettings, users), new BrowserLoginHold());
-        acts = new BrowserPageActs(tabs, cdp, cdp, agentTabs, holds, new BrowserUsage(), mock(UserBrowserService.class));
+        acts = new BrowserPageActs(tabs, cdp, cdp, agentTabs, holds, new BrowserUsage(), mock(UserBrowserService.class), workLogs, workLogResults);
+        when(workLogs.record(any())).thenAnswer(call -> {
+            logged.add(call.getArgument(0));
+            sentBeforeLog.add(commands().size());
+            WorkLog row = mock(WorkLog.class);
+            when(row.id()).thenReturn(100L + logged.size());
+            return row;
+        });
+    }
+
+
+    @Test
+    @DisplayName("단계마다 그 단계의 명령을 보내기 전에 작업 기록을 남기고 끝나면 결과를 채운다. 요약에는 넣은 글이 없고 원문에만 있다")
+    void logsEachStepBeforeSending() {
+        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
+
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 2));
+        assertThat(sentBeforeLog).as("기록할 때마다 앞 단계의 명령만 나가 있다").containsExactly(0, 1);
+        assertThat(logged).extracting(WorkLogEntry::sourceKey).containsExactly("browser-card:test:0", "browser-card:test:1");
+        assertThat(logged).extracting(WorkLogEntry::kind).containsOnly(WorkLogKind.BROWSER);
+        assertThat(logged.getFirst().summary()).isEqualTo("booking.example.com 에서 글자를 넣었다").doesNotContain("홍길동");
+        assertThat(logged.getFirst().raw()).contains("홍길동");
+        assertThat(logged.get(1).summary()).isEqualTo("booking.example.com 에서 누르기를 했다");
+        verify(workLogResults).settle(101L, WorkLogResult.DONE);
+        verify(workLogResults).settle(102L, WorkLogResult.DONE);
+    }
+
+
+    @Test
+    @DisplayName("작업 기록을 남기지 못하면 그 단계부터 하지 않는다")
+    void stopsWhenLogFails() {
+        when(workLogs.record(any())).thenThrow(new IllegalStateException("work log"));
+
+        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false);
+
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.NOT_LOGGED, 0));
+        assertThat(commands()).isEmpty();
+        assertThat(cdp.sent("Input.insertText")).isEmpty();
     }
 
 
@@ -183,12 +235,12 @@ class BrowserPageActsTest {
             {"ref":"e2","kind":"button","label":"담기"},
             {"ref":"e3","kind":"button","label":"담기"},
             {"ref":"e4","kind":"button","label":"담기"}]""");
-        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
         // 이름이 같은 요소가 여럿이면 다른 영역의 글이 바뀌어도 그 번호의 요소를 믿지 않는다
         readValue = read(twins.replace("소식 1", "소식 2"));
-        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
         readValue = read(twins);
-        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.DONE, 1));
+        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.DONE, 1));
     }
 
 
@@ -199,7 +251,7 @@ class BrowserPageActsTest {
         String approved = screen(ELEMENTS, steps);
         readValue = read(ELEMENTS.replace("]", ",\n{\"ref\":\"e4\",\"kind\":\"button\",\"label\":\"다음\"}]"));
 
-        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
     }
 
 
@@ -220,9 +272,9 @@ class BrowserPageActsTest {
         String approved = screen(ELEMENTS, steps);
 
         readValue = read(ELEMENTS, URL + "?step=2", DOCUMENT);
-        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
         readValue = read(ELEMENTS, URL, "1764374460000.25");
-        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
         assertThat(cdp.sent("Input.insertText")).isEmpty();
     }
 
@@ -324,13 +376,13 @@ class BrowserPageActsTest {
     void refusesHeldUnknownAndBlocked() {
         when(groupSettings.read(1L, BrowserSiteBlocks.KEY)).thenReturn(Optional.of("{\"version\":1,\"sites\":[\"kbstar.com\"]}"));
         when(holds.held(OWNER)).thenReturn(true);
-        assertThatThrownBy(() -> acts.act(OWNER, "T1", "s", List.of(PageStep.click("e2")), false))
+        assertThatThrownBy(() -> acts.act(OWNER, "T1", "s", List.of(PageStep.click("e2")), false, LOG))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         when(holds.held(OWNER)).thenReturn(false);
 
-        assertThat(acts.act(OWNER, "NOPE", "s", List.of(PageStep.click("e2")), false).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
+        assertThat(acts.act(OWNER, "NOPE", "s", List.of(PageStep.click("e2")), false, LOG).status()).isEqualTo(PageActStatus.UNKNOWN_TAB);
         cdp.pages.add(new CdpTarget("BANK", "은행", "https://obank.kbstar.com/"));
-        assertThat(acts.act(OWNER, "BANK", "s", List.of(PageStep.click("e2")), false).status()).isEqualTo(PageActStatus.BLOCKED_SITE);
+        assertThat(acts.act(OWNER, "BANK", "s", List.of(PageStep.click("e2")), false, LOG).status()).isEqualTo(PageActStatus.BLOCKED_SITE);
         assertThat(cdp.attached).isEmpty();
     }
 
@@ -388,10 +440,10 @@ class BrowserPageActsTest {
         String approved = screen(on, steps);
 
         readValue = read(on.replace("true}", "false}"));
-        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
+        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0));
         assertThat(commands()).isEmpty();
         readValue = read(on);
-        assertThat(acts.act(OWNER, "T1", approved, steps, false)).isEqualTo(new PageActResult(PageActStatus.DONE, 1));
+        assertThat(acts.act(OWNER, "T1", approved, steps, false, LOG)).isEqualTo(new PageActResult(PageActStatus.DONE, 1));
     }
 
 
@@ -504,7 +556,7 @@ class BrowserPageActsTest {
 
     /** 그 요소 목록의 화면에서 승인한 단계를 지금 화면에서 한다. */
     private PageActResult act(String approvedElements, List<PageStep> steps, boolean stop) {
-        return acts.act(OWNER, "T1", screen(approvedElements, steps), steps, stop);
+        return acts.act(OWNER, "T1", screen(approvedElements, steps), steps, stop, LOG);
     }
 
 
