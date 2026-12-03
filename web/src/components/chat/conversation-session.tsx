@@ -13,6 +13,7 @@ import {
   delegationLabels,
 } from "./skill-command";
 import { useStarterSuggestions } from "./use-starter-suggestions";
+import { chosenAssistantName } from "@/lib/assistant-name";
 import { useShellTitle } from "@/components/shell/app-shell";
 import { useShellChatPurpose } from "@/components/shell/chat-chrome";
 import { useUseCaseHandoff } from "./use-use-case-handoff";
@@ -111,8 +112,14 @@ export function ConversationSession(props: ConversationSessionProps) {
     turns.length === 0 &&
     !sending &&
     outgoing === null;
-  // 기본 대화의 휴대폰 위 막대는 에이전트 이름 대신 앱 이름과 비서 얼굴이다(warm-companion 스펙 REQ9, chat-service-connection 스펙 DECISION44).
-  useShellTitle(room || startScreen ? null : (selectedAgent ?? null));
+  // 기본 대화의 휴대폰 위 막대는 비서 얼굴과, 이름을 짓기 전이면 앱 이름, 지었으면 그 이름이다(warm-companion 스펙 REQ9, agent-avatar 스펙 DECISION6, DECISION24).
+  useShellTitle(
+    room
+      ? chosenAssistantName(currentConversation?.agentName)
+      : startScreen
+        ? null
+        : (selectedAgent ?? null),
+  );
   useShellChatPurpose(currentConversation?.purpose ?? null);
   const currentAgent = agentMissing
     ? undefined

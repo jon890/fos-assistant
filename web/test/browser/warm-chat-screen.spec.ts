@@ -175,7 +175,7 @@ test("답이 도는 동안 작업 과정은 청록 알약 한 줄이고 누르�
   }
 });
 
-test("휴대폰 기본 대화 위 막대에 얼굴과 앱 이름이 있고 골라진 탭에만 알약이 있으며 입력창은 떠 있는 둥근 상자다", async ({ page }, testInfo) => {
+test("휴대폰 기본 대화 위 막대에 얼굴과 비서 이름이 있고 골라진 탭에만 알약이 있으며 입력창은 떠 있는 둥근 상자다", async ({ page }, testInfo) => {
   await openRoom(page, testInfo);
   const shell = page.getByTestId("composer-shell");
   await expect(shell).toHaveCSS("border-top-left-radius", "28px");
@@ -198,7 +198,10 @@ test("휴대폰 기본 대화 위 막대에 얼굴과 앱 이름이 있고 골�
   const header = page.getByRole("banner").first();
   const face = header.getByTestId("assistant-face");
   await expect(face).toBeVisible();
-  await expect(header.getByTestId("top-bar-title")).toHaveText(APP_NAME);
+  // 검사용 기본 비서는 이름을 지어 두어 앱 이름 대신 그 이름이 얼굴 뒤에 보인다(agent-avatar spec DECISION24).
+  // 이름을 짓기 전("비서")이면 앱 이름인 것은 test/node/assistant-name.test.ts 가 본다.
+  await expect(header.getByTestId("top-bar-title")).not.toHaveText(APP_NAME);
+  await expect(header.getByTestId("top-bar-title")).not.toBeEmpty();
   const faceBox = (await face.boundingBox())!;
   const titleBox = (await header.getByTestId("top-bar-title").boundingBox())!;
   expect(faceBox.x + faceBox.width).toBeLessThanOrEqual(titleBox.x);
@@ -207,7 +210,11 @@ test("휴대폰 기본 대화 위 막대에 얼굴과 앱 이름이 있고 골�
   const links = tabs.getByRole("link");
   await expect(links).toHaveCount(4);
   for (const link of await links.all()) {
-    expect((await link.boundingBox())!.height, "탭 높이").toBeGreaterThanOrEqual(44);
+    const height = (await link.boundingBox())!.height;
+    expect(height, "탭 높이").toBeGreaterThanOrEqual(44);
+    // 초점 테두리가 알약처럼 둥글게 그려지도록 탭 모서리가 둥글다.
+    const radius = await link.evaluate((node) => Number.parseFloat(getComputedStyle(node).borderTopLeftRadius));
+    expect(radius, "탭 모서리").toBeGreaterThanOrEqual(height / 2 - 1);
   }
   await expect(tabs.locator("[data-selected-pill]")).toHaveCount(1);
   const selected = links.filter({ has: page.locator("[data-selected-pill]") });
