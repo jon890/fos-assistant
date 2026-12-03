@@ -68,6 +68,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 | `ConnectorActionController` 승인(`/approve`) | 막음 | 승인한 외부 호출을 시작한다 |
 | `ConnectorActionController` 거절(`/reject`)과 결과 확인(`/acknowledge`) | 막음 | 둘 다 상태를 저장한 뒤 `ConnectorActionSignals.publish` 로 변경 사건을 내고, 그 사건이 부모 대화의 turn 을 열 수 있다. 거절 직후 열리는 turn 은 요청 갈래가 아니라 이어지는 실행 갈래(`admitFollowUp`)가 받는다 |
 | `ConnectorHandoffController` 넘기기의 로그인 요청(`/login`, `/login/done`, `/login/action`, `/login/method`, `/login/retry`) | 막지 않음 | 다섯 모두 열린 로그인 탭에 사람 손을 대신 넣을 뿐 Hermes 실행이나 승인한 외부 호출을 새로 열지 않는다. 넘기기가 닫혀 이어지는 turn 은 이어지는 실행 갈래(`NextTurnDispatcher.tryNext`)가 받는다 |
+| `ConnectorHandoffController` 카드 닫기(`/close`)의 읽기 전용 대화 이어 가기 | 이어지는 실행으로 확인 | 닫은 뒤 같은 대화에서 turn 을 연다. `HandoffLoginContinuation` 이 카드를 닫기 전에 이어지는 실행 갈래(`admitFollowUp`)로 입장권을 받아 이어 가기가 끝날 때까지 쥔다. 끊길 일 없음 뒤면 카드를 닫지 않고 409 로 거절해 카드가 남는다 |
 | `SkillDelegationController` 위임 다시 시도(`POST`) | 막음 | 위임 실행을 연다 |
 | `ProactiveCheckController` 살펴보기 수동 시작(`POST /runs`) | 막음 | 살펴보기 실행을 연다 |
 | `QualityAdminController` 배포 뒤 확인(`POST /checks`), 다시 확인(`POST /checks/{publicId}/retry`), 평가 시작(`POST /evals`) | 막음 | 평가 사용자로 실행을 연다 |
@@ -83,6 +84,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 | 확인되지 않은 중지 | `usage` | `UserExecutionLimiter` 의 원격 끝 기다림(메모리) |
 | 전하지 않은 결과 | `chat` | 끝났지만 부모 대화에 아직 전하지 않은 위임 결과와 승인 결과 가운데 `DelegationWakeService` 가 곧 전할 것. 지운 대화, 꺼진 에이전트, 자동 turn 상한, 실패 뒤 기다림으로 깨우기가 거르는 결과는 저장된 채 재시작에 끊기지 않으므로 세지 않는다. 세면 배포가 늘 접힌다. `DELIVERING` 인 전달은 그 turn 이 열린 turn 과 실행 줄로 잡혀 따로 세지 않는다 |
 | 실행 중인 외부 호출 | `connector` | 승인해 `EXECUTING` 인 호출 |
+| 진행 중인 확인과 평가 | `quality` | `quality_run` 의 `RUNNING` 줄. 배포 뒤 확인과 평가는 시작 요청에 곧바로 답하고 문항을 따로 돌아, 문항 사이에는 실행 줄도 turn 도 없다. 기동할 때 남은 줄을 닫으므로 세어도 배포가 늘 접히지 않는다 |
 | 입장권 | `deploy` | 갈래를 통과했지만 아직 위 원본에 잡히지 않은 시작 |
 
 사람의 승인을 기다리는 `PENDING` 호출과 사람 손을 기다리는 `WAITING` 넘기기는 세지 않는다(스펙 DECISION8). 세다 실패한 원본은 있는 것으로 센다.
