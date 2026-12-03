@@ -256,6 +256,31 @@ test("사람이 풀 화면을 만나면 다음 판매처를 읽지 않고 넘기
   expect(error.handoff).toBeNull();
 });
 
+test("앞 판매처를 읽은 뒤 사람이 풀 화면을 만나면 가격비교 화면을 열지 않아 남긴 탭을 닫지 않는다", async () => {
+  let compared = false;
+  const captcha = () => {
+    throw new ToolError("NAVER_SHOPPING_CAPTCHA", {
+      need: "captcha",
+      tab: "T1",
+    });
+  };
+  const { read, seen } = reader({ [A]: store(A, {}), [B]: captcha });
+  const offer = await prepareOffer(
+    ENV,
+    { title: "합성 두유", sellers: [A, B, C], compare_url: CATALOG },
+    {
+      read,
+      detail: (async () => {
+        compared = true;
+        throw new Error("열지 않는다");
+      }) as unknown as OfferDeps["detail"],
+    },
+  );
+  expect(seen).toEqual([A, B]);
+  expect(compared).toBe(false);
+  expect(offer.sellers.map((seller) => seller.url)).toEqual([A]);
+});
+
 test("시간 예산이 지나면 남은 판매처와 가격비교 화면을 읽지 않는다", async () => {
   let compared = false;
   const slow = (async (_cdp: string, url: string) => {

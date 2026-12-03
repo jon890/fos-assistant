@@ -219,6 +219,8 @@ export async function prepareOffer(
     const others: OfferOther[] = [];
     const missing = new Set<string>();
     let firstError: unknown = null;
+    // 사람이 풀 화면을 만났으면 가격비교 화면도 열지 않는다. 새 탭을 열면 사람에게 남긴 탭이 닫힌다.
+    let stopped = false;
     let title: string | null = null;
     let image: string | null = null;
     for (const url of input.sellers) {
@@ -247,11 +249,19 @@ export async function prepareOffer(
           error instanceof MissingFields
             ? new ToolError("NAVER_SHOPPING_PAGE_CHANGED")
             : error;
-        if (stopsReading(error)) break;
+        if (stopsReading(error)) {
+          stopped = true;
+          break;
+        }
       }
     }
     stage = "compare";
-    if (input.compare_url !== null && sellers.length > 0 && inBudget()) {
+    if (
+      input.compare_url !== null &&
+      sellers.length > 0 &&
+      !stopped &&
+      inBudget()
+    ) {
       try {
         const catalog = await (deps.detail ?? productDetail)(
           env,
