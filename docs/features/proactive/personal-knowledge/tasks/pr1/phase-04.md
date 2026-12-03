@@ -28,13 +28,15 @@ Control Plane MCP 에 두 도구를 더하고, 기억 지침에 개인 지식 �
 
 ### 1. `mcp/application/McpKnowledgeTools.java` 신규
 
-정의 두 개와 처리. `document_key` 는 `[a-z0-9][a-z0-9-]{0,127}`, 제목 200자, 본문 20000자. 판정은 `McpCaptureJudge`, 저장은 `KnowledgeDocuments`. 결과 글은 결과마다 한 줄이다.
+정의 두 개와 처리. `document_key` 는 `[a-z0-9][a-z0-9-]{0,127}`, 제목 200자, 본문 12000자(문서 API 와 같다). 판정은 `McpCaptureJudge`, 저장은 `KnowledgeDocuments`. 결과 글은 결과마다 한 줄이다.
 
 ### 2. `mcp/presentation/McpKnowledgeCalls.java` 신규, `McpController`, `McpToolCatalog` 수정
 
 ### 3. `WithheldToolContent` 의 지식 도구, `HermesRunEventStream` 이 그 판정을 쓴다
 
 ### 4. `MemoryInstructions` 에 개인 지식 단락
+
+`# 개인 지식` 절을 `# 기억` 뒤에 둔다. 가짜 Hermes 가 지침 절을 제목으로 빼므로 `MODEL_GUIDE_HEADERS` 에 그 제목을 더한다. phase 01 의 이동이 깬 `fake-hermes-controls.test.ts` 의 상수 자리도 여기서 고친다.
 
 ### 5. `memory/application/KnowledgeLinks.java` 신규, `McpToolService.readMemory` 가 덧붙인다
 
@@ -53,7 +55,8 @@ Control Plane MCP 에 두 도구를 더하고, 기억 지침에 개인 지식 �
 ## 검증
 
 ```bash
-cd backend && ./gradlew test --tests '*McpKnowledgeToolTest' --tests '*McpMemoryRememberToolTest' --tests '*McpMemoryToolTest' --tests '*HermesRunEventStream*' --tests '*WithheldToolContent*'
+node --test test/e2e/unit/fake-hermes-controls.test.ts
+cd backend && ./gradlew test --tests '*McpKnowledgeToolTest' --tests '*McpToolCatalogTest' --tests '*McpToolServiceTest' --tests '*McpMemoryRememberToolTest' --tests '*McpMemoryToolTest' --tests '*HermesRunEventStream*' --tests '*WithheldToolContent*'
 ```
 
 ## 변경 파일
@@ -71,3 +74,10 @@ cd backend && ./gradlew test --tests '*McpKnowledgeToolTest' --tests '*McpMemory
 | `backend/src/main/java/com/bifos/assistant/hermes/infra/HermesRunEventStream.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/mcp/McpKnowledgeToolTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/mcp/application/McpToolCatalogTest.java` | 수정 (생성자와 도구 목록) |
+| `backend/src/test/java/com/bifos/assistant/mcp/application/McpToolServiceTest.java` | 수정 (생성자) |
+| `backend/src/test/java/com/bifos/assistant/chat/ArtifactMcpValidationTest.java` | 수정 (생성자) |
+| `backend/src/test/java/com/bifos/assistant/mcp/McpContentDraftSnapshotsTest.java` | 수정 (생성자) |
+| `backend/src/test/java/com/bifos/assistant/mcp/McpMemoryToolTest.java` | 수정 (도구 목록) |
+| `test/e2e/fake-hermes/scenario-fixtures.ts` | 수정 (가짜 Hermes 가 빼는 지침 제목에 `# 개인 지식`) |
+| `test/e2e/unit/fake-hermes-controls.test.ts` | 수정 (기억 지침 상수의 자리) |

@@ -23,6 +23,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactWriteRequest;
 import com.bifos.assistant.chat.artifact.application.ArtifactWriteService;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
+import com.bifos.assistant.memory.application.KnowledgeLinks;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.port.EmbeddingUnavailableException;
 import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
@@ -75,6 +76,7 @@ class McpToolServiceTest {
         mock(AgentConnectorBindings.class),
         mock(McpFollowUpTools.class),
         mock(McpToolCatalog.class),
+        mock(KnowledgeLinks.class, invocation -> ""),
         Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
     private final AgentExecution parent = mock(AgentExecution.class);
     private McpCaller caller;
@@ -154,7 +156,7 @@ class McpToolServiceTest {
             memories, QueryEmbedder.disabled(), artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
-            mock(McpToolCatalog.class), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
+            mock(McpToolCatalog.class), mock(KnowledgeLinks.class, invocation -> ""), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
 
         String text = resultText(service.listAgents(caller));
 
@@ -182,7 +184,7 @@ class McpToolServiceTest {
             memories, QueryEmbedder.disabled(), artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
-            mock(McpToolCatalog.class), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
+            mock(McpToolCatalog.class), mock(KnowledgeLinks.class, invocation -> ""), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
 
         String text = resultText(service.listAgents(caller));
 
@@ -223,6 +225,7 @@ class McpToolServiceTest {
             mock(AgentConnectorBindings.class),
             mock(McpFollowUpTools.class),
                 mock(McpToolCatalog.class),
+            mock(KnowledgeLinks.class, invocation -> ""),
             Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
     }
 
