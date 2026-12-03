@@ -653,6 +653,9 @@ function startControlPlane(
       ASSISTANT_DATA_ENCRYPTION_ACTIVE_KEK_ID: "test-kek-1",
       // 검사는 같은 사용자로 짧은 시간에 플러그인을 여러 번 부른다. 기본값 10회에 걸리지 않게 올린다.
       ASSISTANT_CONNECTOR_CALLS_PER_MINUTE: "1000",
+      // 실제 대시보드처럼 방식을 아는 카탈로그면 로컬 플러그인은 값 받기 주소로 붙는다. 그 주소를 이 중계 주소에서 만든다.
+      // 비면 바인딩 설치가 값 받기 주소를 만들지 못해 실패한다. 대역은 이 주소를 부르지 않는다.
+      ASSISTANT_BROWSER_GATEWAY_BASE_URL: `http://127.0.0.1:${CONTROL_PLANE_PORT}/internal/browser-gateway`,
       HERMES_PROFILE_KEY_DIR: keyDir,
       // 기본값이 없어 주지 않으면 기동하지 못한다. 실행마다 만든 임시 디렉터리 아래에 둔다.
       ASSISTANT_ATTACHMENT_ROOT: attachmentRoot,
