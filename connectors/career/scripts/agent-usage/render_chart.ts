@@ -14,7 +14,7 @@ export type RenderChartDependencies = {
 /** 노트북의 사용량 파일에서 읽는다. 커리어 Backend 를 부르지 않는다. */
 async function listFileSnapshots(): Promise<UsageTokens[]> {
   const snapshots = readUsageFile(resolveUsageFilePath(process.env, os.homedir()));
-  return snapshots.map(({ month, claudeTokens, codexTokens }) => ({ month, claudeTokens, codexTokens }));
+  return snapshots;
 }
 
 export async function renderChartCommand(
