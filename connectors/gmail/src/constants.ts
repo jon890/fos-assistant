@@ -1,4 +1,4 @@
-export const MINIMUM_BUN_VERSION = [1, 3, 14] as const;
+export const MINIMUM_BUN_VERSION = [1, 4, 5] as const;
 export const PROXY_ENVIRONMENT_KEYS = [
   "HTTP_PROXY",
   "HTTPS_PROXY",

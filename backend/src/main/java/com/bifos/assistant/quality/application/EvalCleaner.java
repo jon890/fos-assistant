@@ -54,6 +54,7 @@ class EvalCleaner {
     private final ArtifactVaultService vault;
     private final DeployCheckCleaner deployCheckCleaner;
     private final EvalRuns evalRuns;
+    private final QualityRunSlot slot;
     private final QualityRunRepository runs;
     private final EvaluationUserService evaluationUsers;
     private final LiveProperties<QualityProperties> properties;
@@ -194,10 +195,14 @@ class EvalCleaner {
     }
 
 
-    /** 하루 한 번 비우기가 끝나지 않은 평가를 다시 비우고, 보관 기간이 지난 실패·남긴 문항의 대화를 지운 뒤 링크를 비운다. 줄과 숫자는 남는다. */
+    /**
+     * 하루 한 번 비우기가 끝나지 않은 평가를 다시 비우고, 그래도 정리 기한이 지나 실행 슬롯을 쥔 줄은 격리한다. 보관 기간이 지난 실패·남긴 문항의 대화를 지운 뒤
+     * 링크를 비운다. 줄과 숫자는 남는다.
+     */
     @Scheduled(cron = "${assistant.quality.cleanup-cron}")
     void sweep() {
         recleanFinished();
+        slot.isolateExpired();
         Instant before = clock.instant().minus(properties.current().linkRetention());
         for (QualityRunStatus status : List.of(QualityRunStatus.PASSED, QualityRunStatus.FAILED)) {
             for (QualityRun run : runs.findByKindAndStatusAndStartedAtBefore(QualityRunKind.EVAL, status, before)) {

@@ -1,0 +1,171 @@
+package com.bifos.assistant.connector.secret.infra;
+
+import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
+import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
+import java.io.IOException;
+import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 칸 있는 원격 플러그인의 원격 서버에 값과 함께 붙어 마지막 목록을 받는다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격
+ * 중계」 의 마지막 목록). 등록, 연결 확인, 옮기기가 부른다. 로그에는 플러그인 id 와 까닭 낱말만 남긴다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class RemoteMcpProbe implements ConnectorRelayProbe {
+    /** 마지막 목록을 받을 때 알리는 protocol 버전이다. 서버가 다른 버전으로 답하면 그 버전을 쓴다. */
+    public static final String PROTOCOL_VERSION = "2025-06-18";
+    /** {@code relay_tools} 칸({@code TEXT})에 들어가는 바이트 수의 상한이다. */
+    static final int SNAPSHOT_MAX_BYTES = 65_535;
+    private static final Duration SNAPSHOT_TIMEOUT = Duration.ofSeconds(30);
+    private static final int TOOL_PAGES = 5;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final RemoteMcpTransport transport;
+
+
+    /**
+     * 칸 있는 원격 플러그인의 원격 서버에 값과 함께 붙어 {@code initialize} 결과와 {@code tools/list} 결과를 받는다. {@code nextCursor} 는
+     * {@value #TOOL_PAGES} 쪽까지 이어 받는다. 원격 session 이 있으면 끝에 닫는다.
+     */
+    @Override
+    public Optional<String> snapshot(String connectorId, ConnectorRemote remote, Map<String, String> values) {
+        Optional<Map<String, String>> credentials = remote == null ? Optional.empty() : RemoteMcpTransport.credentialHeaders(remote, values);
+        if (credentials.isEmpty()) {
+            log.warn("connector {} relay snapshot failed: missing_values", connectorId);
+            return Optional.empty();
+        }
+        String session = null;
+        try {
+            ObjectNode initialize = request("fos-relay-initialize", "initialize");
+            initialize.putObject("params").put("protocolVersion", PROTOCOL_VERSION).putObject("capabilities");
+            ((ObjectNode)initialize.get("params")).putObject("clientInfo").put("name", "fos-connector-relay").put("version", "1");
+            JsonNode initialized;
+            try (RemoteMcpReply reply = post(remote, credentials.get(), null, null, initialize)) {
+                initialized = result(reply, "fos-relay-initialize");
+                session = reply.sessionId();
+            }
+            String version = initialized.path("protocolVersion").isString() ? initialized.get("protocolVersion").asString() : PROTOCOL_VERSION;
+            ObjectNode notice = JSON.createObjectNode().put("jsonrpc", "2.0").put("method", "notifications/initialized");
+            try (RemoteMcpReply reply = post(remote, credentials.get(), session, version, notice)) {
+                reply.body().readNBytes(RemoteMcpTransport.MESSAGE_MAX_BYTES);
+            }
+            JsonNode tools = tools(remote, credentials.get(), session, version);
+            ObjectNode snapshot = JSON.createObjectNode().put("v", 1);
+            snapshot.set("initialize", initialized);
+            snapshot.set("tools", tools);
+            String text = JSON.writeValueAsString(snapshot);
+            if (text.getBytes(StandardCharsets.UTF_8).length > SNAPSHOT_MAX_BYTES) {
+                throw new RemoteMcpFailure("too_large");
+            }
+            return Optional.of(text);
+        } catch (RemoteMcpFailure ex) {
+            log.warn("connector {} relay snapshot failed: {}", connectorId, ex.getMessage());
+            return Optional.empty();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        } catch (IOException | RuntimeException ex) {
+            log.warn("connector {} relay snapshot failed: {}", connectorId, ex instanceof HttpTimeoutException ? "timeout" : "transport");
+            return Optional.empty();
+        } finally {
+            close(remote, credentials.get(), session);
+        }
+    }
+
+
+    private JsonNode tools(ConnectorRemote remote, Map<String, String> credentials, String session, String version)
+        throws IOException, InterruptedException, RemoteMcpFailure {
+        ObjectNode merged = null;
+        String cursor = null;
+        for (int page = 0; page < TOOL_PAGES; page++) {
+            String id = "fos-relay-tools-" + page;
+            ObjectNode list = request(id, "tools/list");
+            if (cursor != null) {
+                list.putObject("params").put("cursor", cursor);
+            }
+            JsonNode result;
+            try (RemoteMcpReply reply = post(remote, credentials, session, version, list)) {
+                result = result(reply, id);
+            }
+            if (!result.path("tools").isArray()) {
+                throw new RemoteMcpFailure("malformed");
+            }
+            if (merged == null) {
+                merged = (ObjectNode)result.deepCopy();
+            } else {
+                ((ArrayNode)merged.get("tools")).addAll((ArrayNode)result.get("tools"));
+            }
+            merged.remove("nextCursor");
+            cursor = result.path("nextCursor").isString() ? result.get("nextCursor").asString() : null;
+            if (cursor == null) {
+                return merged;
+            }
+        }
+        throw new RemoteMcpFailure("too_many_pages");
+    }
+
+
+    private RemoteMcpReply post(ConnectorRemote remote, Map<String, String> credentials, String session, String version, JsonNode body)
+        throws IOException, InterruptedException, RemoteMcpFailure {
+        Map<String, String> headers = new LinkedHashMap<>(credentials);
+        headers.put("Content-Type", "application/json");
+        headers.put("Accept", RemoteMcpTransport.ACCEPT);
+        if (session != null) {
+            headers.put(RemoteMcpTransport.SESSION_HEADER, session);
+        }
+        if (version != null) {
+            headers.put(RemoteMcpTransport.PROTOCOL_HEADER, version);
+        }
+        RemoteMcpReply reply = transport.send("POST", remote.url(), headers, JSON.writeValueAsBytes(body), SNAPSHOT_TIMEOUT);
+        if (reply.status() / 100 != 2) {
+            reply.close();
+            throw new RemoteMcpFailure("status_" + reply.status());
+        }
+        return reply;
+    }
+
+
+    /** 답의 {@code result} 다. 오류 응답이면 실패다. */
+    private static JsonNode result(RemoteMcpReply reply, String id) throws RemoteMcpFailure {
+        JsonNode message = RemoteMcpTransport.message(reply, id);
+        if (!message.path("result").isObject()) {
+            throw new RemoteMcpFailure("rpc_error");
+        }
+        return message.get("result");
+    }
+
+
+    /** 원격 session 을 닫는다. 실패해도 결과에 영향을 주지 않는다. */
+    private void close(ConnectorRemote remote, Map<String, String> credentials, String session) {
+        if (session == null) {
+            return;
+        }
+        Map<String, String> headers = new LinkedHashMap<>(credentials);
+        headers.put(RemoteMcpTransport.SESSION_HEADER, session);
+        try (RemoteMcpReply reply = transport.send("DELETE", remote.url(), headers, null, SNAPSHOT_TIMEOUT)) {
+            reply.body().readNBytes(RemoteMcpTransport.MESSAGE_MAX_BYTES);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | RuntimeException ex) {
+            // 원격 서버가 session 을 스스로 만료한다.
+        }
+    }
+
+
+    private static ObjectNode request(String id, String method) {
+        return JSON.createObjectNode().put("jsonrpc", "2.0").put("id", id).put("method", method);
+    }
+}

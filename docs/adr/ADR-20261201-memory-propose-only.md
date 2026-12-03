@@ -1,4 +1,4 @@
-## ADR-20261201 / memory-propose-only: 기억 도구의 「제안만」 은 바로 저장을 낮추기만 하고, 맡긴 일의 기억 기록은 결과를 받은 비서 답에 보인다
+## ADR-20261201 / memory-propose-only: 기억 도구의 `propose_only` 는 바로 저장을 제안으로 낮추기만 하고, 맡긴 일이 남긴 기억 기록은 결과를 받은 비서 답 아래에 보인다
 
 - **status**: `accepted`
 - Date: 2026-12-01

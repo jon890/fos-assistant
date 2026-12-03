@@ -35,9 +35,9 @@ async function createConversation(page: Page, text: string) {
   expect(created.ok()).toBeTruthy();
   const conversationId = ((await created.json()) as { conversationId: string })
     .conversationId;
-  const messages = (await (
-    await page.request.get(`/api/chat/conversations/${conversationId}/messages`)
-  ).json()) as { role: string; executionId: number | null }[];
+  const { messages } = (await (
+    await page.request.get(`/api/chat/conversations/${conversationId}/messages/page`)
+  ).json()) as { messages: { role: string; executionId: number | null }[] };
   const executionId = messages.find(
     (message) => message.role === "ASSISTANT",
   )?.executionId;
@@ -185,7 +185,33 @@ test("맡긴 일에 딸린 승인은 대화 안 카드에 그리고 「맡긴 �
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
 });
 
-test("카드가 달린 답이 대화 안에 보이지 않으면 그 카드의 승인은 패널에 남고 수는 한 건이다", async ({ page }) => {
+test("승인 알림으로 들어오면 위로 밀린 맡긴 일 카드 안의 승인으로 간다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 520 });
+  const { conversationId, executionId } = await createConversation(page, `카드 안 승인 진입 ${Date.now()}`);
+  // 뒤에 답을 더 쌓아 카드가 달린 첫 답을 화면 위로 밀어낸다.
+  for (let index = 0; index < 4; index += 1) {
+    const sent = await page.request.post("/api/chat", {
+      data: { conversationId, text: `뒤 물음 ${index}`, agentCode: "browser" },
+    });
+    expect(sent.ok()).toBeTruthy();
+  }
+  const actionId = "0f0e0d0c-0b0a-4908-8706-0504030201ff";
+  await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
+    route.fulfill({ json: [{ ...directApproval(actionId, executionId), title: "메모 쓰기" }] }),
+  );
+  await routeTasks(page, conversationId, () => [
+    card(executionId, "NEEDS_ACTION", { approvalIds: [actionId] }),
+  ]);
+  await page.goto(`/chat/${conversationId}?todo=open`);
+
+  const inCard = page.locator('[data-testid="task-card"]:not([data-in-panel])').getByTestId("approval-card");
+  await expect(inCard).toHaveCount(1);
+  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+  await expect(inCard).toBeInViewport();
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+});
+
+test("카드가 달린 답이 대화 안에 보이지 않으면 그 카드의 승인은 대화 맨 아래에 보이고 수는 한 건이다", async ({ page }) => {
   const { conversationId, executionId } = await createConversation(page, `숨은 답 ${Date.now()}`);
   const actionId = "0f0e0d0c-0b0a-4908-8706-0504030201bb";
   await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
@@ -217,8 +243,102 @@ test("카드가 달린 답이 대화 안에 보이지 않으면 그 카드의 �
 
   await expect(page.locator('[data-testid="task-card"]:not([data-in-panel])')).toHaveCount(0);
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
+  // 패널을 열지 않아도 대화 맨 아래 목록에 보인다(사용자 2026-12-03).
+  await expect(
+    page.getByTestId("message-scroll").getByTestId("approval-list").getByTestId("approval-card"),
+  ).toHaveCount(1);
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+});
+
+/** 맡긴 일 카드 없이 비서가 바로 부른 승인 줄이다. `rootExecutionId` 가 그 줄을 띄운 답의 실행 번호다. */
+function directApproval(actionId: string, rootExecutionId: number) {
+  return {
+    actionId,
+    connectorId: "fos-assistant",
+    toolName: "browser_page_act",
+    title: "브라우저 화면 조작",
+    risk: "WRITE",
+    status: "PENDING",
+    argsJson: JSON.stringify({ page: "편집기", steps: "본문 넣기" }),
+    resultText: null,
+    errorCode: null,
+    createdAt: "2026-12-03T10:31:11Z",
+    expiresAt: "2026-12-04T10:31:11Z",
+    grantAllowed: false,
+    hiddenArgs: false,
+    rootExecutionId,
+  };
+}
+
+test("맡긴 일 카드가 없는 답이 띄운 승인은 패널을 열지 않아도 그 답 바로 아래에 보이고, 위 막대 한 줄을 누르면 그 카드로 간다", async ({ page }) => {
+  // 운영 회귀(2026-12-03): 비서가 넘기기 없이 바로 부른 승인은 맡긴 일 카드가 없어 패널에만 그려져 대화에서 보이지 않았다.
+  const { conversationId, executionId } = await createConversation(page, `바로 부른 승인 ${Date.now()}`);
+  const actionId = "0f0e0d0c-0b0a-4908-8706-0504030201cc";
+  await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
+    route.fulfill({ json: [directApproval(actionId, executionId)] }),
+  );
+  await routeTasks(page, conversationId, () => []);
+  await page.goto(`/chat/${conversationId}`);
+
+  const answerApprovals = page.getByTestId("message-scroll").getByTestId("answer-approvals");
+  await expect(answerApprovals.getByTestId("approval-card")).toHaveCount(1);
+  await expect(answerApprovals.getByTestId("approval-card")).toContainText("브라우저 화면 조작");
+  // 답 바로 아래다. 대화 맨 아래 목록에는 다시 그리지 않는다.
+  const follows = await answerApprovals.evaluate((element) => {
+    const answer = [...document.querySelectorAll('[data-testid="assistant-message"]')].at(-1);
+    return answer ? Boolean(answer.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) : false;
+  });
+  expect(follows).toBe(true);
+  await expect(page.getByTestId("approval-list")).toHaveCount(0);
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+
+  const line = progressLine(page);
+  await expect(line).toHaveText("확인할 일 1건");
+  await page.getByTestId("message-scroll").evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await line.click();
+  // 패널을 열지 않고 대화 안의 그 카드로 간다.
+  await expect(answerApprovals.getByTestId("approval-card")).toBeInViewport();
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+});
+
+test("답 아래 승인을 승인해 실행 중이 되어도 카드는 그 답 아래에 남는다", async ({ page }) => {
+  // 승인 응답에는 그 줄을 띄운 루트가 없다. 앞 값을 지키지 않으면 카드가 대화 맨 아래로 옮겨 간다.
+  const { conversationId, executionId } = await createConversation(page, `승인 뒤 자리 ${Date.now()}`);
+  const actionId = "0f0e0d0c-0b0a-4908-8706-0504030201ee";
+  const pending = directApproval(actionId, executionId);
+  await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
+    route.fulfill({ json: [pending] }),
+  );
+  await page.route(`**/api/connector-actions/${actionId}/approve`, (route: Route) =>
+    route.fulfill({ json: { ...pending, status: "EXECUTING", rootExecutionId: null } }),
+  );
+  await routeTasks(page, conversationId, () => []);
+  await page.goto(`/chat/${conversationId}`);
+
+  const answerApprovals = page.getByTestId("message-scroll").getByTestId("answer-approvals");
+  await answerApprovals.getByTestId("approval-approve").click();
+  await expect(answerApprovals.getByTestId("approval-card")).toHaveAttribute("data-status", "EXECUTING");
+  await expect(page.getByTestId("approval-list")).toHaveCount(0);
+});
+
+test("승인을 띄운 답이 아직 받지 않은 앞 기록이면 승인은 대화 맨 아래에 보인다", async ({ page }) => {
+  const { conversationId, executionId } = await createConversation(page, `앞 기록 승인 ${Date.now()}`);
+  const actionId = "0f0e0d0c-0b0a-4908-8706-0504030201dd";
+  await page.route(`**/api/chat/conversations/${conversationId}/connector-actions`, (route: Route) =>
+    route.fulfill({ json: [directApproval(actionId, executionId + 999_999)] }),
+  );
+  await routeTasks(page, conversationId, () => []);
+  await page.goto(`/chat/${conversationId}`);
+
+  await expect(
+    page.getByTestId("message-scroll").getByTestId("approval-list").getByTestId("approval-card"),
+  ).toHaveCount(1);
+  await expect(page.getByTestId("answer-approvals")).toHaveCount(0);
   await todoEntry(page).click();
-  await expect(page.getByTestId("approval-list").getByTestId("approval-card")).toHaveCount(1);
+  // 패널의 「할 일」 탭에는 승인 카드를 다시 그리지 않는다.
+  await expect(page.getByTestId("todo-tab-todo").getByTestId("approval-card")).toHaveCount(0);
 });
 
 test("휴대폰 폭에서 카드의 작은 단추는 보이는 크기는 그대로 두고 누르는 높이가 44px 이상이다", async ({ page }, testInfo) => {
@@ -369,6 +489,11 @@ test("그만두기는 확인 창을 거치고, 취소하면 부르지 않고 확
   await page.getByRole("menuitem", { name: "그만두기" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("이 일을 그만둘까요?");
+  // 결정이 둘뿐인 확인 창은 두 단추가 같은 폭이다(warm-companion 스펙 REQ6).
+  const cancelBox = await dialog.getByRole("button", { name: "취소" }).boundingBox();
+  const stopBox = await dialog.getByRole("button", { name: "그만두기" }).boundingBox();
+  expect(Math.abs(cancelBox!.width - stopBox!.width)).toBeLessThanOrEqual(1);
+  expect(cancelBox!.x).toBeLessThan(stopBox!.x);
   await dialog.getByRole("button", { name: "취소" }).click();
   await expect(dialog).toHaveCount(0);
   expect(calls).toHaveLength(0);

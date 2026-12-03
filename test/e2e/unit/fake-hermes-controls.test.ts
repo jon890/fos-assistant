@@ -12,6 +12,7 @@ import {
 } from "../fake-hermes/scenario-fixtures.ts";
 
 const RESPONSE_GUIDE = "# 답변 형식\n\n표 형식 안내";
+const RESULT_BLOCK_GUIDE = "# 정리된 결과\n\n결과 블록 안내\n<result title=\"예시\">\n<item value=\"1원\">항목</item>\n</result>";
 const TOOL_CALL_GUIDE = "# 도구 호출\n\n로컬 MCP 도구 단건 호출 안내";
 const TOOL_FAILURE_GUIDE = "# 도구가 실패했을 때\n\n다른 방법을 해 본 뒤에 묻는 안내\n둘째 줄";
 const APPROVAL_CARD_GUIDE = "# 승인 카드\n\n[승인 대기] 판정 글 안내\n둘째 줄";
@@ -38,22 +39,27 @@ const VERIFY_BEFORE_ANSWER = new URL(
   "../../../backend/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java",
   import.meta.url,
 );
+const RESULT_BLOCK = new URL(
+  "../../../backend/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java",
+  import.meta.url,
+);
 const APPROVAL_CARD = new URL(
   "../../../backend/src/main/java/com/bifos/assistant/context/application/ApprovalCardInstructions.java",
   import.meta.url,
 );
 
-test("답변 형식 뒤의 도구 호출과 도구 실패, 승인 카드, 서비스 개념 목록, 기억 지침을 빼고 Memory 본문을 보존한다", () => {
-  const instructions = [RESPONSE_GUIDE, TOOL_CALL_GUIDE, TOOL_FAILURE_GUIDE, APPROVAL_CARD_GUIDE, SERVICE_CONCEPTS_GUIDE, MEMORY_GUIDE, MEMORY_BODY].join("\n\n");
+test("답변 형식 뒤의 정리된 결과와 도구 호출, 도구 실패, 승인 카드, 서비스 개념 목록, 기억 지침을 빼고 Memory 본문을 보존한다", () => {
+  const instructions = [RESPONSE_GUIDE, RESULT_BLOCK_GUIDE, TOOL_CALL_GUIDE, TOOL_FAILURE_GUIDE, APPROVAL_CARD_GUIDE, SERVICE_CONCEPTS_GUIDE, MEMORY_GUIDE, MEMORY_BODY].join("\n\n");
 
   assert.equal(withoutResponseGuide(instructions), MEMORY_BODY);
 });
 
 test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상수의 제목과 순서가 같다", () => {
-  // ContextAssembler 는 답변 형식(AnswerFormatInstructions), 도구 호출, 도구 실패, 승인 카드, 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 기억을 이 순서로 잇는다.
+  // ContextAssembler 는 답변 형식(AnswerFormatInstructions), 정리된 결과(ResultBlockInstructions), 도구 호출, 도구 실패, 승인 카드, 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 기억을 이 순서로 잇는다.
   // 같은 이름 SECTION 이 여러 파일에 있으므로 (파일, 상수) 짝의 차례로 절 제목을 모은다.
   const parts: [URL, string][] = [
     [ANSWER_FORMAT, "RESPONSE_INSTRUCTIONS"],
+    [RESULT_BLOCK, "SECTION"],
     [CONTEXT_ASSEMBLER, "TOOL_CALL_INSTRUCTIONS"],
     [TOOL_FAILURE, "SECTION"],
     [APPROVAL_CARD, "SECTION"],
@@ -103,7 +109,7 @@ test("실측·공식 출처·기간과 한 메시지 답 지침을 포함한 검
   assert.ok(block, "검색 지침 상수를 찾지 못했다");
   const search = block[1]!.split("\n").map((line) => line.trim()).join("\n").trim();
   const date = "오늘은 2026년 11월 18일 수요일이다(한국 시간).";
-  const instructions = [RESPONSE_GUIDE, TOOL_CALL_GUIDE, APPROVAL_CARD_GUIDE, search, MEMORY_GUIDE, MEMORY_BODY, "다시 생성 지시", date].join("\n\n");
+  const instructions = [RESPONSE_GUIDE, RESULT_BLOCK_GUIDE, TOOL_CALL_GUIDE, APPROVAL_CARD_GUIDE, search, MEMORY_GUIDE, MEMORY_BODY, "다시 생성 지시", date].join("\n\n");
 
   assert.equal(withoutResponseGuide(withoutTurnDate(instructions)), `${MEMORY_BODY}\n\n다시 생성 지시`);
   assert.equal(withoutTurnDate(date), "");

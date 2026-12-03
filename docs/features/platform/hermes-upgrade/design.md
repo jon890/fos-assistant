@@ -251,7 +251,7 @@ writer 설치 경계(helper 시그니처와 code, lazy forward, 세 호출부, �
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION9, 이 문서 DECISION1 | 재기동 정리 | [ADR-061](../../../../backend/docs/adr/ADR-061-재기동-때-남은-실행은-hermes-에-물어-정하고-도는-실행에는-다시-붙는다.md) 의 Hermes 답 표에 `unknown` 줄과 해제를 더한다(PR1) | ADR-061 |
+| 스펙 DECISION9, 이 문서 DECISION1 | 재기동 정리 | [ADR-061](../../../../backend/docs/adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 의 Hermes 답 표에 `unknown` 줄과 해제를 더한다(PR1) | ADR-061 |
 | 스펙 DECISION8, 이 문서 DECISION4 | 승인 경계 | [ADR-20261008 / execute-code-unattended](../../../../hermes/docs/adr/ADR-20261008-execute-code-unattended.md) 에 셸 위험 명령을 fos-ctx 가 먼저 막는다는 줄을 더한다(PR2) | `hermes/docs/hermes-contract.md` 의 「`execute_code` 의 승인 판정」 |
 
 ## PR3: 기준 버전 전환 뒤 호환 제거

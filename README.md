@@ -84,7 +84,7 @@ They are:
 - **Toss Securities**: it reads your own holdings, quotes, buying power, order history and conditional orders, along with sectors, rankings and market indicators. It places or cancels only regular orders you approve, one at a time, and never modifies orders or creates conditional orders. One connection attaches to a single agent that has an execution space.
 
 A plugin for a service that only one household or organization uses, such as the household account book attached today, stays in its own repository.
-The Career plugin is the one exception: it is specific to this service, yet it lives here under `connectors/career/`. It reads your GitHub profile README and your Wanted résumé and updates them after you approve, and its skills help you prepare job applications ([`docs/features/connectors/connector/README.md`](docs/features/connectors/connector/README.md), [Hermes ADR index](hermes/docs/adr/INDEX.md)).
+The Career plugin is the one exception: it is specific to this service, yet it lives here under `connectors/career/`. It reads your GitHub profile README and your Wanted résumé and updates them after you approve, and its skills help you prepare job applications ([`docs/features/connectors/connector/README.md`](docs/features/connectors/connector/README.md), [Career ADR index](connectors/career/docs/adr/INDEX.md)).
 When a service opens its own MCP server, its repository's plugin is attached as a remote MCP plugin. Financial Workbench works this way: it reads investment decisions and evidence chains, and writes only the trade records and proposals you approve. Attach it to the same agent as Toss Securities to see your holdings next to the reasons you bought them ([ADR-20261026 / remote-mcp-plugin](hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)).
 Growing the set of general-purpose plugins is where the work is headed. It is not done yet.
 
@@ -136,7 +136,7 @@ Adding a user is a single decision by an administrator, and it must not slow any
 - **Reply to a message.** Pick a message or a picture in the conversation and reply to it, and the assistant answers with that in view ([`docs/features/chat/chat-reference/README.md`](docs/features/chat/chat-reference/README.md)).
 - **Photos, pictures, and HTML results.** Attach photos for an agent to read. Ask for a picture and the assistant draws it in the answer, using photos it found on the web as a reference when that helps. Open the HTML pages an agent produces in a side panel; scripts in those pages do not run ([`docs/features/chat/attachment/README.md`](docs/features/chat/attachment/README.md), [`docs/features/chat/generated-image/README.md`](docs/features/chat/generated-image/README.md), [`docs/features/chat/agent-found-image/README.md`](docs/features/chat/agent-found-image/README.md)).
 - **Your files.** Files the assistant made for you are kept in "My files", and you can open the files in an agent's working folder ([`docs/features/agent/workspace/README.md`](docs/features/agent/workspace/README.md)).
-- **Run tree and cost.** Every run is recorded, including the ones that fail. Open a run to see its tool calls and child runs as a tree. Runs made on a subscription are also shown converted to API prices, so an administrator can compare settings. The price table is refreshed once a day ([`docs/features/agent/execution/README.md`](docs/features/agent/execution/README.md), [ADR-004](backend/docs/adr/ADR-004-구독제에서도-api-가격으로-환산해-보인다.md), [ADR-20261201 / pricing-sync](backend/docs/adr/ADR-20261201-pricing-sync.md)).
+- **Run tree and cost.** Every run is recorded, including the ones that fail. Open a run to see its tool calls and child runs as a tree. Runs made on a subscription are also shown converted to API prices, so an administrator can compare settings. The price table is refreshed once a day ([`docs/features/agent/execution/README.md`](docs/features/agent/execution/README.md), [ADR-004](backend/docs/adr/ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md), [ADR-20261201 / pricing-sync](backend/docs/adr/ADR-20261201-pricing-sync.md)).
 
 ### Plugins and approval
 
@@ -232,13 +232,12 @@ One family actually uses it, and that is the only deployment so far.
 
 ### Requirements
 
-Java, Node.js, pnpm, and Bun versions are pinned in [`.tool-versions`](.tool-versions) at the repository root, and CI reads the same file.
+Java, Node.js, pnpm, Bun, and Python versions are pinned in [`.tool-versions`](.tool-versions) at the repository root, and CI reads the same file.
 Run `mise install` (or `asdf install`) in the repository root to match them.
 
 | Tool | Version |
 | --- | --- |
-| Java, Node.js, pnpm, Bun | [`.tool-versions`](.tool-versions) |
-| Python | 3.14 (for the Hermes plugin tests) |
+| Java, Node.js, pnpm, Bun, Python | [`.tool-versions`](.tool-versions). Python runs the Hermes plugin tests and only its major.minor is pinned |
 | Hermes Agent | the version in `HERMES_VERSION` of [`hermes/tests/hermes_contract.py`](hermes/tests/hermes_contract.py) |
 
 ### See the whole flow without a server

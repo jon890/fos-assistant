@@ -1,0 +1,7 @@
+{
+  "vault": "c1",
+  "connector": "demo-notes",
+  "client_id": "Iv1.example",
+  "client_secret": "client-secret-example",
+  "refresh_token": "refresh-token-example"
+}

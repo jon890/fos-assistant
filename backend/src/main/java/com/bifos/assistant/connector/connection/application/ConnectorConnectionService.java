@@ -51,13 +51,11 @@ import tools.jackson.databind.JsonNode;
 /**
  * 커넥터 카탈로그와 사용자별 연결의 등록, 확인, 해제를 맡는다(ADR-043, ADR-083).
  *
- * <p>연결은 사용자와 커넥터마다 하나이고 에이전트를 만들지 않는다. 칸 값의 원본은 연결 줄의 암호문 칸이고
- * ({@link ConnectorSecretStore}), 에이전트에는 {@link ConnectorBindingService} 가 바인딩으로 붙인다. 값을 바꾸거나 해제하면 붙은 바인딩마다 그
- * profile 을 다시 쓰거나 뗀다.
+ * <p>연결은 사용자와 커넥터마다 하나이고 에이전트를 만들지 않는다. 칸 값의 원본은 연결 줄의 암호문 칸이고({@link ConnectorSecretStore}),
+ * 에이전트에는 {@link ConnectorBindingService} 가 바인딩으로 붙인다. 값을 바꾸거나 해제하면 붙은 바인딩마다 그 profile 을 다시 쓰거나 뗀다.
  *
- * <p>서비스의 이름, env 이름, MCP 서버 이름을 갖지 않는다. 모두 대시보드가 내는 manifest 에서 꺼낸다. 카탈로그는 요청마다
- * 다시 읽는다. 운영자가 목록을 바꾸면 바로 반영되어야 하고 호출이 드물기 때문이다. 순서와 실패 처리는
- * {@code docs/features/connectors/connector/README.md} 의 「설치와 실패 처리」 가 갖는다.
+ * <p>서비스의 이름, env 이름, MCP 서버 이름을 갖지 않는다. 모두 대시보드가 내는 manifest 에서 꺼낸다. 카탈로그는 요청마다 다시 읽는다.
+ * 운영자가 목록을 바꾸면 바로 반영되어야 하고 호출이 드물기 때문이다. 순서와 실패 처리는 {@code docs/features/connectors/connector/README.md} 의 「설치와 실패 처리」 가 갖는다.
  */
 @Service
 public class ConnectorConnectionService {
@@ -80,21 +78,19 @@ public class ConnectorConnectionService {
 
     /**
      * 연결 확인의 앞 트랜잭션이 본 것이다. 확인 도구를 부를지 정한다.
-     *
-     * @param vault 확인 도구가 값을 읽을 보관 파일. 값이 보관 파일에 없거나 해제된 연결이면 null
+     * @param vault 확인할 연결의 이름. 값이 암호문 칸에 없거나 해제된 연결이면 null 이고 확인 도구를 부르지 않는다
      * @param oauth 단추 연결이면 확인 도구가 토큰을 받을 본 자리. 붙여 넣은 연결이면 null
-     * @param sealed 값이 암호문 칸에 있다. 참이면 {@code vault} 대신 그 값을 본문에 넣어 확인한다
      */
-    private record Prepared(long connectionId, String vault, Instant revision, VaultAccess oauth, boolean sealed) {
+    private record Prepared(long connectionId, String vault, Instant revision, VaultAccess oauth) {
     }
 
     /**
      * 트랜잭션 밖에서 확인한 결과다.
-     *
      * @param failure 확인하지 못한 까닭. 확인했거나 확인할 값이 없었으면 null
      * @param listed 표준 플러그인이 받은 도구 목록. 아니면 null
+     * @param relayTools 칸 있는 원격 플러그인이 받은 마지막 목록. 아니면 null
      */
-    private record CheckResult(boolean verified, ApiException failure, ListedTools listed) {
+    private record CheckResult(boolean verified, ApiException failure, ListedTools listed, String relayTools) {
     }
 
     /** 커밋한 설치 입력과, 커밋한 뒤에 알릴 실패를 담은 연결 확인의 결과다. */
@@ -135,8 +131,8 @@ public class ConnectorConnectionService {
     /**
      * 카탈로그의 커넥터와 그것에 대한 내 상태다. env 이름과 도구 이름은 여기서 빠진다.
      *
-     * <p>카탈로그에서 빠졌지만 아직 해제하지 않은 내 연결은 쓸 수 없는 항목으로 뒤에 덧붙인다. 화면이 해제하러
-     * 들어갈 길을 남기기 위해서다. 선언을 알 수 없으므로 이름은 커넥터 번호이고 칸은 비어 있다.
+     * <p>카탈로그에서 빠졌지만 아직 해제하지 않은 내 연결은 쓸 수 없는 항목으로 뒤에 덧붙인다. 화면이 해제하러 들어갈 길을 남기기 위해서다.
+     * 선언을 알 수 없으므로 이름은 커넥터 번호이고 칸은 비어 있다.
      */
     @Transactional(readOnly = true)
     public List<ConnectorSummary> catalog(CurrentUser user) {
@@ -215,13 +211,12 @@ public class ConnectorConnectionService {
      * 값을 등록하거나 교체한다. 입력 칸이 없는 커넥터는 빈 값을 받는다.
      *
      * <p>확인 도구는 DB 트랜잭션 밖에서 먼저 부른다. 확인 도구가 없는 표준 플러그인은 그 자리에서 MCP 도구 목록을 받고, 저장할 때 받은
-     * 도구와 읽기 표시를 함께 적는다(ADR-20261101 / plugin-without-assistant-json). 최대 10초가 걸려 그동안 DB 연결을 쥐지 않기 위해서다. 통과한
-     * 뒤에만 트랜잭션을 열어 사용자 행을 잠그고 저장한다. 그 사이에 같은 사용자의 다른 요청이 끼어도 잠금 안에서
-     * 행을 다시 읽으므로 상태 전이는 순서대로 적용된다.
+     * 도구와 읽기 표시를 함께 적는다(ADR-20261101 / plugin-without-assistant-json). 최대 10초가 걸려 그동안 DB 연결을 쥐지 않기 위해서다.
+     * 통과한 뒤에만 트랜잭션을 열어 사용자 행을 잠그고 저장한다. 그 사이에 같은 사용자의 다른 요청이 끼어도 잠금 안에서 행을 다시 읽으므로 상태 전이는 순서대로 적용된다.
      *
      * <p>값을 쓰지 못하면 {@code PENDING} 을 커밋한 뒤에 실패를 알린다. 저장 거절은 아무것도 쓰지 않는다. 값을 쓴 뒤에는 연결이 붙은
-     * 바인딩마다 설치를 다시 보낸다. 바인딩 하나가 실패해도 연결은 저장하고 그 바인딩만 {@code PENDING} 이다. 이 메서드에
-     * {@code @Transactional} 을 붙이지 않는다. 붙이면 확인 호출이 트랜잭션 안으로 들어간다.
+     * 바인딩마다 설치를 다시 보낸다. 바인딩 하나가 실패해도 연결은 저장하고 그 바인딩만 {@code PENDING} 이다. 이 메서드에 {@code @Transactional} 을
+     * 붙이지 않는다. 붙이면 확인 호출이 트랜잭션 안으로 들어간다.
      */
     public ConnectionSnapshot register(CurrentUser user, String connectorId, Map<String, String> values) {
         return limiter.call(user.id(), () -> {
@@ -230,17 +225,13 @@ public class ConnectorConnectionService {
             // 저장할 수 없으면 확인 도구를 부르기 전에 끝낸다. 아무것도 쓰지 않는다(스펙 REQ2).
             secrets.requireAvailable();
             ListedTools listed = verifier.values(user.id(), manifest, accepted);
-            // 방식을 알려 주지 않는 옛 대시보드는 본문의 값을 몰라 보관 파일에만 쓰고 낡은 암호문은 지운다. 올리면 옮기기가 감싼다.
-            boolean vault = !manifest.transportKnown();
+            // 칸 있는 원격 플러그인은 중계가 값 없는 목록 요청을 거절당할 때 답할 마지막 목록을 받는다. 중계도 붙지 못하면 쓸 수 없는 연결이다.
+            String relayTools = verifier.relayTools(manifest, accepted);
             return store(user, manifest, connection -> {
-                if (vault) {
-                    connector.putVault(connection.vault(), manifest.id(), accepted);
-                    secrets.clear(connection);
-                } else {
-                    secrets.seal(connection, accepted);
-                }
+                connection.recordRelayTools(relayTools);
+                secrets.seal(connection, accepted);
                 oauth.forget(connection);
-            }, ConnectorValues.stored(manifest, accepted), listed, vault);
+            }, ConnectorValues.stored(manifest, accepted), listed, false);
         });
     }
 
@@ -300,13 +291,21 @@ public class ConnectorConnectionService {
     /**
      * 연결을 해제한다. 붙은 바인딩을 모두 뗀 뒤 단추 연결이면 서비스 쪽 허락 취소를 시도하고 보관 파일을 지운다.
      *
-     * <p>바인딩마다 떼기가 성공하면 그 행을 바로 지운다. 중간에 실패하면 연결을 {@code PENDING} 으로 두고 연결 실패로
-     * 끝낸다. 남은 바인딩의 profile 에는 값이 남아 있고 보관 파일도 그대로다. 다시 해제하면 남은 바인딩부터 이어서 뗀다.
-     * 카탈로그에서 빠진 커넥터도 대시보드가 소유 기록으로 서버와 env를 지운다.
+     * <p>바인딩마다 떼기가 성공하면 그 행을 바로 지운다. 중간에 실패하면 연결을 {@code PENDING} 으로 커밋하고 연결 실패로 끝낸다. 남은 바인딩의
+     * profile 에는 값과 보관 파일이 남고, 다시 해제하면 남은 바인딩부터 뗀다. 카탈로그에서 빠진 커넥터도 대시보드가 소유 기록으로 서버와 env를 지운다.
+     * 갱신이 바뀐 refresh token 을 쓰기 전에 옛 값으로 취소하지 않게, 갱신 잠금을 먼저 잡고 그 안에서 트랜잭션을 연다. 먼저 열면 갱신이 막 쓴 암호문을
+     * 옛 읽기 스냅샷이 가린다. 이 메서드에 {@code @Transactional} 을 붙이지 않는다.
      */
-    @Transactional(noRollbackFor = ConnectorOperationFailure.class)
     public ConnectionSnapshot disconnect(CurrentUser user, String connectorId) {
         Optional<ConnectorManifest> manifest = ConnectorManifests.find(connector, connectorId);
+        long id = requireConnection(user.id(), connectorId, manifest.isPresent()).id();
+        return Optional.ofNullable(oauth.underRefreshLock(id, () -> transactions.execute(s -> disconnectLocked(user, connectorId, manifest))))
+            .orElseThrow(ConnectorOperationFailure::new);
+    }
+
+
+    /** 잠금 안에서 해제한다. 실패하면 {@code PENDING} 을 커밋하도록 null 을 돌려준다. */
+    private ConnectionSnapshot disconnectLocked(CurrentUser user, String connectorId, Optional<ConnectorManifest> manifest) {
         lock(user.id());
         ConnectorConnection connection = requireConnection(user.id(), connectorId, manifest.isPresent());
         Instant now = now();
@@ -327,7 +326,7 @@ public class ConnectorConnectionService {
             ConnectorVerifier.warn(step, connectorId, ex);
             connection.pending(now);
             connections.save(connection);
-            throw new ConnectorOperationFailure();
+            return null;
         }
         oauth.forget(connection);
         connection.disconnected(now);
@@ -338,14 +337,12 @@ public class ConnectorConnectionService {
     /**
      * 보관 파일의 값으로 확인 도구를 부르고, 붙은 바인딩마다 설치와 반영을 맞춘다.
      *
-     * <p>트랜잭션을 나눈다. 먼저 잠금 안에서 연결의 보관 파일 상태와 revision을 읽는다.
-     * 다음으로 트랜잭션 밖에서 확인 도구를 부른다. 단추 연결은 그 전에 토큰을 새로 받고, 받지 못하면 그 오류로 끝낸다. 최대 10초가 걸려 그동안 DB 연결과 사용자 잠금을 쥐지 않는다. 끝으로 다시
+     * <p>트랜잭션을 나눈다. 먼저 잠금 안에서 연결의 보관 파일 상태와 revision을 읽는다. 다음으로 트랜잭션 밖에서 확인 도구를 부른다. 단추 연결은 그 전에 토큰을 새로 받고, 받지 못하면 그 오류로 끝낸다. 최대 10초가 걸려 그동안 DB 연결과 사용자 잠금을 쥐지 않는다. 끝으로 다시
      * 잠그고 revision을 대조해 설치 시작을 커밋한 뒤 트랜잭션 밖에서 바인딩마다 설치를 맞춘다. 이 메서드에 {@code @Transactional} 을 붙이지 않는다.
      *
-     * <p>확인 도구가 실패하면 연결을 {@code PENDING} 으로 커밋하고 공통 어휘의 오류로 끝낸다.
-     * 보관 파일이 없으면 확인할 값이 없다. 카탈로그에 있는 커넥터면 연결을 {@code PENDING} 으로 커밋하고
-     * {@code CONNECTOR_NOT_CONNECTED} 로 끝내 값을 다시 등록하게 한다. 바인딩의 외부 호출이 실패하면 그 바인딩만
-     * {@code PENDING} 으로 커밋하고 연결 실패로 끝낸다.
+     * <p>확인 도구가 실패하면 연결을 {@code PENDING} 으로 커밋하고 공통 어휘의 오류로 끝낸다. 보관 파일이 없으면 확인할 값이 없다. 카탈로그에
+     * 있는 커넥터면 연결을 {@code PENDING} 으로 커밋하고 {@code CONNECTOR_NOT_CONNECTED} 로 끝내 값을 다시 등록하게 한다. 바인딩의 외부 호출이
+     * 실패하면 그 바인딩만 {@code PENDING} 으로 커밋하고 연결 실패로 끝낸다.
      */
     public ConnectionSnapshot check(CurrentUser user, String connectorId) {
         return limiter.call(user.id(), () -> {
@@ -355,7 +352,7 @@ public class ConnectorConnectionService {
                 throw new ConnectorOperationFailure();
             }
             CheckResult outcome = prepared.vault() == null || manifest.isEmpty()
-                ? new CheckResult(false, null, null) : verify(user, manifest.get(), prepared);
+                ? new CheckResult(false, null, null, null) : verify(user, manifest.get(), prepared);
             Checked checked = bindingService.start(() -> recordCheck(user, connectorId, manifest, prepared.revision(), outcome));
             if (checked == null) {
                 throw new ConnectorOperationFailure();
@@ -382,10 +379,8 @@ public class ConnectorConnectionService {
                 throw ConnectorErrors.of(error);
             });
         }
-        ConnectorVerified result = prepared.sealed()
-            ? verifier.sealed(user.id(), manifest, prepared.connectionId(), prepared.oauth() != null)
-            : verifier.vault(user.id(), manifest, prepared.vault(), prepared.oauth());
-        return new CheckResult(result.failure() == null, result.failure(), result.listed());
+        ConnectorVerified result = verifier.sealed(user.id(), manifest, prepared.connectionId(), prepared.oauth() != null);
+        return new CheckResult(result.failure() == null, result.failure(), result.listed(), result.relayTools());
     }
 
 
@@ -394,21 +389,20 @@ public class ConnectorConnectionService {
         lock(user.id());
         ConnectorConnection connection = requireConnection(user.id(), connectorId, known);
         if (connection.status() == ConnectionStatus.DISCONNECTED) {
-            return new Prepared(connection.id(), null, connection.updatedAt(), null, false);
+            return new Prepared(connection.id(), null, connection.updatedAt(), null);
         }
-        boolean sealed = connection.valuesInBody();
+        // 암호문이 없으면 확인할 값이 없다. 보관 파일로 확인하던 옛 갈래는 지웠다(설계 「PR3 원격 중계」).
         return new Prepared(
-            connection.id(), sealed || connection.legacyVault() ? connection.vault() : null, connection.updatedAt(),
-            connection.fields().auth().usesOAuth() ? VaultAccess.CURRENT : null, sealed);
+            connection.id(), connection.valuesInBody() ? connection.vault() : null, connection.updatedAt(),
+            connection.fields().auth().usesOAuth() ? VaultAccess.CURRENT : null);
     }
 
 
     /**
      * 연결 확인의 뒤 트랜잭션이다. 다시 잠그고 확인 결과를 적은 뒤 바인딩마다 설치를 맞춘다.
      *
-     * <p>그 사이 해제됐으면 아무것도 바꾸지 않는다. 확인 도구가 실패했으면 바인딩은 건드리지 않는다. 보관 파일이
-     * 없으면 {@code PENDING} 으로 두고 {@code CONNECTOR_NOT_CONNECTED} 를 돌려준다. 카탈로그에서 빠진 커넥터는
-     * 확인할 수도 다시 등록할 수도 없어 보관 파일이 없어도 오류 없이 {@code PENDING} 이다.
+     * <p>그 사이 해제됐으면 아무것도 바꾸지 않는다. 확인 도구가 실패했으면 바인딩은 건드리지 않는다. 보관 파일이 없으면 {@code PENDING} 으로 두고
+     * {@code CONNECTOR_NOT_CONNECTED} 를 돌려준다. 카탈로그에서 빠진 커넥터는 확인할 수도 다시 등록할 수도 없어 보관 파일이 없어도 오류 없이 {@code PENDING} 이다.
      *
      * <p>표준 플러그인이 도구 목록을 받았으면 그 목록으로 바꾸고, 읽기 표시가 없거나 빠진 도구의 상시 허락을 같은 트랜잭션에서 거둔다.
      */
@@ -427,8 +421,8 @@ public class ConnectorConnectionService {
             return new Checked(List.of(), verifyFailure);
         }
         List<ConnectorBinding> bound = bindings.findByConnectionId(connection.id());
-        if (manifest.isPresent() && !connection.valuesStored()) {
-            // 보관 파일에 확인할 값이 없으니 다시 등록해야 쓸 수 있다.
+        if (manifest.isPresent() && !connection.valuesInBody()) {
+            // 암호문 칸에 확인할 값이 없으니 다시 등록해야 쓸 수 있다.
             // 카탈로그에서 빠진 커넥터는 다시 등록할 수도 없어 아래의 PENDING 으로 오류 없이 끝낸다.
             connection.pending(now);
             return new Checked(
@@ -438,6 +432,9 @@ public class ConnectorConnectionService {
         }
         if (verified) {
             connection.ready(now);
+            if (result.relayTools() != null) {
+                connection.recordRelayTools(result.relayTools());
+            }
             if (result.listed() != null) {
                 connection.recordListedTools(result.listed());
                 approvals.revokeUnmarkedGrants(connection, result.listed(), now);

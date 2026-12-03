@@ -2,6 +2,7 @@ package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -58,12 +59,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -99,6 +102,26 @@ class ConnectorBindingDriftTest {
     private static final ConnectorState INSTALLED = new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND);
     /** manifest 가 바뀌어 그 커넥터 항목만 {@code configured} 가 거짓인 설치 상태다. */
     private static final ConnectorState DRIFTED = new ConnectorState("p", true, false, false, true, HermesConnectorClient.MODE_BIND);
+
+    /** 지금 카탈로그 선언의 금융 보호 해시다. 바인딩 guard 가 이 값과 다르면 낡은 것이다. */
+    private static final String DECLARED_SHA = "b".repeat(64);
+    /** 주문서 준비처럼 금융 보호를 선언한 같은 커넥터다. 바인딩 guard 해시를 대조하게 한다. */
+    private static final ConnectorManifest GUARDED_MANIFEST = new ConnectorManifest(
+        DEMO,
+        "검사용 메모",
+        "",
+        List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)),
+        "list_scopes",
+        "demo",
+        2,
+        List.of(new ConnectorTool("list_scopes", "READ", "none", null, null),
+            new ConnectorTool("prepare", "READ", "none", null, null),
+            new ConnectorTool("fill", "PURCHASE", "always", null, null)),
+        List.of(), null, false, false, null,
+        MAPPER.readTree("""
+            {"protocol":"approval-claim-v2","prepare_tool":"prepare","scope_fields":[],
+             "operations":{"fill":"CREATE"},"kinds":{"fill":"CHECKOUT"}}"""),
+        DECLARED_SHA, null, null);
 
     /** 자동 반영 실패 알림의 본문 조각이다. 문구는 {@code ConnectorBindingAlerts} 가 갖는다. */
     private static final String FAILED_BODY = "자동으로 반영하지 못했어요";
@@ -234,6 +257,35 @@ class ConnectorBindingDriftTest {
         assertThat(alerts.notifyDue()).isZero();
         assertThat(notificationsOf(admin.id())).isEmpty();
         assertThat(output.getAll()).contains("connector " + DEMO + " drifted: NOT_INSTALLED");
+    }
+
+
+    @Test
+    @DisplayName("선언이 바뀐 뒤 바인딩 guard 의 해시가 낡았으면 다시 설치해 새 해시를 쓰고, 해시가 같으면 다시 설치하지 않는다")
+    void reinstallsBindingWhoseGuardHashIsStale(CapturedOutput output) {
+        when(connector.readCatalog()).thenReturn(List.of(GUARDED_MANIFEST, PLAIN_MANIFEST));
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class), any(JsonNode.class)))
+            .thenReturn(new InstallResult(true, false));
+        when(connector.readConnector(agent.hermesProfile(), DEMO)).thenReturn(guarded("c".repeat(64)));
+
+        assertThat(applier.resyncDrifted()).isEqualTo(1);
+
+        ArgumentCaptor<JsonNode> sent = ArgumentCaptor.forClass(JsonNode.class);
+        verify(connector, times(1)).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(),
+            nullable(String.class), sent.capture());
+        assertThat(sent.getValue().path("manifestSha256").stringValue()).isEqualTo(DECLARED_SHA);
+        assertThat(output.getAll()).contains("connector " + DEMO + " drifted: GUARD_STALE");
+
+        // 새 해시로 설치된 바인딩은 어긋나지 않는다.
+        jdbc.update("UPDATE agent_connector_binding SET status = 'READY', restart_required = FALSE,"
+            + " restart_required_since = NULL, apply_due_at = NULL WHERE id = ?", demo.id());
+        clearInvocations(connector);
+        when(connector.readConnector(agent.hermesProfile(), DEMO)).thenReturn(guarded(DECLARED_SHA));
+
+        assertThat(applier.resyncDrifted()).isZero();
+        verify(connector, never())
+            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class), any(JsonNode.class));
+        assertThat(reload(demo).status()).isEqualTo(BindingStatus.READY);
     }
 
 
@@ -587,5 +639,14 @@ class ConnectorBindingDriftTest {
     private AppUser user(UserRole role) {
         String suffix = UUID.randomUUID().toString();
         return users.save(AppUser.of("drift-" + suffix + "@example.com", suffix, GROUP, role));
+    }
+
+
+    /** 설치는 반영됐고 바인딩 guard 가 그 해시로 실린 설치 상태다. 대시보드는 해시가 다르면 지원 확인을 묻지 않고 pending 이다. */
+    private ConnectorState guarded(String manifestSha256) {
+        JsonNode guard = MAPPER.createObjectNode().put("protocol", "approval-claim-v2").put("state", "pending")
+            .put("bindingId", demo.id().toString()).put("connectionId", "1")
+            .put("connectionUpdatedAt", "2026-12-03T00:00:00Z").put("manifestSha256", manifestSha256);
+        return new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND, guard, false);
     }
 }

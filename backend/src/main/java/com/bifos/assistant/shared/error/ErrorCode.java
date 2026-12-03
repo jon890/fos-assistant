@@ -281,6 +281,12 @@ public enum ErrorCode {
      * <p>실행 줄에 남는 이름이기도 하다.
      */
     MODEL_PROVIDER_UNREADABLE(HttpStatus.SERVICE_UNAVAILABLE),
+    /** 관리자가 그 개인 구독 범주를 켜지 않았거나 선언에 토큰 칸이 없어 토큰을 넣을 수 없다(Claude 구독 스펙 REQ2). */
+    SUBSCRIPTION_NOT_OFFERED(HttpStatus.CONFLICT),
+    /** 넣은 토큰이 provider 선언의 형식에 맞지 않는다. 저장하지 않는다(Claude 구독 스펙 REQ2). */
+    SUBSCRIPTION_TOKEN_FORMAT(HttpStatus.BAD_REQUEST),
+    /** KEK 나 사용자 데이터 key 를 쓸 수 없거나 선언을 읽지 못해 지금은 토큰을 저장할 수 없다. 평문으로 내려 저장하지 않는다(Claude 구독 스펙 REQ3). */
+    SUBSCRIPTION_TOKEN_UNSTORABLE(HttpStatus.SERVICE_UNAVAILABLE),
     /** 커넥터의 확인 도구가 입력한 값을 거절했다. 공통 어휘 {@code credential_rejected} 다(ADR-043). */
     CONNECTOR_CREDENTIAL_REJECTED(HttpStatus.BAD_REQUEST),
     /** 입력한 값으로는 그 대상에 접근할 수 없다. 공통 어휘 {@code forbidden} 이다. */
@@ -297,6 +303,14 @@ public enum ErrorCode {
     CONNECTOR_ACTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 승인 줄은 이미 승인, 거절, 만료 가운데 하나로 끝났다. 같은 승인을 두 번 눌러도 실행은 한 번이다. */
     CONNECTOR_ACTION_NOT_PENDING(HttpStatus.CONFLICT),
+    /** 없는 상품 고르기 카드와 남의 카드를 같은 응답으로 숨긴다. */
+    PRODUCT_OFFER_NOT_FOUND(HttpStatus.NOT_FOUND),
+    /** 그 상품 고르기 카드는 이미 골랐거나 취소했거나 수명이 지났다. 같은 카드로 주문서를 두 번 채우지 않는다. */
+    PRODUCT_OFFER_NOT_OPEN(HttpStatus.CONFLICT),
+    /** 고른 판매처, 옵션, 수량으로는 그 판매처에서 살 수 없다. 카드는 그대로 열려 있다. */
+    PRODUCT_OFFER_INVALID_CHOICE(HttpStatus.BAD_REQUEST),
+    /** 고른 판매처의 주문서 승인 카드를 열지 못했다. 카드는 다시 고를 수 있게 열려 있다. */
+    PRODUCT_OFFER_PREPARE_FAILED(HttpStatus.CONFLICT),
     /** 「내 브라우저」 를 쓰는 플러그인의 승인 줄인데 그 사용자의 브라우저를 켜지 못했다. 줄은 기다림 그대로라 다시 승인할 수 있다. */
     CONNECTOR_BROWSER_UNAVAILABLE(HttpStatus.CONFLICT),
     /** 「내 브라우저」 를 쓰는 플러그인의 승인 줄인데 사람이 그 브라우저를 쥐고 있다. 줄은 기다림 그대로라 돌려준 뒤 다시 승인할 수 있다. */
@@ -413,6 +427,8 @@ public enum ErrorCode {
     QUALITY_EVAL_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 평가를 시작하며 고른 묶음 가운데 묶음 파일에 없는 것이 있다. */
     QUALITY_EVAL_BUNDLE_UNKNOWN(HttpStatus.BAD_REQUEST),
+    /** 다른 그룹의 평가나 시나리오, 또는 비우기를 마치지 못한 지난 실행이 설치 전체의 실행 슬롯을 쥐었다. 끝난 뒤 다시 시작한다. */
+    QUALITY_RUN_BUSY(HttpStatus.CONFLICT),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
 

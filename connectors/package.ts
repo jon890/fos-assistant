@@ -13,13 +13,16 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { buildBundle } from "./plugin-build.ts";
 
-export const BUN_VERSION = "1.3.14";
+export const BUN_VERSION = "1.4.5";
 // 서비스 전용 모듈 안에 둔 플러그인의 설치 단위다. 이 파일의 디렉터리(connectors/) 기준 상대 경로이고,
 // Docker 빌드도 저장소와 같은 배치로 복사해 같은 경로로 읽는다. 모듈 디렉터리(career/)는 플러그인이 아니다.
 export const EXTERNAL_SOURCES = ["career/plugin"];
 // 묶음 안에서 플러그인을 두는 자리다. 운영 배포가 이 자리를 읽으므로 저장소의 디렉터리를 옮겨도 바꾸지 않는다.
 export const BUNDLE_DIR = "hermes/connectors";
+// 플러그인 root 의 docs/ 는 그 플러그인의 ADR 같은 저장소 문서다. 설치본에 넣지 않아 문서만 고쳐도 묶음이 바뀌지 않는다.
+export const DOCS_DIR = "docs";
 type Mode = "0644" | "0755";
 type Connector = {
   entry: string;
@@ -214,16 +217,19 @@ async function connectors(root: string, external: string[]) {
   return result;
 }
 
-// dist 에 만들 파일과 빌드 함수다. scripts/build.ts 가 distBuilds 를 내보내면 그 목록을 쓰고,
-// 없으면 buildBundle 하나가 MCP entry 만 만든다. entry 는 목록에 반드시 있어야 한다.
+// dist 에 만들 파일과 빌드 함수다. 플러그인에 scripts/build.ts 가 없으면 공용 빌더(plugin-build.ts)가
+// MCP entry 하나를 만든다. 있으면 그 파일이 distBuilds 를 내보낼 때 그 목록을 쓰고, 없으면 buildBundle 하나가
+// MCP entry 만 만든다. entry 는 목록에 반드시 있어야 한다.
 async function distBuilds(dir: string, entry: string) {
-  const module = await import(
-    pathToFileURL(join(dir, "scripts/build.ts")).href
-  );
   const filename = entry.slice("dist/".length);
-  const builds: Record<string, Builder> = module.distBuilds ?? {
-    [filename]: module.buildBundle,
-  };
+  const script = join(dir, "scripts/build.ts");
+  let builds: Record<string, Builder>;
+  if (await Bun.file(script).exists()) {
+    const module = await import(pathToFileURL(script).href);
+    builds = module.distBuilds ?? { [filename]: module.buildBundle };
+  } else {
+    builds = { [filename]: (outdir) => buildBundle(dir, outdir) };
+  }
   requireValue(
     builds !== null &&
       typeof builds === "object" &&
@@ -258,6 +264,7 @@ function inventory(dir: string): Map<string, Mode> {
       stage === "0" && (mode === "100644" || mode === "100755"),
       "UNSUPPORTED_GIT_MODE",
     );
+    if (name.startsWith(`${DOCS_DIR}/`)) continue;
     bundlePath(name);
     requireValue(!name.startsWith("node_modules/"), "TRACKED_NODE_MODULES");
     result.set(name, mode === "100755" ? "0755" : "0644");
@@ -297,7 +304,7 @@ export async function buildPackage(
       const builds = await distBuilds(dir, entry);
       const generated = Object.keys(builds).map((name) => `dist/${name}`);
       let sourceFiles = (
-        await walk(dir, new Set(["node_modules", ...generated]))
+        await walk(dir, new Set(["node_modules", DOCS_DIR, ...generated]))
       ).files;
       const built = new Map<string, Buffer>();
       for (const [filename, build] of Object.entries(builds)) {

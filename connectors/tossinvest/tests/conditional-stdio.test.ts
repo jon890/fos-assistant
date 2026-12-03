@@ -10,10 +10,14 @@ import {
   sensitiveExtension,
   sensitiveMarker,
 } from "./conditional-boundary-fixture.ts";
-import { buildBundle } from "../scripts/build.ts";
+import { buildBundle as buildPluginBundle } from "../../plugin-build.ts";
 import manifest from "../assistant.json";
-import canonical from "./fixtures/openapi-1.2.24.json";
+import { official as canonical } from "./official-fixture.ts";
 import { FakeToss, accountNo, credentials, tool } from "./support.ts";
+
+// 공용 빌더로 이 플러그인의 MCP entry 를 만든다.
+const buildBundle = (outdir: string) =>
+  buildPluginBundle(join(import.meta.dir, ".."), outdir);
 
 const path = "/api/v1/conditional-orders";
 const detail =
@@ -55,7 +59,7 @@ test("standalone stdio의 설명·READ 정책·조건조회 GET과 계좌 마스
     result: {
       ...page.result,
       ...extension,
-      conditionalOrders: page.result.conditionalOrders.map((row) => ({
+      conditionalOrders: page.result.conditionalOrders.map((row: any) => ({
         ...row,
         ...extension,
         first: { ...row.first, ...extension },
@@ -125,6 +129,7 @@ test("standalone stdio의 설명·READ 정책·조건조회 GET과 계좌 마스
         "list_orders",
         "list_sectors",
         "list_stocks",
+        "list_transactions",
         "prepare_trade",
         "create_order",
         "cancel_order",

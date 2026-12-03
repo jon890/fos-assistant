@@ -6,9 +6,9 @@
  * 달별 값의 합과 전체 합계가 한 자리 어긋날 수 있기 때문이다.
  */
 
-export type UsageTokens = { month: string; claudeTokens: number; codexTokens: number };
+export type UsageTokens = { month: string; claudeTokens: number; codexTokens: number; estimated?: true };
 /** `agentHours` 가 있으면 달 이름 아래에 그 달의 에이전트 시간을 적는다. */
-export type UsageBar = { month: string; claudeTenths: number; codexTenths: number; agentHours?: number };
+export type UsageBar = { month: string; claudeTenths: number; codexTenths: number; agentHours?: number; estimated?: true };
 /** 세션 기록이 지워져 재지 못한 달. 막대 없이 「기록 없음」 으로 그린다. */
 export type MissingMonth = { month: string; missing: true };
 
@@ -39,7 +39,7 @@ export function selectUsageBars(
       missing.push(month);
       continue;
     }
-    bars.push({ month, claudeTenths: toTenths(record.claudeTokens), codexTenths: toTenths(record.codexTokens) });
+    bars.push({ month, claudeTenths: toTenths(record.claudeTokens), codexTenths: toTenths(record.codexTokens), estimated: record.estimated });
   }
   const totalTenths = bars.reduce((sum, bar) => sum + bar.claudeTenths + bar.codexTenths, 0);
   return { bars, totalTenths, missing };
@@ -71,8 +71,8 @@ function isMissing(slot: UsageBar | MissingMonth): slot is MissingMonth {
 export function renderUsageChart(slots: Array<UsageBar | MissingMonth>): string {
   const months = slots.map((slot) =>
     isMissing(slot)
-      ? { month: slot.month.replace("-", "."), missing: true as const, claude: 0, codex: 0, hours: undefined }
-      : { month: slot.month.replace("-", "."), missing: false as const, claude: slot.claudeTenths / 10, codex: slot.codexTenths / 10, hours: slot.agentHours },
+      ? { month: slot.month.replace("-", "."), missing: true as const, claude: 0, codex: 0, hours: undefined, estimated: undefined }
+      : { month: slot.month.replace("-", "."), missing: false as const, claude: slot.claudeTenths / 10, codex: slot.codexTenths / 10, hours: slot.agentHours, estimated: slot.estimated },
   );
   if (months.every((m) => m.missing)) throw new RangeError("막대가 하나도 없어 차트를 그릴 수 없다.");
   const peak = Math.max(...months.filter((m) => !m.missing).map((m) => m.claude + m.codex));
@@ -87,6 +87,9 @@ export function renderUsageChart(slots: Array<UsageBar | MissingMonth>): string 
     `<rect x="528" y="15" width="9" height="9" fill="#26d0ce" rx="2"/><text x="542" y="24" fill="#8b949e" font-size="11" ${FONT}>Claude Code</text>`,
     `<rect x="644" y="15" width="9" height="9" fill="#7b61ff" rx="2"/><text x="658" y="24" fill="#8b949e" font-size="11" ${FONT}>Codex</text>`,
   ];
+  if (months.some((month) => month.estimated)) {
+    head.push(`<rect x="453" y="15" width="9" height="9" fill="#8b949e" opacity="0.55" rx="2"/><text x="467" y="24" fill="#8b949e" font-size="11" ${FONT}>추정</text>`);
+  }
   let body = "";
   let labels = "";
   const ticks: Array<[number, string]> =
@@ -103,9 +106,9 @@ export function renderUsageChart(slots: Array<UsageBar | MissingMonth>): string 
       `<line x1="${LEFT}" y1="${fixed1(y)}" x2="${RIGHT}" y2="${fixed1(y)}" stroke="#21262d" stroke-width="1"/>` +
       `<text x="54" y="${fixed1(y + 4)}" fill="#6e7681" font-size="10" text-anchor="end" ${FONT}>${label}</text>`;
   }
-  months.forEach(({ month, missing, claude, codex, hours }, index) => {
+  months.forEach(({ month, missing, claude, codex, hours, estimated }, index) => {
     const center = LEFT + slot * (index + 0.5);
-    const monthLabel = `<text x="${fixed1(center)}" y="213" fill="#8b949e" font-size="12" text-anchor="middle" ${FONT}>${month}</text>`;
+    const monthLabel = `<text x="${fixed1(center)}" y="213" fill="#8b949e" font-size="12" text-anchor="middle" ${FONT}>${month}${estimated ? " 추정" : ""}</text>`;
     const hoursLabel =
       hours === undefined
         ? ""
@@ -121,15 +124,16 @@ export function renderUsageChart(slots: Array<UsageBar | MissingMonth>): string 
     const codexHeight = (span * codex) / scale;
     const claudeY = BASE - claudeHeight;
     const codexY = claudeY - codexHeight;
+    const opacity = estimated ? ` opacity="0.55"` : "";
     if (codexHeight > 0.05) {
       body +=
-        `<rect x="${fixed1(x)}" y="${fixed1(codexY)}" width="${BAR_WIDTH}" height="${fixed1(codexHeight)}" fill="#7b61ff" rx="4">` +
+        `<rect x="${fixed1(x)}" y="${fixed1(codexY)}" width="${BAR_WIDTH}" height="${fixed1(codexHeight)}" fill="#7b61ff" rx="4"${opacity}>` +
         `<animate attributeName="height" from="0" to="${fixed1(codexHeight)}" dur="1s" fill="freeze"/>` +
         `<animate attributeName="y" from="${fixed1(claudeY)}" to="${fixed1(codexY)}" dur="1s" fill="freeze"/></rect>`;
     }
     if (claudeHeight > 0.05) {
       body +=
-        `<rect x="${fixed1(x)}" y="${fixed1(claudeY)}" width="${BAR_WIDTH}" height="${fixed1(claudeHeight)}" fill="#26d0ce" rx="4">` +
+        `<rect x="${fixed1(x)}" y="${fixed1(claudeY)}" width="${BAR_WIDTH}" height="${fixed1(claudeHeight)}" fill="#26d0ce" rx="4"${opacity}>` +
         `<animate attributeName="height" from="0" to="${fixed1(claudeHeight)}" dur="1s" fill="freeze"/>` +
         `<animate attributeName="y" from="${BASE.toFixed(0)}" to="${fixed1(claudeY)}" dur="1s" fill="freeze"/></rect>`;
     }

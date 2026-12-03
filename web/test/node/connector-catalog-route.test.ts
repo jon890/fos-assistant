@@ -29,6 +29,7 @@ function summary(change: Record<string, unknown> = {}) {
     bindings: [],
     readmeUrl: null,
     linkKind: "service",
+    tier: "experimental",
     standardPlugin: false,
     singleBinding: false,
     ownerBrowser: false,
@@ -126,6 +127,23 @@ test("아이콘과 링크, README 칸이 없는 옛 카탈로그도 빈 값으�
   ]);
 });
 
+test("등급은 stable 만 안정이고 칸이 없거나 모르는 값이면 실험으로 내려준다", async () => {
+  const legacy = summary();
+  Reflect.deleteProperty(legacy, "tier");
+  const response = await getCatalog([
+    summary({ tier: "stable" }),
+    legacy,
+    summary({ tier: "Stable" }),
+    summary({ tier: 1 }),
+    summary({ tier: null }),
+  ]);
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    ((await response.json()) as { tier: unknown }[]).map((item) => item.tier),
+    ["stable", "experimental", "experimental", "experimental", "experimental"],
+  );
+});
+
 test("장식 칸이 틀려도 플러그인은 유지하고 해당 칸만 비운다", async () => {
   const response = await getCatalog([
     summary({
@@ -153,6 +171,7 @@ test("두 링크는 독립적으로 정제하고 정책을 유지한다", async 
       risk: "WRITE",
       approval: "REQUIRED",
       grant: true,
+      guarded: false,
     },
   ];
   const change = { tools };
@@ -259,10 +278,28 @@ test("실제 GET은 공통 경계마다 정책을 보존하고 요약만 정제�
     const body = await response.json();
     assert.deepEqual(
       body[0].tools,
-      [{ ...tool, summary: vector.expected }],
+      [{ ...tool, summary: vector.expected, guarded: false }],
       vector.name,
     );
   }
+});
+
+test("실제 GET은 금융 보호 표시를 참일 때만 옮기고 다른 값은 거짓으로 읽는다", async () => {
+  const tool = { title: "주문서 채우기", risk: "PURCHASE", approval: "ALWAYS", grant: false };
+  const response = await getCatalog([
+    summary({
+      tools: [
+        { ...tool, name: "a", guarded: true },
+        { ...tool, name: "b", guarded: "true" },
+        { ...tool, name: "c" },
+      ],
+    }),
+  ]);
+  const body = await response.json();
+  assert.deepEqual(
+    body[0].tools.map((item: { guarded: boolean }) => item.guarded),
+    [true, false, false],
+  );
 });
 
 test("웹 카탈로그 라우트는 표준 플러그인 표시를 참일 때만 옮기고 다른 값은 거짓으로 읽는다", async () => {

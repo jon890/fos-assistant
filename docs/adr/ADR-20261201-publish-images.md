@@ -14,7 +14,7 @@
 ### 결정
 
 1. **언제 게시하는가.** `.github/workflows/publish-images.yml` 이 main push 에서만 돈다. 바뀐 파일이 모두 문서 경로(`docs/`, `tasks/`, 모듈의 `docs/`, README·AGENTS·CLAUDE, `LICENSE`)이면 workflow 가 돌지 않는다. 게시가 없으면 배포도 시작되지 않는다. PR 에서는 게시하지 않는다.
-2. **테스트 뒤에만 게시한다.** 같은 workflow 의 `tests` job 이 `ci.yml` 을 `workflow_call` 로 부른다. 이벤트가 main push 라 main push 의 CI 와 같은 검사가 돌고, 그 job 이 모두 통과해야 `publish` job 이 돈다. `ci.yml` 은 부른 실행마다 concurrency 묶음을 따로 둔다. main push 들이 한 묶음에서 대기 중인 실행을 서로 취소하면, 중간 commit 의 이미지가 빠지기 때문이다.
+2. **테스트 뒤에만 게시한다.** 같은 workflow 의 `tests` job 이 같은 commit 의 CI workflow(`ci.yml`) push 실행이 끝나기를 기다린다(`scripts/ci/wait-ci.ts`). 그 실행이 성공해야 `publish` job 이 돈다. 50분 안에 끝나지 않거나 성공하지 못하면 까닭과 실행 주소를 남기고 실패한다. `ci.yml` 은 main push 를 commit 마다 다른 concurrency 묶음에 둔다. 한 묶음이면 대기 중인 실행이 다음 push 에 밀려 취소되고, 중간 commit 의 이미지가 빠지기 때문이다(2026-12-02 개정).
 3. **이미지와 태그.** `ghcr.io/jon890/fos-assistant-backend`, `-web`, `-bundle` 세 개다. 태그는 40자리 commit SHA 하나뿐이다. `latest` 는 달지 않는다. 플랫폼은 `linux/amd64` 이다.
 4. **게시 순서.** 세 이미지를 태그 없이 digest 로만 올린다. 세 digest 에 GitHub 의 빌드 출처 증명(artifact attestation)을 붙인다. 그 뒤 SHA 태그를 backend, web, bundle 순서로 단다. 그래서 bundle 의 SHA 태그가 보이면 같은 SHA 의 backend 와 web 이 있고, 셋 다 증명이 있다. 운영 쪽 배포 계기는 bundle 태그 하나만 받는다.
    - buildx 의 자체 provenance 와 SBOM 은 끈다. 그래야 digest 가 이미지 manifest 하나를 가리키고, 증명을 붙인 digest 와 운영 서버가 받는 digest 가 같다. 태그는 `imagetools create --prefer-index=false` 로 단다. 기본값은 원본 하나도 manifest list 로 감싸 digest 가 바뀐다. 태그를 단 뒤 그 태그의 manifest digest 를 다시 계산해, 증명을 붙인 digest 와 다르면 실패한다.
@@ -43,11 +43,12 @@ workflow 경로, 이미지 이름, 태그 모양과 순서, `/release.json` 의 
 
 - 문서만 바꾼 commit 은 web 이미지의 「개발 문서」 화면에도 바로 반영되지 않는다. 다음에 코드가 바뀐 commit 이 게시될 때 함께 반영된다. 운영 서버가 빌드하던 때와 같은 동작이다.
 - [web ADR-20261117 / dev-docs-image](../../web/docs/adr/ADR-20261117-dev-docs-image.md) 의 「CI 는 web 이미지를 만들지 않는다」 는 바뀐다. main 의 게시 job 이 `repo` 문맥을 주고 web 이미지를 만든다. PR CI 는 여전히 web 이미지를 만들지 않아, 복사할 원본은 저장소 테스트가 지킨다.
-- main push 에서 `ci.yml` 의 검사가 두 번 돈다. 한 번은 CI workflow 이고, 한 번은 게시 workflow 안이다. CI workflow 의 main push 실행은 운영 쪽이 옮겨 오는 동안 기존 배포가 읽는다. 운영 쪽 전환이 끝나면 줄일 수 있다.
+- 처음에는 `tests` job 이 `ci.yml` 을 `workflow_call` 로 불러 main push 마다 같은 검사가 두 번 돌았다. 운영 배포가 CI workflow 의 push 실행을 읽으므로 그 실행을 하나뿐인 검사로 두고, 게시 workflow 는 그 결과를 기다리게 바꿨다(2026-12-02). 기다리는 동안 runner 하나를 쓴다.
 - PR CI 는 게시 workflow 를 돌리지 않는다. 깨진 게시는 main 실행에서 처음 드러난다. 모양은 위 두 테스트가, 문법은 actionlint 가 본다.
 
 ### 버린 대안
 
 - **CI workflow 가 끝난 뒤 `workflow_run` 으로 게시하기.** `workflow_run` 에는 경로 필터가 없어 문서만 바꾼 commit 을 제외할 수 없다. 운영 쪽이 볼 게시 결과도 두 workflow 에 나뉜다.
 - **게시 workflow 에 테스트 job 을 따로 두기.** `ci.yml` 의 검사와 따로 관리돼 두 목록이 어긋난다.
+- **`ci.yml` 의 push 트리거를 없애고 게시 workflow 안의 검사만 남기기.** 운영 배포가 CI workflow 의 push 실행을 기다리고, 문서만 바뀐 commit 은 CI 가 아예 돌지 않는다.
 - **태그를 빌드와 함께 달기.** 증명은 push 뒤에 붙는다. 그래서 태그를 보고 시작한 배포가 아직 증명이 없는 이미지를 만날 수 있다.

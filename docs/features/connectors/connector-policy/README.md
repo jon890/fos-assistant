@@ -11,7 +11,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 - 연결을 붙인 에이전트의 플러그인 도구 호출은 그 profile 의 `fos-ctx` hook 이 Control Plane 에 묻고 판정을 받은 뒤에만 나간다([ADR-049](../../../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md))
 - 위험도와 승인 방식은 plugin 이 도구마다 선언하고, 판정은 Control Plane 이 한다. 모델의 인자는 판정에 들어가지 않는다. 서버의 `readOnlyHint` 는 표준 플러그인의 상시 허락을 여는 데만 쓰고 승인을 건너뛰게 하지 않는다
 - 승인이 필요한 호출은 막고 승인 줄로 저장한다. 사용자가 그 대화의 승인 카드에서 승인하면 Control Plane 이 저장한 인자로 한 번 실행하고 결과를 그 대화로 전한다([ADR-050](../../../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md))
-- 사용자는 승인 방식이 `required` 인 도구에 상시 허락을 줄 수 있다. 밖으로 나가는 도구는 상시 허락을 닫는다([ADR-065](../../../adr/ADR-065-외부로-나가는-도구는-상시-허락을-닫는-선언을-둔다.md))
+- 사용자는 승인 방식이 `required` 인 도구에 상시 허락을 줄 수 있다. 밖으로 나가는 도구는 상시 허락을 닫는다([ADR-065](../../../adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md))
 - 사용자는 승인하면서 그 도구를 그 대화에서만 계속 허용할 수 있다. 밖으로 나가는 도구와 `always` 도구는 열지 않는다. 아래 「대화 허락」 이 정한다
 - `DESTRUCTIVE` 와 `FINANCIAL` 은 선언할 수 있지만 호출은 늘 거절한다
 - 플러그인에서 읽은 글이 어디로 갈 수 있는지는 아래 「플러그인 READ 데이터의 흐름」 이 정한다
@@ -19,23 +19,28 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 
 ### 화면
 
-**승인 카드는 대화 옆 패널의 「할 일」 탭에 있고, 입력창 위에는 「할 일 N건」 한 줄만 남는다.**
-카드를 메시지 흐름 안에 넣지 않은 것은 승인 줄이 특정 답에 묶이지 않은 대화 전체의 기다리는 일이고, 메시지 번호가 없어 이력을 다시 읽을 때 자리를 정할 근거도 없기 때문이다.
-메시지 목록을 위로 올려 읽는 동안에도 입력창 위의 한 줄이 남아 기다리는 승인을 놓치지 않는다. 「할 일」 탭은 패널 높이 전체를 쓰고 안에서 스크롤하며, 넓은 화면에서는 대화가 옆에 그대로 보인다.
-승인 알림으로 들어오면 「할 일」 탭이 열린다. 보는 중에 새 승인 줄이 생기면 패널을 저절로 열지 않고 셈만 바뀐다(사용자 2026-12-02). 탭과 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 「대화 위 화면」 과 [ADR-20261113 / todo-tab](../../../../web/docs/adr/ADR-20261113-todo-tab.md) 이 갖는다.
+**승인 카드는 늘 대화 흐름에 보인다. 옆 패널은 지난 작업을 보는 곳이고, 일은 대화 흐름에서 진행한다(사용자 2026-12-03).**
+카드는 아래 차례로 한 자리에만 그린다.
+
+1. 맡긴 일 카드에 딸린 줄은 그 카드 안에 그린다(그 카드가 달린 답이 화면에 있을 때).
+2. 그 밖의 줄은 그 줄을 띄운 답(승인 줄 응답의 `rootExecutionId`) 바로 아래에 그린다.
+3. 그 답이 아직 받지 않은 앞 기록이거나 이전 버전으로 숨었으면 대화 맨 아래에 그린다. 패널로 보내지 않는다.
+
+위 막대 한 줄은 기다리는 승인을 센다. 누르면 셈에 패널에만 있는 것(넘기기, 다른 대화에서 기다리는 것)이 없을 때 패널을 열지 않고 대화 안의 맨 위 승인 카드로 간다. 새 승인 줄이 생겨도 패널을 저절로 열지 않는다(사용자 2026-12-02). 이 대화의 승인 알림으로 들어오면 패널을 열지 않고 그 승인 카드로 가며, 다른 대화에서 기다리는 것이 있을 때만 "할 일" 탭을 연다.
+처음부터 끝나 있던 원고 저장("끝난 저장 N건 보기")만 옆 패널의 "할 일" 탭에 남는다. 탭과 패널의 동작은 [사용자 브라우저](../../browser/user-browser/README.md) 의 "대화 위 화면" 과 [ADR-20261113 / todo-tab](../../../../web/docs/adr/ADR-20261113-todo-tab.md) 이 갖는다.
 코드는 `components/chat/approval-list.tsx`(상태를 드는 훅 `useApprovalList`)가 갖는다.
 
 | 때 | 화면 |
 | --- | --- |
-| `approval` 사건을 받거나 대화를 연다 | 승인 줄을 다시 읽어 `PENDING` 인 줄마다 카드를 보인다. 상시 허락을 줄 수 있는 줄(`grantAllowed`)에는 「승인하고 묻지 않기」 가, 대화 허락을 줄 수 있는 줄(`conversationGrantAllowed`)에는 기간을 함께 적은 「이 대화에서 계속 허용 (24시간)」 이 더 있다. 대화 허락 목록도 다시 읽는다 |
+| `approval` 사건을 받거나 대화를 연다 | 승인 줄을 다시 읽어 `PENDING` 인 줄마다 카드를 보인다. 카드 아래에는 같은 높이와 폭의 두 단추가 있다. 왼쪽이 "그만두기"(거절), 오른쪽이 승인이고, 승인 단추 글은 동작마다 정한 행동 이름(주문서까지 채우기, 매수 주문 넣기 같은 것)이며 정하지 않은 동작은 "승인" 이다. 글은 `web/src/lib/approve-label.ts` 의 `approveLabel` 이 화면이 받는 요약 칸으로 고른다. 상시 허락을 줄 수 있는 줄(`grantAllowed`)에는 "승인하고 묻지 않기" 가, 대화 허락을 줄 수 있는 줄(`conversationGrantAllowed`)에는 기간을 함께 적은 "이 대화에서 계속 허용 (24시간)" 이 두 단추 아래 줄에 더 있다. 대화 허락 목록도 다시 읽는다 |
 | 그 대화에 유효한 대화 허락이 있다 | 입력창 위에 「이 대화에서 묻지 않고 실행해요: 「제목」」 과 「다시 묻기」 를 한 줄씩 보인다. 코드는 `components/chat/conversation-grant-list.tsx` 가 갖는다 |
-| 승인 줄이 하나도 없다 | 카드 자리를 그리지 않는다. 다른 할 일도 없으면 「할 일 N건」 줄도 없다 |
+| 승인 줄이 하나도 없다 | 카드 자리를 그리지 않는다. 다른 할 일도 없으면 위 막대 한 줄도 없다 |
 | 같은 플러그인의 같은 도구로 기다리는 줄이 둘 이상이다 | 한 묶음으로 접어 보인다. 펼치면 건마다 단추가 있고, 한 건만 남으면 한 장의 카드가 된다 |
 | 펼친 묶음의 모든 건을 한 번에 승인할 수 있다 | 「N건 모두 승인」. 조건은 [ADR-087](../../../../web/docs/adr/ADR-087-같은-도구의-승인-줄은-묶음으로-보이고-상시-허락을-줄-수-있는-줄만-한꺼번에-승인한다.md) 이 갖는다 |
 | 실행 중이거나 실행했는지 모르는 줄, `toolName` 이 없는 줄 | 묶지 않는다. 이름이 없는 줄을 제목으로 묶으면 다른 도구가 섞일 수 있다 |
 | 도구가 제목을 선언하지 않았고 원래 이름(`toolName`)이 확인됐다 | 「이름 없는 동작」 대신 원래 도구 이름을 제목으로 보인다. 표준 플러그인의 도구가 여기에 든다. 상시 허락 목록도 같다. 규칙은 `web/src/lib/connector-action-title.ts` 가 갖는다 |
 | 줄이 `EXECUTING` 이다 | 단추 없이 실행하는 중이라고 보인다 |
-| `PENDING` 인 줄의 `hiddenArgs` 가 참이다 | 승인 단추 없이 가려진 내용 때문에 승인할 수 없다는 안내. 「거절」 은 남긴다 |
+| `PENDING` 인 줄의 `hiddenArgs` 가 참이다 | 승인 단추 없이 가려진 내용 때문에 승인할 수 없다는 안내. "그만두기" 하나가 단추 줄의 폭을 채운다 |
 | 줄이 `UNKNOWN` 이고 주인이 확인하지 않았다 | 승인 단추 없이 실행했는지 모른다는 안내와 「확인했어요」 를 보인다. 그 서비스에서 확인한 사용자가 누르면 확인 시각(`acknowledged_at`)만 남고 상태는 `UNKNOWN` 그대로다. 카드가 닫히고 그 대화의 할 일 수, 기본 대화의 「다른 대화에서 기다리는 것」, 맡긴 일 카드의 확인 필요에서 빠진다. 원고 저장 카드는 접지 않고 같은 단추를 보인다. 코드는 `components/chat/unknown-acknowledge.tsx` 가 갖는다 |
 | 줄이 `UNKNOWN` 이고 주인이 확인했다 | 일반 승인 카드는 그리지 않는다. 원고 저장 카드는 다른 끝난 저장처럼 「끝난 저장 N건 보기」 뒤에 단추 없이 접힌다 |
 | 승인이나 거절의 응답이 끝난 줄이다 | 카드가 사라진다. 결과는 알림 줄과 이어지는 답으로 이미 대화에 있다 |
@@ -47,6 +52,7 @@ covers: `backend/src/main/java/com/bifos/assistant/connector/`, `web/src/compone
 - 화면은 인자를 스스로 가리지 않는다. 가림은 Control Plane 이 응답에서 한 번만 한다. 두 곳의 규칙이 다르면 화면만 가린 값이 승인될 수 있다
 - 화면은 `toolName`, `actionId`, `errorCode` 를 그리지 않는다. web 의 서버 라우트는 `resultText` 를 브라우저로 옮기지 않는다
 - 외부 서비스 연결 화면의 도구 목록은 도구마다 바로 실행하는지, 실행 전에 묻는지, 실행할 때마다 묻는지, 아직 쓸 수 없는지를 한 줄로 보인다
+- 금융 보호 선언이 준비 도구와 승인 카드로 여는 구매와 금융 도구(응답의 `guarded`)는 위험도와 상관없이 "실행할 때마다 물어봐요" 다(사용자 결정 2026-12-03). 그 밖의 구매, 금융, 삭제 도구는 "아직 쓸 수 없어요" 다. 화면에 어느 도구를 그렇게 보일지는 `ConnectorToolPolicies.guardedTools` 가, 그 호출을 실제로 열지는 `ConnectorFinancialIntake` 가 정하고 둘은 같은 동작과 종류 값을 쓴다
 
 #### 승인 인자 표시 이름
 
@@ -141,10 +147,10 @@ sequenceDiagram
 | `tools.<이름>.risk` | 위험도. 필수 |
 | `tools.<이름>.approval` | 승인 방식. 없으면 그 위험도의 기본값 |
 | `tools.<이름>.title` | 승인 카드와 알림 줄에 보일 사람 말. 없으면 `이름 없는 동작` 으로 보인다 |
-| `tools.<이름>.grant` | 거짓이면 상시 허락을 줄 수 없고 호출마다 승인을 받는다. 없으면 참이다. `approval` 이 `required` 인 도구에만 선언한다([ADR-065](../../../adr/ADR-065-외부로-나가는-도구는-상시-허락을-닫는-선언을-둔다.md)) |
+| `tools.<이름>.grant` | 거짓이면 상시 허락을 줄 수 없고 호출마다 승인을 받는다. 없으면 참이다. `approval` 이 `required` 인 도구에만 선언한다([ADR-065](../../../adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md)) |
 | `tools.<이름>.outbound` | 참이면 데이터를 계정 밖의 사람에게 보낸다는 선언이다. 참인 도구는 `approval` 이 `required` 이고 `grant` 가 거짓이어야 한다. `READ` 가 아니고 `approval` 이 `required` 인 도구가 빠뜨리면 manifest 를 거절한다. 그 밖의 도구는 거짓으로 채운다 |
 | `tools.<이름>.conversation_grant` | 참이면 승인 카드의 「이 대화에서 계속 허용」 을 받는다. 없으면 거짓이다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 선언한다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)) |
-| `tools.<이름>.identifiers` | 승인 카드가 길이로 가리지 않을 맨 위 인자 이름. `approval` 이 `required` 인 도구에만 선언한다([ADR-089](../../../adr/ADR-089-커넥터는-식별자-인자를-선언하고-승인-카드는-그-값을-길이로-가리지-않는다.md)) |
+| `tools.<이름>.identifiers` | 승인 카드가 길이로 가리지 않을 맨 위 인자 이름. `approval` 이 `required` 인 도구에만 선언한다([ADR-089](../../../adr/ADR-089-커넥터가-식별자로-선언한-인자는-승인-카드에서-길이와-모양으로-가리지-않고-값을-보인다.md)) |
 | `tools.<이름>.payment_context` | 참이면 판정이 허용할 때 그 대화의 마지막 결제 넘기기 맥락을 응답에 싣고 hook 이 인자 `_fos_payment` 로 넣는다. 없으면 거짓이다. `READ` 도구에만 선언한다(아래 「도구 호출 판정」) |
 | `tools.<이름>.pending` | `"replace"` 이면 그 도구의 새 승인 줄이 같은 사용자의 같은 도구에서 답을 기다리는 앞 줄을 닫는다. 값은 `"replace"` 하나이고, 없으면 줄이 저마다 남는다. `approval` 이 `required` 인 도구에만 선언한다(아래 「승인이 필요한 호출」). 이 칸을 모르는 옛 대시보드 plugin 은 그 플러그인을 카탈로그에서 빼므로 대시보드 plugin 을 먼저 배포한다 |
 | `default_tool_policy` | `tools` 에 없는 도구의 처리. `deny`(없을 때의 기본값)나 `ask` 만 받는다. 아래 「일부 도구만 선언하기」 |
@@ -198,6 +204,8 @@ Hermes 는 MCP 도구를 `mcp__<서버>__<도구>` 로 등록하면서 글자를
 hook 은 `prefix` 로 그 호출이 어느 플러그인 서버의 것인지만 알고, 원래 도구 이름은 `tools` 에서만 찾는다. 이 파일이 있는 profile 에서만 hook 이 플러그인 도구 호출을 묻는다.
 
 manifest 와 맞는 서버 항목은 그 플러그인이 `errors` 표에 선언한 코드 목록을 `errors` 칸에 함께 넣는다. 판정에는 쓰지 않고, fos-ctx 의 실행 기록이 그 서버의 도구가 낸 오류 코드를 이 목록에 있을 때만 오류 종류로 보낸다([fos-ctx 「도구 기록을 보낸다」](../../../../hermes/plugins/fos-ctx/README.md#도구-기록을-보낸다)). 설치 상태 판정은 이 칸을 보지 않으므로, 칸이 없는 옛 파일도 설치가 끝난 것으로 보고 다음 설치나 붙이기가 다시 쓴다.
+
+manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.offer_tool`)를 선언했으면 그 등록 이름을 `offer_tools` 칸에 넣는다. fos-ctx 는 그 호출의 정책 질의만 25초까지 기다린다. Control Plane 이 판정 안에서 판매처 화면을 다시 읽기 때문이다. 칸이 없는 옛 파일은 모든 호출을 3초로 기다린다.
 
 대시보드 plugin 이 만드는 대응 파일은 항상 `"isolated": false` 를 싣는다. 이는 일반 에이전트의 profile 에 플러그인을 붙인 바인딩 설치를 뜻하며, `servers` 에는 소유 기록의 모든 서버와 뗀 서버 기록의 서버를 싣는다. manifest 를 읽지 못한 서버는 빈 `tools` 로 싣는다.
 
@@ -373,8 +381,8 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 
 - 응답의 `argsJson` 은 비밀처럼 보이는 키의 값과 토큰 모양의 글을 `[가림]` 으로 바꿔 낸다([ADR-047](../../../../backend/docs/adr/ADR-047-도구-내용은-비밀값과-UUID를-가린-뒤-중계하고-저장한다.md) 의 비밀값 부분). 길이로 자르지 않고, 실행은 저장한 원문으로 한다
 - UUID 는 가리지 않는다. 무엇을 고치는지 가리키는 값이라 가리면 서로 다른 대상의 요청이 같게 보이고, 이 응답은 주인만 읽는다
-- 플러그인이 `identifiers` 로 선언한 맨 위 인자는 긴 덩어리를 가리는 규칙에서 빠진다. 알려진 비밀 접두사로 시작하는 값과 비밀 키 이름의 칸은 그래도 가린다([ADR-089](../../../adr/ADR-089-커넥터는-식별자-인자를-선언하고-승인-카드는-그-값을-길이로-가리지-않는다.md))
-- **상시 허락을 닫은 도구의 승인 줄은 인자가 하나도 가려지지 않아야 승인된다**([ADR-065](../../../adr/ADR-065-외부로-나가는-도구는-상시-허락을-닫는-선언을-둔다.md)). 그 도구는 밖으로 나가는 호출이라 사람이 원문을 다 읽어야 한다. 가린 글이 원문과 다르면 `hiddenArgs` 가 참이고, 그 줄에 승인 요청이 오면 실행하지 않고 `REJECTED`(`hidden_args`)로 끝낸 줄을 200 으로 돌려준다
+- 플러그인이 `identifiers` 로 선언한 맨 위 인자는 긴 덩어리를 가리는 규칙에서 빠진다. 알려진 비밀 접두사로 시작하는 값과 비밀 키 이름의 칸은 그래도 가린다([ADR-089](../../../adr/ADR-089-커넥터가-식별자로-선언한-인자는-승인-카드에서-길이와-모양으로-가리지-않고-값을-보인다.md))
+- **상시 허락을 닫은 도구의 승인 줄은 인자가 하나도 가려지지 않아야 승인된다**([ADR-065](../../../adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md)). 그 도구는 밖으로 나가는 호출이라 사람이 원문을 다 읽어야 한다. 가린 글이 원문과 다르면 `hiddenArgs` 가 참이고, 그 줄에 승인 요청이 오면 실행하지 않고 `REJECTED`(`hidden_args`)로 끝낸 줄을 200 으로 돌려준다
 - `grantAllowed`, `hiddenArgs`, `identifiers` 의 선언은 줄을 읽을 때와 승인할 때의 카탈로그로 본다. 카탈로그를 읽지 못했으면 거짓이거나 선언이 없는 것으로 보고, 그 줄의 승인은 정책을 판정하지 못해 `not_executable` 로 끝난다
 - `conversationGrant` 는 대화 허락을 함께 주는 승인이다. 받는 조건과 거절은 「대화 허락」 이 갖는다
 - `grant` 는 `required` 이고 선언이 상시 허락을 닫지 않은 도구에만 받는다. 그 밖의 도구나 원래 도구 이름을 모르는 줄이면 `VALIDATION_FAILED` 다. `TODAY` 는 서버의 시간대와 상관없이 `Asia/Seoul` 의 그날 끝까지다. 사용량 화면의 달 경계와 같은 고정 시간대다
@@ -469,7 +477,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 - [ ] [배포 뒤 원격 확인](../../chat/content-draft/README.md#배포-뒤-원격-확인) 표를 그 테스트 글로 돌았다. start 는 1회, 재접속과 재시작 뒤 추가 start 와 저장 클릭은 0회, claim 뒤의 불확실한 결과는 `UNKNOWN` 이다
 - [ ] [읽기 부작용 확인](../naver-blog-connector/README.md#읽기-부작용-확인) 을 같은 자리에서 돌아 `read_draft` 를 `WRITE` 로 둘지 정했다
 - [x] `UNKNOWN` 뒤 새 snapshot 재저장을 감수할지 정했다. 감수(2026-10-13 사용자 결정)했고, 그 뒤 결과를 기다리는 `UNKNOWN` 은 #526 이 막았다([승인 요청과 조회 port](../../chat/content-draft/README.md#승인-요청과-조회-port) 의 `CONTENT_DRAFT_RESULT_UNKNOWN`)
-- [ ] 두 확인의 결과를 [ADR-20261009 / naver-blog-primitives](../../../../hermes/docs/adr/ADR-20261009-naver-blog-primitives.md) 와 [원고 문서](../../chat/content-draft/README.md) 에 적었다
+- [ ] 두 확인의 결과를 [ADR-20261009 / naver-blog-primitives](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-primitives.md) 와 [원고 문서](../../chat/content-draft/README.md) 에 적었다
 
 토스 매매 개방은 아래가 모두 채워지고 소유자가 개방을 명시적으로 승인해야 Go 다.
 
@@ -603,12 +611,14 @@ snapshot의 세 원문을 실제 복호화하고 저장 원문 해시와 표시 
 발급 함수를 운영 승인이나 controller에서 호출하지 않으며 금융 위험도 판정을 바꾸지 않는다.
 
 카탈로그의 nullable `execution_guard`는 누락되면 미지원이다.
-정확한 키는 `protocol,prepare_tool,scope_fields,operations`이고 선택 키 `kinds` 하나만 더 받는다. protocol은 `approval-claim-v2`이다.
+정확한 키는 `protocol,prepare_tool,scope_fields,operations`이고 선택 키 `kinds`, `navigation`, `offer_tool` 만 더 받는다. protocol은 `approval-claim-v2`이다.
 prepare_tool은 실제 선언된 `READ/NONE`, operations의 1~8개 도구는 `FINANCIAL/ALWAYS`이어야 한다. 주문서 준비 선언만 예외로 `PURCHASE/ALWAYS` 다(아래).
 operations 값은 `CREATE/MODIFY/CANCEL`이며 저장 summary의 operation과 같다.
 kinds 는 비지 않은 객체이고, 키는 operations 의 도구, 값은 `ORDER/CONDITIONAL/CHECKOUT` 이다. 선언하지 않은 도구는 `ORDER` 이며 저장 summary 의 종류와 같아야 한다.
 주문서 준비(`CHECKOUT`)를 선언한 보호 선언은 모든 operations 도구가 `CHECKOUT` 이고 `PURCHASE/ALWAYS` 의 `CREATE` 이며 scope_fields 가 빈 배열이다. 한 선언에 `FINANCIAL` 과 `PURCHASE` 를 섞지 않는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)).
 scope_fields는 위의 예약 이름과 공개 칸 검증을 그대로 사용한다. 주문서 준비가 아니면 1~8개다.
+navigation 은 주문서 준비 선언에만 두는 구매 탭 허락의 선언 `{checkout_pages, avoid_labels}` 다. `checkout_pages` 는 허락을 두지 않을 주문서 주소의 `https://` 앞부분 1~8개, `avoid_labels` 는 허락 안에서도 누르지 않을 단추 이름 낱말 0~16개(1~40자)다. 대시보드와 Control Plane 은 모양만 보고, 보호 계약(승인 줄 snapshot 비교)에는 넣지 않는다. 판정은 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR1 구매 탭 허락" 이 갖는다.
+offer_tool 은 주문서 준비 선언에만 두는 상품 고르기 카드 도구의 이름이다. 그 도구는 `READ/NONE` 이고 `attended_only` 이며 prepare_tool, operations 와 다른 이름이다. 모델이 부르면 정책 판정이 Control Plane 의 상품 고르기 카드 경로로 넘기고, Control Plane 이 대시보드 준비 경로로 그 도구를 한 번 불러 결과를 카드 줄로 남긴다. 보호 계약(승인 줄 snapshot 비교)에는 넣지 않는다. 결과 모양과 카드는 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR3 상품 고르기 카드" 가 갖는다.
 카탈로그 원문에서 중복 키와 뒤따르는 JSON을 먼저 거절하고, 보호 선언의 타입이나 키를 보충하지 않는다.
 이 읽기 계약은 plugin producer나 설치 지원 확인, 금융 노출의 근거가 아니다.
 

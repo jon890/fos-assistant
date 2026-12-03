@@ -58,9 +58,9 @@ sequenceDiagram
 
 ## 요구
 
-- Memory 는 에이전트가 실행할 때 `instructions` 로 받는 사실이다. 단일 소스는 Control Plane 데이터베이스이고 Hermes 의 내장 memory 는 쓰지 않는다. 권한은 주입으로 강제한다([ADR-003](../../../../backend/docs/adr/ADR-003-memory-권한은-주입으로-강제한다.md))
+- Memory 는 에이전트가 실행할 때 `instructions` 로 받는 사실이다. 단일 소스는 Control Plane 데이터베이스이고 Hermes 의 내장 memory 는 쓰지 않는다. 권한은 주입으로 강제한다([ADR-003](../../../../backend/docs/adr/ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md))
 - 범위는 `USER` 와 `GROUP` 둘뿐이고, 실리는 것은 사람이 받아들인 항목뿐이다([ADR-012](../../../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md)). 예외는 사용자가 직접 말한 사실이다(아래 「에이전트가 기억을 남기는 길」)
-- 실행에는 층을 나눠 싣는다([ADR-015](../../../../backend/docs/adr/ADR-015-memory-는-층을-나눠-싣는다.md)). 색인 층의 본문은 에이전트가 `memory_read` 로 읽는다
+- 실행에는 층을 나눠 넣는다([ADR-015](../../../../backend/docs/adr/ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md)). 색인 층의 본문은 에이전트가 `memory_read` 로 읽는다
 - 에이전트는 허용된 collection 의 Memory 만 받는다([ADR-053](../../../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md))
 - 모든 기억의 제목과 본문은 저장할 때 주인 데이터 key 로 암호화한다([ADR-20261103 / memory-encryption](../../../../backend/docs/adr/ADR-20261103-memory-encryption.md))
 - 사람이 `/memory` 에서 기억을 검토하고 고치고 지우며, 문서는 화면에서 직접 쓴다([ADR-057](../../../adr/ADR-057-문서는-사람이-화면에서-직접-쓰고-고친다.md))

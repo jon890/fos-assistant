@@ -25,7 +25,6 @@ GUARD = {"v": 1, "protocol": "approval-claim-v2", "bindingId": "14", "connection
 
 
 class DashboardFailureLogTest(VaultKeyTest):
-    env_dump_server = launcher_tests.ConnectorLauncherTest.env_dump_server
     run_definition = launcher_tests.ConnectorLauncherTest.run_definition
 
     def setUp(self):
@@ -93,7 +92,7 @@ class DashboardFailureLogTest(VaultKeyTest):
                 self.assertEqual(guard._guard_support("alice", manifest, entry)["state"], "pending")
             self.assert_kind(lines, pattern)
 
-    def test_unreadable_oauth_file_logs_in_dashboard_and_launcher(self):
+    def test_unreadable_oauth_file_logs_in_dashboard_and_vault_definition_in_launcher(self):
         self.use_keys()
         demo, _ = self.bind_fixture()
         self.declare_oauth(demo)
@@ -110,15 +109,11 @@ class DashboardFailureLogTest(VaultKeyTest):
             self.assertEqual(self.module("connector_launch")._oauth_token_url("c1", DEMO), "")
         self.assert_kind(lines, r"oauth_unreadable \w+@connector_\w+\.py:\d+")
 
-        # 실행기는 서버를 그대로 띄우고 자식 로그가 옮기는 모양의 이유 낱말 한 줄을 쓴다.
-        out = self.env_dump_server()
+        # 실행기는 보관 파일 정의를 띄우지 않고(PR2) 자식 로그가 옮기는 모양의 이유 낱말 한 줄만 쓴다.
         finished = self.run_definition(definition)
-        self.assertEqual(finished.returncode, 0, finished.stderr)
-        child = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines() if "=" in line)
-        self.assertEqual(child[TOKEN_ENV], "")
+        self.assertEqual(finished.returncode, 78, finished.stderr)
         launcher_lines = [line for line in finished.stderr.splitlines() if line.startswith("connector-launcher:")]
-        self.assertEqual(len(launcher_lines), 1, finished.stderr)
-        self.assertRegex(launcher_lines[0], r"^connector-launcher: oauth_unreadable_[A-Za-z_]+$")
+        self.assertEqual(launcher_lines, ["connector-launcher: vault_definition"], finished.stderr)
         self.assertTrue(self.module("connector_child_log")._diagnostic_line(launcher_lines[0]))
         self.assertNotIn(SECRET, finished.stderr)
 

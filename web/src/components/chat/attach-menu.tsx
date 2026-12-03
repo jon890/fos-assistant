@@ -22,8 +22,9 @@ import { ACCEPTED_TYPES, DOCUMENT_ACCEPT } from "./composer-attachment-utils";
  * 열어 같은 항목이 둘이 된다(docs/features/chat/single-chat-ui/spec.md 의 DECISION26). 찍은 사진은 고른 사진과 같은
  * `onFiles` 로 붙는다.
  *
- * <p>「문서」 는 PDF, DOCX, MD, TXT 를 고르는 창을 연다. 셸이나 파일 도구가 없는 에이전트는 문서를 읽지 못하므로 고르기 전에 막고 까닭을
- * 보인다(docs/features/connectors/career-evidence/design.md 의 「대화 문서 첨부」). 같은 `onFiles` 로 붙는다.
+ * <p>「파일」 은 `DOCUMENT_EXTENSIONS` 의 문서를 고르는 창을 연다. 셸이나 파일 도구가 없는 에이전트는 파일을 읽지 못하므로 고르기 전에
+ * 막고 까닭을 보인다(docs/features/chat/attachment/spec.md, docs/features/connectors/career-evidence/design.md 의 「대화 문서 첨부」).
+ * 같은 `onFiles` 로 붙는다.
  */
 export function AttachMenu({
   fileInputRef,
@@ -34,7 +35,7 @@ export function AttachMenu({
   fileInputRef: RefObject<HTMLInputElement | null>;
   disabled: boolean;
   onFiles: (event: ChangeEvent<HTMLInputElement>) => void;
-  /** 이 에이전트가 문서를 읽지 못한다고 확인됐다. 참이면 「문서」 를 막고 안내를 보인다 */
+  /** 이 에이전트가 문서를 읽지 못한다고 확인됐다. 참이면 「파일」 을 막고 안내를 보인다 */
   documentsBlocked?: boolean;
 }) {
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -125,13 +126,13 @@ export function AttachMenu({
           >
             <FileText aria-hidden="true" />
             <span className="flex flex-col">
-              문서
+              파일
               {documentsBlocked ? (
                 <span
                   data-testid="document-blocked-notice"
                   className="text-xs text-muted-foreground"
                 >
-                  이 에이전트는 셸이나 파일 도구가 없어 문서를 읽을 수 없어요
+                  이 에이전트는 셸이나 파일 도구가 없어 파일을 읽을 수 없어요
                 </span>
               ) : null}
             </span>

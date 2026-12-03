@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ConnectorActionBodyOpener;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -45,7 +46,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 플러그인이 사람에게 화면을 넘긴 호출을 판정 줄에 적고, 알림과 대화의 카드를 내고, 같은 플러그인의 다음 호출이 끝나면 닫는다.
+ * 플러그인이 사람에게 화면을 넘긴 호출을 판정 줄에 적고, 알림과 대화의 카드를 내고, 같은 플러그인의 다음 호출이 끝나면 닫는다. 연결 넘기기는 같은
+ * 도구의 다음 호출이 끝나야 닫는다.
  *
  * <p>흐름은 {@code docs/adr/ADR-20261111-connector-handoff.md} 의 「결정」 이, 닫히는 때는
  * {@code docs/features/chat/mobile-default-chat/design.md} 의 「넘기기의 상태」 가 갖는다. 사람이 보낸 turn 은 닫지 않는다. 카드의 단추는
@@ -75,6 +77,7 @@ public class ConnectorHandoffs {
     private final ConnectorActionRoots actionRoots;
     private final BrowserLogins logins;
     private final ConnectorActionRepository actionRows;
+    private final ConnectorActionBodyOpener opener;
 
 
     /**
@@ -222,6 +225,16 @@ public class ConnectorHandoffs {
     }
 
 
+    /** 카드에 보일 한 줄이다(purchase-flow 설계 「PR1 구매 탭 허락」). 없거나 풀지 못하면 null 이다. */
+    private String note(ConnectorAction action) {
+        var handoff = action.handoff();
+        if (handoff.note() == null) {
+            return null;
+        }
+        return handoff.noteKeyId() == null ? handoff.note() : opener.open(action, "handoff_note", handoff.noteKeyId(), handoff.note());
+    }
+
+
     /** 결제 넘기기는 금액을 새 칸 없이 그 승인 줄의 결과 글에서 읽어 붙인다(spec DECISION25). 읽지 못하면 금액 없이 낸다. */
     private HandoffView view(ConnectorAction action, Long rootExecutionId) {
         var amounts = action.handoff().need() == HandoffNeed.PAYMENT
@@ -235,7 +248,8 @@ public class ConnectorHandoffs {
             action.handoff().at(),
             amounts.map(PaymentHandoffResult::finalAmountKrw).orElse(null),
             amounts.map(PaymentHandoffResult::expectedTotalKrw).orElse(null),
-            rootExecutionId);
+            rootExecutionId,
+            note(action));
     }
 
 
@@ -262,8 +276,18 @@ public class ConnectorHandoffs {
             .filter(action -> action.passed() && action.conversationId() != null && action.handoff() == null)
             .ifPresent(succeeded -> handoffs.findOpenOfConnector(
                 succeeded.userId(), succeeded.conversationId(), succeeded.connectorId()).stream()
-                .filter(earlier -> plugin(earlier) && earlier.handoff().at().isBefore(succeeded.createdAt()))
+                .filter(earlier -> plugin(earlier) && earlier.handoff().at().isBefore(succeeded.createdAt())
+                    && solvedBy(earlier, succeeded))
                 .forEach(earlier -> close(earlier, true, HandoffOutcome.PLUGIN_SUCCEEDED)));
+    }
+
+
+    /**
+     * 그 성공이 앞선 넘기기를 풀었다고 볼 수 있는가. 연결 넘기기는 같은 도구가 성공해야 닫는다. 연결 칸이 선택인 플러그인은 그 칸을 쓰지 않는 다른 도구가
+     * 연결 없이도 성공하므로, 그 성공으로 카드가 닫히면 저장하지 않은 채 사라진다.
+     */
+    private static boolean solvedBy(ConnectorAction earlier, ConnectorAction succeeded) {
+        return earlier.handoff().need() != HandoffNeed.CONNECTION || earlier.hermesTool().equals(succeeded.hermesTool());
     }
 
 

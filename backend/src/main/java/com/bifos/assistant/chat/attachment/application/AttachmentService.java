@@ -134,7 +134,7 @@ public class AttachmentService {
         String extension = AttachmentStore.extensionFor(normalizedType)
             .filter(ignored -> documentType != null || normalizedType.startsWith("image/"))
             .orElseThrow(() -> new ApiException(
-                ErrorCode.VALIDATION_FAILED, "only jpeg, png, gif and webp images and pdf, docx, md and txt documents are accepted"));
+                ErrorCode.VALIDATION_FAILED, "only jpeg, png, gif and webp images and pdf, docx, pptx, xlsx, md, txt and csv files are accepted"));
         if (byteSize > properties.maxBytes()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the image is larger than the limit");
         }
@@ -154,7 +154,11 @@ public class AttachmentService {
                 if (documentType == null) {
                     bytes = MpoJpegNormalizer.normalize(bytes);
                 } else {
-                    AttachmentDocuments.requireBody(documentType, bytes);
+                    bytes = AttachmentDocuments.acceptBody(documentType, bytes);
+                    // CP949 CSV 를 UTF-8 로 바꾸면 한글이 2바이트에서 3바이트가 되어 상한을 넘을 수 있다
+                    if (bytes.length > properties.maxBytes()) {
+                        throw new ApiException(ErrorCode.VALIDATION_FAILED, "the document is larger than the limit");
+                    }
                 }
                 byteSize = bytes.length;
             } catch (IOException ex) {

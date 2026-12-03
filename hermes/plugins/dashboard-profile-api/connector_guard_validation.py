@@ -16,7 +16,8 @@ from .connector_normalization import preserves
 class GuardRejected(ValueError):
     """금융 준비나 실행을 거절한 검사의 고정 단계 코드를 담는다.
 
-    `stage` 와 `code` 는 운영 로그와 금융 준비의 실패 응답에만 싣는다. Control Plane 은 그 응답을 로그에만 남기고 모델에게 가는 글에는 싣지 않는다.
+    `stage` 와 `code` 는 운영 로그와 금융 준비의 실패 응답에만 싣는다. Control Plane 은 준비 도구의 선언된 거절(`prepare_tool`)만 코드를
+    모델에게 전하고 나머지는 로그에만 남긴다.
     인자 값, 계좌, 원격 응답은 담지 않는다.
     `code` 는 플러그인이 `errors` 표에 선언한 오류 코드이고 선언하지 않은 코드는 담지 않는다.
     """
@@ -82,11 +83,14 @@ RESUME_STEP = re.compile(r"[a-z][a-z0-9_]{0,31}")
 
 
 def _resume_env(resume):
-    """사람 화면에서 멈춘 승인을 이어 갈 탭과 단계를 플러그인 env 로 넘긴다(fos-assistant browser-cowork spec REQ8)."""
-    _require(isinstance(resume, dict) and set(resume) == {"tab", "step"}
-             and isinstance(resume["tab"], str) and RESUME_TAB.fullmatch(resume["tab"])
+    """사람 화면에서 멈춘 승인을 이어 갈 탭과 단계를 플러그인 env 로 넘긴다(fos-assistant browser-cowork spec REQ8).
+
+    탭은 없을 수 있다. 나눈 주문서 채우기의 첫 단계(fos-assistant purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」)는 남긴 탭 없이 단계만 보낸다.
+    """
+    _require(isinstance(resume, dict) and set(resume) in ({"step"}, {"tab", "step"})
+             and ("tab" not in resume or isinstance(resume["tab"], str) and RESUME_TAB.fullmatch(resume["tab"]))
              and isinstance(resume["step"], str) and RESUME_STEP.fullmatch(resume["step"]))
-    return json.dumps({"tab": resume["tab"], "step": resume["step"]}, separators=(",", ":"))
+    return json.dumps({key: resume[key] for key in ("tab", "step") if key in resume}, separators=(",", ":"))
 
 
 def _execution_env(execution, args, context=None):

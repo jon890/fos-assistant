@@ -12,6 +12,14 @@ public interface ApprovalResumes {
      * 그 대화의 살아 있는 사람 기다림 승인을 같은 승인으로 한 번 더 실행하고, 모델에게 줄 글을 돌려준다. 다른 대화의 승인은 고르지 않는다.
      *
      * @param conversationId 호출한 실행의 대화. 대화 밖 실행이면 null
+     * @param stuck 비서가 주문서에 닿지 못한 단계. 있으면 플러그인을 부르지 않고 사람에게 넘긴다. 없으면 null
+     * @param end 그 승인을 이어 가지 않고 끝낸다
      */
-    String resume(CurrentUser user, Long conversationId);
+    String resume(CurrentUser user, Long conversationId, String stuck, boolean end);
+
+
+    /** 선택 인자 없이 이어 간다. */
+    default String resume(CurrentUser user, Long conversationId) {
+        return resume(user, conversationId, null, false);
+    }
 }

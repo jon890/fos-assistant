@@ -1,4 +1,4 @@
-## ADR-20261119 / image-gen-defaults: 기본 비서의 「그림 만들기」 는 Control Plane 이 켜고 이미지 서비스를 함께 넣으며 사람이 없는 실행에서는 막는다
+## ADR-20261119 / image-gen-defaults: 기본 비서의 "그림 만들기" 는 Control Plane 이 켜고 이미지 서비스를 함께 넣으며 사람이 없는 실행에서는 막는다
 
 - **status**: `accepted`
 - Date: 2026-11-19

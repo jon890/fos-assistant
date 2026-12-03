@@ -11,6 +11,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Map;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -39,6 +40,8 @@ final class HttpHermesConnectorGuard {
     private static final String PREPARE_STAGE = "[a-z_]{1,32}";
     /** 플러그인이 선언한 오류 코드나 SDK 거절 코드의 모양이다. 없으면 plugin 이 {@code -} 를 싣는다. */
     private static final String PREPARE_CODE = "[A-Za-z0-9_-]{1,64}";
+    /** 준비 도구가 직접 거절한 단계다. 이 단계의 선언된 오류 코드만 모델에게 전한다(ADR-20261013 / financial-order-opening). */
+    static final String PREPARE_TOOL_STAGE = "prepare_tool";
 
 
     static ObjectNode approved(String profile, String tool, ConnectorApprovedExecution execution) {
@@ -70,7 +73,10 @@ final class HttpHermesConnectorGuard {
             if (execution.resume() != null) {
                 // 사람 화면에서 멈춘 승인을 이어 간다. 대시보드가 같은 모양을 다시 보고 플러그인에 env 로 넘긴다.
                 ObjectNode resume = guard.putObject("resume");
-                resume.put("tab", execution.resume().tab());
+                // 나눈 주문서 채우기의 첫 단계는 남긴 탭이 없다(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」).
+                if (execution.resume().tab() != null) {
+                    resume.put("tab", execution.resume().tab());
+                }
                 resume.put("step", execution.resume().step());
             }
             return body;
@@ -127,7 +133,36 @@ final class HttpHermesConnectorGuard {
     }
 
 
+    /**
+     * 상품 고르기 카드 준비의 읽기 제한이다. 대시보드(20초)보다 길고 fos-ctx 의 판정 대기(25초)보다 짧다
+     * (docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」).
+     */
+    static final Duration OFFER_READ_TIMEOUT = Duration.ofSeconds(22);
+    /** 카드 원문 응답의 크기 상한이다. 대시보드의 카드 원문 상한(128KiB)에 응답 틀을 더한 값이다. */
+    private static final int OFFER_RESPONSE_BYTES = 140_000;
+
+
+    static RestClient offerClient(RestClient client, HermesProperties properties) {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(properties.connectTimeout());
+        factory.setReadTimeout(OFFER_READ_TIMEOUT);
+        return client.mutate().requestFactory(factory).build();
+    }
+
+
     static CallResult prepare(RestClient client, String base, String token, String connector, ObjectNode body) {
+        return prepared(client, base, token, connector, body, false);
+    }
+
+
+    /** 상품 고르기 카드 도구를 준비 경로로 부른다. 결과의 칸 검사는 Control Plane 의 카드 원문 검사가 한다. */
+    static CallResult offer(RestClient client, String base, String token, String connector, ObjectNode body) {
+        return prepared(client, base, token, connector, body, true);
+    }
+
+
+    private static CallResult prepared(RestClient client, String base, String token, String connector, ObjectNode body,
+        boolean offer) {
         if (body == null) {
             log.warn("금융 준비 HTTP 를 보내지 않았다 reason=body");
             return CallResult.failure(ConnectorCallError.INVALID_INPUT);
@@ -137,6 +172,7 @@ final class HttpHermesConnectorGuard {
         String reason;
         String stage = "-";
         String code = "-";
+        ConnectorErrorDetail declared = null;
         try {
             var response = client.post()
                 .uri(base + "/api/connectors/{id}/prepare", connector)
@@ -149,7 +185,7 @@ final class HttpHermesConnectorGuard {
                 .toEntity(String.class);
             String raw = response.getBody();
             status = response.getStatusCode().value();
-            if (status != 200 || raw == null || raw.getBytes(StandardCharsets.UTF_8).length > 32768) {
+            if (status != 200 || raw == null || raw.getBytes(StandardCharsets.UTF_8).length > (offer ? OFFER_RESPONSE_BYTES : 32768)) {
                 log.warn("금융 준비 HTTP 가 실패했다 status={} reason={}", status, status != 200 ? "status" : "size");
                 return CallResult.failure(ConnectorCallError.UNAVAILABLE);
             }
@@ -160,8 +196,19 @@ final class HttpHermesConnectorGuard {
                 // 옛 plugin 은 두 칸을 싣지 않는다. 모양이 다른 값은 로그를 흐리지 않게 버린다.
                 stage = fixed(answer.get("stage"), PREPARE_STAGE);
                 code = fixed(answer.get("code"), PREPARE_CODE);
+                // 준비 도구가 선언된 코드로 거절했을 때만 코드와 복구 어휘를 넘긴다. 대시보드가 errors 표로 거른 코드이고 모양은
+                // ConnectorErrorDetail 이 다시 본다. 소문자인 SDK 거절 코드와 다른 단계의 코드는 로그에만 남는다.
+                if (PREPARE_TOOL_STAGE.equals(stage)) {
+                    declared = ConnectorErrorDetail.fromAnswer(answer)
+                        .map(found -> new ConnectorErrorDetail(found.code(), Map.of(), found.recovery()))
+                        .orElse(null);
+                }
             }
-            if (answer.path("ok").isBoolean()
+            if (offer && answer.path("ok").isBoolean() && answer.path("ok").booleanValue() && result != null && result.isObject()) {
+                return CallResult.success(result);
+            }
+            if (!offer
+                && answer.path("ok").isBoolean()
                 && answer.path("ok").booleanValue()
                 && result != null
                 && result.isObject()
@@ -177,7 +224,7 @@ final class HttpHermesConnectorGuard {
             reason = status == 0 ? "transport" : "unreadable";
         }
         log.warn("금융 준비 HTTP 가 실패했다 status={} reason={} stage={} code={}", status, reason, stage, code);
-        return CallResult.failure(ConnectorCallError.UNAVAILABLE);
+        return CallResult.failure(ConnectorCallError.UNAVAILABLE, declared);
     }
 
 

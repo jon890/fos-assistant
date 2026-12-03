@@ -64,7 +64,7 @@ export function SkillCommandMenu({
               // 누르는 동안 입력칸이 초점을 잃으면 커서 자리를 알 수 없다.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => onPick(name)}
-              className="cursor-pointer rounded-md px-3 py-2 hover:bg-muted aria-selected:bg-muted"
+              className="group/option cursor-pointer rounded-md px-3 py-2 hover:bg-accent aria-selected:bg-accent"
             >
               <span
                 data-testid="skill-option-name"
@@ -75,7 +75,7 @@ export function SkillCommandMenu({
               {description ? (
                 <span
                   data-testid="skill-option-description"
-                  className="block truncate text-xs text-muted-foreground"
+                  className="block truncate text-xs text-muted-foreground group-aria-selected/option:text-foreground-soft"
                 >
                   {description}
                 </span>

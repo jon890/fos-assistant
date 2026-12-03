@@ -1,3 +1,6 @@
+import { ASK_CLOSE, ASK_OPEN } from "./ask.ts";
+import { readAttributes, unescape } from "./block-text.ts";
+import { RESULT_CLOSE, RESULT_OPEN } from "./result-block.ts";
 import { roomTransferOf } from "./room.ts";
 
 /** 답장 상자의 작은 그림 하나다. `ChatDtos.ReplyImageView` 를 그대로 받는다 */
@@ -36,17 +39,61 @@ type PickableMessage = {
 /** 상자 줄마다 상한이다. 서버의 `ReplyViews.LINE_LIMIT` 와 같다 */
 const LINE_LIMIT = 200;
 
-/** 빈 줄이 아닌 앞 두 줄이다. 서버의 `ReplyViews.excerpt` 와 같게 자른다 */
+/**
+ * 빈 줄이 아닌 앞 두 줄이다. 서버의 `ReplyViews.excerpt` 와 같게 자른다.
+ *
+ * 답 안의 `<ask>` 블록은 빼고 `<result>` 블록은 제목 한 줄로 바꾼다. 블록을 뺀 뒤 남는 글이 없으면 첫 질문의 이름표나
+ * 묻는 문장을 쓴다(warm-companion 설계 "답장 인용과 복사"). 줄 단위 규칙이라 서버와 똑같이 펜스를 따로 보지 않는다.
+ */
 export function excerptOf(text: string): string {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
+  const lines = withoutBlocks(text.split(/\r?\n/).map((line) => line.trim()));
+  return lines
     .filter((line) => line.length > 0)
     .slice(0, 2)
     .map((line) =>
       line.length > LINE_LIMIT ? `${line.slice(0, LINE_LIMIT)}…` : line,
     )
     .join("\n");
+}
+
+/** `<ask>` 블록을 빼고 `<result>` 블록을 제목 줄로 바꾼다. 남는 글이 없으면 첫 질문 한 줄이다 */
+function withoutBlocks(lines: string[]): string[] {
+  const kept: string[] = [];
+  let closing: string | null = null;
+  let question: string | null = null;
+  for (const line of lines) {
+    if (closing !== null) {
+      if (line === closing) closing = null;
+      else if (question === null) question = questionOf(line);
+      continue;
+    }
+    if (line === ASK_OPEN) {
+      closing = ASK_CLOSE;
+      continue;
+    }
+    const result = RESULT_OPEN.exec(line);
+    if (result) {
+      closing = RESULT_CLOSE;
+      const title = readAttributes(result[1]).title?.trim();
+      if (title) kept.push(title);
+      continue;
+    }
+    kept.push(line);
+  }
+  if (question !== null && kept.every((line) => line.length === 0))
+    return [question];
+  return kept;
+}
+
+function questionOf(line: string): string | null {
+  const question =
+    /^<question((?:\s+[a-z]+="[^"]*")*)\s*>(.*)<\/question>$/.exec(line);
+  if (!question) return null;
+  return (
+    readAttributes(question[1]).header?.trim() ||
+    unescape(question[2]).trim() ||
+    null
+  );
 }
 
 /**

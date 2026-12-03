@@ -1,4 +1,4 @@
-## ADR-20261202 / table-drop-steps: 테이블과 칸은 코드 PR, 배포 확인, DROP PR 순서로 나눠 지운다
+## ADR-20261202 / table-drop-steps: 테이블과 컬럼은 코드 PR, 배포 확인, DROP PR 순서로 나눠 지운다
 
 - **status**: `accepted`
 - **decision-type**: `engineering-process`
@@ -34,7 +34,7 @@
 
 - **원고(D1)**: 네이버 블로그 원고 경로는 남기고 두 테이블만 줄인다. job 의 칸은 snapshot 으로, 사진 참조는 revision 의 JSON 칸(`assets_json`)으로 옮긴다.
 - **사진 관찰(D2)**: 관찰과 관찰 요청을 하나로 합친다. 근거와 기각 대안은 [ADR-20261102 / media-observation-request-merge](ADR-20261102-media-observation-request-merge.md) 가 갖는다.
-- **결과 전달(D3)**: 항목과 전달 시도를 묶음 줄의 칸으로 옮기고 마지막 시도만 남긴다. 저장 모양과 그 까닭은 [ADR-075](../../../docs/adr/ADR-075-결과-전달은-묶음과-시도로-남기고-사용자가-저장된-결과만-다시-전달한다.md) 의 개정이 갖는다.
+- **결과 전달(D3)**: 항목과 전달 시도를 묶음 줄의 칸으로 옮기고 마지막 시도만 남긴다. 저장 모양과 그 까닭은 [ADR-075](../../../docs/adr/ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md) 의 개정이 갖는다.
 - **기억 연결(D4)**: 대체(`SUPERSEDES`)만 옛 항목의 `memory.superseded_by_memory_id`(NULL 허용, 외래 키 없음)로 남기고 관련 연결, 연결 제안, 자동 찾기, `memory_link` 도구와 화면, API 는 지운다.
   주입과 검색, 읽기, 임베딩에서 빼는 조건은 그 칸이 비었는지 하나로 본다.
   이 묶음은 D5 처럼 한 PR 로 지우지 않고 코드 PR 과 DROP PR 로 나눈다. 대체 칸으로 옮긴 데이터가 있고, 직전 이미지의 연결 엔티티가 `validate` 로 테이블을 요구해 함께 지우면 되돌릴 수 없어서다. 운영 행 수가 적어도 같다.

@@ -1,16 +1,18 @@
 # Stage 1: dependencies
-FROM node:24.22.3-alpine AS deps
+FROM node:26.14.0-alpine AS deps
 
-RUN corepack enable && corepack prepare pnpm@10.22.0 --activate
+# Node 25 부터 배포본에 corepack 이 없어 npm 으로 pnpm 을 설치한다.
+RUN npm install -g pnpm@12.25.1
 WORKDIR /app
 
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 # Stage 2: build
-FROM node:24.22.3-alpine AS builder
+FROM node:26.14.0-alpine AS builder
 
-RUN corepack enable && corepack prepare pnpm@10.22.0 --activate
+# Node 25 부터 배포본에 corepack 이 없어 npm 으로 pnpm 을 설치한다.
+RUN npm install -g pnpm@12.25.1
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
@@ -30,7 +32,7 @@ ENV NEXT_PUBLIC_VIEW_TRANSITION=${NEXT_PUBLIC_VIEW_TRANSITION}
 RUN pnpm build
 
 # Stage 3: runtime
-FROM node:24.22.3-alpine AS runner
+FROM node:26.14.0-alpine AS runner
 
 WORKDIR /app
 
@@ -61,6 +63,11 @@ COPY --from=repo --chmod=755 docs /app/dev-docs/docs
 COPY --from=repo --chmod=755 backend/docs /app/dev-docs/backend/docs
 COPY --from=repo --chmod=755 web/docs /app/dev-docs/web/docs
 COPY --from=repo --chmod=755 hermes/docs /app/dev-docs/hermes/docs
+# 플러그인 하나에만 속한 ADR 이다. 플러그인 폴더의 다른 파일은 복사하지 않는다.
+COPY --from=repo --chmod=755 connectors/career/docs /app/dev-docs/connectors/career/docs
+COPY --from=repo --chmod=755 connectors/gmail/docs /app/dev-docs/connectors/gmail/docs
+COPY --from=repo --chmod=755 connectors/naver-blog/docs /app/dev-docs/connectors/naver-blog/docs
+COPY --from=repo --chmod=755 connectors/tossinvest/docs /app/dev-docs/connectors/tossinvest/docs
 ENV DEV_DOCS_ROOT=/app/dev-docs
 # 화면 위에 보일 배포 커밋이다. 40자리 소문자 16진수가 아니면 화면이 「커밋 정보 없음」 을 보인다.
 ARG SOURCE_COMMIT

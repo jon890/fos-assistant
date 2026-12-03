@@ -6,6 +6,7 @@ import { Composer } from "./composer";
 import { ConversationHeader } from "./conversation-header";
 import { StartScreenHeader, StarterPrompts } from "./start-screen";
 import { PendingQueueView } from "./pending-queue";
+import { queuedListProps } from "./queued-list-props";
 import { ConversationGrantList } from "./conversation-grant-list";
 import { MessageList } from "./message-list";
 import { ActivityPanel } from "./activity/activity-panel";
@@ -90,6 +91,13 @@ export function ConversationSessionView({
   const settling = conversationId !== null && messagesLoading;
   const changeVersion = (slotId: number, index: number) =>
     setSelectedVersions((previous) => ({ ...previous, [slotId]: index }));
+  const { queued, boxRelease } = queuedListProps({
+    pending,
+    busy: pendingBusy,
+    readOnly,
+    onCancel: (pendingId) => void cancelPendingMessage(pendingId),
+    onRelease: () => void releasePendingMessages(),
+  });
   const todo = useConversationTodo({
     conversationId,
     refreshKey: approvalRefresh,
@@ -155,6 +163,7 @@ export function ConversationSessionView({
             {...todo.messageCards}
             paging={paging}
             jumpTarget={jumpTarget}
+            queued={queued}
             turns={turns}
             liveDelegations={liveDelegations}
             liveImages={liveImages}
@@ -250,7 +259,7 @@ export function ConversationSessionView({
               onRetryAgents={onRetryAgents}
             />
           ) : null}
-          {error || observing ? (
+          {error || observing?.sentHere ? (
             <div className="px-1">
               <div className="mx-auto w-full max-w-3xl">
                 {error ? (
@@ -258,14 +267,14 @@ export function ConversationSessionView({
                     {error}
                   </Notice>
                 ) : null}
-                {observing ? (
+                {/* 다른 창이 보낸 turn 을 보는 중이면 안내 없이 기다리는 표시만 보인다(사용자 결정 2026-12-03). */}
+                {observing?.sentHere ? (
                   <p
                     data-testid="observing-notice"
                     className="mb-2 text-xs text-muted-foreground"
                   >
-                    {observing.sentHere
-                      ? "응답 연결이 끊겨 답을 기다리고 있어요. 답이 완성되면 여기에 나타나요."
-                      : "다른 창에서 답을 만들고 있어요. 완성되면 이 창에도 나타나요."}
+                    응답 연결이 끊겨 답을 기다리고 있어요. 답이 완성되면 여기에
+                    나타나요.
                   </p>
                 ) : null}
               </div>
@@ -275,16 +284,15 @@ export function ConversationSessionView({
             conversationId={conversationId}
             refreshKey={approvalRefresh}
           />
+          {/* steer 글만 그린다. 읽기 전용 대화의 대기 글은 보이고 취소할 수 있게 두고, 보내기는 서버가 거절하므로 그리지 않는다. */}
+          <PendingQueueView
+            queue={pending.queue}
+            onCancel={queued.onCancel}
+            onRelease={boxRelease}
+            busy={pendingBusy}
+          />
           {readOnly ? (
             <>
-              {/* 배포 전에 쌓인 대기 메시지는 보이고 취소할 수 있게 둔다. 보내기는 서버가 거절하므로 그리지 않는다. */}
-              <PendingQueueView
-                queue={pending.queue}
-                onCancel={(pendingId) => {
-                  void cancelPendingMessage(pendingId);
-                }}
-                busy={pendingBusy}
-              />
               <ReadOnlyNotice
                 canStop={executionId !== null && !stopRequested}
                 onStop={() => {
@@ -294,16 +302,6 @@ export function ConversationSessionView({
             </>
           ) : (
             <>
-              <PendingQueueView
-                queue={pending.queue}
-                onCancel={(pendingId) => {
-                  void cancelPendingMessage(pendingId);
-                }}
-                onRelease={() => {
-                  void releasePendingMessages();
-                }}
-                busy={pendingBusy}
-              />
               <Composer
                 value={draft}
                 onChange={setDraft}

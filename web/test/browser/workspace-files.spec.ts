@@ -2,6 +2,7 @@ import type {
   Page,
   Route,
 } from "../../node_modules/@playwright/test/index.js";
+import { contrast, readDrawnPair } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
 
 /** 결과물 패널의 `FRAME_SANDBOX` 와 같은 값이다. HTML 미리보기도 이 값만 쓴다. */
@@ -422,6 +423,41 @@ test("파일 공간을 쓸 수 없으면 관리자에게 알리라는 안내만 
 function deleteDialog(page: Page) {
   return page.getByRole("alertdialog");
 }
+
+test("두 밝기에서 고른 줄의 글자와 지우기가 그린 바탕과 대비 4.5 이상이다", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === "mobile",
+    "좁은 폭에서는 미리보기가 시트로 열려 고른 줄을 덮는다",
+  );
+  // 고른 줄은 accent 바탕이다. 보조 글자와 위험 색 글자는 그 위에서 4.5:1 에 못 미친다(docs/features/chat/warm-companion/design.md DECISION13).
+  await fakeWorkspaceRoutes(page, { available: true, deletable: true });
+  await page.goto("/files/workspace");
+  const row = entryRow(page, "a.txt");
+  await row.getByRole("link", { name: "a.txt", exact: true }).click();
+  await expect(row).toHaveAttribute("data-state", "selected");
+  const remove = row.getByRole("button", { name: "a.txt 지우기" });
+  const size = row.getByRole("cell").nth(1);
+
+  for (const theme of ["light", "dark"] as const) {
+    await row.evaluate((node, dark) => {
+      document.documentElement.classList.toggle("dark", dark);
+      for (const element of [node, ...node.querySelectorAll("*")])
+        (element as HTMLElement).style.transition = "none";
+    }, theme === "dark");
+    for (const [name, target] of [
+      ["지우기", remove],
+      ["크기", size],
+    ] as const) {
+      const { color, background } = await readDrawnPair(target);
+      expect(
+        contrast(color, background),
+        `${theme} ${name}: ${color} / ${background}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});
 
 test("하위 디렉터리의 파일을 지우면 그 경로 하나로 DELETE 가 가고 줄이 사라진다", async ({
   page,

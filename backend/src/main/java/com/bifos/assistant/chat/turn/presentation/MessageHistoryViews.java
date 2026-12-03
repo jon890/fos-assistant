@@ -138,7 +138,8 @@ public class MessageHistoryViews {
             it.role() == MessageRole.SYSTEM ? NativeResultView.of(found.nativeStatuses().get(it.id())) : null,
             ReplyViews.of(it, found.byId(), found.attached(), found.produced()),
             // 알림이 보관 기간으로 지워져도 알림 줄임은 남긴다. 화면이 끼어든 줄로 알아보고 링크만 그리지 않는다
-            it.notificationId() == null ? null : found.links().getOrDefault(it.notificationId(), RoomNoticeLink.GONE));
+            it.notificationId() == null ? null : found.links().getOrDefault(it.notificationId(), RoomNoticeLink.GONE),
+            it.sentParts() == null ? null : it.sentParts().parts());
     }
 
 

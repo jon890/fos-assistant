@@ -159,6 +159,8 @@ PR2 전반에서 `SavedLogins` 의 두 복호화 경로를 같은 기록 경계�
 지울 도메인은 그 줄의 사이트(등록 도메인)와 그 아래 호스트, 그리고 이름표에 묶인 서비스 도메인이다. 이름표 `LoginSites` 의 항목에 서비스 도메인 목록 칸을 더한다(원티드 `wanted.jobs` 에 `wanted.co.kr`).
 「켜질 때 지울 쿠키」 표시는 `browser_saved_login` 의 새 컬럼 `cookie_clear_pending`(`BOOLEAN`)이다. 브라우저와 수명이 다른 값이라 `user_browser` 에 두지 않는다.
 
+저장한 로그인 줄에는 로그인 설계 PR7b(#1128)가 더한 로그인 방식(목록의 `method`)이 있다. 목록을 옮길 때 방식과 "방식 바꾸기", "방식 지우기" 도 함께 옮기고, 값 없이 방식만 있는 줄도 "연결함" 이다(로그인 스펙 DECISION59). "끊기" 는 지금의 지우기처럼 `login_method` 도 함께 비운다. 판정은 [로그인 설계](../../browser/in-chat-login/design.md) 의 "PR7 로그인 방식 저장" 이 갖는다.
+
 ### PR4 Gmail 단추 연결
 
 [플러그인 계정 연결 단추 설계](../connector-oauth/design.md) 의 PR2 를 그대로 구현한다. 이 기능에서 더하는 것은 없다.
@@ -270,7 +272,7 @@ PR2 의 사이트 연결에서 첫 화면이 로그인이 아니면 모델이 �
 
 ### PR8 간편인증 카드
 
-이 PR 은 정부24 처럼 본인 정보를 넣은 뒤 인증 앱에서 승인하는 흐름을 맡는다. 다른 계정으로 로그인하는 단추를 고르고 로그인 방식을 기억하는 간편 로그인은 [대화 안 로그인 스펙](../../browser/in-chat-login/spec.md)의 개정([PR #1114](https://github.com/jon890/fos-assistant/pull/1114))이 맡는다. 앱 승인 대기는 그 기능의 로그인 카드와 모양을 맞춘다.
+이 PR 은 정부24 처럼 본인 정보를 넣은 뒤 인증 앱에서 승인하는 흐름을 맡는다. 다른 계정으로 로그인하는 단추를 고르고 로그인 방식을 기억하는 간편 로그인은 [대화 안 로그인 스펙](../../browser/in-chat-login/spec.md)의 개정([PR #1114](https://github.com/jon890/fos-assistant/pull/1114))이 맡는다. 앱 승인 대기는 그 기능의 카드 응답 `approval` 칸과 웹 승인 카드를 그대로 쓴다([로그인 설계](../../browser/in-chat-login/design.md) 의 "PR6 승인 화면 읽기").
 
 새 넘기기 단계 `SIMPLE_AUTH` 와 새 도구 `browser_simple_auth_request` 다(설계 DECISION6).
 
@@ -337,6 +339,7 @@ PR2 의 사이트 연결에서 첫 화면이 로그인이 아니면 모델이 �
 | 화면이 저장에 없는 칸을 묻거나 저장한 앱 이름의 선택지가 없음 | 카드가 그 칸이나 선택지만 보이고 나머지는 채워 둔다. 넣은 값으로 저장값을 바꾸고 기록 `REPLACED` 다(스펙 DECISION93) |
 
 목록 API 는 이 줄을 「○○ 간편인증」 으로 낸다. 같은 사이트에 로그인 줄과 간편인증 줄이 함께 있을 수 있으므로, 목록의 `items` 와 `deleted` 항목마다 `kind`(`login`, `simple_auth`)를 더하고, 로그인 설계의 `PATCH`, `DELETE /api/v1/browser/saved-logins/{site}` 는 질의 `kind` 를 받는다. 없으면 `login` 으로 읽어 PR2 와 PR3 의 웹이 그대로 돈다. 서버는 `(user_id, kind, site)` 로 그 줄 하나만 찾아 고친다. 「끊기」 의 쿠키 지우기는 그 사이트의 쿠키라 어느 줄을 끊어도 같지만, 값과 스위치는 고른 줄만 바꾼다. 「끊기」 는 값을 지우고 그 사이트의 쿠키를 PR3 의 「끊기」 와 같은 범위로 지운다. 값 없이 스위치만 꺼진 줄은 「지운 로그인의 기록」(`deleted`)에 보이고 그 자리에서 다시 켠다.
+로그인 방식 `login_method` 는 `LOGIN` 줄에만 쓴다. 열쇠가 바뀌면 `SavedLogins.target`, 방식의 `PATCH`, 목록의 `items` 와 `deleted` 나눔, 90일 정리의 조건이 `LOGIN` 줄만 보게 맞춘다(로그인 설계의 "PR6, PR7 나눔과 순서").
 
 ## 다른 기능과의 순서
 

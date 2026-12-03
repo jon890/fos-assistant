@@ -12,6 +12,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -34,11 +35,14 @@ import org.hibernate.type.SqlTypes;
  * <p>질문과 답 본문은 담지 않는다. 기능 결과는 기능이 끝날 때마다 더해, 도중에 서버가 다시 떠도 실패한 기능의 대화 번호가 남는다.
  */
 @Entity
-@Table(name = "quality_run")
+@Table(name = "quality_run", uniqueConstraints = @UniqueConstraint(name = "uk_quality_run_run_slot", columnNames = "run_slot"))
 @Getter
 @Accessors(fluent = true)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class QualityRun extends CreatedAtEntity {
+
+    /** 묶음 평가와 시나리오가 함께 쓰는 슬롯 이름이다. */
+    public static final String SLOT = "QUALITY";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -88,6 +92,14 @@ public class QualityRun extends CreatedAtEntity {
 
     @Column(name = "requested_by_user_id", updatable = false)
     private Long requestedByUserId;
+
+    /**
+     * 설치 전체에서 하나만 도는 실행 슬롯을 쥐었으면 {@link #SLOT} 이고 아니면 null 이다. 유일 제약이 한 줄만 쥐게 한다
+     * (backend/docs/adr/ADR-20261203-quality-run-slot.md). 줄이 끝나도 비우기를 끝내거나 격리할 때까지 쥔다.
+     */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "run_slot", length = 16)
+    private String runSlot;
 
 
     /** 도는 확인 한 줄을 만든다. */
@@ -188,6 +200,24 @@ public class QualityRun extends CreatedAtEntity {
     public List<FeatureResult> results() {
         requireKind(QualityRunKind.DEPLOY_CHECK);
         return FeatureResultsConverter.read(resultJson);
+    }
+
+
+    /** 실행 슬롯을 쥔다. 도는 줄만 쥔다. */
+    public void occupySlot() {
+        requireRunning();
+        runSlot = SLOT;
+    }
+
+
+    /** 실행 슬롯을 놓는다. 쥐지 않았으면 그대로다. */
+    public void releaseSlot() {
+        runSlot = null;
+    }
+
+
+    public boolean holdsSlot() {
+        return runSlot != null;
     }
 
 
