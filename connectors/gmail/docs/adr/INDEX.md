@@ -7,5 +7,14 @@ Gmail 플러그인 하나의 코드가 지키는 결정이다.
 
 | 식별자 | 제목 | 상태 |
 | --- | --- | --- |
-| [ADR-066](ADR-066-gmail-커넥터는-직접-만든-mcp-서버와-gmail-modify-scope-하나로-돌고-휴지통은-서버가-막는다.md) | Gmail 커넥터는 직접 만든 MCP 서버와 `gmail.modify` scope 하나로 돌고 휴지통은 서버가 막는다 | Accepted. 서버와 scope 는 ADR-084 로 부분 대체했다 |
-| [ADR-084](ADR-084-gmail-typescript-filters.md) | Gmail 커넥터는 TypeScript 묶음 파일로 실행하고 필터 권한을 따로 받는다 | Accepted. ADR-066 의 서버와 단일 scope 를 대체한다. 실행 파일 커밋과 대조 검사는 [ADR-20261011 / connector-source-build](../../../../hermes/docs/adr/ADR-20261011-connector-source-build.md) 가 대체한다 |
+| [ADR-20261203 / gmail-filter-approval](ADR-20261203-gmail-filter-approval.md) | Gmail 필터와 기존 메일 일괄 변경은 실행마다 승인받는다 | Accepted |
+| [ADR-20261203 / gmail-mail-deletion](ADR-20261203-gmail-mail-deletion.md) | Gmail 서버는 휴지통과 영구 삭제를 막는다 | Accepted |
+| [ADR-20261203 / gmail-mcp-server](ADR-20261203-gmail-mcp-server.md) | Gmail 플러그인은 자체 TypeScript MCP 서버를 쓴다 | Accepted |
+| [ADR-20261203 / gmail-oauth-scopes](ADR-20261203-gmail-oauth-scopes.md) | Gmail OAuth 는 메일과 필터에 필요한 권한만 요청한다 | Accepted |
+
+## 보관
+
+| 식별자 | 제목 | 상태 |
+| --- | --- | --- |
+| [ADR-066](archive/ADR-066-gmail-커넥터는-직접-만든-mcp-서버와-gmail-modify-scope-하나로-돌고-휴지통은-서버가-막는다.md) | Gmail 커넥터는 직접 만든 MCP 서버와 `gmail.modify` scope 하나로 돌고 휴지통은 서버가 막는다 | Superseded |
+| [ADR-084](archive/ADR-084-gmail-typescript-filters.md) | Gmail 커넥터는 TypeScript 묶음 파일로 실행하고 필터 권한을 따로 받는다 | Superseded |
