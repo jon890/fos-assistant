@@ -6,6 +6,7 @@ import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
+import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentRuntimeSetting;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -36,6 +37,7 @@ public class AgentAdminService {
     private final AgentRuntimeSetting runtimeSetting;
     private final EvaluationUserService evaluationUsers;
     private final AgentDefaultToolsets defaultToolsets;
+    private final AgentProfileChanges profileChanges;
 
 
     /**
@@ -64,6 +66,7 @@ public class AgentAdminService {
             ownerId);
         Agent saved = agents.save(agent);
         defaultToolsets.applyConfiguredAfterCommit(saved);
+        profileChanges.created(saved);
         return saved;
     }
 
@@ -82,13 +85,18 @@ public class AgentAdminService {
      * {@code AGENT_BUSY} 로 거절하므로 붙이기가 잠금을 쥔 동안에는 이 수정이 거절되고, 이 수정이 먼저 잠그면 붙이기가 기다렸다가
      * 이 커밋을 보고 판정한다. 트랜잭션의 첫 읽기가 이 잠금 읽기라 뒤의 바인딩 조회는 잠금을 얻기 전에 커밋된 바인딩을 본다.
      */
-    @Transactional
     public Agent update(String code, AgentUpdateCommand command) {
+        return profileChanges.update(code,
+            current -> current.visibility() == AgentVisibility.PRIVATE
+                && (command.visibility() == AgentVisibility.GROUP || !Objects.equals(nextOwner(current, command), current.ownerUserId())),
+            () -> updateLocked(code, command));
+    }
+
+
+    private Agent updateLocked(String code, AgentUpdateCommand command) {
         Agent agent = requireAgentForUpdate(code);
         // 주인은 공개 범위와 별개다(ADR-033). 새 주인을 주지 않으면 그룹으로 바꿔도 지금 주인이 남는다.
-        Long ownerId = command.ownerEmail() == null || command.ownerEmail().isBlank()
-            ? agent.ownerUserId()
-            : ownerId(command.visibility(), command.ownerEmail());
+        Long ownerId = nextOwner(agent, command);
         if (command.visibility() == AgentVisibility.PRIVATE && ownerId == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a private agent needs an owner");
         }
@@ -128,6 +136,13 @@ public class AgentAdminService {
             lifecycle.rewriteSandboxForOwner(agent, previousSandboxOwner);
         }
         return agents.save(agent);
+    }
+
+
+    private Long nextOwner(Agent agent, AgentUpdateCommand command) {
+        return command.ownerEmail() == null || command.ownerEmail().isBlank()
+            ? agent.ownerUserId()
+            : ownerId(command.visibility(), command.ownerEmail());
     }
 
 

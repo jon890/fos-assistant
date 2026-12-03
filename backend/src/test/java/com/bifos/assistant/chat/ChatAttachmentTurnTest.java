@@ -34,6 +34,7 @@ import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.conversation.application.SourceReadSummaries;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -49,11 +50,14 @@ import com.bifos.assistant.chat.turn.presentation.ChatDtos.AttachmentView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.MessageView;
 import com.bifos.assistant.chat.turn.presentation.ChatEventStreams;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.runtime.application.dto.RunImage;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -62,6 +66,8 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.application.UserDisplayNameService;
 import com.bifos.assistant.user.domain.AppUser;
@@ -100,6 +106,12 @@ import org.springframework.core.io.ByteArrayResource;
  */
 @BackendIntegrationTest
 class ChatAttachmentTurnTest {
+
+    @Autowired
+    ModelTierService modelTiers;
+
+    @Autowired
+    HermesModelProviderCredentialClient profileCredentials;
 
     @Autowired
     ResultDeliveryRecorder resultDeliveries;
@@ -211,6 +223,49 @@ class ChatAttachmentTurnTest {
         assertThat(attachmentRows.findByConversationIdOrderByIdAsc(conversationId))
             .extracting(ChatAttachment::messageId)
             .containsExactly(messageId, messageId);
+    }
+
+
+    @Test
+    @DisplayName("개인 구독 사진 판정이 원본 전달이 아니면 실행을 실패로 남기고 사진을 보내지 않는다")
+    void personalPhotoIsRejectedBeforeSubmit() throws IOException {
+        Long conversationId = freshRoom(dad).id();
+        ChatAttachment photo = uploadPng(dad, conversationId, "원본.png", png(8, 6));
+        usePersonalModel();
+
+        assertThatThrownBy(() -> chat.send(dad, conversationId, "이 사진 봐 줘", null, List.of(photo.id())))
+            .isInstanceOf(ApiException.class)
+            .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.HERMES_RUN_FAILED));
+
+        Mockito.verify(profileCredentials).allowsNativeImages("dad", "personal-provider", "personal-model");
+        assertThat(stub().received()).isEmpty();
+        assertThat(executions.findAll()).extracting(AgentExecution::status).containsExactly(ExecutionStatus.FAILED);
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId))
+            .extracting(ChatMessage::content).contains("이 대화에서는 지금 사진을 보낼 수 없어요.");
+    }
+
+
+    @Test
+    @DisplayName("개인 구독 사진 판정이 원본 전달을 허용하면 선택한 provider 와 모델에 사진을 보낸다")
+    void personalPhotoIsSubmittedWhenBothChecksPass() throws IOException {
+        Long conversationId = freshRoom(dad).id();
+        ChatAttachment photo = uploadPng(dad, conversationId, "원본.png", png(8, 6));
+        usePersonalModel();
+        when(profileCredentials.allowsNativeImages("dad", "personal-provider", "personal-model")).thenReturn(true);
+
+        chat.send(dad, conversationId, "이 사진 봐 줘", null, List.of(photo.id()));
+
+        assertThat(stub().received()).singleElement().satisfies(command -> {
+            assertThat(command.provider()).isEqualTo("personal-provider");
+            assertThat(command.model()).isEqualTo("personal-model");
+            assertThat(command.images()).hasSize(1);
+        });
+    }
+
+
+    private void usePersonalModel() {
+        doReturn(new ResolvedModelTier(ModelChoice.of("personal-provider", "personal-model", null), ModelTier.MEDIUM, "personal"))
+            .when(modelTiers).resolve(any(), any(), any());
     }
 
 

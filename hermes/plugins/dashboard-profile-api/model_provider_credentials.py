@@ -32,7 +32,10 @@ from .common import (
 from .model_providers import DECLARATION_ID_RE, DECLARATION_ROOT, PLUGIN_ROOT_ENV, _load_declarations
 
 CREDENTIAL_PATH = "/api/model-provider-credentials"
-CREDENTIAL_ROUTES = frozenset({(CREDENTIAL_PATH, "PUT"), (CREDENTIAL_PATH, "DELETE")})
+IMAGE_CHECK_PATH = CREDENTIAL_PATH + "/image-check"
+CREDENTIAL_ROUTES = frozenset({
+    (CREDENTIAL_PATH, "PUT"), (CREDENTIAL_PATH, "DELETE"), (IMAGE_CHECK_PATH, "POST"),
+})
 # Control Plane 이 넣거나 바꿀 때마다 정하는 비밀이 아닌 번호다.
 REVISION_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 # 선언의 플러그인 설정 값 안에서 그 profile 디렉터리로 바꾸는 자리다. 로그인 폴더처럼 profile 마다 다른 값에 쓴다.
@@ -140,20 +143,28 @@ def _unconfigured(config: dict, declaration: dict) -> dict:
     return result
 
 
+def _image_decisions(provider: str, model: str, config: dict) -> dict:
+    from agent.image_routing import _lookup_supports_vision, decide_image_input_mode
+
+    mode = decide_image_input_mode(provider, model, config)
+    supports_vision = _lookup_supports_vision(provider, model, config)
+    return {
+        "mode": mode,
+        "supportsVision": supports_vision if isinstance(supports_vision, bool) else None,
+    }
+
+
 def _image_native(declaration: dict, config: dict) -> bool:
     """선언 모델마다 Hermes 의 두 사진 판정이 모두 원본 전달인가. 판정 함수를 부르지 못하면 거짓이다(설계 DECISION22)."""
     try:
-        from agent.image_routing import _lookup_supports_vision, decide_image_input_mode
+        return all(
+            _image_decisions(declaration["hermesProvider"], model["id"], config)
+            == {"mode": "native", "supportsVision": True}
+            for model in declaration["models"]
+        )
     except Exception as error:
         logger.error("dashboard-profile-api: 사진 판정 함수를 읽지 못했다: %s", _failure_kind(error))
         return False
-    provider = declaration["hermesProvider"]
-    for model in declaration["models"]:
-        if decide_image_input_mode(provider, model["id"], config) != "native":
-            return False
-        if _lookup_supports_vision(provider, model["id"], config) is not True:
-            return False
-    return True
 
 
 def _tree(root: pathlib.Path) -> dict:
@@ -304,18 +315,42 @@ def _declaration(provider) -> dict | None:
     return next((value for value in _load_declarations(DECLARATION_ROOT) if value["id"] == provider), None)
 
 
+def _check_image(profile: str, provider: str, model: str):
+    from hermes_cli.profiles import get_profile_dir, profile_exists
+    from starlette.responses import JSONResponse
+
+    if not profile_exists(profile):
+        return _rejected("없는 profile 이다", 404)
+    config = _read_yaml(get_profile_dir(profile) / "config.yaml")
+    return JSONResponse(_image_decisions(provider, model, config))
+
+
 async def _model_provider_credential_request(request, lock):
     """토큰 쓰기와 지우기 요청이다. Control Plane 토큰은 부르는 쪽이 이미 확인했다."""
     import asyncio
 
     method = request.method.upper()
     body = await _json_object(request)
-    keys = {"profile", "provider", "value", "revision"} if method == "PUT" else {"profile", "provider"}
+    keys = {"profile", "provider"}
+    if method == "PUT":
+        keys |= {"value", "revision"}
+    if method == "POST":
+        keys.add("model")
     if body is None or set(body) != keys:
         return _rejected("%s 만 필요하다" % ", ".join(sorted(keys)))
     rejected = _profile_rejection(body["profile"], request)
     if rejected is not None:
         return rejected
+    if method == "POST":
+        provider, model = body["provider"], body["model"]
+        if not all(isinstance(value, str) and value.strip() for value in (provider, model)):
+            return _rejected("provider 와 model 이 필요하다")
+        try:
+            async with lock:
+                return await asyncio.to_thread(_check_image, body["profile"], provider, model)
+        except Exception as error:
+            logger.error("dashboard-profile-api: 사진 판정을 읽지 못했다: %s", _failure_kind(error))
+            return _rejected("사진 판정을 읽지 못했다", 500)
     if not isinstance(body["provider"], str) or not DECLARATION_ID_RE.fullmatch(body["provider"]):
         return _rejected("provider 가 올바르지 않다")
     declaration = _declaration(body["provider"])
