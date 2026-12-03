@@ -13,4 +13,8 @@ public interface PersonalCredentials {
 
     /** 지우는 중을 포함해 그 선언의 항목이 남아 있는가. */
     boolean contains(Long userId, String declarationId);
+
+
+    /** 상태와 관계없이 그 사용자의 토큰 항목이 하나라도 남았는가. */
+    boolean containsAny(Long userId);
 }

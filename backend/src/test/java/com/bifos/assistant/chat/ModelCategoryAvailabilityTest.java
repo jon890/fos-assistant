@@ -185,6 +185,25 @@ class ModelCategoryAvailabilityTest {
     }
 
 
+    @Test
+    @DisplayName("시작 뒤 선언을 한 번도 읽지 못하면 토큰 항목이 남은 비공개 에이전트의 공용 실행을 거절한다")
+    void failsClosedForStoredCredentialUntilDeclarationsAreRead() {
+        when(client.listProviders()).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
+        when(credentialBeans.getIfAvailable()).thenReturn(credentials);
+        when(credentials.containsAny(1L)).thenReturn(true);
+        ModelVisibilityService visibility = mock(ModelVisibilityService.class);
+        when(visibility.hiddenFor(OWNER.groupId())).thenReturn(HiddenModels.none());
+        SharedModelPolicy shared = new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class));
+        ModelChoice choice = ModelChoice.of("anthropic", "claude-direct", null);
+
+        assertThatThrownBy(() -> shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.PRIVATE, 1L), choice))
+            .isInstanceOf(ApiException.class)
+            .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.MODEL_PROVIDER_UNREADABLE));
+        shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.GROUP, 1L), choice);
+        shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.PRIVATE, 2L), choice);
+    }
+
+
     private static ModelOptions catalog(String provider) {
         return new ModelOptions(
             provider, "model", List.of(new HermesModelCatalog.Provider(provider, provider, List.of("model"), Map.of())), List.of());

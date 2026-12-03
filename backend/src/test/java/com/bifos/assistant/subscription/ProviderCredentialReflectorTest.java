@@ -316,6 +316,28 @@ class ProviderCredentialReflectorTest {
 
 
     @Test
+    @DisplayName("개인 구독 실행 줄이 먼저 생기면 이어 들어온 공개 전환은 토큰을 지우지 않고 거절한다")
+    void refusesPublicationAfterPersonalExecutionStarts() {
+        saveToken(owner);
+        CurrentUser user = userOf(owner);
+        ResolvedModelTier personal = new ResolvedModelTier(
+            ModelChoice.of("personal-sub-provider", "m1", null), ModelTier.MEDIUM, PROVIDER);
+
+        var started = modelExecutionStart.start(user, first, agent -> personal, (agent, model) -> {
+            AgentExecution running = execution(agent, ExecutionStatus.RUNNING);
+            assertThatThrownBy(() -> lifecycle.changeVisibility(user, agent.code(), AgentVisibility.GROUP))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.AGENT_BUSY));
+            return running;
+        });
+
+        assertThat(started.execution().status()).isEqualTo(ExecutionStatus.RUNNING);
+        verify(profiles, never()).deleteCredential(first.hermesProfile(), PROVIDER);
+        assertThat(agents.findById(first.id()).orElseThrow().visibility()).isEqualTo(AgentVisibility.PRIVATE);
+    }
+
+
+    @Test
     @DisplayName("지우는 중에 새 토큰을 넣으면 그 항목은 입력됨으로 돌아가 지우지 않고 다시 쓴다")
     void newTokenDuringRemovalIsKept() {
         saveToken(owner);

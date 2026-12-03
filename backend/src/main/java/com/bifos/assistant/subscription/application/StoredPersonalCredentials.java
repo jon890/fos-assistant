@@ -22,4 +22,10 @@ class StoredPersonalCredentials implements PersonalCredentials {
     public boolean contains(Long userId, String declarationId) {
         return store.read(userId).find(declarationId).isPresent();
     }
+
+
+    @Override
+    public boolean containsAny(Long userId) {
+        return !store.read(userId).items().isEmpty();
+    }
 }

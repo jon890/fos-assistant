@@ -9,6 +9,8 @@ import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -96,7 +98,13 @@ public class ModelCategoryAvailability {
         if (reader == null) {
             return Set.of();
         }
-        return declarations.current().orElseGet(List::of).stream()
+        List<ModelProviderDeclaration> known = declarations.current().orElseGet(() -> {
+            if (reader.containsAny(agent.ownerUserId())) {
+                throw new ApiException(ErrorCode.MODEL_PROVIDER_UNREADABLE, "cannot check which providers can read the stored credential");
+            }
+            return List.of();
+        });
+        return known.stream()
             .filter(declaration -> reader.contains(agent.ownerUserId(), declaration.id()))
             .flatMap(declaration -> declaration.tokenReaders().stream())
             .collect(Collectors.toUnmodifiableSet());
