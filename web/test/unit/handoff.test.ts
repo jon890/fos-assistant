@@ -38,6 +38,13 @@ test("계약대로 온 줄만 카드로 읽고, 단계 밖이나 탭 모양 밖�
   assert.equal(safeHandoff([row]), null);
 });
 
+test("카드에 보일 한 줄은 글이면 받고 빈 글이나 글이 아니면 버린다", () => {
+  const stuck = { ...row, need: "UNEXPECTED_PAGE", note: "구매하기 단추를 찾지 못했어요" };
+  assert.equal(safeHandoff(stuck)?.note, "구매하기 단추를 찾지 못했어요");
+  assert.equal(safeHandoff({ ...stuck, note: "  " })?.note, undefined);
+  assert.equal(safeHandoff({ ...stuck, note: 3 })?.note, undefined);
+});
+
 test("봇 탐지와 예상 밖 화면 줄도 카드로 읽고 정해 둔 제목을 쓴다", () => {
   assert.equal(safeHandoff({ ...row, need: "BOT_CHECK" })?.need, "BOT_CHECK");
   assert.equal(

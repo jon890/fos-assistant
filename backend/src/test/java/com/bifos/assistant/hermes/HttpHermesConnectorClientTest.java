@@ -20,6 +20,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.SkippedSkill;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
@@ -1292,6 +1293,24 @@ class HttpHermesConnectorClientTest {
             .andRespond(withSuccess("{\"ok\":true,\"tools\":[{\"name\":\"\"}]}", MediaType.APPLICATION_JSON));
         assertThat(client.probe(PROFILE, "demo").tools()).containsExactly("list_scopes");
         assertThatThrownBy(() -> client.probe(PROFILE, "demo")).isInstanceOf(IllegalStateException.class);
+        server.verify();
+    }
+
+
+    @DisplayName("실패한 probe 는 오류 글을 옮기지 않고 정해 둔 까닭 낱말로만 돌려준다")
+    @Test
+    void probeFailureKeepsOnlyReasonWord() {
+        String url = BASE + "/api/mcp/servers/demo/test?profile=user-demo";
+        server.expect(requestTo(url)).andRespond(withSuccess(
+            "{\"ok\":false,\"error\":\"Connection closed: synthetic-secret-01\",\"tools\":[]}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(
+            "{\"ok\":false,\"tools\":[]}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(
+            "{\"ok\":false,\"error\":\"synthetic-secret-01\",\"tools\":[]}", MediaType.APPLICATION_JSON));
+
+        assertThat(client.probe(PROFILE, "demo")).isEqualTo(new ProbeResult(false, List.of(), "connection_closed"));
+        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo(ProbeResult.FAILURE_UNKNOWN);
+        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo("error");
         server.verify();
     }
 

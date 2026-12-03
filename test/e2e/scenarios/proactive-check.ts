@@ -9,7 +9,7 @@
  * <p>앞 시나리오가 남긴 연결 상태에 기대지 않게 시작에서 연결을 등록해 살펴볼 에이전트에 붙이고 끝에서 해제한다. 바꾼 toolset 과
  * 끝에서 되돌린다. 모든 글과 주소는 합성 값이다.
  */
-import { call, expect, expectStatus, fail, step, type Context, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, fail, history, step, type Context, type Scenario } from "../harness.ts";
 import { DEMO_CONNECTOR, proactiveOutput } from "../fake-hermes.ts";
 import { DAD_BINDING } from "./binding.ts";
 import { callTool, contextFor, within, type ToolResult } from "../delegation-support.ts";
@@ -132,11 +132,7 @@ async function awaitFinished(
 }
 
 async function messagesOf(context: Context, conversationId: string): Promise<Message[]> {
-  return expectStatus(
-    await call(context, `/chat/conversations/${conversationId}/messages`, { token: context.tokens.dad }),
-    200,
-    "점검 대화 이력",
-  ).json<Message[]>();
+  return await history<Message>(context, conversationId, context.tokens.dad, "점검 대화 이력");
 }
 
 function lastAnswer(messages: Message[], what: string): Message {

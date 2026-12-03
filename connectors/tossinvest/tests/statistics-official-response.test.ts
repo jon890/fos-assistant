@@ -4,7 +4,7 @@ import { SCHEMAS } from "../src/api-contract.ts";
 import { Tossinvest } from "../src/client.ts";
 import { officialFields } from "../src/official-response.ts";
 import { createToolRegistration } from "../src/tool-registration.ts";
-import canonical from "./fixtures/openapi-1.2.24.json";
+import { official as canonical } from "./official-fixture.ts";
 import { FakeToss, credentials, tool, withMcp } from "./support.ts";
 
 const statistics = [

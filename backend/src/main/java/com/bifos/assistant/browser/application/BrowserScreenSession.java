@@ -38,6 +38,8 @@ public class BrowserScreenSession {
     /** screencast 인자다. 프레임 하나가 수백 KB 다. */
     static final Map<String, Object> SCREENCAST = Map.of("format", "jpeg", "quality", 60, "maxWidth", 1600, "maxHeight", 2000);
 
+    /** 사람 폭을 보낸 탭을 에이전트가 쥐면 이 크기로 바꾼다. 지우면 플러그인이 먼저 건 크기까지 지워져 플러그인 탭 크기(FHD)와 같게 둔다. */
+    static final Map<String, Object> AGENT_METRICS = Map.of("width", 1920, "height", 1080, "deviceScaleFactor", 1, "mobile", false);
     static final String REPLACED = "replaced";
     static final String STOPPED = "stopped";
     static final String TIMEOUT = "timeout";
@@ -242,10 +244,9 @@ public class BrowserScreenSession {
         }
         try {
             opened.send("Page.enable", Map.of());
-            Map<String, Object> resized = metrics;
-            // 사람 화면의 폭이 에이전트가 읽는 페이지 배치를 바꾸지 않게 쥔 탭에는 보내지 않는다
-            if (resized != null && !agentTabs.held(browserId, id)) {
-                command(opened, "Emulation.setDeviceMetricsOverride", resized);
+            // 사람 화면의 폭이 에이전트가 읽는 페이지 배치를 바꾸지 않게 쥔 탭에는 보내지 않는다. metrics 는 한 번 정해지면 비지 않는다
+            if (metrics != null && !agentTabs.held(browserId, id)) {
+                command(opened, "Emulation.setDeviceMetricsOverride", metrics);
             }
             if (url != null) {
                 opened.send("Page.navigate", Map.of("url", url));
@@ -333,7 +334,7 @@ public class BrowserScreenSession {
     }
 
 
-    /** 탭 목록을 본다. 바뀌면 알리고, 따라갈 새 탭이나 붙은 탭이 사라졌으면 옮기고, 쥔 탭을 놓았으면 화면 크기를 다시 보낸다. */
+    /** 탭 목록을 본다. 바뀌면 알리고, 따라갈 새 탭이나 붙은 탭이 사라졌으면 옮기고, 붙은 탭을 쥐면 FHD 로 바꾸고 놓으면 사람 화면 크기를 다시 보낸다. */
     private void pollTabs() {
         guard("tab check", () -> {
             List<CdpTarget> pages = listTabs();
@@ -358,6 +359,8 @@ public class BrowserScreenSession {
                 moveTo(next);
             } else if (attached != null && metrics != null && heldBefore.contains(current) && !held.contains(current)) {
                 command(attached, "Emulation.setDeviceMetricsOverride", metrics);
+            } else if (attached != null && metrics != null && !heldBefore.contains(current) && held.contains(current)) {
+                command(attached, "Emulation.setDeviceMetricsOverride", AGENT_METRICS);
             }
             if (next != null || !pages.equals(before) || !held.equals(heldBefore)) {
                 sendTabs();
@@ -464,10 +467,7 @@ public class BrowserScreenSession {
     /** 비율 좌표를 마지막 프레임의 CSS 픽셀로 바꾼 인자다. 프레임이 아직 없으면 {@code null} 이다. */
     private Map<String, Object> point(BrowserScreenInput input) {
         Viewport size = viewport;
-        if (size == null) {
-            return null;
-        }
-        return BrowserScreenInputParams.point(input, size.width(), size.height());
+        return size == null ? null : BrowserScreenInputParams.point(input, size.width(), size.height());
     }
 
 

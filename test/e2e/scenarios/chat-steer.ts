@@ -4,7 +4,7 @@
  * <p>E2E 는 설정을 켜고 돈다. 가짜 Hermes 는 steer 검사 입력으로 연 실행만 받으므로 다른 대기열 검사는 그대로다.
  * 대기 글로 연 turn 은 사용자가 연 스트림이 없어 메시지 목록을 다시 읽어 기다린다.
  */
-import { call, expect, expectStatus, fail, step, type Context } from "../harness.ts";
+import { call, expect, expectStatus, fail, history, step, type Context } from "../harness.ts";
 import { within } from "../delegation-support.ts";
 import { STEER_PROBE, STEER_UNREAD_PROBE } from "../fake-hermes.ts";
 import { awaitMessages, holdTurn, pendingOf } from "./chat-queue.ts";
@@ -20,11 +20,7 @@ type SteeredMessage = {
 type PendingQueue = { held: boolean; items: { id: number; text: string; messageId?: number | null; steering?: boolean }[] };
 
 async function steeredMessages(context: Context, conversationId: string): Promise<SteeredMessage[]> {
-  return expectStatus(
-    await call(context, `/chat/conversations/${conversationId}/messages`, { token: context.tokens.dad }),
-    200,
-    "steer 검사 대화 이력 조회",
-  ).json<SteeredMessage[]>();
+  return await history<SteeredMessage>(context, conversationId, context.tokens.dad, "steer 검사 대화 이력 조회");
 }
 
 /** 화면의 입력창 경로와 같이 `steer` 표시를 싣거나 빼고 대기 경로로 보낸다. */

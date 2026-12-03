@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
+import {
+  OFFICIAL_OPENAPI_URL,
+  OFFICIAL_OPENAPI_VERSION,
+} from "./official-openapi.ts";
 
 /** 공개 원문 fixture에서 계약 자료만 재생성한다. 파싱·등록 구현은 생성 범위 밖이다. */
-const fixture = readFileSync(
-  new URL("../tests/fixtures/openapi-1.2.24.json", import.meta.url),
-);
+const fixture = readFileSync(OFFICIAL_OPENAPI_URL);
 const canonical = JSON.parse(fixture.toString());
 const sourceFile = new URL("../src/api-contract-generated.ts", import.meta.url);
 const before = readFileSync(sourceFile, "utf8");
@@ -93,7 +95,7 @@ function typeOf(schema: any): string {
 }
 const lines = [
   "// CONTRACT-GENERATED:START",
-  "// 공식 canonical JSON 1.2.24에서 추출한 계약이다. 등록 여부와 계약 존재를 구분한다.",
+  `// 공식 canonical JSON ${OFFICIAL_OPENAPI_VERSION}에서 추출한 계약이다. 등록 여부와 계약 존재를 구분한다.`,
   'export const CONTRACT_SOURCE = "https://openapi.tossinvest.com/openapi-docs/latest/openapi.json";',
   `export const CONTRACT_SHA256 = ${JSON.stringify(createHash("sha256").update(fixture).digest("hex"))};`,
   "export interface Operation { id: string; method: string; path: string; group: string; input: any; responses: Record<string, any> }",
