@@ -433,6 +433,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `readme_url` | 선택. 플러그인 README의 HTTPS 주소. `link`와 따로 검사한다 |
 | `changelog_url` | 선택. 플러그인 `CHANGELOG.md` 의 HTTPS 주소. 화면의 "전체 기록" 링크다. `readme_url` 과 같은 규칙으로 따로 검사한다 |
 | `link_kind` | 선택. `project`면 `link`를 「프로젝트 GitHub」로 표시한다. 없거나 다른 값이면 `service`로 읽고 「공식 사이트」로 표시한다 |
+| `tier` | 선택. `stable`이면 외부 서비스 연결 화면의 안정 구역에 보이고 사용 사례 탭에 사례가 들어간다. 없으면 실험이다. 실험 플러그인은 `experimental`을 따로 적지 않는다. 그 밖의 값은 대시보드가 경고와 함께 실험으로 읽고 계약 테스트가 막는다. 연결, 바인딩, 도구 정책, 승인은 이 칸을 읽지 않는다([안정 플러그인과 실험 플러그인](../docs/features/connectors/connector-tiers/design.md)) |
 | `fields[].key` | 칸 번호. 요청의 `values` 와 저장의 키다. `^[a-z][a-z0-9_]{0,31}$`, 플러그인 안에서 유일 |
 | `fields[].env` | 이 칸 값을 쓸 profile `.env` 이름. `.mcp.json` 의 서버 env 가 `${이름}` 으로 참조해야 한다 |
 | `fields[].secret` | 참이면 화면이 가리고 응답에 원문을 담지 않는다. 저장하는 것은 아래 「저장과 비밀값」 이 갖는다 |

@@ -114,7 +114,7 @@ class ConnectorConnectionControllerTest {
                 "검사에서만 쓰는 커넥터입니다.",
                 new ConnectorAppearance(ICON, LINK, "https://example.com/README.md", "project", new ConnectorRelease(
                     "0.2.0", List.of(new ConnectorChange("0.2.0", "2026-12-02", List.of("메모를 고칠 수 있어요"))),
-                    "https://example.com/CHANGELOG.md")),
+                    "https://example.com/CHANGELOG.md"), "stable"),
                 List.of(
                     new ConnectorFieldSummary("token", "토큰", "", true, true, "^demo_.+$", false, false),
                     new ConnectorFieldSummary("scope", "범위", "", false, false, null, true, true)),
@@ -136,6 +136,7 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$[0].link").value(LINK))
             .andExpect(jsonPath("$[0].readmeUrl").value("https://example.com/README.md"))
             .andExpect(jsonPath("$[0].linkKind").value("project"))
+            .andExpect(jsonPath("$[0].tier").value("stable"))
             .andExpect(jsonPath("$[0].readme_url").doesNotExist())
             .andExpect(jsonPath("$[0].version").value("0.2.0"))
             .andExpect(jsonPath("$[0].changes[0].version").value("0.2.0"))
@@ -205,6 +206,8 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$[0].description").value(""))
             .andExpect(jsonPath("$[0].myStatus").value("READY"))
             .andExpect(jsonPath("$[0].available").value(false))
+            // 운영 목록에서 빠진 연결은 실험 구역에서 상태 확인과 해제를 한다(connector-tiers 설계 REQ5).
+            .andExpect(jsonPath("$[0].tier").value("experimental"))
             .andExpect(jsonPath("$[0].fields").isEmpty())
             .andExpect(jsonPath("$[0].tools").isEmpty())
             .andReturn();
