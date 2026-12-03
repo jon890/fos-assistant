@@ -1,0 +1,52 @@
+{
+  "name": "pr4",
+  "description": "조건주문 만들기와 취소의 운영 개방",
+  "pr_scope": "운영 준비 도구가 조건주문 만들기와 취소를 받고, 조건주문에도 토스 거절 이유와 고액 동의를 적용한다",
+  "deferred": [
+    {
+      "what": "첫 실제 확인(REQ12)",
+      "why": "실제 토스 계좌가 필요해 배포 뒤 소유자가 한다",
+      "after": "이 PR 의 배포와 연결 동기화"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/connectors/tossinvest-conditional-order/spec.md",
+  "design": "docs/features/connectors/tossinvest-conditional-order/design.md",
+  "verification_plan": "phase-02.md",
+  "requirements": [
+    "REQ4",
+    "REQ5",
+    "REQ6",
+    "REQ7",
+    "REQ8",
+    "REQ11"
+  ],
+  "total_phases": 2,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ4",
+        "REQ5",
+        "REQ6",
+        "REQ7",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ4",
+        "REQ5",
+        "REQ6",
+        "REQ11"
+      ]
+    }
+  ]
+}
