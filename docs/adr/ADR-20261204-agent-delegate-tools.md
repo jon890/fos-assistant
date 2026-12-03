@@ -11,7 +11,7 @@
 | 도구 | 받는 것 | 돌려주는 것 |
 | --- | --- | --- |
 | `agent_list` | 없음 | 요청자가 쓸 수 있고 켜진 에이전트의 `code` 와 이름. 비어 있지 않으면 한 줄 소개와 할 수 있는 일([ADR-20261110 / agent-introduction](ADR-20261110-agent-introduction.md)) |
-| `agent_delegate` | `agent_code`, `task` | 새 실행 번호와 상태. 대화 turn 의 루트가 맡기면 delegate-wait 의 상한까지 결과를 기다리고, 그 밖에는 Hermes 제출까지만 기다린다 |
+| `agent_delegate` | `agent_code`, `task`, 선택 `with_user_message`(사용자가 보낸 글의 원문을 첨부로 넘긴다) | 새 실행 번호와 상태. 대화 turn 의 루트가 맡기면 delegate-wait 의 상한까지 결과를 기다리고, 그 밖에는 Hermes 제출까지만 기다린다 |
 | `agent_status` | `execution_id`, 선택 `wait_seconds` | `RUNNING`, `SUCCEEDED` 와 답, `FAILED` 와 오류 코드, `CANCELLED` 와 멈춘 자리까지의 답(있을 때만) |
 | `agent_stop` | `execution_id` | 그 실행의 상태. 이미 끝났으면 끝난 상태. 짧게 기다려도 `CANCELLED` 가 적히지 않으면 `RUNNING` 과 `stop_requested: true` |
 

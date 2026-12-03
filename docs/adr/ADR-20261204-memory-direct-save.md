@@ -1,4 +1,4 @@
-## ADR-20261204 / memory-direct-save: 사용자가 대화에서 직접 말한 사실은 에이전트가 바로 기억하고, Control Plane 이 기록으로 고른 경우만 제안으로 남긴다
+## ADR-20261204 / memory-direct-save: 사용자가 대화에서 직접 말한 사실은 에이전트가 바로 기억하고, 바로 저장 조건을 어기거나 `propose_only` 면 제안으로 남긴다
 
 - **Date**: 2026-12-04
 - **status**: `accepted`
