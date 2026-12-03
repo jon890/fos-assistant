@@ -396,18 +396,14 @@ public final class ToolDetailRedactor {
     }
 
 
-    private static String redactJwt(String text) {
-        return JWT.matcher(text).replaceAll(match -> {
-            try {
-                JsonNode header = MAPPER.readTree(Base64.getUrlDecoder().decode(match.group(1)));
-                if (header != null && header.isObject() && header.has("alg")) {
-                    return HIDDEN;
-                }
-            } catch (IllegalArgumentException | JacksonException ex) {
-                // 도메인과 날짜를 JWT로 오인하지 않는다.
-            }
-            return Matcher.quoteReplacement(match.group());
-        });
+    private static boolean hasJwtHeader(String encodedHeader) {
+        try {
+            JsonNode header = MAPPER.readTree(Base64.getUrlDecoder().decode(encodedHeader));
+            return header != null && header.isObject() && header.has("alg");
+        } catch (IllegalArgumentException | JacksonException ex) {
+            // 도메인과 날짜를 JWT로 오인하지 않는다.
+            return false;
+        }
     }
 
 
@@ -432,9 +428,16 @@ public final class ToolDetailRedactor {
 
 
     private static String redactTokens(String text, String tokenInput) {
-        String original = redactJwt(text);
-        // JWT 에는 점이 있고 면제한 경로 조각에는 16진수만 있어 치환 위치가 같다.
-        String masked = text.equals(tokenInput) ? original : redactJwt(tokenInput);
+        StringBuilder masked = new StringBuilder(tokenInput);
+        String original = JWT.matcher(text).replaceAll(match -> {
+            if (!hasJwtHeader(match.group(1))) {
+                return Matcher.quoteReplacement(match.group());
+            }
+            // 원문에서 판정한 JWT 를 같은 범위에서 치환해 두 글의 토큰 위치를 맞춘다.
+            int offset = masked.length() - text.length();
+            masked.replace(match.start() + offset, match.end() + offset, HIDDEN);
+            return HIDDEN;
+        });
         Matcher tokens = TOKEN.matcher(masked);
         StringBuilder result = new StringBuilder();
         int from = 0;

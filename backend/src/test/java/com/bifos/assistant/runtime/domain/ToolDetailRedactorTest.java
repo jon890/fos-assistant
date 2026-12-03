@@ -121,6 +121,21 @@ class ToolDetailRedactorTest {
 
 
     @Test
+    @DisplayName("GitHub 커밋 해시가 섞인 글에서 JWT 와 뒤따르는 토큰을 원래 위치에서 가린다")
+    void redactsJwtAndFollowingTokensNearGithubCommitHash() {
+        String sha = "a1".repeat(20);
+        String url = "https://api.github.com/owner/repo/" + sha;
+        String jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature";
+        String detail = jwt + " " + url + "?ref=" + jwt + " ghp_example 끝";
+        String expected = "[가림] " + url + "?ref=[가림] [가림] 끝";
+
+        assertThat(ToolDetailRedactor.redact(detail, false)).isEqualTo(expected);
+        assertThat(ToolDetailRedactor.redactArguments(mapper.writeValueAsString(Map.of("body", detail))))
+            .isEqualTo(mapper.writeValueAsString(Map.of("body", expected)));
+    }
+
+
+    @Test
     @DisplayName("일반 문장의 비밀 키와 따옴표로 감싼 값도 가린다")
     void redactsSecretAssignmentsInProse() {
         assertThat(ToolDetailRedactor.redact("실행 password='two words' api_key=short; scope=notes", false))
