@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -22,6 +23,8 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.browser.login.application.dto.ProviderFill;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
@@ -87,10 +90,15 @@ class SavedLoginFillTest {
         when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenReturn(new Judged(LoginStep.DONE, null, after, true));
 
         fill.card(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS);
-        fill.provider(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS, false, 11L);
+        ProviderFill provider = fill.provider(OWNER, tab, "naver.com", form, LoginStep.CREDENTIALS, false, 11L).orElseThrow();
 
         verify(workLogs).opening(OWNER, null, "naver.com");
         verify(workLogs).opening(OWNER, 11L, "naver.com");
+        verify(workLogs, times(1)).finished(any(), any());
+
+        // 간편 로그인은 팝업이 닫힌 뒤의 판정으로 결과를 채운다
+        fill.finishProvider(provider, new Judged(LoginStep.DONE, null, after));
+        verify(workLogs, times(2)).finished(1L, WorkLogResult.DONE);
     }
 
 

@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -60,7 +61,7 @@ public class SavedLoginFill {
             record(userId, site, SavedLoginEvent.BLOCKED, blockedSite ? SavedLoginReason.SITE_BLOCKED : SavedLoginReason.NOT_LOGIN_PAGE);
             return Optional.empty();
         }
-        Optional<Judged> last = logged(userId, tab, site, null);
+        Optional<Judged> last = forPerson(userId, tab, site);
         last.ifPresent(judged -> result(userId, site, judged));
         return last;
     }
@@ -73,7 +74,7 @@ public class SavedLoginFill {
      * 「다시 요청」 으로 다시 넣을 때는 세지 않는다. 넣지 않으면 빈 값이고 카드가 계정 로그인 칸을 보인다. 팝업이 닫히는 것까지 보아야 끝을 알므로 결과
      * 기록은 부르는 쪽이 끝을 본 뒤 {@link #result} 로 한다.
      */
-    public Optional<Judged> provider(
+    public Optional<ProviderFill> provider(
         Long userId, LoginTab account, String accountSite, LoginForm form, LoginStep step, boolean count, Long executionId) {
         if (!savedLogins.available()) {
             return Optional.empty();
@@ -90,18 +91,37 @@ public class SavedLoginFill {
             }
             savedLogins.markAttempt(userId, accountSite);
         }
-        return logged(userId, account, accountSite, executionId);
+        Long[] workLog = new Long[1];
+        try {
+            return Optional.of(new ProviderFill(fillLogged(userId, account, accountSite, executionId, workLog), workLog[0]));
+        } catch (OpeningNotLogged ex) {
+            return Optional.empty();
+        } catch (RuntimeException ex) {
+            if (workLog[0] != null) {
+                workLogs.finished(workLog[0], WorkLogResult.UNKNOWN);
+            }
+            throw ex;
+        }
     }
 
 
     /**
-     * 카드와 간편 로그인의 꺼내기다. 작업 기록을 남기지 못하면 넣지 않고 카드가 칸을 다시 보인다.
+     * 간편 로그인이 계정 단계의 끝을 본 뒤 꺼내기 작업 기록의 결과를 채운다.
      *
-     * @param executionId 간편 로그인으로 다시 로그인을 부른 실행. 사람이 카드에서 한 꺼내기는 null 이다
+     * @param last 끝을 본 판정. 끝을 보지 못하고 예외로 끝났으면 null 이고 결과 모름이다
      */
-    private Optional<Judged> logged(Long userId, LoginTab tab, String site, Long executionId) {
+    public void finishProvider(ProviderFill filled, Judged last) {
+        if (filled.workLogId() != null) {
+            workLogs.finished(filled.workLogId(),
+                last == null ? WorkLogResult.UNKNOWN : last.step() == LoginStep.DONE ? WorkLogResult.DONE : WorkLogResult.FAILED);
+        }
+    }
+
+
+    /** 사람이 카드에서 한 꺼내기다. 실행이 없다. 작업 기록을 남기지 못하면 넣지 않고 카드가 칸을 다시 보인다. */
+    private Optional<Judged> forPerson(Long userId, LoginTab tab, String site) {
         try {
-            return Optional.of(fillAll(userId, tab, site, executionId));
+            return Optional.of(fillAll(userId, tab, site, null));
         } catch (OpeningNotLogged ex) {
             return Optional.empty();
         }
