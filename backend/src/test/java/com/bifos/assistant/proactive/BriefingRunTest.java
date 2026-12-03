@@ -32,6 +32,8 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.infra.NotificationRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -49,11 +51,9 @@ import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
-import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,6 +76,9 @@ class BriefingRunTest extends EventWatchTestSupport {
     private static final Instant SEVEN = Instant.parse("2026-11-02T22:00:00Z");
     private static final String SECOND = "agenda-notes";
     private static final String BRIEFING = "좋은 아침이에요. 오늘 10시 회의 전에 답장할 메일이 하나 있어요.";
+
+    @Autowired
+    NotificationRepository notifications;
 
     @Autowired
     BriefingSchedules briefings;
@@ -138,14 +141,15 @@ class BriefingRunTest extends EventWatchTestSupport {
         assertThat(history.getFirst().content()).isEqualTo(BRIEFING);
         assertThat(history.getFirst().executionId()).as("작업 과정을 여는 실행 번호").isNotNull();
         assertThat(history.getLast().content()).contains("설정의 「아침 브리핑」");
-        assertThat(jdbc.queryForList(
-            "SELECT kind, title, body, target_public_id FROM notification WHERE user_id = ?", user.id()))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.get("KIND")).isEqualTo("MORNING_BRIEFING");
-                    assertThat(row.get("BODY")).as("정한 글이고 모델 답을 넣지 않는다").isEqualTo("오늘 아침 브리핑이 도착했어요");
-                    assertThat(UuidBytes.uuid((byte[])row.get("TARGET_PUBLIC_ID"))).as("누르면 기본 대화").isEqualTo(room.publicId());
-                });
+        // 제목과 본문은 암호문으로 저장되므로 저장소로 읽어 푼 글을 본다(ADR-20261008 / data-encryption).
+        assertThat(notifications.findAll())
+            .filteredOn(notification -> notification.userId().equals(user.id()))
+            .singleElement()
+            .satisfies(notification -> {
+                assertThat(notification.kind()).isEqualTo(NotificationKind.MORNING_BRIEFING);
+                assertThat(notification.body()).as("정한 글이고 모델 답을 넣지 않는다").isEqualTo("오늘 아침 브리핑이 도착했어요");
+                assertThat(notification.targetPublicId()).as("누르면 기본 대화").isEqualTo(room.publicId());
+            });
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.input()).contains("지금 시각: 2026-11-03T07:00 (Asia/Seoul)", agent.code())
             .doesNotContain(primary.code() + ",");
@@ -461,12 +465,4 @@ class BriefingRunTest extends EventWatchTestSupport {
         stub().willAnswer(command -> answer(output));
     }
 
-
-    /** 저장소의 {@code BINARY(16)} 공개 식별자를 읽는다. */
-    private static final class UuidBytes {
-        static UUID uuid(byte[] bytes) {
-            ByteBuffer buffer = ByteBuffer.wrap(bytes);
-            return new UUID(buffer.getLong(), buffer.getLong());
-        }
-    }
 }
