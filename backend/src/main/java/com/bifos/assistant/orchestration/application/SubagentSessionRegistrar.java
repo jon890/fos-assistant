@@ -3,7 +3,6 @@ package com.bifos.assistant.orchestration.application;
 import com.bifos.assistant.orchestration.application.dto.SubagentRegistrationOptions;
 import com.bifos.assistant.orchestration.application.dto.SubagentRegistrationResult;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
@@ -164,7 +163,7 @@ public class SubagentSessionRegistrar {
         }
         Optional<Conversation> conversation = conversations.findById(origin.conversationId());
         return conversation.isPresent()
-            && conversation.get().purpose() != ConversationPurpose.CHECK
+            && !conversation.get().purpose().isCheck()
             && conversation.get().agentId() != null
             && conversation.get().agentId().equals(origin.agentId());
     }

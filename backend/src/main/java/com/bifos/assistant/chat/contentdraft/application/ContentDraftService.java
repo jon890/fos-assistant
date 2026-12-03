@@ -18,7 +18,6 @@ import com.bifos.assistant.chat.contentdraft.domain.ContentDraftException;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraft;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftAsset;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftRevision;
-import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftRevisionStatus;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftBodies;
@@ -325,7 +324,7 @@ public class ContentDraftService {
 
     private void requireWritable(CurrentUser user, Long conversationId) {
         var conversation = access.requireOwn(user, conversationId);
-        if (conversation.purpose() == ConversationPurpose.CHECK
+        if (conversation.purpose().isCheck()
             || conversation.taskId() != null && !messages.existsByConversationId(conversationId)) {
             throw notFound();
         }

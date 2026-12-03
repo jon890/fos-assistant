@@ -8,7 +8,6 @@ import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTa
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftImageView;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
-import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -60,7 +59,7 @@ public class ContentDraftImages {
     /** 원고를 쓸 수 없는 대화(살펴보기, 메시지 없는 자동 작업)는 원고 저장과 같이 없는 대화로 답한다. */
     private void requireWritable(CurrentUser user, Long conversationId) {
         var conversation = access.requireOwn(user, conversationId);
-        if (conversation.purpose() == ConversationPurpose.CHECK
+        if (conversation.purpose().isCheck()
             || conversation.taskId() != null && !messages.existsByConversationId(conversationId)) {
             throw new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist");
         }

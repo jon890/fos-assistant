@@ -195,6 +195,11 @@ function stringMap(value: unknown): Record<string, string> {
   return result;
 }
 
+/** 링크 종류다. 모르는 값과 옛 응답은 service 로 읽는다. */
+function linkKind(value: unknown): "service" | "project" | "own" {
+  return value === "project" || value === "own" ? value : "service";
+}
+
 /** 응답 계약의 칸만 복사해 비밀값이 추가된 원격 응답도 브라우저로 옮기지 않는다. */
 function safeSummary(value: unknown) {
   const item = record(value);
@@ -209,7 +214,7 @@ function safeSummary(value: unknown) {
     readmeUrl: connectorAppearanceLinkHref(
       typeof item.readmeUrl === "string" ? item.readmeUrl : null,
     ),
-    linkKind: item.linkKind === "project" ? "project" : "service",
+    linkKind: linkKind(item.linkKind),
     tier: item.tier === "stable" ? "stable" : "experimental",
     fields: list(item.fields ?? []).map(safeField),
     tools: safeTools(item.tools),

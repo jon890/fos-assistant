@@ -98,6 +98,20 @@ class SourceCodeRulesTest {
     }
 
 
+    @Test
+    @DisplayName("옛 점검 대화 값을 == 나 != 로 직접 비교하면 거절하고 isCheck 와 다른 값 비교는 허용한다")
+    void rejectsDirectCheckPurposeComparison() throws Exception {
+        assertThat(check("class Sample { boolean a(Object p) { return p == ConversationPurpose.CHECK; } }"))
+            .singleElement().asString().contains("check-purpose");
+        assertThat(check("class Sample { boolean a(Object p) { return com.x.ConversationPurpose.CHECK != p; } }"))
+            .singleElement().asString().contains("check-purpose");
+        assertThat(check("class Sample { boolean a(Object p) { return p == ConversationPurpose.ROOM || p == ConversationPurpose.CHECK_RUN; } }"))
+            .isEmpty();
+        assertThat(check("enum Sample { CHECK, CHECK_RUN; boolean isCheck() { return this == CHECK || this == CHECK_RUN; } }"))
+            .isEmpty();
+    }
+
+
     private List<String> check(String source) throws Exception {
         Path file = temporary.resolve("Sample.java");
         Files.writeString(file, source);
