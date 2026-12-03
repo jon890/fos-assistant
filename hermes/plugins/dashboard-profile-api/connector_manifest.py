@@ -40,6 +40,9 @@ from .connector_manifest_io import (_connector_roots, _connector_command, _read_
                                     _read_mcp_definition, _read_plugin_manifest, _read_plugin_manifests)
 from .connector_release import RELEASE_FIELDS, _release_fields
 
+# 그 밖의 값은 `service` 로 읽는다. Control Plane 의 `ConnectorAppearance` 와 같은 목록이다.
+LINK_KINDS = ("service", "project", "own")
+
 from .connector_schema import (
     BIND_MODE,
     CONNECTOR_COMMAND_ENV,
@@ -134,7 +137,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     icon = _appearance_or_none(connector_id, "icon", lambda: _connector_icon(root, declared.get("icon")))
     link = _appearance_or_none(connector_id, "link", lambda: _connector_link(declared.get("link")))
     readme_url = _appearance_or_none(connector_id, "readme_url", lambda: _connector_link(declared.get("readme_url")))
-    link_kind = "project" if declared.get("link_kind") == "project" else "service"
+    # `own` 은 직접 만든 서비스다. 연결 화면 카드가 「서비스 열기」 링크를 보인다(plugin-version README 의 「목록 카드」).
+    link_kind = declared["link_kind"] if declared.get("link_kind") in LINK_KINDS else "service"
     release = _release_fields(lambda name, read: _appearance_or_none(connector_id, name, read), manifests, root, declared)
     fields = _connector_fields(declared.get("fields"))
     # 표준 플러그인에는 확인 도구가 없다. 연결 확인은 그 서버가 낸 도구 목록으로 한다.

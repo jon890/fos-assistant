@@ -1416,8 +1416,9 @@ class ConnectorAppearanceTest(ConnectorGateCase):
         for kind in (None, "service", "unknown", 7, {}):
             self.declare(link_kind=kind)
             self.assertEqual(self.catalog_entry()["link_kind"], "service")
-        self.declare(link_kind="project")
-        self.assertEqual(self.catalog_entry()["link_kind"], "project")
+        for kind in ("project", "own"):
+            self.declare(link_kind=kind)
+            self.assertEqual(self.catalog_entry()["link_kind"], kind)
 
     def test_tier_is_stable_only_when_declared_stable(self):
         """`stable` 만 안정이다. 없거나 `experimental` 이면 실험이고, 그 밖의 값은 경고 한 줄과 함께 실험으로 읽는다.
