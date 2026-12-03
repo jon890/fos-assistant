@@ -5,6 +5,8 @@ import static com.bifos.assistant.mcp.application.McpToolService.success;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryCaptureService;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
@@ -38,6 +40,8 @@ public class McpKnowledgeTools {
     public static final int TITLE_MAX = 200;
     /** 본문 길이 상한이다. 문서 API 와 같다. */
     public static final int CONTENT_MAX = 12000;
+    /** 처음 채우기 실행의 기록 상한이다. 다른 실행은 {@link MemoryCaptureService#PER_EXECUTION_MAX} 다(ADR-20261203 / personal-knowledge). */
+    public static final int SEED_CAPTURE_MAX = 5;
 
     private static final String WRITE_DESCRIPTION = "사용자의 개인 지식 문서를 남기거나 고친다. 개인 지식은 목표, 마감, 반복하는 일, 관계, 관심사, "
         + "작업 선호(예: 「보고서는 표로 정리」), 작업 사실(예: 「회사 휴가는 사내 포털에서 신청」)처럼 모든 에이전트가 알고 따라야 할 사용자의 지식이다. "
@@ -53,6 +57,7 @@ public class McpKnowledgeTools {
 
     private final KnowledgeDocuments knowledge;
     private final McpCaptureJudge judge;
+    private final ProactiveCheckGuard checkGuard;
 
 
     public List<Map<String, Object>> definitions() {
@@ -87,7 +92,8 @@ public class McpKnowledgeTools {
         KnowledgeResult result;
         try {
             result = knowledge.write(caller.user(), new KnowledgeWriteRequest(
-                documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), direct, externalRead));
+                documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), direct, externalRead,
+                checkGuard.isKnowledgeSeedTree(origin) ? SEED_CAPTURE_MAX : MemoryCaptureService.PER_EXECUTION_MAX));
         } catch (DataIntegrityViolationException ex) {
             // 같은 key 를 두 호출이 함께 넣으면 유일 색인이 막고 트랜잭션은 되돌려졌다. 같은 key 의 문서가 있다고 답한다
             return failure(ToolFailureText.alternative("같은 document_key 의 지식 문서가 이미 있다.", "memory_search 로 그 문서의 번호를 찾아 memory_id 로 고친다"));
@@ -130,7 +136,7 @@ public class McpKnowledgeTools {
                 "같은 document_key 의 지식 문서가 이미 있다(번호 " + result.memoryId() + ").", "그 번호를 memory_id 로 주어 고친다"));
             case TARGET_NOT_FOUND -> failure(ToolFailureText.alternative(
                 "고치거나 보관할 지식 문서를 찾지 못했다.", "memory_search 로 지식 문서의 번호를 찾아 다시 부른다"));
-            case TOO_MANY -> failure(ToolFailureText.askUser("이번 답에서 이미 3개를 남겼다. 더 남기지 않는다."));
+            case TOO_MANY -> failure(ToolFailureText.askUser("이번 실행에서 남길 수 있는 만큼 이미 남겼다. 더 남기지 않는다."));
             case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다."));
         };
     }

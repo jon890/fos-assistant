@@ -43,6 +43,9 @@ public class EventToolGuard {
     /** 아침 브리핑 트리에서 막을 때 모델이 받는 글이다. 맡은 전문 에이전트의 셸과 브라우저 조작도 여기서 막힌다(ADR-20261130 / morning-briefing). */
     static final ToolFailureText BRIEFING_MESSAGE = ToolFailureText.alternative(
         "이번 실행은 사람이 보지 않는 아침 브리핑이라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "붙은 플러그인의 읽기 도구로 살펴본다");
+    /** 개인 지식 처음 채우기 트리에서 막을 때 모델이 받는 글이다(ADR-20261203 / personal-knowledge). */
+    static final ToolFailureText KNOWLEDGE_SEED_MESSAGE = ToolFailureText.alternative(
+        "이번 실행은 사람이 보지 않는 개인 지식 처음 채우기라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "붙은 플러그인의 읽기 도구와 기억으로 살펴본다");
     /** 사람이 없는 실행에서 그림 만들기를 막을 때 모델이 받는 글이다(스펙 generated-image REQ14). */
     static final ToolFailureText IMAGE_MESSAGE = ToolFailureText.askUser(
         "이번 실행은 사람이 직접 부탁한 것이 아니라(예약 작업, 먼저 살펴보기, 그 결과를 전하는 실행) 그림을 만들 수 없다. "
@@ -101,6 +104,9 @@ public class EventToolGuard {
         }
         if (checks.isBriefingTree(execution)) {
             return blocked(profileName, BRIEFING_MESSAGE, via + "가 아침 브리핑 트리다");
+        }
+        if (checks.isKnowledgeSeedTree(execution)) {
+            return blocked(profileName, KNOWLEDGE_SEED_MESSAGE, via + "가 처음 채우기 트리다");
         }
         // 트리 루트로 본다. 사람이 없는 실행이 맡긴 하위 실행과 그 결과를 전하는 turn 도 여기서 막힌다.
         if (IMAGE_TOOL.equals(hermesTool) && owners.unattendedTree(execution)) {

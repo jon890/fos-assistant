@@ -10,6 +10,9 @@ import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.feedback.application.ReactionLedger;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpSuggestions;
+import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
+import com.bifos.assistant.followup.domain.type.FollowUpStatus;
+import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -80,6 +83,9 @@ public class ProactiveCheckRun implements CheckTurn {
     static final String EVENT_OPENING = "새 사건 살펴보기를 시작한다. 아래 「새 사건」 의 항목을 사건 실행 규칙대로 살펴본다.";
     static final String NO_RECENT_REPORTED = "최근 보고에서 알린 것이 없다.";
     static final String NO_RECENT_SUGGESTIONS = "최근 제안이 없다.";
+    static final String KNOWLEDGE_SEED_OPENING = "개인 지식 처음 채우기를 시작한다. Control Plane 지시대로 지식 문서 초안을 제안한다.";
+    /** 처음 채우기 입력에 넣는 열린 할 일 제목의 최대 수다. 만든 순서로 앞에서부터 넣는다. */
+    static final int KNOWLEDGE_SEED_FOLLOW_UPS = 30;
     static final String BRIEFING_OPENING = "아침 브리핑을 시작한다. Control Plane 지시대로 오늘 아침에 처리하면 좋을 것을 골라 알린다.";
 
     private final ProactiveCheck check;
@@ -175,6 +181,9 @@ public class ProactiveCheckRun implements CheckTurn {
         if (briefing()) {
             return ProactiveCheckInstructions.briefing(briefingContext);
         }
+        if (knowledgeSeed()) {
+            return ProactiveCheckInstructions.KNOWLEDGE_SEED_RULES;
+        }
         String base = instructions(check.writesAllowed());
         return event == null ? base : base + "\n" + ProactiveCheckInstructions.EVENT_RULES;
     }
@@ -184,7 +193,8 @@ public class ProactiveCheckRun implements CheckTurn {
     @Override
     public synchronized String input() {
         if (input == null) {
-            input = briefing() ? briefingInput(deps.clock().instant()) : checkInput.buildInput(deps.clock().instant());
+            Instant now = deps.clock().instant();
+            input = briefing() ? briefingInput(now) : knowledgeSeed() ? knowledgeSeedInput(now) : checkInput.buildInput(now);
         }
         return input;
     }
@@ -196,6 +206,28 @@ public class ProactiveCheckRun implements CheckTurn {
         return BRIEFING_OPENING + "\n\n지금 시각: " + localTime.toLocalDateTime().withNano(0) + " (" + deps.serviceTime().name() + ")"
             + "\n\n이번에 맡길 수 있는 에이전트 code: " + (delegates.isEmpty() ? "없음" : String.join(", ", delegates))
             + BriefingInput.sections(briefingContext, localTime.toLocalDate().minusDays(1), deps.serviceTime().name());
+    }
+
+
+    /**
+     * 처음 채우기의 입력이다. 시각과 그 사용자가 받아들인 열린 할 일({@code OPEN}) 제목만 넣는다. 제목은 바깥 글을 읽은 실행이 적었을 수 있어 {@code <external-data>} 로
+     * 감싼다(rule-57). 기억 문맥은 지시문의 Memory 구역이 준다.
+     */
+    private String knowledgeSeedInput(Instant now) {
+        List<String> titles = deps.followUps().openAndProposedOf(check.userId()).stream()
+            .filter(item -> item.status() == FollowUpStatus.OPEN)
+            .map(FollowUpSnapshot::title)
+            .limit(KNOWLEDGE_SEED_FOLLOW_UPS)
+            .map(title -> "- " + title)
+            .toList();
+        return KNOWLEDGE_SEED_OPENING + "\n\n지금 시각: " + now.atZone(deps.serviceTime().zone()).toLocalDateTime().withNano(0)
+            + " (" + deps.serviceTime().name() + ")\n\n열린 할 일\n"
+            + (titles.isEmpty() ? "없음" : ExternalData.wrap(String.join("\n", titles)));
+    }
+
+
+    private boolean knowledgeSeed() {
+        return check.trigger() == CheckTrigger.KNOWLEDGE_SEED;
     }
 
 
@@ -261,6 +293,10 @@ public class ProactiveCheckRun implements CheckTurn {
         if (briefing()) {
             return results.briefingAnswer(output, briefingContext);
         }
+        if (knowledgeSeed()) {
+            // 처음 채우기는 답과 보고, 무소식 줄을 남기지 않는다. 남긴 초안은 제안으로 기억 화면에 있다
+            return results.silentAnswer();
+        }
         CheckAnswer answer = results.answer(executionId, output);
         answered = answer.notice() || answer.omit() ? null : answer.text();
         return answer;
@@ -273,10 +309,13 @@ public class ProactiveCheckRun implements CheckTurn {
     }
 
 
-    /** 멈춘 까닭에 맞는 알림 줄의 글이다. 부르면 그 줄을 저장한 것으로 본다. */
+    /** 멈춘 까닭에 맞는 알림 줄의 글이다. 부르면 그 줄을 저장한 것으로 본다. 처음 채우기는 줄을 남기지 않아 null 이다. */
     @Override
     public String stoppedNotice() {
         stopped = true;
+        if (knowledgeSeed()) {
+            return null;
+        }
         String reason = limits.stopReason();
         if (TIME_LIMIT.equals(reason)) {
             return TIME_LIMIT_NOTICE;

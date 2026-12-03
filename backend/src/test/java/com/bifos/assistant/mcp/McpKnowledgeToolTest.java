@@ -185,6 +185,30 @@ class McpKnowledgeToolTest {
 
 
     @Test
+    @DisplayName("처음 채우기 트리에서는 지식 문서를 제안으로만 받고 다섯 개 뒤에는 거절한다. 보관과 기억 쓰기는 받지 않는다")
+    void knowledgeSeedTreeProposesUpToFive() throws Exception {
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.KNOWLEDGE_SEED, false, Instant.now());
+        check.attachRoot(run.id(), null);
+        checks.save(check);
+
+        for (int i = 1; i <= 5; i++) {
+            assertThat(text(call("knowledge_write", write("seed-" + i, "초안 " + i, "초안 본문 " + i).put("propose_only", true))))
+                .startsWith("제안으로 남겼다");
+        }
+        JsonNode sixth = call("knowledge_write", write("seed-6", "초안 6", "초안 본문 6").put("propose_only", true));
+
+        assertThat(sixth.path("isError").asBoolean()).isTrue();
+        assertThat(text(sixth)).startsWith("이번 실행에서 남길 수 있는 만큼 이미 남겼다");
+        assertThat(memories.findAll()).filteredOn(memory -> dad.id().equals(memory.ownerUserId()))
+            .hasSize(5)
+            .allMatch(memory -> memory.status() == MemoryStatus.PROPOSED);
+        assertThat(call("knowledge_archive", json.createObjectNode().put("memory_id", 1L)).path("isError").asBoolean()).isTrue();
+        assertThat(call("memory_remember", json.createObjectNode().put("title", "선호").put("content", "표로 정리"))
+            .path("isError").asBoolean()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("끝났다고 말하면 바로 보관하고, 보관한 문서는 memory_read 로 읽히지 않는다")
     void archivesDirectly() throws Exception {
         asked("이사 끝났어");

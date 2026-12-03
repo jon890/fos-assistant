@@ -138,6 +138,19 @@ class ToolGuardEndpointTest {
 
 
     @Test
+    @DisplayName("개인 지식 처음 채우기 turn 의 셸과 파일 쓰기는 block 이다")
+    void knowledgeSeedTurnIsBlocked() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation check = checkConversation(root);
+        AgentExecution turn = running(root, check.id(), null);
+        checkRow(check.id(), CheckTrigger.KNOWLEDGE_SEED, turn.id());
+
+        assertBlocked(ask("terminal", root, root), "개인 지식 처음 채우기");
+        assertBlocked(ask("write_file", root, root), "개인 지식 처음 채우기");
+    }
+
+
+    @Test
     @DisplayName("사건 살펴보기 트리에 등록된 자식 session 은 block 이다")
     void registeredChildOfEventTreeIsBlocked() throws Exception {
         String root = "fos-" + UUID.randomUUID();

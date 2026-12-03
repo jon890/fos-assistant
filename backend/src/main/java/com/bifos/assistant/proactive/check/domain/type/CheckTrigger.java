@@ -9,7 +9,9 @@ public enum CheckTrigger {
     /** 사건 감지가 새 항목을 보고 열었다(ADR-20261105 / event-watch). */
     EVENT,
     /** 아침 브리핑이 기본 대화에서 열었다(ADR-20261130 / morning-briefing). */
-    BRIEFING;
+    BRIEFING,
+    /** 배포 때 있던 사용자마다 한 번, 개인 지식 문서 초안을 제안하려고 처음 채우기 작업이 열었다(ADR-20261203 / personal-knowledge). */
+    KNOWLEDGE_SEED;
 
 
     /** 사람이 지켜보지 않는 실행인가. 사용자 대화 한 자리를 남겨 두는 백그라운드 자리를 쓴다. */

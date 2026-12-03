@@ -109,7 +109,7 @@ public class ProactiveCheckService {
                 .find(user.id(), agent.id())
                 .map(Conversation::publicId)
                 .orElse(null),
-            checks.findFirstByUserIdAndAgentIdOrderByIdDesc(user.id(), agent.id()).orElse(null));
+            checks.findFirstByUserIdAndAgentIdAndTriggerNotOrderByIdDesc(user.id(), agent.id(), CheckTrigger.KNOWLEDGE_SEED).orElse(null));
     }
 
 
@@ -172,6 +172,21 @@ public class ProactiveCheckService {
         Agent agent = agents.requireStartable(user, primaryCode);
         requireReady(readiness.checkEvent());
         return open(user, agent, CheckTrigger.BRIEFING, beforeRun, null, delegates, briefing);
+    }
+
+
+    /**
+     * 개인 지식 처음 채우기를 그 사용자의 점검 대화에서 연다(ADR-20261203 / personal-knowledge). 계기는 {@code KNOWLEDGE_SEED} 이고 에이전트의 쓰기
+     * 허용과 상관없이 읽기 경계로 돈다. 답과 보고, 무소식 줄, 실패 알림 줄을 남기지 않는다. 바쁘면 {@code USER_BUSY} 나 {@code CONVERSATION_BUSY}
+     * 로 거절한다.
+     *
+     * @param primaryCode 기본 비서의 code
+     * @param beforeRun 살펴보기 줄과 같은 트랜잭션에서 부른다. 처음 채우기 줄을 이 안에서 도는 줄로 바꿔 둘이 어긋나지 않게 한다
+     */
+    public UUID startKnowledgeSeed(CurrentUser user, String primaryCode, Consumer<ProactiveCheck> beforeRun) {
+        Agent agent = agents.requireStartable(user, primaryCode);
+        requireReady(readiness.checkEvent());
+        return open(user, agent, CheckTrigger.KNOWLEDGE_SEED, beforeRun, null, List.of(), BriefingContext.EMPTY);
     }
 
 
@@ -247,8 +262,9 @@ public class ProactiveCheckService {
 
     private ProactiveCheck startedCheck(CurrentUser user, Agent agent, Long conversationId, CheckTrigger trigger,
         List<Delegate> delegates) {
-        // 시작할 때 옮긴 값이 실행의 경계를 정한다. 사건 감지는 항상 읽기로 돌고 브리핑의 쓰기는 승인 카드로 간다.
-        boolean writesAllowed = trigger == CheckTrigger.BRIEFING || trigger != CheckTrigger.EVENT && agent.proactiveCheckWritesAllowed();
+        // 시작할 때 옮긴 값이 실행의 경계를 정한다. 사건 감지와 처음 채우기는 항상 읽기로 돌고 브리핑의 쓰기는 승인 카드로 간다.
+        boolean writesAllowed = trigger == CheckTrigger.BRIEFING
+            || trigger != CheckTrigger.EVENT && trigger != CheckTrigger.KNOWLEDGE_SEED && agent.proactiveCheckWritesAllowed();
         ProactiveCheck check = ProactiveCheck.started(user.id(), agent.id(), conversationId, trigger, writesAllowed, clock.instant());
         if (trigger == CheckTrigger.BRIEFING) {
             check.recordBriefingDelegates(delegates.stream().map(Delegate::id).toList());
@@ -330,6 +346,8 @@ public class ProactiveCheckService {
             case MANUAL -> name + " 의 살펴보기 결과예요";
             // 브리핑은 기본 대화에서 돌아 옮긴 줄이 없다. 답을 옮기지 않으므로 여기 오지 않는다
             case BRIEFING -> name + " 의 아침 브리핑이에요";
+            // 처음 채우기는 답을 남기지 않아 여기 오지 않는다
+            case KNOWLEDGE_SEED -> name + " 이 개인 지식을 살펴봤어요";
         };
     }
 
@@ -368,8 +386,9 @@ public class ProactiveCheckService {
             }
         } else if (run.limitStopped() || turns.isStopConfirmed(handle)) {
             log.info("멈춘 살펴보기가 예외로 끝났다 conversationId={}", conversationId, failure);
-            if (!run.stoppedNoticeSaved()) {
-                recordQuietly(() -> notices.post(conversationId, run.stoppedNotice()), conversationId);
+            String stoppedNotice = run.stoppedNoticeSaved() ? null : run.stoppedNotice();
+            if (stoppedNotice != null) {
+                recordQuietly(() -> notices.post(conversationId, stoppedNotice), conversationId);
             }
             recordQuietly(() -> run.record(delegations), conversationId);
             recordQuietly(
@@ -381,8 +400,11 @@ public class ProactiveCheckService {
             String code = failure instanceof ApiException api ? api.code().name() : ErrorCode.INTERNAL_ERROR.name();
             log.warn("살펴보기가 실패했다 conversationId={} code={}", conversationId, code, failure);
             recordQuietly(() -> run.recordFailure(code, delegations), conversationId);
-            String failed = run.check().trigger() == CheckTrigger.BRIEFING ? BRIEFING_FAILED_NOTICE : FAILED_NOTICE;
-            recordQuietly(() -> notices.post(conversationId, failed), conversationId);
+            // 처음 채우기는 사람이 부르지 않은 일이라 점검 대화에 실패 줄을 남기지 않는다. 처음 채우기 작업이 다시 시도한다
+            if (run.check().trigger() != CheckTrigger.KNOWLEDGE_SEED) {
+                String failed = run.check().trigger() == CheckTrigger.BRIEFING ? BRIEFING_FAILED_NOTICE : FAILED_NOTICE;
+                recordQuietly(() -> notices.post(conversationId, failed), conversationId);
+            }
             String message = failure instanceof ApiException ? failure.getMessage() : "internal error";
             recordQuietly(() -> hub.publish(conversationId, ChatEvent.error(code, message)), conversationId);
         }

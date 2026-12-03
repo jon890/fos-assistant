@@ -17,8 +17,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, Long> {
 
-    /** 그 사용자의 그 에이전트의 마지막 살펴보기. 상태 조회와 일정 응답의 「마지막 살펴보기」 를 읽는다. */
+    /** 그 사용자의 그 에이전트의 마지막 살펴보기. 계기를 가리지 않는다. */
     Optional<ProactiveCheck> findFirstByUserIdAndAgentIdOrderByIdDesc(Long userId, Long agentId);
+
+
+    /** 그 사용자의 그 에이전트의 그 계기가 아닌 마지막 살펴보기. 상태 조회와 일정 응답이 처음 채우기를 빼고 읽는다. */
+    Optional<ProactiveCheck> findFirstByUserIdAndAgentIdAndTriggerNotOrderByIdDesc(Long userId, Long agentId, CheckTrigger trigger);
 
 
     /**
@@ -95,20 +99,20 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
 
 
     /**
-     * 위와 같되 그 계기의 살펴보기를 뺀다. 새 항목만 보는 사건 실행이 변화 신호의 「지난 살펴보기」 를 옮기지 않게 한다(ADR-20261105 /
-     * event-watch).
+     * 위와 같되 그 계기들의 살펴보기를 뺀다. 새 항목만 보는 사건 실행과 처음 채우기가 변화 신호의 「지난 살펴보기」 를 옮기지 않게 한다
+     * (ADR-20261105 / event-watch).
      */
-    Optional<ProactiveCheck> findFirstByConversationIdAndStatusNotAndSkippedReasonIsNullAndTriggerNotOrderByIdDesc(
-        Long conversationId, CheckStatus status, CheckTrigger trigger);
+    Optional<ProactiveCheck> findFirstByConversationIdAndStatusNotAndSkippedReasonIsNullAndTriggerNotInOrderByIdDesc(
+        Long conversationId, CheckStatus status, Collection<CheckTrigger> triggers);
 
 
     /** 그 점검 대화에서 그 상태로 끝난 마지막 살펴보기. 기억에서 꺼낸 최근 일의 시작 경계를 읽는다. */
     Optional<ProactiveCheck> findFirstByConversationIdAndStatusOrderByIdDesc(Long conversationId, CheckStatus status);
 
 
-    /** 위와 같되 그 계기의 살펴보기를 뺀다. 사건 실행이 기억에서 꺼낸 최근 일의 시작 경계를 옮기지 않게 한다. */
-    Optional<ProactiveCheck> findFirstByConversationIdAndStatusAndTriggerNotOrderByIdDesc(
-        Long conversationId, CheckStatus status, CheckTrigger trigger);
+    /** 위와 같되 그 계기들의 살펴보기를 뺀다. 사건 실행과 처음 채우기가 기억에서 꺼낸 최근 일의 시작 경계를 옮기지 않게 한다. */
+    Optional<ProactiveCheck> findFirstByConversationIdAndStatusAndTriggerNotInOrderByIdDesc(
+        Long conversationId, CheckStatus status, Collection<CheckTrigger> triggers);
 
 
     /**

@@ -33,6 +33,8 @@ import java.util.stream.Stream;
 /** 변화 신호와 기억에서 꺼낸 최근 일, 그 점검 대화의 최근 제안과 최근 보고가 알린 것을 살펴보기 입력으로 조립한다. */
 class ProactiveCheckInput {
     private static final String UNKNOWN = "모름";
+    /** 「지난 살펴보기」 와 기억 경계에서 빼는 계기다. 사건 실행은 새 항목만 보고, 처음 채우기는 이 점검 대화를 살펴보지 않는다. */
+    private static final List<CheckTrigger> NOT_PREVIOUS = List.of(CheckTrigger.EVENT, CheckTrigger.KNOWLEDGE_SEED);
     private static final DateTimeFormatter DATE = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneOffset.UTC);
 
     /** 입력에 싣는 제안 줄의 상태 낱말이다. */
@@ -84,8 +86,8 @@ class ProactiveCheckInput {
         }
         text.append("\n\n변화 신호\n");
         Optional<ProactiveCheck> last = deps.checks()
-            .findFirstByConversationIdAndStatusNotAndSkippedReasonIsNullAndTriggerNotOrderByIdDesc(
-                conversationId, CheckStatus.RUNNING, CheckTrigger.EVENT);
+            .findFirstByConversationIdAndStatusNotAndSkippedReasonIsNullAndTriggerNotInOrderByIdDesc(
+                conversationId, CheckStatus.RUNNING, NOT_PREVIOUS);
         if (last.isEmpty()) {
             text.append("- 지난 살펴보기: 처음\n- 그 뒤 사용자가 이 대화에 보낸 메시지: ")
                 .append(UNKNOWN)
@@ -104,8 +106,8 @@ class ProactiveCheckInput {
         // 사건 실행은 새 항목만 보므로 두 경계에서 뺀다(ADR-20261105 / event-watch).
         // 앞 살펴보기는 시작할 때 입력을 만들었으므로 그 시작 시각부터 본다. 실패하거나 멈춘 살펴보기는 모델이 결과를 내지 못해 경계를 옮기지 않는다
         Instant since = deps.checks()
-            .findFirstByConversationIdAndStatusAndTriggerNotOrderByIdDesc(
-                conversationId, CheckStatus.SUCCEEDED, CheckTrigger.EVENT)
+            .findFirstByConversationIdAndStatusAndTriggerNotInOrderByIdDesc(
+                conversationId, CheckStatus.SUCCEEDED, NOT_PREVIOUS)
             .map(ProactiveCheck::startedAt)
             .orElse(null);
         text.append("\n\n").append(deps.wakeMemory().section(owner, agentId, since, now));
