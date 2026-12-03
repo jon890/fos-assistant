@@ -15,6 +15,10 @@ fake.on("POST", "/api/v1/orders/new-official-id/cancel", { result: { orderId: "n
 for (const route of ["/api/v1/orders", "/api/v1/orders/old/modify", "/api/v1/orders/old/cancel"]) {
   fake.routes.set(`POST ${route}`, async () => {
     if (mode === "timeout") await Bun.sleep(2500);
+    if (mode === "high-value") {
+      return Response.json({ error: { requestId: "mock", code: "confirm-high-value-required",
+        message: "고액 동의가 필요해요" } }, { status: 400 });
+    }
     if (["429", "500", "400", "400-unknown"].includes(mode)) {
       const status = mode === "400-unknown" ? 400 : Number(mode);
       const code = mode === "400" ? "invalid-request" : "bad-request";
