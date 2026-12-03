@@ -78,7 +78,8 @@ public class ProactiveReportCandidates implements AttentionCandidates {
             List.of(),
             AttentionConfidence.CONTROL_PLANE,
             title,
-            conversation.publicId(),
+            // 다 써서 지운 점검 자리는 열 수 없으므로 카드에 대화를 적지 않는다
+            conversation.deletedAt() == null ? conversation.publicId() : null,
             agentName,
             check.finishedAt() == null ? check.startedAt() : check.finishedAt(),
             List.of(new AttentionSourceRef("PROACTIVE_CHECK", itemKey, check.finishedAt())),
