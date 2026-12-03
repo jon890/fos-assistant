@@ -3,6 +3,7 @@
   "id": "naver-blog",
   "title": "네이버 블로그",
   "description": "네이버 블로그의 임시저장 글과 카테고리, 공개 글을 읽습니다. 사용자가 승인한 글을 새 임시저장 글로 만들거나 기존 임시저장 글을 고칩니다. 발행하지 않습니다.",
+  "tier": "stable",
   "icon": "icon.svg",
   "link": "https://blog.naver.com/",
   "readme_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/naver-blog/README.md",

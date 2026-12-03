@@ -88,7 +88,7 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 1. **로컬 플러그인 MCP 프로세스는 다른 사용자의 비밀과 같은 OS 계정에서 돈다.**
    위치는 Hermes 가 띄우는 stdio MCP 서버와 대시보드 plugin 의 보관 파일이다.
    같은 계정이라 파일 권한이 막지 않는 것은 보관 key, 아직 옮기지 못한 보관 파일과 OAuth 파일, 다른 profile 의 `.env`(원격 플러그인 사본 포함), 다른 바인딩의 서버 정의, 떠 있는 다른 플러그인 프로세스가 받은 값이다. 서버 정의에는 만료 없는 바인딩 표식이 든 중계 주소가 있다.
-   로컬 플러그인의 칸 값은 Control Plane 데이터베이스로 옮겼고, 플러그인은 주인의 실행 중 도구를 부를 때만 값을 받는다([사용자 비밀값 보관](features/platform/user-secret-store/design.md)). 단추 연결의 refresh token 과 원격 사본은 그 기능의 다음 PR 이 옮긴다.
+   로컬 플러그인의 칸 값은 Control Plane 데이터베이스로 옮겼고, 플러그인은 주인의 실행 중 도구를 부를 때만 값을 받는다([사용자 비밀값 보관](features/platform/user-secret-store/design.md)). 단추 연결의 refresh token 도 같은 암호문으로 옮겼다. 원격 사본은 그 기능의 다음 PR 이 옮긴다.
    profile `.env` 에는 그 profile 의 `API_SERVER_KEY`, AI provider key, Control Plane MCP 토큰도 있다.
    영향은 플러그인 하나의 코드나 의존이 뚫리면 모든 사용자의 플러그인 자격증명과 「내 브라우저」 로그인에 닿고, 다른 profile 로 실행을 띄우거나 그 profile 의 이름으로 Control Plane MCP 를 부를 수 있다는 것이다.
    그 이름으로 부르는 Control Plane MCP 에는 「내 브라우저」 도구도 든다. 그 profile 에서 도는 실행이 있고 스위치를 켠 사용자의 탭 목록과 화면 내용(글과 사진)에 닿고, 닫기, 열기, 화면 조작은 그 사용자의 승인을 거친다.
@@ -172,17 +172,17 @@ profile key 와 AI credential 은 아직 홈서버 파일과 Hermes 쪽에 있�
 `connector_action` 은 도구 호출마다의 판정과 승인 줄을 저장한다. 인자 원문은 승인 줄에만 두고 주인에게만 보인다. 관리자 목록과 로그에는 싣지 않는다.
 
 **칸 값의 원본은 `connector_connection` 의 암호문 칸이다.** 주인의 데이터 key 로 감싸 둔다([ADR-20261202 / connector-secrets](adr/ADR-20261202-connector-secrets.md), [사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md)).
-배포 뒤 옮기기를 마치기 전의 연결, 원격 플러그인 사본, 단추 연결의 OAuth 파일은 아직 Hermes 쪽에 남는다.
+배포 뒤 옮기기를 마치기 전의 연결(그 보관 파일과 OAuth 파일)과 원격 플러그인 사본은 아직 Hermes 쪽에 남는다.
 
 | 어디 | 무엇 | 언제 지워지는가 |
 | --- | --- | --- |
-| `connector_connection.secrets_sealed` | 연결마다 하나인 원본. 칸 값 JSON 을 주인의 데이터 key 로 감싼 암호문이다 | 해제할 때. 사용자 정리는 데이터 key 를 지워 남은 암호문도 풀리지 않는다 |
+| `connector_connection.secrets_sealed` | 연결마다 하나인 원본. 칸 값 JSON 과 단추 연결의 refresh token, 받은 scope(`oauth` 칸)를 주인의 데이터 key 로 감싼 암호문이다. 교환, 갱신, 취소 때 Control Plane 이 refresh token 을 대시보드 요청 본문으로 넘기고 대시보드는 저장하지 않는다 | 해제할 때. 사용자 정리는 데이터 key 를 지워 남은 암호문도 풀리지 않는다 |
 | 로컬 플러그인 MCP 프로세스의 env | 실행기가 도구 호출의 값 표식으로 Control Plane 에서 받아 그 프로세스 env 에만 넣은 값. 서버 정의와 `.env` 에는 없다. 값 받기는 주인의 실행이 지금 돌 때만 된다([설계](features/platform/user-secret-store/design.md) 의 "값 받기 경로") | 프로세스가 끝날 때 |
 | 대시보드 요청 본문 | Control Plane 이 실행 밖 호출(확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비)에 넣는 값 | 요청이 끝날 때 |
 | 보관 파일 | 옮기기 전 연결의 옛 원본. Control Plane 이 뜬 뒤 옮기고 대조한 뒤 지운다. 옮기지 못한 연결은 "다시 연결 필요" 로 두고 남긴다 | 옮기기를 마치거나 연결을 해제할 때 |
 | 원격 플러그인을 붙인 에이전트 profile 의 `.env` | 붙일 때 Control Plane 이 설치 본문에 넣은 값의 사본. 서버 정의의 헤더는 `${이름}` 참조만 갖고 그 profile 의 secret scope 에서 풀린다. Control Plane 중계로 바꿀 때까지 남는다 | 그 에이전트에서 뗄 때. 연결 해제는 붙은 바인딩을 모두 떼므로 함께 지워진다 |
-| OAuth 파일 | 단추로 연결한 연결의 refresh token 과 토큰 통로 주소. 대시보드 plugin 이 보관 key 로 암호화해 둔다([ADR-20261120 / connector-oauth](adr/ADR-20261120-connector-oauth.md), [플러그인 OAuth 연결 설계](features/connectors/connector-oauth/design.md)). 통로 주소는 값 받기 응답으로 실행기에 간다 | 연결을 해제하거나 붙여 넣기로 바꿀 때 |
-| access token | 플러그인이 도구를 부를 때 토큰 통로에서 받는 값. Control Plane 메모리와 통로 응답에만 있다 | 만료되거나 연결을 해제할 때 |
+| OAuth 파일 | 옮기기 전 단추 연결의 옛 refresh token. 대시보드 plugin 이 보관 key 로 암호화해 둔다([ADR-20261120 / connector-oauth](adr/ADR-20261120-connector-oauth.md)). 옮기기가 암호문의 `oauth` 칸으로 옮기고 대조한 뒤 지운다 | 옮기기를 마치거나 연결을 해제할 때 |
+| access token | 플러그인이 도구를 부를 때 토큰 통로에서 받는 값. Control Plane 메모리와 통로 응답에만 있다. 통로 주소는 값 받기 응답이나 실행 밖 호출 본문으로 가고, 값 받기 뒤 2분 안이거나 5분짜리 실행 밖 표식일 때만 토큰을 준다([사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md) 의 "PR2 단추 연결") | 만료되거나 연결을 해제할 때 |
 
 값을 바꾸면 암호문을 다시 쓴다. 로컬 바인딩은 정의가 그대로라 재설치와 재시작 대기가 없고, 실행기가 다음 도구 호출에서 받은 값의 지문이 달라진 것을 보고 그 서버를 다시 띄운다. 원격 바인딩은 다시 설치해 `.env` 사본을 바꾼다.
 설정 백업은 `.env` 와 보관 파일을 담지 않는다. 그래서 떼거나 해제한 뒤에는 그 profile 디렉터리의 어느 파일에도 칸 값의 원문이 남지 않는다.

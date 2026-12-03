@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { REQUIRED, SHARDS, judge } from "./ci-required.ts";
 import { FULL_LABEL, JOBS, PURE_OUTPUT, SLOW_JOBS, classify, gate, jobsFor, removesRoute, slowJobsToKeep, touchesGuide, touchesToolsets, withoutSlow } from "./ci-paths.mjs";
 
 const running = (files: string[]) => JOBS.filter((job) => classify(files)[job].run);
@@ -129,41 +130,6 @@ test("필수 검사는 돌려야 했으면 성공만, 건너뛰기로 했으면 
         assert.equal(gate({ changes, run, result }).pass, expected, JSON.stringify({ changes, run, result }));
       }
     }
-  }
-});
-
-test("gate 명령은 직접 경로와 심볼릭 링크에서 환경값을 같은 종료 코드로 판정한다", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ci-path-filter-gate-"));
-  const script = fileURLToPath(new URL("./ci-paths.mjs", import.meta.url));
-  const link = join(dir, "gate.mjs");
-  symlinkSync(script, link);
-  const cases = [
-    { changes: "success", run: "true", result: "success" },
-    { changes: "success", run: "false", result: "skipped" },
-    { changes: "success", run: "true", result: "failure" },
-    { changes: "success", run: "true", result: "cancelled" },
-    { changes: "success", run: "true", result: "skipped" },
-    { changes: "success", run: "false", result: "success" },
-    { changes: "failure", run: "false", result: "skipped" },
-    { changes: "cancelled", run: "false", result: "skipped" },
-    { changes: "success", run: "invalid", result: "skipped" },
-    { changes: undefined, run: undefined, result: undefined },
-  ];
-  try {
-    for (const entry of [script, link]) {
-      for (const values of cases) {
-        const verdict = gate(values);
-        const actual = spawnSync(process.execPath, [entry, "gate"], {
-          encoding: "utf8", env: {
-            ...process.env, CHANGES_RESULT: values.changes, SHOULD_RUN: values.run, JOB_RESULT: values.result,
-          },
-        });
-        assert.equal(actual.status, verdict.pass ? 0 : 1, `${entry}: ${JSON.stringify(values)}`);
-        assert.equal(actual.stdout.trim(), verdict.reason);
-      }
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -371,36 +337,31 @@ function workflowJobs(): Map<string, string> {
   return jobs;
 }
 
-// 무거운 검사 job 과 그 결과를 필수 검사 이름으로 판정하는 job 이다.
-// 한 판정이 job 여럿을 묶으면 works 에 모두 적는다.
-const GATED = [
-  { flag: "backend", works: ["backend-tests"], gate: "backend" },
-  { flag: "browser", works: ["browser-backend", "browser"], gate: "browser-required" },
-  { flag: "e2e", works: ["e2e-tests"], gate: "e2e" },
-  { flag: "hermes", works: ["hermes-connectors", "hermes-python"], gate: "hermes" },
-];
-
-test("무거운 job 은 자기 판정 값으로만 돌고, 필수 검사 job 은 같은 값과 그 job 들의 결과로 판정한다", () => {
+// 무거운 검사 job 과 그 결과를 판정하는 필수 검사 이름이다. 판정은 required job 하나가 ci-required.ts 로 한다.
+test("무거운 job 은 자기 판정 값으로만 돌고, required job 은 판정 값과 그 job 들의 결과를 모두 받는다", () => {
   const jobs = workflowJobs();
-  for (const { flag, works, gate: gateJob } of GATED) {
+  const required = jobs.get("required") ?? assert.fail("required job 이 없다");
+  const needs = /^ {4}needs: \[(.+)\]\n {4}if: always\(\)/m.exec(required)?.[1].split(", ") ?? assert.fail("required 의 needs 가 없다");
+  assert.equal(needs[0], "changes");
+  for (const { flag, works } of REQUIRED) {
     for (const work of works) {
+      assert.ok(needs.includes(work), `required 가 ${work} 를 기다리지 않는다`);
       const workBody = jobs.get(work) ?? assert.fail(`${work} job 이 없다`);
+      if (work === "quality") continue;
       // 같은 판정의 앞 job 결과를 받아 쓰는 job(browser 가 browser-backend 의 묶음을 받는다)은 그 job 도 needs 에 둔다.
       assert.match(workBody, /^ {4}needs: (changes|\[changes, [a-z0-9, -]+\])\n {4}if: needs\.changes\.outputs\.([a-z0-9]+) == 'true'\n/m, work);
       assert.equal(/needs\.changes\.outputs\.([a-z0-9]+) == 'true'/.exec(workBody)?.[1], flag, work);
     }
-
-    const gateBody = jobs.get(gateJob) ?? assert.fail(`${gateJob} job 이 없다`);
-    assert.match(gateBody, new RegExp(`^ {4}needs: \\[changes, ${works.join(", ")}\\]\\n {4}if: always\\(\\)\\n`, "m"), gateJob);
-    assert.match(gateBody, /CHANGES_RESULT: \$\{\{ needs\.changes\.result \}\}/, gateJob);
-    assert.match(gateBody, new RegExp(`SHOULD_RUN: \\$\\{\\{ needs\\.changes\\.outputs\\.${flag} \\}\\}`), gateJob);
-    // job 하나면 그 결과를 그대로, 여럿이면 앞에서부터 success 가 아닌 첫 결과를 넘긴다. 모두 success 여야 success 다.
-    const jobResult = works.length === 1
-      ? `needs\\.${works[0]}\\.result`
-      : works.slice(0, -1).map((work) => `needs\\.${work}\\.result != 'success' && needs\\.${work}\\.result`).join(" \\|\\| ") + ` \\|\\| needs\\.${works.at(-1)}\\.result`;
-    assert.match(gateBody, new RegExp(`JOB_RESULT: \\$\\{\\{ ${jobResult} \\}\\}`), gateJob);
-    assert.match(gateBody, /run: node scripts\/ci\/ci-paths\.mjs gate/, gateJob);
+    assert.ok(JOBS.includes(flag), flag);
   }
+  assert.match(required, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
+  // 이름마다 job 하나가 돌고 그 job 의 결과가 필수 검사가 된다. API 로 check run 을 만들지 않는다.
+  assert.match(required, /^ {4}name: \$\{\{ matrix\.check \}\}$/m);
+  assert.deepEqual(/check: \[(.+)\]/.exec(required)?.[1].split(", "), REQUIRED.map((entry) => entry.name));
+  assert.match(required, /run: node scripts\/ci\/ci-required\.ts \$\{\{ matrix\.check \}\}/);
+  assert.doesNotMatch(required, /checks: write/);
+  // 브라우저 shard 결과를 읽는다.
+  assert.match(required, /actions: read/);
   for (const job of JOBS) assert.match(jobs.get("changes") ?? "", new RegExp(`${job}: \\$\\{\\{ steps\\.paths\\.outputs\\.${job} \\}\\}`), job);
 });
 
@@ -452,14 +413,12 @@ test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 �
   assert.match(publicSafe, /status=\$\?\n[\s\S]*exit "\$status"/);
 });
 
-test("브라우저 필수 검사는 shard 를 돌린 경우에만 폭별 실제 결과를 조회한다", () => {
-  const body = workflowJobs().get("browser-required") ?? assert.fail("browser-required job 이 없다");
-  assert.match(body, /matrix:\n {8}project: \[mobile, desktop\]/);
-  assert.match(body, /if: needs.changes.outputs.browser == 'true'\n {8}env:/);
-  assert.match(body, /run: node scripts\/ci\/browser-ci.mjs check \$\{\{ matrix.project \}\} 5/);
+test("브라우저 shard 는 폭마다 5개이고 ci-required.ts 가 같은 수로 결과를 조회한다", () => {
   const work = workflowJobs().get("browser")!;
-  assert.match(work, /shard: \[1, 2, 3, 4, 5\]/);
-  assert.equal(work.match(/--shard=\$\{\{ matrix.shard \}\}\/5/g)?.length, 2);
+  assert.match(work, /project: \[mobile, desktop\]/);
+  assert.match(work, new RegExp(`shard: \\[${Array.from({ length: SHARDS }, (_, index) => index + 1).join(", ")}\\]`));
+  assert.equal(work.match(new RegExp(`--shard=\\$\\{\\{ matrix.shard \\}\\}/${SHARDS}`, "g"))?.length, 2);
+  assert.deepEqual(REQUIRED.filter((entry) => entry.shards).map((entry) => entry.shards), ["mobile", "desktop"]);
 });
 
 test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 단계 결과로 판정한다", () => {
@@ -484,22 +443,13 @@ test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 �
   const shared = quality.split(/^ {6}- /m).filter((step) => /uses: (pnpm\/action-setup|actions\/setup-node)|run: cd web && pnpm install/.test(step));
   assert.equal(shared.length, 3);
   for (const step of shared) assert.match(step, /if: needs.changes.outputs.quality == 'true' \|\| needs.changes.outputs.web == 'true'/);
-  const web = jobs.get("web")!;
-  assert.match(web, /needs: \[changes, quality\]\n {4}if: always\(\)/);
-  assert.match(web, /JOB_RESULT: \$\{\{ needs\.quality\.outputs\.web-result \}\}/);
-  assert.match(web, /SHOULD_RUN: \$\{\{ needs\.changes\.outputs\.web \}\}/);
-  assert.match(web, /CHANGES_RESULT: \$\{\{ needs.changes.result \}\}/);
-  assert.match(web, /QUALITY_RESULT: \$\{\{ needs.quality.result \}\}/);
-  const diagnostic = web.split("      - name: 통합한 quality job 결과 확인\n")[1].split("      - name:")[0];
-  const script = diagnostic.split("        run: |\n")[1].replace(/^ {10}/gm, "");
+  const web = REQUIRED.find((entry) => entry.name === "web") ?? assert.fail("web 판정이 없다");
   for (const changes of ["success", "failure", "cancelled", "skipped"]) {
     for (const quality of ["success", "failure", "cancelled", "skipped"]) {
-      const check = spawnSync("bash", ["-euc", script], { encoding: "utf8", env: { ...process.env, QUALITY_RESULT: quality } });
-      assert.equal(check.status, quality === "success" ? 0 : 1);
-      if (quality !== "success") assert.match(check.stdout, /quality job이 성공하지 않았다/);
       for (const run of ["true", "false"]) {
         for (const result of ["success", "failure", "cancelled", "skipped", ""]) {
-          const actual = check.status === 0 && gate({ changes, run, result }).pass;
+          const needs = { changes: { result: changes, outputs: { web: run } }, quality: { result: quality, outputs: { "web-result": result } } };
+          const actual = judge(needs).find((verdict) => verdict.name === web.name)!.pass;
           assert.equal(actual, changes === "success" && quality === "success" && ((run === "true" && result === "success") || (run === "false" && result === "skipped")));
         }
       }
@@ -507,19 +457,17 @@ test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 �
   }
 });
 
-test("통합 뒤에도 필수 검사 이름 9개를 한 번씩 유지하고, 전체 검사 job 은 browser-pure 와 browser-backend 를 더해 22개다", () => {
+test("필수 검사 이름은 job 이름과 required 의 matrix 를 합쳐 브랜치 보호 목록과 같고 한 번씩만 나온다", () => {
   const jobs = workflowJobs();
   const names = [...jobs.values()].flatMap((body) => {
     const name = /^ {4}name: (.+)$/m.exec(body)?.[1];
-    if (name === "browser-${{ matrix.project }}") return ["browser-mobile", "browser-desktop"];
+    if (name === "${{ matrix.check }}") return /check: \[(.+)\]/.exec(body)![1].split(", ");
     return name ? [name] : [];
   });
+  // merge-hold 는 다른 workflow 가 낸다. 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
   for (const name of ["backend", "web", "e2e", "unit", "hermes", "quality", "public-safe", "browser-mobile", "browser-desktop"]) {
     assert.equal(names.filter((candidate) => candidate === name).length, 1, name);
   }
-  // browser-failures 와 e2e-failures 는 성공한 PR 에서, bun-audit 은 모든 PR 에서 생략된다. backend 2개, browser 6개, 폭별 판정 2개다.
-  // hermes-tests 를 hermes-connectors 와 hermes-python 으로 나누어 20개가 됐고, browser-pure 를 더해 21개, shard 가 나눠 쓰는 browser-backend 를 더해 22개다.
-  assert.equal(jobs.size - 3 + (2 - 1) + (6 - 1) + (2 - 1), 22);
 });
 
 test("서버 없는 브라우저 spec 은 자기 판정 값으로 돌고 Control Plane 없이 test:browser:pure 만 부른다", () => {
@@ -543,7 +491,7 @@ test("bun-audit 은 정기 실행과 수동 실행에서만 돌고, bun.lock 이
 
 test("job 이 부르는 스크립트는 그 job 을 돌리는 규칙에 있다", () => {
   const jobs = workflowJobs();
-  const owners = [...GATED.flatMap(({ flag, works }) => works.map((work) => [flag, work])), ["quality", "quality"]];
+  const owners = [...REQUIRED.filter(({ works }) => !works.includes("quality")).flatMap(({ flag, works }) => works.map((work) => [flag, work])), ["quality", "quality"]];
   for (const [flag, work] of owners) {
     for (const [file] of (jobs.get(work) ?? "").matchAll(/scripts\/[\w./-]+\.(?:mjs|sh)/g)) {
       assert.ok(jobsFor(file).includes(flag), `${work} 가 부르는 ${file} 이 ${flag} 를 돌리지 않는다`);

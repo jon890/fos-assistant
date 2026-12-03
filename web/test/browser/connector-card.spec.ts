@@ -324,7 +324,7 @@ test("폭 360 에서 공백 없는 긴 이름과 설명이 카드 밖으로 넘�
   ).toBe(true);
 });
 
-test("두 화면 폭에서 각 구역의 열 수를 맞추고, 같은 줄의 카드는 높이와 주 단추 위치가 같으며 넘치지 않는다", async ({
+test("두 화면 폭에서 각 등급 구역의 열 수를 맞추고, 같은 줄의 카드는 높이와 주 단추 위치가 같으며 넘치지 않는다", async ({
   page,
 }) => {
   await listConnectors(page, [
@@ -333,9 +333,10 @@ test("두 화면 폭에서 각 구역의 열 수를 맞추고, 같은 줄의 카
       description: "공백없는긴설명".repeat(60),
       icon: SVG_ICON,
       myStatus: "READY",
+      tier: "stable",
     }),
-    rich,
-    connector("ready-grid", { myStatus: "READY" }),
+    { ...rich, tier: "stable" },
+    connector("ready-grid", { myStatus: "READY", tier: "stable" }),
     connector("pending-grid", {
       myStatus: "PENDING",
       description: "",
@@ -350,15 +351,12 @@ test("두 화면 폭에서 각 구역의 열 수를 맞추고, 같은 줄의 카
   await expect(page.getByTestId("connector-card")).toHaveCount(7);
   // 본문 폭에서 세 열은 설명이 잘려 두 열까지만 둔다(app-shell spec DECISION26).
   const expectedColumns = page.viewportSize()!.width >= 768 ? 2 : 1;
-  const connected = page.getByRole("region", {
-    name: "연결한 서비스",
+  const stable = page.getByRole("region", { name: "안정", exact: true });
+  const experimental = page.getByRole("region", {
+    name: "실험",
     exact: true,
   });
-  const available = page.getByRole("region", {
-    name: "연결할 수 있는 서비스",
-    exact: true,
-  });
-  for (const section of [connected, available]) {
+  for (const section of [stable, experimental]) {
     const cards = section.getByTestId("connector-card");
     expect(
       await section
@@ -403,14 +401,15 @@ test("두 화면 폭에서 각 구역의 열 수를 맞추고, 같은 줄의 카
       expectedColumns,
     );
   }
+  // 구역 안은 연결한 것을 먼저, 연결하지 않은 것을 뒤에 둔다.
   await expect(
-    available.getByTestId("connector-action").first(),
-  ).toHaveAccessibleName(/^연결하기/);
-  await expect(
-    connected.getByTestId("connector-action").first(),
+    stable.getByTestId("connector-action").first(),
   ).toHaveAccessibleName(/^연결 확인/);
   await expect(
-    connected.locator("[data-slot=card-description]").first(),
+    experimental.getByTestId("connector-action").last(),
+  ).toHaveAccessibleName(/^연결하기/);
+  await expect(
+    stable.locator("[data-slot=card-description]").first(),
   ).toHaveCSS("-webkit-line-clamp", "none");
   expect(
     await page.evaluate(
@@ -419,44 +418,106 @@ test("두 화면 폭에서 각 구역의 열 수를 맞추고, 같은 줄의 카
   ).toBe(true);
 });
 
-test("연결한 서비스를 먼저 모으고 세 상태를 글자와 의미 색으로 구분한다", async ({
+test("안정 구역을 먼저, 실험 구역을 뒤에 두고 구역 안은 연결한 것을 먼저 두며 세 상태를 글자와 의미 색으로 구분한다", async ({
   page,
 }) => {
   await listConnectors(page, [
-    connector("disconnected-state"),
-    connector("pending-state", { myStatus: "PENDING" }),
-    connector("ready-state", { myStatus: "READY" }),
+    connector("stable-new", { tier: "stable" }),
+    connector("trial-new"),
+    connector("trial-ready", { myStatus: "READY", tier: "experimental" }),
+    connector("stable-pending", { myStatus: "PENDING", tier: "stable" }),
+    // 운영 목록에서 빠진 연결은 Control Plane 이 실험으로 낸다.
+    connector("trial-gone", { available: false, myStatus: "READY" }),
+    connector("odd-tier", { tier: "beta" }),
   ]);
   await page.goto("/connections");
-  const connected = page.getByRole("region", {
-    name: "연결한 서비스",
+  const stable = page.getByRole("region", { name: "안정", exact: true });
+  const experimental = page.getByRole("region", {
+    name: "실험",
     exact: true,
   });
-  const available = page.getByRole("region", {
-    name: "연결할 수 있는 서비스",
-    exact: true,
-  });
-  await expect(connected.getByTestId("connector-card")).toHaveCount(2);
-  await expect(available.getByTestId("connector-card")).toHaveCount(1);
-  expect((await connected.boundingBox())!.y).toBeLessThan(
-    (await available.boundingBox())!.y,
+  await expect(stable.getByTestId("connector-card")).toHaveCount(2);
+  await expect(experimental.getByTestId("connector-card")).toHaveCount(4);
+  expect((await stable.boundingBox())!.y).toBeLessThan(
+    (await experimental.boundingBox())!.y,
   );
+  await expect(stable.getByRole("heading", { level: 2 })).toHaveText("안정");
+  await expect(stable.locator("[data-slot=card-title]")).toHaveText([
+    "검사용 stable-pending",
+    "검사용 stable-new",
+  ]);
+  await expect(experimental.locator("[data-slot=card-title]")).toHaveText([
+    "검사용 trial-ready",
+    "검사용 trial-gone",
+    "검사용 trial-new",
+    "검사용 odd-tier",
+  ]);
   for (const [section, label, variant] of [
-    [connected, "준비 중", "warning"],
-    [connected, "연결됨", "success"],
-    [available, "연결 안 됨", "outline"],
+    [stable, "준비 중", "warning"],
+    [experimental, "연결됨", "success"],
+    [stable, "연결 안 됨", "outline"],
   ] as const) {
     const badge = section
       .locator("[data-slot=badge]")
-      .filter({ hasText: label });
+      .filter({ hasText: label })
+      .first();
     await expect(badge).toHaveText(label);
     await expect(badge).toHaveAttribute("data-variant", variant);
   }
-  for (const count of await connected
-    .getByTestId("connector-binding-count")
-    .all()) {
-    await expect(count).toHaveText("붙인 에이전트 0개");
-  }
+  // 실험 구역에서도 연결한 것은 상태 확인을, 연결하지 않은 것은 연결하기를 그대로 보인다.
+  const cards = experimental.getByTestId("connector-card");
+  await expect(cards.nth(0).getByTestId("connector-action")).toHaveAccessibleName(
+    /^연결 확인/,
+  );
+  await expect(cards.nth(1)).toContainText("지금은 쓸 수 없어요.");
+  await expect(cards.nth(1).getByTestId("connector-action")).toHaveAccessibleName(
+    /^연결 확인/,
+  );
+  await expect(cards.nth(2).getByTestId("connector-action")).toHaveAccessibleName(
+    /^연결하기/,
+  );
+  await expect(cards.nth(2).getByTestId("connector-action")).toHaveAttribute(
+    "href",
+    "/connections/trial-new",
+  );
+});
+
+test("위쪽 탭은 주소를 바꾸지 않고 같은 화면의 구역 제목으로 옮기고 초점을 준다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 500 });
+  await listConnectors(page, [
+    ...["a", "b", "c", "d", "e", "f"].map((id) =>
+      connector(`stable-${id}`, { tier: "stable" }),
+    ),
+    connector("trial-only"),
+  ]);
+  await page.goto("/connections?filter=all");
+  const tabs = page
+    .getByRole("navigation", { name: "플러그인 구역" })
+    .getByTestId("connector-tier-tab");
+  await expect(tabs).toHaveText(["안정", "실험"]);
+  await expect(page.getByRole("tablist")).toHaveCount(0);
+  const before = page.url();
+  const heading = page.getByRole("heading", { name: "실험", exact: true });
+  await expect(heading).not.toBeInViewport();
+  await tabs.filter({ hasText: "실험" }).click();
+  await expect(heading).toBeInViewport();
+  await expect(heading).toBeFocused();
+  expect(page.url()).toBe(before);
+  await tabs.filter({ hasText: "안정" }).click();
+  await expect(
+    page.getByRole("heading", { name: "안정", exact: true }),
+  ).toBeFocused();
+  expect(page.url()).toBe(before);
+});
+
+test("항목이 없는 등급은 구역과 탭을 그리지 않는다", async ({ page }) => {
+  await listConnectors(page, [connector("trial-a"), connector("trial-b")]);
+  await page.goto("/connections");
+  await expect(page.getByRole("region", { name: "실험", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "안정", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("connector-tier-tab")).toHaveText(["실험"]);
 });
 
 test("중간 폭에서는 두 열로 보인다", async ({ page }) => {

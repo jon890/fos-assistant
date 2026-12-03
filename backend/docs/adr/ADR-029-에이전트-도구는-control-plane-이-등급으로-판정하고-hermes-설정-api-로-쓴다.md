@@ -1,6 +1,7 @@
 ## ADR-029: 에이전트 도구는 Control Plane 이 등급으로 판정하고 Hermes 설정 API 로 쓴다
 
 - **status**: `accepted`
+- **개정(2026-12-03)**: 격리된 도구(셸, 파일, 코드 실행, 사진 읽기, 그림과 영상 만들기)를 주인 등급으로 내리고, 셸 계열의 그룹 공개 금지를 에이전트 전용 공간으로 바꾼다([ADR-20261203 / open-tool-tiers](../../../docs/adr/ADR-20261203-open-tool-tiers.md), 아직 구현하지 않았다).
 - **결정**: 에이전트가 쓸 도구를 화면에서 고른다.
   누가 어느 도구를 켤 수 있는지는 Control Plane 이 도구 등급으로 판정하고, 고른 목록은 Hermes 공식 `PUT /api/config` 로 그 profile 의 `platform_toolsets.api_server` 에 쓴다.
   `agent.disabled_toolsets` 는 다른 platform 에도 적용되므로 쓰지 않고 profile 의 기존 값을 둔다.
@@ -31,7 +32,7 @@ v0.21.3 에서 plugin 이 본문을 먼저 읽고 같은 요청을 처리기에 
 | --- | --- | --- |
 | 주인 | `web`, `vision`, `todo`, `clarify`, `skills`, `delegation` | 그 에이전트의 주인과 `ADMIN` |
 | 관리자 | `tts`, `terminal`, `file`, `code_execution`, `browser`, `computer_use`, `cronjob`, `image_gen`, `video_gen`, `homeassistant`, `spotify`, `discord`, `session_search` | `ADMIN` 만 |
-| 항상 끔 | `memory` | 아무도. 기억은 Control Plane 이 갖는다([ADR-003](ADR-003-memory-권한은-주입으로-강제한다.md)) |
+| 항상 끔 | `memory` | 아무도. 기억은 Control Plane 이 갖는다([ADR-003](ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md)) |
 | 항상 켬 | Control Plane MCP `fos-assistant` | 아무도 끄지 못한다 |
 
 `tts` 는 2026-12-01 에 주인 등급에서 관리자 등급으로 옮겼다. 출력 파일을 실행 공간 밖에서 Hermes 프로세스 권한으로 쓰기 때문이다([`docs/code-architecture.md`](../../../docs/code-architecture.md) 의 「경계 없음」 3). 이미 켠 에이전트는 그대로 두고, 주인은 끄거나 새로 켜지 못한다.
@@ -64,7 +65,7 @@ Hermes 는 그 profile 이 있는지만 본다. 그룹에 공개된 에이전트
 
 - 얻는 것: 주인이 자기 에이전트의 도구를 화면에서 바꾸고, 다음 실행부터 적용된다. 재시작이 필요 없다
 - 감당할 것:
-  - 공유 토큰이 새면 다른 profile 의 도구 목록을 바꿀 수 있다. 모델, 승인 방식, MCP 서버는 plugin 의 키 검사 때문에 바꾸지 못한다. 이 토큰은 이미 profile 을 만들고 `.env` 를 쓸 수 있다([ADR-018](ADR-018-사람을-더하는-것을-control-plane-이-끝낸다.md))
+  - 공유 토큰이 새면 다른 profile 의 도구 목록을 바꿀 수 있다. 모델, 승인 방식, MCP 서버는 plugin 의 키 검사 때문에 바꾸지 못한다. 이 토큰은 이미 profile 을 만들고 `.env` 를 쓸 수 있다([ADR-018](ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md))
   - plugin 의 검사와 Control Plane 의 등급 판정이 함께 있어야 경계가 선다. 어느 한쪽을 바꾸면 다른 쪽도 본다
   - Hermes 가 새 toolset 을 더하면 설정을 쓰지 않아도 그 toolset 이 켜질 수 있다. 쓰기 검사와 기동 기능 검사, 화면 경고로 찾으며 실행마다 검사하지 않는다
   - profile 의 공통 비활성화 목록이 막은 toolset 은 API 실행에서도 켤 수 없다. 쓰고 다시 읽어 켜지지 않은 이름을 오류 응답에 담고 관리자에게 알리도록 안내한다
