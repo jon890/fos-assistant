@@ -1,20 +1,24 @@
 import os from "node:os";
 import { measureUsage, runAgentUsageScript, type MonthlyMeasurement } from "./measure.ts";
-import { createUsageFileStore, resolveUsageFilePath, USAGE_FILE_ENV, type UsageSnapshotStore } from "./usage_file.ts";
+import { createUsageFileStore, resolveUsageFilePath, USAGE_FILE_ENV, UsageShrinkError, type UsageSnapshotStore } from "./usage_file.ts";
 
 export type { UsageSnapshotStore } from "./usage_file.ts";
 
-export type CollectResult = { month: string; code: "CREATED" | "EXISTS" | "REPLACED" | "NO_SESSIONS" | "UP_TO_DATE" | "FAILED" };
+export type CollectResult = { month: string; code: "CREATED" | "EXISTS" | "REPLACED" | "FILLED" | "REJECTED" | "NO_SESSIONS" | "UP_TO_DATE" | "FAILED" };
 
-const usage = `사용법: collect_usage.ts [--merge <파일>]... [--replace <YYYY-MM> --note <사유>]
+const usage = `사용법: collect_usage.ts [--merge <파일>]... [--replace <YYYY-MM> | --fill-missing <YYYY-MM>] [--note <사유>]
 
 기록이 없는 끝난 달만 측정해 노트북의 사용량 파일에 쓴다. 커리어 Backend 를 부르지 않는다.
 파일은 ${USAGE_FILE_ENV}(절대 경로)이고 없으면 ~/.fos-career/agent-usage/snapshots.json 이다.
 
 옵션:
   --merge <파일>              다른 기기에서 agent_usage.py --totals-json 으로 내보낸 합계 파일을 더해 측정한다. 여러 번 줄 수 있다
-  --replace <YYYY-MM>         이미 기록한 끝난 달을 다시 측정한 값으로 바꾼다. --note 가 있어야 한다
-  --note <사유>               기록을 바꾸는 사유. 파일에 함께 남는다
+  --replace <YYYY-MM>         이미 기록한 끝난 달을 다시 측정한 값으로 바꾼다. --note 가 있어야 한다.
+                              다시 잰 Claude 나 Codex 토큰이 기록보다 작으면 세션 기록이 지워졌을 수 있어 바꾸지 않는다(REJECTED)
+  --fill-missing <YYYY-MM>    이미 기록한 달에서 기록에 없던 칸(agentHours, wallHours)만 다시 잰 값으로 채운다.
+                              토큰과 비용은 바꾸지 않는다. --note 가 있어야 한다
+  --note <사유>               기록을 바꾸거나 채우는 사유. 파일에 함께 남는다
+바꾸거나 채운 달은 바꾸기 전 값을 그 달의 previous 칸에 한 단계 남긴다.
 
 로컬 명령:
   help, --help, -h
@@ -67,19 +71,25 @@ export async function collectUsage(deps: {
   measure: () => Promise<MonthlyMeasurement[]>;
   now: Date;
   write: (line: string) => void;
-  /** 실패 원인 한 줄. 달과 오류 문구만 담고 측정값은 담지 않는다. */
+  /** 실패 원인 한 줄. 달과 오류 문구만 담는다. 바꾸기를 거부한 줄만 기록 값과 다시 잰 토큰 값을 함께 담는다. */
   writeError: (line: string) => void;
   /** 기록이 있어도 다시 측정해 바꿀 달과 그 사유. */
   replace?: { month: string; note: string };
+  /** 기록에 없던 칸만 채울 달과 그 사유. */
+  fillMissing?: { month: string; note: string };
 }): Promise<{ results: CollectResult[]; exitCode: 0 | 1 }> {
-  const { store, measure, now, write, writeError, replace } = deps;
+  const { store, measure, now, write, writeError, replace, fillMissing } = deps;
   const recorded = await store.listMonths();
   if (replace && recorded.length > 0 && recorded.every((month) => monthIndex(month) > monthIndex(replace.month))) {
     // 가장 오래된 기록보다 앞의 달은 세션 기록이 일부만 남아 실제보다 작게 측정된다.
     throw new CollectUsageArgumentError("--replace 는 가장 오래된 기록보다 앞의 달을 받지 않는다.");
   }
+  if (fillMissing && !recorded.includes(fillMissing.month)) {
+    throw new CollectUsageArgumentError("--fill-missing 은 이미 기록한 달만 받는다.");
+  }
   const missing = targetMonths(recorded, now);
-  const targets = replace ? [...new Set([...missing, replace.month])].sort() : missing;
+  const named = replace ?? fillMissing;
+  const targets = named ? [...new Set([...missing, named.month])].sort() : missing;
   if (targets.length === 0) {
     write("- UP_TO_DATE");
     return { results: [{ month: "-", code: "UP_TO_DATE" }], exitCode: 0 };
@@ -88,32 +98,38 @@ export async function collectUsage(deps: {
   const measured = new Map((await measure()).map((row) => [row.month, row]));
   const measuredOn = seoulDate(now);
   const results: CollectResult[] = [];
-  let replaceMissed = false;
+  let namedMissed = false;
   for (const month of targets) {
     const measurement = measured.get(month);
     let code: CollectResult["code"];
     let failure: unknown;
     if (!measurement || measurement.claudeTokens + measurement.codexTokens === 0) {
       code = "NO_SESSIONS";
-      // 바꾸라고 지정한 달을 바꾸지 못했는데 성공으로 끝나면 바뀐 줄 안다.
-      if (replace?.month === month) replaceMissed = true;
+      // 바꾸거나 채우라고 지정한 달을 그러지 못했는데 성공으로 끝나면 바뀐 줄 안다.
+      if (named?.month === month) namedMissed = true;
     } else {
       try {
-        const options = replace?.month === month ? { replaceNote: replace.note } : undefined;
-        const result = await store.putMeasured(measurement, measuredOn, options);
-        code = result.created ? "CREATED" : result.replaced ? "REPLACED" : "EXISTS";
+        if (fillMissing?.month === month) {
+          const result = await store.fillMissing(measurement, { note: fillMissing.note });
+          code = result.filled.length > 0 ? "FILLED" : "EXISTS";
+        } else {
+          const options = replace?.month === month ? { replaceNote: replace.note } : undefined;
+          const result = await store.putMeasured(measurement, measuredOn, options);
+          code = result.created ? "CREATED" : result.replaced ? "REPLACED" : "EXISTS";
+        }
       } catch (error) {
         // 실패한 달은 다음 실행이 다시 대상으로 잡는다. 남은 달은 마저 쓴다.
-        code = "FAILED";
+        code = error instanceof UsageShrinkError ? "REJECTED" : "FAILED";
         failure = error;
       }
     }
     results.push({ month, code });
     write(`${month} ${code}`);
-    if (code === "FAILED") writeError(`${month} ${messageOf(failure)}`);
+    if (code === "FAILED" || code === "REJECTED") writeError(`${month} ${messageOf(failure)}`);
   }
-  if (replaceMissed) writeError(`${replace!.month} 세션 기록이 없어 기록을 바꾸지 않았다.`);
-  return { results, exitCode: replaceMissed || results.some((result) => result.code === "FAILED") ? 1 : 0 };
+  if (namedMissed) writeError(`${named!.month} 세션 기록이 없어 기록을 ${fillMissing ? "채우지" : "바꾸지"} 않았다.`);
+  const failed = results.some((result) => result.code === "FAILED" || result.code === "REJECTED");
+  return { results, exitCode: namedMissed || failed ? 1 : 0 };
 }
 
 function messageOf(error: unknown): string {
@@ -131,28 +147,36 @@ export function mergeScriptArguments(files: readonly string[]): string[] {
 export function parseCollectArguments(
   args: readonly string[],
   now: Date,
-): { merge: string[]; replace?: { month: string; note: string } } {
+): { merge: string[]; replace?: { month: string; note: string }; fillMissing?: { month: string; note: string } } {
   const merge: string[] = [];
-  let replaceMonth: string | undefined;
+  let mode: "--replace" | "--fill-missing" | undefined;
+  let targetMonth: string | undefined;
   let note: string | undefined;
   for (let index = 0; index < args.length; index += 1) {
     const name = args[index];
     const value = args[index + 1];
-    if (name !== "--merge" && name !== "--replace" && name !== "--note") throw new CollectUsageArgumentError(`모르는 인자: ${name}`);
+    if (name !== "--merge" && name !== "--replace" && name !== "--fill-missing" && name !== "--note") {
+      throw new CollectUsageArgumentError(`모르는 인자: ${name}`);
+    }
     if (value === undefined || value.startsWith("--")) throw new CollectUsageArgumentError(`${name} 에 값이 필요하다.`);
     if (name === "--merge") merge.push(value);
-    else if (name === "--replace") replaceMonth = value;
-    else note = value.trim();
+    else if (name === "--note") note = value.trim();
+    else {
+      if (mode !== undefined) throw new CollectUsageArgumentError("--replace 와 --fill-missing 은 한 번에 하나만 준다.");
+      mode = name;
+      targetMonth = value;
+    }
     index += 1;
   }
-  if (replaceMonth === undefined) {
-    if (note !== undefined) throw new CollectUsageArgumentError("--note 는 --replace 와 함께 준다.");
+  if (mode === undefined || targetMonth === undefined) {
+    if (note !== undefined) throw new CollectUsageArgumentError("--note 는 --replace 나 --fill-missing 과 함께 준다.");
     return { merge };
   }
-  if (!MONTH_PATTERN.test(replaceMonth)) throw new CollectUsageArgumentError("--replace 는 YYYY-MM 이어야 한다.");
-  if (monthIndex(replaceMonth) > monthIndex(endedMonths(now)[0]!)) throw new CollectUsageArgumentError("--replace 는 끝난 달만 받는다.");
-  if (!note) throw new CollectUsageArgumentError("--replace 는 --note <사유> 와 함께 준다.");
-  return { merge, replace: { month: replaceMonth, note } };
+  if (!MONTH_PATTERN.test(targetMonth)) throw new CollectUsageArgumentError(`${mode} 는 YYYY-MM 이어야 한다.`);
+  if (monthIndex(targetMonth) > monthIndex(endedMonths(now)[0]!)) throw new CollectUsageArgumentError(`${mode} 는 끝난 달만 받는다.`);
+  if (!note) throw new CollectUsageArgumentError(`${mode} 는 --note <사유> 와 함께 준다.`);
+  const target = { month: targetMonth, note };
+  return mode === "--replace" ? { merge, replace: target } : { merge, fillMissing: target };
 }
 
 export async function main(args: readonly string[]): Promise<number> {
@@ -178,6 +202,7 @@ export async function main(args: readonly string[]): Promise<number> {
       write: (line) => process.stdout.write(`${line}\n`),
       writeError: (line) => process.stderr.write(`${line}\n`),
       replace: parsed.replace,
+      fillMissing: parsed.fillMissing,
     });
     return exitCode;
   } catch (error) {
