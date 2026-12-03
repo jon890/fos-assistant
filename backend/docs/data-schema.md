@@ -884,12 +884,13 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 
 - `briefing_enabled` 는 사용자가 이 연결을 아침 브리핑에 넣는지다. 기존 연결과 새 연결 모두 기본으로 켜지고, 끊었다 다시 이어도 설정이 남는다. 이 값은 설정 API만 전용 쿼리로 바꾼다
 - `fields` 는 JSON 텍스트 `{"values": {key: 값}, "secretPrefixes": {key: 앞 4자}}` 다. 비밀 칸의 원문과 해시는 넣지 않는다. 비밀이 아닌지는 DB 가 아니라 Control Plane 이 manifest 의 `secret` 으로 판정해 지킨다
-- 단추 연결의 `fields.auth` 에는 `method: "oauth"`, `provider`, `reconnectRequired` 를 저장할 수 있다. 수동 연결은 `auth` 가 없거나 `method: "manual"` 이다. 수동 연결을 다시 쓰면 이전 JSON 모양을 유지해 열의 길이 한도에 찬 행도 다시 쓸 수 있다. 토큰은 이 열에 두지 않는다
+- 단추 연결의 `fields.auth` 에는 `method: "oauth"`, `provider`, `reconnectRequired` 를 저장할 수 있다. 수동 연결은 `auth` 가 없거나 `method: "manual"` 이다. 옮기기가 값을 옮기지 못한 수동 연결만 `{"method": "manual", "reconnectRequired": true}` 를 둔다. 수동 연결을 다시 쓰면 이전 JSON 모양을 유지해 열의 길이 한도에 찬 행도 다시 쓸 수 있다. 토큰은 이 열에 두지 않는다
 - 앞부분은 값이 16자 이상일 때만 넣는다. 16자 미만인 값은 앞 4자가 원문의 큰 부분이기 때문이다. V40 이전에 저장한 행은 원래 길이를 알 수 없어 `secretPrefixes` 가 비어 있다
 - `fields` 를 MySQL `JSON` 타입이 아니라 문자열로 둔다. 칸 안을 SQL 로 찾을 일이 없고, 검사가 쓰는 H2 와 MySQL 의 JSON 리터럴 문법이 달라 이관 SQL 을 한 벌로 쓸 수 없다
-- `undeclared_tools` 는 마지막 확인에서 MCP 서버가 낸 도구 가운데 manifest 의 `tools` 에 없던 수다. `vault_stored` 는 칸 값을 대시보드 plugin 의 보관 파일에 둔 적이 있는가다
+- `undeclared_tools` 는 마지막 확인에서 MCP 서버가 낸 도구 가운데 manifest 의 `tools` 에 없던 수다. `vault_stored` 는 Hermes 쪽(보관 파일)에 옮길 값이 남아 있을 수 있는가다. 옮기기가 대조하고 지우기까지 마치면 거짓이 된다. 재등록은 이 값을 거짓으로 바꾸지 않는다. 값을 어디서 읽는지는 따로 정한다. 암호문이 있으면 Control Plane 이 요청 본문에 값을 넣고, 없으면 대시보드가 지금처럼 보관 파일을 읽는다
 - `listed_tools` 는 표준 플러그인(`schema: 3`) 연결의 마지막 확인에서 MCP 서버가 낸 도구의 JSON 텍스트 `{"<도구 이름>": <readOnlyHint 가 참인가>}` 다. 표준 플러그인이 아니거나 확인하기 전, 해제한 연결은 null 이다. 값을 다시 등록하면 새로 받은 목록으로 바꾼다. 참인 도구만 상시 허락을 줄 수 있고, 뜻은 [플러그인 정책](../../docs/features/connectors/connector-policy/README.md) 의 「도구 정책」 이 갖는다([ADR-20261101 / plugin-without-assistant-json](../../hermes/docs/adr/ADR-20261101-plugin-without-assistant-json.md))
-- 해제해도 행은 남기고 `fields` 를 빈 `values` 와 빈 `secretPrefixes` 로 비운다. 지우는 경로는 없다
+- `secrets_sealed` 는 연결 값 JSON `{"v": 1, "values": {<칸 key>: <값>}}` 을 주인의 데이터 key 로 감싼 암호문이고, `secrets_key_id` 는 감쌀 때 쓴 데이터 key 번호다. AAD 는 `connector_connection.secrets:<연결 번호>:<사용자 번호>` 라 다른 줄이나 다른 사용자로 옮긴 암호문은 풀리지 않는다. 칸이 없는 플러그인도 빈 `values` 를 감싸 둔다. 엔티티는 두 칸을 읽기만 하고 저장소의 전용 update(`ConnectorConnectionRepository.writeSecrets`, `clearSecrets`)만 쓴다. 오래된 엔티티 저장이 새 암호문을 덮지 않게 하려는 것이다. 단추 연결의 refresh token 을 둘 `oauth` 칸은 그 기능의 다음 PR 이 더한다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) 의 "값 보관")
+- 해제해도 행은 남기고 `fields` 를 빈 `values` 와 빈 `secretPrefixes` 로 비운다. 지우는 경로는 없다. 해제는 두 암호문 칸도 비운다
 - `settings_changed_at` 은 값을 등록할 때 `values` 나 `secretPrefixes` 가 앞의 값과 달랐던 마지막 시각(UTC)이다. 같은 값으로 다시 등록하거나 단추 연결을 다시 해 토큰만 바뀐 것은 적지 않는다. 해제는 값을 비우므로 해제 뒤 다시 연결은 늘 적는다. 연결이 만든 예약 작업은 이 시각 뒤에 시작해 성공한 발화만 「직전 실행 시각」 으로 넘긴다([월말 지출 리뷰 설계](../../docs/features/proactive/spending-review/design.md) 의 「발화」). 이 칸을 더하기 전의 연결은 비어 있고 비면 경계가 없다
 
 옛 전용 에이전트의 이관을 마쳐 `agent_id`, `restart_required`, `desired_enabled`와 관련 FK·유일 색인을 제거했다([ADR-083](../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)). 연결 행과 바인딩은 유지한다.

@@ -1,6 +1,7 @@
 import { CONVERSATION_ID, conversationIdOf, expect, test } from "./fixtures.ts";
 import { waitForStartComposer } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -69,13 +70,13 @@ for (const cancelled of [false, true]) {
     if (cancelled) {
       // 흐름에서는 루트 실행이 끝난 뒤 중지할 수 있어 답의 취소 상태도 읽어야 한다.
       await page.route(
-        "**/api/chat/conversations/*/messages",
+        "**/api/chat/conversations/*/messages/page*",
         async (route) => {
           const response = await route.fetch();
-          const turns = await response.json();
+          const turns = (await response.json()).messages;
           for (const turn of turns)
             if (turn.role === "ASSISTANT") turn.status = "CANCELLED";
-          await route.fulfill({ response, json: turns });
+          await route.fulfill({ response, json: asPage(turns) });
         },
       );
     }

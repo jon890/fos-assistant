@@ -47,6 +47,7 @@ export function SystemMessage({
   return (
     <li
       data-testid="system-message"
+      data-message-id={turn.id}
       className="flex min-w-0 flex-col items-center gap-1.5 px-4"
     >
       {turn.deliveredResults && turn.deliveredResults.length > 0 ? (

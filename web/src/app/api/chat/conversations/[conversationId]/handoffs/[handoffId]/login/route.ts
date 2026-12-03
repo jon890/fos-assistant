@@ -3,7 +3,11 @@ import { callControlPlane, forwardControlPlane } from "@/lib/control-plane";
 import { isActionId } from "@/lib/connector-action-route";
 import { isConversationId } from "@/lib/conversation-id";
 import { LOGIN_BODY_LIMIT, safeLoginCardState } from "@/lib/handoff-login";
-import { loginFailure, loginPath } from "@/lib/handoff-login-route";
+import {
+  loginFailure,
+  loginPath,
+  readLimited,
+} from "@/lib/handoff-login-route";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 
 type Context = {
@@ -37,34 +41,6 @@ export async function GET(request: Request, { params }: Context) {
   }
 }
 
-/** 본문을 상한까지만 읽는다. 넘으면 더 읽지 않고 `null` 이다. */
-async function readLimited(request: Request): Promise<Uint8Array | null> {
-  const reader = request.body?.getReader();
-  if (!reader) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > LOGIN_BODY_LIMIT) {
-      chunks.forEach((chunk) => chunk.fill(0));
-      value.fill(0);
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const body = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-    chunk.fill(0);
-  }
-  return body;
-}
-
 /**
  * 카드에 넣은 아이디·비밀번호·인증번호를 Control Plane 에 넘긴다. 출처를 보고 본문을 상한까지 바이트로 읽어 해석하지 않고 그대로 넘긴다.
  * 본문 조각은 로그와 오류 응답에 넣지 않는다(스펙 REQ7).
@@ -75,7 +51,7 @@ export async function POST(request: Request, { params }: Context) {
   const { conversationId, handoffId } = await params;
   if (!isConversationId(conversationId) || !isActionId(handoffId))
     return invalid();
-  const body = await readLimited(request).catch(() => null);
+  const body = await readLimited(request, LOGIN_BODY_LIMIT).catch(() => null);
   if (body === null || body.byteLength === 0) return invalid();
   try {
     const forwarded = await forwardControlPlane(

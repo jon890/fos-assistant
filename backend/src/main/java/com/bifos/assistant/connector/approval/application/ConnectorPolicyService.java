@@ -465,7 +465,7 @@ public class ConnectorPolicyService {
             return ConnectorApprovalReply.of(action);
         }
         if (action.passed()) {
-            return new ConnectorPolicyAnswer(true, "", null);
+            return ConnectorPolicyAnswer.allowedBy(action.id());
         }
         return new ConnectorPolicyAnswer(false, message(action.denyReason()).text(), null);
     }

@@ -5,6 +5,7 @@ import type {
   Route,
   TestInfo,
 } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 /**
  * 사람이 없을 때 생긴 결과가 기본 대화에 남은 줄을 그리는지 본다(single-chat-ui 스펙 REQ13, REQ4).
@@ -59,15 +60,15 @@ test("옮긴 줄은 첫 줄과 「펼쳐 보기」 로, 알림 줄은 갈 곳 �
   await composer.press("Enter");
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
 
-  await page.route(`**/api/chat/conversations/${roomId}/messages`, async (route: Route) => {
+  await page.route(`**/api/chat/conversations/${roomId}/messages/page*`, async (route: Route) => {
     const response = await route.fetch();
-    const turns = (await response.json()) as Record<string, unknown>[];
+    const turns = (await response.json()).messages as Record<string, unknown>[];
     const base = turns[0]!;
     // 조용히 끝난 예약 turn 은 사람의 질문보다 앞에 있었던 것으로 둔다. 화면은 번호 순서로 그린다
     const first = Math.min(...turns.map((turn) => turn.id as number)) - 3;
     await route.fulfill({
       response,
-      json: [
+      json: asPage([
         line(base, first, "SYSTEM", "예약 작업 「뉴스」 을 시작했어요"),
         line(base, first + 1, "USER", "오늘 뉴스를 정리해 줘"),
         line(base, first + 2, "ASSISTANT", "[SILENT]"),
@@ -76,7 +77,7 @@ test("옮긴 줄은 첫 줄과 「펼쳐 보기」 로, 알림 줄은 갈 곳 �
         line(base, 9_000_000_011, "SYSTEM", "Gmail 다시 연결이 필요해요", {
           notice: { kind: "CONNECTOR_RECONNECT_REQUIRED", targetType: "CONNECTIONS", targetId: null },
         }),
-      ],
+      ]),
     });
   });
   await page.reload();
@@ -114,7 +115,7 @@ test("대화 단위 SSE 로 온 알림 줄은 이력을 다시 읽기 전에도 
   const messagesServed = new Promise<void>((resolve) => {
     firstMessagesServed = resolve;
   });
-  await page.route(`**/api/chat/conversations/${roomId}/messages`, async (route: Route) => {
+  await page.route(`**/api/chat/conversations/${roomId}/messages/page*`, async (route: Route) => {
     await route.continue();
     firstMessagesServed();
   });

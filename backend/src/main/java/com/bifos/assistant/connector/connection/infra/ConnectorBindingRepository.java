@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.connection.infra;
 
 import com.bifos.assistant.connector.connection.domain.BoundConnector;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.DetachTarget;
 import com.bifos.assistant.connector.connection.domain.DueBinding;
 import com.bifos.assistant.connector.connection.domain.EventWatchTarget;
@@ -30,6 +31,12 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
 
 
     List<ConnectorBinding> findByConnectionId(Long connectionId);
+
+
+    /** 그 profile 의 에이전트에 붙은 그 플러그인의 연결이다. 실행 밖 호출의 본문에 넣을 값을 찾는다. 하나보다 많으면 고르지 않는다. */
+    @Query("select b.connection from ConnectorBinding b where b.agent.hermesProfile = :profile and b.agent.deletedAt is null"
+        + " and b.connection.connectorId = :connectorId")
+    List<ConnectorConnection> findBoundConnections(@Param("profile") String profile, @Param("connectorId") String connectorId);
 
 
     Optional<ConnectorBinding> findByAgentIdAndConnectionId(Long agentId, Long connectionId);

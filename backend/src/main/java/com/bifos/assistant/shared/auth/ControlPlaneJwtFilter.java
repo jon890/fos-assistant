@@ -111,6 +111,8 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
             || ("POST".equals(request.getMethod()) && "/internal/connector-executions/claim".equals(uri))
             || ("POST".equals(request.getMethod()) && "/internal/connector-executions/support".equals(uri))
             || ("POST".equals(request.getMethod()) && "/internal/content-draft-jobs/authorize".equals(uri))
+            // 실행기가 부르는 연결 값 받기다. 본문의 일회용 값 표식이 인증이다(docs/features/platform/user-secret-store/design.md).
+            || ("POST".equals(request.getMethod()) && "/internal/connector-values".equals(uri))
             || ("GET".equals(request.getMethod()) && "/internal/ops/connector-restart".equals(uri))
             || uri.startsWith(BROWSER_GATEWAY_PREFIX)
             || uri.startsWith(CONNECTOR_TOKEN_PREFIX);

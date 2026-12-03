@@ -77,6 +77,16 @@ export function fetchConversationMessages(
   return fetch(`${conversationPath(conversationId)}/messages`);
 }
 
+/** 그 대화의 저장된 기록을 30개 단위로 읽는다. `query` 는 `cursorQuery` 가 만든 인자다(chat-paging 설계). */
+export function fetchMessagePage(
+  conversationId: string,
+  query: string,
+): Promise<Response> {
+  return fetch(`${conversationPath(conversationId)}/messages/page${query}`, {
+    cache: "no-store",
+  });
+}
+
 /** 대화 단위 SSE 를 연다. 본문은 화면이 스트림으로 읽는다. */
 export function openConversationEvents(
   conversationId: string,

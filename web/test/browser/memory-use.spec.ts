@@ -3,6 +3,7 @@ import type {
   Page,
   Route,
 } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 type Use = {
   executionId: number;
@@ -39,16 +40,16 @@ async function createConversation(page: Page, label: string) {
  */
 async function withActivity(page: Page, conversationId: string) {
   await page.route(
-    `**/api/chat/conversations/${conversationId}/messages`,
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
     async (route: Route) => {
       const response = await route.fetch();
-      const turns = (await response.json()) as Record<string, unknown>[];
+      const turns = (await response.json()).messages as Record<string, unknown>[];
       for (const turn of turns) {
         if (turn.role === "ASSISTANT") {
           turn.activity = { toolCount: 1, subagentCount: 0, durationMs: null };
         }
       }
-      await route.fulfill({ response, json: turns });
+      await route.fulfill({ response, json: asPage(turns) });
     },
   );
 }
@@ -200,7 +201,7 @@ test("읽은 기억은 답 아래에 따로 나열하지 않고 작업 과정의
   await withTree(page, executionId);
   await emptyCaptures(page, conversationId);
   await page.route(
-    `**/api/chat/conversations/${conversationId}/memory-uses`,
+    `**/api/chat/conversations/${conversationId}/memory-uses*`,
     (route: Route) => route.fulfill({ json: threeUses(executionId) }),
   );
   await page.goto(`/chat/${conversationId}`);
@@ -247,7 +248,7 @@ test("다른 실행의 줄만 있으면 기억 줄에 제목이 붙지 않는다
   await emptyCaptures(page, conversationId);
   let served = 0;
   await page.route(
-    `**/api/chat/conversations/${conversationId}/memory-uses`,
+    `**/api/chat/conversations/${conversationId}/memory-uses*`,
     (route: Route) => {
       served += 1;
       return route.fulfill({ json: threeUses(executionId + 1000) });
@@ -275,7 +276,7 @@ test("읽은 기억 목록을 읽지 못해도 대화가 보이고 기억 줄에
   await emptyCaptures(page, conversationId);
   let served = 0;
   await page.route(
-    `**/api/chat/conversations/${conversationId}/memory-uses`,
+    `**/api/chat/conversations/${conversationId}/memory-uses*`,
     (route: Route) => {
       served += 1;
       return route.fulfill({
@@ -325,7 +326,7 @@ test("기억했어요 줄에서 되돌리면 읽은 기억 목록을 다시 읽�
   );
   let usesRequests = 0;
   await page.route(
-    `**/api/chat/conversations/${conversationId}/memory-uses`,
+    `**/api/chat/conversations/${conversationId}/memory-uses*`,
     (route: Route) => {
       usesRequests += 1;
       return route.fulfill({ json: state.uses });
@@ -358,7 +359,7 @@ test("제목은 글자 그대로 보인다", async ({ page }) => {
   await withTree(page, executionId);
   await emptyCaptures(page, conversationId);
   await page.route(
-    `**/api/chat/conversations/${conversationId}/memory-uses`,
+    `**/api/chat/conversations/${conversationId}/memory-uses*`,
     (route: Route) =>
       route.fulfill({
         json: [
@@ -392,7 +393,7 @@ test("기억 줄의 틀림 단추는 그 답과 기억을 보내고 고치는 �
   await withTree(page, executionId);
   await emptyCaptures(page, conversationId);
   await page.route(
-    `**/api/chat/conversations/${conversationId}/memory-uses`,
+    `**/api/chat/conversations/${conversationId}/memory-uses*`,
     (route: Route) => route.fulfill({ json: threeUses(executionId) }),
   );
   const sent: unknown[] = [];
