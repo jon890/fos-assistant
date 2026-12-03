@@ -96,8 +96,8 @@ test("「＋」 메뉴의 「사진」 을 누르면 사진을 고르는 창이 
   await waitForStartComposer(page);
 
   await page.getByTestId("composer-shell").getByRole("button", { name: "사진 첨부" }).click();
-  // 손가락으로 쓰지 않는 기기에는 「카메라」 가 없다(spec DECISION26). 「문서」 는 셸이 없는 에이전트면 막힌 까닭을 함께 보인다.
-  await expect(page.getByRole("menuitem")).toHaveText(["사진", /^문서/]);
+  // 터치 입력을 지원하지 않는 기기에는 "카메라"가 없다. 셸이나 파일 도구가 없으면 "파일" 항목에 첨부할 수 없는 이유가 표시된다.
+  await expect(page.getByRole("menuitem")).toHaveText(["사진", /^파일/]);
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
     page.getByRole("menuitem", { name: "사진" }).click(),
@@ -146,7 +146,7 @@ test.describe("터치 기기", () => {
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
 
     await page.getByTestId("composer-shell").getByRole("button", { name: "사진 첨부" }).click();
-    await expect(page.getByRole("menuitem")).toHaveText(["사진", "카메라", /^문서/]);
+    await expect(page.getByRole("menuitem")).toHaveText(["사진", "카메라", /^파일/]);
     const camera = page.getByTestId("camera-input");
     await expect(camera).toHaveAttribute("capture", "environment");
     await expect(camera).toHaveAttribute("accept", "image/*");
