@@ -44,6 +44,7 @@
     "mobile-default-chat": "chat",
     "single-chat-ui": "chat",
     "warm-companion": "chat",
+    "history-removal": "chat",
     "career-evidence": "connectors",
     "chat-service-connection": "connectors",
     "connector": "connectors",
