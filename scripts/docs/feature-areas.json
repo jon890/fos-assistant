@@ -76,6 +76,7 @@
     "proactive": "proactive",
     "schedule": "proactive",
     "spending-review": "proactive",
-    "user-needs": "proactive"
+    "user-needs": "proactive",
+    "open-ask-cards": "chat"
   }
 }
