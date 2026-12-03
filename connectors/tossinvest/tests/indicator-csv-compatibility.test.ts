@@ -53,14 +53,19 @@ const example =
 
 async function verify(client: Client, fake: FakeToss) {
   const listed = (await client.listTools()).tools;
-  // READ 34개와 주문 준비 READ 하나, 브리핑 줄 READ 하나, 실행 FINANCIAL 둘이다.
-  expect(listed).toHaveLength(38);
+  // READ 34개와 주문 준비 READ 하나, 브리핑 줄 READ 하나, 실행 FINANCIAL 넷이다.
+  expect(listed).toHaveLength(40);
   expect(
     listed
       .filter((entry) => !entry.annotations?.readOnlyHint)
       .map((entry) => entry.name)
       .sort(),
-  ).toEqual(["cancel_order", "create_order"]);
+  ).toEqual([
+    "cancel_conditional_order",
+    "cancel_order",
+    "create_conditional_order",
+    "create_order",
+  ]);
   const schema = listed.find((entry) => entry.name === name)!.inputSchema;
   expect((schema.properties!.symbols as { type: string }).type).toBe("string");
   expect(schema.additionalProperties).toBe(false);

@@ -6,6 +6,7 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Map;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -19,6 +20,7 @@ import tools.jackson.databind.JsonNode;
  * <p>요청 본문에 토큰 원문이 있으므로 예외 메시지와 응답 원문을 남기지 않고 예외 종류만 남긴다.
  */
 @Component
+@Slf4j
 public class HttpHermesModelProviderCredentialClient implements HermesModelProviderCredentialClient {
     private static final String PATH = "/api/model-provider-credentials";
 
@@ -74,6 +76,25 @@ public class HttpHermesModelProviderCredentialClient implements HermesModelProvi
                 .toBodilessEntity();
         } catch (RuntimeException ex) {
             throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "provider credential delete failed: " + ex.getClass().getSimpleName());
+        }
+    }
+
+
+    @Override
+    public boolean allowsNativeImages(String profile, String provider, String model) {
+        try {
+            JsonNode body = client.post()
+                .uri(baseUrl + PATH + "/image-check")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("profile", profile, "provider", provider, "model", model))
+                .retrieve()
+                .body(JsonNode.class);
+            return body != null && "native".equals(body.path("mode").asText())
+                && body.path("supportsVision").isBoolean() && body.path("supportsVision").booleanValue();
+        } catch (RuntimeException ex) {
+            log.warn("개인 구독 실행의 사진 판정을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+            return false;
         }
     }
 }

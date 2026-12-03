@@ -482,7 +482,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 토스 매매 개방은 아래가 모두 채워지고 소유자가 개방을 명시적으로 승인해야 Go 다.
 
 - [x] [매매 개방 조건](../tossinvest-connector/README.md#매매-개방-조건) 표의 모든 줄이 「있음」 이다. 승인 카드의 summary 와 계좌 표시, 공개 진입점 연결이 이 표에 든다
-- [x] 첫 개방은 `create_order` 와 `cancel_order` 뿐이다. `modify_order` 와 조건주문 쓰기는 별도 개방이다
+- [x] 열린 금융 동작은 일반 주문과 조건주문의 만들기와 취소다. 금융 준비는 플러그인 선언(`operations`)에 있는 도구만 넘기고 두 정정은 선언하지 않는다
 
 Go 를 낸 뒤 개방 PR 을 배포하고 아래를 확인한다. 어긋나면 [되돌리기](../tossinvest-connector/README.md#되돌리기) 로 닫는다.
 

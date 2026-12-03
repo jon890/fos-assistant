@@ -75,6 +75,10 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         body = {"profile": profile, "provider": self.declaration["id"]}
         return self.request(PATH, "DELETE", token=token, body=body, full_response=True)
 
+    def image_check(self, profile="alice", token="valid"):
+        body = {"profile": profile, "provider": self.provider, "model": self.declaration["models"][0]["id"]}
+        return self.request(PATH + "/image-check", "POST", token=token, body=body, full_response=True)
+
     def profile_config(self):
         return yaml.safe_load((self.home / "config.yaml").read_text(encoding="utf-8"))
 
@@ -168,6 +172,21 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         with mock.patch.dict(sys.modules, {"agent.image_routing": None}):
             self.assertEqual(self.put().body["reason"], "IMAGE_NOT_NATIVE")
         self.assertNotIn(TOKEN, self.env())
+
+    def test_image_check_uses_both_decisions_from_the_current_profile(self):
+        self.assertEqual(self.image_check().body, {"mode": "text", "supportsVision": None})
+        self.assertTrue(self.put().body["changed"])
+        self.assertEqual(self.image_check().body, {"mode": "native", "supportsVision": True})
+        self.set_config(agent={"image_input_mode": "text"})
+        self.assertEqual(self.image_check().body, {"mode": "text", "supportsVision": True})
+        self.set_config(agent={"image_input_mode": "native"}, model={"supports_vision": False})
+        self.assertEqual(self.image_check().body, {"mode": "native", "supportsVision": False})
+
+    def test_image_check_requires_service_auth_and_both_functions(self):
+        self.assertEqual(self.image_check(token="invalid").status_code, 401)
+        self.assertEqual(self.image_check(profile="missing").status_code, 404)
+        with mock.patch.dict(sys.modules, {"agent.image_routing": None}):
+            self.assertEqual(self.image_check().status_code, 500)
 
     def test_refuses_without_plugin_source(self):
         with mock.patch.dict(os.environ, {"FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT": ""}):
