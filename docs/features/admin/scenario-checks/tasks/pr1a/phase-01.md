@@ -32,7 +32,7 @@
 
 ## 작업 항목
 
-### 1. 마이그레이션 `backend/src/main/resources/db/migration/V20261201234824__quality_run_slot.sql`
+### 1. 마이그레이션 `backend/src/main/resources/db/migration/V20261201234829__quality_run_slot.sql`
 
 `quality_run.run_slot VARCHAR(16) NULL` 과 `uk_quality_run_run_slot` 유일 제약. DDL 만 둔다.
 
@@ -92,7 +92,7 @@ node scripts/dev/check-local.ts --fast
 
 | 파일 | 변경 |
 |---|---|
-| `backend/src/main/resources/db/migration/V20261201234824__quality_run_slot.sql` | 신규 |
+| `backend/src/main/resources/db/migration/V20261201234829__quality_run_slot.sql` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/quality/domain/EvalResult.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/quality/infra/QualityRunRepository.java` | 수정 |
