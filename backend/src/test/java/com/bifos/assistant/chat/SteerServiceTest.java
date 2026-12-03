@@ -44,6 +44,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
+import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
@@ -352,6 +353,10 @@ class SteerServiceTest {
         turns.subagentStarted(handle);
         pending.enqueue(dad, conversation.id(), "첫 글", true);
         turns.subagentCompleted(handle);
+        // 사건 스트림 스레드는 끝날 때 관측 상태를 적으며 실행 줄 전체를 저장한다. 아래 UPDATE 뒤에 그 저장이 오면 위임 키가 다시 비므로
+        // 스트림이 끝나 관측 상태가 정해진 뒤에 붙인다.
+        awaitUntil("도는 turn 의 사건 스트림 종료", () -> !EventObservation.OBSERVING.name().equals(jdbc.queryForObject(
+            "SELECT event_observation FROM agent_execution WHERE id = ?", String.class, handle.getExecutionId())));
         // 도는 루트 줄에 위임 키를 붙여 그 대화에 도는 맡긴 실행이 있는 것처럼 만든다.
         jdbc.update("UPDATE agent_execution SET delegation_key = 'k' WHERE id = ?", handle.getExecutionId());
         pending.enqueue(dad, conversation.id(), "둘째 글", true);
