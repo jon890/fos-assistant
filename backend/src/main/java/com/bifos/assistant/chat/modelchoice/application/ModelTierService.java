@@ -146,7 +146,7 @@ public class ModelTierService {
         if (tiers == null || tiers.stream().anyMatch(tier -> tier == null || tier.tier() == null)) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "all model tiers must be supplied exactly once");
         }
-        List<ModelTierOptions.Tier> normalizedTiers = tiers.stream().map(ModelTierService::normalize).toList();
+        List<ModelTierOptions.Tier> normalizedTiers = tiers.stream().map(TierMappingRules::normalize).toList();
         if (normalizedTiers.size() != ModelTier.values().length
             || normalizedTiers.stream()
                 .map(ModelTierOptions.Tier::tier)
@@ -155,13 +155,13 @@ public class ModelTierService {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "all model tiers must be supplied exactly once");
         }
         for (ModelTierOptions.Tier tier : normalizedTiers) {
-            if (!isValidMapping(tier)) {
+            if (!TierMappingRules.isValidMapping(tier)) {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "invalid model tier definition");
             }
         }
         ModelSetting stored = settings.read(user.groupId());
         List<ModelTierOptions.Tier> changed = normalizedTiers.stream()
-            .filter(tier -> !isFallback(tier))
+            .filter(tier -> !TierMappingRules.isFallback(tier))
             .filter(tier -> {
                 ModelSetting.Stop before = stored.stop(tier.tier());
                 return !Objects.equals(tier.provider(), before.provider()) || !Objects.equals(tier.model(), before.model());
@@ -433,45 +433,6 @@ public class ModelTierService {
             .filter(row -> row.slug().equals(provider))
             .mapToInt(row -> row.models().size())
             .sum();
-    }
-
-
-    private static ModelTierOptions.Tier normalize(ModelTierOptions.Tier tier) {
-        return new ModelTierOptions.Tier(
-            tier.tier(),
-            tier.label(),
-            blankToNull(tier.provider()),
-            blankToNull(tier.model()),
-            tier.reasoningEffort());
-    }
-
-
-    private static boolean isValidMapping(ModelTierOptions.Tier tier) {
-        if (tier == null || tier.tier() == null) {
-            return false;
-        }
-        if (isFallback(tier)) {
-            return true;
-        }
-        return tier.model() != null
-            && tier.model().length() <= ModelChoice.MODEL_MAX_LENGTH
-            && (tier.provider() == null || tier.provider().length() <= ModelChoice.PROVIDER_MAX_LENGTH)
-            && tier.reasoningEffort() != null
-            && ModelChoice.REASONING_EFFORTS.contains(tier.reasoningEffort());
-    }
-
-
-    private static boolean isFallback(ModelTierOptions.Tier tier) {
-        return tier.provider() == null && tier.model() == null && tier.reasoningEffort() == null;
-    }
-
-
-    private static String blankToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String stripped = value.strip();
-        return stripped.isEmpty() ? null : stripped;
     }
 
 
