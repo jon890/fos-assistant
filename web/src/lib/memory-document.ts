@@ -6,10 +6,11 @@ export type DocumentResult<T> = MemoryApiResult<T>;
 export type MemoryDocument = {
   id: number;
   collection: string;
-  documentKey: string;
+  documentKey: string | null;
   title: string;
   revision: number;
   updatedAt: string;
+  archived: boolean;
 };
 
 /** 문서 하나다. 열었을 때만 받으므로 본문은 화면의 상태에서만 산다. */
@@ -68,4 +69,16 @@ export function deleteDocument(id: number): Promise<DocumentResult<null>> {
   return memoryRequest(`/api/memories/${id}`, "문서를 지우지 못했어요.", {
     method: "DELETE",
   });
+}
+
+export function placeDocument(
+  id: number,
+  expectedRevision: number,
+  archived: boolean,
+): Promise<DocumentResult<MemoryDocument>> {
+  return memoryRequest(
+    `/api/memory-documents/${id}/${archived ? "archive" : "restore"}`,
+    "문서의 보관 상태를 바꾸지 못했어요.",
+    { method: "POST", body: { expectedRevision } },
+  );
 }
