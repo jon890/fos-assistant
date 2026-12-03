@@ -277,6 +277,7 @@ sequenceDiagram
 무엇을 막는지는 ADR-080 의 경계 표가, 쓰기 도구를 허용한 경계는 ADR-082 가 갖는다.
 판정은 플러그인 도구가 `ConnectorPolicyService.decide`, Control Plane MCP 가 `McpController`, 위임이 `AgentDelegationService.delegate` 에서 한다. 위임은 그 살펴보기가 이미 끝났는지를 실행 직전에 한 번 더 본다.
 살펴보기 트리인지는 `ProactiveCheckGuard.isCheckTree(AgentExecution)` 가, 쓰기 허용인지는 `ProactiveCheckGuard.checkOf` 로 한 번 읽은 살펴보기 줄의 `writes_allowed` 가 정한다.
+지식 문서를 쓰거나 보관하는 도구는 사용자의 검토를 기다리는 제안으로 남긴다. 사용자는 기억 화면에서 받아들이거나 거절한다.
 붙은 플러그인 도구를 직접 부른 호출은 트리 루트(`AgentExecution.treeRootId()`)가 살펴보기 turn 이다. 그래서 플러그인 판정은 이 호출에도 같은 기준으로 막는다.
 
 ### 상한

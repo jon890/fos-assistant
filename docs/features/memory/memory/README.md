@@ -348,8 +348,8 @@ sequenceDiagram
 - `knowledge_archive` 는 바로 저장이면 `retrieval` 을 `ARCHIVE` 로 바꾸는 판 하나를 남기고(`ARCHIVED` 기록), 아니면 보관 제안을 남긴다
 - 고치기와 보관 제안은 옛 문서를 대신할 key 없는 새 문서다. 기록에 대상 번호와 버전을 남기고, 받아들일 때 대상이 그 사이 바뀌었으면 409 `MEMORY_REVISION_CONFLICT` 다. 받아들이면 옛 문서의 key 를 비우고 대체를 채운 뒤 새 문서가 그 key 를 넘겨받는다(`MemoryReplacements`). 대상이 지워졌거나 이미 대체됐으면 새 문서는 key 없이 받아들여진다
 - 받아들이기와 거절은 기억 제안의 경로(`/api/v1/memories/{id}/accept`, `reject`)가 `knowledge` 의 문서 제안도 받는다. 거절한 새 문서 제안은 key 를 비워 같은 key 를 다시 쓸 수 있다. 고쳐서 받아들이기는 문서 제안에 두지 않는다
-- 문서 API 와 `/memory` 의 문서 목록은 받아들였고 대체되지 않은 문서만 다룬다. 먼저 알리기가 읽는 제안 목록(`proposalsOf`)은 기억 항목만 낸다
-- 먼저 살펴보기 트리에서는 받지 않는다. 그 트리의 제안은 답 아래 카드로 보이지 않아, `/memory` 의 검토 목록이 생길 때까지 막는다. 사건 살펴보기와 아침 브리핑 트리에서는 다른 도구처럼 `EventToolGuard` 도 막는다
+- 문서 API 와 `/memory` 의 문서 목록은 받아들였고 대체되지 않은 문서만 다룬다. 지식 문서 제안은 기억 화면의 검토할 기억에 나온다. 먼저 알리기가 읽는 제안 목록(`proposalsOf`)은 기억 항목을 낸다
+- 먼저 살펴보기 트리도 두 도구를 받는다. 그 트리의 호출은 제안만 남기고 사용자는 기억 화면에서 검토한다
 - `memory_read` 가 지식 문서를 내 줄 때 본문의 `[[key]]` 를 20개까지 그 실행이 읽을 수 있는 요청자의 지식 문서로 풀어 "가리키는 문서:" 줄을 덧붙인다(`KnowledgeDocuments.appendixOf`). 찾지 못한 key 는 "없음" 이다
 - 인자와 결과는 `memory_remember` 처럼 실행 사건에 남기지 않는다(`WithheldToolContent.remembers`)
 

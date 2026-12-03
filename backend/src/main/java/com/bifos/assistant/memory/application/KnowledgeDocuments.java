@@ -96,6 +96,29 @@ public class KnowledgeDocuments {
     }
 
 
+    /** 개인 지식 문서를 잠가 읽고 판이 같을 때 보관 상태를 바꾼다. */
+    @Transactional
+    public Memory placeKnowledgeDocument(CurrentUser user, Long id, int expectedRevision, boolean archived) {
+        Memory memory = memoryService.lockedDocument(user, id, expectedRevision);
+        if (!COLLECTION.equals(memory.collection())) {
+            throw new ApiException(ErrorCode.MEMORY_NOT_FOUND, "memory not found");
+        }
+        MemoryRetrieval retrieval = archived ? MemoryRetrieval.ARCHIVE : MemoryRetrieval.SEARCH;
+        return memory.retrieval() == retrieval ? memory : memoryService.revise(user, memory, memory.content(), "", retrieval);
+    }
+
+
+    /** 화면에서 검토하는 지식 제안이 대신할 문서의 번호다. */
+    public Long proposedDocumentTarget(Memory proposal) {
+        if (proposal.entryType() != MemoryEntryType.DOCUMENT || proposal.status() != MemoryStatus.PROPOSED) {
+            return null;
+        }
+        return captures.findFirstByMemoryIdAndKindOrderByIdDesc(proposal.id(), MemoryCaptureKind.PROPOSED)
+            .flatMap(capture -> capture.replacedMemoryIds().stream().findFirst())
+            .orElse(null);
+    }
+
+
     private KnowledgeResult create(CurrentUser user, KnowledgeWriteRequest request) {
         Optional<Memory> sameKey = memories.findByScopeAndOwnerUserIdAndCollectionAndDocumentKey(
             MemoryScope.USER, user.id(), COLLECTION, request.documentKey());
