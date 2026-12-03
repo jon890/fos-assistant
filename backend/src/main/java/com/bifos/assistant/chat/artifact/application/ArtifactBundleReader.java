@@ -177,6 +177,9 @@ public class ArtifactBundleReader {
 
         private String reference(String path, String address, boolean image) {
             String source = address.strip();
+            if (image && source.regionMatches(true, 0, "http:", 0, 5)) {
+                throw new ArtifactBundleRejectedException("image_https_required", address);
+            }
             if (!image || !(source.regionMatches(true, 0, "https://", 0, 8) || source.startsWith("//"))) {
                 String local = ArtifactReferences.resolve(path, address);
                 if (local != null) {

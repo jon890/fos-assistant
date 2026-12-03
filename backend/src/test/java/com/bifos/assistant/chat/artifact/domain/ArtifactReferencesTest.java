@@ -10,6 +10,35 @@ import org.junit.jupiter.api.Test;
 class ArtifactReferencesTest {
 
     @Test
+    @DisplayName("CSS 주석과 일반 문자열을 유지하고 이스케이프한 자원 참조를 거절한다")
+    void rejectsEscapedCssReferences() {
+        for (String declaration : new String[] {
+            "background:url(\\68 ttps://example.test/a.png)",
+            "background:\\75rl(https://example.test/a.png)",
+            "background:url(\"\\68 ttps://example.test/a.png\")",
+            "background:image-set(\"\\68 ttps://example.test/a.png\" 1x)",
+            "@\\69mport 'https://example.test/a.css'"}) {
+            assertThatThrownBy(() -> ArtifactReferences.rewriteCss(declaration, (address, image) -> null))
+                .as(declaration)
+                .isInstanceOfSatisfying(ArtifactBundleRejectedException.class,
+                    ex -> assertThat(ex.responseReason()).isEqualTo("invalid_css_reference"));
+        }
+        String css = "/* \\75rl(ignored.png) */ p { content: \"\\2022\"; background: url(a.png) }";
+        assertThat(ArtifactReferences.rewriteCss(css, (address, image) -> "stored.png"))
+            .isEqualTo(css.replace("url(a.png)", "url(stored.png)"));
+    }
+
+
+    @Test
+    @DisplayName("긴 거절 주소는 문자 중간을 자르지 않고 생략 표시를 붙인다")
+    void shortensLongRejectionReferences() {
+        String reference = "data:" + "😀".repeat(200);
+        assertThat(new ArtifactBundleRejectedException("data_address", reference).responseReference())
+            .isEqualTo("data:" + "😀".repeat(194) + "…");
+    }
+
+
+    @Test
     @DisplayName("미리보기가 불러오는 자리만 보고 링크와 스크립트, 주석, 문서 안 주소, 미리보기에 쓰이지 않는 link 는 보지 않는다")
     void findsOnlyLoadingReferences() {
         String html = """

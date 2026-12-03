@@ -269,6 +269,47 @@ class ArtifactVaultBundleTest {
 
 
     @Test
+    @DisplayName("HTTP 이미지와 PNG라고 응답한 SVG는 보관할 수 없으며 각각의 까닭을 돌려준다")
+    void rejectsHttpAndDisguisedSvgImages() {
+        String http = "http://cdn.example.test/image.png";
+        String svg = "https://cdn.example.test/image.png";
+        imageWeb.image(svg, "image/png", "<svg xmlns='http://www.w3.org/2000/svg'/>".getBytes(StandardCharsets.UTF_8));
+        Map.of(http, "image_https_required", svg, "image_no_image").forEach((source, reason) -> {
+            write(dadConversation, "page/unsupported.html", "<img src='" + source + "'>");
+            assertThatThrownBy(() -> vault.vault(dad.id(), dadConversation.id(), "page/unsupported.html"))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.responseReason()).isEqualTo(reason);
+                    assertThat(ex.responseReference()).isEqualTo(source);
+                });
+        });
+        assertThat(imageWeb.requested()).containsExactly("cdn.example.test/image.png");
+        assertThat(vaultedRowCount(dad)).isZero();
+    }
+
+
+    @Test
+    @DisplayName("외부 이미지 수가 상한에 닿으면 다음 주소를 받지 않고 묶음을 거절한다")
+    void rejectsTooManyExternalImages() {
+        byte[] png = {(byte)0x89, 'P', 'N', 'G', 13, 10, 26, 10, 1};
+        String base = "https://cdn.example.test/chart.png?i=";
+        StringBuilder html = new StringBuilder();
+        for (int i = 0; i <= 16; i++) {
+            String source = base + i;
+            imageWeb.image(source, "image/png", png);
+            html.append("<img src='").append(source).append("'>");
+        }
+        write(dadConversation, "page/many.html", html.toString());
+        assertThatThrownBy(() -> vault.vault(dad.id(), dadConversation.id(), "page/many.html"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> {
+                assertThat(ex.responseReason()).isEqualTo("too_many_images");
+                assertThat(ex.responseReference()).isEqualTo(base + "16");
+            });
+        assertThat(imageWeb.requested()).hasSize(16);
+        assertThat(vaultedRowCount(dad)).isZero();
+    }
+
+
+    @Test
     @DisplayName("보관 실패 HTTP 응답에 까닭 코드와 주소를 담는다")
     void returnsRejectionDetailsOverHttp() throws Exception {
         String source = "https://cdn.example.test/frame";

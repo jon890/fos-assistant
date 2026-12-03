@@ -37,6 +37,7 @@ public final class ArtifactReferences {
             + "|(?<importRule>@import\\b)|(?<fontSource>\\bsrc\\s*:)"
             + "|(?<imageSet>(?:-[a-z]+-)?image-set\\()"
             + "|\"(?<doubleString>(?:\\\\.|[^\"\\\\])*)\"|'(?<singleString>(?:\\\\.|[^'\\\\])*)'"
+            + "|(?<unsafe>\\\\[^;{}]*|(?<![\\w-])url\\([^;{}]*?\\))"
             + "|(?<boundary>[;{}])|(?<open>\\()|(?<close>\\))");
 
     /**
@@ -230,6 +231,9 @@ public final class ArtifactReferences {
         boolean image = true;
         boolean imports = false;
         while (token.find()) {
+            if (token.group("unsafe") != null) {
+                throw new ArtifactBundleRejectedException("invalid_css_reference", token.group("unsafe"));
+            }
             if (token.group("boundary") != null && depth == 0) {
                 image = true;
                 imports = false;
@@ -250,7 +254,11 @@ public final class ArtifactReferences {
             if (group == null) {
                 continue;
             }
-            String replacement = reference.apply(unescapeCss(token.group(group)), image);
+            String address = token.group(group);
+            if (address.indexOf('\\') >= 0) {
+                throw new ArtifactBundleRejectedException("invalid_css_reference", address);
+            }
+            String replacement = reference.apply(address, image);
             imports = false;
             if (replacement != null) {
                 rewritten.append(css, copied, token.start(group)).append(replacement);
@@ -365,12 +373,6 @@ public final class ArtifactReferences {
             attributes.add(new String[] {matcher.group(1).toLowerCase(Locale.ROOT), decodeEntities(value)});
         }
         return attributes;
-    }
-
-
-    /** {@code \} 를 떼고 다음 글자를 그대로 둔다. 16진수 이스케이프는 풀지 않는다. */
-    private static String unescapeCss(String value) {
-        return value.replaceAll("\\\\(.)", "$1");
     }
 
 
