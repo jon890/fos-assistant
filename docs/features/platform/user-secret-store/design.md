@@ -205,7 +205,7 @@ fos-ctx 는 그 서버의 호출이고 `credential` 이 문자열이면 `{"actio
 - **값 받기 주소**: 정의 env `FOS_ASSISTANT_CONNECTOR_VALUES_URL`. 제한 시간 5초, 다시 부르지 않는다. redirect 를 따라가지 않는다
 - 실패를 stderr 에 쓸 때는 지금처럼 까닭 낱말만 쓰고 traceback 을 쓰지 않는다
 
-값 받기 실패는 도구 오류라 Hermes 의 연속 실패 정지 수에 든다([MCP 서버 일시 정지](../../../../hermes/docs/hermes-contract.md#mcp-서버-일시-정지)). 정상 흐름에서는 거절이 생기지 않으므로 받아들인다.
+값 받기 실패는 도구 오류라 Hermes 의 연속 실패 정지 수에 든다([MCP 서버 일시 정지](../../../../hermes/docs/contract/tool-hooks.md#mcp-서버-일시-정지)). 정상 흐름에서는 거절이 생기지 않으므로 받아들인다.
 
 ### 실행기 정의
 
@@ -265,7 +265,7 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대�
 1. 대시보드 `POST /api/connector-secrets/export` 에 `{vault, connector, profiles}` 를 보낸다. `profiles` 는 그 연결이 붙은 바인딩의 profile 이다. 대시보드는 보관 파일을 풀어 주고, 없으면 그 profile 들의 옛 `.env` 사본을 준다(스펙 DECISION20). 사본은 필수 칸이 모두 있어야 하고, profile 마다 값이 다르면 고르지 않고 `unreadable` 로 답한다. 답은 `{source: "vault" | "env" | "none" | "unreadable", values, oauth}` 다. `oauth` 는 단추 연결의 OAuth 파일에서 읽은 provider, refresh token, scope 이고, 파일이 없으면 빠지며 풀 수 없으면 `unreadable` 이다(PR2). 대시보드에 닿지 못하면 이 연결은 건너뛰고 다음 주기에 다시 한다
 2. 이미 암호문이 있으면 풀어 받은 값과 비교만 한다. `none` 인데 암호문이 있으면 앞 주기가 파일을 지운 뒤 멈춘 것이라 3 으로 간다. 암호문이 없으면 감싸 쓰고, 같은 트랜잭션 안에서 다시 읽어 풀어 받은 값과 같은지 본다. 다르면 되돌린다
 3. 커밋한 뒤 대시보드 `POST /api/connector-secrets/purge` 에 `{vault, connector, values_url, profiles}` 를 보낸다. 대시보드는 쓰기 전에 설정 백업을 남기고, 이 순서로 쓴다. 그 profile 들의 그 플러그인 stdio 바인딩을 새 실행기 정의로 바꾸고 이름 대응에 `credential: true` 를 쓴다. 그다음 `.env` 의 그 칸 줄을 지우고, 마지막에 보관 파일과 대기 파일을 지운다. 앞에서 멈추면 파일이 남고 다음 주기가 다시 한다. 칸 있는 원격 연결은 3 앞에서 마지막 목록을 쓰고 본문 `relay_urls` 의 원격 purge 로 원격 바인딩을 중계 정의로 바꾼다(아래 "PR3 원격 중계" 의 옮기기 줄). OAuth 파일과 대기 OAuth 파일은 본문에 `oauth_moved: true` 가 있을 때만 지운다(PR2 Control Plane 은 늘 보낸다). 답은 profile 마다 정의를 바꿨는지(`restart_required`)다
-4. 정의를 바꾼 바인딩은 지금 재설치와 같이 재시작 대기로 둔다. 같은 이름의 정의를 바꾸면 gateway 재시작 전까지 옛 연결이 남기 때문이다([설정 저장과 gateway 연결 확인](../../../../hermes/docs/hermes-contract.md#설정-저장과-gateway-연결-확인)). 그동안 판정이 그 바인딩의 호출을 지금처럼 "관리자의 반영을 기다리라" 로 막아, 옛 프로세스에 표식이 가지 않는다. 바인딩 어긋남 맞추기(`ConnectorBindingApplier`)는 재시작 대기인 바인딩을 다시 설치하지 않는 지금 규칙 그대로다. 암호문이 이번 주기 전에 이미 있었으면 앞 주기의 purge 가 정의를 바꾼 뒤 응답만 잃었을 수 있어, 답과 상관없이 그 profile 들을 모두 재시작 대기로 둔다. 대기로 둘 때 진행 중인 설치 시도를 버려, 대기 전에 보낸 설치와 확인의 응답이 늦게 와도 `READY` 로 대기를 지우지 못하게 한다. 옛 정의에서 남은 자동 반영 실패 표시도 지우고 대기 시각을 지금부터 센다. 재시작 감지와 운영의 재시작 작업은 실패 표시가 있는 바인딩을 빼므로, 표시가 남으면 재시작 뒤에도 대기가 풀리지 않는다
+4. 정의를 바꾼 바인딩은 지금 재설치와 같이 재시작 대기로 둔다. 같은 이름의 정의를 바꾸면 gateway 재시작 전까지 옛 연결이 남기 때문이다([설정 저장과 gateway 연결 확인](../../../../hermes/docs/contract/mcp-connectors.md#설정-저장과-gateway-연결-확인)). 그동안 판정이 그 바인딩의 호출을 지금처럼 "관리자의 반영을 기다리라" 로 막아, 옛 프로세스에 표식이 가지 않는다. 바인딩 어긋남 맞추기(`ConnectorBindingApplier`)는 재시작 대기인 바인딩을 다시 설치하지 않는 지금 규칙 그대로다. 암호문이 이번 주기 전에 이미 있었으면 앞 주기의 purge 가 정의를 바꾼 뒤 응답만 잃었을 수 있어, 답과 상관없이 그 profile 들을 모두 재시작 대기로 둔다. 대기로 둘 때 진행 중인 설치 시도를 버려, 대기 전에 보낸 설치와 확인의 응답이 늦게 와도 `READY` 로 대기를 지우지 못하게 한다. 옛 정의에서 남은 자동 반영 실패 표시도 지우고 대기 시각을 지금부터 센다. 재시작 감지와 운영의 재시작 작업은 실패 표시가 있는 바인딩을 빼므로, 표시가 남으면 재시작 뒤에도 대기가 풀리지 않는다
 5. purge 가 성공하면 주인 행을 잠근 채 바인딩을 다시 읽어, 1 뒤에 붙은 로컬 바인딩이 없을 때 `vault_stored` 를 거짓으로 바꾼다. 있으면 그 profile 까지 넣어 3 을 다시 한다. 실패하면 참으로 두어 다음 주기가 2 의 비교부터 다시 한다
 6. `none`(암호문도 없음), `unreadable`, 2 의 대조 실패면 연결을 `PENDING` 과 "다시 연결 필요" 로 두고 파일은 지우지 않는다(스펙 DECISION18). 판정이 `READY` 가 아닌 연결의 호출을 막으므로 남은 파일과 옛 정의로 값이 나가지 않는다. 다음 주기에 옮겨지면 표시를 지우고 `READY` 로 돌린다(스펙 DECISION19)
 
@@ -335,7 +335,7 @@ Control Plane 의 `ConnectorSecretMigration` 이 기동 뒤 돌고, 남은 대�
 
 | 동작 | 근거 | 확인 |
 | --- | --- | --- |
-| `pre_tool_call` 의 `modify` 가 MCP 도구 인자에 얕게 합쳐진다. 중계 도구 `tool_call` 로 부를 때도 안쪽 인자에 합쳐진다 | [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 "확장 지점" 표와 "hook 이 받는 것", `_fos_payment` 운영 | PR1a 가 계약 검사에 두 경로를 더한다 |
+| `pre_tool_call` 의 `modify` 가 MCP 도구 인자에 얕게 합쳐진다. 중계 도구 `tool_call` 로 부를 때도 안쪽 인자에 합쳐진다 | [확장 지점](../../../../hermes/docs/contract/extension-points.md#확장-지점)과 [hook 이 받는 것](../../../../hermes/docs/contract/tool-hooks.md#hook-이-받는-것), `_fos_payment` 운영 | PR1a 가 계약 검사에 두 경로를 더한다 |
 | 닫힌 스키마(`additionalProperties: false`)의 MCP 도구는 선언하지 않은 인자를 부르기 전에 거절한다 | v0.23.5 `tools/arg_validation.py` 의 `_closed_schema_refusal` | 실행기가 스키마를 열므로 거절되지 않는지 계약 검사로 본다 |
 | stdio 자식 env 는 정의의 `env` 와 몇 이름뿐이다 | 같은 문서의 "MCP 프로세스의 환경 값" | 지금 그대로 |
 | 대화가 없어도 MCP 서버를 띄우고, 원격은 180초마다 keepalive 를 보낸다 | 같은 문서의 "원격 MCP 연결의 keepalive 와 쉬기" | 지금 그대로 |
@@ -386,7 +386,7 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 | [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md) 의 "플러그인 도구 호출을 묻는다" | `_fos_credential` 넣기와 이름 대응의 `credential` 표시 | PR1 |
 | [MCP 와 토큰](../mcp/README.md) 의 "하위 에이전트 session 을 등록할 때" | 끝 소식을 모든 등록에 적는다는 것과 값 받기의 "지금 도는 실행" | PR1 |
 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "보관 파일 암호화와 실행기 설계" | 실행기 정의와 실행기 절을 이 설계를 가리키게 줄이고, 보관 파일 절은 PR3 이 지운다 | PR1, PR3 |
-| [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) | 위 "Hermes 에 기대는 것" 의 첫 두 줄과 실행기 정의 | PR1 |
+| [`hermes/docs/contract/tool-hooks.md`](../../../../hermes/docs/contract/tool-hooks.md) | 위 "Hermes 에 기대는 것" 의 첫 두 줄과 실행기 정의 | PR1 |
 | [`connectors/README.md`](../../../../connectors/README.md) 의 "비밀값과 권한" | 값 없이 도구를 등록하고 값은 도구를 부를 때 env 에서 읽는다는 규칙 | PR1 |
 | [플러그인 연결](../../connectors/connector/README.md) 의 "보관 파일" 과 등록 표 | 값의 자리와 "다시 연결 필요" | PR1 |
 | [플러그인 OAuth 연결 설계](../../connectors/connector-oauth/design.md) | OAuth 파일, 대기 파일, 갱신과 취소 본문 | PR2 |

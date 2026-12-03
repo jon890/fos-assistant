@@ -33,7 +33,7 @@
 | `chat.artifact` | 그림 행 번호로 원본 바이트를 읽는 함수 하나를 더한다(`GeneratedImageService.readByTitle` 과 같은 읽기). 줄이지 않는다 |
 | `web` 대화 화면 | 단추, 길게 누르기 메뉴, 칩, 상자, 스크롤 |
 
-Hermes 와 `fos-ctx` 는 바꾸지 않는다. 실행 입력의 글과 이미지 칸은 지금 형태 그대로 쓴다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 `input` 표).
+Hermes 와 `fos-ctx` 는 바꾸지 않는다. 실행 입력의 글과 이미지 칸은 지금 형태 그대로 쓴다([`runs-api.md`](../../../../hermes/docs/contract/runs-api.md) 의 `input` 표).
 
 ## 인터페이스와 데이터
 
