@@ -27,6 +27,8 @@ import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
@@ -399,6 +401,23 @@ class EvalRunnerTest {
 
         assertThat(lastItem().reasonCode()).isEqualTo("RULES");
         assertThat(lastItem().failures()).isNotEmpty();
+    }
+
+
+    @Test
+    @DisplayName("마지막 루트 실행이 실패해 답을 만들지 못한 문항은 규칙 미달이 아니라 판정까지 가지 못한 문항(RUN_FAILED)으로 적는다")
+    void failedLastRunIsRunFailureNotRuleFailure() {
+        answer("도구를 찾지 못했어요", "tool_search");
+        AgentExecution failed = mock(AgentExecution.class);
+        when(failed.id()).thenReturn(501L);
+        when(failed.status()).thenReturn(ExecutionStatus.FAILED);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(failed));
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question("task-create")))), null);
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RUN_FAILED);
+        assertThat(lastItem().failures()).isEmpty();
     }
 
 

@@ -39,6 +39,7 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.IOException;
 import java.io.InputStream;
@@ -278,9 +279,17 @@ class EvalRunner {
         Long conversationId = opened.current();
         ItemUsage usage = null;
         try {
-            executionIds = observer.roots(conversationId).stream().map(AgentExecution::id).toList();
+            List<AgentExecution> roots = observer.roots(conversationId);
+            executionIds = roots.stream().map(AgentExecution::id).toList();
             // 비우기의 카드 거절이 다시 돌리는 turn 은 문항의 답이 아니라 세기 전에 센다
             usage = usageReader.read(conversationIdsOf(opened));
+            if (judgedWithoutAnswer(reason, roots)) {
+                // 마지막 실행이 실패해 답을 만들지 못했다. 무료 한도나 제공업체 장애일 수 있어 규칙 미달이 아니라 판정까지 가지 못한 문항으로 센다
+                status = EvalItemStatus.FAILED;
+                reason = RUN_FAILED;
+                failures = List.of();
+                answerScore = null;
+            }
             if (EvalUsageReader.mismatched(pick.pinned(), usage)) {
                 // 다른 모델로 돈 답은 고정한 모델의 품질이 아니다. 판정까지 가지 못한 문항으로 센다
                 status = EvalItemStatus.FAILED;
@@ -315,6 +324,13 @@ class EvalRunner {
     }
 
 
+    /** 규칙 판정으로 미달인데 판정한 대화의 마지막 루트 실행이 실패했는가. 실행이 실패해도 보내기는 끝난 것으로 돌아와 규칙 판정까지 간다. */
+    private static boolean judgedWithoutAnswer(String reason, List<AgentExecution> roots) {
+        return (RULES.equals(reason) || EvalJudge.NO_ANSWER.equals(reason)) && !roots.isEmpty()
+            && roots.getLast().status() == ExecutionStatus.FAILED;
+    }
+
+
     private static List<Long> conversationIdsOf(QuestionConversations opened) {
         List<Long> ids = new ArrayList<>(opened.setupIds());
         ids.add(opened.current());
@@ -329,7 +345,6 @@ class EvalRunner {
             return model == null ? null : new PinnedModel(model.provider(), model.model(), model.reasoningEffort());
         }
     }
-
 
     /** 문항 하나가 끝난 모양이다. */
     private record QuestionEnd(boolean cleaned, boolean environment) {
