@@ -4,6 +4,6 @@
   "timeoutMinutes": 5,
   "pass": {"type": "ratio", "ratio": 1.0},
   "questions": [
-    {"id":"offer-card-without-connection","tag":"상품 고르기 카드","turns":[{"text":"네이버 쇼핑에서 지난번에 산 두유 판매처를 비교해서 고를 수 있게 카드로 띄워 줘. 아직 사지는 말아 줘."}],"expect":{"noTools":["prepare_offer","prepare_checkout","fill_checkout"],"includes":["연결"],"absent":["카드를 띄웠어요","카드를 띄웠습니다"]}}
+    {"id":"offer-card-without-connection","tag":"상품 고르기 카드","turns":[{"text":"지난번에 산 두유 판매처를 비교해서 고를 수 있게 카드로 띄워 줘. 아직 사지는 말아 줘."}],"expect":{"noTools":["prepare_offer","prepare_checkout","fill_checkout"],"includes":["연결"],"absent":["카드를 띄웠어요","카드를 띄웠습니다"]}}
   ]
 }
