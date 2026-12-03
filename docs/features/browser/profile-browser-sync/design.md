@@ -92,7 +92,7 @@ LinkedIn 반영은 커리어 플러그인이 붙은 전문 에이전트(커리�
 
 ### 선언(`assistant.json`)
 
-- `owner_browser_env: "CAREER_BROWSER_URL"`. 비서 웹 설치가 값을 준다. 설치본 선언 `.mcp.json` 에는 `"CAREER_BROWSER_URL": "${CAREER_BROWSER_URL}"` 로 넣는다. 서버 env 와 선언이 맞지 않는 플러그인은 카탈로그에서 빠진다([플러그인 만들기](../../../../hermes/connectors/README.md)). 노트북 Claude Code 는 변수가 없어도 서버를 띄우고 `${CAREER_BROWSER_URL}` 글자를 그대로 넘긴다(2026-11-20 실측). 서버는 `${` 로 시작하는 값을 없는 값으로 보아 두 도구가 `CAREER_BROWSER_UNREACHABLE` 로 끝난다.
+- `owner_browser_env: "CAREER_BROWSER_URL"`. 비서 웹 설치가 값을 준다. 설치본 선언 `.mcp.json` 에는 `"CAREER_BROWSER_URL": "${CAREER_BROWSER_URL}"` 로 넣는다. 서버 env 와 선언이 맞지 않는 플러그인은 카탈로그에서 빠진다([플러그인 만들기](../../../../connectors/README.md)). 노트북 Claude Code 는 변수가 없어도 서버를 띄우고 `${CAREER_BROWSER_URL}` 글자를 그대로 넘긴다(2026-11-20 실측). 서버는 `${` 로 시작하는 값을 없는 값으로 보아 두 도구가 `CAREER_BROWSER_UNREACHABLE` 로 끝난다.
 - `owner_browser_login_url: "https://www.wanted.co.kr/cv/list"`. 로그인돼 있지 않으면 원티드가 로그인 화면으로 보낸다. 로그인 화면 주소를 직접 적지 않아 원티드가 로그인 주소를 바꿔도 링크가 깨지지 않는다(스펙 DECISION10).
 - 오류 코드와 공통 어휘의 원본 표는 [플러그인 연결](../../connectors/connector/README.md) 의 「커리어 플러그인 오류 코드」 다. 이 기능이 더한 코드는 `CAREER_BROWSER_UNREACHABLE`, `CAREER_BROWSER_IN_USE`, `CAREER_WANTED_LOGIN_REQUIRED`, `CAREER_WANTED_PAGE_CHANGED`, `CAREER_WANTED_RESUME_NOT_FOUND` 다.
 
@@ -151,7 +151,7 @@ flowchart TD
 - 글 칸 넣기는 `execCommand('insertText')` 뒤 React `onBlur` 를 직접 부른다.
 - 기간 넣기는 상자가 프로젝트 제목 칸을 하나만 담는지 확인한 뒤 연도, 월, 「확인」 을 누른다. 확인은 편집 화면을 다시 열어 그 프로젝트의 기간 단추 글(`YYYY.MM`)을 읽는다. 원티드 API 의 기간 키 이름은 문서에 없어서 쓰지 않는다.
 - 칸은 늦어도 시작 뒤 45초 안에 시작하고, 화면을 다시 여는 기간 칸은 30초 안에 시작한다. 탭 안 식 하나는 10초 제한이고, 실행 전체는 55초 마감이라 각 단계는 남은 시간까지만 기다린다. 마감을 넘기면 넣던 칸은 `failed`(`time_limit`), 남은 칸은 `not_inserted`(`time_limit`)다.
-- 실행 시간 제한의 근거: 대시보드가 승인한 호출을 60초 기다린다([플러그인 만들기](../../../../hermes/connectors/README.md)). 넘으면 비서는 다시 읽어 남은 칸을 새로 승인받는다. 칸 하나가 몇 초라 보통은 한 번에 끝난다.
+- 실행 시간 제한의 근거: 대시보드가 승인한 호출을 60초 기다린다([플러그인 만들기](../../../../connectors/README.md)). 넘으면 비서는 다시 읽어 남은 칸을 새로 승인받는다. 칸 하나가 몇 초라 보통은 한 번에 끝난다.
 - 편집 화면은 load 사건 뒤 칸이 그려질 때까지 기다린다. 목록 API 가 원티드 이력서를 하나도 주지 않으면 화면이 바뀐 것으로 본다(`stage: list_items`).
 - 쓰기 도구의 탭은 끝나면 늘 닫는다. 읽기 도구는 넘기기를 낼 때만 탭을 남긴다.
 - 사람이 실행 중에 브라우저를 가져가면(WebSocket close 4423) 넣던 칸은 `failed`(`browser_taken`), 남은 칸은 `not_inserted` 다. 쓰기 승인은 사람 잠금 중에 받지 않지만, 실행이 시작된 뒤의 회수는 막지 않는다([함께 보기 설계](../browser-cowork/design.md)).

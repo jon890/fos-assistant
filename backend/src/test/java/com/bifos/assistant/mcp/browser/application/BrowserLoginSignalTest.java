@@ -75,6 +75,20 @@ class BrowserLoginSignalTest {
 
 
     @Test
+    @DisplayName("저장한 로그인으로 다시 로그인했으면 결과 글 없이 다시 읽으라는 신호를 준다")
+    void reloggedAsksReread() {
+        PageRead secret = read(Map.of("ref", "e1", "kind", "input", "label", "비밀번호", "human_only", true, "reason", "secret"));
+        when(requests.requestLogin(user, 31L, "T1")).thenReturn(BrowserLoginRequests.RELOGGED);
+
+        LoginSignal relogged = signal.check(caller, "T1", secret).orElseThrow();
+
+        assertThat(relogged.relogged()).isTrue();
+        assertThat(relogged.requested()).isFalse();
+        assertThat(relogged.body()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("같은 실행과 탭의 호출이 겹쳐 첫 요청이 실패하면 한 번 더 요청해 앞 호출이 띄운 카드를 본다")
     void retriesOnceWhenRequestsRace() {
         when(requests.requestLogin(user, 31L, "T1")).thenThrow(new IllegalStateException("duplicate")).thenReturn(BrowserLoginRequests.REQUESTED);

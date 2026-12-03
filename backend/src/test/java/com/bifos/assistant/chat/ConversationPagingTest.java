@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.conversation.application.MessagePages;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -55,6 +58,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 /** 대화 목록을 cursor 로 쪽마다 읽는 동작을 본다. */
 @BackendIntegrationTest
 class ConversationPagingTest {
+
+    @Autowired
+    ResultDeliveryRecorder resultDeliveries;
+
+    @Autowired
+    MessagePages messagePages;
 
     private static final Instant BASE = Instant.parse("2026-01-01T00:00:00Z");
 
@@ -251,17 +260,7 @@ class ConversationPagingTest {
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(dad);
         ChatController controller = new ChatController(
-            chat,
-            currentUser,
-            new UserDisplayNameService(users),
-            agentService,
-            access,
-            new ChatEventStreams(Duration.ofSeconds(20)),
-            mock(ModelTierService.class),
-            List.of(),
-            mock(SourceReadSummaries.class),
-            new AutoTurnNoticeStatuses(List.of()),
-            mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), conversationEntry, mock(NotificationService.class));
+            chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), List.of(), conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
 
         ConversationPageView page = controller.conversations(null, 10);
 

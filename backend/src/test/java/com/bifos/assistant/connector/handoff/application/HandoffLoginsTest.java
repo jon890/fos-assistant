@@ -7,10 +7,14 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.LoginApprovals;
+import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -28,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -42,7 +47,16 @@ class HandoffLoginsTest {
 
     private final ConnectorHandoffRepository actions = mock(ConnectorHandoffRepository.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
-    private final HandoffLogins api = new HandoffLogins(actions, logins);
+    private final ReloginGate gate = mock(ReloginGate.class);
+    private final HandoffRelogins relogins = mock(HandoffRelogins.class);
+    private final LoginApprovals approvals = mock(LoginApprovals.class);
+    private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals);
+
+
+    @BeforeEach
+    void setUp() {
+        when(gate.enterCard(anyLong())).thenReturn(true);
+    }
 
 
     private static ConnectorAction action(Long userId, Long conversationId, ActionHandoff handoff) {
@@ -72,6 +86,52 @@ class HandoffLoginsTest {
 
 
     @Test
+    @DisplayName("그 넘기기의 다시 로그인이 도는 동안 카드는 칸 없이 relogging 이고, 그 브라우저의 다시 로그인 중 카드 제출과 원격 화면은 BROWSER_LOGIN_BUSY 다")
+    void reloggingAndBusy() {
+        ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
+        when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
+        when(relogins.running(HANDOFF)).thenReturn(true);
+
+        LoginCardState state = api.view(OWNER, CONVERSATION, HANDOFF);
+        assertThat(state.notice()).isEqualTo("relogging");
+        assertThat(state.fields()).isEmpty();
+        verify(logins, never()).view(anyLong(), any(), anyString());
+
+        when(gate.enterCard(OWNER.id())).thenReturn(false);
+        LoginValues values = values();
+        assertThatThrownBy(() -> api.submit(OWNER, CONVERSATION, HANDOFF, values))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThat(values.get("password").orElseThrow()).containsOnly((byte)0);
+        assertThatThrownBy(() -> api.screen(OWNER, CONVERSATION, HANDOFF))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        verify(logins, never()).submit(anyLong(), any(), anyString(), any());
+        assertThat(api.action(OWNER, CONVERSATION, HANDOFF, "0123456789abcdef").notice()).isEqualTo("relogging");
+
+        when(relogins.running(HANDOFF)).thenReturn(false);
+        assertThatThrownBy(() -> api.action(OWNER, CONVERSATION, HANDOFF, "0123456789abcdef"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThatThrownBy(() -> api.retry(OWNER, CONVERSATION, HANDOFF))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        verifyNoInteractions(approvals);
+    }
+
+
+    @Test
+    @DisplayName("주인의 열린 로그인 넘기기면 승인 카드의 단추와 다시 요청이 그 넘기기의 탭으로 진행 기록을 부른다")
+    void reachesApprovals() {
+        ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
+        when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
+        LoginCardState state = new LoginCardState("naver.com", "네이버", LoginStep.SETTLED, List.of(), null, "TAB1");
+        when(approvals.action(OWNER.id(), HANDOFF, "TAB1", "0123456789abcdef")).thenReturn(state);
+        when(approvals.retry(OWNER.id(), HANDOFF, "TAB1")).thenReturn(state);
+
+        assertThat(api.action(OWNER, CONVERSATION, HANDOFF, "0123456789abcdef")).isEqualTo(state);
+        assertThat(api.retry(OWNER, CONVERSATION, HANDOFF)).isEqualTo(state);
+        verify(gate, times(2)).leaveCard(OWNER.id());
+    }
+
+
+    @Test
     @DisplayName("남의 넘기기, 다른 대화, 로그인이 아닌 넘기기, 탭 없는 넘기기는 관리자라도 없는 대화와 같고 받은 값을 지우며 원격 화면 열기와 마치기도 같다")
     void hidesOtherHandoffs() {
         List<ConnectorAction> others = List.of(
@@ -91,7 +151,12 @@ class HandoffLoginsTest {
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
             assertThatThrownBy(() -> api.done(ADMIN, CONVERSATION, HANDOFF))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+            assertThatThrownBy(() -> api.action(ADMIN, CONVERSATION, HANDOFF, "0123456789abcdef"))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+            assertThatThrownBy(() -> api.retry(ADMIN, CONVERSATION, HANDOFF))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
         }
+        verifyNoInteractions(approvals);
         verify(logins, never()).submit(anyLong(), any(), anyString(), any());
         verify(logins, never()).screen(anyLong(), any(), anyString());
         verify(logins, never()).done(anyLong(), any());

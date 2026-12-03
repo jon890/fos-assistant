@@ -17,7 +17,9 @@ import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.notification.application.NotificationService;
 import java.time.Clock;
@@ -43,7 +45,8 @@ class ConnectorHandoffsLoginEndTest {
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final ConnectorHandoffs handoffs = new ConnectorHandoffs(repository, mock(NotificationService.class), mock(ConversationNotices.class),
         mock(ConnectorCatalogCache.class), mock(BrowserHumanHold.class), mock(BrowserLeftTabs.class), mock(ConnectorBrowserKeptTabs.class),
-        scheduler, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC), logins);
+        scheduler, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC),
+        mock(ConnectorActionRoots.class), logins, mock(ConnectorActionRepository.class));
 
 
     private ConnectorAction action(HandoffNeed need, UUID publicId) {

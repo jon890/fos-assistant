@@ -745,7 +745,7 @@ class GmailErrorContractTest(base.ConnectorGateCase):
 
     def answer(self, error):
         manifest = self.plugin._load_connector(
-            "gmail", {"root": REPO / "hermes/connectors/gmail", "command": sys.executable, "env": {}})
+            "gmail", {"root": REPO / "connectors/gmail", "command": sys.executable, "env": {}})
         result = call_base.tool_result(is_error=True, content=[call_base.text_content(json.dumps({"error": error}))])
         return self.plugin._connector_execute_answer(manifest, result)
 

@@ -391,18 +391,21 @@ public class McpController {
 
 
     /**
-     * 인자는 {@code agent_code} 와 {@code task} 둘뿐이다. 다른 키가 오면 인자 오류다.
+     * 인자는 {@code agent_code} 와 {@code task}, 선택 boolean {@code with_user_message} 뿐이다. 다른 키가 오면 인자 오류이고 선택 인자의 {@code null} 은 없는 것으로 본다.
      * profile, 사용자, 부모를 인자로 받지 않는다. 모델이 준 값으로 그것을 정하지 않는다(ADR-017).
      */
     private Map<String, Object> agentDelegate(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (arguments.size() != 2 || !text(arguments, "agent_code") || !text(arguments, "task")) {
+        int size = arguments.has("with_user_message") ? 3 : 2;
+        if (arguments.size() != size || !nullOr(arguments, "with_user_message", JsonNode::isBoolean)
+            || !text(arguments, "agent_code") || !text(arguments, "task")) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         String task = arguments.get("task").asString();
         if (task.isBlank() || task.length() > McpToolService.TASK_MAX_CHARS) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.delegate(caller, arguments.get("agent_code").asString(), task));
+        boolean withUserMessage = arguments.path("with_user_message").asBoolean(false);
+        return response(id, tools.delegate(caller, arguments.get("agent_code").asString(), task, withUserMessage));
     }
 
 

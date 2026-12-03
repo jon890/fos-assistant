@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
+import { ApprovalPanel } from "./approval-panel";
+import { ChatCardFrame } from "./chat-card-frame";
 import {
   handoffActions,
   type Handoff,
@@ -83,22 +85,20 @@ export function LoginCard({
   const title = state?.siteName
     ? `${state.siteName} 로그인이 필요해요`
     : "로그인이 필요해요";
-  const text = state ? loginCardText(state) : null;
+  // 승인 시간이 지나면 「로그인을 마쳤어요」 를 가리키는 문구 대신 승인 부분의 「시간이 지났어요」 가 알린다
+  const text =
+    state && !(login.approval && login.expired) ? loginCardText(state) : null;
   const shown = error ?? login.failure;
 
   return (
-    <section
+    <ChatCardFrame
       ref={card}
-      data-testid="login-card"
-      data-expanded={expanded}
-      className="mt-2 space-y-2 rounded-lg border border-border bg-card p-3 text-card-foreground"
+      testId="login-card"
+      expanded={expanded}
+      className="mt-2"
+      title={title}
+      status={handoff.connectorTitle}
     >
-      <div>
-        <h3 className="text-sm font-semibold">{title}</h3>
-        <p className="text-xs text-muted-foreground">
-          {handoff.connectorTitle}
-        </p>
-      </div>
       {!screenOpen && shown ? <Notice variant="error">{shown}</Notice> : null}
       {text && !screenOpen && (expanded || state?.step === "DONE") ? (
         <p data-testid="login-card-text" className="text-sm">
@@ -176,7 +176,7 @@ export function LoginCard({
           onStop={() => onDone(handoff, stop)}
         />
       )}
-    </section>
+    </ChatCardFrame>
   );
 }
 
@@ -197,7 +197,7 @@ function LoginForm({
   onStop: () => void;
 }) {
   const fields = login.state?.fields ?? [];
-  const { settled, sending, reenter } = login;
+  const { settled, sending, reenter, approval, expired } = login;
   return (
     <form
       className="space-y-2"
@@ -224,6 +224,16 @@ function LoginForm({
           />
         </div>
       ))}
+      {approval ? (
+        <ApprovalPanel
+          approval={approval}
+          remainingSeconds={login.remainingSeconds}
+          expired={expired}
+          busy={sending}
+          onAction={login.pressApproval}
+          onRetry={login.retryApproval}
+        />
+      ) : null}
       {sending ? (
         <p className="text-sm text-muted-foreground" role="status">
           {reenter ? "저장하는 중이에요" : "로그인하는 중이에요"}
@@ -241,7 +251,7 @@ function LoginForm({
             저장 안 함
           </Button>
         ) : null}
-        {settled ? (
+        {settled && !(approval && expired) ? (
           <Button size="sm" type="button" onClick={onFinished}>
             로그인을 마쳤어요
           </Button>

@@ -17,6 +17,7 @@ const STATE = {
   fields: ["code"],
   notice: null,
   tab: "ABC123",
+  approval: null,
 };
 
 type Forwarded = { path: string; body: string };
@@ -58,8 +59,9 @@ async function route(answer: Response, forwarded: Forwarded[], file = "route.ts"
         forwarded.push({ path, body: await new Response(init.body).text() });
         return { ok: true, response: answer };
       },
-      callControlPlane: async (path: string, init?: { method?: string }) => {
-        forwarded.push({ path, body: init?.method ?? "GET" });
+      callControlPlane: async (path: string, init?: { method?: string; body?: unknown }) => {
+        // 본문이 있으면 넘긴 JSON 을, 없으면 메서드를 남긴다
+        forwarded.push({ path, body: init?.body === undefined ? (init?.method ?? "GET") : JSON.stringify(init.body) });
         return { ok: true, status: 200, data: STATE };
       },
     },
@@ -164,5 +166,42 @@ test("화면 열기와 마치기 라우트는 정해 둔 동작만 본문 없이
   assert.deepEqual(forwarded, [
     { path: `${base}/screen`, body: "POST" },
     { path: `${base}/done`, body: "POST" },
+  ]);
+});
+
+
+test("승인 카드 단추 라우트는 정한 모양의 번호 하나만 다시 만들어 넘기고, 다시 요청은 본문 없이 넘긴다", async () => {
+  const forwarded: Forwarded[] = [];
+  const { POST } = await route(Response.json(STATE), forwarded, "[step]/route.ts");
+  const at = (step: string) => ({
+    params: Promise.resolve({ conversationId: CONVERSATION, handoffId: HANDOFF, step }),
+  });
+  const id = "0123456789abcdef0123456789abcdef";
+
+  const action = await POST(post(JSON.stringify({ action: id, extra: SECRET })), at("action"));
+  const retry = await POST(post(""), at("retry"));
+  const rejected = await Promise.all(
+    [
+      JSON.stringify({ action: "ABCDEF0123" }),
+      JSON.stringify({ action: id.slice(0, 4) }),
+      JSON.stringify({}),
+      "not json",
+      "",
+      JSON.stringify({ action: id, pad: "x".repeat(handoffLogin.LOGIN_ACTION_BODY_LIMIT) }),
+    ].map((body) => POST(post(body), at("action"))),
+  );
+  const cross = await POST(post(JSON.stringify({ action: id }), { origin: "https://evil.example" }), at("action"));
+
+  assert.equal(action.status, 200);
+  assert.equal(retry.status, 200);
+  assert.deepEqual(
+    rejected.map((response) => response.status),
+    [400, 400, 400, 400, 400, 400],
+  );
+  assert.equal(cross.status, 403);
+  const base = `/api/v1/chat/conversations/${CONVERSATION}/handoffs/${HANDOFF}/login`;
+  assert.deepEqual(forwarded, [
+    { path: `${base}/action`, body: JSON.stringify({ action: id }) },
+    { path: `${base}/retry`, body: "POST" },
   ]);
 });

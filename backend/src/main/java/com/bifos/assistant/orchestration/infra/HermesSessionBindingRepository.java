@@ -53,6 +53,13 @@ public interface HermesSessionBindingRepository extends JpaRepository<HermesSess
         @Param("deliveredAt") Instant deliveredAt);
 
 
+    /** 깨우지 않는 자식의 끝 소식 시각만 적는다. 아직 소식이 없는 줄만 바꾼다. 결과 칸은 깨우기만 쓰므로 비워 둔다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "update hermes_session_binding set stopped_at = :stoppedAt"
+        + " where id = :id and wake_eligible = false and stopped_at is null", nativeQuery = true)
+    int recordStopOnly(@Param("id") Long id, @Param("stoppedAt") Instant stoppedAt);
+
+
     /**
      * 그 대화 실행을 origin 으로 둔 깨울 자식 가운데 끝 소식이 {@code stoppedAfter} 와 {@code settledBefore} 사이에 왔고 아직 전하지
      * 않았으며 origin 이 중지되지 않은 줄이다. 끝난 순서다. 기간으로 묶어 오래 전하지 못한 줄이 쌓여도 조회가 늘지 않게 한다.
@@ -174,6 +181,13 @@ public interface HermesSessionBindingRepository extends JpaRepository<HermesSess
         + " where e.conversation_id = :conversationId and b.notice_message_id is not null and b.result_status is not null",
         nativeQuery = true)
     List<HermesSessionBinding> findNoticedInConversation(@Param("conversationId") Long conversationId);
+
+
+    /** {@link #findNoticedInConversation} 를 그 알림 줄들로 좁힌다. 나눠 받은 이력이 받은 줄만 묻는다. */
+    @Query(value = "select b.* from hermes_session_binding b join agent_execution e on e.id = b.origin_execution_id"
+        + " where e.conversation_id = :conversationId and b.notice_message_id in (:noticeIds) and b.result_status is not null",
+        nativeQuery = true)
+    List<HermesSessionBinding> findNoticedAmong(@Param("conversationId") Long conversationId, @Param("noticeIds") Collection<Long> noticeIds);
 
 
     /** 그 대화 실행을 origin 으로 둔 줄의 맡긴 일과 결과 글과 key 를 비운다. 대화를 정리할 때 부른다. */

@@ -3,7 +3,11 @@
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import type { OutgoingMessage } from "./composer-attachment-utils";
+import {
+  isDocumentName,
+  type OutgoingMessage,
+} from "./composer-attachment-utils";
+import { DocumentChip } from "./document-chip";
 
 export function OutgoingMessageView({ message }: { message: OutgoingMessage }) {
   return (
@@ -23,7 +27,13 @@ export function OutgoingMessageView({ message }: { message: OutgoingMessage }) {
               className="flex w-24 flex-col gap-1"
             >
               <div className="relative h-24 w-24 overflow-hidden rounded-md border border-border bg-muted">
-                {item.previewUrl ? (
+                {isDocumentName(item.file.name) ? (
+                  <DocumentChip
+                    name={item.file.name}
+                    testId="outgoing-document"
+                    className="h-full w-full max-w-none flex-col justify-center border-0"
+                  />
+                ) : item.previewUrl ? (
                   <img
                     data-testid="outgoing-thumbnail"
                     src={item.previewUrl}

@@ -132,7 +132,7 @@ class AgentConnectionControllerTest {
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
             .thenReturn(new InstallResult(true, false));
-        when(connector.unbindConnector(anyString(), anyString())).thenReturn(new InstallResult(false, false));
+        when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
@@ -195,7 +195,7 @@ class AgentConnectionControllerTest {
 
         mvc.perform(delete(path + "/" + DEMO)).andExpect(status().isNoContent());
 
-        verify(connector).unbindConnector(agent.hermesProfile(), DEMO);
+        verify(connector).unbindConnector(agent.hermesProfile(), DEMO, agent.sandboxOwner());
         assertThat(bindings.findByAgentId(agent.id())).isEmpty();
         mvc.perform(get(path))
             .andExpect(status().isOk())

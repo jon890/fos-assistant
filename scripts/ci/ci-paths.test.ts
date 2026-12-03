@@ -40,7 +40,7 @@ test("main 에서만 도는 이미지 게시 workflow 와 묶음 조립은 무�
 });
 
 test("플러그인 README 는 존재 여부를 확인하는 hermes 검사만 돌린다", () => {
-  assert.deepEqual(running(["hermes/connectors/naver-blog/README.md"]), ["hermes"]);
+  assert.deepEqual(running(["connectors/naver-blog/README.md"]), ["hermes"]);
   assert.deepEqual(running([".github/CODEOWNERS"]), ["hermes"]);
 });
 
@@ -50,8 +50,11 @@ test("모듈 코드는 그 모듈과 그것을 띄우는 job 을 돌린다", () 
   assert.deepEqual(running(["connectors/career/plugin/src/github.ts"]), ["hermes"]);
   assert.deepEqual(running(["connectors/career/scripts/plugin-local/main.ts"]), ["hermes"]);
   assert.deepEqual(running(["connectors/career/scripts/agent-usage/agent_usage.py"]), ["hermes"]);
-  assert.deepEqual(running(["hermes/connectors/gmail/server.py"]), ["backend", "e2e", "hermes", "quality"]);
-  assert.deepEqual(running(["hermes/connectors/gmail/skills/gmail/SKILL.md"]), ["backend", "e2e", "hermes", "quality"]);
+  assert.deepEqual(running(["connectors/gmail/server.py"]), ["backend", "e2e", "hermes", "quality"]);
+  assert.deepEqual(running(["connectors/gmail/skills/gmail/SKILL.md"]), ["backend", "e2e", "hermes", "quality"]);
+  assert.deepEqual(running(["connectors/package.ts"]), ["backend", "e2e", "hermes", "quality"]);
+  assert.deepEqual(running(["connectors/Dockerfile"]), ["backend", "e2e", "hermes", "quality"]);
+  assert.deepEqual(running(["connectors/career/plugin/agent-skills/career/SKILL.md"]), ["hermes"]);
   assert.deepEqual(running(["hermes/docs/hermes-contract.md"]), ["hermes"]);
   assert.deepEqual(running(["web/test/node/a.test.ts"]), ["web"]);
   assert.deepEqual(running(["web/test/unit/a.test.ts"]), ["web"]);
@@ -74,13 +77,13 @@ test("브라우저 서버가 쓰는 테스트 지원 API 와 리소스는 브라
 });
 
 test("플러그인 카드가 읽는 manifest 와 아이콘 변경도 브라우저 검사를 돌린다", () => {
-  for (const file of ["hermes/connectors/gmail/assistant.json", "hermes/connectors/naver-blog/icon.svg"]) {
+  for (const file of ["connectors/gmail/assistant.json", "connectors/naver-blog/icon.svg"]) {
     assert.deepEqual(running([file]), ["backend", "browser", "e2e", "hermes", "quality"], file);
   }
 });
 
 test("모듈 안의 설정과 의존 목록도 모듈 코드로 본다", () => {
-  for (const file of ["web/package.json", "web/pnpm-lock.yaml", "web/Dockerfile", "backend/build.gradle.kts", "hermes/connectors/naver-blog/bun.lock"]) {
+  for (const file of ["web/package.json", "web/pnpm-lock.yaml", "web/Dockerfile", "backend/build.gradle.kts", "connectors/naver-blog/bun.lock"]) {
     assert.ok(running([file]).length >= 4, file);
   }
 });

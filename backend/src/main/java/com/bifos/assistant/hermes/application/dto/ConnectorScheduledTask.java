@@ -5,7 +5,7 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 플러그인이 선언한 정기 작업 하나다. 칸과 상한은 {@code hermes/connectors/README.md} 의 「정기 작업 선언」 이 갖고, 대시보드 plugin 이
+ * 플러그인이 선언한 정기 작업 하나다. 칸과 상한은 {@code connectors/README.md} 의 「정기 작업 선언」 이 갖고, 대시보드 plugin 이
  * 검사한 뒤 카탈로그에 낸다. 사용자가 그 플러그인을 연결하면 이 선언으로 예약 작업 하나를 만든다(ADR-20261130 / plugin-routines).
  *
  * @param id 플러그인 안에서 유일한 번호. 작업 줄의 {@code connector_task_key} 가 된다
