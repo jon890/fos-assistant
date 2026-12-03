@@ -209,13 +209,13 @@ class EvalCleanerTest {
     @Test
     @DisplayName("재기동 처리는 도는 평가를 끊김으로 끝내고, 다시 비우기가 그 문항이 만든 것을 지운 뒤 비우기 끝남을 적으며 실행 슬롯을 놓는다")
     void interruptedEvalIsRecleaned() {
-        AppUser saved = users.save(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER));
-        transactions.executeWithoutResult(status -> users.markEvaluation(saved.id(), NOW));
+        // 다시 비우기는 그룹의 첫 평가 사용자를 고르므로 다른 테스트 클래스가 남긴 평가 사용자와 겹치지 않는 그룹을 쓴다
+        AppUser saved = evaluationUserIn(freshGroup());
         CurrentUser evaluation = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
         Agent agent = agentOf(evaluation);
         Long question = conversationOf(evaluation, agent);
         Task own = taskService.create(evaluation, input("문항 작업", agent, "매일 알려 줘", ConversationMode.SINGLE), question).task();
-        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        QualityRun run = QualityRun.startEval(saved.groupId(), QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
         run.recordEval(run.evalResult().withItem(new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5),
             question, null, List.of(), false)), 0);
         run.occupySlot();
