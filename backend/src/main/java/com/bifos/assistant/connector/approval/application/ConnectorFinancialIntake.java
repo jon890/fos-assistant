@@ -56,11 +56,11 @@ class ConnectorFinancialIntake {
     /**
      * 연결 상태 때문에 준비하지 못했다. 바인딩, 연결, Hermes 설치, 금융 보호 확인 가운데 어느 검사인지는 밝히지 않는다. 그 상태는
      * 사용자의 연결 화면에 보이고 연결 확인이 바인딩을 지금 선언으로 다시 설치해 풀 수 있다(ADR-20261013 / financial-order-opening 의
-     * 2026-12-03 개정).
+     * 2026-12-03 개정). 대시보드 일시 장애와 재시작 대기도 같은 단계로 와서 연결 확인으로 풀리지 않으므로 잠시 뒤 다시 요청하라는 안내를 붙인다.
      */
     static final ToolFailureText CONNECTION_NOT_READY_MESSAGE = ToolFailureText.askUser("연결 설정이 맞춰지지 않아 준비하지 못했다. "
         + "승인 카드를 만들지 않았고 실행하지도 않았다. 사용자에게 외부 서비스 연결 화면에서 그 서비스의 연결 확인을 눌러 달라고 안내한다. "
-        + "사용자가 연결을 확인했다고 하면 다시 불러도 된다.");
+        + "사용자가 연결을 확인했다고 하면 다시 불러도 된다. 연결 확인 뒤에도 같으면 서비스가 잠시 준비 중일 수 있으니 잠시 뒤 다시 요청해 달라고 안내한다.");
     /** 연결 상태 단계다. 사용자가 연결 확인으로 풀 수 있어 {@link #CONNECTION_NOT_READY_MESSAGE} 로 답한다. */
     static final Set<FinancialPrepareStage> CONNECTION_STAGES = Set.of(FinancialPrepareStage.BINDING_STATE,
         FinancialPrepareStage.CONNECTION_STATE, FinancialPrepareStage.CONNECTOR_STATE, FinancialPrepareStage.GUARD_STATE,
