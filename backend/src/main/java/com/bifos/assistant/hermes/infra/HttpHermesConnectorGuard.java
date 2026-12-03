@@ -73,7 +73,10 @@ final class HttpHermesConnectorGuard {
             if (execution.resume() != null) {
                 // 사람 화면에서 멈춘 승인을 이어 간다. 대시보드가 같은 모양을 다시 보고 플러그인에 env 로 넘긴다.
                 ObjectNode resume = guard.putObject("resume");
-                resume.put("tab", execution.resume().tab());
+                // 나눈 주문서 채우기의 첫 단계는 남긴 탭이 없다(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」).
+                if (execution.resume().tab() != null) {
+                    resume.put("tab", execution.resume().tab());
+                }
                 resume.put("step", execution.resume().step());
             }
             return body;

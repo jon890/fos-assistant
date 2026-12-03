@@ -23,4 +23,6 @@ covers: `backend/src/main/java/com/bifos/assistant/quality/`, `backend/src/main/
 
 평가 묶음은 `backend/src/main/resources/quality/bundles/` 의 파일 하나씩이고, 평가 실행기가 평가 전용 사용자로 문항마다 새 대화를 열어 돌린다. 관리자 「품질」 화면 둘째 칸의 「지금 돌리기」 나 `scripts/dev/run-eval.ts --bundle <id>`(관리자 토큰)로 시작한다. 결과는 묶음별, 문항별로 남고, 실패 문항과 사람 비교 문항의 대화는 30일 동안 「대화 보기」 로 읽는다. 묶음 파일 형식과 흐름, 비우기는 설계의 「PR2a: 평가 사용자로 묶음 문항 돌리기」 가 갖는다.
 
+묶음 평가는 설치 전체에서 하나만 돈다. 다른 그룹의 평가가 돌거나 지난 평가가 비우기를 마치지 못했으면 "지금 돌리기" 는 409 `QUALITY_RUN_BUSY` 로 거절되고, 화면은 끝난 뒤 다시 시작하라고 안내한다. 지난 평가가 정리 기한(기본 30분)을 넘기면 남은 것을 격리하고 다음 평가가 시작한다. 배포 뒤 확인은 평가가 돌아도 바로 시작한다. 규칙은 [ADR-20261203 / quality-run-slot](../../../../backend/docs/adr/ADR-20261203-quality-run-slot.md)이 갖는다.
+
 묶음마다 세는 규칙은 그 기능 파일이 갖는다. 답변 품질과 어려운 답변 묶음은 [`answer-quality.md`](../../chat/answer-quality/README.md) 의 「답변 품질 평가」, 서비스 개념 묶음은 [`service-concepts.md`](../../agent/service-concepts/README.md) 의 「평가 세트」 다.

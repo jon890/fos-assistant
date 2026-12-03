@@ -238,6 +238,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 한 플러그인에 8개까지다. 검사는 대시보드 plugin 의 선언 읽기(`connector_manifest.py`)가 하고, 어긋난 사례는 그 사례만 빼고 경고를 남긴다. 선언 전체를 거절하지 않는다. 카탈로그 응답에는 통과한 사례가 하나 이상일 때만 `use_cases` 를 넣고 Control Plane 의 `ConnectorCatalogDecoder` 가 읽는다(`connectors/README.md` 의 "사용 사례 선언"). 옛 대시보드는 칸이 없어 빈 목록으로 읽고, 옛 Control Plane 은 모르는 칸을 읽지 않으므로 배포 순서가 자유롭다. 범주와 아이콘(spec DECISION55)은 형식만 보고, 어느 이름을 알아보는지는 화면이 정한다. 옛 대시보드는 두 칸을 모르는 칸으로 보고 그 사례를 빼므로 대시보드 plugin 을 플러그인 선언보다 먼저 배포한다. 까닭은 "실패와 일관성" 의 "배포 순서, 범주와 아이콘" 이 갖는다.
 `assistant.json` 이 없는 표준 플러그인(`connector_manifest.py` 의 표준 항목)은 사례를 선언하지 못한다. 그런 플러그인의 사례가 필요해지면 선언 파일을 두는 일부터 한다.
+묶음에는 안정으로 선언한 플러그인(`tier: "stable"`)의 사례만 들어간다. 실험 플러그인의 사례는 연결 여부와 관계없이 위와 아래 묶음 모두에서 빠진다. 규칙은 [안정 플러그인과 실험 플러그인](../../connectors/connector-tiers/design.md)이 갖는다.
 
 **플러그인이 필요 없는 사례**는 Control Plane 의 자원 파일(`backend/src/main/resources/use-cases/general.json`) 하나에 같은 모양으로 둔다(PR2). 읽지 못하거나 틀리면 기동이 멈춘다. 관리자 편집은 없다(spec DECISION36). 사용 사례 API 의 서버 쪽(`usecase` 패키지 전체)은 PR2 가 만들고 PR1b2 의 화면은 그 응답을 읽기만 한다(코디네이터 나눔 2026-11-30).
 

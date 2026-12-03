@@ -17,7 +17,7 @@ test("작업 과정과 SSE와 실행 조회에서 비밀값과 UUID 원문을 �
   await block.getByTestId("activity-open-panel").click();
   const treeBody = await (await tree).text();
   await expect(page.getByTestId("activity-panel").getByTestId("execution-tree")).toBeVisible();
-  const history = await page.request.get(`/api/chat/conversations/${conversationIdOf(page.url())}/messages`);
+  const history = await page.request.get(`/api/chat/conversations/${conversationIdOf(page.url())}/messages/page`);
   expect(history.ok()).toBeTruthy();
   const bodies = [streamBody, treeBody, await history.text(), await page.locator("body").innerText()];
   for (const body of bodies) {

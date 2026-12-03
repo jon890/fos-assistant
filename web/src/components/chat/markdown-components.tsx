@@ -130,9 +130,11 @@ export function markdownComponents(density: MarkdownDensity): Components {
           size.table,
         )}
       >
+        {/* 표는 감싸개 폭 안에서 칸 글을 줄바꿈한다. 칸마다 최소 폭이 있어 짧은 숫자 열이 한 글자씩 꺾이지 않고,
+            최소 폭의 합이나 칸의 가장 긴 낱말이 감싸개보다 넓을 때만 가로로 넘긴다. */}
         <table
           {...props}
-          className="w-max min-w-full border-collapse text-left text-sm [&_tr:last-child>td]:border-b-0"
+          className="min-w-full border-collapse text-left text-sm [&_td]:min-w-16 [&_th]:min-w-16 [&_tr:last-child>td]:border-b-0"
         >
           {tableChildren}
         </table>

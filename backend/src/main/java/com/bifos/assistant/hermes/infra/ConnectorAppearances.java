@@ -14,7 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 카탈로그 항목의 {@code icon} 과 {@code link} 를 다시 검증해 읽는다.
+ * 카탈로그 항목의 {@code icon} 과 {@code link} 를 다시 검증해 읽고, 링크 종류와 등급을 정규화한다.
  *
  * <p>규칙은 ADR-20261008 connector-card 의 목록 하나가 정본이고, 대시보드 plugin 의 같은 검사와 같은 입력에 같은 답을
  * 낸다. 틀린 칸은 그 칸만 null 로 두고 커넥터는 그대로 낸다. 장식 칸 하나 때문에 쓰던 연결이 화면에서 사라지면 안 되므로
@@ -58,12 +58,14 @@ final class ConnectorAppearances {
         JsonNode icon = item.get("icon");
         JsonNode link = item.get("link");
         JsonNode kind = item.get("link_kind");
+        JsonNode tier = item.get("tier");
         return new ConnectorAppearance(
             field(item, "icon", icon),
             field(item, "link", link),
             field(item, "readme_url", item.get("readme_url")),
             kind != null && kind.isString() ? kind.asString() : null,
-            ConnectorReleases.read(item));
+            ConnectorReleases.read(item),
+            tier != null && tier.isString() ? tier.asString() : null);
     }
 
 

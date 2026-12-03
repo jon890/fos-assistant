@@ -891,7 +891,7 @@ class ChatAttachmentTurnTest {
         attachments.deleteByUser(dad, conversationId, second.id());
 
         List<MessageView> history = chatController(dad)
-            .messages(conversations.findById(conversationId).orElseThrow().publicId());
+            .page(conversations.findById(conversationId).orElseThrow().publicId(), null, null, null, null).messages();
 
         MessageView withPhotos = history.stream()
             .filter(it -> "사진 둘".equals(it.content()))

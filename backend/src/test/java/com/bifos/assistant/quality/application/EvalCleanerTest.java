@@ -1,6 +1,7 @@
 package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -19,6 +20,7 @@ import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.quality.application.dto.OpenedEval;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
@@ -28,6 +30,8 @@ import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.ScheduleInput;
 import com.bifos.assistant.task.application.dto.TaskInput;
@@ -42,14 +46,21 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 평가 문항 하나의 대화가 만든 것만 지우고, 다른 대화와 배포 뒤 확인, 다른 사용자의 것은 남기는지 본다. */
@@ -101,6 +112,9 @@ class EvalCleanerTest {
 
     @Autowired
     EvalRuns evalRuns;
+
+    @Autowired
+    QualityRunSlot slot;
 
     @Autowired
     QualityRunRepository runs;
@@ -186,7 +200,7 @@ class EvalCleanerTest {
 
 
     @Test
-    @DisplayName("재기동 처리는 도는 평가를 끊김으로 끝내고, 다시 비우기가 그 문항이 만든 것을 지운 뒤 비우기 끝남을 적는다")
+    @DisplayName("재기동 처리는 도는 평가를 끊김으로 끝내고, 다시 비우기가 그 문항이 만든 것을 지운 뒤 비우기 끝남을 적으며 실행 슬롯을 놓는다")
     void interruptedEvalIsRecleaned() {
         AppUser saved = users.save(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER));
         transactions.executeWithoutResult(status -> users.markEvaluation(saved.id(), NOW));
@@ -197,12 +211,15 @@ class EvalCleanerTest {
         QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
         run.recordEval(run.evalResult().withItem(new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5),
             question, null, List.of(), false)), 0);
+        run.occupySlot();
         Long runId = runs.save(run).id();
 
         evalRuns.interruptRunning();
+        assertThat(runs.findById(runId).orElseThrow().holdsSlot()).as("비우기 전에는 끊긴 줄이 슬롯을 쥔다").isTrue();
         cleaner.recleanFinished();
 
         QualityRun ended = runs.findById(runId).orElseThrow();
+        assertThat(ended.holdsSlot()).as("비우기 끝남과 함께 슬롯을 놓는다").isFalse();
         assertThat(ended.status()).isEqualTo(QualityRunStatus.FAILED);
         assertThat(ended.evalResult().items()).singleElement().satisfies(item -> {
             assertThat(item.status()).isEqualTo(EvalItemStatus.FAILED);
@@ -210,6 +227,123 @@ class EvalCleanerTest {
         });
         assertThat(ended.evalResult().cleaned()).isTrue();
         assertThat(tasks.findById(own.id()).orElseThrow().archived()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("두 그룹의 평가 시작이 동시에 슬롯을 다투면 하나만 줄을 만들어 쥐고 다른 하나는 QUALITY_RUN_BUSY 다")
+    void twoGroupsRaceForOneSlot() throws Exception {
+        List<AppUser> starters = List.of(evaluationUserIn(freshGroup()), evaluationUserIn(freshGroup()));
+        CountDownLatch ready = new CountDownLatch(starters.size());
+        CountDownLatch go = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(starters.size());
+        List<Object> outcomes = new ArrayList<>();
+        try {
+            List<Future<Object>> sent = new ArrayList<>();
+            for (AppUser starter : starters) {
+                sent.add(pool.submit(() -> {
+                    ready.countDown();
+                    go.await();
+                    try {
+                        return evalRuns.open(starter.id(), List.of("b"), "MEDIUM", 1, null);
+                    } catch (ApiException ex) {
+                        return ex.code();
+                    }
+                }));
+            }
+            ready.await();
+            go.countDown();
+            for (Future<Object> future : sent) {
+                outcomes.add(future.get());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(outcomes).filteredOn(OpenedEval.class::isInstance).singleElement()
+            .satisfies(opened -> assertThat(((OpenedEval)opened).created()).isTrue());
+        assertThat(outcomes).filteredOn(ErrorCode.class::isInstance).containsExactly(ErrorCode.QUALITY_RUN_BUSY);
+        assertThat(runs.findAll()).singleElement().satisfies(run -> assertThat(run.holdsSlot()).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("비우기를 마치지 못한 지난 줄이 정리 기한 안에 실행 슬롯을 쥐면 새 평가는 QUALITY_RUN_BUSY 로 거절되고 줄이 늘지 않는다")
+    void uncleanedHolderWithinDeadlineIsBusy() {
+        Long group = freshGroup();
+        AppUser saved = evaluationUserIn(group);
+        Long heldId = runs.save(finishedHolder(group, NOW.minusSeconds(60), List.of())).id();
+
+        assertThatThrownBy(() -> evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.QUALITY_RUN_BUSY));
+
+        assertThat(runs.findAll()).singleElement().satisfies(run -> {
+            assertThat(run.id()).isEqualTo(heldId);
+            assertThat(run.holdsSlot()).isTrue();
+        });
+    }
+
+
+    @Test
+    @DisplayName("정리 기한이 지난 지난 줄은 격리해 슬롯을 놓고 새 줄이 쥐며, 격리한 줄을 다시 비워도 새 줄 문항의 작업은 남는다")
+    void expiredHolderIsIsolatedWithoutTouchingNextRun() {
+        // 다시 비우기는 그룹의 첫 평가 사용자를 고르므로 다른 테스트의 평가 사용자와 겹치지 않는 그룹을 쓴다
+        Long group = freshGroup();
+        AppUser saved = evaluationUserIn(group);
+        CurrentUser evaluation = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
+        Agent agent = agentOf(evaluation);
+        Long previousQuestion = conversationOf(evaluation, agent);
+        Task left = taskService.create(evaluation, input("지난 문항 작업", agent, "매일 알려 줘", ConversationMode.SINGLE), previousQuestion).task();
+        Instant previousStart = NOW.minus(Duration.ofHours(2));
+        Long previousId = runs.save(finishedHolder(group, NOW.minus(Duration.ofMinutes(90)),
+            List.of(new ItemResult("b", "q", EvalItemStatus.FAILED, "TIMED_OUT", List.of(), 0, previousStart, previousQuestion, null, List.of(),
+                false))))
+            .id();
+
+        OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null);
+
+        assertThat(opened.created()).isTrue();
+        assertThat(runs.findById(opened.run().id()).orElseThrow().holdsSlot()).isTrue();
+        QualityRun previous = runs.findById(previousId).orElseThrow();
+        assertThat(previous.holdsSlot()).isFalse();
+        assertThat(previous.evalResult().isolatedAt()).isEqualTo(NOW);
+        assertThat(evalRuns.uncleaned()).as("격리한 줄은 다시 비울 대상에 남는다").containsExactly(previousId);
+
+        Long nextQuestion = conversationOf(evaluation, agent);
+        Task next = taskService.create(evaluation, input("새 문항 작업", agent, "매일 알려 줘", ConversationMode.SINGLE), nextQuestion).task();
+        evalRuns.record(opened.run().id(), new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW, nextQuestion, null,
+            List.of(), false), 0);
+        cleaner.recleanFinished();
+
+        assertThat(tasks.findById(left.id()).orElseThrow().archived()).isTrue();
+        assertThat(tasks.findById(next.id()).orElseThrow().archived()).as("새 줄 문항의 작업은 그 줄이 비운다").isFalse();
+        assertThat(runs.findById(previousId).orElseThrow().evalResult().cleaned()).isTrue();
+        QualityRun current = runs.findById(opened.run().id()).orElseThrow();
+        assertThat(current.running()).isTrue();
+        assertThat(current.holdsSlot()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("하루 정리는 정리 기한이 지난 슬롯 줄을 격리해 슬롯을 놓는다")
+    void sweepIsolatesExpiredHolder() {
+        Long heldId = runs.save(finishedHolder(freshGroup(), NOW.minus(Duration.ofHours(1)), List.of())).id();
+        // 하루 정리의 다시 비우기는 비울 것이 없는 이 줄을 바로 비우기 끝남으로 적으므로, 그 뒤에 부르는 격리만 부른다
+        slot.isolateExpired();
+
+        QualityRun held = runs.findById(heldId).orElseThrow();
+        assertThat(held.holdsSlot()).isFalse();
+        assertThat(held.evalResult().isolatedAt()).isEqualTo(NOW);
+    }
+
+
+    @Test
+    @DisplayName("슬롯 값을 가진 줄은 둘이 될 수 없다")
+    void slotIsUnique() {
+        runs.save(finishedHolder(freshGroup(), NOW, List.of()));
+
+        assertThatThrownBy(() -> runs.saveAndFlush(finishedHolder(freshGroup(), NOW, List.of())))
+            .isInstanceOf(DataIntegrityViolationException.class);
     }
 
 
@@ -258,6 +392,32 @@ class EvalCleanerTest {
         assertThat(tasks.findById(setupTask.id()).orElseThrow().archived()).isTrue();
         assertThat(conversations.findById(setup).orElseThrow().deletedAt()).isNotNull();
         assertThat(conversations.findById(judged).orElseThrow().deletedAt()).isNull();
+    }
+
+
+    private AppUser evaluationUserIn(Long groupId) {
+        AppUser saved = users.save(AppUser.of("evaluation-" + UUID.randomUUID() + "@quality.invalid", "평가 사용자", groupId, UserRole.MEMBER));
+        transactions.executeWithoutResult(status -> users.markEvaluation(saved.id(), NOW));
+        return saved;
+    }
+
+
+    /** 다른 테스트의 평가 사용자와 겹치지 않는 그룹이다. */
+    private static Long freshGroup() {
+        return 1_000L + Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L);
+    }
+
+
+    /** 끝났지만 비우기를 마치지 못해 실행 슬롯을 쥔 평가 줄이다. */
+    private static QualityRun finishedHolder(Long groupId, Instant finishedAt, List<ItemResult> items) {
+        QualityRun run = QualityRun.startEval(groupId, QualityRunTrigger.ADMIN, null, items.size(), EvalResult.started("MEDIUM", List.of("b")),
+            finishedAt.minus(Duration.ofMinutes(10)));
+        for (ItemResult item : items) {
+            run.recordEval(run.evalResult().withItem(item), 0);
+        }
+        run.occupySlot();
+        run.finish(QualityRunStatus.FAILED, finishedAt);
+        return run;
     }
 
 

@@ -4,6 +4,15 @@
 
 "외부 서비스 연결"에서 플러그인의 설명을 읽고 안정 또는 실험 구역에서 연결할 서비스를 찾는 기능이다. 합의한 요구와 결정은 [스펙](spec.md), 구현 구조와 PR 나눔은 [설계](design.md)에 있다.
 
-지금은 대표 설명만 바뀌었다. 저장소 플러그인의 `assistant.json` `description` 은 할 수 있는 일과 승인 범위를 쓰고 로그인 문구를 쓰지 않는다. 쓰는 기준은 [`connectors/README.md`](../../../../connectors/README.md) 의 "assistant.json" 표가 갖고, `hermes/tests/test_connectors_contract.py` 가 로그인 문구를 막는다. 안정과 실험 구역, 사용 사례 추천의 등급 적용은 아직 없다.
+저장소 플러그인의 `assistant.json` `description` 은 할 수 있는 일과 승인 범위를 쓰고 로그인 문구를 쓰지 않는다. 쓰는 기준은 [`connectors/README.md`](../../../../connectors/README.md) 의 "assistant.json" 표가 갖고, `hermes/tests/test_connectors_contract.py` 가 로그인 문구를 막는다.
+
+플러그인은 `assistant.json` 의 `tier` 로 등급을 정한다. `"stable"` 이면 안정이고, 선언이 없거나 그 밖의 값이면 실험이다. 지금 안정은 Gmail, 네이버 블로그, 네이버 쇼핑이고, 토스증권, 커리어, 금융 워크벤치와 표준 플러그인은 실험이다. 운영 목록에서 빠진 연결도 실험으로 보인다.
+
+- "외부 서비스 연결" 화면은 안정 구역을 먼저, 실험 구역을 다음에 보인다. 위쪽의 "안정", "실험" 탭은 주소를 바꾸지 않고 같은 화면의 구역 제목으로 옮긴다. 구역 안은 연결한 것을 먼저 두고, 항목이 없는 구역과 탭은 그리지 않는다.
+- 카드와 "연결하기" 는 등급과 상관없이 같다. 실험 플러그인도 연결하고 상태를 확인하고 해제할 수 있다.
+- 사용 사례 탭은 안정 플러그인의 사례만 보인다. 플러그인이 필요 없는 사례는 그대로다.
+- 연결, 바인딩, 도구 정책, 승인은 등급을 읽지 않는다.
+
+연결 상태 필터와 저장한 로그인은 아직 없고, [대화로 하는 서비스 연결](../chat-service-connection/design.md)의 연결 관리 화면이 등급 구역과 합친다.
 
 covers: `docs/features/connectors/connector-tiers/spec.md`

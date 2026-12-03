@@ -55,7 +55,7 @@ export const chatScenario: Scenario = {
 
     step("다른 사용자는 그 대화를 읽지 못한다");
     expectStatus(
-      await call(context, `/chat/conversations/${first.conversationId}/messages`, {
+      await call(context, `/chat/conversations/${first.conversationId}/messages/page`, {
         token: context.tokens.kid,
       }),
       404,
