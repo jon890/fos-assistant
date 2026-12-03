@@ -88,7 +88,7 @@ public class McpKnowledgeTools {
             return failure(ToolFailureText.alternative("title 은 1자부터 200자까지, content 는 1자부터 12000자까지다.", "길이에 맞게 고쳐 다시 부른다"));
         }
         boolean externalRead = externalRead(origin);
-        boolean direct = !proposeOnly && !externalRead && judge.directAllowed(caller, origin, strippedContent, null);
+        boolean direct = !proposeOnly && !externalRead && judge.directKnowledgeAllowed(caller, origin, strippedContent);
         KnowledgeResult result;
         try {
             result = knowledge.write(caller.user(), new KnowledgeWriteRequest(
@@ -107,7 +107,7 @@ public class McpKnowledgeTools {
     public Map<String, Object> archive(McpCaller caller, long memoryId, boolean proposeOnly) {
         AgentExecution origin = caller.originExecution();
         boolean externalRead = externalRead(origin);
-        boolean direct = !proposeOnly && !externalRead && judge.directAllowed(caller, origin, "", null);
+        boolean direct = !proposeOnly && !externalRead && judge.directKnowledgeAllowed(caller, origin, "");
         KnowledgeResult result = knowledge.archive(caller.user(), new KnowledgeArchiveRequest(
             memoryId, origin.id(), origin.conversationId(), direct, externalRead));
         log.info("knowledge archive userId={} executionId={} direct={} outcome={}", caller.user().id(), origin.id(), direct, result.outcome());
@@ -127,7 +127,7 @@ public class McpKnowledgeTools {
             case UPDATED -> success("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다.");
             case ARCHIVED -> success("지식 문서를 보관했다. 이제 어느 실행에도 들어가지 않는다. 답에서 보관했다고 알린다.");
             case PROPOSED, UPDATE_PROPOSED, ARCHIVE_PROPOSED -> success(
-                "제안으로 남겼다. 사용자가 답 아래 카드에서 받아들여야 반영된다. 답에서 아직 승인 전이라는 것을 알린다.");
+                "제안으로 남겼다. 사용자가 기억 화면의 검토할 기억에서 받아들여야 반영된다. 답에서 아직 승인 전이라는 것을 알린다.");
             case ALREADY_KNOWN -> success("이미 같은 내용이 있다. 새로 남기지 않았다.");
             case ALREADY_PROPOSED -> success("같은 제안이 이미 있다. 사용자가 받아들이기를 기다린다.");
             case ALREADY_ARCHIVED -> success("이미 보관한 문서다.");

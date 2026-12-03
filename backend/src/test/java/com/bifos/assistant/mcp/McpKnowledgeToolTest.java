@@ -9,7 +9,9 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
@@ -98,6 +100,9 @@ class McpKnowledgeToolTest {
     MemoryService memoryService;
 
     @Autowired
+    KnowledgeDocuments knowledge;
+
+    @Autowired
     ProactiveCheckRepository checks;
 
     @Autowired
@@ -171,21 +176,32 @@ class McpKnowledgeToolTest {
 
 
     @Test
-    @DisplayName("먼저 살펴보기 트리에서는 검토 목록이 생기기 전까지 받지 않는다")
-    void checkTreeRefusesKnowledgeTools() throws Exception {
+    @DisplayName("먼저 살펴보기는 바로 바꾸지 않고 새 지식과 보관 제안을 남긴다")
+    void checkTreeLeavesKnowledgeProposals() throws Exception {
+        asked("이사 끝났어");
+        call("knowledge_write", write("moving", "이사 준비", "다음 달 이사"));
+        Long currentId = only().id();
         ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
         check.attachRoot(run.id(), null);
         checks.save(check);
 
-        JsonNode result = call("knowledge_write", write("moving", "이사 준비", "이사 업체 계약 확인"));
+        assertThat(text(call("knowledge_write", write("shopping", "장보기", "금요일에 장보기")))).startsWith("제안으로 남겼다");
+        assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", currentId)))).startsWith("제안으로 남겼다");
 
-        assertThat(result.path("isError").asBoolean()).isTrue();
-        assertThat(memories.findAll()).noneMatch(memory -> dad.id().equals(memory.ownerUserId()));
+        CurrentUser owner = new CurrentUser(dad.id(), dad.email(), "아빠", 1L, UserRole.ADMIN);
+        assertThat(memoryService.readableBy(owner))
+            .hasSize(2)
+            .allMatch(memory -> memory.status() == MemoryStatus.PROPOSED)
+            .filteredOn(memory -> memory.retrieval() == MemoryRetrieval.ARCHIVE)
+            .extracting(knowledge::proposalOf)
+            .containsExactly(new KnowledgeProposal(KnowledgeProposal.Kind.ARCHIVE, currentId));
+        assertThat(memoryService.proposalsOf(owner)).isEmpty();
+        assertThat(memories.findById(currentId).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
     }
 
 
     @Test
-    @DisplayName("처음 채우기 트리에서는 지식 문서를 제안으로만 받고 다섯 개 뒤에는 거절한다. 보관과 기억 쓰기는 받지 않는다")
+    @DisplayName("처음 채우기 트리에서는 지식 문서를 제안으로만 받고 다섯 개 뒤에는 거절한다. 기억 쓰기는 받지 않는다")
     void knowledgeSeedTreeProposesUpToFive() throws Exception {
         ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.KNOWLEDGE_SEED, false, Instant.now());
         check.attachRoot(run.id(), null);
@@ -202,7 +218,6 @@ class McpKnowledgeToolTest {
         assertThat(memories.findAll()).filteredOn(memory -> dad.id().equals(memory.ownerUserId()))
             .hasSize(5)
             .allMatch(memory -> memory.status() == MemoryStatus.PROPOSED);
-        assertThat(call("knowledge_archive", json.createObjectNode().put("memory_id", 1L)).path("isError").asBoolean()).isTrue();
         assertThat(call("memory_remember", json.createObjectNode().put("title", "선호").put("content", "표로 정리"))
             .path("isError").asBoolean()).isTrue();
     }

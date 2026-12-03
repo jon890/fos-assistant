@@ -136,12 +136,6 @@ public class ProactiveCheck {
     }
 
 
-    /** 지식 문서 초안을 제안으로 받는 살펴보기인가. 처음 채우기만 받는다(ADR-20261203 / personal-knowledge). */
-    public boolean knowledgeDraftsAllowed() {
-        return trigger == CheckTrigger.KNOWLEDGE_SEED;
-    }
-
-
     /**
      * 서비스 데이터를 바로 바꾸는 Control Plane 도구(예약 작업, 할 일 끝내기)를 받는가. 쓰기 도구를 허용한 살펴보기만 받는다. 아침 브리핑은 쓰기를
      * 승인 카드로만 보내므로 받지 않는다(spec single-chat-ui REQ12).

@@ -74,11 +74,16 @@ public class McpController {
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
     private static final String MEMORY_REMEMBER = "memory_remember";
     private static final String WAIT_SECONDS = "wait_seconds";
-    /** 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 할 일 제안, 승인 카드만 띄우는 도구를 받는다. 지식 문서 도구는 검토 목록이 생길 때까지 받지 않는다. */
+    /** 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 제안과 승인 카드만 띄우는 도구를 받는다. */
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
-        MEMORY_READ, MEMORY_SEARCH,
-        AGENT_LIST, AGENT_DELEGATE, AGENT_STATUS, AGENT_STOP,
+        MEMORY_READ,
+        MEMORY_SEARCH,
+        AGENT_LIST,
+        AGENT_DELEGATE,
+        AGENT_STATUS,
+        AGENT_STOP,
         FOLLOW_UP_PROPOSE,
+        McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE,
         McpConnectorListTool.NAME,
         McpMediaObservationTools.LIST,
         // 읽기와, 바꾸지 않고 승인 카드만 띄우는 지우기와 붙이기는 늘 받는다(스펙 service-concepts DECISION32).
@@ -244,13 +249,10 @@ public class McpController {
 
     /**
      * 쓰기 도구를 허용한 살펴보기가 이 쓰기 도구를 받는가(ADR-082). 결과물은 그 살펴보기의 점검 대화에만 쓴다. 요청한 대화가 그 대화가
-     * 아니거나 대화 식별자를 읽지 못하면 받지 않는다. {@code file_space_put} 은 대화 인자가 없어 origin 실행의 대화로 본다. 지식 문서 쓰기는
-     * 처음 채우기만 받는다(ADR-20261203 / personal-knowledge).
+     * 아니거나 대화 식별자를 읽지 못하면 받지 않는다. 같은 사용자의 다른 대화에 웹 결과에서 온 글을 쓰지 않게 하기 위해서다.
+     * {@code file_space_put} 은 대화 인자가 없어 origin 실행의 대화로 본다.
      */
     private boolean writeAllowedInCheck(String toolName, ProactiveCheck check, McpCaller caller, JsonNode arguments) {
-        if (McpKnowledgeTools.WRITE.equals(toolName)) {
-            return check.knowledgeDraftsAllowed();
-        }
         if (CHECK_TREE_DIRECT_TOOLS.contains(toolName)) {
             return check.directWritesAllowed();
         }
