@@ -116,7 +116,10 @@ export function checkOfferInput(input: OfferInput) {
     title: input.title.trim(),
     sellers: urls,
     compare_url: compare,
-    last_purchase: last && { amount_krw: last.amount_krw, paid_at: last.paid_at },
+    last_purchase: last && {
+      amount_krw: last.amount_krw,
+      paid_at: last.paid_at,
+    },
     defaults: defaults && {
       options: [...defaults.options],
       quantity: defaults.quantity,
@@ -279,8 +282,7 @@ export async function prepareOffer(
     }
     stage = "result";
     if (sellers.length === 0) {
-      if (firstError instanceof ToolError)
-        throw new ToolError(firstError.code);
+      if (firstError instanceof ToolError) throw new ToolError(firstError.code);
       if (firstError !== null) throw firstError;
       throw new ToolError("NAVER_SHOPPING_NOT_BUYABLE");
     }

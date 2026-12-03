@@ -11,7 +11,7 @@ import { validOffer } from "./offer-shape.ts";
  * 상품 고르기 카드 도구(purchase-flow 설계 「PR3 상품 고르기 카드」). 탭 읽기를 바꿔 끼워 판매처마다 다시 읽은 값으로 카드 원문을
  * 만드는지, 원문이 대시보드와 Control Plane 의 모양 검사와 같은 키를 갖는지 본다. 상품 이름과 금액은 합성이다.
  */
-const ENV = { [BROWSER_URL_ENV]: "http://127.0.0.1:9222/relay" };
+const ENV = { [BROWSER_URL_ENV]: "http://127.0.0.1:9/relay" };
 const A = "https://smartstore.naver.com/a/products/1";
 const B = "https://smartstore.naver.com/b/products/2";
 const C = "https://brand.naver.com/c/products/3";
@@ -204,7 +204,11 @@ test("한 곳을 읽지 못하면 빼고, 한 곳도 읽지 못하면 첫 오류
 
   const none = reader({ [A]: missing });
   await expect(
-    prepareOffer(ENV, { title: "합성 두유", sellers: [A] }, { read: none.read }),
+    prepareOffer(
+      ENV,
+      { title: "합성 두유", sellers: [A] },
+      { read: none.read },
+    ),
   ).rejects.toMatchObject({ code: "NAVER_SHOPPING_PAGE_CHANGED" });
 
   const notBuyable = reader({ [A]: store(A, { naver_pay_buy: false }) });
