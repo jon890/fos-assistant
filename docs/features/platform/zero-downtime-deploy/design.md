@@ -12,7 +12,7 @@
 | REQ2 | 자동 실행의 시작 자리(예약 작업 시작 단계 `TaskRunStarter.startQueued`, 사건 감지 일정 `EventWatchPoller.runScheduled`, 추천 질문 시작)가 `DeployIntake.acceptsAutoRuns()` 를 보고 건너뛴다. 예약 작업의 발화(`TaskFiring.fireDue`)는 막지 않아 실행할 줄은 지금처럼 생긴다 |
 | REQ3 | 각 기능이 `deploy.application.port.InterruptibleWork` 를 구현해 자기 끊길 일을 센다. `DeployIntake` 가 모두 더해 종류별 수와 함께 답한다. 세는 원본은 아래 "끊길 일" 표다 |
 | REQ4 | 이어지는 실행의 시작 자리(`NextTurnDispatcher` 의 다음 turn 열기와 위임 깨우기 재시도, 승인 결과의 자동 turn)는 `DeployIntake.admitFollowUp()` 을 받는다. 기다리는 중에는 열고, 끊길 일이 없다고 답한 뒤에는 열지 않고 저장된 채 둔다. 받지 않기가 풀리면 `DeployIntakeReopened` 사건을 받아 `NextTurnDispatcher` 가 기동 뒤 깨우기와 같은 일을 한 번 한다 |
-| REQ5 | 서버가 받지 않기를 켠 시각(`deploy_pause.started_at`)부터 3분을 잰다. 조회 때와 짧은 간격의 일정이 모두 판정하고, 넘으면 그 줄을 접음으로 닫아 다시 받는다. 돌던 실행은 건드리지 않는다 |
+| REQ5 | 서버가 받지 않기를 켠 시각(`deploy_pause.started_at`)부터 3분을 잰다. 조회 때와 짧은 간격의 일정이 모두 판정하고, 기다리는 중(`drained_at` 빔)인 줄이 넘으면 접음으로 닫아 다시 받는다. 끊길 일 없음으로 바뀐 줄은 3분으로 접지 않는다. 돌던 실행은 건드리지 않는다 |
 | REQ6 | 앱은 아래 "운영 저장소에 넘길 계약" 의 세 요청을 낸다. 순서와 다시 시도는 `fos-home-infra` 가 지킨다 |
 | REQ7 | 받지 않기는 `deploy_pause` 줄로 DB 에 있어 Control Plane 이 다시 떠도 남는다. 끊길 일이 없다고 답한 시각(`drained_at`)부터 15분이 지나면 일정이 그 줄을 저절로 풀림으로 닫고 모든 그룹의 관리자에게 알림을 보낸다 |
 | REQ8 | `server.shutdown=graceful` 을 켠다. 웹 서버의 정상 종료 단계보다 먼저 멈추는 lifecycle 이 열린 SSE 연결을 모두 끝내, 화면 스트림이 정상 종료 시한을 붙잡지 않게 한다 |
@@ -88,7 +88,7 @@
 | `GET /internal/ops/deploy-intake/{pauseId}` | | 상태 `WAITING`(끊길 일 종류별 수와 남은 시간), `DRAINED`, `ABORTED`, `RELEASED` 가운데 하나 |
 | `POST /internal/ops/deploy-intake/{pauseId}/release` | | 풀었음. 이미 닫힌 번호도 성공으로 답한다. 지난 번호를 받으면 지금 열린 다른 줄은 닫지 않는다 |
 
-조회(`GET`)는 읽기만 하지 않는다. 끊길 일 0 을 처음 확인하면 `DRAINED` 로, 3분이 지났으면 `ABORTED` 로 그 줄을 바꾼다. 배포 쪽은 `DRAINED` 를 받은 뒤에만 재시작하고 `ABORTED` 를 받으면 재시작하지 않는다(스펙 REQ5, REQ6). 조회가 끊길 일 0 을 처음 확인하는 순간 서버가 `DRAINED` 로 바꾼다. 일정은 `DRAINED` 로 바꾸지 않는다. 답을 받은 배포가 있어야 이어지는 실행을 미루는 뜻이 있기 때문이다(스펙 DECISION9).
+조회(`GET`)는 읽기만 하지 않는다. 끊길 일 0 을 처음 확인하면 `DRAINED` 로, 기다리는 중에 3분이 지났으면 `ABORTED` 로 그 줄을 바꾼다. 이미 `DRAINED` 인 줄은 3분이 지나도 `DRAINED` 로 답한다. 배포 쪽은 `DRAINED` 를 받은 뒤에만 재시작하고 `ABORTED` 를 받으면 재시작하지 않는다(스펙 REQ5, REQ6). 조회가 끊길 일 0 을 처음 확인하는 순간 서버가 `DRAINED` 로 바꾼다. 일정은 `DRAINED` 로 바꾸지 않는다. 답을 받은 배포가 있어야 이어지는 실행을 미루는 뜻이 있기 때문이다(스펙 DECISION9).
 
 인증은 운영자만 가진 서비스 Bearer 토큰 하나다(DECISION5). 새 환경 변수로 받고 비어 있으면 늘 거절한다. 토큰을 로그에 남기지 않고 `MessageDigest.isEqual` 로 비교한다. `ConnectorRestartOps.authenticate` 와 같다. 경로에 번호가 들어가므로 `SecurityConfig` 의 열린 경로와 `ControlPlaneJwtFilter.shouldNotFilter` 의 제외 조건에 `/internal/ops/deploy-intake/**` 를 경로 패턴으로 더한다. 지금의 두 자리는 `/internal/ops/connector-restart` 한 경로만 같은 문자열로 본다. 이름은 구현 계획에서 정하고 `docs/self-hosting.md` 의 환경 변수 표에 이름만 더한다. 값과 두는 자리는 `fos-home-infra` 가 갖는다. 운영 저장소에 넘길 일은 토큰 값을 넣는 것, 위 순서를 지키는 것, 컨테이너 정지 대기 시간을 서버의 정상 종료 시한보다 길게 두는 것이다.
 
@@ -123,11 +123,11 @@
 
 ### 시계
 
-3분과 15분은 서버의 `Clock` 으로 DB 의 시각에서 잰다. 일정과 조회가 같은 판정 메서드를 불러, 둘 중 먼저 온 쪽이 닫는다. 닫기는 열린 줄의 조건부 갱신이라 두 번 닫히지 않는다. 일정 간격과 두 시간의 설정 이름은 구현 계획에서 정한다.
+3분과 15분은 서버의 `Clock` 으로 DB 의 시각에서 잰다. 3분 접음은 `drained_at` 이 빈 줄에만, 15분 저절로 풀림은 `drained_at` 이 있는 줄에만 적용한다. 한 줄에 두 시계가 함께 걸리지 않는다. 일정과 조회가 같은 판정 메서드를 불러, 둘 중 먼저 온 쪽이 닫는다. 닫기는 열린 줄의 조건부 갱신이라 두 번 닫히지 않는다. 일정 간격과 두 시간의 설정 이름은 구현 계획에서 정한다.
 
 ### 다시 떠도 남기
 
-`deploy_pause` 가 원본이라 Control Plane 이 다시 떠도 받지 않기가 이어진다(스펙 REQ7). 다시 뜬 뒤 3분이 이미 지났으면 첫 일정이 접는다. 메모리에 두는 입장권과 원격 끝 기다림은 프로세스와 함께 사라지는데, 재시작은 `DRAINED` 뒤에만 하므로 그때 둘 다 0 이다. 강제 배포의 끊긴 실행은 기동 정리가 맡는다.
+`deploy_pause` 가 원본이라 Control Plane 이 다시 떠도 받지 않기가 이어진다(스펙 REQ7). 다시 뜬 뒤에도 두 시계는 위 규칙 그대로다. 기다리는 중인 줄이 3분을 넘겼으면 첫 일정이 접는다. 이것은 Control Plane 이 배포가 아닌 까닭으로 다시 뜬 경우다. `DRAINED` 인 줄은 켠 지 3분이 지났어도 접지 않고, `drained_at` 에서 15분이 지나거나 배포가 풀 때까지 받지 않기를 유지한다. 예를 들어 2분 50초에 `DRAINED` 를 받고 3분 10초에 Control Plane 이 다시 떠도, Hermes 재시작이 끝나기 전에 새 실행이나 미뤄 둔 turn 을 열지 않는다. 메모리에 두는 입장권과 원격 끝 기다림은 프로세스와 함께 사라지는데, 재시작은 `DRAINED` 뒤에만 하므로 그때 둘 다 0 이다. 강제 배포의 끊긴 실행은 기동 정리가 맡는다.
 
 ### 정상 종료
 
@@ -145,7 +145,7 @@ PR1 이 먼저 배포돼야 운영 요청이 부를 경로가 생긴다(스펙 "
 | REQ2 | 예약 작업 시작 단계 단위 테스트. 받지 않는 동안 발화 줄은 생기고 시작은 미뤄지며, 풀린 뒤 시작 시한 안이면 시작한다 |
 | REQ3 | `DeployIntake` 단위 테스트(종류별 합)와 각 `InterruptibleWork` 구현의 MySQL 통합 테스트. 승인 대기만 있으면 0 이다 |
 | REQ4 | fake Hermes 통합 테스트. 기다리는 중 도착한 위임 결과가 부모 turn 을 연다. `DRAINED` 뒤 도착한 결과는 열지 않고, 풀림 사건 뒤에 열린다 |
-| REQ5 | 고정 `Clock` 단위 테스트. 3분에 접음으로 닫히고 다시 받으며, 접음 뒤 조회는 `ABORTED` 다 |
+| REQ5 | 고정 `Clock` 단위 테스트. 기다리는 중인 줄은 3분에 접음으로 닫히고 다시 받으며, 접음 뒤 조회는 `ABORTED` 다. `DRAINED` 인 줄은 3분이 지나도 접지 않는다(다시 뜬 뒤 첫 일정 포함) |
 | REQ6 | 운영 저장소 요청에서 확인한다. 앱 쪽은 세 요청의 토큰 인증과 응답 모양을 controller 테스트로 본다 |
 | REQ7 | 고정 `Clock` 과 MySQL 통합 테스트. 열린 줄이 있는 채 context 를 다시 띄우면 계속 거절하고, 15분 뒤 저절로 풀리며 관리자 알림 줄이 생긴다 |
 | REQ8 | 실제 포트를 여는 Spring Boot 테스트. 처리 중인 저장 요청이 있을 때 context 를 닫으면 그 요청이 성공하고, 열린 SSE 가 있어도 종료가 시한보다 빨리 끝난다 |
