@@ -19,7 +19,7 @@ from .common import (
 
 from .connector_agent_skills import _bind_skill_names
 from .connector_launch import _launcher_server, _relay_server
-from .connector_remote import _is_remote
+from .connector_remote import _is_remote, _is_remote_relay, _remote_relay_server
 from .connector_manifest import (
     _connector_manifest,
     _connector_roots,
@@ -114,11 +114,12 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
                            owner_attachments: str | None = None, owner_output: str | None = None,
                            owner_browser: str | None = None, guard: dict | None = None, revision: str | None = None,
                            cycle_off: bool = False, values_url: str | None = None, *,
-                           sandbox_owner: str | None = None) -> dict:
+                           sandbox_owner: str | None = None, relay_url: str | None = None) -> dict:
     """일반 에이전트의 profile 에 플러그인을 붙이거나 뗀다. 실패하면 같은 요청 안에서 이 요청이 쓴 파일만 되돌린다.
 
     붙이기는 로컬 플러그인이면 실행기 정의(보관 파일 리비전 `revision`)를 쓰고 `.env` 의 칸 줄을 지운다. 원격이면 값을 `.env` 에 쓴다.
     `values_url` 을 주면 로컬 플러그인은 보관 파일 정의 대신 값 없는 중계 정의를 쓴다(docs/features/platform/user-secret-store/design.md).
+    `relay_url` 을 주면 원격 플러그인은 `.env` 사본 대신 그 Control Plane 중계 주소를 가리키는 헤더 없는 정의를 쓴다(같은 설계의 「PR3 원격 중계」).
     그리고 서버를 더하고, API 도구 목록에 서버 이름을 더하고,
     plugin 의 스킬을 그 profile 의 스킬로 복사한다(에이전트용 스킬은 `_bind_skill_names`). Control Plane MCP 등록, 다른 도구 이름, `SOUL.md` 는 건드리지 않는다.
     새로 붙이기는 그 profile 에서 정책 hook plugin 이 켜져 있어야 한다. 꺼진 profile 에 붙이면 도구 호출이 판정 없이 나간다.
@@ -213,7 +214,10 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         if owned and name not in servers:
             raise FileExistsError("설치한 MCP 서버가 밖에서 지워졌다")
         field_env = [field["env"] for field in manifest["fields"]]
-        previous_owned_env = _bind_entry_env(None, owned) if owned else set()
+        # 원격 중계 정의의 기록은 헤더가 비어 칸 env 를 참조하지 않는다. purge 가 `.env` 를 쓰기 전에 멈춰 남은 사본 줄도
+        # 이 바인딩의 것으로 보고 지운다.
+        previous_owned_env = (_bind_entry_env(manifest if _is_remote_relay(owned["server"]) else None, owned)
+                              if owned else set())
         others = set()
         for other, entry in state.items():
             if other != plugin:
@@ -248,6 +252,8 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         if not _is_remote(server):
             server = (_relay_server(manifest, server, vault, values_url) if values_url is not None
                       else _launcher_server(manifest, server, vault, revision or ""))
+        elif relay_url is not None:
+            server = _remote_relay_server(server, relay_url)
         previous = servers.get(name)
         # 이 plugin 이 끈 서버는 소유 기록의 정의로 본다. `enabled` 만 다르다(ADR-20261120 connector-auto-apply).
         off = owned is not None and _server_off(previous, owned["server"], marks, plugin)
@@ -262,7 +268,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
             allowed.append(name)
         # 있던 줄은 그 자리에서 바꾸고 새 줄은 뒤에 붙인다. 같은 값으로 다시 붙이면 파일이 그대로다.
         wanted = {field["env"]: _env_line(field["env"], values[field["key"]]) for field in manifest["fields"]
-                  if values.get(field["key"]) and _is_remote(server)}
+                  if values.get(field["key"]) and _is_remote(server) and not _is_remote_relay(server)}
         kept = []
         for line in env_lines:
             key = _env_line_key(line)
