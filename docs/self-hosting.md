@@ -52,6 +52,7 @@ Hermes 에 설치하는 묶음과 그때 받는 값은 [`hermes/README.md`](../h
 | `HERMES_DASHBOARD_BASE_URL` | Backend | profile 을 만드는 Hermes 대시보드 주소 |
 | `HERMES_DASHBOARD_TOKEN` | Backend | 그 대시보드가 기계에게 여는 경로에 보낼 토큰 |
 | `CONNECTOR_OPS_TOKEN` | Backend | 운영 정기 작업이 공유 gateway 재시작 조회(`GET /internal/ops/connector-restart`)에 보낼 토큰. 비우면 조회를 늘 거절한다 |
+| `DEPLOY_OPS_TOKEN` | Backend | 운영 배포가 받지 않기 켜기, 조회, 풀기(`/internal/ops/deploy-intake/**`)에 보낼 토큰. 비우면 늘 거절한다. 뜻은 [무중단 배포 설계](features/platform/zero-downtime-deploy/design.md) 가 갖는다 |
 | `HERMES_SHARED_LISTENER_BASE_URL` | Backend | profile 접두를 붙여 부르는 공유 listener 주소 |
 | `ASSISTANT_PRICING_CATALOG` | Backend | models.dev 가격표 파일. Control Plane 이 하루 한 번 받아 바꾸므로 그 디렉터리를 쓸 수 있게 붙인다. 비우면 받지 않고 비용을 비워 둔다 |
 | `ASSISTANT_PRICING_SYNC_CRON` | Backend | 가격표를 받을 때가 됐는지 보는 주기. 기본은 한 시간마다다. `-` 면 기동할 때의 받기까지 끈다 |

@@ -1159,6 +1159,18 @@ action을 지우면 실행 내용도 지운다.
 - 줄은 지우지 않는다. `requested_by_user_id` 는 사용자를 지우면 비운다(`ON DELETE SET NULL`)
 - `run_slot` 은 묶음 평가와 시나리오가 설치 전체에서 함께 쓰는 실행 슬롯이다. 쥔 줄만 `QUALITY` 이고 나머지는 NULL 이며, 유일 제약 `uk_quality_run_run_slot` 이 한 줄만 쥐게 한다. 비우기를 마치거나 정리 기한이 지나 격리할 때 비운다. 배포 뒤 확인 줄은 쥐지 않는다([ADR-20261203 / quality-run-slot](adr/ADR-20261203-quality-run-slot.md))
 
+## 배포 받지 않기 표
+
+### deploy_pause
+
+배포 중 Hermes 실행을 새로 여는 요청을 받지 않은 한 번이 한 줄이다. 뜻과 상태는 [무중단 배포 설계](../../docs/features/platform/zero-downtime-deploy/design.md) 의 "상태와 데이터" 절이, 결정은 [ADR-20261203 / deploy-intake](adr/ADR-20261203-deploy-intake.md) 가 갖는다.
+닫은 줄은 배포마다의 기록이라 지우지 않는다. 사용자, 대화, 에이전트를 가리키지 않는 감사 기록이라 새 표로 두었다.
+
+- `started_at` 은 켠 시각, `drained_at` 은 운영 조회에 끊길 일이 없다고 처음 답한 시각, `closed_at` 은 닫은 시각(모두 UTC)이다. 시각은 업무 시각이라 auditing 을 쓰지 않는다
+- `forced` 가 참이면 강제 배포로 켠 줄이고 켤 때 `drained_at` 을 함께 적는다
+- `close_reason` 은 `RELEASED`(배포가 풂), `ABORTED`(기다리는 중 3분 접음), `AUTO_RELEASED`(끊길 일 없음 뒤 15분 저절로 풀림)다
+- `open_slot` 은 열린 줄만 `OPEN` 이고 닫으면 비운다. 유일 제약 `uk_deploy_pause_open_slot` 이 열린 줄을 하나로 지킨다
+
 ## 판단 피드백 표
 
 ### decision_feedback_event

@@ -8,12 +8,12 @@ covers: `connectors/tossinvest/`
 
 코드는 [`connectors/tossinvest/`](../../../../connectors/tossinvest) 에 있다.
 이 문서는 도구와 정책, 보안, 연결 유지, 실제 계정으로 확인하는 절차를 갖는다. 사용자 안내는 [토스증권 플러그인 README](../../../../connectors/tossinvest/README.md) 가 갖는다.
-결정은 [ADR-20261008 / tossinvest-connector](../../../../connectors/tossinvest/docs/adr/ADR-20261008-tossinvest-connector.md) 에 있다.
+결정은 [토스증권 플러그인 ADR 목록](../../../../connectors/tossinvest/docs/adr/INDEX.md) 에 있다.
 플러그인 공통 계약은 [플러그인 연결](../connector/README.md) 과 [플러그인 도구 정책](../connector-policy/README.md) 이 갖는다.
 
 서비스는 [토스증권 공식 사이트](https://www.tossinvest.com/) 에 있다. API 설정 근거는 [토스증권 개발자 문서](https://developers.tossinvest.com/)다.
 
-**이 플러그인은 사용자가 승인한 일반 주문을 한 건씩 넣거나 취소한다.** 정정과 조건주문은 하지 않는다. 그 둘은 사용자가 토스증권 앱이나 웹에서 한다.
+**이 플러그인은 사용자가 승인한 일반 주문과 조건주문을 한 건씩 넣거나 취소한다.** 정정은 하지 않는다. 일반 주문 정정은 사용자가 토스증권 앱이나 웹에서 하고, 조건주문 고치기는 취소한 뒤 새로 만든다. 조건주문의 동작과 카드는 [토스증권 조건주문](../tossinvest-conditional-order/README.md) 이 갖는다.
 
 ## 등록 칸
 
@@ -74,9 +74,11 @@ MCP 서버 이름은 `tossinvest` 다. 조회 도구와 준비 도구 `prepare_t
 | `get_stock_short_selling` | `GET /api/v1/stocks/{symbol}/short-selling` | 공매도 수량과 금액, 비중을 읽는다 |
 | `get_stock_credit_trades` | `GET /api/v1/stocks/{symbol}/credit-trades` | 개인 신용거래를 읽는다 |
 | `get_stock_securities_lending` | `GET /api/v1/stocks/{symbol}/securities-lending` | 기관 대차거래를 읽는다 |
-| `prepare_trade` | `GET /api/v1/accounts`, `GET /api/v1/stocks`, 취소면 `GET /api/v1/orders/{orderId}` | 주문 생성이나 취소 한 건의 내용을 검증하고 정리한다. 읽기만 하고 주문을 넣지 않는다. 모델이 부르는 유일한 주문 도구다 |
+| `prepare_trade` | `GET /api/v1/accounts`, `GET /api/v1/stocks`, 일반 주문 취소면 `GET /api/v1/orders/{orderId}`, 조건주문 취소면 `GET /api/v1/conditional-orders/{conditionalOrderId}`, OCO 만들기면 `GET /api/v1/prices` | 일반 주문이나 조건주문의 만들기나 취소 한 건의 내용을 검증하고 정리한다. 읽기만 하고 주문을 넣지 않는다. 모델이 부르는 유일한 주문 도구다 |
 | `create_order` | `POST /api/v1/orders` | 승인한 일반 주문 한 건을 넣는다. FINANCIAL/always 다 |
 | `cancel_order` | `POST /api/v1/orders/{orderId}/cancel` | 승인한 대로 주문 한 건을 취소한다. FINANCIAL/always 다 |
+| `create_conditional_order` | `POST /api/v1/conditional-orders`, OCO 면 먼저 `GET /api/v1/prices` | 승인한 조건주문 한 건을 건다. FINANCIAL/always 다 |
+| `cancel_conditional_order` | `GET /api/v1/conditional-orders/{conditionalOrderId}` 뒤 `DELETE` 같은 경로 | 원주문이 준비 때와 같을 때만 조건주문 한 건을 취소한다. FINANCIAL/always 다 |
 
 계좌 데이터(보유, 잔고, 주문)도 `READ` 다. 연결이 붙은 에이전트는 주인만 쓰고, 메일 본문을 `READ` 로 둔 Gmail 플러그인과 같은 판단이다. 먼저 살펴보기와 예약 작업이 계좌를 읽는다.
 
@@ -176,7 +178,7 @@ depth 0/1/2와 parentSectorId를 보존하고 대분류의 parentSectorId와 상
 
 `list_conditional_orders`는 `status=OPEN/CLOSED`와 선택 `symbol`, `cursor`, `limit`를 받는다. 두 상태 모두 기본 20건, 최대 100건의 한 페이지만 반환한다. `result.conditionalOrders`, `nextCursor`, `hasNext`를 보존하며 다음 페이지는 받은 cursor로 별도 호출한다.
 `get_conditional_order`는 목록에서 받은 불투명 `conditionalOrderId`만 받는다. C0·DEL·C1 제어문자, 점 경로, percent 인코딩, 경로 구분자와 URL 주입을 인증 HTTP 전에 거절한다. 계좌, token, URL은 caller가 지정하지 못하며 현재 연결의 env 계좌만 사용한다.
-SINGLE/OCO/OTO, STOP/PROFIT_RATE와 최상위·leg 상태를 구분한다. HOLDING이나 CANCELED인 leg를 최상위 상태로 바꾸지 않는다. nullable 가격과 `second=null`, 없는 `expireDate`와 decimal 문자열을 보존한다. `targetProfitRate="10.5"`는 10.5%다. WATCHING은 체결 완료를 뜻하지 않는다. 조건주문 생성·수정·취소와 WebSocket은 지원하지 않는다.
+SINGLE/OCO/OTO, STOP/PROFIT_RATE와 최상위 상태와 leg 상태를 구분한다. HOLDING이나 CANCELED인 leg를 최상위 상태로 바꾸지 않는다. nullable 가격과 `second=null`, 없는 `expireDate`와 decimal 문자열을 보존한다. `targetProfitRate="10.5"`는 10.5%다. WATCHING은 체결 완료를 뜻하지 않는다. 조회 도구는 읽기만 한다. 만들기와 취소는 `prepare_trade` 와 승인 카드로 하고, 정정과 WebSocket은 지원하지 않는다.
 
 조건조회 결과는 공식 schema의 알려진 필드만 반환한다. 최상위와 leg, 중첩 배열의 확장 키는 제거하며 서비스가 추가한 정보는 누락될 수 있다. 공식 필드의 unknown enum 값은 보존한다. 지원하지 않는 객체 schema는 원문을 반환하지 않고 전체 오류로 거절한다. metadata는 현재 `{}`이며 upstream metadata를 그대로 노출하지 않는다. 계좌번호 표시는 기존 `list_accounts`의 끝 네 자리 마스킹을 따른다.
 
@@ -280,7 +282,7 @@ GET이 429로 거절되면 같은 그룹의 큐에서 최소 1초 기다려 한 
 ## 서버와 검사
 
 `src/server.ts` 가 stdio MCP 서버이고 `dist/tossinvest-mcp.js` 로 묶는다. 생성 entry는 Git에서 추적하지 않고 테스트와 배포 묶음 생산 때 소스에서 빌드한다. 검사는 `tests/` 에서 로컬 HTTP 대역으로 돈다. 실제 서비스에 닿지 않는다.
-공식 JSON fixture의 operation 가운데 연결한 것은 `CURRENT_OPERATIONS` 가 갖는다(인증 하나와 조회 GET). MCP 도구는 조회 READ 도구와 준비 도구 하나, 실행 도구 둘, 여러 조회를 묶은 브리핑 줄 도구 하나다. `getStocks`를 사용하는 `get_quotes`와 `get_stocks`, `getSellableQuantity`를 공유하는 두 도구는 고유 operation으로 한 번만 센다. 일반 주문 생성과 취소 둘을 등록했고 정정과 조건주문 쓰기 넷, 투자자별 매매 랭킹(`getInvestorTradingRankings`)은 등록하지 않았다. `connectors/tossinvest/scripts/generate-contract.ts --check`가 원문 고정 계약의 재현성을 검사한다.
+공식 JSON fixture의 operation 가운데 연결한 것은 `CURRENT_OPERATIONS` 가 갖는다(인증 하나와 조회 GET). MCP 도구는 조회 READ 도구와 준비 도구 하나, 실행 도구 넷, 여러 조회를 묶은 브리핑 줄 도구 하나다. `getStocks`를 사용하는 `get_quotes`와 `get_stocks`, `getSellableQuantity`를 공유하는 두 도구는 고유 operation으로 한 번만 센다. 일반 주문과 조건주문의 생성과 취소 넷을 등록했고 두 정정과 투자자별 매매 랭킹(`getInvestorTradingRankings`)은 등록하지 않았다. `connectors/tossinvest/scripts/generate-contract.ts --check`가 원문 고정 계약의 재현성을 검사한다.
 도구와 고유 operation은 다른 수치다. coverage 테스트는 모든 도구와 한국, 미국 시장 일정을 호출해 인증 한 번과 조회마다 한 번씩을 받는다. `getStocks`와 `getSellableQuantity`는 여러 도구가 공유한다.
 
 SDK 설명과 manifest의 tools.description은 모든 도구에서 같은 평문이다. 설명은 표시 정보이며 위험도와 승인 정책과 분리된다. 설명을 넣은 manifest의 운영 설치는 새 reader가 실제 plugin에 로드된 것을 확인한 뒤 진행한다.
@@ -321,7 +323,7 @@ WTS 에서 허용 IP 를 고친 뒤 외부 서비스 연결 화면에서 연결 
 **소유자가 2026-10-13 에 개방을 승인했고 개방 PR 이 머지됐다.**
 금융 실행 전체를 켜고 끄는 설정(kill switch)은 두지 않는다. 개방 PR 의 머지가 곧 개방이었다.
 운영에 keyed hash key 파일과 허용 목록을 넣기 전에는 주문이 거절된다. key 파일이 운영의 마지막 잠금이다.
-첫 개방 대상은 일반 주문의 `create_order` 와 `cancel_order` 다. `modify_order` 와 조건주문 세 쓰기는 열지 않았다.
+첫 개방 대상은 일반 주문의 `create_order` 와 `cancel_order` 였다. 2026-12-04 에 조건주문의 `create_conditional_order` 와 `cancel_conditional_order` 를 같은 준비 도구로 열었다([ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 의 개정 절). `modify_order` 와 `modify_conditional_order` 는 열지 않았다.
 
 | 조건 | 무엇을 보장하는가 | 지금 |
 | --- | --- | --- |
@@ -405,9 +407,9 @@ key 파일 설정을 비우거나 허용 목록을 비우면 새 준비, 대기 
 ## 토스증권 REST 전체 지원
 
 목표는 공식 REST의 정상 기능을 MCP 사용자에게 모두 제공하는 것이다. WebSocket 연결, 구독, 실시간 사건은 범위 밖이다.
-현재 READ 도구가 등록한 조회 GET 과 내부 인증의 공식 결과와 페이지를 지원한다. 고정한 fixture 의 operation 계약을 모두 생성했고, 일반 주문 생성과 취소 둘을 등록했으며 정정과 조건주문 쓰기 넷, 투자자별 매매 랭킹은 등록하지 않았다(투자자별 매매 랭킹은 [거래내역 스펙](../tossinvest-transactions/spec.md)의 DECISION8). READ 조회 추가가 금융 실행 허용을 뜻하지 않는다.
+현재 READ 도구가 등록한 조회 GET 과 내부 인증의 공식 결과와 페이지를 지원한다. 고정한 fixture 의 operation 계약을 모두 생성했고, 일반 주문과 조건주문의 생성과 취소 넷을 등록했으며 두 정정과 투자자별 매매 랭킹은 등록하지 않았다(투자자별 매매 랭킹은 [거래내역 스펙](../tossinvest-transactions/spec.md)의 DECISION8). READ 조회 추가가 금융 실행 허용을 뜻하지 않는다.
 종목 참조 도구 `get_stocks`, `list_stocks`, `get_stock_warnings`는 production 서버에 등록되어 있다. `getStocks`는 기존 `get_quotes`와 공유하므로 고유 operation 증가분은 `listStocks`, `getStockWarnings` 두 개다. 전체 목록은 7개 시장과 선택 필터를 지원하며 페이지 없이 전량을 반환한다. 유의사항의 exchange는 상장 시장 market과 구분하고 빈 배열과 미존재 오류를 구분한다. 이 세 도구도 READ/none이며 SDK의 readOnlyHint는 참이다.
-일반 주문 생성과 취소 도구는 등록했고 모델은 준비 도구만 본다. 아래 표에서 `미연결` 로 남은 이름은 구현할 도구의 계약이며 등록 완료를 뜻하지 않는다.
+일반 주문과 조건주문의 생성과 취소 도구는 등록했고 모델은 준비 도구만 본다. 아래 표에서 `미연결` 로 남은 이름은 구현할 도구의 계약이며 등록 완료를 뜻하지 않는다.
 
 ### 공식 기준과 완료 조건
 
@@ -495,10 +497,10 @@ schema 위반은 명확한 오류로 끝내며 누락을 null로 바꾸거나 �
 | `getOrder` | `get_order` | READ/none; ORDER_HISTORY | 구현 | 일반주문 |
 | `modifyOrder` | `modify_order` | FINANCIAL/always; ORDER | 미연결 | 일반주문 |
 | `cancelOrder` | `cancel_order` | FINANCIAL/always; ORDER | 구현 | 일반주문 |
-| `createConditionalOrder` | `create_conditional_order` | FINANCIAL/always; CONDITIONAL_ORDER | 미연결 | 조건주문 |
+| `createConditionalOrder` | `create_conditional_order` | FINANCIAL/always; CONDITIONAL_ORDER | 연결 | 조건주문 |
 | `getConditionalOrders` | `list_conditional_orders` | READ/none; CONDITIONAL_ORDER_HISTORY | 구현 | 조건 조회 |
 | `getConditionalOrder` | `get_conditional_order` | READ/none; CONDITIONAL_ORDER_HISTORY | 구현 | 조건 조회 |
-| `cancelConditionalOrder` | `cancel_conditional_order` | FINANCIAL/always; CONDITIONAL_ORDER | 미연결 | 조건주문 |
+| `cancelConditionalOrder` | `cancel_conditional_order` | FINANCIAL/always; CONDITIONAL_ORDER | 연결 | 조건주문 |
 | `modifyConditionalOrder` | `modify_conditional_order` | FINANCIAL/always; CONDITIONAL_ORDER | 미연결 | 조건주문 |
 | `getBuyingPower` | `get_buying_power` | READ/none; ORDER_INFO | 기반 구현 | 기반 |
 | `getSellableQuantity` | `get_sellable_quantity` | READ/none; ORDER_INFO | 기반 구현 | 기반 |
@@ -536,7 +538,7 @@ schema 위반은 명확한 오류로 끝내며 누락을 null로 바꾸거나 �
 
 ### 조건주문 REST 쓰기의 구현 보완안
 
-이 절의 SDK 준비와 단일 전송은 테스트 entry 에 구현돼 있다(아래 「조건주문 SDK 와 단일 전송」). 실제 DB producer 왕복은 테스트에서 연결했다(아래 「실제 DB producer 왕복」). 조건주문 쓰기 도구는 운영에 미등록이며 FINANCIAL의 `RISK_NOT_OPEN`, noGrant와 `confirmHighValueOrder=false`를 유지한다.
+이 절의 SDK 준비와 단일 전송은 운영 서버에 만들기와 취소로 등록돼 있고, 테스트 entry 는 정정까지 등록한다(아래 "조건주문 SDK 와 단일 전송"). 실제 DB producer 왕복은 테스트에서 연결했다(아래 "실제 DB producer 왕복"). 실행 도구를 모델이 직접 부르면 FINANCIAL 의 `RISK_NOT_OPEN` 이고 grant 는 없다.
 SDK와 실제 Python 소비자를 loopback에서 검증하는 구현은 실제 DB producer 연결 및 운영 금융 허가와 별개로 완료할 수 있다.
 일반 주문과 조건주문은 같은 ticket·claim을 쓰되 본문과 표시 값을 각각의 엄격한 계약으로 검증한다. 공개 hook·approve를 열거나 새 grant·permit flag를 만들지 않는다.
 
@@ -553,11 +555,11 @@ SDK와 실제 Python 소비자를 loopback에서 검증하는 구현은 실제 D
 | cancelConditionalOrder | DELETE /api/v1/conditional-orders/{conditionalOrderId} | 없음 | 빈 204; JSON 성공 응답을 만들지 않는다 |
 
 모두 Bearer와 `X-Tossinvest-Account`를 사용한다. 계좌 int64는 연결 공개 칸 account와 env의 문자열로 대조한다.
-CREATE의 모델 입력은 symbol/type/quantity/orderType/expireDate/first, 선택 second/confirmHighValueOrder다.
+CREATE의 모델 입력은 symbol/type/quantity/orderType/first, 선택 second/expireDate/confirmHighValueOrder다. expireDate 를 빼면 준비가 KST 오늘부터 달력상 1년 뒤(없는 날은 그 달 말일)를 넣고 normalization 맨 끝에 `{field: expireDate, before: null, after}` 를 남긴다.
 MODIFY는 conditionalOrderId/type/quantity/orderType/expireDate/first, 선택 second/confirmHighValueOrder다. 부분 patch가 아니라 전체 재설정이다.
 CANCEL의 모델 입력은 conditionalOrderId 하나다. 나머지 키, 모델 clientOrderId·scope·expected 값은 거절한다.
 본문에서 scope·currency·market·현재 원주문을 제거한다. CREATE만 prepare에서 UUID clientOrderId를 한 번 만들고 MODIFY는 symbol/clientOrderId를 보내지 않는다.
-confirmHighValueOrder는 입력 false만 허용하고 본문은 false를 명시한다. 금액 orderAmount와 일반 주문 timeInForce는 세 operation 모두 허용하지 않는다.
+confirmHighValueOrder 는 CREATE 만 true 를 받는다. true 면 실행 원문에 남고 표시 블록에 동의 경고(`consent`)가 있어야 준비가 통과하며 본문에 true 를 보낸다. 그 밖은 실행 원문에 없고 본문은 false 를 명시한다. MODIFY 는 false 만 받는다. 금액 orderAmount와 일반 주문 timeInForce는 세 operation 모두 허용하지 않는다.
 
 quantity는 주 단위이며 양의 1~30자 decimal 문자열이다. KR/US 모두 공식 decimal 계약을 적용한다. 조건 quantity에는 KR 정수 제한을 추가하지 않는다. 일반 주문의 소수 수량 시간 제한을 조건주문 규칙으로 복사하지 않는다.
 first/second의 쓰기 leg는 orderSide와 triggerPrice, LIMIT일 때 orderPrice만 받는다. 가격은 양의 decimal 문자열이며 숫자·지수·공백·부호는 거절한다.
@@ -618,25 +620,18 @@ Python RESERVED와 Spring RESERVED_SCOPE_NAMES는 다음 전체 집합으로 같
 
 | operation | 순서대로 넣는 경로 |
 | --- | --- |
-| 공통 접두 필드 | operation, userId, connectionId, tool, account_seq, market, currency |
+| 공통 접두 필드 | operation, userId, connectorId, tool, account_seq, market, currency |
 | CREATE | 공통 뒤 symbol, type, quantity, orderType, expireDate, first, first.orderSide, first.triggerPrice, first.orderPrice, second, second.orderSide, second.triggerPrice, second.orderPrice |
 | MODIFY | 공통 뒤 conditionalOrderId, type, quantity, orderType, expireDate, first, first.orderSide, first.triggerPrice, first.orderPrice, second, second.orderSide, second.triggerPrice, second.orderPrice |
 | CANCEL | 공통 뒤 conditionalOrderId |
 
-market은 실행의 StockInfo.market 원문이다. symbol과 decimal은 위 canonical 값이며 userId/connectionId는 양의 정수의 10진 문자열이다.
-LP(s)는 UTF-8 byte 길이의 ASCII 10진수, `:`, UTF-8(s)를 차례로 붙인 값이다. 해시 원문은 LP(`fos-conditional-intent-v1`) 뒤 각 경로마다 경로의 LP와 value를 붙인 바이트다. 구분자·BOM·개행을 더하지 않는다.
+market은 실행의 StockInfo.market 원문이다. symbol과 decimal은 위 canonical 값이며 userId는 양의 정수의 10진 문자열, connectorId 는 플러그인 id 다.
+LP(s)는 UTF-8 byte 길이의 ASCII 10진수, `:`, UTF-8(s)를 차례로 붙인 값이다. 해시 원문은 LP(`fos-conditional-intent-v2`) 뒤 각 경로마다 경로의 LP와 value를 붙인 바이트다. 구분자, BOM, 개행을 더하지 않는다.
 value는 문자열이면 `S`+LP(value), 부재면 `A`, null이면 `N`, 존재하는 first/second 객체면 `O`다. 부재 객체의 하위 경로도 각각 A다. 쓰기 입력의 null은 검증에서 거절하되 인코딩 A/N을 혼동하지 않는다.
 clientOrderId와 expected_conditional_order는 의도에 넣지 않는다. 원주문과 generated UUID를 바꾸어 UNKNOWN 충돌을 우회할 수 없어야 한다.
 
-공통 known hash 입력은 operation=CREATE, userId=1, connectionId=2, tool=create_conditional_order, account_seq=1234, market=NASDAQ, currency=USD, symbol=AAPL, type=SINGLE, quantity=1, orderType=MARKET, expireDate=2026-10-12, first={orderSide:BUY,triggerPrice:100}, second 부재다. first.orderPrice와 second 하위 값은 A다.
-아래 값은 독립 Python 계산의 expected이며 미래 Java 실행 증거가 아니다.
-
-| vector | expected SHA-256 |
-| --- | --- |
-| KEY-AAPL | 76499167ff1329a07ededd73d5cb9f9508f787b079053d9a4e4bebd17ce8f332 |
-| KEY-MSFT: symbol만 MSFT | b004ccf50aea679e139c997826e79955cca0f6b91a762f5cce1adbb003e96dda |
-| KEY-MODIFY: operation=MODIFY, tool=modify_conditional_order, symbol 대신 conditionalOrderId=cond-1 | 8c57876cd9da4fd1f23cb283b3125947d1fdbbc49bbf1c85ec480ca96d8e77bf |
-| KEY-CANCEL: operation=CANCEL, tool=cancel_conditional_order, conditionalOrderId=cond-1 | 918d32df5f532d4e22cca7404487c8b15f7122f1707483415b082bb0a1f66fca |
+공통 known hash 입력은 operation=CREATE, userId=1, connectorId=demo-financial, tool=create_conditional_order, account_seq=1234, market=NASDAQ, currency=USD, symbol=AAPL, type=SINGLE, quantity=1, orderType=MARKET, expireDate=2026-10-12, first={orderSide:BUY,triggerPrice:100}, second 부재다. first.orderPrice와 second 하위 값은 A다.
+기대값은 공통 vector `test/resources/conditional-snapshot-v1.json` 의 `KEY-` 사례마다 `requestKey` 가 갖는다. Java 의도 키(`ConnectorConditionalSnapshot.requestKey`)가 원본이다(조건주문 스펙 DECISION26).
 
 Python/Java는 같은 원문 바이트와 expected를 검사한다. aapl→AAPL, 001.00→1, 00100.00→100은 KEY-AAPL과 같고 다른 symbol·대상 ID·operation은 달라야 한다. UTF-8 다중 byte 길이와 A/N 차이도 검사한다.
 실제 producer의 사용자 잠금 아래 conflicts로 PENDING/EXECUTING/UNKNOWN 중복을 검증하는 것은 실제 DB 통합의 완료 조건이다. clientOrderId 또는 expected만 바꾼 같은 의도는 차단하고 다른 종목은 차단하지 않는다.
@@ -685,10 +680,13 @@ cold auth·429 대기로 prepare 응답 읽기가2초를 넘거나1 MiB 초과 �
 | CREATE/MODIFY | 415 | unsupported-content-type | 개요 JSON 본문 오류 |
 | CREATE/MODIFY | 422 | duplicate-conditional-order, condition-already-met | operation422 + 개요 조건주문 명시 코드 |
 | CREATE | 422 | idempotency-key-conflict | 개요 조건주문 생성의 clientOrderId 충돌 |
+| MODIFY | 422 | modify-restricted | 1.2.31 operation422 |
+| MODIFY/CANCEL | 409 | already-processing | 1.2.31 operation409. 조건주문 상태가 바뀌어 바꾸지 못함 |
 
 422의 나머지 일반주문 전용/적용 범위 미확정 코드는 조건 allowlist에 복사하지 않는다. 이는 REST 본문 지원 범위를 줄이는 제한이 아니라 결과가 불확실할 때 재전송을 막는 분류다.
 ErrorResponse.error의 requestId/message/code 문자열과 선택 data의 object/null 계약을 공식 parser로 검사한다. HTTP만 같고 code가 다르거나 envelope가 불량이면 UNKNOWN이다.
-모르는 code·409 처리 중·429·5xx·timeout·본문 읽기 실패·불량 2xx/204는 UNKNOWN이다. allowlist 인증 거절이어도 금융 응답 뒤 auth 재발급·금융 재전송은0회다.
+모르는 code, 429, 5xx, timeout, 본문 읽기 실패, 불량 2xx/204는 UNKNOWN이다. 공식 1.2.31 이 더한 정정과 취소의 409 `already-processing`(조건주문 상태가 바뀌어 바꾸지 못함)과 정정의 422 `modify-restricted` 는 확인된 거절이라 FAILED 다(조건주문 스펙 DECISION30). 목록 밖의 409 는 UNKNOWN 이다. 일반 주문의 409 `already-processing` 은 UNKNOWN 으로 둔다.
+확인된 거절은 `TOSSINVEST_ORDER_REJECTED`, 인증과 권한 거절은 다시 연결하라는 선언 코드로 돌려준다. 공식 오류 형식이면 FAILED 든 UNKNOWN 이든 토스의 code 와 설명을 `upstream` 으로 함께 전한다. allowlist 인증 거절이어도 금융 응답 뒤 auth 재발급과 금융 재전송은 0회다.
 CREATE의 clientOrderId 누락/null은 공식상 성공이며 존재하면 보낸 UUID와 같아야 한다. MODIFY는 새 conditionalOrderId만 요구한다. 설명에 언급된 type을 응답 필수 필드로 발명하지 않는다.
 UNKNOWN은 자동 재실행·ticket 재발급·UUID 교체를 하지 않는다. 실제 producer의 동일 의도 PENDING/EXECUTING/UNKNOWN 충돌 차단을 재사용하고 supersedes_unknown_action_id는 NULL로 유지한다.
 
@@ -703,7 +701,7 @@ UNKNOWN은 자동 재실행·ticket 재발급·UUID 교체를 하지 않는다. 
 각 관심사는 설계·구현·회귀를 함께 담은 독립 PR이며 운영 변경 1500줄 상한과 파일 길이를 지킨다. 계획만 PR로 올리지 않는다.
 모든 관심사는 먼저 실패하는 회귀를 확인하고 같은 커밋에서 구현과 성공 증거를 남긴다. 직접 수신 counter는 auth POST/prepare GET/claim POST/금융 POST/DELETE로 나눈다.
 변조·숫자 decimal·null/부재 변경·C0/C1/Cs·만료·revision/owner/profile/manifest 변경·철회·replay는 금융 0회다. 429/5xx/끊김/불량 성공의 UNKNOWN과 추가 전송 0회를 실패 주입으로 확인한다.
-운영 server/manifest의 조건주문 쓰기 도구 0개, 착수 당시 main의 READ 합집합, noGrant와 RISK_NOT_OPEN을 회귀로 지킨다.
+운영 server/manifest 에 조건주문 정정 도구가 없는 것, 착수 당시 main의 READ 합집합, noGrant와 RISK_NOT_OPEN을 회귀로 지킨다.
 실계좌·실토큰·거래·배포는 세 관심사 모두 범위 밖이다. mock 성공을 운영 거래나 공개 승인 E2E 완료로 보고하지 않는다.
 
 ### 조건주문 snapshot 소비 계약
@@ -843,9 +841,9 @@ ClaimResponse·codec·claims·MVC 테스트와 직접 대조하지만 실제 서
 
 ### 조건주문 SDK 와 단일 전송
 
-`conditional-tools.ts` 의 `registerConditionalTradingTools` 가 `prepare_conditional_trade` 와 `create_conditional_order`, `modify_conditional_order`, `cancel_conditional_order` 를 등록한다.
-테스트 entry `tests/fixtures/conditional-entry.ts` 만 이 함수를 부른다. 운영 `createTossinvestServer` 와 `assistant.json` 의 금융 도구 목록은 바꾸지 않았다.
-테스트 원본의 단일 생산자는 `conditional-entry.ts --generate` 이고, 그 사본만 준비 도구를 READ, 세 쓰기를 FINANCIAL/always 로, `execution_guard.kinds` 를 `CONDITIONAL` 로 선언한다.
+`trading-tools.ts` 의 `registerTradingTools` 가 준비 도구 `prepare_trade` 하나와 실행 도구들을 등록하고, 조건주문 실행 도구 하나는 `conditional-tools.ts` 의 `registerConditionalTool` 이 맡는다. 승인 권한은 env 를 지우며 꺼내므로 이 함수가 한 번만 꺼내 모든 실행 도구가 함께 쓴다.
+운영 `createTossinvestServer` 는 일반 주문과 조건주문의 만들기와 취소를 등록하고 `assistant.json` 이 같은 넷을 선언한다. 테스트 entry `tests/fixtures/conditional-entry.ts` 는 조건주문 세 쓰기(정정 포함)를 등록한다.
+테스트 원본의 단일 생산자는 `conditional-entry.ts --generate` 이고, 그 사본은 운영 보호 선언에서 실행 도구만 조건주문 세 쓰기로 바꾼다.
 
 | 파일 | 맡는 일 |
 | --- | --- |
@@ -864,7 +862,7 @@ ClaimResponse·codec·claims·MVC 테스트와 직접 대조하지만 실제 서
 ### 실제 DB producer 왕복
 
 실제 `ConnectorFinancialProducer.request` 와 `ConnectorFinancialApproval.approve`, Spring claim HTTP 의 서명 인증과 `consumeTicket`, 실제 Python 준비·실행 처리기, 조건 SDK bundle 을 잇고 금융 목적지만 loopback 대역으로 둔다.
-승인 caller 는 테스트가 producer 를 직접 부른다. 공개 hook·approve API 를 지나는 E2E 가 아니고, 운영 `assistant.json` 에는 조건주문 쓰기 도구가 없다.
+승인 caller 는 테스트가 producer 를 직접 부른다. 설치 원본은 운영 `assistant.json` 에 테스트용 정정 도구를 더한 것이다. 공개 정책 판정에서 시작하는 만들기와 취소 왕복도 같은 테스트가 본다.
 
 | 파일 | 맡는 일 |
 | --- | --- |
@@ -923,7 +921,7 @@ caller의 계좌, token, URL과 추가 인자도 HTTP 0회로 거절한다. 통�
 
 종목 참조·섹터·조건주문 조회·랭킹과 지표·주문 상세와 수수료·국내 수급 통계를 같은 production 서버에 등록한다.
 기존 시세와 시장 조회, 계좌 조회의 입력·페이지·오류 계약을 유지한다. `getStocks`와 `getSellableQuantity`의 공유 호출은 중복 operation으로 세지 않는다.
-조회 GET 34개는 공식 REST의 모든 GET이며 나머지 POST 6개 가운데 일반 주문 생성과 취소는 등록했고 정정과 조건주문 쓰기 넷은 별도 구현 대상이다.
+조회 GET 34개는 공식 REST의 모든 GET이며 나머지 POST 6개 가운데 일반 주문과 조건주문의 생성과 취소는 등록했고 두 정정은 등록하지 않는다.
 
 조건조회, 랭킹·시장 지표, 주문 상세·수수료와 통계는 검증 뒤 공용 `officialFields(value, schema)`로 공식 알려진 필드를 투영한다.
 조건조회의 nullable·ref·allOf와 통계의 설명 전용 result 구체화, 정확한 ref/null 두 분기 계약을 함께 사용한다.

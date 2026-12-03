@@ -1,7 +1,7 @@
 import { operationFor, type Operation } from "./api-contract.ts";
 import { TossinvestError } from "./errors.ts";
-import type { Exchange } from "./transport.ts";
-import { reject, UNKNOWN } from "./trading-body.ts";
+import { apiErrorCode, type Exchange } from "./transport.ts";
+import { reject, REJECTED, UNKNOWN } from "./trading-body.ts";
 
 const IDS = [
   "createConditionalOrder",
@@ -13,8 +13,10 @@ const WRITES = ["createConditionalOrder", "modifyConditionalOrder"] as const;
 const TARGETED = ["modifyConditionalOrder", "cancelConditionalOrder"] as const;
 
 /**
- * 1.2.24 operation 응답과 공식 개요의 HTTP/code 표를 함께 대조한 명백한 거절이다.
+ * 1.2.31 operation 응답과 공식 개요의 HTTP/code 표를 함께 대조한 명백한 거절이다.
  * 같은 status 라도 이 표에 없는 code 와 불량 envelope 는 UNKNOWN 이다. 422 전체를 FAILED 로 보지 않는다.
+ * 정정과 취소의 409 `already-processing` 은 조건주문 상태가 바뀌어 바꾸지 못했다는 거절이다(spec DECISION30).
+ * 일반 주문의 같은 코드는 결과 모름으로 둔다.
  */
 const REJECTIONS: Array<[readonly string[], number, string[]]> = [
   [ALL, 400, ["invalid-request", "account-header-required"]],
@@ -38,6 +40,8 @@ const REJECTIONS: Array<[readonly string[], number, string[]]> = [
   [WRITES, 415, ["unsupported-content-type"]],
   [WRITES, 422, ["duplicate-conditional-order", "condition-already-met"]],
   [["createConditionalOrder"], 422, ["idempotency-key-conflict"]],
+  [["modifyConditionalOrder"], 422, ["modify-restricted"]],
+  [TARGETED, 409, ["already-processing"]],
 ];
 
 /** 조건주문 쓰기 세 경로인지 본다. 나머지 금융 경로는 일반 주문 분기가 맡는다. */
@@ -57,6 +61,12 @@ export function conditionalOperation(method: string, path: string): Operation {
 
 /** 공식 ErrorResponse.error 의 requestId/message/code 문자열과 선택 data 의 object/null 계약이다. */
 function errorEnvelope(data: any): string | null {
+  return officialError(data)?.code ?? null;
+}
+
+function officialError(
+  data: any,
+): { code: string; message: string; data?: object } | null {
   const error = data?.error;
   if (
     data === null ||
@@ -72,7 +82,7 @@ function errorEnvelope(data: any): string | null {
     )
   )
     return null;
-  return error.code;
+  return { code: error.code, message: error.message, data: error.data };
 }
 
 export function conditionalRejected(
@@ -100,12 +110,33 @@ export function conditionalResult(
   operationId: string,
   response: Exchange,
 ): any {
-  if (!response.ok)
+  if (!response.ok) {
+    // 확인된 거절만 FAILED 다. 인증과 권한 거절은 다시 연결하라는 코드로, 나머지는 거절 코드로 돌려준다.
+    // 공식 오류 형식이면 토스의 code 와 설명을 결과 모름에도 함께 전한다(spec DECISION30). 모양과 길이는 Control Plane 이 다시 본다.
+    const error = officialError(response.data);
+    const code = conditionalRejected(
+      operationId,
+      response.status,
+      response.data,
+    )
+      ? response.status === 401 ||
+        response.status === 403 ||
+        error?.code === "account-not-found"
+        ? apiErrorCode(response)
+        : REJECTED
+      : UNKNOWN;
     throw new TossinvestError(
-      conditionalRejected(operationId, response.status, response.data)
-        ? "TOSSINVEST_INVALID_INPUT"
-        : UNKNOWN,
+      code,
+      undefined,
+      error
+        ? {
+            code: error.code,
+            message: error.message,
+            data: error.data ?? undefined,
+          }
+        : undefined,
     );
+  }
   if (operationId === "cancelConditionalOrder") {
     if (response.status === 204 && response.empty) return {};
     throw new TossinvestError(UNKNOWN);

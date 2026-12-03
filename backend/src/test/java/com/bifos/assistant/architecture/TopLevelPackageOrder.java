@@ -30,6 +30,7 @@ final class TopLevelPackageOrder extends ArchCondition<JavaClass> {
         "user",
         "browser",
         "notification",
+        "deploy",
         "model",
         "agent",
         "skill",

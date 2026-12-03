@@ -1,5 +1,7 @@
 package com.bifos.assistant.subscription.application;
 
+import com.bifos.assistant.agent.application.dto.PrivateAgentCreated;
+import com.bifos.assistant.agent.application.port.AgentProfileCredentials;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -13,6 +15,7 @@ import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.subscription.config.SubscriptionProperties;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
@@ -26,12 +29,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * 개인 구독 토큰을 에이전트 profile 에 쓰고 지운다(Claude 구독 설계 「토큰 반영」, 스펙 REQ4, REQ11, REQ12).
@@ -50,7 +55,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class ProviderCredentialReflector {
+public class ProviderCredentialReflector implements AgentProfileCredentials {
 
     private final ProviderCredentialStore store;
     private final ProviderCredentialRepository credentialRows;
@@ -63,6 +68,59 @@ public class ProviderCredentialReflector {
     private final AgentCredentialLocks locks;
     private final BackgroundTasks backgroundTasks;
     private final SubscriptionProperties properties;
+
+
+    @Override
+    public <T> T locked(Long agentId, Supplier<T> work) {
+        return locks.with(agentId, work);
+    }
+
+
+    @Override
+    public void clearWhileIdle(Agent agent) {
+        if (agent.runtime() != RuntimeKind.HERMES || agent.hermesProfile() == null || agent.ownerUserId() == null) {
+            return;
+        }
+        List<ProviderCredential> items = store.read(agent.ownerUserId()).items();
+        if (items.isEmpty()) {
+            return;
+        }
+        if (executions.existsByAgentIdAndStatus(agent.id(), ExecutionStatus.RUNNING)) {
+            throw new ApiException(ErrorCode.AGENT_BUSY, "retry after the agent finishes running");
+        }
+        for (ProviderCredential item : items) {
+            hermes.deleteCredential(agent.hermesProfile(), item.provider());
+        }
+        modelOptions.invalidate(agent);
+    }
+
+
+    @TransactionalEventListener
+    public void onPrivateAgentCreated(PrivateAgentCreated event) {
+        backgroundTasks.start("subscription-credential-new-agent", () -> {
+            try {
+                locks.with(event.agentId(), () -> {
+                    reflectNewAgent(event.agentId());
+                    return null;
+                });
+            } catch (RuntimeException ex) {
+                log.warn("새 에이전트에 개인 구독 토큰을 반영하지 못했다 agent={} kind={}", event.agentId(), ex.getClass().getSimpleName());
+            }
+        });
+    }
+
+
+    private void reflectNewAgent(Long agentId) {
+        Agent agent = agents.findById(agentId).orElse(null);
+        if (agent == null || agent.isDeleted() || agent.visibility() != AgentVisibility.PRIVATE || agent.ownerUserId() == null) {
+            return;
+        }
+        for (ProviderCredential item : store.read(agent.ownerUserId()).items()) {
+            if (item.state().usable()) {
+                declarations.find(item.provider()).ifPresent(declaration -> reflectLocked(agentId, item.provider(), declaration));
+            }
+        }
+    }
 
 
     /**
