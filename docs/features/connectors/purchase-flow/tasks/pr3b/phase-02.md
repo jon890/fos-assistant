@@ -25,6 +25,9 @@
 - 옵션 칸은 판매처들의 묶음 이름별로 합치고 값은 이름별로 합친다(설계 DECISION7). 미리 고른 값(`defaults.options`)은 그 글과 같은 값이 있는 묶음에 고른다. 값이 하나뿐인 묶음은 그 값을 고른다. 나머지는 비워 두고 단추를 끈다.
 - 옵션을 모르거나 배송비를 모르는 판매처는 단추 없이 가격과 링크만 보인다(설계 DECISION8). 바로 살 수 없는 판매처(`others`)도 같다.
 - 수명은 서버 시각 `expiresAt` 이다. 그 시각에 다시 그려 단추를 끄고 "다시 찾아 달라고 말씀해 주세요" 를 보인다. 서버가 `EXPIRED` 로 줘도 같다.
+- 고른 옵션의 추가 금액을 읽지 못했으면(`extra_krw` 가 `null`) "옵션 추가 금액은 주문서에서 확인돼요" 를, `regional_extra` 인 판매처에는 "지역 추가 배송비 별도" 를 보인다(설계 "예상 합계").
+- 고르기 본문의 `seller` 는 원문 `sellers` 의 0부터 시작하는 번호다(`OfferChoice`).
+- 고른 뒤 승인 줄이 아직 없는 카드(`CHOSEN`, `actionId` 없음)는 서버가 같은 값으로 다시 열기를 받는다. 카드에 "승인 카드 다시 열기" 를 둔다.
 - 사진은 `referrerPolicy="no-referrer"` 로 그리고 읽지 못하면 자리를 비운다. 화면은 서비스 이름을 모른다.
 - 카드가 떠도 옆 패널을 열지 않는다(스펙 DECISION10).
 
@@ -52,7 +55,8 @@
 ### 4. 이 phase 를 검증하는 테스트
 
 - `web/test/unit/product-offer.test.ts`: `test/resources/offer-total-v1.json` 의 모든 사례가 `offerTotal` 과 같다. 합친 옵션 칸, 미리 고른 값.
-- `web/test/node/product-offer-route.test.ts`: `safeOffer` 가 계약 밖 칸을 버리고, 원문 모양이 틀린 카드(판매처 0곳, `http` 사진)를 버린다.
+- `web/test/node/product-offer-route.test.ts`: `safeSnapshot` 이 `test/resources/offer-snapshot-v1.json` 의 모든 사례에서 Control Plane 과 같은 판정을 낸다. `safeOffer` 가 계약 밖 칸을 버리고, `safeChoiceBody` 가 금액 칸을 버리고 틀린 본문을 거절한다.
+- `tasksFor` 의 일찍 끝나는 조건에 카드를 더한다.
 
 ## 검증
 

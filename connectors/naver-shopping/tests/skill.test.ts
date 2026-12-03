@@ -46,9 +46,12 @@ test("그만 찾은 때와 까닭을 답에 쓰게 한다", () => {
   expect(SKILL).toContain("그만 찾은 까닭");
 });
 
-test("사겠다고 하면 상품 고르기 카드를 띄우고, 카드를 만들지 못했을 때만 주문서 준비로 이어 간다", () => {
+test("사겠다고 하면 상품 고르기 카드를 띄우고 지난 구매가, 미리 고른 값, 가격비교 주소를 넣는다", () => {
   expect(SKILL).toContain("사겠다고 하면 상품 고르기 카드를 띄운다");
   expect(SKILL).toContain("상품 고르기 카드(`prepare_offer`)를 한 번 부른다");
-  expect(SKILL).toContain("그때만 주문서 준비로 이어 간다");
+  expect(SKILL).toContain("`last_purchase` 에 그 주문의 `{amount_krw, paid_at}`");
+  expect(SKILL).toContain("`defaults` 에 넣는다");
+  expect(SKILL).toContain("`compare_url` 에 그 주소");
+  expect(SKILL).toContain("주문서 준비(`prepare_checkout`)는 부르지 않는다");
   expect(MANIFEST.tools.prepare_offer).toBeDefined();
 });

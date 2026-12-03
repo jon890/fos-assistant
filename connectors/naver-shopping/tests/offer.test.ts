@@ -5,6 +5,7 @@ import { checkOfferInput, prepareOffer, type OfferDeps } from "../src/offer.ts";
 import { MissingFields } from "../src/parse-product.ts";
 import type { StoreRead } from "../src/product-read.ts";
 import { BROWSER_URL_ENV } from "../src/session.ts";
+import { validOffer } from "./offer-shape.ts";
 
 /**
  * 상품 고르기 카드 도구(purchase-flow 설계 「PR3 상품 고르기 카드」). 탭 읽기를 바꿔 끼워 판매처마다 다시 읽은 값으로 카드 원문을
@@ -16,13 +17,21 @@ const B = "https://smartstore.naver.com/b/products/2";
 const C = "https://brand.naver.com/c/products/3";
 const CATALOG = "https://search.shopping.naver.com/catalog/7";
 
-/** 대시보드와 Control Plane 이 같은 사례 표로 보는 키다. 사례 표의 첫 사례에서 꺼낸다. */
-const SAMPLE = JSON.parse(
+/** 대시보드와 Control Plane 이 같은 판정을 내는 사례 표다. */
+const CASES = JSON.parse(
   readFileSync(
     new URL("../../../test/resources/offer-snapshot-v1.json", import.meta.url),
     "utf8",
   ),
-).cases[0].payload;
+).cases as { name: string; valid: boolean; payload: unknown }[];
+
+test("모양 검사 도우미는 사례 표의 모든 사례에서 대시보드, Control Plane 과 같은 판정을 낸다", () => {
+  for (const item of CASES)
+    expect({ name: item.name, valid: validOffer(item.payload) }).toEqual({
+      name: item.name,
+      valid: item.valid,
+    });
+});
 
 type Product = Partial<StoreRead["product"]>;
 
@@ -118,10 +127,7 @@ test("판매처마다 다시 읽은 값으로 카드 원문을 만들고, 바로
     { read, detail: catalog },
   );
   expect(seen).toEqual([A, B]);
-  expect(Object.keys(offer).sort()).toEqual(Object.keys(SAMPLE).sort());
-  expect(Object.keys(offer.sellers[0]!).sort()).toEqual(
-    Object.keys(SAMPLE.sellers[0]).sort(),
-  );
+  expect(validOffer(offer)).toBe(true);
   expect(offer.title).toBe("합성 두유 24팩");
   expect(offer.image_url).toBe("https://shop-phinf.example.net/a.jpg");
   expect(offer.sellers).toEqual([
@@ -173,6 +179,7 @@ test("옵션을 읽지 못했거나 묶음이 셋을 넘으면 그 판매처는 
     { title: "합성 두유", sellers: [A, B] },
     { read },
   );
+  expect(validOffer(offer)).toBe(true);
   expect(offer.title).toBe("합성 두유 24팩 판매처 이름");
   expect(offer.compare_url).toBeNull();
   expect(offer.image_url).toBeNull();
@@ -193,6 +200,7 @@ test("한 곳을 읽지 못하면 빼고, 한 곳도 읽지 못하면 첫 오류
     { read: some.read },
   );
   expect(offer.sellers.map((seller) => seller.url)).toEqual([B]);
+  expect(validOffer(offer)).toBe(true);
 
   const none = reader({ [A]: missing });
   await expect(
