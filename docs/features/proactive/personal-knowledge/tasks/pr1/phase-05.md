@@ -41,11 +41,11 @@
 
 ### 5. 문서
 
-기능 README(상태 `구현 중`), 기억 README 의 "에이전트가 기억을 남기는 길", "기억의 대체", "관리자가 에이전트의 collection 을 바꿀 때". `node scripts/docs/move-features.ts` 로 영역 목록을 다시 만든다.
+기능 README(상태 `일부 구현`), 기억 README 의 "에이전트가 기억을 남기는 길", "기억의 대체", "관리자가 에이전트의 collection 을 바꿀 때". `node scripts/docs/move-features.ts` 로 영역 목록을 다시 만든다.
 
 ### 6. 테스트
 
-카드 문구를 `web/src/lib/memory-capture-api.ts` 의 순수 함수 `captureHeadline(capture)` 로 두고 `web/test/unit/memory-capture-headline.test.ts` 가 문서 기록 문구와 고치기를 숨기는 판정(`documentCapture`)을 본다. `web/test/unit/tool-label.test.ts`, `web/test/unit/tool-kind.test.ts` 에 두 도구를 더한다.
+카드 문구를 `web/src/lib/memory-capture-headline.ts` 의 순수 함수 `captureHeadline(capture)` 로 두고(node 테스트가 경로 별칭 없이 읽도록 따로 둔다) `web/test/unit/memory-capture-headline.test.ts` 가 문서 기록 문구와 고치기를 숨기는 판정(`documentCapture`)을 본다. `web/test/unit/tool-label.test.ts`, `web/test/unit/tool-kind.test.ts` 에 두 도구를 더한다.
 
 ## 검증
 
@@ -62,6 +62,7 @@ node scripts/docs/move-features.ts
 | `backend/src/main/java/com/bifos/assistant/chat/turn/presentation/ChatDtos.java` | 수정 |
 | `web/src/lib/memory-capture-api.ts` | 수정 |
 | `web/src/components/chat/memory-capture-list.tsx` | 수정 |
+| `web/src/lib/memory-capture-headline.ts` | 신규 |
 | `web/test/unit/memory-capture-headline.test.ts` | 신규 |
 | `web/test/unit/tool-label.test.ts` | 수정 |
 | `web/test/unit/tool-kind.test.ts` | 수정 |
@@ -71,3 +72,6 @@ node scripts/docs/move-features.ts
 | `docs/features/proactive/personal-knowledge/README.md` | 수정 |
 | `docs/features/memory/memory/README.md` | 수정 |
 | `docs/features/proactive/README.md` | 수정 |
+| `docs/features/connectors/connector-policy/README.md` | 수정 (안쪽 도구 목록의 자리) |
+| `docs/adr/ADR-20261203-personal-knowledge.md` | 수정 (구현 범위) |
+| `docs/features/proactive/personal-knowledge/design.md` | 수정 (구현 범위를 README 로) |

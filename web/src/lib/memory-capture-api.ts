@@ -10,7 +10,7 @@ export type MemoryCapture = {
   memoryId: number;
   executionId: number;
   answerExecutionId?: number | null;
-  kind: "CREATED" | "UPDATED" | "PROPOSED";
+  kind: "CREATED" | "UPDATED" | "PROPOSED" | "ARCHIVED";
   status: "ACCEPTED" | "PROPOSED" | "REJECTED";
   title: string;
   content: string;
@@ -20,7 +20,13 @@ export type MemoryCapture = {
   createdAt: string;
   /** 합치기에서 대신한(제안이면 받아들일 때 대신할) 옛 기억 가운데 지금 볼 수 있는 것의 제목이다. 합치기가 아니면 비어 있다. */
   replacedTitles?: string[];
+  /** 개인 지식 문서의 기록이다. 문서는 `/memory` 의 문서 편집이 고치므로 카드에 고치기를 두지 않는다. */
+  document?: boolean;
+  documentKey?: string | null;
+  /** 그 항목이 보관(제안이면 보관 제안)이다. */
+  archive?: boolean;
 };
+
 
 const READ_FAILED = "기억 기록을 읽지 못했어요.";
 const ACT_FAILED = "처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
