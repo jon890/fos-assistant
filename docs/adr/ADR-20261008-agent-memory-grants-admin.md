@@ -1,7 +1,7 @@
 ## ADR-20261008 / agent-memory-grants-admin: 관리자가 에이전트의 Memory collection 을 한 번에 바꾸고, 누가 언제 무엇을 바꿨는지 테이블에 남긴다
 
 - **status**: `accepted` collection 마다의 민감 허용과 `SENSITIVE_CHANGED` 기록은 [ADR-20261103 / memory-sensitivity-removal](ADR-20261103-memory-sensitivity-removal.md) 이 대체한다.
-- **개정(2026-12-03, 사용자 결정)**: `needs` collection 은 관리자가 붙이거나 떼지 않는다. 찾은 모든 에이전트가 늘 받는다. 결정은 [ADR-20261203 / personal-knowledge](ADR-20261203-personal-knowledge.md) 가 갖는다(아직 구현하지 않았다)
+- **개정(2026-12-03, 사용자 결정)**: `knowledge` collection 은 관리자가 붙이거나 떼지 않는다. 찾은 모든 에이전트가 늘 받는다. 결정은 [ADR-20261203 / personal-knowledge](ADR-20261203-personal-knowledge.md) 가 갖는다(아직 구현하지 않았다)
 - Date: 2026-10-08
 - [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 의 「다음」 에 적은 관리 경로를 정한다. 판정 규칙은 바꾸지 않는다.
 - **대체된 부분**: 기록을 지우지 않는다는 것은 에이전트 행이 남아 있는 동안만이다. 지운 에이전트를 7일 뒤 정리할 때 함께 지운다([ADR-20261009 / agent-purge](../../backend/docs/adr/ADR-20261009-agent-purge.md)).
