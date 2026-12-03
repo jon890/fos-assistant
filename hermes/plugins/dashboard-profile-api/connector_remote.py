@@ -147,8 +147,49 @@ def _remote_server(entry: dict, server: dict, declared: dict, fields: list) -> d
     return {"url": operator_url, "headers": headers, "strict_redirect_headers": True, "enabled": True}
 
 
+# Control Plane 원격 중계 주소다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
+# 끝 조각은 `r<바인딩 번호>.<패딩 없는 base64url HMAC>` 이다. Control Plane 은 `gateway-base-url` 에서 끝의
+# `/internal/browser-gateway` 만 떼어 주소를 만들므로 그 앞 경로 조각은 브라우저 중계 주소와 같은 글자 규칙으로 받는다.
+REMOTE_RELAY_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(/[A-Za-z0-9._~-]{1,128}){0,8}"
+                                 r"/internal/connector-relay/r[0-9]{1,19}\.[A-Za-z0-9_-]{1,256}$")
+REMOTE_RELAY_URL_MAX = 2048
+
+
+def _remote_relay_url_ok(url) -> bool:
+    """Control Plane 원격 중계 주소의 모양인지 본다. 쿼리, fragment, 계정 정보, `$`, 공백과 제어 글자는 받지 않는다."""
+    return (isinstance(url, str) and len(url) <= REMOTE_RELAY_URL_MAX and REMOTE_RELAY_URL_RE.fullmatch(url) is not None
+            and _remote_url_ok(url, ("http", "https")))
+
+
+def _is_remote_relay(server) -> bool:
+    """원격 서버 정의가 Control Plane 중계 정의인지 본다. 헤더가 비었고 주소가 중계 모양이다.
+
+    소유 기록에 표시를 따로 두지 않는다. 새 키를 두면 옛 대시보드로 되돌릴 때 기록 모양 검사가 깨진다.
+    """
+    return (_is_remote(server) and server.get("headers") == {} and server.get("strict_redirect_headers") is True
+            and _remote_relay_url_ok(server.get("url")))
+
+
+def _remote_relay_server(server: dict, relay_url: str) -> dict:
+    """manifest 의 원격 정의 사본(`server`)을 Control Plane 중계 정의로 바꾼다. 헤더를 비워 Hermes 가 `.env` 를 읽지 않는다.
+
+    `tools.exclude` 는 그대로 둔다. 주소 모양이 틀리면 ValueError 다. 사유에 주소를 싣지 않는다.
+    """
+    if not _remote_relay_url_ok(relay_url):
+        raise ValueError("원격 중계 주소의 모양이 올바르지 않다")
+    relayed = {"url": relay_url, "headers": {}, "strict_redirect_headers": True, "enabled": True}
+    if "tools" in server:
+        relayed["tools"] = {"exclude": list(server["tools"]["exclude"])}
+    return relayed
+
+
 def _remote_server_matches(expected: dict, recorded: dict) -> bool:
-    """소유 기록의 원격 서버 정의가 지금 manifest 의 정의와 같은지 본다. `tools` 는 견주지 않는다."""
+    """소유 기록의 원격 서버 정의가 지금 manifest 의 정의와 같은지 본다. `tools` 는 비교하지 않는다.
+
+    Control Plane 중계 정의도 맞다고 본다. 주소는 Control Plane 이 바인딩마다 정하고, 원격 서버 주소와 헤더 틀은 카탈로그로 받는다.
+    """
+    if _is_remote_relay(recorded):
+        return True
     return (recorded.get("url") == expected["url"] and recorded.get("headers") == expected["headers"]
             and recorded.get("strict_redirect_headers") is expected["strict_redirect_headers"])
 
