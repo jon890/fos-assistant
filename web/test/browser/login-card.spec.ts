@@ -188,6 +188,7 @@ async function cardWithLogin(
   page: import("@playwright/test").Page,
   first: object,
   answers: object[],
+  expand = true,
 ) {
   const created = await page.request.post("/api/chat", {
     data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
@@ -226,7 +227,7 @@ async function cardWithLogin(
   await expect(card).toContainText("네이버 로그인이 필요해요");
   // 대화를 열 때 이미 있던 카드는 접혀 있다
   await expect(card).toHaveAttribute("data-expanded", "false");
-  await card.getByRole("button", { name: "로그인하기" }).click();
+  if (expand) await card.getByRole("button", { name: "로그인하기" }).click();
   return { card, posts, closes };
 }
 
@@ -609,3 +610,23 @@ test("기억한 간편 로그인을 고르는 요청이 실패하면 다시 누�
   await expect(card.getByTestId("login-card-provider")).toHaveText("모모 계정으로 로그인");
   expect(calls).toBe(2);
 });
+
+test("기억한 간편 로그인이 있어도 접힌 카드는 고르지 않고, 펼친 뒤에 한 번 고른다", async ({ page }) => {
+  const methods: unknown[] = [];
+  await page.route(`**/handoffs/${ID}/login/method`, (route) => {
+    methods.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { ...STATE, options: [], provider: { site: "momo-id.net", siteName: "momo-id.net", name: "모모" }, tab: "POP1" },
+    });
+  });
+  const { card } = await cardWithLogin(page, { ...STATE, method: { name: "모모", label: "모모로 로그인" } }, [], false);
+  // 대화를 열기만 해서는 로그인 탭을 열거나 승인 요청을 보내지 않는다
+  await page.waitForTimeout(500);
+  expect(methods).toEqual([]);
+
+  await card.getByRole("button", { name: "로그인하기" }).click();
+
+  await expect(card.getByTestId("login-card-provider")).toHaveText("모모 계정으로 로그인");
+  expect(methods).toEqual([{ name: "모모", label: "모모로 로그인" }]);
+});
+

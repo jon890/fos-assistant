@@ -62,17 +62,18 @@ export function LoginCard({
   const card = useRef<HTMLElement>(null);
   const [screenKey, setScreenKey] = useState(0);
   const [done, stop] = handoffActions("LOGIN");
+  const [expanded, setExpanded] = useState(Boolean(jump || jumpFromNotice));
+  // 펼치라는 신호가 뒤에 와도 펼친다. 한 번 펼친 카드는 신호가 꺼져도 접지 않는다
+  if ((jump || jumpFromNotice) && !expanded) setExpanded(true);
   const login = useLoginCard(
     conversationId,
     handoff.handoffId,
     () => onDone(handoff, done),
     () => onScreenChange(true),
+    expanded,
   );
   const { state } = login;
   const close = () => onScreenChange(false);
-  const [expanded, setExpanded] = useState(Boolean(jump || jumpFromNotice));
-  // 펼치라는 신호가 뒤에 와도 펼친다. 한 번 펼친 카드는 신호가 꺼져도 접지 않는다
-  if ((jump || jumpFromNotice) && !expanded) setExpanded(true);
 
   useEffect(() => {
     if (jump) card.current?.scrollIntoView({ block: "nearest" });
