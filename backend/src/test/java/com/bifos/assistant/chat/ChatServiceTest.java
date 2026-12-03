@@ -519,7 +519,7 @@ class ChatServiceTest {
 
         chat.send(dad, null, "너 이름이 뭐야?", "dad");
 
-        assertThat(stub().received().get(1).instructions()).contains(AssistantNameInstructions.section("모모")).doesNotContain("\"토리\"");
+        assertThat(stub().received().get(1).instructions()).contains(AssistantNameInstructions.section("모모")).doesNotContain("「토리」");
 
         primary.changeIntroduction(AgentIntroduction.of(AgentIntroduction.PRIMARY_NAME, null, null, null));
         agents.save(primary);
