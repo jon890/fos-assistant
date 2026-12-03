@@ -1,0 +1,30 @@
+{
+  "name": "pr5a-work-log",
+  "description": "작업 기록 테이블과 쓰기, 플러그인 쓰기와 화면 조작 쓰기 단계의 기록",
+  "pr_scope": "work_log 테이블과 worklog 패키지를 만들고 플러그인 쓰기와 보내기, 화면 조작 쓰기 단계를 실행 전에 기록하며 결과 채우기와 대화, 사용자 정리를 붙인다.",
+  "deferred": [
+    {
+      "what": "PR5b 셸 명령 기록(fos-ctx 판정 질의의 인자와 새 서명, EventToolGuard 의 기록)과 비밀값 꺼내기 기록(저장한 로그인, 플러그인 연결 값, 90일 자르기 없애기)",
+      "why": "운영 코드 1,500줄 상한에 맞추려고 나눴다(코디네이터 대리 2026-12-03)",
+      "after": "PR5a 의 WorkLogWriter 와 work_log 테이블이 머지된 뒤"
+    },
+    {
+      "what": "PR5c 조회 API(GET /api/work-log, 원문 펼치기)와 작업 기록 화면",
+      "why": "운영 코드 1,500줄 상한에 맞추려고 나눴다(코디네이터 대리 2026-12-03)",
+      "after": "PR5a 가 머지된 뒤"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/agent/open-agent-tools/spec.md",
+  "design": "docs/features/agent/open-agent-tools/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": ["REQ12", "REQ13"],
+  "total_phases": 3,
+  "current_phase": 1,
+  "phases": [
+    {"number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ12", "REQ13"]},
+    {"number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ12"]},
+    {"number": 3, "file": "phase-03.md", "execution_profile": "standard", "requirements": ["REQ12", "REQ13"]}
+  ]
+}
