@@ -204,16 +204,37 @@ test("플러그인 root 의 docs/ 는 추적해도 묶지 않고 verify 도 통�
   await mkdir(join(adr, ".."), { recursive: true });
   await writeFile(adr, "## ADR-20261203 / sample: 결정\n");
   f.git("add", "sample");
-  f.git("-c", "user.name=Bundle test", "-c", "user.email=bundle-test@example.invalid", "commit", "--quiet", "-m", "docs");
+  f.git(
+    "-c",
+    "user.name=Bundle test",
+    "-c",
+    "user.email=bundle-test@example.invalid",
+    "commit",
+    "--quiet",
+    "-m",
+    "docs",
+  );
   const commit = f.git("rev-parse", "HEAD").trim();
   await buildPackage(f.root, f.output, commit);
   await verifyPackage(f.root, f.output, commit);
-  const manifest = JSON.parse(await readFile(join(f.output, "manifest.json"), "utf8"));
-  expect(Object.keys(manifest.connectors.sample.files).some((name) => name.startsWith("docs/"))).toBe(false);
-  expect(await lstat(join(f.output, "hermes/connectors/sample/docs")).catch(() => null)).toBe(null);
+  const manifest = JSON.parse(
+    await readFile(join(f.output, "manifest.json"), "utf8"),
+  );
+  expect(
+    Object.keys(manifest.connectors.sample.files).some((name) =>
+      name.startsWith("docs/"),
+    ),
+  ).toBe(false);
+  expect(
+    await lstat(join(f.output, "hermes/connectors/sample/docs")).catch(
+      () => null,
+    ),
+  ).toBe(null);
   const before = join(f.work, "before");
   await buildPackage(f.root, before, f.commit);
-  const earlier = JSON.parse(await readFile(join(before, "manifest.json"), "utf8"));
+  const earlier = JSON.parse(
+    await readFile(join(before, "manifest.json"), "utf8"),
+  );
   expect(manifest.connectors).toEqual(earlier.connectors);
 });
 
