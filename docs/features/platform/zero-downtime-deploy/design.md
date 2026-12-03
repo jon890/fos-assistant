@@ -9,7 +9,7 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 사람과 관리자의 요청은 controller 메서드에 붙인 `@OpensRun` 을 `deploy` 의 interceptor 가 읽어, 받지 않는 동안 본문을 처리하기 전에 `SERVICE_UPDATING`(409)으로 거절한다. 저장도 Hermes 호출도 일어나지 않는다. 화면은 409 를 시작 전 거절로 다뤄 글과 사진을 입력창에 되돌리고, 승인 카드는 상태가 바뀌지 않아 그대로 남는다 |
-| REQ2 | 자동 실행의 시작 자리(예약 작업 시작 단계 `TaskRunStarter.startQueued`, 추천 질문 시작)가 `DeployIntake.acceptsAutoRuns()` 를 보고 건너뛴다. 예약 작업의 발화(`TaskFiring.fireDue`)는 막지 않아 실행할 줄은 지금처럼 생긴다 |
+| REQ2 | 자동 실행의 시작 자리(예약 작업 시작 단계 `TaskRunStarter.startQueued`, 사건 감지 일정 `EventWatchPoller.runScheduled`, 추천 질문 시작)가 `DeployIntake.acceptsAutoRuns()` 를 보고 건너뛴다. 예약 작업의 발화(`TaskFiring.fireDue`)는 막지 않아 실행할 줄은 지금처럼 생긴다 |
 | REQ3 | 각 기능이 `deploy.application.port.InterruptibleWork` 를 구현해 자기 끊길 일을 센다. `DeployIntake` 가 모두 더해 종류별 수와 함께 답한다. 세는 원본은 아래 "끊길 일" 표다 |
 | REQ4 | 이어지는 실행의 시작 자리(`NextTurnDispatcher` 의 다음 turn 열기와 위임 깨우기 재시도, 승인 결과의 자동 turn)는 `DeployIntake.admitFollowUp()` 을 받는다. 기다리는 중에는 열고, 끊길 일이 없다고 답한 뒤에는 열지 않고 저장된 채 둔다. 받지 않기가 풀리면 `DeployIntakeReopened` 사건을 받아 `NextTurnDispatcher` 가 기동 뒤 깨우기와 같은 일을 한 번 한다 |
 | REQ5 | 서버가 받지 않기를 켠 시각(`deploy_pause.started_at`)부터 3분을 잰다. 조회 때와 짧은 간격의 일정이 모두 판정하고, 넘으면 그 줄을 접음으로 닫아 다시 받는다. 돌던 실행은 건드리지 않는다 |
@@ -40,13 +40,29 @@
 | 갈래 | 자리 | 기다리는 중 | 끊길 일 없다고 답한 뒤 |
 | --- | --- | --- | --- |
 | 사람과 관리자 요청 | `@OpensRun` 이 붙은 controller 메서드 | 거절 | 거절 |
-| 자동 실행 | 예약 작업 시작 단계, 추천 질문 시작 | 건너뜀 | 건너뜀 |
+| 자동 실행 | 예약 작업 시작 단계(`TaskRunStarter.startQueued`, 예약 살펴보기와 아침 브리핑 포함), 사건 감지 일정(`EventWatchPoller.runScheduled`), 추천 질문 시작 | 건너뜀 | 건너뜀 |
 | 이어지는 실행 | `NextTurnDispatcher`, 위임 깨우기 재시도, 승인 결과 자동 turn | 연다 | 열지 않고 저장된 채 둔다 |
 | 마지막 그물 | Hermes 제출 네 자리(`ChatRunEvents.submit`, `AgentRunner`, `StarterSuggestionService`, `RoomContext`) | 통과 | 거절하고 오류 기록을 남긴다 |
 
+사건 감지 일정은 예약 작업 시작 단계를 거치지 않고 `ProactiveCheckService.startEvent` 로 살펴보기를 바로 연다. 그래서 따로 막는다. 이 일정은 Hermes 의 사건 목록을 읽기 전에 건너뛴다. 읽은 위치를 옮기지 않아야 풀린 뒤 다음 돌기가 같은 사건을 다시 읽어 지금 규칙대로 처리한다.
+
+구현 계획은 Hermes 제출 네 자리에서 거꾸로 부르는 쪽을 모두 찾아 위 표의 갈래와 하나씩 대조한 표를 둔다. 표에 없는 자리가 나오면 설계로 돌아온다.
+
 돌던 에이전트가 맡기는 위임(`AgentRunner` 의 자식 실행)과 Control Plane 을 부르는 도구 호출, 중지, 조회, 대기 글 삭제는 막지 않는다. 끊길 일이 없다고 답한 뒤에는 돌던 에이전트가 없으므로 자식 실행도 생기지 않는다. 마지막 그물에 걸리는 것은 갈래 표에서 빠진 자리라는 뜻이라 오류 로그로 남긴다.
 
-`@OpensRun` 을 붙일 메서드는 스펙 REQ1 의 목록이다. 대화 메시지 보내기와 스트림, 다시 생성, 대기 글 더하기와 지금 보내기, 승인 누름과 거절, 결과 확인, 위임 다시 시도, 넘기기 화면에서 승인을 이어 가는 요청, 살펴보기 수동 시작, 관리자의 배포 뒤 확인과 다시 확인, 평가 시작이 여기 든다. 메서드 하나하나의 목록과 "이 요청이 Hermes 실행이나 승인한 외부 호출을 여는가" 의 판정은 구현 계획에서 정한다.
+`@OpensRun` 을 붙일 메서드는 아래 표다. 스펙 REQ1 의 목록을 지금 controller 와 맞춰 본 것이다. 표에 없는 쓰기 요청은 막지 않는다. 구현 계획은 `@PostMapping`, `@PutMapping`, `@PatchMapping` 전수를 이 표와 대조하고, 표를 고정한 테스트가 annotation 을 확인한다.
+
+| controller 와 요청 | 막음 | 까닭 |
+| --- | --- | --- |
+| `ChatController` 메시지 보내기(`POST /messages`, `POST /messages/stream`)와 다시 생성, 결과 다시 전하기 | 막음 | 대화 turn 을 연다. 다시 생성과 다시 전하기 메서드는 구현 계획에서 경로로 확정한다 |
+| `PendingMessageController` 대기 글 더하기(`POST`)와 지금 보내기(`POST /send`) | 막음 | 지금 보내기는 turn 을 바로 연다. 더하기는 다음 차례에 turn 을 연다 |
+| `ConnectorActionController` 승인(`/approve`) | 막음 | 승인한 외부 호출을 시작한다 |
+| `ConnectorActionController` 거절(`/reject`)과 결과 확인(`/acknowledge`) | 막음 | 둘 다 상태를 저장한 뒤 `ConnectorActionSignals.publish` 로 변경 사건을 내고, 그 사건이 부모 대화의 turn 을 열 수 있다 |
+| `ConnectorHandoffController` 넘기기의 로그인 마침과 다시 시도 | 막음 | 승인한 호출을 이어 간다. 메서드는 구현 계획에서 확정한다 |
+| `SkillDelegationController` 위임 다시 시도(`POST`) | 막음 | 위임 실행을 연다 |
+| `ProactiveCheckController` 살펴보기 수동 시작(`POST /runs`) | 막음 | 살펴보기 실행을 연다 |
+| `QualityAdminController` 배포 뒤 확인(`POST /checks`), 다시 확인(`POST /checks/{publicId}/retry`), 평가 시작(`POST /evals`) | 막음 | 평가 사용자로 실행을 연다 |
+| `ChatController` 중지(`POST /executions/{executionId}/stop`), 대기 글 삭제, 조회, 로그인, `/internal/hermes/...` 와 `/internal/connector-executions/...` | 막지 않음 | 돌던 일을 끝내거나 돌던 에이전트의 도구 호출이다 |
 
 ### 끊길 일
 
@@ -70,11 +86,11 @@
 | --- | --- | --- |
 | `POST /internal/ops/deploy-intake/pause` | 강제 표시(선택) | 받지 않기 번호와 상태. 이미 켜져 있으면 같은 번호를 돌려준다 |
 | `GET /internal/ops/deploy-intake/{pauseId}` | | 상태 `WAITING`(끊길 일 종류별 수와 남은 시간), `DRAINED`, `ABORTED`, `RELEASED` 가운데 하나 |
-| `POST /internal/ops/deploy-intake/{pauseId}/release` | | 풀었음. 이미 닫힌 번호도 성공으로 답한다 |
+| `POST /internal/ops/deploy-intake/{pauseId}/release` | | 풀었음. 이미 닫힌 번호도 성공으로 답한다. 지난 번호를 받으면 지금 열린 다른 줄은 닫지 않는다 |
 
-배포 쪽은 `DRAINED` 를 받은 뒤에만 재시작하고 `ABORTED` 를 받으면 재시작하지 않는다(스펙 REQ5, REQ6). 조회가 끊길 일 0 을 처음 확인하는 순간 서버가 `DRAINED` 로 바꾼다. 일정은 `DRAINED` 로 바꾸지 않는다. 답을 받은 배포가 있어야 이어지는 실행을 미루는 뜻이 있기 때문이다(스펙 DECISION9).
+조회(`GET`)는 읽기만 하지 않는다. 끊길 일 0 을 처음 확인하면 `DRAINED` 로, 3분이 지났으면 `ABORTED` 로 그 줄을 바꾼다. 배포 쪽은 `DRAINED` 를 받은 뒤에만 재시작하고 `ABORTED` 를 받으면 재시작하지 않는다(스펙 REQ5, REQ6). 조회가 끊길 일 0 을 처음 확인하는 순간 서버가 `DRAINED` 로 바꾼다. 일정은 `DRAINED` 로 바꾸지 않는다. 답을 받은 배포가 있어야 이어지는 실행을 미루는 뜻이 있기 때문이다(스펙 DECISION9).
 
-인증은 운영자만 가진 서비스 Bearer 토큰 하나다(DECISION5). 새 환경 변수로 받고 비어 있으면 늘 거절한다. 이름은 구현 계획에서 정하고 `docs/self-hosting.md` 의 환경 변수 표에 이름만 더한다. 값과 두는 자리는 `fos-home-infra` 가 갖는다. 운영 저장소에 넘길 일은 토큰 값을 넣는 것, 위 순서를 지키는 것, 컨테이너 정지 대기 시간을 서버의 정상 종료 시한보다 길게 두는 것이다.
+인증은 운영자만 가진 서비스 Bearer 토큰 하나다(DECISION5). 새 환경 변수로 받고 비어 있으면 늘 거절한다. 토큰을 로그에 남기지 않고 `MessageDigest.isEqual` 로 비교한다. `ConnectorRestartOps.authenticate` 와 같다. 경로에 번호가 들어가므로 `SecurityConfig` 의 열린 경로와 `ControlPlaneJwtFilter.shouldNotFilter` 의 제외 조건에 `/internal/ops/deploy-intake/**` 를 경로 패턴으로 더한다. 지금의 두 자리는 `/internal/ops/connector-restart` 한 경로만 같은 문자열로 본다. 이름은 구현 계획에서 정하고 `docs/self-hosting.md` 의 환경 변수 표에 이름만 더한다. 값과 두는 자리는 `fos-home-infra` 가 갖는다. 운영 저장소에 넘길 일은 토큰 값을 넣는 것, 위 순서를 지키는 것, 컨테이너 정지 대기 시간을 서버의 정상 종료 시한보다 길게 두는 것이다.
 
 ### 상태와 데이터
 
@@ -102,7 +118,8 @@
 
 - 갈래를 통과하는 모든 시작은 같은 잠금 아래에서 상태를 보고 입장권을 받는다. 입장권은 그 시작이 "끊길 일" 표의 다른 원본에 잡히거나 실패로 끝나면 닫는다. 요청 갈래의 입장권은 interceptor 가 받아 요청이 끝날 때 닫는다.
 - `DRAINED` 로 바꾸는 판정은 같은 잠금 아래에서 입장권을 포함해 센다. 그래서 판정 뒤에 통과한 시작은 없다.
-- 입장권을 언제 닫을지 요청마다 확인하는 일(실행 줄이나 turn 잠금이 응답 전에 생기는가)은 구현 계획에서 정한다.
+- 입장권을 닫는 원칙: 시작이 "끊길 일" 표의 다른 원본(RUNNING 실행 줄, 대기 줄, 전하지 않은 결과, `EXECUTING` 호출)에 잡힌 뒤에 닫는다. 요청 갈래는 요청 안에서 그 원본이 저장되면 요청이 끝날 때 닫는다.
+- 응답 뒤에 비동기로 여는 실행(거절 뒤 변경 사건이 여는 turn, 지금 보내기 뒤 바깥 스레드가 여는 turn)은 두 가지 가운데 하나를 지킨다. 요청이 끝나기 전에 그 시작이 세는 원본(저장된 대기 줄, 전하지 않은 결과)이 있거나, 요청의 입장권을 비동기 작업에 넘겨 그 작업이 원본에 잡힌 뒤 닫는다. 어느 쪽인지 요청마다 정하는 일은 구현 계획이 위 표의 줄마다 한다.
 
 ### 시계
 
@@ -156,7 +173,7 @@ PR1 이 먼저 배포돼야 운영 요청이 부를 경로가 생긴다(스펙 "
 | DECISION2 | 막는 자리 | 요청, 자동, 이어지는 실행의 세 갈래와 Hermes 제출 네 자리의 그물 | 작성자 | 제출 자리 하나만 막으면 사람 요청과 이어지는 실행을 구분하지 못하고, 승인 누름은 Hermes 제출이 아니라 외부 호출이라 잡지 못한다. 모든 POST 를 막는 filter 는 도구 호출과 중지까지 막는다 |
 | DECISION3 | 끊길 일을 세는 방법 | 각 기능이 `InterruptibleWork` 를 구현하고 `deploy` 가 더한다 | 작성자 | `deploy` 가 각 기능의 테이블을 직접 읽으면 층 순서를 거스른다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)) |
 | DECISION4 | 판정과 시작의 경합 | 메모리 잠금과 입장권 | 작성자 | 서버 한 대 전제(스펙 DECISION1). 재시작은 `DRAINED` 뒤에만 하므로 메모리 값을 잃어도 된다 |
-| DECISION5 | 운영 작업의 인증 | 서비스 Bearer 토큰 하나. 스펙 DECISION12 의 관리자 권한을 운영자만 가진 서비스 토큰으로 읽는다 | 사용자 2026-12-03 | 코디네이터가 사용자 원칙으로 대신 닫았다. 운영 배포 명령은 관리자 로그인 세션이 없고, 관리자 계정 자격을 배포 작업에 두지 않는다. `/internal/ops/connector-restart` 가 같은 방식이다. 토큰은 운영자만 갖는다 |
+| DECISION5 | 운영 작업의 인증 | 서비스 Bearer 토큰 하나. 스펙 DECISION12 의 관리자 권한을 운영자만 가진 서비스 토큰으로 읽는다 | 작성자(위임) | 코디네이터 대리 2026-12-03(사용자 원칙)로 닫았다. 운영 배포 명령은 관리자 로그인 세션이 없고, 관리자 계정 자격을 배포 작업에 두지 않는다. `/internal/ops/connector-restart` 가 같은 방식이다. 토큰은 운영자만 갖는다 |
 | DECISION6 | 거절 응답 | `SERVICE_UPDATING`, 409 | 작성자 | 화면이 5xx 를 끊김으로 보고 글을 되돌리지 않을 수 있다. 409 는 지금의 시작 전 거절 경로를 탄다 |
 | DECISION7 | 강제 배포 | 켜기의 강제 표시, 곧바로 `DRAINED` | 작성자 | 강제 배포 중에 3분 시계가 접어 재시작 중에 다시 받는 일을 막는다. 15분 저절로 풀림은 그대로 지킨다 |
 | DECISION8 | 재시작 틈의 화면 | 웹이 연결 거절을 `SERVICE_UPDATING` 으로 바꾼다 | 작성자 | 연결 거절은 요청이 닿지 않은 것이 확실해 글을 되돌려도 안전하고, 스펙 REQ1 의 안내 문구를 재시작 틈에도 보인다 |
