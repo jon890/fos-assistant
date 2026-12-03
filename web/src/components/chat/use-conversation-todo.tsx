@@ -3,7 +3,6 @@
 import {
   useCallback,
   useMemo,
-  useState,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
@@ -135,17 +134,14 @@ export function useConversationTodo({
       ),
     [tasks.cards, shownAnswers],
   );
-  /** 판매처 단추가 승인 카드를 연 횟수다. 승인 줄을 다시 읽게 한다 */
-  const [offerChoices, setOfferChoices] = useState(0);
   const offers = useProductOffers({
     conversationId,
     refreshKey,
     shownAnswers,
-    onChosen: () => setOfferChoices((count) => count + 1),
   });
   const approvals = useApprovalList({
     conversationId,
-    refreshKey: refreshKey + offerChoices,
+    refreshKey,
     attached: attachedApprovals,
     shownAnswers,
   });

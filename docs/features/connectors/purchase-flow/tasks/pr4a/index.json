@@ -1,0 +1,43 @@
+{
+  "name": "pr4a",
+  "description": "판매처 선택부터 주문서 결제 넘기기까지",
+  "pr_scope": "판매처 단추 한 번으로 준비와 승인을 열고 결제는 사람에게 넘긴다.",
+  "deferred": [
+    {
+      "what": "PR4b 결제수단 카드와 결제 조작",
+      "why": "별도 승인 경계",
+      "after": "PR4a"
+    },
+    {
+      "what": "PR5 맡긴 일 카드 진행 표시",
+      "why": "맡김 동작과 진행 표시를 분리",
+      "after": "PR4a"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-04",
+  "spec": "docs/features/connectors/purchase-flow/spec.md",
+  "design": "docs/features/connectors/purchase-flow/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": [
+    "REQ4",
+    "REQ5",
+    "REQ8",
+    "REQ9"
+  ],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ4",
+        "REQ5",
+        "REQ8",
+        "REQ9"
+      ]
+    }
+  ]
+}

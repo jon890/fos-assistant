@@ -87,9 +87,9 @@ public final class McpDtos {
      * 이어 가기의 선택 인자다. {@code stuck} 은 비서가 주문서에 닿지 못한 단계를 적은 한 줄(200자까지), {@code end} 는 그 승인을 끝내는 것이다
      * (docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). 둘을 함께 받지 않는다. 모르는 키는 거절한다.
      */
-    public record ApprovalResumeArguments(String stuck, boolean end) {
+    public record ApprovalResumeArguments(String stuck, boolean end, UUID offer) {
         static ApprovalResumeArguments from(JsonNode node) {
-            if (node == null || !node.isObject() || !Set.of("stuck", "end").containsAll(node.propertyNames())) {
+            if (node == null || !node.isObject() || !Set.of("stuck", "end", "offer").containsAll(node.propertyNames())) {
                 throw invalidResume();
             }
             JsonNode stuck = node.get("stuck");
@@ -100,7 +100,19 @@ public final class McpDtos {
                 || end != null && !end.isBoolean() || stuck != null && end != null && end.booleanValue()) {
                 throw invalidResume();
             }
-            return new ApprovalResumeArguments(stuck == null ? null : stuck.stringValue().strip(), end != null && end.booleanValue());
+            JsonNode offer = node.get("offer");
+            UUID offerId = null;
+            if (offer != null) {
+                try {
+                    if (!offer.isString() || offer.stringValue().length() != 36) {
+                        throw invalidResume();
+                    }
+                    offerId = UUID.fromString(offer.stringValue());
+                } catch (IllegalArgumentException ex) {
+                    throw invalidResume();
+                }
+            }
+            return new ApprovalResumeArguments(stuck == null ? null : stuck.stringValue().strip(), end != null && end.booleanValue(), offerId);
         }
 
 

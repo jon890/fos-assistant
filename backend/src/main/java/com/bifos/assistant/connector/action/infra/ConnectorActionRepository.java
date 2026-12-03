@@ -220,11 +220,11 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     List<ConnectorAction> findByStatusWithoutContentJob(@Param("status") ActionStatus status);
 
 
-    /** {@link #findByStatusWithoutContentJob(ActionStatus)} 가운데 이 시각보다 먼저 승인했거나 이어 간 줄이다. 이어 갔으면 그 시각으로 본다. */
+    /** 오래 실행 중인 줄이다. 이어 간 시각을 쓰고, 판매처 선택으로 먼저 승인한 줄은 실제로 만든 시각부터 센다. */
     @Query("""
             select a from ConnectorAction a
             where a.status = :status
-              and coalesce(a.waiting.resumedAt, a.decidedAt) < :before
+              and coalesce(a.waiting.resumedAt, case when a.decidedAt < a.createdAt then a.createdAt else a.decidedAt end) < :before
               and not exists (select s.id from ContentDraftSnapshot s where s.job.actionId = a.id)
             """)
     List<ConnectorAction> findByStatusWithoutContentJobDecidedBefore(
