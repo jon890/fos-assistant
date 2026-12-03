@@ -146,4 +146,50 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
     /** 번호들 가운데 그 새 항목이 대신한 줄의 번호다. 대체를 쓴 같은 트랜잭션에서 실제로 대신한 번호를 다시 읽는다. */
     @Query(value = "select id from memory where id in (:ids) and superseded_by_memory_id = :newerId order by id", nativeQuery = true)
     List<Long> findIdsSupersededBy(@Param("newerId") Long newerId, @Param("ids") Collection<Long> ids);
+
+
+    /**
+     * 받아들인 지식 문서 고치기나 보관 제안의 새 문서가 옛 문서를 대신하게 하고 옛 문서의 key 를 비운다. 주인의 받아들인 지식 문서이고 아직 대체되지 않은
+     * 줄만 바뀐다(ADR-20261203 / personal-knowledge).
+     *
+     * @return 바뀐 줄 수
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "update memory set superseded_by_memory_id = :newerId, document_key = null"
+        + " where id = :oldId and scope = 'USER' and owner_user_id = :userId and entry_type = 'DOCUMENT'"
+        + " and collection = :collection and status = 'ACCEPTED' and superseded_by_memory_id is null and id <> :newerId",
+        nativeQuery = true)
+    int supersedeDocument(
+        @Param("newerId") Long newerId, @Param("oldId") Long oldId, @Param("userId") Long userId, @Param("collection") String collection);
+
+
+    /** key 가 빈 문서에 key 를 준다. 대체한 새 문서가 옛 문서의 key 를 넘겨받을 때 쓴다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "update memory set document_key = :documentKey where id = :id and document_key is null", nativeQuery = true)
+    int assignDocumentKey(@Param("id") Long id, @Param("documentKey") String documentKey);
+
+
+    @Modifying(flushAutomatically = true)
+    @Query(value = "update memory set document_key = null where id = :id", nativeQuery = true)
+    int clearDocumentKey(@Param("id") Long id);
+
+
+    /** 그 새 문서가 대신한 옛 문서에 key 를 돌려준다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "update memory set document_key = :documentKey"
+        + " where superseded_by_memory_id = :newerId and entry_type = 'DOCUMENT' and document_key is null", nativeQuery = true)
+    int restoreDocumentKey(@Param("newerId") Long newerId, @Param("documentKey") String documentKey);
+
+
+    /**
+     * 그 항목이 대신한 옛 항목을 다시 싣는다. 새 항목이 지워지거나 승인을 벗어날 때 부른다. 새 항목이 제안이 아닌 문서면 그 key 를 먼저 비워 옛 문서에
+     * 돌려준다. 순서를 바꾸면 문서 key 의 유일 색인에 걸린다. 거절한 새 문서 제안은 key 를 비워 같은 key 를 다시 쓸 수 있게 한다.
+     */
+    default void releaseSupersededBy(Memory newer) {
+        if (newer.entryType() == MemoryEntryType.DOCUMENT && newer.status() != MemoryStatus.PROPOSED && newer.documentKey() != null) {
+            clearDocumentKey(newer.id());
+            restoreDocumentKey(newer.id(), newer.documentKey());
+        }
+        clearSupersededBy(newer.id());
+    }
 }

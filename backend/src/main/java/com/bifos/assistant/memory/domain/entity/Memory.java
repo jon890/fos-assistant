@@ -278,6 +278,14 @@ public class Memory extends CreatedAtEntity {
     }
 
 
+    /** 넣기 전의 새 개인 항목을 지식 문서로 바꾼다. 모델이 쓰는 지식 문서가 쓴다(ADR-20261203 / personal-knowledge). key 는 대체 제안이면 null 이다. */
+    public Memory asDocument(String key) {
+        this.entryType = MemoryEntryType.DOCUMENT;
+        this.documentKey = key;
+        return this;
+    }
+
+
     /** 요약은 개인 범위의 사실만 가진다. 그룹 기억과 문서, 출처 원문은 빈 글만 받는다(스펙 DECISION16). null 은 빈 글이다. */
     private String requireSummary(String summary) {
         String value = summary == null ? "" : summary;

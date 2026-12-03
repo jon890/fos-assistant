@@ -36,7 +36,7 @@
 
 ### 2. `memory/application/KnowledgeDocuments.java` 신규
 
-- `write(CurrentUser, KnowledgeWriteRequest)`: `memoryId` 가 없으면 새 문서, 있으면 그 문서 고치기. 바로 저장 조건(부르는 쪽 판정 `direct`)이고 제목과 본문이 민감해 보이지 않으면 바로 쓴다(`CREATED`, `UPDATED`). 아니면 제안(`PROPOSED`). 결과는 `KnowledgeOutcome`.
+- `write(CurrentUser, KnowledgeWriteRequest)`: `memoryId` 가 없으면 새 문서, 있으면 그 문서 고치기. 바로 저장 조건(부르는 쪽 판정 `direct`)이고 제목과 본문이 민감해 보이지 않으면 바로 쓴다(`CREATED`, `UPDATED`). 아니면 제안(`PROPOSED`). 결과는 `KnowledgeResult` 와 그 `Outcome`.
 - `archive(CurrentUser, KnowledgeArchiveRequest)`: 바로 저장이면 `retrieval` 을 `ARCHIVE` 로 바꾸는 revision(`ARCHIVED`), 아니면 옛 문서의 제목과 본문으로 `ARCHIVE` 새 문서 제안.
 - 한 실행의 기록 상한은 `MemoryCaptureService.PER_EXECUTION_MAX` 를 함께 센다.
 - 새 문서의 key 가 같은 주인의 받아들인 지식 문서에 이미 있으면 쓰지 않고 `KEY_EXISTS` 와 그 번호를 낸다. 도구는 "그 문서를 memory_id 로 고친다" 고 알린다. 같은 key 의 제안이 있으면 `ALREADY_PROPOSED` 다.
@@ -47,8 +47,8 @@
 
 - `MemoryService.accept`, `reject` 가 `knowledge` 의 `DOCUMENT` 제안도 받는다(`PROPOSED` 일 때만).
 - `MemoryReplacements.onProposalAccepted` 가 문서면 `supersedeDocument`: 옛 문서가 주인의 받아들인 지식 문서이고 대체되지 않았으면 옛 key 를 비우고 대체를 채운 뒤 새 문서에 그 key 를 준다.
-- `MemoryReplacements.release(Memory newer)`: 지금 `clearSupersededBy` 세 호출부(거절, 지우기, 받아들임 되돌리기)를 대신한다. 새 문서가 문서이고 제안이 아니면 새 문서의 key 를 먼저 비우고, 그것이 대신한 옛 문서에 돌려준 뒤 대체를 비운다.
-- 저장소 `MemoryRepository`: `supersedeDocument`, `assignDocumentKey`, `clearDocumentKey`, `restoreDocumentKey`.
+- `MemoryRepository.releaseSupersededBy(Memory newer)`: 지금 `clearSupersededBy` 세 호출부(거절, 지우기, 받아들임 되돌리기)를 대신한다. 새 문서가 문서이고 제안이 아니면 새 문서의 key 를 먼저 비우고, 그것이 대신한 옛 문서에 돌려준 뒤 대체를 비운다.
+- 저장소 `MemoryRepository`: `supersedeDocument`, `assignDocumentKey`, `clearDocumentKey`, `restoreDocumentKey` 와 세 호출부가 쓰는 기본 메서드 `releaseSupersededBy`.
 
 ### 4. 테스트 `backend/src/test/java/com/bifos/assistant/memory/KnowledgeDocumentsTest.java`
 
@@ -76,7 +76,8 @@ cd backend && ./gradlew test --tests '*KnowledgeDocumentsTest' --tests '*MemoryC
 | `backend/src/main/java/com/bifos/assistant/memory/domain/type/MemoryCaptureKind.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/dto/KnowledgeWriteRequest.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/memory/application/dto/KnowledgeOutcome.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/memory/application/dto/KnowledgeArchiveRequest.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/memory/application/dto/KnowledgeResult.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/MemoryReplacements.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/MemoryService.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/memory/application/MemoryCaptureService.java` | 수정 |

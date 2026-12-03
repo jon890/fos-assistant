@@ -74,10 +74,7 @@ public class MemoryService {
     }
 
 
-    /**
-     * 요청자가 주인인 USER 범위의 받아들인 문서를 collection 과 이름 순으로 낸다. 지식 문서의 제안과 대체된 문서는 내지 않는다. 본문은
-     * {@link #contentOf} 로 따로 읽는다.
-     */
+    /** 요청자가 주인인 USER 범위의 받아들인 문서를 collection 과 이름 순으로 낸다. 제안과 대체된 문서는 빼고 본문은 {@link #contentOf} 로 읽는다. */
     public List<Memory> documentsOf(CurrentUser user) {
         return memories.findByScopeAndOwnerUserIdAndEntryTypeOrderByCollectionAscDocumentKeyAsc(
             MemoryScope.USER, user.id(), MemoryEntryType.DOCUMENT).stream().filter(MemoryService::listedDocument).toList();
@@ -265,7 +262,7 @@ public class MemoryService {
 
     @Transactional
     public Memory accept(CurrentUser user, Long id) {
-        Memory memory = requireMemoryForUpdate(user, id);
+        Memory memory = requireDecidableForUpdate(user, id);
         boolean proposal = memory.status() == MemoryStatus.PROPOSED;
         if (proposal) {
             replacements.requireUnchangedTarget(id);
@@ -285,13 +282,13 @@ public class MemoryService {
 
     @Transactional
     public Memory reject(CurrentUser user, Long id) {
-        Memory memory = requireMemoryForUpdate(user, id);
+        Memory memory = requireDecidableForUpdate(user, id);
         boolean proposal = memory.status() == MemoryStatus.PROPOSED;
         Instant now = clock.instant();
         memory.reject(now);
         Memory rejected = memories.save(memory);
         // 받아들인 항목을 거절했으면 그 항목이 대신한 옛 항목을 다시 싣는다. 실리지 않는 새 항목이 옛 항목을 가리지 않게 한다
-        memories.clearSupersededBy(id);
+        memories.releaseSupersededBy(rejected);
         if (proposal) {
             feedback.record(
                 MemoryProposalFeedback.of(user, rejected, FeedbackEventType.REJECTED, FeedbackActor.USER, now));
@@ -424,6 +421,17 @@ public class MemoryService {
     private Memory requireMemoryForUpdate(CurrentUser user, Long id) {
         Memory memory = requireWritableForUpdate(user, id);
         if (memory.entryType() != MemoryEntryType.MEMORY) {
+            throw notFound();
+        }
+        return memory;
+    }
+
+
+    /** 받아들이거나 거절할 항목이다. 기억 항목에 더해 지식 문서의 제안도 받는다(ADR-20261203 / personal-knowledge). */
+    private Memory requireDecidableForUpdate(CurrentUser user, Long id) {
+        Memory memory = requireWritableForUpdate(user, id);
+        boolean knowledgeProposal = memory.status() == MemoryStatus.PROPOSED && MemoryCollection.KNOWLEDGE.key().equals(memory.collection());
+        if (memory.entryType() != MemoryEntryType.MEMORY && !knowledgeProposal) {
             throw notFound();
         }
         return memory;
