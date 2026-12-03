@@ -432,7 +432,7 @@ sequenceDiagram
 지난 대화를 다시 읽을 때 사람이 쓴 것과 우리가 덧붙인 것이 섞이지 않게 한다.
 
 **이번 메시지의 사진은 줄인 사본을 실행 입력에 이미지로 함께 싣는다.**
-입력을 글 파트 하나와 사진마다 「N번째 사진」 글 파트, 이미지 파트를 이은 목록으로 보낸다. 모양은 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「`/v1/runs` 에 사진을 싣는 법」 이 갖는다.
+입력을 글 파트 하나와 사진마다 "N번째 사진" 글 파트, 이미지 파트를 이은 목록으로 보낸다. 모양은 [`hermes/docs/contract/runs-api.md`](../../../../hermes/docs/contract/runs-api.md#v1runs-에-사진을-싣는-법) 의 "`/v1/runs` 에 사진 입력 방식" 이 갖는다.
 사진이 없으면 입력은 지금처럼 문자열이다. 사본의 크기와 한 턴 상한, 기다리는 시간은 `AttachmentImages` 가 갖는다.
 
 | 무엇 | 어떻게 되나 |
@@ -677,7 +677,7 @@ MCP 는 `userId`, `executionId`, `errorCode`, 같은 `reason` 을 별도 warn �
 네이버 블로그 스킬은 미리보기 HTML 을 먼저 저장하고 스티커를 한 번에 하나씩 받는다.
 `source_url` 은 `render_draft` 의 값을 바꾸지 않고 전달한다.
 스티커 하나가 실패하면 나머지는 건너뛰고 저장한 HTML 을 유지한다. 받지 못한 스티커는 빈 그림으로 보인다.
-[MCP 서버 일시 정지](../../../../hermes/docs/hermes-contract.md#mcp-서버-일시-정지)로 미리보기 HTML 저장이 함께 막히지 않게 하기 위해서다.
+[MCP 서버 일시 정지](../../../../hermes/docs/contract/tool-hooks.md#mcp-서버-일시-정지)로 미리보기 HTML 저장이 함께 막히지 않게 하기 위해서다.
 
 **쓰기는 답에 결과물을 연결하지 않는다.**
 현재 대화에 쓴 HTML 은 turn 끝에 `ArtifactService.recordTurn` 이 찾아 그 답에 묶는다.

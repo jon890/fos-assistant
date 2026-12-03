@@ -5,7 +5,7 @@
 ## 스킬
 
 Hermes 가 스킬을 어디서 읽고 입력에 얼마나 싣는지, API server 가 스킬 커맨드를 어떻게 다루는지를 갖는다.
-Control Plane 이 올린 스킬을 저장하고 게시하는 규칙은 [`docs/features/agent/agent-skill/README.md`](../../docs/features/agent/agent-skill/README.md) 가 갖는다.
+Control Plane 이 올린 스킬을 저장하고 게시하는 규칙은 [`docs/features/agent/agent-skill/README.md`](../../../docs/features/agent/agent-skill/README.md) 가 갖는다.
 
 ### 스킬을 profile 에 붙이는 방법
 
@@ -62,7 +62,7 @@ Control Plane 이 올린 스킬을 저장하고 게시하는 규칙은 [`docs/fe
 **Hermes 는 스킬 본문에서 `${HERMES_SKILL_DIR}` 와 `${HERMES_SESSION_ID}` 만 바꾸고, Claude Code 의 `${CLAUDE_PLUGIN_ROOT}` 같은 다른 `${이름}` 은 그대로 둔다.**
 2026-11-20 에 상류 main 의 `agent/skill_preprocessing.py` 의 `_SKILL_TEMPLATE_RE` 로 확인했고, 기준 버전 v0.23.2 에서 실측하지는 않았다.
 그대로 남은 `${이름}` 은 모델이 셸 명령에 옮겨 쓰면 셸이 실행 공간의 env 로 푼다. 그 env 는 셸 설정의 `docker_env` 로 들어간다(위 「실행 공간」 의 칸 표).
-플러그인의 에이전트용 스킬은 이 동작에 기대어, 셸 설정이 요구 env 를 넘길 때만 설치된다([ADR-20261120 / plugin-agent-skills](adr/ADR-20261120-plugin-agent-skills.md)). Hermes 를 올릴 때 치환 목록이 늘었는지 다시 본다.
+플러그인의 에이전트용 스킬은 이 동작에 기대어, 셸 설정이 요구 env 를 넘길 때만 설치된다([ADR-20261120 / plugin-agent-skills](../adr/ADR-20261120-plugin-agent-skills.md)). Hermes 를 올릴 때 치환 목록이 늘었는지 다시 본다.
 
 #### `skill_manage` 만 빼는 설정
 
@@ -100,7 +100,7 @@ v0.21.0 과 v0.21.3 Runs API 의 `usage` 에는 cache 항목이 없다.
 prompt cache 가 붙지 않아서가 아니라 이 API 가 보고하지 않기 때문이다.
 v0.21.5 부터는 `usage` 에 cache 칸이 오고 `HttpHermesRunsClient` 가 `cache_read_tokens` 를 읽는다.
 
-이미 연결한 스킬의 본문과 색인 변경이 언제 적용되는지는 [`hermes/docs/hermes-contract.md`](hermes-contract.md#변경이-적용되는-시점) 의 「변경이 적용되는 시점」 이 갖는다.
+이미 연결한 스킬의 본문과 색인 변경이 언제 적용되는지는 [`hermes/docs/contract/settings-api.md`](settings-api.md#변경이-적용되는-시점) 의 "변경이 적용되는 시점" 이 갖는다.
 
 ### 스킬 커맨드와 API server
 
@@ -121,7 +121,7 @@ v0.21.5 부터는 `usage` 에 cache 칸이 오고 `HttpHermesRunsClient` 가 `ca
 - API server 는 gateway 의 명령 처리와 `pre_gateway_dispatch` hook 을 거치지 않는다. `/<스킬> 할 일` 이 평문으로 모델에 간다
 - API server 실행은 `platform="api_server"` 로 묶여 `skill_view` 와 색인이 `skills.platform_disabled.api_server` 를 적용받는다
 
-그래서 웹 입력창의 스킬 커맨드는 Control Plane 이 해석한다. 결정은 [ADR-035](../../backend/docs/adr/ADR-035-대화창의-스킬-커맨드는-control-plane-이-해석해-hermes-에-넘긴다.md) 에 있다.
+그래서 웹 입력창의 스킬 커맨드는 Control Plane 이 해석한다. 결정은 [ADR-035](../../../backend/docs/adr/ADR-035-대화창의-스킬-커맨드는-control-plane-이-해석해-hermes-에-넘긴다.md) 에 있다.
 Control Plane 이 「`skill_view` 로 읽고 따르라」는 입력으로 바꿔 보내면 아래 조건이 걸린다.
 
 | 조건 | 까닭 |
@@ -146,7 +146,7 @@ Control Plane 이 「`skill_view` 로 읽고 따르라」는 입력으로 바꿔
 이름 규칙이 점을 받으므로 이름 중간에서 잘린 값도 규칙에는 맞는다.
 그래서 이름 부분이 `...` 로 끝나면 잘린 것으로 보고 버린다.
 파일 경로 쪽만 잘린 `이름 → 경로...` 는 이름이 온전하므로 받는다.
-Control Plane 은 도구 내용을 가리기 전에 이 미리보기에서 이름을 꺼낸다([Runs API 계약](../../docs/features/agent/execution/README.md#도구-내용-가리기)).
+Control Plane 은 도구 내용을 가리기 전에 이 미리보기에서 이름을 꺼낸다([Runs API 계약](../../../docs/features/agent/execution/README.md#도구-내용-가리기)).
 
 #### 스킬 목록을 얻는 곳
 

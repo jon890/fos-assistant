@@ -24,12 +24,12 @@ MCP 서버 설정의 `env`에 명시한 값이 자식 프로세스에 전달된�
 MCP 서버의 `env`에 그 이름의 `${이름}` 참조가 있어야 한다. 가계부라면 `env.ACCOUNTBOOK_API_TOKEN`에 `${ACCOUNTBOOK_API_TOKEN}` 이다.
 토큰 원문을 `.mcp.json`이나 `config.yaml`에 쓰지 않는다.
 사용자가 넣는 다른 칸(`assistant.json` 의 `fields[].env`)도 같은 방식으로 전달한다.
-운영자가 주는 값(`operator_env`)은 profile `.env` 를 거치지 않는다. 대시보드 plugin 이 설치할 때 운영 목록의 값을 서버 정의의 `env` 에 직접 넣는다([플러그인 설치](../../docs/features/connectors/connector/README.md)).
-운영자가 주는 비밀은 이 방식으로 넘기지 못한다. `${이름}` 은 그 profile 의 secret scope 에서만 풀리고, 공유 gateway 는 scope 에 없는 이름을 프로세스 env 에서 찾지 않는다(v0.21.5 의 `agent/secret_scope.py` `get_secret`). 그래서 `operator_secrets` 는 지원하지 않는다([ADR-046](../../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)).
+운영자가 주는 값(`operator_env`)은 profile `.env` 를 거치지 않는다. 대시보드 plugin 이 설치할 때 운영 목록의 값을 서버 정의의 `env` 에 직접 넣는다([플러그인 설치](../../../docs/features/connectors/connector/README.md)).
+운영자가 주는 비밀은 이 방식으로 넘기지 못한다. `${이름}` 은 그 profile 의 secret scope 에서만 풀리고, 공유 gateway 는 scope 에 없는 이름을 프로세스 env 에서 찾지 않는다(v0.21.5 의 `agent/secret_scope.py` `get_secret`). 그래서 `operator_secrets` 는 지원하지 않는다([ADR-046](../../../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)).
 선택 값을 쓰지 않을 때에는 MCP 설정의 해당 env 항목을 빼거나 값으로 빈 문자열을 직접 쓴다.
 profile `.env`의 빈 값을 참조하면 보간 함수가 `${VAR}` 원문을 남긴다.
 
-로컬 플러그인의 바인딩은 이 참조 대신 실행기 정의를 쓴다. 정의 모양은 [보관 파일 암호화 설계](../plugins/dashboard-profile-api/README.md) 의 「PR2: 실행기와 사본 제거(REQ6, REQ7, REQ8)」 가 갖는다. 2026-11-04 에 `v0.21.6` 의 `tools/mcp_tool_config.py` 를 읽어 기대는 점을 확인했다.
+로컬 플러그인의 바인딩은 이 참조 대신 실행기 정의를 쓴다. 정의 모양은 [보관 파일 암호화 설계](../../plugins/dashboard-profile-api/README.md) 의 "PR2: 실행기와 사본 제거(REQ6, REQ7, REQ8)" 가 갖는다. 2026-11-04 에 `v0.21.6` 의 `tools/mcp_tool_config.py` 를 읽어 기대는 점을 확인했다.
 
 - 자식 env 는 `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TERM`, `SHELL`, `TMPDIR`, `XDG_*` 와 정의의 `env` 다(`_build_safe_env`). `HERMES_HOME` 은 오지 않는다. 그래서 실행기가 쓸 보관 파일 디렉터리와 key 파일 위치를 정의의 `env` 에 값으로 넣는다
 - command 가 절대 경로면 그대로 쓰고, 그 디렉터리를 자식 `PATH` 앞에 붙인다(`_resolve_stdio_command`). 실행기도 실제 command 에 같은 일을 한다
@@ -72,7 +72,7 @@ MCP 설정 감시는 `config.yaml`의 수정 시각과 크기를 보며 `.env` �
 `config.yaml`에 새 이름을 더하면 다음 맞추기 주기가 그 서버를 연결하고, 이름을 빼면 그 서버만 끊는다.
 같은 이름의 정의나 `.env` 값을 바꾼 것은 이름이 같아 다시 연결하지 않는다. 이 교체는 여전히 재시작을 기다린다.
 뗀 서버 기록에 남은 이름을 다시 붙여도 gateway 가 옛 연결을 쥐고 있을 수 있다. 정의와 값이 같아도 `restart_required` 를 참으로 답하고 재시작을 기다린다.
-바인딩 설치는 이 차이로 `reload_pending`과 `restart_required`를 나눠 답한다([ADR-20261007 / connector-live-reload](../../docs/adr/ADR-20261007-connector-live-reload.md)).
+바인딩 설치는 이 차이로 `reload_pending`과 `restart_required`를 나눠 답한다([ADR-20261007 / connector-live-reload](../../../docs/adr/ADR-20261007-connector-live-reload.md)).
 재시작이 필요한 동안에는 에이전트를 활성화하지 않는다.
 
 ### 환경 항목 제거
@@ -89,7 +89,7 @@ Hermes의 `DELETE /api/env`는 본문 `{ "profile": "<profile>", "key": "ACCOUNT
 
 2026-10-26에 Hermes `v0.21.6`의 소스를 읽어 판정했다.
 `mcp_servers` 의 정의에 `url` 이 있으면 Hermes 는 자식 프로세스 대신 그 주소에 Streamable HTTP 로 붙는다.
-원격 플러그인을 설치한 서버 정의가 이 모양이다([ADR-20261026 / remote-mcp-plugin](adr/ADR-20261026-remote-mcp-plugin.md)).
+원격 플러그인을 설치한 서버 정의가 이 모양이다([ADR-20261026 / remote-mcp-plugin](../adr/ADR-20261026-remote-mcp-plugin.md)).
 
 ### 헤더의 `${이름}` 풀이
 
@@ -124,9 +124,9 @@ scheme, host, port 가운데 하나라도 다른 곳으로 가면 `Authorization
 
 ## 토스증권 REST 전체 지원의 호출 한도
 
-서비스별 계약은 [토스증권 플러그인](../../docs/features/connectors/tossinvest-connector/README.md)의 「토스증권 REST 전체 지원」이 갖는다.
+서비스별 계약은 [토스증권 플러그인](../../../docs/features/connectors/tossinvest-connector/README.md)의 "토스증권 REST 전체 지원"이 갖는다.
 Hermes core에는 서비스 이름이나 주문 기능을 더하지 않는다. Bun 플러그인의 기존 client와 범용 승인 plugin 경계를 사용한다.
-Bun client는 저장소가 고정한 [공식 OpenAPI 원문](../../connectors/tossinvest/tests/fixtures/openapi-1.2.32.json)의 operation 계약과 그룹 예산을 갖는다. 인증과 조회 operation의 정본은 [api-contract.ts](../../connectors/tossinvest/src/api-contract.ts)의 `CURRENT_OPERATIONS`이며, 여기에 선언한 operation이 이 큐를 사용한다. 그 밖의 operation(금융 producer 등)은 이 큐에 등록하지 않았다. 새 조회 도구의 운영 반영은 배포 뒤 확인해야 한다.
+Bun client는 저장소가 고정한 [공식 OpenAPI 원문](../../../connectors/tossinvest/tests/fixtures/openapi-1.2.32.json)의 operation 계약과 그룹 예산을 갖는다. 인증과 조회 operation의 정본은 [api-contract.ts](../../../connectors/tossinvest/src/api-contract.ts)의 `CURRENT_OPERATIONS`이며, 여기에 선언한 operation이 이 큐를 사용한다. 그 밖의 operation(금융 producer 등)은 이 큐에 등록하지 않았다. 새 조회 도구의 운영 반영은 배포 뒤 확인해야 한다.
 
 ### 그룹별 예산
 
@@ -166,7 +166,7 @@ Authorization, secret, ticket, 계좌번호 원문과 upstream 오류 본문은 
 
 ## 카탈로그의 도구 상세 설명과 요약
 
-`/api/connectors/catalog`의 schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`는 선택 평문이다. 원문 선언에서 별도 `tool_descriptions`와 `tool_summaries`로 정규화한 뒤 응답에만 합친다. 정책 dict에는 넣지 않으며, 누락하거나 표시 계약을 어긴 값은 응답에서 생략한다. 표시 문자·길이 계약과 SDK 정본 연결은 [플러그인 연결](../../docs/features/connectors/connector/README.md)의 「도구 이름과 요약」이 갖는다.
-`/api/connectors/catalog` 의 `transport` 는 MCP 서버 정의의 `type`(없으면 `stdio`, 원격은 `http`)을 그대로 낸다. Hermes 가 stdio 서버를 자식으로 띄우고 http 서버에는 직접 붙는다는 이 문서의 "MCP 프로세스의 환경 값", "원격 MCP 연결의 keepalive 와 쉬기" 에 기대어, Control Plane 이 로컬 플러그인에는 값 받기 주소를, 원격 플러그인에는 값을 설치 본문에 넣는다. 칸의 뜻은 [`dashboard-profile-api/README.md`](../plugins/dashboard-profile-api/README.md) 의 "카탈로그 응답" 이 갖는다.
+`/api/connectors/catalog`의 schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`는 선택 평문이다. 원문 선언에서 별도 `tool_descriptions`와 `tool_summaries`로 정규화한 뒤 응답에만 합친다. 정책 dict에는 넣지 않으며, 누락하거나 표시 계약을 어긴 값은 응답에서 생략한다. 표시 문자, 길이 계약과 SDK 정본 연결은 [플러그인 연결](../../../docs/features/connectors/connector/README.md)의 "도구 이름과 요약"이 갖는다.
+`/api/connectors/catalog` 의 `transport` 는 MCP 서버 정의의 `type`(없으면 `stdio`, 원격은 `http`)을 그대로 낸다. Hermes 가 stdio 서버를 자식으로 띄우고 http 서버에는 직접 붙는다는 이 문서의 "MCP 프로세스의 환경 값", "원격 MCP 연결의 keepalive 와 쉬기" 에 기대어, Control Plane 이 로컬 플러그인에는 값 받기 주소를, 원격 플러그인에는 값을 설치 본문에 넣는다. 칸의 뜻은 [`dashboard-profile-api/README.md`](../../plugins/dashboard-profile-api/README.md) 의 "카탈로그 응답" 이 갖는다.
 
-원문 전체 canonical SHA와 호환 순서는 [플러그인 도구 정책](../../docs/features/connectors/connector-policy/README.md)의 「표시 메타데이터와 보호 해시」가 갖는다. 카탈로그 읽기는 MCP 프로세스나 서비스 API를 시작하지 않는다.
+원문 전체 canonical SHA와 호환 순서는 [플러그인 도구 정책](../../../docs/features/connectors/connector-policy/README.md)의 "표시 메타데이터와 보호 해시"가 갖는다. 카탈로그 읽기는 MCP 프로세스나 서비스 API를 시작하지 않는다.

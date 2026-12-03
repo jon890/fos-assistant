@@ -275,7 +275,7 @@ SSE 와 실행 기록은 같은 가린 값을 쓰며, 대화의 작업 과정도
 하위 에이전트 사건(`subagent.start`, `subagent.complete`)의 목표와 그 자리를 채우는 `preview` 도 같은 규칙으로 가린다.
 대화 SSE 의 `subagent` 사건, 실행 기록의 `detail`, 목표로 만든 하위 에이전트 이름이 모두 가린 값을 받는다. 플러그인 호출 뒤에는 목표도 길이만 남긴다.
 
-`skill_view` 도구의 `tool.started` 사건에서 가리기 전에 스킬 이름을 꺼내는 규칙은 ADR-047 의 결과 항목이 갖는다([도구와 스킬](../../../../hermes/docs/hermes-contract.md)).
+`skill_view` 도구의 `tool.started` 사건에서 가리기 전에 스킬 이름을 꺼내는 규칙은 ADR-047 의 결과 항목이 갖는다([도구와 스킬](../../../../hermes/docs/contract/settings-api.md)).
 플러그인 호출 뒤에는 꺼내지 않는다. 그 밖의 실행에서는 꺼낸다.
 
 ## 실행 한도

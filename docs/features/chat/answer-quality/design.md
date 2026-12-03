@@ -7,7 +7,7 @@
 
 ## upstream 소스로 확인한 사실
 
-2026-11-18 에 Hermes v0.23.2 tag 소스를 읽었다. 운영 왕복으로는 확인하지 않았다. 같은 내용을 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md#웹-검색-서비스) 의 「웹 검색 서비스」 로 옮겼고 원본은 그쪽이다.
+2026-11-18 에 Hermes v0.23.2 tag 소스를 읽었다. 운영 왕복으로는 확인하지 않았다. 같은 내용을 [`hermes/docs/contract/settings-api.md`](../../../../hermes/docs/contract/settings-api.md#웹-검색-서비스) 의 "웹 검색 서비스" 로 옮겼고 원본은 그쪽이다.
 
 | 무엇 | v0.23.2 의 동작 | 근거 |
 | --- | --- | --- |
@@ -52,7 +52,7 @@
 | `chat/turn/application/ChatTurnRunner`, `orchestration/application/AgentRunner`, `proactive/check/application/ProactiveCheckInput` | 자기 실행의 종류를 정해 `ContextAssembler` 에 넘긴다. 글을 직접 갖지 않는다 |
 | `chat/turn/application/ChatTurnLifecycle`, `AgentRunner` | 종류가 「대화」 일 때 turn 전용 지시에 날짜 한 줄을 붙인다. 날짜 글을 만드는 것은 `context/application` 의 작은 클래스 하나가 맡아 두 곳이 같은 글을 쓴다 |
 | `hermes/profile-template/config.yaml.template` | `web` 절의 자리 |
-| `hermes/docs/hermes-contract.md` | 위 「upstream 소스로 확인한 사실」 |
+| `hermes/docs/contract/delegation.md` | 위 "upstream 소스로 확인한 사실" |
 | `test/model-eval/answer/` | 질문 세트(`questions.json`), 명령(`run.ts`), 판정(`score.ts`)과 그 단위 테스트 |
 | `test/model-eval/control-plane.ts` | 두 평가가 함께 쓰는 Control Plane 클라이언트. `test/support/` 가 이미 있어 `support` 폴더를 하나 더 만들지 않는다 |
 | `scripts/ci/ci-paths.mjs` | `test/model-eval/` 아래의 단위 테스트를 블로그 평가와 같은 규칙(언제나 도는 unit 만)으로 둔다. 지금 규칙은 `blog` 폴더만 가리킨다 |
@@ -76,7 +76,7 @@ API, 사건, 테이블은 바뀌지 않는다.
 `AgentRunner` 는 지금 살펴보기 트리만 구분한다(`proactiveChecks.existsByRootExecutionId`). 예약 트리의 자식은 루트 실행이 사람이 없는 실행인지로 구분한다. 그 판정은 `SessionOwnerResolver.unattendedTree` 가 이미 쓰는 저장소 조회(`countUnattendedIn`)다.
 `ProactiveCheckInput` 은 지난 살펴보기와 지문을 비교하므로 반드시 「살펴보기」 를 넘긴다. 다른 종류를 넘기면 지문이 달라져 「문맥이 바뀜」 신호가 늘 켜진다.
 
-Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 받지 않는다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md)). 그 자식에는 절도 날짜도 가지 않는다. 그래서 절에 「조사를 하위 작업에 맡기면 찾은 주소를 함께 돌려받아 출처로 쓴다」 를 넣어 부모가 출처를 챙기게 한다. 스펙의 「위임받은 자식」 은 Control Plane 이 지침을 조립하는 자식(`agent_delegate`)을 가리킨다.
+Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 받지 않는다([`delegation.md`](../../../../hermes/docs/contract/delegation.md)). 그 자식에는 절도 날짜도 가지 않는다. 그래서 절에 "조사를 하위 작업에 맡기면 찾은 주소를 함께 돌려받아 출처로 쓴다" 를 넣어 부모가 출처를 챙기게 한다. 스펙의 "위임받은 자식" 은 Control Plane 이 지침을 조립하는 자식(`agent_delegate`)을 가리킨다.
 
 **지침 절.** 글의 원본은 `ContextAssembler` 의 상수다. 아래는 담을 뜻이고 문구는 구현이 다듬는다.
 

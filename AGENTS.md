@@ -15,6 +15,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | [`backend/AGENTS.md`](backend/AGENTS.md) | Control Plane 을 고칠 때 |
 | [`web/AGENTS.md`](web/AGENTS.md) | 화면을 고칠 때 |
 | [`hermes/AGENTS.md`](hermes/AGENTS.md) | Hermes 에 설치하는 plugin 과 profile 틀을 고칠 때 |
+| [Hermes 계약 목록](hermes/docs/contract/INDEX.md) | Hermes API, profile, 도구의 실제 동작을 확인할 때 |
 | [`connectors/AGENTS.md`](connectors/AGENTS.md) | 플러그인과 그 선언 `assistant.json`, 배포 묶음을 고칠 때 |
 
 새 주제는 새 파일 대신 기능 README 의 절로 더한다. 기능 하나는 영역 폴더 아래 기능 폴더 `docs/features/<영역>/<id>/` 하나이고, 지금 동작은 `README.md`, 스펙은 `spec.md`, 설계는 `design.md`, 계획은 `tasks/<계획>/` 에 둔다. README 맨 위 `상태:` 줄이 진행 상태이고 영역 목록은 `node scripts/docs/move-features.ts` 가 만든다.
@@ -91,7 +92,7 @@ key 값 자체를 적지 않는 것은 당연하고, **그것이 어디 있고 �
 ### 주제가 아니라 내용으로 나눈다
 
 **Hermes 가 어떻게 동작하는지는 이 저장소가 소유한다.**
-[`hermes/docs/hermes-contract.md`](hermes/docs/hermes-contract.md) 가 그 자리다.
+[`hermes/docs/contract/INDEX.md`](hermes/docs/contract/INDEX.md) 가 그 자리다.
 우리 환경의 값만 비공개 저장소로 간다.
 
 | 성격 | 어디 | 예 |

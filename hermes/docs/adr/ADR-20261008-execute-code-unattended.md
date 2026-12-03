@@ -16,7 +16,7 @@
 | 그대로 두는 것 | `approvals` 의 다른 키(`mode`, `deny`, `timeout`, `cron_mode` 등)와 셸 계열 도구를 건드리지 않는 저장 |
 | 기대는 Hermes 동작 | v0.23.2 는 승인 알림 경로가 없는 실행에서 이 값이 셸 위험 명령과 승인 관문까지 연다. fos-ctx 가 셸 위험 명령, 승인 경로 쓰기, `computer_use` 를 먼저 막는다. Hermes 업그레이드 PR3 에서 기준 버전과 계약 테스트를 v0.23.2 하나로 맞췄다 |
 
-Hermes 가 이 판정을 어떻게 하는지는 [실행 공간](../hermes-contract.md) 의 「`execute_code` 의 승인 판정」 이 갖는다.
+Hermes 가 이 판정을 어떻게 하는지는 [실행 공간](../contract/sandbox.md#execute_code-의-승인-판정) 의 "`execute_code` 의 승인 판정" 이 갖는다.
 
 ### 맥락
 

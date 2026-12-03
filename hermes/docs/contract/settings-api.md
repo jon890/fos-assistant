@@ -38,7 +38,7 @@ API 실행은 `platform_toolsets.api_server` 를 읽는다.
 platform 별 `skills.platform_disabled.<platform>` 은 이 토글 경로로 쓰지 않는다.
 필수 스킬 `hermes-agent` 는 `agent/skill_utils.py` 의 `ESSENTIAL_SKILLS` 로 보호되어 끌 수 없다.
 
-기계용 인증은 [「profile 을 HTTP 로 만드는 길」](hermes-contract.md#profile-을-http-로-만드는-길) 의 token provider 를 쓴다.
+기계용 인증은 [「profile 을 HTTP 로 만드는 길」](profile-provisioning.md#profile-을-http-로-만드는-길) 의 token provider 를 쓴다.
 `register_token_route` 는 메서드를 보지 않고 경로 문자열만 맞춘다.
 본문이나 query 로 profile 을 고르는 설정 경로를 열면 모든 profile 에 열린다.
 `PUT /api/config` 에서 `model`, `approvals`, `mcp_servers`, `terminal`, `memory` 등의
@@ -59,7 +59,7 @@ plugin 이 본문을 먼저 읽은 뒤 처리기가 다시 읽는 방식은 v0.2
 | 연결된 디렉터리 안의 스킬 추가·삭제, 색인 설명 변경 | gateway 재시작 뒤 | `agent/prompt_builder.py` 의 `_SKILLS_PROMPT_CACHE` 키에 디렉터리 내용이 없다 |
 | 대시보드로 스킬 생성·수정 | gateway 색인은 재시작 뒤 | `create_skill` 이 비우는 캐시는 대시보드 프로세스에만 있다 |
 | `SKILL.md` 본문 | 다음 `skill_view`. 재시작이 필요 없다 | `skill_view` 가 파일을 직접 읽는다 |
-| `mcp_servers` 추가 | gateway 의 MCP 설정 맞추기 작업의 다음 주기. 재시작이 필요 없다 | `gateway/run_profile_reconcile.py` 의 `reconcile_mcp_servers_with_config`. 기대는 지점은 `hermes_contract.py` 의 `LIVE_RELOAD` 가 확인한다([ADR-20261007 / connector-live-reload](../../docs/adr/ADR-20261007-connector-live-reload.md)) |
+| `mcp_servers` 추가 | gateway 의 MCP 설정 맞추기 작업의 다음 주기. 재시작이 필요 없다 | `gateway/run_profile_reconcile.py` 의 `reconcile_mcp_servers_with_config`. 기대는 지점은 `hermes_contract.py` 의 `LIVE_RELOAD` 가 확인한다([ADR-20261007 / connector-live-reload](../../../docs/adr/ADR-20261007-connector-live-reload.md)) |
 | 이미 연결된 MCP 서버의 허용 목록 | 다음 실행 | `_get_platform_tools` 가 실행마다 교집합을 만든다 |
 | `approvals.mode`, `deny`, `timeout`, `cron_mode`, `unattended_mode`, `single_query_mode` | 다음 명령 판정 | `tools/approval.py` 의 읽기 함수가 `load_config_readonly()` 를 부른다 |
 | `delegation.subagent_auto_approve` | 다음 위임 | `tools/delegate_tool.py` 의 `_get_subagent_approval_callback` |
@@ -87,7 +87,7 @@ v0.21.0 의 `toolsets.py` 의 `TOOLSETS` 와
 `hermes_cli/tools_config.py` 의 `CONFIGURABLE_TOOLSETS` 를 대조한 결과다.
 **profile 분리는 셸이나 파일 도구의 파일 접근을 격리하지 않는다.**
 terminal backend 가 `local` 이면 이 도구는 같은 컨테이너 안의 다른 profile 파일에도 닿는다.
-`terminal`, `file`, `code_execution` 을 docker 실행 공간으로 옮기는 계약과 남는 구멍은 [실행 공간](hermes-contract.md) 이 갖는다.
+`terminal`, `file`, `code_execution` 을 docker 실행 공간으로 옮기는 계약과 남는 구멍은 [실행 공간](sandbox.md) 이 갖는다.
 
 | toolset | 대표 도구 | 접근 범위 | 설정 목록 |
 | --- | --- | --- | --- |
@@ -115,7 +115,7 @@ terminal backend 가 `local` 이면 이 도구는 같은 컨테이너 안의 다
 #### 웹 검색 서비스
 
 2026-11-18 에 v0.23.2 tag 소스로 확인했다. 운영 왕복으로는 확인하지 않았다.
-`web` toolset 의 `web_search` 와 `web_extract` 가 어느 서비스로 도는지는 profile 설정의 `web` 절이 정한다. 이 저장소가 어떻게 쓰는지는 [`docs/features/chat/answer-quality/README.md`](../../docs/features/chat/answer-quality/README.md) 의 「검색 서비스」 가 갖는다.
+`web` toolset 의 `web_search` 와 `web_extract` 가 어느 서비스로 도는지는 profile 설정의 `web` 절이 정한다. 이 저장소가 어떻게 쓰는지는 [`docs/features/chat/answer-quality/README.md`](../../../docs/features/chat/answer-quality/README.md) 의 "검색 서비스" 가 갖는다.
 
 | 무엇 | 동작 | 근거 |
 | --- | --- | --- |
@@ -132,7 +132,7 @@ terminal backend 가 `local` 이면 이 도구는 같은 컨테이너 안의 다
 #### 웹 도구의 결과
 
 2026-11-21 에 v0.23.2 tag 소스로 확인했다. 운영 왕복으로는 확인하지 않았다.
-`fos-ctx` 가 이 결과에서 주소를 뽑아 Control Plane 에 알린다([`fos-ctx` README](../plugins/fos-ctx/README.md) 의 「찾은 주소를 알린다」).
+`fos-ctx` 가 이 결과에서 주소를 뽑아 Control Plane 에 알린다([`fos-ctx` README](../../plugins/fos-ctx/README.md) 의 "찾은 주소를 알린다").
 
 | 무엇 | 동작 | 근거 |
 | --- | --- | --- |
@@ -213,8 +213,8 @@ Control Plane이 주인을 검사해 정확한 profile만 보낼 수는 있지�
 `GET /api/config`는 환경 변수 참조를 펼친 설정을 돌려줄 수 있으므로 도구 화면의 조회 경로로 열지 않는다.
 
 도구 선택값을 저장할 때는 제품이 허용한 이름만 받아 목록 전체를 계산하고, `memory`를 항상 제거해야 한다.
-Control Plane MCP(`fos-assistant`)의 서버 이름은 API 허용 목록에 계속 남겨야 한다. 연결을 붙인 에이전트의 profile 도 같고, 그 목록에는 붙인 플러그인의 서버 이름이 함께 있다. 도구 저장은 그 이름을 함께 보내고, 대시보드 plugin 은 그 이름이 빠진 목록을 거절한다([`docs/features/connectors/connector/README.md`](../../docs/features/connectors/connector/README.md) 의 「바인딩 설치」).
-남아 있는 옛 플러그인 에이전트의 profile 은 예외다. 그 목록은 설치한 플러그인의 MCP 서버 이름과 그 플러그인의 manifest 가 선언한 읽기 전용 이미지 도구(`vision`)만 갖고 대시보드 plugin 의 설치가 쓴다([ADR-045](../../backend/docs/adr/archive/ADR-045-커넥터-에이전트는-자기-mcp-서버만-받고-memory-와-control-plane-도구를-받지-않는다.md)).
+Control Plane MCP(`fos-assistant`)의 서버 이름은 API 허용 목록에 계속 남겨야 한다. 연결을 붙인 에이전트의 profile 도 같고, 그 목록에는 붙인 플러그인의 서버 이름이 함께 있다. 도구 저장은 그 이름을 함께 보내고, 대시보드 plugin 은 그 이름이 빠진 목록을 거절한다([`docs/features/connectors/connector/README.md`](../../../docs/features/connectors/connector/README.md) 의 "바인딩 설치").
+남아 있는 옛 플러그인 에이전트의 profile 은 예외다. 그 목록은 설치한 플러그인의 MCP 서버 이름과 그 플러그인의 manifest 가 선언한 읽기 전용 이미지 도구(`vision`)만 갖고 대시보드 plugin 의 설치가 쓴다([ADR-045](../../../backend/docs/adr/archive/ADR-045-커넥터-에이전트는-자기-mcp-서버만-받고-memory-와-control-plane-도구를-받지-않는다.md)).
 등록된 MCP 서버 이름이 하나도 없는 목록은 모든 활성 MCP 서버를 통과시킬 수 있으므로, 알 수 없는 이름만 남은 목록을 허용해서는 안 된다.
 `_get_platform_tools`로 저장 뒤 실제 목록을 계산해 허용 목록과 대조한다.
 새 plugin toolset은 저장 목록에 없어도 자동으로 켜질 수 있고, `agent.disabled_toolsets`는 마지막에 적용되므로 둘 다 확인해야 한다.
@@ -248,7 +248,7 @@ v0.21.0과 비교하면 v0.21.3의 설정 가능한 목록에 `connections`와 `
 
 `kanban`, `subagent`, `tool` 에서 시작한 세션만 목록에서 뺀다.
 근거는 [v0.21.3 `tools/session_search_tool.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/tools/session_search_tool.py) 의 `_resolve_profile_db`, `_dispatch` 와 도구 설명의 `profile` 항목이다.
-그래서 이 도구는 관리자 등급이고 켜진 에이전트는 비공개로만 둔다([ADR-029](../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md)).
+그래서 이 도구는 관리자 등급이고 켜진 에이전트는 비공개로만 둔다([ADR-029](../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md)).
 
 #### 스킬 파일과 색인 적용 시점
 
@@ -267,7 +267,7 @@ v0.21.5 의 `tools/skill_manager_tool.py` 의 `_validate_frontmatter(content, ne
 
 이름 64자(`MAX_NAME_LENGTH`)와 설명 1024자는 `tools/skills_tool_plugin.py` 에도 같은 값으로 있다.
 색인은 `agent/skill_utils.py` 의 `extract_skill_description` 이 같은 방법으로 앞뒤를 뺀 설명을 60자에서 잘라 57자에 `...` 을 붙인다.
-Control Plane 이 저장 규칙을 이 검사에 맞추는 까닭은 [ADR-034](../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 의 「저장할 수 있는 스킬은 Hermes 가 제대로 고를 수 있는 스킬이다」 에 있다.
+Control Plane 이 저장 규칙을 이 검사에 맞추는 까닭은 [ADR-034](../../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 의 "저장할 수 있는 스킬은 Hermes 가 제대로 고를 수 있는 스킬이다" 에 있다.
 근거는 [v0.21.5 skill_manager_tool.py](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/skill_manager_tool.py), [skill_utils.py](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/agent/skill_utils.py), [skills_tool_plugin.py](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/skills_tool_plugin.py) 다.
 이 두 HTTP 경로에는 `references/`, `templates/`, `assets/`, `scripts/` 파일 인자가 없다.
 `skill_manage(write_file)`는 해당 네 하위 디렉터리의 텍스트 파일을 다루며 파일당 1 MiB와 100,000자 제한이 있지만, 대시보드 HTTP 경로로 노출되지 않았다.
@@ -312,4 +312,4 @@ MCP 설정 쓰기 실패가 profile 생성 실패로 바뀌지 않는다.
 새 이름은 연결하고 빠진 이름은 끊는다. 이름만 비교하므로 같은 이름의 정의나 env 값이 바뀐 것은 다시 연결하지 않는다.
 스킬 색인 캐시 키에는 profile 스킬 디렉터리의 내용이 없고 `skills.disabled`가 들어 있다.
 그래서 바인딩 설치는 스킬 파일을 바꿀 때 `skills.disabled`의 색인 표식(`fos-skill-index-` 앞머리)을 새 값으로 바꿔 그 profile의 다음 실행이 색인을 새로 만들게 한다.
-판정과 근거는 [ADR-20261007 / connector-live-reload](../../docs/adr/ADR-20261007-connector-live-reload.md)가 갖는다.
+판정과 근거는 [ADR-20261007 / connector-live-reload](../../../docs/adr/ADR-20261007-connector-live-reload.md)가 갖는다.

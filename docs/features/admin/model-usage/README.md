@@ -341,7 +341,7 @@ provider 는 session 응답의 `provider`, 없으면 `billing_provider` 에서 �
 | 5xx 이거나 닿지 못했거나 200 의 본문이 JSON 객체가 아니다 | 자식이 끝난 뒤 짧은 기간(`SubagentUsageReconciler` 의 `PROVIDER_RETRY_WINDOW`) 안이면 줄을 `WAITING` 으로 두고 다음 조회 때 다시 부른다. 지났으면 provider 를 비운다 |
 
 **부모 실행의 provider 나 자식 모델 이름으로 provider 를 추정하지 않는다.** session 응답에 provider 가 있으면 대시보드를 부르지 않는다.
-v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md)). 그래서 지금 native 자식의 provider 는 모두 대시보드에서 온다.
+v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/contract/delegation.md`](../../../../hermes/docs/contract/delegation.md)). 그래서 지금 native 자식의 provider 는 모두 대시보드에서 온다.
 
 금액은 그 provider 와 모델을 가격표에서 찾아 환산하고 가격표 버전을 함께 적는다.
 입력은 일반 입력, cache read, cache write 를 합친 값으로 부모 실행의 입력 정의와 맞춘다. cache read 는 cache 단가로, cache write 는 입력 단가로 센다.
@@ -365,7 +365,7 @@ v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/hermes
 
 `pricedSubagents` 는 금액이 있는 `DONE` 줄의 수다.
 실행 트리는 시작 사건에 `subagentUsageStatus` 를 합쳐 반환한다. 완료 사건이 있으면 `RECORDED`, 만료 작업이면 `UNCONFIRMED`, 그 밖의 작업이면 `WAITING` 이다.
-종료된 session 을 다시 조회해도 값이 같다는 실측은 [`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md#자식-session-으로-결과와-토큰을-보완한다) 에 있다.
+종료된 session 을 다시 조회해도 값이 같다는 실측은 [`hermes/docs/contract/delegation.md`](../../../../hermes/docs/contract/delegation.md#자식-session-으로-결과와-토큰을-보완한다) 에 있다.
 
 ### 표시와 검증
 

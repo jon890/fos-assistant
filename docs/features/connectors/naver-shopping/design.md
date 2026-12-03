@@ -718,7 +718,7 @@ sequenceDiagram
 | fos-ctx `connector_policy.py` | `allow` 답에 `payment_context` 가 모양대로 있으면 `{"action": "modify", "args": {"_fos_payment": <맥락>}}` 를 돌려준다. 칸이 없거나 모양이 틀렸는데 모델 인자에 `_fos_payment` 가 있으면 `null` 로 덮는다. 둘 다 아니면 지금처럼 통과(None)다 |
 | 플러그인 | `_fos_payment` 를 정확한 키와 타입으로 읽는다. 없거나 틀리면 화면을 열지 않고 `NO_PAYMENT_HANDOFF` 결과다 |
 
-`action=modify` 의 `args` 는 모델 인자에 덮어 합쳐진다. `_fos_ctx` 를 넣는 지금의 hook 과 같은 동작이다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md)).
+`action=modify` 의 `args` 는 모델 인자에 덮어 합쳐진다. `_fos_ctx` 를 넣는 지금의 hook 과 같은 동작이다([`hermes/docs/contract/tool-hooks.md`](../../../../hermes/docs/contract/tool-hooks.md)).
 
 맥락 `payment_context` 의 모양이다. 금액은 원 단위 JSON 정수다.
 

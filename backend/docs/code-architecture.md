@@ -376,7 +376,7 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 
 실행 기록의 공개 메서드는 `ExecutionRecorder`에 둔다. 시작과 실행 한도, 문맥 출처, 관측 상태와 시각 표시는 이 서비스가 맡는다.
 `ExecutionCompletionRecorder`는 완료·실패·취소 때 실제 provider와 모델, 사용량, 당시 가격과 버전, 종료 상태와 답을 같은 실행 줄에 저장한다.
-provider와 모델을 고르는 순서는 [Hermes 계약의 「Runs 응답과 사건의 버전 차이」](../../hermes/docs/hermes-contract.md#runs-응답과-사건의-버전-차이)가 갖는다.
+provider와 모델을 고르는 순서는 [Hermes 계약의 「Runs 응답과 사건의 버전 차이」](../../hermes/docs/contract/upgrade.md#runs-응답과-사건의-버전-차이)가 갖는다.
 최종 결과 없는 실패·취소는 이미 저장한 사용량을 보존하고, 취소의 후속 저장은 기존 종료 시각을 보존한다. 두 서비스 사이에 새 트랜잭션을 두지 않는다.
 
 `AgentExecution`은 실행 한 줄의 상태 전이와 사용량 대입을 맡는다. 성공·실패·취소가 받은 provider와 모델,
@@ -654,7 +654,7 @@ MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션�
 ## 실행 공간 파일
 
 사용자가 「파일 공간」 화면에서 자기 실행 공간 `/workspace` 를 보는 길이다.
-결정은 [ADR-20261009 / workspace-explorer](../../docs/adr/ADR-20261009-workspace-explorer.md), 실행 공간의 모양은 [`hermes/docs/hermes-contract.md`](../../hermes/docs/hermes-contract.md) 의 「실행 공간」 이 갖는다.
+결정은 [ADR-20261009 / workspace-explorer](../../docs/adr/ADR-20261009-workspace-explorer.md), 실행 공간의 모양은 [`hermes/docs/contract/sandbox.md`](../../hermes/docs/contract/sandbox.md#실행-공간) 의 "실행 공간" 이 갖는다.
 코드는 `backend` 의 최상위 패키지 `workspace` 에 둔다. 다른 패키지는 이 패키지를 쓰지 않는다.
 에이전트의 넣기 도구(`file_space_put`)가 실행 공간 파일을 읽는 길은 `mcp` 의 포트 `SandboxFiles` 를 `workspace` 가 구현한 `WorkspaceSandboxFiles` 다. 주인 디렉터리는 요청자가 아니라 origin 실행의 에이전트 주인 키(`Agent.sandboxOwner()`)로 고르고, 같은 루트와 링크 규칙으로 일반 파일 하나만 읽는다.
 

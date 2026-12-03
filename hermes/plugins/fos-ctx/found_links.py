@@ -5,7 +5,7 @@
 사용자 메시지에 없으면 이 해시에 있을 때만 사진을 받는다.
 
 여기서는 글자를 뽑기만 한다. 같은 주소인지, 상대 주소를 어떻게 푸는지는 Control Plane 이 정한다. 결과 글은 바꾸지 않고,
-알리지 못해도 도구 결과는 그대로 간다. 두 도구의 결과 모양은 `hermes/docs/hermes-contract.md` 의 「웹 도구의 결과」 가 갖는다.
+알리지 못해도 도구 결과는 그대로 간다. 두 도구의 결과 모양은 `hermes/docs/contract/settings-api.md` 의 「웹 도구의 결과」 가 갖는다.
 """
 
 from __future__ import annotations

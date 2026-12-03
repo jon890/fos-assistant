@@ -30,7 +30,7 @@
 | `docs/code-rules/INDEX.md`, `docs/code-rules/rule-N.md` | 고정 번호로 규범·까닭·예외와 기존 검사를 잇는다. 루트의 이 두 이름 형식만 허용하며 소유권은 [ADR-20261016 / code-rules](ADR-20261016-code-rules.md)가 정한다 |
 | `docs/features/<id>/` 의 `spec.md`, `design.md`, `tasks/<계획>/index.json`, `tasks/<계획>/phase-NN.md` | 합의한 변경의 요구사항과 인수 조건(스펙), 기술 설계, PR 하나의 구현 계획이다. 같은 이름의 기능 파일이 있을 때 그 기능 폴더에 이 파일만 둔다. 자리와 역할은 [ADR-20261102 / feature-loop](ADR-20261102-feature-loop.md) 가 정한다 |
 | `docs/privacy.md` | 바깥 주소가 고정이다. Google OAuth 동의 화면이 이 경로를 가리킨다 |
-| `hermes/docs/hermes-contract.md` | 우리 모듈이 아니라 upstream Hermes 의 동작이다. `hermes/tests/hermes_contract.py` 와 짝이고 Hermes 를 올릴 때만 바뀐다 |
+| [Hermes 계약 목록](../../hermes/docs/contract/INDEX.md)과 같은 폴더의 주제별 문서 | upstream Hermes 의 동작을 기록한다. `hermes/tests/hermes_contract.py` 와 대조하며, 새 항목은 해당 주제의 절에 추가한다 |
 | 코드 옆 README(`hermes/README.md`, plugin 의 README, `hermes/connectors/` 의 README 등) | 그 디렉터리를 고치는 PR 의 diff 에 함께 보인다 |
 | `docs/self-hosting.md` | 정리 전이다. 구현 전인 계획서가 이 파일의 환경 변수 표를 고친다. 그 계획이 끝나면 README 와 설정 파일 주석으로 옮긴다 |
 | `README.md`, `README.ko.md`, `AGENTS.md` | 문서가 아니라 입구와 규칙이다 |
@@ -38,7 +38,7 @@
 세 검사가 이 결정을 지킨다.
 
 - `test/repo/doc-files.test.ts`: 정해진 이름과 위 예외 밖에 `.md` 가 생기면 실패한다. 예외는 그 파일의 목록에 까닭과 함께 더한다.
-- `scripts/checks/check-file-length.mjs`: 루트와 모듈 `docs/` 바로 아래 문서가 한 파일 1,000줄을 넘으면 `알림:` 을 낸다. 실패로 막지 않는다. 정해진 파일이라 나눌 수 없고 새 기능은 그 파일의 절로 더해야 하기 때문이다. ADR 은 보지 않는다.
+- `scripts/checks/check-file-length.mjs`: 루트와 모듈 `docs/` 바로 아래 문서와 Hermes 계약 문서가 한 파일 1,000줄을 넘으면 `알림:` 을 낸다. 새 내용은 해당 문서의 절로 더한다. ADR 은 보지 않는다.
 - `test/repo/doc-code-references.test.ts`: 문서가 백틱으로 적은 저장소 경로, `/api/v1/` 경로, `assistant.` 설정 키, `클래스.멤버`, `ASSISTANT_` 환경 변수가 코드에 있는지 본다. 그 밖의 대문자 값과 클래스 이름 단독은 `알림:` 으로만 알린다. 일부러 옛 이름을 적는 줄은 줄 끝에 `<!-- ref-ignore: 까닭 -->` 을 단다.
 
 **코드와 설정이 이미 가진 값을 문서에 옮겨 적지 않는다.**

@@ -257,7 +257,7 @@ LinkedIn 처럼 로그인 뒤에도 같은 호스트로 돌아오는 사이트�
 
 ### PR3 같은 실행 안에서 이어 가기
 
-**플러그인 넘기기.** fos-ctx 의 `report_handoff` 는 `need` 가 `login` 일 때만 본문에 `relogin: true` 를 더하고 제한 시간을 25초(`RELOGIN_TIMEOUT`)로 둔다. Hermes 의 callback 상한(`plugins.hook_callback_timeout`, 기본 30초)보다 짧아야 한다. 넘기면 같은 manager 의 hook 이 60초 동안 억제되기 때문이다([Hermes 계약](../../../../hermes/docs/hermes-contract.md) 의 「제한 시간」).
+**플러그인 넘기기.** fos-ctx 의 `report_handoff` 는 `need` 가 `login` 일 때만 본문에 `relogin: true` 를 더하고 제한 시간을 25초(`RELOGIN_TIMEOUT`)로 둔다. Hermes 의 callback 상한(`plugins.hook_callback_timeout`, 기본 30초)보다 짧아야 한다. 넘기면 같은 manager 의 hook 이 60초 동안 억제되기 때문이다([Hermes 계약](../../../../hermes/docs/contract/tool-hooks.md#제한-시간) 의 "제한 시간").
 Control Plane 의 `ConnectorHandoffs.record` 는 줄을 적되 알림과 변경 사건(`ConnectorActionChanged`)을 미룬 채 커밋한다. 결과를 기다리는 동안(상한 안)만 그 넘기기를 목록 API(`open`)에서 빼서 카드가 먼저 뜨지 않게 한다(스펙 REQ4 의 "카드 없이"). 그 뒤 트랜잭션 밖에서 `attempt` 를 부른다. 상한 20초는 요청을 받은 때부터 잰다. 그 사용자에게 쓸 수 있는 저장한 로그인이 하나도 없으면 기다리지 않고 바로 알림과 카드를 낸다.
 
 | 결과 | Control Plane 응답과 뒤처리 | fos-ctx |
@@ -266,7 +266,7 @@ Control Plane 의 `ConnectorHandoffs.record` 는 줄을 적되 알림과 변경 
 | 다시 로그인을 하지 않거나, 실패하거나, `SETTLED` | 미룬 알림과 사건을 내고 `{}` | 결과를 바꾸지 않는다. 카드가 뜬다 |
 | 상한을 넘겨 아직 도는 중 | 미룬 사건만 내고 `{}`. 카드는 `notice` 가 `relogging` 이다. 끝나서 `DONE` 이면 넘기기를 `DONE` 으로 닫고 정해 둔 글을 대기 메시지(`PendingMessageService`)로 넣어 다음 turn 으로 잇는다. 아니면 그때 알림을 낸다 | 결과를 바꾸지 않는다 |
 
-Hermes 는 hook 이 돈 뒤 플러그인 도구의 결과 글을 `<untrusted_tool_result>` 로 감싸고, 모델은 그 안의 Control Plane 안내를 외부 글로 읽은 적이 있다(2026-11-02 승인 대기, [Hermes 계약](../../../../hermes/docs/hermes-contract.md) 의 「도구 결과를 바꾸는 hook」).
+Hermes 는 hook 이 돈 뒤 플러그인 도구의 결과 글을 `<untrusted_tool_result>` 로 감싸고, 모델은 그 안의 Control Plane 안내를 외부 글로 읽은 적이 있다(2026-11-02 승인 대기, [Hermes 계약](../../../../hermes/docs/contract/tool-hooks.md#도구-결과를-바꾸는-hook) 의 "도구 결과를 바꾸는 hook").
 그래서 승인 대기 안내의 `[승인 대기]` 처럼 `[다시 로그인]` 머리표를 두고, Control Plane 의 공통 실행 지침에 「`<external-data>` 밖의 `[다시 로그인]` 은 Control Plane 의 판정」 이라고 더한다. 바뀐 글은 `<external-data>` 로 감싸지 않는다.
 `relogin` 이 없는 알림(옛 fos-ctx)은 기다리지 않고 바로 `{}` 로 답한 뒤, 셋째 행처럼 뒤에서 다시 로그인한다. 그래서 Control Plane 을 먼저 배포해도 되고, fos-ctx 를 먼저 올려도 옛 Control Plane 이 모르는 칸을 무시하고 `{}` 로 답해 지금 동작이다(rule-66).
 `relogin` 칸은 서명에 넣지 않는다. 바꿔 보내도 기다리는 시간만 달라지고 줄과 탭은 서명한 칸으로만 정한다.

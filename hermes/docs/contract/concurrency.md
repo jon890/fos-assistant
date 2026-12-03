@@ -11,7 +11,7 @@ profile 접두와 공유 listener, 동시 실행 한도와 thread pool 의 동�
 - multiplex 가 기본으로 켜진다. 명시적 `gateway.multiplex_profiles: false` 도 true 로 고친다. `gateway.standalone` 은 임시 호환 수단이다.
 - `gateway.multiplex_profile_allowlist` 는 v0.21.3 에서 제거됐다. 살아 있는 모든 profile 을 접두 아래에 제공한다.
 
-버전별 근거는 [「버전을 올릴 때 달라지는 계약」](hermes-contract.md#버전을-올릴-때-달라지는-계약) 을 따른다.
+버전별 근거는 [「버전을 올릴 때 달라지는 계약」](upgrade.md#버전을-올릴-때-달라지는-계약) 을 따른다.
 
 multiplex 에서는 listener 하나가 `/p/<profile>/...` 로 모든 profile 을 받는다.
 default profile 의 listener 에는 각 경로가 접두 없는 형태와 `/p/<profile>` 접두 형태로 함께 등록된다.
@@ -218,7 +218,7 @@ httpx 한도는 client 하나를 기준으로 세므로 listener 전체의 한�
 위의 것이 모두 listener 나 프로세스 단위다.
 한 profile 이 자리를 다 쓰면 다른 profile 이 그만큼 못 쓴다.
 
-Control Plane 은 이 자리를 사용자마다 나눠 쓰게 한다. 한 사용자가 동시에 맡기는 실행을 사용자 실행 한도로 묶는다([`docs/features/agent/execution/README.md`](../../docs/features/agent/execution/README.md)).
+Control Plane 은 이 자리를 사용자마다 나눠 쓰게 한다. 한 사용자가 동시에 맡기는 실행을 사용자 실행 한도로 묶는다([`docs/features/agent/execution/README.md`](../../../docs/features/agent/execution/README.md)).
 그 한도는 Control Plane 이 제출하는 실행만 센다. native 하위 에이전트와 cron 은 세지 않는다.
 Control Plane 이 대기 시간을 넘겨 먼저 끝낸 run 은 Hermes 가 끝냈다고 답할 때까지 그 사용자의 자리로 센다.
 이 자리는 Control Plane 메모리에만 있어, Control Plane 이 다시 뜨면 그 run 이 Hermes 에서 끝나기 전이라도 세지 않는다.

@@ -272,7 +272,7 @@ sequenceDiagram
 
 `memory_read` 가 본문을 내 주면 그 호출의 origin 실행의 `execution_context_source` 마지막 줄 뒤에 `source=MEMORY_READ` 줄을 하나 덧붙인다(`ExecutionContextSourceWriter.append`). 그 호출의 `_fos_ctx` 에 있는 도구 호출 id 를 `tool_call_id` 에 함께 적는다. 읽지 못한 호출은 남기지 않는다. 답마다 참고한 기억이 이 줄을 읽는다.
 
-- 실행 사건에서 번호를 읽지 않는 까닭은 Hermes 의 `tool.started` 사건이 이 도구의 `id` 인자를 싣지 않기 때문이다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「붙은 플러그인 서버의 도구 사건」)
+- 실행 사건에서 번호를 읽지 않는 까닭은 Hermes 의 `tool.started` 사건이 이 도구의 `id` 인자를 담지 않기 때문이다([`hermes/docs/contract/runs-api.md`](../../../../hermes/docs/contract/runs-api.md#붙은-플러그인-서버의-도구-사건) 의 "붙은 플러그인 서버의 도구 사건")
 - 저장은 새 트랜잭션에서 하고 실패해도 도구 결과를 바꾸지 않는다. 순서 번호가 부딪치면 한 번 다시 시도하고, 그래도 실패하면 실행 번호만 경고 로그로 남긴다. 관측용 기록이기 때문이다
 - 이 줄은 조립 결과가 아니라 실행 뒤의 기록이다. `context_chars` 와 `instructions_hash`, `context_omitted_items` 에 들지 않는다
 
@@ -517,7 +517,7 @@ Control Plane 이 여러 기록에서 모은 문맥의 항목 모델, source 마
 
 ### Hermes 에 넘기는 형식
 
-Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md)).
+Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/contract/runs-api.md`](../../../../hermes/docs/contract/runs-api.md)).
 
 **Memory 항목의 글은 바꾸지 않는다.** 머리말이 이미 출처를 말하고, 색인의 `[번호]` 가 `memory_read` 의 입력이자 참조다. 그래서 Memory 를 묶음으로 옮겨도 충돌 표시가 붙는 경우를 빼면 `instructions_hash` 가 바뀌지 않는다.
 **결과 항목에는 출처 머리줄을 붙인다.** 자동 turn 과 사용자가 다시 전달하는 turn(`ChatService.retryDelivery`)이 같은 형식을 쓰고, 머리줄의 칸과 안내는 `ResultHeader` 가 갖는다. 도구의 원래 이름과 승인 줄의 공개 식별자는 싣지 않는다.
@@ -527,7 +527,7 @@ Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/herme
 
 `ContextAssembler.withResponseInstructions` 는 Memory 예산 밖에 답변 형식과 도구 호출 지침을 더한다.
 대화, Control Plane 이 시작한 자식 실행, 먼저 살펴보기에 같은 도구 호출 지침을 보내고, 새 profile 과 기존 profile 모두 다음 실행부터 받는다.
-로컬 MCP 도구는 같은 서버의 읽기 도구라도 각각 호출하도록 안내한다. Hermes 의 단건 제한과 원격 도구 구분은 [도구 hook 과 승인](../../../../hermes/docs/hermes-contract.md#tool_call-의-단건-제한)이 갖는다.
+로컬 MCP 도구는 같은 서버의 읽기 도구라도 각각 호출하도록 안내한다. Hermes 의 단건 제한과 원격 도구 구분은 [도구 hook 과 승인](../../../../hermes/docs/contract/tool-hooks.md#tool_call-의-단건-제한)이 갖는다.
 
 이 안내는 서버의 권한 검사를 바꾸지 않는다. Hermes 의 네이티브 `delegate_task` 자식은 부모의 실행 지침을 자동 상속하지 않아 이 안내의 적용을 보장하지 않는다. 근거는 [자식 agent 생성](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/delegate_tool.py#L202-L249)이다.
 
@@ -553,7 +553,7 @@ Control Plane 이 구조로 알 수 있는 충돌만 `conflictsWith` 에 적는�
 - **로그에는 사용자 번호, 실행 번호, 항목의 `source` 와 `ref`, 개수, 글자 수만 낸다.** 제목과 본문은 내지 않는다
 - **묶음의 원문은 저장하지 않는다.** 실행 기록에는 `context_chars`, `context_omitted_items`, `instructions_hash` 를 남긴다
 - **실행마다 실은 항목의 참조를 남긴다.** `execution_context_source` 표다([`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「execution_context_source」). 제목과 본문은 남기지 않는다
-- **도구 사건에 Memory 본문을 남기지 않는다.** Hermes 의 `tool.completed` 사건은 결과를 싣지 않는다([`hermes/docs/hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「실행 이벤트가 실제로 오는 형태」). Hermes 가 뒤에 `result` 를 싣기 시작해도 `memory_read` 사건의 `detail` 은 `tool.started` 의 `preview` 만 쓴다
+- **도구 사건에 Memory 본문을 남기지 않는다.** Hermes 의 `tool.completed` 사건은 결과가 없다([`hermes/docs/contract/runs-api.md`](../../../../hermes/docs/contract/runs-api.md#실행-이벤트가-실제로-오는-형태) 의 "실행 이벤트가 실제로 오는 형태"). Hermes 가 뒤에 `result` 를 추가해도 `memory_read` 사건의 `detail` 은 `tool.started` 의 `preview` 만 쓴다
 
 ### 합성 시나리오
 

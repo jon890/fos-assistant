@@ -25,7 +25,7 @@ NEEDS = frozenset({"login", "captcha", "device_check", "bot_check", "unexpected_
 TABLESS_NEEDS = frozenset({"human_browser"})
 CODE_RE = re.compile(r"^[A-Z0-9_]{1,64}$")
 # 로그인 넘기기는 Control Plane 이 저장한 로그인으로 다시 로그인하는 동안 기다린다. Hermes 의 hook callback 상한(기본 30초)보다 짧아야 한다.
-# 넘기면 같은 manager 의 hook 이 60초 동안 억제된다(hermes-contract.md 「제한 시간」).
+# 넘기면 같은 manager 의 hook 이 60초 동안 억제된다(hermes/docs/contract/tool-hooks.md 「제한 시간」).
 RELOGIN_TIMEOUT = 25.0
 # report_handoff 의 결과다. 알리지 않았으면 빈 글이다.
 REPORTED = "reported"

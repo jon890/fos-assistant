@@ -39,29 +39,29 @@ plugin 소유 FIFO는 별도 고정 module 이름에 완성된 객체를 게시�
 한도는 Python 프로세스별이며 여러 gateway 프로세스의 topology는 운영에서 확인한다.
 
 `fos-ctx`의 서버 권한과 EXIF 표시 좌표, 실패·반복 조회 한도는
-[plugin README](../plugins/fos-ctx/README.md)의 원본 사진 조회 계약이 갖는다.
+[plugin README](../../plugins/fos-ctx/README.md)의 원본 사진 조회 계약이 갖는다.
 
 | 문서 | 내용 |
 | --- | --- |
-| [Runs API](hermes-contract.md) | 실행 요청, 조회 응답과 사건의 모양 |
-| [동시 실행](hermes-contract.md) | profile 접두와 실행 한도, thread pool |
-| [도구와 스킬](hermes-contract.md) | 도구 설정, Control Plane MCP(`fos-assistant`) 와 스킬 연결 |
-| [스킬](hermes-contract.md) | 스킬을 profile 에 붙이는 방법과 올린 스킬의 계약 |
-| [profile 생성](hermes-contract.md) | profile 관리 API 와 생성 계약 |
-| [위임](hermes-contract.md) | 내장 delegation 과 Control Plane 도구 위임 |
-| [`_fos_ctx` 와 session 등록](../plugins/fos-ctx/README.md) | MCP 호출에 실행을 잇는 서명과 하위 에이전트 session 등록 |
-| [도구 hook 과 승인](hermes-contract.md) | `pre_tool_call` 로 MCP 도구를 막을 때의 계약, 등록 이름, 내장 승인 |
-| [실행 공간](hermes-contract.md) | 셸과 파일 도구를 profile 마다 docker 컨테이너에서 돌리는 계약과 측정 |
-| [MCP 프로세스의 환경 값](hermes-contract.md) | MCP 프로세스에 사용자별 환경 값을 전달하는 계약 |
-| [버전 변경과 실측](hermes-contract.md) | provider 교체의 계약 시험 범위, 버전별 계약 차이와 확인 결과 |
+| [Runs API](runs-api.md) | 실행 요청, 조회 응답과 사건의 모양 |
+| [동시 실행](concurrency.md) | profile 접두와 실행 한도, thread pool |
+| [도구와 스킬](settings-api.md) | 도구 설정, Control Plane MCP(`fos-assistant`) 와 스킬 연결 |
+| [스킬](skills.md) | 스킬을 profile 에 붙이는 방법과 올린 스킬의 계약 |
+| [profile 생성](profile-provisioning.md) | profile 관리 API 와 생성 계약 |
+| [위임](delegation.md) | 내장 delegation 과 Control Plane 도구 위임 |
+| [`_fos_ctx` 와 session 등록](../../plugins/fos-ctx/README.md) | MCP 호출에 실행을 잇는 서명과 하위 에이전트 session 등록 |
+| [도구 hook 과 승인](tool-hooks.md) | `pre_tool_call` 로 MCP 도구를 막을 때의 계약, 등록 이름, 내장 승인 |
+| [실행 공간](sandbox.md) | 셸과 파일 도구를 profile 마다 docker 컨테이너에서 돌리는 계약과 측정 |
+| [MCP 프로세스의 환경 값](mcp-connectors.md) | MCP 프로세스에 사용자별 환경 값을 전달하는 계약 |
+| [버전 변경과 실측](upgrade.md) | provider 교체의 계약 시험 범위, 버전별 계약 차이와 확인 결과 |
 
 
 NousResearch 의 Hermes Agent 를 Agent Runtime 으로 쓴다.
 이 문서는 core 를 수정하지 않고 쓸 수 있는 확장 지점을 정리한다.
-그 확장 지점에 설치하는 plugin 과 profile 틀은 이 저장소의 [`hermes/`](..) 에 있다. 배치는 [`hermes/docs/code-architecture.md`](code-architecture.md) 의 「디렉터리 배치와 배포 순서」 가, 설치 묶음과 운영 값은 [`hermes/README.md`](../README.md) 가 갖는다.
+그 확장 지점에 설치하는 plugin 과 profile 틀은 이 저장소의 [`hermes/`](../..) 에 있다. 배치는 [`hermes/docs/code-architecture.md`](../code-architecture.md) 의 "디렉터리 배치와 배포 순서" 가, 설치 묶음과 운영 값은 [`hermes/README.md`](../../README.md) 가 갖는다.
 운영값과 실행 절차는 비공개 저장소 `fos-home-infra` 에 둔다.
 버전이 붙은 설명은 그 버전에서 확인한 계약이다.
-2026-09-28 조사로 확인한 버전 차이는 [「버전을 올릴 때 달라지는 계약」](hermes-contract.md#버전을-올릴-때-달라지는-계약) 에 모았다.
+2026-09-28 조사로 확인한 버전 차이는 [「버전을 올릴 때 달라지는 계약」](upgrade.md#버전을-올릴-때-달라지는-계약) 에 모았다.
 
 ### profile 이 곧 사용자 격리 단위다
 
@@ -75,7 +75,7 @@ Hermes 는 profile 마다 아래를 따로 가진다.
 셸 환경 변수도, 다른 profile 의 `.env` 도 보지 않는다.
 
 **이 격리는 Hermes 코드 안의 논리 경계다.** 공유 gateway 와 그 자식인 플러그인 MCP 프로세스는 모든 profile 과 같은 OS 계정으로 돌아, 파일 권한이 profile 사이를 막지 않는다.
-사용자 요청에서 실행 공간, 플러그인, 「내 브라우저」 까지 구간마다 인증 주체와 강제 경계, 경계가 없는 경로는 [`docs/code-architecture.md`](../../docs/code-architecture.md#사용자별-실행-경계) 의 「사용자별 실행 경계」 가 갖는다.
+사용자 요청에서 실행 공간, 플러그인, "내 브라우저" 까지 구간마다 인증 주체와 강제 경계, 경계가 없는 경로는 [`docs/code-architecture.md`](../../../docs/code-architecture.md#사용자별-실행-경계) 의 "사용자별 실행 경계" 가 갖는다.
 
 #### OAuth credential 은 여기서 빠진다
 
@@ -104,7 +104,7 @@ Hermes 주석에 따르면 복사하면 갱신 토큰이 둘로 갈라지고 한
 #### 우리가 더하는 것
 
 - 에이전트마다 `credential_scope` 를 적는다. `SHARED_HOUSEHOLD` 는 그룹이 함께 쓰는 AI 계정, `DEDICATED` 는 그 profile 만의 계정이다.
-  관리자 API 로 만들 때는 기본값이 없어 만드는 사람이 반드시 고른다. 첫 로그인이 만드는 에이전트는 설정값을 쓰고 기본은 `SHARED_HOUSEHOLD` 다([`docs/features/platform/users/README.md`](../../docs/features/platform/users/README.md)). 에이전트 만들기 화면이 만드는 에이전트는 `SHARED_HOUSEHOLD` 로 적는다.
+  관리자 API 로 만들 때는 기본값이 없어 만드는 사람이 반드시 고른다. 첫 로그인이 만드는 에이전트는 설정값을 쓰고 기본은 `SHARED_HOUSEHOLD` 다([`docs/features/platform/users/README.md`](../../../docs/features/platform/users/README.md)). 에이전트 만들기 화면이 만드는 에이전트는 `SHARED_HOUSEHOLD` 로 적는다.
 - 운영 저장소의 검사가 격리 여부를 판정하고, 공유는 명시할 때만 넘어간다.
 - profile 마다 `fallback_providers` 를 비워 둔다. 한 사람의 요청이 다른 모델로 넘어가지 않는다.
 - Control Plane 은 대화를 시작할 때 사용자가 쓸 수 있는 에이전트에서 profile 이름을 꺼낸다.
@@ -136,12 +136,12 @@ hook 목록은 `hermes_cli/plugins.py`의 `VALID_HOOKS`가 갖고, 그중 아래
 | hook | 얻는 것 |
 | --- | --- |
 | `post_llm_call` | LLM 호출 하나 단위의 모델, provider, 토큰 |
-| `pre_tool_call`, `post_tool_call` | 도구 호출과 소요 시간. `post_tool_call` 은 `tool_name`, `session_id`, `tool_call_id`, `duration_ms`, `status`(`ok`, `error`, `blocked` 등), `error_type`, `error_message`, `result` 를 넘긴다. 결과로 판정한 실패는 `error_type` 이 늘 `tool_error` 이고 결과의 `error_type` 칸은 버린다. `error_message` 는 결과 JSON 의 `error` 칸이고, 결과가 JSON 으로 읽히지 않으면 일반 실패 표시(`error`)다(v0.23.2 `model_tools._tool_result_observer_fields`, `agent/display.py` 의 `_detect_tool_failure`). 사건이 없는 코드 실행 안의 호출에도 불리고, 그때 `tool_call_id` 는 빈 글이다. fos-ctx 가 이 값으로 실행 기록을 보낸다([fos-ctx 「도구 기록을 보낸다」](../plugins/fos-ctx/README.md#도구-기록을-보낸다)) |
+| `pre_tool_call`, `post_tool_call` | 도구 호출과 소요 시간. `post_tool_call` 은 `tool_name`, `session_id`, `tool_call_id`, `duration_ms`, `status`(`ok`, `error`, `blocked` 등), `error_type`, `error_message`, `result` 를 넘긴다. 결과로 판정한 실패는 `error_type` 이 늘 `tool_error` 이고 결과의 `error_type` 칸은 버린다. `error_message` 는 결과 JSON 의 `error` 칸이고, 결과가 JSON 으로 읽히지 않으면 일반 실패 표시(`error`)다(v0.23.2 `model_tools._tool_result_observer_fields`, `agent/display.py` 의 `_detect_tool_failure`). 사건이 없는 코드 실행 안의 호출에도 불리고, 그때 `tool_call_id` 는 빈 글이다. fos-ctx 가 이 값으로 실행 기록을 보낸다([fos-ctx 「도구 기록을 보낸다」](../../plugins/fos-ctx/README.md#도구-기록을-보낸다)) |
 | `subagent_start`, `subagent_stop` | subagent 실행 경계 |
 
 **`pre_tool_call` 의 `modify` 는 MCP 도구 인자에도 합쳐진다(v0.23.5).** `{**args, **partial}` 로 원래 인자 뒤에 병합하고(`hermes_cli/plugins.py`), `tool_call` 중계는 실제 도구로 hook 을 다시 불러(`model_tools.py` 의 `skip_pre_tool_call_hook=False`) 안쪽 인자에 합친다. hook 은 도구 실행보다 먼저 돌고, 바뀐 인자로 인자 검사를 받은 뒤 MCP 서버에 그대로 간다(`tools/mcp_tool_handlers.py` 의 `call_tool(tool_name, arguments=args`).
 비내장 도구는 루트 `additionalProperties` 가 `false` 일 때만 선언하지 않은 인자를 부르기 전에 거절하고(`tools/arg_validation.py` 의 `_closed_schema_refusal`), 모르는 인자 경고는 내장 도구에만 붙는다.
-fos-ctx 의 결제 맥락 `_fos_payment` 와 값 표식 `_fos_credential` 이 이 길을 쓴다. 실행기 중계는 도구 목록의 루트 `additionalProperties: false` 를 지워 표식 인자가 거절되지 않게 한다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) 의 "Hermes 에 기대는 것"). `test_connector_credential_contract.py` 가 소스에서 본다.
+fos-ctx 의 결제 맥락 `_fos_payment` 와 값 표식 `_fos_credential` 이 이 길을 쓴다. 실행기 중계는 도구 목록의 루트 `additionalProperties: false` 를 지워 표식 인자가 거절되지 않게 한다([사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "Hermes 에 기대는 것"). `test_connector_credential_contract.py` 가 소스에서 본다.
 
 Runs API 의 `usage` 는 실행 하나의 합계만 준다.
 v0.21.0 과 v0.21.3 은 cached token 을 내보내지 않지만 v0.21.5 는 cache 칸을 더한다.
@@ -150,7 +150,7 @@ LLM 호출마다 모델과 사용량을 구분해야 하면 plugin hook 을 쓴�
 ### gateway 는 s6 가 감독한다
 
 아래는 v0.21.0 과 v0.21.3 의 동작이다.
-v0.21.4 이후의 host singleton 과 multiplex 정책은 [「연동에 영향을 주는 변경」](hermes-contract.md#연동에-영향을-주는-변경) 의 「v0.21.4 이후 gateway」 줄이 갖는다.
+v0.21.4 이후의 host singleton 과 multiplex 정책은 ["연동에 영향을 주는 변경"](upgrade.md#연동에-영향을-주는-변경) 의 "v0.21.4 이후 gateway" 줄이 갖는다.
 
 이 컨테이너는 listener 주인의 gateway 하나를 돌리고 s6 가 감독한다.
 이름이 붙은 profile 은 s6 service 자리를 만들기만 하며, 개별 gateway 를 자동으로 띄우지 않는다.
@@ -161,7 +161,7 @@ v0.21.4 이후의 host singleton 과 multiplex 정책은 [「연동에 영향을
 
 상태 확인과 다시 시작 같은 운영 명령은 비공개 저장소 `fos-home-infra` 가 갖는다.
 
-재시작 감지는 gateway 가 다시 뜰 때 새 pid 로 뜬다는 것과, 대시보드 plugin 이 같은 컨테이너의 같은 pid 공간에서 그 pid 를 읽는다는 것에 기댄다([ADR-20261120 / connector-auto-apply](../../docs/adr/ADR-20261120-connector-auto-apply.md)).
+재시작 감지는 gateway 가 다시 뜰 때 새 pid 로 뜬다는 것과, 대시보드 plugin 이 같은 컨테이너의 같은 pid 공간에서 그 pid 를 읽는다는 것에 기댄다([ADR-20261120 / connector-auto-apply](../../../docs/adr/ADR-20261120-connector-auto-apply.md)).
 plugin 은 기본 root 의 `gateway.pid` 를 정리 없는 `get_running_pid` 로 읽고 `/proc` 의 시작 시각을 답한다. pid 를 그대로 둔 채 다시 읽는 방식의 재시작으로 바뀌면 기동 시각이 바뀌지 않아 재시작 대기가 풀리지 않는다. Hermes 를 올릴 때 이 두 가지를 다시 본다. 기동 시각은 Hermes 컨테이너 커널의 시계이고 Control Plane 의 대기 시각과 비교하므로, 두 시계가 맞는다는 것(같은 호스트나 시간 동기화)도 전제다.
 
 `hermes gateway start` 로 띄운 프로세스는 s6 밖에서 돈다.

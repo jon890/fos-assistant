@@ -16,8 +16,8 @@
 | `POST /v1/runs/{run_id}/steer` | 도는 실행에 지시를 더한다. 아래 「도는 실행에 지시를 더하는 `steer`」 를 본다. 설정이 켜져 있을 때 답이 도는 중 입력창 글을 보낸다 |
 
 **실행을 시작한 뒤 바꿀 수 있는 것은 중단과 `steer` 둘이다.** Control Plane 은 중단을 쓰고, 설정(`assistant.chat.steer.enabled`)이 켜져 있으면 `steer` 도 쓴다.
-끝난 위임 결과는 같은 session 에 새 실행을 제출해 전한다([ADR-040](../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)).
-응답 중에 사용자가 보낸 메시지는 그 turn 이 끝난 뒤 새 실행으로 보낸다([ADR-048](../../docs/adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md)). 설정이 켜져 있고 대기 줄이 비어 있으면 입력창 글을 먼저 `steer` 로 도는 실행에 넣어 본다([ADR-20261116 / run-steer](../../docs/adr/ADR-20261116-run-steer.md)).
+끝난 위임 결과는 같은 session 에 새 실행을 제출해 전한다([ADR-040](../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)).
+응답 중에 사용자가 보낸 메시지는 그 turn 이 끝난 뒤 새 실행으로 보낸다([ADR-048](../../../docs/adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md)). 설정이 켜져 있고 대기 줄이 비어 있으면 입력창 글을 먼저 `steer` 로 도는 실행에 넣어 본다([ADR-20261116 / run-steer](../../../docs/adr/ADR-20261116-run-steer.md)).
 실행 Graph 는 SSE 를 그대로 받아 그리면 되고, 이를 위해 Hermes 를 고칠 일은 없다.
 
 `instructions` 는 에이전트의 기본 프롬프트를 지우지 않고 그 위에 얹힌다.
@@ -25,7 +25,7 @@ Control Plane 이 Memory 를 주입하는 자리가 여기다.
 
 ### 도는 실행에 지시를 더하는 `steer`
 
-v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의 `_handle_steer_run` 과 agent 쪽 처리를 소스로 읽었다. 운영 Hermes 왕복은 2026-11-17 에 일부 확인했고, 소스와 달랐던 것은 아래 표의 「중단」 행에 적었다. 확인할 항목과 남은 항목은 [`docs/features/chat/chat/spec.md`](../../docs/features/chat/chat/spec.md) 의 「운영 확인 항목」 이 갖는다.
+v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의 `_handle_steer_run` 과 agent 쪽 처리를 소스로 읽었다. 운영 Hermes 왕복은 2026-11-17 에 일부 확인했고, 소스와 달랐던 것은 아래 표의 "중단" 행에 적었다. 확인할 항목과 남은 항목은 [`docs/features/chat/chat/spec.md`](../../../docs/features/chat/chat/spec.md) 의 "운영 확인 항목" 이 갖는다.
 
 | 항목 | 계약 |
 | --- | --- |
@@ -46,7 +46,7 @@ v2026.9.24 의 [`gateway/platforms/api_server_runs.py`](https://github.com/NousR
 
 **Control Plane 은 설정이 켜져 있을 때 답이 도는 중 대화 주인이 입력창에 쓴 글만 그 대화의 루트 run 에 `steer` 로 보낸다.**
 `steer` 글이 원래 요청과 같은 사용자 권한으로 들어가므로 위임 결과, 도구 결과, 알림 줄, 카드 답은 보내지 않는다.
-200 이면 받음, 4xx·5xx 면 거절, 응답이 없으면 받았는지 모르는 것으로 본다. 글은 넣기 전부터 Control Plane 의 대기 줄에 있고, 거절, `pending_steer`, 중단, 모름을 모두 대기 줄로 되돌린다. 중단한 결과에 `pending_steer` 가 있으면 그 글은 들어가지 않은 것으로 본다. 흐름은 [`docs/features/chat/chat/README.md`](../../docs/features/chat/chat/README.md) 의 「도는 실행에 끼워 넣기」, 결정은 [ADR-20261116 / run-steer](../../docs/adr/ADR-20261116-run-steer.md) 가 갖는다.
+200 이면 받음, 4xx, 5xx 면 거절, 응답이 없으면 받았는지 모르는 것으로 본다. 글은 넣기 전부터 Control Plane 의 대기 줄에 있고, 거절, `pending_steer`, 중단, 모름을 모두 대기 줄로 되돌린다. 중단한 결과에 `pending_steer` 가 있으면 그 글은 들어가지 않은 것으로 본다. 흐름은 [`docs/features/chat/chat/README.md`](../../../docs/features/chat/chat/README.md) 의 "도는 실행에 끼워 넣기", 결정은 [ADR-20261116 / run-steer](../../../docs/adr/ADR-20261116-run-steer.md) 가 갖는다.
 Control Plane 의 테스트 대역(`StubHermesRunsClient`)은 `steer` 결과와 `pending_steer` 를 낸다. E2E 의 가짜 Hermes(`test/e2e/fake-hermes`)도 steer 경로, `run.steered`, 완료·중지 종료 사건의 `pending_steer` 를 낸다. 실행 조회에는 이 칸이 없다. 중지 때도 슬롯에 남은 글을 종료 사건으로 돌려준다. 지금 대기열 검사가 흔들리지 않게 steer 검사 입력으로 연 실행만 받고 나머지는 409 `run_not_accepting_steer` 로 거절한다. 실제 Hermes 는 도는 실행이면 모두 받는다.
 
 표의 「중단」 은 전환 전 운영 기록이다. 현재 기준은 조회 대신 종료 사건을 읽으며, 중단 규칙의 후속 변경은 별도 작업이 맡는다(업그레이드 스펙의 범위 밖).
@@ -72,7 +72,7 @@ v0.23.2 의 `gateway/platforms/api_server_runs.py`, `api_server_authority_runs.p
 #### v0.23.2 의 session 대기열
 
 2026-11-18 에 운영을 v0.23.2 로 전환했고 실제 답 왕복과 배포 검사를 통과했다. 전환 후 실패한 실행이 없음을 2026-11-19 코디네이터가 확인했다.
-이번 호환 제거 배포 뒤 실제 답 왕복은 코디네이터가 다시 확인한다. 상세 확인 항목은 [업그레이드 스펙](../../docs/features/platform/hermes-upgrade/spec.md)의 「배포 뒤 왕복 확인」 이 갖는다.
+이번 호환 제거 배포 뒤 실제 답 왕복은 코디네이터가 다시 확인한다. 상세 확인 항목은 [업그레이드 스펙](../../../docs/features/platform/hermes-upgrade/spec.md)의 "배포 뒤 왕복 확인" 이 갖는다.
 
 해제는 `POST /v1/runs/{run_id}/resolve-unknown` 에 `{"admission_id", "execution_generation"}` 두 칸을 조회 응답의 값 그대로 보낸다. 이미 해제한 같은 실행을 다시 보내도 200 이다. 409 는 값이 어긋났거나(`stale_generation`) 기록이 없는 경우다.
 
@@ -80,7 +80,7 @@ v0.23.2 의 `gateway/platforms/api_server_runs.py`, `api_server_authority_runs.p
 `cancelled` 는 끝 사건(`run.cancelled`, `run.interrupted`)과 그 프로세스가 중지를 보냈는지로 나누고, 근거가 없으면 `interrupted`(실패)로 적는다.
 조회에 없는 `error`, `pending_steer`, `runtime` 은 사건 스트림이 받은 끝 사건으로 채우고, 없으면 끝난 실행의 사건 보관분(끝나고 5분)을 한 번 다시 읽는다. 얻지 못하면 넘어간 steer 글을 모르는 것으로 보고 끼운 글을 「전달됐는지 확인 못 함」 으로 둔다.
 그 run 을 다시 묻는 쪽이 없어도 대화가 막히지 않게, 새 실행을 보내기 전에 같은 profile 에서 최근 연결 실패·시간 초과로 끝난 실행을 해제한다.
-흐름과 결정은 [`docs/features/platform/hermes-upgrade/design.md`](../../docs/features/platform/hermes-upgrade/design.md) 와 [ADR-061](../../backend/docs/adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 이 갖는다.
+흐름과 결정은 [`docs/features/platform/hermes-upgrade/design.md`](../../../docs/features/platform/hermes-upgrade/design.md) 와 [ADR-061](../../../backend/docs/adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 이 갖는다.
 
 **가짜 Hermes 도 현재 조회 모양만 쓴다.** 조회에서 `error`, `pending_steer` 를 빼고 기록 번호를 넣으며, `/__test/restart-hermes` 가 도는 실행을 `unknown` 으로 바꾼다.
 
@@ -122,7 +122,7 @@ v0.21.5(`v2026.9.24`)의 소스를 읽어 확인했다. 운영 Hermes 에서 왕
 | `http(s)` 이미지 주소 | Hermes 는 받아 provider 에 그대로 넘긴다(Responses 는 `input_image` 의 `image_url`). 그러나 openai-codex 쪽은 2026-06 에 공식 클라이언트가 이 경로를 막았다(openai/codex #29417, #29419). 백엔드가 주소를 받아 가는 경로는 느리고 권장하지 않는다고 적혀 있다. Control Plane 은 `data:` 만 보낸다 |
 | 이미지 토큰 | `gpt-6.1-sol` 에서 화소 수에 거의 비례한다(약 850화소에 1토큰, 2026-10-09 측정). 긴 변 1600px 4:3 사진 한 장이 약 2,300 토큰이다. 모델은 32px 패치로 보고 `high`, `auto` 에서 패치 2,500개(긴 변 2048px)까지는 줄이지 않는다 |
 
-Control Plane 이 이 모양으로 사진을 싣는 결정은 [ADR-20261009 / native-image-input](../../backend/docs/adr/ADR-20261009-native-image-input.md) 에 있다.
+Control Plane 이 이 모양으로 사진을 넣기로 한 결정은 [ADR-20261009 / native-image-input](../../../backend/docs/adr/ADR-20261009-native-image-input.md) 에 있다.
 
 **가짜 Hermes 도 목록 `input` 을 받는다.** 마지막 항목의 첫 글 파트를 입력 글로 읽고, 이미지 파트를 그 앞의 이름표 글과 함께 따로 기억한다.
 
@@ -138,9 +138,9 @@ Control Plane 이 이 모양으로 사진을 싣는 결정은 [ADR-20261009 / na
 - 지난 사진 여러 장은 `attachment_inspect`로 한 장씩 조회한다. 큰 사진은 원본 `region`을 조회하고, 위치를 모르면 `overview=true`로 축소 전체 개요를 본 뒤 원본 영역을 고른다
 - 원본 조회가 실패하거나 모델에 native 이미지가 전달되지 않으면 판독 실패를 알린다. 개요만 보고 작은 글자를 읽었다고 하거나 사용자에게 재업로드·분할 전송을 요구하지 않는다
 
-참조 복원과 조회 안내의 정본은 [`AttachmentService.agentInput`](../../backend/src/main/java/com/bifos/assistant/chat/attachment/application/AttachmentService.java)이다.
+참조 복원과 조회 안내의 정본은 [`AttachmentService.agentInput`](../../../backend/src/main/java/com/bifos/assistant/chat/attachment/application/AttachmentService.java)이다.
 `vision_analyze` 사본 조회 안내는 `embedImages=false` 분기에만 남아 있다. 원본 조회 실패·미지원 때 그 도구로 전환하는 조건은 아니다.
-도구의 native 반환과 실패 처리는 [`attachment_inspect.py`](../plugins/fos-ctx/attachment_inspect.py)가 갖는다.
+도구의 native 반환과 실패 처리는 [`attachment_inspect.py`](../../plugins/fos-ctx/attachment_inspect.py)가 갖는다.
 실제 provider 수용과 30장 비교 정확도는 위 운영 왕복으로 따로 검증해야 한다.
 
 ### 이미지 파일은 `vision_analyze` 로 본다
@@ -199,7 +199,7 @@ Control Plane 은 사용자가 대화에서 모델을 고르지 않았으면 두
 ### 조회 응답의 `model` 은 실제로 돈 모델이 아니다
 
 아래는 v0.21.0 과 v0.21.3 의 계약이다.
-v0.21.5 에서 추가한 실제 실행 `runtime` 과의 차이는 [「Runs 응답과 사건의 버전 차이」](hermes-contract.md#runs-응답과-사건의-버전-차이) 에 있다.
+v0.21.5 에서 추가한 실제 실행 `runtime` 과의 차이는 [「Runs 응답과 사건의 버전 차이」](upgrade.md#runs-응답과-사건의-버전-차이) 에 있다.
 
 **`GET /v1/runs/{run_id}` 의 `model` 은 우리가 보낸 값을 되돌려 줄 뿐이다.**
 Hermes 안에서 다른 모델로 넘어가도 이 값은 바뀌지 않는다.
@@ -209,7 +209,7 @@ fallback 으로 넘어간 뒤의 모델까지 그쪽에 들어 있다.
 
 **v0.21.5 에서 달라진 두 가지**(운영에서 확인):
 
-- `GET /api/sessions/{session_id}` 는 행을 `{"object": "session", "session": {...}}` 로 감싸고, `model` 은 `session` 안에 있다. provider 칸은 응답에 없다. Hermes 저장소에는 `billing_provider` 로 남는다. 저장소의 그 칸은 [`hermes/docs/hermes-contract.md`](hermes-contract.md) 의 「자식 session 의 provider 는 저장소에만 있다」 가 적는다
+- `GET /api/sessions/{session_id}` 는 행을 `{"object": "session", "session": {...}}` 로 감싸고, `model` 은 `session` 안에 있다. provider 칸은 응답에 없다. Hermes 저장소에는 `billing_provider` 로 남는다. 저장소의 그 칸은 [`hermes/docs/contract/delegation.md`](delegation.md#자식-session-의-provider-는-저장소에만-있다) 의 "자식 session 의 provider 는 저장소에만 있다" 가 적는다
 - `GET /v1/runs/{run_id}` 는 끝난 실행에 `runtime: {"provider", "model", "route_source"}` 를 싣는다. fallback 으로 넘어간 경우도 실제로 돈 값이다. 근거는 [v0.21.5 `gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의 `_served_runtime` 과 `api_server.py` 의 `_sanitize_runtime_metadata` 다
 
 그래서 Control Plane 은 실행의 `runtime` 에 provider 와 모델이 둘 다 있으면 그 짝을 실행 기록에 적는다.
@@ -285,7 +285,7 @@ Hermes v0.21.6 의 `hermes_cli/codex_models.py` 는 `get_codex_model_ids` 에서
 대체 목록은 조회 시점의 최신 모델을 담지 않아 최근 추가된 모델이 빠진다.
 응답에는 이것이 대체 목록이라는 표시가 없어 한 번의 응답만으로는 구분할 수 없다.
 같은 profile 의 목록이 몇십 분 사이에 모델 하나 적은 목록이었다가 정상으로 돌아오는 것이 그 모습이다.
-그래서 Control Plane 은 목록에 없다는 사실만으로 실행을 막지 않는다. 정책은 [model-usage](../../docs/features/admin/model-usage/README.md) 의 「실행 때 목록 대조 정책」 이 갖는다.
+그래서 Control Plane 은 목록에 없다는 사실만으로 실행을 막지 않는다. 정책은 [model-usage](../../../docs/features/admin/model-usage/README.md) 의 "실행 때 목록 대조 정책" 이 갖는다.
 
 **v0.23.2 는 gpt-6.2 계열을 이름으로 알지 못한다.**
 고정 대체 목록(`DEFAULT_CODEX_MODELS`)에 없어서 계정의 실제 목록 조회가 줄 때만 목록에 나온다. 조회가 준 모델은 이름을 가리지 않고 올린다(`hermes_cli/codex_models.py` 의 `_ranked_slugs`).
@@ -339,7 +339,7 @@ Responses 계열끼리 오갈 때 표시가 없는 옛 조각이 남아 있으�
 | `message.interim` | `text`, `already_streamed`. 중간 안내이며 실행은 이어 간다 |
 | `tool.started` | `tool` 에 도구 이름, `preview` 에 주요 인자 하나의 값. 아래 「붙은 플러그인 서버의 도구 사건」 을 본다 |
 | `tool.completed` | `tool`, `duration` 초, `error` 참거짓, `preview` 에 결과 |
-| `subagent.start`, `subagent.complete` | [「자식 토큰을 SSE 로 받을 수 있다」](hermes-contract.md#자식-토큰을-sse-로-받을-수-있다) 의 식별자와 작업·사용량 필드 |
+| `subagent.start`, `subagent.complete` | [「자식 토큰을 SSE 로 받을 수 있다」](delegation.md#자식-토큰을-sse-로-받을-수-있다) 의 식별자와 작업, 사용량 필드 |
 | `reasoning.available` | `text` 에 그때까지의 답 전체 |
 | `approval.request` | `command`, `pattern_key`, `pattern_keys`, `description`, `allow_permanent`, `allow_session`, `choices` |
 | `approval.responded` | `choice`, `resolved`, 요청을 지정하면 `request_id` |
@@ -351,8 +351,8 @@ Responses 계열끼리 오갈 때 표시가 없는 옛 조각이 남아 있으�
 현재 v0.23.2 의 session 대기열 경로(모든 `/v1/runs`)는 아래와 같다. 앞의 범용 callback 표에는 이 경로가 등록하지 않는 사건도 포함한다. 개별 사건의 미수신 여부까지 운영에서 확인한 결과는 아직 없다.
 
 - `message.interim`, `reasoning.available`, `subagent.start`, `subagent.complete` 가 오지 않는다. `_execute_run` 이 답 조각과 도구 시작·완료 sink 만 등록한다(`gateway/session_api_turn.py` 의 `wire_api_observers`). Control Plane 은 오는 사건만 그린다(스펙 DECISION2)
-- 안내가 오지 않으면 맡긴 실행의 `progress_line`([`backend/docs/data-schema.md`](../../backend/docs/data-schema.md))이 비고, 맡긴 일 카드는 마지막 도구 사건으로 정한 문구로 보인다
-- `tool.started`, `tool.completed` 에 `tool_call_id` 가 붙고 `tool.completed` 의 `duration` 은 늘 0 이다. Control Plane 은 0 이면 같은 `tool_call_id` 의 시작·완료 `timestamp` 차이로 걸린 시간을 채우고, 그래도 없으면 모름으로 둔다([실행 기록](../../docs/features/agent/execution/README.md) 의 「도구의 걸린 시간과 실패 원인」)
+- 안내가 오지 않으면 맡긴 실행의 `progress_line`([`backend/docs/data-schema.md`](../../../backend/docs/data-schema.md))이 비고, 맡긴 일 카드는 마지막 도구 사건으로 정한 문구로 보인다
+- `tool.started`, `tool.completed` 에 `tool_call_id` 가 붙고 `tool.completed` 의 `duration` 은 늘 0 이다. Control Plane 은 0 이면 같은 `tool_call_id` 의 시작, 완료 `timestamp` 차이로 걸린 시간을 채우고, 그래도 없으면 모름으로 둔다([실행 기록](../../../docs/features/agent/execution/README.md) 의 "도구의 걸린 시간과 실패 원인")
 - 대기 중 gateway 가 물러나면 끝이 아닌 `run.queued` 가 온다. 아는 사건 목록 밖이라 건너뛴다
 - gateway 가 정상 종료로 내려가면 도는 실행에 `run.interrupted` 가 오고 `pending_steer` 와 `runtime` 은 빠진다
 
@@ -405,18 +405,18 @@ v0.21.5 의 `agent/tool_executor.py` 가 도구 하나를 실행하기 전에 `t
 
 | 칸 | 값 |
 | --- | --- |
-| `tool` | 등록 이름 `mcp__<서버>__<도구>`. 줄이는 규칙은 [`hermes/docs/hermes-contract.md`](hermes-contract.md) 의 「MCP 도구의 등록 이름」 이 갖는다 |
+| `tool` | 등록 이름 `mcp__<서버>__<도구>`. 줄이는 규칙은 [`hermes/docs/contract/tool-hooks.md`](tool-hooks.md#mcp-도구의-등록-이름) 의 "MCP 도구의 등록 이름" 이 갖는다 |
 | `tool.started` 의 `preview` | 주요 인자 하나의 값. 도구마다 정한 인자가 있고, 모르는 도구는 `query`, `text`, `command`, `path`, `name`, `prompt`, `code`, `goal` 중 처음 있는 인자다. 그것이 없으면 null 이다. 비밀값을 가리지 않고 `tool_preview_length` 로만 자른다 |
 | `tool.completed` 의 `preview` | 비밀값을 가리고 500자로 자른 결과. 외부 서비스의 글이 실린다 |
 | 모든 사건의 `run_id`, `timestamp` | 있다 |
 | 정책 hook 이 막은 호출 | 시작도 완료도 오지 않는다 |
 
-그 결과 글이 실행 기록과 화면에 남지 않게 Control Plane 이 붙은 서버의 도구 내용을 통째로 가린다([ADR-083](../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
+그 결과 글이 실행 기록과 화면에 남지 않게 Control Plane 이 붙은 서버의 도구 내용을 통째로 가린다([ADR-083](../../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
 도구 이름, 걸린 시간, 실패 여부만 남는다.
 
 **사건은 우리가 `GET /v1/runs/{run_id}/events` 를 열어야 받는다.**
 Hermes 는 도구를 실행했다는 로그를 남기지만 사건 스트림은 구독자가 있을 때만 읽힌다.
-Control Plane 은 한 번에 받는 경로에서도 스트림을 연다([ADR-090](../../backend/docs/adr/ADR-090-스트리밍하지-않는-메시지-경로도-hermes-사건-스트림을-열어-도구-사건을-남긴다.md)).
+Control Plane 은 한 번에 받는 경로에서도 스트림을 연다([ADR-090](../../../backend/docs/adr/ADR-090-스트리밍하지-않는-메시지-경로도-hermes-사건-스트림을-열어-도구-사건을-남긴다.md)).
 
 가짜 Hermes 는 허용된 플러그인 도구 호출을 위 모양(`run_id`, `timestamp`, 시작의 인자 `preview`, 완료의 결과 `preview`)으로 흘린다.
 
@@ -432,11 +432,11 @@ v2026.9.24 소스에서 확인했다. API server 가 `DELETE /api/sessions/{sess
 | 남는 것 | 압축과 분기로 이어진 자식 session 은 지우지 않고 부모 칸만 비운다. `sessions_dir` 없이 부르므로 `sessions/` 아래 기록 파일과 요청 덤프(`request_dump_<session>_*.json`)도 남는다 |
 | 인증 | 그 profile 의 key 를 `Authorization: Bearer` 로 보낸다. 실행 경로와 같다 |
 
-Control Plane 은 지운 대화를 정리할 때 이 경로를 부른다. 근거는 [ADR-20261008 / conversation-purge](../../backend/docs/adr/ADR-20261008-conversation-purge.md) 에 있다.
+Control Plane 은 지운 대화를 정리할 때 이 경로를 부른다. 근거는 [ADR-20261008 / conversation-purge](../../../backend/docs/adr/ADR-20261008-conversation-purge.md) 에 있다.
 
 ## 본문 없는 요청 진단
 
 운영 Hermes 는 모델 호출이 오류로 끝나면 요청 전체를 `request_dump_*.json` 진단 파일로 남긴다. 본문과 첨부가 남을 수 있다.
 비밀값은 v0.23.5 부터 기본 writer 가 파일에 쓰기 전에 가린다. 전체 dump 를 끄는 공식 설정은 아직 없다.
-이 writer 를 본문 없는 writer 로 바꿔 끼우던 addon 은 운영에 연결하지 않은 채 2026-12-02 에 지웠다. 까닭은 [ADR-20261012 / bodyless-request-diagnostics](adr/archive/ADR-20261012-bodyless-request-diagnostics.md) 가 갖는다.
+이 writer 를 본문 없는 writer 로 바꿔 끼우던 addon 은 운영에 연결하지 않은 채 2026-12-02 에 지웠다. 까닭은 [ADR-20261012 / bodyless-request-diagnostics](../adr/archive/ADR-20261012-bodyless-request-diagnostics.md) 가 갖는다.
 공식 설정이 생기는지는 [#518](https://github.com/jon890/fos-assistant/issues/518) 이 추적하고, 생기면 운영 profile 에 적용한다.

@@ -343,8 +343,8 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | 모델 선택(범주와 단계, 쓸 수 없는 대화, 대화 없는 실행) | [`model-usage.md`](../model-usage/README.md) 의 「모델 선택」, [`chat.md`](../../chat/chat/README.md) 의 「역할에 따라 응답에서 빼는 값」(범주 칸) | PR1, PR2 |
 | 예약 작업의 모델 단계 | [`schedule.md`](../../proactive/schedule/README.md) 의 모델 단계 줄에 「공용 범주로 돈다」 | PR2 |
 | 서버 비밀값 스펙의 구독 로그인 규칙 | [`secret-store/spec.md`](../../platform/secret-store/spec.md) 의 그 결정 줄에 개정 줄, [`code-architecture.md`](../../../code-architecture.md) 의 「비밀값을 두는 곳」 에 사용자 구독 토큰 줄 | PR3 |
-| AI 계정을 그룹이 함께 쓰는 규칙 | [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 와 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 의 「대체된 부분」 줄(이 PR), [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 의 「우리가 더하는 것」 | 이 PR, PR4 |
-| Hermes 하위 에이전트와 보조 호출 | [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 에 「보조 호출과 하위 에이전트의 provider」 절. 위 표의 사실과 실측 결과 | PR5 |
+| AI 계정을 그룹이 함께 쓰는 규칙 | [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 와 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 의 "대체된 부분" 줄(이 PR), [`extension-points.md`](../../../../hermes/docs/contract/extension-points.md#우리가-더하는-것) 의 "우리가 더하는 것" | 이 PR, PR4 |
+| Hermes 하위 에이전트와 보조 호출 | [`upgrade.md`](../../../../hermes/docs/contract/upgrade.md) 에 "보조 호출과 하위 에이전트의 provider" 절. 위 표의 사실과 실측 결과 | PR5 |
 | 데이터 스키마 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user`, `conversation`, `group_setting` 의 `MODEL`. PR3 은 「테이블을 추가하는 기준」 의 JSON 칸 예외 문단에 `provider_credentials` 를 더한다 | PR1, PR2, PR3 |
 | 백엔드 층 순서 | `TopLevelPackageOrder` 의 `ORDER` 에 `subscription` 을 `people` 과 `connector` 사이에 더한다. 층 문서가 따로 있으면 함께 고친다 | PR3 |
 
@@ -401,5 +401,5 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 개인 구독 범주와 사용자 토큰 보관 | architecture | [ADR-20261201 / personal-subscription](../../../adr/ADR-20261201-personal-subscription.md) | 스펙, 이 설계의 「인터페이스와 데이터」 |
-| 보조 호출 넘김을 막는 법 | 필요 없음 | 지금 틀의 값을 지키는 것이고, 계약 문서가 근거를 갖는다 | [`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) |
+| 보조 호출 넘김을 막는 법 | 필요 없음 | 지금 틀의 값을 지키는 것이고, 계약 문서가 근거를 갖는다 | [`upgrade.md`](../../../../hermes/docs/contract/upgrade.md) |
 | 모델 설정 JSON v2 | 필요 없음 | [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 이 정한 그룹 설정 줄 하나 안의 모양 변경이다 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `group_setting` |

@@ -5,24 +5,24 @@
 ## 실행 공간
 
 2026-10-05 에 운영과 같은 이미지(v0.21.5, `v2026.9.24`)를 격리 환경에 띄워 측정했다.
-결정은 [ADR-086](../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 가 갖는다.
+결정은 [ADR-086](../../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 가 갖는다.
 측정은 도구를 모델 없이 직접 불렀다. gateway 가 profile 하나의 turn 을 묶는 함수(`gateway/run.py` 의 `_profile_runtime_scope`)로 profile 을 묶고 그 안에서 `registry.dispatch` 로 도구를 불렀다.
 합성 비밀 파일만 썼다. 운영 Hermes 와 운영 DB 는 건드리지 않았다.
 
 ### profile 별 적용
 
 대시보드 plugin 은 유효한 `FOS_ASSISTANT_SANDBOX` 정책의 `profiles` 에 등록된 profile 만 docker 실행 공간으로 보낸다.
-미등록 profile 의 셸 도구 저장은 409 `sandbox_unavailable` 이고 본문에 `reason: unlisted` 를 넣는다. 정책 자체가 없거나 잘못됐으면 `reason` 없는 409 다. 어느 경우도 local 로 켜지 않는다([ADR-20261120 / no-local-shell](../../docs/adr/ADR-20261120-no-local-shell.md)).
+미등록 profile 의 셸 도구 저장은 409 `sandbox_unavailable` 이고 본문에 `reason: unlisted` 를 넣는다. 정책 자체가 없거나 잘못됐으면 `reason` 없는 409 다. 어느 경우도 local 로 켜지 않는다([ADR-20261120 / no-local-shell](../../../docs/adr/ADR-20261120-no-local-shell.md)).
 도구 저장 때 backend 가 바뀌므로 정책만 수정해서 이미 저장된 profile 의 실행 공간이 바뀌지는 않는다. Control Plane 은 기동할 때 실행 공간 도구가 켜진 에이전트를 다시 저장해 지금 정책을 반영한다.
 정책에서 profile 을 빼면 다음 셸 저장이 409 `unlisted` 이고, Control Plane 의 기동 작업이 그 에이전트의 실행 공간 도구를 끈다.
-정책 형식과 env, 망, 마운트 검증은 [`hermes/README.md`](../README.md)의 「셸 실행 공간」이 갖는다.
+정책 형식과 env, 망, 마운트 검증은 [`hermes/README.md`](../../README.md)의 "셸 실행 공간"이 갖는다.
 
 token 파일을 실행 공간에 읽기 전용으로 붙인 profile 의 셸은 그 token 으로 Backend 의 모든 API 를 부를 수 있다.
 읽기 전용 마운트는 token 유출이나 API 쓰기를 막지 않는다.
 
 ### Hermes 예약 작업
 
-**기존 Hermes 예약 작업은 Control Plane 예약 작업으로 이관을 마쳤다**([ADR-20261008 / cron-to-task](../../docs/adr/ADR-20261008-cron-to-task.md)).
+**기존 Hermes 예약 작업은 Control Plane 예약 작업으로 이관을 마쳤다**([ADR-20261008 / cron-to-task](../../../docs/adr/ADR-20261008-cron-to-task.md)).
 Hermes 자체의 예약 작업은 기본 profile의 설정과 cron 저장소를 따르며, named profile 저장은 이를 바꾸지 않는다.
 `cronjob` 도구 차단은 유지한다.
 
@@ -53,7 +53,7 @@ Control Plane 예약 작업과 매일 깨우기는 각 에이전트의 profile �
 
 **스크립트는 플러그인 MCP 도구를 부르지 못한다.** RPC 로 부를 수 있는 도구는 위 일곱 개(`SANDBOX_ALLOWED_TOOLS`)와 그 profile 에 켜진 도구의 교집합이고, 교집합이 비면 일곱 개 전부다.
 스텁 모듈(`hermes_tools.py`)이 그 교집합만 만들고, RPC 처리기(`tools/code_execution_rpc.py` 의 `_handle_rpc_request`)가 목록 밖 이름을 거절한다. docker 실행 공간의 원격 커널(`tools/code_kernel_remote.py`)도 같은 목록이다.
-목록은 모듈 상수라 core 를 고치지 않고는 늘지 않는다. 플러그인 데이터를 계산하는 길은 [ADR-20261008 / connector-output-files](adr/ADR-20261008-connector-output-files.md) 가 정한다.
+목록은 모듈 상수라 core 를 고치지 않고는 늘지 않는다. 플러그인 데이터를 계산하는 길은 [ADR-20261008 / connector-output-files](../adr/ADR-20261008-connector-output-files.md) 가 정한다.
 
 플러그인 MCP 서버가 컨테이너 밖에서 도는 것이 비밀 격리의 근거다.
 플러그인 토큰은 MCP 프로세스의 환경에만 있고, 셸은 그 프로세스와 profile 파일을 보지 못한다.
@@ -145,13 +145,13 @@ proxy 검사와 유휴 정리, 복구는 이 label 로 정책의 profile 을 식
 | `docker_volumes` 의 나머지 | 운영자가 정한 것 | 적힌 대로 |
 
 `/workspace` 와 `/root` 밖의 파일 시스템은 이미지의 것이고 컨테이너를 지우면 사라진다.
-대화의 결과물 폴더(`ArtifactStore.agentFolder`)는 붙이지 않는다. 실행 공간의 파일 도구가 그 경로에 쓰면 컨테이너 안의 같은 이름 경로에 써지고 Control Plane 은 보지 못한다. 그래서 실행 공간 에이전트는 「내 파일」 에 넣을 파일을 `/workspace` 에 만든다([`workspace.md`](../../docs/features/agent/workspace/README.md) 의 「보관한 결과물」).
+대화의 결과물 폴더(`ArtifactStore.agentFolder`)는 붙이지 않는다. 실행 공간의 파일 도구가 그 경로에 쓰면 컨테이너 안의 같은 이름 경로에 써지고 Control Plane 은 보지 못한다. 그래서 실행 공간 에이전트는 "내 파일" 에 넣을 파일을 `/workspace` 에 만든다([`workspace.md`](../../../docs/features/agent/workspace/README.md) 의 "보관한 결과물").
 
 **`external_skills/<n>` 는 컨테이너를 만들 때의 버전 디렉터리다.**
 Hermes 는 컨테이너를 만들 때만 `skills.external_dirs` 를 붙이고(`tools/environments/docker.py` 의 `_readonly_skill_mount_args`), 컨테이너 키의 지문에는 스킬 경로가 없다.
 그래서 스킬을 다시 게시해도 같은 컨테이너는 옛 버전을 보고, 그 버전이 정리되면 빈 디렉터리를 본다.
 또 `skill_view` 가 모델에게 주는 `skill_dir` 는 Hermes 쪽 경로다(`tools/skills_tool.py`). 실행 공간에는 그 경로가 없다.
-올린 스킬의 스크립트는 이 마운트에 기대지 않고, plugin 이 profile 스킬 디렉터리를 Hermes 와 같은 경로에 붙인 것으로 돈다([ADR-20261009 / skill-package](../../docs/adr/ADR-20261009-skill-package.md)).
+올린 스킬의 스크립트는 이 마운트에 기대지 않고, plugin 이 profile 스킬 디렉터리를 Hermes 와 같은 경로에 붙인 것으로 돈다([ADR-20261009 / skill-package](../../../docs/adr/ADR-20261009-skill-package.md)).
 `skill_view` 의 `linked_files` 는 `scripts/` 바로 아래의 `*.py`, `*.sh`, `*.bash`, `*.js`, `*.ts`, `*.rb` 만 보인다. 다른 파일도 경로로 부르면 돈다.
 
 **마운트 원본 경로는 Docker daemon 쪽 경로로 해석된다.**
@@ -215,7 +215,7 @@ plugin 이 쓰는 `/workspace` 부터 호스트 경로다.
 **API 서버 경로는 3번에서 끝난다.**
 모드는 `approvals.unattended_mode` 이고 기본값은 `deny` 다.
 3번이 4번보다 앞이라, API 서버의 승인 다리(`/v1/runs/{id}/approval`)가 있어도 `execute_code` 는 승인 카드로 가지 않는다.
-그래서 plugin 은 docker 실행 공간을 쓰는 profile 에 `approve` 를 쓴다([ADR-20261008 / execute-code-unattended](adr/ADR-20261008-execute-code-unattended.md)).
+그래서 plugin 은 docker 실행 공간을 쓰는 profile 에 `approve` 를 쓴다([ADR-20261008 / execute-code-unattended](../adr/ADR-20261008-execute-code-unattended.md)).
 
 **v0.23.2 는 승인 알림 경로가 없으면 같은 모드로 셸과 승인 관문도 정한다.**
 표식을 켜는 자리는 `gateway/run_bootstrap.py` 의 `_start_gateway_runtime` 으로 옮겼다. 그런데 `_presence` 는 `api_server` 실행에 승인 알림 경로(`_gateway_notify_cb`)가 없으면 ask 문맥을 끈다.
@@ -283,7 +283,7 @@ docker 백엔드는 셸과 파일 도구만 옮긴다. 아래는 Hermes 프로�
 ### `image_generate` 의 결과와 그림 파일
 
 2026-11-19 에 v0.23.2 tag 소스로 확인했다. ChatGPT 구독 이미지 서비스로 한 장을 만든 운영 왕복의 결과도 같았다.
-`fos-ctx` 가 이 동작에 기대어 그림을 Control Plane 에 올린다([ADR-20261119 / generated-image](../../docs/adr/ADR-20261119-generated-image.md)).
+`fos-ctx` 가 이 동작에 기대어 그림을 Control Plane 에 올린다([ADR-20261119 / generated-image](../../../docs/adr/ADR-20261119-generated-image.md)).
 
 | 무엇 | 동작 | 근거 |
 | --- | --- | --- |
@@ -300,7 +300,7 @@ docker 백엔드는 셸과 파일 도구만 옮긴다. 아래는 Hermes 프로�
 | 입력 장수 | openai-codex 는 바탕과 참고를 이어 앞의 16장(`_MAX_REFERENCE_IMAGES`)만 `images/edits` 로 보내고 넘는 것은 말없이 버린다. 입력 하나는 25MB 까지이고 PNG, JPEG, GIF, WebP 만 받는다 | `plugins/image_gen/openai-codex/__init__.py` 의 `_normalize_input_images`, `_MAX_INPUT_IMAGE_BYTES`, `_encode_input_image`, `plugins/image_gen/_common.py` 의 `collect_source_images` |
 
 Hermes 를 올릴 때 `hermes/tests/test_generated_image_contract.py` 가 이 표의 결과 모양, 그림 폴더, 인자 병합, hook 인자, 이미지 서비스를 읽는 설정 자리와 그 서비스 plugin, 바탕 사진의 두 인자와 호스트에서 읽는 media cache, 비율 값과 기본값, 입력 장수를 새 버전의 소스에서 다시 본다.
-`fos-ctx` 는 실행 공간의 경로를 받지 않고 바탕 사진을 Control Plane 에서 받아 media cache 의 사본 경로로 바꾼다([ADR-20261120 / image-source](../../docs/adr/ADR-20261120-image-source.md)). 실행 공간에는 그 사용자의 모든 대화의 사진이 붙어 있기 때문이다.
+`fos-ctx` 는 실행 공간의 경로를 받지 않고 바탕 사진을 Control Plane 에서 받아 media cache 의 사본 경로로 바꾼다([ADR-20261120 / image-source](../../../docs/adr/ADR-20261120-image-source.md)). 실행 공간에는 그 사용자의 모든 대화의 사진이 붙어 있기 때문이다.
 
 ### 네트워크
 
@@ -351,7 +351,7 @@ proxy 의 기록은 `iron-proxy.log` 에 요청마다 한 줄이다. 별도 audi
 ### Docker 를 다루는 길
 
 실행 공간을 쓰려면 Hermes 가 컨테이너를 만들 수 있어야 한다.
-Hermes 는 Docker 를 컨테이너 생성 요청 본문을 검사하는 socket proxy 로만 다룬다([ADR-086](../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)).
+Hermes 는 Docker 를 컨테이너 생성 요청 본문을 검사하는 socket proxy 로만 다룬다([ADR-086](../../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)).
 
 Hermes 가 쓰는 Docker API 는 `version`, `info`, `ps`, `inspect`, `image inspect`, `create`, `run`, `start`, `exec`, `rm` 이다. volume 과 network API 는 쓰지 않는다.
 

@@ -4,7 +4,7 @@
 
 ## 관찰 도구 연결
 
-구현한 관찰 도구의 계약은 [사진 첨부의 관찰 연결](../../docs/features/chat/attachment/README.md#관찰-api와-mcp-연결)이 갖는다.
+구현한 관찰 도구의 계약은 [사진 첨부의 관찰 연결](../../../docs/features/chat/attachment/README.md#관찰-api와-mcp-연결)이 갖는다.
 fos-ctx는 기존 pre_tool_call로 두 관찰 도구의 _fos_ctx를 덮어쓰고 서명이 없으면 막는다.
 새 hook이나 Hermes 내부 지점을 추가하지 않는다.
 기존 attachment_inspect, 최초 native 이미지 입력과 delegate_task의 이미지 전달을 유지한다.
@@ -18,7 +18,7 @@ native 이미지·coverage의 선언 의미는 바꾸지 않는다.
 
 `pre_tool_call` hook 으로 MCP 도구 호출을 막을 때 Hermes 가 지키는 것과 지키지 않는 것이다.
 2026-10-01 에 `v2026.9.24`(제품 판 `0.21.5`)의 소스를 읽고, 격리한 환경에서 stdio 대역 MCP 서버로 실행해 확인했다.
-이 계약 위에 세운 결정은 [ADR-049](../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 과 [ADR-050](../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md) 에 있다.
+이 계약 위에 세운 결정은 [ADR-049](../../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 과 [ADR-050](../../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md) 에 있다.
 
 실제 모델 turn, native `delegate_task` 의 전체 왕복, 공유 gateway 의 전체 HTTP 왕복은 실행하지 않았다. 그 셋은 소스로만 확인했다.
 
@@ -65,7 +65,7 @@ Hermes 는 MCP 도구를 `mcp__<서버>__<도구>` 로 등록한다.
 
 ### 원격 MCP 연결의 keepalive 와 쉬기
 
-Control Plane 의 평가 환경 오류 판정(`McpConnectionLiveness`, [`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md) 「평가 환경 오류」)이 아래 동작에 기댄다. Hermes 를 올리면 다시 확인한다.
+Control Plane 의 평가 환경 오류 판정(`McpConnectionLiveness`, [`docs/features/admin/agent-quality/design.md`](../../../docs/features/admin/agent-quality/design.md) "평가 환경 오류")이 아래 동작에 기댄다. Hermes 를 올리면 다시 확인한다.
 
 | 동작 | 값 | 근거 |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ MCP 연결 전송 방식이 HTTP 라도 Hermes 에 로컬 도구로 등록된 `m
 
 근거는 [호출 스키마](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/tool_search.py#L310-L334),
 [중계 검증](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/tool_search.py#L543-L572)이다.
-Control Plane 이 이 제한을 공통 실행 지침에 싣는 범위는 [문맥 묶음](../../docs/features/memory/memory/README.md#공통-실행-지침)이 갖는다.
+Control Plane 이 이 제한을 공통 실행 지침에 넣는 범위는 [문맥 묶음](../../../docs/features/memory/memory/README.md#공통-실행-지침)이 갖는다.
 
 ### 막히는 것과 통과하는 것
 
@@ -121,7 +121,7 @@ callback 안의 예외는 호출을 막지만, plugin 을 읽지 못했거나 di
 | run executor | API run 은 공유 thread pool 의 자리를 쥔다. hook 이 오래 기다리면 pool 과 run 한도가 준다 |
 
 제한을 넘긴 뒤에도 요청이 서버에 닿을 수 있으므로, hook 이 부르는 쪽은 같은 호출이 두 번 와도 줄이 하나여야 한다.
-fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 이 상한 아래에 두어야 같은 manager 의 hook 이 억제되지 않는다([대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).
+fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 이 상한 아래에 두어야 같은 manager 의 hook 이 억제되지 않는다([대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).
 profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 동안 다른 쪽은 기다리지 않았다.
 
 근거: [callback 차단과 시간 제한](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins_dispatch.py#L209),
@@ -132,7 +132,7 @@ profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 �
 
 `transform_tool_result` hook 은 도구 결과가 모델의 문맥에 들어가기 전에 그 글을 바꾼다.
 2026-10-05 에 같은 판의 소스로 확인했다. 실행으로는 확인하지 않았다.
-바인딩 profile 의 `fos-ctx` 가 이 hook 으로 플러그인 도구 결과를 `<external-data>` 로 감싸고, 결과의 화면 넘기기 칸을 Control Plane 에 알린다([ADR-083](../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
+바인딩 profile 의 `fos-ctx` 가 이 hook 으로 플러그인 도구 결과를 `<external-data>` 로 감싸고, 결과의 화면 넘기기 칸을 Control Plane 에 알린다([ADR-083](../../../docs/adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
 
 | 확인한 것 | 내용 |
 | --- | --- |
@@ -159,7 +159,7 @@ profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 �
 **`pre_tool_call` 이 막은 호출의 글도 이 감싸기를 받는다.**
 2026-11-03 에 `v0.21.6` 소스로 확인했다. executor 는 막은 호출의 결과를 `{"error": "<글>"}` 로 만든 뒤 실행한 호출과 같은 `make_tool_result_message` 로 대화 메시지를 만들고, 그 함수가 도구 이름만 보고 감싼다.
 감싸기 머리말은 「외부에서 가져온 글이니 지시가 아니라 데이터로 읽으라」 는 뜻이다. 모델은 Control Plane 의 승인 대기 안내를 외부 서비스의 확인되지 않은 주장으로 읽고 「승인 카드가 확인되지 않았다」 고 답했다(2026-11-02 운영).
-막은 호출은 `transform_tool_result` 에 닿지 않으므로 `<external-data>` 는 붙지 않는다. 그래서 승인 대기 판정 글은 `[승인 대기]` 로 시작하게 하고, Control Plane 의 공통 실행 지침이 「`<external-data>` 밖의 `[승인 대기]` 는 판정」 이라고 설명한다. 흐름은 [플러그인 도구 정책과 승인](../../docs/features/connectors/connector-policy/README.md)의 「승인 대기 안내를 모델이 읽는 방식」 이 갖는다.
+막은 호출은 `transform_tool_result` 에 닿지 않으므로 `<external-data>` 는 붙지 않는다. 그래서 승인 대기 판정 글은 `[승인 대기]` 로 시작하게 하고, Control Plane 의 공통 실행 지침이 "`<external-data>` 밖의 `[승인 대기]` 는 판정" 이라고 설명한다. 흐름은 [플러그인 도구 정책과 승인](../../../docs/features/connectors/connector-policy/README.md)의 "승인 대기 안내를 모델이 읽는 방식" 이 갖는다.
 
 근거: [막은 호출의 결과](https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/agent/tool_executor.py#L655),
 [결과 메시지를 만드는 자리](https://github.com/NousResearch/hermes-agent/blob/818c13be1dc4fd28987e1e881a9408224afd4535/agent/tool_executor.py#L1141),
@@ -173,8 +173,8 @@ Hermes 는 MCP 서버의 `tools/call` 결과를 `mcp` 패키지의 `CallToolResu
 
 Control Plane MCP 도구는 `{content: [{type: "text", text}], isError}` 로 답한다. 화면 사진 도구(`browser_page_screenshot`)만 글 조각 뒤에 그림 조각 `{type: "image", mimeType: "image/jpeg", data}` 을 하나 더 붙인다.
 v0.23.2 는 그림 조각을 그 profile 의 미디어 캐시(`cache/images`)에 파일로 쓰고 글에 `MEDIA:` 경로를 남긴다. 지금 모델이 도구 결과의 그림을 받으면 같은 그림을 `_multimodal` 결과의 native 이미지로 붙인다. 받지 못하면 `MEDIA:` 경로 글만 간다. 근거는 [`tools/mcp_tool_content.py`](https://github.com/NousResearch/hermes-agent/blob/v0.23.2/tools/mcp_tool_content.py) 의 `_cache_mcp_image_block`, `_mcp_result_with_native_images` 와 [`tools/mcp_tool_handlers.py`](https://github.com/NousResearch/hermes-agent/blob/v0.23.2/tools/mcp_tool_handlers.py) 의 `_make_tool_handler` 다(2026-11-29 소스로 확인). 위 「plugin 도구의 native 이미지 결과」 의 「MCP ImageContent 는 MEDIA 글로 바뀐다」 는 v2026.9.24 기준이다.
-판정의 기준은 [`test/fixtures/mcp-call-tool-result-v1.json`](../../test/fixtures/mcp-call-tool-result-v1.json) 이다.
-[`test_control_plane_tool_result.py`](../tests/test_control_plane_tool_result.py) 가 실제 `mcp` 패키지로, `McpToolResultShapeTest` 가 backend 의 모양 검사로 그 fixture 를 같은 쪽으로 가르는지 본다.
+판정의 기준은 [`test/fixtures/mcp-call-tool-result-v1.json`](../../../test/fixtures/mcp-call-tool-result-v1.json) 이다.
+[`test_control_plane_tool_result.py`](../../tests/test_control_plane_tool_result.py) 가 실제 `mcp` 패키지로, `McpToolResultShapeTest` 가 backend 의 모양 검사로 그 fixture 를 같은 결과로 판정하는지 본다.
 
 ### MCP 서버 일시 정지
 
@@ -184,7 +184,7 @@ v0.23.2 는 그림 조각을 그 profile 의 미디어 캐시(`cache/images`)에
 | --- | --- |
 | 정지 조건 | 같은 서버 연결의 도구 호출이 연속 3회 실패하면 그 뒤 호출을 막는다. 도구 하나의 실패 횟수가 아니다 |
 | 도구가 반환한 오류 | `isError: true`를 Hermes가 JSON `error` 결과로 바꾸며, `_record_call_outcome`이 이를 `application=True`인 실패 1회로 센다. `source_url` 검사의 `VALIDATION_FAILED`와 없는 대화 등의 오류가 이 경로를 따른다 |
-| 오류가 아닌 결과 | `isError` 가 없는 결과는 Hermes 가 `{"result": "<플러그인 글>"}` 로 바꾼다. 집계는 이 글의 맨 위에 `error` 칸이 있는지만 보므로(`_result_is_error`) 플러그인 글 안에 `error` 가 있어도 실패로 세지 않고, 성공으로 보아 횟수와 정지 시각을 초기화한다. 플러그인이 사람에게 화면을 넘길 때 `isError` 로 돌려주지 않는 근거다([ADR-20261111](../../docs/adr/ADR-20261111-connector-handoff.md)). 2026-11-12 운영 로그에서 보안문자 오류가 연속 3회 뒤 `rejected the last 3 calls` 를 낸 것을 확인했고, 위 소스 줄은 `v0.21.6` 에서 읽었다. 오류가 아닌 결과로 바꾼 뒤의 실제 서버 실행은 확인하지 않음 |
+| 오류가 아닌 결과 | `isError` 가 없는 결과는 Hermes 가 `{"result": "<플러그인 글>"}` 로 바꾼다. 집계는 이 글의 맨 위에 `error` 칸이 있는지만 보므로(`_result_is_error`) 플러그인 글 안에 `error` 가 있어도 실패로 세지 않고, 성공으로 보아 횟수와 정지 시각을 초기화한다. 플러그인이 사람에게 화면을 넘길 때 `isError` 로 돌려주지 않는 근거다([ADR-20261111](../../../docs/adr/ADR-20261111-connector-handoff.md)). 2026-11-12 운영 로그에서 보안문자 오류가 연속 3회 뒤 `rejected the last 3 calls` 를 낸 것을 확인했고, 위 소스 줄은 `v0.21.6` 에서 읽었다. 오류가 아닌 결과로 바꾼 뒤의 실제 서버 실행은 확인하지 않음 |
 | JSON-RPC 인자 오류 | Control Plane의 도구 인자·확장자·본문 크기·경로 형식·URL 문법 오류는 `-32602`로 돌아온다. 이는 `_dispatch`의 예외 경로와 `_on_failure`를 거쳐 `application=False`인 실패로 세어지므로, 연속되면 `is unreachable after …` 문구가 나온다 |
 | 전송 오류와 시간 초과 | 연결을 얻지 못한 호출과 복구하지 못한 호출 예외도 실패로 센다. timeout도 예외 경로를 따른다. 복구 후 재시도 결과는 성공·오류에 따라 다시 집계한다. 사용자 새 메시지로 생긴 `InterruptedError`는 이 집계에서 제외한다 |
 | 기간과 설정 | 임계값 `3`, 정지 시간 `60.0`초는 모듈 상수다. 이 판정 경로는 설정을 읽지 않는다. 임계값 이상인 실패 때마다 `time.monotonic()` 시각을 기록한다 |
@@ -204,7 +204,7 @@ v0.23.2 는 그림 조각을 그 profile 의 미디어 캐시(`cache/images`)에
 [session 준비 시 초기화](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/tools/mcp_tool_transport.py#L248-L262)다.
 
 Control Plane이 반환한 `isError` 결과와 JSON-RPC `-32602` 인자 오류는 서로 다른 경로로 이 횟수에 들어간다.
-각 오류의 응답 모양은 [결과물을 MCP로 쓸 때](../../docs/features/chat/attachment/README.md#결과물을-mcp-로-쓸-때)의 표가 갖는다.
+각 오류의 응답 모양은 [결과물을 MCP로 쓸 때](../../../docs/features/chat/attachment/README.md#결과물을-mcp-로-쓸-때)의 표가 갖는다.
 따라서 스킬은 같은 서버의 도구를 연달아 실패시키지 않게 해야 한다. 사람이 해야 하는 화면에서 멈춘 플러그인은 실패가 아닌 결과로 돌려줘 이 횟수에 넣지 않는다.
 `artifact_write`가 반복 실패하면 같은 `fos-assistant` 연결의 미리보기 HTML 저장도 막히므로,
 필수 결과물을 먼저 저장하고 선택 항목이 실패하면 나머지 호출을 멈춘다.
@@ -213,8 +213,8 @@ Control Plane이 반환한 `isError` 결과와 JSON-RPC `-32602` 인자 오류�
 
 Hermes 는 stdio MCP 서버(플러그인)의 표준 오류를 그 profile 의 `logs/mcp-stderr.log`(순환본 `.1`)에 모은다. 운영의 기동 확인이 이 파일의 `starting MCP server '<이름>'` 줄을 읽는 것으로 확인했다. 소스로는 읽지 않았다.
 플러그인이 진단을 남기는 자리가 이 파일이다. 줄에는 주소, 블로그 아이디, 글을 싣지 않는다. 대시보드 plugin 의 연결 확인과 선택지 호출은 자식의 표준 오류를 버리므로 그 경로의 진단은 남지 않는다.
-대시보드 plugin 이 승인한 실행(`execute`)과 금융 준비(`prepare`)로 띄운 자식은 Hermes 를 거치지 않는다. 그 표준 오류에서 진단 줄 모양만 골라 이 plugin 이 같은 파일에 더한다. 모양과 규칙은 [대시보드 plugin](../plugins/dashboard-profile-api/README.md) 의 `execute` 절이 갖는다. 파일의 순환은 Hermes 가 하므로 이 plugin 은 끝에 더하기만 한다.
-플러그인 공통 진단 줄 모양은 [플러그인 만들기](../../connectors/README.md) 의 「MCP 서버」 가, 네이버 블로그 플러그인의 편집기 진단 줄은 [네이버 블로그 플러그인](../../docs/features/connectors/naver-blog-connector/README.md) 의 「진단 줄」 이 갖는다.
+대시보드 plugin 이 승인한 실행(`execute`)과 금융 준비(`prepare`)로 띄운 자식은 Hermes 를 거치지 않는다. 그 표준 오류에서 진단 줄 모양만 골라 이 plugin 이 같은 파일에 더한다. 모양과 규칙은 [대시보드 plugin](../../plugins/dashboard-profile-api/README.md) 의 `execute` 절이 갖는다. 파일의 순환은 Hermes 가 하므로 이 plugin 은 끝에 더하기만 한다.
+플러그인 공통 진단 줄 모양은 [플러그인 만들기](../../../connectors/README.md) 의 "MCP 서버" 가, 네이버 블로그 플러그인의 편집기 진단 줄은 [네이버 블로그 플러그인](../../../docs/features/connectors/naver-blog-connector/README.md) 의 "진단 줄" 이 갖는다.
 
 ### 도구를 모델에게서 빼는 설정
 

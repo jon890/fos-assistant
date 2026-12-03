@@ -138,7 +138,7 @@
   근거는 [ADR-022](adr/ADR-022-답을-다시-생성하거나-메시지를-고치면-같은-session-에-새-버전으로-쌓는다.md) 에 있다.
 - **Hermes 가 스스로 띄운 background 하위 에이전트는 중지로 멈추지 않는다.**
   `delegate_task` 의 background 자식은 부모 run 에서 떨어져 돌고, Hermes API server 에 그 자식을 멈추는 HTTP 경로가 없다.
-  그 사실은 [`hermes/docs/hermes-contract.md`](../hermes/docs/hermes-contract.md#native-하위-에이전트를-멈추는-길) 의 「native 하위 에이전트를 멈추는 길」 절이 갖는다.
+  그 사실은 [`hermes/docs/contract/delegation.md`](../hermes/docs/contract/delegation.md#native-하위-에이전트를-멈추는-길) 의 "native 하위 에이전트를 멈추는 길" 절이 갖는다.
 - **대화를 데이터베이스에서 지우지 않는다.** 지우면 목록에서 숨긴다.
   실행 기록이 그 대화를 가리키고 비용이 거기서 나온다.
 - **결과물의 스크립트를 돌리지 않는다.** 에이전트가 만든 HTML 은 읽기만 한다.
@@ -174,7 +174,7 @@
 - 사용자가 turn 을 중지할 때 Hermes `delegate_task` 하위 에이전트를 실제로 멈추는 것.
   지금은 origin 실행이나 그 루트 실행이 `CANCELLED` 인 하위 에이전트의 Control Plane MCP 호출만 거절한다([ADR-037](../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)).
   루트와 origin 사이의 중간 실행만 중지된 경우는 보지 않는다.
-  멈출 수 있는 길은 profile 플러그인 쪽에 있고, 부모 run 이 끝난 뒤의 자식은 그 길로도 멈추지 못한다([`hermes/docs/hermes-contract.md`](../hermes/docs/hermes-contract.md#native-하위-에이전트를-멈추는-길))
+  멈출 수 있는 길은 profile 플러그인 쪽에 있고, 부모 run 이 끝난 뒤의 자식은 그 길로도 멈추지 못한다([`hermes/docs/contract/delegation.md`](../hermes/docs/contract/delegation.md#native-하위-에이전트를-멈추는-길))
 - 여러 Control Plane 이 함께 세는 사용자 실행 한도. 지금은 한 프로세스 안의 사용자 잠금으로 세고 만든다([`docs/features/agent/execution/README.md`](features/agent/execution/README.md) 의 「서버 한 대 전제」)
 - Hermes native 하위 에이전트와 cron 을 사용자 실행 한도에 넣는 것. Control Plane 이 제출하지 않아 세지 못한다
 - GitHub 가져오기([ADR-20261009 / skill-package](adr/ADR-20261009-skill-package.md))

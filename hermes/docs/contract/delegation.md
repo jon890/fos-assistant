@@ -138,7 +138,7 @@ v0.21.0 배포본과 v0.21.3, v0.21.5 소스를 대조했다.
 일반 백그라운드 작업 알림의 `_self_post_chat_completion` 과 다른 분기다.
 
 **이름을 붙인 profile 에서는 이 결과 줄이 남지 않는다.** 2026-11-17 운영에서 이름을 붙인 profile 의 부모 session 에 `async_delegation_complete` 줄이 없었고(모든 줄의 `display_kind` 가 비었다), 격리한 리허설에서도 v0.21.6 과 v0.23.2 모두 이름을 붙인 profile 은 남기지 않고 `default` profile 은 남겼다.
-그래서 Control Plane 은 이 줄이 다음 turn 의 문맥에 들어간다고 기대지 않는다. 내장 위임의 결과는 `subagent_stop` 끝 소식으로 받은 글을 자동 turn 에 넣어 전한다([ADR-20261117 / native-delegation-wake](../../docs/adr/ADR-20261117-native-delegation-wake.md)).
+그래서 Control Plane 은 이 줄이 다음 turn 의 문맥에 들어간다고 기대지 않는다. 내장 위임의 결과는 `subagent_stop` 끝 소식으로 받은 글을 자동 turn 에 넣어 전한다([ADR-20261117 / native-delegation-wake](../../../docs/adr/ADR-20261117-native-delegation-wake.md)).
 제품에서 부모의 이어 답을 원하면 Control Plane 이 새 run 을 명시적으로 제출하고 추적해야 한다.
 upstream 이슈에서 자동 후속 답을 관찰했다는 기록만으로 API 경로도 그렇다고 판정하지 않는다.
 
@@ -157,7 +157,7 @@ finite single-query 요청은 동기로 돌아갈 수 있다.
 #### 하위 에이전트의 끝 hook 은 결과 줄보다 먼저 온다
 
 v0.21.6(commit `818c13be`)의 소스로 확인했고, v0.23.2(commit `ae2a81cc`)도 같은 인자와 순서로 부르는 것을 소스로 확인했다. 실행으로는 확인하지 않았다.
-Control Plane 이 내장 위임의 결과로 자동 turn 을 여는 근거다([ADR-20261117 / native-delegation-wake](../../docs/adr/ADR-20261117-native-delegation-wake.md)).
+Control Plane 이 내장 위임의 결과로 자동 turn 을 여는 근거다([ADR-20261117 / native-delegation-wake](../../../docs/adr/ADR-20261117-native-delegation-wake.md)).
 
 | 확인한 것 | 근거 |
 | --- | --- |
@@ -231,7 +231,7 @@ v0.21.5(`v2026.9.24`)의 소스로 확인했다.
 근거는 [`hermes_cli/web_server_sessions.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/web_server_sessions.py) 의 `_open_session_db_for_profile` 이다.
 이 함수의 읽기 전용 열기는 저장소가 비었거나 스키마가 낡았으면 쓰기 연결을 한 번 열어 고친다.
 
-Control Plane 은 이 값을 대시보드 plugin 의 읽기 경로로 받는다([ADR-067](../../backend/docs/adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md)).
+Control Plane 은 이 값을 대시보드 plugin 의 읽기 경로로 받는다([ADR-067](../../../backend/docs/adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md)).
 plugin 은 Hermes 의 저장소 클래스를 쓰지 않고 SQLite 의 읽기 전용 방식으로 파일을 직접 연다.
 **Hermes 버전을 올릴 때 위 표의 표 이름과 칸 이름을 다시 확인한다.**
 
@@ -275,7 +275,7 @@ Hermes 는 그 도구가 자기를 다시 부른다는 것을 알지 못한다.
 
 그래서 이 구조를 쓴다면 도구가 실행이 끝날 때까지 기다리게 만들지 않는다.
 실행 번호를 바로 돌려주고 진행은 따로 묻는 형태여야 한다.
-예외는 상한을 둔 기다림이다. 대화 turn 의 `agent_delegate` 는 제한 시간(300초)보다 짧은 상한(기본 2분)까지만 기다리고 넘으면 번호를 돌려준다([ADR-20261121 / delegate-wait](../../backend/docs/adr/ADR-20261121-delegate-wait.md)).
+예외는 상한을 둔 기다림이다. 대화 turn 의 `agent_delegate` 는 제한 시간(300초)보다 짧은 상한(기본 2분)까지만 기다리고 넘으면 번호를 돌려준다([ADR-20261121 / delegate-wait](../../../backend/docs/adr/ADR-20261121-delegate-wait.md)).
 
 #### 취소가 아래로 내려가지 않는다
 
@@ -287,7 +287,7 @@ Hermes 는 그 도구가 자기를 다시 부른다는 것을 알지 못한다.
 다시 그 아래를 시작하는 것을 실측했다.
 취소를 아래로 전파하는 것도 Control Plane 의 몫이다.
 
-모델이 부른 `delegate_task` 자식도 같다. [`hermes/plugins/fos-ctx/README.md`](../plugins/fos-ctx/README.md#하위-에이전트는-부모-run-보다-오래-산다) 의 「하위 에이전트는 부모 run 보다 오래 산다」 대로 background 자식은 부모 run 에서 떨어져 나가 따로 돈다.
+모델이 부른 `delegate_task` 자식도 같다. [`hermes/plugins/fos-ctx/README.md`](../../plugins/fos-ctx/README.md#하위-에이전트는-부모-run-보다-오래-산다) 의 "하위 에이전트는 부모 run 보다 오래 산다" 대로 background 자식은 부모 run 에서 떨어져 나가 따로 돈다.
 중지한 뒤 자식이 실제로 계속 도는지는 실행으로 확인하지 않았다. 아래는 소스로 확인한 것이다.
 
 ##### native 하위 에이전트를 멈추는 길
@@ -316,20 +316,20 @@ gateway 의 `/stop` 과 같은 함수이고, 부모 session 이 정확히 같은
 - 한 프로세스가 여러 profile 을 multiplex 하면 기록이 공유된다. 격리는 session 이 고유한 것에만 기댄다
 
 **이 저장소는 이 길을 구현하지 않는다.** 플러그인은 이 저장소의 `hermes/plugins/fos-ctx/` 가 갖고, 이 길은 그 플러그인의 후속 작업 후보다.
-그 전까지 Control Plane 이 막는 것은 아래 표와 같다. 멈춘 turn 의 자식이 사용자의 권한을 쓰는 길은 이미 막혀 있다([ADR-037](../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)).
+그 전까지 Control Plane 이 막는 것은 아래 표와 같다. 멈춘 turn 의 자식이 사용자의 권한을 쓰는 길은 이미 막혀 있다([ADR-037](../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)).
 
 그래서 Control Plane 은 지금 이만큼 막는다.
 
 | 무엇 | 지금 |
 | --- | --- |
-| 자식의 Control Plane MCP 호출(`memory_read`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_status`, `agent_stop`, `follow_up_propose`, `memory_remember`) | origin 실행이나 그 루트 실행이 `CANCELLED` 면 거절한다([ADR-037](../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)). 다른 거절과 같은 도구 결과다 |
+| 자식의 Control Plane MCP 호출(`memory_read`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_status`, `agent_stop`, `follow_up_propose`, `memory_remember`) | origin 실행이나 그 루트 실행이 `CANCELLED` 면 거절한다([ADR-037](../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)). 다른 거절과 같은 도구 결과다 |
 | 자식의 Hermes 자체 도구(웹 검색, 터미널 등) | 막지 못한다 |
 | 자식 run 자체 | 멈추지 못한다. 동기 위임 자식만 부모 run 의 중지와 함께 멈춘다. background 자식을 멈추는 길은 위 「native 하위 에이전트를 멈추는 길」 에 있고 구현하지 않았다 |
 
 #### 취소한 실행의 조회 응답
 
 v0.21.0 에서 실제 중지를 한 번 왕복시켜 확인했다.
-v0.21.5 의 중단·미완료 응답 차이는 [「Runs 응답과 사건의 버전 차이」](hermes-contract.md#runs-응답과-사건의-버전-차이) 에 있다.
+v0.21.5 의 중단, 미완료 응답 차이는 [「Runs 응답과 사건의 버전 차이」](upgrade.md#runs-응답과-사건의-버전-차이) 에 있다.
 
 | 무엇 | 실측 |
 | --- | --- |
@@ -340,10 +340,10 @@ v0.21.5 의 중단·미완료 응답 차이는 [「Runs 응답과 사건의 버�
 | 사건 스트림 | 중지를 보낸 뒤 10초 안에 닫혔다 |
 
 **멈춘 자리까지의 답은 조회 응답에서 얻을 수 없다.** 스트림으로 받은 조각을 모아 둔 것만이 그 답이다.
-[ADR-021](../../backend/docs/adr/ADR-021-중지한-답은-멈춘-자리까지-남긴다.md) 이 뒤받침으로 둔 경로가 실제로 쓰이는 경로다.
+[ADR-021](../../../backend/docs/adr/ADR-021-중지한-답은-멈춘-자리까지-남긴다.md) 이 뒤받침으로 둔 경로가 실제로 쓰이는 경로다.
 
 **새 대화의 session 은 Control Plane 이 첫 turn 전에 정한 `fos-<uuid>` 다.**
-뒤의 turn 은 같은 값을 이어 쓰고, 첫 turn 을 중지해도 그 값이 그대로다. 예외는 둘이다. `@` 맡김 turn 은 새 `fos-<uuid>` 로 돌고 대화의 값을 바꾸지 않는다. 대화방은 날이 바뀐 첫 메시지에서 옛 session 을 요약한 뒤 두 값을 새 `fos-<uuid>` 로 바꾼다([에이전트 팀](../../docs/features/agent/agent-team/README.md) 의 "대화방")([ADR-031](../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md)).
+뒤의 turn 은 같은 값을 이어 쓰고, 첫 turn 을 중지해도 그 값이 그대로다. 예외는 둘이다. `@` 맡김 turn 은 새 `fos-<uuid>` 로 돌고 대화의 값을 바꾸지 않는다. 대화방은 날이 바뀐 첫 메시지에서 옛 session 을 요약한 뒤 두 값을 새 `fos-<uuid>` 로 바꾼다([에이전트 팀](../../../docs/features/agent/agent-team/README.md) 의 "대화방")([ADR-031](../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md)).
 중지한 turn 뒤에도 session 이 같아서 다음 turn 은 중지 전의 맥락을 이어 받는다.
 
 중지한 실행은 그 session 으로 실제로 돈 모델을 읽지 못했다. Control Plane 은 그때 요청에 보낸 모델을 적는다.
