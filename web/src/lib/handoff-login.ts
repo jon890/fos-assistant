@@ -68,6 +68,8 @@ export type LoginCardState = {
   options: LoginOption[];
   /** 고른 간편 로그인의 계정 사이트다. 없으면 `null` 이다. */
   provider: LoginProvider | null;
+  /** 그 사이트에 기억한 간편 로그인이다. 있으면 선택지 없이 카드마다 한 번 고른다(설계 「PR7 로그인 방식 저장」 의 기억한 방식의 카드). */
+  method: LoginOption | null;
 };
 
 /** 간편 로그인 단추 글과 이름의 글자 상한이다. Control Plane 의 상한과 같다. */
@@ -195,9 +197,11 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const approval = safeApproval(row.approval);
   const options = row.options ?? [];
   const provider = safeProvider(row.provider);
+  const method = row.method ?? null;
   if (
     approval === undefined ||
     provider === undefined ||
+    (method !== null && !isLoginOption(method)) ||
     !Array.isArray(options) ||
     options.length > 5 ||
     !options.every(isLoginOption) ||
@@ -224,6 +228,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
       label,
     })),
     provider,
+    method: method === null ? null : { name: method.name, label: method.label },
   };
 }
 

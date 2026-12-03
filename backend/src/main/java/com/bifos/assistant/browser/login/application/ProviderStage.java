@@ -2,7 +2,9 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.domain.LoginMethod;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -14,6 +16,8 @@ final class ProviderStage {
     final String label;
     /** 고른 단추에서 뗀 이름이다. 카드의 "○○ 계정으로 로그인" 에 쓴다. */
     final String name;
+    /** 누르기 직전 로그인 화면에 있던 간편 로그인 단추들이다. 끝나면 방식과 함께 목록에서 바꿀 고를 거리로 기록한다. */
+    final List<LoginMethod.Option> options;
     /** 누르기 직전 로그인 탭 문서의 {@code timeOrigin} 이다. 사이트로 돌아온 새 문서를 알아본다. */
     final double pressOrigin;
     /** 로그인 탭이 연 팝업과 새 탭, 그 지킴이다. 끝나거나 카드가 닫히면 칸을 비우고 닫는다. */
@@ -30,9 +34,22 @@ final class ProviderStage {
     boolean accountStep;
 
 
-    ProviderStage(String label, String name, double pressOrigin) {
+    ProviderStage(String label, String name, List<LoginMethod.Option> options, double pressOrigin) {
         this.label = label;
         this.name = name;
+        this.options = List.copyOf(options);
         this.pressOrigin = pressOrigin;
+    }
+
+
+    /** 사이트 줄에 기록할 방식이다. 고른 단추와 고를 때 화면에 있던 단추들이다. */
+    LoginMethod method() {
+        return LoginMethod.provider(label, name, options);
+    }
+
+
+    /** 계정 단계를 거친 간편 로그인인가. 끝나면 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」 의 언제 기록하나). */
+    boolean viaAccount() {
+        return !sameSite && (account != null || accountStep);
     }
 }

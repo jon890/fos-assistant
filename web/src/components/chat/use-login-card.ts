@@ -37,6 +37,7 @@ export function useLoginCard(
   handoffId: string,
   onFinished: () => void,
   onScreen: () => void,
+  expanded: boolean,
 ) {
   const [state, setState] = useState<LoginCardState | null>(null);
   const [values, setValues] = useState<LoginValues>({});
@@ -182,6 +183,8 @@ export function useLoginCard(
     bump,
   );
 
+  useRememberedMethod(state, approvalCalls.chooseProvider, expanded);
+
   return {
     ...approvalCalls,
     state,
@@ -200,6 +203,24 @@ export function useLoginCard(
     finishScreen,
     reenter: state?.notice === "reenter",
   };
+}
+
+/**
+ * 기억한 간편 로그인이면 카드를 펼친 뒤 카드마다 한 번만 고른다. 접힌 카드는 고르지 않아 대화를 열기만 해도 승인 요청이 가지 않는다. 서버가
+ * 같은 글의 단추를 못 찾으면 선택지를 돌려준다(설계 「PR7 로그인 방식 저장」).
+ */
+function useRememberedMethod(
+  state: LoginCardState | null,
+  chooseProvider: (option: LoginOption) => void,
+  expanded: boolean,
+) {
+  const remembered = state?.method ?? null;
+  const chosen = useRef(false);
+  useEffect(() => {
+    if (remembered === null || !expanded || chosen.current) return;
+    chosen.current = true;
+    chooseProvider(remembered);
+  }, [remembered, chooseProvider, expanded]);
 }
 
 /**
