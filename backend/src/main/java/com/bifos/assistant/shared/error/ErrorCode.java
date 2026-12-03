@@ -413,6 +413,8 @@ public enum ErrorCode {
     QUALITY_EVAL_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 평가를 시작하며 고른 묶음 가운데 묶음 파일에 없는 것이 있다. */
     QUALITY_EVAL_BUNDLE_UNKNOWN(HttpStatus.BAD_REQUEST),
+    /** 다른 그룹의 평가나 시나리오, 또는 비우기를 마치지 못한 지난 실행이 설치 전체의 실행 슬롯을 쥐었다. 끝난 뒤 다시 시작한다. */
+    QUALITY_RUN_BUSY(HttpStatus.CONFLICT),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
 

@@ -16,6 +16,10 @@ public interface QualityRunRepository extends JpaRepository<QualityRun, Long> {
     Optional<QualityRun> findByPublicId(UUID publicId);
 
 
+    /** 그 실행 슬롯을 쥔 줄이다. 유일 제약이 한 줄만 허용한다. 공통 시작 잠금 안에서 읽는다. */
+    Optional<QualityRun> findByRunSlot(String runSlot);
+
+
     /** 그룹에서 지금 도는 그 종류의 확인이다. 시작 잠금 안에서 읽는다. */
     Optional<QualityRun> findFirstByGroupIdAndKindAndStatusOrderByIdDesc(
         Long groupId, QualityRunKind kind, QualityRunStatus status);

@@ -1,4 +1,4 @@
-## ADR-088: 대시보드 plugin 은 감싸는 경로의 바꿔 끼우기를 두고, 기대는 Hermes 내부 지점을 계약 시험으로 확인한다
+## ADR-088: 대시보드 plugin 은 감싸는 경로의 바꿔 끼우기를 두고, 기대는 Hermes 내부 지점을 계약 테스트로 확인한다
 
 - **status**: `accepted`
 - **결정**:
@@ -8,7 +8,7 @@
   - Hermes 를 올리기 전에 새 판의 tag 로 `node scripts/checks/check-hermes-contract.ts` 를 돌린다. CI 의 hermes job 은 선언의 `HERMES_VERSION` 으로 같은 확인을 돌린다.
   - plugin 을 기능 모듈 여럿으로 나눈다. 나누는 경계는 아래 「모듈 경계」 를 따른다. plugin 이름은 바꾸지 않는다.
 - **맥락**:
-  처음에 이 plugin 은 대시보드의 profile 경로를 토큰으로 여는 일만 맡았다([ADR-018](../../../backend/docs/adr/ADR-018-사람을-더하는-것을-control-plane-이-끝낸다.md), [ADR-041](../../../docs/adr/ADR-041-hermes-에-설치하는-plugin-과-profile-틀은-이-저장소가-소유한다.md)).
+  처음에 이 plugin 은 대시보드의 profile 경로를 토큰으로 여는 일만 맡았다([ADR-018](../../../backend/docs/adr/ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md), [ADR-041](../../../docs/adr/ADR-041-hermes-에-설치하는-plugin-과-profile-틀은-이-저장소가-소유한다.md)).
   지금은 커넥터의 카탈로그, 설치, 실행, 바인딩, vault, SOUL, 도구와 실행 공간 설정([ADR-086](../../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)), 자식 session 의 provider 읽기([ADR-067](../../../backend/docs/adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md))까지 맡는다.
   그 결과 한 파일이 3,315줄이 됐다.
   - 위험이 둘 있다. 첫째는 Hermes 를 올릴 때다.
