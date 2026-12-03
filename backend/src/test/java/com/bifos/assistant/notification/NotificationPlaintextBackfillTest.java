@@ -6,9 +6,11 @@ import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.crypto.application.dto.BackfillDirection;
 import com.bifos.assistant.notification.application.NotificationPlaintextBackfill;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.infra.NotificationRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -117,6 +119,45 @@ class NotificationPlaintextBackfillTest {
     }
 
 
+    @Test
+    @DisplayName("이미 암호문인 알림은 건너뛰고 평문 알림만 고친다")
+    void skipsAlreadySealedRows() {
+        Long sealed = new TransactionTemplate(transactionManager)
+            .execute(status -> service.notify(OWNER, NotificationKind.TASK_FAILED, TITLE, BODY, null))
+            .id();
+        Map<String, Object> before = rowOf(sealed);
+        Long plain = plainNotification("평문-표식-7205 옛 알림", BODY);
+
+        assertThat(backfill.run(BackfillDirection.SEAL, ALL)).isEqualTo(1);
+
+        assertThat(rowOf(sealed)).isEqualTo(before);
+        assertThat(rowOf(plain).get("CONTENT_KEY_ID")).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("배치가 암호화하기 전에 읽어 둔 알림을 읽음으로 표시해도 두 칸은 암호문으로 남는다")
+    void markReadOfStaleEntityKeepsSealedText() {
+        Long id = plainNotification(TITLE, BODY);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            Notification stale = notifications.findById(id).orElseThrow();
+            assertThat(stale.contentKeyId()).isNull();
+            // 다른 트랜잭션에서 배치가 이 줄을 먼저 암호화한다
+            assertThat(backfill.run(BackfillDirection.SEAL, ALL)).isEqualTo(1);
+            stale.markRead(Instant.parse("2026-12-03T00:00:00Z"));
+            notifications.saveAndFlush(stale);
+        });
+
+        Map<String, Object> row = rowOf(id);
+        assertThat((String)row.get("TITLE")).startsWith("v1.");
+        assertThat((String)row.get("BODY")).startsWith("v1.");
+        assertThat(row.get("CONTENT_KEY_ID")).isNotNull();
+        assertThat(row.get("READ_AT")).isNotNull();
+        assertThat(notifications.findById(id).orElseThrow().title()).isEqualTo(TITLE);
+    }
+
+
     /** 서비스로 만든 알림을 키를 넣기 전에 저장한 옛 줄처럼 평문과 빈 key 칸으로 돌린다. */
     private Long plainNotification(String title, String body) {
         Long id = new TransactionTemplate(transactionManager)
@@ -128,6 +169,6 @@ class NotificationPlaintextBackfillTest {
 
 
     private Map<String, Object> rowOf(Long id) {
-        return jdbc.queryForMap("SELECT title, body, content_key_id FROM notification WHERE id = ?", id);
+        return jdbc.queryForMap("SELECT title, body, content_key_id, read_at FROM notification WHERE id = ?", id);
     }
 }
