@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -73,6 +74,7 @@ public class ConnectorHandoffs {
     private final Clock clock;
     private final ConnectorActionRoots actionRoots;
     private final BrowserLogins logins;
+    private final ConnectorActionRepository actionRows;
 
 
     /**
@@ -119,6 +121,64 @@ public class ConnectorHandoffs {
     @Transactional
     public void announce(ConnectorAction action) {
         announce(action, HandoffNeed.LOGIN);
+    }
+
+
+    /**
+     * 미룬 채 Control Plane 이 다시 떠 알림이 빠진 로그인 넘기기에 알림과 변경 사건을 낸다(in-chat-login 설계 「실패와 일관성」). 이 넘기기를 적은 뒤의 알림이
+     * 이미 있으면(읽었어도) 내지 않는다. 같은 승인 줄이 여러 번 멈추므로 앞선 넘기기의 알림은 세지 않는다.
+     *
+     * <p>알리기 전에 일정이 끝낸 주문서 채우기의 기다림(넘기기가 열린 채 실패한 줄)은 로그인 알림 없이, 끝낸 결과를 자동 turn 으로 전하게 전달 표시만 비운다.
+     *
+     * @return 새로 알렸거나 다시 전하게 했으면 참
+     */
+    @Transactional
+    public boolean announceMissed(ConnectorAction action) {
+        Optional<UUID> conversation = conversations.publicIdOf(action.conversationId());
+        if (conversation.isEmpty()
+            || notifications.notifiedSince(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId(), action.handoff().at())) {
+            return false;
+        }
+        if (action.waiting() != null && action.status() == ActionStatus.FAILED) {
+            redeliverEnded(action);
+            return true;
+        }
+        notifications.notify(action.userId(), NotificationKind.HANDOFF_REQUESTED, HandoffNeed.LOGIN.title(),
+            "「" + titleOf(action.connectorId()) + "」", new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.get()),
+            action.publicId());
+        if (action.status() == ActionStatus.WAITING) {
+            // 주문서 채우기의 기다림은 다시 로그인 동안 전한 것으로 두었다. 이어 가기 도구가 이미 전한 줄이면 한 번 더 전해지지만 빠지는 것보다 낫다
+            actionRows.reopenDelivery(action.id());
+        }
+        afterCommit(action);
+        return true;
+    }
+
+
+    /**
+     * 다시 로그인하며 미룬 주문서 채우기의 로그인 넘기기 알림과 변경 사건을 낸다. {@code redeliver} 면 다시 로그인 동안 둔 전달 표시를 비워 기다림을 자동 turn
+     * 으로 전하게 한다.
+     */
+    @Transactional
+    public void announceCheckout(ConnectorAction action, boolean redeliver) {
+        if (redeliver) {
+            actionRows.reopenDelivery(action.id());
+        }
+        announce(action, HandoffNeed.LOGIN);
+    }
+
+
+    /**
+     * 다시 로그인하는 사이 일정이 끝낸 주문서 채우기의 결과를 자동 turn 으로 전하게 전달 표시를 비우고, 열린 채 남은 로그인 넘기기를 닫는다. 넘기기를 닫아야
+     * 다음 기동 점검이 같은 줄을 다시 골라 같은 결과를 또 전하지 않는다. 승인이 끝나 이어 가지 않으므로 닫은 까닭은 {@code UNAVAILABLE} 이다.
+     */
+    @Transactional
+    public void redeliverEnded(ConnectorAction action) {
+        actionRows.reopenDelivery(action.id());
+        if (!close(action, false, HandoffOutcome.UNAVAILABLE)) {
+            // 닫기가 변경 사건을 내므로 이미 닫혀 있을 때만 따로 낸다
+            afterCommit(action);
+        }
     }
 
 

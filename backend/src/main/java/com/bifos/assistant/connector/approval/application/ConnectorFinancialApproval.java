@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
+import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopped;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialConflicts;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialGate;
@@ -108,18 +109,22 @@ class ConnectorFinancialApproval {
             feedback.record(entry(action, FeedbackEventType.APPROVED, FeedbackActor.USER));
             return checked;
         });
-        return ConnectorActionDetails.view(run(user, actionId, context, manifest, snapshot, null), Optional.of(manifest));
+        return ConnectorActionDetails.view(run(user, actionId, context, manifest, snapshot, null, false), Optional.of(manifest));
     }
 
 
     /**
      * 승인 트랜잭션이 {@code EXECUTING} 으로 옮긴 줄의 실행을 한 번 보내고 결과를 판정한다. 처음 승인과 이어 가기(browser-cowork spec
-     * REQ8)가 같이 쓴다. ticket 은 실행마다 새로 낸다. 이어 간 결과는 그 도구의 결과로 모델에게 가므로 자동 turn 으로 다시 전하지 않는다.
+     * REQ8)가 같이 쓴다. ticket 은 실행마다 새로 낸다. 이어 가기 도구가 이어 간 결과는 그 도구의 결과로 모델에게 가므로 자동 turn 으로 다시 전하지 않는다.
+     *
+     * <p>주문서 채우기가 로그인 화면에서 멈춰 기다리면 넘기기 알림과 자동 turn 을 미루고 {@link CheckoutLoginStopped} 를 낸다. 받는 쪽이 저장한 로그인으로
+     * 다시 로그인한 뒤 이어 가거나 미룬 것을 낸다(in-chat-login 설계 「PR3 승인한 주문서 채우기」).
      *
      * @param resume 이어 갈 탭과 단계. 처음 승인이면 null
+     * @param toolDelivers 이어 가기 도구가 결과를 기다려 모델에게 전하는가. Control Plane 이 이어 가면 거짓이다
      */
     ConnectorAction run(CurrentUser user, UUID actionId, ConnectorExecutionReadContext context, ConnectorManifest manifest,
-        ConnectorExecutionSnapshot snapshot, ConnectorApprovedExecution.Resume resume) {
+        ConnectorExecutionSnapshot snapshot, ConnectorApprovedExecution.Resume resume, boolean toolDelivers) {
         var tx = new TransactionTemplate(transactionManager);
         var expectedTotal = snapshot.expectedTotalKrw();
         CallResult result = null;
@@ -146,8 +151,9 @@ class ConnectorFinancialApproval {
             var action = actions.findByPublicIdForUpdate(actionId).orElseThrow(ConnectorActionDetails::notFound);
             if (action.status() == ActionStatus.EXECUTING) {
                 var row = contents.findByActionIdForUpdate(action.id()).orElseThrow(ConnectorFinancialProducer::rejected);
+                boolean deferred = false;
                 if (expectedTotal.isPresent()) {
-                    settleCheckout(action, row, executed, expectedTotal.getAsLong(), manifest.title());
+                    deferred = settleCheckout(action, row, executed, expectedTotal.getAsLong(), manifest.title());
                 } else if (executed != null && executed.ok() && row.consumedAt() == null) {
                     // claim 없이 온 성공은 「claim 성공 없이 금융 POST 를 보내지 않는다」 는 계약과 어긋난다. 보냈는지 가릴 수 없으므로
                     // 성공과 실패 어느 쪽으로도 확정하지 않고 UNKNOWN 으로 남긴다(ADR-20261012 / financial-unsent-proof 개정).
@@ -168,26 +174,45 @@ class ConnectorFinancialApproval {
                     log.warn("금융 실행이 성공 없이 끝났다 actionId={} status={} errorCode={} claimed={} responded={}", actionId,
                         action.status(), action.errorCode(), row.consumedAt() != null, executed != null);
                 }
-                if (resume != null && action.resultDeliveredAt() == null) {
+                if (toolDelivers && action.resultDeliveredAt() == null) {
                     action.markDelivered(clock.instant());
                 }
-                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+                if (deferred) {
+                    // 이어 갈 단계가 있는 로그인 멈춤이다. 저장한 로그인으로 다시 로그인한 뒤 이어 가거나 알린다(in-chat-login 설계 「PR3 승인한 주문서 채우기」).
+                    // 그동안 다른 turn 이 끝나도 자동 turn 이 기다림을 전하지 않게 전한 것으로 둔다
+                    boolean redeliver = action.resultDeliveredAt() == null;
+                    if (redeliver) {
+                        action.markDelivered(clock.instant());
+                    }
+                    events.publishEvent(new CheckoutLoginStopped(action.publicId(), redeliver));
+                } else {
+                    new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+                }
             }
             return action;
         });
     }
 
 
-    /** 주문서 채우기는 결과 판정이 끝내고 결제나 탭 확인을 넘긴다(ADR-20261113 / purchase-checkout). 잠근 줄만 받는다. */
-    private void settleCheckout(ConnectorAction action, ConnectorActionExecution row, CallResult executed, long expectedTotalKrw,
+    /**
+     * 주문서 채우기는 결과 판정이 끝내고 결제나 탭 확인을 넘긴다(ADR-20261113 / purchase-checkout). 잠근 줄만 받는다.
+     *
+     * @return 로그인 화면에서 멈춰 넘기기 알림과 변경 사건을 다시 로그인 뒤로 미뤘으면 참
+     */
+    private boolean settleCheckout(ConnectorAction action, ConnectorActionExecution row, CallResult executed, long expectedTotalKrw,
         String connectorTitle) {
-        ConnectorCheckoutOutcome.settle(action, row, executed, expectedTotalKrw, bodies, clock.instant())
-            .ifPresent(need -> notifyHandoff(action, need, connectorTitle));
+        Optional<HandoffNeed> need = ConnectorCheckoutOutcome.settle(action, row, executed, expectedTotalKrw, bodies, clock.instant());
+        boolean relogin = need.filter(HandoffNeed.LOGIN::equals).isPresent() && action.status() == ActionStatus.WAITING
+            && action.conversationId() != null;
+        if (!relogin) {
+            need.ifPresent(found -> notifyHandoff(action, found, connectorTitle));
+        }
         if (action.status() == ActionStatus.SUCCEEDED) {
             feedback.record(entry(action, FeedbackEventType.EXECUTION_SUCCEEDED, FeedbackActor.SYSTEM));
         } else if (action.status() == ActionStatus.FAILED) {
             feedback.record(entry(action, FeedbackEventType.EXECUTION_FAILED, FeedbackActor.SYSTEM).reason(action.errorCode()));
         }
+        return relogin;
     }
 
 

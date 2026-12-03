@@ -69,6 +69,16 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<Long> findUsersWithOpen(@Param("need") HandoffNeed need);
 
 
+    /** 대화에서 그 시각 전에 적혀 아직 닫히지 않은 그 단계의 넘기기다. 기동 뒤 점검이 알림이 빠진 넘기기를 고른다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.handoff.need = :need and a.handoff.closedAt is null and a.handoff.at < :before
+              and a.conversationId is not null
+            order by a.id
+            """)
+    List<ConnectorAction> findOpenBefore(@Param("need") HandoffNeed need, @Param("before") Instant before);
+
+
     /** 그 사용자의 그 대화에서 그 플러그인의 닫히지 않은 넘기기다. 같은 플러그인의 다음 호출이 닫을 줄을 고른다. */
     @Query("""
             select a from ConnectorAction a

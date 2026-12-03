@@ -220,7 +220,9 @@ test("토큰을 지운 대화는 쓸 수 없는 범주가 고른 상태로 보�
       response.request().method() === "PUT" &&
       isTierSave(new URL(response.url())),
   );
-  await category(page, "OpenAI").check();
+  // 고르면 범주가 하나만 남아 목록이 사라진다. check() 는 누른 뒤 고른 상태를 다시 확인하다가 사라진 단추를 기다려 멈추므로
+  // 누르기만 하고, 결과는 아래 저장 본문과 사라진 목록으로 본다.
+  await category(page, "OpenAI").click();
   expect((await saved).ok()).toBeTruthy();
 
   expect(bodies).toEqual([{ mode: "TIER", tier: null, category: "" }]);

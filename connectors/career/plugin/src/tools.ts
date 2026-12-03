@@ -16,12 +16,15 @@ const nonBlankWithinLimit = z
   .refine((value) => value.trim().length > 0)
   .refine((value) => new TextEncoder().encode(value).length <= maxBodyBytes);
 
-type UpdateGithubProfileArgs = { readme: string; expectedBranch: string; expectedHead: string };
+type UpdateGithubProfileArgs = { readme: string; chart?: string; expectedBranch: string; expectedHead: string };
 
-// README 만 받는다. 사용량 차트와 Tokens 배지는 사용량 기록이 노트북 파일로 옮겨 가며 프로필에서 빠졌으므로
-// strictObject 로 months, chart 와 그 밖의 키를 거절한다.
+// 노트북의 사용량 묶음이 만든 월별 차트. SVG 한 문서만 받는다. 숫자와 배지는 README 안에 있으므로 따로 받지 않는다.
+const usageChart = nonBlankWithinLimit.refine((value) => /^<svg[\s>]/.test(value) && /<\/svg>\s*$/.test(value));
+
+// README 와, 있으면 사용량 차트(agent-usage.svg)를 받는다. strictObject 로 months 같은 그 밖의 키를 거절한다.
 const updateGithubProfileSchema = z.strictObject({
   readme: nonBlankWithinLimit,
+  chart: usageChart.optional(),
   // get_github_profile 이 돌려준 branch 와 head 다. 저장된 승인 인자에 함께 들어 있어서
   // 나중에 실행한 승인도 사용자가 검토한 시점을 가리킨다.
   expectedBranch: z.string().min(1).max(255),
@@ -77,12 +80,10 @@ export class CareerTools {
         case "get_github_profile":
           return this.success(await this.requireGithub().read());
         case "update_github_profile": {
-          const { readme, expectedBranch, expectedHead } = parsed.data as UpdateGithubProfileArgs;
+          const { readme, chart, expectedBranch, expectedHead } = parsed.data as UpdateGithubProfileArgs;
+          const message = chart === undefined ? "docs: 프로필 README 를 갱신한다" : "docs: 프로필 README 와 사용량 차트를 갱신한다";
           return this.success(
-            await this.requireGithub().commitProfile(readme, "docs: 프로필 README 를 갱신한다", {
-              branch: expectedBranch,
-              head: expectedHead,
-            }),
+            await this.requireGithub().commitProfile(readme, message, { branch: expectedBranch, head: expectedHead }, chart),
           );
         }
         // 화면 넘기기와 멈춘 실행은 isError 가 아닌 정상 결과다(ADR-20261111 / connector-handoff, ADR-092).

@@ -124,8 +124,8 @@ class ConnectorConnectionControllerTest {
                 true,
                 BINDINGS, false, false, false,
                 new ConnectorOAuthSummary("github", false, List.of("token"), "https://accounts.example.test/settings", null),
-                List.of(new ConnectorUseCase("start", "시작하기", "메모를 시작해 줘", "설명")),
-                new ConnectorUseCase("start", "시작하기", "메모를 시작해 줘", "설명"),
+                List.of(new ConnectorUseCase("start", "시작하기", "메모를 시작해 줘", "설명", null, null)),
+                new ConnectorUseCase("start", "시작하기", "메모를 시작해 줘", "설명", null, null),
                 true)));
 
         MvcResult result = mvc.perform(get("/api/v1/connectors"))

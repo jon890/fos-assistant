@@ -23,7 +23,7 @@
 | 결제 직전 | 최종 결제 금액이 승인한 예상 합계보다 1원이라도 크거나 그 순간의 상한을 넘으면 결제 화면을 넘기지 않는다. 같거나 작으면 넘긴다(spec DECISION10) |
 | 하루 합계 | 결제 화면까지 간 승인, 결과를 모르는 승인, 사람을 기다리는 승인을 센다. 결제 화면을 넘기지 못하고 끝난 승인은 뺀다(spec DECISION17, DECISION30, [browser-cowork spec](../features/browser/browser-cowork/spec.md) DECISION20, 2026-11-17 고침) |
 | 결과 불명 | 「구매하기」 를 누른 뒤 결과를 모르면 다시 보내지 않고 그 승인을 끝낸 뒤 「내 브라우저」 의 탭을 확인해 달라는 넘기기를 띄운다(spec DECISION33). 누르기 전에 사람이 해야 하는 화면에서 멈춘 것은 결과 불명이 아니라 아래 「사람 기다림」 이다(2026-11-17 고침) |
-| 사람 기다림 | 「구매하기」 를 누르기 전(claim 전)에 로그인 같은 사람 화면에서 멈추면 승인을 끝내지 않고 `WAITING` 으로 둔다. 사람이 풀고 그 대화에 메시지를 보낸 뒤 에이전트가 이어 가기 도구를 부르면 새 승인 카드 없이 같은 승인으로 남긴 탭에서 한 번 더 실행한다. 이어 가기 직전에 그 순간의 상한을 다시 보고, 수명은 처음 멈춘 때부터 30분이다([browser-cowork spec](../features/browser/browser-cowork/spec.md) REQ8, REQ9, DECISION4, DECISION19, 2026-11-17 더함) |
+| 사람 기다림 | "구매하기" 를 누르기 전(claim 전)에 로그인 같은 사람 화면에서 멈추면 승인을 끝내지 않고 `WAITING` 으로 둔다. 사람이 풀고 그 대화에 메시지를 보낸 뒤 에이전트가 이어 가기 도구를 부르면 새 승인 카드 없이 같은 승인으로 남긴 탭에서 한 번 더 실행한다. 이어 가기 직전에 그 순간의 상한을 다시 보고, 수명은 처음 멈춘 때부터 30분이다([browser-cowork spec](../features/browser/browser-cowork/spec.md) REQ8, REQ9, DECISION4, DECISION19, 2026-11-17 더함). 2026-12-03 개정: 로그인 화면에서 멈추면 Control Plane 이 저장한 로그인으로 다시 로그인하고, 마치면 사람 메시지 없이 같은 승인으로 이어 간다. 사람 기다림은 다시 로그인을 못 할 때만이다([대화 안 로그인 스펙](../features/browser/in-chat-login/spec.md) REQ5, DECISION44) |
 | 시작하는 실행 | 사람이 연 대화의 흐름만. 사람이 없는 실행이 준비 도구를 부르면 금융 준비로 넘기지 않고 `ATTENDED_ONLY` 로 거절한다 |
 
 **ticket 은 실행마다 새로 내고 claim 소비는 승인 하나에 한 번이다(2026-11-17 더함).** 사람 기다림으로 멈출 때 쓰지 않은 ticket 을 거두고, 이어 갈 때 새 ticket 을 낸다. 이어 갈 수 있는 멈춤은 claim 전뿐이라 「구매하기」 를 누르는 권한은 지금처럼 한 번이다. 「멈출 때마다 한 번」 은 `WAITING` 에서 `EXECUTING` 으로 가는 전이를 행 잠금 아래에서 한 번만 해 지킨다. 상세는 [browser-cowork 설계](../features/browser/browser-cowork/design.md) 의 「PR4 이어 가기」 가 갖는다.

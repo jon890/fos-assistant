@@ -29,3 +29,34 @@ export function loginPath(
   const base = `/api/v1/chat/conversations/${conversationId}/handoffs/${handoffId}/login`;
   return step ? `${base}/${step}` : base;
 }
+
+/** 본문을 상한(`limit` 바이트)까지만 읽는다. 넘으면 더 읽지 않고 `null` 이다. 읽은 조각은 합친 뒤 비운다. */
+export async function readLimited(
+  request: Request,
+  limit: number,
+): Promise<Uint8Array | null> {
+  const reader = request.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      chunks.forEach((chunk) => chunk.fill(0));
+      value.fill(0);
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+    chunk.fill(0);
+  }
+  return body;
+}

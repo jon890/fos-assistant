@@ -10,7 +10,7 @@ const { defineConfig } = playwright;
  * baseURL 과 webServer 를 두지 않아, 목록의 spec 이 상대 주소로 이동하거나 `page.request` 를 부르면 실패한다.
  * 같은 spec 은 전체 설정(playwright.config.ts)의 shard 에서도 돈다.
  */
-export const PURE_SPECS = ["page-read-script.spec.ts", "login-form-script.spec.ts"];
+export const PURE_SPECS = ["page-read-script.spec.ts", "login-form-script.spec.ts", "login-screen-script.spec.ts"];
 
 export default defineConfig({
   testDir: ".",
