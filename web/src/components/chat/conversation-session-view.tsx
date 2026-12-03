@@ -148,7 +148,13 @@ export function ConversationSessionView({
             progress={todo.progress}
             entry={todo.entry}
             hideOnMobile={room || currentConversation === undefined}
-            {...(room ? { room, status: todo.status } : {})}
+            {...(room
+              ? {
+                  room,
+                  status: todo.status,
+                  assistantName: assistantNameOf(agents),
+                }
+              : {})}
           />
         )}
         {room ? (

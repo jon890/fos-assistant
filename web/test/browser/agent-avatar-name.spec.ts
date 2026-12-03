@@ -96,3 +96,32 @@ test("이름을 지은 사용자의 기본 대화는 기다리는 동안 「토�
   }
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
 });
+
+test("넓은 화면 기본 대화 머리 줄 왼쪽에 지은 이름이 보이고, 짓기 전에는 이름이 없으며, 긴 이름은 한 줄에서 말줄임이 된다", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "휴대폰은 머리 줄 대신 위 막대가 이름을 보인다");
+  const code = await signInAsNewPerson(page, testInfo);
+  await page.goto("/");
+  await expect(page).toHaveURL(CONVERSATION_URL);
+  await expect(page.getByTestId("conversation-status")).toHaveCount(1);
+  await expect(page.getByTestId("header-assistant-name")).toHaveCount(0);
+
+  await page.goto(`/agents/${code}`);
+  await saveName(page, "토리");
+  await page.goto("/");
+  await expect(page.getByTestId("conversation-status").getByTestId("header-assistant-name")).toHaveText("토리");
+
+  const longName = "아주 긴 이름을 가진 우리 집 비서".repeat(5);
+  await page.goto(`/agents/${code}`);
+  await saveName(page, longName);
+  // 넓은 화면 가운데 가장 좁은 폭에서 본다. 머리 줄이 이름 하나보다 좁다.
+  await page.setViewportSize({ width: 800, height: 800 });
+  await page.goto("/");
+  const name = page.getByTestId("header-assistant-name");
+  await expect(name).toHaveText(longName);
+  const box = await name.evaluate((element) => ({
+    lines: Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)),
+    clipped: element.scrollWidth > element.clientWidth,
+    ellipsis: getComputedStyle(element).textOverflow,
+  }));
+  expect(box).toEqual({ lines: 1, clipped: true, ellipsis: "ellipsis" });
+});
