@@ -960,10 +960,10 @@ class ArtifactTest {
 
     /** 대화 이력의 답마다 붙은 결과물을 {@code [path, byteSize, deleted]} 로 모은다. */
     private List<List<String>> answerArtifacts(Conversation conversation) throws Exception {
-        HttpResponse<String> response = get("/api/v1/chat/conversations/" + conversation.publicId() + "/messages");
+        HttpResponse<String> response = get("/api/v1/chat/conversations/" + conversation.publicId() + "/messages/page");
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         List<List<String>> rows = new ArrayList<>();
-        for (JsonNode message : json.readTree(response.body())) {
+        for (JsonNode message : json.readTree(response.body()).path("messages")) {
             if (!"ASSISTANT".equals(message.path("role").asString())) {
                 assertThat(message.path("artifacts").isEmpty())
                     .as("사용자 메시지에는 결과물이 없다")

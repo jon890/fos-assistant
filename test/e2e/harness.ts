@@ -181,6 +181,38 @@ export function expectStatus(
   return response;
 }
 
+/** 대화 기록 한 줄에서 이어 받기에 쓰는 칸이다. 다른 줄이 대신한 앞 버전은 `replacesMessageId` 로 안다. */
+type HistoryLine = { readonly id: number; readonly replacesMessageId?: number | null };
+
+/**
+ * 그 대화의 저장된 기록 전체를 번호 순으로 모은다. 나눠 받는 조회를 최근 30개부터 `hasOlder` 가 거짓일 때까지
+ * `before` 로 이어 받는다(docs/features/chat/chat-paging). 커서는 웹처럼 받은 단위(앞 버전이 아닌 줄)의 가장 작은 번호다.
+ *
+ * <p>200 이 아니면 받은 본문까지 붙여 세운다. 거절을 검사할 때는 {@link call} 로 `/messages/page` 를 부른다.
+ */
+export async function history<T>(
+  context: Context,
+  conversationId: string,
+  token: string,
+  what: string,
+): Promise<T[]> {
+  const byId = new Map<number, HistoryLine>();
+  let query = "";
+  for (;;) {
+    const page = expectStatus(
+      await call(context, `/chat/conversations/${conversationId}/messages/page${query}`, { token }),
+      200,
+      what,
+    ).json<{ messages: HistoryLine[]; hasOlder: boolean }>();
+    for (const line of page.messages) byId.set(line.id, line);
+    const replaced = new Set(page.messages.map((line) => line.replacesMessageId));
+    const units = page.messages.map((line) => line.id).filter((id) => !replaced.has(id));
+    if (!page.hasOlder || units.length === 0) break;
+    query = `?before=${Math.min(...units)}`;
+  }
+  return [...byId.values()].sort((a, b) => a.id - b.id) as T[];
+}
+
 /**
  * 부르는 사람의 기본 비서를 그 에이전트로 둔다. 새 대화는 기본 비서로만 열린다(docs/features/chat/assistant-hub/spec.md 의 REQ4).
  *

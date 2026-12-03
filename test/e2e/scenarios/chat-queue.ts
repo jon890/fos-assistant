@@ -4,7 +4,7 @@
  * <p>대기 메시지로 연 turn 은 사용자가 연 스트림이 없다. 그 turn 의 끝은 메시지 목록을 다시 읽어 기다린다.
  * 연결하기 전에 지나간 사건을 놓치지 않기 때문이다.
  */
-import { call, expect, expectStatus, fail, step, type Context, type Scenario } from "../harness.ts";
+import { call, expect, expectStatus, fail, history, step, type Context, type Scenario } from "../harness.ts";
 import { steerFlow } from "./chat-steer.ts";
 import { awaitStatus, callTool, contextFor, openStream, parsed, tree, within, type ChatEvent, type Status } from "../delegation-support.ts";
 
@@ -19,11 +19,7 @@ type PendingQueue = { held: boolean; items: PendingItem[] };
 type TurnStream = Awaited<ReturnType<typeof openStream>>;
 
 export async function messagesOf(context: Context, conversationId: string): Promise<Message[]> {
-  return expectStatus(
-    await call(context, `/chat/conversations/${conversationId}/messages`, { token: context.tokens.dad }),
-    200,
-    "대기열 검사 대화 이력 조회",
-  ).json<Message[]>();
+  return await history<Message>(context, conversationId, context.tokens.dad, "대기열 검사 대화 이력 조회");
 }
 
 /** 대화의 메시지 목록을 조건이 참이 될 때까지 다시 읽는다. */
