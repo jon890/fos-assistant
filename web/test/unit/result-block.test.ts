@@ -74,6 +74,11 @@ test("글 칸이 상한을 넘으면 자르고 말줄임표를 붙인다", () =>
   assert.equal(long.items[0].note, `${"설".repeat(160)}…`);
 });
 
+test("글 칸은 코드 포인트로 세어 이모지를 반으로 자르지 않는다", () => {
+  const parsed = block(`<result title="${"가".repeat(59)}🧴🧴">`, ["<item>항목</item>"]);
+  assert.equal(parsed.title, `${"가".repeat(59)}🧴…`);
+});
+
 test("어긋난 이모지는 그 이모지만 버리고 블록은 읽는다", () => {
   const parsed = block('<result title="이모지">', [
     '<item emoji="ab">글자</item>',

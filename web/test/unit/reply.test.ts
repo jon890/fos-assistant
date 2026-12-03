@@ -78,3 +78,10 @@ test("선택 카드 블록뿐인 답은 첫 질문의 이름표나 묻는 문장
   assert.equal(excerptOf('<ask>\n<question header="점심">무엇을 먹을까?</question>\n<option>국밥</option>\n</ask>'), "점심");
   assert.equal(excerptOf("<ask>\n<question>무엇을 먹을까?</question>\n</ask>"), "무엇을 먹을까?");
 });
+
+test("결과 블록이 어긋나도 제목 속성을 자르지 않고 쓰며, 빈 제목은 줄을 남기지 않는다", () => {
+  // 서버 ReplyViewsTest 와 같은 입력이다. 보내기 전 인용 상자와 보낸 뒤 상자가 같아야 한다.
+  const broken = `결론.\n<result title="${"가".repeat(61)}">\n<p>낯선 줄</p>\n</result>`;
+  assert.equal(excerptOf(broken), `결론.\n${"가".repeat(61)}`);
+  assert.equal(excerptOf('결론.\n<result title=" ">\n<item>항목</item>\n</result>\n뒤 글'), "결론.\n뒤 글");
+});

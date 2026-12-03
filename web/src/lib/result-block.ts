@@ -103,11 +103,14 @@ export function deltaDirection(delta: string): "up" | "down" | null {
   return null;
 }
 
-/** 빈 값은 null, 상한을 넘으면 상한에서 자르고 `…` 를 붙인다. */
+/** 빈 값은 null, 상한을 넘으면 상한에서 자르고 `…` 를 붙인다. 이모지가 반으로 쪼개지지 않게 코드 포인트로 센다. */
 function text(value: string | undefined, limit: number): string | null {
   const trimmed = value?.trim() ?? "";
   if (trimmed.length === 0) return null;
-  return trimmed.length > limit ? `${trimmed.slice(0, limit)}…` : trimmed;
+  const points = Array.from(trimmed);
+  return points.length > limit
+    ? `${points.slice(0, limit).join("")}…`
+    : trimmed;
 }
 
 /** 빈 값은 null, 상한을 넘으면 undefined 다. undefined 는 블록 전체를 읽지 않는다는 뜻이다. */
