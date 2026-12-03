@@ -63,7 +63,7 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
 
     /**
      * 원격 중계로 바꿀 후보다. 해제하지 않았고 원격 서버의 마지막 목록이 없는 연결이다. SQL 은 플러그인이 원격인지 모르므로 부르는 쪽이 카탈로그로
-     * 칸 있는 원격 플러그인만 고른다(docs/features/platform/user-secret-store/design.md 의 「PR3b 구현 개정」).
+     * 칸 있는 원격 플러그인만 고른다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
      */
     @Query("select c.id from ConnectorConnection c where c.status <> :disconnected and c.relayTools is null order by c.id")
     List<Long> findRelayCandidates(@Param("disconnected") ConnectionStatus disconnected);

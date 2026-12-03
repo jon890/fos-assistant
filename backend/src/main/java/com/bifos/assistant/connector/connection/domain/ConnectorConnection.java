@@ -204,7 +204,7 @@ public class ConnectorConnection extends CreatedAtEntity {
      *
      * <p>값이 있던 원격 연결을 처음 중계로 바꾸면 붙은 바인딩에 {@code .env} 사본이 남았을 수 있어 옮기기 대상({@code vaultStored})으로 둔다. 옮기기가
      * 원격 purge 를 마치면 {@link #vaultMigrated} 가 지운다. 목록만 쓰고 purge 가 실패하거나 확인이 옮기기보다 먼저 돌아도 다음 주기에 다시 뽑히게
-     * 하려는 것이다(docs/features/platform/user-secret-store/design.md 의 「PR3b 구현 개정」). 새 연결은 사본이 없어 두지 않는다. 등록은 암호문을
+     * 하려는 것이다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). 새 연결은 사본이 없어 두지 않는다. 등록은 암호문을
      * 쓰기 전에 부른다.
      */
     public void recordRelayTools(String relayTools) {

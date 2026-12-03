@@ -267,8 +267,7 @@ class ConnectorRelayTest {
         assertThat(initialized.statusCode()).isEqualTo(401);
         assertThat(initialized.headers().firstValue("WWW-Authenticate")).isEmpty();
         jdbc.update("UPDATE connector_connection SET secrets_sealed = NULL WHERE id = ?", connection.id());
-        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
-            secrets.seal(connections.findById(connection.id()).orElseThrow(), Map.of("api_key", "synthetic-wrong-key")));
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> secrets.seal(connections.findById(connection.id()).orElseThrow(), Map.of("api_key", "synthetic-wrong-key")));
         HttpResponse<String> called = post(call(ticket(PROFILE)), "s-1");
         assertThat(errorText(called)).contains("(credential_rejected)").contains("다시 연결해 달라고");
         assertThat(called.headers().firstValue("WWW-Authenticate")).isEmpty();
@@ -280,7 +279,7 @@ class ConnectorRelayTest {
     void unknownTokensAndRedirects() throws Exception {
         String path = relayPath();
         HttpResponse<String> forged = client.send(HttpRequest.newBuilder(URI.create(
-                "http://localhost:" + port + path.substring(0, path.lastIndexOf('.') + 1) + "A".repeat(43)))
+            "http://localhost:" + port + path.substring(0, path.lastIndexOf('.') + 1) + "A".repeat(43)))
             .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(rpc("ping", "{}"))).build(),
             HttpResponse.BodyHandlers.ofString());
         redirecting = true;

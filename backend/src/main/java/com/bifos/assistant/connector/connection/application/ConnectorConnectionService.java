@@ -391,7 +391,7 @@ public class ConnectorConnectionService {
         if (connection.status() == ConnectionStatus.DISCONNECTED) {
             return new Prepared(connection.id(), null, connection.updatedAt(), null);
         }
-        // 암호문이 없으면 확인할 값이 없다. 보관 파일로 확인하던 옛 갈래는 지웠다(설계 「PR3b 구현 개정」).
+        // 암호문이 없으면 확인할 값이 없다. 보관 파일로 확인하던 옛 갈래는 지웠다(설계 「PR3 원격 중계」).
         return new Prepared(
             connection.id(), connection.valuesInBody() ? connection.vault() : null, connection.updatedAt(),
             connection.fields().auth().usesOAuth() ? VaultAccess.CURRENT : null);

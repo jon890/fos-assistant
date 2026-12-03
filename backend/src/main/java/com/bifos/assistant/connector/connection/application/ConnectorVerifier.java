@@ -132,7 +132,7 @@ public class ConnectorVerifier {
 
     /**
      * 실행 밖에서 그 연결의 값으로 도구 하나를 부른다. 암호문의 값과 통로 주소를 본문에 넣는다. 암호문이 없는 연결은 부르지 않는다. 보관 파일로
-     * 부르던 옛 갈래는 지웠다(docs/features/platform/user-secret-store/design.md 의 「PR3b 구현 개정」).
+     * 부르던 옛 갈래는 지웠다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
      */
     CallResult callStored(ConnectorConnection connection, ConnectorManifest manifest, String tool) {
         Optional<Map<String, String>> values = connection.valuesInBody() ? secrets.open(connection) : Optional.empty();

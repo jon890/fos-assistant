@@ -137,7 +137,7 @@ public record ConnectorManifest(
 
     /**
      * Control Plane 중계로 붙는 원격 플러그인인가. 원격이고 칸이 있다. 칸 없는 원격 플러그인은 지킬 값이 없어 중계하지 않는다
-     * (docs/features/platform/user-secret-store/design.md 의 「PR3 구현 개정」).
+     * (docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
      */
     public boolean relayed() {
         return remote() && !fields.isEmpty();
