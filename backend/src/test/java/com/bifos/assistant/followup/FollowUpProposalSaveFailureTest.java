@@ -14,6 +14,8 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpSuggestions;
+import com.bifos.assistant.followup.application.ProposalHomes;
+import com.bifos.assistant.followup.application.dto.ProposalHome;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
@@ -48,12 +50,15 @@ class FollowUpProposalSaveFailureTest {
         repository = mock(FollowUpRepository.class);
         ConversationAccess conversations = mock(ConversationAccess.class);
         when(conversations.requireOwn(DAD, 11L)).thenReturn(Conversation.startedBy(DAD.id(), "대화", 1L, NOW));
+        ProposalHomes homes = mock(ProposalHomes.class);
+        when(homes.of(DAD.id(), 11L, 33L)).thenReturn(Optional.of(new ProposalHome(11L, null)));
         followUps = new FollowUpService(
             repository,
             conversations,
             mock(ConversationPublicIdLookup.class),
             mock(DecisionFeedbackRecorder.class),
             mock(FollowUpSuggestions.class),
+            homes,
             mock(PlatformTransactionManager.class),
             Clock.fixed(NOW, ZoneOffset.UTC));
     }
