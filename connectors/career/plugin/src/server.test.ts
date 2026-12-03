@@ -302,22 +302,29 @@ test("통로 실패는 정한 CAREER 오류 코드로 나오고 결과에 통로
       channel,
       "get_github_profile",
     );
-    expect({ name, isError: result.isError, code: JSON.parse(text).error.code }).toEqual({ name, isError: true, code });
+    // 연결 칸을 다시 넣으면 풀리는 두 코드는 오류 대신 대화의 연결 카드를 띄우는 넘기기다
+    const body = JSON.parse(text);
+    const handoff = code === "CAREER_GITHUB_UNAUTHORIZED" || code === "CAREER_GITHUB_NOT_CONFIGURED";
+    expect({ name, isError: result.isError, code: handoff ? body.handoff.code : body.error.code }).toEqual({
+      name,
+      isError: handoff ? undefined : true,
+      code,
+    });
     expect(text).not.toContain(leaked);
     expect(text).not.toContain(channelUrl);
     expect(seen.some(({ url }) => url.startsWith("https://api.github.com/"))).toBe(false);
   }
 });
 
-test("통로 주소 모양이 틀려도 서버는 뜨고 GitHub 도구만 CAREER_GITHUB_NOT_CONFIGURED 로 답한다", async () => {
+test("통로 주소 모양이 틀려도 서버는 뜨고 GitHub 읽기만 CAREER_GITHUB_NOT_CONFIGURED 연결 넘기기로 답한다", async () => {
   for (const tokenUrl of ["not a url", "file:///etc/token"]) {
     const { result, text, seen } = await callGithubTool(
       { ...env, CAREER_GITHUB_TOKEN: pastedGithubToken, CAREER_GITHUB_TOKEN_URL: tokenUrl },
       tokenJson,
       "get_github_profile",
     );
-    expect(result.isError).toBe(true);
-    expect(JSON.parse(text).error.code).toBe("CAREER_GITHUB_NOT_CONFIGURED");
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(text).handoff).toEqual({ code: "CAREER_GITHUB_NOT_CONFIGURED", need: "connection" });
     expect(text).not.toContain(tokenUrl);
     expect(seen.some(({ url }) => url.startsWith("https://api.github.com/"))).toBe(false);
   }
@@ -364,7 +371,8 @@ test("통로가 거절하면 붙여 넣은 token 으로 넘어가지 않는다",
     () => new Response("{}", { status: 401 }),
     "get_github_profile",
   );
-  expect(JSON.parse(text).error.code).toBe("CAREER_GITHUB_UNAUTHORIZED");
+  expect(JSON.parse(text).handoff).toEqual({ code: "CAREER_GITHUB_UNAUTHORIZED", need: "connection" });
+  expect(text).not.toContain(pastedGithubToken);
   expect(seen.some(({ url }) => url.startsWith("https://api.github.com/"))).toBe(false);
   expect(seen.some(({ authorization }) => authorization === `Bearer ${pastedGithubToken}`)).toBe(false);
 });

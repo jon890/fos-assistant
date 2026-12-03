@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CareerError, logToolFailure, safeError } from "./errors.ts";
+import { CareerError, logToolFailure, safeError, type CareerErrorCode } from "./errors.ts";
 import type { GithubProfileRepo } from "./github.ts";
 import { withToolDescriptions } from "./tool-metadata.ts";
 import {
@@ -52,6 +52,19 @@ export const toolDefinitions: Record<string, { description: string; schema: z.Zo
     },
   });
 
+// 연결 칸을 다시 넣거나 단추로 다시 연결하면 풀리는 코드다.
+const CONNECTION_CODES = new Set<CareerErrorCode>(["CAREER_GITHUB_NOT_CONFIGURED", "CAREER_GITHUB_UNAUTHORIZED"]);
+
+/** 연결 칸이 비어 멈춘 넘기기다. 탭이 없다. 모델이 성공으로 읽지 않고 token 을 대화로 받지 않게 안내한다. */
+function connectionHandoff(code: CareerErrorCode) {
+  return {
+    status: "HUMAN_ACTION_REQUIRED",
+    message:
+      "GitHub 연결이 필요합니다. 끝나지 않았고 결과가 없습니다. 대화에 뜬 GitHub 연결 카드에서 사용자가 연결을 마칠 때까지 다시 부르지 마세요. token 을 대화에 써 달라고 하지 마세요.",
+    handoff: { code, need: "connection" },
+  };
+}
+
 type ToolResult = {
   content: [{ type: "text"; text: string }];
   isError?: true;
@@ -78,7 +91,7 @@ export class CareerTools {
           return { ...this.success(result), structuredContent: result };
         }
         case "get_github_profile":
-          return this.success(await this.requireGithub().read());
+          return await this.readGithub();
         case "update_github_profile": {
           const { readme, chart, expectedBranch, expectedHead } = parsed.data as UpdateGithubProfileArgs;
           const message = chart === undefined ? "docs: 프로필 README 를 갱신한다" : "docs: 프로필 README 와 사용량 차트를 갱신한다";
@@ -100,6 +113,21 @@ export class CareerTools {
         isError: true,
         content: [{ type: "text", text: JSON.stringify({ error: safeError(error), ...extra }) }],
       };
+    }
+  }
+
+  /**
+   * 연결 칸이 비었거나 token 이 거절되면 오류 대신 대화의 연결 카드를 띄울 넘기기를 낸다(fos-assistant ADR-20261111 / connector-handoff 의
+   * `connection`). 갱신은 이 읽기가 준 head 가 있어야 해서, 읽기에서 먼저 걸린다. 승인을 거쳐 Control Plane 이 실행하는 갱신은 결과가 fos-ctx 를
+   * 지나지 않으므로 지금처럼 오류로 둔다.
+   */
+  private async readGithub(): Promise<ToolResult> {
+    try {
+      return this.success(await this.requireGithub().read());
+    } catch (error) {
+      if (!(error instanceof CareerError) || !CONNECTION_CODES.has(error.code)) throw error;
+      logToolFailure("get_github_profile", error);
+      return this.success(connectionHandoff(error.code));
     }
   }
 

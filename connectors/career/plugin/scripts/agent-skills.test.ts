@@ -240,7 +240,7 @@ test("근거 스킬은 근거 폴더, 받기, 새 버전, 링크 다시 받기, 
     expect(readFileSync(join(agentRoot, name, "SKILL.md"), "utf8"), name).toContain("「링크 근거 다시 받기」");
 });
 
-test("GitHub 을 쓰는 요청은 연결 확인 도구를 먼저 부르고 연결이 없으면 단추 연결을 안내한다", () => {
+test("GitHub 을 쓰는 요청은 연결 확인 도구를 먼저 부르고 연결이 없으면 읽기 도구로 대화의 연결 카드를 띄운다", () => {
   // 실측(2026-11-30): GitHub token 이 들어가지 않은 연결에서 비서가 career 도구를 하나도 부르지 않고 「GitHub 연결을 사용할 수 없다」 고만 답했다.
   const connector = readFileSync(join(agentRoot, "career-connector", "SKILL.md"), "utf8");
   const section = connector.split("## GitHub 연결 확인")[1]?.split("\n## ")[0] ?? "";
@@ -248,7 +248,10 @@ test("GitHub 을 쓰는 요청은 연결 확인 도구를 먼저 부르고 연�
   expect(section).toContain("도구를 부르지 않고 GitHub 연결을 쓸 수 없다고 답하지 않는다.");
   expect(section).toContain("`github: not_configured`");
   expect(section).toContain("「GitHub 으로 연결」 단추");
-  expect(section).toContain("GitHub token 칸에 넣고");
+  expect(section).toContain("GitHub token 칸");
+  // 연결이 없으면 읽기 도구가 넘기기를 내야 대화에 연결 카드가 뜬다. 연결 확인 도구는 성공 결과라 카드가 뜨지 않는다
+  expect(section).toContain("`get_github_profile` 을 한 번 부른다.");
+  expect(section).toContain("token 을 대화에 써 달라고 하지 않는다.");
   // 실측(2026-12-01): `CAREER_GITHUB_NOT_CONFIGURED` 뒤 비서가 「프로필을 특정하지 못했다」 며 프로필 링크를 되물었다.
   expect(section).toContain("사용자에게 프로필 주소나 저장소 링크를 묻지 않는다.");
 });

@@ -54,9 +54,13 @@ cd connectors && bun test package.test.ts
 |---|---|
 | `hermes/plugins/fos-ctx/handoff.py` | 수정 |
 | `hermes/plugins/fos-ctx/README.md` | 수정 |
+| `hermes/plugins/fos-ctx/plugin.yaml` | 수정 (1.24.0) |
 | `hermes/tests/test_fos_ctx.py` | 수정 |
 | `connectors/career/plugin/src/tools.ts` | 수정 |
 | `connectors/career/plugin/src/tools.test.ts` | 수정 |
+| `connectors/career/plugin/src/server.ts` | 수정 (MCP 서버 버전) |
+| `connectors/career/plugin/src/server.test.ts` | 수정 (통로 실패의 연결 넘기기) |
+| `connectors/career/plugin/scripts/agent-skills.test.ts` | 수정 (스킬 연결 확인 절) |
 | `connectors/career/plugin/assistant.json` | 수정 |
 | `connectors/career/plugin/package.json` | 수정 |
 | `connectors/career/plugin/CHANGELOG.md` | 수정 |
