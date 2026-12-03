@@ -1,3 +1,7 @@
+import {
+  OFFICIAL_OPENAPI_URL,
+  OFFICIAL_OPENAPI_VERSION,
+} from "../scripts/official-openapi.ts";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -37,7 +41,7 @@ const allowed = new Set<string>([
   "issueOAuth2Token",
   ...cases.map(([id]) => id),
 ]);
-const fixture = readFileSync(`${import.meta.dir}/fixtures/openapi-1.2.24.json`);
+const fixture = readFileSync(OFFICIAL_OPENAPI_URL);
 const official = JSON.parse(fixture.toString());
 const pathFor = (segment: string, symbol = "005930") =>
   `/api/v1/stocks/${symbol}/${segment}`;
@@ -96,13 +100,13 @@ function expectReadOnlyTraffic(fake: FakeToss) {
   }
 }
 
-test("공식 1.2.24의 SHA와 5개 method, parameter, response, 공유 한도는 fixture와 일치한다", () => {
-  expect(official.info.version).toBe("1.2.24");
+test("고정한 공식 원문의 SHA와 5개 method, parameter, response, 공유 한도는 fixture와 일치한다", () => {
+  expect(official.info.version).toBe(OFFICIAL_OPENAPI_VERSION);
   expect(createHash("sha256").update(fixture).digest("hex")).toBe(
     CONTRACT_SHA256,
   );
   expect(CONTRACT_SHA256).toBe(
-    "7e753c21dc4b938d8f9610ce3efd6542783018977cb030e39db5a006f5b59d40",
+    "c5575957e7e6c898da2fb3c825f4f37498a56d5cc02636868844bfa7b58609a1",
   );
   expect(GROUP_LIMITS.STOCK_TRADING_TREND).toBe(10);
   expect(GROUP_LIMITS.AUTH).toBe(5);

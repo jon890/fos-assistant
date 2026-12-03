@@ -22,6 +22,7 @@ import { registerOrderReadTools } from "./order-read-tools.ts";
 import { registerStockStatisticsTools } from "./stock-statistics-tools.ts";
 import { registerTradingTools } from "./trading-tools.ts";
 import { registerBriefingTools } from "./briefing-tools.ts";
+import { registerTransactionTools } from "./transaction-tools.ts";
 
 export { isSupportedBunVersion } from "./runtime.ts";
 export type { TossinvestOptions } from "./client.ts";
@@ -40,6 +41,7 @@ export function createTossinvestServer(options: TossinvestOptions = {}) {
   registerRankingTools(register, client);
   registerIndicatorTools(register, client);
   registerOrderReadTools(register, client);
+  registerTransactionTools(register, client);
   registerStockStatisticsTools(register, client);
   registerTradingTools(register, client);
   registerBriefingTools(register, client);

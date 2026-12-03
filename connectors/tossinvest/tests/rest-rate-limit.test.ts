@@ -13,7 +13,7 @@ import {
 } from "../src/rate-limit.ts";
 import { FakeToss, credentials, json, apiError } from "./support.ts";
 
-test("19그룹 예산과 KST 피크 전후를 제어 시계로 검증한다", async () => {
+test("모든 그룹 예산과 KST 피크 전후를 제어 시계로 검증한다", async () => {
   for (const [group, limit] of Object.entries(GROUP_LIMITS)) {
     let now = Date.now() + 10000;
     const arrived: number[] = [];
