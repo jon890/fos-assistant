@@ -51,6 +51,27 @@ class ConnectorGuardDisplayTest(ConnectorGuardCase):
                     with self.assertRaises(ValueError):
                         self.validate_display(field, value)
 
+    def test_high_value_consent_requires_declared_warning(self):
+        case = self.case
+        manifest = copy.deepcopy(self.manifest)
+        manifest["execution_guard"]["operations"] = {case["tool"]: case["operation"]}
+        manifest["execution_guard"]["consent_args"] = ["confirmHighValueOrder"]
+        args = json.loads(case["executionArgsJson"])
+        model = json.loads(case["modelArgsJson"])
+        args["confirmHighValueOrder"] = model["confirmHighValueOrder"] = True
+        summary = json.loads(case["summaryJson"])
+        payload = {"v": 1, "executionArgs": args, "summary": summary}
+        def consume():
+            return self.validation._prepare_result(payload, model, manifest, case["tool"], {"DEMO_SCOPE": "000007"})
+        with self.assertRaises(ValueError):
+            consume()
+        summary["display"] = {"title": "주문", "rows": [], "notices": [
+            {"tone": "warning", "text": "1억원 이상 주문 동의를 함께 보내요", "consent": "confirmHighValueOrder"}]}
+        self.assertEqual(consume(), payload)
+        summary["display"]["notices"][0]["tone"] = "info"
+        with self.assertRaises(ValueError):
+            consume()
+
     def test_actual_prepare_rejects_control_market_without_claim_or_trade(self):
         case = copy.deepcopy(self.case)
         payload = {"v": 1, "executionArgs": json.loads(case["executionArgsJson"]), "summary": json.loads(case["summaryJson"])}

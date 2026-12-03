@@ -259,7 +259,7 @@ public enum ErrorCode {
     ATTACHMENT_INSPECTION_FAILED(HttpStatus.UNPROCESSABLE_ENTITY),
     ATTACHMENT_INSPECTION_LIMIT(HttpStatus.UNPROCESSABLE_ENTITY),
     /**
-     * 그룹이 숨긴 provider 나 모델을 고르거나 그것으로 실행하려 했다. 다른 모델로 바꾸지 않는다(ADR-054).
+     * 그룹이 숨긴 provider 나 모델을 고르거나 그것으로 실행하려 했다. 다른 모델로 바꾸지 않는다(ADR-20261204 / group-model-visibility).
      *
      * <p>실행 줄에 남는 이름이기도 하다.
      */
@@ -282,7 +282,7 @@ public enum ErrorCode {
     SUBSCRIPTION_TOKEN_FORMAT(HttpStatus.BAD_REQUEST),
     /** KEK 나 사용자 데이터 key 를 쓸 수 없거나 선언을 읽지 못해 지금은 토큰을 저장할 수 없다. 평문으로 내려 저장하지 않는다(Claude 구독 스펙 REQ3). */
     SUBSCRIPTION_TOKEN_UNSTORABLE(HttpStatus.SERVICE_UNAVAILABLE),
-    /** 커넥터의 확인 도구가 입력한 값을 거절했다. 공통 어휘 {@code credential_rejected} 다(ADR-043). */
+    /** 커넥터의 확인 도구가 입력한 값을 거절했다. 공통 어휘 {@code credential_rejected} 다(ADR-20261204 / connector-setup-probes). */
     CONNECTOR_CREDENTIAL_REJECTED(HttpStatus.BAD_REQUEST),
     /** 입력한 값으로는 그 대상에 접근할 수 없다. 공통 어휘 {@code forbidden} 이다. */
     CONNECTOR_FORBIDDEN(HttpStatus.FORBIDDEN),

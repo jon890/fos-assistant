@@ -373,12 +373,13 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
         return _rejected("실행할 수 없는 도구다")
     if answer.get("error") == OUTCOME_UNKNOWN:
         # 도구가 쓰기를 보낸 뒤 답을 받지 못했다고 알렸다. 실패로 답하면 이미 나간 쓰기가 실패로 기록된다.
-        # 선언한 코드와 재시도 식별자만 더한다. 에이전트가 같은 식별자로 확인 호출을 하게 한다(ADR-20261013 unknown-retry-key).
+        # 선언을 확인한 재시도 식별자와 외부 오류를 본문에 옮긴다.
         logger.warning("dashboard-profile-api: 플러그인 %s 의 도구 %s 가 실행 결과를 모른다고 답했다",
                        connector_id, hermes_tool)
         unknown = {"detail": "도구가 실행 결과를 모른다고 답했다", "code": answer["code"]}
-        if "retry" in answer:
-            unknown["retry"] = answer["retry"]
+        for field in ("retry", "upstream"):
+            if field in answer:
+                unknown[field] = answer[field]
         return JSONResponse(unknown, status_code=504)
     if (manifest["schema"] == TOOL_LIST_SCHEMA or manifest["default_tool_policy"] == "ask") and "read_only" in progress:
         # 표준 플러그인과 `default_tool_policy: ask` 플러그인만 부르기 직전 `tools/list` 의 읽기 표시를 더한다. 옛 Control Plane 은 이 칸을 읽지 않는다(rule-66).

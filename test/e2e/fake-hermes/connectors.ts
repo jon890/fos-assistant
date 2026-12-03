@@ -1,11 +1,11 @@
-import { type FakeConnectorField, type FakeConnector, type FakeHermesState } from "./state.ts";
+import { type FakeBinding, type FakeConnectorField, type FakeConnector, type FakeHermesState } from "./state.ts";
 import { type ServerResponse } from "node:http";
 import { send } from "./lifecycle.ts";
 import { SANDBOX_OWNER_PATTERN, CONTROL_PLANE_MCP } from "./runtime-fixtures.ts";
 
 /**
  * 대역이 카탈로그로 내는 시험 플러그인다. 선언 모양은 plugin 이 읽는 `assistant.json` 과 같고, 카탈로그 응답에는
- * 거기에 `mcp_server` 가 더해진다. 칸의 이름과 env 이름을 어느 서비스의 것과도 다르게 둔다.
+ * 거기에 `mcp_server` 와 `transport` 가 더해진다. 칸의 이름과 env 이름을 어느 서비스의 것과도 다르게 둔다.
  */
 export const DEMO_CONNECTOR = {
   id: "demo-notes",
@@ -24,6 +24,7 @@ export const DEMO_CONNECTOR = {
   ],
   verify: { tool: "list_scopes" },
   mcp_server: "demo",
+  transport: "stdio" as const,
   skills: ["demo-note-review"],
   // 도구마다의 정책이다. 확인 도구이자 선택지 도구인 `list_scopes` 는 읽기 전용이고 승인이 없다.
   // `grant` 는 대시보드 plugin 이 기본값을 채워 내는 값이다. 승인이 `required` 인 도구만 참이다.
@@ -65,6 +66,7 @@ export const AGENDA_CONNECTOR = {
   fields: [] as FakeConnectorField[],
   verify: { tool: "list_events" },
   mcp_server: "agenda",
+  transport: "stdio" as const,
   tools: {
     list_events: { risk: "READ", approval: "none", grant: false, outbound: false },
     add_event: { risk: "WRITE", approval: "required", title: "일정 쓰기", grant: true, outbound: false },
@@ -85,6 +87,7 @@ export const SNAPSHOT_CONNECTOR = {
   fields: [] as FakeConnectorField[],
   verify: { tool: "list_drafts" },
   mcp_server: "snapshot",
+  transport: "stdio" as const,
   tools: {
     list_drafts: { risk: "READ", approval: "none", grant: false, outbound: false },
     save_draft: { risk: "WRITE", approval: "required", title: "검사용 임시저장", grant: false, outbound: false },
@@ -140,6 +143,10 @@ export function createBindings(state: FakeHermesState) {
   /** 그 profile 에 바인딩 설치한 플러그인의 MCP 서버 이름이다. 도구 목록을 쓰는 요청이 이 이름을 모두 실어야 한다. */
   const boundServers = (profile: string): string[] =>
     [...(state.boundConnectors.get(profile)?.keys() ?? [])].flatMap((id) => fakeConnector(id)?.mcp_server ?? []);
+  /** 값 받기 주소의 모양이다. 실제 plugin 의 `_values_url_ok` 처럼 http(s) 이고 공백과 제어 글자가 없다. */
+  const valuesUrlValid = (value: unknown): value is string =>
+    typeof value === "string" && /^https?:\/\//.test(value) && value.length <= 2048
+      && ![...value].some((ch) => ch.charCodeAt(0) < 0x21 || ch.charCodeAt(0) === 0x7f);
   /** 그 플러그인의 칸 선언과 맞는 값인가. 모르는 키, 필수 칸 누락, `pattern` 위반, 두 줄 이상인 값은 받지 않는다. */
   const vaultValuesValid = (connector: FakeConnector, values: unknown): values is Record<string, string> => {
     if (typeof values !== "object" || values === null || Array.isArray(values)) return false;
@@ -160,7 +167,11 @@ export function createBindings(state: FakeHermesState) {
    * `PUT /api/connectors` 의 바인딩 설치와 그 떼기다. 받는 조건과 바꾸는 것은 `docs/features/connectors/connector/README.md` 의
    * 「바인딩 설치」 를 따른다.
    *
-   * <p>붙이기는 보관 파일의 값을 그 profile 의 `.env` 에 쓰고 서버 이름을 API 도구 목록에 더한다. 있던 이름은 그대로 둔다.
+   * <p>`bind` 는 실제 plugin 의 `BIND_SHAPES` 처럼 `vault` 와, `values_url`, `values`, `relay_url` 가운데 많아야 하나를 받는다.
+   * 시험 플러그인은 모두 로컬이라 `values` 와 `relay_url` 은 400 이다. `values_url` 로 붙이면 실제 plugin 처럼 칸 값을 `.env` 에 쓰지
+   * 않고 정의에 그 주소를 둔다. 값을 바꿔도 정의가 그대로라 다시 붙여도 바뀐 것이 없다. `vault` 만 오면 옛 Control Plane 의 요청이다.
+   *
+   * <p>보관 파일로 붙이면 보관 파일의 값을 그 profile 의 `.env` 에 쓰고, 어느 쪽이든 서버 이름을 API 도구 목록에 더한다. 있던 이름은 그대로 둔다.
    * 붙기 전이던 플러그인에서 바뀐 것이 있으면 `reload_pending` 이 참이고 재시작은 필요 없다. 새 MCP 서버는 공유 gateway 가 설정
    * 맞추기 주기에 연결한다. 이미 붙어 있던 플러그인의 값이 바뀌면 `restart_required` 가 참이다. 떠 있는 서버의 env 는 재시작해야
    * 바뀌기 때문이다. 떼기는 그 이름만 빼고 env 를 지우며 `reload_pending` 이 참이고 재시작은 요구하지 않는다. 스킬 복사는 흉내 내지 않는다. 시험 플러그인에 스킬이 없다.
@@ -170,7 +181,7 @@ export function createBindings(state: FakeHermesState) {
     profile: string,
     plugin: string,
     enabled: boolean,
-    bind: { vault?: unknown } | undefined,
+    bind: { vault?: unknown; values_url?: unknown; values?: unknown; relay_url?: unknown } | undefined,
     sandboxOwner: unknown,
   ) => {
     if (!state.profiles.has(profile) && state.keys[profile] === undefined) {
@@ -181,7 +192,7 @@ export function createBindings(state: FakeHermesState) {
       profile, plugin, enabled, changed, restart_required: restartRequired, reload_pending: reloadPending,
       plugin_updated: false,
     });
-    const bound = state.boundConnectors.get(profile) ?? new Map<string, string>();
+    const bound = state.boundConnectors.get(profile) ?? new Map<string, FakeBinding>();
     const toolsets = state.apiServerToolsets.get(profile);
     const connector = fakeConnector(plugin);
     if (!enabled) {
@@ -218,8 +229,27 @@ export function createBindings(state: FakeHermesState) {
       send(response, 400, { error: "sandbox_owner is required for a binding install" });
       return;
     }
-    const stored = typeof bind.vault === "string" ? state.vaults.get(bind.vault) : undefined;
-    if (connector === undefined || stored === undefined || stored.connector !== plugin) {
+    const extra = Object.keys(bind).filter((key) => !["vault", "guard", "cycle"].includes(key));
+    // 실제 plugin 처럼 `cycle` 은 "off" 만 받는다.
+    const cycle = (bind as { cycle?: unknown }).cycle;
+    if (typeof bind.vault !== "string" || extra.length > 1 || (cycle !== undefined && cycle !== "off")
+        || (extra.length === 1 && !["values_url", "values", "relay_url"].includes(extra[0]!))) {
+      send(response, 400, { error: "invalid connector request" });
+      return;
+    }
+    const vault = bind.vault;
+    const valuesUrl = bind.values_url;
+    if (valuesUrl !== undefined && !valuesUrlValid(valuesUrl)) {
+      send(response, 400, { error: "invalid connector request" });
+      return;
+    }
+    // 시험 플러그인은 모두 로컬이다. 실제 plugin 처럼 원격용 본문(`values`, `relay_url`)은 받지 않는다.
+    if (connector !== undefined && connector.transport === "stdio" && (bind.values !== undefined || bind.relay_url !== undefined)) {
+      send(response, 400, { error: "a local connector is not installed with values or relay_url" });
+      return;
+    }
+    const stored = valuesUrl === undefined ? state.vaults.get(vault) : undefined;
+    if (connector === undefined || (valuesUrl === undefined && (stored === undefined || stored.connector !== plugin))) {
       send(response, 400, { error: "no such vault for this connector" });
       return;
     }
@@ -235,11 +265,13 @@ export function createBindings(state: FakeHermesState) {
     }
     const wasBound = bound.has(plugin);
     const env = envOf(profile);
-    let changed = bound.get(plugin) !== bind.vault;
+    const previous = bound.get(plugin);
+    let changed = previous?.vault !== vault || previous?.valuesUrl !== valuesUrl;
     // 실제 plugin 처럼 이미 붙은 서버의 `.env` 값이 바뀐 것만 재시작 대기로 본다.
     let envChanged = false;
     for (const field of connector.fields) {
-      const value = stored.values[field.key];
+      // 값 받기 주소로 붙이면 `.env` 에 칸 값을 두지 않는다. 실행기가 도구 호출마다 그 주소에서 값을 받는다.
+      const value = stored?.values[field.key];
       if (env[field.env] !== value) {
         changed = true;
         envChanged = true;
@@ -251,7 +283,7 @@ export function createBindings(state: FakeHermesState) {
     if (!next.includes(connector.mcp_server)) next.push(connector.mcp_server);
     if (next.join() !== toolsets.join()) changed = true;
     state.apiServerToolsets.set(profile, next);
-    bound.set(plugin, bind.vault as string);
+    bound.set(plugin, valuesUrl === undefined ? { vault } : { vault, valuesUrl });
     state.boundConnectors.set(profile, bound);
     state.policyHookInstalled.add(profile);
     state.connectorRequests.push(`bind ${profile}`);
