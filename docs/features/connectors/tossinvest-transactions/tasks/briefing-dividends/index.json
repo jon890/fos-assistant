@@ -1,0 +1,18 @@
+{
+  "name": "briefing-dividends",
+  "description": "토스증권 아침 브리핑에 직전 24시간 배당 입금 줄을 더한다",
+  "pr_scope": "토스증권 브리핑 줄 도구가 직전 24시간에 처리된 배당을 종목별 실수령액 한 줄로 내게 하고 선언과 문서를 맞춘다.",
+  "deferred": [],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/connectors/tossinvest-transactions/spec.md",
+  "design": "docs/features/connectors/tossinvest-transactions/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": ["REQ7"],
+  "total_phases": 2,
+  "current_phase": 1,
+  "phases": [
+    {"number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ7"]},
+    {"number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ7"]}
+  ]
+}
