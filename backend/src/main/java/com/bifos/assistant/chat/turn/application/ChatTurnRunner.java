@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
 import com.bifos.assistant.chat.reply.application.ReplyInput;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.reply.application.dto.ReplySection;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
@@ -119,7 +120,8 @@ class ChatTurnRunner {
             SkillCommand command = routed.command();
             String asked = (command == null ? text : command.hermesInput()) + inputSuffixOf(intent);
             // 답장으로 집은 것은 사진 참조 뒤, 질문 앞에 넣고 이미지를 이번 사진과 한 예산으로 함께 넣는다(스펙 chat-reference REQ7)
-            ReplySection reply = replyInput.section(conversation.id(), routed.reply());
+            // 대기 줄에서 합친 질문은 글마다 가리킨 메시지를 따로 넣는다(open-ask-cards 설계 「실행 입력」)
+            ReplySection reply = replyInput.section(conversation.id(), routed.reply(), partRepliesOf(intent, text));
             AgentInput agentInput = attachments.agentInput(
                 conversation.id(), routed.attached(), reply.text() + asked, reply.extras(), reply.labels());
             // 셸·파일 도구가 실행 공간에서 돌면 넣을 파일을 /workspace/ 에 만들게 한다. 결과물 폴더는 실행 공간에 붙어 있지 않다
@@ -332,6 +334,19 @@ class ChatTurnRunner {
             return mentionLead;
         }
         return roomLead + (mentionLead.isEmpty() ? MentionInputs.USER_MESSAGE_LABEL : mentionLead);
+    }
+
+
+    /** 합친 질문의 글마다 가리킨 메시지다. 새 질문은 대기 줄의 경계, 다시 생성은 저장된 질문의 경계에서 꺼낸다. 없으면 빈 목록이다. */
+    static List<SentParts.PartReply> partRepliesOf(TurnIntent intent, String text) {
+        if (intent instanceof TurnIntent.Fresh fresh && fresh.parts() != null) {
+            return fresh.parts().replies(fresh.questionText() != null ? fresh.questionText() : text);
+        }
+        if (intent instanceof TurnIntent.Regenerate regenerate && regenerate.question() != null
+            && regenerate.question().sentParts() != null) {
+            return regenerate.question().sentParts().replies(regenerate.question().content());
+        }
+        return List.of();
     }
 
 

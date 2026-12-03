@@ -51,6 +51,16 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("지난 선택 카드 문항은 셋째 차례가 첫 차례의 답을 가리킨다")
+    void readsReplyToTurns() {
+        EvalQuestion question = load("classpath:quality/bundles/").find("open-ask-cards").orElseThrow().questions().getFirst();
+
+        assertThat(question.turns()).extracting(EvalTurn::replyTo).containsExactly(null, null, 0);
+        assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().turns()).extracting(EvalTurn::replyTo).containsExactly(null, null, 0);
+    }
+
+
+    @Test
     @DisplayName("지역 없는 날씨 예약은 지역을 되묻고 예약 생성 도구를 실행하지 않아야 통과한다")
     void judgesWeatherClarification() {
         EvalQuestion question = load("classpath:quality/bundles/").find("service-concepts").orElseThrow().questions().stream()
@@ -67,7 +77,8 @@ class EvalBundlesTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"duplicate-question", "unknown-slot", "empty-turns", "zero-timeout", "unknown-check", "check-outside-answer-quality", "empty-expect", "blank-value",
-        "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "bad-primary-name"})
+        "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",
+        "reply-across-conversation", "bad-primary-name"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))
