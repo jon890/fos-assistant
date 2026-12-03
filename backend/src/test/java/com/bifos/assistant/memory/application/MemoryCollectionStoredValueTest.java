@@ -26,7 +26,7 @@ class MemoryCollectionStoredValueTest {
 
 
     @Test
-    @DisplayName("줄이 없는 그룹은 기본 collection 일곱 개를 순서대로 받고 아무것도 저장하지 않는다")
+    @DisplayName("줄이 없는 그룹은 기본 collection 일곱 개와 개인 지식을 순서대로 받고 아무것도 저장하지 않는다")
     void groupsWithoutRowsGetSevenDefaultsWithoutSaving() {
         when(settings.read(31L, GroupSetting.MEMORY_COLLECTIONS)).thenReturn(Optional.empty());
 
@@ -35,9 +35,9 @@ class MemoryCollectionStoredValueTest {
 
         assertThat(first)
             .extracting(MemoryCollection::key)
-            .containsExactly("core", "career", "learning", "health", "finance", "home", "identity");
+            .containsExactly("core", "career", "learning", "health", "finance", "home", "identity", "knowledge");
         assertThat(first).extracting(MemoryCollection::displayName)
-            .containsExactly("기본", "커리어", "학습", "건강", "재무", "집", "신원");
+            .containsExactly("기본", "커리어", "학습", "건강", "재무", "집", "신원", "개인 지식");
         assertThat(second).isEqualTo(first);
         // 읽기만 했고 쓰기나 잠금 읽기는 부르지 않았다
         verify(settings, times(2)).read(31L, GroupSetting.MEMORY_COLLECTIONS);
@@ -53,8 +53,9 @@ class MemoryCollectionStoredValueTest {
         when(settings.read(32L, GroupSetting.MEMORY_COLLECTIONS)).thenReturn(Optional.empty());
 
         assertThat(service.collectionsOf(31L))
-            .containsExactly(new MemoryCollection("home", "우리 집"), new MemoryCollection("core", "기본"));
-        assertThat(service.collectionsOf(32L)).isEqualTo(MemoryCollection.DEFAULTS);
+            .containsExactly(new MemoryCollection("home", "우리 집"), new MemoryCollection("core", "기본"), MemoryCollection.KNOWLEDGE);
+        assertThat(service.collectionsOf(32L)).startsWith(MemoryCollection.DEFAULTS.toArray(MemoryCollection[]::new))
+            .endsWith(MemoryCollection.KNOWLEDGE);
     }
 
 

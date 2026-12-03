@@ -41,7 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
  * </ul>
  *
  * <p>끝 소식 뒤에 사용자 turn 이 돌았어도 결과를 빼지 않는다. 이름을 붙인 Hermes profile 은 부모 session 에 결과 줄을 남기지 않아
- * 그 turn 이 결과를 읽을 길이 없다(hermes/docs/hermes-contract.md 「API 위임 결과는 delivery 기록으로 남는다」). 결과 줄이 남는
+ * 그 turn 이 결과를 읽을 길이 없다(hermes/docs/contract/delegation.md 「API 위임 결과는 delivery 기록으로 남는다」). 결과 줄이 남는
  * profile 에서는 같은 결과를 한 번 더 정리할 수 있다. 결과를 놓치는 것보다 낫다.
  *
  * <p>입력에는 Control Plane 이 저장한 결과 글을 넣는다. 결과 글은 하위 에이전트가 쓴 글이라 {@code <external-data>} 로 감싼다.

@@ -1,7 +1,7 @@
 # dashboard-profile-api plugin
 
 Hermes 대시보드에 설치하는 plugin 이다. Control Plane 이 profile 과 도구, 스킬, 플러그인을 HTTP 로 다루는 경로를 연다.
-설치와 운영 값은 [`hermes/README.md`](../../README.md), Hermes 쪽 동작은 [`hermes/docs/hermes-contract.md`](../../docs/hermes-contract.md) 가 갖는다.
+설치와 운영 값은 [`hermes/README.md`](../../README.md), Hermes 쪽 동작은 [`hermes/docs/contract/INDEX.md`](../../docs/contract/INDEX.md) 가 갖는다.
 
 ## dashboard-profile-api 가 여는 것
 
@@ -47,6 +47,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | `GET /api/model-providers` | Control Plane 이 개인 구독 범주의 provider 선언을 읽는다. 30초마다 다시 읽는다 | 없음 | 200 `{providers: [{...선언, installable}]}`. 선언은 묶음의 `model-providers/<id>/provider.json` 가운데 모양이 맞고 폴더 이름과 `id` 가 같은 것이다. 칸은 [Claude 구독 설계](../../../docs/features/admin/claude-subscription/design.md) 의 「provider 선언」 이 갖는다. `installable` 은 대시보드 환경 변수 `FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`(절대 경로) 아래에 선언의 `plugin` 폴더가 있는가다 | 401 토큰 |
 | `PUT /api/model-provider-credentials` | 관리 표식이 있는 profile 에 개인 구독 토큰을 쓴다. 선언의 provider 플러그인 폴더를 원본(`FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`)에서 profile 의 `plugins/model-providers/<plugin>/` 로 복사하고, `config.yaml` 에 선언의 `pluginSettings`(`plugins.entries.<hermesProvider>.settings`, 값 안의 `{profileHome}` 은 그 profile 디렉터리)와 선언 모델마다 `providers.<hermesProvider>.models.<모델>.supports_vision: true` 를, `.env` 에 `credential.env` 줄을, 마지막에 표식 파일 `.fos-model-provider-<선언 id>.json` 을 쓴다. 표식에는 비밀이 아닌 `revision` 과, 선언이 묶음에서 사라져도 지울 수 있게 쓴 자리를 정하는 선언 칸(`hermesProvider`, `plugin`, `credential.env`, `pluginSettings`, 모델 id)만 둔다. 넷이 이미 같으면 쓰지 않는다 | `{profile, provider, value, revision}`. `provider` 는 선언 id, `value` 는 선언 정규식에 맞는 한 줄 | 200 `{changed, refused, reason}`. profile 의 `model.provider` 가 선언 `tokenReaders` 에 있으면 `PROVIDER_READS_TOKEN`, 쓸 설정으로 부른 Hermes 의 두 사진 판정(`decide_image_input_mode`, `_lookup_supports_vision`)이 어느 모델에서든 원본 전달이 아니면 `IMAGE_NOT_NATIVE` 로 거절하고 아무것도 쓰지 않는다. 값은 답과 로그에 남기지 않는다 | 400 형식, 401 토큰이나 관리 표식, 404 profile 이나 선언, 409 플러그인 원본 없음 |
 | `DELETE /api/model-provider-credentials` | 위 쓰기가 남긴 env 줄, 설정 key, 플러그인 폴더, `{profileHome}` 아래 폴더, 표식을 지운다. 다른 key 는 남긴다. 선언이 묶음에서 사라졌으면 표식에 남긴 선언 칸으로 지운다 | `{profile, provider}` | 200 `{changed, refused: false, reason: null}`. 없는 profile, 관리 표식이 없는 profile, 선언도 표식도 없는 provider, 이미 지운 것도 아무것도 지우지 않고 성공이다 | 400, 401 토큰 |
+| `POST /api/model-provider-credentials/image-check` | 현재 profile 설정으로 Hermes 의 입력 모드와 모델의 사진 지원을 각각 판정한다 | `{profile, provider, model}`. provider 와 모델은 실행에 보낼 값이다 | 200 `{mode, supportsVision}`. `supportsVision` 은 참, 거짓 또는 `null`(모름)이다 | 400 형식, 401 토큰, 404 없는 profile, 500 판정 실패 |
 | `GET /api/profiles/<이름>/sessions/<session id>/provider` | 그 profile 의 자식 session 한 줄에서 provider 와 모델만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model}`. 아래 「자식 session 의 provider」 가 칸을 갖는다 | 400 이름이나 session 번호 형식. 404 없는 profile, 없는 session, 자식이 아닌 session. 503 저장소를 읽지 못함 |
 
 표의 「그 profile」 은 있고 `default` 가 아닌 이름이다.
@@ -57,7 +58,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 
 API server 의 session 응답은 provider 를 주지 않는다. 그 값은 Hermes 의 session 저장소에만 있다.
 이 경로는 그 값을 Control Plane 에 읽어 준다. 근거는 [ADR-067](../../../backend/docs/adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md) 에,
-저장소의 어느 칸이 무엇을 뜻하는지는 [`hermes/docs/hermes-contract.md`](../../docs/hermes-contract.md) 의 「자식 session 의 provider 는 저장소에만 있다」 에 있다.
+저장소의 어느 칸이 무엇을 뜻하는지는 [`hermes/docs/contract/delegation.md`](../../docs/contract/delegation.md#자식-session-의-provider-는-저장소에만-있다) 의 "자식 session 의 provider 는 저장소에만 있다" 에 있다.
 
 | 항목 | 값 |
 | --- | --- |
@@ -77,7 +78,7 @@ API server 의 session 응답은 provider 를 주지 않는다. 그 값은 Herme
 
 **Hermes 버전을 올리면 표 이름과 칸 이름을 다시 확인한다.** 이름이 바뀌면 이 경로가 503 으로 답하고 Control Plane 은 그 자식을 가격 미확인으로 남긴다.
 
-**카탈로그 응답.** `fields[]` 는 manifest 의 칸 그대로(`env`, `options` 포함)이고 `verify` 는 `{tool}` 이다. `schema: 3` 은 `verify` 가 null 이다. `owner_browser` 는 `owner_browser_env` 를 선언했는지이고 env 이름은 내지 않는다. `owner_browser_login_url` 은 선언한 `https` 주소나 null 이다. 옛 대시보드 plugin 은 두 칸을 내지 않고 Control Plane 은 거짓과 null 로 읽는다. `transport` 는 MCP 서버 정의의 방식으로 로컬이면 `stdio`, 원격이면 `http` 다. Control Plane 이 바인딩 설치에 값 받기 주소(`bind.values_url`)와 값(`bind.values`) 가운데 무엇을 보낼지와, 옮기기의 purge 를 부를지를 이 칸으로 고른다. 원격 플러그인만 `remote: {url, headers: [{name, prefix, field}]}` 를 더 낸다. Control Plane 중계가 원격 서버에 붙을 운영 목록 주소와 헤더 틀이고, `prefix` 는 `"Bearer "` 나 빈 글, `field` 는 칸 `key` 다. 칸이 없는 원격 플러그인은 `headers` 가 빈 목록이다. 옛 Control Plane 은 이 칸을 읽지 않는다. 이 칸이 없는 옛 대시보드 plugin 이면 Control Plane 은 방식을 모르는 것으로 보고 지금처럼 `bind.vault` 만 보내며 옮기기를 건너뛴다([사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 개정 줄). `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 옛 대시보드 plugin 은 내지 않고 Control Plane 은 어느 코드도 받지 않는 것으로 읽는다([ADR-20261013 / unknown-retry-key](../../../docs/adr/ADR-20261013-unknown-retry-key.md)). `use_cases` 는 검사를 통과한 사용 사례가 하나 이상일 때만 `{id, title, prompt, description?}` 배열로 낸다. 없으면 칸이 없고 옛 Control Plane 은 읽지 않는다. 형식은 [`connectors/README.md`](../../../connectors/README.md) 의 "사용 사례 선언" 이 갖는다.
+**카탈로그 응답.** `fields[]` 는 manifest 의 칸 그대로(`env`, `options` 포함)이고 `verify` 는 `{tool}` 이다. `schema: 3` 은 `verify` 가 null 이다. `owner_browser` 는 `owner_browser_env` 를 선언했는지이고 env 이름은 내지 않는다. `owner_browser_login_url` 은 선언한 `https` 주소나 null 이다. 옛 대시보드 plugin 은 두 칸을 내지 않고 Control Plane 은 거짓과 null 로 읽는다. `transport` 는 MCP 서버 정의의 방식으로 로컬이면 `stdio`, 원격이면 `http` 다. Control Plane 이 바인딩 설치에 값 받기 주소(`bind.values_url`)와 값(`bind.values`) 가운데 무엇을 보낼지와, 옮기기의 purge 를 부를지를 이 칸으로 고른다. 원격 플러그인만 `remote: {url, headers: [{name, prefix, field}]}` 를 더 낸다. Control Plane 중계가 원격 서버에 붙을 운영 목록 주소와 헤더 틀이고, `prefix` 는 `"Bearer "` 나 빈 글, `field` 는 칸 `key` 다. 칸이 없는 원격 플러그인은 `headers` 가 빈 목록이다. 옛 Control Plane 은 이 칸을 읽지 않는다. 이 칸이 없는 옛 대시보드 plugin 이면 Control Plane 은 방식을 모르는 것으로 보고 지금처럼 `bind.vault` 만 보내며 옮기기를 건너뛴다([사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 개정 줄). `upstream_errors` 는 `errors` 에서 `upstream: true` 를 선언한 코드 목록이다. `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 옛 대시보드 plugin 은 내지 않고 Control Plane 은 어느 코드도 받지 않는 것으로 읽는다([ADR-20261013 / unknown-retry-key](../../../docs/adr/ADR-20261013-unknown-retry-key.md)). `use_cases` 는 검사를 통과한 사용 사례가 하나 이상일 때만 `{id, title, prompt, description?}` 배열로 낸다. 없으면 칸이 없고 옛 Control Plane 은 읽지 않는다. 형식은 [`connectors/README.md`](../../../connectors/README.md) 의 "사용 사례 선언" 이 갖는다.
 `toolsets` 와 `attachments` 는 manifest 에 없으면 빈 목록과 거짓이다. 옛 대시보드 plugin 은 두 칸을 내지 않고, Control Plane 은 없는 칸을 같은 기본값으로 읽는다.
 `single_binding` 은 boolean 이고 선언이 없으면 거짓이다. 옛 대시보드 plugin 은 이 칸을 내지 않고, Control Plane 은 없는 칸을 거짓으로 읽는다. `sandbox_required` 는 싣지 않는다. 대시보드가 바인딩 설치에서 직접 판정한다([ADR-20261008 / connector-binding-guards](../../../docs/adr/ADR-20261008-connector-binding-guards.md)).
 `tools` 는 `{<이름>: {risk, approval, title, grant, outbound, conversation_grant, identifiers, description, arg_labels}}` 이고 `approval`, `grant`, `outbound`, `conversation_grant`, `identifiers` 는 기본값을 채운 값이다. 옛 대시보드 plugin 은 `conversation_grant` 를 내지 않고, Control Plane 은 없는 칸을 거짓으로 읽는다. `attended_only` 는 선언이 참일 때만 넣고, boolean 이 아닌 선언은 그 플러그인을 카탈로그에서 뺀다. `payment_context` 도 참일 때만 넣고, boolean 이 아니거나 `READ` 가 아닌 도구의 선언은 그 플러그인을 카탈로그에서 뺀다. `pending` 은 선언한 도구의 정책에만 `"replace"` 로 넣고, 다른 값이거나 `approval` 이 `required` 가 아닌 도구의 선언은 그 플러그인을 카탈로그에서 뺀다. 이 칸을 모르는 옛 대시보드 plugin 은 모르는 칸이 있는 도구 선언으로 보고 그 플러그인을 카탈로그에서 뺀다. `schema: 1` 은 `verify.tool` 과 `options.tool` 만 `READ` 로 담는다.
@@ -121,7 +122,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 **plugin 은 플러그인의 이름을 코드에 두지 않는다.**
 운영 목록의 plugin 디렉터리마다 `assistant.json` 을 읽어 카탈로그로 내고, 선택지와 확인 도구를 대신 부른다. `assistant.json` 이 없으면 옛 이름 `connector.json` 을 같은 규칙으로 읽고, 둘 다 있으면 그 플러그인을 카탈로그에서 뺀다([ADR-20261026 / plugin-standard-format](../../docs/adr/ADR-20261026-plugin-standard-format.md)).
 둘 다 없으면 표준 플러그인으로 읽는다. 아래 「`assistant.json` 이 없는 플러그인」 이 규칙을 갖는다.
-`assistant.json` 의 형식은 [플러그인 연결](../../../connectors/README.md) 의 「assistant.json」 이 소유한다. 플러그인 경로가 설치와 확인에서 뜻하는 것은 [플러그인 설치](../../../docs/features/connectors/connector/README.md) 의 「대시보드 plugin 계약」 이 소유한다. 근거는 [ADR-043](../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 에 있다.
+`assistant.json` 의 형식은 [플러그인 연결](../../../connectors/README.md) 의 "assistant.json" 이 소유한다. 플러그인 경로가 설치와 확인에서 뜻하는 것은 [플러그인 설치](../../../docs/features/connectors/connector/README.md) 의 "대시보드 plugin 계약" 이 소유한다. 근거는 [ADR-20261204 / connector-generic-connection](../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md) 에 있다.
 
 **운영 목록은 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` 로 받는다.** 플러그인 이름마다 값 하나를 둔 JSON object 다.
 
@@ -180,7 +181,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 - `Accept-Encoding: identity` 를 보내고 이 헤더를 플러그인이 덮어쓰지 못하게 한다. `content-encoding` 이 없거나 `identity` 인 응답만 받고 다른 압축 응답은 읽기 전에 닫는다
 - 허용한 응답은 SDK 가 모으기 전에 일반 본문과 SSE 이벤트 하나마다 10 MiB 로 제한한다. SSE 연결의 누적 크기는 제한하지 않는다
 - 원격 호출 동안 SDK 와 HTTP 라이브러리의 로그는 수준과 상관없이 남기지 않는다. 주소와 인자가 WARNING 이상의 예외 문구에도 실리기 때문이다
-- probe 는 Hermes 가 붙는다. redirect 처리는 [Hermes 계약](../../docs/hermes-contract.md) 의 「원격 MCP 서버」 를 따른다
+- probe 는 Hermes 가 붙는다. redirect 처리는 [Hermes 계약](../../docs/contract/mcp-connectors.md#원격-mcp-서버) 의 "원격 MCP 서버" 를 따른다
 
 **`POST /api/connectors/<id>/call` 은 자식 프로세스를 띄운다.** 원격 MCP 플러그인은 위 규칙대로 그 주소에 붙는다.
 
@@ -200,7 +201,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 - 인자와 결과를 로그에 싣지 않는다
 - 자식의 표준 오류는 원문을 옮기지 않는다. 진단 줄 모양(`{"<이름>_diagnostic": {...}}` 한 칸짜리 JSON 으로 값이 낱말뿐인 것, 실행기의 `connector-launcher: <이유>`, `_` 로 이은 대문자 코드 한 낱말)만 골라 그 profile 의 MCP 표준 오류 로그(`logs/mcp-stderr.log`)에 더한다. 시간 초과로 끊겨도 그때까지 나온 줄을 남긴다. 로그 디렉터리가 없거나 링크면 남기지 않는다. 금융 준비(`prepare`)도 같다. 고르는 규칙은 `connector_child_log.py` 가 갖는다
 - 실행되지 않은 것이 분명한 실패는 `{ok: false}` 로, 시간 초과와 도구 호출을 보낸 뒤의 실패는 504 로 답한다. 504 는 실행됐는지 모른다는 뜻이다
-- 도구가 `errors` 표에서 `outcome_unknown` 인 코드로 실패해도 504 로 답한다. 본문은 `{detail, code}` 이고, 그 코드가 `retry_key` 를 선언했으면 `retry: {<retry_key>: <값>}` 을 더한다([ADR-20261013 / unknown-retry-key](../../../docs/adr/ADR-20261013-unknown-retry-key.md)). `call` 에서는 그 코드를 `unavailable` 로 돌려준다
+- 도구가 `errors` 표에서 `outcome_unknown` 인 코드로 실패해도 504 로 답한다. 본문은 `{detail, code}` 이고, 그 코드가 `retry_key` 를 선언했으면 `retry: {<retry_key>: <값>}` 을 더한다. `upstream: true` 를 선언한 코드는 실패 답과 504 본문에 길이를 제한한 `upstream` 을 더한다([ADR-20261013 / unknown-retry-key](../../../docs/adr/ADR-20261013-unknown-retry-key.md)). `call` 에서는 그 코드를 `unavailable` 로 돌려준다
 - 요청과 응답은 [플러그인 연결](../../../docs/features/connectors/connector-policy/README.md) 의 「플러그인 승인」 이 소유한다. 근거는 [ADR-050](../../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md) 에 있다
 
 **`POST /api/connectors/<id>/events` 는 Control Plane 이 실행 밖에서 새 항목이 있는지만 보는 경로다([ADR-20261105 / event-watch](../../../docs/adr/ADR-20261105-event-watch.md)).**
@@ -310,7 +311,7 @@ plugin 이 올라올 때 보관 파일 이관 뒤에 옛 정의의 로컬 바인
 
 #### 이미지 서비스
 
-`image_gen` toolset 만 켜면 Hermes 가 `image_generate` 를 모델에 보이지 않는다. profile 설정에 이미지 서비스(`image_gen.provider`)가 있어야 한다([`hermes-contract.md`](../../docs/hermes-contract.md) 의 「`image_generate` 의 결과와 그림 파일」).
+`image_gen` toolset 만 켜면 Hermes 가 `image_generate` 를 모델에 보이지 않는다. profile 설정에 이미지 서비스(`image_gen.provider`)가 있어야 한다([`sandbox.md`](../../docs/contract/sandbox.md#image_generate-의-결과와-그림-파일) 의 "`image_generate` 의 결과와 그림 파일").
 Control Plane 은 `image_gen` 이 든 도구 저장에 `ensure_image_service: true` 를 넣어 보낸다(fos-assistant [ADR-20261119 / image-gen-defaults](../../../docs/adr/ADR-20261119-image-gen-defaults.md)).
 
 - 참이면 `api_server` 목록에 `image_gen` 이 있어야 한다. 없거나 도구 목록 없이 오면 400 이다. 참 거짓 값이 아니어도 400 이다
@@ -344,7 +345,7 @@ Hermes 는 허용 목록을 계산한 뒤 `agent.disabled_toolsets` 를 마지�
 **상품 페이지 toolset(`fos-product-page`)은 웹 검색(`web`)과 함께만 켠다.**
 API 목록을 쓸 때마다 `known_plugin_toolsets.api_server` 에 이 이름을 적어, 목록에 없으면 꺼지게 한다. 요청 목록의 이 이름은 `web` 에 맞춰 넣거나 빼고, 그 목록으로 검사한다.
 Hermes 처리기는 본문 목록을 그대로 쓰므로, 보정한 목록이 다르면 처리기가 성공한 뒤 경로가 파일의 목록을 보정한 목록으로 바꾼다. 새 이름을 모르는 이전 Control Plane 이 `web` 만 보내도 상품 페이지가 함께 켜진다.
-기동 때 `_migrate_product_page_toolset` 이 이미 있는 profile 의 기록을 채우고, 목록의 이 이름을 Hermes 가 최종 계산한 웹 검색 권한(`agent.disabled_toolsets` 포함)에 맞춘다. 까닭은 [Hermes 계약](../../docs/hermes-contract.md)의 「plugin toolset 이름」 이 갖는다.
+기동 때 `_migrate_product_page_toolset` 이 이미 있는 profile 의 기록을 채우고, 목록의 이 이름을 Hermes 가 최종 계산한 웹 검색 권한(`agent.disabled_toolsets` 포함)에 맞춘다. 까닭은 [Hermes 계약](../../docs/contract/settings-api.md#plugin-toolset-이름)의 "plugin toolset 이름" 이 갖는다.
 
 Hermes 처리기의 병합은 본문의 키만 쓰므로, plugin 이 검사를 마친 설정 전체를 처리기보다 먼저 쓴다.
 검사한 뒤 파일이 바뀌었으면 쓰지 않고 409 를 돌려준다. 처리기가 실패하면 파일이 plugin 이 쓴 그대로일 때만 원래 바이트로 되돌린다.
@@ -543,7 +544,7 @@ enabled: true
 - 칸 env 는 정의에도 `.env` 에도 없다. 실행기가 띄울 때 채운다.
 - **단추 연결을 선언한 플러그인은 연결 방식과 상관없이 `@oauth=<token_env>` 인자를 둔다**([ADR-20261120 / connector-oauth](../../../docs/adr/ADR-20261120-connector-oauth.md)). 실행기가 OAuth 파일의 토큰 통로 주소를 그 env 에 넣고, 파일이 없으면(붙여 넣기 연결) 빈 값이다. 정의 env 의 그 이름은 빈 값이라 profile `.env` 를 거치지 않는다. 방식을 바꿔도 정의가 같고, refresh token 이 바뀌어도 리비전이 그대로라 재시작 대기가 생기지 않는다. 직접 실행과 금융 준비(`_binding_env`)도 같은 주소를 넣는다.
 - 경로 값은 모두 설치할 때 대시보드 프로세스에서 읽는다(`sys.executable`, 이 plugin 의 디렉터리, `_vault_dir()`, 운영 env). 코드에 경로 상수나 기본값을 두지 않으므로 공개 저장소에는 이름만 있다.
-- **보관 파일 디렉터리를 정의로 넘긴다.** Hermes 는 자식 env 를 `PATH`, `HOME` 같은 몇 이름과 정의의 `env` 로만 만든다(`_build_safe_env`, [`hermes-contract.md`](../../docs/hermes-contract.md) 의 「MCP 프로세스의 환경 값」). `HERMES_HOME` 이 오지 않아 실행기가 Hermes 루트를 스스로 구하지 못한다.
+- **보관 파일 디렉터리를 정의로 넘긴다.** Hermes 는 자식 env 를 `PATH`, `HOME` 같은 몇 이름과 정의의 `env` 로만 만든다(`_build_safe_env`, [`mcp-connectors.md`](../../docs/contract/mcp-connectors.md#mcp-프로세스의-환경-값) 의 "MCP 프로세스의 환경 값"). `HERMES_HOME` 이 오지 않아 실행기가 Hermes 루트를 스스로 구하지 못한다.
 - **활성 key id 는 넘기지 않는다.** 실행기는 읽기만 하고, 읽기는 활성 id 와 상관없이 key 파일의 key 로 푼다(위 DECISION7). 넘기면 key 를 회전할 때마다 모든 정의가 낡는다.
 - **보관 파일 리비전(`REVISION`)을 정의에 둔다(REQ8).** 리비전은 파일의 inode, 수정 시각(ns), 크기의 SHA-256 이다. 파일 내용을 해시하지 않아 v1 평문에서도 값의 단서가 정의와 설정 백업에 남지 않는다. 토큰을 바꾸면 파일이 바뀌어 리비전이 달라지고, 다시 설치가 쓰는 정의가 달라져 지금 규칙(`previous != server`) 그대로 `restart_required` 가 참이다. 소유 기록의 모양은 바꾸지 않는다. 그래서 이전 이미지도 그 기록을 읽는다(아래 「되돌리기」).
 - **같은 값의 보관 파일은 다시 쓰지 않는다.** v2 는 IV 를 매번 새로 뽑아 같은 값도 다른 바이트가 된다. `_write_vault` 는 이미 있는 파일이 활성 key 의 v2(key 가 준비되지 않았으면 v1)이고 값이 같으면 쓰지 않는다. 같은 값으로 다시 등록해도 리비전이 그대로라 붙은 바인딩이 재시작 대기가 되지 않는다. key 회전과 v1 이관은 파일을 다시 쓰므로 그 뒤 첫 다시 설치는 재시작 대기를 답한다.

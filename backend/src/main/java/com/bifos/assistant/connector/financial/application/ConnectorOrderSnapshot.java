@@ -49,7 +49,7 @@ final class ConnectorOrderSnapshot {
     static String requestKey(JsonNode execution, Long userId, String connectorId, String tool) {
         Map<String, String> values = new TreeMap<>();
         for (var entry : execution.properties()) {
-            if (Set.of("clientOrderId", "expected_order").contains(entry.getKey())) {
+            if (Set.of("clientOrderId", "expected_order", "confirmHighValueOrder").contains(entry.getKey())) {
                 continue;
             }
             require(entry.getValue().isString());
@@ -79,6 +79,11 @@ final class ConnectorOrderSnapshot {
             allowed.addAll(Set.of("symbol", "side", "orderType", "timeInForce", "clientOrderId"));
             require(original.isNull() && summary.get("orderId").isNull());
             clientOrderId(args.get("clientOrderId"));
+            JsonNode consent = input.path("confirmHighValueOrder");
+            if (consent.isBoolean() && consent.booleanValue()) {
+                require(args.path("confirmHighValueOrder").isBoolean() && args.get("confirmHighValueOrder").booleanValue());
+                allowed.add("confirmHighValueOrder");
+            }
         } else {
             allowed.addAll(Set.of("orderId", "expected_order"));
             if ("MODIFY".equals(operation)) {
@@ -177,7 +182,7 @@ final class ConnectorOrderSnapshot {
             if (input.has("confirmHighValueOrder")) {
                 allowed.add("confirmHighValueOrder");
                 require(input.get("confirmHighValueOrder").isBoolean()
-                    && !input.get("confirmHighValueOrder").booleanValue());
+                    && ("CREATE".equals(operation) || !input.get("confirmHighValueOrder").booleanValue()));
             }
             text(input.get("orderType"), 1, 6);
             require(Set.of("LIMIT", "MARKET").contains(input.get("orderType").stringValue()));

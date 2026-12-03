@@ -5,7 +5,7 @@
 - **decision-type**: `domain-policy`
 - **areas**: `memory`, `security`
 - **현재 규칙의 원본**: [사용자 개인 지식 그래프 스펙](../features/proactive/personal-knowledge/spec.md) 의 DECISION2, DECISION4, DECISION5, DECISION12, DECISION25 와 [설계](../features/proactive/personal-knowledge/design.md) 의 "`knowledge` collection", "모델이 지식 문서를 쓰는 길", "고치기 제안과 대체". 구현한 뒤에는 [기억](../features/memory/memory/README.md) 의 "에이전트가 기억을 남기는 길"
-- [ADR-057](ADR-057-문서는-사람이-화면에서-직접-쓰고-고친다.md) 의 "에이전트가 문서를 쓰는 길은 두지 않는다" 를 `knowledge` collection 에 한해 개정하고, [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 의 사용자가 직접 말한 사실의 예외를 지식 문서에 넓힌다. [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 와 [ADR-20261008 / agent-memory-grants-admin](ADR-20261008-agent-memory-grants-admin.md) 에 `knowledge` 예외를 둔다. 아직 구현하지 않았다.
+- [ADR-057](ADR-057-문서는-사람이-화면에서-직접-쓰고-고친다.md) 의 "에이전트가 문서를 쓰는 길은 두지 않는다" 를 `knowledge` collection 에 한해 개정하고, [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 의 사용자가 직접 말한 사실의 예외를 지식 문서에 넓힌다. [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 와 [ADR-20261008 / agent-memory-grants-admin](ADR-20261008-agent-memory-grants-admin.md) 에 `knowledge` 예외를 둔다. PR1 을 나눈 첫 PR(서버의 collection 과 모델 도구, key 옮기기)을 구현했고 `/memory` 화면과 처음 채우기는 아직이다.
 
 ### 결정
 

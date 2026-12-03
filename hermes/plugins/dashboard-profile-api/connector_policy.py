@@ -80,7 +80,7 @@ def _canonical_server_name(server: str) -> str:
 def _hermes_tool_name(server: str, tool: str) -> str:
     """Hermes 가 MCP 도구에 붙이는 등록 이름이다. `tools/mcp_tool_schema.py` 의 `mcp_prefixed_tool_name` 과 같은 규칙이다.
 
-    규칙은 `hermes/docs/hermes-contract.md` 의 「MCP 도구의 등록 이름」 이 갖는다.
+    규칙은 `hermes/docs/contract/tool-hooks.md` 의 「MCP 도구의 등록 이름」 이 갖는다.
     글자를 바꾸고 줄이므로 서로 다른 도구가 같은 등록 이름이 될 수 있다.
     """
     full = "mcp__%s__%s" % (re.sub(r"[^A-Za-z0-9_]", "_", server), re.sub(r"[^A-Za-z0-9_]", "_", tool))
@@ -244,7 +244,7 @@ def _connector_errors(declared) -> tuple:
 
     항목은 공통 어휘 글이거나 `{category, recovery, details}` 객체다. 객체의 `recovery` 는 복구 어휘 하나이고
     `details` 는 도구 오류에서 넘길 칸 이름의 목록이다. 칸 값의 모양은 실행 경로가 본다.
-    `outcome_unknown` 인 객체는 `{category, retry_key}` 만이다. `retry_key` 는 다시 보낼 때 쓰는 식별자 칸 이름이다
+    `outcome_unknown` 인 객체에는 `retry_key` 와 `upstream` 을 선택해서 선언한다. `retry_key` 는 다시 보낼 때 쓰는 식별자 칸 이름이다
     (ADR-20261013 unknown-retry-key).
     """
     if not isinstance(declared, dict):
@@ -253,18 +253,21 @@ def _connector_errors(declared) -> tuple:
     for code, entry in declared.items():
         if not isinstance(code, str) or not ERROR_CODE_RE.fullmatch(code):
             raise ValueError("errors 의 코드는 대문자, 숫자, 밑줄로 64자까지다")
+        upstream = isinstance(entry, dict) and entry.get("upstream") is True
+        if isinstance(entry, dict) and "upstream" in entry and not isinstance(entry["upstream"], bool):
+            raise ValueError("errors 의 upstream 은 boolean 이다")
         if isinstance(entry, dict) and entry.get("category") == OUTCOME_UNKNOWN:
             # 실행 경로가 504 로 답하는 코드다. 실패로 기록되지 않으므로 복구 어휘와 세부는 없고 재시도 식별자만 싣는다.
-            if set(entry) != {"category", "retry_key"}:
-                raise ValueError("outcome_unknown 인 코드의 객체 항목은 category 와 retry_key 만 갖는다")
-            if not isinstance(entry["retry_key"], str) or not RETRY_KEY_RE.fullmatch(entry["retry_key"]):
+            if set(entry) - {"category", "retry_key", "upstream"}:
+                raise ValueError("outcome_unknown 인 코드의 객체 항목은 category 와 선택 칸 retry_key, upstream 을 갖는다")
+            if "retry_key" in entry and (not isinstance(entry["retry_key"], str) or not RETRY_KEY_RE.fullmatch(entry["retry_key"])):
                 raise ValueError("errors 의 retry_key 는 영문자로 시작하는 영문자, 숫자, 밑줄 32자까지다")
-            contracts[code] = {"recovery": None, "details": (), "retry_key": entry["retry_key"]}
+            contracts[code] = {"recovery": None, "details": (), "retry_key": entry.get("retry_key"), "upstream": upstream}
             words[code] = OUTCOME_UNKNOWN
             continue
         if isinstance(entry, dict):
-            if "category" not in entry or set(entry) - {"category", "recovery", "details"}:
-                raise ValueError("errors 의 객체 항목은 category 와 선택 칸 recovery, details 만 갖는다")
+            if "category" not in entry or set(entry) - {"category", "recovery", "details", "upstream"}:
+                raise ValueError("errors 의 객체 항목은 category 와 선택 칸 recovery, details, upstream 을 갖는다")
             recovery = entry.get("recovery")
             details = entry.get("details", [])
             if recovery is not None and recovery not in ERROR_RECOVERIES:
@@ -274,7 +277,7 @@ def _connector_errors(declared) -> tuple:
                     or len(set(details)) != len(details)):
                 raise ValueError("errors 의 details 는 겹치지 않는 칸 이름 %d개까지다" % ERROR_DETAILS_MAX)
             entry = entry["category"]
-            contracts[code] = {"recovery": recovery, "details": tuple(details), "retry_key": None}
+            contracts[code] = {"recovery": recovery, "details": tuple(details), "retry_key": None, "upstream": upstream}
         if not isinstance(entry, str) or entry not in ERROR_WORDS:
             raise ValueError("errors 의 값은 공통 어휘 다섯 가운데 하나다")
         words[code] = entry

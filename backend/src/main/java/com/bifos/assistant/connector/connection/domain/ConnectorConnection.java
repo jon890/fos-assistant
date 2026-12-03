@@ -24,7 +24,7 @@ import org.springframework.data.domain.AfterDomainEventPublication;
 import org.springframework.data.domain.DomainEvents;
 
 /**
- * 사용자 한 사람과 커넥터 하나의 연결이다(ADR-043).
+ * 사용자 한 사람과 커넥터 하나의 연결이다(ADR-20261204 / connector-generic-connection).
  *
  * <p>상태는 「값이 확인돼 쓸 수 있는가」 다. 에이전트에 설치되고 반영됐는지는 바인딩({@link ConnectorBinding})이 갖는다.
  * 연결의 메서드는 에이전트를 켜거나 끄지 않는다(ADR-083).

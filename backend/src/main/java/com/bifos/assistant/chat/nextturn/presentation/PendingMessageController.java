@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.PendingMessageRequest;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.PendingQueueView;
+import com.bifos.assistant.shared.web.OpensRun;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import jakarta.validation.Valid;
@@ -39,6 +40,7 @@ public class PendingMessageController {
     }
 
 
+    @OpensRun
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PendingQueueView enqueue(
@@ -47,7 +49,7 @@ public class PendingMessageController {
         Long id = access.requireOwnId(user, conversationId);
         // 비서가 아닌 대화는 읽기 전용이다(스펙 REQ5). 이미 쌓인 대기 줄의 실행은 막지 않는다.
         entry.requireWritable(user, id);
-        return PendingQueueView.from(pending.enqueue(user, id, request.text(), Boolean.TRUE.equals(request.steer())));
+        return PendingQueueView.from(pending.enqueue(user, id, request.text(), Boolean.TRUE.equals(request.steer()), request.replyMessageId()));
     }
 
 
@@ -59,6 +61,7 @@ public class PendingMessageController {
     }
 
 
+    @OpensRun
     @PostMapping("/send")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public PendingQueueView send(@PathVariable UUID conversationId) {

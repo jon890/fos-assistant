@@ -25,6 +25,10 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
     List<TaskRun> findByStatusOrderByScheduledForAscIdAsc(TaskRunStatus status);
 
 
+    /** 그 상태의 발화 수다. 배포 전에 끊길 일을 셀 때 쓴다. */
+    long countByStatus(TaskRunStatus status);
+
+
     /** 끝난 먼저 살펴보기와 결과를 아직 맞추지 못한 깨우기 발화다. */
     List<TaskRun> findByStatusAndProactiveCheckIdIsNotNull(TaskRunStatus status);
 
