@@ -223,6 +223,26 @@ class ProviderCredentialReflectorTest {
 
 
     @Test
+    @DisplayName("맞추기 도중 새 토큰을 넣었다 다시 지우면 옛 번호의 지우기 결과로 새 항목을 마무리하지 않는다")
+    void staleDeleteResultDoesNotFinishNewRemoval() {
+        saveToken(owner);
+        store.markRemoving(owner, PROVIDER);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            saveToken(owner);
+            store.markRemoving(owner, PROVIDER);
+            return null;
+        }).when(profiles).deleteCredential(second.hermesProfile(), PROVIDER);
+
+        reflector.reflectOwner(owner);
+
+        assertThat(store.read(owner).find(PROVIDER).orElseThrow().state()).isEqualTo(CredentialState.REMOVING);
+        reset(profiles);
+        reflector.reflectOwner(owner);
+        assertThat(store.read(owner).find(PROVIDER)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("대시보드 plugin 이 쓰기를 거절하면 그 profile 에서는 도는 실행이 없을 때 지운다")
     void refusedWriteDeletes() {
         saveToken(owner);
