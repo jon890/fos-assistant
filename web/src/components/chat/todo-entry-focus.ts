@@ -14,19 +14,34 @@ export function focusVisible(testId: string): void {
  * 대화 흐름에서 사람이 확인할 카드 가운데 맨 위의 것으로 간다. 승인, 넘기기, 진행 중인 맡긴 일, 열린 질문 카드, 다른 대화에서 기다리는 것 줄이 해당한다
  * (chat-flow-only spec REQ5). 없으면 거짓이다.
  */
-export function scrollToFlowTodo(): boolean {
-  const found = document.querySelector<HTMLElement>(
-    '[data-testid="message-scroll"] :is([data-approvals-in-flow], [data-flow-todo])',
+export function scrollToFlowTodo(conversationId: string | null): boolean {
+  const scroll = document.querySelector<HTMLElement>(
+    conversationId === null
+      ? '[data-testid="message-scroll"]'
+      : `[data-testid="message-scroll"][data-conversation-id="${conversationId}"]`,
   );
-  found?.scrollIntoView({ block: "nearest" });
-  return found !== null;
+  const found = scroll?.querySelector<HTMLElement>(
+    ":is([data-approvals-in-flow], [data-flow-todo])",
+  );
+  if (!scroll || !found) return false;
+  // 메시지 목록이 맨 아래 따라가기를 멈춰, 뒤에 그려지는 카드가 이 자리를 맨 아래로 밀어내지 않게 한다.
+  scroll.dispatchEvent(new Event(FLOW_SEEK_EVENT));
+  found.scrollIntoView({ block: "nearest" });
+  return true;
 }
+
+/** 대화 흐름의 카드로 갔다는 메시지 목록 사건이다. `usePageAnchors` 가 맨 아래 따라가기를 멈춘다 */
+export const FLOW_SEEK_EVENT = "chat-flow-seek";
 
 /**
  * 알림 진입 뒤 대화 흐름의 카드로 간다. 메시지, 맡긴 일 카드, 승인과 넘기기 줄을 다 읽어 카드가 제자리에 그려진 뒤(`settled`) 찾고,
  * 아직 없으면 `version` 이 바뀔 때마다 다시 찾는다. 찾으면 멈춰 사람이 스크롤한 자리를 다시 옮기지 않는다.
  */
-export function useFlowTodoSeek(settled: boolean, version: string) {
+export function useFlowTodoSeek(
+  conversationId: string | null,
+  settled: boolean,
+  version: string,
+) {
   const [seeking, setSeeking] = useState(false);
   useEffect(() => {
     if (!seeking || !settled) return;
@@ -34,13 +49,13 @@ export function useFlowTodoSeek(settled: boolean, version: string) {
     // 목록이 맨 아래로 붙인 다음 그림에서 찾는다.
     const first = window.requestAnimationFrame(() => {
       second = window.requestAnimationFrame(() => {
-        if (scrollToFlowTodo()) setSeeking(false);
+        if (scrollToFlowTodo(conversationId)) setSeeking(false);
       });
     });
     return () => {
       window.cancelAnimationFrame(first);
       window.cancelAnimationFrame(second);
     };
-  }, [seeking, settled, version]);
+  }, [seeking, settled, version, conversationId]);
   return useCallback(() => setSeeking(true), []);
 }

@@ -278,6 +278,8 @@ export function useConversationHandoffs({
     ),
   }));
   return {
+    /** 이 대화의 넘기기 목록을 한 번이라도 성공해 읽었는지다. 알림 진입이 넘기기 카드까지 그려진 뒤 맨 위 카드를 찾으려고 쓴다 */
+    ready,
     count: loose.length,
     shown: others,
     /** 그 대화의 열린 넘기기 전부다. 브라우저 카드와 상태 줄이 답마다 기다림을 정할 때 읽는다 */

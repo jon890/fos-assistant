@@ -172,6 +172,8 @@ export function MessageList({
       <div
         ref={scrollRef}
         data-testid="message-scroll"
+        // 대화를 옮기는 동안 앞 대화의 목록이 남아 있어도 카드 찾기(`scrollToFlowTodo`)가 이 대화의 목록만 보게 한다.
+        data-conversation-id={conversationId ?? undefined}
         onScroll={(event) => anchors.onScroll(event.currentTarget)}
         // relative 가 없으면 안쪽의 sr-only(absolute) 기준 상자가 스크롤 상자 바깥이 되어 바깥 main 의 스크롤 높이를 늘린다.
         className="relative h-full overflow-y-auto px-1 py-3"

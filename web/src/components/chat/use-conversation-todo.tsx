@@ -59,6 +59,7 @@ export function useConversationTodo({
   setDraft,
   liveExecutionId,
   paging,
+  messagesLoading = false,
 }: {
   conversationId: string | null;
   refreshKey: number;
@@ -82,6 +83,8 @@ export function useConversationTodo({
   liveExecutionId: number | null;
   /** 카드가 달린 답과 결과가 받지 않은 줄이면 주변을 받아 연다 */
   paging: MessagePaging;
+  /** 메시지 이력을 읽는 중이다. 그동안은 목록 대신 뼈대가 그려져 카드를 찾지 않는다 */
+  messagesLoading?: boolean;
 }) {
   const openTodo = useCallback(
     () =>
@@ -211,14 +214,16 @@ export function useConversationTodo({
   const goTo = (card: TaskCard) => void navigation.goTo(card);
 
   // 승인 알림 진입은 메시지까지 읽어 카드가 제자리에 그려진 뒤 그 카드로 간다.
+  // 이력을 다 읽어 목록이 그려진 뒤 찾는다. 대화 줄이 없는 빈 대화도 맨 아래 카드가 있으면 찾는다.
   const seekFlowTodo = useFlowTodoSeek(
-    turns.length > 0,
+    conversationId,
+    !messagesLoading,
     `${turns.length}:${approvals.version}:${tasks.cards.length}:${handoffs.othersVersion}:${tasks.elsewhere.length}`,
   );
   const changeTab = useTodoPanelControl({
     conversationId,
-    // 승인과 넘기기 알림은 보관함 대화의 것일 수 있다. 그것은 맡긴 일 응답의 `elsewhere` 로 오므로 그것까지 읽은 뒤 진입을 처리한다.
-    ready: approvals.ready && tasks.ready,
+    // 승인과 넘기기 알림은 보관함 대화의 것일 수 있다. 그것은 맡긴 일 응답의 `elsewhere` 로 오므로 그것과 넘기기 목록까지 읽은 뒤 진입을 처리한다.
+    ready: approvals.ready && tasks.ready && handoffs.ready,
     hasContent,
     onEntry: seekFlowTodo,
     setPanelTarget,
@@ -226,7 +231,7 @@ export function useConversationTodo({
   /** 패널을 닫고 대화 흐름의 맨 위 카드로 간다 */
   const showInFlow = () => {
     setPanelTarget(null);
-    window.requestAnimationFrame(() => scrollToFlowTodo());
+    window.requestAnimationFrame(() => scrollToFlowTodo(conversationId));
   };
 
   const todo = (
@@ -293,7 +298,7 @@ export function useConversationTodo({
         const card = activeTasks.find((row) => row.taskId === line.card);
         if (card) return goTo(card);
         // 확인할 것은 모두 대화 흐름에 있다. 맨 위 카드로 간다.
-        scrollToFlowTodo();
+        scrollToFlowTodo(conversationId);
       }}
       className="block max-w-full truncate rounded-sm text-left text-xs text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
     >
