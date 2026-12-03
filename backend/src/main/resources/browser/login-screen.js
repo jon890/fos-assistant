@@ -21,6 +21,7 @@
     return style.visibility !== "hidden" && style.display !== "none" && !el.disabled;
   };
   const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
+  if (command && (command.op === "providers" || command.op === "provider")) return providers(command);
   const chrome = (el) => Boolean(el.closest("header, nav, footer"));
   const all = Array.from(document.querySelectorAll(CLICKABLE));
   const clickables = all.filter(visible);
@@ -115,4 +116,55 @@
   const y = box.top + box.height / 2;
   const top = document.elementFromPoint(x, y);
   return { ...state, ok: Boolean(top) && (top === el || el.contains(top)), x, y };
+
+  // 로그인 화면의 간편 로그인 단추를 글 모양으로 찾는다(설계 「PR7 간편 로그인 단추 알아보기」, DECISION26). 서비스 이름 목록은 두지 않는다.
+  // 글은 aria-label, 보이는 글, title, 안 그림의 alt 차례로 처음 있는 것이다. 이름이 비었거나 일반 낱말로 시작하면 빼고, 비밀번호 칸 양식의
+  // 제출 단추(login-form.js 의 submit 이 고르는 단추)는 글과 상관없이 뺀다. 최상위 문서만 보고 끼워진 화면 안은 보지 않는다.
+  // provider 는 같은 글의 단추를 화면 안으로 옮기고, 그 가운데 좌표의 맨 위 요소가 그 단추일 때만 좌표를 돌려준다.
+  function providers(order) {
+    const PROVIDER_CLICKABLE = "button, a, [role=button], input[type=button], input[type=submit], input[type=image]";
+    const SHAPES = [
+      /^(.+?)\s*(?:아이디|계정)\s*(?:으로|로)\s*로그인$/,
+      /^(.+?)\s*(?:으로|로)\s*(?:로그인|시작하기|계속하기)$/,
+      /^(.+?)\s+로그인$/,
+      /^(?:sign\s*in|log\s*in|login|continue|sign\s*up)\s+(?:with|using)\s+(.+)$/i,
+      /^(.+?)\s+(?:log\s*in|login|sign\s*in)$/i,
+    ];
+    const GENERAL = /^(?:아이디|이메일|휴대폰|전화번호|비밀번호|간편|일반|다른\s*방법|다른\s*계정|sns|소셜|qr|일회용\s*번호|회원|비회원|기업|사업자|id\b|e-?mail|phone|password|other)/i;
+    const all = Array.from(document.querySelectorAll(PROVIDER_CLICKABLE));
+    const submits = new Set();
+    for (const input of document.querySelectorAll("input[type=password]")) {
+      const scope = input.form || input.closest("form");
+      const button = scope
+        ? Array.from(scope.querySelectorAll("button, input[type=submit], input[type=image]")).find(
+            (each) => visible(each) && (each.tagName !== "BUTTON" || (each.getAttribute("type") || "submit").toLowerCase() === "submit"),
+          )
+        : null;
+      if (button) submits.add(button);
+    }
+    const textOf = (el) => {
+      const image = el.querySelector("img[alt]");
+      return clean(el.getAttribute("aria-label") || el.innerText || el.value || el.getAttribute("title") || (image && image.getAttribute("alt")) || (el.tagName === "INPUT" && el.getAttribute("alt")) || "").slice(0, 40);
+    };
+    const found = [];
+    for (const el of all) {
+      if (found.length >= 5 || !visible(el) || submits.has(el)) continue;
+      const label = textOf(el);
+      const shape = SHAPES.map((each) => each.exec(label)).find(Boolean);
+      const name = shape ? clean(shape[1]) : "";
+      if (!name || GENERAL.test(name) || found.some((each) => each.name === name)) continue;
+      found.push({ n: all.indexOf(el), label, name });
+    }
+    const state = { top: window === window.top, timeOrigin: performance.timeOrigin, providers: found };
+    if (order.op !== "provider") return state;
+    const chosen = found.find((each) => each.label === order.label);
+    if (!chosen) return { ...state, ok: false };
+    const el = all[chosen.n];
+    el.scrollIntoView({ block: "center", behavior: "instant" });
+    const box = el.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const top = document.elementFromPoint(x, y);
+    return { ...state, ok: Boolean(top) && (top === el || el.contains(top)), x, y };
+  }
 })(__COMMAND__)

@@ -111,6 +111,15 @@ public class SavedLogins {
     }
 
 
+    /**
+     * 그 사이트에 자기 아이디 저장값이 있고 스위치가 켜져 있는가. 있으면 그 사이트는 자기 아이디로 로그인하는 사이트로 보고 간편 로그인 선택지를 띄우지
+     * 않는다(스펙 DECISION60). 틀린 비밀번호로 다시 확인을 기다리는 줄도 든다.
+     */
+    public boolean ownValues(Long userId, String site) {
+        return repository.findByUserIdAndSite(userId, lower(site)).filter(row -> row.hasValues() && row.enabled()).isPresent();
+    }
+
+
     /** 다시 로그인에 쓸 수 있는 줄이 하나라도 있는가. 없으면 부르는 쪽이 기다리지 않고 바로 카드를 띄운다. */
     public boolean anyReady(Long userId) {
         return available() && repository.findByUserIdOrderBySiteAsc(userId).stream()

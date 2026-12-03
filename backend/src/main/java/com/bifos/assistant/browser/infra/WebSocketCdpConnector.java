@@ -93,6 +93,16 @@ public class WebSocketCdpConnector implements CdpConnector, AutoCloseable {
     }
 
 
+    /** {@code /json/version} 이 알려 준 브라우저 수준 주소의 경로만 받아 {@code cdp} 의 host 와 port 에 붙는다. */
+    @Override
+    public CdpConnection connectBrowser(URI cdp, Consumer<CdpEvent> events, Runnable closed) {
+        if (cdp == null || !"http".equals(cdp.getScheme()) || cdp.getHost() == null) {
+            throw new IllegalArgumentException("cdp address is not valid");
+        }
+        return open(URI.create("ws://" + cdp.getRawAuthority() + browserPath(cdp)), events, closed);
+    }
+
+
     /**
      * {@code /json/version} 이 알려 준 브라우저 수준 주소의 경로만 받아 {@code cdp} 의 host 와 port 에 붙고, {@code Target.getTargets}
      * 한 번을 읽고 닫는다.
@@ -316,6 +326,12 @@ public class WebSocketCdpConnector implements CdpConnector, AutoCloseable {
                 result.completeExceptionally(new IllegalStateException("cdp connection is closed"));
             }
             return result;
+        }
+
+
+        @Override
+        public boolean open() {
+            return !ended.get();
         }
 
 

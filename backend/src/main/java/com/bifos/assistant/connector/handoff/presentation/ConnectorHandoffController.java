@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseRequest
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import com.bifos.assistant.connector.handoff.application.dto.LoginActionRequest;
+import com.bifos.assistant.connector.handoff.application.dto.LoginMethodRequest;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskStopView;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
@@ -196,6 +197,29 @@ public class ConnectorHandoffController {
         }
         CurrentUser user = currentUser.require();
         return logins.action(user, conversations.requireOwnId(user, conversationId), handoffId, request.action());
+    }
+
+
+    /**
+     * 카드에서 고른 간편 로그인 단추를 누른다. 본문 {@code {name, label}} 은 카드 응답이 준 선택지이고, 서버가 로그인 탭에서 같은 글의 단추를 다시 찾아 누른다.
+     * 본문은 1KB 까지만 받는다(in-chat-login 설계 「PR7 고른 단추와 새 탭, 팝업」).
+     */
+    @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/method")
+    public LoginCardState loginMethod(@PathVariable UUID conversationId, @PathVariable UUID handoffId, @RequestBody(required = false) byte[] body) {
+        LoginMethodRequest request = null;
+        if (body != null && body.length <= MAX_ACTION_BODY) {
+            try {
+                request = JSON.readValue(body, LoginMethodRequest.class);
+            } catch (JacksonException ex) {
+                // 모양이 틀린 본문은 아래에서 거절한다
+                request = null;
+            }
+        }
+        if (request == null || !request.valid()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "login method is invalid");
+        }
+        CurrentUser user = currentUser.require();
+        return logins.method(user, conversations.requireOwnId(user, conversationId), handoffId, request.label());
     }
 
 
