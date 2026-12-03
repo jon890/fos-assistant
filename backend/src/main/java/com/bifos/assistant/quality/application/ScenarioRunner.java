@@ -32,9 +32,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -168,10 +170,8 @@ class ScenarioRunner {
             conversationId, conversationPublicId), 0)) {
             return null;
         }
-        Instant deadline = startedAt.plus(Duration.ofMinutes(context.definition.stepTimeoutMinutes()));
-        if (context.runDeadline != null && context.runDeadline.isBefore(deadline)) {
-            deadline = context.runDeadline;
-        }
+        Instant stepEnd = startedAt.plus(Duration.ofMinutes(context.definition.stepTimeoutMinutes()));
+        Instant deadline = context.runDeadline != null && context.runDeadline.isBefore(stepEnd) ? context.runDeadline : stepEnd;
         Attempt attempt = new Attempt(observer.roots(conversationId).size());
         if (step.send() != null) {
             send(step, context, attempt, deadline);
@@ -179,7 +179,7 @@ class ScenarioRunner {
             press(step, context, attempt, deadline);
         }
         if (attempt.status == ScenarioStepStatus.PASSED) {
-            check(step, context, attempt);
+            check(step, context, attempt, deadline);
         }
         return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), conversationId,
             conversationPublicId);
@@ -242,10 +242,7 @@ class ScenarioRunner {
     }
 
 
-    /**
-     * 이 단계에 새로 생긴 대화 실행 가운데 성공하지 못한 것이 있으면 단계를 실패로 닫는다. 보내기는 실행이 실패해도 루트가 생겼으면 끝남으로 돌아오므로, 카드만
-     * 맞아 실패한 실행의 단계가 통과하지 않게 한다.
-     */
+    /** 이 단계에 새로 생긴 대화 실행이 성공하지 못했으면 카드가 맞아도 실패로 닫는다. 보내기는 실행이 실패해도 루트가 생기면 끝남으로 돌아온다. */
     private boolean runFailed(Context context, Attempt attempt) {
         List<TurnObservation> turns = observer.observe(context.evaluation, context.conversation.id(), false).turns();
         Optional<String> failed = turns.stream().skip(attempt.rootsBefore)
@@ -261,7 +258,7 @@ class ScenarioRunner {
 
 
     /** 단계의 기대를 관측값과 비교한다. 카드와 상태가 먼저고, 뜻은 그 뒤에 모델로 본다. */
-    private void check(Step step, Context context, Attempt attempt) {
+    private void check(Step step, Context context, Attempt attempt, Instant deadline) {
         ScenarioDefinition.Expect expect = step.expect();
         if (expect.card() != null) {
             attempt.observed.add(context.shown.isEmpty() ? "card=none" : "card=" + ScenarioDefinition.FOLLOW_UP);
@@ -291,8 +288,12 @@ class ScenarioRunner {
                 return;
             }
             try {
-                context.judgeCalls++;
-                Verdict verdict = judge(context.evaluation, context.primary, expect.meaning(), answer);
+                // 판정도 단계 상한 안에 끝나야 한다. 이미 지났으면 판정하지 않고, 판정 중에 지나면 결과와 상관없이 시간 초과다
+                Verdict verdict = clock.instant().isBefore(deadline) ? judge(context, expect.meaning(), answer) : null;
+                if (verdict == null || clock.instant().isAfter(deadline)) {
+                    attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
+                    return;
+                }
                 attempt.observed.add("meaning=" + (verdict.match() ? "일치" : "다름") + ": " + verdict.reason());
                 if (!verdict.match()) {
                     attempt.end(ScenarioStepStatus.FAILED, MEANING);
@@ -322,20 +323,11 @@ class ScenarioRunner {
 
 
     private static List<String> expected(Step step) {
-        List<String> expected = new ArrayList<>();
-        if (step.press() != null) {
-            expected.add("press=" + step.press().card() + ":" + step.press().value());
-        }
-        if (step.expect().card() != null) {
-            expected.add("card=" + step.expect().card());
-        }
-        if (step.expect().cardStatus() != null) {
-            expected.add("status=" + step.expect().cardStatus());
-        }
-        if (step.expect().meaning() != null) {
-            expected.add("meaning=" + step.expect().meaning());
-        }
-        return expected;
+        ScenarioDefinition.Expect expect = step.expect();
+        return Stream.of(step.press() == null ? null : "press=" + step.press().card() + ":" + step.press().value(),
+            expect.card() == null ? null : "card=" + expect.card(),
+            expect.cardStatus() == null ? null : "status=" + expect.cardStatus(),
+            expect.meaning() == null ? null : "meaning=" + expect.meaning()).filter(Objects::nonNull).toList();
     }
 
 
@@ -343,7 +335,10 @@ class ScenarioRunner {
      * 답이 기대한 뜻인지 모델에 한 번 묻는다. 평가 사용자의 기본 에이전트로 대화 없는 실행 하나를 돌리고, 도구를 쓰지 말고 한 줄 JSON 만 답하게 한다. 실행 줄은
      * 실패해도 남긴다. 판정이 실패하면 제품 실패가 아니라 실행 오류이므로 {@link JudgeFailed} 를 던진다.
      */
-    private Verdict judge(CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
+    private Verdict judge(Context context, String expectedMeaning, String answer) {
+        CurrentUser evaluation = context.evaluation;
+        Agent agent = context.primary;
+        context.judgeCalls++;
         AgentExecution execution = null;
         String runId = null;
         boolean awaited = false;

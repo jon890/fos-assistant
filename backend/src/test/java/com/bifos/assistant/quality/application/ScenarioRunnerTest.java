@@ -41,12 +41,13 @@ import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -95,13 +96,14 @@ class ScenarioRunnerTest {
     private final AtomicReference<String> lastAnswer = new AtomicReference<>("네, 챙길게요");
     private final AtomicReference<String> lastStatus = new AtomicReference<>("SUCCEEDED");
     private final QualityRun finished = mock(QualityRun.class);
+    private final TestClock clock = new TestClock();
     private ScenarioRunner runner;
 
 
     @BeforeEach
     void setUp() {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps, executions,
-            runtimes, modelTiers, mock(BackgroundTasks.class), Clock.systemUTC());
+            runtimes, modelTiers, mock(BackgroundTasks.class), clock);
         when(users.findById(7L)).thenReturn(Optional.of(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER)));
         Agent primary = mock(Agent.class);
         when(primary.code()).thenReturn("eval-primary");
@@ -359,6 +361,23 @@ class ScenarioRunnerTest {
         assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.ERROR);
         verify(runtime, never()).submit(any());
         verify(executions).fail(eq(judgeExecution), eq("VALIDATION_FAILED"));
+    }
+
+
+    @Test
+    @DisplayName("뜻 판정이 단계 상한을 넘겨 끝나면 판정이 일치여도 그 단계는 시간 초과다")
+    void judgePastTheStepDeadlineTimesOut() {
+        clock.set(Instant.parse("2026-12-04T00:00:00Z"));
+        when(runtime.awaitCompletion(any(), eq("judge-run"))).thenAnswer(invocation -> {
+            // 판정 실행이 단계 상한(5분)보다 오래 걸렸다
+            clock.advance(Duration.ofMinutes(6));
+            return judged;
+        });
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.TIMED_OUT);
+        assertThat(finalStep("recall").reason()).isEqualTo(ScenarioRunner.TIMED_OUT);
     }
 
 

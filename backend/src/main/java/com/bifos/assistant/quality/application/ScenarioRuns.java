@@ -131,11 +131,13 @@ class ScenarioRuns {
     }
 
 
-    /** 보관 기간이 지나 지운 대화의 링크를 비운다. 지우지 못한 대화의 링크는 남긴다. */
-    @Transactional
+    /** 지운 대화의 링크를 비운다. 비우기 끝남과 슬롯 반납을 덮어쓰지 않게 공통 시작 잠금 안에서 적는다(rule-68). */
     public void dropLinks(Long runId, Set<UUID> removed) {
-        runs.findById(runId).ifPresent(run -> run.replaceScenario(run.scenarioResult().withSteps(step -> step.conversationPublicId() != null
-            && removed.contains(step.conversationPublicId()) ? step.withoutLinks() : step)));
+        slot.underLock(() -> runs.findById(runId).map(run -> {
+            run.replaceScenario(run.scenarioResult().withSteps(step -> step.conversationPublicId() != null
+                && removed.contains(step.conversationPublicId()) ? step.withoutLinks() : step));
+            return run;
+        }));
     }
 
 
