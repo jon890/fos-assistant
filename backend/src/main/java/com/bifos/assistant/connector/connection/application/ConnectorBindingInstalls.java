@@ -304,8 +304,10 @@ public class ConnectorBindingInstalls {
                 : (int)probe.tools().stream().filter(name -> !attempt.declaredTools().contains(name)).count();
             if (!probe.ok()) {
                 outcome = ResyncOutcome.PROBE_FAILED;
+                log.warn("connector {} failed at {}: probe_failed reason={}", attempt.connectorId(), STEP_PROBE, probe.failure());
             } else if (probe.tools().isEmpty()) {
                 outcome = ResyncOutcome.NO_TOOLS;
+                log.warn("connector {} failed at {}: no_tools", attempt.connectorId(), STEP_PROBE);
             }
             return new ConnectorInstallResult(installed, outcome, undeclared);
         } catch (ConnectorSandboxUnavailable | ConnectorInstallConflict | ConnectorProfileRejected ex) {

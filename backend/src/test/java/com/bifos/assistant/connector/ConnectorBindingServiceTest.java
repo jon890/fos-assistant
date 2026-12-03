@@ -1184,6 +1184,29 @@ class ConnectorBindingServiceTest {
 
 
     @Test
+    @DisplayName("반영 완료에서 probe 가 실패하면 PROBE_FAILED 와 함께 단계와 까닭 분류만 로그에 남는다")
+    void confirmAppliedLogsProbeFailureReason(CapturedOutput output) {
+        CurrentUser owner = user(UserRole.MEMBER, 1L);
+        CurrentUser admin = user(UserRole.ADMIN, 1L);
+        connect(owner, DEMO, VALUES);
+        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        service.bind(owner, agent.code(), DEMO);
+        Instant shown = shownTo(admin);
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(new InstallResult(false, false));
+        when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(false, List.of(), "connection_closed"));
+
+        assertCode(
+            () -> service.confirmApplied(admin, agent.code(), DEMO, shown), ErrorCode.CONNECTOR_TOOLS_UNVERIFIED);
+
+        assertThat(onlyBinding().status()).isEqualTo(BindingStatus.PENDING);
+        assertThat(output.getOut())
+            .contains("connector demo-notes failed at probe: probe_failed reason=connection_closed")
+            .contains("connector demo-notes not applied: PROBE_FAILED");
+    }
+
+
+    @Test
     @DisplayName("반영 완료에서 설치를 다시 보내다 예외가 나면 CONNECTOR_OPERATION_FAILED 이고 PENDING 으로 커밋되며 까닭 로그는 남기지 않는다")
     void confirmAppliedKeepsOperationFailedWhenReinstallThrows(CapturedOutput output) {
         CurrentUser owner = user(UserRole.MEMBER, 1L);

@@ -157,7 +157,21 @@ public interface HermesConnectorClient {
         }
     }
 
-    record ProbeResult(boolean ok, List<String> tools) {
+    /**
+     * MCP 서버 probe 의 답이다.
+     *
+     * @param failure 실패한 probe 의 까닭 분류(예: {@code connection_closed}, {@code timeout}). 대시보드가 낸 오류 글은 서버의 출력이 섞일 수
+     * 있어 담지 않고 정해 둔 낱말 하나로만 옮긴다. 성공했으면 null 이다
+     */
+    record ProbeResult(boolean ok, List<String> tools, String failure) {
+
+        /** 까닭을 모르는 답이다. 실패면 {@link #FAILURE_UNKNOWN} 이다. */
+        public ProbeResult(boolean ok, List<String> tools) {
+            this(ok, tools, ok ? null : FAILURE_UNKNOWN);
+        }
+
+        /** 실패했는데 대시보드가 까닭을 내지 않았다. */
+        public static final String FAILURE_UNKNOWN = "unknown";
     }
 
     /**
@@ -374,6 +388,7 @@ public interface HermesConnectorClient {
     }
 
 
+    /** 그 profile 의 설정대로 MCP 서버를 따로 띄워 도구 목록을 읽는다. 실패한 답은 까닭 분류만 갖는다. */
     ProbeResult probe(String profile, String mcpServer);
 
 
