@@ -199,7 +199,7 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 
 #### 이력 API
 
-`GET /api/v1/chat/conversations/{id}/messages` 의 메시지에 두 칸을 더한다. 둘 다 해당하지 않는 줄은 빈 목록이다.
+`GET /api/v1/chat/conversations/{id}/messages/page` 의 `messages` 메시지에 두 칸을 더한다. 둘 다 해당하지 않는 줄은 빈 목록이다.
 
 | 칸 | 줄 | 뜻 |
 | --- | --- | --- |
@@ -482,7 +482,7 @@ Memory 는 맡은 에이전트의 것으로 지금처럼 `ContextAssembler` 가 
 
 ### 이력 API
 
-`GET /api/v1/chat/conversations/{id}/messages` 의 메시지에 두 칸을 더한다.
+`GET /api/v1/chat/conversations/{id}/messages/page` 의 `messages` 메시지에 두 칸을 더한다.
 
 | 칸 | 줄 | 뜻 |
 | --- | --- | --- |

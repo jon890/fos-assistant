@@ -17,7 +17,7 @@ covers: `backend/src/main/java/com/bifos/assistant/chat/conversation/application
 - 커서 번호가 그 대화의 메시지가 아니면 `MESSAGE_NOT_FOUND`, 인자가 둘 이상이면 `VALIDATION_FAILED` 다.
 - `GET .../memory-uses` 는 `executionIds`(쉼표로 나눈 번호, 최대 100개)로 그 대화 답 줄의 실행만 묻는다.
 
-웹 대화 화면은 이 조회만 쓴다. 옛 전체 조회(`GET .../messages`)와 그 웹 라우트는 남아 있고 화면은 부르지 않는다.
+대화 기록을 읽는 조회는 이것 하나다. 옛 전체 조회(`GET .../messages`)와 그 웹 라우트는 지웠다. E2E 검사와 모델 평가 도구는 `hasOlder` 가 거짓이 될 때까지 `before` 로 이어 받아 전체를 모은다.
 
 - 대화를 열면 최근 30개를 받아 맨 아래에 둔다. 목록 맨 위가 화면 가까이(한 화면 높이 안) 오면 `before` 로 앞선 30개를 받아 위에 붙이고, 화면 맨 위에 걸친 메시지를 같은 자리에 둔다. `hasOlder` 가 거짓이면 더 묻지 않는다.
 - 받은 범위(단위 번호의 `low`, `high`)를 따로 둔다. 범위 사이는 "아직 불러오지 않은 대화" 구간으로 그리고, 그 위 끝은 `after`, 아래 끝은 `before` 로 받는다. 맞닿으면 구간이 사라진다. 버전 접기와 줄 배치는 범위마다 따로 한다.
