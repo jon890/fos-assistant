@@ -1,17 +1,20 @@
 ## ADR-084: Gmail 커넥터는 TypeScript 묶음 파일로 실행하고 필터 권한을 따로 받는다
 
-- **status**: `accepted`
+- **status**: `superseded`
+**전체 대체** (2026-12-03). 현행 결정과 세부 계약은 아래에서 확인한다.
+
+- [ADR-20261203 / gmail-mcp-server](../ADR-20261203-gmail-mcp-server.md) — Gmail 플러그인은 자체 TypeScript MCP 서버를 쓴다
+- [ADR-20261203 / gmail-mail-deletion](../ADR-20261203-gmail-mail-deletion.md) — Gmail 서버는 휴지통과 영구 삭제를 막는다
+- [ADR-20261203 / gmail-oauth-scopes](../ADR-20261203-gmail-oauth-scopes.md) — Gmail OAuth 는 메일과 필터에 필요한 권한만 요청한다
+- [ADR-20261203 / gmail-filter-approval](../ADR-20261203-gmail-filter-approval.md) — Gmail 필터와 기존 메일 일괄 변경은 실행마다 승인받는다
+- [ADR-20261011 / connector-source-build](../../../../../hermes/docs/adr/ADR-20261011-connector-source-build.md) — 실행 파일 빌드와 배포
+
+이하 본문은 당시 결정과 그 근거를 보존한 기록이다.
+
 - **결정**: Gmail MCP 서버를 TypeScript 로 만들고 의존성까지 JavaScript 파일 하나로 묶어 커밋한다. Bun 으로 실행한다. 메일의 `gmail.modify` 에 필터의 `gmail.settings.basic` 을 더하며, 필터와 기존 메일 일괄 적용은 매번 승인받는다.
 - **맥락**: 기존 커넥터는 라벨을 만들거나 앞으로 오는 메일을 자동 분류할 수 없었다. 사용자가 라벨과 필터를 함께 요청했고, 앞으로 커넥터를 TypeScript 로 유지하기로 했다. 승인 카드에 보이는 인자와 실행한 값이 같아야 하고 기존 연결 값도 계속 쓸 수 있어야 한다.
 
-### 대체하는 결정
-
-[ADR-066](ADR-066-gmail-커넥터는-직접-만든-mcp-서버와-gmail-modify-scope-하나로-돌고-휴지통은-서버가-막는다.md)의 Python 서버와 단일 scope 결정을 대체한다.
-휴지통과 메일 삭제를 서버가 막는 결정, 환경 변수로 자격 증명을 받는 계약, 보내기 승인과 읽은 글을 자료로 다루는 계약은 유지한다.
-
-### 부분 대체
-
-생성된 실행 파일을 커밋하는 결정과 커밋 파일을 재빌드 결과에 대조하는 검사는 [ADR-20261011 / connector-source-build](../../../../hermes/docs/adr/ADR-20261011-connector-source-build.md) 이 대체한다. TypeScript, Bun, scope 와 승인 정책은 유지한다.
+당시에는 [ADR-066](ADR-066-gmail-커넥터는-직접-만든-mcp-서버와-gmail-modify-scope-하나로-돌고-휴지통은-서버가-막는다.md) 의 Python 서버와 단일 scope 결정을 바꿨다.
 
 ### 권한과 승인
 
@@ -47,5 +50,5 @@ Python 서버의 실행 정의를 가진 기존 profile 은 배포 전에 Gmail 
 - 얻는 것: 라벨과 새 메일의 자동 분류, 기존 메일 정리를 같은 커넥터에서 수행한다. 실행 파일은 의존성을 포함하며 기존 연결 값과 도구 계약을 유지한다.
 - 감당할 것: 필터를 쓰려면 사용자가 권한을 더 받아야 한다. 서버 언어가 바뀌므로 운영 실행 파일 목록도 바꾸고 배포 뒤 기존 연결의 `get_profile` 을 왕복 확인해야 한다. 수가 같아도 조회와 적용 사이에 대상이 바뀌는 것은 API 가 원자적으로 막지 못한다.
 
-도구와 설정 절차는 [Gmail 커넥터](../../README.md)가 갖는다.
+도구와 설정 절차는 [Gmail 커넥터](../../../README.md)가 갖는다.
 권한의 근거는 [필터 생성](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.settings.filters/create), 일괄 변경의 근거는 [batchModify](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/batchModify)다.

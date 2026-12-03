@@ -75,7 +75,7 @@ To get there, the goal is to let you connect general-purpose plugins into an age
 - **Yours.** You decide which tools and memory an agent has and which tier a conversation uses.
 - **It is the source of truth for long-term knowledge about you.** Agents read only the collections they are allowed to, and the title and body of every entry are encrypted at rest.
 
-General-purpose plugins live in this repository under `connectors/` and are maintained here ([ADR-064](hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)).
+General-purpose plugins live in this repository under `connectors/` and are maintained here ([ADR-20261203 / general-purpose-plugins](hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)).
 They are:
 
 - **Gmail**: it searches and reads your mail and filters without asking, and creates drafts, sends, replies, manages labels and changes filters only after you approve. It never moves mail to the trash or deletes it.
