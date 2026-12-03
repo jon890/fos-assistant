@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { archiveConversation, restorePrimaries, seedConversation } from "./helpers.ts";
+import { asPage } from "./message-pages.ts";
 
 /**
  * 에이전트가 기본 비서가 아닌 지난 대화는 읽기만 한다(docs/features/chat/assistant-hub/spec.md 의 REQ5).
@@ -86,13 +87,13 @@ test("지난 전문 에이전트 대화의 실패한 결과 전달은 상태만 
     code = past.code;
     // 맡긴 일의 결과 전달이 실패한 알림 줄을 이력 끝에 덧붙인다. 실제로 만들려면 맡김과 전달 실패가 필요하다.
     await page.route(
-      `**/api/chat/conversations/${past.conversationId}/messages`,
+      `**/api/chat/conversations/${past.conversationId}/messages/page*`,
       async (route: Route) => {
         const response = await route.fetch();
-        const turns = (await response.json()) as Record<string, unknown>[];
+        const turns = (await response.json()).messages as Record<string, unknown>[];
         await route.fulfill({
           response,
-          json: [
+          json: asPage([
             ...turns,
             {
               id: 92_000_001,
@@ -110,7 +111,7 @@ test("지난 전문 에이전트 대화의 실패한 결과 전달은 상태만 
               status: null,
               delivery: { id: 7, status: "FAILED" },
             },
-          ],
+          ]),
         });
       },
     );

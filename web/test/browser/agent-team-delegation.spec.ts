@@ -4,6 +4,7 @@ import type {
   Page,
   Route,
 } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 /**
  * 대화 안에 맡긴 줄, 결과 도착 줄, 승인 카드의 요청 에이전트가 보이는지 본다(docs/features/agent/agent-team/spec.md 의 REQ3, REQ4).
@@ -40,11 +41,11 @@ async function routeMessages(
   change: (turns: Turn[]) => Turn[],
 ) {
   await page.route(
-    `**/api/chat/conversations/${conversationId}/messages`,
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
     async (route: Route) => {
       const response = await route.fetch();
-      const turns = (await response.json()) as Turn[];
-      await route.fulfill({ response, json: change(turns) });
+      const turns = (await response.json()).messages as Turn[];
+      await route.fulfill({ response, json: asPage(change(turns)) });
     },
   );
 }

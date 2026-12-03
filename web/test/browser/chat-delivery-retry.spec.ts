@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 /** 시험이 채워 넣는 메시지 번호다. 실제로 저장된 메시지 번호와 겹치지 않게 크게 둔다. */
 const EARLIER_NOTICE_ID = 91_000_001;
@@ -50,10 +51,10 @@ function answer(id: number, content: string, executionId: number): Row {
 
 /** 저장된 메시지 끝에 `extra()` 가 돌려주는 줄을 덧붙여 이력으로 준다. */
 async function routeMessages(page: Page, conversationId: string, extra: () => Row[], onServed?: () => void) {
-  await page.route(`**/api/chat/conversations/${conversationId}/messages`, async (route: Route) => {
+  await page.route(`**/api/chat/conversations/${conversationId}/messages/page*`, async (route: Route) => {
     const response = await route.fetch();
-    const turns = (await response.json()) as Row[];
-    await route.fulfill({ response, json: [...turns, ...extra()] });
+    const turns = (await response.json()).messages as Row[];
+    await route.fulfill({ response, json: asPage([...turns, ...extra()]) });
     onServed?.();
   });
 }

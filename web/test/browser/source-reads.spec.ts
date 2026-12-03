@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
+import { asPage } from "./message-pages.ts";
 
 type SourceReads = {
   completedCount: number;
@@ -36,10 +37,10 @@ async function openWithSourceReads(
     conversationId: string;
   };
   await page.route(
-    `**/api/chat/conversations/${conversationId}/messages`,
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
     async (route) => {
       const response = await route.fetch();
-      const turns = (await response.json()) as Array<Record<string, unknown>>;
+      const turns = (await response.json()).messages as Array<Record<string, unknown>>;
       turns.push({
         id: 999_999,
         role: "SYSTEM",
@@ -56,7 +57,7 @@ async function openWithSourceReads(
           ? { toolCount: 1, subagentCount: 0, durationMs: null }
           : null;
       }
-      await route.fulfill({ response, json: turns });
+      await route.fulfill({ response, json: asPage(turns) });
     },
   );
   await page.goto(`/chat/${conversationId}`);

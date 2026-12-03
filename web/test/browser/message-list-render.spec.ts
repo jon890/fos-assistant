@@ -1,5 +1,6 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { conversationIdOf, expect, test } from "./fixtures.ts";
+import { asPage } from "./message-pages.ts";
 
 /**
  * 긴 대화에서 답을 받는 동안 이미 그린 메시지 줄을 다시 그리지 않는지 본다.
@@ -102,8 +103,8 @@ test("긴 대화에서 답을 받는 동안 이미 그린 메시지 줄을 다�
   const conversationId = conversationIdOf(page.url());
 
   // 저장된 이력을 긴 대화로 바꾸고, 답 스트림은 검사가 조각을 밀어 넣을 때까지 열어 둔다.
-  await page.route(`**/conversations/${conversationId}/messages`, (route) =>
-    route.fulfill({ json: history(conversationId) }),
+  await page.route(`**/conversations/${conversationId}/messages/page*`, (route) =>
+    route.fulfill({ json: asPage(history(conversationId)) }),
   );
   await installRenderCounter(page);
   await page.addInitScript((conversationId) => {

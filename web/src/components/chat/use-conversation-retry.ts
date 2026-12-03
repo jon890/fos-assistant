@@ -43,6 +43,7 @@ type Context = Pick<
     ConversationHistory,
     | "latestSlots"
     | "refreshMessages"
+    | "refreshAround"
     | "clearSelectedSlot"
     | "settleInterruptedStream"
   > &
@@ -70,6 +71,7 @@ export function useConversationRetry({
   conversationId,
   latestSlots,
   refreshMessages,
+  refreshAround,
   consumeTurnStream,
   clearSelectedSlot,
   settleInterruptedStream,
@@ -196,6 +198,9 @@ export function useConversationRetry({
     const answer = createPendingAnswer(setTurns, pendingId);
     const stream = { started: false, done: false, reportedError: false };
     const savedBefore = savedIdsOf(turns);
+    const deliveryLine = turns.find(
+      (turn) => turn.delivery?.id === deliveryId,
+    )?.id;
     /** 스트림이 끊겨 보는 창으로 넘어갔다. 보기가 입력창을 풀므로 끝낼 때 풀지 않는다. */
     let handedOff = false;
     /** 끊긴 turn 을 판단하며 이력을 이미 다시 읽었다. 실패 처리에서 한 번 더 읽지 않는다. */
@@ -311,6 +316,11 @@ export function useConversationRetry({
       }
       setDeliveryRetrying(false);
       void finishSentTurn(pendingId);
+      // 다시 전달을 누른 알림 줄이 끝부분 밖이면 그 줄만 다시 받아 실패 표시와 단추를 바꾼다(chat-paging 설계 DECISION11).
+      if (typeof deliveryLine === "number")
+        void refreshAround(conversationId, version, deliveryLine).catch(
+          () => {},
+        );
     }
   }
   return { regenerate, retryDeliveryTurn };
