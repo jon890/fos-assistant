@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,6 +64,74 @@ class ToolDetailRedactorTest {
         String detail = "0123456789abcdef0123456789abcdef " + "QWxhZGRpbjpvcGVuIHNlc2FtZVNlY3JldA==";
 
         assertThat(ToolDetailRedactor.redact(detail, false)).isEqualTo("[가림] [가림]");
+    }
+
+
+    @Test
+    @DisplayName("GitHub 주소 경로의 커밋 해시는 실행 기록과 승인 카드에 남긴다")
+    void preservesGithubCommitHashes() {
+        for (String host : List.of("github.com", "raw.githubusercontent.com", "gist.github.com", "api.github.com")) {
+            for (String sha : List.of("a1".repeat(20), "b2".repeat(32))) {
+                String url = "https://" + host + "/owner/repo/" + sha;
+                String readme = "![사용량](" + url + "/agent-usage.svg)";
+                assertThat(ToolDetailRedactor.redact(readme, false)).isEqualTo(readme);
+                assertThat(ToolDetailRedactor.hidesArguments(mapper.writeValueAsString(Map.of("body", readme))))
+                    .isFalse();
+                assertThat(ToolDetailRedactor.redact(url + "?view=1#image", false))
+                    .isEqualTo(url + "?view=1#image");
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("커밋 해시와 같은 값이라도 비밀 키나 GitHub 경로 밖에 있으면 가린다")
+    void hidesHexOutsideGithubCommitSegments() {
+        String sha = "a1".repeat(20);
+        String github = "https://github.com/owner/repo/" + sha;
+        for (String detail : List.of(
+            "https://github.com/owner/repo?token=" + sha,
+            "https://github.com/owner/repo?ref=" + sha,
+            "https://github.com/owner/repo#" + sha,
+            "https://example.com/owner/repo/" + sha,
+            "https://github.com.example.com/owner/repo/" + sha,
+            "https://github.com@example.com/owner/repo/" + sha,
+            "https://example.com/?ref=" + github,
+            "https://example.com/?ref=(" + github + ")",
+            github + ".svg",
+            "token=" + sha,
+            "token=" + github,
+            "Bearer " + github)) {
+            assertThat(ToolDetailRedactor.redact(detail, false)).as(detail).doesNotContain(sha);
+        }
+    }
+
+
+    @Test
+    @DisplayName("UUID 를 유지하는 승인 카드에서도 원문 주소의 경로 경계로 커밋 해시를 판정한다")
+    void checksCommitSegmentBoundariesBeforeProcessingUuids() {
+        String sha = "a1".repeat(20);
+        String repo = "https://github.com/owner/" + FIRST_ID;
+        String valid = mapper.writeValueAsString(Map.of("body", repo + "/" + sha));
+        String invalid = mapper.writeValueAsString(Map.of("body", repo + "/" + sha + SECOND_ID));
+
+        assertThat(ToolDetailRedactor.hidesArguments(valid)).isFalse();
+        assertThat(ToolDetailRedactor.hidesArguments(invalid)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("GitHub 커밋 해시가 섞인 글에서 JWT 와 뒤따르는 토큰을 원래 위치에서 가린다")
+    void redactsJwtAndFollowingTokensNearGithubCommitHash() {
+        String sha = "a1".repeat(20);
+        String url = "https://api.github.com/owner/repo/" + sha;
+        String jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature";
+        String detail = jwt + " " + url + "?ref=" + jwt + " ghp_example 끝";
+        String expected = "[가림] " + url + "?ref=[가림] [가림] 끝";
+
+        assertThat(ToolDetailRedactor.redact(detail, false)).isEqualTo(expected);
+        assertThat(ToolDetailRedactor.redactArguments(mapper.writeValueAsString(Map.of("body", detail))))
+            .isEqualTo(mapper.writeValueAsString(Map.of("body", expected)));
     }
 
 
