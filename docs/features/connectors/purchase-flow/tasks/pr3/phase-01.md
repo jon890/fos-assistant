@@ -1,10 +1,10 @@
-# Phase 01. 플러그인 prepare_offer 와 대시보드 준비 경로의 offer 갈래
+# Phase 01. 대시보드 준비 경로와 fos-ctx 의 카드 도구 갈래
 
 **Execution profile**: standard
 
 ## 목표
 
-네이버 쇼핑 플러그인이 판매처마다 상품 화면을 다시 읽어 상품 고르기 카드의 원문(`{v: 1}`)을 내고, 대시보드 plugin 이 준비 경로에서 그 도구를 부르고 모양을 검사한다.
+대시보드 plugin 이 준비 경로에서 선언의 카드 도구를 부르고 원문(`{v: 1}`)의 모양을 검사하며, fos-ctx 가 그 판정만 25초까지 기다린다. 플러그인의 `prepare_offer` 는 PR3b 다.
 
 **범위 외**: Control Plane 의 저장과 API(phase 2), 웹 카드(phase 3), 모델의 `prepare_checkout` 막기(PR4).
 
@@ -37,16 +37,6 @@ offer 원문의 모양(Java 와 Python 이 같은 사례 표 `test/resources/off
 
 ## 작업 항목
 
-### 1. `connectors/naver-shopping/src/offer.ts` 신규
-
-- `prepareOffer(env, input, deps)`. 입력 `{v: 1, title, sellers: [url](1~8), compare_url?, last_purchase?, defaults?}` 을 검사하고 판매처 주소마다 `productDetail` 로 읽어 위 모양으로 바꾼다. 가격비교 주소는 한 번 읽어 `others` 를 채운다.
-- 사람이 해야 하는 화면은 `prepareCheckout` 처럼 넘기기 칸 없는 오류로 끝낸다. 진단 줄은 `prepare_offer` 이름으로 남긴다.
-
-### 2. `connectors/naver-shopping/src/server.ts`, `assistant.json`
-
-- `prepare_offer` 도구를 등록하고(`readOnlyHint: true`) 선언에 `tools.prepare_offer`(READ, attended_only)와 `execution_guard.offer_tool` 을 더한다. 설명은 판매처를 비교한 뒤 카드를 띄울 때 부른다는 것과 입력 칸을 적는다.
-- 스킬(`connectors/naver-shopping/skills/**/SKILL.md`)에 비교 뒤 상품 고르기 카드를 띄운다는 줄을 더한다.
-
 ### 3. `hermes/plugins/dashboard-profile-api/connector_guard.py`, `connector_prepare.py`, `connector_run.py`, `connector_guard_validation.py`
 
 - `_guard_manifest` 가 `offer_tool` 키를 받는다(READ/none, 주문서 준비 선언에만, `prepare_tool` 과 다른 이름).
@@ -54,14 +44,12 @@ offer 원문의 모양(Java 와 Python 이 같은 사례 표 `test/resources/off
 
 ### 4. 테스트
 
-- `connectors/naver-shopping/tests/offer.test.ts` 신규: 가짜 탭으로 두 판매처와 가격비교 주소를 읽어 모양이 맞음, 바로 살 수 없는 판매처는 `others`, 잘못된 입력은 `NAVER_SHOPPING_INVALID_INPUT`.
 - `hermes/tests/test_connector_offer_validation.py` 신규: 사례 표의 통과와 거절 사례, `offer_tool` 선언 검사.
 - `test/resources/offer-snapshot-v1.json` 신규.
 
 ## 검증
 
 ```bash
-cd connectors/naver-shopping && bun run typecheck && bun run build && bun --no-env-file test tests/offer.test.ts tests/naver-shopping.test.ts
 python3 -m unittest discover -s hermes/tests -p 'test_connector_offer_validation.py'
 python3 -m unittest discover -s hermes/tests -p 'test_connector_guard_*.py'
 python3 -m unittest discover -s hermes/tests -p 'test_connector_checkout_validation.py'
@@ -71,16 +59,16 @@ python3 -m unittest discover -s hermes/tests -p 'test_connector_checkout_validat
 
 | 파일 | 변경 |
 |---|---|
-| `connectors/naver-shopping/src/offer.ts` | 신규 |
-| `connectors/naver-shopping/src/server.ts` | 수정 |
-| `connectors/naver-shopping/assistant.json` | 수정 |
-| `connectors/naver-shopping/skills/**` | 수정 |
-| `connectors/naver-shopping/tests/offer.test.ts` | 신규 |
-| `connectors/naver-shopping/CHANGELOG.md` | 수정 |
 | `hermes/plugins/dashboard-profile-api/connector_guard.py` | 수정 |
 | `hermes/plugins/dashboard-profile-api/connector_prepare.py` | 수정 |
 | `hermes/plugins/dashboard-profile-api/connector_run.py` | 수정 |
 | `hermes/plugins/dashboard-profile-api/connector_guard_validation.py` | 수정 |
 | `hermes/plugins/dashboard-profile-api/README.md` | 수정 |
+| `hermes/plugins/dashboard-profile-api/connector_state.py` | 수정 |
+| `hermes/plugins/dashboard-profile-api/connector_offer_validation.py` | 신규 |
+| `hermes/plugins/fos-ctx/connector_policy.py` | 수정 |
+| `hermes/plugins/fos-ctx/README.md` | 수정 |
+| `hermes/docs/hermes-contract.md` | 수정 |
+| `hermes/tests/test_fos_ctx.py` | 수정 |
 | `hermes/tests/test_connector_offer_validation.py` | 신규 |
 | `test/resources/offer-snapshot-v1.json` | 신규 |

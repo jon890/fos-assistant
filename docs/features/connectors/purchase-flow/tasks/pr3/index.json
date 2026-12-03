@@ -1,12 +1,17 @@
 {
   "name": "pr3",
-  "description": "공통 상품 고르기 카드(REQ3)와 취소(REQ6)",
-  "pr_scope": "플러그인의 prepare_offer 와 선언 offer_tool, 대시보드 준비 경로의 offer 갈래, Control Plane 의 product_offer 테이블과 connector.offer 하위 기능(만들기, 조회, 고르기, 취소), 웹의 서비스 이름을 모르는 상품 고르기 카드를 만든다. 판매처 단추는 지금의 주문서 승인 카드를 연다.",
+  "description": "공통 상품 고르기 카드의 서버 쪽(PR3a): 대시보드와 fos-ctx 의 카드 도구 갈래, Control Plane 의 product_offer 와 고르기, 취소",
+  "pr_scope": "대시보드 준비 경로의 카드 도구 갈래와 fos-ctx 의 카드 판정 대기, Control Plane 의 product_offer 테이블과 connector.offer 하위 기능(만들기, 조회, 고르기, 취소)을 만든다. 플러그인이 아직 카드 도구를 선언하지 않아 사용자에게 보이는 변화는 없다.",
   "deferred": [
+    {
+      "what": "PR3b: 네이버 쇼핑 플러그인의 prepare_offer 와 선언 offer_tool, 웹의 상품 고르기 카드(REQ3, REQ6 의 화면)",
+      "why": "운영 코드 상한(1500줄)을 넘어 코디네이터가 나누기로 정했다(2026-12-03). 배포 순서도 대시보드, Control Plane 다음이 묶음이다",
+      "after": "PR3a"
+    },
     {
       "what": "PR4: 판매처 단추 한 번이 구매 승인(REQ4, REQ8, REQ9)",
       "why": "돈이 걸린 한 번 승인을 따로 본다(스펙 DECISION7)",
-      "after": "PR1, PR3"
+      "after": "PR1, PR3b"
     },
     {
       "what": "PR5: 맡긴 일 카드의 진행 표시(REQ5)",
@@ -23,7 +28,7 @@
     "REQ3",
     "REQ6"
   ],
-  "total_phases": 3,
+  "total_phases": 2,
   "current_phase": 1,
   "phases": [
     {
@@ -37,15 +42,6 @@
     {
       "number": 2,
       "file": "phase-02.md",
-      "execution_profile": "standard",
-      "requirements": [
-        "REQ3",
-        "REQ6"
-      ]
-    },
-    {
-      "number": 3,
-      "file": "phase-03.md",
       "execution_profile": "standard",
       "requirements": [
         "REQ3",
