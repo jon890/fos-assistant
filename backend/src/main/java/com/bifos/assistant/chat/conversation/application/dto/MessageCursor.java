@@ -8,7 +8,7 @@ package com.bifos.assistant.chat.conversation.application.dto;
  */
 public record MessageCursor(Kind kind, Long id) {
 
-    /** 대화 전체다. 옛 이력 조회와 품질 평가가 쓴다. */
+    /** 대화 전체다. 품질 평가가 쓴다. */
     public static final MessageCursor ALL = new MessageCursor(Kind.ALL, null);
 
     /** 최근 단위 30개다. */
