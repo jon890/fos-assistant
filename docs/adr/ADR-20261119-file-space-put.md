@@ -1,4 +1,4 @@
-## ADR-20261119 / file-space-put: 에이전트가 「내 파일」 에 넣는 파일은 Control Plane 이 실행 공간과 대화 폴더에서 읽어 보관함에 넣는다
+## ADR-20261119 / file-space-put: 에이전트가 "내 파일" 에 넣는 파일은 Control Plane 이 실행 공간과 대화 폴더에서 읽어 보관함에 넣는다
 
 - **status**: `accepted`
 - Date: 2026-11-19

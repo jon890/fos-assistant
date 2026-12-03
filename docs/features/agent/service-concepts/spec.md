@@ -128,5 +128,5 @@ REQ17, REQ18 은 PR 마다 그 PR 이 더한 도구에 적용한다.
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION4, DECISION5, DECISION6, DECISION10, DECISION31, DECISION32 | domain-policy | 에이전트가 사용자의 서비스 데이터를 바로 바꾸는 범위와 승인 카드로 미루는 범위, 사람이 없는 실행에도 같게 여는 선택을 기술 설계가 새 ADR 로 남긴다. [ADR-085](../../../adr/ADR-085-매일-깨우기는-예약-작업을-다시-쓰고-다섯-칸-보고를-지금-화면에-올린다.md) 와 [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) 에 잇는다 | [`mcp.md`](../../platform/mcp/README.md) 의 도구 절, [`attention.md`](../../proactive/attention/README.md) 의 「제안 도구」 |
+| DECISION4, DECISION5, DECISION6, DECISION10, DECISION31, DECISION32 | domain-policy | 에이전트가 사용자의 서비스 데이터를 바로 바꾸는 범위와 승인 카드로 미루는 범위, 사람이 없는 실행에도 같게 여는 선택을 기술 설계가 새 ADR 로 남긴다. [ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md) 와 [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) 에 잇는다 | [`mcp.md`](../../platform/mcp/README.md) 의 도구 절, [`attention.md`](../../proactive/attention/README.md) 의 "제안 도구" |
 | DECISION11 | domain-policy | 실행 입력에는 개념의 이름만 두고 규칙은 도구 설명에 두는 선택을 기술 설계가 ADR 로 남길지 정한다 | [`answer-quality.md`](../../chat/answer-quality/README.md) 의 「지침」 |

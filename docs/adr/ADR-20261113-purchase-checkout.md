@@ -1,4 +1,4 @@
-## ADR-20261113 / purchase-checkout: 구매는 사용자 상한 안에서 매번 승인한 주문서까지만 채우고, 금융 승인 틀에 위험도 `PURCHASE` 로 얹는다
+## ADR-20261113 / purchase-checkout: 구매는 사용자 상한 안에서 매번 승인한 주문서까지만 채우고, 금융 승인 흐름을 위험도 `PURCHASE` 로 함께 쓴다
 
 - **status**: `accepted`
 - Date: 2026-11-13
