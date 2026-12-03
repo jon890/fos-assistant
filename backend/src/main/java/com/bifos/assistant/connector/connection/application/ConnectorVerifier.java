@@ -5,13 +5,14 @@ import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.browser.application.BrowserGatewayTokens;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorVerified;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
+import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
 import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.ListedTools;
 import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.VaultAccess;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import java.util.Map;
@@ -39,6 +40,7 @@ public class ConnectorVerifier {
     private final BrowserGatewayTokens tokens;
     private final ConnectorSecretStore secrets;
     private final ConnectionOAuth oauth;
+    private final ConnectorRelayProbe relay;
 
 
     /** 후보 값으로 확인한다. 실패하면 공통 어휘에 맞는 오류로 끝낸다. 표준 플러그인이면 받은 도구 목록을, 아니면 null 을 돌려준다. */
@@ -51,20 +53,6 @@ public class ConnectorVerifier {
             throw verified.failure();
         }
         return verified.listed();
-    }
-
-
-    /**
-     * 보관 파일의 값으로 확인한다. 값은 Control Plane 을 거치지 않는다. 실패는 오류로 돌려준다.
-     *
-     * @param oauth 단추 연결이면 확인 도구가 토큰을 받을 자리. 돌아온 흐름은 대기 자리, 이미 있는 연결은 본 자리다. 붙여 넣은 연결이면 null
-     */
-    public ConnectorVerified vault(long userId, ConnectorManifest manifest, String vault, VaultAccess oauth) {
-        if (manifest.schema() == ConnectorToolPolicies.STANDARD_SCHEMA) {
-            return listed(manifest, () -> connector.listToolsWithVault(manifest.id(), vault));
-        }
-        return called(manifest, () -> manifest.verifyTool() == null ? null
-            : callVault(userId, manifest, manifest.verifyTool(), vault, oauth));
     }
 
 
@@ -96,7 +84,27 @@ public class ConnectorVerifier {
             warn(STEP_TOOL_CALL, manifest.id(), ex);
             return new ConnectorVerified(ConnectorErrors.unavailable(), null);
         }
-        return stored(userId, manifest, values, usesOAuth ? oauth.tokenUrl(connectionId).orElse("") : null);
+        ConnectorVerified verified = stored(userId, manifest, values, usesOAuth ? oauth.tokenUrl(connectionId).orElse("") : null);
+        if (verified.failure() != null || !manifest.relayed()) {
+            return verified;
+        }
+        Optional<String> snapshot = relay.snapshot(manifest.id(), manifest.remoteServer(), values);
+        return snapshot.isEmpty() ? new ConnectorVerified(ConnectorErrors.unavailable(), null)
+            : new ConnectorVerified(null, verified.listed(), snapshot.get());
+    }
+
+
+    /**
+     * 칸 있는 원격 플러그인이면 후보 값으로 원격 서버의 마지막 목록을 받는다. Control Plane 중계가 값 없는 목록 요청을 거절당할 때 답할 것이다
+     * (docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). 그 밖의 플러그인은 null 이다.
+     *
+     * @throws com.bifos.assistant.shared.error.ApiException 원격 서버에 붙지 못했다. 중계도 붙지 못하므로 쓸 수 없는 값이다
+     */
+    String relayTools(ConnectorManifest manifest, Map<String, String> values) {
+        if (!manifest.relayed()) {
+            return null;
+        }
+        return relay.snapshot(manifest.id(), manifest.remoteServer(), values).orElseThrow(ConnectorErrors::unavailable);
     }
 
 
@@ -123,34 +131,21 @@ public class ConnectorVerifier {
 
 
     /**
-     * 실행 밖에서 그 연결의 값으로 도구 하나를 부른다. 암호문이 있으면 그 값과 통로 주소를 본문에 넣고, 아직 옮기지 않은 연결이면 보관 파일의
-     * 값이다(docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
+     * 실행 밖에서 그 연결의 값으로 도구 하나를 부른다. 암호문의 값과 통로 주소를 본문에 넣는다. 암호문이 없는 연결은 부르지 않는다. 보관 파일로
+     * 부르던 옛 갈래는 지웠다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
      */
     CallResult callStored(ConnectorConnection connection, ConnectorManifest manifest, String tool) {
         Optional<Map<String, String>> values = connection.valuesInBody() ? secrets.open(connection) : Optional.empty();
-        if (values.isPresent()) {
-            return connector.call(manifest.id(), tool, values.get(), ownerBrowser(connection.userId(), manifest), tokenUrl(connection));
+        if (values.isEmpty()) {
+            return CallResult.failure(ConnectorCallError.UNAVAILABLE);
         }
-        VaultAccess access = connection.fields().auth().usesOAuth() ? VaultAccess.CURRENT : null;
-        if (access != null) {
-            // 아직 옮기지 않은 단추 연결은 대시보드가 OAuth 파일의 본 연결 표식 주소를 넣는다. 그 표식이 이 호출 동안 토큰을 받게 연다(PR3 이 지운다).
-            oauth.runTokenUrl(connection.id());
-        }
-        return callVault(connection.userId(), manifest, tool, connection.vault(), access);
+        return connector.call(manifest.id(), tool, values.get(), ownerBrowser(connection.userId(), manifest), tokenUrl(connection));
     }
 
 
     /** 단추 연결이면 본 연결의 토큰 통로 주소다. 주소를 만들 수 없으면 빈 값이고, 붙여 넣은 연결이면 null 이다. */
     String tokenUrl(ConnectorConnection connection) {
         return connection.fields().auth().usesOAuth() ? oauth.tokenUrl(connection.id()).orElse("") : null;
-    }
-
-
-    private CallResult callVault(long userId, ConnectorManifest manifest, String tool, String vault, VaultAccess oauth) {
-        String address = ownerBrowser(userId, manifest);
-        return oauth == null
-            ? connector.callWithVault(manifest.id(), tool, vault, address)
-            : connector.callWithVault(manifest.id(), tool, vault, address, oauth);
     }
 
 
