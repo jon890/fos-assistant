@@ -365,3 +365,16 @@ class RemoteSecretsTest(SecretsFixture):
         (root / ".mcp.json").write_text(json.dumps(mcp), encoding="utf-8")
         self.assertEqual(self.plugin._connector_manifest(REMOTE)["fields"], [])
         self.assertEqual(self.remote_purge()[0], 400)
+
+    def test_export_refuses_to_choose_between_remote_copies(self):
+        """원격 사본이 profile 마다 다르면 어느 것도 고르지 않고 `unreadable` 이다(스펙 DECISION20)."""
+        self.make_profile("bob")
+        self.plugin._apply_template("bob")
+        config = self.load_config("bob")
+        config["platform_toolsets"]["api_server"] = ["delegation", "fos-assistant", "terminal"]
+        self.write_config("bob", config)
+        self.assertEqual(self.bind(REMOTE, "c3", profile="bob").status_code, 200)
+        bob_env = self.root / "bob/.env"
+        bob_env.write_text(bob_env.read_text(encoding="utf-8").replace(REMOTE_VALUE, "remote_9876"), encoding="utf-8")
+        (self.vault_dir / "c3.json").unlink()
+        self.assertEqual(self.export("c3", REMOTE, profiles=("alice", "bob")), (200, {"source": "unreadable"}))

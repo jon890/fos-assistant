@@ -35,6 +35,7 @@
 - 카탈로그의 원격 항목은 `remote: {url, headers: [{name, prefix, field}]}` 를 낸다. `field` 는 칸 `key` 다. Control Plane 이 값을 칸 key 로 갖고 있어 env 이름을 거치지 않는다. [ADR-043](../../../../backend/docs/adr/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 "Control Plane 은 서비스 주소를 모른다" 를 원격 플러그인에 한해 바꾼다
 - 원격 바인딩 설치는 `bind: {vault, relay_url}`, 원격 purge 는 `{vault, connector, relay_urls: {profile: 주소}, profiles}` 다. 중계 표식이 바인딩마다 달라 profile 마다 주소를 받는다. 원격 purge 의 `oauth_moved` 는 받고 무시한다
 - PR3a 뒤 export 는 원격 사본 정의 바인딩의 `.env` 사본을 `env` 로 준다. 지금 운영 중인 PR2 Control Plane 도 같은 답을 받아, 보관 파일도 암호문도 없이 사본만 남은 원격 연결을 감싸 쓰고 `READY` 로 돌린다(스펙 DECISION19, DECISION20)
+- 그렇게 옮겨진 원격 연결은 암호문이 생기고 `vault_stored` 가 거짓이라 옮기기 후보 조회(`ConnectorConnectionRepository.findMigrationCandidates`)에서 빠진다. 그래도 `.env` 사본은 남는다. PR3b 의 원격 옮기기 다시 열기(데이터 마이그레이션)는 해제하지 않은 원격 연결을 모두 다시 열어야 한다. 그래야 PR3c 앞의 "남은 대상 0" 이 원격 사본까지 센 값이 된다
 
 ## 요구사항 연결
 
