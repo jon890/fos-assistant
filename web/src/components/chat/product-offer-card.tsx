@@ -14,6 +14,7 @@ import {
   offerOpen,
   offerTotal,
   QUANTITY_MAX,
+  savedChoice,
   sellerUsable,
   unknownExtra,
   type OfferChoice,
@@ -65,7 +66,9 @@ export function ProductOfferCard({
 }) {
   const { snapshot } = offer;
   const id = useId();
-  const [choice, setChoice] = useState(() => initialChoice(snapshot));
+  const [picked, setPicked] = useState(() => initialChoice(snapshot));
+  // 이미 고른 카드는 서버에 적힌 값을 보인다. 다른 기기나 새로 연 화면에서도 같다.
+  const choice = savedChoice(offer) ?? picked;
   const [sending, setSending] = useState<"choose" | "cancel" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -165,7 +168,7 @@ export function ProductOfferCard({
           groups={groups}
           choice={choice}
           disabled={!open || sending !== null}
-          onChange={setChoice}
+          onChange={setPicked}
         />
         <OfferSellers
           offer={offer}

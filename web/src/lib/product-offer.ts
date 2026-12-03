@@ -157,6 +157,24 @@ export function initialChoice(snapshot: OfferSnapshot): {
   return { options, quantity: snapshot.defaults?.quantity ?? 1 };
 }
 
+/**
+ * 서버에 적힌 고른 값을 옵션 칸의 값으로 바꾼다. 고른 값의 옵션 글은 그 판매처 묶음 차례다. 고르지 않은 카드나 판매처 번호가
+ * 원문에 없으면 `null` 이다. 이미 고른 카드는 이 값을 보인다.
+ */
+export function savedChoice(
+  offer: ProductOffer,
+): { options: Record<string, string>; quantity: number } | null {
+  const chosen = offer.choice;
+  const seller = chosen ? offer.snapshot.sellers[chosen.seller] : undefined;
+  if (!chosen || !seller) return null;
+  const options: Record<string, string> = {};
+  seller.options.forEach((group, index) => {
+    const label = chosen.options[index];
+    if (label !== undefined) options[group.name] = label;
+  });
+  return { options, quantity: chosen.quantity };
+}
+
 /** 고른 값 가운데 추가 금액을 읽지 못한 값이 있는가. 카드가 「주문서에서 확인돼요」 를 보인다. */
 export function unknownExtra(
   seller: OfferSeller,

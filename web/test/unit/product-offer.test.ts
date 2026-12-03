@@ -6,6 +6,7 @@ import {
   offerGroups,
   offerOpen,
   offerTotal,
+  savedChoice,
   unknownExtra,
   type OfferSeller,
   type OfferSnapshot,
@@ -122,5 +123,29 @@ test("열린 카드도 수명이 지나면 누를 수 없다", () => {
   assert.equal(
     offerOpen({ ...offer, status: "CANCELLED" }, Date.parse("2026-12-04T10:00:00Z")),
     false,
+  );
+});
+
+test("이미 고른 카드는 서버에 적힌 판매처 묶음 차례의 옵션과 수량을 보인다", () => {
+  const snapshot = {
+    sellers: [
+      seller("https://a.example/1", [
+        { name: "맛", values: [value("담백"), value("달콤")] },
+        { name: "용량", values: [value("190ml"), value("950ml")] },
+      ]),
+    ],
+  } as OfferSnapshot;
+  const chosen = {
+    snapshot,
+    choice: { seller: 0, store: "가게", options: ["달콤", "950ml"], quantity: 3, total_krw: 1 },
+  } as ProductOffer;
+  assert.deepEqual(savedChoice(chosen), {
+    options: { 맛: "달콤", 용량: "950ml" },
+    quantity: 3,
+  });
+  assert.equal(savedChoice({ ...chosen, choice: null }), null);
+  assert.equal(
+    savedChoice({ ...chosen, choice: { ...chosen.choice!, seller: 5 } }),
+    null,
   );
 });
