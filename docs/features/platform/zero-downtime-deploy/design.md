@@ -95,8 +95,8 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 
 | 요청 | 받는 것 | 답 |
 | --- | --- | --- |
-| `POST /internal/ops/deploy-intake/pause` | 강제 표시(선택) | 받지 않기 번호와 상태. 이미 켜져 있으면 같은 번호를 돌려준다 |
-| `GET /internal/ops/deploy-intake/{pauseId}` | | 상태 `WAITING`(끊길 일 종류별 수와 남은 시간), `DRAINED`, `ABORTED`, `RELEASED` 가운데 하나 |
+| `POST /internal/ops/deploy-intake/pause` | 강제 표시(선택) | 받지 않기 번호와 상태. 이미 켜져 있으면 같은 번호의 지금 상태를 돌려주고 강제 표시는 보지 않는다. 기다리는 중인 줄에 강제 배포를 하려면 그 번호를 풀고 다시 켠다 |
+| `GET /internal/ops/deploy-intake/{pauseId}` | | 상태 `WAITING`(끊길 일 종류별 수와 남은 시간), `DRAINED`, `ABORTED`, `RELEASED` 가운데 하나. 15분 저절로 풀림으로 닫힌 줄도 `RELEASED` 로 답한다. 배포 쪽에는 둘 다 다시 받는 중이라는 뜻이고, 저절로 풀렸는지는 `deploy_pause.close_reason` 과 관리자 알림이 남긴다 |
 | `POST /internal/ops/deploy-intake/{pauseId}/release` | | 풀었음. 이미 닫힌 번호도 성공으로 답한다. 지난 번호를 받으면 지금 열린 다른 줄은 닫지 않는다 |
 
 조회(`GET`)는 읽기만 하지 않는다. 끊길 일 0 을 처음 확인하면 `DRAINED` 로, 기다리는 중에 3분이 지났으면 `ABORTED` 로 그 줄을 바꾼다. 이미 `DRAINED` 인 줄은 3분이 지나도 `DRAINED` 로 답한다. 배포 쪽은 `DRAINED` 를 받은 뒤에만 재시작하고 `ABORTED` 를 받으면 재시작하지 않는다(스펙 REQ5, REQ6). 조회가 끊길 일 0 을 처음 확인하는 순간 서버가 `DRAINED` 로 바꾼다. 일정은 `DRAINED` 로 바꾸지 않는다. 답을 받은 배포가 있어야 이어지는 실행을 미루는 뜻이 있기 때문이다(스펙 DECISION9).
