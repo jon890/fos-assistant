@@ -75,7 +75,7 @@ export function ConversationSessionView({
   agentLocked,
   agentMissing,
   currentAgent,
-  startScreen,
+  startScreen: emptyStart,
   skillCommandsEnabled,
   skillNames,
   skillDescriptions,
@@ -114,6 +114,8 @@ export function ConversationSessionView({
     liveExecutionId: executionId,
     paging,
   });
+  // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
+  const startScreen = emptyStart && !todo.messageCards.looseCards.some(Boolean);
 
   if (notFound) {
     return (

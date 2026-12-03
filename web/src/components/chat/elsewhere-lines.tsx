@@ -15,7 +15,7 @@ export function ElsewhereLines({ lines }: { lines: ElsewhereWaiting[] }) {
   return (
     <div
       data-testid="elsewhere-lines"
-      className="flex min-w-0 flex-col items-center gap-1.5 px-4"
+      className="flex min-w-0 flex-col items-center gap-1.5 px-4 pt-3"
     >
       {lines.map((line) => (
         <Link

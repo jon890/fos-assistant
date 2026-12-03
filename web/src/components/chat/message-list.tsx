@@ -186,7 +186,9 @@ export function MessageList({
             !sending &&
             !activity &&
             !outgoing &&
-            queuedItems.length === 0 ? (
+            queuedItems.length === 0 &&
+            // 답이 아직 없는 대화에도 대화 맨 아래 카드(다른 대화 줄, 할 일 제안)는 보인다(chat-flow-only spec REQ3).
+            !looseCards?.some(Boolean) ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
               무엇이든 물어보세요.
             </p>

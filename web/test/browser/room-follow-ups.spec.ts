@@ -243,7 +243,13 @@ async function routeElsewhere(
 
 /** 그 사람의 보관함 대화를 만든다 */
 async function archived(page: Page): Promise<string> {
-  return seedArchived(`지난 쇼핑 ${Date.now()}`, { email: roomEmails.get(page)! });
+  // 새로 더한 사람은 공통 fixture 의 에이전트를 읽지 못한다. 그 사람이 읽을 수 있는 에이전트로 만든다.
+  const agents = (await (await page.request.get("/api/agents")).json()) as { code: string }[];
+  expect(agents.length).toBeGreaterThan(0);
+  return seedArchived(`지난 쇼핑 ${Date.now()}`, {
+    agentCode: agents[0].code,
+    email: roomEmails.get(page)!,
+  });
 }
 
 test("다른 대화에서 기다리는 승인과 넘기기는 기본 대화 맨 아래 한 줄로 보이고, 누르면 그 보관함 대화의 카드로 가서 처리한다", async ({
