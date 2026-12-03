@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
+import com.bifos.assistant.connector.connection.domain.ConnectionValuesStored;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
@@ -15,12 +16,16 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * 대화의 연결 카드가 읽는 플러그인 선언과 연결 상태다({@code docs/features/browser/in-chat-login/design.md} 의 「PR5 연결 칸을 대화에서 받기」).
@@ -36,6 +41,8 @@ public class HandoffConnections {
     private final ConnectorCatalogCache catalog;
     private final ConnectionOAuth oauth;
     private final ConnectorConnectionRepository connections;
+    /** 사용자와 플러그인마다 마지막으로 값을 저장한 시각이다. 사용자 수와 플러그인 수의 곱을 넘지 않는다. */
+    private final Map<String, Instant> lastStored = new ConcurrentHashMap<>();
 
 
     /** 카드의 지금 내용이다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
@@ -60,11 +67,29 @@ public class HandoffConnections {
 
 
     /**
-     * 카드가 뜬 뒤 값을 저장해 확인을 통과했는가. 붙여 넣기 등록과 단추 연결의 돌아오기는 모두 확인을 통과한 뒤 확인 시각을 적는다. 연결 칸이 선택인 플러그인은
-     * 카드가 뜰 때 이미 {@code READY} 라 상태만으로는 저장했는지 알 수 없다.
+     * 카드가 뜬 뒤 값을 저장했는가. 붙여 넣기 등록과 단추 연결의 돌아오기가 낸 저장 사건({@link ConnectionValuesStored})을 JVM 메모리에 두고 본다.
+     * 「연결 다시 확인」 은 확인 시각만 바꾸므로 보지 않는다. 연결 칸이 선택인 플러그인은 칸이 빈 채 확인이 통과한다. Control Plane 이 다시 뜨면 메모리가
+     * 비므로, 칸 값이나 비밀 앞부분이 바뀐 시각(설정을 바꾼 시각)도 함께 본다.
      */
-    private static boolean savedSince(ConnectorConnection connection, Instant handoffAt) {
-        return connection.status() == ConnectionStatus.READY && connection.checkedAt() != null && connection.checkedAt().isAfter(handoffAt);
+    private boolean savedSince(ConnectorConnection connection, Instant handoffAt) {
+        if (connection.status() != ConnectionStatus.READY) {
+            return false;
+        }
+        Instant stored = lastStored.get(key(connection.userId(), connection.connectorId()));
+        Instant changed = connection.settingsChangedAt();
+        return stored != null && stored.isAfter(handoffAt) || changed != null && changed.isAfter(handoffAt);
+    }
+
+
+    /** 값을 저장한 시각을 기억한다. 저장이 되돌려지면 사건이 오지 않는다. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onStored(ConnectionValuesStored event) {
+        lastStored.merge(key(event.userId(), event.connectorId()), event.at(), (before, after) -> after.isAfter(before) ? after : before);
+    }
+
+
+    private static String key(Long userId, String connectorId) {
+        return userId + "/" + connectorId;
     }
 
 

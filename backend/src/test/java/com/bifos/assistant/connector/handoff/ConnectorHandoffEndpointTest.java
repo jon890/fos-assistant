@@ -29,6 +29,8 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseRequest;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
@@ -138,6 +140,9 @@ class ConnectorHandoffEndpointTest {
 
     @Autowired
     SavedLogins savedLogins;
+
+    @Autowired
+    ConnectorConnectionRepository connectionRows;
 
     @Autowired
     TrackingBackgroundTasks backgroundTasks;
@@ -331,9 +336,15 @@ class ConnectorHandoffEndpointTest {
         assertThatThrownBy(() -> controller.connection(other.publicId(), card.handoffId()))
             .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
 
-        // 등록 확인을 통과하면 확인 시각이 카드보다 뒤다
+        // 「연결 다시 확인」 은 확인 시각만 바꾼다. 칸이 선택이라 값 없이도 통과하므로 저장으로 보지 않는다
         jdbc.update("UPDATE connector_connection SET checked_at = ? WHERE connector_id = 'demo-token'",
             Timestamp.from(clock.instant().plusSeconds(5)));
+        assertThat(controller.connection(conversation.publicId(), card.handoffId()).saved()).isFalse();
+
+        // 등록이나 단추 연결의 돌아오기는 값을 저장하며 저장 사건을 낸다. 같은 값이어도 저장으로 본다
+        ConnectorConnection stored = connectionRows.findByUserIdAndConnectorId(owner.id(), "demo-token").orElseThrow();
+        stored.connected(stored.fields(), clock.instant().plusSeconds(6), false);
+        connectionRows.save(stored);
         assertThat(controller.connection(conversation.publicId(), card.handoffId()).saved()).isTrue();
         // 이 대화는 기본 대화가 아니라 읽기 전용이므로 서버가 연결을 마쳤다는 글로 이어 간다
         assertThat(controller.close(conversation.publicId(), card.handoffId(), new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())

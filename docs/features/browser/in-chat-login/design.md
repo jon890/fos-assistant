@@ -303,7 +303,8 @@ fos-ctx 가 먼저 끊어 응답을 쓰지 못한 것은 Control Plane 이 알�
 - 확인이 실패하면 카드에 지금 연결 화면과 같은 오류 문구를 보이고 칸을 다시 받는다
 - 카드 API 의 응답은 `{connectorId, connectorTitle, status, saved, available, oauth: {provider, ready, fields}, fields}` 다. 칸마다 `guideUrl`, `guideText` 가 있다. 연결 값과 비밀 앞부분은 없다(2026-12-03 구현에서 정함)
 - 칸 선언의 "만드는 방법" 은 `assistant.json` 의 `fields[].guide`(`{url, text}`)다. 주소가 `https://` 가 아니거나 글이 비었거나 200자를 넘으면 Control Plane 이 그 칸의 방법만 버린다
-- 카드는 `saved` 가 참일 때만 닫는다. `saved` 는 연결이 `READY` 이고 확인 시각이 넘기기 시각보다 뒤일 때다. 커리어의 `github_token` 처럼 연결 칸이 선택인 플러그인은 카드가 뜰 때 이미 연결돼 있어 상태만으로는 저장했는지 알 수 없다
+- 카드는 `saved` 가 참일 때만 닫는다. `saved` 는 연결이 `READY` 이고, 넘기기 시각 뒤에 붙여 넣기 등록이나 단추 연결의 돌아오기가 값을 저장했을 때다. 연결 엔티티가 저장할 때 내는 사건(`ConnectionValuesStored`)을 `HandoffConnections` 가 JVM 메모리에 두고 보며, Control Plane 이 다시 뜬 뒤에는 설정을 바꾼 시각(`settings_changed_at`)으로 본다. "연결 다시 확인" 은 확인 시각만 바꾸므로 세지 않는다. 커리어의 `github_token` 처럼 연결 칸이 선택인 플러그인은 카드가 뜰 때 이미 연결돼 있고 값 없이도 확인이 통과한다
+- 저장 뒤 카드 닫기가 실패하면(읽기 전용 대화의 이어 가기가 바빠 거절됨 등) 카드는 저절로 다시 닫지 않고 오류와 "다 했어요" 를 보인다
 - 연결 넘기기는 같은 도구의 다음 성공으로만 닫는다(`ConnectorHandoffs.onPluginCallEnded`). 연결 칸을 쓰지 않는 같은 플러그인의 다른 도구는 연결 없이도 성공해, 그 성공으로 닫으면 저장 없이 카드가 사라진다
 - 단추 연결은 누르는 순간 빈 새 창을 열고 `oauth/start` 의 주소로 보낸다. 새 창을 연 때만 이 기기의 저장소에 "카드에서 시작" 을 15분 기억한다. 돌아오는 화면은 그 기억이 있으면 연결 화면으로 가지 않고 `BroadcastChannel` 로 플러그인 번호와 결과만 알린 뒤 창을 닫는다. 서비스 화면을 거치며 `window.opener` 가 끊길 수 있어 opener 에 기대지 않는다. 카드는 알림을 받거나 창이 다시 보이면 카드 API 를 다시 읽는다
 - 선택지 칸이 있거나 카탈로그에서 빠진 플러그인은 칸 대신 "외부 서비스 연결" 화면으로 보낸다. 선택지 칸은 연결 화면의 부품이 맡는다
