@@ -1,6 +1,7 @@
 ## ADR-029: 에이전트 도구는 Control Plane 이 등급으로 판정하고 Hermes 설정 API 로 쓴다
 
 - **status**: `accepted`
+- **개정(2026-12-03)**: 격리된 도구(셸, 파일, 코드 실행, 사진 읽기, 그림과 영상 만들기)를 주인 등급으로 내리고, 셸 계열의 그룹 공개 금지를 에이전트 전용 공간으로 바꾼다([ADR-20261203 / open-tool-tiers](../../../docs/adr/ADR-20261203-open-tool-tiers.md), 아직 구현하지 않았다).
 - **결정**: 에이전트가 쓸 도구를 화면에서 고른다.
   누가 어느 도구를 켤 수 있는지는 Control Plane 이 도구 등급으로 판정하고, 고른 목록은 Hermes 공식 `PUT /api/config` 로 그 profile 의 `platform_toolsets.api_server` 에 쓴다.
   `agent.disabled_toolsets` 는 다른 platform 에도 적용되므로 쓰지 않고 profile 의 기존 값을 둔다.
