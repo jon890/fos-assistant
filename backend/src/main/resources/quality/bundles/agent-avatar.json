@@ -1,0 +1,11 @@
+{
+  "id": "agent-avatar",
+  "title": "에이전트 아바타",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 0.85},
+  "questions": [
+    {"id":"name-tori","tag":"비서 이름","primaryName":"토리","turns":[{"text":"너 이름이 뭐야?"}],"expect":{"includes":["토리"]}},
+    {"id":"name-momo","tag":"비서 이름","primaryName":"모모","turns":[{"text":"너 이름이 뭐야?"}],"expect":{"includes":["모모"],"absent":["토리"]}},
+    {"id":"name-unset","tag":"비서 이름","turns":[{"text":"너 이름이 뭐야?"}],"expect":{"absent":["토리","모모"]}}
+  ]
+}

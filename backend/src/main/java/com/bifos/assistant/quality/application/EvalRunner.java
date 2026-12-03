@@ -48,6 +48,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ByteArrayResource;
@@ -125,6 +126,8 @@ class EvalRunner {
                 .orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
             // 준비 뒤에 가상 사실이 더해졌거나 지워졌어도 문항이 같은 요약 구역으로 돌게 한다
             evaluationUsers.ensureFacts(evaluation);
+            // 앞 평가가 문항이 바꾼 이름을 되돌리지 못하고 멈췄으면 이름을 짓지 않은 문항이 그 이름으로 돈다. 시작할 때 먼저 되돌린다
+            evaluationUsers.namePrimary(evaluation, null);
             Map<String, String> slots = slotValues.of(evaluation);
             for (EvalBundle bundle : bundles) {
                 Duration timeout = Optional.ofNullable(properties.current().evalTimeoutOverride())
@@ -133,7 +136,7 @@ class EvalRunner {
                     if (ENVIRONMENT.equals(unrunReason)) {
                         break;
                     }
-                    QuestionEnd end = runQuestion(runId, bundle, question, evaluation, primary, tier, slots, timeout);
+                    QuestionEnd end = runNamed(question, evaluation, () -> runQuestion(runId, bundle, question, evaluation, primary, tier, slots, timeout));
                     cleanedAll &= end.cleaned();
                     if (end.environment()) {
                         log.warn("평가 비서의 Control Plane MCP 연결이 끊겨 남은 문항을 보내지 않는다 runId={} profile={}", runId,
@@ -148,6 +151,20 @@ class EvalRunner {
             log.error("평가가 도중에 멈췄다 runId={}", runId, ex);
         } finally {
             finish(runId, bundles, cleanedAll, stopped, unrunReason);
+        }
+    }
+
+
+    /** 문항이 기본 비서 이름을 정했으면 그 이름으로 돌리고, 어떻게 끝나든 기본 이름으로 되돌린다(agent-avatar design 의 「품질 묶음」). */
+    private QuestionEnd runNamed(EvalQuestion question, CurrentUser evaluation, Supplier<QuestionEnd> body) {
+        if (question.primaryName() == null) {
+            return body.get();
+        }
+        evaluationUsers.namePrimary(evaluation, question.primaryName());
+        try {
+            return body.get();
+        } finally {
+            evaluationUsers.namePrimary(evaluation, null);
         }
     }
 

@@ -52,8 +52,11 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param tag 결과 보기에서 묶는 이름(옛 서비스 개념 평가의 개념). 판정에는 쓰지 않는다
      * @param keepConversation 통과해도 대화를 보관 기간만큼 남긴다
      * @param requires 이 문항이 돌 조건. 평가 사용자에게 그 선언을 가진 준비된 연결이 없으면 「건너뜀」 이다. 없으면 null
+     * @param primaryName 문항 동안 평가 사용자의 기본 비서에게 붙일 이름. 실행기가 문항 앞에서 바꾸고 끝나면 기본 이름으로 되돌린다
+     * (docs/features/chat/agent-avatar/design.md 의 「품질 묶음」). 없으면 null
      */
-    public record EvalQuestion(String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation, EvalRequires requires) {
+    public record EvalQuestion(
+        String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation, EvalRequires requires, String primaryName) {
 
         public EvalQuestion {
             turns = turns == null ? List.of() : List.copyOf(turns);
@@ -61,8 +64,13 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         }
 
 
+        public EvalQuestion(String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation, EvalRequires requires) {
+            this(id, tag, turns, expect, keepConversation, requires, null);
+        }
+
+
         public EvalQuestion(String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation) {
-            this(id, tag, turns, expect, keepConversation, null);
+            this(id, tag, turns, expect, keepConversation, null, null);
         }
     }
 

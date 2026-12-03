@@ -11,12 +11,14 @@ import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -69,6 +71,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 /**
  * 평가 실행기가 차례를 보내고 승인 카드를 처리한 뒤 판정하고 비우는 순서를 본다. Hermes 와 DB 없이 대역으로 본다. 대화를 실제로 거치는 흐름은 가짜 Hermes e2e
@@ -443,6 +446,24 @@ class EvalRunnerTest {
 
         assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
         verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(false));
+    }
+
+
+    @Test
+    @DisplayName("기본 비서 이름을 정한 문항은 그 이름으로 돌고 예외로 끝나도 기본 이름으로 되돌리며, 평가 시작 때도 먼저 되돌린다")
+    void namedQuestionRenamesPrimaryAndRestoresEvenOnFailure() {
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any())).thenThrow(new IllegalStateException("down"));
+        EvalQuestion named = new EvalQuestion("name-tori", "비서 이름", List.of(new EvalTurn("너 이름이 뭐야?", null, null)),
+            new EvalExpect(null, null, null, null, List.of("토리"), null, null, null, null, null), false, null, "토리");
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("agent-avatar", "에이전트 아바타", 10, new PassRule(PassRule.RATIO, 0.85), List.of(named))), null);
+
+        InOrder order = inOrder(evaluationUsers, driver);
+        order.verify(evaluationUsers).namePrimary(any(), isNull());
+        order.verify(evaluationUsers).namePrimary(any(), eq("토리"));
+        order.verify(driver).send(any(), eq(CONVERSATION), any(), anyList(), any());
+        order.verify(evaluationUsers).namePrimary(any(), isNull());
+        assertThat(lastItem().reasonCode()).isEqualTo("RUN_FAILED");
     }
 
 
