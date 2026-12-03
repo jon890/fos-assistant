@@ -4,6 +4,7 @@ import { clickAndWaitForResponse } from "./helpers.ts";
 
 const AGENT_CODE = "browser";
 const STARTED_NOTICE = "살펴보는 중이에요. 끝나면 기본 대화에 남겨요";
+const DONE_NOTICE = "살펴봤어요. 알릴 것이 있으면 기본 대화에 남겼어요";
 /** 살펴보기는 가짜 Hermes 로 돌아도 화면이 상태를 5초마다 다시 읽으므로 끝을 기다리는 단언에 여유를 준다. */
 const CHECK_DONE_TIMEOUT = 30_000;
 
@@ -39,11 +40,19 @@ async function startAndAwaitEnd(page: Page) {
   );
   await check.getByRole("button", { name: "지금 살펴보기" }).click();
   await reloaded;
-  await expect(check.getByText(STARTED_NOTICE)).toBeVisible();
+  // 가짜 Hermes 가 빨리 끝내면 처음 다시 읽을 때 이미 끝나 있으므로 두 안내 가운데 하나가 보인다
+  await expect(
+    check.getByRole("status").filter({ hasText: /살펴보는 중이에요|살펴봤어요/ }),
+  ).toBeVisible();
   await expect(check.getByText(/^마지막 살펴보기/)).not.toContainText(
     "지금 살펴보는 중이에요",
     { timeout: CHECK_DONE_TIMEOUT },
   );
+  await expect(check.getByText(DONE_NOTICE), "끝나면 끝났다는 안내로 바뀐다").toBeVisible();
+  await expect(
+    check.getByText(STARTED_NOTICE),
+    "끝난 뒤에는 도는 중 안내가 남지 않는다",
+  ).toHaveCount(0);
 }
 
 /** 기본 대화에 남은 살펴보기 요약 줄의 제목들이다. */
