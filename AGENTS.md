@@ -234,7 +234,7 @@ Codex 배지를 달지 못하는 리뷰어는 지적 첫 줄을 등급 표시로
 | 기존 위반과 기준 갱신 | rule-34, rule-45 |
 | 공개 정보와 권한 | rule-46, rule-47, rule-48, rule-49 |
 | 스키마와 MySQL 쿼리 | rule-50, rule-51 |
-| 용어·주석·문서 수명 | rule-52, rule-53 |
+| 용어·주석·문서 수명과 버전 표기 | rule-52, rule-53, rule-91 |
 | 서버 HTTP와 테스트 설정 | rule-54 |
 | 브라우저 API 경계 | rule-55 |
 | 테마·외부 본문·화면 문구 | rule-56, rule-57, rule-58 |

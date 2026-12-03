@@ -111,3 +111,4 @@
 | [rule-88](rule-88.md) | runtime은 hermes에 의존하지 않는다. | [RUNTIME_DOES_NOT_KNOW_HERMES](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-89](rule-89.md) | hermes 밖은 Hermes의 실행 port와 실행 타입에 의존하지 않는다. | [ONLY_HERMES_USES_HERMES_RUN_TYPES](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
 | [rule-90](rule-90.md) | acp 밖은 ACP 구현에 의존하지 않는다. | [ONLY_ACP_USES_ACP](../../backend/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java) |
+| [rule-91](rule-91.md) | 지금 동작 문서와 에이전트 지침은 프레임워크와 런타임 버전을 적지 않고 빌드 파일을 가리킨다. | [문서 버전 표기](../../test/repo/doc-versions.test.ts), [리뷰](../../AGENTS.md) |
