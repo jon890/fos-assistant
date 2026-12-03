@@ -272,10 +272,10 @@ class ConversationPublicIdTest {
         CurrentUser dad = member("public-dad");
         UUID id = started(dad);
 
-        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", id))
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages/page", id))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[0].content").value("첫 질문"));
+            .andExpect(jsonPath("$.messages.length()").value(2))
+            .andExpect(jsonPath("$.messages[0].content").value("첫 질문"));
         mvc.perform(patch("/api/v1/chat/conversations/{id}", id)
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"title\":\"새 이름\"}"))
@@ -284,7 +284,7 @@ class ConversationPublicIdTest {
         mvc.perform(delete("/api/v1/chat/conversations/{id}", id)).andExpect(status().isNoContent());
 
         assertThat(stored(id).deletedAt()).isNotNull();
-        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", id))
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages/page", id))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value(ErrorCode.CONVERSATION_NOT_FOUND.name()));
     }
@@ -298,7 +298,7 @@ class ConversationPublicIdTest {
         UUID id = started(dad);
         signedIn(kid);
 
-        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", id))
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages/page", id))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value(ErrorCode.CONVERSATION_NOT_FOUND.name()));
         mvc.perform(delete("/api/v1/chat/conversations/{id}", id))
@@ -313,7 +313,7 @@ class ConversationPublicIdTest {
     void malformedIdIsInputError() throws Exception {
         signedIn(member("public-dad"));
 
-        mvc.perform(get("/api/v1/chat/conversations/abc/messages"))
+        mvc.perform(get("/api/v1/chat/conversations/abc/messages/page"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value(ErrorCode.VALIDATION_FAILED.name()));
     }

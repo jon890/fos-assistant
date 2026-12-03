@@ -67,7 +67,7 @@ class SourceReadMessagesTest {
         set(system, "id", 12L);
         when(currentUser.require()).thenReturn(user);
         when(access.requireOwnId(user, conversationId)).thenReturn(4L);
-        when(chat.history(user, 4L, MessageCursor.ALL)).thenReturn(new MessageSlice(List.of(userMessage, assistant, system), false, false));
+        when(chat.history(user, 4L, MessageCursor.LATEST)).thenReturn(new MessageSlice(List.of(userMessage, assistant, system), false, false));
         when(chat.executionIdsHavingChildren(any())).thenReturn(Set.of());
         when(chat.switchedLabels(any(), any())).thenReturn(Map.of());
         when(chat.activitySummaries(any())).thenReturn(Map.of());
@@ -78,7 +78,7 @@ class SourceReadMessagesTest {
         SourceReadSummary missing = new SourceReadSummary(0, List.of(), 0, false, List.of());
         when(sourceReads.of(List.of(userMessage, assistant, system))).thenReturn(Map.of(11L, missing));
 
-        List<MessageView> result = controller.messages(conversationId);
+        List<MessageView> result = controller.page(conversationId, null, null, null, null).messages();
 
         assertThat(result).extracting(MessageView::sourceReads).containsExactly(null, missing, null);
     }
@@ -92,7 +92,7 @@ class SourceReadMessagesTest {
         when(access.requireOwnId(user, conversationId))
             .thenThrow(new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "missing"));
 
-        assertThatThrownBy(() -> controller.messages(conversationId)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> controller.page(conversationId, null, null, null, null).messages()).isInstanceOf(ApiException.class);
 
         verify(sourceReads, never()).of(any());
     }

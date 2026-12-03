@@ -226,9 +226,9 @@ class ConversationMissingAgentTest {
         UUID id = conversationOf(gone.id(), "행이 없는 대화");
         agents.deleteById(gone.id());
 
-        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", id))
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages/page", id))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.length()").value(0));
+            .andExpect(jsonPath("$.messages.length()").value(0));
     }
 
 

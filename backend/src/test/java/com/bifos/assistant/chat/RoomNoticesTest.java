@@ -187,20 +187,20 @@ class RoomNoticesTest {
             assertThat(line.notificationId()).isNotNull();
         });
 
-        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", room.publicId()))
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages/page", room.publicId()))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].notice.kind").value("CONNECTOR_RECONNECT_REQUIRED"))
-            .andExpect(jsonPath("$[0].notice.targetType").value("CONNECTIONS"))
-            .andExpect(jsonPath("$[1].notice.targetType").value("TASK"))
-            .andExpect(jsonPath("$[1].notice.targetId").value(task.toString()));
+            .andExpect(jsonPath("$.messages[0].notice.kind").value("CONNECTOR_RECONNECT_REQUIRED"))
+            .andExpect(jsonPath("$.messages[0].notice.targetType").value("CONNECTIONS"))
+            .andExpect(jsonPath("$.messages[1].notice.targetType").value("TASK"))
+            .andExpect(jsonPath("$.messages[1].notice.targetId").value(task.toString()));
 
         // 알림이 보관 기간으로 지워져도 그 줄은 알림 줄로 남고 갈 곳만 빈다
         notifications.deleteById(lines.getFirst().notificationId());
-        mvc.perform(get("/api/v1/chat/conversations/{id}/messages", room.publicId()))
+        mvc.perform(get("/api/v1/chat/conversations/{id}/messages/page", room.publicId()))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].notice").exists())
-            .andExpect(jsonPath("$[0].notice.kind").doesNotExist())
-            .andExpect(jsonPath("$[1].notice.kind").value("TASK_FAILED"));
+            .andExpect(jsonPath("$.messages[0].notice").exists())
+            .andExpect(jsonPath("$.messages[0].notice.kind").doesNotExist())
+            .andExpect(jsonPath("$.messages[1].notice.kind").value("TASK_FAILED"));
     }
 
 
