@@ -33,7 +33,7 @@ import org.springframework.stereotype.Service;
 /**
  * 묶음 평가를 시작하고 읽는다(docs/features/admin/agent-quality/design.md 의 「평가 실행 API」). 관리자인지는 부르는 쪽이 먼저 확인한다.
  *
- * <p>그룹에 도는 평가는 하나다. 도는 평가가 있으면 새로 만들지 않고 그 줄을 돌려준다.
+ * <p>설치 전체에서 실행 슬롯을 쥔 평가나 시나리오는 하나다. 같은 그룹의 도는 평가가 있으면 새로 만들지 않고 그 줄을 돌려준다.
  */
 @Service
 @RequiredArgsConstructor
@@ -45,6 +45,7 @@ public class EvalService {
     private final EvalBundles bundles;
     private final EvalRuns runs;
     private final EvalRunner runner;
+    private final EvalCleaner cleaner;
     private final QualityRunRepository rows;
     private final ModelTierService modelTiers;
     private final ChatService chat;
@@ -63,7 +64,7 @@ public class EvalService {
      * @param bundleIds 고른 묶음. 비면 전체
      * @param tier 고른 모델 단계. 없으면 평가 사용자에게 걸리는 기본 단계(사용자 기본, 없으면 그룹 기본)를 풀어 결과에 적는다
      * @throws ApiException 평가 사용자가 없으면 {@code EVALUATION_USER_MISSING}, 기본 에이전트가 없으면 {@code EVALUATION_USER_NOT_READY}, 모르는 묶음이면
-     * {@code QUALITY_EVAL_BUNDLE_UNKNOWN}
+     * {@code QUALITY_EVAL_BUNDLE_UNKNOWN}, 다른 그룹의 실행이나 비우기를 마치지 못한 실행이 실행 슬롯을 쥐었으면 {@code QUALITY_RUN_BUSY}
      */
     public StartedEval start(CurrentUser admin, List<String> bundleIds, ModelTier tier) {
         AppUser evaluation = evaluationUsers.find(admin.groupId())
@@ -76,6 +77,8 @@ public class EvalService {
         }
         String usedTier = tier != null ? tier.name() : defaultTier(user);
         int itemCount = chosen.stream().mapToInt(bundle -> bundle.questions().size()).sum();
+        // 비우기를 마치지 못한 지난 줄이 실행 슬롯을 쥐고 있으면 먼저 다시 비운다. 비우면 슬롯을 놓아 이 요청이 새 줄을 만든다
+        cleaner.recleanFinished();
         OpenedEval opened = runs.open(evaluation.id(), chosen.stream().map(EvalBundle::id).toList(), usedTier, itemCount, admin.id());
         if (opened.created()) {
             runner.launch(opened.run().id(), evaluation.id(), chosen, tier);
