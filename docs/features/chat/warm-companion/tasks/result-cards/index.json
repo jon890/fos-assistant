@@ -9,7 +9,7 @@
       "after": "PR1 머지(이미 머지됨). PR3 과 서로 기대지 않는다"
     }
   ],
-  "status": "pending",
+  "status": "in_progress",
   "created_at": "2026-12-03",
   "spec": "docs/features/chat/warm-companion/spec.md",
   "design": "docs/features/chat/warm-companion/design.md",
@@ -19,7 +19,7 @@
     "REQ8"
   ],
   "total_phases": 4,
-  "current_phase": 1,
+  "current_phase": 2,
   "phases": [
     {
       "number": 1,

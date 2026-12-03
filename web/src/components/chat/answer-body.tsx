@@ -2,12 +2,8 @@
 
 import { stripMediaPaths } from "@/lib/media-path";
 import { useMemo, useSyncExternalStore } from "react";
-import {
-  recoverAnswers,
-  splitAnswer,
-  type AnswerSegment,
-  type Ask,
-} from "@/lib/ask";
+import { recoverAnswers, type Ask } from "@/lib/ask";
+import { splitAnswer, type AnswerSegment } from "@/lib/answer-blocks";
 import { AskCard, type AskCardState } from "./ask-card";
 import { Markdown } from "./markdown";
 import type { AnswerReveal, RevealFade, RevealSnapshot } from "./answer-reveal";
