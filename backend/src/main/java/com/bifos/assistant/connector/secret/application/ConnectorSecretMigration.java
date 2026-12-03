@@ -323,6 +323,9 @@ public class ConnectorSecretMigration {
     /**
      * 정의를 바꾼 바인딩은 지금 재설치와 같이 재시작 대기로 둔다. 재시작 전에는 옛 프로세스가 돌아 표식을 받을 중계가 없다. 판정이 재시작 대기
      * 바인딩의 호출을 막는다(설계 DECISION16).
+     *
+     * <p>옛 정의에서 남은 자동 반영 실패 표시는 지우고 대기 시각을 지금부터 센다. 재시작 감지와 운영 재시작 작업은 실패 표시가 있는 줄을
+     * 빼므로, 표시가 남으면 재시작 뒤에도 아무도 다시 설치하지 않고 사용자 연결 확인도 재시작 대기로만 끝난다.
      */
     private void waitRestart(long connectionId, long userId, List<String> profiles) {
         bindingService.lockOwner(userId);
@@ -331,7 +334,9 @@ public class ConnectorSecretMigration {
             if (profiles.contains(binding.agent().hermesProfile())) {
                 // 대기 전에 보낸 설치와 확인의 응답이 READY 로 이 대기를 지우지 않게 진행 중인 시도를 버린다(rule-68).
                 binding.consumeInstall(binding.installAttemptId());
+                binding.resumeAfterFailure(now);
                 binding.installed(true, now);
+                binding.trackWaiting(now);
                 bindings.save(binding);
             }
         }
