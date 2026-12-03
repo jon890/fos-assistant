@@ -88,7 +88,6 @@ public record ConnectorManifest(
         ownedSites = ownedSites == null ? List.of() : List.copyOf(ownedSites);
     }
 
-
     /** MCP 서버의 방식이다. 로컬 서버는 {@code stdio}, 원격 서버는 {@code http} 다. */
     public static final String TRANSPORT_LOCAL = "stdio";
 
