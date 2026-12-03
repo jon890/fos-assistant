@@ -210,6 +210,7 @@ function safeSummary(value: unknown) {
       typeof item.readmeUrl === "string" ? item.readmeUrl : null,
     ),
     linkKind: item.linkKind === "project" ? "project" : "service",
+    tier: item.tier === "stable" ? "stable" : "experimental",
     fields: list(item.fields ?? []).map(safeField),
     tools: safeTools(item.tools),
     myStatus: status(item.myStatus),

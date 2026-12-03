@@ -311,7 +311,8 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     @Query("""
             update ConnectorAction a
             set a.storedArgsJson = null, a.argsKeyId = null,
-                a.storedResultText = null, a.resultKeyId = null, a.bodyErasedAt = :now
+                a.storedResultText = null, a.resultKeyId = null,
+                a.handoff.note = null, a.handoff.noteKeyId = null, a.bodyErasedAt = :now
             where a.id in :ids and a.bodyErasedAt is null
             """)
     int eraseBodiesOf(@Param("ids") Collection<Long> ids, @Param("now") Instant now);

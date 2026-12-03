@@ -284,6 +284,13 @@ export const PRESS_BUY_NOW = `(() => { try { ${ON_STORE} ${HELPERS} const blocke
 export const ORDER_SHEET_AMOUNT = `(() => { try { if (location.hostname !== ${JSON.stringify(ORDER_SHEET.host)} || !location.pathname.startsWith(${JSON.stringify(ORDER_SHEET.pathPrefix)})) return null; const amount = (selector) => { const e = document.querySelector(selector); const m = /[0-9][0-9,]*/.exec(e?.textContent ?? ""); if (!m) return null; const n = Number(m[0].replace(/,/g, "")); return Number.isSafeInteger(n) ? n : null; }; return { total: amount(${JSON.stringify(ORDER_SHEET.total)}), summary: amount(${JSON.stringify(ORDER_SHEET.methodSummary)}) }; } catch { return null; } })()`;
 
 /**
+ * 주문서의 주문 상품 줄을 읽는다(purchase-flow 설계 「PR1 주문서 채우기를 둘로 나눈다」). 주문서 주소가 아니면 `null` 이다.
+ * 줄마다 상품 링크의 상품 번호, 옵션 글(빈칸을 하나로 줄인 것, 200자까지), 수량 정수를 주고 읽지 못한 칸은 `null` 이다.
+ * 이름, 주소, 전화번호 같은 화면 글은 돌려주지 않는다. 누르지 않는다.
+ */
+export const ORDER_SHEET_ITEMS = `(() => { try { if (location.hostname !== ${JSON.stringify(ORDER_SHEET.host)} || !location.pathname.startsWith(${JSON.stringify(ORDER_SHEET.pathPrefix)})) return null; const norm = (s) => (s ?? "").replace(/\\s+/g, " ").trim().slice(0, 200); return [...document.querySelectorAll(${JSON.stringify(ORDER_SHEET.item)})].slice(0, 5).map((row) => { const href = row.querySelector(${JSON.stringify(ORDER_SHEET.itemLink)})?.getAttribute("href") ?? ""; const id = /\\/products\\/([0-9]{1,20})/.exec(href); const option = row.querySelector(${JSON.stringify(ORDER_SHEET.itemOption)}); const count = /[0-9]{1,3}/.exec(row.querySelector(${JSON.stringify(ORDER_SHEET.itemQuantity)})?.textContent ?? ""); return { product: id ? id[1] : null, options: option ? norm(option.textContent) : null, quantity: count ? Number(count[0]) : null }; }); } catch { return null; } })()`;
+
+/**
  * 층의 옵션 꼴. 층 안의 보이는 가장 바깥 옵션 묶음(`radioGroup`, 겹친 안쪽 묶음은 뺀다) 수와 드롭다운 단추(`optionButton`) 수를 준다. 누르지 않는다.
  * 묶음은 「바로구매」 가 든 층을 찾았을 때만 센다. 상품 화면에 같은 꼴의 칩이 있어도 층 밖의 것을 고르지 않게 하려는 것이다.
  */
@@ -352,6 +359,7 @@ export const FILL_EXPRESSIONS = new Set([
   BUY_NOW_ENABLED,
   PRESS_BUY_NOW,
   ORDER_SHEET_AMOUNT,
+  ORDER_SHEET_ITEMS,
 ]);
 
 /** 채우기만 부르는 함수 선언. `Runtime.callFunctionOn` 에 이 글 그대로 싣는다. */

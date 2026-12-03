@@ -14,6 +14,8 @@ import pathlib
 import re
 import stat
 
+from .common import logger
+
 from .connector_schema import (
     ICON_MAX_BYTES,
     ICON_MEDIA_TYPES,
@@ -132,3 +134,15 @@ def _connector_link(declared) -> str | None:
     if not isinstance(declared, str) or len(declared) > LINK_MAX_CHARS or not LINK_RE.fullmatch(declared):
         raise ValueError("link 는 %d자 이하이고 링크 모양에 맞는 https 주소다" % LINK_MAX_CHARS)
     return declared
+
+
+def _connector_tier(connector_id: str, declared: dict) -> str:
+    """등급이다. `stable` 만 안정이고, 없거나 그 밖의 값은 실험이다.
+
+    틀린 값 하나로 플러그인을 빼지 않고 경고 한 줄만 남긴다. 카탈로그는 도구 정책과 바인딩 설치에도 쓰인다
+    (docs/features/connectors/connector-tiers/design.md 의 DECISION2). 로그에는 값을 싣지 않는다.
+    """
+    tier = "stable" if declared.get("tier") == "stable" else "experimental"
+    if declared.get("tier", "experimental") != tier:
+        logger.warning("dashboard-profile-api: 플러그인 %r 의 tier 칸을 실험으로 읽었다", connector_id)
+    return tier

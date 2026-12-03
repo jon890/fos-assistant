@@ -304,7 +304,9 @@ class ConnectorAutoSpecialistTest {
     private static ConnectorManifest withUseCase(ConnectorManifest manifest) {
         return new ConnectorManifest(
             manifest.id(), manifest.title(), manifest.description(), manifest.fields(), manifest.verifyTool(),
-            manifest.mcpServer(), manifest.schema(), manifest.tools(), manifest.skills(), manifest.appearance(),
+            // 사용 사례 탭은 안정 플러그인의 사례만 담는다(connector-tiers 설계).
+            manifest.mcpServer(), manifest.schema(), manifest.tools(), manifest.skills(),
+            new ConnectorAppearance(null, null, null, null, null, "stable"),
             manifest.singleBinding(), manifest.ownerBrowser(), manifest.ownerBrowserLoginUrl(), null, null, null, null, null,
             null, null, List.of(new ConnectorUseCase("notes", "메모 정리", "오늘 메모를 정리해 줘", null, null, null)));
     }
