@@ -22,6 +22,7 @@ import com.bifos.assistant.usage.execution.application.ToolTraceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.infra.RunningExecutionRepository;
 import java.time.Instant;
 import java.util.List;
@@ -88,6 +89,15 @@ class RunTraceIntakeTest {
             .containsExactly(ToolDetailRedactor.CONNECTOR_ERROR_HIDDEN, "[플러그인 호출 뒤 오류 글 가림: 5자]")
             .noneMatch(summary -> summary.contains("메일 본문") || summary.contains("파일 없음"));
         assertThat(traces.getAllValues()).extracting(ToolTrace::errorType).containsOnly("tool_error");
+    }
+
+
+    @Test
+    @DisplayName("plugin 이 Control Plane 의 막힘 표시와 같은 오류 종류를 보내면 다른 이름으로 바꿔 넘긴다")
+    void renamesErrorTypeThatMatchesBlockedMark() {
+        intake.receive(PROFILE, List.of(failed("terminal", "실패", " " + ExecutionEvent.BLOCKED_ERROR_TYPE + " ")));
+
+        assertThat(captured().errorType()).isEqualTo("plugin_" + ExecutionEvent.BLOCKED_ERROR_TYPE);
     }
 
 

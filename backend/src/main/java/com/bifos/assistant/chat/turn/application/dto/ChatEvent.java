@@ -12,6 +12,7 @@ import java.util.UUID;
  * 대화 한 turn 이 도는 동안 화면으로 보내는 사건이다.
  *
  * @param conversationId 대화의 공개 식별자. 대화 번호는 화면에 내보내지 않는다
+ * @param code {@code error} 사건의 오류 코드. 도구 완료 사건이면 Control Plane 이 막아 실행하지 않은 호출일 때만 {@link #BLOCKED} 다
  * @param phase 도구나 하위 에이전트 사건의 시작 또는 완료 단계
  * @param durationMs 완료 사건의 걸린 시간
  * @param failed 완료 사건의 실패 여부
@@ -98,6 +99,8 @@ public record ChatEvent(
 
     public static final String STARTED = "started";
     public static final String COMPLETED = "completed";
+    /** Control Plane 이 막아 실행하지 않은 도구 완료 사건의 {@code code} 다. */
+    public static final String BLOCKED = "blocked";
 
 
     public static ChatEvent delta(String text) {
@@ -131,14 +134,14 @@ public record ChatEvent(
 
 
     public static ChatEvent tool(String toolName, String detail, String phase, Long durationMs, Boolean failed) {
-        return tool(toolName, detail, phase, durationMs, failed, null);
+        return tool(toolName, detail, phase, durationMs, failed, null, false);
     }
 
 
-    /** 플러그인 도구면 {@code connector} 에 서비스 이름과 도구 제목을 싣는다. */
-    public static ChatEvent tool(
-        String toolName, String detail, String phase, Long durationMs, Boolean failed, ConnectorToolName connector) {
-        return new ChatEvent("tool", null, toolName, detail, null, null, null, null, null, phase, durationMs, failed,
+    /** 플러그인 도구면 {@code connector} 에 서비스 이름과 도구 제목을 넣는다. 막힌 호출의 완료 사건은 {@code code} 가 {@link #BLOCKED} 다. */
+    public static ChatEvent tool(String toolName, String detail, String phase, Long durationMs, Boolean failed,
+        ConnectorToolName connector, boolean blocked) {
+        return new ChatEvent("tool", null, toolName, detail, null, null, null, blocked ? BLOCKED : null, null, phase, durationMs, failed,
             null, null, null, null, null, null, null, null, null, null, null, null, connector, null);
     }
 
