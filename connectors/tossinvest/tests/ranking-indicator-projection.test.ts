@@ -11,9 +11,7 @@ import { FakeToss, credentials, withMcp, useSkippedWaits } from "./support.ts";
 
 useSkippedWaits();
 
-const official = JSON.parse(
-  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
-);
+const official = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
 const calls = [
   [
     "get_rankings",

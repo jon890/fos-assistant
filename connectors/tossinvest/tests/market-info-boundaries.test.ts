@@ -14,9 +14,7 @@ import {
 
 useSkippedWaits();
 
-const canonical = JSON.parse(
-  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
-);
+const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
 const cases = [
   [
     "/api/v1/exchange-rate",

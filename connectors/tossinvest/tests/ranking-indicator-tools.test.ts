@@ -19,9 +19,7 @@ import {
 
 useSkippedWaits();
 
-const fixture = JSON.parse(
-  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
-);
+const fixture = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
 const allowed = new Set([
   "issueOAuth2Token",
   "getRankings",

@@ -15,9 +15,7 @@ import { clock } from "../src/rate-limit.ts";
 
 useSkippedWaits();
 
-const canonical = JSON.parse(
-  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
-);
+const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
 const exchangePath = "/api/v1/exchange-rate";
 const krPath = "/api/v1/market-calendar/KR";
 const usPath = "/api/v1/market-calendar/US";

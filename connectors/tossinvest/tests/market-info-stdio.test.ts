@@ -11,9 +11,7 @@ import { OPERATIONS, matchesOperation } from "../src/api-contract.ts";
 import { proxyFreeEnvironment } from "../src/runtime.ts";
 import { FakeToss, credentials, expectFailure, json, tool } from "./support.ts";
 
-const canonical = JSON.parse(
-  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
-);
+const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
 const cases = [
   [
     "/api/v1/exchange-rate",

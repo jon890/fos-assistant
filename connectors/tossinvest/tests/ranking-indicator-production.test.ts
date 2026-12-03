@@ -15,9 +15,7 @@ import {
 } from "../src/api-contract.ts";
 import { FakeToss, credentials, tool } from "./support.ts";
 
-const canonical = JSON.parse(
-  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
-);
+const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
 const connector = JSON.parse(
   readFileSync(`${import.meta.dir}/../assistant.json`, "utf8"),
 );

@@ -18,9 +18,7 @@ import {
 
 useSkippedWaits();
 
-const canonical = JSON.parse(
-  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
-);
+const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
 const tools = [
   { name: "get_orderbook", id: "getOrderbook", path: "/api/v1/orderbook" },
   { name: "get_trades", id: "getTrades", path: "/api/v1/trades" },

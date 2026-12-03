@@ -35,9 +35,7 @@ test("공용 투영은 고정한 공식 랭킹 응답 예시의 모든 알려진
     // 등록하지 않은 투자자별 매매 랭킹(getInvestorTradingRankings)은 도구가 없다.
     if (!path.includes("ranking") || !CURRENT_OPERATIONS.has(read?.operationId))
       continue;
-    const response = read?.responses?.["200"]?.content?.[
-      "application/json"
-    ];
+    const response = read?.responses?.["200"]?.content?.["application/json"];
     for (const example of Object.values(response.examples) as any[]) {
       expect(
         officialFields(

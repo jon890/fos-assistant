@@ -198,12 +198,7 @@ for (const name of Object.keys(PATHS) as ConditionalTool[]) {
 }
 
 test("공식 fixture 의 세 operation method·path·본문·응답 schema 를 원문에서 직접 읽는다", async () => {
-  const source = JSON.parse(
-    await readFile(
-      OFFICIAL_OPENAPI_URL,
-      "utf8",
-    ),
-  );
+  const source = JSON.parse(await readFile(OFFICIAL_OPENAPI_URL, "utf8"));
   const ref = (value: any) => value?.$ref?.split("/").pop();
   const create = source.paths["/api/v1/conditional-orders"].post;
   const modify =
