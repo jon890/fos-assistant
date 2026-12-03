@@ -699,7 +699,7 @@ fallback 으로 넘어간 뒤의 모델까지 그쪽에 들어 있다.
 | --- | --- |
 | `provider`, `model` | 그 profile 의 기본값. `config.yaml` 의 `model.provider` 와 `model.default` 다. `provider` 는 Hermes 판에 따라 빠질 수 있다 |
 | `providers[].slug` | 실행 요청의 `provider` 에 넣는 값 |
-| `providers[].authenticated` | 그 provider 로 실제로 부를 수 있는가 |
+| `providers[].authenticated` | Hermes 가 목록을 만들면서 그 provider 를 쓸 수 있다고 판정했는가. 외부 프로세스 provider 는 실행 파일 존재만으로 참일 수 있다 |
 | `providers[].models` | 그 provider 로 고를 수 있는 모델 |
 | `providers[].is_current` | 기본 provider 인가 |
 | `providers[].capabilities.<모델>.reasoning` | 그 모델이 reasoning 을 받는가. 상류 카탈로그가 모르면 상류가 `true` 로 채운다. 그래서 `true` 는 지원이 검증됐다는 뜻이 아니다. 칸이 없을 수도 있다 |
@@ -712,6 +712,7 @@ fallback 으로 넘어간 뒤의 모델까지 그쪽에 들어 있다.
 API server 는 목록을 만들 때 Hermes 가 아는 provider 가운데 빠진 것을 빈 행으로 채운다.
 그 행은 `authenticated: false`, `models: []` 이다.
 목록에 있다고 부를 수 있는 것은 아니므로 `authenticated` 가 참인 행만 골라야 한다.
+Hermes v0.23.5 에서는 Claude 구독 provider 플러그인이 남아 있으면 실행 파일만으로 `authenticated: true` 를 내보낸다. 토큰이 없는 profile 로 실제 실행을 요청하면 플러그인의 로그인 격리가 CLI 에 대화 요청을 보내기 전에 거절한다. 플러그인을 지우면 해당 provider 는 목록에서 빠진다.
 
 `key_env` 는 환경 변수 이름이지 값이 아니다.
 `pricing`, `free_tier`, `unavailable_models` 는 provider 에 따라 붙을 수 있다.
