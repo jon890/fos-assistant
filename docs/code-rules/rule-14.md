@@ -6,7 +6,7 @@ Jackson 2 core·databind를 쓰지 않는다.
 
 ## 까닭
 
-Spring Boot 4의 Jackson 3과 Jackson 2 databind를 섞지 않는다.
+Spring Boot가 쓰는 Jackson 3과 Jackson 2 databind를 섞지 않는다.
 
 ## 예외와 검토 범위
 
