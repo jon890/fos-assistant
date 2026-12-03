@@ -211,18 +211,23 @@ class BrowserScreenSessionAgentTabTest {
 
 
     @Test
-    @DisplayName("사람 화면 크기를 보낸 탭을 에이전트가 쥐면 그 크기 덮어쓰기를 거둔다")
-    void clearsResizeWhenAgentHoldsTab() throws InterruptedException {
+    @DisplayName("사람 화면 크기를 보낸 탭을 에이전트가 쥐면 지우지 않고 플러그인 탭과 같은 FHD 크기로 바꾼다")
+    void switchesToAgentMetricsWhenAgentHoldsTab() throws InterruptedException {
         BrowserScreenSession session = open(FAST, null);
         session.input(new BrowserScreenInput(Kind.RESIZE, null, 0, 0, 0, null, null, null, null, 390, 844));
         await(() -> !cdp.sent("Emulation.setDeviceMetricsOverride").isEmpty());
-        assertThat(cdp.sent("Emulation.clearDeviceMetricsOverride")).isEmpty();
 
         BrowserUsageHandle relay = agentTabs.hold(BROWSER_ID, "T1");
-        await(() -> !cdp.sent("Emulation.clearDeviceMetricsOverride").isEmpty());
-        assertThat(cdp.sent("Emulation.clearDeviceMetricsOverride"))
-            .extracting(FakeCdp.Sent::targetId)
-            .containsExactly("T1");
+        await(() -> cdp.sent("Emulation.setDeviceMetricsOverride").size() == 2);
+        FakeCdp.Sent held = cdp.sent("Emulation.setDeviceMetricsOverride").get(1);
+        assertThat(held.targetId()).isEqualTo("T1");
+        // 플러그인이 건 크기보다 늦게 와도 같은 값이라 배치가 바뀌지 않는다
+        assertThat(held.params())
+            .containsEntry("width", 1920)
+            .containsEntry("height", 1080)
+            .containsEntry("deviceScaleFactor", 1)
+            .containsEntry("mobile", false);
+        assertThat(cdp.sent("Emulation.clearDeviceMetricsOverride")).isEmpty();
         relay.close();
     }
 
