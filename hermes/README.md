@@ -173,7 +173,7 @@ Python 3.14 와 PyYAML 과 `mcp` SDK, 플러그인을 실행할 Bun 이 있어�
 `tests/test_connectors_contract.py` 는 저장소 루트 `connectors/` 아래 플러그인을 모두 찾아 계약을 본다. 플러그인 전용 테스트는 각 플러그인의 `tests/` 에 있다.
 타입 검사와 전용 테스트, 묶음 파일 비교는 저장소 루트의 `node scripts/checks/check-connectors.ts` 로 돌린다.
 
-`dashboard-profile-api` 가 기대는 Hermes 내부 지점은 `tests/hermes_contract.py` 가 한곳에 선언한다([ADR-088](docs/adr/ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-시험으로-확인한다.md)).
+`dashboard-profile-api` 가 기대는 Hermes 내부 지점은 `tests/hermes_contract.py` 가 한곳에 선언한다([ADR-088](docs/adr/ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-테스트로-확인한다.md)).
 이 절 첫 명령의 테스트는 plugin 이 쓰는 Hermes 이름이 모두 선언에 있는지만 본다.
 선언한 지점이 실제 Hermes 소스에 그대로인지는 아래 명령이 본다. CI 의 hermes job 이 계약의 기준 버전으로 돌린다.
 상류 저장소에서 tag 하나를 받으므로 네트워크가 필요하다. 기준 버전이면 tag 가 `HERMES_COMMIT` 을 가리키는지도 본다.
