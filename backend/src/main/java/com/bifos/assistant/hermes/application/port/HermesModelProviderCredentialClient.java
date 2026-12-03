@@ -1,0 +1,25 @@
+package com.bifos.assistant.hermes.application.port;
+
+import com.bifos.assistant.hermes.application.dto.ModelProviderCredentialWrite;
+import com.bifos.assistant.shared.error.ApiException;
+
+/** 대시보드 plugin 으로 profile 에 개인 구독 토큰을 쓰고 지운다({@code /api/model-provider-credentials}). */
+public interface HermesModelProviderCredentialClient {
+
+    /**
+     * 그 profile 에 토큰과 provider 플러그인, 그 설정을 쓴다. 값은 로그와 예외에 남기지 않는다.
+     *
+     * @param provider provider 선언 id
+     * @param revision 그 값의 비밀이 아닌 번호
+     * @throws ApiException {@code HERMES_UNAVAILABLE}. 부르지 못했거나 성공으로 답하지 않았을 때
+     */
+    ModelProviderCredentialWrite putCredential(String profile, String provider, String value, String revision);
+
+
+    /**
+     * 그 profile 에서 토큰과 provider 플러그인, 그 설정을 지운다. 없으면 성공이다.
+     *
+     * @throws ApiException {@code HERMES_UNAVAILABLE}. 부르지 못했거나 성공으로 답하지 않았을 때
+     */
+    void deleteCredential(String profile, String provider);
+}

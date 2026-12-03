@@ -4,6 +4,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.ProviderCredentials;
+import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
 import com.bifos.assistant.subscription.infra.ProviderCredentialsCodec;
 import java.util.List;
@@ -38,13 +39,38 @@ public class ProviderCredentialStore {
     }
 
 
-    /** 그 선언의 항목을 지운다. 없으면 아무것도 하지 않는다. */
+    /**
+     * 그 선언의 항목을 「지우는 중」 으로 바꾸고 암호문을 비운다. profile 사본은 반영기가 지운 뒤 {@link #removeIfRemoving} 이 항목을 지운다.
+     * 없거나 이미 지우는 중이면 아무것도 하지 않는다.
+     */
     @Transactional
-    public void remove(Long userId, String provider) {
+    public void markRemoving(Long userId, String provider) {
         ProviderCredentials current = lockAndRead(userId);
-        if (current.find(provider).isPresent()) {
+        current.find(provider)
+            .filter(credential -> credential.state() != CredentialState.REMOVING)
+            .ifPresent(credential -> repository.storeJson(userId, ProviderCredentialsCodec.encode(current.put(credential.removing()))));
+    }
+
+
+    /**
+     * 사용자 행을 잠그고 다시 읽어, 그 항목이 아직 같은 번호의 「지우는 중」 일 때만 지운다. 그 사이 새 토큰을 넣었으면 지우지 않는다(rule-68).
+     *
+     * @return 지웠는가
+     */
+    @Transactional
+    public boolean removeIfRemoving(Long userId, String provider, String revision) {
+        List<String> rows = repository.lockAndReadJson(userId);
+        if (rows.isEmpty()) {
+            return false;
+        }
+        ProviderCredentials current = ProviderCredentialsCodec.decode(rows.getFirst());
+        boolean same = current.find(provider)
+            .filter(credential -> credential.state() == CredentialState.REMOVING && credential.revision().equals(revision))
+            .isPresent();
+        if (same) {
             repository.storeJson(userId, ProviderCredentialsCodec.encode(current.without(provider)));
         }
+        return same;
     }
 
 
