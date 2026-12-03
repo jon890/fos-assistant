@@ -52,6 +52,7 @@ export function MessageList({
   onAnswer,
   onOpenArtifact,
   skillCommandChips,
+  assistantName = null,
   onRetryDelivery,
   deliveryRetrying,
   memoryCaptures = [],
@@ -340,7 +341,11 @@ export function MessageList({
                   agent={answerAgentOf({}, pendingLabel)}
                   className="animate-message-assistant"
                 >
-                  {pendingActivity ? liveActivityBlock : <WaitingIndicator />}
+                  {pendingActivity ? (
+                    liveActivityBlock
+                  ) : (
+                    <WaitingIndicator assistantName={assistantName} />
+                  )}
                   <GeneratedImages
                     images={withLiveImages([], pendingImages)}
                     conversationId={conversationId}

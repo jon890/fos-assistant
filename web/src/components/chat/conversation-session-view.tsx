@@ -15,7 +15,7 @@ import { Notice } from "@/components/ui/notice";
 import { ReadOnlyNotice } from "./read-only-notice";
 import { TopBarSlot } from "@/components/shell/chat-chrome";
 import { cn } from "cn";
-import { primaryCode } from "@/lib/agent";
+import { assistantNameOf, primaryCode } from "@/lib/agent";
 import { useConversationTodo } from "./use-conversation-todo";
 import type { Props } from "./conversation-session-view-types";
 
@@ -198,6 +198,9 @@ export function ConversationSessionView({
             }
             // 목록과 칩은 같은 지원 여부를 쓴다. 에이전트 행을 모르면 둘 다 보이지 않는다.
             skillCommandChips={skillCommandsEnabled}
+            assistantName={
+              currentAgent?.primary === true ? assistantNameOf(agents) : null
+            }
             selectedVersions={selectedVersions}
             onVersionChange={changeVersion}
             onRegenerate={
