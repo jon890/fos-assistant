@@ -294,7 +294,12 @@ public class DeployIntake {
     }
 
 
-    /** 종류별 수에서 0 을 뺀다. 세다 실패한 종류는 모르는 것이라 1 로 센다. */
+    /**
+     * 종류별 수에서 0 을 뺀다. 세다 실패한 종류는 모르는 것이라 1 로 센다.
+     *
+     * <p>잠금 안에서 센다. 밖에서 세면 세는 사이에 시작 하나가 실행 줄을 적고 입장권을 닫아, 이미 센 원본에도 입장권에도 잡히지 않은 채
+     * {@code DRAINED} 로 답할 수 있다. 운영 조회는 배포 중에만 몇 초 간격으로 오고, 그동안 입장을 기다리는 시작은 짧게 멈춘다.
+     */
     private Map<String, Integer> countWork() {
         Map<String, Integer> total = new TreeMap<>();
         if (admissions > 0) {
