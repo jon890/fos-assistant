@@ -78,7 +78,6 @@ public class ConnectorConnectionService {
 
     /**
      * 연결 확인의 앞 트랜잭션이 본 것이다. 확인 도구를 부를지 정한다.
-     *
      * @param vault 확인 도구가 값을 읽을 보관 파일. 값이 보관 파일에 없거나 해제된 연결이면 null
      * @param oauth 단추 연결이면 확인 도구가 토큰을 받을 본 자리. 붙여 넣은 연결이면 null
      * @param sealed 값이 암호문 칸에 있다. 참이면 {@code vault} 대신 그 값을 본문에 넣어 확인한다
@@ -88,7 +87,6 @@ public class ConnectorConnectionService {
 
     /**
      * 트랜잭션 밖에서 확인한 결과다.
-     *
      * @param failure 확인하지 못한 까닭. 확인했거나 확인할 값이 없었으면 null
      * @param listed 표준 플러그인이 받은 도구 목록. 아니면 null
      */
@@ -297,18 +295,20 @@ public class ConnectorConnectionService {
     /**
      * 연결을 해제한다. 붙은 바인딩을 모두 뗀 뒤 단추 연결이면 서비스 쪽 허락 취소를 시도하고 보관 파일을 지운다.
      *
-     * <p>바인딩마다 떼기가 성공하면 그 행을 바로 지운다. 중간에 실패하면 연결을 {@code PENDING} 으로 두고 연결 실패로 끝낸다. 남은 바인딩의
-     * profile 에는 값이 남아 있고 보관 파일도 그대로다. 다시 해제하면 남은 바인딩부터 이어서 뗀다. 카탈로그에서 빠진 커넥터도 대시보드가 소유
-     * 기록으로 서버와 env를 지운다. 갱신이 바뀐 refresh token 을 쓰기 전에 옛 값으로 취소하지 않게 주인 잠금보다 갱신 잠금을 먼저 잡는다.
+     * <p>바인딩마다 떼기가 성공하면 그 행을 바로 지운다. 중간에 실패하면 연결을 {@code PENDING} 으로 커밋하고 연결 실패로 끝낸다. 남은 바인딩의
+     * profile 에는 값과 보관 파일이 남고, 다시 해제하면 남은 바인딩부터 뗀다. 카탈로그에서 빠진 커넥터도 대시보드가 소유 기록으로 서버와 env를 지운다.
+     * 갱신이 바뀐 refresh token 을 쓰기 전에 옛 값으로 취소하지 않게, 갱신 잠금을 먼저 잡고 그 안에서 트랜잭션을 연다. 먼저 열면 갱신이 막 쓴 암호문을
+     * 옛 읽기 스냅샷이 가린다. 이 메서드에 {@code @Transactional} 을 붙이지 않는다.
      */
-    @Transactional(noRollbackFor = ConnectorOperationFailure.class)
     public ConnectionSnapshot disconnect(CurrentUser user, String connectorId) {
         Optional<ConnectorManifest> manifest = ConnectorManifests.find(connector, connectorId);
         long id = requireConnection(user.id(), connectorId, manifest.isPresent()).id();
-        return oauth.underRefreshLock(id, () -> disconnectLocked(user, connectorId, manifest));
+        return Optional.ofNullable(oauth.underRefreshLock(id, () -> transactions.execute(s -> disconnectLocked(user, connectorId, manifest))))
+            .orElseThrow(ConnectorOperationFailure::new);
     }
 
 
+    /** 잠금 안에서 해제한다. 실패하면 {@code PENDING} 을 커밋하도록 null 을 돌려준다. */
     private ConnectionSnapshot disconnectLocked(CurrentUser user, String connectorId, Optional<ConnectorManifest> manifest) {
         lock(user.id());
         ConnectorConnection connection = requireConnection(user.id(), connectorId, manifest.isPresent());
@@ -330,7 +330,7 @@ public class ConnectorConnectionService {
             ConnectorVerifier.warn(step, connectorId, ex);
             connection.pending(now);
             connections.save(connection);
-            throw new ConnectorOperationFailure();
+            return null;
         }
         oauth.forget(connection);
         connection.disconnected(now);

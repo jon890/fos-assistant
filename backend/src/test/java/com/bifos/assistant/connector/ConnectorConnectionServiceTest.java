@@ -90,7 +90,6 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -1152,8 +1151,8 @@ class ConnectorConnectionServiceTest {
         // 등록의 확인 한 번과 받아들인 선택지 조회 한 번이다.
         verify(connector, times(2)).call(DEMO, "list_scopes", VALUES, null);
         verify(connector, never()).callWithVault(anyString(), anyString(), anyString(), nullable(String.class));
-        // 직접 만든 서비스는 프록시를 거치지 않아 해제의 트랜잭션을 여기서 연다.
-        ConnectionSnapshot disconnected = new TransactionTemplate(transactionManager).execute(status -> limited.disconnect(user, DEMO));
+        // 해제는 갱신 잠금 안에서 스스로 트랜잭션을 열어 직접 만든 서비스도 그대로 부른다.
+        ConnectionSnapshot disconnected = limited.disconnect(user, DEMO);
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
     }
 
