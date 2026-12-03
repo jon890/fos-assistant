@@ -13,3 +13,4 @@
 | [서비스 시간대](service-timezone/README.md) | 구현됨 | [스펙](service-timezone/spec.md), [설계](service-timezone/design.md) |
 | [사용자 비밀값 보관](user-secret-store/README.md) | 일부 구현 | [스펙](user-secret-store/spec.md), [설계](user-secret-store/design.md) |
 | [사용자와 로그인](users/README.md) | 구현됨 | 없음 |
+| [무중단 배포](zero-downtime-deploy/README.md) | 스펙만 | [스펙](zero-downtime-deploy/spec.md) |
