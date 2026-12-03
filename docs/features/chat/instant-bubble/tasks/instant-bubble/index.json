@@ -1,0 +1,60 @@
+{
+  "name": "instant-bubble",
+  "description": "답이 도는 중 보낸 글을 바로 말풍선으로 올리고 읽음을 보인다",
+  "pr_scope": "서버의 경계 저장(sent_parts), user 사건과 이력의 parts, 대기 저장 응답의 added 와 화면의 대기 말풍선, 행 말풍선 나누기, 읽음 자리, 취소 경합을 한 PR 로 완성한다.",
+  "deferred": [],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/chat/instant-bubble/spec.md",
+  "design": "docs/features/chat/instant-bubble/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ3",
+    "REQ4",
+    "REQ5",
+    "REQ6",
+    "REQ7",
+    "REQ8",
+    "REQ9"
+  ],
+  "total_phases": 3,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "deep",
+      "requirements": [
+        "REQ3",
+        "REQ8"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2",
+        "REQ3",
+        "REQ4",
+        "REQ6"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ4",
+        "REQ5",
+        "REQ6",
+        "REQ7",
+        "REQ9"
+      ]
+    }
+  ]
+}
