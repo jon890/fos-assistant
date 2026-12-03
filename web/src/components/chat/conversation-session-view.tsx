@@ -258,7 +258,7 @@ export function ConversationSessionView({
               onRetryAgents={onRetryAgents}
             />
           ) : null}
-          {error || observing ? (
+          {error || observing?.sentHere ? (
             <div className="px-1">
               <div className="mx-auto w-full max-w-3xl">
                 {error ? (
@@ -266,14 +266,14 @@ export function ConversationSessionView({
                     {error}
                   </Notice>
                 ) : null}
-                {observing ? (
+                {/* 다른 창이 보낸 turn 을 보는 중이면 안내 없이 기다리는 표시만 보인다(사용자 결정 2026-12-03). */}
+                {observing?.sentHere ? (
                   <p
                     data-testid="observing-notice"
                     className="mb-2 text-xs text-muted-foreground"
                   >
-                    {observing.sentHere
-                      ? "응답 연결이 끊겨 답을 기다리고 있어요. 답이 완성되면 여기에 나타나요."
-                      : "다른 창에서 답을 만들고 있어요. 완성되면 이 창에도 나타나요."}
+                    응답 연결이 끊겨 답을 기다리고 있어요. 답이 완성되면 여기에
+                    나타나요.
                   </p>
                 ) : null}
               </div>

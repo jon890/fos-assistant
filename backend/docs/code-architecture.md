@@ -514,9 +514,9 @@ class UserExecutionLimitBackgroundTest { ... }
 ### Eclipse JDT와 Spotless의 Java 포맷
 
 Java 포맷의 규칙 정본은 `config/spotless/eclipse-formatter.xml`이다.
-Spotless 8.10.3의 공식 `eclipse(version).configFile(...)` 통합을 쓰고 JDT 4.35를 version catalog로 고정한다.
-이 버전의 공식 lockfile은 JDT core와 ecj 3.41.0을 고정하며 Java 21 소스를 처리한다.
-컴파일 대상은 Java 25 지만 포맷 설정의 compliance 는 21 이다. Java 22 이상에만 있는 문법을 쓰려면 JDT 버전과 compliance 를 함께 올린다.
+Spotless의 공식 `eclipse(version).configFile(...)` 통합을 쓰고 Spotless와 JDT 버전은 version catalog(`gradle/libs.versions.toml`)가 고정한다.
+그 JDT 버전의 공식 lockfile이 JDT core와 ecj를 고정한다.
+포맷 설정의 compliance(`eclipse-formatter.xml` 의 `org.eclipse.jdt.core.compiler.compliance`)는 컴파일 대상 Java 버전보다 낮다. compliance 보다 새 Java 에만 있는 문법을 쓰려면 JDT 버전과 compliance 를 함께 올린다.
 제품 실행 의존에는 추가하지 않는다. Gradle이 포맷에 필요한 Maven 의존만 받으므로 IDE 설치와 별도 배치·설치 검증 코드가 필요하지 않다.
 
 사용자가 IntelliJ에서 정리한 표본의 규칙 목표를 JDT 설정으로 옮겼다.

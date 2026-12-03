@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import os from "node:os";
 import { firstOptionValue, UsageError } from "../lib/cli.ts";
 import { formatBillions, renderUsageChart, toTenths, type MissingMonth, type UsageBar } from "./chart.ts";
-import { endedMonths } from "./collect_usage.ts";
+import { localDate } from "./daily_file.ts";
 import { readUsageFile, resolveUsageFilePath, type UsageSnapshot } from "./usage_file.ts";
 
 /**
@@ -16,6 +16,8 @@ export const BUNDLE_KIND = "fos-career-agent-usage";
 export type BundleMonth = {
   month: string;
   recorded: boolean;
+  estimated?: true;
+  coveredDays?: number;
   tokens?: string;
   agentHours?: number;
   wallHours?: number;
@@ -55,7 +57,7 @@ function round1(value: number): number {
 
 export function buildProfileBundle(snapshots: readonly UsageSnapshot[], now: Date, count = 6): ProfileBundle {
   if (!Number.isInteger(count) || count < 1 || count > 6) throw new UsageError("--months 는 1 에서 6 사이 정수여야 한다.");
-  const latest = endedMonths(now)[0]!;
+  const latest = localDate(new Date(now.getFullYear(), now.getMonth(), 0)).slice(0, 7);
   const byMonth = new Map(snapshots.map((snapshot) => [snapshot.month, snapshot]));
   if (!byMonth.has(latest)) {
     throw new Error(`${latest} 이 아직 기록되지 않았다. collect_usage.ts 를 먼저 돌린다. 그 달의 세션 기록이 지워졌으면 묶음을 만들지 않는다.`);
@@ -63,8 +65,8 @@ export function buildProfileBundle(snapshots: readonly UsageSnapshot[], now: Dat
   // 가장 오래된 기록보다 앞의 달은 수집기가 돌기 전이라 넣지 않는다. 그 뒤에 빠진 달만 「기록 없음」 이다.
   const earliest = [...byMonth.keys()].sort()[0]!;
   const first = Array.from({ length: count }, (_, index) => {
-    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - count + index, 1));
-    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+    const date = new Date(now.getFullYear(), now.getMonth() - count + index, 1);
+    return localDate(date).slice(0, 7);
   }).filter((month) => month >= earliest);
 
   const months: BundleMonth[] = [];
@@ -97,10 +99,11 @@ export function buildProfileBundle(snapshots: readonly UsageSnapshot[], now: Dat
     months.push({
       month,
       recorded: true,
+      ...(snapshot.estimated ? { estimated: true, coveredDays: snapshot.coveredDays } : {}),
       tokens: formatBillions(claudeTenths + codexTenths),
       ...(hasHours ? { agentHours: snapshot.agentHours, wallHours: snapshot.wallHours } : {}),
     });
-    slots.push({ month, claudeTenths, codexTenths, ...(hasHours ? { agentHours: snapshot.agentHours } : {}) });
+    slots.push({ month, claudeTenths, codexTenths, estimated: snapshot.estimated, ...(hasHours ? { agentHours: snapshot.agentHours } : {}) });
   }
 
   const totalTokens = formatBillions(totalTenths);
@@ -113,6 +116,8 @@ export function buildProfileBundle(snapshots: readonly UsageSnapshot[], now: Dat
     if (ratio !== null) caption += `(사람 1시간당 에이전트 ${ratio}시간)`;
   }
   caption += ".";
+  const estimatedMonths = months.filter((month) => month.estimated);
+  if (estimatedMonths.length > 0) caption += ` 추정: ${estimatedMonths.map(({ month }) => dotted(month)).join(", ")}.`;
   if (missingMonths.length > 0) caption += ` 기록 없음: ${missingMonths.map(dotted).join(", ")}.`;
   if (hours !== null && hoursMissingMonths.length > 0) {
     caption += ` 에이전트 시간 기록 없음: ${hoursMissingMonths.map(dotted).join(", ")}.`;
