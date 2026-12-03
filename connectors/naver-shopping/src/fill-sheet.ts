@@ -10,6 +10,7 @@ import {
   CHOOSE_OPTION,
   LAYER_OPTION_FORM,
   LAYER_SHAPE,
+  LIST_SHAPE,
   OPEN_LAYER_OPTION,
   ORDER_SHEET_AMOUNT,
   PAGE_PROBE,
@@ -43,9 +44,16 @@ const quantityReason = (value: unknown) =>
       : "quantity_mismatch";
 
 /**
- * 층 단계가 실패했을 때 층의 모양을 진단 낱말로 준다. 누르지 않고 글을 읽지 않는다. 읽지 못하면 빈 목록이다.
+ * 목록이 접힌 답(`closed`)이 이만큼 이어지면 드롭다운을 한 번 더 연다. 펼치는 데 시간이 걸리는 목록을 바로 다시 열지 않으려는 것이다.
+ * 여는 식은 이미 펼쳐진 드롭다운을 누르지 않으므로 다시 열어도 펼친 목록을 닫지 않는다.
+ */
+const REOPEN_AFTER_POLLS = 3;
+
+/**
+ * 층 단계가 실패했을 때 층의 모양을 진단 낱말로 준다. 누르지 않고 글을 남기지 않는다. 읽지 못하면 빈 목록이다.
  * `scope_layer`·`scope_document`, `radios_<수>`, `lists_<수>`, `role_lists_<수>`, `quantities_<수>`, `buy_now_enabled`·`buy_now_blocked`,
- * `viewport_<너비>x<높이>` 다.
+ * `viewport_<너비>x<높이>` 다. 드롭다운이 있으면 `list_expanded`·`list_collapsed` 와 보이는 값 수 `list_values_<수>` 를 더한다.
+ * 진단 줄의 `missing` 은 10개까지다.
  */
 export async function layerWords(page: Page): Promise<string[]> {
   const raw = (await page.evaluate(LAYER_SHAPE)) as Record<
@@ -57,7 +65,7 @@ export async function layerWords(page: Page): Promise<string[]> {
     typeof value === "number" && Number.isSafeInteger(value) && value >= 0
       ? String(value)
       : "unknown";
-  return [
+  const words = [
     raw.scoped === true ? "scope_layer" : "scope_document",
     `radios_${n(raw.radios)}`,
     `lists_${n(raw.lists)}`,
@@ -66,6 +74,17 @@ export async function layerWords(page: Page): Promise<string[]> {
     raw.buyNow === true ? "buy_now_enabled" : "buy_now_blocked",
     `viewport_${n(raw.width)}x${n(raw.height)}`,
   ];
+  if (!(typeof raw.lists === "number" && raw.lists > 0)) return words;
+  const list = (await page.evaluate(LIST_SHAPE).catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
+  if (list === null || typeof list !== "object") return words;
+  words.push(
+    list.expanded === true ? "list_expanded" : "list_collapsed",
+    `list_values_${n(list.values)}`,
+  );
+  return words;
 }
 
 /** 주문서 주소인가. 호스트와 `/ordersheet/` 경로로 가린다. */
@@ -165,7 +184,10 @@ async function chooseRadio(
   }
 }
 
-/** `index` 번째 드롭다운을 열고 값 하나를 고른다(조합형 옵션 층의 가설). */
+/**
+ * `index` 번째 드롭다운을 열고 값 하나를 고른다. 이미 펼쳐진 드롭다운은 여는 식이 누르지 않는다.
+ * 목록이 접힌 답(`closed`)이 이어지면 한 번만 다시 연다.
+ */
 async function chooseListItem(
   page: Page,
   index: number,
@@ -173,13 +195,23 @@ async function chooseListItem(
   stepMs: number,
   until: number,
 ) {
-  if ((await page.call(OPEN_LAYER_OPTION, [index])) !== true)
-    throw failed("list_open_failed");
+  const open = async () => {
+    if ((await page.call(OPEN_LAYER_OPTION, [index])) !== true)
+      throw failed("list_open_failed");
+  };
+  await open();
+  let closed = 0;
+  let reopened = false;
   while (true) {
     const chosen = await page.call(CHOOSE_OPTION, [label]);
     if (chosen === "ok") break;
-    if (chosen !== "missing" || Date.now() >= until)
+    if ((chosen !== "missing" && chosen !== "closed") || Date.now() >= until)
       throw failed(`list_${stateWord(chosen)}`);
+    closed = chosen === "closed" ? closed + 1 : 0;
+    if (!reopened && closed >= REOPEN_AFTER_POLLS) {
+      reopened = true;
+      await open();
+    }
     await Bun.sleep(stepMs);
   }
   await Bun.sleep(stepMs);

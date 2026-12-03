@@ -134,21 +134,6 @@ test("원고 저장 요청 도구는 저장했다고 말하지 않고 승인을 
   );
 });
 
-test("주문 상한 변경 도구는 바꿨다고 말하지 않고 변경을 요청했다고 보인다", () => {
-  assert.equal(
-    toolLabel("mcp__fos_assistant__order_limit_read", false),
-    "주문 상한을 읽었어요",
-  );
-  assert.equal(
-    toolLabel("mcp__fos_assistant__order_limit_change", false),
-    "주문 상한 변경을 요청했어요",
-  );
-  assert.doesNotMatch(
-    toolLabel("mcp__fos_assistant__order_limit_change", false),
-    /바꿨어요/,
-  );
-});
-
 test("플러그인 도구는 도는 중이든 끝났든 「서비스 이름 · 도구 제목」 이다", () => {
   const gmail = { service: "Gmail", title: "메일 읽기" };
   assert.equal(toolLabel("mcp__gmail__get_message", true, gmail), "Gmail · 메일 읽기");

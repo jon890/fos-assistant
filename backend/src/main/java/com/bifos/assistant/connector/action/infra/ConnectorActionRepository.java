@@ -317,18 +317,15 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     int eraseBodiesOf(@Param("ids") Collection<Long> ids, @Param("now") Instant now);
 
 
-    /** 열린 승인과 복구용 UNKNOWN, 당일 금융 합계에 필요한 성공 줄은 본문을 남긴다. */
+    /** 실행과 복구에 필요한 열린 줄의 본문을 남긴다. */
     @Query("""
             select a.id from ConnectorAction a
             where a.conversationId = :conversationId and a.bodyErasedAt is null
                 and (a.status is null or a.status not in :open)
-                and (a.risk is null or a.risk not in :spending or a.status is null or a.status <> :succeeded
-                    or a.decidedAt is null or a.decidedAt < :dayStart)
             order by a.id
             """)
     List<Long> findErasableBodyIds(@Param("conversationId") Long conversationId,
-        @Param("open") Collection<ActionStatus> open, @Param("spending") Collection<ToolRisk> spending,
-        @Param("succeeded") ActionStatus succeeded, @Param("dayStart") Instant dayStart);
+        @Param("open") Collection<ActionStatus> open);
 
 
     /** 본문 삭제 도입 전에 purge한 대화에서 아직 지우지 않은 승인 본문을 찾는다. */
@@ -337,13 +334,10 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             where a.conversationId = c.id and c.deletedAt is not null and c.purgedAt is not null
                 and a.bodyErasedAt is null and a.conversationId not in :skipped
                 and (a.status is null or a.status not in :open)
-                and (a.risk is null or a.risk not in :spending or a.status is null or a.status <> :succeeded
-                    or a.decidedAt is null or a.decidedAt < :dayStart)
             order by a.conversationId
             """)
     List<Long> findPurgedConversationsWithBodies(@Param("skipped") List<Long> skipped,
-        @Param("open") Collection<ActionStatus> open, @Param("spending") Collection<ToolRisk> spending,
-        @Param("succeeded") ActionStatus succeeded, @Param("dayStart") Instant dayStart, Pageable pageable);
+        @Param("open") Collection<ActionStatus> open, Pageable pageable);
 
 
     /** 그 연결에 그 상태의 승인 줄이 있는가. */
@@ -384,10 +378,6 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("need") HandoffNeed need,
         @Param("status") ActionStatus status,
         Pageable page);
-
-
-    /** 금융 하루 상한이 서비스 시간대의 하루 안에 승인으로 넘어간 금융 줄을 읽는다. 호출자가 상태로 다시 거른다. */
-    List<ConnectorAction> findByUserIdAndRiskAndDecidedAtGreaterThanEqual(Long userId, ToolRisk risk, Instant from);
 
 
     /**

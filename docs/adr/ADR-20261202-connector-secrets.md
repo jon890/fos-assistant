@@ -1,6 +1,7 @@
 ## ADR-20261202 / connector-secrets: 사용자 연결 값은 주인의 데이터 key 로 데이터베이스에 두고, 주인의 실행 중 도구 호출에만 내준다
 
 - **status**: `accepted`
+- **개정(2026-12-03)**: 연결 값을 내주기 전에 작업 기록 한 줄을 남기고, 남기지 못하면 내주지 않는다([ADR-20261203 / work-log](ADR-20261203-work-log.md), 아직 구현하지 않았다).
 - Date: 2026-12-02
 - **decision-type**: `architecture`
 - **areas**: `security, data`

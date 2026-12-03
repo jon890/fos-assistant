@@ -58,6 +58,8 @@ final class LoginEntry {
     double approvalOrigin;
     /** 카드에 보인 단추 번호와 그 단추다. 누를 때까지 단추 글만 둔다. */
     final Map<String, ApprovalScreen.Button> actions = new HashMap<>();
+    /** 고르거나 기억한 간편 로그인과 같은 글의 단추를 이 흐름에서 찾지 못했다. 카드가 기억한 방식 대신 선택지를 보인다. */
+    boolean methodMissing;
     /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */
     ProviderStage provider;
     /** 단추 번호를 이 진행 기록에 묶는 임의 값이다. */
@@ -133,6 +135,15 @@ final class LoginEntry {
         approvalSeen = false;
         expiredBack = false;
         actions.clear();
+    }
+
+
+    /** 앞선 값을 지우고 새 값의 사본을 돌려준다. */
+    static byte[] replace(byte[] old, byte[] value) {
+        if (old != null) {
+            Arrays.fill(old, (byte)0);
+        }
+        return value.clone();
     }
 
 

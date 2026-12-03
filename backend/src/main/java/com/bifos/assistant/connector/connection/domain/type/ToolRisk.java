@@ -13,8 +13,7 @@ public enum ToolRisk {
     FINANCIAL(ToolApproval.ALWAYS, ToolApproval.ALWAYS),
     /**
      * 돈을 쓰는 구매 단계로 가는 도구다(ADR-20261113 / purchase-checkout). 결제는 사람이 하고 도구는 주문서까지만 간다.
-     * {@link #FINANCIAL} 과 같이 직접 호출을 열지 않고 사람이 승인한 준비로만 실행한다. 위험도를 나눈 까닭은 금융 하루 합계와
-     * 주문 상한 칸이 위험도로 줄을 고르기 때문이다.
+     * {@link #FINANCIAL} 과 같이 직접 호출을 열지 않고 사람이 승인한 준비로만 실행한다. 구매는 주문서에서 승인한 예상 합계를 결제 직전에 확인한다.
      */
     PURCHASE(ToolApproval.ALWAYS, ToolApproval.ALWAYS);
 
