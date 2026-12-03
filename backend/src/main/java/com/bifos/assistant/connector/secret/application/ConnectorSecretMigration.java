@@ -147,7 +147,8 @@ public class ConnectorSecretMigration {
         for (Long id : candidates) {
             Optional<ConnectorConnection> found = transactions.execute(status -> connections.findById(id));
             ConnectorManifest manifest = found.map(connection -> manifests.get(connection.connectorId())).orElse(null);
-            if (manifest == null || !manifest.holdsValues()) {
+            // 칸 없는 플러그인도 대상이다. 보관 파일 정의는 PR2 실행기가 띄우지 않아 중계 정의로 바꿔야 한다.
+            if (manifest == null) {
                 continue;
             }
             targets++;
@@ -183,7 +184,8 @@ public class ConnectorSecretMigration {
         List<String> profiles = transactions.execute(status -> profiles(connection.id()));
         final Exported exported;
         try {
-            exported = dashboard.export(connection.vault(), manifest.id(), profiles);
+            // 칸도 단추 연결도 없는 플러그인은 받을 값이 없다. 등록과 같이 빈 값을 감싼다.
+            exported = manifest.holdsValues() ? dashboard.export(connection.vault(), manifest.id(), profiles) : null;
         } catch (RuntimeException ex) {
             log.warn("연결 값 옮기기: {} 의 값을 받지 못해 다음 주기에 다시 한다: {}", manifest.id(), DashboardCallFailed.describe(ex));
             return Outcome.SKIPPED;
@@ -234,6 +236,7 @@ public class ConnectorSecretMigration {
      *
      * @return 감싸 썼으면 {@link Outcome#MOVED}, 이번 주기에 쓸 것 없이 암호문이 이미 있으면 {@link Outcome#ALREADY}, 옮길 값이 없거나 대조가
      * 틀리면 {@link Outcome#MISMATCH}. 그 사이 해제됐으면 빈 값이다
+     * @param exported 대시보드가 내준 값. 칸도 단추 연결도 없는 플러그인은 받지 않아 null 이고 빈 값을 감싼다
      */
     private Optional<Outcome> seal(long connectionId, long userId, Exported exported) {
         bindingService.lockOwner(userId);
@@ -241,6 +244,10 @@ public class ConnectorSecretMigration {
             .filter(found -> found.status() != ConnectionStatus.DISCONNECTED);
         if (current.isEmpty()) {
             return Optional.empty();
+        }
+        if (exported == null) {
+            return Optional.of(secrets.openSecrets(current.get()).isPresent() ? Outcome.ALREADY
+                : write(current.get(), new ConnectionSecrets(Map.of(), null)));
         }
         boolean button = current.get().fields().auth().usesOAuth();
         OAuthGrant exportedGrant = exported.oauth() == null ? null

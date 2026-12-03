@@ -53,8 +53,8 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
 
 
     /**
-     * 연결 값 옮기기의 후보다. 해제하지 않았고, Hermes 쪽에 값이 남았을 수 있거나 암호문이 없는 연결이다. 칸이나 단추 연결을 선언했는지는
-     * 부르는 쪽이 카탈로그로 고른다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
+     * 연결 값 옮기기의 후보다. 해제하지 않았고, Hermes 쪽에 값이 남았을 수 있거나 암호문이 없는 연결이다. 카탈로그에 있는지는 부르는 쪽이
+     * 고른다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
      */
     @Query("select c.id from ConnectorConnection c where c.status <> :disconnected"
         + " and (c.vaultStored = true or c.secretsSealed is null) order by c.id")
