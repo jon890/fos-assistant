@@ -1,0 +1,52 @@
+package com.bifos.assistant.chat.turn.presentation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 답장 상자 글이 답 안의 블록 원문을 보이지 않는지 본다(warm-companion 설계 「답장 인용과 복사」). 웹의 {@code excerptOf} 와 같은 규칙이다. */
+class ReplyViewsTest {
+
+    @Test
+    @DisplayName("결과 블록은 제목 한 줄로 바꾸고 선택 카드 블록은 뺀다")
+    void replacesResultWithTitleAndDropsAsk() {
+        String answer = String.join("\n",
+            "이번 달 47,800원 썼어요.",
+            "<result title=\"11월 &quot;올리브영&quot; 결제\" total=\"47,800원\">",
+            "<item value=\"47,800원\">올리브영 강남점</item>",
+            "</result>",
+            "<ask>",
+            "<question header=\"다음\">무엇을 볼까?</question>",
+            "<option>지난달</option>",
+            "</ask>");
+
+        assertThat(ReplyViews.excerpt(answer)).isEqualTo("이번 달 47,800원 썼어요.\n11월 \"올리브영\" 결제");
+    }
+
+
+    @Test
+    @DisplayName("선택 카드 블록뿐인 답은 첫 질문의 이름표를, 이름표가 없으면 묻는 문장을 쓴다")
+    void usesFirstQuestionWhenOnlyAsk() {
+        assertThat(ReplyViews.excerpt("<ask>\n<question header=\"점심\">무엇을 먹을까?</question>\n<option>국밥</option>\n</ask>"))
+            .isEqualTo("점심");
+        assertThat(ReplyViews.excerpt("<ask>\n<question>무엇을 먹을까?</question>\n</ask>")).isEqualTo("무엇을 먹을까?");
+    }
+
+
+    @Test
+    @DisplayName("블록이 없는 글은 빈 줄을 뺀 앞 두 줄이고 줄마다 200자에서 자른다")
+    void keepsPlainExcerpt() {
+        assertThat(ReplyViews.excerpt("\n첫 줄\n\n둘째 줄\n셋째 줄")).isEqualTo("첫 줄\n둘째 줄");
+        assertThat(ReplyViews.excerpt("가".repeat(201))).isEqualTo("가".repeat(200) + "…");
+    }
+
+
+    @Test
+    @DisplayName("결과 블록이 어긋나도 제목 속성을 자르지 않고 쓰며, 빈 제목은 줄을 남기지 않는다")
+    void usesRawTitleEvenWhenBlockIsBroken() {
+        String broken = "결론.\n<result title=\"" + "가".repeat(61) + "\">\n<p>낯선 줄</p>\n</result>";
+        assertThat(ReplyViews.excerpt(broken)).isEqualTo("결론.\n" + "가".repeat(61));
+        assertThat(ReplyViews.excerpt("결론.\n<result title=\" \">\n<item>항목</item>\n</result>\n뒤 글")).isEqualTo("결론.\n뒤 글");
+    }
+}
