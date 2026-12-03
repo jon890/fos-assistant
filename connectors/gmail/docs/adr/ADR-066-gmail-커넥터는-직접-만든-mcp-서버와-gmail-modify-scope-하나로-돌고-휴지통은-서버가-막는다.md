@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-02
-- [ADR-064](ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) 의 첫 커넥터다. 도구 목록과 설정 방법은 [Gmail 커넥터](../../../connectors/gmail/README.md) 가 갖는다.
+- [ADR-064](../../../../hermes/docs/adr/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) 의 첫 커넥터다. 도구 목록과 설정 방법은 [Gmail 커넥터](../../README.md) 가 갖는다.
 
 ### 결정
 
@@ -18,7 +18,7 @@ TypeScript 묶음 파일과 필터 권한을 쓰며, 휴지통·메일 삭제 �
 | scope | `https://www.googleapis.com/auth/gmail.modify` 하나 |
 | 승인 없이 되는 것 | 계정 확인, 검색, 메일 읽기, 스레드 읽기, 라벨 목록 |
 | 승인 뒤에만 되는 것 | 초안 만들기, 보내기, 답장 보내기, 라벨 바꾸기(보관 포함) |
-| 매번 승인받는 것 | 보내기와 답장 보내기. 상시 허락을 닫는다([ADR-065](../../../docs/adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md)) |
+| 매번 승인받는 것 | 보내기와 답장 보내기. 상시 허락을 닫는다([ADR-065](../../../../docs/adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md)) |
 | 닫는 것 | 휴지통과 영구 삭제. 도구를 만들지 않고, 라벨 바꾸기에서 `TRASH` 와 `SPAM` 을 거절한다 |
 | 첨부 | 이름, 종류, 크기만 보인다. 내려받는 도구는 두지 않는다 |
 | 검사 | 실제 Gmail 에 닿지 않는다. Gmail API 를 흉내 내는 로컬 HTTP 대역으로 돈다 |
@@ -40,7 +40,7 @@ TypeScript 묶음 파일과 필터 권한을 쓰며, 휴지통·메일 삭제 �
 | 가장 활발히 유지되는 서버 | 브라우저 로그인과 토큰 파일을 전제로 한다. 보내기와 답장과 전달이 도구 하나라 도구 이름으로 정책을 나누지 못한다. 라벨 도구로 휴지통에 보낼 수 있다 |
 | Google 의 원격 MCP 서버 | 미리 보기 단계이고 stdio 가 아니며 보내기가 없다. MCP 클라이언트가 OAuth 를 해야 한다 |
 
-커넥터의 실행 파일은 운영자가 정하고 서버의 인자는 plugin 디렉터리 안의 파일만 받는다([`docs/features/connectors/connector/README.md`](../../../docs/features/connectors/connector/README.md)).
+커넥터의 실행 파일은 운영자가 정하고 서버의 인자는 plugin 디렉터리 안의 파일만 받는다([`docs/features/connectors/connector/README.md`](../../../../docs/features/connectors/connector/README.md)).
 실행할 때 패키지를 내려받는 방식은 이 구조에 맞지 않는다.
 필요한 호출은 Gmail REST 여덟 가지와 토큰 갱신 하나다.
 
@@ -64,5 +64,5 @@ TypeScript 묶음 파일과 필터 권한을 쓰며, 휴지통·메일 삭제 �
   - 사용자가 Google Cloud 프로젝트를 만들고 토큰을 손으로 받아야 한다. 처음 한 번의 설정이 길다.
   - 「테스트」 상태에 둔 사용자는 7일마다 토큰을 다시 받는다. 설정 안내가 게시를 권한다.
   - 비밀번호를 바꾸거나 접근을 철회하거나 6개월 동안 쓰지 않으면 refresh token 이 죽는다. 그 뒤의 도구 호출과 연결 확인은 자격 증명 거절로 끝나고, 사용자가 토큰을 다시 받아 등록한다.
-  - 메일 본문은 모델 입력으로 들어간다. 그 글이 모델을 속여도 닿는 범위는 이 커넥터의 도구와 그 대화의 답이다([ADR-045](../../../backend/docs/adr/archive/ADR-045-커넥터-에이전트는-자기-mcp-서버만-받고-memory-와-control-plane-도구를-받지-않는다.md)). 감싼 글을 모델이 지시로 읽지 않는다는 보장은 없다.
-  - 실제 계정으로 도는지는 검사가 보지 못한다. 소유자가 [Gmail 커넥터](../../../docs/features/connectors/gmail-connector/README.md) 의 「실제 계정으로 확인하기」 를 손으로 돌린다.
+  - 메일 본문은 모델 입력으로 들어간다. 그 글이 모델을 속여도 닿는 범위는 이 커넥터의 도구와 그 대화의 답이다([ADR-045](../../../../backend/docs/adr/archive/ADR-045-커넥터-에이전트는-자기-mcp-서버만-받고-memory-와-control-plane-도구를-받지-않는다.md)). 감싼 글을 모델이 지시로 읽지 않는다는 보장은 없다.
+  - 실제 계정으로 도는지는 검사가 보지 못한다. 소유자가 [Gmail 커넥터](../../../../docs/features/connectors/gmail-connector/README.md) 의 "실제 계정으로 확인하기" 를 직접 돌린다.
