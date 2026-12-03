@@ -1,0 +1,118 @@
+/**
+ * 에이전트가 결론 문장 뒤에 둔 `<result>` 블록을 읽어 결과 카드로 그릴 모양으로 바꾼다.
+ *
+ * 형식은 Control Plane 이 모든 실행의 공통 지시에 적어 준다(`ResultBlockInstructions`). 두 곳이 같은 형식을 말해야 한다.
+ * 결정과 기각한 대안은 ADR-20261203 / result-block 이, 칸과 상한은 warm-companion 설계의 "결과 블록(PR3)" 이 갖는다.
+ *
+ * 에이전트의 답은 믿지 않는 글이다(ADR-009). `<ask>` 처럼 정해 둔 모양만 글자로 골라낸다.
+ * 합계와 값은 에이전트가 쓴 글자 그대로 보인다. 화면은 더하거나 금액을 해석하지 않는다.
+ */
+import { emojiOf, readAttributes, unescape } from "./block-text.ts";
+
+export type ResultItem = {
+  label: string;
+  note: string | null;
+  value: string | null;
+  emoji: string | null;
+};
+export type ResultBlock = {
+  title: string;
+  total: string | null;
+  delta: string | null;
+  /** `delta` 가 있을 때만 있다 */
+  since: string | null;
+  items: ResultItem[];
+};
+
+/**
+ * 카드 모양이다. 에이전트가 고르지 않고 값이 있는 항목 수로 화면이 고른다(warm-companion 스펙 DECISION4).
+ *
+ * - `receipt`: 합계를 크게, 그 아래 항목 줄과 합계 줄
+ * - `folded`: 결론 금액과 "내역 N건" 이 보이고 누르면 항목이 펼쳐진다
+ * - `lines`: 이모지 동그라미와 이름, 한 문장의 줄 목록
+ */
+export type ResultLayout = "receipt" | "folded" | "lines";
+
+export const RESULT_OPEN = /^<result((?:\s+[a-z]+="[^"]*")*)\s*>$/;
+export const RESULT_CLOSE = "</result>";
+
+const ITEM = /^<item((?:\s+[a-z]+="[^"]*")*)\s*>(.*)<\/item>$/;
+const MAX_ITEMS = 50;
+/** 값이 있는 항목이 이 수를 넘으면 접힌 내역으로 그린다 */
+const MAX_RECEIPT_ITEMS = 5;
+
+/** 글 칸은 넘으면 자른다. 설명 한 줄 때문에 매일 아침의 브리핑 카드가 통째로 코드 블록이 되지 않게 한다 */
+const TEXT_LIMITS = { title: 60, since: 20, label: 120, note: 160 } as const;
+/** 숫자 칸은 넘으면 블록을 읽지 않는다. 자르면 틀린 금액이 보인다(warm-companion 설계 DECISION14) */
+const NUMBER_LIMIT = 40;
+
+/** `<result>` 부터 `</result>` 까지를 읽는다. 모양이 어긋나면 null 이고 화면은 원문을 코드 블록으로 보인다. */
+export function parseResult(raw: string): ResultBlock | null {
+  const lines = raw
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  const open = RESULT_OPEN.exec(lines[0] ?? "");
+  if (!open || lines.at(-1) !== RESULT_CLOSE) return null;
+
+  const attributes = readAttributes(open[1]);
+  const title = text(attributes.title, TEXT_LIMITS.title);
+  if (title === null) return null;
+  const total = number(attributes.total);
+  const delta = number(attributes.delta);
+  if (total === undefined || delta === undefined) return null;
+
+  const items: ResultItem[] = [];
+  for (const line of lines.slice(1, -1)) {
+    const item = ITEM.exec(line);
+    if (!item) return null;
+    const label = text(unescape(item[2]), TEXT_LIMITS.label);
+    if (label === null) return null;
+    const itemAttributes = readAttributes(item[1]);
+    const value = number(itemAttributes.value);
+    if (value === undefined) return null;
+    items.push({
+      label,
+      note: text(itemAttributes.note, TEXT_LIMITS.note),
+      value,
+      emoji: emojiOf(itemAttributes.emoji),
+    });
+  }
+  if (items.length === 0 || items.length > MAX_ITEMS) return null;
+
+  return {
+    title,
+    total,
+    delta,
+    since: delta === null ? null : text(attributes.since, TEXT_LIMITS.since),
+    items,
+  };
+}
+
+/** 값이 있는 항목이 없으면 줄 목록, 5개 이하면 영수증, 6개 이상이면 접힌 내역이다. */
+export function resultLayout(block: ResultBlock): ResultLayout {
+  const valued = block.items.filter((item) => item.value !== null).length;
+  if (valued === 0) return "lines";
+  return valued <= MAX_RECEIPT_ITEMS ? "receipt" : "folded";
+}
+
+/** 차이의 화살표 방향이다. 늘고 줄음을 좋고 나쁨으로 판단하지 않고 방향만 본다. */
+export function deltaDirection(delta: string): "up" | "down" | null {
+  if (delta.startsWith("+")) return "up";
+  if (delta.startsWith("-") || delta.startsWith("−")) return "down";
+  return null;
+}
+
+/** 빈 값은 null, 상한을 넘으면 상한에서 자르고 `…` 를 붙인다. */
+function text(value: string | undefined, limit: number): string | null {
+  const trimmed = value?.trim() ?? "";
+  if (trimmed.length === 0) return null;
+  return trimmed.length > limit ? `${trimmed.slice(0, limit)}…` : trimmed;
+}
+
+/** 빈 값은 null, 상한을 넘으면 undefined 다. undefined 는 블록 전체를 읽지 않는다는 뜻이다. */
+function number(value: string | undefined): string | null | undefined {
+  const trimmed = value?.trim() ?? "";
+  if (trimmed.length === 0) return null;
+  return trimmed.length > NUMBER_LIMIT ? undefined : trimmed;
+}

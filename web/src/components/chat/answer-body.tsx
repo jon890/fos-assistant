@@ -62,7 +62,7 @@ export function AnswerBody({
           >
             {stripMediaPaths(segment.text)}
           </Markdown>
-        ) : (
+        ) : segment.kind === "result" ? null : (
           <AskSegment
             key={index}
             ask={segment.ask}

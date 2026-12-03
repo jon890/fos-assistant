@@ -59,3 +59,22 @@ test("다시 만든 답의 이전 버전이면 묶음과 자리를 낸다", () =
   assert.deepEqual(versionOf(messages, 2), { slotId: 2, index: 0 });
   assert.equal(versionOf(messages, 1), null);
 });
+
+test("상자 글은 결과 블록을 제목 한 줄로 바꾸고 선택 카드 블록은 뺀다", () => {
+  const answer = [
+    "이번 달 47,800원 썼어요.",
+    '<result title="11월 &quot;올리브영&quot; 결제" total="47,800원">',
+    '<item value="47,800원">올리브영 강남점</item>',
+    "</result>",
+    "<ask>",
+    '<question header="다음">무엇을 볼까?</question>',
+    "<option>지난달</option>",
+    "</ask>",
+  ].join("\n");
+  assert.equal(excerptOf(answer), '이번 달 47,800원 썼어요.\n11월 "올리브영" 결제');
+});
+
+test("선택 카드 블록뿐인 답은 첫 질문의 이름표나 묻는 문장이다", () => {
+  assert.equal(excerptOf('<ask>\n<question header="점심">무엇을 먹을까?</question>\n<option>국밥</option>\n</ask>'), "점심");
+  assert.equal(excerptOf("<ask>\n<question>무엇을 먹을까?</question>\n</ask>"), "무엇을 먹을까?");
+});

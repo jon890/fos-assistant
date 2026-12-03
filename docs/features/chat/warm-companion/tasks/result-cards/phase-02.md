@@ -87,6 +87,7 @@ cd web && pnpm lint
 | `web/src/lib/ask.ts` | 수정 (`emojiOf` 가져오기) |
 | `web/src/lib/answer-blocks.ts` | 수정 (결과 블록 나누기) |
 | `web/src/lib/reply.ts` | 수정 (`excerptOf` 의 블록 처리) |
+| `web/src/components/chat/answer-body.tsx` | 수정 (새 결과 조각 종류를 타입 검사가 받게 비워 둔다. 카드는 phase 04 가 그린다) |
 | `web/test/unit/result-block.test.ts` | 신규 |
 | `web/test/unit/answer-blocks.test.ts` | 수정 |
 | `web/test/unit/reply.test.ts` | 수정 |

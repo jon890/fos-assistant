@@ -6,7 +6,7 @@
  * 에이전트의 답은 믿지 않는 글이다(ADR-009). 태그를 HTML 로 읽지 않고 정해 둔 모양만 글자로 골라낸다.
  * 모양이 어긋나면 카드로 그리지 않고 원문을 코드 블록으로 보인다. 틀린 카드보다 읽을 수 있는 글이 낫다.
  */
-import { readAttributes, unescape } from "./block-text.ts";
+import { emojiOf, readAttributes, unescape } from "./block-text.ts";
 
 /** `emoji` 는 그림 문자 하나일 때만 있다. 어긋난 이모지는 버리고 카드는 그린다(warm-companion 설계 DECISION9) */
 export type AskOption = {
@@ -29,7 +29,6 @@ const MAX_HEADER = 40;
 const MAX_TEXT = 400;
 const MAX_LABEL = 120;
 const MAX_DESCRIPTION = 240;
-const MAX_EMOJI = 16;
 
 export const ASK_OPEN = "<ask>";
 export const ASK_CLOSE = "</ask>";
@@ -202,16 +201,4 @@ export function recoverAnswers(ask: Ask, content: string): string[][] | null {
     answers.push(picked);
   }
   return answers;
-}
-
-const SEGMENTER = new Intl.Segmenter("ko", { granularity: "grapheme" });
-
-/** 글자 묶음 하나이고 그림 문자나 국기 문자를 담을 때만 이모지로 받는다. 꾸밈 칸이라 어긋나면 그 값만 버린다. */
-function emojiOf(value: string | undefined): string | null {
-  const emoji = value?.trim() ?? "";
-  if (emoji.length === 0 || emoji.length > MAX_EMOJI) return null;
-  if ([...SEGMENTER.segment(emoji)].length !== 1) return null;
-  return /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(emoji)
-    ? emoji
-    : null;
 }

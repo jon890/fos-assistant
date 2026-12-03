@@ -29,3 +29,16 @@ export function asCodeBlock(raw: string): string {
   const fence = "`".repeat(longest + 1);
   return `${fence}text\n${raw}\n${fence}`;
 }
+
+const MAX_EMOJI = 16;
+const SEGMENTER = new Intl.Segmenter("ko", { granularity: "grapheme" });
+
+/** 글자 묶음 하나이고 그림 문자나 국기 문자를 담을 때만 이모지로 받는다. 꾸밈 칸이라 어긋나면 그 값만 버린다. */
+export function emojiOf(value: string | undefined): string | null {
+  const emoji = value?.trim() ?? "";
+  if (emoji.length === 0 || emoji.length > MAX_EMOJI) return null;
+  if ([...SEGMENTER.segment(emoji)].length !== 1) return null;
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(emoji)
+    ? emoji
+    : null;
+}
