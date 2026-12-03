@@ -178,6 +178,10 @@ public class ExecutionEvent {
         if (durationMs == null && traceDurationMs != null && traceDurationMs >= 0) {
             durationMs = traceDurationMs;
         }
+        if (BLOCKED_ERROR_TYPE.equals(errorType)) {
+            // Control Plane 이 막은 줄이다. 막은 뒤 plugin 이 보내는 기록(blocked)이 막힘 표시와 까닭 요약을 덮지 않게 한다.
+            return;
+        }
         if (traceErrorType != null) {
             errorType = traceErrorType.length() <= ERROR_TYPE_LIMIT ? traceErrorType : traceErrorType.substring(0, ERROR_TYPE_LIMIT);
         }

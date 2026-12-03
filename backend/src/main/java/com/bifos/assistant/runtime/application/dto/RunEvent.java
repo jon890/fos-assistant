@@ -22,8 +22,9 @@ package com.bifos.assistant.runtime.application.dto;
  * @param streamedPrefixLength 안내로 확인한 직전 답 조각 구간의 UTF-16 길이
  * @param interimId 실행 안에서 같은 안내의 재수신을 구분할 불투명한 번호
  * @param toolCallId 도구 사건의 호출 번호. 런타임이 보내지 않으면 null 이다
- * @param blocked Control Plane 이 막아 실행하지 않은 도구의 사건인가. 런타임은 막힌 호출에 사건을 내지 않아 Control Plane 이 직접
- * 만든 사건만 참이다(docs/features/agent/run-trace/README.md 의 「막힌 도구 호출」)
+ * @param blockNote Control Plane 이 막아 실행하지 않은 도구의 사건이면 관리자용 막은 까닭 요약이고, 요약이 없으면 빈 글이다. 런타임이 보낸
+ * 사건은 null 이다. 런타임은 막힌 호출에 사건을 내지 않아 Control Plane 이 직접 만든 사건에만 값이 있다
+ * (docs/features/agent/run-trace/README.md 의 「막힌 도구 호출」)
  */
 public record RunEvent(
     RunEventKind kind,
@@ -44,7 +45,7 @@ public record RunEvent(
     Integer streamedPrefixLength,
     String interimId,
     String toolCallId,
-    boolean blocked) {
+    String blockNote) {
 
     /** 런타임이 보낸 사건이다. 막힌 호출의 사건이 아니다. */
     public RunEvent(RunEventKind kind, String text, String toolName, String detail, Long durationMs, Boolean failed,
@@ -52,7 +53,7 @@ public record RunEvent(
         String status, String skillName, Boolean alreadyStreamed, Integer streamedPrefixLength, String interimId,
         String toolCallId) {
         this(kind, text, toolName, detail, durationMs, failed, subagentId, goal, model, childSessionId, inputTokens,
-            outputTokens, status, skillName, alreadyStreamed, streamedPrefixLength, interimId, toolCallId, false);
+            outputTokens, status, skillName, alreadyStreamed, streamedPrefixLength, interimId, toolCallId, null);
     }
 
 
@@ -65,10 +66,16 @@ public record RunEvent(
     }
 
 
-    /** Control Plane 이 막은 도구 호출의 시작이나 끝 사건이다. 끝 사건은 실패로 적는다. */
-    public static RunEvent blockedTool(RunEventKind kind, String toolName, String toolCallId) {
+    /** Control Plane 이 막은 도구 호출의 시작이나 끝 사건이다. 끝 사건은 실패로 적는다. 요약이 없으면 빈 글로 둔다. */
+    public static RunEvent blockedTool(RunEventKind kind, String toolName, String toolCallId, String blockNote) {
         Boolean failed = kind == RunEventKind.TOOL_COMPLETED ? Boolean.TRUE : null;
         return new RunEvent(kind, null, toolName, null, null, failed, null, null, null, null, null, null, null, null, null,
-            null, null, toolCallId, true);
+            null, null, toolCallId, blockNote == null ? "" : blockNote);
+    }
+
+
+    /** Control Plane 이 막아 실행하지 않은 도구의 사건인가. */
+    public boolean blocked() {
+        return blockNote != null;
     }
 }

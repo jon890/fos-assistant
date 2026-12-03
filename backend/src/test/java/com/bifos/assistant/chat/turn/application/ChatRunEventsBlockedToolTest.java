@@ -56,9 +56,9 @@ class ChatRunEventsBlockedToolTest {
             new StringBuilder(), null, null);
         List<ChatEvent> sent = new ArrayList<>();
 
-        events.forward(pending, RunEvent.blockedTool(RunEventKind.TOOL_STARTED, "mcp_naver_shopping_prepare_checkout", "call-1"),
+        events.forward(pending, RunEvent.blockedTool(RunEventKind.TOOL_STARTED, "mcp_naver_shopping_prepare_checkout", "call-1", "연결 상태가 맞지 않아 막았다"),
             sent::add);
-        events.forward(pending, RunEvent.blockedTool(RunEventKind.TOOL_COMPLETED, "mcp_naver_shopping_prepare_checkout", "call-1"),
+        events.forward(pending, RunEvent.blockedTool(RunEventKind.TOOL_COMPLETED, "mcp_naver_shopping_prepare_checkout", "call-1", "연결 상태가 맞지 않아 막았다"),
             sent::add);
 
         assertThat(sent).extracting(ChatEvent::phase).containsExactly(ChatEvent.STARTED, ChatEvent.COMPLETED);

@@ -31,7 +31,6 @@ import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
 import com.bifos.assistant.usage.execution.application.LiveRunEvents;
-import com.bifos.assistant.usage.execution.application.ToolTraceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
@@ -75,7 +74,7 @@ class ChildRunEventsTest {
     private final ConversationRepository conversations = mock(ConversationRepository.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final BrowserToolSites browserSites = new BrowserToolSites();
-    private final LiveRunEvents liveEvents = new LiveRunEvents(mock(ToolTraceWriter.class));
+    private final LiveRunEvents liveEvents = new LiveRunEvents();
     private final ChildRunEvents events = new ChildRunEvents(
         bindings, connectorCalls, runtimes, browserSites, executions, recorder, progress, repository, tasks, publisher, conversations,
         transactions, liveEvents);

@@ -3,13 +3,11 @@ package com.bifos.assistant.usage.execution.application;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.usage.execution.application.dto.LiveRunRegistration;
-import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -25,13 +23,10 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @Slf4j
-@RequiredArgsConstructor
 public class LiveRunEvents {
 
     /** 같은 호출의 판정이 다시 와도 줄을 한 번만 넣으려고 기억하는 호출 수다. */
     static final int SHOWN_LIMIT = 1_000;
-
-    private final ToolTraceWriter toolTraces;
 
     private final ConcurrentHashMap<Long, Consumer<RunEvent>> sinks = new ConcurrentHashMap<>();
 
@@ -79,10 +74,10 @@ public class LiveRunEvents {
             if (!firstShow(executionId, toolCallId)) {
                 return;
             }
-            sink.accept(RunEvent.blockedTool(RunEventKind.TOOL_STARTED, toolName, toolCallId));
-            // 오류 종류와 요약은 도구 기록과 같은 길로 완료 줄에 붙인다. 완료 줄을 만들 때 장부에서 꺼낸다.
-            toolTraces.receive(executionId, toolCallId, new ToolTrace(toolName, null, ExecutionEvent.BLOCKED_ERROR_TYPE, summary));
-            sink.accept(RunEvent.blockedTool(RunEventKind.TOOL_COMPLETED, toolName, toolCallId));
+            // 막힘 표시와 까닭 요약은 끝 사건에 담아 기록기가 바로 적는다. 도구 기록 장부는 거치지 않는다. 호출 번호를 다시 쓰는
+            // 런타임에서 앞의 다른 줄에 붙지 않게 한다.
+            sink.accept(RunEvent.blockedTool(RunEventKind.TOOL_STARTED, toolName, toolCallId, summary));
+            sink.accept(RunEvent.blockedTool(RunEventKind.TOOL_COMPLETED, toolName, toolCallId, summary));
         } catch (RuntimeException ex) {
             log.warn("막힌 도구 줄을 넣지 못했다 executionId={}", executionId, ex);
         }

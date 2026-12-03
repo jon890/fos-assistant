@@ -96,8 +96,8 @@ public class ExecutionEventRecorder {
             .toolCallId(type.isTool() ? event.toolCallId() : null)
             .build();
         if (event.blocked() && type == ExecutionEventType.TOOL_COMPLETED) {
-            // 막힘 표시는 도구 기록 장부를 거치지 않아도 남긴다. 장부의 요약이 있으면 아래에서 덧붙인다.
-            built.recordToolTrace(null, ExecutionEvent.BLOCKED_ERROR_TYPE, null);
+            // 막힘 표시와 까닭 요약은 도구 기록 장부를 거치지 않고 사건에서 바로 남긴다. 뒤에 오는 plugin 기록은 이 두 칸을 덮지 않는다.
+            built.recordToolTrace(null, ExecutionEvent.BLOCKED_ERROR_TYPE, event.blockNote().isEmpty() ? null : event.blockNote());
         }
         if (toolTraces != null) {
             toolTraces.fill(built);

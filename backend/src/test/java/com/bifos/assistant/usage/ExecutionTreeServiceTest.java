@@ -14,6 +14,8 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.application.ToolTraceRows;
+import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -50,6 +52,9 @@ class ExecutionTreeServiceTest {
 
     /** 서비스가 올라가고 내려가는 길에 두는 상한이다. 값을 바꾸면 이 테스트가 함께 알려야 한다. */
     private static final int MAX_DEPTH = 8;
+
+    @Autowired
+    private ToolTraceRows toolTraceRows;
 
     @Autowired
     ExecutionTreeService trees;
@@ -480,6 +485,10 @@ class ExecutionTreeServiceTest {
         failed.recordToolTrace(null, "tool_error", "명령을 찾지 못했다");
         events.save(completed);
         events.save(failed);
+        // 막은 뒤 plugin 이 같은 호출의 기록(blocked)을 보내도 막힌 줄의 두 칸은 그대로다.
+        toolTraceRows.record(completed.id(),
+            new ToolTrace("mcp_naver_shopping_prepare_checkout", 3L, "plugin_block", "[연결 도구 오류 글 가림]"));
+        toolTraceRows.record(failed.id(), new ToolTrace("terminal", 3L, "tool_error", "명령이 없다"));
 
         List<ExecutionEventView> member = trees.of(ownerAs(UserRole.MEMBER), execution.id()).root().events();
         ExecutionEventView admin = trees.of(ownerAs(UserRole.ADMIN), execution.id()).root().events().getFirst();
@@ -488,6 +497,9 @@ class ExecutionTreeServiceTest {
         assertThat(member.getFirst().errorSummary()).isNull();
         assertThat(admin.blocked()).isTrue();
         assertThat(admin.errorSummary()).isEqualTo("연결 상태가 맞지 않아 막았다");
+        assertThat(admin.durationMs()).isEqualTo(3L);
+        assertThat(trees.of(ownerAs(UserRole.ADMIN), execution.id()).root().events().get(1).errorSummary())
+            .isEqualTo("명령이 없다");
     }
 
 
