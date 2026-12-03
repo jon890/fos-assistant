@@ -132,3 +132,122 @@ test("답이 저장된 지 하루가 지난 카드는 흐려지고 닫힌 까닭
   );
   await expect(closed.getByTestId("ask-option").first()).toBeDisabled();
 });
+
+const DINNER_ASK = [
+  "<ask>",
+  '<question header="저녁">저녁은 무엇을 먹을까?</question>',
+  '<option emoji="🍜">국수</option>',
+  '<option emoji="🍣">초밥</option>',
+  "</ask>",
+].join("\n");
+
+/** 이력의 첫 답에 카드 하나를 더 붙이고 저장 시각을 바꾼다. 카드가 둘인 답과 기한을 서버를 고치지 않고 만든다 */
+async function rewriteFirstAnswer(page: Page, createdAt?: string) {
+  const conversationId = conversationIdOf(page.url());
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
+    async (route) => {
+      const response = await route.fetch();
+      const turns = (await response.json()).messages as Record<
+        string,
+        unknown
+      >[];
+      const first = turns.findIndex((turn) => turn.role === "ASSISTANT");
+      await route.fulfill({
+        response,
+        json: asPage(
+          turns.map((turn, index) =>
+            index === first
+              ? {
+                  ...turn,
+                  content: `${turn.content as string}\n\n${DINNER_ASK}`,
+                  ...(createdAt ? { createdAt } : {}),
+                }
+              : turn,
+          ),
+        ),
+      });
+    },
+  );
+  await page.reload();
+}
+
+test("한 답에 카드가 둘이면 둘 다 눌러지고, 화면을 연 채 기한이 오면 새로 고치지 않아도 닫힌다", async ({
+  page,
+}) => {
+  await page.goto("/new");
+  await askWith(page, ASK_QUICK_PROBE);
+  // 기한까지 4초 남은 답으로 만든다.
+  await rewriteFirstAnswer(
+    page,
+    new Date(Date.now() - 24 * 60 * 60 * 1000 + 4_000).toISOString(),
+  );
+
+  const cards = page.getByTestId("ask-card");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toHaveAttribute("data-state", "open");
+  await expect(cards.nth(1)).toHaveAttribute("data-state", "open");
+  await expect(cards.nth(0)).toHaveAttribute("data-state", "closed", {
+    timeout: 15_000,
+  });
+  await expect(cards.nth(1)).toHaveAttribute("data-state", "closed");
+  await expect(cards.nth(0).getByTestId("ask-closed")).toHaveText(
+    "하루가 지나 닫힌 카드예요",
+  );
+});
+
+test("답이 도는 동안 지난 카드 둘과 입력창 글을 보내면 말풍선 셋 가운데 앞 둘만 인용 상자를 갖고, 한 차례로 간 뒤 새로 고쳐도 그대로다", async ({
+  page,
+  hermes,
+}) => {
+  await page.goto("/new");
+  await askWith(page, ASK_QUICK_PROBE);
+  await rewriteFirstAnswer(page);
+  await hermes.holdNextRun();
+  await sendText(page, "다른 일도 맡길게");
+  await hermes.waitForHeldRun();
+  await expect(stopButton(page)).toBeEnabled();
+
+  const cards = page.getByTestId("ask-card");
+  await cards.nth(0).getByTestId("ask-option").filter({ hasText: "비빔밥" }).click();
+  await expect(page.getByTestId("queued-bubble")).toHaveCount(1);
+  await cards.nth(1).getByTestId("ask-option").filter({ hasText: "초밥" }).click();
+  await expect(page.getByTestId("queued-bubble")).toHaveCount(2);
+  await sendText(page, "우산도 챙겨 줘");
+  await expect(page.getByTestId("queued-bubble")).toHaveCount(3);
+
+  const queued = page.locator("[data-queued-id]");
+  await expect(queued.nth(0).getByTestId("reply-box")).toContainText(
+    "무엇을 먹을까?",
+  );
+  await expect(queued.nth(1).getByTestId("reply-box")).toContainText(
+    "저녁은 무엇을 먹을까?",
+  );
+  await expect(queued.nth(2).getByTestId("reply-box")).toHaveCount(0);
+  await expect(cards.nth(0)).toHaveAttribute("data-state", "answered");
+  await expect(cards.nth(1)).toHaveAttribute("data-state", "answered");
+
+  await hermes.releaseHeldRun();
+  await expect(page.getByTestId("assistant-message")).toHaveCount(3, {
+    timeout: 30_000,
+  });
+  await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
+
+  await page.reload();
+  const row = page.getByTestId("user-message").last();
+  // 앞 두 질문과 한 차례로 합친 행의 나눈 말풍선 셋이다.
+  await expect(page.getByTestId("user-message")).toHaveCount(5);
+  const quotes = page.getByTestId("reply-box");
+  await expect(quotes).toHaveCount(2);
+  await expect(quotes.nth(0)).toContainText("무엇을 먹을까?");
+  await expect(quotes.nth(1)).toContainText("저녁은 무엇을 먹을까?");
+  await expect(row).toContainText("우산도 챙겨 줘");
+  await expect(page.getByTestId("ask-card").nth(0)).toHaveAttribute(
+    "data-state",
+    "answered",
+  );
+  await expect(page.getByTestId("ask-card").nth(1)).toHaveAttribute(
+    "data-state",
+    "answered",
+  );
+});
