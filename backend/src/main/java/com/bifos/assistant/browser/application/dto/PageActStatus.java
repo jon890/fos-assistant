@@ -19,5 +19,7 @@ public enum PageActStatus {
     /** 지금 목록에 없는 탭이다. 다른 작업이 쥐었거나 넘기기 카드가 지키는 탭도 여기 든다. */
     UNKNOWN_TAB,
     /** 막는 사이트이거나 공개 웹 주소가 아니다. 붙지 않는다. */
-    BLOCKED_SITE
+    BLOCKED_SITE,
+    /** 다음 단계의 작업 기록을 남기지 못해 그 단계부터 하지 않았다(ADR-20261203 / work-log). */
+    NOT_LOGGED
 }
