@@ -373,3 +373,32 @@ test("맡은 에이전트가 다시 맡긴 지난 도구 줄도 Control Plane �
   const items = fromTree({ truncated: false, root: node(1, "SUCCEEDED", [], [child]) });
   assert.deepEqual(items.map(activityLabel), ["에이전트 2", "리서치에게 맡겼어요"]);
 });
+
+test("막힌 도구의 끝 사건은 흐를 때도 실행 트리로 다시 열 때도 실패와 다른 막힘 줄로 보인다", () => {
+  let state = applyChatEvent(emptyActivity(0), { type: "tool", phase: "started", toolName: "mcp_naver_shopping_prepare_checkout" });
+  state = applyChatEvent(state, {
+    type: "tool", phase: "completed", toolName: "mcp_naver_shopping_prepare_checkout", failed: true, code: "blocked",
+  });
+  state = applyChatEvent(state, { type: "tool", phase: "started", toolName: "terminal" });
+  state = applyChatEvent(state, { type: "tool", phase: "completed", toolName: "terminal", failed: true });
+  assert.deepEqual(state.items.map((item) => item.state), ["blocked", "failed"]);
+  assert.equal(activityOutcome(state.items), "done");
+
+  const blocked: ExecutionEventView = {
+    ...toolStarted(2, "mcp_naver_shopping_prepare_checkout"), eventType: "TOOL_COMPLETED", failed: true, blocked: true,
+  };
+  const failed: ExecutionEventView = { ...toolStarted(4, "terminal"), eventType: "TOOL_COMPLETED", failed: true };
+  const items = fromTree({
+    truncated: false,
+    root: node(1, "SUCCEEDED", [toolStarted(1, "mcp_naver_shopping_prepare_checkout"), blocked, toolStarted(3, "terminal"), failed]),
+  });
+  assert.deepEqual(items.map((item) => item.state), ["blocked", "failed"]);
+});
+
+test("맡긴 실행에서 막힌 도구도 도우미 줄 아래에 막힘 줄로 보인다", () => {
+  let state = applyDelegationActivity(emptyActivity(0), delegatedTool("started", "mcp_naver_shopping_prepare_checkout", null));
+  state = applyDelegationActivity(state, {
+    ...delegatedTool("completed", "mcp_naver_shopping_prepare_checkout", null), failed: true, code: "blocked",
+  });
+  assert.equal(state.items.find((item) => item.kind === "tool")?.state, "blocked");
+});

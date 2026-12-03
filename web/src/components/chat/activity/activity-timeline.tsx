@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import {
+  Ban,
   CircleAlert,
   CircleHelp,
   Hourglass,
@@ -32,6 +33,7 @@ const MARKS: Record<Exclude<ActivityItemState, "done">, ReactNode> = {
     />
   ),
   failed: <CircleAlert aria-hidden="true" className={ICON_CLASS} />,
+  blocked: <Ban aria-hidden="true" className={ICON_CLASS} />,
   stopped: (
     <Square aria-hidden="true" className={`${ICON_CLASS} fill-current`} />
   ),
@@ -50,7 +52,9 @@ const SPOKEN: Partial<Record<ActivityItemState, string>> = {
 };
 
 function markColor(state: ActivityItemState): string {
-  return state === "failed" ? "text-destructive" : "text-muted-foreground";
+  return state === "failed" || state === "blocked"
+    ? "text-destructive"
+    : "text-muted-foreground";
 }
 
 /** 기억마다 단추를 그리는 함수다. 부르는 쪽이 대화 번호가 있을 때만 준다. */
@@ -167,6 +171,12 @@ export function ActivityTimeline({
                 )}
                 {item.state === "failed" ? (
                   <span className="shrink-0 text-destructive">실패</span>
+                ) : null}
+                {/* 막힌 호출은 실행하지 않았다. 주문이 나갔다가 깨진 것처럼 읽히지 않게 실패와 다른 말을 쓴다(사용자 결정 2026-12-03). */}
+                {item.state === "blocked" ? (
+                  <span className="shrink-0 text-destructive">
+                    하지 못했어요
+                  </span>
                 ) : null}
                 {seconds !== null ? (
                   <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">

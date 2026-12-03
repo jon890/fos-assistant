@@ -6,13 +6,19 @@ import type {
 import { subagentLabel } from "../../../lib/format.ts";
 import { toolLabel, type ConnectorToolName } from "../../../lib/tool-label.ts";
 import { interimKey } from "../turn-stream-text.ts";
-import { applyDelegationActivity } from "./activity-delegation.ts";
+import {
+  applyDelegationActivity,
+  BLOCKED_CODE,
+  completedState,
+} from "./activity-delegation.ts";
 
 export type ActivityItemKind = "tool" | "subagent" | "interim";
 export type ActivityItemState =
   | "running"
   | "done"
   | "failed"
+  /** Control Plane 이 막아 실행하지 않은 도구다. 실패와 달리 시작하지도 않았다 */
+  | "blocked"
   | "stopped"
   | "unfinished"
   | "result-missing"
@@ -125,7 +131,7 @@ function finish(
       inputTokens: event.inputTokens ?? null,
       outputTokens: event.outputTokens ?? null,
       durationMs: event.durationMs ?? null,
-      state: event.failed ? "failed" : "done",
+      state: completedState(event),
       pairKey,
       delegatedAgentName: event.delegatedAgentName ?? undefined,
       toolCallId: event.toolCallId ?? undefined,
@@ -147,7 +153,7 @@ function finish(
           inputTokens: event.inputTokens ?? item.inputTokens,
           outputTokens: event.outputTokens ?? item.outputTokens,
           durationMs: event.durationMs ?? item.durationMs,
-          state: event.failed ? ("failed" as const) : ("done" as const),
+          state: completedState(event),
         }
       : item,
   );
@@ -309,6 +315,7 @@ export function fromTree(
               detail: event.detail,
               durationMs: event.durationMs,
               failed: event.failed,
+              code: event.blocked ? BLOCKED_CODE : null,
               phase:
                 event.eventType === "TOOL_STARTED" ? "started" : "completed",
             });
@@ -324,6 +331,7 @@ export function fromTree(
             detail: event.detail,
             durationMs: event.durationMs,
             failed: event.failed,
+            code: event.blocked ? BLOCKED_CODE : null,
             phase: event.eventType === "TOOL_STARTED" ? "started" : "completed",
           });
           break;

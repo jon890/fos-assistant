@@ -4,6 +4,17 @@ import { subagentLabel } from "../../../lib/format.ts";
 import { bareName } from "../../../lib/tool-label.ts";
 import type { ActivityItem, ActivityState } from "./activity-state";
 
+/** 막힌 도구 끝 사건의 `code` 다. */
+export const BLOCKED_CODE = "blocked";
+
+/** 끝 사건이 정한 줄의 상태다. 막힘이 실패보다 먼저다. */
+export function completedState(
+  event: Pick<ChatEvent, "code" | "failed">,
+): "blocked" | "failed" | "done" {
+  if (event.code === BLOCKED_CODE) return "blocked";
+  return event.failed ? "failed" : "done";
+}
+
 /**
  * 맡긴 실행의 도구 사건(`delegation_activity`)을 도는 답의 작업 과정에 넣는다(스펙 assistant-hub REQ3).
  *
@@ -64,7 +75,7 @@ export function applyDelegationActivity(
                   event.delegatedAgentName ??
                   undefined,
                 durationMs: event.durationMs ?? entry.durationMs,
-                state: event.failed ? "failed" : "done",
+                state: completedState(event),
               }
             : entry,
         ),
@@ -75,12 +86,7 @@ export function applyDelegationActivity(
     name,
     connector: event.connector ?? null,
     detail: event.detail ?? null,
-    state:
-      event.phase === "completed"
-        ? event.failed
-          ? "failed"
-          : "done"
-        : "running",
+    state: event.phase === "completed" ? completedState(event) : "running",
     pairKey,
     delegated: true,
     parent,

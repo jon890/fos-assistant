@@ -34,6 +34,8 @@ export type ExecutionEventView = {
   toolCallId?: string | null;
   /** 중계 도구 `tool_call` 이 실제로 부른 도구의 등록 이름이다. plugin 의 도구 기록이 채운다. 모르면 null 이다. */
   calledToolName?: string | null;
+  /** Control Plane 이 막아 실행하지 않은 도구 끝 사건이면 참이다. 까닭은 오지 않는다. 옛 응답에는 없다. */
+  blocked?: boolean;
   /** 비동기 하위 에이전트 사용량을 뒤늦게 읽는 상태다. 실행 성공 여부가 아니다. */
   subagentUsageStatus?: "WAITING" | "RECORDED" | "UNCONFIRMED" | null;
 };

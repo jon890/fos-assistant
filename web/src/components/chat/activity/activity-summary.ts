@@ -14,7 +14,7 @@ export function activityUses(items: ActivityItem[]): ActivityUse[] {
   );
 }
 
-/** 흘러온 사건으로 끝난 블록이 어떻게 끝났는지 고른다. 중지가 오류보다 먼저다. */
+/** 흘러온 사건으로 끝난 블록이 어떻게 끝났는지 고른다. 중지가 오류보다 먼저다. 막힌 도구와 실패한 도구는 답을 실패로 만들지 않는다. */
 export function activityOutcome(items: ActivityItem[]): ActivityOutcome {
   if (items.some((item) => item.state === "stopped")) return "stopped";
   if (
