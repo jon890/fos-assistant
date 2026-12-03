@@ -1,4 +1,4 @@
-"""dashboard-profile-api 가 `connector.json` 을 읽어 카탈로그로 내는 규칙을 검사한다(ADR-043)."""
+"""dashboard-profile-api 가 `assistant.json` 을 읽어 카탈로그로 내는 규칙을 검사한다(ADR-20261026 / plugin-standard-format)."""
 
 import asyncio
 import base64

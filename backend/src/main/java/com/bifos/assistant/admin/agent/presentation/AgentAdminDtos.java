@@ -51,7 +51,7 @@ public final class AgentAdminDtos {
     /**
      * 관리 화면이 보는 에이전트 한 줄.
      *
-     * <p>모델 칸을 두지 않는다. 에이전트 기본 모델은 {@code chat} 의 관리자 경로가 따로 돌려준다(ADR-054).
+     * <p>그룹 모델 설정은 별도 관리자 경로에서 다룬다(ADR-20261101 / model-setting).
      *
      * @param proactiveCheckWritesAllowed 「먼저 살펴보기에 쓰기 도구 허용」. 관리자 전용 값이라 사용자 응답
      * {@link AgentView} 에는 싣지 않는다(ADR-063, ADR-082)
