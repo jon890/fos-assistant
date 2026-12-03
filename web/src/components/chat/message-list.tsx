@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
-import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AssistantRow, MessageBubble } from "./message-bubble";
 import type { Props } from "./message-list-types";
@@ -18,6 +17,7 @@ import { isSteerTurn } from "./steer";
 import { tailTurns } from "@/lib/message-pages";
 import { usePageAnchors } from "./use-page-anchors";
 import { PageGap, PageTop } from "./page-gap";
+import { JumpToLatest } from "./jump-to-latest";
 import { GeneratedImages } from "./artifact/generated-images";
 import { unboundLiveImages, withLiveImages } from "./artifact/live-images";
 import { sameRowProps, useStableHandler } from "./row-memo";
@@ -63,7 +63,7 @@ export function MessageList({
   room = false,
   onReply,
   renderTasks,
-  looseLogins,
+  looseCards,
   renderLogins,
   tasksVersion = "",
   paging,
@@ -357,7 +357,7 @@ export function MessageList({
                   {renderTasks?.(liveExecutionId)}
                 </AssistantRow>
               ) : null}
-              {looseLogins?.length ? <li>{looseLogins}</li> : null}
+              {looseCards?.some(Boolean) ? <li>{looseCards}</li> : null}
               {turnError ? (
                 <TurnErrorRow
                   message={turnError}
@@ -383,18 +383,11 @@ export function MessageList({
           원래 메시지를 불러오지 못했어요
         </p>
       ) : null}
-      {anchors.hasNewMessage ? (
-        <button
-          type="button"
-          onClick={anchors.scrollToBottom}
-          className={cn(
-            "absolute bottom-3 left-1/2 -translate-x-1/2",
-            "rounded-full border border-border bg-background px-3 py-1.5 text-xs shadow",
-          )}
-        >
-          새 메시지
-        </button>
-      ) : null}
+      <JumpToLatest
+        hasNewMessage={anchors.hasNewMessage}
+        awayFromLatest={anchors.awayFromLatest}
+        onClick={anchors.scrollToBottom}
+      />
     </div>
   );
 }

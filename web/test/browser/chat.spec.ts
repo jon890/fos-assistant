@@ -267,6 +267,26 @@ test("에이전트 답의 표는 칸 글을 본문 폭 안에서 줄바꿈하고
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
+  // 감싸개는 카드 면 바탕과 카드의 둥근 모서리다(warm-companion 스펙 "정리된 결과의 고르는 기준"). 값을 박지 않고 토큰과 비교한다.
+  const look = await tables.first().evaluate((table) => {
+    const probe = document.createElement("div");
+    probe.style.background = "var(--card)";
+    probe.style.borderRadius = "var(--radius-lg)";
+    document.body.append(probe);
+    const expected = getComputedStyle(probe);
+    const wrapper = getComputedStyle(table.parentElement!);
+    const result = {
+      background: wrapper.backgroundColor,
+      radius: wrapper.borderTopLeftRadius,
+      expectedBackground: expected.backgroundColor,
+      expectedRadius: expected.borderTopLeftRadius,
+    };
+    probe.remove();
+    return result;
+  });
+  expect(look.background).toBe(look.expectedBackground);
+  expect(look.radius).toBe(look.expectedRadius);
+
   // 모양 증거다. CI 가 warm- 으로 시작하는 사진을 통과해도 올린다.
   await answer.screenshot({ path: testInfo.outputPath(`warm-table-wrap-${testInfo.project.name}.png`), animations: "disabled" });
 });

@@ -6,6 +6,7 @@
  * 에이전트의 답은 믿지 않는 글이다(ADR-009). 태그를 HTML 로 읽지 않고 정해 둔 모양만 글자로 골라낸다.
  * 모양이 어긋나면 카드로 그리지 않고 원문을 코드 블록으로 보인다. 틀린 카드보다 읽을 수 있는 글이 낫다.
  */
+import { emojiOf, readAttributes, unescape } from "./block-text.ts";
 
 /** `emoji` 는 그림 문자 하나일 때만 있다. 어긋난 이모지는 버리고 카드는 그린다(warm-companion 설계 DECISION9) */
 export type AskOption = {
@@ -22,100 +23,15 @@ export type AskQuestion = {
 };
 export type Ask = { questions: AskQuestion[] };
 
-export type AnswerSegment =
-  { kind: "markdown"; text: string } | { kind: "ask"; ask: Ask };
-
 export const MAX_QUESTIONS = 4;
 export const MAX_OPTIONS = 6;
 const MAX_HEADER = 40;
 const MAX_TEXT = 400;
 const MAX_LABEL = 120;
 const MAX_DESCRIPTION = 240;
-const MAX_EMOJI = 16;
 
-const OPEN = "<ask>";
-const CLOSE = "</ask>";
-
-/**
- * 답을 마크다운 조각과 카드 조각으로 나눈다.
- *
- * 코드 블록 안의 `<ask>` 는 예시로 적은 것이라 카드로 읽지 않는다.
- * 스트리밍 중에 닫히지 않은 `<ask>` 는 그 자리부터 그리지 않는다. 반쯤 온 태그가 글자로 번쩍이지 않게 한다.
- */
-export function splitAnswer(
-  content: string,
-  streaming = false,
-): AnswerSegment[] {
-  const segments: AnswerSegment[] = [];
-  const lines = content.split("\n");
-  let markdown: string[] = [];
-  let block: string[] | null = null;
-  let fence: string | null = null;
-
-  const flushMarkdown = () => {
-    const text = markdown.join("\n");
-    if (text.trim().length > 0) segments.push({ kind: "markdown", text });
-    markdown = [];
-  };
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (block !== null) {
-      block.push(line);
-      if (trimmed === CLOSE) {
-        flushMarkdown();
-        const raw = block.join("\n");
-        const ask = parseAsk(raw);
-        segments.push(
-          ask
-            ? { kind: "ask", ask }
-            : { kind: "markdown", text: asCodeBlock(raw) },
-        );
-        block = null;
-      }
-      continue;
-    }
-    const fenceMark = /^(`{3,}|~{3,})/.exec(trimmed)?.[1];
-    if (fenceMark) {
-      // 여는 펜스는 뒤에 언어 이름이 붙어도 된다. 닫는 펜스는 같은 문자로 같거나 긴 펜스만 있는 줄이다.
-      // 열린 블록 안의 "```js" 는 CommonMark 에서 코드 블록의 내용이다.
-      if (fence === null) fence = fenceMark;
-      else if (
-        /^(`{3,}|~{3,})\s*$/.test(trimmed) &&
-        fenceMark.startsWith(fence)
-      )
-        fence = null;
-      markdown.push(line);
-      continue;
-    }
-    // 네 칸 이상 들여쓴 줄은 마크다운의 코드 블록이라 예시로 본다.
-    const indent = line.length - line.trimStart().length;
-    if (fence === null && trimmed === OPEN && indent <= 3) {
-      block = [line];
-      continue;
-    }
-    markdown.push(line);
-  }
-
-  // 스트리밍 중 마지막 줄이 `<ask>` 의 앞부분까지만 왔으면 그 줄을 아직 그리지 않는다.
-  const tail = markdown.at(-1)?.trim() ?? "";
-  if (
-    streaming &&
-    block === null &&
-    fence === null &&
-    tail.length > 0 &&
-    OPEN.startsWith(tail)
-  ) {
-    markdown.pop();
-  }
-
-  if (block !== null && !streaming) {
-    // 끝까지 닫히지 않은 블록은 에이전트가 형식을 어긴 것이다. 버리지 않고 원문을 보인다.
-    markdown.push(asCodeBlock(block.join("\n")));
-  }
-  flushMarkdown();
-  return segments;
-}
+export const ASK_OPEN = "<ask>";
+export const ASK_CLOSE = "</ask>";
 
 /** `<ask>` 부터 `</ask>` 까지를 읽는다. 모양이 어긋나면 null 이다. */
 export function parseAsk(raw: string): Ask | null {
@@ -123,7 +39,7 @@ export function parseAsk(raw: string): Ask | null {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
-  if (lines[0] !== OPEN || lines.at(-1) !== CLOSE) return null;
+  if (lines[0] !== ASK_OPEN || lines.at(-1) !== ASK_CLOSE) return null;
 
   const questions: AskQuestion[] = [];
   for (const line of lines.slice(1, -1)) {
@@ -285,42 +201,4 @@ export function recoverAnswers(ask: Ask, content: string): string[][] | null {
     answers.push(picked);
   }
   return answers;
-}
-
-const SEGMENTER = new Intl.Segmenter("ko", { granularity: "grapheme" });
-
-/** 글자 묶음 하나이고 그림 문자나 국기 문자를 담을 때만 이모지로 받는다. 꾸밈 칸이라 어긋나면 그 값만 버린다. */
-function emojiOf(value: string | undefined): string | null {
-  const emoji = value?.trim() ?? "";
-  if (emoji.length === 0 || emoji.length > MAX_EMOJI) return null;
-  if ([...SEGMENTER.segment(emoji)].length !== 1) return null;
-  return /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(emoji)
-    ? emoji
-    : null;
-}
-
-function readAttributes(source: string): Record<string, string> {
-  const attributes: Record<string, string> = {};
-  for (const match of source.matchAll(/([a-z]+)="([^"]*)"/g)) {
-    attributes[match[1]] = unescape(match[2]);
-  }
-  return attributes;
-}
-
-function unescape(value: string): string {
-  return value
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&amp;", "&");
-}
-
-/** 원문 안에 펜스가 있어도 일찍 닫히지 않게 안쪽의 가장 긴 백틱보다 하나 더 긴 펜스로 감싼다. */
-function asCodeBlock(raw: string): string {
-  const longest = Math.max(
-    2,
-    ...Array.from(raw.matchAll(/`+/g), (match) => match[0].length),
-  );
-  const fence = "`".repeat(longest + 1);
-  return `${fence}text\n${raw}\n${fence}`;
 }

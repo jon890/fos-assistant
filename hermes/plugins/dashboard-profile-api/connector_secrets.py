@@ -4,7 +4,8 @@
   `oauth` 로 준다(PR2)
 - purge: Control Plane 이 값을 데이터베이스에 옮기고 대조한 뒤 부른다. 바인딩을 값 없는 중계 정의로 바꾸고, `.env` 의 칸 줄,
   보관 파일, 대기 보관 파일 순서로 지운다. 본문에 `oauth_moved: true` 가 있을 때만 OAuth 파일과 대기 OAuth 파일도 지운다. 그 키가 없는
-  PR1b Control Plane 은 refresh token 을 옮기지 않았다. 원격 사본(PR3)은 둔다
+  PR1b Control Plane 은 refresh token 을 옮기지 않았다. 원격 플러그인은 `values_url` 대신 profile 마다의 Control Plane 중계 주소
+  `relay_urls` 를 받아 원격 바인딩을 중계 정의로 바꾸고 `.env` 사본을 지운다(같은 설계의 「PR3 원격 중계」)
 
 값은 export 응답에만 있다. 로그에는 플러그인 id 와 수, 예외 종류만 쓴다. profile 이름과 경로를 쓰지 않는다.
 """
@@ -27,7 +28,7 @@ from .common import (
 from .connector_binding_migration import _migrate_binding
 from .connector_launch import _is_launcher, _is_relay, _values_url_ok
 from .connector_manifest import _connector_manifest, _connector_roots
-from .connector_remote import _is_remote
+from .connector_remote import _is_remote, _is_remote_relay, _remote_relay_url_ok
 from .connector_schema import CONNECTOR_ID_RE, CONNECTOR_STATE
 from .connector_state import _connector_state
 from .connector_vault import _read_vault, _vault_path, _vault_values
@@ -37,8 +38,11 @@ from .connector_vault_key import VaultKeyUnavailable
 SECRETS_PREFIX = "/api/connector-secrets/"
 SECRETS_ACTIONS = frozenset({"export", "purge"})
 PROFILES_MAX = 32
-BODIES = {"export": {"vault", "connector", "profiles"}, "purge": {"vault", "connector", "values_url", "profiles"}}
+# purge 는 로컬이면 값 받기 주소 `values_url`, 원격이면 profile 마다의 중계 주소 `relay_urls` 하나를 받는다.
+BODIES = {"export": ({"vault", "connector", "profiles"},),
+          "purge": ({"vault", "connector", "values_url", "profiles"}, {"vault", "connector", "relay_urls", "profiles"})}
 # 본문에 있어도 되는 키다. Control Plane 이 refresh token 을 데이터베이스에 옮겼다는 표시다(설계 「PR2 단추 연결」).
+# 원격 본문에도 받고 무시한다. 원격 플러그인에는 OAuth 파일이 없다.
 OPTIONAL = {"export": set(), "purge": {"oauth_moved"}}
 
 
@@ -69,9 +73,12 @@ def _bindings(vault: str, connector: str, profiles: list) -> list:
 
 
 def _legacy_copy(directory, manifest: dict, entry: dict) -> dict | None:
-    """옛 정의(`${이름}` 참조) 로컬 바인딩의 `.env` 칸 값이다. 옛 정의가 아니거나 사본이 없으면 None 이다."""
+    """옛 정의(`${이름}` 참조) 로컬 바인딩과 사본 정의 원격 바인딩의 `.env` 칸 값이다. 그런 정의가 아니거나 사본이 없으면 None 이다.
+
+    원격 중계 정의는 사본이 없다. 실행기 정의의 `.env` 에 남은 줄은 정의가 참조하지 않아 값의 원본이 아니다.
+    """
     server = entry["server"]
-    if _is_remote(server) or _is_launcher(server):
+    if _is_remote_relay(server) or _is_launcher(server):
         return None
     env_path = directory / ".env"
     if env_path.is_symlink() or not env_path.is_file():
@@ -148,15 +155,23 @@ def _export_values(vault: str, connector: str, manifest: dict, profiles: list, h
     return {"source": "env", "values": values}
 
 
-def _purge(vault: str, connector: str, manifest: dict, values_url: str, profiles: list, oauth_moved: bool = False) -> dict:
+def _purge(vault: str, connector: str, manifest: dict, values_url: str | None, profiles: list, oauth_moved: bool = False,
+           relay_urls: dict | None = None) -> dict:
     """바인딩을 중계 정의로 바꾸고 Hermes 쪽 파일을 지운다. 바꾸지 못하는 바인딩이 하나라도 있으면 아무것도 쓰지 않는다.
 
+    로컬 플러그인은 `values_url` 로 그 연결의 로컬 바인딩을, 원격 플러그인은 `relay_urls[profile]` 로 그 연결의 원격 바인딩을 바꾼다.
     `oauth_moved` 가 참이면 OAuth 파일과 대기 OAuth 파일도 지운다. 그 파일은 서버 정의에 들지 않아 재시작을 알릴 까닭이 아니다.
     """
     from .connector_oauth_store import OAUTH_PENDING_SUFFIX, OAUTH_SUFFIX, VAULT_PENDING_SUFFIX, _side_path
 
+    remote = relay_urls is not None
     targets = [(profile, directory, entry) for profile, directory, entry in _bindings(vault, connector, profiles)
-               if not _is_remote(entry["server"])]
+               if _is_remote(entry["server"]) == remote]
+
+    def migrate(profile, directory, entry, write=True):
+        return _migrate_binding(directory, connector, entry, None if remote else values_url, write=write,
+                                relay_url=relay_urls[profile] if remote else None)
+
     vault_path = _vault_path(vault)
     pending_path = _side_path(vault, VAULT_PENDING_SUFFIX)
     field_env = {field["env"] for field in manifest["fields"]}
@@ -166,18 +181,18 @@ def _purge(vault: str, connector: str, manifest: dict, values_url: str, profiles
         & field_env for _, directory, entry in targets)
     # Hermes 쪽에 값이 남아 있으면 앞 주기가 정의를 바꾼 뒤 지우기 전에 멈췄을 수 있다. 이미 중계 정의인 바인딩도 재시작을 알린다.
     leftover = vault_path.exists() or pending_path.exists() or copies
-    for _, directory, entry in targets:
-        if _migrate_binding(directory, connector, entry, values_url, write=False) == "left":
+    for profile, directory, entry in targets:
+        if migrate(profile, directory, entry, write=False) == "left":
             raise PurgeBlocked()
     results = []
     for profile, directory, entry in targets:
-        outcome = _migrate_binding(directory, connector, entry, values_url)
+        outcome = migrate(profile, directory, entry)
         if outcome == "left":
             raise PurgeBlocked()
         results.append({"profile": profile, "restart_required": outcome == "moved" or leftover})
     # 정의를 다 바꾼 뒤 지운다. 앞에서 멈추면 파일이 남고 다음 주기가 다시 한다.
     removable = [vault_path, pending_path]
-    if oauth_moved:
+    if oauth_moved and not remote:
         removable += [_side_path(vault, OAUTH_SUFFIX), _side_path(vault, OAUTH_PENDING_SUFFIX)]
     removed = sum(1 for path in removable if path.exists())
     for path in removable:
@@ -188,8 +203,8 @@ def _purge(vault: str, connector: str, manifest: dict, values_url: str, profiles
 
 
 def _body_problem(action: str, body) -> str | None:
-    if body is None or not BODIES[action] <= set(body) <= BODIES[action] | OPTIONAL[action]:
-        return "%s 만 필요하다" % ", ".join(sorted(BODIES[action]))
+    if body is None or not any(shape <= set(body) <= shape | OPTIONAL[action] for shape in BODIES[action]):
+        return "%s 만 필요하다" % " 나 ".join(", ".join(sorted(shape)) for shape in BODIES[action])
     if "oauth_moved" in body and body["oauth_moved"] is not True:
         return "oauth_moved 는 true 만 받는다"
     profiles = body["profiles"]
@@ -199,6 +214,12 @@ def _body_problem(action: str, body) -> str | None:
             or any(not isinstance(name, str) or name == "default" or not PROFILE_NAME_RE.match(name) for name in profiles)
             or ("values_url" in body and not _values_url_ok(body["values_url"]))):
         return "본문 모양이 올바르지 않다"
+    relay_urls = body.get("relay_urls")
+    if "relay_urls" in body and (not isinstance(relay_urls, dict) or set(relay_urls) != set(profiles)
+                                 or any(not _remote_relay_url_ok(url) for url in relay_urls.values())
+                                 or len(set(relay_urls.values())) != len(relay_urls)):
+        # 중계 표식은 바인딩마다 달라 profile 끼리 겹치지 않는다.
+        return "relay_urls 는 profiles 마다 다른 중계 주소다"
     return None
 
 
@@ -218,15 +239,19 @@ async def _connector_secrets_request(request, action: str, write_lock: asyncio.L
     manifest = _connector_manifest(connector) if connector in _connector_roots() else None
     if manifest is None:
         return _rejected("쓸 수 있는 connector 가 아니다", 404)
-    if action == "purge" and manifest["transport"] != "stdio":
-        return _rejected("로컬 플러그인만 중계 정의로 바꾼다")
+    if action == "purge" and ("relay_urls" in body) != (manifest["transport"] == "http"):
+        return _rejected("로컬 플러그인은 values_url, 원격 플러그인은 relay_urls 로만 바꾼다")
+    if action == "purge" and "relay_urls" in body and not manifest["fields"]:
+        # 칸이 없는 원격 플러그인은 지킬 값이 없어 중계하지 않는다(설계 「값 표식」 의 발급 조건).
+        return _rejected("칸이 없는 원격 플러그인은 중계 정의로 바꾸지 않는다")
     try:
         async with vault_lock(body["vault"]), write_lock:
             if action == "export":
                 answer = await asyncio.to_thread(_export, body["vault"], connector, manifest, body["profiles"])
             else:
-                answer = await asyncio.to_thread(_purge, body["vault"], connector, manifest, body["values_url"],
-                                                 body["profiles"], body.get("oauth_moved") is True)
+                answer = await asyncio.to_thread(_purge, body["vault"], connector, manifest, body.get("values_url"),
+                                                 body["profiles"], body.get("oauth_moved") is True,
+                                                 body.get("relay_urls"))
         return JSONResponse(answer, status_code=200)
     except PurgeBlocked:
         logger.warning("dashboard-profile-api: 연결 값 purge 가 바꾸지 못하는 바인딩을 만나 아무것도 쓰지 않았다 id=%s", connector)
