@@ -88,9 +88,10 @@ export function UserBubbleActions({
   return (
     <div
       className={cn(
-        "max-md:sr-only md:absolute md:right-0 md:top-full md:z-10 md:-mt-1.5",
+        "max-md:sr-only md:absolute md:right-0 md:top-full md:-mt-1.5",
+        // 나눈 말풍선의 단추는 다음 말풍선 위에 뜬다. 행 하나의 단추는 그 아래 줄(답 없음의 "다시 시도")을 덮지 않는다.
         own &&
-          "md:opacity-0 md:group-hover/bubble:opacity-100 md:group-focus-within/bubble:opacity-100",
+          "md:z-10 md:opacity-0 md:group-hover/bubble:opacity-100 md:group-focus-within/bubble:opacity-100",
       )}
     >
       <MessageActions
