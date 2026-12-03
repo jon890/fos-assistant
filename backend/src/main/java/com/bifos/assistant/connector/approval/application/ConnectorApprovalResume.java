@@ -128,7 +128,7 @@ class ConnectorApprovalResume implements ApprovalResumes {
         // 비서를 기다리는 줄은 사람의 「다 했어요」 를 요구하지 않는다. 멈춘 단계를 넘긴 카드가 열려 있으면 사람이 그 카드를 닫거나 그 뒤 대화로
         // 답했어야 한다(purchase-flow 설계 「실패와 일관성」).
         if (!agent && (waiting.handoff() == null || waiting.handoff().closedAt() == null)
-            || agent && stuckOpen(waiting) && !repliedSince(conversationId, waiting.handoff().at())) {
+            || agent && stuckOpen(waiting) && !repliedSince(user.id(), conversationId, waiting.handoff().at())) {
             return agent ? NOT_ANSWERED : NOT_YET;
         }
         if (browsers.held(user.id())) {
@@ -163,6 +163,9 @@ class ConnectorApprovalResume implements ApprovalResumes {
         if (started.isEmpty()) {
             return render(user, conversationId, actionId, RUNNING);
         }
+        if (started.get() == Started.NOT_ANSWERED) {
+            return NOT_ANSWERED;
+        }
         approval.run(user, actionId, prepared.context(), prepared.manifest(), started.get().snapshot(), started.get().resume());
         return render(user, conversationId, actionId, SENT);
     }
@@ -196,6 +199,10 @@ class ConnectorApprovalResume implements ApprovalResumes {
         conflicts.requireAvailable(row.requestKey(), action.id());
         gate.requireOpen();
         require(checked.expectedTotalKrw().isPresent());
+        // 잠금 밖 검사 뒤 stuck 이 카드를 열었을 수 있다. 같은 사용자 잠금 아래에서 다시 본다(rule-68).
+        if (agent && stuckOpen(action) && !repliedSince(user.id(), conversationId, action.handoff().at())) {
+            return Optional.of(Started.NOT_ANSWERED);
+        }
         // 비서를 기다리던 줄은 주문서 확인 단계로 간다. 열린 멈춤 넘기기는 사람이 대화로 답한 것으로 닫는다(purchase-flow 설계 「PR1 구매 탭 허락」).
         var resume = new ConnectorApprovedExecution.Resume(action.handoff().tab(), agent ? SHEET_STEP : action.waiting().step());
         if (agent) {
@@ -212,9 +219,10 @@ class ConnectorApprovalResume implements ApprovalResumes {
     }
 
 
-    /** 그 시각 뒤에 사람이 그 대화에 메시지를 보냈는가. */
-    private boolean repliedSince(Long conversationId, Instant since) {
-        return since != null && messages.countByConversationIdAndRoleAndCreatedAtAfter(conversationId, MessageRole.USER, since) > 0;
+    /** 그 시각 뒤에 승인 줄의 주인이 그 대화에 메시지를 보냈는가. */
+    private boolean repliedSince(Long userId, Long conversationId, Instant since) {
+        return since != null
+            && messages.countByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(conversationId, MessageRole.USER, userId, since) > 0;
     }
 
 
@@ -310,5 +318,7 @@ class ConnectorApprovalResume implements ApprovalResumes {
     }
 
     private record Started(ConnectorExecutionSnapshot snapshot, ConnectorApprovedExecution.Resume resume) {
+        /** 잠근 뒤 보니 멈춤 카드에 사람이 아직 답하지 않았다. 이어 가지 않는다. */
+        static final Started NOT_ANSWERED = new Started(null, null);
     }
 }
