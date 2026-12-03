@@ -31,6 +31,7 @@ covers: `web/src/components/chat/use-conversation-todo.tsx`, `web/src/components
 승인 알림(`?todo=open`)과 보관함 대화의 넘기기 알림(`?handoff=<다른 대화 번호>`)으로 들어와도 패널을 열지 않고, 메시지와 카드를 다 읽은 뒤 맨 위 카드로 간다.
 
 찾는 카드는 승인 카드, 넘기기 카드, 진행 중이거나 확인 필요인 맡긴 일 카드, 답을 기다리는 질문 카드, 다른 대화 줄이다. 표시는 `data-approvals-in-flow` 와 `data-flow-todo` 다.
+카드로 간 뒤에는 아래에 카드가 더 그려져도 목록이 맨 아래로 내려가지 않는다. 사람이 다시 맨 아래로 내리면 새 글을 따라간다.
 
 ## 옆 패널 "할 일" 탭
 
