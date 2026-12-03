@@ -79,7 +79,7 @@ test("맡긴 일은 답 아래 카드 하나로 보이고 「맡긴 일 N건」 
   await routeTasks(page, conversationId, () => [card(executionId, "RUNNING")]);
   await page.goto(`/chat/${conversationId}`);
 
-  const inline = page.locator('[data-testid="task-card"]:not([data-in-panel])');
+  const inline = page.getByTestId("task-card");
   await expect(inline).toHaveCount(1);
   await expect(inline.getByTestId("task-card-state")).toHaveText("진행 중");
   await expect(inline).toContainText("쇼핑 담당에게 맡긴 일");
@@ -110,7 +110,7 @@ test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, �
   ]);
   await page.goto(`/chat/${conversationId}`);
 
-  const inline = page.locator('[data-testid="task-card"]:not([data-in-panel])');
+  const inline = page.getByTestId("task-card");
   await expect(inline.getByTestId("task-card-state")).toHaveText("확인 필요");
   await expect(inline.getByRole("button", { name: "내 브라우저 열기" })).toBeVisible();
   // 카드 안의 넘기기는 따로 세지 않는다. 맡긴 일 하나가 한 건이다(DECISION19).
@@ -128,7 +128,7 @@ test("끝난 카드는 한 줄로 접혀 수에서 빠지고, 실패한 카드�
   await routeTasks(page, conversationId, () => cards);
   await page.goto(`/chat/${conversationId}`);
 
-  const inline = page.locator('[data-testid="task-card"]:not([data-in-panel])');
+  const inline = page.getByTestId("task-card");
   await expect(inline.getByTestId("task-card-state")).toHaveText("끝났어요");
   await expect(inline.getByRole("button", { name: "결과 보기" })).toBeVisible();
   await expect(progressLine(page)).toHaveCount(0);
@@ -176,7 +176,7 @@ test("맡긴 일에 딸린 승인은 대화 안 카드에 그리고 「맡긴 �
   ]);
   await page.goto(`/chat/${conversationId}`);
 
-  const inline = page.locator('[data-testid="task-card"]:not([data-in-panel])');
+  const inline = page.getByTestId("task-card");
   await expect(inline.getByTestId("approval-card")).toHaveCount(1);
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
   await todoEntry(page).click();
@@ -206,7 +206,7 @@ test("승인 알림으로 들어오면 위로 밀린 맡긴 일 카드 안의 �
   ]);
   await page.goto(`/chat/${conversationId}?todo=open`);
 
-  const inCard = page.locator('[data-testid="task-card"]:not([data-in-panel])').getByTestId("approval-card");
+  const inCard = page.getByTestId("task-card").getByTestId("approval-card");
   await expect(inCard).toHaveCount(1);
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
   await expect(inCard).toBeInViewport();
@@ -392,7 +392,7 @@ test("휴대폰 폭에서 카드의 작은 단추는 보이는 크기는 그대�
   await page.goto(`/chat/${conversationId}`);
 
   const retry = page
-    .locator('[data-testid="task-card"]:not([data-in-panel])')
+    .getByTestId("task-card")
     .getByRole("button", { name: "다시 맡기기" });
   await expect(retry).toBeVisible();
   const box = (await retry.boundingBox())!;
@@ -417,7 +417,7 @@ test("휴대폰 폭에서 카드의 작은 단추는 보이는 크기는 그대�
     expect(hitHeight).toBe("auto");
   }
   const menu = page
-    .locator('[data-testid="task-card"]:not([data-in-panel])')
+    .getByTestId("task-card")
     .getByRole("button", { name: "맡긴 일 메뉴" });
   const menuBox = (await menu.boundingBox())!;
   const menuHit = await menu.evaluate((el) => getComputedStyle(el, "::after").height);
@@ -452,7 +452,7 @@ test("진행 중 카드의 한 줄은 도구 문구에서 중간 안내로 바�
   });
   await page.goto(`/chat/${conversationId}`);
 
-  const inline = page.locator('[data-testid="task-card"]:not([data-in-panel])');
+  const inline = page.getByTestId("task-card");
   const line = inline.getByTestId("task-card-progress");
   await expect(line).toHaveText("검색하고 있어요");
   await expect(line).not.toHaveAttribute("data-interim", "true");
@@ -490,7 +490,7 @@ async function routeStop(page: Page, conversationId: string, answer: () => unkno
 }
 
 function menuOf(page: Page) {
-  return page.locator('[data-testid="task-card"]:not([data-in-panel])').getByRole("button", { name: "맡긴 일 메뉴" });
+  return page.getByTestId("task-card").getByRole("button", { name: "맡긴 일 메뉴" });
 }
 
 test("「⋯」 의 그만두기는 진행 중과 확인 필요 카드에만 있고, 「진행 내역 보기」 는 그 일의 작업 과정을 연다", async ({ page }) => {
@@ -507,7 +507,7 @@ test("「⋯」 의 그만두기는 진행 중과 확인 필요 카드에만 있
   for (const shown of ["RUNNING", "NEEDS_ACTION", "SUCCEEDED", "FAILED", "STOPPED"]) {
     state = shown;
     await page.reload();
-    await expect(page.locator('[data-testid="task-card"]:not([data-in-panel])')).toHaveAttribute("data-state", shown);
+    await expect(page.getByTestId("task-card")).toHaveAttribute("data-state", shown);
     await menuOf(page).click();
     await expect(page.getByRole("menuitem", { name: "진행 내역 보기" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "그만두기" })).toHaveCount(
@@ -527,7 +527,7 @@ test("그만두기는 확인 창을 거치고, 취소하면 부르지 않고 확
   await routeTasks(page, conversationId, () => [card(executionId, "RUNNING")]);
   const calls = await routeStop(page, conversationId, () => ({ result: "STOPPED", card: card(executionId, "RUNNING") }));
   await page.goto(`/chat/${conversationId}`);
-  const inline = page.locator('[data-testid="task-card"]:not([data-in-panel])');
+  const inline = page.getByTestId("task-card");
 
   await menuOf(page).click();
   await page.getByRole("menuitem", { name: "그만두기" }).click();
@@ -559,7 +559,7 @@ test("다른 창이 멈추는 중이면 「이미 끝났어요」 와 그만둔 
   let answer: unknown = { result: "APPROVED_RUNNING", card: card(executionId, "RUNNING") };
   await routeStop(page, conversationId, () => answer);
   await page.goto(`/chat/${conversationId}`);
-  const inline = page.locator('[data-testid="task-card"]:not([data-in-panel])');
+  const inline = page.getByTestId("task-card");
 
   await menuOf(page).click();
   await page.getByRole("menuitem", { name: "그만두기" }).click();
@@ -602,7 +602,7 @@ test("그만둔 카드에 딸린 거절된 승인은 접힌 카드 안에 거절
   await routeTasks(page, conversationId, () => [card(executionId, "STOPPED", { approvalIds: [actionId] })]);
   await page.goto(`/chat/${conversationId}`);
 
-  const inline = page.locator('[data-testid="task-card"]:not([data-in-panel])');
+  const inline = page.getByTestId("task-card");
   await expect(inline.getByTestId("task-card-state")).toHaveText("그만뒀어요");
   await expect(inline.getByTestId("approval-rejected")).toHaveText("일을 그만둬서 거절됐어요");
   await expect(inline.getByTestId("approval-reject")).toHaveCount(0);

@@ -292,10 +292,13 @@ test("다른 대화에서 기다리는 승인과 넘기기는 기본 대화 맨 
   await expect(page.getByTestId("todo-in-flow")).toBeVisible();
   await page.getByRole("button", { name: "대화에서 보기" }).click();
 
+  // 화면을 낮춰 맨 아래에 붙은 목록에서는 위쪽 카드가 가려지게 한다. 줄을 누르면 그 대화가 흐름의 맨 위 카드로 간다(REQ3, REQ5).
+  await page.setViewportSize({ width: 390, height: 520 });
   await line.click();
   await expect(page).toHaveURL(new RegExp(`/chat/${other}$`));
   const scroll = page.getByTestId("message-scroll");
   const handoffCard = scroll.getByTestId("handoff-card");
+  await expect(handoffCard).toBeInViewport();
   // 보관함 대화에는 이어 가는 글을 보낼 수 없어 「그만할래요」 만 둔다.
   await expect(handoffCard).toContainText("이어서 하려면 비서에게 다시 맡겨 주세요");
   await expect(handoffCard.getByRole("button", { name: "다 했어요" })).toHaveCount(0);
@@ -372,6 +375,8 @@ test("보관함 대화의 넘기기 알림으로 들어오면 기본 대화의 �
 
   const scroll = page.getByTestId("message-scroll");
   await expect(scroll.getByTestId("elsewhere-line")).toContainText("확인할 일 1건");
+  // 대화 줄이 없는 빈 기본 대화도 흐름의 맨 위 카드로 간다.
+  await expect(scroll.getByTestId("handoff-card")).toBeInViewport();
   // 기본 대화 자신의 넘기기 카드는 대화 흐름에 있다.
   await expect(scroll.getByTestId("handoff-card")).toContainText("기본 대화 넘기기");
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
