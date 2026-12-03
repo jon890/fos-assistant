@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration;
 
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
+import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.runtime.domain.RunWait;
@@ -142,7 +143,8 @@ class AgentRunnerSubmitFailureTest {
             limiter,
             mock(ProactiveCheckRepository.class),
             mock(AgentExecutionRepository.class),
-            new TurnDate(Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul")));
+            new TurnDate(Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul")),
+            DeployIntakeTestSupport.receiving());
     }
 
 
