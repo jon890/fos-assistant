@@ -162,7 +162,7 @@ stateDiagram-v2
 | 실행 | 한도 판정 |
 | --- | --- |
 | 하위 작업의 실행 | 지금 위임 자식과 같다(`CHILD`, 쥔 자리가 5보다 작다). 4자리 셈이 손자까지 세므로 하위 작업 쪽 실행은 함께 4를 넘지 않고, 대화 자리 하나가 남는다 |
-| 하위 작업 안의 위임(손자) | 지금 `BACKGROUND_CHILD` 판정을 다시 쓴다. 만든 뒤에도 `max(1, background-reserve)` 자리가 남아야 한다. 4자리 셈에 들고, 4자리가 찼거나 판정에 닿으면 지금처럼 `BUSY` 로 거절된다. 손자는 하위 작업이 아니라 줄을 서지 않는다 |
+| 하위 작업 안의 위임(손자) | 지금 `BACKGROUND_CHILD` 판정을 다시 쓴다. 만든 뒤에도 `max(1, background-reserve)` 자리가 남아야 한다. 허용 판정은 차례 정하기와 같은 사용자 잠금 아래에서 4자리 셈(실행 줄이 아직 없는 `RUNNING` 하위 작업 포함)을 함께 본다. 따로 보면 그 사이 하위 작업 시작과 겹쳐 5자리가 찬다. 4자리 셈에 들고, 4자리가 찼거나 판정에 닿으면 지금처럼 `BUSY` 로 거절된다. 손자는 하위 작업이 아니라 줄을 서지 않는다 |
 | 그 밖 | 지금 그대로다. 자동 turn 이나 다른 대화가 그 자리를 먼저 쓰면 사람 turn 은 지금처럼 `USER_BUSY` 다(스펙 DECISION23) |
 
 한도를 5로 올리면 일이 아닌 위임과 백그라운드 실행도 한 사용자 안에서 한 자리 더 쓸 수 있다. Hermes listener 의 동시 실행 상한이 모든 사용자의 한도 합보다 작으면 `HERMES_BUSY` 가 늘어난다. 위 되돌리기가 하위 작업을 지키지만, 운영 값이 맞는지는 PR1 배포 전에 운영 저장소의 값으로 확인한다.
@@ -263,7 +263,7 @@ stateDiagram-v2
 
 | API | 하는 일 |
 | --- | --- |
-| `POST .../works/{workId}/subtasks/{subtaskId}/stop`(PR1) | 그 하위 작업과 그 뒤에 이어지는 끝나지 않은 하위 작업을 `STOPPED` 로 바꾼다. 도는 실행은 `AgentDelegationService.stopSubtree` 로 멈추고, `SubtaskWaits.close` 가 열린 넘기기를 그만둠으로 닫고 `PENDING` 승인을 `task_stopped` 로 거절하며, 이미 승인했지만 사람 화면에서 멈춘 `WAITING` 승인도 승인 줄 잠금 아래에서 끝낸다(`ConnectorActionLifecycle` 의 끝내기). 지금 `DelegatedTaskStop` 의 정리는 `PENDING` 만 거절하므로 그 정리를 옮기며 넓힌다 |
+| `POST .../works/{workId}/subtasks/{subtaskId}/stop`(PR1) | 그 하위 작업과 그 뒤에 이어지는 끝나지 않은 하위 작업을 `STOPPED` 로 바꾼다. 도는 실행은 `AgentDelegationService.stopSubtree` 로 멈추고, `SubtaskWaits.close` 가 열린 넘기기를 그만둠으로 닫고 `PENDING` 승인을 `task_stopped` 로 거절하며, 이미 승인했지만 사람 화면에서 멈춘 `WAITING` 승인도 승인 줄 잠금 아래에서 끝낸다. 끝내는 자리는 지금 `ConnectorApprovalResume` 안의 private `endLocked` 이고, `SubtaskWaits` 구현이 부를 수 있게 그 자리를 연다. 지금 `DelegatedTaskStop` 의 정리는 `PENDING` 만 거절하므로 그 정리를 옮기며 넓힌다 |
 | `POST .../works/{workId}/stop`(PR1) | `work_stopped_at` 을 적고 끝나지 않은 모든 하위 작업에 위와 같이 한다 |
 
 답은 지금 카드 그만두기와 같은 셋이다. 이미 모두 끝났으면 "이미 끝났어요", 그만둘 줄에 승인한 실행(`EXECUTING`)이 돌면 아무것도 바꾸지 않고 "승인한 작업을 마무리하는 중이에요" 다. 요청자의 대화와 일이 아니면 지금처럼 `CONVERSATION_NOT_FOUND` 다(rule-49).
@@ -302,8 +302,8 @@ stateDiagram-v2
 | [휴대폰 기본 대화 스펙](../../chat/mobile-default-chat/spec.md) DECISION1, DECISION18, DECISION24, REQ3, DECISION21 와 [설계](../../chat/mobile-default-chat/design.md) 의 "맡긴 일 카드의 상태 모델" | 개정 줄로 이 스펙을 가리킨다. 30초 기준은 하위 작업이 하나인 일에만, 카드 하나는 일 하나, 하위 작업의 "다 했어요" 는 글 없이 이어 간다 | PR1 |
 | [맡긴 일의 계획과 진행 스펙](../delegated-work/spec.md) DECISION6 | 같은 개정 줄. 질문 답이 이 설계의 다시 실행 자리를 쓴다는 것도 적는다 | PR1 |
 | [대화 안 로그인](../../browser/in-chat-login/README.md) | 하위 작업의 로그인 끝과 다시 로그인은 글이나 대기 메시지 없이 이어 간다 | PR1 |
-| [에이전트 팀 스펙](../agent-team/spec.md) REQ4, DECISION33 와 [README](../agent-team/README.md) 의 결과 도착 줄 | 일의 실행에는 결과 도착 줄이 없다 | PR1 |
-| [비서 중심 대화 스펙](../../chat/assistant-hub/spec.md) REQ2, REQ10, DECISION26 | 결과는 일마다 결과 답 하나, `/` 스킬 맡기기도 하위 작업이 하나인 일이고 바쁠 때 줄을 선다 | PR1 |
+| [에이전트 팀 스펙](../agent-team/spec.md) REQ4, DECISION33 와 [README](../agent-team/README.md) 의 결과 도착 줄 | 위임 결과에는 결과 도착 줄과 "결과가 도착했어요" 알림 줄이 없다. 일이 아닌 예약 작업과 먼저 살펴보기의 위임도 같다(DECISION16) | PR1 |
+| [비서 중심 대화 스펙](../../chat/assistant-hub/spec.md) REQ2, REQ10, DECISION26 | 결과는 일마다 결과 답 하나, `/` 스킬 맡기기도 하위 작업이 하나인 일이고 바쁠 때 줄을 선다. 예약 작업과 먼저 살펴보기의 위임 결과도 알림 줄 없이 전한다(DECISION16) | PR1 |
 | [실행 기록과 한도](../execution/README.md) "한도끼리의 관계" 와 [ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md) 의 기본값 | 사용자 한도 5, 하위 작업 4자리, 하위 작업은 거절 대신 줄을 선다, 손자의 판정, 루트당 한도에서 하위 작업을 뺀다. ADR-069 는 값만 개정 줄로 적는다(rule-53) | PR1 |
 | [에이전트 스킬](../agent-skill/README.md) "다른 에이전트에게 맡기기" | 도구 표와 일 하나에 결과 답 하나 | PR1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 새 테이블과 두 칸 | PR1 |
