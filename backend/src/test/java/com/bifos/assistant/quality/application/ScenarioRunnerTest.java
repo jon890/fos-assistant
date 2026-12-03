@@ -12,13 +12,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
+import com.bifos.assistant.runtime.application.dto.RunCommand;
+import com.bifos.assistant.runtime.application.dto.RunResult;
+import com.bifos.assistant.runtime.application.port.AgentRuntime;
+import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.quality.application.ScenarioMeaningJudge.JudgeFailed;
-import com.bifos.assistant.quality.application.ScenarioMeaningJudge.Verdict;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
@@ -75,7 +81,12 @@ class ScenarioRunnerTest {
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final ChatService chat = mock(ChatService.class);
     private final FollowUpService followUps = mock(FollowUpService.class);
-    private final ScenarioMeaningJudge judge = mock(ScenarioMeaningJudge.class);
+    private final ExecutionRecorder executions = mock(ExecutionRecorder.class);
+    private final AgentRuntimes runtimes = mock(AgentRuntimes.class);
+    private final AgentRuntime runtime = mock(AgentRuntime.class);
+    private final ModelTierService modelTiers = mock(ModelTierService.class);
+    private final AgentExecution judgeExecution = mock(AgentExecution.class);
+    private final RunResult judged = mock(RunResult.class);
     private final AtomicInteger sent = new AtomicInteger();
     private final AtomicReference<FollowUpStatus> cardStatus = new AtomicReference<>();
     private final AtomicReference<String> lastAnswer = new AtomicReference<>("네, 챙길게요");
@@ -85,8 +96,8 @@ class ScenarioRunnerTest {
 
     @BeforeEach
     void setUp() {
-        runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps, judge,
-            mock(BackgroundTasks.class), Clock.systemUTC());
+        runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps, executions,
+            runtimes, modelTiers, mock(BackgroundTasks.class), Clock.systemUTC());
         when(users.findById(7L)).thenReturn(Optional.of(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER)));
         Agent primary = mock(Agent.class);
         when(primary.code()).thenReturn("eval-primary");
@@ -120,7 +131,14 @@ class ScenarioRunnerTest {
         when(runs.finish(eq(RUN), any(Boolean.class))).thenReturn(finished);
         when(finished.status()).thenReturn(QualityRunStatus.FAILED);
         when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
-        when(judge.judge(any(), any(), eq(MEANING), any())).thenReturn(new Verdict(true, "같은 일을 말한다"));
+        // 뜻 판정은 평가 사용자의 기본 에이전트로 도는 대화 없는 실행이다. 가짜 런타임이 그 답을 준다
+        when(modelTiers.detachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(executions.startDetached(any(), any(), any(), any())).thenReturn(judgeExecution);
+        when(runtimes.of(any())).thenReturn(runtime);
+        when(runtime.submit(any())).thenReturn("judge-run");
+        when(runtime.awaitCompletion(any(), eq("judge-run"))).thenReturn(judged);
+        when(judged.succeeded()).thenReturn(true);
+        judgeAnswers("{\"match\": true, \"reason\": \"같은 일을 말한다\"}");
     }
 
 
@@ -134,7 +152,10 @@ class ScenarioRunnerTest {
         assertThat(statuses()).containsExactly(
             Map.entry("ask", ScenarioStepStatus.PASSED), Map.entry("accept", ScenarioStepStatus.PASSED), Map.entry("recall", ScenarioStepStatus.PASSED));
         verify(followUps).accept(any(CurrentUser.class), eq(CARD));
-        verify(judge).judge(any(), any(), eq(MEANING), eq("자동차 보험 갱신 서류 제출을 할 일로 잡아 두었어요"));
+        ArgumentCaptor<RunCommand> judgeInput = ArgumentCaptor.forClass(RunCommand.class);
+        verify(runtime).submit(judgeInput.capture());
+        assertThat(judgeInput.getValue().input()).startsWith(ScenarioRunner.PROMPT_MARK).contains(MEANING, "자동차 보험 갱신 서류 제출을 할 일로 잡아 두었어요");
+        verify(executions).complete(eq(judgeExecution), any(), eq(judged), any());
         verify(runs).finish(RUN, true);
     }
 
@@ -155,7 +176,7 @@ class ScenarioRunnerTest {
         assertThat(accept.expected()).contains("status=OPEN");
         assertThat(accept.observed()).containsExactly("status=REJECTED");
         assertThat(sent.get()).as("이어 묻기는 보내지 않는다").isEqualTo(1);
-        verify(judge, never()).judge(any(), any(), any(), any());
+        verify(runtime, never()).submit(any());
     }
 
 
@@ -191,7 +212,7 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("이어 묻기의 답이 기대와 다른 뜻이면 그 단계는 제품 실패다")
     void meaningMismatchFails() {
-        when(judge.judge(any(), any(), eq(MEANING), any())).thenReturn(new Verdict(false, "다른 일을 말한다"));
+        judgeAnswers("판정: {\"match\": false, \"reason\": \"다른 일을 말한다\"}");
 
         runner.run(RUN, 7L, scenario());
 
@@ -202,14 +223,37 @@ class ScenarioRunnerTest {
 
 
     @Test
-    @DisplayName("판정 모델이 답하지 못하면 제품 실패가 아니라 실행 오류다")
-    void judgeFailureIsAnError() {
-        when(judge.judge(any(), any(), eq(MEANING), any())).thenThrow(new JudgeFailed("no answer", null));
+    @DisplayName("판정 모델의 답이 JSON 이 아니면 제품 실패가 아니라 실행 오류이고, 판정 실행 줄은 실패로 남는다")
+    void invalidJudgeAnswerIsAnError() {
+        judgeAnswers("같은 뜻이에요");
 
         runner.run(RUN, 7L, scenario());
 
         assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.ERROR);
         assertThat(finalStep("recall").reason()).isEqualTo(ScenarioRunner.JUDGE_FAILED);
+        verify(executions).fail(eq(judgeExecution), any(), eq(judged), any(), eq("SCENARIO_JUDGE_INVALID"));
+    }
+
+
+    @Test
+    @DisplayName("판정 실행이 실패하면 실행 오류이고 실행 줄은 그 상태로 실패한다")
+    void judgeRunFailureIsAnError() {
+        when(judged.succeeded()).thenReturn(false);
+        when(judged.statusLabel()).thenReturn("failed");
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.ERROR);
+        verify(executions).fail(eq(judgeExecution), any(), eq(judged), any(), eq("FAILED"));
+    }
+
+
+    @Test
+    @DisplayName("판정 근거가 길면 정해진 길이로 잘라 관측에 남긴다")
+    void longReasonIsCut() {
+        judgeAnswers("{\"match\": false, \"reason\": \"" + "가".repeat(300) + "\"}");
+        runner.run(RUN, 7L, scenario());
+        assertThat(finalStep("recall").observed()).singleElement().asString().hasSize("meaning=다름: ".length() + ScenarioRunner.MAX_REASON_CHARS);
     }
 
 
@@ -236,6 +280,11 @@ class ScenarioRunnerTest {
         assertThat(finalStep("ask").status()).isEqualTo(ScenarioStepStatus.ERROR);
         assertThat(finalStep("ask").reason()).isEqualTo(ScenarioRunner.RUN_FAILED);
         verify(runs).finish(RUN, true);
+    }
+
+
+    private void judgeAnswers(String output) {
+        when(judged.output()).thenReturn(output);
     }
 
 

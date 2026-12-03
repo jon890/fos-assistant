@@ -41,9 +41,9 @@
 - `markCleaned(runId)`, `uncleaned()`, `dropLinks(runId, removed)`.
 - `interruptRunning()`: `ApplicationReadyEvent` 순서 0 에서 RUNNING `SCENARIO` 줄의 RUNNING 단계를 `INTERRUPTED` 로 닫고 `FAILED` 로 끝낸다. 시도하지 않은 단계는 `NOT_RUN` 그대로다. 슬롯은 쥔 채 둔다.
 
-### 2. `ScenarioMeaningJudge`
+### 2. 뜻 판정
 
-`judge(evaluation, expectedMeaning, answer)` 는 `Verdict(match, reason)` 을 돌려준다. 입력 첫 줄은 표지 `[시나리오 의미 판정]` 이고, 기대 의미와 답을 주고 `{"match": true|false, "reason": "..."}` 한 줄 JSON 만 답하라고 한다. 도구를 쓰지 말라고 지시한다. 실행이 실패했거나 JSON 을 읽지 못하면 `JudgeFailed` 예외다. 근거는 120자로 자른다.
+`ScenarioRunner` 의 private `judge(evaluation, agent, expectedMeaning, answer)` 는(application 직하 클래스 상한 25개 때문에 따로 두지 않는다) `Verdict(match, reason)` 을 돌려준다. 입력 첫 줄은 표지 `[시나리오 의미 판정]` 이고, 기대 의미와 답을 주고 `{"match": true|false, "reason": "..."}` 한 줄 JSON 만 답하라고 한다. 도구를 쓰지 말라고 지시한다. 실행이 실패했거나 JSON 을 읽지 못하면 `JudgeFailed` 예외다. 근거는 120자로 자른다.
 
 ### 3. `ScenarioRunner`
 
@@ -65,13 +65,13 @@
 ### 5. 테스트
 
 - `ScenarioRunnerTest`(신규): `EvalRunnerTest` 처럼 대역으로 본다. 정상 통과(보내기, 카드 확인, 누르기, 이어 묻기), 카드 오선택(누른 뒤 상태가 기대와 달라 그 단계 `FAILED`, 마지막 답이 기대와 같아도 실패이고 뒤 단계 `NOT_RUN`), 앞 단계에 카드가 없을 때 누르지 않음, 같은 의미의 다른 표현이 판정 통과, 시간 초과는 `TIMED_OUT` 과 뒤 단계 `NOT_RUN`, 판정 실패는 `ERROR`, 할 일 카드를 `FollowUpService.accept` 로 누르는지.
-- `ScenarioMeaningJudgeTest`(신규): JSON 답을 읽고, 실행 실패와 형식 오류는 `JudgeFailed`, 실행 줄을 실패로도 남기는지.
+- 판정은 `ScenarioRunnerTest` 가 가짜 런타임의 답으로 본다. JSON 답을 읽고, 실행 실패와 형식 오류는 `ERROR`(`JUDGE_FAILED`)이며 실행 줄을 실패로 남기는지, 긴 근거를 자르는지.
 - `EvalCleanerTest`(실제 DB): 시나리오 줄의 대화를 다시 비우고 비우기 끝남과 슬롯 반납을 적는지. `ScenarioRuns.interruptRunning` 이 RUNNING 단계를 `INTERRUPTED`, 시도하지 않은 단계를 `NOT_RUN` 으로 두고 줄을 `FAILED` 로 끝내며 슬롯을 쥔 채 두는지. 마감으로 끝낸 줄에 실행기가 늦게 `record` 와 `finish` 를 불러도 `INTERRUPTED` 와 `FAILED` 가 그대로이고 `record` 가 거짓인지.
 
 ## 검증
 
 ```bash
-cd backend && ./gradlew test --tests 'com.bifos.assistant.quality.application.ScenarioRunnerTest' --tests 'com.bifos.assistant.quality.application.ScenarioMeaningJudgeTest' --tests 'com.bifos.assistant.quality.application.EvalCleanerTest'
+cd backend && ./gradlew test --tests 'com.bifos.assistant.quality.application.ScenarioRunnerTest' --tests 'com.bifos.assistant.quality.application.EvalCleanerTest'
 ```
 
 ## 변경 파일
@@ -80,10 +80,8 @@ cd backend && ./gradlew test --tests 'com.bifos.assistant.quality.application.Sc
 |---|---|
 | `backend/src/main/java/com/bifos/assistant/quality/application/ScenarioRuns.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/quality/application/ScenarioRunner.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/quality/application/ScenarioMeaningJudge.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/quality/application/dto/OpenedScenario.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/quality/application/EvalCleaner.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/quality/application/EvalRuns.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/quality/application/ScenarioRunnerTest.java` | 신규 |
-| `backend/src/test/java/com/bifos/assistant/quality/application/ScenarioMeaningJudgeTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/quality/application/EvalCleanerTest.java` | 수정 |

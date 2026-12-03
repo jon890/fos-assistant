@@ -1,4 +1,4 @@
-package com.bifos.assistant.quality.application;
+package com.bifos.assistant.quality.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

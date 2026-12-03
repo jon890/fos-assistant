@@ -39,7 +39,7 @@
 - `ScenarioResult` 레코드: `scenarioId`, `version`, `title`, `environment`, `steps`, `cleaned`, `isolatedAt`. 단계 `StepResult(id, action, status, reason, expected, observed, startedAt, finishedAt, conversationId, conversationPublicId)`. `expected` 와 `observed` 는 짧은 요약 문자열 목록이다. `started(definition)` 은 모든 단계를 `NOT_RUN` 으로 둔다. `withStep`, `withSteps(UnaryOperator)`, `markCleaned`, `markIsolated`, `conversationIds()` 를 둔다. 읽기와 쓰기는 `EvalResult` 처럼 `JsonMapper` 로 한다.
 - `QualityRun`: `deadlineAt` 컬럼, `startScenario(groupId, trigger, requestedBy, ScenarioResult, deadline, now)`, `scenarioResult()`, `recordScenario(result, modelCalls)`, `replaceScenario(result)`. `startEval` 의 시그니처는 그대로 두고, 마감은 `limitUntil(deadline)` 으로 따로 적는다. 기존 호출부와 테스트를 바꾸지 않으려는 것이다. 종류를 가리지 않는 `cleaned()`, `markCleaned()`, `markIsolated(now)`, `pastDeadline(now)` 와, 마감이 지난 RUNNING 줄을 끝내는 `expire(now)` 를 둔다. `expire` 는 RUNNING 단계나 문항을 `INTERRUPTED` 로 닫고 `FAILED` 로 끝낸다.
 
-### 3. `ScenarioDefinitions`
+### 3. `ScenarioDefinitions`(`quality.infra`, 정의 파일을 읽는 저장소)
 
 `classpath*:quality/scenarios/*.json` 을 읽어 id 순으로 둔다. 파일 이름과 `id` 가 다르거나, 단계가 비었거나, 한 단계에 `send` 와 `press` 가 함께 있거나 둘 다 없거나, 모르는 카드 종류나 단추면 기동을 멈춘다. `all()`, `find(id)`.
 
@@ -63,7 +63,7 @@
 ## 검증
 
 ```bash
-cd backend && ./gradlew test --tests 'com.bifos.assistant.quality.domain.QualityRunTest' --tests 'com.bifos.assistant.quality.application.ScenarioDefinitionsTest' --tests 'com.bifos.assistant.quality.application.EvalCleanerTest' --tests 'com.bifos.assistant.quality.application.EvalRunnerTest' --tests 'com.bifos.assistant.admin.quality.EvalApiTest'
+cd backend && ./gradlew test --tests 'com.bifos.assistant.quality.domain.QualityRunTest' --tests 'com.bifos.assistant.quality.infra.ScenarioDefinitionsTest' --tests 'com.bifos.assistant.quality.application.EvalCleanerTest' --tests 'com.bifos.assistant.quality.application.EvalRunnerTest' --tests 'com.bifos.assistant.admin.quality.EvalApiTest'
 ```
 
 ## 변경 파일
@@ -76,13 +76,13 @@ cd backend && ./gradlew test --tests 'com.bifos.assistant.quality.domain.Quality
 | `backend/src/main/java/com/bifos/assistant/quality/domain/ScenarioDefinition.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/quality/domain/ScenarioResult.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/quality/application/ScenarioDefinitions.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/quality/infra/ScenarioDefinitions.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/quality/application/QualityRunSlot.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/quality/application/EvalRuns.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/quality/application/EvalService.java` | 수정 |
 | `backend/src/main/resources/quality/scenarios/follow-up-card.json` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/quality/domain/QualityRunTest.java` | 수정 |
-| `backend/src/test/java/com/bifos/assistant/quality/application/ScenarioDefinitionsTest.java` | 신규 |
+| `backend/src/test/java/com/bifos/assistant/quality/infra/ScenarioDefinitionsTest.java` | 신규 |
 | `backend/src/test/java/com/bifos/assistant/quality/application/EvalCleanerTest.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/admin/quality/EvalApiTest.java` | 수정 |
 | `backend/docs/data-schema.md` | 수정 (`deadline_at` 컬럼과 `SCENARIO` 결과 모양) |

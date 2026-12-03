@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | REQ1 | 할 일 카드가 뜨고 받아들인 뒤 이어 묻는 시나리오 | `ScenarioRunnerTest` 의 정상 통과 사례 | 보내기, 카드 확인, 누르기, 이어 묻기가 순서대로 `PASSED` 이고 누르기는 `FollowUpService.accept` 를 부른다 | 대역 단위 테스트 | worker | 없음 | PR 전 |
 | REQ1 | 누른 뒤 카드 상태가 기대와 다르고 마지막 답은 기대와 같음 | `ScenarioRunnerTest` 의 카드 오선택 사례 | 누르기 단계가 `FAILED`(`CARD_MISMATCH`)이고 뒤 단계는 `NOT_RUN`, 줄은 `FAILED` | 대역 단위 테스트 | worker | 없음 | PR 전 |
-| REQ1 | 기대 의미와 다른 표현의 답 | `ScenarioRunnerTest` 의 같은 의미 사례와 `ScenarioMeaningJudgeTest` | 판정기가 일치라고 답하면 통과, 판정 실행이 실패하거나 형식이 틀리면 `ERROR` | 대역 단위 테스트, 가짜 런타임 | worker | 없음 | PR 전 |
+| REQ1 | 기대 의미와 다른 표현의 답 | `ScenarioRunnerTest` 의 같은 의미, 판정 실패 사례 | 판정기가 일치라고 답하면 통과, 판정 실행이 실패하거나 형식이 틀리면 `ERROR` | 대역 단위 테스트, 가짜 런타임 | worker | 없음 | PR 전 |
 | REQ1, REQ6 | 단계 마감 안에 답이 끝나지 않음 | `ScenarioRunnerTest` 의 시간 초과 사례 | 그 단계 `TIMED_OUT`, 뒤 단계 `NOT_RUN`, 줄은 `PASSED` 가 아님 | 대역 단위 테스트 | worker | 없음 | PR 전 |
 | REQ6 | RUNNING 시나리오 줄과 RUNNING, NOT_RUN 단계 | `EvalCleanerTest` 의 재기동 복구 사례와 `ScenarioApiTest` 의 끊김 표시 사례 | 시도한 단계 `INTERRUPTED`, 안 한 단계 `NOT_RUN`, 줄 `FAILED`, 상세의 `interrupted` 참 | 실제 DB 통합 테스트 | worker | 없음 | PR 전 |
 | REQ5, REQ8 | 마감으로 끝낸 줄에 실행기가 늦게 기록 | `EvalCleanerTest` 의 늦은 기록 사례 | `INTERRUPTED` 와 `FAILED` 가 유지되고 기록은 거절됨 | 실제 DB 통합 테스트 | worker | 없음 | PR 전 |
