@@ -63,6 +63,11 @@ public final class ToolDetailRedactor {
     /** 식별자 칸의 값이 알려진 접두사의 key 로 시작하는가. 값 중간의 {@code sk-} 같은 글자는 식별자의 일부다. */
     private static final Pattern PREFIXED = Pattern.compile("^" + PREFIXED_SECRET);
 
+    private static final Pattern WEB_URL = Pattern.compile("(?i)(?<![\\w/:?&=%@#.+-])https?://[^\\s<>\"'`「」]+");
+    private static final Pattern GITHUB_PATH = Pattern.compile(
+        "(?i)https?://(?:github\\.com|raw\\.githubusercontent\\.com|gist\\.github\\.com|api\\.github\\.com)(/[^?#\\\\()]*)(?=[?#]|\\)*$)");
+    private static final Pattern COMMIT_SEGMENT = Pattern.compile("(?<=/)(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})(?=/|$)");
+
     private static final Pattern TOKEN = Pattern.compile("(?i)Bearer\\s+[^\\s\"'`,;<>}\\]]+"
         + "|" + PREFIXED_SECRET
         + "|(?<![A-Za-z0-9])[A-Fa-f0-9]{32,}(?![A-Za-z0-9])"
@@ -362,28 +367,37 @@ public final class ToolDetailRedactor {
 
 
     private static String redactText(String text, Map<String, String> identifiers) {
+        // UUID 를 가리거나 글을 나누기 전에 원문에서 URL 경계를 확인한다.
+        String tokenInput = maskGithubCommitHashes(text);
         if (identifiers == KEEP_IDENTIFIERS) {
             // UUID 는 긴 토큰 모양에도 걸린다. UUID 사이의 글에서만 토큰을 가린다.
             StringBuilder kept = new StringBuilder();
             Matcher uuids = UUID.matcher(text);
             int from = 0;
             while (uuids.find()) {
-                kept.append(redactTokens(text.substring(from, uuids.start()))).append(uuids.group());
+                kept.append(redactTokens(text.substring(from, uuids.start()), tokenInput.substring(from, uuids.start())))
+                    .append(uuids.group());
                 from = uuids.end();
             }
-            return kept.append(redactTokens(text.substring(from))).toString();
+            return kept.append(redactTokens(text.substring(from), tokenInput.substring(from))).toString();
         }
-        String withoutUuids = UUID.matcher(text).replaceAll(match -> {
+        String withoutUuids = redactUuids(text, identifiers);
+        String maskedWithoutUuids = text.equals(tokenInput) ? withoutUuids : redactUuids(tokenInput, identifiers);
+        return redactTokens(withoutUuids, maskedWithoutUuids);
+    }
+
+
+    private static String redactUuids(String text, Map<String, String> identifiers) {
+        return UUID.matcher(text).replaceAll(match -> {
             String key = match.group().toLowerCase(Locale.ROOT);
             String label = identifiers.computeIfAbsent(key, ignored -> "[항목 " + (identifiers.size() + 1) + "]");
             return Matcher.quoteReplacement(label);
         });
-        return redactTokens(withoutUuids);
     }
 
 
-    private static String redactTokens(String text) {
-        String withoutJwt = JWT.matcher(text).replaceAll(match -> {
+    private static String redactJwt(String text) {
+        return JWT.matcher(text).replaceAll(match -> {
             try {
                 JsonNode header = MAPPER.readTree(Base64.getUrlDecoder().decode(match.group(1)));
                 if (header != null && header.isObject() && header.has("alg")) {
@@ -394,6 +408,40 @@ public final class ToolDetailRedactor {
             }
             return Matcher.quoteReplacement(match.group());
         });
-        return TOKEN.matcher(withoutJwt).replaceAll(HIDDEN);
+    }
+
+
+    private static String maskGithubCommitHashes(String text) {
+        StringBuilder tokenInput = new StringBuilder(text);
+        Matcher urls = WEB_URL.matcher(text);
+        while (urls.find()) {
+            Matcher path = GITHUB_PATH.matcher(urls.group());
+            if (!path.lookingAt()) {
+                continue;
+            }
+            Matcher commits = COMMIT_SEGMENT.matcher(path.group(1));
+            while (commits.find()) {
+                int start = urls.start() + path.start(1) + commits.start();
+                int end = start + commits.group().length();
+                // 길이 규칙에서만 해시를 빼고, Bearer 검사와 결과를 자르는 위치는 유지한다.
+                tokenInput.replace(start, end, "!".repeat(end - start));
+            }
+        }
+        return tokenInput.toString();
+    }
+
+
+    private static String redactTokens(String text, String tokenInput) {
+        String original = redactJwt(text);
+        // JWT 에는 점이 있고 면제한 경로 조각에는 16진수만 있어 치환 위치가 같다.
+        String masked = text.equals(tokenInput) ? original : redactJwt(tokenInput);
+        Matcher tokens = TOKEN.matcher(masked);
+        StringBuilder result = new StringBuilder();
+        int from = 0;
+        while (tokens.find()) {
+            result.append(original, from, tokens.start()).append(HIDDEN);
+            from = tokens.end();
+        }
+        return result.append(original, from, original.length()).toString();
     }
 }
