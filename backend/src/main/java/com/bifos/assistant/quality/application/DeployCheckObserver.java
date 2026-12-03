@@ -137,6 +137,16 @@ class DeployCheckObserver {
     }
 
 
+    /** 대화의 마지막 비서 답 번호다. 없으면 null 이다. 평가 문항이 앞 차례의 답을 가리킬 때 쓴다. */
+    Long lastAnswerId(CurrentUser evaluation, Long conversationId) {
+        return chat.history(evaluation, conversationId, MessageCursor.ALL).messages().stream()
+            .filter(message -> message.role() == MessageRole.ASSISTANT)
+            .reduce((first, second) -> second)
+            .map(ChatMessage::id)
+            .orElse(null);
+    }
+
+
     /**
      * 판정에 쓸 값을 모은다.
      *

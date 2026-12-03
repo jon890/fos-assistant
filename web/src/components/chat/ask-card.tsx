@@ -29,10 +29,10 @@ type Choice = string | typeof CUSTOM;
 /**
  * 카드 상태다(warm-companion 설계 "선택 카드(PR2)").
  *
- * - `open`: 마지막 답의 카드이고 답할 수 있다
- * - `answered`: 다음 사용자 글에서 이 카드의 답을 되찾았다
- * - `closed`: 답하지 않은 채 뒤에 다른 비서 답이나 뒤 카드가 왔다
- * - `readonly`: 그 밖(보관함 대화, 보내는 중). 열림 모양에서 누를 수만 없다
+ * - `open`: 답할 수 있다. 답이 저장된 지 하루가 지나지 않았다(open-ask-cards 설계)
+ * - `answered`: 이 카드의 답 꼴인 내 글을 찾았다
+ * - `closed`: 답하지 않은 채 하루가 지났다
+ * - `readonly`: 답할 수 없는 자리(보관함 대화, 이전 버전, 흐르는 답). 열림 모양에서 누를 수만 없다
  */
 export type AskCardState = "open" | "answered" | "closed" | "readonly";
 
@@ -45,13 +45,16 @@ export type AskCardState = "open" | "answered" | "closed" | "readonly";
  */
 export function AskCard({
   ask,
+  askIndex,
   state,
   answered,
   onSubmit,
 }: {
   ask: Ask;
+  /** 답 안의 몇 번째 카드인지다. 인용 상자를 누르면 이 값으로 카드를 찾는다. 패널의 카드는 없다 */
+  askIndex?: number;
   state: AskCardState;
-  /** 다음 사용자 글에서 되찾은 질문별 답이다. `answered` 상태에서만 쓴다 */
+  /** 내 글에서 되찾은 질문별 답이다. `answered` 상태에서만 쓴다 */
   answered: string[][] | null;
   onSubmit(text: string): void;
 }) {
@@ -59,8 +62,8 @@ export function AskCard({
   const [custom, setCustom] = useState<string[]>(() =>
     ask.questions.map(() => ""),
   );
-  // 보내는 동안은 돌고 있는 turn 이 있어 `open` 이 아니다. 따로 「보냈다」 상태를 두지 않는다.
-  // 두면 전송이 실패해 이 답이 다시 마지막이 되었을 때 카드가 꺼진 채 남는다.
+  // 보내면 그 글이 답함을 찾을 글이 되어 `answered` 가 된다. 따로 「보냈다」 상태를 두지 않는다.
+  // 두면 전송이 실패해 그 글이 치워졌을 때 카드가 꺼진 채 남는다.
   const enabled = state === "open";
   const quick = quickAnswer(ask);
   const restored = state === "answered" ? answered : null;
@@ -100,7 +103,8 @@ export function AskCard({
     <form
       data-testid="ask-card"
       data-state={state}
-      className="my-3 flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
+      data-ask-index={askIndex}
+      className="my-3 flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card data-[highlight=true]:ring-2 data-[highlight=true]:ring-ring"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -179,7 +183,7 @@ export function AskCard({
       ) : null}
       {state === "closed" ? (
         <p data-testid="ask-closed" className="text-sm text-muted-foreground">
-          새 질문이 와서 지난 카드는 닫혔어요
+          하루가 지나 닫힌 카드예요
         </p>
       ) : null}
     </form>

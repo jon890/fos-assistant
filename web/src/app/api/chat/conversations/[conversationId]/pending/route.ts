@@ -16,7 +16,7 @@ export async function GET(_request: Request, context: RouteContext) {
   );
 }
 
-/** 답이 오는 동안 보낸 글을 대기 메시지로 더한다. 글과 입력창 글인지(`steer`)만 넘긴다. */
+/** 답이 오는 동안 보낸 글을 대기 메시지로 더한다. 글과 입력창 글인지(`steer`), 지난 선택 카드의 답이 가리킨 메시지 번호만 넘긴다. */
 export async function POST(request: Request, context: RouteContext) {
   const { conversationId } = await context.params;
   if (!isConversationId(conversationId)) return invalidPendingRequest();
@@ -26,7 +26,14 @@ export async function POST(request: Request, context: RouteContext) {
     `/api/v1/chat/conversations/${conversationId}/pending`,
     {
       method: "POST",
-      body: { text: parsed.body.text, steer: parsed.body.steer === true },
+      body: {
+        text: parsed.body.text,
+        steer: parsed.body.steer === true,
+        ...(Number.isSafeInteger(parsed.body.replyMessageId) &&
+        (parsed.body.replyMessageId as number) > 0
+          ? { replyMessageId: parsed.body.replyMessageId }
+          : {}),
+      },
     },
   );
 }

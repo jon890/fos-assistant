@@ -247,7 +247,7 @@ export function useConversationSend({
       if (
         code === "CONVERSATION_BUSY" &&
         attachmentIds.length === 0 &&
-        !reply &&
+        (!reply || reply.cardAnswer === true) &&
         conversationIdRef.current !== null
       ) {
         // 띄운 말풍선은 서버가 받아 대기 말풍선이 생기는 같은 렌더에서 뺀다. 말풍선이 사라졌다 다시 생기지 않는다(instant-bubble 스펙 DECISION18).
@@ -257,7 +257,13 @@ export function useConversationSend({
             adoptQueued(previous, [pendingId, assistantPendingId]),
           );
         if (
-          await queueMessage(text, false, queueSourceOf(replacementText), adopt)
+          await queueMessage(
+            text,
+            false,
+            queueSourceOf(replacementText),
+            adopt,
+            reply ? reply.messageId : null,
+          )
         ) {
           queuedInstead = true;
           return true;
