@@ -4,7 +4,7 @@
 - **decision-type**: `architecture`
 - **areas**: `security`, `data`
 - Date: 2026-12-02
-- **현재 규칙의 원본**: 읽는 절차와 고치는 길은 [`application-package-writer/SKILL.md`](../../../connectors/career/plugin/agent-skills/application-package-writer/SKILL.md) 의 "지원서 공통 프로필" 이 갖는다
+- **현재 규칙의 원본**: 읽는 절차와 고치는 길은 [`application-package-writer/SKILL.md`](../../plugin/agent-skills/application-package-writer/SKILL.md) 의 "지원서 공통 프로필" 이 갖는다
 - **결정**:
   - 지원서 공통 프로필(이름, 연락처, 병역, 학력, 정확한 재직 기간)의 원본은 그 사용자의 fos-assistant 기억 하나다.
   - 커리어 저장소(SQLite 파일, 백업, 작업 폴더의 사본)에 복제해 두지 않는다. 지원서 입력을 만드는 동안만 작업 폴더에 임시 사본을 쓰고, 다 쓰면 지운다.
