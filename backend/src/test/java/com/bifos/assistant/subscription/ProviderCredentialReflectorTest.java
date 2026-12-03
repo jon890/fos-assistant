@@ -284,7 +284,7 @@ class ProviderCredentialReflectorTest {
 
         assertThatThrownBy(
             () -> transactions.executeWithoutResult(status -> participant.purgeUser(owner)))
-            .isInstanceOf(ApiException.class);
+                .isInstanceOf(ApiException.class);
         assertThat(store.read(owner).find(PROVIDER)).isPresent();
 
         reset(profiles);
