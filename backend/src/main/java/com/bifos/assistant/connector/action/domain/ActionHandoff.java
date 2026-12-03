@@ -50,7 +50,7 @@ public class ActionHandoff {
      * 카드에 보일 한 줄이다. 비서가 멈춘 단계를 쓴 글(purchase-flow 설계 「PR1 구매 탭 허락」)이나 Control Plane 이 정한 확인 안내다. 승인 줄의 결과 글처럼
      * 봉인해 두고 {@code ConnectorActionBodies#handoffNote} 로 읽는다. 없으면 null 이다.
      */
-    @Column(name = "handoff_note", length = 1024)
+    @Column(name = "handoff_note", length = 2048)
     private String note;
 
     @Column(name = "handoff_note_key_id")

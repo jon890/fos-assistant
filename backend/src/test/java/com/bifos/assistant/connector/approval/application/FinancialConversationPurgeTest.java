@@ -54,7 +54,8 @@ class FinancialConversationPurgeTest extends FinancialConnectorTestBase {
         var stored = contents.findById(action.id()).orElseThrow();
         assertThat(stored.executionArgsJson()).isNotNull();
 
-        jdbc.update("UPDATE connector_action SET risk = 'PURCHASE' WHERE id = ?", action.id());
+        jdbc.update("UPDATE connector_action SET risk = 'PURCHASE', handoff_note = 'sealed-note', handoff_note_key_id = 1 WHERE id = ?",
+            action.id());
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", action.originExecutionId());
         chat.delete(user, action.conversationId());
 
@@ -65,5 +66,7 @@ class FinancialConversationPurgeTest extends FinancialConnectorTestBase {
         assertThat(erased.scopeJson()).isNull();
         assertThat(erased.contentKeyId()).isNull();
         assertThat(actions.findById(action.id()).orElseThrow().bodyErasedAt()).isEqualTo(now);
+        assertThat(jdbc.queryForMap("SELECT handoff_note, handoff_note_key_id FROM connector_action WHERE id = ?", action.id()))
+            .as("비서가 적은 멈춤 설명과 key 참조도 함께 지운다").containsEntry("HANDOFF_NOTE", null).containsEntry("HANDOFF_NOTE_KEY_ID", null);
     }
 }
