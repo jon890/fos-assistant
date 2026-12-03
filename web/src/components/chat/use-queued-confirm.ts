@@ -1,0 +1,119 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { fetchPendingQueue } from "@/lib/pending-messages";
+import type { MessagePage, PageCursor } from "@/lib/message-pages";
+import { readMessagePage } from "./use-message-pages";
+import {
+  applyConfirm,
+  findRowAcrossPages,
+  lastSavedId,
+  missingFrom,
+  rowPendingIds,
+} from "./queued-bubbles";
+import type { Turn } from "./message-types";
+import type { ConversationSessionState } from "./use-conversation-session-state";
+
+/** 확인 읽기의 결과다. `read` 는 행이 있다, `gone` 은 다른 창에서 취소됐다, `queued` 는 아직 대기 줄에 있다, `unknown` 은 읽지 못했다 */
+export type ConfirmResult = "read" | "gone" | "queued" | "unknown";
+
+/** 읽지 못한 확인 읽기를 다시 해 보기까지 기다리는 시간(ms)이다 */
+const RETRY_MS = 3000;
+
+type Context = Pick<
+  ConversationSessionState,
+  "pending" | "turns" | "turnsRef" | "setTurns" | "conversationIdRef"
+>;
+
+/**
+ * 서버 대기 줄에서 빠졌지만 화면의 행에 없는 대기 말풍선을 확인 읽기로 맞춘다(instant-bubble 설계 「확인 읽기」).
+ *
+ * <p>먼저 대기 줄을 새로 읽어 그 글이 아직 있는지 본다. 늦게 온 응답의 옛 줄 때문에 빠진 것처럼 보였을 수 있다. 줄에서 빠진 글은
+ * 행 저장과 같은 트랜잭션에서 빠졌으므로, 그 뒤에 읽은 기록에는 행이 반드시 있다. 행이 없으면 다른 창에서 취소된 것이다.
+ *
+ * <p>화면의 행 `parts` 에 나타난 글은 대기 말풍선에서 정리한다. 앞쪽 기록으로 옮겨 그 행이 목록에서 빠져도 대기 말풍선이 다시 보이지 않는다.
+ */
+export function useQueuedConfirm({
+  pending,
+  turns,
+  turnsRef,
+  setTurns,
+  conversationIdRef,
+}: Context) {
+  /** 확인 읽기 중인 대기 번호다. 같은 글을 두 번 읽지 않는다 */
+  const inFlight = useRef(new Set<number>());
+  /** 읽지 못한 글을 다시 읽어 볼 시각이다. 답이 흐르는 동안 줄이 바뀔 때마다 다시 읽지 않는다 */
+  const retryAt = useRef(new Map<number, number>());
+
+  async function confirm(pendingId: number): Promise<ConfirmResult> {
+    const conversationId = conversationIdRef.current;
+    if (conversationId === null || inFlight.current.has(pendingId))
+      return "unknown";
+    inFlight.current.add(pendingId);
+    let result: ConfirmResult = "unknown";
+    try {
+      result = await confirmOnce(conversationId, pendingId);
+      return result;
+    } finally {
+      inFlight.current.delete(pendingId);
+      if (result === "unknown")
+        retryAt.current.set(pendingId, Date.now() + RETRY_MS);
+      else retryAt.current.delete(pendingId);
+    }
+  }
+
+  async function confirmOnce(
+    conversationId: string,
+    pendingId: number,
+  ): Promise<ConfirmResult> {
+    const queue = await fetchPendingQueue(conversationId);
+    if (!queue.ok) return "unknown";
+    if (queue.data.items.some((item) => item.id === pendingId)) {
+      // 늦게 온 옛 줄 때문에 빠진 것처럼 보였다. 줄을 다시 읽어 맞춘다.
+      void pending.reload();
+      return "queued";
+    }
+    const fetchPage = async (
+      cursor: PageCursor,
+    ): Promise<MessagePage<Turn> | null> =>
+      readMessagePage(conversationId, cursor).catch(() => null);
+    const row = await findRowAcrossPages(
+      fetchPage,
+      lastSavedId(turnsRef.current),
+      pendingId,
+    );
+    if (row === undefined || conversationIdRef.current !== conversationId)
+      return "unknown";
+    if (row === null) {
+      pending.updateKnown(
+        (items) => applyConfirm([], items, pendingId, null).items,
+      );
+      return "gone";
+    }
+    // 저장되지 않은 줄이 없으면 행 하나를 번호 자리에 넣는다. 있으면 줄은 그대로 두고 읽음으로 표시한다.
+    setTurns((previous) => applyConfirm(previous, [], pendingId, row).turns);
+    pending.updateKnown((items) =>
+      items.map((item) =>
+        item.id === pendingId ? { ...item, read: true } : item,
+      ),
+    );
+    return "read";
+  }
+
+  useEffect(() => {
+    const rowIds = rowPendingIds(turns);
+    if (pending.known.some((item) => rowIds.has(item.id))) {
+      pending.updateKnown((items) =>
+        items.filter((item) => !rowIds.has(item.id)),
+      );
+      return;
+    }
+    const serverIds = new Set(pending.queue.items.map((item) => item.id));
+    const now = Date.now();
+    for (const id of missingFrom(pending.known, serverIds, rowIds))
+      if ((retryAt.current.get(id) ?? 0) <= now) void confirm(id);
+  }, [pending.queue, pending.known, turns]);
+
+  return { confirm };
+}
+export type QueuedConfirm = ReturnType<typeof useQueuedConfirm>;

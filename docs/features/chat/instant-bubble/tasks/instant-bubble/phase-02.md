@@ -43,7 +43,8 @@ Node 테스트가 읽으므로 `web/eslint.config.mjs` 의 `NODE_TEST_READ_FILES
 - `QueuedItem = { id; text; createdAt; read: boolean }`. `learn(items, incoming)` 은 번호 순으로 더하되 `messageId` 가 차거나 `steering` 인 글은 빼고(steer 상자가 그린다), `visibleQueued(items, rowIds)` 는 행에 나타난 글을 뺀다. 그리는 쪽이 렌더마다 부르므로 행으로 바뀐 글은 다음 대기 줄 읽기를 기다리지 않고 사라진다. `missingFrom(items, serverIds, rowIds)` 는 서버 줄에서 빠졌지만 행에 없는 번호를 낸다.
 - `findRowAcrossPages(fetchPage, afterId, pendingId)`: `afterId` 가 null 이면 최근 페이지(커서 없음), 아니면 `after` 커서로 읽고 그 번호를 `parts` 에 가진 `USER` 행을 찾을 때까지 `hasNewer` 를 따라 다음 페이지로 넘긴다. 찾은 행이나 null 을 돌려준다.
 - `applyConfirm(turns, items, pendingId, row)`: 행이 없으면 말풍선을 지운다. 행이 있고 화면에 저장되지 않은 줄(문자열 id)이 없으면 그 행 하나만 번호 순서 자리에 넣는다(이미 있으면 넣지 않는다). 저장되지 않은 줄이 있으면 turns 를 그대로 두고 말풍선을 `read` 로 표시한다.
-- `adoptQueued(turns, items, tempId, added)`: 보통 보내기가 대기로 넘어갈 때 띄운 말풍선(`tempId`)과 기다림 줄을 지우고 `added` 를 대기 글에 더한 결과를 한 번에 돌려준다. 두 상태를 같은 `setState` 묶음에서 바꿔 같은 렌더에 반영한다.
+- `adoptQueued(turns, tempIds)`: 보통 보내기가 대기로 넘어갈 때 띄운 말풍선과 기다림 줄을 뺀다. 대기 줄 훅의 `enqueue(text, steer, onAccepted)` 가 `added` 를 대기 글에 더하는 같은 동기 구간에서 `onAccepted` 로 부르므로 두 상태가 같은 렌더에 반영된다.
+- 입력창 위 상자(`pending-queue.tsx`)는 `steerBoxItems` 로 steer 글만 그린다(타입 검사가 옛 `visiblePendingItems` 를 지운 것을 요구한다).
 - `readMarkerTarget(visibleTurns, items)`: 보이는 줄 가운데 마지막 `USER` 행(steer 말풍선 제외, 보통 보내기의 띄운 말풍선은 `started` 뒤에만)을 고른다. `read` 인 대기 말풍선이 있으면 그 가운데 마지막 것을 고른다. 최신 화면(`latestView`)이 아니면 고르지 않는다.
 
 ### 3. 훅
@@ -89,3 +90,5 @@ node scripts/checks/check-file-length.mjs
 | `web/test/unit/queued-bubbles.test.ts` | 신규 |
 | `web/test/unit/pending-queue-visibility.test.ts` | 수정 |
 | `web/eslint.config.mjs` | 수정 |
+| `web/src/components/chat/conversation-session.tsx` | 수정 |
+| `web/src/components/chat/pending-queue.tsx` | 수정 |

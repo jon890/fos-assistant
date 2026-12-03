@@ -6,6 +6,7 @@ import type { ConversationSessionState } from "./use-conversation-session-state"
 import type { ConversationSend } from "./use-conversation-send";
 import type { MessageAttachment } from "./message-types";
 import { queueSourceOf, type QueueSource } from "@/lib/pending-messages";
+import type { QueuedConfirm } from "./use-queued-confirm";
 
 type Context = Pick<
   ConversationSessionState,
@@ -19,7 +20,8 @@ type Context = Pick<
   | "draft"
   | "setPendingBusy"
 > &
-  Pick<ConversationSend, "send">;
+  Pick<ConversationSend, "send"> &
+  Pick<QueuedConfirm, "confirm">;
 
 export function useConversationQueue({
   conversationIdRef,
@@ -32,6 +34,7 @@ export function useConversationQueue({
   draft,
   setPendingBusy,
   send,
+  confirm,
 }: Context) {
   /**
    * 글을 대기 메시지로 더한다. 더했는지를 돌려준다.
@@ -41,11 +44,13 @@ export function useConversationQueue({
    *
    * @param fromDraft 입력창의 글을 보냈다. 더한 뒤 입력창을 비운다. 질문 카드의 답은 입력창과 무관하다.
    * @param source 글의 출처. 입력창 글만 서버에 끼워 넣기를 청한다
+   * @param onAccepted 서버가 받아 대기 말풍선이 생기는 같은 렌더에서 부른다. 보통 보내기가 띄운 말풍선을 이때 뺀다
    */
   async function queueMessage(
     text: string,
     fromDraft: boolean,
     source: QueueSource,
+    onAccepted?: () => void,
   ): Promise<boolean> {
     // 첫 송신 전에 빈 대화 식별자를 확보한다. 아직 확보하지 못했으면 대기 메시지를 받지 않는다.
     if (
@@ -59,7 +64,11 @@ export function useConversationQueue({
     enqueueing.current = true;
     setError(null);
     try {
-      const result = await pending.enqueue(text, source === "composer");
+      const result = await pending.enqueue(
+        text,
+        source === "composer",
+        onAccepted,
+      );
       if (selectionVersion.current !== version) return result.ok;
       if (!result.ok) {
         setError(
@@ -123,7 +132,7 @@ export function useConversationQueue({
     );
   }
 
-  /** 대기 메시지를 취소하고 그 글을 입력창에 되돌린다. 쓰던 글이 있으면 그 뒤에 줄을 바꿔 붙인다. */
+  /** 읽기 전 말풍선의 보내기를 취소하고 그 글을 입력창에 되돌린다. 쓰던 글이 있으면 그 뒤에 줄을 바꿔 붙인다. */
   async function cancelPendingMessage(pendingId: number) {
     const version = selectionVersion.current;
     setPendingBusy(true);
@@ -141,14 +150,23 @@ export function useConversationQueue({
         );
         return;
       }
+      if (result.code === "PENDING_MESSAGE_NOT_FOUND") {
+        // 취소하는 사이에 비서가 이미 읽었거나 다른 창에서 취소했다. 기록에 그 글이 있는지 보고 정한다.
+        // 읽었으면 말풍선은 행 말풍선으로 남고 입력창에 되돌리지 않는다. 다른 창에서 취소했으면 말없이 지운다.
+        const confirmed = await confirm(pendingId);
+        if (selectionVersion.current !== version) return;
+        if (confirmed === "read")
+          setError("비서가 이미 읽어서 보내기를 취소하지 못했어요.");
+        else if (confirmed === "gone") setError(null);
+        else await pending.reload();
+        return;
+      }
       setError(
         describePendingFailure(
           result,
-          "대기 메시지를 취소하지 못했어요. 다시 시도해 주세요.",
+          "보내기를 취소하지 못했어요. 다시 시도해 주세요.",
         ),
       );
-      // 취소하는 사이에 이미 보내졌다. 그 글은 사용자 메시지로 저장됐으므로 되돌리지 않고 대기 줄만 맞춘다.
-      if (result.code === "PENDING_MESSAGE_NOT_FOUND") await pending.reload();
     } finally {
       setPendingBusy(false);
     }

@@ -1,0 +1,295 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Turn } from "../../src/components/chat/message-types.ts";
+import type { PendingMessage } from "../../src/lib/pending-messages.ts";
+import type { MessagePage, PageCursor } from "../../src/lib/message-pages.ts";
+import {
+  adoptQueued,
+  applyConfirm,
+  findRowAcrossPages,
+  lastSavedId,
+  learn,
+  missingFrom,
+  readMarkerTarget,
+  rowPendingIds,
+  sentBubbles,
+  visibleQueued,
+  type QueuedItem,
+} from "../../src/components/chat/queued-bubbles.ts";
+
+function turn(
+  id: Turn["id"],
+  role: Turn["role"],
+  extra: Partial<Turn> = {},
+): Turn {
+  return { id, role, content: `${role}-${id}`, senderName: null, ...extra };
+}
+
+function pendingMessage(id: number, text = `글${id}`): PendingMessage {
+  return { id, text, createdAt: `2026-12-03T00:00:0${id % 10}Z` };
+}
+
+function queued(id: number, read = false): QueuedItem {
+  return { id, text: `글${id}`, createdAt: "", read };
+}
+
+/** 대기 글 둘로 만든 사용자 행이다 */
+function splitRow(id: number, pendingIds: [number, number]): Turn {
+  return turn(id, "USER", {
+    content: "창가로\n\n2명",
+    parts: [
+      { pendingId: pendingIds[0], length: 3, sentAt: "2026-12-03T01:00:00Z" },
+      { pendingId: pendingIds[1], length: 2, sentAt: "2026-12-03T01:00:05Z" },
+    ],
+  });
+}
+
+test("행을 경계대로 나눠 말풍선마다 보낸 시각을 둔다", () => {
+  assert.deepEqual(sentBubbles(splitRow(10, [1, 2])), [
+    { text: "창가로", sentAt: "2026-12-03T01:00:00Z", pendingId: 1 },
+    { text: "2명", sentAt: "2026-12-03T01:00:05Z", pendingId: 2 },
+  ]);
+});
+
+test("글 안의 빈 줄과 UTF-16 두 단위 글자도 길이대로 자른다", () => {
+  const first = "첫 줄\n\n둘째 줄 😀";
+  const row = turn(1, "USER", {
+    content: `${first}\n\n끝`,
+    parts: [
+      { pendingId: 1, length: first.length, sentAt: "a" },
+      { pendingId: 2, length: 1, sentAt: "b" },
+    ],
+  });
+  assert.deepEqual(
+    sentBubbles(row).map((bubble) => bubble.text),
+    [first, "끝"],
+  );
+});
+
+test("경계가 없거나 본문과 맞지 않으면 말풍선 하나로 행의 시각을 보인다", () => {
+  const plain = turn(1, "USER", { content: "질문", createdAt: "t" });
+  assert.deepEqual(sentBubbles(plain), [{ text: "질문", sentAt: "t" }]);
+  const broken = splitRow(2, [1, 2]);
+  broken.parts![1] = { ...broken.parts![1], length: 5 };
+  assert.equal(sentBubbles(broken).length, 1);
+  const noSeparator = turn(3, "USER", {
+    content: "창가로XX2명",
+    parts: splitRow(3, [1, 2]).parts,
+  });
+  assert.equal(sentBubbles(noSeparator).length, 1);
+});
+
+test("대기 글은 번호 순서로 알게 되고 steer 상자의 글은 대기 말풍선이 되지 않는다", () => {
+  const items = learn(
+    [queued(2)],
+    [
+      pendingMessage(3),
+      pendingMessage(1),
+      { ...pendingMessage(4), steering: true },
+      { ...pendingMessage(5), messageId: 40 },
+      null,
+      pendingMessage(2),
+    ],
+  );
+  assert.deepEqual(
+    items.map((item) => item.id),
+    [1, 2, 3],
+  );
+});
+
+test("저장 응답의 줄이 이미 비어도 방금 더한 글로 대기 말풍선이 생긴다", () => {
+  // 서버가 응답을 만들기 전에 다음 차례를 열어 그 글을 이미 가져갔다.
+  const response = { items: [] as PendingMessage[], added: pendingMessage(7) };
+  const items = learn([], [...response.items, response.added]);
+  assert.deepEqual(
+    items.map((item) => item.id),
+    [7],
+  );
+});
+
+test("행에 나타난 대기 글은 대기 말풍선에서 빠져 같은 글이 두 번 보이지 않는다", () => {
+  const rowIds = rowPendingIds([turn(1, "ASSISTANT"), splitRow(10, [1, 2])]);
+  assert.deepEqual(
+    visibleQueued([queued(1), queued(2), queued(3)], rowIds).map(
+      (item) => item.id,
+    ),
+    [3],
+  );
+});
+
+test("대기 줄 다시 읽기가 user 사건보다 먼저 와도 말풍선을 지우지 않고 확인 읽기로 넘긴다", () => {
+  const items = [queued(1), queued(2), queued(3, true)];
+  // 다음 차례가 1, 2 를 가져가 대기 줄은 비었지만 user 사건은 아직 미뤄져 행이 화면에 없다.
+  const missing = missingFrom(items, new Set(), new Set());
+  assert.deepEqual(missing, [1, 2]);
+  assert.deepEqual(
+    visibleQueued(items, new Set()).map((item) => item.id),
+    [1, 2, 3],
+  );
+  assert.deepEqual(missingFrom(items, new Set([1]), new Set([2])), []);
+});
+
+function pages(
+  list: MessagePage<Turn>[],
+  seen: PageCursor[],
+): (cursor: PageCursor) => Promise<MessagePage<Turn> | null> {
+  return async (cursor) => {
+    seen.push(cursor);
+    return list.shift() ?? null;
+  };
+}
+
+test("확인 읽기는 마지막 저장 줄 뒤를 읽고 둘째 페이지의 행도 찾는다", async () => {
+  const seen: PageCursor[] = [];
+  const first = Array.from({ length: 30 }, (_, index) =>
+    turn(101 + index, index % 2 === 0 ? "USER" : "ASSISTANT"),
+  );
+  const row = splitRow(140, [8, 9]);
+  const found = await findRowAcrossPages(
+    pages(
+      [
+        { messages: first, hasOlder: true, hasNewer: true },
+        { messages: [row], hasOlder: true, hasNewer: false },
+      ],
+      seen,
+    ),
+    100,
+    9,
+  );
+  assert.equal(found, row);
+  assert.deepEqual(seen, [{ after: 100 }, { after: 130 }]);
+});
+
+test("마지막 페이지까지 행이 없으면 다른 창에서 취소된 것이고, 읽지 못하면 모른다", async () => {
+  const seen: PageCursor[] = [];
+  const gone = await findRowAcrossPages(
+    pages(
+      [{ messages: [turn(101, "ASSISTANT")], hasOlder: true, hasNewer: false }],
+      seen,
+    ),
+    100,
+    9,
+  );
+  assert.equal(gone, null);
+  assert.equal(await findRowAcrossPages(pages([], []), 100, 9), undefined);
+});
+
+test("화면에 저장 줄이 없으면 최근 페이지를 읽는다", async () => {
+  const seen: PageCursor[] = [];
+  const row = splitRow(5, [1, 2]);
+  const found = await findRowAcrossPages(
+    pages([{ messages: [row], hasOlder: false, hasNewer: false }], seen),
+    lastSavedId([turn("pending-1", "USER")]),
+    2,
+  );
+  assert.equal(found, row);
+  assert.deepEqual(seen, [null]);
+});
+
+test("다시 붙어 보는 중으로 넘어가면 확인 읽기가 그 행 하나만 번호 자리에 넣는다", () => {
+  const turns = [turn(1, "USER"), turn(2, "ASSISTANT"), turn(20, "SYSTEM")];
+  const row = splitRow(10, [7, 8]);
+  const result = applyConfirm(turns, [queued(7), queued(8)], 7, row);
+  assert.deepEqual(
+    result.turns.map((line) => line.id),
+    [1, 2, 10, 20],
+  );
+  // 행이 들어가면 대기 말풍선은 행 말풍선으로 바뀐다.
+  assert.deepEqual(
+    visibleQueued(result.items, rowPendingIds(result.turns)),
+    [],
+  );
+  assert.equal(applyConfirm(result.turns, [], 8, row).turns, result.turns);
+});
+
+test("답이 흐르는 중이면 확인 읽기가 줄을 바꾸지 않고 말풍선을 읽음으로 표시한다", () => {
+  // 앞 차례의 임시 질문과 흐르는 답이다. 페이지를 합치면 흐르는 답을 버리거나 저장된 같은 질문과 답이 두 번 보인다.
+  const turns = [
+    turn(1, "USER"),
+    turn("pending-1", "USER"),
+    turn("assistant-1", "ASSISTANT", { content: "흐르는 답" }),
+  ];
+  const result = applyConfirm(turns, [queued(7)], 7, splitRow(10, [7, 8]));
+  assert.equal(result.turns, turns);
+  assert.deepEqual(result.items, [queued(7, true)]);
+});
+
+test("취소하는 사이 비서가 읽었으면 말풍선이 남고, 다른 창에서 취소됐으면 사라진다", () => {
+  const items = [queued(7), queued(8)];
+  const read = applyConfirm([turn(1, "USER")], items, 7, splitRow(10, [7, 9]));
+  assert.deepEqual(
+    read.turns.map((line) => line.id),
+    [1, 10],
+  );
+  const gone = applyConfirm([turn(1, "USER")], items, 7, null);
+  assert.deepEqual(
+    gone.items.map((item) => item.id),
+    [8],
+  );
+});
+
+test("바쁨으로 대기에 넘어간 보통 보내기는 띄운 말풍선과 기다림 줄만 뺀다", () => {
+  const turns = [
+    turn(1, "USER"),
+    turn("pending-1", "USER"),
+    turn("assistant-1", "ASSISTANT"),
+  ];
+  assert.deepEqual(
+    adoptQueued(turns, ["pending-1", "assistant-1"]).map((line) => line.id),
+    [1],
+  );
+});
+
+test("읽음은 읽은 내 말 가운데 가장 최근 행에만 붙고 steer 말풍선은 뺀다", () => {
+  const steer = turn(5, "USER", {
+    steer: { state: "DELIVERED", child: null },
+  });
+  const turns = [turn(1, "USER"), turn(2, "ASSISTANT"), turn(3, "USER"), steer];
+  assert.deepEqual(
+    readMarkerTarget(turns, [queued(9)], {
+      latestView: true,
+      tempStarted: false,
+    }),
+    { kind: "turn", id: 3 },
+  );
+});
+
+test("확인 읽기로 읽음 표시한 대기 말풍선이 있으면 그 가운데 마지막에 읽음을 붙인다", () => {
+  assert.deepEqual(
+    readMarkerTarget([turn(1, "USER")], [queued(7, true), queued(8, true)], {
+      latestView: true,
+      tempStarted: true,
+    }),
+    { kind: "queued", id: 8 },
+  );
+});
+
+test("보통 보내기의 띄운 말풍선은 차례가 열린 뒤에만 읽음이 된다", () => {
+  const turns = [turn(1, "USER"), turn("pending-1", "USER")];
+  const options = { latestView: true };
+  assert.deepEqual(
+    readMarkerTarget(turns, [], { ...options, tempStarted: false }),
+    { kind: "turn", id: 1 },
+  );
+  assert.deepEqual(
+    readMarkerTarget(turns, [], { ...options, tempStarted: true }),
+    { kind: "turn", id: "pending-1" },
+  );
+});
+
+test("사용자 행이 없거나 앞쪽 기록을 보는 중이면 읽음을 붙이지 않는다", () => {
+  assert.equal(
+    readMarkerTarget([turn(1, "SYSTEM")], [], {
+      latestView: true,
+      tempStarted: true,
+    }),
+    null,
+  );
+  assert.equal(
+    readMarkerTarget([turn(1, "USER")], [], {
+      latestView: false,
+      tempStarted: true,
+    }),
+    null,
+  );
+});

@@ -80,6 +80,18 @@ export type ChatEvent = {
   steer?: SteerInfo | null;
   /** 기본 대화의 알림 줄인 `system` 사건이 싣는 그 알림의 종류와 갈 곳이다. `RoomNoticeLink` 를 그대로 받는다 */
   notice?: Pick<NotificationView, "kind" | "targetType" | "targetId"> | null;
+  /** 대기 글로 연 turn 의 `user` 사건이 싣는 글마다의 경계다(instant-bubble 설계) */
+  parts?: SentPart[] | null;
+};
+
+/** 대기 줄에서 합쳐 저장한 사용자 메시지의 글 하나의 경계다. `ChatDtos.MessageView.parts` 와 `user` 사건이 같은 꼴로 싣는다 */
+export type SentPart = {
+  /** 그 글의 대기 번호다. 대기 말풍선과 행 말풍선을 같은 글로 알아보는 열쇠다 */
+  pendingId: number;
+  /** 그 글의 UTF-16 길이다. 화면의 `string.length` 와 같다 */
+  length: number;
+  /** 서버가 그 글을 받은 시각이다 */
+  sentAt: string;
 };
 
 /** Hermes 내장 위임 결과 알림 줄의 상태다(ADR-20261117 / native-delegation-wake) */

@@ -285,6 +285,8 @@ export function useConversationEvents({
         role: "USER",
         content: event.text ?? "",
         senderName: null,
+        // 글마다의 경계다. 보낸 대로 말풍선을 나누고 대기 말풍선을 이 행으로 바꾼다.
+        parts: event.parts ?? undefined,
       };
       setTurns((previous) =>
         previous.some((turn) => turn.id === line.id)
