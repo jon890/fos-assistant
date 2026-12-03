@@ -31,6 +31,7 @@
     "in-chat-login": "browser",
     "profile-browser-sync": "browser",
     "user-browser": "browser",
+    "agent-avatar": "chat",
     "agent-found-image": "chat",
     "answer-quality": "chat",
     "app-shell": "chat",
@@ -75,6 +76,7 @@
     "proactive": "proactive",
     "schedule": "proactive",
     "spending-review": "proactive",
-    "user-needs": "proactive"
+    "user-needs": "proactive",
+    "open-ask-cards": "chat"
   }
 }
