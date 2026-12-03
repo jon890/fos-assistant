@@ -140,7 +140,7 @@ test("실제 Python 카탈로그의 메일 인자 이름과 선언 밖 충돌 �
     return route.fulfill({ json: action({ status: "SUCCEEDED", argLabels }) });
   });
   await card.getByTestId("approval-approve").click();
-  await expect.poll(() => submitted).toEqual({ grant: null });
+  await expect.poll(() => submitted).toEqual({});
 });
 
 test("네이버 본문 이름과 가림 안내는 표시만 바꾸며 승인 금지는 유지한다", async ({
@@ -411,7 +411,7 @@ test("승인을 누르면 허락 없이 승인하고 실행이 끝난 카드는 
   await page.getByTestId("approval-approve").click();
 
   await expect(page.getByTestId("approval-list")).toHaveCount(0);
-  expect(body).toEqual({ grant: null });
+  expect(body).toEqual({});
 });
 
 test("승인했지만 실행하지 않고 끝난 줄도 카드가 사라진다", async ({ page }) => {
@@ -943,7 +943,7 @@ test("묶음 안에서 건마다 승인하고 거절하며 펼친 상태가 남�
   await expect(group).toHaveAttribute("data-count", "2");
 
   expect(calls).toEqual([
-    { actionId: ids[1], kind: "approve", body: { grant: null } },
+    { actionId: ids[1], kind: "approve", body: {} },
     { actionId: ids[2], kind: "reject", body: null },
   ]);
   await expect(
@@ -974,7 +974,7 @@ test("모두 승인은 펼친 묶음에서 건마다 차례로 승인하고 카�
     ids.map((actionId) => ({
       actionId,
       kind: "approve",
-      body: { grant: null },
+      body: {},
     })),
   );
 });
@@ -1469,7 +1469,7 @@ test("금융 주문 줄을 「할 일」 탭에서 승인하고 거절해도 같
   await expect(progressLine(page)).toHaveCount(0);
 
   expect(calls).toEqual([
-    { actionId: first, kind: "approve", body: { grant: null } },
+    { actionId: first, kind: "approve", body: {} },
     { actionId: second, kind: "reject", body: null },
   ]);
   expect(writes).toEqual([

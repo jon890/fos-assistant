@@ -218,7 +218,7 @@ export function ApprovalCard({
     const result =
       kind === "reject"
         ? await rejectConnectorAction(action.actionId)
-        : await approveConnectorAction(action.actionId, null);
+        : await approveConnectorAction(action.actionId);
     setSending(null);
     onSendingChange?.(false);
     if (result.ok) return onChanged(result.data);

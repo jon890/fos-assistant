@@ -173,7 +173,7 @@ test("Python producer의 표시 이름은 조회·승인·거절 응답에 남�
       if (kind === "approve")
         assert.equal(
           JSON.stringify(calls[0].init),
-          '{"method":"POST","body":{"grant":null}}',
+          '{"method":"POST","body":{}}',
         );
     }
   }
@@ -238,18 +238,10 @@ test("옛 응답과 잘못된 표시 이름도 승인 줄을 유지한다", asyn
   }
 });
 
-test("대화 허락을 고른 승인만 conversationGrant 를 싣고, 기간과 함께 오거나 boolean 이 아니면 Control Plane 을 부르지 않는다", async () => {
-  const granted = await callRoute("approve", item({}), {
-    grant: null,
-    conversationGrant: true,
-  });
-  assert.equal(granted.response.status, 200);
-  assert.equal(
-    JSON.stringify(granted.calls[0].init),
-    '{"method":"POST","body":{"grant":null,"conversationGrant":true}}',
-  );
+test("옛 허락 요청은 거절하고 Control Plane을 부르지 않는다", async () => {
   for (const body of [
-    { grant: "HOUR", conversationGrant: true },
+    { grant: null, conversationGrant: true },
+    { grant: "HOUR" },
     { grant: null, conversationGrant: "true" },
   ]) {
     const refused = await callRoute("approve", item({}), body);

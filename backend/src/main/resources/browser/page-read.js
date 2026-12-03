@@ -81,7 +81,7 @@
     const action = destination && URL.canParse(destination, el.ownerDocument.URL) ? new URL(destination, el.ownerDocument.URL) : null;
     if (!financialHost(el.ownerDocument.location.hostname) && !(action && financialHost(action.hostname))) return false;
     // 별도 확인 창이 의미 있는 HTML 요소나 ARIA 역할을 갖지 않는 경우도 있다.
-    return submit || /^(확인|예|제출|confirm|yes|submit)$/i.test(label);
+    return submit || /^(확인|확인하기|예|제출|완료|다음|주문하기|결제하기|confirm|yes|submit)$/i.test(label);
   };
   const reasonOf = (el, kind, label) => {
     if (kind === "input") {
