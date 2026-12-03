@@ -205,6 +205,8 @@ hook 은 `prefix` 로 그 호출이 어느 플러그인 서버의 것인지만 �
 
 manifest 와 맞는 서버 항목은 그 플러그인이 `errors` 표에 선언한 코드 목록을 `errors` 칸에 함께 넣는다. 판정에는 쓰지 않고, fos-ctx 의 실행 기록이 그 서버의 도구가 낸 오류 코드를 이 목록에 있을 때만 오류 종류로 보낸다([fos-ctx 「도구 기록을 보낸다」](../../../../hermes/plugins/fos-ctx/README.md#도구-기록을-보낸다)). 설치 상태 판정은 이 칸을 보지 않으므로, 칸이 없는 옛 파일도 설치가 끝난 것으로 보고 다음 설치나 붙이기가 다시 쓴다.
 
+manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.offer_tool`)를 선언했으면 그 등록 이름을 `offer_tools` 칸에 넣는다. fos-ctx 는 그 호출의 정책 질의만 25초까지 기다린다. Control Plane 이 판정 안에서 판매처 화면을 다시 읽기 때문이다. 칸이 없는 옛 파일은 모든 호출을 3초로 기다린다.
+
 대시보드 plugin 이 만드는 대응 파일은 항상 `"isolated": false` 를 싣는다. 이는 일반 에이전트의 profile 에 플러그인을 붙인 바인딩 설치를 뜻하며, `servers` 에는 소유 기록의 모든 서버와 뗀 서버 기록의 서버를 싣는다. manifest 를 읽지 못한 서버는 빈 `tools` 로 싣는다.
 
 `fos-ctx` 는 `isolated` 가 없으면 호환을 위해 `true` 로 읽고, `true` 또는 누락인 파일에서는 대응에 없는 MCP 도구와 `execute_code` 를 차단한다. 칸이 boolean 이 아니면 대응을 읽지 못한 것으로 처리해 MCP 도구, `execute_code`, 첨부 검사 도구를 차단한다. 이 호환·차단 규칙은 현행 설치 방식이 아니며, plugin 이 만드는 파일의 `false` 와 구별한다. 세 경우의 hook 처리는 [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md) 의 「플러그인 도구 호출을 묻는다」 가 갖는다.
@@ -609,13 +611,14 @@ snapshot의 세 원문을 실제 복호화하고 저장 원문 해시와 표시 
 발급 함수를 운영 승인이나 controller에서 호출하지 않으며 금융 위험도 판정을 바꾸지 않는다.
 
 카탈로그의 nullable `execution_guard`는 누락되면 미지원이다.
-정확한 키는 `protocol,prepare_tool,scope_fields,operations`이고 선택 키 `kinds` 와 `navigation` 만 더 받는다. protocol은 `approval-claim-v2`이다.
+정확한 키는 `protocol,prepare_tool,scope_fields,operations`이고 선택 키 `kinds`, `navigation`, `offer_tool` 만 더 받는다. protocol은 `approval-claim-v2`이다.
 prepare_tool은 실제 선언된 `READ/NONE`, operations의 1~8개 도구는 `FINANCIAL/ALWAYS`이어야 한다. 주문서 준비 선언만 예외로 `PURCHASE/ALWAYS` 다(아래).
 operations 값은 `CREATE/MODIFY/CANCEL`이며 저장 summary의 operation과 같다.
 kinds 는 비지 않은 객체이고, 키는 operations 의 도구, 값은 `ORDER/CONDITIONAL/CHECKOUT` 이다. 선언하지 않은 도구는 `ORDER` 이며 저장 summary 의 종류와 같아야 한다.
 주문서 준비(`CHECKOUT`)를 선언한 보호 선언은 모든 operations 도구가 `CHECKOUT` 이고 `PURCHASE/ALWAYS` 의 `CREATE` 이며 scope_fields 가 빈 배열이다. 한 선언에 `FINANCIAL` 과 `PURCHASE` 를 섞지 않는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)).
 scope_fields는 위의 예약 이름과 공개 칸 검증을 그대로 사용한다. 주문서 준비가 아니면 1~8개다.
 navigation 은 주문서 준비 선언에만 두는 구매 탭 허락의 선언 `{checkout_pages, avoid_labels}` 다. `checkout_pages` 는 허락을 두지 않을 주문서 주소의 `https://` 앞부분 1~8개, `avoid_labels` 는 허락 안에서도 누르지 않을 단추 이름 낱말 0~16개(1~40자)다. 대시보드와 Control Plane 은 모양만 보고, 보호 계약(승인 줄 snapshot 비교)에는 넣지 않는다. 판정은 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR1 구매 탭 허락" 이 갖는다.
+offer_tool 은 주문서 준비 선언에만 두는 상품 고르기 카드 도구의 이름이다. 그 도구는 `READ/NONE` 이고 `attended_only` 이며 prepare_tool, operations 와 다른 이름이다. 모델이 부르면 정책 판정이 Control Plane 의 상품 고르기 카드 경로로 넘기고, Control Plane 이 대시보드 준비 경로로 그 도구를 한 번 불러 결과를 카드 줄로 남긴다. 보호 계약(승인 줄 snapshot 비교)에는 넣지 않는다. 결과 모양과 카드는 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR3 상품 고르기 카드" 가 갖는다.
 카탈로그 원문에서 중복 키와 뒤따르는 JSON을 먼저 거절하고, 보호 선언의 타입이나 키를 보충하지 않는다.
 이 읽기 계약은 plugin producer나 설치 지원 확인, 금융 노출의 근거가 아니다.
 

@@ -133,7 +133,36 @@ final class HttpHermesConnectorGuard {
     }
 
 
+    /**
+     * 상품 고르기 카드 준비의 읽기 제한이다. 대시보드(20초)보다 길고 fos-ctx 의 판정 대기(25초)보다 짧다
+     * (docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」).
+     */
+    static final Duration OFFER_READ_TIMEOUT = Duration.ofSeconds(22);
+    /** 카드 원문 응답의 크기 상한이다. 대시보드의 카드 원문 상한(128KiB)에 응답 틀을 더한 값이다. */
+    private static final int OFFER_RESPONSE_BYTES = 140_000;
+
+
+    static RestClient offerClient(RestClient client, HermesProperties properties) {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(properties.connectTimeout());
+        factory.setReadTimeout(OFFER_READ_TIMEOUT);
+        return client.mutate().requestFactory(factory).build();
+    }
+
+
     static CallResult prepare(RestClient client, String base, String token, String connector, ObjectNode body) {
+        return prepared(client, base, token, connector, body, false);
+    }
+
+
+    /** 상품 고르기 카드 도구를 준비 경로로 부른다. 결과의 칸 검사는 Control Plane 의 카드 원문 검사가 한다. */
+    static CallResult offer(RestClient client, String base, String token, String connector, ObjectNode body) {
+        return prepared(client, base, token, connector, body, true);
+    }
+
+
+    private static CallResult prepared(RestClient client, String base, String token, String connector, ObjectNode body,
+        boolean offer) {
         if (body == null) {
             log.warn("금융 준비 HTTP 를 보내지 않았다 reason=body");
             return CallResult.failure(ConnectorCallError.INVALID_INPUT);
@@ -156,7 +185,7 @@ final class HttpHermesConnectorGuard {
                 .toEntity(String.class);
             String raw = response.getBody();
             status = response.getStatusCode().value();
-            if (status != 200 || raw == null || raw.getBytes(StandardCharsets.UTF_8).length > 32768) {
+            if (status != 200 || raw == null || raw.getBytes(StandardCharsets.UTF_8).length > (offer ? OFFER_RESPONSE_BYTES : 32768)) {
                 log.warn("금융 준비 HTTP 가 실패했다 status={} reason={}", status, status != 200 ? "status" : "size");
                 return CallResult.failure(ConnectorCallError.UNAVAILABLE);
             }
@@ -175,7 +204,11 @@ final class HttpHermesConnectorGuard {
                         .orElse(null);
                 }
             }
-            if (answer.path("ok").isBoolean()
+            if (offer && answer.path("ok").isBoolean() && answer.path("ok").booleanValue() && result != null && result.isObject()) {
+                return CallResult.success(result);
+            }
+            if (!offer
+                && answer.path("ok").isBoolean()
                 && answer.path("ok").booleanValue()
                 && result != null
                 && result.isObject()
