@@ -94,6 +94,30 @@ test("dotenv 차단 옵션과 단일 entry를 실제 빌드와 설치 묶음에 
   ).toBe("sample ready\n");
 });
 
+test("scripts/build.ts 가 없는 플러그인은 공용 빌더로 MCP entry 를 만든다", async () => {
+  const f = await fixture();
+  f.git("rm", "--quiet", "sample/scripts/build.ts");
+  f.git(
+    "-c",
+    "user.name=Bundle test",
+    "-c",
+    "user.email=bundle-test@example.invalid",
+    "commit",
+    "--quiet",
+    "-m",
+    "shared build",
+  );
+  const commit = f.git("rev-parse", "HEAD").trim();
+  await buildPackage(f.root, f.output, commit);
+  await verifyPackage(f.root, f.output, commit);
+  const installed = join(f.output, "hermes/connectors/sample");
+  expect(
+    execFileSync(process.execPath, [join(installed, "dist/sample-mcp.js")], {
+      encoding: "utf8",
+    }),
+  ).toBe("sample ready\n");
+});
+
 const entry = "${CLAUDE_PLUGIN_ROOT}/dist/sample-mcp.js";
 const invalidLaunches: [string, string, unknown][] = [
   ["다른 command", "python3", [entry]],
@@ -196,6 +220,46 @@ test("두 독립 빌드의 전체 바이트, 설치 파일과 git 실행 권한�
       .mode & 0o777,
   ).toBe(0o755);
   expect((await lstat(entry)).mode & 0o777).toBe(0o644);
+});
+
+test("플러그인 root 의 docs/ 는 추적해도 묶지 않고 verify 도 통과한다", async () => {
+  const f = await fixture();
+  const adr = join(f.connector, "docs/adr/ADR-20261203-sample.md");
+  await mkdir(join(adr, ".."), { recursive: true });
+  await writeFile(adr, "## ADR-20261203 / sample: 결정\n");
+  f.git("add", "sample");
+  f.git(
+    "-c",
+    "user.name=Bundle test",
+    "-c",
+    "user.email=bundle-test@example.invalid",
+    "commit",
+    "--quiet",
+    "-m",
+    "docs",
+  );
+  const commit = f.git("rev-parse", "HEAD").trim();
+  await buildPackage(f.root, f.output, commit);
+  await verifyPackage(f.root, f.output, commit);
+  const manifest = JSON.parse(
+    await readFile(join(f.output, "manifest.json"), "utf8"),
+  );
+  expect(
+    Object.keys(manifest.connectors.sample.files).some((name) =>
+      name.startsWith("docs/"),
+    ),
+  ).toBe(false);
+  expect(
+    await lstat(join(f.output, "hermes/connectors/sample/docs")).catch(
+      () => null,
+    ),
+  ).toBe(null);
+  const before = join(f.work, "before");
+  await buildPackage(f.root, before, f.commit);
+  const earlier = JSON.parse(
+    await readFile(join(before, "manifest.json"), "utf8"),
+  );
+  expect(manifest.connectors).toEqual(earlier.connectors);
 });
 
 test("추적하지 않는 오래된 entry를 무시하고 source와 index를 바꾸지 않는다", async () => {

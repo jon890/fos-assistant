@@ -7,6 +7,7 @@ import type { MemoryCapture } from "@/lib/memory-capture-api";
 import type { MemoryUse } from "@/lib/memory-use-api";
 import type { ReplyTarget } from "@/lib/reply";
 import type { MessagePaging } from "./use-message-pages";
+import type { QueuedBubblesProps } from "./queued-bubble";
 
 /** 메시지 목록(`MessageList`)이 받는 값이다. */
 export type Props = {
@@ -53,8 +54,9 @@ export type Props = {
   room?: boolean;
   /** 메시지나 그림을 집어 입력창 위에 둔다(스펙 chat-reference REQ1) */
   onReply?(target: ReplyTarget): void;
+  /** 답에 붙지 않은 로그인 카드와 승인 카드다. 대화 맨 아래에 그린다 */
+  looseCards?: ReactNode[];
   /** 그 실행의 답 아래에 맡긴 일 카드를 그린다 */
-  looseLogins?: ReactNode[];
   renderLogins?(executionId: number | null | undefined): ReactNode;
   renderTasks?(executionId: number | null | undefined): ReactNode;
   /** 맡긴 일 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
@@ -63,4 +65,9 @@ export type Props = {
   paging: MessagePaging;
   /** 그린 뒤 스크롤해 강조할 메시지 번호다 */
   jumpTarget: number | null;
+  /**
+   * 답이 도는 중 보낸 글의 대기 말풍선이다. `items` 는 화면이 아는 대기 글 전체이고 목록이 행 말풍선으로 보이는 글을 뺀다.
+   * 대화 맨 아래, 도는 답과 턴 오류 줄 뒤에 그린다(instant-bubble 설계 「화면」)
+   */
+  queued?: Omit<QueuedBubblesProps, "readMarkerId">;
 };

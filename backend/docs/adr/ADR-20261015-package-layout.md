@@ -35,7 +35,7 @@
 | 기능 | 하위 기능(아래에서 위로) |
 | --- | --- |
 | `chat` | `conversation`, `delivery`, `modelchoice`, `attachment`, `artifact`, `contentdraft`, `reply`, `starter`, `room`, `turn`, `nextturn`, `recovery`, `purge` |
-| `connector` | `connection`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `handoff` |
+| `connector` | `connection`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `offer`, `handoff` |
 | `proactive` | `check` |
 | `usage` | `pricing`, `execution`, `subagent`, `tree`, `summary` |
 | `skill` | `usage`, `library`, `upload` |
@@ -64,6 +64,7 @@
 | `connector.contentdraft` | 원고 작업의 시작과 저장 승인 |
 | `connector.secret` | 연결 값의 일회용 값 표식과 값 받기 경로, 실행 밖 호출에 넣을 값 찾기, 배포 때 옮기기(2026-12-02 사용자 비밀값 보관 PR1b 에서 더함. `connector.connection.application` 과 `connector.approval.application` 이 클래스 상한에 닿아 있었다) |
 | `connector.approval` | 도구 호출의 판정, 승인 흐름의 조율, 승인 API |
+| `connector.offer` | 상품 고르기 카드의 저장, 수명, 고르기와 취소, 카드 API(2026-12-03 구매 흐름 PR3 에서 더함. 카드는 승인 줄보다 먼저 생기고 승인 판정이 포트로 부른다) |
 | `connector.handoff` | 플러그인이 사람에게 화면을 넘긴 호출의 기록, 알림과 대화의 카드, 다음 turn 에서 닫기 |
 | `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고와 되풀이 판정 |
 | `usage.pricing` | 가격표와 비용 환산 |

@@ -931,7 +931,7 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
             self.assertFalse(policy["grant"])
 
     def test_toss_read_union_preserves_descriptions_and_read_policy(self):
-        """조회 합집합 33개와 브리핑 줄 도구를 실제 reader로 읽어 설명을 보존하고, 금융 셋은 주문 준비와 주문, 취소만 둔다."""
+        """조회 합집합 34개와 브리핑 줄 도구를 실제 reader로 읽어 설명을 보존하고, 금융 셋은 주문 준비와 주문, 취소만 둔다."""
         declared = json.loads((ROOT.parent / "connectors/tossinvest/assistant.json").read_text())
         trading = {"prepare_trade": "READ", "create_order": "FINANCIAL", "cancel_order": "FINANCIAL"}
         names = {
@@ -944,6 +944,7 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
             "get_market_indicator_investor_trading", "get_order", "get_commissions",
             "get_stock_investor_trading", "get_stock_program_trades", "get_stock_short_selling",
             "get_stock_credit_trades", "get_stock_securities_lending", "get_briefing_lines",
+            "list_transactions",
         }
         self.assertEqual({name for name in declared["tools"] if name not in trading}, names)
         self.assertEqual({name: declared["tools"][name]["risk"] for name in trading}, trading)
@@ -1736,7 +1737,18 @@ class RemoteMcpServerTest(ConnectorGateCase):
         entry = self.catalog()[0]
         self.assertEqual(entry["id"], REMOTE)
         self.assertEqual(entry["transport"], "http")
-        self.assertNotIn(REMOTE_URL, json.dumps(entry))
+        # Control Plane 중계가 원격 서버에 붙을 주소와 칸 key 로 쓴 헤더 틀이다. 그 밖의 칸에는 주소가 없다.
+        self.assertEqual(entry["remote"], {"url": REMOTE_URL,
+                                           "headers": [{"name": "Authorization", "prefix": "Bearer ", "field": "token"}]})
+        self.assertNotIn(REMOTE_URL, json.dumps({key: value for key, value in entry.items() if key != "remote"}))
+        self.assertNotIn("REMOTE_TOKEN", json.dumps(entry["remote"]))
+
+    def test_fieldless_remote_catalog_has_no_header_template(self):
+        """칸이 없는 원격 플러그인의 카탈로그 `remote` 는 헤더 틀이 빈 목록이다. 운영 목록 주소는 그대로 싣는다."""
+        self.remote_entry({})
+        self.rewrite_remote("assistant.json", lambda value: value.update(fields=[]))
+        self.rewrite_server(lambda server: server.pop("headers"))
+        self.assertEqual(self.catalog()[0]["remote"], {"url": REMOTE_URL, "headers": []})
 
     def test_operator_url_replaces_the_definition_url(self):
         """운영 목록에 `url` 이 있으면 그 주소를 쓴다. 정의의 주소는 무시한다."""

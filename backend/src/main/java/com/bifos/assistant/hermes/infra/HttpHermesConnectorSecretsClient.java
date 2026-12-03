@@ -93,6 +93,18 @@ public class HttpHermesConnectorSecretsClient implements HermesConnectorSecretsC
         if (oauthMoved) {
             request.put("oauth_moved", true);
         }
+        return purged(request);
+    }
+
+
+    @Override
+    public List<Purged> purgeRemote(String vault, String connectorId, Map<String, String> relayUrls, List<String> profiles) {
+        return purged(Map.of("vault", vault, "connector", connectorId, "relay_urls", relayUrls, "profiles", profiles));
+    }
+
+
+    /** purge 를 보내고 profile 마다 재시작 필요를 읽는다. 409 는 바꾸지 못한 것이다. */
+    private List<Purged> purged(Map<String, Object> request) {
         final JsonNode body;
         try {
             body = post("purge", request);

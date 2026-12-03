@@ -408,6 +408,8 @@ class ProactiveCheckTurnTest {
         assertThat(second.instructions())
             .contains("이번 실행은 읽기만 한다")
             .contains("<fos-check-result>")
+            .as("살펴보기도 공통 지시의 정리된 결과 절을 받고, 두 블록이 다른 것임을 함께 읽는다")
+            .contains("# 정리된 결과", "JSON 결과 블록과는 다른 것이다")
             .contains("changeSinceLast")
             .contains("problemCandidates")
             .contains("relatedGoal")

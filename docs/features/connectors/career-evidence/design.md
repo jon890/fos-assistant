@@ -76,7 +76,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 | 무엇 | 사진 | 문서 |
 | --- | --- | --- |
-| 받는 형식 | `image/jpeg`, `png`, `gif`, `webp` | `application/pdf`, DOCX(`application/vnd.openxmlformats-officedocument.wordprocessingml.document`), `text/markdown`, `text/plain` |
+| 받는 형식 | `image/jpeg`, `png`, `gif`, `webp` | `application/pdf`, DOCX(`application/vnd.openxmlformats-officedocument.wordprocessingml.document`), `text/markdown`, `text/plain`. PPTX, XLSX, CSV 는 [대화 첨부 스펙](../../chat/attachment/spec.md) 이 더했다 |
 | 형식 판정 | 지금처럼 `content_type` | 올린 이름의 확장자(`pdf`, `docx`, `md`, `txt`)로 정하고 본문 머리로 확인한다. PDF 는 `%PDF-`, MD 와 TXT 는 NUL 없는 UTF-8 이다. DOCX 는 ZIP 머리에 더해 중앙 디렉터리의 항목 이름에 `[Content_Types].xml` 과 `word/document.xml` 이 있어야 한다. 항목 목록만 읽고 압축은 풀지 않으며 항목 수에 상한을 둔다. 일반 ZIP 은 거절한다. 브라우저가 MD 를 `text/plain` 이나 빈 형식으로 보내도 받기 위해서다. 어긋나면 `VALIDATION_FAILED` |
 | 저장 | `{root}/users/{키}/{대화}/{첨부}.{확장자}` | 같다. 확장자는 판정한 형식에서 만든다 |
 | 한 번의 장수, 크기, 보관 기간 | `assistant.attachment` 의 `max-files`, `max-bytes`, `retention-days` | 같은 값과 같은 카운트(스펙 DECISION15) |

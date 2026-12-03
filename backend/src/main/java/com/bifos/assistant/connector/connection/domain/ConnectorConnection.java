@@ -10,14 +10,18 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import org.hibernate.annotations.ColumnDefault;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.springframework.data.domain.AfterDomainEventPublication;
+import org.springframework.data.domain.DomainEvents;
 
 /**
  * 사용자 한 사람과 커넥터 하나의 연결이다(ADR-043).
@@ -94,6 +98,14 @@ public class ConnectorConnection extends CreatedAtEntity {
     @Column(name = "listed_tools", columnDefinition = "TEXT")
     private ListedTools listedTools;
 
+    /**
+     * 칸 있는 원격 플러그인 연결의 마지막 확인에서 원격 서버가 낸 {@code initialize} 와 {@code tools/list} 결과 JSON 이다. 값 없는 목록 요청이
+     * 거절되면 Control Plane 중계가 이것으로 답한다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). 비밀이 아니다.
+     * 비어 있으면 옮기기가 그 원격 연결을 중계로 바꾸지 않은 것으로 본다.
+     */
+    @Column(name = "relay_tools", columnDefinition = "TEXT")
+    private String relayTools;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -103,6 +115,11 @@ public class ConnectorConnection extends CreatedAtEntity {
      */
     @Column(name = "settings_changed_at")
     private Instant settingsChangedAt;
+
+    /** 이번 저장에서 값을 저장한 시각이다. 저장하지 않는 칸이고 사건을 낸 뒤 지운다. */
+    @Transient
+    @Getter(AccessLevel.NONE)
+    private Instant storedAt;
 
 
     private ConnectorConnection(Long userId, String connectorId, Instant now) {
@@ -182,6 +199,22 @@ public class ConnectorConnection extends CreatedAtEntity {
     }
 
 
+    /**
+     * 원격 서버의 마지막 목록을 적는다. 등록, 연결 확인, 옮기기가 원격 서버에 값과 함께 붙어 받은 것이다.
+     *
+     * <p>값이 있던 원격 연결을 처음 중계로 바꾸면 붙은 바인딩에 {@code .env} 사본이 남았을 수 있어 옮기기 대상({@code vaultStored})으로 둔다. 옮기기가
+     * 원격 purge 를 마치면 {@link #vaultMigrated} 가 지운다. 목록만 쓰고 purge 가 실패하거나 확인이 옮기기보다 먼저 돌아도 다음 주기에 다시 뽑히게
+     * 하려는 것이다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). 새 연결은 사본이 없어 두지 않는다. 등록은 암호문을
+     * 쓰기 전에 부른다.
+     */
+    public void recordRelayTools(String relayTools) {
+        if (relayTools != null && this.relayTools == null && (secretsSealed != null || vaultStored)) {
+            this.vaultStored = true;
+        }
+        this.relayTools = relayTools;
+    }
+
+
     /** 옮기기가 Hermes 쪽 값을 대조하고 지웠다. 남은 값이 없다. */
     public void vaultMigrated() {
         this.vaultStored = false;
@@ -218,6 +251,20 @@ public class ConnectorConnection extends CreatedAtEntity {
         this.status = ConnectionStatus.READY;
         this.checkedAt = now;
         this.updatedAt = now;
+        this.storedAt = now;
+    }
+
+
+    /** 값을 저장했다는 사건이다. 저장소의 {@code save} 가 커밋 전에 한 번 낸다. */
+    @DomainEvents
+    List<ConnectionValuesStored> storedEvents() {
+        return storedAt == null ? List.of() : List.of(new ConnectionValuesStored(userId, connectorId, storedAt));
+    }
+
+
+    @AfterDomainEventPublication
+    void clearStoredEvents() {
+        storedAt = null;
     }
 
 
@@ -303,6 +350,7 @@ public class ConnectorConnection extends CreatedAtEntity {
         this.vaultStored = false;
         this.undeclaredTools = 0;
         this.listedTools = null;
+        this.relayTools = null;
         this.checkedAt = now;
         this.updatedAt = now;
     }

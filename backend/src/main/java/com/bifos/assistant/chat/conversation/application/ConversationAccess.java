@@ -43,6 +43,17 @@ public class ConversationAccess {
     }
 
 
+    /**
+     * 주인의 지우지 않은 대화를 공유 잠금으로 읽는다. 대화 삭제가 이 줄을 고치는 동안은 그 커밋을 기다리고, 먼저 잠그면 삭제가 이 트랜잭션의
+     * 커밋을 기다린다. 상품 고르기 카드의 고르기와 취소가 삭제와 차례를 맞추는 데 쓴다.
+     */
+    public Conversation requireOwnForShare(CurrentUser user, Long conversationId) {
+        return conversations.findByIdForShare(conversationId)
+            .filter(found -> found.userId().equals(user.id()) && found.deletedAt() == null)
+            .orElseThrow(ConversationAccess::notFound);
+    }
+
+
     /** 공개 식별자로 주인의 대화를 찾는다. 번호로 찾을 때와 같은 응답으로 숨긴다. */
     public Conversation requireOwn(CurrentUser user, UUID publicId) {
         return conversations

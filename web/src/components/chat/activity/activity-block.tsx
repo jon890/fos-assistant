@@ -16,13 +16,15 @@ import { activitySummaryLabel } from "@/lib/tool-kind";
 import { ActivityKindIcon } from "./activity-icon";
 import {
   activityLabel,
-  activityOutcome,
-  activityUses,
   fromTree,
   type ActivityItem,
-  type ActivityOutcome,
   type ActivityState,
 } from "./activity-state";
+import {
+  activityOutcome,
+  activityUses,
+  type ActivityOutcome,
+} from "./activity-summary";
 
 /** 맨 아래에서 이 값(px) 안이면 사용자가 맨 아래를 보고 있는 것으로 본다. */
 const BOTTOM_TOLERANCE_PX = 16;

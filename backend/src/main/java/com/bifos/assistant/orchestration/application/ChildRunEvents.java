@@ -13,6 +13,8 @@ import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.usage.execution.application.ExecutionEventRecorder;
+import com.bifos.assistant.usage.execution.application.LiveRunEvents;
+import com.bifos.assistant.usage.execution.application.dto.LiveRunRegistration;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
@@ -24,6 +26,7 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.io.Closeable;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -66,6 +69,8 @@ public class ChildRunEvents {
     private final ApplicationEventPublisher events;
     private final ConversationRepository conversations;
     private final TransactionTemplate transactions;
+    /** Control Plane 이 막은 도구 호출을 이 실행의 스트림 사건과 같은 곳으로 받는다. */
+    private final LiveRunEvents liveEvents;
 
 
     /** 실행 하나의 사건 기록을 시작한다. 관측 시작을 실행 줄에 적는다. 제출 전에 부른다. */
@@ -204,10 +209,10 @@ public class ChildRunEvents {
     private void readStream(
         ChildRunRecording recording, Agent agent, String runId, Long conversationId, ToolDetailScope scope) {
         boolean returned = false;
-        try {
+        Consumer<RunEvent> sink = event -> receive(recording, browserSites.withSite(recording.execution.id(), event), conversationId);
+        try (LiveRunRegistration ignored = liveEvents.open(recording.execution.id(), sink)) {
             runtimes.of(agent.runtimeTarget()).openEvents(
-                agent.runtimeTarget(), runId, event -> receive(recording, browserSites.withSite(recording.execution.id(), event), conversationId),
-                stream -> attach(recording, stream), scope);
+                agent.runtimeTarget(), runId, sink, stream -> attach(recording, stream), scope);
             returned = true;
         } catch (RuntimeException ex) {
             if (acceptsEvents(recording)) {

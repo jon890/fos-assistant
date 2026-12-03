@@ -6,6 +6,7 @@ import { emptyActivity, failActivity } from "./activity/activity-state";
 import { startChatStream } from "@/lib/chat-api";
 import { createPendingAnswer } from "./pending-answer";
 import { queueSourceOf } from "@/lib/pending-messages";
+import { adoptQueued } from "./queued-bubbles";
 import {
   TurnStreamState,
   ErrorPayload,
@@ -249,13 +250,15 @@ export function useConversationSend({
         !reply &&
         conversationIdRef.current !== null
       ) {
-        setTurns((previous) =>
-          previous.filter(
-            (turn) => turn.id !== pendingId && turn.id !== assistantPendingId,
-          ),
-        );
+        // 띄운 말풍선은 서버가 받아 대기 말풍선이 생기는 같은 렌더에서 뺀다. 말풍선이 사라졌다 다시 생기지 않는다(instant-bubble 스펙 DECISION18).
         // 입력창이 이미 비었으므로 비우지 않는다. 출처는 처음 보낸 글 그대로 넘긴다.
-        if (await queueMessage(text, false, queueSourceOf(replacementText))) {
+        const adopt = () =>
+          setTurns((previous) =>
+            adoptQueued(previous, [pendingId, assistantPendingId]),
+          );
+        if (
+          await queueMessage(text, false, queueSourceOf(replacementText), adopt)
+        ) {
           queuedInstead = true;
           return true;
         }

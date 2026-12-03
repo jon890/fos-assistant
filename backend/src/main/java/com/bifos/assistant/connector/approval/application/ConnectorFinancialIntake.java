@@ -1,9 +1,23 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.approval.application.dto.OfferCheckout;
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
+import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.node.ObjectNode;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
+import com.bifos.assistant.connector.approval.application.port.ProductOfferIntake;
+import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -35,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class ConnectorFinancialIntake {
+public class ConnectorFinancialIntake {
     /**
      * 금융 준비를 거절한 답이다. 어느 검사에 걸렸는지 밝히지 않는다. 같은 주문의 요청이 있을 수 있다고 짐작하게 하지 않는다.
      * 그 짐작이 대화 기록에 남아 뒤의 다시 요청까지 막았다(2026-11-02 운영). 같은 의도의 줄이 있으면 아래 답들이 따로 밝힌다.
@@ -65,8 +79,8 @@ class ConnectorFinancialIntake {
     static final Set<FinancialPrepareStage> CONNECTION_STAGES = Set.of(FinancialPrepareStage.BINDING_STATE,
         FinancialPrepareStage.CONNECTION_STATE, FinancialPrepareStage.CONNECTOR_STATE, FinancialPrepareStage.GUARD_STATE,
         FinancialPrepareStage.GUARD_REVISION, FinancialPrepareStage.GUARD_MANIFEST);
-    /** 지금 여는 금융 동작이다. 정정과 조건주문은 열지 않는다. */
-    private static final Set<String> OPEN_OPERATIONS = Set.of("CREATE", "CANCEL");
+    /** 지금 여는 금융 동작이다. 정정과 조건주문은 열지 않는다. 연결 화면의 실행 방식 문구도 같은 값을 쓴다. */
+    private static final Set<String> OPEN_OPERATIONS = ConnectorToolPolicies.OPENED_GUARD_OPERATIONS;
     /** 준비 도구 인자를 읽는다. 중복 키와 뒤에 붙은 값은 거절한다. 서명한 글과 다른 값으로 읽히지 않게 한다. */
     private static final JsonMapper STRICT_JSON = JsonMapper.builder(JsonFactory.builder()
         .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -77,6 +91,12 @@ class ConnectorFinancialIntake {
     private final ConnectorFinancialProducer producer;
     private final ConnectorExecutionGuard guard;
     private final ProactiveCheckGuard checks;
+    private final ProductOfferIntake offers;
+    private final ConnectorBindingRepository bindings;
+    private final AgentExecutionRepository executions;
+    private final ConnectorActionRepository actions;
+    private final HermesConnectorClient hermes;
+    private final PlatformTransactionManager transactionManager;
 
 
     /**
@@ -97,6 +117,15 @@ class ConnectorFinancialIntake {
     Optional<ConnectorPolicyAnswer> intercept(Optional<ConnectorAction> recorded, Optional<ConnectorManifest> manifest,
         String confirmedTool, ConnectorBinding binding, AgentExecution origin, String profileName, String rootSessionId,
         String sessionId, String toolCallId, String argsJson) {
+        if (recorded.isEmpty()) {
+            // 상품 고르기 카드 도구는 카드를 만드는 쪽이 맡는다. 카드는 승인 줄이 아니라 같은 키의 금융 줄과 겹치지 않는다.
+            var offer = offers.intercept(manifest, confirmedTool, binding, origin,
+                new ProductOfferIntake.OfferCall(profileName, rootSessionId, sessionId, toolCallId,
+                    HermesToolName.of(binding.mcpServer(), confirmedTool == null ? "" : confirmedTool), argsJson));
+            if (offer.isPresent()) {
+                return offer;
+            }
+        }
         if (recorded.isEmpty() && manifest.filter(value -> prepares(value, confirmedTool)).isEmpty()) {
             return Optional.empty();
         }
@@ -148,7 +177,7 @@ class ConnectorFinancialIntake {
             String operation = tool == null ? null : contract.operations().get(tool);
             // 일반 주문과 주문서 준비(ADR-20261113 / purchase-checkout)만 연다. 조건주문은 열지 않는다.
             if (operation == null || !OPEN_OPERATIONS.contains(operation)
-                || !Set.of(ConnectorExecutionSnapshot.ORDER, ConnectorExecutionSnapshot.CHECKOUT).contains(contract.kind(tool))) {
+                || !ConnectorToolPolicies.OPENED_GUARD_KINDS.contains(contract.kind(tool))) {
                 log.warn("금융 준비를 거절했다 stage=input kind=-");
                 return new ConnectorPolicyAnswer(false, FINANCIAL_UNAVAILABLE_MESSAGE.text(), null);
             }
@@ -157,7 +186,7 @@ class ConnectorFinancialIntake {
         } catch (RuntimeException ex) {
             // 예외 메시지에는 원격 응답과 인자가 섞일 수 있어 단계 코드와 종류만 남긴다.
             log.warn("금융 준비를 거절했다 stage={} kind={}", stageOf(ex), ex.getClass().getSimpleName());
-            return new ConnectorPolicyAnswer(false, rejectedMessage(ex), null);
+            return ConnectorPolicyAnswer.blocked(rejectedMessage(ex), rejectedNote(ex));
         }
     }
 
@@ -181,6 +210,23 @@ class ConnectorFinancialIntake {
                 .orElse(FINANCIAL_UNAVAILABLE_MESSAGE).text();
             default -> FINANCIAL_UNAVAILABLE_MESSAGE.text();
         };
+    }
+
+
+    /**
+     * 작업 과정의 막힌 줄에 관리자용으로 남길 까닭 요약이다. 모델에게 밝히는 것과 같은 범위로, 연결 상태 단계와 준비 도구의 선언된 거절
+     * 코드만 적고 나머지 검사는 null 로 숨긴다.
+     */
+    static String rejectedNote(RuntimeException ex) {
+        if (!(ex instanceof FinancialPrepareRejected rejected)) {
+            return null;
+        }
+        if (CONNECTION_STAGES.contains(rejected.stage())) {
+            return ConnectorPolicyAnswer.CONNECTION_NOTE;
+        }
+        return rejected.stage() == FinancialPrepareStage.PREPARE_TOOL
+            ? rejected.declared().map(declared -> "준비 도구가 거절했다: " + declared.code()).orElse(null)
+            : null;
     }
 
 
@@ -210,8 +256,50 @@ class ConnectorFinancialIntake {
     }
 
 
+    /**
+     * 상품 고르기 카드의 판매처 단추가 그 판매처의 상품 하나로 주문서 승인 카드를 연다(docs/features/connectors/purchase-flow/design.md 의
+     * 「PR3 상품 고르기 카드」). 준비는 카드를 띄운 실행의 것으로 부르고 주인, 바인딩, 연결, 금융 보호 확인은 모델의 준비 호출과 같게 다시
+     * 본다. 중복 키가 카드 번호라 같은 카드의 다시 오기는 같은 승인 줄로 묶인다. 트랜잭션 밖에서 부른다.
+     *
+     * @return 연 승인 줄. 준비가 거절되거나 승인 카드를 만들지 못했으면 빈 값이다
+     */
+    public Optional<OfferCheckout> open(UUID offerId, Long originExecutionId, Long bindingId, String url, List<String> options,
+        int quantity) {
+        try {
+            var read = new TransactionTemplate(transactionManager);
+            read.setReadOnly(true);
+            var binding = read.execute(status -> bindings.findById(bindingId)
+                .map(found -> new Target(found.connection().connectorId(), found.mcpServer(), found.agent().hermesProfile()))
+                .orElseThrow());
+            var manifest = ConnectorManifests.find(hermes, binding.connectorId()).orElseThrow();
+            var contract = guard.read(manifest);
+            String tool = contract.operations().keySet().stream()
+                .filter(name -> ConnectorExecutionSnapshot.CHECKOUT.equals(contract.kind(name)))
+                .findFirst().orElseThrow();
+            ObjectNode args = JSON.createObjectNode().put("url", url).put("quantity", quantity);
+            args.putArray("options").addAll(options.stream().map(JSON.getNodeFactory()::textNode).toList());
+            var answer = producer.request(Sha256.hex("v1-product-offer\n" + offerId), () -> executions.findById(originExecutionId)
+                .orElseThrow(), binding.profile(), HermesToolName.of(binding.mcpServer(), tool), tool,
+                JSON.writeValueAsString(args));
+            return Optional.ofNullable(answer.actionId())
+                .flatMap(actions::findByPublicId)
+                .map(action -> new OfferCheckout(action.id(), action.publicId()));
+        } catch (RuntimeException ex) {
+            // 예외 메시지에는 원격 응답과 인자가 섞일 수 있어 단계 코드와 종류만 남긴다.
+            log.warn("상품 고르기 카드의 승인 카드를 열지 못했다 offerId={} stage={} kind={}", offerId,
+                stageOf(ex), ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+
+    private record Target(String connectorId, String mcpServer, String profile) {
+    }
+
+
     /** 준비가 붙인 단계 코드다. 단계 밖에서 던진 예외는 {@code unclassified} 다. */
     static String stageOf(RuntimeException ex) {
         return ex instanceof FinancialPrepareRejected rejected ? rejected.stage().code() : "unclassified";
     }
+
 }

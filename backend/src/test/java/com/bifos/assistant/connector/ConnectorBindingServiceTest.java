@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -41,6 +42,7 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.dto.BrowserBindingReinstall;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
@@ -177,6 +179,9 @@ class ConnectorBindingServiceTest {
     private static final Duration APPLY_DELAY = Duration.ofSeconds(150);
     /** 이 시각 뒤의 설치는 모두 관리자가 본 뒤의 설치다. */
     private static final Instant LONG_AGO = Instant.parse("2020-01-01T00:00:00Z");
+
+    @Autowired
+    ConnectorSecretStore secretStore;
 
     @Autowired
     ConnectorBindingService service;
@@ -320,7 +325,7 @@ class ConnectorBindingServiceTest {
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
         Instant due = onlyBinding().applyDueAt();
-        when(connector.callWithVault(anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         clearInvocations(connector);
 
@@ -775,7 +780,7 @@ class ConnectorBindingServiceTest {
         ConnectorConnection connection = connect(owner, PLAIN, Map.of());
 
         verify(connector).call(PLAIN, "ping", Map.of(), null);
-        verify(connector).putVault(connection.vault(), PLAIN, Map.of());
+        assertThat(secretStore.open(connection)).contains(Map.of());
         assertThat(connection.status()).isEqualTo(ConnectionStatus.READY);
         assertThat(service.bind(owner, agent.code(), PLAIN).bound()).isTrue();
         verify(connector).bindConnector(agent.hermesProfile(), PLAIN, connection.vault(), agent.sandboxOwner(), null);
@@ -880,7 +885,7 @@ class ConnectorBindingServiceTest {
     void connectionCheckResendsTheSameBindingAddress() {
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
             .thenReturn(new InstallResult(false, false));
-        when(connector.callWithVault(anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
@@ -891,11 +896,12 @@ class ConnectorBindingServiceTest {
         connectionService.check(owner, BROWSER);
 
         verify(connector)
-            .callWithVault(
+            .call(
                 eq(BROWSER),
                 eq("ping"),
-                eq(connection.vault()),
-                argThat(address -> address != null && address.startsWith(GATEWAY + "/u" + owner.id() + ".")));
+                anyMap(),
+                argThat(address -> address != null && address.startsWith(GATEWAY + "/u" + owner.id() + ".")),
+                isNull());
         verify(connector, times(2))
             .bindConnector(agent.hermesProfile(), BROWSER, connection.vault(), agent.sandboxOwner(), expected);
         verify(connector, never())
@@ -1180,6 +1186,29 @@ class ConnectorBindingServiceTest {
 
         assertThat(onlyBinding().status()).isEqualTo(BindingStatus.PENDING);
         assertThat(output.getOut()).contains("connector demo-notes not applied: NO_TOOLS");
+    }
+
+
+    @Test
+    @DisplayName("반영 완료에서 probe 가 실패하면 PROBE_FAILED 와 함께 단계와 까닭 분류만 로그에 남는다")
+    void confirmAppliedLogsProbeFailureReason(CapturedOutput output) {
+        CurrentUser owner = user(UserRole.MEMBER, 1L);
+        CurrentUser admin = user(UserRole.ADMIN, 1L);
+        connect(owner, DEMO, VALUES);
+        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        service.bind(owner, agent.code(), DEMO);
+        Instant shown = shownTo(admin);
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(new InstallResult(false, false));
+        when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(false, List.of(), "connection_closed"));
+
+        assertCode(
+            () -> service.confirmApplied(admin, agent.code(), DEMO, shown), ErrorCode.CONNECTOR_TOOLS_UNVERIFIED);
+
+        assertThat(onlyBinding().status()).isEqualTo(BindingStatus.PENDING);
+        assertThat(output.getOut())
+            .contains("connector demo-notes failed at probe: probe_failed reason=connection_closed")
+            .contains("connector demo-notes not applied: PROBE_FAILED");
     }
 
 
