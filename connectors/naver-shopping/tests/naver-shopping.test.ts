@@ -6,6 +6,7 @@ import { createServer } from "../src/server.ts";
 import { BROWSER_URL_ENV, checkLogin } from "../src/session.ts";
 import { forgetLeftTabs } from "../src/tab.ts";
 import { startFakeBrowser, type FakeBrowser } from "./fake-browser.ts";
+import { SHEET_URL } from "./fake-shop.ts";
 
 let browser: FakeBrowser | null = null;
 afterEach(() => browser?.stop());
@@ -201,7 +202,17 @@ test("선언은 입력 칸이 없고 구매 내역 찾기 밖의 도구는 사�
     scope_fields: [],
     operations: { fill_checkout: "CREATE" },
     kinds: { fill_checkout: "CHECKOUT" },
+    navigation: {
+      checkout_pages: ["https://orders.pay.naver.com/"],
+      avoid_labels: ["장바구니", "선물하기", "찜"],
+    },
   });
+  // 주문서 주소는 허락을 두지 않을 곳이라 채우기가 읽는 주문서 호스트를 덮어야 한다.
+  expect(
+    manifest.execution_guard.navigation.checkout_pages.some((prefix) =>
+      SHEET_URL.startsWith(prefix),
+    ),
+  ).toBe(true);
   expect(new URL(manifest.owner_browser_login_url).hostname).toBe(
     "nid.naver.com",
   );

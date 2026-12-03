@@ -188,4 +188,23 @@ class QualityRunTest {
         assertThat(run.evalResult().cleaned()).isTrue();
         assertThatThrownBy(() -> run.recordEval(run.evalResult(), 0)).isInstanceOf(IllegalStateException.class);
     }
+
+
+    @Test
+    @DisplayName("실행 슬롯은 도는 줄만 쥐고 끝난 뒤에도 놓기 전까지 남으며, 격리 시각은 처음 적은 값을 지킨다")
+    void slotIsHeldUntilReleased() {
+        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 7L, 1, EvalResult.started("MEDIUM", List.of("b")), START);
+        assertThat(run.holdsSlot()).isFalse();
+
+        run.occupySlot();
+        run.finish(QualityRunStatus.FAILED, START.plusSeconds(5));
+
+        assertThat(run.holdsSlot()).as("비우기를 마칠 때까지 쥔다").isTrue();
+        assertThatThrownBy(run::occupySlot).isInstanceOf(IllegalStateException.class);
+        run.replaceEval(run.evalResult().markIsolated(START.plusSeconds(60)).markIsolated(START.plusSeconds(120)));
+        run.releaseSlot();
+        assertThat(run.holdsSlot()).isFalse();
+        assertThat(run.evalResult().isolatedAt()).isEqualTo(START.plusSeconds(60));
+        assertThat(EvalResult.read(EvalResult.write(run.evalResult())).isolatedAt()).isEqualTo(START.plusSeconds(60));
+    }
 }

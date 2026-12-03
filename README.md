@@ -232,13 +232,12 @@ One family actually uses it, and that is the only deployment so far.
 
 ### Requirements
 
-Java, Node.js, pnpm, and Bun versions are pinned in [`.tool-versions`](.tool-versions) at the repository root, and CI reads the same file.
+Java, Node.js, pnpm, Bun, and Python versions are pinned in [`.tool-versions`](.tool-versions) at the repository root, and CI reads the same file.
 Run `mise install` (or `asdf install`) in the repository root to match them.
 
 | Tool | Version |
 | --- | --- |
-| Java, Node.js, pnpm, Bun | [`.tool-versions`](.tool-versions) |
-| Python | 3.14 (for the Hermes plugin tests) |
+| Java, Node.js, pnpm, Bun, Python | [`.tool-versions`](.tool-versions). Python runs the Hermes plugin tests and only its major.minor is pinned |
 | Hermes Agent | the version in `HERMES_VERSION` of [`hermes/tests/hermes_contract.py`](hermes/tests/hermes_contract.py) |
 
 ### See the whole flow without a server
