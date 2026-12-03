@@ -73,7 +73,7 @@ export function ApprovalGroup({
         <Button
           size="sm"
           variant="ghost"
-          className="ml-auto"
+          className="ml-auto min-h-11"
           data-testid="approval-group-toggle"
           aria-expanded={open}
           aria-controls={bodyId}
@@ -107,6 +107,7 @@ export function ApprovalGroup({
                 <Button
                   size="sm"
                   variant="outline"
+                  className="min-h-11"
                   data-testid="approval-approve-all"
                   disabled={approveAllDisabled}
                   loading={approvingAll}
