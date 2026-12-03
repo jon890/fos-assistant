@@ -6,7 +6,6 @@ import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import static com.bifos.assistant.connector.action.application.ConnectorActionDetails.conversationGrantable;
 import static com.bifos.assistant.connector.action.application.ConnectorActionDetails.grantable;
 import static com.bifos.assistant.connector.action.application.ConnectorActionDetails.hiddenArgs;

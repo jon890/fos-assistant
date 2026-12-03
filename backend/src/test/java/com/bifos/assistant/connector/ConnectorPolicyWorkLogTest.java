@@ -143,7 +143,7 @@ class ConnectorPolicyWorkLogTest {
     @BeforeEach
     void setUp() {
         deleteRows();
-        realWriter = (WorkLogWriter) ReflectionTestUtils.getField(workLogs, "writer");
+        realWriter = (WorkLogWriter)ReflectionTestUtils.getField(workLogs, "writer");
         doReturn(true).when(feedbackConversations).isActive(anyLong());
         ConnectorCatalogTimes.expire();
         when(connector.readCatalog()).thenReturn(List.of(DECLARING));
@@ -206,7 +206,7 @@ class ConnectorPolicyWorkLogTest {
 
         assertThat(allowed.allowed()).isTrue();
         assertThat(replayed.allowed()).isTrue();
-        List<Map<String, Object>> hooked = rows().stream().filter(row -> ((String) row.get("source_key")).startsWith("hook:")).toList();
+        List<Map<String, Object>> hooked = rows().stream().filter(row -> ((String)row.get("source_key")).startsWith("hook:")).toList();
         assertThat(hooked).as("같은 호출이 다시 와도 줄은 하나다").hasSize(1);
         assertThat(hooked.getFirst().get("result")).isNull();
 
@@ -288,9 +288,9 @@ class ConnectorPolicyWorkLogTest {
 
 
     private String opened(Map<String, Object> row) {
-        String key = (String) row.get("source_key");
-        return cipher.open(((Number) row.get("raw_key_id")).longValue(), KeyOwner.user(owner.id()), WorkLogWriter.aad(owner.id(), key),
-            (String) row.get("raw_sealed")).orElseThrow();
+        String key = (String)row.get("source_key");
+        return cipher.open(((Number)row.get("raw_key_id")).longValue(), KeyOwner.user(owner.id()), WorkLogWriter.aad(owner.id(), key),
+            (String)row.get("raw_sealed")).orElseThrow();
     }
 
 

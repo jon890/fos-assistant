@@ -237,23 +237,10 @@ public class BrowserPageActs {
                 if (element.isEmpty() || Boolean.TRUE.equals(element.get().get("human_only"))) {
                     return new PageActResult(done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
                 }
-                Long logged;
-                try {
-                    logged = logBefore(approved.log(), done, now.site(), step, element.get().get("label"));
-                } catch (RuntimeException ex) {
-                    // 작업 기록을 남기지 못한 단계는 하지 않는다(스펙 open-agent-tools DECISION30)
+                Performed performed = performLogged(approved.log(), done, now.site(), connection, context, ref.get(), step, element.get());
+                if (performed == Performed.NOT_LOGGED) {
                     return new PageActResult(PageActStatus.NOT_LOGGED, done);
                 }
-                Performed performed;
-                try {
-                    performed = perform(connection, context, ref.get(), step, element.get());
-                } catch (RuntimeException ex) {
-                    workLogResults.settle(logged, WorkLogResult.UNKNOWN);
-                    throw ex;
-                }
-                // 식이 요소를 찾지 못했으면 아무것도 하지 않았다. 문단 사이에 글이 비었으면 일부가 들어가 결과를 모른다
-                workLogResults.settle(logged, performed == Performed.OK ? WorkLogResult.DONE
-                    : performed == Performed.CHANGED ? WorkLogResult.FAILED : WorkLogResult.UNKNOWN);
                 if (performed != Performed.OK) {
                     return new PageActResult(performed == Performed.CLEARED ? PageActStatus.EDITOR_CLEARED
                         : done == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, done);
@@ -274,6 +261,31 @@ public class BrowserPageActs {
             }
             throw new IllegalStateException("page act failed", ex);
         }
+    }
+
+
+    /**
+     * 작업 기록을 남긴 뒤 단계 하나를 하고 그 결과를 채운다. 기록하지 못하면 하지 않는다(스펙 open-agent-tools DECISION30). 식이 요소를 찾지 못했으면
+     * 아무것도 하지 않은 실패이고, 문단 사이에 글이 비었거나 연결이 끊기면 일부가 들어갔을 수 있어 결과를 모른다.
+     */
+    private Performed performLogged(PageActLog log, int index, String host, CdpConnection connection, long context, String ref, PageStep step,
+        Map<String, Object> element) {
+        Long logged;
+        try {
+            logged = logBefore(log, index, host, step, element.get("label"));
+        } catch (RuntimeException ex) {
+            return Performed.NOT_LOGGED;
+        }
+        Performed performed;
+        try {
+            performed = perform(connection, context, ref, step, element);
+        } catch (RuntimeException ex) {
+            workLogResults.settle(logged, WorkLogResult.UNKNOWN);
+            throw ex;
+        }
+        workLogResults.settle(logged, performed == Performed.OK ? WorkLogResult.DONE
+            : performed == Performed.CHANGED ? WorkLogResult.FAILED : WorkLogResult.UNKNOWN);
+        return performed;
     }
 
 
@@ -311,7 +323,9 @@ public class BrowserPageActs {
         /** 식이 요소를 찾지 못했거나 승인 때와 다르다. */
         CHANGED,
         /** 문단을 나누는 사이 편집기 글이 비었다. 남은 조각을 넣지 않았다. */
-        CLEARED
+        CLEARED,
+        /** 작업 기록을 남기지 못해 하지 않았다. */
+        NOT_LOGGED
     }
 
 

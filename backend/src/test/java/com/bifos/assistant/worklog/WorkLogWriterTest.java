@@ -69,7 +69,7 @@ class WorkLogWriterTest {
         assertThat(row.get("summary")).isEqualTo("Gmail 에서 메일 보내기를 했다");
         assertThat(row.get("target")).isEqualTo("Gmail");
         assertThat(row.get("result")).isNull();
-        assertThat((String) row.get("raw_sealed")).doesNotContain("friend@example.com");
+        assertThat((String)row.get("raw_sealed")).doesNotContain("friend@example.com");
         String opened = cipher.open(saved.rawKeyId(), KeyOwner.user(owner), WorkLogWriter.aad(owner, "key-1"), saved.rawSealed()).orElseThrow();
         assertThat(JSON.readTree(opened).path("text").asString()).contains("friend@example.com");
         // 다른 사용자로는 풀리지 않는다
