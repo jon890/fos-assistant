@@ -2,9 +2,9 @@
   "name": "fos-assistant-web",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@10.22.0",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
-    "node": ">=24.22 <25"
+    "node": ">=26.14 <27"
   },
   "scripts": {
     "dev": "next dev",
@@ -43,7 +43,7 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4.1.18",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.0.0",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.7",
     "eslint": "9.39.5",
@@ -52,11 +52,5 @@
     "shadcn": "^4.23.1",
     "tailwindcss": "^4.1.18",
     "typescript": "^5.9.3"
-  },
-  "pnpm": {
-    "overrides": {
-      "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0",
-      "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
-    }
   }
 }
