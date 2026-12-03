@@ -273,7 +273,7 @@ export function ConnectorCatalog() {
               <h2
                 id={tierHeadingId(tier)}
                 tabIndex={-1}
-                className="scroll-mt-4 text-lg font-semibold focus-visible:outline-none"
+                className="scroll-mt-4 rounded-sm text-lg font-semibold focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 {title}
               </h2>
