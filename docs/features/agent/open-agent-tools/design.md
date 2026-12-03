@@ -137,9 +137,9 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 
 | 동작 | 부르는 자리와 맥락 | 키 | 결과를 채우는 자리 |
 | --- | --- | --- | --- |
-| 플러그인 쓰기와 보내기(위험도가 `READ` 가 아닌 호출이 허용될 때) | `ConnectorPolicyService.decide` 의 줄 저장 트랜잭션 안. 맥락은 이미 푼 origin 실행이다. 기록이 실패하면 트랜잭션이 되돌려지고 막는 답을 준다 | `connector_action` 의 중복 키 | 실행 기록 hook(`run_trace.py`)이 그 도구 호출의 성공과 실패를 보낼 때 |
-| 승인 카드로 실행한 플러그인 쓰기, 금융 주문, 구매 | `ConnectorActionService` 가 실행하기 직전. 맥락은 승인 줄의 origin 실행이다 | 승인 줄 번호 | 실행 결과를 저장할 때. 실행이 끝난 뒤에 승인돼도 이 자리가 채운다 |
-| 화면 조작 쓰기 단계 | `BrowserPageActs` 가 단계마다 CDP 를 부르기 직전. 맥락은 부르는 쪽(`McpBrowserTabTools` 의 요청자 실행, 승인 카드의 origin 실행)이 넘긴다 | 도구 호출 키와 단계 번호 | 그 단계가 끝날 때. 통신이 끊기면 `UNKNOWN` |
+| 플러그인 쓰기와 보내기(위험도가 `READ` 가 아닌 호출이 허용될 때) | `ConnectorPolicyService.decide` 의 줄 저장 트랜잭션 안. 맥락은 이미 푼 origin 실행이다. 기록이 실패하면 트랜잭션이 되돌려지고 막는 답을 준다 | `hook:` 과 `connector_action` 의 중복 키 | 실행 기록 hook(`run_trace.py`)이 그 도구 호출의 성공과 실패를 보낼 때 |
+| 승인 카드로 실행한 플러그인 쓰기, 금융 주문, 구매 | 승인 트랜잭션에서 실행으로 넘기기 직전(`ConnectorActionApproval`, 금융은 `ConnectorFinancialApproval`). 맥락은 승인 줄의 origin 실행이다. 기록이 실패하면 승인이 되돌려지고 카드는 기다린다 | `connector-card:` 와 승인 줄 번호 | 실행 결과를 저장할 때. 실행이 끝난 뒤에 승인돼도 이 자리가 채운다 |
+| 화면 조작 쓰기 단계 | `BrowserPageActs` 가 단계마다 CDP 를 부르기 직전. 맥락은 부르는 쪽(`McpBrowserTabTools` 의 요청자 실행, 승인 카드의 origin 실행)이 넘긴다 | 부르는 쪽이 넘긴 키와 단계 번호. 승인 카드는 `browser-card:` 와 승인 줄 번호, 카드 없는 도구(PR4)는 도구 호출 키다 | 그 단계가 끝날 때. 통신이 끊기면 `UNKNOWN` |
 | 셸 명령과 실행 공간 파일 쓰기 | `EventToolGuard` 가 허용으로 답하기 직전. 맥락은 판정이 푼 실행이다. `ToolGuardController` 가 서명에 이미 든 `tool_call_id` 를 넘기게 한다. `EventToolGuard` 는 읽기 전용 트랜잭션이라 기록은 새 트랜잭션에서 커밋한다 | profile, 루트 session, session, `tool_call_id` 로 만든 키(`ConnectorActionKey` 와 같은 모양) | 실행 기록 hook |
 | 저장한 로그인 꺼내기 | 다시 로그인 한 번(`BrowserRelogin` 이 `SavedLoginFill.fillAll` 을 부르는 한 번)에 줄 하나다. 아이디와 비밀번호가 다른 화면이어도 같은 줄이다. 맥락은 다시 로그인을 부른 쪽(에이전트 도구의 실행, 사람이 카드에서 누른 `LoginApprovals` 는 실행 없음)이 넘긴다. 소유자 목록의 아이디 보이기(`SavedLogins.username`)도 줄 하나다 | 다시 로그인마다 새로 만드는 번호 | 다시 로그인이 끝날 때 |
 | 실행이 플러그인 연결 값을 꺼내기 | `ConnectorCredentials.redeem` 이 `secrets.open` 을 부르기 직전. 맥락은 표식의 실행이다. 이 메서드의 읽기 전용 트랜잭션을 푼다 | 표식의 해시 | 값을 돌려줄 때 |
@@ -157,7 +157,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 **바꾸는 길.** 저장소는 넣기, 결과 채우기(`UPDATE ... WHERE result IS NULL`), 대화의 원문 지우기, 사용자의 줄 지우기만 연다. 다른 패키지는 `work_log` 저장소를 쓰지 못한다(ArchUnit). 관리자 API 와 고치기, 지우기 API 를 두지 않는다.
 
 - 대화 정리(`ConversationPurger`)가 그 대화의 `raw_sealed` 를 비우고 `raw_erased_at` 을 채운다. 같은 정리 단계 안에서 한다. 지운 대화의 다른 본문이 지워지는 때와 같아, 정리 전까지 원문이 남는 기간도 대화 본문과 같다. 화면의 "지운 대화" 표시는 `raw_erased_at` 으로 정한다.
-- 사용자 정리(`UserPurger`)가 그 사용자의 줄을 지우는 단계를 더한다(`UserPurgeStep`).
+- 사용자 정리(`UserPurger`)가 개인 데이터 지우기(`UserPurgeWriter.deletePersonalData`)에서 그 사용자의 줄을 지운다. 이 메서드는 사용자 줄을 지우기 직전에 한 번 더 불려, 그 사이 생긴 줄도 외래 키를 막지 않는다. 새 단계는 두지 않는다.
 - 시간으로 지우는 작업은 두지 않는다.
 - `SavedLoginHistory` 의 90일 자르기(`KEEP`)를 없앤다. 꺼내기마다의 줄은 작업 기록이 갖고, 이 칸은 저장한 로그인 화면의 날짜별 묶음과 최근 1시간 시도 수로 남는다.
 
@@ -172,7 +172,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | PR5 의 Control Plane 을 PR5 의 fos-ctx 보다 먼저 | 옛 Control Plane 에 새 질의를 보내면 서명이 맞지 않아 셸이 모두 막힌다. Control Plane 은 새 버전과 옛 버전을 모두 받는다 |
 | PR5 를 PR4 보다 먼저 | 묻지 않는 실행이 생기기 전에 기록이 있어야 한다(스펙 DECISION28) |
 
-**기록과 실행의 원자성.** Control Plane 이 판정하는 동작은 기록 줄을 실행 전에 커밋하므로 실행이 일어났는데 줄이 없는 일은 없다. 예외는 fos-ctx 를 불러오지 못한 profile 이다. 그 profile 의 셸은 판정 없이 돌아 기록이 남지 않는다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 가 적은 plugin 적재 실패). 맡기기는 판정 plugin 이 있는 profile 에만 하고(PR3), 이 경우는 ADR 에 감당할 것으로 적는다. 반대로 줄이 있는데 실행이 일어나지 않을 수 있다(커밋 뒤 Hermes 가 호출을 버린 경우). 결과가 오지 않은 줄은 그 실행이 끝날 때 `UNKNOWN` 으로 채운다(실행 마무리 `ExecutionCompletionRecorder` 에서 그 실행의 빈 결과를 채운다).
+**기록과 실행의 원자성.** Control Plane 이 판정하는 동작은 기록 줄을 실행 전에 커밋하므로 실행이 일어났는데 줄이 없는 일은 없다. 예외는 fos-ctx 를 불러오지 못한 profile 이다. 그 profile 의 셸은 판정 없이 돌아 기록이 남지 않는다([`hermes-contract.md`](../../../../hermes/docs/hermes-contract.md) 가 적은 plugin 적재 실패). 맡기기는 판정 plugin 이 있는 profile 에만 하고(PR3), 이 경우는 ADR 에 감당할 것으로 적는다. 반대로 줄이 있는데 실행이 일어나지 않을 수 있다(커밋 뒤 Hermes 가 호출을 버린 경우). 결과를 실행 기록 hook 으로 받는 줄(키가 `hook:` 으로 시작) 가운데 결과가 오지 않은 줄은 그 실행이 끝날 때 `UNKNOWN` 으로 채운다(실행 마무리 `ExecutionCompletionRecorder` 가 새 트랜잭션에서 채우고, 실패해도 실행 마무리는 남는다). 승인 카드와 화면 조작 줄은 실행이 origin 실행보다 늦게 끝날 수 있어 Control Plane 이 실행 결과로 채운다.
 
 **같은 호출이 다시 올 때.** `source_key` 유일 제약으로 두 번째 줄을 만들지 않는다. 플러그인 판정의 다시 오기(`replayed`)는 앞 줄을 쓴다.
 
