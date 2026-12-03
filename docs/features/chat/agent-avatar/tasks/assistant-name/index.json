@@ -1,0 +1,64 @@
+{
+  "name": "assistant-name",
+  "description": "비서 이름 짓기와 위 막대, 머리 줄, 기다림 글, 비서 지시의 이름(아바타 PR1)",
+  "pr_scope": "사용자가 설정에서 기본 비서 이름을 짓고, 그 이름이 화면과 비서의 말에 쓰이게 한다.",
+  "deferred": [
+    {
+      "what": "PR2 비서 아바타: 답 자리와 위 막대, 넓은 화면 머리 줄의 비서 캐릭터와 움직임(REQ4~REQ8)",
+      "why": "스펙 DECISION9 의 PR 나눔",
+      "after": "따뜻한 동반자 PR4 와 이 PR 머지"
+    },
+    {
+      "what": "PR3 전문 에이전트 아바타: 맡긴 일 카드와 결과 줄의 캐릭터(REQ7~REQ10)",
+      "why": "스펙 DECISION9 의 PR 나눔",
+      "after": "PR2 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-03",
+  "spec": "docs/features/chat/agent-avatar/spec.md",
+  "design": "docs/features/chat/agent-avatar/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ3"
+  ],
+  "total_phases": 4,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1"
+      ]
+    },
+    {
+      "number": 2,
+      "file": "phase-02.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ3"
+      ]
+    },
+    {
+      "number": 3,
+      "file": "phase-03.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2"
+      ]
+    },
+    {
+      "number": 4,
+      "file": "phase-04.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ2"
+      ]
+    }
+  ]
+}
