@@ -11,7 +11,7 @@ import test from "node:test";
 import { trackedWorktreeFiles } from "./worktree-files.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
-const COPIES = /^connectors\/[^/]+\/scripts\/(build|check-bundle)\.ts$/;
+const COPIES = /^connectors\/[^/]+\/scripts\/(build|check-bundle)\.(?:ts|js|mjs|cjs)$/;
 
 /** 바로 아래 플러그인에 둔 복사본마다 공용 스크립트를 쓰라는 문구를 돌려준다. */
 export function copiedBuildScripts(files: readonly string[]): string[] {
@@ -31,12 +31,14 @@ test("바로 아래 플러그인의 복사본만 막고 커리어의 빌드 스�
       "connectors/sample/scripts/build.ts",
       "connectors/sample/scripts/check-bundle.ts",
       "connectors/sample/scripts/test.ts",
+      "connectors/sample/scripts/build.mjs",
       "connectors/career/plugin/scripts/build.ts",
       "connectors/plugin-build.ts",
     ]),
     [
       "connectors/sample/scripts/build.ts: 공용 connectors/plugin-build.ts 와 connectors/plugin-check-bundle.ts 를 package.json 의 build, check:bundle 에서 부른다",
       "connectors/sample/scripts/check-bundle.ts: 공용 connectors/plugin-build.ts 와 connectors/plugin-check-bundle.ts 를 package.json 의 build, check:bundle 에서 부른다",
+      "connectors/sample/scripts/build.mjs: 공용 connectors/plugin-build.ts 와 connectors/plugin-check-bundle.ts 를 package.json 의 build, check:bundle 에서 부른다",
     ],
   );
 });
