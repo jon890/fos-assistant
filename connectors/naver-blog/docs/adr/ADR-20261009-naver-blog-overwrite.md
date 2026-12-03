@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-09
-- [ADR-20261009 / naver-blog-primitives](ADR-20261009-naver-blog-primitives.md) 의 읽기 도구 위에 쓰기 도구 하나를 더한다.
+- [ADR-20261204 / naver-blog-draft-reading](ADR-20261204-naver-blog-draft-reading.md) 의 읽기 도구 위에 쓰기 도구 하나를 더한다.
 
 ### 결정
 
@@ -24,7 +24,7 @@
 
 ### 맥락
 
-사용자의 요청은 임시저장한 글을 고쳐 달라는 것이다([ADR-20261009 / naver-blog-primitives](ADR-20261009-naver-blog-primitives.md) 의 맥락).
+사용자의 요청은 임시저장한 글을 고쳐 달라는 것이다([ADR-20261009 / naver-blog-primitives](archive/ADR-20261009-naver-blog-primitives.md) 의 맥락).
 관리자 계정의 테스트 글로 실측한 것이다(2026-10-09).
 
 - 목록에서 불러온 글을 고쳐 저장 단추를 누르면 편집기가 `RabbitTempPostUpdate.naver` 로 같은 `logNo` 를 고친다. 응답에 같은 `logNo` 와 새 `modiDate` 가 오고, 임시저장 수는 그대로였다. 원래 내용은 남지 않는다
@@ -64,4 +64,4 @@
 
 ### 적용 범위
 
-`hermes/connectors/naver-blog/`, [네이버 블로그 커넥터](../../../../docs/features/connectors/naver-blog-connector/README.md).
+`connectors/naver-blog/`, [네이버 블로그 커넥터](../../../../docs/features/connectors/naver-blog-connector/README.md).
