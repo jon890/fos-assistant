@@ -26,15 +26,15 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | `PUT /api/connector-vault` | 연결의 칸 값을 보관 파일 하나에 쓴다 | `{vault, connector, values}` 와 선택 키 `oauth`(boolean). `values` 는 `fields[].key` 를 키로 한 값이다. `oauth` 가 참이면 단추로 채우는 칸(`oauth.fields`)이 비어도 받고, 거짓이거나 없으면 그 연결의 OAuth 파일을 지운다(붙여 넣기로 바꾸기) | `{ok: true}` | 400 형식, 운영 목록에 없는 플러그인, 칸 선언과 맞지 않는 값, `oauth` 선언이 없는 플러그인의 `oauth: true`. 409 같은 이름의 보관 파일이 다른 플러그인의 것이다. 503 「key 필수」 인데 보관 파일 key 를 쓸 수 없거나 쓰기가 실패했다 |
 | `DELETE /api/connector-vault` | 보관 파일 하나와 그 OAuth 파일, 대기 파일을 지운다 | `{vault}` | `{changed}`. 없었으면 `false` 다 | 400 형식 |
 | `POST /api/connector-oauth/authorize-url` | 단추 연결의 제공자 로그인 주소를 만든다 | `{connector, mode, client_id, redirect_uri, state}` 와 선택 키 `app_slug`, `code_challenge`. GitHub `install` 은 `app_slug` 로 App 설치 화면 주소에 `state` 만 붙인다. `authorize` 는 PKCE challenge(`S256`)를 붙이고, Google 은 선언 scope, `access_type=offline`, `prompt=consent`, `include_granted_scopes=false` 를 더한다 | `{url}` | 400 형식, 제공자와 맞지 않는 `mode`. 404 `oauth` 를 선언하지 않은 플러그인 |
-| `POST /api/connector-oauth/begin` | 단추 흐름을 시작한다 | `{vault, connector, values}`. `values` 는 단추 밖 칸 값이다. 새 Control Plane 은 `{vault, connector, values_in_request: true}` 를 보내고, 그때는 대기 보관 파일을 쓰지 않는다(칸 값은 Control Plane 이 확인 호출 본문에 넣는다) | `{nonce}`. 앞 흐름의 대기 파일은 덮는다 | 400 칸 값, 단추로 채우는 칸(`oauth.fields`)의 값. 409 다른 플러그인의 보관 파일 |
-| `POST /api/connector-oauth/exchange` | 받은 코드를 토큰으로 바꾼다 | `{vault, connector, nonce, client_id, client_secret, code, redirect_uri, token_url}` 와 선택 키 `code_verifier` | `{outcome}`. `ok` 면 `access_token`, `expires_at`(epoch 초나 null)을 더하고 대기 OAuth 파일에 refresh token 과 `token_url` 을 쓴다. refresh token 이 없는 응답은 `app_rejected`, Google 이 선언 scope 를 다 주지 않으면 `scope_denied` 이고 파일을 쓰지 않는다 | 409 `nonce` 가 다르다 |
-| `POST /api/connector-oauth/commit` | 대기 파일 둘을 본 자리로 옮긴다 | `{vault, nonce, token_url}`. `token_url` 은 본 연결 표식 주소이고 본 자리 OAuth 파일에 쓴다. OAuth 파일을 먼저 쓰고, 보관 파일 쓰기가 실패하면 OAuth 파일을 앞 상태로 되돌린다. 선택 `values_in_request: true` 면 OAuth 파일만 본 자리로 옮기고 보관 파일을 쓰지 않는다 | `{ok: true}` | 409 `nonce` 가 다르거나 교환 전이다 |
-| `POST /api/connector-oauth/discard` | 실패한 흐름을 접는다 | `{vault, connector, nonce, client_id, client_secret}` 와 선택 키 `access_token`. GitHub 은 그 access token 하나를 취소하고 Google 은 취소하지 않는다 | `{ok: true}` | 409 다른 흐름의 대기 파일 |
-| `POST /api/connector-oauth/refresh` | access token 을 새로 받는다 | `{vault, connector, client_id, client_secret}` | `{outcome}`. `ok` 면 `access_token`, `expires_at`. 바뀐 refresh token 은 답하기 전에 OAuth 파일에 쓰고, 쓰지 못하면 `unavailable` 이다. OAuth 파일이 없으면 `missing` | |
-| `POST /api/connector-oauth/revoke` | 해제 때 제공자의 허락을 취소한다 | `{vault, connector, client_id, client_secret}` 와 선택 키 `access_token`. GitHub 은 access token 이 없으면 먼저 갱신해 받아 허락(grant) 전체를 취소하고, Google 은 refresh token 을 취소한다 | `{outcome}`. 파일은 지우지 않는다. 보관 파일 `DELETE` 가 지운다 | |
+| `POST /api/connector-oauth/begin` | 단추 흐름을 시작한다 | `{vault, connector, values_in_request: true}`. 대기 OAuth 파일만 쓰고 대기 보관 파일은 쓰지 않는다(칸 값은 Control Plane 이 확인 호출 본문에 넣는다). PR1b Control Plane 만 부르고 PR3 이 지운다 | `{nonce}`. 앞 흐름의 대기 파일은 덮는다 | 400 `values_in_request` 가 없다(칸 값을 대기 보관 파일에 두던 PR1 전 본문). 409 다른 플러그인의 보관 파일 |
+| `POST /api/connector-oauth/exchange` | 받은 코드를 토큰으로 바꾼다 | `{vault, connector, nonce, client_id, client_secret, code, redirect_uri, token_url}` 와 선택 키 `code_verifier`, `stateless`(`true` 만) | `{outcome}`. `ok` 면 `access_token`, `expires_at`(epoch 초나 null)을 더한다. `stateless` 면 대기 OAuth 파일을 보지도 쓰지도 않고 `refresh_token`, `granted_scopes` 를 응답에 더한다(새 Control Plane, `nonce` 와 `token_url` 은 받기만 한다). 아니면 대기 OAuth 파일에 refresh token 과 `token_url` 을 쓴다. refresh token 이 없는 응답은 `app_rejected`, Google 이 선언 scope 를 다 주지 않으면 `scope_denied` 이고 아무것도 쓰지 않는다 | 409 `nonce` 가 다르다(`stateless` 가 아닐 때) |
+| `POST /api/connector-oauth/commit` | 대기 파일 둘을 본 자리로 옮긴다 | `{vault, nonce, token_url, values_in_request: true}`. `token_url` 은 본 연결 표식 주소이고 본 자리 OAuth 파일에 쓴다. 보관 파일은 쓰지 않는다. PR1b Control Plane 만 부르고 PR3 이 지운다 | `{ok: true}` | 400 `values_in_request` 가 없다. 409 `nonce` 가 다르거나 교환 전이다 |
+| `POST /api/connector-oauth/discard` | 실패한 흐름을 접는다 | `{vault, connector, nonce, client_id, client_secret}` 와 선택 키 `access_token`. GitHub 은 그 access token 하나를 취소하고 Google 은 취소하지 않는다. 대기 파일이 없으면(새 Control Plane 의 `stateless` 흐름) 취소만 한다 | `{ok: true}` | 409 다른 흐름의 대기 파일 |
+| `POST /api/connector-oauth/refresh` | access token 을 새로 받는다 | `{vault, connector, client_id, client_secret}` 와 선택 키 `refresh_token` | `{outcome}`. `ok` 면 `access_token`, `expires_at`. 본문에 `refresh_token` 이 있으면(새 Control Plane) 파일을 읽지도 쓰지도 않고 제공자가 바꾼 refresh token(바꾸지 않았으면 받은 값)을 `refresh_token` 으로 답한다. 없으면 OAuth 파일로 갱신하고 바뀐 값을 답하기 전에 파일에 쓰며, 쓰지 못하면 `unavailable`, 파일이 없으면 `missing` 이다 | |
+| `POST /api/connector-oauth/revoke` | 해제 때 제공자의 허락을 취소한다 | `{vault, connector, client_id, client_secret}` 와 선택 키 `access_token`, `refresh_token`. GitHub 은 access token 이 없으면 먼저 갱신해 받아 허락(grant) 전체를 취소하고, Google 은 refresh token 을 취소한다. 본문에 `refresh_token` 이 있으면 파일 대신 그 값을 쓴다 | `{outcome}`. 파일은 지우지 않는다. 보관 파일 `DELETE` 가 지운다 | |
 | `POST /api/connector-oauth/token-url` | 토큰 통로 주소만 바꾼다(서명 비밀 교체) | `{vault, token_url}` | `{outcome}`. OAuth 파일이 없으면 `missing` | |
-| `POST /api/connector-secrets/export` | 연결 값 옮기기가 그 연결의 Hermes 쪽 값을 받는다 | `{vault, connector, profiles}`. `profiles` 는 그 연결이 붙은 바인딩의 profile 이름 목록(32개 이하)이다. 소유 기록의 `vault` 가 요청과 같은 바인딩만 본다 | `{source, values}`. `source` 는 보관 파일이면 `vault`, 보관 파일이 없고 옛 정의 바인딩의 `.env` 사본이 있으면 `env`, 둘 다 없으면 `none`, 다른 플러그인의 파일이거나 풀리지 않거나 사본이 profile 마다 다르거나 필수 칸이 빠졌으면 `unreadable` 이다. `values` 는 `vault` 와 `env` 일 때만 있다 | 503 보관 파일 key 를 쓸 수 없다(그 주기에만 건너뛴다). 404 운영 목록에 없는 플러그인 |
-| `POST /api/connector-secrets/purge` | Control Plane 이 값을 옮기고 대조한 뒤 Hermes 쪽 값을 지운다 | `{vault, connector, values_url, profiles}`. 보관 파일 잠금 다음 전역 잠금 안에서, 모든 바인딩을 먼저 검사한 뒤 설정 백업을 남기고 그 연결의 로컬 바인딩을 중계 정의로 바꾸고 `.env` 칸 줄을 지운 다음 보관 파일과 대기 보관 파일을 지운다. 원격 바인딩, OAuth 파일은 두고, 소유 기록의 `vault` 가 다른 바인딩은 건드리지 않는다 | `{ok: true, profiles: [{profile, restart_required}]}`. 정의를 바꿨거나, 요청을 받을 때 그 연결의 보관 파일이나 사본이 남아 있었으면 `restart_required` 가 참이다(앞 주기가 정의를 바꾼 뒤 멈춘 경우를 다시 알린다) | 409 바꾸지 못하는 바인딩(운영자가 바꾼 정의, 링크)이 있다. 아무것도 쓰지 않았다. 400 원격 플러그인 |
+| `POST /api/connector-secrets/export` | 연결 값 옮기기가 그 연결의 Hermes 쪽 값을 받는다 | `{vault, connector, profiles}`. `profiles` 는 그 연결이 붙은 바인딩의 profile 이름 목록(32개 이하)이다. 소유 기록의 `vault` 가 요청과 같은 바인딩만 본다 | `{source, values, oauth}`. `source` 는 보관 파일이면 `vault`, 보관 파일이 없고 옛 정의 바인딩의 `.env` 사본이 있으면 `env`, 둘 다 없으면 `none`, 다른 플러그인의 파일이거나 풀리지 않거나 사본이 profile 마다 다르거나 필수 칸이 빠졌거나 OAuth 파일이 풀리지 않거나 다른 플러그인의 것이면 `unreadable` 이다. `values` 는 `vault` 와 `env` 일 때만 있다. `oauth` 는 단추를 선언한 플러그인의 OAuth 파일이 있을 때만 `{provider, refresh_token, granted_scopes}` 로 있고, `source` 가 `none` 이어도 있다 | 503 보관 파일 key 를 쓸 수 없다(그 주기에만 건너뛴다). 404 운영 목록에 없는 플러그인 |
+| `POST /api/connector-secrets/purge` | Control Plane 이 값을 옮기고 대조한 뒤 Hermes 쪽 값을 지운다 | `{vault, connector, values_url, profiles}` 와 선택 키 `oauth_moved`(`true` 만). 보관 파일 잠금 다음 전역 잠금 안에서, 모든 바인딩을 먼저 검사한 뒤 설정 백업을 남기고 그 연결의 로컬 바인딩을 중계 정의로 바꾸고 `.env` 칸 줄을 지운 다음 보관 파일과 대기 보관 파일을 지운다. `oauth_moved` 면(새 Control Plane 이 refresh token 을 옮겼다) OAuth 파일과 대기 OAuth 파일도 지운다. 원격 바인딩은 두고, 소유 기록의 `vault` 가 다른 바인딩은 건드리지 않는다 | `{ok: true, profiles: [{profile, restart_required}]}`. 정의를 바꿨거나, 요청을 받을 때 그 연결의 보관 파일이나 사본이 남아 있었으면 `restart_required` 가 참이다(앞 주기가 정의를 바꾼 뒤 멈춘 경우를 다시 알린다) | 409 바꾸지 못하는 바인딩(운영자가 바꾼 정의, 링크)이 있다. 아무것도 쓰지 않았다. 400 원격 플러그인 |
 | `POST /api/mcp/servers/<서버>/test?profile=<p>` | 그 profile 에 설치한 플러그인의 MCP 서버만 probe 한다 | 없음 | `{ok, tools: [{name}]}` | |
 | `GET /api/gateway` | 공유 gateway 의 기동 시각을 읽는다. Control Plane 의 재시작 감지와 관리자 다시 확인이 재시작 대기 시각과 비교한다([ADR-20261120 / connector-auto-apply](../../../docs/adr/ADR-20261120-connector-auto-apply.md)) | 없음 | `{started_at}`. 기본 root 의 gateway pid 를 정리 없는 부름(`get_running_pid(..., cleanup_stale=False)`)으로 읽고 리눅스 `/proc` 의 시작 tick 과 `btime` 으로 구한 epoch 초다. pid 가 없거나 읽지 못하면 `null` 이다. 파일을 쓰지 않아 profile 쓰기 잠금을 잡지 않는다 | |
 | `GET /api/tools/toolsets` | 도구 이름과 설명을 읽는다 | 없음 | 200 | |
@@ -259,19 +259,20 @@ plugin 이 올라올 때 평문 파일과 옛 key 의 파일을 활성 key 로 �
 모든 경로는 보관 파일 잠금 안에서 파일을 읽고 쓰며, 본 보관 파일을 쓰는 commit 만 그 다음 profile 쓰기 잠금을 잡는다. client secret, refresh token, access token, 서비스 응답 원문은 파일(OAuth 파일의 refresh token 빼고)과 로그에 쓰지 않는다.
 
 **단추로 연결한 연결은 보관 파일 옆에 OAuth 파일과 대기 파일을 둔다**([ADR-20261120 / connector-oauth](../../../docs/adr/ADR-20261120-connector-oauth.md)).
+새 Control Plane(사용자 비밀값 보관 PR2)은 refresh token 을 데이터베이스에 두고 이 파일을 만들지 않는다. 아래 파일은 PR1b Control Plane 이 만든 것과 옮기기 전에 남은 것이며, 옮기기의 purge 가 지운다. 파일 갈래는 PR3 이 지운다.
 
 | 파일 | 담는 것 | 지우는 때 |
 | --- | --- | --- |
 | `<vault>.oauth` | `{provider, refresh_token, granted_scopes, token_url}` | 보관 파일 `DELETE`, `oauth` 없는 `PUT` |
 | `<vault>.oauth.pending` | 단추 흐름 하나의 OAuth 칸과 `nonce`. 교환 전에는 `refresh_token` 이 빈 값이다 | commit, discard, 보관 파일 `DELETE`, 10분 뒤 |
-| `<vault>.pending` | 단추 밖 칸 값. 보관 파일과 같은 형식이다 | 위와 같다 |
+| `<vault>.pending` | PR1 전 Control Plane 이 두던 단추 밖 칸 값. 지금은 만들지 않는다 | begin, 위와 같다 |
 
 OAuth 파일은 보관 파일과 같은 key 로 암호화하고 AAD 는 `connector-oauth:<vault>:<connector>` 다. key 가 준비되지 않았으면 `{"v": 1, "connector", "oauth"}` 평문이다. 기동 이관은 세 파일도 새 key 로 다시 쓰고 같은 수에 센다. 기동할 때와 대기 파일을 쓸 때 10분 지난 대기 파일을 지운다.
 OAuth 파일은 실행기 정의의 보관 파일 리비전에 들어가지 않는다. 그래서 갱신으로 refresh token 이 바뀌어도 재시작 대기가 되지 않는다. commit 은 대기 보관 파일 값을 보관 파일 쓰기로 다시 써서 값이 같으면 보관 파일을 바꾸지 않는다.
 보관 파일 id 마다 잠금이 있고 profile 쓰기 잠금보다 먼저 잡는다. 갱신과 취소는 보관 파일 잠금만 잡고 서비스를 부른다.
 이미 있는 파일이 지금 쓸 모양과 같은 값이면 다시 쓰지 않는다. 같은 값으로 다시 등록해도 실행기 정의의 보관 파일 리비전이 바뀌지 않는다.
 
-**로컬 플러그인의 서버는 실행기(`connector_launcher.py`)로 띄운다.**
+**로컬 플러그인의 서버는 실행기(`connector_launcher.py`)로 띄운다.** 아래 보관 파일 정의는 PR2 부터 실행기가 띄우지 않는다(`vault_definition`). 지금 쓰는 것은 "중계 정의(사용자 비밀값 보관 PR1a)" 다.
 서버 정의는 `command: <대시보드의 python>`, `args: ["-I", <실행기>, <vault>, <플러그인 id>, "<칸 key>=<env>", ..., "--", <실제 command>, <실제 args>...]` 이고, `env` 에는 운영자 env, 주인 env, 보관 파일 디렉터리와 key 파일 위치, 보관 파일 리비전이 있다. 칸 값은 없다.
 실행기는 보관 파일을 풀어 칸 값을 자식 env 에만 넣고 `FOS_ASSISTANT_CONNECTOR_VAULT_` 로 시작하는 이름을 지운 뒤 `execve` 한다. 풀지 못하면 값과 경로 없이 이유 단어 하나를 stderr 에 쓰고 78 로 끝난다.
 `@oauth=` 의 OAuth 파일을 풀지 못하면 서버는 빈 통로 주소로 그대로 뜨고, stderr 에 `connector-launcher: oauth_unreadable_<예외 종류>` 한 줄만 남긴다. 파일이 없을 때는 남기지 않는다.
@@ -407,7 +408,7 @@ schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`를 선택 평�
   | `connector_vault_migration.py` | 기동 이관. 파일을 하나씩 분류해 다시 쓰고 수를 센다 |
   | `connector_vault_format.py` | (PR2) 보관 파일의 모양 검사, AAD, 풀기. 실행기가 plugin 패키지 없이 읽도록 `connector_vault.py` 에서 옮긴다 |
   | `connector_launch.py` | (PR2) 실행기 정의를 만들고 알아보고 펼친다. 바인딩의 칸 값을 정의의 종류에 맞는 자리에서 읽는다 |
-  | `connector_launcher.py` | (PR2) 실행기 스크립트. 보관 파일을 풀어 자식 env 를 만들고 실제 서버가 된다 |
+  | `connector_launcher.py` | 실행기 스크립트. 중계 정의로 자식 앞의 stdio MCP 중계가 된다. 보관 파일 정의는 띄우지 않는다(사용자 비밀값 보관 PR2) |
   | `connector_binding_migration.py` | (PR2) 이미 붙은 stdio 바인딩을 실행기 정의로 다시 설치하는 기동 이관 |
 
 - **key 는 Control Plane KEK 와 다른 key 다.** 파일 모양만 같다. Hermes 쪽이 Control Plane KEK 를 갖지 않게 한다(ADR).
@@ -550,6 +551,8 @@ enabled: true
 
 대시보드 plugin 디렉터리 안의 독립 스크립트다. Hermes 의 python 이 스크립트로 연다.
 
+**사용자 비밀값 보관 PR2 부터 실행기는 아래 중계 동작만 한다.** 정의 env 에 `FOS_ASSISTANT_CONNECTOR_VALUES_URL` 이 없는 보관 파일 정의를 받으면 `vault_definition` 을 stderr 에 쓰고 78 로 끝난다. 그 정의는 PR1b 옮기기가 아직 바꾸지 못한 바인딩에만 남고 그 서버는 뜨지 않는다. 그래서 PR2 대시보드는 옮기기 남음 0 을 확인한 뒤 배포한다. 아래 1부터 6까지의 순서는 지운 옛 동작의 기록이다.
+
 - python 은 격리 모드(`-I`)로 연다. `PYTHON` 으로 시작하는 env, 사용자 site, 스크립트 디렉터리를 import 경로에 넣지 않는다. 실행기는 표준 라이브러리와 venv 의 `cryptography` 만 쓴다. Hermes 가 자기 프로세스에 더하는 site 경로에 기대지 않는다.
 
 - plugin 패키지의 `__init__.py` 를 실행하지 않는다. 자기 디렉터리를 하위 모듈 검색 경로로 둔 빈 패키지를 만들어 `connector_vault_format.py`(보관 파일 모양, AAD, 풀기)와 `connector_vault_key.py`(key 파일, AES-GCM)만 읽는다. 두 모듈은 표준 라이브러리, `cryptography`, `connector_schema.py` 만 쓴다. 대시보드와 같은 풀기 코드를 쓰려는 것이다.
@@ -631,13 +634,13 @@ enabled: true
 3. 실행기 정의이고, `.env` 에 그 칸 줄이 없고, 실행기 칸이 지금 값과 맞으면(manifest 가 없으면 그것만 빼고) 이미 옮긴 것으로 두고 손대지 않는다.
 4. 펼친 모양이 지금 manifest 와 맞지 않으면 남긴다. 칸 대응을 알 수 없다. 다시 연결하면 새 정의로 설치된다.
 5. `config.yaml` 의 그 서버가 소유 기록과 다르면 남긴다. 운영자가 바꾼 정의는 `.env` 를 참조할 수 있다.
-6. 보관 파일이 없거나 풀지 못하거나 그 플러그인의 것이 아니면 남긴다(DECISION10). 옛 정의와 `.env` 사본으로 계속 돈다.
-7. 그 밖이면 펼친 모양에서 실행기 정의를 만들어 `config.yaml`, 소유 기록, 이름 대응을 쓰고, 마지막에 `.env` 의 그 칸 줄을 지운다. 이미 지금 값의 실행기 정의에 사본만 남았으면 사본만 지우고 「그대로 둔 실행기 바인딩」 에 센다. 정의가 그대로라 재시작이 필요 없다. 판은 이관이 푼 바로 그 파일로 구한다. 쓰기 전에 설정 백업을 남기고, 쓰기가 실패하면 쓴 파일을 되돌린다. `.env` 를 맨 뒤에 써서 앞에서 멈추면 사본이 남고 다음 기동이 다시 지운다.
+6. PR2 부터는 옛 `${이름}` 정의와 경로가 바뀐 보관 파일 정의를 보관 파일 정의로 바꾸지 않고 남긴다. 실행기가 그 정의를 띄우지 않기 때문이다. 그 연결은 Control Plane 의 옮기기가 중계 정의로 바꾼다.
+7. (PR2 전 동작) 그 밖이면 펼친 모양에서 실행기 정의를 만들어 `config.yaml`, 소유 기록, 이름 대응을 쓰고, 마지막에 `.env` 의 그 칸 줄을 지운다. 이미 지금 값의 실행기 정의에 사본만 남았으면 사본만 지우고 "그대로 둔 실행기 바인딩" 에 센다. 정의가 그대로라 재시작이 필요 없다. 판은 이관이 푼 바로 그 파일로 구한다. 쓰기 전에 설정 백업을 남기고, 쓰기가 실패하면 쓴 파일을 되돌린다. `.env` 를 맨 뒤에 써서 앞에서 멈추면 사본이 남고 다음 기동이 다시 지운다.
 8. 끝나면 info 한 줄을 남긴다. `바인딩 이관: 실행기로 옮김 N, 그대로 둔 실행기 바인딩 N, 남은 사본 N, 원격 N, 읽지 못한 소유 기록 N` 꼴이다. 남은 바인딩은 플러그인 id 와 수만 warning 한 줄로 남기고, profile 이름과 경로는 남기지 않는다. 옮긴 것이 있으면 「gateway 재시작이 필요하다」 를 warning 으로 남긴다. 이관은 요청이 아니라 Control Plane 에 신호가 가지 않는다. 운영이 이 줄을 보고 재시작한다.
 
 - 다시 돌리면 옮긴 바인딩은 3 에서 그대로 두므로 바뀌는 파일이 없다.
 - 「남은 사본」 은 4 부터 6 으로 남긴 stdio 바인딩 수다. 운영은 배포 뒤 이 수가 0 인지 본다.
-- 이미지를 바꿔 python 이나 plugin 경로가 바뀐 실행기 정의도 3 을 지나지 않으므로 7 에서 지금 경로로 다시 쓴다.
+- 이미지를 바꿔 python 이나 plugin 경로가 바뀐 중계 정의는 같은 값 받기 주소의 중계 정의로 다시 쓴다. 보관 파일 정의는 6 에서 남긴다.
 
 #### 되돌리기
 
