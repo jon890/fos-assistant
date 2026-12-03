@@ -351,11 +351,21 @@ for (const failure of [
   test(`${failure}: 금융 POST 1회 UNKNOWN, auth 재발급과 재전송 0회`, async () => {
     const { fake, claims, env } = setup();
     const fetchOriginal = globalThis.fetch;
+    const upstreamMessage = "토스 오류 예시";
+    const rejectOrder = (status: number, code: string) =>
+      fake.on(
+        "POST",
+        "/api/v1/orders",
+        {
+          error: { requestId: "req-1", code, message: upstreamMessage },
+        },
+        status,
+      );
     try {
       const args = create();
       Object.assign(env, claims.authority("create_order", args));
       if (failure === "429" || failure === "500")
-        fake.fail("POST", "/api/v1/orders", Number(failure), "internal-error");
+        rejectOrder(Number(failure), "internal-error");
       else if (failure === "timeout")
         fake.routes.set("POST /api/v1/orders", async () => {
           await Bun.sleep(150);
@@ -376,12 +386,10 @@ for (const failure of [
           { error: { code: "invalid-request" } },
           400,
         );
-      else if (failure === "unknown-code")
-        fake.fail("POST", "/api/v1/orders", 400, "new-code");
+      else if (failure === "unknown-code") rejectOrder(400, "new-code");
       else if (failure === "processing")
-        fake.fail("POST", "/api/v1/orders", 409, "request-in-progress");
-      else if (failure === "wrong-status")
-        fake.fail("POST", "/api/v1/orders", 422, "invalid-request");
+        rejectOrder(409, "request-in-progress");
+      else if (failure === "wrong-status") rejectOrder(422, "invalid-request");
       else if (failure === "redirect")
         fake.routes.set(
           "POST /api/v1/orders",
@@ -410,7 +418,22 @@ for (const failure of [
         createTradingFixtureServer({ apiBase: fake.url, env, timeoutMs: 60 }),
         async (client) => {
           const answer = await tool(client, "create_order", args);
-          expect(answer.body).toEqual({ error: { code: UNKNOWN } });
+          const upstreamCode: Record<string, string> = {
+            "429": "internal-error",
+            "500": "internal-error",
+            "unknown-code": "new-code",
+            processing: "request-in-progress",
+            "wrong-status": "invalid-request",
+          };
+          const code = upstreamCode[failure];
+          expect(answer.body.error).toMatchObject(
+            code
+              ? { code: UNKNOWN, upstream: { code, message: upstreamMessage } }
+              : { code: UNKNOWN },
+          );
+          expect(
+            Boolean((answer.body.error as Record<string, unknown>).upstream),
+          ).toBe(Boolean(code));
           expect(answer.result.isError).toBe(true);
         },
       );
@@ -504,10 +527,14 @@ test("운영 SDK·manifest는 주문과 취소만 금융으로 열고 정정은 
     expect(manifest.execution_guard).toEqual({
       protocol: "approval-claim-v2",
       prepare_tool: "prepare_trade",
+      consent_args: ["confirmHighValueOrder"],
       scope_fields: [{ arg: "account_seq", field: "account" }],
       operations: { create_order: "CREATE", cancel_order: "CANCEL" },
     });
-    expect(manifest.errors.TOSSINVEST_OUTCOME_UNKNOWN).toBe("outcome_unknown");
+    expect(manifest.errors.TOSSINVEST_OUTCOME_UNKNOWN).toEqual({
+      category: "outcome_unknown",
+      upstream: true,
+    });
     expect(
       Object.entries(manifest.tools)
         .filter(([, policy]: [string, any]) => policy.risk !== "READ")
