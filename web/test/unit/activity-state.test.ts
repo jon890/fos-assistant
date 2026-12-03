@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  activityLabel, activityOutcome, activityUses, applyChatEvent, emptyActivity, failActivity, fromTree,
+  activityLabel, applyChatEvent, emptyActivity, failActivity, fromTree,
 } from "../../src/components/chat/activity/activity-state.ts";
+import { activityOutcome, activityUses } from "../../src/components/chat/activity/activity-summary.ts";
 import { formatSeconds } from "../../src/lib/format.ts";
 import {
   applyDelegationActivity, applyDelegationName, routeDelegationActivity, takeHeldDelegationActivity,
