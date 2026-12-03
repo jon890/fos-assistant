@@ -21,6 +21,10 @@ import org.springframework.data.repository.query.Param;
 
 public interface ConnectorActionRepository extends JpaRepository<ConnectorAction, Long> {
 
+    /** 그 상태의 줄 수다. 배포가 실행 중인 승인한 호출을 셀 때 쓴다. */
+    long countByStatus(ActionStatus status);
+
+
     /** 이관 대상의 번호만 읽는다. 사용자·승인 줄 순서로 잠근 뒤 조건을 다시 확인한다. */
     @Query("""
         select a.id from ConnectorAction a

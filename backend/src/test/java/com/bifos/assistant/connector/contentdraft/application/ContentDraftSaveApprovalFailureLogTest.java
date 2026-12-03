@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
+import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSnapshotInput;
@@ -55,7 +56,8 @@ class ContentDraftSaveApprovalFailureLogTest {
             mock(ContentDraftBindingAccess.class), mock(ConnectorCatalogCache.class), mutations, mock(ContentDraftJobLocks.class), tickets,
             mock(ObjectProvider.class), mock(DecisionFeedbackRecorder.class), mock(ApplicationEventPublisher.class),
             mock(NotificationService.class), mock(ConversationNotices.class), mock(PlatformTransactionManager.class),
-            mock(ConnectorApprovalBrowser.class), Clock.fixed(Instant.parse("2026-11-30T00:00:00Z"), ZoneOffset.UTC));
+            mock(ConnectorApprovalBrowser.class), Clock.fixed(Instant.parse("2026-11-30T00:00:00Z"), ZoneOffset.UTC),
+            mock(ConnectorWorkLogs.class));
         UUID actionId = UUID.randomUUID();
         when(mutations.run(any(), any(), any())).thenReturn(reserved());
         when(tickets.issue(any(), any())).thenThrow(new IllegalStateException(SECRET));
