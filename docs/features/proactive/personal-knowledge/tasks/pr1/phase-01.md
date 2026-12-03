@@ -59,3 +59,7 @@ cd backend && ./gradlew test --tests '*McpMemoryRememberToolTest' --tests '*McpF
 | `backend/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java` | 수정 (글을 옮김) |
 | `backend/src/main/java/com/bifos/assistant/memory/domain/entity/Memory.java` | 수정 (위임) |
 | `backend/src/test/java/com/bifos/assistant/mcp/McpFollowUpDirectToolTest.java` | 수정 (참조) |
+| `backend/src/test/java/com/bifos/assistant/chat/ArtifactMcpValidationTest.java` | 수정 (생성자) |
+| `backend/src/test/java/com/bifos/assistant/mcp/McpContentDraftSnapshotsTest.java` | 수정 (생성자) |
+| `backend/src/test/java/com/bifos/assistant/mcp/application/McpToolCatalogTest.java` | 수정 (생성자) |
+| `backend/src/test/java/com/bifos/assistant/mcp/application/McpToolServiceTest.java` | 수정 (생성자) |

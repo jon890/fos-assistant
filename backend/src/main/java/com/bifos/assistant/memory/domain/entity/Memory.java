@@ -228,25 +228,10 @@ public class Memory extends CreatedAtEntity {
     }
 
 
+    /** core collection 의 색인 항목으로 둔 {@link #proposed} 다. */
     public static Memory proposedUser(
-        Long ownerUserId,
-        String title,
-        String content,
-        Long proposedByExecutionId,
-        String proposalDedupKey,
-        Instant now) {
-        Memory memory = new Memory(
-            MemoryScope.USER,
-            ownerUserId,
-            null,
-            title,
-            content,
-            MemoryPlacement.core(MemoryRetrieval.SEARCH),
-            MemoryStatus.PROPOSED,
-            proposedByExecutionId,
-            now);
-        memory.proposalDedupKey = proposalDedupKey;
-        return memory;
+        Long ownerUserId, String title, String content, Long proposedByExecutionId, String proposalDedupKey, Instant now) {
+        return proposed(ownerUserId, title, content, MemoryPlacement.core(MemoryRetrieval.SEARCH), proposedByExecutionId, proposalDedupKey, now);
     }
 
 

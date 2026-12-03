@@ -74,7 +74,6 @@ class McpToolServiceTest {
         mock(AgentRepository.class),
         mock(AgentConnectorBindings.class),
         mock(McpFollowUpTools.class),
-        mock(McpMemoryRemember.class),
         mock(McpToolCatalog.class),
         Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
     private final AgentExecution parent = mock(AgentExecution.class);
@@ -155,7 +154,7 @@ class McpToolServiceTest {
             memories, QueryEmbedder.disabled(), artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
-            mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
+            mock(McpToolCatalog.class), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
 
         String text = resultText(service.listAgents(caller));
 
@@ -183,7 +182,7 @@ class McpToolServiceTest {
             memories, QueryEmbedder.disabled(), artifacts, delegations, mock(SentTextAttachments.class), mock(DelegationWaiter.class), capabilities,
             mock(ExecutionDeliveryWriter.class), mock(ExecutionOutputs.class), mock(ExecutionContextSourceWriter.class),
             mock(AgentRepository.class), mock(AgentConnectorBindings.class), mock(McpFollowUpTools.class),
-            mock(McpMemoryRemember.class), mock(McpToolCatalog.class), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
+            mock(McpToolCatalog.class), Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
 
         String text = resultText(service.listAgents(caller));
 
@@ -223,8 +222,7 @@ class McpToolServiceTest {
             mock(AgentRepository.class),
             mock(AgentConnectorBindings.class),
             mock(McpFollowUpTools.class),
-            mock(McpMemoryRemember.class),
-            mock(McpToolCatalog.class),
+                mock(McpToolCatalog.class),
             Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul"));
     }
 

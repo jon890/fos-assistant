@@ -18,6 +18,7 @@ import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpConnectorAttachTool;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
+import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpTaskTools;
@@ -108,6 +109,7 @@ public class McpController {
     private final McpTaskCalls taskCalls;
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
+    private final McpMemoryRemember memoryRemember;
     private final McpConnectorAttachTool connectorAttach;
     private final McpBrowserTabCalls browserTabs;
     private final ProactiveCheckGuard checkGuard;
@@ -471,7 +473,7 @@ public class McpController {
         MemoryRememberArguments value = MemoryRememberArguments.from(arguments);
         return response(
             id,
-            tools.remember(
+            memoryRemember.remember(
                 caller,
                 value.title(),
                 value.content(),

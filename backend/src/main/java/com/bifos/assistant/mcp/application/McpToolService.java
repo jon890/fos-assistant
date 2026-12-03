@@ -104,7 +104,6 @@ public class McpToolService {
     private final AgentRepository agents;
     private final AgentConnectorBindings bindings;
     private final McpFollowUpTools followUpTools;
-    private final McpMemoryRemember memoryRemember;
     private final McpToolCatalog catalog;
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
@@ -343,24 +342,6 @@ public class McpToolService {
                 ? "이번 답에서 이미 할 일을 많이 적었다. 더 적지 않았다. 남은 것은 사용자에게 알린다."
                 : "이 대화에 받아들이기를 기다리는 제안이 많다. 사용자가 정한 뒤에 제안한다."));
         };
-    }
-
-
-    /** {@link McpMemoryRemember#remember} 에 넘긴다. */
-    public Map<String, Object> remember(
-        McpCaller caller,
-        String title,
-        String content,
-        String summary,
-        String evidence,
-        Long memoryId,
-        String collection,
-        boolean sensitive,
-        boolean archivable,
-        boolean proposeOnly,
-        List<Long> replaces) {
-        return memoryRemember.remember(
-            caller, title, content, summary, evidence, memoryId, collection, sensitive, archivable, proposeOnly, replaces);
     }
 
 
