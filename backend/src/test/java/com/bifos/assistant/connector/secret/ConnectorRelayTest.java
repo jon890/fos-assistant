@@ -1,0 +1,393 @@
+package com.bifos.assistant.connector.secret;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
+import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
+import com.bifos.assistant.connector.secret.application.ConnectorCredentials;
+import com.bifos.assistant.connector.secret.application.dto.CredentialGrant;
+import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 원격 중계를 실제 HTTP 로 본다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」, 스펙 REQ7, REQ8).
+ *
+ * <p>대역 원격 서버를 띄우고 카탈로그의 원격 주소를 그것으로 둔다. 목록 요청은 값 없이, 주인의 실행이 받은 표식이 있는 도구 호출만 값과 함께 원격에
+ * 닿는다. 값 없는 요청을 401 로 거절하는 서버에는 마지막 목록으로 답한다. 값과 표식은 응답과 로그에 남지 않는다.
+ */
+@BackendIntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
+@OverrideProperties("assistant.browser.gateway-base-url=http://cp.example.test/internal/browser-gateway")
+class ConnectorRelayTest {
+    private static final String REMOTE = "remote-notes";
+    private static final String PROFILE = "relay-owner";
+    private static final String OTHER_PROFILE = "relay-other";
+    private static final String SECRET = "synthetic-relay-key-0123";
+    private static final Instant NOW = Instant.parse("2026-10-01T00:00:00Z");
+    private static final String SNAPSHOT = "{\"v\":1,\"initialize\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{},"
+        + "\"resources\":{}},\"serverInfo\":{\"name\":\"remote\"}},\"tools\":{\"tools\":[{\"name\":\"search\",\"inputSchema\":"
+        + "{\"type\":\"object\",\"properties\":{\"q\":{\"type\":\"string\"}},\"additionalProperties\":false}}]}}";
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConnectorConnectionRepository connections;
+
+    @Autowired
+    ConnectorBindingRepository bindings;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ConnectorSecretStore secrets;
+
+    @Autowired
+    ConnectorCredentials credentials;
+
+    @Autowired
+    ConnectorRelayTokens relayTokens;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    HermesConnectorClient connector;
+
+    private final HttpClient client = HttpClient.newHttpClient();
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final List<Seen> seen = new CopyOnWriteArrayList<>();
+    private HttpServer remote;
+    /** 참이면 대역 원격 서버가 값 없는 요청을 401 로 거절한다. */
+    private volatile boolean locked;
+    /** 참이면 대역 원격 서버가 모든 요청에 302 로 답한다. */
+    private volatile boolean redirecting;
+    private AppUser owner;
+    private Agent agent;
+    private AgentExecution run;
+    private ConnectorConnection connection;
+    private long bindingId;
+    private String root;
+
+
+    /** 대역 원격 서버가 받은 요청이다. */
+    private record Seen(String method, String session, String auth, JsonNode body) {
+    }
+
+
+    @BeforeEach
+    void setUp() throws IOException {
+        deleteRows();
+        ConnectorCatalogTimes.expire();
+        remote = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        remote.createContext("/mcp", this::answer);
+        remote.start();
+        ConnectorRemote declared = new ConnectorRemote("http://127.0.0.1:" + remote.getAddress().getPort() + "/mcp",
+            List.of(new ConnectorRemote.Header("Authorization", "Bearer ", "api_key")));
+        when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
+            REMOTE, "원격 메모", "", List.of(new ConnectorField("api_key", "REMOTE_API_KEY", "키", "", true, true, null, null)),
+            "search", "remote", 1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(),
+            List.of(), null, null, false, ConnectorManifest.TRANSPORT_REMOTE, declared)));
+        owner = users.save(AppUser.of("relay-owner@example.com", "주인", 1L, UserRole.MEMBER));
+        agent = agents.save(Agent.of("relay-" + UUID.randomUUID(), "검사", PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+        root = "fos-" + UUID.randomUUID();
+        run = executions.save(AgentExecution.builder().userId(owner.id()).agentId(agent.id()).conversationId(7L)
+            .profileName(PROFILE).hermesSessionId(root).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(NOW)
+            .build());
+        connection = new TransactionTemplate(transactionManager).execute(status -> {
+            ConnectorConnection created = ConnectorConnection.pending(owner.id(), REMOTE, NOW);
+            created.ready(NOW);
+            ConnectorConnection saved = connections.saveAndFlush(created);
+            secrets.seal(saved, Map.of("api_key", SECRET));
+            return saved;
+        });
+        ConnectorBinding binding = ConnectorBinding.pending(agent, connection, "remote", NOW);
+        binding.ready(NOW);
+        bindingId = bindings.save(binding).id();
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        remote.stop(0);
+        deleteRows();
+    }
+
+
+    @Test
+    @DisplayName("목록 요청은 값 없이 가고 닫힌 스키마가 열리며, 표식이 있는 도구 호출만 값이 든 헤더로 가고 SSE 답이 그대로 온다")
+    void relaysListsWithoutValuesAndCallsWithValues(CapturedOutput output) throws Exception {
+        HttpResponse<String> initialized = post(rpc("initialize", "{}"), null);
+        HttpResponse<String> listed = post(rpc("tools/list", "{}"), "s-1");
+        String ticket = ticket(PROFILE);
+        HttpResponse<String> called = post(call(ticket), "s-1");
+
+        assertThat(initialized.statusCode()).isEqualTo(200);
+        assertThat(initialized.headers().firstValue("Mcp-Session-Id")).contains("s-1");
+        JsonNode tools = json.readTree(listed.body()).path("result").path("tools");
+        assertThat(tools.get(0).path("inputSchema").has("additionalProperties")).isFalse();
+        assertThat(called.headers().firstValue("Content-Type")).hasValueSatisfying(type -> assertThat(type).startsWith("text/event-stream"));
+        assertThat(called.body()).contains("\"found\"");
+        assertThat(seen).extracting(Seen::auth).containsExactly(null, null, "Bearer " + SECRET);
+        JsonNode forwarded = seen.get(2).body().path("params").path("arguments");
+        assertThat(forwarded.has("_fos_credential")).isFalse();
+        assertThat(forwarded.path("q").asString()).isEqualTo("a");
+        assertThat(initialized.body() + listed.body() + called.body() + output.getAll()).doesNotContain(SECRET).doesNotContain(ticket);
+    }
+
+
+    @Test
+    @DisplayName("표식이 없거나 다른 profile 의 표식이거나 이미 쓴 표식이거나 실행이 끝났으면 원격에 보내지 않고 오류 결과로 답한다")
+    void refusedCallsNeverReachTheRemote(CapturedOutput output) throws Exception {
+        String used = ticket(PROFILE);
+        post(call(used), "s-1");
+        seen.clear();
+
+        List<String> texts = List.of(
+            errorText(post(rpc("tools/call", "{\"name\":\"search\",\"arguments\":{\"q\":\"a\"}}"), "s-1")),
+            errorText(post(call(ticket(OTHER_PROFILE)), "s-1")),
+            errorText(post(call(used), "s-1")));
+        String late = ticket(PROFILE);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", run.id());
+        String inactive = errorText(post(call(late), "s-1"));
+
+        assertThat(texts).containsExactly(
+            "connector-relay: 연결 값을 받지 못했다(ticket).\n다음 방법: 사용자에게 연결 화면에서 연결을 확인해 달라고 알린다",
+            "connector-relay: 연결 값을 받지 못했다(connection_mismatch).\n다음 방법: 사용자에게 연결 화면에서 연결을 확인해 달라고 알린다",
+            "connector-relay: 연결 값을 받지 못했다(ticket).\n다음 방법: 사용자에게 연결 화면에서 연결을 확인해 달라고 알린다");
+        assertThat(inactive).contains("(run_inactive)");
+        assertThat(seen).isEmpty();
+        assertThat(output.getAll()).contains("connector-relay rejected binding=" + bindingId + " reason=ticket")
+            .doesNotContain(SECRET).doesNotContain(used);
+    }
+
+
+    @Test
+    @DisplayName("값 없는 요청을 거절하는 서버면 마지막 목록으로 답하고, 그 session 의 도구 호출은 원격 session 을 따로 열어 값과 함께 보낸 뒤 닫는다")
+    void lockedRemoteIsAnsweredFromTheLastList(CapturedOutput output) throws Exception {
+        locked = true;
+        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", SNAPSHOT, connection.id());
+
+        HttpResponse<String> initialized = post(rpc("initialize", "{}"), null);
+        String session = initialized.headers().firstValue("Mcp-Session-Id").orElseThrow();
+        HttpResponse<String> listed = post(rpc("tools/list", "{}"), session);
+        HttpResponse<String> pinged = post(rpc("ping", "{}"), session);
+        HttpResponse<String> other = post(rpc("resources/list", "{}"), session);
+        HttpResponse<String> stream = client.send(request(session).GET().build(), HttpResponse.BodyHandlers.ofString());
+        seen.clear();
+        String ticket = ticket(PROFILE);
+        HttpResponse<String> called = post(call(ticket), session);
+
+        assertThat(session).startsWith("fos-relay-");
+        JsonNode capabilities = json.readTree(initialized.body()).path("result").path("capabilities");
+        assertThat(capabilities.has("tools")).isTrue();
+        assertThat(capabilities.has("resources")).isFalse();
+        JsonNode tool = json.readTree(listed.body()).path("result").path("tools").get(0);
+        assertThat(tool.path("name").asString()).isEqualTo("search");
+        assertThat(tool.path("inputSchema").has("additionalProperties")).isFalse();
+        assertThat(json.readTree(pinged.body()).path("result").isObject()).isTrue();
+        assertThat(json.readTree(other.body()).path("error").path("code").asInt()).isEqualTo(-32601);
+        assertThat(stream.statusCode()).isEqualTo(405);
+        assertThat(json.readTree(called.body()).path("result").path("content").get(0).path("text").asString()).isEqualTo("found");
+        assertThat(seen).extracting(Seen::method).containsExactly("initialize", "notifications/initialized", "tools/call", "DELETE");
+        assertThat(seen).extracting(Seen::auth).containsOnly("Bearer " + SECRET);
+        assertThat(seen.get(2).session()).isEqualTo("s-1");
+        assertThat(called.body() + output.getAll()).doesNotContain(SECRET).doesNotContain(ticket);
+    }
+
+
+    @Test
+    @DisplayName("마지막 목록이 없으면 원격 서버의 401 을 넘기되 WWW-Authenticate 는 넘기지 않고, 값을 넣은 호출의 401 은 오류 결과다")
+    void lockedRemoteWithoutListPassesTheRefusal() throws Exception {
+        locked = true;
+
+        HttpResponse<String> initialized = post(rpc("initialize", "{}"), null);
+
+        assertThat(initialized.statusCode()).isEqualTo(401);
+        assertThat(initialized.headers().firstValue("WWW-Authenticate")).isEmpty();
+        jdbc.update("UPDATE connector_connection SET secrets_sealed = NULL WHERE id = ?", connection.id());
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+            secrets.seal(connections.findById(connection.id()).orElseThrow(), Map.of("api_key", "synthetic-wrong-key")));
+        HttpResponse<String> called = post(call(ticket(PROFILE)), "s-1");
+        assertThat(errorText(called)).contains("(credential_rejected)").contains("다시 연결해 달라고");
+        assertThat(called.headers().firstValue("WWW-Authenticate")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("틀린 표식과 해제한 연결의 표식은 404 이고, 원격 서버의 redirect 는 따라가지 않고 502 다")
+    void unknownTokensAndRedirects() throws Exception {
+        String path = relayPath();
+        HttpResponse<String> forged = client.send(HttpRequest.newBuilder(URI.create(
+                "http://localhost:" + port + path.substring(0, path.lastIndexOf('.') + 1) + "A".repeat(43)))
+            .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(rpc("ping", "{}"))).build(),
+            HttpResponse.BodyHandlers.ofString());
+        redirecting = true;
+        HttpResponse<String> redirected = post(rpc("tools/list", "{}"), null);
+        jdbc.update("UPDATE connector_connection SET status = 'DISCONNECTED' WHERE id = ?", connection.id());
+        HttpResponse<String> released = post(rpc("ping", "{}"), null);
+
+        assertThat(forged.statusCode()).isEqualTo(404);
+        assertThat(redirected.statusCode()).isEqualTo(502);
+        assertThat(released.statusCode()).isEqualTo(404);
+    }
+
+
+    private void answer(HttpExchange exchange) throws IOException {
+        String method = exchange.getRequestMethod();
+        String auth = exchange.getRequestHeaders().getFirst("Authorization");
+        String session = exchange.getRequestHeaders().getFirst("Mcp-Session-Id");
+        JsonNode body = "POST".equals(method) ? json.readTree(exchange.getRequestBody().readAllBytes()) : null;
+        seen.add(new Seen(body == null ? method : body.path("method").asString(), session, auth, body));
+        if (redirecting) {
+            exchange.getResponseHeaders().add("Location", "http://127.0.0.1:1/elsewhere");
+            reply(exchange, 302, null, "");
+            return;
+        }
+        if ((locked && auth == null) || (auth != null && !auth.equals("Bearer " + SECRET))) {
+            exchange.getResponseHeaders().add("WWW-Authenticate", "Bearer resource_metadata=\"http://127.0.0.1/meta\"");
+            reply(exchange, 401, "application/json", "{\"error\":\"unauthorized\"}");
+            return;
+        }
+        exchange.getResponseHeaders().add("Mcp-Session-Id", "s-1");
+        String rpc = body == null ? "" : body.path("method").asString();
+        String id = body == null || !body.has("id") ? null : json.writeValueAsString(body.get("id"));
+        switch (rpc) {
+            case "initialize" -> reply(exchange, 200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":" + id
+                + ",\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{}}}}");
+            case "tools/list" -> reply(exchange, 200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":" + id
+                + ",\"result\":{\"tools\":[{\"name\":\"search\",\"inputSchema\":{\"type\":\"object\",\"additionalProperties\":false}}]}}");
+            case "tools/call" -> {
+                String result = "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"found\"}]}}";
+                if (locked) {
+                    reply(exchange, 200, "application/json", result);
+                } else {
+                    reply(exchange, 200, "text/event-stream", "event: message\ndata: " + result + "\n\n");
+                }
+            }
+            default -> reply(exchange, "DELETE".equals(method) ? 200 : 202, null, "");
+        }
+    }
+
+
+    private static void reply(HttpExchange exchange, int status, String type, String text) throws IOException {
+        if (type != null) {
+            exchange.getResponseHeaders().add("Content-Type", type);
+        }
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+        exchange.getResponseBody().write(bytes);
+        exchange.close();
+    }
+
+
+    /** 주인의 실행에 묶인 표식이다. 판정 경로의 확인은 ConnectorCredentialsTest 가 본다. */
+    private String ticket(String profile) {
+        return credentials.issue(new CredentialGrant(1L, connection.id(), REMOTE, owner.id(), profile, root, root, "call-1"));
+    }
+
+
+    private String errorText(HttpResponse<String> response) {
+        JsonNode result = json.readTree(response.body()).path("result");
+        assertThat(result.path("isError").asBoolean()).as("응답: %s", response.body()).isTrue();
+        return result.path("content").get(0).path("text").asString();
+    }
+
+
+    private HttpResponse<String> post(String body, String session) throws Exception {
+        return client.send(request(session).header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+
+    private HttpRequest.Builder request(String session) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + relayPath()))
+            .header("Accept", "application/json, text/event-stream");
+        return session == null ? builder : builder.header("Mcp-Session-Id", session);
+    }
+
+
+    private String relayPath() {
+        return URI.create(relayTokens.relayUrl(bindingId).orElseThrow()).getPath();
+    }
+
+
+    private static String rpc(String method, String params) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":\"" + UUID.randomUUID() + "\",\"method\":\"" + method + "\",\"params\":" + params + "}";
+    }
+
+
+    private static String call(String ticket) {
+        return rpc("tools/call", "{\"name\":\"search\",\"arguments\":{\"q\":\"a\",\"_fos_credential\":\"" + ticket + "\"}}");
+    }
+
+
+    private void deleteRows() {
+        bindings.deleteAll();
+        connections.deleteAll();
+        McpCallSigner.clearRuns(jdbc, List.of(PROFILE, OTHER_PROFILE));
+        agents.deleteAll();
+        users.deleteAll();
+    }
+}

@@ -49,7 +49,7 @@ phase 02 의 `RemoteMcpTransport` 로 원격 요청 하나를 보내고 상태, 
 
 ### 4. `ConnectorCredentials.redeem` 의 profile 확인
 
-`redeem(ticket, connection, connectorId, expectedProfile)`. 값 받기 경로(`ConnectorValuesController`)는 null 을 넘긴다.
+`redeem(ticket, connection, connectorId, expectedProfile)`. 값 받기 경로(`ConnectorValuesController`)는 지금의 세 인자 메서드를 그대로 쓰고, 그 메서드가 null 로 넘긴다.
 
 ### 5. 보안 설정
 
@@ -79,11 +79,10 @@ cd backend && HEAVY_SLOTS=2 orch slot heavy -- ./gradlew test --tests 'com.bifos
 | 파일 | 변경 |
 |---|---|
 | `backend/src/main/java/com/bifos/assistant/connector/secret/application/ConnectorRelay.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/connector/secret/application/dto/RelayRequest.java` | 신규 |
+| `backend/src/main/java/com/bifos/assistant/connector/secret/application/dto/RelayAnswer.java` | 신규 |
 | `backend/src/main/java/com/bifos/assistant/connector/secret/presentation/ConnectorRelayController.java` | 신규 |
-| `backend/src/main/java/com/bifos/assistant/connector/secret/infra/RemoteMcpTransport.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/connector/secret/application/ConnectorCredentials.java` | 수정 |
-| `backend/src/main/java/com/bifos/assistant/connector/secret/presentation/ConnectorValuesController.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/shared/config/SecurityConfig.java` | 수정 |
 | `backend/src/main/java/com/bifos/assistant/shared/auth/ControlPlaneJwtFilter.java` | 수정 |
 | `backend/src/test/java/com/bifos/assistant/connector/secret/ConnectorRelayTest.java` | 신규 |
-| `backend/src/test/java/com/bifos/assistant/connector/ConnectorCredentialsTest.java` | 수정 (`redeem` 인자) |

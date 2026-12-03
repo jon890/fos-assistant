@@ -78,12 +78,25 @@ public class ConnectorCredentials {
      */
     @Transactional(readOnly = true)
     public CredentialRedeemed redeem(String ticket, String connection, String connectorId) {
+        return redeem(ticket, connection, connectorId, null);
+    }
+
+
+    /**
+     * {@link #redeem(String, String, String)} 과 같고, 원격 중계는 그 중계 바인딩의 profile 을 함께 넘긴다. 표식의 profile 이 다르면 다른 연결의
+     * 요청과 같이 거절한다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
+     *
+     * @param expectedProfile 중계 바인딩의 profile. 값 받기 경로는 null 이다
+     */
+    @Transactional(readOnly = true)
+    public CredentialRedeemed redeem(String ticket, String connection, String connectorId, String expectedProfile) {
         Instant now = clock.instant();
         CredentialGrant grant = ticket == null || ticket.isBlank() ? null : take(Sha256.hex(ticket), now);
         if (grant == null) {
             return reject(CredentialRejection.TICKET, null);
         }
-        if (!ConnectorConnection.vaultOf(grant.connectionId()).equals(connection) || !grant.connectorId().equals(connectorId)) {
+        if (!ConnectorConnection.vaultOf(grant.connectionId()).equals(connection) || !grant.connectorId().equals(connectorId)
+            || (expectedProfile != null && !expectedProfile.equals(grant.profile()))) {
             return reject(CredentialRejection.CONNECTION_MISMATCH, grant);
         }
         Optional<AgentExecution> origin = owners.resolveRunning(grant.profile(), grant.rootSessionId(), grant.sessionId(), now);
