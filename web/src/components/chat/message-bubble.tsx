@@ -55,6 +55,7 @@ function MessageBubbleRow({
   onRegenerate,
   onAnswer,
   nextUserMessage,
+  superseded = false,
   onOpenArtifact,
   skillCommandChip = false,
   liveActivity,
@@ -82,8 +83,10 @@ function MessageBubbleRow({
   onRegenerate?(): void;
   /** 이 답 끝의 질문에 답할 수 있을 때만 준다. 마지막 답이고 돌고 있는 turn 이 없을 때다 */
   onAnswer?(text: string): void;
-  /** 이 답 바로 다음의 사용자 메시지다. 카드 답을 복원할 때 쓴다 */
+  /** 알림 줄을 건너뛴 이 답 다음의 사용자 메시지다. 카드 답을 복원할 때 쓴다 */
   nextUserMessage?: string;
+  /** 이 답 뒤에 다른 비서 답이 있다. 답하지 않은 선택 카드를 닫는다 */
+  superseded?: boolean;
   /** 답 아래 결과물 줄을 누르면 옆 패널에 그 파일을 연다 */
   onOpenArtifact?(messageId: Turn["id"], path: string, name: string): void;
   /** 사용자 메시지가 스킬 커맨드로 시작하면 그 이름을 칩으로 앞에 그린다 */
@@ -285,6 +288,7 @@ function MessageBubbleRow({
           reveal={turn.reveal}
           streaming={streaming}
           nextUserMessage={nextUserMessage}
+          superseded={superseded}
           onAnswer={streaming ? undefined : onAnswer}
         />
       </div>

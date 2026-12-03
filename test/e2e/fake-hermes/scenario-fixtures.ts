@@ -193,6 +193,59 @@ export const DEFAULT_PROACTIVE_TOOLS = ["web_search", "web_extract"];
 /** 묻는 카드를 그리는지 보는 검사가 보내는 글이다. 이 글에는 답 끝에 `<ask>` 를 둔 답을 준다. */
 export const ASK_CARD_PROBE = "묻는 카드 검사";
 
+/** 질문 하나, 하나 고르기, 모든 선택지에 이모지가 있어 이모지 타일 빠른 답 카드가 되는 답을 받는 글이다. 둘째 선택지가 추천이다. */
+export const ASK_QUICK_PROBE = "빠른 답 카드 검사";
+
+/** 여러 개 고르기 질문 하나, 이모지 일부라 알약 칩 카드가 되는 답을 받는 글이다. */
+export const ASK_CHIPS_PROBE = "여러 개 고르기 카드 검사";
+
+/** 하나 고르기 질문 하나에 설명 있는 선택지가 있어 목록 행 빠른 답 카드가 되는 답을 받는 글이다. */
+export const ASK_ROWS_PROBE = "설명 카드 검사";
+
+/** 설명이 있는 여러 개 고르기 질문 하나라 줄 끝 체크 표시가 있는 목록 행 카드가 되는 답을 받는 글이다. */
+export const ASK_ROWS_MULTI_PROBE = "설명 여러 개 고르기 카드 검사";
+
+const ASK_PROBE_OUTPUTS: Record<string, string[]> = {
+  [ASK_ROWS_MULTI_PROBE]: [
+    "챙길 것을 골라 줘.",
+    "",
+    "<ask>",
+    '<question header="준비물" multiple="true">무엇을 챙길까?</question>',
+    '<option emoji="☂️" description="오후에 비 소식이 있어요">우산</option>',
+    '<option description="햇빛이 강해요">모자</option>',
+    "</ask>",
+  ],
+  [ASK_QUICK_PROBE]: [
+    "점심을 골라 줘.",
+    "",
+    "<ask>",
+    '<question header="점심">무엇을 먹을까?</question>',
+    '<option emoji="🍲">김치찌개</option>',
+    '<option emoji="🍛" recommended="true">돈가스</option>',
+    '<option emoji="🥗">비빔밥</option>',
+    "</ask>",
+  ],
+  [ASK_CHIPS_PROBE]: [
+    "장 볼 것을 골라 줘.",
+    "",
+    "<ask>",
+    '<question header="장보기" multiple="true">무엇을 살까?</question>',
+    '<option emoji="🥛">우유</option>',
+    "<option>계란</option>",
+    "<option>두부</option>",
+    "</ask>",
+  ],
+  [ASK_ROWS_PROBE]: [
+    "출발 시각을 정해 줘.",
+    "",
+    "<ask>",
+    '<question header="출발">언제 출발할까?</question>',
+    '<option emoji="🌅" description="길이 덜 막혀요">아침 일찍</option>',
+    '<option description="느긋하게 준비해요" recommended="true">점심 먹고</option>',
+    "</ask>",
+  ],
+};
+
 /** Control Plane 이 추천 질문을 만들 때 입력 첫 줄에 두는 표지다. */
 export const STARTER_MARK = "[추천 질문 만들기]";
 
@@ -202,6 +255,9 @@ export const FAKE_STARTER_PROMPTS = ["이번 주 일정 정리해 줘", "장보�
 export function specialOutputFor(input: string): string | null {
   if (input.startsWith(STARTER_MARK)) {
     return JSON.stringify(FAKE_STARTER_PROMPTS);
+  }
+  if (ASK_PROBE_OUTPUTS[input]) {
+    return ASK_PROBE_OUTPUTS[input].join("\n");
   }
   if (input === ASK_CARD_PROBE) {
     return [

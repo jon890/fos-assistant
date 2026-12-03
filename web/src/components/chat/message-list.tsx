@@ -187,7 +187,10 @@ export function MessageList({
                     typeof turn.id === "string" &&
                     turn.id.startsWith("assistant-");
                   const isLastRegular = lastRegularId === turn.id;
-                  const nextTurn = visible[index + 1]?.turn;
+                  // 카드와 사용자 답 사이에 알림 줄(맡긴 결과 도착 같은 것)이 끼어도 답을 되찾게 알림 줄은 건너뛴다.
+                  const nextTurn = visible
+                    .slice(index + 1)
+                    .find((line) => line.turn.role !== "SYSTEM")?.turn;
                   return (
                     <Fragment key={turn.id}>
                       <MessageBubble
@@ -232,6 +235,12 @@ export function MessageList({
                           !isSteerTurn(nextTurn)
                             ? nextTurn.content
                             : undefined
+                        }
+                        superseded={
+                          turn.role === "ASSISTANT" &&
+                          visible
+                            .slice(index + 1)
+                            .some((line) => line.turn.role === "ASSISTANT")
                         }
                         onOpenArtifact={openArtifact}
                         skillCommandChip={skillCommandChips}
