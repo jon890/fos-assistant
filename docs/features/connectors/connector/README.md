@@ -486,6 +486,7 @@ Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의
 설치는 일반 에이전트의 profile 에 연결을 붙이는 **바인딩 설치** 하나다([ADR-083](../../../adr/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md)).
 `PUT /api/connectors` 는 `enabled: true` 일 때 `bind: {vault}` 를 반드시 받고, 없거나 모양이 맞지 않으면 400 이다. `enabled: false` 는 `bind` 없이 그 바인딩을 뗀다.
 
+- 원격 플러그인의 `bind.relay_url` 은 그 바인딩의 Control Plane 중계 주소다. plugin 은 값 사본 없이 그 주소를 가리키는 헤더 없는 정의를 쓴다. 중계가 원격 서버에 붙을 주소와 헤더 틀은 카탈로그의 `remote` 로 받는다. 모양과 옮기기의 purge 본문은 plugin README 와 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "PR3 원격 중계" 가 갖는다
 - `bind.cycle` 은 `"off"` 만 받는다. 답의 `cycle_available`, `cycle_off` 가 없는 옛 응답은 거짓으로 읽는다([ADR-20261120 / connector-auto-apply](../../../adr/ADR-20261120-connector-auto-apply.md)). 뜻은 위 「껐다 켜기」 와 plugin README 가 갖는다
 - `call` 은 `options.tool` 과 `verify.tool` 만 받고 디스크에 쓰지 않는다. 칸 값은 본문의 `values` 나 보관 파일 가운데 정확히 하나에서 온다
 - `call` 과 `tools` 의 시간 제한과 동시 한도는 `CONNECTOR_CALL_TIMEOUT_SECONDS`, `CONNECTOR_CALL_LIMIT` 이다. 넘거나 차 있으면 기다리지 않고 `unavailable` 이다

@@ -274,8 +274,10 @@ def _binding_env(profile_dir: pathlib.Path, manifest: dict, entry: dict, body: d
     requested = _request_field_env(manifest, body) if body is not None else None
     if requested is not None:
         return requested
-    if _is_relay(entry.get("server")):
-        # 중계 정의의 값은 Hermes 쪽에 없다. Control Plane 이 요청 본문에 넣어야 한다.
+    from .connector_remote import _is_remote_relay
+
+    if _is_relay(entry.get("server")) or _is_remote_relay(entry.get("server")):
+        # 중계 정의의 값은 Hermes 쪽에 없다. Control Plane 이 요청 본문에 넣어야 한다. 원격 중계 정의도 같다.
         raise ValueError("중계 정의 바인딩의 값은 요청 본문으로만 받는다")
     if _is_launcher(entry.get("server")):
         from .connector_vault import _read_vault
