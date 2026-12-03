@@ -214,7 +214,10 @@ class ArtifactVaultBundleTest {
         byte[] png = {(byte)0x89, 'P', 'N', 'G', 13, 10, 26, 10, 1};
         imageWeb.image(source, "image/png", png);
         write(dadConversation, "page/chart.html", """
+            <link rel="preload" as="image" href="%1$s">
             <img src="%1$s" srcset="%1$s 1x">
+            <svg><image href="%1$s"/></svg>
+            <input type="image" src="%1$s">
             <style>p { background-image: url('%1$s') }</style>
             """.formatted(source));
 
@@ -226,7 +229,9 @@ class ArtifactVaultBundleTest {
         assertThat(page.statusCode()).isEqualTo(200);
         assertThat(new String(page.body(), StandardCharsets.UTF_8))
             .doesNotContain(source)
-            .contains("src=\"../" + path + "\"", "srcset=\"../" + path + " 1x\"", "url('../" + path + "')");
+            .contains("src=\"../" + path + "\"", "srcset=\"../" + path + " 1x\"", "url('../" + path + "')",
+                "<link rel=\"preload\" as=\"image\" href=\"../" + path + "\">",
+                "<svg><image href=\"../" + path + "\"/></svg>", "<input type=\"image\" src=\"../" + path + "\">");
         assertThat(http(base + path, dad).body()).isEqualTo(png);
         assertThat(imageWeb.requested()).containsExactly("cdn.example.test/chart.png?v=2");
     }
@@ -255,7 +260,8 @@ class ArtifactVaultBundleTest {
     @DisplayName("외부 스크립트와 글꼴을 받지 않고 걸린 주소를 돌려준다")
     void refusesExternalScriptsAndFonts() {
         String source = "https://cdn.example.test/resource";
-        for (String markup : List.of("<script src='%s'></script>", "<style>@font-face{src:url('%s')}</style>")) {
+        for (String markup : List.of("<script src='%s'></script>", "<style>@font-face{src:url('%s')}</style>",
+            "<link rel='preload' as='style' href='%s'>", "<link rel='stylesheet icon' href='%s'>")) {
             write(dadConversation, "page/unsupported.html", markup.formatted(source));
             assertThatThrownBy(() -> vault.vault(dad.id(), dadConversation.id(), "page/unsupported.html"))
                 .isInstanceOfSatisfying(ApiException.class, ex -> {

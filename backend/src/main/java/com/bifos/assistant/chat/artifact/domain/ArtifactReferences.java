@@ -73,11 +73,8 @@ public final class ArtifactReferences {
         Map.entry("feimage", Set.of("href", "xlink:href")),
         Map.entry("use", Set.of("href", "xlink:href")));
 
-    /**
-     * {@code <link>} 가운데 미리보기가 실제로 불러 그리는 {@code rel} 값이다. {@code preload} 는 {@code as} 가 스타일이나
-     * 사진일 때만 따라간다. 스크립트나 manifest 를 가리키는 것은 미리보기에 쓰이지 않아 따라가지 않는다.
-     */
-    private static final Set<String> LOADING_LINK_RELS = Set.of("stylesheet", "icon", "apple-touch-icon", "mask-icon");
+    /** {@code <link>} 에서 이미지를 불러오는 {@code rel} 값이다. */
+    private static final Set<String> IMAGE_LINK_RELS = Set.of("icon", "apple-touch-icon", "mask-icon");
 
     /** 태그 하나다. 이름과 속성 부분을 나눈다. 따옴표 안의 {@code >} 는 태그 끝이 아니다. */
     private static final Pattern TAG = Pattern.compile(
@@ -331,11 +328,10 @@ public final class ArtifactReferences {
                 || (name.equals("script") && key.equals("src")) || (name.equals("base") && key.equals("href"))
                 || (name.equals("link") && key.equals("href") && isOutside(value)
                     && EXTERNAL_LINK_RELS.matcher(valueOf(attributes, "rel").toLowerCase(Locale.ROOT)).find())) {
-                boolean image = name.equals("img") || key.equals("poster") || key.equals("background");
                 if ((name.equals("base") || name.equals("script")) && !isOutside(value)) {
                     continue;
                 }
-                replacement = reference.apply(value, image);
+                replacement = reference.apply(value, isImageAttribute(name, key, attributes));
             }
             if (replacement != null) {
                 rewritten.append(text, copied, matcher.start()).append(key).append("=\"")
@@ -344,6 +340,21 @@ public final class ArtifactReferences {
             }
         }
         return rewritten.append(text, copied, text.length()).toString();
+    }
+
+
+    private static boolean isImageAttribute(String name, String key, List<String[]> attributes) {
+        return switch (name) {
+            case "img", "image", "feimage" -> true;
+            case "input" -> valueOf(attributes, "type").equalsIgnoreCase("image");
+            case "link" -> {
+                List<String> rels = linkRels(attributes);
+                yield !rels.contains("stylesheet")
+                    && (rels.stream().anyMatch(IMAGE_LINK_RELS::contains)
+                        || (rels.contains("preload") && linkAs(attributes).equals("image")));
+            }
+            default -> key.equals("poster") || key.equals("background");
+        };
     }
 
 
@@ -363,10 +374,20 @@ public final class ArtifactReferences {
 
 
     private static boolean isLoadingLink(List<String[]> attributes) {
-        List<String> rels = List.of(valueOf(attributes, "rel").toLowerCase(Locale.ROOT).split("\\s+"));
-        String as = valueOf(attributes, "as").toLowerCase(Locale.ROOT).strip();
-        return rels.stream().anyMatch(LOADING_LINK_RELS::contains)
+        List<String> rels = linkRels(attributes);
+        String as = linkAs(attributes);
+        return rels.contains("stylesheet") || rels.stream().anyMatch(IMAGE_LINK_RELS::contains)
             || (rels.contains("preload") && (as.equals("style") || as.equals("image")));
+    }
+
+
+    private static List<String> linkRels(List<String[]> attributes) {
+        return List.of(valueOf(attributes, "rel").toLowerCase(Locale.ROOT).split("\\s+"));
+    }
+
+
+    private static String linkAs(List<String[]> attributes) {
+        return valueOf(attributes, "as").toLowerCase(Locale.ROOT).strip();
     }
 
 
