@@ -569,6 +569,8 @@ test("production factory가 기존 도구와 종목 도구를 함께 등록한�
           "prepare_trade",
           "create_order",
           "cancel_order",
+          "create_conditional_order",
+          "cancel_conditional_order",
         ].sort(),
       );
     });

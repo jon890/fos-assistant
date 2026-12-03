@@ -89,10 +89,10 @@ for (const name of Object.keys(PATHS) as ConditionalTool[]) {
     let execute: Client | undefined;
     try {
       const listed = (await prepare.listTools()).tools.map((item) => item.name);
-      expect(listed).toContain("prepare_conditional_trade");
+      expect(listed).toContain("prepare_trade");
       expect(listed).toContain(name);
       const model = models()[name];
-      const prepared = await tool(prepare, "prepare_conditional_trade", {
+      const prepared = await tool(prepare, "prepare_trade", {
         v: 1,
         tool: name,
         args: model,
@@ -317,7 +317,7 @@ test("prepare 결과가 공통 원문 vector 와 같은 UTF-8 원문이다", asy
   }
 });
 
-test("운영 SDK 는 조건주문 준비·쓰기 도구를 등록하지 않고 금융 HTTP 0회다", async () => {
+test("운영 SDK 는 조건주문 만들기와 취소만 열고 정정은 준비도 실행도 없으며 승인 없는 실행은 금융 HTTP 0회다", async () => {
   const { fake, env } = setup("create_conditional_order");
   try {
     const manifest = JSON.parse(
@@ -330,22 +330,110 @@ test("운영 SDK 는 조건주문 준비·쓰기 도구를 등록하지 않고 �
           .map((item) => item.name)
           .sort();
         expect(names).toEqual(Object.keys(manifest.tools).sort());
-        for (const name of ["prepare_conditional_trade", ...Object.keys(PATHS)])
+        expect(names).toContain("create_conditional_order");
+        expect(names).toContain("cancel_conditional_order");
+        for (const name of [
+          "prepare_conditional_trade",
+          "modify_conditional_order",
+          "modify_order",
+        ])
           expect(names).not.toContain(name);
-        const call = await sdk.callTool({
-          name: "create_conditional_order",
-          arguments: {},
+        // 준비 도구도 정정을 받지 않는다(REQ6).
+        const modify = await sdk.callTool({
+          name: "prepare_trade",
+          arguments: {
+            v: 1,
+            tool: "modify_conditional_order",
+            args: models().modify_conditional_order,
+          },
         });
-        expect(call.isError).toBe(true);
+        expect(modify.isError).toBe(true);
+        // 승인 권한 없이 실행 도구를 직접 부르면 claim 전에 거절된다.
+        for (const [name, model] of [
+          ["create_conditional_order", models().create_conditional_order],
+          ["cancel_conditional_order", models().cancel_conditional_order],
+        ] as const) {
+          const call = await sdk.callTool({ name, arguments: model });
+          expect(call.isError).toBe(true);
+        }
       },
     );
-    expect(Object.keys(manifest.execution_guard.operations).sort()).toEqual([
-      "cancel_order",
-      "create_order",
-    ]);
-    expect(manifest.execution_guard.kinds).toBeUndefined();
+    expect(manifest.execution_guard.operations).toEqual({
+      create_order: "CREATE",
+      cancel_order: "CANCEL",
+      create_conditional_order: "CREATE",
+      cancel_conditional_order: "CANCEL",
+    });
+    expect(manifest.execution_guard.kinds).toEqual({
+      create_conditional_order: "CONDITIONAL",
+      cancel_conditional_order: "CONDITIONAL",
+    });
+    for (const name of ["create_conditional_order", "cancel_conditional_order"])
+      expect(manifest.tools[name]).toMatchObject({
+        risk: "FINANCIAL",
+        approval: "always",
+      });
     expect(fake.requests).toHaveLength(0);
   } finally {
     fake.stop();
+  }
+});
+
+test("운영 서버는 승인 권한을 한 번만 꺼내 일반 주문과 조건주문 실행 도구가 모두 claim 에 닿는다", async () => {
+  for (const name of ["create_conditional_order", "create_order"] as const) {
+    const { fake, env } = setup("create_conditional_order");
+    const claims = new ClaimFixture();
+    try {
+      // 실행 원문은 운영 준비 도구 prepare_trade 가 만든다.
+      let args: any;
+      await withMcp(
+        createTossinvestServer({ apiBase: fake.url, env: { ...env } }),
+        async (sdk) => {
+          const prepared = await tool(sdk, "prepare_trade", {
+            v: 1,
+            tool: name,
+            args:
+              name === "create_order"
+                ? {
+                    symbol: "ABC",
+                    side: "BUY",
+                    orderType: "LIMIT",
+                    quantity: "1",
+                    price: "100",
+                  }
+                : models()[name],
+          });
+          expect(prepared.result.isError).toBeUndefined();
+          args = prepared.body.executionArgs;
+        },
+      );
+      const path =
+        name === "create_order"
+          ? "/api/v1/orders"
+          : "/api/v1/conditional-orders";
+      fake.on("POST", path, {
+        result:
+          name === "create_order"
+            ? { orderId: "o-1", clientOrderId: args.clientOrderId }
+            : { conditionalOrderId: "c-1", clientOrderId: args.clientOrderId },
+      });
+      await withMcp(
+        createTossinvestServer({
+          apiBase: fake.url,
+          env: { ...env, ...claims.authority(name, args) },
+        }),
+        async (sdk) => {
+          const response = await tool(sdk, name, args);
+          expect(response.result.isError, JSON.stringify(response.body)).toBe(
+            undefined,
+          );
+        },
+      );
+      expect(claims.requests).toHaveLength(1);
+      expect(fake.seen("POST", path)).toHaveLength(1);
+    } finally {
+      claims.stop();
+      fake.stop();
+    }
   }
 });
