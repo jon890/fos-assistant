@@ -237,6 +237,23 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         Long conversationId, Long userId, Collection<UUID> publicIds);
 
 
+    /**
+     * 그 대화에 열린 승인, 다음 turn 으로 아직 전하지 않은 끝난 승인, 닫지 않은 넘기기가 있는가. 정리기가 점검 자리를 지울지 본다
+     * (ADR-20261203 / check-run-spot).
+     */
+    @Query("""
+            select case when count(a) > 0 then true else false end from ConnectorAction a
+            where a.conversationId = :conversationId
+              and (a.status in :open
+                   or (a.status in :delivered and a.resultDeliveredAt is null)
+                   or (a.handoff.need is not null and a.handoff.closedAt is null))
+            """)
+    boolean holdsConversation(
+        @Param("conversationId") Long conversationId,
+        @Param("open") Collection<ActionStatus> open,
+        @Param("delivered") Collection<ActionStatus> delivered);
+
+
     /** 전하지 않은 끝난 승인 줄이 있는 대화들이다. 대화 없이 돈 실행의 줄은 뺀다. */
     @Query("""
             select distinct a.conversationId from ConnectorAction a

@@ -18,6 +18,9 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.RoomLines;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -145,6 +148,9 @@ class CareerDailyPilotTest {
     @Autowired
     NotificationRepository notifications;
 
+    @Autowired
+    TestPrimaryAgents primaries;
+
     /** 깨우기, 살펴보기, 메시지가 모두 이 시각을 쓴다. */
     @Autowired
     TestClock clock;
@@ -205,6 +211,16 @@ class CareerDailyPilotTest {
     @Test
     @DisplayName("매일 깨우기가 엿새 동안 발견, 건너뛰기, 피드백 뒤 되풀이 침묵, 정상 침묵, 출처 장애, 끄기를 차례로 지킨다")
     void runsCareerDailyCycleAcrossSixDays() {
+        // 살펴보기 결과의 요약 줄과 사용자의 답은 기본 대화에 남는다
+        primaries.make(owner, agents.save(Agent.of(
+            agent.code() + "-primary",
+            "비서",
+            agent.code() + "-primary",
+            "http://agent-runtime.test/p/" + agent.code() + "-primary",
+            CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD,
+            AgentVisibility.PRIVATE,
+            owner.id())));
         assertThat(schedules
             .update(owner, agent.code(), true, "08:30", SEOUL.getId())
             .nextRunAt())
@@ -242,13 +258,18 @@ class CareerDailyPilotTest {
         assertThat(runOf(2).status()).isEqualTo(TaskRunStatus.SKIPPED);
         assertThat(runOf(2).reason()).isEqualTo(TaskRunReason.UNREAD_REPORT);
 
-        // 사용자가 지금 화면의 단추 대신 점검 대화를 직접 열고 거절한다. 그 말에서 나온 영구 선호는 제안으로만 남는다.
+        // 사용자가 기본 대화에서 요약 줄을 읽고 거절한다. 그 말에서 나온 영구 선호는 제안으로만 남는다.
         clock.set(clock.instant().plus(Duration.ofHours(10)));
-        chat.history(owner, first.conversationId(), MessageCursor.ALL).messages();
+        Conversation room = chat.openRoom(owner);
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id()))
+            .as("1일 결과의 요약 줄")
+            .singleElement()
+            .satisfies(line -> assertThat(RoomLines.isTransfer(line)).isTrue());
+        chat.history(owner, room.id(), MessageCursor.ALL).messages();
         assertThat(checks.findById(first.id()).orElseThrow().reportOpenedAt())
-            .as("점검 대화를 읽은 시각")
+            .as("기본 대화를 읽은 시각")
             .isEqualTo(clock.instant());
-        messages.save(ChatMessage.fromUser(first.conversationId(), owner.id(), FEEDBACK, clock.instant()));
+        messages.save(ChatMessage.fromUser(room.id(), owner.id(), FEEDBACK, clock.instant()));
         Memory proposal = memories.proposeUser(owner, "커리어 선호", "백엔드 플랫폼 공고는 원하지 않는다", null);
 
         // 3일: 사용자 답이 실리고, 모델이 같은 공고를 다시 내도 침묵한다.
@@ -258,13 +279,13 @@ class CareerDailyPilotTest {
         assertThat(thirdCommand.input())
             .as("건너뛴 2일이 아니라 1일 살펴보기를 기준으로 본 변화 신호")
             .contains("- 지난 살펴보기: " + first.finishedAt())
-            .contains("- 그 뒤 사용자가 이 대화에 보낸 메시지: 1개")
+            .contains("- 그 뒤 사용자가 기본 대화에 보낸 메시지: 1개")
             .contains("- Memory 문맥이 지난 살펴보기와 같은지: 같음")
             .contains("- " + POSITION_KEY + " · ")
             .contains("그 뒤 사용자 메시지 1개");
-        assertThat(thirdCommand.sessionId()).as("같은 점검 대화 session").isEqualTo(firstCommand.sessionId());
+        assertThat(thirdCommand.sessionId()).as("살펴보기마다 새 점검 자리의 session").isNotEqualTo(firstCommand.sessionId());
         assertThat(third.report()).as("되풀이만 있으면 보고를 만들지 않는다").isNull();
-        assertThat(lastMessage(third).content()).as("3일 뒤 마지막 메시지").isEqualTo(FEEDBACK);
+        assertThat(messagesOf(third)).as("3일은 답을 남기지 않는다").extracting(ChatMessage::role).doesNotContain(MessageRole.ASSISTANT);
 
         // 사용자가 Memory 제안을 받아들인다.
         memories.accept(owner, proposal.id());
@@ -275,10 +296,10 @@ class CareerDailyPilotTest {
         assertThat(fourth.skippedReason()).as("4일은 모델을 부른다").isNull();
         assertThat(stub().received().getLast().input())
             .contains("- 지난 살펴보기: " + third.finishedAt())
-            .contains("- 그 뒤 사용자가 이 대화에 보낸 메시지: 0개")
+            .contains("- 그 뒤 사용자가 기본 대화에 보낸 메시지: 0개")
             .contains("- Memory 문맥이 지난 살펴보기와 같은지: 바뀜");
         assertThat(fourth.report()).isNull();
-        assertThat(lastMessage(fourth).content()).isEqualTo(FEEDBACK);
+        assertThat(messagesOf(fourth)).extracting(ChatMessage::role).doesNotContain(MessageRole.ASSISTANT);
 
         // 5일: 커리어 출처 장애는 무소식으로 숨기지 않는다.
         answerWith(command -> result("{\"version\":2,\"outcome\":\"NOTHING_NEW\",\"sourceFailures\":[\"" + SOURCE_FAILURE + "\"]}"));
@@ -310,9 +331,18 @@ class CareerDailyPilotTest {
                 && check.report() == null))
                     .as("silence count")
                     .hasSize(2);
-        assertThat(messagesOf(first).stream().filter(message -> message.role() == MessageRole.ASSISTANT))
-            .as("점검 대화의 답")
+        assertThat(all.stream().flatMap(check -> messagesOf(check).stream()).filter(message -> message.role() == MessageRole.ASSISTANT))
+            .as("점검 자리들의 답")
             .hasSize(2);
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id()).stream().filter(RoomLines::isTransfer))
+            .as("기본 대화의 요약 줄은 답을 남긴 1일과 5일뿐이다")
+            .hasSize(2);
+        assertThat(conversations.findAll().stream()
+            .filter(conversation -> conversation.userId().equals(owner.id())
+                && conversation.purpose() == ConversationPurpose.CHECK_RUN))
+            .as("다 쓴 점검 자리는 모두 지운 것이다")
+            .hasSize(5)
+            .allMatch(conversation -> conversation.deletedAt() != null);
         assertThat(notifications.findByUserIdOrderByCreatedAtDescIdDesc(owner.id(), PageRequest.of(0, 10)))
             .as("깨우기는 실행 알림을 만들지 않는다")
             .isEmpty();
@@ -322,7 +352,7 @@ class CareerDailyPilotTest {
     @Test
     @DisplayName("점검 대화를 읽거나 그 대화에 보내면 그 사용자의 그 대화 보고만 연 것으로 적는다")
     void marksOnlyReportsOfReadCheckConversationAsOpened() {
-        Conversation read = conversations.save(Conversation.startedForCheck(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), ENABLED_AT));
+        Conversation read = conversations.save(Conversation.startedForCheckRun(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), ENABLED_AT));
         Agent otherAgent = agents.save(Agent.of(
             agent.code() + "-b",
             "공부",
@@ -333,14 +363,14 @@ class CareerDailyPilotTest {
             AgentVisibility.PRIVATE,
             owner.id()));
         Conversation otherConversation = conversations.save(
-            Conversation.startedForCheck(owner.id(), "먼저 살펴보기 · 공부", otherAgent.id(), ENABLED_AT));
+            Conversation.startedForCheckRun(owner.id(), "먼저 살펴보기 · 공부", otherAgent.id(), ENABLED_AT));
         AppUser otherUser = users.save(AppUser.of(
             "pilot-other-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com",
             "사용자B",
             1L,
             UserRole.MEMBER));
         Conversation otherUsers = conversations.save(
-            Conversation.startedForCheck(otherUser.id(), "먼저 살펴보기 · 커리어", agent.id(), ENABLED_AT));
+            Conversation.startedForCheckRun(otherUser.id(), "먼저 살펴보기 · 커리어", agent.id(), ENABLED_AT));
         ProactiveCheck mine = reported(owner.id(), agent.id(), read.id());
         ProactiveCheck mineEarlier = reported(owner.id(), agent.id(), read.id());
         ProactiveCheck otherConversationReport = reported(owner.id(), otherAgent.id(), otherConversation.id());

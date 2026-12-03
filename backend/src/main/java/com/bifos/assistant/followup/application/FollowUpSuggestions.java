@@ -4,6 +4,7 @@ import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
+import com.bifos.assistant.followup.application.ProposalHomes.ProposalHome;
 import com.bifos.assistant.followup.application.dto.RecentSuggestion;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.followup.application.dto.SuggestionOutcome;
@@ -31,7 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 먼저 살펴보기의 결과 블록이 낸 제안 항목을 할 일의 {@code PROPOSED} 줄로 저장한다(ADR-20261101 / proactive-suggestion).
  *
- * <p>사용자와 대화는 실행 줄에서 정한다. 호출하는 쪽이 사용자를 넘기지 않으므로 요청 본문이 사용자를 정하지 못한다. 중복 열쇠는 실행 번호와
+ * <p>사용자와 대화는 실행 줄에서 정한다. 살펴보기 실행의 제안은 그 사용자의 기본 대화에 둔다({@link ProposalHomes}). 호출하는 쪽이 사용자를 넘기지 않으므로 요청 본문이 사용자를 정하지 못한다. 중복 열쇠는 실행 번호와
  * 항목 식별자(없으면 순번)의 SHA-256 이라, 같은 실행의 같은 결과를 다시 넘겨도 줄이 하나다. 모델이 정한 topic 값으로 날짜를 넘는 중복을
  * 막지 않는다. 같은 제목의 열린 줄이 있으면 유일 제약대로 새 줄을 만들지 않는다.
  *
@@ -56,6 +57,7 @@ public class FollowUpSuggestions {
     static final Duration TTL = Duration.ofDays(7);
 
     private final FollowUpRepository followUps;
+    private final ProposalHomes homes;
     private final AgentExecutionRepository executions;
     private final FollowUpSuggestionBodies bodies;
     private final DecisionFeedbackRecorder feedback;
@@ -64,15 +66,13 @@ public class FollowUpSuggestions {
 
 
     /**
-     * 그 사용자의 그 대화에서 {@code since} 뒤에 에이전트가 낸 줄을 최근 것부터 {@code limit} 개까지 낸다. 결과 블록의 제안과 실행이
-     * 제안한 할 일이다. 거절한 줄은 넣고 받아들이지 않은 채 만료한 줄은 뺀다. 먼저 살펴보기가 다음 입력에 싣는다.
+     * 그 사용자와 에이전트의 살펴보기가 {@code since} 뒤에 낸 줄을 최근 것부터 {@code limit} 개까지 낸다. 결과 블록의 제안과
+     * {@code follow_up_propose} 로 낸 할 일이다. 거절한 줄은 넣고 받아들이지 않은 채 만료한 줄은 뺀다. 먼저 살펴보기가 다음 입력에 넣는다.
      */
     @Transactional(readOnly = true)
-    public List<RecentSuggestion> recent(
-        Long userId, Long conversationId, Instant since, Instant now, int limit) {
+    public List<RecentSuggestion> recentOfCheckAgent(Long userId, Long agentId, Instant since, Instant now, int limit) {
         return followUps
-            .findRecentSuggestions(
-                userId, conversationId, since, now, FollowUpStatus.PROPOSED, PageRequest.ofSize(limit))
+            .findRecentOfCheckAgent(userId, agentId, since, now, FollowUpStatus.PROPOSED, PageRequest.ofSize(limit))
             .stream()
             .map(row -> new RecentSuggestion(row.publicId(), row.title(), row.status()))
             .toList();
@@ -91,16 +91,21 @@ public class FollowUpSuggestions {
             log.warn("follow-up suggestion without owner executionId={}", executionId);
             return items.stream().map(item -> SuggestionOutcome.INVALID).toList();
         }
+        ProposalHome home = homes.of(execution.userId(), execution.conversationId(), execution.id()).orElse(null);
+        if (home == null) {
+            log.warn("follow-up suggestion without primary conversation executionId={}", executionId);
+            return items.stream().map(item -> SuggestionOutcome.INVALID).toList();
+        }
         List<SuggestionOutcome> outcomes = new ArrayList<>();
         for (int index = 0; index < items.size(); index++) {
-            outcomes.add(proposeOne(execution, index, items.get(index)));
+            outcomes.add(proposeOne(execution, home, index, items.get(index)));
         }
         log.info("follow-up suggestions userId={} executionId={} outcomes={}", execution.userId(), executionId, outcomes);
         return outcomes;
     }
 
 
-    private SuggestionOutcome proposeOne(AgentExecution execution, int index, SuggestedItem item) {
+    private SuggestionOutcome proposeOne(AgentExecution execution, ProposalHome home, int index, SuggestedItem item) {
         String title = item.title() == null ? "" : item.title().strip();
         int length = title.codePointCount(0, title.length());
         boolean detailTooLong = item.detailJson() != null && item.detailJson().length() > DETAIL_MAX;
@@ -114,7 +119,7 @@ public class FollowUpSuggestions {
         String body = item.detailJson() == null || item.detailJson().isBlank() ? null : item.detailJson();
         Draft draft = new Draft(
             execution.userId(),
-            execution.conversationId(),
+            home,
             execution.id(),
             title,
             FollowUpService.titleKey(title),
@@ -149,11 +154,7 @@ public class FollowUpSuggestions {
             sameTitle.releaseExpired(now);
             followUps.saveAndFlush(sameTitle);
         }
-        if (followUps.existsByConversationIdAndTitleKeyAndStatusAndClosedAtAfter(
-            draft.conversationId(),
-            draft.titleKey(),
-            FollowUpStatus.REJECTED,
-            now.minus(FollowUpService.REJECTED_COOLDOWN))) {
+        if (homes.declinedBefore(draft.userId(), draft.home(), draft.titleKey(), now.minus(FollowUpService.REJECTED_COOLDOWN))) {
             return SuggestionOutcome.DECLINED_BEFORE;
         }
         if (followUps.countByProposedByExecutionId(draft.executionId()) >= MAX_PER_EXECUTION) {
@@ -164,7 +165,7 @@ public class FollowUpSuggestions {
             : bodies.seal(draft.userId(), draft.dedupeKey(), draft.detailJson());
         FollowUp saved = followUps.saveAndFlush(FollowUp.suggested(
             draft.userId(),
-            draft.conversationId(),
+            draft.home().conversationId(),
             draft.executionId(),
             draft.title(),
             draft.titleKey(),
@@ -190,7 +191,7 @@ public class FollowUpSuggestions {
     /** 검사를 마치고 열쇠를 계산한 제안 항목 하나다. */
     private record Draft(
         Long userId,
-        Long conversationId,
+        ProposalHome home,
         Long executionId,
         String title,
         String titleKey,

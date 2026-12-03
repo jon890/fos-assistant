@@ -43,7 +43,7 @@ public class ProactiveReportCandidates implements AttentionCandidates {
         if (unread.isEmpty()) {
             return List.of();
         }
-        Map<Long, Conversation> owned = conversations.activeOf(
+        Map<Long, Conversation> owned = conversations.reportHomesOf(
             user, unread.stream().map(UnreadCheckReport::conversationId).toList());
         Map<Long, Agent> agentsById = agents.byIds(unread.stream().map(UnreadCheckReport::agentId).toList());
         return unread.stream()

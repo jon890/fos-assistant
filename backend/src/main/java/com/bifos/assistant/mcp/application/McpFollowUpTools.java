@@ -2,7 +2,6 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
@@ -87,7 +86,7 @@ public class McpFollowUpTools {
         return executions.countUnattendedIn(List.of(origin.id())) > 0
             && conversations.findById(origin.conversationId())
                 .map(Conversation::purpose)
-                .filter(purpose -> purpose != ConversationPurpose.CHECK)
+                .filter(purpose -> !purpose.isCheck())
                 .isPresent();
     }
 

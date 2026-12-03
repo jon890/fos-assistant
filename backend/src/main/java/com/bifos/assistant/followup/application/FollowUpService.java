@@ -2,7 +2,6 @@ package com.bifos.assistant.followup.application;
 
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
-import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.application.dto.FeedbackEntry;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
@@ -14,6 +13,7 @@ import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.followup.application.dto.SuggestionOutcome;
+import com.bifos.assistant.followup.application.ProposalHomes.ProposalHome;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
@@ -64,9 +64,6 @@ public class FollowUpService {
     /** 한 대화에 받아들이기를 기다리는 제안의 상한이다. */
     static final int MAX_OPEN_PROPOSALS_PER_CONVERSATION = 3;
 
-    /** 점검 대화의 오래된 제안은 남겨 두되 새 제안 상한에서는 뺀다. */
-    static final Duration CHECK_PROPOSAL_WINDOW = Duration.ofDays(7);
-
     /** 한 실행이 제안할 수 있는 줄의 상한이다. */
     static final int MAX_PROPOSALS_PER_EXECUTION = 2;
 
@@ -80,6 +77,7 @@ public class FollowUpService {
     private final ConversationPublicIdLookup conversationIds;
     private final DecisionFeedbackRecorder feedback;
     private final FollowUpSuggestions suggestions;
+    private final ProposalHomes homes;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
@@ -91,6 +89,7 @@ public class FollowUpService {
         ConversationPublicIdLookup conversationIds,
         DecisionFeedbackRecorder feedback,
         FollowUpSuggestions suggestions,
+        ProposalHomes homes,
         PlatformTransactionManager transactionManager,
         Clock clock) {
         this.followUps = followUps;
@@ -98,6 +97,7 @@ public class FollowUpService {
         this.conversationIds = conversationIds;
         this.feedback = feedback;
         this.suggestions = suggestions;
+        this.homes = homes;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -200,6 +200,8 @@ public class FollowUpService {
         String stripped = requireTitle(title);
         String key = titleKey(stripped);
         Instant now = clock.instant();
+        ProposalHome home = homes.of(owner.id(), conversationId, executionId)
+            .orElseThrow(() -> new ApiException(ErrorCode.AGENT_NOT_FOUND, "this user has no primary assistant"));
         FollowUpProposalOutcome outcome;
         try {
             outcome = transactions.execute(status -> {
@@ -208,18 +210,17 @@ public class FollowUpService {
                     .isPresent()) {
                     return FollowUpProposalOutcome.DUPLICATE;
                 }
-                if (followUps.existsByConversationIdAndTitleKeyAndStatusAndClosedAtAfter(
-                    conversationId, key, FollowUpStatus.REJECTED, now.minus(REJECTED_COOLDOWN))) {
+                if (homes.declinedBefore(owner.id(), home, key, now.minus(REJECTED_COOLDOWN))) {
                     return FollowUpProposalOutcome.DECLINED_BEFORE;
                 }
-                if (openProposalCount(owner, conversationId, now) >= MAX_OPEN_PROPOSALS_PER_CONVERSATION) {
+                if (homes.openCount(owner, home, now) >= MAX_OPEN_PROPOSALS_PER_CONVERSATION) {
                     return FollowUpProposalOutcome.TOO_MANY_PROPOSALS;
                 }
                 if (followUps.countByProposedByExecutionId(executionId) >= MAX_PROPOSALS_PER_EXECUTION) {
                     return FollowUpProposalOutcome.TOO_MANY_IN_RUN;
                 }
                 FollowUp saved = followUps.saveAndFlush(
-                    FollowUp.proposed(owner.id(), conversationId, executionId, stripped, key, dueAt, waiting, now));
+                    FollowUp.proposed(owner.id(), home.conversationId(), executionId, stripped, key, dueAt, waiting, now));
                 feedback.record(feedbackOf(saved, FeedbackEventType.SURFACED, FeedbackActor.AGENT, now));
                 return FollowUpProposalOutcome.CREATED;
             });
@@ -247,16 +248,6 @@ public class FollowUpService {
      */
     public List<SuggestionOutcome> proposeSuggestion(Long executionId, List<SuggestedItem> items) {
         return suggestions.propose(executionId, items);
-    }
-
-
-    /** 보통 대화는 모든 열린 제안, 점검 대화는 최근 7일의 제안만 센다. */
-    private long openProposalCount(CurrentUser owner, Long conversationId, Instant now) {
-        if (conversations.requireOwn(owner, conversationId).purpose() == ConversationPurpose.CHECK) {
-            return followUps.countByConversationIdAndStatusAndCreatedAtGreaterThanEqual(
-                conversationId, FollowUpStatus.PROPOSED, now.minus(CHECK_PROPOSAL_WINDOW));
-        }
-        return followUps.countByConversationIdAndStatus(conversationId, FollowUpStatus.PROPOSED);
     }
 
 

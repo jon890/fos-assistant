@@ -122,7 +122,6 @@ class ProactiveCheckTimeLimitTest {
 
     private CurrentUser owner;
     private Agent agent;
-    private Conversation conversation;
 
 
     private StubHermesRunsClient stub() {
@@ -148,14 +147,12 @@ class ProactiveCheckTimeLimitTest {
             CredentialScope.SHARED_HOUSEHOLD,
             AgentVisibility.PRIVATE,
             owner.id()));
-        conversation = conversations.save(
-            Conversation.startedForCheck(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
     }
 
 
     @AfterEach
     void tearDown() {
-        awaitIdle(conversation.id());
+        checks.findFirstByUserIdAndAgentIdOrderByIdDesc(owner.id(), agent.id()).ifPresent(check -> awaitIdle(check.conversationId()));
         stub().reset();
         checks.deleteAll(checks.findAll().stream()
             .filter(check -> check.userId().equals(owner.id()))
@@ -169,8 +166,12 @@ class ProactiveCheckTimeLimitTest {
             .toList());
         executions.deleteAll(ownExecutions);
         transactions.executeWithoutResult(status -> {
-            messages.deleteAll(messages.findByConversationIdOrderByIdAsc(conversation.id()));
-            conversations.deleteById(conversation.id());
+            for (Conversation spot : conversations.findAll().stream()
+                .filter(each -> each.userId().equals(owner.id()))
+                .toList()) {
+                messages.deleteAll(messages.findByConversationIdOrderByIdAsc(spot.id()));
+                conversations.deleteById(spot.id());
+            }
         });
         agents.deleteById(agent.id());
         users.deleteById(owner.id());
@@ -196,7 +197,7 @@ class ProactiveCheckTimeLimitTest {
                 .findById(check.rootExecutionId())
                 .orElseThrow()
                 .hermesRunId());
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+        assertThat(messages.findByConversationIdOrderByIdAsc(spotId()))
             .extracting(ChatMessage::content)
             .containsExactly("먼저 살펴보기를 시작했어요", "시간 한도에 닿아 살펴보기를 멈췄어요");
     }
@@ -222,15 +223,21 @@ class ProactiveCheckTimeLimitTest {
 
     private void runCheck() {
         service.start(owner, agent.code(), CheckTrigger.MANUAL);
-        awaitIdle(conversation.id());
+        awaitIdle(spotId());
+    }
+
+
+    /** 살펴보기가 시작마다 새로 만든 점검 자리다. 그 사용자와 에이전트의 마지막 살펴보기 줄이 가리킨다. */
+    private Long spotId() {
+        return checks.findFirstByUserIdAndAgentIdOrderByIdDesc(owner.id(), agent.id()).orElseThrow().conversationId();
     }
 
 
     private ProactiveCheck onlyCheck() {
         List<ProactiveCheck> found = checks.findAll().stream()
-            .filter(check -> check.conversationId().equals(conversation.id()))
+            .filter(check -> check.userId().equals(owner.id()))
             .toList();
-        assertThat(found).as("점검 대화의 살펴보기 줄").hasSize(1);
+        assertThat(found).as("그 사용자의 살펴보기 줄").hasSize(1);
         return found.getFirst();
     }
 

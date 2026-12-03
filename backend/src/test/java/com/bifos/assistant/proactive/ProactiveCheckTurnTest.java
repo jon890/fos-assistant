@@ -57,6 +57,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
@@ -243,7 +244,7 @@ class ProactiveCheckTurnTest {
             .doesNotContain("\"outcome\"")
             .doesNotContain("블록 밖의 글");
 
-        ProactiveCheck check = onlyCheckOf(conversation);
+        ProactiveCheck check = onlyCheck();
         assertThat(check.status()).isEqualTo(CheckStatus.SUCCEEDED);
         assertThat(check.outcome()).isEqualTo(CheckOutcome.FINDINGS);
         assertThat(check.rootExecutionId()).isEqualTo(answer.executionId());
@@ -255,18 +256,19 @@ class ProactiveCheckTurnTest {
 
 
     @Test
-    @DisplayName("남긴 답은 기본 대화에 옮긴 줄로 한 번 남고, 알림 줄로 끝난 무소식은 옮기지 않는다")
+    @DisplayName("남긴 답은 기본 대화에 요약 줄로 한 번 남고, 알림 줄로 끝난 무소식은 남기지 않는다")
     void transfersAnswerToRoomOnce() {
         primaries.make(owner, agent);
         stub().willAnswer(command -> answer(findingsBlock(TOPIC_KEY, SOURCE_URL, null)));
 
-        Conversation conversation = runCheck();
+        runCheck();
 
-        ChatMessage answer = messages.findByConversationIdOrderByIdAsc(conversation.id()).getLast();
         Conversation room = rooms.find(owner.id()).orElseThrow();
         assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).singleElement().satisfies(line -> {
             assertThat(line.role()).isEqualTo(MessageRole.SYSTEM);
-            assertThat(line.content()).isEqualTo("[옮긴 결과] 「커리어」 의 살펴보기 결과예요\n\n" + answer.content());
+            assertThat(line.content()).as("답 전문이 아니라 결과 블록으로 만든 요약 줄").isEqualTo(
+                "[옮긴 결과] \"커리어\" 이 살펴봤어요 · 확인해 보시는 게 좋겠어요: Kafka 정확히 한 번 처리\n\n"
+                    + "**확인해 보시면 좋을 것**\n- Kafka 정확히 한 번 처리");
         });
 
         stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\",\"findings\":[]}")));
@@ -287,7 +289,7 @@ class ProactiveCheckTurnTest {
             .extracting(ChatMessage::role, ChatMessage::content)
             .containsExactly(
                 tuple(MessageRole.SYSTEM, "먼저 살펴보기를 시작했어요"), tuple(MessageRole.SYSTEM, "살펴봤지만 새로 알릴 것이 없어요"));
-        ProactiveCheck check = onlyCheckOf(conversation);
+        ProactiveCheck check = onlyCheck();
         assertThat(check.status()).isEqualTo(CheckStatus.SUCCEEDED);
         assertThat(check.outcome()).isEqualTo(CheckOutcome.NOTHING_NEW);
     }
@@ -308,7 +310,7 @@ class ProactiveCheckTurnTest {
         assertThat(history.getLast().content())
             .contains("새로 알릴 것은 없어요", "**확인하지 못한 출처**")
             .contains("시험 출처를 읽지 못했어요 \\[링크\\]\\(https\\://example\\.com\\)");
-        assertThat(onlyCheckOf(conversation).outcome()).isEqualTo(CheckOutcome.NOTHING_NEW);
+        assertThat(onlyCheck().outcome()).isEqualTo(CheckOutcome.NOTHING_NEW);
     }
 
 
@@ -326,7 +328,7 @@ class ProactiveCheckTurnTest {
         assertThat(history.getLast().content())
             .contains("**물어보고 싶은 것**", "이번 달도 같은 분야를 볼까요")
             .doesNotContain("새로 알릴 것은 없어요");
-        assertThat(onlyCheckOf(conversation).outcome()).isEqualTo(CheckOutcome.NOTHING_NEW);
+        assertThat(onlyCheck().outcome()).isEqualTo(CheckOutcome.NOTHING_NEW);
     }
 
 
@@ -358,7 +360,7 @@ class ProactiveCheckTurnTest {
         List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversation.id());
         assertThat(history).extracting(ChatMessage::role).containsExactly(MessageRole.SYSTEM, MessageRole.SYSTEM);
         assertThat(history.getLast().content()).isEqualTo("살펴봤지만 결과 형식이 맞지 않아 정리하지 못했어요. 다시 눌러 주세요");
-        ProactiveCheck check = onlyCheckOf(conversation);
+        ProactiveCheck check = onlyCheck();
         assertThat(check.status()).isEqualTo(CheckStatus.SUCCEEDED);
         assertThat(check.outcome()).isEqualTo(CheckOutcome.INVALID_RESULT);
         assertThat(check.invalidReason()).isEqualTo(CheckInvalidReason.NO_BLOCK);
@@ -374,7 +376,7 @@ class ProactiveCheckTurnTest {
 
         List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversation.id());
         assertThat(history.getLast().content()).isEqualTo("살펴봤지만 답을 받지 못했어요. 다시 눌러 주세요");
-        ProactiveCheck check = onlyCheckOf(conversation);
+        ProactiveCheck check = onlyCheck();
         assertThat(check.outcome()).isEqualTo(CheckOutcome.INVALID_RESULT);
         assertThat(check.invalidReason()).isEqualTo(CheckInvalidReason.EMPTY_ANSWER);
     }
@@ -387,7 +389,7 @@ class ProactiveCheckTurnTest {
 
         Conversation conversation = runCheck();
 
-        ProactiveCheck check = onlyCheckOf(conversation);
+        ProactiveCheck check = onlyCheck();
         assertThat(check.outcome()).isEqualTo(CheckOutcome.NOTHING_NEW);
         assertThat(check.invalidReason()).isNull();
     }
@@ -473,7 +475,7 @@ class ProactiveCheckTurnTest {
                 + " 연결한 서비스에 쓰는 일은 사용자 승인을 기다린다.")
             .doesNotContain("이번 실행은 읽기만 한다")
             .contains("<fos-check-result>");
-        assertThat(onlyCheckOf(conversation).writesAllowed()).as("옮겨 적은 값").isTrue();
+        assertThat(onlyCheck().writesAllowed()).as("옮겨 적은 값").isTrue();
     }
 
 
@@ -486,7 +488,7 @@ class ProactiveCheckTurnTest {
         allowWrites(false);
         runCheck();
 
-        List<ProactiveCheck> both = checksOf(conversation);
+        List<ProactiveCheck> both = ownChecks();
         assertThat(both)
             .extracting(ProactiveCheck::writesAllowed)
             .as("두 살펴보기 줄")
@@ -523,42 +525,57 @@ class ProactiveCheckTurnTest {
     @Test
     @DisplayName("두 번째 살펴보기는 앞의 발견과 변화 신호를 싣고 같은 근거의 발견을 이미 알린 참고로 그린다")
     void secondCheckCarriesPreviousFindingsAndMarksRepeat() {
+        primaries.make(owner, agent);
         stub().willAnswer(command -> answer(findingsBlock(TOPIC_KEY, SOURCE_URL, null)));
-        Conversation conversation = runCheck();
-        ProactiveCheck first = onlyCheckOf(conversation);
-        messages.save(ChatMessage.fromUser(
-            conversation.id(), owner.id(), "공부 자료 고마워요", first.finishedAt().plusSeconds(1)));
-
         runCheck();
+        ProactiveCheck first = onlyCheck();
+        Conversation room = rooms.find(owner.id()).orElseThrow();
+        messages.save(ChatMessage.fromUser(room.id(), owner.id(), "공부 자료 고마워요", first.finishedAt().plusSeconds(1)));
+
+        Conversation conversation = runCheck();
 
         String input = stub().received().getLast().input();
         assertThat(input)
             .contains("- 지난 살펴보기: " + first.finishedAt())
-            .contains("- 그 뒤 사용자가 이 대화에 보낸 메시지: 1개")
+            .contains("- 그 뒤 사용자가 기본 대화에 보낸 메시지: 1개")
             .contains("- Memory 문맥이 지난 살펴보기와 같은지: 같음")
             .contains("- " + TOPIC_KEY + " · Kafka 정확히 한 번 처리 · " + SOURCE_URL + " · 알린 날 ")
             .contains("그 뒤 사용자 메시지 1개");
         ChatMessage answer = messages.findByConversationIdOrderByIdAsc(conversation.id()).getLast();
         assertThat(answer.role()).isEqualTo(MessageRole.ASSISTANT);
         assertThat(answer.content()).contains("새로 알릴 것은 없어요").contains("이미 알린 것이에요");
-        ProactiveCheck second = checksOf(conversation).getLast();
+        ProactiveCheck second = ownChecks().getLast();
         assertThat(second.report()).as("단추로 연 살펴보기는 되풀이만 있어도 보고를 남긴다").isNotNull();
         assertThat(second.report().announced()).as("되풀이로 내린 발견은 알린 것으로 다시 담지 않는다").isEmpty();
     }
 
 
     @Test
-    @DisplayName("다음 살펴보기 입력은 그 대화의 거절한 제안과 반응을 싣고 만료한 제안과 다른 대화의 제안은 싣지 않는다")
+    @DisplayName("다음 살펴보기 입력은 같은 에이전트 살펴보기의 거절한 제안과 반응을 싣고 만료한 제안과 살펴보기가 내지 않은 제안은 싣지 않는다")
     void carriesRecentSuggestionsWithStatusAndReaction() {
+        primaries.make(owner, agent);
         stub().willAnswer(command -> answer(suggestionsBlock("거절할 제안", "그대로 둘 제안", "만료될 제안", "옮길 제안")));
-        Conversation conversation = runCheck();
+        runCheck();
+        assertThat(suggestion("거절할 제안").conversationId())
+            .as("살펴보기 제안은 기본 대화에 둔다")
+            .isEqualTo(rooms.find(owner.id()).orElseThrow().id());
         followUps.reject(owner, suggestion("거절할 제안").publicId());
         jdbc.update(
             "UPDATE follow_up SET expires_at = ? WHERE id = ?",
             Timestamp.from(Instant.now().minusSeconds(1)),
             suggestion("만료될 제안").id());
+        // 사람 대화의 실행이 낸 제안과 같다. 살펴보기 실행이 낸 줄이 아니라 입력에 넣지 않는다
         Conversation elsewhere = conversations.save(Conversation.startedBy(owner.id(), "다른 대화", agent.id(), Instant.now()));
-        jdbc.update("UPDATE follow_up SET conversation_id = ? WHERE id = ?", elsewhere.id(), suggestion("옮길 제안").id());
+        AgentExecution chatRun = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(elsewhere.id())
+            .agentId(agent.id())
+            .profileName(agent.hermesProfile())
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(Instant.now())
+            .build());
+        jdbc.update("UPDATE follow_up SET proposed_by_execution_id = ? WHERE id = ?", chatRun.id(), suggestion("옮길 제안").id());
         stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\"}")));
 
         runCheck();
@@ -579,7 +596,7 @@ class ProactiveCheckTurnTest {
     void capsRecentSuggestionsAtDigestMaxItems() {
         stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\"}")));
         Conversation conversation = runCheck();
-        Long rootExecutionId = onlyCheckOf(conversation).rootExecutionId();
+        Long rootExecutionId = onlyCheck().rootExecutionId();
         // 살펴보기 turn 이 follow_up_propose 로 낸 줄과 같은 모양이다. 기본 상한 20 보다 하나 많다.
         for (int i = 1; i <= 21; i++) {
             String title = "도구로 낸 제안 " + i;
@@ -628,6 +645,55 @@ class ProactiveCheckTurnTest {
 
 
     @Test
+    @DisplayName("다음 살펴보기는 같은 에이전트가 알린 발견만 최근 보고로 받고 다른 에이전트와 아침 브리핑의 보고는 받지 않는다")
+    void carriesOnlyReportsOfSameAgent() {
+        stub().willAnswer(command -> answer(findingsBlock(TOPIC_KEY, SOURCE_URL, null)));
+        runCheck();
+        Agent other = agents.save(Agent.of(
+            agent.code() + "-other",
+            "공부",
+            agent.code() + "-other",
+            "http://agent-runtime.test/p/" + agent.code() + "-other",
+            CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD,
+            AgentVisibility.PRIVATE,
+            owner.id()));
+        Conversation otherSpot = conversations.save(
+            Conversation.startedForCheckRun(owner.id(), "먼저 살펴보기 · 공부", other.id(), Instant.now()));
+        Conversation room = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), Instant.now()));
+        reportedBy(other.id(), otherSpot.id(), CheckTrigger.MANUAL, "study:other-agent");
+        reportedBy(agent.id(), room.id(), CheckTrigger.BRIEFING, "study:briefing");
+        stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\"}")));
+
+        runCheck();
+
+        String section = stub().received().getLast().input();
+        section = section.substring(section.indexOf("최근 보고에서 알린 것"));
+        assertThat(section)
+            .contains("- " + TOPIC_KEY + " · ")
+            .doesNotContain("study:other-agent")
+            .doesNotContain("study:briefing");
+        checks.deleteAll(checks.findAll().stream().filter(check -> check.agentId().equals(other.id())).toList());
+        agents.deleteById(other.id());
+    }
+
+
+    /** 그 에이전트와 계기로 끝나 그 주제를 알린 보고를 남긴 살펴보기 줄 하나를 넣는다. */
+    private void reportedBy(Long agentId, Long conversationId, CheckTrigger trigger, String topicKey) {
+        ProactiveCheck reported = ProactiveCheck.started(
+            owner.id(), agentId, conversationId, trigger, false, Instant.now().minusSeconds(60));
+        reported.succeed(
+            CheckOutcome.FINDINGS,
+            new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(new ReportedFinding(topicKey, "https://example.test/" + topicKey, "다른 보고")), List.of()),
+            0,
+            0,
+            Instant.now().minusSeconds(30));
+        checks.save(reported);
+    }
+
+
+    @Test
     @DisplayName("버전 3의 문제 후보는 검사해 받아들인 문제 키만 보고에 담고 답에 그리지 않으며 문제 후보 줄은 생기지 않는다")
     void keepsAcceptedProblemKeysInReportWithoutRenderingThem() {
         stub().willAnswer(command -> answer(problemBlock(PROBLEM_KEY, null, true)));
@@ -640,7 +706,7 @@ class ProactiveCheckTurnTest {
             .doesNotContain(PROBLEM_TEXT)
             .doesNotContain(PROBLEM_KEY)
             .doesNotContain("목표 없는 관찰");
-        ProactiveCheck check = onlyCheckOf(conversation);
+        ProactiveCheck check = onlyCheck();
         assertThat(check.report().acceptedProblemKeys()).as("목표 없는 관찰 후보는 버린다").containsExactly(PROBLEM_KEY);
     }
 
@@ -656,7 +722,7 @@ class ProactiveCheckTurnTest {
         String input = stub().received().getLast().input();
         String wrapped = input.substring(input.indexOf("최근 보고에서 알린 것"));
         assertThat(wrapped).contains("<external-data>").contains("- 받아들인 문제 키 · " + PROBLEM_KEY + " · 알린 날 ");
-        ProactiveCheck second = checksOf(conversation).getLast();
+        ProactiveCheck second = ownChecks().getLast();
         assertThat(second.report().acceptedProblemKeys()).as("같은 문제 키는 중복으로 버린다").isEmpty();
     }
 
@@ -665,25 +731,25 @@ class ProactiveCheckTurnTest {
     @DisplayName("예약 살펴보기가 이미 알린 발견만 다시 내면 답과 보고 없이 끝나고 다음 예약 살펴보기는 읽지 않은 보고로 건너뛰지 않는다")
     void scheduledRepeatEndsQuietlyAndDoesNotBlockNextWake() {
         stub().willAnswer(command -> answer(problemBlock(PROBLEM_KEY, null, false)));
-        Conversation conversation = runCheck();
-        ProactiveCheck first = onlyCheckOf(conversation);
+        runCheck();
+        ProactiveCheck first = onlyCheck();
         first.openReport(Instant.now());
         checks.save(first);
-        int messageCount = messages.findByConversationIdOrderByIdAsc(conversation.id()).size();
         stub().willAnswer(command -> answer(problemBlock("study:another-gap", null, false)));
 
-        service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
-        awaitIdle(conversation.id());
+        Conversation secondSpot = runCheck(CheckTrigger.SCHEDULED);
 
-        ProactiveCheck second = checksOf(conversation).getLast();
+        ProactiveCheck second = ownChecks().getLast();
         assertThat(second.status()).isEqualTo(CheckStatus.SUCCEEDED);
         assertThat(second.report()).isNull();
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).hasSize(messageCount);
+        assertThat(messages.findByConversationIdOrderByIdAsc(secondSpot.id()))
+            .extracting(ChatMessage::role)
+            .as("답을 남기지 않는다")
+            .doesNotContain(MessageRole.ASSISTANT);
 
-        service.start(owner, agent.code(), CheckTrigger.SCHEDULED);
-        awaitIdle(conversation.id());
+        runCheck(CheckTrigger.SCHEDULED);
 
-        ProactiveCheck third = checksOf(conversation).getLast();
+        ProactiveCheck third = ownChecks().getLast();
         assertThat(third.id()).isNotEqualTo(second.id());
         assertThat(third.skippedReason()).as("읽지 않은 보고가 없어 건너뛰지 않는다").isNull();
         assertThat(third.rootExecutionId()).isNotNull();
@@ -697,7 +763,7 @@ class ProactiveCheckTurnTest {
 
         Conversation conversation = runCheck();
 
-        assertThat(onlyCheckOf(conversation).report().acceptedProblemKeys()).isEmpty();
+        assertThat(onlyCheck().report().acceptedProblemKeys()).isEmpty();
     }
 
 
@@ -721,28 +787,34 @@ class ProactiveCheckTurnTest {
     @DisplayName("답 조각은 대화 사건으로 흘리지 않고 도구 사건은 흘리며 도구 호출 수를 적는다")
     void streamsToolEventsButNotDeltas() {
         stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\"}")));
-        hermesStreams(
-            new HermesRunEvent("message.delta", "<fos-check-result>{\"version\"", null, null, null, null),
-            new HermesRunEvent("tool.started", null, "web_search", "kafka", null, null),
-            new HermesRunEvent("tool.started", null, "web_extract", "docs", null, null),
-            new HermesRunEvent("run.completed", null, null, null, null, null));
-        Conversation existing = conversations.save(
-            Conversation.startedForCheck(owner.id(), "먼저 살펴보기 · 커리어", agent.id(), Instant.now()));
         List<ChatEvent> published = new CopyOnWriteArrayList<>();
-        Runnable unsubscribe = hub.subscribe(existing.id(), published::add);
+        List<Runnable> unsubscribe = new CopyOnWriteArrayList<>();
+        // 점검 자리는 시작할 때 만들어지므로 Hermes 스트림이 열리는 때 그 자리를 구독한다
+        doAnswer(invocation -> {
+            unsubscribe.add(hub.subscribe(ownChecks().getLast().conversationId(), published::add));
+            Consumer<HermesRunEvent> onEvent = invocation.getArgument(3);
+            onEvent.accept(new HermesRunEvent("message.delta", "<fos-check-result>{\"version\"", null, null, null, null));
+            onEvent.accept(new HermesRunEvent("tool.started", null, "web_search", "kafka", null, null));
+            onEvent.accept(new HermesRunEvent("tool.started", null, "web_extract", "docs", null, null));
+            onEvent.accept(new HermesRunEvent("run.completed", null, null, null, null, null));
+            return null;
+        })
+            .when(eventStream)
+            .open(any(), any(), any(), any(), any(), any(ToolDetailScope.class));
+        Conversation existing;
         try {
-            runCheck();
+            existing = runCheck();
         } finally {
-            unsubscribe.run();
+            unsubscribe.forEach(Runnable::run);
         }
 
-        assertThat(published).extracting(ChatEvent::type).contains("system", "started", "tool", "done");
+        assertThat(published).extracting(ChatEvent::type).contains("tool", "done");
         assertThat(published).extracting(ChatEvent::type).doesNotContain("delta");
         assertThat(published)
             .filteredOn(event -> "tool".equals(event.type()))
             .extracting(ChatEvent::toolName)
             .containsExactly("web_search", "web_extract");
-        assertThat(onlyCheckOf(existing).toolCalls()).isEqualTo(2);
+        assertThat(onlyCheck().toolCalls()).isEqualTo(2);
         assertThat(messages.findByConversationIdOrderByIdAsc(existing.id()))
             .extracting(ChatMessage::content)
             .noneMatch(content -> content.contains("fos-check-result"));
@@ -750,26 +822,19 @@ class ProactiveCheckTurnTest {
 
 
     @Test
-    @DisplayName("같은 session 으로 session-max-checks 번 돈 뒤의 살펴보기는 새 루트 session 으로 보낸다")
-    void renewsSessionAfterMaxChecks() {
+    @DisplayName("살펴보기마다 새 점검 자리에서 돌아 앞 살펴보기의 루트 session 을 이어 쓰지 않는다")
+    void startsNewRootSessionForEveryCheck() {
         stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\"}")));
 
-        Conversation conversation = runCheck();
-        runCheck();
-        runCheck();
+        Conversation first = runCheck();
+        Conversation second = runCheck();
 
-        List<ProactiveCheck> ran = checksOf(conversation);
-        assertThat(ran).hasSize(3);
-        String firstRoot = ran.get(0).hermesRootSessionId();
-        assertThat(firstRoot).startsWith("fos-");
-        assertThat(ran.get(1).hermesRootSessionId()).isEqualTo(firstRoot);
-        assertThat(ran.get(2).hermesRootSessionId()).as("셋째 살펴보기의 루트 session").isNotEqualTo(firstRoot);
-        List<HermesRunCommand> sent = stub().received();
-        assertThat(sent.get(2).sessionId())
-            .as("셋째 살펴보기에 보낸 session")
-            .isEqualTo(ran.get(2).hermesRootSessionId());
-        Conversation stored = conversations.findById(conversation.id()).orElseThrow();
-        assertThat(stored.hermesRootSessionId()).isEqualTo(ran.get(2).hermesRootSessionId());
+        List<ProactiveCheck> ran = ownChecks();
+        assertThat(ran).hasSize(2);
+        assertThat(second.id()).as("두 번째 살펴보기의 자리").isNotEqualTo(first.id());
+        assertThat(ran.get(0).hermesRootSessionId()).startsWith("fos-");
+        assertThat(ran.get(1).hermesRootSessionId()).as("둘째 살펴보기의 루트 session").isNotEqualTo(ran.get(0).hermesRootSessionId());
+        assertThat(stub().received().get(1).sessionId()).isEqualTo(ran.get(1).hermesRootSessionId());
     }
 
 
@@ -780,7 +845,7 @@ class ProactiveCheckTurnTest {
 
         Conversation conversation = runCheck();
 
-        ProactiveCheck failed = onlyCheckOf(conversation);
+        ProactiveCheck failed = onlyCheck();
         assertThat(failed.status()).isEqualTo(CheckStatus.FAILED);
         assertThat(failed.errorCode()).isEqualTo("HERMES_UNAVAILABLE");
         assertThat(failed.finishedAt()).isNotNull();
@@ -791,7 +856,7 @@ class ProactiveCheckTurnTest {
         stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\"}")));
         runCheck();
 
-        assertThat(checksOf(conversation))
+        assertThat(ownChecks())
             .extracting(ProactiveCheck::status)
             .containsExactly(CheckStatus.FAILED, CheckStatus.SUCCEEDED);
     }
@@ -808,8 +873,8 @@ class ProactiveCheckTurnTest {
 
         Conversation conversation = runCheck();
 
-        assertThat(onlyCheckOf(conversation).status()).isEqualTo(CheckStatus.FAILED);
-        assertThat(onlyCheckOf(conversation).report()).as("알리지 못한 발견을 다음 판정에서 알린 것으로 보지 않는다").isNull();
+        assertThat(onlyCheck().status()).isEqualTo(CheckStatus.FAILED);
+        assertThat(onlyCheck().report()).as("알리지 못한 발견을 다음 판정에서 알린 것으로 보지 않는다").isNull();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::content)
             .containsExactly("먼저 살펴보기를 시작했어요", "살펴보기를 끝내지 못했어요. 잠시 뒤 다시 눌러 주세요");
@@ -823,27 +888,36 @@ class ProactiveCheckTurnTest {
     }
 
 
-    /** 살펴보기를 시작하고 그 대화의 잠금이 풀릴 때까지 기다린 뒤 점검 대화를 돌려준다. */
+    /** 살펴보기를 시작하고 그 자리의 잠금이 풀릴 때까지 기다린 뒤 점검 자리를 돌려준다. */
     private Conversation runCheck() {
-        UUID publicId = service.start(owner, agent.code(), CheckTrigger.MANUAL);
-        Conversation conversation = conversations
-            .findByPublicIdAndUserIdAndDeletedAtIsNull(publicId, owner.id())
-            .orElseThrow();
-        awaitIdle(conversation.id());
-        return conversation;
+        return runCheck(CheckTrigger.MANUAL);
     }
 
 
-    private ProactiveCheck onlyCheckOf(Conversation conversation) {
-        List<ProactiveCheck> found = checksOf(conversation);
-        assertThat(found).as("점검 대화의 살펴보기 줄").hasSize(1);
+    /** 그 계기로 살펴보기를 시작하고 그 자리의 잠금이 풀릴 때까지 기다린 뒤 점검 자리를 돌려준다. */
+    private Conversation runCheck(CheckTrigger trigger) {
+        service.start(owner, agent.code(), trigger);
+        Long spotId = checks.findAll().stream()
+            .filter(check -> check.userId().equals(owner.id()) && check.agentId().equals(agent.id()))
+            .max(java.util.Comparator.comparing(ProactiveCheck::id))
+            .orElseThrow()
+            .conversationId();
+        awaitIdle(spotId);
+        return conversations.findById(spotId).orElseThrow();
+    }
+
+
+    private ProactiveCheck onlyCheck() {
+        List<ProactiveCheck> found = ownChecks();
+        assertThat(found).as("그 사용자와 에이전트의 살펴보기 줄").hasSize(1);
         return found.getFirst();
     }
 
 
-    private List<ProactiveCheck> checksOf(Conversation conversation) {
+    /** 그 사용자와 에이전트의 살펴보기 줄이다. 살펴보기마다 점검 자리가 달라 대화가 아니라 사용자와 에이전트로 읽는다. */
+    private List<ProactiveCheck> ownChecks() {
         return checks.findAll().stream()
-            .filter(check -> check.conversationId().equals(conversation.id()))
+            .filter(check -> check.userId().equals(owner.id()) && check.agentId().equals(agent.id()))
             .sorted(Comparator.comparing(ProactiveCheck::id))
             .toList();
     }

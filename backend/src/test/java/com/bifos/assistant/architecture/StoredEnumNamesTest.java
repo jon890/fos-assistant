@@ -42,7 +42,7 @@ class StoredEnumNamesTest {
         Map.entry(CredentialScope.class, List.of("SHARED_HOUSEHOLD", "DEDICATED")),
         Map.entry(AgentVisibility.class, List.of("PRIVATE", "GROUP")),
         Map.entry(MessageRole.class, List.of("USER", "ASSISTANT", "SYSTEM")),
-        Map.entry(ConversationPurpose.class, List.of("CHAT", "CHECK", "ROOM")),
+        Map.entry(ConversationPurpose.class, List.of("CHAT", "CHECK", "ROOM", "CHECK_RUN")),
         Map.entry(NativeResultStatus.class, List.of("SUCCEEDED", "FAILED")),
         Map.entry(SkillUseSource.class, List.of("COMMAND", "MODEL")),
         Map.entry(BindingStatus.class, List.of("PENDING", "READY")),
