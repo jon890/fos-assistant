@@ -1,0 +1,113 @@
+package com.bifos.assistant.orchestration.application;
+
+import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
+import com.bifos.assistant.orchestration.application.dto.ShellArgs;
+import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
+import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.worklog.application.WorkLogResults;
+import com.bifos.assistant.worklog.application.WorkLogWriter;
+import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
+import com.bifos.assistant.worklog.domain.type.WorkLogKind;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 실행 공간의 셸 명령과 파일 쓰기를 작업 기록에 남기고 결과를 채운다(ADR-20261203 / work-log, 설계 open-agent-tools 「쓰기 계약」 의 셸 행).
+ *
+ * <p>도구 판정({@link EventToolGuard})이 허용으로 답하기 직전에 부른다. 판정은 읽기 전용 트랜잭션이라 기록은 새 트랜잭션에서 커밋한다. 키는
+ * {@link WorkLogResults#HOOK_PREFIX} 로 시작해, 실행 기록 hook 의 도구 호출 끝이 오지 않으면 실행 마무리가 결과 모름으로 채운다.
+ *
+ * <p>요약과 대상은 인자를 읽지 않고 정한다(설계 DECISION2). 원문은 ADR-047 의 가림을 거친 인자다. 읽기만 하는 {@code read_file},
+ * {@code search_files} 는 기록하지 않는다(설계 DECISION3).
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ShellWorkLogs {
+
+    /** 셸 계열 Hermes 도구 이름이다. 원본은 {@code hermes/tests/hermes_contract.py} 의 {@code terminal}, {@code file}, {@code code_execution} toolset 이다. */
+    public static final Set<String> SHELL_TOOLS = Set.of(
+        "terminal", "process_manage", "read_file", "write_file", "patch", "search_files", "execute_code");
+    /** 셸 계열 가운데 작업 기록에 남기는 이름이다. */
+    static final Set<String> RECORDED_TOOLS = Set.of("terminal", "process_manage", "write_file", "patch", "execute_code");
+    /** 셸 줄의 키 앞붙임이다. 플러그인 줄과 같은 호출 번호여도 겹치지 않게 한다. */
+    static final String KEY_PREFIX = WorkLogResults.HOOK_PREFIX + "shell:";
+    static final String TARGET = "실행 공간";
+    static final String SUMMARY = "실행 공간에서 명령을 실행했다";
+
+    private final WorkLogContexts contexts;
+    private final WorkLogWriter writer;
+    private final WorkLogResults results;
+    private final HermesSessionBindingRepository bindings;
+    private final AgentExecutionRepository executions;
+
+
+    /** 작업 기록에 남기는 셸 계열 이름인가. */
+    public static boolean recorded(String hermesTool) {
+        return RECORDED_TOOLS.contains(hermesTool);
+    }
+
+
+    /**
+     * 허용할 셸 호출 하나를 새 트랜잭션에서 커밋한다. 같은 호출이 다시 오면 앞 줄을 쓴다.
+     *
+     * @param args 인자. 옛 fos-ctx 질의(v1)는 인자를 보내지 않아 null 이고 원문 없이 쓴다
+     * @throws RuntimeException 기록하지 못했을 때. 부르는 쪽은 막는다
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void record(AgentExecution execution, String profileName, String rootSessionId, String sessionId, String toolCallId,
+        ShellArgs args) {
+        String raw = args == null ? null : ToolDetailRedactor.redactArguments(args.text());
+        writer.record(new WorkLogEntry(contexts.of(execution), WorkLogKind.SHELL, TARGET, SUMMARY,
+            key(profileName, rootSessionId, sessionId, toolCallId), raw,
+            args == null ? null : args.totalBytes(), args == null ? null : args.totalSha256()));
+    }
+
+
+    /**
+     * 실행 기록 hook 이 보낸 도구 호출의 끝으로 셸 줄의 결과를 채운다. 판정과 같은 순서로 실행을 풀어 사용자를 정한다. 도는 실행을 찾지 못하면 실행
+     * 마무리가 이미 결과 모름으로 채웠으므로 하지 않는다. 실패해도 기록 옮기기를 막지 않는다.
+     */
+    @EventListener
+    public void onToolCallEnded(PluginCallEnded ended) {
+        try {
+            owner(ended).ifPresent(execution -> results.settleBySource(execution.userId(),
+                key(ended.profileName(), ended.rootSessionId(), ended.sessionId(), ended.toolCallId()),
+                ended.failed() ? WorkLogResult.FAILED : WorkLogResult.DONE));
+        } catch (RuntimeException ex) {
+            log.warn("셸 작업 기록의 결과를 채우지 못했다 profile={} reason={}", ended.profileName(), ex.getClass().getSimpleName());
+        }
+    }
+
+
+    private Optional<AgentExecution> owner(PluginCallEnded ended) {
+        Optional<HermesSessionBinding> binding = bindings.findByProfileNameAndSessionId(ended.profileName(), ended.sessionId());
+        if (binding.isPresent()) {
+            return binding.get().rootSessionId().equals(ended.rootSessionId())
+                ? executions.findById(binding.get().originExecutionId())
+                : Optional.empty();
+        }
+        List<AgentExecution> running = executions.findTop2ByHermesSessionIdAndStatusAndProfileName(
+            ended.rootSessionId(), ExecutionStatus.RUNNING, ended.profileName());
+        return running.size() == 1 ? Optional.of(running.get(0)) : Optional.empty();
+    }
+
+
+    /** 플러그인 판정 줄의 키({@code ConnectorActionKey})와 같은 모양이다. 첫 줄이 달라 같은 호출 번호의 플러그인 키와 겹치지 않는다. */
+    static String key(String profileName, String rootSessionId, String sessionId, String toolCallId) {
+        return KEY_PREFIX + Sha256.hex(String.join("\n", "v1-shell", profileName, rootSessionId, sessionId, toolCallId));
+    }
+}
