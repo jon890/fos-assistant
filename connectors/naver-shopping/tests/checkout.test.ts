@@ -1131,6 +1131,14 @@ test("sheet 는 새 탭에 열린 주문서 하나를 읽고, 주문 상품 줄�
     screen: "sheet",
     href: SHEET_URL,
     quantity: 1,
+    opener: "TAB1",
+  });
+  // 앞선 구매에서 남은 주문서 탭은 이 탭이 연 것이 아니라 고르지 않는다.
+  shop.tabs.set("TAB3", {
+    id: "TAB3",
+    screen: "sheet",
+    href: SHEET_URL,
+    quantity: 1,
   });
   const sheet = await fillAgain(args, sheetOf("TAB1"));
   expect(sheet.body).toEqual({
@@ -1184,4 +1192,23 @@ test("주문서 옵션 글은 승인한 옵션 값을 낱말 경계로 품어야
   expect(
     compare([{ product: "123", options: "검정 / L", quantity: 1 }], input),
   ).toEqual({ product: true, options: true, quantity: true });
+});
+
+test("sheet 는 이 탭이 열지 않은 주문서 탭(앞선 구매의 남은 탭)을 고르지 않고 NOT_SHEET 다", async () => {
+  shop = startFakeShop({ product: PLAIN_PRODUCT });
+  shop.tabs.set("TAB1", {
+    id: "TAB1",
+    screen: "product",
+    href: PRODUCT_URL,
+    quantity: 1,
+  });
+  shop.tabs.set("TAB2", {
+    id: "TAB2",
+    screen: "sheet",
+    href: SHEET_URL,
+    quantity: 1,
+  });
+  const sheet = await fillAgain(PLAIN_ARGS, sheetOf("TAB1"));
+  expect(sheet.body).toEqual({ status: "NOT_SHEET", tab: "TAB1" });
+  expect(shop!.count(ORDER_SHEET_AMOUNT)).toBe(0);
 });

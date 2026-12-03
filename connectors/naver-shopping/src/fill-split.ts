@@ -74,7 +74,7 @@ export async function startSplit(
 }
 
 /**
- * `sheet` 단계. 남긴 탭이 주문서면 그 탭을, 아니면 새로 열린 주문서 탭 하나를 읽는다. 주문서가 없으면 `NOT_SHEET` 이고 비서가 길 찾기를 잇는다.
+ * `sheet` 단계. 남긴 탭이 주문서면 그 탭을, 아니면 그 탭이 연 주문서 탭 하나를 읽는다. 주문서가 없으면 `NOT_SHEET` 이고 비서가 길 찾기를 잇는다.
  * 읽은 상품 번호, 옵션 글, 수량이 승인과 다르면 `SHEET_MISMATCH` 다. 읽지 못한 칸은 `checked` 의 거짓이다.
  * 최종 금액을 읽지 못하면 결과를 모르는 것(`UNKNOWN`)이다. 탭은 닫지 않는다. 비서나 사람이 그 탭을 이어서 쓴다.
  */
@@ -98,14 +98,15 @@ export async function sheetSplit(
   const tabs = await listTabs(cdpUrl, remaining());
   const own = tabs.find((each) => each.id === tab);
   if (!own) throw new ToolError("NAVER_SHOPPING_TAB_GONE");
-  const sheets = tabs.filter(
-    (each) => each.id !== tab && isOrderSheet(each.url),
+  // 이 구매의 탭이 주문서이거나, 그 탭이 연 새 탭 하나가 주문서일 때만 읽는다. 앞선 구매에서 남은 주문서 탭을 이 승인의 결과로 읽지 않는다.
+  const opened = tabs.filter(
+    (each) =>
+      each.id !== tab && each.openerId === tab && isOrderSheet(each.url),
   );
-  // 남긴 탭이 주문서가 아니고 다른 주문서 탭도 하나가 아니면 어느 것인지 모른다. 비서가 주문서까지 마저 간다.
   const target = isOrderSheet(own.url)
     ? own
-    : sheets.length === 1
-      ? sheets[0]!
+    : opened.length === 1
+      ? opened[0]!
       : null;
   if (!target) {
     trace.end("done", undefined, "not_sheet");

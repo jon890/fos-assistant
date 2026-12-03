@@ -129,6 +129,8 @@ type Tab = {
   height?: number;
   /** 응답 받기를 켰는가. */
   network?: boolean;
+  /** 이 탭을 연 탭의 id. */
+  opener?: string;
 };
 
 /** 화면 크기를 걸지 않은 새 탭의 크기(2026-12-01 실측의 폭). */
@@ -227,6 +229,7 @@ export function startFakeShop(config: ShopConfig = {}) {
             type: "page",
             url: tab.href,
             webSocketDebuggerUrl: ws(tab.id),
+            ...(tab.opener ? { openerId: tab.opener } : {}),
           })),
         );
       if (rest.startsWith("/json/close/")) {
