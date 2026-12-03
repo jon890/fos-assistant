@@ -146,6 +146,11 @@ export const readUnionCases: Array<{
     operations: ["getStockSecuritiesLending"],
     args: { symbol: "005930" },
   },
+  {
+    name: "list_transactions",
+    operations: ["getTransactions"],
+    args: { transactionTypes: ["DIVIDEND"] },
+  },
 ];
 
 export const readToolNames = [
