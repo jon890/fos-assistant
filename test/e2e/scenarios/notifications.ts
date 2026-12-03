@@ -40,9 +40,11 @@ async function requestWriteApproval(
     hold: true,
     output: proactiveOutput({ version: 1, outcome: "NOTHING_NEW", findings: [] }),
   });
-  const conversationId = expectStatus(
+  const started = expectStatus(
     await call(context, `${check}/runs`, { method: "POST", token }), 202, "살펴보기 시작",
-  ).json<{ conversationId: string }>().conversationId;
+  ).json<{ started: boolean }>();
+  expect(started.started, "살펴보기의 시작이 확인되지 않았다");
+  let actionId: string;
   try {
     await within(context.hermes.waitForHeldRun(), 10_000, "살펴보기 실행을 받지 못했다");
     const session = context.hermes.heldRun()?.sessionId;
@@ -52,9 +54,11 @@ async function requestWriteApproval(
     const answer = await context.hermes.callConnectorTools(
       agent.profile, session, [`${tool} ${JSON.stringify({ text })}`], profileToken,
     );
-    if (!answer.startsWith(`${tool}: block `) || requestNumber(answer) === undefined) {
+    const id = requestNumber(answer);
+    if (!answer.startsWith(`${tool}: block `) || id === undefined) {
       fail(`메모 쓰기가 승인 요청을 만들지 않았다: ${answer}`);
     }
+    actionId = id;
   } finally {
     context.hermes.releaseHeldRun();
   }
@@ -64,7 +68,11 @@ async function requestWriteApproval(
       .json<{ lastCheck: { status: string } | null }>().lastCheck;
     if (status !== null && status.status !== "RUNNING") {
       expect(status.status === "SUCCEEDED", `살펴보기가 완료되지 않았다: ${status.status}`);
-      return conversationId;
+      return expectStatus(
+        await call(context, `/test-support/chat/connector-approvals/${actionId}/conversation`, { token }),
+        200,
+        "승인 요청이 나온 점검 자리",
+      ).json<{ conversationId: string }>().conversationId;
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }

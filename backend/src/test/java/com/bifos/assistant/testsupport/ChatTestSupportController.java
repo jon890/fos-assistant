@@ -91,6 +91,18 @@ public class ChatTestSupportController {
     }
 
 
+    /** E2E 가 승인 요청의 알림 대상과 대조할 점검 자리의 공개 번호를 준다. */
+    @GetMapping("/connector-approvals/{actionId}/conversation")
+    public ResponseEntity<StartedConversation> approvalConversation(@PathVariable UUID actionId) {
+        CurrentUser user = currentUser.require();
+        return connectorActions.findByPublicId(actionId)
+            .filter(action -> Objects.equals(action.userId(), user.id()) && action.conversationId() != null)
+            .flatMap(action -> conversations.findById(action.conversationId()))
+            .map(conversation -> ResponseEntity.ok(new StartedConversation(conversation.publicId())))
+            .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+
     /**
      * 공개 식별자로 대화 번호를 찾는다.
      *
