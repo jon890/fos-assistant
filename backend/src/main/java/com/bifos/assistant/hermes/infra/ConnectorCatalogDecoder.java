@@ -7,6 +7,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
+import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
 import com.bifos.assistant.hermes.application.dto.ConnectorSnapshotDeclaration;
 import com.bifos.assistant.hermes.application.dto.ConnectorUnknownErrors;
 import com.bifos.assistant.hermes.application.dto.ConnectorScheduledTask;
@@ -76,7 +77,8 @@ final class ConnectorCatalogDecoder {
             readable && schema(schema) == SCHEMA_DECLARING ? briefing(item.get("briefing")) : null,
             startUseCase(item),
             needsShell(item.get("agent_skills")),
-            transport(item));
+            transport(item),
+            remote(item.get("remote"), fields));
     }
 
 
@@ -113,6 +115,31 @@ final class ConnectorCatalogDecoder {
             }
         }
         return false;
+    }
+
+
+    /**
+     * 원격 플러그인의 주소와 헤더 틀이다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). 헤더의 {@code field} 는 그 항목
+     * 칸의 key 여야 한다. 모양이 틀리면 null 이고 카탈로그의 나머지는 그대로 읽는다. 주소는 로그에 쓰지 않는다.
+     */
+    private static ConnectorRemote remote(JsonNode declared, List<ConnectorField> fields) {
+        String url = text(declared, "url");
+        JsonNode headers = declared == null ? null : declared.get("headers");
+        if (url == null || headers == null || !headers.isArray()) {
+            return null;
+        }
+        List<ConnectorRemote.Header> read = new ArrayList<>();
+        for (JsonNode header : headers) {
+            String name = text(header, "name");
+            String field = text(header, "field");
+            JsonNode prefix = header.get("prefix");
+            if (name == null || field == null || prefix == null || !prefix.isString()
+                || fields.stream().noneMatch(declaredField -> declaredField.key().equals(field))) {
+                return null;
+            }
+            read.add(new ConnectorRemote.Header(name, prefix.asString(), field));
+        }
+        return new ConnectorRemote(url, read);
     }
 
 

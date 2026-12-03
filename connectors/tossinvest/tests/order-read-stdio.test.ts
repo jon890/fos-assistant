@@ -4,11 +4,15 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { buildBundle } from "../scripts/build.ts";
+import { buildBundle as buildPluginBundle } from "../../plugin-build.ts";
 import { CURRENT_OPERATIONS } from "../src/api-contract.ts";
 import manifest from "../assistant.json";
 import { official as fixture } from "./official-fixture.ts";
 import { FakeToss, credentials, sampleOrder, tool } from "./support.ts";
+
+// 공용 빌더로 이 플러그인의 MCP entry 를 만든다.
+const buildBundle = (outdir: string) =>
+  buildPluginBundle(join(import.meta.dir, ".."), outdir);
 
 const sentinel = "synthetic-sensitive-stdio-extension";
 
