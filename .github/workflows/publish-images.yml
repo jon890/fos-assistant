@@ -104,7 +104,7 @@ jobs:
             --output "type=local,dest=$RUNNER_TEMP/release-bundle" .
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
-          python-version: '3.14'
+          python-version-file: .tool-versions
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .tool-versions
